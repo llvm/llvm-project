@@ -457,49 +457,13 @@ entry:
 
 ;; The vNi128 sources are loaded directly.
 define void @vhsubw_q_d_load(ptr %r, ptr %pa, ptr %pb) nounwind {
-; LA32-LABEL: vhsubw_q_d_load:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    ld.w $a3, $a1, 12
-; LA32-NEXT:    ld.w $a4, $a2, 4
-; LA32-NEXT:    ld.w $a1, $a1, 8
-; LA32-NEXT:    ld.w $a2, $a2, 0
-; LA32-NEXT:    srai.w $a5, $a3, 31
-; LA32-NEXT:    srai.w $a6, $a4, 31
-; LA32-NEXT:    sltu $a7, $a3, $a4
-; LA32-NEXT:    xor $t0, $a3, $a4
-; LA32-NEXT:    sltui $t0, $t0, 1
-; LA32-NEXT:    masknez $a7, $a7, $t0
-; LA32-NEXT:    sltu $t1, $a1, $a2
-; LA32-NEXT:    maskeqz $t0, $t1, $t0
-; LA32-NEXT:    or $a7, $t0, $a7
-; LA32-NEXT:    sub.w $t0, $a5, $a6
-; LA32-NEXT:    sltu $t2, $t0, $a7
-; LA32-NEXT:    sltu $a5, $a5, $a6
-; LA32-NEXT:    sub.w $a5, $t0, $a5
-; LA32-NEXT:    sub.w $a5, $a5, $t2
-; LA32-NEXT:    sub.w $a6, $t0, $a7
-; LA32-NEXT:    sub.w $a3, $a3, $a4
-; LA32-NEXT:    sub.w $a3, $a3, $t1
-; LA32-NEXT:    sub.w $a1, $a1, $a2
-; LA32-NEXT:    st.w $a1, $a0, 0
-; LA32-NEXT:    st.w $a3, $a0, 4
-; LA32-NEXT:    st.w $a6, $a0, 8
-; LA32-NEXT:    st.w $a5, $a0, 12
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vhsubw_q_d_load:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    ld.d $a1, $a1, 8
-; LA64-NEXT:    ld.d $a2, $a2, 0
-; LA64-NEXT:    srai.d $a3, $a1, 63
-; LA64-NEXT:    srai.d $a4, $a2, 63
-; LA64-NEXT:    sltu $a5, $a1, $a2
-; LA64-NEXT:    sub.d $a3, $a3, $a4
-; LA64-NEXT:    sub.d $a3, $a3, $a5
-; LA64-NEXT:    sub.d $a1, $a1, $a2
-; LA64-NEXT:    st.d $a1, $a0, 0
-; LA64-NEXT:    st.d $a3, $a0, 8
-; LA64-NEXT:    ret
+; CHECK-LABEL: vhsubw_q_d_load:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %a = load <1 x i128>, ptr %pa
   %b = load <1 x i128>, ptr %pb
@@ -512,39 +476,13 @@ entry:
 }
 
 define void @vhsubw_qu_du_load(ptr %r, ptr %pa, ptr %pb) nounwind {
-; LA32-LABEL: vhsubw_qu_du_load:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    ld.w $a3, $a1, 12
-; LA32-NEXT:    ld.w $a4, $a2, 4
-; LA32-NEXT:    ld.w $a1, $a1, 8
-; LA32-NEXT:    ld.w $a2, $a2, 0
-; LA32-NEXT:    sltu $a5, $a3, $a4
-; LA32-NEXT:    xor $a6, $a3, $a4
-; LA32-NEXT:    sltui $a6, $a6, 1
-; LA32-NEXT:    masknez $a5, $a5, $a6
-; LA32-NEXT:    sltu $a7, $a1, $a2
-; LA32-NEXT:    maskeqz $a6, $a7, $a6
-; LA32-NEXT:    or $a5, $a6, $a5
-; LA32-NEXT:    sub.w $a5, $zero, $a5
-; LA32-NEXT:    sub.w $a3, $a3, $a4
-; LA32-NEXT:    sub.w $a3, $a3, $a7
-; LA32-NEXT:    sub.w $a1, $a1, $a2
-; LA32-NEXT:    st.w $a1, $a0, 0
-; LA32-NEXT:    st.w $a3, $a0, 4
-; LA32-NEXT:    st.w $a5, $a0, 8
-; LA32-NEXT:    st.w $a5, $a0, 12
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vhsubw_qu_du_load:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    ld.d $a1, $a1, 8
-; LA64-NEXT:    ld.d $a2, $a2, 0
-; LA64-NEXT:    sltu $a3, $a1, $a2
-; LA64-NEXT:    sub.d $a3, $zero, $a3
-; LA64-NEXT:    sub.d $a1, $a1, $a2
-; LA64-NEXT:    st.d $a1, $a0, 0
-; LA64-NEXT:    st.d $a3, $a0, 8
-; LA64-NEXT:    ret
+; CHECK-LABEL: vhsubw_qu_du_load:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vld $vr0, $a1, 0
+; CHECK-NEXT:    vld $vr1, $a2, 0
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    vst $vr0, $a0, 0
+; CHECK-NEXT:    ret
 entry:
   %a = load <1 x i128>, ptr %pa
   %b = load <1 x i128>, ptr %pb
