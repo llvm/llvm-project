@@ -1340,7 +1340,7 @@ void elf::writePPC32PltCallStub(Ctx &ctx, uint8_t *buf, uint64_t p,
     // file, so a stub cannot be shared.
     reg = 30;
     offset = gotPltVA -
-             (ctx.in.ppc32Got2->getParent()->getVA() +
+             (ctx.in.ppc32Got2->getParent()->addr +
               (file->ppc32Got2 ? file->ppc32Got2->outSecOff : 0) + *addend);
   } else {
     // The stub loads an address relative to _GLOBAL_OFFSET_TABLE_ (which is

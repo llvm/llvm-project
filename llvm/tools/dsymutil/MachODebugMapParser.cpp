@@ -8,6 +8,7 @@
 
 #include "BinaryHolder.h"
 #include "DebugMap.h"
+#include "LinkDiagnostics.h"
 #include "MachOUtils.h"
 #include "RelocationMap.h"
 #include "dsymutil.h"
@@ -20,7 +21,6 @@
 #include "llvm/Object/MachO.h"
 #include "llvm/Support/Chrono.h"
 #include "llvm/Support/Path.h"
-#include "llvm/Support/WithColor.h"
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 #include <vector>
@@ -196,10 +196,9 @@ private:
   void Warning(const Twine &Msg, StringRef File = StringRef()) {
     assert(Result &&
            "The debug map must be initialized before calling this function");
-    WithColor::warning() << "("
-                         << MachOUtils::getArchName(
-                                Result->getTriple().getArchName())
-                         << ") " << File << " " << Msg << "\n";
+    BinHolder.diagnostics().warning(
+        "(" + MachOUtils::getArchName(Result->getTriple().getArchName()) +
+        ") " + File + " " + Msg);
   }
 };
 
@@ -702,18 +701,16 @@ bool MachODebugMapParser::dumpStab() {
   auto ObjectEntry = BinHolder.getObjectEntry(BinaryPath);
   if (!ObjectEntry) {
     auto Err = ObjectEntry.takeError();
-    WithColor::error() << "cannot load '" << BinaryPath
-                       << "': " << toString(std::move(Err)) << '\n';
-    return false;
+    return BinHolder.diagnostics().error("cannot load '" + BinaryPath +
+                                         "': " + toString(std::move(Err)));
   }
 
   auto Objects = ObjectEntry->getObjectsAs<MachOObjectFile>();
   if (!Objects) {
     auto Err = Objects.takeError();
-    WithColor::error() << "cannot get '" << BinaryPath
-                       << "' as MachO file: " << toString(std::move(Err))
-                       << "\n";
-    return false;
+    return BinHolder.diagnostics().error(
+        "cannot get '" + BinaryPath +
+        "' as MachO file: " + toString(std::move(Err)));
   }
 
   for (const auto *Object : *Objects)

@@ -18,6 +18,7 @@ module attributes {
   test.cast = #cir.cast<int_to_float>,
   test.cleanup = #cir.cleanup<eh>,
   test.cmp = #cir.cmp<ge>,
+  test.code_model = #cir.code_model<large>,
   test.complex_range = #cir.complex_range<promoted>,
   test.coroutine_kind = #cir.coroutine_kind<flattened_coroutine>,
   test.dynamic_cast = #cir.dynamic_cast<ref>,
@@ -48,6 +49,7 @@ module attributes {
 // CHECK-DAG: test.cast = #cir.cast<int_to_float>
 // CHECK-DAG: test.cleanup = #cir.cleanup<eh>
 // CHECK-DAG: test.cmp = #cir.cmp<ge>
+// CHECK-DAG: test.code_model = #cir.code_model<large>
 // CHECK-DAG: test.complex_range = #cir.complex_range<promoted>
 // CHECK-DAG: test.coroutine_kind = #cir.coroutine_kind<flattened_coroutine>
 // CHECK-DAG: test.dynamic_cast = #cir.dynamic_cast<ref>

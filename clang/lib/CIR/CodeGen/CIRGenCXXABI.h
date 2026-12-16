@@ -379,6 +379,11 @@ public:
   /// \param e - the new-expression being allocated.
   virtual CharUnits getArrayCookieSize(const CXXNewExpr *e);
 
+  /// Returns the alignment of the element type that this ABI uses to size the
+  /// array cookie. `cir.delete_array` carries this value so the cookie can be
+  /// found again when it is lowered.
+  virtual CharUnits getArrayCookieElementAlign(QualType elementType) const;
+
   /// Initialize the array cookie for the given allocation.
   ///
   /// \param newPtr - a char* which is the presumed-non-null
