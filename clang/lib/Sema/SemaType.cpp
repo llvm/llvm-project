@@ -165,7 +165,7 @@ static void diagnoseBadTypeAttribute(Sema &S, const ParsedAttr &attr,
   case ParsedAttr::AT_ArmInOut:                                                \
   case ParsedAttr::AT_ArmAgnostic:                                             \
   case ParsedAttr::AT_AnyX86NoCallerSavedRegisters:                            \
-  case ParsedAttr::AT_NoCfCheck:                                         \
+  case ParsedAttr::AT_NoCfCheck:                                               \
   case ParsedAttr::AT_RISCVIn:                                                 \
   case ParsedAttr::AT_RISCVOut:                                                \
   case ParsedAttr::AT_RISCVInOut:                                              \
