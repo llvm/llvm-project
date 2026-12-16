@@ -6666,7 +6666,7 @@ intended bytes in the binary.
 X86 Supports Indirect Branch Tracking (IBT) as part of Control-Flow
 Enforcement Technology (CET). IBT instruments ENDBR instructions used to
 specify valid targets of indirect call / jmp.
-RISC-V offers the zicfilp extension, which specifies the LPAD instruction.
+RISC-V offers the Zicfilp extension, which specifies the LPAD instruction.
 It fulfills the same purpose as X86 ENDBR, marking valid targets of indirect
 call / jmp.
 The `nocf_check` attribute has two roles:
