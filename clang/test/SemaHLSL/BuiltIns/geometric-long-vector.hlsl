@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -finclude-default-header -triple dxil-pc-shadermodel6.6-library %s -fnative-half-type -std=hlsl202x -fsyntax-only -verify
-// RUN: %clang_cc1 -finclude-default-header -triple spirv-unknown-vulkan-library %s -fnative-half-type -std=hlsl202x -fsyntax-only -verify
+// RUN: %clang_cc1 -finclude-default-header -triple dxil-pc-shadermodel6.6-library -std=hlsl202x %s -fnative-half-type -fsyntax-only -verify
+// RUN: %clang_cc1 -finclude-default-header -triple spirv-unknown-vulkan-library -std=hlsl202x %s -fnative-half-type -fsyntax-only -verify
 
 // expected-no-diagnostics
 

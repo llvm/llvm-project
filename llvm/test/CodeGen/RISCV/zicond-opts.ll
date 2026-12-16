@@ -625,3 +625,56 @@ define i32 @and_icmp_ne_non_zero(i64 %x, i64 %y) {
   %6 = zext i1 %5 to i32
   ret i32 %6
 }
+
+; (czero_eqz x, 0) -> 0. The expansion of clmul selects on every bit of %m, and
+; only two of them can be set.
+define i32 @clmul_known_zero_bits(i32 %a, i32 %b) {
+; RV32ZICOND-LABEL: clmul_known_zero_bits:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    andi a2, a1, 2
+; RV32ZICOND-NEXT:    slli a3, a0, 1
+; RV32ZICOND-NEXT:    andi a1, a1, 1
+; RV32ZICOND-NEXT:    czero.eqz a2, a3, a2
+; RV32ZICOND-NEXT:    czero.eqz a0, a0, a1
+; RV32ZICOND-NEXT:    xor a0, a0, a2
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: clmul_known_zero_bits:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    andi a2, a1, 2
+; RV64ZICOND-NEXT:    slliw a3, a0, 1
+; RV64ZICOND-NEXT:    andi a1, a1, 1
+; RV64ZICOND-NEXT:    czero.eqz a2, a3, a2
+; RV64ZICOND-NEXT:    czero.eqz a0, a0, a1
+; RV64ZICOND-NEXT:    xor a0, a0, a2
+; RV64ZICOND-NEXT:    ret
+  %m = and i32 %b, 3
+  %res = call i32 @llvm.clmul.i32(i32 %a, i32 %m)
+  ret i32 %res
+}
+
+; (czero_eqz x, 1) -> x. Bit 0 of %n is always set, so the expansion of clmul
+; selects on a constant for it.
+define i32 @clmul_known_one_bit(i32 %a, i32 %b) {
+; RV32ZICOND-LABEL: clmul_known_one_bit:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    andi a1, a1, 2
+; RV32ZICOND-NEXT:    addi a1, a1, 1
+; RV32ZICOND-NEXT:    slli a2, a0, 1
+; RV32ZICOND-NEXT:    andi a1, a1, 2
+; RV32ZICOND-NEXT:    czero.eqz a1, a2, a1
+; RV32ZICOND-NEXT:    xor a0, a0, a1
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: clmul_known_one_bit:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    andi a1, a1, 2
+; RV64ZICOND-NEXT:    slliw a2, a0, 1
+; RV64ZICOND-NEXT:    czero.eqz a1, a2, a1
+; RV64ZICOND-NEXT:    xor a0, a0, a1
+; RV64ZICOND-NEXT:    ret
+  %m = and i32 %b, 2
+  %n = or i32 %m, 1
+  %res = call i32 @llvm.clmul.i32(i32 %a, i32 %n)
+  ret i32 %res
+}

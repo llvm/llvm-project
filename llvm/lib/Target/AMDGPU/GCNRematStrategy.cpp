@@ -97,7 +97,7 @@ GCNRematStrategy::RematTargets::RematTargets(
     unsigned MaxSGPRs, unsigned MaxVGPRs, bool SpillReduction,
     const MachineFunction &MF, const RematRegions &Regions,
     ArrayRef<GCNRegPressure> *MaxPressure)
-    : ExcessRP(Regions.size()), Regions(Regions),
+    : ExcessRP(Regions.size()), RecomputeRP(Regions.size()), Regions(Regions),
       SpillReduction(SpillReduction) {
   RPTargets.reserve(Regions.size());
   for (unsigned RegionIdx : seq(Regions.size())) {
@@ -113,20 +113,20 @@ GCNRematStrategy::RematTargets::RematTargets(
 }
 
 void GCNRematStrategy::RematTargets::updateRPTargets(
-    const BitVector &UpdateRegions, const GCNRegPressure &RPSave) {
-  for (unsigned I : UpdateRegions.set_bits()) {
+    const RematCandidate &Cand) {
+  for (const auto &[I, RPSave] : Cand.RPSaves) {
     RPTargets[I].saveRP(RPSave);
     if (ExcessRP[I] && RPTargets[I].satisfied()) {
       LLVM_DEBUG(dbgs() << "  [" << I << "] Target reached!\n");
       ExcessRP.reset(I);
     }
   }
+  RecomputeRP |= Cand.UnpredictableRPSave;
 }
 
-bool GCNRematStrategy::RematTargets::updateAndVerifyRPTargets(
-    const BitVector &UpdateRegions) {
+bool GCNRematStrategy::RematTargets::updateAndVerifyRPTargets() {
   bool TooOptimistic = false;
-  for (unsigned RegionIdx : UpdateRegions.set_bits()) {
+  for (unsigned RegionIdx : RecomputeRP.set_bits()) {
     GCNRPTarget &Target = RPTargets[RegionIdx];
     Target.setRP(Regions.computeMaxRegPressure(RegionIdx));
 
@@ -139,10 +139,11 @@ bool GCNRematStrategy::RematTargets::updateAndVerifyRPTargets(
       ExcessRP.set(RegionIdx);
     }
   }
+  RecomputeRP.reset();
   return TooOptimistic;
 }
 
-void GCNRematStrategy::RematCandidate::init(const RematRegions &RF,
+void GCNRematStrategy::RematCandidate::init(const RematRegions &Regions,
                                             const Rematerializer &Remater,
                                             const MachineRegisterInfo &MRI) {
   const Rematerializer::Reg &Reg = Remater.getReg(RegIdx);
@@ -152,12 +153,23 @@ void GCNRematStrategy::RematCandidate::init(const RematRegions &RF,
   Live |= LiveOut;
 
   for (unsigned I : Live.set_bits()) {
+    // Derive an estimate for the register pressure saved in the region by
+    // rematerializing the register. This must never exceed the maximum pressure
+    // in the region.
+    LaneBitmask Mask;
+    if (LiveIn[I])
+      Mask |= Regions.getLiveIns(I).at(DefReg);
+    if (LiveOut[I])
+      Mask |= Regions.getLiveOuts(I).at(DefReg);
+    GCNRegPressure RP;
+    RP.inc(DefReg, LaneBitmask::getNone(), Mask, MRI);
+    RPSaves.push_back({I, RP});
+
     // If the register is both unused and live-through in the region, the
     // latter's RP is guaranteed to decrease.
     if (!LiveIn[I] || !LiveOut[I] || Reg.Uses.contains(I))
       UnpredictableRPSave.set(I);
   }
-  RPSave.inc(DefReg, LaneBitmask::getNone(), Reg.Mask, MRI);
 
   // Estimate the difference in instruction execution frequency that will be
   // induced by the rematerialization. A rematerialization from the least
@@ -166,20 +178,20 @@ void GCNRematStrategy::RematCandidate::init(const RematRegions &RF,
   // has users in its defining region the original instruction(s) won't be
   // deleted so there is no frequency gain in the defining region.
   int64_t DefOrMin =
-      Reg.hasUsersInDefRegion() ? 0 : RF.getFrequencyOrMin(Reg.DefRegion);
+      Reg.hasUsersInDefRegion() ? 0 : Regions.getFrequencyOrMin(Reg.DefRegion);
   int64_t UseOrMax = 0;
   for (const auto &[UseRegion, _] : Reg.Uses) {
     if (Reg.DefRegion == UseRegion)
       continue;
-    UseOrMax += RF.getFrequencyOrMax(UseRegion);
+    UseOrMax += Regions.getFrequencyOrMax(UseRegion);
   }
   FreqDiff = DefOrMin - UseOrMax;
 }
 
 void GCNRematStrategy::RematCandidate::update(const RematTargets &Targets) {
   MaxFreq = RegionImpact = 0;
-  for (unsigned RegionIdx : Targets.ExcessRP.set_bits()) {
-    if (!Live[RegionIdx])
+  for (const auto &[RegionIdx, RPSave] : RPSaves) {
+    if (!Targets.ExcessRP.test(RegionIdx))
       continue;
 
     // The rematerialization must contribute positively in at least one
@@ -207,8 +219,9 @@ void GCNRematStrategy::RematCandidate::update(const RematTargets &Targets) {
 
 bool GCNRematStrategy::RematCandidate::maybeBeneficial(
     const RematTargets &Targets) const {
-  for (unsigned I : Targets.ExcessRP.set_bits()) {
-    if (Live[I] && Targets.RPTargets[I].isSaveBeneficial(RPSave))
+  for (const auto &[RegionIdx, RPSave] : RPSaves) {
+    if (Targets.ExcessRP.test(RegionIdx) &&
+        Targets.RPTargets[RegionIdx].isSaveBeneficial(RPSave))
       return true;
   }
   return false;
@@ -272,10 +285,7 @@ void GCNRematStrategy::rematerializeFor(
 
   // Rematerialize registers in successive rounds until all RP targets are
   // satisifed or until we run out of rematerialization candidates.
-  BitVector RecomputeRP(Regions.size());
   for (;;) {
-    RecomputeRP.reset();
-
     // Sort candidates in increasing score order.
     sort(CandidateOrder, [&](unsigned LHSIndex, unsigned RHSIndex) {
       return Candidates[LHSIndex] < Candidates[RHSIndex];
@@ -366,8 +376,7 @@ void GCNRematStrategy::rematerializeFor(
       // Adjust RP targets. The save is guaranteed in regions in which the
       // register is live-through and unused but optimistic in all other regions
       // where the register is live.
-      Targets.updateRPTargets(Cand.Live, Cand.RPSave);
-      RecomputeRP |= Cand.UnpredictableRPSave;
+      Targets.updateRPTargets(Cand);
       AffectedRegions |= Cand.Live;
       if (Targets.allAchieved()) {
         LLVM_DEBUG(dbgs() << "All targets cleared, verifying...\n");
@@ -375,8 +384,7 @@ void GCNRematStrategy::rematerializeFor(
       }
     }
 
-    if (!Targets.updateAndVerifyRPTargets(RecomputeRP) &&
-        Targets.allAchieved()) {
+    if (!Targets.updateAndVerifyRPTargets() && Targets.allAchieved()) {
       LLVM_DEBUG(dbgs() << "Objectives achieved!\n");
       break;
     }

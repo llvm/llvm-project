@@ -1,0 +1,39 @@
+// RUN: cir-opt %s -cir-cxxabi-lowering -o - | FileCheck %s
+
+!void = !cir.void
+!u64i = !cir.int<u, 64>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
+  cir.func private @_Znam(!u64i) -> !cir.ptr<!void>
+  cir.func private @_ZnamSt11align_val_t(!u64i, !u64i) -> !cir.ptr<!void>
+
+  // The allocation is a call to the allocation function.
+  // CHECK-LABEL: cir.func @new_array
+  // CHECK-SAME:    (%[[SIZE:.*]]: !u64i)
+  // CHECK-NOT:     cir.new_array
+  // CHECK:         %[[PTR:.*]] = cir.call @_Znam(%[[SIZE]])
+  // CHECK-NEXT:    cir.return %[[PTR]]
+  cir.func @new_array(%size: !u64i) -> !cir.ptr<!void> {
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
+    cir.return %0 : !cir.ptr<!void>
+  }
+
+  // CHECK-LABEL: cir.func @new_array_aligned
+  // CHECK-SAME:    (%[[SIZE:.*]]: !u64i, %[[ALIGN:.*]]: !u64i)
+  // CHECK-NOT:     cir.new_array
+  // CHECK:         %[[PTR:.*]] = cir.call @_ZnamSt11align_val_t(%[[SIZE]], %[[ALIGN]])
+  // CHECK-NEXT:    cir.return %[[PTR]]
+  cir.func @new_array_aligned(%size: !u64i, %align: !u64i) -> !cir.ptr<!void> {
+    %0 = cir.new_array @_ZnamSt11align_val_t(%size, %align) : (!u64i, !u64i) -> !cir.ptr<!void>
+    cir.return %0 : !cir.ptr<!void>
+  }
+
+  // The call has the attributes of the operation.
+  // CHECK-LABEL: cir.func @new_array_attrs
+  // CHECK-NOT:     cir.new_array
+  // CHECK:         cir.call @_Znam(%{{.*}}) nothrow {{.*}}{builtin} : (!u64i) -> (!cir.ptr<!void> {llvm.noalias, llvm.nonnull})
+  cir.func @new_array_attrs(%size: !u64i) -> !cir.ptr<!void> {
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void> <{nothrow, res_attrs = [{llvm.noalias, llvm.nonnull}]}> {builtin}
+    cir.return %0 : !cir.ptr<!void>
+  }
+}

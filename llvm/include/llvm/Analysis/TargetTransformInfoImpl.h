@@ -884,7 +884,7 @@ public:
   virtual InstructionCost getVectorInstrCost(
       unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
       Value *Scalar,
-      ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+      ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
       TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None) const {
     return 1;
   }
@@ -1469,11 +1469,8 @@ public:
     // any their index is a non-const.
     // If no known dependecies between the pointers cost is calculated as a sum
     // of costs of GEP instructions.
-    for (const Value *V : Ptrs) {
-      const auto *GEP = dyn_cast<GetElementPtrInst>(V);
-      if (!GEP)
-        continue;
-      if (Info.isSameBase() && V != Base) {
+    for (const auto *GEP : make_isa_range<GetElementPtrInst>(Ptrs)) {
+      if (Info.isSameBase() && GEP != Base) {
         if (GEP->hasAllConstantIndices())
           continue;
         Cost += static_cast<const T *>(this)->getArithmeticInstrCost(
