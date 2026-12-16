@@ -925,7 +925,9 @@ const ctype<char>::mask* ctype<char>::classic_table() noexcept {
 #  elif defined(__GLIBC__)
   return __locale::__get_c_locale()->__ctype_b;
 #  elif defined(_WIN32)
-  return __pctype_func();
+  static_assert(is_same<ctype<char>::mask, unsigned short>::value, "");
+  static_assert(table_size == 256, "");
+  return __locale::__get_c_ctype_table();
 #  elif defined(__EMSCRIPTEN__)
   return *__ctype_b_loc();
 #  elif _LIBCPP_LIBC_NEWLIB
