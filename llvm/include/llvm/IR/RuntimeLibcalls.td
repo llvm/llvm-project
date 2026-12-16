@@ -23,6 +23,7 @@ def IsOSFreeBSD : LibcallPredicate<[{TT.isOSFreeBSD()}]>;
 def IsOSNetBSD : LibcallPredicate<[{TT.isOSNetBSD()}]>;
 def IsOSSolaris : LibcallPredicate<[{TT.isOSSolaris()}]>;
 def IsOSHaiku : LibcallPredicate<[{TT.isOSHaiku()}]>;
+def IsOSUnknown : LibcallPredicate<[{TT.isOSUnknown()}]>;
 def IsOSMSVCRT : LibcallPredicate<[{TT.isOSMSVCRT()}]>;
 def IsPS : LibcallPredicate<[{TT.isPS()}]>;
 def IsMacOSX : LibcallPredicate<[{TT.isMacOSX()}]>;
@@ -3529,11 +3530,13 @@ defvar AsanArches = (any_of IsX86, IsAArch64, IsARM, IsThumb, IsRISCV64, IsMIPS,
 defvar AsanOSes = (any_of IsOSLinux, IsOSDarwin, IsOSFreeBSD, IsOSNetBSD,
                           IsOSFuchsia, IsOSSolaris, IsOSHaiku, IsOSWindows);
 
-// The Windows runtime is only built for x86. MSVC, AMDGPU, Emscripten and the
-// PlayStation SDK provide their own runtimes.
+// The Windows runtime is only built for x86. MSVC, AMDGPU, Emscripten, the
+// PlayStation SDK, and freestanding targets with a none/unknown OS provide
+// their own runtimes.
 def isAsanSupported : RuntimeLibcallAvailability<(any_of
   (all_of AsanArches, AsanOSes, (any_of IsX86, (not IsOSWindows)),
           (not IsWindowsCygwinEnv)),
+  (all_of AsanArches, IsOSUnknown),
   (all_of IsWindowsMSVCEnv, IsAArch64), IsAMDGPU, IsOSEmscripten, IsPS)>;
 
 // 32-bit Android uses a different ABI version.
