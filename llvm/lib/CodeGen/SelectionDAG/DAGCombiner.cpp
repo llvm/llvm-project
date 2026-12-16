@@ -7298,6 +7298,18 @@ static SDValue foldAndOrOfSETCC(SDNode *LogicOp, SelectionDAG &DAG) {
   if (TargetPreference == AndOrSETCCFoldKind::None)
     return SDValue();
 
+  // The smaller of two unsigned values is zero if either of them is.
+  // (icmp eq A, 0) | (icmp eq B, 0) -> (icmp eq umin(A, B), 0)
+  // (icmp ne A, 0) & (icmp ne B, 0) -> (icmp ne umin(A, B), 0)
+  if ((TargetPreference & AndOrSETCCFoldKind::UMin) &&
+      TLI.isOperationLegal(ISD::UMIN, OpVT) && CCL == CCR &&
+      CCL == (LogicOp->getOpcode() == ISD::AND ? ISD::SETNE : ISD::SETEQ) &&
+      isNullOrNullSplat(LHS1) && isNullOrNullSplat(RHS1) &&
+      OpVT == RHS0.getValueType()) {
+    SDValue Min = DAG.getNode(ISD::UMIN, DL, OpVT, LHS0, RHS0);
+    return DAG.getSetCC(DL, VT, Min, LHS1, CCL);
+  }
+
   if (CCL == CCR &&
       CCL == (LogicOp->getOpcode() == ISD::AND ? ISD::SETNE : ISD::SETEQ) &&
       LHS0 == RHS0 && LHS1C && RHS1C && OpVT.isInteger()) {
@@ -19547,6 +19559,16 @@ SDValue DAGCombiner::visitFSUBForFMACombine(SDNode *N) {
     if (SDValue V = tryToFoldXSubYZ(N0, N1))
       return V;
   }
+
+  // fold (fsub (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), (fneg z))
+  if (SDValue R = foldFAbsOfFMulToFMA(N0, N1, SL, HasFMAD, Aggressive,
+                                      /*NegMul=*/false, /*NegAcc=*/true))
+    return R;
+
+  // fold (fsub z, (fabs (fmul x, y))) -> (fma (fneg (fabs x)), (fabs y), z)
+  if (SDValue R = foldFAbsOfFMulToFMA(N1, N0, SL, HasFMAD, Aggressive,
+                                      /*NegMul=*/true, /*NegAcc=*/false))
+    return R;
 
   // fold (fsub (fneg (fmul, x, y)), z) -> (fma (fneg x), y, (fneg z))
   if (N0.getOpcode() == ISD::FNEG && isContractableFMUL(N0.getOperand(0)) &&

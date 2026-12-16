@@ -1043,7 +1043,7 @@ processCallGraphRelocations(Ctx &ctx, SmallVector<uint32_t, 32> &symbolIndices,
     return false;
 
   ArrayRef<Elf_Shdr_Impl<ELFT>> objSections =
-      inputObj->template getELFShdrs<ELFT>();
+      inputObj->template getRawShdrs<ELFT>();
   symbolIndices.clear();
   const ELFFile<ELFT> &obj = inputObj->getObj();
   cgProfile =
@@ -1112,7 +1112,6 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
   }
 }
 
-template <class ELFT>
 static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
                                                opt::InputArgList &args) {
   DenseSet<StringRef> typeInfoSymbols;
@@ -1126,8 +1125,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
 
   // Examine all native symbol tables.
   for (ELFFileBase *f : ctx.objectFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getGlobalELFSyms<ELFT>()) {
+    for (const auto &s : f->getGlobalELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -1136,8 +1134,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
   }
 
   for (SharedFile *f : ctx.sharedFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getELFSyms<ELFT>()) {
+    for (const auto &s : f->getELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -2740,8 +2737,8 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
     auto *obj = cast<ObjFile<ELFT>>(f);
     ArrayRef<Symbol *> syms = obj->getSymbols();
     if (obj->addrsigSec) {
-      ArrayRef<uint8_t> contents =
-          check(obj->getObj().getSectionContents(*obj->addrsigSec));
+      ArrayRef<uint8_t> contents = check(obj->getObj().getSectionContents(
+          obj->template getRawShdr<ELFT>(*obj->addrsigSec)));
       const uint8_t *cur = contents.begin();
       while (cur != contents.end()) {
         unsigned size;
@@ -2847,7 +2844,7 @@ void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
     // entry based on symbol type (STT_FUNC or not).
     // TODO: check if PAuth is actually used.
     if (ctx.arg.emachine == EM_AARCH64) {
-      for (typename ELFT::Sym elfSym : obj->template getGlobalELFSyms<ELFT>()) {
+      for (const auto &elfSym : obj->getGlobalELFSyms()) {
         StringRef elfSymName = check(elfSym.getName(obj->getStringTable()));
         if (Symbol *sym = ctx.symtab->find(elfSymName))
           if (sym->type == STT_NOTYPE)
@@ -3430,7 +3427,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   // Handle --lto-validate-all-vtables-have-type-infos.
   if (ctx.arg.ltoValidateAllVtablesHaveTypeInfos)
-    ltoValidateAllVtablesHaveTypeInfos<ELFT>(ctx, args);
+    ltoValidateAllVtablesHaveTypeInfos(ctx, args);
 
   // Do link-time optimization if given files are LLVM bitcode files.
   // This compiles bitcode files into real object files.
