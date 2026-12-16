@@ -3064,6 +3064,9 @@ def err_objc_for_range_init_stmt : Error<
 def warn_cxx98_compat_constexpr : Warning<
   "'constexpr' specifier is incompatible with C++98">,
   InGroup<CXX98Compat>, DefaultIgnore;
+def ext_hlsl_constexpr : ExtWarn<
+  "'constexpr' specifier is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 // FIXME: Maybe this should also go in -Wc++14-compat?
 def warn_cxx14_compat_constexpr_not_const : Warning<
   "'constexpr' non-static member function will not be implicitly 'const' "
@@ -7307,6 +7310,12 @@ def note_counted_by_counter_field : Note<
 
 def err_counted_by_on_nested_pointer : Error<
   "'%select{counted_by|sized_by|counted_by_or_null|sized_by_or_null}0' attribute on nested pointer type is not allowed">;
+def err_counted_by_on_return_type : Error<
+  "'%select{counted_by|sized_by|counted_by_or_null|sized_by_or_null}0' attribute on a function return type is not yet supported">;
+def err_counted_by_on_bounds_attributed_type : Error<
+  "'%select{counted_by|sized_by|counted_by_or_null|sized_by_or_null}0' attribute "
+  "cannot be applied to a pointer that already has a "
+  "'%select{counted_by|sized_by|counted_by_or_null|sized_by_or_null}1' attribute">;
 
 let CategoryName = "ARC Semantic Issue" in {
 
@@ -14057,6 +14066,9 @@ def err_hlsl_operator_unsupported : Error<
 
 def ext_hlsl_groupshared_202x : ExtWarn<
   "'groupshared' parameter annotation is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
+def ext_hlsl_const_member_function : ExtWarn<
+  "const-qualified non-static member functions are an HLSL 202x extension">,
   InGroup<HLSL202x>;
 def warn_hlsl_groupshared_inout : Warning<
   "passing groupshared variable to a parameter annotated with inout. "

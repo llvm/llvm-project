@@ -78,26 +78,20 @@ ret1:
   ret i32 1
 }
 
-define i32 @freeze_i8_load_loop(ptr %p, i32 %n, ptr %out) {
+define i32 @freeze_i8_load_loop(ptr %p, i32 %n) {
 ; CHECK-LABEL: freeze_i8_load_loop:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    sext.w a3, a1
-; CHECK-NEXT:    mv a1, a0
-; CHECK-NEXT:    bgtz a3, .LBB1_2
-; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    li a3, 1
-; CHECK-NEXT:  .LBB1_2:
+; CHECK-NEXT:    mv a2, a0
 ; CHECK-NEXT:    li a0, 0
-; CHECK-NEXT:    lbu a1, 0(a1)
-; CHECK-NEXT:    slli a3, a3, 2
-; CHECK-NEXT:    add a3, a2, a3
-; CHECK-NEXT:  .LBB1_3: # %loop
+; CHECK-NEXT:    li a3, 0
+; CHECK-NEXT:    lbu a2, 0(a2)
+; CHECK-NEXT:    sext.w a1, a1
+; CHECK-NEXT:  .LBB1_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    addw a0, a0, a1
-; CHECK-NEXT:    sw a0, 0(a2)
-; CHECK-NEXT:    addi a2, a2, 4
-; CHECK-NEXT:    bne a2, a3, .LBB1_3
-; CHECK-NEXT:  # %bb.4: # %exit
+; CHECK-NEXT:    addiw a3, a3, 1
+; CHECK-NEXT:    addw a0, a0, a2
+; CHECK-NEXT:    blt a3, a1, .LBB1_1
+; CHECK-NEXT:  # %bb.2: # %exit
 ; CHECK-NEXT:    ret
   %load = load i8, ptr %p
   %freeze = freeze i8 %load
@@ -108,8 +102,6 @@ loop:
   %acc = phi i32 [ 0, %0 ], [ %sum, %loop ]
   %i = phi i32 [ 0, %0 ], [ %inc, %loop ]
   %sum = add i32 %acc, %zext
-  %gep = getelementptr i32, ptr %out, i32 %i
-  store i32 %sum, ptr %gep
   %inc = add i32 %i, 1
   %cmp = icmp slt i32 %inc, %n
   br i1 %cmp, label %loop, label %exit

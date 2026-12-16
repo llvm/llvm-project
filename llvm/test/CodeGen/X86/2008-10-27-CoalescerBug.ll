@@ -9,8 +9,7 @@ entry:
 	br label %bb
 
 bb:		; preds = %bb, %entry
-	%indvar93 = phi i32 [ 0, %entry ], [ %idim.030, %bb ]		; <i32> [#uses=3]
-	store i32 %indvar93, ptr %data, align 4
+	%indvar93 = phi i32 [ 0, %entry ], [ %idim.030, %bb ]		; <i32> [#uses=2]
 	%idim.030 = add i32 %indvar93, 1		; <i32> [#uses=1]
 	%0 = add i32 %indvar93, 2		; <i32> [#uses=1]
 	%1 = icmp sgt i32 %0, 2		; <i1> [#uses=1]

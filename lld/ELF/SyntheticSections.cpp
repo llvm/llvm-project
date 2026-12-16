@@ -103,7 +103,7 @@ InputSection *elf::createInterpSection(Ctx &ctx) {
 
 Defined *elf::addSyntheticLocal(Ctx &ctx, StringRef name, uint8_t type,
                                 uint64_t value, uint64_t size,
-                                SectionBase &section) {
+                                InputSectionBase &section) {
   Defined *s = makeDefined(section.file, name, STB_LOCAL, STV_DEFAULT, type,
                            value, size, &section);
   if (ctx.in.symTab)
@@ -810,7 +810,7 @@ void MipsGotSection::build() {
       for (SectionCommand *cmd : os->commands) {
         if (auto *isd = dyn_cast<InputSectionDescription>(cmd))
           for (InputSection *isec : isd->sections) {
-            uint64_t off = alignToPowerOf2(secSize, isec->addralign);
+            uint64_t off = alignToPowerOf2(secSize, isec->addralign());
             secSize = off + isec->getSize();
           }
       }
@@ -1151,11 +1151,10 @@ static unsigned getVerDefNum(Ctx &ctx) {
   return namedVersionDefs(ctx).size() + 1;
 }
 
-template <class ELFT>
-DynamicSection<ELFT>::DynamicSection(Ctx &ctx)
+DynamicSection::DynamicSection(Ctx &ctx)
     : SyntheticSection(ctx, ".dynamic", SHT_DYNAMIC, SHF_ALLOC | SHF_WRITE,
                        ctx.arg.wordsize) {
-  this->entsize = ELFT::Is64Bits ? 16 : 8;
+  this->entsize = ctx.arg.is64 ? 16 : 8;
 
   // .dynamic section is not writable on MIPS and on Fuchsia OS
   // which passes -z rodynamic.
@@ -1186,9 +1185,7 @@ static uint64_t addRelaSz(Ctx &ctx, const RelocationBaseSection &relaDyn) {
 static uint64_t addPltRelSz(Ctx &ctx) { return ctx.in.relaPlt->getSize(); }
 
 // Add remaining entries to complete .dynamic contents.
-template <class ELFT>
-std::vector<std::pair<int32_t, uint64_t>>
-DynamicSection<ELFT>::computeContents() {
+std::vector<std::pair<int32_t, uint64_t>> DynamicSection::computeContents() {
   std::vector<std::pair<int32_t, uint64_t>> entries;
 
   auto addInt = [&](int32_t tag, uint64_t val) {
@@ -1269,7 +1266,7 @@ DynamicSection<ELFT>::computeContents() {
 
     bool isRela = ctx.arg.isRela;
     addInt(isRela ? DT_RELAENT : DT_RELENT,
-           isRela ? sizeof(Elf_Rela) : sizeof(Elf_Rel));
+           ctx.arg.wordsize * (isRela ? 3 : 2));
 
     // MIPS dynamic loader does not support RELCOUNT tag.
     // The problem is in the tight relation between dynamic
@@ -1287,13 +1284,13 @@ DynamicSection<ELFT>::computeContents() {
     addInt(ctx.arg.useAndroidRelrTags ? DT_ANDROID_RELRSZ : DT_RELRSZ,
            ctx.in.relrDyn->getParent()->size);
     addInt(ctx.arg.useAndroidRelrTags ? DT_ANDROID_RELRENT : DT_RELRENT,
-           sizeof(Elf_Relr));
+           ctx.arg.wordsize);
   }
   if (ctx.in.relrAuthDyn && ctx.in.relrAuthDyn->getParent() &&
       !ctx.in.relrAuthDyn->relocs.empty()) {
     addInSec(DT_AARCH64_AUTH_RELR, *ctx.in.relrAuthDyn);
     addInt(DT_AARCH64_AUTH_RELRSZ, ctx.in.relrAuthDyn->getParent()->size);
-    addInt(DT_AARCH64_AUTH_RELRENT, sizeof(Elf_Relr));
+    addInt(DT_AARCH64_AUTH_RELRENT, ctx.arg.wordsize);
   }
   if (ctx.in.relaPlt->isNeeded()) {
     addInSec(DT_JMPREL, *ctx.in.relaPlt);
@@ -1358,7 +1355,7 @@ DynamicSection<ELFT>::computeContents() {
   }
 
   addInSec(DT_SYMTAB, *ctx.in.dynSymTab);
-  addInt(DT_SYMENT, sizeof(Elf_Sym));
+  addInt(DT_SYMENT, ctx.arg.is64 ? sizeof(ELF64LE::Sym) : sizeof(ELF32LE::Sym));
   addInSec(DT_STRTAB, *ctx.in.dynStrTab);
   addInt(DT_STRSZ, ctx.in.dynStrTab->getSize());
   if (!ctx.arg.zText)
@@ -1445,14 +1442,16 @@ DynamicSection<ELFT>::computeContents() {
   return entries;
 }
 
-template <class ELFT> void DynamicSection<ELFT>::finalizeContents() {
+void DynamicSection::finalizeContents() {
   if (OutputSection *sec = ctx.in.dynStrTab->getParent())
     getParent()->link = sec->sectionIndex;
   this->size = computeContents().size() * this->entsize;
 }
 
-template <class ELFT> void DynamicSection<ELFT>::writeTo(uint8_t *buf) {
-  auto *p = reinterpret_cast<Elf_Dyn *>(buf);
+void DynamicSection::writeTo(uint8_t *buf) { invokeELFT(writeToImpl, buf); }
+
+template <class ELFT> void DynamicSection::writeToImpl(uint8_t *buf) {
+  auto *p = reinterpret_cast<typename ELFT::Dyn *>(buf);
 
   for (std::pair<int32_t, uint64_t> kv : computeContents()) {
     p->d_tag = kv.first;
@@ -1528,7 +1527,7 @@ void RelocationBaseSection::mergeRels() {
 
 void RelocationBaseSection::finalizeContents() {
   mergeRels();
-  // Cache the count for DT_RELACOUNT. DynamicSection<ELFT>::computeContents
+  // Cache the count for DT_RELACOUNT. DynamicSection::computeContents
   // uses ctx.arg.zCombreloc (not the per-section combreloc) to decide whether
   // to emit DT_RELACOUNT, so this must match.
   if (combreloc)
@@ -1588,27 +1587,28 @@ void RelocationBaseSection::computeRels() {
     });
 }
 
-template <class ELFT>
-RelocationSection<ELFT>::RelocationSection(Ctx &ctx, StringRef name,
-                                           bool combreloc, unsigned concurrency)
+RelocationSection::RelocationSection(Ctx &ctx, StringRef name, bool combreloc,
+                                     unsigned concurrency)
     : RelocationBaseSection(ctx, name, ctx.arg.isRela ? SHT_RELA : SHT_REL,
                             ctx.arg.isRela ? DT_RELA : DT_REL,
                             ctx.arg.isRela ? DT_RELASZ : DT_RELSZ, combreloc,
                             concurrency) {
-  this->entsize = ctx.arg.isRela ? sizeof(Elf_Rela) : sizeof(Elf_Rel);
+  this->entsize = ctx.arg.wordsize * (ctx.arg.isRela ? 3 : 2);
 }
 
-template <class ELFT> void RelocationSection<ELFT>::writeTo(uint8_t *buf) {
+void RelocationSection::writeTo(uint8_t *buf) { invokeELFT(writeToImpl, buf); }
+
+template <class ELFT> void RelocationSection::writeToImpl(uint8_t *buf) {
   computeRels();
   // Write relative relocations first for DT_REL[A]COUNT.
   for (const DynamicReloc &rel :
        llvm::concat<const DynamicReloc>(relativeRelocs, relocs)) {
-    auto *p = reinterpret_cast<Elf_Rela *>(buf);
+    auto *p = reinterpret_cast<typename ELFT::Rela *>(buf);
     p->r_offset = rel.r_offset;
     p->setSymbolAndType(rel.r_sym, rel.type, ctx.arg.isMips64EL);
     if (ctx.arg.isRela)
       p->r_addend = rel.addend;
-    buf += ctx.arg.isRela ? sizeof(Elf_Rela) : sizeof(Elf_Rel);
+    buf += entsize;
   }
 }
 
@@ -1634,8 +1634,7 @@ void RelrBaseSection::mergeRels() {
 
 void RelrBaseSection::finalizeContents() { mergeRels(); }
 
-template <class ELFT>
-AndroidPackedRelocationSection<ELFT>::AndroidPackedRelocationSection(
+AndroidPackedRelocationSection::AndroidPackedRelocationSection(
     Ctx &ctx, StringRef name, unsigned concurrency)
     : RelocationBaseSection(
           ctx, name, ctx.arg.isRela ? SHT_ANDROID_RELA : SHT_ANDROID_REL,
@@ -1645,8 +1644,7 @@ AndroidPackedRelocationSection<ELFT>::AndroidPackedRelocationSection(
   this->entsize = 1;
 }
 
-template <class ELFT>
-bool AndroidPackedRelocationSection<ELFT>::updateAllocSize(Ctx &ctx) {
+bool AndroidPackedRelocationSection::updateAllocSize(Ctx &ctx) {
   // This function computes the contents of an Android-format packed relocation
   // section.
   //
@@ -1705,11 +1703,15 @@ bool AndroidPackedRelocationSection<ELFT>::updateAllocSize(Ctx &ctx) {
   add(0);
 
   SymbolTableBaseSection *symTab = ctx.in.dynSymTab.get();
+  using Elf_Rela = ELF64LE::Rela;
   auto makeRela = [&](const DynamicReloc &rel) {
+    uint64_t sym = rel.getSymIndex(symTab);
+    int64_t addend = ctx.arg.isRela ? rel.computeAddend(ctx) : 0;
     Elf_Rela r;
     r.r_offset = rel.getOffset();
-    r.setSymbolAndType(rel.getSymIndex(symTab), rel.type, false);
-    r.r_addend = ctx.arg.isRela ? rel.computeAddend(ctx) : 0;
+    // The encoded r_info and r_addend have the output's width.
+    r.r_info = sym << (ctx.arg.is64 ? 32 : 8) | rel.type;
+    r.r_addend = ctx.arg.is64 ? addend : int32_t(addend);
     return r;
   };
   std::vector<Elf_Rela> relatives, nonRelatives;
@@ -1718,7 +1720,7 @@ bool AndroidPackedRelocationSection<ELFT>::updateAllocSize(Ctx &ctx) {
   for (const DynamicReloc &rel : relocs)
     nonRelatives.push_back(makeRela(rel));
 
-  llvm::sort(relatives, [](const Elf_Rel &a, const Elf_Rel &b) {
+  llvm::sort(relatives, [](const Elf_Rela &a, const Elf_Rela &b) {
     return a.r_offset < b.r_offset;
   });
 
@@ -1884,14 +1886,22 @@ bool AndroidPackedRelocationSection<ELFT>::updateAllocSize(Ctx &ctx) {
   return relocData.size() != oldSize;
 }
 
-template <class ELFT>
-RelrSection<ELFT>::RelrSection(Ctx &ctx, unsigned concurrency,
-                               bool isAArch64Auth)
+RelrSection::RelrSection(Ctx &ctx, unsigned concurrency, bool isAArch64Auth)
     : RelrBaseSection(ctx, concurrency, isAArch64Auth) {
   this->entsize = ctx.arg.wordsize;
 }
 
-template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
+void RelrSection::writeTo(uint8_t *buf) {
+  for (uint64_t v : relrRelocs) {
+    if (ctx.arg.is64)
+      write64(ctx, buf, v);
+    else
+      write32(ctx, buf, v);
+    buf += entsize;
+  }
+}
+
+bool RelrSection::updateAllocSize(Ctx &ctx) {
   // This function computes the contents of an SHT_RELR packed relocation
   // section.
   //
@@ -1925,7 +1935,7 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
   size_t oldSize = relrRelocs.size();
   relrRelocs.clear();
 
-  const size_t wordsize = sizeof(typename ELFT::uint);
+  const size_t wordsize = ctx.arg.wordsize;
 
   // Number of bits to use for the relocation offsets bitmap.
   // Must be either 63 or 31.
@@ -1941,7 +1951,7 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
   // as a bitmap and fold them.
   for (size_t i = 0, e = relocs.size(); i != e;) {
     // Add a leading relocation.
-    relrRelocs.push_back(Elf_Relr(offsets[i]));
+    relrRelocs.push_back(offsets[i]);
     uint64_t base = offsets[i] + wordsize;
     ++i;
 
@@ -1956,7 +1966,7 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
       }
       if (!bitmap)
         break;
-      relrRelocs.push_back(Elf_Relr((bitmap << 1) | 1));
+      relrRelocs.push_back((bitmap << 1) | 1);
       base += nBits * wordsize;
     }
   }
@@ -1966,7 +1976,7 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
   if (relrRelocs.size() < oldSize) {
     Log(ctx) << ".relr.dyn needs " << (oldSize - relrRelocs.size())
              << " padding word(s)";
-    relrRelocs.resize(oldSize, Elf_Relr(1));
+    relrRelocs.resize(oldSize, 1);
   }
 
   return relrRelocs.size() != oldSize;
@@ -2113,11 +2123,9 @@ size_t SymbolTableBaseSection::getSymbolIndex(const Symbol &sym) {
   return symbolIndexMap.lookup(&sym);
 }
 
-template <class ELFT>
-SymbolTableSection<ELFT>::SymbolTableSection(Ctx &ctx,
-                                             StringTableSection &strTabSec)
+SymbolTableSection::SymbolTableSection(Ctx &ctx, StringTableSection &strTabSec)
     : SymbolTableBaseSection(ctx, strTabSec) {
-  this->entsize = sizeof(Elf_Sym);
+  this->entsize = ctx.arg.is64 ? sizeof(ELF64LE::Sym) : sizeof(ELF32LE::Sym);
 }
 
 static BssSection *getCommonSec(bool relocatable, Symbol *sym) {
@@ -2137,8 +2145,11 @@ static uint32_t getSymSectionIndex(Symbol *sym) {
   return SHN_ABS;
 }
 
+void SymbolTableSection::writeTo(uint8_t *buf) { invokeELFT(writeToImpl, buf); }
+
 // Write the internal symbol table contents to the output symbol table.
-template <class ELFT> void SymbolTableSection<ELFT>::writeTo(uint8_t *buf) {
+template <class ELFT> void SymbolTableSection::writeToImpl(uint8_t *buf) {
+  using Elf_Sym = typename ELFT::Sym;
   // The first entry is a null entry as per the ELF spec.
   buf += sizeof(Elf_Sym);
 
@@ -2155,7 +2166,7 @@ template <class ELFT> void SymbolTableSection<ELFT>::writeTo(uint8_t *buf) {
       // When -r is specified, a COMMON symbol is not allocated. Its st_shndx
       // holds SHN_COMMON and st_value holds the alignment.
       eSym->st_shndx = SHN_COMMON;
-      eSym->st_value = commonSec->addralign;
+      eSym->st_value = commonSec->addralign();
       eSym->st_size = cast<Defined>(sym)->size;
     } else {
       const uint32_t shndx = getSymSectionIndex(sym);
@@ -2441,7 +2452,7 @@ PltSection::PltSection(Ctx &ctx)
   // On PowerPC, this section contains lazy symbol resolvers.
   if (ctx.arg.emachine == EM_PPC64) {
     name = ".glink";
-    addralign = 4;
+    setAddralign(4);
   }
 
   // On x86 when IBT is enabled, this section contains the second PLT (lazy
@@ -2505,7 +2516,7 @@ IpltSection::IpltSection(Ctx &ctx)
 
   if (ctx.arg.emachine == EM_PPC || ctx.arg.emachine == EM_PPC64) {
     name = ".glink";
-    addralign = 4;
+    setAddralign(4);
   }
 }
 
@@ -2538,7 +2549,7 @@ void IpltSection::addSymbols() {
 
 PPC32GlinkSection::PPC32GlinkSection(Ctx &ctx) : PltSection(ctx) {
   name = ".glink";
-  addralign = 4;
+  setAddralign(4);
 }
 
 void PPC32GlinkSection::writeTo(uint8_t *buf) {
@@ -2670,8 +2681,7 @@ static uint32_t getDebugNamesHeaderSize(uint32_t augmentationStringSize) {
 
 static Expected<DebugNamesBaseSection::IndexEntry *>
 readEntry(uint64_t &offset, const DWARFDebugNames::NameIndex &ni,
-          uint64_t entriesBase, DWARFDataExtractor &namesExtractor,
-          const LLDDWARFSection &namesSec) {
+          uint64_t entriesBase, DWARFDataExtractor &namesExtractor) {
   auto ie = makeThreadLocal<DebugNamesBaseSection::IndexEntry>();
   ie->poolOffset = offset;
   Error err = Error::success();
@@ -2748,7 +2758,7 @@ void DebugNamesBaseSection::parseDebugNames(
         uint32_t numCus, const DWARFDebugNames::Header &,
         const DWARFDebugNames::DWARFDebugNamesOffsets &)>
         readOffsets) {
-  const LLDDWARFSection &namesSec = inputChunk.section;
+  const InputSectionBase *namesSec = inputChunk.sec;
   DenseMap<uint32_t, IndexEntry *> offsetMap;
   // Number of CUs seen in previous NameIndex sections within current chunk.
   uint32_t numCus = 0;
@@ -2756,18 +2766,17 @@ void DebugNamesBaseSection::parseDebugNames(
     NameData &nd = inputChunk.nameData.emplace_back();
     nd.hdr = ni.getHeader();
     if (nd.hdr.Format != DwarfFormat::DWARF32) {
-      Err(ctx) << namesSec.sec
-               << ": found DWARF64, which is currently unsupported";
+      Err(ctx) << namesSec << ": found DWARF64, which is currently unsupported";
       return;
     }
     if (nd.hdr.Version != 5) {
-      Err(ctx) << namesSec.sec << ": unsupported version: " << nd.hdr.Version;
+      Err(ctx) << namesSec << ": unsupported version: " << nd.hdr.Version;
       return;
     }
     uint32_t dwarfSize = dwarf::getDwarfOffsetByteSize(DwarfFormat::DWARF32);
     DWARFDebugNames::DWARFDebugNamesOffsets locs = ni.getOffsets();
     if (locs.EntriesBase > namesExtractor.getData().size()) {
-      Err(ctx) << namesSec.sec << ": entry pool start is beyond end of section";
+      Err(ctx) << namesSec << ": entry pool start is beyond end of section";
       return;
     }
 
@@ -2787,18 +2796,19 @@ void DebugNamesBaseSection::parseDebugNames(
 
       // Read a series of index entries that end with abbreviation code 0.
       uint64_t offset = locs.EntriesBase + entryOffsets[i];
-      while (offset < namesSec.Data.size() && namesSec.Data[offset] != 0) {
+      while (offset < namesExtractor.size() &&
+             namesExtractor.getData()[offset] != 0) {
         // Read & store all entries (for the same string).
         Expected<IndexEntry *> ieOrErr =
-            readEntry(offset, ni, locs.EntriesBase, namesExtractor, namesSec);
+            readEntry(offset, ni, locs.EntriesBase, namesExtractor);
         if (!ieOrErr) {
-          Err(ctx) << namesSec.sec << ": " << ieOrErr.takeError();
+          Err(ctx) << namesSec << ": " << ieOrErr.takeError();
           return;
         }
         ne.indexEntries.push_back(std::move(*ieOrErr));
       }
-      if (offset >= namesSec.Data.size())
-        Err(ctx) << namesSec.sec << ": index entry is out of bounds";
+      if (offset >= namesExtractor.size())
+        Err(ctx) << namesSec << ": index entry is out of bounds";
 
       for (IndexEntry &ie : ne.entries())
         offsetMap[ie.poolOffset] = &ie;
@@ -2847,8 +2857,7 @@ void DebugNamesBaseSection::computeHdrAndAbbrevTable(
       // TODO: We don't handle type units yet, so LocalTypeUnitCount &
       // ForeignTypeUnitCount are left as 0.
       if (nd.hdr.LocalTypeUnitCount || nd.hdr.ForeignTypeUnitCount)
-        Warn(ctx) << inputChunk.section.sec
-                  << ": type units are not implemented";
+        Warn(ctx) << inputChunk.sec << ": type units are not implemented";
       // If augmentation strings are not identical, use an empty string.
       if (i == 0) {
         hdr.AugmentationStringSize = nd.hdr.AugmentationStringSize;
@@ -3091,7 +3100,7 @@ DebugNamesSection<ELFT>::DebugNamesSection(Ctx &ctx)
     // .debug_str is needed to get symbol names from string offsets.
     DataExtractor strExtractor(dobj.getStrSection(),
                                ELFT::Endianness == endianness::little);
-    inputChunk.section = dobj.getNamesSection();
+    inputChunk.sec = dobj.getNamesSection().sec;
 
     inputChunk.llvmDebugNames.emplace(namesExtractor, strExtractor);
     if (Error e = inputChunk.llvmDebugNames->extract()) {
@@ -3121,13 +3130,12 @@ DebugNamesSection<ELFT>::DebugNamesSection(Ctx &ctx)
 }
 
 template <class ELFT>
-template <class RelTy>
 void DebugNamesSection<ELFT>::getNameRelocs(
-    const InputFile &file, DenseMap<uint32_t, uint32_t> &relocs,
-    Relocs<RelTy> rels) {
-  for (const RelTy &rel : rels) {
-    Symbol &sym = file.getRelocTargetSym(rel);
-    relocs[rel.r_offset] = sym.getVA(ctx, getAddend<ELFT>(rel));
+    const InputSection &sec, DenseMap<uint32_t, uint32_t> &relocs) {
+  SmallVector<ELF64LE::Rela, 0> storage;
+  for (const ELF64LE::Rela &rel : sec.relas(storage)) {
+    Symbol &sym = sec.file->getRelocTargetSym(rel);
+    relocs[rel.r_offset] = sym.getVA(ctx, rel.r_addend);
   }
 }
 
@@ -3136,7 +3144,7 @@ template <class ELFT> void DebugNamesSection<ELFT>::finalizeContents() {
   auto relocs = std::make_unique<DenseMap<uint32_t, uint32_t>[]>(numChunks);
   parallelFor(0, numChunks, [&](size_t i) {
     InputSection *sec = inputSections[i];
-    invokeOnRelocs(*sec, getNameRelocs, *sec->file, relocs.get()[i]);
+    getNameRelocs(*sec, relocs.get()[i]);
 
     // Relocate CU offsets with .debug_info + X relocations.
     OutputChunk &chunk = chunks.get()[i];
@@ -3730,10 +3738,10 @@ template <class ELFT> bool VersionNeedSection<ELFT>::isNeeded() const {
 }
 
 void MergeSyntheticSection::addSection(MergeInputSection *ms) {
-  ms->parent = this;
+  ms->mergedSec = this;
   sections.push_back(ms);
-  assert(addralign == ms->addralign || !(ms->flags & SHF_STRINGS));
-  addralign = std::max(addralign, ms->addralign);
+  assert(p2align == ms->p2align || !(ms->flags & SHF_STRINGS));
+  p2align = std::max(p2align, ms->p2align);
 }
 
 MergeTailSection::MergeTailSection(Ctx &ctx, StringRef name, uint32_t type,
@@ -3786,7 +3794,7 @@ struct MergeRefs {
 void MergeNoTailSection::finalizeContents() {
   // Initializes string table builders.
   for (size_t i = 0; i < numShards; ++i)
-    shards.emplace_back(StringTableBuilder::RAW, llvm::Align(addralign));
+    shards.emplace_back(StringTableBuilder::RAW, llvm::Align(addralign()));
 
   // Process the sections in waves of about waveSize pieces to bound the memory
   // used by MergeRefs (24 bytes per piece, ~100 MiB per wave). Cut each wave
@@ -3876,7 +3884,7 @@ void MergeNoTailSection::finalizeContents() {
   for (size_t i = 0; i < numShards; ++i) {
     shards[i].finalizeInOrder();
     if (shards[i].getSize() > 0)
-      off = alignToPowerOf2(off, addralign);
+      off = alignToPowerOf2(off, addralign());
     shardOffsets[i] = off;
     off += shards[i].getSize();
   }
@@ -3934,8 +3942,7 @@ void elf::combineEhSections(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Combine EH sections");
   for (EhInputSection *sec : ctx.ehInputSections) {
     EhFrameSection &eh = *ctx.in.ehFrame;
-    sec->parent = &eh;
-    eh.addralign = std::max(eh.addralign, sec->addralign);
+    eh.p2align = std::max(eh.p2align, sec->p2align);
     eh.sections.push_back(sec);
     llvm::append_range(eh.dependentSections, sec->dependentSections);
   }
@@ -3945,7 +3952,7 @@ void elf::combineEhSections(Ctx &ctx) {
   llvm::erase_if(ctx.inputSections, [&](InputSectionBase *s) {
     if (!s->isLive())
       return false;
-    return s->kind() == SectionBase::Regular &&
+    return s->kind() == InputSectionBase::Regular &&
            ctx.in.armExidx->addSection(cast<InputSection>(s));
   });
 }
@@ -4237,8 +4244,8 @@ bool ThunkSection::assignOffsets() {
   uint64_t off = 0;
   bool changed = false;
   for (Thunk *t : thunks) {
-    if (t->alignment > addralign) {
-      addralign = t->alignment;
+    if (t->alignment > addralign()) {
+      setAddralign(t->alignment);
       changed = true;
     }
     off = alignToPowerOf2(off, t->alignment);
@@ -4568,8 +4575,7 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
 
   if (ctx.arg.strip != StripPolicy::All) {
     ctx.in.strTab = std::make_unique<StringTableSection>(ctx, ".strtab", false);
-    ctx.in.symTab =
-        std::make_unique<SymbolTableSection<ELFT>>(ctx, *ctx.in.strTab);
+    ctx.in.symTab = std::make_unique<SymbolTableSection>(ctx, *ctx.in.strTab);
     ctx.in.symTabShndx = std::make_unique<SymtabShndxSection>(ctx);
   }
 
@@ -4601,11 +4607,11 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
     ctx.in.dynStrTab =
         std::make_unique<StringTableSection>(ctx, ".dynstr", true);
     ctx.in.dynSymTab =
-        std::make_unique<SymbolTableSection<ELFT>>(ctx, *ctx.in.dynStrTab);
+        std::make_unique<SymbolTableSection>(ctx, *ctx.in.dynStrTab);
 
     if (ctx.arg.relocatable)
       break;
-    ctx.in.dynamic = std::make_unique<DynamicSection<ELFT>>(ctx);
+    ctx.in.dynamic = std::make_unique<DynamicSection>(ctx);
 
     if (hasMemtag(ctx)) {
       if (ctx.arg.memtagAndroidNote) {
@@ -4620,10 +4626,10 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
     }
 
     if (ctx.arg.androidPackDynRelocs)
-      ctx.in.relaDyn = std::make_unique<AndroidPackedRelocationSection<ELFT>>(
+      ctx.in.relaDyn = std::make_unique<AndroidPackedRelocationSection>(
           ctx, relaDynName, threadCount);
     else
-      ctx.in.relaDyn = std::make_unique<RelocationSection<ELFT>>(
+      ctx.in.relaDyn = std::make_unique<RelocationSection>(
           ctx, relaDynName, /*combreloc=*/true, threadCount);
 
     if (ctx.hasDynsym) {
@@ -4656,9 +4662,9 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
     add(*ctx.in.relaDyn);
 
     if (ctx.arg.relrPackDynRelocs) {
-      ctx.in.relrDyn = std::make_unique<RelrSection<ELFT>>(ctx, threadCount);
+      ctx.in.relrDyn = std::make_unique<RelrSection>(ctx, threadCount);
       add(*ctx.in.relrDyn);
-      ctx.in.relrAuthDyn = std::make_unique<RelrSection<ELFT>>(
+      ctx.in.relrAuthDyn = std::make_unique<RelrSection>(
           ctx, threadCount, /*isAArch64Auth=*/true);
       add(*ctx.in.relrAuthDyn);
     }
@@ -4716,7 +4722,7 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
 
   // We always need to add rel[a].plt to output if it has entries.
   // Even for static linking it can contain R_[*]_IRELATIVE relocations.
-  ctx.in.relaPlt = std::make_unique<RelocationSection<ELFT>>(
+  ctx.in.relaPlt = std::make_unique<RelocationSection>(
       ctx, ctx.arg.isRela ? ".rela.plt" : ".rel.plt", /*sort=*/false,
       /*threadCount=*/1);
   add(*ctx.in.relaPlt);
@@ -4777,11 +4783,6 @@ template void elf::splitSections<ELF32LE>(Ctx &);
 template void elf::splitSections<ELF32BE>(Ctx &);
 template void elf::splitSections<ELF64LE>(Ctx &);
 template void elf::splitSections<ELF64BE>(Ctx &);
-
-template class elf::SymbolTableSection<ELF32LE>;
-template class elf::SymbolTableSection<ELF32BE>;
-template class elf::SymbolTableSection<ELF64LE>;
-template class elf::SymbolTableSection<ELF64BE>;
 
 template void elf::writeEhdr<ELF32LE>(Ctx &, uint8_t *Buf);
 template void elf::writeEhdr<ELF32BE>(Ctx &, uint8_t *Buf);

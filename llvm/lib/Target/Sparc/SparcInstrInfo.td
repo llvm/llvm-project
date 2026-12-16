@@ -50,6 +50,15 @@ def HasNoV8 : Predicate<"!Subtarget->isV8()">;
 def HasMul : Predicate<"Subtarget->hasMul()">,
              AssemblerPredicate<(all_of FeatureMul)>;
 
+// HasSPARClite, HasSPARClet - These are true when the target processor has
+// the instructions of SPARClite or SPARClet. Both have scan.
+def HasSPARClite : Predicate<"Subtarget->isSPARClite()">,
+                   AssemblerPredicate<(all_of FeatureSPARClite)>;
+def HasSPARClet : Predicate<"Subtarget->isSPARClet()">,
+                  AssemblerPredicate<(all_of FeatureSPARClet)>;
+def HasScan : Predicate<"Subtarget->isSPARClite() || Subtarget->isSPARClet()">,
+              AssemblerPredicate<(any_of FeatureSPARClite, FeatureSPARClet)>;
+
 // HasVIS - This is true when the target processor has VIS extensions.
 def HasVIS : Predicate<"Subtarget->isVIS()">,
              AssemblerPredicate<(all_of FeatureVIS)>;
@@ -2031,6 +2040,28 @@ let Predicates = [HasV9], mayLoad = 1, mayStore = 1, hasSideEffects = 0,
                (ins IntRegs:$rs1, IntRegs:$cmp_hi, IntRegs:$cmp_lo,
                     IntRegs:$new_hi, IntRegs:$new_lo),
                "!CASX_V8PLUS", []>;
+
+// SPARClite and SPARClet instructions, for the assembler only. Some of them
+// reuse opcodes of V9 instructions, so they are only decoded for V8.
+let DecoderNamespace = "SparcV8" in {
+let Predicates = [HasSPARClite], Uses = [Y, ICC], Defs = [Y, ICC] in
+  defm DIVSCC : F3_12np<"divscc", 0b011101>;
+
+let Predicates = [HasScan] in
+  defm SCAN : F3_12np<"scan", 0b101100>;
+
+let Predicates = [HasSPARClet] in {
+  let Uses = [Y], Defs = [Y] in {
+    defm UMACD : F3_12np<"umacd", 0b101110>;
+    defm SMACD : F3_12np<"smacd", 0b101111>;
+  }
+  let Defs = [Y] in {
+    defm UMULD : F3_12np<"umuld", 0b001001>;
+    defm SMULD : F3_12np<"smuld", 0b001101>;
+  }
+  defm SHUFFLE : F3_12np<"shuffle", 0b101101>;
+}
+} // DecoderNamespace = "SparcV8"
 
 // TODO: Add DAG sequence to lower these instructions. Currently, only provided
 // as inline assembler-supported instructions.

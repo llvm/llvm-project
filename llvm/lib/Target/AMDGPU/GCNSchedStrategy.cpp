@@ -1391,9 +1391,8 @@ bool PreRARematStage::initGCNSchedStage() {
     return false;
 
   // Set up "spilling targets" for all regions.
-  const Function &F = MF.getFunction();
-  unsigned MaxSGPRs = ST.getMaxNumSGPRs(F);
-  unsigned MaxVGPRs = ST.getMaxNumVGPRs(F);
+  unsigned MaxSGPRs = ST.getMaxNumSGPRs(MF);
+  unsigned MaxVGPRs = ST.getMaxNumVGPRs(MF);
 
   const unsigned VGPRBlockSize = MFI.getDynamicVGPRBlockSize();
   bool HasVectorRegisterExcess = false;
@@ -2243,9 +2242,10 @@ void GCNPostScheduleDAGMILive::schedule() {
   ScheduleDAGMI::schedule();
 }
 
-void GCNPostScheduleDAGMILive::finalizeSchedule() {
-  if (HasIGLPInstrs)
+void GCNPostScheduleDAGMILive::exitRegion() {
+  if (HasIGLPInstrs) {
     SavedMutations.swap(Mutations);
-
-  ScheduleDAGMI::finalizeSchedule();
+    HasIGLPInstrs = false;
+  }
+  ScheduleDAGMI::exitRegion();
 }
