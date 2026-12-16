@@ -105,13 +105,12 @@ exit:
 }
 
 ; ===== Float Tests (require audio extension) =====
-; v2f32 is not a legal type yet, so these loops stay scalar.
 
 ; AUDIO-LABEL: @test_float_add
 ; CHECK-LABEL: @test_float_add(
-; CHECK-NOT: <2 x float>
-; CHECK: fadd float
-; CHECK-NOT: <2 x float>
+; CHECK: vector.body:
+; CHECK: load <2 x float>
+; CHECK: fadd <2 x float>
 define void @test_float_add(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
 entry:
   br label %for.body
@@ -133,9 +132,9 @@ exit:
 
 ; AUDIO-LABEL: @test_float_sub
 ; CHECK-LABEL: @test_float_sub(
-; CHECK-NOT: <2 x float>
-; CHECK: fsub float
-; CHECK-NOT: <2 x float>
+; CHECK: vector.body:
+; CHECK: load <2 x float>
+; CHECK: fsub <2 x float>
 define void @test_float_sub(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
 entry:
   br label %for.body
@@ -157,9 +156,9 @@ exit:
 
 ; AUDIO-LABEL: @test_float_mul
 ; CHECK-LABEL: @test_float_mul(
-; CHECK-NOT: <2 x float>
-; CHECK: fmul float
-; CHECK-NOT: <2 x float>
+; CHECK: vector.body:
+; CHECK: load <2 x float>
+; CHECK: fmul <2 x float>
 define void @test_float_mul(ptr noalias %a, ptr noalias %b, ptr noalias %c) {
 entry:
   br label %for.body

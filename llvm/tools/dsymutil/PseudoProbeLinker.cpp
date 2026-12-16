@@ -79,6 +79,8 @@ Error PseudoProbeLinker::emit(const Triple &TheTriple) const {
   if (EC)
     return errorCodeToError(EC);
   ProbesOS << getProbes();
+  if (Error E = finishOutput(ProbesOS, Path))
+    return E;
 
   // Write pseudo_probe_descs metadata.
   Path.clear();
@@ -88,8 +90,7 @@ Error PseudoProbeLinker::emit(const Triple &TheTriple) const {
   if (EC)
     return errorCodeToError(EC);
   DescsOS << getProbeDescs();
-
-  return Error::success();
+  return finishOutput(DescsOS, Path);
 }
 
 } // end namespace dsymutil
