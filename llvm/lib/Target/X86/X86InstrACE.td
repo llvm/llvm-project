@@ -115,7 +115,7 @@ multiclass ACE_TILEMOVE<bits<8> OpcImm, bits<8> OpcReg, string Opstr,
 
 // Outer products accumulate into the destination tile, so $src1 is tied to it.
 multiclass ACE_TOP<bits<8> Opc, string Opstr, Prefix P,
-                   string IntPrefix = "int_x86_acev1_"> {
+                   string Version = "v1"> {
   let Constraints = "$src1 = $dst", SchedRW = [WriteSystem], OpPrefix = P in
   def trr : I<Opc, MRMSrcReg4VOp3, (outs TILE:$dst),
               (ins TILE:$src1, VR512:$src2, VR512:$src3),
@@ -126,7 +126,7 @@ multiclass ACE_TOP<bits<8> Opc, string Opstr, Prefix P,
   let usesCustomInserter = 1, hasNoSchedulingInfo = 1 in
   def "P"#NAME#"trr"
       : PseudoI<(outs), (ins u8imm:$dst, VR512:$src1, VR512:$src2),
-                [(!cast<Intrinsic>(IntPrefix#Opstr)
+                [(!cast<Intrinsic>("int_x86_ace"#Version#"_"#Opstr)
                   timm:$dst, VR512:$src1, VR512:$src2)]>;
 
   let isPseudo = true, hasNoSchedulingInfo = 1, usesCustomInserter = 1,
@@ -136,7 +136,7 @@ multiclass ACE_TOP<bits<8> Opc, string Opstr, Prefix P,
                 (ins GR16:$row, GR16:$col,
                      TILE:$src1, VR512:$src2, VR512:$src3),
                 [(set TILE:$dst,
-                  (!cast<Intrinsic>(IntPrefix#Opstr#"_internal")
+                  (!cast<Intrinsic>("int_x86_ace"#Version#"_"#Opstr#"_internal")
                    GR16:$row, GR16:$col,
                    TILE:$src1, VR512:$src2, VR512:$src3))]>;
 }
@@ -335,7 +335,7 @@ let isPseudo = true, hasNoSchedulingInfo = 1 in {
 
 let Predicates = [HasACE_OP_FP16, In64BitMode] in {
   // TOP2PHPS - Outer Product FP16 to Single Precision
-  defm TOP2PHPS : ACE_TOP<0x5C, "top2phps", XD, "int_x86_acev2_">;
+  defm TOP2PHPS : ACE_TOP<0x5C, "top2phps", XD, "v2">;
 } // end HasACE_OP_FP16, In64BitMode
 
 let Predicates = [HasACE_OP_FP32, In64BitMode] in {
