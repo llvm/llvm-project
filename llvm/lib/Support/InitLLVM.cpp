@@ -159,6 +159,4 @@ InitLLVM::~InitLLVM() {
   initializedFlag() = false;
 }
 
-bool InitLLVM::isInitialized() {
-  return initializedFlag().load();
-}
+bool InitLLVM::isInitialized() { return initializedFlag().load(); }
