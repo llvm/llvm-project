@@ -3,7 +3,7 @@
 
 // Tests that the 'graph_id' and 'graph_reset' clauses are accepted in OpenMP 6.0
 // and rejected in prior versions on the 'taskgraph' directive. Also tests
-// duplicate-clause and invalid-condition diagnostics.
+// duplicate-clause, invalid-condition and missing-argument diagnostics.
 
 void foo() {}
 
@@ -32,5 +32,15 @@ void taskgraph_clauses_messages() {
   {}
 
   #pragma omp taskgraph graph_reset(foo()) // omp51-error {{unexpected OpenMP clause 'graph_reset' in directive '#pragma omp taskgraph'}} omp51-error {{unexpected OpenMP directive '#pragma omp taskgraph'}} omp60-error {{value of type 'void' is not contextually convertible to 'bool'}}
+  {}
+
+  // Missing or empty arguments.
+  #pragma omp taskgraph graph_reset() // omp51-error {{unexpected OpenMP clause 'graph_reset' in directive '#pragma omp taskgraph'}} omp51-error {{unexpected OpenMP directive '#pragma omp taskgraph'}} expected-error {{expected expression}}
+  {}
+
+  #pragma omp taskgraph graph_id // omp51-error {{unexpected OpenMP clause 'graph_id' in directive '#pragma omp taskgraph'}} omp51-error {{unexpected OpenMP directive '#pragma omp taskgraph'}} expected-error {{expected '(' after 'graph_id'}}
+  {}
+
+  #pragma omp taskgraph graph_id() // omp51-error {{unexpected OpenMP clause 'graph_id' in directive '#pragma omp taskgraph'}} omp51-error {{unexpected OpenMP directive '#pragma omp taskgraph'}} expected-error {{expected expression}}
   {}
 }

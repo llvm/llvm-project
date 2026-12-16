@@ -2228,11 +2228,11 @@ public:
   ///
   /// By default, performs semantic analysis to build the new OpenMP clause.
   /// Subclasses may override this routine to provide different behavior.
-  OMPClause *RebuildOMPGraphIdClause(Expr *Condition, SourceLocation StartLoc,
+  OMPClause *RebuildOMPGraphIdClause(Expr *Id, SourceLocation StartLoc,
                                      SourceLocation LParenLoc,
                                      SourceLocation EndLoc) {
-    return getSema().OpenMP().ActOnOpenMPGraphIdClause(Condition, StartLoc,
-                                                       LParenLoc, EndLoc);
+    return getSema().OpenMP().ActOnOpenMPGraphIdClause(Id, StartLoc, LParenLoc,
+                                                       EndLoc);
   }
 
   /// Build a new OpenMP 'graph_reset' clause.
@@ -12241,11 +12241,11 @@ TreeTransform<Derived>::TransformOMPPriorityClause(OMPPriorityClause *C) {
 template <typename Derived>
 OMPClause *
 TreeTransform<Derived>::TransformOMPGraphIdClause(OMPGraphIdClause *C) {
-  ExprResult Cond = getDerived().TransformExpr(C->getId());
-  if (Cond.isInvalid())
+  ExprResult Id = getDerived().TransformExpr(C->getId());
+  if (Id.isInvalid())
     return nullptr;
   return getDerived().RebuildOMPGraphIdClause(
-      Cond.get(), C->getBeginLoc(), C->getLParenLoc(), C->getEndLoc());
+      Id.get(), C->getBeginLoc(), C->getLParenLoc(), C->getEndLoc());
 }
 
 template <typename Derived>

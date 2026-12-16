@@ -8907,7 +8907,7 @@ class OMPGraphIdClause final
     : public OMPOneStmtClause<llvm::omp::OMPC_graph_id, OMPClause> {
   friend class OMPClauseReader;
 
-  /// Set condition.
+  /// Set graph id.
   void setId(Expr *Id) { setStmt(Id); }
 
 public:
@@ -8924,11 +8924,11 @@ public:
   /// Build an empty clause.
   OMPGraphIdClause() : OMPOneStmtClause() {}
 
-  /// Returns condition.
+  /// Returns graph id.
   Expr *getId() const { return getStmtAs<Expr>(); }
 };
 
-// This represents clause 'graph_reset' in the '#pragma omp taskgraph"
+/// This represents clause 'graph_reset' in the '#pragma omp taskgraph"
 /// directives.
 ///
 /// \code
@@ -8939,7 +8939,8 @@ class OMPGraphResetClause final : public OMPClause {
   /// Location of '('.
   SourceLocation LParenLoc;
 
-  /// Condition of the 'graph_reset' clause.
+  /// Condition of the 'graph_reset' clause.  This is null if the clause was
+  /// written without an argument: this should be treated as TRUE.
   Stmt *Condition = nullptr;
 
 public:
@@ -8968,7 +8969,9 @@ public:
   /// Set condition.
   void setCondition(Expr *Cond) { Condition = Cond; }
 
-  /// Returns condition.
+  /// Returns condition.  A null condition means that the clause was written
+  /// without an argument, which is equivalent to a condition that evaluates to
+  /// true (OpenMP 6.0, 14.3.2).
   Expr *getCondition() const { return cast_or_null<Expr>(Condition); }
 
   child_range children() {
