@@ -11981,6 +11981,25 @@ bool ASTContext::typesAreBlockPointerCompatible(QualType LHS, QualType RHS) {
   return !mergeTypes(LHS, RHS, true).isNull();
 }
 
+bool ASTContext::isObjCBuiltinTypedef(QualType T, QualType BuiltinTy) const {
+  if (T.hasLocalQualifiers())
+    return false;
+  const auto *TT = dyn_cast<TypedefType>(T);
+  if (!TT)
+    return false;
+  const TypedefNameDecl *D = TT->getDecl();
+  // Check whether D is the implicitly-defined typedef. Compare the decls, not
+  // the types, since a qualified spelling (e.g., `::SEL` in Objective-C++) is
+  // a distinct TypedefType that names the same decl.
+  if (D == cast<TypedefType>(BuiltinTy)->getDecl())
+    return true;
+  // Check whether D redefines the implicitly-defined typedef (e.g.,
+  // `typedef struct objc_selector *SEL;` in objc/objc.h).
+  // Sema::MergeTypedefNameDecl sets the underlying type of such a
+  // redefinition to BuiltinTy.
+  return D->isModed() && D->getUnderlyingType() == BuiltinTy;
+}
+
 /// mergeTransparentUnionType - if T is a transparent union type and a member
 /// of T is compatible with SubType, return the merged type, else return
 /// QualType()

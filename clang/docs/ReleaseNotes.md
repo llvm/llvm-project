@@ -1063,6 +1063,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Fixed a bug in `#pragma include_alias` where filenames containing escaped
+  newlines or trigraphs could be corrupted. (#GH196478)
+- Fixed a bug where `-E -dM` stopped dumping macro definitions early in
+  `-traditional-cpp` and `assembler-with-cpp` modes. (#GH200085)
 - Fixed an assertion failure when a token followed an `#embed` parameter whose
   expression evaluated `defined`, such as `#embed <f> limit(defined(x)),`.
   (#GH212075)
@@ -1546,7 +1550,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   directly and once through a using-declaration. (#GH249390)
 
 - The in-class initialization of a static data member is now treated as
-  manifestly constant-evaluated when appropriate.
+  manifestly constant-evaluated when appropriate. (#GH157092)
 
 - Correctly serialize immediate functions in modules.
 
