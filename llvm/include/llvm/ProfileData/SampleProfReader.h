@@ -332,6 +332,14 @@ public:
     return Remappings->lookup(FunctionName);
   }
 
+  /// Return the number of interned canonical AST nodes in the remapper.
+  size_t getNumNodes() const { return Remappings->getNumNodes(); }
+
+  /// Return the raw contents of the remapping file buffer.
+  StringRef getBufferContents() const {
+    return Buffer ? Buffer->getBuffer() : StringRef();
+  }
+
   /// Return the equivalent name in the profile for \p FunctionName if
   /// it exists.
   LLVM_ABI std::optional<StringRef> lookUpNameInProfile(StringRef FunctionName);
@@ -804,6 +812,11 @@ public:
   /// functions.
   void setSkipProfilePayloads(bool Skip) { SkipProfilePayloads = Skip; }
 
+  /// Skip function declarations when collecting functions from the module for
+  /// on-demand ExtBinary profile loading (e.g. MIRProfileLoader, which only
+  /// queries profiles for defined MachineFunctions).
+  void setSkipDeclarations(bool Skip) { SkipDeclarations = Skip; }
+
   /// Return whether any name in the profile contains ".__uniq." suffix.
   virtual bool hasUniqSuffix() { return false; }
 
@@ -937,6 +950,9 @@ protected:
   /// If true, skip all non-summary ExtBinary section payloads while preserving
   /// observable section-header flags.
   bool SkipProfilePayloads = false;
+
+  /// If true, collectFuncsFromModule() skips function declarations.
+  bool SkipDeclarations = false;
 };
 
 class LLVM_ABI SampleProfileReaderText : public SampleProfileReader {
@@ -1249,6 +1265,12 @@ private:
   BumpPtrAllocator Allocator;
   std::shared_ptr<ExtBinaryProfileCacheEntry> SharedCache;
   PendingCompressedSection PendingProfileSec;
+  uint64_t CurrentFuncOffsetSecOffset = UINT64_MAX;
+  uint64_t LastScannedFuncOffsetSecOffset = UINT64_MAX;
+  const SampleProfileMap *LastScannedProfiles = nullptr;
+  size_t LastScannedRemapperNodes = 0;
+  bool HasLastRemapperScan = false;
+  bool HasDoneIncrementalRead = false;
   bool CacheCurrentSection = false;
 
 protected:

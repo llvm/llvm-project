@@ -294,6 +294,7 @@ bool MIRProfileLoader::doInitialization(Module &M) {
   Reader = std::move(ReaderOrErr.get());
   Reader->setSkipProfileSymbolList(true);
   Reader->setSkipNonFSProfile(true);
+  Reader->setSkipDeclarations(true);
   if (llvm::all_of(M, [](const Function &F) { return F.isDeclaration(); }))
     Reader->setSkipProfilePayloads(true);
   Reader->setModule(&M);

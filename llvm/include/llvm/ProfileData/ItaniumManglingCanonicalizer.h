@@ -15,6 +15,7 @@
 #define LLVM_PROFILEDATA_ITANIUMMANGLINGCANONICALIZER_H
 
 #include "llvm/Support/Compiler.h"
+#include <cstddef>
 #include <cstdint>
 
 namespace llvm {
@@ -84,6 +85,11 @@ public:
   /// Find a canonical key for the specified mangling, if one has already been
   /// formed. Otherwise returns Key().
   LLVM_ABI Key lookup(StringRef Mangling);
+
+  /// Return the number of interned canonical AST nodes. Monotonically
+  /// non-decreasing; if unchanged between two points (with no new equivalences
+  /// added), lookup() returns the same result for every input.
+  LLVM_ABI size_t getNumNodes() const;
 
 private:
   struct Impl;
