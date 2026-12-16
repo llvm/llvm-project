@@ -12,11 +12,11 @@
 declare i32 @llvm.expect.i32(i32, i32)
 declare i32 @getOne()
 
-; CHECK-DAG: %2 = OpTypeInt 32 0
-; CHECK-DAG: %6 = OpFunctionParameter %2
-; CHECK-DAG: %9 = OpIMul %2 %6 %8
-; EXT-DAG:   %10 = OpExpectKHR %2 %9 %6
-; NOEXT-NOT: %10 = OpExpectKHR %2 %9 %6
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#X:]] = OpFunctionParameter %[[#I32]]
+; CHECK-DAG: %[[#MUL:]] = OpIMul %[[#I32]] %[[#X]] %[[#]]
+; EXT-DAG:   %[[#]] = OpExpectKHR %[[#I32]] %[[#MUL]] %[[#X]]
+; NOEXT-NOT: OpExpectKHR
 
 define i32 @test(i32 %x) {
   %one = call i32 @getOne()
@@ -26,9 +26,9 @@ define i32 @test(i32 %x) {
 }
 
 ; CHECK:     OpFunction
-; CHECK:     %[[#P:]] = OpFunctionParameter %2
-; CHECK:     %[[#V:]] = OpIMul %2 %[[#P]] %[[#]]
-; EXT:       %[[#]] = OpExpectKHR %2 %[[#V]] %[[#P]]
+; CHECK:     %[[#P:]] = OpFunctionParameter %[[#I32]]
+; CHECK:     %[[#V:]] = OpIMul %[[#I32]] %[[#P]] %[[#]]
+; EXT:       %[[#]] = OpExpectKHR %[[#I32]] %[[#V]] %[[#P]]
 ; NOEXT-NOT: OpExpectKHR
 ; CHECK:     OpReturnValue
 
@@ -40,8 +40,8 @@ define i32 @test_with_probability(i32 %x) {
 }
 
 ; CHECK:     OpFunction
-; CHECK:     %[[#P:]] = OpFunctionParameter %2
-; CHECK:     %[[#V:]] = OpIMul %2 %[[#P]] %[[#]]
+; CHECK:     %[[#P:]] = OpFunctionParameter %[[#I32]]
+; CHECK:     %[[#V:]] = OpIMul %[[#I32]] %[[#P]] %[[#]]
 ; CHECK-NOT: OpExpectKHR
 ; CHECK:     OpReturnValue %[[#V]]
 
