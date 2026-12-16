@@ -1283,8 +1283,7 @@ body:             |
 
     ; CHECK-LABEL: name: pr246941
     ; CHECK: liveins: $rax, $rdi
-    ; CHECK: $rax = LEA64r $rdi, 8, $rax, 0, $noreg
-    ; CHECK: $rax = ADD64ri32 $rax, 8, implicit-def $eflags
+    ; CHECK: $rax = LEA64r $rdi, 8, $rax, 8, $noreg
     ; CHECK: RET64 implicit $rax
     $rax = LEA64r $rdi, 8, $rax, 8, $noreg
     RET64 implicit $rax
@@ -1297,7 +1296,7 @@ body:             |
 
     ; CHECK-LABEL: name: test_minsize_base_eq_index_64
     ; CHECK: liveins: $rax
-    ; CHECK: $rax = LEA64r $noreg, 2, $rax, -94, $noreg
+    ; CHECK: $rax = LEA64r $rax, 1, $rax, -94, $noreg
     ; CHECK: RET64 implicit $rax
     $rax = LEA64r $rax, 1, $rax, -94, $noreg
     RET64 implicit $rax
@@ -1323,8 +1322,7 @@ body:             |
 
     ; CHECK-LABEL: name: test_minsize_scale2_rbp_64
     ; CHECK: liveins: $rbp, $rcx
-    ; CHECK: $rax = LEA64r $noreg, 2, $rcx, 0, $noreg
-    ; CHECK: $rax = ADD64rr $rax, $rbp, implicit-def $eflags
+    ; CHECK: $rax = LEA64r $rbp, 2, $rcx, 0, $noreg
     ; CHECK: RET64 implicit $rax
     $rax = LEA64r $rbp, 2, $rcx, 0, $noreg
     RET64 implicit $rax
@@ -1337,8 +1335,7 @@ body:             |
 
     ; CHECK-LABEL: name: test_minsize_rbp_r13_64
     ; CHECK: liveins: $rbp, $r13
-    ; CHECK: $rax = MOV64rr $rbp
-    ; CHECK: $rax = ADD64rr $rax, $r13, implicit-def $eflags
+    ; CHECK: $rax = LEA64r $rbp, 1, $r13, 0, $noreg
     ; CHECK: RET64 implicit $rax
     $rax = LEA64r $rbp, 1, $r13, 0, $noreg
     RET64 implicit $rax
