@@ -253,6 +253,7 @@ private:
   bool fixTDM(MachineInstr *MI);
   bool fixTransF16ToPartialVGPRWriteHazard(MachineInstr *MI);
   bool fixTDMContextSaveHazard(MachineInstr *MI);
+  void initTransResultDefUnits();
   bool fixTransResultHazard(MachineInstr *MI);
   MCRegister getTransResultDef(const MachineInstr &MI) const;
 

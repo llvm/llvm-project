@@ -74,16 +74,8 @@ GCNHazardRecognizer::GCNHazardRecognizer(
       ClauseUses(TRI.getNumRegUnits()), ClauseDefs(TRI.getNumRegUnits()) {
   MaxLookAhead = MF.getRegInfo().isPhysRegUsed(AMDGPU::AGPR0) ? 19 : 5;
   RunLdsBranchVmemWARHazardFixup = shouldRunLdsBranchVmemWARHazardFixup(MF, ST);
-  if (isHazardRecognizerMode() && ST.hasTransResultHazard()) {
-    TransResultDefUnits.resize(TRI.getNumRegUnits());
-    for (const MachineBasicBlock &MBB : MF)
-      for (const MachineInstr &I : MBB.instrs())
-        if (MCRegister Def = getTransResultDef(I))
-          for (MCRegUnit Unit : TRI.regunits(Def))
-            TransResultDefUnits.set(static_cast<unsigned>(Unit));
-    if (TransResultDefUnits.none())
-      TransResultDefUnits.clear();
-  }
+  if (isHazardRecognizerMode() && ST.hasTransResultHazard())
+    initTransResultDefUnits();
   LLVM_DEBUG({
     if (isPreRA())
       dbgs() << "  PreRA hazard recognizer: " << MF.getName() << "\n";
@@ -4758,6 +4750,19 @@ bool GCNHazardRecognizer::fixTDMContextSaveHazard(MachineInstr *MI) {
 // the type of each access can decide whether it needs the wait. The wait goes
 // before the bundle, so it does not split a memory clause or an s_getpc
 // sequence, unless the producer is in the same bundle.
+
+// Collect the register units that TRANS instructions of MF write. Leave the
+// set empty if there are none.
+void GCNHazardRecognizer::initTransResultDefUnits() {
+  TransResultDefUnits.resize(TRI.getNumRegUnits());
+  for (const MachineBasicBlock &MBB : MF)
+    for (const MachineInstr &I : MBB.instrs())
+      if (MCRegister Def = getTransResultDef(I))
+        for (MCRegUnit Unit : TRI.regunits(Def))
+          TransResultDefUnits.set(static_cast<unsigned>(Unit));
+  if (TransResultDefUnits.none())
+    TransResultDefUnits.clear();
+}
 
 // The VGPR result of a TRANS instruction, or none.
 MCRegister
