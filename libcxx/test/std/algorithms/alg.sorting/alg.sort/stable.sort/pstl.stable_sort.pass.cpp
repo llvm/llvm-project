@@ -25,8 +25,8 @@
 #include <vector>
 
 #include "MoveOnly.h"
-#include "NonDefaultConstructible.h"
 #include "constexpr_random.h"
+#include "copy_move_types.h"
 #include "runway_sample.h"
 #include "test_execution_policies.h"
 #include "test_iterators.h"
