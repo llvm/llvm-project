@@ -17,10 +17,12 @@ class Pass;
 class LLVMTypeConverter;
 class RewritePatternSet;
 class SymbolTableCollection;
+} // namespace mlir
 
 #define GEN_PASS_DECL_FINALIZEMEMREFTOLLVMCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Collect a set of patterns to convert memory-related operations from the
 /// MemRef dialect to the LLVM dialect.
 void populateFinalizeMemRefToLLVMConversionPatterns(
@@ -28,7 +30,6 @@ void populateFinalizeMemRefToLLVMConversionPatterns(
     SymbolTableCollection *symbolTables = nullptr);
 
 void registerConvertMemRefToLLVMInterface(DialectRegistry &registry);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_MEMREFTOLLVM_MEMREFTOLLVM_H

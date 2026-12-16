@@ -18,10 +18,8 @@
 #include <optional>
 #include <type_traits>
 
-namespace flangomp {
 #define GEN_PASS_DEF_GENERICLOOPCONVERSIONPASS
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 namespace {
 

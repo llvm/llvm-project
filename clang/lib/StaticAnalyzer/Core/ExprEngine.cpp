@@ -185,8 +185,8 @@ public:
 };
 } // namespace
 
-typedef llvm::ImmutableMap<ConstructedObjectKey, SVal>
-    ObjectsUnderConstructionMap;
+using ObjectsUnderConstructionMap =
+    llvm::ImmutableMap<ConstructedObjectKey, SVal>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(ObjectsUnderConstruction,
                                  ObjectsUnderConstructionMap)
 
@@ -196,22 +196,22 @@ REGISTER_TRAIT_WITH_PROGRAMSTATE(ObjectsUnderConstruction,
 // memory region, which is important for multi-dimensional arrays. E.g:: int
 // arr[2][2]; assume arr[1][1] will be the next element under construction, so
 // the index is 3.
-typedef llvm::ImmutableMap<
-    std::pair<const CXXConstructExpr *, const StackFrame *>, unsigned>
-    IndexOfElementToConstructMap;
+using IndexOfElementToConstructMap =
+    llvm::ImmutableMap<std::pair<const CXXConstructExpr *, const StackFrame *>,
+                       unsigned>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(IndexOfElementToConstruct,
                                  IndexOfElementToConstructMap)
 
 // This trait is responsible for holding our pending ArrayInitLoopExprs.
 // It pairs the StackFrame and the initializer CXXConstructExpr with
 // the size of the array that's being copy initialized.
-typedef llvm::ImmutableMap<
-    std::pair<const CXXConstructExpr *, const StackFrame *>, unsigned>
-    PendingInitLoopMap;
+using PendingInitLoopMap =
+    llvm::ImmutableMap<std::pair<const CXXConstructExpr *, const StackFrame *>,
+                       unsigned>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(PendingInitLoop, PendingInitLoopMap)
 
-typedef llvm::ImmutableMap<const StackFrame *, unsigned>
-    PendingArrayDestructionMap;
+using PendingArrayDestructionMap =
+    llvm::ImmutableMap<const StackFrame *, unsigned>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(PendingArrayDestruction,
                                  PendingArrayDestructionMap)
 
@@ -1197,10 +1197,6 @@ static bool shouldJustCallCheckers(const Stmt *S, VisitKind K) {
   case Stmt::DeclRefExprClass:
     return false;
 
-  // Checkers are called manually with custom logic in this case
-  case Stmt::DeclStmtClass:
-    return false;
-
   // FIXME: These do not call checkers
   // (ConstructInitList)
   case Stmt::InitListExprClass:
@@ -1230,10 +1226,6 @@ static bool shouldJustCallCheckers(const Stmt *S, VisitKind K) {
 
   // FIXME: Does not call checkers
   case Stmt::StmtExprClass:
-    return false;
-
-  // Checkers are called manually with custom logic in this case
-  case Stmt::UnaryOperatorClass:
     return false;
 
   // FIXME: Does not call checkers
@@ -3749,7 +3741,7 @@ REGISTER_TRAIT_WITH_PROGRAMSTATE(LastEagerlyAssumeExprIfSuccessful,
                                  const Expr *)
 
 void ExprEngine::evalEagerlyAssumeBifurcation(ExplodedNodeSet &Dst,
-                                              ExplodedNodeSet &Src,
+                                              const ExplodedNodeSet &Src,
                                               const Expr *Ex) {
   for (ExplodedNode *Pred : Src) {
     const StackFrame *SF = Pred->getStackFrame();

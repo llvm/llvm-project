@@ -764,7 +764,8 @@ void Sema::BuildModuleInclude(SourceLocation DirectiveLoc, Module *Mod) {
 
   if (getLangOpts().isCompilingModule()) {
     Module *ThisModule = PP.getHeaderSearchInfo().lookupModule(
-        getLangOpts().CurrentModule, DirectiveLoc, false, false);
+        getLangOpts().CurrentModule, /*AllowSearch=*/false,
+        /*AllowExtraModuleMapSearch=*/false);
     (void)ThisModule;
     // For named modules, the current module name is not known while parsing the
     // global module fragment and lookupModule may return null.

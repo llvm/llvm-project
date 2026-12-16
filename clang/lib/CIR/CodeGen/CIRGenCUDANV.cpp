@@ -365,8 +365,7 @@ void CIRGenNVCUDARuntime::emitDeviceStub(CIRGenFunction &cgf, cir::FuncOp fn,
     auto gv = cir::GlobalViewAttr::get(fnPtrTy, sym);
 
     globalOp->setAttr("initial_value", gv);
-    globalOp->setAttr("alignment", builder.getI64IntegerAttr(
-                                       cgm.getPointerAlign().getQuantity()));
+    globalOp.setAlignment(cgm.getPointerAlign().getQuantity());
 
     // The stub's linkage is only final once it is defined, so the handle
     // takes it over here.
@@ -431,8 +430,7 @@ mlir::Operation *CIRGenNVCUDARuntime::getKernelHandle(cir::FuncOp fn,
   cir::GlobalOp globalOp =
       cgm.createGlobalOp(fn.getLoc(), globalName, fnPtrTy, /*isConstant=*/true);
 
-  globalOp->setAttr("alignment", builder.getI64IntegerAttr(
-                                     cgm.getPointerAlign().getQuantity()));
+  globalOp.setAlignment(cgm.getPointerAlign().getQuantity());
 
   // Inherit visibility and comdat from the kernel's declaration.
   auto *fd = cast<FunctionDecl>(gd.getDecl());
