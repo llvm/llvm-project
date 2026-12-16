@@ -1,0 +1,48 @@
+// RUN: cir-opt %s -verify-diagnostics -split-input-file
+
+!s32i = !cir.int<s, 32>
+
+cir.func private @callee() -> !s32i
+
+cir.func @use_on_unwind(%dest: !cir.ptr<!s32i>) {
+  // expected-error@+1 {{'cir.try_call' op result used outside its normal edge}}
+  %value = cir.try_call @callee() ^normal, ^unwind : () -> !s32i
+^normal:
+  cir.return
+^unwind:
+  cir.store %value, %dest : !s32i, !cir.ptr<!s32i>
+  cir.return
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+cir.func private @callee() -> !s32i
+
+cir.func @use_after_join(%dest: !cir.ptr<!s32i>) {
+  // expected-error@+1 {{'cir.try_call' op result used outside its normal edge}}
+  %value = cir.try_call @callee() ^normal, ^unwind : () -> !s32i
+^normal:
+  cir.br ^join
+^unwind:
+  cir.br ^join
+^join:
+  cir.store %value, %dest : !s32i, !cir.ptr<!s32i>
+  cir.return
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+cir.func private @callee()
+
+cir.func @normal_block_arguments() {
+  // expected-error@+1 {{'cir.try_call' op normal destination must not take block arguments}}
+  cir.try_call @callee() ^normal, ^unwind : () -> ()
+^normal(%arg: !s32i):
+  cir.return
+^unwind:
+  cir.return
+}

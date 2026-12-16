@@ -5489,7 +5489,8 @@ def CIR_TryCallOp : CIR_CallOpBase<"try_call",[
     Similar to `cir.call` but requires two destination blocks,
     one which is used if the call returns without throwing an
     exception (the "normal" destination) and another which is used
-    if an exception is thrown (the "unwind" destination). 
+    if an exception is thrown (the "unwind" destination). The result
+    is available only along paths dominated by the normal edge.
 
     This operation is used only after the CFG flatterning pass.
 
@@ -5524,6 +5525,7 @@ def CIR_TryCallOp : CIR_CallOpBase<"try_call",[
     AnySuccessor:$unwindDest
   );
 
+  let hasVerifier = 1;
   let skipDefaultBuilders = 1;
 
   let builders = [

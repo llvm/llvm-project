@@ -32,6 +32,7 @@
 #include "clang/CIR/Dialect/IR/CIROpsEnums.cpp.inc"
 #include "clang/CIR/MissingFeatures.h"
 #include "llvm/ADT/SetOperations.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Casting.h"
@@ -2188,6 +2189,41 @@ unsigned cir::TryCallOp::getNumArgOperands() {
 LogicalResult
 cir::TryCallOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   return verifyCallCommInSymbolUses(*this, symbolTable);
+}
+
+LogicalResult cir::TryCallOp::verify() {
+  Block *normal = getNormalDest();
+  if (normal->getNumArguments())
+    return emitOpError("normal destination must not take block arguments");
+
+  Value result = getResult();
+  if (!result || result.use_empty())
+    return success();
+
+  // Walk backwards from the uses, ignoring the normal edge. Reaching the
+  // region entry means the result can be used without the call returning.
+  Block *callBlock = getOperation()->getBlock();
+  Region *region = callBlock->getParent();
+  SmallVector<Block *, 4> worklist;
+  for (Operation *user : result.getUsers())
+    if (Operation *ancestor = region->findAncestorOpInRegion(*user))
+      worklist.push_back(ancestor->getBlock());
+
+  llvm::SmallPtrSet<Block *, 8> visited;
+  while (!worklist.empty()) {
+    Block *block = worklist.pop_back_val();
+    if (!visited.insert(block).second)
+      continue;
+    if (block->isEntryBlock())
+      return emitOpError("result used outside its normal edge");
+    for (Block *pred : block->getPredecessors()) {
+      if (block == normal && pred == callBlock && normal != getUnwindDest())
+        continue;
+      if (pred->getParent() == region)
+        worklist.push_back(pred);
+    }
+  }
+  return success();
 }
 
 mlir::ParseResult cir::TryCallOp::parse(mlir::OpAsmParser &parser,
