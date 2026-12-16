@@ -392,6 +392,8 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
 
   for (auto *a : args.filtered(clang::options::OPT_fpass_plugin_EQ))
     opts.LLVMPassPlugins.push_back(a->getValue());
+  for (auto *a : args.filtered(clang::options::OPT_fpass_plugin_arg_EQ))
+    opts.LLVMPassPluginArgs.push_back(a->getValue());
 
   opts.Reciprocals = clang::parseMRecipOption(diags, args);
 
@@ -1878,6 +1880,11 @@ bool CompilerInvocation::createFromArgs(
       // the string "pass".
       invoc.getDiagnosticOpts().Remarks.push_back(a->getValue());
   }
+
+  // -fno-check-already-allocated is the default.
+  invoc.loweringOpts.setCheckAlreadyAllocated(args.hasFlag(
+      clang::options::OPT_fcheck_already_allocated,
+      clang::options::OPT_fno_check_already_allocated, /*default=*/false));
 
   // -frealloc-lhs is the default.
   if (!args.hasFlag(clang::options::OPT_frealloc_lhs,

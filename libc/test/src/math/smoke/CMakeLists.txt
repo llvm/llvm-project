@@ -3969,6 +3969,19 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  rsqrtbf16_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    rsqrtbf16_test.cpp
+  HDRS
+    RsqrtTest.h
+  DEPENDS
+    libc.src.math.rsqrtbf16
+    libc.src.__support.FPUtil.bfloat16
+)
+
+add_fp_unittest(
   generic_sqrtf_test
   SUITE
     libc-math-smoke-tests
@@ -5457,6 +5470,10 @@ add_fp_unittest(
   SRCS
     atan_test.cpp
   DEPENDS
+    libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.macros.optimization
     libc.src.math.atan
 )
 
@@ -6648,6 +6665,11 @@ add_fp_unittest(
   SRCS
     sin_test.cpp
   DEPENDS
+    libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.macros.optimization
+    libc.src.__support.macros.properties.cpu_features
     libc.src.math.sin
 )
 
@@ -6669,6 +6691,10 @@ add_fp_unittest(
     sincos_test.cpp
   DEPENDS
     libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.macros.optimization
     libc.src.math.sincos
 )
 
@@ -6679,6 +6705,10 @@ add_fp_unittest(
   SRCS
     tan_test.cpp
   DEPENDS
+    libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.macros.optimization
     libc.src.math.tan
 )
 

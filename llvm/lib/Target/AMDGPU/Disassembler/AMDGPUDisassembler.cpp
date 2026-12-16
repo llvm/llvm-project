@@ -45,7 +45,9 @@ using namespace llvm::MCD;
 
 #define SGPR_MAX                                                               \
   (isGFX10Plus() ? AMDGPU::EncValues::SGPR_MAX_GFX10                           \
-                 : AMDGPU::EncValues::SGPR_MAX_SI)
+   : STI.hasFeature(AMDGPU::FeatureGCN3Encoding)                               \
+       ? AMDGPU::EncValues::SGPR_MAX_VI                                        \
+       : AMDGPU::EncValues::SGPR_MAX_SI)
 
 using DecodeStatus = llvm::MCDisassembler::DecodeStatus;
 
@@ -673,7 +675,9 @@ bool AMDGPUDisassembler::decodeImmOperands(MCInst &MI,
     // defined to take VGPR_32, but in reality allowing inline constants.
     bool IsSrc = AMDGPU::OPERAND_SRC_FIRST <= OpDesc.OperandType &&
                  OpDesc.OperandType <= AMDGPU::OPERAND_SRC_LAST;
-    if (!IsSrc && OpDesc.OperandType != MCOI::OPERAND_REGISTER)
+    if (!IsSrc && OpDesc.OperandType != MCOI::OPERAND_REGISTER &&
+        (OpDesc.OperandType < AMDGPU::OPERAND_REG_FIRST ||
+         OpDesc.OperandType > AMDGPU::OPERAND_REG_LAST))
       continue;
 
     MCOperand &Op = MI.getOperand(OpNo);
@@ -1731,8 +1735,6 @@ MCOperand AMDGPUDisassembler::createRegOperand(unsigned RegClassID,
 inline
 MCOperand AMDGPUDisassembler::createSRegOperand(unsigned SRegClassID,
                                                 unsigned Val) const {
-  // ToDo: SI/CI have 104 SGPRs, VI - 102
-  // Valery: here we accepting as much as we can, let assembler sort it out
   int shift = 0;
   switch (SRegClassID) {
   case AMDGPU::SGPR_32RegClassID:
@@ -1829,16 +1831,13 @@ AMDGPUDisassembler::decodeLiteralConstant(const MCInstrDesc &Desc,
     Literal = eatBytes<uint32_t>(Bytes);
   }
 
-  // For disassembling always assume all inline constants are available.
-  bool HasInv2Pi = true;
+  bool HasInv2Pi = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm);
 
   // Invalid instruction codes may contain literals for inline-only
   // operands, so we support them here as well.
   int64_t Val = Literal;
   bool UseLit = false;
   switch (OpDesc.OperandType) {
-  default:
-    llvm_unreachable("Unexpected operand type!");
   case AMDGPU::OPERAND_REG_IMM_BF16:
   case AMDGPU::OPERAND_REG_INLINE_C_BF16:
   case AMDGPU::OPERAND_REG_INLINE_C_V2BF16:
@@ -1899,6 +1898,11 @@ AMDGPUDisassembler::decodeLiteralConstant(const MCInstrDesc &Desc,
     // it special handling in the caller, decodeImmOperands(), instead
     // of quietly allowing it here.
     break;
+  default:
+    if (OpDesc.OperandType >= AMDGPU::OPERAND_REG_FIRST &&
+        OpDesc.OperandType <= AMDGPU::OPERAND_REG_LAST)
+      break;
+    llvm_unreachable("Unexpected operand type!");
   }
 
   return UseLit ? MCOperand::createExpr(AMDGPUMCExpr::createLit(
@@ -2223,8 +2227,11 @@ MCOperand AMDGPUDisassembler::decodeNonVGPRSrcOp(const MCInst &Inst,
     return createSRegOperand(*ClassId, TTmpIdx);
   }
 
+  unsigned InlineFPMax = STI.hasFeature(AMDGPU::FeatureInv2PiInlineImm)
+                             ? INLINE_FLOATING_C_MAX
+                             : INLINE_FLOATING_C_MAX_GFX6_GFX7;
   if ((INLINE_INTEGER_C_MIN <= Val && Val <= INLINE_INTEGER_C_MAX) ||
-      (INLINE_FLOATING_C_MIN <= Val && Val <= INLINE_FLOATING_C_MAX) ||
+      (INLINE_FLOATING_C_MIN <= Val && Val <= InlineFPMax) ||
       Val == LITERAL_CONST)
     return MCOperand::createImm(Val);
 
@@ -2275,8 +2282,18 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg32(unsigned Val) const {
   // clang-format off
   case 102: return createRegOperand(FLAT_SCR_LO);
   case 103: return createRegOperand(FLAT_SCR_HI);
-  case 104: return createRegOperand(XNACK_MASK_LO);
-  case 105: return createRegOperand(XNACK_MASK_HI);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_LO);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_LO);
+    break;
+  case 105:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK_HI);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR_HI);
+    break;
   case 106: return createRegOperand(VCC_LO);
   case 107: return createRegOperand(VCC_HI);
   case 108: return createRegOperand(TBA_LO);
@@ -2326,7 +2343,12 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg64(unsigned Val) const {
 
   switch (Val) {
   case 102: return createRegOperand(FLAT_SCR);
-  case 104: return createRegOperand(XNACK_MASK);
+  case 104:
+    if (STI.hasFeature(FeatureGCN3Encoding))
+      return createRegOperand(XNACK_MASK);
+    if (STI.hasFeature(FeatureFlatAddressSpace))
+      return createRegOperand(FLAT_SCR);
+    break;
   case 106: return createRegOperand(VCC);
   case 108: return createRegOperand(TBA);
   case 110: return createRegOperand(TMA);

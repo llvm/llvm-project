@@ -271,6 +271,34 @@ TEST(SlowUnwindTest, ShortStackTrace) {
   EXPECT_EQ(bp, stack.top_frame_bp);
 }
 
+#if !SANITIZER_CAN_FAST_UNWIND && SANITIZER_CAN_SLOW_UNWIND && defined(__mips__)
+static NOINLINE void UnwindFromHere(BufferedStackTrace* stack) {
+  uptr stack_top, stack_bottom;
+  GetThreadStackTopAndBottom(false, &stack_top, &stack_bottom);
+  stack->Unwind(kStackTraceMax, StackTrace::GetCurrentPc(), GET_CURRENT_FRAME(),
+                nullptr, stack_top, stack_bottom, false);
+}
+// The slow unwinder stops in this function: its unwind info marks the return
+// address ($31) as undefined.
+static NOINLINE uptr
+CallerWithUndefinedReturnAddress(BufferedStackTrace* stack) {
+  asm volatile(".cfi_undefined 31");
+  UnwindFromHere(stack);
+  uptr pc = StackTrace::GetCurrentPc();
+  asm volatile("" : "+r"(pc));
+  return pc;
+}
+// The trace that the slow unwinder found must not be replaced by the result of
+// a fast unwinder that does not work on this target.
+TEST(SlowUnwindTest, NoFastUnwindFallback) {
+  UNINITIALIZED BufferedStackTrace stack;
+  uptr caller_pc = CallerWithUndefinedReturnAddress(&stack);
+  ASSERT_EQ(2U, stack.size);
+  EXPECT_LT(stack.trace[1], caller_pc);
+  EXPECT_GT(stack.trace[1], caller_pc - 1000);
+}
+#endif
+
 TEST(GetCurrentPc, Basic) {
   // Test that PCs obtained via GET_CURRENT_PC()
   // and StackTrace::GetCurrentPc() are all different

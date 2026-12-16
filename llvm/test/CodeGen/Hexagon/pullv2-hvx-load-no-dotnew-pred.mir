@@ -1,0 +1,30 @@
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mattr=+hvx-length128b,+hvxv79,+v79 \
+# RUN:   -run-pass=global-schedV2 -verify-machineinstrs %s -o - | FileCheck %s
+#
+# The branch packet defines $p2 and reads $w0 ($v1:$v0); the fall-through
+# block starts with a load of $v1. The load must not be pulled into that
+# packet: predicating on $p2 there needs a .new form, and HVX loads have none.
+# CHECK-LABEL: name: hvx_load_no_dotnew
+# CHECK-NOT: V6_vL32b_npred_ai
+# CHECK: bb.1:
+# CHECK: $v1 = V6_vL32b_ai
+---
+name: hvx_load_no_dotnew
+body: |
+  bb.0:
+    successors: %bb.2(0x04000000), %bb.1(0x7c000000)
+    liveins: $r4, $r29, $r31, $w0
+    BUNDLE implicit-def $v0, implicit-def $p2, implicit-def dead $pc, implicit $w0, implicit killed $r4 {
+      $v0 = V6_vconv_hf_qf32 $w0
+      $p2 = C2_tfrrp killed $r4
+      J2_jumptnew internal $p2, %bb.2, implicit-def dead $pc
+    }
+  bb.1:
+    liveins: $r29, $r31, $v0
+    $v1 = V6_vL32b_ai $r29, 512 :: (load (s1024))
+    $v2 = V6_vaddw $v0, $v1
+    PS_jmpret $r31, implicit-def $pc, implicit $v2
+  bb.2:
+    liveins: $r31, $v0
+    PS_jmpret $r31, implicit-def $pc, implicit $v0
+...

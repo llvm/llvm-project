@@ -181,8 +181,9 @@ define ptr @load_store_vec_dont_cross_bbs(ptr %ptr) {
 ; CHECK-NEXT:    [[LD1:%.*]] = load i8, ptr [[PTR1]], align 1
 ; CHECK-NEXT:    br label %[[BB:.*]]
 ; CHECK:       [[BB]]:
-; CHECK-NEXT:    store i8 [[LD0]], ptr [[PTR0]], align 1, !sandboxvec [[META9:![0-9]+]]
-; CHECK-NEXT:    store i8 [[LD1]], ptr [[PTR1]], align 1, !sandboxvec [[META9]]
+; CHECK-NEXT:    [[PACK:%.*]] = insertelement <2 x i8> poison, i8 [[LD0]], i32 0, !sandboxvec [[META9:![0-9]+]]
+; CHECK-NEXT:    [[PACK1:%.*]] = insertelement <2 x i8> [[PACK]], i8 [[LD1]], i32 1, !sandboxvec [[META9]]
+; CHECK-NEXT:    store <2 x i8> [[PACK1]], ptr [[PTR0]], align 1, !sandboxvec [[META9]]
 ; CHECK-NEXT:    ret ptr [[PTR1]]
 ;
 entry:
@@ -376,6 +377,73 @@ define void @load_store_vec_constants_CFP_vector(ptr %ptr) {
   ret void
 }
 
+define void @same_operand_load(ptr %gep0) {
+; CHECK-LABEL: define void @same_operand_load(
+; CHECK-SAME: ptr [[GEP0:%.*]]) {
+; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP0]], align 4
+; CHECK-NEXT:    [[PACK:%.*]] = insertelement <2 x i32> poison, i32 [[LD]], i32 0, !sandboxvec [[META19:![0-9]+]]
+; CHECK-NEXT:    [[PACK1:%.*]] = insertelement <2 x i32> [[PACK]], i32 [[LD]], i32 1, !sandboxvec [[META19]]
+; CHECK-NEXT:    store <2 x i32> [[PACK1]], ptr [[GEP0]], align 4, !sandboxvec [[META19]]
+; CHECK-NEXT:    ret void
+;
+  %ld = load i32, ptr %gep0
+  %gep1 = getelementptr i32, ptr %gep0, i32 1
+  store i32 %ld, ptr %gep0
+  store i32 %ld, ptr %gep1
+  ret void
+}
+
+define void @same_operand_arg(ptr %gep0, i32 %arg) {
+; CHECK-LABEL: define void @same_operand_arg(
+; CHECK-SAME: ptr [[GEP0:%.*]], i32 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[PACK:%.*]] = insertelement <2 x i32> poison, i32 [[ARG]], i32 0, !sandboxvec [[META20:![0-9]+]]
+; CHECK-NEXT:    [[PACK1:%.*]] = insertelement <2 x i32> [[PACK]], i32 [[ARG]], i32 1, !sandboxvec [[META20]]
+; CHECK-NEXT:    store <2 x i32> [[PACK1]], ptr [[GEP0]], align 4, !sandboxvec [[META20]]
+; CHECK-NEXT:    ret void
+;
+  %gep1 = getelementptr i32, ptr %gep0, i32 1
+  store i32 %arg, ptr %gep0
+  store i32 %arg, ptr %gep1
+  ret void
+}
+
+define void @operands_mixed(ptr %gep0, i32 %arg) {
+; CHECK-LABEL: define void @operands_mixed(
+; CHECK-SAME: ptr [[GEP0:%.*]], i32 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[LD:%.*]] = load i32, ptr [[GEP0]], align 4
+; CHECK-NEXT:    [[PACK:%.*]] = insertelement <2 x i32> poison, i32 [[LD]], i32 0, !sandboxvec [[META21:![0-9]+]]
+; CHECK-NEXT:    [[PACK1:%.*]] = insertelement <2 x i32> [[PACK]], i32 [[ARG]], i32 1, !sandboxvec [[META21]]
+; CHECK-NEXT:    store <2 x i32> [[PACK1]], ptr [[GEP0]], align 4, !sandboxvec [[META21]]
+; CHECK-NEXT:    ret void
+;
+  %gep1 = getelementptr i32, ptr %gep0, i32 1
+  %ld = load i32, ptr %gep0
+  store i32 %ld, ptr %gep0
+  store i32 %arg, ptr %gep1
+  ret void
+}
+
+; Make sure we legality rejects store operands with different opcodes.
+define void @different_opcodes(ptr %ptr) {
+; CHECK-LABEL: define void @different_opcodes(
+; CHECK-SAME: ptr [[PTR:%.*]]) {
+; CHECK-NEXT:    [[LD0:%.*]] = load i8, ptr [[PTR]], align 1
+; CHECK-NEXT:    [[OR1:%.*]] = or i8 0, 0
+; CHECK-NEXT:    [[PACK:%.*]] = insertelement <2 x i8> poison, i8 [[LD0]], i32 0, !sandboxvec [[META22:![0-9]+]]
+; CHECK-NEXT:    [[PACK1:%.*]] = insertelement <2 x i8> [[PACK]], i8 [[OR1]], i32 1, !sandboxvec [[META22]]
+; CHECK-NEXT:    [[GEP0:%.*]] = getelementptr i8, ptr [[PTR]], i64 0
+; CHECK-NEXT:    store <2 x i8> [[PACK1]], ptr [[GEP0]], align 1, !sandboxvec [[META22]]
+; CHECK-NEXT:    ret void
+;
+  %ld0 = load i8, ptr %ptr
+  %or1 = or i8 0, 0
+  %gep0 = getelementptr i8, ptr %ptr, i64 0
+  %gep1 = getelementptr i8, ptr %ptr, i64 1
+  store i8 %ld0, ptr %gep0
+  store i8 %or1, ptr %gep1
+  ret void
+}
+
 ;.
 ; CHECK: [[META0]] = distinct !{!"sandboxregion"}
 ; CHECK: [[META1]] = distinct !{!"sandboxregion"}
@@ -396,4 +464,8 @@ define void @load_store_vec_constants_CFP_vector(ptr %ptr) {
 ; CHECK: [[META16]] = distinct !{!"sandboxregion"}
 ; CHECK: [[META17]] = distinct !{!"sandboxregion"}
 ; CHECK: [[META18]] = distinct !{!"sandboxregion"}
+; CHECK: [[META19]] = distinct !{!"sandboxregion"}
+; CHECK: [[META20]] = distinct !{!"sandboxregion"}
+; CHECK: [[META21]] = distinct !{!"sandboxregion"}
+; CHECK: [[META22]] = distinct !{!"sandboxregion"}
 ;.

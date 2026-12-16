@@ -37,9 +37,11 @@ pipeline viewer is convenient for following along.
 :numbered:
 
 ABILowering
+AnalysisBasedWarnings
 CleanupAndEHDesign
 CodeDuplication
 EmitPoints
+PointsToAnalysis
 ```
 
 ## RFCs
@@ -74,6 +76,8 @@ EmitPoints
 - Oct 2026: MLIR Meetup. *Faster CUTLASS C++ compilation with ClangIR and CuTe
   IR*.
   [pdf](https://discourse.llvm.org/uploads/short-url/wpHoCkRX6V4gWRlIcx1rnR1jMNu.pdf)
+- Oct 2026: [CIR Lifetime Check: Performance and Diagnostic
+  Quality](https://bourbaki.uk/posts/computer-science-compilers-cir-lifetime-check-benchmark/)
 - Dec 2025: [GSoC 2025: ClangIR
   upstreaming](https://blog.llvm.org/posts/2025-gsoc-clangir-upstreaming/)
 - Oct 2025: US LLVM Developers Meeting (keynote). *ClangIR: Upstreaming an

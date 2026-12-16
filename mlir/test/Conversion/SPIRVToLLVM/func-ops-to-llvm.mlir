@@ -1,5 +1,5 @@
-// RUN: mlir-opt -convert-spirv-to-llvm %s | FileCheck %s
-// RUN: mlir-opt -convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm %s | FileCheck %s
+// RUN: mlir-opt --convert-spirv-to-llvm='allow-pattern-rollback=0' %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.Return
@@ -49,6 +49,33 @@ spirv.func @pure() "Pure" {
 // CHECK-LABEL: llvm.func @const()
 // CHECK-SAME: memory_effects = #llvm.memory_effects<other = none, argMem = none, inaccessibleMem = none, errnoMem = none, targetMem0 = none, targetMem1 = none>
 spirv.func @const() "Const" {
+  spirv.Return
+}
+
+// CHECK-LABEL: llvm.func @dont_inline_pure()
+// CHECK-SAME: memory_effects = #llvm.memory_effects<other = read, argMem = read, inaccessibleMem = read, errnoMem = read, targetMem0 = read, targetMem1 = read>
+// CHECK-SAME: no_inline
+spirv.func @dont_inline_pure() "DontInline|Pure" {
+  spirv.Return
+}
+
+// CHECK-LABEL: llvm.func @inline_const()
+// CHECK-SAME: always_inline
+// CHECK-SAME: memory_effects = #llvm.memory_effects<other = none, argMem = none, inaccessibleMem = none, errnoMem = none, targetMem0 = none, targetMem1 = none>
+spirv.func @inline_const() "Inline|Const" {
+  spirv.Return
+}
+
+// CHECK-LABEL: llvm.func @pure_const()
+// CHECK-SAME: memory_effects = #llvm.memory_effects<other = none, argMem = none, inaccessibleMem = none, errnoMem = none, targetMem0 = none, targetMem1 = none>
+spirv.func @pure_const() "Pure|Const" {
+  spirv.Return
+}
+
+// CHECK-LABEL: llvm.func @inline_dont_inline()
+// CHECK-NOT: inline
+// CHECK: llvm.return
+spirv.func @inline_dont_inline() "Inline|DontInline" {
   spirv.Return
 }
 

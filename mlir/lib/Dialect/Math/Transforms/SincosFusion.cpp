@@ -15,10 +15,8 @@
 using namespace mlir;
 using namespace mlir::math;
 
-namespace mlir::math {
 #define GEN_PASS_DEF_MATHSINCOSFUSIONPASS
 #include "mlir/Dialect/Math/Transforms/Passes.h.inc"
-} // namespace mlir::math
 
 namespace {
 
