@@ -1,5 +1,6 @@
 // RUN: %clang_cc1 -fsyntax-only -Wthread-safety -verify %s
 // RUN: %clang_cc1 -fsyntax-only -Wthread-safety -verify -fexperimental-late-parse-attributes %s
+// RUN: not %clang_cc1 -fsyntax-only %s 2>&1 | FileCheck --check-prefix=DEFAULT %s
 
 typedef int __attribute__((capability("role"))) ThreadRole;
 struct __attribute__((shared_capability("mutex"))) Mutex {};
@@ -60,9 +61,41 @@ void Func22(void) __attribute__((try_acquire_shared_capability(1))) {} // expect
 
 void Func23(void) __attribute__((try_acquire_capability(1, GUI))) {}
 void Func24(void) __attribute__((try_acquire_shared_capability(1, GUI))) {}
+void Func23Void(void) __attribute__((try_acquire_capability(1, GUI)));
+float Func24Float(void) __attribute__((try_acquire_shared_capability(1, GUI)));
+struct NotACapability Func23Struct(void) __attribute__((try_acquire_capability(1, GUI)));
+enum IncompleteEnum;
+enum IncompleteEnum Func23IncEnum(void) __attribute__((try_acquire_capability(1, GUI)));
 
 void Func25(void) __attribute__((try_acquire_capability())) {} // expected-error {{'try_acquire_capability' attribute takes at least 1 argument}}
 void Func26(void) __attribute__((try_acquire_shared_capability())) {} // expected-error {{'try_acquire_shared_capability' attribute takes at least 1 argument}}
+
+int TestRangeVar __attribute__((try_acquire_capability_range(0, 1, GUI))); // expected-warning {{'try_acquire_capability_range' attribute on a variable requires the variable to be of function pointer type}}
+int TestSharedRangeVar __attribute__((try_acquire_shared_capability_range(0, 1, GUI))); // expected-warning {{'try_acquire_shared_capability_range' attribute on a variable requires the variable to be of function pointer type}}
+int (*FuncPtrRange)(void) __attribute__((try_acquire_capability_range(0, 1, GUI)));
+int (*FuncPtrSharedRange)(void) __attribute__((try_acquire_shared_capability_range(0, 1, GUI)));
+
+int FuncRange1(void) __attribute__((try_acquire_capability_range(0, 1))); // expected-warning {{'try_acquire_capability_range' attribute without capability arguments can only be applied to non-static methods and function pointer members of a class}}
+int FuncRange2(void) __attribute__((try_acquire_shared_capability_range(0, 1))); // expected-warning {{'try_acquire_shared_capability_range' attribute without capability arguments can only be applied to non-static methods and function pointer members of a class}}
+
+int FuncRange3(void) __attribute__((try_acquire_capability_range(0, 1, GUI)));
+int FuncRange4(void) __attribute__((try_acquire_shared_capability_range(-10, -1, GUI, Worker)));
+
+int FuncRange5(void) __attribute__((try_acquire_capability_range())); // expected-error {{'try_acquire_capability_range' attribute takes at least 2 arguments}}
+int FuncRange6(void) __attribute__((try_acquire_capability_range(0))); // expected-error {{'try_acquire_capability_range' attribute takes at least 2 arguments}}
+int FuncRange7(void) __attribute__((try_acquire_shared_capability_range(0))); // expected-error {{'try_acquire_shared_capability_range' attribute takes at least 2 arguments}}
+int FuncRange8(void) __attribute__((try_acquire_capability_range("bad", 1, GUI))); // expected-error {{'try_acquire_capability_range' attribute requires parameter 1 to be an integer constant}}
+int FuncRange9(void) __attribute__((try_acquire_shared_capability_range(0, "bad", GUI))); // expected-error {{'try_acquire_shared_capability_range' attribute requires parameter 2 to be an integer constant}}
+int FuncRange10(void) __attribute__((try_acquire_capability_range(2, 1, GUI))); // expected-error {{'try_acquire_capability_range' attribute range [2, 1] is empty}}
+int FuncRange11(void) __attribute__((try_acquire_shared_capability_range(0, -1, GUI))); // expected-error {{'try_acquire_shared_capability_range' attribute range [0, -1] is empty}}
+int FuncRange12(void) __attribute__((try_acquire_capability_range(0, 1, BadCapability))); // expected-warning {{'try_acquire_capability_range' attribute requires arguments whose type is annotated with 'capability' attribute; type here is 'struct NotACapability'}}
+void FuncRange13(void) __attribute__((try_acquire_capability_range(0, 0, GUI))); // expected-warning {{'try_acquire_capability_range' attribute only applies to functions and function pointers or references that return a non-boolean integer, unscoped enumeration, or pointer type; type here is 'void'; ignoring the attribute}}
+_Bool FuncRange13Bool(void) __attribute__((try_acquire_capability_range(0, 1, GUI))); // expected-warning {{'try_acquire_capability_range' attribute only applies to functions and function pointers or references that return a non-boolean integer, unscoped enumeration, or pointer type; type here is '_Bool'; ignoring the attribute}}
+float FuncRange13Float(void) __attribute__((try_acquire_capability_range(0, 1, GUI))); // expected-warning {{'try_acquire_capability_range' attribute only applies to functions and function pointers or references that return a non-boolean integer, unscoped enumeration, or pointer type; type here is 'float'; ignoring the attribute}}
+unsigned char FuncRange14(void) __attribute__((try_acquire_capability_range(256, 512, GUI))); // expected-warning {{'try_acquire_capability_range' attribute range [256, 512] does not contain any value of return type 'unsigned char'; ignoring the attribute}}
+void *FuncRange15(void) __attribute__((try_acquire_capability_range(1, (__UINTPTR_TYPE__)-4096, GUI)));
+void *FuncRange16(void) __attribute__((try_acquire_capability_range(-2, -1, GUI))); // expected-warning {{'try_acquire_capability_range' attribute range [-2, -1] does not contain any value of return type 'void *'; ignoring the attribute}}
+enum IncompleteEnum FuncRange17(void) __attribute__((try_acquire_capability_range(0, 1, GUI)));
 
 // Test that boolean logic works with capability attributes
 void Func27(void) __attribute__((requires_capability(!GUI)));
@@ -94,3 +127,33 @@ struct __attribute__((capability("mutex"))) FPAnonInCap {
     void (*lock)(void) __attribute__((acquire_capability())); // expected-warning {{'acquire_capability' attribute without capability arguments refers to the object it is called through, but 'struct (unnamed at}}
   };
 };
+
+// Non-constant and UB constant expressions in C. The thread safety attribute
+// warnings, including those about success values, are disabled by default.
+// DEFAULT-NOT: warning:
+int NonConstGlobal = 1;
+const int ConstVarInC = 1;
+int FuncNonConst1(void) __attribute__((try_acquire_capability(NonConstGlobal, GUI))); // expected-warning {{'try_acquire_capability' attribute success value is not a constant expression; ignoring the attribute}}
+int FuncNonConst2(void) __attribute__((try_acquire_capability(ConstVarInC, GUI))); // expected-warning {{'try_acquire_capability' attribute success value is not a constant expression; ignoring the attribute}}
+int FuncNonConst3(void) __attribute__((try_acquire_capability_range(ConstVarInC, ConstVarInC, GUI))); // expected-error {{'try_acquire_capability_range' attribute requires parameter 1 to be an integer constant}}
+int FuncNonConst4(void) __attribute__((try_acquire_capability(2147483647 + 1, GUI))); // expected-warning {{'try_acquire_capability' attribute success value is not a constant expression; ignoring the attribute}}
+int FuncNonConst5(void) __attribute__((try_acquire_capability_range(0, 2147483647 + 1, GUI))); // expected-error {{'try_acquire_capability_range' attribute requires parameter 2 to be an integer constant}}
+int FuncNonConst6(void) __attribute__((try_acquire_capability(NonConstGlobal++, GUI))); // expected-warning {{'try_acquire_capability' attribute success value is not a constant expression; ignoring the attribute}}
+
+// Non-binary integer literal in try_acquire_[shared_]capability.
+int FuncNonBinary1(void) __attribute__((try_acquire_capability(2, GUI))); // expected-warning {{'try_acquire_capability' attribute success value 2 is treated as 'true'}}
+int FuncNonBinary2(void) __attribute__((try_acquire_shared_capability(-1, GUI))); // expected-warning {{'try_acquire_shared_capability' attribute success value -1 is treated as 'true'}}
+
+// Conflicting vs matching redeclarations.
+int FuncRedeclConflict1(void) __attribute__((try_acquire_capability(0, GUI))); // expected-note {{previous attribute is here}}
+int FuncRedeclConflict1(void) __attribute__((try_acquire_capability(1, GUI))); // expected-warning {{'try_acquire_capability' attribute on redeclaration conflicts with previous declaration; ignoring the attribute}}
+
+int FuncRedeclConflict2(struct Mutex *m) __attribute__((try_acquire_capability_range(0, 0, m))); // expected-note {{previous attribute is here}}
+int FuncRedeclConflict2(struct Mutex *p) __attribute__((try_acquire_capability_range(1, 2, p))); // expected-warning {{'try_acquire_capability_range' attribute on redeclaration conflicts with previous declaration; ignoring the attribute}}
+
+int FuncRedeclMatch(struct Mutex *m) __attribute__((try_acquire_capability(1, m)));
+int FuncRedeclMatch(struct Mutex *p) __attribute__((try_acquire_capability(1, p)));
+
+int FuncSameDeclDualRange(void)
+    __attribute__((try_acquire_capability_range(-10, -1, GUI)))
+    __attribute__((try_acquire_capability_range(1, 10, GUI)));

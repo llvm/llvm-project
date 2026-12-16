@@ -1546,6 +1546,9 @@ def Most : DiagGroup<"most", [
     UserDefinedWarnings
  ]>;
 
+// Return value range checking
+def ReturnRange : DiagGroup<"return-range">;
+
 // Thread Safety warnings
 def ThreadSafetyAttributes : DiagGroup<"thread-safety-attributes">;
 def ThreadSafetyAnalysis   : DiagGroup<"thread-safety-analysis">;

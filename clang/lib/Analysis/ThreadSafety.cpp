@@ -15,6 +15,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/Analysis/Analyses/ThreadSafety.h"
+#include "ThreadSafetyInternal.h"
+#include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
@@ -22,6 +24,8 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/OperationKinds.h"
+#include "clang/AST/ParentMap.h"
+#include "clang/AST/RecordLayout.h"
 #include "clang/AST/Stmt.h"
 #include "clang/AST/StmtVisitor.h"
 #include "clang/AST/Type.h"
@@ -37,9 +41,15 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/Specifiers.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/ImmutableMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
+#include "llvm/ADT/SetOperations.h"
+#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Allocator.h"
@@ -88,560 +98,17 @@ static void warnInvalidLock(ThreadSafetyHandler &Handler,
     Handler.handleInvalidLockExp(Loc);
 }
 
-namespace {
-
-/// A set of CapabilityExpr objects, which are compiled from thread safety
-/// attributes on a function.
-class CapExprSet : public SmallVector<CapabilityExpr, 4> {
-public:
-  /// Push M onto list, but discard duplicates.
-  void push_back_nodup(const CapabilityExpr &CapE) {
-    if (llvm::none_of(*this, [=](const CapabilityExpr &CapE2) {
-          return CapE.equals(CapE2);
-        }))
-      push_back(CapE);
-  }
-};
-
-class FactManager;
-class FactSet;
-
-/// This is a helper class that stores a fact that is known at a
-/// particular point in program execution.  Currently, a fact is a capability,
-/// along with additional information, such as where it was acquired, whether
-/// it is exclusive or shared, etc.
-class FactEntry : public CapabilityExpr {
-public:
-  enum FactEntryKind { Lockable, ScopedLockable };
-
-  /// Where a fact comes from.
-  enum SourceKind {
-    Acquired, ///< The fact has been directly acquired.
-    Asserted, ///< The fact has been asserted to be held.
-    Declared, ///< The fact is assumed to be held by callers.
-    Managed,  ///< The fact has been acquired through a scoped capability.
-  };
-
-private:
-  const FactEntryKind Kind : 8;
-
-  /// Exclusive or shared.
-  LockKind LKind : 8;
-
-  /// How it was acquired.
-  SourceKind Source : 8;
-
-  /// Where it was acquired.
-  SourceLocation AcquireLoc;
-
-protected:
-  ~FactEntry() = default;
-
-public:
-  FactEntry(FactEntryKind FK, const CapabilityExpr &CE, LockKind LK,
-            SourceLocation Loc, SourceKind Src)
-      : CapabilityExpr(CE), Kind(FK), LKind(LK), Source(Src), AcquireLoc(Loc) {}
-
-  LockKind kind() const { return LKind;      }
-  SourceLocation loc() const { return AcquireLoc; }
-  FactEntryKind getFactEntryKind() const { return Kind; }
-
-  bool asserted() const { return Source == Asserted; }
-  bool declared() const { return Source == Declared; }
-  bool managed() const { return Source == Managed; }
-
-  virtual void
-  handleRemovalFromIntersection(const FactSet &FSet, FactManager &FactMan,
-                                SourceLocation JoinLoc, LockErrorKind LEK,
-                                ThreadSafetyHandler &Handler) const = 0;
-  virtual void handleLock(FactSet &FSet, FactManager &FactMan,
-                          const FactEntry &entry,
-                          ThreadSafetyHandler &Handler) const = 0;
-  virtual void handleUnlock(FactSet &FSet, FactManager &FactMan,
-                            const CapabilityExpr &Cp, SourceLocation UnlockLoc,
-                            bool FullyRemove,
-                            ThreadSafetyHandler &Handler) const = 0;
-
-  // Return true if LKind >= LK, where exclusive > shared
-  bool isAtLeast(LockKind LK) const {
-    return  (LKind == LK_Exclusive) || (LK == LK_Shared);
-  }
-};
-
-using FactID = unsigned short;
-
-/// FactManager manages the memory for all facts that are created during
-/// the analysis of a single routine.
-class FactManager {
-private:
-  llvm::BumpPtrAllocator &Alloc;
-  std::vector<const FactEntry *> Facts;
-
-public:
-  FactManager(llvm::BumpPtrAllocator &Alloc) : Alloc(Alloc) {}
-
-  template <typename T, typename... ArgTypes>
-  T *createFact(ArgTypes &&...Args) {
-    static_assert(std::is_trivially_destructible_v<T>);
-    return T::create(Alloc, std::forward<ArgTypes>(Args)...);
-  }
-
-  FactID newFact(const FactEntry *Entry) {
-    Facts.push_back(Entry);
-    assert(Facts.size() - 1 <= std::numeric_limits<FactID>::max() &&
-           "FactID space exhausted");
-    return static_cast<unsigned short>(Facts.size() - 1);
-  }
-
-  const FactEntry &operator[](FactID F) const { return *Facts[F]; }
-};
-
-/// A FactSet is the set of facts that are known to be true at a
-/// particular program point.  FactSets must be small, because they are
-/// frequently copied, and are thus implemented as a set of indices into a
-/// table maintained by a FactManager.  A typical FactSet only holds 1 or 2
-/// locks, so we can get away with doing a linear search for lookup.  Note
-/// that a hashtable or map is inappropriate in this case, because lookups
-/// may involve partial pattern matches, rather than exact matches.
-class FactSet {
-private:
-  using FactVec = SmallVector<FactID, 4>;
-
-  FactVec FactIDs;
-
-public:
-  using iterator = FactVec::iterator;
-  using const_iterator = FactVec::const_iterator;
-
-  iterator begin() { return FactIDs.begin(); }
-  const_iterator begin() const { return FactIDs.begin(); }
-
-  iterator end() { return FactIDs.end(); }
-  const_iterator end() const { return FactIDs.end(); }
-
-  bool isEmpty() const { return FactIDs.size() == 0; }
-
-  // Return true if the set contains only negative facts
-  bool isEmpty(FactManager &FactMan) const {
-    for (const auto FID : *this) {
-      if (!FactMan[FID].negative())
-        return false;
-    }
-    return true;
-  }
-
-  void addLockByID(FactID ID) { FactIDs.push_back(ID); }
-
-  FactID addLock(FactManager &FM, const FactEntry *Entry) {
-    FactID F = FM.newFact(Entry);
-    FactIDs.push_back(F);
-    return F;
-  }
-
-  bool removeLock(FactManager& FM, const CapabilityExpr &CapE) {
-    unsigned n = FactIDs.size();
-    if (n == 0)
-      return false;
-
-    for (unsigned i = 0; i < n-1; ++i) {
-      if (FM[FactIDs[i]].matches(CapE)) {
-        FactIDs[i] = FactIDs[n-1];
-        FactIDs.pop_back();
-        return true;
-      }
-    }
-    if (FM[FactIDs[n-1]].matches(CapE)) {
-      FactIDs.pop_back();
-      return true;
-    }
-    return false;
-  }
-
-  std::optional<FactID> replaceLock(FactManager &FM, iterator It,
-                                    const FactEntry *Entry) {
-    if (It == end())
-      return std::nullopt;
-    FactID F = FM.newFact(Entry);
-    *It = F;
-    return F;
-  }
-
-  std::optional<FactID> replaceLock(FactManager &FM, const CapabilityExpr &CapE,
-                                    const FactEntry *Entry) {
-    return replaceLock(FM, findLockIter(FM, CapE), Entry);
-  }
-
-  iterator findLockIter(FactManager &FM, const CapabilityExpr &CapE) {
-    return llvm::find_if(*this,
-                         [&](FactID ID) { return FM[ID].matches(CapE); });
-  }
-
-  const FactEntry *findLock(FactManager &FM, const CapabilityExpr &CapE) const {
-    auto I =
-        llvm::find_if(*this, [&](FactID ID) { return FM[ID].matches(CapE); });
-    return I != end() ? &FM[*I] : nullptr;
-  }
-
-  const FactEntry *findLockUniv(FactManager &FM,
-                                const CapabilityExpr &CapE) const {
-    auto I = llvm::find_if(
-        *this, [&](FactID ID) -> bool { return FM[ID].matchesUniv(CapE); });
-    return I != end() ? &FM[*I] : nullptr;
-  }
-
-  const FactEntry *findPartialMatch(FactManager &FM,
-                                    const CapabilityExpr &CapE) const {
-    auto I = llvm::find_if(*this, [&](FactID ID) -> bool {
-      return FM[ID].partiallyMatches(CapE);
-    });
-    return I != end() ? &FM[*I] : nullptr;
-  }
-
-  bool containsMutexDecl(FactManager &FM, const ValueDecl* Vd) const {
-    auto I = llvm::find_if(
-        *this, [&](FactID ID) -> bool { return FM[ID].valueDecl() == Vd; });
-    return I != end();
-  }
-};
-
-class ThreadSafetyAnalyzer;
-
-} // namespace
-
-namespace clang {
-namespace threadSafety {
-
-class BeforeSet {
-private:
-  using BeforeVect = SmallVector<const ValueDecl *, 4>;
-
-  struct BeforeInfo {
-    BeforeVect Vect;
-    int Visited = 0;
-
-    BeforeInfo() = default;
-    BeforeInfo(BeforeInfo &&) = default;
-  };
-
-  using BeforeMap =
-      llvm::DenseMap<const ValueDecl *, std::unique_ptr<BeforeInfo>>;
-  using CycleMap = llvm::DenseMap<const ValueDecl *, bool>;
-
-public:
-  BeforeSet() = default;
-
-  BeforeInfo* insertAttrExprs(const ValueDecl* Vd,
-                              ThreadSafetyAnalyzer& Analyzer);
-
-  BeforeInfo *getBeforeInfoForDecl(const ValueDecl *Vd,
-                                   ThreadSafetyAnalyzer &Analyzer);
-
-  void checkBeforeAfter(const ValueDecl* Vd,
-                        const FactSet& FSet,
-                        ThreadSafetyAnalyzer& Analyzer,
-                        SourceLocation Loc, StringRef CapKind);
-
-private:
-  BeforeMap BMap;
-  CycleMap CycMap;
-};
-
-} // namespace threadSafety
-} // namespace clang
-
-namespace {
-
-class LocalVariableMap;
-
-using LocalVarContext = llvm::ImmutableMap<const NamedDecl *, unsigned>;
-
-/// A side (entry or exit) of a CFG node.
-enum CFGBlockSide { CBS_Entry, CBS_Exit };
-
-/// CFGBlockInfo is a struct which contains all the information that is
-/// maintained for each block in the CFG.  See LocalVariableMap for more
-/// information about the contexts.
-struct CFGBlockInfo {
-  // Lockset held at entry to block
-  FactSet EntrySet;
-
-  // Lockset held at exit from block
-  FactSet ExitSet;
-
-  // Context held at entry to block
-  LocalVarContext EntryContext;
-
-  // Context held at exit from block
-  LocalVarContext ExitContext;
-
-  // Location of first statement in block
-  SourceLocation EntryLoc;
-
-  // Location of last statement in block.
-  SourceLocation ExitLoc;
-
-  // Used to replay contexts later
-  unsigned EntryIndex;
-
-  // Is this block reachable?
-  bool Reachable = false;
-
-  const FactSet &getSet(CFGBlockSide Side) const {
-    return Side == CBS_Entry ? EntrySet : ExitSet;
-  }
-
-  SourceLocation getLocation(CFGBlockSide Side) const {
-    return Side == CBS_Entry ? EntryLoc : ExitLoc;
-  }
-
-private:
-  CFGBlockInfo(LocalVarContext EmptyCtx)
-      : EntryContext(EmptyCtx), ExitContext(EmptyCtx) {}
-
-public:
-  static CFGBlockInfo getEmptyBlockInfo(LocalVariableMap &M);
-};
-
-// A LocalVariableMap maintains a map from local variables to their currently
-// valid definitions.  It provides SSA-like functionality when traversing the
-// CFG.  Like SSA, each definition or assignment to a variable is assigned a
-// unique name (an integer), which acts as the SSA name for that definition.
-// The total set of names is shared among all CFG basic blocks.
-// Unlike SSA, we do not rewrite expressions to replace local variables declrefs
-// with their SSA-names.  Instead, we compute a Context for each point in the
-// code, which maps local variables to the appropriate SSA-name.  This map
-// changes with each assignment.
-//
-// The map is computed in a single pass over the CFG.  Subsequent analyses can
-// then query the map to find the appropriate Context for a statement, and use
-// that Context to look up the definitions of variables.
-class LocalVariableMap {
-public:
-  using Context = LocalVarContext;
-
-  /// A VarDefinition consists of an expression, representing the value of the
-  /// variable, along with the context in which that expression should be
-  /// interpreted.  A reference VarDefinition does not itself contain this
-  /// information, but instead contains a pointer to a previous VarDefinition.
-  struct VarDefinition {
-  public:
-    friend class LocalVariableMap;
-
-    // The original declaration for this variable.
-    const NamedDecl *Dec;
-
-    // The expression for this variable, OR
-    const Expr *Exp = nullptr;
-
-    // Direct reference to another VarDefinition
-    unsigned DirectRef = 0;
-
-    // Reference to underlying canonical non-reference VarDefinition.
-    unsigned CanonicalRef = 0;
-
-    // The map with which Exp should be interpreted.
-    Context Ctx;
-
-    bool isReference() const { return !Exp; }
-
-    void invalidateRef() { DirectRef = CanonicalRef = 0; }
-
-  private:
-    // Create ordinary variable definition
-    VarDefinition(const NamedDecl *D, const Expr *E, Context C)
-        : Dec(D), Exp(E), Ctx(C) {}
-
-    // Create reference to previous definition
-    VarDefinition(const NamedDecl *D, unsigned DirectRef, unsigned CanonicalRef,
-                  Context C)
-        : Dec(D), DirectRef(DirectRef), CanonicalRef(CanonicalRef), Ctx(C) {}
-  };
-
-private:
-  Context::Factory ContextFactory;
-  std::vector<VarDefinition> VarDefinitions;
-  std::vector<std::pair<const Stmt *, Context>> SavedContexts;
-
-public:
-  LocalVariableMap() {
-    // index 0 is a placeholder for undefined variables (aka phi-nodes).
-    VarDefinitions.push_back(VarDefinition(nullptr, 0, 0, getEmptyContext()));
-  }
-
-  /// Look up a definition, within the given context.
-  const VarDefinition* lookup(const NamedDecl *D, Context Ctx) {
-    const unsigned *i = Ctx.lookup(D);
-    if (!i)
-      return nullptr;
-    assert(*i < VarDefinitions.size());
-    return &VarDefinitions[*i];
-  }
-
-  /// Look up the definition for D within the given context.  Returns
-  /// NULL if the expression is not statically known.  If successful, also
-  /// modifies Ctx to hold the context of the return Expr.
-  const Expr* lookupExpr(const NamedDecl *D, Context &Ctx) {
-    const unsigned *P = Ctx.lookup(D);
-    if (!P)
-      return nullptr;
-
-    unsigned i = *P;
-    while (i > 0) {
-      if (VarDefinitions[i].Exp) {
-        Ctx = VarDefinitions[i].Ctx;
-        return VarDefinitions[i].Exp;
-      }
-      i = VarDefinitions[i].DirectRef;
-    }
-    return nullptr;
-  }
-
-  Context getEmptyContext() { return ContextFactory.getEmptyMap(); }
-
-  /// Return the next context after processing S.  This function is used by
-  /// clients of the class to get the appropriate context when traversing the
-  /// CFG.  It must be called for every assignment or DeclStmt.
-  const Context &getNextContext(unsigned &CtxIndex, const Stmt *S,
-                                const Context &C) {
-    if (SavedContexts[CtxIndex + 1].first == S) {
-      CtxIndex++;
-      const Context &Result = SavedContexts[CtxIndex].second;
-      return Result;
-    }
-    return C;
-  }
-
-  void dumpVarDefinitionName(unsigned i) {
-    if (i == 0) {
-      llvm::errs() << "Undefined";
-      return;
-    }
-    const NamedDecl *Dec = VarDefinitions[i].Dec;
-    if (!Dec) {
-      llvm::errs() << "<<NULL>>";
-      return;
-    }
-    Dec->printName(llvm::errs());
-    llvm::errs() << "." << i << " " << ((const void*) Dec);
-  }
-
-  /// Dumps an ASCII representation of the variable map to llvm::errs()
-  void dump() {
-    for (unsigned i = 1, e = VarDefinitions.size(); i < e; ++i) {
-      const Expr *Exp = VarDefinitions[i].Exp;
-      unsigned Ref = VarDefinitions[i].DirectRef;
-
-      dumpVarDefinitionName(i);
-      llvm::errs() << " = ";
-      if (Exp) Exp->dump();
-      else {
-        dumpVarDefinitionName(Ref);
-        llvm::errs() << "\n";
-      }
-    }
-  }
-
-  /// Dumps an ASCII representation of a Context to llvm::errs()
-  void dumpContext(Context C) {
-    for (Context::iterator I = C.begin(), E = C.end(); I != E; ++I) {
-      const NamedDecl *D = I.getKey();
-      D->printName(llvm::errs());
-      llvm::errs() << " -> ";
-      dumpVarDefinitionName(I.getData());
-      llvm::errs() << "\n";
-    }
-  }
-
-  /// Builds the variable map.
-  void traverseCFG(CFG *CFGraph, const PostOrderCFGView *SortedGraph,
-                   std::vector<CFGBlockInfo> &BlockInfo);
-
-protected:
-  friend class VarMapBuilder;
-
-  // Resolve any definition ID down to its non-reference base ID.
-  unsigned getCanonicalDefinitionID(unsigned ID) const {
-    while (ID > 0 && VarDefinitions[ID].isReference())
-      ID = VarDefinitions[ID].CanonicalRef;
-    return ID;
-  }
-
-  // Get the current context index
-  unsigned getContextIndex() { return SavedContexts.size()-1; }
-
-  // Save the current context for later replay
-  void saveContext(const Stmt *S, Context C) {
-    SavedContexts.push_back(std::make_pair(S, C));
-  }
-
-  // Adds a new definition to the given context, and returns a new context.
-  // This method should be called when declaring a new variable.
-  Context addDefinition(const NamedDecl *D, const Expr *Exp, Context Ctx) {
-    assert(!Ctx.contains(D));
-    unsigned newID = VarDefinitions.size();
-    Context NewCtx = ContextFactory.add(Ctx, D, newID);
-    VarDefinitions.push_back(VarDefinition(D, Exp, Ctx));
-    return NewCtx;
-  }
-
-  // Add a new reference to an existing definition.
-  Context addReference(const NamedDecl *D, unsigned Ref, Context Ctx) {
-    unsigned newID = VarDefinitions.size();
-    Context NewCtx = ContextFactory.add(Ctx, D, newID);
-    VarDefinitions.push_back(
-        VarDefinition(D, Ref, getCanonicalDefinitionID(Ref), Ctx));
-    return NewCtx;
-  }
-
-  // Updates a definition only if that definition is already in the map.
-  // This method should be called when assigning to an existing variable.
-  Context updateDefinition(const NamedDecl *D, Expr *Exp, Context Ctx) {
-    if (Ctx.contains(D)) {
-      unsigned newID = VarDefinitions.size();
-      Context NewCtx = ContextFactory.remove(Ctx, D);
-      NewCtx = ContextFactory.add(NewCtx, D, newID);
-      VarDefinitions.push_back(VarDefinition(D, Exp, Ctx));
-      return NewCtx;
-    }
-    return Ctx;
-  }
-
-  // Removes a definition from the context, but keeps the variable name
-  // as a valid variable.  The index 0 is a placeholder for cleared definitions.
-  Context clearDefinition(const NamedDecl *D, Context Ctx) {
-    Context NewCtx = Ctx;
-    if (NewCtx.contains(D)) {
-      NewCtx = ContextFactory.remove(NewCtx, D);
-      NewCtx = ContextFactory.add(NewCtx, D, 0);
-    }
-    return NewCtx;
-  }
-
-  // Remove a definition entirely frmo the context.
-  Context removeDefinition(const NamedDecl *D, Context Ctx) {
-    Context NewCtx = Ctx;
-    if (NewCtx.contains(D)) {
-      NewCtx = ContextFactory.remove(NewCtx, D);
-    }
-    return NewCtx;
-  }
-
-  Context intersectContexts(Context C1, Context C2);
-  Context createReferenceContext(Context C);
-  void intersectBackEdge(Context C1, Context C2);
-};
-
-} // namespace
-
 // This has to be defined after LocalVariableMap.
 CFGBlockInfo CFGBlockInfo::getEmptyBlockInfo(LocalVariableMap &M) {
   return CFGBlockInfo(M.getEmptyContext());
 }
 
-namespace {
+namespace clang {
+namespace threadSafety {
 
 /// Visitor which builds a LocalVariableMap
-class VarMapBuilder : public ConstStmtVisitor<VarMapBuilder> {
+class LLVM_LIBRARY_VISIBILITY VarMapBuilder
+    : public ConstStmtVisitor<VarMapBuilder> {
 public:
   LocalVariableMap* VMap;
   LocalVariableMap::Context Ctx;
@@ -654,11 +121,22 @@ public:
   void VisitCallExpr(const CallExpr *CE);
 };
 
-} // namespace
+} // namespace threadSafety
+} // namespace clang
 
 // Add new local variables to the variable map
 void VarMapBuilder::VisitDeclStmt(const DeclStmt *S) {
   bool modifiedCtx = false;
+  forEachDeclVLAExpr(S, /*IncludeTopLevelVLA=*/false, [&](const Expr *Sz) {
+    llvm::SmallPtrSet<const ValueDecl *, 4> ModVars;
+    scanModifiedVars(Sz, (*S->decl_begin())->getASTContext(), ModVars);
+    for (const ValueDecl *ModVD : ModVars) {
+      if (Ctx.lookup(ModVD)) {
+        Ctx = VMap->clearDefinition(ModVD, Ctx);
+        modifiedCtx = true;
+      }
+    }
+  });
   const DeclGroupRef DGrp = S->getDeclGroup();
   for (const auto *D : DGrp) {
     if (const auto *VD = dyn_cast_or_null<VarDecl>(D)) {
@@ -669,6 +147,8 @@ void VarMapBuilder::VisitDeclStmt(const DeclStmt *S) {
       if (T.isTrivialType(VD->getASTContext())) {
         Ctx = VMap->addDefinition(VD, E, Ctx);
         modifiedCtx = true;
+      } else if (T->isReferenceType()) {
+        VMap->recordRefVarInitContext(VD, Ctx);
       }
     }
   }
@@ -681,20 +161,48 @@ void VarMapBuilder::VisitBinaryOperator(const BinaryOperator *BO) {
   if (!BO->isAssignmentOp())
     return;
 
-  Expr *LHSExp = BO->getLHS()->IgnoreParenCasts();
-
-  // Update the variable map and current context.
-  if (const auto *DRE = dyn_cast<DeclRefExpr>(LHSExp)) {
+  LocalVariableMap::Context SavedCtx = Ctx;
+  if (const DeclRefExpr *DRE = unwrapDirectLValueDRE(BO->getLHS())) {
     const ValueDecl *VDec = DRE->getDecl();
-    if (Ctx.lookup(VDec)) {
+    if (const unsigned *PrevID = Ctx.lookup(VDec)) {
       if (BO->getOpcode() == BO_Assign)
         Ctx = VMap->updateDefinition(VDec, BO->getRHS(), Ctx);
+      else if (BO->getOpcode() == BO_AddAssign ||
+               BO->getOpcode() == BO_SubAssign)
+        Ctx = VMap->addPhi(VDec, {*PrevID}, Ctx);
       else
-        // FIXME -- handle compound assignment operators
         Ctx = VMap->clearDefinition(VDec, Ctx);
       VMap->saveContext(BO, Ctx);
     }
+    return;
   }
+
+  const DeclRefExpr *UncondDRE = unwrapUnconditionalLValueDRE(BO->getLHS());
+  SmallVector<const DeclRefExpr *, 2> DREs;
+  collectModifiedLValueDREs(BO->getLHS(), DREs);
+  bool Modified = false;
+  for (const DeclRefExpr *DRE : DREs) {
+    const ValueDecl *VDec = DRE->getDecl();
+    const unsigned *PrevID = Ctx.lookup(VDec);
+    if (!PrevID)
+      continue;
+    if (BO->getOpcode() == BO_Assign) {
+      unsigned RHSID = VMap->createDefinition(VDec, BO->getRHS(), SavedCtx);
+      if (UncondDRE &&
+          UncondDRE->getDecl()->getCanonicalDecl() == VDec->getCanonicalDecl())
+        Ctx = VMap->addPhi(VDec, {RHSID}, Ctx);
+      else
+        Ctx = VMap->addPhi(VDec, {*PrevID, RHSID}, Ctx);
+    } else if (BO->getOpcode() == BO_AddAssign ||
+               BO->getOpcode() == BO_SubAssign) {
+      Ctx = VMap->addPhi(VDec, {*PrevID}, Ctx);
+    } else {
+      Ctx = VMap->clearDefinition(VDec, Ctx);
+    }
+    Modified = true;
+  }
+  if (Modified)
+    VMap->saveContext(BO, Ctx);
 }
 
 // Invalidates local variable definitions if variable escaped.
@@ -760,11 +268,14 @@ LocalVariableMap::intersectContexts(Context C1, Context C2) {
     if (!I2) {
       // The variable doesn't exist on second path.
       Result = removeDefinition(Dec, Result);
-    } else if (getCanonicalDefinitionID(P.second) !=
-               getCanonicalDefinitionID(*I2)) {
+      continue;
+    }
+    unsigned Canon1 = getCanonicalDefinitionID(P.second);
+    unsigned Canon2 = getCanonicalDefinitionID(*I2);
+    if (P.second != *I2 && (Canon1 == 0 || Canon1 != Canon2)) {
       // If canonical definitions mismatch the underlying definitions are
-      // different, invalidate.
-      Result = clearDefinition(Dec, Result);
+      // different, record a phi node.
+      Result = addPhi(Dec, {P.second, *I2}, Result);
     }
   }
   return Result;
@@ -798,8 +309,68 @@ void LocalVariableMap::intersectBackEdge(Context C1, Context C2) {
 
     // Compare the canonical IDs. This correctly handles chains of references
     // and determines if the variable is truly loop-invariant.
-    if (VDef->CanonicalRef != getCanonicalDefinitionID(*I2))
-      VDef->invalidateRef(); // Mark this variable as undefined
+    unsigned Canon2 = getCanonicalDefinitionID(*I2);
+    if (VDef->DirectRef != *I2 &&
+        (VDef->CanonicalRef == 0 || VDef->CanonicalRef != Canon2)) {
+      if (VDef->DirectRef != 0 &&
+          !llvm::is_contained(VDef->PhiRefs, VDef->DirectRef))
+        VDef->PhiRefs.push_back(VDef->DirectRef);
+      if (*I2 != 0 && !llvm::is_contained(VDef->PhiRefs, *I2))
+        VDef->PhiRefs.push_back(*I2);
+      VDef->invalidateRef(); // Mark this variable as a phi node
+    }
+  }
+}
+
+/// Add to \p ModifiedVars the local variables that the CFG statement \p S
+/// declares or modifies directly. The thread safety analysis builds its CFG
+/// with all statements added as separate CFG elements (setAllAlwaysAdd()).
+/// Hence, examining each element without its subexpressions finds every
+/// modification while visiting each AST node only once.
+static void
+recordModifiedVars(const Stmt *S,
+                   llvm::SmallPtrSetImpl<const ValueDecl *> &ModifiedVars) {
+  auto AddModifiedLValue = [&](const Expr *LV) {
+    SmallVector<const DeclRefExpr *, 2> DREs;
+    collectModifiedLValueDREs(LV, DREs);
+    for (const DeclRefExpr *DRE : DREs)
+      ModifiedVars.insert(cast<ValueDecl>(DRE->getDecl()->getCanonicalDecl()));
+  };
+  if (const auto *DS = dyn_cast<DeclStmt>(S)) {
+    forEachDeclVLAExpr(DS, /*IncludeTopLevelVLA=*/false, [&](const Expr *Sz) {
+      scanModifiedVars(Sz, (*DS->decl_begin())->getASTContext(), ModifiedVars);
+    });
+    for (const Decl *D : DS->decls())
+      if (const auto *VD = dyn_cast<VarDecl>(D); VD && VD->hasLocalStorage())
+        ModifiedVars.insert(cast<ValueDecl>(VD->getCanonicalDecl()));
+  } else if (const auto *BO = dyn_cast<BinaryOperator>(S)) {
+    if (BO->isAssignmentOp())
+      AddModifiedLValue(BO->getLHS());
+  } else if (const auto *UO = dyn_cast<UnaryOperator>(S)) {
+    if (UO->isIncrementDecrementOp())
+      AddModifiedLValue(UO->getSubExpr());
+  } else if (const auto *AS = dyn_cast<AsmStmt>(S)) {
+    for (unsigned I = 0, N = AS->getNumOutputs(); I < N; ++I)
+      AddModifiedLValue(AS->getOutputExpr(I)->IgnoreParenCasts());
+  } else if (const auto *CE = dyn_cast<CallExpr>(S)) {
+    if (const FunctionDecl *FD = CE->getDirectCallee()) {
+      for (unsigned I = 0, N = std::min(FD->getNumParams(), CE->getNumArgs());
+           I < N; ++I) {
+        QualType ParamType = FD->getParamDecl(I)->getType();
+        const Expr *Arg = CE->getArg(I)->IgnoreParenCasts();
+        if (ParamType->isLValueReferenceType() &&
+            !ParamType->getPointeeType().isConstQualified()) {
+          AddModifiedLValue(Arg);
+        } else if (ParamType->isPointerType() &&
+                   !ParamType->getPointeeType().isConstQualified()) {
+          SmallVector<const DeclRefExpr *, 2> DREs;
+          if (collectAddrOfDREs(Arg, DREs))
+            for (const DeclRefExpr *DRE : DREs)
+              ModifiedVars.insert(
+                  cast<ValueDecl>(DRE->getDecl()->getCanonicalDecl()));
+        }
+      }
+    }
   }
 }
 
@@ -842,8 +413,20 @@ void LocalVariableMap::intersectBackEdge(Context C1, Context C2) {
 //   ...                 { y -> y1           | x3 = 2, x2 = 1, ... }
 void LocalVariableMap::traverseCFG(CFG *CFGraph,
                                    const PostOrderCFGView *SortedGraph,
-                                   std::vector<CFGBlockInfo> &BlockInfo) {
+                                   std::vector<CFGBlockInfo> &BlockInfo,
+                                   const NamedDecl *D) {
   PostOrderCFGView::CFGBlockSet VisitedBlocks(CFGraph);
+  const bool RecordModifiedVars =
+      D && (hasTrylockAttr(D) || D->hasAttr<ReturnRangeAttr>());
+  if (RecordModifiedVars)
+    BlockModifiedVars.assign(CFGraph->getNumBlockIDs(), {});
+  if (const auto *FD = dyn_cast_or_null<FunctionDecl>(D)) {
+    Context &EntryCtx =
+        BlockInfo[CFGraph->getEntry().getBlockID()].EntryContext;
+    for (const ParmVarDecl *PVD : FD->parameters())
+      if (PVD->getType().isTrivialType(PVD->getASTContext()))
+        EntryCtx = ContextFactory.add(EntryCtx, PVD, 0);
+  }
 
   for (const auto *CurrBlock : *SortedGraph) {
     unsigned CurrBlockID = CurrBlock->getBlockID();
@@ -892,7 +475,10 @@ void LocalVariableMap::traverseCFG(CFG *CFGraph,
       switch (BI.getKind()) {
         case CFGElement::Statement: {
           CFGStmt CS = BI.castAs<CFGStmt>();
-          VMapBuilder.Visit(CS.getStmt());
+          const Stmt *S = CS.getStmt();
+          VMapBuilder.Visit(S);
+          if (RecordModifiedVars)
+            recordModifiedVars(S, BlockModifiedVars[CurrBlockID]);
           break;
         }
         default:
@@ -903,14 +489,15 @@ void LocalVariableMap::traverseCFG(CFG *CFGraph,
 
     // Mark variables on back edges as "unknown" if they've been changed.
     for (CFGBlock::const_succ_iterator SI = CurrBlock->succ_begin(),
-         SE  = CurrBlock->succ_end(); SI != SE; ++SI) {
+                                       SE = CurrBlock->succ_end();
+         SI != SE; ++SI) {
       // if CurrBlock -> *SI is *not* a back edge
       if (*SI == nullptr || !VisitedBlocks.alreadySet(*SI))
         continue;
 
       CFGBlock *FirstLoopBlock = *SI;
       Context LoopBegin = BlockInfo[FirstLoopBlock->getBlockID()].EntryContext;
-      Context LoopEnd   = CurrBlockInfo->ExitContext;
+      Context LoopEnd = CurrBlockInfo->ExitContext;
       intersectBackEdge(LoopBegin, LoopEnd);
     }
   }
@@ -934,7 +521,8 @@ static void findBlockLocations(CFG *CFGraph,
       CurrBlockInfo->EntryLoc = CurrBlockInfo->ExitLoc = S->getBeginLoc();
     } else {
       for (CFGBlock::const_reverse_iterator BI = CurrBlock->rbegin(),
-           BE = CurrBlock->rend(); BI != BE; ++BI) {
+                                            BE = CurrBlock->rend();
+           BI != BE; ++BI) {
         // FIXME: Handle other CFGElement kinds.
         if (std::optional<CFGStmt> CS = BI->getAs<CFGStmt>()) {
           CurrBlockInfo->ExitLoc = CS->getStmt()->getBeginLoc();
@@ -967,357 +555,6 @@ static void findBlockLocations(CFG *CFGraph,
     }
   }
 }
-
-namespace {
-
-class LockableFactEntry final : public FactEntry {
-private:
-  /// Reentrancy depth: incremented when a capability has been acquired
-  /// reentrantly (after initial acquisition). Always 0 for non-reentrant
-  /// capabilities.
-  unsigned int ReentrancyDepth = 0;
-
-  LockableFactEntry(const CapabilityExpr &CE, LockKind LK, SourceLocation Loc,
-                    SourceKind Src)
-      : FactEntry(Lockable, CE, LK, Loc, Src) {}
-
-public:
-  static LockableFactEntry *create(llvm::BumpPtrAllocator &Alloc,
-                                   const LockableFactEntry &Other) {
-    return new (Alloc) LockableFactEntry(Other);
-  }
-
-  static LockableFactEntry *create(llvm::BumpPtrAllocator &Alloc,
-                                   const CapabilityExpr &CE, LockKind LK,
-                                   SourceLocation Loc,
-                                   SourceKind Src = Acquired) {
-    return new (Alloc) LockableFactEntry(CE, LK, Loc, Src);
-  }
-
-  unsigned int getReentrancyDepth() const { return ReentrancyDepth; }
-
-  void
-  handleRemovalFromIntersection(const FactSet &FSet, FactManager &FactMan,
-                                SourceLocation JoinLoc, LockErrorKind LEK,
-                                ThreadSafetyHandler &Handler) const override {
-    if (!asserted() && !negative() && !isUniversal()) {
-      Handler.handleMutexHeldEndOfScope(getKind(), toString(), loc(), JoinLoc,
-                                        LEK);
-    }
-  }
-
-  void handleLock(FactSet &FSet, FactManager &FactMan, const FactEntry &entry,
-                  ThreadSafetyHandler &Handler) const override {
-    if (const FactEntry *RFact = tryReenter(FactMan, entry.kind())) {
-      // This capability has been reentrantly acquired.
-      FSet.replaceLock(FactMan, entry, RFact);
-    } else {
-      Handler.handleDoubleLock(entry.getKind(), entry.toString(), loc(),
-                               entry.loc());
-    }
-  }
-
-  void handleUnlock(FactSet &FSet, FactManager &FactMan,
-                    const CapabilityExpr &Cp, SourceLocation UnlockLoc,
-                    bool FullyRemove,
-                    ThreadSafetyHandler &Handler) const override {
-    FSet.removeLock(FactMan, Cp);
-
-    if (const FactEntry *RFact = leaveReentrant(FactMan)) {
-      // This capability remains reentrantly acquired.
-      FSet.addLock(FactMan, RFact);
-    } else if (!Cp.negative()) {
-      FSet.addLock(FactMan, FactMan.createFact<LockableFactEntry>(
-                                !Cp, LK_Exclusive, UnlockLoc));
-    }
-  }
-
-  // Return an updated FactEntry if we can acquire this capability reentrant,
-  // nullptr otherwise.
-  const FactEntry *tryReenter(FactManager &FactMan,
-                              LockKind ReenterKind) const {
-    if (!reentrant())
-      return nullptr;
-    if (kind() != ReenterKind)
-      return nullptr;
-    auto *NewFact = FactMan.createFact<LockableFactEntry>(*this);
-    NewFact->ReentrancyDepth++;
-    return NewFact;
-  }
-
-  // Return an updated FactEntry if we are releasing a capability previously
-  // acquired reentrant, nullptr otherwise.
-  const FactEntry *leaveReentrant(FactManager &FactMan) const {
-    if (!ReentrancyDepth)
-      return nullptr;
-    assert(reentrant());
-    auto *NewFact = FactMan.createFact<LockableFactEntry>(*this);
-    NewFact->ReentrancyDepth--;
-    return NewFact;
-  }
-
-  static bool classof(const FactEntry *A) {
-    return A->getFactEntryKind() == Lockable;
-  }
-};
-
-enum UnderlyingCapabilityKind {
-  UCK_Acquired,          ///< Any kind of acquired capability.
-  UCK_ReleasedShared,    ///< Shared capability that was released.
-  UCK_ReleasedExclusive, ///< Exclusive capability that was released.
-};
-
-struct UnderlyingCapability {
-  CapabilityExpr Cap;
-  UnderlyingCapabilityKind Kind;
-};
-
-class ScopedLockableFactEntry final
-    : public FactEntry,
-      private llvm::TrailingObjects<ScopedLockableFactEntry,
-                                    UnderlyingCapability> {
-  friend TrailingObjects;
-
-private:
-  const unsigned ManagedCapacity;
-  unsigned ManagedSize = 0;
-
-  ScopedLockableFactEntry(const CapabilityExpr &CE, SourceLocation Loc,
-                          SourceKind Src, unsigned ManagedCapacity)
-      : FactEntry(ScopedLockable, CE, LK_Exclusive, Loc, Src),
-        ManagedCapacity(ManagedCapacity) {}
-
-  void addManaged(const CapabilityExpr &M, UnderlyingCapabilityKind UCK) {
-    assert(ManagedSize < ManagedCapacity);
-    new (getTrailingObjects() + ManagedSize) UnderlyingCapability{M, UCK};
-    ++ManagedSize;
-  }
-
-  ArrayRef<UnderlyingCapability> getManaged() const {
-    return getTrailingObjects(ManagedSize);
-  }
-
-public:
-  static ScopedLockableFactEntry *create(llvm::BumpPtrAllocator &Alloc,
-                                         const CapabilityExpr &CE,
-                                         SourceLocation Loc, SourceKind Src,
-                                         unsigned ManagedCapacity) {
-    void *Storage =
-        Alloc.Allocate(totalSizeToAlloc<UnderlyingCapability>(ManagedCapacity),
-                       alignof(ScopedLockableFactEntry));
-    return new (Storage) ScopedLockableFactEntry(CE, Loc, Src, ManagedCapacity);
-  }
-
-  CapExprSet getUnderlyingMutexes() const {
-    CapExprSet UnderlyingMutexesSet;
-    for (const UnderlyingCapability &UnderlyingMutex : getManaged())
-      UnderlyingMutexesSet.push_back(UnderlyingMutex.Cap);
-    return UnderlyingMutexesSet;
-  }
-
-  /// \name Adding managed locks
-  /// Capacity for managed locks must have been allocated via \ref create.
-  /// There is no reallocation in case the capacity is exceeded!
-  /// \{
-  void addLock(const CapabilityExpr &M) { addManaged(M, UCK_Acquired); }
-
-  void addExclusiveUnlock(const CapabilityExpr &M) {
-    addManaged(M, UCK_ReleasedExclusive);
-  }
-
-  void addSharedUnlock(const CapabilityExpr &M) {
-    addManaged(M, UCK_ReleasedShared);
-  }
-  /// \}
-
-  void
-  handleRemovalFromIntersection(const FactSet &FSet, FactManager &FactMan,
-                                SourceLocation JoinLoc, LockErrorKind LEK,
-                                ThreadSafetyHandler &Handler) const override {
-    if (LEK == LEK_LockedAtEndOfFunction || LEK == LEK_NotLockedAtEndOfFunction)
-      return;
-
-    for (const auto &UnderlyingMutex : getManaged()) {
-      const auto *Entry = FSet.findLock(FactMan, UnderlyingMutex.Cap);
-      if ((UnderlyingMutex.Kind == UCK_Acquired && Entry) ||
-          (UnderlyingMutex.Kind != UCK_Acquired && !Entry)) {
-        // If this scoped lock manages another mutex, and if the underlying
-        // mutex is still/not held, then warn about the underlying mutex.
-        Handler.handleMutexHeldEndOfScope(UnderlyingMutex.Cap.getKind(),
-                                          UnderlyingMutex.Cap.toString(), loc(),
-                                          JoinLoc, LEK);
-      }
-    }
-  }
-
-  void handleLock(FactSet &FSet, FactManager &FactMan, const FactEntry &entry,
-                  ThreadSafetyHandler &Handler) const override {
-    for (const auto &UnderlyingMutex : getManaged()) {
-      if (UnderlyingMutex.Kind == UCK_Acquired)
-        lock(FSet, FactMan, UnderlyingMutex.Cap, entry.kind(), entry.loc(),
-             &Handler);
-      else
-        unlock(FSet, FactMan, UnderlyingMutex.Cap, entry.loc(), &Handler);
-    }
-  }
-
-  void handleUnlock(FactSet &FSet, FactManager &FactMan,
-                    const CapabilityExpr &Cp, SourceLocation UnlockLoc,
-                    bool FullyRemove,
-                    ThreadSafetyHandler &Handler) const override {
-    assert(!Cp.negative() && "Managing object cannot be negative.");
-    for (const auto &UnderlyingMutex : getManaged()) {
-      // Remove/lock the underlying mutex if it exists/is still unlocked; warn
-      // on double unlocking/locking if we're not destroying the scoped object.
-      ThreadSafetyHandler *TSHandler = FullyRemove ? nullptr : &Handler;
-      if (UnderlyingMutex.Kind == UCK_Acquired) {
-        unlock(FSet, FactMan, UnderlyingMutex.Cap, UnlockLoc, TSHandler);
-      } else {
-        LockKind kind = UnderlyingMutex.Kind == UCK_ReleasedShared
-                            ? LK_Shared
-                            : LK_Exclusive;
-        lock(FSet, FactMan, UnderlyingMutex.Cap, kind, UnlockLoc, TSHandler);
-      }
-    }
-    if (FullyRemove)
-      FSet.removeLock(FactMan, Cp);
-  }
-
-  static bool classof(const FactEntry *A) {
-    return A->getFactEntryKind() == ScopedLockable;
-  }
-
-private:
-  void lock(FactSet &FSet, FactManager &FactMan, const CapabilityExpr &Cp,
-            LockKind kind, SourceLocation loc,
-            ThreadSafetyHandler *Handler) const {
-    if (const auto It = FSet.findLockIter(FactMan, Cp); It != FSet.end()) {
-      const auto &Fact = cast<LockableFactEntry>(FactMan[*It]);
-      if (const FactEntry *RFact = Fact.tryReenter(FactMan, kind)) {
-        // This capability has been reentrantly acquired.
-        FSet.replaceLock(FactMan, It, RFact);
-      } else if (Handler) {
-        Handler->handleDoubleLock(Cp.getKind(), Cp.toString(), Fact.loc(), loc);
-      }
-    } else {
-      FSet.removeLock(FactMan, !Cp);
-      FSet.addLock(FactMan, FactMan.createFact<LockableFactEntry>(Cp, kind, loc,
-                                                                  Managed));
-    }
-  }
-
-  void unlock(FactSet &FSet, FactManager &FactMan, const CapabilityExpr &Cp,
-              SourceLocation loc, ThreadSafetyHandler *Handler) const {
-    if (const auto It = FSet.findLockIter(FactMan, Cp); It != FSet.end()) {
-      const auto &Fact = cast<LockableFactEntry>(FactMan[*It]);
-      if (const FactEntry *RFact = Fact.leaveReentrant(FactMan)) {
-        // This capability remains reentrantly acquired.
-        FSet.replaceLock(FactMan, It, RFact);
-        return;
-      }
-
-      FSet.replaceLock(
-          FactMan, It,
-          FactMan.createFact<LockableFactEntry>(!Cp, LK_Exclusive, loc));
-    } else if (Handler) {
-      SourceLocation PrevLoc;
-      if (const FactEntry *Neg = FSet.findLock(FactMan, !Cp))
-        PrevLoc = Neg->loc();
-      Handler->handleUnmatchedUnlock(Cp.getKind(), Cp.toString(), loc, PrevLoc);
-    }
-  }
-};
-
-/// Class which implements the core thread safety analysis routines.
-class ThreadSafetyAnalyzer {
-  friend class BuildLockset;
-  friend class threadSafety::BeforeSet;
-
-  llvm::BumpPtrAllocator Bpa;
-  threadSafety::til::MemRegionRef Arena;
-  threadSafety::SExprBuilder SxBuilder;
-
-  ThreadSafetyHandler &Handler;
-  const FunctionDecl *CurrentFunction;
-  LocalVariableMap LocalVarMap;
-  // Maps constructed objects to `this` placeholder prior to initialization.
-  llvm::SmallDenseMap<const Expr *, til::LiteralPtr *> ConstructedObjects;
-  FactManager FactMan;
-  std::vector<CFGBlockInfo> BlockInfo;
-
-  BeforeSet *GlobalBeforeSet;
-
-public:
-  ThreadSafetyAnalyzer(ThreadSafetyHandler &H, BeforeSet *Bset)
-      : Arena(&Bpa), SxBuilder(Arena), Handler(H), FactMan(Bpa),
-        GlobalBeforeSet(Bset) {}
-
-  bool inCurrentScope(const CapabilityExpr &CapE);
-
-  void addLock(FactSet &FSet, const FactEntry *Entry, bool ReqAttr = false);
-  void removeLock(FactSet &FSet, const CapabilityExpr &CapE,
-                  SourceLocation UnlockLoc, bool FullyRemove, LockKind Kind);
-
-  template <typename AttrType>
-  void getMutexIDs(CapExprSet &Mtxs, AttrType *Attr, const Expr *Exp,
-                   const NamedDecl *D, til::SExpr *Self = nullptr);
-
-  template <class AttrType>
-  void getMutexIDs(CapExprSet &Mtxs, AttrType *Attr, const Expr *Exp,
-                   const NamedDecl *D,
-                   const CFGBlock *PredBlock, const CFGBlock *CurrBlock,
-                   Expr *BrE, bool Neg);
-
-  const CallExpr* getTrylockCallExpr(const Stmt *Cond, LocalVarContext C,
-                                     bool &Negate);
-
-  using TerminatorTrylockCall =
-      std::tuple<const CallExpr *, const NamedDecl *,
-                 std::optional<llvm::scope_exit<std::function<void()>>>>;
-
-  TerminatorTrylockCall getTerminatorTrylockCall(const CFGBlock *Block,
-                                                 bool &Negate);
-
-  void getEdgeLockset(FactSet &Result, const FactSet &ExitSet,
-                      const CFGBlock* PredBlock,
-                      const CFGBlock *CurrBlock);
-
-  void getTerminatorTrylockCaps(const CFGBlock *Block, CapExprSet &Caps);
-
-  bool join(const FactEntry &A, const FactEntry &B, SourceLocation JoinLoc,
-            LockErrorKind EntryLEK);
-
-  void intersectAndWarn(FactSet &EntrySet, const FactSet &ExitSet,
-                        SourceLocation JoinLoc, LockErrorKind EntryLEK,
-                        LockErrorKind ExitLEK,
-                        const CapExprSet *TrylockRebranchCaps = nullptr);
-
-  void intersectAndWarn(FactSet &EntrySet, const FactSet &ExitSet,
-                        SourceLocation JoinLoc, LockErrorKind LEK) {
-    intersectAndWarn(EntrySet, ExitSet, JoinLoc, LEK, LEK);
-  }
-
-  void runAnalysis(AnalysisDeclContext &AC);
-
-  void warnIfMutexNotHeld(const FactSet &FSet, const NamedDecl *D,
-                          const Expr *Exp, AccessKind AK, Expr *MutexExp,
-                          ProtectedOperationKind POK, til::SExpr *Self,
-                          SourceLocation Loc);
-  void warnIfAnyMutexNotHeldForRead(const FactSet &FSet, const NamedDecl *D,
-                                    const Expr *Exp,
-                                    llvm::ArrayRef<Expr *> Args,
-                                    ProtectedOperationKind POK,
-                                    SourceLocation Loc);
-  void warnIfMutexHeld(const FactSet &FSet, const NamedDecl *D, const Expr *Exp,
-                       Expr *MutexExp, til::SExpr *Self, SourceLocation Loc);
-
-  void checkAccess(const FactSet &FSet, const Expr *Exp, AccessKind AK,
-                   ProtectedOperationKind POK);
-  void checkPtAccess(const FactSet &FSet, const Expr *Exp, AccessKind AK,
-                     ProtectedOperationKind POK);
-};
-
-} // namespace
 
 /// Process acquired_before and acquired_after attributes on Vd.
 BeforeSet::BeforeInfo* BeforeSet::insertAttrExprs(const ValueDecl* Vd,
@@ -1388,10 +625,12 @@ BeforeSet::getBeforeInfoForDecl(const ValueDecl *Vd,
 }
 
 /// Return true if any mutexes in FSet are in the acquired_before set of Vd.
-void BeforeSet::checkBeforeAfter(const ValueDecl* StartVd,
-                                 const FactSet& FSet,
-                                 ThreadSafetyAnalyzer& Analyzer,
-                                 SourceLocation Loc, StringRef CapKind) {
+void BeforeSet::checkBeforeAfter(const ValueDecl *StartVd, const FactSet &FSet,
+                                 ThreadSafetyAnalyzer &Analyzer,
+                                 SourceLocation Loc, StringRef CapKind,
+                                 ThreadSafetyHandler *DiagHandler) {
+  ThreadSafetyHandler &OutHandler =
+      DiagHandler ? *DiagHandler : Analyzer.Handler;
   SmallVector<BeforeInfo*, 8> InfoVect;
 
   // Do a depth-first traversal of Vd.
@@ -1418,13 +657,13 @@ void BeforeSet::checkBeforeAfter(const ValueDecl* StartVd,
       if (FSet.containsMutexDecl(Analyzer.FactMan, Vdb)) {
         StringRef L1 = StartVd->getName();
         StringRef L2 = Vdb->getName();
-        Analyzer.Handler.handleLockAcquiredBefore(CapKind, L1, L2, Loc);
+        OutHandler.handleLockAcquiredBefore(CapKind, L1, L2, Loc);
       }
       // Transitively search other before sets, and warn on cycles.
       if (traverse(Vdb)) {
         if (CycMap.try_emplace(Vd, true).second) {
           StringRef L1 = Vd->getName();
-          Analyzer.Handler.handleBeforeAfterCycle(L1, Vd->getLocation());
+          OutHandler.handleBeforeAfterCycle(L1, Vd->getLocation());
         }
       }
     }
@@ -1479,12 +718,76 @@ bool ThreadSafetyAnalyzer::inCurrentScope(const CapabilityExpr &CapE) {
   return false;
 }
 
+/// If \p At is an acquire_capability or a release_capability attribute of
+/// \p D, add the capabilities that the call \p Exp acquires or releases to
+/// \p Effects and return true.
+bool ThreadSafetyAnalyzer::collectLockEffects(const Attr *At, const Expr *Exp,
+                                              const NamedDecl *D,
+                                              til::SExpr *Self,
+                                              CallLockEffects &Effects) {
+  if (const auto *A = dyn_cast<AcquireCapabilityAttr>(At)) {
+    getMutexIDs(A->isShared() ? Effects.SharedLocksToAdd
+                              : Effects.ExclusiveLocksToAdd,
+                A, Exp, D, Self);
+    return true;
+  }
+  if (const auto *A = dyn_cast<ReleaseCapabilityAttr>(At)) {
+    getMutexIDs(A->isGeneric()  ? Effects.GenericLocksToRemove
+                : A->isShared() ? Effects.SharedLocksToRemove
+                                : Effects.ExclusiveLocksToRemove,
+                A, Exp, D, Self);
+    return true;
+  }
+  return false;
+}
+
+/// Returns the call of a destructor with attributes or of a cleanup function
+/// that \p BI represents.
+std::optional<ThreadSafetyAnalyzer::ScopeExitCall>
+ThreadSafetyAnalyzer::getScopeExitCall(const CFGElement &BI) {
+  if (std::optional<CFGAutomaticObjDtor> AD = BI.getAs<CFGAutomaticObjDtor>()) {
+    const auto *DD = AD->getDestructorDecl(*ASTCtx);
+    // Function parameters as they are constructed in caller's context and
+    // the CFG does not contain the ctors. Ignore them as their
+    // capabilities cannot be analysed because of this missing
+    // information.
+    if (isa_and_nonnull<ParmVarDecl>(AD->getVarDecl()))
+      return std::nullopt;
+    if (!DD || !DD->hasAttrs())
+      return std::nullopt;
+    return ScopeExitCall{DD,
+                         SxBuilder.translateVariable(AD->getVarDecl(), nullptr),
+                         AD->getTriggerStmt()->getEndLoc()};
+  }
+  if (std::optional<CFGCleanupFunction> CF = BI.getAs<CFGCleanupFunction>()) {
+    return ScopeExitCall{CF->getFunctionDecl(),
+                         SxBuilder.translateVariable(CF->getVarDecl(), nullptr),
+                         CF->getVarDecl()->getLocation()};
+  }
+  if (std::optional<CFGTemporaryDtor> TD = BI.getAs<CFGTemporaryDtor>()) {
+    const auto *DD = TD->getDestructorDecl(*ASTCtx);
+    if (!DD || !DD->hasAttrs())
+      return std::nullopt;
+    if (auto Object =
+            ConstructedObjects.find(TD->getBindTemporaryExpr()->getSubExpr());
+        Object != ConstructedObjects.end())
+      return ScopeExitCall{DD, Object->second,
+                           TD->getBindTemporaryExpr()->getEndLoc()};
+  }
+  return std::nullopt;
+}
+
 /// Add a new lock to the lockset, warning if the lock is already there.
 /// \param ReqAttr -- true if this is part of an initial Requires attribute.
+/// \param DiagHandler -- the handler that reports diagnostics, or nullptr to
+/// use \c Handler.
 void ThreadSafetyAnalyzer::addLock(FactSet &FSet, const FactEntry *Entry,
-                                   bool ReqAttr) {
+                                   bool ReqAttr,
+                                   ThreadSafetyHandler *DiagHandler) {
   if (Entry->shouldIgnore())
     return;
+
+  ThreadSafetyHandler &H = DiagHandler ? *DiagHandler : Handler;
 
   if (!ReqAttr && !Entry->negative()) {
     // look for the negative capability, and remove it from the fact set.
@@ -1492,23 +795,23 @@ void ThreadSafetyAnalyzer::addLock(FactSet &FSet, const FactEntry *Entry,
     const FactEntry *Nen = FSet.findLock(FactMan, NegC);
     if (Nen) {
       FSet.removeLock(FactMan, NegC);
-    }
-    else {
+    } else {
       if (inCurrentScope(*Entry) && !Entry->asserted() && !Entry->reentrant())
-        Handler.handleNegativeNotHeld(Entry->getKind(), Entry->toString(),
-                                      NegC.toString(), Entry->loc());
+        H.handleNegativeNotHeld(Entry->getKind(), Entry->toString(),
+                                NegC.toString(), Entry->loc());
     }
   }
 
   // Check before/after constraints
   if (!Entry->asserted() && !Entry->declared()) {
-    GlobalBeforeSet->checkBeforeAfter(Entry->valueDecl(), FSet, *this,
-                                      Entry->loc(), Entry->getKind());
+    GlobalCache->BSet.checkBeforeAfter(Entry->valueDecl(), FSet, *this,
+                                       Entry->loc(), Entry->getKind(),
+                                       DiagHandler);
   }
 
   if (const FactEntry *Cp = FSet.findLock(FactMan, *Entry)) {
     if (!Entry->asserted())
-      Cp->handleLock(FSet, FactMan, *Entry, Handler);
+      Cp->handleLock(FSet, FactMan, *Entry, H);
   } else {
     FSet.addLock(FactMan, Entry);
   }
@@ -1555,7 +858,7 @@ void ThreadSafetyAnalyzer::getMutexIDs(CapExprSet &Mtxs, AttrType *Attr,
       warnInvalidLock(Handler, nullptr, D, Exp, Cp.getKind());
       return;
     }
-    //else
+    // else
     if (!Cp.shouldIgnore())
       Mtxs.push_back_nodup(Cp);
     return;
@@ -1567,230 +870,535 @@ void ThreadSafetyAnalyzer::getMutexIDs(CapExprSet &Mtxs, AttrType *Attr,
       warnInvalidLock(Handler, nullptr, D, Exp, Cp.getKind());
       continue;
     }
-    //else
+    // else
     if (!Cp.shouldIgnore())
       Mtxs.push_back_nodup(Cp);
   }
 }
 
-/// Extract the list of mutexIDs from a trylock attribute.  If the
-/// trylock applies to the given edge, then push them onto Mtxs, discarding
-/// any duplicates.
-template <class AttrType>
-void ThreadSafetyAnalyzer::getMutexIDs(CapExprSet &Mtxs, AttrType *Attr,
-                                       const Expr *Exp, const NamedDecl *D,
-                                       const CFGBlock *PredBlock,
-                                       const CFGBlock *CurrBlock,
-                                       Expr *BrE, bool Neg) {
-  // Find out which branch has the lock
-  bool branch = false;
-  if (const auto *BLE = dyn_cast_or_null<CXXBoolLiteralExpr>(BrE))
-    branch = BLE->getValue();
-  else if (const auto *ILE = dyn_cast_or_null<IntegerLiteral>(BrE))
-    branch = ILE->getValue().getBoolValue();
-
-  int branchnum = branch ? 0 : 1;
-  if (Neg)
-    branchnum = !branchnum;
-
-  // If we've taken the trylock branch, then add the lock
-  int i = 0;
-  for (CFGBlock::const_succ_iterator SI = PredBlock->succ_begin(),
-       SE = PredBlock->succ_end(); SI != SE && i < 2; ++SI, ++i) {
-    if (*SI == CurrBlock && i == branchnum)
-      getMutexIDs(Mtxs, Attr, Exp, D);
-  }
+std::optional<llvm::APSInt>
+threadSafety::getIntegralOrEnumConstantExpr(const Expr *E,
+                                            const ASTContext &Ctx) {
+  if (!E || E->isValueDependent() || E->isTypeDependent() ||
+      !E->getType()->isIntegralOrEnumerationType())
+    return std::nullopt;
+  if (!Ctx.getLangOpts().CPlusPlus11 && !E->isIntegerConstantExpr(Ctx))
+    return std::nullopt;
+  // Attribute arguments are parsed in an unevaluated context without an
+  // enclosing ExprWithCleanups, which makes isCXX11ConstantExpr() reject
+  // temporaries with constexpr destructors. Evaluate as an integer constant
+  // while rejecting any notes or UB, matching
+  // Sema::VerifyIntegerConstantExpression().
+  Expr::EvalResult EvalResult;
+  SmallVector<PartialDiagnosticAt, 4> Notes;
+  EvalResult.Diag = &Notes;
+  if (E->EvaluateAsInt(EvalResult, Ctx, Expr::SE_NoSideEffects,
+                       /*InConstantContext=*/true) &&
+      !EvalResult.HasUndefinedBehavior && Notes.empty())
+    return EvalResult.Val.getInt();
+  return std::nullopt;
 }
 
-static bool getStaticBooleanValue(Expr *E, bool &TCond) {
-  if (isa<CXXNullPtrLiteralExpr>(E) || isa<GNUNullExpr>(E)) {
+std::optional<llvm::APSInt>
+threadSafety::evaluateRuntimeIntConstant(const Expr *E, const ASTContext &Ctx) {
+  if (!E || E->isValueDependent() || E->isTypeDependent() ||
+      !E->getType()->isIntegralOrEnumerationType())
+    return std::nullopt;
+  Expr::EvalResult EvalResult;
+  SmallVector<PartialDiagnosticAt, 4> Notes;
+  EvalResult.Diag = &Notes;
+  if (E->EvaluateAsInt(EvalResult, Ctx, Expr::SE_NoSideEffects,
+                       /*InConstantContext=*/false) &&
+      !EvalResult.HasUndefinedBehavior && Notes.empty())
+    return EvalResult.Val.getInt();
+  return std::nullopt;
+}
+
+std::optional<std::pair<llvm::APSInt, llvm::APSInt>>
+threadSafety::getTrylockSuccessRange(const TryAcquireCapabilityRangeAttr *A,
+                                     const ASTContext &Ctx) {
+  const Expr *FirstE = A->getFirstSuccessValue();
+  const Expr *LastE = A->getLastSuccessValue();
+  if (!FirstE || !LastE || FirstE->isTypeDependent() ||
+      LastE->isTypeDependent() || FirstE->getType()->isBooleanType() ||
+      LastE->getType()->isBooleanType() ||
+      !FirstE->getType()->isIntegralOrUnscopedEnumerationType() ||
+      !LastE->getType()->isIntegralOrUnscopedEnumerationType())
+    return std::nullopt;
+  auto First = getIntegralOrEnumConstantExpr(FirstE, Ctx);
+  auto Last = getIntegralOrEnumConstantExpr(LastE, Ctx);
+  if (!First || !Last)
+    return std::nullopt;
+  return std::make_pair(std::move(*First), std::move(*Last));
+}
+
+bool threadSafety::isRangeTrylockReturnType(QualType Ty) {
+  return !Ty.isNull() && !Ty->isDependentType() &&
+         ((!Ty->isBooleanType() && Ty->isIntegralOrUnscopedEnumerationType()) ||
+          Ty->isAnyPointerType());
+}
+
+bool threadSafety::getStaticBooleanValue(const Expr *E, const ASTContext &Ctx,
+                                         bool &TCond) {
+  if (!E || E->isValueDependent() || E->isTypeDependent())
+    return false;
+  E = E->IgnoreParens();
+  if (isa<CXXNullPtrLiteralExpr, GNUNullExpr>(E)) {
     TCond = false;
     return true;
-  } else if (const auto *BLE = dyn_cast<CXXBoolLiteralExpr>(E)) {
+  }
+  if (const auto *BLE = dyn_cast<CXXBoolLiteralExpr>(E)) {
     TCond = BLE->getValue();
     return true;
-  } else if (const auto *ILE = dyn_cast<IntegerLiteral>(E)) {
+  }
+  if (const auto *ILE = dyn_cast<IntegerLiteral>(E)) {
     TCond = ILE->getValue().getBoolValue();
     return true;
-  } else if (auto *CE = dyn_cast<ImplicitCastExpr>(E))
-    return getStaticBooleanValue(CE->getSubExpr(), TCond);
+  }
+  if (E->getType()->isIntegralOrEnumerationType()) {
+    if (auto ICE = evaluateRuntimeIntConstant(E, Ctx)) {
+      TCond = ICE->getBoolValue();
+      return true;
+    }
+  }
+  if (const auto *CE = dyn_cast<CastExpr>(E)) {
+    if (CE->getCastKind() == CK_NullToPointer ||
+        CE->getCastKind() == CK_NullToMemberPointer) {
+      TCond = false;
+      return true;
+    }
+    if (CE->getCastKind() == CK_NoOp ||
+        CE->getCastKind() == CK_LValueToRValue ||
+        CE->getCastKind() == CK_IntegralToBoolean ||
+        CE->getCastKind() == CK_PointerToBoolean ||
+        CE->getCastKind() == CK_MemberPointerToBoolean ||
+        isa<ImplicitCastExpr>(CE))
+      return getStaticBooleanValue(CE->getSubExpr(), Ctx, TCond);
+  }
   return false;
 }
 
-// If Cond can be traced back to a function call, return the call expression.
-// The negate variable should be called with false, and will be set to true
-// if the function call is negated, e.g. if (!mu.tryLock(...))
-const CallExpr* ThreadSafetyAnalyzer::getTrylockCallExpr(const Stmt *Cond,
-                                                         LocalVarContext C,
-                                                         bool &Negate) {
-  if (!Cond)
-    return nullptr;
-
-  if (const auto *CallExp = dyn_cast<CallExpr>(Cond)) {
-    if (CallExp->getBuiltinCallee() == Builtin::BI__builtin_expect)
-      return getTrylockCallExpr(CallExp->getArg(0), C, Negate);
-    return CallExp;
-  }
-  else if (const auto *PE = dyn_cast<ParenExpr>(Cond))
-    return getTrylockCallExpr(PE->getSubExpr(), C, Negate);
-  else if (const auto *CE = dyn_cast<ImplicitCastExpr>(Cond))
-    return getTrylockCallExpr(CE->getSubExpr(), C, Negate);
-  else if (const auto *FE = dyn_cast<FullExpr>(Cond))
-    return getTrylockCallExpr(FE->getSubExpr(), C, Negate);
-  else if (const auto *DRE = dyn_cast<DeclRefExpr>(Cond)) {
-    const Expr *E = LocalVarMap.lookupExpr(DRE->getDecl(), C);
-    return getTrylockCallExpr(E, C, Negate);
-  }
-  else if (const auto *UOP = dyn_cast<UnaryOperator>(Cond)) {
-    if (UOP->getOpcode() == UO_LNot) {
-      Negate = !Negate;
-      return getTrylockCallExpr(UOP->getSubExpr(), C, Negate);
-    }
-    return nullptr;
-  }
-  else if (const auto *BOP = dyn_cast<BinaryOperator>(Cond)) {
-    if (BOP->getOpcode() == BO_EQ || BOP->getOpcode() == BO_NE) {
-      if (BOP->getOpcode() == BO_NE)
-        Negate = !Negate;
-
-      bool TCond = false;
-      if (getStaticBooleanValue(BOP->getRHS(), TCond)) {
-        if (!TCond) Negate = !Negate;
-        return getTrylockCallExpr(BOP->getLHS(), C, Negate);
-      }
-      TCond = false;
-      if (getStaticBooleanValue(BOP->getLHS(), TCond)) {
-        if (!TCond) Negate = !Negate;
-        return getTrylockCallExpr(BOP->getRHS(), C, Negate);
-      }
-      return nullptr;
-    }
-    if (BOP->getOpcode() == BO_LAnd) {
-      // LHS must have been evaluated in a different block.
-      return getTrylockCallExpr(BOP->getRHS(), C, Negate);
-    }
-    if (BOP->getOpcode() == BO_LOr)
-      return getTrylockCallExpr(BOP->getRHS(), C, Negate);
-    return nullptr;
-  } else if (const auto *COP = dyn_cast<ConditionalOperator>(Cond)) {
-    bool TCond, FCond;
-    if (getStaticBooleanValue(COP->getTrueExpr(), TCond) &&
-        getStaticBooleanValue(COP->getFalseExpr(), FCond)) {
-      if (TCond && !FCond)
-        return getTrylockCallExpr(COP->getCond(), C, Negate);
-      if (!TCond && FCond) {
-        Negate = !Negate;
-        return getTrylockCallExpr(COP->getCond(), C, Negate);
-      }
-    }
-  } else if (const auto *SE = dyn_cast<StmtExpr>(Cond)) {
-    if (const auto *CS = SE->getSubStmt(); CS && !CS->body_empty()) {
-      if (const auto *E = dyn_cast<Expr>(CS->body_back()))
-        return getTrylockCallExpr(E, C, Negate);
-    }
-  }
-  return nullptr;
+/// Whether \p A is a try_acquire_capability or try_acquire_capability_range
+/// attribute.
+bool threadSafety::isTrylockAttr(const Attr *A) {
+  return isa<TryAcquireCapabilityAttr, TryAcquireCapabilityRangeAttr>(A);
 }
 
-/// If the terminator of \p Block branches on the result of a call to a
-/// function annotated with try_acquire_capability (possibly negated or stored
-/// in a local variable), return that call and its callee. \p Negate is set if
-/// the branch tests the negated result of the call. In beta mode, this leaves
-/// the local variable lookup closure of SExprBuilder installed so that callers
-/// can translate the callee's attribute expressions
-ThreadSafetyAnalyzer::TerminatorTrylockCall
-ThreadSafetyAnalyzer::getTerminatorTrylockCall(const CFGBlock *Block,
-                                               bool &Negate) {
-  assert(!Negate && "Must be called with Negate initialized to false");
+bool threadSafety::hasTrylockAttr(const Decl *D) {
+  return D->hasAttr<TryAcquireCapabilityAttr>() ||
+         D->hasAttr<TryAcquireCapabilityRangeAttr>();
+}
 
-  const Stmt *Cond = Block->getTerminatorCondition();
-  if (!Cond)
-    return {};
+/// Call \p F with trylock attribute \p A cast to its attribute class.
+template <typename Fn> static auto visitTrylockAttr(const Attr *A, Fn &&F) {
+  if (const auto *TA = dyn_cast<TryAcquireCapabilityAttr>(A))
+    return F(TA);
+  return F(cast<TryAcquireCapabilityRangeAttr>(A));
+}
 
-  // We don't acquire try-locks on ?: branches, except when its result is used.
-  if (const auto *COp =
-          dyn_cast_if_present<ConditionalOperator>(Block->getTerminatorStmt()))
-    if (!COp->getType()->isVoidType())
-      return {};
+bool threadSafety::isSharedTrylockAttr(const Attr *A) {
+  return visitTrylockAttr(A, [](const auto *TA) { return TA->isShared(); });
+}
 
-  const LocalVarContext &LVarCtx = BlockInfo[Block->getBlockID()].ExitContext;
+static bool trylockAttrHasArgs(const Attr *A) {
+  return visitTrylockAttr(A,
+                          [](const auto *TA) { return TA->args_size() != 0; });
+}
 
-  std::optional<llvm::scope_exit<std::function<void()>>> Cleanup;
-  if (Handler.issueBetaWarnings()) {
-    // Temporarily set the lookup context for SExprBuilder.
-    SxBuilder.setLookupLocalVarExpr(
-        [this, Ctx = LVarCtx](const NamedDecl *D) mutable -> const Expr * {
-          return LocalVarMap.lookupExpr(D, Ctx);
-        });
-    Cleanup.emplace([this] { SxBuilder.setLookupLocalVarExpr(nullptr); });
+void ThreadSafetyAnalyzer::getTrylockMutexIDs(CapExprSet &Mtxs, const Attr *A,
+                                              const Expr *Exp,
+                                              const NamedDecl *D) {
+  visitTrylockAttr(A, [&](const auto *TA) { getMutexIDs(Mtxs, TA, Exp, D); });
+}
+
+/// Add the capabilities that the trylock attribute \p A of \p Callee names to
+/// \p ExclusiveCaps or \p SharedCaps. Returns whether \p A names any
+/// capability.
+bool ThreadSafetyAnalyzer::collectTrylockCaps(const Attr *A,
+                                              const Expr *CallExp,
+                                              const NamedDecl *Callee,
+                                              CapExprSet &ExclusiveCaps,
+                                              CapExprSet &SharedCaps) {
+  CapExprSet AttrLocks;
+  getTrylockMutexIDs(AttrLocks, A, CallExp, Callee);
+  CapExprSet &Dest = isSharedTrylockAttr(A) ? SharedCaps : ExclusiveCaps;
+  for (const auto &Cap : AttrLocks)
+    Dest.push_back_nodup(Cap);
+  return !AttrLocks.empty();
+}
+
+/// Add the capabilities acquired by a successful trylock call at \p Loc to
+/// \p FSet.
+void ThreadSafetyAnalyzer::addTrylockFacts(FactSet &FSet,
+                                           const CapExprSet &ExclusiveCaps,
+                                           const CapExprSet &SharedCaps,
+                                           SourceLocation Loc) {
+  auto AddTrylockFact = [&](const CapabilityExpr &Cap, LockKind LK) {
+    const FactEntry *Existing = FSet.findLock(FactMan, Cap);
+    if (Existing && Existing->loc() == Loc && !Existing->asserted()) {
+      // The fact comes from the same trylock call, e.g. because a join kept
+      // the shared fact of a call that acquires the capability exclusively
+      // for other return values, or because the call has both an exclusive
+      // and a shared trylock attribute for the capability. Upgrade a shared
+      // fact to an exclusive fact instead of reporting a double acquisition.
+      if (Existing->kind() == LK_Shared && LK == LK_Exclusive)
+        FSet.replaceLock(FactMan, Cap,
+                         FactMan.createFact<LockableFactEntry>(Cap, LK, Loc));
+      return;
+    }
+    addLock(FSet, FactMan.createFact<LockableFactEntry>(Cap, LK, Loc));
+  };
+  for (const auto &Cap : ExclusiveCaps)
+    AddTrylockFact(Cap, LK_Exclusive);
+  for (const auto &Cap : SharedCaps)
+    AddTrylockFact(Cap, LK_Shared);
+}
+
+/// Returns the set of return values in \p Dom for which a call of a function
+/// with the trylock attribute \p A acquires the capabilities named by \p A, or
+/// std::nullopt if the success value(s) of \p A cannot be evaluated.
+std::optional<ThreadSafetyAnalyzer::IntRangeSet>
+ThreadSafetyAnalyzer::getTrylockSuccessSet(const Attr *A, const IntDomain &Dom,
+                                           const NamedDecl *Callee) const {
+  if (const auto *TA = dyn_cast<TryAcquireCapabilityAttr>(A)) {
+    auto SuccessVal =
+        getIntegralOrEnumConstantExpr(TA->getSuccessValue(), *ASTCtx);
+    if (!SuccessVal)
+      return std::nullopt;
+    return IntRangeSet::truthSet(Dom, SuccessVal->getBoolValue());
   }
+  auto Range =
+      getTrylockSuccessRange(cast<TryAcquireCapabilityRangeAttr>(A), *ASTCtx);
+  if (!Range)
+    return std::nullopt;
+  IntRangeSet Succ = IntRangeSet::closedRange(Dom, Range->first, Range->second);
+  if (Callee) {
+    if (auto RR = returnRange::getDeclReturnRange(Callee, *ASTCtx))
+      Succ =
+          Succ.intersect(IntRangeSet::closedRange(Dom, RR->first, RR->second));
+  }
+  return Succ;
+}
 
-  const auto *Exp = getTrylockCallExpr(Cond, LVarCtx, Negate);
-  if (!Exp)
-    return {};
+static bool isTrylockReturnType(QualType Ty) {
+  return !Ty.isNull() && !Ty->isDependentType() &&
+         (Ty->isIntegralOrEnumerationType() || Ty->isAnyPointerType() ||
+          Ty->isMemberPointerType() || Ty->isRealFloatingType() ||
+          Ty->isAnyComplexType());
+}
 
-  auto *FunDecl = dyn_cast_or_null<NamedDecl>(Exp->getCalleeDecl());
-  if (!FunDecl || !FunDecl->hasAttr<TryAcquireCapabilityAttr>())
-    return {};
+/// Whether the trylock attribute \p A applies to a call that returns \p RetTy.
+/// try_acquire_capability_range only applies to non-boolean integer, unscoped
+/// enumeration and pointer return types; try_acquire_capability applies to
+/// boolean, integer, enumeration, pointer, floating-point and complex return
+/// types. Floating-point and complex results are only modeled as zero or
+/// non-zero.
+bool threadSafety::trylockAttrAppliesTo(const Attr *A, QualType RetTy) {
+  if (isa<TryAcquireCapabilityRangeAttr>(A))
+    return isRangeTrylockReturnType(RetTy);
+  return isTrylockReturnType(RetTy);
+}
 
-  return {Exp, FunDecl, std::move(Cleanup)};
+/// Returns the union of the success sets of \p A and of any other trylock
+/// attributes of \p Callee that acquire the same capabilities with the same
+/// lock kind.
+std::optional<ThreadSafetyAnalyzer::IntRangeSet>
+ThreadSafetyAnalyzer::getCombinedTrylockSuccessSet(const Attr *A,
+                                                   const Expr *CallExp,
+                                                   const NamedDecl *Callee,
+                                                   const IntDomain &Dom,
+                                                   bool ExactInt) {
+  auto SuccSet = getTrylockSuccessSet(A, Dom, Callee);
+  if (!SuccSet)
+    return std::nullopt;
+  const bool Shared = isSharedTrylockAttr(A);
+  std::optional<CapExprSet> CapsA;
+  for (const Attr *Other : trylockAttrs(Callee)) {
+    if (Other == A || isSharedTrylockAttr(Other) != Shared ||
+        !trylockAttrAppliesTo(Other, CallExp->getType()) ||
+        (isa<TryAcquireCapabilityRangeAttr>(Other) && !ExactInt))
+      continue;
+    if (!CapsA) {
+      CapsA.emplace();
+      getTrylockMutexIDs(*CapsA, A, CallExp, Callee);
+      if (CapsA->empty())
+        break;
+    }
+    CapExprSet CapsOther;
+    getTrylockMutexIDs(CapsOther, Other, CallExp, Callee);
+    if (!llvm::all_of(*CapsA, [&](const CapabilityExpr &CA) {
+          return llvm::any_of(CapsOther, [&](const CapabilityExpr &CO) {
+            return CO.equals(CA);
+          });
+        }))
+      continue;
+    if (auto OtherSuccSet = getTrylockSuccessSet(Other, Dom, Callee))
+      *SuccSet = SuccSet->unionWith(*OtherSuccSet);
+  }
+  return SuccSet;
+}
+
+/// If \p CallExp calls a function with a trylock attribute that applies to the
+/// result of the call, return the callee.
+const NamedDecl *threadSafety::getTrylockCallee(const CallExpr *CallExp) {
+  if (!CallExp)
+    return nullptr;
+  QualType Ty = CallExp->getType();
+  if (!isTrylockReturnType(Ty))
+    return nullptr;
+  const auto *FunDecl = dyn_cast_or_null<NamedDecl>(CallExp->getCalleeDecl());
+  if (!FunDecl || llvm::none_of(trylockAttrs(FunDecl), [&](const Attr *A) {
+        return trylockAttrAppliesTo(A, Ty);
+      }))
+    return nullptr;
+  return FunDecl;
+}
+
+/// The integer domain of the result of the trylock call \p CallExp. Results of
+/// a floating-point or complex type, and of an unsupported return type during
+/// error recovery, are modeled as zero (0) or non-zero (1).
+ThreadSafetyAnalyzer::IntDomain
+ThreadSafetyAnalyzer::getTrylockCallDomain(const CallExpr *CallExp) const {
+  if (auto Dom = getScalarDomain(CallExp->getType()))
+    return *Dom;
+  return IntDomain::forType(ASTCtx->BoolTy, *ASTCtx);
+}
+
+ThreadSafetyAnalyzer::IntRangeSet
+ThreadSafetyAnalyzer::getTrylockCallRange(const CallExpr *CallExp,
+                                          const IntDomain &Dom) const {
+  if (auto RR = returnRange::getCallReturnRange(CallExp, *ASTCtx)) {
+    IntRangeSet R = IntRangeSet::closedRange(Dom, RR->first, RR->second);
+    if (!R.empty())
+      return R;
+  }
+  return IntRangeSet::full(Dom);
 }
 
 /// Find the lockset that holds on the edge between PredBlock
 /// and CurrBlock.  The edge set is the exit set of PredBlock (passed
 /// as the ExitSet parameter) plus any trylocks, which are conditionally held.
-void ThreadSafetyAnalyzer::getEdgeLockset(FactSet &Result,
-                                          const FactSet &ExitSet,
-                                          const CFGBlock *PredBlock,
-                                          const CFGBlock *CurrBlock) {
+/// The capabilities of a trylock call are only added if every value that the
+/// call may return on the edge indicates success. If \p Pending is non-null,
+/// narrow the return values of the call using any entry for it in \p Pending
+/// and update \p Pending with the return values and attributes on the edge.
+void ThreadSafetyAnalyzer::getEdgeLockset(
+    FactSet &Result, const FactSet &ExitSet, const CFGBlock *PredBlock,
+    const CFGBlock *CurrBlock,
+    llvm::SmallDenseSet<AcquiredTrylockKey, 4> *AcquiredAttrs,
+    const llvm::SmallDenseSet<AcquiredTrylockKey, 4> *ConsumedAttrs,
+    SmallVectorImpl<OverwrittenTrylockDef> *MixedEdgeCalls,
+    PendingTrylockRanges *Pending) {
   Result = ExitSet;
 
-  bool Negate = false;
-  auto [Exp, FunDecl, Cleanup] = getTerminatorTrylockCall(PredBlock, Negate);
-  if (!Exp)
+  TrylockRangeCondResult Cond;
+  const SwitchCaseTable *Table;
+  SmallVector<const CastExpr *, 2> SwitchCasts;
+  if (!getTerminatorTrylockCond(PredBlock, Cond, Table, SwitchCasts))
     return;
+  IntRangeSet EdgeSet;
+  bool IsShortCircuitConfluence = false;
+  if (Table) {
+    EdgeSet =
+        mapRangeBackwardThroughBijectiveCasts(
+            getSwitchEdgeSet(*Table, CurrBlock), SwitchCasts, Cond.Dom, *ASTCtx)
+            .intersect(getTrylockCallRange(Cond.Call, Cond.Dom));
+  } else {
+    auto [IsTrue, IsFalse] = getBranchEdgeKinds(PredBlock, CurrBlock);
+    if (IsTrue)
+      EdgeSet = EdgeSet.unionWith(Cond.TrueSet);
+    if (IsFalse)
+      EdgeSet = EdgeSet.unionWith(Cond.FalseSet);
+    const auto *TermBO =
+        dyn_cast_or_null<BinaryOperator>(PredBlock->getTerminatorStmt());
+    if (!TermBO)
+      TermBO = dyn_cast_or_null<BinaryOperator>(stripNoOpExprWrappers(
+          dyn_cast_or_null<Expr>(PredBlock->getTerminatorCondition(
+              /*StripParens=*/false))));
+    if (TermBO && TermBO->isLogicalOp())
+      IsShortCircuitConfluence =
+          (TermBO->getOpcode() == BO_LAnd && IsFalse && !IsTrue) ||
+          (TermBO->getOpcode() == BO_LOr && IsTrue && !IsFalse);
+  }
 
-  CapExprSet ExclusiveLocksToAdd;
-  CapExprSet SharedLocksToAdd;
-
-  // If the condition is a call to a Trylock function, then grab the attributes
-  for (const auto *Attr : FunDecl->specific_attrs<TryAcquireCapabilityAttr>())
-    getMutexIDs(Attr->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, Attr,
-                Exp, FunDecl, PredBlock, CurrBlock, Attr->getSuccessValue(),
-                Negate);
-
-  // Add and remove locks.
-  SourceLocation Loc = Exp->getExprLoc();
-  for (const auto &ExclusiveLockToAdd : ExclusiveLocksToAdd)
-    addLock(Result, FactMan.createFact<LockableFactEntry>(ExclusiveLockToAdd,
-                                                          LK_Exclusive, Loc));
-  for (const auto &SharedLockToAdd : SharedLocksToAdd)
-    addLock(Result, FactMan.createFact<LockableFactEntry>(SharedLockToAdd,
-                                                          LK_Shared, Loc));
+  // Restrict the values to those that the call may have returned according
+  // to the branch conditions on the path to this edge.
+  IntRangeSet Narrowed = EdgeSet;
+  PendingTrylockRange::AttrValueMap PendingAcquired;
+  PendingTrylockRange::AttrValueMap PendingConsumed;
+  if (Pending) {
+    auto It = llvm::find_if(*Pending, [&](const PendingTrylockRange &P) {
+      return P.Call == Cond.Call;
+    });
+    if (It != Pending->end()) {
+      if (It->Dom == Cond.Dom) {
+        Narrowed = EdgeSet.intersect(It->Values);
+        if (!Narrowed.empty() || !IsShortCircuitConfluence)
+          EdgeSet = Narrowed;
+        for (const auto &[A, V] : It->AcquiredAttrs)
+          PendingAcquired[A] = V.intersect(EdgeSet);
+        for (const auto &[A, V] : It->ConsumedValues)
+          if (IntRangeSet S = V.intersect(EdgeSet); !S.empty())
+            PendingConsumed[A] = std::move(S);
+      } else if (!EdgeSet.empty()) {
+        // The result of the call has been tested in another domain. Assume
+        // that the capabilities have been acquired or released for all
+        // values of this domain.
+        for (const auto &[A, V] : It->AcquiredAttrs)
+          PendingAcquired[A] = EdgeSet;
+        for (const auto &[A, V] : It->ConsumedValues)
+          PendingConsumed[A] = EdgeSet;
+      }
+      Pending->erase(It);
+    }
+  }
+  const bool KeepPending =
+      Pending && LastTrylockCondBlock.lookup(Cond.Call) != PredBlock;
+  bool Mixed = false;
+  if (!EdgeSet.empty()) {
+    LocalVarLookupScope Lookup(*this, Cond.CallCtx);
+    CapExprSet ExclusiveLocksToAdd, SharedLocksToAdd;
+    for (const Attr *A : trylockAttrs(Cond.Callee)) {
+      if (!trylockAttrAppliesTo(A, Cond.Call->getType()))
+        continue;
+      auto SuccSet =
+          getCombinedTrylockSuccessSet(A, Cond.Call, Cond.Callee, Cond.Dom);
+      if (!SuccSet)
+        continue;
+      if ((ConsumedAttrs && ConsumedAttrs->contains({Cond.Call, A})) ||
+          PendingAcquired.contains(A) || PendingConsumed.contains(A))
+        continue;
+      if (!EdgeSet.subsetOfSet(*SuccSet)) {
+        // The call may or may not have acquired the capabilities on this edge.
+        if (!EdgeSet.intersect(*SuccSet).empty())
+          Mixed = true;
+        continue;
+      }
+      // If the left-hand side of a logical operator may short-circuit to the
+      // successor of this edge whether or not the call succeeded, e.g. if
+      // 'other' is false in 'if (p && other && is_err(p))', the capabilities
+      // are not acquired on that edge and the successor cannot tell whether
+      // they are held. Leave it to a later branch on the result of the call
+      // to add them.
+      if (Pending && IsShortCircuitConfluence &&
+          Cond.ShortCircuitSet.intersectsSet(*SuccSet) &&
+          !Cond.ShortCircuitSet.subsetOfSet(*SuccSet))
+        continue;
+      if (collectTrylockCaps(A, Cond.Call, Cond.Callee, ExclusiveLocksToAdd,
+                             SharedLocksToAdd)) {
+        if (AcquiredAttrs) {
+          AcquiredAttrs->insert({Cond.Call, A});
+          if (CurrentVerifier)
+            CurrentVerifier->recordCallCtx(Cond.Call, Cond.CallCtx);
+        }
+        PendingAcquired[A] = EdgeSet;
+      }
+    }
+    addTrylockFacts(Result, ExclusiveLocksToAdd, SharedLocksToAdd,
+                    Cond.Call->getExprLoc());
+  }
+  // Remember the values that the call may have returned on this edge and the
+  // attributes that have been acquired or consumed, such that a later branch
+  // on the same result can combine the checks, e.g.
+  // 'if (!p) return; if (IS_ERR(p)) return;'.
+  if (KeepPending)
+    Pending->push_back({Cond.Call, Cond.CallCtx, Cond.Dom, std::move(Narrowed),
+                        std::move(PendingAcquired),
+                        std::move(PendingConsumed)});
+  if (Mixed && MixedEdgeCalls) {
+    // Restrict the values of the call to those of the edge if the condition
+    // is evaluated in the domain of the call.
+    std::optional<IntRangeSet> Allowed;
+    if (auto CallDom = getScalarDomain(Cond.Call->getType());
+        CallDom && *CallDom == Cond.Dom)
+      Allowed = EdgeSet;
+    MixedEdgeCalls->push_back(
+        {Cond.Call, Cond.CallCtx, Cond.Call->getType(), std::move(Allowed)});
+  }
 }
 
 /// If the terminator of \p Block branches on the result of a try-lock call
 /// (possibly stored in a local variable), add the capabilities acquired by
 /// that call to \p Caps.
-void ThreadSafetyAnalyzer::getTerminatorTrylockCaps(const CFGBlock *Block,
-                                                    CapExprSet &Caps) {
-  bool Negate = false;
-  auto [Exp, FunDecl, Cleanup] = getTerminatorTrylockCall(Block, Negate);
-  if (!Exp)
+void ThreadSafetyAnalyzer::getTerminatorTrylockCaps(
+    const CFGBlock *Block, CapExprSet &Caps,
+    const PendingTrylockRanges *Pending) {
+  TrylockRangeCondResult Cond;
+  const SwitchCaseTable *Table;
+  SmallVector<const CastExpr *, 2> SwitchCasts;
+  if (!getTerminatorTrylockCond(Block, Cond, Table, SwitchCasts))
     return;
+  SmallVector<IntRangeSet, 4> BranchSets;
+  if (Table) {
+    IntRangeSet CallVals = getTrylockCallRange(Cond.Call, Cond.Dom);
+    for (const auto &[CS, CaseSet] : Table->CaseSets)
+      BranchSets.push_back(mapRangeBackwardThroughBijectiveCasts(
+                               CaseSet, SwitchCasts, Cond.Dom, *ASTCtx)
+                               .intersect(CallVals));
+    BranchSets.push_back(mapRangeBackwardThroughBijectiveCasts(
+                             Table->DefaultSet, SwitchCasts, Cond.Dom, *ASTCtx)
+                             .intersect(CallVals));
+  } else {
+    BranchSets.push_back(std::move(Cond.TrueSet));
+    BranchSets.push_back(std::move(Cond.FalseSet));
+  }
+  const PendingTrylockRange *PendingEntry = nullptr;
+  if (Pending) {
+    auto It = llvm::find_if(*Pending, [&](const PendingTrylockRange &P) {
+      return P.Call == Cond.Call && P.Dom == Cond.Dom;
+    });
+    if (It != Pending->end()) {
+      PendingEntry = &*It;
+      for (IntRangeSet &S : BranchSets)
+        S = S.intersect(It->Values);
+    }
+  }
 
-  for (const auto *Attr : FunDecl->specific_attrs<TryAcquireCapabilityAttr>())
-    getMutexIDs(Caps, Attr, Exp, FunDecl);
+  LocalVarLookupScope Lookup(*this, Cond.CallCtx);
+  for (const Attr *A : trylockAttrs(Cond.Callee)) {
+    if (!trylockAttrAppliesTo(A, Cond.Call->getType()))
+      continue;
+    auto SuccSet =
+        getCombinedTrylockSuccessSet(A, Cond.Call, Cond.Callee, Cond.Dom);
+    if (!SuccSet)
+      continue;
+    // A branch is consistent with the lockset of its successor if branching
+    // acquires the capabilities on it, i.e. if all its values indicate
+    // success and the capabilities have not been released for any of them,
+    // or if the capabilities are not held on any path into it, i.e. if none
+    // of its values indicates success or, if the call has been tested
+    // before, if the capabilities have not been acquired for any of them.
+    IntRangeSet AcquirableSet = *SuccSet;
+    const IntRangeSet *HeldSet = nullptr;
+    if (PendingEntry) {
+      if (auto It = PendingEntry->ConsumedValues.find(A);
+          It != PendingEntry->ConsumedValues.end())
+        AcquirableSet =
+            AcquirableSet.intersect(It->second.complement(Cond.Dom));
+      if (auto It = PendingEntry->AcquiredAttrs.find(A);
+          It != PendingEntry->AcquiredAttrs.end())
+        HeldSet = &It->second;
+    }
+    bool CleanPartition = llvm::all_of(BranchSets, [&](const IntRangeSet &S) {
+      return S.empty() || S.subsetOfSet(AcquirableSet) ||
+             !S.intersectsSet(*SuccSet) ||
+             (HeldSet && !S.intersectsSet(*HeldSet));
+    });
+    if (CleanPartition)
+      getTrylockMutexIDs(Caps, A, Cond.Call, Cond.Callee);
+  }
 }
 
-namespace {
+namespace clang {
+namespace threadSafety {
 
 /// We use this class to visit different types of expressions in
 /// CFGBlocks, and build up the lockset.
 /// An expression may cause us to add or remove locks from the lockset, or else
 /// output error messages related to missing locks.
 /// FIXME: In future, we may be able to not inherit from a visitor.
-class BuildLockset : public ConstStmtVisitor<BuildLockset> {
+class LLVM_LIBRARY_VISIBILITY BuildLockset
+    : public ConstStmtVisitor<BuildLockset> {
   friend class ThreadSafetyAnalyzer;
 
   ThreadSafetyAnalyzer *Analyzer;
@@ -1935,7 +1543,8 @@ public:
   void VisitReturnStmt(const ReturnStmt *S);
 };
 
-} // namespace
+} // namespace threadSafety
+} // namespace clang
 
 /// Warn if the LSet does not contain a lock sufficient to protect access
 /// of at least the passed in AccessKind.
@@ -2234,8 +1843,9 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
   // context-sensitive.
   auto PreContextForThisScope =
       LVarCtx.switchToContextForScope(DualLocalVarContext::Pre);
-  CapExprSet ExclusiveLocksToAdd, SharedLocksToAdd;
-  CapExprSet ExclusiveLocksToRemove, SharedLocksToRemove, GenericLocksToRemove;
+  ThreadSafetyAnalyzer::CallLockEffects Effects;
+  auto &[ExclusiveLocksToAdd, SharedLocksToAdd, ExclusiveLocksToRemove,
+         SharedLocksToRemove, GenericLocksToRemove] = Effects;
   CapExprSet ScopedReqsAndExcludes;
 
   // Figure out if we're constructing an object of scoped lockable class
@@ -2251,7 +1861,7 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
       assert(inserted.second && "Are we visiting the same expression again?");
       if (isa<CXXConstructExpr>(Exp))
         Self = Placeholder;
-      if (TagT->getDecl()->getMostRecentDecl()->hasAttr<ScopedLockableAttr>())
+      if (isScopedLockable(TagT->getDecl()))
         Scp = CapabilityExpr(Placeholder, Exp->getType(), /*Neg=*/false);
     }
 
@@ -2266,10 +1876,7 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
       case attr::AcquireCapability: {
         auto PostContextForThisScope =
             LVarCtx.switchToContextForScope(DualLocalVarContext::Post);
-        const auto *A = cast<AcquireCapabilityAttr>(At);
-        Analyzer->getMutexIDs(A->isShared() ? SharedLocksToAdd
-                                            : ExclusiveLocksToAdd,
-                              A, Exp, D, Self);
+        Analyzer->collectLockEffects(At, Exp, D, Self, Effects);
         break;
       }
 
@@ -2292,16 +1899,9 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
 
       // When we encounter an unlock function, we need to remove unlocked
       // mutexes from the lockset, and flag a warning if they are not there.
-      case attr::ReleaseCapability: {
-        const auto *A = cast<ReleaseCapabilityAttr>(At);
-        if (A->isGeneric())
-          Analyzer->getMutexIDs(GenericLocksToRemove, A, Exp, D, Self);
-        else if (A->isShared())
-          Analyzer->getMutexIDs(SharedLocksToRemove, A, Exp, D, Self);
-        else
-          Analyzer->getMutexIDs(ExclusiveLocksToRemove, A, Exp, D, Self);
+      case attr::ReleaseCapability:
+        Analyzer->collectLockEffects(At, Exp, D, Self, Effects);
         break;
-      }
 
       case attr::RequiresCapability: {
         const auto *A = cast<RequiresCapabilityAttr>(At);
@@ -2350,26 +1950,17 @@ void BuildLockset::handleCall(const Expr *Exp, const NamedDecl *D,
       CapExprSet DeclaredLocks;
       for (const Attr *At : Param->attrs()) {
         switch (At->getKind()) {
-        case attr::AcquireCapability: {
-          const auto *A = cast<AcquireCapabilityAttr>(At);
-          Analyzer->getMutexIDs(A->isShared() ? SharedLocksToAdd
-                                              : ExclusiveLocksToAdd,
-                                A, Exp, D, Self);
-          Analyzer->getMutexIDs(DeclaredLocks, A, Exp, D, Self);
+        case attr::AcquireCapability:
+          Analyzer->collectLockEffects(At, Exp, D, Self, Effects);
+          Analyzer->getMutexIDs(DeclaredLocks, cast<AcquireCapabilityAttr>(At),
+                                Exp, D, Self);
           break;
-        }
 
-        case attr::ReleaseCapability: {
-          const auto *A = cast<ReleaseCapabilityAttr>(At);
-          if (A->isGeneric())
-            Analyzer->getMutexIDs(GenericLocksToRemove, A, Exp, D, Self);
-          else if (A->isShared())
-            Analyzer->getMutexIDs(SharedLocksToRemove, A, Exp, D, Self);
-          else
-            Analyzer->getMutexIDs(ExclusiveLocksToRemove, A, Exp, D, Self);
-          Analyzer->getMutexIDs(DeclaredLocks, A, Exp, D, Self);
+        case attr::ReleaseCapability:
+          Analyzer->collectLockEffects(At, Exp, D, Self, Effects);
+          Analyzer->getMutexIDs(DeclaredLocks, cast<ReleaseCapabilityAttr>(At),
+                                Exp, D, Self);
           break;
-        }
 
         case attr::RequiresCapability: {
           const auto *A = cast<RequiresCapabilityAttr>(At);
@@ -2624,7 +2215,7 @@ void BuildLockset::VisitCXXConstructExpr(const CXXConstructExpr *Exp) {
     handleCall(Exp, D);
 }
 
-static const Expr *UnpackConstruction(const Expr *E) {
+const Expr *threadSafety::unpackConstruction(const Expr *E) {
   if (auto *CE = dyn_cast<CastExpr>(E))
     if (CE->getCastKind() == CK_NoOp)
       E = CE->getSubExpr()->IgnoreParens();
@@ -2648,7 +2239,7 @@ void BuildLockset::VisitDeclStmt(const DeclStmt *S) {
       // handle constructors that involve temporaries
       if (auto *EWC = dyn_cast<ExprWithCleanups>(E))
         E = EWC->getSubExpr()->IgnoreParens();
-      E = UnpackConstruction(E);
+      E = unpackConstruction(E);
 
       if (auto Object = Analyzer->ConstructedObjects.find(E);
           Object != Analyzer->ConstructedObjects.end()) {
@@ -2664,7 +2255,7 @@ void BuildLockset::VisitMaterializeTemporaryExpr(
     const MaterializeTemporaryExpr *Exp) {
   if (const ValueDecl *ExtD = Exp->getExtendingDecl()) {
     if (auto Object = Analyzer->ConstructedObjects.find(
-            UnpackConstruction(Exp->getSubExpr()));
+            unpackConstruction(Exp->getSubExpr()));
         Object != Analyzer->ConstructedObjects.end()) {
       Object->second->setClangDecl(ExtD);
       Analyzer->ConstructedObjects.erase(Object);
@@ -2689,6 +2280,11 @@ void BuildLockset::VisitReturnStmt(const ReturnStmt *S) {
         ReturnType->getPointeeType().isConstQualified() ? AK_Read : AK_Written,
         POK_ReturnByRef);
   } else if (ReturnType->isPointerType()) {
+    // The capabilities that the caller of a try-acquire function holds
+    // depend on the return value. runAnalysis() checks returned pointers
+    // per return value instead.
+    if (Analyzer->CurrentVerifier)
+      return;
     Analyzer->checkPtAccess(
         FunctionExitFSet, RetVal,
         ReturnType->getPointeeType().isConstQualified() ? AK_Read : AK_Written,
@@ -2699,24 +2295,29 @@ void BuildLockset::VisitReturnStmt(const ReturnStmt *S) {
 /// Given two facts merging on a join point, possibly warn and decide whether to
 /// keep or replace.
 ///
+/// \param ReportMissingAcquire Whether to report a reentrancy depth of \p B
+/// that is lower than that of \p A as a missing acquire, i.e. at the location
+/// of \p A with \p ExitLEK instead of at the location of \p B with
+/// \p EntryLEK.
+/// \param H The handler that reports diagnostics.
 /// \return  false if we should keep \p A, true if we should take \p B.
 bool ThreadSafetyAnalyzer::join(const FactEntry &A, const FactEntry &B,
-                                SourceLocation JoinLoc,
-                                LockErrorKind EntryLEK) {
+                                SourceLocation JoinLoc, LockErrorKind EntryLEK,
+                                LockErrorKind ExitLEK,
+                                bool ReportMissingAcquire,
+                                ThreadSafetyHandler &H) {
   // Whether we can replace \p A by \p B.
   const bool CanModify = EntryLEK != LEK_LockedSomeLoopIterations;
-  unsigned int ReentrancyDepthA = 0;
-  unsigned int ReentrancyDepthB = 0;
-
-  if (const auto *LFE = dyn_cast<LockableFactEntry>(&A))
-    ReentrancyDepthA = LFE->getReentrancyDepth();
-  if (const auto *LFE = dyn_cast<LockableFactEntry>(&B))
-    ReentrancyDepthB = LFE->getReentrancyDepth();
+  unsigned int ReentrancyDepthA = getFactReentrancyDepth(A);
+  unsigned int ReentrancyDepthB = getFactReentrancyDepth(B);
 
   if (ReentrancyDepthA != ReentrancyDepthB) {
-    Handler.handleMutexHeldEndOfScope(B.getKind(), B.toString(), B.loc(),
-                                      JoinLoc, EntryLEK,
-                                      /*ReentrancyMismatch=*/true);
+    const bool MissingAcquire =
+        ReportMissingAcquire && ReentrancyDepthB < ReentrancyDepthA;
+    H.handleMutexHeldEndOfScope(B.getKind(), B.toString(),
+                                MissingAcquire ? A.loc() : B.loc(), JoinLoc,
+                                MissingAcquire ? ExitLEK : EntryLEK,
+                                /*ReentrancyMismatch=*/true);
     // Pick the FactEntry with the greater reentrancy depth as the "good"
     // fact to reduce potential later warnings.
     return CanModify && ReentrancyDepthA < ReentrancyDepthB;
@@ -2729,8 +2330,7 @@ bool ThreadSafetyAnalyzer::join(const FactEntry &A, const FactEntry &B,
       if (CanModify || !ShouldTakeB)
         return ShouldTakeB;
     }
-    Handler.handleExclusiveAndShared(B.getKind(), B.toString(), B.loc(),
-                                     A.loc());
+    H.handleExclusiveAndShared(B.getKind(), B.toString(), B.loc(), A.loc());
     // Take the exclusive capability to reduce further warnings.
     return CanModify && B.kind() == LK_Exclusive;
   } else {
@@ -2753,22 +2353,29 @@ bool ThreadSafetyAnalyzer::join(const FactEntry &A, const FactEntry &B,
 /// \param JoinLoc The location of the join point for error reporting
 /// \param EntryLEK The warning if a mutex is missing from \p EntrySet.
 /// \param ExitLEK The warning if a mutex is missing from \p ExitSet.
-/// \param TrylockRebranchCaps Capabilities acquired by a try-lock whose result
-/// the joining block's terminator branches on; differences in these are not
-/// diagnosed because the paths re-diverge at the terminator (but they are
-/// still removed from the intersection, and conditionally re-added on the
-/// outgoing edges by getEdgeLockset()).
+/// \param IsIgnored Returns true for the facts whose differences are not
+/// diagnosed, e.g. the capabilities acquired by a try-lock whose result the
+/// joining block's terminator branches on: the paths re-diverge at the
+/// terminator (but these facts are still removed from the intersection, and
+/// conditionally re-added on the outgoing edges by getEdgeLockset()).
+/// \param RebranchIgnoresDepth Whether a reentrancy depth difference of an
+/// ignored fact is not diagnosed either. Only set at the exit blocks of a
+/// try-acquire function, where the lock state is verified per path.
+/// \param ReportMissingAcquires See the ReportMissingAcquire parameter of
+/// join().
+/// \param DiagHandler The handler that reports diagnostics, or nullptr to use
+/// \c Handler.
 void ThreadSafetyAnalyzer::intersectAndWarn(
     FactSet &EntrySet, const FactSet &ExitSet, SourceLocation JoinLoc,
     LockErrorKind EntryLEK, LockErrorKind ExitLEK,
-    const CapExprSet *TrylockRebranchCaps) {
+    llvm::function_ref<bool(const FactEntry &)> IsIgnored,
+    bool RebranchIgnoresDepth, bool ReportMissingAcquires,
+    ThreadSafetyHandler *DiagHandler) {
   FactSet EntrySetOrig = EntrySet;
+  ThreadSafetyHandler &H = DiagHandler ? *DiagHandler : Handler;
 
-  auto IsTrylockRebranched = [TrylockRebranchCaps](const FactEntry &FE) {
-    return TrylockRebranchCaps &&
-           llvm::any_of(*TrylockRebranchCaps, [&FE](const CapabilityExpr &CE) {
-             return !CE.shouldIgnore() && FE.matches(CE);
-           });
+  auto IsIgnoredFact = [IsIgnored](const FactEntry &FE) {
+    return IsIgnored && IsIgnored(FE);
   };
 
   // Find locks in ExitSet that conflict or are not in EntrySet, and warn.
@@ -2777,12 +2384,27 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
 
     FactSet::iterator EntryIt = EntrySet.findLockIter(FactMan, ExitFact);
     if (EntryIt != EntrySet.end()) {
-      if (join(FactMan[*EntryIt], ExitFact, JoinLoc, EntryLEK))
+      const FactEntry &EntryFact = FactMan[*EntryIt];
+      if (IsIgnoredFact(ExitFact) && EntryLEK == LEK_LockedSomePredecessors &&
+          EntryFact.loc() == ExitFact.loc() && !EntryFact.managed() &&
+          !ExitFact.managed() &&
+          (RebranchIgnoresDepth || getFactReentrancyDepth(EntryFact) ==
+                                       getFactReentrancyDepth(ExitFact))) {
+        // Both facts have been created by the same trylock call, whose result
+        // is checked again by the terminator of this block. The lock kind may
+        // differ if the trylock function has range attributes for different
+        // lock kinds. Keep the shared fact; the edges out of this block
+        // refine the lock kind.
+        if (preferJoinedFact(EntryFact, ExitFact))
+          *EntryIt = Fact;
+      } else if (join(EntryFact, ExitFact, JoinLoc, EntryLEK, ExitLEK,
+                      ReportMissingAcquires, H)) {
         *EntryIt = Fact;
+      }
     } else if ((!ExitFact.managed() || EntryLEK == LEK_LockedAtEndOfFunction) &&
-               !IsTrylockRebranched(ExitFact)) {
+               !IsIgnoredFact(ExitFact)) {
       ExitFact.handleRemovalFromIntersection(ExitSet, FactMan, JoinLoc,
-                                             EntryLEK, Handler);
+                                             EntryLEK, H);
     }
   }
 
@@ -2794,9 +2416,9 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
     if (!ExitFact) {
       if ((!EntryFact->managed() || ExitLEK == LEK_LockedSomeLoopIterations ||
            ExitLEK == LEK_NotLockedAtEndOfFunction) &&
-          !IsTrylockRebranched(*EntryFact))
+          !IsIgnoredFact(*EntryFact))
         EntryFact->handleRemovalFromIntersection(EntrySetOrig, FactMan, JoinLoc,
-                                                 ExitLEK, Handler);
+                                                 ExitLEK, H);
       if (ExitLEK == LEK_LockedSomePredecessors)
         EntrySet.removeLock(FactMan, *EntryFact);
     }
@@ -2804,7 +2426,7 @@ void ThreadSafetyAnalyzer::intersectAndWarn(
 }
 
 // Return true if block B never continues to its successors.
-static bool neverReturns(const CFGBlock *B) {
+bool threadSafety::neverReturns(const CFGBlock *B) {
   if (B->hasNoReturnElement())
     return true;
   if (B->empty())
@@ -2842,69 +2464,160 @@ static bool neverReturns(const CFGBlock *B) {
   return false;
 }
 
-/// Check a function's CFG for thread-safety violations.
-///
-/// We traverse the blocks in the CFG, compute the set of mutexes that are held
-/// at the end of each block, and issue warnings for thread safety violations.
-/// Each block in the CFG is traversed exactly once.
-void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
-  // TODO: this whole function needs be rewritten as a visitor for CFGWalker.
-  // For now, we just use the walker to set things up.
-  threadSafety::CFGWalker walker;
-  if (!walker.init(AC))
+/// Join the pending trylock ranges on the edges into a block, one element of
+/// \p PredEdgePendings per edge, into \p EntryPending, the pending trylock
+/// ranges at the entry of the block. \p HasUnvisitedPred is whether the block
+/// has a predecessor that has not been visited yet. An edge without an entry
+/// for a call that has an entry on another edge is treated as an edge on
+/// which the call may have returned any value and on which no capabilities
+/// have been acquired or released by branching on its result.
+void ThreadSafetyAnalyzer::joinPendingTrylockRanges(
+    ArrayRef<PendingTrylockRanges> PredEdgePendings, bool HasUnvisitedPred,
+    PendingTrylockRanges &EntryPending) {
+  using AttrValueMap = PendingTrylockRange::AttrValueMap;
+  auto MergeAttrMap = [](AttrValueMap &Dst, const AttrValueMap &Src,
+                         std::optional<IntRangeSet> Full) {
+    for (const auto &[A, Values] : Src) {
+      if (Full)
+        Dst[A] = *Full;
+      else if (auto [It, Ins] = Dst.try_emplace(A, Values); !Ins)
+        It->second = It->second.unionWith(Values);
+    }
+  };
+  for (const PendingTrylockRanges &Edge : PredEdgePendings) {
+    for (const PendingTrylockRange &Q : Edge) {
+      if (llvm::any_of(EntryPending, [&](const PendingTrylockRange &P) {
+            return P.Call == Q.Call;
+          }))
+        continue;
+      IntRangeSet FullDom = IntRangeSet::full(Q.Dom);
+      IntRangeSet JoinedValues = HasUnvisitedPred ? FullDom : IntRangeSet{};
+      AttrValueMap JoinedAcquired, JoinedConsumed;
+      for (const PendingTrylockRanges &OtherEdge : PredEdgePendings) {
+        auto It =
+            llvm::find_if(OtherEdge, [&](const PendingTrylockRange &OtherQ) {
+              return OtherQ.Call == Q.Call;
+            });
+        if (It == OtherEdge.end()) {
+          JoinedValues = FullDom;
+          continue;
+        }
+        bool SameDom = It->Dom == Q.Dom;
+        JoinedValues = SameDom ? JoinedValues.unionWith(It->Values) : FullDom;
+        MergeAttrMap(JoinedAcquired, It->AcquiredAttrs,
+                     (!SameDom || HasUnvisitedPred)
+                         ? std::optional<IntRangeSet>(FullDom)
+                         : std::nullopt);
+        MergeAttrMap(JoinedConsumed, It->ConsumedValues,
+                     !SameDom ? std::optional<IntRangeSet>(FullDom)
+                              : std::nullopt);
+      }
+      JoinedValues.widen(MaxStateRangeIntervals);
+      for (auto *Map : {&JoinedAcquired, &JoinedConsumed})
+        for (auto &[A, Values] : *Map)
+          Values.widen(MaxStateRangeIntervals);
+      if (JoinedAcquired.empty() && JoinedConsumed.empty() &&
+          JoinedValues.complement(Q.Dom).empty())
+        continue;
+      EntryPending.push_back({Q.Call, Q.CallCtx, Q.Dom, std::move(JoinedValues),
+                              std::move(JoinedAcquired),
+                              std::move(JoinedConsumed)});
+    }
+  }
+}
+
+/// Remove the attributes whose capabilities are not held at the entry of the
+/// block \p CurrBlockInfo from the acquired attributes of \p EntryPending.
+/// The capabilities of the remaining attributes are held on every path into
+/// the block, whatever value the call returned.
+void ThreadSafetyAnalyzer::dropUnheldPendingAcquires(
+    PendingTrylockRanges &EntryPending, const CFGBlockInfo *CurrBlockInfo) {
+  for (PendingTrylockRange &P : EntryPending) {
+    const auto *Callee = dyn_cast_or_null<NamedDecl>(P.Call->getCalleeDecl());
+    if (!Callee) {
+      P.AcquiredAttrs.clear();
+      continue;
+    }
+    LocalVarLookupScope Lookup(*this, P.CallCtx);
+    P.AcquiredAttrs.remove_if([&](const auto &KV) {
+      const Attr *A = KV.getFirst();
+      CapExprSet Caps;
+      getTrylockMutexIDs(Caps, A, P.Call, Callee);
+      bool Shared = isSharedTrylockAttr(A);
+      return !llvm::all_of(Caps, [&](const CapabilityExpr &Cap) {
+        if (Cap.shouldIgnore())
+          return true;
+        const FactEntry *FE = CurrBlockInfo->EntrySet.findLock(FactMan, Cap);
+        return FE && !FE->negative() && (Shared || FE->kind() == LK_Exclusive);
+      });
+    });
+    for (auto &[A, Values] : P.AcquiredAttrs)
+      Values = Values.unionWith(P.Values);
+  }
+}
+
+/// Update the pending trylock ranges \p EntryPending at the entry of
+/// \p CurrBlock with the effects of the block, such that these become the
+/// pending trylock ranges at its exit.
+void ThreadSafetyAnalyzer::updatePendingTrylockRanges(
+    PendingTrylockRanges &EntryPending, const CFGBlock *CurrBlock,
+    const CFGBlockInfo *CurrBlockInfo) {
+  // A call that is executed again in this block returns a new value.
+  for (const CFGElement &BI : *CurrBlock) {
+    if (EntryPending.empty())
+      return;
+    if (std::optional<CFGStmt> CS = BI.getAs<CFGStmt>())
+      llvm::erase_if(EntryPending, [&](const PendingTrylockRange &P) {
+        return P.Call == CS->getStmt();
+      });
+  }
+  bool AnyLockRemoved = llvm::any_of(CurrBlockInfo->EntrySet, [&](FactID ID) {
+    const FactEntry &FE = FactMan[ID];
+    return !FE.negative() && !CurrBlockInfo->ExitSet.findLock(FactMan, FE);
+  });
+  if (!AnyLockRemoved)
     return;
+  for (PendingTrylockRange &P : EntryPending) {
+    const auto *Callee = dyn_cast_or_null<NamedDecl>(P.Call->getCalleeDecl());
+    if (!Callee)
+      continue;
+    LocalVarLookupScope Lookup(*this, P.CallCtx);
+    // Record the values for which the capabilities of an attribute have
+    // been released, such that branching on the result of the call again
+    // does not acquire them again for these values.
+    P.AcquiredAttrs.remove_if([&](const auto &KV) {
+      const Attr *A = KV.getFirst();
+      CapExprSet Caps;
+      getTrylockMutexIDs(Caps, A, P.Call, Callee);
+      if (llvm::none_of(Caps, [&](const CapabilityExpr &Cap) {
+            return CurrBlockInfo->EntrySet.findLock(FactMan, Cap) &&
+                   !CurrBlockInfo->ExitSet.findLock(FactMan, Cap);
+          }))
+        return false;
+      IntRangeSet &Consumed = P.ConsumedValues[A];
+      Consumed = Consumed.unionWith(KV.getSecond());
+      return true;
+    });
+  }
+}
 
-  // AC.dumpCFG(true);
-  // threadSafety::printSCFG(walker);
-
-  CFG *CFGraph = walker.getGraph();
-  const NamedDecl *D = walker.getDecl();
-  CurrentFunction = dyn_cast<FunctionDecl>(D);
-
-  if (D->hasAttr<NoThreadSafetyAnalysisAttr>())
-    return;
-
-  // FIXME: Do something a bit more intelligent inside constructor and
-  // destructor code.  Constructors and destructors must assume unique access
-  // to 'this', so checks on member variable access is disabled, but we should
-  // still enable checks on other objects.
-  if (isa<CXXConstructorDecl>(D))
-    return;  // Don't check inside constructors.
-  if (isa<CXXDestructorDecl>(D))
-    return;  // Don't check inside destructors.
-
-  Handler.enterFunction(CurrentFunction);
-
-  BlockInfo.resize(CFGraph->getNumBlockIDs(),
-    CFGBlockInfo::getEmptyBlockInfo(LocalVarMap));
-
-  // We need to explore the CFG via a "topological" ordering.
-  // That way, we will be guaranteed to have information about required
-  // predecessor locksets when exploring a new block.
-  const PostOrderCFGView *SortedGraph = walker.getSortedGraph();
-  PostOrderCFGView::CFGBlockSet VisitedBlocks(CFGraph);
-
-  CFGBlockInfo &Initial = BlockInfo[CFGraph->getEntry().getBlockID()];
-  CFGBlockInfo &Final   = BlockInfo[CFGraph->getExit().getBlockID()];
-
-  // Mark entry block as reachable
-  Initial.Reachable = true;
-
-  // Compute SSA names for local variables
-  LocalVarMap.traverseCFG(CFGraph, SortedGraph, BlockInfo);
-
-  // Fill in source locations for all CFGBlocks.
-  findBlockLocations(CFGraph, SortedGraph, BlockInfo);
-
-  CapExprSet ExclusiveLocksAcquired;
-  CapExprSet SharedLocksAcquired;
-  CapExprSet LocksReleased;
-
+/// Add the capabilities that the function \p D requires to the lockset at
+/// the entry of the function, \p Initial.EntrySet, and collect the
+/// capabilities that \p D acquires and releases. Return false if the body of
+/// \p D must not be analyzed, e.g. because \p D is a primitive lock or unlock
+/// function.
+bool ThreadSafetyAnalyzer::computeEntryLockset(
+    const NamedDecl *D, const CFG &CFGraph, const PostOrderCFGView &SortedGraph,
+    CFGBlockInfo &Initial, CapExprSet &ExclusiveLocksAcquired,
+    CapExprSet &SharedLocksAcquired, CapExprSet &LocksReleased,
+    SmallVectorImpl<TrylockExitSpec> &TrylockExitSpecs,
+    IntDomain &TrylockRetDom, bool &UnmodeledTryAcquireAttr) {
   // Add locks from exclusive_locks_required and shared_locks_required
-  // to initial lockset. Also turn off checking for lock and unlock functions.
+  // to initial lockset. Also turn off checking for underlying lock and unlock
+  // primitives that take zero capability arguments.
   // FIXME: is there a more intelligent way to check lock/unlock functions?
-  if (!SortedGraph->empty()) {
-    assert(*SortedGraph->begin() == &CFGraph->getEntry());
+  if (!SortedGraph.empty()) {
+    assert(*SortedGraph.begin() == &CFGraph.getEntry());
     FactSet &InitialLockset = Initial.EntrySet;
 
     CapExprSet ExclusiveLocksToAdd;
@@ -2920,21 +2633,31 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
         // UNLOCK_FUNCTION() is used to hide the underlying lock implementation.
         // We must ignore such methods.
         if (A->args_size() == 0)
-          return;
+          return false;
         getMutexIDs(A->isShared() ? SharedLocksToAdd : ExclusiveLocksToAdd, A,
                     nullptr, D);
         getMutexIDs(LocksReleased, A, nullptr, D);
       } else if (const auto *A = dyn_cast<AcquireCapabilityAttr>(Attr)) {
         if (A->args_size() == 0)
-          return;
+          return false;
         getMutexIDs(A->isShared() ? SharedLocksAcquired
                                   : ExclusiveLocksAcquired,
                     A, nullptr, D);
-      } else if (isa<TryAcquireCapabilityAttr>(Attr)) {
-        // Don't try to check trylock functions for now.
-        return;
+      } else if (isTrylockAttr(Attr)) {
+        // Verifying the implementations of trylock functions is new and may
+        // still report false positives, e.g. for loops that retry a trylock
+        // call. Only verify these with -Wthread-safety-beta and skip their
+        // bodies otherwise, like before.
+        if (!trylockAttrHasArgs(Attr) || !Handler.issueBetaWarnings()) {
+          return false;
+        }
+        if (!addTrylockExitSpecs(Attr, D, TrylockExitSpecs, TrylockRetDom))
+          UnmodeledTryAcquireAttr = true;
       }
     }
+    if (UnmodeledTryAcquireAttr)
+      TrylockExitSpecs.clear();
+
     ArrayRef<ParmVarDecl *> Params;
     if (CurrentFunction)
       Params = CurrentFunction->getCanonicalDecl()->parameters();
@@ -2991,10 +2714,18 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
       addLock(InitialLockset, Entry, true);
     }
   }
+  return true;
+}
 
+/// The lockset that is expected at the exit of the function \p D whose
+/// lockset at entry is \p EntrySet.
+FactSet ThreadSafetyAnalyzer::computeExpectedExitSet(
+    const NamedDecl *D, const FactSet &EntrySet,
+    const CapExprSet &ExclusiveLocksAcquired,
+    const CapExprSet &SharedLocksAcquired, const CapExprSet &LocksReleased) {
   // Compute the expected exit set.
   // By default, we expect all locks held on entry to be held on exit.
-  FactSet ExpectedFunctionExitSet = Initial.EntrySet;
+  FactSet ExpectedFunctionExitSet = EntrySet;
 
   // Adjust the expected exit set by adding or removing locks, as declared
   // by *-LOCK_FUNCTION and UNLOCK_FUNCTION.  The intersect below will then
@@ -3010,170 +2741,395 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
                                                        D->getLocation()));
   for (const auto &Lock : LocksReleased)
     ExpectedFunctionExitSet.removeLock(FactMan, Lock);
+  return ExpectedFunctionExitSet;
+}
+
+/// Join the locksets on the edges from the visited predecessors of
+/// \p CurrBlock into the lockset at the entry of \p CurrBlock and warn about
+/// differences. \p Verifier is the verifier of the trylock function that is
+/// being analyzed, if any. Otherwise, join the pending trylock ranges at the
+/// exit of the predecessors, \p BlockExitPending, into \p EntryPending.
+void ThreadSafetyAnalyzer::joinPredecessors(
+    const CFGBlock *CurrBlock, CFGBlockInfo *CurrBlockInfo,
+    PostOrderCFGView::CFGBlockSet &VisitedBlocks, TrylockBodyVerifier *Verifier,
+    const std::vector<PendingTrylockRanges> &BlockExitPending,
+    PendingTrylockRanges &EntryPending) {
+  const bool CheckingTrylockBody = Verifier != nullptr;
+  const bool IsPureBlock = CheckingTrylockBody && Verifier->isPureBlock();
+
+  // Iterate through the predecessor blocks and warn if the lockset for all
+  // predecessors is not the same. We take the entry lockset of the current
+  // block to be the intersection of all previous locksets.
+  // FIXME: By keeping the intersection, we may output more errors in future
+  // for a lock which is not in the intersection, but was in the union. We
+  // may want to also keep the union in future. As an example, let's say
+  // the intersection contains Mutex L, and the union contains L and M.
+  // Later we unlock M. At this point, we would output an error because we
+  // never locked M; although the real error is probably that we forgot to
+  // lock M on all code paths. Conversely, let's say that later we lock M.
+  // In this case, we should compare against the intersection instead of the
+  // union because the real error is probably that we forgot to unlock M on
+  // all code paths.
+  bool LocksetInitialized = false;
+  // Capabilities acquired by a try-lock whose result this block's
+  // terminator branches on. Computed lazily on the first join.
+  CapExprSet TerminatorTrylockCaps;
+  bool TerminatorTrylockCapsComputed = false;
+  auto IsTrylockRebranched = [&](const FactEntry &FE) {
+    return llvm::any_of(TerminatorTrylockCaps, [&FE](const CapabilityExpr &CE) {
+      return !CE.shouldIgnore() && FE.matches(CE);
+    });
+  };
+  const bool HasUnvisitedPred =
+      llvm::any_of(CurrBlock->preds(), [&](const CFGBlock *Pred) {
+        return Pred &&
+               (!CheckingTrylockBody || Verifier->inSortedGraph(Pred)) &&
+               !VisitedBlocks.alreadySet(Pred);
+      });
+  SmallVector<std::pair<const CFGBlock *, FactSet>, 4> PredEdgeLocksets;
+  SmallVector<PendingTrylockRanges, 4> PredEdgePendings;
+  for (CFGBlock::const_pred_iterator PI = CurrBlock->pred_begin(),
+                                     PE = CurrBlock->pred_end();
+       PI != PE; ++PI) {
+    if (*PI == nullptr ||
+        (CheckingTrylockBody && !Verifier->inSortedGraph(*PI)))
+      continue;
+    // if *PI -> CurrBlock is a back edge
+    if (!VisitedBlocks.alreadySet(*PI)) {
+      if (CheckingTrylockBody)
+        Verifier->addBackEdgePred(*PI);
+      continue;
+    }
+
+    unsigned PrevBlockID = (*PI)->getBlockID();
+    CFGBlockInfo *PrevBlockInfo = &BlockInfo[PrevBlockID];
+
+    // Ignore edges from blocks that can't return.
+    if (neverReturns(*PI) || !PrevBlockInfo->Reachable)
+      continue;
+
+    // Okay, we can reach this block from the entry.
+    CurrBlockInfo->Reachable = true;
+
+    FactSet PrevLockset;
+    if (CheckingTrylockBody) {
+      Verifier->joinPredecessor(*PI, PrevLockset);
+    } else {
+      PendingTrylockRanges EdgePending = BlockExitPending[PrevBlockID];
+      getEdgeLockset(PrevLockset, PrevBlockInfo->ExitSet, *PI, CurrBlock,
+                     /*AcquiredAttrs=*/nullptr, /*ConsumedAttrs=*/nullptr,
+                     /*MixedEdgeCalls=*/nullptr, &EdgePending);
+      PredEdgePendings.push_back(std::move(EdgePending));
+    }
+    PredEdgeLocksets.emplace_back(*PI, std::move(PrevLockset));
+  }
+
+  if (!CheckingTrylockBody && !PredEdgePendings.empty())
+    joinPendingTrylockRanges(PredEdgePendings, HasUnvisitedPred, EntryPending);
+
+  for (auto &[PredBlock, PrevLockset] : PredEdgeLocksets) {
+    if (!LocksetInitialized) {
+      CurrBlockInfo->EntrySet = PrevLockset;
+      LocksetInitialized = true;
+    } else {
+      // Surprisingly 'continue' doesn't always produce back edges, because
+      // the CFG has empty "transition" blocks where they meet with the end
+      // of the regular loop body. We still want to diagnose them as loop.
+      if (isa_and_nonnull<ContinueStmt>(PredBlock->getTerminatorStmt())) {
+        // Loop join: warn on locks held for only some iterations.
+        intersectAndWarn(CurrBlockInfo->EntrySet, PrevLockset,
+                         CurrBlockInfo->EntryLoc, LEK_LockedSomeLoopIterations,
+                         LEK_LockedSomeLoopIterations, nullptr);
+      } else {
+        // Branch join: a lockset difference is harmless if the terminator
+        // re-branches on the try-lock result.
+        if (!TerminatorTrylockCapsComputed) {
+          // Compute once; the result depends only on CurrBlock, not on *PI.
+          if (IsPureBlock) {
+            for (const auto &Cap : Verifier->exitCaps())
+              TerminatorTrylockCaps.push_back_nodup(Cap);
+          } else {
+            getTerminatorTrylockCaps(CurrBlock, TerminatorTrylockCaps,
+                                     &EntryPending);
+          }
+          TerminatorTrylockCapsComputed = true;
+        }
+        intersectAndWarn(CurrBlockInfo->EntrySet, PrevLockset,
+                         CurrBlockInfo->EntryLoc, LEK_LockedSomePredecessors,
+                         LEK_LockedSomePredecessors, IsTrylockRebranched,
+                         /*RebranchIgnoresDepth=*/IsPureBlock);
+      }
+    }
+    if (IsPureBlock)
+      Verifier->addPurePredLockset(std::move(PrevLockset));
+  }
+
+  if (!CheckingTrylockBody && !EntryPending.empty() &&
+      PredEdgeLocksets.size() > 1)
+    dropUnheldPendingAcquires(EntryPending, CurrBlockInfo);
+
+  if (CheckingTrylockBody)
+    Verifier->reportOverflowedJoin(CurrBlockInfo);
+}
+
+/// Update the lockset of \p LocksetBuilder for the elements of \p CurrBlock.
+void ThreadSafetyAnalyzer::visitBlockElements(const CFGBlock *CurrBlock,
+                                              BuildLockset &LocksetBuilder,
+                                              AnalysisDeclContext &AC,
+                                              TrylockBodyVerifier *Verifier) {
+  // The return statement of CurrBlock if it has been visited.
+  const ReturnStmt *VisitedReturn = nullptr;
+  // Visit all the statements in the basic block.
+  for (const auto &BI : *CurrBlock) {
+    switch (BI.getKind()) {
+    case CFGElement::Statement: {
+      CFGStmt CS = BI.castAs<CFGStmt>();
+      const Stmt *S = CS.getStmt();
+      if (Verifier)
+        Verifier->handleStatement(S, LocksetBuilder.FSet);
+      LocksetBuilder.Visit(S);
+      if (const auto *RS = dyn_cast<ReturnStmt>(S))
+        VisitedReturn = RS;
+      break;
+    }
+    // Ignore BaseDtor and MemberDtor for now.
+    case CFGElement::AutomaticObjectDtor:
+    case CFGElement::CleanupFunction:
+    case CFGElement::TemporaryDtor:
+      if (std::optional<ScopeExitCall> Call = getScopeExitCall(BI)) {
+        // The trylock calls in the return value of a trylock function have
+        // not been added to the lockset. Verifier checks the lock state after
+        // the destructors and cleanup functions that run after the return
+        // statement for each return value. Assume here that these trylock
+        // calls succeeded to avoid reporting that a capability that they
+        // acquired is released while not held.
+        if (Verifier && VisitedReturn)
+          Verifier->addReturnedTrylockCaps(VisitedReturn, *Call,
+                                           LocksetBuilder.FSet);
+        LocksetBuilder.handleCall(/*Exp=*/nullptr, Call->Callee, Call->Self,
+                                  Call->Loc);
+      }
+      // Clean up constructed object even if there are no attributes to
+      // keep the number of objects in limbo as small as possible. Keep it
+      // while verifying a try_acquire function since Verifier walks the
+      // destructors of exit paths again for each return value. The entries
+      // are freed with the analyzer at the end of the function.
+      if (!Verifier)
+        if (auto TD = BI.getAs<CFGTemporaryDtor>())
+          ConstructedObjects.erase(TD->getBindTemporaryExpr()->getSubExpr());
+      break;
+
+    default:
+      break;
+    }
+  }
+}
+
+/// Warn about the back edges from \p CurrBlock whose lockset differs from
+/// the lockset at the entry of the loop.
+void ThreadSafetyAnalyzer::checkBackEdgeLocksets(
+    const CFGBlock *CurrBlock, PostOrderCFGView::CFGBlockSet &VisitedBlocks) {
+  unsigned CurrBlockID = CurrBlock->getBlockID();
+  // For every back edge from CurrBlock (the end of the loop) to another block
+  // (FirstLoopBlock) we need to check that the Lockset of Block is equal to
+  // the one held at the beginning of FirstLoopBlock. We can look up the
+  // Lockset held at the beginning of FirstLoopBlock in the EntryLockSets map.
+  for (CFGBlock::const_succ_iterator SI = CurrBlock->succ_begin(),
+                                     SE = CurrBlock->succ_end();
+       SI != SE; ++SI) {
+    // if CurrBlock -> *SI is *not* a back edge
+    if (*SI == nullptr || !VisitedBlocks.alreadySet(*SI))
+      continue;
+
+    CFGBlock *FirstLoopBlock = *SI;
+    CFGBlockInfo *PreLoop = &BlockInfo[FirstLoopBlock->getBlockID()];
+    CFGBlockInfo *LoopEnd = &BlockInfo[CurrBlockID];
+    intersectAndWarn(PreLoop->EntrySet, LoopEnd->ExitSet, PreLoop->EntryLoc,
+                     LEK_LockedSomeLoopIterations);
+  }
+}
+
+/// Check a function's CFG for thread-safety violations.
+///
+/// We traverse the blocks in the CFG, compute the set of mutexes that are held
+/// at the end of each block, and issue warnings for thread safety violations.
+/// Each block in the CFG is traversed exactly once.
+void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
+  // TODO: this whole function needs be rewritten as a visitor for CFGWalker.
+  // For now, we just use the walker to set things up.
+  threadSafety::CFGWalker walker;
+  if (!walker.init(AC))
+    return;
+
+  // AC.dumpCFG(true);
+  // threadSafety::printSCFG(walker);
+
+  CFG *CFGraph = walker.getGraph();
+  const NamedDecl *D = walker.getDecl();
+  ASTCtx = &AC.getASTContext();
+  CurrentFunction = dyn_cast<FunctionDecl>(D);
+
+  if (D->hasAttr<NoThreadSafetyAnalysisAttr>())
+    return;
+
+  // FIXME: Do something a bit more intelligent inside constructor and
+  // destructor code.  Constructors and destructors must assume unique access
+  // to 'this', so checks on member variable access is disabled, but we should
+  // still enable checks on other objects.
+  if (isa<CXXConstructorDecl>(D))
+    return; // Don't check inside constructors.
+  if (isa<CXXDestructorDecl>(D))
+    return; // Don't check inside destructors.
+
+  Handler.enterFunction(CurrentFunction);
+
+  BlockInfo.resize(CFGraph->getNumBlockIDs(),
+                   CFGBlockInfo::getEmptyBlockInfo(LocalVarMap));
+
+  // We need to explore the CFG via a "topological" ordering.
+  // That way, we will be guaranteed to have information about required
+  // predecessor locksets when exploring a new block.
+  const PostOrderCFGView *SortedGraph = walker.getSortedGraph();
+  PostOrderCFGView::CFGBlockSet VisitedBlocks(CFGraph);
+
+  CFGBlockInfo &Initial = BlockInfo[CFGraph->getEntry().getBlockID()];
+  CFGBlockInfo &Final = BlockInfo[CFGraph->getExit().getBlockID()];
+
+  // Mark entry block as reachable
+  Initial.Reachable = true;
+
+  HasTrylockCall = llvm::any_of(*CFGraph, [](const CFGBlock *B) {
+    return llvm::any_of(*B, [](const CFGElement &BI) {
+      std::optional<CFGStmt> CS = BI.getAs<CFGStmt>();
+      const auto *CE = CS ? dyn_cast<CallExpr>(CS->getStmt()) : nullptr;
+      return CE && getTrylockCallee(CE);
+    });
+  });
+
+  llvm::SmallPtrSet<const ValueDecl *, 8> EscapedVars;
+  if (hasTrylockAttr(D)) {
+    llvm::SmallPtrSet<const ValueDecl *, 8> ModifiedVars;
+    scanTrylockVars(AC.getBody(), *ASTCtx, EscapedVars, ModifiedVars);
+  }
+  LocalVarMap.traverseCFG(CFGraph, SortedGraph, BlockInfo, D);
+  CurrentSortedGraph = SortedGraph;
+
+  // Fill in source locations for all CFGBlocks.
+  findBlockLocations(CFGraph, SortedGraph, BlockInfo);
+
+  CapExprSet ExclusiveLocksAcquired;
+  CapExprSet SharedLocksAcquired;
+  CapExprSet LocksReleased;
+  SmallVector<TrylockExitSpec, 2> TrylockExitSpecs;
+  IntDomain TrylockRetDom;
+
+  // Whether the function has a trylock attribute with explicit capability
+  // arguments whose effect on the return value cannot be modeled. The body
+  // of such a function is still checked, but not the lock state at its exit.
+  bool UnmodeledTryAcquireAttr = false;
+
+  if (!SortedGraph->empty() &&
+      !computeEntryLockset(D, *CFGraph, *SortedGraph, Initial,
+                           ExclusiveLocksAcquired, SharedLocksAcquired,
+                           LocksReleased, TrylockExitSpecs, TrylockRetDom,
+                           UnmodeledTryAcquireAttr))
+    return;
+
+  FactSet ExpectedFunctionExitSet =
+      computeExpectedExitSet(D, Initial.EntrySet, ExclusiveLocksAcquired,
+                             SharedLocksAcquired, LocksReleased);
+
+  const bool CheckingTrylockBody = !TrylockExitSpecs.empty();
+  std::optional<TrylockBodyVerifier> Verifier;
+  if (CheckingTrylockBody) {
+    Verifier.emplace(*this, CFGraph, SortedGraph, VisitedBlocks, EscapedVars,
+                     std::move(TrylockExitSpecs), std::move(TrylockRetDom));
+    Verifier->begin(AC);
+  }
+
+  if (HasTrylockCall && !CheckingTrylockBody) {
+    for (const CFGBlock *B : *SortedGraph) {
+      InlineExpansionCount = 0;
+      TrylockRangeCondResult Cond;
+      const SwitchCaseTable *Table;
+      SmallVector<const CastExpr *, 2> SwitchCasts;
+      if (getTerminatorTrylockCond(B, Cond, Table, SwitchCasts))
+        LastTrylockCondBlock[Cond.Call] = B;
+    }
+  }
+
+  // The pending trylock ranges at the exit of each block. Only used outside
+  // trylock implementations; the verification of trylock implementations
+  // tracks the values of local variables instead.
+  std::vector<PendingTrylockRanges> BlockExitPending(
+      CheckingTrylockBody ? 0 : CFGraph->getNumBlockIDs());
 
   for (const auto *CurrBlock : *SortedGraph) {
     unsigned CurrBlockID = CurrBlock->getBlockID();
     CFGBlockInfo *CurrBlockInfo = &BlockInfo[CurrBlockID];
+    PendingTrylockRanges EntryPending;
+
+    // Give each block its own inline expansion budget. A budget per function
+    // would run out in functions with many conditions and then silently stop
+    // recognizing the trylock checks in the remaining blocks.
+    InlineExpansionCount = 0;
 
     // Use the default initial lockset in case there are no predecessors.
     VisitedBlocks.insert(CurrBlock);
 
-    // Iterate through the predecessor blocks and warn if the lockset for all
-    // predecessors is not the same. We take the entry lockset of the current
-    // block to be the intersection of all previous locksets.
-    // FIXME: By keeping the intersection, we may output more errors in future
-    // for a lock which is not in the intersection, but was in the union. We
-    // may want to also keep the union in future. As an example, let's say
-    // the intersection contains Mutex L, and the union contains L and M.
-    // Later we unlock M. At this point, we would output an error because we
-    // never locked M; although the real error is probably that we forgot to
-    // lock M on all code paths. Conversely, let's say that later we lock M.
-    // In this case, we should compare against the intersection instead of the
-    // union because the real error is probably that we forgot to unlock M on
-    // all code paths.
-    bool LocksetInitialized = false;
-    // Capabilities acquired by a try-lock whose result this block's
-    // terminator branches on. Computed lazily on the first join.
-    CapExprSet TerminatorTrylockCaps;
-    bool TerminatorTrylockCapsComputed = false;
-    for (CFGBlock::const_pred_iterator PI = CurrBlock->pred_begin(),
-         PE  = CurrBlock->pred_end(); PI != PE; ++PI) {
-      // if *PI -> CurrBlock is a back edge
-      if (*PI == nullptr || !VisitedBlocks.alreadySet(*PI))
-        continue;
-
-      unsigned PrevBlockID = (*PI)->getBlockID();
-      CFGBlockInfo *PrevBlockInfo = &BlockInfo[PrevBlockID];
-
-      // Ignore edges from blocks that can't return.
-      if (neverReturns(*PI) || !PrevBlockInfo->Reachable)
-        continue;
-
-      // Okay, we can reach this block from the entry.
-      CurrBlockInfo->Reachable = true;
-
-      FactSet PrevLockset;
-      getEdgeLockset(PrevLockset, PrevBlockInfo->ExitSet, *PI, CurrBlock);
-
-      if (!LocksetInitialized) {
-        CurrBlockInfo->EntrySet = PrevLockset;
-        LocksetInitialized = true;
-      } else {
-        // Surprisingly 'continue' doesn't always produce back edges, because
-        // the CFG has empty "transition" blocks where they meet with the end
-        // of the regular loop body. We still want to diagnose them as loop.
-        if (isa_and_nonnull<ContinueStmt>((*PI)->getTerminatorStmt())) {
-          // Loop join: warn on locks held for only some iterations.
-          intersectAndWarn(CurrBlockInfo->EntrySet, PrevLockset,
-                           CurrBlockInfo->EntryLoc,
-                           LEK_LockedSomeLoopIterations,
-                           LEK_LockedSomeLoopIterations, nullptr);
-        } else {
-          // Branch join: a lockset difference is harmless if the terminator
-          // re-branches on the try-lock result.
-          if (!TerminatorTrylockCapsComputed) {
-            // Compute once; the result depends only on CurrBlock, not on *PI.
-            getTerminatorTrylockCaps(CurrBlock, TerminatorTrylockCaps);
-            TerminatorTrylockCapsComputed = true;
-          }
-          intersectAndWarn(CurrBlockInfo->EntrySet, PrevLockset,
-                           CurrBlockInfo->EntryLoc, LEK_LockedSomePredecessors,
-                           LEK_LockedSomePredecessors, &TerminatorTrylockCaps);
-        }
-      }
+    if (CheckingTrylockBody && CurrBlock == &CFGraph->getExit()) {
+      Verifier->visitExitBlock(CurrBlockInfo);
+      continue;
     }
+
+    // The lock state at the exit of a trylock function depends on its return
+    // value. If that dependency cannot be modeled, do not compare the locksets
+    // of the paths that leave the function either.
+    if (UnmodeledTryAcquireAttr && CurrBlock == &CFGraph->getExit())
+      continue;
+
+    if (CheckingTrylockBody)
+      Verifier->beginBlock(CurrBlock);
+
+    joinPredecessors(CurrBlock, CurrBlockInfo, VisitedBlocks,
+                     CheckingTrylockBody ? &*Verifier : nullptr,
+                     BlockExitPending, EntryPending);
 
     // Skip rest of block if it's not reachable.
     if (!CurrBlockInfo->Reachable)
       continue;
 
+    if (CheckingTrylockBody)
+      Verifier->enterBlock(CurrBlockInfo);
+
     BuildLockset LocksetBuilder(this, *CurrBlockInfo, ExpectedFunctionExitSet);
 
-    // Visit all the statements in the basic block.
-    for (const auto &BI : *CurrBlock) {
-      switch (BI.getKind()) {
-        case CFGElement::Statement: {
-          CFGStmt CS = BI.castAs<CFGStmt>();
-          LocksetBuilder.Visit(CS.getStmt());
-          break;
-        }
-        // Ignore BaseDtor and MemberDtor for now.
-        case CFGElement::AutomaticObjectDtor: {
-          CFGAutomaticObjDtor AD = BI.castAs<CFGAutomaticObjDtor>();
-          const auto *DD = AD.getDestructorDecl(AC.getASTContext());
-          // Function parameters as they are constructed in caller's context and
-          // the CFG does not contain the ctors. Ignore them as their
-          // capabilities cannot be analysed because of this missing
-          // information.
-          if (isa_and_nonnull<ParmVarDecl>(AD.getVarDecl()))
-            break;
-          if (!DD || !DD->hasAttrs())
-            break;
-
-          LocksetBuilder.handleCall(
-              nullptr, DD,
-              SxBuilder.translateVariable(AD.getVarDecl(), nullptr),
-              AD.getTriggerStmt()->getEndLoc());
-          break;
-        }
-
-        case CFGElement::CleanupFunction: {
-          const CFGCleanupFunction &CF = BI.castAs<CFGCleanupFunction>();
-          LocksetBuilder.handleCall(
-              /*Exp=*/nullptr, CF.getFunctionDecl(),
-              SxBuilder.translateVariable(CF.getVarDecl(), nullptr),
-              CF.getVarDecl()->getLocation());
-          break;
-        }
-
-        case CFGElement::TemporaryDtor: {
-          auto TD = BI.castAs<CFGTemporaryDtor>();
-
-          // Clean up constructed object even if there are no attributes to
-          // keep the number of objects in limbo as small as possible.
-          if (auto Object = ConstructedObjects.find(
-                  TD.getBindTemporaryExpr()->getSubExpr());
-              Object != ConstructedObjects.end()) {
-            const auto *DD = TD.getDestructorDecl(AC.getASTContext());
-            if (DD->hasAttrs())
-              // TODO: the location here isn't quite correct.
-              LocksetBuilder.handleCall(nullptr, DD, Object->second,
-                                        TD.getBindTemporaryExpr()->getEndLoc());
-            ConstructedObjects.erase(Object);
-          }
-          break;
-        }
-        default:
-          break;
-      }
-    }
+    visitBlockElements(CurrBlock, LocksetBuilder, AC,
+                       CheckingTrylockBody ? &*Verifier : nullptr);
     CurrBlockInfo->ExitSet = LocksetBuilder.FSet;
-
-    // For every back edge from CurrBlock (the end of the loop) to another block
-    // (FirstLoopBlock) we need to check that the Lockset of Block is equal to
-    // the one held at the beginning of FirstLoopBlock. We can look up the
-    // Lockset held at the beginning of FirstLoopBlock in the EntryLockSets map.
-    for (CFGBlock::const_succ_iterator SI = CurrBlock->succ_begin(),
-         SE  = CurrBlock->succ_end(); SI != SE; ++SI) {
-      // if CurrBlock -> *SI is *not* a back edge
-      if (*SI == nullptr || !VisitedBlocks.alreadySet(*SI))
-        continue;
-
-      CFGBlock *FirstLoopBlock = *SI;
-      CFGBlockInfo *PreLoop = &BlockInfo[FirstLoopBlock->getBlockID()];
-      CFGBlockInfo *LoopEnd = &BlockInfo[CurrBlockID];
-      intersectAndWarn(PreLoop->EntrySet, LoopEnd->ExitSet, PreLoop->EntryLoc,
-                       LEK_LockedSomeLoopIterations);
+    if (!CheckingTrylockBody && !EntryPending.empty()) {
+      updatePendingTrylockRanges(EntryPending, CurrBlock, CurrBlockInfo);
+      BlockExitPending[CurrBlockID] = std::move(EntryPending);
     }
+    if (CheckingTrylockBody)
+      Verifier->exitBlock(CurrBlockInfo);
+
+    checkBackEdgeLocksets(CurrBlock, VisitedBlocks);
   }
 
   // Skip the final check if the exit block is unreachable.
   if (!Final.Reachable)
     return;
 
+  if (CheckingTrylockBody) {
+    Verifier->verifyExits(ExpectedFunctionExitSet, Final);
+    return;
+  }
+
   // FIXME: Should we call this function for all blocks which exit the function?
-  intersectAndWarn(ExpectedFunctionExitSet, Final.ExitSet, Final.ExitLoc,
-                   LEK_LockedAtEndOfFunction, LEK_NotLockedAtEndOfFunction);
+  if (!UnmodeledTryAcquireAttr)
+    intersectAndWarn(ExpectedFunctionExitSet, Final.ExitSet, Final.ExitLoc,
+                     LEK_LockedAtEndOfFunction, LEK_NotLockedAtEndOfFunction);
 
   Handler.leaveFunction(CurrentFunction);
 }
@@ -3185,14 +3141,16 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
 /// Each block in the CFG is traversed exactly once.
 void threadSafety::runThreadSafetyAnalysis(AnalysisDeclContext &AC,
                                            ThreadSafetyHandler &Handler,
-                                           BeforeSet **BSet) {
-  if (!*BSet)
-    *BSet = new BeforeSet;
-  ThreadSafetyAnalyzer Analyzer(Handler, *BSet);
+                                           ThreadSafetyCache **Cache) {
+  if (!*Cache)
+    *Cache = new ThreadSafetyCache;
+  ThreadSafetyAnalyzer Analyzer(Handler, *Cache);
   Analyzer.runAnalysis(AC);
 }
 
-void threadSafety::threadSafetyCleanup(BeforeSet *Cache) { delete Cache; }
+void threadSafety::threadSafetyCleanup(ThreadSafetyCache *Cache) {
+  delete Cache;
+}
 
 /// Helper function that returns a LockKind required for the given level
 /// of access.
