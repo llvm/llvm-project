@@ -36,6 +36,7 @@
 #include "llvm/Analysis/LoopPass.h"
 #include "llvm/Analysis/MemorySSA.h"
 #include "llvm/Analysis/MemorySSAUpdater.h"
+#include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
@@ -99,6 +100,7 @@ class IndVarSimplify {
   TargetLibraryInfo *TLI;
   const TargetTransformInfo *TTI;
   std::unique_ptr<MemorySSAUpdater> MSSAU;
+  OptimizationRemarkEmitter *ORE;
 
   SmallVector<WeakTrackingVH, 16> DeadInsts;
   bool WidenIndVars;
@@ -131,9 +133,10 @@ public:
   IndVarSimplify(const ScalarOptions &Opts, LoopInfo *LI, ScalarEvolution *SE,
                  DominatorTree *DT, const DataLayout &DL,
                  TargetLibraryInfo *TLI, TargetTransformInfo *TTI,
-                 MemorySSA *MSSA, bool WidenIndVars)
+                 MemorySSA *MSSA, OptimizationRemarkEmitter *ORE,
+                 bool WidenIndVars)
       : Opts(Opts), LI(LI), SE(SE), DT(DT), DL(DL), TLI(TLI), TTI(TTI),
-        WidenIndVars(WidenIndVars) {
+        ORE(ORE), WidenIndVars(WidenIndVars) {
     if (MSSA)
       MSSAU = std::make_unique<MemorySSAUpdater>(MSSA);
   }
@@ -712,7 +715,7 @@ bool IndVarSimplify::simplifyAndExtend(Loop *L,
       unsigned Widened;
       if (PHINode *WidePhi = createWideIV(
               WideIVs.back(), LI, SE, Rewriter, DT, DeadInsts, ElimExt, Widened,
-              HasGuards, Opts.indvars_post_increment_ranges)) {
+              HasGuards, Opts.indvars_post_increment_ranges, ORE)) {
         NumElimExt += ElimExt;
         NumWidened += Widened;
         Changed = true;
@@ -2194,8 +2197,13 @@ PreservedAnalyses IndVarSimplifyPass::run(Loop &L, LoopAnalysisManager &AM,
   const DataLayout &DL = F->getDataLayout();
   const ScalarOptions &Opts = getScalarOptions(*F);
 
+  std::optional<OptimizationRemarkEmitter> ORE;
+  if (OptimizationRemarkEmitter::allowExtraAnalysis(*F, DEBUG_TYPE))
+    ORE.emplace(F);
+
   IndVarSimplify IVS(Opts, &AR.LI, &AR.SE, &AR.DT, DL, &AR.TLI, &AR.TTI,
-                     AR.MSSA, WidenIndVars && Opts.indvars_widen_indvars);
+                     AR.MSSA, ORE ? &*ORE : nullptr,
+                     WidenIndVars && Opts.indvars_widen_indvars);
   if (!IVS.run(&L))
     return PreservedAnalyses::all();
 
