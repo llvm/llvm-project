@@ -2181,9 +2181,9 @@ public:
   std::array<uint8_t, 2> m_memory = {0x11, 0x22};
 };
 
-// Test that a write that ends where a software breakpoint site starts changes
-// only the sites inside the written range.
-TEST_F(MemoryTest, TestWriteMemoryEndingAtBreakpointSite) {
+// Test that a write over two adjacent x86 breakpoint sites, or over either one
+// of them, changes the saved byte of each site it covers and of no other site.
+TEST_F(MemoryTest, TestWriteMemoryOverAdjacentX86BreakpointSites) {
   ArchSpec arch("x86_64-apple-macosx-");
   Platform::SetHostPlatform(PlatformRemoteMacOSX::CreateInstance(true, &arch));
 
@@ -2210,23 +2210,51 @@ TEST_F(MemoryTest, TestWriteMemoryEndingAtBreakpointSite) {
   ASSERT_EQ(process_sp->m_memory[0], 0xcc);
   ASSERT_EQ(process_sp->m_memory[1], 0xcc);
 
-  // WriteMemory looks up the sites in [addr, addr + size). For a one-byte
-  // write at first_addr, that range ends at second_addr and holds only the
-  // first site.
-  StopPointSiteList<BreakpointSite> sites_in_range;
-  EXPECT_TRUE(sites.FindInRange(first_addr, second_addr, sites_in_range));
-  EXPECT_EQ(sites_in_range.GetSize(), 1u);
-  EXPECT_TRUE(sites_in_range.FindByAddress(first_addr));
+  // The addresses of the sites that WriteMemory finds for a write of size
+  // bytes at addr, which are the sites in [addr, addr + size).
+  auto sites_under_write = [&sites](lldb::addr_t addr, size_t size) {
+    StopPointSiteList<BreakpointSite> found;
+    sites.FindInRange(addr, addr + size, found);
+    std::vector<lldb::addr_t> addrs;
+    for (const BreakpointSiteSP &site : found.Sites())
+      addrs.push_back(site->GetLoadAddress());
+    return addrs;
+  };
+  // Writes bytes at addr and returns how many bytes WriteMemory wrote.
+  auto write = [&process_sp](lldb::addr_t addr, llvm::ArrayRef<uint8_t> bytes) {
+    Status error;
+    const size_t written =
+        process_sp->WriteMemory(addr, bytes.data(), bytes.size(), error);
+    EXPECT_TRUE(error.Success()) << error.AsCString();
+    return written;
+  };
+  const uint8_t *first_saved = first_site->GetSavedOpcodeBytes();
+  const uint8_t *second_saved = second_site->GetSavedOpcodeBytes();
 
-  // The write replaces the byte saved under the first trap. Memory keeps both
-  // traps, and the byte saved under the second trap is unchanged.
-  const uint8_t byte = 0x90;
-  Status error;
-  EXPECT_EQ(process_sp->WriteMemory(first_addr, &byte, sizeof(byte), error),
-            sizeof(byte));
-  EXPECT_TRUE(error.Success()) << error.AsCString();
-  EXPECT_EQ(first_site->GetSavedOpcodeBytes()[0], byte);
-  EXPECT_EQ(second_site->GetSavedOpcodeBytes()[0], 0x22);
+  // A write over both sites replaces the byte saved under each trap.
+  EXPECT_EQ(sites_under_write(first_addr, 2),
+            (std::vector<lldb::addr_t>{first_addr, second_addr}));
+  EXPECT_EQ(write(first_addr, {0x90, 0x91}), 2u);
+  EXPECT_EQ(first_saved[0], 0x90);
+  EXPECT_EQ(second_saved[0], 0x91);
+
+  // A write to the second site starts where the first site ends, so the byte
+  // saved under the first trap does not change.
+  EXPECT_EQ(sites_under_write(second_addr, 1),
+            std::vector<lldb::addr_t>{second_addr});
+  EXPECT_EQ(write(second_addr, {0x92}), 1u);
+  EXPECT_EQ(first_saved[0], 0x90);
+  EXPECT_EQ(second_saved[0], 0x92);
+
+  // A write to the first site ends where the second site starts, so the byte
+  // saved under the second trap does not change.
+  EXPECT_EQ(sites_under_write(first_addr, 1),
+            std::vector<lldb::addr_t>{first_addr});
+  EXPECT_EQ(write(first_addr, {0x93}), 1u);
+  EXPECT_EQ(first_saved[0], 0x93);
+  EXPECT_EQ(second_saved[0], 0x92);
+
+  // No write reached memory, which still holds both traps.
   EXPECT_EQ(process_sp->m_memory[0], 0xcc);
   EXPECT_EQ(process_sp->m_memory[1], 0xcc);
 }
