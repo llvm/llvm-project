@@ -41,6 +41,10 @@ bool llvm::bundleAttrHasProperties(BundleAttr BA, BAProperty Property) {
   case BundleAttr::Name:                                                       \
     return ((Properties) & Property) == Property;
 #include "llvm/IR/BundleAttributes.def"
+
+  case BundleAttr::None:
+    assert(false && "Expected actual bundle");
+    return false;
   }
 }
 
