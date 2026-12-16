@@ -667,6 +667,39 @@ TEST_F(FormatTestMacroExpansion, NamespaceEndCommentAfterMultiLineExpansion) {
                Style);
 }
 
+TEST_F(FormatTestMacroExpansion, NamespaceEndCommentBeforeMacroCall) {
+  FormatStyle Style = getLLVMStyle();
+  Style.Macros.push_back("MATCHER(T, N, P)=bool N(T x, P y)");
+  constexpr StringRef Expected("namespace api {\n"
+                               "void start();\n"
+                               "void stop();\n"
+                               "} // namespace api\n"
+                               "\n"
+                               "MATCHER(long, equals, int) {\n"
+                               "  return x == y;\n"
+                               "}");
+  verifyFormat(Expected,
+               "namespace api {\n"
+               "void start();\n"
+               "void stop();\n"
+               "}\n"
+               "\n"
+               "MATCHER(long, equals, int) {\n"
+               "  return x == y;\n"
+               "}",
+               Style);
+  verifyFormat(Expected,
+               "namespace api {\n"
+               "void start();\n"
+               "void stop();\n"
+               "} // namespace old\n"
+               "\n"
+               "MATCHER(long, equals, int) {\n"
+               "  return x == y;\n"
+               "}",
+               Style);
+}
+
 } // namespace
 } // namespace test
 } // namespace format

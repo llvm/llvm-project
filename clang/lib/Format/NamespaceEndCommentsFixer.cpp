@@ -247,14 +247,8 @@ void updateEndComment(const FormatToken *RBraceTok, StringRef EndCommentText,
 const FormatToken *
 getNamespaceToken(const AnnotatedLine *Line,
                   const SmallVectorImpl<AnnotatedLine *> &AnnotatedLines) {
-  // In the macro expansion pass, MatchingOpeningBlockLineIndex still refers to
-  // the unexpanded line sequence, so a closing brace can be matched to the
-  // wrong opening line. Namespaces are handled in the subsequent pass over the
-  // reconstructed macro calls, where the indices are valid.
-  if (!Line->Affected || Line->InPPDirective || Line->InMacroExpansion ||
-      !Line->startsWith(tok::r_brace)) {
+  if (!Line->Affected || Line->InPPDirective || !Line->startsWith(tok::r_brace))
     return nullptr;
-  }
   size_t StartLineIndex = Line->MatchingOpeningBlockLineIndex;
   if (StartLineIndex == UnwrappedLine::kInvalidIndex)
     return nullptr;
