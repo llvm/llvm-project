@@ -91,6 +91,9 @@ page](https://llvm.org/releases/).
   the atomic operation; the memory ordering of the operation already provides
   the flushes that the construct implies.
 
+- Flang now emits call-site optimization hints for OpenMP `ASSUME NO_OPENMP`.
+  These hints are not emitted for dynamically dispatched type-bound calls.
+
 - Added support for the OpenMP implementation-defined extension sentinels
   (OpenMP 5.2, section 3.1): `!$omx`, `c$omx` and `*$omx` in fixed source form
   and `!$ompx` in free source form. These sentinels are recognized like their
@@ -197,6 +200,15 @@ page](https://llvm.org/releases/).
   error that accumulates when adding array elements. The option is disabled
   by default.
 
+- While not new, the `-std=` flag now accepts `f2023` and `f2028` in addition
+  to the already accepted `f2018` flag. These standard flags are not strict,
+  and do not disable any features. These standard flags will, on a best-effort
+  basis, issue warnings when features not in the specified standard are used.
+  The first implemented difference between the standard flags is that
+  `-std=f2018` will disable warnings about `SYSTEM_CLOCK` argument
+  restrictions, which were introduced in F2023 and are not present in F2018.
+  (See below for more details on `SYSTEM_CLOCK` arugment restrictions.)
+
 ## Windows Support
 
 ## Fortran Language Changes in Flang
@@ -236,7 +248,28 @@ page](https://llvm.org/releases/).
     explicit interface.  A CALL to an external subroutine with either name is
     unaffected.
 
+- Arguments to the `SYSTEM_CLOCK` intrinsic function have two new restrictions
+  matching F2023 16.9.202:
+  - All integer arguments must have a kind parameter no smaller than that of the
+    default integer (F2023 16.9.202 p3).
+  - In a single `SYSTEM_CLOCK` call, all integer arguments must have the same
+    kind (F2023 16.9.202 p4).
+  By default, violations of the above restrictions will issue warnings but
+  otherwise the code will be accepted. `-Werror` will, of course, cause these
+  warnings to become errors.  `-w`, `-std=f2018`, and `-Wno-system-clock-strict`
+  warnings to become errors.  Any of `-w`, `-std=f2018`, or `-Wno-system-clock-strict`
+  will disable these warnings.
+
 ## Build System Changes
+
+- Flang libraries and tools no longer link every MLIR dialect and
+  extension library; each lists the MLIR libraries it uses. `FIRSupport` no
+  longer links `MLIRRegisterAllDialects` or `MLIRRegisterAllExtensions`.
+  `InitFIR.h` includes only the dialect and pass headers it registers; the
+  set of registered dialects and passes is unchanged. Out-of-tree code that
+  relied on `InitFIR.h` including `mlir/InitAllDialects.h` or
+  `mlir/Conversion/Passes.h`, or on those two libraries arriving through
+  `FIRSupport`, must include and link them itself.
 
 ## New Issues Found
 
