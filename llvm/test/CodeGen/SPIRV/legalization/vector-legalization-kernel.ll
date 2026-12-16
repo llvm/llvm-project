@@ -39,9 +39,12 @@
 ; EXT-DAG: %[[#v6bool:]] = OpTypeVectorIdEXT %[[#bool]] %[[#c6]]
 
 ; CHECK-DAG: OpName %[[#test_load_v9i32:]] "test_load_v9i32"
-; CHECK-DAG: %[[#c9:]] = OpConstant %[[#int]] 9
-; CORE-DAG: %[[#arr9i32:]] = OpTypeArray %[[#int]] %[[#c9]]
-; CORE-DAG: %[[#ptr_cwg_arr9i32:]] = OpTypePointer CrossWorkgroup %[[#arr9i32]]
+; CORE-DAG: %[[#c16:]] = OpConstant %[[#int]] 16{{$}}
+; CORE-DAG: %[[#arr16i32:]] = OpTypeArray %[[#int]] %[[#c16]]
+; CORE-DAG: %[[#ptr_cwg_arr16i32:]] = OpTypePointer CrossWorkgroup %[[#arr16i32]]
+; CORE-DAG: %[[#c0:]] = OpConstantNull %[[#int]]
+; CORE-DAG: %[[#c8:]] = OpConstant %[[#int]] 8{{$}}
+; EXT-DAG: %[[#c9:]] = OpConstant %[[#int]] 9{{$}}
 ; EXT-DAG: %[[#v9i32:]] = OpTypeVectorIdEXT %[[#int]] %[[#c9]]
 ; EXT-DAG: %[[#ptr_cwg_v9i32:]] = OpTypePointer CrossWorkgroup %[[#v9i32]]
 ; CHECK-DAG: %[[#ptr_cwg_i32:]] = OpTypePointer CrossWorkgroup %[[#int]]
@@ -148,13 +151,13 @@ entry:
 
 define spir_kernel void @test_load_v9i32(ptr addrspace(1) %in, ptr addrspace(1) %out) {
 ; CHECK: %[[#test_load_v9i32]] = OpFunction
-; CORE: %[[#in_param:]] = OpFunctionParameter %[[#ptr_cwg_arr9i32]]
+; CORE: %[[#in_param:]] = OpFunctionParameter %[[#ptr_cwg_arr16i32]]
 ; EXT: %[[#in_param:]] = OpFunctionParameter %[[#ptr_cwg_v9i32]]
 ; CHECK: %[[#out_param:]] = OpFunctionParameter %[[#ptr_cwg_i32]]
 entry:
-  ; CORE: %[[#gep0:]] = OpInBoundsPtrAccessChain %[[#ptr_cwg_i32]] %[[#in_param]]
+  ; CORE: %[[#gep0:]] = OpInBoundsPtrAccessChain %[[#ptr_cwg_i32]] %[[#in_param]] %[[#c0]] %[[#c0]]
   ; CORE: %[[#val0:]] = OpLoad %[[#int]] %[[#gep0]] Aligned 4
-  ; CORE: %[[#gep8:]] = OpInBoundsPtrAccessChain %[[#ptr_cwg_i32]] %[[#in_param]]
+  ; CORE: %[[#gep8:]] = OpInBoundsPtrAccessChain %[[#ptr_cwg_i32]] %[[#in_param]] %[[#c0]] %[[#c8]]
   ; CORE: %[[#val8:]] = OpLoad %[[#int]] %[[#gep8]] Aligned 4
   ; EXT: %[[#vec:]] = OpLoad %[[#v9i32]] %[[#in_param]] Aligned 4
   ; EXT: %[[#val0:]] = OpCompositeExtract %[[#int]] %[[#vec]] 0

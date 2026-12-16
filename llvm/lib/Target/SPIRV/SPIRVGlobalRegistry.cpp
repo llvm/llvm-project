@@ -2698,10 +2698,9 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
                                   "SPV_INTEL_function_pointers extension",
                                   DebugLoc(), DS_Error));
   }
-  if (needsVectorLegalization(BaseType, ST)) {
-    auto *VTy = cast<FixedVectorType>(BaseType);
-    BaseType = ArrayType::get(VTy->getElementType(), VTy->getNumElements());
-  }
+  if (Type *ArrTy = getLegalizedVectorPointeeType(
+          BaseType, MIRBuilder.getMF().getDataLayout(), ST))
+    BaseType = ArrTy;
   SPIRVTypeInst SpirvBaseType = getOrCreateSPIRVType(
       BaseType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
       storageClassRequiresExplictLayout(SC), EmitIR);
