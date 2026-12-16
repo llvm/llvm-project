@@ -1908,8 +1908,10 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
       }
 
       // Skip recipes that aren't single scalars or have no underlying
-      // instruction to create a single-scalar recipe from.
-      if (!RepOrWidenR->getUnderlyingValue() ||
+      // instruction to create a single-scalar recipe from. Casts are narrowed
+      // to VPInstructions and do not need one.
+      if ((!RepOrWidenR->getUnderlyingValue() &&
+           !isa<VPWidenCastRecipe>(RepOrWidenR)) ||
           !vputils::isSingleScalar(RepOrWidenR))
         continue;
 
@@ -1959,7 +1961,7 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
           vputils::getOpcode(RepOrWidenR), RepOrWidenR->operands(),
           /*Mask=*/nullptr, Flags, getMetadataOf(RepOrWidenR),
           DebugLoc::getUnknown(), RepOrWidenR->getScalarType(),
-          RepOrWidenR->getUnderlyingInstr());
+          cast_or_null<Instruction>(RepOrWidenR->getUnderlyingValue()));
       Clone->insertBefore(RepOrWidenR);
       RepOrWidenR->replaceAllUsesWith(Clone);
       if (vputils::isDeadRecipe(*RepOrWidenR))
