@@ -429,6 +429,8 @@ namespace {
 class AArch64PassConfig : public TargetPassConfig {
   const AArch64Options &CLOpts;
 
+  bool useTypeBasedRegBankSelect() const;
+
 public:
   AArch64PassConfig(AArch64TargetMachine &TM, PassManagerBase &PM)
       : TargetPassConfig(TM, PM), CLOpts(TM.getCLOpts()) {
@@ -650,12 +652,14 @@ void AArch64PassConfig::addPreRegBankSelect() {
   addPass(createAArch64PostLegalizerLowering());
 }
 
+bool AArch64PassConfig::useTypeBasedRegBankSelect() const {
+  if (EnableTypeBasedRegBankSelect.getNumOccurrences())
+    return EnableTypeBasedRegBankSelect;
+  return getAArch64TargetMachine().isGlobalISelOptNone();
+}
+
 bool AArch64PassConfig::addRegBankSelect() {
-  const bool UseTypeBased =
-      EnableTypeBasedRegBankSelect.getNumOccurrences()
-          ? EnableTypeBasedRegBankSelect.getValue()
-          : getAArch64TargetMachine().isGlobalISelOptNone();
-  if (UseTypeBased)
+  if (useTypeBasedRegBankSelect())
     addPass(new TypeBasedRegBankSelect());
   else
     addPass(new RegBankSelectLegacy());
@@ -663,7 +667,10 @@ bool AArch64PassConfig::addRegBankSelect() {
 }
 
 bool AArch64PassConfig::addGlobalInstructionSelect() {
-  addPass(new InstructionSelectLegacy(getOptLevel()));
+  // Type-based RegBankSelect leaves the property clear on failure. Check it
+  // in the AArch64 selector's setup, after failed functions have been skipped.
+  addPass(new InstructionSelectLegacy(
+      getOptLevel(), /*RequireRegBankSelection=*/!useTypeBasedRegBankSelect()));
   if (!getAArch64TargetMachine().isGlobalISelOptNone())
     addPass(createAArch64PostSelectOptimize());
 

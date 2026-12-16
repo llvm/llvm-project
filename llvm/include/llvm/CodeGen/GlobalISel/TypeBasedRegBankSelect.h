@@ -31,10 +31,6 @@ public:
     return MachineFunctionProperties().setIsSSA().setLegalized();
   }
 
-  MachineFunctionProperties getSetProperties() const override {
-    return MachineFunctionProperties().setRegBankSelected();
-  }
-
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
   bool runOnMachineFunction(MachineFunction &MF) override;

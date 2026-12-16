@@ -80,6 +80,8 @@ public:
   void setupMF(MachineFunction &MF, GISelValueTracking *VT,
                CodeGenCoverage *CoverageInfo, ProfileSummaryInfo *PSI,
                BlockFrequencyInfo *BFI) override {
+    assert(MF.getProperties().hasRegBankSelected() &&
+           "AArch64 instruction selection requires register bank selection");
     InstructionSelector::setupMF(MF, VT, CoverageInfo, PSI, BFI);
     MIB.setMF(MF);
 
@@ -2034,6 +2036,28 @@ bool AArch64InstructionSelector::preISelLower(MachineInstr &I) {
   MachineRegisterInfo &MRI = MF.getRegInfo();
 
   switch (I.getOpcode()) {
+  case TargetOpcode::G_BITCAST: {
+    auto [Dst, Src] = I.getFirst2Regs();
+    const RegisterBank &FPR = RBI.getRegBank(AArch64::FPRRegBankID);
+    if (!MRI.getType(Src).isScalar(64) ||
+        MRI.getRegBankOrNull(Src) != &RBI.getRegBank(AArch64::GPRRegBankID) ||
+        RBI.getRegBank(Dst, MRI, TRI) != &FPR || !MRI.hasOneNonDBGUse(Src))
+      return false;
+
+    MachineInstr *Copy = MRI.getVRegDef(Src);
+    if (!Copy || !Copy->isCopy() || Copy->getParent() != &MBB)
+      return false;
+
+    const MachineOperand &CopySrc = Copy->getOperand(1);
+    if (CopySrc.getSubReg() ||
+        !AArch64::FPR64RegClass.contains(CopySrc.getReg()))
+      return false;
+
+    // Keep the value in the FPR bank across the copy and bitcast. The copy
+    // stays in place, and reverse selection will visit it after the bitcast.
+    MRI.setRegBank(Src, FPR);
+    return true;
+  }
   case TargetOpcode::G_CONSTANT: {
     Register DefReg = I.getOperand(0).getReg();
     const LLT DefTy = MRI.getType(DefReg);

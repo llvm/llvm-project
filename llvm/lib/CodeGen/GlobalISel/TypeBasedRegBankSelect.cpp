@@ -13,8 +13,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/GlobalISel/TypeBasedRegBankSelect.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineOptimizationRemarkEmitter.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/RegisterBank.h"
 #include "llvm/CodeGen/RegisterBankInfo.h"
@@ -22,7 +24,6 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Debug.h"
-#include <cassert>
 
 using namespace llvm;
 
@@ -44,28 +45,50 @@ void TypeBasedRegBankSelect::getAnalysisUsage(AnalysisUsage &AU) const {
 }
 
 bool TypeBasedRegBankSelect::runOnMachineFunction(MachineFunction &MF) {
-  if (MF.getProperties().hasFailedISel())
+  MachineFunctionProperties &Properties = MF.getProperties();
+  Properties.resetRegBankSelected();
+  if (Properties.hasFailedISel())
     return false;
 
   MachineRegisterInfo &MRI = MF.getRegInfo();
   const RegisterBankInfo *RBI = MF.getSubtarget().getRegBankInfo();
-  assert(RBI && "Cannot assign register banks without RegisterBankInfo");
 
   LLVM_DEBUG(dbgs() << "Assign register banks from type information for: "
                     << MF.getName() << '\n');
 
+  bool Changed = false;
   for (unsigned I = 0, E = MRI.getNumVirtRegs(); I != E; ++I) {
     Register Reg = Register::index2VirtReg(I);
     if (MRI.getRegClassOrRegBank(Reg))
       continue;
 
-    const RegisterBank *RB = RBI->getRegBankForType(MRI.getType(Reg));
-    if (!RB)
-      continue;
+    const RegisterBank *RB =
+        RBI ? RBI->getRegBankForType(MRI.getType(Reg)) : nullptr;
+    if (!RB) {
+      // Like the verifier, allow undefined DBG_VALUE operands until debug
+      // user values are tracked.
+      bool AllowUndefDebugValues =
+          !Properties.hasTracksDebugUserValues() && MRI.def_empty(Reg);
+      auto Operands = MRI.reg_operands(Reg);
+      auto Op = llvm::find_if(Operands, [&](const MachineOperand &MO) {
+        return !AllowUndefDebugValues || !MO.getParent()->isDebugValue();
+      });
+      if (Op == Operands.end())
+        continue;
+
+      MachineOptimizationRemarkEmitter MORE(MF, /*MBFI=*/nullptr);
+      reportGISelFailure(
+          MF, MORE, DEBUG_TYPE,
+          "unable to assign a register bank from type information",
+          *Op->getParent());
+      return Changed;
+    }
 
     MRI.setRegBank(Reg, *RB);
+    Changed = true;
     LLVM_DEBUG(dbgs() << "  " << printReg(Reg) << " -> " << *RB << '\n');
   }
 
-  return false;
+  Properties.setRegBankSelected();
+  return Changed;
 }

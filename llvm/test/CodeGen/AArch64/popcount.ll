@@ -431,8 +431,6 @@ declare <2 x i64> @llvm.ctpop.v2i64(<2 x i64>)
 define <1 x i64> @popcount1x64(<1 x i64> %0) {
 ; CHECKO0-LABEL: popcount1x64:
 ; CHECKO0:       // %bb.0: // %Entry
-; CHECKO0-NEXT:    fmov x0, d0
-; CHECKO0-NEXT:    fmov d0, x0
 ; CHECKO0-NEXT:    cnt v0.8b, v0.8b
 ; CHECKO0-NEXT:    uaddlv h0, v0.8b
 ; CHECKO0-NEXT:    // kill: def $q0 killed $h0
@@ -484,8 +482,6 @@ define <1 x i64> @popcount1x64(<1 x i64> %0) {
 ;
 ; GISELO0-LABEL: popcount1x64:
 ; GISELO0:       // %bb.0: // %Entry
-; GISELO0-NEXT:    fmov x0, d0
-; GISELO0-NEXT:    fmov d0, x0
 ; GISELO0-NEXT:    cnt v0.8b, v0.8b
 ; GISELO0-NEXT:    uaddlv h0, v0.8b
 ; GISELO0-NEXT:    // kill: def $q0 killed $h0
