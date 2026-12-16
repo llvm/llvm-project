@@ -1077,10 +1077,7 @@ void IRLinker::mergeGlobalVariableDebugInfo(GlobalVariable &Dst,
                                             const GlobalVariable &Src) {
   // Skip appending globals. Each debug binding describes an input array
   // that occupies only part of the concatenated result.
-  //
-  // Normally, there is no need to handle a bare declaration. But during
-  // ThinLTO importing, it can refer to storage emitted in another object.
-  if (Dst.hasAppendingLinkage() || (Dst.isDeclaration() && !IsPerformingImport))
+  if (Dst.hasAppendingLinkage())
     return;
 
   SmallVector<DIGlobalVariableExpression *, 1> SrcExprs, DstExprs;

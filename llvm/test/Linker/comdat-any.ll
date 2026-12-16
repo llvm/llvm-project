@@ -56,7 +56,7 @@ bb11:
 ; CHECK2: $c1 = comdat any
 ; CHECK2: $c2 = comdat any
 
-; CHECK2-DAG: @will_be_undefined = external global i32{{$}}
+; CHECK2-DAG: @will_be_undefined = external global i32, !dbg ![[UNDEF:[0-9]+]]{{$}}
 
 ; CHECK2-DAG: @v1 = weak_odr global i32 42, comdat($c1){{$}}
 
@@ -95,6 +95,8 @@ bb11:
 ; CHECK2-NEXT:   ret i32 41
 ; CHECK2-NEXT: }
 
+; CHECK2-DAG: ![[UNDEF]] = !DIGlobalVariableExpression(var: ![[UNDEF_VAR:[0-9]+]],
+; CHECK2-DAG: ![[UNDEF_VAR]] = distinct !DIGlobalVariable(name: "will_be_undefined",
 ; CHECK2-DAG: ![[V1]] = !DIGlobalVariableExpression(var: ![[VAR:[0-9]+]],
 ; CHECK2-DAG: ![[VAR]] = distinct !DIGlobalVariable(name: "v1",
 
