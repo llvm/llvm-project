@@ -1702,7 +1702,17 @@ Error RewriteInstance::discoverRtFiniAddress() {
   }
 
   if (const Relocation *Reloc = FiniArraySection->getDynamicRelocationAt(0)) {
-    BC->FiniFunctionAddress = Reloc->Addend;
+    if (BC->getRelocationHandler().isRelative(Reloc->Type)) {
+      BC->FiniFunctionAddress = Reloc->Addend;
+      return Error::success();
+    }
+    const BinaryFunction *BF =
+        Reloc->Symbol ? BC->getFunctionForSymbol(Reloc->Symbol) : nullptr;
+    if (!BF)
+      return createStringError(
+          std::errc::not_supported,
+          "Failed to locate binary function for 0 entry of .fini_array");
+    BC->FiniFunctionAddress = BF->getAddress() + Reloc->Addend;
     return Error::success();
   }
 
@@ -1807,9 +1817,11 @@ Error RewriteInstance::updateRtFiniReloc() {
 
   if (std::optional<Relocation> Reloc =
           FiniArraySection->takeDynamicRelocationAt(0)) {
-    if (Reloc->Addend != BC->FiniFunctionAddress)
+    if (RH.isRelative(Reloc->Type) && Reloc->Addend != BC->FiniFunctionAddress)
       return createStringError(std::errc::not_supported,
                                "inconsistent .fini_array dynamic relocation");
+    Reloc->Symbol = nullptr;
+    Reloc->Type = RH.getRelative();
     Reloc->Addend = RT->getRuntimeFiniAddress();
     FiniArraySection->addDynamicRelocation(*Reloc);
   }
@@ -6603,8 +6615,8 @@ void RewriteInstance::patchELFDynamic(ELFObjectFile<ELFT> *File) {
         }
       }
       if (RtLibrary && Dyn.getTag() == ELF::DT_INIT &&
-          (!BC->HasInterpHeader ||
-           opts::RuntimeLibInitHook == opts::RLIH_INIT)) {
+          (opts::RuntimeLibInitHook == opts::RLIH_INIT ||
+           (!opts::Instrument && !BC->HasInterpHeader))) {
         if (auto Addr = RtLibrary->getRuntimeStartAddress()) {
           NewDE.d_un.d_ptr = Addr;
           BC->outs()

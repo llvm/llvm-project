@@ -3015,13 +3015,6 @@ static EpilogueLowering getEpilogueTailLowering(
     return CM_EpilogueAllowed;
   }
 
-  if (!LVL.getReductionVars().empty()) {
-    reportVectorizationInfo(
-        "Epilogue tail-folding is not supported with reductions",
-        "InvalidTailFoldedEpilogue", ORE, L);
-    return CM_EpilogueAllowed;
-  }
-
   if (!LVL.getFixedOrderRecurrences().empty()) {
     reportVectorizationInfo(
         "Epilogue tail-folding is not supported with fixed-order recurrence",
@@ -3128,23 +3121,7 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     return nullptr;
   }
 
-  // Check if a plan's vector loop processes fewer iterations than VF (e.g. when
-  // interleave groups have been narrowed) narrowInterleaveGroups)  and return
-  // the adjusted, effective VF.
-  using namespace VPlanPatternMatch;
-  auto GetEffectiveVF = [](VPlan &Plan, ElementCount VF) -> ElementCount {
-    auto *Exiting = Plan.getVectorLoopRegion()->getExitingBasicBlock();
-    if (match(&Exiting->back(),
-              m_BranchOnCount(m_Add(m_CanonicalIV(), m_Specific(&Plan.getUF())),
-                              m_VPValue())))
-      return ElementCount::get(1, VF.isScalable());
-    return VF;
-  };
-
-  // Check if the main loop processes fewer than MainLoopVF elements per
-  // iteration (e.g. due to narrowing interleave groups). Adjust MainLoopVF
-  // as needed.
-  MainLoopVF = GetEffectiveVF(MainPlan, MainLoopVF);
+  MainLoopVF = MainPlan.getEffectiveVF(MainLoopVF);
 
   // If MainLoopVF = vscale x 2, and vscale is expected to be 4, then we know
   // the main loop handles 8 lanes per iteration. We could still benefit from
@@ -3201,7 +3178,7 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
       continue;
 
     VPlan &CurrentPlan = getPlanFor(NextVF.Width);
-    ElementCount EffectiveVF = GetEffectiveVF(CurrentPlan, NextVF.Width);
+    ElementCount EffectiveVF = CurrentPlan.getEffectiveVF(NextVF.Width);
     // Skip fixed vector VFs > than the estimated runtime VF, or any VF > than
     // the VF of the main loop.
     if ((!EffectiveVF.isScalable() && MainLoopVF.isScalable() &&
@@ -5168,13 +5145,18 @@ bool LoopVectorizationPlanner::planForEpilogueTF() {
   EpilogueTfCM.collectNonVectorizedAndSetWideningDecisions(
       EpilogueVectorizationForceVF);
 
-  [[maybe_unused]] size_t NumPlansBefore = VPlans.size();
+  size_t NumPlansBefore = VPlans.size();
   buildVPlans(*VPlan1, EpilogueVectorizationForceVF,
               EpilogueVectorizationForceVF, EpilogueTfCM);
 
-  // Check that a Vplan is successfully built:
-  assert(VPlans.size() == NumPlansBefore + 1 &&
-         "Expected to build a single tail-folded VPlan");
+  // Building the tail-folded VPlan may fail, e.g. maxnum/minnum reductions
+  // without nnan need a scalar tail.
+  // Check that a VPlan is successfully built:
+  if (VPlans.size() == NumPlansBefore) {
+    reportVectorizationInfo("Failed to build tail-folded epilogue VPlan",
+                            "InvalidTailFoldedEpilogue", ORE, OrigLoop);
+    return false;
+  }
   VPlan &Plan = *VPlans.back();
   assert(Plan.getSingleVF() == EpilogueVectorizationForceVF &&
          Plan.hasTailFolded() &&
@@ -5538,6 +5520,9 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
   if (BestVPlan.hasEarlyExit())
     ++LoopsEarlyExitVectorized;
 
+  // Compute before unrolling, as getEffectiveVF needs the symbolic UF.
+  ElementCount EffectiveVF = BestVPlan.getEffectiveVF(BestVF);
+
   RUN_VPLAN_PASS(VPlanTransforms::replaceWideCanonicalIVWithWideIV, BestVPlan,
                  *PSE.getSE(), TTI, Config.CostKind, BestVF, BestUF);
   if (TTI.hasMultiVectorLoadStore(
@@ -5721,7 +5706,7 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
       HeaderVPBB, BestVPlan,
       EpilogueVecKind == EpilogueVectorizationKind::Epilogue, LID,
       OrigAverageTripCount, OrigLoopInvocationWeight,
-      estimateElementCount(BestVF * BestUF, Config.getVScaleForTuning()),
+      estimateElementCount(EffectiveVF * BestUF, Config.getVScaleForTuning()),
       DisableRuntimeUnroll, UnrollVectorizedLoop);
 
   // 3. Remove redundant induction instructions, if a vector loop remains.

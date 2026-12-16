@@ -92,13 +92,11 @@ define void @store_rel(ptr %0, i32 %1) nounwind {
 ;
 ; SPARC32-LEON4-LABEL: store_rel:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    st %o1, [%o0]
 ;
 ; SPARC32-LEON5-LABEL: store_rel:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    st %o1, [%o0]
 ;
@@ -130,16 +128,13 @@ define void @store_sc(ptr %0, i32 %1) nounwind {
 ;
 ; SPARC32-LEON4-LABEL: store_sc:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    st %o1, [%o0]
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    ldstub [%sp+-1], %g0
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    nop
 ;
 ; SPARC32-LEON5-LABEL: store_sc:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar
 ; SPARC32-LEON5-NEXT:    st %o1, [%o0]
 ; SPARC32-LEON5-NEXT:    stbar #StoreLoad
 ; SPARC32-LEON5-NEXT:    retl
@@ -217,14 +212,12 @@ define i32 @rmw_rel(ptr %0, i32 %1) nounwind {
 ;
 ; SPARC32-LEON4-LABEL: rmw_rel:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    swap [%o0], %o1
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    mov %o1, %o0
 ;
 ; SPARC32-LEON5-LABEL: rmw_rel:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar
 ; SPARC32-LEON5-NEXT:    swap [%o0], %o1
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    mov %o1, %o0
@@ -259,14 +252,12 @@ define i32 @rmw_acq_rel(ptr %0, i32 %1) nounwind {
 ;
 ; SPARC32-LEON4-LABEL: rmw_acq_rel:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    swap [%o0], %o1
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    mov %o1, %o0
 ;
 ; SPARC32-LEON5-LABEL: rmw_acq_rel:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar
 ; SPARC32-LEON5-NEXT:    swap [%o0], %o1
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    mov %o1, %o0
@@ -303,14 +294,12 @@ define i32 @rmw_sc(ptr %0, i32 %1) nounwind {
 ;
 ; SPARC32-LEON4-LABEL: rmw_sc:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    swap [%o0], %o1
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    mov %o1, %o0
 ;
 ; SPARC32-LEON5-LABEL: rmw_sc:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar
 ; SPARC32-LEON5-NEXT:    swap [%o0], %o1
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    mov %o1, %o0
@@ -396,14 +385,12 @@ define i32 @cas_rel(ptr %0, i32 %1, i32 %2) nounwind {
 ;
 ; SPARC32-LEON4-LABEL: cas_rel:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    casa [%o0] 10, %o1, %o2
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    mov %o2, %o0
 ;
 ; SPARC32-LEON5-LABEL: cas_rel:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar
 ; SPARC32-LEON5-NEXT:    casa [%o0] 10, %o1, %o2
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    mov %o2, %o0
@@ -443,14 +430,12 @@ define i32 @cas_acq_rel(ptr %0, i32 %1, i32 %2) nounwind {
 ;
 ; SPARC32-LEON4-LABEL: cas_acq_rel:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    casa [%o0] 10, %o1, %o2
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    mov %o2, %o0
 ;
 ; SPARC32-LEON5-LABEL: cas_acq_rel:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar
 ; SPARC32-LEON5-NEXT:    casa [%o0] 10, %o1, %o2
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    mov %o2, %o0
@@ -492,14 +477,12 @@ define i32 @cas_sc(ptr %0, i32 %1, i32 %2) nounwind {
 ;
 ; SPARC32-LEON4-LABEL: cas_sc:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    casa [%o0] 10, %o1, %o2
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    mov %o2, %o0
 ;
 ; SPARC32-LEON5-LABEL: cas_sc:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar
 ; SPARC32-LEON5-NEXT:    casa [%o0] 10, %o1, %o2
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    mov %o2, %o0
@@ -533,13 +516,13 @@ define void @fence_acq() nounwind {
 ;
 ; SPARC32-LEON4-LABEL: fence_acq:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    nop
+; SPARC32-LEON4-NEXT:    !MEMBARRIER
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    nop
 ;
 ; SPARC32-LEON5-LABEL: fence_acq:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    nop
+; SPARC32-LEON5-NEXT:    !MEMBARRIER
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    nop
 ;
@@ -567,13 +550,13 @@ define void @fence_rel() nounwind {
 ;
 ; SPARC32-LEON4-LABEL: fence_rel:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
+; SPARC32-LEON4-NEXT:    !MEMBARRIER
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    nop
 ;
 ; SPARC32-LEON5-LABEL: fence_rel:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar
+; SPARC32-LEON5-NEXT:    !MEMBARRIER
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    nop
 ;
@@ -602,14 +585,13 @@ define void @fence_acq_rel() nounwind {
 ;
 ; SPARC32-LEON4-LABEL: fence_acq_rel:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
-; SPARC32-LEON4-NEXT:    ldstub [%sp+-1], %g0
+; SPARC32-LEON4-NEXT:    !MEMBARRIER
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    nop
 ;
 ; SPARC32-LEON5-LABEL: fence_acq_rel:
 ; SPARC32-LEON5:       ! %bb.0:
-; SPARC32-LEON5-NEXT:    stbar #StoreLoad
+; SPARC32-LEON5-NEXT:    !MEMBARRIER
 ; SPARC32-LEON5-NEXT:    retl
 ; SPARC32-LEON5-NEXT:    nop
 ;
@@ -638,7 +620,6 @@ define void @fence_sc() nounwind {
 ;
 ; SPARC32-LEON4-LABEL: fence_sc:
 ; SPARC32-LEON4:       ! %bb.0:
-; SPARC32-LEON4-NEXT:    stbar
 ; SPARC32-LEON4-NEXT:    ldstub [%sp+-1], %g0
 ; SPARC32-LEON4-NEXT:    retl
 ; SPARC32-LEON4-NEXT:    nop

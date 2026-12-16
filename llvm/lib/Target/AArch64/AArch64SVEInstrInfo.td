@@ -259,9 +259,9 @@ def SDT_AArch64FSCALE : SDTypeProfile<1, 3, [
 
 // Predicated operations with the result of inactive lanes being unspecified.
 def AArch64and_u  : SDNode<"AArch64ISD::AND_U", SDT_AArch64Arith>;
-def AArch64asr_p  : SDNode<"AArch64ISD::SRA_PRED",  SDT_AArch64Arith>;
-def AArch64lsl_p  : SDNode<"AArch64ISD::SHL_PRED",  SDT_AArch64Arith>;
-def AArch64lsr_p  : SDNode<"AArch64ISD::SRL_PRED",  SDT_AArch64Arith>;
+def AArch64asr_p  : SDNode<"AArch64ISD::ASR_PRED",  SDT_AArch64Arith>;
+def AArch64lsl_p  : SDNode<"AArch64ISD::LSL_PRED",  SDT_AArch64Arith>;
+def AArch64lsr_p  : SDNode<"AArch64ISD::LSR_PRED",  SDT_AArch64Arith>;
 def AArch64mul_p  : SDNode<"AArch64ISD::MUL_PRED",  SDT_AArch64Arith>;
 def AArch64sabd_p : SDNode<"AArch64ISD::ABDS_PRED", SDT_AArch64Arith>;
 def AArch64shadd_p : SDNode<"AArch64ISD::HADDS_PRED", SDT_AArch64Arith>;
@@ -2240,6 +2240,16 @@ let Predicates = [HasSVE] in {
 
 let Predicates = [HasSVE_or_SME] in {
   defm TBL_ZZZ  : sve_int_perm_tbl<"tbl", AArch64tbl>;
+
+  // TBL zeroes out-of-range lanes, which refines vector_shuffle_var's poison.
+  // Unpacked types are shuffled as their containers.
+  def : SVE_2_Op_Pat<nxv16i8, vector_shuffle_var, nxv16i8, nxv16i8, TBL_ZZZ_B>;
+  foreach VT = [nxv8i16, nxv8f16, nxv8bf16] in
+    def : SVE_2_Op_Pat<VT, vector_shuffle_var, VT, nxv8i16, TBL_ZZZ_H>;
+  foreach VT = [nxv4i32, nxv4f32, nxv4f16, nxv4bf16] in
+    def : SVE_2_Op_Pat<VT, vector_shuffle_var, VT, nxv4i32, TBL_ZZZ_S>;
+  foreach VT = [nxv2i64, nxv2f64, nxv2f32, nxv2f16, nxv2bf16] in
+    def : SVE_2_Op_Pat<VT, vector_shuffle_var, VT, nxv2i64, TBL_ZZZ_D>;
 
   defm ZIP1_ZZZ : sve_int_perm_bin_perm_zz<0b000, "zip1", AArch64zip1>;
   defm ZIP2_ZZZ : sve_int_perm_bin_perm_zz<0b001, "zip2", AArch64zip2>;

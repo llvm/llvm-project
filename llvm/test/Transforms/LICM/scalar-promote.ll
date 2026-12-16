@@ -1016,6 +1016,106 @@ exit:
   ret i32 %res
 }
 
+; The store through %p.nneg executes only if %i >= 0, the load through %p.sext
+; executes on every iteration. The preheader load must use %p.sext.
+define i8 @guarded_store_unconditional_load(ptr %p, i32 %i, i1 %c) {
+; CHECK-LABEL: define i8 @guarded_store_unconditional_load(
+; CHECK-SAME: ptr [[P:%.*]], i32 [[I:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[I_NONNEG:%.*]] = icmp sgt i32 [[I]], -1
+; CHECK-NEXT:    [[I_SEXT:%.*]] = sext i32 [[I]] to i64
+; CHECK-NEXT:    [[P_SEXT:%.*]] = getelementptr i8, ptr [[P]], i64 [[I_SEXT]]
+; CHECK-NEXT:    [[I_ZEXT:%.*]] = zext nneg i32 [[I]] to i64
+; CHECK-NEXT:    [[P_NNEG:%.*]] = getelementptr i8, ptr [[P]], i64 [[I_ZEXT]]
+; CHECK-NEXT:    [[P_SEXT_PROMOTED:%.*]] = load i8, ptr [[P_SEXT]], align 1
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = phi i8 [ [[TMP1:%.*]], %[[LATCH:.*]] ], [ [[P_SEXT_PROMOTED]], %[[ENTRY]] ]
+; CHECK-NEXT:    br i1 [[I_NONNEG]], label %[[IF_THEN:.*]], label %[[LATCH]]
+; CHECK:       [[IF_THEN]]:
+; CHECK-NEXT:    store i8 0, ptr [[P_NNEG]], align 1
+; CHECK-NEXT:    br label %[[LATCH]]
+; CHECK:       [[LATCH]]:
+; CHECK-NEXT:    [[TMP1]] = phi i8 [ 0, %[[IF_THEN]] ], [ [[TMP0]], %[[LOOP]] ]
+; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[V_LCSSA:%.*]] = phi i8 [ [[TMP1]], %[[LATCH]] ]
+; CHECK-NEXT:    ret i8 [[V_LCSSA]]
+;
+entry:
+  %i.nonneg = icmp sgt i32 %i, -1
+  %i.sext = sext i32 %i to i64
+  %p.sext = getelementptr i8, ptr %p, i64 %i.sext
+  br label %loop
+
+loop:
+  br i1 %i.nonneg, label %if.then, label %latch
+
+if.then:
+  %i.zext = zext nneg i32 %i to i64
+  %p.nneg = getelementptr i8, ptr %p, i64 %i.zext
+  store i8 0, ptr %p.nneg, align 1
+  br label %latch
+
+latch:
+  %v = load i8, ptr %p.sext, align 1
+  br i1 %c, label %exit, label %loop
+
+exit:
+  ret i8 %v
+}
+
+; The load through %p.nneg executes only if %i >= 0, the store through %p.sext
+; executes on every iteration. Both the preheader load and the exit store must
+; use %p.sext.
+define i8 @guarded_load_unconditional_store(ptr %p, i32 %i, i1 %c) {
+; CHECK-LABEL: define i8 @guarded_load_unconditional_store(
+; CHECK-SAME: ptr [[P:%.*]], i32 [[I:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[I_NONNEG:%.*]] = icmp sgt i32 [[I]], -1
+; CHECK-NEXT:    [[I_SEXT:%.*]] = sext i32 [[I]] to i64
+; CHECK-NEXT:    [[P_SEXT:%.*]] = getelementptr i8, ptr [[P]], i64 [[I_SEXT]]
+; CHECK-NEXT:    [[I_ZEXT:%.*]] = zext nneg i32 [[I]] to i64
+; CHECK-NEXT:    [[P_NNEG:%.*]] = getelementptr i8, ptr [[P]], i64 [[I_ZEXT]]
+; CHECK-NEXT:    [[P_SEXT_PROMOTED:%.*]] = load i8, ptr [[P_SEXT]], align 1
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[V1:%.*]] = phi i8 [ 0, %[[LATCH:.*]] ], [ [[P_SEXT_PROMOTED]], %[[ENTRY]] ]
+; CHECK-NEXT:    br i1 [[I_NONNEG]], label %[[IF_THEN:.*]], label %[[LATCH]]
+; CHECK:       [[IF_THEN]]:
+; CHECK-NEXT:    br label %[[LATCH]]
+; CHECK:       [[LATCH]]:
+; CHECK-NEXT:    [[R:%.*]] = phi i8 [ [[V1]], %[[IF_THEN]] ], [ 0, %[[LOOP]] ]
+; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[R_LCSSA:%.*]] = phi i8 [ [[R]], %[[LATCH]] ]
+; CHECK-NEXT:    store i8 0, ptr [[P_SEXT]], align 1
+; CHECK-NEXT:    ret i8 [[R_LCSSA]]
+;
+entry:
+  %i.nonneg = icmp sgt i32 %i, -1
+  %i.sext = sext i32 %i to i64
+  %p.sext = getelementptr i8, ptr %p, i64 %i.sext
+  br label %loop
+
+loop:
+  br i1 %i.nonneg, label %if.then, label %latch
+
+if.then:
+  %i.zext = zext nneg i32 %i to i64
+  %p.nneg = getelementptr i8, ptr %p, i64 %i.zext
+  %v = load i8, ptr %p.nneg, align 1
+  br label %latch
+
+latch:
+  %r = phi i8 [ %v, %if.then ], [ 0, %loop ]
+  store i8 0, ptr %p.sext, align 1
+  br i1 %c, label %exit, label %loop
+
+exit:
+  ret i8 %r
+}
+
 !0 = !{!4, !4, i64 0}
 !1 = !{!"omnipotent char", !2}
 !2 = !{!"Simple C/C++ TBAA"}
