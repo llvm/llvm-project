@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -I%S %s -triple x86_64-apple-darwin10 -emit-llvm -fcxx-exceptions -fexceptions -o - | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -I%S %s -triple x86_64-apple-darwin10 -emit-llvm -fcxx-exceptions -fexceptions -fclangir -o - | FileCheck %s %}
 struct A { virtual void f(); };
 struct B : A { };
 
