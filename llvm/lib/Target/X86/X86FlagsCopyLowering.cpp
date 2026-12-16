@@ -194,11 +194,12 @@ static void addSuccessorsFrom(MachineBasicBlock &MBB,
 /// may still be entered along a path that skipped the test, or that brings
 /// other EFLAGS in around the copy. Merging those would need a PHI.
 ///
-/// This is a forward dataflow over \p MF. \p TestPos and \p CopyI put the
-/// copied EFLAGS in place, and any other def of EFLAGS replaces them. A block
-/// is entered with them only if every edge into it carries them, including an
-/// INLINEASM_BR's edge from the middle of its block. The entry block, EH pads,
-/// and the test block itself are entered from places that don't have them.
+/// This is a forward dataflow over \p MF. \p TestPos, \p CopyI, and any other
+/// copy from the register that \p CopyI copies put the copied EFLAGS in place,
+/// and any other def of EFLAGS replaces them. A block is entered with them only
+/// if every edge into it carries them, including an INLINEASM_BR's edge from
+/// the middle of its block. The entry block, EH pads, and the test block itself
+/// are entered from places that don't have them.
 static SmallPtrSet<MachineBasicBlock *, 16>
 findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
                              MachineBasicBlock::instr_iterator TestPos,
@@ -230,7 +231,12 @@ findBlocksEnteredWithoutCopy(MachineFunction &MF, MachineBasicBlock &TestMBB,
       if (&MBB == &TestMBB && MI.getIterator() == TestPos)
         HasCopy = true;
 
-      if (&MI == &CopyI)
+      // Another copy from the same saved register puts the same EFLAGS back,
+      // since the register has one def. The test is at that def or hoisted
+      // above it, so a path to any of these copies has made the condition
+      // registers too.
+      if (MI.isCopy() && MI.getOperand(0).getReg() == X86::EFLAGS &&
+          MI.getOperand(1).getReg() == CopyI.getOperand(1).getReg())
         HasCopy = true;
       else if (MI.modifiesRegister(X86::EFLAGS, &TRI))
         HasCopy = false;
