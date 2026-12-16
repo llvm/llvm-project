@@ -6438,9 +6438,14 @@ unsigned AMDGPUTargetLowering::computeNumSignBitsForTargetInstr(
   case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
     return 16;
   case AMDGPU::G_INTRINSIC:
-    return cast<GIntrinsic>(MI)->getIntrinsicID() == Intrinsic::amdgcn_mulhi_i24
-               ? 17
-               : 1;
+    switch (cast<GIntrinsic>(MI)->getIntrinsicID()) {
+    case Intrinsic::amdgcn_mulhi_i24:
+      return 17;
+    case Intrinsic::amdgcn_mulhi_u24:
+      return 16;
+    default:
+      return 1;
+    }
   case AMDGPU::G_AMDGPU_SMED3:
   case AMDGPU::G_AMDGPU_UMED3: {
     auto [Dst, Src0, Src1, Src2] = MI->getFirst4Regs();
