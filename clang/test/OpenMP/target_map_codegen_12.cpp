@@ -47,26 +47,26 @@ void implicit_maps_variable_length_array (int a){
   double vla[2][a];
 
 // CK13-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK13-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK13-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
 // CK13-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
-// CK13-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK13-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
 // CK13-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
-// CK13-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
+// CK13-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 16|i64 24}}
 // CK13-DAG: store ptr [[SS:%[^,]+]], ptr [[SARG]]
 
-// CK13-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK13-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK13-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK13-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK13-DAG: store i[[sz:64|32]] 2, ptr [[BP0]]
 // CK13-DAG: store i[[sz]] 2, ptr [[P0]]
 
-// CK13-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 1
-// CK13-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 1
+// CK13-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32 4|i64 8}}
+// CK13-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32 4|i64 8}}
 // CK13-DAG: store i[[sz]] [[VAL:%.+]], ptr [[BP1]]
 // CK13-DAG: store i[[sz]] [[VAL]], ptr [[P1]]
 
-// CK13-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 2
-// CK13-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 2
-// CK13-DAG: [[S2:%.+]] = getelementptr inbounds {{.+}}[[SS]], i32 0, i32 2
+// CK13-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32 8|i64 16}}
+// CK13-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32 8|i64 16}}
+// CK13-DAG: [[S2:%.+]] = getelementptr inbounds {{.+}}[[SS]], {{i32|i64}} 16
 // CK13-DAG: store ptr [[DECL:%.+]], ptr [[BP2]]
 // CK13-DAG: store ptr [[DECL]], ptr [[P2]]
 // CK13-DAG: store i64 [[VALS2:%.+]], ptr [[S2]],

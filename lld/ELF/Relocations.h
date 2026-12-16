@@ -143,7 +143,7 @@ void printLocation(ELFSyncStream &s, InputSectionBase &sec, const Symbol &sym,
 // Call reportUndefinedSymbols() after calling scanRelocations() to emit
 // the diagnostics.
 void scanRelocations(Ctx &ctx);
-template <class ELFT> void checkNoCrossRefs(Ctx &ctx);
+void checkNoCrossRefs(Ctx &ctx);
 void reportUndefinedSymbols(Ctx &);
 bool maybeReportUndefined(Ctx &, Undefined &sym, InputSectionBase &sec,
                           uint64_t offset);

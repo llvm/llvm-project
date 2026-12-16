@@ -3242,11 +3242,14 @@ bool Compiler<Emitter>::VisitObjCStringLiteral(const ObjCStringLiteral *E) {
 
 template <class Emitter>
 bool Compiler<Emitter>::VisitObjCEncodeExpr(const ObjCEncodeExpr *E) {
-  auto &A = Ctx.getASTContext();
+  if (!E->isGLValue())
+    return this->emitInvalid(E);
+
+  const ASTContext &ASTCtx = Ctx.getASTContext();
   std::string Str;
-  A.getObjCEncodingForType(E->getEncodedType(), Str);
+  ASTCtx.getObjCEncodingForType(E->getEncodedType(), Str);
   StringLiteral *SL =
-      StringLiteral::Create(A, Str, StringLiteralKind::Ordinary,
+      StringLiteral::Create(ASTCtx, Str, StringLiteralKind::Ordinary,
                             /*Pascal=*/false, E->getType(), E->getAtLoc());
   return this->delegate(SL);
 }
