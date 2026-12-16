@@ -211,11 +211,13 @@ public:
     return IndirectAccessFlags;
   }
 
+  /// The caller must hold getMutex().
   size_t getNumGlobalModules() const { return GlobalModules.size(); }
   void addGlobalModule(ze_module_handle_t Module) {
     std::lock_guard<std::mutex> Lock(Mutex);
     GlobalModules.push_back(Module);
   }
+  /// The caller must hold getMutex().
   ze_module_handle_t *getGlobalModulesArray() { return GlobalModules.data(); }
 
   L0ProgramTy *getProgramFromImage(MemoryBufferRef Image,

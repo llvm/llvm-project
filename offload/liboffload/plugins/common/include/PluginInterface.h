@@ -1174,6 +1174,7 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   virtual uint64_t getMaxDirectWriteSize() const { return 0; }
 
   /// Get the RPC server running on this device.
+  /// Null until an image that uses RPC is loaded.
   RPCServerTy *getRPCServer() const { return RPCServer; }
 
   /// The number of parallel RPC ports to use on the device. In general, this

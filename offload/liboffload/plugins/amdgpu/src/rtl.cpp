@@ -1705,8 +1705,10 @@ public:
 
     // If we are running an RPC server we want to wake up the server thread
     // whenever there is a kernel running and let it sleep otherwise.
-    if (Device.getRPCServer())
-      Device.Plugin.getRPCServer().Thread->notify();
+    // Read once: an image loaded during the launch may set the server.
+    RPCServerTy *RPCServer = Device.getRPCServer();
+    if (RPCServer)
+      RPCServer->Thread->notify();
 
     // Push the kernel with the output signal and an input signal (optional)
     if (auto Err = Queue->pushKernelLaunch(Kernel, KernelArgs, NumThreads,
@@ -1715,7 +1717,7 @@ public:
       return Err;
 
     // Register a callback to indicate when the kernel is complete.
-    if (Device.getRPCServer()) {
+    if (RPCServer) {
       if (auto Err = Slots[Curr].schedCallback(
               [](void *Data) -> llvm::Error {
                 GenericPluginTy &Plugin =
