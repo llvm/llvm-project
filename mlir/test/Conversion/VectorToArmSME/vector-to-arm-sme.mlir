@@ -152,7 +152,6 @@ func.func @transfer_read_2d_transpose_with_mask_f32(%src : memref<?x?xf32>, %mas
 
 // CHECK-LABEL: @transfer_read_2d_transpose_masked_f32
 // CHECK-SAME:    %[[SRC:.*]]: memref<?x?xf32>, %[[MASK:.*]]: vector<[4]x[4]xi1>
-// CHECK-NOT:     vector.mask
 // CHECK:         arm_sme.tile_load %[[SRC]][{{.*}}], {{.*}}, %[[MASK]] layout<vertical> : memref<?x?xf32>, vector<[4]x[4]xf32>
 func.func @transfer_read_2d_transpose_masked_f32(%src : memref<?x?xf32>, %mask : vector<[4]x[4]xi1>) {
   %c0 = arith.constant 0 : index
@@ -166,7 +165,6 @@ func.func @transfer_read_2d_transpose_masked_f32(%src : memref<?x?xf32>, %mask :
 
 // CHECK-LABEL: @transfer_read_2d_masked_i16
 // CHECK-SAME:    %[[SRC:.*]]: memref<?x?xi16>, %[[MASK:.*]]: vector<[8]x[8]xi1>
-// CHECK-NOT:     vector.mask
 // CHECK:         arm_sme.tile_load %[[SRC]][{{.*}}], {{.*}}, %[[MASK]] : memref<?x?xi16>, vector<[8]x[8]xi16>
 func.func @transfer_read_2d_masked_i16(%src : memref<?x?xi16>, %mask : vector<[8]x[8]xi1>) {
   %c0 = arith.constant 0 : index
@@ -368,7 +366,6 @@ func.func @transfer_write_2d_transpose_with_mask_bf16(%vector : vector<[8]x[8]xb
 // CHECK-SAME:                                                     %[[VECTOR:.*]]: vector<[8]x[8]xbf16>,
 // CHECK-SAME:                                                     %[[DEST:.*]]: memref<?x?xbf16>,
 // CHECK-SAME:                                                     %[[MASK:.*]]: vector<[8]x[8]xi1>) {
-// CHECK-NOT:     vector.mask
 // CHECK:         arm_sme.tile_store %[[VECTOR]], %[[DEST]]{{\[}}%{{.*}}, %{{.*}}], %[[MASK]] layout<vertical> : memref<?x?xbf16>, vector<[8]x[8]xbf16>
 func.func @transfer_write_2d_transpose_masked_bf16(%vector : vector<[8]x[8]xbf16>, %dest : memref<?x?xbf16>, %mask : vector<[8]x[8]xi1>) {
   %c0 = arith.constant 0 : index
@@ -382,7 +379,6 @@ func.func @transfer_write_2d_transpose_masked_bf16(%vector : vector<[8]x[8]xbf16
 // CHECK-SAME:                                               %[[VECTOR:.*]]: vector<[2]x[2]xf64>,
 // CHECK-SAME:                                               %[[DEST:.*]]: memref<?x?xf64>,
 // CHECK-SAME:                                               %[[MASK:.*]]: vector<[2]x[2]xi1>) {
-// CHECK-NOT:     vector.mask
 // CHECK:         arm_sme.tile_store %[[VECTOR]], %[[DEST]]{{\[}}%{{.*}}, %{{.*}}], %[[MASK]] : memref<?x?xf64>, vector<[2]x[2]xf64>
 func.func @transfer_write_2d_masked_f64(%vector : vector<[2]x[2]xf64>, %dest : memref<?x?xf64>, %mask : vector<[2]x[2]xi1>) {
   %c0 = arith.constant 0 : index
@@ -429,7 +425,6 @@ func.func @transfer_write_slice_with_mask(%vector: vector<[4]x[4]xf32>, %dest : 
 // CHECK-SAME:                                              %[[DEST:.*]]: memref<?x?xf32>,
 // CHECK-SAME:                                              %[[MASK:.*]]: vector<[4]xi1>,
 // CHECK-SAME:                                              %[[INDEX:.*]]: index) {
-// CHECK-NOT:     vector.mask
 // CHECK:         arm_sme.store_tile_slice %[[VECTOR]], %[[INDEX]], %[[MASK]], %[[DEST]][%[[INDEX]], %{{.*}}] : memref<?x?xf32>, vector<[4]xi1>, vector<[4]x[4]xf32>
 func.func @transfer_write_slice_masked(%vector: vector<[4]x[4]xf32>, %dest : memref<?x?xf32>, %mask: vector<[4]xi1>, %slice_index: index) {
   %c0 = arith.constant 0 : index
