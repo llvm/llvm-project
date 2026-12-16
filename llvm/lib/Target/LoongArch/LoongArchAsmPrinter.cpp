@@ -19,8 +19,10 @@
 #include "MCTargetDesc/LoongArchMCTargetDesc.h"
 #include "TargetInfo/LoongArchTargetInfo.h"
 #include "llvm/CodeGen/AsmPrinter.h"
+#include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/CodeGen/MachineModuleInfoImpls.h"
+#include "llvm/IR/Module.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCInstBuilder.h"
@@ -32,12 +34,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "loongarch-asm-printer"
 
-cl::opt<bool> LArchAnnotateTableJump(
-    "loongarch-annotate-tablejump", cl::Hidden,
-    cl::desc(
-        "Annotate table jump instruction to correlate it with the jump table."),
-    cl::init(false));
-
 // Simple pseudo-instructions have their lowering (with expansion to real
 // instructions) auto-generated.
 #include "LoongArchGenMCPseudoLowering.inc"
@@ -45,6 +41,15 @@ cl::opt<bool> LArchAnnotateTableJump(
 LoongArchTargetStreamer &LoongArchAsmPrinter::getTargetStreamer() const {
   return static_cast<LoongArchTargetStreamer &>(
       *OutStreamer->getTargetStreamer());
+}
+
+void LoongArchAsmPrinter::emitStartOfAsmFile(Module &M) {
+  StringRef ABIName = M.getTargetABIFromMD();
+  if (!ABIName.empty()) {
+    getTargetStreamer().setTargetABI(LoongArchABI::computeTargetABI(
+        M.getTargetTriple(), TM.getMCSubtargetInfo().getFeatureBits(),
+        ABIName));
+  }
 }
 
 void LoongArchAsmPrinter::emitInstruction(const MachineInstr *MI) {
@@ -94,7 +99,8 @@ bool LoongArchAsmPrinter::PrintAsmOperand(const MachineInstr *MI, unsigned OpNo,
       return true; // Unknown modifier.
     case 'z':      // Print $zero register if zero, regular printing otherwise.
       if (MO.isImm() && MO.getImm() == 0) {
-        OS << '$' << LoongArchInstPrinter::getRegisterName(LoongArch::R0);
+        OS << '$'
+           << LoongArchInstPrinter::getRegisterName(MCCLOpts, LoongArch::R0);
         return false;
       }
       break;
@@ -117,8 +123,9 @@ bool LoongArchAsmPrinter::PrintAsmOperand(const MachineInstr *MI, unsigned OpNo,
         return true;
       OS << '$'
          << LoongArchInstPrinter::getRegisterName(
+                MCCLOpts,
                 RegID - FirstReg +
-                (ExtraCode[0] == 'u' ? LoongArch::XR0 : LoongArch::VR0));
+                    (ExtraCode[0] == 'u' ? LoongArch::XR0 : LoongArch::VR0));
       return false;
     }
       // TODO: handle other extra codes if any.
@@ -130,7 +137,7 @@ bool LoongArchAsmPrinter::PrintAsmOperand(const MachineInstr *MI, unsigned OpNo,
     OS << MO.getImm();
     return false;
   case MachineOperand::MO_Register:
-    OS << '$' << LoongArchInstPrinter::getRegisterName(MO.getReg());
+    OS << '$' << LoongArchInstPrinter::getRegisterName(MCCLOpts, MO.getReg());
     return false;
   case MachineOperand::MO_GlobalAddress:
     PrintSymbolOperand(MO, OS);
@@ -157,14 +164,15 @@ bool LoongArchAsmPrinter::PrintAsmMemoryOperand(const MachineInstr *MI,
   if (!BaseMO.isReg())
     return true;
   // Print the base address register.
-  OS << "$" << LoongArchInstPrinter::getRegisterName(BaseMO.getReg());
+  OS << "$" << LoongArchInstPrinter::getRegisterName(MCCLOpts, BaseMO.getReg());
   // Print the offset operand.
   const MachineOperand &OffsetMO = MI->getOperand(OpNo + 1);
   MCOperand MCO;
   if (!lowerOperand(OffsetMO, MCO))
     return true;
   if (OffsetMO.isReg())
-    OS << ", $" << LoongArchInstPrinter::getRegisterName(OffsetMO.getReg());
+    OS << ", $"
+       << LoongArchInstPrinter::getRegisterName(MCCLOpts, OffsetMO.getReg());
   else if (OffsetMO.isImm())
     OS << ", " << OffsetMO.getImm();
   else if (OffsetMO.isGlobal() || OffsetMO.isBlockAddress() ||
@@ -265,7 +273,7 @@ void LoongArchAsmPrinter::emitSled(const MachineInstr &MI, SledKind Kind) {
 void LoongArchAsmPrinter::emitJumpTableInfo() {
   AsmPrinter::emitJumpTableInfo();
 
-  if (!LArchAnnotateTableJump)
+  if (!MF->getSubtarget<LoongArchSubtarget>().getCLOpts().annotate_tablejump)
     return;
 
   assert(TM.getTargetTriple().isOSBinFormatELF());
@@ -338,4 +346,34 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeLoongArchAsmPrinter() {
   RegisterAsmPrinter<LoongArchAsmPrinter> X(getTheLoongArch32Target());
   RegisterAsmPrinter<LoongArchAsmPrinter> Y(getTheLoongArch64Target());
+}
+
+PreservedAnalyses
+LoongArchAsmPrinterBeginPass::run(Module &M, ModuleAnalysisManager &MAM) {
+  LoongArchAsmPrinter &AsmPrinter = static_cast<LoongArchAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doInitialization(M);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses
+LoongArchAsmPrinterPass::run(MachineFunction &MF,
+                             MachineFunctionAnalysisManager &MFAM) {
+  LoongArchAsmPrinter &AsmPrinter = static_cast<LoongArchAsmPrinter &>(
+      MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
+          .getCachedResult<AsmPrinterAnalysis>(*MF.getFunction().getParent())
+          ->getPrinter());
+  setupMachineFunctionAsmPrinter(MFAM, MF, AsmPrinter);
+  AsmPrinter.runOnMachineFunction(MF);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses LoongArchAsmPrinterEndPass::run(Module &M,
+                                                  ModuleAnalysisManager &MAM) {
+  LoongArchAsmPrinter &AsmPrinter = static_cast<LoongArchAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doFinalization(M);
+  return PreservedAnalyses::all();
 }

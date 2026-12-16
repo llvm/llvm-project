@@ -4,8 +4,8 @@
 # due to early termination handling.
 
 # CHECK: Running analysis: MachineLoopAnalysis on early_term_in_loop
-# CHECK-NEXT: Running analysis: MachineDominatorTreeAnalysis on early_term_in_loop
 # CHECK-NEXT: Running pass: SILateBranchLoweringPass on early_term_in_loop
+# CHECK-NEXT: Running analysis: MachineDominatorTreeAnalysis on early_term_in_loop
 # CHECK-NEXT: Running pass: MachineLoopPrinterPass on early_term_in_loop
 # CHECK-NEXT: Machine loop info for machine function 'early_term_in_loop':
 # CHECK-NOT: Running analysis: MachineLoopAnalysis on early_term_in_loop
@@ -13,7 +13,6 @@
 
 ---
 name: early_term_in_loop
-tracksRegLiveness: true
 body: |
   bb.0:
     successors: %bb.1

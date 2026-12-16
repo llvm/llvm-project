@@ -8,12 +8,14 @@
 
 // UNSUPPORTED: c++03
 
+#include <cassert>
 #include <fstream>
 #include <vector>
 
 #include <benchmark/benchmark.h>
+#include "test_macros.h"
 
-static void bm_ofstream_write(benchmark::State& state) {
+static TEST_ALIGN_BENCHMARK void bm_ofstream_write(benchmark::State& state) {
   std::vector<char> buffer;
   buffer.resize(16384);
 
@@ -24,12 +26,15 @@ static void bm_ofstream_write(benchmark::State& state) {
 }
 BENCHMARK(bm_ofstream_write)->Name("std::ofstream::write(char*, size)");
 
-static void bm_ifstream_read(benchmark::State& state) {
+static TEST_ALIGN_BENCHMARK void bm_ifstream_read(benchmark::State& state) {
   std::vector<char> buffer;
   buffer.resize(16384);
 
-  std::ofstream gen_testfile("testfile");
-  gen_testfile.write(buffer.data(), buffer.size());
+  // Make sure the file is fully written to disk before we start benchmarking.
+  {
+    std::ofstream gen_testfile("testfile");
+    gen_testfile.write(buffer.data(), buffer.size());
+  }
 
   std::ifstream stream("testfile");
   assert(stream);

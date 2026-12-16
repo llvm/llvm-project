@@ -17,6 +17,7 @@
 #include "flang/Common/visit.h"
 #include "flang/Evaluate/characteristics.h"
 #include "flang/Evaluate/check-expression.h"
+#include "flang/Evaluate/tools.h"
 #include "flang/Parser/characters.h"
 #include "flang/Parser/message.h"
 #include "flang/Parser/parse-tree.h"
@@ -43,14 +44,154 @@ namespace Fortran::semantics {
 
 using namespace Fortran::semantics::omp;
 
+namespace {
+
+bool HasDefaultNone(const parser::OmpDirectiveSpecification &spec) {
+  using DataSharingAttribute = parser::OmpDefaultClause::DataSharingAttribute;
+  const parser::OmpClause *clause{
+      parser::omp::FindClause(spec, llvm::omp::Clause::OMPC_default)};
+  if (!clause) {
+    return false;
+  }
+  const auto &defaultClause{std::get<parser::OmpClause::Default>(clause->u)};
+  return defaultClause.v.v == DataSharingAttribute::None;
+}
+
+bool HasNestedPrivateDSA(const Symbol &symbol, const Scope &scope) {
+  if (symbol.owner() == scope || !scope.Contains(symbol.owner())) {
+    return false;
+  }
+  if (symbol.test(Symbol::Flag::OmpPreDetermined)) {
+    return true;
+  }
+  // Only PRIVATE on an enclosed construct avoids an implicit reference in the
+  // enclosing construct. Other explicit DSAs still require an outer DSA.
+  return symbol.test(Symbol::Flag::OmpExplicit) &&
+      symbol.test(Symbol::Flag::OmpPrivate);
+}
+
+class MetadirectiveDefaultNoneChecker {
+public:
+  MetadirectiveDefaultNoneChecker(SemanticsContext &context, const Scope &scope,
+      const SymbolSourceMap &explicitDSA, UnorderedSymbolSet &diagnosed)
+      : context_{context}, scope_{scope}, explicitDSA_{explicitDSA},
+        diagnosed_{diagnosed} {}
+
+  template <typename T> bool Pre(const T &) { return true; }
+  template <typename T> void Post(const T &) {}
+
+  bool Pre(const parser::DoConstruct &loop) {
+    for (const omp::LoopControl &control : omp::GetLoopControls(loop)) {
+      if (const Symbol *symbol{control.iv.symbol}) {
+        loopIndices_.insert(symbol->GetUltimate());
+      }
+    }
+    return true;
+  }
+
+  bool Pre(const parser::SpecificationPart &) {
+    ++declarativeNesting_;
+    return true;
+  }
+  void Post(const parser::SpecificationPart &) { --declarativeNesting_; }
+
+  bool Pre(const parser::DataStmt &) {
+    ++declarativeNesting_;
+    return true;
+  }
+  void Post(const parser::DataStmt &) { --declarativeNesting_; }
+
+  bool Pre(const parser::Expr &) {
+    ++expressionNesting_;
+    return true;
+  }
+  void Post(const parser::Expr &) { --expressionNesting_; }
+
+  bool Pre(const parser::Name &name) {
+    // A declarative name is not a reference, but a name in a specification
+    // expression can require an explicit DSA.
+    if ((declarativeNesting_ > 0 && expressionNesting_ == 0) || !name.symbol) {
+      return true;
+    }
+
+    const Symbol &symbol{*name.symbol};
+    const Symbol &ultimate{symbol.GetUltimate()};
+    // Variables declared inside the associated loop without static storage are
+    // predetermined private.
+    bool isNonStaticLocal{ultimate.owner() != scope_ &&
+        scope_.Contains(ultimate.owner()) && !semantics::IsSaved(ultimate) &&
+        !ultimate.test(Symbol::Flag::InCommonBlock)};
+    if (!omp::IsPrivatizable(ultimate) ||
+        ultimate.test(Symbol::Flag::OmpThreadprivate) ||
+        loopIndices_.count(ultimate) != 0 ||
+        HasNestedPrivateDSA(symbol, scope_) || isNonStaticLocal) {
+      return true;
+    }
+
+    const Symbol *requiredSymbol{&ultimate};
+    if (ultimate.test(Symbol::Flag::CrayPointee)) {
+      requiredSymbol = &semantics::GetCrayPointer(ultimate).GetUltimate();
+    }
+    if (explicitDSA_.count(&ultimate) != 0 ||
+        explicitDSA_.count(requiredSymbol) != 0 ||
+        !diagnosed_.insert(*requiredSymbol).second) {
+      return true;
+    }
+
+    if (ultimate.test(Symbol::Flag::CrayPointee)) {
+      context_.Say(name.source,
+          "The DEFAULT(NONE) clause requires that the Cray Pointer '%s' must be listed in a data-sharing attribute clause"_err_en_US,
+          requiredSymbol->name());
+    } else {
+      context_.Say(name.source,
+          "The DEFAULT(NONE) clause requires that '%s' must be listed in a data-sharing attribute clause"_err_en_US,
+          ultimate.name());
+    }
+    return true;
+  }
+
+private:
+  SemanticsContext &context_;
+  const Scope &scope_;
+  const SymbolSourceMap &explicitDSA_;
+  UnorderedSymbolSet &diagnosed_;
+  UnorderedSymbolSet loopIndices_;
+  int declarativeNesting_{0};
+  int expressionNesting_{0};
+};
+
+} // namespace
+
+void OmpStructureChecker::CheckDefaultNoneInAssociatedLoop(
+    const parser::OmpDirectiveSpecification &spec,
+    const parser::DoConstruct &rootLoop, UnorderedSymbolSet &diagnosed) {
+  if (!HasDefaultNone(spec)) {
+    return;
+  }
+
+  SymbolSourceMap explicitDSA;
+  llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
+  for (const parser::OmpClause &clause : spec.Clauses().v) {
+    if (llvm::omp::isDataSharingAttributeClause(clause.Id(), version)) {
+      if (const parser::OmpObjectList *objects{
+              parser::omp::GetOmpObjectList(clause)}) {
+        GetSymbolsInObjectList(*objects, explicitDSA);
+      }
+    }
+  }
+
+  const Scope &scope{context_.FindScope(*parser::GetSource(rootLoop))};
+  MetadirectiveDefaultNoneChecker checker{
+      context_, scope, explicitDSA, diagnosed};
+  parser::Walk(rootLoop, checker);
+}
+
 void OmpStructureChecker::Enter(const parser::OmpClause::When &x) {
-  OmpVerifyModifiers(
-      x.v, llvm::omp::OMPC_when, GetContext().clauseSource, context_);
   // Record this WHEN clause's context selector so the variant directive it
   // controls can be paired with it for static-applicability matching. A
   // well-formed WHEN clause has exactly one modifier, its context selector;
   // pair it only in that case, which also makes front() safe. Any other count
-  // is malformed and already diagnosed by OmpVerifyModifiers above.
+  // is malformed and already diagnosed by VerifyModifierSyntax.
   if (const auto &modifiers{std::get<0>(x.v.t)};
       modifiers && modifiers->size() == 1) {
     currentWhenSelector_ =
@@ -512,14 +653,14 @@ void OmpStructureChecker::CheckTraitDeviceNum(
 void OmpStructureChecker::CheckTraitRequires(
     const parser::OmpTraitSetSelector &traitSet,
     const parser::OmpTraitSelector &trait) {
-  unsigned version{context_.langOptions().OpenMPVersion};
+  llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
   auto &traitName{std::get<parser::OmpTraitSelectorName>(trait.t)};
   auto &properties{GetTraitPropertyList(trait)};
 
   for (const parser::OmpTraitProperty &property : properties) {
     auto clauseId{*GetClauseFromProperty(property)};
-    if (!llvm::omp::isAllowedClauseForDirective(
-            llvm::omp::OMPD_requires, clauseId, version)) {
+    if (!IsClauseAllowedOnDirective(
+            clauseId, llvm::omp::OMPD_requires, version, &context_)) {
       context_.Say(property.source,
           "%s trait requires a clause from the requirement clause set"_err_en_US,
           parser::ToUpperCaseLetters(traitName.ToString()));
@@ -537,14 +678,14 @@ void OmpStructureChecker::CheckTraitRequires(
 void OmpStructureChecker::CheckTraitSimd(
     const parser::OmpTraitSetSelector &traitSet,
     const parser::OmpTraitSelector &trait) {
-  unsigned version{context_.langOptions().OpenMPVersion};
+  llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
   auto &traitName{std::get<parser::OmpTraitSelectorName>(trait.t)};
   auto &properties{GetTraitPropertyList(trait)};
 
   for (const parser::OmpTraitProperty &property : properties) {
     auto clauseId{*GetClauseFromProperty(property)};
-    if (!llvm::omp::isAllowedClauseForDirective(
-            llvm::omp::OMPD_declare_simd, clauseId, version)) {
+    if (!IsClauseAllowedOnDirective(
+            clauseId, llvm::omp::OMPD_declare_simd, version, &context_)) {
       context_.Say(property.source,
           "%s trait requires a clause that is allowed on the %s directive"_err_en_US,
           parser::ToUpperCaseLetters(traitName.ToString()),
@@ -571,13 +712,16 @@ void OmpStructureChecker::Enter(const parser::OmpDirectiveSpecification &x) {
   }
 
   llvm::omp::Directive dirId{x.DirId()};
+  bool checkDefaultNoneInAssociatedLoop{
+      GetDirectiveNest(MetadirectiveNest) != 0};
   if (const parser::OpenMPConstruct *meta{GetCurrentConstruct()}) {
     if (parser::Unwrap<parser::OmpDelimitedMetadirectiveDirective>(meta->u)) {
-      unsigned version{context_.langOptions().OpenMPVersion};
+      checkDefaultNoneInAssociatedLoop = false;
+      llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
       switch (llvm::omp::getDirectiveAssociation(dirId)) {
       case llvm::omp::Association::Block:
       case llvm::omp::Association::LoopNest:
-      case llvm::omp::Association::LoopSeq:
+      case llvm::omp::Association::LoopSequence:
         break;
       default:
         if (dirId != llvm::omp::Directive::OMPD_nothing) {
@@ -596,7 +740,26 @@ void OmpStructureChecker::Enter(const parser::OmpDirectiveSpecification &x) {
   // Record each variant directive. A loop-associated one is later validated
   // against the loop nest that follows the metadirective.
   if (dirId != llvm::omp::Directive::OMPD_metadirective) {
-    metadirectiveLoopVariants_.push_back({currentWhenSelector_, &x});
+    if (InExecutionPart()) {
+      metadirectiveLoopVariants_.push_back(
+          {currentWhenSelector_, &x, checkDefaultNoneInAssociatedLoop});
+    }
+    // Metadirective is "pure", but its selected variant may not be.
+    // Check the variant independently only when metadirective is legal;
+    // otherwise, the outer metadirective check already reports the error.
+    if (GetDirectiveNest(MetadirectiveNest)) {
+      llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
+      if (version >= llvm::omp::getDirectivePureSince(
+                         llvm::omp::Directive::OMPD_metadirective)) {
+        CheckDirectiveInPureProcedure(x.DirName().source, dirId, x);
+      }
+      if (IsDoConcurrentLegal(version)) {
+        CheckDirectiveInDoConcurrent(x.DirName().source, dirId, x);
+      }
+    } else {
+      CheckDirectiveInPureProcedure(x.DirName().source, dirId, x);
+      CheckDirectiveInDoConcurrent(x.DirName().source, dirId, x);
+    }
   }
 }
 
@@ -610,14 +773,86 @@ void OmpStructureChecker::Enter(const parser::OmpMetadirectiveDirective &x) {
   EnterDirectiveNest(MetadirectiveNest);
 }
 
-void OmpStructureChecker::Leave(const parser::OmpMetadirectiveDirective &) {
+void OmpStructureChecker::Leave(const parser::OmpMetadirectiveDirective &x) {
+  llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
+  auto dirName = parser::omp::GetOmpDirectiveName(x);
+  parser::CharBlock hasExecutable, hasDeclarative;
+
+  for (const parser::OmpClause &clause : x.v.Clauses().v) {
+    auto *variant = GetDirectiveVariant(clause);
+    if (!variant) {
+      continue;
+    }
+    parser::OmpDirectiveName varName{variant->DirName()};
+    switch (llvm::omp::getDirectiveCategory(varName.v)) {
+    case llvm::omp::Category::Declarative:
+      if (hasDeclarative.empty()) {
+        hasDeclarative = varName.source;
+      }
+      break;
+    case llvm::omp::Category::Executable:
+      if (hasExecutable.empty()) {
+        hasExecutable = varName.source;
+      }
+      break;
+    default:
+      break;
+    }
+  }
+
+  if (!hasDeclarative.empty() && !hasExecutable.empty()) {
+    if (auto *msg = context_.Warn(common::UsageWarning::OpenMPUsage,
+            dirName.source,
+            "%s directives with both declarative and executable variants are not supported"_warn_en_US,
+            parser::omp::GetUpperName(dirName.v, version))) {
+      (*msg)
+          .Attach(hasDeclarative, "The declarative variant"_because_en_US)
+          .Attach(hasExecutable, "The executable variant"_because_en_US);
+    }
+  }
+  if (InSpecificationPart()) {
+    if (!hasExecutable.empty()) {
+      context_
+          .Say(dirName.source,
+              "A %s in the specification part cannot have executable variants"_err_en_US,
+              parser::omp::GetUpperName(dirName.v, version))
+          .Attach(hasExecutable, "The executable variant"_because_en_US);
+    } else {
+      // The declarative METADIRECTIVE look fine so far, do some checks on any
+      // embedded DECLARE_REDUCTIONs.
+      OmpVariantMatchContext matchContext{context_};
+      for (const parser::OmpClause &clause : x.v.Clauses().v) {
+        if (auto *variant = GetDirectiveVariant(clause)) {
+          if (MayVariantBeSelected(
+                  GetContextSelector(clause), context_, matchContext)) {
+            llvm::omp::Directive dirId{variant->DirId()};
+            if (dirId == llvm::omp::Directive::OMPD_declare_reduction) {
+              CheckDeclareReduction(*variant);
+            }
+          }
+        }
+      }
+      // Warn about declarative METADIRECTIVEs being ignored at the moment.
+      context_.Warn(common::UsageWarning::OpenMPUsage, dirName.source,
+          "The declarative form of the %s directive is not implemented yet and will be ignored"_warn_en_US,
+          parser::omp::GetUpperName(dirName.v, version));
+    }
+  } else if (InExecutionPart()) {
+    if (!hasDeclarative.empty()) {
+      context_
+          .Say(dirName.source,
+              "A %s in the execution part cannot have declarative variants"_err_en_US,
+              parser::omp::GetUpperName(dirName.v, version))
+          .Attach(hasDeclarative, "The declarative variant"_because_en_US);
+    }
+  }
+
   ExitDirectiveNest(MetadirectiveNest);
 }
 
 // Check a loop-associated metadirective's variants against the loop nest they
-// apply to. The nest is not attached to the directive in the parse tree. It is
-// the next executable construct, either a following sibling or the first
-// execution-part construct for a declarative metadirective.
+// apply to. The nest is not attached to the directive in the parse tree, it is
+// the next executable construct.
 void OmpStructureChecker::Enter(const parser::ExecutionPartConstruct &x) {
   if (metadirectiveLoopVariants_.empty()) {
     return;
@@ -636,10 +871,9 @@ void OmpStructureChecker::Enter(const parser::ExecutionPartConstruct &x) {
 
   // A loop nest follows. Take the pending variants off the worklist and
   // validate them against it.
-  std::vector<MetadirectiveLoopVariant> variants;
-  variants.swap(metadirectiveLoopVariants_);
+  std::vector<MetadirectiveLoopVariant> variants{TakeMetadirectiveVariants(0)};
 
-  unsigned version{context_.langOptions().OpenMPVersion};
+  llvm::omp::Version version{context_.langOptions().getOpenMPVersion()};
   LoopSequence sequence(x, version, /*allowAllLoops=*/true, &context_);
   const parser::DoConstruct &rootLoop{*parser::Unwrap<parser::DoConstruct>(x)};
   const auto &[haveSemantic, havePerfect]{sequence.depth()};
@@ -674,6 +908,7 @@ void OmpStructureChecker::Enter(const parser::ExecutionPartConstruct &x) {
 
   // Build the matching context once for the static-applicability gate below.
   OmpVariantMatchContext matchContext{context_};
+  UnorderedSymbolSet defaultNoneDiagnosed;
 
   for (const MetadirectiveLoopVariant &variant : variants) {
     const parser::OmpDirectiveSpecification *spec{variant.spec};
@@ -686,6 +921,12 @@ void OmpStructureChecker::Enter(const parser::ExecutionPartConstruct &x) {
     if (assoc == llvm::omp::Association::LoopNest) {
       if (!checkRootLoopCanonical(*spec, /*isSequence=*/false)) {
         continue;
+      }
+
+      // A standalone metadirective does not contain its associated loop in
+      // the parse tree, so name resolution cannot apply DEFAULT(NONE) to it.
+      if (variant.checkDefaultNoneInAssociatedLoop) {
+        CheckDefaultNoneInAssociatedLoop(*spec, rootLoop, defaultNoneDiagnosed);
       }
 
       auto [needDepth, needPerfect]{
@@ -707,10 +948,27 @@ void OmpStructureChecker::Enter(const parser::ExecutionPartConstruct &x) {
       } else {
         CheckRectangularNest(*spec, sequence);
       }
-    } else if (assoc == llvm::omp::Association::LoopSeq) {
+    } else if (assoc == llvm::omp::Association::LoopSequence) {
       (void)checkRootLoopCanonical(*spec, /*isSequence=*/true);
     }
   }
+}
+
+// Remove the pending variants from \p first onward and return them. A
+// construct inside a scope can consume variants recorded before the scope
+// started, such as the replacements of an enclosing BEGIN METADIRECTIVE, so
+// keep every scope start within the remaining variants.
+std::vector<OmpStructureChecker::MetadirectiveLoopVariant>
+OmpStructureChecker::TakeMetadirectiveVariants(std::size_t first) {
+  CHECK(first <= metadirectiveLoopVariants_.size());
+  auto begin{metadirectiveLoopVariants_.begin() + first};
+  std::vector<MetadirectiveLoopVariant> variants(
+      begin, metadirectiveLoopVariants_.end());
+  metadirectiveLoopVariants_.erase(begin, metadirectiveLoopVariants_.end());
+  for (std::size_t &start : metadirectiveVariantScopeStarts_) {
+    start = std::min(start, first);
+  }
+  return variants;
 }
 
 // Diagnose loop-associated metadirective variants that are not followed by a
@@ -719,15 +977,8 @@ void OmpStructureChecker::Enter(const parser::ExecutionPartConstruct &x) {
 // cannot be selected on this target are skipped.
 void OmpStructureChecker::CheckMetadirectiveVariantsWithoutLoop(
     std::size_t firstVariant) {
-  CHECK(firstVariant <= metadirectiveLoopVariants_.size());
-  std::vector<MetadirectiveLoopVariant> variants;
-  if (firstVariant == 0) {
-    variants.swap(metadirectiveLoopVariants_);
-  } else {
-    auto first{metadirectiveLoopVariants_.begin() + firstVariant};
-    variants.assign(first, metadirectiveLoopVariants_.end());
-    metadirectiveLoopVariants_.erase(first, metadirectiveLoopVariants_.end());
-  }
+  std::vector<MetadirectiveLoopVariant> variants{
+      TakeMetadirectiveVariants(firstVariant)};
 
   OmpVariantMatchContext matchContext{context_};
   const auto MsgShouldContainDoOr{
@@ -741,7 +992,7 @@ void OmpStructureChecker::CheckMetadirectiveVariantsWithoutLoop(
     if (assoc == llvm::omp::Association::LoopNest) {
       context_.Say(
           variant.spec->DirName().source, MsgShouldContainDoOr, "nest");
-    } else if (assoc == llvm::omp::Association::LoopSeq) {
+    } else if (assoc == llvm::omp::Association::LoopSequence) {
       context_.Say(
           variant.spec->DirName().source, MsgShouldContainDoOr, "sequence");
     }
@@ -1002,8 +1253,6 @@ void OmpStructureChecker::CheckOmpDeclareVariantDirective(
   const parser::traits::OmpContextSelectorSpecification *matchSelector{
       getMatchClauseContextSelector(spec)};
   if (!matchSelector) {
-    context_.Say(x.source,
-        "DECLARE_VARIANT directive requires a MATCH clause"_err_en_US);
     return;
   }
 

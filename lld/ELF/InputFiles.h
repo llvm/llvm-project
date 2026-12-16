@@ -19,6 +19,7 @@
 #include "llvm/Object/ELF.h"
 #include "llvm/Support/MemoryBufferRef.h"
 #include "llvm/Support/Threading.h"
+#include <atomic>
 
 namespace llvm {
 struct DILineInfo;
@@ -84,7 +85,6 @@ public:
     assert(fileKind == ObjKind || fileKind == BinaryKind);
     return sections;
   }
-  void cacheDecodedCrel(size_t i, InputSectionBase *s) { sections[i] = s; }
 
   // Returns object file symbols. It is a runtime error to call this
   // function on files of other types.
@@ -115,10 +115,6 @@ public:
   // Get filename to use for linker script processing.
   StringRef getNameForScript() const;
 
-  // Check if a non-common symbol should be extracted to override a common
-  // definition.
-  bool shouldExtractForCommon(StringRef name) const;
-
   // .got2 in the current file. This is used by PPC32 -fPIC/-fPIE to compute
   // offsets in PLT call stubs.
   InputSection *ppc32Got2 = nullptr;
@@ -139,6 +135,7 @@ public:
   ELFKind ekind = ELFNoneKind;
   uint8_t osabi = 0;
   uint8_t abiVersion = 0;
+  uint32_t eflags = 0;
 
   // True if this is a relocatable object file/bitcode file in an ar archive
   // or between --start-lib and --end-lib.
@@ -198,16 +195,31 @@ public:
                                      numSymbols - firstGlobal);
   }
 
-  template <typename ELFT> typename ELFT::ShdrRange getELFShdrs() const {
-    return typename ELFT::ShdrRange(
-        reinterpret_cast<const typename ELFT::Shdr *>(elfShdrs), numELFShdrs);
+  // Section headers and symbols in the ELF64LE layout. For a file of another
+  // kind, they are copies converted when the file is loaded.
+  ArrayRef<llvm::object::ELF64LE::Shdr> getELFShdrs() const {
+    return {elfShdrs, numELFShdrs};
   }
-  template <typename ELFT> typename ELFT::SymRange getELFSyms() const {
-    return typename ELFT::SymRange(
-        reinterpret_cast<const typename ELFT::Sym *>(elfSyms), numSymbols);
+  ArrayRef<llvm::object::ELF64LE::Sym> getELFSyms() const {
+    return {elfSyms, numSymbols};
   }
-  template <typename ELFT> typename ELFT::SymRange getGlobalELFSyms() const {
-    return getELFSyms<ELFT>().slice(firstGlobal);
+  ArrayRef<llvm::object::ELF64LE::Sym> getGlobalELFSyms() const {
+    return getELFSyms().slice(firstGlobal);
+  }
+
+  // The section headers and symbols in the file's own layout, for
+  // llvm::object::ELFFile<ELFT> calls, which validate in that layout.
+  template <typename ELFT> ArrayRef<typename ELFT::Shdr> getRawShdrs() const {
+    return {reinterpret_cast<const typename ELFT::Shdr *>(rawShdrs),
+            numELFShdrs};
+  }
+  template <typename ELFT>
+  const typename ELFT::Shdr &
+  getRawShdr(const llvm::object::ELF64LE::Shdr &sec) const {
+    return getRawShdrs<ELFT>()[&sec - elfShdrs];
+  }
+  template <typename ELFT> ArrayRef<typename ELFT::Sym> getRawSyms() const {
+    return {reinterpret_cast<const typename ELFT::Sym *>(rawSyms), numSymbols};
   }
 
   // Get cached DWARF information.
@@ -218,8 +230,10 @@ protected:
   template <typename ELFT> void init(InputFile::Kind k);
 
   StringRef stringTable;
-  const void *elfShdrs = nullptr;
-  const void *elfSyms = nullptr;
+  const llvm::object::ELF64LE::Shdr *elfShdrs = nullptr;
+  const llvm::object::ELF64LE::Sym *elfSyms = nullptr;
+  const void *rawShdrs = nullptr;
+  const void *rawSyms = nullptr;
   uint32_t numELFShdrs = 0;
   uint32_t firstGlobal = 0;
 
@@ -242,7 +256,13 @@ public:
 
 // .o file.
 template <class ELFT> class ObjFile : public ELFFileBase {
-  LLVM_ELF_IMPORT_TYPES_ELFT(ELFT)
+  using Elf_Shdr = llvm::object::ELF64LE::Shdr;
+  using Elf_Sym = llvm::object::ELF64LE::Sym;
+  using Elf_Word = typename ELFT::Word;
+
+  const typename ELFT::Shdr &raw(const Elf_Shdr &sec) const {
+    return getRawShdr<ELFT>(sec);
+  }
 
 public:
   static bool classof(const InputFile *f) { return f->kind() == ObjKind; }
@@ -259,6 +279,10 @@ public:
   void parse(bool ignoreComdats = false);
   void parseLazy();
 
+  // Intern global symbol names on a worker thread and then set `interned`.
+  void internSymbols();
+  std::atomic<bool> interned = false;
+
   StringRef getShtGroupSignature(ArrayRef<Elf_Shdr> sections,
                                  const Elf_Shdr &sec);
 
@@ -267,6 +291,9 @@ public:
 
   // Pointer to this input file's .llvm_addrsig section, if it has one.
   const Elf_Shdr *addrsigSec = nullptr;
+
+  // Embedded unoptimized dynamic debug input section.
+  std::unique_ptr<InputSection> dynDbgSec;
 
   // SHT_LLVM_CALL_GRAPH_PROFILE section index.
   uint32_t cgProfileSectionIndex = 0;
@@ -286,14 +313,15 @@ public:
 
   void initDwarf();
 
-  void initSectionsAndLocalSyms(bool ignoreComdats);
+  void initSectionsAndLocalSyms();
   void postParse();
   void importCmseSymbols();
 
 private:
-  void initializeSections(bool ignoreComdats,
-                          const llvm::object::ELFFile<ELFT> &obj);
+  void initializeSections(const llvm::object::ELFFile<ELFT> &obj);
+  Symbol *insertGlobal(size_t i);
   void initializeSymbols(const llvm::object::ELFFile<ELFT> &obj);
+  void initDynDbgSymbols();
   void initializeJustSymbols();
 
   InputSectionBase *getRelocTarget(uint32_t idx, uint32_t info);
@@ -389,6 +417,8 @@ std::unique_ptr<ELFFileBase> createObjFile(Ctx &, MemoryBufferRef mb,
 
 std::string replaceThinLTOSuffix(Ctx &, StringRef path);
 
+// Name of embedded unoptimized dynamic debug input/output section.
+constexpr StringRef dynDbgSecName = ".debug_llvm_dyndbg";
 } // namespace elf
 } // namespace lld
 

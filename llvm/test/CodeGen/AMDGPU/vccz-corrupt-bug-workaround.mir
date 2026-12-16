@@ -12,7 +12,6 @@
 # CHECK-NEXT: S_CBRANCH_VCCZ %bb.2, implicit killed $vcc
 
 name: vccz_corrupt_workaround
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $sgpr0_sgpr1
@@ -54,7 +53,6 @@ body: |
 # CHECK-NEXT: $vgpr0 = V_MOV_B32_e32
 
 name: vccz_corrupt_undef_vcc
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $sgpr0_sgpr1
@@ -102,6 +100,7 @@ body: |
 name: reload_vcc_from_vgpr
 body: |
   bb.0:
+    liveins: $vgpr0
     $vcc_lo = V_READLANE_B32 $vgpr0, 8, implicit-def $vcc
     $vcc_hi = V_READLANE_B32 $vgpr0, 9
     S_CBRANCH_VCCNZ %bb.1, implicit killed $vcc
@@ -124,6 +123,7 @@ body: |
 name: reload_vcc_from_mem
 body: |
   bb.0:
+    liveins: $sgpr4, $sgpr0_sgpr1_sgpr2_sgpr3
     $vgpr0 = BUFFER_LOAD_DWORD_OFFSET $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr4, 4, 0, 0, implicit $exec
     $vcc_lo = V_READFIRSTLANE_B32 killed $vgpr0, implicit $exec, implicit-def $vcc
     $vgpr0 = BUFFER_LOAD_DWORD_OFFSET $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr4, 8, 0, 0, implicit $exec
@@ -145,6 +145,7 @@ body: |
 name: inlineasm_def_vcc_lo
 body: |
   bb.0:
+    liveins: $vcc_hi
     INLINEASM &"; def vcc_lo", 1, 10, implicit-def $vcc_lo
     S_CBRANCH_VCCNZ %bb.1, implicit killed $vcc
   bb.1:
@@ -180,6 +181,7 @@ body: |
   bb.0:
     $vcc = S_MOV_B64 0
   bb.1:
+    liveins: $vcc
     S_CBRANCH_VCCZ %bb.2, implicit $vcc
   bb.2:
 
@@ -198,6 +200,7 @@ body: |
 name: load_wait_def_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_WAITCNT 127
     $vcc = S_MOV_B64 0
@@ -216,6 +219,7 @@ body: |
 name: load_wait_nop_def_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_WAITCNT 127
     S_NOP 0
@@ -235,6 +239,7 @@ body: |
 name: load_def_wait_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     $vcc = S_MOV_B64 0
     S_WAITCNT 127
@@ -253,6 +258,7 @@ body: |
 name: load_def_wait_nop_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     $vcc = S_MOV_B64 0
     S_WAITCNT 127
@@ -272,6 +278,7 @@ body: |
 name: load_def_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     $vcc = S_MOV_B64 0
     S_CBRANCH_VCCZ %bb.1, implicit $vcc
@@ -289,6 +296,7 @@ body: |
 name: def_load_wait_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $vcc = S_MOV_B64 0
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_WAITCNT 127
@@ -308,6 +316,7 @@ body: |
 name: def_load_wait_nop_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $vcc = S_MOV_B64 0
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_WAITCNT 127
@@ -327,6 +336,7 @@ body: |
 name: def_load_use
 body: |
   bb.0:
+    liveins: $sgpr0_sgpr1
     $vcc = S_MOV_B64 0
     $sgpr0 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
     S_CBRANCH_VCCZ %bb.1, implicit $vcc

@@ -16,6 +16,7 @@
 #include "flang/Optimizer/Dialect/FIRDialect.h"
 #include "flang/Optimizer/Dialect/FIROps.h"
 #include "flang/Optimizer/Support/DataLayout.h"
+#include "flang/Optimizer/Transforms/Passes.h"
 #include "flang/Runtime/CUDA/allocatable.h"
 #include "flang/Runtime/CUDA/common.h"
 #include "flang/Runtime/CUDA/descriptor.h"
@@ -29,10 +30,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CUFALLOCATIONCONVERSION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace fir;
 using namespace mlir;
@@ -40,13 +39,6 @@ using namespace Fortran::runtime;
 using namespace Fortran::runtime::cuda;
 
 namespace {
-
-template <typename OpTy>
-static bool isPinned(OpTy op) {
-  if (op.getDataAttr() && *op.getDataAttr() == cuf::DataAttribute::Pinned)
-    return true;
-  return false;
-}
 
 static inline unsigned getMemType(cuf::DataAttribute attr) {
   if (attr == cuf::DataAttribute::Device)
@@ -145,12 +137,36 @@ static mlir::LogicalResult convertOpToCall(OpTy op,
   return mlir::success();
 }
 
+static mlir::func::FuncOp getDescriptorAllocFunc(mlir::Location loc,
+                                                 fir::FirOpBuilder &builder,
+                                                 llvm::StringRef customName) {
+  using RuntimeEntry = mkRTKey(CUFAllocDescriptor);
+  llvm::StringRef name = customName.empty() ? RuntimeEntry::name : customName;
+  if (auto func = builder.getNamedFunction(name))
+    return func;
+  auto funTy = RuntimeEntry::getTypeModel()(builder.getContext());
+  return builder.createRuntimeFunction(loc, name, funTy);
+}
+
+static mlir::func::FuncOp getDescriptorFreeFunc(mlir::Location loc,
+                                                fir::FirOpBuilder &builder,
+                                                llvm::StringRef customName) {
+  using RuntimeEntry = mkRTKey(CUFFreeDescriptor);
+  llvm::StringRef name = customName.empty() ? RuntimeEntry::name : customName;
+  if (auto func = builder.getNamedFunction(name))
+    return func;
+  auto funTy = RuntimeEntry::getTypeModel()(builder.getContext());
+  return builder.createRuntimeFunction(loc, name, funTy);
+}
+
 struct CUFAllocOpConversion : public mlir::OpRewritePattern<cuf::AllocOp> {
   using OpRewritePattern::OpRewritePattern;
 
   CUFAllocOpConversion(mlir::MLIRContext *context, mlir::DataLayout *dl,
-                       const fir::LLVMTypeConverter *typeConverter)
-      : OpRewritePattern(context), dl{dl}, typeConverter{typeConverter} {}
+                       const fir::LLVMTypeConverter *typeConverter,
+                       llvm::StringRef descriptorAllocFunction)
+      : OpRewritePattern(context), dl{dl}, typeConverter{typeConverter},
+        descriptorAllocFunction{descriptorAllocFunction.str()} {}
 
   mlir::LogicalResult
   matchAndRewrite(cuf::AllocOp op,
@@ -179,21 +195,38 @@ struct CUFAllocOpConversion : public mlir::OpRewritePattern<cuf::AllocOp> {
       // Convert scalar and known size array allocations.
       mlir::Value bytes;
       fir::KindMapping kindMap{fir::getKindMapping(mod)};
+      // Size of a CHARACTER with a runtime length, which is the type
+      // parameter of the op.
+      auto genDynamicCharSize = [&](mlir::Type ty) -> mlir::Value {
+        auto charTy = mlir::cast<fir::CharacterType>(ty);
+        assert(!op.getTypeparams().empty() && "expect a length parameter");
+        mlir::Type idxTy = builder.getIndexType();
+        mlir::Value len =
+            builder.createConvert(loc, idxTy, op.getTypeparams()[0]);
+        mlir::Value charSize = builder.createIntegerConstant(
+            loc, idxTy, kindMap.getCharacterBitsize(charTy.getFKind()) / 8);
+        return mlir::arith::MulIOp::create(rewriter, loc, len, charSize);
+      };
       if (fir::isa_trivial(op.getInType())) {
         int width = cuf::computeElementByteSize(loc, op.getInType(), kindMap);
         bytes =
             builder.createIntegerConstant(loc, builder.getIndexType(), width);
       } else if (auto seqTy = mlir::dyn_cast_or_null<fir::SequenceType>(
                      op.getInType())) {
-        std::size_t size = 0;
-        if (fir::isa_derived(seqTy.getEleTy())) {
-          mlir::Type structTy = typeConverter->convertType(seqTy.getEleTy());
-          size = dl->getTypeSizeInBits(structTy) / 8;
+        mlir::Value width;
+        if (fir::characterWithDynamicLen(seqTy.getEleTy())) {
+          width = genDynamicCharSize(seqTy.getEleTy());
         } else {
-          size = cuf::computeElementByteSize(loc, seqTy.getEleTy(), kindMap);
+          std::size_t size = 0;
+          if (fir::isa_derived(seqTy.getEleTy())) {
+            mlir::Type structTy = typeConverter->convertType(seqTy.getEleTy());
+            size = dl->getTypeSizeInBits(structTy) / 8;
+          } else {
+            size = cuf::computeElementByteSize(loc, seqTy.getEleTy(), kindMap);
+          }
+          width =
+              builder.createIntegerConstant(loc, builder.getIndexType(), size);
         }
-        mlir::Value width =
-            builder.createIntegerConstant(loc, builder.getIndexType(), size);
         mlir::Value nbElem;
         if (fir::sequenceWithNonConstantShape(seqTy)) {
           assert(!op.getShape().empty() && "expect shape with dynamic arrays");
@@ -223,6 +256,8 @@ struct CUFAllocOpConversion : public mlir::OpRewritePattern<cuf::AllocOp> {
         std::size_t structSize = dl->getTypeSizeInBits(structTy) / 8;
         bytes = builder.createIntegerConstant(loc, builder.getIndexType(),
                                               structSize);
+      } else if (fir::characterWithDynamicLen(op.getInType())) {
+        bytes = genDynamicCharSize(op.getInType());
       } else if (fir::isa_char(op.getInType())) {
         mlir::Type charTy = typeConverter->convertType(op.getInType());
         std::size_t charSize = dl->getTypeSizeInBits(charTy) / 8;
@@ -251,7 +286,7 @@ struct CUFAllocOpConversion : public mlir::OpRewritePattern<cuf::AllocOp> {
     // Convert descriptor allocations to function call.
     auto boxTy = mlir::dyn_cast_or_null<fir::BaseBoxType>(op.getInType());
     mlir::func::FuncOp func =
-        fir::runtime::getRuntimeFunc<mkRTKey(CUFAllocDescriptor)>(loc, builder);
+        getDescriptorAllocFunc(loc, builder, descriptorAllocFunction);
     auto fTy = func.getFunctionType();
     mlir::Value sourceLine =
         fir::factory::locationToLineNo(builder, loc, fTy.getInput(2));
@@ -274,10 +309,16 @@ struct CUFAllocOpConversion : public mlir::OpRewritePattern<cuf::AllocOp> {
 private:
   mlir::DataLayout *dl;
   const fir::LLVMTypeConverter *typeConverter;
+  const std::string descriptorAllocFunction;
 };
 
 struct CUFFreeOpConversion : public mlir::OpRewritePattern<cuf::FreeOp> {
   using OpRewritePattern::OpRewritePattern;
+
+  CUFFreeOpConversion(mlir::MLIRContext *context,
+                      llvm::StringRef descriptorFreeFunction)
+      : OpRewritePattern(context),
+        descriptorFreeFunction{descriptorFreeFunction.str()} {}
 
   mlir::LogicalResult
   matchAndRewrite(cuf::FreeOp op,
@@ -313,7 +354,7 @@ struct CUFFreeOpConversion : public mlir::OpRewritePattern<cuf::FreeOp> {
 
     // Convert cuf.free on descriptors.
     mlir::func::FuncOp func =
-        fir::runtime::getRuntimeFunc<mkRTKey(CUFFreeDescriptor)>(loc, builder);
+        getDescriptorFreeFunc(loc, builder, descriptorFreeFunction);
     auto fTy = func.getFunctionType();
     mlir::Value sourceLine =
         fir::factory::locationToLineNo(builder, loc, fTy.getInput(2));
@@ -324,6 +365,9 @@ struct CUFFreeOpConversion : public mlir::OpRewritePattern<cuf::FreeOp> {
     rewriter.eraseOp(op);
     return mlir::success();
   }
+
+private:
+  const std::string descriptorFreeFunction;
 };
 
 struct CUFAllocateOpConversion
@@ -421,6 +465,8 @@ struct CUFDeallocateOpConversion
 class CUFAllocationConversion
     : public fir::impl::CUFAllocationConversionBase<CUFAllocationConversion> {
 public:
+  using CUFAllocationConversionBase::CUFAllocationConversionBase;
+
   void runOnOperation() override {
     auto *ctx = &getContext();
     mlir::RewritePatternSet patterns(ctx);
@@ -439,8 +485,9 @@ public:
     target.addLegalDialect<fir::FIROpsDialect, mlir::arith::ArithDialect,
                            mlir::gpu::GPUDialect>();
     target.addLegalOp<cuf::StreamCastOp>();
-    cuf::populateCUFAllocationConversionPatterns(typeConverter, *dl, symtab,
-                                                 patterns);
+    cuf::populateCUFAllocationConversionPatterns(
+        typeConverter, *dl, symtab, patterns, descriptorAllocFunction,
+        descriptorFreeFunction);
     if (mlir::failed(mlir::applyPartialConversion(getOperation(), target,
                                                   std::move(patterns)))) {
       mlir::emitError(mlir::UnknownLoc::get(ctx),
@@ -454,8 +501,13 @@ public:
 
 void cuf::populateCUFAllocationConversionPatterns(
     const fir::LLVMTypeConverter &converter, mlir::DataLayout &dl,
-    const mlir::SymbolTable &symtab, mlir::RewritePatternSet &patterns) {
-  patterns.insert<CUFAllocOpConversion>(patterns.getContext(), &dl, &converter);
-  patterns.insert<CUFFreeOpConversion, CUFAllocateOpConversion,
-                  CUFDeallocateOpConversion>(patterns.getContext());
+    const mlir::SymbolTable &symtab, mlir::RewritePatternSet &patterns,
+    llvm::StringRef descriptorAllocFunction,
+    llvm::StringRef descriptorFreeFunction) {
+  patterns.insert<CUFAllocOpConversion>(patterns.getContext(), &dl, &converter,
+                                        descriptorAllocFunction);
+  patterns.insert<CUFFreeOpConversion>(patterns.getContext(),
+                                       descriptorFreeFunction);
+  patterns.insert<CUFAllocateOpConversion, CUFDeallocateOpConversion>(
+      patterns.getContext());
 }

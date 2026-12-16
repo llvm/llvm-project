@@ -10,10 +10,13 @@
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/OpenACC/Analysis/OpenACCSupport.h"
+#include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsCG.h"
+#include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "llvm/Support/MathExtras.h"
 
 namespace mlir {
 namespace acc {
@@ -28,16 +31,16 @@ getTypeSizeAndAlignmentHelper(Type ty, ModuleOp module, const DataLayout &dl,
 
 std::optional<TypeSizeAndAlignment>
 getTypeSizeAndAlignment(Type ty, ModuleOp module, const DataLayout &dl,
-                        OpenACCSupport *support) {
+                        OpenACCSupport *support, Value var) {
   if (ty.isIntOrIndexOrFloat() ||
       isa<ComplexType, VectorType, DataLayoutTypeInterface>(ty))
     return TypeSizeAndAlignment{
         dl.getTypeSize(ty),
         llvm::TypeSize::getFixed(dl.getTypeABIAlignment(ty))};
 
-  // Product of element size and static dimensions; no inter-element padding or
-  // array alignment rules are applied. This is acceptable as per API
-  // documentation.
+  // Product of the element's allocation stride and static dimensions. Each
+  // element is padded to its alignment, as elements of an array are in memory,
+  // so the stride is the element size rounded up to its alignment.
   if (auto memrefTy = dyn_cast<MemRefType>(ty)) {
     if (!memrefTy.hasStaticShape())
       return std::nullopt;
@@ -45,8 +48,10 @@ getTypeSizeAndAlignment(Type ty, ModuleOp module, const DataLayout &dl,
         memrefTy.getElementType(), module, dl, support);
     if (!elemSizeAndAlignment)
       return std::nullopt;
-    int64_t totalSize = elemSizeAndAlignment->first.getFixedValue();
     int64_t alignment = elemSizeAndAlignment->second.getFixedValue();
+    int64_t stride =
+        llvm::alignTo(elemSizeAndAlignment->first.getFixedValue(), alignment);
+    int64_t totalSize = stride;
     for (int64_t dim : memrefTy.getShape())
       totalSize *= dim;
     return TypeSizeAndAlignment{llvm::TypeSize::getFixed(totalSize),
@@ -77,15 +82,47 @@ getTypeSizeAndAlignment(Type ty, ModuleOp module, const DataLayout &dl,
     return getTypeSizeAndAlignmentHelper(
         LLVM::LLVMPointerType::get(ty.getContext()), module, dl, support);
 
+  // Mapped-object size for MappableType when a value is available.
+  if (var) {
+    if (auto mappableTy = dyn_cast<MappableType>(ty)) {
+      std::optional<llvm::TypeSize> size =
+          mappableTy.getSizeInBytes(var, /*accBounds=*/{}, dl);
+      if (!size || size->isScalable())
+        return std::nullopt;
+      llvm::TypeSize alignment = llvm::TypeSize::getFixed(1);
+      if (ty.isIntOrIndexOrFloat() || isa<DataLayoutTypeInterface>(ty))
+        alignment = llvm::TypeSize::getFixed(dl.getTypeABIAlignment(ty));
+      return TypeSizeAndAlignment{*size, alignment};
+    }
+  }
+
   return std::nullopt;
 }
 
 std::optional<TypeSizeAndAlignment>
-getTypeSizeAndAlignment(Type ty, ModuleOp module, OpenACCSupport *support) {
+getTypeSizeAndAlignment(Type ty, ModuleOp module, OpenACCSupport *support,
+                        Value var) {
   std::optional<DataLayout> dl = getDataLayout(module);
   if (!dl)
     return std::nullopt;
-  return getTypeSizeAndAlignment(ty, module, *dl, support);
+  return getTypeSizeAndAlignment(ty, module, *dl, support, var);
+}
+
+Value castPointerLikeTypeIfNeeded(OpBuilder &builder, Location loc, Value value,
+                                  Type resultType) {
+  if (value.getType() == resultType)
+    return value;
+  if (PointerLikeType ptrLike = dyn_cast<PointerLikeType>(value.getType())) {
+    if (Value casted = ptrLike.genCast(builder, loc, value, resultType))
+      return casted;
+  }
+  if (PointerLikeType ptrLike = dyn_cast<PointerLikeType>(resultType)) {
+    if (Value casted = ptrLike.genCast(builder, loc, value, resultType))
+      return casted;
+  }
+  emitError(loc) << "unsupported pointer-like type cast from "
+                 << value.getType() << " to " << resultType;
+  return value;
 }
 
 } // namespace acc

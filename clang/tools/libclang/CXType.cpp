@@ -154,11 +154,11 @@ CXType cxtype::MakeCXType(QualType T, CXTranslationUnit TU) {
     ASTContext &Ctx = cxtu::getASTUnit(TU)->getASTContext();
     if (Ctx.getLangOpts().ObjC) {
       QualType UnqualT = T.getUnqualifiedType();
-      if (Ctx.isObjCIdType(UnqualT))
+      if (Ctx.isObjCIdTypedef(UnqualT))
         TK = CXType_ObjCId;
-      else if (Ctx.isObjCClassType(UnqualT))
+      else if (Ctx.isObjCClassTypedef(UnqualT))
         TK = CXType_ObjCClass;
-      else if (Ctx.isObjCSelType(UnqualT))
+      else if (Ctx.isObjCSelTypedef(UnqualT))
         TK = CXType_ObjCSel;
     }
 
@@ -730,7 +730,6 @@ CXCallingConv clang_getFunctionTypeCallingConv(CXType X) {
       TCALLINGCONV(RISCVVLSCall_16384);
       TCALLINGCONV(RISCVVLSCall_32768);
       TCALLINGCONV(RISCVVLSCall_65536);
-    case CC_SpirFunction: return CXCallingConv_Unexposed;
     case CC_DeviceKernel:
       return CXCallingConv_Unexposed;
       break;

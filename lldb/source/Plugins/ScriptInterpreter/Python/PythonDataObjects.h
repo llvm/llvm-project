@@ -65,17 +65,43 @@ class PythonDictionary;
 class PythonInteger;
 class PythonException;
 
+constexpr int64_t kMainInterpreterID = 0;
+
+/// Holds the GIL and keeps a Python interpreter current on the calling thread
+/// until it is destroyed.
 class GIL {
 public:
-  GIL() {
-    m_state = PyGILState_Ensure();
-    assert(!PyErr_Occurred());
-  }
-  ~GIL() { PyGILState_Release(m_state); }
+  /// Selects the sub-interpreter with this ID. kMainInterpreterID selects the
+  /// main interpreter if EnableSubInterpreters succeeded, and otherwise leaves
+  /// the choice to PyGILState_Ensure.
+  explicit GIL(int64_t id = kMainInterpreterID);
+  ~GIL();
 
-protected:
-  PyGILState_STATE m_state;
+  GIL(const GIL &) = delete;
+  GIL &operator=(const GIL &) = delete;
+
+private:
+  PyGILState_STATE m_state = PyGILState_UNLOCKED;
+  /// The thread state created when PyGILState_Ensure would not have chosen the
+  /// selected interpreter. It is null otherwise.
+  PyThreadState *m_thread_state = nullptr;
+  PyThreadState *m_previous_thread_state = nullptr;
 };
+
+/// Enables sub-interpreters if the Python runtime can isolate them and
+/// returns true if it did. The caller must hold the GIL of the main
+/// interpreter.
+bool EnableSubInterpreters();
+
+/// Creates a sub-interpreter and returns its ID, after EnableSubInterpreters
+/// succeeded. The caller must hold the GIL and stays in its current
+/// interpreter.
+llvm::Expected<int64_t> CreateSubInterpreter();
+
+/// Returns the ID of the interpreter that is current on the calling thread, or
+/// kMainInterpreterID for the main interpreter and any other that
+/// CreateSubInterpreter did not create. The caller must hold the GIL.
+int64_t GetCurrentSubInterpreter();
 
 enum class PyObjectType {
   Unknown,
@@ -615,6 +641,15 @@ public:
 
   llvm::Expected<ArgInfo> GetArgInfo() const;
 
+  // Always derives ArgInfo via a Python-level inspect.signature() call,
+  // regardless of whether the callable's argument count/varargs bit could
+  // have been read directly off its data attributes. GetArgInfo() prefers
+  // the cheaper attribute-based path and only falls back to this for
+  // callables it can't introspect that way (e.g. builtins); exposed
+  // separately so that fallback behavior can be tested directly.
+  static llvm::Expected<ArgInfo>
+  GetArgInfoFromInspectSignature(const PythonCallable &callable);
+
   PythonObject operator()();
 
   PythonObject operator()(std::initializer_list<PyObject *> args);
@@ -634,6 +669,9 @@ public:
   PythonFile() : TypedPythonObject() {} // MSVC requires this for some reason
 
   static bool Check(PyObject *py_obj);
+
+  static int TranslateFdToPython(int our_fd);
+  static int TranslateFdFromPython(int their_fd);
 
   static llvm::Expected<PythonFile> FromFile(File &file,
                                              const char *mode = nullptr);
@@ -729,6 +767,9 @@ llvm::Expected<PythonObject> runStringMultiLine(const llvm::Twine &string,
 class PythonScript {
   const char *script;
   PythonCallable function;
+  /// The interpreter that compiled the function. A function is only called in
+  /// its own interpreter.
+  int64_t interpreter = kMainInterpreterID;
 
   llvm::Error Init();
 
@@ -749,9 +790,16 @@ public:
 
   // Take ownership of the object we received.
   StructuredPythonObject(PythonObject obj)
-      : StructuredData::Generic(obj.release()) {}
+      : StructuredData::Generic(obj.release()),
+        m_interpreter(GetCurrentSubInterpreter()) {}
 
   ~StructuredPythonObject() override {
+    // The object can outlive Python when both go down at process exit.
+    if (!GetValue() || !Py_IsInitialized())
+      return;
+    // Any thread may drop the last reference, but the object has to be
+    // released in its own interpreter.
+    GIL gil(m_interpreter);
     // Hand ownership back to a (temporary) PythonObject instance and let it
     // take care of releasing it.
     PythonObject(PyRefType::Owned, static_cast<PyObject *>(GetValue()));
@@ -765,6 +813,8 @@ private:
   StructuredPythonObject(const StructuredPythonObject &) = delete;
   const StructuredPythonObject &
   operator=(const StructuredPythonObject &) = delete;
+
+  int64_t m_interpreter = kMainInterpreterID;
 };
 
 PyObject *RunString(const char *str, int start, PyObject *globals,

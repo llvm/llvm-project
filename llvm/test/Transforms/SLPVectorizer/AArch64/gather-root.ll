@@ -15,10 +15,9 @@ define void @PR28330(i32 %n) {
 ; DEFAULT-NEXT:    [[TMP1:%.*]] = icmp eq <8 x i8> [[TMP0]], zeroinitializer
 ; DEFAULT-NEXT:    br label [[FOR_BODY:%.*]]
 ; DEFAULT:       for.body:
-; DEFAULT-NEXT:    [[P17:%.*]] = phi i32 [ [[OP_RDX:%.*]], [[FOR_BODY]] ], [ 0, [[ENTRY:%.*]] ]
+; DEFAULT-NEXT:    [[SLPRDX_ACC:%.*]] = phi <8 x i32> [ zeroinitializer, [[ENTRY:%.*]] ], [ [[SLPRDX_ACC1:%.*]], [[FOR_BODY]] ]
 ; DEFAULT-NEXT:    [[TMP2:%.*]] = select <8 x i1> [[TMP1]], <8 x i32> splat (i32 -720), <8 x i32> splat (i32 -80)
-; DEFAULT-NEXT:    [[TMP3:%.*]] = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> [[TMP2]])
-; DEFAULT-NEXT:    [[OP_RDX]] = add i32 [[TMP3]], [[P17]]
+; DEFAULT-NEXT:    [[SLPRDX_ACC1]] = add <8 x i32> [[SLPRDX_ACC]], [[TMP2]]
 ; DEFAULT-NEXT:    br label [[FOR_BODY]]
 ;
 ; GATHER-LABEL: @PR28330(
@@ -27,10 +26,9 @@ define void @PR28330(i32 %n) {
 ; GATHER-NEXT:    [[TMP1:%.*]] = icmp eq <8 x i8> [[TMP0]], zeroinitializer
 ; GATHER-NEXT:    br label [[FOR_BODY:%.*]]
 ; GATHER:       for.body:
-; GATHER-NEXT:    [[P17:%.*]] = phi i32 [ [[OP_RDX:%.*]], [[FOR_BODY]] ], [ 0, [[ENTRY:%.*]] ]
+; GATHER-NEXT:    [[SLPRDX_ACC:%.*]] = phi <8 x i32> [ zeroinitializer, [[ENTRY:%.*]] ], [ [[SLPRDX_ACC1:%.*]], [[FOR_BODY]] ]
 ; GATHER-NEXT:    [[TMP2:%.*]] = select <8 x i1> [[TMP1]], <8 x i32> splat (i32 -720), <8 x i32> splat (i32 -80)
-; GATHER-NEXT:    [[TMP3:%.*]] = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> [[TMP2]])
-; GATHER-NEXT:    [[OP_RDX]] = add i32 [[TMP3]], [[P17]]
+; GATHER-NEXT:    [[SLPRDX_ACC1]] = add <8 x i32> [[SLPRDX_ACC]], [[TMP2]]
 ; GATHER-NEXT:    br label [[FOR_BODY]]
 ;
 ; MAX-COST-LABEL: @PR28330(
@@ -39,10 +37,9 @@ define void @PR28330(i32 %n) {
 ; MAX-COST-NEXT:    [[TMP1:%.*]] = icmp eq <8 x i8> [[TMP0]], zeroinitializer
 ; MAX-COST-NEXT:    br label [[FOR_BODY:%.*]]
 ; MAX-COST:       for.body:
-; MAX-COST-NEXT:    [[P17:%.*]] = phi i32 [ [[OP_RDX:%.*]], [[FOR_BODY]] ], [ 0, [[ENTRY:%.*]] ]
+; MAX-COST-NEXT:    [[SLPRDX_ACC:%.*]] = phi <8 x i32> [ zeroinitializer, [[ENTRY:%.*]] ], [ [[SLPRDX_ACC1:%.*]], [[FOR_BODY]] ]
 ; MAX-COST-NEXT:    [[TMP2:%.*]] = select <8 x i1> [[TMP1]], <8 x i32> splat (i32 -720), <8 x i32> splat (i32 -80)
-; MAX-COST-NEXT:    [[TMP3:%.*]] = call i32 @llvm.vector.reduce.add.v8i32(<8 x i32> [[TMP2]])
-; MAX-COST-NEXT:    [[OP_RDX]] = add i32 [[TMP3]], [[P17]]
+; MAX-COST-NEXT:    [[SLPRDX_ACC1]] = add <8 x i32> [[SLPRDX_ACC]], [[TMP2]]
 ; MAX-COST-NEXT:    br label [[FOR_BODY]]
 ;
 entry:
@@ -160,4 +157,65 @@ for.body:
   %p33 = select i1 %p15, i32 -720, i32 -80
   %p34 = add i32 %p32, %p33
   br label %for.body
+}
+
+define i32 @gather_or_like_select(i32 noundef %idx, i32 %y, i1 %b0, i1 %b1) {
+; DEFAULT-LABEL: @gather_or_like_select(
+; DEFAULT-NEXT:  entry:
+; DEFAULT-NEXT:    [[C0:%.*]] = icmp eq i32 [[IDX:%.*]], 0
+; DEFAULT-NEXT:    [[C1:%.*]] = icmp eq i32 [[IDX]], 1
+; DEFAULT-NEXT:    [[S1:%.*]] = select i1 [[C1]], i32 [[Y:%.*]], i32 0
+; DEFAULT-NEXT:    [[S0:%.*]] = select i1 [[C0]], i32 1, i32 [[S1]]
+; DEFAULT-NEXT:    [[T0:%.*]] = select i1 [[B0:%.*]], i32 0, i32 5
+; DEFAULT-NEXT:    [[T1:%.*]] = select i1 [[B1:%.*]], i32 0, i32 6
+; DEFAULT-NEXT:    [[PAIR:%.*]] = or i32 [[T0]], [[T1]]
+; DEFAULT-NEXT:    [[R:%.*]] = or i32 [[PAIR]], [[S0]]
+; DEFAULT-NEXT:    ret i32 [[R]]
+;
+; GATHER-LABEL: @gather_or_like_select(
+; GATHER-NEXT:  entry:
+; GATHER-NEXT:    [[TMP0:%.*]] = insertelement <2 x i32> poison, i32 [[IDX:%.*]], i64 0
+; GATHER-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i32> [[TMP0]], <2 x i32> poison, <2 x i32> zeroinitializer
+; GATHER-NEXT:    [[TMP2:%.*]] = icmp eq <2 x i32> [[TMP1]], <i32 1, i32 0>
+; GATHER-NEXT:    [[TMP3:%.*]] = extractelement <2 x i1> [[TMP2]], i64 0
+; GATHER-NEXT:    [[S1:%.*]] = select i1 [[TMP3]], i32 [[Y:%.*]], i32 0
+; GATHER-NEXT:    [[TMP4:%.*]] = extractelement <2 x i1> [[TMP2]], i64 1
+; GATHER-NEXT:    [[S0:%.*]] = select i1 [[TMP4]], i32 1, i32 [[S1]]
+; GATHER-NEXT:    [[TMP5:%.*]] = insertelement <2 x i1> poison, i1 [[B0:%.*]], i64 0
+; GATHER-NEXT:    [[TMP6:%.*]] = insertelement <2 x i1> [[TMP5]], i1 [[B1:%.*]], i64 1
+; GATHER-NEXT:    [[TMP7:%.*]] = select <2 x i1> [[TMP6]], <2 x i32> zeroinitializer, <2 x i32> <i32 5, i32 6>
+; GATHER-NEXT:    [[TMP8:%.*]] = extractelement <2 x i32> [[TMP7]], i64 0
+; GATHER-NEXT:    [[TMP9:%.*]] = extractelement <2 x i32> [[TMP7]], i64 1
+; GATHER-NEXT:    [[PAIR:%.*]] = or i32 [[TMP8]], [[TMP9]]
+; GATHER-NEXT:    [[R:%.*]] = or i32 [[PAIR]], [[S0]]
+; GATHER-NEXT:    ret i32 [[R]]
+;
+; MAX-COST-LABEL: @gather_or_like_select(
+; MAX-COST-NEXT:  entry:
+; MAX-COST-NEXT:    [[TMP0:%.*]] = insertelement <2 x i32> poison, i32 [[IDX:%.*]], i64 0
+; MAX-COST-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i32> [[TMP0]], <2 x i32> poison, <2 x i32> zeroinitializer
+; MAX-COST-NEXT:    [[TMP2:%.*]] = icmp eq <2 x i32> [[TMP1]], <i32 1, i32 0>
+; MAX-COST-NEXT:    [[TMP3:%.*]] = extractelement <2 x i1> [[TMP2]], i64 0
+; MAX-COST-NEXT:    [[S1:%.*]] = select i1 [[TMP3]], i32 [[Y:%.*]], i32 0
+; MAX-COST-NEXT:    [[TMP4:%.*]] = extractelement <2 x i1> [[TMP2]], i64 1
+; MAX-COST-NEXT:    [[S0:%.*]] = select i1 [[TMP4]], i32 1, i32 [[S1]]
+; MAX-COST-NEXT:    [[TMP5:%.*]] = insertelement <2 x i1> poison, i1 [[B0:%.*]], i64 0
+; MAX-COST-NEXT:    [[TMP6:%.*]] = insertelement <2 x i1> [[TMP5]], i1 [[B1:%.*]], i64 1
+; MAX-COST-NEXT:    [[TMP7:%.*]] = select <2 x i1> [[TMP6]], <2 x i32> zeroinitializer, <2 x i32> <i32 5, i32 6>
+; MAX-COST-NEXT:    [[TMP8:%.*]] = extractelement <2 x i32> [[TMP7]], i64 0
+; MAX-COST-NEXT:    [[TMP9:%.*]] = extractelement <2 x i32> [[TMP7]], i64 1
+; MAX-COST-NEXT:    [[PAIR:%.*]] = or i32 [[TMP8]], [[TMP9]]
+; MAX-COST-NEXT:    [[R:%.*]] = or i32 [[PAIR]], [[S0]]
+; MAX-COST-NEXT:    ret i32 [[R]]
+;
+entry:
+  %c0 = icmp eq i32 %idx, 0
+  %c1 = icmp eq i32 %idx, 1
+  %s1 = select i1 %c1, i32 %y, i32 0
+  %s0 = select i1 %c0, i32 1, i32 %s1
+  %t0 = select i1 %b0, i32 0, i32 5
+  %t1 = select i1 %b1, i32 0, i32 6
+  %pair = or i32 %t0, %t1
+  %r = or i32 %pair, %s0
+  ret i32 %r
 }

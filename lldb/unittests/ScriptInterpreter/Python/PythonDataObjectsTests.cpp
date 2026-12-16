@@ -20,6 +20,7 @@
 
 #include "PythonTestSuite.h"
 
+#include <thread>
 #include <variant>
 
 using namespace lldb_private;
@@ -735,6 +736,17 @@ class NewStyle(object):
   def __init__(self, one, two, three):
     pass
 
+class NoConstructorAtAll:
+  pass
+
+class NewOnlyVarArgs:
+  def __new__(cls, *args, **kwargs):
+    return super().__new__(cls)
+
+class NewOnlyFixedArgs:
+  def __new__(cls, a, b):
+    return super().__new__(cls)
+
 )";
     PyObject *o =
         RunString(script, Py_file_input, globals.get(), globals.get());
@@ -782,13 +794,37 @@ class NewStyle(object):
     arginfo = newstyle.get().GetArgInfo();
     ASSERT_THAT_EXPECTED(arginfo, llvm::Succeeded());
     EXPECT_EQ(arginfo.get().max_positional_args, 3u);
+
+    // Neither __init__ nor __new__ overridden: object.__init__ truly takes
+    // no extra arguments here.
+    auto no_ctor = As<PythonCallable>(globals.GetItem("NoConstructorAtAll"));
+    ASSERT_THAT_EXPECTED(no_ctor, llvm::Succeeded());
+    arginfo = no_ctor.get().GetArgInfo();
+    ASSERT_THAT_EXPECTED(arginfo, llvm::Succeeded());
+    EXPECT_EQ(arginfo.get().max_positional_args, 0u);
+
+    // __init__ not overridden, but __new__ is: object.__init__ becomes
+    // lenient about extra arguments once __new__ is overridden, so the
+    // argument count has to come from __new__, not from __init__ alone.
+    auto new_varargs = As<PythonCallable>(globals.GetItem("NewOnlyVarArgs"));
+    ASSERT_THAT_EXPECTED(new_varargs, llvm::Succeeded());
+    arginfo = new_varargs.get().GetArgInfo();
+    ASSERT_THAT_EXPECTED(arginfo, llvm::Succeeded());
+    EXPECT_EQ(arginfo.get().max_positional_args,
+              PythonCallable::ArgInfo::UNBOUNDED);
+
+    auto new_fixed = As<PythonCallable>(globals.GetItem("NewOnlyFixedArgs"));
+    ASSERT_THAT_EXPECTED(new_fixed, llvm::Succeeded());
+    arginfo = new_fixed.get().GetArgInfo();
+    ASSERT_THAT_EXPECTED(arginfo, llvm::Succeeded());
+    EXPECT_EQ(arginfo.get().max_positional_args, 2u);
   }
 
   {
     auto builtins = PythonModule::BuiltinsModule();
     auto hex = As<PythonCallable>(builtins.GetAttribute("hex"));
     ASSERT_THAT_EXPECTED(hex, llvm::Succeeded());
-    auto arginfo = hex.get().GetArgInfo();
+    auto arginfo = PythonCallable::GetArgInfoFromInspectSignature(hex.get());
     ASSERT_THAT_EXPECTED(arginfo, llvm::Succeeded());
     EXPECT_EQ(arginfo.get().max_positional_args, 1u);
   }
@@ -882,4 +918,53 @@ g = foobar()
   ASSERT_THAT_EXPECTED(r, llvm::Succeeded());
   auto g = As<std::string>(globals.GetItem("g"));
   ASSERT_THAT_EXPECTED(g, llvm::HasValue("foobarbaz"));
+}
+
+TEST_F(PythonDataObjectsTest, TestGILSelectsInterpreter) {
+  if (!EnableSubInterpreters())
+    GTEST_SKIP() << "this Python cannot isolate interpreters";
+
+  llvm::Expected<int64_t> interpreter_or_err = CreateSubInterpreter();
+  ASSERT_THAT_EXPECTED(interpreter_or_err, llvm::Succeeded());
+  int64_t interpreter = *interpreter_or_err;
+  EXPECT_EQ(GetCurrentSubInterpreter(), kMainInterpreterID);
+  {
+    GIL gil(interpreter);
+    EXPECT_EQ(GetCurrentSubInterpreter(), interpreter);
+    RunSimpleString("import sys; sys.lldb_test_marker = 1");
+  }
+  EXPECT_EQ(GetCurrentSubInterpreter(), kMainInterpreterID);
+
+  auto in_sub_interpreter = [] {
+    return PySys_GetObject("lldb_test_marker") != nullptr;
+  };
+
+  EXPECT_FALSE(in_sub_interpreter());
+  {
+    GIL gil(interpreter);
+    EXPECT_TRUE(in_sub_interpreter());
+    {
+      // The interpreter is already current.
+      GIL nested(interpreter);
+      EXPECT_TRUE(in_sub_interpreter());
+    }
+    EXPECT_TRUE(in_sub_interpreter());
+    {
+      // kMainInterpreterID selects the main interpreter, not the current one.
+      GIL nested(kMainInterpreterID);
+      EXPECT_FALSE(in_sub_interpreter());
+    }
+    EXPECT_TRUE(in_sub_interpreter());
+  }
+  EXPECT_FALSE(in_sub_interpreter());
+
+  // Select the interpreter on a thread that has never run Python.
+  bool other_thread_in_sub_interpreter = false;
+  PyThreadState *saved = PyEval_SaveThread();
+  std::thread([&] {
+    GIL gil(interpreter);
+    other_thread_in_sub_interpreter = in_sub_interpreter();
+  }).join();
+  PyEval_RestoreThread(saved);
+  EXPECT_TRUE(other_thread_in_sub_interpreter);
 }

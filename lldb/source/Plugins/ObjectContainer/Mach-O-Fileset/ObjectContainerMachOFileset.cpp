@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "ObjectContainerMachOFileset.h"
+#include "Plugins/ObjectFile/Mach-O/MachOLoadCommand.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Core/PluginManager.h"
@@ -142,7 +143,7 @@ ParseFileset(DataExtractor &extractor, mach_header header,
   for (uint32_t i = 0; i < header.ncmds; ++i) {
     const lldb::offset_t load_cmd_offset = offset;
     load_command lc = {};
-    if (extractor.GetU32(&offset, &lc.cmd, 2) == nullptr)
+    if (!ReadMachOCommand(extractor, offset, lc))
       break;
 
     // If we know the load address we can compute the slide.
@@ -236,7 +237,7 @@ ModuleSpecList ObjectContainerMachOFileset::GetModuleSpecifications(
         if (entry_specs.GetSize() > 0) {
           ModuleSpec &spec =
               entry_specs.GetModuleSpecRefAtIndex(entry_specs.GetSize() - 1);
-          spec.GetObjectName() = ConstString(entry.id);
+          spec.SetObjectName(entry.id);
           specs.Append(spec);
         }
       }
@@ -278,11 +279,11 @@ ObjectContainerMachOFileset::GetObjectFile(const lldb_private::FileSpec *file) {
   if (!module_sp)
     return {};
 
-  ConstString object_name = module_sp->GetObjectName();
-  if (!object_name)
+  llvm::StringRef object_name = module_sp->GetObjectName();
+  if (object_name.empty())
     return {};
 
-  Entry *entry = FindEntry(object_name.GetCString());
+  Entry *entry = FindEntry(object_name);
   if (!entry)
     return {};
 

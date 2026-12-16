@@ -111,30 +111,27 @@ define <8 x bfloat> @test_fadd(<8 x bfloat> %a, <8 x bfloat> %b) {
 ; CHECK-CVT-GI-NEXT:    shll v3.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fadd v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fadd v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v2.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v2.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v2.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v2.16b, v2.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v2.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    and v1.16b, v5.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v1.4s, v3.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v2.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v1.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v2.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fadd:
@@ -200,22 +197,21 @@ define <8 x bfloat> @test_fadd_fast(<8 x bfloat> %a, <8 x bfloat> %b) {
 ; CHECK-CVT-GI-LABEL: test_fadd_fast:
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    shll v3.4s, v0.4h, #16
-; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll v4.4s, v1.4h, #16
+; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
-; CHECK-CVT-GI-NEXT:    movi v5.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fadd v3.4s, v3.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    movi v4.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fadd v1.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    ushr v0.4s, v3.4s, #16
-; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
+; CHECK-CVT-GI-NEXT:    ushr v5.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    and v0.16b, v0.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    and v2.16b, v4.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    add v0.4s, v0.4s, v5.4s
-; CHECK-CVT-GI-NEXT:    add v2.4s, v2.4s, v5.4s
+; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
+; CHECK-CVT-GI-NEXT:    add v0.4s, v0.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v2.4s, v2.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    addhn v0.4h, v3.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    addhn v1.4h, v1.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    addhn2 v0.8h, v1.4s, v2.4s
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fadd_fast:
@@ -284,30 +280,27 @@ define <8 x bfloat> @test_fsub(<8 x bfloat> %a, <8 x bfloat> %b) {
 ; CHECK-CVT-GI-NEXT:    shll v3.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fsub v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fsub v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v2.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v2.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v2.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v2.16b, v2.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v2.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    and v1.16b, v5.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v1.4s, v3.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v2.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v1.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v2.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fsub:
@@ -376,30 +369,27 @@ define <8 x bfloat> @test_fmul(<8 x bfloat> %a, <8 x bfloat> %b) {
 ; CHECK-CVT-GI-NEXT:    shll v3.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fmul v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fmul v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v2.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v2.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v2.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v2.16b, v2.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v2.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    and v1.16b, v5.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v1.4s, v3.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v2.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v1.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v2.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fmul:
@@ -497,33 +487,32 @@ define <8 x bfloat> @test_fmadd(<8 x bfloat> %a, <8 x bfloat> %b, <8 x bfloat> %
 ; CHECK-CVT-GI-NEXT:    shll v4.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #127, msl #8
+; CHECK-CVT-GI-NEXT:    movi v5.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fmul v3.4s, v3.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    movi v4.4s, #1
 ; CHECK-CVT-GI-NEXT:    fmul v0.4s, v0.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
-; CHECK-CVT-GI-NEXT:    ushr v4.4s, v3.4s, #16
-; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    and v5.16b, v5.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v4.4s, v6.4s
-; CHECK-CVT-GI-NEXT:    add v5.4s, v5.4s, v6.4s
-; CHECK-CVT-GI-NEXT:    addhn v3.4h, v3.4s, v4.4s
-; CHECK-CVT-GI-NEXT:    shll v4.4s, v2.4h, #16
+; CHECK-CVT-GI-NEXT:    ushr v1.4s, v3.4s, #16
+; CHECK-CVT-GI-NEXT:    ushr v6.4s, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    and v1.16b, v1.16b, v4.16b
+; CHECK-CVT-GI-NEXT:    and v6.16b, v6.16b, v4.16b
+; CHECK-CVT-GI-NEXT:    add v1.4s, v1.4s, v5.4s
+; CHECK-CVT-GI-NEXT:    addhn v1.4h, v3.4s, v1.4s
+; CHECK-CVT-GI-NEXT:    add v3.4s, v6.4s, v5.4s
+; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    shll v3.4s, v2.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v2.4s, v2.8h, #16
-; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v5.4s
-; CHECK-CVT-GI-NEXT:    shll v3.4s, v3.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v1.4h, #16
+; CHECK-CVT-GI-NEXT:    fadd v1.4s, v1.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-CVT-GI-NEXT:    fadd v3.4s, v3.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    fadd v2.4s, v0.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    ushr v0.4s, v3.4s, #16
-; CHECK-CVT-GI-NEXT:    ushr v4.4s, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    and v0.16b, v0.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    and v1.16b, v4.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    add v0.4s, v0.4s, v6.4s
-; CHECK-CVT-GI-NEXT:    add v1.4s, v1.4s, v6.4s
-; CHECK-CVT-GI-NEXT:    addhn v0.4h, v3.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    addhn v1.4h, v2.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    ushr v0.4s, v1.4s, #16
+; CHECK-CVT-GI-NEXT:    and v0.16b, v0.16b, v4.16b
+; CHECK-CVT-GI-NEXT:    ushr v3.4s, v2.4s, #16
+; CHECK-CVT-GI-NEXT:    add v0.4s, v0.4s, v5.4s
+; CHECK-CVT-GI-NEXT:    and v3.16b, v3.16b, v4.16b
+; CHECK-CVT-GI-NEXT:    addhn v0.4h, v1.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    add v1.4s, v3.4s, v5.4s
+; CHECK-CVT-GI-NEXT:    addhn2 v0.8h, v2.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fmadd:
@@ -601,30 +590,27 @@ define <8 x bfloat> @test_fdiv(<8 x bfloat> %a, <8 x bfloat> %b) {
 ; CHECK-CVT-GI-NEXT:    shll v3.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fdiv v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fdiv v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v2.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v2.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v2.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v2.16b, v2.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    add v6.4s, v2.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    orr v2.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v1.16b, v5.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
 ; CHECK-CVT-GI-NEXT:    add v1.4s, v3.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v2.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v1.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v2.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fdiv:
@@ -988,14 +974,14 @@ define <8 x bfloat> @test_frem(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    stp d15, d14, [sp, #48] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h15, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #64] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v1.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v1.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v1.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v1.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #80] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h10, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-CVT-GI-NEXT:    mov h11, v1.h[1]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #96] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h9, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h8, v1.h[3]
+; CHECK-CVT-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-CVT-GI-NEXT:    str d2, [sp, #8] // 8-byte Spill
 ; CHECK-CVT-GI-NEXT:    mov h2, v0.h[6]
 ; CHECK-CVT-GI-NEXT:    mov h14, v1.h[4]
@@ -1021,8 +1007,8 @@ define <8 x bfloat> @test_frem(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v10.4h, #16
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -1032,10 +1018,10 @@ define <8 x bfloat> @test_frem(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl fmodf
-; CHECK-CVT-GI-NEXT:    shll v2.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v2.4s, v9.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    fmov s0, s2
@@ -1045,10 +1031,10 @@ define <8 x bfloat> @test_frem(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl fmodf
-; CHECK-CVT-GI-NEXT:    shll v2.4s, v9.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v2.4s, v10.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v8.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    fmov s0, s2
@@ -1150,27 +1136,27 @@ define <8 x bfloat> @test_frem(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #240
 ; CHECK-BF16-GI-NEXT:    mov h2, v0.h[5]
 ; CHECK-BF16-GI-NEXT:    stp d15, d14, [sp, #160] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h15, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h15, v1.h[3]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #176] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h12, v1.h[3]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #192] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v1.h[1]
-; CHECK-BF16-GI-NEXT:    mov h11, v1.h[2]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #208] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[3]
-; CHECK-BF16-GI-NEXT:    str d2, [sp, #64] // 8-byte Spill
+; CHECK-BF16-GI-NEXT:    mov h8, v1.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v1.h[2]
+; CHECK-BF16-GI-NEXT:    str d2, [sp, #80] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v0.h[6]
-; CHECK-BF16-GI-NEXT:    mov h13, v1.h[4]
+; CHECK-BF16-GI-NEXT:    mov h14, v1.h[4]
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #224] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    str d2, [sp, #112] // 8-byte Spill
+; CHECK-BF16-GI-NEXT:    str d2, [sp, #128] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    str d2, [sp, #232] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v1.h[5]
-; CHECK-BF16-GI-NEXT:    str d2, [sp, #40] // 8-byte Spill
+; CHECK-BF16-GI-NEXT:    str d2, [sp, #56] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v1.h[6]
 ; CHECK-BF16-GI-NEXT:    str d2, [sp, #104] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v1.h[7]
@@ -1179,76 +1165,77 @@ define <8 x bfloat> @test_frem(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16-GI-NEXT:    str d2, [sp, #152] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    bl fmodf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #128] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v15.4h, #16
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #112] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl fmodf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl fmodf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v15.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl fmodf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl fmodf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #40] // 8-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #56] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v1.4s, v1.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #64] // 8-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #80] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl fmodf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    ldp d1, d0, [sp, #104] // 16-byte Folded Reload
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #104] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #128] // 8-byte Reload
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl fmodf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #152] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v1.4s, v1.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #112] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #128] // 16-byte Spill
 ; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #232] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl fmodf
-; CHECK-BF16-GI-NEXT:    ldr q1, [sp, #128] // 16-byte Reload
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #80] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q1, [sp, #112] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #64] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    ldp d9, d8, [sp, #208] // 16-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldr x30, [sp, #224] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[1], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #48] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldp q2, q3, [sp, #16] // 32-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldp d11, d10, [sp, #192] // 16-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldp d13, d12, [sp, #176] // 16-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldp d15, d14, [sp, #160] // 16-byte Folded Reload
-; CHECK-BF16-GI-NEXT:    mov v1.h[2], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldp q2, q3, [sp] // 32-byte Folded Reload
-; CHECK-BF16-GI-NEXT:    mov v1.h[3], v3.h[0]
+; CHECK-BF16-GI-NEXT:    mov v1.h[2], v3.h[0]
+; CHECK-BF16-GI-NEXT:    mov v1.h[3], v2.h[0]
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[4], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #64] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #80] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[5], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #112] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #128] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[6], v2.h[0]
 ; CHECK-BF16-GI-NEXT:    mov v1.h[7], v0.h[0]
 ; CHECK-BF16-GI-NEXT:    mov v0.16b, v1.16b
@@ -1361,52 +1348,49 @@ define <8 x i1> @test_fcmp_une(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 define <8 x i1> @test_fcmp_ueq(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-SD-LABEL: test_fcmp_ueq:
 ; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    shll2 v2.4s, v1.8h, #16
-; CHECK-CVT-SD-NEXT:    shll2 v3.4s, v0.8h, #16
-; CHECK-CVT-SD-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-CVT-SD-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-CVT-SD-NEXT:    shll v2.4s, v1.4h, #16
+; CHECK-CVT-SD-NEXT:    shll v3.4s, v0.4h, #16
+; CHECK-CVT-SD-NEXT:    shll2 v1.4s, v1.8h, #16
+; CHECK-CVT-SD-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-SD-NEXT:    fcmgt v4.4s, v3.4s, v2.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v3.4s, v0.4s, v1.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-CVT-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-CVT-SD-NEXT:    mvn v0.16b, v0.16b
+; CHECK-CVT-SD-NEXT:    addhn v2.4h, v2.4s, v4.4s
+; CHECK-CVT-SD-NEXT:    addhn2 v2.8h, v0.4s, v3.4s
+; CHECK-CVT-SD-NEXT:    mvn v0.16b, v2.16b
 ; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-CVT-SD-NEXT:    ret
 ;
 ; CHECK-BF16-SD-LABEL: test_fcmp_ueq:
 ; CHECK-BF16-SD:       // %bb.0:
-; CHECK-BF16-SD-NEXT:    shll2 v2.4s, v1.8h, #16
-; CHECK-BF16-SD-NEXT:    shll2 v3.4s, v0.8h, #16
-; CHECK-BF16-SD-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-BF16-SD-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16-SD-NEXT:    shll v2.4s, v1.4h, #16
+; CHECK-BF16-SD-NEXT:    shll v3.4s, v0.4h, #16
+; CHECK-BF16-SD-NEXT:    shll2 v1.4s, v1.8h, #16
+; CHECK-BF16-SD-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-BF16-SD-NEXT:    fcmgt v4.4s, v3.4s, v2.4s
 ; CHECK-BF16-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-BF16-SD-NEXT:    fcmgt v3.4s, v0.4s, v1.4s
 ; CHECK-BF16-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-BF16-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-BF16-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-BF16-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-BF16-SD-NEXT:    mvn v0.16b, v0.16b
+; CHECK-BF16-SD-NEXT:    addhn v2.4h, v2.4s, v4.4s
+; CHECK-BF16-SD-NEXT:    addhn2 v2.8h, v0.4s, v3.4s
+; CHECK-BF16-SD-NEXT:    mvn v0.16b, v2.16b
 ; CHECK-BF16-SD-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-BF16-SD-NEXT:    ret
 ;
 ; CHECK-BF16SVE-SD-LABEL: test_fcmp_ueq:
 ; CHECK-BF16SVE-SD:       // %bb.0:
-; CHECK-BF16SVE-SD-NEXT:    shll2 v2.4s, v1.8h, #16
-; CHECK-BF16SVE-SD-NEXT:    shll2 v3.4s, v0.8h, #16
-; CHECK-BF16SVE-SD-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-BF16SVE-SD-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll v2.4s, v1.4h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll v3.4s, v0.4h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll2 v1.4s, v1.8h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v4.4s, v3.4s, v2.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v3.4s, v0.4s, v1.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-BF16SVE-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-BF16SVE-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-BF16SVE-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-BF16SVE-SD-NEXT:    mvn v0.16b, v0.16b
+; CHECK-BF16SVE-SD-NEXT:    addhn v2.4h, v2.4s, v4.4s
+; CHECK-BF16SVE-SD-NEXT:    addhn2 v2.8h, v0.4s, v3.4s
+; CHECK-BF16SVE-SD-NEXT:    mvn v0.16b, v2.16b
 ; CHECK-BF16SVE-SD-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-BF16SVE-SD-NEXT:    ret
 ;
@@ -1736,52 +1720,49 @@ define <8 x i1> @test_fcmp_ule(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 define <8 x i1> @test_fcmp_uno(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-SD-LABEL: test_fcmp_uno:
 ; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    shll2 v2.4s, v1.8h, #16
-; CHECK-CVT-SD-NEXT:    shll2 v3.4s, v0.8h, #16
-; CHECK-CVT-SD-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-CVT-SD-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-CVT-SD-NEXT:    shll v2.4s, v1.4h, #16
+; CHECK-CVT-SD-NEXT:    shll v3.4s, v0.4h, #16
+; CHECK-CVT-SD-NEXT:    shll2 v1.4s, v1.8h, #16
+; CHECK-CVT-SD-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-SD-NEXT:    fcmge v4.4s, v3.4s, v2.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    fcmge v3.4s, v0.4s, v1.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-CVT-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-CVT-SD-NEXT:    mvn v0.16b, v0.16b
+; CHECK-CVT-SD-NEXT:    addhn v2.4h, v2.4s, v4.4s
+; CHECK-CVT-SD-NEXT:    addhn2 v2.8h, v0.4s, v3.4s
+; CHECK-CVT-SD-NEXT:    mvn v0.16b, v2.16b
 ; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-CVT-SD-NEXT:    ret
 ;
 ; CHECK-BF16-SD-LABEL: test_fcmp_uno:
 ; CHECK-BF16-SD:       // %bb.0:
-; CHECK-BF16-SD-NEXT:    shll2 v2.4s, v1.8h, #16
-; CHECK-BF16-SD-NEXT:    shll2 v3.4s, v0.8h, #16
-; CHECK-BF16-SD-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-BF16-SD-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16-SD-NEXT:    shll v2.4s, v1.4h, #16
+; CHECK-BF16-SD-NEXT:    shll v3.4s, v0.4h, #16
+; CHECK-BF16-SD-NEXT:    shll2 v1.4s, v1.8h, #16
+; CHECK-BF16-SD-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-BF16-SD-NEXT:    fcmge v4.4s, v3.4s, v2.4s
 ; CHECK-BF16-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-BF16-SD-NEXT:    fcmge v3.4s, v0.4s, v1.4s
 ; CHECK-BF16-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-BF16-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-BF16-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-BF16-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-BF16-SD-NEXT:    mvn v0.16b, v0.16b
+; CHECK-BF16-SD-NEXT:    addhn v2.4h, v2.4s, v4.4s
+; CHECK-BF16-SD-NEXT:    addhn2 v2.8h, v0.4s, v3.4s
+; CHECK-BF16-SD-NEXT:    mvn v0.16b, v2.16b
 ; CHECK-BF16-SD-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-BF16-SD-NEXT:    ret
 ;
 ; CHECK-BF16SVE-SD-LABEL: test_fcmp_uno:
 ; CHECK-BF16SVE-SD:       // %bb.0:
-; CHECK-BF16SVE-SD-NEXT:    shll2 v2.4s, v1.8h, #16
-; CHECK-BF16SVE-SD-NEXT:    shll2 v3.4s, v0.8h, #16
-; CHECK-BF16SVE-SD-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-BF16SVE-SD-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll v2.4s, v1.4h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll v3.4s, v0.4h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll2 v1.4s, v1.8h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-BF16SVE-SD-NEXT:    fcmge v4.4s, v3.4s, v2.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmge v3.4s, v0.4s, v1.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-BF16SVE-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-BF16SVE-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-BF16SVE-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-BF16SVE-SD-NEXT:    mvn v0.16b, v0.16b
+; CHECK-BF16SVE-SD-NEXT:    addhn v2.4h, v2.4s, v4.4s
+; CHECK-BF16SVE-SD-NEXT:    addhn2 v2.8h, v0.4s, v3.4s
+; CHECK-BF16SVE-SD-NEXT:    mvn v0.16b, v2.16b
 ; CHECK-BF16SVE-SD-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-BF16SVE-SD-NEXT:    ret
 ;
@@ -1835,10 +1816,9 @@ define <8 x i1> @test_fcmp_one(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v3.4s, v0.4s, v1.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-CVT-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-CVT-SD-NEXT:    addhn v1.4h, v2.4s, v4.4s
+; CHECK-CVT-SD-NEXT:    addhn v0.4h, v0.4s, v3.4s
+; CHECK-CVT-SD-NEXT:    uzp1 v0.8b, v0.8b, v1.8b
 ; CHECK-CVT-SD-NEXT:    ret
 ;
 ; CHECK-BF16-SD-LABEL: test_fcmp_one:
@@ -1851,10 +1831,9 @@ define <8 x i1> @test_fcmp_one(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-BF16-SD-NEXT:    fcmgt v3.4s, v0.4s, v1.4s
 ; CHECK-BF16-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-BF16-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-BF16-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-BF16-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-BF16-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-BF16-SD-NEXT:    addhn v1.4h, v2.4s, v4.4s
+; CHECK-BF16-SD-NEXT:    addhn v0.4h, v0.4s, v3.4s
+; CHECK-BF16-SD-NEXT:    uzp1 v0.8b, v0.8b, v1.8b
 ; CHECK-BF16-SD-NEXT:    ret
 ;
 ; CHECK-BF16SVE-SD-LABEL: test_fcmp_one:
@@ -1867,10 +1846,9 @@ define <8 x i1> @test_fcmp_one(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v3.4s, v0.4s, v1.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-BF16SVE-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-BF16SVE-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-BF16SVE-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-BF16SVE-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-BF16SVE-SD-NEXT:    addhn v1.4h, v2.4s, v4.4s
+; CHECK-BF16SVE-SD-NEXT:    addhn v0.4h, v0.4s, v3.4s
+; CHECK-BF16SVE-SD-NEXT:    uzp1 v0.8b, v0.8b, v1.8b
 ; CHECK-BF16SVE-SD-NEXT:    ret
 ;
 ; CHECK-CVT-GI-LABEL: test_fcmp_one:
@@ -2239,10 +2217,9 @@ define <8 x i1> @test_fcmp_ord(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-SD-NEXT:    fcmge v3.4s, v0.4s, v1.4s
 ; CHECK-CVT-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-CVT-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-CVT-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-CVT-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-CVT-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-CVT-SD-NEXT:    addhn v1.4h, v2.4s, v4.4s
+; CHECK-CVT-SD-NEXT:    addhn v0.4h, v0.4s, v3.4s
+; CHECK-CVT-SD-NEXT:    uzp1 v0.8b, v0.8b, v1.8b
 ; CHECK-CVT-SD-NEXT:    ret
 ;
 ; CHECK-BF16-SD-LABEL: test_fcmp_ord:
@@ -2255,10 +2232,9 @@ define <8 x i1> @test_fcmp_ord(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-BF16-SD-NEXT:    fcmge v3.4s, v0.4s, v1.4s
 ; CHECK-BF16-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-BF16-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-BF16-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-BF16-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-BF16-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-BF16-SD-NEXT:    addhn v1.4h, v2.4s, v4.4s
+; CHECK-BF16-SD-NEXT:    addhn v0.4h, v0.4s, v3.4s
+; CHECK-BF16-SD-NEXT:    uzp1 v0.8b, v0.8b, v1.8b
 ; CHECK-BF16-SD-NEXT:    ret
 ;
 ; CHECK-BF16SVE-SD-LABEL: test_fcmp_ord:
@@ -2271,10 +2247,9 @@ define <8 x i1> @test_fcmp_ord(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v2.4s, v2.4s, v3.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmge v3.4s, v0.4s, v1.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcmgt v0.4s, v1.4s, v0.4s
-; CHECK-BF16SVE-SD-NEXT:    orr v1.16b, v2.16b, v4.16b
-; CHECK-BF16SVE-SD-NEXT:    orr v0.16b, v0.16b, v3.16b
-; CHECK-BF16SVE-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
-; CHECK-BF16SVE-SD-NEXT:    xtn v0.8b, v0.8h
+; CHECK-BF16SVE-SD-NEXT:    addhn v1.4h, v2.4s, v4.4s
+; CHECK-BF16SVE-SD-NEXT:    addhn v0.4h, v0.4s, v3.4s
+; CHECK-BF16SVE-SD-NEXT:    uzp1 v0.8b, v0.8b, v1.8b
 ; CHECK-BF16SVE-SD-NEXT:    ret
 ;
 ; CHECK-CVT-GI-LABEL: test_fcmp_ord:
@@ -3074,16 +3049,14 @@ define <8 x i8> @test_fptosi_sat_i8(<8 x bfloat> %a) {
 ;
 ; CHECK-BF16SVE-SD-LABEL: test_fptosi_sat_i8:
 ; CHECK-BF16SVE-SD:       // %bb.0:
-; CHECK-BF16SVE-SD-NEXT:    shll2 v2.4s, v0.8h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll2 v1.4s, v0.8h, #16
 ; CHECK-BF16SVE-SD-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-BF16SVE-SD-NEXT:    movi v1.4s, #127
-; CHECK-BF16SVE-SD-NEXT:    mvni v3.4s, #127
-; CHECK-BF16SVE-SD-NEXT:    fcvtzs v2.4s, v2.4s
+; CHECK-BF16SVE-SD-NEXT:    fcvtzs v1.4s, v1.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcvtzs v0.4s, v0.4s
-; CHECK-BF16SVE-SD-NEXT:    smin v2.4s, v2.4s, v1.4s
-; CHECK-BF16SVE-SD-NEXT:    smin v0.4s, v0.4s, v1.4s
-; CHECK-BF16SVE-SD-NEXT:    smax v1.4s, v2.4s, v3.4s
-; CHECK-BF16SVE-SD-NEXT:    smax v0.4s, v0.4s, v3.4s
+; CHECK-BF16SVE-SD-NEXT:    smin z1.s, z1.s, #127
+; CHECK-BF16SVE-SD-NEXT:    smin z0.s, z0.s, #127
+; CHECK-BF16SVE-SD-NEXT:    smax z1.s, z1.s, #-128
+; CHECK-BF16SVE-SD-NEXT:    smax z0.s, z0.s, #-128
 ; CHECK-BF16SVE-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
 ; CHECK-BF16SVE-SD-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-BF16SVE-SD-NEXT:    ret
@@ -3387,14 +3360,13 @@ define <8 x i8> @test_fptoui_sat_i8(<8 x bfloat> %a) {
 ;
 ; CHECK-BF16SVE-SD-LABEL: test_fptoui_sat_i8:
 ; CHECK-BF16SVE-SD:       // %bb.0:
-; CHECK-BF16SVE-SD-NEXT:    shll2 v2.4s, v0.8h, #16
+; CHECK-BF16SVE-SD-NEXT:    shll2 v1.4s, v0.8h, #16
 ; CHECK-BF16SVE-SD-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-BF16SVE-SD-NEXT:    movi v1.2d, #0x0000ff000000ff
-; CHECK-BF16SVE-SD-NEXT:    fcvtzu v2.4s, v2.4s
+; CHECK-BF16SVE-SD-NEXT:    fcvtzu v1.4s, v1.4s
 ; CHECK-BF16SVE-SD-NEXT:    fcvtzu v0.4s, v0.4s
-; CHECK-BF16SVE-SD-NEXT:    umin v2.4s, v2.4s, v1.4s
-; CHECK-BF16SVE-SD-NEXT:    umin v0.4s, v0.4s, v1.4s
-; CHECK-BF16SVE-SD-NEXT:    uzp1 v0.8h, v0.8h, v2.8h
+; CHECK-BF16SVE-SD-NEXT:    umin z1.s, z1.s, #255
+; CHECK-BF16SVE-SD-NEXT:    umin z0.s, z0.s, #255
+; CHECK-BF16SVE-SD-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
 ; CHECK-BF16SVE-SD-NEXT:    xtn v0.8b, v0.8h
 ; CHECK-BF16SVE-SD-NEXT:    ret
 ;
@@ -3813,74 +3785,73 @@ define <8 x bfloat> @test_sitofp_i32(<8 x i32> %a) #0 {
 define <8 x bfloat> @test_sitofp_i64(<8 x i64> %a) #0 {
 ; CHECK-CVT-LABEL: test_sitofp_i64:
 ; CHECK-CVT:       // %bb.0:
-; CHECK-CVT-NEXT:    fmov x10, d2
 ; CHECK-CVT-NEXT:    mov x8, v2.d[1]
 ; CHECK-CVT-NEXT:    mov x9, v0.d[1]
+; CHECK-CVT-NEXT:    fmov x10, d2
 ; CHECK-CVT-NEXT:    scvtf s2, x10
-; CHECK-CVT-NEXT:    fmov x10, d0
-; CHECK-CVT-NEXT:    scvtf s0, x8
+; CHECK-CVT-NEXT:    scvtf s4, x8
+; CHECK-CVT-NEXT:    fmov x8, d0
 ; CHECK-CVT-NEXT:    scvtf s5, x9
-; CHECK-CVT-NEXT:    fmov x9, d3
-; CHECK-CVT-NEXT:    mov x8, v3.d[1]
-; CHECK-CVT-NEXT:    scvtf s4, x10
-; CHECK-CVT-NEXT:    fmov x10, d1
-; CHECK-CVT-NEXT:    scvtf s3, x9
-; CHECK-CVT-NEXT:    mov x9, v1.d[1]
-; CHECK-CVT-NEXT:    mov v2.s[1], v0.s[0]
-; CHECK-CVT-NEXT:    scvtf s0, x10
-; CHECK-CVT-NEXT:    scvtf s1, x8
-; CHECK-CVT-NEXT:    mov v4.s[1], v5.s[0]
+; CHECK-CVT-NEXT:    mov x9, v3.d[1]
+; CHECK-CVT-NEXT:    scvtf s0, x8
+; CHECK-CVT-NEXT:    fmov x8, d3
+; CHECK-CVT-NEXT:    mov v2.s[1], v4.s[0]
+; CHECK-CVT-NEXT:    scvtf s3, x8
+; CHECK-CVT-NEXT:    fmov x8, d1
+; CHECK-CVT-NEXT:    mov v0.s[1], v5.s[0]
+; CHECK-CVT-NEXT:    scvtf s4, x8
+; CHECK-CVT-NEXT:    mov x8, v1.d[1]
+; CHECK-CVT-NEXT:    scvtf s1, x9
 ; CHECK-CVT-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-CVT-NEXT:    scvtf s3, x9
-; CHECK-CVT-NEXT:    mov v4.s[2], v0.s[0]
-; CHECK-CVT-NEXT:    movi v0.4s, #1
+; CHECK-CVT-NEXT:    scvtf s3, x8
+; CHECK-CVT-NEXT:    mov v0.s[2], v4.s[0]
 ; CHECK-CVT-NEXT:    mov v2.s[3], v1.s[0]
-; CHECK-CVT-NEXT:    movi v1.4s, #127, msl #8
-; CHECK-CVT-NEXT:    mov v4.s[3], v3.s[0]
-; CHECK-CVT-NEXT:    ushr v3.4s, v2.4s, #16
-; CHECK-CVT-NEXT:    add v6.4s, v2.4s, v1.4s
-; CHECK-CVT-NEXT:    ushr v5.4s, v4.4s, #16
-; CHECK-CVT-NEXT:    add v1.4s, v4.4s, v1.4s
-; CHECK-CVT-NEXT:    and v3.16b, v3.16b, v0.16b
-; CHECK-CVT-NEXT:    and v0.16b, v5.16b, v0.16b
+; CHECK-CVT-NEXT:    movi v1.4s, #1
+; CHECK-CVT-NEXT:    mov v0.s[3], v3.s[0]
+; CHECK-CVT-NEXT:    movi v3.4s, #127, msl #8
+; CHECK-CVT-NEXT:    ushr v4.4s, v2.4s, #16
+; CHECK-CVT-NEXT:    ushr v5.4s, v0.4s, #16
+; CHECK-CVT-NEXT:    add v6.4s, v2.4s, v3.4s
+; CHECK-CVT-NEXT:    and v4.16b, v4.16b, v1.16b
+; CHECK-CVT-NEXT:    add v3.4s, v0.4s, v3.4s
+; CHECK-CVT-NEXT:    and v1.16b, v5.16b, v1.16b
 ; CHECK-CVT-NEXT:    fcmeq v5.4s, v2.4s, v2.4s
+; CHECK-CVT-NEXT:    add v4.4s, v4.4s, v6.4s
+; CHECK-CVT-NEXT:    fcmeq v6.4s, v0.4s, v0.4s
 ; CHECK-CVT-NEXT:    orr v2.4s, #64, lsl #16
-; CHECK-CVT-NEXT:    add v3.4s, v3.4s, v6.4s
-; CHECK-CVT-NEXT:    fcmeq v6.4s, v4.4s, v4.4s
-; CHECK-CVT-NEXT:    orr v4.4s, #64, lsl #16
-; CHECK-CVT-NEXT:    add v0.4s, v0.4s, v1.4s
-; CHECK-CVT-NEXT:    mov v1.16b, v5.16b
-; CHECK-CVT-NEXT:    bif v0.16b, v4.16b, v6.16b
-; CHECK-CVT-NEXT:    bsl v1.16b, v3.16b, v2.16b
-; CHECK-CVT-NEXT:    uzp2 v0.8h, v0.8h, v1.8h
+; CHECK-CVT-NEXT:    orr v0.4s, #64, lsl #16
+; CHECK-CVT-NEXT:    add v1.4s, v1.4s, v3.4s
+; CHECK-CVT-NEXT:    bit v2.16b, v4.16b, v5.16b
+; CHECK-CVT-NEXT:    bit v0.16b, v1.16b, v6.16b
+; CHECK-CVT-NEXT:    uzp2 v0.8h, v0.8h, v2.8h
 ; CHECK-CVT-NEXT:    ret
 ;
 ; CHECK-BF16-LABEL: test_sitofp_i64:
 ; CHECK-BF16:       // %bb.0:
 ; CHECK-BF16-NEXT:    mov x9, v0.d[1]
-; CHECK-BF16-NEXT:    fmov x10, d0
 ; CHECK-BF16-NEXT:    mov x8, v2.d[1]
+; CHECK-BF16-NEXT:    fmov x10, d0
 ; CHECK-BF16-NEXT:    scvtf s4, x10
-; CHECK-BF16-NEXT:    fmov x10, d1
 ; CHECK-BF16-NEXT:    scvtf s0, x9
 ; CHECK-BF16-NEXT:    fmov x9, d2
 ; CHECK-BF16-NEXT:    scvtf s2, x8
-; CHECK-BF16-NEXT:    mov x8, v1.d[1]
-; CHECK-BF16-NEXT:    scvtf s1, x9
-; CHECK-BF16-NEXT:    fmov x9, d3
+; CHECK-BF16-NEXT:    fmov x8, d1
+; CHECK-BF16-NEXT:    scvtf s5, x9
+; CHECK-BF16-NEXT:    mov x9, v1.d[1]
 ; CHECK-BF16-NEXT:    mov v4.s[1], v0.s[0]
-; CHECK-BF16-NEXT:    scvtf s0, x10
-; CHECK-BF16-NEXT:    mov x10, v3.d[1]
-; CHECK-BF16-NEXT:    scvtf s3, x9
-; CHECK-BF16-NEXT:    mov v1.s[1], v2.s[0]
-; CHECK-BF16-NEXT:    scvtf s2, x8
+; CHECK-BF16-NEXT:    scvtf s0, x8
+; CHECK-BF16-NEXT:    fmov x8, d3
+; CHECK-BF16-NEXT:    mov v5.s[1], v2.s[0]
+; CHECK-BF16-NEXT:    scvtf s1, x8
+; CHECK-BF16-NEXT:    mov x8, v3.d[1]
+; CHECK-BF16-NEXT:    scvtf s2, x9
 ; CHECK-BF16-NEXT:    mov v4.s[2], v0.s[0]
-; CHECK-BF16-NEXT:    scvtf s0, x10
-; CHECK-BF16-NEXT:    mov v1.s[2], v3.s[0]
+; CHECK-BF16-NEXT:    mov v5.s[2], v1.s[0]
+; CHECK-BF16-NEXT:    scvtf s0, x8
 ; CHECK-BF16-NEXT:    mov v4.s[3], v2.s[0]
-; CHECK-BF16-NEXT:    mov v1.s[3], v0.s[0]
+; CHECK-BF16-NEXT:    mov v5.s[3], v0.s[0]
 ; CHECK-BF16-NEXT:    bfcvtn v0.4h, v4.4s
-; CHECK-BF16-NEXT:    bfcvtn2 v0.8h, v1.4s
+; CHECK-BF16-NEXT:    bfcvtn2 v0.8h, v5.4s
 ; CHECK-BF16-NEXT:    ret
   %1 = sitofp <8 x i64> %a to <8 x bfloat>
   ret <8 x bfloat> %1
@@ -4037,74 +4008,73 @@ define <8 x bfloat> @test_uitofp_i32(<8 x i32> %a) #0 {
 define <8 x bfloat> @test_uitofp_i64(<8 x i64> %a) #0 {
 ; CHECK-CVT-LABEL: test_uitofp_i64:
 ; CHECK-CVT:       // %bb.0:
-; CHECK-CVT-NEXT:    fmov x10, d2
 ; CHECK-CVT-NEXT:    mov x8, v2.d[1]
 ; CHECK-CVT-NEXT:    mov x9, v0.d[1]
+; CHECK-CVT-NEXT:    fmov x10, d2
 ; CHECK-CVT-NEXT:    ucvtf s2, x10
-; CHECK-CVT-NEXT:    fmov x10, d0
-; CHECK-CVT-NEXT:    ucvtf s0, x8
+; CHECK-CVT-NEXT:    ucvtf s4, x8
+; CHECK-CVT-NEXT:    fmov x8, d0
 ; CHECK-CVT-NEXT:    ucvtf s5, x9
-; CHECK-CVT-NEXT:    fmov x9, d3
-; CHECK-CVT-NEXT:    mov x8, v3.d[1]
-; CHECK-CVT-NEXT:    ucvtf s4, x10
-; CHECK-CVT-NEXT:    fmov x10, d1
-; CHECK-CVT-NEXT:    ucvtf s3, x9
-; CHECK-CVT-NEXT:    mov x9, v1.d[1]
-; CHECK-CVT-NEXT:    mov v2.s[1], v0.s[0]
-; CHECK-CVT-NEXT:    ucvtf s0, x10
-; CHECK-CVT-NEXT:    ucvtf s1, x8
-; CHECK-CVT-NEXT:    mov v4.s[1], v5.s[0]
+; CHECK-CVT-NEXT:    mov x9, v3.d[1]
+; CHECK-CVT-NEXT:    ucvtf s0, x8
+; CHECK-CVT-NEXT:    fmov x8, d3
+; CHECK-CVT-NEXT:    mov v2.s[1], v4.s[0]
+; CHECK-CVT-NEXT:    ucvtf s3, x8
+; CHECK-CVT-NEXT:    fmov x8, d1
+; CHECK-CVT-NEXT:    mov v0.s[1], v5.s[0]
+; CHECK-CVT-NEXT:    ucvtf s4, x8
+; CHECK-CVT-NEXT:    mov x8, v1.d[1]
+; CHECK-CVT-NEXT:    ucvtf s1, x9
 ; CHECK-CVT-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-CVT-NEXT:    ucvtf s3, x9
-; CHECK-CVT-NEXT:    mov v4.s[2], v0.s[0]
-; CHECK-CVT-NEXT:    movi v0.4s, #1
+; CHECK-CVT-NEXT:    ucvtf s3, x8
+; CHECK-CVT-NEXT:    mov v0.s[2], v4.s[0]
 ; CHECK-CVT-NEXT:    mov v2.s[3], v1.s[0]
-; CHECK-CVT-NEXT:    movi v1.4s, #127, msl #8
-; CHECK-CVT-NEXT:    mov v4.s[3], v3.s[0]
-; CHECK-CVT-NEXT:    ushr v3.4s, v2.4s, #16
-; CHECK-CVT-NEXT:    add v6.4s, v2.4s, v1.4s
-; CHECK-CVT-NEXT:    ushr v5.4s, v4.4s, #16
-; CHECK-CVT-NEXT:    add v1.4s, v4.4s, v1.4s
-; CHECK-CVT-NEXT:    and v3.16b, v3.16b, v0.16b
-; CHECK-CVT-NEXT:    and v0.16b, v5.16b, v0.16b
+; CHECK-CVT-NEXT:    movi v1.4s, #1
+; CHECK-CVT-NEXT:    mov v0.s[3], v3.s[0]
+; CHECK-CVT-NEXT:    movi v3.4s, #127, msl #8
+; CHECK-CVT-NEXT:    ushr v4.4s, v2.4s, #16
+; CHECK-CVT-NEXT:    ushr v5.4s, v0.4s, #16
+; CHECK-CVT-NEXT:    add v6.4s, v2.4s, v3.4s
+; CHECK-CVT-NEXT:    and v4.16b, v4.16b, v1.16b
+; CHECK-CVT-NEXT:    add v3.4s, v0.4s, v3.4s
+; CHECK-CVT-NEXT:    and v1.16b, v5.16b, v1.16b
 ; CHECK-CVT-NEXT:    fcmeq v5.4s, v2.4s, v2.4s
+; CHECK-CVT-NEXT:    add v4.4s, v4.4s, v6.4s
+; CHECK-CVT-NEXT:    fcmeq v6.4s, v0.4s, v0.4s
 ; CHECK-CVT-NEXT:    orr v2.4s, #64, lsl #16
-; CHECK-CVT-NEXT:    add v3.4s, v3.4s, v6.4s
-; CHECK-CVT-NEXT:    fcmeq v6.4s, v4.4s, v4.4s
-; CHECK-CVT-NEXT:    orr v4.4s, #64, lsl #16
-; CHECK-CVT-NEXT:    add v0.4s, v0.4s, v1.4s
-; CHECK-CVT-NEXT:    mov v1.16b, v5.16b
-; CHECK-CVT-NEXT:    bif v0.16b, v4.16b, v6.16b
-; CHECK-CVT-NEXT:    bsl v1.16b, v3.16b, v2.16b
-; CHECK-CVT-NEXT:    uzp2 v0.8h, v0.8h, v1.8h
+; CHECK-CVT-NEXT:    orr v0.4s, #64, lsl #16
+; CHECK-CVT-NEXT:    add v1.4s, v1.4s, v3.4s
+; CHECK-CVT-NEXT:    bit v2.16b, v4.16b, v5.16b
+; CHECK-CVT-NEXT:    bit v0.16b, v1.16b, v6.16b
+; CHECK-CVT-NEXT:    uzp2 v0.8h, v0.8h, v2.8h
 ; CHECK-CVT-NEXT:    ret
 ;
 ; CHECK-BF16-LABEL: test_uitofp_i64:
 ; CHECK-BF16:       // %bb.0:
 ; CHECK-BF16-NEXT:    mov x9, v0.d[1]
-; CHECK-BF16-NEXT:    fmov x10, d0
 ; CHECK-BF16-NEXT:    mov x8, v2.d[1]
+; CHECK-BF16-NEXT:    fmov x10, d0
 ; CHECK-BF16-NEXT:    ucvtf s4, x10
-; CHECK-BF16-NEXT:    fmov x10, d1
 ; CHECK-BF16-NEXT:    ucvtf s0, x9
 ; CHECK-BF16-NEXT:    fmov x9, d2
 ; CHECK-BF16-NEXT:    ucvtf s2, x8
-; CHECK-BF16-NEXT:    mov x8, v1.d[1]
-; CHECK-BF16-NEXT:    ucvtf s1, x9
-; CHECK-BF16-NEXT:    fmov x9, d3
+; CHECK-BF16-NEXT:    fmov x8, d1
+; CHECK-BF16-NEXT:    ucvtf s5, x9
+; CHECK-BF16-NEXT:    mov x9, v1.d[1]
 ; CHECK-BF16-NEXT:    mov v4.s[1], v0.s[0]
-; CHECK-BF16-NEXT:    ucvtf s0, x10
-; CHECK-BF16-NEXT:    mov x10, v3.d[1]
-; CHECK-BF16-NEXT:    ucvtf s3, x9
-; CHECK-BF16-NEXT:    mov v1.s[1], v2.s[0]
-; CHECK-BF16-NEXT:    ucvtf s2, x8
+; CHECK-BF16-NEXT:    ucvtf s0, x8
+; CHECK-BF16-NEXT:    fmov x8, d3
+; CHECK-BF16-NEXT:    mov v5.s[1], v2.s[0]
+; CHECK-BF16-NEXT:    ucvtf s1, x8
+; CHECK-BF16-NEXT:    mov x8, v3.d[1]
+; CHECK-BF16-NEXT:    ucvtf s2, x9
 ; CHECK-BF16-NEXT:    mov v4.s[2], v0.s[0]
-; CHECK-BF16-NEXT:    ucvtf s0, x10
-; CHECK-BF16-NEXT:    mov v1.s[2], v3.s[0]
+; CHECK-BF16-NEXT:    mov v5.s[2], v1.s[0]
+; CHECK-BF16-NEXT:    ucvtf s0, x8
 ; CHECK-BF16-NEXT:    mov v4.s[3], v2.s[0]
-; CHECK-BF16-NEXT:    mov v1.s[3], v0.s[0]
+; CHECK-BF16-NEXT:    mov v5.s[3], v0.s[0]
 ; CHECK-BF16-NEXT:    bfcvtn v0.4h, v4.4s
-; CHECK-BF16-NEXT:    bfcvtn2 v0.8h, v1.4s
+; CHECK-BF16-NEXT:    bfcvtn2 v0.8h, v5.4s
 ; CHECK-BF16-NEXT:    ret
   %1 = uitofp <8 x i64> %a to <8 x bfloat>
   ret <8 x bfloat> %1
@@ -4144,24 +4114,21 @@ define <8 x bfloat> @test_fptrunc_float(<8 x float> %a) {
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
-; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v6.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    add v17.4s, v0.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    add v7.4s, v0.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v1.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v17.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    mvn v5.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    add v4.4s, v7.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v2.4s, v3.4s, v2.4s
 ; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v0.16b, v4.16b, v5.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v2.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v0.8h, v1.8h
 ; CHECK-CVT-GI-NEXT:    ret
   %1 = fptrunc <8 x float> %a to <8 x bfloat>
   ret <8 x bfloat> %1
@@ -4207,30 +4174,27 @@ define <8 x bfloat> @test_fptrunc_double(<8 x double> %a) {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    fcvtxn v0.2s, v0.2d
 ; CHECK-CVT-GI-NEXT:    fcvtxn v2.2s, v2.2d
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fcvtxn2 v0.4s, v1.2d
 ; CHECK-CVT-GI-NEXT:    fcvtxn2 v2.4s, v3.2d
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v2.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v0.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v6.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v2.4s, v2.4s
+; CHECK-CVT-GI-NEXT:    add v7.4s, v0.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v2.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v2.16b, v2.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v2.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    and v1.16b, v5.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    mvn v5.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    add v4.4s, v7.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v1.4s, v3.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v0.16b, v4.16b, v5.16b
 ; CHECK-CVT-GI-NEXT:    bit v1.16b, v2.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v0.8h, v1.8h
 ; CHECK-CVT-GI-NEXT:    ret
   %1 = fptrunc <8 x double> %a to <8 x bfloat>
   ret <8 x bfloat> %1
@@ -4268,15 +4232,14 @@ define <8 x bfloat> @test_fptrunc_float_fast(<8 x float> %a) {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
 ; CHECK-CVT-GI-NEXT:    ushr v3.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    movi v5.4s, #127, msl #8
+; CHECK-CVT-GI-NEXT:    movi v4.4s, #127, msl #8
+; CHECK-CVT-GI-NEXT:    ushr v5.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    and v3.16b, v3.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    and v2.16b, v4.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    add v3.4s, v3.4s, v5.4s
-; CHECK-CVT-GI-NEXT:    add v2.4s, v2.4s, v5.4s
+; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
+; CHECK-CVT-GI-NEXT:    add v3.4s, v3.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v2.4s, v2.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    addhn v1.4h, v1.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    addhn2 v0.8h, v1.4s, v2.4s
 ; CHECK-CVT-GI-NEXT:    ret
   %1 = fptrunc fast <8 x float> %a to <8 x bfloat>
   ret <8 x bfloat> %1
@@ -4322,19 +4285,18 @@ define <8 x bfloat> @test_fptrunc_double_fast(<8 x double> %a) {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    fcvtxn v0.2s, v0.2d
 ; CHECK-CVT-GI-NEXT:    fcvtxn v2.2s, v2.2d
-; CHECK-CVT-GI-NEXT:    movi v5.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fcvtxn2 v0.4s, v1.2d
-; CHECK-CVT-GI-NEXT:    fcvtxn2 v2.4s, v3.2d
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
-; CHECK-CVT-GI-NEXT:    ushr v3.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    ushr v4.4s, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    and v3.16b, v3.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    and v1.16b, v4.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    add v3.4s, v3.4s, v5.4s
-; CHECK-CVT-GI-NEXT:    add v1.4s, v1.4s, v5.4s
-; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    addhn v1.4h, v2.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    fcvtxn2 v2.4s, v3.2d
+; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
+; CHECK-CVT-GI-NEXT:    ushr v4.4s, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    ushr v5.4s, v2.4s, #16
+; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
+; CHECK-CVT-GI-NEXT:    and v1.16b, v5.16b, v1.16b
+; CHECK-CVT-GI-NEXT:    add v4.4s, v4.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    add v1.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    addhn2 v0.8h, v2.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    ret
   %1 = fptrunc fast <8 x double> %a to <8 x bfloat>
   ret <8 x bfloat> %1
@@ -4730,28 +4692,25 @@ define <8 x bfloat> @test_sqrt(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fsqrt v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    fsqrt v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v1.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v1.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    add v6.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
 ; CHECK-CVT-GI-NEXT:    add v2.4s, v3.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v2.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v2.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_sqrt:
@@ -5067,11 +5026,11 @@ define <8 x bfloat> @test_powi(<8 x bfloat> %a, i32 %b) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-144]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #16] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -5088,7 +5047,7 @@ define <8 x bfloat> @test_powi(<8 x bfloat> %a, i32 %b) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w20, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    mov w0, w19
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -5098,7 +5057,7 @@ define <8 x bfloat> @test_powi(<8 x bfloat> %a, i32 %b) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl __powisf2
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w0, w19
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
@@ -5110,7 +5069,7 @@ define <8 x bfloat> @test_powi(<8 x bfloat> %a, i32 %b) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl __powisf2
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w0, w19
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
@@ -5122,7 +5081,7 @@ define <8 x bfloat> @test_powi(<8 x bfloat> %a, i32 %b) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w23, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl __powisf2
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w0, w19
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
@@ -5202,16 +5161,16 @@ define <8 x bfloat> @test_powi(<8 x bfloat> %a, i32 %b) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #192
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #128] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #144] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #160] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    stp x30, x19, [sp, #176] // 16-byte Folded Spill
 ; CHECK-BF16-GI-NEXT:    mov w19, w0
@@ -5220,43 +5179,43 @@ define <8 x bfloat> @test_powi(<8 x bfloat> %a, i32 %b) #0 {
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    mov w0, w19
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl __powisf2
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    mov w0, w19
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl __powisf2
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    mov w0, w19
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl __powisf2
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    mov w0, w19
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl __powisf2
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    mov w0, w19
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl __powisf2
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    mov w0, w19
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl __powisf2
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    mov w0, w19
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl __powisf2
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -5279,7 +5238,7 @@ define <8 x bfloat> @test_powi(<8 x bfloat> %a, i32 %b) #0 {
 ; CHECK-BF16-GI-NEXT:    mov v0.16b, v1.16b
 ; CHECK-BF16-GI-NEXT:    add sp, sp, #192
 ; CHECK-BF16-GI-NEXT:    ret
-  %r = call <8 x bfloat> @llvm.powi.v8bf16.v8i32(<8 x bfloat> %a, i32 %b)
+  %r = call <8 x bfloat> @llvm.powi.v8bf16.i32(<8 x bfloat> %a, i32 %b)
   ret <8 x bfloat> %r
 }
 
@@ -5557,11 +5516,11 @@ define <8 x bfloat> @test_sin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -5577,7 +5536,7 @@ define <8 x bfloat> @test_sin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -5586,7 +5545,7 @@ define <8 x bfloat> @test_sin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl sinf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -5597,7 +5556,7 @@ define <8 x bfloat> @test_sin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl sinf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -5608,7 +5567,7 @@ define <8 x bfloat> @test_sin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl sinf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -5684,53 +5643,53 @@ define <8 x bfloat> @test_sin(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -6031,11 +5990,11 @@ define <8 x bfloat> @test_cos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -6051,7 +6010,7 @@ define <8 x bfloat> @test_cos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -6060,7 +6019,7 @@ define <8 x bfloat> @test_cos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl cosf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -6071,7 +6030,7 @@ define <8 x bfloat> @test_cos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl cosf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -6082,7 +6041,7 @@ define <8 x bfloat> @test_cos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl cosf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -6158,53 +6117,53 @@ define <8 x bfloat> @test_cos(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl cosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl cosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl cosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl cosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl cosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl cosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl cosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl cosf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -6505,11 +6464,11 @@ define <8 x bfloat> @test_tan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -6525,7 +6484,7 @@ define <8 x bfloat> @test_tan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -6534,7 +6493,7 @@ define <8 x bfloat> @test_tan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl tanf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -6545,7 +6504,7 @@ define <8 x bfloat> @test_tan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl tanf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -6556,7 +6515,7 @@ define <8 x bfloat> @test_tan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl tanf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -6632,53 +6591,53 @@ define <8 x bfloat> @test_tan(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -6979,11 +6938,11 @@ define <8 x bfloat> @test_acos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -6999,7 +6958,7 @@ define <8 x bfloat> @test_acos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -7008,7 +6967,7 @@ define <8 x bfloat> @test_acos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl acosf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -7019,7 +6978,7 @@ define <8 x bfloat> @test_acos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl acosf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -7030,7 +6989,7 @@ define <8 x bfloat> @test_acos(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl acosf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -7106,53 +7065,53 @@ define <8 x bfloat> @test_acos(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl acosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl acosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl acosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl acosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl acosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl acosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl acosf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl acosf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -7453,11 +7412,11 @@ define <8 x bfloat> @test_asin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -7473,7 +7432,7 @@ define <8 x bfloat> @test_asin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -7482,7 +7441,7 @@ define <8 x bfloat> @test_asin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl asinf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -7493,7 +7452,7 @@ define <8 x bfloat> @test_asin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl asinf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -7504,7 +7463,7 @@ define <8 x bfloat> @test_asin(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl asinf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -7580,53 +7539,53 @@ define <8 x bfloat> @test_asin(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl asinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl asinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl asinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl asinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl asinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl asinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl asinf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl asinf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -7927,11 +7886,11 @@ define <8 x bfloat> @test_atan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -7947,7 +7906,7 @@ define <8 x bfloat> @test_atan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -7956,7 +7915,7 @@ define <8 x bfloat> @test_atan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl atanf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -7967,7 +7926,7 @@ define <8 x bfloat> @test_atan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl atanf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -7978,7 +7937,7 @@ define <8 x bfloat> @test_atan(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl atanf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -8054,53 +8013,53 @@ define <8 x bfloat> @test_atan(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atanf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atanf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -8473,14 +8432,14 @@ define <8 x bfloat> @test_atan2(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    stp d15, d14, [sp, #48] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h15, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #64] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v1.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v1.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v1.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v1.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #80] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h10, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-CVT-GI-NEXT:    mov h11, v1.h[1]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #96] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h9, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h8, v1.h[3]
+; CHECK-CVT-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-CVT-GI-NEXT:    str d2, [sp, #8] // 8-byte Spill
 ; CHECK-CVT-GI-NEXT:    mov h2, v0.h[6]
 ; CHECK-CVT-GI-NEXT:    mov h14, v1.h[4]
@@ -8506,8 +8465,8 @@ define <8 x bfloat> @test_atan2(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v10.4h, #16
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -8517,10 +8476,10 @@ define <8 x bfloat> @test_atan2(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl atan2f
-; CHECK-CVT-GI-NEXT:    shll v2.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v2.4s, v9.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    fmov s0, s2
@@ -8530,10 +8489,10 @@ define <8 x bfloat> @test_atan2(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl atan2f
-; CHECK-CVT-GI-NEXT:    shll v2.4s, v9.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v2.4s, v10.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v8.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    fmov s0, s2
@@ -8635,27 +8594,27 @@ define <8 x bfloat> @test_atan2(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #240
 ; CHECK-BF16-GI-NEXT:    mov h2, v0.h[5]
 ; CHECK-BF16-GI-NEXT:    stp d15, d14, [sp, #160] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h15, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h15, v1.h[3]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #176] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h12, v1.h[3]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #192] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v1.h[1]
-; CHECK-BF16-GI-NEXT:    mov h11, v1.h[2]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #208] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[3]
-; CHECK-BF16-GI-NEXT:    str d2, [sp, #64] // 8-byte Spill
+; CHECK-BF16-GI-NEXT:    mov h8, v1.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v1.h[2]
+; CHECK-BF16-GI-NEXT:    str d2, [sp, #80] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v0.h[6]
-; CHECK-BF16-GI-NEXT:    mov h13, v1.h[4]
+; CHECK-BF16-GI-NEXT:    mov h14, v1.h[4]
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #224] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    str d2, [sp, #112] // 8-byte Spill
+; CHECK-BF16-GI-NEXT:    str d2, [sp, #128] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    str d2, [sp, #232] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v1.h[5]
-; CHECK-BF16-GI-NEXT:    str d2, [sp, #40] // 8-byte Spill
+; CHECK-BF16-GI-NEXT:    str d2, [sp, #56] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v1.h[6]
 ; CHECK-BF16-GI-NEXT:    str d2, [sp, #104] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v1.h[7]
@@ -8664,76 +8623,77 @@ define <8 x bfloat> @test_atan2(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16-GI-NEXT:    str d2, [sp, #152] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    bl atan2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #128] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v15.4h, #16
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #112] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atan2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atan2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v15.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atan2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atan2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #40] // 8-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #56] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v1.4s, v1.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #64] // 8-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #80] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atan2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    ldp d1, d0, [sp, #104] // 16-byte Folded Reload
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #104] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #128] // 8-byte Reload
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atan2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #152] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v1.4s, v1.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #112] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #128] // 16-byte Spill
 ; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #232] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl atan2f
-; CHECK-BF16-GI-NEXT:    ldr q1, [sp, #128] // 16-byte Reload
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #80] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q1, [sp, #112] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #64] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    ldp d9, d8, [sp, #208] // 16-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldr x30, [sp, #224] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[1], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #48] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldp q2, q3, [sp, #16] // 32-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldp d11, d10, [sp, #192] // 16-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldp d13, d12, [sp, #176] // 16-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldp d15, d14, [sp, #160] // 16-byte Folded Reload
-; CHECK-BF16-GI-NEXT:    mov v1.h[2], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldp q2, q3, [sp] // 32-byte Folded Reload
-; CHECK-BF16-GI-NEXT:    mov v1.h[3], v3.h[0]
+; CHECK-BF16-GI-NEXT:    mov v1.h[2], v3.h[0]
+; CHECK-BF16-GI-NEXT:    mov v1.h[3], v2.h[0]
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[4], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #64] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #80] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[5], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #112] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #128] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[6], v2.h[0]
 ; CHECK-BF16-GI-NEXT:    mov v1.h[7], v0.h[0]
 ; CHECK-BF16-GI-NEXT:    mov v0.16b, v1.16b
@@ -9017,11 +8977,11 @@ define <8 x bfloat> @test_cosh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -9037,7 +8997,7 @@ define <8 x bfloat> @test_cosh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -9046,7 +9006,7 @@ define <8 x bfloat> @test_cosh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl coshf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -9057,7 +9017,7 @@ define <8 x bfloat> @test_cosh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl coshf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -9068,7 +9028,7 @@ define <8 x bfloat> @test_cosh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl coshf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -9144,53 +9104,53 @@ define <8 x bfloat> @test_cosh(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl coshf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl coshf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl coshf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl coshf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl coshf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl coshf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl coshf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl coshf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -9491,11 +9451,11 @@ define <8 x bfloat> @test_sinh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -9511,7 +9471,7 @@ define <8 x bfloat> @test_sinh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -9520,7 +9480,7 @@ define <8 x bfloat> @test_sinh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl sinhf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -9531,7 +9491,7 @@ define <8 x bfloat> @test_sinh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl sinhf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -9542,7 +9502,7 @@ define <8 x bfloat> @test_sinh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl sinhf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -9618,53 +9578,53 @@ define <8 x bfloat> @test_sinh(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl sinhf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -9965,11 +9925,11 @@ define <8 x bfloat> @test_tanh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -9985,7 +9945,7 @@ define <8 x bfloat> @test_tanh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -9994,7 +9954,7 @@ define <8 x bfloat> @test_tanh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl tanhf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -10005,7 +9965,7 @@ define <8 x bfloat> @test_tanh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl tanhf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -10016,7 +9976,7 @@ define <8 x bfloat> @test_tanh(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl tanhf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -10092,53 +10052,53 @@ define <8 x bfloat> @test_tanh(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanhf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl tanhf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -10511,14 +10471,14 @@ define <8 x bfloat> @test_pow(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    stp d15, d14, [sp, #48] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h15, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #64] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v1.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v1.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v1.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v1.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #80] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h10, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-CVT-GI-NEXT:    mov h11, v1.h[1]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #96] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h9, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h8, v1.h[3]
+; CHECK-CVT-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-CVT-GI-NEXT:    str d2, [sp, #8] // 8-byte Spill
 ; CHECK-CVT-GI-NEXT:    mov h2, v0.h[6]
 ; CHECK-CVT-GI-NEXT:    mov h14, v1.h[4]
@@ -10544,8 +10504,8 @@ define <8 x bfloat> @test_pow(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v10.4h, #16
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -10555,10 +10515,10 @@ define <8 x bfloat> @test_pow(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl powf
-; CHECK-CVT-GI-NEXT:    shll v2.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v2.4s, v9.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    fmov s0, s2
@@ -10568,10 +10528,10 @@ define <8 x bfloat> @test_pow(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl powf
-; CHECK-CVT-GI-NEXT:    shll v2.4s, v9.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v2.4s, v10.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v8.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    fmov s0, s2
@@ -10673,27 +10633,27 @@ define <8 x bfloat> @test_pow(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #240
 ; CHECK-BF16-GI-NEXT:    mov h2, v0.h[5]
 ; CHECK-BF16-GI-NEXT:    stp d15, d14, [sp, #160] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h15, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h15, v1.h[3]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #176] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h12, v1.h[3]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #192] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v1.h[1]
-; CHECK-BF16-GI-NEXT:    mov h11, v1.h[2]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #208] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[3]
-; CHECK-BF16-GI-NEXT:    str d2, [sp, #64] // 8-byte Spill
+; CHECK-BF16-GI-NEXT:    mov h8, v1.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v1.h[2]
+; CHECK-BF16-GI-NEXT:    str d2, [sp, #80] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v0.h[6]
-; CHECK-BF16-GI-NEXT:    mov h13, v1.h[4]
+; CHECK-BF16-GI-NEXT:    mov h14, v1.h[4]
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #224] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    str d2, [sp, #112] // 8-byte Spill
+; CHECK-BF16-GI-NEXT:    str d2, [sp, #128] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    str d2, [sp, #232] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v1.h[5]
-; CHECK-BF16-GI-NEXT:    str d2, [sp, #40] // 8-byte Spill
+; CHECK-BF16-GI-NEXT:    str d2, [sp, #56] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v1.h[6]
 ; CHECK-BF16-GI-NEXT:    str d2, [sp, #104] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    mov h2, v1.h[7]
@@ -10702,76 +10662,77 @@ define <8 x bfloat> @test_pow(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-BF16-GI-NEXT:    str d2, [sp, #152] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    bl powf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #128] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v15.4h, #16
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #112] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl powf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl powf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v15.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl powf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl powf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #40] // 8-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #56] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v1.4s, v1.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #64] // 8-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #80] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl powf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    ldp d1, d0, [sp, #104] // 16-byte Folded Reload
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #104] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #128] // 8-byte Reload
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl powf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    ldr d1, [sp, #152] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v1.4s, v1.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s1 killed $s1 killed $q1
-; CHECK-BF16-GI-NEXT:    str q0, [sp, #112] // 16-byte Spill
+; CHECK-BF16-GI-NEXT:    str q0, [sp, #128] // 16-byte Spill
 ; CHECK-BF16-GI-NEXT:    ldr d0, [sp, #232] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl powf
-; CHECK-BF16-GI-NEXT:    ldr q1, [sp, #128] // 16-byte Reload
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #80] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q1, [sp, #112] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #64] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    ldp d9, d8, [sp, #208] // 16-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldr x30, [sp, #224] // 8-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[1], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #48] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldp q2, q3, [sp, #16] // 32-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldp d11, d10, [sp, #192] // 16-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldp d13, d12, [sp, #176] // 16-byte Folded Reload
 ; CHECK-BF16-GI-NEXT:    ldp d15, d14, [sp, #160] // 16-byte Folded Reload
-; CHECK-BF16-GI-NEXT:    mov v1.h[2], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldp q2, q3, [sp] // 32-byte Folded Reload
-; CHECK-BF16-GI-NEXT:    mov v1.h[3], v3.h[0]
+; CHECK-BF16-GI-NEXT:    mov v1.h[2], v3.h[0]
+; CHECK-BF16-GI-NEXT:    mov v1.h[3], v2.h[0]
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[4], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #64] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #80] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[5], v2.h[0]
-; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #112] // 16-byte Reload
+; CHECK-BF16-GI-NEXT:    ldr q2, [sp, #128] // 16-byte Reload
 ; CHECK-BF16-GI-NEXT:    mov v1.h[6], v2.h[0]
 ; CHECK-BF16-GI-NEXT:    mov v1.h[7], v0.h[0]
 ; CHECK-BF16-GI-NEXT:    mov v0.16b, v1.16b
@@ -11055,11 +11016,11 @@ define <8 x bfloat> @test_exp(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -11075,7 +11036,7 @@ define <8 x bfloat> @test_exp(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -11084,7 +11045,7 @@ define <8 x bfloat> @test_exp(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl expf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -11095,7 +11056,7 @@ define <8 x bfloat> @test_exp(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl expf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -11106,7 +11067,7 @@ define <8 x bfloat> @test_exp(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl expf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -11182,53 +11143,53 @@ define <8 x bfloat> @test_exp(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl expf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl expf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl expf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl expf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl expf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl expf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl expf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl expf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -11529,11 +11490,11 @@ define <8 x bfloat> @test_exp2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -11549,7 +11510,7 @@ define <8 x bfloat> @test_exp2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -11558,7 +11519,7 @@ define <8 x bfloat> @test_exp2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl exp2f
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -11569,7 +11530,7 @@ define <8 x bfloat> @test_exp2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl exp2f
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -11580,7 +11541,7 @@ define <8 x bfloat> @test_exp2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl exp2f
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -11656,53 +11617,53 @@ define <8 x bfloat> @test_exp2(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl exp2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl exp2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl exp2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl exp2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl exp2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl exp2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl exp2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl exp2f
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -12003,11 +11964,11 @@ define <8 x bfloat> @test_log(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -12023,7 +11984,7 @@ define <8 x bfloat> @test_log(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -12032,7 +11993,7 @@ define <8 x bfloat> @test_log(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl logf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -12043,7 +12004,7 @@ define <8 x bfloat> @test_log(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl logf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -12054,7 +12015,7 @@ define <8 x bfloat> @test_log(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl logf
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -12130,53 +12091,53 @@ define <8 x bfloat> @test_log(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl logf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl logf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl logf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl logf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl logf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl logf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl logf
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl logf
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -12477,11 +12438,11 @@ define <8 x bfloat> @test_log10(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -12497,7 +12458,7 @@ define <8 x bfloat> @test_log10(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -12506,7 +12467,7 @@ define <8 x bfloat> @test_log10(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl log10f
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -12517,7 +12478,7 @@ define <8 x bfloat> @test_log10(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl log10f
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -12528,7 +12489,7 @@ define <8 x bfloat> @test_log10(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl log10f
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -12604,53 +12565,53 @@ define <8 x bfloat> @test_log10(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log10f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log10f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log10f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log10f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log10f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log10f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log10f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log10f
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -12951,11 +12912,11 @@ define <8 x bfloat> @test_log2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    str d14, [sp, #-128]! // 8-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    stp d13, d12, [sp, #8] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h12, v0.h[1]
-; CHECK-CVT-GI-NEXT:    mov h13, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h12, v0.h[2]
+; CHECK-CVT-GI-NEXT:    mov h13, v0.h[3]
 ; CHECK-CVT-GI-NEXT:    stp d11, d10, [sp, #24] // 16-byte Folded Spill
-; CHECK-CVT-GI-NEXT:    mov h14, v0.h[3]
-; CHECK-CVT-GI-NEXT:    mov h11, v0.h[4]
+; CHECK-CVT-GI-NEXT:    mov h11, v0.h[1]
+; CHECK-CVT-GI-NEXT:    mov h14, v0.h[4]
 ; CHECK-CVT-GI-NEXT:    stp d9, d8, [sp, #40] // 16-byte Folded Spill
 ; CHECK-CVT-GI-NEXT:    mov h10, v0.h[5]
 ; CHECK-CVT-GI-NEXT:    mov h9, v0.h[6]
@@ -12971,7 +12932,7 @@ define <8 x bfloat> @test_log2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    mov w19, #32767 // =0x7fff
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-CVT-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w10, w8, w19
@@ -12980,7 +12941,7 @@ define <8 x bfloat> @test_log2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w20, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl log2f
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v12.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -12991,7 +12952,7 @@ define <8 x bfloat> @test_log2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w21, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl log2f
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v13.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -13002,7 +12963,7 @@ define <8 x bfloat> @test_log2(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    csel w8, w8, w9, vs
 ; CHECK-CVT-GI-NEXT:    lsr w22, w8, #16
 ; CHECK-CVT-GI-NEXT:    bl log2f
-; CHECK-CVT-GI-NEXT:    shll v1.4s, v11.4h, #16
+; CHECK-CVT-GI-NEXT:    shll v1.4s, v14.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w8, s0
 ; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w9, w8, #16, #1
@@ -13078,53 +13039,53 @@ define <8 x bfloat> @test_log2(<8 x bfloat> %a) #0 {
 ; CHECK-BF16-GI:       // %bb.0:
 ; CHECK-BF16-GI-NEXT:    sub sp, sp, #176
 ; CHECK-BF16-GI-NEXT:    str d14, [sp, #112] // 8-byte Spill
-; CHECK-BF16-GI-NEXT:    mov h14, v0.h[6]
+; CHECK-BF16-GI-NEXT:    mov h14, v0.h[7]
 ; CHECK-BF16-GI-NEXT:    stp d13, d12, [sp, #120] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h12, v0.h[4]
-; CHECK-BF16-GI-NEXT:    mov h13, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h12, v0.h[5]
+; CHECK-BF16-GI-NEXT:    mov h13, v0.h[6]
 ; CHECK-BF16-GI-NEXT:    stp d11, d10, [sp, #136] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h10, v0.h[2]
-; CHECK-BF16-GI-NEXT:    mov h11, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h10, v0.h[3]
+; CHECK-BF16-GI-NEXT:    mov h11, v0.h[4]
 ; CHECK-BF16-GI-NEXT:    stp d9, d8, [sp, #152] // 16-byte Folded Spill
-; CHECK-BF16-GI-NEXT:    mov h9, v0.h[1]
-; CHECK-BF16-GI-NEXT:    mov h8, v0.h[7]
+; CHECK-BF16-GI-NEXT:    mov h8, v0.h[1]
+; CHECK-BF16-GI-NEXT:    mov h9, v0.h[2]
 ; CHECK-BF16-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-BF16-GI-NEXT:    str x30, [sp, #168] // 8-byte Spill
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #96] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #80] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v9.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #64] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v10.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #48] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v11.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #32] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v12.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp, #16] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v13.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log2f
 ; CHECK-BF16-GI-NEXT:    bfcvt h0, s0
 ; CHECK-BF16-GI-NEXT:    str q0, [sp] // 16-byte Spill
-; CHECK-BF16-GI-NEXT:    shll v0.4s, v8.4h, #16
+; CHECK-BF16-GI-NEXT:    shll v0.4s, v14.4h, #16
 ; CHECK-BF16-GI-NEXT:    // kill: def $s0 killed $s0 killed $q0
 ; CHECK-BF16-GI-NEXT:    bl log2f
 ; CHECK-BF16-GI-NEXT:    ldp q2, q1, [sp, #80] // 32-byte Folded Reload
@@ -13420,7 +13381,6 @@ define <8 x bfloat> @test_fma(<8 x bfloat> %a, <8 x bfloat> %b, <8 x bfloat> %c)
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v2.4s, v2.8h, #16
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fmla v5.4s, v4.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    fmla v2.4s, v1.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    movi v0.4s, #1
@@ -13428,22 +13388,20 @@ define <8 x bfloat> @test_fma(<8 x bfloat> %a, <8 x bfloat> %b, <8 x bfloat> %c)
 ; CHECK-CVT-GI-NEXT:    ushr v3.4s, v5.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v5.4s, v5.4s
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v2.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v5.4s, v1.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v2.4s, v2.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v5.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    add v1.4s, v2.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    orr v2.16b, v2.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v5.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v2.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v3.16b, v3.16b, v0.16b
 ; CHECK-CVT-GI-NEXT:    and v0.16b, v4.16b, v0.16b
-; CHECK-CVT-GI-NEXT:    orr v4.16b, v5.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v3.4s, v16.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    mvn v4.16b, v7.16b
+; CHECK-CVT-GI-NEXT:    add v3.4s, v6.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    add v0.4s, v1.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    mvn v1.16b, v17.16b
-; CHECK-CVT-GI-NEXT:    bit v3.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bsl v1.16b, v2.16b, v0.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v3.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    mvn v1.16b, v16.16b
+; CHECK-CVT-GI-NEXT:    bit v3.16b, v5.16b, v4.16b
+; CHECK-CVT-GI-NEXT:    bit v0.16b, v2.16b, v1.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v3.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fma:
@@ -13464,10 +13422,10 @@ define <8 x bfloat> @test_fma(<8 x bfloat> %a, <8 x bfloat> %b, <8 x bfloat> %c)
 }
 
 define <8 x bfloat> @test_fabs(<8 x bfloat> %a) #0 {
-; CHECK-CVT-SD-LABEL: test_fabs:
-; CHECK-CVT-SD:       // %bb.0:
-; CHECK-CVT-SD-NEXT:    bic v0.8h, #128, lsl #8
-; CHECK-CVT-SD-NEXT:    ret
+; CHECK-CVT-LABEL: test_fabs:
+; CHECK-CVT:       // %bb.0:
+; CHECK-CVT-NEXT:    bic v0.8h, #128, lsl #8
+; CHECK-CVT-NEXT:    ret
 ;
 ; CHECK-BF16-SD-LABEL: test_fabs:
 ; CHECK-BF16-SD:       // %bb.0:
@@ -13479,16 +13437,9 @@ define <8 x bfloat> @test_fabs(<8 x bfloat> %a) #0 {
 ; CHECK-BF16SVE-SD-NEXT:    fabs v0.8h, v0.8h
 ; CHECK-BF16SVE-SD-NEXT:    ret
 ;
-; CHECK-CVT-GI-LABEL: test_fabs:
-; CHECK-CVT-GI:       // %bb.0:
-; CHECK-CVT-GI-NEXT:    mvni v1.8h, #128, lsl #8
-; CHECK-CVT-GI-NEXT:    and v0.16b, v0.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    ret
-;
 ; CHECK-BF16-GI-LABEL: test_fabs:
 ; CHECK-BF16-GI:       // %bb.0:
-; CHECK-BF16-GI-NEXT:    mvni v1.8h, #128, lsl #8
-; CHECK-BF16-GI-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-BF16-GI-NEXT:    bic v0.8h, #128, lsl #8
 ; CHECK-BF16-GI-NEXT:    ret
   %r = call <8 x bfloat> @llvm.fabs.v8bf16(<8 x bfloat> %a)
   ret <8 x bfloat> %r
@@ -13743,30 +13694,27 @@ define <8 x bfloat> @test_minnum(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    shll v3.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fminnm v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fminnm v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v2.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v2.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v2.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v2.16b, v2.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v2.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    and v1.16b, v5.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v1.4s, v3.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v2.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v1.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v2.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_minnum:
@@ -14006,30 +13954,27 @@ define <8 x bfloat> @test_maxnum(<8 x bfloat> %a, <8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    shll v3.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fmaxnm v2.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fmaxnm v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v2.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v2.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v2.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v2.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v2.16b, v2.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v2.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    and v1.16b, v5.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v1.4s, v3.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v2.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v1.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v2.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_maxnum:
@@ -14095,24 +14040,21 @@ define <8 x bfloat> @test_copysign_f32(<8 x bfloat> %a, <8 x float> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    movi v4.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v6.4s, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    movi v7.4s, #64, lsl #16
-; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v1.4s, v1.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v2.4s, v2.4s
 ; CHECK-CVT-GI-NEXT:    and v5.16b, v5.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    add v18.4s, v1.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v16.4s, v1.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    and v3.16b, v6.16b, v3.16b
 ; CHECK-CVT-GI-NEXT:    add v4.4s, v2.4s, v4.4s
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    mvn v6.16b, v16.16b
-; CHECK-CVT-GI-NEXT:    orr v2.16b, v2.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v5.4s, v18.4s, v5.4s
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    mvn v6.16b, v7.16b
+; CHECK-CVT-GI-NEXT:    orr v2.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    add v5.4s, v16.4s, v5.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v4.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    mvn v4.16b, v17.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v5.16b, v6.16b
 ; CHECK-CVT-GI-NEXT:    bif v2.16b, v3.16b, v4.16b
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v2.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v1.d[1], v2.d[0]
+; CHECK-CVT-GI-NEXT:    uzp2 v1.8h, v1.8h, v2.8h
 ; CHECK-CVT-GI-NEXT:    mvni v2.8h, #128, lsl #8
 ; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    ret
@@ -14166,28 +14108,25 @@ define <8 x bfloat> @test_floor(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    frintm v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    frintm v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v1.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v1.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v2.4s, v3.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v2.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v2.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_floor:
@@ -14248,28 +14187,25 @@ define <8 x bfloat> @test_ceil(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    frintp v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    frintp v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v1.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v1.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v2.4s, v3.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v2.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v2.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_ceil:
@@ -14330,28 +14266,25 @@ define <8 x bfloat> @test_trunc(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    frintz v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    frintz v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v1.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v1.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v2.4s, v3.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v2.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v2.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_trunc:
@@ -14412,28 +14345,25 @@ define <8 x bfloat> @test_rint(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    frintx v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    frintx v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v1.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v1.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v2.4s, v3.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v2.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v2.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_rint:
@@ -14494,28 +14424,25 @@ define <8 x bfloat> @test_nearbyint(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    frinti v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    frinti v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v1.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v1.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v2.4s, v3.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v2.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v2.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_nearbyint:
@@ -14576,28 +14503,25 @@ define <8 x bfloat> @test_round(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    frinta v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    frinta v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v1.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v1.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v2.4s, v3.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v2.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v2.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_round:
@@ -14658,28 +14582,25 @@ define <8 x bfloat> @test_roundeven(<8 x bfloat> %a) #0 {
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    movi v2.4s, #1
 ; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
-; CHECK-CVT-GI-NEXT:    movi v6.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    frintn v1.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    frintn v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    ushr v4.4s, v1.4s, #16
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v7.4s, v1.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    add v6.4s, v1.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    add v3.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v1.16b, v1.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v6.16b
+; CHECK-CVT-GI-NEXT:    orr v1.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v5.16b, v2.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v16.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    add v2.4s, v3.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    mvn v3.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v3.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bif v1.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v2.16b, v0.16b, v3.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v2.16b, v3.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v1.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_roundeven:
@@ -14775,29 +14696,28 @@ define <8 x bfloat> @test_fmuladd(<8 x bfloat> %a, <8 x bfloat> %b, <8 x bfloat>
 ; CHECK-CVT-GI-NEXT:    shll v4.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v0.4s, v0.8h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v1.4s, v1.8h, #16
-; CHECK-CVT-GI-NEXT:    movi v7.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    fmul v3.4s, v3.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    movi v4.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fmul v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v3.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v3.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    add v17.4s, v3.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v7.4s, v3.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    ushr v6.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v18.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v19.4s, v0.4s, v4.4s
-; CHECK-CVT-GI-NEXT:    orr v3.16b, v3.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v7.16b
+; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    add v18.4s, v0.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    orr v3.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v5.16b, v5.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    and v6.16b, v6.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    mvn v16.16b, v16.16b
-; CHECK-CVT-GI-NEXT:    add v5.4s, v17.4s, v5.4s
-; CHECK-CVT-GI-NEXT:    mvn v17.16b, v18.16b
-; CHECK-CVT-GI-NEXT:    add v6.4s, v19.4s, v6.4s
-; CHECK-CVT-GI-NEXT:    bif v3.16b, v5.16b, v16.16b
+; CHECK-CVT-GI-NEXT:    add v5.4s, v7.4s, v5.4s
+; CHECK-CVT-GI-NEXT:    mvn v7.16b, v16.16b
+; CHECK-CVT-GI-NEXT:    mvn v16.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    add v6.4s, v18.4s, v6.4s
+; CHECK-CVT-GI-NEXT:    bif v3.16b, v5.16b, v7.16b
 ; CHECK-CVT-GI-NEXT:    shll v5.4s, v2.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll2 v2.4s, v2.8h, #16
-; CHECK-CVT-GI-NEXT:    bif v0.16b, v6.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v6.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    shrn v3.4h, v3.4s, #16
 ; CHECK-CVT-GI-NEXT:    shrn v0.4h, v0.4s, #16
 ; CHECK-CVT-GI-NEXT:    shll v3.4s, v3.4h, #16
@@ -14806,23 +14726,21 @@ define <8 x bfloat> @test_fmuladd(<8 x bfloat> %a, <8 x bfloat> %b, <8 x bfloat>
 ; CHECK-CVT-GI-NEXT:    fadd v0.4s, v0.4s, v2.4s
 ; CHECK-CVT-GI-NEXT:    ushr v2.4s, v3.4s, #16
 ; CHECK-CVT-GI-NEXT:    fcmeq v6.4s, v3.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    add v16.4s, v3.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    add v7.4s, v3.4s, v4.4s
 ; CHECK-CVT-GI-NEXT:    ushr v5.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v17.4s, v0.4s, v0.4s
+; CHECK-CVT-GI-NEXT:    fcmeq v16.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    add v4.4s, v0.4s, v4.4s
-; CHECK-CVT-GI-NEXT:    orr v3.16b, v3.16b, v7.16b
-; CHECK-CVT-GI-NEXT:    orr v0.16b, v0.16b, v7.16b
+; CHECK-CVT-GI-NEXT:    orr v3.4s, #64, lsl #16
+; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
 ; CHECK-CVT-GI-NEXT:    and v2.16b, v2.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    and v1.16b, v5.16b, v1.16b
 ; CHECK-CVT-GI-NEXT:    mvn v5.16b, v6.16b
-; CHECK-CVT-GI-NEXT:    add v2.4s, v16.4s, v2.4s
+; CHECK-CVT-GI-NEXT:    add v2.4s, v7.4s, v2.4s
 ; CHECK-CVT-GI-NEXT:    add v1.4s, v4.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v4.16b, v17.16b
+; CHECK-CVT-GI-NEXT:    mvn v4.16b, v16.16b
 ; CHECK-CVT-GI-NEXT:    bit v2.16b, v3.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    bit v1.16b, v0.16b, v4.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v2.4s, #16
-; CHECK-CVT-GI-NEXT:    shrn v1.4h, v1.4s, #16
-; CHECK-CVT-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v4.16b
+; CHECK-CVT-GI-NEXT:    uzp2 v0.8h, v2.8h, v0.8h
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fmuladd:
@@ -15455,13 +15373,6 @@ define bfloat @test_reduce_fmul_fast(<8 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    fmul v0.2s, v0.2s, v1.2s
 ; CHECK-CVT-GI-NEXT:    mov s1, v0.s[1]
 ; CHECK-CVT-GI-NEXT:    fmul s0, s0, s1
-; CHECK-CVT-GI-NEXT:    fmov w9, s0
-; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
-; CHECK-CVT-GI-NEXT:    add w9, w9, w8
-; CHECK-CVT-GI-NEXT:    add w9, w9, w10
-; CHECK-CVT-GI-NEXT:    lsr w9, w9, #16
-; CHECK-CVT-GI-NEXT:    fmov s0, w9
-; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmov w9, s0
 ; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w8, w9, w8

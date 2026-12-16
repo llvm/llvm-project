@@ -1,21 +1,21 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32-unknown-unknown --spirv-ext=+SPV_ALTERA_blocking_pipes %s -o - | FileCheck %s --check-prefixes=CHECK-SPIRV
-; TODO: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_ALTERA_blocking_pipes %s -o - -filetype=obj | spirv-val %}
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_ALTERA_blocking_pipes %s -o - -filetype=obj | spirv-val %}
 
 %opencl.pipe_ro_t = type opaque
 %opencl.pipe_wo_t = type opaque
 
 ; CHECK-SPIRV: OpCapability BlockingPipesALTERA
 ; CHECK-SPIRV: OpExtension "SPV_ALTERA_blocking_pipes"
-; CHECK-SPIRV: %[[PipeRTy:[0-9]+]] = OpTypePipe ReadOnly
-; CHECK-SPIRV: %[[PipeWTy:[0-9]+]] = OpTypePipe WriteOnly
-; CHECK-SPIRV: %[[PipeR1:[0-9]+]] = OpLoad %[[PipeRTy]] %[[#]] Aligned 8
-; CHECK-SPIRV: OpReadPipeBlockingALTERA %[[PipeR1]] %[[#]] %[[#]] %[[#]]
-; CHECK-SPIRV: %[[PipeR2:[0-9]+]] = OpLoad %[[PipeRTy]] %[[#]] Aligned 8
-; CHECK-SPIRV: OpReadPipeBlockingALTERA %[[PipeR2]] %[[#]]  %[[#]] %[[#]]
-; CHECK-SPIRV: %[[PipeW1:[0-9]+]] = OpLoad %[[PipeWTy]] %[[#]] Aligned 8
-; CHECK-SPIRV: OpWritePipeBlockingALTERA %[[PipeW1]] %[[#]]  %[[#]] %[[#]]
-; CHECK-SPIRV: %[[PipeW2:[0-9]+]] = OpLoad %[[PipeWTy]] %[[#]] Aligned 8
-; CHECK-SPIRV: OpWritePipeBlockingALTERA %[[PipeW2]] %[[#]] %[[#]] %[[#]]
+; CHECK-SPIRV: %[[#PipeRTy:]] = OpTypePipe ReadOnly
+; CHECK-SPIRV: %[[#PipeWTy:]] = OpTypePipe WriteOnly
+; CHECK-SPIRV: %[[#PipeR1:]] = OpLoad %[[#PipeRTy]] %[[#]] Aligned 8
+; CHECK-SPIRV: OpReadPipeBlockingALTERA %[[#PipeR1]] %[[#]] %[[#]] %[[#]]
+; CHECK-SPIRV: %[[#PipeR2:]] = OpLoad %[[#PipeRTy]] %[[#]] Aligned 8
+; CHECK-SPIRV: OpReadPipeBlockingALTERA %[[#PipeR2]] %[[#]]  %[[#]] %[[#]]
+; CHECK-SPIRV: %[[#PipeW1:]] = OpLoad %[[#PipeWTy]] %[[#]] Aligned 8
+; CHECK-SPIRV: OpWritePipeBlockingALTERA %[[#PipeW1]] %[[#]]  %[[#]] %[[#]]
+; CHECK-SPIRV: %[[#PipeW2:]] = OpLoad %[[#PipeWTy]] %[[#]] Aligned 8
+; CHECK-SPIRV: OpWritePipeBlockingALTERA %[[#PipeW2]] %[[#]] %[[#]] %[[#]]
 
 define spir_func void @foo(target("spirv.Pipe", 0) %p, ptr addrspace(1) %ptr) {
 entry:

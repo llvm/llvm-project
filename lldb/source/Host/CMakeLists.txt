@@ -17,7 +17,6 @@ macro(add_host_subdirectory group)
 endmacro()
 
 add_host_subdirectory(common
-  common/ConPTYUtils.cpp
   common/DiagnosticsRendering.cpp
   common/DomainSocket.cpp
   common/FileAction.cpp
@@ -31,7 +30,6 @@ add_host_subdirectory(common
   common/HostProcess.cpp
   common/HostThread.cpp
   common/JSONTransport.cpp
-  common/LZMA.cpp
   common/LockFileBase.cpp
   common/MainLoopBase.cpp
   common/MemoryMonitor.cpp
@@ -53,6 +51,7 @@ add_host_subdirectory(common
   common/ThreadLauncher.cpp
   common/UDPSocket.cpp
   common/XML.cpp
+  common/XMLParser.cpp
   common/ZipFileResolver.cpp
   )
 
@@ -78,6 +77,7 @@ add_host_subdirectory(posix
 
 if (CMAKE_SYSTEM_NAME MATCHES "Windows")
   add_host_subdirectory(windows
+    windows/ConPTYUtils.cpp
     windows/ConnectionConPTYWindows.cpp
     windows/ConnectionGenericFileWindows.cpp
     windows/DomainSocketWindows.cpp
@@ -111,9 +111,21 @@ else()
     posix/LockFilePosix.cpp
     posix/MainLoopPosix.cpp
     posix/PipePosix.cpp
-    posix/ProcessLauncherPosixFork.cpp
     posix/Support.cpp
     )
+
+  if (NOT EMSCRIPTEN)
+    add_host_subdirectory(posix
+      posix/ProcessLauncherPosixFork.cpp
+      )
+  endif()
+
+  # Darwin has its own framework-aware implementation.
+  if (LLDB_ENABLE_PYTHON AND NOT CMAKE_SYSTEM_NAME MATCHES "Darwin")
+    add_host_subdirectory(posix
+      posix/PythonRuntimeLoaderPosix.cpp
+      )
+  endif()
 
   if (CMAKE_SYSTEM_NAME MATCHES "Darwin")
     add_subdirectory(macosx/objcxx)
@@ -135,8 +147,11 @@ else()
       set_property(SOURCE macosx/Host.mm APPEND PROPERTY
                COMPILE_DEFINITIONS "NO_XPC_SERVICES=1")
     endif()
-
-
+  elseif (CMAKE_SYSTEM_NAME MATCHES "Emscripten")
+    add_host_subdirectory(emscripten
+      emscripten/Host.cpp
+      emscripten/HostInfoEmscripten.cpp
+      )
   elseif (CMAKE_SYSTEM_NAME MATCHES "Linux|Android")
     add_host_subdirectory(linux
       linux/AbstractSocket.cpp
@@ -145,11 +160,6 @@ else()
       linux/LibcGlue.cpp
       linux/Support.cpp
       )
-    if (LLDB_ENABLE_PYTHON)
-      add_host_subdirectory(linux
-        linux/PythonRuntimeLoaderLinux.cpp
-        )
-    endif()
     if (CMAKE_SYSTEM_NAME MATCHES "Android")
       add_host_subdirectory(android
         android/HostInfoAndroid.cpp
@@ -186,17 +196,11 @@ set(EXTRA_LIBS)
 if (CMAKE_SYSTEM_NAME MATCHES "NetBSD")
   list(APPEND EXTRA_LIBS kvm)
 endif()
-if (LLDB_ENABLE_LIBXML2)
-  list(APPEND EXTRA_LIBS LibXml2::LibXml2)
-endif()
 if (HAVE_LIBDL)
   list(APPEND EXTRA_LIBS ${CMAKE_DL_LIBS})
 endif()
 if (LLDB_ENABLE_LIBEDIT)
   list(APPEND EXTRA_LIBS LibEdit::LibEdit)
-endif()
-if (LLDB_ENABLE_LZMA)
-  list(APPEND EXTRA_LIBS ${LIBLZMA_LIBRARIES})
 endif()
 if (WIN32)
   list(APPEND LLDB_SYSTEM_LIBS psapi)
@@ -242,4 +246,21 @@ if (WIN32 AND LLDB_ENABLE_PYTHON)
   else()
     message(STATUS "lldbHost: LLDB_PYTHON_DLL_RELATIVE_PATH is NOT defined in this scope")
   endif()
+endif()
+
+if (LLDB_ENABLE_LIBXML2)
+  if ((WIN32 OR LLVM_USE_STATIC_LIBXML2) AND TARGET LibXml2::LibXml2Static)
+    set(LLDB_LIBXML2_LIB LibXml2::LibXml2Static)
+  else()
+    set(LLDB_LIBXML2_LIB LibXml2::LibXml2)
+  endif()
+  # Only common/XML.cpp includes libxml2, so keep libxml2's compile definitions
+  # scoped to that file to be able to use PCH for other lldbHost sources.
+  target_link_libraries(lldbHost PRIVATE $<LINK_ONLY:${LLDB_LIBXML2_LIB}>)
+  target_include_directories(lldbHost SYSTEM PRIVATE
+    $<TARGET_PROPERTY:${LLDB_LIBXML2_LIB},INTERFACE_INCLUDE_DIRECTORIES>)
+  set_source_files_properties(common/XML.cpp PROPERTIES
+    SKIP_PRECOMPILE_HEADERS ON
+    COMPILE_DEFINITIONS "$<TARGET_PROPERTY:${LLDB_LIBXML2_LIB},INTERFACE_COMPILE_DEFINITIONS>"
+    COMPILE_OPTIONS "$<TARGET_PROPERTY:${LLDB_LIBXML2_LIB},INTERFACE_COMPILE_OPTIONS>")
 endif()

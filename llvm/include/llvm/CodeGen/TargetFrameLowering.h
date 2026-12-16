@@ -34,6 +34,8 @@ enum Value {
   ScalableVector = 2,
   WasmLocal = 3,
   ScalablePredicateVector = 4,
+  AvrAlign = 5,
+  PISAShared = 6,
   NoAlloc = 255
 };
 }
@@ -194,6 +196,13 @@ public:
     return false;
   }
 
+  /// Returns true if Windows CFI shrink wrapping should be enabled by default.
+  /// Explicitly enabling shrink wrapping overrides this; mandatory restrictions
+  /// should be enforced by canUseAsPrologue() or canUseAsEpilogue().
+  virtual bool enableWindowsCFIShrinkWrapping(const MachineFunction &MF) const {
+    return false;
+  }
+
   /// Returns true if the stack slot holes in the fixed and callee-save stack
   /// area should be used when allocating other stack locations to reduce stack
   /// size.
@@ -214,7 +223,8 @@ public:
 
   /// emitZeroCallUsedRegs - Zeros out call used registers.
   virtual void emitZeroCallUsedRegs(BitVector RegsToZero,
-                                    MachineBasicBlock &MBB) const {}
+                                    MachineBasicBlock &MBB,
+                                    RegScavenger *RS) const {}
 
   /// With basic block sections, emit callee saved frame moves for basic blocks
   /// that are in a different section.

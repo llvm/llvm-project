@@ -56,7 +56,6 @@ class ModuleSlotTracker;
 class raw_ostream;
 template <typename T> class SmallVectorImpl;
 class SmallBitVector;
-class StringRef;
 class TargetInstrInfo;
 class MCRegisterClass;
 using TargetRegisterClass = MCRegisterClass;
@@ -128,8 +127,15 @@ public:
     SameSign = 1 << 21,      // Both operands have the same sign.
     InBounds = 1 << 22,      // Pointer arithmetic remains inbounds.
                              // Implies NoUSWrap.
-    LRSplit = 1 << 23        // Instruction for live range split.
+    LRSplit = 1 << 23,       // Instruction for live range split.
+    NonNull = 1 << 24        // Address space cast source is not the null
+                             // value of the source address space.
   };
+
+  static constexpr uint32_t getPoisonGeneratingFlags() {
+    return NoUWrap | NoSWrap | NoUSWrap | IsExact | Disjoint | NonNeg |
+           FmNoNans | FmNoInfs | SameSign | InBounds;
+  }
 
 private:
   const MCInstrDesc *MCID;              // Instruction descriptor.
@@ -164,6 +170,10 @@ private:
   /// Unique instruction number. Used by DBG_INSTR_REFs to refer to the values
   /// defined by this instruction.
   unsigned DebugInstrNum;
+
+  /// One-based handle into the instruction table of the SlotIndexes analysis
+  /// numbering this function. 0 if the instruction is not indexed.
+  unsigned SlotIndexHandle = 0;
 
   /// Internal implementation detail class that provides out-of-line storage for
   /// extra info used by the machine instruction when this info cannot be stored
@@ -345,6 +355,8 @@ private:
 
   // MachineInstrs are pool-allocated and owned by MachineFunction.
   friend class MachineFunction;
+
+  friend class SlotIndexes;
 
   void
   dumprImpl(const MachineRegisterInfo &MRI, unsigned Depth, unsigned MaxDepth,
@@ -656,7 +668,7 @@ public:
   /// Returns true if the instruction has implicit definition.
   bool hasImplicitDef() const {
     for (const MachineOperand &MO : implicit_operands())
-      if (MO.isDef())
+      if (MO.isReg() && MO.isDef())
         return true;
     return false;
   }
@@ -1368,6 +1380,7 @@ public:
   }
 
   // True if the instruction represents a position in the function.
+  // FIXME: Why are LIFETIME markers not considered in MachineInstr::isPosition?
   bool isPosition() const { return isLabel() || isCFIInstruction(); }
 
   bool isNonListDebugValue() const {
@@ -1432,7 +1445,8 @@ public:
   }
   /// Returns true if the register operand can be folded with a load or store
   /// into a frame index. Does so by checking the InlineAsm::Flag immediate
-  /// operand at OpId - 1.
+  /// operand at OpId - 1, and that the register (or subregister) starts at the
+  /// beginning of the stack slot.
   LLVM_ABI bool mayFoldInlineAsmRegOp(unsigned OpId) const;
 
   LLVM_ABI bool isStackAligningInlineAsm() const;
@@ -1518,6 +1532,11 @@ public:
   bool readsRegister(Register Reg, const TargetRegisterInfo *TRI) const {
     return findRegisterUseOperandIdx(Reg, TRI, false) != -1;
   }
+
+  /// Return true if two operands read (Reg, SubReg) and one is tied to a def of
+  /// another register.  Such reads may not be marked undef: rewriting the tie
+  /// would separate them.
+  LLVM_ABI bool hasTiedAndOtherReadOf(Register Reg, unsigned SubReg) const;
 
   /// Return true if the MachineInstr reads the specified virtual register.
   /// Take into account that a partial define is a
@@ -1763,6 +1782,14 @@ public:
   LLVM_ABI void setPhysRegsDeadExcept(ArrayRef<Register> UsedRegs,
                                       const TargetRegisterInfo &TRI);
 
+  /// Mark the implicit physreg defs named by the instruction description as
+  /// dead.
+  void setImplicitPhysRegDefsDead() {
+    unsigned Idx = getNumExplicitOperands();
+    for (unsigned E = Idx + MCID->implicit_defs().size(); Idx != E; ++Idx)
+      getOperand(Idx).setIsDead();
+  }
+
   /// Return true if it is safe to move this instruction. If
   /// SawStore is set to true, it means that there is a store (or call) between
   /// the instruction's location and its intended destination.
@@ -2004,6 +2031,19 @@ public:
   /// should be used when merging two MachineInstrs into one. This routine does
   /// not modify the MIFlags of this MachineInstr.
   LLVM_ABI uint32_t mergeFlagsWith(const MachineInstr &Other) const;
+
+  /// Return the MIFlags this MachineInstr should have when it replaces an
+  /// identical \p Other. The Unpredictable hint is kept if either
+  /// MachineInstr has it, and flags that describe this MachineInstr's
+  /// position are kept from it. Every other flag is kept only if both
+  /// MachineInstrs have it. This routine does not modify the MIFlags of this
+  /// MachineInstr.
+  uint32_t intersectFlagsWith(const MachineInstr &Other) const {
+    constexpr uint32_t KeepFlags =
+        FrameSetup | FrameDestroy | BundledPred | BundledSucc | LRSplit;
+    return (getFlags() & (Other.getFlags() | KeepFlags)) |
+           ((getFlags() | Other.getFlags()) & Unpredictable);
+  }
 
   LLVM_ABI static uint32_t copyFlagsFromInstruction(const Instruction &I);
 

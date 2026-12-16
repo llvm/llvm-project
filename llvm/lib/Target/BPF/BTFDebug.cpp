@@ -15,7 +15,9 @@
 #include "BPFCORE.h"
 #include "MCTargetDesc/BPFMCTargetDesc.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/CodeGen/AsmPrinter.h"
@@ -31,9 +33,10 @@
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
-#include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/LineIterator.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/VirtualFileSystem.h"
+#include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetLoweringObjectFile.h"
 #include <optional>
 
@@ -111,7 +114,8 @@ static bool sourceArgMatchesIRType(const DIType *SourceTy, Type *IRTy) {
 /// when its register either (a) has not been redefined by any preceding
 /// non-debug instruction (i.e. it still holds the caller-passed value), or
 /// (b) was most recently loaded from the stack via $r11 (a stack-passed
-/// argument beyond the first five register args).
+/// argument beyond the first five register args). For each argument only the
+/// first eligible DBG_VALUE is recorded, since that is its entry location.
 ///
 /// There is another case where DBG_VALUE is not emitted due to
 /// AssignmentTrackingAnalysis which determines that a variable is
@@ -157,7 +161,7 @@ collectNocallEntryArgRegs(const MachineFunction &MF) {
 
       if (!DefinedRegs.contains(MO.getReg()) ||
           StackLoadRegs.contains(MO.getReg()))
-        EntryRegMap[Arg] = MO.getReg();
+        EntryRegMap.try_emplace(Arg, MO.getReg());
       continue;
     }
 
@@ -332,16 +336,9 @@ void BTFTypeDerived::completeType(BTFDebug &BDebug) {
   if (NeedsFixup || !DTy)
     return;
 
-  // The base type for PTR/CONST/VOLATILE could be void.
-  const DIType *ResolvedType = tryRemoveAtomicType(DTy->getBaseType());
-  if (!ResolvedType) {
-    assert((Kind == BTF::BTF_KIND_PTR || Kind == BTF::BTF_KIND_CONST ||
-            Kind == BTF::BTF_KIND_VOLATILE) &&
-           "Invalid null basetype");
-    BTFType.Type = 0;
-  } else {
-    BTFType.Type = BDebug.getTypeId(ResolvedType);
-  }
+  // A pointer, qualifier, or typedef can refer to void.
+  const DIType *Base = tryRemoveAtomicType(DTy->getBaseType());
+  BTFType.Type = Base ? BDebug.getTypeId(Base) : 0;
 }
 
 void BTFTypeDerived::emitType(MCStreamer &OS) { BTFTypeBase::emitType(OS); }
@@ -629,7 +626,7 @@ void BTFTypeFuncProto::completeType(BTFDebug &BDebug) {
   IsCompleted = true;
 
   DITypeArray Elements = STy->getTypeArray();
-  if (VoidReturn) {
+  if (VoidReturn || Elements.empty()) {
     BTFType.Type = 0;
   } else {
     auto RetType = tryRemoveAtomicType(Elements[0]);
@@ -861,7 +858,10 @@ void BTFDebug::visitSubroutineType(
     const SmallDenseMap<uint32_t, StringRef> &FuncArgNames, uint32_t &TypeId,
     bool VoidReturn) {
   DITypeArray Elements = STy->getTypeArray();
-  uint32_t VLen = Elements.size() - 1;
+  // The type array is empty, without even a return type, if the debug info
+  // has no types, e.g. with -gline-tables-only. Emit a prototype without
+  // return type and parameters then.
+  uint32_t VLen = Elements.empty() ? 0 : Elements.size() - 1;
   if (VLen > BTF::MAX_VLEN)
     return;
 
@@ -1040,41 +1040,53 @@ void BTFDebug::visitStructType(const DICompositeType *CTy, bool IsStruct,
   }
 }
 
+// After a diagnostic, use a placeholder length so enclosing types can still
+// refer to the array during error recovery.
+static uint32_t getBTFArrayLength(const DINode *Dimension, MCContext &Ctx) {
+  const auto *Range = dyn_cast<DISubrange>(Dimension);
+  const auto *Count =
+      Range ? dyn_cast_if_present<ConstantInt *>(Range->getCount()) : nullptr;
+  if (!Count) {
+    Ctx.reportError({},
+                    "BTF array dimension requires a constant element count");
+    return 0;
+  }
+  // A flexible array has count -1 in debug info and zero elements in BTF.
+  if (Count->isMinusOne())
+    return 0;
+  if (!Count->getValue().isIntN(32)) {
+    Ctx.reportError({}, "BTF array length exceeds the 32-bit limit");
+    return 0;
+  }
+  return Count->getZExtValue();
+}
+
 void BTFDebug::visitArrayType(const DICompositeType *CTy, uint32_t &TypeId) {
   // Visit array element type.
-  uint32_t ElemTypeId;
-  const DIType *ElemType = CTy->getBaseType();
+  uint32_t ElemTypeId = 0;
+  const DIType *ElemType = tryRemoveAtomicType(CTy->getBaseType());
   visitTypeEntry(ElemType, ElemTypeId, false, false);
+  if (!ElemTypeId) {
+    SmallString<128> Message;
+    raw_svector_ostream Err(Message);
+    Err << "unsupported BTF array element type";
+    if (ElemType && !ElemType->getName().empty())
+      Err << " '" << ElemType->getName() << '\'';
+    OS.getContext().reportError({}, Message);
+    // Still register the array so enclosing types can resolve their references.
+  }
 
   // Visit array dimensions.
   DINodeArray Elements = CTy->getElements();
-  if (Elements.size() == 0) {
-    // Rust and other languages may emit array types with no dimensions.
-    // Treat as a zero-length array so the type is still registered.
-    auto TypeEntry = std::make_unique<BTFTypeArray>(ElemTypeId, 0);
-    ElemTypeId = addType(std::move(TypeEntry), CTy);
+  // Build the inner arrays first. Only the outermost is registered for CTy.
+  for (unsigned I = Elements.size(); I > 1; --I) {
+    const uint32_t Count = getBTFArrayLength(Elements[I - 1], OS.getContext());
+    ElemTypeId = addType(std::make_unique<BTFTypeArray>(ElemTypeId, Count));
   }
-  for (int I = Elements.size() - 1; I >= 0; --I) {
-    if (auto *Element = dyn_cast_or_null<DINode>(Elements[I]))
-      if (Element->getTag() == dwarf::DW_TAG_subrange_type) {
-        const DISubrange *SR = cast<DISubrange>(Element);
-        auto *CI = dyn_cast<ConstantInt *>(SR->getCount());
-        int64_t Count = CI->getSExtValue();
-
-        // For struct s { int b; char c[]; }, the c[] will be represented
-        // as an array with Count = -1.
-        auto TypeEntry =
-            std::make_unique<BTFTypeArray>(ElemTypeId,
-                Count >= 0 ? Count : 0);
-        if (I == 0)
-          ElemTypeId = addType(std::move(TypeEntry), CTy);
-        else
-          ElemTypeId = addType(std::move(TypeEntry));
-      }
-  }
-
-  // The array TypeId is the type id of the outermost dimension.
-  TypeId = ElemTypeId;
+  // Rust and other languages may omit the dimensions of a zero-length array.
+  const uint32_t OuterCount =
+      Elements.empty() ? 0 : getBTFArrayLength(Elements[0], OS.getContext());
+  TypeId = addType(std::make_unique<BTFTypeArray>(ElemTypeId, OuterCount), CTy);
 
   // The IR does not have a type for array index while BTF wants one.
   // So create an array index type if there is none.
@@ -1096,7 +1108,8 @@ void BTFDebug::visitEnumType(const DICompositeType *CTy, uint32_t &TypeId) {
   // No BaseType implies forward declaration in which case a
   // BTFTypeEnum with Vlen = 0 is emitted.
   if (CTy->getBaseType() != nullptr) {
-    const auto *BTy = cast<DIBasicType>(CTy->getBaseType());
+    const auto *BTy =
+        cast<DIBasicType>(stripDITypeAttributes(CTy->getBaseType()));
     IsSigned = BTy->getEncoding() == dwarf::DW_ATE_signed ||
                BTy->getEncoding() == dwarf::DW_ATE_signed_char;
     NumBits = BTy->getSizeInBits();
@@ -1369,10 +1382,8 @@ std::string BTFDebug::populateFileContent(const DIFile *File) {
   std::string Line;
   Content.push_back(Line); // Line 0 for empty string
 
-  auto LoadFile = [](StringRef FileName) {
-    // FIXME(sandboxing): Propagating vfs::FileSystem here is lots of work.
-    auto BypassSandbox = sys::sandbox::scopedDisable();
-    return MemoryBuffer::getFile(FileName);
+  auto LoadFile = [&File](StringRef FileName) {
+    return File->getContext().getVirtualFileSystem().getBufferForFile(FileName);
   };
 
   std::unique_ptr<MemoryBuffer> Buf;
@@ -1597,8 +1608,15 @@ void BTFDebug::beginFunctionImpl(const MachineFunction *MF) {
 
   // Construct subprogram func proto type.
   uint32_t ProtoTypeId, FuncTypeId;
-  uint8_t Scope = SP->isLocalToUnit() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
-  bool IsNocall = SP->getType()->getCC() == dwarf::DW_CC_nocall;
+  // A function is static if it has local linkage. This is usually because it
+  // is local to its compile unit, but it may also have been internalized
+  // later, e.g. by bpf-linker. The verifier checks global functions on their
+  // own, so this must match the symbol binding.
+  uint8_t Scope =
+      MF->getFunction().hasLocalLinkage() ? BTF::FUNC_STATIC : BTF::FUNC_GLOBAL;
+  // The DW_CC_nocall handling below needs the types in the debug info.
+  bool IsNocall = SP->getType()->getCC() == dwarf::DW_CC_nocall &&
+                  !SP->getType()->getTypeArray().empty();
   bool UseFilteredParams = false;
   bool VoidReturn = MF->getFunction().getReturnType()->isVoidTy();
 
@@ -1684,23 +1702,13 @@ void BTFDebug::generatePatchImmReloc(const MCSymbol *ORSym, uint32_t RootId,
   FieldReloc.Label = ORSym;
   FieldReloc.TypeID = RootId;
 
-  StringRef AccessPattern = GVar->getName();
-  size_t FirstDollar = AccessPattern.find_first_of('$');
   if (IsAma) {
-    size_t FirstColon = AccessPattern.find_first_of(':');
-    size_t SecondColon = AccessPattern.find_first_of(':', FirstColon + 1);
-    StringRef IndexPattern = AccessPattern.substr(FirstDollar + 1);
-    StringRef RelocKindStr = AccessPattern.substr(FirstColon + 1,
-        SecondColon - FirstColon);
-    StringRef PatchImmStr = AccessPattern.substr(SecondColon + 1,
-        FirstDollar - SecondColon);
-
-    FieldReloc.OffsetNameOff = addString(IndexPattern);
-    FieldReloc.RelocKind = std::stoull(std::string(RelocKindStr));
-    PatchImms[GVar] = std::make_pair(std::stoll(std::string(PatchImmStr)),
-                                     FieldReloc.RelocKind);
+    auto Reloc = BPFCoreSharedInfo::AmaRelocation::decode(GVar->getName());
+    FieldReloc.OffsetNameOff = addString(Reloc.AccessString);
+    FieldReloc.RelocKind = Reloc.Kind;
+    PatchImms[GVar] = {Reloc.PatchImm, Reloc.Kind};
   } else {
-    StringRef RelocStr = AccessPattern.substr(FirstDollar + 1);
+    StringRef RelocStr = GVar->getName().split('$').second;
     FieldReloc.OffsetNameOff = addString("0");
     FieldReloc.RelocKind = std::stoull(std::string(RelocStr));
     PatchImms[GVar] = std::make_pair(RootId, FieldReloc.RelocKind);
@@ -1959,12 +1967,27 @@ bool BTFDebug::InstLower(const MachineInstr *MI, MCInst &OutMI) {
 
         // Emit "mov ri, <imm>"
         auto [Imm, Reloc] = PatchImms[GVar];
-        if (Reloc == BTF::ENUM_VALUE_EXISTENCE || Reloc == BTF::ENUM_VALUE ||
-            Reloc == BTF::BTF_TYPE_ID_LOCAL || Reloc == BTF::BTF_TYPE_ID_REMOTE)
-          OutMI.setOpcode(BPF::LD_imm64);
-        else
+        Register Reg = MI->getOperand(0).getReg();
+        StringRef Imm32 =
+            GVar->getAttribute(BPFCoreSharedInfo::EnumValueImm32Attr)
+                .getValueAsString();
+        if (Imm32 == "unsigned") {
+          // Emit "w = <imm>", which zero-extends the immediate.
+          OutMI.setOpcode(BPF::MOV_ri_32);
+          Reg = MI->getMF()->getSubtarget().getRegisterInfo()->getSubReg(
+              Reg, BPF::sub_32);
+        } else if (Imm32 == "signed") {
+          // Emit "r = <imm>", which sign-extends the immediate.
           OutMI.setOpcode(BPF::MOV_ri);
-        OutMI.addOperand(MCOperand::createReg(MI->getOperand(0).getReg()));
+        } else if (Reloc == BTF::ENUM_VALUE_EXISTENCE ||
+                   Reloc == BTF::ENUM_VALUE ||
+                   Reloc == BTF::BTF_TYPE_ID_LOCAL ||
+                   Reloc == BTF::BTF_TYPE_ID_REMOTE) {
+          OutMI.setOpcode(BPF::LD_imm64);
+        } else {
+          OutMI.setOpcode(BPF::MOV_ri);
+        }
+        OutMI.addOperand(MCOperand::createReg(Reg));
         OutMI.addOperand(MCOperand::createImm(Imm));
         return true;
       }

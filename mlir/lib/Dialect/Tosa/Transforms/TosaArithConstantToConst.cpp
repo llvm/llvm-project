@@ -22,12 +22,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace tosa {
 #define GEN_PASS_DEF_TOSAARITHCONSTANTTOTOSACONSTPASS
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace tosa
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::tosa;
@@ -51,7 +47,7 @@ static bool isSupportedElementType(Type elementType) {
   if (isa<quant::QuantizedType>(elementType))
     return true;
 
-  if (isa<tosa::mxint8Type>(elementType))
+  if (isa<MXI8Type, tosa::mxint8Type>(elementType))
     return true;
 
   return false;
@@ -59,7 +55,7 @@ static bool isSupportedElementType(Type elementType) {
 
 class ArithConstantToTosaConst : public OpRewritePattern<arith::ConstantOp> {
 public:
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(arith::ConstantOp constOp,
                                 PatternRewriter &rewriter) const override {

@@ -18,7 +18,6 @@
 #include "AMDGPURegBankLegalizeRules.h"
 #include "AMDGPURegisterBankInfo.h"
 #include "GCNSubtarget.h"
-#include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
@@ -28,7 +27,7 @@
 #include "llvm/CodeGen/MachineUniformityAnalysis.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 
-#define DEBUG_TYPE "amdgpu-regbanklegalize"
+#define DEBUG_TYPE "amdgpu-reg-bank-legalize"
 
 using namespace llvm;
 using namespace AMDGPU;
@@ -49,7 +48,7 @@ RegBankLegalizeHelper::RegBankLegalizeHelper(
 bool RegBankLegalizeHelper::findRuleAndApplyMapping(MachineInstr &MI) {
   const SetOfRulesForOpcode *RuleSet = RBLRules.getRulesForOpc(MI);
   if (!RuleSet) {
-    reportGISelFailure(MF, MORE, "amdgpu-regbanklegalize",
+    reportGISelFailure(MF, MORE, DEBUG_TYPE,
                        "No AMDGPU RegBankLegalize rules defined for opcode",
                        MI);
     return false;
@@ -57,7 +56,7 @@ bool RegBankLegalizeHelper::findRuleAndApplyMapping(MachineInstr &MI) {
 
   const RegBankLLTMapping *Mapping = RuleSet->findMappingForMI(MI, MRI, MUI);
   if (!Mapping) {
-    reportGISelFailure(MF, MORE, "amdgpu-regbanklegalize",
+    reportGISelFailure(MF, MORE, DEBUG_TYPE,
                        "AMDGPU RegBankLegalize: none of the rules defined with "
                        "'Any' for MI's opcode matched MI",
                        MI);
@@ -118,8 +117,6 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   // Don't bother using generic instructions/registers for the exec mask.
   B.setInstr(*WFI.Start);
   B.buildInstr(TargetOpcode::IMPLICIT_DEF).addDef(InitSaveExecReg);
-
-  Register SavedExec = MRI.createVirtualRegister(WaveRC);
 
   // To insert the loop we need to split the block. Move everything before
   // this point to a new block, and insert a new empty block before this
@@ -190,6 +187,34 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   // | %1 = G_INST_2                     |
   // | ...                               |
   // +---------------------------------- +
+  //
+  // On subtargets with the no-sdst v_cmpx and s_andn2_wrexec instructions the
+  // compare narrows exec by itself, and the lanes left to cover are carried in
+  // a phi rather than in a saved exec mask. MBB, RestoreExecBB and RemainderBB
+  // are as above; LoopBB and BodyBB become:
+  //
+  //                  |                         /------------------------------|
+  //                  V                        V                               |
+  // +-LoopBB---------------------------------------------------------------+  |
+  // | %PhiExec:sreg_32 = PHI %SaveExecReg, %MBB, %NewExec, %BodyBB         |  |
+  // |   lanes still to cover, which is exec on entry to this iteration     |  |
+  // | %CurrentLaneReg:sgpr(s32) = READFIRSTLANE %Vgpr                      |  |
+  // | V_CMPX_EQ_U32_nosdst_e32_term %CurrentLaneReg, %Vgpr                 |  |
+  // |   compares and narrows exec in one instruction, so there is no       |  |
+  // |   vcc to ballot. It writes exec, so it has to be a terminator.       |  |
+  // +----------------|-----------------------------------------------------+  |
+  //                  V                                                        |
+  // +-BodyBB------------------------------------------------------------+     |
+  // | %Dst = MI %CurrentLaneReg:sgpr(s32)                               |     |
+  // |   executed only for active lanes and written to Dst               |     |
+  // | %NewExec:sreg_32 = S_ANDN2_B32 %PhiExec, $exec_lo                 |     |
+  // |   lanes still to cover, minus the ones just done                  |     |
+  // | $exec_lo = S_MOV_B32_term %NewExec                                |     |
+  // |   SIOptimizeExecMasking folds the pair into S_ANDN2_WREXEC_B32    |     |
+  // | SI_WATERFALL_LOOP LoopBB                                          |-----|
+  // +----------------|--------------------------------------------------+
+  //                  V
+  //            (RestoreExecBB and RemainderBB as above)
 
   // Move the instruction into the loop body. Note we moved everything after
   // Range.end() already into a new block, so Range.end() is no longer valid.
@@ -199,6 +224,12 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   MachineBasicBlock::iterator NewBegin = BeginIt;
   auto NewEnd = BodyBB->end();
   assert(std::distance(NewBegin, NewEnd) == OrigRangeSize);
+
+  // Emit v_cmpx_eq and s_andn2_wrexec when both instructions are available.
+  // Otherwise, use the previous pattern of v_cmp_eq, s_and_saveexec and s_xor.
+  const bool CanUseCmpxAndN2WrExec =
+      ST.hasNoSdstCMPX() && TII.pseudoToMCOpcode(LMC.AndN2WrExecOpc) != -1;
+  SmallVector<std::tuple<unsigned, Register, Register>, 4> Cmpxs;
 
   B.setMBB(*LoopBB);
   Register CondReg;
@@ -245,9 +276,26 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
         }
       }
 
-      for (unsigned i = 0; i < NumParts; ++i) {
+      bool Is64 = PartSize == 64;
+      unsigned Opc = Is64 ? AMDGPU::V_CMPX_EQ_U64_nosdst_e32_term
+                          : AMDGPU::V_CMPX_EQ_U32_nosdst_e32_term;
+      for (unsigned I = 0; I < NumParts; ++I) {
+        if (CanUseCmpxAndN2WrExec) {
+          // v_cmpx writes EXEC, so it has to be a terminator. Build the copies
+          // into the operand register classes here; the compares themselves
+          // are emitted below, once all copies are in place.
+          Register SReg = MRI.createVirtualRegister(
+              Is64 ? &AMDGPU::SReg_64RegClass : &AMDGPU::SReg_32_XM0RegClass);
+          Register VReg =
+              MRI.createVirtualRegister(TII.getRegClass(TII.get(Opc), 1));
+          B.buildCopy(SReg, CurrentLaneParts[I]);
+          B.buildCopy(VReg, OpParts[I]);
+          Cmpxs.emplace_back(Opc, SReg, VReg);
+          continue;
+        }
+
         Register CmpReg = MRI.createVirtualRegister(VccRB_S1);
-        B.buildICmp(CmpInst::ICMP_EQ, CmpReg, CurrentLaneParts[i], OpParts[i]);
+        B.buildICmp(CmpInst::ICMP_EQ, CmpReg, CurrentLaneParts[I], OpParts[I]);
 
         if (!CondReg)
           CondReg = CmpReg;
@@ -262,24 +310,58 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
     }
   }
 
-  // Copy vcc to sgpr32/64, ballot becomes a no-op during instruction selection.
-  Register CondRegLM =
-      MRI.createVirtualRegister({WaveRC, LLT::integer(IsWave32 ? 32 : 64)});
-  B.buildIntrinsic(Intrinsic::amdgcn_ballot, CondRegLM).addReg(CondReg);
+  if (CanUseCmpxAndN2WrExec) {
+    // The copies were built along with the readfirstlane sequences above, so
+    // emitting the compares here keeps them at the end of the block.
+    for (auto [Opc, SReg, VReg] : Cmpxs)
+      B.buildInstr(Opc).addReg(SReg).addReg(VReg);
 
-  // Update EXEC, save the original EXEC value to SavedExec.
-  B.buildInstr(LMC.AndSaveExecOpc)
-      .addDef(SavedExec)
-      .addReg(CondRegLM, RegState::Kill);
-  MRI.setSimpleHint(SavedExec, CondRegLM);
+    // Remaining lanes are PhiExec & ~exec. Write EXEC from a terminator so
+    // spill code for NewExec is placed before EXEC changes;
+    // SIOptimizeExecMasking folds the pair into S_ANDN2_WREXEC.
+    Register PhiExec = MRI.createVirtualRegister(WaveRC);
+    Register NewExec = MRI.createVirtualRegister(WaveRC);
+    B.setInsertPt(*LoopBB, LoopBB->begin());
+    B.buildInstr(TargetOpcode::PHI)
+        .addDef(PhiExec)
+        .addReg(SaveExecReg)
+        .addMBB(&MBB)
+        .addReg(NewExec)
+        .addMBB(BodyBB);
 
-  B.setInsertPt(*BodyBB, BodyBB->end());
+    B.setInsertPt(*BodyBB, BodyBB->end());
+    MRI.setSimpleHint(NewExec, PhiExec);
+    B.buildInstr(LMC.AndN2Opc)
+        .addDef(NewExec)
+        .addReg(PhiExec)
+        .addReg(LMC.ExecReg)
+        .setOperandDead(3);
+    B.buildInstr(LMC.MovTermOpc).addDef(LMC.ExecReg).addReg(NewExec);
+  } else {
+    Register SavedExec = MRI.createVirtualRegister(WaveRC);
 
-  // Update EXEC, switch all done bits to 0 and all todo bits to 1.
-  B.buildInstr(LMC.XorTermOpc)
-      .addDef(LMC.ExecReg)
-      .addReg(LMC.ExecReg)
-      .addReg(SavedExec);
+    // Copy vcc to sgpr32/64, ballot becomes a no-op during instruction
+    // selection.
+    Register CondRegLM =
+        MRI.createVirtualRegister({WaveRC, LLT::integer(IsWave32 ? 32 : 64)});
+    B.buildIntrinsic(Intrinsic::amdgcn_ballot, CondRegLM).addReg(CondReg);
+
+    // Update EXEC, save the original EXEC value to SavedExec.
+    B.buildInstr(LMC.AndSaveExecOpc)
+        .addDef(SavedExec)
+        .addReg(CondRegLM)
+        .setOperandDead(3);
+    MRI.setSimpleHint(SavedExec, CondRegLM);
+
+    B.setInsertPt(*BodyBB, BodyBB->end());
+
+    // Update EXEC, switch all done bits to 0 and all todo bits to 1.
+    B.buildInstr(LMC.XorTermOpc)
+        .addDef(LMC.ExecReg)
+        .addReg(LMC.ExecReg)
+        .addReg(SavedExec)
+        .setOperandDead(3);
+  }
 
   // XXX - s_xor_b64 sets scc to 1 if the result is nonzero, so can we use
   // s_cbranch_scc0?
@@ -502,7 +584,7 @@ bool RegBankLegalizeHelper::lowerVccExtToSel(MachineInstr &MI) {
       break;
     default:
       reportGISelFailure(
-          MF, MORE, "amdgpu-regbanklegalize",
+          MF, MORE, DEBUG_TYPE,
           "AMDGPU RegBankLegalize: lowerVccExtToSel, Opcode not supported", MI);
       return false;
     }
@@ -510,7 +592,7 @@ bool RegBankLegalizeHelper::lowerVccExtToSel(MachineInstr &MI) {
     B.buildMergeValues(Dst, {Lo.getReg(0), Hi.getReg(0)});
   } else {
     reportGISelFailure(
-        MF, MORE, "amdgpu-regbanklegalize",
+        MF, MORE, DEBUG_TYPE,
         "AMDGPU RegBankLegalize: lowerVccExtToSel, Type not supported", MI);
     return false;
   }
@@ -535,10 +617,12 @@ std::pair<Register, Register> RegBankLegalizeHelper::unpackSExt(Register Reg) {
 }
 
 std::pair<Register, Register> RegBankLegalizeHelper::unpackAExt(Register Reg) {
-  auto PackedI32 = B.buildBitcast(SgprRB_I32, Reg);
-  auto Lo = PackedI32;
-  auto Hi = B.buildLShr(SgprRB_I32, PackedI32, B.buildConstant(SgprRB_I32, 16));
-  return {Lo.getReg(0), Hi.getReg(0)};
+  Register RegI32 = Reg;
+  if (MRI.getType(Reg) != I32)
+    RegI32 = B.buildBitcast(SgprRB_I32, Reg).getReg(0);
+
+  auto Hi = B.buildLShr(SgprRB_I32, RegI32, B.buildConstant(SgprRB_I32, 16));
+  return {RegI32, Hi.getReg(0)};
 }
 
 std::pair<Register, Register>
@@ -575,7 +659,7 @@ bool RegBankLegalizeHelper::lowerUnpackBitShift(MachineInstr &MI) {
   }
   default:
     reportGISelFailure(
-        MF, MORE, "amdgpu-regbanklegalize",
+        MF, MORE, DEBUG_TYPE,
         "AMDGPU RegBankLegalize: lowerUnpackBitShift, case not implemented",
         MI);
     return false;
@@ -612,7 +696,7 @@ bool RegBankLegalizeHelper::lowerUnpackMinMax(MachineInstr &MI) {
   }
   default:
     reportGISelFailure(
-        MF, MORE, "amdgpu-regbanklegalize",
+        MF, MORE, DEBUG_TYPE,
         "AMDGPU RegBankLegalize: lowerUnpackMinMax, case not implemented", MI);
     return false;
   }
@@ -644,7 +728,7 @@ bool RegBankLegalizeHelper::lowerSBufToBuf(MachineInstr &MI,
     NumLoads = LoadSize / 128;
     Ty = Ty.divide(NumLoads);
   }
-  for (int i = 0; i < NumLoads; ++i)
+  for (int I = 0; I < NumLoads; ++I)
     LoadParts.emplace_back(MRI.createVirtualRegister({VgprRB, Ty}));
   MachineMemOperand *OrigMMO = *MI.memoperands_begin();
   const Align Alignment = OrigMMO->getAlign();
@@ -654,9 +738,6 @@ bool RegBankLegalizeHelper::lowerSBufToBuf(MachineInstr &MI,
   int64_t ImmOffset = 0;
   unsigned MMOOffset = setBufferOffsets(B, MI.getOperand(2).getReg(), VOffset,
                                         SOffset, ImmOffset, Alignment);
-  // Use the MMO size from the original instruction rather than the (possibly
-  // widened) register type. E.g. 96-bit loads are widened to 128-bit during
-  // legalization but the MMO still reflects the original 96-bit access size.
   const unsigned MemSize = divideCeil(OrigMMO->getSize().getValue(), NumLoads);
   MachineMemOperand *BaseMMO = MF.getMachineMemOperand(OrigMMO, 0, MemSize);
   if (MMOOffset != 0)
@@ -665,6 +746,7 @@ bool RegBankLegalizeHelper::lowerSBufToBuf(MachineInstr &MI,
   // instead. We can assume that the buffer is unswizzled.
   Register RSrc = MI.getOperand(1).getReg();
   Register VIndex = B.buildConstant(VgprRB_I32, 0).getReg(0);
+  unsigned CachePolicy = MI.getOperand(3).getImm();
   unsigned Opc = AMDGPU::G_AMDGPU_BUFFER_LOAD;
   switch (MI.getOpcode()) {
   case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_SBYTE:
@@ -682,17 +764,17 @@ bool RegBankLegalizeHelper::lowerSBufToBuf(MachineInstr &MI,
   default:
     break;
   }
-  for (int i = 0; i < NumLoads; ++i) {
+  for (int I = 0; I < NumLoads; ++I) {
     B.buildInstr(Opc)
-        .addDef(LoadParts[i])       // vdata
+        .addDef(LoadParts[I])       // vdata
         .addUse(RSrc)               // rsrc
         .addUse(VIndex)             // vindex
         .addUse(VOffset)            // voffset
         .addUse(SOffset)            // soffset
-        .addImm(ImmOffset + 16 * i) // offset(imm)
-        .addImm(0)                  // cachepolicy, swizzled buffer(imm)
+        .addImm(ImmOffset + 16 * I) // offset(imm)
+        .addImm(CachePolicy)        // cachepolicy, swizzled buffer(imm)
         .addImm(0)                  // idxen(imm)
-        .addMemOperand(MF.getMachineMemOperand(BaseMMO, 16 * i, MemSize));
+        .addMemOperand(MF.getMachineMemOperand(BaseMMO, 16 * I, MemSize));
   }
   if (NumLoads == 1)
     B.buildCopy(Dst, LoadParts[0]);
@@ -754,7 +836,12 @@ bool RegBankLegalizeHelper::lowerV_BFE(MachineInstr &MI) {
 
   if (WidthImm <= 32) {
     // SHRSrc Hi|Lo: ????????|???syyyl -> ????????|ssssyyyl
-    auto Lo = B.buildInstr(BFXOpc, {VgprRB_I32}, {SHRSrcLo, Zero, Width});
+    Register Lo = SHRSrcLo;
+    // V_BFE masks its width to 5 bits, so 32 would extract zero bits.
+    if (WidthImm < 32) {
+      Lo =
+          B.buildInstr(BFXOpc, {VgprRB_I32}, {SHRSrcLo, Zero, Width}).getReg(0);
+    }
     MachineInstrBuilder Hi;
     if (Signed) {
       // SHRSrc Hi|Lo: ????????|ssssyyyl -> ssssssss|ssssyyyl
@@ -765,9 +852,13 @@ bool RegBankLegalizeHelper::lowerV_BFE(MachineInstr &MI) {
     }
     B.buildMergeLikeInstr(Dst, {Lo, Hi});
   } else {
-    auto Amt = B.buildConstant(VgprRB_I32, WidthImm - 32);
     // SHRSrc Hi|Lo: ??????sy|yyyyyyyl -> sssssssy|yyyyyyyl
-    auto Hi = B.buildInstr(BFXOpc, {VgprRB_I32}, {SHRSrcHi, Zero, Amt});
+    Register Hi = SHRSrcHi;
+    // V_BFE masks its width to 5 bits, so 64 would extract zero bits.
+    if (WidthImm < 64) {
+      auto Amt = B.buildConstant(VgprRB_I32, WidthImm - 32);
+      Hi = B.buildInstr(BFXOpc, {VgprRB_I32}, {SHRSrcHi, Zero, Amt}).getReg(0);
+    }
     B.buildMergeLikeInstr(Dst, {SHRSrcLo, Hi});
   }
 
@@ -939,6 +1030,7 @@ bool RegBankLegalizeHelper::lowerSplitTo32Select(MachineInstr &MI) {
   auto Op2 = B.buildUnmerge({VgprRB, Ty}, MI.getOperand(2).getReg());
   auto Op3 = B.buildUnmerge({VgprRB, Ty}, MI.getOperand(3).getReg());
   Register Cond = MI.getOperand(1).getReg();
+  Cond = B.buildFreeze(VccRB_S1, Cond).getReg(0);
   auto Flags = MI.getFlags();
   auto Lo =
       B.buildSelect({VgprRB, Ty}, Cond, Op2.getReg(0), Op3.getReg(0), Flags);
@@ -1081,7 +1173,7 @@ bool RegBankLegalizeHelper::lowerExtrVecEltToSel(MachineInstr &MI) {
     B.buildMergeLikeInstr(Dst, {PrevLo, PrevHi});
   } else {
     reportGISelFailure(
-        MF, MORE, "amdgpu-regbanklegalize",
+        MF, MORE, DEBUG_TYPE,
         "AMDGPU RegBankLegalize: ExtrVecEltToSel unsupported element type", MI);
     return false;
   }
@@ -1178,7 +1270,7 @@ bool RegBankLegalizeHelper::lowerInsVecEltToSel(MachineInstr &MI) {
     B.buildMergeLikeInstr(Dst, Selects);
   } else {
     reportGISelFailure(
-        MF, MORE, "amdgpu-regbanklegalize",
+        MF, MORE, DEBUG_TYPE,
         "AMDGPU RegBankLegalize: InsVecEltToSel unsupported element type", MI);
     return false;
   }
@@ -1460,9 +1552,9 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
       break;
     }
     default:
-      reportGISelFailure(MF, MORE, "amdgpu-regbanklegalize",
-                         "AMDGPU RegBankLegalize: Ext32To64, unsuported opcode",
-                         MI);
+      reportGISelFailure(
+          MF, MORE, DEBUG_TYPE,
+          "AMDGPU RegBankLegalize: Ext32To64, unsupported opcode", MI);
       return false;
     }
 
@@ -1565,9 +1657,9 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
       else if (Size / 128 == 4)
         splitLoad(MI, {B128, B128, B128, B128});
       else {
-        reportGISelFailure(MF, MORE, "amdgpu-regbanklegalize",
-                           "AMDGPU RegBankLegalize: SplitLoad, unsuported type",
-                           MI);
+        reportGISelFailure(
+            MF, MORE, DEBUG_TYPE,
+            "AMDGPU RegBankLegalize: SplitLoad, unsupported type", MI);
         return false;
       }
     }
@@ -1579,8 +1671,8 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
     else if (DstTy == V6S16)
       splitLoad(MI, {V4S16, V2S16}, V2S16);
     else {
-      reportGISelFailure(MF, MORE, "amdgpu-regbanklegalize",
-                         "AMDGPU RegBankLegalize: SplitLoad, unsuported type",
+      reportGISelFailure(MF, MORE, DEBUG_TYPE,
+                         "AMDGPU RegBankLegalize: SplitLoad, unsupported type",
                          MI);
       return false;
     }
@@ -1650,8 +1742,8 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
     else if (DstTy == V6S16)
       widenLoad(MI, V8S16, V2S16);
     else {
-      reportGISelFailure(MF, MORE, "amdgpu-regbanklegalize",
-                         "AMDGPU RegBankLegalize: WidenLoad, unsuported type",
+      reportGISelFailure(MF, MORE, DEBUG_TYPE,
+                         "AMDGPU RegBankLegalize: WidenLoad, unsupported type",
                          MI);
       return false;
     }
@@ -1688,7 +1780,7 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
     GUnmerge *Unmerge = dyn_cast<GUnmerge>(&MI);
     LLT Ty = MRI.getType(Unmerge->getSourceReg());
     if (Ty.getSizeInBits() % 32 != 0) {
-      reportGISelFailure(MF, MORE, "amdgpu-regbanklegalize",
+      reportGISelFailure(MF, MORE, DEBUG_TYPE,
                          "AMDGPU RegBankLegalize: unmerge not multiple of 32",
                          MI);
       return false;
@@ -1696,11 +1788,10 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
 
     B.setInstrAndDebugLoc(MI);
     if (Ty.getSizeInBits() > 32) {
-      auto UnmergeV2S16 =
-          B.buildUnmerge({SgprRB, V2S16}, Unmerge->getSourceReg());
-      for (unsigned i = 0; i < UnmergeV2S16->getNumDefs(); ++i) {
-        auto [Dst0I32, Dst1I32] =
-            unpackAExt(UnmergeV2S16->getOperand(i).getReg());
+      auto UnmergeI32 = B.buildUnmerge(SgprRB_I32, Unmerge->getSourceReg());
+      unsigned NumDefs = UnmergeI32->getNumDefs();
+      for (unsigned i = 0; i < NumDefs; ++i) {
+        auto [Dst0I32, Dst1I32] = unpackAExt(UnmergeI32.getReg(i));
         B.buildTrunc(MI.getOperand(i * 2).getReg(), Dst0I32);
         B.buildTrunc(MI.getOperand(i * 2 + 1).getReg(), Dst1I32);
       }
@@ -2280,13 +2371,13 @@ bool RegBankLegalizeHelper::applyMappingDst(
     }
     case InvalidMapping: {
       reportGISelFailure(
-          MF, MORE, "amdgpu-regbanklegalize",
+          MF, MORE, DEBUG_TYPE,
           "AMDGPU RegBankLegalize: missing fast rule ('Div' or 'Uni') for", MI);
       return false;
     }
     default:
       reportGISelFailure(
-          MF, MORE, "amdgpu-regbanklegalize",
+          MF, MORE, DEBUG_TYPE,
           "AMDGPU RegBankLegalize: applyMappingDst, ID not supported", MI);
       return false;
     }
@@ -2314,8 +2405,10 @@ bool RegBankLegalizeHelper::applyMappingSrc(
       assert(RB == VccRB || RB == SgprRB);
       if (RB == SgprRB) {
         auto Aext = B.buildAnyExt(SgprRB_I32, Reg);
-        auto CopyVcc_Scc =
-            B.buildInstr(AMDGPU::G_AMDGPU_COPY_VCC_SCC, {VccRB_S1}, {Aext});
+        auto Cst1 = B.buildConstant(SgprRB_I32, 1);
+        auto BoolInReg = B.buildAnd(SgprRB_I32, Aext, Cst1);
+        auto CopyVcc_Scc = B.buildInstr(AMDGPU::G_AMDGPU_COPY_VCC_SCC,
+                                        {VccRB_S1}, {BoolInReg});
         Op.setReg(CopyVcc_Scc.getReg(0));
       }
       break;
@@ -2544,7 +2637,7 @@ bool RegBankLegalizeHelper::applyMappingSrc(
     }
     default:
       reportGISelFailure(
-          MF, MORE, "amdgpu-regbanklegalize",
+          MF, MORE, DEBUG_TYPE,
           "AMDGPU RegBankLegalize: applyMappingSrc, ID not supported", MI);
       return false;
     }

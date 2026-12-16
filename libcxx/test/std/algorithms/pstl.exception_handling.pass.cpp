@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-// UNSUPPORTED: c++03, c++11, c++14
+// REQUIRES: std-at-least-c++17
 // UNSUPPORTED: no-exceptions
 // `check_assertion.h` requires Unix headers and regex support.
 // REQUIRES: has-unix-headers
@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <memory>
 
 #include "check_assertion.h"
 #include "test_execution_policies.h"
@@ -67,7 +68,7 @@ on_scope_exit(Func) -> on_scope_exit<Func>;
 int main(int, char**) {
   test_execution_policies([&](auto&& policy) {
     int a[] = {1, 2, 3, 4};
-    int b[] = {1, 2, 3};
+    int b[] = {1, 2, 3, 4};
     int n   = 2;
     int storage[999];
     int val  = 99;
@@ -76,16 +77,11 @@ int main(int, char**) {
     // We generate a certain number of "tokens" and we activate exactly one on each iteration. We then
     // throw in a given operation only when that token is active. That way we check that each argument
     // of the algorithm is handled properly.
-    ThrowToken tokens[7];
+    ThrowToken tokens[9];
     for (ThrowToken& t : tokens) {
       t.activate();
       on_scope_exit _([&] { t.deactivate(); });
 
-      auto first1      = util::throw_on_move_iterator(std::begin(a), tokens[0].active() ? 1 : -1);
-      auto last1       = util::throw_on_move_iterator(std::end(a), tokens[1].active() ? 1 : -1);
-      auto first2      = util::throw_on_move_iterator(std::begin(b), tokens[2].active() ? 1 : -1);
-      auto last2       = util::throw_on_move_iterator(std::end(b), tokens[3].active() ? 1 : -1);
-      auto dest        = util::throw_on_move_iterator(std::begin(storage), tokens[4].active() ? 1 : -1);
       auto maybe_throw = [](ThrowToken const& token, auto f) {
         return [&token, f](auto... args) {
           if (token.active())
@@ -94,291 +90,575 @@ int main(int, char**) {
         };
       };
 
-      {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
+      auto first1 = util::throw_on_move_iterator(std::begin(a), tokens[0].active() ? 1 : -1);
+      auto mid1   = util::throw_on_move_iterator(std::begin(a) + 1, tokens[1].active() ? 1 : -1);
+      auto last1  = util::throw_on_move_iterator(std::end(a), tokens[2].active() ? 1 : -1);
+      auto first2 = util::throw_on_move_iterator(std::begin(b), tokens[3].active() ? 1 : -1);
+      auto last2  = util::throw_on_move_iterator(std::end(b), tokens[4].active() ? 1 : -1);
+      auto dest   = util::throw_on_move_iterator(std::begin(storage), tokens[5].active() ? 1 : -1);
+      auto pred   = maybe_throw(tokens[6], [](auto...) -> bool { return false; });
+      auto func1  = maybe_throw(tokens[7], [](auto...) -> int { return 0; });
+      auto func2  = maybe_throw(tokens[8], [](auto...) -> int { return 0; });
 
-        // all_of(first, last, pred)
-        assert_non_throwing([=, &policy] { (void)std::all_of(policy, std::move(first1), std::move(last1), pred); });
+      // adjacent_difference(first, last, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::adjacent_difference(policy, std::move(first1), std::move(last1), std::move(dest));
+      });
 
-        // any_of(first, last, pred)
-        assert_non_throwing([=, &policy] { (void)std::any_of(policy, std::move(first1), std::move(last1), pred); });
+      // adjacent_difference(first, last, dest, op)
+      assert_non_throwing([=, &policy] {
+        (void)std::adjacent_difference(policy, std::move(first1), std::move(last1), std::move(dest), func1);
+      });
 
-        // none_of(first, last, pred)
-        assert_non_throwing([=, &policy] { (void)std::none_of(policy, std::move(first1), std::move(last1), pred); });
-      }
+      // adjacent_find(first, last)
+      assert_non_throwing([=, &policy] { (void)std::adjacent_find(policy, std::move(first1), std::move(last1)); });
 
-      {
-        // copy(first, last, dest)
-        assert_non_throwing([=, &policy] {
-          (void)std::copy(policy, std::move(first1), std::move(last1), std::move(dest));
-        });
+      // adjacent_find(first, last, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::adjacent_find(policy, std::move(first1), std::move(last1), pred);
+      });
 
-        // copy_n(first, n, dest)
-        assert_non_throwing([=, &policy] { (void)std::copy_n(policy, std::move(first1), n, std::move(dest)); });
-      }
+      // all_of(first, last, pred)
+      assert_non_throwing([=, &policy] { (void)std::all_of(policy, std::move(first1), std::move(last1), pred); });
 
-      {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
+      // any_of(first, last, pred)
+      assert_non_throwing([=, &policy] { (void)std::any_of(policy, std::move(first1), std::move(last1), pred); });
 
-        // count(first, last, val)
-        assert_non_throwing([=, &policy] { (void)std::count(policy, std::move(first1), std::move(last1), val); });
+      // copy(first, last, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::copy(policy, std::move(first1), std::move(last1), std::move(dest));
+      });
 
-        // count_if(first, last, pred)
-        assert_non_throwing([=, &policy] { (void)std::count_if(policy, std::move(first1), std::move(last1), pred); });
-      }
+      // copy_if(first, last, dest, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::copy_if(policy, std::move(first1), std::move(last1), std::move(dest), pred);
+      });
 
-      {
-        auto binary_pred = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
+      // copy_n(first, n, dest)
+      assert_non_throwing([=, &policy] { (void)std::copy_n(policy, std::move(first1), n, std::move(dest)); });
 
-        // equal(first1, last1, first2)
-        assert_non_throwing([=, &policy] {
-          (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2));
-        });
+      // count(first, last, val)
+      assert_non_throwing([=, &policy] { (void)std::count(policy, std::move(first1), std::move(last1), val); });
 
-        // equal(first1, last1, first2, binary_pred)
-        assert_non_throwing([=, &policy] {
-          (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2), binary_pred);
-        });
+      // count_if(first, last, pred)
+      assert_non_throwing([=, &policy] { (void)std::count_if(policy, std::move(first1), std::move(last1), pred); });
 
-        // equal(first1, last1, first2, last2)
-        assert_non_throwing([=, &policy] {
-          (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
-        });
+      // destroy(first, last)
+      assert_non_throwing([=, &policy] { (void)std::destroy(policy, std::move(first1), std::move(last1)); });
 
-        // equal(first1, last1, first2, last2, binary_pred)
-        assert_non_throwing([=, &policy] {
-          (void)std::equal(
-              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), binary_pred);
-        });
-      }
+      // destroy_n(first, n)
+      assert_non_throwing([=, &policy] { (void)std::destroy_n(policy, std::move(first1), n); });
 
-      {
-        // fill(first, last, val)
-        assert_non_throwing([=, &policy] { (void)std::fill(policy, std::move(first1), std::move(last1), val); });
+      // equal(first1, last1, first2)
+      assert_non_throwing([=, &policy] {
+        (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2));
+      });
 
-        // fill_n(first, n, val)
-        assert_non_throwing([=, &policy] { (void)std::fill_n(policy, std::move(first1), n, val); });
-      }
+      // equal(first1, last1, first2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2), pred);
+      });
 
-      {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
+      // equal(first1, last1, first2, last2)
+      assert_non_throwing([=, &policy] {
+        (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
+      });
 
-        // find(first, last, val)
-        assert_non_throwing([=, &policy] { (void)std::find(policy, std::move(first1), std::move(last1), val); });
+      // equal(first1, last1, first2, last2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::equal(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
+      });
 
-        // find_if(first, last, pred)
-        assert_non_throwing([=, &policy] { (void)std::find_if(policy, std::move(first1), std::move(last1), pred); });
+      // exclusive_scan(first, last, result, init)
+      assert_non_throwing([=, &policy] {
+        (void)std::exclusive_scan(policy, std::move(first1), std::move(last1), std::move(dest), val);
+      });
 
-        // find_if_not(first, last, pred)
-        assert_non_throwing([=, &policy] {
-          (void)std::find_if_not(policy, std::move(first1), std::move(last1), pred);
-        });
-      }
+      // exclusive_scan(first, last, result, init, binary)
+      assert_non_throwing([=, &policy] {
+        (void)std::exclusive_scan(policy, std::move(first1), std::move(last1), std::move(dest), val, func1);
+      });
 
-      {
-        auto pred = maybe_throw(tokens[5], [](int x, int y) -> bool { return x == y; });
+      // fill(first, last, val)
+      assert_non_throwing([=, &policy] { (void)std::fill(policy, std::move(first1), std::move(last1), val); });
 
-        // find_first_of(first1, last1, first2, last2)
-        assert_non_throwing([=, &policy] {
-          (void)std::find_first_of(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
-        });
+      // fill_n(first, n, val)
+      assert_non_throwing([=, &policy] { (void)std::fill_n(policy, std::move(first1), n, val); });
 
-        // find_first_of(first1, last1, first2, last2, pred)
-        assert_non_throwing([=, &policy] {
-          (void)std::find_first_of(
-              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
-        });
-      }
+      // find(first, last, val)
+      assert_non_throwing([=, &policy] { (void)std::find(policy, std::move(first1), std::move(last1), val); });
 
-      {
-        auto func = maybe_throw(tokens[5], [](int) {});
+      // find_end(first1, last1, first2, last2)
+      assert_non_throwing([=, &policy] {
+        (void)std::find_end(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
+      });
 
-        // for_each(first, last, func)
-        assert_non_throwing([=, &policy] { (void)std::for_each(policy, std::move(first1), std::move(last1), func); });
+      // find_end(first1, last1, first2, last2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::find_end(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
+      });
 
-        // for_each_n(first, n, func)
-        assert_non_throwing([=, &policy] { (void)std::for_each_n(policy, std::move(first1), n, func); });
-      }
+      // find_first_of(first1, last1, first2, last2)
+      assert_non_throwing([=, &policy] {
+        (void)std::find_first_of(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
+      });
 
-      {
-        auto gen = maybe_throw(tokens[5], []() -> int { return 42; });
+      // find_first_of(first1, last1, first2, last2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::find_first_of(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
+      });
 
-        // generate(first, last, func)
-        assert_non_throwing([=, &policy] { (void)std::generate(policy, std::move(first1), std::move(last1), gen); });
+      // find_if(first, last, pred)
+      assert_non_throwing([=, &policy] { (void)std::find_if(policy, std::move(first1), std::move(last1), pred); });
 
-        // generate_n(first, n, func)
-        assert_non_throwing([=, &policy] { (void)std::generate_n(policy, std::move(first1), n, gen); });
-      }
+      // find_if_not(first, last, pred)
+      assert_non_throwing([=, &policy] { (void)std::find_if_not(policy, std::move(first1), std::move(last1), pred); });
 
-      {
-        // reverse_copy(first, last, dest)
-        assert_non_throwing([=, &policy] {
-          (void)std::reverse_copy(policy, std::move(first1), std::move(last1), std::move(dest));
-        });
-      }
+      // for_each(first, last, func)
+      assert_non_throwing([=, &policy] { (void)std::for_each(policy, std::move(first1), std::move(last1), func1); });
 
-      {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
+      // for_each_n(first, n, func)
+      assert_non_throwing([=, &policy] { (void)std::for_each_n(policy, std::move(first1), n, func1); });
 
-        // is_partitioned(first, last, pred)
-        assert_non_throwing([=, &policy] {
-          (void)std::is_partitioned(policy, std::move(first1), std::move(last1), pred);
-        });
-      }
+      // generate(first, last, func)
+      assert_non_throwing([=, &policy] { (void)std::generate(policy, std::move(first1), std::move(last1), func1); });
 
-      {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
+      // generate_n(first, n, func)
+      assert_non_throwing([=, &policy] { (void)std::generate_n(policy, std::move(first1), n, func1); });
 
-        // merge(first1, last1, first2, last2, dest)
-        assert_non_throwing([=, &policy] {
-          (void)std::merge(
-              policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest));
-        });
+      // includes(first1, last1, first2, last2)
+      assert_non_throwing([=, &policy] {
+        (void)std::includes(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
+      });
 
-        // merge(first1, last1, first2, last2, dest, comp)
-        assert_non_throwing([=, &policy] {
-          (void)std::merge(
-              policy,
-              std::move(first1),
-              std::move(last1),
-              std::move(first2),
-              std::move(last2),
-              std::move(dest),
-              compare);
-        });
-      }
+      // includes(first1, last1, first2, last2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::includes(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
+      });
 
-      {
-        // move(first, last, dest)
-        assert_non_throwing([=, &policy] {
-          (void)std::move(policy, std::move(first1), std::move(last1), std::move(dest));
-        });
-      }
+      // inclusive_scan(first, last, result)
+      assert_non_throwing([=, &policy] {
+        (void)std::inclusive_scan(policy, std::move(first1), std::move(last1), std::move(dest));
+      });
 
-      {
-        auto pred = maybe_throw(tokens[5], [](int x) -> bool { return x % 2 == 0; });
+      // inclusive_scan(first, last, result, binary)
+      assert_non_throwing([=, &policy] {
+        (void)std::inclusive_scan(policy, std::move(first1), std::move(last1), std::move(dest), func1);
+      });
 
-        // replace_if(first, last, pred, val)
-        assert_non_throwing([=, &policy] {
-          (void)std::replace_if(policy, std::move(first1), std::move(last1), pred, val);
-        });
+      // inclusive_scan(first, last, result, binary, init)
+      assert_non_throwing([=, &policy] {
+        (void)std::inclusive_scan(policy, std::move(first1), std::move(last1), std::move(dest), func1, val);
+      });
 
-        // replace(first, last, val1, val2)
-        assert_non_throwing([=, &policy] {
-          (void)std::replace(policy, std::move(first1), std::move(last1), val, val);
-        });
+      // inplace_merge(first, mid, last)
+      assert_non_throwing([=, &policy] {
+        std::inplace_merge(policy, std::move(first1), std::move(mid1), std::move(last1));
+      });
 
-        // replace_copy_if(first, last, dest, pred, val)
-        assert_non_throwing([=, &policy] {
-          (void)std::replace_copy_if(policy, std::move(first1), std::move(last1), std::move(dest), pred, val);
-        });
+      // inplace_merge(first, mid, last, comp)
+      assert_non_throwing([=, &policy] {
+        std::inplace_merge(policy, std::move(first1), std::move(mid1), std::move(last1), pred);
+      });
 
-        // replace_copy(first, last, dest, val1, val2)
-        assert_non_throwing([=, &policy] {
-          (void)std::replace_copy(policy, std::move(first1), std::move(last1), std::move(dest), val, val);
-        });
-      }
+      // is_heap(first, last)
+      assert_non_throwing([=, &policy] { (void)std::is_heap(policy, std::move(first1), std::move(last1)); });
 
-      {
-        auto mid1 = util::throw_on_move_iterator(std::begin(a) + 2, tokens[5].active() ? 1 : -1);
+      // is_heap(first, last, comp)
+      assert_non_throwing([=, &policy] { (void)std::is_heap(policy, std::move(first1), std::move(last1), pred); });
 
-        // rotate_copy(first, mid, last, dest)
-        assert_non_throwing([=, &policy] {
-          (void)std::rotate_copy(policy, std::move(first1), std::move(mid1), std::move(last1), std::move(dest));
-        });
-      }
+      // is_heap_until(first, last)
+      assert_non_throwing([=, &policy] { (void)std::is_heap_until(policy, std::move(first1), std::move(last1)); });
 
-      {
-        auto compare = maybe_throw(tokens[5], [](int x, int y) -> bool { return x < y; });
+      // is_heap_until(first, last, comp)
+      assert_non_throwing([=, &policy] {
+        (void)std::is_heap_until(policy, std::move(first1), std::move(last1), pred);
+      });
 
-        // sort(first, last)
-        assert_non_throwing([=, &policy] { (void)std::sort(policy, std::move(first1), std::move(last1)); });
+      // is_partitioned(first, last, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::is_partitioned(policy, std::move(first1), std::move(last1), pred);
+      });
 
-        // sort(first, last, comp)
-        assert_non_throwing([=, &policy] { (void)std::sort(policy, std::move(first1), std::move(last1), compare); });
+      // is_sorted(first, last)
+      assert_non_throwing([=, &policy] { (void)std::is_sorted(policy, std::move(first1), std::move(last1)); });
 
-        // stable_sort(first, last)
-        assert_non_throwing([=, &policy] { (void)std::stable_sort(policy, std::move(first1), std::move(last1)); });
+      // is_sorted(first, last, comp)
+      assert_non_throwing([=, &policy] { (void)std::is_sorted(policy, std::move(first1), std::move(last1), pred); });
 
-        // stable_sort(first, last, comp)
-        assert_non_throwing([=, &policy] {
-          (void)std::stable_sort(policy, std::move(first1), std::move(last1), compare);
-        });
+      // is_sorted_until(first, last)
+      assert_non_throwing([=, &policy] { (void)std::is_sorted_until(policy, std::move(first1), std::move(last1)); });
 
-        // is_sorted(first, last)
-        assert_non_throwing([=, &policy] { (void)std::is_sorted(policy, std::move(first1), std::move(last1)); });
+      // is_sorted_until(first, last, comp)
+      assert_non_throwing([=, &policy] {
+        (void)std::is_sorted_until(policy, std::move(first1), std::move(last1), pred);
+      });
 
-        // is_sorted(first, last, comp)
-        assert_non_throwing([=, &policy] {
-          (void)std::is_sorted(policy, std::move(first1), std::move(last1), compare);
-        });
-      }
+      // lexicographical_compare(first1, last1, first2, last2)
+      assert_non_throwing([=, &policy] {
+        (void)std::lexicographical_compare(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
+      });
 
-      {
-        auto unary  = maybe_throw(tokens[5], [](int x) -> int { return x * 2; });
-        auto binary = maybe_throw(tokens[5], [](int x, int y) -> int { return x * y; });
+      // lexicographical_compare(first1, last1, first2, last2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::lexicographical_compare(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
+      });
 
-        // transform(first, last, dest, func)
-        assert_non_throwing([=, &policy] {
-          (void)std::transform(policy, std::move(first1), std::move(last1), std::move(dest), unary);
-        });
+      // max_element(first, last)
+      assert_non_throwing([=, &policy] { (void)std::max_element(policy, std::move(first1), std::move(last1)); });
 
-        // transform(first1, last1, first2, dest, func)
-        assert_non_throwing([=, &policy] {
-          (void)std::transform(policy, std::move(first1), std::move(last1), std::move(first2), std::move(dest), binary);
-        });
-      }
+      // max_element(first, last, comp)
+      assert_non_throwing([=, &policy] { (void)std::max_element(policy, std::move(first1), std::move(last1), pred); });
 
-      {
-        auto reduction        = maybe_throw(tokens[5], [](int x, int y) -> int { return x + y; });
-        auto transform_unary  = maybe_throw(tokens[6], [](int x) -> int { return x * 2; });
-        auto transform_binary = maybe_throw(tokens[6], [](int x, int y) -> int { return x * y; });
+      // merge(first1, last1, first2, last2, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::merge(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest));
+      });
 
-        // transform_reduce(first1, last1, first2, init)
-        assert_non_throwing([=, &policy] {
-          (void)std::transform_reduce(policy, std::move(first1), std::move(last1), std::move(first2), init);
-        });
+      // merge(first1, last1, first2, last2, dest, comp)
+      assert_non_throwing([=, &policy] {
+        (void)std::merge(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
+      });
 
-        // transform_reduce(first1, last1, init, reduce, transform)
-        assert_non_throwing([=, &policy] {
-          (void)std::transform_reduce(policy, std::move(first1), std::move(last1), init, reduction, transform_unary);
-        });
+      // min_element(first, last)
+      assert_non_throwing([=, &policy] { (void)std::min_element(policy, std::move(first1), std::move(last1)); });
 
-        // transform_reduce(first1, last1, first2, init, reduce, transform)
-        assert_non_throwing([=, &policy] {
-          (void)std::transform_reduce(
-              policy, std::move(first1), std::move(last1), std::move(first2), init, reduction, transform_binary);
-        });
-      }
+      // min_element(first, last, comp)
+      assert_non_throwing([=, &policy] { (void)std::min_element(policy, std::move(first1), std::move(last1), pred); });
 
-      {
-        auto reduction = maybe_throw(tokens[5], [](int x, int y) -> int { return x + y; });
+      // minmax_element(first, last)
+      assert_non_throwing([=, &policy] { (void)std::minmax_element(policy, std::move(first1), std::move(last1)); });
 
-        // reduce(first, last)
-        assert_non_throwing([=, &policy] { (void)std::reduce(policy, std::move(first1), std::move(last1)); });
+      // minmax_element(first, last, comp)
+      assert_non_throwing([=, &policy] {
+        (void)std::minmax_element(policy, std::move(first1), std::move(last1), pred);
+      });
 
-        // reduce(first, last, init)
-        assert_non_throwing([=, &policy] { (void)std::reduce(policy, std::move(first1), std::move(last1), init); });
+      // mismatch(first1, last1, first2)
+      assert_non_throwing([=, &policy] {
+        (void)std::mismatch(policy, std::move(first1), std::move(last1), std::move(first2));
+      });
 
-        // reduce(first, last, init, binop)
-        assert_non_throwing([=, &policy] {
-          (void)std::reduce(policy, std::move(first1), std::move(last1), init, reduction);
-        });
-      }
+      // mismatch(first1, last1, first2, last2)
+      assert_non_throwing([=, &policy] {
+        (void)std::mismatch(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
+      });
 
-      {
-        auto op = maybe_throw(tokens[5], [](int x, int y) -> int { return x + y; });
+      // mismatch(first1, last1, first2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::mismatch(policy, std::move(first1), std::move(last1), std::move(first2), pred);
+      });
 
-        // adjacent_difference(first, last, dest)
-        assert_non_throwing([=, &policy] {
-          (void)std::adjacent_difference(policy, std::move(first1), std::move(last1), std::move(dest));
-        });
+      // mismatch(first1, last1, first2, last2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::mismatch(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
+      });
 
-        // adjacent_difference(first, last, dest, op)
-        assert_non_throwing([=, &policy] {
-          (void)std::adjacent_difference(policy, std::move(first1), std::move(last1), std::move(dest), op);
-        });
-      }
+      // move(first, last, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::move(policy, std::move(first1), std::move(last1), std::move(dest));
+      });
+
+      // none_of(first, last, pred)
+      assert_non_throwing([=, &policy] { (void)std::none_of(policy, std::move(first1), std::move(last1), pred); });
+
+      // nth_element(first, nth, last)
+      assert_non_throwing([=, &policy] {
+        std::nth_element(policy, std::move(first1), std::move(mid1), std::move(last1));
+      });
+
+      // nth_element(first, nth, last, comp)
+      assert_non_throwing([=, &policy] {
+        std::nth_element(policy, std::move(first1), std::move(mid1), std::move(last1), pred);
+      });
+
+      // partial_sort(first, mid, last)
+      assert_non_throwing([=, &policy] {
+        (void)std::partial_sort(policy, std::move(first1), std::move(mid1), std::move(last1));
+      });
+
+      // partial_sort(first, mid, last, comp)
+      assert_non_throwing([=, &policy] {
+        (void)std::partial_sort(policy, std::move(first1), std::move(mid1), std::move(last1), pred);
+      });
+
+      // partial_sort_copy(first1, last1, first2, last2)
+      assert_non_throwing([=, &policy] {
+        (void)std::partial_sort_copy(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
+      });
+
+      // partial_sort_copy(first1, last1, first2, last2, comp)
+      assert_non_throwing([=, &policy] {
+        (void)std::partial_sort_copy(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
+      });
+
+      // partition(first, last, pred)
+      assert_non_throwing([=, &policy] { (void)std::partition(policy, std::move(first1), std::move(last1), pred); });
+
+      // partition_copy(first, last, dest1, dest2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::partition_copy(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(dest), pred);
+      });
+
+      // reduce(first, last)
+      assert_non_throwing([=, &policy] { (void)std::reduce(policy, std::move(first1), std::move(last1)); });
+
+      // reduce(first, last, init)
+      assert_non_throwing([=, &policy] { (void)std::reduce(policy, std::move(first1), std::move(last1), init); });
+
+      // reduce(first, last, init, binop)
+      assert_non_throwing([=, &policy] {
+        (void)std::reduce(policy, std::move(first1), std::move(last1), init, func1);
+      });
+
+      // remove(first, last, val)
+      assert_non_throwing([=, &policy] { (void)std::remove(policy, std::move(first1), std::move(last1), val); });
+
+      // remove_copy(first, last, dest, val)
+      assert_non_throwing([=, &policy] {
+        (void)std::remove_copy(policy, std::move(first1), std::move(last1), std::move(dest), val);
+      });
+
+      // remove_copy_if(first, last, dest, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::remove_copy_if(policy, std::move(first1), std::move(last1), std::move(dest), pred);
+      });
+
+      // remove_if(first, last, pred)
+      assert_non_throwing([=, &policy] { (void)std::remove_if(policy, std::move(first1), std::move(last1), pred); });
+
+      // replace(first, last, val1, val2)
+      assert_non_throwing([=, &policy] { (void)std::replace(policy, std::move(first1), std::move(last1), val, val); });
+
+      // replace_copy(first, last, dest, val1, val2)
+      assert_non_throwing([=, &policy] {
+        (void)std::replace_copy(policy, std::move(first1), std::move(last1), std::move(dest), val, val);
+      });
+
+      // replace_copy_if(first, last, dest, pred, val)
+      assert_non_throwing([=, &policy] {
+        (void)std::replace_copy_if(policy, std::move(first1), std::move(last1), std::move(dest), pred, val);
+      });
+
+      // replace_if(first, last, pred, val)
+      assert_non_throwing([=, &policy] {
+        (void)std::replace_if(policy, std::move(first1), std::move(last1), pred, val);
+      });
+
+      // reverse(first, last)
+      assert_non_throwing([=, &policy] { std::reverse(policy, std::move(first1), std::move(last1)); });
+
+      // reverse_copy(first, last, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::reverse_copy(policy, std::move(first1), std::move(last1), std::move(dest));
+      });
+
+      // rotate(first, mid, last)
+      assert_non_throwing([=, &policy] {
+        (void)std::rotate(policy, std::move(first1), std::move(mid1), std::move(last1));
+      });
+
+      // rotate_copy(first, mid, last, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::rotate_copy(policy, std::move(first1), std::move(mid1), std::move(last1), std::move(dest));
+      });
+
+      // search(first1, last1, first2, last2)
+      assert_non_throwing([=, &policy] {
+        (void)std::search(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2));
+      });
+
+      // search(first1, last1, first2, last2, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::search(policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), pred);
+      });
+
+      // search_n(first, last, n, val)
+      assert_non_throwing([=, &policy] { (void)std::search_n(policy, std::move(first1), std::move(last1), 1, 1); });
+
+      // search_n(first, last, n, val, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::search_n(policy, std::move(first1), std::move(last1), 1, 1, pred);
+      });
+
+      // set_difference(first1, last1, first2, last2, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::set_difference(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest));
+      });
+
+      // set_difference(first1, last1, first2, last2, dest, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::set_difference(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
+      });
+
+      // set_intersection(first1, last1, first2, last2, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::set_intersection(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest));
+      });
+
+      // set_intersection(first1, last1, first2, last2, dest, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::set_intersection(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
+      });
+
+      // set_symmetric_difference(first1, last1, first2, last2, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::set_symmetric_difference(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest));
+      });
+
+      // set_symmetric_difference(first1, last1, first2, last2, dest, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::set_symmetric_difference(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
+      });
+
+      // set_union(first1, last1, first2, last2, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::set_union(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest));
+      });
+
+      // set_union(first1, last1, first2, last2, dest, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::set_union(
+            policy, std::move(first1), std::move(last1), std::move(first2), std::move(last2), std::move(dest), pred);
+      });
+
+      // sort(first, last)
+      assert_non_throwing([=, &policy] { (void)std::sort(policy, std::move(first1), std::move(last1)); });
+
+      // sort(first, last, comp)
+      assert_non_throwing([=, &policy] { (void)std::sort(policy, std::move(first1), std::move(last1), pred); });
+
+      // stable_partition(first, last, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::stable_partition(policy, std::move(first1), std::move(last1), pred);
+      });
+
+      // stable_sort(first, last)
+      assert_non_throwing([=, &policy] { (void)std::stable_sort(policy, std::move(first1), std::move(last1)); });
+
+      // stable_sort(first, last, comp)
+      assert_non_throwing([=, &policy] { (void)std::stable_sort(policy, std::move(first1), std::move(last1), pred); });
+
+      // swap_ranges(first1, last1, first2)
+      assert_non_throwing([=, &policy] {
+        (void)std::swap_ranges(policy, std::move(first1), std::move(last1), std::move(first2));
+      });
+
+      // transform(first, last, dest, func)
+      assert_non_throwing([=, &policy] {
+        (void)std::transform(policy, std::move(first1), std::move(last1), std::move(dest), func1);
+      });
+
+      // transform(first1, last1, first2, dest, func)
+      assert_non_throwing([=, &policy] {
+        (void)std::transform(policy, std::move(first1), std::move(last1), std::move(first2), std::move(dest), func1);
+      });
+
+      // transform_exclusive_scan(first, last, result, init, binary, unary)
+      assert_non_throwing([=, &policy] {
+        (void)std::transform_exclusive_scan(
+            policy, std::move(first1), std::move(last1), std::move(dest), val, func1, func2);
+      });
+
+      // transform_inclusive_scan(first, last, result, binary, unary)
+      assert_non_throwing([=, &policy] {
+        (void)std::transform_inclusive_scan(policy, std::move(first1), std::move(last1), std::move(dest), func1, func2);
+      });
+
+      // transform_inclusive_scan(first, last, result, binary, unary, init)
+      assert_non_throwing([=, &policy] {
+        (void)std::transform_inclusive_scan(
+            policy, std::move(first1), std::move(last1), std::move(dest), func1, func2, val);
+      });
+
+      // transform_reduce(first1, last1, first2, init)
+      assert_non_throwing([=, &policy] {
+        (void)std::transform_reduce(policy, std::move(first1), std::move(last1), std::move(first2), init);
+      });
+
+      // transform_reduce(first1, last1, init, reduce, transform)
+      assert_non_throwing([=, &policy] {
+        (void)std::transform_reduce(policy, std::move(first1), std::move(last1), init, func1, func2);
+      });
+
+      // transform_reduce(first1, last1, first2, init, reduce, transform)
+      assert_non_throwing([=, &policy] {
+        (void)std::transform_reduce(policy, std::move(first1), std::move(last1), std::move(first2), init, func1, func2);
+      });
+
+      // uninitialized_copy(first, last, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::uninitialized_copy(policy, std::move(first1), std::move(last1), std::move(dest));
+      });
+
+      // uninitialized_copy_n(first, n, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::uninitialized_copy_n(policy, std::move(first1), n, std::move(dest));
+      });
+
+      // uninitialized_default_construct(first, last)
+      assert_non_throwing([=, &policy] {
+        std::uninitialized_default_construct(policy, std::move(first1), std::move(last1));
+      });
+
+      // uninitialized_default_construct_n(first, n)
+      assert_non_throwing([=, &policy] { std::uninitialized_default_construct_n(policy, std::move(first1), n); });
+
+      // uninitialized_fill(first, last, val)
+      assert_non_throwing([=, &policy] { std::uninitialized_fill(policy, std::move(first1), std::move(last1), val); });
+
+      // uninitialized_fill_n(first, n, val)
+      assert_non_throwing([=, &policy] { std::uninitialized_fill_n(policy, std::move(first1), n, val); });
+
+      // uninitialized_move(first, last, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::uninitialized_move(policy, std::move(first1), std::move(last1), std::move(dest));
+      });
+
+      // uninitialized_move_n(first, n, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::uninitialized_move_n(policy, std::move(first1), n, std::move(dest));
+      });
+
+      // uninitialized_value_construct(first, last)
+      assert_non_throwing([=, &policy] {
+        std::uninitialized_value_construct(policy, std::move(first1), std::move(last1));
+      });
+
+      // uninitialized_value_construct_n(first, n)
+      assert_non_throwing([=, &policy] { std::uninitialized_value_construct_n(policy, std::move(first1), n); });
+
+      // unique(first, last)
+      assert_non_throwing([=, &policy] { (void)std::unique(policy, std::move(first1), std::move(last1)); });
+
+      // unique(first, last, pred)
+      assert_non_throwing([=, &policy] { (void)std::unique(policy, std::move(first1), std::move(last1), pred); });
+
+      // unique_copy(first, last, dest)
+      assert_non_throwing([=, &policy] {
+        (void)std::unique_copy(policy, std::move(first1), std::move(last1), std::move(dest));
+      });
+
+      // unique_copy(first, last, dest, pred)
+      assert_non_throwing([=, &policy] {
+        (void)std::unique_copy(policy, std::move(first1), std::move(last1), std::move(dest), pred);
+      });
     }
   });
+
+  return 0;
 }

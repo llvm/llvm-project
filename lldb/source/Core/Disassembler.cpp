@@ -9,6 +9,7 @@
 #include "lldb/Core/Disassembler.h"
 
 #include "lldb/Core/AddressRange.h"
+#include "lldb/Core/Architecture.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/EmulateInstruction.h"
 #include "lldb/Core/Mangled.h"
@@ -387,8 +388,7 @@ VariableAnnotator::AnnotateStructured(Instruction &inst) {
     if (!v || v->IsArtificial())
       continue;
 
-    const char *nm = v->GetName().AsCString(nullptr);
-    llvm::StringRef name = nm ? nm : "<anon>";
+    llvm::StringRef name = v->GetName().nonEmptyOr("<anon>");
 
     DWARFExpressionList &exprs = v->LocationExpressionList();
     if (!exprs.IsValid())
@@ -419,8 +419,8 @@ VariableAnnotator::AnnotateStructured(Instruction &inst) {
     }
 
     if (Type *type = v->GetType())
-      if (const char *type_str = type->GetName().AsCString(nullptr))
-        type_name = type_str;
+      if (std::string type_str = type->GetName(); !type_str.empty())
+        type_name = std::move(type_str);
 
     current_vars.try_emplace(
         v->GetID(),
@@ -1313,7 +1313,9 @@ uint32_t InstructionList::GetIndexOfNextBranchInstruction(
     *found_calls = false;
   for (size_t i = start; i < num_instructions; i++) {
     if (m_instructions[i]->DoesBranch()) {
-      if (ignore_calls && m_instructions[i]->IsCall()) {
+      // A call that is a barrier, like a Wasm return_call, never returns here.
+      if (ignore_calls && m_instructions[i]->IsCall() &&
+          !m_instructions[i]->IsBarrier()) {
         if (found_calls)
           *found_calls = true;
         continue;
@@ -1339,9 +1341,8 @@ InstructionList::GetIndexOfInstructionAtAddress(const Address &address) {
   return index;
 }
 
-uint32_t
-InstructionList::GetIndexOfInstructionAtLoadAddress(lldb::addr_t load_addr,
-                                                    Target &target) {
+uint32_t InstructionList::GetIndexOfInstructionAtLoadAddress(
+    const ProcessAddress &load_addr, Target &target) {
   Address address;
   address.SetLoadAddress(load_addr, &target);
   return GetIndexOfInstructionAtAddress(address);
@@ -1355,34 +1356,15 @@ size_t Disassembler::AppendInstructions(Target &target, Address start,
 
   start = ResolveAddress(target, start);
 
-  // WebAssembly functions begin with local variable declarations that are part
-  // of the binary format but are not executable instructions. Skip past them
-  // so the disassembler doesn't try to decode non-instruction bytes.
-  if (m_arch.GetTriple().getArch() == llvm::Triple::wasm32 ||
-      m_arch.GetTriple().getArch() == llvm::Triple::wasm64) {
-    if (ModuleSP module_sp = start.GetModule()) {
-      SymbolContext sc;
-      module_sp->ResolveSymbolContextForAddress(start, eSymbolContextSymbol,
-                                                sc);
-      if (sc.symbol) {
-        if (uint32_t prologue_size = sc.symbol->GetPrologueByteSize()) {
-          const Address symbol_addr = sc.symbol->GetAddress();
-          const AddressRange prologue_range(symbol_addr, prologue_size);
-          if (prologue_range.Contains(start)) {
-            const addr_t prologue_offset = start.GetLoadAddress(&target) -
-                                           symbol_addr.GetLoadAddress(&target);
-            const addr_t skip = prologue_size - prologue_offset;
-
-            // Skip disassembling the prologue.
-            start.Slide(skip);
-
-            // If there is a limit in bytes, we need to update it so we don't
-            // disassemble past what would have been the end.
-            if (limit.kind == Limit::Bytes && limit.value > skip)
-              limit.value -= skip;
-          }
-        }
-      }
+  // Don't decode a non-instruction function header.
+  if (Architecture *arch = target.GetArchitecturePlugin()) {
+    const Address first_insn = arch->SkipFunctionHeader(start);
+    if (first_insn.GetFileAddress() != start.GetFileAddress()) {
+      const addr_t skip = first_insn.GetFileAddress() - start.GetFileAddress();
+      start = first_insn;
+      // The skipped header bytes still count against a byte limit.
+      if (limit.kind == Limit::Bytes && limit.value > skip)
+        limit.value -= skip;
     }
   }
 
@@ -1513,10 +1495,10 @@ void PseudoInstruction::SetDescription(llvm::StringRef description) {
   m_description = std::string(description);
 }
 
-Instruction::Operand Instruction::Operand::BuildRegister(ConstString &r) {
+Instruction::Operand Instruction::Operand::BuildRegister(llvm::StringRef r) {
   Operand ret;
   ret.m_type = Type::Register;
-  ret.m_register = r;
+  ret.m_register = r.str();
   return ret;
 }
 
@@ -1591,13 +1573,13 @@ std::function<bool(const Instruction::Operand &)>
 lldb_private::OperandMatchers::MatchRegOp(const RegisterInfo &info) {
   return [&info](const Instruction::Operand &op) {
     return (op.m_type == Instruction::Operand::Type::Register &&
-            (op.m_register == ConstString(info.name) ||
-             op.m_register == ConstString(info.alt_name)));
+            (llvm::StringRef(op.m_register) == info.name ||
+             llvm::StringRef(op.m_register) == info.alt_name));
   };
 }
 
 std::function<bool(const Instruction::Operand &)>
-lldb_private::OperandMatchers::FetchRegOp(ConstString &reg) {
+lldb_private::OperandMatchers::FetchRegOp(std::string &reg) {
   return [&reg](const Instruction::Operand &op) {
     if (op.m_type != Instruction::Operand::Type::Register) {
       return false;

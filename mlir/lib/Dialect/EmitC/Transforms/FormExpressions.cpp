@@ -16,12 +16,8 @@
 #include "mlir/Dialect/EmitC/Transforms/Transforms.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace emitc {
 #define GEN_PASS_DEF_FORMEXPRESSIONSPASS
 #include "mlir/Dialect/EmitC/Transforms/Passes.h.inc"
-} // namespace emitc
-} // namespace mlir
 
 using namespace mlir;
 using namespace emitc;
@@ -49,10 +45,6 @@ struct FormExpressionsPass
 
     if (failed(applyPatternsGreedily(rootOp, std::move(patterns))))
       return signalPassFailure();
-  }
-
-  void getDependentDialects(DialectRegistry &registry) const override {
-    registry.insert<emitc::EmitCDialect>();
   }
 };
 } // namespace

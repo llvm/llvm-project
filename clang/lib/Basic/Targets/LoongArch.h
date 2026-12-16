@@ -87,6 +87,11 @@ public:
 
   std::string_view getClobbers() const override { return ""; }
 
+  StringRef getConstraintRegister(StringRef Constraint,
+                                  StringRef Expression) const override {
+    return Expression;
+  }
+
   ArrayRef<const char *> getGCCRegNames() const override;
 
   int getEHDataRegisterNumber(unsigned RegNo) const override {
@@ -172,6 +177,10 @@ public:
   }
   void setMaxAtomicWidth() override {
     MaxAtomicPromoteWidth = MaxAtomicInlineWidth = 64;
+    // 128-bit atomics are lock-free with SC.Q and LSX (single-copy atomic
+    // 128-bit VLD/VST), matching GCC.
+    if (HasFeatureSCQ && HasFeatureLSX)
+      MaxAtomicInlineWidth = 128;
   }
 };
 } // end namespace targets

@@ -153,6 +153,8 @@ const char *Section::GetTypeAsCString() const {
     return "swift-modules";
   case eSectionTypeWasmName:
     return "wasm-name";
+  case eSectionTypeWasmGlobal:
+    return "wasm-global";
   case eSectionTypeOther:
     return "regular";
   }
@@ -160,12 +162,12 @@ const char *Section::GetTypeAsCString() const {
 }
 
 Section::Section(const ModuleSP &module_sp, ObjectFile *obj_file,
-                 user_id_t sect_id, ConstString name, SectionType sect_type,
+                 user_id_t sect_id, std::string name, SectionType sect_type,
                  addr_t file_addr, addr_t byte_size, lldb::offset_t file_offset,
                  lldb::offset_t file_size, uint32_t log2align, uint32_t flags)
     : ModuleChild(module_sp), UserID(sect_id), Flags(flags),
-      m_obj_file(obj_file), m_type(sect_type), m_parent_wp(), m_name(name),
-      m_file_addr(file_addr), m_byte_size(byte_size),
+      m_obj_file(obj_file), m_type(sect_type), m_parent_wp(),
+      m_name(std::move(name)), m_file_addr(file_addr), m_byte_size(byte_size),
       m_file_offset(file_offset), m_file_size(file_size),
       m_log2align(log2align), m_children(), m_fake(false), m_encrypted(false),
       m_thread_specific(false), m_readable(false), m_writable(false),
@@ -173,12 +175,12 @@ Section::Section(const ModuleSP &module_sp, ObjectFile *obj_file,
 
 Section::Section(const lldb::SectionSP &parent_section_sp,
                  const ModuleSP &module_sp, ObjectFile *obj_file,
-                 user_id_t sect_id, ConstString name, SectionType sect_type,
+                 user_id_t sect_id, std::string name, SectionType sect_type,
                  addr_t file_addr, addr_t byte_size, lldb::offset_t file_offset,
                  lldb::offset_t file_size, uint32_t log2align, uint32_t flags)
     : ModuleChild(module_sp), UserID(sect_id), Flags(flags),
-      m_obj_file(obj_file), m_type(sect_type), m_parent_wp(), m_name(name),
-      m_file_addr(file_addr), m_byte_size(byte_size),
+      m_obj_file(obj_file), m_type(sect_type), m_parent_wp(),
+      m_name(std::move(name)), m_file_addr(file_addr), m_byte_size(byte_size),
       m_file_offset(file_offset), m_file_size(file_size),
       m_log2align(log2align), m_children(), m_fake(false), m_encrypted(false),
       m_thread_specific(false), m_readable(false), m_writable(false),
@@ -225,18 +227,19 @@ lldb::addr_t Section::GetOffset() const {
 }
 
 addr_t Section::GetLoadBaseAddress(Target *target) const {
-  addr_t load_base_addr = LLDB_INVALID_ADDRESS;
-  SectionSP parent_sp(GetParent());
-  if (parent_sp) {
-    load_base_addr = parent_sp->GetLoadBaseAddress(target);
-    if (load_base_addr != LLDB_INVALID_ADDRESS)
-      load_base_addr += GetOffset();
+  return GetLoadBaseProcessAddress(target).GetValue();
+}
+
+ProcessAddress Section::GetLoadBaseProcessAddress(Target *target) const {
+  if (SectionSP parent_sp = GetParent()) {
+    const ProcessAddress parent_load_base_addr =
+        parent_sp->GetLoadBaseProcessAddress(target);
+    if (parent_load_base_addr.GetValue() != LLDB_INVALID_ADDRESS)
+      return ProcessAddress(parent_load_base_addr.GetValue() + GetOffset(),
+                            parent_load_base_addr.GetAddressSpace());
   }
-  if (load_base_addr == LLDB_INVALID_ADDRESS) {
-    load_base_addr = target->GetSectionLoadAddress(
-        const_cast<Section *>(this)->shared_from_this());
-  }
-  return load_base_addr;
+  return target->GetSectionLoadAddress(
+      const_cast<Section *>(this)->shared_from_this());
 }
 
 bool Section::ResolveContainedAddress(addr_t offset, Address &so_addr,
@@ -410,6 +413,7 @@ bool Section::ContainsOnlyDebugInfo() const {
   case eSectionTypeGoSymtab:
   case eSectionTypeAbsoluteAddress:
   case eSectionTypeWasmName:
+  case eSectionTypeWasmGlobal:
   case eSectionTypeOther:
   // Used for "__dof_cache" in mach-o or ".debug" for COFF which isn't debug
   // information that we parse at all. This was causing system files with no

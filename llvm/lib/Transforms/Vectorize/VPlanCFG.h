@@ -243,16 +243,12 @@ struct GraphTraits<VPBlockShallowTraversalWrapper<const VPBlockBase *>> {
   }
 };
 
-/// Returns an iterator range to traverse the graph starting at \p G in
-/// depth-first order. The iterator won't traverse through region blocks.
-inline iterator_range<
-    df_iterator<VPBlockShallowTraversalWrapper<VPBlockBase *>>>
-vp_depth_first_shallow(VPBlockBase *G) {
+/// Returns a traversal of the graph starting at \p G in depth-first order. It
+/// won't traverse through region blocks.
+inline auto vp_depth_first_shallow(VPBlockBase *G) {
   return depth_first(VPBlockShallowTraversalWrapper<VPBlockBase *>(G));
 }
-inline iterator_range<
-    df_iterator<VPBlockShallowTraversalWrapper<const VPBlockBase *>>>
-vp_depth_first_shallow(const VPBlockBase *G) {
+inline auto vp_depth_first_shallow(const VPBlockBase *G) {
   return depth_first(VPBlockShallowTraversalWrapper<const VPBlockBase *>(G));
 }
 
@@ -261,7 +257,8 @@ vp_depth_first_shallow(const VPBlockBase *G) {
 inline SmallVector<VPBasicBlock *>
 vp_rpo_plain_cfg_loop_body(VPBasicBlock *Header) {
   assert(!Header->getParent() && "Header must not be inside a region");
-  VPBlockBase *Middle = Header->getPredecessors()[1]->getSuccessors()[0];
+  VPBlockBase *Middle =
+      VPBlockUtils::getPlainCFGMiddleBlock(*Header->getPlan());
   SmallVector<VPBasicBlock *> Result;
   ReversePostOrderTraversal<VPBlockShallowTraversalWrapper<VPBlockBase *>> RPOT(
       Header);
@@ -279,15 +276,12 @@ vp_rpo_plain_cfg_loop_body(VPBasicBlock *Header) {
   return Result;
 }
 
-/// Returns an iterator range to traverse the graph starting at \p G in
-/// depth-first order while traversing through region blocks.
-inline iterator_range<df_iterator<VPBlockDeepTraversalWrapper<VPBlockBase *>>>
-vp_depth_first_deep(VPBlockBase *G) {
+/// Returns a traversal of the graph starting at \p G in depth-first order,
+/// traversing through region blocks.
+inline auto vp_depth_first_deep(VPBlockBase *G) {
   return depth_first(VPBlockDeepTraversalWrapper<VPBlockBase *>(G));
 }
-inline iterator_range<
-    df_iterator<VPBlockDeepTraversalWrapper<const VPBlockBase *>>>
-vp_depth_first_deep(const VPBlockBase *G) {
+inline auto vp_depth_first_deep(const VPBlockBase *G) {
   return depth_first(VPBlockDeepTraversalWrapper<const VPBlockBase *>(G));
 }
 
@@ -310,6 +304,8 @@ template <> struct GraphTraits<VPBlockBase *> {
   static inline ChildIteratorType child_end(NodeRef N) {
     return ChildIteratorType::end(N);
   }
+
+  static unsigned getNumber(NodeRef N) { return N->getNumber(); }
 };
 
 template <> struct GraphTraits<const VPBlockBase *> {
@@ -325,6 +321,8 @@ template <> struct GraphTraits<const VPBlockBase *> {
   static inline ChildIteratorType child_end(NodeRef N) {
     return ChildIteratorType::end(N);
   }
+
+  static unsigned getNumber(NodeRef N) { return N->getNumber(); }
 };
 
 template <> struct GraphTraits<Inverse<VPBlockBase *>> {
@@ -341,6 +339,8 @@ template <> struct GraphTraits<Inverse<VPBlockBase *>> {
   static inline ChildIteratorType child_end(NodeRef N) {
     return ChildIteratorType::end(N);
   }
+
+  static unsigned getNumber(NodeRef N) { return N->getNumber(); }
 };
 
 template <> struct GraphTraits<VPlan *> {
@@ -359,6 +359,11 @@ template <> struct GraphTraits<VPlan *> {
     // matter.
     return nodes_iterator::end(N->getEntry());
   }
+
+  static unsigned getMaxNumber(GraphRef N) { return N->getMaxBlockNumber(); }
+
+  // Nodes are never renumbered.
+  static unsigned getNumberEpoch(GraphRef) { return 0; }
 };
 
 } // namespace llvm

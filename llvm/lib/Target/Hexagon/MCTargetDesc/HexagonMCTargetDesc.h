@@ -65,7 +65,6 @@ extern cl::opt<bool> HexagonDisableDuplex;
 extern const InstrStage HexagonStages[];
 
 MCInstrInfo *createHexagonMCInstrInfo();
-MCRegisterInfo *createHexagonMCRegisterInfo(StringRef TT);
 
 namespace Hexagon_MC {
   StringRef selectHexagonCPU(StringRef CPU);
@@ -100,6 +99,7 @@ createHexagonELFObjectWriter(uint8_t OSABI, StringRef CPU);
 
 unsigned HexagonGetLastSlot();
 unsigned HexagonConvertUnits(unsigned ItinUnits, unsigned *Lanes);
+StringRef HexagonHVXUnitName(unsigned UnitMask);
 
 } // End llvm namespace
 

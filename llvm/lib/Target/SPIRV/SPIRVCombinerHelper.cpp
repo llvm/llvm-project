@@ -9,11 +9,11 @@
 #include "SPIRVCombinerHelper.h"
 #include "SPIRVGlobalRegistry.h"
 #include "SPIRVUtils.h"
+#include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/IntrinsicsSPIRV.h"
-#include "llvm/IR/LLVMContext.h" // Explicitly include for LLVMContext
 #include "llvm/Target/TargetMachine.h"
 
 using namespace llvm;
@@ -26,39 +26,50 @@ SPIRVCombinerHelper::SPIRVCombinerHelper(
     : CombinerHelper(Observer, B, IsPreLegalize, VT, MDT, LI), STI(STI) {}
 
 /// This match is part of a combine that
-/// rewrites length(X - Y) to distance(X, Y)
-///   (f32 (g_intrinsic length
-///           (g_fsub (vXf32 X) (vXf32 Y))))
+/// rewrites X / length(X) to normalize(X)
+///   (vXf32 (g_fdiv
+///             (vXf32 X)
+///             (vXf32 splat
+///                    (f32 (g_intrinsic length (vXf32 X))))))
 /// ->
-///   (f32 (g_intrinsic distance
-///           (vXf32 X) (vXf32 Y)))
+///   (vXf32 (g_intrinsic normalize (vXf32 X)))
 ///
-bool SPIRVCombinerHelper::matchLengthToDistance(MachineInstr &MI) const {
-  if (MI.getOpcode() != TargetOpcode::G_INTRINSIC ||
-      cast<GIntrinsic>(MI).getIntrinsicID() != Intrinsic::spv_length)
+bool SPIRVCombinerHelper::matchFDivToNormalize(MachineInstr &MI) const {
+  Register NumeratorReg = MI.getOperand(1).getReg();
+  Register DivisorReg = MI.getOperand(2).getReg();
+
+  // Match the divisor as a splat of length, inserted into lane 0.
+  MachineInstr *ShuffleInstr = MRI.getVRegDef(DivisorReg);
+  if (ShuffleInstr->getOpcode() != TargetOpcode::G_SHUFFLE_VECTOR)
+    return false;
+  if (!all_of(cast<GShuffleVector>(ShuffleInstr)->getMask(),
+              [](int M) { return M == 0; }))
     return false;
 
-  // First operand of MI is `G_INTRINSIC` so start at operand 2.
-  Register SubReg = MI.getOperand(2).getReg();
-  MachineInstr *SubInstr = MRI.getVRegDef(SubReg);
-  if (SubInstr->getOpcode() != TargetOpcode::G_FSUB)
+  MachineInstr *InsertInstr =
+      MRI.getVRegDef(ShuffleInstr->getOperand(1).getReg());
+  if (!isSpvIntrinsic(*InsertInstr, Intrinsic::spv_insertelt))
+    return false;
+  if (!mi_match(InsertInstr->getOperand(4).getReg(), MRI, m_ZeroInt()))
     return false;
 
-  return true;
+  MachineInstr *LengthInstr =
+      MRI.getVRegDef(InsertInstr->getOperand(3).getReg());
+  if (!isSpvIntrinsic(*LengthInstr, Intrinsic::spv_length))
+    return false;
+
+  // Check that length's argument is the same as the numerator.
+  return LengthInstr->getOperand(2).getReg() == NumeratorReg;
 }
 
-void SPIRVCombinerHelper::applySPIRVDistance(MachineInstr &MI) const {
-  // Extract the operands for X and Y from the match criteria.
-  Register SubDestReg = MI.getOperand(2).getReg();
-  MachineInstr *SubInstr = MRI.getVRegDef(SubDestReg);
-  Register SubOperand1 = SubInstr->getOperand(1).getReg();
-  Register SubOperand2 = SubInstr->getOperand(2).getReg();
+void SPIRVCombinerHelper::applySPIRVNormalize(MachineInstr &MI) const {
+  // Extract the operand for X from the match criteria.
+  Register NumeratorReg = MI.getOperand(1).getReg();
   Register ResultReg = MI.getOperand(0).getReg();
 
   Builder.setInstrAndDebugLoc(MI);
-  Builder.buildIntrinsic(Intrinsic::spv_distance, ResultReg)
-      .addUse(SubOperand1)
-      .addUse(SubOperand2);
+  Builder.buildIntrinsic(Intrinsic::spv_normalize, ResultReg)
+      .addUse(NumeratorReg);
 
   MI.eraseFromParent();
 }
@@ -75,9 +86,13 @@ void SPIRVCombinerHelper::applySPIRVDistance(MachineInstr &MI) const {
 ///   (vXf32 (g_intrinsic faceforward
 ///             (vXf32 N) (vXf32 I) (vXf32 Ng)))
 ///
+/// Either arm may be the negated one.
+///
 /// This only works for Vulkan shader targets.
 ///
-bool SPIRVCombinerHelper::matchSelectToFaceForward(MachineInstr &MI) const {
+bool SPIRVCombinerHelper::matchSelectToFaceForward(
+    MachineInstr &MI,
+    std::tuple<Register, Register, Register> &MatchInfo) const {
   if (!STI.isShader())
     return false;
 
@@ -99,10 +114,10 @@ bool SPIRVCombinerHelper::matchSelectToFaceForward(MachineInstr &MI) const {
     return false;
 
   // Check if FCMP is a comparison between a dot product and 0.
-  MachineInstr *DotInstr = MRI.getVRegDef(DotReg);
-  if (DotInstr->getOpcode() != TargetOpcode::G_INTRINSIC ||
-      cast<GIntrinsic>(DotInstr)->getIntrinsicID() != Intrinsic::spv_fdot) {
-    Register DotOperand1, DotOperand2;
+  Register DotOperand1, DotOperand2;
+  if (!mi_match(DotReg, MRI,
+                m_GIntrinsic<Intrinsic::spv_fdot>(m_Reg(DotOperand1),
+                                                  m_Reg(DotOperand2)))) {
     // Check for scalar dot product.
     if (!mi_match(DotReg, MRI,
                   m_GFMul(m_Reg(DotOperand1), m_Reg(DotOperand2))) ||
@@ -123,16 +138,15 @@ bool SPIRVCombinerHelper::matchSelectToFaceForward(MachineInstr &MI) const {
       return false;
     APFloat TrueValNegated = TrueVal->Value;
     TrueValNegated.changeSign();
-    return FalseVal->Value.compare(TrueValNegated) == APFloat::cmpEqual;
+    return FalseVal->Value.bitwiseIsEqual(TrueValNegated);
   };
 
   if (!mi_match(TrueReg, MRI, m_GFNeg(m_SpecificReg(FalseReg))) &&
       !mi_match(FalseReg, MRI, m_GFNeg(m_SpecificReg(TrueReg)))) {
     std::optional<FPValueAndVReg> MulConstant;
-    MachineInstr *TrueInstr = MRI.getVRegDef(TrueReg);
-    MachineInstr *FalseInstr = MRI.getVRegDef(FalseReg);
-    if (TrueInstr->getOpcode() == TargetOpcode::G_BUILD_VECTOR &&
-        FalseInstr->getOpcode() == TargetOpcode::G_BUILD_VECTOR &&
+    GBuildVector *TrueInstr, *FalseInstr;
+    if (mi_match(TrueReg, MRI, m_GBuildVector(TrueInstr)) &&
+        mi_match(FalseReg, MRI, m_GBuildVector(FalseInstr)) &&
         TrueInstr->getNumOperands() == FalseInstr->getNumOperands()) {
       for (unsigned I = 1; I < TrueInstr->getNumOperands(); ++I)
         if (!AreNegatedConstantsOrSplats(TrueInstr->getOperand(I).getReg(),
@@ -156,67 +170,33 @@ bool SPIRVCombinerHelper::matchSelectToFaceForward(MachineInstr &MI) const {
       return false;
   }
 
+  // faceforward requires N, I and Ng to have the same type.
+  if (MRI.getType(DotOperand1) != MRI.getType(TrueReg))
+    return false;
+
+  // faceforward yields -N for a NaN dot product, so unordered predicates are
+  // only safe when the dot product cannot be NaN.
+  if (CmpInst::isUnordered(Pred) &&
+      !MRI.getVRegDef(CondReg)->getFlag(MachineInstr::FmNoNans) &&
+      !VT->isKnownNeverNaN(DotReg))
+    return false;
+
+  MatchInfo = {TrueReg, DotOperand1, DotOperand2};
   return true;
 }
 
-void SPIRVCombinerHelper::applySPIRVFaceForward(MachineInstr &MI) const {
-  // Extract the operands for N, I, and Ng from the match criteria.
-  Register CondReg = MI.getOperand(1).getReg();
-  MachineInstr *CondInstr = MRI.getVRegDef(CondReg);
-  Register DotReg = CondInstr->getOperand(2).getReg();
-  CmpInst::Predicate Pred = cast<GFCmp>(CondInstr)->getCond();
-  if (Pred == CmpInst::FCMP_OGT || Pred == CmpInst::FCMP_UGT)
-    DotReg = CondInstr->getOperand(3).getReg();
-  MachineInstr *DotInstr = MRI.getVRegDef(DotReg);
-  Register DotOperand1, DotOperand2;
-  if (DotInstr->getOpcode() == TargetOpcode::G_FMUL) {
-    DotOperand1 = DotInstr->getOperand(1).getReg();
-    DotOperand2 = DotInstr->getOperand(2).getReg();
-  } else {
-    DotOperand1 = DotInstr->getOperand(2).getReg();
-    DotOperand2 = DotInstr->getOperand(3).getReg();
-  }
-  Register TrueReg = MI.getOperand(2).getReg();
-  Register FalseReg = MI.getOperand(3).getReg();
-  MachineInstr *TrueInstr = MRI.getVRegDef(TrueReg);
-  if (TrueInstr->getOpcode() == TargetOpcode::G_FNEG ||
-      TrueInstr->getOpcode() == TargetOpcode::G_FMUL)
-    std::swap(TrueReg, FalseReg);
-  MachineInstr *FalseInstr = MRI.getVRegDef(FalseReg);
-
+void SPIRVCombinerHelper::applySPIRVFaceForward(
+    MachineInstr &MI,
+    const std::tuple<Register, Register, Register> &MatchInfo) const {
+  auto [N, I, Ng] = MatchInfo;
   Register ResultReg = MI.getOperand(0).getReg();
   Builder.setInstrAndDebugLoc(MI);
   Builder.buildIntrinsic(Intrinsic::spv_faceforward, ResultReg)
-      .addUse(TrueReg)      // N
-      .addUse(DotOperand1)  // I
-      .addUse(DotOperand2); // Ng
+      .addUse(N)
+      .addUse(I)
+      .addUse(Ng);
 
-  SPIRVGlobalRegistry *GR =
-      MI.getMF()->getSubtarget<SPIRVSubtarget>().getSPIRVGlobalRegistry();
-  auto RemoveAllUses = [&](Register Reg) {
-    SmallVector<MachineInstr *, 4> UsesToErase;
-    for (auto &UseMI : MRI.use_instructions(Reg))
-      UsesToErase.push_back(&UseMI);
-
-    // calling eraseFromParent to early invalidates the iterator.
-    for (auto *MIToErase : UsesToErase)
-      MIToErase->eraseFromParent();
-  };
-
-  RemoveAllUses(CondReg); // remove all uses of FCMP Result
-  GR->invalidateMachineInstr(CondInstr);
-  CondInstr->eraseFromParent(); // remove FCMP instruction
-  RemoveAllUses(DotReg);        // remove all uses of spv_fdot/G_FMUL Result
-  GR->invalidateMachineInstr(DotInstr);
-  DotInstr->eraseFromParent(); // remove spv_fdot/G_FMUL instruction
-  RemoveAllUses(FalseReg);
-  GR->invalidateMachineInstr(FalseInstr);
-  FalseInstr->eraseFromParent();
-}
-
-bool SPIRVCombinerHelper::matchMatrixTranspose(MachineInstr &MI) const {
-  return MI.getOpcode() == TargetOpcode::G_INTRINSIC &&
-         cast<GIntrinsic>(MI).getIntrinsicID() == Intrinsic::matrix_transpose;
+  MI.eraseFromParent();
 }
 
 void SPIRVCombinerHelper::applyMatrixTranspose(MachineInstr &MI) const {
@@ -243,11 +223,6 @@ void SPIRVCombinerHelper::applyMatrixTranspose(MachineInstr &MI) const {
 
   Builder.buildShuffleVector(ResReg, InReg, InReg, Mask);
   MI.eraseFromParent();
-}
-
-bool SPIRVCombinerHelper::matchMatrixMultiply(MachineInstr &MI) const {
-  return MI.getOpcode() == TargetOpcode::G_INTRINSIC &&
-         cast<GIntrinsic>(MI).getIntrinsicID() == Intrinsic::matrix_multiply;
 }
 
 SmallVector<Register, 4>
@@ -279,7 +254,7 @@ SPIRVCombinerHelper::extractRows(Register MatrixReg, uint32_t NumRows,
   // If there is only one column, then each row is a scalar that needs
   // to be extracted.
   if (NumCols == 1) {
-    assert(SpvRowType->getOpcode() != SPIRV::OpTypeVector);
+    assert(!isVectorType(SpvRowType));
     for (uint32_t I = 0; I < NumRows; ++I)
       Rows.push_back(MRI.createGenericVirtualRegister(VecTy));
     Builder.buildUnmerge(Rows, MatrixReg);
@@ -310,13 +285,12 @@ SPIRVCombinerHelper::extractRows(Register MatrixReg, uint32_t NumRows,
 Register SPIRVCombinerHelper::computeDotProduct(Register RowA, Register ColB,
                                                 SPIRVTypeInst SpvVecType,
                                                 SPIRVGlobalRegistry *GR) const {
-  bool IsVectorOp = SpvVecType->getOpcode() == SPIRV::OpTypeVector;
   SPIRVTypeInst SpvScalarType = GR->getScalarOrVectorComponentType(SpvVecType);
   bool IsFloatOp = SpvScalarType->getOpcode() == SPIRV::OpTypeFloat;
   LLT VecTy = GR->getRegType(SpvVecType);
 
   Register DotRes;
-  if (IsVectorOp) {
+  if (isVectorType(SpvVecType)) {
     LLT ScalarTy = VecTy.getElementType();
     Intrinsic::SPVIntrinsics DotIntrinsic =
         (IsFloatOp ? Intrinsic::spv_fdot : Intrinsic::spv_udot);

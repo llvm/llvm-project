@@ -43,6 +43,8 @@ llvm_canonicalize_cmake_booleans(
   LLVM_BYE_LINK_INTO_TOOLS
   LLVM_ENABLE_PLUGINS
   LLVM_INCLUDE_EXAMPLES
+  LLVM_ENABLE_ZLIB
+  LLVM_ENABLE_ZSTD
   FLANG_TEST_ENABLE_MODULES
   FLANG_TEST_ENABLE_OPENMP
 )
@@ -112,6 +114,7 @@ if (NOT FLANG_STANDALONE_BUILD)
     not
     llvm-bcanalyzer
     llvm-dis
+    llvm-dwarfdump
     llvm-objcopy
     llvm-objdump
     llvm-profdata
@@ -145,12 +148,15 @@ if ("flang-rt" IN_LIST LLVM_ENABLE_RUNTIMES AND NOT FLANG_STANDALONE_BUILD)
   list(APPEND FLANG_TEST_DEPENDS flang-rt-test-deps)
 endif ()
 
-set(FLANG_BOLT_ALLOWLIST INSTRUMENT PERF LBR)
+set(FLANG_BOLT_ALLOWLIST INSTRUMENT PERF BRSTACK)
 set(FLANG_BOLT OFF CACHE STRING "Apply BOLT optimization to flang. \
 May be specified as one of ${FLANG_BOLT_ALLOWLIST} to use a particular profiling \
   mechanism.")
 set_property(CACHE FLANG_BOLT PROPERTY STRINGS OFF ${FLANG_BOLT_ALLOWLIST})
 string(TOUPPER "${FLANG_BOLT}" FLANG_BOLT)
+if (FLANG_BOLT STREQUAL "LBR")
+  set(FLANG_BOLT BRSTACK)
+endif()
 if (FLANG_BOLT AND NOT FLANG_BOLT IN_LIST FLANG_BOLT_ALLOWLIST)
     message(FATAL_ERROR "Specified FLANG_BOLT value '${FLANG_BOLT}' is not one of ${FLANG_BOLT_ALLOWLIST}.")
 endif()

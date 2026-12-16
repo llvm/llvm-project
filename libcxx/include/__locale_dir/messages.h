@@ -11,7 +11,8 @@
 
 #include <__config>
 #include <__iterator/back_insert_iterator.h>
-#include <__locale>
+#include <__locale_dir/locale.h>
+#include <__locale_dir/utf8_conversions.h>
 #include <string>
 
 #if _LIBCPP_HAS_LOCALIZATION
@@ -35,7 +36,7 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
-class _LIBCPP_EXPORTED_FROM_ABI messages_base {
+class messages_base {
 public:
   typedef intptr_t catalog;
 

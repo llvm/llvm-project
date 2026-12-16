@@ -48,7 +48,7 @@ def NVGPU_LdMatrixOp : NVGPU_Op<"ldmatrix", [
 
     Example:
     ```mlir
-    %0 = nvgpu.ldmatrix %sm[%c0, %c0] {numTiles = 4 : i32, transpose = false} :
+    %0 = nvgpu.ldmatrix %sm[%c0, %c0] numTiles = 4 transpose = false :
       memref<?x?xf16, 3> -> vector<4x2xf16>
     ```
   }];
@@ -58,14 +58,18 @@ def NVGPU_LdMatrixOp : NVGPU_Op<"ldmatrix", [
                            I32Attr:$numTiles);
   let results = (outs AnyVectorOfNonZeroRank:$res);
   let assemblyFormat = [{
-    $srcMemref`[` $indices `]` attr-dict `:` type($srcMemref) `->` type($res)
+    $srcMemref`[` $indices `]` `numTiles` `=` $numTiles `transpose` `=`
+    $transpose attr-dict `:`
+    type($srcMemref) `->` type($res)
   }];
 
   let hasVerifier = 1;
 }
 
 class NVGPU_MmaSyncOp<string mnemonic> :
-        NVGPU_Op<mnemonic,  [Pure,
+        NVGPU_Op<mnemonic,  [NoMemoryEffect,
+                             DeclareOpInterfaceMethods<ConditionallySpeculatable,
+                                                       ["getSpeculatability"]>,
                              PredOpTrait<"matrixA and matrixB have same element type",
                                          TCopVTEtIsSameAs<0, 1>>]> {
   code extraBaseClassDeclaration = [{
@@ -98,7 +102,7 @@ def NVGPU_MmaSyncOp : NVGPU_MmaSyncOp<"mma.sync"> {
     Example:
 
     ```mlir
-    %res = nvgpu.mma.sync (%matrixA, %matrixB, %matrixC) {mmaShape = [16, 8, 16]} :
+    %res = nvgpu.mma.sync (%matrixA, %matrixB, %matrixC) mmaShape = [16, 8, 16] :
         (vector<4x2xf16>, vector<2x2xf16>, vector<2x2xf32>) -> vector<2x2xf32>
     ```
   }];
@@ -123,7 +127,8 @@ def NVGPU_MmaSyncOp : NVGPU_MmaSyncOp<"mma.sync"> {
   ];
 
   let assemblyFormat = [{
-    `(` $matrixA`,` $matrixB`,` $matrixC `)` attr-dict
+    `(` $matrixA`,` $matrixB`,` $matrixC `)` `mmaShape` `=` $mmaShape
+    (`tf32Enabled` $tf32Enabled^)? attr-dict
     `:` `(` type($matrixA) `,` type($matrixB) `,` type($matrixC) `)` `->` type($res)
   }];
 
@@ -153,7 +158,7 @@ def NVGPU_MmaSparseSyncOp : NVGPU_MmaSyncOp<"mma.sp.sync"> {
   Example (targetingthe f16 16x8x32 `mma.sp` PTX instruction):
 
   ```mlir
-  nvgpu.mma.sp.sync (%a, %b, %c) metadata (%meta) {mmaShape = [16, 8, 32]} :
+  nvgpu.mma.sp.sync (%a, %b, %c) metadata (%meta) mmaShape = [16, 8, 32] :
     (vector<4x2xf16>, vector<2x2xf16>, vector<2x2xf16>) -> vector<2x2xf16>
   ```
   }];
@@ -178,7 +183,9 @@ def NVGPU_MmaSparseSyncOp : NVGPU_MmaSyncOp<"mma.sp.sync"> {
   ];
 
   let assemblyFormat = [{
-    `(` $matrixA`,` $matrixB`,` $matrixC `)` `metadata` `(` $sparseMetadata `)` attr-dict
+    `(` $matrixA`,` $matrixB`,` $matrixC `)` `metadata` `(` $sparseMetadata `)`
+    `mmaShape` `=` $mmaShape (`sparsitySelector` `=` $sparsitySelector^)?
+    (`tf32Enabled` $tf32Enabled^)? attr-dict
     `:` `(` type($matrixA) `,` type($matrixB) `,` type($matrixC) `)` `->` type($res)
   }];
 
@@ -246,8 +253,9 @@ def NVGPU_DeviceAsyncCopyOp : NVGPU_Op<"device_async_copy", [
                        Optional<Index>:$srcElements,
                        OptionalAttr<UnitAttr>:$bypassL1);
   let assemblyFormat = [{
-    $src `[` $srcIndices `]` `,` $dst `[` $dstIndices `]` `,` $dstElements (`,` $srcElements^)?
-      attr-dict `:` type($src) `to` type($dst)
+    $src `[` $srcIndices `]` `,` $dst `[` $dstIndices `]` `,`
+    $dstElements (`,` $srcElements^)? (`bypassL1` $bypassL1^)?
+    attr-dict `:` type($src) `to` type($dst)
   }];
   let hasVerifier = 1;
 }
@@ -300,7 +308,7 @@ def NVGPU_DeviceAsyncWaitOp : NVGPU_Op<"device_async_wait", []> {
   let arguments = (ins NVGPU_DeviceAsyncToken:$asyncDependencies,
                        OptionalAttr<I32Attr>:$numGroups);
   let assemblyFormat = [{
-    $asyncDependencies attr-dict
+    $asyncDependencies (`numGroups` `=` $numGroups^)? attr-dict
   }];
 }
 
@@ -340,7 +348,8 @@ def NVGPU_MBarrierGetOp : NVGPU_Op<"mbarrier.get", []> {
   let arguments = (ins NVGPU_MBarrierGroup:$barriers, Index:$mbarId);
   let results = (outs AnyTypeOf<[I32, I64]>:$mbarrierPointer);
   let assemblyFormat = [{
-    $barriers `[` $mbarId `]` attr-dict `:` type($barriers) `->` type($mbarrierPointer)
+    $barriers `[` $mbarId `]` attr-dict `:`
+    type($barriers) `->` type($mbarrierPointer)
   }];
 }
 
@@ -452,7 +461,7 @@ def NVGPU_MBarrierTryWaitParityOp : NVGPU_Op<"mbarrier.try_wait.parity", []> {
     ```
   }];
   let arguments = (ins NVGPU_MBarrierGroup:$barriers, I1:$phaseParity, Index:$ticks, Index:$mbarId);
-  let assemblyFormat = "$barriers `[` $mbarId `]` `,` $phaseParity `,` $ticks attr-dict `:` type($barriers)";  
+  let assemblyFormat = "$barriers `[` $mbarId `]` `,` $phaseParity `,` $ticks attr-dict `:` type($barriers)";
 }
 
 def NVGPU_TmaFenceOp : NVGPU_Op<"tma.fence.descriptor", []> {
@@ -504,7 +513,7 @@ def NVGPU_TmaAsyncLoadOp : NVGPU_Op<"tma.async.load", [AttrSizedOperandSegments]
       `to` $dst
       (`multicast_mask` `=` $multicastMask^ )?
       (`,` `predicate` `=` $predicate^)?
-      attr-dict `:` type($tensorMapDescriptor) `,` type($barriers) 
+      attr-dict `:` type($tensorMapDescriptor) `,` type($barriers)
       `->` type($dst)
   }];
   let hasVerifier = 1;
@@ -552,7 +561,8 @@ def NVGPU_TmaCreateDescriptorOp : NVGPU_Op<"tma.create.descriptor", []> {
                        Variadic<Index>:$boxDimensions);
   let results = (outs NVGPU_TensorMapDescriptor:$tensorMap);
   let assemblyFormat = [{
-         $tensor `box` `[` $boxDimensions `]` attr-dict `:` type($tensor) `->` type($tensorMap)
+         $tensor `box` `[` $boxDimensions `]` attr-dict `:`
+         type($tensor) `->` type($tensorMap)
   }];
   let hasVerifier = 1;
 }
@@ -612,7 +622,9 @@ def NVGPU_WarpgroupMmaOp : NVGPU_Op<"warpgroup.mma"> {
                        NVGPU_WarpgroupAccumulator:$matrixC);
   let results = (outs NVGPU_WarpgroupAccumulator:$matrixD);
   let assemblyFormat = [{    
-    $descriptorA`,` $descriptorB`,` $matrixC attr-dict
+    $descriptorA`,` $descriptorB`,` $matrixC
+    (`waitGroup` `=` $waitGroup^)? (`transposeA` $transposeA^)?
+    (`transposeB` $transposeB^)? attr-dict
     `:` type($descriptorA) `,` type($descriptorB) `,` type($matrixC) `->` type($matrixD)
   }];
   let hasVerifier = 1;
@@ -633,7 +645,8 @@ def NVGPU_WarpgroupMmaStoreOp : NVGPU_Op<"warpgroup.mma.store"> {
                        Arg<AnyMemRef, "", [MemWrite]>:$dstMemref);
   
   let assemblyFormat = [{
-    $matrixD `,` $dstMemref attr-dict `:` type($matrixD) `to` type($dstMemref)
+    $matrixD `,` $dstMemref attr-dict `:`
+    type($matrixD) `to` type($dstMemref)
   }];
   let hasVerifier = 1;
 }
@@ -666,7 +679,7 @@ def NVGPU_RcpOp : NVGPU_Op<"rcp", [Pure,
                        DefaultValuedAttr<BoolAttr, "false">:$ftz);
   let results = (outs VectorOfNonZeroRankOf<[F32]>:$out);
   let assemblyFormat = [{
-    $in attr-dict `:` type($out)
+    $in prop-dict attr-dict `:` type($out)
   }];
   let hasVerifier = 1;
 }
@@ -713,7 +726,10 @@ def NVGPU_TruncfOp : NVGPU_Op<"truncf", [Pure]> {
                        Optional<I32>:$random_bits
                        );
   let results = (outs AnyTypeOf<[AnyFloat, VectorOfNonZeroRankOf<[AnyFloat]>]>:$out);
-  let assemblyFormat = "$in (`,` $random_bits^)? attr-dict `:` type($in) `to` type($out)";
+  let assemblyFormat = [{
+    $in (`,` $random_bits^)? prop-dict attr-dict
+    `:` type($in) `to` type($out)
+  }];
   let hasVerifier = 1;
 }
 
@@ -742,8 +758,79 @@ def NVGPU_ExtfOp : NVGPU_Op<"extf", [Pure]> {
                        DefaultValuedAttr<FPRoundingModeAttr, "NVVM::FPRoundingMode::RN">:$rnd,
                        DefaultValuedAttr<BoolAttr, "false">:$relu);
   let results = (outs AnyTypeOf<[AnyFloat, VectorOfNonZeroRankOf<[AnyFloat]>]>:$out);
-  let assemblyFormat = "$in attr-dict `:` type($in) `to` type($out)";
+  let assemblyFormat = [{
+    $in prop-dict attr-dict `:` type($in) `to` type($out)
+  }];
   let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// NVGPU Arithmetic Ops
+//===----------------------------------------------------------------------===//
+
+def NVGPU_FloatArithType : AnyTypeOf<[F16, BF16, F32, F64,
+    FixedVectorOfNonZeroRankOf<[F16, BF16, F32, F64]>]>;
+
+class NVGPU_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
+    NVGPU_Op<mnemonic, traits # [Pure, SameOperandsAndResultType]> {
+  let arguments = (ins NVGPU_FloatArithType:$lhs,
+                       NVGPU_FloatArithType:$rhs,
+                       DefaultValuedAttr<FPArithRoundingMode,
+                         "NVVM::FPRoundingMode::NONE">:$rnd,
+                       DefaultValuedAttr<SaturationModeSatOrNone,
+                         "NVVM::SaturationMode::NONE">:$sat,
+                       DefaultValuedAttr<BoolAttr, "false">:$ftz);
+  let results = (outs NVGPU_FloatArithType:$res);
+  let assemblyFormat = [{
+    $lhs `,` $rhs prop-dict attr-dict `:` type($res)
+  }];
+  let hasVerifier = 1;
+}
+
+def NVGPU_AddFOp : NVGPU_FloatBinaryOp<"addf", [Commutative]> {
+  let summary = "Floating-point addition of scalars or vectors";
+  let description = [{
+    The `nvgpu.addf` op performs an element-wise floating-point addition of
+    `lhs` and `rhs`, which are either scalars or vectors of any non-zero rank
+    of the same type.
+
+    The op lowers to `nvvm.addf`. Vectors are split into chunks that map to
+    the native PTX instructions: f16, bf16 and f32 vectors are processed two
+    elements at a time using the packed `add.f16x2`, `add.bf16x2` and
+    `add.f32x2` instructions, and f64 vectors one element at a time. An odd
+    trailing element is processed with the scalar instruction.
+
+    The `rnd`, `sat` and `ftz` attributes specify the rounding mode,
+    saturation mode and flush-to-zero behavior respectively, with the same
+    semantics and restrictions as `nvvm.addf`.
+
+    Example:
+    ```mlir
+    %r = nvgpu.addf %a, %b : f32
+    %r = nvgpu.addf %a, %b : vector<8xf16>
+    %r = nvgpu.addf %a, %b <{rnd = #nvvm.fp_rnd_mode<rz>, ftz = true}>
+        : vector<2x3xf32>
+    ```
+  }];
+}
+
+def NVGPU_SubFOp : NVGPU_FloatBinaryOp<"subf"> {
+  let summary = "Floating-point subtraction of scalars or vectors";
+  let description = [{
+    The `nvgpu.subf` op performs an element-wise floating-point subtraction of
+    `rhs` from `lhs`, which are either scalars or vectors of any non-zero rank
+    of the same type.
+
+    The op lowers to `nvvm.subf`, and vectors are split in the same way as for
+    `nvgpu.addf`. It supports the same types and attributes as `nvgpu.addf`.
+
+    Example:
+    ```mlir
+    %r = nvgpu.subf %a, %b : bf16
+    %r = nvgpu.subf %a, %b : vector<4xf32>
+    %r = nvgpu.subf %a, %b <{sat = #nvvm.sat_mode<sat>}> : vector<2x4xf16>
+    ```
+  }];
 }
 
 #endif // MLIR_DIALECT_NVGPU_IR_NVGPUOPS_TD

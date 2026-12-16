@@ -22,17 +22,19 @@ include "mlir/IR/EnumAttr.td"
 def Shard_Dialect : Dialect {
   let name = "shard";
   let cppNamespace = "::mlir::shard";
+  let useDefaultOperationRegistration = 1;
 
   let description = [{
     See [Shard dialect documentation](mlir/docs/Dialects/Shard.md).
   }];
 
   let dependentDialects = [
-    "arith::ArithDialect" // For materializeConstant()
+    "arith::ArithDialect", // For materializeConstant()
+    "ub::UBDialect" // Rewrite patterns produce ub.poison when a semantic check fails.
   ];
 
-  let useDefaultAttributePrinterParser = 1;
-  let useDefaultTypePrinterParser = 1;
+  let hasAttributes = 1;
+  let hasTypes = 1;
   let hasConstantMaterializer = 1;
 }
 
@@ -61,13 +63,12 @@ def Shard_ReductionKind : I32EnumAttr<"ReductionKind",
   let cppNamespace = "::mlir::shard";
 }
 
-def Shard_ReductionKindAttr : EnumAttr<Shard_Dialect, Shard_ReductionKind, "partial"> {
-  let assemblyFormat = "$value";
-}
+def Shard_ReductionKindAttr : EnumAttr<Shard_Dialect, Shard_ReductionKind, "partial">;
 
 class Shard_Type<string name, string typeMnemonic, list<Trait> traits = [],
                    string baseCppClass = "::mlir::Type">
     : TypeDef<Shard_Dialect, name, traits, baseCppClass> {
+  let cppIncludes = ["mlir/Dialect/Shard/IR/ShardOps.h"];
   let mnemonic = typeMnemonic;
 }
 
