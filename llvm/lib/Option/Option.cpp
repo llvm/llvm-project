@@ -97,19 +97,26 @@ LLVM_DUMP_METHOD void Option::dump() const { print(dbgs()); }
 #endif
 
 bool Option::matches(OptSpecifier Opt) const {
-  // Aliases are never considered in matching, look through them.
-  const Option Alias = getAlias();
-  if (Alias.isValid())
-    return Alias.matches(Opt);
+  // This runs for every argument on each scan of an ArgList, so walk the
+  // alias and group chain over the option table directly instead of
+  // materializing an Option (through the out-of-line getOption) per step.
+  const unsigned ID = Opt.getID();
+  const OptTable::Info *I = Info;
+  while (true) {
+    // Aliases are never considered in matching, look through them.
+    if (I->AliasID) {
+      I = &Owner->getInfo(I->AliasID);
+      continue;
+    }
 
-  // Check exact match.
-  if (getID() == Opt.getID())
-    return true;
+    // Check exact match.
+    if (Owner->getOptionID(*I) == ID)
+      return true;
 
-  const Option Group = getGroup();
-  if (Group.isValid())
-    return Group.matches(Opt);
-  return false;
+    if (!I->GroupID)
+      return false;
+    I = &Owner->getInfo(I->GroupID);
+  }
 }
 
 std::unique_ptr<Arg> Option::acceptInternal(const ArgList &Args,

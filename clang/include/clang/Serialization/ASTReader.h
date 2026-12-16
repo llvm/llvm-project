@@ -35,6 +35,7 @@
 #include "clang/Serialization/ModuleManager.h"
 #include "clang/Serialization/SourceLocationEncoding.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
@@ -583,6 +584,19 @@ private:
   /// Declarations that have modifications residing in a later file
   /// in the chain.
   DeclUpdateOffsetsMap DeclUpdateOffsets;
+
+  /// Bit I is set if the declaration at index I of DeclsLoaded has, or once
+  /// had, an entry in DeclUpdateOffsets. Lets loadDeclUpdateRecords skip the
+  /// hash lookup for the vast majority of declarations, which never have
+  /// update records. Predefined declarations are not tracked here and always
+  /// consult the map.
+  llvm::BitVector DeclsWithUpdateOffsets;
+
+  /// Record that \p ID has an entry in DeclUpdateOffsets.
+  void noteDeclUpdateOffsets(GlobalDeclID ID);
+
+  /// Whether \p ID may have an entry in DeclUpdateOffsets.
+  bool mayHaveDeclUpdateOffsets(GlobalDeclID ID) const;
 
   using DelayedNamespaceOffsetMapTy =
       llvm::DenseMap<GlobalDeclID, LookupBlockOffsets>;

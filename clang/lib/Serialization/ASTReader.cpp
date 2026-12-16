@@ -4440,6 +4440,7 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
       for (unsigned I = 0, N = Record.size(); I != N; /*in loop*/) {
         GlobalDeclID ID = ReadDeclID(F, Record, I);
         DeclUpdateOffsets[ID].push_back(std::make_pair(&F, Record[I++]));
+        noteDeclUpdateOffsets(ID);
 
         // If we've already loaded the decl, perform the updates when we finish
         // loading this block.
@@ -8975,6 +8976,26 @@ unsigned ASTReader::translateGlobalDeclIDToIndex(GlobalDeclID GlobalID) const {
   }
 
   return OwningModuleFile->BaseDeclIndex + GlobalID.getLocalDeclIndex();
+}
+
+void ASTReader::noteDeclUpdateOffsets(GlobalDeclID ID) {
+  // Predefined declarations have no slot in DeclsLoaded; they always take the
+  // slow path in mayHaveDeclUpdateOffsets.
+  if (ID < NUM_PREDEF_DECL_IDS)
+    return;
+  unsigned Index = translateGlobalDeclIDToIndex(ID);
+  if (Index >= DeclsWithUpdateOffsets.size())
+    DeclsWithUpdateOffsets.resize(
+        std::max<size_t>(Index + 1, DeclsLoaded.size()));
+  DeclsWithUpdateOffsets.set(Index);
+}
+
+bool ASTReader::mayHaveDeclUpdateOffsets(GlobalDeclID ID) const {
+  if (ID < NUM_PREDEF_DECL_IDS)
+    return !DeclUpdateOffsets.empty();
+  unsigned Index = translateGlobalDeclIDToIndex(ID);
+  return Index < DeclsWithUpdateOffsets.size() &&
+         DeclsWithUpdateOffsets.test(Index);
 }
 
 Decl *ASTReader::GetExistingDecl(GlobalDeclID ID) {

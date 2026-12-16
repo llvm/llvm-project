@@ -13,6 +13,10 @@
 #include "llvm/Support/GlobPattern.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Errc.h"
+#include <string_view>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 using namespace llvm;
 
@@ -267,7 +271,36 @@ Expected<GlobPattern> GlobPattern::create(StringRef S,
 
 bool GlobPattern::isPlainLiteral(StringRef Pat, bool SlashAgnostic) {
   const CharSet &Metas = SlashAgnostic ? PrefixMetasWithSlash : PrefixMetas;
+#if defined(__SSE2__)
+  // Large special case lists run this over every pattern they contain, so
+  // check 16 bytes at a time for the five prefix metacharacters (and '/' when
+  // it counts as one) instead of looking each byte up in the table.
+  static_assert(std::string_view(PrefixMetacharacters) == "?*[{\\",
+                "vector path must test exactly the prefix metacharacters");
+  const char *P = Pat.data();
+  size_t N = Pat.size();
+  if (N >= 16) {
+    const __m128i Question = _mm_set1_epi8('?');
+    const __m128i Star = _mm_set1_epi8('*');
+    const __m128i Bracket = _mm_set1_epi8('[');
+    const __m128i Brace = _mm_set1_epi8('{');
+    const __m128i Backslash = _mm_set1_epi8('\\');
+    const __m128i Slash = _mm_set1_epi8(SlashAgnostic ? '/' : '\\');
+    for (; N >= 16; P += 16, N -= 16) {
+      __m128i V = _mm_loadu_si128(reinterpret_cast<const __m128i *>(P));
+      __m128i Hit = _mm_or_si128(
+          _mm_or_si128(_mm_cmpeq_epi8(V, Question), _mm_cmpeq_epi8(V, Star)),
+          _mm_or_si128(_mm_cmpeq_epi8(V, Bracket), _mm_cmpeq_epi8(V, Brace)));
+      Hit = _mm_or_si128(Hit, _mm_or_si128(_mm_cmpeq_epi8(V, Backslash),
+                                           _mm_cmpeq_epi8(V, Slash)));
+      if (_mm_movemask_epi8(Hit))
+        return false;
+    }
+  }
+  return Metas.findFirstIn(StringRef(P, N)) == StringRef::npos;
+#else
   return Metas.findFirstIn(Pat) == StringRef::npos;
+#endif
 }
 
 std::optional<std::string> GlobPattern::asLiteral() const {

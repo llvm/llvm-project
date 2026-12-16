@@ -4511,7 +4511,11 @@ void ASTReader::loadDeclUpdateRecords(PendingUpdateRecord &Record) {
   GlobalDeclID ID = Record.ID;
   Decl *D = Record.D;
   ProcessingUpdatesRAIIObj ProcessingUpdates(*this);
-  DeclUpdateOffsetsMap::iterator UpdI = DeclUpdateOffsets.find(ID);
+  // Most declarations never have update records; consult the per-declaration
+  // bit before paying for the hash lookup.
+  DeclUpdateOffsetsMap::iterator UpdI = mayHaveDeclUpdateOffsets(ID)
+                                            ? DeclUpdateOffsets.find(ID)
+                                            : DeclUpdateOffsets.end();
 
   if (UpdI != DeclUpdateOffsets.end()) {
     auto UpdateOffsets = std::move(UpdI->second);
