@@ -297,8 +297,6 @@ class UserValue {
   using LDVImpl = LiveDebugVariables::LDVImpl;
 
   const DILocalVariable *Variable; ///< The debug info variable we are part of.
-  /// The part of the variable we describe.
-  const std::optional<DIExpression::FragmentInfo> Fragment;
   DebugLoc dl;            ///< The debug location for the variable. This is
                           ///< used by dwarf writer to find lexical scope.
   UserValue *leader;      ///< Equivalence class leader.
@@ -329,11 +327,8 @@ class UserValue {
 
 public:
   /// Create a new UserValue.
-  UserValue(const DILocalVariable *var,
-            std::optional<DIExpression::FragmentInfo> Fragment, DebugLoc L,
-            LocMap::Allocator &alloc)
-      : Variable(var), Fragment(Fragment), dl(std::move(L)), leader(this),
-        locInts(alloc) {}
+  UserValue(const DILocalVariable *var, DebugLoc L, LocMap::Allocator &alloc)
+      : Variable(var), dl(std::move(L)), leader(this), locInts(alloc) {}
 
   /// Get the leader of this value's equivalence class.
   UserValue *getLeader() {
@@ -808,8 +803,7 @@ UserValue *LiveDebugVariables::LDVImpl::getUserValue(
   DebugVariable ID(Var, Fragment, DL->getInlinedAt());
   UserValue *&UV = userVarMap[ID];
   if (!UV) {
-    userValues.push_back(
-        std::make_unique<UserValue>(Var, Fragment, DL, allocator));
+    userValues.push_back(std::make_unique<UserValue>(Var, DL, allocator));
     UV = userValues.back().get();
   }
   return UV;

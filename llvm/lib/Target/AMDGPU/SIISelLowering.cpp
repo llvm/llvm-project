@@ -626,6 +626,8 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
                         ISD::CTPOP},
                        MVT::i16, Promote);
 
+    setOperationAction({ISD::SDIVREM, ISD::UDIVREM}, MVT::i16, Expand);
+
     setOperationAction(ISD::LOAD, MVT::i16, Custom);
 
     setTruncStoreAction(MVT::i64, MVT::i16, Expand);
@@ -664,6 +666,11 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
         setOperationAction(ISD::ATOMIC_LOAD, VT, Promote);
         AddPromotedToType(ISD::ATOMIC_LOAD, VT, MVT::i32);
       }
+      setAtomicLoadExtAction({ISD::EXTLOAD, ISD::ZEXTLOAD, ISD::SEXTLOAD},
+                             MVT::i16, MVT::i8, Promote);
+    } else {
+      setAtomicLoadExtAction({ISD::EXTLOAD, ISD::ZEXTLOAD}, MVT::i16, MVT::i8,
+                             Legal);
     }
 
     if (!Subtarget->useRealTrue16Insts()) {
@@ -13123,9 +13130,12 @@ bool SITargetLowering::canTransformPtrArithOutOfBounds(const Function &F,
 // The raw.(t)buffer and struct.(t)buffer intrinsics have two offset args:
 // offset (the offset that is included in bounds checking and swizzling, to be
 // split between the instruction's voffset and immoffset fields) and soffset
-// (the offset that is excluded from bounds checking and swizzling, to go in
-// the instruction's soffset field).  This function takes the first kind of
-// offset and figures out how to split it between voffset and immoffset.
+// (the offset that goes in the instruction's soffset field). In GFX9 raw mode,
+// the address is out of bounds if:
+//   zext(voffset) + immoffset >= usub_sat(num_records, soffset)
+// The addition is 33-bit and the comparison is unsigned; usub_sat is unsigned
+// subtraction clamped at zero. This function splits the first kind of offset
+// between voffset and immoffset.
 std::pair<SDValue, SDValue>
 SITargetLowering::splitBufferOffsets(SDValue Offset, SelectionDAG &DAG) const {
   SDLoc DL(Offset);
@@ -19269,6 +19279,46 @@ SDValue SITargetLowering::performSetCCCombine(SDNode *N,
       SDValue RHSLo = DAG.getNode(ISD::TRUNCATE, SL, MVT::i32, RHS);
       return DAG.getSetCC(SL, N->getValueType(0), LHSLo, RHSLo, NewCC);
     }
+
+    // For 64-bit uniform relational comparisons convert:
+    //   X>=(2^N)   =>  (X>>N)!=0
+    //   X< (2^N)   =>  (X>>N)==0
+    //   X> (2^N-1) =>  (X>>N)!=0
+    //   X<=(2^N-1) =>  (X>>N)==0
+    // Without these conversions the comparison would be done in VALU
+    // since SALU does not have 64-bit relational comparisons.
+    // The shift instruction sets SCC, which can be used directly.
+    if (Subtarget->hasScalarCompareEq64() && RHSKnown.isConstant() &&
+        !LHS->isDivergent()) {
+      uint64_t RHSVal = RHSKnown.getConstant().getZExtValue();
+
+      ISD::CondCode NewCC = ISD::SETCC_INVALID;
+      unsigned ShiftAmt;
+
+      if (isPowerOf2_64(RHSVal)) {
+        ShiftAmt = Log2_64(RHSVal);
+        if (CC == ISD::SETUGE) {
+          NewCC = ISD::SETNE;
+        } else if (CC == ISD::SETULT) {
+          NewCC = ISD::SETEQ;
+        }
+      } else if (isMask_64(RHSVal) && RHSVal != UINT64_MAX) {
+        ShiftAmt = Log2_64(RHSVal + 1);
+        if (CC == ISD::SETUGT) {
+          NewCC = ISD::SETNE;
+        } else if (CC == ISD::SETULE) {
+          NewCC = ISD::SETEQ;
+        }
+      }
+
+      if (NewCC != ISD::SETCC_INVALID) {
+        SDValue Shift =
+            DAG.getNode(ISD::SRL, SL, MVT::i64, LHS,
+                        DAG.getShiftAmountConstant(ShiftAmt, MVT::i64, SL));
+        SDValue Zero = DAG.getConstant(0, SL, MVT::i64);
+        return DAG.getSetCC(SL, N->getValueType(0), Shift, Zero, NewCC);
+      }
+    }
   }
 
   // Eliminate setcc by using carryout from add/sub instruction
@@ -19366,11 +19416,12 @@ SITargetLowering::performCvtF32UByteNCombine(SDNode *N,
   SDValue Src = N->getOperand(0);
   SDValue Shift = N->getOperand(0);
 
-  // TODO: Extend type shouldn't matter (assuming legal types).
-  if (Shift.getOpcode() == ISD::ZERO_EXTEND)
+  if (Shift.getOpcode() == ISD::ZERO_EXTEND ||
+      Shift.getOpcode() == ISD::ANY_EXTEND)
     Shift = Shift.getOperand(0);
 
-  if (Shift.getOpcode() == ISD::SRL || Shift.getOpcode() == ISD::SHL) {
+  if ((Shift.getOpcode() == ISD::SRL || Shift.getOpcode() == ISD::SHL) &&
+      8 * Offset + 8 <= Shift.getValueSizeInBits()) {
     // cvt_f32_ubyte1 (shl x,  8) -> cvt_f32_ubyte0 x
     // cvt_f32_ubyte3 (shl x, 16) -> cvt_f32_ubyte1 x
     // cvt_f32_ubyte0 (srl x, 16) -> cvt_f32_ubyte2 x
@@ -20985,9 +21036,11 @@ void SITargetLowering::computeKnownBitsForTargetInstr(
     break;
   }
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_UBYTE:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_UBYTE:
     Known.Zero.setHighBits(24);
     break;
   case AMDGPU::G_AMDGPU_BUFFER_LOAD_USHORT:
+  case AMDGPU::G_AMDGPU_S_BUFFER_LOAD_USHORT:
     Known.Zero.setHighBits(16);
     break;
   case AMDGPU::G_AMDGPU_COPY_SCC_VCC:
