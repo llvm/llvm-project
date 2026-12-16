@@ -379,8 +379,7 @@ def ACCParallelDimAssignment
   ];
   let dependentDialects = [
     "mlir::acc::OpenACCDialect",
-    "mlir::arith::ArithDialect",
-    "mlir::scf::SCFDialect"
+    "mlir::arith::ArithDialect"
   ];
 }
 
