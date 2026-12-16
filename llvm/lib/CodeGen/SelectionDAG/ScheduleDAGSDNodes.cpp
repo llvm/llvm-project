@@ -229,9 +229,12 @@ void ScheduleDAGSDNodes::ClusterNeighboringLoads(
 
   // This algorithm requires a reasonably low use count before finding a match
   // to avoid uselessly blowing up compile time in large blocks.
+  constexpr unsigned MaxUseCount = 100;
   unsigned UseCount = 0;
-  SDNode::user_iterator I = Chain->user_begin(), E = Chain->user_end();
-  for (; I != E && UseCount < 100; ++I, ++UseCount) {
+  unsigned NonMatches = 0;
+  for (SDNode::user_iterator I = Chain->user_begin(), E = Chain->user_end();
+       I != E && UseCount < MaxUseCount; ++I, ++UseCount) {
+    ++NonMatches;
     if (I.getUse().getResNo() != Chain.getResNo())
       continue;
 
@@ -258,16 +261,22 @@ void ScheduleDAGSDNodes::ClusterNeighboringLoads(
     Cluster = true;
     // Reset UseCount to allow more matches.
     UseCount = 0;
+    --NonMatches;
   }
 
   if (!Cluster)
     return;
 
-  // Scanning again from the loads found here would repeat this work. Do it
-  // anyway if the scan stopped early or met loads of the same address, where
-  // the outcome depends on the load it starts from.
-  if (I == E && !SameOffsetLoads)
+  // Scanning again from the loads found here would repeat this work. Skip them
+  // only when there were no duplicate-offset loads and fewer than
+  // MaxUseCount - 1 non-matching uses: then UseCount <= 1 + NonMatches <
+  // MaxUseCount holds for this scan (so it reached Chain->user_end()) as well
+  // as for any later scan starting from another load in O2SMap, even after
+  // AddGlue reorders Chain's user list.
+  if (!SameOffsetLoads && NonMatches < MaxUseCount - 1) {
+    assert(UseCount < MaxUseCount && "expected full chain scan");
     Considered.insert_range(make_second_range(O2SMap));
+  }
 
   // Sort them in increasing order.
   llvm::sort(Offsets);
@@ -316,7 +325,7 @@ void ScheduleDAGSDNodes::ClusterNeighboringLoads(
 /// ClusterNodes - Cluster certain nodes which should be scheduled together.
 ///
 void ScheduleDAGSDNodes::ClusterNodes() {
-  SmallPtrSet<SDNode *, 32> Considered;
+  SmallPtrSet<SDNode *, 16> Considered;
   for (SDNode &NI : DAG->allnodes()) {
     SDNode *Node = &NI;
     if (!Node || !Node->isMachineOpcode())
