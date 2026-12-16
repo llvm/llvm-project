@@ -43,6 +43,7 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/ValueHandle.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ModRef.h"
@@ -286,6 +287,12 @@ public:
 
   using AliasCacheT = SmallDenseMap<LocPair, CacheEntry, 8>;
   AliasCacheT AliasCache;
+
+  /// Cache for the sizes of identified objects, rounded up to their alignment.
+  /// Owned by BatchAAResults in batch mode, null otherwise.
+  using ObjectSizeCacheT =
+      SmallDenseMap<AssertingVH<const Value>, std::optional<TypeSize>, 4>;
+  ObjectSizeCacheT *AlignedObjectSizeCache = nullptr;
 
   CaptureAnalysis *CA;
 
@@ -623,13 +630,15 @@ class BatchAAResults {
   AAResults &AA;
   AAQueryInfo AAQI;
   SimpleCaptureAnalysis SimpleCA;
+  AAQueryInfo::ObjectSizeCacheT AlignedObjectSizeCache;
 
   friend class BatchAACrossIterationScope;
 
 public:
-  BatchAAResults(AAResults &AAR) : AA(AAR), AAQI(AAR, &SimpleCA) {}
-  BatchAAResults(AAResults &AAR, CaptureAnalysis *CA)
-      : AA(AAR), AAQI(AAR, CA) {}
+  BatchAAResults(AAResults &AAR) : BatchAAResults(AAR, &SimpleCA) {}
+  BatchAAResults(AAResults &AAR, CaptureAnalysis *CA) : AA(AAR), AAQI(AAR, CA) {
+    AAQI.AlignedObjectSizeCache = &AlignedObjectSizeCache;
+  }
 
   AliasResult alias(const MemoryLocation &LocA, const MemoryLocation &LocB) {
     return AA.alias(LocA, LocB, AAQI);

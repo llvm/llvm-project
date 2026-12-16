@@ -6055,6 +6055,7 @@ struct llvm::DOTGraphTraits<SLPGraphView> : public DefaultDOTGraphTraits {
 };
 
 BoUpSLP::~BoUpSLP() {
+  BatchAA.reset();
   SmallVector<WeakTrackingVH> DeadInsts;
   for (auto *I : DeletedInstructions) {
     if (!I->getParent()) {

@@ -2745,30 +2745,35 @@ static bool eliminateDeadStores(Function &F, AliasAnalysis &AA, MemorySSA &MSSA,
                                 const CycleInfo &CI) {
   const ScalarOptions &Opts = getScalarOptions(F);
   bool MadeChange = false;
-  DSEState State(Opts, F, AA, MSSA, DT, PDT, TLI, CI);
-  // For each store:
-  for (unsigned I = 0; I < State.MemDefs.size(); I++) {
-    MemoryDef *KillingDef = State.MemDefs[I];
-    if (State.SkipStores.count(KillingDef))
-      continue;
+  SmallVector<Instruction *> ToRemove;
+  {
+    DSEState State(Opts, F, AA, MSSA, DT, PDT, TLI, CI);
+    // For each store:
+    for (unsigned I = 0; I < State.MemDefs.size(); I++) {
+      MemoryDef *KillingDef = State.MemDefs[I];
+      if (State.SkipStores.count(KillingDef))
+        continue;
 
-    MemoryDefWrapper KillingDefWrapper(
-        KillingDef,
-        State.getLocForInst(KillingDef->getMemoryInst(),
-                            Opts.enable_dse_initializes_attr_improvement));
-    MadeChange |= State.eliminateDeadDefs(KillingDefWrapper);
+      MemoryDefWrapper KillingDefWrapper(
+          KillingDef,
+          State.getLocForInst(KillingDef->getMemoryInst(),
+                              Opts.enable_dse_initializes_attr_improvement));
+      MadeChange |= State.eliminateDeadDefs(KillingDefWrapper);
+    }
+
+    if (Opts.enable_dse_partial_overwrite_tracking)
+      for (auto &KV : State.IOLs)
+        MadeChange |= State.removePartiallyOverlappedStores(KV.second);
+
+    MadeChange |= State.eliminateRedundantStoresOfExistingValues();
+    MadeChange |= State.eliminateDeadWritesAtEndOfFunction();
+    MadeChange |= State.eliminateRedundantStoresViaDominatingConditions();
+
+    ToRemove = std::move(State.ToRemove);
   }
 
-  if (Opts.enable_dse_partial_overwrite_tracking)
-    for (auto &KV : State.IOLs)
-      MadeChange |= State.removePartiallyOverlappedStores(KV.second);
-
-  MadeChange |= State.eliminateRedundantStoresOfExistingValues();
-  MadeChange |= State.eliminateDeadWritesAtEndOfFunction();
-  MadeChange |= State.eliminateRedundantStoresViaDominatingConditions();
-
-  while (!State.ToRemove.empty()) {
-    Instruction *DeadInst = State.ToRemove.pop_back_val();
+  while (!ToRemove.empty()) {
+    Instruction *DeadInst = ToRemove.pop_back_val();
     DeadInst->eraseFromParent();
   }
 

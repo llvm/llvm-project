@@ -700,7 +700,7 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
   if (!LI->isSimple() || !LI->hasOneUse() || LI->getParent() != SI->getParent())
     return false;
 
-  BatchAAResults BAA(*AA, EEA);
+  std::optional<BatchAAResults> BAA(std::in_place, *AA, EEA);
   auto *T = LI->getType();
   if (T->isAggregateType()) {
     MemoryLocation LoadLoc = MemoryLocation::get(LI);
@@ -712,7 +712,7 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
     // TODO: Can use MSSA for this.
     Instruction *P = SI;
     for (auto &I : make_range(++LI->getIterator(), SI->getIterator())) {
-      if (isModSet(BAA.getModRefInfo(&I, LoadLoc))) {
+      if (isModSet(BAA->getModRefInfo(&I, LoadLoc))) {
         P = &I;
         break;
       }
@@ -772,7 +772,7 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
     // We defer this expensive clobber walk until the cheap checks
     // have been done on the source inside performCallSlotOptzn.
     if (auto *LoadClobber = dyn_cast<MemoryUseOrDef>(
-            MSSA->getWalker()->getClobberingMemoryAccess(LI, BAA)))
+            MSSA->getWalker()->getClobberingMemoryAccess(LI, *BAA)))
       return dyn_cast_or_null<CallInst>(LoadClobber->getMemoryInst());
     return nullptr;
   };
@@ -781,7 +781,7 @@ bool MemCpyOptPass::processStoreOfLoad(StoreInst *SI, LoadInst *LI,
       LI, SI, SI->getPointerOperand()->stripPointerCasts(),
       LI->getPointerOperand()->stripPointerCasts(),
       DL.getTypeStoreSize(SI->getOperand(0)->getType()),
-      std::min(SI->getAlign(), LI->getAlign()), BAA, GetCall);
+      std::min(SI->getAlign(), LI->getAlign()), *BAA, GetCall);
   if (Changed) {
     eraseInstruction(SI);
     eraseInstruction(LI);
@@ -1619,7 +1619,8 @@ bool MemCpyOptPass::performMemCpyToMemSetOptzn(MemCpyInst *MemCpy,
 // allocas that aren't captured.
 bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
                                           Value *DestPtr, Value *SrcPtr,
-                                          TypeSize Size, BatchAAResults &BAA) {
+                                          TypeSize Size,
+                                          std::optional<BatchAAResults> &BAA) {
   LLVM_DEBUG(dbgs() << "Stack Move: Attempting to optimize:\n"
                     << *Store << "\n");
 
@@ -1757,7 +1758,7 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
     // We don't care about the store itself.
     if (UI == Store)
       return true;
-    ModRefInfo Res = BAA.getModRefInfo(UI, DestLoc);
+    ModRefInfo Res = BAA->getModRefInfo(UI, DestLoc);
     DestModRef |= Res;
     if (isModOrRefSet(Res)) {
       // Instructions reachability checks.
@@ -1816,7 +1817,7 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
     // themselves can be ignored.
     if (PDT->dominates(Load, UI) || UI == Load || UI == Store)
       return true;
-    ModRefInfo Res = BAA.getModRefInfo(UI, SrcLoc);
+    ModRefInfo Res = BAA->getModRefInfo(UI, SrcLoc);
     if ((isModSet(DestModRef) && isRefSet(Res)) ||
         (isRefSet(DestModRef) && isModSet(Res)))
       return false;
@@ -1833,6 +1834,9 @@ bool MemCpyOptPass::performStackMoveOptzn(Instruction *Load, Instruction *Store,
   // are no longer two separate allocations may be observed.
   if (DestAddressCaptured && SrcAddressCaptured)
     return false;
+
+  // Release BatchAA before mutating and erasing allocas.
+  BAA.reset();
 
   // We can now do the transformation. First move the Src if it was after Dest.
   if (MoveSrc)
@@ -1948,12 +1952,12 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
         return true;
       }
 
-  BatchAAResults BAA(*AA, EEA);
+  std::optional<BatchAAResults> BAA(std::in_place, *AA, EEA);
   // FIXME: Not using getClobberingMemoryAccess() here due to PR54682.
   MemoryAccess *AnyClobber = MA->getDefiningAccess();
   MemoryLocation DestLoc = MemoryLocation::getForDest(M);
   const MemoryAccess *DestClobber =
-      MSSA->getWalker()->getClobberingMemoryAccess(AnyClobber, DestLoc, BAA);
+      MSSA->getWalker()->getClobberingMemoryAccess(AnyClobber, DestLoc, *BAA);
 
   // Try to turn a partially redundant memset + memcpy into
   // smaller memset + memcpy.  We don't need the memcpy size for this.
@@ -1962,11 +1966,11 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
   if (auto *MD = dyn_cast<MemoryDef>(DestClobber))
     if (auto *MDep = dyn_cast_or_null<MemSetInst>(MD->getMemoryInst()))
       if (DestClobber->getBlock() == M->getParent())
-        if (processMemSetMemCpyDependence(M, MDep, BAA))
+        if (processMemSetMemCpyDependence(M, MDep, *BAA))
           return true;
 
   MemoryAccess *SrcClobber = MSSA->getWalker()->getClobberingMemoryAccess(
-      AnyClobber, MemoryLocation::getForSource(M), BAA);
+      AnyClobber, MemoryLocation::getForSource(M), *BAA);
 
   // There are five possible optimizations we can do for memcpy:
   //   a) memcpy-memcpy xform which exposes redundance for DSE.
@@ -1982,7 +1986,7 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
         if (auto *C = dyn_cast<CallInst>(MI)) {
           if (performCallSlotOptzn(M, M, M->getDest(), M->getSource(),
                                    TypeSize::getFixed(CopySize->getZExtValue()),
-                                   M->getDestAlign().valueOrOne(), BAA,
+                                   M->getDestAlign().valueOrOne(), *BAA,
                                    [C]() -> CallInst * { return C; })) {
             LLVM_DEBUG(dbgs() << "Performed call slot optimization:\n"
                               << "    call: " << *C << "\n"
@@ -1994,10 +1998,10 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
         }
       }
       if (auto *MDep = dyn_cast<MemCpyInst>(MI))
-        if (processMemCpyMemCpyDependence(M, MDep, BAA))
+        if (processMemCpyMemCpyDependence(M, MDep, *BAA))
           return true;
       if (auto *MDep = dyn_cast<MemSetInst>(MI)) {
-        if (performMemCpyToMemSetOptzn(M, MDep, BAA)) {
+        if (performMemCpyToMemSetOptzn(M, MDep, *BAA)) {
           LLVM_DEBUG(dbgs() << "Converted memcpy to memset\n");
           eraseInstruction(M);
           ++NumCpyToSet;
@@ -2006,7 +2010,7 @@ bool MemCpyOptPass::processMemCpy(MemCpyInst *M, BasicBlock::iterator &BBI) {
       }
     }
 
-    if (hasUndefContents(MSSA, BAA, M->getSource(), MD)) {
+    if (hasUndefContents(MSSA, *BAA, M->getSource(), MD)) {
       LLVM_DEBUG(dbgs() << "Removed memcpy from undef\n");
       eraseInstruction(M);
       ++NumMemCpyInstr;
