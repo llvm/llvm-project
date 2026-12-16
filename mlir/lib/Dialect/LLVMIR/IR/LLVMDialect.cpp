@@ -222,11 +222,16 @@ static LogicalResult verifyCaptureAttrs(Operation *op, DictionaryAttr attrs,
   auto captures = llvm::dyn_cast<CapturesAttr>(attr);
   if (!captures)
     return op->emitError("\"llvm.captures\" should be a captures attribute");
-  if (llvm::capturesNothing(captures.getRet() & ~captures.getOther()))
+
+  // LLVM IR requires a pointer result only if 'ret' allows capturing a
+  // component that 'other' does not. For example, 'address' includes
+  // 'address_is_null', so captures(address, ret: address_is_null) is valid
+  // even for a void function.
+  llvm::CaptureComponents returnOnly = captures.getRet() & ~captures.getOther();
+  if (returnOnly == llvm::CaptureComponents::None)
     return success();
 
-  // Only components unique to the return location require a pointer result.
-  // A higher-level function's result types may still need conversion.
+  // Defer the check if the result types still need conversion to LLVM.
   if (resultTypes.empty() || (resultTypes.size() == 1 &&
                               LLVMDialect::isCompatibleType(resultTypes[0]) &&
                               !llvm::isa<LLVMPointerType>(resultTypes[0])))
