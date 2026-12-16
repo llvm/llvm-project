@@ -360,31 +360,6 @@ public:
   bool exists(const Twine &Path) override;
 
 private:
-  /// Resolves the cache entry for \p FilenameForLookup through the shared
-  /// cache: returns an entry already produced by another worker (a cache hit
-  /// or the result of an in-flight wait), or claims the producer slot and
-  /// computes the entry via the underlying filesystem.
-  /// \p FilenameForLookup is always absolute, and may differ from
-  /// \p OriginalFilename if the latter is relative.
-  llvm::ErrorOr<const CachedFileSystemEntry *>
-  resolveFilenameThroughSharedCache(StringRef OriginalFilename,
-                                    StringRef FilenameForLookup);
-
-  /// Resolves the cache entry for the on-disk file identified by \p Stat
-  /// through the UID-keyed shared cache. Reads the file's contents on the
-  /// producer path. Always returns a non-null entry (which may carry a
-  /// readFile error).
-  const CachedFileSystemEntry *
-  resolveUIDThroughSharedCache(StringRef OriginalFilename,
-                               const llvm::vfs::Status &Stat);
-
-  /// Resolves the cache entry through the local VFS and without going through
-  /// the global shared cache. Only relevant if \c LocalFS is non-null and
-  /// \p OriginalFilename exists in \c LocalFS.
-  const CachedFileSystemEntry *
-  createCachedFSEntryForLocal(StringRef OriginalFilename,
-                              const llvm::vfs::Status &Stat);
-
   /// Represents a filesystem entry that has been stat-ed (and potentially read)
   /// and that's about to be inserted into the cache as `CachedFileSystemEntry`.
   struct TentativeEntry {

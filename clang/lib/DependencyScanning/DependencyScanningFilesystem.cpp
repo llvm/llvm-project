@@ -238,105 +238,6 @@ const CachedFileSystemEntry *DependencyScanningWorkerFilesystem::createEntry(
   }
 }
 
-const CachedFileSystemEntry *
-DependencyScanningWorkerFilesystem::resolveUIDThroughSharedCache(
-    StringRef OriginalFilename, const llvm::vfs::Status &Stat) {
-  auto &UIDShard = Service.getSharedCache().getShardForUID(Stat.getUniqueID());
-  auto UIDSlot = acquireSlot(UIDShard.CacheLock, UIDShard.EntriesByUID,
-                             Stat.getUniqueID());
-  if (auto *Resolved = std::get_if<SlotResolved>(&UIDSlot)) {
-    assert(*Resolved && **Resolved &&
-           "in-progress UID slot fulfilled without an entry");
-    return **Resolved;
-  }
-  auto UIDProducer = std::move(std::get<SlotProducer>(UIDSlot));
-
-  auto TEntry = Stat.isDirectory() ? TentativeEntry(Stat)
-                                   : readFile(OriginalFilename, *BaseFS);
-
-  // Allocate the entry and bind the UID slot under one shard-lock acquisition
-  // (BumpPtrAllocator isn't thread-safe). On read-failure, the entry wraps
-  // the open error so concurrent UID waiters surface it rather than racing
-  // to retry the open.
-  const CachedFileSystemEntry *SharedEntry;
-  {
-    std::lock_guard<std::mutex> ShardLock(UIDShard.CacheLock);
-    auto &State = UIDShard.EntriesByUID[Stat.getUniqueID()];
-    assert(!State.Entry && "UID slot already published an entry");
-    SharedEntry =
-        createEntry(TEntry, UIDShard.ContentsStorage, UIDShard.EntryStorage);
-    State.Entry = SharedEntry;
-    State.InProgress.reset();
-  }
-  UIDProducer->publish(SharedEntry);
-  return SharedEntry;
-}
-
-const CachedFileSystemEntry *
-DependencyScanningWorkerFilesystem::createCachedFSEntryForLocal(
-    StringRef OriginalFilename, const llvm::vfs::Status &Stat) {
-  assert(LocalFS);
-  auto TEntry = Stat.isDirectory() ? TentativeEntry(Stat)
-                                   : readFile(OriginalFilename, *LocalFS);
-  return createEntry(TEntry, LocalContentsStorage, LocalEntryStorage);
-}
-
-llvm::ErrorOr<const CachedFileSystemEntry *>
-DependencyScanningWorkerFilesystem::resolveFilenameThroughSharedCache(
-    StringRef OriginalFilename, StringRef FilenameForLookup) {
-  if (LocalFS) {
-    if (auto Stat = LocalFS->status(OriginalFilename)) {
-      return createCachedFSEntryForLocal(OriginalFilename, *Stat);
-    }
-  }
-  assert(llvm::sys::path::is_absolute_gnu(FilenameForLookup));
-  auto &FilenameShard =
-      Service.getSharedCache().getShardForFilename(FilenameForLookup);
-  auto FilenameSlot =
-      acquireSlot(FilenameShard.CacheLock, FilenameShard.CacheByFilename,
-                  FilenameForLookup);
-  if (auto *Resolved = std::get_if<SlotResolved>(&FilenameSlot))
-    return *Resolved;
-  auto FilenameProducer = std::move(std::get<SlotProducer>(FilenameSlot));
-
-  // Compute the outcome. Three cases:
-  //   - Stat succeeded: delegate to the UID resolver.
-  //   - Stat failed, cacheable: defer error-entry allocation to the critical
-  //     section below so allocate+bind+reset share one shard-lock acquisition.
-  //   - Stat failed, not cacheable: publish the error to current waiters but
-  //     don't persist; a later separate query re-runs the stat (so a file
-  //     created mid-scan becomes visible).
-  auto Stat = BaseFS->status(OriginalFilename);
-  const bool ShouldCacheNegativeStat =
-      !Stat && Service.getOpts().CacheNegativeStats &&
-      shouldCacheNegativeStatsForPath(OriginalFilename);
-  llvm::ErrorOr<const CachedFileSystemEntry *> Result = std::error_code{};
-  if (Stat)
-    Result = resolveUIDThroughSharedCache(OriginalFilename, *Stat);
-  else if (!ShouldCacheNegativeStat)
-    Result = Stat.getError();
-
-  // Bind the result and reset the in-flight slot under a single critical
-  // section. The cached-negative case allocates here so allocate+bind+reset
-  // share one shard-lock acquisition.
-  {
-    std::lock_guard<std::mutex> ShardLock(FilenameShard.CacheLock);
-    auto &State = FilenameShard.CacheByFilename[FilenameForLookup];
-    assert(!State.Entry && "filename slot already published an entry");
-    if (ShouldCacheNegativeStat) {
-      auto *Entry = new (FilenameShard.EntryStorage.Allocate())
-          CachedFileSystemEntry(Stat.getError());
-      State.Entry = Entry;
-      Result = Entry;
-    } else if (Result) {
-      State.Entry = *Result;
-    }
-    State.InProgress.reset();
-  }
-  FilenameProducer->publish(Result);
-  return Result;
-}
-
 llvm::ErrorOr<EntryRef>
 DependencyScanningWorkerFilesystem::getOrCreateFileSystemEntry(
     StringRef OriginalFilename) {
@@ -349,12 +250,86 @@ DependencyScanningWorkerFilesystem::getOrCreateFileSystemEntry(
   if (Local.File)
     return EntryRef(OriginalFilename, *Local.File).unwrapError();
 
-  auto MaybeEntry =
-      resolveFilenameThroughSharedCache(OriginalFilename, *FilenameForLookup);
-  if (!MaybeEntry)
-    return MaybeEntry.getError();
-  Local.File = *MaybeEntry;
-  return EntryRef(OriginalFilename, **MaybeEntry).unwrapError();
+  // Resolve through the local VFS without going through the shared cache.
+  if (LocalFS) {
+    if (auto Stat = LocalFS->status(OriginalFilename)) {
+      auto TEntry = Stat->isDirectory() ? TentativeEntry(*Stat)
+                                        : readFile(OriginalFilename, *LocalFS);
+      Local.File = createEntry(TEntry, LocalContentsStorage, LocalEntryStorage);
+      return EntryRef(OriginalFilename, *Local.File).unwrapError();
+    }
+  }
+
+  auto &SharedCache = Service.getSharedCache();
+  auto &FilenameShard = SharedCache.getShardForFilename(*FilenameForLookup);
+  auto FilenameSlot =
+      acquireSlot(FilenameShard.CacheLock, FilenameShard.CacheByFilename,
+                  *FilenameForLookup);
+  if (auto *Resolved = std::get_if<SlotResolved>(&FilenameSlot)) {
+    if (!*Resolved)
+      return Resolved->getError();
+    Local.File = **Resolved;
+    return EntryRef(OriginalFilename, *Local.File).unwrapError();
+  }
+  auto FilenameProducer = std::move(std::get<SlotProducer>(FilenameSlot));
+
+  auto Stat = BaseFS->status(OriginalFilename);
+  if (!Stat && (!Service.getOpts().CacheNegativeStats ||
+                !shouldCacheNegativeStatsForPath(OriginalFilename))) {
+    // Not caching the error means a later lookup re-runs the stat, so that a
+    // file created mid-scan becomes visible. Lookups that are already waiting
+    // for this one adopt the error.
+    {
+      std::lock_guard<std::mutex> ShardLock(FilenameShard.CacheLock);
+      FilenameShard.CacheByFilename[*FilenameForLookup].InProgress.reset();
+    }
+    FilenameProducer->publish(Stat.getError());
+    return Stat.getError();
+  }
+
+  const CachedFileSystemEntry *File = nullptr;
+  if (Stat) {
+    // The file may be cached already under another filename that resolves to
+    // the same unique ID (e.g. a symlink or a hard link).
+    auto &UIDShard = SharedCache.getShardForUID(Stat->getUniqueID());
+    auto UIDSlot = acquireSlot(UIDShard.CacheLock, UIDShard.EntriesByUID,
+                               Stat->getUniqueID());
+    if (auto *Resolved = std::get_if<SlotResolved>(&UIDSlot)) {
+      assert(*Resolved && **Resolved &&
+             "in-progress UID slot fulfilled without an entry");
+      File = **Resolved;
+    } else {
+      auto UIDProducer = std::move(std::get<SlotProducer>(UIDSlot));
+      auto TEntry = Stat->isDirectory() ? TentativeEntry(*Stat)
+                                        : readFile(OriginalFilename, *BaseFS);
+      // On read failure, the entry wraps the error so that lookups of the
+      // same file via other filenames return it rather than retry the read.
+      {
+        std::lock_guard<std::mutex> ShardLock(UIDShard.CacheLock);
+        auto &State = UIDShard.EntriesByUID[Stat->getUniqueID()];
+        assert(!State.Entry && "UID slot already published an entry");
+        File = createEntry(TEntry, UIDShard.ContentsStorage,
+                           UIDShard.EntryStorage);
+        State.Entry = File;
+        State.InProgress.reset();
+      }
+      UIDProducer->publish(File);
+    }
+  }
+
+  {
+    std::lock_guard<std::mutex> ShardLock(FilenameShard.CacheLock);
+    auto &State = FilenameShard.CacheByFilename[*FilenameForLookup];
+    assert(!State.Entry && "filename slot already published an entry");
+    if (!Stat)
+      File = new (FilenameShard.EntryStorage.Allocate())
+          CachedFileSystemEntry(Stat.getError());
+    State.Entry = File;
+    State.InProgress.reset();
+  }
+  FilenameProducer->publish(File);
+  Local.File = File;
+  return EntryRef(OriginalFilename, *File).unwrapError();
 }
 
 llvm::ErrorOr<llvm::vfs::Status>
