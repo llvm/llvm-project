@@ -104,6 +104,7 @@
 #include "lldb/Utility/StringExtractorGDBRemote.h"
 
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringMap.h"
@@ -1793,8 +1794,15 @@ bool ProcessGDBRemote::DoUpdateThreadList(ThreadList &old_thread_list,
 
   std::vector<ThreadSP> threads;
   threads.reserve(num_thread_ids);
+  llvm::DenseSet<lldb::tid_t> seen_tids;
+  seen_tids.reserve(num_thread_ids);
   for (size_t i = 0; i < num_thread_ids; ++i) {
     lldb::tid_t tid = m_thread_ids[i];
+    // A stub should list each thread ID once. Skip an ID that the stub
+    // repeats, so that new_thread_list gets one thread for each ID.
+    if (!seen_tids.insert(tid).second)
+      continue;
+
     ThreadSP thread_sp;
     auto pos = old_threads.find(tid);
     if (pos == old_threads.end()) {
@@ -1802,7 +1810,7 @@ bool ProcessGDBRemote::DoUpdateThreadList(ThreadList &old_thread_list,
       LLDB_LOG_VERBOSE(log, "Making new thread: {0} for thread ID: {1:x}.",
                        thread_sp.get(), thread_sp->GetID());
     } else {
-      thread_sp = std::move(pos->second);
+      thread_sp = pos->second;
       old_threads.erase(pos);
       LLDB_LOG_VERBOSE(log, "Found old thread: {0} for thread ID: {1:x}.",
                        thread_sp.get(), thread_sp->GetID());
