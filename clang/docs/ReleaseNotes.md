@@ -2183,9 +2183,8 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   the object file is linked. Device code can then only call functions defined
   in the same translation unit. With `--offload-arch` for an Intel GPU, e.g.
   `--offload-arch=xe-mtl-u`, `ocloc` is now needed when the file is compiled,
-  not only when the program is linked. Several SYCL offload targets are
-  supported, e.g. `--offload-targets=spirv64-unknown-unknown,spirv64-intel`.
-  Pass `-fgpu-rdc` for relocatable device code.
+  not only when the program is linked. Pass `-fgpu-rdc` for relocatable device
+  code.
 
 #### Improvements
 

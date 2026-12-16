@@ -152,17 +152,32 @@
 // CHK-VIA-LLVM-NORDC: llvm-offload-binary"
 // CHK-VIA-LLVM-NORDC: "-cc1" "-triple" "x86_64-unknown-linux-gnu"{{.*}} "-foffload-include-binary"
 
+/// Non-RDC mode supports several IGCA targets: each IGCA target gets its own
+/// device compile, and all device images go into one fat binary.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-arch=igca_30r,igca_20 -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-ARCH %s \
+// RUN:     --implicit-check-not=error:
+// CHK-NORDC-MULTI-ARCH-DAG: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"{{.*}}-igca_20-
+// CHK-NORDC-MULTI-ARCH-DAG: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"{{.*}}-igca_30r-
+// CHK-NORDC-MULTI-ARCH: llvm-offload-binary"
+// CHK-NORDC-MULTI-ARCH-SAME: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_20,
+// CHK-NORDC-MULTI-ARCH-SAME: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,
+// CHK-NORDC-MULTI-ARCH: clang-linker-wrapper"{{.*}} "--emit-fatbin-only"
+// CHK-NORDC-MULTI-ARCH: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
+
 /// Non-RDC mode supports several device triples: each triple gets its own
 /// device compile, and all device images go into one fat binary.
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
-// RUN:   --offload-targets=spirv64-unknown-unknown,spirv64-intel -c %s 2>&1 \
-// RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-TRIPLE %s
-// CHK-NORDC-MULTI-TRIPLE-NOT: error:
-// CHK-NORDC-MULTI-TRIPLE-DAG: "-cc1" "-triple" "spirv64-intel"{{.*}} "-fsycl-is-device"
+// RUN:   --offload-targets=spirv64-unknown-unknown,spirv32-unknown-unknown \
+// RUN:   --offload-arch=igca_30r -c %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=CHK-NORDC-MULTI-TRIPLE %s \
+// RUN:     --implicit-check-not=error:
+// CHK-NORDC-MULTI-TRIPLE-DAG: "-cc1" "-triple" "spirv32-unknown-unknown"{{.*}} "-fsycl-is-device"
 // CHK-NORDC-MULTI-TRIPLE-DAG: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"
 // CHK-NORDC-MULTI-TRIPLE: llvm-offload-binary"
-// CHK-NORDC-MULTI-TRIPLE-SAME: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,
-// CHK-NORDC-MULTI-TRIPLE-SAME: "--image=file={{[^"]*}},triple=spirv64-intel,
+// CHK-NORDC-MULTI-TRIPLE-SAME: "--image=file={{[^"]*}},triple=spirv32-unknown-unknown,arch=igca_30r,
+// CHK-NORDC-MULTI-TRIPLE-SAME: "--image=file={{[^"]*}},triple=spirv64-unknown-unknown,arch=igca_30r,
 // CHK-NORDC-MULTI-TRIPLE: clang-linker-wrapper"{{.*}} "--emit-fatbin-only"
 // CHK-NORDC-MULTI-TRIPLE: "-cc1"{{.*}} "-fsycl-is-host" {{.*}} "-foffload-include-binary"
 
