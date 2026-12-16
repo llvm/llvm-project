@@ -16,6 +16,11 @@ set -o pipefail
 MONOREPO_ROOT="${MONOREPO_ROOT:="$(git rev-parse --show-toplevel)"}"
 BUILD_DIR="${BUILD_DIR:=${MONOREPO_ROOT}/build}"
 
+if [[ -n "${CHANGED_TEST_FILES:-}" ]]; then
+  LIT_FILTER="$(python "${MONOREPO_ROOT}/.ci/compute_lit_filter.py")"
+  export LIT_FILTER
+fi
+
 rm -rf "${BUILD_DIR}"
 
 sccache --zero-stats
