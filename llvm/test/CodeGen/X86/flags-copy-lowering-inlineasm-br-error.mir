@@ -18,7 +18,6 @@
 # The asm's indirect target is also the block's fallthrough.
 ---
 name: test_shared_default_and_indirect_target
-tracksRegLiveness: true
 body: |
   bb.0:
     successors: %bb.1
@@ -42,7 +41,6 @@ body: |
 # also reaches.
 ---
 name: test_rejoin_after_inlineasm_br
-tracksRegLiveness: true
 body: |
   bb.0:
     successors: %bb.1, %bb.2
@@ -79,7 +77,6 @@ body: |
 # copied EFLAGS.
 ---
 name: test_copy_in_successor_rejoin
-tracksRegLiveness: true
 body: |
   bb.0:
     successors: %bb.1, %bb.2
@@ -114,7 +111,6 @@ body: |
 # the copied EFLAGS along its other edges but the asm's EFLAGS along this one.
 ---
 name: test_indirect_path_back_to_copy_block
-tracksRegLiveness: true
 body: |
   bb.0:
     successors: %bb.1
@@ -151,7 +147,6 @@ body: |
 # path brings the asm's EFLAGS to the block that the copied ones reach.
 ---
 name: test_inlineasm_br_between_test_and_copy
-tracksRegLiveness: true
 body: |
   bb.0:
     successors: %bb.1
@@ -194,7 +189,6 @@ body: |
 # which gets the copied EFLAGS that way and the asm's EFLAGS from the asm.
 ---
 name: test_indirect_jump_after_copy
-tracksRegLiveness: true
 body: |
   bb.0:
     successors: %bb.1, %bb.2

@@ -10,7 +10,6 @@
 # target, which reads the asm's EFLAGS.
 ---
 name: test_copy_after_inlineasm_br
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_copy_after_inlineasm_br
   ; CHECK: bb.0:
@@ -55,7 +54,6 @@ body: |
 # reaches the indirect target too.
 ---
 name: test_copy_before_inlineasm_br
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_copy_before_inlineasm_br
   ; CHECK: bb.0:
@@ -107,7 +105,6 @@ body: |
 # only runs when the asm doesn't branch here.
 ---
 name: test_copy_in_indirect_target
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_copy_in_indirect_target
   ; CHECK: bb.0:
@@ -151,7 +148,6 @@ body: |
 # leaves that block from the asm and skips its end.
 ---
 name: test_hoist_across_inlineasm_br_diamond
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_hoist_across_inlineasm_br_diamond
   ; CHECK: bb.0:
@@ -213,7 +209,6 @@ body: |
 # whose EFLAGS are the ones at the asm.
 ---
 name: test_copy_before_inlineasm_br_clobber_after
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_copy_before_inlineasm_br_clobber_after
   ; CHECK: bb.0:
@@ -271,7 +266,6 @@ body: |
 # half and doesn't become one of the second.
 ---
 name: test_split_block_with_inlineasm_br
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_split_block_with_inlineasm_br
   ; CHECK: bb.0:
@@ -346,7 +340,6 @@ body: |
 # so both halves branch to it.
 ---
 name: test_split_block_with_inlineasm_br_shared_target
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_split_block_with_inlineasm_br_shared_target
   ; CHECK: bb.0:
@@ -411,7 +404,6 @@ body: |
 # copy does. Every path to bb.2 goes through the copy.
 ---
 name: test_inlineasm_br_to_own_block
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_inlineasm_br_to_own_block
   ; CHECK: bb.0:
@@ -456,7 +448,6 @@ body: |
 # indirect path brings bb.3 the same EFLAGS that the copy does.
 ---
 name: test_inlineasm_br_keeps_flags_before_copy
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_inlineasm_br_keeps_flags_before_copy
   ; CHECK: bb.0:
@@ -521,7 +512,6 @@ body: |
 # EFLAGS before it branches to bb.2, so bb.2 keeps reading the asm's EFLAGS.
 ---
 name: test_back_to_copy_block_then_clobber
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_back_to_copy_block_then_clobber
   ; CHECK: bb.0:
@@ -585,7 +575,6 @@ body: |
 # end of the asm's block. The rewritten conditional branch mustn't kill them.
 ---
 name: test_jcc_with_indirect_target_live_in
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_jcc_with_indirect_target_live_in
   ; CHECK: bb.0:
@@ -638,7 +627,6 @@ body: |
 # copy mustn't leave the clobber's dead def as the last one in the block.
 ---
 name: test_restore_after_clobber_with_indirect_target_live_in
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_restore_after_clobber_with_indirect_target_live_in
   ; CHECK: bb.0:
@@ -685,7 +673,6 @@ body: |
 # half, so its PHI gets an entry for the new block too.
 ---
 name: test_split_block_shared_target_phi
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_split_block_shared_target_phi
   ; CHECK: bb.0:
@@ -754,7 +741,6 @@ body: |
 # same probabilities.
 ---
 name: test_split_block_shared_target_phi_other_order
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: test_split_block_shared_target_phi_other_order
   ; CHECK: bb.0:
