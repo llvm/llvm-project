@@ -24,6 +24,7 @@
 
 #include "X86.h"
 #include "X86InstrInfo.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
@@ -102,6 +103,28 @@ private:
 
   // The edge bundle analysis provides indices into the LiveBundles vector.
   EdgeBundles *Bundles = nullptr;
+
+  // An INLINEASM_BR jumps to its indirect targets from inside the asm, before
+  // the end of its block. A block that is only entered that way is not part of
+  // its edge bundle: it starts with the stack the asm left, recorded here from
+  // the bottom up.
+  DenseMap<const MachineBasicBlock *, SmallVector<unsigned, 8>>
+      InlineAsmBrTargetStacks;
+
+  // Return true if MBB is only entered from inside an INLINEASM_BR, and not
+  // through a branch or fall-through at the end of its predecessor.
+  static bool isOnlyEnteredFromInlineAsmBr(MachineBasicBlock &MBB) {
+    if (!MBB.isInlineAsmBrIndirectTarget() || MBB.pred_size() != 1)
+      return false;
+    MachineBasicBlock *Pred = *MBB.pred_begin();
+    if (Pred->getFallThrough() == &MBB)
+      return false;
+    for (const MachineInstr &Term : Pred->terminators())
+      for (const MachineOperand &MO : Term.operands())
+        if (MO.isMBB() && MO.getMBB() == &MBB)
+          return false;
+    return true;
+  }
 
   // Return a bitmask of FP registers in block's live-in list.
   static unsigned calcLiveInMask(MachineBasicBlock *MBB, bool RemoveFPs) {
@@ -389,6 +412,7 @@ bool FPS::run(MachineFunction &MF, EdgeBundles *FunctionBundles) {
         Changed |= processBasicBlock(MF, BB);
 
   LiveBundles.clear();
+  InlineAsmBrTargetStacks.clear();
 
   return Changed;
 }
@@ -405,6 +429,10 @@ void FPS::bundleCFGRecomputeKillFlags(MachineFunction &MF) {
   // Gather the actual live-in masks for all MBBs.
   for (MachineBasicBlock &MBB : MF) {
     setKillFlags(MBB);
+
+    // These live-ins come from the INLINEASM_BR, not from the edge bundle.
+    if (isOnlyEnteredFromInlineAsmBr(MBB))
+      continue;
 
     const unsigned Mask = calcLiveInMask(&MBB, false);
     if (!Mask)
@@ -547,6 +575,20 @@ void FPS::setupBlockStack() {
   LLVM_DEBUG(dbgs() << "\nSetting up live-ins for " << printMBBReference(*MBB)
                     << " derived from " << MBB->getName() << ".\n");
   StackTop = 0;
+
+  // A block that is only entered from inside an INLINEASM_BR starts with the
+  // stack the asm left. That is missing only in unreachable code, where the asm
+  // may not have been processed yet.
+  if (isOnlyEnteredFromInlineAsmBr(*MBB)) {
+    LLVM_DEBUG(dbgs() << "Live-ins are the stack left by an INLINEASM_BR.\n");
+    auto It = InlineAsmBrTargetStacks.find(MBB);
+    if (It != InlineAsmBrTargetStacks.end())
+      for (unsigned Reg : It->second)
+        pushReg(Reg);
+    adjustLiveRegs(calcLiveInMask(MBB, /*RemoveFPs=*/true), MBB->begin());
+    return;
+  }
+
   // Get the live-in bundle for MBB.
   const LiveBundle &Bundle =
       LiveBundles[Bundles->getBundle(MBB->getNumber(), false)];
@@ -1782,6 +1824,14 @@ void FPS::handleSpecialFP(MachineBasicBlock::iterator &Inst) {
 
     for (unsigned i = 0; i < NumSTDefs; ++i)
       pushReg(NumSTDefs - i - 1);
+
+    // This is the stack an INLINEASM_BR's indirect targets are entered with.
+    // Anything emitted after the asm, such as the pops below, only runs on the
+    // fall-through path.
+    if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
+      for (const MachineOperand &MO : MI.operands())
+        if (MO.isMBB() && isOnlyEnteredFromInlineAsmBr(*MO.getMBB()))
+          InlineAsmBrTargetStacks[MO.getMBB()].assign(Stack, Stack + StackTop);
 
     // If this asm kills any FP registers (is the last use of them) we must
     // explicitly emit pop instructions for them.  Do this now after the asm has
