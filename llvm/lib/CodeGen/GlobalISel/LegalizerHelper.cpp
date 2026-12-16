@@ -1657,8 +1657,10 @@ LegalizerHelper::LegalizeResult LegalizerHelper::narrowScalar(MachineInstr &MI,
 
     LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
     if (DstTy.getScalarSizeInBits() < NarrowTy.getScalarSizeInBits()) {
-      auto Trunc = MIRBuilder.buildTrunc(NarrowTy, MI.getOperand(1));
-      MIRBuilder.buildTrunc(MI.getOperand(0), Trunc);
+      unsigned Flags =
+          MI.getFlags() & (MachineInstr::NoUWrap | MachineInstr::NoSWrap);
+      auto Trunc = MIRBuilder.buildTrunc(NarrowTy, MI.getOperand(1), Flags);
+      MIRBuilder.buildTrunc(MI.getOperand(0), Trunc, Flags);
       MI.eraseFromParent();
       return Legalized;
     }
