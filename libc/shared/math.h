@@ -178,6 +178,7 @@
 #include "math/floorf.h"
 #include "math/floorf128.h"
 #include "math/floorf16.h"
+#include "math/floorf80.h"
 #include "math/floorl.h"
 #include "math/fma.h"
 #include "math/fmabf16.h"

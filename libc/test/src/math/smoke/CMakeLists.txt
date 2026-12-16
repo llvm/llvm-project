@@ -841,6 +841,20 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  floorf80_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    floorf80_test.cpp
+  HDRS
+    FloorTest.h
+  DEPENDS
+    libc.src.math.floorf80
+    libc.src.__support.FPUtil.float80
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   floorbf16_test
   SUITE
     libc-math-smoke-tests

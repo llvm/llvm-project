@@ -847,6 +847,14 @@ math_test(
 )
 
 math_test(
+    name = "floorf80",
+    hdrs = ["FloorTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float80",
+    ],
+)
+
+math_test(
     name = "fma",
     hdrs = ["FmaTest.h"],
 )
