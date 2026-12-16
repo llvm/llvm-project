@@ -2595,6 +2595,15 @@ HexagonTargetLowering::LowerBITCAST(SDValue Op, SelectionDAG &DAG) const {
     }
     return SDValue();
   }
+  // Expand dense scalar bits into the spaced representation of small
+  // predicate vectors.
+  if (InpTy == MVT::i4 || InpTy == MVT::i2) {
+    MVT PredTy = MVT::getVectorVT(MVT::i1, InpTy.getSizeInBits());
+    if (ResTy != PredTy)
+      return SDValue();
+    SDValue Ext = DAG.getZExtOrTrunc(InpV, dl, MVT::i32);
+    return unpackPredicate(Ext, PredTy, dl, DAG);
+  }
 
   return Op;
 }
@@ -2985,6 +2994,47 @@ HexagonTargetLowering::contractPredicate(SDValue Vec64, const SDLoc &dl,
                        MVT::i32, DAG);
 }
 
+SDValue HexagonTargetLowering::packPredicate(SDValue Val, const SDLoc &dl,
+                                             SelectionDAG &DAG) const {
+  MVT InpTy = Val.getSimpleValueType();
+  unsigned NumElts = InpTy.getVectorNumElements();
+
+  if (InpTy == MVT::v2i1) {
+    unsigned Step = 8 / NumElts;
+    SDValue TR = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Val}, DAG);
+    SDValue Packed = DAG.getConstant(0, dl, MVT::i32);
+    for (unsigned I = 0; I != NumElts; ++I) {
+      unsigned SrcBit = I * Step;
+      SDValue Bit = DAG.getNode(ISD::AND, dl, MVT::i32, TR,
+                                DAG.getConstant(1u << SrcBit, dl, MVT::i32));
+      if (SrcBit != I)
+        Bit = DAG.getNode(ISD::SRL, dl, MVT::i32, Bit,
+                          DAG.getConstant(SrcBit - I, dl, MVT::i32));
+      Packed = DAG.getNode(ISD::OR, dl, MVT::i32, Packed, Bit);
+    }
+    return Packed;
+  }
+
+  SDValue PredBits = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Val}, DAG);
+  SDValue Wide =
+      getCombine(DAG.getConstant(0, dl, MVT::i32), PredBits, dl, MVT::i64, DAG);
+  Wide = getInt(Intrinsic::hexagon_S2_deinterleave, MVT::i64, {Wide}, dl, DAG);
+  return LoHalf(Wide, DAG);
+}
+
+SDValue HexagonTargetLowering::unpackPredicate(SDValue Val, MVT PredTy,
+                                               const SDLoc &dl,
+                                               SelectionDAG &DAG) const {
+  SDValue Bits = Val;
+  unsigned NumElts = PredTy.getVectorNumElements();
+  for (unsigned Rep = 8 / NumElts; Rep > 1; Rep /= 2) {
+    SDValue Wide = getCombine(Bits, Bits, dl, MVT::i64, DAG);
+    Wide = getInt(Intrinsic::hexagon_S2_interleave, MVT::i64, {Wide}, dl, DAG);
+    Bits = LoHalf(Wide, DAG);
+  }
+  return getInstr(Hexagon::C2_tfrrp, dl, PredTy, {Bits}, DAG);
+}
+
 SDValue
 HexagonTargetLowering::getZero(const SDLoc &dl, MVT Ty, SelectionDAG &DAG)
       const {
@@ -3229,7 +3279,11 @@ HexagonTargetLowering::LowerLoad(SDValue Op, SelectionDAG &DAG) const {
   // don't need extra aligning.
   SDValue LU = LowerUnalignedLoad(SDValue(LN, 0), DAG);
   if (LoadPred) {
-    SDValue TP = getInstr(Hexagon::C2_tfrrp, dl, MemTy, {LU}, DAG);
+    SDValue TP;
+    if (MemTy == MVT::v8i1)
+      TP = getInstr(Hexagon::C2_tfrrp, dl, MemTy, {LU}, DAG);
+    else
+      TP = unpackPredicate(LU, MemTy, dl, DAG);
     if (ET == ISD::SEXTLOAD) {
       TP = DAG.getSExtOrTrunc(TP, dl, Ty);
     } else if (ET != ISD::NON_EXTLOAD) {
@@ -3247,12 +3301,17 @@ HexagonTargetLowering::LowerStore(SDValue Op, SelectionDAG &DAG) const {
   StoreSDNode *SN = cast<StoreSDNode>(Op.getNode());
   SDValue Val = SN->getValue();
   MVT Ty = ty(Val);
+  SDValue NS;
 
   if (Ty == MVT::v2i1 || Ty == MVT::v4i1 || Ty == MVT::v8i1) {
     // Store the exact predicate (all bits).
-    SDValue TR = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Val}, DAG);
-    SDValue NS = DAG.getTruncStore(SN->getChain(), dl, TR, SN->getBasePtr(),
-                                   MVT::i8, SN->getMemOperand());
+    SDValue TR;
+    if (Ty == MVT::v2i1 || Ty == MVT::v4i1)
+      TR = packPredicate(Val, dl, DAG);
+    else
+      TR = getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, {Val}, DAG);
+    NS = DAG.getTruncStore(SN->getChain(), dl, TR, SN->getBasePtr(), MVT::i8,
+                           SN->getMemOperand());
     if (SN->isIndexed()) {
       NS = DAG.getIndexedStore(NS, dl, SN->getBasePtr(), SN->getOffset(),
                                SN->getAddressingMode());
@@ -3581,21 +3640,7 @@ HexagonTargetLowering::ReplaceNodeResults(SDNode *N,
           SDValue T = DAG.getAnyExtOrTrunc(P, dl, MVT::i8);
           Results.push_back(T);
         } else if (InpTy == MVT::v4i1 || InpTy == MVT::v2i1) {
-          unsigned NumElts = InpTy.getVectorNumElements();
-          unsigned Step = 8 / NumElts;
-          SDValue PR =
-              getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, N->getOperand(0), DAG);
-          SDValue Packed = DAG.getConstant(0, dl, MVT::i32);
-          for (unsigned I = 0; I != NumElts; ++I) {
-            unsigned SrcBit = I * Step;
-            SDValue Bit =
-                DAG.getNode(ISD::AND, dl, MVT::i32, PR,
-                            DAG.getConstant(1u << SrcBit, dl, MVT::i32));
-            if (SrcBit != I)
-              Bit = DAG.getNode(ISD::SRL, dl, MVT::i32, Bit,
-                                DAG.getConstant(SrcBit - I, dl, MVT::i32));
-            Packed = DAG.getNode(ISD::OR, dl, MVT::i32, Packed, Bit);
-          }
+          SDValue Packed = packPredicate(N->getOperand(0), dl, DAG);
           Results.push_back(DAG.getZExtOrTrunc(Packed, dl, MVT::i8));
         }
       }
@@ -3608,23 +3653,7 @@ HexagonTargetLowering::ReplaceNodeResults(SDNode *N,
           (N->getValueType(0) == MVT::i2 &&
            N->getOperand(0).getValueType() == MVT::v2i1)) {
         MVT ResTy = N->getSimpleValueType(0);
-        MVT VecTy = N->getOperand(0).getSimpleValueType();
-        unsigned NumElts = VecTy.getVectorNumElements();
-        unsigned Step = 8 / NumElts;
-
-        SDValue PR =
-            getInstr(Hexagon::C2_tfrpr, dl, MVT::i32, N->getOperand(0), DAG);
-        SDValue Packed = DAG.getConstant(0, dl, MVT::i32);
-        for (unsigned I = 0; I != NumElts; ++I) {
-          unsigned SrcBit = I * Step;
-          SDValue Src =
-              DAG.getNode(ISD::AND, dl, MVT::i32, PR,
-                          DAG.getConstant(1u << SrcBit, dl, MVT::i32));
-          if (SrcBit != I)
-            Src = DAG.getNode(ISD::SRL, dl, MVT::i32, Src,
-                              DAG.getConstant(SrcBit - I, dl, MVT::i32));
-          Packed = DAG.getNode(ISD::OR, dl, MVT::i32, Packed, Src);
-        }
+        SDValue Packed = packPredicate(N->getOperand(0), dl, DAG);
         Results.push_back(DAG.getZExtOrTrunc(Packed, dl, ResTy));
       }
       break;
