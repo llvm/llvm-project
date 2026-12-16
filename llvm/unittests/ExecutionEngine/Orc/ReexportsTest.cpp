@@ -94,6 +94,14 @@ TEST_F(ReexportsMUTest, UnrequestedAliaseesAreNotMaterialized) {
       << "Re-export Baz for symbol Foo should match FooSym's address";
 
   EXPECT_FALSE(BarMaterialized) << "Bar should not have been materialized";
+
+  // Check that the unrequested re-export (Qux) remains available. A full
+  // lookup is used (rather than lookupFlags) to check that the re-exports
+  // returned to JD2 still resolve against JD.
+  auto QuxResult = ES.lookup(makeJITDylibSearchOrder(&JD2), Qux);
+  ASSERT_THAT_EXPECTED(QuxResult, Succeeded());
+  EXPECT_EQ(QuxResult->getAddress(), BarAddr);
+  EXPECT_TRUE(BarMaterialized) << "Bar should have been materialized";
 }
 
 TEST_F(ReexportsMUTest, ReinstatedAliasesKeepLookupFlags) {
@@ -122,6 +130,242 @@ TEST_F(ReexportsMUTest, ReinstatedAliasesKeepLookupFlags) {
   EXPECT_THAT_ERROR(std::move(ReportedErr), Failed<SymbolsNotFound>());
 }
 
+TEST_F(ReexportsMUTest, NotReadyUntilAliaseeIsReady) {
+  // Test that a ReexportsMaterializationUnit records a dependence on the
+  // aliasee in the source JITDylib, so that an alias does not reach the Ready
+  // state before its aliasee. The source JITDylib is distinct from the target
+  // so that a dependence recorded against the wrong JITDylib is caught.
+  std::unique_ptr<MaterializationResponsibility> FooR;
+  cantFail(JD.define(std::make_unique<SimpleMaterializationUnit>(
+      SymbolFlagsMap({{Foo, FooSym.getFlags()}}),
+      [&](std::unique_ptr<MaterializationResponsibility> R) {
+        FooR = std::move(R);
+      })));
+
+  auto &JD2 = ES.createBareJITDylib("JD2");
+  cantFail(JD2.define(reexports(JD, {{Bar, {Foo, BarSym.getFlags()}}})));
+
+  std::optional<SymbolMap> Result;
+  ES.lookup(
+      LookupKind::Static, makeJITDylibSearchOrder(&JD2), SymbolLookupSet(Bar),
+      SymbolState::Ready,
+      [&](Expected<SymbolMap> LookupResult) {
+        if (LookupResult)
+          Result = std::move(*LookupResult);
+        else
+          ADD_FAILURE() << "Unexpected lookup error: "
+                        << toString(LookupResult.takeError());
+      },
+      NoDependenciesToRegister);
+
+  ASSERT_TRUE(FooR) << "Lookup did not trigger materialization of Foo";
+
+  cantFail(FooR->notifyResolved({{Foo, FooSym}}));
+  EXPECT_FALSE(Result) << "Bar became ready before Foo was emitted";
+
+  cantFail(FooR->notifyEmitted({}));
+  ASSERT_TRUE(Result) << "Bar did not become ready after Foo was emitted";
+  EXPECT_EQ((*Result)[Bar].getAddress(), FooAddr);
+}
+
+TEST_F(ReexportsMUTest, ChainedAliasesNotReadyUntilAliaseeIsReady) {
+  // Test that no alias in a chain of aliases within a JITDylib
+  // (Baz -> Bar -> Foo) reaches the Ready state before the aliasee at the end
+  // of the chain (Foo).
+  std::unique_ptr<MaterializationResponsibility> FooR;
+  cantFail(JD.define(std::make_unique<SimpleMaterializationUnit>(
+      SymbolFlagsMap({{Foo, FooSym.getFlags()}}),
+      [&](std::unique_ptr<MaterializationResponsibility> R) {
+        FooR = std::move(R);
+      })));
+
+  cantFail(JD.define(symbolAliases(
+      {{Baz, {Bar, BazSym.getFlags()}}, {Bar, {Foo, BarSym.getFlags()}}})));
+
+  std::optional<SymbolMap> Result;
+  ES.lookup(
+      LookupKind::Static, makeJITDylibSearchOrder(&JD),
+      SymbolLookupSet({Bar, Baz}), SymbolState::Ready,
+      [&](Expected<SymbolMap> LookupResult) {
+        if (LookupResult)
+          Result = std::move(*LookupResult);
+        else
+          ADD_FAILURE() << "Unexpected lookup error: "
+                        << toString(LookupResult.takeError());
+      },
+      NoDependenciesToRegister);
+
+  ASSERT_TRUE(FooR) << "Lookup did not trigger materialization of Foo";
+
+  cantFail(FooR->notifyResolved({{Foo, FooSym}}));
+  EXPECT_FALSE(Result) << "Bar/Baz became ready before Foo was emitted";
+
+  cantFail(FooR->notifyEmitted({}));
+  ASSERT_TRUE(Result) << "Bar/Baz did not become ready after Foo was emitted";
+  EXPECT_EQ((*Result)[Bar].getAddress(), FooAddr);
+  EXPECT_EQ((*Result)[Baz].getAddress(), FooAddr);
+}
+
+TEST_F(ReexportsMUTest, UsesAliasFlags) {
+  // Test that aliases take their flags from the alias map, rather than from
+  // the aliasee.
+  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
+
+  // FooSym's flags are just Exported, so BarFlags differs from them.
+  JITSymbolFlags BarFlags = JITSymbolFlags::Exported | JITSymbolFlags::Callable;
+
+  auto &JD2 = ES.createBareJITDylib("JD2");
+  cantFail(JD2.define(reexports(JD, {{Bar, {Foo, BarFlags}}})));
+
+  auto Flags = ES.lookupFlags(LookupKind::Static, makeJITDylibSearchOrder(&JD2),
+                              SymbolLookupSet(Bar));
+  ASSERT_THAT_EXPECTED(Flags, Succeeded());
+  EXPECT_EQ((*Flags)[Bar], BarFlags)
+      << "Unexpected flags for unmaterialized Bar";
+
+  auto Result = ES.lookup(makeJITDylibSearchOrder(&JD2), Bar);
+  ASSERT_THAT_EXPECTED(Result, Succeeded());
+  EXPECT_EQ(Result->getAddress(), FooAddr);
+  EXPECT_EQ(Result->getFlags(), BarFlags)
+      << "Unexpected flags for materialized Bar";
+}
+
+TEST_F(ReexportsMUTest, MaterializationSideEffectsOnlyAliases) {
+  // Test that looking up a materialization-side-effects-only alias triggers
+  // materialization of its aliasee, but that the alias itself is not resolved.
+  JITSymbolFlags MSEOFlags =
+      JITSymbolFlags::Exported | JITSymbolFlags::MaterializationSideEffectsOnly;
+
+  bool FooMaterialized = false;
+  cantFail(JD.define(std::make_unique<SimpleMaterializationUnit>(
+      SymbolFlagsMap({{Foo, MSEOFlags}}),
+      [&](std::unique_ptr<MaterializationResponsibility> R) {
+        FooMaterialized = true;
+        cantFail(R->notifyEmitted({}));
+      })));
+
+  auto &JD2 = ES.createBareJITDylib("JD2");
+  cantFail(JD2.define(reexports(JD, {{Bar, {Foo, MSEOFlags}}})));
+
+  auto Result = ES.lookup(
+      makeJITDylibSearchOrder(&JD2),
+      SymbolLookupSet(Bar, SymbolLookupFlags::WeaklyReferencedSymbol));
+  ASSERT_THAT_EXPECTED(Result, Succeeded());
+  EXPECT_TRUE(FooMaterialized) << "Lookup of Bar did not materialize Foo";
+  EXPECT_TRUE(Result->empty()) << "Side-effects-only re-export was resolved";
+}
+
+TEST_F(ReexportsMUTest, MissingAliaseeFailsToMaterialize) {
+  // Test that an alias whose aliasee is not defined in the source JITDylib
+  // fails to materialize, and that the underlying lookup error is reported to
+  // the session.
+  Error ReportedErr = Error::success();
+  ES.setErrorReporter([&](Error Err) {
+    ReportedErr = joinErrors(std::move(ReportedErr), std::move(Err));
+  });
+
+  auto &JD2 = ES.createBareJITDylib("JD2");
+  cantFail(JD2.define(reexports(JD, {{Bar, {Foo, BarSym.getFlags()}}})));
+
+  EXPECT_THAT_EXPECTED(ES.lookup(makeJITDylibSearchOrder(&JD2), Bar),
+                       Failed<FailedToMaterialize>());
+  EXPECT_THAT_ERROR(std::move(ReportedErr), Failed<SymbolsNotFound>());
+}
+
+TEST_F(ReexportsMUTest, MissingSharedAliaseeFailsToMaterialize) {
+  // Test that an aliasee shared by an ordinary alias and a
+  // materialization-side-effects-only alias is still required: if it's
+  // missing, materialization fails. Both assignments of the two roles to Bar
+  // and Baz are tested, so that the result doesn't depend on the order in
+  // which the aliases are processed.
+  Error ReportedErr = Error::success();
+  ES.setErrorReporter([&](Error Err) {
+    ReportedErr = joinErrors(std::move(ReportedErr), std::move(Err));
+  });
+
+  JITSymbolFlags SideEffectsOnlyFlags =
+      JITSymbolFlags::Exported | JITSymbolFlags::MaterializationSideEffectsOnly;
+  JITSymbolFlags OrdinaryFlags = JITSymbolFlags::Exported;
+
+  for (auto [BarFlags, BazFlags] :
+       {std::pair(SideEffectsOnlyFlags, OrdinaryFlags),
+        std::pair(OrdinaryFlags, SideEffectsOnlyFlags)}) {
+    auto &TargetJD = ES.createBareJITDylib(
+        BarFlags.hasMaterializationSideEffectsOnly() ? "JD2" : "JD3");
+    cantFail(TargetJD.define(
+        reexports(JD, {{Bar, {Foo, BarFlags}}, {Baz, {Foo, BazFlags}}})));
+
+    auto lookupFlagsFor = [](JITSymbolFlags Flags) {
+      return Flags.hasMaterializationSideEffectsOnly()
+                 ? SymbolLookupFlags::WeaklyReferencedSymbol
+                 : SymbolLookupFlags::RequiredSymbol;
+    };
+    SymbolLookupSet LookupSet;
+    LookupSet.add(Bar, lookupFlagsFor(BarFlags));
+    LookupSet.add(Baz, lookupFlagsFor(BazFlags));
+    EXPECT_THAT_EXPECTED(
+        ES.lookup(makeJITDylibSearchOrder(&TargetJD), LookupSet),
+        Failed<FailedToMaterialize>())
+        << "In " << TargetJD.getName();
+    EXPECT_THAT_ERROR(std::move(ReportedErr), Failed<SymbolsNotFound>())
+        << "In " << TargetJD.getName();
+  }
+}
+
+TEST_F(ReexportsMUTest, ChainedAliasesRespectLookupFlags) {
+  // Test that an alias chained through a non-exported alias within the same
+  // JITDylib fails to materialize if the unit was created with
+  // MatchExportedSymbolsOnly, just as an alias of any other non-exported
+  // symbol would.
+  Error ReportedErr = Error::success();
+  ES.setErrorReporter([&](Error Err) {
+    ReportedErr = joinErrors(std::move(ReportedErr), std::move(Err));
+  });
+
+  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
+  cantFail(JD.define(symbolAliases(
+      {{Baz, {Bar, BazSym.getFlags()}}, {Bar, {Foo, JITSymbolFlags::None}}},
+      JITDylibLookupFlags::MatchExportedSymbolsOnly)));
+
+  // Look up both aliases (Bar is hidden, so MatchAllSymbols is needed to find
+  // it), so that the whole chain is materialized together.
+  EXPECT_THAT_EXPECTED(ES.lookup({{&JD, JITDylibLookupFlags::MatchAllSymbols}},
+                                 SymbolLookupSet({Bar, Baz})),
+                       Failed<FailedToMaterialize>())
+      << "Alias chained through a hidden alias should not have materialized";
+  EXPECT_THAT_ERROR(std::move(ReportedErr), Failed<SymbolsNotFound>());
+}
+
+TEST_F(ReexportsMUTest, ChainThroughSideEffectsOnlyAliasFails) {
+  // Test that an ordinary alias chained through a
+  // materialization-side-effects-only alias fails to materialize: the
+  // side-effects-only alias has no address for it to resolve to.
+  Error ReportedErr = Error::success();
+  ES.setErrorReporter([&](Error Err) {
+    ReportedErr = joinErrors(std::move(ReportedErr), std::move(Err));
+  });
+
+  JITSymbolFlags SideEffectsOnlyFlags =
+      JITSymbolFlags::Exported | JITSymbolFlags::MaterializationSideEffectsOnly;
+  cantFail(JD.define(std::make_unique<SimpleMaterializationUnit>(
+      SymbolFlagsMap({{Foo, SideEffectsOnlyFlags}}),
+      [](std::unique_ptr<MaterializationResponsibility> R) {
+        cantFail(R->notifyEmitted({}));
+      })));
+  cantFail(JD.define(symbolAliases(
+      {{Bar, {Foo, SideEffectsOnlyFlags}}, {Baz, {Bar, BazSym.getFlags()}}})));
+
+  // Look up both aliases, so that the whole chain is materialized together.
+  SymbolLookupSet LookupSet;
+  LookupSet.add(Bar, SymbolLookupFlags::WeaklyReferencedSymbol);
+  LookupSet.add(Baz);
+  EXPECT_THAT_EXPECTED(ES.lookup(makeJITDylibSearchOrder(&JD), LookupSet),
+                       Failed<FailedToMaterialize>())
+      << "Alias chained through a side-effects-only alias should not have "
+         "materialized";
+  EXPECT_THAT_ERROR(std::move(ReportedErr), Failed<SymbolsNotFound>());
+}
+
 TEST_F(ReexportsHelpersTest, SymbolAliasesRespectLookupFlags) {
   // Test that symbolAliases creates units that match non-exported aliasees by
   // default, and that it honors an explicit MatchExportedSymbolsOnly.
@@ -146,6 +390,56 @@ TEST_F(ReexportsHelpersTest, SymbolAliasesRespectLookupFlags) {
   ASSERT_THAT_EXPECTED(Result, Succeeded());
   EXPECT_EQ(Result->getAddress(), FooAddr)
       << "Alias with default lookup flags did not match hidden symbol";
+}
+
+TEST_F(ReexportsHelpersTest, ReexportsRespectSourceJDLookupFlags) {
+  // Test that reexports creates units that match only exported aliasees by
+  // default, and that it honors an explicit MatchAllSymbols.
+  Error ReportedErr = Error::success();
+  ES.setErrorReporter([&](Error Err) {
+    ReportedErr = joinErrors(std::move(ReportedErr), std::move(Err));
+  });
+
+  cantFail(
+      JD.define(absoluteSymbols({{Foo, {FooAddr, JITSymbolFlags::None}}})));
+
+  auto &JD2 = ES.createBareJITDylib("JD2");
+  cantFail(JD2.define(reexports(JD, {{Bar, {Foo, BarSym.getFlags()}}})));
+  EXPECT_THAT_EXPECTED(ES.lookup(makeJITDylibSearchOrder(&JD2), Bar),
+                       Failed<FailedToMaterialize>())
+      << "Re-export with MatchExportedSymbolsOnly matched hidden symbol";
+  EXPECT_THAT_ERROR(std::move(ReportedErr), Failed<SymbolsNotFound>());
+
+  auto &JD3 = ES.createBareJITDylib("JD3");
+  cantFail(JD3.define(reexports(JD, {{Bar, {Foo, BarSym.getFlags()}}},
+                                JITDylibLookupFlags::MatchAllSymbols)));
+  auto Result = ES.lookup(makeJITDylibSearchOrder(&JD3), Bar);
+  ASSERT_THAT_EXPECTED(Result, Succeeded());
+  EXPECT_EQ(Result->getAddress(), FooAddr)
+      << "Re-export with MatchAllSymbols did not match hidden symbol";
+}
+
+TEST_F(ReexportsHelpersTest, BuildSimpleReexportsAliasMap) {
+  // Test that buildSimpleReexportsAliasMap builds an identity alias map that
+  // preserves the source symbols' flags (including for non-exported symbols).
+  ExecutorSymbolDef HiddenBarSym(BarAddr, JITSymbolFlags::None);
+  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}, {Bar, HiddenBarSym}})));
+
+  auto Aliases = buildSimpleReexportsAliasMap(JD, {Foo, Bar});
+  ASSERT_THAT_EXPECTED(Aliases, Succeeded());
+  EXPECT_EQ(Aliases->size(), 2U);
+  EXPECT_EQ((*Aliases)[Foo].Aliasee, Foo);
+  EXPECT_EQ((*Aliases)[Foo].AliasFlags, FooSym.getFlags());
+  EXPECT_EQ((*Aliases)[Bar].Aliasee, Bar);
+  EXPECT_EQ((*Aliases)[Bar].AliasFlags, HiddenBarSym.getFlags());
+}
+
+TEST_F(ReexportsHelpersTest, BuildSimpleReexportsAliasMapMissingSymbol) {
+  // Test that buildSimpleReexportsAliasMap fails if any requested symbol is
+  // missing from the source JITDylib.
+  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
+  EXPECT_THAT_EXPECTED(buildSimpleReexportsAliasMap(JD, {Foo, Bar}),
+                       Failed<SymbolsNotFound>());
 }
 
 TEST_F(ReexportsGeneratorTest, GeneratesFilteredReexports) {
