@@ -5931,6 +5931,7 @@ add_header_library(
     log_constants.h
   DEPENDS
     libc.hdr.stdint_proxy
+    libc.src.__support.FPUtil.double_double
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
 )
@@ -6090,6 +6091,7 @@ add_header_library(
     .common_constants
     .exp_double_utils
     .exp_utils
+    .log_constants
     .pow_utils
     libc.hdr.errno_macros
     libc.src.__support.CPP.bit
