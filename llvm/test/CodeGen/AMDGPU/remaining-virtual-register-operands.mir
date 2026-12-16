@@ -58,7 +58,7 @@ body:             |
     %2:vreg_512 = COPY %1
     %2.sub8:vreg_512 = COPY %4.sub0
     %5:areg_512 = COPY %2
-    %5:areg_512 = V_MFMA_F32_16X16X1F32_mac_e64 %6, %7, %5, 0, 0, 0, implicit $mode, implicit $exec
+    %5:areg_512 = V_MFMA_F32_16X16X1F32_e64 %6, %7, %5, 0, 0, 0, implicit $mode, implicit $exec
     %8:vgpr_32 = COPY %5.sub3
     $agpr1 = COPY %8
     INLINEASM &"; use $0", sideeffect attdialect, reguse, killed $agpr1

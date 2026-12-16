@@ -15,7 +15,7 @@ body: |
   bb.0:
     %0:vgpr_32 = IMPLICIT_DEF
     %1:vreg_512_align2 = IMPLICIT_DEF
-    %2:vreg_512_align2 = contract V_MFMA_F32_32X32X16_FP8_FP8_vgprcd_e64 %1.sub0_sub1, %1.sub2_sub3, %1, 0, 0, 0, implicit $mode, implicit $exec
+    early-clobber %2:vreg_512_align2 = contract V_MFMA_F32_32X32X16_FP8_FP8_vgprcd_e64 %1.sub0_sub1, %1.sub2_sub3, %1, 0, 0, 0, implicit $mode, implicit $exec
     %3:vreg_128_align2 = DS_READ_B128_gfx9 %0, 0, 0, implicit $exec :: (load (s128), addrspace 3)
     S_ENDPGM 0, implicit %2, implicit %3
 ...
@@ -39,7 +39,7 @@ body: |
   bb.0:
     %0:vgpr_32 = IMPLICIT_DEF
     %1:vreg_512_align2 = IMPLICIT_DEF
-    %2:vreg_512_align2 = contract V_MFMA_F32_32X32X16_FP8_FP8_vgprcd_e64 %1.sub0_sub1, %1.sub2_sub3, %1, 0, 0, 0, implicit $mode, implicit $exec
+    early-clobber %2:vreg_512_align2 = contract V_MFMA_F32_32X32X16_FP8_FP8_vgprcd_e64 %1.sub0_sub1, %1.sub2_sub3, %1, 0, 0, 0, implicit $mode, implicit $exec
     %3:vgpr_32 = V_ADD_U32_e32 4096, %0, implicit $exec
     %4:vreg_128_align2 = DS_READ_B128_gfx9 %3, 0, 0, implicit $exec :: (load (s128), addrspace 3)
     S_ENDPGM 0, implicit %2, implicit %4

@@ -79,7 +79,7 @@ body:             |
   bb.1:
     successors: %bb.2(0x80000000)
 
-    %acc:vreg_512_align2 = V_MFMA_F32_32X32X8F16_vgprcd_e64 %m0, %m0, %init, 0, 0, 0, implicit $mode, implicit $exec
+    early-clobber %acc:vreg_512_align2 = V_MFMA_F32_32X32X8F16_vgprcd_e64 %m0, %m0, %init, 0, 0, 0, implicit $mode, implicit $exec
     %acc.sub0:vreg_512_align2 = V_FMAC_F32_e32 %e0, %e0, %acc.sub0, implicit $mode, implicit $exec
     S_NOP 0, implicit %acc
     S_BRANCH %bb.2
@@ -147,7 +147,7 @@ body:             |
   bb.1:
     successors: %bb.2(0x80000000)
 
-    %acc:vreg_512_align2 = V_MFMA_F32_32X32X8F16_vgprcd_e64 %m0, %m0, %init, 0, 0, 0, implicit $mode, implicit $exec
+    early-clobber %acc:vreg_512_align2 = V_MFMA_F32_32X32X8F16_vgprcd_e64 %m0, %m0, %init, 0, 0, 0, implicit $mode, implicit $exec
     %acc.sub0:vreg_512_align2 = V_FMAC_F32_e32 %e0, %e0, %acc.sub0, implicit $mode, implicit $exec
     S_NOP 0, implicit %acc
     S_BRANCH %bb.2
