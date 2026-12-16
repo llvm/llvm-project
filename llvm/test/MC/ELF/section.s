@@ -341,7 +341,7 @@ bar:
 // Test SHT_LLVM_ODRTAB
 
 .section .odrtab,"e",@llvm_odrtab
-// ASM: .section .odrtab,"e",@llvm_odrtab
+// ASM: .section .odrtab,"0x80000000",@0x6fff4c00
 
 // CHECK:        Section {
 // CHECK:          Name: .odrtab

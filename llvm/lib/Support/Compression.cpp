@@ -18,6 +18,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorHandling.h"
+#include <algorithm>
 #include <limits>
 #include <optional>
 #if LLVM_ENABLE_ZLIB
@@ -195,6 +196,63 @@ Error zlib::decompress(ArrayRef<uint8_t> Input,
   return E;
 }
 
+Error zlib::decompressStrict(ArrayRef<uint8_t> Input,
+                            SmallVectorImpl<uint8_t> &Output,
+                            size_t UncompressedSize) {
+  Output.resize_for_overwrite(UncompressedSize);
+  z_stream Stream{};
+  int Res = ::inflateInit(&Stream);
+  if (Res != Z_OK)
+    return make_error<StringError>(convertZlibCodeToString(Res),
+                                   inconvertibleErrorCode());
+
+  size_t InputPos = 0, OutputPos = 0;
+  uint8_t Scratch;
+  bool UsingScratch = false;
+  do {
+    if (!Stream.avail_in && InputPos != Input.size()) {
+      Stream.avail_in = std::min<size_t>(Input.size() - InputPos,
+                                       std::numeric_limits<uInt>::max());
+      Stream.next_in = const_cast<Bytef *>(Input.data() + InputPos);
+      InputPos += Stream.avail_in;
+    }
+    if (!Stream.avail_out) {
+      UsingScratch = OutputPos == UncompressedSize;
+      if (UsingScratch) {
+        // Consume an empty stream or the trailer after filling Output, but
+        // reject any decompressed byte exceeding the caller's capacity.
+        Stream.next_out = &Scratch;
+        Stream.avail_out = 1;
+      } else {
+        Stream.avail_out = std::min<size_t>(UncompressedSize - OutputPos,
+                                          std::numeric_limits<uInt>::max());
+        Stream.next_out = Output.data() + OutputPos;
+        OutputPos += Stream.avail_out;
+      }
+    }
+    Res = ::inflate(&Stream, Z_NO_FLUSH);
+    if (UsingScratch && !Stream.avail_out) {
+      Res = Z_BUF_ERROR;
+      break;
+    }
+  } while (Res == Z_OK);
+  size_t ActualSize = UsingScratch ? OutputPos : OutputPos - Stream.avail_out;
+  bool TrailingInput = InputPos - Stream.avail_in != Input.size();
+  ::inflateEnd(&Stream);
+  __msan_unpoison(Output.data(), ActualSize);
+  Output.truncate(ActualSize);
+  if (Res == Z_STREAM_END) {
+    if (TrailingInput)
+      return make_error<StringError>("zlib error: trailing compressed input",
+                                     inconvertibleErrorCode());
+    return Error::success();
+  }
+  if (Res == Z_NEED_DICT)
+    Res = Z_DATA_ERROR;
+  return make_error<StringError>(convertZlibCodeToString(Res),
+                                 inconvertibleErrorCode());
+}
+
 #else
 bool zlib::isAvailable() { return false; }
 void zlib::compress(ArrayRef<uint8_t> Input,
@@ -209,6 +267,11 @@ Error zlib::decompress(ArrayRef<uint8_t> Input,
                        SmallVectorImpl<uint8_t> &UncompressedBuffer,
                        size_t UncompressedSize) {
   llvm_unreachable("zlib::decompress is unavailable");
+}
+Error zlib::decompressStrict(ArrayRef<uint8_t> Input,
+                            SmallVectorImpl<uint8_t> &Output,
+                            size_t UncompressedSize) {
+  llvm_unreachable("zlib::decompressStrict is unavailable");
 }
 #endif
 

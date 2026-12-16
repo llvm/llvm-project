@@ -12,6 +12,7 @@
 #include "Symbols.h"
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Compiler.h"
 #include <array>
 #include <mutex>
@@ -24,6 +25,12 @@ class SharedFile;
 struct ArmCmseEntryFunction {
   Symbol *acleSeSym;
   Symbol *sym;
+};
+
+struct OdrDefinition {
+  uint32_t sourceFileId;
+  uint32_t line;
+  const InputFile *objectFile;
 };
 
 // SymbolTable is a bucket of all known symbols, including defined,
@@ -94,6 +101,20 @@ public:
   // output Arm CMSE import library.
   llvm::StringMap<bool> inCMSEOutImpLib;
 
+  using OdrHashBuckets = llvm::SmallDenseMap<
+      unsigned, llvm::SmallVector<OdrDefinition, 1>, 2>;
+  llvm::StringMap<std::array<OdrHashBuckets, 2>> odrTab;
+
+  uint32_t internOdrSourceFile(StringRef name) {
+    auto [it, inserted] =
+        odrSourceFileIds.try_emplace(name, odrSourceFiles.size());
+    if (inserted)
+      odrSourceFiles.push_back(it->getKey());
+    return it->second;
+  }
+
+  StringRef getOdrSourceFile(uint32_t id) const { return odrSourceFiles[id]; }
+
 private:
   SmallVector<Symbol *, 0> findByVersion(SymbolVersion ver);
 
@@ -101,6 +122,10 @@ private:
   bool assignExactVersion(SymbolVersion ver, uint16_t versionId);
 
   Ctx &ctx;
+
+  // StringMap owns the filenames; references remain stable when it rehashes.
+  llvm::StringMap<uint32_t> odrSourceFileIds;
+  SmallVector<StringRef, 0> odrSourceFiles;
 
   // Shard by the high bits of the hash so that lookups can run in parallel.
   struct Shard {

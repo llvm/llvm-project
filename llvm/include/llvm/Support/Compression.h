@@ -52,6 +52,11 @@ LLVM_ABI Error decompress(ArrayRef<uint8_t> Input,
                           SmallVectorImpl<uint8_t> &Output,
                           size_t UncompressedSize);
 
+/// Decode exactly one complete zlib stream, rejecting trailing input.
+LLVM_ABI Error decompressStrict(ArrayRef<uint8_t> Input,
+                                SmallVectorImpl<uint8_t> &Output,
+                                size_t UncompressedSize);
+
 } // End of namespace zlib
 
 namespace zstd {
