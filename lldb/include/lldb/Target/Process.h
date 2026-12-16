@@ -2067,6 +2067,23 @@ public:
   llvm::Expected<AddressSpaceInfo>
   GetAddressSpaceInfo(lldb::addr_space_t address_space_id);
 
+  /// Map target pointer \p pointer in \p address_space to the load address
+  /// used to access its pointee. If the process has no address spaces or
+  /// defines a flat aperture for \p address_space, the result is in the
+  /// default address space; otherwise \p pointer is returned unchanged in
+  /// \p address_space.
+  llvm::Expected<ProcessAddress> PointerToLoadAddress(
+      lldb::addr_t pointer,
+      lldb::addr_space_t address_space = LLDB_DEFAULT_ADDRESS_SPACE_ID);
+
+  /// Map load address \p address back to a target pointer in \p address_space
+  /// (the inverse of PointerToLoadAddress). If \p address_space defines a flat
+  /// aperture, \p address must lie at an aligned offset within it; otherwise
+  /// \p address is returned unchanged in \p address_space.
+  llvm::Expected<ProcessAddress> LoadAddressToPointer(
+      lldb::addr_t address,
+      lldb::addr_space_t address_space = LLDB_DEFAULT_ADDRESS_SPACE_ID);
+
   /// Get the number of watchpoints supported by this target.
   ///
   /// We may be able to determine the number of watchpoints available
@@ -2138,8 +2155,9 @@ public:
   ///
   /// \return
   ///     Returns true if it was able to determine the attributes of the
-  ///     memory region.  False if not.
-  virtual bool GetLoadAddressPermissions(lldb::addr_t load_addr,
+  ///     memory region.  False if not, which is always the case outside the
+  ///     default address space.
+  virtual bool GetLoadAddressPermissions(const ProcessAddress &load_addr,
                                          uint32_t &permissions);
 
   /// Determines whether executing JIT-compiled code in this process is

@@ -247,7 +247,7 @@ template <> struct FoldingSetTrait<RetEffect> {
 
 template <> struct DenseMapInfo<ObjCSummaryKey> {
   static unsigned getHashValue(const ObjCSummaryKey &V) {
-    typedef std::pair<IdentifierInfo*, Selector> PairTy;
+    using PairTy = std::pair<IdentifierInfo *, Selector>;
     return DenseMapInfo<PairTy>::getHashValue(PairTy(V.getIdentifier(),
                                                      V.getSelector()));
   }
@@ -267,7 +267,7 @@ namespace ento {
 
 /// ArgEffects summarizes the effects of a function/method call on all of
 /// its arguments.
-typedef llvm::ImmutableMap<unsigned, ArgEffect> ArgEffects;
+using ArgEffects = llvm::ImmutableMap<unsigned, ArgEffect>;
 
 /// Summary for a function with respect to ownership changes.
 class RetainSummary {
@@ -378,7 +378,7 @@ private:
 };
 
 class ObjCSummaryCache {
-  typedef llvm::DenseMap<ObjCSummaryKey, const RetainSummary *> MapTy;
+  using MapTy = llvm::DenseMap<ObjCSummaryKey, const RetainSummary *>;
   MapTy M;
 public:
   ObjCSummaryCache() {}
@@ -438,12 +438,12 @@ public:
 class RetainSummaryTemplate;
 
 class RetainSummaryManager {
-  typedef llvm::DenseMap<const FunctionDecl*, const RetainSummary *>
-          FuncSummariesTy;
+  using FuncSummariesTy =
+      llvm::DenseMap<const FunctionDecl *, const RetainSummary *>;
 
-  typedef ObjCSummaryCache ObjCMethodSummariesTy;
+  using ObjCMethodSummariesTy = ObjCSummaryCache;
 
-  typedef llvm::FoldingSetNodeWrapper<RetainSummary> CachedSummaryNode;
+  using CachedSummaryNode = llvm::FoldingSetNodeWrapper<RetainSummary>;
 
   /// Ctx - The ASTContext object for the analyzed ASTs.
   ASTContext &Ctx;

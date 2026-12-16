@@ -3216,6 +3216,39 @@ public:
   /// Determine if two types are similar, ignoring only CVR qualifiers.
   bool hasCvrSimilarType(QualType T1, QualType T2);
 
+  /// Perform a single iteration of the loop for checking if a qualification
+  /// conversion is valid.
+  ///
+  /// Specifically, check whether any change between the qualifiers of
+  /// \p FromType and \p ToType is permissible, given knowledge about
+  /// whether every outer layer is const-qualified.
+  bool isQualificationConversionStep(QualType FromType, QualType ToType,
+                                     bool CStyle, bool IsTopLevel,
+                                     bool &PreviousToQualsIncludeConst,
+                                     bool &ObjCLifetimeConversion) const;
+
+  /// Determines whether the conversion from
+  /// an rvalue of type FromType to ToType is a qualification conversion
+  /// (C++ 4.4).
+  ///
+  /// \param ObjCLifetimeConversion Output parameter that will be set to
+  /// indicate when the qualification conversion involves a change in the
+  /// Objective-C object lifetime.
+  bool isQualificationConversion(QualType FromType, QualType ToType,
+                                 bool CStyle, bool &ObjCLifetimeConversion);
+
+  /// Determine whether the conversion from FromType to ToType is a valid
+  /// conversion of ExtInfo/ExtProtoInfo on the nested function type.
+  /// More precisely, this method checks whether FromType can be transformed
+  /// into an exact match for ToType, by transforming its extended function
+  /// type information in legal manner (e.g. by strictly stripping "noreturn"
+  /// or "noexcept", or by stripping "noescape" for arguments).
+  bool isFunctionConversion(QualType FromType, QualType ToType);
+
+  /// Determine whether a handler of type \p HandlerType matches an exception
+  /// object of type \p ExceptionType (C++ [except.handle]p3).
+  bool handlerCanCatch(QualType HandlerType, QualType ExceptionType);
+
   /// Retrieves the default calling convention for the current context.
   ///
   /// The context's default calling convention may differ from the current
@@ -3461,11 +3494,29 @@ public:
   bool propertyTypesAreCompatible(QualType, QualType);
   bool typesAreBlockPointerCompatible(QualType, QualType);
 
-  bool isObjCIdType(QualType T) const { return T == getObjCIdType(); }
+  /// Returns true if \p T is spelled with the predefined `id` typedef or with
+  /// a typedef that redefines it, e.g., `typedef struct objc_object *id;` in
+  /// objc/objc.h. Qualified types and other sugar, including typedefs of
+  /// `id`, do not match.
+  bool isObjCIdTypedef(QualType T) const {
+    return isObjCBuiltinTypedef(T, getObjCIdType());
+  }
 
-  bool isObjCClassType(QualType T) const { return T == getObjCClassType(); }
+  /// Returns true if \p T is spelled with the predefined `Class` typedef or
+  /// with a typedef that redefines it, e.g.,
+  /// `typedef struct objc_class *Class;` in objc/objc.h. Qualified types and
+  /// other sugar, including typedefs of `Class`, do not match.
+  bool isObjCClassTypedef(QualType T) const {
+    return isObjCBuiltinTypedef(T, getObjCClassType());
+  }
 
-  bool isObjCSelType(QualType T) const { return T == getObjCSelType(); }
+  /// Returns true if \p T is spelled with the predefined `SEL` typedef or
+  /// with a typedef that redefines it, e.g.,
+  /// `typedef struct objc_selector *SEL;` in objc/objc.h. Qualified types and
+  /// other sugar, including typedefs of `SEL`, do not match.
+  bool isObjCSelTypedef(QualType T) const {
+    return isObjCBuiltinTypedef(T, getObjCSelType());
+  }
 
   bool ObjCQualifiedIdTypesAreCompatible(const ObjCObjectPointerType *LHS,
                                          const ObjCObjectPointerType *RHS,
@@ -3872,6 +3923,11 @@ public:
 
 private:
   void InitBuiltinType(CanQualType &R, BuiltinType::Kind K);
+
+  /// Returns true if \p T is an unqualified TypedefType whose decl is either
+  /// the decl of the predefined typedef \p BuiltinTy or a typedef that
+  /// redefines it.
+  bool isObjCBuiltinTypedef(QualType T, QualType BuiltinTy) const;
 
   class ObjCEncOptions {
     unsigned Bits;

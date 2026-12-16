@@ -63,13 +63,13 @@ LLVMInitializePowerPCTarget() {
   initializePPCCTRLoopsVerifyPass(PR);
 #endif
   initializePPCLoopInstrFormPrepPass(PR);
-  initializePPCTOCRegDepsPass(PR);
-  initializePPCEarlyReturnPass(PR);
+  initializePPCTOCRegDepsLegacyPass(PR);
+  initializePPCEarlyReturnLegacyPass(PR);
   initializePPCVSXWACCCopyPass(PR);
   initializePPCVSXFMAMutatePass(PR);
   initializePPCVSXSwapRemovalPass(PR);
   initializePPCReduceCRLogicalsPass(PR);
-  initializePPCBSelPass(PR);
+  initializePPCBranchSelectorLegacyPass(PR);
   initializePPCBranchCoalescingPass(PR);
   initializePPCBoolRetToIntPass(PR);
   initializePPCPreEmitPeepholePass(PR);
@@ -475,7 +475,7 @@ void PPCPassConfig::addPreRegAlloc() {
   if (getPPCTargetMachine().isPositionIndependent())
     addPass(createPPCTLSDynamicCallPass());
   if (CLOpts.extra_toc_reg_deps)
-    addPass(createPPCTOCRegDepsPass());
+    addPass(createPPCTOCRegDepsLegacyPass());
 }
 
 void PPCPassConfig::addPreSched2() {
@@ -487,7 +487,7 @@ void PPCPassConfig::addPreEmitPass() {
   addPass(createPPCPreEmitPeepholePass());
 
   if (getOptLevel() != CodeGenOptLevel::None)
-    addPass(createPPCEarlyReturnPass());
+    addPass(createPPCEarlyReturnLegacyPass());
 }
 
 void PPCPassConfig::addPreEmitPass2() {
@@ -496,7 +496,7 @@ void PPCPassConfig::addPreEmitPass2() {
   // progress in the LL/SC block.
   addPass(createPPCExpandAtomicPseudoLegacyPass());
   // Must run branch selection immediately preceding the asm printer.
-  addPass(createPPCBranchSelectionPass());
+  addPass(createPPCBranchSelectorLegacyPass());
 }
 
 TargetTransformInfo

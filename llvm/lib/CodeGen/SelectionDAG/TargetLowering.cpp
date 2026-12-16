@@ -3588,7 +3588,7 @@ bool TargetLowering::SimplifyDemandedVectorElts(
   // Not demanding any elements from Op.
   if (DemandedElts == 0) {
     KnownUndef.setAllBits();
-    return TLO.CombineTo(Op, TLO.DAG.getUNDEF(VT));
+    return TLO.CombineTo(Op, TLO.DAG.getPOISON(VT));
   }
 
   // Limit search depth.
@@ -3614,12 +3614,14 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     EVT ShrunkVT = VT.changeVectorElementCount(
         *TLO.DAG.getContext(),
         ElementCount::getFixed(ShrunkSize / EltSizeInBits));
+    if (!isOperationLegalOrCustom(Opcode, ShrunkVT))
+      return false;
     Op0 = TLO.DAG.getExtractSubvector(DL, ShrunkVT, Op0, 0);
     Op1 = TLO.DAG.getExtractSubvector(DL, ShrunkVT, Op1, 0);
     SDValue NewOp =
         TLO.DAG.getNode(Opcode, DL, ShrunkVT, Op0, Op1, Op->getFlags());
     return TLO.CombineTo(
-        Op, TLO.DAG.getInsertSubvector(DL, TLO.DAG.getUNDEF(VT), NewOp, 0));
+        Op, TLO.DAG.getInsertSubvector(DL, TLO.DAG.getPOISON(VT), NewOp, 0));
   };
 
   // Helper for demanding the specified elements and all the bits of both binary
@@ -3760,9 +3762,26 @@ bool TargetLowering::SimplifyDemandedVectorElts(
   }
   case ISD::FREEZE: {
     SDValue N0 = Op.getOperand(0);
+
+    APInt SrcUndef, SrcZero;
+    if (SimplifyDemandedVectorElts(N0, DemandedElts, SrcUndef, SrcZero, TLO,
+                                   Depth + 1))
+      return true;
+
     if (TLO.DAG.isGuaranteedNotToBeUndefOrPoison(
             N0, DemandedElts, UndefPoisonKind::UndefOrPoison, Depth + 1))
       return TLO.CombineTo(Op, N0);
+
+    if (!N0.isUndef() && DemandedElts.isSubsetOf(SrcUndef | SrcZero)) {
+      if (!DemandedElts.intersects(SrcZero))
+        return TLO.CombineTo(Op, TLO.DAG.getFreeze(TLO.DAG.getPOISON(VT)));
+
+      if (VT.isInteger())
+        return TLO.CombineTo(Op, TLO.DAG.getConstant(0, DL, VT));
+
+      if (!TLO.LegalTypes() || isTypeLegal(VT.getScalarType()))
+        return TLO.CombineTo(Op, TLO.DAG.getConstantFP(0.0, DL, VT));
+    }
 
     // TODO: Replace this with the general fold from DAGCombiner::visitFREEZE
     // freeze(op(x, ...)) -> op(freeze(x), ...).
@@ -3784,16 +3803,17 @@ bool TargetLowering::SimplifyDemandedVectorElts(
     break;
   }
   case ISD::BUILD_VECTOR: {
-    // Check all elements and simplify any unused elements with UNDEF.
+    // Check all elements and simplify any unused elements with POISON.
     if (!DemandedElts.isAllOnes()) {
       // Don't simplify BROADCASTS.
       if (llvm::any_of(Op->op_values(),
                        [&](SDValue Elt) { return Op.getOperand(0) != Elt; })) {
         SmallVector<SDValue, 32> Ops(Op->ops());
         bool Updated = false;
+        // TODO: Check isPoison instead to also replace UNDEF with POISON.
         for (unsigned i = 0; i != NumElts; ++i) {
           if (!DemandedElts[i] && !Ops[i].isUndef()) {
-            Ops[i] = TLO.DAG.getUNDEF(Ops[0].getValueType());
+            Ops[i] = TLO.DAG.getPOISON(Ops[0].getValueType());
             KnownUndef.setBit(i);
             Updated = true;
           }
@@ -3868,10 +3888,11 @@ bool TargetLowering::SimplifyDemandedVectorElts(
                                    Depth + 1))
       return true;
 
-    // If none of the src operand elements are demanded, replace it with undef.
+    // If none of the src operand elements are demanded, replace it with POISON.
+    // TODO: Check isPoison instead to also replace UNDEF with POISON.
     if (!DemandedSrcElts && !Src.isUndef())
       return TLO.CombineTo(Op, TLO.DAG.getNode(ISD::INSERT_SUBVECTOR, DL, VT,
-                                               TLO.DAG.getUNDEF(VT), Sub,
+                                               TLO.DAG.getPOISON(VT), Sub,
                                                Op.getOperand(2)));
 
     if (SimplifyDemandedVectorElts(Src, DemandedSrcElts, KnownUndef, KnownZero,
@@ -4005,14 +4026,15 @@ bool TargetLowering::SimplifyDemandedVectorElts(
         DemandedRHS.setBit(M - NumElts);
     }
 
-    // If either side isn't demanded, replace it by UNDEF. We handle this
+    // If either side isn't demanded, replace it by POISON. We handle this
     // explicitly here to also simplify in case of multiple uses (on the
     // contrary to the SimplifyDemandedVectorElts calls below).
+    // TODO: Check isPoison instead to also replace UNDEF with POISON.
     bool FoldLHS = !DemandedLHS && !LHS.isUndef();
     bool FoldRHS = !DemandedRHS && !RHS.isUndef();
     if (FoldLHS || FoldRHS) {
-      LHS = FoldLHS ? TLO.DAG.getUNDEF(LHS.getValueType()) : LHS;
-      RHS = FoldRHS ? TLO.DAG.getUNDEF(RHS.getValueType()) : RHS;
+      LHS = FoldLHS ? TLO.DAG.getPOISON(LHS.getValueType()) : LHS;
+      RHS = FoldRHS ? TLO.DAG.getPOISON(RHS.getValueType()) : RHS;
       SDValue NewOp =
           TLO.DAG.getVectorShuffle(VT, SDLoc(Op), LHS, RHS, ShuffleMask);
       return TLO.CombineTo(Op, NewOp);
@@ -14044,6 +14066,21 @@ SDValue TargetLowering::expandRoundInexactToOdd(EVT ResultVT, SDValue Op,
   return DAG.getNode(ISD::BITCAST, dl, ResultVT, Op);
 }
 
+SDValue TargetLowering::expandXRINT(SDNode *Node, SelectionDAG &DAG) const {
+  SDValue Arg = Node->getOperand(0);
+  EVT ArgVT = Arg.getValueType();
+  EVT ResVT = Node->getValueType(0);
+  if (ResVT.isVector() && (!isOperationLegalOrCustom(ISD::FRINT, ArgVT) ||
+                           !isOperationLegalOrCustom(ISD::FP_TO_SINT, ResVT)))
+    return SDValue();
+
+  SDLoc DL(Node);
+  SDValue RoundNode = DAG.getNode(ISD::FRINT, DL, ArgVT, Arg);
+  SDValue ConvertNode = DAG.getNode(ISD::FP_TO_SINT, DL, ResVT, RoundNode);
+  // Non-deterministic results are equivalent to freeze poison.
+  return DAG.getFreeze(ConvertNode);
+}
+
 SDValue TargetLowering::expandFP_ROUND(SDNode *Node, SelectionDAG &DAG) const {
   assert(Node->getOpcode() == ISD::FP_ROUND && "Unexpected opcode!");
   SDValue Op = Node->getOperand(0);
@@ -15100,7 +15137,7 @@ SDValue TargetLowering::scalarizeExtractedVectorLoad(EVT ResultVT,
     // extending load instead.
     ISD::LoadExtType ExtType =
         isLoadLegal(ResultVT, VecEltVT, Alignment,
-                    OriginalLoad->getAddressSpace(), ISD::ZEXTLOAD, false)
+                    OriginalLoad->getAddressSpace(), ISD::ZEXTLOAD)
             ? ISD::ZEXTLOAD
             : ISD::EXTLOAD;
     Load = DAG.getExtLoad(ExtType, DL, ResultVT, OriginalLoad->getChain(),

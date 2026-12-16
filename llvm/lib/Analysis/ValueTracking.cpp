@@ -21,7 +21,6 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Analysis/AliasAnalysis.h"
-#include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/DomConditionCache.h"
@@ -762,7 +761,7 @@ static bool hasNoFreeInRange(BasicBlock::const_iterator Begin,
                              BasicBlock::const_iterator End,
                              unsigned &NumChecked) {
   for (const Instruction &I : make_range(Begin, End)) {
-    if (NumChecked++ > MaxInstrsToCheckForFree)
+    if (++NumChecked > MaxInstrsToCheckForFree)
       return false;
     if (auto *CB = dyn_cast<CallBase>(&I)) {
       if (!CB->hasFnAttr(Attribute::NoFree))
@@ -6754,10 +6753,9 @@ static bool isGuaranteedNotToBeUndefOrPoison(
       Dominator = Dominator->getIDom();
     }
 
-  if (AC && getKnowledgeValidInContext(V, {Attribute::NoUndef}, *AC, CtxI, DT))
-    return true;
-
-  return false;
+  return AC && AC->validAssumeBundlesOfKind(
+                   BundleAttr::NoUndef, V,
+                   [&](OperandBundleUse) { return true; }, CtxI, DT);
 }
 
 bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,
@@ -6766,6 +6764,12 @@ bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,
                                             unsigned Depth) {
   return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth,
                                             UndefPoisonKind::UndefOrPoison);
+}
+
+bool llvm::isGuaranteedNotToBeUndefOrPoison(
+    const Value *V, UndefPoisonKind Kind, AssumptionCache *AC,
+    const Instruction *CtxI, const DominatorTree *DT, unsigned Depth) {
+  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth, Kind);
 }
 
 bool llvm::isGuaranteedNotToBePoison(const Value *V, AssumptionCache *AC,

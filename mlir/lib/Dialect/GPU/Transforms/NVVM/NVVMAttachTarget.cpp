@@ -20,10 +20,8 @@
 #include "mlir/Pass/Pass.h"
 #include "llvm/Support/Regex.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_GPUNVVMATTACHTARGET
 #include "mlir/Dialect/GPU/Transforms/NVVM/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::NVVM;

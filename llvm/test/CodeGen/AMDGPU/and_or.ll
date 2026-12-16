@@ -28,6 +28,7 @@ define amdgpu_ps float @and_or(i32 %a, i32 %b, i32 %c) {
 ; GFX11-LABEL: and_or:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_and_or_b32 v0, v0, v1, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = and i32 %a, %b
   %result = or i32 %x, %c
@@ -57,6 +58,7 @@ define amdgpu_ps float @and_or_vgpr_b(i32 inreg %a, i32 %b, i32 inreg %c) {
 ; GFX11-LABEL: and_or_vgpr_b:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_and_or_b32 v0, s0, v0, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = and i32 %a, %b
   %result = or i32 %x, %c
@@ -84,6 +86,7 @@ define amdgpu_ps float @and_or_vgpr_ab(i32 %a, i32 %b, i32 inreg %c) {
 ; GFX11-LABEL: and_or_vgpr_ab:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_and_or_b32 v0, v0, v1, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = and i32 %a, %b
   %result = or i32 %x, %c
@@ -111,6 +114,7 @@ define amdgpu_ps float @and_or_vgpr_const(i32 %a, i32 %b) {
 ; GFX11-LABEL: and_or_vgpr_const:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_and_or_b32 v0, v0, 4, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = and i32 4, %a
   %result = or i32 %x, %b
@@ -139,6 +143,7 @@ define amdgpu_ps float @and_or_vgpr_const_inline_const(i32 %a) {
 ; GFX11-LABEL: and_or_vgpr_const_inline_const:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_and_or_b32 v0, v0, 20, 0x808
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = and i32 20, %a
   %result = or i32 %x, 2056
@@ -166,6 +171,7 @@ define amdgpu_ps float @and_or_vgpr_inline_const_x2(i32 %a) {
 ; GFX11-LABEL: and_or_vgpr_inline_const_x2:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_and_or_b32 v0, v0, 4, 1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %x = and i32 4, %a
   %result = or i32 %x, 1

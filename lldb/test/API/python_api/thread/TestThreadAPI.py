@@ -30,8 +30,6 @@ class ThreadAPITestCase(TestBase):
         self.setTearDownCleanup(dictionary=d)
         self.run_to_address(self.exe_name)
 
-    @skipIfAsan  # The output looks different under ASAN.
-    @expectedFailureAll(oslist=["linux"], archs=["arm$"], bugnumber="llvm.org/pr45892")
     @expectedFailureAll(oslist=["windows"])
     def test_step_out_of_sin_into_function_b(self):
         """Test Python SBThread.StepOut() API to step out of a sin call where the call site is at function b()."""
