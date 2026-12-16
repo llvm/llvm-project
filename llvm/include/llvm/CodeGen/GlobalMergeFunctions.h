@@ -28,6 +28,7 @@
 #include "llvm/CGData/StableFunctionMap.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/StructuralHash.h"
 #include "llvm/Pass.h"
 
 enum class HashFunctionMode {
@@ -67,13 +68,14 @@ public:
   LLVM_ABI bool run(Module &M);
 
   /// Analyze module to create stable function into LocalFunctionMap.
-  LLVM_ABI void analyze(Module &M);
+  LLVM_ABI void analyze(Module &M, StructuralTypeHashCache &TypeCache);
 
   /// Emit LocalFunctionMap into __llvm_merge section.
   LLVM_ABI void emitFunctionMap(Module &M);
 
   /// Merge functions in the module using the given function map.
-  LLVM_ABI bool merge(Module &M, const StableFunctionMap *FunctionMap);
+  LLVM_ABI bool merge(Module &M, const StableFunctionMap *FunctionMap,
+                      StructuralTypeHashCache &TypeCache);
 };
 
 /// Global function merging pass for new pass manager.

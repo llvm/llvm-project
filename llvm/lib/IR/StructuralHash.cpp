@@ -54,16 +54,25 @@ class StructuralHashImpl {
   /// Assign a unique ID to each Value in the order they are first seen.
   DenseMap<const Value *, int> ValueToId;
 
-  DenseMap<Type *, stable_hash> HashedTypeCache;
+  StructuralTypeHashCache LocalTypeCache;
+  StructuralTypeHashCache *ExternalTypeCache;
+
+  StructuralTypeHashCache &getTypeCache() {
+    if (ExternalTypeCache)
+      return *ExternalTypeCache;
+    return LocalTypeCache;
+  }
 
   stable_hash hashType(Type *ValueType) {
+    auto &TypeCache = getTypeCache();
+    auto [It, WasInserted] = TypeCache.try_emplace(ValueType);
+    if (!WasInserted)
+      return It->second;
+
     SmallVector<stable_hash> Hashes;
     Hashes.emplace_back(ValueType->getTypeID());
     // A provisional hash terminates cycles in unfinished type graphs.
-    auto [It, WasInserted] =
-        HashedTypeCache.try_emplace(ValueType, stable_hash_combine(Hashes));
-    if (!WasInserted)
-      return It->second;
+    It->second = stable_hash_combine(Hashes);
 
     if (auto *Ty = dyn_cast<IntegerType>(ValueType)) {
       Hashes.emplace_back(Ty->getBitWidth());
@@ -92,16 +101,18 @@ class StructuralHashImpl {
         Hashes.emplace_back(hashType(ParamType));
     }
     stable_hash Result = stable_hash_combine(Hashes);
-    HashedTypeCache[ValueType] = Result;
+    TypeCache[ValueType] = Result;
     return Result;
   }
 
 public:
   StructuralHashImpl() = delete;
   explicit StructuralHashImpl(bool DetailedHash,
+                              StructuralTypeHashCache *TypeCache,
                               IgnoreOperandFunc IgnoreOp = nullptr,
                               bool SourceQualifyLocalGlobals = false)
-      : DetailedHash(DetailedHash), IgnoreOp(IgnoreOp),
+      : DetailedHash(DetailedHash), ExternalTypeCache(TypeCache),
+        IgnoreOp(IgnoreOp),
         SourceQualifyLocalGlobals(SourceQualifyLocalGlobals) {
     if (IgnoreOp) {
       IndexInstruction = std::make_unique<IndexInstrMap>();
@@ -387,30 +398,32 @@ public:
 
 } // namespace
 
-stable_hash llvm::StructuralHash(const Function &F, bool DetailedHash) {
-  StructuralHashImpl H(DetailedHash);
+stable_hash llvm::StructuralHash(const Function &F, bool DetailedHash,
+                                 StructuralTypeHashCache *TypeCache) {
+  StructuralHashImpl H(DetailedHash, TypeCache);
   H.update(F);
   return H.getHash();
 }
 
 stable_hash llvm::StructuralHash(const GlobalVariable &GVar,
-                                 bool SourceQualifyLocalGlobals) {
-  StructuralHashImpl H(/*DetailedHash=*/false, /*IgnoreOp=*/nullptr,
+                                 bool SourceQualifyLocalGlobals,
+                                 StructuralTypeHashCache *TypeCache) {
+  StructuralHashImpl H(/*DetailedHash=*/false, TypeCache, /*IgnoreOp=*/nullptr,
                        SourceQualifyLocalGlobals);
   return H.hashGlobalVariable(GVar);
 }
 
-stable_hash llvm::StructuralHash(const Module &M, bool DetailedHash) {
-  StructuralHashImpl H(DetailedHash);
+stable_hash llvm::StructuralHash(const Module &M, bool DetailedHash,
+                                 StructuralTypeHashCache *TypeCache) {
+  StructuralHashImpl H(DetailedHash, TypeCache);
   H.update(M);
   return H.getHash();
 }
 
-FunctionHashInfo
-llvm::StructuralHashWithDifferences(const Function &F,
-                                    IgnoreOperandFunc IgnoreOp,
-                                    bool SourceQualifyLocalGlobals) {
-  StructuralHashImpl H(/*DetailedHash=*/true, IgnoreOp,
+FunctionHashInfo llvm::StructuralHashWithDifferences(
+    const Function &F, IgnoreOperandFunc IgnoreOp,
+    bool SourceQualifyLocalGlobals, StructuralTypeHashCache *TypeCache) {
+  StructuralHashImpl H(/*DetailedHash=*/true, TypeCache, IgnoreOp,
                        SourceQualifyLocalGlobals);
   H.update(F);
   return FunctionHashInfo(H.getHash(), H.getIndexInstrMap(),
