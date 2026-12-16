@@ -960,7 +960,7 @@ template <class ELFT> bool elf::isMipsPIC(const Defined *sym) {
   if (!sym->section)
     return false;
 
-  InputFile *file = cast<InputSectionBase>(sym->section)->file;
+  InputFile *file = sym->section->file;
   if (!file || file->isInternal())
     return false;
 

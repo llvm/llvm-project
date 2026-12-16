@@ -245,7 +245,7 @@ static SmallPtrSet<SharedSymbol *, 4> getSymbolsAt(Ctx &ctx, SharedSymbol &ss) {
 // in .bss and in the case of a canonical plt entry it is in .plt. This function
 // replaces the existing symbol with a Defined pointing to the appropriate
 // location.
-static void replaceWithDefined(Ctx &ctx, Symbol &sym, SectionBase &sec,
+static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSectionBase &sec,
                                uint64_t value, uint64_t size) {
   uint16_t versionId = sym.versionId;
   Defined(sym.file, StringRef(), sym.binding, sym.stOther, sym.type, value,
@@ -1192,7 +1192,7 @@ void elf::scanRelocations(Ctx &ctx) {
       numWorkers, ctx.objectFiles.size() + 1, [&](size_t shard, size_t i) {
         if (i != 0) {
           for (InputSectionBase *s : ctx.objectFiles[i - 1]->getSections())
-            if (s && s->kind() == SectionBase::Regular && s->isLive() &&
+            if (s && s->kind() == InputSectionBase::Regular && s->isLive() &&
                 (s->flags & SHF_ALLOC) &&
                 !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
               ctx.target->scanSection(*s, shard);
@@ -1751,7 +1751,6 @@ ThunkSection *ThunkCreator::addThunkSection(OutputSection *os,
                                             InputSectionDescription *isd,
                                             uint64_t off, bool isPrefix) {
   auto *ts = make<ThunkSection>(ctx, os, off);
-  ts->partition = os->partition;
   if ((ctx.arg.fixCortexA53Errata843419 || ctx.arg.fixCortexA8) &&
       !isd->sections.empty() && !isPrefix) {
     // The errata fixes are sensitive to addresses modulo 4 KiB. When we add
@@ -1799,7 +1798,7 @@ static bool isThunkSectionCompatible(InputSection *source, Thunk &thunk) {
   if (thunk.getTargetInputSection())
     return true;
 
-  SectionBase *target = thunk.getThunkTargetSym()->section;
+  InputSectionBase *target = thunk.getThunkTargetSym()->section;
   OutputSection *sourceOS = source->getOutputSection();
   OutputSection *targetOS = target->getOutputSection();
   assert(sourceOS && targetOS);

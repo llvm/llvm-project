@@ -58,14 +58,13 @@ InputSectionBase::InputSectionBase(InputFile *file, StringRef name,
                                    uint32_t info, uint32_t addralign,
                                    uint32_t entsize, ArrayRef<uint8_t> data,
                                    Kind sectionKind)
-    : SectionBase(sectionKind, file, name, type, flags, link, info, addralign,
-                  entsize),
-      bss(0), keepUnique(0), nopFiller(0), implicitAddends(0),
-      content_(data.data()), size(data.size()) {
+    : file(file), name(name), flags(flags), type(type), link(link), info(info),
+      entsize(entsize), sectionKind(sectionKind), bss(0), keepUnique(0),
+      nopFiller(0), implicitAddends(0), content_(data.data()),
+      size(data.size()) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
-  if ((sectionKind == SectionBase::Merge ||
-       sectionKind == SectionBase::EHFrame) &&
+  if ((sectionKind == Merge || sectionKind == EHFrame) &&
       content().size() > UINT32_MAX)
     ErrAlways(getCtx()) << this << ": section too large";
 
@@ -224,17 +223,13 @@ template <class ELFT> RelsOrRelas<ELFT> InputSectionBase::relsOrRelas() const {
   return ret;
 }
 
-Ctx &SectionBase::getCtx() const { return file->ctx; }
+Ctx &InputSectionBase::getCtx() const { return file->ctx; }
 
-uint64_t SectionBase::getOffset(uint64_t offset) const {
+uint64_t InputSectionBase::getOffset(uint64_t offset) const {
   switch (kind()) {
-  case Output: {
-    auto *os = cast<OutputSection>(this);
-    // For output sections we treat offset -1 as the end of the section.
-    return offset == uint64_t(-1) ? os->size : offset;
-  }
-  case Class:
-    llvm_unreachable("section classes do not have offsets");
+  case Anchor:
+    // Offset -1 is the end of the output section.
+    return offset == uint64_t(-1) ? parent->size : offset;
   case Regular:
   case Synthetic:
   case Spill:
@@ -248,41 +243,37 @@ uint64_t SectionBase::getOffset(uint64_t offset) const {
     // discarded due to GC/ICF. We should compute the output section offset.
     const EhInputSection *es = cast<EhInputSection>(this);
     if (!es->content().empty())
-      if (InputSection *isec = es->getParent())
+      if (InputSection *isec = getCtx().in.ehFrame.get())
         return isec->outSecOff + es->getParentOffset(offset);
     return offset;
   }
   case Merge:
     const MergeInputSection *ms = cast<MergeInputSection>(this);
-    if (InputSection *isec = ms->getParent())
+    if (InputSection *isec = ms->mergedSec)
       return isec->outSecOff + ms->getParentOffset(offset);
     return ms->getParentOffset(offset);
   }
   llvm_unreachable("invalid section kind");
 }
 
-uint64_t SectionBase::getVA(uint64_t offset) const {
+uint64_t InputSectionBase::getVA(uint64_t offset) const {
   const OutputSection *out = getOutputSection();
   return (out ? out->addr : 0) + getOffset(offset);
 }
 
-uint64_t SectionBase::getRelocVA(uint64_t offset) const {
-  if (auto *es = dyn_cast<EhInputSection>(this))
-    return es->getParent()->getVA(offset);
+uint64_t InputSectionBase::getRelocVA(uint64_t offset) const {
+  if (isa<EhInputSection>(this))
+    return getCtx().in.ehFrame->getVA(offset);
   return getVA(offset);
 }
 
-OutputSection *SectionBase::getOutputSection() {
-  InputSection *sec;
-  if (auto *isec = dyn_cast<InputSection>(this))
-    sec = isec;
-  else if (auto *ms = dyn_cast<MergeInputSection>(this))
-    sec = ms->getParent();
-  else if (auto *eh = dyn_cast<EhInputSection>(this))
-    sec = eh->getParent();
-  else
-    return cast<OutputSection>(this);
-  return sec ? sec->getParent() : nullptr;
+OutputSection *InputSectionBase::getOutputSection() const {
+  const InputSectionBase *sec = this;
+  if (auto *ms = dyn_cast<MergeInputSection>(this))
+    sec = ms->mergedSec;
+  else if (isa<EhInputSection>(this))
+    sec = getCtx().in.ehFrame.get();
+  return sec ? sec->parent : nullptr;
 }
 
 // When a section is compressed, `rawData` consists with a header followed
@@ -431,7 +422,7 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
 PotentialSpillSection::PotentialSpillSection(const InputSectionBase &source,
                                              InputSectionDescription &isd)
     : InputSection(source.file, source.name, source.type, source.flags,
-                   source.addralign, source.addralign, {}, SectionBase::Spill),
+                   source.addralign, source.addralign, {}, Spill),
       isd(&isd) {}
 
 InputSection::InputSection(InputFile *f, StringRef name, uint32_t type,
@@ -564,7 +555,7 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf,
         p->setSymbolAndType(0, 0, false);
         continue;
       }
-      SectionBase *section = d->section;
+      InputSectionBase *section = d->section;
       assert(section->isLive());
 
       int64_t addend = rel.addend;
@@ -1397,10 +1388,6 @@ EhInputSection::EhInputSection(ObjFile<ELFT> &f, const ELF64LE::Shdr &header,
                                StringRef name)
     : InputSectionBase(f, header, name, InputSectionBase::EHFrame) {}
 
-SyntheticSection *EhInputSection::getParent() const {
-  return cast_or_null<SyntheticSection>(parent);
-}
-
 // .eh_frame is a sequence of CIE or FDE records.
 // This function splits an input section into records and returns them.
 // In rare cases (.eh_frame pieces are reordered by a linker script), the
@@ -1561,8 +1548,7 @@ MergeInputSection::MergeInputSection(Ctx &ctx, StringRef name, uint32_t type,
                                      ArrayRef<uint8_t> data)
     : InputSectionBase(ctx.internalFile, name, type, flags, /*link=*/0,
                        /*info=*/0,
-                       /*addralign=*/entsize, entsize, data,
-                       SectionBase::Merge) {}
+                       /*addralign=*/entsize, entsize, data, Merge) {}
 
 // This function is called after we obtain a complete list of input sections
 // that need to be linked. This is responsible to split section contents

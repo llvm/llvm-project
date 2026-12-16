@@ -52,76 +52,6 @@ template <class ELFT> struct RelsOrRelas {
       f(__VA_ARGS__, rs.relas);                                                \
   }
 
-// This is the base class of all sections that lld handles. Some are sections in
-// input files, some are sections in the produced output file and some exist
-// just as a convenience for implementing special ways of combining some
-// sections.
-class SectionBase {
-public:
-  enum Kind : uint8_t {
-    Regular,
-    Synthetic,
-    Spill,
-    EHFrame,
-    Merge,
-    Output,
-    Class,
-  };
-
-  Kind kind() const { return sectionKind; }
-
-  // The file which contains this section. For InputSectionBase, its dynamic
-  // type is usually ObjFile<ELFT>, but may be an InputFile of InternalKind
-  // (for a synthetic section).
-  InputFile *file;
-
-  StringRef name;
-
-  // These corresponds to the fields in Elf_Shdr.
-  uint64_t flags;
-  uint32_t type;
-  uint32_t link;
-  uint32_t info;
-  uint32_t addralign;
-  uint32_t entsize;
-
-  Kind sectionKind;
-  // 0 (dead) or 1 (live).
-  uint8_t partition = 1;
-
-  // The next two bit fields are only used by InputSectionBase, but we
-  // put them here so the struct packs better.
-
-  Ctx &getCtx() const;
-  OutputSection *getOutputSection();
-  const OutputSection *getOutputSection() const {
-    return const_cast<SectionBase *>(this)->getOutputSection();
-  }
-
-  // Translate an offset in the input section to an offset in the output
-  // section.
-  uint64_t getOffset(uint64_t offset) const;
-
-  uint64_t getVA(uint64_t offset = 0) const;
-
-  // Translate an offset in relocations to an address. RelocScan::scanEhSection
-  // has already mapped .eh_frame offsets to the merged output section, so they
-  // must not be translated a second time.
-  uint64_t getRelocVA(uint64_t offset) const;
-
-  bool isLive() const { return partition != 0; }
-  void markLive() { partition = 1; }
-  void markDead() { partition = 0; }
-
-protected:
-  constexpr SectionBase(Kind sectionKind, InputFile *file, StringRef name,
-                        uint32_t type, uint64_t flags, uint32_t link,
-                        uint32_t info, uint32_t addralign, uint32_t entsize)
-      : file(file), name(name), flags(flags), type(type), link(link),
-        info(info), addralign(addralign), entsize(entsize),
-        sectionKind(sectionKind) {}
-};
-
 struct SymbolAnchor {
   uint64_t offset;
   Defined *d;
@@ -140,9 +70,19 @@ struct RelaxAux {
   SmallVector<uint32_t, 0> writes;
 };
 
-// This corresponds to a section of an input file.
-class InputSectionBase : public SectionBase {
+// This corresponds to a section of an input file, or a linker-synthesized
+// section that is placed like one.
+class InputSectionBase {
 public:
+  enum Kind : uint8_t {
+    Regular,
+    Synthetic,
+    Spill,
+    EHFrame,
+    Merge,
+    Anchor, // OutputSection::anchor
+  };
+
   struct ObjMsg {
     const InputSectionBase *sec;
     uint64_t offset;
@@ -163,9 +103,25 @@ public:
                    uint32_t addralign, uint32_t entsize, ArrayRef<uint8_t> data,
                    Kind sectionKind);
 
-  static bool classof(const SectionBase *s) {
-    return s->kind() != Output && s->kind() != Class;
-  }
+  Kind kind() const { return sectionKind; }
+
+  // The file which contains this section. Its dynamic type is usually ObjFile,
+  // but may be an InputFile of InternalKind (for a synthetic section).
+  InputFile *file;
+
+  StringRef name;
+
+  // These corresponds to the fields in Elf_Shdr.
+  uint64_t flags;
+  uint32_t type;
+  uint32_t link;
+  uint32_t info;
+  uint32_t addralign;
+  uint32_t entsize;
+
+  Kind sectionKind;
+  // 0 (dead) or 1 (live).
+  uint8_t partition = 1;
 
   LLVM_PREFERRED_TYPE(bool)
   uint8_t bss : 1;
@@ -186,11 +142,9 @@ public:
 
   mutable bool compressed = false;
 
-  // Input sections are part of an output section. Special sections
-  // like .eh_frame and merge sections are first combined into a
-  // synthetic section that is then added to an output section. In all
-  // cases this points one level up.
-  SectionBase *parent = nullptr;
+  // The output section this section is assigned to, or the placeholder of a
+  // section class. For .eh_frame and merge sections, use getOutputSection().
+  OutputSection *parent = nullptr;
 
   // Section index of the relocation section if exists.
   uint32_t relSecIdx = 0;
@@ -199,6 +153,24 @@ public:
   template <class ELFT> ObjFile<ELFT> *getFile() const {
     return cast<ObjFile<ELFT>>(file);
   }
+
+  Ctx &getCtx() const;
+  OutputSection *getOutputSection() const;
+
+  // Translate an offset in the input section to an offset in the output
+  // section.
+  uint64_t getOffset(uint64_t offset) const;
+
+  uint64_t getVA(uint64_t offset = 0) const;
+
+  // Translate an offset in relocations to an address. RelocScan::scanEhSection
+  // has already mapped .eh_frame offsets to the merged output section, so they
+  // must not be translated a second time.
+  uint64_t getRelocVA(uint64_t offset) const;
+
+  bool isLive() const { return partition != 0; }
+  void markLive() { partition = 1; }
+  void markDead() { partition = 0; }
 
   // Used by --optimize-bb-jumps and RISC-V linker relaxation temporarily to
   // indicate the number of bytes which is not counted in the size. This should
@@ -340,7 +312,7 @@ public:
   MergeInputSection(Ctx &, StringRef name, uint32_t type, uint64_t flags,
                     uint64_t entsize, ArrayRef<uint8_t> data);
 
-  static bool classof(const SectionBase *s) { return s->kind() == Merge; }
+  static bool classof(const InputSectionBase *s) { return s->kind() == Merge; }
   void splitIntoPieces();
 
   // Translate an offset in the input section to an offset in the parent
@@ -368,9 +340,8 @@ public:
     return const_cast<MergeInputSection *>(this)->getSectionPiece(offset);
   }
 
-  SyntheticSection *getParent() const {
-    return cast_or_null<SyntheticSection>(parent);
-  }
+  // The synthetic section that holds the merged contents.
+  SyntheticSection *mergedSec = nullptr;
 
 private:
   void splitStrings(StringRef s, size_t size);
@@ -400,7 +371,9 @@ public:
   template <class ELFT>
   EhInputSection(ObjFile<ELFT> &f, const llvm::object::ELF64LE::Shdr &header,
                  StringRef name);
-  static bool classof(const SectionBase *s) { return s->kind() == EHFrame; }
+  static bool classof(const InputSectionBase *s) {
+    return s->kind() == EHFrame;
+  }
   template <class ELFT> void split();
   template <class ELFT, class RelTy> void preprocessRelocs(Relocs<RelTy> rels);
 
@@ -408,7 +381,6 @@ public:
   // rather than a single large blob of data.
   SmallVector<EhSectionPiece, 0> cies, fdes;
 
-  SyntheticSection *getParent() const;
   uint64_t getParentOffset(uint64_t offset) const;
 
   // Preprocessed relocations in uniform format to avoid REL/RELA/CREL
@@ -432,19 +404,15 @@ public:
   InputSection(ObjFile<ELFT> &f, const llvm::object::ELF64LE::Shdr &header,
                StringRef name);
 
-  static bool classof(const SectionBase *s) {
-    return s->kind() == SectionBase::Regular ||
-           s->kind() == SectionBase::Synthetic ||
-           s->kind() == SectionBase::Spill;
+  static bool classof(const InputSectionBase *s) {
+    return s->kind() == Regular || s->kind() == Synthetic || s->kind() == Spill;
   }
 
   // Write this section to a mmap'ed file, assuming Buf is pointing to
   // beginning of the output section.
   template <class ELFT> void writeTo(Ctx &, uint8_t *buf);
 
-  OutputSection *getParent() const {
-    return reinterpret_cast<OutputSection *>(parent);
-  }
+  OutputSection *getParent() const { return parent; }
 
   // This variable has two usages. Initially, it represents an index in the
   // OutputSection's InputSection list, and is used when ordering SHF_LINK_ORDER
@@ -495,7 +463,7 @@ public:
   PotentialSpillSection(const InputSectionBase &source,
                         InputSectionDescription &isd);
 
-  static bool classof(const SectionBase *sec) {
+  static bool classof(const InputSectionBase *sec) {
     return sec->kind() == InputSectionBase::Spill;
   }
 };
@@ -522,7 +490,7 @@ public:
   virtual void finalizeContents() {}
   virtual void writeTo(uint8_t *buf) = 0;
 
-  static bool classof(const SectionBase *sec) {
+  static bool classof(const InputSectionBase *sec) {
     return sec->kind() == InputSectionBase::Synthetic;
   }
 };
