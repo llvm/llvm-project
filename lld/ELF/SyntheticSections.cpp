@@ -103,7 +103,7 @@ InputSection *elf::createInterpSection(Ctx &ctx) {
 
 Defined *elf::addSyntheticLocal(Ctx &ctx, StringRef name, uint8_t type,
                                 uint64_t value, uint64_t size,
-                                InputSection &section) {
+                                InputSectionBase &section) {
   Defined *s = makeDefined(section.file, name, STB_LOCAL, STV_DEFAULT, type,
                            value, size, &section);
   if (ctx.in.symTab)
@@ -264,7 +264,7 @@ void EhFrameSection::iterateFDEWithLSDA(
       // The CIE has a LSDA argument. Call fn with d's section.
       if (Defined *d = isFdeLive(fde, sec->rels))
         if (d->section && d->section->isDirect())
-          fn(*d->section);
+          fn(*cast<InputSection>(d->section));
     }
   }
 }
@@ -1495,14 +1495,14 @@ RelocationBaseSection::RelocationBaseSection(Ctx &ctx, StringRef name,
       combreloc(combreloc) {}
 
 void RelocationBaseSection::addSymbolReloc(
-    RelType dynType, InputSection &isec, uint64_t offsetInSec, Symbol &sym,
+    RelType dynType, InputSectionBase &isec, uint64_t offsetInSec, Symbol &sym,
     int64_t addend, std::optional<RelType> addendRelType) {
   addReloc(true, dynType, isec, offsetInSec, sym, addend, R_ADDEND,
            addendRelType ? *addendRelType : ctx.target->noneRel);
 }
 
 void RelocationBaseSection::addAddendOnlyRelocIfNonPreemptible(
-    RelType dynType, InputSection &isec, uint64_t offsetInSec, Symbol &sym,
+    RelType dynType, InputSectionBase &isec, uint64_t offsetInSec, Symbol &sym,
     RelType addendRelType) {
   // No need to write an addend to the section for preemptible symbols.
   if (sym.isPreemptible)
@@ -2758,7 +2758,7 @@ void DebugNamesBaseSection::parseDebugNames(
         uint32_t numCus, const DWARFDebugNames::Header &,
         const DWARFDebugNames::DWARFDebugNamesOffsets &)>
         readOffsets) {
-  const InputSection *namesSec = inputChunk.sec;
+  const InputSectionBase *namesSec = inputChunk.sec;
   DenseMap<uint32_t, IndexEntry *> offsetMap;
   // Number of CUs seen in previous NameIndex sections within current chunk.
   uint32_t numCus = 0;
@@ -3049,12 +3049,12 @@ void DebugNamesBaseSection::init(
   // Collect and remove input .debug_names sections. Save InputSection pointers
   // to relocate string offsets in `writeTo`.
   SetVector<InputFile *> files;
-  for (InputSection *s : ctx.inputSections) {
+  for (InputSectionBase *s : ctx.inputSections) {
     if (!s->isDirect())
       continue;
     if (!(s->flags & SHF_ALLOC) && s->name == ".debug_names") {
       s->markDead();
-      inputSections.push_back(s);
+      inputSections.push_back(cast<InputSection>(s));
       files.insert(s->file);
     }
   }
@@ -3280,15 +3280,15 @@ readAddressAreas(Ctx &ctx, DWARFContext &dwarf, InputSection *sec) {
       return {};
     }
 
-    ArrayRef<InputSection *> sections = sec->file->getSections();
+    ArrayRef<InputSectionBase *> sections = sec->file->getSections();
     for (DWARFAddressRange &r : *ranges) {
       if (r.SectionIndex == -1ULL)
         continue;
       // Range list with zero size has no effect.
-      InputSection *s = sections[r.SectionIndex];
+      InputSectionBase *s = sections[r.SectionIndex];
       if (s && s != ctx.discardedSec && s->isLive())
         if (r.LowPC != r.HighPC)
-          ret.push_back({s, r.LowPC, r.HighPC, cuIdx});
+          ret.push_back({cast<InputSection>(s), r.LowPC, r.HighPC, cuIdx});
     }
     ++cuIdx;
   }
@@ -3420,7 +3420,7 @@ std::unique_ptr<GdbIndexSection> GdbIndexSection::create(Ctx &ctx) {
   // note that isec->data() may uncompress the full content, which should be
   // parallelized.
   SetVector<InputFile *> files;
-  for (InputSection *s : ctx.inputSections) {
+  for (InputSectionBase *s : ctx.inputSections) {
     if (!s->isDirect())
       continue;
     // .debug_gnu_pub{names,types} are useless in executables.
@@ -3432,8 +3432,8 @@ std::unique_ptr<GdbIndexSection> GdbIndexSection::create(Ctx &ctx) {
       files.insert(s->file);
   }
   // Drop .rel[a].debug_gnu_pub{names,types} for --emit-relocs.
-  llvm::erase_if(ctx.inputSections, [](InputSection *s) {
-    if (InputSection *rel = s->getRelocatedSection())
+  llvm::erase_if(ctx.inputSections, [](InputSectionBase *s) {
+    if (InputSectionBase *rel = s->getRelocatedSection())
       return !rel->isLive();
     return !s->isLive();
   });
@@ -3901,7 +3901,7 @@ template <class ELFT> void elf::splitSections(Ctx &ctx) {
   // splitIntoPieces needs to be called on each MergeInputSection
   // before calling finalizeContents().
   parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
-    for (InputSection *sec : file->getSections()) {
+    for (InputSectionBase *sec : file->getSections()) {
       if (!sec)
         continue;
       if (auto *s = dyn_cast<MergeInputSection>(sec))
@@ -3946,10 +3946,11 @@ void elf::combineEhSections(Ctx &ctx) {
 
   if (!ctx.in.armExidx)
     return;
-  llvm::erase_if(ctx.inputSections, [&](InputSection *s) {
+  llvm::erase_if(ctx.inputSections, [&](InputSectionBase *s) {
     if (!s->isLive())
       return false;
-    return s->kind() == InputSection::Regular && ctx.in.armExidx->addSection(s);
+    return s->kind() == InputSectionBase::Regular &&
+           ctx.in.armExidx->addSection(cast<InputSection>(s));
   });
 }
 
@@ -3993,7 +3994,7 @@ bool ARMExidxSyntheticSection::addSection(InputSection *isec) {
   // Given that exception tables are already position independent and a binary
   // analyzer could derive the relocations we choose to erase the relocations.
   if (ctx.arg.emitRelocs && isec->type == SHT_REL)
-    if (InputSection *ex = isec->getRelocatedSection())
+    if (InputSectionBase *ex = isec->getRelocatedSection())
       if (ex->isDirect() && ex->type == SHT_ARM_EXIDX)
         return true;
 

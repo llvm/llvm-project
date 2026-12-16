@@ -93,7 +93,7 @@ template <class ELFT>
 std::optional<RelocAddrEntry>
 LLDDwarfObj<ELFT>::find(const llvm::DWARFSection &dsec, uint64_t pos) const {
   auto &lsec = static_cast<const LLDDWARFSection &>(dsec);
-  const InputSection &sec = *lsec.sec;
+  const InputSectionBase &sec = *lsec.sec;
   ArrayRef<ELF64LE::Rela> rels = lsec.relas;
   auto it =
       partition_point(rels, [=](const auto &a) { return a.r_offset < pos; });

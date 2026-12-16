@@ -39,8 +39,9 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
-  void scanSection(InputSection &, unsigned shard) override;
+  void scanSectionImpl(InputSectionBase &, ArrayRef<ELF64LE::Rela>,
+                       unsigned shard);
+  void scanSection(InputSectionBase &, unsigned shard) override;
   RelType getDynRel(RelType type) const override;
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
@@ -337,7 +338,7 @@ RelExpr RISCV::getRelExpr(const RelType type, const Symbol &s,
   }
 }
 
-void RISCV::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+void RISCV::scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   // Many relocations end up in sec.relocations.
@@ -499,7 +500,7 @@ void RISCV::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                     });
 }
 
-void RISCV::scanSection(InputSection &sec, unsigned shard) {
+void RISCV::scanSection(InputSectionBase &sec, unsigned shard) {
   elf::scanSection1(*this, sec, shard);
 }
 
@@ -1181,7 +1182,7 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
 template <class ELFT> void RISCV::finalizeSynthesizeAligns() {
   // rels is read from the file, so rewrite the relocation section in place.
   auto *f = cast<ObjFile<ELFT>>(baseSec->file);
-  auto *relSec = f->getSections()[baseSec->relSecIdx];
+  auto *relSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
   SmallVector<ELF64LE::Rela, 0> storage;
   ArrayRef<ELF64LE::Rela> rels = baseSec->relas(storage);
   baseSec = nullptr;
@@ -1369,7 +1370,7 @@ public:
 } // namespace
 
 static void mergeArch(Ctx &ctx, RISCVISAUtils::OrderedExtensionMap &mergedExts,
-                      unsigned &mergedXlen, const InputSection *sec,
+                      unsigned &mergedXlen, const InputSectionBase *sec,
                       StringRef s) {
   auto maybeInfo = RISCVISAInfo::parseNormalizedArchString(s);
   if (!maybeInfo) {
@@ -1395,8 +1396,8 @@ static void mergeArch(Ctx &ctx, RISCVISAUtils::OrderedExtensionMap &mergedExts,
 }
 
 static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
-                        const InputSection *oldSection,
-                        const InputSection *newSection,
+                        const InputSectionBase *oldSection,
+                        const InputSectionBase *newSection,
                         RISCVAttrs::RISCVAtomicAbiTag oldTag,
                         RISCVAttrs::RISCVAtomicAbiTag newTag) {
   using RISCVAttrs::RISCVAtomicAbiTag;
@@ -1411,7 +1412,7 @@ static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
              << ": atomic_abi=" << static_cast<unsigned>(newTag);
   };
 
-  auto reportUnknownAbiError = [&](const InputSection *section,
+  auto reportUnknownAbiError = [&](const InputSectionBase *section,
                                    RISCVAtomicAbiTag tag) {
     switch (tag) {
     case RISCVAtomicAbiTag::UNKNOWN:
@@ -1479,11 +1480,11 @@ static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
 
 static RISCVAttributesSection *
 mergeAttributesSection(Ctx &ctx,
-                       const SmallVector<InputSection *, 0> &sections) {
+                       const SmallVector<InputSectionBase *, 0> &sections) {
   using RISCVAttrs::RISCVAtomicAbiTag;
   RISCVISAUtils::OrderedExtensionMap exts;
-  const InputSection *firstStackAlign = nullptr;
-  const InputSection *firstAtomicAbi = nullptr;
+  const InputSectionBase *firstStackAlign = nullptr;
+  const InputSectionBase *firstAtomicAbi = nullptr;
   unsigned firstStackAlignValue = 0, xlen = 0;
   bool hasArch = false;
 
@@ -1492,7 +1493,7 @@ mergeAttributesSection(Ctx &ctx,
 
   // Collect all tags values from attributes section.
   const auto &attributesTags = RISCVAttrs::getRISCVAttributeTags();
-  for (const InputSection *sec : sections) {
+  for (const InputSectionBase *sec : sections) {
     RISCVAttributeParser parser;
     if (Error e = parser.parse(sec->content(), llvm::endianness::little))
       Warn(ctx) << sec << ": " << std::move(e);
@@ -1624,8 +1625,8 @@ void elf::mergeRISCVAttributesSections(Ctx &ctx) {
     return;
 
   // Extract all SHT_RISCV_ATTRIBUTES sections into `sections`.
-  SmallVector<InputSection *, 0> sections;
-  llvm::erase_if(ctx.inputSections, [&](InputSection *s) {
+  SmallVector<InputSectionBase *, 0> sections;
+  llvm::erase_if(ctx.inputSections, [&](InputSectionBase *s) {
     if (s->type != SHT_RISCV_ATTRIBUTES)
       return false;
     sections.push_back(s);

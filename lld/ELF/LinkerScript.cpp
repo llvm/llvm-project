@@ -47,12 +47,12 @@ static bool isSectionPrefix(StringRef prefix, StringRef name) {
   return name.consume_front(prefix) && (name.empty() || name[0] == '.');
 }
 
-StringRef LinkerScript::getOutputSectionName(const InputSection *s) const {
+StringRef LinkerScript::getOutputSectionName(const InputSectionBase *s) const {
   // This is for --emit-relocs and -r. If .text.foo is emitted as .text.bar, we
   // want to emit .rela.text.foo as .rela.text.bar for consistency (this is not
   // technically required, but not doing it is odd). This code guarantees that.
   if (LLVM_UNLIKELY(ctx.arg.copyRelocs)) {
-    if (InputSection *rel = s->getRelocatedSection()) {
+    if (InputSectionBase *rel = s->getRelocatedSection()) {
       OutputSection *out = rel->getOutputSection();
       if (!out) {
         assert(ctx.arg.relocatable && (rel->flags & SHF_LINK_ORDER));
@@ -289,7 +289,7 @@ void LinkerScript::addSymbol(SymbolAssignment *cmd) {
 
   // Define a symbol.
   ExprValue value = cmd->expression();
-  InputSection *sec = value.isAbsolute() ? nullptr : value.sec;
+  InputSectionBase *sec = value.isAbsolute() ? nullptr : value.sec;
   uint8_t visibility = cmd->hidden ? STV_HIDDEN : STV_DEFAULT;
 
   // When this function is called, section addresses have not been
@@ -342,7 +342,7 @@ void LinkerScript::declareSymbol(SymbolAssignment *cmd) {
 }
 
 using SymbolAssignmentMap =
-    DenseMap<const Defined *, std::pair<InputSection *, uint64_t>>;
+    DenseMap<const Defined *, std::pair<InputSectionBase *, uint64_t>>;
 
 // Collect section/value pairs of linker-script-defined symbols. This is used to
 // check whether symbol values converge.
@@ -498,7 +498,7 @@ bool SectionPattern::excludesFile(const InputFile &file) const {
   return excludesFileCache->second;
 }
 
-bool LinkerScript::shouldKeep(InputSection *s) {
+bool LinkerScript::shouldKeep(InputSectionBase *s) {
   for (InputSectionDescription *id : keptSections)
     if (id->matchesFile(*s->file))
       for (SectionPattern &p : id->sectionPatterns)
@@ -510,30 +510,30 @@ bool LinkerScript::shouldKeep(InputSection *s) {
 }
 
 // A helper function for the SORT() command.
-static bool matchConstraints(ArrayRef<InputSection *> sections,
+static bool matchConstraints(ArrayRef<InputSectionBase *> sections,
                              ConstraintKind kind) {
   if (kind == ConstraintKind::NoConstraint)
     return true;
 
   bool isRW = llvm::any_of(
-      sections, [](InputSection *sec) { return sec->flags & SHF_WRITE; });
+      sections, [](InputSectionBase *sec) { return sec->flags & SHF_WRITE; });
 
   return (isRW && kind == ConstraintKind::ReadWrite) ||
          (!isRW && kind == ConstraintKind::ReadOnly);
 }
 
-static void sortSections(MutableArrayRef<InputSection *> vec,
+static void sortSections(MutableArrayRef<InputSectionBase *> vec,
                          SortSectionPolicy k) {
-  auto alignmentComparator = [](InputSection *a, InputSection *b) {
+  auto alignmentComparator = [](InputSectionBase *a, InputSectionBase *b) {
     // ">" is not a mistake. Sections with larger alignments are placed
     // before sections with smaller alignments in order to reduce the
     // amount of padding necessary. This is compatible with GNU.
     return a->p2align > b->p2align;
   };
-  auto nameComparator = [](InputSection *a, InputSection *b) {
+  auto nameComparator = [](InputSectionBase *a, InputSectionBase *b) {
     return a->name < b->name;
   };
-  auto priorityComparator = [](InputSection *a, InputSection *b) {
+  auto priorityComparator = [](InputSectionBase *a, InputSectionBase *b) {
     return getPriority(a->name) < getPriority(b->name);
   };
 
@@ -563,7 +563,7 @@ static void sortSections(MutableArrayRef<InputSection *> vec,
 //    --sort-section is handled as an inner SORT command.
 // 3. If one SORT command is given, and if it is SORT_NONE, don't sort.
 // 4. If no SORT command is given, sort according to --sort-section.
-static void sortInputSections(Ctx &ctx, MutableArrayRef<InputSection *> vec,
+static void sortInputSections(Ctx &ctx, MutableArrayRef<InputSectionBase *> vec,
                               SortSectionPolicy outer,
                               SortSectionPolicy inner) {
   if (outer == SortSectionPolicy::None)
@@ -577,16 +577,16 @@ static void sortInputSections(Ctx &ctx, MutableArrayRef<InputSection *> vec,
 }
 
 // Compute and remember which sections the InputSectionDescription matches.
-SmallVector<InputSection *, 0>
+SmallVector<InputSectionBase *, 0>
 LinkerScript::computeInputSections(const InputSectionDescription *cmd,
-                                   ArrayRef<InputSection *> sections,
+                                   ArrayRef<InputSectionBase *> sections,
                                    const OutputSection &outCmd) {
-  SmallVector<InputSection *, 0> ret;
-  DenseSet<InputSection *> spills;
+  SmallVector<InputSectionBase *, 0> ret;
+  DenseSet<InputSectionBase *> spills;
 
   // Returns whether an input section's flags match the input section
   // description's specifiers.
-  auto flagsMatch = [cmd](InputSection *sec) {
+  auto flagsMatch = [cmd](InputSectionBase *sec) {
     return (sec->flags & cmd->withFlags) == cmd->withFlags &&
            (sec->flags & cmd->withoutFlags) == 0;
   };
@@ -601,7 +601,8 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
       for (size_t i = begin; i != end; ++i)
         ret[i] = sections[indexes[i]];
       sortInputSections(
-          ctx, MutableArrayRef<InputSection *>(ret).slice(begin, end - begin),
+          ctx,
+          MutableArrayRef<InputSectionBase *>(ret).slice(begin, end - begin),
           ctx.arg.sortSection, SortSectionPolicy::None);
     };
 
@@ -619,7 +620,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
         // Skip if the section is dead, has been matched by a previous input
         // section description with non-contiguous regions disabled, or has been
         // matched by a previous pattern in this input section description.
-        InputSection *sec = sections[i];
+        InputSectionBase *sec = sections[i];
         if (!sec->isLive() || (!enableNonContiguousRegions && sec->parent) ||
             seen.contains(i))
           continue;
@@ -674,7 +675,8 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
       // ret[sizeBeforeCurrPat,ret.size()) are already in the input order, so we
       // just sort by sortOuter and sortInner.
       sortInputSections(
-          ctx, MutableArrayRef<InputSection *>(ret).slice(sizeBeforeCurrPat),
+          ctx,
+          MutableArrayRef<InputSectionBase *>(ret).slice(sizeBeforeCurrPat),
           pat.sortOuter, pat.sortInner);
       sizeAfterPrevSort = ret.size();
     }
@@ -696,7 +698,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
     }
 
     for (InputSectionDescription *isd : scd->commands) {
-      for (InputSection *sec : isd->sectionBases) {
+      for (InputSectionBase *sec : isd->sectionBases) {
         if (!flagsMatch(sec))
           continue;
         bool isSpill = sec->parent && !sec->parent->isClass;
@@ -717,7 +719,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
   // OutputSection. Matches after the first were collected in the spills set, so
   // replace these with potential spill sections.
   if (!spills.empty()) {
-    for (InputSection *&sec : ret) {
+    for (InputSectionBase *&sec : ret) {
       if (!spills.contains(sec))
         continue;
 
@@ -738,7 +740,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
   return ret;
 }
 
-void LinkerScript::discard(InputSection &s) {
+void LinkerScript::discard(InputSectionBase &s) {
   if (&s == ctx.in.shStrTab.get())
     ErrAlways(ctx) << "discarding " << s.name << " section is not allowed";
 
@@ -752,22 +754,22 @@ void LinkerScript::discardSynthetic(OutputSection &outCmd) {
   ARMExidxSyntheticSection *armExidx = ctx.in.armExidx.get();
   if (!armExidx || !armExidx->isLive())
     return;
-  SmallVector<InputSection *, 0> secs(armExidx->exidxSections.begin(),
-                                      armExidx->exidxSections.end());
+  SmallVector<InputSectionBase *, 0> secs(armExidx->exidxSections.begin(),
+                                          armExidx->exidxSections.end());
   for (SectionCommand *cmd : outCmd.commands)
     if (auto *isd = dyn_cast<InputSectionDescription>(cmd))
-      for (InputSection *s : computeInputSections(isd, secs, outCmd))
+      for (InputSectionBase *s : computeInputSections(isd, secs, outCmd))
         discard(*s);
 }
 
-SmallVector<InputSection *, 0>
+SmallVector<InputSectionBase *, 0>
 LinkerScript::createInputSectionList(OutputSection &outCmd) {
-  SmallVector<InputSection *, 0> ret;
+  SmallVector<InputSectionBase *, 0> ret;
 
   for (SectionCommand *cmd : outCmd.commands) {
     if (auto *isd = dyn_cast<InputSectionDescription>(cmd)) {
       isd->sectionBases = computeInputSections(isd, ctx.inputSections, outCmd);
-      for (InputSection *s : isd->sectionBases)
+      for (InputSectionBase *s : isd->sectionBases)
         s->parent = &outCmd;
       ret.insert(ret.end(), isd->sectionBases.begin(), isd->sectionBases.end());
     }
@@ -812,12 +814,12 @@ void LinkerScript::collectSectionCandidates() {
 // Create output sections described by SECTIONS commands.
 void LinkerScript::processSectionCommands() {
   auto process = [this](OutputSection *osec) {
-    SmallVector<InputSection *, 0> v = createInputSectionList(*osec);
+    SmallVector<InputSectionBase *, 0> v = createInputSectionList(*osec);
 
     // The output section name `/DISCARD/' is special.
     // Any input section assigned to it is discarded.
     if (osec->name == "/DISCARD/") {
-      for (InputSection *s : v)
+      for (InputSectionBase *s : v)
         discard(*s);
       discardSynthetic(*osec);
       osec->commands.clear();
@@ -832,7 +834,7 @@ void LinkerScript::processSectionCommands() {
     // Because we'll iterate over SectionCommands many more times, the easy
     // way to "make it as if it wasn't present" is to make it empty.
     if (!matchConstraints(v, osec->constraint)) {
-      for (InputSection *s : v)
+      for (InputSectionBase *s : v)
         s->parent = nullptr;
       osec->commands.clear();
       return false;
@@ -843,7 +845,7 @@ void LinkerScript::processSectionCommands() {
     // given value is larger or smaller than the original section alignment.
     if (osec->subalignExpr) {
       uint32_t subalign = osec->subalignExpr().getValue();
-      for (InputSection *s : v)
+      for (InputSectionBase *s : v)
         s->setAddralign(subalign);
     }
 
@@ -879,7 +881,7 @@ void LinkerScript::processSectionCommands() {
       for (InputSectionDescription *isd : sc->commands) {
         isd->sectionBases =
             computeInputSections(isd, ctx.inputSections, sc->placeholder);
-        for (InputSection *s : isd->sectionBases) {
+        for (InputSectionBase *s : isd->sectionBases) {
           // A section class containing a section with different parent isn't
           // necessarily an error due to --enable-non-contiguous-regions. Such
           // sections all become potential spills when the class is referenced.
@@ -912,7 +914,7 @@ void LinkerScript::processSectionCommands() {
         auto *isd = dyn_cast<InputSectionDescription>(sc);
         if (!isd)
           continue;
-        for (InputSection *isec : isd->sectionBases)
+        for (InputSectionBase *isec : isd->sectionBases)
           if (isa<PotentialSpillSection>(isec) ||
               potentialSpillLists.contains(isec))
             Err(ctx) << "section '" << isec->name
@@ -933,7 +935,7 @@ void LinkerScript::processSectionCommands() {
   // must have been assigned to an output section.
   for (const auto &[_, sc] : sectionClasses) {
     for (InputSectionDescription *isd : sc->commands) {
-      for (InputSection *sec : isd->sectionBases) {
+      for (InputSectionBase *sec : isd->sectionBases) {
         if (sec->parent && sec->parent->isClass) {
           Err(ctx) << "section class '" << sec->parent->name
                    << "' is unreferenced";
@@ -981,7 +983,7 @@ static OutputSection *findByName(ArrayRef<SectionCommand *> vec,
   return nullptr;
 }
 
-static OutputDesc *createSection(Ctx &ctx, InputSection *isec,
+static OutputDesc *createSection(Ctx &ctx, InputSectionBase *isec,
                                  StringRef outsecName) {
   OutputDesc *osd = ctx.script->createOutputSection(outsecName, "<internal>");
   osd->osec.recordSection(isec);
@@ -990,7 +992,7 @@ static OutputDesc *createSection(Ctx &ctx, InputSection *isec,
 
 static OutputDesc *addInputSec(Ctx &ctx,
                                StringMap<TinyPtrVector<OutputSection *>> &map,
-                               InputSection *isec, StringRef outsecName) {
+                               InputSectionBase *isec, StringRef outsecName) {
   // Sections with SHT_GROUP or SHF_GROUP attributes reach here only when the -r
   // option is given. A section with SHT_GROUP defines a "section group", and
   // its members have SHF_GROUP attribute. Usually these flags have already been
@@ -1069,8 +1071,8 @@ static OutputDesc *addInputSec(Ctx &ctx,
       // change their semantics, so we only merge them in -r links if they will
       // end up being linked to the same output section. The casts are fine
       // because everything in the map was created by the orphan placement code.
-      auto *firstIsec =
-          cast<InputSectionDescription>(sec->commands[0])->sectionBases[0];
+      auto *firstIsec = cast<InputSectionBase>(
+          cast<InputSectionDescription>(sec->commands[0])->sectionBases[0]);
       OutputSection *firstIsecOut =
           (firstIsec->flags & SHF_LINK_ORDER)
               ? firstIsec->getLinkOrderDep()->getOutputSection()
@@ -1093,7 +1095,7 @@ void LinkerScript::addOrphanSections() {
   StringMap<TinyPtrVector<OutputSection *>> map;
   SmallVector<OutputDesc *, 0> v;
 
-  auto add = [&](InputSection *s, StringRef name = {}) {
+  auto add = [&](InputSectionBase *s, StringRef name = {}) {
     if (s->isLive() && !s->parent) {
       orphanSections.push_back(s);
 
@@ -1119,14 +1121,14 @@ void LinkerScript::addOrphanSections() {
   SmallVector<StringRef, 0> names(ctx.inputSections.size());
   if (!copyRelocs) {
     parallelFor(0, ctx.inputSections.size(), [&](size_t i) {
-      InputSection *s = ctx.inputSections[i];
+      InputSectionBase *s = ctx.inputSections[i];
       if (s->isLive() && !s->parent)
         names[i] = getOutputSectionName(s);
     });
   }
   size_t n = 0;
   for (auto [i, isec] : llvm::enumerate(ctx.inputSections)) {
-    // Process direct sections and MergeInputSections.
+    // Process InputSection and MergeInputSection.
     if (LLVM_LIKELY(isec->isDirect()))
       ctx.inputSections[n++] = isec;
 
@@ -1137,7 +1139,7 @@ void LinkerScript::addOrphanSections() {
       if (relocatable && (isec->flags & SHF_LINK_ORDER))
         continue;
 
-      if (InputSection *relocated = isec->getRelocatedSection()) {
+      if (InputSectionBase *relocated = isec->getRelocatedSection()) {
         // For --emit-relocs and -r, ensure the output section for .text.foo
         // is created before the output section for .rela.text.foo.
         // .eh_frame input sections are placed through the synthetic
@@ -1150,11 +1152,11 @@ void LinkerScript::addOrphanSections() {
 
     add(isec, names[i]);
     if (LLVM_UNLIKELY(relocatable))
-      for (InputSection *depSec : isec->dependentSections)
+      for (InputSectionBase *depSec : isec->dependentSections)
         if (depSec->flags & SHF_LINK_ORDER)
           add(depSec);
   }
-  // Keep just direct sections.
+  // Keep just InputSection.
   ctx.inputSections.resize(n);
 
   // If no SECTIONS command was given, we should insert sections commands
@@ -1172,7 +1174,7 @@ void LinkerScript::diagnoseOrphanHandling() const {
   if (ctx.arg.orphanHandling == OrphanHandlingPolicy::Place ||
       !hasSectionsCommand)
     return;
-  for (const InputSection *sec : orphanSections) {
+  for (const InputSectionBase *sec : orphanSections) {
     // .relro_padding is inserted before DATA_SEGMENT_RELRO_END, if present,
     // automatically. The section is not supposed to be specified by scripts.
     if (sec == ctx.in.relroPadding.get())

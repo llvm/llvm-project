@@ -21,12 +21,12 @@ namespace {
 struct BPOrdererELF;
 }
 template <> struct lld::BPOrdererTraits<struct BPOrdererELF> {
-  using Section = elf::InputSection;
+  using Section = elf::InputSectionBase;
   using Defined = elf::Defined;
 };
 namespace {
 struct BPOrdererELF : lld::BPOrderer<BPOrdererELF> {
-  DenseMap<const InputSection *, Defined *> secToSym;
+  DenseMap<const InputSectionBase *, Defined *> secToSym;
 
   static uint64_t getSize(const Section &sec) { return sec.getSize(); }
   static bool isCodeSection(const Section &sec) {
@@ -63,13 +63,13 @@ struct BPOrdererELF : lld::BPOrderer<BPOrdererELF> {
 };
 } // namespace
 
-DenseMap<const InputSection *, int> elf::runBalancedPartitioning(
+DenseMap<const InputSectionBase *, int> elf::runBalancedPartitioning(
     Ctx &ctx, StringRef profilePath,
     ArrayRef<BPCompressionSortSpec> compressionSortSpecs,
     bool forFunctionCompression, bool forDataCompression,
     bool compressionSortStartupFunctions, bool verbose) {
   // Collect candidate sections and associated symbols.
-  SmallVector<InputSection *> sections;
+  SmallVector<InputSectionBase *> sections;
   DenseMap<CachedHashStringRef, std::set<unsigned>> rootSymbolToSectionIdxs;
   BPOrdererELF orderer;
 
@@ -77,7 +77,7 @@ DenseMap<const InputSection *, int> elf::runBalancedPartitioning(
     auto *d = dyn_cast<Defined>(&sym);
     if (!d)
       return;
-    InputSection *sec = d->section;
+    InputSectionBase *sec = d->section;
     // Skip section symbols. Skip empty, discarded, ICF folded sections, .bss.
     // ICF folded sections are already dead (!isLive()), so no separate check
     // is needed.

@@ -43,7 +43,6 @@ class BinaryFile;
 class BitcodeFile;
 class ELFFileBase;
 class SharedFile;
-class InputSection;
 class EhInputSection;
 class Defined;
 class Undefined;
@@ -67,6 +66,8 @@ class GotPltSection;
 class GotSection;
 class HashTableSection;
 class IgotPltSection;
+class InputSection;
+using InputSectionBase = InputSection;
 class IpltSection;
 class MemtagAndroidNote;
 class MemtagGlobalDescriptors;
@@ -319,7 +320,7 @@ struct Config {
   llvm::SmallVector<uint8_t, 0> buildIdVector;
   llvm::SmallVector<llvm::StringRef, 0> mllvmOpts;
   llvm::cl::LibraryOptionsContext libraryOptions;
-  llvm::MapVector<std::pair<const InputSection *, const InputSection *>,
+  llvm::MapVector<std::pair<const InputSectionBase *, const InputSectionBase *>,
                   uint64_t>
       callGraphProfile;
   bool cmseImplib = false;
@@ -586,14 +587,14 @@ struct SymbolAux {
 struct DuplicateSymbol {
   const Symbol *sym;
   const InputFile *file;
-  InputSection *section;
+  InputSectionBase *section;
   uint64_t value;
 };
 
 struct UndefinedDiag {
   Undefined *sym;
   struct Loc {
-    InputSection *sec;
+    InputSectionBase *sec;
     uint64_t offset;
   };
   SmallVector<Loc, 0> locs;
@@ -729,7 +730,7 @@ struct Ctx : CommonLinkerContext {
   SmallVector<BinaryFile *, 0> binaryFiles;
   SmallVector<BitcodeFile *, 0> bitcodeFiles;
   SmallVector<BitcodeFile *, 0> lazyBitcodeFiles;
-  SmallVector<InputSection *, 0> inputSections;
+  SmallVector<InputSectionBase *, 0> inputSections;
   SmallVector<EhInputSection *, 0> ehInputSections;
 
   SmallVector<SymbolAux, 0> symAux;

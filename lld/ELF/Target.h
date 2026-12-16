@@ -92,9 +92,9 @@ public:
   // Function for scanning relocation. Typically overridden by targets that
   // require special type or addend adjustment. `shard` selects the `relocsVec`
   // shard that discovered dynamic relocations are appended to.
-  virtual void scanSection(InputSection &, unsigned shard);
-  void scanSectionImpl(InputSection &, ArrayRef<llvm::object::ELF64LE::Rela>,
-                       unsigned shard);
+  virtual void scanSection(InputSectionBase &, unsigned shard);
+  void scanSectionImpl(InputSectionBase &,
+                       ArrayRef<llvm::object::ELF64LE::Rela>, unsigned shard);
 
   // Called after parallel relocation scanning is complete but before
   // postScanRelocations processes symbol flags. Targets may override this to
@@ -223,7 +223,7 @@ void setX86TargetInfo(Ctx &);
 void setX86_64TargetInfo(Ctx &);
 
 struct ErrorPlace {
-  InputSection *isec;
+  InputSectionBase *isec;
   std::string loc;
   std::string srcLoc;
 };
@@ -352,15 +352,16 @@ inline void write64(Ctx &ctx, void *p, uint64_t v) {
 // Read the relocation addend, including implicit (in-place) addends for REL
 // relocations.
 template <class RelTy>
-inline int64_t getAddend(Ctx &ctx, const InputSection &sec, const RelTy &rel) {
+inline int64_t getAddend(Ctx &ctx, const InputSectionBase &sec,
+                         const RelTy &rel) {
   if constexpr (RelTy::HasAddend)
     return rel.r_addend;
   return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,
                                        rel.getType(ctx.arg.isMips64EL));
 }
 
-// The addend of a relocation returned by InputSection::relas.
-inline int64_t getAddend(Ctx &ctx, const InputSection &sec,
+// The addend of a relocation returned by InputSectionBase::relas.
+inline int64_t getAddend(Ctx &ctx, const InputSectionBase &sec,
                          const llvm::object::ELF64LE::Rela &rel) {
   if (sec.implicitAddends)
     return ctx.target->getImplicitAddend(sec.content().data() + rel.r_offset,

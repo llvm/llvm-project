@@ -90,12 +90,12 @@ class CallGraphSort {
 public:
   CallGraphSort(Ctx &);
 
-  DenseMap<const InputSection *, int> run();
+  DenseMap<const InputSectionBase *, int> run();
 
 private:
   Ctx &ctx;
   std::vector<Cluster> clusters;
-  std::vector<const InputSection *> sections;
+  std::vector<const InputSectionBase *> sections;
 };
 
 // Maximum amount the combined cluster density can be worse than the original
@@ -106,16 +106,17 @@ constexpr int MAX_DENSITY_DEGRADATION = 8;
 constexpr uint64_t MAX_CLUSTER_SIZE = 1024 * 1024;
 } // end anonymous namespace
 
-using SectionPair = std::pair<const InputSection *, const InputSection *>;
+using SectionPair =
+    std::pair<const InputSectionBase *, const InputSectionBase *>;
 
 // Take the edge list in ctx.arg.callGraphProfile, resolve symbol names to
 // Symbols, and generate a graph between InputSections with the provided
 // weights.
 CallGraphSort::CallGraphSort(Ctx &ctx) : ctx(ctx) {
   MapVector<SectionPair, uint64_t> &profile = ctx.arg.callGraphProfile;
-  DenseMap<const InputSection *, int> secToCluster;
+  DenseMap<const InputSectionBase *, int> secToCluster;
 
-  auto getOrCreateNode = [&](const InputSection *isec) -> int {
+  auto getOrCreateNode = [&](const InputSectionBase *isec) -> int {
     auto res = secToCluster.try_emplace(isec, clusters.size());
     if (res.second) {
       sections.push_back(isec);
@@ -190,7 +191,7 @@ static void mergeClusters(std::vector<Cluster> &cs, Cluster &into, int intoIdx,
 
 // Group InputSections into clusters using the Call-Chain Clustering heuristic
 // then sort the clusters by density.
-DenseMap<const InputSection *, int> CallGraphSort::run() {
+DenseMap<const InputSectionBase *, int> CallGraphSort::run() {
   std::vector<int> sorted(clusters.size());
   std::unique_ptr<int[]> leaders(new int[clusters.size()]);
 
@@ -233,7 +234,7 @@ DenseMap<const InputSection *, int> CallGraphSort::run() {
     return clusters[a].getDensity() > clusters[b].getDensity();
   });
 
-  DenseMap<const InputSection *, int> orderMap;
+  DenseMap<const InputSectionBase *, int> orderMap;
   int curOrder = -clusters.size();
   for (int leader : sorted) {
     for (int i = leader;;) {
@@ -275,16 +276,16 @@ DenseMap<const InputSection *, int> CallGraphSort::run() {
 // Sort sections by the profile data using the Cache-Directed Sort algorithm.
 // The placement is done by optimizing the locality by co-locating frequently
 // executed code sections together.
-static DenseMap<const InputSection *, int>
+static DenseMap<const InputSectionBase *, int>
 computeCacheDirectedSortOrder(Ctx &ctx) {
   SmallVector<uint64_t, 0> funcSizes;
   SmallVector<uint64_t, 0> funcCounts;
   SmallVector<codelayout::EdgeCount, 0> callCounts;
   SmallVector<uint64_t, 0> callOffsets;
-  SmallVector<const InputSection *, 0> sections;
-  DenseMap<const InputSection *, size_t> secToTargetId;
+  SmallVector<const InputSectionBase *, 0> sections;
+  DenseMap<const InputSectionBase *, size_t> secToTargetId;
 
-  auto getOrCreateNode = [&](const InputSection *inSec) -> size_t {
+  auto getOrCreateNode = [&](const InputSectionBase *inSec) -> size_t {
     auto res = secToTargetId.try_emplace(inSec, sections.size());
     if (res.second) {
       // inSec does not appear before in the graph.
@@ -297,8 +298,8 @@ computeCacheDirectedSortOrder(Ctx &ctx) {
 
   // Create the graph.
   for (std::pair<SectionPair, uint64_t> &c : ctx.arg.callGraphProfile) {
-    const InputSection *fromSB = c.first.first;
-    const InputSection *toSB = c.first.second;
+    const InputSectionBase *fromSB = c.first.first;
+    const InputSectionBase *toSB = c.first.second;
     // Ignore edges between input sections belonging to different sections.
     if (fromSB->getOutputSection() != toSB->getOutputSection())
       continue;
@@ -326,7 +327,7 @@ computeCacheDirectedSortOrder(Ctx &ctx) {
       funcSizes, funcCounts, callCounts, callOffsets);
 
   // Create the final order.
-  DenseMap<const InputSection *, int> orderMap;
+  DenseMap<const InputSectionBase *, int> orderMap;
   int curOrder = -sortedSections.size();
   for (uint64_t secIdx : sortedSections)
     orderMap[sections[secIdx]] = curOrder++;
@@ -338,7 +339,7 @@ computeCacheDirectedSortOrder(Ctx &ctx) {
 //
 // This first builds a call graph based on the profile data then merges sections
 // according either to the C³ or Cache-Directed-Sort ordering algorithm.
-DenseMap<const InputSection *, int>
+DenseMap<const InputSectionBase *, int>
 elf::computeCallGraphProfileOrder(Ctx &ctx) {
   if (ctx.arg.callGraphProfileSort == CGProfileSortKind::Cdsort)
     return computeCacheDirectedSortOrder(ctx);

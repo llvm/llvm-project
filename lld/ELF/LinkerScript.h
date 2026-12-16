@@ -37,7 +37,7 @@ struct SectionClassDesc;
 
 // This represents an r-value in the linker script.
 struct ExprValue {
-  ExprValue(InputSection *sec, bool forceAbsolute, uint64_t val,
+  ExprValue(InputSectionBase *sec, bool forceAbsolute, uint64_t val,
             const Twine &loc)
       : sec(sec), val(val), forceAbsolute(forceAbsolute), loc(loc.str()) {}
 
@@ -49,7 +49,7 @@ struct ExprValue {
   uint64_t getSectionOffset() const;
 
   // If a value is relative to a section, it has a non-null Sec.
-  InputSection *sec;
+  InputSectionBase *sec;
 
   uint64_t val;
   uint64_t alignment = 1;
@@ -236,7 +236,7 @@ public:
 
   // Includes InputSections and MergeInputSections. Used temporarily during
   // assignment of input sections to output sections.
-  SmallVector<InputSection *, 0> sectionBases;
+  SmallVector<InputSectionBase *, 0> sectionBases;
 
   // Used after the finalizeInputSections() pass. MergeInputSections have been
   // merged into MergeSyntheticSections.
@@ -318,7 +318,7 @@ class LinkerScript final {
   // pattern, in input order. Valid during processSectionCommands.
   llvm::DenseMap<const SectionPattern *, SmallVector<uint32_t, 0>> candidates;
 
-  StringRef getOutputSectionName(const InputSection *s) const;
+  StringRef getOutputSectionName(const InputSectionBase *s) const;
   void addSymbol(SymbolAssignment *cmd);
   void declareSymbol(SymbolAssignment *cmd);
   void assignSymbol(SymbolAssignment *cmd, bool inSec);
@@ -327,11 +327,12 @@ class LinkerScript final {
   void expandMemoryRegions(uint64_t size);
 
   void collectSectionCandidates();
-  SmallVector<InputSection *, 0>
+  SmallVector<InputSectionBase *, 0>
   computeInputSections(const InputSectionDescription *,
-                       ArrayRef<InputSection *>, const OutputSection &outCmd);
+                       ArrayRef<InputSectionBase *>,
+                       const OutputSection &outCmd);
 
-  SmallVector<InputSection *, 0> createInputSectionList(OutputSection &cmd);
+  SmallVector<InputSectionBase *, 0> createInputSectionList(OutputSection &cmd);
 
   void discardSynthetic(OutputSection &);
 
@@ -364,7 +365,7 @@ public:
 
   bool hasPhdrsCommands() { return !phdrsCommands.empty(); }
   uint64_t getDot() { return dot; }
-  void discard(InputSection &s);
+  void discard(InputSectionBase &s);
 
   ExprValue getSymbolValue(StringRef name, const Twine &loc);
 
@@ -377,7 +378,7 @@ public:
   SmallVector<std::unique_ptr<PhdrEntry>, 0> createPhdrs();
   bool needsInterpSection();
 
-  bool shouldKeep(InputSection *s);
+  bool shouldKeep(InputSectionBase *s);
   std::pair<const OutputSection *, const Defined *> assignAddresses();
   bool spillSections();
   void erasePotentialSpillSections();
@@ -445,7 +446,7 @@ public:
   SmallVector<NoCrossRefCommand, 0> noCrossRefs;
 
   // Sections that will be warned/errored by --orphan-handling.
-  SmallVector<const InputSection *, 0> orphanSections;
+  SmallVector<const InputSectionBase *, 0> orphanSections;
 
   // Stores the mapping: PROVIDE symbol -> symbols referred in the PROVIDE
   // expression. For example, if the PROVIDE command is:
@@ -464,7 +465,7 @@ public:
     PotentialSpillSection *head;
     PotentialSpillSection *tail;
   };
-  llvm::DenseMap<InputSection *, PotentialSpillList> potentialSpillLists;
+  llvm::DenseMap<InputSectionBase *, PotentialSpillList> potentialSpillLists;
 
   // Named lists of input sections that can be collectively referenced in output
   // section descriptions. Multiple references allow for sections to spill from

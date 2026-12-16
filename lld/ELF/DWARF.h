@@ -22,7 +22,7 @@ namespace lld::elf {
 class InputSection;
 
 struct LLDDWARFSection final : public llvm::DWARFSection {
-  InputSection *sec = nullptr;
+  InputSectionBase *sec = nullptr;
   // The relocations of sec, decoded once because find looks up each value.
   llvm::SmallVector<llvm::object::ELF64LE::Rela, 0> relaStorage;
   ArrayRef<llvm::object::ELF64LE::Rela> relas;
@@ -37,7 +37,9 @@ public:
     f(infoSection);
   }
 
-  InputSection *getInfoSection() const { return infoSection.sec; }
+  InputSection *getInfoSection() const {
+    return cast<InputSection>(infoSection.sec);
+  }
 
   const llvm::DWARFSection &getAddrSection() const override {
     return addrSection;

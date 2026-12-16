@@ -55,7 +55,7 @@ public:
 protected:
   std::unique_ptr<Symbol *[]> symbols;
   size_t numSymbols = 0;
-  SmallVector<InputSection *, 0> sections;
+  SmallVector<InputSectionBase *, 0> sections;
 
 public:
   enum Kind : uint8_t {
@@ -81,7 +81,7 @@ public:
 
   // Returns sections. It is a runtime error to call this function
   // on files that don't have the notion of sections.
-  ArrayRef<InputSection *> getSections() const {
+  ArrayRef<InputSectionBase *> getSections() const {
     assert(fileKind == ObjKind || fileKind == BinaryKind);
     return sections;
   }
@@ -324,9 +324,9 @@ private:
   void initDynDbgSymbols();
   void initializeJustSymbols();
 
-  InputSection *getRelocTarget(uint32_t idx, uint32_t info);
-  InputSection *createInputSection(uint32_t idx, const Elf_Shdr &sec,
-                                   StringRef name);
+  InputSectionBase *getRelocTarget(uint32_t idx, uint32_t info);
+  InputSectionBase *createInputSection(uint32_t idx, const Elf_Shdr &sec,
+                                       StringRef name);
 
   bool shouldMerge(const Elf_Shdr &sec, StringRef name);
 

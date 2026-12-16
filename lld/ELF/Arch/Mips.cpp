@@ -33,8 +33,9 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
-  void scanSection(InputSection &, unsigned shard) override;
+  void scanSectionImpl(InputSectionBase &, ArrayRef<ELF64LE::Rela>,
+                       unsigned shard);
+  void scanSection(InputSectionBase &, unsigned shard) override;
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
                   int64_t a) const override;
@@ -669,7 +670,7 @@ static RelType getMipsPairType(RelType type, bool isLocal) {
 }
 
 template <class ELFT>
-void MIPS<ELFT>::scanSectionImpl(InputSection &sec,
+void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec,
                                  ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
@@ -742,7 +743,7 @@ void MIPS<ELFT>::scanSectionImpl(InputSection &sec,
 }
 
 template <class ELFT>
-void MIPS<ELFT>::scanSection(InputSection &sec, unsigned shard) {
+void MIPS<ELFT>::scanSection(InputSectionBase &sec, unsigned shard) {
   elf::scanSection1(*this, sec, shard);
 }
 
@@ -971,7 +972,7 @@ AbiFlagsSection<ELFT>::AbiFlagsSection(Ctx &ctx)
     : SyntheticSection(ctx, ".MIPS.abiflags", SHT_MIPS_ABIFLAGS, SHF_ALLOC, 8) {
   this->entsize = sizeof(Elf_Mips_ABIFlags);
 
-  for (InputSection *sec : ctx.inputSections) {
+  for (InputSectionBase *sec : ctx.inputSections) {
     if (sec->type != SHT_MIPS_ABIFLAGS)
       continue;
     sec->markDead();
@@ -1019,7 +1020,7 @@ OptionsSection<ELFT>::OptionsSection(Ctx &ctx)
   if (!ELFT::Is64Bits)
     return;
 
-  for (InputSection *sec : ctx.inputSections) {
+  for (InputSectionBase *sec : ctx.inputSections) {
     if (sec->type != SHT_MIPS_OPTIONS)
       continue;
     sec->markDead();
@@ -1067,7 +1068,7 @@ ReginfoSection<ELFT>::ReginfoSection(Ctx &ctx)
   if (ELFT::Is64Bits)
     return;
 
-  for (InputSection *sec : ctx.inputSections) {
+  for (InputSectionBase *sec : ctx.inputSections) {
     if (sec->type != SHT_MIPS_REGINFO)
       continue;
     sec->markDead();

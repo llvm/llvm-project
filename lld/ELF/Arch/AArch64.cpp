@@ -38,7 +38,7 @@ bool elf::isAArch64BTILandingPad(Ctx &ctx, Symbol &s, int64_t a) {
   if (s.isInPlt(ctx))
     return true;
   Defined *d = dyn_cast<Defined>(&s);
-  InputSection *isec = d->section;
+  InputSectionBase *isec = d->section;
   if (!isec || !isec->isDirect())
     // All places that we cannot disassemble are responsible for making
     // the target a BTI landing pad.
@@ -79,9 +79,9 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+  void scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
                        unsigned shard);
-  void scanSection(InputSection &sec, unsigned shard) override {
+  void scanSection(InputSectionBase &sec, unsigned shard) override {
     elf::scanSection1(*this, sec, shard);
   }
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
@@ -190,8 +190,8 @@ bool AArch64::usesOnlyLowPageBits(RelType type) const {
   }
 }
 
-void AArch64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
-                              unsigned shard) {
+void AArch64::scanSectionImpl(InputSectionBase &sec,
+                              ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
@@ -1443,7 +1443,7 @@ void AArch64BtiPac::writePlt(uint8_t *buf, const Symbol &sym,
 }
 
 static void
-addTaggedSymbolReferences(Ctx &ctx, InputSection &sec,
+addTaggedSymbolReferences(Ctx &ctx, InputSectionBase &sec,
                           DenseMap<Symbol *, unsigned> &referenceCount) {
   assert(sec.type == SHT_AARCH64_MEMTAG_GLOBALS_STATIC);
 
@@ -1495,7 +1495,7 @@ void elf::createTaggedSymbols(Ctx &ctx) {
   for (InputFile *file : ctx.objectFiles) {
     if (file->kind() != InputFile::ObjKind)
       continue;
-    for (InputSection *section : file->getSections()) {
+    for (InputSectionBase *section : file->getSections()) {
       if (!section || section->type != SHT_AARCH64_MEMTAG_GLOBALS_STATIC ||
           section == ctx.discardedSec)
         continue;
