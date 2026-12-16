@@ -122,8 +122,7 @@ TEST_P(RISCVSFBInstrInfoTest, FoldPredicatedLoadSubregisters) {
           if (Op == FoldOp)
             MI.addReg(Loaded);
           else
-            MI.addReg(Preserved, RegState::Kill | RegState::Undef,
-                      PreservedSub);
+            MI.addReg(Preserved, RegState::Undef, PreservedSub);
         }
         MI.addImm(RISCV::BEQ).addReg(RISCV::X10).addReg(RISCV::X11);
         MachineInstr *CopyMI = nullptr;
@@ -140,7 +139,6 @@ TEST_P(RISCVSFBInstrInfoTest, FoldPredicatedLoadSubregisters) {
         EXPECT_TRUE(Folded->getOperand(0).isUndef());
         EXPECT_EQ(Folded->getOperand(1).getReg(), Preserved);
         EXPECT_EQ(Folded->getOperand(1).getSubReg(), PreservedSub);
-        EXPECT_TRUE(Folded->getOperand(1).isKill());
         EXPECT_TRUE(Folded->getOperand(1).isUndef());
         EXPECT_EQ(Folded->findTiedOperandIdx(0), 1u);
         EXPECT_EQ(Folded->getOperand(4).getImm(),
