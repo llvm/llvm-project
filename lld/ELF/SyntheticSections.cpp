@@ -1151,11 +1151,10 @@ static unsigned getVerDefNum(Ctx &ctx) {
   return namedVersionDefs(ctx).size() + 1;
 }
 
-template <class ELFT>
-DynamicSection<ELFT>::DynamicSection(Ctx &ctx)
+DynamicSection::DynamicSection(Ctx &ctx)
     : SyntheticSection(ctx, ".dynamic", SHT_DYNAMIC, SHF_ALLOC | SHF_WRITE,
                        ctx.arg.wordsize) {
-  this->entsize = ELFT::Is64Bits ? 16 : 8;
+  this->entsize = ctx.arg.is64 ? 16 : 8;
 
   // .dynamic section is not writable on MIPS and on Fuchsia OS
   // which passes -z rodynamic.
@@ -1186,9 +1185,7 @@ static uint64_t addRelaSz(Ctx &ctx, const RelocationBaseSection &relaDyn) {
 static uint64_t addPltRelSz(Ctx &ctx) { return ctx.in.relaPlt->getSize(); }
 
 // Add remaining entries to complete .dynamic contents.
-template <class ELFT>
-std::vector<std::pair<int32_t, uint64_t>>
-DynamicSection<ELFT>::computeContents() {
+std::vector<std::pair<int32_t, uint64_t>> DynamicSection::computeContents() {
   std::vector<std::pair<int32_t, uint64_t>> entries;
 
   auto addInt = [&](int32_t tag, uint64_t val) {
@@ -1269,7 +1266,7 @@ DynamicSection<ELFT>::computeContents() {
 
     bool isRela = ctx.arg.isRela;
     addInt(isRela ? DT_RELAENT : DT_RELENT,
-           isRela ? sizeof(Elf_Rela) : sizeof(Elf_Rel));
+           ctx.arg.wordsize * (isRela ? 3 : 2));
 
     // MIPS dynamic loader does not support RELCOUNT tag.
     // The problem is in the tight relation between dynamic
@@ -1287,13 +1284,13 @@ DynamicSection<ELFT>::computeContents() {
     addInt(ctx.arg.useAndroidRelrTags ? DT_ANDROID_RELRSZ : DT_RELRSZ,
            ctx.in.relrDyn->getParent()->size);
     addInt(ctx.arg.useAndroidRelrTags ? DT_ANDROID_RELRENT : DT_RELRENT,
-           sizeof(Elf_Relr));
+           ctx.arg.wordsize);
   }
   if (ctx.in.relrAuthDyn && ctx.in.relrAuthDyn->getParent() &&
       !ctx.in.relrAuthDyn->relocs.empty()) {
     addInSec(DT_AARCH64_AUTH_RELR, *ctx.in.relrAuthDyn);
     addInt(DT_AARCH64_AUTH_RELRSZ, ctx.in.relrAuthDyn->getParent()->size);
-    addInt(DT_AARCH64_AUTH_RELRENT, sizeof(Elf_Relr));
+    addInt(DT_AARCH64_AUTH_RELRENT, ctx.arg.wordsize);
   }
   if (ctx.in.relaPlt->isNeeded()) {
     addInSec(DT_JMPREL, *ctx.in.relaPlt);
@@ -1358,7 +1355,7 @@ DynamicSection<ELFT>::computeContents() {
   }
 
   addInSec(DT_SYMTAB, *ctx.in.dynSymTab);
-  addInt(DT_SYMENT, sizeof(Elf_Sym));
+  addInt(DT_SYMENT, ctx.arg.is64 ? sizeof(ELF64LE::Sym) : sizeof(ELF32LE::Sym));
   addInSec(DT_STRTAB, *ctx.in.dynStrTab);
   addInt(DT_STRSZ, ctx.in.dynStrTab->getSize());
   if (!ctx.arg.zText)
@@ -1445,14 +1442,16 @@ DynamicSection<ELFT>::computeContents() {
   return entries;
 }
 
-template <class ELFT> void DynamicSection<ELFT>::finalizeContents() {
+void DynamicSection::finalizeContents() {
   if (OutputSection *sec = ctx.in.dynStrTab->getParent())
     getParent()->link = sec->sectionIndex;
   this->size = computeContents().size() * this->entsize;
 }
 
-template <class ELFT> void DynamicSection<ELFT>::writeTo(uint8_t *buf) {
-  auto *p = reinterpret_cast<Elf_Dyn *>(buf);
+void DynamicSection::writeTo(uint8_t *buf) { invokeELFT(writeToImpl, buf); }
+
+template <class ELFT> void DynamicSection::writeToImpl(uint8_t *buf) {
+  auto *p = reinterpret_cast<typename ELFT::Dyn *>(buf);
 
   for (std::pair<int32_t, uint64_t> kv : computeContents()) {
     p->d_tag = kv.first;
@@ -1528,7 +1527,7 @@ void RelocationBaseSection::mergeRels() {
 
 void RelocationBaseSection::finalizeContents() {
   mergeRels();
-  // Cache the count for DT_RELACOUNT. DynamicSection<ELFT>::computeContents
+  // Cache the count for DT_RELACOUNT. DynamicSection::computeContents
   // uses ctx.arg.zCombreloc (not the per-section combreloc) to decide whether
   // to emit DT_RELACOUNT, so this must match.
   if (combreloc)
@@ -1884,14 +1883,22 @@ bool AndroidPackedRelocationSection<ELFT>::updateAllocSize(Ctx &ctx) {
   return relocData.size() != oldSize;
 }
 
-template <class ELFT>
-RelrSection<ELFT>::RelrSection(Ctx &ctx, unsigned concurrency,
-                               bool isAArch64Auth)
+RelrSection::RelrSection(Ctx &ctx, unsigned concurrency, bool isAArch64Auth)
     : RelrBaseSection(ctx, concurrency, isAArch64Auth) {
   this->entsize = ctx.arg.wordsize;
 }
 
-template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
+void RelrSection::writeTo(uint8_t *buf) {
+  for (uint64_t v : relrRelocs) {
+    if (ctx.arg.is64)
+      write64(ctx, buf, v);
+    else
+      write32(ctx, buf, v);
+    buf += entsize;
+  }
+}
+
+bool RelrSection::updateAllocSize(Ctx &ctx) {
   // This function computes the contents of an SHT_RELR packed relocation
   // section.
   //
@@ -1925,7 +1932,7 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
   size_t oldSize = relrRelocs.size();
   relrRelocs.clear();
 
-  const size_t wordsize = sizeof(typename ELFT::uint);
+  const size_t wordsize = ctx.arg.wordsize;
 
   // Number of bits to use for the relocation offsets bitmap.
   // Must be either 63 or 31.
@@ -1941,7 +1948,7 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
   // as a bitmap and fold them.
   for (size_t i = 0, e = relocs.size(); i != e;) {
     // Add a leading relocation.
-    relrRelocs.push_back(Elf_Relr(offsets[i]));
+    relrRelocs.push_back(offsets[i]);
     uint64_t base = offsets[i] + wordsize;
     ++i;
 
@@ -1956,7 +1963,7 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
       }
       if (!bitmap)
         break;
-      relrRelocs.push_back(Elf_Relr((bitmap << 1) | 1));
+      relrRelocs.push_back((bitmap << 1) | 1);
       base += nBits * wordsize;
     }
   }
@@ -1966,7 +1973,7 @@ template <class ELFT> bool RelrSection<ELFT>::updateAllocSize(Ctx &ctx) {
   if (relrRelocs.size() < oldSize) {
     Log(ctx) << ".relr.dyn needs " << (oldSize - relrRelocs.size())
              << " padding word(s)";
-    relrRelocs.resize(oldSize, Elf_Relr(1));
+    relrRelocs.resize(oldSize, 1);
   }
 
   return relrRelocs.size() != oldSize;
@@ -2113,11 +2120,9 @@ size_t SymbolTableBaseSection::getSymbolIndex(const Symbol &sym) {
   return symbolIndexMap.lookup(&sym);
 }
 
-template <class ELFT>
-SymbolTableSection<ELFT>::SymbolTableSection(Ctx &ctx,
-                                             StringTableSection &strTabSec)
+SymbolTableSection::SymbolTableSection(Ctx &ctx, StringTableSection &strTabSec)
     : SymbolTableBaseSection(ctx, strTabSec) {
-  this->entsize = sizeof(Elf_Sym);
+  this->entsize = ctx.arg.is64 ? sizeof(ELF64LE::Sym) : sizeof(ELF32LE::Sym);
 }
 
 static BssSection *getCommonSec(bool relocatable, Symbol *sym) {
@@ -2137,8 +2142,11 @@ static uint32_t getSymSectionIndex(Symbol *sym) {
   return SHN_ABS;
 }
 
+void SymbolTableSection::writeTo(uint8_t *buf) { invokeELFT(writeToImpl, buf); }
+
 // Write the internal symbol table contents to the output symbol table.
-template <class ELFT> void SymbolTableSection<ELFT>::writeTo(uint8_t *buf) {
+template <class ELFT> void SymbolTableSection::writeToImpl(uint8_t *buf) {
+  using Elf_Sym = typename ELFT::Sym;
   // The first entry is a null entry as per the ELF spec.
   buf += sizeof(Elf_Sym);
 
@@ -4568,8 +4576,7 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
 
   if (ctx.arg.strip != StripPolicy::All) {
     ctx.in.strTab = std::make_unique<StringTableSection>(ctx, ".strtab", false);
-    ctx.in.symTab =
-        std::make_unique<SymbolTableSection<ELFT>>(ctx, *ctx.in.strTab);
+    ctx.in.symTab = std::make_unique<SymbolTableSection>(ctx, *ctx.in.strTab);
     ctx.in.symTabShndx = std::make_unique<SymtabShndxSection>(ctx);
   }
 
@@ -4601,11 +4608,11 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
     ctx.in.dynStrTab =
         std::make_unique<StringTableSection>(ctx, ".dynstr", true);
     ctx.in.dynSymTab =
-        std::make_unique<SymbolTableSection<ELFT>>(ctx, *ctx.in.dynStrTab);
+        std::make_unique<SymbolTableSection>(ctx, *ctx.in.dynStrTab);
 
     if (ctx.arg.relocatable)
       break;
-    ctx.in.dynamic = std::make_unique<DynamicSection<ELFT>>(ctx);
+    ctx.in.dynamic = std::make_unique<DynamicSection>(ctx);
 
     if (hasMemtag(ctx)) {
       if (ctx.arg.memtagAndroidNote) {
@@ -4656,9 +4663,9 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
     add(*ctx.in.relaDyn);
 
     if (ctx.arg.relrPackDynRelocs) {
-      ctx.in.relrDyn = std::make_unique<RelrSection<ELFT>>(ctx, threadCount);
+      ctx.in.relrDyn = std::make_unique<RelrSection>(ctx, threadCount);
       add(*ctx.in.relrDyn);
-      ctx.in.relrAuthDyn = std::make_unique<RelrSection<ELFT>>(
+      ctx.in.relrAuthDyn = std::make_unique<RelrSection>(
           ctx, threadCount, /*isAArch64Auth=*/true);
       add(*ctx.in.relrAuthDyn);
     }
@@ -4777,11 +4784,6 @@ template void elf::splitSections<ELF32LE>(Ctx &);
 template void elf::splitSections<ELF32BE>(Ctx &);
 template void elf::splitSections<ELF64LE>(Ctx &);
 template void elf::splitSections<ELF64BE>(Ctx &);
-
-template class elf::SymbolTableSection<ELF32LE>;
-template class elf::SymbolTableSection<ELF32BE>;
-template class elf::SymbolTableSection<ELF64LE>;
-template class elf::SymbolTableSection<ELF64BE>;
 
 template void elf::writeEhdr<ELF32LE>(Ctx &, uint8_t *Buf);
 template void elf::writeEhdr<ELF32BE>(Ctx &, uint8_t *Buf);

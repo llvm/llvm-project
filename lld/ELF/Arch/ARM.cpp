@@ -1555,7 +1555,7 @@ template <typename ELFT> void elf::writeARMCmseImportLib(Ctx &ctx) {
       std::make_unique<StringTableSection>(ctx, ".shstrtab", /*dynamic=*/false);
   auto strtab =
       std::make_unique<StringTableSection>(ctx, ".strtab", /*dynamic=*/false);
-  auto impSymTab = std::make_unique<SymbolTableSection<ELFT>>(ctx, *strtab);
+  auto impSymTab = std::make_unique<SymbolTableSection>(ctx, *strtab);
 
   SmallVector<std::pair<std::unique_ptr<OutputSection>, SyntheticSection *>, 0>
       osIsPairs;
