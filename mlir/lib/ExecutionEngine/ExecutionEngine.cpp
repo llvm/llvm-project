@@ -23,11 +23,14 @@
 #include "llvm/ExecutionEngine/Orc/IRCompileLayer.h"
 #include "llvm/ExecutionEngine/Orc/IRTransformLayer.h"
 #include "llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h"
+#include "llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h"
 #include "llvm/ExecutionEngine/Orc/RTDyldObjectLinkingLayer.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/DebugLog.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/ToolOutputFile.h"
 #include "llvm/TargetParser/Host.h"
@@ -273,6 +276,16 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
   // (set-up by callers of this method). It could also be passed to the
   // translation or dialect conversion instead of this.
   setupTargetTripleAndDataLayout(llvmModule.get(), tm.get());
+  using JITLinkPolicy = JITTargetMachineBuilder::JITLinkPolicy;
+  auto linkerPolicy =
+      JITTargetMachineBuilder::getJITLinkPolicy(llvmModule->getTargetTriple());
+  if (options.sectionMemoryMapper && linkerPolicy == JITLinkPolicy::Required)
+    return makeStringError(
+        llvm::formatv("sectionMemoryMapper is not supported for target {0}: "
+                      "this target requires JITLink, but sectionMemoryMapper "
+                      "is a RuntimeDyld-only option",
+                      llvmModule->getTargetTriple().str())
+            .str());
   packFunctionArguments(llvmModule.get());
 
   auto dataLayout = llvmModule->getDataLayout();
@@ -316,56 +329,73 @@ ExecutionEngine::create(Operation *m, const ExecutionEngineOptions &options,
 
   // Callback to create the object layer with symbol resolution to current
   // process and dynamically linked libraries.
-  auto objectLinkingLayerCreator = [&](ExecutionSession &session,
-                                       llvm::jitlink::JITLinkMemoryManager
-                                           &IgnoredMemMgr) {
-    // Needed to respect AArch64 ABI requirements on the distance between
-    // TEXT and GOT sections.
-    bool reserveAlloc = llvmModule->getTargetTriple().isAArch64();
-    auto objectLayer = std::make_unique<RTDyldObjectLinkingLayer>(
-        session, [sectionMemoryMapper = options.sectionMemoryMapper,
-                  reserveAlloc](const MemoryBuffer &) {
-          return std::make_unique<SectionMemoryManager>(sectionMemoryMapper,
-                                                        reserveAlloc);
-        });
+  auto objectLinkingLayerCreator =
+      [&](ExecutionSession &session,
+          llvm::jitlink::JITLinkMemoryManager &memMgr) {
+        const llvm::Triple &targetTriple = llvmModule->getTargetTriple();
+        bool useJITLink = linkerPolicy != JITLinkPolicy::Disabled &&
+                          !options.sectionMemoryMapper;
 
-    // Register JIT event listeners if they are enabled.
-    if (engine->gdbListener)
-      objectLayer->registerJITEventListener(*engine->gdbListener);
-    if (engine->perfListener)
-      objectLayer->registerJITEventListener(*engine->perfListener);
+        std::unique_ptr<llvm::orc::ObjectLayer> objectLayer;
 
-    // COFF format binaries (Windows) need special handling to deal with
-    // exported symbol visibility.
-    // cf llvm/lib/ExecutionEngine/Orc/LLJIT.cpp LLJIT::createObjectLinkingLayer
-    const llvm::Triple &targetTriple = llvmModule->getTargetTriple();
-    if (targetTriple.isOSBinFormatCOFF()) {
-      objectLayer->setOverrideObjectFlagsWithResponsibilityFlags(true);
-      objectLayer->setAutoClaimResponsibilityForObjectSymbols(true);
-    }
+        if (useJITLink) {
+          // GDB/perf notifications require RuntimeDyld.
+          LDBG() << "mlir::ExecutionEngine initialized with "
+                    "ObjectLinkingLayer (JITLink) engine";
+          objectLayer =
+              std::make_unique<llvm::orc::ObjectLinkingLayer>(session, memMgr);
+        } else {
+          auto rtDyldLayer =
+              std::make_unique<llvm::orc::RTDyldObjectLinkingLayer>(
+                  session, [sectionMemoryMapper = options.sectionMemoryMapper,
+                            reserveAlloc = targetTriple.isAArch64()](
+                               const llvm::MemoryBuffer &) {
+                    return std::make_unique<SectionMemoryManager>(
+                        sectionMemoryMapper, reserveAlloc);
+                  });
 
-    // Resolve symbols from shared libraries.
-    for (auto &libPath : jitDyLibPaths) {
-      auto mb = llvm::MemoryBuffer::getFile(libPath);
-      if (!mb) {
-        errs() << "Failed to create MemoryBuffer for: " << libPath
-               << "\nError: " << mb.getError().message() << "\n";
-        continue;
-      }
-      auto &jd = session.createBareJITDylib(std::string(libPath));
-      auto loaded = DynamicLibrarySearchGenerator::Load(
-          libPath.str().c_str(), dataLayout.getGlobalPrefix());
-      if (!loaded) {
-        errs() << "Could not load " << libPath << ":\n  " << loaded.takeError()
-               << "\n";
-        continue;
-      }
-      jd.addGenerator(std::move(*loaded));
-      cantFail(objectLayer->add(jd, std::move(mb.get())));
-    }
+          // COFF format binaries (Windows) need special handling to deal with
+          // exported symbol visibility.
+          // cf llvm/lib/ExecutionEngine/Orc/LLJIT.cpp
+          // LLJIT::createObjectLinkingLayer
+          if (targetTriple.isOSBinFormatCOFF()) {
+            rtDyldLayer->setOverrideObjectFlagsWithResponsibilityFlags(true);
+            rtDyldLayer->setAutoClaimResponsibilityForObjectSymbols(true);
+          }
 
-    return objectLayer;
-  };
+          // Register JIT event listeners if they are enabled.
+          if (engine->gdbListener)
+            rtDyldLayer->registerJITEventListener(*engine->gdbListener);
+          if (engine->perfListener)
+            rtDyldLayer->registerJITEventListener(*engine->perfListener);
+
+          LDBG() << "mlir::ExecutionEngine initialized with "
+                    "RTDyldObjectLinkingLayer engine";
+          objectLayer = std::move(rtDyldLayer);
+        }
+
+        // Resolve symbols from shared libraries.
+        for (auto &libPath : jitDyLibPaths) {
+          auto mb = llvm::MemoryBuffer::getFile(libPath);
+          if (!mb) {
+            errs() << "Failed to create MemoryBuffer for: " << libPath
+                   << "\nError: " << mb.getError().message() << "\n";
+            continue;
+          }
+          auto &jd = session.createBareJITDylib(std::string(libPath));
+          auto loaded = DynamicLibrarySearchGenerator::Load(
+              libPath.str().c_str(), dataLayout.getGlobalPrefix());
+          if (!loaded) {
+            errs() << "Could not load " << libPath << ":\n  "
+                   << loaded.takeError() << "\n";
+            continue;
+          }
+          jd.addGenerator(std::move(*loaded));
+          cantFail(objectLayer->add(jd, std::move(mb.get())));
+        }
+
+        return objectLayer;
+      };
 
   // Callback to inspect the cache and recompile on demand. This follows Lang's
   // LLJITWithObjectCache example.

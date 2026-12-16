@@ -49,8 +49,10 @@ LLVMInitializeLoongArchTarget() {
   initializeLoongArchLateBranchOptLegacyPass(*PR);
 }
 
-static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
-  return RM.value_or(Reloc::Static);
+static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM,
+                                           const Triple &TT, bool JIT) {
+  // PIC accesses distant host symbols through GOT entries in JIT code.
+  return RM.value_or(JIT && TT.isArch64Bit() ? Reloc::PIC_ : Reloc::Static);
 }
 
 static CodeModel::Model
@@ -78,7 +80,7 @@ LoongArchTargetMachine::LoongArchTargetMachine(
     const TargetOptions &Options, std::optional<Reloc::Model> RM,
     std::optional<CodeModel::Model> CM, CodeGenOptLevel OL, bool JIT)
     : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
-                               getEffectiveRelocModel(RM),
+                               getEffectiveRelocModel(RM, TT, JIT),
                                getEffectiveLoongArchCodeModel(TT, CM), OL),
       CLOpts(cl::LibraryOptionsContext::get<LoongArchOptions>(
           Options.MCOptions.LibraryOptions)),

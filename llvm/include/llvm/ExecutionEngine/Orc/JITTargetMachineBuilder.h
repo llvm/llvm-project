@@ -38,6 +38,15 @@ class JITTargetMachineBuilder {
   friend class JITTargetMachineBuilderPrinter;
 #endif
 public:
+  /// Object linker policy for a target. Disabled selects RuntimeDyld by
+  /// default. Required means RuntimeDyld cannot support JIT execution;
+  /// Preferred allows clients to use RuntimeDyld when they need its memory
+  /// managers or event listeners.
+  enum class JITLinkPolicy { Disabled, Preferred, Required };
+
+  /// Return the default object linker policy used by ORC clients for TT.
+  LLVM_ABI static JITLinkPolicy getJITLinkPolicy(const Triple &TT);
+
   /// Create a JITTargetMachineBuilder based on the given triple.
   ///
   /// Note: TargetOptions is default-constructed, then EmulatedTLS is set to

@@ -48,4 +48,32 @@ TEST(ExecutionUtilsTest, JITTargetMachineBuilder) {
   }
 }
 
+TEST(ExecutionUtilsTest, JITLinkPolicy) {
+  using Policy = JITTargetMachineBuilder::JITLinkPolicy;
+  struct TestCase {
+    const char *TripleName;
+    Policy Expected;
+  };
+  for (auto Test : {
+           TestCase{"riscv64-unknown-linux-gnu", Policy::Required},
+           TestCase{"loongarch64-unknown-linux-gnu", Policy::Required},
+           TestCase{"riscv32-unknown-linux-gnu", Policy::Disabled},
+           TestCase{"s390x-unknown-linux-gnu", Policy::Preferred},
+           TestCase{"s390x-ibm-zos", Policy::Disabled},
+           TestCase{"x86_64-unknown-linux-gnu", Policy::Preferred},
+           TestCase{"x86_64-pc-windows-msvc", Policy::Disabled},
+           TestCase{"aarch64-apple-darwin", Policy::Preferred},
+           TestCase{"aarch64-pc-windows-msvc", Policy::Disabled},
+           TestCase{"armv7-unknown-linux-gnueabihf", Policy::Preferred},
+           TestCase{"thumbv7-apple-ios", Policy::Disabled},
+           TestCase{"powerpc64-unknown-linux-gnu", Policy::Disabled},
+           TestCase{"powerpc64le-unknown-linux-gnu", Policy::Preferred},
+       }) {
+    SCOPED_TRACE(Test.TripleName);
+    EXPECT_EQ(
+        JITTargetMachineBuilder::getJITLinkPolicy(Triple(Test.TripleName)),
+        Test.Expected);
+  }
+}
+
 } // namespace

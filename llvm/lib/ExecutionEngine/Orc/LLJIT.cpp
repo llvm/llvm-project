@@ -789,41 +789,16 @@ Error LLJITBuilderState::prepareForConstruction() {
   // If the client didn't configure any linker options then auto-configure the
   // JIT linker.
   if (!CreateObjectLinkingLayer) {
-    auto &TT = JTMB->getTargetTriple();
-    bool UseJITLink = false;
-    switch (TT.getArch()) {
-    case Triple::riscv64:
-    case Triple::loongarch64:
-      UseJITLink = true;
-      break;
-    case Triple::aarch64:
-      UseJITLink = !TT.isOSBinFormatCOFF();
-      break;
-    case Triple::arm:
-    case Triple::armeb:
-    case Triple::thumb:
-    case Triple::thumbeb:
-      UseJITLink = TT.isOSBinFormatELF();
-      break;
-    case Triple::x86_64:
-      UseJITLink = !TT.isOSBinFormatCOFF();
-      break;
-    case Triple::ppc64:
-      UseJITLink = TT.isPPC64ELFv2ABI();
-      break;
-    case Triple::ppc64le:
-      UseJITLink = TT.isOSBinFormatELF();
-      break;
-    case Triple::systemz:
-      UseJITLink = TT.isOSBinFormatELF();
-      break;
-    default:
-      break;
-    }
-    if (UseJITLink) {
-      if (!JTMB->getCodeModel())
-        JTMB->setCodeModel(CodeModel::Small);
-      JTMB->setRelocationModel(Reloc::PIC_);
+    auto Policy =
+        JITTargetMachineBuilder::getJITLinkPolicy(JTMB->getTargetTriple());
+    if (Policy != JITTargetMachineBuilder::JITLinkPolicy::Disabled) {
+      // Targets requiring JITLink provide their own JIT addressing defaults.
+      // Preserve the existing Small/PIC defaults for other JITLink targets.
+      if (Policy != JITTargetMachineBuilder::JITLinkPolicy::Required) {
+        if (!JTMB->getCodeModel())
+          JTMB->setCodeModel(CodeModel::Small);
+        JTMB->setRelocationModel(Reloc::PIC_);
+      }
       CreateObjectLinkingLayer = [](ExecutionSession &ES,
                                     jitlink::JITLinkMemoryManager &MemMgr)
           -> Expected<std::unique_ptr<ObjectLayer>> {

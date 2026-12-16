@@ -15,6 +15,32 @@
 namespace llvm {
 namespace orc {
 
+JITTargetMachineBuilder::JITLinkPolicy
+JITTargetMachineBuilder::getJITLinkPolicy(const Triple &TT) {
+  switch (TT.getArch()) {
+  case Triple::riscv64:
+  case Triple::loongarch64:
+    return JITLinkPolicy::Required;
+  case Triple::aarch64:
+  case Triple::x86_64:
+    return TT.isOSBinFormatCOFF() ? JITLinkPolicy::Disabled
+                                  : JITLinkPolicy::Preferred;
+  case Triple::arm:
+  case Triple::armeb:
+  case Triple::thumb:
+  case Triple::thumbeb:
+  case Triple::ppc64le:
+  case Triple::systemz:
+    return TT.isOSBinFormatELF() ? JITLinkPolicy::Preferred
+                                 : JITLinkPolicy::Disabled;
+  case Triple::ppc64:
+    return TT.isPPC64ELFv2ABI() ? JITLinkPolicy::Preferred
+                                : JITLinkPolicy::Disabled;
+  default:
+    return JITLinkPolicy::Disabled;
+  }
+}
+
 JITTargetMachineBuilder::JITTargetMachineBuilder(Triple TT)
     : TT(std::move(TT)) {
   Options.EmulatedTLS = true;
