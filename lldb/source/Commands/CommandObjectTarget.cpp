@@ -880,6 +880,8 @@ public:
     if (!var_sp) {
       if (m_option_variable.show_scope)
         s.PutCString("EVALUATED: ");
+      if (m_option_variable.show_decl)
+        s.PutCString("<no decl>: ");
     } else {
       switch (var_sp->GetScope()) {
       case eValueTypeVariableGlobal:
