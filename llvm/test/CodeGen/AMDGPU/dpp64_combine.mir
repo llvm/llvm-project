@@ -49,11 +49,9 @@ body: |
 
 # When the operands already read a 64-bit part of a wider register, the split
 # must take the halves of that part, not of the whole register.
-# FIXME: The split reads sub0 and sub1 of the whole register instead of sub2
-# and sub3.
 # GCN-LABEL: name: dpp64_illegal_ctrl_src_subreg
-# GCN: %3:vgpr_32 = V_MOV_B32_dpp %1.sub0, %0.sub0, 1, 15, 15, 1, implicit $exec
-# GCN: %4:vgpr_32 = V_MOV_B32_dpp %1.sub1, %0.sub1, 1, 15, 15, 1, implicit $exec
+# GCN: %3:vgpr_32 = V_MOV_B32_dpp %1.sub2, %0.sub2, 1, 15, 15, 1, implicit $exec
+# GCN: %4:vgpr_32 = V_MOV_B32_dpp %1.sub3, %0.sub3, 1, 15, 15, 1, implicit $exec
 ---
 name: dpp64_illegal_ctrl_src_subreg
 body: |

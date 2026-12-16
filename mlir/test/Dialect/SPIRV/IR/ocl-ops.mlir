@@ -929,6 +929,66 @@ func.func @atan2(%arg0 : vector<4xf16>, %arg1 : vector<4xf16>) -> () {
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.CL.fract
+//===----------------------------------------------------------------------===//
+
+func.func @fract(%arg0 : f32, %arg1 : !spirv.ptr<f32, Function>) -> () {
+  // CHECK: {{%.*}} = spirv.CL.fract {{%.*}}, {{%.*}} : f32, !spirv.ptr<f32, Function> -> f32
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, !spirv.ptr<f32, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @fract_vec(%arg0 : vector<3xf16>, %arg1 : !spirv.ptr<vector<3xf16>, CrossWorkgroup>) -> () {
+  // CHECK: {{%.*}} = spirv.CL.fract {{%.*}}, {{%.*}} : vector<3xf16>, !spirv.ptr<vector<3xf16>, CrossWorkgroup> -> vector<3xf16>
+  %0 = spirv.CL.fract %arg0, %arg1 : vector<3xf16>, !spirv.ptr<vector<3xf16>, CrossWorkgroup> -> vector<3xf16>
+  return
+}
+
+// -----
+
+func.func @fract_wrong_operand_type(%arg0 : i32, %arg1 : !spirv.ptr<i32, Function>) -> () {
+  // expected-error @+1 {{op operand #0 must be 16/32/64-bit float or fixed-length vector of 16/32/64-bit float values}}
+  %0 = spirv.CL.fract %arg0, %arg1 : i32, !spirv.ptr<i32, Function> -> i32
+  return
+}
+
+// -----
+
+func.func @fract_ptr_not_pointer(%arg0 : f32, %arg1 : f32) -> () {
+  // expected-error @+1 {{op operand #1 must be any SPIR-V pointer type, but got 'f32'}}
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, f32 -> f32
+  return
+}
+
+// -----
+
+func.func @fract_wrong_pointee_type(%arg0 : f32, %arg1 : !spirv.ptr<f64, Function>) -> () {
+  // expected-error @+1 {{op failed to verify that `x` type matches pointee type of `ptr`}}
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, !spirv.ptr<f64, Function> -> f32
+  return
+}
+
+// -----
+
+func.func @fract_wrong_result_type(%arg0 : f32, %arg1 : !spirv.ptr<f32, Function>) -> () {
+  // expected-error @+1 {{op failed to verify that all of {x, result} have same type}}
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, !spirv.ptr<f32, Function> -> f64
+  return
+}
+
+// -----
+
+func.func @fract_invalid_Private(%arg0 : f32, %arg1 : !spirv.ptr<f32, Private>) -> () {
+  // expected-error @+1 {{op failed to verify that `ptr` points to CrossWorkgroup or Workgroup or Function or Generic storage}}
+  %0 = spirv.CL.fract %arg0, %arg1 : f32, !spirv.ptr<f32, Private> -> f32
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.CL.frexp
 //===----------------------------------------------------------------------===//
 

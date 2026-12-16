@@ -1128,17 +1128,18 @@ define half @caller_half_return_stack2(half %x, half %y) nounwind {
   ; RV32IF-NEXT:   $f15_f = COPY [[BITCAST13]](f32)
   ; RV32IF-NEXT:   $f16_f = COPY [[BITCAST15]](f32)
   ; RV32IF-NEXT:   $f17_f = COPY [[BITCAST17]](f32)
-  ; RV32IF-NEXT:   $x10 = COPY [[BITCAST19]](f32)
+  ; RV32IF-NEXT:   [[BITCAST20:%[0-9]+]]:_(i32) = G_BITCAST [[BITCAST19]](f32)
+  ; RV32IF-NEXT:   $x10 = COPY [[BITCAST20]](i32)
   ; RV32IF-NEXT:   PseudoCALL target-flags(riscv-call) @callee_half_return_stack2, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $f10_f, implicit $f11_f, implicit $f12_f, implicit $f13_f, implicit $f14_f, implicit $f15_f, implicit $f16_f, implicit $f17_f, implicit $x10, implicit-def $f10_f
   ; RV32IF-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; RV32IF-NEXT:   [[COPY2:%[0-9]+]]:_(f32) = COPY $f10_f
-  ; RV32IF-NEXT:   [[BITCAST20:%[0-9]+]]:_(i32) = G_BITCAST [[COPY2]](f32)
-  ; RV32IF-NEXT:   [[TRUNC2:%[0-9]+]]:_(i16) = G_TRUNC [[BITCAST20]](i32)
-  ; RV32IF-NEXT:   [[BITCAST21:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC2]](i16)
-  ; RV32IF-NEXT:   [[BITCAST22:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST21]](f16)
-  ; RV32IF-NEXT:   [[ANYEXT9:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST22]](i16)
-  ; RV32IF-NEXT:   [[BITCAST23:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT9]](i32)
-  ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST23]](f32)
+  ; RV32IF-NEXT:   [[BITCAST21:%[0-9]+]]:_(i32) = G_BITCAST [[COPY2]](f32)
+  ; RV32IF-NEXT:   [[TRUNC2:%[0-9]+]]:_(i16) = G_TRUNC [[BITCAST21]](i32)
+  ; RV32IF-NEXT:   [[BITCAST22:%[0-9]+]]:_(f16) = G_BITCAST [[TRUNC2]](i16)
+  ; RV32IF-NEXT:   [[BITCAST23:%[0-9]+]]:_(i16) = G_BITCAST [[BITCAST22]](f16)
+  ; RV32IF-NEXT:   [[ANYEXT9:%[0-9]+]]:_(i32) = G_ANYEXT [[BITCAST23]](i16)
+  ; RV32IF-NEXT:   [[BITCAST24:%[0-9]+]]:_(f32) = G_BITCAST [[ANYEXT9]](i32)
+  ; RV32IF-NEXT:   $f10_f = COPY [[BITCAST24]](f32)
   ; RV32IF-NEXT:   PseudoRET implicit $f10_f
   ;
   ; RV32IZFH-LABEL: name: caller_half_return_stack2

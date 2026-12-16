@@ -83,17 +83,16 @@ public:
         malloc_size, 8, lldb::ePermissionsReadable | lldb::ePermissionsWritable,
         IRMemoryMap::eAllocationPolicyMirror, zero_memory, &used_policy);
     if (!address_or_error) {
-      err = Status::FromErrorStringWithFormat(
-          "couldn't allocate a memory area to store %s: %s",
-          m_persistent_variable_sp->GetName().GetCString(),
-          toString(address_or_error.takeError()).c_str());
+      err = Status::FromErrorStringWithFormatv(
+          "couldn't allocate a memory area to store {0}: {1}",
+          m_persistent_variable_sp->GetName(),
+          toString(address_or_error.takeError()));
       return;
     }
     lldb::addr_t mem = *address_or_error;
 
-    LLDB_LOGF(
-        log, "Allocated 0x%" PRIx64 "bytes for %s (0x%" PRIx64 ") successfully",
-        malloc_size, m_persistent_variable_sp->GetName().GetCString(), mem);
+    LLDB_LOG(log, "Allocated {0:x}bytes for {1} ({2:x}) successfully",
+             malloc_size, m_persistent_variable_sp->GetName(), mem);
 
     // Put the location of the spare memory into the live data of the
     // ValueObject.
@@ -101,7 +100,7 @@ public:
     m_persistent_variable_sp->m_live_sp = ValueObjectConstResult::Create(
         map.GetBestExecutionContextScope(),
         m_persistent_variable_sp->GetCompilerType(),
-        m_persistent_variable_sp->GetName().GetString(), mem, eAddressTypeLoad,
+        m_persistent_variable_sp->GetName().str(), mem, eAddressTypeLoad,
         map.GetAddressByteSize());
 
     if (used_policy == IRMemoryMap::eAllocationPolicyMirror) {
@@ -152,10 +151,9 @@ public:
     live_valobj_sp.reset();
 
     if (!deallocate_error.Success()) {
-      err = Status::FromErrorStringWithFormat(
-          "couldn't deallocate memory for %s: %s",
-          m_persistent_variable_sp->GetName().GetCString(),
-          deallocate_error.AsCString());
+      err = Status::FromErrorStringWithFormatv(
+          "couldn't deallocate memory for {0}: {1}",
+          m_persistent_variable_sp->GetName(), deallocate_error.AsCString());
     }
   }
 
@@ -243,17 +241,17 @@ public:
         map.ReadPointerFromMemory(&location, load_addr, read_error);
 
         if (!read_error.Success()) {
-          err = Status::FromErrorStringWithFormat(
-              "couldn't read the address of program-allocated variable %s: %s",
-              m_persistent_variable_sp->GetName().GetCString(),
-              read_error.AsCString());
+          err = Status::FromErrorStringWithFormatv(
+              "couldn't read the address of program-allocated variable {0}: "
+              "{1}",
+              m_persistent_variable_sp->GetName(), read_error.AsCString());
           return;
         }
 
         m_persistent_variable_sp->m_live_sp = ValueObjectConstResult::Create(
             map.GetBestExecutionContextScope(),
             m_persistent_variable_sp->GetCompilerType(),
-            m_persistent_variable_sp->GetName().GetString(), location,
+            m_persistent_variable_sp->GetName().str(), location,
             eAddressTypeLoad,
             llvm::expectedToOptional(m_persistent_variable_sp->GetByteSize())
                 .value_or(0));
@@ -276,9 +274,9 @@ public:
       }
 
       if (!live_valobj_sp) {
-        err = Status::FromErrorStringWithFormat(
-            "couldn't find the memory area used to store %s",
-            m_persistent_variable_sp->GetName().GetCString());
+        err = Status::FromErrorStringWithFormatv(
+            "couldn't find the memory area used to store {0}",
+            m_persistent_variable_sp->GetName());
         return;
       }
 
@@ -286,9 +284,9 @@ public:
 
       if (live_valobj_sp->GetValue().GetValueAddressType() !=
           eAddressTypeLoad) {
-        err = Status::FromErrorStringWithFormat(
-            "the address of the memory area for %s is in an incorrect format",
-            m_persistent_variable_sp->GetName().GetCString());
+        err = Status::FromErrorStringWithFormatv(
+            "the address of the memory area for {0} is in an incorrect format",
+            m_persistent_variable_sp->GetName());
         return;
       }
 
@@ -296,12 +294,11 @@ public:
               ExpressionVariable::EVNeedsFreezeDry ||
           m_persistent_variable_sp->m_flags &
               ExpressionVariable::EVKeepInTarget) {
-        LLDB_LOGF(log, "Dematerializing %s from 0x%" PRIx64 " (size = %llu)",
-                  m_persistent_variable_sp->GetName().GetCString(),
-                  (uint64_t)mem,
-                  (unsigned long long)llvm::expectedToOptional(
-                      m_persistent_variable_sp->GetByteSize())
-                      .value_or(0));
+        LLDB_LOG(
+            log, "Dematerializing {0} from {1:x} (size = {2})",
+            m_persistent_variable_sp->GetName(), mem,
+            llvm::expectedToOptional(m_persistent_variable_sp->GetByteSize())
+                .value_or(0));
 
         // Read the contents of the spare memory area
 
@@ -316,10 +313,9 @@ public:
             read_error);
 
         if (!read_error.Success()) {
-          err = Status::FromErrorStringWithFormat(
-              "couldn't read the contents of %s from memory: %s",
-              m_persistent_variable_sp->GetName().GetCString(),
-              read_error.AsCString());
+          err = Status::FromErrorStringWithFormatv(
+              "couldn't read the contents of {0} from memory: {1}",
+              m_persistent_variable_sp->GetName(), read_error.AsCString());
           return;
         }
         m_persistent_variable_sp->m_flags &=
@@ -1057,7 +1053,7 @@ public:
       return;
     }
 
-    ConstString name = m_delegate
+    std::string name = m_delegate
                            ? m_delegate->GetName()
                            : persistent_state->GetNextPersistentVariableName();
 
@@ -1083,9 +1079,9 @@ public:
                        !(address >= frame_bottom && address < frame_top);
 
     if (can_persist && m_keep_in_memory) {
-      ret->m_live_sp = ValueObjectConstResult::Create(
-          exe_scope, m_type, name.GetString(), address, eAddressTypeLoad,
-          map.GetAddressByteSize());
+      ret->m_live_sp = ValueObjectConstResult::Create(exe_scope, m_type, name,
+                                                      address, eAddressTypeLoad,
+                                                      map.GetAddressByteSize());
     }
 
     ret->ValueUpdated();

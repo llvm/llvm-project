@@ -1199,12 +1199,9 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
 template <class ELFT, class RelTy>
 void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
                                      Relocs<RelTy> rels) {
+  // rels is read from the file, so rewrite the relocation section in place.
   auto *f = cast<ObjFile<ELFT>>(baseSec->file);
-  auto shdr = f->template getELFShdrs<ELFT>()[baseSec->relSecIdx];
-  // Create a copy of InputSection.
-  sec = make<InputSection>(*f, shdr, baseSec->name);
-  auto *baseRelSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
-  *sec = *baseRelSec;
+  auto *relSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
   baseSec = nullptr;
 
   // Allocate buffer for original and synthesized relocations in RELA format.
@@ -1212,9 +1209,9 @@ void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
   // CREL.
   auto newSize = rels.size() + synthesizedAligns.size();
   auto *relas = makeThreadLocalN<typename ELFT::Rela>(newSize);
-  sec->size = newSize * sizeof(typename ELFT::Rela);
-  sec->content_ = reinterpret_cast<uint8_t *>(relas);
-  sec->type = SHT_RELA;
+  relSec->size = newSize * sizeof(typename ELFT::Rela);
+  relSec->content_ = reinterpret_cast<uint8_t *>(relas);
+  relSec->type = SHT_RELA;
   // Copy original relocations to the new buffer, potentially converting CREL to
   // RELA.
   for (auto [i, r] : llvm::enumerate(rels)) {
@@ -1231,17 +1228,6 @@ void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
     rela.r_addend = r.second;
   }
   synthesizedAligns.clear();
-  // Replace the old relocation section with the new one in the output section.
-  // addOrphanSections ensures that the output relocation section is processed
-  // after osec.
-  for (SectionCommand *cmd : sec->getParent()->commands) {
-    auto *isd = dyn_cast<InputSectionDescription>(cmd);
-    if (!isd)
-      continue;
-    for (auto *&isec : isd->sections)
-      if (isec == baseRelSec)
-        isec = sec;
-  }
 }
 
 template <class ELFT>
