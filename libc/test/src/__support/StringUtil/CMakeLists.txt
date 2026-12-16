@@ -5,6 +5,7 @@ add_libc_test(
   SRCS
     error_to_string_test.cpp
   DEPENDS
+    libc.hdr.types.size_t
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.string_view
     libc.src.__support.StringUtil.error_to_string

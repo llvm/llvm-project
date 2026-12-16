@@ -11,14 +11,13 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/types/size_t.h"
 #include "src/__support/CPP/limits.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/StringUtil/error_to_string.h"
 #include "src/__support/StringUtil/platform_errors.h"
 #include "src/__support/integer_to_string.h"
 #include "test/UnitTest/Test.h"
-
-#include <stddef.h>
 
 using LIBC_NAMESPACE::get_error_string;
 using LIBC_NAMESPACE::IntegerToString;
