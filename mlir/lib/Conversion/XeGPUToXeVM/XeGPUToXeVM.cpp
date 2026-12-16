@@ -35,6 +35,7 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/Support/FormatVariadic.h"
 
 #include "mlir/IR/BuiltinTypes.h"
@@ -2074,8 +2075,19 @@ public:
 };
 
 // Extends i4 elements that a `vector.bitcast` took from a vector of wider
-// integers, by masking and shifting the wide elements before splitting them
-// into bytes:
+// integers, by masking and shifting the wide elements. Element 2 * q of the i4
+// vector is the low nibble of byte q, and element 2 * q + 1 is its high
+// nibble. The generic rewrite first bitcasts the source to i8 and works on
+// single bytes. Here each mask and shift handles all lanes of a wide element
+// at once.
+//
+// An unsigned extension first puts each nibble in its own byte lane. Then it
+// splits each 16-bit lane into its two bytes, each 32-bit lane into its two
+// 16-bit halves, and so on. It stops at the widest power of two that is not
+// wider than the result elements or the wide elements. A bitcast then gives
+// one element per lane, an extension follows if the result is wider, and
+// interleaves restore the element order. For example (nibble k of an i32
+// element is nk),
 //
 //   %n = vector.bitcast %w : vector<8xi32> to vector<64xi4>
 //   %e = arith.extui %n : vector<64xi4> to vector<64xi16>
@@ -2083,26 +2095,29 @@ public:
 // becomes
 //
 //   %c4 = arith.constant dense<4> : vector<8xi32>
-//   %m = arith.constant dense<0x0F0F0F0F> : vector<8xi32>
+//   %m4 = arith.constant dense<0x0F0F0F0F> : vector<8xi32>
 //   %s = arith.shrui %w, %c4 : vector<8xi32>
-//   %lo = arith.andi %w, %m : vector<8xi32>
-//   %hi = arith.andi %s, %m : vector<8xi32>
-//   %lb = vector.bitcast %lo : vector<8xi32> to vector<32xi8>
-//   %hb = vector.bitcast %hi : vector<8xi32> to vector<32xi8>
-//   %l = arith.extui %lb : vector<32xi8> to vector<32xi16>
-//   %h = arith.extui %hb : vector<32xi8> to vector<32xi16>
+//   %lo = arith.andi %w, %m4 : vector<8xi32>     // bytes: n0 n2 n4 n6
+//   %hi = arith.andi %s, %m4 : vector<8xi32>     // bytes: n1 n3 n5 n7
+//   %c8 = arith.constant dense<8> : vector<8xi32>
+//   %m8 = arith.constant dense<0x00FF00FF> : vector<8xi32>
+//   %los = arith.shrui %lo, %c8 : vector<8xi32>
+//   %ll = arith.andi %lo, %m8 : vector<8xi32>    // 16-bit lanes: n0 n4
+//   %lh = arith.andi %los, %m8 : vector<8xi32>   // 16-bit lanes: n2 n6
+//   %his = arith.shrui %hi, %c8 : vector<8xi32>
+//   %hl = arith.andi %hi, %m8 : vector<8xi32>    // 16-bit lanes: n1 n5
+//   %hh = arith.andi %his, %m8 : vector<8xi32>   // 16-bit lanes: n3 n7
+//   %b0 = vector.bitcast %ll : vector<8xi32> to vector<16xi16>
+//   %b1 = vector.bitcast %lh : vector<8xi32> to vector<16xi16>
+//   %b2 = vector.bitcast %hl : vector<8xi32> to vector<16xi16>
+//   %b3 = vector.bitcast %hh : vector<8xi32> to vector<16xi16>
+//   %l = vector.interleave %b0, %b1 : vector<16xi16> -> vector<32xi16>
+//   %h = vector.interleave %b2, %b3 : vector<16xi16> -> vector<32xi16>
 //   %e = vector.interleave %l, %h : vector<32xi16> -> vector<64xi16>
 //
-// Element 2 * q of the i4 vector is the low nibble of byte q, and element
-// 2 * q + 1 is its high nibble, so the interleave restores the element order.
-// The masks and shifts handle all bytes of a wide element at once. The
-// generic rewrite first bitcasts the source to i8 and works on single bytes.
-// In this example, another generic pattern in the same set,
-// `RewriteExtOfBitCast`, then rewrites both `arith.extui` ops. It takes each
-// byte out of its i32 element with a mask and a shift, then truncates it to
-// i16, so no vector of bytes is left.
-// Signed extensions move each nibble into the high half of its byte, so that an
-// arithmetic right shift of the byte gives the signed i8 value.
+// A signed extension moves each nibble into the high half of its byte, so that
+// an arithmetic right shift of the byte gives the signed i8 value. The bytes
+// are extended if the result is wider than i8.
 template <typename ExtOp>
 class ExtendI4FromWideBitcast final : public OpRewritePattern<ExtOp> {
 public:
@@ -2135,33 +2150,72 @@ public:
                                        DenseElementsAttr::get(ty, value));
     };
     Value four = splat(wideTy, APInt(width, 4));
-    Value lo, hi;
+    unsigned dstWidth = dstTy.getElementTypeBitWidth();
+    // Each split replaces a part with its low and high halves, in that order,
+    // so interleaving neighbors level by level restores the element order.
+    unsigned laneWidth = 8;
+    SmallVector<Value> parts;
     if (isSigned) {
       Value highNibbles = splat(wideTy, APInt::getSplat(width, APInt(8, 0xF0)));
       Value shifted = arith::ShLIOp::create(rewriter, loc, wide, four);
-      lo = arith::AndIOp::create(rewriter, loc, shifted, highNibbles);
-      hi = arith::AndIOp::create(rewriter, loc, wide, highNibbles);
+      Value lo = arith::AndIOp::create(rewriter, loc, shifted, highNibbles);
+      Value hi = arith::AndIOp::create(rewriter, loc, wide, highNibbles);
+      auto byteTy =
+          VectorType::get({srcTy.getNumElements() / 2}, rewriter.getI8Type());
+      Value loBytes = vector::BitCastOp::create(rewriter, loc, byteTy, lo);
+      Value hiBytes = vector::BitCastOp::create(rewriter, loc, byteTy, hi);
+      Value byteFour = splat(byteTy, APInt(8, 4));
+      parts.push_back(arith::ShRSIOp::create(rewriter, loc, loBytes, byteFour));
+      parts.push_back(arith::ShRSIOp::create(rewriter, loc, hiBytes, byteFour));
     } else {
       Value lowNibbles = splat(wideTy, APInt::getSplat(width, APInt(8, 0x0F)));
       Value shifted = arith::ShRUIOp::create(rewriter, loc, wide, four);
-      lo = arith::AndIOp::create(rewriter, loc, wide, lowNibbles);
-      hi = arith::AndIOp::create(rewriter, loc, shifted, lowNibbles);
+      parts.push_back(arith::AndIOp::create(rewriter, loc, wide, lowNibbles));
+      parts.push_back(
+          arith::AndIOp::create(rewriter, loc, shifted, lowNibbles));
+      // Stop at the widest power of two that is not wider than the result
+      // elements or the wide elements.
+      laneWidth = llvm::bit_floor(std::min(dstWidth, width));
+      for (unsigned lane = 8; lane < laneWidth; lane *= 2) {
+        Value shift = splat(wideTy, APInt(width, lane));
+        // Keeps the low half of each 2 * lane-bit lane.
+        Value mask =
+            splat(wideTy,
+                  APInt::getSplat(width, APInt::getLowBitsSet(2 * lane, lane)));
+        SmallVector<Value> halves;
+        for (Value part : parts) {
+          Value high = arith::ShRUIOp::create(rewriter, loc, part, shift);
+          halves.push_back(arith::AndIOp::create(rewriter, loc, part, mask));
+          // In the widest lanes, the shift already cleared the upper half.
+          if (2 * lane != width)
+            high = arith::AndIOp::create(rewriter, loc, high, mask);
+          halves.push_back(high);
+        }
+        parts = std::move(halves);
+      }
+      auto laneTy =
+          VectorType::get({wideTy.getNumElements() * width / laneWidth},
+                          rewriter.getIntegerType(laneWidth));
+      for (Value &part : parts)
+        if (part.getType() != laneTy)
+          part = vector::BitCastOp::create(rewriter, loc, laneTy, part);
     }
-    int64_t half = srcTy.getNumElements() / 2;
-    auto byteTy = VectorType::get({half}, rewriter.getI8Type());
-    Value loBytes = vector::BitCastOp::create(rewriter, loc, byteTy, lo);
-    Value hiBytes = vector::BitCastOp::create(rewriter, loc, byteTy, hi);
-    if (isSigned) {
-      Value byteFour = splat(byteTy, APInt(8, 4));
-      loBytes = arith::ShRSIOp::create(rewriter, loc, loBytes, byteFour);
-      hiBytes = arith::ShRSIOp::create(rewriter, loc, hiBytes, byteFour);
+    if (dstWidth > laneWidth) {
+      auto partTy = VectorType::get(
+          {cast<VectorType>(parts.front().getType()).getNumElements()},
+          dstTy.getElementType());
+      for (Value &part : parts)
+        part = ExtOp::create(rewriter, loc, partTy, part);
     }
-    if (dstTy.getElementTypeBitWidth() > 8) {
-      auto halfTy = VectorType::get({half}, dstTy.getElementType());
-      loBytes = ExtOp::create(rewriter, loc, halfTy, loBytes);
-      hiBytes = ExtOp::create(rewriter, loc, halfTy, hiBytes);
+    // Interleave neighbors until one value is left.
+    while (parts.size() > 1) {
+      SmallVector<Value> merged;
+      for (size_t i = 0; i < parts.size(); i += 2)
+        merged.push_back(vector::InterleaveOp::create(rewriter, loc, parts[i],
+                                                      parts[i + 1]));
+      parts = std::move(merged);
     }
-    rewriter.replaceOpWithNewOp<vector::InterleaveOp>(op, loBytes, hiBytes);
+    rewriter.replaceOp(op, parts.front());
     return success();
   }
 };
