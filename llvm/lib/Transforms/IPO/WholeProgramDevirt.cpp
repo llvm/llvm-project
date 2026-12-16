@@ -212,9 +212,12 @@ wholeprogramdevirt::findLowestOffset(ArrayRef<VirtualCallTarget> Targets,
         return (MinByte + I) * 8 + llvm::countr_zero(uint8_t(~BitsUsed));
     }
   } else {
-    // Find a free (Size/8) byte region in each member of Used.
-    // FIXME: see if alignment helps.
+    // Find a free (Size/8) byte region in each member of Used. Only look at
+    // offsets that are aligned to Size so the constant can be loaded directly
+    // without misalignment, and so the bytes we check are the bytes we use.
     for (unsigned I = 0;; ++I) {
+      if (((MinByte + I) * 8) % Size != 0)
+        continue;
       for (auto &&B : Used) {
         unsigned Byte = 0;
         while ((I + Byte) < B.size() && Byte < (Size / 8)) {
@@ -223,9 +226,7 @@ wholeprogramdevirt::findLowestOffset(ArrayRef<VirtualCallTarget> Targets,
           ++Byte;
         }
       }
-      // Rounding up ensures the constant is always stored at address we
-      // can directly load from without misalignment.
-      return alignTo((MinByte + I) * 8, Size);
+      return (MinByte + I) * 8;
     NextI:;
     }
   }
