@@ -27,6 +27,7 @@
 #include "VectorizeOptions.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/PriorityQueue.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -21000,7 +21001,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   };
   ComputeSubtreeCosts();
   using ValuesToInsertTy =
-      SmallDenseMap<const TreeEntry *, SmallVector<Value *>>;
+      SmallMapVector<const TreeEntry *, SmallVector<Value *>, 4>;
   auto GetScalarTy = [&](const TreeEntry *TE) {
     Type *ScalarTy = getValueType(TE->Scalars.front(), Opts.slp_revec);
     auto It = Candidate.MinBWs.find(TE);
@@ -21181,8 +21182,9 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
   };
   auto SumNodesCosts = [&]() {
     InstructionCost C = 0;
-    for (const auto &P : NodesCosts)
-      C += P.second;
+    for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree)
+      if (auto It = NodesCosts.find(TE.get()); It != NodesCosts.end())
+        C += It->second;
     return C;
   };
   // The splat subtrees are speculative. The ones that do not pay off even in
@@ -21626,10 +21628,13 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
 
   LLVM_DEBUG(dbgs() << "SLP: Recalculate costs after tree trimming.\n");
   InstructionCost NewCost = 0;
-  for (const auto &P : NodesCosts) {
-    NewCost += P.second;
-    LLVM_DEBUG(dbgs() << "SLP: Adding cost " << P.second << " for bundle "
-                      << shortBundleName(P.first->Scalars, P.first->Idx)
+  for (const std::unique_ptr<TreeEntry> &TE : Candidate.VectorizableTree) {
+    auto It = NodesCosts.find(TE.get());
+    if (It == NodesCosts.end())
+      continue;
+    NewCost += It->second;
+    LLVM_DEBUG(dbgs() << "SLP: Adding cost " << It->second << " for bundle "
+                      << shortBundleName(TE->Scalars, TE->Idx)
                       << ".\n"
                       << "SLP: Current total cost = " << NewCost << "\n");
   }
