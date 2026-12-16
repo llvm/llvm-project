@@ -2977,11 +2977,18 @@ public:
   struct TargetKernelRuntimeAttrs {
     SmallVector<Value *, 3> MaxTeams = {nullptr};
     SmallVector<Value *, 3> MinTeams = {nullptr};
+
+    /// TargetThreadLimit and TeamsThreadLimit must have the same number of
+    /// entries, since their values are combined per dimension. They may have
+    /// trailing nullptr entries for dimensions with no specified thread limit.
     SmallVector<Value *, 3> TargetThreadLimit = {nullptr};
     SmallVector<Value *, 3> TeamsThreadLimit = {nullptr};
 
     /// 'parallel' construct 'num_threads' clause value, if present and it is an
-    /// SPMD kernel.
+    /// SPMD kernel. An empty vector or a nullptr first entry means the clause
+    /// was not specified. The number of entries must not exceed the size of
+    /// either TeamsThreadLimit or TargetThreadLimit, since each dimension is
+    /// combined with the corresponding 'thread_limit' entries.
     SmallVector<Value *> MaxThreads = {nullptr};
 
     /// Total number of iterations of the SPMD or Generic-SPMD kernel or null if

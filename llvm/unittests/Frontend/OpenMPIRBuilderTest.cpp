@@ -7024,13 +7024,20 @@ TEST_P(OpenMPIRBuilderThreadDimensionsTest, TargetRegionNumThreads) {
       LaunchCall->getArgOperand(LaunchCall->arg_size() - 1));
   ASSERT_NE(KernelArgs, nullptr);
 
+  const DataLayout &Layout = M->getDataLayout();
+  uint64_t NumThreadsOffset =
+      Layout.getStructLayout(cast<StructType>(KernelArgs->getAllocatedType()))
+          ->getElementOffset(11);
   StoreInst *NumThreadsStore = nullptr;
   for (User *U : KernelArgs->users()) {
     auto *GEP = dyn_cast<GetElementPtrInst>(U);
-    if (!GEP || GEP->getNumIndices() != 2)
+    if (!GEP)
       continue;
-    auto *Field = dyn_cast<ConstantInt>(GEP->getOperand(2));
-    if (Field && Field->getZExtValue() == 11) {
+    // Match the field offset, since IRBuilder may canonicalize a struct GEP
+    // into a byte-offset GEP.
+    APInt Offset(Layout.getIndexTypeSizeInBits(GEP->getType()), 0);
+    if (GEP->accumulateConstantOffset(Layout, Offset) &&
+        Offset == NumThreadsOffset) {
       NumThreadsStore = dyn_cast<StoreInst>(GEP->getUniqueUndroppableUser());
       break;
     }
@@ -7056,6 +7063,10 @@ INSTANTIATE_TEST_SUITE_P(
                                    /*TargetThreadLimit=*/{24, 40, 8},
                                    /*RequestedThreads=*/{20, 18},
                                    /*ExpectedThreads=*/{20, 12, 0}},
+        TargetThreadDimensionsCase{/*TeamsThreadLimit=*/{30, 12, 50},
+                                   /*TargetThreadLimit=*/{24, 40, 8},
+                                   /*RequestedThreads=*/{20},
+                                   /*ExpectedThreads=*/{20, 0, 0}},
         TargetThreadDimensionsCase{/*TeamsThreadLimit=*/{30, 12, 50},
                                    /*TargetThreadLimit=*/{24, 40, 8},
                                    /*RequestedThreads=*/{},

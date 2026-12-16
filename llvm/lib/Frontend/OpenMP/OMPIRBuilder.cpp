@@ -10496,6 +10496,12 @@ static Error emitTargetCall(
                    : Clause;
     };
 
+    assert(RuntimeAttrs.TeamsThreadLimit.size() ==
+               RuntimeAttrs.TargetThreadLimit.size() &&
+           "TeamsThreadLimit and TargetThreadLimit must have the same size.");
+
+    // Each 'num_threads' dimension must have a corresponding entry in both
+    // 'thread_limit' vectors to compute the per-dimension minimum.
     assert(RuntimeAttrs.MaxThreads.size() <=
                RuntimeAttrs.TeamsThreadLimit.size() &&
            "MaxThreads cannot have more values than TeamsThreadLimit.");
@@ -10503,23 +10509,25 @@ static Error emitTargetCall(
                RuntimeAttrs.TargetThreadLimit.size() &&
            "MaxThreads cannot have more values than TargetThreadLimit.");
 
-    bool HasNumThreads = !RuntimeAttrs.MaxThreads.empty() &&
-                         RuntimeAttrs.MaxThreads.front() != nullptr;
+    SmallVector<Value *> MaxThreads = RuntimeAttrs.MaxThreads;
+    // A null first entry means that 'num_threads' was not specified.
+    if (MaxThreads.empty() || !MaxThreads.front())
+      MaxThreads.assign(RuntimeAttrs.TeamsThreadLimit.size(), nullptr);
 
     SmallVector<Value *, 3> NumThreads;
-    for (auto [Idx, ZippedVals] : llvm::enumerate(llvm::zip_equal(
-             RuntimeAttrs.TeamsThreadLimit, RuntimeAttrs.TargetThreadLimit))) {
-      auto [TeamsVal, TargetVal] = ZippedVals;
-
-      // The 'num_threads' was specified with less dimensions. The number of
-      // dimensions indicated in this clause has priority over 'thread_limit'.
-      if (HasNumThreads && Idx >= RuntimeAttrs.MaxThreads.size())
-        break;
+    // The number of dimensions in 'num_threads', when specified, has priority
+    // over 'thread_limit'. When 'num_threads' is not specified, MaxThreads
+    // contains nullptr entries that are ignored when combining the clauses,
+    // and all 'thread_limit' dimensions are processed.
+    for (auto [ThreadLimits, MaxThreadsVal] :
+         llvm::zip(llvm::zip_equal(RuntimeAttrs.TeamsThreadLimit,
+                                   RuntimeAttrs.TargetThreadLimit),
+                   MaxThreads)) {
+      auto [TeamsVal, TargetVal] = ThreadLimits;
 
       Value *TeamsThreadLimitC = InitMaxThreadsClause(TeamsVal);
       Value *TargetThreadLimitC = InitMaxThreadsClause(TargetVal);
-      Value *NumThreadsC = InitMaxThreadsClause(
-          HasNumThreads ? RuntimeAttrs.MaxThreads[Idx] : nullptr);
+      Value *NumThreadsC = InitMaxThreadsClause(MaxThreadsVal);
 
       CombineMaxThreadsClauses(TeamsThreadLimitC, TargetThreadLimitC);
       CombineMaxThreadsClauses(TargetThreadLimitC, NumThreadsC);
