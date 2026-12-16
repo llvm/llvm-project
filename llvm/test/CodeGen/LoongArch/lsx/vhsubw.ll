@@ -176,10 +176,7 @@ entry:
 define <8 x i16> @vhsubw_h_b_shift(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; CHECK-LABEL: vhsubw_h_b_shift:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vsrai.h $vr0, $vr0, 8
-; CHECK-NEXT:    vslli.h $vr1, $vr1, 8
-; CHECK-NEXT:    vsrai.h $vr1, $vr1, 8
-; CHECK-NEXT:    vsub.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.h.b $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = bitcast <16 x i8> %a to <8 x i16>
@@ -194,11 +191,7 @@ entry:
 define <8 x i16> @vhsubw_h_b_mixed(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; CHECK-LABEL: vhsubw_h_b_mixed:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vpickod.b $vr0, $vr0, $vr0
-; CHECK-NEXT:    vsllwil.h.b $vr0, $vr0, 0
-; CHECK-NEXT:    vslli.h $vr1, $vr1, 8
-; CHECK-NEXT:    vsrai.h $vr1, $vr1, 8
-; CHECK-NEXT:    vsub.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.h.b $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <16 x i8> %a, <16 x i8> poison, <8 x i32> <i32 1, i32 3, i32 5, i32 7, i32 9, i32 11, i32 13, i32 15>
@@ -213,10 +206,7 @@ entry:
 define <4 x i32> @vhsubw_w_h_shift(<8 x i16> %a, <8 x i16> %b) nounwind {
 ; CHECK-LABEL: vhsubw_w_h_shift:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vsrai.w $vr0, $vr0, 16
-; CHECK-NEXT:    vslli.w $vr1, $vr1, 16
-; CHECK-NEXT:    vsrai.w $vr1, $vr1, 16
-; CHECK-NEXT:    vsub.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.w.h $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = bitcast <8 x i16> %a to <4 x i32>
@@ -231,11 +221,7 @@ entry:
 define <4 x i32> @vhsubw_w_h_mixed(<8 x i16> %a, <8 x i16> %b) nounwind {
 ; CHECK-LABEL: vhsubw_w_h_mixed:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vpickod.h $vr0, $vr0, $vr0
-; CHECK-NEXT:    vsllwil.w.h $vr0, $vr0, 0
-; CHECK-NEXT:    vslli.w $vr1, $vr1, 16
-; CHECK-NEXT:    vsrai.w $vr1, $vr1, 16
-; CHECK-NEXT:    vsub.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.w.h $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <8 x i16> %a, <8 x i16> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
@@ -250,10 +236,7 @@ entry:
 define <2 x i64> @vhsubw_d_w_shift(<4 x i32> %a, <4 x i32> %b) nounwind {
 ; CHECK-LABEL: vhsubw_d_w_shift:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vsrai.d $vr0, $vr0, 32
-; CHECK-NEXT:    vslli.d $vr1, $vr1, 32
-; CHECK-NEXT:    vsrai.d $vr1, $vr1, 32
-; CHECK-NEXT:    vsub.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.d.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = bitcast <4 x i32> %a to <2 x i64>
@@ -268,11 +251,7 @@ entry:
 define <2 x i64> @vhsubw_d_w_mixed(<4 x i32> %a, <4 x i32> %b) nounwind {
 ; CHECK-LABEL: vhsubw_d_w_mixed:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vshuf4i.w $vr0, $vr0, 13
-; CHECK-NEXT:    vsllwil.d.w $vr0, $vr0, 0
-; CHECK-NEXT:    vslli.d $vr1, $vr1, 32
-; CHECK-NEXT:    vsrai.d $vr1, $vr1, 32
-; CHECK-NEXT:    vsub.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.d.w $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <4 x i32> %a, <4 x i32> poison, <2 x i32> <i32 1, i32 3>
@@ -285,49 +264,10 @@ entry:
 }
 
 define <2 x i64> @vhsubw_q_d_shift(<2 x i64> %a, <2 x i64> %b) nounwind {
-; LA32-LABEL: vhsubw_q_d_shift:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a1, $vr0, 3
-; LA32-NEXT:    srai.w $a2, $a1, 31
-; LA32-NEXT:    movfr2gr.s $a3, $fa1
-; LA32-NEXT:    movfrh2gr.s $a4, $fa1
-; LA32-NEXT:    srai.w $a5, $a4, 31
-; LA32-NEXT:    sltu $a6, $a1, $a4
-; LA32-NEXT:    xor $a7, $a1, $a4
-; LA32-NEXT:    sltui $a7, $a7, 1
-; LA32-NEXT:    masknez $a6, $a6, $a7
-; LA32-NEXT:    sltu $t0, $a0, $a3
-; LA32-NEXT:    maskeqz $a7, $t0, $a7
-; LA32-NEXT:    or $a6, $a7, $a6
-; LA32-NEXT:    sub.w $a7, $a2, $a5
-; LA32-NEXT:    sltu $t1, $a7, $a6
-; LA32-NEXT:    sltu $a2, $a2, $a5
-; LA32-NEXT:    sub.w $a2, $a7, $a2
-; LA32-NEXT:    sub.w $a2, $a2, $t1
-; LA32-NEXT:    sub.w $a5, $a7, $a6
-; LA32-NEXT:    sub.w $a1, $a1, $a4
-; LA32-NEXT:    sub.w $a1, $a1, $t0
-; LA32-NEXT:    sub.w $a0, $a0, $a3
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a5, 2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a2, 3
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vhsubw_q_d_shift:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
-; LA64-NEXT:    srai.d $a1, $a0, 63
-; LA64-NEXT:    movfr2gr.d $a2, $fa1
-; LA64-NEXT:    srai.d $a3, $a2, 63
-; LA64-NEXT:    sltu $a4, $a0, $a2
-; LA64-NEXT:    sub.d $a1, $a1, $a3
-; LA64-NEXT:    sub.d $a1, $a1, $a4
-; LA64-NEXT:    sub.d $a0, $a0, $a2
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a0, 0
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a1, 1
-; LA64-NEXT:    ret
+; CHECK-LABEL: vhsubw_q_d_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
 entry:
   %a1 = bitcast <2 x i64> %a to <1 x i128>
   %x = ashr <1 x i128> %a1, splat (i128 64)
@@ -340,49 +280,10 @@ entry:
 }
 
 define <2 x i64> @vhsubw_q_d_shuffle(<2 x i64> %a, <2 x i64> %b) nounwind {
-; LA32-LABEL: vhsubw_q_d_shuffle:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a1, $vr0, 3
-; LA32-NEXT:    srai.w $a2, $a1, 31
-; LA32-NEXT:    movfr2gr.s $a3, $fa1
-; LA32-NEXT:    movfrh2gr.s $a4, $fa1
-; LA32-NEXT:    srai.w $a5, $a4, 31
-; LA32-NEXT:    sltu $a6, $a1, $a4
-; LA32-NEXT:    xor $a7, $a1, $a4
-; LA32-NEXT:    sltui $a7, $a7, 1
-; LA32-NEXT:    masknez $a6, $a6, $a7
-; LA32-NEXT:    sltu $t0, $a0, $a3
-; LA32-NEXT:    maskeqz $a7, $t0, $a7
-; LA32-NEXT:    or $a6, $a7, $a6
-; LA32-NEXT:    sub.w $a7, $a2, $a5
-; LA32-NEXT:    sltu $t1, $a7, $a6
-; LA32-NEXT:    sltu $a2, $a2, $a5
-; LA32-NEXT:    sub.w $a2, $a7, $a2
-; LA32-NEXT:    sub.w $a2, $a2, $t1
-; LA32-NEXT:    sub.w $a5, $a7, $a6
-; LA32-NEXT:    sub.w $a1, $a1, $a4
-; LA32-NEXT:    sub.w $a1, $a1, $t0
-; LA32-NEXT:    sub.w $a0, $a0, $a3
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a5, 2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a2, 3
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vhsubw_q_d_shuffle:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
-; LA64-NEXT:    srai.d $a1, $a0, 63
-; LA64-NEXT:    movfr2gr.d $a2, $fa1
-; LA64-NEXT:    srai.d $a3, $a2, 63
-; LA64-NEXT:    sltu $a4, $a0, $a2
-; LA64-NEXT:    sub.d $a1, $a1, $a3
-; LA64-NEXT:    sub.d $a1, $a1, $a4
-; LA64-NEXT:    sub.d $a0, $a0, $a2
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a0, 0
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a1, 1
-; LA64-NEXT:    ret
+; CHECK-LABEL: vhsubw_q_d_shuffle:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
   %x = sext <1 x i64> %a1 to <1 x i128>
@@ -394,49 +295,10 @@ entry:
 }
 
 define <2 x i64> @vhsubw_q_d_mixed(<2 x i64> %a, <2 x i64> %b) nounwind {
-; LA32-LABEL: vhsubw_q_d_mixed:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a1, $vr0, 3
-; LA32-NEXT:    srai.w $a2, $a1, 31
-; LA32-NEXT:    movfr2gr.s $a3, $fa1
-; LA32-NEXT:    movfrh2gr.s $a4, $fa1
-; LA32-NEXT:    srai.w $a5, $a4, 31
-; LA32-NEXT:    sltu $a6, $a1, $a4
-; LA32-NEXT:    xor $a7, $a1, $a4
-; LA32-NEXT:    sltui $a7, $a7, 1
-; LA32-NEXT:    masknez $a6, $a6, $a7
-; LA32-NEXT:    sltu $t0, $a0, $a3
-; LA32-NEXT:    maskeqz $a7, $t0, $a7
-; LA32-NEXT:    or $a6, $a7, $a6
-; LA32-NEXT:    sub.w $a7, $a2, $a5
-; LA32-NEXT:    sltu $t1, $a7, $a6
-; LA32-NEXT:    sltu $a2, $a2, $a5
-; LA32-NEXT:    sub.w $a2, $a7, $a2
-; LA32-NEXT:    sub.w $a2, $a2, $t1
-; LA32-NEXT:    sub.w $a5, $a7, $a6
-; LA32-NEXT:    sub.w $a1, $a1, $a4
-; LA32-NEXT:    sub.w $a1, $a1, $t0
-; LA32-NEXT:    sub.w $a0, $a0, $a3
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a5, 2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a2, 3
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vhsubw_q_d_mixed:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
-; LA64-NEXT:    srai.d $a1, $a0, 63
-; LA64-NEXT:    movfr2gr.d $a2, $fa1
-; LA64-NEXT:    srai.d $a3, $a2, 63
-; LA64-NEXT:    sltu $a4, $a0, $a2
-; LA64-NEXT:    sub.d $a1, $a1, $a3
-; LA64-NEXT:    sub.d $a1, $a1, $a4
-; LA64-NEXT:    sub.d $a0, $a0, $a2
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a0, 0
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a1, 1
-; LA64-NEXT:    ret
+; CHECK-LABEL: vhsubw_q_d_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.q.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
   %x = sext <1 x i64> %a1 to <1 x i128>
@@ -451,10 +313,7 @@ entry:
 define <8 x i16> @vhsubw_hu_bu_shift(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; CHECK-LABEL: vhsubw_hu_bu_shift:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vsrli.h $vr0, $vr0, 8
-; CHECK-NEXT:    vrepli.h $vr2, 255
-; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
-; CHECK-NEXT:    vsub.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.hu.bu $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = bitcast <16 x i8> %a to <8 x i16>
@@ -468,11 +327,7 @@ entry:
 define <8 x i16> @vhsubw_hu_bu_mixed(<16 x i8> %a, <16 x i8> %b) nounwind {
 ; CHECK-LABEL: vhsubw_hu_bu_mixed:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vrepli.b $vr2, 0
-; CHECK-NEXT:    vpackod.b $vr0, $vr2, $vr0
-; CHECK-NEXT:    vrepli.h $vr2, 255
-; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
-; CHECK-NEXT:    vsub.h $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.hu.bu $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <16 x i8> %a, <16 x i8> poison, <8 x i32> <i32 1, i32 3, i32 5, i32 7, i32 9, i32 11, i32 13, i32 15>
@@ -486,10 +341,7 @@ entry:
 define <4 x i32> @vhsubw_wu_hu_shift(<8 x i16> %a, <8 x i16> %b) nounwind {
 ; CHECK-LABEL: vhsubw_wu_hu_shift:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vsrli.w $vr0, $vr0, 16
-; CHECK-NEXT:    vldi $vr2, -2305
-; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
-; CHECK-NEXT:    vsub.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.wu.hu $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = bitcast <8 x i16> %a to <4 x i32>
@@ -503,11 +355,7 @@ entry:
 define <4 x i32> @vhsubw_wu_hu_mixed(<8 x i16> %a, <8 x i16> %b) nounwind {
 ; CHECK-LABEL: vhsubw_wu_hu_mixed:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vrepli.b $vr2, 0
-; CHECK-NEXT:    vpackod.h $vr0, $vr2, $vr0
-; CHECK-NEXT:    vldi $vr2, -2305
-; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
-; CHECK-NEXT:    vsub.w $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.wu.hu $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <8 x i16> %a, <8 x i16> poison, <4 x i32> <i32 1, i32 3, i32 5, i32 7>
@@ -521,10 +369,7 @@ entry:
 define <2 x i64> @vhsubw_du_wu_shift(<4 x i32> %a, <4 x i32> %b) nounwind {
 ; CHECK-LABEL: vhsubw_du_wu_shift:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vsrli.d $vr0, $vr0, 32
-; CHECK-NEXT:    vldi $vr2, -1777
-; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
-; CHECK-NEXT:    vsub.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.du.wu $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = bitcast <4 x i32> %a to <2 x i64>
@@ -538,11 +383,7 @@ entry:
 define <2 x i64> @vhsubw_du_wu_mixed(<4 x i32> %a, <4 x i32> %b) nounwind {
 ; CHECK-LABEL: vhsubw_du_wu_mixed:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    vrepli.b $vr2, 0
-; CHECK-NEXT:    vpackod.w $vr0, $vr2, $vr0
-; CHECK-NEXT:    vldi $vr2, -1777
-; CHECK-NEXT:    vand.v $vr1, $vr1, $vr2
-; CHECK-NEXT:    vsub.d $vr0, $vr0, $vr1
+; CHECK-NEXT:    vhsubw.du.wu $vr0, $vr0, $vr1
 ; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <4 x i32> %a, <4 x i32> poison, <2 x i32> <i32 1, i32 3>
@@ -554,39 +395,10 @@ entry:
 }
 
 define <2 x i64> @vhsubw_qu_du_shift(<2 x i64> %a, <2 x i64> %b) nounwind {
-; LA32-LABEL: vhsubw_qu_du_shift:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a1, $vr0, 3
-; LA32-NEXT:    movfr2gr.s $a2, $fa1
-; LA32-NEXT:    movfrh2gr.s $a3, $fa1
-; LA32-NEXT:    sltu $a4, $a1, $a3
-; LA32-NEXT:    xor $a5, $a1, $a3
-; LA32-NEXT:    sltui $a5, $a5, 1
-; LA32-NEXT:    masknez $a4, $a4, $a5
-; LA32-NEXT:    sltu $a6, $a0, $a2
-; LA32-NEXT:    maskeqz $a5, $a6, $a5
-; LA32-NEXT:    or $a4, $a5, $a4
-; LA32-NEXT:    sub.w $a4, $zero, $a4
-; LA32-NEXT:    sub.w $a1, $a1, $a3
-; LA32-NEXT:    sub.w $a1, $a1, $a6
-; LA32-NEXT:    sub.w $a0, $a0, $a2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a4, 2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a4, 3
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vhsubw_qu_du_shift:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
-; LA64-NEXT:    movfr2gr.d $a1, $fa1
-; LA64-NEXT:    sltu $a2, $a0, $a1
-; LA64-NEXT:    sub.d $a2, $zero, $a2
-; LA64-NEXT:    sub.d $a0, $a0, $a1
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a0, 0
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a2, 1
-; LA64-NEXT:    ret
+; CHECK-LABEL: vhsubw_qu_du_shift:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
 entry:
   %a1 = bitcast <2 x i64> %a to <1 x i128>
   %x = lshr <1 x i128> %a1, splat (i128 64)
@@ -598,39 +410,10 @@ entry:
 }
 
 define <2 x i64> @vhsubw_qu_du_shuffle(<2 x i64> %a, <2 x i64> %b) nounwind {
-; LA32-LABEL: vhsubw_qu_du_shuffle:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a1, $vr0, 3
-; LA32-NEXT:    movfr2gr.s $a2, $fa1
-; LA32-NEXT:    movfrh2gr.s $a3, $fa1
-; LA32-NEXT:    sltu $a4, $a1, $a3
-; LA32-NEXT:    xor $a5, $a1, $a3
-; LA32-NEXT:    sltui $a5, $a5, 1
-; LA32-NEXT:    masknez $a4, $a4, $a5
-; LA32-NEXT:    sltu $a6, $a0, $a2
-; LA32-NEXT:    maskeqz $a5, $a6, $a5
-; LA32-NEXT:    or $a4, $a5, $a4
-; LA32-NEXT:    sub.w $a4, $zero, $a4
-; LA32-NEXT:    sub.w $a1, $a1, $a3
-; LA32-NEXT:    sub.w $a1, $a1, $a6
-; LA32-NEXT:    sub.w $a0, $a0, $a2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a4, 2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a4, 3
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vhsubw_qu_du_shuffle:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
-; LA64-NEXT:    movfr2gr.d $a1, $fa1
-; LA64-NEXT:    sltu $a2, $a0, $a1
-; LA64-NEXT:    sub.d $a2, $zero, $a2
-; LA64-NEXT:    sub.d $a0, $a0, $a1
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a0, 0
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a2, 1
-; LA64-NEXT:    ret
+; CHECK-LABEL: vhsubw_qu_du_shuffle:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
   %x = zext <1 x i64> %a1 to <1 x i128>
@@ -642,39 +425,10 @@ entry:
 }
 
 define <2 x i64> @vhsubw_qu_du_mixed(<2 x i64> %a, <2 x i64> %b) nounwind {
-; LA32-LABEL: vhsubw_qu_du_mixed:
-; LA32:       # %bb.0: # %entry
-; LA32-NEXT:    vpickve2gr.w $a0, $vr0, 2
-; LA32-NEXT:    vpickve2gr.w $a1, $vr0, 3
-; LA32-NEXT:    movfr2gr.s $a2, $fa1
-; LA32-NEXT:    movfrh2gr.s $a3, $fa1
-; LA32-NEXT:    sltu $a4, $a1, $a3
-; LA32-NEXT:    xor $a5, $a1, $a3
-; LA32-NEXT:    sltui $a5, $a5, 1
-; LA32-NEXT:    masknez $a4, $a4, $a5
-; LA32-NEXT:    sltu $a6, $a0, $a2
-; LA32-NEXT:    maskeqz $a5, $a6, $a5
-; LA32-NEXT:    or $a4, $a5, $a4
-; LA32-NEXT:    sub.w $a4, $zero, $a4
-; LA32-NEXT:    sub.w $a1, $a1, $a3
-; LA32-NEXT:    sub.w $a1, $a1, $a6
-; LA32-NEXT:    sub.w $a0, $a0, $a2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a0, 0
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a1, 1
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a4, 2
-; LA32-NEXT:    vinsgr2vr.w $vr0, $a4, 3
-; LA32-NEXT:    ret
-;
-; LA64-LABEL: vhsubw_qu_du_mixed:
-; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 1
-; LA64-NEXT:    movfr2gr.d $a1, $fa1
-; LA64-NEXT:    sltu $a2, $a0, $a1
-; LA64-NEXT:    sub.d $a2, $zero, $a2
-; LA64-NEXT:    sub.d $a0, $a0, $a1
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a0, 0
-; LA64-NEXT:    vinsgr2vr.d $vr0, $a2, 1
-; LA64-NEXT:    ret
+; CHECK-LABEL: vhsubw_qu_du_mixed:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    vhsubw.qu.du $vr0, $vr0, $vr1
+; CHECK-NEXT:    ret
 entry:
   %a1 = shufflevector <2 x i64> %a, <2 x i64> poison, <1 x i32> <i32 1>
   %x = zext <1 x i64> %a1 to <1 x i128>
