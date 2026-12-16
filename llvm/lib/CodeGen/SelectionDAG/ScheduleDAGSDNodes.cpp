@@ -188,10 +188,11 @@ static void RemoveUnusedGlue(SDNode *N, SelectionDAG *DAG) {
 /// offsets are not far apart (target specific), it add MVT::Glue inputs and
 /// outputs to ensure they are scheduled together and in order. This
 /// optimization may benefit some targets by improving cache locality.
+/// \p Considered tracks loads whose group has already been scanned with an
+/// outcome independent of the starting load: \p Node is skipped if present,
+/// and loads found in such a group are added to it.
 void ScheduleDAGSDNodes::ClusterNeighboringLoads(
     SDNode *Node, SmallPtrSetImpl<SDNode *> &Considered) {
-  // Scanning from every load of a group is quadratic in the number of loads
-  // that share a chain and base pointer.
   if (Considered.contains(Node))
     return;
 
