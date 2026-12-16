@@ -1143,6 +1143,18 @@ cc_binary(
     }),
 )
 
+# Reports the host CPU's features, which the Shell tests' lit config turns
+# into native-cpu-* features.
+cc_binary(
+    name = "lit-cpuid",
+    testonly = True,
+    srcs = ["utils/lit-cpuid/lit-cpuid.cpp"],
+    deps = [
+        "//llvm:Support",
+        "//llvm:TargetParser",
+    ],
+)
+
 # A test driver for the lit Shell tests. Like CMake, link in every plugin.
 cc_binary(
     name = "lldb-test",
