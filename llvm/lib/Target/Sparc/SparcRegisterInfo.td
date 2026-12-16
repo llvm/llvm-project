@@ -364,6 +364,10 @@ def IntPair : RegisterClass<"SP", [v2i32], 64,
 // spill slot is a stricter constraint than only requiring a 32-bit spill slot.
 def I64Regs : RegisterClass<"SP", [i64], 64, (add IntRegs)>;
 
+// Indirect tail call targets. The epilogue of a leaf procedure uses %g1.
+def TailCallRegs : RegisterClass<"SP", [i32, i64], 32, (sub IntRegs, G1)>;
+def TailCallI64Regs : RegisterClass<"SP", [i64], 64, (sub I64Regs, G1)>;
+
 // Global and out registers. Under the V8+ ABI these are the only integer
 // registers whose upper 32 bits are preserved (window spills of %l/%i
 // registers in 32-bit code only save the lower halves), so they are the only

@@ -25,6 +25,7 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 
 using namespace mlir;
@@ -422,16 +423,23 @@ TEST(PassManagerTest, NestedParallelTiming) {
 }
 
 TEST(PassManagerTest, ExecutionAction) {
-  MLIRContext context;
+  constexpr unsigned int numThreads = 4;
+  llvm::StdThreadPool pool(llvm::hardware_concurrency(numThreads));
+  MLIRContext context(MLIRContext::Threading::DISABLED);
+  context.setThreadPool(pool);
   context.loadDialect<func::FuncDialect>();
   Builder builder(&context);
 
-  // Create a module with 2 functions.
+  // Create a module with N functions (let N be rather high to "guarantee"
+  // concurrent execution).
   OwningOpRef<ModuleOp> module(ModuleOp::create(UnknownLoc::get(&context)));
-  auto f = func::FuncOp::create(builder.getUnknownLoc(), "process_me_once",
-                                builder.getFunctionType({}, {}));
-  f.setPrivate();
-  module->push_back(f);
+  for (size_t i = 0; i < numThreads * 2; ++i) {
+    std::string name = "process_me_once_" + std::to_string(i);
+    auto f = func::FuncOp::create(builder.getUnknownLoc(), name,
+                                  builder.getFunctionType({}, {}));
+    f.setPrivate();
+    module->push_back(f);
+  }
 
   // Instantiate our passes.
   auto pm = PassManager::on<ModuleOp>(&context);

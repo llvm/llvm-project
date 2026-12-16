@@ -23,11 +23,11 @@
 using namespace mlir;
 using namespace emitc;
 
-namespace mlir {
-namespace emitc {
 #define GEN_PASS_DEF_WRAPFUNCINCLASSPASS
 #include "mlir/Dialect/EmitC/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace emitc {
 namespace {
 struct WrapFuncInClassPass
     : public impl::WrapFuncInClassPassBase<WrapFuncInClassPass> {

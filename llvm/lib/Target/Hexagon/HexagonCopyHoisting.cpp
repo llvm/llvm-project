@@ -18,15 +18,11 @@
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 
 #define DEBUG_TYPE "CopyHoist"
 
 using namespace llvm;
-
-static cl::opt<std::string> CPHoistFn("cphoistfn", cl::Hidden, cl::desc(""),
-                                      cl::init(""));
 
 namespace {
 
@@ -71,7 +67,10 @@ char &HexagonCopyHoistingID = HexagonCopyHoisting::ID;
 
 bool HexagonCopyHoisting::runOnMachineFunction(MachineFunction &Fn) {
 
-  if ((CPHoistFn != "") && (CPHoistFn != Fn.getFunction().getName()))
+  const auto &CLOpts = Fn.getSubtarget<HexagonSubtarget>().getCLOpts();
+
+  if ((CLOpts.cphoistfn != "") &&
+      (CLOpts.cphoistfn != Fn.getFunction().getName()))
     return false;
 
   MFN = &Fn;

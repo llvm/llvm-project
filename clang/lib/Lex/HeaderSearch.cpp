@@ -297,16 +297,15 @@ ModuleFileName HeaderSearch::getCachedModuleFileNameImpl(
   return ModuleFileName::makeImplicit(Result, Result.size() - SuffixBegin);
 }
 
-Module *HeaderSearch::lookupModule(StringRef ModuleName,
-                                   SourceLocation ImportLoc, bool AllowSearch,
+Module *HeaderSearch::lookupModule(StringRef ModuleName, bool AllowSearch,
                                    bool AllowExtraModuleMapSearch) {
   // Look in the module map to determine if there is a module by this name.
   Module *Module = ModMap.findOrLoadModule(ModuleName);
   if (Module || !AllowSearch || !HSOpts.ImplicitModuleMaps)
     return Module;
 
-  if (!lookupModuleWithPrivateFallbacks(
-          ModuleName, ImportLoc, AllowExtraModuleMapSearch, /*Load=*/true))
+  if (!lookupModuleWithPrivateFallbacks(ModuleName, AllowExtraModuleMapSearch,
+                                        /*Load=*/true))
     return nullptr;
   return ModMap.findOrLoadModule(ModuleName);
 }
@@ -320,8 +319,7 @@ HeaderSearch::lookupModuleMapFileForModule(StringRef ModuleName,
     if (!HSOpts.ImplicitModuleMaps)
       return std::nullopt;
     // If the module map has not already been parsed, look it up.
-    if (!lookupModuleWithPrivateFallbacks(ModuleName, SourceLocation(),
-                                          AllowExtraModuleMapSearch,
+    if (!lookupModuleWithPrivateFallbacks(ModuleName, AllowExtraModuleMapSearch,
                                           /*Load=*/false))
       return std::nullopt;
   }
@@ -329,11 +327,9 @@ HeaderSearch::lookupModuleMapFileForModule(StringRef ModuleName,
 }
 
 bool HeaderSearch::lookupModuleWithPrivateFallbacks(
-    StringRef ModuleName, SourceLocation ImportLoc,
-    bool AllowExtraModuleMapSearch, bool Load) {
+    StringRef ModuleName, bool AllowExtraModuleMapSearch, bool Load) {
   StringRef SearchName = ModuleName;
-  if (lookupModuleImpl(ModuleName, SearchName, ImportLoc,
-                       AllowExtraModuleMapSearch, Load))
+  if (lookupModuleImpl(ModuleName, SearchName, AllowExtraModuleMapSearch, Load))
     return true;
 
   // The facility for "private modules" -- adjacent, optional module maps named
@@ -346,18 +342,15 @@ bool HeaderSearch::lookupModuleWithPrivateFallbacks(
   // could force building unwanted dependencies into the parent module and cause
   // dependency cycles.
   if (SearchName.consume_back("_Private") &&
-      lookupModuleImpl(ModuleName, SearchName, ImportLoc,
-                       AllowExtraModuleMapSearch, Load))
+      lookupModuleImpl(ModuleName, SearchName, AllowExtraModuleMapSearch, Load))
     return true;
   if (SearchName.consume_back("Private") &&
-      lookupModuleImpl(ModuleName, SearchName, ImportLoc,
-                       AllowExtraModuleMapSearch, Load))
+      lookupModuleImpl(ModuleName, SearchName, AllowExtraModuleMapSearch, Load))
     return true;
   return false;
 }
 
 bool HeaderSearch::lookupModuleImpl(StringRef ModuleName, StringRef SearchName,
-                                    SourceLocation ImportLoc,
                                     bool AllowExtraModuleMapSearch, bool Load) {
   auto FindModule = [&] {
     return Load ? ModMap.findOrLoadModule(ModuleName) != nullptr

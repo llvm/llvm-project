@@ -63,8 +63,7 @@ void registerFromLLVMIRTranslation() {
       [](llvm::SourceMgr &sourceMgr,
          MLIRContext *context) -> OwningOpRef<Operation *> {
         llvm::SMDiagnostic err;
-        llvm::LLVMContext llvmContext;
-        llvmContext.getLibraryOptions().assign(getTranslationLibraryOptions());
+        llvm::LLVMContext llvmContext(&getTranslationLibraryOptions());
         std::unique_ptr<llvm::Module> llvmModule =
             llvm::parseIR(*sourceMgr.getMemoryBuffer(sourceMgr.getMainFileID()),
                           err, llvmContext);

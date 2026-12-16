@@ -266,13 +266,14 @@ struct ArchiveFileInfo {
 static DenseMap<StringRef, ArchiveFileInfo> loadedArchives;
 
 static void saveThinArchiveToRepro(ArchiveFile const *file) {
-  assert(tar && file->getArchive().isThin());
+  assert(macho::tar && file->getArchive().isThin());
 
   Error e = Error::success();
   for (const object::Archive::Child &c : file->getArchive().children(e)) {
     MemoryBufferRef mb = CHECK(c.getMemoryBufferRef(),
                                toString(file) + ": failed to get buffer");
-    tar->append(relativeToRoot(CHECK(c.getFullName(), file)), mb.getBuffer());
+    macho::tar->append(relativeToRoot(CHECK(c.getFullName(), file)),
+                       mb.getBuffer());
   }
   if (e)
     error(toString(file) +
@@ -436,7 +437,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
 
       file = make<ArchiveFile>(std::move(archive), isForceHidden);
 
-      if (tar && file->getArchive().isThin())
+      if (macho::tar && file->getArchive().isThin())
         saveThinArchiveToRepro(file);
     } else {
       file = entry->second.file;
@@ -1037,11 +1038,15 @@ static ICFLevel getICFLevel(const ArgList &args) {
                       .Cases({"none", ""}, ICFLevel::none)
                       .Case("safe", ICFLevel::safe)
                       .Case("safe_thunks", ICFLevel::safe_thunks)
+                      .Case("relaxed_thunks", ICFLevel::relaxed_thunks)
                       .Case("all", ICFLevel::all)
                       .Default(ICFLevel::unknown);
 
-  if ((icfLevel == ICFLevel::safe_thunks) && (config->arch() != AK_arm64)) {
-    error("--icf=safe_thunks is only supported on arm64 targets");
+  if ((icfLevel == ICFLevel::safe_thunks ||
+       icfLevel == ICFLevel::relaxed_thunks) &&
+      config->arch() != AK_arm64) {
+    error("--icf=" + icfLevelStr + " is only supported on arm64 targets");
+    return ICFLevel::none;
   }
 
   if (icfLevel == ICFLevel::unknown) {
@@ -1585,7 +1590,10 @@ static void codegenDataGenerate() {
       OutlinedHashTreeRecord localOutlineRecord;
       // Use a pointer to allow modification by the function.
       auto *data = isec->data.data();
-      localOutlineRecord.deserialize(data);
+      if (Error e = localOutlineRecord.deserialize(data, isec->data.end())) {
+        error(toString(isec) + ": " + toString(std::move(e)));
+        continue;
+      }
 
       // Merge it to the global hash tree.
       globalOutlineRecord.merge(localOutlineRecord);
@@ -1852,7 +1860,7 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     ObjCSelRefsHelper::cleanup();
 
     firstTLVDataSection = nullptr;
-    tar = nullptr;
+    macho::tar = nullptr;
     in = InStruct();
 
     resetLoadedDylibs();
@@ -1967,9 +1975,9 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     Expected<std::unique_ptr<TarWriter>> errOrWriter =
         TarWriter::create(path, path::stem(path));
     if (errOrWriter) {
-      tar = std::move(*errOrWriter);
-      tar->append("response.txt", createResponseFile(args));
-      tar->append("version.txt", getLLDVersion() + "\n");
+      macho::tar = std::move(*errOrWriter);
+      macho::tar->append("response.txt", createResponseFile(args));
+      macho::tar->append("version.txt", getLLDVersion() + "\n");
     } else {
       error("--reproduce: " + toString(errOrWriter.takeError()));
     }
@@ -2614,7 +2622,8 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     foldIdenticalLiterals();
     if (config->icfLevel != ICFLevel::none) {
       if (config->icfLevel == ICFLevel::safe ||
-          config->icfLevel == ICFLevel::safe_thunks)
+          config->icfLevel == ICFLevel::safe_thunks ||
+          config->icfLevel == ICFLevel::relaxed_thunks)
         markAddrSigSymbols();
       foldIdenticalSections(/*onlyCfStrings=*/false);
     } else if (config->dedupStrings) {
