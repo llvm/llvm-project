@@ -796,6 +796,25 @@ StateType Process::WaitForProcessToStop(
   return state;
 }
 
+Status Process::AttachAndWaitForProcessToStop(ProcessAttachInfo &attach_info) {
+  ListenerSP listener_sp = attach_info.GetHijackListener();
+  HijackProcessEvents(listener_sp);
+  SetShadowListener(attach_info.GetShadowListener());
+  
+  Status error = Attach(attach_info);
+     
+  if (error.Success()) {
+    if (attach_info.GetAsync()) {
+      RestoreProcessEvents();
+    } else {
+      WaitForProcessToStop(std::nullopt, nullptr, false, listener_sp,
+                           nullptr, true, SelectMostRelevantFrame);
+      RestoreProcessEvents();
+    }
+  }
+  return error;
+}
+
 bool Process::HandleProcessStateChangedEvent(
     const EventSP &event_sp, Stream *stream,
     SelectMostRelevant select_most_relevant,
