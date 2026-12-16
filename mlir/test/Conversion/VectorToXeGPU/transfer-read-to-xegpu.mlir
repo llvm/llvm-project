@@ -1023,3 +1023,63 @@ gpu.func @no_load_masked(%source : memref<4xf32>,
 // CHECK:        vector.mask
 // CHECK:          vector.transfer_read
 }
+
+// -----
+// A read from a column-major memref becomes a transposing read of its row-major
+// memref.transpose view: an nd block load of the tile in memory order followed
+// by a vector.transpose.
+gpu.module @xevm_module {
+gpu.func @load_column_major(%source: memref<?x?xf16, strided<[1, ?]>>,
+    %i: index, %j: index) -> vector<32x256xf16> {
+  %c0 = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%i, %j], %c0 {in_bounds = [true, true]}
+    : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @load_column_major(
+// CHECK-SAME:   %[[SRC:.+]]: memref<?x?xf16, strided<[1, ?]>>,
+// CHECK-SAME:   %[[I:.+]]: index, %[[J:.+]]: index
+// CHECK:        %[[VIEW:.+]] = memref.transpose %[[SRC]] (d0, d1) -> (d1, d0)
+// CHECK-SAME:     to memref<?x?xf16, strided<[?, 1]>>
+// LOAD-ND:      %[[DESC:.+]] = xegpu.create_nd_tdesc %[[VIEW]]
+// LOAD-ND-SAME:   -> !xegpu.tensor_desc<256x32xf16
+// LOAD-ND:      %[[VEC:.+]] = xegpu.load_nd %[[DESC]][%[[J]], %[[I]]]{{.*}}-> vector<256x32xf16>
+// LOAD-ND:      vector.transpose %[[VEC]], [1, 0] : vector<256x32xf16> to vector<32x256xf16>
+// LOAD-GATHER:  xegpu.load {{.*}} -> vector<32x256xf16>
+}
+
+// -----
+// A unit-row read from a column-major memref, e.g. a per-column scale.
+gpu.module @xevm_module {
+gpu.func @load_column_major_unit_dim(%source: memref<?x?xf16, strided<[1, ?]>>,
+    %i: index, %j: index) -> vector<1x256xf16> {
+  %c0 = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%i, %j], %c0 {in_bounds = [true, true]}
+    : memref<?x?xf16, strided<[1, ?]>>, vector<1x256xf16>
+  gpu.return %0 : vector<1x256xf16>
+}
+
+// CHECK-LABEL:  @load_column_major_unit_dim(
+// CHECK:        memref.transpose
+// CHECK-NOT:    vector.transfer_read
+// CHECK:        xegpu.load {{.*}} -> vector<1x256xf16>
+}
+
+// -----
+gpu.module @xevm_module {
+gpu.func @no_load_column_major_masked(%source: memref<?x?xf16, strided<[1, ?]>>,
+    %i: index, %mask: vector<32x256xi1>) -> vector<32x256xf16> {
+  %c0 = arith.constant 0.0 : f16
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%i, %i], %c0
+      : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+  } : vector<32x256xi1> -> vector<32x256xf16>
+  gpu.return %0 : vector<32x256xf16>
+}
+
+// CHECK-LABEL:  @no_load_column_major_masked(
+// CHECK-NOT:    memref.transpose
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}

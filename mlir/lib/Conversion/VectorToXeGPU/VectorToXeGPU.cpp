@@ -857,6 +857,70 @@ struct LegalizeBroadcastTransferRead
   }
 };
 
+// Rewrites a transfer_read from a memref whose innermost two dims are stored
+// column-major (the second innermost dim has unit stride, the innermost does
+// not) into a transfer_read of the row-major memref.transpose view of it, with
+// the innermost two dims swapped in the permutation map, e.g.:
+//
+//   %v = vector.transfer_read %src[%i, %j], %pad
+//       : memref<?x?xf16, strided<[1, ?]>>, vector<32x256xf16>
+//
+// becomes
+//
+//   %t = memref.transpose %src (d0, d1) -> (d1, d0)
+//       : memref<?x?xf16, strided<[1, ?]>> to memref<?x?xf16, strided<[?, 1]>>
+//   %v = vector.transfer_read %t[%j, %i], %pad
+//       {permutation_map = affine_map<(d0, d1) -> (d1, d0)>}
+//       : memref<?x?xf16, strided<[?, 1]>>, vector<32x256xf16>
+//
+// Both read the same elements into the same vector. The block load needs a
+// contiguous innermost dim, so it can only fetch the tile in its memory order;
+// in the second form TransferReadLowering loads that tile and transposes it.
+struct LegalizeColumnMajorTransferRead
+    : public OpRewritePattern<vector::TransferReadOp> {
+  using Base::Base;
+
+  LogicalResult matchAndRewrite(vector::TransferReadOp readOp,
+                                PatternRewriter &rewriter) const override {
+    auto srcTy = dyn_cast<MemRefType>(readOp.getShapedType());
+    if (!srcTy || srcTy.getRank() < 2)
+      return rewriter.notifyMatchFailure(readOp, "Expects a memref of rank 2+");
+    if (readOp.getMask() || readOp.isMasked())
+      return rewriter.notifyMatchFailure(readOp,
+                                         "Masked transfer is not supported");
+    SmallVector<int64_t> strides;
+    int64_t offset;
+    if (failed(srcTy.getStridesAndOffset(strides, offset)))
+      return rewriter.notifyMatchFailure(
+          readOp, "The memref strides cannot be inferred");
+    int64_t rank = srcTy.getRank();
+    if (strides[rank - 1] == 1 || strides[rank - 2] != 1)
+      return rewriter.notifyMatchFailure(
+          readOp, "Innermost two dims are not column-major");
+
+    // Swap the innermost two memref dims, then remap the indices and the
+    // permutation map onto the swapped dims.
+    SmallVector<unsigned> perm = llvm::to_vector(llvm::seq<unsigned>(0, rank));
+    std::swap(perm[rank - 1], perm[rank - 2]);
+    AffineMap swapMap =
+        AffineMap::getPermutationMap(perm, rewriter.getContext());
+    Location loc = readOp.getLoc();
+    Value view = memref::TransposeOp::create(rewriter, loc, readOp.getBase(),
+                                             AffineMapAttr::get(swapMap));
+    SmallVector<Value> indices(readOp.getIndices());
+    std::swap(indices[rank - 1], indices[rank - 2]);
+    AffineMap permMap = readOp.getPermutationMap().compose(swapMap);
+
+    auto newRead = vector::TransferReadOp::create(
+        rewriter, loc, readOp.getVectorType(), view, indices,
+        AffineMapAttr::get(permMap), readOp.getPadding(), /*mask=*/Value(),
+        readOp.getInBoundsAttr());
+    newRead->setDiscardableAttrs(readOp->getDiscardableAttrDictionary());
+    rewriter.replaceOp(readOp, newRead.getResult());
+    return success();
+  }
+};
+
 // Returns true if the target's 2D block load can fetch the `tileShape` tile of
 // a non-SLM transfer_read: a scalar int/float element type, out-of-bounds
 // padding that matches load_nd's implicit zero padding, and a tile shape the
@@ -1658,4 +1722,7 @@ void mlir::populateVectorToXeGPULegalizationPatterns(
   // Rewrite transfer_reads with a broadcast permutation map into a transfer of
   // the data plus the vector ops that expand it.
   patterns.add<LegalizeBroadcastTransferRead>(ctx);
+  // Rewrite transfer_reads from column-major memrefs into transposing reads of
+  // a row-major view, which the conversion patterns lower as block loads.
+  patterns.add<LegalizeColumnMajorTransferRead>(ctx);
 }
