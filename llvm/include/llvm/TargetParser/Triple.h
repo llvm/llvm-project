@@ -301,7 +301,8 @@ public:
     OpenEmbedded,
     Intel,
     Meta,
-    LastVendorType = Meta
+    Nintendo,
+    LastVendorType = Nintendo
   };
   enum OSType {
     UnknownOS,
@@ -355,7 +356,8 @@ public:
     Firmware,
     QURT,
     H2,
-    LastOSType = H2
+    NintendoOS,
+    LastOSType = NintendoOS
   };
   enum EnvironmentType {
     UnknownEnvironment,
@@ -759,6 +761,8 @@ public:
   bool isOSSolaris() const { return getOS() == Triple::Solaris; }
 
   bool isOSIAMCU() const { return getOS() == Triple::ELFIAMCU; }
+
+  bool isNintendoOS() const { return getOS() == Triple::NintendoOS; }
 
   bool isOSUnknown() const { return getOS() == Triple::UnknownOS; }
 
@@ -1202,7 +1206,9 @@ public:
   bool isSPARC() const { return isSPARC32() || isSPARC64(); }
 
   /// Tests whether the target is SystemZ.
-  bool isSystemZ() const { return getArch() == Triple::systemz; }
+  bool isSystemZ() const {
+    return getArch() == Triple::systemz || getArch() == Triple::systemz32;
+  }
 
   /// Tests whether the target is x86 (32- or 64-bit).
   bool isX86() const {

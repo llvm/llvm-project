@@ -1944,9 +1944,8 @@ lldb::SBType SBTarget::FindExpressionTypeForLanguage(
     return {};
   }
 
-  ConstString const_typename(typename_cstr);
   std::optional<CompilerType> type_op =
-      persistent->GetCompilerTypeFromPersistentDecl(const_typename);
+      persistent->GetCompilerTypeFromPersistentDecl(typename_cstr);
   if (type_op && (*type_op)) {
     return SBType(*type_op);
   }
@@ -1988,9 +1987,8 @@ SBTarget::FindExpressionVariableForLanguage(const char *varname_cstr,
             "language: {0} doesn't support expression variables.", language));
   }
 
-  ConstString const_varname(varname_cstr);
   lldb::ExpressionVariableSP expr_var_sp =
-      persistent->GetVariable(const_varname);
+      persistent->GetVariable(varname_cstr);
   if (expr_var_sp)
     return expr_var_sp->GetValueObject();
 

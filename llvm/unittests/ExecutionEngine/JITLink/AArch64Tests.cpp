@@ -102,8 +102,8 @@ TEST(AArch64, Branch26StubKinds) {
   auto &External = G.addExternalSymbol("external", 0, false);
 
   // Three BL instructions with zero immediates.
-  const uint32_t BL = 0x94000000;
-  uint32_t Code[] = {BL, BL, BL};
+  const support::ulittle32_t BL{0x94000000};
+  support::ulittle32_t Code[] = {BL, BL, BL};
   auto &Text =
       G.createSection("__text", orc::MemProt::Read | orc::MemProt::Exec);
   auto &B = G.createMutableContentBlock(
@@ -143,11 +143,9 @@ TEST(AArch64, Branch26StubKinds) {
 
   auto Content = B.getContent();
   auto ReadInstr = [&](size_t Offset) {
-    uint32_t Instr;
-    memcpy(&Instr, Content.data() + Offset, sizeof(Instr));
-    return Instr;
+    return ((const support::ulittle32_t *)(Content.data() + Offset))->value();
   };
   // Target - Fixup = 0x10000 - 4, 0x10000 - 8 (in units of 4 bytes).
-  EXPECT_EQ(ReadInstr(4), BL | ((0x10000 - 4) >> 2));
-  EXPECT_EQ(ReadInstr(8), BL | ((0x10000 - 8) >> 2));
+  EXPECT_EQ(ReadInstr(4), BL.value() | ((0x10000 - 4) >> 2));
+  EXPECT_EQ(ReadInstr(8), BL.value() | ((0x10000 - 8) >> 2));
 }
