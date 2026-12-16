@@ -248,6 +248,10 @@ getCallTargetOpValue(const MCInst &MI, unsigned OpNo,
   }
 
   const MCOperand &MO = MI.getOperand(OpNo);
+  // A displacement in bytes, as the disassembler gives it.
+  if (MO.isImm())
+    return (MO.getImm() / 4) & 0x3fffffff;
+
   addFixup(Fixups, 0, MO.getExpr(), Sparc::fixup_sparc_call30);
   return 0;
 }

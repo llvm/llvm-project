@@ -264,15 +264,7 @@ public:
   bool isPrefetchTag() const { return Kind == k_PrefetchTag; }
   bool isTailRelocSym() const { return Kind == k_TailRelocSym; }
 
-  bool isCallTarget() const {
-    if (!isImm())
-      return false;
-
-    if (const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(Imm.Val))
-      return CE->getValue() % 4 == 0;
-
-    return true;
-  }
+  bool isCallTarget() const { return isImm(); }
 
   // A trap number added to a register. A symbolic one gets an R_SPARC_7
   // relocation.
@@ -473,7 +465,10 @@ public:
 
   void addCallTargetOperands(MCInst &Inst, unsigned N) const {
     assert(N == 1 && "Invalid number of operands!");
-    addExpr(Inst, getImm());
+    // Keep a constant as an expression too. It is an absolute address, which
+    // the call reaches through a relocation, while an immediate operand is a
+    // displacement, as the disassembler gives it.
+    Inst.addOperand(MCOperand::createExpr(getImm()));
   }
 
   void addTailRelocSymOperands(MCInst &Inst, unsigned N) const {
@@ -1554,6 +1549,9 @@ ParseStatus SparcAsmParser::parseCallTarget(OperandVector &Operands) {
   case AsmToken::Integer:
   case AsmToken::Identifier:
   case AsmToken::Dot:
+  case AsmToken::Minus:
+  case AsmToken::Plus:
+  case AsmToken::Tilde:
     break;
   }
 
@@ -1564,6 +1562,19 @@ ParseStatus SparcAsmParser::parseCallTarget(OperandVector &Operands) {
   const MCExpr *DestValue;
   if (getParser().parseExpression(DestValue))
     return ParseStatus::Failure;
+
+  // A call to a small absolute address is "jmpl addr, %o7", and the address
+  // must then fit in the immediate field. The immediate is taken as a 13-bit
+  // field, and values up to 14 bits are accepted. Any other absolute address
+  // is called with a relocation.
+  int64_t Value;
+  if (DestValue->evaluateAsAbsolute(Value) && isInt<15>(Value)) {
+    if (!isInt<14>(Value))
+      return Error(S, "call target out of range");
+    Operands.push_back(SparcOperand::MorphToMEMri(
+        Sparc::G0, SparcOperand::CreateImm(DestValue, S, E)));
+    return ParseStatus::Success;
+  }
 
   Operands.push_back(SparcOperand::CreateImm(DestValue, S, E));
   return ParseStatus::Success;
