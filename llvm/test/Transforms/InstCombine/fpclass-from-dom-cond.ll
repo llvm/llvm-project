@@ -548,7 +548,7 @@ define i1 @PR232565(double %numerator) {
 ; CHECK-SAME: double [[NUMERATOR:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[QUOTIENT:%.*]] = fdiv double [[NUMERATOR]], 0.000000e+00
-; CHECK-NEXT:    [[RESULT:%.*]] = call double @llvm.fmuladd.f64(double [[QUOTIENT]], double 2.000000e+00, double 0.000000e+00)
+; CHECK-NEXT:    [[RESULT:%.*]] = call double @llvm.fmuladd.f64(double [[QUOTIENT]], double 2.000000e+00, double 1.000000e+00)
 ; CHECK-NEXT:    [[NEGATIVE_OR_NAN:%.*]] = fcmp ult double [[RESULT]], 0.000000e+00
 ; CHECK-NEXT:    br i1 [[NEGATIVE_OR_NAN]], label [[NEGATIVE:%.*]], label [[EXIT:%.*]]
 ; CHECK:       negative:
@@ -559,7 +559,7 @@ define i1 @PR232565(double %numerator) {
 ;
 entry:
   %quotient = fdiv double %numerator, 0.0
-  %result = call double @llvm.fmuladd.f64(double %quotient, double 2.0, double 0.0)
+  %result = call double @llvm.fmuladd.f64(double %quotient, double 2.0, double 1.0)
   %negative_or_nan = fcmp ult double %result, 0.0
   br i1 %negative_or_nan, label %negative, label %exit
 negative:
@@ -604,7 +604,7 @@ define i1 @issue246208_fma(i32 %i) {
 ; CHECK-SAME: i32 [[I:%.*]]) {
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[C:%.*]] = uitofp i32 [[I]] to double
-; CHECK-NEXT:    [[X:%.*]] = call double @llvm.fma.f64(double [[C]], double +inf, double 0.000000e+00)
+; CHECK-NEXT:    [[X:%.*]] = call double @llvm.fma.f64(double [[C]], double +inf, double 1.000000e+00)
 ; CHECK-NEXT:    [[CMP:%.*]] = fcmp ueq double [[X]], 1.000000e+300
 ; CHECK-NEXT:    br i1 [[CMP]], label [[F:%.*]], label [[T:%.*]]
 ; CHECK:       t:
@@ -615,7 +615,7 @@ define i1 @issue246208_fma(i32 %i) {
 ;
 entry:
   %c = uitofp i32 %i to double
-  %x = call double @llvm.fma.f64(double +inf, double %c, double 0.0)
+  %x = call double @llvm.fma.f64(double +inf, double %c, double 1.0)
   %cmp = fcmp ueq double %x, 1.0e300
   br i1 %cmp, label %f, label %t
 t:

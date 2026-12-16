@@ -805,6 +805,8 @@ let append Predicates = [IsRV64] in {
   def SRX          : RVPTernary_rrr<0b0101, 0b11, 0b001, "srx">;
 
   def PMULU_H_B01  : RVPBinary_rr<0b0110, 0b00, 0b001, "pmulu.h.b01">;
+
+  let IsSignExtendingOpW = 1 in
   def PABDSUMU_B   : RVPBinary_rr<0b0110, 0b10, 0b001, "pabdsumu.b">;
 
   def PABDSUMAU_B  : RVPTernary_rrr<0b0111, 0b10, 0b001, "pabdsumau.b">;
@@ -3691,11 +3693,6 @@ let append Predicates = [IsRV64] in {
   def : PatHorizontalMulAcc<riscv_pm2suba, PM2SUBA_W, i64, v2i32>;
   def : PatHorizontalMulAcc<riscv_pm2suba_x, PM2SUBA_WX, i64, v2i32>;
   def : PatHorizontalMulAcc<riscv_pm2addasu, PM2ADDASU_W, i64, v2i32>;
-
-  // 32-bit multiply low pattern
-  // FIXME custom lower
-  def : Pat<(v2i32 (mul GPR:$rs1, GPR:$rs2)),
-            (PACK (MUL_W00 GPR:$rs1, GPR:$rs2), (MUL_W11 GPR:$rs1, GPR:$rs2))>;
 
   // Packed multiply halves patterns.
   def : Pat<(v2i32 (riscv_mul_halves_00 (v4i16 GPR:$rs1), (v4i16 GPR:$rs2))),

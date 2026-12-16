@@ -45,7 +45,7 @@ void foo(float *&lr, T *&tr) {
   // &g,    &g[0], sizeof(void*),     ATTACH
   //
   // CK1:     [[T:%.+]] = load ptr, ptr [[DECL:@g]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i32 0, i32 0
+  // CK1:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
   // CK1:     store ptr [[T]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE00]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -66,7 +66,7 @@ void foo(float *&lr, T *&tr) {
   // &l,    &l[0], sizeof(void*),     ATTACH
   //
   // CK1:     [[T1:%.+]] = load ptr, ptr [[DECL:%.+]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i32 0, i32 0
+  // CK1:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
   // CK1:     store ptr [[T1]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE01]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -96,7 +96,7 @@ void foo(float *&lr, T *&tr) {
   ++l;
 
   // CK1:     [[T1:%.+]] = load ptr, ptr [[DECL:%.+]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i32 0, i32 0
+  // CK1:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
   // CK1:     store ptr [[T1]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE03]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -118,7 +118,7 @@ void foo(float *&lr, T *&tr) {
 
   // CK1:     [[BTHEN]]:
   // CK1:     [[T1:%.+]] = load ptr, ptr [[DECL:%.+]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i32 0, i32 0
+  // CK1:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
   // CK1:     store ptr [[T1]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE04]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -156,7 +156,7 @@ void foo(float *&lr, T *&tr) {
   //
   // CK1:     [[T2:%.+]] = load ptr, ptr [[DECL:%.+]],
   // CK1:     [[T1:%.+]] = load ptr, ptr [[T2]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i32 0, i32 0
+  // CK1:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
   // CK1:     store ptr [[T1]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE05]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -180,7 +180,7 @@ void foo(float *&lr, T *&tr) {
   // &t,    &t[1], sizeof(void*),     ATTACH
   //
   // CK1:     [[T1:%.+]] = load ptr, ptr [[DECL:%.+]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i32 0, i32 0
+  // CK1:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
   // CK1:     store ptr [[T1]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE06]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -202,7 +202,7 @@ void foo(float *&lr, T *&tr) {
   //
   // CK1:     [[T2:%.+]] = load ptr, ptr [[DECL:%.+]],
   // CK1:     [[T1:%.+]] = load ptr, ptr [[T2]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i32 0, i32 0
+  // CK1:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
   // CK1:     store ptr [[T1]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE07]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -228,7 +228,7 @@ void foo(float *&lr, T *&tr) {
   // &t,    &t[0], sizeof(void*),     ATTACH
   //
   // CK1:     [[T1:%.+]] = load ptr, ptr [[DECL:%.+]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [4 x ptr], ptr %{{.+}}, i32 0, i32 0
+  // CK1:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
   // CK1:     store ptr [[T1]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE08]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -296,7 +296,8 @@ void foo(float *&lr, T *&tr) {
   // &t[0], &t[0], 0,                 RETURN_PARAM
   //
   // CK1:     [[T1:%.+]] = load ptr, ptr [[DECL:%.+]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [3 x ptr], ptr %{{.+}}, i32 0, i32 2
+  // CK1-64:  [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 16
+  // CK1-32:  [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i32 8
   // CK1:     store ptr [[T1]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE11]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -319,7 +320,8 @@ void foo(float *&lr, T *&tr) {
   //
   // CK1:     [[T2:%.+]] = load ptr, ptr [[DECL:%.+]],
   // CK1:     [[T1:%.+]] = load ptr, ptr [[T2]],
-  // CK1:     [[BP:%.+]] = getelementptr inbounds [3 x ptr], ptr %{{.+}}, i32 0, i32 2
+  // CK1-64:  [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 16
+  // CK1-32:  [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i32 8
   // CK1:     store ptr [[T1]], ptr [[BP]],
   // CK1:     call void @__tgt_target_data_begin{{.+}}[[MTYPE12]]
   // CK1:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -382,7 +384,7 @@ struct ST {
     // &a[0], &a[0], 10 * sizeof(a[0]), TO | FROM | RETURN_PARAM
     // &a,    &a[0], sizeof(void*),     ATTACH
     //
-    // CK2:     [[BP:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i32 0, i32 0
+    // CK2:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
     // CK2:     store ptr [[RVAL:%.+]], ptr [[BP]],
     // CK2:     call void @__tgt_target_data_begin{{.+}}[[MTYPE00]]
     // CK2:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -404,7 +406,7 @@ struct ST {
     // &ptee(b)[0], &ptee(b)[0], 10 * sizeof(ptee(b)[0]), TO | FROM | RETURN_PARAM
     // &ptee(b),    &ptee(b)[0], sizeof(void*),           ATTACH
     //
-    // CK2:     [[BP:%.+]] = getelementptr inbounds [2 x ptr], ptr %{{.+}}, i32 0, i32 0
+    // CK2:     [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
     // CK2:     store ptr [[RVAL:%.+]], ptr [[BP]],
     // CK2:     call void @__tgt_target_data_begin{{.+}}[[MTYPE01]]
     // CK2:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -429,7 +431,8 @@ struct ST {
     // &la,    &la[0], sizeof(void*),      ATTACH
     // &a[0],  &a[0],  sizeof(this[0].a),  RETURN_PARAM
     //
-    // CK2:     [[BP:%.+]] = getelementptr inbounds [3 x ptr], ptr %{{.+}}, i32 0, i32 2
+    // CK2-64:  [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 16
+    // CK2-32:  [[BP:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i32 8
     // CK2:     store ptr [[RVAL:%.+]], ptr [[BP]],
     // CK2:     call void @__tgt_target_data_begin{{.+}}[[MTYPE02]]
     // CK2:     [[VAL:%.+]] = load ptr, ptr [[BP]],
@@ -454,9 +457,10 @@ struct ST {
     // &ptee(b),    &ptee(b)[0], sizeof(void*),           ATTACH
     // &a[0],       &a[0],       0,                       RETURN_PARAM
     //
-    // CK2:     [[BP1:%.+]] = getelementptr inbounds [3 x ptr], ptr %{{.+}}, i32 0, i32 0
+    // CK2:     [[BP1:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, {{i32|i64}} 0
     // CK2:     store ptr [[RVAL1:%.+]], ptr [[BP1]],
-    // CK2:     [[BP2:%.+]] = getelementptr inbounds [3 x ptr], ptr %{{.+}}, i32 0, i32 2
+    // CK2-64:  [[BP2:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i64 16
+    // CK2-32:  [[BP2:%.+]] = getelementptr inbounds i8, ptr %{{.+}}, i32 8
     // CK2:     store ptr [[RVAL2:%.+]], ptr [[BP2]],
     // CK2:     call void @__tgt_target_data_begin{{.+}}[[MTYPE03]]
     // CK2:     [[VAL1:%.+]] = load ptr, ptr [[BP1]],
