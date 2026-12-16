@@ -1784,9 +1784,10 @@ bool ProcessGDBRemote::DoUpdateThreadList(ThreadList &old_thread_list,
     num_thread_ids = m_thread_ids.size();
   }
 
-  // Reuse the old thread for each thread ID that the stop still reports. Index
-  // the old threads by protocol ID first, since searching the old list for
-  // each ID would take time quadratic in the number of threads.
+  // Reuse the old thread for each thread ID that the stop still reports. The
+  // stub reports protocol IDs, so index the old threads by protocol ID first,
+  // since searching the old list for each ID would take time quadratic in the
+  // number of threads.
   llvm::DenseMap<lldb::tid_t, ThreadSP> old_threads;
   old_threads.reserve(old_thread_list.GetSize(false));
   for (const ThreadSP &thread_sp : old_thread_list.Threads())
@@ -1829,10 +1830,10 @@ bool ProcessGDBRemote::DoUpdateThreadList(ThreadList &old_thread_list,
   for (const ThreadSP &thread_sp : threads)
     new_thread_list.AddThread(thread_sp);
 
-  // The old threads that are left are not in new_thread_list. Remove their IDs
-  // from the internal ID table.
+  // The old threads that are left are not in new_thread_list. Remove them from
+  // the index ID table, which Thread's constructor keys by Thread::GetID().
   for (const auto &entry : old_threads)
-    m_thread_id_to_index_id_map.erase(entry.first);
+    m_thread_id_to_index_id_map.erase(entry.second->GetID());
 
   return true;
 }
