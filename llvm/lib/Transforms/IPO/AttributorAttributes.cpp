@@ -3658,6 +3658,18 @@ struct AAIntraFnReachabilityFunction final
                             IsTemporaryRQI);
     }
 
+    // Only queries that used an exclusion set keep it for rechecks. If an
+    // excluded block strictly dominates the target but does not dominate
+    // the source, making more edges live cannot change the answer.
+    if (!IsTemporaryRQI && DT &&
+        llvm::any_of(ExclusionBlocks, [&](const BasicBlock *BB) {
+          return BB != ToBB && DT->dominates(BB, ToBB) &&
+                 !DT->dominates(BB, FromBB);
+        })) {
+      return rememberResult(A, RQITy::Reachable::No, RQI,
+                            /*UsedExclusionSet=*/true, IsTemporaryRQI);
+    }
+
     SmallPtrSet<const BasicBlock *, 16> Visited;
     SmallVector<const BasicBlock *, 16> Worklist;
     Worklist.push_back(FromBB);
@@ -12018,9 +12030,10 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
         NumIndirectCallsPromoted++;
         return ChangeStatus::CHANGED;
       }
-      Instruction *NewCall =
+      CallInst *NewCall =
           CallInst::Create(FunctionCallee(CSFT, NewCallee), CSArgs,
                            CB->getName(), CB->getIterator());
+      NewCall->setCallingConv(CB->getCallingConv());
       NewCall->setDebugLoc(CB->getDebugLoc());
       if (!CBIsVoid)
         A.changeAfterManifest(IRPosition::callsite_returned(*CB), *NewCall);
@@ -12077,6 +12090,7 @@ struct AAIndirectCallInfoCallSite : public AAIndirectCallInfo {
       } else {
         NewCall = CallInst::Create(FunctionCallee(CSFT, NewCallee), CSArgs,
                                    CB->getName(), ThenTI->getIterator());
+        NewCall->setCallingConv(CB->getCallingConv());
         NewCall->setDebugLoc(CB->getDebugLoc());
       }
       NewCalls.push_back({NewCall, RetBC});
