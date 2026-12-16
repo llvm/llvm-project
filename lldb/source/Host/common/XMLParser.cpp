@@ -8,6 +8,7 @@
 
 #include "lldb/Host/XMLParser.h"
 
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -31,7 +32,7 @@ private:
   llvm::Error ParseExternalID();
   llvm::Error ParseElement();
   llvm::Error ParseStartTag();
-  llvm::Error ParseAttValue(std::string &value);
+  llvm::Error ParseAttValue(size_t &buffer_offset);
   llvm::Error ParseReference(std::string &out);
   llvm::Error ParseComment();
   llvm::Error ParsePI();
@@ -62,6 +63,8 @@ private:
   size_t m_pos = 0;
   std::vector<llvm::StringRef> m_open;
 
+  llvm::SmallVector<Attribute, 8> m_attributes;
+  std::string m_attribute_buffer;
   llvm::StringRef m_pending_text;
   std::string m_text_buffer;
   bool m_utf16 = false;
@@ -479,10 +482,12 @@ void Parser::FlushText() {
   m_text_buffer.clear();
 }
 
-llvm::Error Parser::ParseAttValue(std::string &value) {
+llvm::Error Parser::ParseAttValue(size_t &buffer_offset) {
   if (AtEnd() || (m_text[m_pos] != '"' && m_text[m_pos] != '\''))
     return MakeError("expected a quoted attribute value");
   char quote = m_text[m_pos++];
+
+  buffer_offset = m_attribute_buffer.size();
   while (true) {
     if (AtEnd())
       return MakeError("unterminated attribute value");
@@ -495,11 +500,11 @@ llvm::Error Parser::ParseAttValue(std::string &value) {
       return MakeError("'<' in attribute value");
     if (c == '&') {
       ++m_pos;
-      if (llvm::Error error = ParseReference(value))
+      if (llvm::Error error = ParseReference(m_attribute_buffer))
         return error;
       continue;
     }
-    value.push_back(IsSpace(c) ? ' ' : c);
+    m_attribute_buffer.push_back(IsSpace(c) ? ' ' : c);
     ++m_pos;
   }
 }
@@ -508,7 +513,9 @@ llvm::Error Parser::ParseStartTag() {
   llvm::StringRef element;
   if (llvm::Error error = ParseName(element))
     return error;
-  std::vector<std::pair<llvm::StringRef, std::string>> attributes;
+  m_attributes.clear();
+  m_attribute_buffer.clear();
+  llvm::SmallVector<std::pair<size_t, size_t>, 4> buffered_values;
   llvm::StringSet<> names;
   bool is_empty;
 
@@ -533,17 +540,23 @@ llvm::Error Parser::ParseStartTag() {
     if (llvm::Error error = Expect("="))
       return error;
     SkipSpace();
-    std::string value;
-    if (llvm::Error error = ParseAttValue(value))
+    size_t buffer_offset;
+    if (llvm::Error error = ParseAttValue(buffer_offset))
       return error;
-    attributes.emplace_back(name, std::move(value));
+    buffered_values.emplace_back(m_attributes.size(), buffer_offset);
+    m_attributes.push_back({name, {}});
   }
 
-  std::vector<Attribute> refs;
-  for (const auto &[attr_name, value] : attributes)
-    refs.push_back({attr_name, value});
+  for (size_t i = 0; i < buffered_values.size(); ++i) {
+    size_t end = i + 1 < buffered_values.size() ? buffered_values[i + 1].second
+                                                : m_attribute_buffer.size();
+    auto [index, begin] = buffered_values[i];
+    m_attributes[index].value =
+        llvm::StringRef(m_attribute_buffer).slice(begin, end);
+  }
+
   FlushText();
-  m_handler.StartElement(element, refs);
+  m_handler.StartElement(element, m_attributes);
   if (is_empty)
     m_handler.EndElement(element);
   else
