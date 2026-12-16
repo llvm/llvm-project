@@ -505,12 +505,10 @@ TEST(DependencyScanningWorkerFilesystem, ConcurrentNegativeStatDeduplicates) {
 }
 
 TEST(DependencyScanningWorkerFilesystem,
-     ConcurrentUncachedNegativeStatIsSharedButNotPersisted) {
-  // Same as above, but with negative-stat caching disabled. Concurrent queries
-  // that overlap the producer's in-flight stat still adopt its negative
-  // result (sharing an answer for overlapping queries is not "caching"), so no
-  // worker opens the missing file. Because the result is not persisted, a
-  // later, separate query must re-run the stat.
+     ConcurrentUncachedNegativeStatIsNotPersisted) {
+  // Same as above, but with negative-stat caching disabled. No worker opens the
+  // missing file, and because the result is not persisted, a later, separate
+  // query must re-run the stat.
   llvm::unittest::TempDir TmpDir("dswf-uncached-negative", /*Unique=*/true);
   llvm::SmallString<128> MissingPath = TmpDir.path("missing.h");
 
@@ -528,10 +526,9 @@ TEST(DependencyScanningWorkerFilesystem,
         return W.status(MissingPath);
       });
 
-  // A negative stat never opens the file, regardless of how many workers
-  // produced versus adopted. Producers are bounded by the worker count;
-  // adopters add none. With caching off the result is not persisted, so the
-  // count is not pinned to one, but it can never exceed one stat per worker.
+  // A negative stat never opens the file. With caching off the result is not
+  // persisted, so the count is not pinned to one, but it can never exceed one
+  // stat per worker.
   EXPECT_EQ(TracingFS->NumOpenFileForReadCalls.load(), 0u);
   unsigned StatsAfterBurst = TracingFS->NumStatusCalls.load();
   EXPECT_GE(StatsAfterBurst, 1u);
@@ -545,8 +542,8 @@ TEST(DependencyScanningWorkerFilesystem,
     EXPECT_EQ(Results[I].getError(), FirstError);
   }
 
-  // The uncached negative was shared, not cached: a later, separate query
-  // re-runs the stat rather than adopting a persisted miss.
+  // The negative stat was not cached: a later, separate query re-runs the stat
+  // rather than adopting a persisted miss.
   DependencyScanningWorkerFilesystem PostWorker(Service, TracingFS);
   EXPECT_FALSE(PostWorker.status(MissingPath));
   EXPECT_EQ(TracingFS->NumStatusCalls.load(), StatsAfterBurst + 1);

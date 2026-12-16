@@ -116,11 +116,11 @@ DependencyScanningFilesystemSharedCache::getOutOfDateEntries(
   for (unsigned i = 0; i < NumShards; i++) {
     const CacheShard &Shard = CacheShards[i];
     std::lock_guard<std::mutex> LockGuard(Shard.CacheLock);
-    for (const auto &[Path, State] : Shard.CacheByFilename) {
-      const CachedFileSystemEntry *Entry = State.Entry;
-      // Skip slots without a resolved entry: real-path-only entries from
-      // getRealPath, or uncached negative stats. Runs post-scan, so no
-      // in-progress slots remain.
+    for (const auto &[Path, CacheEntry] : Shard.CacheByFilename) {
+      // Skip cache entries without a file: real-path-only ones from
+      // getRealPath, or uncached negative stats. Runs post-scan, so no lookups
+      // are in progress.
+      const CachedFileSystemEntry *Entry = CacheEntry.File.load();
       if (!Entry)
         continue;
       llvm::ErrorOr<llvm::vfs::Status> Status = UnderlyingFS.status(Path);
@@ -156,44 +156,6 @@ DependencyScanningFilesystemSharedCache::getOutOfDateEntries(
   }
   return InvalidDiagInfo;
 }
-
-namespace {
-using InProgressEntry =
-    DependencyScanningFilesystemSharedCache::InProgressEntry;
-using SlotResolved = llvm::ErrorOr<const CachedFileSystemEntry *>;
-using SlotProducer = std::shared_ptr<InProgressEntry>;
-using SlotAcquisitionResult = std::variant<SlotResolved, SlotProducer>;
-
-/// Returns a resolved entry if one is already present or in-flight under
-/// \p K; otherwise installs a fresh \c InProgressEntry and returns it as a
-/// producer slot.
-template <typename Map, typename Key>
-SlotAcquisitionResult acquireSlot(std::mutex &CacheLock, Map &M, const Key &K) {
-  std::shared_ptr<InProgressEntry> Pending;
-  {
-    std::lock_guard<std::mutex> ShardLock(CacheLock);
-    auto &State = M[K];
-
-    // Cache hit.
-    if (State.Entry)
-      return SlotResolved{State.Entry};
-
-    if (!State.InProgress) {
-      State.InProgress = std::make_shared<InProgressEntry>();
-      return SlotProducer{State.InProgress};
-    }
-
-    // Copy the shared_ptr so the slot survives our wait once the shard lock
-    // is released and the producer resets State.InProgress on publish.
-    Pending = State.InProgress;
-  }
-
-  // Wait off the shard lock so unrelated keys in this shard aren't blocked.
-  std::unique_lock<std::mutex> EntryLock(Pending->Mutex);
-  Pending->CondVar.wait(EntryLock, [&] { return Pending->Done; });
-  return SlotResolved{Pending->Result};
-}
-} // namespace
 
 static IntrusiveRefCntPtr<llvm::vfs::FileSystem>
 combineGlobalAndLocalFS(IntrusiveRefCntPtr<llvm::vfs::FileSystem> GlobalFS,
@@ -262,72 +224,73 @@ DependencyScanningWorkerFilesystem::getOrCreateFileSystemEntry(
 
   auto &SharedCache = Service.getSharedCache();
   auto &FilenameShard = SharedCache.getShardForFilename(*FilenameForLookup);
-  auto FilenameSlot =
-      acquireSlot(FilenameShard.CacheLock, FilenameShard.CacheByFilename,
-                  *FilenameForLookup);
-  if (auto *Resolved = std::get_if<SlotResolved>(&FilenameSlot)) {
-    if (!*Resolved)
-      return Resolved->getError();
-    Local.File = **Resolved;
-    return EntryRef(OriginalFilename, *Local.File).unwrapError();
-  }
-  auto FilenameProducer = std::move(std::get<SlotProducer>(FilenameSlot));
+  auto &FilenameEntry = [&]() -> auto & {
+    std::lock_guard<std::mutex> ShardLock(FilenameShard.CacheLock);
+    return FilenameShard.CacheByFilename[*FilenameForLookup];
+  }();
 
-  auto Stat = BaseFS->status(OriginalFilename);
-  if (!Stat && (!Service.getOpts().CacheNegativeStats ||
-                !shouldCacheNegativeStatsForPath(OriginalFilename))) {
-    // Not caching the error means a later lookup re-runs the stat, so that a
-    // file created mid-scan becomes visible. Lookups that are already waiting
-    // for this one adopt the error.
-    {
-      std::lock_guard<std::mutex> ShardLock(FilenameShard.CacheLock);
-      FilenameShard.CacheByFilename[*FilenameForLookup].InProgress.reset();
-    }
-    FilenameProducer->publish(Stat.getError());
-    return Stat.getError();
+  if (const CachedFileSystemEntry *File = FilenameEntry.File.load()) {
+    Local.File = File;
+    return EntryRef(OriginalFilename, *File).unwrapError();
+  }
+
+  // Only one lookup of this filename stats it at a time. The others wait here
+  // and then reuse its result.
+  std::lock_guard<std::mutex> FilenameLock(FilenameEntry.Mutex);
+
+  if (const CachedFileSystemEntry *File = FilenameEntry.File.load()) {
+    Local.File = File;
+    return EntryRef(OriginalFilename, *File).unwrapError();
   }
 
   const CachedFileSystemEntry *File = nullptr;
-  if (Stat) {
+  auto Stat = BaseFS->status(OriginalFilename);
+  if (!Stat) {
+    // Not caching the error means a later lookup re-runs the stat, so that a
+    // file created mid-scan becomes visible.
+    if (!Service.getOpts().CacheNegativeStats ||
+        !shouldCacheNegativeStatsForPath(OriginalFilename))
+      return Stat.getError();
+
+    std::lock_guard<std::mutex> ShardLock(FilenameShard.CacheLock);
+    File = new (FilenameShard.EntryStorage.Allocate())
+        CachedFileSystemEntry(Stat.getError());
+  } else {
     // The file may be cached already under another filename that resolves to
     // the same unique ID (e.g. a symlink or a hard link).
     auto &UIDShard = SharedCache.getShardForUID(Stat->getUniqueID());
-    auto UIDSlot = acquireSlot(UIDShard.CacheLock, UIDShard.EntriesByUID,
-                               Stat->getUniqueID());
-    if (auto *Resolved = std::get_if<SlotResolved>(&UIDSlot)) {
-      assert(*Resolved && **Resolved &&
-             "in-progress UID slot fulfilled without an entry");
-      File = **Resolved;
-    } else {
-      auto UIDProducer = std::move(std::get<SlotProducer>(UIDSlot));
-      auto TEntry = Stat->isDirectory() ? TentativeEntry(*Stat)
-                                        : readFile(OriginalFilename, *BaseFS);
-      // On read failure, the entry wraps the error so that lookups of the
-      // same file via other filenames return it rather than retry the read.
-      {
-        std::lock_guard<std::mutex> ShardLock(UIDShard.CacheLock);
-        auto &State = UIDShard.EntriesByUID[Stat->getUniqueID()];
-        assert(!State.Entry && "UID slot already published an entry");
-        File = createEntry(TEntry, UIDShard.ContentsStorage,
-                           UIDShard.EntryStorage);
-        State.Entry = File;
-        State.InProgress.reset();
+    auto &UIDEntry = [&]() -> auto & {
+      std::lock_guard<std::mutex> ShardLock(UIDShard.CacheLock);
+      auto *&Entry = UIDShard.EntriesByUID[Stat->getUniqueID()];
+      if (!Entry)
+        Entry = new (UIDShard.UIDCacheEntryStorage.Allocate())
+            DependencyScanningFilesystemSharedCache::CacheShard::UIDCacheEntry;
+      return *Entry;
+    }();
+
+    File = UIDEntry.File.load();
+    if (!File) {
+      // Only one lookup of this file (via any filename) reads it at a time.
+      // The others wait here and then reuse its result.
+      std::lock_guard<std::mutex> UIDLock(UIDEntry.Mutex);
+
+      File = UIDEntry.File.load();
+      if (!File) {
+        auto TEntry = Stat->isDirectory() ? TentativeEntry(*Stat)
+                                          : readFile(OriginalFilename, *BaseFS);
+        // On read failure, the entry wraps the error so that lookups of the
+        // same file via other filenames return it rather than retry the read.
+        {
+          std::lock_guard<std::mutex> ShardLock(UIDShard.CacheLock);
+          File = createEntry(TEntry, UIDShard.ContentsStorage,
+                             UIDShard.EntryStorage);
+        }
+        UIDEntry.File.store(File);
       }
-      UIDProducer->publish(File);
     }
   }
 
-  {
-    std::lock_guard<std::mutex> ShardLock(FilenameShard.CacheLock);
-    auto &State = FilenameShard.CacheByFilename[*FilenameForLookup];
-    assert(!State.Entry && "filename slot already published an entry");
-    if (!Stat)
-      File = new (FilenameShard.EntryStorage.Allocate())
-          CachedFileSystemEntry(Stat.getError());
-    State.Entry = File;
-    State.InProgress.reset();
-  }
-  FilenameProducer->publish(File);
+  FilenameEntry.File.store(File);
   Local.File = File;
   return EntryRef(OriginalFilename, *File).unwrapError();
 }

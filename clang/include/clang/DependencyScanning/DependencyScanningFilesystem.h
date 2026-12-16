@@ -16,7 +16,7 @@
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/VirtualFileSystem.h"
-#include <condition_variable>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -156,53 +156,46 @@ using CachedRealPath = llvm::ErrorOr<std::string>;
 /// the worker threads.
 class DependencyScanningFilesystemSharedCache {
 public:
-  /// In-flight slot used to dedup concurrent producers for the same key.
-  /// The producer publishes via \c publish(); waiters block on \c Mutex/CV
-  /// until \c Done is set. \c Result holds the resolved entry, or an
-  /// uncached-negative error shared with overlapping waiters but not
-  /// persisted in the shard.
-  struct InProgressEntry {
-    std::mutex Mutex;
-    std::condition_variable CondVar;
-    bool Done = false;
-    llvm::ErrorOr<const CachedFileSystemEntry *> Result = std::error_code{};
-
-    /// Publishes the producer's outcome to this slot and wakes all waiters.
-    void publish(llvm::ErrorOr<const CachedFileSystemEntry *> R) {
-      {
-        std::lock_guard<std::mutex> EntryLock(Mutex);
-        assert(!Done && "slot already published");
-        Result = R;
-        Done = true;
-      }
-      CondVar.notify_all();
-    }
-  };
-
   struct CacheShard {
-    /// The mutex that needs to be locked before mutation of any member.
+    /// The mutex that needs to be locked before mutation of the maps,
+    /// allocators and real paths. Never held while locking any other mutex.
+    /// Lookups only hold it for short periods of time and never while doing
+    /// IO (unlike \c getOutOfDateEntries(), which runs after the scan).
     mutable std::mutex CacheLock;
 
-    /// Cache state per filename: resolved entry, real path, and an in-flight
-    /// slot (if any). \c InProgress is reset on publish.
-    struct FilenameCacheState {
-      const CachedFileSystemEntry *Entry = nullptr;
+    /// Cache entry per filename.
+    struct FilenameCacheEntry {
+      /// The cached file. Set at most once while holding \c Mutex, and can be
+      /// read without holding any lock.
+      std::atomic<const CachedFileSystemEntry *> File = nullptr;
+
+      /// Serializes lookups of this filename that don't find \c File, so that
+      /// only one of them stats the file and the others reuse its result.
+      std::mutex Mutex;
+
       const CachedRealPath *RealPath = nullptr;
-      std::shared_ptr<InProgressEntry> InProgress;
     };
 
-    /// Cache state stored per unique ID; similar to
-    /// \c FilenameCacheState.
-    struct UIDCacheState {
-      const CachedFileSystemEntry *Entry = nullptr;
-      std::shared_ptr<InProgressEntry> InProgress;
+    /// Cache entry per unique ID.
+    struct UIDCacheEntry {
+      /// The cached file. Set at most once while holding \c Mutex, and can be
+      /// read without holding any lock.
+      std::atomic<const CachedFileSystemEntry *> File = nullptr;
+
+      /// Serializes lookups of this file via different filenames that don't
+      /// find \c File, so that only one of them reads the file and the others
+      /// reuse its result.
+      std::mutex Mutex;
     };
 
-    /// Map from filenames to their cached state.
-    llvm::StringMap<FilenameCacheState, llvm::BumpPtrAllocator> CacheByFilename;
+    /// Map from filenames to their cache entries.
+    llvm::StringMap<FilenameCacheEntry, llvm::BumpPtrAllocator> CacheByFilename;
 
-    /// Map from unique IDs to their cached state.
-    llvm::DenseMap<llvm::sys::fs::UniqueID, UIDCacheState> EntriesByUID;
+    /// Map from unique IDs to their cache entries.
+    llvm::DenseMap<llvm::sys::fs::UniqueID, UIDCacheEntry *> EntriesByUID;
+
+    /// The backing storage for cache entries in \c EntriesByUID.
+    llvm::SpecificBumpPtrAllocator<UIDCacheEntry> UIDCacheEntryStorage;
 
     /// The backing storage for cached entries.
     llvm::SpecificBumpPtrAllocator<CachedFileSystemEntry> EntryStorage;
