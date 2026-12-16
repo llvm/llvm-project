@@ -12,8 +12,11 @@
 namespace lld::wasm {
 
 class InputChunk;
+class ObjFile;
+class Symbol;
 
 void scanRelocations(InputChunk *chunk);
+void reportUndefined(ObjFile *file, Symbol *sym);
 
 } // namespace lld::wasm
 
