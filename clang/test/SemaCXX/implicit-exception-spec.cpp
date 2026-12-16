@@ -187,14 +187,14 @@ namespace ArrayFillerInNSDMI {
     ~HolderDtorNoThrowDtor() noexcept;
   };
 
-  static_assert(noexcept(HolderWrapper()), ""); // FIXME: array_filler is ignored
-  static_assert(noexcept(HolderEmpty()), ""); // FIXME: array_filler is ignored
-  static_assert(noexcept(HolderPartial()), ""); // FIXME: array_filler is ignored
+  static_assert(!noexcept(HolderWrapper()), "");
+  static_assert(!noexcept(HolderEmpty()), "");
+  static_assert(!noexcept(HolderPartial()), "");
   static_assert(noexcept(HolderFull()), "");
   static_assert(!noexcept(HolderNoNSDMI()), "");
   static_assert(noexcept(HolderNoThrow()), "");
   static_assert(noexcept(HolderZero()), "");
-  static_assert(noexcept(HolderDefaulted()), ""); // FIXME: array_filler is ignored
+  static_assert(!noexcept(HolderDefaulted()), "");
   // Destroying a temporary HolderDtor can throw, whereas the implicit default
   // constructor itself is noexcept because ThrowDtor's default constructor is
   // noexcept.
@@ -202,20 +202,20 @@ namespace ArrayFillerInNSDMI {
   static_assert(noexcept(HolderDtorNoThrowDtor()), "");
   static_assert(__is_nothrow_constructible(HolderDtorNoThrowDtor), "");
 
-  static_assert(__is_nothrow_constructible(HolderWrapper), ""); // FIXME: array_filler is ignored
-  static_assert(__is_nothrow_constructible(HolderEmpty), ""); // FIXME: array_filler is ignored
-  static_assert(__is_nothrow_constructible(HolderPartial), ""); // FIXME: array_filler is ignored
+  static_assert(!__is_nothrow_constructible(HolderWrapper), "");
+  static_assert(!__is_nothrow_constructible(HolderEmpty), "");
+  static_assert(!__is_nothrow_constructible(HolderPartial), "");
   static_assert(__is_nothrow_constructible(HolderFull), "");
   static_assert(!__is_nothrow_constructible(HolderNoNSDMI), "");
   static_assert(__is_nothrow_constructible(HolderNoThrow), "");
   static_assert(__is_nothrow_constructible(HolderZero), "");
-  static_assert(__is_nothrow_constructible(HolderDefaulted), ""); // FIXME: array_filler is ignored
+  static_assert(!__is_nothrow_constructible(HolderDefaulted), "");
 
   template<typename T, unsigned N>
   struct DepHolder {
     T a[N] = {};
   };
-  static_assert(noexcept(DepHolder<ThrowCtor, 2>()), ""); // FIXME: array_filler is ignored
+  static_assert(!noexcept(DepHolder<ThrowCtor, 2>()), "");
   static_assert(noexcept(DepHolder<ThrowCtor, 0>()), "");
   static_assert(noexcept(DepHolder<NoThrowCtor, 2>()), "");
 }
