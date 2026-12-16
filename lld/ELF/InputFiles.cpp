@@ -541,6 +541,7 @@ template <class ELFT> void ELFFileBase::init(InputFile::Kind k) {
   emachine = obj.getHeader().e_machine;
   osabi = obj.getHeader().e_ident[llvm::ELF::EI_OSABI];
   abiVersion = obj.getHeader().e_ident[llvm::ELF::EI_ABIVERSION];
+  eflags = obj.getHeader().e_flags;
 
   ArrayRef<Elf_Shdr> sections = CHECK2(obj.sections(), this);
   elfShdrs = sections.data();

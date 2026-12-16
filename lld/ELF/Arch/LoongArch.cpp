@@ -254,12 +254,6 @@ LoongArch::LoongArch(Ctx &ctx) : TargetInfo(ctx) {
   ipltEntrySize = 16;
 }
 
-static uint32_t getEFlags(Ctx &ctx, const InputFile *f) {
-  if (ctx.arg.is64)
-    return cast<ObjFile<ELF64LE>>(f)->getObj().getHeader().e_flags;
-  return cast<ObjFile<ELF32LE>>(f)->getObj().getHeader().e_flags;
-}
-
 static bool inputFileHasCode(const InputFile *f) {
   for (const auto *sec : f->getSections())
     if (sec && sec->flags & SHF_EXECINSTR)
@@ -284,7 +278,7 @@ uint32_t LoongArch::calcEFlags() const {
       continue;
 
     // Take the first non-zero e_flags as the reference.
-    uint32_t flags = getEFlags(ctx, f);
+    uint32_t flags = f->eflags;
     if (target == 0 && flags != 0) {
       target = flags;
       targetFile = f;
