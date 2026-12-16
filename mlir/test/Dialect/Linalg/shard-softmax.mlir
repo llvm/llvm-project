@@ -74,3 +74,22 @@ func.func @uneven_rows(%input: tensor<8x16xf32>,
   %out = shard.shard %sharded_result to %rows annotate_for_users : tensor<8x16xf32>
   return %out : tensor<8x16xf32>
 }
+
+// Reshard the complete Softmax result in the requested grid-axis order.
+// CHECK-LABEL: func.func @two_axes(
+// CHECK-SAME: %[[INPUT:[^ ]+]]: tensor<4xf32>, %[[INIT:[^ ]+]]: tensor<16xf32>
+// CHECK-NEXT: %[[GATHER:.*]] = shard.all_gather %[[INPUT]] on @grid grid_axes = [1, 0] gather_axis = 0 : tensor<4xf32> -> tensor<16xf32>
+// CHECK-NEXT: %[[RESULT:.*]] = linalg.softmax dimension(0) ins(%[[GATHER]] : tensor<16xf32>) outs(%[[INIT]] : tensor<16xf32>)
+// CHECK-NEXT: %[[OUT:.*]] = shard.all_slice %[[RESULT]] on @grid grid_axes = [1, 0] slice_axis = 0 : tensor<16xf32> -> tensor<4xf32>
+// CHECK-NEXT: return %[[OUT]] : tensor<4xf32>
+func.func @two_axes(%input: tensor<16xf32>,
+                    %init: tensor<16xf32>) -> tensor<16xf32> {
+  %split = shard.sharding @grid split_axes = [[1, 0]] : !shard.sharding
+  %replicated = shard.sharding @grid split_axes = [[]] : !shard.sharding
+  %sharded_input = shard.shard %input to %split : tensor<16xf32>
+  %replicated_init = shard.shard %init to %replicated annotate_for_users : tensor<16xf32>
+  %result = linalg.softmax dimension(0) ins(%sharded_input : tensor<16xf32>)
+      outs(%replicated_init : tensor<16xf32>) -> tensor<16xf32>
+  %out = shard.shard %result to %split annotate_for_users : tensor<16xf32>
+  return %out : tensor<16xf32>
+}
