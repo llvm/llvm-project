@@ -618,7 +618,6 @@ Status MinidumpFileBuilder::FixThreadStacks() {
 }
 
 Status MinidumpFileBuilder::AddThreadList() {
-
   constexpr size_t minidump_thread_size = sizeof(llvm::minidump::Thread);
   std::vector<ThreadSP> thread_list =
       m_process_sp->CalculateCoreFileThreadList(m_save_core_options);
@@ -664,7 +663,6 @@ Status MinidumpFileBuilder::AddThreadList() {
     uint64_t sp = reg_ctx->GetSP();
     MemoryRegionInfo sp_region;
     m_process_sp->GetMemoryRegionInfo(sp, sp_region);
-    
 
     // Emit a blank descriptor
     MemoryDescriptor stack;
