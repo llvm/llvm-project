@@ -382,17 +382,17 @@ void MachineRegisterInfo::moveOperands(MachineOperand *Dst,
 
 /// Swap the contents of operands A and B, updating use-def lists as needed.
 ///
-/// Register operands keep their relative positions in use-def lists, as if A
-/// and B had been moved with moveOperands. Each operand keeps its parent
-/// instruction and its tied-operand status.
+/// A and B must be operands of the same instruction. Register operands keep
+/// their relative positions in use-def lists, as if A and B had been moved with
+/// moveOperands. Each operand position keeps its tied-operand status.
 void MachineRegisterInfo::swapOperands(MachineOperand *A, MachineOperand *B) {
   assert(A != B && "Noop swapOperands");
+  assert(A->getParent() == B->getParent() &&
+         "Cannot swap operands of different instructions");
   assert((!A->isReg() || !A->isTied() || B->isReg()) &&
          (!B->isReg() || !B->isTied() || A->isReg()) &&
          "Cannot swap a tied operand with a non-register operand");
 
-  MachineInstr *ParentA = A->ParentMI;
-  MachineInstr *ParentB = B->ParentMI;
   unsigned TiedA = A->isReg() ? A->TiedTo : 0;
   unsigned TiedB = B->isReg() ? B->TiedTo : 0;
 
@@ -411,8 +411,7 @@ void MachineRegisterInfo::swapOperands(MachineOperand *A, MachineOperand *B) {
   Move(A, B);
   Move(B, &Tmp);
 
-  A->ParentMI = ParentA;
-  B->ParentMI = ParentB;
+  // Tied-operand status stays with the operand position.
   if (A->isReg())
     A->TiedTo = TiedA;
   if (B->isReg())
