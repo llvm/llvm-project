@@ -56,7 +56,7 @@ plugin chooses, and the scalar the body returns is the function result.
 
 The types are `Boolean`, `Int32`, `Int64`, `Float32` and `Float64`, with `+`,
 `-`, `*`, the comparisons and the conversions between them (`Float32(a)`). A
-Python number beside a DSL value is a `Boolean`, an `Int32` (`Int64` when it
+Python number combined with a DSL value is a `Boolean`, an `Int32` (`Int64` when it
 does not fit) or a `Float32`. Operands of different types convert to the wider
 one; an integer beside a float converts to the float of the wider width
 (`Int64 + Float32` is `Float64`). Operands that are both Python values fold in
