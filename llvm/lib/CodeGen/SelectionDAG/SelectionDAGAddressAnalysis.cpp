@@ -23,12 +23,18 @@
 
 using namespace llvm;
 
-// Address arithmetic wraps at the width of the pointer, so fixed offsets are
+// Address arithmetic wraps at the index width of the address space, which can
+// be narrower than the pointer (e.g. CHERI capabilities). Fixed offsets are
 // computed modulo 2^Bits and kept sign-extended from Bits. This avoids signed
 // overflow, and lets two offsets that differ by a multiple of 2^Bits compare
 // equal.
-static unsigned getOffsetBits(SDValue Ptr) {
-  return std::min<uint64_t>(Ptr.getScalarValueSizeInBits(), 64);
+//
+// The address space of a memory operand may be unknown and default to 0, so
+// never use more bits than Ptr has.
+static unsigned getOffsetBits(SDValue Ptr, unsigned AS,
+                              const SelectionDAG &DAG) {
+  return std::min<uint64_t>({DAG.getDataLayout().getIndexSizeInBits(AS),
+                             Ptr.getScalarValueSizeInBits(), 64});
 }
 
 static int64_t addWrapping(int64_t A, int64_t B, unsigned Bits) {
@@ -69,8 +75,11 @@ bool BaseIndexOffset::equalBaseIndex(const BaseIndexOffset &Other,
     return false;
   if (!hasValidStackOffset() || !Other.hasValidStackOffset())
     return false;
+  // Offsets that wrap at different widths are not comparable.
+  if (OffsetBits != Other.OffsetBits)
+    return false;
   // Initial Offset difference.
-  unsigned Bits = getOffsetBits(Base);
+  unsigned Bits = OffsetBits;
   Off = StackOffset::get(
       subWrapping(Other.Offset->getFixed(), Offset->getFixed(), Bits),
       Other.Offset->getScalable() - Offset->getScalable());
@@ -245,7 +254,7 @@ bool BaseIndexOffset::contains(const SelectionDAG &DAG, int64_t BitSize,
 static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
                                    const SelectionDAG &DAG) {
   SDValue Ptr = N->getBasePtr();
-  unsigned Bits = getOffsetBits(Ptr);
+  unsigned Bits = getOffsetBits(Ptr, N->getAddressSpace(), DAG);
 
   // (((B + I*M) + c)) + c ...
   SDValue Base = DAG.getTargetLoweringInfo().unwrapAddress(Ptr);
@@ -322,7 +331,7 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
     //          (i64 mul (i64 %induction_var)
     //                   (i64 %element_size)))
     if (Base->getOperand(1)->getOpcode() == ISD::MUL)
-      return BaseIndexOffset(Base, Index, Offset, IsIndexSignExt);
+      return BaseIndexOffset(Base, Index, Offset, IsIndexSignExt, Bits);
 
     // Look at Base + Index + Offset cases.
     Index = Base->getOperand(1);
@@ -336,7 +345,8 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
 
     // Check if Index Offset pattern
     if (!Index->isAnyAdd() || !isa<ConstantSDNode>(Index->getOperand(1)))
-      return BaseIndexOffset(PotentialBase, Index, Offset, IsIndexSignExt);
+      return BaseIndexOffset(PotentialBase, Index, Offset, IsIndexSignExt,
+                             Bits);
 
     addFixedOffset(Offset,
                    cast<ConstantSDNode>(Index->getOperand(1))->getSExtValue(),
@@ -349,7 +359,7 @@ static BaseIndexOffset matchLSNode(const LSBaseSDNode *N,
       IsIndexSignExt = false;
     Base = PotentialBase;
   }
-  return BaseIndexOffset(Base, Index, Offset, IsIndexSignExt);
+  return BaseIndexOffset(Base, Index, Offset, IsIndexSignExt, Bits);
 }
 
 BaseIndexOffset BaseIndexOffset::match(const SDNode *N,
@@ -357,7 +367,10 @@ BaseIndexOffset BaseIndexOffset::match(const SDNode *N,
   if (const auto *LS0 = dyn_cast<LSBaseSDNode>(N))
     return matchLSNode(LS0, DAG);
   if (const auto *LN = dyn_cast<LifetimeSDNode>(N)) {
-    return BaseIndexOffset(LN->getOperand(1), SDValue(), 0, false);
+    SDValue Ptr = LN->getOperand(1);
+    unsigned AS = DAG.getDataLayout().getAllocaAddrSpace();
+    return BaseIndexOffset(Ptr, SDValue(), 0, false,
+                           getOffsetBits(Ptr, AS, DAG));
   }
   return BaseIndexOffset();
 }
