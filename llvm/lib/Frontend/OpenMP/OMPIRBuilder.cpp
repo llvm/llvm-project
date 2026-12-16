@@ -11363,6 +11363,31 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
   return MapperFn;
 }
 
+/// Emit a loop over the entries of the dynamic segment \p Seg. Each iteration
+/// generates its entry with Seg.GenEntry and passes it, with the index of the
+/// iteration, to \p HandleEntry.
+static Error emitDynamicSegmentLoop(
+    OpenMPIRBuilder &OMPBuilder,
+    const OpenMPIRBuilder::MapInfosTy::DynamicSegment &Seg, StringRef Name,
+    function_ref<void(Value *Index, ArrayRef<Value *> Entry)> HandleEntry) {
+  IRBuilderBase &Builder = OMPBuilder.Builder;
+  auto BodyGen = [&](OpenMPIRBuilder::InsertPointTy BodyIP,
+                     Value *Index) -> Error {
+    Builder.restoreIP(BodyIP);
+    Expected<SmallVector<Value *, 3>> Entry = Seg.GenEntry(Builder, Index);
+    if (!Entry)
+      return Entry.takeError();
+    HandleEntry(Index, *Entry);
+    return Error::success();
+  };
+  OpenMPIRBuilder::InsertPointOrErrorTy AfterIP = OMPBuilder.createIteratorLoop(
+      OpenMPIRBuilder::LocationDescription(Builder), Seg.Count, BodyGen, Name);
+  if (!AfterIP)
+    return AfterIP.takeError();
+  Builder.restoreIP(*AfterIP);
+  return Error::success();
+}
+
 /// Emit runtime-sized offloading arrays for \p CombinedInfo, which has dynamic
 /// segments. The static entries are stored first, followed by the entries of
 /// each segment, which are generated and stored in a loop over the segment.
@@ -11464,26 +11489,16 @@ static Error emitDynamicOffloadingArrays(
   }
 
   for (unsigned S = 0, E = CombinedInfo.DynamicSegments.size(); S < E; ++S) {
-    OpenMPIRBuilder::MapInfosTy::DynamicSegment &Seg =
+    const OpenMPIRBuilder::MapInfosTy::DynamicSegment &Seg =
         CombinedInfo.DynamicSegments[S];
-    auto BodyGen = [&](OpenMPIRBuilder::InsertPointTy BodyIP,
-                       Value *Index) -> Error {
-      Builder.restoreIP(BodyIP);
-      Expected<SmallVector<Value *, 3>> Entry = Seg.GenEntry(Builder, Index);
-      if (!Entry)
-        return Entry.takeError();
-      StoreEntry(Builder.CreateAdd(SegmentOffsets[S], Index), (*Entry)[0],
-                 (*Entry)[1], (*Entry)[2], Seg.Type, Seg.ChildMapperFn,
-                 Seg.Name);
-      return Error::success();
-    };
-    OpenMPIRBuilder::InsertPointOrErrorTy AfterIP =
-        OMPBuilder.createIteratorLoop(
-            OpenMPIRBuilder::LocationDescription(Builder), Seg.Count, BodyGen,
-            "offload.segment");
-    if (!AfterIP)
-      return AfterIP.takeError();
-    Builder.restoreIP(*AfterIP);
+    if (Error Err = emitDynamicSegmentLoop(
+            OMPBuilder, Seg, "offload.segment",
+            [&](Value *Index, ArrayRef<Value *> Entry) {
+              StoreEntry(Builder.CreateAdd(SegmentOffsets[S], Index), Entry[0],
+                         Entry[1], Entry[2], Seg.Type, Seg.ChildMapperFn,
+                         Seg.Name);
+            }))
+      return Err;
     // GenEntry may have changed the debug location.
     Builder.SetCurrentDebugLocation(ArraysDL);
   }
