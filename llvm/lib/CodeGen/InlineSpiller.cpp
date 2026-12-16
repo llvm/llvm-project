@@ -247,27 +247,6 @@ private:
   void spillAll();
 };
 
-/// Unassigns \p LI from \p Matrix until destruction.
-class ScopedUnassign {
-  LiveRegMatrix *Matrix;
-  LiveInterval *LI;
-  MCRegister PhysReg;
-
-public:
-  ScopedUnassign(LiveRegMatrix *Matrix, const VirtRegMap &VRM, LiveInterval *LI)
-      : Matrix(Matrix), LI(LI) {
-    if (Matrix && LI) {
-      PhysReg = VRM.getPhys(LI->reg());
-      Matrix->unassign(*LI);
-    }
-  }
-  ScopedUnassign(const ScopedUnassign &) = delete;
-  ScopedUnassign &operator=(const ScopedUnassign &) = delete;
-  ~ScopedUnassign() {
-    if (Matrix && LI)
-      Matrix->assign(*LI, PhysReg);
-  }
-};
 } // end anonymous namespace
 
 Spiller::~Spiller() = default;
@@ -576,13 +555,11 @@ static bool readsPhysRegsOf(const MachineInstr &Other, const MachineInstr &MI,
 
 /// Replace \p Old with `\p Dst = COPY \p Src`. Debug value references to \p Old
 /// are redirected to \p DebugTarget, or to the copy if it is null.
-static MachineInstr &replaceWithCopy(MachineInstr &Old, Register Dst,
-                                     Register Src, RegState SrcFlags,
-                                     MachineInstr *DebugTarget,
-                                     LiveIntervals &LIS,
-                                     const TargetInstrInfo &TII) {
+static void replaceWithCopy(MachineInstr &Old, Register Dst, Register Src,
+                            RegState SrcFlags, MachineInstr *DebugTarget,
+                            LiveIntervals &LIS, const TargetInstrInfo &TII,
+                            const TargetRegisterInfo &TRI) {
   MachineFunction &MF = *Old.getMF();
-  const TargetRegisterInfo *TRI = MF.getSubtarget().getRegisterInfo();
   const MachineRegisterInfo &MRI = MF.getRegInfo();
   // The copy doesn't read the other physical registers of Old.
   // Drop outdated cached ranges to be recomputed on demand.
@@ -592,15 +569,13 @@ static MachineInstr &replaceWithCopy(MachineInstr &Old, Register Dst,
   MachineInstr *Copy =
       BuildMI(*Old.getParent(), Old, Old.getDebugLoc(),
               TII.get(TargetOpcode::COPY))
-          .addDef(Dst, getDeadRegState(Old.registerDefIsDead(Dst, TRI)))
+          .addDef(Dst, getDeadRegState(Old.registerDefIsDead(Dst, &TRI)))
           .addReg(Src, SrcFlags)
           .getInstr();
   LIS.ReplaceMachineInstrInMaps(Old, *Copy);
-  Old.getMF()->substituteDebugValuesForInst(Old,
-                                            DebugTarget ? *DebugTarget : *Copy,
-                                            /*MaxOperand=*/1);
+  MF.substituteDebugValuesForInst(Old, DebugTarget ? *DebugTarget : *Copy,
+                                  /*MaxOperand=*/1);
   Old.eraseFromParent();
-  return *Copy;
 }
 
 /// Replace \p Restore with a copy to forward the value if \p Store saved the
@@ -674,11 +649,12 @@ bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
           return !VNI->isUnused() && StoreIdx < VNI->def && VNI->def < Use;
         }))
       return false;
-    bool Interferes;
-    {
-      ScopedUnassign Unassign(Matrix, VRM, StoreLI);
-      Interferes = Matrix->checkInterference(StoreIdx, Use, PhysReg.asMCReg());
-    }
+    if (StoreLI)
+      Matrix->unassign(*StoreLI);
+    bool Interferes =
+        Matrix->checkInterference(StoreIdx, Use, PhysReg.asMCReg());
+    if (StoreLI)
+      Matrix->assign(*StoreLI, PhysReg.asMCReg());
     if (Interferes)
       return false;
   }
@@ -688,7 +664,7 @@ bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
   // Forward by inserting a copy instruction.
   Store.clearRegisterKills(StoreReg, &TRI);
   replaceWithCopy(Restore, LoadReg, StoreReg, /*SrcFlags=*/{},
-                  /*DebugTarget=*/nullptr, LIS, TII);
+                  /*DebugTarget=*/nullptr, LIS, TII, TRI);
   ++NumReloadsRemoved;
   SlotIndex BlockStart = LIS.getMBBStartIdx(&MBB);
   if (!StoreLI) {
@@ -709,13 +685,14 @@ bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
   }
   // Store register is virtual, update liveness information and re-assign in the
   // matrix.
-  {
-    ScopedUnassign Unassign(Matrix, VRM, StoreLI);
-    StoreLI->extendInBlock(BlockStart, Use);
-    for (LiveInterval::SubRange &SubLI : StoreLI->subranges())
-      if (SubLI.getVNInfoBefore(StoreIdx))
-        SubLI.extendInBlock(BlockStart, Use);
-  }
+  if (Matrix)
+    Matrix->unassign(*StoreLI);
+  StoreLI->extendInBlock(BlockStart, Use);
+  for (LiveInterval::SubRange &SubLI : StoreLI->subranges())
+    if (SubLI.getVNInfoBefore(StoreIdx))
+      SubLI.extendInBlock(BlockStart, Use);
+  if (Matrix)
+    Matrix->assign(*StoreLI, PhysReg.asMCReg());
   return true;
 }
 
