@@ -7403,6 +7403,7 @@ StmtResult SemaOpenMP::ActOnOpenMPExecutableDirective(
       case OMPC_dynamic_allocators:
       case OMPC_atomic_default_mem_order:
       case OMPC_self_maps:
+      case OMPC_ompx_untracked_self_maps:
       case OMPC_device_type:
       case OMPC_match:
       case OMPC_when:
@@ -18865,6 +18866,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprClause(OpenMPClauseKind Kind,
   case OMPC_dynamic_allocators:
   case OMPC_atomic_default_mem_order:
   case OMPC_self_maps:
+  case OMPC_ompx_untracked_self_maps:
   case OMPC_device_type:
   case OMPC_match:
   case OMPC_nontemporal:
@@ -19647,6 +19649,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPSimpleClause(
   case OMPC_reverse_offload:
   case OMPC_dynamic_allocators:
   case OMPC_self_maps:
+  case OMPC_ompx_untracked_self_maps:
   case OMPC_device_type:
   case OMPC_match:
   case OMPC_nontemporal:
@@ -20412,6 +20415,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPSingleExprWithArgClause(
   case OMPC_dynamic_allocators:
   case OMPC_atomic_default_mem_order:
   case OMPC_self_maps:
+  case OMPC_ompx_untracked_self_maps:
   case OMPC_device_type:
   case OMPC_match:
   case OMPC_nontemporal:
@@ -20624,6 +20628,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPClause(OpenMPClauseKind Kind,
     break;
   case OMPC_self_maps:
     Res = ActOnOpenMPSelfMapsClause(StartLoc, EndLoc);
+    break;
+  case OMPC_ompx_untracked_self_maps:
+    Res = ActOnOpenMPXUntrackedSelfMapsClause(StartLoc, EndLoc);
     break;
   case OMPC_destroy:
     Res = ActOnOpenMPDestroyClause(/*InteropVar=*/nullptr, StartLoc,
@@ -20857,6 +20864,12 @@ SemaOpenMP::ActOnOpenMPDynamicAllocatorsClause(SourceLocation StartLoc,
 OMPClause *SemaOpenMP::ActOnOpenMPSelfMapsClause(SourceLocation StartLoc,
                                                  SourceLocation EndLoc) {
   return new (getASTContext()) OMPSelfMapsClause(StartLoc, EndLoc);
+}
+
+OMPClause *
+SemaOpenMP::ActOnOpenMPXUntrackedSelfMapsClause(SourceLocation StartLoc,
+                                                SourceLocation EndLoc) {
+  return new (getASTContext()) OMPXUntrackedSelfMapsClause(StartLoc, EndLoc);
 }
 
 StmtResult
@@ -21362,6 +21375,7 @@ OMPClause *SemaOpenMP::ActOnOpenMPVarListClause(OpenMPClauseKind Kind,
   case OMPC_dynamic_allocators:
   case OMPC_atomic_default_mem_order:
   case OMPC_self_maps:
+  case OMPC_ompx_untracked_self_maps:
   case OMPC_device_type:
   case OMPC_match:
   case OMPC_order:

@@ -179,6 +179,7 @@ const OMPClauseWithPreInit *OMPClauseWithPreInit::get(const OMPClause *C) {
   case OMPC_dynamic_allocators:
   case OMPC_atomic_default_mem_order:
   case OMPC_self_maps:
+  case OMPC_ompx_untracked_self_maps:
   case OMPC_at:
   case OMPC_severity:
   case OMPC_memscope:
@@ -285,6 +286,7 @@ const OMPClauseWithPostUpdate *OMPClauseWithPostUpdate::get(const OMPClause *C) 
   case OMPC_dynamic_allocators:
   case OMPC_atomic_default_mem_order:
   case OMPC_self_maps:
+  case OMPC_ompx_untracked_self_maps:
   case OMPC_at:
   case OMPC_severity:
   case OMPC_memscope:
@@ -2221,6 +2223,11 @@ void OMPClausePrinter::VisitOMPAtomicDefaultMemOrderClause(
 
 void OMPClausePrinter::VisitOMPSelfMapsClause(OMPSelfMapsClause *) {
   OS << "self_maps";
+}
+
+void OMPClausePrinter::VisitOMPXUntrackedSelfMapsClause(
+    OMPXUntrackedSelfMapsClause *) {
+  OS << "ompx_untracked_self_maps";
 }
 
 void OMPClausePrinter::VisitOMPAtClause(OMPAtClause *Node) {
