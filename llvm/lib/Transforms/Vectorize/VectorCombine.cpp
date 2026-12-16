@@ -1594,6 +1594,16 @@ bool VectorCombine::foldSelectsFromBitcast(Instruction &I) {
     if (!Ext)
       continue;
 
+    // The select may guard an extract whose index is out of range or poison.
+    // The new extract is not guarded, so the index must be known to be valid.
+    Value *Idx = Ext->getIndexOperand();
+    if (!isGuaranteedNotToBePoison(Idx, SQ.AC, Ext, &DT) ||
+        !computeConstantRange(Idx, /*ForSigned=*/false,
+                              SQ.getWithInstruction(Ext))
+             .getUnsignedMax()
+             .ult(DstVecTy->getNumElements()))
+      continue;
+
     for (User *ExtUser : Ext->users()) {
       Value *Cond;
       // Match: select i1 %cond, %ext, 0
