@@ -27,7 +27,6 @@
 #     return r;
 #   }
 name: tied_and_untied
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
@@ -60,7 +59,6 @@ body: |
 #     return r + v;
 #   }
 name: tied_and_untied_live_after
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8
@@ -98,7 +96,6 @@ body: |
 #     return r;
 #   }
 name: tied_early_clobber
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8
@@ -139,7 +136,6 @@ body: |
 #     return (struct pair){r, s};
 #   }
 name: tied_twice
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8
@@ -180,7 +176,6 @@ body: |
 #     return r;
 #   }
 name: tied_and_untied_pressure
-tracksRegLiveness: true
 fixedStack:
   - { id: 0, size: 8, alignment: 16, isImmutable: true }
 body: |
@@ -217,7 +212,6 @@ body: |
 #   asm volatile("" : "=rm"(a), "=r"(b) : "r"(c), "r"(d), "rm"(e), "rm"(f),
 #                     "rm"(g), "0"(y), "1"(a) : CLOBBERS);
 name: tied_def_also_tied_input
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
@@ -255,7 +249,6 @@ body: |
 #   asm volatile("" : "=rm"(i) : "r"(a), "r"(b), "r"(c), "rm"(d), "rm"(e),
 #                     "rm"(f), "0"((int)l) : CLOBBERS);
 name: tied_subreg_input
-tracksRegLiveness: true
 body: |
   bb.0:
     liveins: $rdi, $rsi, $rdx, $rcx, $r8, $r9
