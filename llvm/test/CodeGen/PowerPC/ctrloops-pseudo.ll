@@ -403,9 +403,10 @@ define i32 @test4(i32 %inp) {
   ; AIX64-NEXT:   [[LDtoc2:%[0-9]+]]:g8rc = LDtoc target-flags(ppc-tlsgd) @tls_var, $x2 :: (load (s64) from got)
   ; AIX64-NEXT:   [[TLSGDAIX8_:%[0-9]+]]:g8rc = TLSGDAIX8 [[LDtoc2]], [[LDtoc1]]
   ; AIX64-NEXT:   [[COPY3:%[0-9]+]]:gprc = COPY [[TLSGDAIX8_]].sub_32
-  ; AIX64-NEXT:   [[ADD4_:%[0-9]+]]:gprc = ADD4 [[COPY3]], [[PHI1]]
+  ; AIX64-NEXT:   [[ADD4_:%[0-9]+]]:gprc_and_gprc_nor0 = ADD4 [[COPY3]], [[ADDI]]
+  ; AIX64-NEXT:   [[ADDI1:%[0-9]+]]:gprc = ADDI [[ADD4_]], 1
   ; AIX64-NEXT:   [[DEF1:%[0-9]+]]:g8rc = IMPLICIT_DEF
-  ; AIX64-NEXT:   [[INSERT_SUBREG1:%[0-9]+]]:g8rc = INSERT_SUBREG [[DEF1]], [[ADD4_]], %subreg.sub_32
+  ; AIX64-NEXT:   [[INSERT_SUBREG1:%[0-9]+]]:g8rc = INSERT_SUBREG [[DEF1]], [[ADDI1]], %subreg.sub_32
   ; AIX64-NEXT:   $x3 = COPY [[INSERT_SUBREG1]]
   ; AIX64-NEXT:   BLR8 implicit $lr8, implicit $rm, implicit $x3
   ;
@@ -450,8 +451,9 @@ define i32 @test4(i32 %inp) {
   ; AIX32-NEXT:   [[LWZtoc1:%[0-9]+]]:gprc = LWZtoc target-flags(ppc-tlsgdm) @tls_var, $r2 :: (load (s32) from got)
   ; AIX32-NEXT:   [[LWZtoc2:%[0-9]+]]:gprc = LWZtoc target-flags(ppc-tlsgd) @tls_var, $r2 :: (load (s32) from got)
   ; AIX32-NEXT:   [[TLSGDAIX:%[0-9]+]]:gprc = TLSGDAIX [[LWZtoc2]], [[LWZtoc1]]
-  ; AIX32-NEXT:   [[ADD4_1:%[0-9]+]]:gprc = ADD4 [[TLSGDAIX]], [[PHI1]]
-  ; AIX32-NEXT:   $r3 = COPY [[ADD4_1]]
+  ; AIX32-NEXT:   [[ADD4_1:%[0-9]+]]:gprc_and_gprc_nor0 = ADD4 [[TLSGDAIX]], [[ADDI2]]
+  ; AIX32-NEXT:   [[ADDI3:%[0-9]+]]:gprc = ADDI [[ADD4_1]], 1
+  ; AIX32-NEXT:   $r3 = COPY [[ADDI3]]
   ; AIX32-NEXT:   BLR implicit $lr, implicit $rm, implicit $r3
   ;
   ; LE64-LABEL: name: test4
@@ -494,9 +496,10 @@ define i32 @test4(i32 %inp) {
   ; LE64-NEXT:   [[LDgotTprelL:%[0-9]+]]:g8rc_and_g8rc_nox0 = LDgotTprelL @tls_var, [[ADDISgotTprelHA]]
   ; LE64-NEXT:   [[ADD8TLS:%[0-9]+]]:g8rc = ADD8TLS [[LDgotTprelL]], target-flags(ppc-tls) @tls_var
   ; LE64-NEXT:   [[COPY3:%[0-9]+]]:gprc = COPY [[ADD8TLS]].sub_32
-  ; LE64-NEXT:   [[ADD4_:%[0-9]+]]:gprc = ADD4 [[COPY3]], [[PHI]]
+  ; LE64-NEXT:   [[ADD4_:%[0-9]+]]:gprc_and_gprc_nor0 = ADD4 [[COPY3]], [[ADDI]]
+  ; LE64-NEXT:   [[ADDI1:%[0-9]+]]:gprc = ADDI [[ADD4_]], 1
   ; LE64-NEXT:   [[DEF1:%[0-9]+]]:g8rc = IMPLICIT_DEF
-  ; LE64-NEXT:   [[INSERT_SUBREG1:%[0-9]+]]:g8rc = INSERT_SUBREG [[DEF1]], [[ADD4_]], %subreg.sub_32
+  ; LE64-NEXT:   [[INSERT_SUBREG1:%[0-9]+]]:g8rc = INSERT_SUBREG [[DEF1]], [[ADDI1]], %subreg.sub_32
   ; LE64-NEXT:   $x3 = COPY [[INSERT_SUBREG1]]
   ; LE64-NEXT:   BLR8 implicit $lr8, implicit $rm, implicit $x3
 entry:

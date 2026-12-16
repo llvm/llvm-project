@@ -94,7 +94,7 @@ return:                                           ; preds = %for.body
   %res = add i32 %val, %xor
   ret i32 %res
 ; CHECK-LABEL: @test4
-; CHECK: __tls_get_addr
 ; CHECK: mtctr
 ; CHECK: bdnz
+; CHECK: __tls_get_addr
 }

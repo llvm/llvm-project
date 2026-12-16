@@ -177,7 +177,8 @@ define i64 @cmp_and(ptr %dst, i64 %n) {
 ; CHECK-NEXT:    [[SCEVGEP]] = getelementptr i8, ptr [[LSR_IV1]], i64 4
 ; CHECK-NEXT:    br i1 [[COND]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    ret i64 [[VAL]]
+; CHECK-NEXT:    [[VAL_LCSSA:%.*]] = phi i64 [ [[VAL]], %[[LOOP]] ]
+; CHECK-NEXT:    ret i64 [[VAL_LCSSA]]
 ;
 entry:
   br label %loop
