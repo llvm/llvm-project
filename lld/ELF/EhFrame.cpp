@@ -34,7 +34,7 @@ using namespace lld::elf;
 namespace {
 class EhReader {
 public:
-  EhReader(const InputSectionBase *s, ArrayRef<uint8_t> d) : isec(s), d(d) {}
+  EhReader(const InputSection *s, ArrayRef<uint8_t> d) : isec(s), d(d) {}
   uint8_t getFdeEncoding();
   bool hasLSDA();
 
@@ -52,7 +52,7 @@ private:
   void skipAugP();
   StringRef getAugmentation();
 
-  const InputSectionBase *isec;
+  const InputSection *isec;
   ArrayRef<uint8_t> d;
 };
 }
