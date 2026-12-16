@@ -162,10 +162,6 @@ public:
   /// Floating-point classes the value could be one of.
   FPClassTest getKnownFPClasses() const { return toFPClassTest(KnownFPMask); }
 
-  void setKnownFPClasses(FPClassTest Classes) {
-    KnownFPMask = toFPClassMask(Classes);
-  }
-
   /// std::nullopt if the sign bit is unknown, true if the sign bit is
   /// definitely set or false if the sign bit is definitely unset.
   /// By convention, returns false for kfcNone/poison.
@@ -458,18 +454,10 @@ public:
   LLVM_ABI static KnownFPClass fdiv(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
 
-  /// Report known values for fdiv x, x
-  LLVM_ABI static KnownFPClass fdiv_self(const KnownFPClass &Src,
-                                         DenormalMode Mode);
-
   /// Report known values for frem. Valid for all rounding modes, since frem is
   /// always exact.
   LLVM_ABI static KnownFPClass frem(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
-
-  /// Report known values for frem x, x. Valid for all rounding modes.
-  LLVM_ABI static KnownFPClass frem_self(const KnownFPClass &Src,
-                                         DenormalMode Mode);
 
   /// Report known values for fma
   LLVM_ABI static KnownFPClass fma(const KnownFPClass &LHS,
@@ -505,8 +493,8 @@ public:
                      DenormalMode = DenormalMode::getDynamic());
 
   /// Propagate known class for sqrt
-  LLVM_ABI static KnownFPClass
-  sqrt(const KnownFPClass &Src, DenormalMode Mode = DenormalMode::getDynamic());
+  LLVM_ABI static KnownFPClass sqrt(const KnownFPClass &Src, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Propagate known class for log/log2/log10
   ///
@@ -535,7 +523,8 @@ public:
                                      bool IsMultiUnitFPType);
 
   /// Report known values for tan
-  LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src);
+  LLVM_ABI static KnownFPClass tan(const KnownFPClass &Src,
+                                   const fltSemantics &Flt);
 
   /// Report known values for sinh
   LLVM_ABI static KnownFPClass sinh(const KnownFPClass &Src);

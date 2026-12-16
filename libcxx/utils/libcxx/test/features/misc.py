@@ -218,6 +218,20 @@ features = [
           """,
         ),
     ),
+    # Check for Glibc < 2.36, where there was no support for char8_t functions.
+    Feature(
+        name="glibc-no-char8_t-support",
+        when=lambda cfg: "__GLIBC__" in compilerMacros(cfg)
+        and sourceBuilds(
+            cfg,
+            """
+            #include <features.h>
+            int main() {
+              static_assert(__GLIBC_PREREQ(2, 36) == 0);
+            }
+            """,
+        ),
+    ),
     # Whether Bash can run on the executor.
     # This is not always the case, for example when running on embedded systems.
     #

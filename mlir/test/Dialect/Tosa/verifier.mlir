@@ -17,6 +17,50 @@ func.func @test_resize_mxfp_requires_nearest_neighbor(%arg0: tensor<1x32x32x32x!
 
 // -----
 
+func.func @resize_batch_mismatch(%input: tensor<1x7x5x9xf32>) -> tensor<7x99x37x9xf32> {
+  %scale = tosa.const_shape values(dense<[16, 1, 9, 1]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[2, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.resize' op expected batch of output to match size 1, got 7}}
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<1x7x5x9xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<7x99x37x9xf32>
+  return %output : tensor<7x99x37x9xf32>
+}
+
+// -----
+
+func.func @resize_channel_mismatch(%input: tensor<1x6x8x5xf16>) -> tensor<1x46x113x14xf16> {
+  %scale = tosa.const_shape values(dense<[9, 1, 16, 1]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.resize' op expected channels of output to match size 5, got 14}}
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<1x6x8x5xf16>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<1x46x113x14xf16>
+  return %output : tensor<1x46x113x14xf16>
+}
+
+// -----
+
+func.func @resize_batch_mismatch_dynamic_dims(%input: tensor<1x?x5x?xf32>) -> tensor<7x?x37x?xf32> {
+  %scale = tosa.const_shape values(dense<[16, 1, 9, 1]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[2, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.resize' op expected batch of output to match size 1, got 7}}
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<1x?x5x?xf32>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<7x?x37x?xf32>
+  return %output : tensor<7x?x37x?xf32>
+}
+
+// -----
+
+func.func @resize_channel_mismatch_dynamic_dims(%input: tensor<?x6x?x5xf16>) -> tensor<?x46x?x14xf16> {
+  %scale = tosa.const_shape values(dense<[9, 1, 16, 1]> : tensor<4xindex>) : () -> !tosa.shape<4>
+  %offset = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %border = tosa.const_shape values(dense<[0, 0]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  // expected-error@+1 {{'tosa.resize' op expected channels of output to match size 5, got 14}}
+  %output = tosa.resize %input, %scale, %offset, %border mode<BILINEAR> : (tensor<?x6x?x5xf16>, !tosa.shape<4>, !tosa.shape<2>, !tosa.shape<2>) -> tensor<?x46x?x14xf16>
+  return %output : tensor<?x46x?x14xf16>
+}
+
+// -----
+
 func.func @test_transpose_io_rank_mismatch(%arg0: tensor<13x21x3xf32>, %arg1: tensor<3xi32>) -> tensor<3x13x21x1xf32> {
   // expected-error@+1 {{'tosa.transpose' op expected input tensor rank to equal result tensor rank}}
   %0 = tosa.transpose %arg0 perms([2, 1, 0]) : (tensor<13x21x3xf32>) -> tensor<3x13x21x1xf32>

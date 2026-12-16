@@ -19,6 +19,7 @@
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "mlir/IR/IRMapping.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -197,12 +198,24 @@ mlir::Value hlfir::Entity::getFirBase() const {
   return getBase();
 }
 
+/// Return true if \p shape may describe lower bounds other than 1. A
+/// fir.shift or fir.shape_shift whose origins are all the constant 1 (as for an
+/// assumed-shape dummy argument) describes the default lower bounds.
 static bool isShapeWithLowerBounds(mlir::Value shape) {
   if (!shape)
     return false;
   auto shapeTy = shape.getType();
-  return mlir::isa<fir::ShiftType>(shapeTy) ||
-         mlir::isa<fir::ShapeShiftType>(shapeTy);
+  if (!mlir::isa<fir::ShiftType>(shapeTy) &&
+      !mlir::isa<fir::ShapeShiftType>(shapeTy))
+    return false;
+  auto isOne = [](mlir::Value origin) {
+    return mlir::matchPattern(origin, mlir::m_One());
+  };
+  if (auto shapeShift = shape.getDefiningOp<fir::ShapeShiftOp>())
+    return !llvm::all_of(shapeShift.getOrigins(), isOne);
+  if (auto shift = shape.getDefiningOp<fir::ShiftOp>())
+    return !llvm::all_of(shift.getOrigins(), isOne);
+  return true;
 }
 
 bool hlfir::Entity::mayHaveNonDefaultLowerBounds() const {

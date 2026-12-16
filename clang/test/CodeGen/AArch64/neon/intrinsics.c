@@ -9972,6 +9972,203 @@ uint32x4_t test_vrshrn_high_n_u64(uint32x2_t a, uint64x2_t b) {
 }
 
 //===------------------------------------------------------===//
+// 2.1.1.2.6 Saturating multiply
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#saturating-multiply
+//===------------------------------------------------------===//
+
+// ALL-LABEL: @test_vqdmulh_s16(
+int16x4_t test_vqdmulh_s16(int16x4_t a, int16x4_t b) {
+  // CIR: cir.call @vqdmulh_s16(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqdmulh" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s16i>, !cir.vector<4 x !s16i>) -> !cir.vector<4 x !s16i>
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]], <4 x i16> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i16> [[A]] to <8 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <4 x i16> [[B]] to <8 x i8>
+  // LLVM: [[VQDMULH_V_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <4 x i16>
+  // LLVM: [[VQDMULH_V1_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <4 x i16>
+  // LLVM: [[VQDMULH_V2_I:%.*]] = call <4 x i16> @llvm.aarch64.neon.sqdmulh.v4i16(<4 x i16> [[VQDMULH_V_I]], <4 x i16> [[VQDMULH_V1_I]])
+  // LLVM: [[VQDMULH_V3_I:%.*]] = bitcast <4 x i16> [[VQDMULH_V2_I]] to <8 x i8>
+  // LLVM: [[TMP2:%.*]] = bitcast <8 x i8> [[VQDMULH_V3_I]] to <4 x i16>
+  // LLVM: ret <4 x i16> [[TMP2]]
+  return vqdmulh_s16(a, b);
+}
+
+// ALL-LABEL: @test_vqdmulh_s32(
+int32x2_t test_vqdmulh_s32(int32x2_t a, int32x2_t b) {
+  // CIR: cir.call @vqdmulh_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqdmulh" %{{.*}}, %{{.*}} : (!cir.vector<2 x !s32i>, !cir.vector<2 x !s32i>) -> !cir.vector<2 x !s32i>
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]], <2 x i32> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i32> [[A]] to <8 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x i32> [[B]] to <8 x i8>
+  // LLVM: [[VQDMULH_V_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <2 x i32>
+  // LLVM: [[VQDMULH_V1_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <2 x i32>
+  // LLVM: [[VQDMULH_V2_I:%.*]] = call <2 x i32> @llvm.aarch64.neon.sqdmulh.v2i32(<2 x i32> [[VQDMULH_V_I]], <2 x i32> [[VQDMULH_V1_I]])
+  // LLVM: [[VQDMULH_V3_I:%.*]] = bitcast <2 x i32> [[VQDMULH_V2_I]] to <8 x i8>
+  // LLVM: [[TMP2:%.*]] = bitcast <8 x i8> [[VQDMULH_V3_I]] to <2 x i32>
+  // LLVM: ret <2 x i32> [[TMP2]]
+  return vqdmulh_s32(a, b);
+}
+
+// ALL-LABEL: @test_vqdmulhq_s16(
+int16x8_t test_vqdmulhq_s16(int16x8_t a, int16x8_t b) {
+  // CIR: cir.call @vqdmulhq_s16(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqdmulh" %{{.*}}, %{{.*}} : (!cir.vector<8 x !s16i>, !cir.vector<8 x !s16i>) -> !cir.vector<8 x !s16i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]], <8 x i16> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <8 x i16> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <8 x i16> [[B]] to <16 x i8>
+  // LLVM: [[VQDMULHQ_V_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <8 x i16>
+  // LLVM: [[VQDMULHQ_V1_I:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
+  // LLVM: [[VQDMULHQ_V2_I:%.*]] = call <8 x i16> @llvm.aarch64.neon.sqdmulh.v8i16(<8 x i16> [[VQDMULHQ_V_I]], <8 x i16> [[VQDMULHQ_V1_I]])
+  // LLVM: [[VQDMULHQ_V3_I:%.*]] = bitcast <8 x i16> [[VQDMULHQ_V2_I]] to <16 x i8>
+  // LLVM: [[TMP2:%.*]] = bitcast <16 x i8> [[VQDMULHQ_V3_I]] to <8 x i16>
+  // LLVM: ret <8 x i16> [[TMP2]]
+  return vqdmulhq_s16(a, b);
+}
+
+// ALL-LABEL: @test_vqdmulhq_s32(
+int32x4_t test_vqdmulhq_s32(int32x4_t a, int32x4_t b) {
+  // CIR: cir.call @vqdmulhq_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqdmulh" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s32i>, !cir.vector<4 x !s32i>) -> !cir.vector<4 x !s32i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]], <4 x i32> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i32> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <4 x i32> [[B]] to <16 x i8>
+  // LLVM: [[VQDMULHQ_V_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <4 x i32>
+  // LLVM: [[VQDMULHQ_V1_I:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
+  // LLVM: [[VQDMULHQ_V2_I:%.*]] = call <4 x i32> @llvm.aarch64.neon.sqdmulh.v4i32(<4 x i32> [[VQDMULHQ_V_I]], <4 x i32> [[VQDMULHQ_V1_I]])
+  // LLVM: [[VQDMULHQ_V3_I:%.*]] = bitcast <4 x i32> [[VQDMULHQ_V2_I]] to <16 x i8>
+  // LLVM: [[TMP2:%.*]] = bitcast <16 x i8> [[VQDMULHQ_V3_I]] to <4 x i32>
+  // LLVM: ret <4 x i32> [[TMP2]]
+  return vqdmulhq_s32(a, b);
+}
+
+// ALL-LABEL: @test_vqrdmulh_s16(
+int16x4_t test_vqrdmulh_s16(int16x4_t a, int16x4_t b) {
+  // CIR: cir.call @vqrdmulh_s16(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqrdmulh" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s16i>, !cir.vector<4 x !s16i>) -> !cir.vector<4 x !s16i>
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]], <4 x i16> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i16> [[A]] to <8 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <4 x i16> [[B]] to <8 x i8>
+  // LLVM: [[VQRDMULH_V_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <4 x i16>
+  // LLVM: [[VQRDMULH_V1_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <4 x i16>
+  // LLVM: [[VQRDMULH_V2_I:%.*]] = call <4 x i16> @llvm.aarch64.neon.sqrdmulh.v4i16(<4 x i16> [[VQRDMULH_V_I]], <4 x i16> [[VQRDMULH_V1_I]])
+  // LLVM: [[VQRDMULH_V3_I:%.*]] = bitcast <4 x i16> [[VQRDMULH_V2_I]] to <8 x i8>
+  // LLVM: [[TMP2:%.*]] = bitcast <8 x i8> [[VQRDMULH_V3_I]] to <4 x i16>
+  // LLVM: ret <4 x i16> [[TMP2]]
+  return vqrdmulh_s16(a, b);
+}
+
+// ALL-LABEL: @test_vqrdmulh_s32(
+int32x2_t test_vqrdmulh_s32(int32x2_t a, int32x2_t b) {
+  // CIR: cir.call @vqrdmulh_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqrdmulh" %{{.*}}, %{{.*}} : (!cir.vector<2 x !s32i>, !cir.vector<2 x !s32i>) -> !cir.vector<2 x !s32i>
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]], <2 x i32> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i32> [[A]] to <8 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <2 x i32> [[B]] to <8 x i8>
+  // LLVM: [[VQRDMULH_V_I:%.*]] = bitcast <8 x i8> [[TMP0]] to <2 x i32>
+  // LLVM: [[VQRDMULH_V1_I:%.*]] = bitcast <8 x i8> [[TMP1]] to <2 x i32>
+  // LLVM: [[VQRDMULH_V2_I:%.*]] = call <2 x i32> @llvm.aarch64.neon.sqrdmulh.v2i32(<2 x i32> [[VQRDMULH_V_I]], <2 x i32> [[VQRDMULH_V1_I]])
+  // LLVM: [[VQRDMULH_V3_I:%.*]] = bitcast <2 x i32> [[VQRDMULH_V2_I]] to <8 x i8>
+  // LLVM: [[TMP2:%.*]] = bitcast <8 x i8> [[VQRDMULH_V3_I]] to <2 x i32>
+  // LLVM: ret <2 x i32> [[TMP2]]
+  return vqrdmulh_s32(a, b);
+}
+
+// ALL-LABEL: @test_vqrdmulhq_s16(
+int16x8_t test_vqrdmulhq_s16(int16x8_t a, int16x8_t b) {
+  // CIR: cir.call @vqrdmulhq_s16(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqrdmulh" %{{.*}}, %{{.*}} : (!cir.vector<8 x !s16i>, !cir.vector<8 x !s16i>) -> !cir.vector<8 x !s16i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]], <8 x i16> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <8 x i16> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <8 x i16> [[B]] to <16 x i8>
+  // LLVM: [[VQRDMULHQ_V_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <8 x i16>
+  // LLVM: [[VQRDMULHQ_V1_I:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
+  // LLVM: [[VQRDMULHQ_V2_I:%.*]] = call <8 x i16> @llvm.aarch64.neon.sqrdmulh.v8i16(<8 x i16> [[VQRDMULHQ_V_I]], <8 x i16> [[VQRDMULHQ_V1_I]])
+  // LLVM: [[VQRDMULHQ_V3_I:%.*]] = bitcast <8 x i16> [[VQRDMULHQ_V2_I]] to <16 x i8>
+  // LLVM: [[TMP2:%.*]] = bitcast <16 x i8> [[VQRDMULHQ_V3_I]] to <8 x i16>
+  // LLVM: ret <8 x i16> [[TMP2]]
+  return vqrdmulhq_s16(a, b);
+}
+
+// ALL-LABEL: @test_vqrdmulhq_s32(
+int32x4_t test_vqrdmulhq_s32(int32x4_t a, int32x4_t b) {
+  // CIR: cir.call @vqrdmulhq_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqrdmulh" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s32i>, !cir.vector<4 x !s32i>) -> !cir.vector<4 x !s32i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]], <4 x i32> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i32> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <4 x i32> [[B]] to <16 x i8>
+  // LLVM: [[VQRDMULHQ_V_I:%.*]] = bitcast <16 x i8> [[TMP0]] to <4 x i32>
+  // LLVM: [[VQRDMULHQ_V1_I:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
+  // LLVM: [[VQRDMULHQ_V2_I:%.*]] = call <4 x i32> @llvm.aarch64.neon.sqrdmulh.v4i32(<4 x i32> [[VQRDMULHQ_V_I]], <4 x i32> [[VQRDMULHQ_V1_I]])
+  // LLVM: [[VQRDMULHQ_V3_I:%.*]] = bitcast <4 x i32> [[VQRDMULHQ_V2_I]] to <16 x i8>
+  // LLVM: [[TMP2:%.*]] = bitcast <16 x i8> [[VQRDMULHQ_V3_I]] to <4 x i32>
+  // LLVM: ret <4 x i32> [[TMP2]]
+  return vqrdmulhq_s32(a, b);
+}
+
+// ALL-LABEL: @test_vqdmulhh_s16(
+int16_t test_vqdmulhh_s16(int16_t a, int16_t b) {
+  // CIR: cir.call @vqdmulhh_s16(
+  // CIR: cir.vec.insert %{{.*}}, %{{.*}}[%{{.*}} : !u64i] : !cir.vector<4 x !s16i>
+  // CIR: cir.vec.insert %{{.*}}, %{{.*}}[%{{.*}} : !u64i] : !cir.vector<4 x !s16i>
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqdmulh" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s16i>, !cir.vector<4 x !s16i>) -> !cir.vector<4 x !s16i>
+  // CIR: cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<4 x !s16i>
+
+  // LLVM-SAME: i16 {{.*}} [[A:%.*]], i16 {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = insertelement <4 x i16> poison, i16 [[A]], i64 0
+  // LLVM: [[TMP1:%.*]] = insertelement <4 x i16> poison, i16 [[B]], i64 0
+  // LLVM: [[VQDMULHH_S16_I:%.*]] = call <4 x i16> @llvm.aarch64.neon.sqdmulh.v4i16(<4 x i16> [[TMP0]], <4 x i16> [[TMP1]])
+  // LLVM: [[TMP2:%.*]] = extractelement <4 x i16> [[VQDMULHH_S16_I]], i64 0
+  // LLVM: ret i16 [[TMP2]]
+  return vqdmulhh_s16(a, b);
+}
+
+// ALL-LABEL: @test_vqdmulhs_s32(
+int32_t test_vqdmulhs_s32(int32_t a, int32_t b) {
+  // CIR: cir.call @vqdmulhs_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqdmulh" %{{.*}}, %{{.*}} : (!s32i, !s32i) -> !s32i
+
+  // LLVM-SAME: i32 {{.*}} [[A:%.*]], i32 {{.*}} [[B:%.*]])
+  // LLVM: [[VQDMULHS_S32_I:%.*]] = call i32 @llvm.aarch64.neon.sqdmulh.i32(i32 [[A]], i32 [[B]])
+  // LLVM: ret i32 [[VQDMULHS_S32_I]]
+  return vqdmulhs_s32(a, b);
+}
+
+// ALL-LABEL: @test_vqrdmulhh_s16(
+int16_t test_vqrdmulhh_s16(int16_t a, int16_t b) {
+  // CIR: cir.call @vqrdmulhh_s16(
+  // CIR: cir.vec.insert %{{.*}}, %{{.*}}[%{{.*}} : !u64i] : !cir.vector<4 x !s16i>
+  // CIR: cir.vec.insert %{{.*}}, %{{.*}}[%{{.*}} : !u64i] : !cir.vector<4 x !s16i>
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqrdmulh" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s16i>, !cir.vector<4 x !s16i>) -> !cir.vector<4 x !s16i>
+  // CIR: cir.vec.extract %{{.*}}[%{{.*}} : !u64i] : !cir.vector<4 x !s16i>
+
+  // LLVM-SAME: i16 {{.*}} [[A:%.*]], i16 {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = insertelement <4 x i16> poison, i16 [[A]], i64 0
+  // LLVM: [[TMP1:%.*]] = insertelement <4 x i16> poison, i16 [[B]], i64 0
+  // LLVM: [[VQRDMULHH_S16_I:%.*]] = call <4 x i16> @llvm.aarch64.neon.sqrdmulh.v4i16(<4 x i16> [[TMP0]], <4 x i16> [[TMP1]])
+  // LLVM: [[TMP2:%.*]] = extractelement <4 x i16> [[VQRDMULHH_S16_I]], i64 0
+  // LLVM: ret i16 [[TMP2]]
+  return vqrdmulhh_s16(a, b);
+}
+
+// ALL-LABEL: @test_vqrdmulhs_s32(
+int32_t test_vqrdmulhs_s32(int32_t a, int32_t b) {
+  // CIR: cir.call @vqrdmulhs_s32(
+  // CIR: cir.call_llvm_intrinsic "aarch64.neon.sqrdmulh" %{{.*}}, %{{.*}} : (!s32i, !s32i) -> !s32i
+
+  // LLVM-SAME: i32 {{.*}} [[A:%.*]], i32 {{.*}} [[B:%.*]])
+  // LLVM: [[VQRDMULHS_S32_I:%.*]] = call i32 @llvm.aarch64.neon.sqrdmulh.i32(i32 [[A]], i32 [[B]])
+  // LLVM: ret i32 [[VQRDMULHS_S32_I]]
+  return vqrdmulhs_s32(a, b);
+}
+
+//===------------------------------------------------------===//
 // 2.1.1.6.5 Absolute value
 // https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#absolute-value
 //===------------------------------------------------------===//
@@ -10643,6 +10840,143 @@ int32x4_t test_vclsq_u32(uint32x4_t a) {
 }
 
 //===------------------------------------------------------===//
+// 2.1.8.2 Count leading zeros
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#count-leading-zeros
+//===------------------------------------------------------===//
+
+// ALL-LABEL: @test_vclz_s8(
+int8x8_t test_vclz_s8(int8x8_t a) {
+  // CIR: cir.call @vclz_s8(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<8 x !s8i>, !cir.bool) -> !cir.vector<8 x !s8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V_I:%.*]] = call <8 x i8> @llvm.ctlz.v8i8(<8 x i8> [[A]], i1 false)
+  // LLVM: ret <8 x i8> [[VCLZ_V_I]]
+  return vclz_s8(a);
+}
+
+// ALL-LABEL: @test_vclzq_s8(
+int8x16_t test_vclzq_s8(int8x16_t a) {
+  // CIR: cir.call @vclzq_s8(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<16 x !s8i>, !cir.bool) -> !cir.vector<16 x !s8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V_I:%.*]] = call <16 x i8> @llvm.ctlz.v16i8(<16 x i8> [[A]], i1 false)
+  // LLVM: ret <16 x i8> [[VCLZQ_V_I]]
+  return vclzq_s8(a);
+}
+
+// ALL-LABEL: @test_vclz_s16(
+int16x4_t test_vclz_s16(int16x4_t a) {
+  // CIR: cir.call @vclz_s16(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s16i>, !cir.bool) -> !cir.vector<4 x !s16i>
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V1_I:%.*]] = call <4 x i16> @llvm.ctlz.v4i16(<4 x i16> {{%.*}}, i1 false)
+  // LLVM: ret <4 x i16> {{%.*}}
+  return vclz_s16(a);
+}
+
+// ALL-LABEL: @test_vclzq_s16(
+int16x8_t test_vclzq_s16(int16x8_t a) {
+  // CIR: cir.call @vclzq_s16(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<8 x !s16i>, !cir.bool) -> !cir.vector<8 x !s16i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V1_I:%.*]] = call <8 x i16> @llvm.ctlz.v8i16(<8 x i16> {{%.*}}, i1 false)
+  // LLVM: ret <8 x i16> {{%.*}}
+  return vclzq_s16(a);
+}
+
+// ALL-LABEL: @test_vclz_s32(
+int32x2_t test_vclz_s32(int32x2_t a) {
+  // CIR: cir.call @vclz_s32(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<2 x !s32i>, !cir.bool) -> !cir.vector<2 x !s32i>
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V1_I:%.*]] = call <2 x i32> @llvm.ctlz.v2i32(<2 x i32> {{%.*}}, i1 false)
+  // LLVM: ret <2 x i32> {{%.*}}
+  return vclz_s32(a);
+}
+
+// ALL-LABEL: @test_vclzq_s32(
+int32x4_t test_vclzq_s32(int32x4_t a) {
+  // CIR: cir.call @vclzq_s32(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<4 x !s32i>, !cir.bool) -> !cir.vector<4 x !s32i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V1_I:%.*]] = call <4 x i32> @llvm.ctlz.v4i32(<4 x i32> {{%.*}}, i1 false)
+  // LLVM: ret <4 x i32> {{%.*}}
+  return vclzq_s32(a);
+}
+
+// ALL-LABEL: @test_vclz_u8(
+uint8x8_t test_vclz_u8(uint8x8_t a) {
+  // CIR: cir.call @vclz_u8(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<8 x !u8i>, !cir.bool) -> !cir.vector<8 x !u8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V_I:%.*]] = call <8 x i8> @llvm.ctlz.v8i8(<8 x i8> [[A]], i1 false)
+  // LLVM: ret <8 x i8> [[VCLZ_V_I]]
+  return vclz_u8(a);
+}
+
+// ALL-LABEL: @test_vclzq_u8(
+uint8x16_t test_vclzq_u8(uint8x16_t a) {
+  // CIR: cir.call @vclzq_u8(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<16 x !u8i>, !cir.bool) -> !cir.vector<16 x !u8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V_I:%.*]] = call <16 x i8> @llvm.ctlz.v16i8(<16 x i8> [[A]], i1 false)
+  // LLVM: ret <16 x i8> [[VCLZQ_V_I]]
+  return vclzq_u8(a);
+}
+
+// ALL-LABEL: @test_vclz_u16(
+uint16x4_t test_vclz_u16(uint16x4_t a) {
+  // CIR: cir.call @vclz_u16(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<4 x !u16i>, !cir.bool) -> !cir.vector<4 x !u16i>
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V1_I:%.*]] = call <4 x i16> @llvm.ctlz.v4i16(<4 x i16> {{%.*}}, i1 false)
+  // LLVM: ret <4 x i16> {{%.*}}
+  return vclz_u16(a);
+}
+
+// ALL-LABEL: @test_vclzq_u16(
+uint16x8_t test_vclzq_u16(uint16x8_t a) {
+  // CIR: cir.call @vclzq_u16(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<8 x !u16i>, !cir.bool) -> !cir.vector<8 x !u16i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V1_I:%.*]] = call <8 x i16> @llvm.ctlz.v8i16(<8 x i16> {{%.*}}, i1 false)
+  // LLVM: ret <8 x i16> {{%.*}}
+  return vclzq_u16(a);
+}
+
+// ALL-LABEL: @test_vclz_u32(
+uint32x2_t test_vclz_u32(uint32x2_t a) {
+  // CIR: cir.call @vclz_u32(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<2 x !u32i>, !cir.bool) -> !cir.vector<2 x !u32i>
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZ_V1_I:%.*]] = call <2 x i32> @llvm.ctlz.v2i32(<2 x i32> {{%.*}}, i1 false)
+  // LLVM: ret <2 x i32> {{%.*}}
+  return vclz_u32(a);
+}
+
+// ALL-LABEL: @test_vclzq_u32(
+uint32x4_t test_vclzq_u32(uint32x4_t a) {
+  // CIR: cir.call @vclzq_u32(
+  // CIR: cir.call_llvm_intrinsic "ctlz" %{{.*}}, %{{.*}} : (!cir.vector<4 x !u32i>, !cir.bool) -> !cir.vector<4 x !u32i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[VCLZQ_V1_I:%.*]] = call <4 x i32> @llvm.ctlz.v4i32(<4 x i32> {{%.*}}, i1 false)
+  // LLVM: ret <4 x i32> {{%.*}}
+  return vclzq_u32(a);
+}
+
+//===------------------------------------------------------===//
 // 2.1.8.3 Population count
 // https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#population-count
 //===------------------------------------------------------===//
@@ -10711,4 +11045,75 @@ poly8x16_t test_vcntq_p8(poly8x16_t a) {
   // LLVM: [[VCNTQ_V_I:%.*]] = call <16 x i8> @llvm.ctpop.v16i8(<16 x i8> [[A]])
   // LLVM: ret <16 x i8> [[VCNTQ_V_I]]
   return vcntq_p8(a);
+}
+
+//===------------------------------------------------------===//
+// 2.1.9.2 Reverse bits within elements
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#reverse-bits-within-elements
+//===------------------------------------------------------===//
+
+// ALL-LABEL: @test_vrbit_s8(
+int8x8_t test_vrbit_s8(int8x8_t a) {
+  // CIR: cir.call @vrbit_s8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<8 x !s8i>) -> !cir.vector<8 x !s8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <8 x i8> @llvm.bitreverse.v8i8(<8 x i8> [[A]])
+  // LLVM: ret <8 x i8> [[VRBIT_I]]
+  return vrbit_s8(a);
+}
+
+// ALL-LABEL: @test_vrbitq_s8(
+int8x16_t test_vrbitq_s8(int8x16_t a) {
+  // CIR: cir.call @vrbitq_s8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<16 x !s8i>) -> !cir.vector<16 x !s8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <16 x i8> @llvm.bitreverse.v16i8(<16 x i8> [[A]])
+  // LLVM: ret <16 x i8> [[VRBIT_I]]
+  return vrbitq_s8(a);
+}
+
+// ALL-LABEL: @test_vrbit_u8(
+uint8x8_t test_vrbit_u8(uint8x8_t a) {
+  // CIR: cir.call @vrbit_u8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<8 x !u8i>) -> !cir.vector<8 x !u8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <8 x i8> @llvm.bitreverse.v8i8(<8 x i8> [[A]])
+  // LLVM: ret <8 x i8> [[VRBIT_I]]
+  return vrbit_u8(a);
+}
+
+// ALL-LABEL: @test_vrbitq_u8(
+uint8x16_t test_vrbitq_u8(uint8x16_t a) {
+  // CIR: cir.call @vrbitq_u8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<16 x !u8i>) -> !cir.vector<16 x !u8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <16 x i8> @llvm.bitreverse.v16i8(<16 x i8> [[A]])
+  // LLVM: ret <16 x i8> [[VRBIT_I]]
+  return vrbitq_u8(a);
+}
+
+// ALL-LABEL: @test_vrbit_p8(
+poly8x8_t test_vrbit_p8(poly8x8_t a) {
+  // CIR: cir.call @vrbit_p8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<8 x !s8i>) -> !cir.vector<8 x !s8i>
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <8 x i8> @llvm.bitreverse.v8i8(<8 x i8> [[A]])
+  // LLVM: ret <8 x i8> [[VRBIT_I]]
+  return vrbit_p8(a);
+}
+
+// ALL-LABEL: @test_vrbitq_p8(
+poly8x16_t test_vrbitq_p8(poly8x16_t a) {
+  // CIR: cir.call @vrbitq_p8(
+  // CIR: cir.call_llvm_intrinsic "bitreverse" %{{.*}} : (!cir.vector<16 x !s8i>) -> !cir.vector<16 x !s8i>
+
+  // LLVM-SAME: <16 x i8> {{.*}} [[A:%.*]])
+  // LLVM: [[VRBIT_I:%.*]] = call <16 x i8> @llvm.bitreverse.v16i8(<16 x i8> [[A]])
+  // LLVM: ret <16 x i8> [[VRBIT_I]]
+  return vrbitq_p8(a);
 }

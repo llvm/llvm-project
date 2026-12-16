@@ -12,6 +12,7 @@
 #include "Plugins/Platform/MacOSX/PlatformRemoteMacOSX.h"
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/TestUtilities.h"
+#include "lldb/Core/AddressRange.h"
 #include "lldb/Core/Debugger.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
@@ -2420,4 +2421,40 @@ TEST_F(MemoryTest, TestPointerToLoadAddressApertures) {
   // Unaligned load address must fail rather than truncate.
   EXPECT_THAT_EXPECTED(process_sp->LoadAddressToPointer(0x20002a, 5),
                        llvm::Failed());
+}
+
+// Test that an address is resolved and compared in its address space.
+TEST_F(MemoryTest, TestResolveAndCompareInAddressSpace) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+  Target *target = test.target_sp.get();
+
+  // Data loaded at the same address in the default address space.
+  SectionSP data_section_sp = std::make_shared<Section>(
+      test.module_sp, test.obj_file_sp.get(), /*sect_id=*/2, "data",
+      eSectionTypeData, /*file_vm_addr=*/0x1000, /*vm_size=*/0x1000,
+      /*file_offset=*/0x1000, /*file_size=*/0x1000, /*log2align=*/0,
+      /*flags=*/0);
+  target->SetSectionLoadAddress(data_section_sp, test.load_addr.GetValue());
+
+  const ProcessAddress pc = test.load_addr + 0x10;
+  Address addr;
+  ASSERT_TRUE(addr.SetLoadAddress(pc, target));
+  EXPECT_EQ(addr.GetSection(), test.section_sp);
+  ASSERT_TRUE(addr.SetOpcodeLoadAddress(pc, target));
+  EXPECT_EQ(addr.GetSection(), test.section_sp);
+  ASSERT_TRUE(addr.SetLoadAddress(pc.GetValue(), target));
+  EXPECT_EQ(addr.GetSection(), data_section_sp);
+
+  const AddressRange range(Address(test.section_sp, 0), 0x100);
+  EXPECT_TRUE(range.ContainsLoadAddress(pc, target));
+  EXPECT_FALSE(range.ContainsLoadAddress(pc.GetValue(), target));
+  EXPECT_TRUE(
+      range.ContainsLoadAddress(Address(test.section_sp, 0x10), target));
+  EXPECT_FALSE(
+      range.ContainsLoadAddress(Address(data_section_sp, 0x10), target));
+
+  EXPECT_NE(Address::CompareLoadAddress(Address(test.section_sp, 0x10),
+                                        Address(data_section_sp, 0x10), target),
+            0);
 }
