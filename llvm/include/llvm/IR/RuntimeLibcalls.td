@@ -4516,8 +4516,9 @@ def ARMCompilerRt : LibcallLibrary<"compiler-rt",
                                       OSVersionAtLeast<5, 0>))>>),
   isARMOrThumb>;
 
-// FIXME: compiler-rt only provides the 4 and 8 byte fetch operations, and
-// libgcc only provides these on Linux.
+// FIXME: compiler-rt only provides the 4 and 8 byte fetch operations, for
+// ARMv6K and later on any OS. libgcc only provides these on Linux and FreeBSD,
+// without the min and max operations.
 def ARMSync : LibcallLibrary<"compiler-rt",
   (add __sync_synchronize, SyncImpls<SyncOps, [1, 2, 4, 8]>.Impls),
   isARMOrThumb>;
