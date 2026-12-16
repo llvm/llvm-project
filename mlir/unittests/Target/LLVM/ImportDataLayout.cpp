@@ -29,9 +29,9 @@ TEST(ImportDataLayout, UnsupportedProperties) {
   auto llvmModule = std::make_unique<llvm::Module>("test", llvmContext);
   llvmModule->setDataLayout(llvm::DataLayout("f24:32-p1(custom):32:32:64:16"));
 
-  // Both entry points must drop only the unsupported width and the name.
+  // Both entry points preserve the float alignment and omit the pointer name.
   DataLayoutSpecInterface expected =
-      translateDataLayout(llvm::DataLayout("p1:32:32:64:16"), &context);
+      translateDataLayout(llvm::DataLayout("f24:32-p1:32:32:64:16"), &context);
   ASSERT_TRUE(expected);
   EXPECT_EQ(translateDataLayout(llvmModule->getDataLayout(), &context),
             expected);

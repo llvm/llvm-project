@@ -26,8 +26,7 @@ FailureOr<llvm::DataLayout> translateDataLayout(DataLayoutSpecInterface spec,
                                                 Location loc);
 
 /// Translate the LLVM data layout to a DLTI specification without emitting
-/// diagnostics. Omit vector alignment rules (including element alignment) and
-/// floating-point alignments for widths other than 16, 32, 64, 80 and 128 bits.
+/// diagnostics.
 /// Pointer entries retain the address space number, size, ABI and preferred
 /// alignments and index width, but omit address space names, nonzero null
 /// pointer values, external state and unstable representations.

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/DLTI/DLTI.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialectDecl.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
@@ -23,7 +24,7 @@ FailureOr<llvm::DataLayout>
 mlir::translateDataLayout(DataLayoutSpecInterface attribute,
                           const DataLayout &dataLayout, Location loc) {
 
-  // Translate the endianness attribute.
+  // Translate layout entries with identifier keys.
   std::string llvmDataLayout;
   llvm::raw_string_ostream layoutStream(llvmDataLayout);
   for (DataLayoutEntryInterface entry : attribute.getEntries()) {
@@ -93,6 +94,20 @@ mlir::translateDataLayout(DataLayoutSpecInterface attribute,
       llvm::interleave(
           cast<DenseI32ArrayAttr>(entry.getValue()).asArrayRef(), layoutStream,
           [&](int32_t val) { layoutStream << val; }, ":");
+      continue;
+    }
+    if (key.getValue() == LLVMDialect::kVectorElementAlignment) {
+      layoutStream << "-ve";
+      continue;
+    }
+    StringRef width = key.getValue();
+    bool isVector = width.consume_front(LLVMDialect::kVectorAlignmentPrefix);
+    if (isVector || width.consume_front(LLVMDialect::kFloatAlignmentPrefix)) {
+      auto alignments = cast<DenseI64ArrayAttr>(entry.getValue());
+      layoutStream << "-" << (isVector ? 'v' : 'f') << width << ":"
+                   << alignments[0];
+      if (alignments[0] != alignments[1])
+        layoutStream << ":" << alignments[1];
       continue;
     }
     emitError(loc) << "unsupported data layout key " << key;
