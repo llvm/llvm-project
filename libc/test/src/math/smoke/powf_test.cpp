@@ -29,6 +29,13 @@
 #define TOLERANCE 0
 #endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
+#if defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) ||                               \
+    defined(LIBC_MATH_HAS_FLOAT_ONLY)
+#define DEFAULT_TOLERANCE 1
+#else
+#define DEFAULT_TOLERANCE 0
+#endif // LIBC_MATH_HAS_SKIP_ACCURATE_PASS || LIBC_MATH_HAS_FLOAT_ONLY
+
 using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
 using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
@@ -69,10 +76,15 @@ public:
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(zero, sNaN), FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(zero, neg_odd_integer),
                                   FE_DIVBYZERO);
+      EXPECT_MATH_ERRNO(ERANGE);
       EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(zero, neg_even_integer),
                                   FE_DIVBYZERO);
+      EXPECT_MATH_ERRNO(ERANGE);
       EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(zero, neg_non_integer),
                                   FE_DIVBYZERO);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(zero, -0x1.0p40f), FE_DIVBYZERO);
+      EXPECT_MATH_ERRNO(ERANGE);
       EXPECT_FP_EQ(zero, func(zero, pos_odd_integer));
       EXPECT_FP_EQ(zero, func(zero, pos_even_integer));
       EXPECT_FP_EQ(zero, func(zero, pos_non_integer));
@@ -87,10 +99,16 @@ public:
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(neg_zero, sNaN), FE_INVALID);
       EXPECT_FP_EQ_WITH_EXCEPTION(neg_inf, func(neg_zero, neg_odd_integer),
                                   FE_DIVBYZERO);
+      EXPECT_MATH_ERRNO(ERANGE);
       EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(neg_zero, neg_even_integer),
                                   FE_DIVBYZERO);
+      EXPECT_MATH_ERRNO(ERANGE);
       EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(neg_zero, neg_non_integer),
                                   FE_DIVBYZERO);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(neg_zero, -0x1.0p40f),
+                                  FE_DIVBYZERO);
+      EXPECT_MATH_ERRNO(ERANGE);
       EXPECT_FP_EQ(neg_zero, func(neg_zero, pos_odd_integer));
       EXPECT_FP_EQ(zero, func(neg_zero, pos_even_integer));
       EXPECT_FP_EQ(zero, func(neg_zero, pos_non_integer));
@@ -219,12 +237,89 @@ public:
       EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, func(10.0f, sNaN), FE_INVALID);
 
       // Overflow / Underflow:
-      if (ROUNDING_MODES[i] != RoundingMode::Downward &&
-          ROUNDING_MODES[i] != RoundingMode::TowardZero) {
-        EXPECT_FP_EQ_WITH_EXCEPTION(inf, func(3.1f, 201.0f), FE_OVERFLOW);
-      }
-      if (ROUNDING_MODES[i] != RoundingMode::Upward) {
-        EXPECT_FP_EQ_WITH_EXCEPTION(0.0f, func(3.1f, -201.0f), FE_UNDERFLOW);
+      float expected_pos_ovf = (ROUNDING_MODES[i] == RoundingMode::Downward ||
+                                ROUNDING_MODES[i] == RoundingMode::TowardZero)
+                                   ? max_normal
+                                   : inf;
+      float expected_pos_udf =
+          (ROUNDING_MODES[i] == RoundingMode::Upward) ? min_denormal : zero;
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf, func(3.1f, 201.0f),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf, func(3.1f, -201.0f),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+
+      // k == 128 boundary overflow (81 * log2(3) ~ 128.38):
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf, func(3.0f, 81.0f),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+
+      // Special-input y == 2.0f overflow and underflow:
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf, func(max_normal, 2.0f),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_ovf, func(0x1.0p64f, 2.0f),
+                                  FE_OVERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf, func(min_normal, 2.0f),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+      EXPECT_FP_EQ_WITH_EXCEPTION(expected_pos_udf, func(0x1.0p-76f, 2.0f),
+                                  FE_UNDERFLOW | FE_INEXACT);
+      EXPECT_MATH_ERRNO(ERANGE);
+
+      if (tolerance == 0) {
+        // Exact subnormal square: no underflow or ERANGE.
+        libc_errno = 0;
+        EXPECT_FP_EQ_WITH_EXCEPTION(0x1.0p-128f, func(0x1.0p-64f, 2.0f), 0);
+        EXPECT_MATH_ERRNO(0);
+        // Inexact subnormal square: signals underflow and ERANGE.
+        // (2^-64 + 2^-87)^2 = 2^-128 + 2^-150 + 2^-174 (> halfway).
+        float expected_sq_sub = (ROUNDING_MODES[i] == RoundingMode::Nearest ||
+                                 ROUNDING_MODES[i] == RoundingMode::Upward)
+                                    ? 0x0.400002p-126f
+                                    : 0x0.400000p-126f;
+        EXPECT_FP_EQ_WITH_EXCEPTION(expected_sq_sub,
+                                    func(0x1.000002p-64f, 2.0f),
+                                    FE_UNDERFLOW | FE_INEXACT);
+        EXPECT_MATH_ERRNO(ERANGE);
+
+        // Underflow boundary at +-min_normal: exact values are in
+        // (2^-126 * (1 - 2^-25), 2^-126) and its negation, which round to
+        // +-min_normal in FE_TONEAREST (underflow only in BEFORE_ROUNDING).
+        if (ROUNDING_MODES[i] == RoundingMode::Nearest) {
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+          constexpr int IEEE_EXCEPT = FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW |
+                                      FE_UNDERFLOW | FE_INEXACT;
+          int expected_exc = LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING
+                                 ? FE_INEXACT
+                                 : (FE_UNDERFLOW | FE_INEXACT);
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+          libc_errno = 0;
+          LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+          EXPECT_FP_EQ(min_normal, func(0x1.0a4p+0f, -0x1.16155p+11f));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+          if (math_errhandling & MATH_ERREXCEPT) {
+            EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                      expected_exc);
+          }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+          EXPECT_MATH_ERRNO(
+              LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING ? 0 : ERANGE);
+
+          libc_errno = 0;
+          LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+          EXPECT_FP_EQ(-min_normal, func(-0x1.1479fep+0f, -1135.0f));
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+          if (math_errhandling & MATH_ERREXCEPT) {
+            EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
+                      expected_exc);
+          }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+          EXPECT_MATH_ERRNO(
+              LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING ? 0 : ERANGE);
+        }
       }
 
       // Hard-to-round and Ziv boundary regression cases:
@@ -477,7 +572,7 @@ public:
   LIST_POWF_FTZ_DAZ_TESTS(suffix, func)                                        \
   static_assert(true, "Require semicolon.")
 
-LIST_POWF_TESTS(Default, LIBC_NAMESPACE::powf, TOLERANCE);
+LIST_POWF_TESTS(Default, LIBC_NAMESPACE::powf, DEFAULT_TOLERANCE);
 LIST_POWF_TESTS(DoubleEval, LIBC_NAMESPACE::math::double_eval::powf, TOLERANCE);
 LIST_POWF_TESTS(FloatEval, LIBC_NAMESPACE::math::float_eval::powf,
                 /*tolerance=*/1);
