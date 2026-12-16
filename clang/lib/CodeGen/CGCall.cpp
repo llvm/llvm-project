@@ -2820,8 +2820,6 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
     FuncAttrs.addAttribute(llvm::Attribute::NoReturn);
   if (FI.isCmseNSCall())
     FuncAttrs.addAttribute("cmse_nonsecure_call");
-  if (FI.isNoCfCheck())
-    FuncAttrs.addAttribute(llvm::Attribute::NoCfCheck);
 
   // Collect function IR attributes from the callee prototype if we have one.
   AddAttributesFromFunctionProtoType(getContext(), FuncAttrs,
