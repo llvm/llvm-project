@@ -223,6 +223,10 @@ def ROCDL_DsPermuteOp : ROCDL_ConcreteNonMemIntrOp<"ds_permute", [], 1>,
     counterpart of `rocdl.ds_bpermute`, which takes `index` in the same
     byte-address form but reads `src` from the selected lane instead.
 
+    On targets without wave-wide permutes (gfx10, gfx11 and gfx13), a wave64
+    permute only moves values within each 32-lane half of the wave, so
+    `index / 4` selects a lane in the same half.
+
     Example:
     ```mlir
     // Push each lane's value to the lane at byte address %index.
@@ -246,6 +250,10 @@ def ROCDL_DsBpermuteOp : ROCDL_ConcreteNonMemIntrOp<"ds_bpermute", [], 1>,
 
     This is “backward” (pull) in contrast to `rocdl.ds_permute`, which is
     “forward” (push/scatter).
+
+    On targets without wave-wide permutes (gfx10, gfx11 and gfx13), a wave64
+    permute only moves values within each 32-lane half of the wave, so
+    `index / 4` selects a lane in the same half.
 
     Example:
     ```mlir
@@ -381,10 +389,10 @@ def ROCDL_BufferAtomicFaddType : AnyTypeOf<[F32, F64, ROCDL_V2F16Type,
                                             ROCDL_V2BF16Type]>;
 def ROCDL_BufferAtomicFMinMaxType : AnyTypeOf<[F32, F64]>;
 
-// Immediates of the s_getreg/s_setreg (16-bit) and s_sendmsg_rtn (8-bit)
-// instructions.
-def ROCDL_HwregAttr : ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<65535>]>;
-def ROCDL_SendmsgRtnAttr : ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<255>]>;
+// The 16-bit immediate of the s_getreg/s_setreg instructions. This is a
+// `defvar` rather than a `def` so that the Python bindings build it from a
+// plain integer, like any other `I32Attr`.
+defvar ROCDL_HwregAttr = ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<65535>]>;
 
 let partition = ROCDL_SyncPartition in {
 // Emits the waintcnt instruction. The bitfield's semantics depend
@@ -947,18 +955,21 @@ def ROCDL_SSetregOp : ROCDL_ConcreteNonMemIntrOp<"s.setreg", [], 0, [0], ["hwreg
 
 def ROCDL_SSendmsgRtnOp : ROCDL_IntrOp<"s.sendmsg.rtn", [0], [], [], 1, 0, 0, 0,
                                        [0], ["msg"]>,
-  Arguments<(ins ROCDL_SendmsgRtnAttr:$msg)> {
+  Arguments<(ins ROCDL_SendMsgRtnIdAttr:$msg)> {
   let results = (outs AnyTypeOf<[I32, I64]>:$res);
-  let assemblyFormat = "$msg attr-dict `:` type($res)";
+  let assemblyFormat = "enum($msg) attr-dict `:` type($res)";
   let description = [{
     Send a message that returns a value, such as the real-time clock or a
     hardware ID, using `s_sendmsg_rtn`. The result is `i32` or `i64`,
     depending on the message.
 
+    `s_sendmsg_rtn` was introduced in gfx11. `get_se_aid_id` requires gfx12,
+    and `get_cluster_barrier_state` and `save_wave_has_tdm` require gfx1250.
+
     Example:
     ```mlir
-    // Read the real-time clock (MSG_RTN_GET_REALTIME).
-    %0 = rocdl.s.sendmsg.rtn 131 : i64
+    // Read the real-time clock.
+    %0 = rocdl.s.sendmsg.rtn get_realtime : i64
     ```
   }];
 }
@@ -970,7 +981,7 @@ def ROCDL_SMemrealtimeOp : ROCDL_ConcreteNonMemIntrOp<"s.memrealtime", [], 1> {
     Read the 64-bit real-time counter using `s_memrealtime`. The counter runs
     at a constant frequency, independent of the shader clock. `s_memrealtime`
     is only available on gfx8 through gfx10; gfx11 and later read the counter
-    with `rocdl.s.sendmsg.rtn` and the `MSG_RTN_GET_REALTIME` message.
+    with `rocdl.s.sendmsg.rtn get_realtime`.
 
     Example:
     ```mlir
@@ -1742,36 +1753,36 @@ class ROCDL_SWMMAC_IU_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<m
   }];
 }
 
-class ROCDL_SWMMAC_ModsAB_IntrOp<string mnemonic, Type AB, Type C, Type D> : ROCDL_IntrOp<mnemonic,
+class ROCDL_SWMMAC_ModsAB_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
     [0], [1, 3, 5], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [0, 2, 6, 7], ["signA", "signB", "reuseA", "reuseB"]>,
   Arguments<(ins
              DefaultValuedAttr<I1Attr, "0">:$signA,
              LLVM_ScalarOrVectorOf<AB>:$a,
              DefaultValuedAttr<I1Attr, "0">:$signB,
              LLVM_ScalarOrVectorOf<AB>:$b,
-             LLVM_ScalarOrVectorOf<C>:$c,
+             LLVM_ScalarOrVectorOf<CD>:$c,
              I32:$index,
              DefaultValuedAttr<I1Attr, "0">:$reuseA,
              DefaultValuedAttr<I1Attr, "0">:$reuseB)> {
-  let results = (outs LLVM_ScalarOrVectorOf<D>:$res);
+  let results = (outs LLVM_ScalarOrVectorOf<CD>:$res);
   let assemblyFormat = [{
     $a `,` $b `,` $c `,` $index prop-dict attr-dict `:` functional-type(operands, $res)
   }];
 }
 
-class ROCDL_SWMMAC_ModsABClamp_IntrOp<string mnemonic, Type AB, Type C, Type D> : ROCDL_IntrOp<mnemonic,
+class ROCDL_SWMMAC_ModsABClamp_IntrOp<string mnemonic, Type AB, Type CD> : ROCDL_IntrOp<mnemonic,
     [0], [1, 3, 5], ROCDL_WMMA_CDMatch, 1, 0, 0, 0, [0, 2, 6, 7, 8], ["signA", "signB", "reuseA", "reuseB", "clamp"]>,
   Arguments<(ins
              DefaultValuedAttr<I1Attr, "0">:$signA,
              LLVM_ScalarOrVectorOf<AB>:$a,
              DefaultValuedAttr<I1Attr, "0">:$signB,
              LLVM_ScalarOrVectorOf<AB>:$b,
-             LLVM_ScalarOrVectorOf<C>:$c,
+             LLVM_ScalarOrVectorOf<CD>:$c,
              I32:$index,
              DefaultValuedAttr<I1Attr, "0">:$reuseA,
              DefaultValuedAttr<I1Attr, "0">:$reuseB,
              DefaultValuedAttr<I1Attr, "0">:$clamp)> {
-  let results = (outs LLVM_ScalarOrVectorOf<D>:$res);
+  let results = (outs LLVM_ScalarOrVectorOf<CD>:$res);
   let assemblyFormat = [{
     $a `,` $b `,` $c `,` $index prop-dict attr-dict `:` functional-type(operands, $res)
   }];
@@ -1791,11 +1802,11 @@ def ROCDL_swmmac_f32_16x16x32_bf8_fp8 : ROCDL_SWMMAC_V1_IntrOp<"swmmac.f32.16x16
 def ROCDL_swmmac_f32_16x16x32_bf8_bf8 : ROCDL_SWMMAC_V1_IntrOp<"swmmac.f32.16x16x32.bf8.bf8", AnyInteger, AnyInteger, F32>;
 
 // Available from gfx1250
-def ROCDL_swmmac_f32_16x16x64_f16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.f32.16x16x64.f16", F16, F32, F32>;
-def ROCDL_swmmac_f32_16x16x64_bf16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.f32.16x16x64.bf16", BF16, F32, F32>;
-def ROCDL_swmmac_f16_16x16x64_f16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.f16.16x16x64.f16", F16, F16, F16>;
-def ROCDL_swmmac_bf16_16x16x64_bf16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.bf16.16x16x64.bf16", BF16, BF16, BF16>;
-def ROCDL_swmmac_bf16f32_16x16x64_bf16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.bf16f32.16x16x64.bf16", BF16, BF16, BF16>;
+def ROCDL_swmmac_f32_16x16x64_f16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.f32.16x16x64.f16", F16, F32>;
+def ROCDL_swmmac_f32_16x16x64_bf16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.f32.16x16x64.bf16", BF16, F32>;
+def ROCDL_swmmac_f16_16x16x64_f16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.f16.16x16x64.f16", F16, F16>;
+def ROCDL_swmmac_bf16_16x16x64_bf16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.bf16.16x16x64.bf16", BF16, BF16>;
+def ROCDL_swmmac_bf16f32_16x16x64_bf16 : ROCDL_SWMMAC_ModsAB_IntrOp<"swmmac.bf16f32.16x16x64.bf16", BF16, F32>;
 def ROCDL_swmmac_f32_16x16x128_fp8_fp8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f32.16x16x128.fp8.fp8", AnyInteger, AnyInteger, F32>;
 def ROCDL_swmmac_f32_16x16x128_fp8_bf8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f32.16x16x128.fp8.bf8", AnyInteger, AnyInteger, F32>;
 def ROCDL_swmmac_f32_16x16x128_bf8_fp8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f32.16x16x128.bf8.fp8", AnyInteger, AnyInteger, F32>;
@@ -1804,7 +1815,7 @@ def ROCDL_swmmac_f16_16x16x128_fp8_fp8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f1
 def ROCDL_swmmac_f16_16x16x128_fp8_bf8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f16.16x16x128.fp8.bf8", AnyInteger, AnyInteger, F16>;
 def ROCDL_swmmac_f16_16x16x128_bf8_fp8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f16.16x16x128.bf8.fp8", AnyInteger, AnyInteger, F16>;
 def ROCDL_swmmac_f16_16x16x128_bf8_bf8 : ROCDL_SWMMAC_V1_Reuse_IntrOp<"swmmac.f16.16x16x128.bf8.bf8", AnyInteger, AnyInteger, F16>;
-def ROCDL_swmmac_i32_16x16x128_iu8 : ROCDL_SWMMAC_ModsABClamp_IntrOp<"swmmac.i32.16x16x128.iu8", AnyInteger, AnyInteger, AnyInteger>;
+def ROCDL_swmmac_i32_16x16x128_iu8 : ROCDL_SWMMAC_ModsABClamp_IntrOp<"swmmac.i32.16x16x128.iu8", AnyInteger, AnyInteger>;
 } // let partition = ROCDL_WmmaPartition
 
 //===---------------------------------------------------------------------===//
@@ -2329,13 +2340,14 @@ def ROCDL_RawPtrBufferStoreOp :
 def ROCDL_RawPtrBufferAtomicCmpSwap :
   ROCDL_IntrOp<"raw.ptr.buffer.atomic.cmpswap",
     [0], [], [AllTypesMatch<["res", "src", "cmp"]>], 1, 0, 1, 0, [5], ["aux"]> {
-  dag args = (ins LLVM_Type:$src,
-                  LLVM_Type:$cmp,
+  dag args = (ins ROCDL_BufferAtomicIntType:$src,
+                  ROCDL_BufferAtomicIntType:$cmp,
                   Arg<ROCDLBufferRsrc, "", [MemRead, MemWrite]>:$rsrc,
                   I32:$offset,
                   I32:$soffset,
                   ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>:$aux);
   let arguments = !con(args, baseArgs);
+  let results = (outs ROCDL_BufferAtomicIntType:$res);
   let assemblyFormat = "$src `,` $cmp `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($res)";
   let extraClassDefinition = [{
     ::llvm::SmallVector<::mlir::Value> $cppClass::getAccessedOperands() {
@@ -2346,7 +2358,7 @@ def ROCDL_RawPtrBufferAtomicCmpSwap :
 
 // `dataType` constrains `vdata` and the result, following the type of the
 // LLVM intrinsic. `exampleType` is the type used in the documentation example.
-class ROCDL_RawPtrBufferAtomicRet<string op, Type dataType = LLVM_Type,
+class ROCDL_RawPtrBufferAtomicRet<string op, Type dataType,
                                   string exampleType = "i32"> :
   ROCDL_IntrOp<"raw.ptr.buffer.atomic." # op, [0], [],
                [AllTypesMatch<["res", "vdata"]>], 1, 0, 1, 0, [4], ["aux"]> {

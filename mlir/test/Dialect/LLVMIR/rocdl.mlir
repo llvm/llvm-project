@@ -192,10 +192,10 @@ llvm.func @rocdl.s.hwreg.sendmsg(%value : i32) {
   %0 = rocdl.s.getreg 6148 : i32
   // CHECK: rocdl.s.setreg 6145, %{{.*}}
   rocdl.s.setreg 6145, %value
-  // CHECK: rocdl.s.sendmsg.rtn 131 : i64
-  %1 = rocdl.s.sendmsg.rtn 131 : i64
-  // CHECK: rocdl.s.sendmsg.rtn 135 : i32
-  %2 = rocdl.s.sendmsg.rtn 135 : i32
+  // CHECK: rocdl.s.sendmsg.rtn get_realtime : i64
+  %1 = rocdl.s.sendmsg.rtn get_realtime : i64
+  // CHECK: rocdl.s.sendmsg.rtn get_se_aid_id : i32
+  %2 = rocdl.s.sendmsg.rtn get_se_aid_id : i32
   // CHECK: rocdl.s.memrealtime : i64
   %3 = rocdl.s.memrealtime : i64
   llvm.return
@@ -1764,8 +1764,8 @@ llvm.func @rocdl.swmmac(%v32f16 : vector<32xf16>, %v32bf16 : vector<32xbf16>,
   // CHECK: rocdl.swmmac.bf16.16x16x64.bf16 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : (vector<16xbf16>, vector<32xbf16>, vector<8xbf16>, i32) -> vector<8xbf16>
   %w32_14 = rocdl.swmmac.bf16.16x16x64.bf16 %v16bf16, %v32bf16, %v8bf16, %index : (vector<16xbf16>, vector<32xbf16>, vector<8xbf16>, i32) -> vector<8xbf16>
 
-  // CHECK: rocdl.swmmac.bf16f32.16x16x64.bf16 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : (vector<16xbf16>, vector<32xbf16>, vector<8xbf16>, i32) -> vector<8xbf16>
-  %w32_15 = rocdl.swmmac.bf16f32.16x16x64.bf16 %v16bf16, %v32bf16, %v8bf16, %index : (vector<16xbf16>, vector<32xbf16>, vector<8xbf16>, i32) -> vector<8xbf16>
+  // CHECK: rocdl.swmmac.bf16f32.16x16x64.bf16 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : (vector<16xbf16>, vector<32xbf16>, vector<8xf32>, i32) -> vector<8xf32>
+  %w32_15 = rocdl.swmmac.bf16f32.16x16x64.bf16 %v16bf16, %v32bf16, %v8f32, %index : (vector<16xbf16>, vector<32xbf16>, vector<8xf32>, i32) -> vector<8xf32>
 
   // CHECK: rocdl.swmmac.f32.16x16x128.fp8.fp8 %{{.*}}, %{{.*}}, %{{.*}}, %{{.*}} : (vector<8xi32>, vector<16xi32>, vector<8xf32>, i32) -> vector<8xf32>
   %w32_16 = rocdl.swmmac.f32.16x16x128.fp8.fp8 %v8i32, %v16i32, %v8f32, %index : (vector<8xi32>, vector<16xi32>, vector<8xf32>, i32) -> vector<8xf32>

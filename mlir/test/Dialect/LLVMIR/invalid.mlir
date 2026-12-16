@@ -2661,8 +2661,8 @@ llvm.func @rocdl_asyncmark_unknown_stage() {
 // -----
 
 llvm.func @rocdl_cluster_load_wrong_width(%ptr : !llvm.ptr<1>, %mask : i32) {
-  // expected-error@+1 {{custom op 'rocdl.cluster.load.b32' invalid kind of type specified: expected builtin.integer, but found 'vector<4xi32>'}}
-  %0 = rocdl.cluster.load.b32 %ptr, 0, %mask : !llvm.ptr<1> -> vector<4xi32>
+  // expected-error@+1 {{'rocdl.cluster.load.b32' op result #0 must be 32-bit signless integer, but got 'i64'}}
+  %0 = rocdl.cluster.load.b32 %ptr, 0, %mask : !llvm.ptr<1> -> i64
   llvm.return
 }
 
@@ -2764,9 +2764,17 @@ llvm.func @rocdl_s_setreg_negative(%value : i32) {
 
 // -----
 
-llvm.func @rocdl_s_sendmsg_rtn_out_of_range() {
-  // expected-error@+1 {{'rocdl.s.sendmsg.rtn' op attribute 'msg' failed to satisfy constraint: 32-bit signless integer attribute whose minimum value is 0 whose maximum value is 255}}
-  %0 = rocdl.s.sendmsg.rtn 256 : i32
+llvm.func @rocdl_s_sendmsg_rtn_unknown_message() {
+  // expected-error@+1 {{custom op 'rocdl.s.sendmsg.rtn' expected string or keyword containing one of the following enum values for attribute 'msg' [get_doorbell, get_ddid, get_tma, get_realtime, save_wave, get_tba, get_tba_to_pc, get_se_aid_id, get_cluster_barrier_state, save_wave_has_tdm]}}
+  %0 = rocdl.s.sendmsg.rtn interrupt : i32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_raw_ptr_buffer_atomic_cmpswap_float(%rsrc : !llvm.ptr<8>, %offset : i32, %vdata : f32) {
+  // expected-error@+1 {{'rocdl.raw.ptr.buffer.atomic.cmpswap' op operand #0 must be 32-bit signless integer or 64-bit signless integer, but got 'f32'}}
+  %0 = rocdl.raw.ptr.buffer.atomic.cmpswap %vdata, %vdata, %rsrc, %offset, %offset, 0 : f32
   llvm.return
 }
 
