@@ -4652,12 +4652,12 @@ void Parser::ParseDeclarationSpecifiers(
       HandlePragmaMSPointersToMembers();
       continue;
 
-    case tok::annot_pragma_export:
-      HandlePragmaExport();
-      continue;
-
     case tok::annot_pragma_enum:
       HandlePragmaEnum();
+      continue;
+
+    case tok::annot_pragma_export:
+      HandlePragmaExport();
       continue;
 
 #define TRANSFORM_TYPE_TRAIT_DEF(_, Trait) case tok::kw___##Trait:

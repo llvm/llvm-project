@@ -386,14 +386,14 @@ struct PragmaMaxTokensTotalHandler : public PragmaHandler {
                     Token &FirstToken) override;
 };
 
-struct PragmaExportHandler : public PragmaHandler {
-  explicit PragmaExportHandler() : PragmaHandler("export") {}
+struct PragmaEnumHandler : public PragmaHandler {
+  explicit PragmaEnumHandler() : PragmaHandler("enum") {}
   void HandlePragma(Preprocessor &PP, PragmaIntroducer Introducer,
                     Token &FirstToken) override;
 };
 
-struct PragmaEnumHandler : public PragmaHandler {
-  explicit PragmaEnumHandler() : PragmaHandler("enum") {}
+struct PragmaExportHandler : public PragmaHandler {
+  explicit PragmaExportHandler() : PragmaHandler("export") {}
   void HandlePragma(Preprocessor &PP, PragmaIntroducer Introducer,
                     Token &FirstToken) override;
 };
@@ -563,10 +563,10 @@ void Parser::initializePragmaHandlers() {
   PP.AddPragmaHandler("clang", MaxTokensTotalPragmaHandler.get());
 
   if (getLangOpts().ZOSExt) {
-    ExportHandler = std::make_unique<PragmaExportHandler>();
-    PP.AddPragmaHandler(ExportHandler.get());
     EnumHandler = std::make_unique<PragmaEnumHandler>();
     PP.AddPragmaHandler(EnumHandler.get());
+    ExportHandler = std::make_unique<PragmaExportHandler>();
+    PP.AddPragmaHandler(ExportHandler.get());
   }
 
   if (getTargetInfo().getTriple().isRISCV()) {
@@ -705,10 +705,10 @@ void Parser::resetPragmaHandlers() {
   MaxTokensTotalPragmaHandler.reset();
 
   if (getLangOpts().ZOSExt) {
-    PP.RemovePragmaHandler(ExportHandler.get());
-    ExportHandler.reset();
     PP.RemovePragmaHandler(EnumHandler.get());
     EnumHandler.reset();
+    PP.RemovePragmaHandler(ExportHandler.get());
+    ExportHandler.reset();
   }
 
   if (getTargetInfo().getTriple().isRISCV()) {
@@ -1476,6 +1476,13 @@ void Parser::zOSHandlePragmaHelper(tok::TokenKind PragmaKind) {
     }
   } while (Tok.isNot(tok::eof));
   return;
+}
+
+void Parser::HandlePragmaEnum() {
+  assert(Tok.is(tok::annot_pragma_enum));
+  auto *Info = static_cast<Sema::PragmaEnumInfo *>(Tok.getAnnotationValue());
+  SourceLocation PragmaLoc = ConsumeAnnotationToken();
+  Actions.ActOnPragmaEnum(PragmaLoc, Info->Action, Info->Small);
 }
 
 void Parser::HandlePragmaExport() {
@@ -4214,13 +4221,6 @@ static void zOSPragmaHandlerHelper(Preprocessor &PP, Token &Tok,
   PP.EnterToken(AnnotTok, /*IsReinject*/ false);
 }
 
-/// Handle #pragma export.
-void PragmaExportHandler::HandlePragma(Preprocessor &PP,
-                                       PragmaIntroducer Introducer,
-                                       Token &FirstToken) {
-  zOSPragmaHandlerHelper(PP, FirstToken, tok::annot_pragma_export);
-}
-
 /// #pragma enum(small)
 /// #pragma enum(pop)
 void PragmaEnumHandler::HandlePragma(Preprocessor &PP,
@@ -4295,11 +4295,11 @@ void PragmaEnumHandler::HandlePragma(Preprocessor &PP,
   PP.EnterToken(AnnotTok, /*IsReinject=*/false);
 }
 
-void Parser::HandlePragmaEnum() {
-  assert(Tok.is(tok::annot_pragma_enum));
-  auto *Info = static_cast<Sema::PragmaEnumInfo *>(Tok.getAnnotationValue());
-  SourceLocation PragmaLoc = ConsumeAnnotationToken();
-  Actions.ActOnPragmaEnum(PragmaLoc, Info->Action, Info->Small);
+/// Handle #pragma export.
+void PragmaExportHandler::HandlePragma(Preprocessor &PP,
+                                       PragmaIntroducer Introducer,
+                                       Token &FirstToken) {
+  zOSPragmaHandlerHelper(PP, FirstToken, tok::annot_pragma_export);
 }
 
 // Handle '#pragma clang riscv intrinsic vector'.

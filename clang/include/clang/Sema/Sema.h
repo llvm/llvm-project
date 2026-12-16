@@ -2413,13 +2413,13 @@ public:
 
   llvm::DenseMap<IdentifierInfo *, PendingPragmaInfo> PendingExportedNames;
 
-  /// ActonPragmaExport - called on well-formed '\#pragma export'.
-  void ActOnPragmaExport(IdentifierInfo *IdentId, SourceLocation ExportNameLoc,
-                         Scope *curScope);
-
   /// ActOnPragmaEnum - called on well-formed '\#pragma enum(small|pop)'.
   void ActOnPragmaEnum(SourceLocation PragmaLocation,
                        PragmaMsStackAction Action, bool Value);
+
+  /// ActonPragmaExport - called on well-formed '\#pragma export'.
+  void ActOnPragmaExport(IdentifierInfo *IdentId, SourceLocation ExportNameLoc,
+                         Scope *curScope);
 
   /// Only called on function definitions; if there is a pragma in scope
   /// with the effect of a range-based optnone, consider marking the function

@@ -534,6 +534,8 @@ Retry:
     HandlePragmaAttribute();
     return StmtEmpty();
   case tok::annot_pragma_enum:
+    ProhibitAttributes(CXX11Attrs);
+    ProhibitAttributes(GNUAttrs);
     HandlePragmaEnum();
     return StmtEmpty();
   case tok::annot_pragma_export:
@@ -1092,11 +1094,11 @@ void Parser::ParseCompoundStatementLeadingPragmas() {
     case tok::annot_pragma_dump:
       HandlePragmaDump();
       break;
-    case tok::annot_pragma_export:
-      HandlePragmaExport();
-      break;
     case tok::annot_pragma_enum:
       HandlePragmaEnum();
+      break;
+    case tok::annot_pragma_export:
+      HandlePragmaExport();
       break;
     default:
       checkForPragmas = false;
