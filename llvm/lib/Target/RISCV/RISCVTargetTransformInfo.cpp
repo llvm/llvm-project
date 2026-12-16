@@ -1566,6 +1566,19 @@ RISCVTTIImpl::getStridedMemoryOpCost(const MemIntrinsicCostAttributes &MICA,
   if (!isLegalStridedLoadStore(DataTy, Alignment))
     return BaseT::getMemIntrinsicInstrCost(MICA, CostKind);
 
+  // vsse does not execute its lanes in order, so a strided store whose lanes
+  // may overlap needs an ordered indexed store instead. Only a constant stride
+  // at least as large as the element is known not to overlap.
+  // TODO: Return the cost of the ordered indexed store lowering.
+  if (MICA.getID() == Intrinsic::experimental_vp_strided_store) {
+    const auto *StrideCI = dyn_cast_or_null<ConstantInt>(MICA.getStrideVal());
+    uint64_t EltBytes =
+        DL.getTypeStoreSize(cast<VectorType>(DataTy)->getElementType())
+            .getFixedValue();
+    if (!StrideCI || StrideCI->getValue().abs().ult(EltBytes))
+      return InstructionCost::getInvalid();
+  }
+
   if (CostKind == TTI::TCK_CodeSize)
     return TTI::TCC_Basic;
 
