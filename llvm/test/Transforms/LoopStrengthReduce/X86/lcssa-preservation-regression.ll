@@ -109,7 +109,7 @@ loop1.latch3:                                              ; preds = %loop1.latc
 
 define i64 @regression3() {
 ; CHECK-LABEL: define i64 @regression3() {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[ASHR:%.*]] = ashr i64 0, 1
 ; CHECK-NEXT:    br label %[[LOOP2_HEADER:.*]]
 ; CHECK:       [[FUNCEXITSPLIT:.*]]:
@@ -119,16 +119,9 @@ define i64 @regression3() {
 ; CHECK-NEXT:    [[PHI:%.*]] = phi i64 [ [[ASHR]], %[[LOOP1_LATCH_FUNCEXIT_CRIT_EDGE:.*]] ], [ [[PHI_PH]], %[[FUNCEXITSPLIT]] ]
 ; CHECK-NEXT:    ret i64 [[PHI]]
 ; CHECK:       [[LOOP2_HEADER]]:
-; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i64 [ [[LSR_IV_NEXT:%.*]], %[[LOOP2_LATCH:.*]] ], [ [[ASHR]], %[[ENTRY]] ]
-; CHECK-NEXT:    br i1 false, label %[[LOOP2_LATCH]], label %[[LOOP1_HEADER_PREHEADER:.*]]
-; CHECK:       [[LOOP1_HEADER_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP1_HEADER]]
-; CHECK:       [[LOOP2_LATCH]]:
-; CHECK-NEXT:    [[ICMP:%.*]] = icmp eq i64 [[LSR_IV]], 0
-; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nuw nsw i64 [[LSR_IV]], -1
-; CHECK-NEXT:    br label %[[LOOP2_HEADER]]
 ; CHECK:       [[LOOP1_HEADER]]:
-; CHECK-NEXT:    [[PHI6]] = phi i64 [ 0, %[[LOOP1_LATCH:.*]] ], [ 1, %[[LOOP1_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    [[PHI6]] = phi i64 [ 0, %[[LOOP1_LATCH:.*]] ], [ 1, %[[LOOP2_HEADER]] ]
 ; CHECK-NEXT:    br i1 false, label %[[LOOP1_LATCH]], label %[[FUNCEXITSPLIT]]
 ; CHECK:       [[LOOP1_LATCH]]:
 ; CHECK-NEXT:    br i1 false, label %[[LOOP1_LATCH_FUNCEXIT_CRIT_EDGE]], label %[[LOOP1_HEADER]]
@@ -169,11 +162,9 @@ define i32 @regression4() {
 ; CHECK:       [[WHILE_COND_OUTER]]:
 ; CHECK-NEXT:    br label %[[WHILE_COND:.*]]
 ; CHECK:       [[WHILE_COND]]:
-; CHECK-NEXT:    br i1 false, label %[[WHILE_COND]], label %[[FOR_BODY_PREHEADER:.*]]
-; CHECK:       [[FOR_BODY_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK:       [[FOR_BODY]]:
-; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i32 [ 0, %[[FOR_BODY_PREHEADER]] ], [ [[LSR_IV_NEXT:%.*]], %[[FOR_BODY]] ]
+; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i32 [ 0, %[[WHILE_COND]] ], [ [[LSR_IV_NEXT:%.*]], %[[FOR_BODY]] ]
 ; CHECK-NEXT:    [[ICMP:%.*]] = icmp eq i32 [[LSR_IV]], 0
 ; CHECK-NEXT:    [[LSR_IV_NEXT]] = add i32 [[LSR_IV]], -1
 ; CHECK-NEXT:    br i1 false, label %[[WHILE_COND_OUTER_LOOPEXIT]], label %[[FOR_BODY]]
