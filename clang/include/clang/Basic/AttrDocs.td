@@ -928,6 +928,19 @@ int [[clang::sycl_global]] gv;   // error: the top-level type has an address spa
 int [[clang::sycl_global]] *pgi; // ok; the address space qualifier is on the pointee type.
 ```
 
+An exception to the top-level type restriction is made for declarations of an
+`extern [[clang::sycl_local]]` array variable with unknown bound. Such variable
+declarations are mapped to the dynamically allocated local memory region
+for a kernel launch and are reserved for use by the SYCL implementation.
+Outside of a system header, such declarations are diagnosed with a warning
+which can be disabled with `-Wno-sycl-dynamic-local-memory-decl`. For example:
+
+```c++
+extern unsigned char [[clang::sycl_local]] dyn[];  // warning: refers to dynamic local memory.
+extern unsigned char [[clang::sycl_local]] sla[4]; // error: the array has a known bound.
+unsigned char [[clang::sycl_local]] la[] = {0};    // error: not declared extern.
+```
+
 Conversions between SYCL address space attributed types are permitted as
 follows.
 
@@ -7137,6 +7150,73 @@ declared with this attribute will utilize the standard fixed-length vector
 calling convention variant instead of the default calling convention defined by
 the ABI. This variant aims to pass fixed-length vectors via vector registers,
 if possible, rather than through general-purpose registers.}];
+}
+
+def RISCVInDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_in";
+  let Content = [{
+The ``__riscv_in(S)`` attribute indicates that a function reads from state S.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will read from a matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
+}
+
+def RISCVOutDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_out";
+  let Content = [{
+The ``__riscv_out(S)`` attribute indicates that a function writes to state S.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will write to a matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
+}
+
+def RISCVInOutDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_inout";
+  let Content = [{
+The ``__riscv_inout(S)`` attribute indicates that a function reads from and
+writes to state S.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will read from and write to a matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
+}
+
+def RISCVPreservesDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_preserves";
+  let Content = [{
+The ``__riscv_preserves(S)`` attribute indicates that a function neither reads
+from nor writes to state S.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will not read from or write to a matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
+}
+
+def RISCVNewDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "__riscv_new";
+  let Content = [{
+The ``__riscv_new(S)`` attribute indicates that a function initiates a new state.
+This attribute is usually used in RISC-V matrix extensions to specify that the
+function will initiate a new matrix state passed as arguments.
+This helps compiler checks to prevent common programming errors that could lead
+to undefined behavior, data corruption, or incorrect computation results when
+working with matrix operations.
+  }];
 }
 
 def HexagonHLXVectorStackLimitDocs : Documentation {

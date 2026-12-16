@@ -1016,3 +1016,63 @@ func.func @group_non_uniform_ballot_bit_count_wrong_result_sign(%value: vector<4
   %0 = spirv.GroupNonUniformBallotBitCount <Subgroup> <InclusiveScan> %value : vector<4xi32> -> si32
   return %0: si32
 }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.GroupNonUniformBallotBitExtract
+//===----------------------------------------------------------------------===//
+
+func.func @group_non_uniform_ballot_bit_extract(%value : vector<4xi32>, %index : i32) -> i1 {
+  // CHECK: {{%.*}} = spirv.GroupNonUniformBallotBitExtract <Subgroup> {{%.*}}, {{%.*}} : vector<4xi32>, i32 -> i1
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, i32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_unisgned(%value : vector<4xi32>, %index : ui32) -> i1 {
+  // CHECK: {{%.*}} = spirv.GroupNonUniformBallotBitExtract <Subgroup> {{%.*}}, {{%.*}} : vector<4xi32>, ui32 -> i1
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, ui32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_scope(%value : vector<4xi32>, %index : i32) -> i1 {
+  // expected-error @+1 {{execution_scope must be 'Subgroup'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Workgroup> %value, %index : vector<4xi32>, i32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_value_len(%value : vector<3xi32>, %index : i32) -> i1 {
+  // expected-error @+1 {{operand #0 must be vector of 32-bit integer values of length 4 of ranks 1, but got 'vector<3xi32>'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<3xi32>, i32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_value_type(%value : vector<4xi8>, %index : i32) -> i1 {
+  // expected-error @+1 {{operand #0 must be vector of 32-bit integer values of length 4 of ranks 1, but got 'vector<4xi8>'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi8>, i32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_index_sign(%value : vector<4xi32>, %index : si32) -> i1 {
+  // expected-error @+1 {{operand #1 must be 8/16/32/64-bit signless/unsigned integer, but got 'si32'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, si32 -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @group_non_uniform_ballot_bit_extract_wrong_result_type(%value : vector<4xi32>, %index : i32) -> i32 {
+  // expected-error @+1 {{op result #0 must be bool, but got 'i32'}}
+  %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, i32 -> i32
+  return %0 : i32
+}

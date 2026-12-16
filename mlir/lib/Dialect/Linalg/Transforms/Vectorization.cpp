@@ -2845,15 +2845,17 @@ struct PadOpVectorizationWithTransferWritePattern
     // trimPadding must remove the amount of padding that was added earlier.
     if (!hasSameTensorSize(padOp.getSource(), trimPadding))
       return failure();
+    if (xferOp.hasOutOfBoundsDim() || xferOp.getMask() || xferOp.isMasked())
+      return failure();
 
     // Insert the new TransferWriteOp at position of the old TransferWriteOp.
     rewriter.setInsertionPoint(xferOp);
 
-    SmallVector<bool> inBounds(xferOp.getVectorType().getRank(), false);
-    auto newXferOp = rewriter.replaceOpWithNewOp<vector::TransferWriteOp>(
-        xferOp, padOp.getSource().getType(), xferOp.getVector(),
-        padOp.getSource(), xferOp.getIndices(), xferOp.getPermutationMapAttr(),
-        xferOp.getMask(), rewriter.getBoolArrayAttr(inBounds));
+    Operation *newXferOp = vector::createWriteOrMaskedWrite(
+        rewriter, xferOp.getLoc(), xferOp.getVector(), padOp.getSource(),
+        xferOp.getIndices(),
+        /*useInBoundsInsteadOfMasking=*/false, xferOp.getPermutationMap());
+
     rewriter.replaceOp(trimPadding, newXferOp->getResult(0));
 
     return success();
@@ -3075,9 +3077,25 @@ vectorizeAsInsertSliceOp(RewriterBase &rewriter, tensor::InsertSliceOp sliceOp,
                               rewriter.getContext());
   }
 
-  Operation *write = vector::createWriteOrMaskedWrite(
-      rewriter, loc, read, sliceOp.getDest(), writeIndices,
-      /*useInBoundsInsteadOfMasking=*/false, writeMap);
+  // Mask the write with the sizes of the original slice, so it writes the same
+  // elements as the insert_slice. That also keeps it inside the destination.
+  Operation *write = vector::TransferWriteOp::create(
+      rewriter, loc, read, sliceOp.getDest(), writeIndices, writeMap,
+      SmallVector<bool>(vecType.getRank(), true));
+  SmallVector<OpFoldResult> sliceSizes;
+  bool needsMask = false;
+  for (auto [resultDim, vecDim] :
+       llvm::zip_equal(resultDimsForSourceDims, vecType.getShape())) {
+    OpFoldResult size = sliceOp.getMixedSizes()[resultDim];
+    needsMask |= getConstantIntValue(size) != vecDim;
+    sliceSizes.push_back(size);
+  }
+  if (needsMask) {
+    Value mask = vector::CreateMaskOp::create(
+        rewriter, loc, VectorType::get(vecShape, rewriter.getI1Type()),
+        sliceSizes);
+    write = vector::maskOperation(rewriter, write, mask);
+  }
 
   // 4. Finalize
   newResults.push_back(write->getResult(0));

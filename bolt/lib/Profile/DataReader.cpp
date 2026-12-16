@@ -365,7 +365,7 @@ void DataReader::readProfile(BinaryFunction &BF) {
   if (BF.empty())
     return;
 
-  if (!hasLBR()) {
+  if (usesBasicSamples()) {
     BF.ProfileFlags = BinaryFunction::PF_BASIC;
     readBasicSampleData(BF);
     return;
@@ -420,7 +420,7 @@ void DataReader::matchProfileData(BinaryFunction &BF) {
   // This functionality is available for brstack-mode only
   // TODO: Implement evaluateProfileData() for samples, checking whether
   // sample addresses match instruction addresses in the function
-  if (!hasLBR())
+  if (usesBasicSamples())
     return;
 
   FuncBranchData *FBD = getBranchData(BF);
@@ -1048,10 +1048,15 @@ ErrorOr<BasicSampleInfo> DataReader::parseSampleInfo() {
   return BasicSampleInfo(std::move(Address), Occurrences);
 }
 
-ErrorOr<bool> DataReader::maybeParseNoLBRFlag() {
-  if (!ParsingBuf.consume_front("no_lbr"))
+ErrorOr<bool> DataReader::maybeParseNoBRStackFlag() {
+  if (ParsingBuf.consume_front("no_brstack"))
+    Col += 10;
+  // Keep accepting no_lbr in .fdata headers. This is to be deprecated in the
+  // future, with only no_brstack being supported.
+  else if (ParsingBuf.consume_front("no_lbr"))
+    Col += 6;
+  else
     return false;
-  Col += 6;
 
   if (ParsingBuf.size() > 0 && ParsingBuf[0] == ' ')
     ParsingBuf = ParsingBuf.drop_front(1);
@@ -1064,7 +1069,7 @@ ErrorOr<bool> DataReader::maybeParseNoLBRFlag() {
   }
 
   if (!checkAndConsumeNewLine()) {
-    reportError("malformed no_lbr line");
+    reportError("malformed no_brstack line");
     return make_error_code(llvm::errc::io_error);
   }
   return true;
@@ -1101,7 +1106,7 @@ bool DataReader::hasMemData() {
   return false;
 }
 
-std::error_code DataReader::parseInNoLBRMode() {
+std::error_code DataReader::parseInNoBRStackMode() {
   auto GetOrCreateFuncEntry = [&](StringRef Name) {
     return NamesToBasicSamples.try_emplace(Name, Name).first;
   };
@@ -1157,7 +1162,7 @@ std::error_code DataReader::parseInSymbolsMode() {
     StringRef Name = NameOrErr.get();
     if (Name.empty())
       continue;
-    // Use branch entry data rather since basic samples only apply in no_lbr
+    // Use branch entry data rather since basic samples only apply in no_brstack
     // mode.
     FuncBranchData &FBD = NamesToBranches.try_emplace(Name, Name).first->second;
     FBD.EntryData.emplace_back(Location(0),
@@ -1193,10 +1198,10 @@ std::error_code DataReader::parse() {
     return BATFlagOrErr.getError();
   BATMode = *BATFlagOrErr;
 
-  ErrorOr<bool> FlagOrErr = maybeParseNoLBRFlag();
+  ErrorOr<bool> FlagOrErr = maybeParseNoBRStackFlag();
   if (!FlagOrErr)
     return FlagOrErr.getError();
-  NoLBRMode = *FlagOrErr;
+  NoBRStackMode = *FlagOrErr;
 
   if (!BATMode) {
     ErrorOr<bool> TrailingBATFlagOrErr = maybeParseFlag("boltedcollection");
@@ -1210,8 +1215,8 @@ std::error_code DataReader::parse() {
     return make_error_code(llvm::errc::io_error);
   }
 
-  if (NoLBRMode)
-    return parseInNoLBRMode();
+  if (NoBRStackMode)
+    return parseInNoBRStackMode();
 
   while (hasBranchData()) {
     ErrorOr<BranchInfo> Res = parseBranchInfo();

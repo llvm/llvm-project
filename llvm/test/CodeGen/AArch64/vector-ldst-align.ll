@@ -5248,21 +5248,20 @@ define void @store_v4i32_align2(ptr %ptr, <4 x i32> %val) {
 ; STRICTALIGN-NEXT:    .cfi_def_cfa_offset 16
 ; STRICTALIGN-NEXT:    ldr x8, [sp]
 ; STRICTALIGN-NEXT:    strh w8, [x0]
-; STRICTALIGN-NEXT:    lsr x10, x8, #32
 ; STRICTALIGN-NEXT:    lsr x9, x8, #48
+; STRICTALIGN-NEXT:    lsr x10, x8, #32
 ; STRICTALIGN-NEXT:    ldr x11, [sp, #8]
 ; STRICTALIGN-NEXT:    lsr x8, x8, #16
-; STRICTALIGN-NEXT:    strh w10, [x0, #4]
-; STRICTALIGN-NEXT:    lsr x10, x11, #48
 ; STRICTALIGN-NEXT:    strh w9, [x0, #6]
-; STRICTALIGN-NEXT:    mov x9, x0
-; STRICTALIGN-NEXT:    strh w11, [x9, #8]!
-; STRICTALIGN-NEXT:    lsr x12, x11, #32
-; STRICTALIGN-NEXT:    strh w10, [x9, #6]
-; STRICTALIGN-NEXT:    lsr x10, x11, #16
-; STRICTALIGN-NEXT:    strh w12, [x9, #4]
-; STRICTALIGN-NEXT:    strh w10, [x0, #10]
+; STRICTALIGN-NEXT:    lsr x9, x11, #16
 ; STRICTALIGN-NEXT:    strh w8, [x0, #2]
+; STRICTALIGN-NEXT:    lsr x8, x11, #48
+; STRICTALIGN-NEXT:    strh w10, [x0, #4]
+; STRICTALIGN-NEXT:    strh w9, [x0, #10]
+; STRICTALIGN-NEXT:    lsr x9, x11, #32
+; STRICTALIGN-NEXT:    strh w11, [x0, #8]!
+; STRICTALIGN-NEXT:    strh w8, [x0, #6]
+; STRICTALIGN-NEXT:    strh w9, [x0, #4]
 ; STRICTALIGN-NEXT:    add sp, sp, #16
 ; STRICTALIGN-NEXT:    ret
 ;

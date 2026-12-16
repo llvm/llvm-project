@@ -80,8 +80,7 @@ define i16 @rotr_i16(i16 %a, i16 %c) {
 ; CHECK-SD-LABEL: rotr_i16:
 ; CHECK-SD:       // %bb.0: // %entry
 ; CHECK-SD-NEXT:    bfi w0, w0, #16, #16
-; CHECK-SD-NEXT:    and w8, w1, #0xf
-; CHECK-SD-NEXT:    lsr w0, w0, w8
+; CHECK-SD-NEXT:    ror w0, w0, w1
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: rotr_i16:

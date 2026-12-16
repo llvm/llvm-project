@@ -108,6 +108,21 @@ void populateACCKernelLaunchPatterns(
     SymbolTable &symbolTable, const acc::ACCRuntimeCallConfig &config = {},
     acc::DeviceType clauseDeviceType = acc::DeviceType::None);
 
+/// Configure conversion legality for `acc.alloc` and `acc.free`.
+void configureACCAllocConversionLegality(ConversionTarget &target);
+
+/// Populate patterns that lower `acc.alloc` to `__tgt_acc_alloc` and
+/// `acc.free` to `__tgt_acc_free`. For type-based allocations, the element
+/// size is queried via `accSupport.getTypeSizeAndAlignment` and multiplied by
+/// any count operands; for size-based allocations, the byte count operand is
+/// used directly. The async clause is lowered as the runtime queue, and the
+/// runtime calls are made for the default device type.
+void populateACCAllocPatterns(
+    const LLVMTypeConverter &converter, RewritePatternSet &patterns,
+    acc::OpenACCSupport &accSupport, Region &globalSymbolRegion,
+    SymbolTable &symbolTable,
+    const acc::ACCRuntimeCallConfig &runtimeConfig = {});
+
 /// Populate the patterns that remove OpenACC data clause operations once the
 /// constructs holding them have turned their mappings into runtime calls. A
 /// data entry operation is replaced by the address of the object it named, and
