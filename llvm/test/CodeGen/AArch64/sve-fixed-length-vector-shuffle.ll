@@ -978,4 +978,62 @@ define void @contiguous_shuffle_select_v4i32_streaming(ptr %a, ptr %b, ptr %p) v
   ret void
 }
 
+define void @contiguous_shuffle_select_v8i32_uneven_split(ptr %a, ptr %b, ptr %p) vscale_range(2, 0) #0 {
+; CHECK-LABEL: contiguous_shuffle_select_v8i32_uneven_split:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ptrue p0.s, vl8
+; CHECK-NEXT:    ptrue p1.s, vl5
+; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
+; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
+; CHECK-NEXT:    sel z0.s, p1, z0.s, z1.s
+; CHECK-NEXT:    st1w { z0.s }, p0, [x2]
+; CHECK-NEXT:    ret
+  %op1 = load <8 x i32>, ptr %a
+  %op2 = load <8 x i32>, ptr %b
+  %ret = shufflevector <8 x i32> %op1, <8 x i32> %op2, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 13, i32 14, i32 15>
+  store <8 x i32> %ret, ptr %p
+  ret void
+}
+
+define void @insert_subvector_shuffle_v4i64_index_1(ptr %a, ptr %b, ptr %p) vscale_range(2, 0) #0 {
+; CHECK-LABEL: insert_subvector_shuffle_v4i64_index_1:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    ptrue p1.d, vl2
+; CHECK-NEXT:    ld1d { z0.d }, p0/z, [x0]
+; CHECK-NEXT:    ld1d { z1.d }, p0/z, [x1]
+; CHECK-NEXT:    mov z2.d, z0.d[3]
+; CHECK-NEXT:    mov z3.d, z1.d[2]
+; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0 def $z0
+; CHECK-NEXT:    mov v0.d[1], v1.d[1]
+; CHECK-NEXT:    fmov x8, d2
+; CHECK-NEXT:    mov v3.d[1], x8
+; CHECK-NEXT:    splice z0.d, p1, z0.d, z3.d
+; CHECK-NEXT:    st1d { z0.d }, p0, [x2]
+; CHECK-NEXT:    ret
+  %op1 = load <4 x i64>, ptr %a
+  %op2 = load <4 x i64>, ptr %b
+  %ret = shufflevector <4 x i64> %op1, <4 x i64> %op2, <4 x i32> <i32 0, i32 5, i32 6, i32 3>
+  store <4 x i64> %ret, ptr %p
+  ret void
+}
+
+; Size-changing shuffle
+define void @concat_v2i64_to_v4i64(ptr %a, ptr %b, ptr %p) vscale_range(2, 0) #0 {
+; CHECK-LABEL: concat_v2i64_to_v4i64:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ptrue p0.d, vl2
+; CHECK-NEXT:    ldr q0, [x0]
+; CHECK-NEXT:    ldr q1, [x1]
+; CHECK-NEXT:    splice z0.d, p0, z0.d, z1.d
+; CHECK-NEXT:    ptrue p0.d, vl4
+; CHECK-NEXT:    st1d { z0.d }, p0, [x2]
+; CHECK-NEXT:    ret
+  %op1 = load <2 x i64>, ptr %a
+  %op2 = load <2 x i64>, ptr %b
+  %ret = shufflevector <2 x i64> %op1, <2 x i64> %op2, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  store <4 x i64> %ret, ptr %p
+  ret void
+}
+
 attributes #0 = { "target-features"="+sve" }
