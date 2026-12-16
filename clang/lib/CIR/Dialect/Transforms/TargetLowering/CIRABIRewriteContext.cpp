@@ -79,10 +79,10 @@ cir::PointerType getPtrTyInAddrSpace(mlir::Type pointee, unsigned addrSpace) {
 /// return, of type \p pointee.
 cir::PointerType getIndirectPtrTy(mlir::Type pointee,
                                   const ArgClassification &ac) {
-  assert(
-      (ac.kind == ArgKind::Indirect || ac.kind == ArgKind::IndirectAliased) &&
-      "expected an indirect classification");
-  return getPtrTyInAddrSpace(pointee, ac.indirectAddrSpace);
+  assert((ac.getKind() == ArgKind::Indirect ||
+          ac.getKind() == ArgKind::IndirectAliased) &&
+         "expected an indirect classification");
+  return getPtrTyInAddrSpace(pointee, ac.getIndirectAddrSpace());
 }
 
 /// The struct a union is flattened as: its storage member, then its tail
@@ -126,9 +126,10 @@ cir::StructType getStructFlattenType(cir::StructType structTy) {
 ///      that field.
 cir::RecordType getFlattenedCoercedType(const ArgClassification &ac,
                                         const mlir::DataLayout &dl) {
-  if (ac.kind != ArgKind::Direct || !ac.coercedType || !ac.canFlatten)
+  if (ac.getKind() != ArgKind::Direct || !ac.getCoercedType() ||
+      !ac.getCanFlatten())
     return {};
-  auto recTy = dyn_cast<cir::RecordType>(ac.coercedType);
+  auto recTy = dyn_cast<cir::RecordType>(ac.getCoercedType());
   if (auto unionTy = dyn_cast_if_present<cir::UnionType>(recTy))
     recTy = getUnionFlattenType(unionTy, dl);
   else if (auto structTy = dyn_cast_if_present<cir::StructType>(recTy))
@@ -142,9 +143,10 @@ cir::RecordType getFlattenedCoercedType(const ArgClassification &ac,
 /// argument is a transparent union, passed as its first member, which
 /// \p ac.coercedType holds.
 bool isRecordExtend(const ArgClassification &ac, mlir::Type origTy) {
-  if (ac.kind != ArgKind::Extend || !mlir::isa<cir::RecordType>(origTy))
+  if (ac.getKind() != ArgKind::Extend || !mlir::isa<cir::RecordType>(origTy))
     return false;
-  assert(ac.coercedType && "an Extend of a record names its first member type");
+  assert(ac.getCoercedType() &&
+         "an Extend of a record names its first member type");
   return true;
 }
 
@@ -162,7 +164,7 @@ mlir::LogicalResult buildNewArgTypes(
   newArgTypes.reserve(oldArgTypes.size());
   for (auto [idx, ac] : llvm::enumerate(fc.argInfos)) {
     mlir::Type origTy = oldArgTypes[idx];
-    switch (ac.kind) {
+    switch (ac.getKind()) {
     case ArgKind::Direct:
       // Direct with canFlatten and a struct coerced type: push one wire type
       // per field of the coerced struct rather than the struct itself.
@@ -172,7 +174,8 @@ mlir::LogicalResult buildNewArgTypes(
         // Direct with a coerced type: the lowered signature uses the coerced
         // type; the body still expects origTy and insertArgCoercion recovers it
         // from a coercion slot.  Direct without coercion is a pass-through.
-        newArgTypes.push_back(ac.coercedType ? ac.coercedType : origTy);
+        newArgTypes.push_back(ac.getCoercedType() ? ac.getCoercedType()
+                                                  : origTy);
       }
       break;
     case ArgKind::Ignore:
@@ -195,7 +198,7 @@ mlir::LogicalResult buildNewArgTypes(
       // register-width type the value gets extended to in registers) and does
       // not change the CIR signature.  A transparent union is passed as the
       // type of its first member, which coercedType holds.
-      newArgTypes.push_back(isRecordExtend(ac, origTy) ? ac.coercedType
+      newArgTypes.push_back(isRecordExtend(ac, origTy) ? ac.getCoercedType()
                                                        : origTy);
       break;
     case ArgKind::Indirect:
@@ -215,11 +218,11 @@ mlir::Type
 computeNewReturnType(mlir::Type origRetTy, const ArgClassification &retInfo,
                      mlir::MLIRContext *ctx,
                      function_ref<mlir::InFlightDiagnostic()> emitError) {
-  switch (retInfo.kind) {
+  switch (retInfo.getKind()) {
   case ArgKind::Direct:
     // Direct return with a coerced type uses the coerced type on the wire;
     // the rewriter inserts a coercion before each cir.return.
-    return retInfo.coercedType ? retInfo.coercedType : origRetTy;
+    return retInfo.getCoercedType() ? retInfo.getCoercedType() : origRetTy;
   case ArgKind::Ignore:
     return cir::VoidType::get(ctx);
   case ArgKind::Expand:
@@ -277,10 +280,12 @@ static bool isCoercionWiderThanMemory(mlir::Type origTy, mlir::Type coercedTy,
 /// llvm.alignstack.
 static bool needsArgAttrUpdate(const FunctionClassification &fc) {
   return llvm::any_of(fc.argInfos, [](const ArgClassification &ac) {
-    return ac.kind == ArgKind::Ignore || ac.kind == ArgKind::Extend ||
-           ac.kind == ArgKind::Indirect ||
-           ac.kind == ArgKind::IndirectAliased || ac.kind == ArgKind::Expand ||
-           (ac.kind == ArgKind::Direct && (ac.coercedType || ac.directAlign));
+    return ac.getKind() == ArgKind::Ignore || ac.getKind() == ArgKind::Extend ||
+           ac.getKind() == ArgKind::Indirect ||
+           ac.getKind() == ArgKind::IndirectAliased ||
+           ac.getKind() == ArgKind::Expand ||
+           (ac.getKind() == ArgKind::Direct &&
+            (ac.getCoercedType() || ac.getDirectAlign()));
   });
 }
 
@@ -304,48 +309,49 @@ mlir::ArrayAttr updateArgAttrs(mlir::MLIRContext *ctx, mlir::ModuleOp module,
   SmallVector<mlir::Attribute> newArgAttrs;
   newArgAttrs.reserve(fc.argInfos.size());
   for (auto [oldIdx, ac] : llvm::enumerate(fc.argInfos)) {
-    if (ac.kind == ArgKind::Ignore)
+    if (ac.getKind() == ArgKind::Ignore)
       continue;
     mlir::DictionaryAttr existing = builder.getDictionaryAttr({});
     if (existingArgAttrs && oldIdx < existingArgAttrs.size())
       existing = mlir::cast<mlir::DictionaryAttr>(existingArgAttrs[oldIdx]);
-    if (ac.kind == ArgKind::Direct && ac.coercedType &&
-        isCoercionWiderThanMemory(origArgTypes[oldIdx], ac.coercedType, dl)) {
+    if (ac.getKind() == ArgKind::Direct && ac.getCoercedType() &&
+        isCoercionWiderThanMemory(origArgTypes[oldIdx], ac.getCoercedType(),
+                                  dl)) {
       mlir::NamedAttrList attrs(existing);
       attrs.erase(mlir::LLVM::LLVMDialect::getNoUndefAttrName());
       existing = attrs.getDictionary(ctx);
     }
-    if (ac.kind == ArgKind::Direct && ac.directAlign) {
+    if (ac.getKind() == ArgKind::Direct && ac.getDirectAlign()) {
       mlir::NamedAttrList attrs(existing);
       attrs.set(mlir::LLVM::LLVMDialect::getStackAlignmentAttrName(),
-                builder.getI64IntegerAttr(ac.directAlign->value()));
+                builder.getI64IntegerAttr(ac.getDirectAlign()->value()));
       existing = attrs.getDictionary(ctx);
     }
     if (cir::RecordType flatTy = getFlattenedCoercedType(ac, dl)) {
       // Direct + canFlatten: as in classic CodeGen, each flattened field
       // carries the attributes of the argument it came from.
       newArgAttrs.append(flatTy.getNumElements(), existing);
-    } else if (ac.kind == ArgKind::Expand) {
+    } else if (ac.getKind() == ArgKind::Expand) {
       // An expanded record has no attributes classic CodeGen would copy to its
       // fields, so each field gets an empty dict.
       auto recTy = cast<cir::StructType>(origArgTypes[oldIdx]);
       newArgAttrs.append(recTy.getNumElements(), builder.getDictionaryAttr({}));
-    } else if (ac.kind == ArgKind::Extend) {
+    } else if (ac.getKind() == ArgKind::Extend) {
       // An extended value has no undefined bits.  This covers a transparent
       // union passed as its extended first member, which CIRGen does not
       // mark noundef because it is a record.
-      StringRef attrName = ac.signExtend
+      StringRef attrName = ac.isSignExtend()
                                ? mlir::LLVM::LLVMDialect::getSExtAttrName()
                                : mlir::LLVM::LLVMDialect::getZExtAttrName();
       mlir::NamedAttrList attrs(existing);
       // Conservative argument extends apply only at the call-site.
-      if (isCallSite || !ac.conservative)
+      if (isCallSite || !ac.isConservative())
         attrs.set(attrName, builder.getUnitAttr());
       if (enableNoundefAttrs)
         attrs.set(mlir::LLVM::LLVMDialect::getNoUndefAttrName(),
                   builder.getUnitAttr());
       newArgAttrs.push_back(attrs.getDictionary(ctx));
-    } else if (ac.kind == ArgKind::Indirect) {
+    } else if (ac.getKind() == ArgKind::Indirect) {
       // Indirect lowering hands the callee a pointer.  llvm.align and
       // llvm.noundef describe that pointer, not the bytes it points to, and
       // llvm.nofpclass, which describes the value, does not apply to a
@@ -357,11 +363,11 @@ mlir::ArrayAttr updateArgAttrs(mlir::MLIRContext *ctx, mlir::ModuleOp module,
       mlir::NamedAttrList attrs(existing);
       attrs.erase(mlir::LLVM::LLVMDialect::getNoFPClassAttrName());
       attrs.set(mlir::LLVM::LLVMDialect::getAlignAttrName(),
-                builder.getI64IntegerAttr(ac.indirectAlign.value()));
+                builder.getI64IntegerAttr(ac.getIndirectAlign().value()));
       if (enableNoundefAttrs)
         attrs.set(mlir::LLVM::LLVMDialect::getNoUndefAttrName(),
                   builder.getUnitAttr());
-      if (ac.byVal) {
+      if (ac.isByVal()) {
         // llvm.byval(T) records the pre-rewrite arg type because the opaque
         // LLVM pointer cannot carry it.  Classic adds llvm.noalias under
         // -fpass-by-value-is-noalias, which CIR does not plumb through.
@@ -389,13 +395,13 @@ mlir::ArrayAttr updateArgAttrs(mlir::MLIRContext *ctx, mlir::ModuleOp module,
                       dl.getTypeAllocSize(pointeeTy).getFixedValue()));
       }
       newArgAttrs.push_back(attrs.getDictionary(ctx));
-    } else if (ac.kind == ArgKind::IndirectAliased) {
+    } else if (ac.getKind() == ArgKind::IndirectAliased) {
       // llvm.byref(T) records the pre-rewrite arg type, as llvm.byval does.
       // llvm.nofpclass describes the value and does not apply to a pointer.
       mlir::NamedAttrList attrs(existing);
       attrs.erase(mlir::LLVM::LLVMDialect::getNoFPClassAttrName());
       attrs.set(mlir::LLVM::LLVMDialect::getAlignAttrName(),
-                builder.getI64IntegerAttr(ac.indirectAlign.value()));
+                builder.getI64IntegerAttr(ac.getIndirectAlign().value()));
       if (enableNoundefAttrs)
         attrs.set(mlir::LLVM::LLVMDialect::getNoUndefAttrName(),
                   builder.getUnitAttr());
@@ -421,17 +427,17 @@ mlir::ArrayAttr updateResAttrs(mlir::MLIRContext *ctx,
                                mlir::Type origRetTy,
                                const mlir::DataLayout &dl) {
   bool needsNoUndefDrop =
-      retInfo.kind == ArgKind::Direct && retInfo.coercedType &&
-      isCoercionWiderThanMemory(origRetTy, retInfo.coercedType, dl);
-  if (retInfo.kind != ArgKind::Extend && !needsNoUndefDrop)
+      retInfo.getKind() == ArgKind::Direct && retInfo.getCoercedType() &&
+      isCoercionWiderThanMemory(origRetTy, retInfo.getCoercedType(), dl);
+  if (retInfo.getKind() != ArgKind::Extend && !needsNoUndefDrop)
     return existingResAttrs;
 
   mlir::NamedAttrList attrs;
   if (existingResAttrs && !existingResAttrs.empty())
     attrs.append(
         mlir::cast<mlir::DictionaryAttr>(existingResAttrs[0]).getValue());
-  if (retInfo.kind == ArgKind::Extend)
-    attrs.set(retInfo.signExtend ? "llvm.signext" : "llvm.zeroext",
+  if (retInfo.getKind() == ArgKind::Extend)
+    attrs.set(retInfo.isSignExtend() ? "llvm.signext" : "llvm.zeroext",
               mlir::UnitAttr::get(ctx));
   if (needsNoUndefDrop)
     attrs.erase(mlir::LLVM::LLVMDialect::getNoUndefAttrName());
@@ -1274,7 +1280,7 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
     assert(blockArgIdx < entry.getNumArguments() &&
            "classification count must not exceed entry block arguments");
 
-    if (ac.kind == ArgKind::Expand) {
+    if (ac.getKind() == ArgKind::Expand) {
       // The block arg at blockArgIdx currently has the original struct type.
       // Replace it with N scalar args (one per field) and store each field
       // directly into the parameter's own alloca.
@@ -1365,7 +1371,7 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
 
       // setInsertionPointToStart: see comment in the Expand arm above.
       builder.setInsertionPointToStart(&entry);
-      assert(!ac.directOffset &&
+      assert(!ac.getDirectOffset() &&
              "the coerced struct starts at slot offset 0 here, so a flattened "
              "coercion cannot honor a direct offset");
       SmallPtrSet<Operation *, 8> flattenOps;
@@ -1414,10 +1420,10 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
       continue;
     }
 
-    if ((ac.kind == ArgKind::Direct && ac.coercedType) ||
+    if ((ac.getKind() == ArgKind::Direct && ac.getCoercedType()) ||
         isRecordExtend(ac, blockArg.getType())) {
       mlir::Type oldArgTy = blockArg.getType();
-      mlir::Type newArgTy = ac.coercedType;
+      mlir::Type newArgTy = ac.getCoercedType();
       if (oldArgTy == newArgTy) {
         ++blockArgIdx;
         continue;
@@ -1430,10 +1436,10 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
       SmallPtrSet<mlir::Operation *, 4> coercionOps;
       if (failed(emitCoercionAndReplaceUses(builder, funcOp.getLoc(), oldArgTy,
                                             blockArg, blockArg, &entry, dl,
-                                            coercionOps, ac.directOffset)))
+                                            coercionOps, ac.getDirectOffset())))
         return mlir::failure();
-    } else if (ac.kind == ArgKind::Indirect ||
-               ac.kind == ArgKind::IndirectAliased) {
+    } else if (ac.getKind() == ArgKind::Indirect ||
+               ac.getKind() == ArgKind::IndirectAliased) {
       // byval and non-byval both lower to a pointer to T in the classified
       // address space, and which it is shows up only in the attrs
       // updateArgAttrs applies.  Body lowering differs: the body addresses a
@@ -1441,10 +1447,10 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
       // slot has to be filled from the incoming pointer, while a non-byval
       // parameter's slot is replaced by the pointer so the body works on the
       // caller's storage in place.  A byref parameter takes the byval path.
-      bool byRef = ac.kind == ArgKind::IndirectAliased;
+      bool byRef = ac.getKind() == ArgKind::IndirectAliased;
       cir::PointerType ptrTy = getIndirectPtrTy(blockArg.getType(), ac);
 
-      if (!byRef && !ac.byVal) {
+      if (!byRef && !ac.isByVal()) {
         // Without byval, drop the spill store and let the slot's uses read the
         // incoming pointer, so the body operates on the caller's storage in
         // place.  A byte-copy would be wrong for non-trivially-copyable
@@ -1506,7 +1512,7 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
           builder.setInsertionPoint(spillPos);
           auto copy = cir::CopyOp::create(
               builder, funcOp.getLoc(), destAddr, blockArg, destAlign,
-              builder.getI64IntegerAttr(ac.indirectAlign.value()));
+              builder.getI64IntegerAttr(ac.getIndirectAlign().value()));
           copy.setIsVolatile(spillIsVolatile);
           copy.setSkipTailPadding(
               shouldSkipTailPadding(destAddr, ptrTy.getPointee()));
@@ -1515,8 +1521,8 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
           if (mlir::isa<cir::RecordType>(ptrTy.getPointee())) {
             SmallPtrSet<mlir::Operation *, 1> noExceptions;
             if (failed(rewireRecordUses(builder, funcOp.getLoc(), blockArg,
-                                        blockArg, ac.indirectAlign.value(), dl,
-                                        noExceptions)))
+                                        blockArg, ac.getIndirectAlign().value(),
+                                        dl, noExceptions)))
               return mlir::failure();
           } else {
             auto loadOp =
@@ -1749,7 +1755,7 @@ rewriteIndirectReturnCall(cir::CallOp call, const FunctionClassification &fc,
   mlir::MLIRContext *ctx = call->getContext();
   cir::PointerType ptrTy = getIndirectPtrTy(origRetTy, fc.returnInfo);
   builder.setInsertionPoint(call);
-  uint64_t sretAlign = fc.returnInfo.indirectAlign.value();
+  uint64_t sretAlign = fc.returnInfo.getIndirectAlign().value();
 
   // CIRGen emits `cir.store %callResult, %dest` when the call's result is
   // bound to a local (e.g. `T s = make();`).  Allocating a fresh sret slot
@@ -1924,7 +1930,7 @@ static mlir::LogicalResult prepareOneNonByvalParameter(
     auto synthesized = cir::AllocaOp::create(
         builder, funcOp.getLoc(), paramPtrTy,
         builder.getStringAttr("nonbyval.param"),
-        builder.getI64IntegerAttr(ac.indirectAlign.value()));
+        builder.getI64IntegerAttr(ac.getIndirectAlign().value()));
     spill =
         cir::StoreOp::create(builder, funcOp.getLoc(), blockArg, synthesized);
   }
@@ -1955,7 +1961,7 @@ static mlir::LogicalResult prepareOneNonByvalParameter(
   // CIRGen picked the slot's alignment for a local copy of the record, but the
   // slot is about to stand in for the parameter, and a call forwarding it may
   // only promise what the incoming pointer does.
-  slot.setAlignment(ac.indirectAlign.value());
+  slot.setAlignment(ac.getIndirectAlign().value());
 
   if (callArgs.empty())
     return mlir::success();
@@ -1982,7 +1988,7 @@ static mlir::LogicalResult prepareOneNonByvalParameter(
   mlir::OpBuilder builder(spill);
   builder.setInsertionPointAfter(spill);
   auto reload = cir::LoadOp::create(builder, spill.getLoc(), slot);
-  reload.setAlignment(ac.indirectAlign.value());
+  reload.setAlignment(ac.getIndirectAlign().value());
   for (mlir::OpOperand *callArg : callArgs)
     callArg->set(reload.getResult());
   return mlir::success();
@@ -2004,7 +2010,7 @@ mlir::LogicalResult CIRABIRewriteContext::prepareNonByvalParameters(
   // classification therefore still maps to the entry block argument at its own
   // index.
   for (auto [idx, ac] : llvm::enumerate(fc.argInfos)) {
-    if (ac.kind != ArgKind::Indirect || ac.byVal)
+    if (ac.getKind() != ArgKind::Indirect || ac.isByVal())
       continue;
     assert(idx < entry.getNumArguments() &&
            "classification count must not exceed entry block arguments");
@@ -2066,7 +2072,7 @@ mlir::LogicalResult CIRABIRewriteContext::rewriteFunctionDefinition(
   // therefore maps to a block argument shifted by one in the body handling
   // below.
   bool hasSRet =
-      fc.returnInfo.kind == ArgKind::Indirect && !oldResultTypes.empty();
+      fc.returnInfo.getKind() == ArgKind::Indirect && !oldResultTypes.empty();
   cir::PointerType sretPtrTy;
   if (hasSRet) {
     sretPtrTy = getIndirectPtrTy(origRetTy, fc.returnInfo);
@@ -2097,11 +2103,12 @@ mlir::LogicalResult CIRABIRewriteContext::rewriteFunctionDefinition(
       // Direct return with coerced type: insert a coercion at every
       // cir.return so the returned value matches the (coerced) return
       // type in the new function signature set below.
-      if (fc.returnInfo.kind == ArgKind::Direct && fc.returnInfo.coercedType &&
-          !oldResultTypes.empty() && fc.returnInfo.coercedType != origRetTy &&
+      if (fc.returnInfo.getKind() == ArgKind::Direct &&
+          fc.returnInfo.getCoercedType() && !oldResultTypes.empty() &&
+          fc.returnInfo.getCoercedType() != origRetTy &&
           failed(insertReturnCoercion(
-              funcOp, origRetTy, fc.returnInfo.coercedType, builder, dl,
-              cirDataLayout, fc.returnInfo.directOffset)))
+              funcOp, origRetTy, fc.returnInfo.getCoercedType(), builder, dl,
+              cirDataLayout, fc.returnInfo.getDirectOffset())))
         return mlir::failure();
 
       mlir::Block &entry = body.front();
@@ -2117,7 +2124,7 @@ mlir::LogicalResult CIRABIRewriteContext::rewriteFunctionDefinition(
       for (auto [i, ac] : llvm::enumerate(fc.argInfos)) {
         if (blockArgIdx >= entry.getNumArguments())
           break;
-        if (ac.kind == ArgKind::Ignore) {
+        if (ac.getKind() == ArgKind::Ignore) {
           mlir::BlockArgument arg = entry.getArgument(blockArgIdx);
           if (!arg.use_empty()) {
             builder.setInsertionPointToStart(&entry);
@@ -2130,7 +2137,7 @@ mlir::LogicalResult CIRABIRewriteContext::rewriteFunctionDefinition(
         }
         if (cir::RecordType flatTy = getFlattenedCoercedType(ac, dl))
           blockArgIdx += flatTy.getNumElements();
-        else if (ac.kind == ArgKind::Expand)
+        else if (ac.getKind() == ArgKind::Expand)
           blockArgIdx += cast<cir::StructType>(oldArgTypes[i]).getNumElements();
         else
           ++blockArgIdx;
@@ -2143,7 +2150,7 @@ mlir::LogicalResult CIRABIRewriteContext::rewriteFunctionDefinition(
     // newRetTy = void for Ignore above, and that the function type is
     // updated below to match.  Asserting this keeps the dependency
     // explicit.
-    if (fc.returnInfo.kind == ArgKind::Ignore && !oldResultTypes.empty()) {
+    if (fc.returnInfo.getKind() == ArgKind::Ignore && !oldResultTypes.empty()) {
       assert(mlir::isa<cir::VoidType>(newRetTy) &&
              "Ignore-return path requires the new return type to be void");
       SmallVector<cir::ReturnOp> returns;
@@ -2173,7 +2180,7 @@ mlir::LogicalResult CIRABIRewriteContext::rewriteFunctionDefinition(
       // dicts shift to slots 1..N.  noalias is valid only on the callee's
       // parameter, so it is added only for definitions.
       SmallVector<mlir::NamedAttribute> sretAttrs = buildSretSlotAttrs(
-          builder, origRetTy, fc.returnInfo.indirectAlign.value(),
+          builder, origRetTy, fc.returnInfo.getIndirectAlign().value(),
           /*withNoalias=*/funcOp.isDefinition());
       SmallVector<mlir::Attribute> withSret;
       withSret.push_back(mlir::DictionaryAttr::get(ctx, sretAttrs));
@@ -2186,8 +2193,8 @@ mlir::LogicalResult CIRABIRewriteContext::rewriteFunctionDefinition(
 
   if (mlir::isa<cir::VoidType>(newRetTy)) {
     funcOp->removeAttr("res_attrs");
-  } else if (fc.returnInfo.kind == ArgKind::Extend ||
-             fc.returnInfo.kind == ArgKind::Direct) {
+  } else if (fc.returnInfo.getKind() == ArgKind::Extend ||
+             fc.returnInfo.getKind() == ArgKind::Direct) {
     auto existing = funcOp->getAttrOfType<mlir::ArrayAttr>("res_attrs");
     if (mlir::ArrayAttr updated =
             updateResAttrs(ctx, existing, fc.returnInfo, origRetTy, dl))
@@ -2278,7 +2285,7 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
     auto freeze = arg.getDefiningOp<cir::FreezeOp>();
     if (freeze && !freeze->hasOneUse())
       freeze = {};
-    if (ac.kind == ArgKind::Ignore) {
+    if (ac.getKind() == ArgKind::Ignore) {
       if (freeze)
         deadFreezes.push_back(freeze);
       continue;
@@ -2286,8 +2293,8 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
 
     // Refreeze after the ABI rewrite, as classic CodeGen does, so padding is
     // frozen too. Indirect freezes only the pointer, so keep non-load freezes.
-    if (freeze && ((ac.kind != ArgKind::Indirect &&
-                    ac.kind != ArgKind::IndirectAliased) ||
+    if (freeze && ((ac.getKind() != ArgKind::Indirect &&
+                    ac.getKind() != ArgKind::IndirectAliased) ||
                    freeze.getInput().getDefiningOp<cir::LoadOp>())) {
       arg = freeze.getInput();
       deadFreezes.push_back(freeze);
@@ -2302,7 +2309,7 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
       // from its source alloca when possible).
       if (arg.getType() != flatTy) {
         SmallPtrSet<mlir::Operation *, 4> coercionOps;
-        assert(!ac.directOffset &&
+        assert(!ac.getDirectOffset() &&
                "the coerced struct starts at slot offset 0 here, so a "
                "flattened coercion cannot honor a direct offset");
         if (failed(rejectAtomicRecordLoad(call, arg)))
@@ -2350,33 +2357,34 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
         emitStructFieldArgs(builder, call.getLoc(), arg, flatTy, newArgs,
                             deadRecordLoads);
       }
-    } else if (ac.kind == ArgKind::Expand) {
+    } else if (ac.getKind() == ArgKind::Expand) {
       // Decompose the struct value into its constituent scalar fields and
       // pass each as a separate argument.
       auto recTy = cast<cir::StructType>(arg.getType());
       emitStructFieldArgs(builder, call.getLoc(), arg, recTy, newArgs,
                           deadRecordLoads);
-    } else if ((ac.kind == ArgKind::Direct && ac.coercedType &&
-                arg.getType() != ac.coercedType) ||
+    } else if ((ac.getKind() == ArgKind::Direct && ac.getCoercedType() &&
+                arg.getType() != ac.getCoercedType()) ||
                isRecordExtend(ac, arg.getType())) {
       if (failed(rejectAtomicRecordLoad(call, arg)))
         return mlir::failure();
       if (cir::LoadOp recLoad = maybeGetCopyableRecordLoad(arg)) {
         newArgs.push_back(emitCoercedRecordLoad(
-            builder, call.getLoc(), recLoad, ac.coercedType, slotBlock, dl,
-            cirDataLayout, ac.directOffset));
+            builder, call.getLoc(), recLoad, ac.getCoercedType(), slotBlock, dl,
+            cirDataLayout, ac.getDirectOffset()));
         deadRecordLoads.push_back(recLoad);
       } else {
-        newArgs.push_back(emitCoercion(builder, call.getLoc(), ac.coercedType,
-                                       arg, slotBlock, dl, ac.directOffset));
+        newArgs.push_back(emitCoercion(builder, call.getLoc(),
+                                       ac.getCoercedType(), arg, slotBlock, dl,
+                                       ac.getDirectOffset()));
       }
-    } else if (ac.kind == ArgKind::Indirect ||
-               ac.kind == ArgKind::IndirectAliased) {
-      uint64_t minAlign = ac.indirectAlign.value();
+    } else if (ac.getKind() == ArgKind::Indirect ||
+               ac.getKind() == ArgKind::IndirectAliased) {
+      uint64_t minAlign = ac.getIndirectAlign().value();
       // The callee copies a byref object at entry, so the caller treats it
       // like byval.
-      bool byRef = ac.kind == ArgKind::IndirectAliased;
-      bool byCopy = byRef || ac.byVal;
+      bool byRef = ac.getKind() == ArgKind::IndirectAliased;
+      bool byCopy = byRef || ac.isByVal();
       bool fromCallerStorage =
           !byCopy && passesCallerStorage(module, arg.getType());
       cir::PointerType ptrTy = getIndirectPtrTy(arg.getType(), ac);
@@ -2445,7 +2453,7 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
         builder.setInsertionPoint(srcLoad);
 
       llvm::StringRef slotName =
-          byRef ? "byref" : (ac.byVal ? "byval" : "indirect.tmp");
+          byRef ? "byref" : (ac.isByVal() ? "byval" : "indirect.tmp");
       auto slot =
           cir::AllocaOp::create(builder, call.getLoc(), ptrTy,
                                 builder.getStringAttr(slotName), slotAlign);
@@ -2482,7 +2490,7 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
   // extend / ignore return handling further down (the value is returned
   // through a prepended pointer slot, not as a result), so dispatch to a
   // dedicated helper for it; everything below handles the by-value returns.
-  if (fc.returnInfo.kind == ArgKind::Indirect && hasResult) {
+  if (fc.returnInfo.getKind() == ArgKind::Indirect && hasResult) {
     if (failed(rewriteIndirectReturnCall(call, fc, newArgs, numEllipsisArgs,
                                          origRetTy, origCallArgTypes, builder,
                                          dl, enableNoundefAttrs)))
@@ -2493,13 +2501,14 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
   }
 
   mlir::Type callRetTy = origRetTy;
-  if (fc.returnInfo.kind == ArgKind::Ignore && hasResult)
+  if (fc.returnInfo.getKind() == ArgKind::Ignore && hasResult)
     callRetTy = cir::VoidType::get(ctx);
-  bool returnNeedsCoercion =
-      hasResult && fc.returnInfo.kind == ArgKind::Direct &&
-      fc.returnInfo.coercedType && fc.returnInfo.coercedType != origRetTy;
+  bool returnNeedsCoercion = hasResult &&
+                             fc.returnInfo.getKind() == ArgKind::Direct &&
+                             fc.returnInfo.getCoercedType() &&
+                             fc.returnInfo.getCoercedType() != origRetTy;
   if (returnNeedsCoercion)
-    callRetTy = fc.returnInfo.coercedType;
+    callRetTy = fc.returnInfo.getCoercedType();
 
   builder.setInsertionPoint(call);
   prependIndirectCallee(call, newArgs, callRetTy, numEllipsisArgs, builder);
@@ -2516,7 +2525,7 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
     if (failed(emitCoercionAndReplaceUses(builder, call.getLoc(), origRetTy,
                                           newCall.getResult(), call.getResult(),
                                           slotBlock, dl, coercionOps,
-                                          fc.returnInfo.directOffset)))
+                                          fc.returnInfo.getDirectOffset())))
       return mlir::failure();
   }
 
@@ -2529,8 +2538,8 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
   }
   // Add llvm.signext / llvm.zeroext to an Extend return, and drop llvm.noundef
   // from a coerced Direct return that passes undefined bits.
-  if (fc.returnInfo.kind == ArgKind::Extend ||
-      (hasResult && fc.returnInfo.kind == ArgKind::Direct)) {
+  if (fc.returnInfo.getKind() == ArgKind::Extend ||
+      (hasResult && fc.returnInfo.getKind() == ArgKind::Direct)) {
     auto existing = call->getAttrOfType<mlir::ArrayAttr>("res_attrs");
     if (mlir::ArrayAttr updated =
             updateResAttrs(ctx, existing, fc.returnInfo, origRetTy, dl))
@@ -2539,7 +2548,7 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
     newCall->removeAttr("res_attrs");
   }
 
-  if (hasResult && fc.returnInfo.kind == ArgKind::Ignore) {
+  if (hasResult && fc.returnInfo.getKind() == ArgKind::Ignore) {
     // The new call returns void, but the original call's result may still
     // have uses.  Substitute a poison constant of the original type so
     // those uses remain well-formed without pretending we have a real
@@ -2646,14 +2655,14 @@ private:
 mlir::LogicalResult X86_64ABIRewriteContext::classifyRegisterPair(
     cir::VAArgOp op, const ArgClassification &ac,
     std::array<bool, 2> &pairIsSse, bool &isRegPair) {
-  auto pairTy = mlir::dyn_cast<cir::RecordType>(ac.coercedType);
+  auto pairTy = mlir::dyn_cast<cir::RecordType>(ac.getCoercedType());
   if (!pairTy)
     return mlir::success();
 
   if (pairTy.getNumElements() != 2)
     return reportVAArgNYI(op, "a register coercion that is not two eightbytes");
 
-  assert(!ac.directOffset &&
+  assert(!ac.getDirectOffset() &&
          "a pair already spans both eightbytes, so it cannot also start "
          "partway into the value");
   for (auto [i, memberTy] : llvm::enumerate(pairTy.getMembers()))
@@ -2728,7 +2737,7 @@ void reassembleRegisterPair(CIRBaseBuilderTy &b, mlir::Location loc,
                             const RegisterCursor &cursor,
                             const std::array<bool, 2> &pairIsSse,
                             mlir::Value regSaveArea, mlir::Value regPairTemp) {
-  auto pairTy = mlir::cast<cir::RecordType>(ac.coercedType);
+  auto pairTy = mlir::cast<cir::RecordType>(ac.getCoercedType());
   // Both halves of an all-SSE pair sit in 16-byte slots, which classic
   // CodeGen tells the load about.  It leaves a mixed pair to the element's
   // own alignment, so match that rather than claiming the slot there.
@@ -2770,8 +2779,9 @@ uint64_t registerSlotSize(unsigned neededInt, unsigned neededSse) {
 bool needsTempCopy(const VAArgFetch &f, unsigned neededInt,
                    unsigned neededSse) {
   uint64_t tySize = f.dl.getTypeSize(f.resultTy).getFixedValue();
-  if (f.ac.coercedType &&
-      (f.ac.directOffset || registerSlotSize(neededInt, neededSse) < tySize))
+  if (f.ac.getCoercedType() &&
+      (f.ac.getDirectOffset() ||
+       registerSlotSize(neededInt, neededSse) < tySize))
     return true;
   // A slot is only as aligned as its class, 8 for a GP register and 16 for an
   // SSE one, so a fetch the ABI places more strictly is copied through a temp.
@@ -2788,21 +2798,22 @@ mlir::Value copyRegisterToTemp(CIRBaseBuilderTy &b, mlir::Location loc,
   cir::IntType byteTy = b.getUIntNTy(8);
   uint64_t tySize = f.dl.getTypeSize(f.resultTy).getFixedValue();
 
-  if (f.ac.coercedType &&
-      (f.ac.directOffset || registerSlotSize(neededInt, neededSse) < tySize)) {
+  if (f.ac.getCoercedType() &&
+      (f.ac.getDirectOffset() ||
+       registerSlotSize(neededInt, neededSse) < tySize)) {
     // The registers carry less than the whole result, either because the
     // eightbytes below directOffset hold no field or because the result is
     // wider than the registers carrying it.  Copy only what they carry, so
     // that reading the temp cannot run on into the neighboring slot.
     mlir::Value val = b.createAlignedLoad(
-        loc, b.createPtrBitcast(regAddr, f.ac.coercedType), 8);
+        loc, b.createPtrBitcast(regAddr, f.ac.getCoercedType()), 8);
     mlir::Value dst = temp;
-    if (f.ac.directOffset) {
+    if (f.ac.getDirectOffset()) {
       mlir::Value tempByte = b.createPtrBitcast(temp, byteTy);
-      mlir::Value offset = b.getSignedInt(loc, f.ac.directOffset, 32);
+      mlir::Value offset = b.getSignedInt(loc, f.ac.getDirectOffset(), 32);
       dst = b.createPtrStride(loc, tempByte, offset);
     }
-    b.createStore(loc, val, b.createPtrBitcast(dst, f.ac.coercedType));
+    b.createStore(loc, val, b.createPtrBitcast(dst, f.ac.getCoercedType()));
     return b.createPtrBitcast(temp, byteTy);
   }
 
@@ -2895,7 +2906,7 @@ CIRABIRewriteContext::rewriteVAArg(mlir::Operation *vaArgOp,
   // An ignored type travels in no register and no stack slot, so the fetch
   // reads nothing and must leave the cursor unchanged.  The value holds no
   // bytes, so poison stands in for it.
-  if (ac.kind == ArgKind::Ignore) {
+  if (ac.getKind() == ArgKind::Ignore) {
     builder.setInsertionPoint(op);
     op.getResult().replaceAllUsesWith(
         createIgnoredValue(builder, op.getLoc(), op.getType()));
@@ -2907,11 +2918,12 @@ CIRABIRewriteContext::rewriteVAArg(mlir::Operation *vaArgOp,
 
 mlir::LogicalResult AMDGPUABIRewriteContext::expandVAArg(
     cir::VAArgOp op, const ArgClassification &ac, mlir::OpBuilder &opBuilder) {
-  assert(ac.kind == ArgKind::Direct && !ac.coercedType && ac.directAlign &&
+  assert(ac.getKind() == ArgKind::Direct && !ac.getCoercedType() &&
+         ac.getDirectAlign() &&
          "AMDGPU reads every variadic argument in place from its slots");
   CIRBaseBuilderTy builder(opBuilder);
   builder.setInsertionPoint(op);
-  uint64_t slotSize = ac.directAlign->value();
+  uint64_t slotSize = ac.getDirectAlign()->value();
   mlir::Value addr = buildSlotAddrAndAdvance(
       builder, op.getLoc(), op.getArgList(), op.getType(), slotSize, dl);
   return replaceVAArgResult(builder, op, addr, slotSize, dl);
@@ -2924,23 +2936,23 @@ mlir::LogicalResult X86_64ABIRewriteContext::expandVAArg(
   mlir::Type resultTy = op.getType();
   mlir::Value valist = op.getArgList();
 
-  if (ac.kind == ArgKind::Indirect && !ac.byVal)
+  if (ac.getKind() == ArgKind::Indirect && !ac.isByVal())
     return reportVAArgNYI(op, "a non-trivially-copyable type");
-  if (ac.kind == ArgKind::IndirectAliased)
+  if (ac.getKind() == ArgKind::IndirectAliased)
     return reportVAArgNYI(op, "a type passed byref");
 
   // neededInt counts 8-byte integer slots and neededSse counts 16-byte vector
   // slots.  Zero of both means the type travels in memory and is read
   // straight from the overflow area.
-  unsigned neededInt = ac.neededIntRegs;
-  unsigned neededSse = ac.neededSseRegs;
+  unsigned neededInt = ac.getNeededIntRegs();
+  unsigned neededSse = ac.getNeededSseRegs();
 
   // Which coerced-pair element (0 = low eightbyte, 1 = high) is SSE rather
   // than INTEGER class.  Only meaningful when isRegPair is set.
   std::array<bool, 2> pairIsSse = {false, false};
   bool isRegPair = false;
-  if (ac.kind == ArgKind::Direct && neededInt + neededSse == 2 &&
-      ac.coercedType) {
+  if (ac.getKind() == ArgKind::Direct && neededInt + neededSse == 2 &&
+      ac.getCoercedType()) {
     if (classifyRegisterPair(op, ac, pairIsSse, isRegPair).failed())
       return mlir::failure();
   }
@@ -2982,10 +2994,10 @@ mlir::LogicalResult X86_64ABIRewriteContext::expandVAArg(
       // it has to meet that type's alignment, and read back as the result, so
       // it has to meet the result's alignment too.
       regPairTemp = builder.createAlloca(
-          loc, builder.getPointerTo(ac.coercedType), "vaarg.reg",
-          clang::CharUnits::fromQuantity(
-              std::max(cirDataLayout.getTypeLanguageAlignment(ac.coercedType),
-                       argumentAreaAlign(resultTy, module))));
+          loc, builder.getPointerTo(ac.getCoercedType()), "vaarg.reg",
+          clang::CharUnits::fromQuantity(std::max(
+              cirDataLayout.getTypeLanguageAlignment(ac.getCoercedType()),
+              argumentAreaAlign(resultTy, module))));
     }
 
     mlir::Value regTemp;

@@ -3625,7 +3625,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // ICF runs after processSectionCommands() so that we know the output sections.
   if (ctx.arg.icf != ICFLevel::None) {
     findKeepUniqueSections<ELFT>(ctx, args);
-    doIcf<ELFT>(ctx);
+    doIcf(ctx);
   }
 
   // Read the callgraph now that we know what was gced or icfed

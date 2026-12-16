@@ -1074,10 +1074,8 @@ uint64_t InputSectionBase::getRelocTargetVA(Ctx &ctx, const Relocation &r,
 // treatment such as GOT or PLT (because at runtime no one refers them).
 // So, we handle relocations for non-alloc sections directly in this
 // function as a performance optimization.
-template <class ELFT, class RelTy>
-void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf,
-                                    Relocs<RelTy> rels) {
-  const unsigned bits = sizeof(typename ELFT::uint) * 8;
+template <unsigned bits>
+void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf) {
   const TargetInfo &target = *ctx.target;
   const auto emachine = ctx.arg.emachine;
   const bool isDebug = isDebugSection(*this);
@@ -1098,13 +1096,16 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf,
     }
 
   const InputFile *f = this->file;
+  const bool implicit = implicitAddends;
+  SmallVector<Rela, 0> storage;
+  ArrayRef<Rela> rels = relas(storage);
   for (auto it = rels.begin(), end = rels.end(); it != end; ++it) {
-    const RelTy &rel = *it;
+    const Rela &rel = *it;
     const RelType type = rel.getType(ctx.arg.isMips64EL);
     const uint64_t offset = rel.r_offset;
     uint8_t *bufLoc = buf + offset;
-    int64_t addend = getAddend<ELFT>(rel);
-    if (!RelTy::HasAddend)
+    int64_t addend = rel.r_addend;
+    if (implicit)
       addend += target.getImplicitAddend(bufLoc, type);
 
     Symbol &sym = f->getRelocTargetSym(rel);
@@ -1122,7 +1123,7 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf,
           val = *tombstone;
         } else {
           val = sym.getVA(ctx, addend) -
-                (f->getRelocTargetSym(*it).getVA(ctx) + getAddend<ELFT>(*it));
+                (f->getRelocTargetSym(*it).getVA(ctx) + it->r_addend);
         }
         if (overwriteULEB128(bufLoc, val) >= 0x80)
           Err(ctx) << getLocation(offset) << ": ULEB128 value " << val
@@ -1180,7 +1181,7 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf,
     // explicit addend, such as RELA, remain unchanged and we can stop here.
     // While content relocated by relocation types with an implicit addend, such
     // as REL, needs the implicit addend updated.
-    if (ctx.arg.relocatable && (RelTy::HasAddend || sym.type != STT_SECTION))
+    if (ctx.arg.relocatable && (!implicit || sym.type != STT_SECTION))
       continue;
 
     // R_ABS/R_DTPREL and some other relocations can be used from non-SHF_ALLOC
@@ -1238,7 +1239,10 @@ void InputSection::relocate(Ctx &ctx, uint8_t *buf, uint8_t *bufEnd) {
   auto *sec = cast<InputSection>(this);
   // For a relocatable link, also call relocateNonAlloc() to rewrite applicable
   // locations with tombstone values.
-  invokeOnRelocs(*sec, sec->relocateNonAlloc<ELFT>, ctx, buf);
+  if (ctx.arg.is64)
+    sec->relocateNonAlloc<64>(ctx, buf);
+  else
+    sec->relocateNonAlloc<32>(ctx, buf);
 }
 
 // For each function-defining prologue, find any calls to __morestack,
@@ -1393,13 +1397,7 @@ EhInputSection::EhInputSection(ObjFile<ELFT> &f, const ELF64LE::Shdr &header,
 // In rare cases (.eh_frame pieces are reordered by a linker script), the
 // relocations may be unordered.
 template <class ELFT> void EhInputSection::split() {
-  const RelsOrRelas<ELFT> elfRels = relsOrRelas<ELFT>();
-  if (elfRels.areRelocsCrel())
-    preprocessRelocs<ELFT>(elfRels.crels);
-  else if (elfRels.areRelocsRel())
-    preprocessRelocs<ELFT>(elfRels.rels);
-  else
-    preprocessRelocs<ELFT>(elfRels.relas);
+  preprocessRelocs();
 
   // The loop below expects the relocations to be sorted by offset.
   auto cmp = [](const Relocation &a, const Relocation &b) {
@@ -1457,19 +1455,20 @@ template <class ELFT> void EhInputSection::split() {
                    << getObjMsg(d.data() - content().data());
 }
 
-template <class ELFT, class RelTy>
-void EhInputSection::preprocessRelocs(Relocs<RelTy> elfRels) {
+void EhInputSection::preprocessRelocs() {
   Ctx &ctx = file->ctx;
+  SmallVector<Rela, 0> storage;
+  ArrayRef<Rela> elfRels = relas(storage);
   rels.reserve(elfRels.size());
-  for (auto rel : elfRels) {
+  for (const Rela &rel : elfRels) {
     uint64_t offset = rel.r_offset;
     Symbol &sym = file->getSymbol(rel.getSymbol(ctx.arg.isMips64EL));
     RelType type = rel.getType(ctx.arg.isMips64EL);
     RelExpr expr = ctx.target->getRelExpr(type, sym, content().data() + offset);
     int64_t addend =
-        RelTy::HasAddend
-            ? getAddend<ELFT>(rel)
-            : ctx.target->getImplicitAddend(content().data() + offset, type);
+        implicitAddends
+            ? ctx.target->getImplicitAddend(content().data() + offset, type)
+            : rel.r_addend;
     rels.push_back({expr, type, offset, addend, &sym});
   }
 }

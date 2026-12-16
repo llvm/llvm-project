@@ -328,9 +328,6 @@ std::vector<ObjFile *> BitcodeCompiler::compile() {
                                 /*archiveName=*/"", /*lazy=*/false,
                                 /*forceHidden=*/false, /*compatArch=*/true,
                                 /*builtFromBitcode=*/true));
-    // Load and parse before the next LTO object so SymbolTable::addDefined()
-    // catches late bitcode loads.
-    loadInputs();
   }
 
   return ret;

@@ -58362,16 +58362,32 @@ static SDValue combineBITREVERSE(SDNode *N, SelectionDAG &DAG,
 
 static SDValue combineCTPOP(SDNode *N, SelectionDAG &DAG,
                             const X86Subtarget &Subtarget) {
-  // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
-  // iff every element is referenced.
   SDValue N0 = N->getOperand(0);
   if (N0.getOpcode() == X86ISD::MOVMSK && N0.hasOneUse()) {
     SDValue Src = N0.getOperand(0);
+    // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
+    // iff every element is referenced.
     if (SDValue NewSrc = peekThroughCompletePermute(Src, DAG)) {
       SDLoc DL(N);
       NewSrc = DAG.getBitcast(Src.getValueType(), NewSrc);
       NewSrc = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, NewSrc);
       return DAG.getNode(ISD::CTPOP, DL, MVT::i32, NewSrc);
+    }
+    // CTPOP(MOVMSK(TRUNCATE8(X))) -> SRL(CTPOP(MOVMSK(TRUNCATE16(X)),1)
+    if (Subtarget.hasInt256() && Src.getOpcode() == ISD::TRUNCATE &&
+        Src.getValueType() == MVT::v16i8 && Src.hasOneUse()) {
+      SDValue TruncSrc = Src.getOperand(0);
+      unsigned TruncSrcBits = TruncSrc.getScalarValueSizeInBits();
+      if (TruncSrcBits >= 16 &&
+          DAG.ComputeNumSignBits(TruncSrc) == TruncSrcBits) {
+        SDLoc DL(N);
+        SDValue Result = DAG.getSExtOrTrunc(TruncSrc, DL, MVT::v16i16);
+        Result = DAG.getBitcast(MVT::v32i8, Result);
+        Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
+        Result = DAG.getNode(ISD::CTPOP, DL, MVT::i32, Result);
+        return DAG.getNode(ISD::SRL, DL, MVT::i32, Result,
+                           DAG.getConstant(1, DL, MVT::i32));
+      }
     }
   }
   return SDValue();
