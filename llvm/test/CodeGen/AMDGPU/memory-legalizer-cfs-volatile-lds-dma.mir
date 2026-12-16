@@ -19,7 +19,7 @@ body: |
     ; CHECK: liveins: $sgpr0_sgpr1, $vgpr0
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: S_WAIT_XCNT_soft 0
-    ; CHECK-NEXT: GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr0_sgpr1, $vgpr0, 0, 24, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt :: (volatile "amdgpu-cfs0" load (s32) from %ir.in, addrspace 1), ("amdgpu-cfs0" store (s32) into @lds, addrspace 3)
+    ; CHECK-NEXT: GLOBAL_LOAD_ASYNC_TO_LDS_B32_SADDR $vgpr0, $sgpr0_sgpr1, $vgpr0, 0, 152, implicit-def dead $asynccnt, implicit $exec, implicit $asynccnt :: (volatile "amdgpu-cfs0" load (s32) from %ir.in, addrspace 1), ("amdgpu-cfs0" store (s32) into @lds, addrspace 3)
     ; CHECK-NEXT: S_WAIT_SAMPLECNT_soft 0
     ; CHECK-NEXT: S_WAIT_LOADCNT_soft 0
     ; CHECK-NEXT: S_ENDPGM 0
