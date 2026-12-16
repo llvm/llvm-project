@@ -34,8 +34,6 @@ module fold_erfc_scaled_real16
       20.0_16, 64.0_16, 1000.0_16, &
       -1.7_16, -13.75_16, 0.0_16]
 
-  real(16), parameter, dimension(n) :: res_const_fold = erfc_scaled(x(:))
-
   ! exp(x*x)*erfc(x), mpmath, 50 dps, rounded to binary128.
   real(16), parameter :: ref_erfc_scaled(n) = [ &
       0.89645697996912664193188374864404227_16, &

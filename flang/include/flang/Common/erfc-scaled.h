@@ -205,7 +205,7 @@ template <typename T, typename ops> inline T ErfcScaledQuad(T x) {
   }
 
   if (x < kNegativeThreshold) {
-    return common::numeric_limits<T>::infinity();
+    return static_cast<T>(common::numeric_limits<double>::infinity());
   }
 
   // erfcx(-a) = 2*exp(a*a) - erfcx(a) for a >= 0.
