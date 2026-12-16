@@ -33,9 +33,9 @@
 @switch.table.color_name = private unnamed_addr constant [3 x ptr] [ptr @.str, ptr @.str.1, ptr @.str.2], align 8
 
 ;.
-; x86_64-apple-darwin: @a0 = private constant i32 0
-; x86_64-apple-darwin: @a1 = private constant i32 1
-; x86_64-apple-darwin: @a2 = private constant i32 2
+; x86_64-apple-darwin: @a0 = private unnamed_addr constant i32 0
+; x86_64-apple-darwin: @a1 = private unnamed_addr constant i32 1
+; x86_64-apple-darwin: @a2 = private unnamed_addr constant i32 2
 ; x86_64-apple-darwin: @load_relative_1.table.rel = private unnamed_addr constant [3 x i32] [i32 trunc (i64 sub (i64 ptrtoint (ptr @a0 to i64), i64 ptrtoint (ptr @load_relative_1.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @a1 to i64), i64 ptrtoint (ptr @load_relative_1.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @a2 to i64), i64 ptrtoint (ptr @load_relative_1.table.rel to i64)) to i32)], align 4
 ; x86_64-apple-darwin: @x0 = internal unnamed_addr constant i64 0
 ; x86_64-apple-darwin: @x1 = internal unnamed_addr constant i64 1
@@ -46,13 +46,13 @@
 ; x86_64-apple-darwin: @y2 = internal constant ptr @x1
 ; x86_64-apple-darwin: @y3 = internal constant ptr @x0
 ; x86_64-apple-darwin: @load_relative_2.table.rel = private unnamed_addr constant [4 x i32] [i32 trunc (i64 sub (i64 ptrtoint (ptr @y3 to i64), i64 ptrtoint (ptr @load_relative_2.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @y2 to i64), i64 ptrtoint (ptr @load_relative_2.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @y1 to i64), i64 ptrtoint (ptr @load_relative_2.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @y0 to i64), i64 ptrtoint (ptr @load_relative_2.table.rel to i64)) to i32)], align 4
-; x86_64-apple-darwin: @b0 = private constant [8 x i8] c"00000000"
-; x86_64-apple-darwin: @b1 = private constant [8 x i8] c"11111111"
-; x86_64-apple-darwin: @b2 = private constant [8 x i8] c"22222222"
+; x86_64-apple-darwin: @b0 = private unnamed_addr constant [8 x i8] c"00000000"
+; x86_64-apple-darwin: @b1 = private unnamed_addr constant [8 x i8] c"11111111"
+; x86_64-apple-darwin: @b2 = private unnamed_addr constant [8 x i8] c"22222222"
 ; x86_64-apple-darwin: @load_relative_3.table.rel = private unnamed_addr constant [3 x i32] [i32 trunc (i64 sub (i64 ptrtoint (ptr getelementptr inbounds (i8, ptr @b0, i64 8) to i64), i64 ptrtoint (ptr @load_relative_3.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr getelementptr inbounds (i8, ptr @b1, i64 8) to i64), i64 ptrtoint (ptr @load_relative_3.table.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr getelementptr inbounds (i8, ptr @b2, i64 8) to i64), i64 ptrtoint (ptr @load_relative_3.table.rel to i64)) to i32)], align 4
-; x86_64-apple-darwin: @.str = private constant [4 x i8] c"red\00", align 1
-; x86_64-apple-darwin: @.str.1 = private constant [6 x i8] c"green\00", align 1
-; x86_64-apple-darwin: @.str.2 = private constant [5 x i8] c"blue\00", align 1
+; x86_64-apple-darwin: @.str = private unnamed_addr constant [4 x i8] c"red\00", align 1
+; x86_64-apple-darwin: @.str.1 = private unnamed_addr constant [6 x i8] c"green\00", align 1
+; x86_64-apple-darwin: @.str.2 = private unnamed_addr constant [5 x i8] c"blue\00", align 1
 ; x86_64-apple-darwin: @switch.table.color_name.rel = private unnamed_addr constant [3 x i32] [i32 trunc (i64 sub (i64 ptrtoint (ptr @.str to i64), i64 ptrtoint (ptr @switch.table.color_name.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @.str.1 to i64), i64 ptrtoint (ptr @switch.table.color_name.rel to i64)) to i32), i32 trunc (i64 sub (i64 ptrtoint (ptr @.str.2 to i64), i64 ptrtoint (ptr @switch.table.color_name.rel to i64)) to i32)], align 4
 ;.
 ; x86_64: @a0 = private unnamed_addr constant i32 0
