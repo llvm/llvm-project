@@ -14803,20 +14803,27 @@ bool TargetLowering::expandMultipleResultFPLibCall(
       Results.push_back(Call);
       continue;
     }
+    // Reload the result with the alignment of the memory the call wrote to.
+    // For a folded store this is the store's alignment, which can be lower
+    // than the vector type
+    StoreSDNode *ST = ResultStores[ResNo];
     MachinePointerInfo PtrInfo;
-    SDValue LoadResult = DAG.getLoad(Node->getValueType(ResNo), DL, CallChain,
-                                     ResultPtr, PtrInfo);
-    SDValue OutChain = LoadResult.getValue(1);
-
-    if (StoreSDNode *ST = ResultStores[ResNo]) {
-      // Replace store with the library call.
-      DAG.ReplaceAllUsesOfValueWith(SDValue(ST, 0), OutChain);
+    Align Alignment;
+    if (ST) {
       PtrInfo = ST->getPointerInfo();
+      Alignment = ST->getAlign();
     } else {
-      PtrInfo = MachinePointerInfo::getFixedStack(
-          DAG.getMachineFunction(),
-          cast<FrameIndexSDNode>(ResultPtr)->getIndex());
+      MachineFunction &MF = DAG.getMachineFunction();
+      int FI = cast<FrameIndexSDNode>(ResultPtr)->getIndex();
+      PtrInfo = MachinePointerInfo::getFixedStack(MF, FI);
+      Alignment = MF.getFrameInfo().getObjectAlign(FI);
     }
+    SDValue LoadResult = DAG.getLoad(Node->getValueType(ResNo), DL, CallChain,
+                                     ResultPtr, PtrInfo, Alignment);
+
+    // Replace the folded store with the library call.
+    if (ST)
+      DAG.ReplaceAllUsesOfValueWith(SDValue(ST, 0), LoadResult.getValue(1));
 
     Results.push_back(LoadResult);
   }
