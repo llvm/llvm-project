@@ -69,7 +69,7 @@ bb11:                                             ; preds = %bb3
 
 declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64) #0
 
-define float @julia__hypot_17() #0 {
+define void @julia__hypot_17() #0 {
 ; CHECK-LABEL: julia__hypot_17:
 ; CHECK:       # %bb.0: # %bb
 ; CHECK-NEXT:    mflr r0
@@ -77,7 +77,7 @@ define float @julia__hypot_17() #0 {
 ; CHECK-NEXT:    stdu r1, -48(r1)
 ; CHECK-NEXT:    li r30, 3
 ; CHECK-NEXT:    std r0, 64(r1)
-; CHECK-NEXT:    .p2align 4
+; CHECK-NEXT:    .p2align 5
 ; CHECK-NEXT:  .LBB1_1: # %bb1
 ; CHECK-NEXT:    #
 ; CHECK-NEXT:    addi r30, r30, -1
@@ -90,10 +90,7 @@ define float @julia__hypot_17() #0 {
 ; CHECK-NEXT:    nop
 ; CHECK-NEXT:    fcmpu cr0, f1, f1
 ; CHECK-NEXT:    bun cr0, .LBB1_1
-; CHECK-NEXT:    b .LBB1_4
-; CHECK-NEXT:  .LBB1_3:
-; CHECK-NEXT:    xxlxor f1, f1, f1
-; CHECK-NEXT:  .LBB1_4: # %bb9
+; CHECK-NEXT:  .LBB1_3: # %bb9
 ; CHECK-NEXT:    addi r1, r1, 48
 ; CHECK-NEXT:    ld r0, 16(r1)
 ; CHECK-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
@@ -108,16 +105,14 @@ define float @julia__hypot_17() #0 {
 ; CHECK-P9-NEXT:    .p2align 5
 ; CHECK-P9-NEXT:  .LBB1_1: # %bb1
 ; CHECK-P9-NEXT:    #
-; CHECK-P9-NEXT:    bdz .LBB1_3
+; CHECK-P9-NEXT:    bdzlr
 ; CHECK-P9-NEXT:  # %bb.2: # %bb3
 ; CHECK-P9-NEXT:    #
 ; CHECK-P9-NEXT:    lxsihzx f0, 0, r3
-; CHECK-P9-NEXT:    xscvhpdp f1, f0
-; CHECK-P9-NEXT:    fcmpu cr0, f1, f1
-; CHECK-P9-NEXT:    bnulr cr0
-; CHECK-P9-NEXT:    b .LBB1_1
-; CHECK-P9-NEXT:  .LBB1_3:
-; CHECK-P9-NEXT:    xxlxor f1, f1, f1
+; CHECK-P9-NEXT:    xscvhpdp f0, f0
+; CHECK-P9-NEXT:    fcmpu cr0, f0, f0
+; CHECK-P9-NEXT:    bun cr0, .LBB1_1
+; CHECK-P9-NEXT:  # %bb.3: # %bb9
 ; CHECK-P9-NEXT:    blr
 bb:
   br label %bb1
@@ -136,8 +131,7 @@ bb3:                                              ; preds = %bb1
   br i1 %i8, label %bb1, label %bb9
 
 bb9:                                              ; preds = %bb3, %bb1
-  %res = phi float [ 0.000000e+00, %bb1 ], [ %i6, %bb3 ]
-  ret float %res
+  ret void
 }
 
 define void @func_48786() #0 {

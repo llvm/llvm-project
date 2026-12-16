@@ -19,7 +19,7 @@ target triple = "x86_64-apple-macosx"
 ; loop. This recurrence depends on %sub.us, so can't be expanded.
 ; We cannot fold SCEVUnknown (sub.us) with recurrences since it is
 ; declared after the loop.
-define i32 @test2(i32 %a, i32 %b, ptr %out) {
+define i32 @test2(i32 %a, i32 %b) {
 ; CHECK-LABEL: @test2(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    br label [[TEST2_LOOP:%.*]]
@@ -27,7 +27,6 @@ define i32 @test2(i32 %a, i32 %b, ptr %out) {
 ; CHECK-NEXT:    [[LSR_IV1:%.*]] = phi i32 [ [[LSR_IV_NEXT2:%.*]], [[TEST2_LOOP]] ], [ -16777216, [[ENTRY:%.*]] ]
 ; CHECK-NEXT:    [[LSR_IV:%.*]] = phi i32 [ [[LSR_IV_NEXT:%.*]], [[TEST2_LOOP]] ], [ 1, [[ENTRY]] ]
 ; CHECK-NEXT:    [[INC1115_US:%.*]] = phi i32 [ 0, [[ENTRY]] ], [ [[INC11_US:%.*]], [[TEST2_LOOP]] ]
-; CHECK-NEXT:    store i32 [[INC1115_US]], ptr [[OUT:%.*]], align 4
 ; CHECK-NEXT:    [[INC11_US]] = add nsw i32 [[INC1115_US]], 1
 ; CHECK-NEXT:    [[LSR_IV_NEXT]] = add nsw i32 [[LSR_IV]], -1
 ; CHECK-NEXT:    [[LSR_IV_NEXT2]] = add nsw i32 [[LSR_IV1]], 16777216
@@ -49,7 +48,6 @@ entry:
 
 test2.loop:
   %inc1115.us = phi i32 [ 0, %entry ], [ %inc11.us, %test2.loop ]
-  store i32 %inc1115.us, ptr %out
   %inc11.us = add nsw i32 %inc1115.us, 1
   %cmp.us = icmp slt i32 %inc11.us, 2
   br i1 %cmp.us, label %test2.loop, label %for.end

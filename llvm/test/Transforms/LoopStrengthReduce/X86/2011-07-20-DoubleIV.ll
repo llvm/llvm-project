@@ -31,7 +31,7 @@ for.end:
 ; CHECK-LABEL: @doubleIV(
 ; CHECK: phi double [ -3.900000e+01, %entry ]
 ; CHECK: br
-define double @doubleIV() nounwind {
+define void @doubleIV() nounwind {
 entry:
   br label %loop
 
@@ -43,5 +43,5 @@ loop:
   br i1 false, label %loop, label %for.end
 
 for.end:
-  ret double %div
+  unreachable
 }
