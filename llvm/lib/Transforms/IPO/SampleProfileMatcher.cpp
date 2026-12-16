@@ -801,6 +801,19 @@ void SampleProfileMatcher::findFunctionsWithoutProfile() {
     if (Reader.contains(CanonFName))
       continue;
 
+    // getFlattenedSamplesFor(F) honors sample-profile-suffix-elision-policy,
+    // which can differ from getCanonicalFnName(F.getName()). If that alternate
+    // name exists in the NameTable, materialize deferred declaration profiles
+    // before concluding F has no flattened profile.
+    if (Reader.hasDeferredDeclarations()) {
+      StringRef AttrCanon = FunctionSamples::getCanonicalFnName(F);
+      if (AttrCanon != CanonFName && Reader.contains(AttrCanon)) {
+        flushDeferredDeclarations();
+        if (getFlattenedSamplesFor(F))
+          continue;
+      }
+    }
+
     LLVM_DEBUG(dbgs() << "Function " << CanonFName
                       << " is not in profile or profile symbol list.\n");
     FunctionsWithoutProfile[FunctionId(CanonFName)] = &F;
@@ -1678,6 +1691,9 @@ void SampleProfileMatcher::matchFunctionsWithoutProfileByBasename() {
   if (CandidateByBaseName.empty())
     return;
 
+  if (Reader.hasDeferredDeclarations())
+    flushDeferredDeclarations();
+
   // Load candidate profiles on demand, match, and flatten.
   DenseSet<StringRef> ToLoad;
   for (auto &[BaseName, ProfId] : CandidateByBaseName)
@@ -1868,6 +1884,17 @@ void SampleProfileMatcher::UpdateWithSalvagedProfiles() {
   Reader.setFuncNameToProfNameMap(*FuncNameToProfNameMap);
 }
 
+void SampleProfileMatcher::flushDeferredDeclarations() {
+  if (!Reader.hasDeferredDeclarations())
+    return;
+  if (FlushDeferredProfiles)
+    FlushDeferredProfiles();
+  else
+    (void)Reader.loadDeferredDeclarations();
+  ProfileConverter::flattenProfile(Reader.getProfiles(), FlattenedProfiles,
+                                   FunctionSamples::ProfileIsCS);
+}
+
 void SampleProfileMatcher::runOnModule() {
   ProfileConverter::flattenProfile(Reader.getProfiles(), FlattenedProfiles,
                                    FunctionSamples::ProfileIsCS);
@@ -1881,15 +1908,40 @@ void SampleProfileMatcher::runOnModule() {
     matchFunctionsWithoutProfileByBasename();
   }
 
+  // If declaration profiles are still deferred, no defined function has a
+  // top-level profile and no basename candidate was found. Declaration profiles
+  // can only affect output via call-graph matching from a defined function
+  // appearing as an inlinee (hence in NameTable) that has an IR anchor in
+  // FunctionsWithoutProfile.
+  if (Reader.hasDeferredDeclarations() && SalvageStaleProfile &&
+      SalvageUnusedProfile && !FunctionsWithoutProfile.empty()) {
+    for (Function &F : M) {
+      if (skipProfileForFunction(F))
+        continue;
+      if (!Reader.contains(FunctionSamples::getCanonicalFnName(F)))
+        continue;
+      AnchorMap IRAnchors;
+      findIRAnchors(F, IRAnchors);
+      if (llvm::any_of(IRAnchors, [&](const auto &IR) {
+            return FunctionsWithoutProfile.count(IR.second) != 0;
+          })) {
+        flushDeferredDeclarations();
+        break;
+      }
+    }
+  }
+
   // Process the matching in top-down order so that the caller matching result
   // can be used to the callee matching.
-  std::vector<Function *> TopDownFunctionList;
-  TopDownFunctionList.reserve(M.size());
-  buildTopDownFuncOrder(CG, TopDownFunctionList);
-  for (auto *F : TopDownFunctionList) {
-    if (skipProfileForFunction(*F))
-      continue;
-    runOnFunction(*F);
+  if (!FlattenedProfiles.empty() || !FuncToProfileNameMap.empty()) {
+    std::vector<Function *> TopDownFunctionList;
+    TopDownFunctionList.reserve(M.size());
+    buildTopDownFuncOrder(CG, TopDownFunctionList);
+    for (auto *F : TopDownFunctionList) {
+      if (skipProfileForFunction(*F))
+        continue;
+      runOnFunction(*F);
+    }
   }
 
   if (SalvageUnusedProfile)

@@ -1668,6 +1668,25 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles(
   return sampleprof_error::success;
 }
 
+std::error_code
+SampleProfileReaderExtBinaryBase::loadDeferredDeclarations() {
+  if (!HasDeferredDeclarations)
+    return sampleprof_error::success;
+  HasDeferredDeclarations = false;
+  // Preserve the cached DefFuncs-only RemapperScan entry for MIRProfileLoader.
+  HasDoneIncrementalRead = true;
+  Data = ProfileSecRange.Start;
+  End = ProfileSecRange.End;
+  std::error_code EC = readFuncProfiles(DeferredDeclFuncs, Profiles);
+  DeferredDeclFuncs.clear();
+  End = Data;
+  if (EC)
+    return EC;
+  if (Remapper)
+    Remapper->applyRemapping(Ctx);
+  return sampleprof_error::success;
+}
+
 std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles() {
   // Collect functions used by current module if the Reader has been
   // given a module.
@@ -1675,6 +1694,119 @@ std::error_code SampleProfileReaderExtBinaryBase::readFuncProfiles() {
   // which will query FunctionSamples::HasUniqSuffix, so it has to be
   // called after FunctionSamples::HasUniqSuffix is set, i.e. after
   // NameTable section is read.
+  if (CanDeferDeclarations && M && !ProfileIsCS && !useMD5() &&
+      !(FuncOffsetTable && FuncOffsetTable->isEytzinger() &&
+        useFuncOffsetList())) {
+    DenseSet<StringRef> DefFuncs;
+    DenseSet<StringRef> DeclFuncs;
+    for (auto &F : *M) {
+      StringRef Name = FunctionSamples::getCanonicalFnName(F);
+      if (F.isDeclaration())
+        DeclFuncs.insert(Name);
+      else
+        DefFuncs.insert(Name);
+    }
+    // Remove any name that is also defined in M so DeclFuncs is strictly
+    // declaration-only.
+    for (StringRef Name : DefFuncs)
+      DeclFuncs.erase(Name);
+
+    bool AnyDefMatch = false;
+    if (!DeclFuncs.empty()) {
+      if (Remapper) {
+        assert(useFuncOffsetList());
+        // Fast exact-name check first to avoid a duplicate remapper scan on
+        // modules that already contain a directly profiled definition.
+        if (!DefFuncs.empty()) {
+          const bool SingleDef = DefFuncs.size() == 1;
+          const StringRef OnlyDef =
+              SingleDef ? *DefFuncs.begin() : StringRef();
+          size_t MinLen = SIZE_MAX, MaxLen = 0;
+          uint64_t LenMask = 0;
+          if (!SingleDef) {
+            for (StringRef Name : DefFuncs) {
+              size_t L = Name.size();
+              MinLen = std::min(MinLen, L);
+              MaxLen = std::max(MaxLen, L);
+              LenMask |= 1ULL << (L & 63);
+            }
+          }
+          for (const auto &NameOffset : *FuncOffsetList) {
+            StringRef S = NameOffset.first.getFunction().stringRef();
+            bool Hit = SingleDef
+                           ? (S == OnlyDef)
+                           : (S.size() >= MinLen && S.size() <= MaxLen &&
+                              (LenMask & (1ULL << (S.size() & 63))) &&
+                              DefFuncs.count(S));
+            if (Hit) {
+              AnyDefMatch = true;
+              break;
+            }
+          }
+        }
+        if (!AnyDefMatch) {
+          for (StringRef Name : DefFuncs)
+            Remapper->insert(Name);
+          for (const auto &NameOffset : *FuncOffsetList) {
+            if (Remapper->exist(
+                    NameOffset.first.getFunction().stringRef())) {
+              AnyDefMatch = true;
+              break;
+            }
+          }
+          if (!AnyDefMatch) {
+            const bool CanUseScanCache =
+                !AllowRereadLoadedProfile && SharedCache && ProfileIsFS &&
+                !HasDoneIncrementalRead && !Remapper->hasApplied() &&
+                CurrentFuncOffsetSecOffset != UINT64_MAX &&
+                FuncOffsetList->size() <= UINT32_MAX;
+            if (CanUseScanCache) {
+              ExtBinaryProfileCacheEntry::CachedRemapperScan Scan;
+              Scan.RemapContents = Remapper->getBufferContents().str();
+              Scan.Funcs.reserve(DefFuncs.size());
+              for (StringRef S : DefFuncs)
+                Scan.Funcs.insert(SharedCache->saveString(S));
+              SharedCache->RemapperScans[CurrentFuncOffsetSecOffset] =
+                  std::move(Scan);
+            }
+            HasLastRemapperScan = true;
+            LastScannedFuncOffsetSecOffset = CurrentFuncOffsetSecOffset;
+            LastScannedProfiles = &Profiles;
+            LastScannedRemapperNodes = Remapper->getNumNodes();
+          }
+        }
+      } else {
+        assert(!useFuncOffsetList());
+        for (StringRef Name : DefFuncs) {
+          if (FuncOffsetTable->lookup(MD5Hash(Name))) {
+            AnyDefMatch = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!DeclFuncs.empty() && !AnyDefMatch) {
+      // No defined function matches the profile; defer declaration profiles so
+      // SecLBRProfile stays compressed unless stale profile matching needs them.
+      FuncsToUse = std::move(DefFuncs);
+      DeferredDeclFuncs = std::move(DeclFuncs);
+      HasDeferredDeclarations = true;
+      Data = End;
+    } else {
+      FuncsToUse = std::move(DefFuncs);
+      FuncsToUse.insert(DeclFuncs.begin(), DeclFuncs.end());
+      if (std::error_code EC = readFuncProfiles(FuncsToUse, Profiles))
+        return EC;
+      Data = End;
+    }
+    assert((CSProfileCount == 0 || CSProfileCount == Profiles.size()) &&
+           "Cannot have both context-sensitive and regular profile");
+    assert((!CSProfileCount || ProfileIsCS) &&
+           "Section flag should be consistent with actual profile");
+    return sampleprof_error::success;
+  }
+
   bool LoadFuncsToBeUsed = collectFuncsFromModule();
 
   // When LoadFuncsToBeUsed is false, we are using LLVM tool, need to read all
@@ -1763,6 +1895,26 @@ std::error_code SampleProfileReaderExtBinaryBase::readImpl() {
       reinterpret_cast<const uint8_t *>(Buffer->getBufferStart());
   bool SawSummary = false;
   bool NameTableInSharedStorage = false;
+  HasDeferredDeclarations = false;
+  DeferredDeclFuncs.clear();
+  CanDeferDeclarations = false;
+  if (DeferDeclarationProfiles && M && !SkipDeclarations &&
+      !SkipProfilePayloads) {
+    bool HasFuncMetadata = false;
+    unsigned NumProfileSecs = 0;
+    for (const auto &Entry : SecHdrTable) {
+      if (!Entry.Size)
+        continue;
+      if (SkipFlatProf && hasSecFlag(Entry, SecCommonFlags::SecFlagFlat))
+        continue;
+      if (Entry.Type == SecFuncMetadata)
+        HasFuncMetadata = true;
+      else if (Entry.Type == SecLBRProfile ||
+               Entry.Type == SecCompositeProfile)
+        ++NumProfileSecs;
+    }
+    CanDeferDeclarations = !HasFuncMetadata && NumProfileSecs == 1;
+  }
 
   for (auto &Entry : SecHdrTable) {
     // Skip empty section.

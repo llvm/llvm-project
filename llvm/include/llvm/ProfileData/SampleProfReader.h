@@ -625,7 +625,7 @@ public:
   std::error_code read() {
     if (std::error_code EC = readImpl())
       return EC;
-    if (Remapper)
+    if (Remapper && !hasDeferredDeclarations())
       Remapper->applyRemapping(Ctx);
     FunctionSamples::UseMD5 = useMD5();
     return sampleprof_error::success;
@@ -817,6 +817,21 @@ public:
   /// queries profiles for defined MachineFunctions).
   void setSkipDeclarations(bool Skip) { SkipDeclarations = Skip; }
 
+  /// Defer loading ExtBinary profiles for function declarations when no defined
+  /// function in the module matches the profile. Call loadDeferredDeclarations()
+  /// if a caller later needs declaration profiles (e.g. stale profile matching).
+  void setDeferDeclarationProfiles(bool Defer) {
+    DeferDeclarationProfiles = Defer;
+  }
+
+  /// Return true if declaration profiles were deferred during read().
+  virtual bool hasDeferredDeclarations() const { return false; }
+
+  /// Load any declaration profiles deferred during read() and apply remapping.
+  virtual std::error_code loadDeferredDeclarations() {
+    return sampleprof_error::success;
+  }
+
   /// Return whether any name in the profile contains ".__uniq." suffix.
   virtual bool hasUniqSuffix() { return false; }
 
@@ -953,6 +968,10 @@ protected:
 
   /// If true, collectFuncsFromModule() skips function declarations.
   bool SkipDeclarations = false;
+
+  /// If true, defer loading declaration profiles when no defined function
+  /// matches the profile.
+  bool DeferDeclarationProfiles = false;
 };
 
 class LLVM_ABI SampleProfileReaderText : public SampleProfileReader {
@@ -1271,6 +1290,9 @@ private:
   size_t LastScannedRemapperNodes = 0;
   bool HasLastRemapperScan = false;
   bool HasDoneIncrementalRead = false;
+  bool CanDeferDeclarations = false;
+  bool HasDeferredDeclarations = false;
+  DenseSet<StringRef> DeferredDeclFuncs;
   bool CacheCurrentSection = false;
 
 protected:
@@ -1357,6 +1379,11 @@ public:
   /// Collect functions with definitions in Module M. Return true if
   /// the reader has been given a module.
   bool collectFuncsFromModule() override;
+
+  bool hasDeferredDeclarations() const override {
+    return HasDeferredDeclarations;
+  }
+  std::error_code loadDeferredDeclarations() override;
 
   std::unique_ptr<ProfileSymbolList> getProfileSymbolList() override {
     return std::move(ProfSymList);

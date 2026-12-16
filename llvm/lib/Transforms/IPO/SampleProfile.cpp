@@ -1838,6 +1838,9 @@ bool SampleProfileLoader::doInitialization(Module &M,
   Reader->setSkipFlatProf(LTOPhase == ThinOrFullLTOPhase::ThinLTOPostLink);
   if (llvm::all_of(M, [](const Function &F) { return F.isDeclaration(); }))
     Reader->setSkipProfilePayloads(true);
+  else if (!UseFlattenedProfile && !Opts.report_profile_staleness &&
+           !Opts.persist_profile_staleness)
+    Reader->setDeferDeclarationProfiles(true);
   // set module before reading the profile so reader may be able to only
   // read the function profiles which are used by the current module.
   Reader->setModule(&M);
@@ -2036,61 +2039,78 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
     return false;
 
   auto Remapper = Reader->getRemapper();
-  // Populate the symbol map.
-  for (const auto &N_F : M.getValueSymbolTable()) {
-    StringRef OrigName = N_F.getKey();
-    Function *F = dyn_cast<Function>(N_F.getValue());
-    if (F == nullptr || OrigName.empty())
-      continue;
-    SymbolMap[FunctionId(OrigName)] = F;
-    // A MemProf clone has the same stripped name as its original function.
-    // Mapping that name to the clone too would mark it as ambiguous and hide
-    // the original, so only the original gets the stripped name entries.
-    if (isMemProfClone(*F))
-      continue;
-    StringRef NewName = FunctionSamples::getCanonicalFnName(*F);
-    if (OrigName != NewName && !NewName.empty()) {
-      auto r = SymbolMap.emplace(FunctionId(NewName), F);
-      // Failiing to insert means there is already an entry in SymbolMap,
-      // thus there are multiple functions that are mapped to the same
-      // stripped name. In this case of name conflicting, set the value
-      // to nullptr to avoid confusion.
-      if (!r.second)
-        r.first->second = nullptr;
-      OrigName = NewName;
-    }
-    // Insert the remapped names into SymbolMap.
-    if (Remapper) {
-      if (auto MapName = Remapper->lookUpNameInProfile(OrigName)) {
-        if (*MapName != OrigName && !MapName->empty())
-          SymbolMap.emplace(FunctionId(*MapName), F);
+  auto PopulateSymbolMapAndClones = [&]() {
+    // Populate the symbol map.
+    for (const auto &N_F : M.getValueSymbolTable()) {
+      StringRef OrigName = N_F.getKey();
+      Function *F = dyn_cast<Function>(N_F.getValue());
+      if (F == nullptr || OrigName.empty())
+        continue;
+      SymbolMap[FunctionId(OrigName)] = F;
+      // A MemProf clone has the same stripped name as its original function.
+      // Mapping that name to the clone too would mark it as ambiguous and hide
+      // the original, so only the original gets the stripped name entries.
+      if (isMemProfClone(*F))
+        continue;
+      StringRef NewName = FunctionSamples::getCanonicalFnName(*F);
+      if (OrigName != NewName && !NewName.empty()) {
+        auto r = SymbolMap.emplace(FunctionId(NewName), F);
+        // Failiing to insert means there is already an entry in SymbolMap,
+        // thus there are multiple functions that are mapped to the same
+        // stripped name. In this case of name conflicting, set the value
+        // to nullptr to avoid confusion.
+        if (!r.second)
+          r.first->second = nullptr;
+        OrigName = NewName;
+      }
+      // Insert the remapped names into SymbolMap.
+      if (Remapper) {
+        if (auto MapName = Remapper->lookUpNameInProfile(OrigName)) {
+          if (*MapName != OrigName && !MapName->empty())
+            SymbolMap.emplace(FunctionId(*MapName), F);
+        }
       }
     }
-  }
 
-  // Record MemProf clones in module order, keyed by their canonical (or
-  // remapped) profile name so buildFunctionOrder schedules them with their
-  // profiled call graph node even if the original function was renamed
-  // (e.g. .cfi) or is not defined in this module.
-  for (Function &F : M) {
-    if (!isMemProfClone(F) || skipProfileForFunction(F))
-      continue;
-    StringRef Name = FunctionSamples::getCanonicalFnName(F);
-    if (Name.empty() || Name == F.getName())
-      continue;
-    if (Remapper) {
-      if (auto MapName = Remapper->lookUpNameInProfile(Name)) {
-        if (!MapName->empty())
-          Name = *MapName;
+    // Record MemProf clones in module order, keyed by their canonical (or
+    // remapped) profile name so buildFunctionOrder schedules them with their
+    // profiled call graph node even if the original function was renamed
+    // (e.g. .cfi) or is not defined in this module.
+    for (Function &F : M) {
+      if (!isMemProfClone(F) || skipProfileForFunction(F))
+        continue;
+      StringRef Name = FunctionSamples::getCanonicalFnName(F);
+      if (Name.empty() || Name == F.getName())
+        continue;
+      if (Remapper) {
+        if (auto MapName = Remapper->lookUpNameInProfile(Name)) {
+          if (!MapName->empty())
+            Name = *MapName;
+        }
       }
+      MemProfClones[FunctionId(Name)].push_back(&F);
     }
-    MemProfClones[FunctionId(Name)].push_back(&F);
-  }
+  };
+  PopulateSymbolMapAndClones();
+
+  auto FlushDeferredProfiles = [&]() {
+    if (std::error_code EC = Reader->loadDeferredDeclarations()) {
+      std::string Msg = "profile reading failed: " + EC.message();
+      M.getContext().diagnose(DiagnosticInfoSampleProfile(Filename, Msg));
+    }
+    if (Remapper) {
+      SymbolMap.clear();
+      MemProfClones.clear();
+      PopulateSymbolMapAndClones();
+    }
+  };
 
   // Stale profile matching.
   if (Opts.report_profile_staleness || Opts.persist_profile_staleness ||
       SalvageStaleProfile) {
+    MatchingManager->setFlushDeferredProfilesCallback(FlushDeferredProfiles);
     MatchingManager->runOnModule();
+    MatchingManager->setFlushDeferredProfilesCallback(nullptr);
     MatchingManager->clearMatchingData();
   }
   assert(SymbolMap.count(FunctionId()) == 0 &&

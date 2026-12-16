@@ -17,6 +17,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/Transforms/Utils/SampleProfileLoaderBaseImpl.h"
 
@@ -94,6 +95,10 @@ class SampleProfileMatcher {
   // Pointer to the Profile Symbol List in the reader.
   std::shared_ptr<ProfileSymbolList> PSL;
 
+  // Optional callback invoked when deferred declaration profiles must be loaded
+  // (e.g. to refresh remapped SymbolMap/MemProfClones entries in the loader).
+  function_ref<void()> FlushDeferredProfiles;
+
   // Profile mismatch statstics:
   uint64_t TotalProfiledFunc = 0;
   // Num of checksum-mismatched function.
@@ -131,6 +136,9 @@ public:
         CG(CG), ProbeManager(ProbeManager), LTOPhase(LTOPhase),
         FuncNameToProfNameMap(&FuncNameToProfNameMap), SymbolMap(&SymMap),
         PSL(PSL) {};
+  void setFlushDeferredProfilesCallback(function_ref<void()> CB) {
+    FlushDeferredProfiles = CB;
+  }
   LLVM_ABI void runOnModule();
   void clearMatchingData() {
     // Do not clear FuncMappings, it stores IRLoc to ProfLoc remappings which
@@ -162,6 +170,7 @@ private:
                              const AnchorMap &ProfileAnchors,
                              AnchorList &FilteredIRAnchorsList,
                              AnchorList &FilteredProfileAnchorList);
+  void flushDeferredDeclarations();
   void runOnFunction(Function &F);
   void findIRAnchors(const Function &F, AnchorMap &IRAnchors) const;
   void findProfileAnchors(const FunctionSamples &FS,
