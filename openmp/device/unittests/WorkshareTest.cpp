@@ -60,7 +60,7 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
   NumTeams = 2;
 
   std::array<int, NumIters> Out = {0, 0, 0, 0};
-  std::array<int, NumIters> Expected = {1, 1, 1, 1};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
 
   // The requested thread count exceeds the actual team size. The no-loop
   // schedule must use the actual size when calculating each team's offset.
