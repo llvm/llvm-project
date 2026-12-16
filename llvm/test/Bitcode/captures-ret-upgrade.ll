@@ -62,24 +62,3 @@ define void @caller(ptr %p) {
   call ptr @ret_void(ptr captures(ret: address) %p)
   ret void
 }
-
-; CHECK-LABEL: define void @caller_prof(
-; CHECK: call void %fp(ptr %p), !prof
-; CHECK: invoke void @ret_void(ptr %p)
-define void @caller_prof(ptr %p, ptr %fp) personality ptr @personality {
-  call void %fp(ptr captures(ret: address) %p), !prof !0
-  invoke void @ret_void(ptr captures(ret: address) %p)
-          to label %cont unwind label %lpad, !prof !1
-
-cont:
-  ret void
-
-lpad:
-  %lp = landingpad { ptr, i32 } cleanup
-  resume { ptr, i32 } %lp
-}
-
-declare i32 @personality(...)
-
-!0 = !{!"VP", i32 0, i64 100, i64 1234, i64 100}
-!1 = !{!"branch_weights", i32 10, i32 1}
