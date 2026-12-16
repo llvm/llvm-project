@@ -65,14 +65,16 @@ class PythonDictionary;
 class PythonInteger;
 class PythonException;
 
+constexpr int64_t kMainInterpreterID = 0;
+
 /// Holds the GIL and keeps a Python interpreter current on the calling thread
 /// until it is destroyed.
 class GIL {
 public:
-  /// Selects the sub-interpreter with this ID. Zero selects the main
-  /// interpreter if EnableSubInterpreters succeeded, and otherwise leaves the
-  /// choice to PyGILState_Ensure.
-  explicit GIL(int64_t id = 0);
+  /// Selects the sub-interpreter with this ID. kMainInterpreterID selects the
+  /// main interpreter if EnableSubInterpreters succeeded, and otherwise leaves
+  /// the choice to PyGILState_Ensure.
+  explicit GIL(int64_t id = kMainInterpreterID);
   ~GIL();
 
   GIL(const GIL &) = delete;
@@ -97,8 +99,8 @@ bool EnableSubInterpreters();
 llvm::Expected<int64_t> CreateSubInterpreter();
 
 /// Returns the ID of the interpreter that is current on the calling thread, or
-/// zero for the main interpreter and any other that CreateSubInterpreter did
-/// not create. The caller must hold the GIL.
+/// kMainInterpreterID for the main interpreter and any other that
+/// CreateSubInterpreter did not create. The caller must hold the GIL.
 int64_t GetCurrentSubInterpreter();
 
 enum class PyObjectType {
@@ -765,6 +767,9 @@ llvm::Expected<PythonObject> runStringMultiLine(const llvm::Twine &string,
 class PythonScript {
   const char *script;
   PythonCallable function;
+  /// The interpreter that compiled the function. A function is only called in
+  /// its own interpreter.
+  int64_t interpreter = kMainInterpreterID;
 
   llvm::Error Init();
 
@@ -785,9 +790,16 @@ public:
 
   // Take ownership of the object we received.
   StructuredPythonObject(PythonObject obj)
-      : StructuredData::Generic(obj.release()) {}
+      : StructuredData::Generic(obj.release()),
+        m_interpreter(GetCurrentSubInterpreter()) {}
 
   ~StructuredPythonObject() override {
+    // The object can outlive Python when both go down at process exit.
+    if (!GetValue() || !Py_IsInitialized())
+      return;
+    // Any thread may drop the last reference, but the object has to be
+    // released in its own interpreter.
+    GIL gil(m_interpreter);
     // Hand ownership back to a (temporary) PythonObject instance and let it
     // take care of releasing it.
     PythonObject(PyRefType::Owned, static_cast<PyObject *>(GetValue()));
@@ -801,6 +813,8 @@ private:
   StructuredPythonObject(const StructuredPythonObject &) = delete;
   const StructuredPythonObject &
   operator=(const StructuredPythonObject &) = delete;
+
+  int64_t m_interpreter = kMainInterpreterID;
 };
 
 PyObject *RunString(const char *str, int start, PyObject *globals,

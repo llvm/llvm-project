@@ -27,12 +27,8 @@
 #include "llvm/Support/Alignment.h"
 #include <iterator>
 
-namespace mlir {
-namespace spirv {
 #define GEN_PASS_DEF_SPIRVUNIFYALIASEDRESOURCEPASS
 #include "mlir/Dialect/SPIRV/Transforms/Passes.h.inc"
-} // namespace spirv
-} // namespace mlir
 
 using namespace mlir;
 

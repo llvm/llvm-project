@@ -33,10 +33,8 @@
 #include <cstdint>
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTAMDGPUTOROCDLPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::amdgpu;

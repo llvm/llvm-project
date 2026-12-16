@@ -311,4 +311,42 @@ define void @load_sext_v32i32i64(ptr %ap, ptr %b) #0 {
   ret void
 }
 
+; Under-aligned loads with strict alignment. Splitting these extends must not
+; create v2i16 extending loads, which can't be lowered then (#246830).
+define <4 x i32> @load_zext_v4i16i32_strict_align(ptr %ap) vscale_range(2,0) #1 {
+; CHECK-LABEL: load_zext_v4i16i32_strict_align:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ld1 { v0.4h }, [x0]
+; CHECK-NEXT:    ushll v0.4s, v0.4h, #0
+; CHECK-NEXT:    ret
+  %a = load <4 x i16>, ptr %ap, align 2
+  %val = zext <4 x i16> %a to <4 x i32>
+  ret <4 x i32> %val
+}
+
+define <4 x float> @load_uitofp_v4i16f32_strict_align(ptr %ap) vscale_range(2,0) #1 {
+; CHECK-LABEL: load_uitofp_v4i16f32_strict_align:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ld1 { v0.4h }, [x0]
+; CHECK-NEXT:    ushll v0.4s, v0.4h, #0
+; CHECK-NEXT:    ucvtf v0.4s, v0.4s
+; CHECK-NEXT:    ret
+  %a = load <4 x i16>, ptr %ap, align 2
+  %val = uitofp <4 x i16> %a to <4 x float>
+  ret <4 x float> %val
+}
+
+define <4 x float> @load_sitofp_v4i16f32_strict_align(ptr %ap) vscale_range(2,0) #1 {
+; CHECK-LABEL: load_sitofp_v4i16f32_strict_align:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ld1 { v0.4h }, [x0]
+; CHECK-NEXT:    sshll v0.4s, v0.4h, #0
+; CHECK-NEXT:    scvtf v0.4s, v0.4s
+; CHECK-NEXT:    ret
+  %a = load <4 x i16>, ptr %ap, align 2
+  %val = sitofp <4 x i16> %a to <4 x float>
+  ret <4 x float> %val
+}
+
 attributes #0 = { "target-features"="+sve" }
+attributes #1 = { "target-features"="+sve,+strict-align" }

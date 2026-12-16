@@ -50,10 +50,8 @@ public:
 };
 } // namespace llvm::cl
 
-namespace mlir::tosa {
 #define GEN_PASS_DEF_TOSACONVERTINTEGERTYPESBITWIDTHPASS
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace mlir::tosa
 
 using namespace mlir;
 

@@ -423,8 +423,8 @@ SBValue SBTypeStaticField::GetConstantValue(lldb::SBTarget target) {
   DataExtractor data;
   value.GetData(data);
   auto value_obj_sp = ValueObjectConstResult::Create(
-      target.GetSP().get(), m_opaque_up->GetType(),
-      m_opaque_up->GetName().GetString(), data);
+      target.GetSP().get(), m_opaque_up->GetType(), m_opaque_up->GetName(),
+      data);
   return SBValue(std::move(value_obj_sp));
 }
 
