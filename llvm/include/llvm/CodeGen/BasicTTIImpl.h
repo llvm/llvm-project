@@ -1314,7 +1314,7 @@ public:
           if (auto *LI = dyn_cast<LoadInst>(I->getOperand(0))) {
             if (DstLT.first == SrcLT.first &&
                 TLI->isLoadLegal(ExtVT, LoadVT, LI->getAlign(),
-                                 LI->getPointerAddressSpace(), LType, false))
+                                 LI->getPointerAddressSpace(), LType))
               return 0;
           } else if (auto *II = dyn_cast<IntrinsicInst>(I->getOperand(0))) {
             switch (II->getIntrinsicID()) {
@@ -1323,9 +1323,9 @@ public:
               assert(PtrType->isPointerTy());
 
               if (DstLT.first == SrcLT.first &&
-                  TLI->isLoadLegal(
-                      ExtVT, LoadVT, II->getParamAlign(0).valueOrOne(),
-                      PtrType->getPointerAddressSpace(), LType, false))
+                  TLI->isLoadLegal(ExtVT, LoadVT,
+                                   II->getParamAlign(0).valueOrOne(),
+                                   PtrType->getPointerAddressSpace(), LType))
                 return 0;
 
               break;
@@ -1688,7 +1688,7 @@ public:
                                            AddressSpace);
       else
         LA = getTLI()->getLoadAction(LT.second, MemVT, Alignment, AddressSpace,
-                                     ISD::EXTLOAD, false);
+                                     ISD::EXTLOAD);
 
       if (LA != TargetLowering::Legal && LA != TargetLowering::Custom) {
         // This is a vector load/store for some illegal type that is scalarized.
@@ -2656,6 +2656,21 @@ public:
       return thisT()->getShuffleCost(TTI::SK_Reverse, cast<VectorType>(RetTy),
                                      cast<VectorType>(ICA.getArgTypes()[0]),
                                      CostKind, {}, 0, cast<VectorType>(RetTy));
+    case Intrinsic::vector_shuffle: {
+      // Scalarize: extract each index, variable-index extract each source
+      // element, insert results.
+      auto *VecTy = dyn_cast<FixedVectorType>(RetTy);
+      if (!VecTy)
+        return InstructionCost::getInvalid();
+      InstructionCost ExtractCost = thisT()->getVectorInstrCost(
+          Instruction::ExtractElement, VecTy, CostKind, -1, nullptr, nullptr);
+      return VecTy->getNumElements() * ExtractCost +
+             getScalarizationOverhead(VecTy, /*Insert=*/true,
+                                      /*Extract=*/false, CostKind) +
+             getScalarizationOverhead(cast<VectorType>(ICA.getArgTypes()[1]),
+                                      /*Insert=*/false, /*Extract=*/true,
+                                      CostKind);
+    }
     case Intrinsic::experimental_vector_histogram_add:
     case Intrinsic::experimental_vector_histogram_uadd_sat:
     case Intrinsic::experimental_vector_histogram_umax:

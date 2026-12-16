@@ -61,6 +61,19 @@ multiclass X86SchedWritePair<SchedRead ReadAfter = ReadAfterLd> {
   }
 }
 
+// Multiclass that produces a linked pair of SchedWrites, each falling back to
+// the matching SchedWrite of another pair.
+multiclass X86SchedWritePairFallback<X86FoldableSchedWrite Fallback,
+                                     SchedRead ReadAfter = ReadAfterLd> {
+  // Register-Memory operation.
+  def Ld : SchedWriteFallback<Fallback.Folded>;
+  // Register-Register operation.
+  def NAME : X86FoldableSchedWrite, SchedWriteFallback<Fallback> {
+    let Folded = !cast<SchedWrite>(NAME#"Ld");
+    let ReadAfterFold = ReadAfter;
+  }
+}
+
 // Helpers to mark SchedWrites as unsupported.
 multiclass X86WriteResUnsupported<SchedWrite SchedRW> {
   let Unsupported = 1 in {
@@ -396,10 +409,12 @@ defm WritePack  : X86SchedWritePair<ReadAfterVecXLd>; // Vector packs.
 defm WritePackX : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (XMM).
 defm WritePackY : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (YMM).
 defm WritePackZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector packs (ZMM).
-defm WritePBLENDDX : X86SchedWritePair<ReadAfterVecXLd>; // Vector blends (XMM).
-defm WritePBLENDDY : X86SchedWritePair<ReadAfterVecYLd>; // Vector blends (YMM).
-defm WritePBLENDWX : X86SchedWritePair<ReadAfterVecXLd>; // Vector blends (XMM).
-defm WritePBLENDWY : X86SchedWritePair<ReadAfterVecYLd>; // Vector blends (YMM).
+defm WritePBLENDX : X86SchedWritePairFallback<WriteShuffleX, ReadAfterVecXLd>; // Vector blends (XMM).
+defm WritePBLENDY : X86SchedWritePairFallback<WriteShuffleY, ReadAfterVecYLd>; // Vector blends (YMM).
+defm WritePBLENDDX : X86SchedWritePairFallback<WritePBLENDX, ReadAfterVecXLd>; // Vector PBLENDD (XMM).
+defm WritePBLENDDY : X86SchedWritePairFallback<WritePBLENDY, ReadAfterVecYLd>; // Vector PBLENDD (YMM).
+defm WritePBLENDWX : X86SchedWritePairFallback<WritePBLENDX, ReadAfterVecXLd>; // Vector PBLENDW (XMM).
+defm WritePBLENDWY : X86SchedWritePairFallback<WritePBLENDY, ReadAfterVecYLd>; // Vector PBLENDW (YMM).
 defm WriteVarBlend  : X86SchedWritePair<ReadAfterVecXLd>; // Vector variable blends.
 defm WriteVarBlendY : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable blends (YMM).
 defm WriteVarBlendZ : X86SchedWritePair<ReadAfterVecYLd>; // Vector variable blends (ZMM).
