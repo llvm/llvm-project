@@ -950,17 +950,21 @@ void VPlan::execute(VPTransformState *State) {
     if (!L || any_of(successors(BB),
                      [L](BasicBlock *Succ) { return L->contains(Succ); }))
       continue;
-    // Find the innermost loop containing all successors that are in a loop.
-    // Successors not in any loop don't constrain the target loop.
+    // The loops of the successors all enclose the vector loop, so they are
+    // nested in each other. BB is reachable from the headers of all of them
+    // and reaches the header of each successor's loop, so it belongs to the
+    // innermost successor loop. Successors not in any loop don't constrain
+    // the target loop.
     Loop *Target = nullptr;
     for (BasicBlock *Succ : successors(BB)) {
       Loop *SuccLoop = State->LI->getLoopFor(Succ);
       if (!SuccLoop)
         continue;
-      if (!Target)
+      assert((!Target || Target->contains(SuccLoop) ||
+              SuccLoop->contains(Target)) &&
+             "loops of dispatch block successors must be nested");
+      if (!Target || Target->contains(SuccLoop))
         Target = SuccLoop;
-      else
-        Target = State->LI->getSmallestCommonLoop(Target, SuccLoop);
     }
     State->LI->removeBlock(BB);
     if (Target)
