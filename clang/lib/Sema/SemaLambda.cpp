@@ -2316,6 +2316,14 @@ ExprResult Sema::BuildLambdaExpr(SourceLocation StartLoc,
 
   Class->setCaptures(Context, Captures);
 
+  // The closure type stores the number of captures in a bit-field.
+  bool TooManyCaptures = Class->capture_size() != Captures.size();
+  if (TooManyCaptures) {
+    Diag(IntroducerRange.getBegin(), diag::err_lambda_too_many_captures)
+        << static_cast<unsigned>(Captures.size());
+    Class->setInvalidDecl();
+  }
+
   // C++11 [expr.prim.lambda]p6:
   //   The closure type for a lambda-expression with no lambda-capture
   //   has a public non-virtual non-explicit const conversion function
@@ -2338,6 +2346,9 @@ ExprResult Sema::BuildLambdaExpr(SourceLocation StartLoc,
   ActOnFields(nullptr, Class->getLocation(), Class, Fields, SourceLocation(),
               SourceLocation(), ParsedAttributesView());
   CheckCompletedCXXClass(nullptr, Class);
+
+  if (TooManyCaptures)
+    return ExprError();
 
   Cleanup.mergeFrom(LambdaCleanup);
 
