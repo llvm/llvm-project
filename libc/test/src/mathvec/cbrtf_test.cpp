@@ -41,6 +41,13 @@ TEST_F(LlvmLibcVecCbrtfTest, SpecialNumbers) {
   EXPECT_SIMD_EQ(splat(0.0f), wrap_vector<CbrtfOp>(0.0f));
 }
 
+TEST_F(LlvmLibcVecCbrtfTest, MixedInfinities) {
+  EXPECT_SIMD_EQ(wrap_ref<CbrtfOp>(inf, neg_inf),
+                 wrap_vector<CbrtfOp>(inf, neg_inf));
+  EXPECT_SIMD_EQ(wrap_ref<CbrtfOp>(neg_inf, 8.0f),
+                 wrap_vector<CbrtfOp>(neg_inf, 8.0f));
+}
+
 TEST_F(LlvmLibcVecCbrtfTest, SpecialValues) {
   constexpr float INPUTS[] = {
       0x1.60451p2f, 0x1.31304cp1f, 0x1.d17cp2f, 0x1.bp-143f, 0x1.338cp2f,
