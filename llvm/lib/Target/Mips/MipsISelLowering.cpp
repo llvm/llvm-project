@@ -428,6 +428,8 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   // Sink shifts into their users' blocks to expose extract patterns.
   setHasExtractBitsInsn(Subtarget.hasExtractInsert());
 
+  setAtomicLoadExtAction(ISD::SEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
   // MIPS I and the R5900 have no LL/SC instructions for atomic operations.
   bool HasLLSC = Subtarget.hasMips2() && !Subtarget.isR5900();
   bool HasAtomics = HasLLSC || Subtarget.hasForcedAtomics();
@@ -459,8 +461,6 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
   setStackPointerRegisterToSaveRestore(ABI.IsN64() ? Mips::SP_64 : Mips::SP);
 
   MaxStoresPerMemcpy = 16;
-
-  isMicroMips = Subtarget.inMicroMipsMode();
 
   // Constrained FP operations are lowered explicitly instead of being mutated
   // to the non-strict ones.

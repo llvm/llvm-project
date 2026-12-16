@@ -299,7 +299,8 @@ public:
     if (llvm::isa<cir::AllocaOp, cir::BaseDataMemberOp, cir::BaseMethodOp,
                   cir::CastOp, cir::CmpOp, cir::ConstantOp, cir::DeleteArrayOp,
                   cir::DerivedDataMemberOp, cir::DerivedMethodOp, cir::FuncOp,
-                  cir::GetMethodOp, cir::GetRuntimeMemberOp, cir::GlobalOp>(op))
+                  cir::GetMethodOp, cir::GetRuntimeMemberOp, cir::GlobalOp,
+                  cir::NewArrayOp>(op))
       return mlir::failure();
 
     const mlir::TypeConverter *typeConverter = getTypeConverter();
@@ -799,6 +800,20 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   return mlir::success();
 }
 
+mlir::LogicalResult CIRNewArrayOpABILowering::matchAndRewrite(
+    cir::NewArrayOp op, OpAdaptor adaptor,
+    mlir::ConversionPatternRewriter &rewriter) const {
+  // The allocation is a call to the allocation function, which has the
+  // attributes of this operation.
+  mlir::Type allocationTy =
+      getTypeConverter()->convertType(op.getAllocation().getType());
+  auto call = cir::CallOp::create(rewriter, op.getLoc(), op.getCalleeAttr(),
+                                  allocationTy, adaptor.getArgs());
+  call->setAttrs(op->getAttrDictionary());
+  rewriter.replaceOp(op, call.getResult());
+  return mlir::success();
+}
+
 mlir::LogicalResult CIRDerivedDataMemberOpABILowering::matchAndRewrite(
     cir::DerivedDataMemberOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -956,6 +971,7 @@ populateCXXABIConversionTarget(mlir::ConversionTarget &target,
   // illegal to trigger processing here.
   target.addIllegalOp<cir::DeleteArrayOp>();
   target.addIllegalOp<cir::DynamicCastOp>();
+  target.addIllegalOp<cir::NewArrayOp>();
   target.addIllegalOp<cir::VTableGetTypeInfoOp>();
 }
 

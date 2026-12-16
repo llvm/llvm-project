@@ -983,6 +983,8 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::ATOMIC_STORE, MVT::i128, Custom);
   }
 
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
   // 256 bit non-temporal stores can be lowered to STNP. Do this as part of the
   // custom lowering, as there are no un-paired non-temporal stores and
   // legalization will break up 256 bit inputs.
@@ -1396,15 +1398,6 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
           setOperationAction(Op, Ty, Legal);
     }
 
-    // LRINT and LLRINT.
-    for (auto Op : {ISD::LRINT, ISD::LLRINT}) {
-      for (MVT Ty : {MVT::v2f32, MVT::v4f32, MVT::v2f64})
-        setOperationAction(Op, Ty, Custom);
-      if (Subtarget->hasFullFP16())
-        for (MVT Ty : {MVT::v4f16, MVT::v8f16})
-          setOperationAction(Op, Ty, Custom);
-    }
-
     setTruncStoreAction(MVT::v4i16, MVT::v4i8, Custom);
     setTruncStoreAction(MVT::v2i32, MVT::v2i16, Custom);
 
@@ -1790,8 +1783,6 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
       setOperationAction({ISD::FFLOOR, ISD::STRICT_FFLOOR}, VT, Custom);
       setOperationAction({ISD::FNEARBYINT, ISD::STRICT_FNEARBYINT}, VT, Custom);
       setOperationAction({ISD::FRINT, ISD::STRICT_FRINT}, VT, Custom);
-      setOperationAction(ISD::LRINT, VT, Custom);
-      setOperationAction(ISD::LLRINT, VT, Custom);
       setOperationAction({ISD::FROUND, ISD::STRICT_FROUND}, VT, Custom);
       setOperationAction({ISD::FROUNDEVEN, ISD::STRICT_FROUNDEVEN}, VT, Custom);
       setOperationAction({ISD::FTRUNC, ISD::STRICT_FTRUNC}, VT, Custom);
@@ -2644,8 +2635,6 @@ void AArch64TargetLowering::addTypeForFixedLengthSVE(MVT VT) {
   setOperationAction(ISD::FP_TO_UINT_SAT, VT, Custom);
   setOperationAction(ISD::FP_TO_SINT_SAT, VT, Custom);
   setOperationAction(ISD::FRINT, VT, Default);
-  setOperationAction(ISD::LRINT, VT, Default);
-  setOperationAction(ISD::LLRINT, VT, Default);
   setOperationAction(ISD::FROUND, VT, Default);
   setOperationAction(ISD::FROUNDEVEN, VT, Default);
   setOperationAction(ISD::FSQRT, VT, Default);
@@ -5523,26 +5512,6 @@ SDValue AArch64TargetLowering::LowerFP_TO_INT_SAT(SDValue Op,
   return DAG.getNode(ISD::TRUNCATE, DL, DstVT, Sat);
 }
 
-SDValue AArch64TargetLowering::LowerVectorXRINT(SDValue Op,
-                                                SelectionDAG &DAG) const {
-  EVT VT = Op.getValueType();
-  SDValue Src = Op.getOperand(0);
-  SDLoc DL(Op);
-
-  assert(VT.isVector() && "Expected vector type");
-
-  EVT CastVT = VT.changeVectorElementType(
-      *DAG.getContext(), Src.getValueType().getVectorElementType());
-
-  // Round the floating-point value into a floating-point register with the
-  // current rounding mode.
-  SDValue FOp = DAG.getNode(ISD::FRINT, DL, CastVT, Src);
-
-  // Truncate the rounded floating point to an integer.
-  return DAG.getNode(ISD::FP_TO_SINT_SAT, DL, VT, FOp,
-                     DAG.getValueType(VT.getVectorElementType()));
-}
-
 SDValue AArch64TargetLowering::LowerVectorINT_TO_FP(SDValue Op,
                                                     SelectionDAG &DAG) const {
   // Warning: We maintain cost tables in AArch64TargetTransformInfo.cpp.
@@ -7529,7 +7498,7 @@ bool AArch64TargetLowering::isVectorLoadExtDesirable(SDValue ExtVal) const {
   // multiple sets of vector unpacks after each load.
   if (auto *Ld = dyn_cast<MaskedLoadSDNode>(ExtVal->getOperand(0))) {
     if (!isLoadLegalOrCustom(ExtVT, Ld->getValueType(0), Ld->getAlign(),
-                             Ld->getAddressSpace(), ISD::ZEXTLOAD, false)) {
+                             Ld->getAddressSpace(), ISD::ZEXTLOAD)) {
       // Disable extending masked loads for fixed-width for now, since the code
       // quality doesn't look great.
       if (!ExtVT.isScalableVector())
@@ -7550,9 +7519,10 @@ bool AArch64TargetLowering::isVectorLoadExtDesirable(SDValue ExtVal) const {
          PreExtScalarVT == MVT::i32 || PreExtScalarVT == MVT::i64;
 }
 
-TargetLoweringBase::LegalizeAction AArch64TargetLowering::getCustomLoadAction(
-    EVT ValVT, EVT MemVT, Align Alignment, unsigned AddrSpace, unsigned ExtType,
-    bool Atomic) const {
+TargetLoweringBase::LegalizeAction
+AArch64TargetLowering::getCustomLoadAction(EVT ValVT, EVT MemVT,
+                                           Align Alignment, unsigned AddrSpace,
+                                           unsigned ExtType) const {
   // LowerLOAD lowers extending loads of these small vectors with SVE or with
   // tryLowerSmallVectorExtLoad. Expand the ones that neither can lower, such
   // as under-aligned loads when strict alignment is required, so that the DAG
@@ -9186,9 +9156,6 @@ SDValue AArch64TargetLowering::LowerOperation(SDValue Op,
     return LowerVectorMatch(Op, DAG);
   case ISD::LRINT:
   case ISD::LLRINT:
-    if (Op.getValueType().isVector())
-      return LowerVectorXRINT(Op, DAG);
-    [[fallthrough]];
   case ISD::LROUND:
   case ISD::LLROUND: {
     assert((Op.getOperand(0).getValueType() == MVT::f16 ||
