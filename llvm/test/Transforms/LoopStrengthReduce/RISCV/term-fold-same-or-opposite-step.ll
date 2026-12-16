@@ -16,11 +16,7 @@ define void @clear(ptr %begin, i32 %n) {
 ; CHECK-NEXT:    [[EMPTY:%.*]] = icmp eq i32 [[N]], 0
 ; CHECK-NEXT:    br i1 [[EMPTY]], label %[[EXIT:.*]], label %[[FOR_BODY_PREHEADER:.*]]
 ; CHECK:       [[FOR_BODY_PREHEADER]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i64 [[BYTES]], -24
-; CHECK-NEXT:    [[TMP1:%.*]] = udiv i64 [[TMP0]], 24
-; CHECK-NEXT:    [[TMP2:%.*]] = mul nuw i64 [[TMP1]], 24
-; CHECK-NEXT:    [[TMP3:%.*]] = add i64 [[TMP2]], 24
-; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[BEGIN]], i64 [[TMP3]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[BEGIN]], i64 [[BYTES]]
 ; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[P_NEXT:%.*]], %[[FOR_BODY]] ], [ [[BEGIN]], %[[FOR_BODY_PREHEADER]] ]
@@ -58,14 +54,10 @@ define void @each(ptr %begin, i32 %n) {
 ; CHECK-SAME: ptr [[BEGIN:%.*]], i32 [[N:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[N_EXT:%.*]] = zext i32 [[N]] to i64
+; CHECK-NEXT:    [[TMP4:%.*]] = mul nuw nsw i64 [[N_EXT]], 24
 ; CHECK-NEXT:    [[EMPTY:%.*]] = icmp eq i32 [[N]], 0
 ; CHECK-NEXT:    br i1 [[EMPTY]], label %[[EXIT:.*]], label %[[FOR_BODY_PREHEADER:.*]]
 ; CHECK:       [[FOR_BODY_PREHEADER]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = shl nuw nsw i64 [[N_EXT]], 3
-; CHECK-NEXT:    [[TMP1:%.*]] = add nsw i64 [[TMP0]], -8
-; CHECK-NEXT:    [[TMP2:%.*]] = lshr i64 [[TMP1]], 3
-; CHECK-NEXT:    [[TMP3:%.*]] = mul i64 [[TMP2]], 24
-; CHECK-NEXT:    [[TMP4:%.*]] = add i64 [[TMP3]], 24
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[BEGIN]], i64 [[TMP4]]
 ; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK:       [[FOR_BODY]]:

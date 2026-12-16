@@ -16,6 +16,7 @@
 #include "llvm/Analysis/MemorySSAUpdater.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
+#include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -42,6 +43,7 @@
 #include <optional>
 
 using namespace llvm;
+using namespace SCEVPatternMatch;
 
 #define DEBUG_TYPE "loop-term-fold"
 
@@ -120,6 +122,18 @@ canFoldTermCondOfLoop(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
   const SCEV *BECount = SE.getBackedgeTakenCount(L);
   SCEVExpander Expander(SE, "lsr_fold_term_cond");
 
+  // If the loop is left once LHS equals RHS, ToFold has moved from its start
+  // value to RHS by then.
+  bool ExitIfTrue = !L->contains(BI->getSuccessor(0));
+  bool ExitsOnEq = TermCond->getPredicate() ==
+                   (ExitIfTrue ? ICmpInst::ICMP_EQ : ICmpInst::ICMP_NE);
+  const SCEV *ToFoldStartS, *ToFoldStepS, *ToFoldDist = nullptr;
+  if (ExitsOnEq &&
+      match(SE.getSCEV(ToFold),
+            m_scev_AffineAddRec(m_SCEV(ToFoldStartS), m_SCEV(ToFoldStepS),
+                                m_SpecificLoop(L))))
+    ToFoldDist = SE.getMinusSCEV(SE.getSCEV(RHS), ToFoldStartS);
+
   PHINode *ToHelpFold = nullptr;
   const SCEV *TermValueS = nullptr;
   bool MustDropPoison = false;
@@ -156,8 +170,19 @@ canFoldTermCondOfLoop(Loop *L, ScalarEvolution &SE, DominatorTree &DT,
         !SE.isKnownNonZero(AddRec->getStepRecurrence(SE)))
       continue;
 
-    const SCEVAddRecExpr *PostInc = AddRec->getPostIncExpr(SE);
-    const SCEV *TermValueSLocal = PostInc->evaluateAtIteration(BECount, SE);
+    // An IV with the step of ToFold has moved as far as ToFold, and one with
+    // the opposite step as far the other way. Unlike the value at the backedge
+    // taken count, this needs no division by the step.
+    const SCEV *Start = AddRec->getStart();
+    const SCEV *Step = AddRec->getStepRecurrence(SE);
+    const SCEV *TermValueSLocal;
+    if (ToFoldDist && Step == ToFoldStepS)
+      TermValueSLocal = SE.getAddExpr(Start, ToFoldDist);
+    else if (ToFoldDist && Step == SE.getNegativeSCEV(ToFoldStepS))
+      TermValueSLocal = SE.getMinusSCEV(Start, ToFoldDist);
+    else
+      TermValueSLocal =
+          AddRec->getPostIncExpr(SE)->evaluateAtIteration(BECount, SE);
     if (!Expander.isSafeToExpand(TermValueSLocal)) {
       LLVM_DEBUG(
           dbgs() << "Is not safe to expand terminating value for phi node" << PN
