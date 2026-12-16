@@ -434,8 +434,7 @@ struct PromoteMem2Reg {
   bool NoSignedZeros = false;
 
 public:
-  template <typename AllocaTy>
-  PromoteMem2Reg(ArrayRef<AllocaTy *> Allocas, DominatorTree &DT,
+  PromoteMem2Reg(ArrayRef<Instruction *> Allocas, DominatorTree &DT,
                  AssumptionCache *AC)
       : Allocas(Allocas.begin(), Allocas.end()), DT(DT),
         DIB(*DT.getRoot()->getParent()->getParent(), /*AllowUnresolved*/ false),
@@ -558,9 +557,9 @@ static void removeIntrinsicUsers(Instruction *AI) {
     if (PromotedType)
       if (auto *II = dyn_cast<IntrinsicInst>(I))
         if (II->isLifetimeStartOrEnd()) {
-          // Structured allocas have no physical alignment in the IR.
-          Align Alignment =
-              isa<AllocaInst>(AI) ? cast<AllocaInst>(AI)->getAlign() : Align(1);
+          Align Alignment = isa<AllocaInst>(AI)
+                                ? cast<AllocaInst>(AI)->getAlign()
+                                : cast<StructuredAllocaInst>(AI)->getAlign();
           auto *Store =
               new StoreInst(UndefValue::get(PromotedType), AI,
                             /*isVolatile=*/false, Alignment, I->getIterator());

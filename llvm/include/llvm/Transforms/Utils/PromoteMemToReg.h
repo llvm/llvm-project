@@ -22,7 +22,6 @@ template <typename T> class ArrayRef;
 class AllocaInst;
 class DominatorTree;
 class AssumptionCache;
-class StructuredAllocaInst;
 
 /// Return true if this alloca is legal for promotion.
 ///
