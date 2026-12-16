@@ -1048,7 +1048,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       auto *FPOp = cast<FPMathOperator>(CI);
 
-      FPClassTest ValidResults = DemandedMask & Known.getKnownFPClasses();
+      KnownFPClass ValidResults = Known;
+      ValidResults.knownNot(~DemandedMask);
       FastMathFlags InferredFMF = FMF;
 
       if (!FMF.noSignedZeros()) {
@@ -1061,7 +1062,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         if (Mode != DenormalMode::getIEEE())
           ZeroMask |= fcSubnormal;
 
-        bool ResultNotLogical0 = (ValidResults & ZeroMask) == fcNone;
+        bool ResultNotLogical0 = ValidResults.isKnownNever(ZeroMask);
         if (ResultNotLogical0 || ((KnownLHS.isKnownNeverLogicalNegZero(Mode) ||
                                    KnownRHS.isKnownNeverLogicalPosZero(Mode)) &&
                                   (KnownLHS.isKnownNeverLogicalPosZero(Mode) ||
@@ -1070,7 +1071,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       }
 
       if (!FMF.noNaNs() &&
-          ((PropagateNaN && (ValidResults & fcNan) == fcNone) ||
+          ((PropagateNaN && ValidResults.isKnownNeverNaN()) ||
            (KnownLHS.isKnownNeverNaN() && KnownRHS.isKnownNeverNaN()))) {
         CI->dropUBImplyingAttrsAndMetadata();
         InferredFMF.setNoNaNs(true);
@@ -1282,7 +1283,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Known = KnownFPClass::sqrt(KnownSrc, Mode, HasNSZ);
       Known.knownNot(~DemandedMask);
 
-      if (Known.getKnownFPClasses() == fcZero) {
+      if (Known == fcZero) {
         // We don't care if denormal flushing flips the sign under NSZ.
         if (HasNSZ)
           return ConstantFP::getZero(VTy);
@@ -1903,7 +1904,7 @@ bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
     Known = computeKnownFPClass(V, fcAllFlags, SQ, Depth);
     Known.knownNot(~DemandedMask);
 
-    if (Known.getKnownFPClasses() == fcNone) {
+    if (Known == fcNone) {
       if (isa<PoisonValue>(V))
         return false;
       replaceUse(U, PoisonValue::get(VTy));
