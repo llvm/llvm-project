@@ -63,40 +63,39 @@ int memcmp(const void *a, const void *b, size_t n) {
 //
 // CHECK: Function Attrs: alwaysinline likely_module_local nobuiltin nounwind
 // CHECK-LABEL: define dso_local i32 @memcmp(
-// CHECK-SAME: ptr noundef [[A:%.*]], ptr noundef [[B:%.*]], i64 noundef [[N:%.*]]) #[[ATTR3:[0-9]+]] {
+// CHECK-SAME: ptr noundef [[A:%.*]], ptr noundef [[B:%.*]], i64 noundef [[N:%.*]]) #[[ATTR1:[0-9]+]] {
 //
 // CHECK: Function Attrs: noinline nounwind optnone
 // CHECK-LABEL: define dso_local i64 @call_all(
-// CHECK-SAME: ptr noundef [[DST:%.*]], ptr noundef [[SRC:%.*]], i64 noundef [[N:%.*]]) #[[ATTR4:[0-9]+]] {
-// CHECK:    [[CALL:%.*]] = call ptr @memcpy.inline(ptr noundef [[TMP0:%.*]], ptr noundef [[TMP1:%.*]], i64 noundef [[TMP2:%.*]]) #[[ATTR8:[0-9]+]]
-// CHECK:    [[CALL1:%.*]] = call ptr @memset.inline(ptr noundef [[TMP3:%.*]], i32 noundef 0, i64 noundef [[TMP4:%.*]]) #[[ATTR8]]
-// CHECK:    call void @abort.inline() #[[ATTR9:[0-9]+]]
+// CHECK-SAME: ptr noundef [[DST:%.*]], ptr noundef [[SRC:%.*]], i64 noundef [[N:%.*]]) #[[ATTR3:[0-9]+]] {
+// CHECK:    [[CALL:%.*]] = call ptr @memcpy.inline(ptr noundef [[TMP0:%.*]], ptr noundef [[TMP1:%.*]], i64 noundef [[TMP2:%.*]]) #[[ATTR7:[0-9]+]]
+// CHECK:    [[CALL1:%.*]] = call ptr @memset.inline(ptr noundef [[TMP3:%.*]], i32 noundef 0, i64 noundef [[TMP4:%.*]]) #[[ATTR7]]
+// CHECK:    call void @abort.inline() #[[ATTR8:[0-9]+]]
 //
 //
 // CHECK: Function Attrs: alwaysinline nounwind
 // CHECK-LABEL: define internal ptr @memcpy.inline(
-// CHECK-SAME: ptr noundef [[DST:%.*]], ptr noundef [[SRC:%.*]], i64 noundef [[N:%.*]]) #[[ATTR5:[0-9]+]] {
+// CHECK-SAME: ptr noundef [[DST:%.*]], ptr noundef [[SRC:%.*]], i64 noundef [[N:%.*]]) #[[ATTR4:[0-9]+]] {
 //
 // CHECK: Function Attrs: alwaysinline nounwind
 // CHECK-LABEL: define internal ptr @memset.inline(
-// CHECK-SAME: ptr noundef [[S:%.*]], i32 noundef [[C:%.*]], i64 noundef [[N:%.*]]) #[[ATTR5:[0-9]+]] {
+// CHECK-SAME: ptr noundef [[S:%.*]], i32 noundef [[C:%.*]], i64 noundef [[N:%.*]]) #[[ATTR4:[0-9]+]] {
 //
 // CHECK: Function Attrs: alwaysinline nobuiltin noreturn nounwind
 // CHECK-LABEL: define internal void @abort.inline(
-// CHECK-SAME: ) #[[ATTR7:[0-9]+]] {
-// CHECK:    call void asm sideeffect "ret", "~{dirflag},~{fpsr},~{flags}"() #[[ATTR8]], !srcloc [[META1:![0-9]+]]
+// CHECK-SAME: ) #[[ATTR6:[0-9]+]] {
+// CHECK:    call void asm sideeffect "ret", "~{dirflag},~{fpsr},~{flags}"() #[[ATTR7]], !srcloc [[META1:![0-9]+]]
 //
 //.
-// CHECK: attributes #[[ATTR0:[0-9]+]] = { alwaysinline likely_module_local nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR1:[0-9]+]] = { alwaysinline likely_module_local nobuiltin nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR0:[0-9]+]] = { alwaysinline likely_module_local nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR1:[0-9]+]] = { alwaysinline likely_module_local nobuiltin nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
 // CHECK: attributes #[[ATTR2:[0-9]+]] = { alwaysinline nobuiltin nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR3:[0-9]+]] = { alwaysinline likely_module_local nobuiltin nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR4]] = { noinline nounwind optnone "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR5:[0-9]+]] = { alwaysinline nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR6:[0-9]+]] = { likely_module_local naked nobuiltin noinline noreturn nounwind "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR7]] = { alwaysinline nobuiltin noreturn nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
-// CHECK: attributes #[[ATTR8]] = { nounwind }
-// CHECK: attributes #[[ATTR9]] = { noreturn nounwind }
+// CHECK: attributes #[[ATTR3]] = { noinline nounwind optnone "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR4:[0-9]+]] = { alwaysinline nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR5:[0-9]+]] = { likely_module_local naked nobuiltin noinline noreturn nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR6]] = { alwaysinline nobuiltin noreturn nounwind "min-legal-vector-width"="0" "no-trapping-math"="true" "stack-protector-buffer-size"="8" "target-features"="+cx8,+mmx,+sse,+sse2,+x87" }
+// CHECK: attributes #[[ATTR7]] = { nounwind }
+// CHECK: attributes #[[ATTR8]] = { noreturn nounwind }
 //.
 // CHECK: [[META0:![0-9]+]] = !{!"{{.*}}clang version {{.*}}"}
 // CHECK: [[META1]] = !{i64 1578}
