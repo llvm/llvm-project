@@ -1,0 +1,263 @@
+// RUN: cir-opt %s -acc-cir-pointer-section-rewrite | FileCheck %s
+
+// A section of a pointer variable maps the data the pointer points to. The
+// entry and the paired exit operation use the loaded pointer instead of the
+// pointer variable. The loads of the pointer variable in the region yield the
+// device address. When the region assigns to the pointer variable, it uses a
+// device-side slot that holds the device address instead.
+
+// CHECK-LABEL: cir.func @pointer_section
+cir.func @pointer_section(%arg0: !cir.ptr<!cir.float>, %sink: !cir.ptr<!cir.ptr<!cir.float>>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  %lb = arith.constant 0 : i64
+  %ext = arith.constant 4 : i64
+  %one = arith.constant 1 : i64
+  %b = acc.bounds lowerbound(%lb : i64) extent(%ext : i64) stride(%one : i64) startIdx(%lb : i64)
+  %e = acc.present varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  // CHECK: %[[SLOT:.*]] = cir.alloca "p"
+  // CHECK: %[[PTR:.*]] = cir.load %[[SLOT]] : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+  // CHECK: %[[MAP:.*]] = acc.present varPtr(%[[PTR]] : !cir.ptr<!cir.float>) bounds({{.*}}) name("p[0:4]") -> !cir.ptr<!cir.float>
+  // CHECK: acc.parallel dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
+  acc.parallel dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    // CHECK-NOT: cir.load
+    // CHECK: cir.store %[[MAP]], %{{.*}}
+    %v = cir.load %p : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    cir.store %v, %sink : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    acc.yield
+  }
+  // CHECK: acc.delete accPtr(%[[MAP]] : !cir.ptr<!cir.float>) bounds({{.*}}) dataClause(acc_present)
+  acc.delete accPtr(%e : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) dataClause(acc_present) name("p[0:4]")
+  cir.return
+}
+
+// A section of a plain variable is not a pointer section and is left alone.
+// CHECK-LABEL: cir.func @plain_variable
+cir.func @plain_variable() {
+  %s = cir.alloca "s" align(4) : !cir.ptr<!cir.float>
+  // CHECK: acc.copyin varPtr(%{{.*}} : !cir.ptr<!cir.float>)
+  %e = acc.copyin varPtr(%s : !cir.ptr<!cir.float>) name("s") -> !cir.ptr<!cir.float>
+  acc.parallel dataOperands(%e : !cir.ptr<!cir.float>) {
+    acc.yield
+  }
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @pointer_assigned
+cir.func @pointer_assigned(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  %lb = arith.constant 0 : i64
+  %ext = arith.constant 4 : i64
+  %one = arith.constant 1 : i64
+  %b = acc.bounds lowerbound(%lb : i64) extent(%ext : i64) stride(%one : i64) startIdx(%lb : i64)
+  %e = acc.present varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  // CHECK: %[[MAP:.*]] = acc.present
+  // CHECK: acc.parallel dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
+  acc.parallel dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    // CHECK-NEXT: %[[DEV:.*]] = cir.alloca "p[0:4]"
+    // CHECK-NEXT: cir.store %[[MAP]], %[[DEV]]
+    // CHECK: cir.store %arg1, %[[DEV]]
+    cir.store %arg1, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    acc.yield
+  }
+  cir.return
+}
+
+// Several reads of the pointer variable in the region all use the device
+// address, and no slot is needed.
+// CHECK-LABEL: cir.func @multiple_reads
+cir.func @multiple_reads(%arg0: !cir.ptr<!cir.float>, %sink: !cir.ptr<!cir.ptr<!cir.float>>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  %lb = arith.constant 0 : i64
+  %ext = arith.constant 4 : i64
+  %one = arith.constant 1 : i64
+  %b = acc.bounds lowerbound(%lb : i64) extent(%ext : i64) stride(%one : i64) startIdx(%lb : i64)
+  %e = acc.copyin varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) dataClause(acc_copyin) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  // CHECK: %[[MAP:.*]] = acc.copyin {{.*}} -> !cir.ptr<!cir.float>
+  // CHECK: acc.serial dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
+  acc.serial dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    // CHECK-NOT: cir.alloca
+    // CHECK-NOT: cir.load
+    // CHECK: cir.store %[[MAP]], %{{.*}}
+    // CHECK: cir.store %[[MAP]], %{{.*}}
+    %v0 = cir.load %p : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    %v1 = cir.load %p : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    cir.store %v0, %sink : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    cir.store %v1, %sink : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    acc.yield
+  }
+  // CHECK: acc.delete accPtr(%[[MAP]] : !cir.ptr<!cir.float>)
+  acc.delete accPtr(%e : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) dataClause(acc_copyin) name("p[0:4]")
+  cir.return
+}
+
+// A volatile read needs the storage of the pointer variable, so the region
+// uses a device-side slot.
+// CHECK-LABEL: cir.func @volatile_read
+cir.func @volatile_read(%arg0: !cir.ptr<!cir.float>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  %lb = arith.constant 0 : i64
+  %ext = arith.constant 4 : i64
+  %one = arith.constant 1 : i64
+  %b = acc.bounds lowerbound(%lb : i64) extent(%ext : i64) stride(%one : i64) startIdx(%lb : i64)
+  %e = acc.present varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  // CHECK: %[[MAP:.*]] = acc.present
+  // CHECK: acc.serial dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
+  acc.serial dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    // CHECK-NEXT: %[[DEV:.*]] = cir.alloca "p[0:4]"
+    // CHECK-NEXT: cir.store %[[MAP]], %[[DEV]]
+    // CHECK: cir.load volatile %[[DEV]]
+    %v = cir.load volatile %p : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    acc.yield
+  }
+  cir.return
+}
+
+// A copy clause is a copyin entry and a copyout exit operation, which both map
+// the pointee.
+// CHECK-LABEL: cir.func @copy_clause
+cir.func @copy_clause(%arg0: !cir.ptr<!cir.float>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  %lb = arith.constant 0 : i64
+  %ext = arith.constant 4 : i64
+  %one = arith.constant 1 : i64
+  %b = acc.bounds lowerbound(%lb : i64) extent(%ext : i64) stride(%one : i64) startIdx(%lb : i64)
+  %e = acc.copyin varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) dataClause(acc_copy) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  // CHECK: %[[MAP:.*]] = acc.copyin varPtr(%{{.*}} : !cir.ptr<!cir.float>) {{.*}}dataClause(acc_copy)
+  acc.serial dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    acc.yield
+  }
+  // CHECK: acc.copyout accPtr(%[[MAP]] : !cir.ptr<!cir.float>) bounds({{.*}}) to varPtr(%{{.*}} : !cir.ptr<!cir.float>)
+  acc.copyout accPtr(%e : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) to varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) dataClause(acc_copy) name("p[0:4]")
+  cir.return
+}
+
+// A compute construct nested in a data construct that lists the same map: the
+// assignment is in the compute region, which gets the only slot. The code in
+// the data region runs on the host, so it keeps reading the pointer variable.
+// CHECK-LABEL: cir.func @nested_constructs
+cir.func @nested_constructs(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>, %sink: !cir.ptr<!cir.ptr<!cir.float>>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  %lb = arith.constant 0 : i64
+  %ext = arith.constant 4 : i64
+  %one = arith.constant 1 : i64
+  %b = acc.bounds lowerbound(%lb : i64) extent(%ext : i64) stride(%one : i64) startIdx(%lb : i64)
+  %e = acc.copyin varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) dataClause(acc_copyin) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  // CHECK: %[[MAP:.*]] = acc.copyin
+  // CHECK: acc.data dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
+  acc.data dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    // CHECK-NOT: cir.alloca
+    // CHECK: %[[HOST:.*]] = cir.load %[[PVAR:.*]] : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    // CHECK: cir.store %[[HOST]], %{{.*}}
+    %h = cir.load %p : !cir.ptr<!cir.ptr<!cir.float>>, !cir.ptr<!cir.float>
+    cir.store %h, %sink : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    // CHECK: acc.serial dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
+    acc.serial dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+      // CHECK-NEXT: %[[SLOT:.*]] = cir.alloca "p[0:4]"
+      // CHECK-NEXT: cir.store %[[MAP]], %[[SLOT]]
+      // CHECK: cir.store %arg1, %[[SLOT]]
+      cir.store %arg1, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+      acc.yield
+    }
+    acc.terminator
+  }
+  cir.return
+}
+
+// Sibling constructs that assign to the pointer variable each get a slot.
+// CHECK-LABEL: cir.func @sibling_constructs
+cir.func @sibling_constructs(%arg0: !cir.ptr<!cir.float>, %arg1: !cir.ptr<!cir.float>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  %lb = arith.constant 0 : i64
+  %ext = arith.constant 4 : i64
+  %one = arith.constant 1 : i64
+  %b = acc.bounds lowerbound(%lb : i64) extent(%ext : i64) stride(%one : i64) startIdx(%lb : i64)
+  %e = acc.present varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  // CHECK: %[[MAP:.*]] = acc.present
+  // CHECK: acc.serial dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
+  acc.serial dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    // CHECK-NEXT: %[[FIRST:.*]] = cir.alloca "p[0:4]"
+    // CHECK-NEXT: cir.store %[[MAP]], %[[FIRST]]
+    // CHECK: cir.store %arg1, %[[FIRST]]
+    cir.store %arg1, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    acc.yield
+  }
+  // CHECK: acc.serial dataOperands(%[[MAP]] : !cir.ptr<!cir.float>) {
+  acc.serial dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    // CHECK-NEXT: %[[SECOND:.*]] = cir.alloca "p[0:4]"
+    // CHECK-NEXT: cir.store %[[MAP]], %[[SECOND]]
+    // CHECK: cir.store %arg1, %[[SECOND]]
+    cir.store %arg1, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+    acc.yield
+  }
+  cir.return
+}
+
+// A pointer variable without bounds maps the pointer itself: it is left alone.
+// CHECK-LABEL: cir.func @no_bounds
+cir.func @no_bounds() {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  // CHECK: acc.copyin varPtr(%{{.*}} : !cir.ptr<!cir.ptr<!cir.float>>)
+  %e = acc.copyin varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) name("p") -> !cir.ptr<!cir.ptr<!cir.float>>
+  acc.serial dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    acc.yield
+  }
+  cir.return
+}
+
+// The unstructured data constructs list the map as a data operand and have no
+// region, so only the entry and the paired exit operation are retargeted.
+// CHECK-LABEL: cir.func @enter_exit_data
+cir.func @enter_exit_data(%arg0: !cir.ptr<!cir.float>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  %lb = arith.constant 0 : i64
+  %ext = arith.constant 4 : i64
+  %one = arith.constant 1 : i64
+  %b = acc.bounds lowerbound(%lb : i64) extent(%ext : i64) stride(%one : i64) startIdx(%lb : i64)
+  // CHECK: %[[IN:.*]] = acc.copyin varPtr(%{{.*}} : !cir.ptr<!cir.float>) bounds({{.*}}) structured(false) name("p[0:4]") -> !cir.ptr<!cir.float>
+  // CHECK: acc.enter_data dataOperands(%[[IN]] : !cir.ptr<!cir.float>)
+  %in = acc.copyin varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) structured(false) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  acc.enter_data dataOperands(%in : !cir.ptr<!cir.ptr<!cir.float>>)
+  // CHECK: %[[OUT:.*]] = acc.getdeviceptr varPtr(%{{.*}} : !cir.ptr<!cir.float>) bounds({{.*}}) dataClause(acc_copyout) structured(false) name("p[0:4]") -> !cir.ptr<!cir.float>
+  // CHECK: acc.exit_data dataOperands(%[[OUT]] : !cir.ptr<!cir.float>)
+  %out = acc.getdeviceptr varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) dataClause(acc_copyout) structured(false) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  acc.exit_data dataOperands(%out : !cir.ptr<!cir.ptr<!cir.float>>)
+  // CHECK: acc.copyout accPtr(%[[OUT]] : !cir.ptr<!cir.float>) bounds({{.*}}) to varPtr(%{{.*}} : !cir.ptr<!cir.float>)
+  acc.copyout accPtr(%out : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) to varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) structured(false) name("p[0:4]")
+  // CHECK: %[[DEL:.*]] = acc.getdeviceptr varPtr(%{{.*}} : !cir.ptr<!cir.float>) bounds({{.*}}) dataClause(acc_delete) structured(false) name("p[0:4]") -> !cir.ptr<!cir.float>
+  // CHECK: acc.exit_data dataOperands(%[[DEL]] : !cir.ptr<!cir.float>)
+  %del = acc.getdeviceptr varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) dataClause(acc_delete) structured(false) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  acc.exit_data dataOperands(%del : !cir.ptr<!cir.ptr<!cir.float>>)
+  // CHECK: acc.delete accPtr(%[[DEL]] : !cir.ptr<!cir.float>)
+  acc.delete accPtr(%del : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) structured(false) name("p[0:4]")
+  cir.return
+}
+
+// update device and update self map the pointee of the pointer variable too.
+// CHECK-LABEL: cir.func @update
+cir.func @update(%arg0: !cir.ptr<!cir.float>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  %lb = arith.constant 0 : i64
+  %ext = arith.constant 4 : i64
+  %one = arith.constant 1 : i64
+  %b = acc.bounds lowerbound(%lb : i64) extent(%ext : i64) stride(%one : i64) startIdx(%lb : i64)
+  // CHECK: %[[DEV:.*]] = acc.update_device varPtr(%{{.*}} : !cir.ptr<!cir.float>) bounds({{.*}}) structured(false) name("p[0:4]") -> !cir.ptr<!cir.float>
+  // CHECK: acc.update dataOperands(%[[DEV]] : !cir.ptr<!cir.float>)
+  %dev = acc.update_device varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) structured(false) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  acc.update dataOperands(%dev : !cir.ptr<!cir.ptr<!cir.float>>)
+  // CHECK: %[[SELF:.*]] = acc.getdeviceptr varPtr(%{{.*}} : !cir.ptr<!cir.float>) bounds({{.*}}) dataClause(acc_update_self) structured(false) name("p[0:4]") -> !cir.ptr<!cir.float>
+  // CHECK: acc.update dataOperands(%[[SELF]] : !cir.ptr<!cir.float>)
+  %self = acc.getdeviceptr varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) dataClause(acc_update_self) structured(false) name("p[0:4]") -> !cir.ptr<!cir.ptr<!cir.float>>
+  acc.update dataOperands(%self : !cir.ptr<!cir.ptr<!cir.float>>)
+  // CHECK: acc.update_host accPtr(%[[SELF]] : !cir.ptr<!cir.float>) bounds({{.*}}) to varPtr(%{{.*}} : !cir.ptr<!cir.float>)
+  acc.update_host accPtr(%self : !cir.ptr<!cir.ptr<!cir.float>>) bounds(%b) to varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) dataClause(acc_update_self) structured(false) name("p[0:4]")
+  cir.return
+}

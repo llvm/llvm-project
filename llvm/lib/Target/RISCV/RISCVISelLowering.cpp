@@ -332,10 +332,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
   setOperationAction({ISD::SDIVREM, ISD::UDIVREM}, XLenVT, Expand);
 
   // On RV32, the P extension has a WMUL(U) instruction we can use for
-  // (S/U)MUL_LOHI.
-  // FIXME: Does P imply Zmmul?
-  if (!Subtarget.hasStdExtP() || !Subtarget.hasStdExtZmmul() ||
-      Subtarget.is64Bit())
+  // (S/U)MUL_LOHI. P implies Zmmul.
+  if (!Subtarget.hasStdExtP() || Subtarget.is64Bit())
     setOperationAction({ISD::SMUL_LOHI, ISD::UMUL_LOHI}, XLenVT, Expand);
 
   setOperationAction({ISD::SHL_PARTS, ISD::SRL_PARTS, ISD::SRA_PARTS}, XLenVT,
