@@ -11,14 +11,18 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#include "file.h"
-#include "file_flags.h"
+#include "src/__support/File/linux/file.h"
+#include "src/__support/File/linux/file_flags.h"
+
 #include "hdr/errno_macros.h"
 #include "hdr/stdio_macros.h"
 #include "hdr/sys_stat_macros.h" // For S_IS*, S_IF*, and S_IR* flags.
 #include "hdr/types/off_t.h"
+#include "hdr/types/size_t.h"
 #include "src/__support/CPP/new.h"
 #include "src/__support/File/file.h"
+#include "src/__support/File/file_impl.h"
+#include "src/__support/File/file_io_result.h"
 #include "src/__support/File/file_mode.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/close.h"
 #include "src/__support/OSUtil/linux/syscall_wrappers/dup3.h"
@@ -31,26 +35,24 @@
 
 namespace LIBC_NAMESPACE_DECL {
 
-FileIOResult linux_file_write(File *f, const void *data, size_t size) {
-  auto *lf = reinterpret_cast<LinuxFile *>(f);
+FileIOResult FilePlatform::write(File *f, const void *data, size_t size) {
+  auto *lf = static_cast<LinuxFile *>(f);
   auto ret = linux_syscalls::write(lf->get_fd(), data, size);
-  if (!ret) {
+  if (!ret)
     return {0, ret.error()};
-  }
   return static_cast<size_t>(ret.value());
 }
 
-FileIOResult linux_file_read(File *f, void *buf, size_t size) {
-  auto *lf = reinterpret_cast<LinuxFile *>(f);
+FileIOResult FilePlatform::read(File *f, void *buf, size_t size) {
+  auto *lf = static_cast<LinuxFile *>(f);
   auto ret = linux_syscalls::read(lf->get_fd(), buf, size);
-  if (!ret) {
+  if (!ret)
     return {0, ret.error()};
-  }
   return static_cast<size_t>(ret.value());
 }
 
-ErrorOr<off_t> linux_file_seek(File *f, off_t offset, int whence) {
-  auto *lf = reinterpret_cast<LinuxFile *>(f);
+ErrorOr<off_t> FilePlatform::seek(File *f, off_t offset, int whence) {
+  auto *lf = static_cast<LinuxFile *>(f);
   return linux_syscalls::lseek(lf->get_fd(), offset, whence);
 }
 
@@ -68,13 +70,19 @@ int LinuxFile::close_fd() {
   return 0;
 }
 
-int linux_file_close(File *f) {
-  auto *lf = reinterpret_cast<LinuxFile *>(f);
-  int retval = lf->close_fd();
-  if (lf->owns_file())
-    delete lf;
-  return retval;
+int FilePlatform::close_handle(File *f) {
+  return static_cast<LinuxFile *>(f)->close_fd();
 }
+
+void FilePlatform::destroy(File *f) { delete static_cast<LinuxFile *>(f); }
+
+template class FileImpl<FilePlatform>;
+
+static_assert(sizeof(void *) < 8 || sizeof(LinuxFile) == sizeof(File),
+              "LinuxFile::fd must pack into FileImpl's 64-bit tail padding");
+static_assert(sizeof(CustomFile) ==
+                  sizeof(LinuxFile) + sizeof(const File::Ops *),
+              "CustomFile must add only a single immutable Ops table pointer");
 
 static int map_c_mode_flags_to_linux_open_flags(const FileMode &file_mode) {
   int open_flags = 0;
@@ -193,6 +201,13 @@ int LinuxFile::reopen_unlocked(const char *path, const char *mode) {
   const FileMode file_mode(mode);
 
   if (path != nullptr) {
+    // Tear down CustomFile-specific backing state (such as fmemopen's buffer,
+    // fopencookie's cookie, or popen's pipe list registration) and transition
+    // to DETACHED so subsequent I/O uses FilePlatform directly while close()
+    // still deletes the exact derived type.
+    if (get_dispatch_kind() == DispatchKind::CUSTOM)
+      static_cast<CustomFile *>(this)->detach_for_reopen();
+
     int old_fd = get_fd();
 
     if (!file_mode.is_valid()) {
@@ -291,31 +306,19 @@ int LinuxFile::reopen_unlocked(const char *path, const char *mode) {
   reset_stream_state_unlocked(file_mode);
 
   if (do_seek) {
-    auto seek_result = linux_file_seek(this, 0, SEEK_END);
+    auto seek_result = FilePlatform::seek(this, 0, SEEK_END);
     if (!seek_result.has_value())
       return seek_result.error();
   }
   return 0;
 }
 
-bool is_linux_file(const File *f) {
-  // Any LinuxFile (including subtypes like the popen stream, which only swaps
-  // the close callback) registers at least one of these linux_file_* callbacks,
-  // and no non-Linux File (CookieFile/MemoryFile) uses any of them. So a match
-  // on any single callback positively identifies a LinuxFile that has an fd.
-  return f->get_read_func() == &linux_file_read ||
-         f->get_write_func() == &linux_file_write ||
-         f->get_seek_func() == &linux_file_seek ||
-         f->get_close_func() == &linux_file_close;
-}
-
 ErrorOr<int> get_fileno(File *f) {
-  if (!is_linux_file(f))
-    return Error(EBADF);
-  auto *lf = reinterpret_cast<LinuxFile *>(f);
+  auto *lf = static_cast<LinuxFile *>(f);
   int fd = lf->get_fd();
-  // freopen can fail and leave an otherwise-normal LinuxFile with fd == -1.
-  if (fd == -1)
+  // Non-fd streams (MemoryFile, CookieFile) initialize fd to -1, and freopen
+  // can also fail and leave a LinuxFile with fd == -1.
+  if (fd < 0)
     return Error(EBADF);
   return fd;
 }
@@ -326,7 +329,7 @@ int reopenfile(File *f, const char *path, const char *mode) {
 }
 
 int reopenfile_unlocked(File *f, const char *path, const char *mode) {
-  auto *lf = reinterpret_cast<LinuxFile *>(f);
+  auto *lf = static_cast<LinuxFile *>(f);
   return lf->reopen_unlocked(path, mode);
 }
 

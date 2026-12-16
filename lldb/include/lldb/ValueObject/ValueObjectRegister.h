@@ -43,9 +43,9 @@ public:
     return lldb::eValueTypeRegisterSet;
   }
 
-  ConstString GetTypeName() override;
+  std::string GetTypeName() override;
 
-  ConstString GetQualifiedTypeName() override;
+  std::string GetQualifiedTypeName() override;
 
   llvm::Expected<uint32_t> CalculateNumChildren(uint32_t max) override;
 
@@ -64,8 +64,6 @@ protected:
   uint32_t m_reg_set_idx;
 
 private:
-  friend class ValueObjectRegisterContext;
-
   ValueObjectRegisterSet(ExecutionContextScope *exe_scope,
                          ValueObjectManager &manager,
                          lldb::RegisterContextSP &reg_ctx_sp, uint32_t set_idx);
@@ -100,7 +98,7 @@ public:
     return lldb::eValueTypeRegister;
   }
 
-  ConstString GetTypeName() override;
+  std::string GetTypeName() override;
 
   llvm::Expected<uint32_t> CalculateNumChildren(uint32_t max) override;
 
@@ -123,7 +121,7 @@ protected:
   lldb::RegisterContextSP m_reg_ctx_sp;
   RegisterInfo m_reg_info;
   RegisterValue m_reg_value;
-  ConstString m_type_name;
+  std::string m_type_name;
   CompilerType m_compiler_type;
 
 private:

@@ -775,6 +775,23 @@ exit:
   ret <8 x float> %i7
 }
 
+; The unprofitable part of the void calls is trimmed with zero gather cost.
+define void @void_part_trimmed(i64 %a0, i64 %a1, i64 %b0, i64 %b1, i64 %c0, i64 %c1, i64 %d0, i64 %d1, i64 %e0, i64 %e1, i64 %f0, i64 %f1) {
+; CHECK-LABEL: define void @void_part_trimmed(
+; CHECK-SAME: i64 [[A0:%.*]], i64 [[A1:%.*]], i64 [[B0:%.*]], i64 [[B1:%.*]], i64 [[C0:%.*]], i64 [[C1:%.*]], i64 [[D0:%.*]], i64 [[D1:%.*]], i64 [[E0:%.*]], i64 [[E1:%.*]], i64 [[F0:%.*]], i64 [[F1:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    call void @foo_i64(i64 [[A0]], i64 [[B0]], i64 [[C0]], i64 [[D0]], i64 [[E0]], i64 [[F0]]) #[[ATTR14:[0-9]+]]
+; CHECK-NEXT:    call void @foo_i64(i64 [[A1]], i64 [[B1]], i64 [[C1]], i64 [[D1]], i64 [[E1]], i64 [[F1]]) #[[ATTR14]]
+; CHECK-NEXT:    call void @foo_i64(i64 0, i64 0, i64 0, i64 0, i64 0, i64 0) #[[ATTR14]]
+; CHECK-NEXT:    call void @foo_i64(i64 1, i64 1, i64 1, i64 1, i64 1, i64 1) #[[ATTR14]]
+; CHECK-NEXT:    ret void
+;
+  call void @foo_i64(i64 %a0, i64 %b0, i64 %c0, i64 %d0, i64 %e0, i64 %f0) #15
+  call void @foo_i64(i64 %a1, i64 %b1, i64 %c1, i64 %d1, i64 %e1, i64 %f1) #15
+  call void @foo_i64(i64 0, i64 0, i64 0, i64 0, i64 0, i64 0) #15
+  call void @foo_i64(i64 1, i64 1, i64 1, i64 1, i64 1, i64 1) #15
+  ret void
+}
+
 declare void @sincosf(float, ptr, ptr)
 declare float @modff(float, ptr)
 declare <4 x float> @vldexpf4(<4 x float>, i32)
@@ -800,6 +817,8 @@ declare void @always_throws()
 declare i32 @__gxx_personality_v0(...)
 declare float @foo_sese(float) #14
 declare <4 x float> @vfoo_sese4(<4 x float>) #14
+declare void @foo_i64(i64, i64, i64, i64, i64, i64)
+declare void @vfoo_i64_2(<2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>)
 
 attributes #0 = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "vector-function-abi-variant"="_ZGV_LLVM_N2vl4l4_sincosf(vsincosf2)" }
 attributes #1 = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "vector-function-abi-variant"="_ZGV_LLVM_N4vl4_modff(vmodff4)" }
@@ -816,3 +835,4 @@ attributes #11 = { nounwind willreturn memory(none) "vector-function-abi-variant
 attributes #12 = { nocallback nofree nosync nounwind willreturn memory(argmem: write) "vector-function-abi-variant"="_ZGV_LLVM_N2vvl4_sincosf(vsincosf2_vl)" }
 attributes #13 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGV_LLVM_N4v_foo_sese(vfoo_sese4)" }
 attributes #14 = { speculatable nounwind willreturn memory(none) }
+attributes #15 = { nounwind willreturn memory(none) "vector-function-abi-variant"="_ZGV_LLVM_N2vvvvvv_foo_i64(vfoo_i64_2)" }

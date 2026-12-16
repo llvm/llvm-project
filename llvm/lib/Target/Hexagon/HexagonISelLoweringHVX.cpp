@@ -289,6 +289,30 @@ HexagonTargetLowering::initializeHVXLowering() {
       setOperationAction(ISD::UMAX,         T, Legal);
     }
 
+    // Absolute difference (V6_vabsdiff*). Only enable the (op, type)
+    // combinations that have a dedicated instruction so that the generic
+    // DAGCombiner folds abs(sub x, y) to ABDS/ABDU (it checks hasOperation);
+    // the rest keep the vsub+vabs expansion.
+    //   i8 : vabsdiffub (unsigned only)
+    //   i16: vabsdiffh (signed) + vabsdiffuh (unsigned)
+    //   i32: vabsdiffw (signed); vabsdiffuw (unsigned) is v83+ only.
+    switch (T.getScalarType().SimpleTy) {
+    case MVT::i8:
+      setOperationAction(ISD::ABDU, T, Legal);
+      break;
+    case MVT::i16:
+      setOperationAction(ISD::ABDS, T, Legal);
+      setOperationAction(ISD::ABDU, T, Legal);
+      break;
+    case MVT::i32:
+      setOperationAction(ISD::ABDS, T, Legal);
+      if (Subtarget.useHVXV83Ops())
+        setOperationAction(ISD::ABDU, T, Legal);
+      break;
+    default:
+      break;
+    }
+
     setOperationAction(ISD::CTTZ,               T, Custom);
     setOperationAction(ISD::LOAD,               T, Custom);
     setOperationAction(ISD::MLOAD,              T, Custom);
@@ -1624,6 +1648,17 @@ HexagonTargetLowering::insertHvxSubvectorPred(SDValue VecV, SDValue SubV,
 
   MVT ByteTy = MVT::getVectorVT(MVT::i8, HwLen);
   SDValue ByteVec = DAG.getNode(HexagonISD::Q2V, dl, ByteTy, VecV);
+  if (!Subtarget.isHVXVectorType(SubTy, true)) {
+    unsigned SubLen = SubTy.getVectorNumElements();
+    unsigned SubBitBytes = 8 / SubLen;
+    if (SubBitBytes > BitBytes) {
+      unsigned WideLen = 8 / BitBytes;
+      SmallVector<SDValue, 4> Parts(WideLen / SubLen, DAG.getUNDEF(SubTy));
+      Parts[0] = SubV;
+      SubV = DAG.getNode(ISD::CONCAT_VECTORS, dl,
+                         MVT::getVectorVT(MVT::i1, WideLen), Parts);
+    }
+  }
   SDValue ByteSub = createHvxPrefixPred(SubV, dl, BitBytes, false, DAG);
   SDValue ByteIdx;
 

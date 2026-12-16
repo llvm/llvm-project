@@ -578,7 +578,7 @@ bool EvaluationResult::checkLValue(InterpState &S, const Pointer &Ptr,
     // C++20 restrictions here; additional syntactic and semantic restrictions
     // are applied elsewhere.
     if (isTemplateArgument(ConstexprKind)) {
-      bool IsSubObj = Ptr.asStringPointer().Decayed || Ptr.getIndex() != 0;
+      bool IsSubObj = Ptr.asStringPointer().Decayed || !Ptr.isIndexZero();
       int InvalidBaseKind = -1;
       StringRef Ident;
       const Expr *BaseE = Ptr.asStringPointer().Base;
