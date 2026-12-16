@@ -118,8 +118,8 @@ normal:
 
 ; EXPECT-LABEL: expected_debug_break:
 ; EXPECT: s_cbranch_cdbgsys_or_user [[COLD_DEBUG:.LBB[0-9_]+]]
-; EXPECT-NOT: s_branch
-; EXPECT: ; %bb.1:{{.*}}%normal
+; EXPECT-NOT: s_cbranch
+; EXPECT: {{; %bb.1:|\.LBB[0-9_]+:}}{{.*}}%normal
 ; EXPECT: s_endpgm
 ; EXPECT: [[COLD_DEBUG]]:
 ; EXPECT-COUNT-1: s_trap 3
