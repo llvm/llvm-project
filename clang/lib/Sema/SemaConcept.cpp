@@ -611,15 +611,6 @@ private:
                                         : PackSubstitutionIndex;
   }
 
-  static const PartialDiagnosticAt *
-  storePartialDiagnostic(ASTContext &C, PartialDiagnosticAt &&PD) {
-    assert(PD.second.getDiagID() != 0 && "Cannot defer a null diagnostic");
-    auto *Stored = new (C) PartialDiagnosticAt(std::move(PD));
-    if (Stored->second.hasStorage())
-      C.addDestruction(Stored);
-    return Stored;
-  }
-
   void consumeSFINAEFailure(TemplateDeductionInfo &Info,
                             ConstraintSatisfaction &Satisfaction) {
     PartialDiagnosticAt SubstDiag{SourceLocation(),
@@ -1693,11 +1684,11 @@ static void diagnoseUnsatisfiedRequirement(Sema &S,
     SmallString<128> DiagBuf;
     StringRef Msg = SubstDiag->formatDiagMessage(S.getDiagnostics(), DiagBuf);
     if (!Msg.empty())
-      S.Diag(SubstDiag->DiagLoc,
+      S.Diag(SubstDiag->getDiagLoc(),
              diag::note_expr_requirement_expr_substitution_error)
           << (int)First << SubstDiag->SubstitutedEntity << Msg;
     else
-      S.Diag(SubstDiag->DiagLoc,
+      S.Diag(SubstDiag->getDiagLoc(),
              diag::note_expr_requirement_expr_unknown_substitution_error)
           << (int)First << SubstDiag->SubstitutedEntity;
     break;
@@ -1712,12 +1703,12 @@ static void diagnoseUnsatisfiedRequirement(Sema &S,
     SmallString<128> DiagBuf;
     StringRef Msg = SubstDiag->formatDiagMessage(S.getDiagnostics(), DiagBuf);
     if (!Msg.empty())
-      S.Diag(SubstDiag->DiagLoc,
+      S.Diag(SubstDiag->getDiagLoc(),
              diag::note_expr_requirement_type_requirement_substitution_error)
           << (int)First << SubstDiag->SubstitutedEntity << Msg;
     else
       S.Diag(
-          SubstDiag->DiagLoc,
+          SubstDiag->getDiagLoc(),
           diag::
               note_expr_requirement_type_requirement_unknown_substitution_error)
           << (int)First << SubstDiag->SubstitutedEntity;
@@ -1748,10 +1739,11 @@ static void diagnoseUnsatisfiedRequirement(Sema &S,
     SmallString<128> DiagBuf;
     StringRef Msg = SubstDiag->formatDiagMessage(S.getDiagnostics(), DiagBuf);
     if (!Msg.empty())
-      S.Diag(SubstDiag->DiagLoc, diag::note_type_requirement_substitution_error)
+      S.Diag(SubstDiag->getDiagLoc(),
+             diag::note_type_requirement_substitution_error)
           << (int)First << SubstDiag->SubstitutedEntity << Msg;
     else
-      S.Diag(SubstDiag->DiagLoc,
+      S.Diag(SubstDiag->getDiagLoc(),
              diag::note_type_requirement_unknown_substitution_error)
           << (int)First << SubstDiag->SubstitutedEntity;
     return;

@@ -3514,10 +3514,10 @@ TEST_P(ASTImporterOptionSpecificTestBase,
   const auto *TR =
       dyn_cast<concepts::TypeRequirement>(ReqRE->getRequirements()[0]);
   ASSERT_TRUE(TR && TR->isSubstitutionFailure());
-  const auto *ReqMsg =
-      std::get_if<StringRef>(&TR->getSubstitutionDiagnostic()->DiagMessage);
-  ASSERT_TRUE(ReqMsg);
-  EXPECT_EQ(*ReqMsg, ExpectedMsg);
+  const auto *ReqDiag = dyn_cast<const ConstraintSubstitutionDiagnostic *>(
+      TR->getSubstitutionDiagnostic()->Diag);
+  ASSERT_TRUE(ReqDiag);
+  EXPECT_EQ(ReqDiag->second, ExpectedMsg);
 
   const auto *ToNested = ImportCSE("v_nested");
   ASSERT_TRUE(ToNested);

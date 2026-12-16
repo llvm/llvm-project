@@ -1123,15 +1123,16 @@ Expected<concepts::Requirement::SubstitutionDiagnostic *>
 ASTNodeImporter::import(
     concepts::Requirement::SubstitutionDiagnostic *FromDiag) {
   StringRef ToEntity = ImportASTStringRef(FromDiag->SubstitutedEntity);
-  ExpectedSLoc ToLoc = import(FromDiag->DiagLoc);
+  ExpectedSLoc ToLoc = import(FromDiag->getDiagLoc());
   if (!ToLoc)
     return ToLoc.takeError();
   SmallString<128> DiagBuf;
   StringRef ToDiagMessage = ImportASTStringRef(FromDiag->formatDiagMessage(
       Importer.getFromContext().getDiagnostics(), DiagBuf));
-  return new (Importer.getToContext())
-      concepts::Requirement::SubstitutionDiagnostic{ToEntity, ToLoc.get(),
-                                                    ToDiagMessage};
+  ASTContext &ToCtx = Importer.getToContext();
+  return new (ToCtx) concepts::Requirement::SubstitutionDiagnostic{
+      ToEntity,
+      new (ToCtx) ConstraintSubstitutionDiagnostic{ToLoc.get(), ToDiagMessage}};
 }
 
 Expected<concepts::Requirement *>

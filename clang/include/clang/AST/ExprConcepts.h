@@ -30,7 +30,6 @@
 #include "llvm/Support/TrailingObjects.h"
 #include <string>
 #include <utility>
-#include <variant>
 
 namespace clang {
 class ASTStmtReader;
@@ -190,16 +189,23 @@ public:
     StringRef SubstitutedEntity;
     // FIXME: Serialization and AST import still render PartialDiagnostic to a
     //  string because PartialDiagnostic arguments are not yet serialized.
-    SourceLocation DiagLoc;
-    std::variant<StringRef, PartialDiagnostic> DiagMessage;
+    llvm::PointerUnion<const ConstraintSubstitutionDiagnostic *,
+                       const PartialDiagnosticAt *>
+        Diag;
+
+    SourceLocation getDiagLoc() const {
+      if (const auto *PD = dyn_cast<const PartialDiagnosticAt *>(Diag))
+        return PD->first;
+      return cast<const ConstraintSubstitutionDiagnostic *>(Diag)->first;
+    }
 
     StringRef formatDiagMessage(DiagnosticsEngine &Diags,
                                 SmallVectorImpl<char> &Buf) const {
-      if (const auto *PD = std::get_if<PartialDiagnostic>(&DiagMessage)) {
-        PD->EmitToString(Diags, Buf);
+      if (const auto *PD = dyn_cast<const PartialDiagnosticAt *>(Diag)) {
+        PD->second.EmitToString(Diags, Buf);
         return StringRef(Buf.data(), Buf.size());
       }
-      return *std::get_if<StringRef>(&DiagMessage);
+      return cast<const ConstraintSubstitutionDiagnostic *>(Diag)->second;
     }
   };
 

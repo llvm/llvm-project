@@ -544,7 +544,7 @@ addSubstitutionDiagnostic(
     const concepts::Requirement::SubstitutionDiagnostic *D) {
   SmallString<128> DiagBuf;
   Record.AddString(D->SubstitutedEntity);
-  Record.AddSourceLocation(D->DiagLoc);
+  Record.AddSourceLocation(D->getDiagLoc());
   Record.AddString(
       D->formatDiagMessage(Record.getASTContext().getDiagnostics(), DiagBuf));
 }
