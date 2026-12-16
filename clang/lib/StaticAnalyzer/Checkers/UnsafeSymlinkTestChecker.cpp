@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/AST/StmtVisitor.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Lex/Lexer.h"
 #include "clang/StaticAnalyzer/Checkers/BuiltinCheckerRegistration.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugType.h"
@@ -200,7 +201,7 @@ private:
                                 CheckerContext &C) const;
   StatData getStatData(const SubRegion *StatR, ProgramStateRef State,
                        CheckerContext &C) const;
-  const NoteTag *getNoteTag(const MemRegion *R, std::string Message,
+  const NoteTag *getNoteTag(const MemRegion *R, const llvm::Twine &Message,
                             CheckerContext &C) const;
 
   void initData(const RecordDecl *StatDecl, const Preprocessor &PP) const;
@@ -272,14 +273,14 @@ StatData UnsafeSymlinkTestChecker::getStatData(const SubRegion *StatR,
 }
 
 const NoteTag *UnsafeSymlinkTestChecker::getNoteTag(const MemRegion *R,
-                                                    std::string Message,
+                                                    const llvm::Twine &Message,
                                                     CheckerContext &C) const {
-  return C.getNoteTag([this, R, M = std::move(Message)](
-                          PathSensitiveBugReport &BR) -> std::string {
-    if (&BR.getBugType() == &BT && BR.isInteresting(R))
-      return M;
-    return "";
-  });
+  return C.getNoteTag(
+      [this, R, M = Message.str()](PathSensitiveBugReport &BR) -> std::string {
+        if (&BR.getBugType() == &BT && BR.isInteresting(R))
+          return M;
+        return "";
+      });
 }
 
 static const FieldDecl *findField(llvm::StringRef FieldName,
@@ -331,15 +332,14 @@ void UnsafeSymlinkTestChecker::handleLStat(const CallEvent &Call,
   FileNameKey FName(FNameReg);
   State = State->set<LStatCalledMap>(FName,
                                      {getStatData(StatReg, State, C), false});
-  C.addTransition(State,
-                  getNoteTag(StatReg,
-                             (llvm::Twine("File status") +
-                              FName.getFileName(" of file ") + " is read here" +
-                              getFieldVarString(StatReg, ASTValues->StModeFD,
-                                                " into ", "", C) +
-                              " before opening the file")
-                                 .str(),
-                             C));
+  C.addTransition(
+      State, getNoteTag(StatReg,
+                        llvm::Twine("File status") +
+                            FName.getFileName(" of file ") + " is read here" +
+                            getFieldVarString(StatReg, ASTValues->StModeFD,
+                                              " into ", "", C) +
+                            " before opening the file",
+                        C));
 }
 
 void UnsafeSymlinkTestChecker::handleOpen(const CallEvent &Call,
@@ -379,11 +379,11 @@ void UnsafeSymlinkTestChecker::handleOpen(const CallEvent &Call,
                                           LStatData->LinkCheckPerformed,
                                           FName});
 
-  C.addTransition(State, getNoteTag(LStatData->LStatD.Region,
-                                    (llvm::Twine("File") +
-                                     FName.getFileName(" ") + " is opened here")
-                                        .str(),
-                                    C));
+  C.addTransition(State,
+                  getNoteTag(LStatData->LStatD.Region,
+                             llvm::Twine("File") + FName.getFileName(" ") +
+                                 " is opened here",
+                             C));
 }
 
 void UnsafeSymlinkTestChecker::handleFStat(const CallEvent &Call,
@@ -406,15 +406,14 @@ void UnsafeSymlinkTestChecker::handleFStat(const CallEvent &Call,
       FileDescSym, {FileData->LStatD, getStatData(FStatReg, State, C),
                     FileData->LinkCheckPerformed, FileData->FName});
   C.addTransition(
-      State,
-      getNoteTag(
-          FStatReg,
-          (llvm::Twine("File status") +
-           FileData->FName.getFileName(" of file ") + " is read here" +
-           getFieldVarString(FStatReg, ASTValues->StModeFD, " into ", "", C) +
-           " after opening the file")
-              .str(),
-          C));
+      State, getNoteTag(FStatReg,
+                        llvm::Twine("File status") +
+                            FileData->FName.getFileName(" of file ") +
+                            " is read here" +
+                            getFieldVarString(FStatReg, ASTValues->StModeFD,
+                                              " into ", "", C) +
+                            " after opening the file",
+                        C));
 }
 
 void UnsafeSymlinkTestChecker::handleFileAccess(const CallEvent &Call,
@@ -536,10 +535,9 @@ ExplodedNode *UnsafeSymlinkTestChecker::checkUseOfS_ISLNK(
   return C.addTransition(
       UpdateState(State), Node,
       getNoteTag(Region,
-                 (llvm::Twine(getFieldVarString(Region, ASTValues->StModeFD, "",
-                                                "File status value", C)) +
-                  " is checked here for symbolic link")
-                     .str(),
+                 llvm::Twine(getFieldVarString(Region, ASTValues->StModeFD, "",
+                                               "File status value", C)) +
+                     " is checked here for symbolic link",
                  C));
 }
 

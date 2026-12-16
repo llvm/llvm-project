@@ -22,29 +22,34 @@ void test_simple(const char *filename, const char *buf, size_t size) {
   struct stat stat1;
   int fd;
 
-  if (lstat(filename, &stat1) == -1) // expected-note{{File status is read here into 'stat1.st_mode' before opening the file}} \\
-                                     // expected-note{{Assuming the condition is false}} \\
-                                     // expected-note{{Taking false branch}}
+  if (lstat(filename, &stat1) == -1)
+    // expected-note@-1{{File status is read here into 'stat1.st_mode' before opening the file}}
+    // expected-note@-2{{Assuming the condition is false}}
+    // expected-note@-3{{Taking false branch}}
     return;
 
-  if (S_ISLNK(stat1.st_mode)) // expected-note{{Assuming the condition is false}} \\
-                              // expected-note{{'stat1.st_mode' is checked here for symbolic link}} \\
-                              // expected-note{{Taking false branch}}
+  if (S_ISLNK(stat1.st_mode))
+    // expected-note@-1{{Assuming the condition is false}}
+    // expected-note@-2{{'stat1.st_mode' is checked here for symbolic link}}
+    // expected-note@-3{{Taking false branch}}
     return;
 
   fd = open(filename, 1); // expected-note{{File is opened here}}
-  if (fd == -1) // expected-note{{Assuming the condition is false}} \\
-                // expected-note{{Taking false branch}}
+  if (fd == -1)
+    // expected-note@-1{{Assuming the condition is false}}
+    // expected-note@-2{{Taking false branch}}
     return;
 
   struct stat stat2;
-  if (fstat(fd, &stat2) == -1) // expected-note{{File status is read here into 'stat2.st_mode' after opening the file}} \\
-                               // expected-note{{Assuming the condition is false}} \\
-                               // expected-note{{Taking false branch}}
+  if (fstat(fd, &stat2) == -1)
+    // expected-note@-1{{File status is read here into 'stat2.st_mode' after opening the file}}
+    // expected-note@-2{{Assuming the condition is false}}
+    // expected-note@-3{{Taking false branch}}
     return;
 
-  write(fd, buf, size); // expected-warning{{File might have been changed between call to 'lstat' and 'open' therefore 'stat1.st_mode' may not contain the state of the file at open}} \\
-                        // expected-note{{File might have been changed between call to 'lstat' and 'open' therefore 'stat1.st_mode' may not contain the state of the file at open}}
+  write(fd, buf, size);
+  // expected-warning@-1{{File might have been changed between call to 'lstat' and 'open' therefore 'stat1.st_mode' may not contain the state of the file at open}}
+  // expected-note@-2{{File might have been changed between call to 'lstat' and 'open' therefore 'stat1.st_mode' may not contain the state of the file at open}}
 }
 
 void test_multiple(const char *fn2, const char *buf, size_t size) {
@@ -53,50 +58,58 @@ void test_multiple(const char *fn2, const char *buf, size_t size) {
   struct stat lstat2;
   int fd1, fd2;
 
-  if (lstat(fn1, &lstat1) == -1) // expected-note{{File status of file 'x/y.z' is read here into 'lstat1.st_mode' before opening the file}} \\
-                                 // expected-note{{Assuming the condition is false}} \\
-                                 // expected-note{{Taking false branch}}
+  if (lstat(fn1, &lstat1) == -1)
+    // expected-note@-1{{File status of file 'x/y.z' is read here into 'lstat1.st_mode' before opening the file}}
+    // expected-note@-2{{Assuming the condition is false}}
+    // expected-note@-3{{Taking false branch}}
     return;
-  if (lstat(fn2, &lstat2) == -1) // expected-note{{Assuming the condition is false}} \\
-                                 // expected-note{{Taking false branch}}
+  if (lstat(fn2, &lstat2) == -1)
+    // expected-note@-1{{Assuming the condition is false}}
+    // expected-note@-2{{Taking false branch}}
     return;
 
-  if (S_ISLNK(lstat1.st_mode) || S_ISLNK(lstat2.st_mode)) // expected-note{{Assuming the condition is false}} \\
-                                                          // expected-note{{'lstat1.st_mode' is checked here for symbolic link}} \\
-                                                          // expected-note{{Left side of '||' is false}} \\
-                                                          // expected-note{{Assuming the condition is false}} \\
-                                                          // expected-note{{Taking false branch}}
+  if (S_ISLNK(lstat1.st_mode) || S_ISLNK(lstat2.st_mode))
+    // expected-note@-1{{Assuming the condition is false}}
+    // expected-note@-2{{'lstat1.st_mode' is checked here for symbolic link}}
+    // expected-note@-3{{Left side of '||' is false}}
+    // expected-note@-4{{Assuming the condition is false}}
+    // expected-note@-5{{Taking false branch}}
     return;
 
   fd1 = open(fn1, 1); // expected-note{{File 'x/y.z' is opened here}}
-  if (fd1 == -1) // expected-note{{Assuming the condition is false}} \\
-                 // expected-note{{Taking false branch}}
+  if (fd1 == -1)
+    // expected-note@-1{{Assuming the condition is false}}
+    // expected-note@-2{{Taking false branch}}
     return;
   fd2 = open(fn2, 1);
-  if (fd2 == -1) // expected-note{{Assuming the condition is false}} \\
-                 // expected-note{{Taking false branch}}
+  if (fd2 == -1)
+    // expected-note@-1{{Assuming the condition is false}}
+    // expected-note@-2{{Taking false branch}}
     return;
 
   struct stat fstat1;
   struct stat fstat2;
-  if (fstat(fd1, &fstat1) == -1) // expected-note{{File status of file 'x/y.z' is read here into 'fstat1.st_mode' after opening the file}} \\
-                                 // expected-note{{Assuming the condition is false}} \\
-                                 // expected-note{{Taking false branch}}
+  if (fstat(fd1, &fstat1) == -1)
+    // expected-note@-1{{File status of file 'x/y.z' is read here into 'fstat1.st_mode' after opening the file}}
+    // expected-note@-2{{Assuming the condition is false}}
+    // expected-note@-3{{Taking false branch}}
     return;
-  if (fstat(fd2, &fstat2) == -1) // expected-note{{Assuming the condition is false}} \\
-                                 // expected-note{{Taking false branch}}
+  if (fstat(fd2, &fstat2) == -1)
+    // expected-note@-1{{Assuming the condition is false}}
+    // expected-note@-2{{Taking false branch}}
     return;
 
-  if (fstat2.st_mode == lstat2.st_mode && fstat2.st_ino == lstat2.st_ino && fstat2.st_dev == lstat2.st_dev) { // \\
-  // expected-note{{Assuming 'fstat2.st_mode' is equal to 'lstat2.st_mode'}} \\
-  // expected-note{{Left side of '&&' is true}} \\
-  // expected-note{{Assuming 'fstat2.st_ino' is equal to 'lstat2.st_ino'}} \\
-  // expected-note{{Left side of '&&' is true}} \\
-  // expected-note{{Assuming 'fstat2.st_dev' is equal to 'lstat2.st_dev'}} \\
-  // expected-note{{Taking true branch}}
+  if (fstat2.st_mode == lstat2.st_mode && fstat2.st_ino == lstat2.st_ino && fstat2.st_dev == lstat2.st_dev) {
+    // expected-note@-1{{Assuming 'fstat2.st_mode' is equal to 'lstat2.st_mode'}}
+    // expected-note@-2{{Left side of '&&' is true}}
+    // expected-note@-3{{Assuming 'fstat2.st_ino' is equal to 'lstat2.st_ino'}}
+    // expected-note@-4{{Left side of '&&' is true}}
+    // expected-note@-5{{Assuming 'fstat2.st_dev' is equal to 'lstat2.st_dev'}}
+    // expected-note@-6{{Taking true branch}}
     write(fd2, buf, size);
-    write(fd1, buf, size); // expected-warning{{File 'x/y.z' might have been changed between call to 'lstat' and 'open' therefore 'lstat1.st_mode' may not contain the state of the file at open}} \\
-                           // expected-note{{File 'x/y.z' might have been changed between call to 'lstat' and 'open' therefore 'lstat1.st_mode' may not contain the state of the file at open}}
+    write(fd1, buf, size);
+    // expected-warning@-1{{File 'x/y.z' might have been changed between call to 'lstat' and 'open' therefore 'lstat1.st_mode' may not contain the state of the file at open}}
+    // expected-note@-2{{File 'x/y.z' might have been changed between call to 'lstat' and 'open' therefore 'lstat1.st_mode' may not contain the state of the file at open}}
   }
 }
 
@@ -106,44 +119,52 @@ void test_nofstat() {
   struct stat lstat_info;
   int fd;
 
-  if (lstat(g_filename, &lstat_info) == -1) // expected-note{{File status of file 'a/b/c' is read here into 'lstat_info.st_mode' before opening the file}} \\
-                                            // expected-note{{Assuming the condition is false}} \\
-                                            // expected-note{{Taking false branch}}
+  if (lstat(g_filename, &lstat_info) == -1)
+    // expected-note@-1{{File status of file 'a/b/c' is read here into 'lstat_info.st_mode' before opening the file}}
+    // expected-note@-2{{Assuming the condition is false}}
+    // expected-note@-3{{Taking false branch}}
     return;
 
-  if (!S_ISLNK(lstat_info.st_mode)) { // expected-note{{'lstat_info.st_mode' is checked here for symbolic link}} \\
-                                      // expected-note{{Assuming the condition is false}} \\
-                                      // expected-note{{Taking true branch}}
+  if (!S_ISLNK(lstat_info.st_mode)) {
+    // expected-note@-1{{'lstat_info.st_mode' is checked here for symbolic link}}
+    // expected-note@-2{{Assuming the condition is false}}
+    // expected-note@-3{{Taking true branch}}
     fd = open(g_filename, 1); // expected-note{{File 'a/b/c' is opened here}}
-    if (fd == -1) // expected-note{{Assuming the condition is false}} \\
-                  // expected-note{{Taking false branch}}
+    if (fd == -1)
+      // expected-note@-1{{Assuming the condition is false}}
+      // expected-note@-2{{Taking false branch}}
       return;
 
     char buf[10];
-    read(fd, buf, 10); // expected-warning{{File 'a/b/c' might have been changed between call to 'lstat' and 'open' therefore 'lstat_info.st_mode' may not contain the state of the file at open}} \\
-                       // expected-note{{File 'a/b/c' might have been changed between call to 'lstat' and 'open' therefore 'lstat_info.st_mode' may not contain the state of the file at open}}
+    read(fd, buf, 10);
+    // expected-warning@-1{{File 'a/b/c' might have been changed between call to 'lstat' and 'open' therefore 'lstat_info.st_mode' may not contain the state of the file at open}}
+    // expected-note@-2{{File 'a/b/c' might have been changed between call to 'lstat' and 'open' therefore 'lstat_info.st_mode' may not contain the state of the file at open}}
   }
 }
 
 void test_stat_param(const char *filename, struct stat *lstatd) {
   int fd;
 
-  if (lstat(filename, lstatd) == -1) // expected-note{{File status is read here into field 'st_mode' before opening the file}} \\
-                                     // expected-note{{Assuming the condition is false}} \\
-                                     // expected-note{{Taking false branch}}
+  if (lstat(filename, lstatd) == -1)
+    // expected-note@-1{{File status is read here into field 'st_mode' before opening the file}}
+    // expected-note@-2{{Assuming the condition is false}}
+    // expected-note@-3{{Taking false branch}}
     return;
 
-  if (S_ISLNK(lstatd->st_mode)) // expected-note{{field 'st_mode' is checked here for symbolic link}} \\
-                                // expected-note{{Assuming the condition is false}} \\
-                                // expected-note{{Taking false branch}}
+  if (S_ISLNK(lstatd->st_mode))
+    // expected-note@-1{{field 'st_mode' is checked here for symbolic link}}
+    // expected-note@-2{{Assuming the condition is false}}
+    // expected-note@-3{{Taking false branch}}
     return;
 
   fd = open(filename, 1); // expected-note{{File is opened here}}
-  if (fd == -1) // expected-note{{Assuming the condition is false}} \\
-                // expected-note{{Taking false branch}}
+  if (fd == -1)
+    // expected-note@-1{{Assuming the condition is false}}
+    // expected-note@-2{{Taking false branch}}
     return;
 
   char buf[10];
-  read(fd, buf, 10); // expected-warning{{File might have been changed between call to 'lstat' and 'open' therefore field 'st_mode' may not contain the state of the file at open}} \\
-                     // expected-note{{File might have been changed between call to 'lstat' and 'open' therefore field 'st_mode' may not contain the state of the file at open}}
+  read(fd, buf, 10);
+  // expected-warning@-1{{File might have been changed between call to 'lstat' and 'open' therefore field 'st_mode' may not contain the state of the file at open}}
+  // expected-note@-2{{File might have been changed between call to 'lstat' and 'open' therefore field 'st_mode' may not contain the state of the file at open}}
 }
