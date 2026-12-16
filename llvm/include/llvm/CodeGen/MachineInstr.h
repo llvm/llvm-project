@@ -1959,8 +1959,8 @@ public:
   /// non-null, update use-def lists with MachineRegisterInfo::swapOperands.
   /// Otherwise neither operand may be a register operand on a use-def list
   /// (e.g. the instruction must not be in a function). Each operand position
-  /// keeps its tied-operand status, so a tied register operand can only be
-  /// swapped with another register operand.
+  /// keeps its tied-operand status, so a tied def can only be swapped with
+  /// another def, and a tied use can only be swapped with another use.
   LLVM_ABI void swapOperands(unsigned OpIdx1, unsigned OpIdx2,
                              MachineRegisterInfo *MRI);
 

@@ -284,8 +284,8 @@ public:
 
   /// Swap the contents of operands \p A and \p B, which must belong to the
   /// same instruction, updating use-def lists as needed. Each operand position
-  /// keeps its tied-operand status, so a tied register operand can only be
-  /// swapped with another register operand.
+  /// keeps its tied-operand status, so a tied def can only be swapped with
+  /// another def, and a tied use can only be swapped with another use.
   LLVM_ABI void swapOperands(MachineOperand *A, MachineOperand *B);
 
   /// Verify the sanity of the use list for Reg.
