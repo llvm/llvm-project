@@ -3,8 +3,10 @@ set(LLVM_LINK_COMPONENTS
   Analysis
   Core
   ExecutionEngine
+  Instrumentation
   IRReader
   JITLink
+  ProfileData
   Object
   ObjectYAML
   OrcDebugging
@@ -29,6 +31,7 @@ add_llvm_unittest(OrcJITTests
   EPCGenericDylibManagerTest.cpp
   HandleLookupInJITDylibTest.cpp
   IndirectionUtilsTest.cpp
+  InProcessPGOTest.cpp
   InProcessEPCTest.cpp
   InstanceSymbolGeneratorTest.cpp
   JITTargetMachineBuilderTest.cpp

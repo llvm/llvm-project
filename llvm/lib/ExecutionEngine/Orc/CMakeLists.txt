@@ -32,6 +32,7 @@ add_llvm_component_library(LLVMOrcJIT
   ObjectFileInterface.cpp
   HandleLookupInJITDylib.cpp
   IndirectionUtils.cpp
+  InProcessPGO.cpp
   InProcessEPC.cpp
   InProcessMemoryAccess.cpp
   InstanceSymbolGenerator.cpp
@@ -95,8 +96,10 @@ add_llvm_component_library(LLVMOrcJIT
   OrcShared
   OrcTargetProcess
   WindowsDriver
+  Instrumentation
   MC
   Passes
+  ProfileData
   RuntimeDyld
   Support
   Target
