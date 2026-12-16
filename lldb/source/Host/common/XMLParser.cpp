@@ -32,7 +32,7 @@ private:
   llvm::Error ParseExternalID();
   llvm::Error ParseElement();
   llvm::Error ParseStartTag();
-  llvm::Error ParseAttValue(size_t &buffer_offset);
+  llvm::Error ParseAttValue(llvm::StringRef &value, size_t &buffer_offset);
   llvm::Error ParseReference(std::string &out);
   llvm::Error ParseComment();
   llvm::Error ParsePI();
@@ -482,10 +482,24 @@ void Parser::FlushText() {
   m_text_buffer.clear();
 }
 
-llvm::Error Parser::ParseAttValue(size_t &buffer_offset) {
+llvm::Error Parser::ParseAttValue(llvm::StringRef &value,
+                                  size_t &buffer_offset) {
   if (AtEnd() || (m_text[m_pos] != '"' && m_text[m_pos] != '\''))
     return MakeError("expected a quoted attribute value");
   char quote = m_text[m_pos++];
+
+  // Most values need neither reference expansion nor whitespace
+  // normalization, so they can refer to the input directly.
+  size_t end = m_text.find(quote, m_pos);
+  if (end != llvm::StringRef::npos) {
+    llvm::StringRef raw = m_text.slice(m_pos, end);
+    if (raw.find_first_of("<&\t\n") == llvm::StringRef::npos) {
+      value = raw;
+      buffer_offset = llvm::StringRef::npos;
+      m_pos = end + 1;
+      return llvm::Error::success();
+    }
+  }
 
   buffer_offset = m_attribute_buffer.size();
   while (true) {
@@ -540,11 +554,13 @@ llvm::Error Parser::ParseStartTag() {
     if (llvm::Error error = Expect("="))
       return error;
     SkipSpace();
+    llvm::StringRef value;
     size_t buffer_offset;
-    if (llvm::Error error = ParseAttValue(buffer_offset))
+    if (llvm::Error error = ParseAttValue(value, buffer_offset))
       return error;
-    buffered_values.emplace_back(m_attributes.size(), buffer_offset);
-    m_attributes.push_back({name, {}});
+    if (buffer_offset != llvm::StringRef::npos)
+      buffered_values.emplace_back(m_attributes.size(), buffer_offset);
+    m_attributes.push_back({name, value});
   }
 
   for (size_t i = 0; i < buffered_values.size(); ++i) {
