@@ -3278,8 +3278,13 @@ Instruction *InstCombinerImpl::visitFNeg(UnaryOperator &I) {
 
   // If we can ignore the sign of zeros: -(X - Y) --> (Y - X)
   if (I.hasNoSignedZeros() &&
-      match(Op, m_OneUse(m_FSub(m_Value(X), m_Value(Y)))))
-    return BinaryOperator::CreateFSubFMF(Y, X, &I);
+      match(Op, m_OneUse(m_FSub(m_Value(X), m_Value(Y))))) {
+    Instruction *FSub = BinaryOperator::CreateFSubFMF(Y, X, &I);
+    // ninf on the fneg says nothing about the fsub operands, e.g. -(inf - inf)
+    // is a nan, so only keep ninf if the fsub has it too.
+    FSub->setHasNoInfs(I.hasNoInfs() && cast<FPMathOperator>(Op)->hasNoInfs());
+    return FSub;
+  }
 
   Value *OneUse;
   if (!match(Op, m_OneUse(m_Value(OneUse))))
