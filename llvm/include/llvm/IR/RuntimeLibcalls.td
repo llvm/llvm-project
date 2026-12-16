@@ -4571,13 +4571,6 @@ def AVRCompilerRt : LibcallLibrary<"compiler-rt", (add
   avr___divmodsi4, avr___udivmodsi4,
   avr_sin, avr_cos), isAVR>;
 
-// FIXME: libgcc does not provide these.
-def AVRSync : LibcallLibrary<"compiler-rt",
-  (add SyncImpls<!listconcat(["lock_test_and_set", "val_compare_and_swap",
-                              "fetch_and_nand"], SyncMinMaxOps),
-                 [1, 2]>.Impls),
-  isAVR>;
-
 // AVR uses the divmod functions instead of these.
 defvar AVRCompilerRtOptOut = [
     __divqi3, __divhi3, __divsi3, __udivqi3, __udivhi3, __udivsi3,
