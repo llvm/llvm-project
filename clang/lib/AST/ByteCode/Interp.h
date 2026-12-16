@@ -1326,8 +1326,8 @@ inline bool CmpHelperEQ<Pointer>(InterpState &S, CodePtr OpPC, CompareFn Fn) {
   }
 
   if (Pointer::hasSameBase(LHS, RHS)) {
-    std::optional<size_t> A = LHS.computeOffsetForComparison(S.getASTContext());
-    std::optional<size_t> B = RHS.computeOffsetForComparison(S.getASTContext());
+    std::optional<size_t> A = LHS.computeLayoutOffset(S.getASTContext());
+    std::optional<size_t> B = RHS.computeLayoutOffset(S.getASTContext());
     if (!A || !B)
       return false;
 
