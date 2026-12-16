@@ -2,15 +2,18 @@
 Test discovery functions.
 """
 
+from __future__ import annotations
+
 import copy
 import os
 import sys
+from collections.abc import Iterable, Iterator
 
 from lit.TestingConfig import TestingConfig
 from lit import LitConfig, Test, util
 
 
-def chooseConfigFileFromDir(dir, config_names):
+def chooseConfigFileFromDir(dir: str, config_names: Iterable[str]) -> str | None:
     for name in config_names:
         p = os.path.join(dir, name)
         if os.path.exists(p):
@@ -18,14 +21,18 @@ def chooseConfigFileFromDir(dir, config_names):
     return None
 
 
-def dirContainsTestSuite(path, lit_config):
+def dirContainsTestSuite(path: str, lit_config: LitConfig.LitConfig) -> str | None:
     cfgpath = chooseConfigFileFromDir(path, lit_config.site_config_names)
     if not cfgpath:
         cfgpath = chooseConfigFileFromDir(path, lit_config.config_names)
     return cfgpath
 
 
-def getTestSuite(item, litConfig, cache):
+def getTestSuite(
+    item: str,
+    litConfig: LitConfig.LitConfig,
+    cache: dict[str, tuple[Test.TestSuite | None, tuple[str, ...]]],
+) -> tuple[Test.TestSuite | None, tuple[str, ...]]:
     """getTestSuite(item, litConfig, cache) -> (suite, relative_path)
 
     Find the test suite containing @arg item.
@@ -35,7 +42,7 @@ def getTestSuite(item, litConfig, cache):
     relative path inside that suite.
     """
 
-    def search1(path):
+    def search1(path: str) -> tuple[Test.TestSuite | None, tuple[str, ...]]:
         # Check for a site config or a lit config.
         cfgpath = dirContainsTestSuite(path, litConfig)
 
@@ -70,7 +77,7 @@ def getTestSuite(item, litConfig, cache):
         exec_root = util.abs_path_preserve_drive(cfg.test_exec_root or path)
         return Test.TestSuite(cfg.name, source_root, exec_root, cfg, litConfig), ()
 
-    def search(path):
+    def search(path: str) -> tuple[Test.TestSuite | None, tuple[str, ...]]:
         # Check for an already instantiated test suite.
         real_path = util.abs_path_preserve_drive(path)
         res = cache.get(real_path)
@@ -82,7 +89,7 @@ def getTestSuite(item, litConfig, cache):
     item = os.path.normpath(os.path.join(os.getcwd(), item))
 
     # Skip files and virtual components.
-    components = []
+    components: list[str] = []
     while not os.path.isdir(item):
         parent, base = os.path.split(item)
         if parent == item:
@@ -95,8 +102,13 @@ def getTestSuite(item, litConfig, cache):
     return ts, tuple(relative + tuple(components))
 
 
-def getLocalConfig(ts, path_in_suite, litConfig, cache):
-    def search1(path_in_suite):
+def getLocalConfig(
+    ts: Test.TestSuite,
+    path_in_suite: tuple[str, ...],
+    litConfig: LitConfig.LitConfig,
+    cache: dict[tuple[Test.TestSuite, tuple[str, ...]], TestingConfig],
+) -> TestingConfig:
+    def search1(path_in_suite: tuple[str, ...]) -> TestingConfig:
         # Get the parent config.
         if not path_in_suite:
             parent = ts.config
@@ -118,7 +130,7 @@ def getLocalConfig(ts, path_in_suite, litConfig, cache):
         config.load_from_path(cfgpath, litConfig)
         return config
 
-    def search(path_in_suite):
+    def search(path_in_suite: tuple[str, ...]) -> TestingConfig:
         key = (ts, path_in_suite)
         res = cache.get(key)
         if res is None:
@@ -128,7 +140,12 @@ def getLocalConfig(ts, path_in_suite, litConfig, cache):
     return search(path_in_suite)
 
 
-def getTests(path, litConfig, testSuiteCache, localConfigCache):
+def getTests(
+    path: str,
+    litConfig: LitConfig.LitConfig,
+    testSuiteCache: dict[str, tuple[Test.TestSuite | None, tuple[str, ...]]],
+    localConfigCache: dict[tuple[Test.TestSuite, tuple[str, ...]], TestingConfig],
+) -> tuple[Test.TestSuite | tuple[()], Iterable[Test.Test] | tuple[()]]:
     # Find the test suite for this input and its relative path.
     ts, path_in_suite = getTestSuite(path, litConfig, testSuiteCache)
     if ts is None:
@@ -146,7 +163,13 @@ def getTests(path, litConfig, testSuiteCache, localConfigCache):
     )
 
 
-def getTestsInSuite(ts, path_in_suite, litConfig, testSuiteCache, localConfigCache):
+def getTestsInSuite(
+    ts: Test.TestSuite,
+    path_in_suite: tuple[str, ...],
+    litConfig: LitConfig.LitConfig,
+    testSuiteCache: dict[str, tuple[Test.TestSuite | None, tuple[str, ...]]],
+    localConfigCache: dict[tuple[Test.TestSuite, tuple[str, ...]], TestingConfig],
+) -> Iterator[Test.Test]:
     # Check that the source path exists (errors here are reported by the
     # caller).
     source_path = ts.getSourcePath(path_in_suite)
@@ -248,7 +271,9 @@ def getTestsInSuite(ts, path_in_suite, litConfig, testSuiteCache, localConfigCac
             litConfig.warning("test suite %r contained no tests" % sub_ts.name)
 
 
-def find_tests_for_inputs(lit_config, inputs):
+def find_tests_for_inputs(
+    lit_config: LitConfig.LitConfig, inputs: Iterable[str]
+) -> list[Test.Test]:
     """
     find_tests_for_inputs(lit_config, inputs) -> [Test]
 
@@ -257,9 +282,9 @@ def find_tests_for_inputs(lit_config, inputs):
     """
 
     # Load the tests from the inputs.
-    tests = []
-    test_suite_cache = {}
-    local_config_cache = {}
+    tests: list[Test.Test] = []
+    test_suite_cache: dict[str, tuple[Test.TestSuite | None, tuple[str, ...]]] = {}
+    local_config_cache: dict[tuple[Test.TestSuite, tuple[str, ...]], TestingConfig] = {}
     for input in inputs:
         prev = len(tests)
         tests.extend(
