@@ -642,8 +642,8 @@ define void @freeze_buildvector_extrause(ptr %origin0, ptr %origin1, ptr %origin
 ; X86-NEXT:    vpinsrd $1, (%edi), %xmm0, %xmm0
 ; X86-NEXT:    vpinsrd $2, (%esi), %xmm0, %xmm0
 ; X86-NEXT:    vpinsrd $3, (%edx), %xmm0, %xmm0
-; X86-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm1
-; X86-NEXT:    vmovdqa %xmm1, (%ecx)
+; X86-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vmovdqa %xmm0, (%ecx)
 ; X86-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
 ; X86-NEXT:    vmovdqa %xmm0, (%eax)
 ; X86-NEXT:    popl %esi
@@ -658,8 +658,8 @@ define void @freeze_buildvector_extrause(ptr %origin0, ptr %origin1, ptr %origin
 ; X64-NEXT:    vpinsrd $2, (%rdx), %xmm0, %xmm0
 ; X64-NEXT:    vpinsrd $3, (%rcx), %xmm0, %xmm0
 ; X64-NEXT:    vpbroadcastd {{.*#+}} xmm1 = [15,15,15,15]
-; X64-NEXT:    vpand %xmm1, %xmm0, %xmm1
-; X64-NEXT:    vmovdqa %xmm1, (%r9)
+; X64-NEXT:    vpand %xmm1, %xmm0, %xmm0
+; X64-NEXT:    vmovdqa %xmm0, (%r9)
 ; X64-NEXT:    vpbroadcastd {{.*#+}} xmm1 = [7,7,7,7]
 ; X64-NEXT:    vpand %xmm1, %xmm0, %xmm0
 ; X64-NEXT:    vmovdqa %xmm0, (%r8)
@@ -1115,3 +1115,32 @@ define void @freeze_dynamic_insertelement_chain_wide_vector(ptr %vp, i32 %x, i32
 }
 
 declare i32 @llvm.ctlz.i32(i32, i1)
+
+; Both operands can be poison in their undemanded low lanes.
+define <8 x i16> @freeze_mulhu_high_demanded(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: freeze_mulhu_high_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmulhuw %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %low = add nsw <8 x i16> %a, %b
+  %lhs = shufflevector <8 x i16> %low, <8 x i16> %a, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %rhs = shufflevector <8 x i16> %low, <8 x i16> %b, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %mulh = call <16 x i16> @llvm.x86.avx2.pmulhu.w(<16 x i16> %lhs, <16 x i16> %rhs)
+  %frozen = freeze <16 x i16> %mulh
+  %high = call <8 x i16> @llvm.vector.extract.v8i16.v16i16(<16 x i16> %frozen, i64 8)
+  ret <8 x i16> %high
+}
+
+define <8 x i16> @freeze_mulhs_high_demanded(<8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: freeze_mulhs_high_demanded:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vpmulhw %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    ret{{[l|q]}}
+  %low = add nsw <8 x i16> %a, %b
+  %lhs = shufflevector <8 x i16> %low, <8 x i16> %a, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %rhs = shufflevector <8 x i16> %low, <8 x i16> %b, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  %mulh = call <16 x i16> @llvm.x86.avx2.pmulh.w(<16 x i16> %lhs, <16 x i16> %rhs)
+  %frozen = freeze <16 x i16> %mulh
+  %high = call <8 x i16> @llvm.vector.extract.v8i16.v16i16(<16 x i16> %frozen, i64 8)
+  ret <8 x i16> %high
+}

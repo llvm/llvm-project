@@ -398,7 +398,12 @@ llvm.func @test_inline(%cond0 : i1, %cond1 : i1, %funcArg : f32) -> f32 {
 
 // -----
 
-llvm.func @with_byval_arg(%ptr : !llvm.ptr { llvm.byval = f64 }) {
+// An i32 occupies four bytes but needs eight bytes per allocation.
+module attributes {
+  dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<i32, dense<64> : vector<1xi64>>>
+} {
+
+llvm.func @with_byval_arg(%ptr : !llvm.ptr { llvm.byval = i32 }) {
   llvm.return
 }
 
@@ -406,14 +411,17 @@ llvm.func @with_byval_arg(%ptr : !llvm.ptr { llvm.byval = f64 }) {
 // CHECK-SAME: %[[PTR:[a-zA-Z0-9_]+]]: !llvm.ptr
 llvm.func @test_byval(%ptr : !llvm.ptr) {
   // Make sure the new static alloca goes to the entry block.
-  // CHECK: %[[ALLOCA:.+]] = llvm.alloca %{{.+}} x f64
+  // CHECK-DAG: %[[ALLOCA:.+]] = llvm.alloca %{{.+}} x i32
+  // CHECK-DAG: %[[SIZE:.+]] = llvm.mlir.constant(8 : i64)
   llvm.br ^bb1
 ^bb1:
-  // CHECK: "llvm.intr.memcpy"(%[[ALLOCA]], %[[PTR]]
+  // CHECK: "llvm.intr.memcpy"(%[[ALLOCA]], %[[PTR]], %[[SIZE]])
   llvm.call @with_byval_arg(%ptr) : (!llvm.ptr) -> ()
   llvm.br ^bb2
 ^bb2:
   llvm.return
+}
+
 }
 
 // -----

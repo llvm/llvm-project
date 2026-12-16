@@ -85,6 +85,7 @@ public:
     sparcv9,     // Sparcv9: Sparcv9
     sparcel,     // Sparc: (endianness = little). NB: 'Sparcle' is a CPU variant
     systemz,     // SystemZ: s390x
+    systemz32,   // SystemZ32: s390
     // OpenASIP (http://openasip.org) / big endian 32b targets: tce
     tce,
     // OpenASIP (http://openasip.org) / little endian 32b targets: tcele
@@ -99,6 +100,7 @@ public:
     xtensa,         // Tensilica: Xtensa
     nvptx,          // NVPTX: 32-bit
     nvptx64,        // NVPTX: 64-bit
+    pisa,           // PISA: Intel GPU portable ISA (64-bit)
     amdil,          // AMDIL
     amdil64,        // AMDIL with 64-bit pointers
     hsail,          // AMD HSAIL
@@ -299,7 +301,8 @@ public:
     OpenEmbedded,
     Intel,
     Meta,
-    LastVendorType = Meta
+    Nintendo,
+    LastVendorType = Nintendo
   };
   enum OSType {
     UnknownOS,
@@ -353,7 +356,8 @@ public:
     Firmware,
     QURT,
     H2,
-    LastOSType = H2
+    NintendoOS,
+    LastOSType = NintendoOS
   };
   enum EnvironmentType {
     UnknownEnvironment,
@@ -758,6 +762,8 @@ public:
 
   bool isOSIAMCU() const { return getOS() == Triple::ELFIAMCU; }
 
+  bool isNintendoOS() const { return getOS() == Triple::NintendoOS; }
+
   bool isOSUnknown() const { return getOS() == Triple::UnknownOS; }
 
   bool isGNUEnvironment() const {
@@ -993,6 +999,9 @@ public:
   bool isNVPTX() const {
     return getArch() == Triple::nvptx || getArch() == Triple::nvptx64;
   }
+
+  /// Tests whether the target is PISA (64-bit only).
+  bool isPISA() const { return getArch() == Triple::pisa; }
 
   /// Tests whether the target is AMDGCN
   bool isAMDGCN() const { return getArch() == Triple::amdgpu; }
@@ -1286,8 +1295,12 @@ public:
 
   /// Tests whether the target supports comdat
   bool supportsCOMDAT() const {
+    // NVPTX is formatted as ELF, which does support COMDAT, unlike the other
+    // formats listed here.  However, it is compiled to PTX, assembled by ptxas
+    // into a cubin, which is linked by nvlink, and neither of those tools
+    // honors COMDAT.
     return !(isOSBinFormatMachO() || isOSBinFormatXCOFF() ||
-             isOSBinFormatDXContainer());
+             isOSBinFormatDXContainer() || isNVPTX());
   }
 
   /// Tests whether the target supports debug entry values.
@@ -1422,7 +1435,9 @@ public:
   LLVM_ABI bool isCompatibleWith(const Triple &Other) const;
 
   /// Test whether the target triple is for a GPU.
-  bool isGPU() const { return isSPIROrSPIRV() || isNVPTX() || isAMDGPU(); }
+  bool isGPU() const {
+    return isSPIROrSPIRV() || isNVPTX() || isPISA() || isAMDGPU();
+  }
 
   /// Merge target triples.
   LLVM_ABI std::string merge(const Triple &Other) const;

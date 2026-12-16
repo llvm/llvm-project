@@ -22,6 +22,7 @@ add_public_tablegen_target(HexagonCommonTableGen)
 add_llvm_target(HexagonCodeGen
   BitTracker.cpp
   HLXExpandPseudos.cpp
+  HexagonAccVariableExpansion.cpp
   HexagonAlignGlobalArrays.cpp
   HexagonAsmPrinter.cpp
   HexagonBitSimplify.cpp
@@ -45,6 +46,7 @@ add_llvm_target(HexagonCodeGen
   HexagonGenPredicate.cpp
   HexagonGlobalRegion.cpp
   HexagonGlobalScheduler.cpp
+  HexagonGlobalSchedulerV2.cpp
   HexagonLiveVariables.cpp
   HexagonHardwareLoops.cpp
   HexagonHVXSaveRemark.cpp
@@ -118,3 +120,4 @@ add_subdirectory(AsmParser)
 add_subdirectory(Disassembler)
 add_subdirectory(MCTargetDesc)
 add_subdirectory(TargetInfo)
+add_subdirectory(Utils)

@@ -975,7 +975,7 @@ let hasSideEffects = 0, mayLoad = 1 in {
     //   ld    Rd+1, P+
     //   subiw P,    q+2
     let Constraints = "@earlyclobber $dst" in
-    def LDDWRdPtrQ : Pseudo<(outs DREGS:$dst), (ins memri:$memri),
+    def LDDWRdPtrQ : Pseudo<(outs DREGSNOZ:$dst), (ins memri:$memri),
                             "lddw\t$dst, $memri",
                             [(set i16:$dst, (load addr:$memri))]>,
                      Requires<[HasSRAM]>;
@@ -1188,7 +1188,7 @@ let isReMaterializable = 1, mayLoad = 1, hasSideEffects = 0 in {
                   Requires<[HasLPM]>;
 
     let Constraints = "@earlyclobber $dst" in
-    def LPMWRdZ : Pseudo<(outs DREGS:$dst), (ins ZREG:$z), "lpmw\t$dst, $z", []>,
+    def LPMWRdZ : Pseudo<(outs DREGSNOZ:$dst), (ins ZREG:$z), "lpmw\t$dst, $z", []>,
                   Requires<[HasLPM]>;
   }
 
@@ -1203,7 +1203,7 @@ let mayLoad = 1, hasSideEffects = 0 in {
                          "lpm\t$rd, $z+", []>,
                    Requires<[HasLPMX]>;
 
-    def LPMWRdZPi : Pseudo<(outs DREGS:$dst), (ins ZREG:$z),
+    def LPMWRdZPi : Pseudo<(outs DREGSNOZ:$dst), (ins ZREG:$z),
                            "lpmw\t$dst, $z+", []>,
                     Requires<[HasLPMX]>;
   }
@@ -1231,7 +1231,7 @@ let mayLoad = 1, hasSideEffects = 0 in {
                    Requires<[HasELPM]>;
 
     let Constraints = "@earlyclobber $dst" in
-    def ELPMWRdZ : Pseudo<(outs DREGS:$dst), (ins ZREG:$z, LD8:$p),
+    def ELPMWRdZ : Pseudo<(outs DREGSNOZ:$dst), (ins ZREG:$z, LD8:$p),
                           "elpmw\t$dst, $z, $p", []>,
                    Requires<[HasELPM]>;
   }
@@ -1242,7 +1242,7 @@ let mayLoad = 1, hasSideEffects = 0 in {
                             "elpmb\t$dst, $z+, $p", []>,
                      Requires<[HasELPMX]>;
 
-    def ELPMWRdZPi : Pseudo<(outs DREGS:$dst), (ins ZREG:$z, LD8:$p),
+    def ELPMWRdZPi : Pseudo<(outs DREGSNOZ:$dst), (ins ZREG:$z, LD8:$p),
                             "elpmw\t$dst, $z+, $p", []>,
                      Requires<[HasELPMX]>;
   }
@@ -1557,14 +1557,14 @@ def FRMIDX : Pseudo<(outs DLDREGS:$dst),
 // SP.
 let Defs = [SP], Uses = [SP], hasSideEffects = 0, mayStore = 1 in
 def STDSPQRr : StorePseudo<(outs), (ins memspi:$dst, GPR8NOZ:$src),
-                           "stdstk\t$dst, $src", [(store i8:$src, addr:$dst)]>;
+                           "stdstk\t$dst, $src", []>;
 
 // See the comment on STDSPQRr.
 // This pseudo is either converted to a regular store or a push which clobbers
 // SP.
 let Defs = [SP], Uses = [SP], hasSideEffects = 0, mayStore = 1 in
 def STDWSPQRr : StorePseudo<(outs), (ins memspi:$dt, DREGSNOZ:$src),
-                            "stdwstk\t$dt, $src", [(store i16:$src, addr:$dt)]>;
+                            "stdwstk\t$dt, $src", []>;
 
 // SP read/write pseudos.
 let hasSideEffects = 0 in {

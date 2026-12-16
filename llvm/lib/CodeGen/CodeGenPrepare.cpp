@@ -990,14 +990,9 @@ static void replaceAllUsesWith(Value *Old, Value *New,
                                SmallPtrSet<BasicBlock *, 32> &FreshBBs,
                                bool IsHuge) {
   auto *OldI = dyn_cast<Instruction>(Old);
-  if (OldI) {
-    for (Instruction::user_iterator UI = OldI->user_begin(),
-                                    E = OldI->user_end();
-         UI != E; ++UI) {
-      Instruction *User = cast<Instruction>(*UI);
-      if (IsHuge)
-        FreshBBs.insert(User->getParent());
-    }
+  if (OldI && IsHuge) {
+    for (Instruction *User : OldI->users())
+      FreshBBs.insert(User->getParent());
   }
   Old->replaceAllUsesWith(New);
 }
@@ -1197,7 +1192,6 @@ simplifyRelocatesOffABase(GCRelocateInst *RelocatedBase,
 
     // Insert after RelocatedBase
     IRBuilder<> Builder(RelocatedBase->getNextNode());
-    Builder.disableGEPCanonicalization();
     Builder.SetCurrentDebugLocation(ToReplace->getDebugLoc());
 
     Value *Replacement = Builder.CreateGEP(Derived->getSourceElementType(),
@@ -1266,7 +1260,7 @@ static bool SinkCast(CastInst *CI) {
   for (Instruction::user_iterator UI = CI->user_begin(), E = CI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Figure out which BB this cast is used in.  For PHI's this is the
     // appropriate predecessor block.
@@ -1776,7 +1770,7 @@ static bool sinkCmpExpression(CmpInst *Cmp, const TargetLowering &TLI,
   for (Instruction::user_iterator UI = Cmp->user_begin(), E = Cmp->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
@@ -2206,7 +2200,7 @@ static bool sinkAndCmp0Expression(Instruction *AndI, const TargetLowering &TLI,
 
   // Nothing to do for single use in same basic block.
   if (AndI->hasOneUse() &&
-      AndI->getParent() == cast<Instruction>(*AndI->user_begin())->getParent())
+      AndI->getParent() == (*AndI->user_begin())->getParent())
     return false;
 
   // Try to avoid cases where sinking/duplicating is likely to increase register
@@ -2238,7 +2232,7 @@ static bool sinkAndCmp0Expression(Instruction *AndI, const TargetLowering &TLI,
   for (Instruction::user_iterator UI = AndI->user_begin(), E = AndI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
 
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
@@ -2299,7 +2293,7 @@ SinkShiftAndTruncate(BinaryOperator *ShiftI, Instruction *User, ConstantInt *CI,
        TruncUI != TruncE;) {
 
     Use &TruncTheUse = TruncUI.getUse();
-    Instruction *TruncUser = cast<Instruction>(*TruncUI);
+    Instruction *TruncUser = *TruncUI;
     // Preincrement use iterator so we don't invalidate it.
 
     ++TruncUI;
@@ -2394,7 +2388,7 @@ static bool OptimizeExtractBits(BinaryOperator *ShiftI, ConstantInt *CI,
                                   E = ShiftI->user_end();
        UI != E;) {
     Use &TheUse = UI.getUse();
-    Instruction *User = cast<Instruction>(*UI);
+    Instruction *User = *UI;
     // Preincrement use iterator so we don't invalidate it.
     ++UI;
 
@@ -4778,10 +4772,10 @@ bool TypePromotionHelper::canGetThrough(const Instruction *Inst,
   //          poisoned value                    regular value
   // It should be OK since undef covers valid value.
   if (Inst->getOpcode() == Instruction::Shl && Inst->hasOneUse()) {
-    const auto *ExtInst = cast<const Instruction>(*Inst->user_begin());
+    const auto *ExtInst = *Inst->user_begin();
     if (ExtInst->hasOneUse()) {
-      const auto *AndInst = dyn_cast<const Instruction>(*ExtInst->user_begin());
-      if (AndInst && AndInst->getOpcode() == Instruction::And) {
+      const auto *AndInst = *ExtInst->user_begin();
+      if (AndInst->getOpcode() == Instruction::And) {
         const auto *Cst = dyn_cast<ConstantInt>(AndInst->getOperand(1));
         if (Cst &&
             Cst->getValue().isIntN(Inst->getType()->getIntegerBitWidth()))
@@ -6156,7 +6150,6 @@ bool CodeGenPrepare::optimizeGatherScatterInst(Instruction *MemoryInst,
     auto NumElts = cast<VectorType>(Ptr->getType())->getElementCount();
 
     IRBuilder<> Builder(MemoryInst);
-    Builder.disableGEPCanonicalization();
 
     if (OffsetTy)
       Ops[0] = Builder.CreateGEP(OffsetTy, Ops[0], OffsetIdxs);
@@ -6202,7 +6195,6 @@ bool CodeGenPrepare::optimizeGatherScatterInst(Instruction *MemoryInst,
     auto NumElts = cast<VectorType>(Ptr->getType())->getElementCount();
 
     IRBuilder<> Builder(MemoryInst);
-    Builder.disableGEPCanonicalization();
 
     // Emit a vector GEP with a scalar pointer and all 0s vector index.
     Type *ScalarIndexTy = DL->getIndexType(V->getType()->getScalarType());
@@ -7266,8 +7258,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
     return false;
 
   // Skip loads we've already transformed.
-  if (Load->hasOneUse() &&
-      InsertedInsts.count(cast<Instruction>(*Load->user_begin())))
+  if (Load->hasOneUse() && InsertedInsts.count(*Load->user_begin()))
     return false;
 
   // Look at all uses of Load, looking through phis, to determine how many bits
@@ -7343,7 +7334,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
   uint32_t ActiveBits = DemandBits.getActiveBits();
   // Avoid hoisting (and (load x) 1) since it is unlikely to be folded by the
   // target even if isLoadLegal says an i1 EXTLOAD is valid.  For example,
-  // for the AArch64 target isLoadLegal(i32, i1, ..., ZEXTLOAD, false) returns
+  // for the AArch64 target isLoadLegal(i32, i1, ..., ZEXTLOAD) returns
   // true, but (and (load x) 1) is not matched as a single instruction, rather
   // as a LDR followed by an AND.
   // TODO: Look into removing this restriction by fixing backends to either
@@ -7363,7 +7354,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
   // Reject cases that won't be matched as extloads.
   if (!LoadResultVT.bitsGT(TruncVT) || !TruncVT.isRound() ||
       !TLI->isLoadLegal(LoadResultVT, TruncVT, Load->getAlign(),
-                        Load->getPointerAddressSpace(), ISD::ZEXTLOAD, false))
+                        Load->getPointerAddressSpace(), ISD::ZEXTLOAD))
     return false;
 
   IRBuilder<> Builder(Load->getNextNode());
@@ -8324,7 +8315,7 @@ bool CodeGenPrepare::optimizeExtractElementInst(Instruction *Inst) {
   // If the transition has more than one use, assume this is not going to be
   // beneficial.
   while (Inst->hasOneUse()) {
-    Instruction *ToBePromoted = cast<Instruction>(*Inst->user_begin());
+    Instruction *ToBePromoted = *Inst->user_begin();
     LLVM_DEBUG(dbgs() << "Use: " << *ToBePromoted << '\n');
 
     if (ToBePromoted->getParent() != Parent) {
@@ -8449,7 +8440,6 @@ static bool splitMergedValStore(StoreInst &SI, const DataLayout &DL,
 
   // Start to split store.
   IRBuilder<> Builder(&SI);
-  Builder.disableGEPCanonicalization();
 
   // If LValue/HValue is a bitcast in another BB, create a new one in current
   // BB so it may be merged with the splitted stores by dag combiner.

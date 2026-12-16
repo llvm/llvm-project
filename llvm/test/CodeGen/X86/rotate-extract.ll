@@ -224,14 +224,11 @@ define i8 @no_extract_udiv(i8 %i) nounwind {
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
 ; X86-NEXT:    imull $171, %eax, %ecx
-; X86-NEXT:    imull $79, %eax, %edx
-; X86-NEXT:    subb %dh, %al
-; X86-NEXT:    shrb %al
-; X86-NEXT:    addb %dh, %al
-; X86-NEXT:    shrb $5, %al
+; X86-NEXT:    imull $1340, %eax, %eax # imm = 0x53C
+; X86-NEXT:    shrl $16, %eax
 ; X86-NEXT:    shlb $3, %ch
+; X86-NEXT:    andb $-16, %ch
 ; X86-NEXT:    orb %al, %ch
-; X86-NEXT:    andb $-9, %ch
 ; X86-NEXT:    movb %ch, %al
 ; X86-NEXT:    retl
 ;

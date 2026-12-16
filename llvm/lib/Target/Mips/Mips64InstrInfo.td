@@ -342,9 +342,9 @@ def MTHI64 : MoveToLOHI<"mthi", GPR64Opnd, [HI0_64]>, MTLO_FM<0x11>,
              ISA_MIPS3_NOT_32R6_64R6;
 def MTLO64 : MoveToLOHI<"mtlo", GPR64Opnd, [LO0_64]>, MTLO_FM<0x13>,
              ISA_MIPS3_NOT_32R6_64R6;
-def MFHI64 : MoveFromLOHI<"mfhi", GPR64Opnd, AC0_64>, MFLO_FM<0x10>,
+def MFHI64 : MoveFromLOHI<"mfhi", GPR64Opnd, HI0_64>, MFLO_FM<0x10>,
              ISA_MIPS3_NOT_32R6_64R6;
-def MFLO64 : MoveFromLOHI<"mflo", GPR64Opnd, AC0_64>, MFLO_FM<0x12>,
+def MFLO64 : MoveFromLOHI<"mflo", GPR64Opnd, LO0_64>, MFLO_FM<0x12>,
              ISA_MIPS3_NOT_32R6_64R6;
 def PseudoMFHI64 : PseudoMFLOHI<GPR64, ACC128, MipsMFHI>,
                    ISA_MIPS3_NOT_32R6_64R6;

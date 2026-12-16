@@ -754,8 +754,7 @@ struct MatchableInfo {
   void dump() const;
 
 private:
-  void tokenizeAsmString(AsmMatcherInfo const &Info,
-                         AsmVariantInfo const &Variant);
+  void tokenizeAsmString(const AsmVariantInfo &Variant);
   void addAsmOperand(StringRef Token, bool IsIsolatedToken = false);
 };
 
@@ -974,7 +973,7 @@ void MatchableInfo::initialize(
   AsmString = CodeGenInstruction::FlattenAsmStringVariants(
       AsmString, Variant.AsmVariantNo);
 
-  tokenizeAsmString(Info, Variant);
+  tokenizeAsmString(Variant);
 
   // The first token of the instruction is the mnemonic, which must be a
   // simple string, not a $foo variable or a singleton register.
@@ -1021,8 +1020,7 @@ void MatchableInfo::addAsmOperand(StringRef Token, bool IsIsolatedToken) {
 }
 
 /// tokenizeAsmString - Tokenize a simplified assembly string.
-void MatchableInfo::tokenizeAsmString(const AsmMatcherInfo &Info,
-                                      AsmVariantInfo const &Variant) {
+void MatchableInfo::tokenizeAsmString(const AsmVariantInfo &Variant) {
   StringRef String = AsmString;
   size_t Prev = 0;
   bool InTok = false;
@@ -2940,10 +2938,11 @@ static void emitRegClassByHwModeMatchTable(const CodeGenTarget &Target,
 /// emitValidateOperandClass - Emit the function to validate an operand class.
 static void emitValidateOperandClass(const CodeGenTarget &Target,
                                      AsmMatcherInfo &Info, raw_ostream &OS) {
-  OS << "static unsigned validateOperandClass(MCParsedAsmOperand &GOp, "
+  OS << "static unsigned validateOperandClass(const MCParsedAsmOperand &GOp, "
      << "MatchClassKind Kind, const MCSubtargetInfo &STI) {\n";
-  OS << "  " << Info.Target.getName() << "Operand &Operand = ("
-     << Info.Target.getName() << "Operand &)GOp;\n";
+  OS << "  const " << Info.Target.getName()
+     << "Operand &Operand = static_cast<const " << Info.Target.getName()
+     << "Operand &>(GOp);\n";
 
   // The InvalidMatchClass is not to match any operand.
   OS << "  if (Kind == InvalidMatchClass)\n";
@@ -4336,7 +4335,7 @@ void AsmMatcherEmitter::run(raw_ostream &OS) {
     OS << "        break;\n";
   }
   OS << "      }\n";
-  OS << "      MCParsedAsmOperand &Actual = *Operands[ActualIdx];\n";
+  OS << "      const MCParsedAsmOperand &Actual = *Operands[ActualIdx];\n";
   OS << "      unsigned Diag = validateOperandClass(Actual, Formal, *STI);\n";
   OS << "      if (Diag == Match_Success) {\n";
   OS << "        DEBUG_WITH_TYPE(\"asm-matcher\",\n";

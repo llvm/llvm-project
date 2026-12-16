@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/IPO/EmbedBitcodePass.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/Bitcode/BitcodeWriterPass.h"
 #include "llvm/IR/PassManager.h"
@@ -21,6 +22,21 @@
 #include <string>
 
 using namespace llvm;
+
+void EmbedBitcodePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<EmbedBitcodePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (!IsThinLTO && !EmitLTOSummary)
+    return;
+  ListSeparator LS(";");
+  OS << '<';
+  if (IsThinLTO)
+    OS << LS << "thinlto";
+  if (EmitLTOSummary)
+    OS << LS << "emit-summary";
+  OS << '>';
+}
 
 PreservedAnalyses EmbedBitcodePass::run(Module &M, ModuleAnalysisManager &AM) {
   if (M.getGlobalVariable("llvm.embedded.module", /*AllowInternal=*/true))
