@@ -20,7 +20,6 @@
 #include "mlir/Dialect/Shard/Transforms/Transforms.h"
 #include "mlir/Dialect/Tensor/IR/Tensor.h"
 #include "mlir/Dialect/Utils/StructuredOpsUtils.h"
-#include "mlir/IR/AffineExpr.h"
 #include "mlir/IR/DialectRegistry.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/MLIRContext.h"
@@ -32,8 +31,6 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
-#include <numeric>
-#include <optional>
 
 namespace mlir::linalg {
 using GridAxis = shard::GridAxis;
@@ -336,6 +333,7 @@ struct SoftmaxShardingInterface
   getShardingOption(Operation *op, ArrayRef<Sharding> operandShardings,
                     ArrayRef<Sharding> resultShardings) const {
     auto dimension = cast<SoftmaxOp>(op).getDimension();
+
     // Preserve parallel splits and let Shard reshard edges that split the
     // normalization axis, which Softmax needs in full on each rank.
     auto clearNormalizationSplit = [&](const Sharding &sharding) {
