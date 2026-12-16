@@ -7,16 +7,18 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Deep-chain and reversal tests for the regex matcher.
+/// Deep-chain, reversal, and span tests for the regex matcher.
 ///
-/// These tests build expression chains thousands of nodes deep.  They live in
-/// their own binary because the hermetic test heap is a fixed 1 MiB that is
-/// never freed, and matcher_test already uses most of it.
+/// These tests build expression chains thousands of nodes deep and exercise
+/// reverse_expr() and match_span().  They live in their own binary because the
+/// hermetic test heap is a fixed 1 MiB that is never freed, and matcher_test
+/// already uses most of it.
 ///
 //===----------------------------------------------------------------------===//
 
 #include "hdr/regex_macros.h"
 #include "hdr/types/size_t.h"
+#include "src/__support/CPP/string_view.h"
 #include "src/__support/error_or.h"
 #include "src/__support/regex/regex_ast.h"
 #include "src/__support/regex/regex_expr_pool.h"
@@ -26,6 +28,7 @@
 #include "test/src/__support/regex/expr_builder.h"
 
 using LIBC_NAMESPACE::ErrorOr;
+using LIBC_NAMESPACE::cpp::string_view;
 using LIBC_NAMESPACE::regex::ANCHOR_BOL;
 using LIBC_NAMESPACE::regex::ANCHOR_EOL;
 using LIBC_NAMESPACE::regex::derivative;
@@ -35,7 +38,9 @@ using LIBC_NAMESPACE::regex::ExprId;
 using LIBC_NAMESPACE::regex::ExprPool;
 using LIBC_NAMESPACE::regex::INVALID_EXPR_ID;
 using LIBC_NAMESPACE::regex::match;
+using LIBC_NAMESPACE::regex::match_span;
 using LIBC_NAMESPACE::regex::MatchResult;
+using LIBC_NAMESPACE::regex::MatchSpan;
 using LIBC_NAMESPACE::regex::parse_ere;
 using LIBC_NAMESPACE::regex::REPEAT_INF;
 using LIBC_NAMESPACE::regex::reverse_expr;
@@ -277,4 +282,54 @@ TEST(LlvmLibcRegexMatcherLimitsTest, ReverseExprDeepChainsAndSharedDag) {
     EXPECT_EQ(match(b.raw(), rev, "rqpy"), MatchResult::Match);
     EXPECT_EQ(match(b.raw(), rev, "xpqr"), MatchResult::NoMatch);
   }
+}
+
+TEST(LlvmLibcRegexMatcherLimitsTest, MatchSpanDirectEdgeCases) {
+  ExprBuilder b;
+  MatchSpan span{99, 100};
+
+  // An invalid pattern id, EMPTY_SET_ID, and a valid non-matching pattern all
+  // return NoMatch without overwriting span.
+  EXPECT_EQ(match_span(b.raw(), INVALID_EXPR_ID, EMPTY_STR_ID, "a", span),
+            MatchResult::NoMatch);
+  EXPECT_EQ(match_span(b.raw(), EMPTY_SET_ID, EMPTY_SET_ID, "a", span),
+            MatchResult::NoMatch);
+  const ExprId no_match =
+      ExprBuilder::unwrap(parse_ere("b+d", REG_EXTENDED, b.raw()));
+  const ExprId rev_no_match =
+      ExprBuilder::unwrap(reverse_expr(no_match, b.raw()));
+  EXPECT_EQ(match_span(b.raw(), no_match, rev_no_match, "abbbc", span),
+            MatchResult::NoMatch);
+  EXPECT_EQ(span.start, size_t(99));
+  EXPECT_EQ(span.end, size_t(100));
+
+  // EMPTY_STR_ID matches [0, 0) immediately.
+  EXPECT_EQ(match_span(b.raw(), EMPTY_STR_ID, EMPTY_STR_ID, "abc", span),
+            MatchResult::Match);
+  EXPECT_EQ(span.start, size_t(0));
+  EXPECT_EQ(span.end, size_t(0));
+
+  // Trailing universal .* extends across embedded NUL bytes in string_view,
+  // whereas REG_NEWLINE excludes '\n' from '.' and stops before the newline.
+  const ExprId dot_star =
+      ExprBuilder::unwrap(parse_ere("a.*", REG_EXTENDED, b.raw()));
+  const ExprId rev_dot_star =
+      ExprBuilder::unwrap(reverse_expr(dot_star, b.raw()));
+  static constexpr char WITH_NUL[] = {'x', 'a', '\0', 'b'};
+  EXPECT_EQ(match_span(b.raw(), dot_star, rev_dot_star,
+                       string_view(WITH_NUL, sizeof(WITH_NUL)), span,
+                       REG_EXTENDED, 0),
+            MatchResult::Match);
+  EXPECT_EQ(span.start, size_t(1));
+  EXPECT_EQ(span.end, size_t(4));
+
+  const ExprId nl_dot_star = ExprBuilder::unwrap(
+      parse_ere("a.*", REG_EXTENDED | REG_NEWLINE, b.raw()));
+  const ExprId rev_nl_dot_star =
+      ExprBuilder::unwrap(reverse_expr(nl_dot_star, b.raw()));
+  EXPECT_EQ(match_span(b.raw(), nl_dot_star, rev_nl_dot_star, "xab\nc", span,
+                       REG_EXTENDED | REG_NEWLINE, 0),
+            MatchResult::Match);
+  EXPECT_EQ(span.start, size_t(1));
+  EXPECT_EQ(span.end, size_t(3));
 }
