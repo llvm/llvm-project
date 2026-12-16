@@ -1,3 +1,10 @@
+// RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
+// RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
+// RUN:   -mvscale-min=2 -mvscale-max=2 \
+// RUN:   -O1 -emit-llvm -o - %s | FileCheck %s
+
+// REQUIRES: riscv-registered-target
+
 // Verify that a riscv_rvv_vector_bits typedef keeps the LMUL of the sizeless
 // RVV type it was written against, rather than having it re-derived from VLEN
 // and the declared lane count.
@@ -9,13 +16,6 @@
 //
 // VLEN=128 (vscale=2): vint32mf2_t holds 2 i32 lanes at full size,
 // vint32m1_t 4, vint32m2_t 8, vint32m4_t 16.
-
-// RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
-// RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
-// RUN:   -mvscale-min=2 -mvscale-max=2 \
-// RUN:   -O1 -emit-llvm -o - %s | FileCheck %s
-
-// REQUIRES: riscv-registered-target
 
 #include <riscv_vector.h>
 

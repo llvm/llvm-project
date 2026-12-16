@@ -1,3 +1,16 @@
+// RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
+// RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
+// RUN:   -mvscale-min=2 -mvscale-max=2 \
+// RUN:   -O1 -disable-llvm-passes -emit-llvm -o - %s \
+// RUN:   | FileCheck %s --check-prefix=RAW
+
+// RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
+// RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
+// RUN:   -mvscale-min=2 -mvscale-max=2 \
+// RUN:   -O1 -emit-llvm -o - %s | FileCheck %s --check-prefix=OPT
+
+// REQUIRES: riscv-registered-target
+
 // Verify implicit conversion semantics between a shorter
 // riscv_rvv_vector_bits typedef and the underlying sizeless RVV type.
 //
@@ -13,19 +26,6 @@
 // with garbage. OPT checks that, because both sides now agree on LMUL, the
 // round trips fold away entirely instead of leaving a change of register
 // group behind.
-
-// RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
-// RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
-// RUN:   -mvscale-min=2 -mvscale-max=2 \
-// RUN:   -O1 -disable-llvm-passes -emit-llvm -o - %s \
-// RUN:   | FileCheck %s --check-prefix=RAW
-
-// RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
-// RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
-// RUN:   -mvscale-min=2 -mvscale-max=2 \
-// RUN:   -O1 -emit-llvm -o - %s | FileCheck %s --check-prefix=OPT
-
-// REQUIRES: riscv-registered-target
 
 #include <riscv_vector.h>
 
