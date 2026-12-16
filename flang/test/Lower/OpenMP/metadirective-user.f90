@@ -1169,8 +1169,10 @@ end subroutine
 ! CHECK:         fir.if %[[CONDA]] {
 ! CHECK-NEXT:      omp.taskyield
 ! CHECK-NEXT:    } else {
-! CHECK:           fir.load %[[B]]#0
-! CHECK:           omp.taskwait
+! CHECK:           %[[LOADB:.*]] = fir.load %[[B]]#0
+! CHECK:           %[[CONDB:.*]] = fir.convert %[[LOADB]]
+! CHECK:           fir.if %[[CONDB]] {
+! CHECK-NEXT:        omp.taskwait
 ! CHECK:         return
 subroutine test_host_dummy_conditions(a)
   logical, intent(in) :: a
@@ -1188,11 +1190,15 @@ end subroutine
 
 ! `a .and. b` is not the same condition as `a`, so it is tested first.
 ! CHECK-LABEL: func.func private @_QFtest_host_dummy_and_conditionPinner(
+! CHECK:         %[[A:.*]]:2 = hlfir.declare {{.*}}"_QFtest_host_dummy_and_conditionEa"
 ! CHECK:         fir.logical_and
 ! CHECK:         fir.if
 ! CHECK-NEXT:      omp.taskyield
 ! CHECK-NEXT:    } else {
-! CHECK:           omp.taskwait
+! CHECK:           %[[LOADA:.*]] = fir.load %[[A]]#0
+! CHECK:           %[[CONDA:.*]] = fir.convert %[[LOADA]]
+! CHECK:           fir.if %[[CONDA]] {
+! CHECK-NEXT:        omp.taskwait
 ! CHECK:         return
 subroutine test_host_dummy_and_condition(a)
   logical, intent(in) :: a
@@ -1210,10 +1216,15 @@ end subroutine
 
 ! The array constructors have lengths from different dummy arguments.
 ! CHECK-LABEL: func.func private @_QFtest_host_dummy_lengthsPinner(
+! CHECK-SAME:    %[[ARG0:[^,]*]]: !fir.ref<i32>
+! CHECK:         %[[M:.*]]:2 = hlfir.declare %[[ARG0]] {{.*}}"_QFtest_host_dummy_lengthsFinnerEm"
 ! CHECK:         fir.if
 ! CHECK-NEXT:      omp.taskyield
 ! CHECK-NEXT:    } else {
-! CHECK:           omp.taskwait
+! CHECK:           fir.load %[[M]]#0
+! CHECK:           %[[CMPM:.*]] = hlfir.cmpchar eq
+! CHECK:           fir.if %[[CMPM]] {
+! CHECK-NEXT:        omp.taskwait
 ! CHECK:         return
 subroutine test_host_dummy_lengths(n)
   integer, intent(in) :: n
@@ -1252,8 +1263,16 @@ end subroutine
 ! `a` and `b` have the same values but different lower bounds, so the conditions
 ! differ and `lbound(a, dim=d) >= 0` is tested first.
 ! CHECK-LABEL: func.func @_QPtest_lbound_conditions(
-! CHECK:         fir.call @_FortranALboundDim
-! CHECK:         %[[COND:.*]] = arith.cmpi sge
+! CHECK-SAME:    %[[ARG0:.*]]: !fir.ref<i32>
+! CHECK:         %[[D:.*]]:2 = hlfir.declare %[[ARG0]]
+! CHECK:         %[[C0:.*]] = arith.constant 0 : index
+! CHECK:         %[[LOADD:.*]] = fir.load %[[D]]#0 : !fir.ref<i32>
+! CHECK:         %[[SH:.*]] = fir.shape_shift %[[C0]], %{{.*}} : (index, index) -> !fir.shapeshift<1>
+! CHECK:         %[[BOX:.*]] = fir.embox %{{.*}}(%[[SH]])
+! CHECK:         %[[BCONV:.*]] = fir.convert %[[BOX]] : (!fir.box<!fir.array<2xi32>>) -> !fir.box<none>
+! CHECK:         %[[LB:.*]] = fir.call @_FortranALboundDim(%[[BCONV]], %[[LOADD]],
+! CHECK:         %[[LB32:.*]] = fir.convert %[[LB]] : (i64) -> i32
+! CHECK:         %[[COND:.*]] = arith.cmpi sge, %[[LB32]],
 ! CHECK:         fir.if %[[COND]] {
 ! CHECK-NEXT:      omp.taskwait
 ! CHECK-NEXT:    } else {
