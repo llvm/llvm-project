@@ -396,6 +396,12 @@ static DecodeStatus decodeSrcRegOrImmA9(MCInst &Inst, uint64_t Imm,
 
 DECODE_OPERAND_REG_8(VGPR_32)
 DECODE_OPERAND_REG_8(VGPR_32_Lo128)
+
+static DecodeStatus
+DecodeVGPR_32_Align2RegisterClass(MCInst &Inst, uint64_t Imm, uint64_t Addr,
+                                  const MCDisassembler *Decoder) {
+  return DecodeVGPR_32RegisterClass(Inst, Imm, Addr, Decoder);
+}
 DECODE_OPERAND_REG_8(VReg_64)
 DECODE_OPERAND_REG_8(VReg_96)
 DECODE_OPERAND_REG_8(VReg_128)

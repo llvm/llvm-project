@@ -309,6 +309,12 @@ public:
   const TargetRegisterClass *
   getEquivalentSGPRClass(const TargetRegisterClass *VRC) const;
 
+  /// Like the generated version, but returns VGPR_32 instead of VGPR_32_Align2
+  /// (which only constrains operands that require an even VGPR).
+  const TargetRegisterClass *
+  getSubRegisterClass(const TargetRegisterClass *RC,
+                      unsigned SubIdx) const override;
+
   /// \returns True if operands defined with this operand type can accept
   /// a literal constant (i.e. any 32-bit immediate).
   bool opCanUseLiteralConstant(unsigned OpType) const;

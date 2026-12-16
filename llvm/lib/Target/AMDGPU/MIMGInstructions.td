@@ -663,7 +663,7 @@ multiclass MIMG_NoSampler_Src_Helper <mimgopc op, string asm,
         def _V1 : MIMG_NoSampler_Helper <op, asm, dst_rc, VGPROp_32,
                                          !if(enableDisasm, "GFX8", "")>;
         if !not(ExtendedImageInst) then
-        def _V1_gfx90a : MIMG_NoSampler_Helper_gfx90a <op, asm, dst_rc, VGPROp_32,
+        def _V1_gfx90a : MIMG_NoSampler_Helper_gfx90a <op, asm, dst_rc, VGPROp_32_Align2,
                                        !if(enableDisasm, "GFX90A", "")>;
         def _V1_gfx10 : MIMG_NoSampler_gfx10<op, asm, dst_rc, VGPROp_32,
                                              !if(enableDisasm, "GFX10", "")>;
@@ -943,7 +943,7 @@ multiclass MIMG_Store_Addr_Helper <mimgopc op, string asm,
           def _V1 : MIMG_Store_Helper <op, asm, data_rc, VGPR_32,
                                       !if(enableDisasm, "GFX8", "")>;
           let hasPostISelHook = 1 in
-          def _V1_gfx90a : MIMG_Store_Helper_gfx90a <op, asm, data_rc, VGPR_32,
+          def _V1_gfx90a : MIMG_Store_Helper_gfx90a <op, asm, data_rc, VGPR_32_Align2,
                                       !if(enableDisasm, "GFX90A", "")>;
           def _V1_gfx10 : MIMG_Store_gfx10 <op, asm, data_rc, VGPR_32,
                                             !if(enableDisasm, "GFX10", "")>;
@@ -1208,7 +1208,7 @@ multiclass MIMG_Atomic_Addr_Helper_m <mimgopc op, string asm,
         if op.HAS_VI then {
           def _V1_vi : MIMG_Atomic_vi <op, asm, data_rc, VGPR_32, noRtn, enableDasm>;
           let hasPostISelHook = 1 in
-          def _V1_gfx90a : MIMG_Atomic_gfx90a <op, asm, data_rc, VGPR_32, noRtn, enableDasm>;
+          def _V1_gfx90a : MIMG_Atomic_gfx90a <op, asm, data_rc, VGPR_32_Align2, noRtn, enableDasm>;
         }
         if op.HAS_GFX10M then {
           def _V1_gfx10 : MIMG_Atomic_gfx10 <op, asm, data_rc, VGPR_32, noRtn, enableDasm>;
@@ -1588,7 +1588,9 @@ multiclass MIMG_Sampler_Src_Helper <mimgopc op, string asm,
                                  !if(!and(enableDisasm, addr.Disassemble), "GFX8", "")>;
         if !not(ExtendedImageInst) then
         def _V # addr.NumWords # _gfx90a
-          : MIMG_Sampler_gfx90a <op, asm, dst_rc, addr.RegClass,
+          : MIMG_Sampler_gfx90a <op, asm, dst_rc,
+                                 !if(!eq(addr.RegClass, VGPROp_32), VGPROp_32_Align2,
+                                     addr.RegClass),
                                  !if(!and(enableDisasm, addr.Disassemble), "GFX90A", "")>;
         def _V # addr.NumWords # _gfx10
           : MIMG_Sampler_gfx10 <op, asm, dst_rc, addr.RegClass,

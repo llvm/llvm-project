@@ -689,6 +689,15 @@ def VGPR_32_Lo256 : SIRegisterClass<"AMDGPU", !listconcat(Reg32Types.types, Reg1
   let Size = 32;
   let Weight = 1;
 }
+
+// Identical to VGPR_32 except it only contains the even-numbered registers.
+def VGPR_32_Align2 : SIRegisterClass<"AMDGPU", !listconcat(Reg32Types.types, Reg16Types.types), 32,
+                                     (add (decimate (sequence "VGPR%u", 0, 1023), 2))> {
+  let AllocationPriority = !add(0, !mul(BaseClassPriority, BaseClassScaleFactor));
+  let GeneratePressureSet = 0;
+  let Size = 32;
+  let Weight = 1;
+}
 } // End HasVGPR = 1
 
 // VGPR 64-bit registers
@@ -1576,6 +1585,10 @@ def VGPROp_16_LO16 : VGPROp<VGPR_16_LO16> {
 }
 
 def VGPROp_32 : VGPROp<VGPR_32>;
+
+def VGPROp_32_Align2 : RegisterOperand<VGPR_32_Align2> {
+  let DecoderMethod = "DecodeVGPR_32RegisterClass";
+}
 
 foreach size = ["64", "96", "128", "160", "192", "224", "256", "288", "320", "352", "384", "512", "1024"] in {
   // Target default alignment

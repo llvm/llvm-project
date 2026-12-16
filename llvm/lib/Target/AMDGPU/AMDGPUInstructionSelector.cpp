@@ -2366,7 +2366,6 @@ bool AMDGPUInstructionSelector::selectImageIntrinsic(
 
   MI.eraseFromParent();
   constrainSelectedInstRegOperands(*MIB, TII, TRI, RBI);
-  TII.enforceOperandRCAlignment(*MIB, AMDGPU::OpName::vaddr);
   return true;
 }
 
