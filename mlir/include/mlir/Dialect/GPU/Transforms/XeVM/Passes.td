@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def GpuXeVMAttachTarget : Pass<"xevm-attach-target", ""> {
+class GPUXeVMPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+def GpuXeVMAttachTarget : GPUXeVMPass<"xevm-attach-target", ""> {
   let summary = "Attaches a XeVM target attribute to a GPU Module.";
   let description = [{
     This pass searches for all GPU Modules in the immediate regions and attaches

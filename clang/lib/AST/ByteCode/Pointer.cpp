@@ -1129,7 +1129,6 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
     const auto *Record = Ptr.getRecord();
     assert(Record && "Missing record descriptor");
 
-    bool Ok = true;
     if (RT->getDecl()->isUnion()) {
       const FieldDecl *ActiveField = nullptr;
       APValue Value;
@@ -1142,14 +1141,15 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
                         Value = FP.deref<T>().toAPValue(ASTCtx));
           } else {
             QualType FieldTy = F.Decl->getType();
-            Ok &= toRValue(Ctx, FieldTy, FP, Value);
+            if (!toRValue(Ctx, FieldTy, FP, Value))
+              return false;
           }
           ActiveField = FP.getFieldDesc()->asFieldDecl();
           break;
         }
       }
       R = APValue(ActiveField, Value);
-      return Ok;
+      return true;
     }
 
     // Non-union records.
@@ -1169,7 +1169,8 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
                     Value = FP.deref<T>().toAPValue(ASTCtx));
       } else {
         QualType FieldTy = FD->Decl->getType();
-        Ok &= toRValue(Ctx, FieldTy, FP, Value);
+        if (!toRValue(Ctx, FieldTy, FP, Value))
+          return false;
       }
     }
 
@@ -1177,7 +1178,8 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
       const Record::Base *BD = Record->getBase(I);
       QualType BaseTy = Ctx.getASTContext().getCanonicalTagType(BD->Decl);
       PtrView BP = Ptr.atField(BD->Offset);
-      Ok &= toRValue(Ctx, BaseTy, BP, R.getStructBase(I));
+      if (!toRValue(Ctx, BaseTy, BP, R.getStructBase(I)))
+        return false;
     }
 
     for (unsigned I = 0; I != NV; ++I) {
@@ -1185,9 +1187,10 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
       assert(VD);
       QualType VirtBaseTy = Ctx.getASTContext().getCanonicalTagType(VD->Decl);
       PtrView VP = Ptr.atField(VD->Offset);
-      Ok &= toRValue(Ctx, VirtBaseTy, VP, R.getStructVirtualBase(I));
+      if (!toRValue(Ctx, VirtBaseTy, VP, R.getStructVirtualBase(I)))
+        return false;
     }
-    return Ok;
+    return true;
   }
 
   if (Ty->isIncompleteArrayType()) {
@@ -1202,17 +1205,17 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
     QualType ElemTy = AT->getElementType();
     R = APValue(APValue::UninitArray{}, NumElems, NumElems);
 
-    bool Ok = true;
     OptPrimType ElemT = Ctx.classify(ElemTy);
     for (unsigned I = 0; I != NumElems; ++I) {
       APValue &Slot = R.getArrayInitializedElt(I);
       if (ElemT) {
         TYPE_SWITCH(*ElemT, Slot = Ptr.elem<T>(I).toAPValue(ASTCtx));
       } else {
-        Ok &= toRValue(Ctx, ElemTy, Ptr.atIndex(I).narrow(), Slot);
+        if (!toRValue(Ctx, ElemTy, Ptr.atIndex(I).narrow(), Slot))
+          return false;
       }
     }
-    return Ok;
+    return true;
   }
 
   // Complex types.

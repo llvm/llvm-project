@@ -78,8 +78,8 @@ void test_complex_float_sse(void) {
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[C:%.*]] = alloca { float, float }, align 4
-// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
-// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
+// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // CHECK-NEXT:    store float 1.000000e+00, ptr [[C_REALP]], align 4
 // CHECK-NEXT:    store float 0.000000e+00, ptr [[C_IMAGP]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = load i64, ptr [[C]], align 4
@@ -96,8 +96,8 @@ void test_complex_float_inout(void) {
 // CHECK-SAME: ) #[[ATTR0]] {
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[C:%.*]] = alloca { double, double }, align 8
-// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
-// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
+// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // CHECK-NEXT:    store double 1.000000e+00, ptr [[C_REALP]], align 8
 // CHECK-NEXT:    store double 0.000000e+00, ptr [[C_IMAGP]], align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = load i128, ptr [[C]], align 8
@@ -128,20 +128,20 @@ void test_complex_float_mem(void) {
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[RETVAL:%.*]] = alloca { float, float }, align 4
 // CHECK-NEXT:    [[C:%.*]] = alloca { float, float }, align 4
-// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
-// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
+// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // CHECK-NEXT:    store float 0.000000e+00, ptr [[C_REALP]], align 4
 // CHECK-NEXT:    store float 0.000000e+00, ptr [[C_IMAGP]], align 4
 // CHECK-NEXT:    [[TMP0:%.*]] = callbr i64 asm "", "=r,!i,~{dirflag},~{fpsr},~{flags}"() #[[ATTR2]]
 // CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[LABEL_SPLIT:.*]]], !srcloc [[META9:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
 // CHECK-NEXT:    store i64 [[TMP0]], ptr [[C]], align 4
-// CHECK-NEXT:    [[C_REALP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// CHECK-NEXT:    [[C_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP1]], align 4
-// CHECK-NEXT:    [[C_IMAGP2:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // CHECK-NEXT:    [[C_IMAG:%.*]] = load float, ptr [[C_IMAGP2]], align 4
-// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-NEXT:    store float [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // CHECK-NEXT:    store float [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // CHECK-NEXT:    br label %[[RETURN:.*]]
@@ -149,14 +149,14 @@ void test_complex_float_mem(void) {
 // CHECK-NEXT:    store i64 [[TMP0]], ptr [[C]], align 4
 // CHECK-NEXT:    br label %[[LABEL:.*]]
 // CHECK:       [[LABEL]]:
-// CHECK-NEXT:    [[C_REALP3:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// CHECK-NEXT:    [[C_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT:    [[C_REAL4:%.*]] = load float, ptr [[C_REALP3]], align 4
-// CHECK-NEXT:    [[C_IMAGP5:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_IMAGP5:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // CHECK-NEXT:    [[C_IMAG6:%.*]] = load float, ptr [[C_IMAGP5]], align 4
 // CHECK-NEXT:    [[NEG_R:%.*]] = fneg float [[C_REAL4]]
 // CHECK-NEXT:    [[NEG_I:%.*]] = fneg float [[C_IMAG6]]
-// CHECK-NEXT:    [[RETVAL_REALP7:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[RETVAL_IMAGP8:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[RETVAL_REALP7:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-NEXT:    [[RETVAL_IMAGP8:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-NEXT:    store float [[NEG_R]], ptr [[RETVAL_REALP7]], align 4
 // CHECK-NEXT:    store float [[NEG_I]], ptr [[RETVAL_IMAGP8]], align 4
 // CHECK-NEXT:    br label %[[RETURN]]
@@ -177,20 +177,20 @@ label:
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[RETVAL:%.*]] = alloca { double, double }, align 8
 // CHECK-NEXT:    [[C:%.*]] = alloca { double, double }, align 8
-// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
-// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
+// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // CHECK-NEXT:    store double 0.000000e+00, ptr [[C_REALP]], align 8
 // CHECK-NEXT:    store double 0.000000e+00, ptr [[C_IMAGP]], align 8
 // CHECK-NEXT:    [[TMP0:%.*]] = callbr i128 asm "", "=r,!i,~{dirflag},~{fpsr},~{flags}"() #[[ATTR2]]
 // CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[LABEL_SPLIT:.*]]], !srcloc [[META10:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
 // CHECK-NEXT:    store i128 [[TMP0]], ptr [[C]], align 8
-// CHECK-NEXT:    [[C_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// CHECK-NEXT:    [[C_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP1]], align 8
-// CHECK-NEXT:    [[C_IMAGP2:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_IMAGP2:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // CHECK-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP2]], align 8
-// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-NEXT:    store double [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // CHECK-NEXT:    store double [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // CHECK-NEXT:    br label %[[RETURN:.*]]
@@ -198,14 +198,14 @@ label:
 // CHECK-NEXT:    store i128 [[TMP0]], ptr [[C]], align 8
 // CHECK-NEXT:    br label %[[LABEL:.*]]
 // CHECK:       [[LABEL]]:
-// CHECK-NEXT:    [[C_REALP3:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// CHECK-NEXT:    [[C_REALP3:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT:    [[C_REAL4:%.*]] = load double, ptr [[C_REALP3]], align 8
-// CHECK-NEXT:    [[C_IMAGP5:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_IMAGP5:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // CHECK-NEXT:    [[C_IMAG6:%.*]] = load double, ptr [[C_IMAGP5]], align 8
 // CHECK-NEXT:    [[NEG_R:%.*]] = fneg double [[C_REAL4]]
 // CHECK-NEXT:    [[NEG_I:%.*]] = fneg double [[C_IMAG6]]
-// CHECK-NEXT:    [[RETVAL_REALP7:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[RETVAL_IMAGP8:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[RETVAL_REALP7:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-NEXT:    [[RETVAL_IMAGP8:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-NEXT:    store double [[NEG_R]], ptr [[RETVAL_REALP7]], align 8
 // CHECK-NEXT:    store double [[NEG_I]], ptr [[RETVAL_IMAGP8]], align 8
 // CHECK-NEXT:    br label %[[RETURN]]
@@ -232,12 +232,12 @@ label:
 // CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[LABEL_SPLIT:.*]]], !srcloc [[META11:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
 // CHECK-NEXT:    store i64 [[TMP1]], ptr [[C]], align 4
-// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT:    [[C_REAL:%.*]] = load float, ptr [[C_REALP]], align 4
-// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // CHECK-NEXT:    [[C_IMAG:%.*]] = load float, ptr [[C_IMAGP]], align 4
-// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-NEXT:    store float [[C_REAL]], ptr [[RETVAL_REALP]], align 4
 // CHECK-NEXT:    store float [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 4
 // CHECK-NEXT:    br label %[[RETURN:.*]]
@@ -245,14 +245,14 @@ label:
 // CHECK-NEXT:    store i64 [[TMP1]], ptr [[C]], align 4
 // CHECK-NEXT:    br label %[[LABEL:.*]]
 // CHECK:       [[LABEL]]:
-// CHECK-NEXT:    [[C_REALP1:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 0
+// CHECK-NEXT:    [[C_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT:    [[C_REAL2:%.*]] = load float, ptr [[C_REALP1]], align 4
-// CHECK-NEXT:    [[C_IMAGP3:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_IMAGP3:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 4
 // CHECK-NEXT:    [[C_IMAG4:%.*]] = load float, ptr [[C_IMAGP3]], align 4
 // CHECK-NEXT:    [[NEG_R:%.*]] = fneg float [[C_REAL2]]
 // CHECK-NEXT:    [[NEG_I:%.*]] = fneg float [[C_IMAG4]]
-// CHECK-NEXT:    [[RETVAL_REALP5:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[RETVAL_IMAGP6:%.*]] = getelementptr inbounds nuw { float, float }, ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[RETVAL_REALP5:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-NEXT:    [[RETVAL_IMAGP6:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 4
 // CHECK-NEXT:    store float [[NEG_R]], ptr [[RETVAL_REALP5]], align 4
 // CHECK-NEXT:    store float [[NEG_I]], ptr [[RETVAL_IMAGP6]], align 4
 // CHECK-NEXT:    br label %[[RETURN]]
@@ -272,21 +272,21 @@ label:
 // CHECK-NEXT:  [[ENTRY:.*:]]
 // CHECK-NEXT:    [[RETVAL:%.*]] = alloca { double, double }, align 8
 // CHECK-NEXT:    [[C:%.*]] = alloca { double, double }, align 8
-// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// CHECK-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT:    store double [[C_COERCE0]], ptr [[TMP0]], align 8
-// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // CHECK-NEXT:    store double [[C_COERCE1]], ptr [[TMP1]], align 8
 // CHECK-NEXT:    [[TMP2:%.*]] = load i128, ptr [[C]], align 8
 // CHECK-NEXT:    [[TMP3:%.*]] = callbr i128 asm "", "=r,0,!i,~{dirflag},~{fpsr},~{flags}"(i128 [[TMP2]]) #[[ATTR2]]
 // CHECK-NEXT:            to label %[[ASM_FALLTHROUGH:.*]] [label %[[LABEL_SPLIT:.*]]], !srcloc [[META12:![0-9]+]]
 // CHECK:       [[ASM_FALLTHROUGH]]:
 // CHECK-NEXT:    store i128 [[TMP3]], ptr [[C]], align 8
-// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT:    [[C_REAL:%.*]] = load double, ptr [[C_REALP]], align 8
-// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // CHECK-NEXT:    [[C_IMAG:%.*]] = load double, ptr [[C_IMAGP]], align 8
-// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[RETVAL_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-NEXT:    [[RETVAL_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-NEXT:    store double [[C_REAL]], ptr [[RETVAL_REALP]], align 8
 // CHECK-NEXT:    store double [[C_IMAG]], ptr [[RETVAL_IMAGP]], align 8
 // CHECK-NEXT:    br label %[[RETURN:.*]]
@@ -294,14 +294,14 @@ label:
 // CHECK-NEXT:    store i128 [[TMP3]], ptr [[C]], align 8
 // CHECK-NEXT:    br label %[[LABEL:.*]]
 // CHECK:       [[LABEL]]:
-// CHECK-NEXT:    [[C_REALP1:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 0
+// CHECK-NEXT:    [[C_REALP1:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT:    [[C_REAL2:%.*]] = load double, ptr [[C_REALP1]], align 8
-// CHECK-NEXT:    [[C_IMAGP3:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[C]], i32 0, i32 1
+// CHECK-NEXT:    [[C_IMAGP3:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // CHECK-NEXT:    [[C_IMAG4:%.*]] = load double, ptr [[C_IMAGP3]], align 8
 // CHECK-NEXT:    [[NEG_R:%.*]] = fneg double [[C_REAL2]]
 // CHECK-NEXT:    [[NEG_I:%.*]] = fneg double [[C_IMAG4]]
-// CHECK-NEXT:    [[RETVAL_REALP5:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 0
-// CHECK-NEXT:    [[RETVAL_IMAGP6:%.*]] = getelementptr inbounds nuw { double, double }, ptr [[RETVAL]], i32 0, i32 1
+// CHECK-NEXT:    [[RETVAL_REALP5:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
+// CHECK-NEXT:    [[RETVAL_IMAGP6:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 8
 // CHECK-NEXT:    store double [[NEG_R]], ptr [[RETVAL_REALP5]], align 8
 // CHECK-NEXT:    store double [[NEG_I]], ptr [[RETVAL_IMAGP6]], align 8
 // CHECK-NEXT:    br label %[[RETURN]]

@@ -167,10 +167,10 @@ int main() {
 // CHECK-HOST-LINUX-NEXT: entry:
 // CHECK-HOST-LINUX-NEXT:   %kernelFunc = alloca %class.anon, align 4
 // CHECK-HOST-LINUX-NEXT:   %agg.tmp = alloca %class.anon, align 4
-// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr %kernelFunc, i32 0, i32 0
+// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %kernelFunc, i64 0
 // CHECK-HOST-LINUX-NEXT:   store i32 %kernelFunc.coerce, ptr %coerce.dive, align 4
 // CHECK-HOST-LINUX-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %kernelFunc, i64 4, i1 false)
-// CHECK-HOST-LINUX-NEXT:   %coerce.dive1 = getelementptr inbounds nuw %class.anon, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-LINUX-NEXT:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-LINUX-NEXT:   %0 = load i32, ptr %coerce.dive1, align 4
 // CHECK-HOST-LINUX-NEXT:   call void @_Z18sycl_kernel_launchI18__sycl_kernel_infoIZ4mainEUlT_E_EJS2_EEvDpT0_(i32 %0)
 // CHECK-HOST-LINUX-NEXT:   ret void
@@ -212,7 +212,7 @@ int main() {
 // CHECK-HOST-LINUX-NEXT:   store ptr %ref, ptr %ref.addr, align 8
 // CHECK-HOST-LINUX-NEXT:   %0 = load ptr, ptr %ref.addr, align 8
 // CHECK-HOST-LINUX-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %0, i64 4, i1 false)
-// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-LINUX-NEXT:   %1 = load i32, ptr %coerce.dive, align 4
 // CHECK-HOST-LINUX-NEXT:   call void @_Z18sycl_kernel_launchI18__sycl_kernel_infoI19ref_arg_kernel_nameEJZ4mainEUlT_E_EEvDpT0_(i32 %1)
 // CHECK-HOST-LINUX-NEXT:   ret void
@@ -225,7 +225,7 @@ int main() {
 // CHECK-HOST-LINUX-NEXT:   store ptr %ref, ptr %ref.addr, align 8
 // CHECK-HOST-LINUX-NEXT:   %0 = load ptr, ptr %ref.addr, align 8
 // CHECK-HOST-LINUX-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %0, i64 4, i1 false)
-// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-LINUX-NEXT:   %1 = load i32, ptr %coerce.dive, align 4
 // CHECK-HOST-LINUX-NEXT:   call void @_Z18sycl_kernel_launchI18__sycl_kernel_infoI23fwd_ref_arg_kernel_nameEJZ4mainEUlT_E_EEvDpT0_(i32 %1)
 // CHECK-HOST-LINUX-NEXT:   ret void
@@ -238,7 +238,7 @@ int main() {
 // CHECK-HOST-LINUX-NEXT:   store ptr %ref, ptr %ref.addr, align 8
 // CHECK-HOST-LINUX-NEXT:   %0 = load ptr, ptr %ref.addr, align 8
 // CHECK-HOST-LINUX-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %0, i64 4, i1 false)
-// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-LINUX-NEXT:   %1 = load i32, ptr %coerce.dive, align 4
 // CHECK-HOST-LINUX-NEXT:   call void @_Z18sycl_kernel_launchI18__sycl_kernel_infoI28fwd_ref_arg_kernel_name_moveEJZ4mainEUlT_E_EEvDpT0_(i32 %1)
 // CHECK-HOST-LINUX-NEXT:   ret void
@@ -251,7 +251,7 @@ int main() {
 // CHECK-HOST-LINUX-NEXT:   store ptr %ref, ptr %ref.addr, align 8
 // CHECK-HOST-LINUX-NEXT:   %0 = load ptr, ptr %ref.addr, align 8
 // CHECK-HOST-LINUX-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %0, i64 4, i1 false)
-// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon.2, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-LINUX-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-LINUX-NEXT:   %1 = load i32, ptr %coerce.dive, align 4
 // CHECK-HOST-LINUX-NEXT:   call void @_Z18sycl_kernel_launchI18__sycl_kernel_infoI26rvalue_ref_arg_kernel_nameEJZ4mainEUlT_E0_EEvDpT0_(i32 %1)
 // CHECK-HOST-LINUX-NEXT:   ret void
@@ -261,9 +261,9 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT: entry:
 // CHECK-HOST-WINDOWS-NEXT:   %kernelFunc = alloca %struct.single_purpose_kernel, align 1
 // CHECK-HOST-WINDOWS-NEXT:   %agg.tmp = alloca %struct.single_purpose_kernel, align 1
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw %struct.single_purpose_kernel, ptr %kernelFunc, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %kernelFunc, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   store i8 %kernelFunc.coerce, ptr %coerce.dive, align 1
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive1 = getelementptr inbounds nuw %struct.single_purpose_kernel, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %0 = load i8, ptr %coerce.dive1, align 1
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@Usingle_purpose_kernel_name@@@@Usingle_purpose_kernel@@@@YAXUsingle_purpose_kernel@@@Z"(i8 %0)
 // CHECK-HOST-WINDOWS-NEXT:   ret void
@@ -273,10 +273,10 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT: entry:
 // CHECK-HOST-WINDOWS-NEXT:   %kernelFunc = alloca %class.anon, align 4
 // CHECK-HOST-WINDOWS-NEXT:   %agg.tmp = alloca %class.anon, align 4
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr %kernelFunc, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %kernelFunc, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   store i32 %kernelFunc.coerce, ptr %coerce.dive, align 4
 // CHECK-HOST-WINDOWS-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %kernelFunc, i64 4, i1 false)
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive1 = getelementptr inbounds nuw %class.anon, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %0 = load i32, ptr %coerce.dive1, align 4
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@V<lambda_1>@?0??main@@9@@@V<lambda_1>@?0??main@@9@@@YAXV<lambda_1>@?0??main@@9@@Z"(i32 %0)
 //
@@ -287,9 +287,9 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT: entry:
 // CHECK-HOST-WINDOWS-NEXT:   %kernelFunc = alloca %class.anon.0, align 1
 // CHECK-HOST-WINDOWS-NEXT:   %agg.tmp = alloca %class.anon.0, align 1
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon.0, ptr %kernelFunc, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %kernelFunc, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   store i8 %kernelFunc.coerce, ptr %coerce.dive, align 1
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive1 = getelementptr inbounds nuw %class.anon.0, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %0 = load i8, ptr %coerce.dive1, align 1
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@U\CE\B4\CF\84\CF\87@@@@V<lambda_2>@?0??main@@9@@@YAXV<lambda_2>@?0??main@@9@@Z"(i8 %0)
 // CHECK-HOST-WINDOWS-NEXT:   ret void
@@ -302,8 +302,8 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT:   %a.addr = alloca i32, align 4
 // CHECK-HOST-WINDOWS-NEXT:   %this.addr = alloca ptr, align 8
 // CHECK-HOST-WINDOWS-NEXT:   %agg.tmp = alloca %class.anon.1, align 4
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon.1, ptr %k, i32 0, i32 0
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive1 = getelementptr inbounds nuw %struct.copyable, ptr %coerce.dive, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %k, i64 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr %coerce.dive, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   store i32 %k.coerce, ptr %coerce.dive1, align 4
 // CHECK-HOST-WINDOWS-NEXT:   store i32 %b, ptr %b.addr, align 4
 // CHECK-HOST-WINDOWS-NEXT:   store i32 %a, ptr %a.addr, align 4
@@ -312,8 +312,8 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT:   %0 = load i32, ptr %b.addr, align 4
 // CHECK-HOST-WINDOWS-NEXT:   %1 = load i32, ptr %a.addr, align 4
 // CHECK-HOST-WINDOWS-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %k, i64 4, i1 false)
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive3 = getelementptr inbounds nuw %class.anon.1, ptr %agg.tmp, i32 0, i32 0
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive4 = getelementptr inbounds nuw %struct.copyable, ptr %coerce.dive3, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive3 = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive4 = getelementptr inbounds nuw i8, ptr %coerce.dive3, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %2 = load i32, ptr %coerce.dive4, align 4
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@UKN@?1??main@@9@@@V<lambda_3>@?0??main@@9@HH@handler@@AEAAXV<lambda_3>@?0??main@@9@HH@Z"(ptr noundef nonnull align 1 dereferenceable(1) %this2, i32 %2, i32 noundef %1, i32 noundef %0)
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??1<lambda_3>@?0??main@@9@QEAA@XZ"(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) %k) #{{[0-9]+}}
@@ -327,7 +327,7 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT:   store ptr %ref, ptr %ref.addr, align 8
 // CHECK-HOST-WINDOWS-NEXT:   %0 = load ptr, ptr %ref.addr, align 8
 // CHECK-HOST-WINDOWS-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %0, i64 4, i1 false)
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %1 = load i32, ptr %coerce.dive, align 4
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@Uref_arg_kernel_name@@@@V<lambda_1>@?0??main@@9@@@YAXV<lambda_1>@?0??main@@9@@Z"(i32 %1)
 // CHECK-HOST-WINDOWS-NEXT:   ret void
@@ -340,7 +340,7 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT:   store ptr %ref, ptr %ref.addr, align 8
 // CHECK-HOST-WINDOWS-NEXT:   %0 = load ptr, ptr %ref.addr, align 8
 // CHECK-HOST-WINDOWS-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %0, i64 4, i1 false)
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %1 = load i32, ptr %coerce.dive, align 4
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@Ufwd_ref_arg_kernel_name@@@@V<lambda_1>@?0??main@@9@@@YAXV<lambda_1>@?0??main@@9@@Z"(i32 %1)
 // CHECK-HOST-WINDOWS-NEXT:   ret void
@@ -353,7 +353,7 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT:   store ptr %ref, ptr %ref.addr, align 8
 // CHECK-HOST-WINDOWS-NEXT:   %0 = load ptr, ptr %ref.addr, align 8
 // CHECK-HOST-WINDOWS-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %0, i64 4, i1 false)
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %1 = load i32, ptr %coerce.dive, align 4
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@Ufwd_ref_arg_kernel_name_move@@@@V<lambda_1>@?0??main@@9@@@YAXV<lambda_1>@?0??main@@9@@Z"(i32 %1)
 // CHECK-HOST-WINDOWS-NEXT:   ret void
@@ -366,7 +366,7 @@ int main() {
 // CHECK-HOST-WINDOWS-NEXT:   store ptr %ref, ptr %ref.addr, align 8
 // CHECK-HOST-WINDOWS-NEXT:   %0 = load ptr, ptr %ref.addr, align 8
 // CHECK-HOST-WINDOWS-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %0, i64 4, i1 false)
-// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon.2, ptr %agg.tmp, i32 0, i32 0
+// CHECK-HOST-WINDOWS-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-HOST-WINDOWS-NEXT:   %1 = load i32, ptr %coerce.dive, align 4
 // CHECK-HOST-WINDOWS-NEXT:   call void @"??$sycl_kernel_launch@V?$__sycl_kernel_info@Urvalue_ref_arg_kernel_name@@@@V<lambda_4>@?0??main@@9@@@YAXV<lambda_4>@?0??main@@9@@Z"(i32 %1)
 // CHECK-HOST-WINDOWS-NEXT:   ret void
@@ -423,7 +423,7 @@ int main() {
 // CHECK-AMDGCN-SAME:   (i32 %kernelFunc.coerce) #[[AMDGCN_ATTR0]] {
 // CHECK-AMDGCN-NEXT: entry:
 // CHECK-AMDGCN-NEXT:   %kernelFunc = alloca %class.anon, align 4, addrspace(5)
-// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr addrspace(5) %kernelFunc, i32 0, i32 0
+// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr addrspace(5) %kernelFunc, i32 0
 // CHECK-AMDGCN-NEXT:   store i32 %kernelFunc.coerce, ptr addrspace(5) %coerce.dive, align 4
 // CHECK-AMDGCN-NEXT:   %kernelFunc.ascast = addrspacecast ptr addrspace(5) %kernelFunc to ptr
 // CHECK-AMDGCN-NEXT:   call void @_ZZ4mainENKUlT_E_clIiEEDaS_
@@ -502,8 +502,8 @@ int main() {
 // CHECK-AMDGCN-NEXT:   %b.addr = alloca i32, align 4, addrspace(5)
 // CHECK-AMDGCN-NEXT:   %a.addr.ascast = addrspacecast ptr addrspace(5) %a.addr to ptr
 // CHECK-AMDGCN-NEXT:   %b.addr.ascast = addrspacecast ptr addrspace(5) %b.addr to ptr
-// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon.1, ptr addrspace(5) %k, i32 0, i32 0
-// CHECK-AMDGCN-NEXT:   %coerce.dive1 = getelementptr inbounds nuw %struct.copyable, ptr addrspace(5)  %coerce.dive, i32 0, i32 0
+// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr addrspace(5) %k, i32 0
+// CHECK-AMDGCN-NEXT:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr addrspace(5) %coerce.dive, i32 0
 // CHECK-AMDGCN-NEXT:   store i32 %k.coerce, ptr addrspace(5) %coerce.dive1, align 4
 // CHECK-AMDGCN-NEXT:   %k.ascast = addrspacecast ptr addrspace(5) %k to ptr
 // CHECK-AMDGCN-NEXT:   store i32 %a, ptr %a.addr.ascast, align 4
@@ -576,7 +576,7 @@ int main() {
 // CHECK-AMDGCN-SAME:   (i32 %ref.coerce) #[[AMDGCN_ATTR0]] {
 // CHECK-AMDGCN-NEXT: entry:
 // CHECK-AMDGCN-NEXT:   %ref = alloca %class.anon, align 4, addrspace(5)
-// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr addrspace(5) %ref, i32 0, i32 0
+// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr addrspace(5) %ref, i32 0
 // CHECK-AMDGCN-NEXT:   store i32 %ref.coerce, ptr addrspace(5) %coerce.dive, align 4
 // CHECK-AMDGCN-NEXT:   %ref.ascast = addrspacecast ptr addrspace(5) %ref to ptr
 // CHECK-AMDGCN-NEXT:   call void @_ZZ4mainENKUlT_E_clIiEEDaS_
@@ -609,7 +609,7 @@ int main() {
 // CHECK-AMDGCN-SAME:   (i32 %ref.coerce) #[[AMDGCN_ATTR0]] {
 // CHECK-AMDGCN-NEXT: entry:
 // CHECK-AMDGCN-NEXT:   %ref = alloca %class.anon, align 4, addrspace(5)
-// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr addrspace(5) %ref, i32 0, i32 0
+// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr addrspace(5) %ref, i32 0
 // CHECK-AMDGCN-NEXT:   store i32 %ref.coerce, ptr addrspace(5) %coerce.dive, align 4
 // CHECK-AMDGCN-NEXT:   %ref.ascast = addrspacecast ptr addrspace(5) %ref to ptr
 // CHECK-AMDGCN-NEXT:   call void @_ZZ4mainENKUlT_E_clIiEEDaS_
@@ -642,7 +642,7 @@ int main() {
 // CHECK-AMDGCN-SAME:   (i32 %ref.coerce) #[[AMDGCN_ATTR0]] {
 // CHECK-AMDGCN-NEXT: entry:
 // CHECK-AMDGCN-NEXT:   %ref = alloca %class.anon, align 4, addrspace(5)
-// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon, ptr addrspace(5) %ref, i32 0, i32 0
+// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr addrspace(5) %ref, i32 0
 // CHECK-AMDGCN-NEXT:   store i32 %ref.coerce, ptr addrspace(5) %coerce.dive, align 4
 // CHECK-AMDGCN-NEXT:   %ref.ascast = addrspacecast ptr addrspace(5) %ref to ptr
 // CHECK-AMDGCN-NEXT:   call void @_ZZ4mainENKUlT_E_clIiEEDaS_
@@ -675,7 +675,7 @@ int main() {
 // CHECK-AMDGCN-SAME:   (i32 %ref.coerce) #[[AMDGCN_ATTR0]] {
 // CHECK-AMDGCN-NEXT: entry:
 // CHECK-AMDGCN-NEXT:   %ref = alloca %class.anon.2, align 4, addrspace(5)
-// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw %class.anon.2, ptr addrspace(5) %ref, i32 0, i32 0
+// CHECK-AMDGCN-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr addrspace(5) %ref, i32 0
 // CHECK-AMDGCN-NEXT:   store i32 %ref.coerce, ptr addrspace(5) %coerce.dive, align 4
 // CHECK-AMDGCN-NEXT:   %ref.ascast = addrspacecast ptr addrspace(5) %ref to ptr
 // CHECK-AMDGCN-NEXT:   call void @_ZZ4mainENKUlT_E0_clIiEEDaS_
