@@ -200,8 +200,9 @@ Expected<std::unique_ptr<InstrProfReader>> InstrProfReader::create(
 }
 
 Expected<std::unique_ptr<IndexedInstrProfReader>>
-IndexedInstrProfReader::create(const Twine &Path, vfs::FileSystem &FS,
-                               const Twine &RemappingPath) {
+IndexedInstrProfReader::create(
+    const Twine &Path, vfs::FileSystem &FS, const Twine &RemappingPath,
+    const memprof::DataAccessProfFilter *DataAccessProfFilter) {
   // Set up the buffer to read.
   auto BufferOrError = setupMemoryBuffer(Path, FS);
   if (Error E = BufferOrError.takeError())
@@ -218,20 +219,27 @@ IndexedInstrProfReader::create(const Twine &Path, vfs::FileSystem &FS,
   }
 
   return IndexedInstrProfReader::create(std::move(BufferOrError.get()),
-                                        std::move(RemappingBuffer));
+                                        std::move(RemappingBuffer),
+                                        DataAccessProfFilter);
 }
 
 Expected<std::unique_ptr<IndexedInstrProfReader>>
-IndexedInstrProfReader::create(std::unique_ptr<MemoryBuffer> Buffer,
-                               std::unique_ptr<MemoryBuffer> RemappingBuffer) {
+IndexedInstrProfReader::create(
+    std::unique_ptr<MemoryBuffer> Buffer,
+    std::unique_ptr<MemoryBuffer> RemappingBuffer,
+    const memprof::DataAccessProfFilter *DataAccessProfFilter) {
   // Create the reader.
   if (!IndexedInstrProfReader::hasFormat(*Buffer))
     return make_error<InstrProfError>(instrprof_error::bad_magic);
   auto Result = std::make_unique<IndexedInstrProfReader>(
       std::move(Buffer), std::move(RemappingBuffer));
 
-  // Initialize the reader and return the result.
-  if (Error E = initializeReader(*Result))
+  // Initialize the reader and return the result. The filter is only valid
+  // for the duration of this call, so detach it again afterwards.
+  Result->MemProfReader.setDataAccessProfFilter(DataAccessProfFilter);
+  Error E = initializeReader(*Result);
+  Result->MemProfReader.setDataAccessProfFilter(nullptr);
+  if (E)
     return std::move(E);
 
   return std::move(Result);

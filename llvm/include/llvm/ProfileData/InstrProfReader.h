@@ -707,6 +707,9 @@ private:
   unsigned RadixTreeSize = 0;
   /// The data access profiles, deserialized from binary data.
   std::unique_ptr<memprof::DataAccessProfData> DataAccessProfileData;
+  /// Optional filter applied when deserializing the data access profiles; see
+  /// memprof::DataAccessProfFilter. Only consulted during `deserialize`.
+  const memprof::DataAccessProfFilter *DataAccessProfFilter = nullptr;
 
   Error deserializeRadixTreeBased(const unsigned char *Start,
                                   const unsigned char *Ptr,
@@ -717,6 +720,12 @@ public:
 
   LLVM_ABI Error deserialize(const unsigned char *Start,
                              uint64_t MemProfOffset);
+
+  /// Restrict which known-cold data access profile entries are materialized
+  /// by the next call to `deserialize`. \p Filter must outlive that call.
+  void setDataAccessProfFilter(const memprof::DataAccessProfFilter *Filter) {
+    DataAccessProfFilter = Filter;
+  }
 
   LLVM_ABI Expected<memprof::MemProfRecord>
   getMemProfRecord(const uint64_t FuncNameHash) const;
@@ -867,14 +876,19 @@ public:
     }
   }
 
-  /// Factory method to create an indexed reader.
+  /// Factory method to create an indexed reader. If \p DataAccessProfFilter
+  /// is provided, only the known-cold data access profile entries it accepts
+  /// are materialized (see memprof::DataAccessProfFilter); the filter is only
+  /// used while the reader is being created.
   static Expected<std::unique_ptr<IndexedInstrProfReader>>
   create(const Twine &Path, vfs::FileSystem &FS,
-         const Twine &RemappingPath = "");
+         const Twine &RemappingPath = "",
+         const memprof::DataAccessProfFilter *DataAccessProfFilter = nullptr);
 
   static Expected<std::unique_ptr<IndexedInstrProfReader>>
   create(std::unique_ptr<MemoryBuffer> Buffer,
-         std::unique_ptr<MemoryBuffer> RemappingBuffer = nullptr);
+         std::unique_ptr<MemoryBuffer> RemappingBuffer = nullptr,
+         const memprof::DataAccessProfFilter *DataAccessProfFilter = nullptr);
 
   // Used for testing purpose only.
   void setValueProfDataEndianness(llvm::endianness Endianness) {
