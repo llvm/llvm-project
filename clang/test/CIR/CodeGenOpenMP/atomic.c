@@ -5,8 +5,8 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -emit-llvm %s -o %t.ll
 // RUN: FileCheck --input-file=%t.ll %s --check-prefixes=OGCG,LLVM
 
-// Atomic read and update are implemented. Update is the default when no clause
-// is given. Other atomic kinds are in not-yet-implemented.c.
+// Atomic read, write, and update are implemented. Update is the default when no
+// clause is given. Other atomic kinds are in not-yet-implemented.c.
 
 int counter;
 float fvalue;
@@ -50,6 +50,63 @@ int atomic_read_pointer(int *p) {
 #pragma omp atomic read
   v = *p;
   return v;
+}
+
+// CIR-LABEL: cir.func {{.*}}@atomic_write(
+// CIR:         %[[WRITE_X:.*]] = cir.get_global @counter : !cir.ptr<!s32i>
+// CIR:         %[[WRITE_VALUE:.*]] = cir.load align(4) %{{.*}} : !cir.ptr<!s32i>, !s32i
+// CIR:         omp.atomic.write %[[WRITE_X]] = %[[WRITE_VALUE]] : !cir.ptr<!s32i>, !s32i
+//
+// LLVM-LABEL: define {{.*}}void @atomic_write(
+// LLVM:         [[WRITE_VALUE_LL:%.*]] = load i32, ptr %{{.*}}, align 4
+// LLVM:         store atomic i32 [[WRITE_VALUE_LL]], ptr @counter monotonic, align 4
+void atomic_write(int v) {
+#pragma omp atomic write
+  counter = v;
+}
+
+// The right-hand side is evaluated before the atomic store.
+// CIR-LABEL: cir.func {{.*}}@atomic_write_expression(
+// CIR:         %[[WRITE_EXPR_X:.*]] = cir.get_global @counter : !cir.ptr<!s32i>
+// CIR:         %[[WRITE_SUM:.*]] = cir.add nsw %{{.*}}, %{{.*}} : !s32i
+// CIR:         omp.atomic.write %[[WRITE_EXPR_X]] = %[[WRITE_SUM]] : !cir.ptr<!s32i>, !s32i
+//
+// LLVM-LABEL: define {{.*}}void @atomic_write_expression(
+// LLVM:         [[WRITE_SUM_LL:%.*]] = add nsw i32 %{{.*}}, %{{.*}}
+// LLVM:         store atomic i32 [[WRITE_SUM_LL]], ptr @counter monotonic, align 4
+void atomic_write_expression(int a, int b) {
+#pragma omp atomic write
+  counter = a + b;
+}
+
+// CIR-LABEL: cir.func {{.*}}@atomic_write_pointer(
+// CIR:         %[[WRITE_PTR:.*]] = cir.load deref align(8) %{{.*}} : !cir.ptr<!cir.ptr<!s32i>>, !cir.ptr<!s32i>
+// CIR:         %[[WRITE_PTR_VALUE:.*]] = cir.load align(4) %{{.*}} : !cir.ptr<!s32i>, !s32i
+// CIR:         omp.atomic.write %[[WRITE_PTR]] = %[[WRITE_PTR_VALUE]] : !cir.ptr<!s32i>, !s32i
+//
+// LLVM-LABEL: define {{.*}}void @atomic_write_pointer(
+// LLVM-DAG:     [[WRITE_PTR_LL:%.*]] = load ptr, ptr %{{.*}}, align 8
+// LLVM-DAG:     [[WRITE_PTR_VALUE_LL:%.*]] = load i32, ptr %{{.*}}, align 4
+// LLVM:         store atomic i32 [[WRITE_PTR_VALUE_LL]], ptr [[WRITE_PTR_LL]] monotonic, align 4
+void atomic_write_pointer(int *p, int v) {
+#pragma omp atomic write
+  *p = v;
+}
+
+// The right-hand side call is evaluated once.
+// CIR-LABEL: cir.func {{.*}}@atomic_write_call()
+// CIR:         %[[WRITE_CALL_X:.*]] = cir.get_global @counter : !cir.ptr<!s32i>
+// CIR:         %[[WRITE_CALL_VALUE:.*]] = cir.call @side_effect() : () -> !s32i
+// CIR-NEXT:    omp.atomic.write %[[WRITE_CALL_X]] = %[[WRITE_CALL_VALUE]] : !cir.ptr<!s32i>, !s32i
+// CIR-NOT:     cir.call @side_effect
+//
+// LLVM-LABEL: define {{.*}}void @atomic_write_call()
+// LLVM:         [[WRITE_CALL_VALUE_LL:%.*]] = call i32 @side_effect()
+// LLVM:         store atomic i32 [[WRITE_CALL_VALUE_LL]], ptr @counter monotonic, align 4
+// LLVM-NOT:     call i32 @side_effect()
+void atomic_write_call(void) {
+#pragma omp atomic write
+  counter = side_effect();
 }
 
 // CIR-LABEL: cir.func {{.*}}@increment()
