@@ -92,27 +92,27 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK:  %[[VAL_2_CMP:.*]] = icmp eq ptr %[[VAL_0]], null
 // CHECK:  %[[VAL_2_SEL:.*]] = select i1 %[[VAL_2_CMP]], i64 0, i64 24
 
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 0
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [5 x i64], ptr %.offload_sizes, i32 0, i32 0
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 0
 // CHECK:  store i64 %[[VAL_5]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 1
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 1
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 2
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 16
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 2
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 16
 // CHECK:  store ptr %[[VAL_1]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [5 x i64], ptr %.offload_sizes, i32 0, i32 2
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 16
 // CHECK:  store i64 %[[VAL_1_SEL]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 3
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 24
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 3
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 24
 // CHECK:  store ptr %[[VAL_0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [5 x i64], ptr %.offload_sizes, i32 0, i32 3
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 24
 // CHECK:  store i64 %[[VAL_2_SEL]], ptr %[[SIZES]], align 8
 
 
@@ -125,21 +125,21 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
 // CHECK:  %[[VAL_7:.*]] = icmp eq ptr %[[VAL_1]], null
 // CHECK:  %[[VAL_8:.*]] = select i1 %[[VAL_7]], i64 0, i64 4
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_baseptrs, i32 0, i32 0
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [4 x i64], ptr %.offload_sizes, i32 0, i32 0
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 0
 // CHECK:  store i64 %[[VAL_5]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_baseptrs, i32 0, i32 1
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_ptrs, i32 0, i32 1
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_baseptrs, i32 0, i32 2
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 16
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_ptrs, i32 0, i32 2
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 16
 // CHECK:  store ptr %[[VAL_1]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [4 x i64], ptr %.offload_sizes, i32 0, i32 2
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 16
 // CHECK:  store i64 %[[VAL_8]], ptr %[[SIZES]], align 8
 
 
@@ -154,27 +154,27 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK:  %[[VAL_1_SEL:.*]] = select i1 %[[VAL_1_CMP]], i64 0, i64 4
 // CHECK:  %[[VAL_2_CMP:.*]] = icmp eq ptr %[[VAL_0]], null
 // CHECK:  %[[VAL_2_SEL:.*]] = select i1 %[[VAL_2_CMP]], i64 0, i64 24
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 0
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [5 x i64], ptr %.offload_sizes, i32 0, i32 0
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 0
 // CHECK:  store i64 %[[VAL_5]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 1
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 1
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 2
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 16
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 2
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 16
 // CHECK:  store ptr %[[VAL_1]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [5 x i64], ptr %.offload_sizes, i32 0, i32 2
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 16
 // CHECK:  store i64 %[[VAL_1_SEL]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 3
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 24
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 3
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 24
 // CHECK:  store ptr %[[VAL_0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [5 x i64], ptr %.offload_sizes, i32 0, i32 3
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 24
 // CHECK:  store i64 %[[VAL_2_SEL]], ptr %[[SIZES]], align 8
 
 
@@ -189,42 +189,42 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK:  %[[VAL_1_SEL:.*]] = select i1 %[[VAL_1_CMP]], i64 0, i64 4
 // CHECK:  %[[VAL_2_CMP:.*]] = icmp eq ptr %[[VAL_0]], null
 // CHECK:  %[[VAL_2_SEL:.*]] = select i1 %[[VAL_2_CMP]], i64 0, i64 24
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 0
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [5 x i64], ptr %.offload_sizes, i32 0, i32 0
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 0
 // CHECK:  store i64 %[[VAL_5]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 1
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 1
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 2
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 16
 // CHECK:  store ptr %[[ARG1]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 2
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 16
 // CHECK:  store ptr %[[VAL_1]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [5 x i64], ptr %.offload_sizes, i32 0, i32 2
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 16
 // CHECK:  store i64 %[[VAL_1_SEL]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_baseptrs, i32 0, i32 3
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 24
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [5 x ptr], ptr %.offload_ptrs, i32 0, i32 3
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 24
 // CHECK:  store ptr %[[VAL_0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [5 x i64], ptr %.offload_sizes, i32 0, i32 3
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 24
 // CHECK:  store i64 %[[VAL_2_SEL]], ptr %[[SIZES]], align 8
 
 // CHECK: define void @ref_ptr_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
 // CHECK:  %[[VAL_0:.*]] = load ptr, ptr %[[ARG1]], align 8
 // CHECK:  %[[VAL_1:.*]] = icmp eq ptr %[[VAL_0]], null
 // CHECK:  %[[VAL_2:.*]] = select i1 %[[VAL_1]], i64 0, i64 24
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [3 x ptr], ptr %.offload_baseptrs, i32 0, i32 0
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [3 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 0
 // CHECK:  store ptr %[[VAL_0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [3 x i64], ptr %.offload_sizes, i32 0, i32 0
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 0
 // CHECK:  store i64 %[[VAL_2]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [3 x ptr], ptr %.offload_baseptrs, i32 0, i32 1
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [3 x ptr], ptr %.offload_ptrs, i32 0, i32 1
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
 
 // CHECK: define void @ref_ptee_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
@@ -234,17 +234,17 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK: %[[VAL_3:.*]] = select i1 %[[VAL_2]], i64 0, i64 24
 // CHECK: %[[VAL_4:.*]] = icmp eq ptr %[[VAL_1]], null
 // CHECK: %[[VAL_5:.*]] = select i1 %[[VAL_4]], i64 0, i64 4
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [3 x ptr], ptr %.offload_baseptrs, i32 0, i32 0
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [3 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 0
 // CHECK:  store ptr %[[VAL_0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [3 x i64], ptr %.offload_sizes, i32 0, i32 0
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 0
 // CHECK:  store i64 %[[VAL_3]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [3 x ptr], ptr %.offload_baseptrs, i32 0, i32 1
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 8
 // CHECK:  store ptr %[[ARG1]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [3 x ptr], ptr %.offload_ptrs, i32 0, i32 1
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 8
 // CHECK:  store ptr %[[VAL_1]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [3 x i64], ptr %.offload_sizes, i32 0, i32 1
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 8
 // CHECK:  store i64 %[[VAL_5]], ptr %[[SIZES]], align 8
 
 // CHECK: define void @ref_ptr_ptee_attach_never_(ptr %[[ARG0:.*]], ptr %[[ARG1:.*]])
@@ -255,19 +255,19 @@ module attributes {omp.is_gpu = false, omp.is_target_device = false, omp.require
 // CHECK:  %[[VAL_5:.*]] = sub i64 %[[VAL_3]], %[[VAL_4]]
 // CHECK:  %[[VAL_7:.*]] = icmp eq ptr %[[VAL_1]], null
 // CHECK:  %[[VAL_8:.*]] = select i1 %[[VAL_7]], i64 0, i64 4
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_baseptrs, i32 0, i32 0
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_ptrs, i32 0, i32 0
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 0
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [4 x i64], ptr %.offload_sizes, i32 0, i32 0
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 0
 // CHECK:  store i64 %[[VAL_5]], ptr %[[SIZES]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_baseptrs, i32 0, i32 1
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_ptrs, i32 0, i32 1
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 8
 // CHECK:  store ptr %[[ARG0]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_baseptrs, i32 0, i32 2
+// CHECK:  %[[BASEPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_baseptrs, i64 16
 // CHECK:  store ptr %[[ARG1]], ptr %[[BASEPTRS]], align 8
-// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds [4 x ptr], ptr %.offload_ptrs, i32 0, i32 2
+// CHECK:  %[[OFFPTRS:.*]] = getelementptr inbounds i8, ptr %.offload_ptrs, i64 16
 // CHECK:  store ptr %[[VAL_1]], ptr %[[OFFPTRS]], align 8
-// CHECK:  %[[SIZES:.*]] = getelementptr inbounds [4 x i64], ptr %.offload_sizes, i32 0, i32 2
+// CHECK:  %[[SIZES:.*]] = getelementptr inbounds i8, ptr %.offload_sizes, i64 16
 // CHECK:  store i64 %[[VAL_8]], ptr %[[SIZES]], align 8
