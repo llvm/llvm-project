@@ -6,7 +6,6 @@
 
 ---
 name: pruned_implicit_def_gap
-tracksRegLiveness: true
 body: |
   ; CHECK-LABEL: name: pruned_implicit_def_gap
   ; CHECK: bb.0:
