@@ -312,7 +312,7 @@ void main() {
 
 // CHECK-LABEL: define {{.*}} i32 @_ZZN8GH1540541S5byvalEvENHUlT_E_clIS2_EEDaS1_(i32 %.coerce)
 // CHECK: entry:
-// CHECK:   %0 = alloca %class.anon.11, align 4
+// CHECK:   %0 = alloca %class.anon.13, align 4
 // CHECK:   %coerce.dive = getelementptr inbounds nuw i8, ptr %0, i64 0
 // CHECK:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr %coerce.dive, i64 0
 // CHECK:   store i32 %.coerce, ptr %coerce.dive1, align 4
@@ -336,7 +336,7 @@ void f() {
 
 // CHECK-LABEL: define {{.*}} ptr @_ZZN8GH1540541s1fEvENHUlT_E_clIS2_EEDaS1_(i32 %.coerce)
 // CHECK: entry:
-// CHECK:   %0 = alloca %class.anon.12, align 4
+// CHECK:   %0 = alloca %class.anon.14, align 4
 // CHECK:   %coerce.dive = getelementptr inbounds nuw i8, ptr %0, i64 0
 // CHECK:   %coerce.dive1 = getelementptr inbounds nuw i8, ptr %coerce.dive, i64 0
 // CHECK:   store i32 %.coerce, ptr %coerce.dive1, align 4
