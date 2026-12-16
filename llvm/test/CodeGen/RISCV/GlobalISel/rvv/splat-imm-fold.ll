@@ -189,3 +189,147 @@ define <vscale x 8 x i8> @shl_imm_nxv8i8_7(<vscale x 8 x i8> %x) {
   %r = shl <vscale x 8 x i8> %x, splat (i8 7)
   ret <vscale x 8 x i8> %r
 }
+
+define <vscale x 4 x i1> @icmp_slt_imm_5(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_slt_imm_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsle.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp slt <vscale x 4 x i32> %x, splat (i32 5)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_slt_imm_16(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_slt_imm_16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsle.vi v0, v8, 15
+; CHECK-NEXT:    ret
+  %r = icmp slt <vscale x 4 x i32> %x, splat (i32 16)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_sge_imm_5(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_sge_imm_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsgt.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp sge <vscale x 4 x i32> %x, splat (i32 5)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_ult_imm_5(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_ult_imm_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsleu.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp ult <vscale x 4 x i32> %x, splat (i32 5)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_uge_imm_5(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_uge_imm_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsgtu.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp uge <vscale x 4 x i32> %x, splat (i32 5)
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @icmp_sgt_imm_5_swapped(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: icmp_sgt_imm_5_swapped:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vmsle.vi v0, v8, 4
+; CHECK-NEXT:    ret
+  %r = icmp sgt <vscale x 4 x i32> splat (i32 5), %x
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i32> @sub_imm_5(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: sub_imm_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vadd.vi v8, v8, -5
+; CHECK-NEXT:    ret
+  %r = sub <vscale x 4 x i32> %x, splat (i32 5)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @sub_imm_16(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: sub_imm_16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vadd.vi v8, v8, -16
+; CHECK-NEXT:    ret
+  %r = sub <vscale x 4 x i32> %x, splat (i32 16)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @sub_imm_m15(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: sub_imm_m15:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vadd.vi v8, v8, 15
+; CHECK-NEXT:    ret
+  %r = sub <vscale x 4 x i32> %x, splat (i32 -15)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 4 x i32> @sub_imm_17(<vscale x 4 x i32> %x) {
+; CHECK-LABEL: sub_imm_17:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 17
+; CHECK-NEXT:    vsetvli a1, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsub.vx v8, v8, a0
+; CHECK-NEXT:    ret
+  %r = sub <vscale x 4 x i32> %x, splat (i32 17)
+  ret <vscale x 4 x i32> %r
+}
+
+define <vscale x 2 x i64> @add_imm_nxv2i64(<vscale x 2 x i64> %x) {
+; CHECK-LABEL: add_imm_nxv2i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; CHECK-NEXT:    vadd.vi v8, v8, 5
+; CHECK-NEXT:    ret
+  %r = add <vscale x 2 x i64> %x, splat (i64 5)
+  ret <vscale x 2 x i64> %r
+}
+
+define <vscale x 2 x i64> @add_imm_nxv2i64_100(<vscale x 2 x i64> %x) {
+; CHECK-LABEL: add_imm_nxv2i64_100:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, 100
+; CHECK-NEXT:    vsetvli a1, zero, e64, m2, ta, ma
+; CHECK-NEXT:    vadd.vx v8, v8, a0
+; CHECK-NEXT:    ret
+  %r = add <vscale x 2 x i64> %x, splat (i64 100)
+  ret <vscale x 2 x i64> %r
+}
+
+define <vscale x 2 x i64> @add_imm_nxv2i64_m17(<vscale x 2 x i64> %x) {
+; CHECK-LABEL: add_imm_nxv2i64_m17:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    li a0, -17
+; CHECK-NEXT:    vsetvli a1, zero, e64, m2, ta, ma
+; CHECK-NEXT:    vadd.vx v8, v8, a0
+; CHECK-NEXT:    ret
+  %r = add <vscale x 2 x i64> %x, splat (i64 -17)
+  ret <vscale x 2 x i64> %r
+}
+
+define <vscale x 2 x i64> @zext_nxv2i1_nxv2i64(<vscale x 2 x i1> %m) {
+; CHECK-LABEL: zext_nxv2i1_nxv2i64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e64, m2, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    ret
+  %r = zext <vscale x 2 x i1> %m to <vscale x 2 x i64>
+  ret <vscale x 2 x i64> %r
+}

@@ -48,10 +48,14 @@ LLVM_ABI bool opt(const Config &Conf, TargetMachine *TM, unsigned Task,
 
 /// Runs a regular LTO backend. The regular LTO backend can also act as the
 /// regular LTO phase of ThinLTO, which may need to access the combined index.
+///
+/// If \p PartitionsFC is valid and \p ParallelCodeGenParallelismLevel > 1, it
+/// is used to cache the native objects of the code generation partitions.
 LLVM_ABI Error backend(const Config &C, AddStreamFn AddStream,
                        unsigned ParallelCodeGenParallelismLevel, Module &M,
                        ModuleSummaryIndex &CombinedIndex,
-                       ArrayRef<StringRef> BitcodeLibFuncs);
+                       ArrayRef<StringRef> BitcodeLibFuncs,
+                       FileCache PartitionsFC = {});
 
 /// Runs a ThinLTO backend.
 /// If \p ModuleMap is not nullptr, all the module files to be imported have

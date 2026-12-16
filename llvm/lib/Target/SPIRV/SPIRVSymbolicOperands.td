@@ -419,6 +419,7 @@ defm SPV_INTEL_bfloat16_arithmetic : ExtensionOperand<146, [EnvOpenCL]>;
 defm SPV_INTEL_device_barrier : ExtensionOperand<147, [EnvOpenCL]>;
 // TODO: add support for shader env as well
 defm SPV_INTEL_rounded_divide_sqrt : ExtensionOperand<148, [EnvOpenCL]>;
+defm SPV_INTEL_sigmoid : ExtensionOperand<149, [EnvOpenCL]>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define Capabilities enum values and at the same time
@@ -677,6 +678,7 @@ defm PoisonFreezeKHR : CapabilityOperand<5156, 0, 0, [SPV_KHR_poison_freeze], []
 defm UntypedPointersKHR : CapabilityOperand<4473, 0, 0, [SPV_KHR_untyped_pointers], []>;
 defm UntypedVariableLengthArrayINTEL : CapabilityOperand<6243, 0, 0, [SPV_INTEL_variable_length_array], [VariableLengthArrayINTEL, UntypedPointersKHR]>;
 defm LongVectorEXT : CapabilityOperand<5425, 0, 0, [SPV_EXT_long_vector], []>;
+defm SigmoidINTEL : CapabilityOperand<6167, 0, 0, [SPV_INTEL_sigmoid], []>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define SourceLanguage enum values and at the same time
@@ -1203,10 +1205,11 @@ class ImageOperand<string name, bits<32> value> {
   bits<32> Value = value;
 }
 
-multiclass ImageOperandOperand<bits<32> value, list<Capability> reqCapabilities> {
+multiclass ImageOperandOperand<bits<32> value, list<Capability> reqCapabilities, bits<32> minVersion = 0> {
   def : ImageOperand<NAME, value>;
-  defm : SymbolicOperandWithRequirements<ImageOperandOperand, value, NAME, 0,
-                                         0, [], reqCapabilities, []>;
+  defm : SymbolicOperandWithRequirements<ImageOperandOperand, value, NAME,
+                                         minVersion, 0, [], reqCapabilities,
+                                         []>;
 }
 
 defm None : ImageOperandOperand<0x0, []>;
@@ -1222,8 +1225,8 @@ defm MakeTexelAvailableKHR : ImageOperandOperand<0x100, [VulkanMemoryModelKHR]>;
 defm MakeTexelVisibleKHR : ImageOperandOperand<0x200, [VulkanMemoryModelKHR]>;
 defm NonPrivateTexelKHR : ImageOperandOperand<0x400, [VulkanMemoryModelKHR]>;
 defm VolatileTexelKHR : ImageOperandOperand<0x800, [VulkanMemoryModelKHR]>;
-defm SignExtend : ImageOperandOperand<0x1000, []>;
-defm ZeroExtend : ImageOperandOperand<0x2000, []>;
+defm SignExtend : ImageOperandOperand<0x1000, [], 0x10400>;
+defm ZeroExtend : ImageOperandOperand<0x2000, [], 0x10400>;
 
 //===----------------------------------------------------------------------===//
 // Multiclass used to define FPFastMathMode enum values and at the same time

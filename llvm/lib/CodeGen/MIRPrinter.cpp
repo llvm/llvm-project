@@ -641,7 +641,7 @@ static void convertPrefetchTargets(yaml::MachineFunction &YMF,
       raw_string_ostream StrOS(Str);
       StrOS << "bb_id " << BBID.BaseID << ", " << BBID.CloneID << ", "
             << CallsiteIndex;
-      YMF.PrefetchTargets.push_back(yaml::FlowStringValue(Str));
+      YMF.PrefetchTargets.push_back(yaml::FlowStringValue(std::move(Str)));
     }
   }
 }
@@ -673,17 +673,12 @@ convertSRPoints(ModuleSlotTracker &MST,
                 const llvm::SaveRestorePoints &SRPoints,
                 const TargetRegisterInfo *TRI) {
   for (const auto &[MBB, CSInfos] : SRPoints) {
-    SmallString<16> Str;
     yaml::SaveRestorePointEntry Entry;
-    raw_svector_ostream StrOS(Str);
-    StrOS << printMBBReference(*MBB);
-    Entry.Point = StrOS.str().str();
-    Str.clear();
+    raw_string_ostream(Entry.Point.Value) << printMBBReference(*MBB);
     for (const CalleeSavedInfo &Info : CSInfos) {
       if (Info.getReg()) {
-        StrOS << printReg(Info.getReg(), TRI);
-        Entry.Registers.push_back(StrOS.str().str());
-        Str.clear();
+        yaml::StringValue &Reg = Entry.Registers.emplace_back();
+        raw_string_ostream(Reg.Value) << printReg(Info.getReg(), TRI);
       }
     }
     // Sort here needed for stable output for lit tests
@@ -706,14 +701,11 @@ static void convertMJTI(ModuleSlotTracker &MST, yaml::MachineJumpTable &YamlJTI,
   YamlJTI.Kind = JTI.getEntryKind();
   unsigned ID = 0;
   for (const auto &Table : JTI.getJumpTables()) {
-    std::string Str;
     yaml::MachineJumpTable::Entry Entry;
     Entry.ID = ID++;
     for (const auto *MBB : Table.MBBs) {
-      raw_string_ostream StrOS(Str);
-      StrOS << printMBBReference(*MBB);
-      Entry.Blocks.push_back(Str);
-      Str.clear();
+      yaml::FlowStringValue &Block = Entry.Blocks.emplace_back();
+      raw_string_ostream(Block.Value) << printMBBReference(*MBB);
     }
     YamlJTI.Entries.push_back(std::move(Entry));
   }
@@ -977,12 +969,6 @@ static void printMI(raw_ostream &OS, MFPrintState &State,
   }
 }
 
-static std::string formatOperandComment(std::string Comment) {
-  if (Comment.empty())
-    return Comment;
-  return std::string(" /* " + Comment + " */");
-}
-
 static void printMIOperand(raw_ostream &OS, MFPrintState &State,
                            const MachineInstr &MI, unsigned OpIdx,
                            const TargetRegisterInfo *TRI,
@@ -1065,7 +1051,8 @@ static void printMIOperand(raw_ostream &OS, MFPrintState &State,
     Op.print(OS, State.MST, TypeToPrint, OpIdx, PrintDef,
              /*IsStandalone=*/false, ShouldPrintRegisterTies, TiedOperandIdx,
              TRI);
-    OS << formatOperandComment(MOComment);
+    if (!MOComment.empty())
+      OS << " /* " << MOComment << " */";
     break;
   }
   case MachineOperand::MO_FrameIndex:

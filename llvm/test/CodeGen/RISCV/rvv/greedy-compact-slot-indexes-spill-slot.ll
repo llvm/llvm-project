@@ -5,11 +5,11 @@
 ; %t (two vector registers) and %b (one vector register) are both spilled, and
 ; %b is spilled while %t is still waiting for its reload, so they must get
 ; separate spill slots. What to look for in the checks:
-;   - %t is stored to and reloaded from sp + 48 (vs2r.v, vl2r.v).
-;   - %b is stored to and reloaded from sp + 2 * vlenb + 48 (vs1r.v, vl1r.v).
+;   - %t is stored to and reloaded from sp + vlenb + 48 (vs2r.v, vl2r.v).
+;   - %b is stored to and reloaded from sp + 48 (vs1r.v, vl1r.v).
 ;   - The frame reserves 3 * vlenb for the two slots.
-; If the slots are wrongly merged, %b is stored to sp + 48 as well, right
-; before the reload of %t, and @g receives %b instead of field 0 of %t.
+; If the slots are wrongly merged, %b is stored to the slot of %t, right before
+; the reload of %t, and @g receives %b instead of field 0 of %t.
 
 declare void @g(<vscale x 1 x i32>)
 declare target("riscv.vector.tuple", <vscale x 4 x i8>, 2) @llvm.riscv.vlseg2.triscv.vector.tuple_nxv4i8_2t(target("riscv.vector.tuple", <vscale x 4 x i8>, 2), ptr, i32, i32)
@@ -38,7 +38,9 @@ define <vscale x 2 x i32> @f(ptr %p, i32 %vl, ptr %q, ptr %r) nounwind {
 ; CHECK-NEXT:    sub sp, sp, a4
 ; CHECK-NEXT:    vsetvli zero, a1, e32, mf2, ta, ma
 ; CHECK-NEXT:    vlseg2e32.v v8, (a0)
-; CHECK-NEXT:    addi a0, sp, 48
+; CHECK-NEXT:    csrr a0, vlenb
+; CHECK-NEXT:    add a0, sp, a0
+; CHECK-NEXT:    addi a0, a0, 48
 ; CHECK-NEXT:    vs2r.v v8, (a0) # vscale x 16-byte Folded Spill
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
@@ -52,13 +54,12 @@ define <vscale x 2 x i32> @f(ptr %p, i32 %vl, ptr %q, ptr %r) nounwind {
 ; CHECK-NEXT:    sw a1, 36(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    sw a0, 40(sp) # 4-byte Folded Spill
 ; CHECK-NEXT:    vl1re32.v v8, (a3)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 1
-; CHECK-NEXT:    add a0, sp, a0
-; CHECK-NEXT:    addi a0, a0, 48
+; CHECK-NEXT:    addi a0, sp, 48
 ; CHECK-NEXT:    vs1r.v v8, (a0) # vscale x 8-byte Folded Spill
 ; CHECK-NEXT:    mv s0, a2
-; CHECK-NEXT:    addi a0, sp, 48
+; CHECK-NEXT:    csrr a0, vlenb
+; CHECK-NEXT:    add a0, sp, a0
+; CHECK-NEXT:    addi a0, a0, 48
 ; CHECK-NEXT:    vl2r.v v8, (a0) # vscale x 16-byte Folded Reload
 ; CHECK-NEXT:    call g
 ; CHECK-NEXT:    sw s1, 0(s0)
@@ -74,10 +75,7 @@ define <vscale x 2 x i32> @f(ptr %p, i32 %vl, ptr %q, ptr %r) nounwind {
 ; CHECK-NEXT:    sw s11, 0(s0)
 ; CHECK-NEXT:    lw a0, 8(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a0, 0(s0)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 1
-; CHECK-NEXT:    add a0, sp, a0
-; CHECK-NEXT:    addi a0, a0, 48
+; CHECK-NEXT:    addi a0, sp, 48
 ; CHECK-NEXT:    vl1r.v v8, (a0) # vscale x 8-byte Folded Reload
 ; CHECK-NEXT:    lw a0, 12(sp) # 4-byte Folded Reload
 ; CHECK-NEXT:    sw a0, 0(s0)

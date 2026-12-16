@@ -377,8 +377,7 @@ static void verifyBitcodeUseListOrder(const Module &M) {
   if (F.writeBitcode(M))
     report_fatal_error("failed to write bitcode");
 
-  LLVMContext Context;
-  Context.getLibraryOptions().assign(M.getContext().getLibraryOptions());
+  LLVMContext Context(&M.getContext().getLibraryOptions());
   verifyAfterRoundTrip(M, F.readBitcode(Context));
 }
 
@@ -390,8 +389,7 @@ static void verifyAssemblyUseListOrder(Module &M) {
   if (F.writeAssembly(M))
     report_fatal_error("failed to write assembly");
 
-  LLVMContext Context;
-  Context.getLibraryOptions().assign(M.getContext().getLibraryOptions());
+  LLVMContext Context(&M.getContext().getLibraryOptions());
   verifyAfterRoundTrip(M, F.readAssembly(Context));
 }
 
@@ -557,11 +555,12 @@ int main(int argc, char **argv) {
   // Enable debug stream buffering.
   EnableDebugBuffering = true;
 
+  cl::LibraryOptionsContext Options;
   cl::HideUnrelatedOptions(Cat);
-  LLVMContext Context;
-  cl::parseCommandLineOptions(Context.getLibraryOptions(), ArrayRef(argv, argc),
+  cl::parseCommandLineOptions(Options, ArrayRef(argv, argc),
                               "llvm tool to verify use-list order\n");
 
+  LLVMContext Context(&Options);
   SMDiagnostic Err;
 
   // Load the input module...

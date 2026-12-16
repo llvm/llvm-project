@@ -48,6 +48,11 @@ public:
       : mlir::OpBuilder(&mlirContext) {}
   CIRBaseBuilderTy(mlir::OpBuilder &builder) : mlir::OpBuilder(builder) {}
 
+  /// Add the unit attribute \p attr to \p attrs.
+  void setUnitAttr(mlir::NamedAttrList &attrs, cir::UnitAttrKind attr) {
+    cir::setUnitAttr(attrs, getContext(), attr);
+  }
+
   // mlir::Builder's float getters return builtin types, which CIR types don't
   // accept as elements. Use CIR float types, such as cir::SingleType.
   mlir::FloatType getBF16Type() = delete;
@@ -123,6 +128,8 @@ public:
       return cir::ZeroAttr::get(arrTy);
     if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
       return cir::ZeroAttr::get(vecTy);
+    if (auto tupleTy = mlir::dyn_cast<cir::SveTupleType>(ty))
+      return cir::ZeroAttr::get(tupleTy);
     if (auto matrixTy = mlir::dyn_cast<cir::MatrixType>(ty))
       return cir::ZeroAttr::get(matrixTy);
     if (auto ptrTy = mlir::dyn_cast<cir::PointerType>(ty))
@@ -1136,7 +1143,7 @@ public:
     return getAlignmentAttr(alignment.value());
   }
 
-  mlir::IntegerAttr getAlignmentAttr(int64_t alignment) {
+  mlir::IntegerAttr getAlignmentAttr(uint64_t alignment) {
     return alignment ? getI64IntegerAttr(alignment) : mlir::IntegerAttr();
   }
 

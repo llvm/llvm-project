@@ -30,6 +30,7 @@ class ReturnValueTestCase(TestBase):
     # return functions defined in the test file:
     arm_no_return_values = [
         "return_five_int",
+        "return_five_double",
         "return_one_int_one_double_one_int",
         "return_one_short_one_double_one_short",
         "return_vector_size_float32_32",
@@ -159,6 +160,7 @@ class ReturnValueTestCase(TestBase):
             if not self.affected_by_pr33042():
                 self.return_and_test_struct_value("return_five_int")
             self.return_and_test_struct_value("return_two_double")
+            self.return_and_test_struct_value("return_five_double")
             self.return_and_test_struct_value("return_one_double_two_float")
             self.return_and_test_struct_value("return_one_int_one_float_one_int")
 
