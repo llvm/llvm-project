@@ -97,75 +97,20 @@ static LogicalResult validateContractOp(vector::ContractionOp contractOp,
   return validateContractTiles(contractOp, kDim);
 }
 
-// Returns the names of the private constant globals holding the lane-group
-// masks, where mask m (1..3) is 1 in lanes [4m, 4m+3]. Identical existing
-// globals are reused; otherwise a new global gets a unique name.
-static SmallVector<StringAttr> getOrCreateMaskGlobals(RewriterBase &rewriter,
-                                                      Operation *op,
-                                                      MemRefType memrefTy) {
-  auto module = op->getParentOfType<ModuleOp>();
-  auto tensorTy = RankedTensorType::get({16}, rewriter.getI32Type());
-  OpBuilder::InsertionGuard guard(rewriter);
-  rewriter.setInsertionPointToStart(module.getBody());
-
-  SmallVector<StringAttr> names;
-  for (int m = 1; m <= 3; m++) {
-    SmallVector<int32_t> values(16, 0);
-    std::fill_n(values.begin() + 4 * m, 4, 1);
-    auto initValue =
-        DenseIntElementsAttr::get(tensorTy, ArrayRef<int32_t>(values));
-
-    std::string base = "mask_" + std::to_string(m);
-    std::string name = base;
-    unsigned suffix = 0;
-    memref::GlobalOp global;
-    while (Operation *symbol = module.lookupSymbol(name)) {
-      auto existing = dyn_cast<memref::GlobalOp>(symbol);
-      if (existing && existing.getConstant() &&
-          existing.getType() == memrefTy &&
-          existing.getInitialValueAttr() == initValue) {
-        global = existing;
-        break;
-      }
-      name = base + "_" + std::to_string(suffix++);
-    }
-
-    if (!global)
-      global = memref::GlobalOp::create(
-          rewriter, op->getLoc(), name, rewriter.getStringAttr("private"),
-          memrefTy, initValue, /*constant=*/true, IntegerAttr());
-    names.push_back(global.getSymNameAttr());
-  }
-  return names;
-}
-
-// Loads the lane-group masks from the `names` globals as vector<16xi32>.
-static SmallVector<Value> loadMasks(OpBuilder &rewriter, Location loc,
-                                    MemRefType memrefTy,
-                                    ArrayRef<StringAttr> names) {
-  Value c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
-  auto vecTy = VectorType::get({16}, rewriter.getI32Type());
-
-  SmallVector<Value> masks;
-  for (StringAttr name : names) {
-    Value global = memref::GetGlobalOp::create(rewriter, loc, memrefTy, name);
-    masks.push_back(
-        vector::LoadOp::create(rewriter, loc, vecTy, global, ValueRange{c0}));
-  }
-  return masks;
-}
-
 // Loads the next row (4 x i32), broadcasts it to all four 128-bit lanes and
 // selects it into `currentVec` where `cmp` is set.
 static Value loadShuffleSelect(OpBuilder &rewriter, Location loc,
                                Value currentVec, Value cmp, Value memref,
                                SmallVector<Value> &loadOffsets, Value c1,
-                               VectorType vecTy, VectorType vecTy4) {
+                               VectorType vecTy, VectorType vecTy4,
+                               VectorType vecTy4_t) {
   int rowIdx = loadOffsets.size() - 2;
   loadOffsets[rowIdx] =
       arith::AddIOp::create(rewriter, loc, loadOffsets[rowIdx], c1);
 
-  Value v = vector::LoadOp::create(rewriter, loc, vecTy4, memref, loadOffsets);
+  Value vec =
+      vector::LoadOp::create(rewriter, loc, vecTy4_t, memref, loadOffsets);
+  Value v = vector::BitCastOp::create(rewriter, loc, vecTy4, vec);
 
   Value shuffled = vector::ShuffleOp::create(
       rewriter, loc, vecTy, v, v,
@@ -174,52 +119,21 @@ static Value loadShuffleSelect(OpBuilder &rewriter, Location loc,
   return arith::SelectOp::create(rewriter, loc, cmp, shuffled, currentVec);
 }
 
-// Returns the type of an i32 view of `type` whose elements each pack
-// `blockingFactor` elements of the innermost dim, keeping its static layout.
-// The view is built from the aligned pointer, so the layout must be static.
-static FailureOr<MemRefType> getI32ViewType(MemRefType type,
-                                            int64_t blockingFactor) {
-  SmallVector<int64_t> strides;
-  int64_t offset;
-  if (!type.hasStaticShape() ||
-      failed(type.getStridesAndOffset(strides, offset)) ||
-      ShapedType::isDynamic(offset) || offset % blockingFactor != 0 ||
-      strides.back() != 1 || type.getShape().back() % blockingFactor != 0 ||
-      llvm::any_of(ArrayRef<int64_t>(strides).drop_back(), [&](int64_t s) {
-        return ShapedType::isDynamic(s) || s % blockingFactor != 0;
-      }))
-    return failure();
-
-  SmallVector<int64_t> shape(type.getShape());
-  shape.back() /= blockingFactor;
-  Type i32Ty = IntegerType::get(type.getContext(), 32);
-  if (type.getLayout().isIdentity())
-    return MemRefType::get(shape, i32Ty);
-
-  for (int64_t &stride : MutableArrayRef<int64_t>(strides).drop_back())
-    stride /= blockingFactor;
-  return MemRefType::get(shape, i32Ty,
-                         StridedLayoutAttr::get(type.getContext(),
-                                                offset / blockingFactor,
-                                                strides));
-}
-
 // Transposes a flat row-major [rows, K] operand into per-tile VNNI vectors.
 // Each 16-row block yields 4 vectors, one per K step (index = tile * 4 + k).
 //
 // For example, one 16-row block of a bf16 A (K = 8 per contraction):
 // ```
-//   %ptr = builtin.unrealized_conversion_cast %A
-//       : memref<32x128x128xbf16> to !llvm.ptr
-//   %A32 = builtin.unrealized_conversion_cast %ptr
-//       : !llvm.ptr to memref<32x128x64xi32>
-//   // Rows 0..3: 16 x i32 (8 x 2 bf16 K values) each.
-//   %r0 = vector.load %A32[%b, %m, %k] : memref<32x128x64xi32>, vector<16xi32>
+//   // Rows 0..3: 8 x bf16 (8  bf16 K values) each.
+//   %e0 = vector.load %A32[%b, %m, %k] : memref<32x128x128xbf16>,
+//   vector<8xbf16> %r0 = vector.bitcast + vector.broadcast: vector<8xbf16> ->
+//   vector<16xi32>
 //   ...
 //   // Rows 4..15: 4 x i32, broadcast to all lanes and selected into lanes
 //   // [4j, 4j+3] of vector r for row 4j + r, using mask_1..mask_3.
 //   %cmp = arith.cmpi eq, %mask_1, %ones : vector<16xi32>
-//   %r4 = vector.load %A32[%b, %m4, %k] : memref<32x128x64xi32>, vector<4xi32>
+//   %e4 = vector.load %A32[%b, %m4, %k] : memref<32x128x128xbf16>,
+//   vector<8xbf16> %r4 = vector.bitcast %e4 : vector<8xbf16> to vector<4xi32>
 //   %b4 = vector.shuffle %r4, %r4 [0, 1, 2, 3, 0, 1, 2, 3, ...]
 //   %v0 = arith.select %cmp, %b4, %r0 : vector<16xi1>, vector<16xi32>
 //   ...
@@ -232,53 +146,54 @@ static FailureOr<MemRefType> getI32ViewType(MemRefType type,
 //       : vector<32xbf16>, vector<32xbf16>
 //   ... (%k1, %k2, %k3)
 // ```
+
 static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
                                            Value matrix, Type ipType,
-                                           Value mask1, Value mask2,
-                                           Value mask3, int64_t upperBound,
+                                           int64_t upperBound,
                                            int64_t blockingFactor) {
   SmallVector<Value> transposedValue;
-
-  auto subview = matrix.getDefiningOp<memref::SubViewOp>();
-  Value source = subview.getSource();
-  Type llvmPtrType = LLVM::LLVMPointerType::get(rewriter.getContext());
-
-  // View the source as i32 so each element packs `blockingFactor` K values.
-  auto castOp =
-      UnrealizedConversionCastOp::create(rewriter, loc, llvmPtrType, source);
-
-  MemRefType targetMemRefType =
-      *getI32ViewType(cast<MemRefType>(source.getType()), blockingFactor);
-
-  Value i32Matrix =
-      UnrealizedConversionCastOp::create(rewriter, loc, targetMemRefType,
-                                         ValueRange{castOp.getResult(0)})
-          .getResult(0);
-
-  SmallVector<Value> loadOffsets =
-      getValueOrCreateConstantIndexOp(rewriter, loc, subview.getMixedOffsets());
-  size_t rowDim = loadOffsets.size() - 2;
+  Value c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
   Value c1 = arith::ConstantIndexOp::create(rewriter, loc, 1);
+  auto matrixTy = cast<MemRefType>(matrix.getType());
+  SmallVector<Value> loadOffsets(matrixTy.getRank(), c0);
+  const int64_t shuffle1[] = {0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3};
+  size_t rowDim = loadOffsets.size() - 2;
+
   auto vecTy = VectorType::get({16}, rewriter.getI32Type());
   auto vecTy4 = VectorType::get({4}, rewriter.getI32Type());
+  auto vecTy4_ip = VectorType::get({4 * blockingFactor}, ipType);
   Value cstOne = arith::ConstantOp::create(rewriter, loc, vecTy,
                                            DenseIntElementsAttr::get(vecTy, 1));
-
-  Value blk = arith::ConstantIndexOp::create(rewriter, loc, blockingFactor);
-  loadOffsets.back() =
-      arith::DivUIOp::create(rewriter, loc, loadOffsets.back(), blk);
-
   int64_t elemNumber = ipType.isBF16() ? 32 : 64;
   auto elemVecTy = VectorType::get({elemNumber}, ipType);
+
+  Value mask1 = arith::ConstantOp::create(
+      rewriter, loc, vecTy,
+      DenseIntElementsAttr::get(
+          vecTy,
+          ArrayRef<int32_t>{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0}));
+  Value mask2 = arith::ConstantOp::create(
+      rewriter, loc, vecTy,
+      DenseIntElementsAttr::get(
+          vecTy,
+          ArrayRef<int32_t>{0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0}));
+  Value mask3 = arith::ConstantOp::create(
+      rewriter, loc, vecTy,
+      DenseIntElementsAttr::get(
+          vecTy,
+          ArrayRef<int32_t>{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1}));
 
   for (int i = 0; i < upperBound; i = i + 16) {
     SmallVector<Value> vecs;
     for (int r = 0; r < 4; r++) {
-      if (r > 0)
-        loadOffsets[rowDim] =
-            arith::AddIOp::create(rewriter, loc, loadOffsets[rowDim], c1);
-      vecs.push_back(
-          vector::LoadOp::create(rewriter, loc, vecTy, i32Matrix, loadOffsets));
+      loadOffsets[rowDim] =
+          arith::ConstantIndexOp::create(rewriter, loc, i + r);
+      Value vec =
+          vector::LoadOp::create(rewriter, loc, vecTy4_ip, matrix, loadOffsets);
+      Value veci32 = vector::BitCastOp::create(rewriter, loc, vecTy4, vec);
+      Value vec_16_i32 = vector::ShuffleOp::create(rewriter, loc, vecTy, veci32,
+                                                   veci32, shuffle1);
+      vecs.push_back(vec_16_i32);
     }
 
     // Lanes [4m, 4m+3] of vecs[r] take row 4m + r of the 16-row block.
@@ -286,8 +201,8 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
       Value cmp = arith::CmpIOp::create(rewriter, loc, arith::CmpIPredicate::eq,
                                         mask, cstOne);
       for (Value &vec : vecs)
-        vec = loadShuffleSelect(rewriter, loc, vec, cmp, i32Matrix, loadOffsets,
-                                c1, vecTy, vecTy4);
+        vec = loadShuffleSelect(rewriter, loc, vec, cmp, matrix, loadOffsets,
+                                c1, vecTy, vecTy4, vecTy4_ip);
     }
 
     for (Value &vec : vecs)
@@ -381,9 +296,6 @@ static SmallVector<Value> transposeShuffle(OpBuilder &rewriter, Location loc,
     }
 
     transposedValue.append({kStep0, kStep1, kStep2, kStep3});
-
-    loadOffsets[rowDim] =
-        arith::AddIOp::create(rewriter, loc, loadOffsets[rowDim], c1);
   }
 
   return transposedValue;
@@ -708,9 +620,8 @@ static Value createTileMulOutProdOp(OpBuilder &rewriter, Location loc,
 // 16x16 accumulator tile and K step. Returns the updated tiles.
 static SmallVector<Value>
 emitOuterProducts(OpBuilder &rewriter, Location loc, Value matA, Value matB,
-                  ValueRange tiles, Type ipType, Value mask1, Value mask2,
-                  Value mask3, OperandLayout layout, unsigned blockingFactor,
-                  unsigned M, unsigned N) {
+                  ValueRange tiles, Type ipType, OperandLayout layout,
+                  unsigned blockingFactor, unsigned M, unsigned N) {
   unsigned numRows = M / 16;
   unsigned numCols = N / 16;
 
@@ -729,18 +640,18 @@ emitOuterProducts(OpBuilder &rewriter, Location loc, Value matA, Value matB,
                             /*naturalColumnOrder=*/true);
     break;
   case OperandLayout::AFlat_BFlat:
-    matAValue = transposeShuffle(rewriter, loc, matA, ipType, mask1, mask2,
-                                 mask3, M, blockingFactor);
+    matAValue =
+        transposeShuffle(rewriter, loc, matA, ipType, M, blockingFactor);
     break;
   case OperandLayout::AFlat_BFlatTrans:
-    matAValue = transposeShuffle(rewriter, loc, matA, ipType, mask1, mask2,
-                                 mask3, M, blockingFactor);
-    matBValue = transposeShuffle(rewriter, loc, matB, ipType, mask1, mask2,
-                                 mask3, N, blockingFactor);
+    matAValue =
+        transposeShuffle(rewriter, loc, matA, ipType, M, blockingFactor);
+    matBValue =
+        transposeShuffle(rewriter, loc, matB, ipType, N, blockingFactor);
     break;
   case OperandLayout::AFlatTrans_BFlatTrans:
-    matBValue = transposeShuffle(rewriter, loc, matB, ipType, mask1, mask2,
-                                 mask3, N, blockingFactor);
+    matBValue =
+        transposeShuffle(rewriter, loc, matB, ipType, N, blockingFactor);
     break;
   case OperandLayout::Unsupported:
     llvm_unreachable("Unsupported operand layout");
@@ -999,11 +910,6 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
       if (!sourceTy.hasStaticShape())
         return rewriter.notifyMatchFailure(contractOp,
                                            "Dynamic shapes are not supported.");
-      if (failed(getI32ViewType(sourceTy, blockingFactor)))
-        return rewriter.notifyMatchFailure(
-            contractOp, "The A/B source should have a static layout with "
-                        "unit innermost stride, and other strides, offset and "
-                        "innermost dim divisible by the VNNI factor.");
       if (!llvm::all_of(subview.getMixedStrides(), isOneInteger))
         return rewriter.notifyMatchFailure(
             contractOp, "The A/B subview should have unit strides.");
@@ -1288,17 +1194,6 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
     SmallVector<Value> loopItrArgs = createTileZeros(
         rewriter, outerLoop.getLoc(), opType, outerLoop, ops.size());
 
-    // Lane-group masks used by transposeShuffle to gather 4 rows per vector.
-    SmallVector<Value> mask(3);
-    if (layout == OperandLayout::AFlat_BFlat ||
-        layout == OperandLayout::AFlat_BFlatTrans ||
-        layout == OperandLayout::AFlatTrans_BFlatTrans) {
-      auto memrefTy = MemRefType::get({16}, rewriter.getI32Type());
-      SmallVector<StringAttr> names =
-          getOrCreateMaskGlobals(rewriter, contractOp, memrefTy);
-      mask = loadMasks(rewriter, innerLoc, memrefTy, names);
-    }
-
     // Moves the body of `oldLoop` into a new loop that carries `tiles`. The
     // old iter_args are replaced by their init values, which are only used by
     // the contractions (or the inner loop) erased below.
@@ -1327,10 +1222,9 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
     // Replace the contractions by the outer products, emitted where the first
     // contraction was.
     rewriter.setInsertionPoint(ops.front());
-    SmallVector<Value> tiles =
-        emitOuterProducts(rewriter, innerLoc, srcBuffLhs, srcBuffRhs,
-                          newInnerLoop.getRegionIterArgs(), ipType, mask[0],
-                          mask[1], mask[2], layout, blockingFactor, M, N);
+    SmallVector<Value> tiles = emitOuterProducts(
+        rewriter, innerLoc, srcBuffLhs, srcBuffRhs,
+        newInnerLoop.getRegionIterArgs(), ipType, layout, blockingFactor, M, N);
     Operation *innerYield = newInnerLoop.getBody()->getTerminator();
     rewriter.setInsertionPoint(innerYield);
     rewriter.replaceOpWithNewOp<scf::YieldOp>(innerYield, tiles);
