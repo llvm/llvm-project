@@ -2,7 +2,7 @@
 ; RUN: llc < %s -mtriple=x86_64-- -mattr=-bmi2 | FileCheck %s --check-prefix=NOBMI2
 ; RUN: llc < %s -mtriple=x86_64-- -mattr=-bmi2,+popcnt | FileCheck %s --check-prefix=POPCNT
 ; RUN: llc < %s -mtriple=x86_64-- -mattr=+bmi2 | FileCheck %s --check-prefixes=NATIVE,BMI2
-; RUN: llc < %s -mtriple=x86_64-- -mcpu=znver2 | FileCheck %s --check-prefix=SLOW-POPCNT
+; RUN: llc < %s -mtriple=x86_64-- -mattr=+bmi2,+slow-pdep,+popcnt | FileCheck %s --check-prefix=SLOW-POPCNT
 ; RUN: llc < %s -mtriple=x86_64-- -mattr=+bmi2,+slow-pdep,-popcnt | FileCheck %s --check-prefixes=NATIVE,SLOW-NOPOPCNT
 
 define i8 @pdep_single_bit_i8(i8 %mask, i8 %n) nounwind {
@@ -113,8 +113,8 @@ define i8 @pdep_single_bit_i8(i8 %mask, i8 %n) nounwind {
 ;
 ; SLOW-POPCNT-LABEL: pdep_single_bit_i8:
 ; SLOW-POPCNT:       # %bb.0:
-; SLOW-POPCNT-NEXT:    movb $1, %al
 ; SLOW-POPCNT-NEXT:    movl %esi, %ecx
+; SLOW-POPCNT-NEXT:    movb $1, %al
 ; SLOW-POPCNT-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; SLOW-POPCNT-NEXT:    shlb %cl, %al
 ; SLOW-POPCNT-NEXT:    movzbl %al, %eax
@@ -255,66 +255,66 @@ define i16 @pdep_single_bit_i16(i16 %mask, i16 %n) nounwind {
 ; SLOW-POPCNT-LABEL: pdep_single_bit_i16:
 ; SLOW-POPCNT:       # %bb.0:
 ; SLOW-POPCNT-NEXT:    pushq %rbx
+; SLOW-POPCNT-NEXT:    movl %edi, %edx
+; SLOW-POPCNT-NEXT:    shrl $16, %edx
 ; SLOW-POPCNT-NEXT:    movzbl %sil, %ecx
 ; SLOW-POPCNT-NEXT:    movzwl %di, %eax
-; SLOW-POPCNT-NEXT:    movl %edi, %edx
 ; SLOW-POPCNT-NEXT:    popcntl %eax, %esi
-; SLOW-POPCNT-NEXT:    movl %ecx, %r8d
-; SLOW-POPCNT-NEXT:    shrl $16, %edx
 ; SLOW-POPCNT-NEXT:    xorl %eax, %eax
+; SLOW-POPCNT-NEXT:    movl %ecx, %r8d
 ; SLOW-POPCNT-NEXT:    subl %esi, %r8d
-; SLOW-POPCNT-NEXT:    cmovbl %edi, %edx
 ; SLOW-POPCNT-NEXT:    cmovbl %ecx, %r8d
 ; SLOW-POPCNT-NEXT:    setae %al
-; SLOW-POPCNT-NEXT:    movzbl %dl, %ecx
+; SLOW-POPCNT-NEXT:    cmovbl %edi, %edx
 ; SLOW-POPCNT-NEXT:    movl %edx, %esi
-; SLOW-POPCNT-NEXT:    movl %r8d, %r10d
-; SLOW-POPCNT-NEXT:    popcntl %ecx, %r9d
 ; SLOW-POPCNT-NEXT:    shrl $8, %esi
+; SLOW-POPCNT-NEXT:    movzbl %dl, %ecx
+; SLOW-POPCNT-NEXT:    popcntl %ecx, %r9d
 ; SLOW-POPCNT-NEXT:    xorl %ecx, %ecx
+; SLOW-POPCNT-NEXT:    movl %r8d, %r10d
 ; SLOW-POPCNT-NEXT:    subl %r9d, %r10d
-; SLOW-POPCNT-NEXT:    cmovbl %edx, %esi
 ; SLOW-POPCNT-NEXT:    cmovbl %r8d, %r10d
 ; SLOW-POPCNT-NEXT:    setae %cl
-; SLOW-POPCNT-NEXT:    xorl %r9d, %r9d
-; SLOW-POPCNT-NEXT:    movl %esi, %r8d
+; SLOW-POPCNT-NEXT:    cmovbl %edx, %esi
 ; SLOW-POPCNT-NEXT:    movl %esi, %edx
-; SLOW-POPCNT-NEXT:    movl %r10d, %r11d
-; SLOW-POPCNT-NEXT:    andl $15, %r8d
 ; SLOW-POPCNT-NEXT:    shrl $4, %edx
+; SLOW-POPCNT-NEXT:    movl %esi, %r8d
+; SLOW-POPCNT-NEXT:    andl $15, %r8d
 ; SLOW-POPCNT-NEXT:    popcntl %r8d, %r8d
+; SLOW-POPCNT-NEXT:    xorl %r9d, %r9d
+; SLOW-POPCNT-NEXT:    movl %r10d, %r11d
 ; SLOW-POPCNT-NEXT:    subl %r8d, %r11d
-; SLOW-POPCNT-NEXT:    cmovbl %esi, %edx
 ; SLOW-POPCNT-NEXT:    cmovbl %r10d, %r11d
 ; SLOW-POPCNT-NEXT:    setae %r9b
-; SLOW-POPCNT-NEXT:    xorl %r10d, %r10d
-; SLOW-POPCNT-NEXT:    movl %edx, %r8d
+; SLOW-POPCNT-NEXT:    cmovbl %esi, %edx
 ; SLOW-POPCNT-NEXT:    movl %edx, %esi
-; SLOW-POPCNT-NEXT:    movl %r11d, %ebx
-; SLOW-POPCNT-NEXT:    andl $3, %r8d
 ; SLOW-POPCNT-NEXT:    shrl $2, %esi
+; SLOW-POPCNT-NEXT:    movl %edx, %r8d
+; SLOW-POPCNT-NEXT:    andl $3, %r8d
 ; SLOW-POPCNT-NEXT:    popcntl %r8d, %r8d
+; SLOW-POPCNT-NEXT:    xorl %r10d, %r10d
+; SLOW-POPCNT-NEXT:    movl %r11d, %ebx
 ; SLOW-POPCNT-NEXT:    subl %r8d, %ebx
-; SLOW-POPCNT-NEXT:    cmovbl %edx, %esi
 ; SLOW-POPCNT-NEXT:    cmovbl %r11d, %ebx
 ; SLOW-POPCNT-NEXT:    setae %r10b
+; SLOW-POPCNT-NEXT:    cmovbl %edx, %esi
 ; SLOW-POPCNT-NEXT:    andl $1, %esi
-; SLOW-POPCNT-NEXT:    movl %ebx, %r8d
 ; SLOW-POPCNT-NEXT:    popcntl %esi, %edx
 ; SLOW-POPCNT-NEXT:    xorl %esi, %esi
+; SLOW-POPCNT-NEXT:    movl %ebx, %r8d
 ; SLOW-POPCNT-NEXT:    subl %edx, %r8d
 ; SLOW-POPCNT-NEXT:    cmovbl %ebx, %r8d
 ; SLOW-POPCNT-NEXT:    setae %sil
-; SLOW-POPCNT-NEXT:    shll $4, %eax
 ; SLOW-POPCNT-NEXT:    addl %r10d, %r10d
+; SLOW-POPCNT-NEXT:    shll $4, %eax
 ; SLOW-POPCNT-NEXT:    leal (%rax,%rcx,8), %eax
-; SLOW-POPCNT-NEXT:    movl $1, %ecx
 ; SLOW-POPCNT-NEXT:    leal (%rax,%r9,4), %eax
 ; SLOW-POPCNT-NEXT:    orl %r10d, %eax
 ; SLOW-POPCNT-NEXT:    orl %esi, %eax
+; SLOW-POPCNT-NEXT:    movl $1, %ecx
 ; SLOW-POPCNT-NEXT:    shlxl %eax, %ecx, %ecx
-; SLOW-POPCNT-NEXT:    xorl %eax, %eax
 ; SLOW-POPCNT-NEXT:    andl %edi, %ecx
+; SLOW-POPCNT-NEXT:    xorl %eax, %eax
 ; SLOW-POPCNT-NEXT:    testl %r8d, %r8d
 ; SLOW-POPCNT-NEXT:    cmovel %ecx, %eax
 ; SLOW-POPCNT-NEXT:    # kill: def $ax killed $ax killed $eax
@@ -541,63 +541,63 @@ define i32 @pdep_single_bit_i32(i32 %mask, i32 %n) nounwind {
 ; SLOW-POPCNT-LABEL: pdep_single_bit_i32:
 ; SLOW-POPCNT:       # %bb.0:
 ; SLOW-POPCNT-NEXT:    pushq %rbx
+; SLOW-POPCNT-NEXT:    movl %edi, %edx
+; SLOW-POPCNT-NEXT:    shrl $16, %edx
 ; SLOW-POPCNT-NEXT:    movzbl %sil, %ecx
 ; SLOW-POPCNT-NEXT:    movzwl %di, %eax
-; SLOW-POPCNT-NEXT:    movl %edi, %edx
 ; SLOW-POPCNT-NEXT:    popcntl %eax, %esi
-; SLOW-POPCNT-NEXT:    movl %ecx, %r8d
-; SLOW-POPCNT-NEXT:    shrl $16, %edx
 ; SLOW-POPCNT-NEXT:    xorl %eax, %eax
+; SLOW-POPCNT-NEXT:    movl %ecx, %r8d
 ; SLOW-POPCNT-NEXT:    subl %esi, %r8d
-; SLOW-POPCNT-NEXT:    cmovbl %edi, %edx
 ; SLOW-POPCNT-NEXT:    cmovbl %ecx, %r8d
 ; SLOW-POPCNT-NEXT:    setae %al
-; SLOW-POPCNT-NEXT:    movzbl %dl, %ecx
+; SLOW-POPCNT-NEXT:    cmovbl %edi, %edx
 ; SLOW-POPCNT-NEXT:    movl %edx, %esi
-; SLOW-POPCNT-NEXT:    movl %r8d, %r10d
-; SLOW-POPCNT-NEXT:    popcntl %ecx, %r9d
 ; SLOW-POPCNT-NEXT:    shrl $8, %esi
+; SLOW-POPCNT-NEXT:    movzbl %dl, %ecx
+; SLOW-POPCNT-NEXT:    popcntl %ecx, %r9d
 ; SLOW-POPCNT-NEXT:    xorl %ecx, %ecx
+; SLOW-POPCNT-NEXT:    movl %r8d, %r10d
 ; SLOW-POPCNT-NEXT:    subl %r9d, %r10d
-; SLOW-POPCNT-NEXT:    cmovbl %edx, %esi
 ; SLOW-POPCNT-NEXT:    cmovbl %r8d, %r10d
 ; SLOW-POPCNT-NEXT:    setae %cl
-; SLOW-POPCNT-NEXT:    xorl %r9d, %r9d
-; SLOW-POPCNT-NEXT:    movl %esi, %r8d
+; SLOW-POPCNT-NEXT:    cmovbl %edx, %esi
 ; SLOW-POPCNT-NEXT:    movl %esi, %edx
-; SLOW-POPCNT-NEXT:    movl %r10d, %r11d
-; SLOW-POPCNT-NEXT:    andl $15, %r8d
 ; SLOW-POPCNT-NEXT:    shrl $4, %edx
+; SLOW-POPCNT-NEXT:    movl %esi, %r8d
+; SLOW-POPCNT-NEXT:    andl $15, %r8d
 ; SLOW-POPCNT-NEXT:    popcntl %r8d, %r8d
+; SLOW-POPCNT-NEXT:    xorl %r9d, %r9d
+; SLOW-POPCNT-NEXT:    movl %r10d, %r11d
 ; SLOW-POPCNT-NEXT:    subl %r8d, %r11d
-; SLOW-POPCNT-NEXT:    cmovbl %esi, %edx
 ; SLOW-POPCNT-NEXT:    cmovbl %r10d, %r11d
 ; SLOW-POPCNT-NEXT:    setae %r9b
-; SLOW-POPCNT-NEXT:    xorl %r10d, %r10d
-; SLOW-POPCNT-NEXT:    movl %edx, %r8d
+; SLOW-POPCNT-NEXT:    cmovbl %esi, %edx
 ; SLOW-POPCNT-NEXT:    movl %edx, %esi
-; SLOW-POPCNT-NEXT:    movl %r11d, %ebx
-; SLOW-POPCNT-NEXT:    andl $3, %r8d
 ; SLOW-POPCNT-NEXT:    shrl $2, %esi
+; SLOW-POPCNT-NEXT:    movl %edx, %r8d
+; SLOW-POPCNT-NEXT:    andl $3, %r8d
 ; SLOW-POPCNT-NEXT:    popcntl %r8d, %r8d
+; SLOW-POPCNT-NEXT:    xorl %r10d, %r10d
+; SLOW-POPCNT-NEXT:    movl %r11d, %ebx
 ; SLOW-POPCNT-NEXT:    subl %r8d, %ebx
-; SLOW-POPCNT-NEXT:    cmovbl %edx, %esi
 ; SLOW-POPCNT-NEXT:    cmovbl %r11d, %ebx
 ; SLOW-POPCNT-NEXT:    setae %r10b
-; SLOW-POPCNT-NEXT:    xorl %r8d, %r8d
+; SLOW-POPCNT-NEXT:    cmovbl %edx, %esi
 ; SLOW-POPCNT-NEXT:    andl $1, %esi
 ; SLOW-POPCNT-NEXT:    popcntl %esi, %edx
 ; SLOW-POPCNT-NEXT:    xorl %esi, %esi
+; SLOW-POPCNT-NEXT:    xorl %r8d, %r8d
 ; SLOW-POPCNT-NEXT:    cmpl %edx, %ebx
 ; SLOW-POPCNT-NEXT:    cmovbl %esi, %edx
 ; SLOW-POPCNT-NEXT:    setae %r8b
-; SLOW-POPCNT-NEXT:    shll $4, %eax
 ; SLOW-POPCNT-NEXT:    addl %r10d, %r10d
+; SLOW-POPCNT-NEXT:    shll $4, %eax
 ; SLOW-POPCNT-NEXT:    leal (%rax,%rcx,8), %eax
-; SLOW-POPCNT-NEXT:    movl $1, %ecx
 ; SLOW-POPCNT-NEXT:    leal (%rax,%r9,4), %eax
 ; SLOW-POPCNT-NEXT:    orl %r10d, %eax
 ; SLOW-POPCNT-NEXT:    orl %r8d, %eax
+; SLOW-POPCNT-NEXT:    movl $1, %ecx
 ; SLOW-POPCNT-NEXT:    shlxl %eax, %ecx, %eax
 ; SLOW-POPCNT-NEXT:    andl %edi, %eax
 ; SLOW-POPCNT-NEXT:    cmpl %edx, %ebx
@@ -861,74 +861,74 @@ define i64 @pdep_single_bit_i64(i64 %mask, i32 %n) nounwind {
 ; SLOW-POPCNT-NEXT:    pushq %r14
 ; SLOW-POPCNT-NEXT:    pushq %rbx
 ; SLOW-POPCNT-NEXT:    # kill: def $esi killed $esi def $rsi
-; SLOW-POPCNT-NEXT:    andl $63, %esi
 ; SLOW-POPCNT-NEXT:    movq %rdi, %rdx
+; SLOW-POPCNT-NEXT:    shrq $32, %rdx
+; SLOW-POPCNT-NEXT:    andl $63, %esi
 ; SLOW-POPCNT-NEXT:    popcntl %edi, %ecx
 ; SLOW-POPCNT-NEXT:    xorl %eax, %eax
 ; SLOW-POPCNT-NEXT:    movq %rsi, %r8
-; SLOW-POPCNT-NEXT:    shrq $32, %rdx
 ; SLOW-POPCNT-NEXT:    subq %rcx, %r8
-; SLOW-POPCNT-NEXT:    cmovbq %rdi, %rdx
 ; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    setae %al
-; SLOW-POPCNT-NEXT:    movzwl %dx, %ecx
+; SLOW-POPCNT-NEXT:    cmovbq %rdi, %rdx
 ; SLOW-POPCNT-NEXT:    movq %rdx, %rsi
-; SLOW-POPCNT-NEXT:    movq %r8, %r10
-; SLOW-POPCNT-NEXT:    popcntl %ecx, %r9d
 ; SLOW-POPCNT-NEXT:    shrq $16, %rsi
+; SLOW-POPCNT-NEXT:    movzwl %dx, %ecx
+; SLOW-POPCNT-NEXT:    popcntl %ecx, %r9d
 ; SLOW-POPCNT-NEXT:    xorl %ecx, %ecx
+; SLOW-POPCNT-NEXT:    movq %r8, %r10
 ; SLOW-POPCNT-NEXT:    subq %r9, %r10
-; SLOW-POPCNT-NEXT:    cmovbq %rdx, %rsi
 ; SLOW-POPCNT-NEXT:    cmovbq %r8, %r10
 ; SLOW-POPCNT-NEXT:    setae %cl
-; SLOW-POPCNT-NEXT:    movzbl %sil, %edx
+; SLOW-POPCNT-NEXT:    cmovbq %rdx, %rsi
 ; SLOW-POPCNT-NEXT:    movq %rsi, %r8
-; SLOW-POPCNT-NEXT:    movq %r10, %r11
-; SLOW-POPCNT-NEXT:    popcntl %edx, %r9d
 ; SLOW-POPCNT-NEXT:    shrq $8, %r8
+; SLOW-POPCNT-NEXT:    movzbl %sil, %edx
+; SLOW-POPCNT-NEXT:    popcntl %edx, %r9d
 ; SLOW-POPCNT-NEXT:    xorl %edx, %edx
+; SLOW-POPCNT-NEXT:    movq %r10, %r11
 ; SLOW-POPCNT-NEXT:    subq %r9, %r11
-; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    cmovbq %r10, %r11
 ; SLOW-POPCNT-NEXT:    setae %dl
-; SLOW-POPCNT-NEXT:    xorl %r10d, %r10d
-; SLOW-POPCNT-NEXT:    movl %r8d, %r9d
+; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    movq %r8, %rsi
-; SLOW-POPCNT-NEXT:    movq %r11, %rbx
-; SLOW-POPCNT-NEXT:    andl $15, %r9d
 ; SLOW-POPCNT-NEXT:    shrq $4, %rsi
+; SLOW-POPCNT-NEXT:    movl %r8d, %r9d
+; SLOW-POPCNT-NEXT:    andl $15, %r9d
 ; SLOW-POPCNT-NEXT:    popcntl %r9d, %r9d
+; SLOW-POPCNT-NEXT:    xorl %r10d, %r10d
+; SLOW-POPCNT-NEXT:    movq %r11, %rbx
 ; SLOW-POPCNT-NEXT:    subq %r9, %rbx
-; SLOW-POPCNT-NEXT:    cmovbq %r8, %rsi
 ; SLOW-POPCNT-NEXT:    cmovbq %r11, %rbx
 ; SLOW-POPCNT-NEXT:    setae %r10b
-; SLOW-POPCNT-NEXT:    xorl %r11d, %r11d
-; SLOW-POPCNT-NEXT:    movl %esi, %r9d
+; SLOW-POPCNT-NEXT:    cmovbq %r8, %rsi
 ; SLOW-POPCNT-NEXT:    movl %esi, %r8d
-; SLOW-POPCNT-NEXT:    movq %rbx, %r14
-; SLOW-POPCNT-NEXT:    andl $3, %r9d
 ; SLOW-POPCNT-NEXT:    shrl $2, %r8d
+; SLOW-POPCNT-NEXT:    movl %esi, %r9d
+; SLOW-POPCNT-NEXT:    andl $3, %r9d
 ; SLOW-POPCNT-NEXT:    popcntl %r9d, %r9d
+; SLOW-POPCNT-NEXT:    xorl %r11d, %r11d
+; SLOW-POPCNT-NEXT:    movq %rbx, %r14
 ; SLOW-POPCNT-NEXT:    subq %r9, %r14
-; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    cmovbq %rbx, %r14
 ; SLOW-POPCNT-NEXT:    setae %r11b
-; SLOW-POPCNT-NEXT:    xorl %r9d, %r9d
+; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    andl $1, %r8d
 ; SLOW-POPCNT-NEXT:    popcntl %r8d, %esi
 ; SLOW-POPCNT-NEXT:    xorl %r8d, %r8d
+; SLOW-POPCNT-NEXT:    xorl %r9d, %r9d
 ; SLOW-POPCNT-NEXT:    cmpq %rsi, %r14
 ; SLOW-POPCNT-NEXT:    cmovbq %r8, %rsi
 ; SLOW-POPCNT-NEXT:    setae %r9b
+; SLOW-POPCNT-NEXT:    addl %r11d, %r11d
 ; SLOW-POPCNT-NEXT:    shll $4, %ecx
 ; SLOW-POPCNT-NEXT:    shll $5, %eax
-; SLOW-POPCNT-NEXT:    addl %r11d, %r11d
 ; SLOW-POPCNT-NEXT:    orl %ecx, %eax
-; SLOW-POPCNT-NEXT:    movl $1, %ecx
 ; SLOW-POPCNT-NEXT:    leal (%rax,%rdx,8), %eax
 ; SLOW-POPCNT-NEXT:    leal (%rax,%r10,4), %eax
 ; SLOW-POPCNT-NEXT:    orl %r11d, %eax
 ; SLOW-POPCNT-NEXT:    orl %r9d, %eax
+; SLOW-POPCNT-NEXT:    movl $1, %ecx
 ; SLOW-POPCNT-NEXT:    shlxq %rax, %rcx, %rax
 ; SLOW-POPCNT-NEXT:    andq %rdi, %rax
 ; SLOW-POPCNT-NEXT:    cmpq %rsi, %r14
@@ -1208,73 +1208,73 @@ define i64 @pdep_const_rank8_i64(i64 %mask) nounwind {
 ; SLOW-POPCNT-NEXT:    pushq %r14
 ; SLOW-POPCNT-NEXT:    pushq %rbx
 ; SLOW-POPCNT-NEXT:    movq %rdi, %rdx
-; SLOW-POPCNT-NEXT:    popcntl %edi, %ecx
-; SLOW-POPCNT-NEXT:    movl $8, %r8d
-; SLOW-POPCNT-NEXT:    xorl %eax, %eax
-; SLOW-POPCNT-NEXT:    movl $8, %esi
 ; SLOW-POPCNT-NEXT:    shrq $32, %rdx
+; SLOW-POPCNT-NEXT:    popcntl %edi, %ecx
+; SLOW-POPCNT-NEXT:    movl $8, %esi
+; SLOW-POPCNT-NEXT:    xorl %eax, %eax
+; SLOW-POPCNT-NEXT:    movl $8, %r8d
 ; SLOW-POPCNT-NEXT:    subq %rcx, %r8
-; SLOW-POPCNT-NEXT:    cmovbq %rdi, %rdx
 ; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    setae %al
-; SLOW-POPCNT-NEXT:    movzwl %dx, %ecx
+; SLOW-POPCNT-NEXT:    cmovbq %rdi, %rdx
 ; SLOW-POPCNT-NEXT:    movq %rdx, %rsi
-; SLOW-POPCNT-NEXT:    movq %r8, %r10
-; SLOW-POPCNT-NEXT:    popcntl %ecx, %r9d
 ; SLOW-POPCNT-NEXT:    shrq $16, %rsi
+; SLOW-POPCNT-NEXT:    movzwl %dx, %ecx
+; SLOW-POPCNT-NEXT:    popcntl %ecx, %r9d
 ; SLOW-POPCNT-NEXT:    xorl %ecx, %ecx
+; SLOW-POPCNT-NEXT:    movq %r8, %r10
 ; SLOW-POPCNT-NEXT:    subq %r9, %r10
-; SLOW-POPCNT-NEXT:    cmovbq %rdx, %rsi
 ; SLOW-POPCNT-NEXT:    cmovbq %r8, %r10
 ; SLOW-POPCNT-NEXT:    setae %cl
-; SLOW-POPCNT-NEXT:    movzbl %sil, %edx
+; SLOW-POPCNT-NEXT:    cmovbq %rdx, %rsi
 ; SLOW-POPCNT-NEXT:    movq %rsi, %r8
-; SLOW-POPCNT-NEXT:    movq %r10, %r11
-; SLOW-POPCNT-NEXT:    popcntl %edx, %r9d
 ; SLOW-POPCNT-NEXT:    shrq $8, %r8
+; SLOW-POPCNT-NEXT:    movzbl %sil, %edx
+; SLOW-POPCNT-NEXT:    popcntl %edx, %r9d
 ; SLOW-POPCNT-NEXT:    xorl %edx, %edx
+; SLOW-POPCNT-NEXT:    movq %r10, %r11
 ; SLOW-POPCNT-NEXT:    subq %r9, %r11
-; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    cmovbq %r10, %r11
 ; SLOW-POPCNT-NEXT:    setae %dl
-; SLOW-POPCNT-NEXT:    xorl %r10d, %r10d
-; SLOW-POPCNT-NEXT:    movl %r8d, %r9d
+; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    movq %r8, %rsi
-; SLOW-POPCNT-NEXT:    movq %r11, %rbx
-; SLOW-POPCNT-NEXT:    andl $15, %r9d
 ; SLOW-POPCNT-NEXT:    shrq $4, %rsi
+; SLOW-POPCNT-NEXT:    movl %r8d, %r9d
+; SLOW-POPCNT-NEXT:    andl $15, %r9d
 ; SLOW-POPCNT-NEXT:    popcntl %r9d, %r9d
+; SLOW-POPCNT-NEXT:    xorl %r10d, %r10d
+; SLOW-POPCNT-NEXT:    movq %r11, %rbx
 ; SLOW-POPCNT-NEXT:    subq %r9, %rbx
-; SLOW-POPCNT-NEXT:    cmovbq %r8, %rsi
 ; SLOW-POPCNT-NEXT:    cmovbq %r11, %rbx
 ; SLOW-POPCNT-NEXT:    setae %r10b
-; SLOW-POPCNT-NEXT:    xorl %r11d, %r11d
-; SLOW-POPCNT-NEXT:    movl %esi, %r9d
+; SLOW-POPCNT-NEXT:    cmovbq %r8, %rsi
 ; SLOW-POPCNT-NEXT:    movl %esi, %r8d
-; SLOW-POPCNT-NEXT:    movq %rbx, %r14
-; SLOW-POPCNT-NEXT:    andl $3, %r9d
 ; SLOW-POPCNT-NEXT:    shrl $2, %r8d
+; SLOW-POPCNT-NEXT:    movl %esi, %r9d
+; SLOW-POPCNT-NEXT:    andl $3, %r9d
 ; SLOW-POPCNT-NEXT:    popcntl %r9d, %r9d
+; SLOW-POPCNT-NEXT:    xorl %r11d, %r11d
+; SLOW-POPCNT-NEXT:    movq %rbx, %r14
 ; SLOW-POPCNT-NEXT:    subq %r9, %r14
-; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    cmovbq %rbx, %r14
 ; SLOW-POPCNT-NEXT:    setae %r11b
-; SLOW-POPCNT-NEXT:    xorl %r9d, %r9d
+; SLOW-POPCNT-NEXT:    cmovbq %rsi, %r8
 ; SLOW-POPCNT-NEXT:    andl $1, %r8d
 ; SLOW-POPCNT-NEXT:    popcntl %r8d, %esi
 ; SLOW-POPCNT-NEXT:    xorl %r8d, %r8d
+; SLOW-POPCNT-NEXT:    xorl %r9d, %r9d
 ; SLOW-POPCNT-NEXT:    cmpq %rsi, %r14
 ; SLOW-POPCNT-NEXT:    cmovbq %r8, %rsi
 ; SLOW-POPCNT-NEXT:    setae %r9b
+; SLOW-POPCNT-NEXT:    addl %r11d, %r11d
 ; SLOW-POPCNT-NEXT:    shll $4, %ecx
 ; SLOW-POPCNT-NEXT:    shll $5, %eax
-; SLOW-POPCNT-NEXT:    addl %r11d, %r11d
 ; SLOW-POPCNT-NEXT:    orl %ecx, %eax
-; SLOW-POPCNT-NEXT:    movl $1, %ecx
 ; SLOW-POPCNT-NEXT:    leal (%rax,%rdx,8), %eax
 ; SLOW-POPCNT-NEXT:    leal (%rax,%r10,4), %eax
 ; SLOW-POPCNT-NEXT:    orl %r11d, %eax
 ; SLOW-POPCNT-NEXT:    orl %r9d, %eax
+; SLOW-POPCNT-NEXT:    movl $1, %ecx
 ; SLOW-POPCNT-NEXT:    shlxq %rax, %rcx, %rax
 ; SLOW-POPCNT-NEXT:    andq %rdi, %rax
 ; SLOW-POPCNT-NEXT:    cmpq %rsi, %r14
