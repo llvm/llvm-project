@@ -141,6 +141,8 @@ private:
   static llvm::Expected<method_list_t>
   GetMethodList(Process *process, lldb::addr_t method_list_ptr);
 
+public:
+  /// One entry of an Objective-C method list. Public for unit tests.
   struct method_t {
     lldb::addr_t m_name_ptr;
     lldb::addr_t m_types_ptr;
@@ -170,6 +172,7 @@ private:
                           Process &process);
   };
 
+private:
   llvm::SmallVector<method_t, 0>
   ReadMethods(llvm::ArrayRef<lldb::addr_t> addresses,
               lldb::addr_t relative_string_base_addr, bool is_small,
