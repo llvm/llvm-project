@@ -654,10 +654,15 @@ static KnownFPClass fadd_impl(const KnownFPClass &KnownLHS,
 
 static KnownFPClass fadd_constant(const APFloat &CLHS, const KnownFPClass &RHS_,
                                   RoundingMode RM, DenormalMode Mode,
-                                  bool NegateRHS) {
+                                  bool MayBeNSZ, bool NegateRHS) {
   KnownFPClass RHS = KnownFPClass::applyInputDenormalMode(RHS_, Mode);
   KnownFPClass LHS =
       KnownFPClass::applyInputDenormalMode(KnownFPClass(CLHS), Mode);
+
+  if (MayBeNSZ && !LHS.isKnownNever(fcZero))
+    LHS |= fcZero;
+  if (MayBeNSZ && !RHS.isKnownNever(fcZero))
+    RHS |= fcZero;
 
   if (NegateRHS)
     RHS.fneg();
@@ -684,9 +689,14 @@ static KnownFPClass fadd_constant(const APFloat &CLHS, const KnownFPClass &RHS_,
 
 KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
                                 const KnownFPClass &KnownRHS_, RoundingMode RM,
-                                DenormalMode Mode) {
+                                DenormalMode Mode, bool MayBeNSZ) {
   KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
   KnownFPClass KnownRHS = applyInputDenormalMode(KnownRHS_, Mode);
+
+  if (MayBeNSZ && !KnownLHS.isKnownNever(fcZero))
+    KnownLHS |= fcZero;
+  if (MayBeNSZ && !KnownRHS.isKnownNever(fcZero))
+    KnownRHS |= fcZero;
 
   KnownFPClass Known = fadd_impl(KnownLHS, KnownRHS, RM);
 
@@ -695,14 +705,19 @@ KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
 
 KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
                                 const APFloat &RHS, RoundingMode RM,
-                                DenormalMode Mode) {
+                                DenormalMode Mode, bool MayBeNSZ) {
   // fadd is commutative, allowing us to reorder the operands.
-  return fadd_constant(RHS, KnownLHS_, RM, Mode, /*NegateRHS=*/false);
+  return fadd_constant(RHS, KnownLHS_, RM, Mode, MayBeNSZ,
+                       /*NegateRHS=*/false);
 }
 
 KnownFPClass KnownFPClass::fadd_self(const KnownFPClass &KnownSrc_,
-                                     RoundingMode RM, DenormalMode Mode) {
+                                     RoundingMode RM, DenormalMode Mode,
+                                     bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
 
   KnownFPClass Known;
 
@@ -754,9 +769,14 @@ KnownFPClass KnownFPClass::fadd_self(const KnownFPClass &KnownSrc_,
 
 KnownFPClass KnownFPClass::fsub(const KnownFPClass &KnownLHS_,
                                 const KnownFPClass &KnownRHS_, RoundingMode RM,
-                                DenormalMode Mode) {
+                                DenormalMode Mode, bool MayBeNSZ) {
   KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
   KnownFPClass KnownRHS = applyInputDenormalMode(KnownRHS_, Mode);
+
+  if (MayBeNSZ && !KnownLHS.isKnownNever(fcZero))
+    KnownLHS |= fcZero;
+  if (MayBeNSZ && !KnownRHS.isKnownNever(fcZero))
+    KnownRHS |= fcZero;
 
   // fsub(x, y) == fadd(x, -y) as long as we negate after subnormals are
   // flushed.
@@ -769,8 +789,8 @@ KnownFPClass KnownFPClass::fsub(const KnownFPClass &KnownLHS_,
 
 KnownFPClass KnownFPClass::fsub(const APFloat &LHS,
                                 const KnownFPClass &KnownRHS_, RoundingMode RM,
-                                DenormalMode Mode) {
-  return fadd_constant(LHS, KnownRHS_, RM, Mode, /*NegateRHS=*/true);
+                                DenormalMode Mode, bool MayBeNSZ) {
+  return fadd_constant(LHS, KnownRHS_, RM, Mode, MayBeNSZ, /*NegateRHS=*/true);
 }
 
 KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS_,
@@ -1085,7 +1105,8 @@ KnownFPClass KnownFPClass::fmuladd(const KnownFPClass &KnownLHS,
   // the intersection of both possibilities.
   KnownFPClass FMA = fma(KnownLHS, KnownRHS, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(fmul(KnownLHS, KnownRHS, Mode), KnownAddend,
-                             RoundingMode::NearestTiesToEven, Mode);
+                             RoundingMode::NearestTiesToEven, Mode,
+                             /*MayBeNSZ=*/false);
   return FMA | MulAdd;
 }
 
@@ -1136,7 +1157,8 @@ KnownFPClass KnownFPClass::fmuladd_square(const KnownFPClass &KnownSquared,
                                           DenormalMode Mode) {
   KnownFPClass FMA = fma_square(KnownSquared, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(square(KnownSquared, Mode), KnownAddend,
-                             RoundingMode::NearestTiesToEven, Mode);
+                             RoundingMode::NearestTiesToEven, Mode,
+                             /*MayBeNSZ=*/false);
   return FMA | MulAdd;
 }
 
@@ -1145,7 +1167,8 @@ KnownFPClass KnownFPClass::fmuladd_neg_square(const KnownFPClass &KnownSquared,
                                               DenormalMode Mode) {
   KnownFPClass FMA = fma_neg_square(KnownSquared, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(neg_square(KnownSquared, Mode), KnownAddend,
-                             RoundingMode::NearestTiesToEven, Mode);
+                             RoundingMode::NearestTiesToEven, Mode,
+                             /*MayBeNSZ=*/false);
   return FMA | MulAdd;
 }
 

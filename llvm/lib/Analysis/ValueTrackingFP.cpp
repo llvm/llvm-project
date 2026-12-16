@@ -223,6 +223,8 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
                      RoundingMode::Dynamic)
                : RoundingMode::NearestTiesToEven;
 
+  const bool HasNSZ = cast<FPMathOperator>(Op)->hasNoSignedZeros();
+
   KnownFPClass KnownLHS, KnownRHS;
   bool WantNegative =
       IsAdd &&
@@ -260,7 +262,7 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
         F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
 
     if (Self && IsAdd) {
-      Known = KnownFPClass::fadd_self(KnownLHS, RM, Mode);
+      Known = KnownFPClass::fadd_self(KnownLHS, RM, Mode, HasNSZ);
     } else {
       // RHS is canonically cheaper to compute. Skip inspecting the LHS if
       // there's no point.
@@ -271,17 +273,17 @@ computeKnownFPClassForFAddSub(const Operator *Op, const APInt &DemandedElts,
       }
 
       if (const APFloat *CRHS; IsAdd && match(RHS, m_APFloat(CRHS))) {
-        Known = KnownFPClass::fadd(KnownLHS, *CRHS, RM, Mode);
+        Known = KnownFPClass::fadd(KnownLHS, *CRHS, RM, Mode, HasNSZ);
         return;
       }
 
       if (const APFloat *CLHS; !IsAdd && match(LHS, m_APFloat(CLHS))) {
-        Known = KnownFPClass::fsub(*CLHS, KnownRHS, RM, Mode);
+        Known = KnownFPClass::fsub(*CLHS, KnownRHS, RM, Mode, HasNSZ);
         return;
       }
 
-      Known = IsAdd ? KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode)
-                    : KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode);
+      Known = IsAdd ? KnownFPClass::fadd(KnownLHS, KnownRHS, RM, Mode, HasNSZ)
+                    : KnownFPClass::fsub(KnownLHS, KnownRHS, RM, Mode, HasNSZ);
     }
   }
 }
