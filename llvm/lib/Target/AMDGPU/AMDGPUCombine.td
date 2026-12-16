@@ -367,19 +367,24 @@ def expand_promoted_fmed3 : GICombineRule<
 
 } // End Predicates = [NotHasMed3_16]
 
-// Only the low 5 bits of a 32-bit bitfield extract offset are used. Replace a
-// constant offset of 32 or more with its low 5 bits.
+// Only the low 5 bits of a 32-bit bitfield extract offset are used, and the
+// low 6 bits of a 64-bit one. Replace a constant offset that is not less than
+// the bit width with its low bits.
 class bfe_constant_offset<dag pat> : GICombineRule<
   (defs root:$bfe, build_fn_matchinfo:$matchinfo),
   (match pat:$bfe,
-         [{ return Helper.matchBFEConstantOffset(${offset}, ${matchinfo}); }]),
+         [{ return Helper.matchBFEConstantOffset(${dst}, ${offset}, ${matchinfo}); }]),
   (apply [{ Helper.applyBuildFnNoErase(*${bfe}, ${matchinfo}); }])>;
 
 def bfe_constant_offset_combines : GICombineGroup<[
   bfe_constant_offset<(int_amdgcn_sbfe i32:$dst, $src, $offset, $width)>,
   bfe_constant_offset<(int_amdgcn_ubfe i32:$dst, $src, $offset, $width)>,
   bfe_constant_offset<(G_SBFX i32:$dst, $src, $offset, $width)>,
-  bfe_constant_offset<(G_UBFX i32:$dst, $src, $offset, $width)>
+  bfe_constant_offset<(G_UBFX i32:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(int_amdgcn_sbfe i64:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(int_amdgcn_ubfe i64:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_SBFX i64:$dst, $src, $offset, $width)>,
+  bfe_constant_offset<(G_UBFX i64:$dst, $src, $offset, $width)>
 ]>;
 
 // Combines which should only apply on SI/CI

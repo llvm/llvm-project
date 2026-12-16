@@ -584,16 +584,18 @@ bool AMDGPUCombinerHelper::matchBinopWith32BitMask(Register X,
   return matchConstantIs32BitMask(X) || matchConstantIs32BitMask(Y);
 }
 
-bool AMDGPUCombinerHelper::matchBFEConstantOffset(MachineOperand &Offset,
+bool AMDGPUCombinerHelper::matchBFEConstantOffset(MachineOperand &Dst,
+                                                  MachineOperand &Offset,
                                                   BuildFnTy &MatchInfo) const {
+  // The offset uses 5 bits in the 32-bit form and 6 bits in the 64-bit form.
+  unsigned Size = MRI.getType(Dst.getReg()).getSizeInBits();
   Register OffsetReg = Offset.getReg();
   auto Cst = getIConstantVRegValWithLookThrough(OffsetReg, MRI);
-  // The value is 32 or more exactly when it needs more than 5 bits.
-  if (!Cst || Cst->Value.getActiveBits() <= 5)
+  if (!Cst || Cst->Value.ult(Size))
     return false;
 
   LLT OffsetTy = MRI.getType(OffsetReg);
-  uint64_t NewOffset = Cst->Value.getZExtValue() & 31;
+  uint64_t NewOffset = Cst->Value.getZExtValue() & (Size - 1);
   MatchInfo = [this, &Offset, OffsetTy, NewOffset](MachineIRBuilder &B) {
     MachineInstr &MI = *Offset.getParent();
     B.setInstrAndDebugLoc(MI);

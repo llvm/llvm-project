@@ -1012,6 +1012,47 @@ define amdgpu_kernel void @s_bfe_i32_offset_72_width_8(ptr addrspace(1) %out, i3
   ret void
 }
 
+; Only the low 6 bits of the offset are used.
+define i64 @v_bfe_i64_offset_72_width_8(i64 %src) {
+; GFX6-LABEL: v_bfe_i64_offset_72_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_ashr_i64 v[0:1], v[0:1], 8
+; GFX6-NEXT:    v_bfe_i32 v0, v0, 0, 8
+; GFX6-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+  %bfe = call i64 @llvm.amdgcn.sbfe.i64(i64 %src, i32 72, i32 8)
+  ret i64 %bfe
+}
+
+define i64 @v_bfe_i64_offset_64_width_8(i64 %src) {
+; GFX6-LABEL: v_bfe_i64_offset_64_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_bfe_i32 v0, v0, 0, 8
+; GFX6-NEXT:    v_ashrrev_i32_e32 v1, 31, v0
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+  %bfe = call i64 @llvm.amdgcn.sbfe.i64(i64 %src, i32 64, i32 8)
+  ret i64 %bfe
+}
+
+define amdgpu_kernel void @s_bfe_i64_offset_72_width_8(ptr addrspace(1) %out, i64 %src) {
+; GFX6-LABEL: s_bfe_i64_offset_72_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    s_bfe_i64 s[4:5], s[2:3], 0x80008
+; GFX6-NEXT:    s_mov_b32 s2, -1
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    v_mov_b32_e32 v1, s5
+; GFX6-NEXT:    s_mov_b32 s3, 0xf000
+; GFX6-NEXT:    buffer_store_dwordx2 v[0:1], off, s[0:3], 0
+; GFX6-NEXT:    s_endpgm
+  %bfe = call i64 @llvm.amdgcn.sbfe.i64(i64 %src, i32 72, i32 8)
+  store i64 %bfe, ptr addrspace(1) %out, align 8
+  ret void
+}
+
 declare i32 @llvm.amdgcn.sbfe.i32(i32, i32, i32) #1
 declare i64 @llvm.amdgcn.sbfe.i64(i64, i32, i32) #1
 
