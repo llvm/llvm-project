@@ -10089,15 +10089,6 @@ multiclass sve_fp_3op_pred_hfd<string RealInstName, SDPatternOperator op> {
   def : SVE_4_Op_Pat<nxv2f64, op, nxv2i1, nxv2f64, nxv2f64, nxv2f64, !cast<Instruction>(NAME # _D_UNDEF)>;
 }
 
-// Predicated pseudo floating point (BFloat) three operand instructions.
-multiclass sve_fp_3op_pred_bfloat<Instruction RealInst, SDPatternOperator op> {
-  def _UNDEF : PredThreeOpPseudo<RealInst, ZPR16, FalseLanesUndef>;
-
-  def : SVE_4_Op_Pat<nxv8bf16, op, nxv8i1, nxv8bf16, nxv8bf16, nxv8bf16, !cast<Instruction>(NAME # _UNDEF)>;
-  def : SVE_4_Op_Pat<nxv4bf16, op, nxv4i1, nxv4bf16, nxv4bf16, nxv4bf16, !cast<Instruction>(NAME # _UNDEF)>;
-  def : SVE_4_Op_Pat<nxv2bf16, op, nxv2i1, nxv2bf16, nxv2bf16, nxv2bf16, !cast<Instruction>(NAME # _UNDEF)>;
-}
-
 // Predicated pseudo integer two operand instructions.
 multiclass sve_int_bin_pred_bhsd<string RealInstName, SDPatternOperator op> {
   def _B_UNDEF : PredTwoOpPseudo<!cast<Instruction>(RealInstName # _B), ZPR8, FalseLanesUndef>;
