@@ -124,7 +124,13 @@ function(_get_compile_options_from_config output_var)
     libc_add_definition(config_options "LIBC_QSORT_IMPL=${LIBC_CONF_QSORT_IMPL}")
   endif()
 
-  libc_add_definition(config_options "LIBC_COPT_STRING_LENGTH_IMPL=${LIBC_CONF_STRING_LENGTH_IMPL}")
+  # An MVE target has vectors for the clang_vector implementation.
+  set(string_length_impl "${LIBC_CONF_STRING_LENGTH_IMPL}")
+  if(LIBC_TARGET_ARCHITECTURE_IS_ARM AND "MVE" IN_LIST LIBC_CPU_FEATURES AND
+     string_length_impl STREQUAL "element")
+    set(string_length_impl "clang_vector")
+  endif()
+  libc_add_definition(config_options "LIBC_COPT_STRING_LENGTH_IMPL=${string_length_impl}")
   libc_add_definition(config_options "LIBC_COPT_FIND_FIRST_CHARACTER_IMPL=${LIBC_CONF_FIND_FIRST_CHARACTER_IMPL}")
   libc_add_definition(config_options "LIBC_COPT_STRCMP_IMPL=${LIBC_CONF_STRCMP_IMPL}")
 
