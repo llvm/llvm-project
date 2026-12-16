@@ -1112,6 +1112,7 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
   struct SymbolOrderEntry {
     int priority;
     bool present;
+    bool exact;
   };
 
   // Build a map from symbols to their priorities. Symbols that didn't
@@ -1120,87 +1121,100 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
   DenseMap<CachedHashStringRef, SymbolOrderEntry> symbolOrder;
   int priority = -sectionOrder.size() - ctx.arg.symbolOrderingFile.size();
   for (StringRef s : ctx.arg.symbolOrderingFile)
-    symbolOrder.insert({CachedHashStringRef(s), {priority++, false}});
+    symbolOrder.insert({CachedHashStringRef(s), {priority++, false, false}});
+
+  // Fallback map keyed by root symbol name for orderfile entries carrying LLVM
+  // compiler/LTO suffixes (such as ".__uniq.<hash>", ".llvm.<hash>", and
+  // ".Tgm"). Built after symbolOrder is finalized so pointers remain stable.
+  DenseMap<CachedHashStringRef, SymbolOrderEntry *> canonicalOrder;
+  for (StringRef s : ctx.arg.symbolOrderingFile) {
+    StringRef root = utils::getRootSymbol(s);
+    if (root == s || root.empty())
+      continue;
+    if (auto it = symbolOrder.find(CachedHashStringRef(s));
+        it != symbolOrder.end())
+      canonicalOrder.try_emplace(CachedHashStringRef(root), &it->second);
+  }
 
   // We want both global and local symbols. We get the global ones from the
   // symbol table (in chunks) and iterate the object files for the local ones.
   // Looking up every symbol in symbolOrder is expensive, so do lookups in
   // parallel and then process the matches serially.
   using Matches = SmallVector<std::pair<Symbol *, SymbolOrderEntry *>, 0>;
-  std::vector<std::pair<ArrayRef<Symbol *>, Matches>> work;
+  struct WorkItem {
+    ArrayRef<Symbol *> syms;
+    Matches exactMatches;
+    Matches fallbackMatches;
+  };
+  std::vector<WorkItem> work;
   const size_t chunkSize = 4096;
   for (ArrayRef<Symbol *> syms = ctx.symtab->getSymbols(); !syms.empty();
        syms = syms.drop_front(std::min(chunkSize, syms.size())))
-    work.emplace_back(syms.take_front(chunkSize), Matches());
+    work.push_back({syms.take_front(chunkSize), {}, {}});
   for (ELFFileBase *file : ctx.objectFiles)
-    work.emplace_back(file->getLocalSymbols(), Matches());
+    work.push_back({file->getLocalSymbols(), {}, {}});
 
-  auto recordMatches = [&]() {
-    for (const auto &[syms, matches] : work) {
-      for (auto [sym, ent] : matches) {
-        ent->present = true;
+  // The symbol table chunks from the getSymbols() loop above contain most of
+  // the work in the first few items. Use parallelForEachFineGrained() to
+  // split them over more than one or two threads.
+  parallelForEachFineGrained(work, [&](WorkItem &item) {
+    for (Symbol *sym : item.syms) {
+      StringRef name = sym->getName();
+      CachedHashStringRef nameKey(name);
+      if (auto it = symbolOrder.find(nameKey); it != symbolOrder.end()) {
+        item.exactMatches.emplace_back(sym, &it->second);
+        continue;
+      }
+      StringRef root = utils::getRootSymbol(name);
+      if (root.empty())
+        continue;
+      if (root == name) {
+        if (!canonicalOrder.empty())
+          if (auto it = canonicalOrder.find(nameKey);
+              it != canonicalOrder.end())
+            item.fallbackMatches.emplace_back(sym, it->second);
+        continue;
+      }
+      CachedHashStringRef rootKey(root);
+      SymbolOrderEntry *ent = nullptr;
+      if (auto it = symbolOrder.find(rootKey); it != symbolOrder.end())
+        ent = &it->second;
+      if (!canonicalOrder.empty()) {
+        if (auto it = canonicalOrder.find(rootKey);
+            it != canonicalOrder.end() &&
+            (!ent || it->second->priority < ent->priority))
+          ent = it->second;
+      }
+      if (ent)
+        item.fallbackMatches.emplace_back(sym, ent);
+    }
+  });
 
-        maybeWarnUnorderableSymbol(ctx, sym);
+  auto recordMatch = [&](Symbol *sym, SymbolOrderEntry *ent) {
+    ent->present = true;
 
-        if (auto *d = dyn_cast<Defined>(sym)) {
-          if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section)) {
-            int &priority = sectionOrder[cast<InputSectionBase>(sec)];
-            priority = std::min(priority, ent->priority);
-          }
-        }
+    maybeWarnUnorderableSymbol(ctx, sym);
+
+    if (auto *d = dyn_cast<Defined>(sym)) {
+      if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section)) {
+        int &priority = sectionOrder[cast<InputSectionBase>(sec)];
+        priority = std::min(priority, ent->priority);
       }
     }
   };
 
-  // Pass 1: exact symbol name matching.
-  // The symbol table chunks from the getSymbols() loop above contain most of
-  // the work in the first few items. Use parallelForEachFineGrained() to
-  // split them over more than one or two threads.
-  parallelForEachFineGrained(work, [&](auto &pair) {
-    auto &[syms, matches] = pair;
-    for (Symbol *sym : syms) {
-      auto it = symbolOrder.find(CachedHashStringRef(sym->getName()));
-      if (it != symbolOrder.end())
-        matches.emplace_back(sym, &it->second);
+  for (const WorkItem &item : work) {
+    for (auto [sym, ent] : item.exactMatches) {
+      ent->exact = true;
+      recordMatch(sym, ent);
     }
-  });
-  recordMatches();
-
-  // Pass 2: for orderfile entries that did not match exactly, fall back to
-  // matching after stripping LLVM compiler/LTO suffixes (such as
-  // ".__uniq.<hash>", ".llvm.<hash>", and ".Tgm"), matching Mach-O
-  // -order_file and BPSectionOrderer. Built after symbolOrder is finalized so
-  // pointers into symbolOrder remain stable.
-  DenseMap<CachedHashStringRef, SymbolOrderEntry *> canonicalOrder;
-  for (StringRef s : ctx.arg.symbolOrderingFile) {
-    auto it = symbolOrder.find(CachedHashStringRef(s));
-    if (it == symbolOrder.end() || it->second.present)
-      continue;
-    StringRef root = utils::getRootSymbol(s);
-    if (!root.empty())
-      canonicalOrder.try_emplace(CachedHashStringRef(root), &it->second);
   }
-
-  if (!canonicalOrder.empty()) {
-    parallelForEachFineGrained(work, [&](auto &pair) {
-      auto &[syms, matches] = pair;
-      matches.clear();
-      for (Symbol *sym : syms) {
-        StringRef name = sym->getName();
-        StringRef root = utils::getRootSymbol(name);
-        if (root.empty())
-          continue;
-        auto it = canonicalOrder.find(CachedHashStringRef(root));
-        if (it == canonicalOrder.end())
-          continue;
-        // Preserve exact matches from Pass 1 instead of overwriting their
-        // priority with an earlier unmatched entry sharing the same root.
-        if (symbolOrder.contains(CachedHashStringRef(name)))
-          continue;
-        matches.emplace_back(sym, it->second);
-      }
-    });
-    recordMatches();
+  for (const WorkItem &item : work) {
+    for (auto [sym, ent] : item.fallbackMatches) {
+      if (ent->exact)
+        continue;
+      recordMatch(sym, ent);
+    }
   }
 
   if (ctx.arg.warnSymbolOrdering)
