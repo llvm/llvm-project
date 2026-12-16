@@ -566,6 +566,10 @@ llvm::Error BreakpointLocation::ResolveBreakpointSite() {
   if (m_bp_site_sp || IsFacade())
     return llvm::Error::success();
 
+  // A disabled location must not own a site.
+  if (!IsEnabled())
+    return llvm::Error::success();
+
   Process *process = m_owner.GetTarget().GetProcessSP().get();
   if (process == nullptr)
     return llvm::createStringError("no process");
