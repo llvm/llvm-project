@@ -911,6 +911,7 @@ class TestGDBRemoteClient(GDBRemoteTestBase):
             frame.FindRegister("rip").GetValueAsUnsigned(), 0x0101010101010101
         )
         self.expect("register read big", substrs=["big", "error: unavailable"])
+        self.expect("register read biglo", substrs=["biglo", "error: unavailable"])
         self.expect(
             "register write big '{" + " ".join(["0x41"] * 16) + "}'", error=True
         )
@@ -936,6 +937,12 @@ class TestGDBRemoteClient(GDBRemoteTestBase):
         frame = process.GetThreadAtIndex(0).GetFrameAtIndex(0)
         self.assertEqual(
             frame.FindRegister("rip").GetValueAsUnsigned(), 0x0303030303030303
+        )
+        # The expedited 0x41 bytes have nowhere to go, so pair is read from
+        # r0 and r1 instead, and neither of those picks up the 0x41 bytes.
+        self.assertEqual(frame.FindRegister("r0").GetValueAsUnsigned(), 0)
+        self.assertEqual(
+            frame.FindRegister("r1").GetValueAsUnsigned(), 0x0101010101010101
         )
         self.expect(
             "register read pair",
