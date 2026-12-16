@@ -20,6 +20,7 @@
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryIntrinsicOps.h"
 #include "mlir/IR/Location.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
@@ -3513,14 +3514,24 @@ static mlir::Value genByteArrayView(mlir::Location loc,
 static void genTransferCopy(mlir::Location loc, fir::FirOpBuilder &builder,
                             mlir::Value sourceAddr, std::uint64_t sourceSize,
                             mlir::Value resultAddr, std::uint64_t resultSize) {
-  if (sourceSize < resultSize) {
-    mlir::Value resultBytes =
-        genByteArrayView(loc, builder, resultAddr, resultSize);
-    mlir::Value zero = fir::ZeroOp::create(
-        builder, loc, fir::unwrapRefType(resultBytes.getType()));
-    fir::StoreOp::create(builder, loc, zero, resultBytes);
-  }
   std::uint64_t copySize = std::min(sourceSize, resultSize);
+  if (copySize < resultSize) {
+    // Use a memset: LLVM SROA splits a store of a zero aggregate into a
+    // temporary into one store per byte, which is very slow for big results.
+    mlir::Value tail = genByteArrayView(loc, builder, resultAddr, resultSize);
+    mlir::Type i8Type = builder.getI8Type();
+    if (copySize != 0)
+      tail = fir::CoordinateOp::create(
+          builder, loc, builder.getRefType(i8Type), tail,
+          builder.createIntegerConstant(loc, builder.getIndexType(), copySize));
+    mlir::Value tailPtr = builder.createConvert(
+        loc, mlir::LLVM::LLVMPointerType::get(builder.getContext()), tail);
+    mlir::LLVM::MemsetOp::create(
+        builder, loc, tailPtr, builder.createIntegerConstant(loc, i8Type, 0),
+        builder.createIntegerConstant(loc, builder.getI64Type(),
+                                      resultSize - copySize),
+        /*isVolatile=*/false);
+  }
   if (copySize == 0)
     return;
   mlir::Value sourceBytes =

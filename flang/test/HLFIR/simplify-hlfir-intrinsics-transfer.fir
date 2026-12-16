@@ -29,11 +29,30 @@ func.func @test_scalar_char_padded(%source: !fir.ref<i32>, %mold: !fir.ref<!fir.
 // SE:          hlfir.eval_in_mem typeparams %{{.*}} : (index) -> !hlfir.expr<!fir.char<1,8>> {
 // SE:          ^bb0(%[[MEM:.*]]: !fir.ref<!fir.char<1,8>>):
 // SE:            %[[DB8:.*]] = fir.convert %[[MEM]] : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
-// SE:            %[[ZERO:.*]] = fir.zero_bits !fir.array<8xi8>
-// SE:            fir.store %[[ZERO]] to %[[DB8]] : !fir.ref<!fir.array<8xi8>>
+// SE:            %[[TAIL:.*]] = fir.coordinate_of %[[DB8]], %c4 : (!fir.ref<!fir.array<8xi8>>, index) -> !fir.ref<i8>
+// SE:            %[[TAILPTR:.*]] = fir.convert %[[TAIL]] : (!fir.ref<i8>) -> !llvm.ptr
+// SE:            "llvm.intr.memset"(%[[TAILPTR]], %c0_i8, %c4_i64) <{isVolatile = false}> : (!llvm.ptr, i8, i64) -> ()
 // SE:            %[[SB:.*]] = fir.convert %[[SOURCE]] : (!fir.ref<i32>) -> !fir.ref<!fir.array<4xi8>>
 // SE:            %[[DB:.*]] = fir.convert %[[MEM]] : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<4xi8>>
 // SE:            fir.copy %[[SB]] to %[[DB]] no_overlap : !fir.ref<!fir.array<4xi8>>, !fir.ref<!fir.array<4xi8>>
+
+// Big scalar character result: only the tail is zeroed, with a memset.
+func.func @test_scalar_char_big(%source: !fir.ref<i64>, %mold: !fir.ref<!fir.char<1,1000000>>) -> !hlfir.expr<!fir.char<1,1000000>> {
+  %0 = hlfir.transfer %source, %mold : (!fir.ref<i64>, !fir.ref<!fir.char<1,1000000>>) -> !hlfir.expr<!fir.char<1,1000000>>
+  return %0 : !hlfir.expr<!fir.char<1,1000000>>
+}
+// ALL-LABEL: func.func @test_scalar_char_big(
+// ALL-SAME:    %[[SOURCE:.*]]: !fir.ref<i64>,
+// NOSE:        hlfir.transfer
+// SE:          hlfir.eval_in_mem typeparams %{{.*}} : (index) -> !hlfir.expr<!fir.char<1,1000000>> {
+// SE:          ^bb0(%[[MEM:.*]]: !fir.ref<!fir.char<1,1000000>>):
+// SE:            %[[DBALL:.*]] = fir.convert %[[MEM]] : (!fir.ref<!fir.char<1,1000000>>) -> !fir.ref<!fir.array<1000000xi8>>
+// SE:            %[[TAIL:.*]] = fir.coordinate_of %[[DBALL]], %c8 : (!fir.ref<!fir.array<1000000xi8>>, index) -> !fir.ref<i8>
+// SE:            %[[TAILPTR:.*]] = fir.convert %[[TAIL]] : (!fir.ref<i8>) -> !llvm.ptr
+// SE:            "llvm.intr.memset"(%[[TAILPTR]], %c0_i8, %c999992_i64) <{isVolatile = false}> : (!llvm.ptr, i8, i64) -> ()
+// SE:            %[[SB:.*]] = fir.convert %[[SOURCE]] : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
+// SE:            %[[DB:.*]] = fir.convert %[[MEM]] : (!fir.ref<!fir.char<1,1000000>>) -> !fir.ref<!fir.array<8xi8>>
+// SE:            fir.copy %[[SB]] to %[[DB]] no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
 
 // Trivial result that is not loaded directly from SOURCE storage even if the
 // SOURCE type is aligned enough: storage association can make SOURCE storage
@@ -94,8 +113,9 @@ func.func @test_scalar_trivial_padded(%source: !fir.ref<i32>) -> i64 {
 // NOSE:        hlfir.transfer
 // SE:          %[[TMP:.*]] = fir.alloca i64
 // SE:          %[[DB8:.*]] = fir.convert %[[TMP]] : (!fir.ref<i64>) -> !fir.ref<!fir.array<8xi8>>
-// SE:          %[[ZERO:.*]] = fir.zero_bits !fir.array<8xi8>
-// SE:          fir.store %[[ZERO]] to %[[DB8]] : !fir.ref<!fir.array<8xi8>>
+// SE:          %[[TAIL:.*]] = fir.coordinate_of %[[DB8]], %c4 : (!fir.ref<!fir.array<8xi8>>, index) -> !fir.ref<i8>
+// SE:          %[[TAILPTR:.*]] = fir.convert %[[TAIL]] : (!fir.ref<i8>) -> !llvm.ptr
+// SE:          "llvm.intr.memset"(%[[TAILPTR]], %c0_i8, %c4_i64) <{isVolatile = false}> : (!llvm.ptr, i8, i64) -> ()
 // SE:          %[[SB:.*]] = fir.convert %[[SOURCE]] : (!fir.ref<i32>) -> !fir.ref<!fir.array<4xi8>>
 // SE:          %[[DB:.*]] = fir.convert %[[TMP]] : (!fir.ref<i64>) -> !fir.ref<!fir.array<4xi8>>
 // SE:          fir.copy %[[SB]] to %[[DB]] no_overlap : !fir.ref<!fir.array<4xi8>>, !fir.ref<!fir.array<4xi8>>

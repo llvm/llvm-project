@@ -184,3 +184,21 @@ subroutine trans_test(store, word)
     type(t), intent(out)            :: x
     x = transfer(raw, x)
   end subroutine
+
+  ! The inlined TRANSFER results must not be evaluated directly into a
+  ! VOLATILE variable: both writes must stay volatile.
+  subroutine trans_test_volatile_lhs(out, a, b)
+    ! FIR-CHECK-LABEL: func @_QPtrans_test_volatile_lhs(
+    ! FIR-CHECK:         %[[outDecl:.*]] = fir.declare {{.*}}uniq_name("_QFtrans_test_volatile_lhsEout")
+    ! FIR-CHECK:         fir.copy
+    ! FIR-CHECK:         %[[out1:.*]] = fir.convert %[[outDecl]] : (!fir.ref<!fir.char<1,8>, volatile>) -> !llvm.ptr
+    ! FIR-CHECK:         "llvm.intr.memmove"(%[[out1]], %{{.*}}, %{{.*}}) <{isVolatile = true}>
+    ! FIR-CHECK:         fir.copy
+    ! FIR-CHECK:         %[[out2:.*]] = fir.convert %[[outDecl]] : (!fir.ref<!fir.char<1,8>, volatile>) -> !llvm.ptr
+    ! FIR-CHECK:         "llvm.intr.memmove"(%[[out2]], %{{.*}}, %{{.*}}) <{isVolatile = true}>
+    ! FIR-CHECK:         return
+    character(8), volatile :: out
+    integer(8) :: a, b
+    out = transfer(a, out)
+    out = transfer(b, out)
+  end subroutine
