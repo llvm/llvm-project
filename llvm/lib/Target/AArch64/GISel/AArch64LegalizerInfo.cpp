@@ -1762,22 +1762,26 @@ bool AArch64LegalizerInfo::legalizeRotate(MachineInstr &MI,
                                           LegalizerHelper &Helper) const {
   Register AmtReg = MI.getOperand(2).getReg();
   // Rotate values narrower than 32 bits on 32 bits by repeating them, unless
-  // the amount is constant, where shifts are cheaper.
+  // the amount is constant, where shifts are cheaper, or the width is not a
+  // power of two, so that copies of the value cannot fill 32 bits.
   LLT Ty = MRI.getType(MI.getOperand(0).getReg());
   if (Ty.getSizeInBits() < 32) {
-    if (getIConstantVRegValWithLookThrough(AmtReg, MRI))
+    if (!isPowerOf2_64(Ty.getSizeInBits()) ||
+        getIConstantVRegValWithLookThrough(AmtReg, MRI))
       return Helper.lowerRotate(MI) == LegalizerHelper::Legalized;
     return Helper.widenScalar(MI, 0, LLT::integer(32)) ==
            LegalizerHelper::Legalized;
   }
   // To allow for imported patterns to match, we ensure that the rotate amount
-  // is 64b with an extension. Only the low bits of the amount are used, so any
-  // extension will do.
+  // is 64b with an extension. The rotate only reads the low 5 or 6 bits of
+  // the amount, so its upper bits can be left undefined if it has that many.
   LLT AmtTy = MRI.getType(AmtReg);
-  (void)AmtTy;
   assert(AmtTy.isScalar() && "Expected a scalar rotate");
   assert(AmtTy.getSizeInBits() < 64 && "Expected this rotate to be legal");
-  auto NewAmt = Helper.MIRBuilder.buildAnyExt(LLT::integer(64), AmtReg);
+  unsigned AmtBitsRead = Log2_32(Ty.getSizeInBits());
+  auto NewAmt = AmtTy.getSizeInBits() < AmtBitsRead
+                    ? Helper.MIRBuilder.buildZExt(LLT::integer(64), AmtReg)
+                    : Helper.MIRBuilder.buildAnyExt(LLT::integer(64), AmtReg);
   Helper.Observer.changingInstr(MI);
   MI.getOperand(2).setReg(NewAmt.getReg(0));
   Helper.Observer.changedInstr(MI);
