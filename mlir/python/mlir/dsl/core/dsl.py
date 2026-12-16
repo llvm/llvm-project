@@ -68,8 +68,8 @@ class BaseDSL:
         ``PluginSet`` on a subclass lists every decorator of its parents; to
         add one: ``PluginSet(decorators=(*Parent.plugins.decorators, Foo()))``.
         A plugin of the same ``decorator_name`` overrides the parent's.
-        The new ``PluginSet`` names the type ops and the compiler again to keep
-        them.
+        A ``PluginSet`` on a subclass replaces the parent's whole set, so it
+        has to repeat ``type_ops`` and ``compiler`` too.
         """
         super().__init_subclass__(**kwargs)
         plugins = cls.plugins
