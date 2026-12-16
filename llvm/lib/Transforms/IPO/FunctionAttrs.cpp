@@ -361,7 +361,7 @@ static FunctionSummary *calculatePrevailingSummary(
     // conservative. The inferred flags are written to every copy of the
     // function, not only the prevailing one, so this applies to all of them.
     if (FS && FS->fflags().HasUnknownCall)
-      return CachedPrevailingSummary[VI] = nullptr;
+      return nullptr;
   }
 
   FunctionSummary *Prevailing = Index.findPrevailingFunctionSummary(
