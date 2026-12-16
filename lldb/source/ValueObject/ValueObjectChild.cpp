@@ -57,28 +57,28 @@ llvm::Expected<uint32_t> ValueObjectChild::CalculateNumChildren(uint32_t max) {
   return *children_count <= max ? *children_count : max;
 }
 
-static void AdjustForBitfieldness(ConstString &name,
+static void AdjustForBitfieldness(std::string &name,
                                   uint8_t bitfield_bit_size) {
-  if (name && bitfield_bit_size)
-    name.SetString(llvm::formatv("{0}:{1}", name, bitfield_bit_size).str());
+  if (!name.empty() && bitfield_bit_size)
+    name = llvm::formatv("{0}:{1}", name, bitfield_bit_size).str();
 }
 
-ConstString ValueObjectChild::GetTypeName() {
-  if (m_type_name.IsEmpty()) {
-    m_type_name = ConstString(GetCompilerType().GetTypeName());
+std::string ValueObjectChild::GetTypeName() {
+  if (m_type_name.empty()) {
+    m_type_name = GetCompilerType().GetTypeName();
     AdjustForBitfieldness(m_type_name, m_bitfield_bit_size);
   }
   return m_type_name;
 }
 
-ConstString ValueObjectChild::GetQualifiedTypeName() {
-  ConstString qualified_name(GetCompilerType().GetTypeName());
+std::string ValueObjectChild::GetQualifiedTypeName() {
+  std::string qualified_name = GetCompilerType().GetTypeName();
   AdjustForBitfieldness(qualified_name, m_bitfield_bit_size);
   return qualified_name;
 }
 
-ConstString ValueObjectChild::GetDisplayTypeName() {
-  ConstString display_name(GetCompilerType().GetDisplayTypeName());
+std::string ValueObjectChild::GetDisplayTypeName() {
+  std::string display_name = GetCompilerType().GetDisplayTypeName();
   AdjustForBitfieldness(display_name, m_bitfield_bit_size);
   return display_name;
 }

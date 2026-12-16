@@ -193,7 +193,7 @@ private:
     /// Next point to stop execution as described by `Control` enum. This is
     /// handle by indicating at which levels of depth the next break should
     /// happen.
-    std::optional<int> depthToBreak{};
+    int depthToBreak{-1};
 
     /// Stack of depths of actions that should be rerun.
     SmallVector<int> rerunControlStack{};
