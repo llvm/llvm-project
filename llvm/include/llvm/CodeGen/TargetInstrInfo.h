@@ -415,12 +415,6 @@ public:
     return false;
   }
 
-  /// Return true if \p MI spills a register into another register, or reloads
-  /// it from one, instead of going through memory.
-  virtual bool isSpillOrReloadViaReg(const MachineInstr &MI) const {
-    return false;
-  }
-
   /// Compute the size in bytes and offset within a stack slot of a spilled
   /// register or subregister.
   ///

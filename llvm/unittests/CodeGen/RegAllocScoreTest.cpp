@@ -48,7 +48,7 @@ constexpr double CopyWeight = 0.2, LoadWeight = 4.0, StoreWeight = 1.0,
   MACRO(LoadStore, 0, (1ULL << MCID::MayLoad) | (1ULL << MCID::MayStore))      \
   MACRO(CheapRemat, 0, 1ULL << MCID::CheapAsAMove)                             \
   MACRO(ExpensiveRemat, 0, 0)                                                  \
-  MACRO(RegSpill, 0, 0)                                                        \
+  MACRO(MoveReg, 0, 1ULL << MCID::MoveReg)                                     \
   MACRO(Dbg, TargetOpcode::DBG_LABEL,                                          \
         (1ULL << MCID::MayLoad) | (1ULL << MCID::MayStore))                    \
   MACRO(InlAsm, TargetOpcode::INLINEASM,                                       \
@@ -97,8 +97,8 @@ MachineInstr *createMockExpensiveRemat(MachineFunction &MF) {
                                DebugLoc());
 }
 
-MachineInstr *createMockRegSpill(MachineFunction &MF) {
-  return MF.CreateMachineInstr(MockInstrDescs[MockInstrId::RegSpill],
+MachineInstr *createMockMoveReg(MachineFunction &MF) {
+  return MF.CreateMachineInstr(MockInstrDescs[MockInstrId::MoveReg],
                                DebugLoc());
 }
 
@@ -130,8 +130,7 @@ TEST(RegAllocScoreTest, SkipDebugKillInlineAsm) {
   Next = MBB->insertAfter(Next, createMockDebug(*MF));
   Next = MBB->insertAfter(Next, createMockKill(*MF));
   const auto Score = llvm::calculateRegAllocScore(
-      *MF, MBBFreqMock, [](const MachineInstr &) { return false; },
-      [](const MachineInstr &) { return false; });
+      *MF, MBBFreqMock, [](const MachineInstr &) { return false; });
   ASSERT_EQ(MF->size(), 1U);
   ASSERT_EQ(Score, RegAllocScore());
 }
@@ -167,15 +166,13 @@ TEST(RegAllocScoreTest, Counts) {
   Next = MBB2->insertAfter(Next, createMockLoadStore(*MF));
   auto *ExpensiveRemat = createMockExpensiveRemat(*MF);
   Next = MBB2->insertAfter(Next, ExpensiveRemat);
-  auto *RegSpill = createMockRegSpill(*MF);
-  MBB2->insertAfter(Next, RegSpill);
+  MBB2->insertAfter(Next, createMockMoveReg(*MF));
   auto IsRemat = [&](const MachineInstr &MI) {
     return &MI == CheapRemat || &MI == ExpensiveRemat;
   };
-  auto IsRegSpill = [&](const MachineInstr &MI) { return &MI == RegSpill; };
   ASSERT_EQ(MF->size(), 2U);
   const auto TotalScore =
-      llvm::calculateRegAllocScore(*MF, MBBFreqMock, IsRemat, IsRegSpill);
+      llvm::calculateRegAllocScore(*MF, MBBFreqMock, IsRemat);
   ASSERT_DOUBLE_EQ(Freq1 + Freq2, TotalScore.copyCounts());
   ASSERT_DOUBLE_EQ(2.0 * Freq1 + Freq2, TotalScore.loadCounts());
   ASSERT_DOUBLE_EQ(Freq1 + Freq2, TotalScore.storeCounts());

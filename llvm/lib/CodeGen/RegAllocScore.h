@@ -68,8 +68,7 @@ RegAllocScore calculateRegAllocScore(const MachineFunction &MF,
 LLVM_ABI_FOR_TEST RegAllocScore calculateRegAllocScore(
     const MachineFunction &MF,
     llvm::function_ref<double(const MachineBasicBlock &)> GetBBFreq,
-    llvm::function_ref<bool(const MachineInstr &)> IsTriviallyRematerializable,
-    llvm::function_ref<bool(const MachineInstr &)> IsSpillOrReloadViaReg);
+    llvm::function_ref<bool(const MachineInstr &)> IsTriviallyRematerializable);
 } // end namespace llvm
 
 #endif // LLVM_CODEGEN_REGALLOCSCORE_H_
