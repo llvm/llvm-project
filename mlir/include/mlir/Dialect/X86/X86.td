@@ -1010,7 +1010,7 @@ def TileMovRowOp : AMX_Op<"tile_mov_row", [Pure]> {
     AnyAMXTile:$tile,
     Index:$rowIndex
   );
-  let results = (outs VectorOfRankAndType<[1],
+  let results = (outs FixedVectorOfRankAndType<[1],
       [F32, F16, BF16, I32, I8, F8E4M3FN, F8E5M2]>:$result);
 
    let extraClassDeclaration = [{

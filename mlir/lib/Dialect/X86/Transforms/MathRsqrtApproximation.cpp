@@ -124,9 +124,9 @@ RsqrtApproximation::matchAndRewrite(math::RsqrtOp op,
   if (!getElementTypeOrSelf(op.getOperand()).isF32())
     return rewriter.notifyMatchFailure(op, "unsupported operand type");
 
-  // Only support already-vectorized rsqrt's.
+  // Only support already-vectorized rsqrt's on fixed-width vectors.
   auto vectorType = dyn_cast<VectorType>(op.getOperand().getType());
-  if (!vectorType || vectorType.getRank() == 0 ||
+  if (!vectorType || vectorType.getRank() == 0 || vectorType.isScalable() ||
       vectorType.getShape().back() % 8 != 0)
     return rewriter.notifyMatchFailure(op, "unsupported operand type");
 
