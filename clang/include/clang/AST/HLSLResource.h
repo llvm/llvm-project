@@ -166,10 +166,8 @@ private:
 };
 
 inline bool isStructOrArrayOfWithResources(QualType Ty) {
-  while (const auto *AT = dyn_cast<ArrayType>(Ty))
-    Ty = AT->getElementType();
-  return Ty->isHLSLIntangibleType() && Ty->isStructureOrClassType() &&
-         !Ty->isHLSLResourceRecord();
+  return Ty->isHLSLIntangibleType() && !Ty->isHLSLResourceRecord() &&
+         !Ty->isHLSLResourceRecordArray();
 }
 
 } // namespace hlsl
