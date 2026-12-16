@@ -37269,6 +37269,11 @@ SDValue AArch64TargetLowering::LowerFixedLengthVECTOR_SHUFFLEToSVE(
     }
   }
 
+  // Try to widen the shuffle before generating a possibly expensive SVE TBL.
+  // This may allow the shuffle to be matched as something cheaper like ZIP1.
+  if (SDValue WideOp = tryWidenMaskForShuffle(Op, DAG))
+    return WideOp;
+
   // A insert-subvector mask with insert-index 0, that is also a select mask,
   // selects contiguous lanes from one operand and the rest from the other
   // operand preserving lane order. This can be lowered efficiently with a
@@ -37277,8 +37282,7 @@ SDValue AArch64TargetLowering::LowerFixedLengthVECTOR_SHUFFLEToSVE(
   int InsertIndex = 0;
   bool IsInsertSubvector = ShuffleVectorInst::isInsertSubvectorMask(
       ShuffleMask, NumElts, NumSubElts, InsertIndex);
-  if (VT.getFixedSizeInBits() > AArch64::SVEBitsPerBlock && IsInsertSubvector &&
-      InsertIndex == 0) {
+  if (IsInsertSubvector && InsertIndex == 0) {
     if (std::optional<unsigned> Pattern =
             getSVEPredPatternFromNumElements(NumSubElts)) {
       EVT PredVT =
@@ -37291,11 +37295,6 @@ SDValue AArch64TargetLowering::LowerFixedLengthVECTOR_SHUFFLEToSVE(
       return convertFromScalableVector(DAG, VT, Result);
     }
   }
-
-  // Try to widen the shuffle before generating a possibly expensive SVE TBL.
-  // This may allow the shuffle to be matched as something cheaper like ZIP1.
-  if (SDValue WideOp = tryWidenMaskForShuffle(Op, DAG))
-    return WideOp;
 
   // Avoid producing TBL instruction if we don't know SVE register minimal size,
   // unless NEON is not available and we can assume minimal SVE register size is

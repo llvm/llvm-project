@@ -927,15 +927,15 @@ define void @shuffle_ext_invalid(ptr %a, ptr %b) vscale_range(2,0) #0 {
   ret void
 }
 
-; Select masks with contiguous elements can be lowered with pvture vl<N>+sel
+; Select masks with contiguous elements can be lowered with ptrue vl<N>+sel
 define void @contiguous_shuffle_select_v8i32(ptr %a, ptr %b, ptr %p) vscale_range(2,0) #0 {
 ; CHECK-LABEL: contiguous_shuffle_select_v8i32:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl8
-; CHECK-NEXT:    ptrue p1.s, vl4
+; CHECK-NEXT:    ptrue p1.d, vl2
 ; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; CHECK-NEXT:    sel z0.s, p1, z0.s, z1.s
+; CHECK-NEXT:    sel z0.d, p1, z0.d, z1.d
 ; CHECK-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-NEXT:    ret
   %op1 = load <8 x i32>, ptr %a
@@ -949,10 +949,10 @@ define void @contiguous_shuffle_select_v8i32_op_swapped(ptr %a, ptr %b, ptr %p) 
 ; CHECK-LABEL: contiguous_shuffle_select_v8i32_op_swapped:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.s, vl8
-; CHECK-NEXT:    ptrue p1.s, vl4
+; CHECK-NEXT:    ptrue p1.d, vl2
 ; CHECK-NEXT:    ld1w { z0.s }, p0/z, [x0]
 ; CHECK-NEXT:    ld1w { z1.s }, p0/z, [x1]
-; CHECK-NEXT:    mov z0.s, p1/m, z1.s
+; CHECK-NEXT:    mov z0.d, p1/m, z1.d
 ; CHECK-NEXT:    st1w { z0.s }, p0, [x2]
 ; CHECK-NEXT:    ret
   %op1 = load <8 x i32>, ptr %a
@@ -965,10 +965,10 @@ define void @contiguous_shuffle_select_v8i32_op_swapped(ptr %a, ptr %b, ptr %p) 
 define void @contiguous_shuffle_select_v4i32_streaming(ptr %a, ptr %b, ptr %p) vscale_range(2,0) "aarch64_pstate_sm_compatible" #0 {
 ; CHECK-LABEL: contiguous_shuffle_select_v4i32_streaming:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldr q0, [x1]
-; CHECK-NEXT:    ldr q1, [x0]
-; CHECK-NEXT:    mov z0.d, z0.d[1]
-; CHECK-NEXT:    zip1 z0.d, z1.d, z0.d
+; CHECK-NEXT:    ptrue p0.d, vl1
+; CHECK-NEXT:    ldr q0, [x0]
+; CHECK-NEXT:    ldr q1, [x1]
+; CHECK-NEXT:    sel z0.d, p0, z0.d, z1.d
 ; CHECK-NEXT:    str q0, [x2]
 ; CHECK-NEXT:    ret
   %op1 = load <4 x i32>, ptr %a
