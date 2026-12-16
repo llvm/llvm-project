@@ -32,7 +32,7 @@ func.func @test_argmin_i8_i32(%arg0: tensor<14x19xi8>) -> tensor<14xi32> {
 
 // -----
 func.func @test_argmin_i8_i64(%arg0: tensor<14x19xi8>) -> tensor<14xi64> {
-  // expected-error@+1 {{'tosa.argmin' op illegal: requires any of [pro_int] profiles/extensions to be specified in the target environment}}
+  // expected-error@+1 {{'tosa.argmin' op illegal: requires any of [pro_int] profiles/extensions and requires all of [argmin, int64] profiles/extensions to be specified in the target environment}}
   %0 = tosa.argmin %arg0 axis(1) : (tensor<14x19xi8>) -> tensor<14xi64>
   return %0 : tensor<14xi64>
 }
