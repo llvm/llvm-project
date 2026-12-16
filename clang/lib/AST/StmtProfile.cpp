@@ -1460,7 +1460,6 @@ void StmtProfiler::VisitExpr(const Expr *S) {
 }
 
 void StmtProfiler::VisitConstantExpr(const ConstantExpr *S) {
-  // Profile exactly as the sub-expression.
   Visit(S->getSubExpr());
   // A substituted template argument value with no source spelling.
   if (isa<OpaqueValueExpr>(S->getSubExpr()) && S->hasAPValueResult()) {

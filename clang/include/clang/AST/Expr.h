@@ -505,7 +505,7 @@ public:
     return const_cast<Expr*>(this)->getReferencedDeclOfCallee();
   }
 
-  /// If this expression designates a reflection return
+  /// If this expression designates a reflection, return
   /// that reflection.
   std::optional<APValue> getReflection() const;
 
