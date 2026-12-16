@@ -782,6 +782,18 @@ bool MipsSEFrameLowering::spillCalleeSavedRegisters(
       }
       BuildMI(MBB, MI, DL, TII.get(Op), Mips::R26)
           .setMIFlag(MachineInstr::FrameSetup);
+    } else if (Func.hasFnAttribute("interrupt") &&
+               (Mips::HI32DSPRegClass.contains(Reg) ||
+                Mips::LO32DSPRegClass.contains(Reg))) {
+      // The same goes for the HI and LO halves of the DSP accumulators.
+      bool IsHI = Mips::HI32DSPRegClass.contains(Reg);
+      MCRegister Acc = TRI->getMatchingSuperReg(
+          Reg, IsHI ? Mips::sub_hi : Mips::sub_lo, &Mips::ACC64DSPRegClass);
+      BuildMI(MBB, MI, MI->getDebugLoc(),
+              TII.get(IsHI ? Mips::MFHI_DSP : Mips::MFLO_DSP), Mips::R26)
+          .addReg(Acc)
+          .setMIFlag(MachineInstr::FrameSetup);
+      Reg = Mips::R26;
     }
 
     // Insert the spill to the stack frame.
