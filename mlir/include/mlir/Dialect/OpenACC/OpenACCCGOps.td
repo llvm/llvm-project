@@ -331,6 +331,68 @@ def OpenACC_KernelEnvironmentOp
 }
 
 //===----------------------------------------------------------------------===//
+// acc.mapped_value
+//===----------------------------------------------------------------------===//
+
+def OpenACC_MappedValueOp
+    : OpenACC_Op<"mapped_value", [AllTypesMatch<["var", "result"]>]> {
+  let summary = "Host copy of the value that a kernel environment maps for one "
+                "of its data operands";
+  let description = [{
+    The `acc.mapped_value` operation gives the address of a host buffer that
+    holds the value of one data operand of the enclosing
+    `acc.kernel_environment`, as the data entry of that environment leaves it.
+    The runtime fills the buffer when the environment's data region begins,
+    before any kernel of the environment is launched, so host code in the
+    environment can pass parts of the value to a kernel instead of the kernel
+    reading them from device memory.
+
+    The value is the host value of the variable, in which the runtime replaced
+    the host address of the data it attached by the device address of that
+    data. For a descriptor, which holds the address of its data, the buffer
+    holds the host's descriptor with the device address of the data, whether or
+    not the descriptor itself has a device copy.
+
+    `var` must be the result of a data entry operation other than a
+    `deviceptr` one, defined outside the enclosing `acc.kernel_environment`,
+    and the size of its `varType` must be known at compile time. It is usually
+    a data operand of the environment. It may also be a clause of an enclosing
+    construct, such as an `acc.data`. The environment's data region then maps
+    that variable as well, with the flags that a kernel argument for it would
+    get, so that the variable is mapped when the value is taken. The buffer
+    holds one object of the type of `var`. The result has the type of `var` and
+    points to the buffer, which lives until the enclosing automatic allocation
+    scope ends.
+
+    Example:
+
+    ```mlir
+    %desc = acc.present varPtr(%d : !llvm.ptr)
+        varType(!llvm.struct<(ptr, i64)>) -> !llvm.ptr
+    acc.kernel_environment dataOperands(%desc : !llvm.ptr) {
+      %buffer = acc.mapped_value %desc : !llvm.ptr
+      %value = llvm.load %buffer : !llvm.ptr -> !llvm.struct<(ptr, i64)>
+      %base = llvm.extractvalue %value[0] : !llvm.struct<(ptr, i64)>
+      %size = llvm.extractvalue %value[1] : !llvm.struct<(ptr, i64)>
+      gpu.launch_func @device_module::@kernel
+          blocks in (%c1, %c1, %c1) threads in (%c1, %c1, %c1)
+          args(%base : !llvm.ptr, %size : i64)
+    }
+    ```
+  }];
+
+  let arguments = (ins OpenACC_PointerLikeType:$var);
+  let results = (outs Res<OpenACC_PointerLikeType, "",
+                          [MemAlloc<AutomaticAllocationScopeResource, 0,
+                                    FullEffect>,
+                           MemWrite<DefaultResource, 0, FullEffect>]>:$result);
+  let assemblyFormat = [{
+    $var attr-dict `:` type($var)
+  }];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // acc.firstprivate_map
 //===----------------------------------------------------------------------===//
 

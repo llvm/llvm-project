@@ -8,7 +8,8 @@
 //
 // Lower acc.kernel_environment and the gpu.launch_func operations in its body
 // together. The environment establishes one implicit data region. Its entry
-// call returns the device addresses that every contained kernel launch uses.
+// call returns the device addresses that every contained kernel launch uses,
+// and the values that the acc.mapped_value operations in its body read.
 //
 //===----------------------------------------------------------------------===//
 
@@ -389,12 +390,68 @@ struct KernelEnvironmentLowering
   LogicalResult
   matchAndRewrite(KernelEnvironmentOp environment, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
-    ValueRange mappingOperands = environment.getDataClauseOperands();
-    ValueRange convertedMappingOperands = adaptor.getDataClauseOperands();
-    Location beginLoc = mappingOperands.empty()
-                            ? environment.getLoc()
-                            : mappingOperands.front().getLoc();
-    Location endLoc = getMappingExitLoc(mappingOperands).value_or(beginLoc);
+    ValueRange dataOperands = environment.getDataClauseOperands();
+    Location beginLoc = dataOperands.empty() ? environment.getLoc()
+                                             : dataOperands.front().getLoc();
+    Location endLoc = getMappingExitLoc(dataOperands).value_or(beginLoc);
+
+    // The entry call writes the value that the acc.mapped_value operations
+    // read into one host buffer per variable.
+    struct ValueBuffer {
+      Value operand;
+      uint64_t size;
+      uint64_t alignment;
+      Value buffer;
+    };
+    SmallVector<MappedValueOp> mappedValues;
+    environment.walk([&](MappedValueOp op) { mappedValues.push_back(op); });
+    SmallVector<ValueBuffer> valueBuffers;
+    llvm::DenseMap<Value, unsigned> valueBufferIndex;
+    auto module = environment->getParentOfType<ModuleOp>();
+    for (MappedValueOp mappedValue : mappedValues) {
+      Value operand = mappedValue.getVar();
+      if (!valueBufferIndex.try_emplace(operand, valueBuffers.size()).second)
+        continue;
+      if (isDevicePtrMapping(operand))
+        return rewriter.notifyMatchFailure(mappedValue,
+                                           "value of a deviceptr operand");
+      std::optional<TypeSizeAndAlignment> sizeAndAlignment =
+          accSupport.getTypeSizeAndAlignment(
+              getVarType(operand.getDefiningOp()), module);
+      if (!sizeAndAlignment || sizeAndAlignment->first.isScalable())
+        return rewriter.notifyMatchFailure(mappedValue,
+                                           "value of unknown size");
+      valueBuffers.push_back({operand, sizeAndAlignment->first.getFixedValue(),
+                              sizeAndAlignment->second.getFixedValue(),
+                              Value()});
+    }
+
+    // A value may be that of a variable that a data entry operation outside
+    // the environment maps, such as a clause of an enclosing data construct,
+    // instead of one of the environment's data operands. The environment's
+    // calls then map that variable too, with the flags that a kernel argument
+    // for it gets, so that the entry call returns its value and the kernels
+    // take it as mapped.
+    SmallVector<Value> mappingOperands(dataOperands);
+    SmallVector<Value> convertedMappingOperands(
+        adaptor.getDataClauseOperands());
+    SmallVector<Value> operandsWithMapFlags;
+    SmallVector<MapFlags> operandMapFlags;
+    for (const ValueBuffer &valueBuffer : valueBuffers) {
+      Value operand = valueBuffer.operand;
+      if (llvm::is_contained(dataOperands, operand))
+        continue;
+      Value converted = rewriter.getRemappedValue(operand);
+      if (!converted)
+        return rewriter.notifyMatchFailure(environment,
+                                           "unconverted value operand");
+      mappingOperands.push_back(operand);
+      convertedMappingOperands.push_back(converted);
+      operandsWithMapFlags.push_back(operand);
+      operandMapFlags.push_back(
+          getKernelArgMapFlags(operand, /*alreadyMapped=*/false, config));
+    }
+
     Value asyncQueue =
         getAsyncQueue(environment, clauseDeviceType, rewriter, config);
     if (failed(emitWaitClause(environment, clauseDeviceType, asyncQueue,
@@ -407,15 +464,46 @@ struct KernelEnvironmentLowering
       if (!isDevicePtrMapping(operand))
         alreadyMappedOperands.push_back(operand);
 
+    Type ptrTy = LLVM::LLVMPointerType::get(rewriter.getContext());
+    SmallVector<Value> valueOperands, buffers;
+    for (ValueBuffer &valueBuffer : valueBuffers) {
+      Location loc = valueBuffer.operand.getLoc();
+      Type bufferType =
+          LLVM::LLVMArrayType::get(rewriter.getI8Type(), valueBuffer.size);
+      Value one =
+          LLVM::ConstantOp::create(rewriter, loc, rewriter.getI32Type(), 1);
+      valueBuffer.buffer = LLVM::AllocaOp::create(
+          rewriter, loc, ptrTy, bufferType, one, valueBuffer.alignment);
+      valueOperands.push_back(valueBuffer.operand);
+      buffers.push_back(valueBuffer.buffer);
+    }
+
     ACCDataCallOptions beginOptions;
     beginOptions.flags = static_cast<int64_t>(ACCDataRegionFlags::Implicit);
     beginOptions.returnAddressOperands = alreadyMappedOperands;
+    beginOptions.returnValueOperands = valueOperands;
+    beginOptions.returnValueBuffers = buffers;
+    beginOptions.operandsWithMapFlags = operandsWithMapFlags;
+    beginOptions.operandMapFlags = operandMapFlags;
+    RuntimeFunction begin =
+        valueOperands.empty()
+            ? RuntimeFunction::ACCRTL_tgt_acc_data_begin
+            : RuntimeFunction::ACCRTL_tgt_acc_data_begin_values;
     FailureOr<SmallVector<Value>> devicePointers = emitACCDataRuntimeCall(
-        beginLoc, RuntimeFunction::ACCRTL_tgt_acc_data_begin, mappingOperands,
-        convertedMappingOperands, rewriter, accSupport, globalSymbolRegion,
-        symbolTable, config, {asyncQueue}, beginOptions);
+        beginLoc, begin, mappingOperands, convertedMappingOperands, rewriter,
+        accSupport, globalSymbolRegion, symbolTable, config, {asyncQueue},
+        beginOptions);
     if (failed(devicePointers))
       return failure();
+
+    for (MappedValueOp mappedValue : mappedValues) {
+      Value buffer =
+          valueBuffers[valueBufferIndex.lookup(mappedValue.getVar())].buffer;
+      rewriter.setInsertionPoint(mappedValue);
+      Value value = castPointerLikeTypeIfNeeded(rewriter, mappedValue.getLoc(),
+                                                buffer, mappedValue.getType());
+      rewriter.replaceOp(mappedValue, value);
+    }
 
     llvm::DenseMap<Value, Value> deviceAddress;
     for (auto [operand, pointer] :
@@ -459,6 +547,8 @@ struct KernelEnvironmentLowering
     ACCDataCallOptions endOptions;
     endOptions.callKind = ACCDataCallKind::DataExit;
     endOptions.flags = static_cast<int64_t>(ACCDataRegionFlags::Implicit);
+    endOptions.operandsWithMapFlags = operandsWithMapFlags;
+    endOptions.operandMapFlags = operandMapFlags;
     if (failed(emitACCDataRuntimeCall(
             endLoc, RuntimeFunction::ACCRTL_tgt_acc_data_end, mappingOperands,
             convertedMappingOperands, rewriter, accSupport, globalSymbolRegion,
@@ -480,7 +570,7 @@ struct KernelEnvironmentLowering
 
 void mlir::configureACCKernelLaunchConversionLegality(
     ConversionTarget &target) {
-  target.addIllegalOp<KernelEnvironmentOp>();
+  target.addIllegalOp<KernelEnvironmentOp, MappedValueOp>();
 }
 
 void mlir::populateACCKernelLaunchPatterns(LLVMTypeConverter &converter,
