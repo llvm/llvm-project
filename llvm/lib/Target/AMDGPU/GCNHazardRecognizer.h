@@ -64,6 +64,9 @@ private:
 
   // Register units that TRANS instructions write. Empty if there are none.
   BitVector TransResultDefUnits;
+  // Memory instructions wait for all VALU results before they issue: true
+  // without expert scheduling mode.
+  bool MemoryWaitsForVALU = false;
 
   // WMMA co-execution hazards are only resolved by VALU-pipe activity (VALU
   // ops or V_NOPs), never by S_NOPs, so track those instructions separately

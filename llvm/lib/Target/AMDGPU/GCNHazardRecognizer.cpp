@@ -74,8 +74,10 @@ GCNHazardRecognizer::GCNHazardRecognizer(
       ClauseUses(TRI.getNumRegUnits()), ClauseDefs(TRI.getNumRegUnits()) {
   MaxLookAhead = MF.getRegInfo().isPhysRegUsed(AMDGPU::AGPR0) ? 19 : 5;
   RunLdsBranchVmemWARHazardFixup = shouldRunLdsBranchVmemWARHazardFixup(MF, ST);
-  if (isHazardRecognizerMode() && ST.hasTransResultHazard())
+  if (isHazardRecognizerMode() && ST.hasTransResultHazard()) {
     initTransResultDefUnits();
+    MemoryWaitsForVALU = !AMDGPU::isExpertSchedulingMode(ST, MF.getFunction());
+  }
   LLVM_DEBUG({
     if (isPreRA())
       dbgs() << "  PreRA hazard recognizer: " << MF.getName() << "\n";
@@ -4733,18 +4735,19 @@ bool GCNHazardRecognizer::fixTDMContextSaveHazard(MachineInstr *MI) {
 //
 // An access reads the register. A write needs no wait, but it does not end the
 // hazard either: lanes outside EXEC keep the TRANS result. Without expert
-// scheduling mode, memory instructions and exports wait for VALU results
-// before they issue, so they need no wait. Calls, inline asm and returns
-// access every register. A callee waits before it returns, so a caller and a
-// callee start with no outstanding result. A TRANS inside inline asm is not a
-// producer: the asm must resolve it.
+// scheduling mode, memory instructions wait for all VALU results before they
+// issue, like the wait does. They need no wait, and they end the hazard for
+// every register. Calls, inline asm and returns access every register. A callee
+// waits before it returns, so a caller and a callee start with no outstanding
+// result. A TRANS inside inline asm is not a producer: the asm must resolve it.
 //
 // For each access, search backwards on all paths for a producer of one of its
-// registers. A path ends at a va_vdst(0) wait or at an earlier read of the
-// register: that read has its own wait if it needs one. If a producer is
-// found, the wait goes right before the access. If every producer that reaches
-// the access is outside a loop around it, the wait goes at the end of the loop
-// preheader instead, so it does not run in every iteration.
+// registers. A path ends at a va_vdst(0) wait, at a memory instruction without
+// expert scheduling mode, or at an earlier read of the register: that read has
+// its own wait if it needs one. If a producer is found, the wait goes right
+// before the access. If every producer that reaches the access is outside a
+// loop around it, the wait goes at the end of the loop preheader instead, so it
+// does not run in every iteration.
 //
 // Bundles are handled at their instructions, not at the BUNDLE header, so that
 // the type of each access can decide whether it needs the wait. The wait goes
@@ -4787,10 +4790,12 @@ bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
     return false;
 
   // Without expert scheduling mode, the hardware makes memory instructions
-  // and exports wait for VALU results.
-  if ((SIInstrInfo::isVMEM(*MI) || SIInstrInfo::isDS(*MI) ||
-       SIInstrInfo::isEXP(*MI)) &&
-      !AMDGPU::isExpertSchedulingMode(ST, MF.getFunction()))
+  // wait for all VALU results.
+  auto WaitsForVALU = [&](const MachineInstr &I) {
+    return MemoryWaitsForVALU &&
+           (SIInstrInfo::isVMEM(I) || SIInstrInfo::isDS(I));
+  };
+  if (WaitsForVALU(*MI))
     return false;
 
   // Calls, inline asm and returns access every register.
@@ -4856,6 +4861,9 @@ bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
     if (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
         AMDGPU::DepCtr::decodeFieldVaVdst(
             static_cast<unsigned>(I.getOperand(0).getImm())) == 0)
+      return HazardExpired;
+    // A memory instruction works like the wait.
+    if (WaitsForVALU(I))
       return HazardExpired;
     // A path also ends where every register of MI has an earlier read: that
     // read has its own wait if it needs one. Calls and inline asm access

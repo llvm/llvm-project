@@ -154,6 +154,153 @@ body: |
     S_ENDPGM 0, implicit $vgpr2
 ...
 
+# A store of another register works like the wait: the read after it needs
+# nothing. In expert scheduling mode the read needs the wait.
+---
+name: unrelated_store
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr4_vgpr5, $vgpr6
+    ; DEFAULT-LABEL: name: unrelated_store
+    ; DEFAULT: liveins: $vgpr0, $vgpr4_vgpr5, $vgpr6
+    ; DEFAULT-NEXT: {{  $}}
+    ; DEFAULT-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; DEFAULT-NEXT: GLOBAL_STORE_DWORD $vgpr4_vgpr5, $vgpr6, 0, 0, implicit $exec
+    ; DEFAULT-NEXT: V_NOP_e32 implicit $exec
+    ; DEFAULT-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; DEFAULT-NEXT: S_ENDPGM 0, implicit $vgpr2
+    ;
+    ; EXPERT-LABEL: name: unrelated_store
+    ; EXPERT: liveins: $vgpr0, $vgpr4_vgpr5, $vgpr6
+    ; EXPERT-NEXT: {{  $}}
+    ; EXPERT-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; EXPERT-NEXT: GLOBAL_STORE_DWORD $vgpr4_vgpr5, $vgpr6, 0, 0, implicit $exec
+    ; EXPERT-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; EXPERT-NEXT: V_NOP_e32 implicit $exec
+    ; EXPERT-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; EXPERT-NEXT: S_ENDPGM 0, implicit $vgpr2
+    ;
+    ; NOHAZARD-LABEL: name: unrelated_store
+    ; NOHAZARD: liveins: $vgpr0, $vgpr4_vgpr5, $vgpr6
+    ; NOHAZARD-NEXT: {{  $}}
+    ; NOHAZARD-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOHAZARD-NEXT: GLOBAL_STORE_DWORD $vgpr4_vgpr5, $vgpr6, 0, 0, implicit $exec
+    ; NOHAZARD-NEXT: V_NOP_e32 implicit $exec
+    ; NOHAZARD-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; NOHAZARD-NEXT: S_ENDPGM 0, implicit $vgpr2
+    $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    GLOBAL_STORE_DWORD $vgpr4_vgpr5, $vgpr6, 0, 0, implicit $exec
+    $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2
+...
+
+# A load with no VGPR operand works like the wait too.
+---
+name: load_no_vgpr
+body: |
+  bb.0:
+    liveins: $vgpr0, $sgpr0_sgpr1_sgpr2_sgpr3
+    ; DEFAULT-LABEL: name: load_no_vgpr
+    ; DEFAULT: liveins: $vgpr0, $sgpr0_sgpr1_sgpr2_sgpr3
+    ; DEFAULT-NEXT: {{  $}}
+    ; DEFAULT-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; DEFAULT-NEXT: $vgpr7 = BUFFER_LOAD_DWORD_OFFSET $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr_null, 0, 0, 0, implicit $exec
+    ; DEFAULT-NEXT: V_NOP_e32 implicit $exec
+    ; DEFAULT-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; DEFAULT-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr7
+    ;
+    ; EXPERT-LABEL: name: load_no_vgpr
+    ; EXPERT: liveins: $vgpr0, $sgpr0_sgpr1_sgpr2_sgpr3
+    ; EXPERT-NEXT: {{  $}}
+    ; EXPERT-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; EXPERT-NEXT: $vgpr7 = BUFFER_LOAD_DWORD_OFFSET $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr_null, 0, 0, 0, implicit $exec
+    ; EXPERT-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; EXPERT-NEXT: V_NOP_e32 implicit $exec
+    ; EXPERT-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; EXPERT-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr7
+    ;
+    ; NOHAZARD-LABEL: name: load_no_vgpr
+    ; NOHAZARD: liveins: $vgpr0, $sgpr0_sgpr1_sgpr2_sgpr3
+    ; NOHAZARD-NEXT: {{  $}}
+    ; NOHAZARD-NEXT: $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; NOHAZARD-NEXT: $vgpr7 = BUFFER_LOAD_DWORD_OFFSET $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr_null, 0, 0, 0, implicit $exec
+    ; NOHAZARD-NEXT: V_NOP_e32 implicit $exec
+    ; NOHAZARD-NEXT: $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    ; NOHAZARD-NEXT: S_ENDPGM 0, implicit $vgpr2, implicit $vgpr7
+    $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    $vgpr7 = BUFFER_LOAD_DWORD_OFFSET $sgpr0_sgpr1_sgpr2_sgpr3, $sgpr_null, 0, 0, 0, implicit $exec
+    $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2, implicit $vgpr7
+...
+
+# A store on one path only: the read at the join still needs the wait for the
+# other path.
+---
+name: unrelated_store_one_path
+body: |
+  ; HAZARD-LABEL: name: unrelated_store_one_path
+  ; HAZARD: bb.0:
+  ; HAZARD-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; HAZARD-NEXT:   liveins: $vgpr0, $vgpr4_vgpr5, $vgpr6
+  ; HAZARD-NEXT: {{  $}}
+  ; HAZARD-NEXT:   $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+  ; HAZARD-NEXT:   S_CBRANCH_SCC1 %bb.2, implicit undef $scc
+  ; HAZARD-NEXT:   S_BRANCH %bb.1
+  ; HAZARD-NEXT: {{  $}}
+  ; HAZARD-NEXT: bb.1:
+  ; HAZARD-NEXT:   successors: %bb.2(0x80000000)
+  ; HAZARD-NEXT:   liveins: $vgpr1, $vgpr4_vgpr5, $vgpr6
+  ; HAZARD-NEXT: {{  $}}
+  ; HAZARD-NEXT:   GLOBAL_STORE_DWORD $vgpr4_vgpr5, $vgpr6, 0, 0, implicit $exec
+  ; HAZARD-NEXT:   S_BRANCH %bb.2
+  ; HAZARD-NEXT: {{  $}}
+  ; HAZARD-NEXT: bb.2:
+  ; HAZARD-NEXT:   liveins: $vgpr1
+  ; HAZARD-NEXT: {{  $}}
+  ; HAZARD-NEXT:   S_WAITCNT_DEPCTR .VaVdst_0
+  ; HAZARD-NEXT:   V_NOP_e32 implicit $exec
+  ; HAZARD-NEXT:   $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+  ; HAZARD-NEXT:   S_ENDPGM 0, implicit $vgpr2
+  ;
+  ; NOHAZARD-LABEL: name: unrelated_store_one_path
+  ; NOHAZARD: bb.0:
+  ; NOHAZARD-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; NOHAZARD-NEXT:   liveins: $vgpr0, $vgpr4_vgpr5, $vgpr6
+  ; NOHAZARD-NEXT: {{  $}}
+  ; NOHAZARD-NEXT:   $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+  ; NOHAZARD-NEXT:   S_CBRANCH_SCC1 %bb.2, implicit undef $scc
+  ; NOHAZARD-NEXT:   S_BRANCH %bb.1
+  ; NOHAZARD-NEXT: {{  $}}
+  ; NOHAZARD-NEXT: bb.1:
+  ; NOHAZARD-NEXT:   successors: %bb.2(0x80000000)
+  ; NOHAZARD-NEXT:   liveins: $vgpr1, $vgpr4_vgpr5, $vgpr6
+  ; NOHAZARD-NEXT: {{  $}}
+  ; NOHAZARD-NEXT:   GLOBAL_STORE_DWORD $vgpr4_vgpr5, $vgpr6, 0, 0, implicit $exec
+  ; NOHAZARD-NEXT:   S_BRANCH %bb.2
+  ; NOHAZARD-NEXT: {{  $}}
+  ; NOHAZARD-NEXT: bb.2:
+  ; NOHAZARD-NEXT:   liveins: $vgpr1
+  ; NOHAZARD-NEXT: {{  $}}
+  ; NOHAZARD-NEXT:   V_NOP_e32 implicit $exec
+  ; NOHAZARD-NEXT:   $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+  ; NOHAZARD-NEXT:   S_ENDPGM 0, implicit $vgpr2
+  bb.0:
+    liveins: $vgpr0, $vgpr4_vgpr5, $vgpr6
+    $vgpr1 = V_EXP_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    S_CBRANCH_SCC1 %bb.2, implicit undef $scc
+    S_BRANCH %bb.1
+
+  bb.1:
+    liveins: $vgpr1, $vgpr4_vgpr5, $vgpr6
+    GLOBAL_STORE_DWORD $vgpr4_vgpr5, $vgpr6, 0, 0, implicit $exec
+    S_BRANCH %bb.2
+
+  bb.2:
+    liveins: $vgpr1
+    $vgpr2 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    S_ENDPGM 0, implicit $vgpr2
+...
+
 # One wait resolves all earlier producers: the second reader needs nothing.
 ---
 name: trans_run
