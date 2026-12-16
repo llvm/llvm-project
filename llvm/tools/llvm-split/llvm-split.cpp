@@ -327,6 +327,7 @@ int main(int argc, char **argv) {
               "splitModule implementation\n";
   }
 
-  SplitModule(*M, NumOutputs, HandleModulePart, PreserveLocals, RoundRobin);
+  SplitModule(std::move(M), NumOutputs, HandleModulePart, PreserveLocals,
+              RoundRobin);
   return 0;
 }
