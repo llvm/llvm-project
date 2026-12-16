@@ -37,6 +37,49 @@ using namespace llvm;
 using namespace mlir;
 using namespace mlir::tblgen;
 
+void mlir::tblgen::reportFatalFmtError(llvm::Error error,
+                                       const FmtOrigin &callerOrigin) {
+  if (!error)
+    PrintFatalError("internal formatting error: expected a non-success error");
+  SmallVector<FmtDiagnostic> messages;
+  llvm::handleAllErrors(
+      addFmtOrigin(std::move(error), callerOrigin),
+      [&](const FmtError &failure) {
+        llvm::append_range(messages, getFmtDiagnostics(failure));
+      },
+      [&](const llvm::ErrorInfoBase &failure) {
+        const FmtSite &site = callerOrigin.getDefinition();
+        messages.push_back({true, site.locations, failure.message()});
+      });
+  if (messages.empty())
+    PrintFatalError("internal formatting error: no diagnostic messages");
+  // Use location-free overloads for messages without locations (including the
+  // final one), avoiding an artificial <unknown>:0 prefix on template and
+  // availability notes.
+  for (const FmtDiagnostic &message : llvm::drop_end(messages)) {
+    if (message.isError) {
+      if (message.locations.empty())
+        PrintError(message.message);
+      else
+        PrintError(message.locations, message.message);
+    } else {
+      if (message.locations.empty())
+        PrintNote(message.message);
+      else
+        PrintNote(message.locations, message.message);
+    }
+  }
+  const FmtDiagnostic &last = messages.back();
+  if (last.isError) {
+    if (last.locations.empty())
+      PrintFatalError(last.message);
+    PrintFatalError(last.locations, last.message);
+  }
+  if (last.locations.empty())
+    PrintFatalNote(last.message);
+  PrintFatalNote(last.locations, last.message);
+}
+
 /// Generate a unique label based on the current file name to prevent name
 /// collisions if multiple generated files are included at once.
 static std::string getUniqueOutputLabel(const RecordKeeper &records,
@@ -126,11 +169,32 @@ StringRef StaticVerifierFunctionEmitter::getRegionConstraintFn(
 // Constraint Emission
 //===----------------------------------------------------------------------===//
 
+/// Point at the record that supplies the template and retain its operation use.
+FmtOrigin mlir::tblgen::getConstraintFmtOrigin(const Constraint &constraint,
+                                               const Operator &op,
+                                               StringRef purpose) {
+  return FmtOrigin::at(constraint.getDef().getLoc(), purpose)
+      .withUse(op.getLoc(), "operation '" + op.getOperationName() + "'");
+}
+
+// Builtin segment-size properties are synthesized without a TableGen record.
+FmtOrigin mlir::tblgen::getConstraintFmtOrigin(const Property &property,
+                                               const Operator &op,
+                                               StringRef purpose) {
+  if (!property.hasDef())
+    return FmtOrigin::at(op.getLoc(), purpose);
+  return getConstraintFmtOrigin(static_cast<const Constraint &>(property), op,
+                                purpose);
+}
+
+// The legacy summary helper retains marker behavior during migration.
+LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
 /// Helper to generate a C++ string expression from a given message.
 /// Message can contain '{{...}}' placeholders that are substituted with
 /// C-expressions via tgfmt.
-std::string mlir::tblgen::buildErrorStreamingString(
-    StringRef message, const FmtContext &ctx, ErrorStreamType errorStreamType) {
+static llvm::Expected<std::string>
+buildErrorStreamingStringImpl(StringRef message, const FmtContext &ctx,
+                              ErrorStreamType errorStreamType, bool checked) {
   std::string result;
   raw_string_ostream os(result);
 
@@ -155,7 +219,14 @@ std::string mlir::tblgen::buildErrorStreamingString(
     StringRef var = split.first;
     StringRef rest = split.second;
 
-    os << " << " << tgfmt(var, &ctx);
+    auto expression =
+        checked
+            ? tgfmtChecked(var, ctx)
+            : llvm::Expected<std::string>(FmtStrVecObject(var, &ctx, {}).str());
+    if (!expression)
+      return addFmtOrigin(expression.takeError(),
+                          FmtOrigin::describe("escaped summary expression"));
+    os << " << " << *expression;
 
     if (errorStreamType == ErrorStreamType::InsideOpError) {
       // To enable having part of string post, this adds a parenthesis before
@@ -171,6 +242,28 @@ std::string mlir::tblgen::buildErrorStreamingString(
   }
 
   return os.str();
+}
+
+LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
+
+std::string mlir::tblgen::buildErrorStreamingString(
+    StringRef message, const FmtContext &ctx, ErrorStreamType errorStreamType) {
+  return llvm::cantFail(
+      buildErrorStreamingStringImpl(message, ctx, errorStreamType, false));
+}
+
+llvm::Expected<std::string> mlir::tblgen::buildErrorStreamingStringChecked(
+    StringRef message, const FmtContext &ctx, ErrorStreamType errorStreamType) {
+  return buildErrorStreamingStringImpl(message, ctx, errorStreamType, true);
+}
+
+std::string mlir::tblgen::buildErrorStreamingStringOrFatal(
+    const FmtOrigin &origin, StringRef message, const FmtContext &ctx,
+    ErrorStreamType errorStreamType) {
+  auto result = buildErrorStreamingStringChecked(message, ctx, errorStreamType);
+  if (!result)
+    reportFatalFmtError(result.takeError(), origin);
+  return std::move(*result);
 }
 
 /// Code templates for emitting type, attribute, successor, and region
@@ -308,9 +401,12 @@ void StaticVerifierFunctionEmitter::emitConstraints(
   ctx.addSubst("_op", "*op").withSelf(selfName);
 
   for (auto &it : constraints) {
+    FmtOrigin origin = FmtOrigin::at(it.first.getDef().getLoc(),
+                                     "shared " + selfName + " constraint");
     os << formatv(codeTemplate, it.second,
-                  tgfmt(it.first.getConditionTemplate(), &ctx),
-                  buildErrorStreamingString(it.first.getSummary(), ctx));
+                  tgfmtOrFatal(origin, it.first.getConditionTemplate(), ctx),
+                  buildErrorStreamingStringOrFatal(
+                      origin, it.first.getSummary(), ctx, errorStreamType));
   }
 }
 void StaticVerifierFunctionEmitter::emitTypeConstraints() {
@@ -322,12 +418,15 @@ void StaticVerifierFunctionEmitter::emitAttrConstraints() {
   FmtContext ctx;
   ctx.addSubst("_op", "*op").withSelf("attr");
   for (const auto &it : attrConstraints) {
-    std::string condition = tgfmt(it.first.getConditionTemplate(), &ctx);
-    std::string summary = buildErrorStreamingString(it.first.getSummary(), ctx);
+    FmtOrigin origin = FmtOrigin::at(it.first.getDef().getLoc(),
+                                     "shared attribute constraint");
     const char *codeTemplate = constraintReferencesOp(it.first)
                                    ? attrConstraintWithOpCode
                                    : attrConstraintCode;
-    os << formatv(codeTemplate, it.second, condition, summary);
+    os << formatv(
+        codeTemplate, it.second,
+        tgfmtOrFatal(origin, it.first.getConditionTemplate(), ctx),
+        buildErrorStreamingStringOrFatal(origin, it.first.getSummary(), ctx));
   }
 }
 
@@ -337,11 +436,14 @@ void StaticVerifierFunctionEmitter::emitPropConstraints() {
   FmtContext ctx;
   ctx.addSubst("_op", "*op").withSelf("prop");
   for (auto &it : propConstraints) {
+    FmtOrigin origin =
+        FmtOrigin::at(it.first.getDef().getLoc(), "shared property constraint");
     auto propConstraint = cast<PropConstraint>(it.first);
-    os << formatv(propConstraintCode, it.second,
-                  tgfmt(propConstraint.getConditionTemplate(), &ctx),
-                  buildErrorStreamingString(it.first.getSummary(), ctx),
-                  propConstraint.getInterfaceType());
+    os << formatv(
+        propConstraintCode, it.second,
+        tgfmtOrFatal(origin, propConstraint.getConditionTemplate(), ctx),
+        buildErrorStreamingStringOrFatal(origin, it.first.getSummary(), ctx),
+        propConstraint.getInterfaceType());
   }
 }
 
@@ -359,20 +461,28 @@ void StaticVerifierFunctionEmitter::emitPatternConstraints() {
   FmtContext ctx;
   ctx.addSubst("_op", "*op").withBuilder("rewriter").withSelf("type");
   for (auto &it : typeConstraints) {
-    os << formatv(patternConstraintCode, it.second,
-                  tgfmt(it.first.getConditionTemplate(), &ctx),
-                  buildErrorStreamingString(it.first.getSummary(), ctx),
-                  "::mlir::Type type");
+    FmtOrigin origin = FmtOrigin::at(it.first.getDef().getLoc(),
+                                     "shared pattern type constraint");
+    os << formatv(
+        patternConstraintCode, it.second,
+        tgfmtOrFatal(origin, it.first.getConditionTemplate(), ctx),
+        buildErrorStreamingStringOrFatal(origin, it.first.getSummary(), ctx),
+        "::mlir::Type type");
   }
   ctx.withSelf("attr");
   for (auto &it : attrConstraints) {
-    os << formatv(patternConstraintCode, it.second,
-                  tgfmt(it.first.getConditionTemplate(), &ctx),
-                  buildErrorStreamingString(it.first.getSummary(), ctx),
-                  "::mlir::Attribute attr");
+    FmtOrigin origin = FmtOrigin::at(it.first.getDef().getLoc(),
+                                     "shared pattern attribute constraint");
+    os << formatv(
+        patternConstraintCode, it.second,
+        tgfmtOrFatal(origin, it.first.getConditionTemplate(), ctx),
+        buildErrorStreamingStringOrFatal(origin, it.first.getSummary(), ctx),
+        "::mlir::Attribute attr");
   }
   ctx.withSelf("prop");
   for (auto &it : propConstraints) {
+    FmtOrigin origin = FmtOrigin::at(it.first.getDef().getLoc(),
+                                     "shared pattern property constraint");
     PropConstraint propConstraint = cast<PropConstraint>(it.first);
     StringRef interfaceType = propConstraint.getInterfaceType();
     // Constraints that are generic over multiple interface types are
@@ -381,10 +491,12 @@ void StaticVerifierFunctionEmitter::emitPatternConstraints() {
       interfaceType = "T";
       os << "template <typename T>";
     }
-    os << formatv(patternConstraintCode, it.second,
-                  tgfmt(propConstraint.getConditionTemplate(), &ctx),
-                  buildErrorStreamingString(propConstraint.getSummary(), ctx),
-                  Twine(interfaceType) + " prop");
+    os << formatv(
+        patternConstraintCode, it.second,
+        tgfmtOrFatal(origin, propConstraint.getConditionTemplate(), ctx),
+        buildErrorStreamingStringOrFatal(origin, propConstraint.getSummary(),
+                                         ctx),
+        Twine(interfaceType) + " prop");
   }
 }
 
@@ -399,10 +511,18 @@ void StaticVerifierFunctionEmitter::emitPatternConstraints() {
 /// because ops use cached identifiers.
 static bool canUniqueAttrConstraint(Attribute attr) {
   FmtContext ctx;
-  auto test = tgfmt(attr.getConditionTemplate(),
-                    &ctx.withSelf("attr").addSubst("_op", "*op"))
-                  .str();
-  return !StringRef(test).contains("<no-subst-found>");
+  auto test = tgfmtChecked(attr.getConditionTemplate(),
+                           ctx.withSelf("attr").addSubst("_op", "*op"));
+  if (!test) {
+    llvm::consumeError(test.takeError());
+    return false;
+  }
+  auto summary = buildErrorStreamingStringChecked(attr.getSummary(), ctx);
+  if (!summary) {
+    llvm::consumeError(summary.takeError());
+    return false;
+  }
+  return true;
 }
 
 /// A property constraint that references anything other than itself and the
@@ -412,11 +532,18 @@ static bool canUniqueAttrConstraint(Attribute attr) {
 /// "true" shouldn't be constrained.
 static bool canUniquePropConstraint(Property prop) {
   FmtContext ctx;
-  auto test = tgfmt(prop.getConditionTemplate(),
-                    &ctx.withSelf("prop").addSubst("_op", "*op"))
-                  .str();
-  return !StringRef(test).contains("<no-subst-found>") && test != "true" &&
-         !prop.getInterfaceType().empty();
+  auto test = tgfmtChecked(prop.getConditionTemplate(),
+                           ctx.withSelf("prop").addSubst("_op", "*op"));
+  if (!test) {
+    llvm::consumeError(test.takeError());
+    return false;
+  }
+  auto summary = buildErrorStreamingStringChecked(prop.getSummary(), ctx);
+  if (!summary) {
+    llvm::consumeError(summary.takeError());
+    return false;
+  }
+  return *test != "true" && !prop.getInterfaceType().empty();
 }
 
 std::string StaticVerifierFunctionEmitter::getUniqueName(StringRef kind,

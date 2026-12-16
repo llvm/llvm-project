@@ -52,6 +52,7 @@ libc_test_library(
         ":mpfr_impl",
         "//libc/hdr:stdint_proxy",
         "//libc/src/__support:common",
+        "//libc/src/__support/CPP:algorithm",
         "//libc/src/__support/CPP:string",
         "//libc/src/__support/CPP:string_view",
         "//libc/src/__support/CPP:type_traits",
