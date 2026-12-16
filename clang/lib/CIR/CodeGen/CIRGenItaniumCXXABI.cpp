@@ -1671,6 +1671,7 @@ CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {
   switch (cgm.getASTContext().getCXXABIKind()) {
   case TargetCXXABI::GenericItanium:
   case TargetCXXABI::GenericAArch64:
+  case TargetCXXABI::GenericMIPS:
     return new CIRGenItaniumCXXABI(cgm);
 
   // For IR-generation purposes, there's no significant difference between the
