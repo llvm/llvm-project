@@ -1182,6 +1182,16 @@ static StringRef getIntelProcessorTypeAndSubtype(unsigned Family,
       *Type = X86::INTEL_COREI7;
       *Subtype = X86::INTEL_COREI7_NOVALAKE;
       break;
+    // Razorlake desktop:
+    case 0x6:
+    case 0xa:
+    // Razorlake mobile:
+    case 0x7:
+    case 0x9:
+      CPU = "razorlake";
+      *Type = X86::INTEL_COREI7;
+      *Subtype = X86::INTEL_COREI7_NOVALAKE;
+      break;
     default: // Unknown family 0x12 CPU.
       break;
     }
@@ -2392,6 +2402,7 @@ StringMap<bool> sys::getHostCPUFeatures() {
   int AVX10Ver = HasLeaf24 ? (EBX & 0xff) : 0;
   Features["avx10.1"] = HasAVX10 && AVX10Ver >= 1;
   Features["avx10.2"] = HasAVX10 && AVX10Ver >= 2;
+  Features["avx10.3"] = HasAVX10 && AVX10Ver >= 3;
 
   bool HasLeaf24Subleaf1 =
       HasLeaf24 && EAX >= 1 &&

@@ -403,6 +403,11 @@
 // AVX10_V1_AUX: "-target-feature" "+avx10v1aux"
 // NO-AVX10_V1_AUX: "-target-feature" "-avx10v1aux"
 
+// RUN: %clang --target=i386 -mavx10.3 %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=AVX10_3 %s
+// RUN: %clang --target=i386 -mno-avx10.3 %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10_3 %s
+// AVX10_3: "-target-feature" "+avx10.3"
+// NO-AVX10_3: "-target-feature" "-avx10.3"
+
 // RUN: %clang --target=i386 -mavx10v2aux %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=AVX10_V2_AUX %s
 // RUN: %clang --target=i386 -mno-avx10v2aux %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10_V2_AUX %s
 // AVX10_V2_AUX: "-target-feature" "+avx10v2aux"

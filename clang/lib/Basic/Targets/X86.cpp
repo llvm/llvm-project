@@ -249,6 +249,8 @@ bool X86TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
 
     if (Feature == "+mmx") {
       HasMMX = true;
+    } else if (Feature == "+soft-float") {
+      HasSoftFloat = true;
     } else if (Feature == "+aes") {
       HasAES = true;
     } else if (Feature == "+vaes") {
@@ -294,6 +296,8 @@ bool X86TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
       HasFullBFloat16 = true;
     } else if (Feature == "+avx10v1aux") {
       HasAVX10_V1_AUX = true;
+    } else if (Feature == "+avx10.3") {
+      HasAVX10_3 = true;
     } else if (Feature == "+avx10v2aux") {
       HasAVX10_V2_AUX = true;
     } else if (Feature == "+avx512cd") {
@@ -648,6 +652,7 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
   case CK_Pantherlake:
   case CK_Wildcatlake:
   case CK_Novalake:
+  case CK_Razorlake:
   case CK_Sierraforest:
   case CK_Grandridge:
   case CK_Graniterapids:
@@ -859,6 +864,8 @@ void X86TargetInfo::getTargetDefines(const LangOptions &Opts,
   }
   if (HasAVX10_V1_AUX)
     Builder.defineMacro("__AVX10_V1_AUX__");
+  if (HasAVX10_3)
+    Builder.defineMacro("__AVX10_3__");
   if (HasAVX10_V2_AUX)
     Builder.defineMacro("__AVX10_V2_AUX__");
   if (HasAVX512CD)
@@ -1115,6 +1122,7 @@ bool X86TargetInfo::isValidFeatureName(StringRef Name) const {
       .Case("avx10.1", true)
       .Case("avx10.2", true)
       .Case("avx10v1aux", true)
+      .Case("avx10.3", true)
       .Case("avx10v2aux", true)
       .Case("avx2", true)
       .Case("avx512f", true)
@@ -1240,6 +1248,7 @@ bool X86TargetInfo::hasFeature(StringRef Feature) const {
       .Case("avx10.1", HasAVX10_1)
       .Case("avx10.2", HasAVX10_2)
       .Case("avx10v1aux", HasAVX10_V1_AUX)
+      .Case("avx10.3", HasAVX10_3)
       .Case("avx10v2aux", HasAVX10_V2_AUX)
       .Case("avx2", SSELevel >= AVX2)
       .Case("avx512f", SSELevel >= AVX512F)
@@ -1665,6 +1674,7 @@ std::optional<unsigned> X86TargetInfo::getCPUCacheLineSize() const {
     case CK_Pantherlake:
     case CK_Wildcatlake:
     case CK_Novalake:
+    case CK_Razorlake:
     case CK_Sierraforest:
     case CK_Grandridge:
     case CK_Graniterapids:

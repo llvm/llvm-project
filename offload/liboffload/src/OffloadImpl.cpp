@@ -1067,8 +1067,8 @@ Error olSyncQueue_impl(ol_queue_handle_t Queue) {
   return Error::success();
 }
 
-Error olWaitEvents_impl(ol_queue_handle_t Queue, ol_event_handle_t *Events,
-                        size_t NumEvents) {
+Error olWaitEvents_impl(ol_queue_handle_t Queue,
+                        const ol_event_handle_t *Events, size_t NumEvents) {
   auto *Device = Queue->Device->Device;
 
   for (size_t I = 0; I < NumEvents; I++) {

@@ -11,16 +11,16 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/raw_ostream.h"
 #include <cstdint>
 #include <cstdio>
 #include <memory>
 
 using namespace llvm;
 
-extern cl::opt<bool> Verbose;
+extern bool Verbose;
 
 typedef enum cudaError_enum {
   CUDA_SUCCESS = 0,

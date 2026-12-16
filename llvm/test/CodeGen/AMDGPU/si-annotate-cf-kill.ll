@@ -44,6 +44,7 @@ define amdgpu_ps float @uniform_kill(float %a, i32 %b, float %c) {
 ; SI-NEXT:    exp null, off, off, off, off done vm
 ; SI-NEXT:    s_endpgm
 ; SI-NEXT:  .LBB0_7:
+; SI-NEXT:    ; return to shader part epilog
 ;
 ; FLAT-LABEL: uniform_kill:
 ; FLAT:       ; %bb.0: ; %entry
@@ -86,6 +87,7 @@ define amdgpu_ps float @uniform_kill(float %a, i32 %b, float %c) {
 ; FLAT-NEXT:    exp null, off, off, off, off done vm
 ; FLAT-NEXT:    s_endpgm
 ; FLAT-NEXT:  .LBB0_7:
+; FLAT-NEXT:    ; return to shader part epilog
 entry:
   %.1 = fptosi float %a to i32
   %.2 = or i32 %b, %.1
