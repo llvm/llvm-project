@@ -799,9 +799,9 @@ KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS_,
   KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
   KnownFPClass KnownRHS = applyInputDenormalMode(KnownRHS_, Mode);
 
-  if (!KnownLHS.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownLHS.isKnownNever(fcZero))
     KnownLHS |= fcZero;
-  if (!KnownRHS.isKnownNever(fcZero) && MayBeNSZ)
+  if (MayBeNSZ && !KnownRHS.isKnownNever(fcZero))
     KnownRHS |= fcZero;
 
   KnownFPClass Known;
@@ -869,7 +869,7 @@ KnownFPClass KnownFPClass::neg_square(const KnownFPClass &Src,
   // Zero results are -0.0 unless a denormal is flushed to +0.0, or nsz flips
   // the sign of either zero operand.
   if (!Mode.inputsMayBePositiveZero() && !Mode.outputsMayBePositiveZero() &&
-      (Src.isKnownNeverLogicalZero(Mode) || !MayBeNSZ))
+      (!MayBeNSZ || Src.isKnownNeverLogicalZero(Mode)))
     Known.knownNot(fcPosZero);
 
   Known.propagateNonNaN(Src);
@@ -923,7 +923,7 @@ KnownFPClass KnownFPClass::square(const KnownFPClass &KnownSrc_,
   Known.knownNot(fcNegSubnormal | fcNegNormal | fcNegInf);
 
   // nsz may flip the sign of either zero operand, producing -0.0.
-  if (KnownSrc.isKnownNever(fcZero) || !MayBeNSZ)
+  if (!MayBeNSZ || KnownSrc.isKnownNever(fcZero))
     Known.knownNot(fcNegZero);
 
   return applyOutputDenormalMode(Known, Mode);
