@@ -62,8 +62,6 @@ class StructuralHashImpl {
   /// Assign a unique ID to each Value in the order they are first seen.
   DenseMap<const Value *, int> ValueToId;
 
-
-
   stable_hash hashType(Type *ValueType) {
     auto &TypeCache = getTypeCache();
     auto [It, WasInserted] = TypeCache.try_emplace(ValueType);
