@@ -2020,11 +2020,14 @@ Expected<bool> FunctionImporter::importFunctions(
   // MoveSymbolGUID. If it does, delete them here (but leave the declaration).
   // The function will be imported elsewhere, as extenal linkage, and the
   // destination doesn't yet have its definition.
-  DenseSet<GlobalValue::GUID> MoveSymbolGUIDSet;
-  MoveSymbolGUIDSet.insert_range(MoveSymbolGUID);
-  for (auto &F : DestModule)
-    if (!F.isDeclaration() && MoveSymbolGUIDSet.contains(F.getGUIDOrFallback()))
-      F.deleteBody();
+  if (!MoveSymbolGUID.empty()) {
+    DenseSet<GlobalValue::GUID> MoveSymbolGUIDSet;
+    MoveSymbolGUIDSet.insert_range(MoveSymbolGUID);
+    for (auto &F : DestModule)
+      if (!F.isDeclaration() &&
+          MoveSymbolGUIDSet.contains(F.getGUIDOrFallback()))
+        F.deleteBody();
+  }
 
   IRMover Mover(DestModule);
 
@@ -2037,6 +2040,19 @@ Expected<bool> FunctionImporter::importFunctions(
   for (StringRef ModName : ImportList.getSourceModules())
     SourceModules.emplace_back(Index.getModuleHash(ModName), ModName);
   llvm::sort(SourceModules);
+
+  // Group imports by source module once so the inner loops avoid hashing
+  // ModName on every global value in every imported module.
+  DenseMap<StringRef,
+           SmallDenseMap<GlobalValue::GUID, GlobalValueSummary::ImportKind, 8>>
+      ImportsByModule;
+  ImportsByModule.reserve(SourceModules.size());
+  for (const auto &[SrcMod, GUID, ImportKind] : ImportList) {
+    auto &ModImports = ImportsByModule[SrcMod];
+    auto [It, Inserted] = ModImports.try_emplace(GUID, ImportKind);
+    if (!Inserted && ImportKind == GlobalValueSummary::Definition)
+      It->second = GlobalValueSummary::Definition;
+  }
 
   // Do the actual import of functions now, one Module at a time
   for (const auto &[ModHash, ModName] : SourceModules) {
@@ -2054,6 +2070,15 @@ Expected<bool> FunctionImporter::importFunctions(
     if (Error Err = SrcModule->materializeMetadata())
       return std::move(Err);
 
+    const auto &ModImports = ImportsByModule[ModName];
+    auto getImportType = [&](GlobalValue::GUID GUID)
+        -> std::optional<GlobalValueSummary::ImportKind> {
+      auto It = ModImports.find(GUID);
+      if (It == ModImports.end())
+        return std::nullopt;
+      return It->second;
+    };
+
     // Find the globals to import
     SetVector<GlobalValue *> GlobalsToImport;
     // Functions (or aliases of functions) to import as declarations, along
@@ -2062,10 +2087,10 @@ Expected<bool> FunctionImporter::importFunctions(
     {
       llvm::TimeTraceScope functionsScope("Functions");
       for (Function &F : *SrcModule) {
-        if (!F.hasName())
+        if (F.isDeclaration() || !F.hasName())
           continue;
         auto GUID = F.getGUIDOrFallback();
-        auto MaybeImportType = ImportList.getImportType(ModName, GUID);
+        auto MaybeImportType = getImportType(GUID);
         bool ImportDefinition =
             MaybeImportType == GlobalValueSummary::Definition;
 
@@ -2106,10 +2131,10 @@ Expected<bool> FunctionImporter::importFunctions(
     {
       llvm::TimeTraceScope globalsScope("Globals");
       for (GlobalVariable &GV : SrcModule->globals()) {
-        if (!GV.hasName())
+        if ((GV.isDeclaration() && !GV.isMaterializable()) || !GV.hasName())
           continue;
         auto GUID = GV.getGUIDOrFallback();
-        auto MaybeImportType = ImportList.getImportType(ModName, GUID);
+        auto MaybeImportType = getImportType(GUID);
         bool ImportDefinition =
             MaybeImportType == GlobalValueSummary::Definition;
 
@@ -2133,7 +2158,7 @@ Expected<bool> FunctionImporter::importFunctions(
         if (!GA.hasName() || isa<GlobalIFunc>(GA.getAliaseeObject()))
           continue;
         auto GUID = GA.getGUIDOrFallback();
-        auto MaybeImportType = ImportList.getImportType(ModName, GUID);
+        auto MaybeImportType = getImportType(GUID);
         bool ImportDefinition =
             MaybeImportType == GlobalValueSummary::Definition;
 

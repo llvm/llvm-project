@@ -192,8 +192,22 @@ void ModuleSymbolTable::CollectAsmSymbols(
   }
 }
 
+static bool mayContainSymverDirective(StringRef Asm) {
+  return Asm.contains_insensitive("symver") ||
+         Asm.contains_insensitive(".macro") ||
+         Asm.contains_insensitive(".include") ||
+         Asm.contains_insensitive(".irp");
+}
+
 void ModuleSymbolTable::CollectAsmSymvers(
     const Module &M, function_ref<void(StringRef, StringRef)> AsmSymver) {
+  if (!M.hasModuleInlineAsm())
+    return;
+  if (llvm::none_of(M.getModuleInlineAsm(),
+                    [](const Module::GlobalAsmFragment &Frag) {
+                      return mayContainSymverDirective(Frag.Asm);
+                    }))
+    return;
   initializeRecordStreamer(M, [&](RecordStreamer &Streamer) {
     for (auto &KV : Streamer.symverAliases())
       for (auto &Alias : KV.second)

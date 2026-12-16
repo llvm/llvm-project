@@ -2528,6 +2528,10 @@ static bool upgradeIntrinsicFunction1(Function *F, Function *&NewFn,
 bool llvm::UpgradeIntrinsicFunction(Function *F, Function *&NewFn,
                                     bool CanUpgradeDebugIntrinsicsToRecords) {
   NewFn = nullptr;
+  // Intrinsics are always declarations; skip definitions (including
+  // unmaterialized lazy definitions) to avoid fetching their names.
+  if (!F->isDeclaration())
+    return false;
   bool Upgraded =
       upgradeIntrinsicFunction1(F, NewFn, CanUpgradeDebugIntrinsicsToRecords);
 
@@ -7733,47 +7737,81 @@ struct AMDGPUUnsafeFPAtomicsUpgradeVisitor
 };
 } // namespace
 
-void llvm::UpgradeFunctionAttributes(Function &F) {
+void llvm::UpgradeFunctionAttributes(Function &F,
+                                     DenseSet<AttributeSet> *CleanFnAttrSets) {
   // If a function definition doesn't have the strictfp attribute,
   // convert any callsite strictfp attributes to nobuiltin.
-  if (!F.isDeclaration() && !F.hasFnAttribute(Attribute::StrictFP)) {
+  if (!F.empty() && !F.hasFnAttribute(Attribute::StrictFP)) {
     StrictFPUpgradeVisitor SFPV;
     SFPV.visit(F);
   }
 
-  // Remove all incompatibile attributes from function.
-  F.removeRetAttrs(AttributeFuncs::typeIncompatible(
-      F.getReturnType(), F.getAttributes().getRetAttrs()));
-  for (auto &Arg : F.args())
-    Arg.removeAttrs(
-        AttributeFuncs::typeIncompatible(Arg.getType(), Arg.getAttributes()));
+  AttributeList AL = F.getAttributes();
+  if (AL.isEmpty())
+    return;
+
+  // Remove all incompatible attributes from function.
+  if (AttributeSet RetAttrs = AL.getRetAttrs(); RetAttrs.hasAttributes())
+    F.removeRetAttrs(
+        AttributeFuncs::typeIncompatible(F.getReturnType(), RetAttrs));
+
+  unsigned NumAttrSets = AL.getNumAttrSets();
+  if (NumAttrSets > AttributeList::FirstArgIndex) {
+    unsigned NumArgsToCheck = std::min<unsigned>(
+        F.arg_size(), NumAttrSets - AttributeList::FirstArgIndex);
+    for (unsigned I = 0; I < NumArgsToCheck; ++I) {
+      AttributeSet ArgAttrs = AL.getParamAttrs(I);
+      if (ArgAttrs.hasAttributes()) {
+        Argument *Arg = F.getArg(I);
+        Arg->removeAttrs(
+            AttributeFuncs::typeIncompatible(Arg->getType(), ArgAttrs));
+      }
+    }
+  }
+
+  AttributeSet FnAttrs = AL.getFnAttrs();
+  if (!FnAttrs.hasAttributes())
+    return;
+
+  if (F.empty() && CleanFnAttrSets && CleanFnAttrSets->contains(FnAttrs))
+    return;
 
   bool AddingAttrs = false, RemovingAttrs = false;
-  AttrBuilder AttrsToAdd(F.getContext());
-  AttributeMask AttrsToRemove;
+  std::optional<AttrBuilder> AttrsToAdd;
+  std::optional<AttributeMask> AttrsToRemove;
+  auto getAttrsToAdd = [&]() -> AttrBuilder & {
+    if (!AttrsToAdd)
+      AttrsToAdd.emplace(F.getContext());
+    return *AttrsToAdd;
+  };
+  auto getAttrsToRemove = [&]() -> AttributeMask & {
+    if (!AttrsToRemove)
+      AttrsToRemove.emplace();
+    return *AttrsToRemove;
+  };
 
   // Older versions of LLVM treated an "implicit-section-name" attribute
   // similarly to directly setting the section on a Function.
-  if (Attribute A = F.getFnAttribute("implicit-section-name");
+  if (Attribute A = FnAttrs.getAttribute("implicit-section-name");
       A.isValid() && A.isStringAttribute()) {
     F.setSection(A.getValueAsString());
-    AttrsToRemove.addAttribute("implicit-section-name");
+    getAttrsToRemove().addAttribute("implicit-section-name");
     RemovingAttrs = true;
   }
 
-  if (Attribute A = F.getFnAttribute("nooutline");
+  if (Attribute A = FnAttrs.getAttribute("nooutline");
       A.isValid() && A.isStringAttribute()) {
-    AttrsToRemove.addAttribute("nooutline");
-    AttrsToAdd.addAttribute(Attribute::NoOutline);
+    getAttrsToRemove().addAttribute("nooutline");
+    getAttrsToAdd().addAttribute(Attribute::NoOutline);
     AddingAttrs = RemovingAttrs = true;
   }
 
-  if (Attribute A = F.getFnAttribute("uniform-work-group-size");
+  if (Attribute A = FnAttrs.getAttribute("uniform-work-group-size");
       A.isValid() && A.isStringAttribute() && !A.getValueAsString().empty()) {
-    AttrsToRemove.addAttribute("uniform-work-group-size");
+    getAttrsToRemove().addAttribute("uniform-work-group-size");
     RemovingAttrs = true;
     if (A.getValueAsString() == "true") {
-      AttrsToAdd.addAttribute("uniform-work-group-size");
+      getAttrsToAdd().addAttribute("uniform-work-group-size");
       AddingAttrs = true;
     }
   }
@@ -7782,7 +7820,7 @@ void llvm::UpgradeFunctionAttributes(Function &F) {
     // For some reason this is called twice, and the first time is before any
     // instructions are loaded into the body.
 
-    if (Attribute A = F.getFnAttribute("amdgpu-unsafe-fp-atomics");
+    if (Attribute A = FnAttrs.getAttribute("amdgpu-unsafe-fp-atomics");
         A.isValid()) {
 
       if (A.getValueAsBool()) {
@@ -7792,7 +7830,7 @@ void llvm::UpgradeFunctionAttributes(Function &F) {
 
       // We will leave behind dead attribute uses on external declarations, but
       // clang never added these to declarations anyway.
-      AttrsToRemove.addAttribute("amdgpu-unsafe-fp-atomics");
+      getAttrsToRemove().addAttribute("amdgpu-unsafe-fp-atomics");
       RemovingAttrs = true;
     }
   }
@@ -7802,36 +7840,40 @@ void llvm::UpgradeFunctionAttributes(Function &F) {
 
   bool HandleDenormalMode = false;
 
-  if (Attribute Attr = F.getFnAttribute("denormal-fp-math"); Attr.isValid()) {
+  if (Attribute Attr = FnAttrs.getAttribute("denormal-fp-math");
+      Attr.isValid()) {
     DenormalMode ParsedMode = parseDenormalFPAttribute(Attr.getValueAsString());
     if (ParsedMode.isValid()) {
       DenormalFPMath = ParsedMode;
-      AttrsToRemove.addAttribute("denormal-fp-math");
+      getAttrsToRemove().addAttribute("denormal-fp-math");
       AddingAttrs = RemovingAttrs = true;
       HandleDenormalMode = true;
     }
   }
 
-  if (Attribute Attr = F.getFnAttribute("denormal-fp-math-f32");
+  if (Attribute Attr = FnAttrs.getAttribute("denormal-fp-math-f32");
       Attr.isValid()) {
     DenormalMode ParsedMode = parseDenormalFPAttribute(Attr.getValueAsString());
     if (ParsedMode.isValid()) {
       DenormalFPMathF32 = ParsedMode;
-      AttrsToRemove.addAttribute("denormal-fp-math-f32");
+      getAttrsToRemove().addAttribute("denormal-fp-math-f32");
       AddingAttrs = RemovingAttrs = true;
       HandleDenormalMode = true;
     }
   }
 
   if (HandleDenormalMode)
-    AttrsToAdd.addDenormalFPEnvAttr(
+    getAttrsToAdd().addDenormalFPEnvAttr(
         DenormalFPEnv(DenormalFPMath, DenormalFPMathF32));
 
   if (RemovingAttrs)
-    F.removeFnAttrs(AttrsToRemove);
+    F.removeFnAttrs(*AttrsToRemove);
 
   if (AddingAttrs)
-    F.addFnAttrs(AttrsToAdd);
+    F.addFnAttrs(*AttrsToAdd);
+
+  if (F.empty() && !RemovingAttrs && !AddingAttrs && CleanFnAttrSets)
+    CleanFnAttrSets->insert(FnAttrs);
 }
 
 // Check if the function attribute is not present and set it.

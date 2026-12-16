@@ -4102,6 +4102,7 @@ Error BitcodeReader::globalCleanup() {
 
   // Look for intrinsic functions which need to be upgraded at some point
   // and functions that need to have their function attributes upgraded.
+  DenseSet<AttributeSet> CleanFnAttrSets;
   for (Function &F : *TheModule) {
     MDLoader->upgradeDebugIntrinsics(F);
     Function *NewFn;
@@ -4110,7 +4111,7 @@ Error BitcodeReader::globalCleanup() {
                                  !SkipDebugIntrinsicUpgrade))
       UpgradedIntrinsics[&F] = NewFn;
     // Look for functions that rely on old function attribute behavior.
-    UpgradeFunctionAttributes(F);
+    UpgradeFunctionAttributes(F, &CleanFnAttrSets);
   }
 
   // Look for global variables which need to be renamed.
