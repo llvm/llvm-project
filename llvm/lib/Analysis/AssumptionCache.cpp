@@ -68,8 +68,8 @@ bool AssumptionCache::assumeBundlesFor(
 
 bool AssumptionCache::validAssumeBundlesOfKind(
     BundleAttr Bundle, const Value *V,
-    function_ref<bool(OperandBundleUse)> Func,
-    const Instruction *CtxI, const DominatorTree *DT) {
+    function_ref<bool(OperandBundleUse)> Func, const Instruction *CtxI,
+    const DominatorTree *DT) {
   assert(
       isSingleValueBundleAttr(Bundle) &&
       "Cannot use validAssumeBundlesOfKind with a non-single-value attribute");

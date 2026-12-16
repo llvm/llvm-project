@@ -35,6 +35,7 @@ class Function;
 class raw_ostream;
 class TargetTransformInfo;
 class Value;
+class DominatorTree;
 
 /// A cache of \@llvm.assume calls within a function.
 ///
