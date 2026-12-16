@@ -51,8 +51,10 @@
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -2203,14 +2205,6 @@ void PathSensitiveBugReport::addVisitor(
   if (!visitor)
     return;
 
-  llvm::FoldingSetNodeID ID;
-  visitor->Profile(ID);
-
-  llvm::FoldingSetInsertToken InsertToken;
-  if (CallbacksSet.lookup(ID, InsertToken)) {
-    return;
-  }
-
   Callbacks.push_back(std::move(visitor));
 }
 
@@ -2918,18 +2912,30 @@ generateVisitorsDiagnostics(PathSensitiveBugReport *R,
       std::make_unique<VisitorsDiagnosticsTy>();
   PathSensitiveBugReport::VisitorList visitors;
 
+  // Visitors that are equivalent (by their Profile()) and start tracking at the
+  // same node, do the exact same work, so run only one of them.
+  llvm::BumpPtrAllocator ProfileAllocator;
+  llvm::SmallSet<std::pair<llvm::FoldingSetNodeIDRef, const ExplodedNode *>, 32>
+      VisitorProfiles;
+
   // Run visitors on all nodes starting from the node *before* the last one.
   // The last node is reserved for notes generated with @c getEndPath.
   const ExplodedNode *NextNode = ErrorNode->getFirstPred();
+  // The visitors added by the checkers start at the error node, the others
+  // start at the node being visited when they get added.
+  const ExplodedNode *StartNode = ErrorNode;
   while (NextNode) {
 
-    // At each iteration, move all visitors from report to visitor list. This is
-    // important, because the Profile() functions of the visitors make sure that
-    // a visitor isn't added multiple times for the same node, but it's fine
-    // to add the a visitor with Profile() for different nodes (e.g. tracking
-    // a region at different points of the symbolic execution).
-    for (std::unique_ptr<BugReporterVisitor> &Visitor : R->visitors())
-      visitors.push_back(std::move(Visitor));
+    // At each iteration, move all visitors from report to visitor list, unless
+    // an equivalent visitor has already started at the same node.
+    for (std::unique_ptr<BugReporterVisitor> &Visitor : R->visitors()) {
+      llvm::FoldingSetNodeID ID;
+      Visitor->Profile(ID);
+      if (VisitorProfiles.insert({ID.Intern(ProfileAllocator), StartNode})
+              .second) {
+        visitors.push_back(std::move(Visitor));
+      }
+    }
 
     R->clearVisitors();
 
@@ -2960,6 +2966,7 @@ generateVisitorsDiagnostics(PathSensitiveBugReport *R,
     if (!R->isValid())
       break;
 
+    StartNode = NextNode;
     NextNode = Pred;
   }
 

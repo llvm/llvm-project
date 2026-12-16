@@ -24,8 +24,6 @@ add_flang_library(FIRDialect
   FIROperationMoveOpInterfaceIncGen
   FIROpsIncGen
   FIRSafeTempArrayCopyAttrInterfaceIncGen
-  CUFAttrsIncGen
-  intrinsics_gen
 
   LINK_LIBS
   CUFAttrs
@@ -35,9 +33,6 @@ add_flang_library(FIRDialect
   AsmParser
   AsmPrinter
   Remarks
-
-  MLIR_DEPS
-  MLIRIR
 
   MLIR_LIBS
   MLIRArithDialect

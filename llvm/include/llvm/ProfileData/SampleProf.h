@@ -155,6 +155,7 @@ enum SecType {
   SecCSNameTable = 6,
   // Function offset table used by the composite profile representation.
   SecCompositeFuncOffsetTable = 7,
+  SecDataAccessProfile = 8,
   // marker for the first type of profile.
   SecFuncProfileFirst = 32,
   SecLBRProfile = SecFuncProfileFirst,
@@ -180,6 +181,8 @@ static inline std::string getSecName(SecType Type) {
     return "CSNameTableSection";
   case SecCompositeFuncOffsetTable:
     return "CompositeFuncOffsetTableSection";
+  case SecDataAccessProfile:
+    return "DataAccessProfileSection";
   case SecLBRProfile:
     return "LBRProfileSection";
   case SecCompositeProfile:
@@ -1452,15 +1455,6 @@ public:
 
     /// Frame must have an inlined-at location in its caller.
     LLVM_ABI explicit InlineCallSite(const DILocation &Frame);
-
-    const FunctionSamples *
-    findNestedSamples(const FunctionSamples &Caller LLVM_LIFETIME_BOUND,
-                      SampleProfileReaderItaniumRemapper *Remapper,
-                      const HashKeyMap<DenseMap, FunctionId, FunctionId>
-                          *FuncNameToProfNameMap) const {
-      return Caller.findFunctionSamplesAt(Location, CalleeName, Remapper,
-                                          FuncNameToProfNameMap);
-    }
   };
 
   /// Collect inline frames, innermost first, excluding the enclosing function.

@@ -1445,6 +1445,23 @@ bool AArch64InstrInfo::isAsCheapAsAMove(const MachineInstr &MI) const {
   case TargetOpcode::COPY:
     return isCheapCopy(MI, RI);
 
+  case AArch64::ADDSWri:
+  case AArch64::ADDSXri:
+  case AArch64::ADDSWrr:
+  case AArch64::ADDSXrr:
+  case AArch64::SUBSWri:
+  case AArch64::SUBSXri:
+  case AArch64::SUBSWrr:
+  case AArch64::SUBSXrr:
+    return MI.registerDefIsDead(AArch64::NZCV, /*TRI=*/nullptr);
+
+  case AArch64::ADDSWrs:
+  case AArch64::ADDSXrs:
+  case AArch64::SUBSWrs:
+  case AArch64::SUBSXrs:
+    if (!MI.registerDefIsDead(AArch64::NZCV, /*TRI=*/nullptr))
+      return false;
+    [[fallthrough]];
   case AArch64::ADDWrs:
   case AArch64::ADDXrs:
   case AArch64::SUBWrs:
@@ -1458,6 +1475,24 @@ bool AArch64InstrInfo::isAsCheapAsAMove(const MachineInstr &MI) const {
     return isCheapImmediate(MI, 32);
   case AArch64::MOVi64imm:
     return isCheapImmediate(MI, 64);
+  }
+}
+
+bool AArch64InstrInfo::canOccurInTerminatorSequence(
+    const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  case AArch64::MSRpstatesvcrImm1:
+  case AArch64::MSRpstatePseudo: {
+    // `smstop sm` occurs as part of the terminator sequence in locally
+    // streaming functions.
+    const MachineFunction &MF = *MI.getParent()->getParent();
+    SMEAttrs FuncAttrs = MF.getInfo<AArch64FunctionInfo>()->getSMEFnAttrs();
+    return FuncAttrs.hasStreamingBody() &&
+           MI.getOperand(0).getImm() == AArch64SVCR::SVCRSM &&
+           MI.getOperand(1).getImm() == 0;
+  }
+  default:
+    return false;
   }
 }
 
@@ -10741,7 +10776,6 @@ adjustSPAddSubImm(const MachineInstr &MI, int64_t Delta) {
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 AArch64InstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
   unsigned SequenceSize = 0;
@@ -10889,7 +10923,9 @@ AArch64InstrInfo::getOutliningCandidateInfo(
 
   // Returns true if an instructions is safe to fix up, false otherwise.
   auto IsSafeToFixup = [this, &TRI](MachineInstr &MI) {
-    if (MI.isCall())
+    // Debug instructions are not copied into the outlined function, so a
+    // debug use of SP never needs fixing up.
+    if (MI.isCall() || MI.isDebugInstr())
       return true;
 
     if (!MI.modifiesRegister(AArch64::SP, &TRI) &&
@@ -11369,10 +11405,9 @@ AArch64InstrInfo::getOutlinableRanges(MachineBasicBlock &MBB,
   return Ranges;
 }
 
-outliner::InstrType
-AArch64InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                       MachineBasicBlock::iterator &MIT,
-                                       unsigned Flags) const {
+outliner::InstrType AArch64InstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
 
   // Don't outline anything used for return address signing. The outlined
@@ -11480,7 +11515,7 @@ AArch64InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
 
     // We have a function we have information about. Check it if it's something
     // can safely outline.
-    MachineFunction *CalleeMF = MMI.getMachineFunction(*Callee);
+    MachineFunction *CalleeMF = GetMF(*Callee);
 
     // We don't know what's going on with the callee at all. Don't touch it.
     if (!CalleeMF)

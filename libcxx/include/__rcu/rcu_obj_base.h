@@ -27,7 +27,7 @@ _LIBCPP_PUSH_MACROS
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
-#if _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#if _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_RCU
 
 template <class _Tp, class _Dp = default_delete<_Tp>>
 class _LIBCPP_AVAILABILITY_RCU rcu_obj_base : private __rcu_node {
@@ -60,7 +60,7 @@ private:
   _LIBCPP_NO_UNIQUE_ADDRESS _Dp __deleter_ = _Dp();
 };
 
-#endif // _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#endif // _LIBCPP_STD_VER >= 26 && _LIBCPP_HAS_RCU
 
 _LIBCPP_END_NAMESPACE_STD
 
