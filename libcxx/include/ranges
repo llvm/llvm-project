@@ -148,11 +148,11 @@ namespace std::ranges {
   }
 
   // [range.utility.conv], range conversions
-  template<class C, input_range R, class... Args> requires (!view<C>)
+  template<class C, input_range R, class... Args>
     constexpr C to(R&& r, Args&&... args);     // Since C++23
   template<template<class...> class C, input_range R, class... Args>
     constexpr auto to(R&& r, Args&&... args);  // Since C++23
-  template<class C, class... Args> requires (!view<C>)
+  template<class C, class... Args>
     constexpr auto to(Args&&... args);         // Since C++23
   template<template<class...> class C, class... Args>
     constexpr auto to(Args&&... args);         // Since C++23

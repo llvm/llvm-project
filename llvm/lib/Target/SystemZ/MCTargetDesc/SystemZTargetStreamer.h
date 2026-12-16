@@ -78,8 +78,6 @@ public:
     uint64_t PersonalityADADisp = 0; // ADA displacement for personality func.
     uint64_t GCCEHADADisp = 0;       // ADA displacement for GCCEH symbol.
     unsigned SizeOfFnParams = 0;
-    uint32_t FrameAndFPROffset;
-    uint32_t FrameAndVROffset;
     uint16_t SavedGPRMask = 0;
     uint16_t SavedFPRMask = 0;
     uint8_t SavedVRMask = 0;

@@ -40,12 +40,12 @@ llvm.func @scan_cross_use(%a : !llvm.ptr, %b : !llvm.ptr, %x : !llvm.ptr) {
 // CHECK: omp.after.scan.bb{{[0-9]*}}:
 // CHECK-NEXT: %[[IDX1:.+]] = sext i32 %{{.+}} to i64
 // CHECK-NEXT: %[[R1:.+]] = load i32, ptr
-// CHECK-NEXT: %[[Q1:.+]] = getelementptr i32, ptr %{{.+}}, i64 %[[IDX1]]
+// CHECK-NEXT: %[[Q1:.+]] = getelementptr [4 x i8], ptr %{{.+}}, i64 %[[IDX1]]
 // CHECK-NEXT: store i32 %[[R1]], ptr %[[Q1]]
 // CHECK: omp.after.scan.bb{{[0-9]*}}:
 // CHECK-NEXT: %[[IDX2:.+]] = sext i32 %{{.+}} to i64
 // CHECK-NEXT: %[[R2:.+]] = load i32, ptr
-// CHECK-NEXT: %[[Q2:.+]] = getelementptr i32, ptr %{{.+}}, i64 %[[IDX2]]
+// CHECK-NEXT: %[[Q2:.+]] = getelementptr [4 x i8], ptr %{{.+}}, i64 %[[IDX2]]
 // CHECK-NEXT: store i32 %[[R2]], ptr %[[Q2]]
 
 // -----
