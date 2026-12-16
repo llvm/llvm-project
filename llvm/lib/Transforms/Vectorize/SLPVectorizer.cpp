@@ -21634,8 +21634,7 @@ BoUpSLP::calculateTreeCostAndTrimNonProfitable(ArrayRef<Value *> VectorizedVals,
       continue;
     NewCost += It->second;
     LLVM_DEBUG(dbgs() << "SLP: Adding cost " << It->second << " for bundle "
-                      << shortBundleName(TE->Scalars, TE->Idx)
-                      << ".\n"
+                      << shortBundleName(TE->Scalars, TE->Idx) << ".\n"
                       << "SLP: Current total cost = " << NewCost << "\n");
   }
   // The trimming is reverted if the restored tree is not more expensive. The
