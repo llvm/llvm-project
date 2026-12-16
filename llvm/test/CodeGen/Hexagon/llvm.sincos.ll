@@ -496,40 +496,39 @@ define { <2 x float>, <2 x float> } @test_sincos_v2f32(<2 x float> %a) #0 {
 ; BASE-LABEL: test_sincos_v2f32:
 ; BASE:       // %bb.0:
 ; BASE-NEXT:    {
-; BASE-NEXT:     r17:16 = combine(r3,r2)
+; BASE-NEXT:     r17:16 = combine(r0,r2)
+; BASE-NEXT:     r0 = r2
 ; BASE-NEXT:     memd(r29+#-16) = r17:16
 ; BASE-NEXT:     allocframe(#24)
 ; BASE-NEXT:    } // 8-byte Folded Spill
 ; BASE-NEXT:    {
-; BASE-NEXT:     r18 = r0
-; BASE-NEXT:     r0 = r16
+; BASE-NEXT:     call sinf
+; BASE-NEXT:     r18 = r3
 ; BASE-NEXT:     memd(r29+#8) = r19:18
 ; BASE-NEXT:     memd(r29+#0) = r21:20
 ; BASE-NEXT:    } // 8-byte Folded Spill
 ; BASE-NEXT:    {
 ; BASE-NEXT:     call sinf
-; BASE-NEXT:    }
-; BASE-NEXT:    {
-; BASE-NEXT:     call sinf
-; BASE-NEXT:     r20 = r0
-; BASE-NEXT:     r0 = r17
+; BASE-NEXT:     r19 = r0
+; BASE-NEXT:     r0 = r18
 ; BASE-NEXT:    }
 ; BASE-NEXT:    {
 ; BASE-NEXT:     call cosf
-; BASE-NEXT:     r21 = r0
+; BASE-NEXT:     r20 = r0
 ; BASE-NEXT:     r0 = r16
 ; BASE-NEXT:    }
 ; BASE-NEXT:    {
 ; BASE-NEXT:     call cosf
 ; BASE-NEXT:     r16 = r0
-; BASE-NEXT:     r0 = r17
+; BASE-NEXT:     r0 = r18
 ; BASE-NEXT:    }
 ; BASE-NEXT:    {
-; BASE-NEXT:     r17 = r0
+; BASE-NEXT:     r1:0 = combine(r0,r16)
+; BASE-NEXT:     r3:2 = combine(r20,r19)
 ; BASE-NEXT:    }
 ; BASE-NEXT:    {
-; BASE-NEXT:     memd(r18+#8) = r17:16
-; BASE-NEXT:     memd(r18+#0) = r21:20
+; BASE-NEXT:     memd(r17+#8) = r1:0
+; BASE-NEXT:     memd(r17+#0) = r3:2
 ; BASE-NEXT:    }
 ; BASE-NEXT:    {
 ; BASE-NEXT:     r17:16 = memd(r29+#16)
@@ -543,83 +542,62 @@ define { <2 x float>, <2 x float> } @test_sincos_v2f32(<2 x float> %a) #0 {
 ; GNU-LABEL: test_sincos_v2f32:
 ; GNU:       // %bb.0:
 ; GNU-NEXT:    {
-; GNU-NEXT:     r17:16 = combine(r3,r2)
+; GNU-NEXT:     r17:16 = combine(r0,r2)
+; GNU-NEXT:     r1 = add(r0,#4)
 ; GNU-NEXT:     memd(r29+#-16) = r17:16
-; GNU-NEXT:     allocframe(#32)
-; GNU-NEXT:    } // 8-byte Folded Spill
-; GNU-NEXT:    {
-; GNU-NEXT:     r0 = r16
-; GNU-NEXT:     r1 = add(r29,#0)
-; GNU-NEXT:     r18 = r0
-; GNU-NEXT:     memd(r29+#16) = r19:18
+; GNU-NEXT:     allocframe(#8)
 ; GNU-NEXT:    } // 8-byte Folded Spill
 ; GNU-NEXT:    {
 ; GNU-NEXT:     call sincosf
-; GNU-NEXT:     r2 = add(r29,#4)
+; GNU-NEXT:     r2 = add(r0,#12)
+; GNU-NEXT:     r0 = r3
 ; GNU-NEXT:    }
 ; GNU-NEXT:    {
 ; GNU-NEXT:     call sincosf
-; GNU-NEXT:     r1 = add(r29,#8)
-; GNU-NEXT:     r2 = add(r29,#12)
-; GNU-NEXT:     r0 = r17
+; GNU-NEXT:     r2 = add(r17,#8)
+; GNU-NEXT:     r1:0 = combine(r17,r16)
 ; GNU-NEXT:    }
 ; GNU-NEXT:    {
-; GNU-NEXT:     r0 = memw(r29+#0)
-; GNU-NEXT:     r2 = memw(r29+#4)
-; GNU-NEXT:    }
-; GNU-NEXT:    {
-; GNU-NEXT:     r1 = memw(r29+#8)
-; GNU-NEXT:     r3 = memw(r29+#12)
-; GNU-NEXT:    }
-; GNU-NEXT:    {
-; GNU-NEXT:     memd(r18+#8) = r3:2
-; GNU-NEXT:     memd(r18+#0) = r1:0
-; GNU-NEXT:    }
-; GNU-NEXT:    {
-; GNU-NEXT:     r17:16 = memd(r29+#24)
-; GNU-NEXT:     r19:18 = memd(r29+#16)
+; GNU-NEXT:     r17:16 = memd(r29+#0)
+; GNU-NEXT:     dealloc_return
 ; GNU-NEXT:    } // 8-byte Folded Reload
-; GNU-NEXT:    {
-; GNU-NEXT:     r31:30 = dealloc_return(r30):raw
-; GNU-NEXT:    }
 ;
 ; MUSL-LABEL: test_sincos_v2f32:
 ; MUSL:       // %bb.0:
 ; MUSL-NEXT:    {
-; MUSL-NEXT:     r17:16 = combine(r3,r2)
+; MUSL-NEXT:     r17:16 = combine(r0,r2)
+; MUSL-NEXT:     r0 = r2
 ; MUSL-NEXT:     memd(r29+#-16) = r17:16
 ; MUSL-NEXT:     allocframe(#24)
 ; MUSL-NEXT:    } // 8-byte Folded Spill
 ; MUSL-NEXT:    {
-; MUSL-NEXT:     r18 = r0
-; MUSL-NEXT:     r0 = r16
+; MUSL-NEXT:     call sinf
+; MUSL-NEXT:     r18 = r3
 ; MUSL-NEXT:     memd(r29+#8) = r19:18
 ; MUSL-NEXT:     memd(r29+#0) = r21:20
 ; MUSL-NEXT:    } // 8-byte Folded Spill
 ; MUSL-NEXT:    {
 ; MUSL-NEXT:     call sinf
-; MUSL-NEXT:    }
-; MUSL-NEXT:    {
-; MUSL-NEXT:     call sinf
-; MUSL-NEXT:     r20 = r0
-; MUSL-NEXT:     r0 = r17
+; MUSL-NEXT:     r19 = r0
+; MUSL-NEXT:     r0 = r18
 ; MUSL-NEXT:    }
 ; MUSL-NEXT:    {
 ; MUSL-NEXT:     call cosf
-; MUSL-NEXT:     r21 = r0
+; MUSL-NEXT:     r20 = r0
 ; MUSL-NEXT:     r0 = r16
 ; MUSL-NEXT:    }
 ; MUSL-NEXT:    {
 ; MUSL-NEXT:     call cosf
 ; MUSL-NEXT:     r16 = r0
-; MUSL-NEXT:     r0 = r17
+; MUSL-NEXT:     r0 = r18
 ; MUSL-NEXT:    }
 ; MUSL-NEXT:    {
-; MUSL-NEXT:     r17 = r0
+; MUSL-NEXT:     r1:0 = combine(r0,r16)
+; MUSL-NEXT:     r3:2 = combine(r20,r19)
 ; MUSL-NEXT:    }
 ; MUSL-NEXT:    {
-; MUSL-NEXT:     memd(r18+#8) = r17:16
-; MUSL-NEXT:     memd(r18+#0) = r21:20
+; MUSL-NEXT:     memd(r17+#8) = r1:0
+; MUSL-NEXT:     memd(r17+#0) = r3:2
 ; MUSL-NEXT:    }
 ; MUSL-NEXT:    {
 ; MUSL-NEXT:     r17:16 = memd(r29+#16)
