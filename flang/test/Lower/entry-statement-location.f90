@@ -51,3 +51,21 @@ end module
 
 ! CHECK-LABEL: func.func @_QMtest_modPmodule_entry()
 ! CHECK: } loc("{{.*}}entry-statement-location.f90":45:9)
+
+! The runtime initialization of an intent(out) dummy at the start of an
+! alternate entry gets the ENTRY line as its source line.
+module init_mod
+  type t
+    integer :: n = 1
+  end type
+contains
+  subroutine init_sub(x)
+    class(t), intent(out) :: x
+    return
+  entry init_entry(x)
+  end subroutine
+end module
+
+! CHECK-LABEL: func.func @_QMinit_modPinit_entry(
+! CHECK: %[[LINE:.*]] = arith.constant 65 : i32
+! CHECK: fir.call @_FortranAInitialize(%{{.*}}, %{{.*}}, %[[LINE]])
