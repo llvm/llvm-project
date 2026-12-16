@@ -108,8 +108,8 @@ cast(InType x) {
                         x_abs < FLOAT_MIN_NORMAL_D)) {
         double x_scaled = x * 0x1.0p+26;
         float res_scaled = static_cast<float>(x_scaled);
-        constexpr uint32_t SCALED_MIN_NORMAL_F =
-            FPBits<float>(0x1.0p-100f).uintval();
+        // 0x1.0p-100f in float encoding (biased exponent 127 - 100 = 27).
+        constexpr uint32_t SCALED_MIN_NORMAL_F = 0x0d80'0000U;
         if (FPBits<float>(res_scaled).abs().uintval() >= SCALED_MIN_NORMAL_F)
           return res_scaled * 0x1.0p-26f;
       }

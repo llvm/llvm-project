@@ -36,7 +36,6 @@ libc_test(
 libc_test(
     name = "except_value_utils_test",
     srcs = ["except_value_utils_test.cpp"],
-    copts = ["-frounding-math"],
     deps = [
         "//libc/hdr:errno_macros",
         "//libc/hdr:fenv_macros",
@@ -48,7 +47,6 @@ libc_test(
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:attributes",
-        "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:types",
         "//libc/test/UnitTest:fp_test_helpers",
     ],

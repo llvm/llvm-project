@@ -22,7 +22,6 @@
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
-#include "src/__support/macros/optimization.h"
 #include "src/__support/macros/properties/types.h"
 #include "src/__support/sign.h"
 #include "test/UnitTest/FEnvSafeTest.h"
@@ -39,6 +38,13 @@ using LIBC_NAMESPACE::fputil::set_overflow;
 using LIBC_NAMESPACE::fputil::set_underflow;
 using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
 using LIBC_NAMESPACE::fputil::testing::RoundingMode;
+
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+// Standard IEEE 754 exceptions (excludes non-standard x86 FE_DENORM, which
+// fullbuild FE_ALL_EXCEPT includes).
+constexpr int IEEE_EXCEPT =
+    FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT;
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
 
 template <typename T>
 class LlvmLibcExceptValueUtilsTest
@@ -200,6 +206,43 @@ class LlvmLibcSmallUnderflowTest
   using Bits = FPBits<T>;
   using StorageType = typename Bits::StorageType;
 
+  // Non-inlined volatile wrappers prevent compilers from folding or reordering
+  // FP operations across ForceRoundingMode, clear_except, and test_except
+  // without requiring -frounding-math.
+  template <bool SetErrno, bool AfterRounding>
+  LIBC_NOINLINE static T eval_up(T x) {
+    volatile T vx = x;
+    volatile T out =
+        LIBC_NAMESPACE::fputil::round_small_up<SetErrno, AfterRounding>(vx);
+    return out;
+  }
+
+  template <bool SetErrno, bool AfterRounding>
+  LIBC_NOINLINE static T eval_down(T x) {
+    volatile T vx = x;
+    volatile T out =
+        LIBC_NAMESPACE::fputil::round_small_down<SetErrno, AfterRounding>(vx);
+    return out;
+  }
+
+  template <bool SetErrno, bool AfterRounding>
+  LIBC_NOINLINE static T eval_away(T x) {
+    volatile T vx = x;
+    volatile T out =
+        LIBC_NAMESPACE::fputil::round_small_away_from_zero<SetErrno,
+                                                           AfterRounding>(vx);
+    return out;
+  }
+
+  template <bool SetErrno, bool AfterRounding>
+  LIBC_NOINLINE static T eval_toward(T x) {
+    volatile T vx = x;
+    volatile T out =
+        LIBC_NAMESPACE::fputil::round_small_toward_zero<SetErrno,
+                                                        AfterRounding>(vx);
+    return out;
+  }
+
   template <bool SetErrno, bool AfterRounding> void check_round_small_combo() {
     const T zero = Bits::zero(Sign::POS).get_val();
     const T neg_zero = Bits::zero(Sign::NEG).get_val();
@@ -235,29 +278,24 @@ class LlvmLibcSmallUnderflowTest
       // Signed zeros must be exact with no exceptions or errno.
       const T zeros[2] = {zero, neg_zero};
       for (int i = 0; i < 2; ++i) {
-        T z = zeros[i];
-        LIBC_DO_NOT_OPTIMIZE(z);
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-        T out_up =
-            LIBC_NAMESPACE::fputil::round_small_up<SetErrno, AfterRounding>(z);
+        T out_up = eval_up<SetErrno, AfterRounding>(zeros[i]);
         EXPECT_FP_EQ(zeros[i], out_up);
 #ifndef LIBC_MATH_HAS_NO_EXCEPT
         if (math_errhandling & MATH_ERREXCEPT) {
-          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT), 0);
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), 0);
         }
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
         EXPECT_MATH_ERRNO(0);
 
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-        T out_tz =
-            LIBC_NAMESPACE::fputil::round_small_toward_zero<SetErrno,
-                                                            AfterRounding>(z);
+        T out_tz = eval_toward<SetErrno, AfterRounding>(zeros[i]);
         EXPECT_FP_EQ(zeros[i], out_tz);
 #ifndef LIBC_MATH_HAS_NO_EXCEPT
         if (math_errhandling & MATH_ERREXCEPT) {
-          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT), 0);
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), 0);
         }
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
         EXPECT_MATH_ERRNO(0);
@@ -271,7 +309,7 @@ class LlvmLibcSmallUnderflowTest
         if (math_errhandling & MATH_ERREXCEPT) {
           int expected_exc =
               expect_underflow ? (FE_UNDERFLOW | FE_INEXACT) : FE_INEXACT;
-          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT),
+          EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
                     expected_exc);
         }
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
@@ -280,16 +318,13 @@ class LlvmLibcSmallUnderflowTest
 
       // 1) Normal input > min_normal: FE_INEXACT only, never FE_UNDERFLOW.
       {
-        T x = two_min_norm;
-        LIBC_DO_NOT_OPTIMIZE(x);
         T exp_away = (mode == RoundingMode::Upward)
                          ? Bits(Bits(two_min_norm).uintval() + 1).get_val()
                          : two_min_norm;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
         verify(exp_away, /*expect_underflow=*/false,
-               LIBC_NAMESPACE::fputil::round_small_away_from_zero<
-                   SetErrno, AfterRounding>(x));
+               eval_away<SetErrno, AfterRounding>(two_min_norm));
 
         T exp_tz =
             (mode == RoundingMode::Downward || mode == RoundingMode::TowardZero)
@@ -297,83 +332,60 @@ class LlvmLibcSmallUnderflowTest
                 : two_min_norm;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-        verify(
-            exp_tz, /*expect_underflow=*/false,
-            LIBC_NAMESPACE::fputil::round_small_toward_zero<SetErrno,
-                                                            AfterRounding>(x));
+        verify(exp_tz, /*expect_underflow=*/false,
+               eval_toward<SetErrno, AfterRounding>(two_min_norm));
       }
 
       // 2) Subnormal inputs (min_sub, neg_min_sub, mid_sub, neg_mid_sub,
-      //    max_sub, neg_max_sub): always underflow in BOTH modes, even when
-      //    max_sub rounds up to min_norm!
+      //    max_sub, neg_max_sub): always underflow in both modes, even when
+      //    max_sub rounds up to min_norm.
       {
-        T x = min_sub;
-        LIBC_DO_NOT_OPTIMIZE(x);
         T exp_tz =
             (mode == RoundingMode::Downward || mode == RoundingMode::TowardZero)
                 ? zero
                 : min_sub;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-        verify(
-            exp_tz, /*expect_underflow=*/true,
-            LIBC_NAMESPACE::fputil::round_small_toward_zero<SetErrno,
-                                                            AfterRounding>(x));
+        verify(exp_tz, /*expect_underflow=*/true,
+               eval_toward<SetErrno, AfterRounding>(min_sub));
 
-        T nx = neg_min_sub;
-        LIBC_DO_NOT_OPTIMIZE(nx);
         T nexp_tz =
             (mode == RoundingMode::Upward || mode == RoundingMode::TowardZero)
                 ? neg_zero
                 : neg_min_sub;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-        verify(
-            nexp_tz, /*expect_underflow=*/true,
-            LIBC_NAMESPACE::fputil::round_small_toward_zero<SetErrno,
-                                                            AfterRounding>(nx));
+        verify(nexp_tz, /*expect_underflow=*/true,
+               eval_toward<SetErrno, AfterRounding>(neg_min_sub));
 
-        T mx = mid_sub;
-        LIBC_DO_NOT_OPTIMIZE(mx);
         T mexp_up = (mode == RoundingMode::Upward)
                         ? Bits(StorageType(4)).get_val()
                         : mid_sub;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
         verify(mexp_up, /*expect_underflow=*/true,
-               LIBC_NAMESPACE::fputil::round_small_up<SetErrno, AfterRounding>(
-                   mx));
+               eval_up<SetErrno, AfterRounding>(mid_sub));
 
-        T nmx = neg_mid_sub;
-        LIBC_DO_NOT_OPTIMIZE(nmx);
         T nmexp_down = (mode == RoundingMode::Downward)
                            ? Bits(Bits::SIGN_MASK | StorageType(4)).get_val()
                            : neg_mid_sub;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-        verify(
-            nmexp_down, /*expect_underflow=*/true,
-            LIBC_NAMESPACE::fputil::round_small_down<SetErrno, AfterRounding>(
-                nmx));
+        verify(nmexp_down, /*expect_underflow=*/true,
+               eval_down<SetErrno, AfterRounding>(neg_mid_sub));
 
-        T sx = max_sub;
-        LIBC_DO_NOT_OPTIMIZE(sx);
         T sexp_away = (mode == RoundingMode::Upward) ? min_norm : max_sub;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
         verify(sexp_away, /*expect_underflow=*/true,
-               LIBC_NAMESPACE::fputil::round_small_away_from_zero<
-                   SetErrno, AfterRounding>(sx));
+               eval_away<SetErrno, AfterRounding>(max_sub));
 
-        T nsx = neg_max_sub;
-        LIBC_DO_NOT_OPTIMIZE(nsx);
         T nsexp_away =
             (mode == RoundingMode::Downward) ? neg_min_norm : neg_max_sub;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
         verify(nsexp_away, /*expect_underflow=*/true,
-               LIBC_NAMESPACE::fputil::round_small_away_from_zero<
-                   SetErrno, AfterRounding>(nsx));
+               eval_away<SetErrno, AfterRounding>(neg_max_sub));
       }
 
       // 3) Critical boundary: +/-min_normal.
@@ -384,16 +396,13 @@ class LlvmLibcSmallUnderflowTest
       //   * After rounding (AfterRounding = true): underflows only when rounded
       //     toward zero to +/-max_subnormal.
       {
-        T x = min_norm;
-        LIBC_DO_NOT_OPTIMIZE(x);
         T exp_away = (mode == RoundingMode::Upward)
                          ? Bits(Bits::min_normal().uintval() + 1).get_val()
                          : min_norm;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-        verify(
-            exp_away, /*expect_underflow=*/false,
-            LIBC_NAMESPACE::fputil::round_small_up<SetErrno, AfterRounding>(x));
+        verify(exp_away, /*expect_underflow=*/false,
+               eval_up<SetErrno, AfterRounding>(min_norm));
 
         bool rounds_to_sub = (mode == RoundingMode::Downward ||
                               mode == RoundingMode::TowardZero);
@@ -401,13 +410,9 @@ class LlvmLibcSmallUnderflowTest
         bool expect_uf_pos = !AfterRounding || rounds_to_sub;
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-        verify(
-            exp_down, expect_uf_pos,
-            LIBC_NAMESPACE::fputil::round_small_down<SetErrno, AfterRounding>(
-                x));
+        verify(exp_down, expect_uf_pos,
+               eval_down<SetErrno, AfterRounding>(min_norm));
 
-        T nx = neg_min_norm;
-        LIBC_DO_NOT_OPTIMIZE(nx);
         bool neg_rounds_to_sub =
             (mode == RoundingMode::Upward || mode == RoundingMode::TowardZero);
         T nexp_up = neg_rounds_to_sub ? neg_max_sub : neg_min_norm;
@@ -415,8 +420,7 @@ class LlvmLibcSmallUnderflowTest
         libc_errno = 0;
         LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
         verify(nexp_up, expect_uf_neg,
-               LIBC_NAMESPACE::fputil::round_small_up<SetErrno, AfterRounding>(
-                   nx));
+               eval_up<SetErrno, AfterRounding>(neg_min_norm));
       }
     }
   }
@@ -439,6 +443,13 @@ TYPED_TEST(LlvmLibcSmallUnderflowTest, RoundSmallAllBoundaryModes) {
 
 class LlvmLibcNarrowingBoundaryTest
     : public LIBC_NAMESPACE::testing::FEnvSafeTest {
+  template <bool AfterRounding> LIBC_NOINLINE static float eval_cast(double v) {
+    volatile double vv = v;
+    volatile float out =
+        LIBC_NAMESPACE::fputil::cast<float, double, AfterRounding>(vv);
+    return out;
+  }
+
   template <bool AfterRounding> void check_cast_double_to_float() {
     const RoundingMode modes[4] = {
         RoundingMode::Nearest,
@@ -467,15 +478,12 @@ class LlvmLibcNarrowingBoundaryTest
 
         // Case A: exact max_subnormal (0x1.fffffcp-127) -> exact, 0 exceptions.
         {
-          double v = sign * 0x1.fffffcp-127;
-          LIBC_DO_NOT_OPTIMIZE(v);
           LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-          float out =
-              LIBC_NAMESPACE::fputil::cast<float, double, AfterRounding>(v);
+          float out = eval_cast<AfterRounding>(sign * 0x1.fffffcp-127);
           EXPECT_FP_EQ(max_sub_f, out);
 #ifndef LIBC_MATH_HAS_NO_EXCEPT
           if (math_errhandling & MATH_ERREXCEPT) {
-            EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT), 0);
+            EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), 0);
           }
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
         }
@@ -486,11 +494,8 @@ class LlvmLibcNarrowingBoundaryTest
         //   (< min_normal) in Nearest, and reaches min_normal only in
         //   away_from_zero.
         {
-          double v = sign * 0x1.fffffe8p-127;
-          LIBC_DO_NOT_OPTIMIZE(v);
           LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-          float out =
-              LIBC_NAMESPACE::fputil::cast<float, double, AfterRounding>(v);
+          float out = eval_cast<AfterRounding>(sign * 0x1.fffffe8p-127);
           float expected = (mode == RoundingMode::Nearest || away_from_zero)
                                ? min_norm_f
                                : max_sub_f;
@@ -499,7 +504,7 @@ class LlvmLibcNarrowingBoundaryTest
           if (math_errhandling & MATH_ERREXCEPT) {
             bool uf = !AfterRounding || !away_from_zero;
             int expected_exc = uf ? (FE_UNDERFLOW | FE_INEXACT) : FE_INEXACT;
-            EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT),
+            EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
                       expected_exc);
           }
 #endif // !LIBC_MATH_HAS_NO_EXCEPT
@@ -509,11 +514,8 @@ class LlvmLibcNarrowingBoundaryTest
         // - Unbounded 24-bit rounding reaches min_normal in Nearest and
         //   away_from_zero.
         {
-          double v = sign * 0x1.ffffffp-127;
-          LIBC_DO_NOT_OPTIMIZE(v);
           LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-          float out =
-              LIBC_NAMESPACE::fputil::cast<float, double, AfterRounding>(v);
+          float out = eval_cast<AfterRounding>(sign * 0x1.ffffffp-127);
           bool reaches_min_norm =
               (mode == RoundingMode::Nearest || away_from_zero);
           float expected = reaches_min_norm ? min_norm_f : max_sub_f;
@@ -522,7 +524,7 @@ class LlvmLibcNarrowingBoundaryTest
           if (math_errhandling & MATH_ERREXCEPT) {
             bool uf = !AfterRounding || !reaches_min_norm;
             int expected_exc = uf ? (FE_UNDERFLOW | FE_INEXACT) : FE_INEXACT;
-            EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT),
+            EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT),
                       expected_exc);
           }
 #endif // !LIBC_MATH_HAS_NO_EXCEPT

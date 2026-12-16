@@ -57,11 +57,8 @@ add_fp_unittest(
     libc.src.__support.libc_errno
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
-    libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.types
     libc.src.__support.sign
-  COMPILE_OPTIONS
-    "-frounding-math"
 )
 
 add_fp_unittest(

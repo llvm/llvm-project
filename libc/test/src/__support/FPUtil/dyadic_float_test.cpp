@@ -378,62 +378,59 @@ class DyadicFloatUnderflowBoundaryTest
     volatile int runtime_exp = input.exponent;
     input.exponent = runtime_exp;
 
-    libc_errno = 0;
-    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-    T actual = input.template as<T, /*ShouldSignalExceptions=*/true,
-                                 /*UnderflowAfterRounding=*/AfterRounding>();
-    int actual_except = LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT);
-    int actual_errno = libc_errno;
-    EXPECT_FP_EQ(expected, actual);
-#ifndef LIBC_MATH_HAS_NO_EXCEPT
-    if (math_errhandling & MATH_ERREXCEPT) {
-      EXPECT_EQ(actual_except, expected_except);
-    }
-#else
-    (void)actual_except;
-    (void)expected_except;
-#endif // LIBC_MATH_HAS_NO_EXCEPT
-#ifndef LIBC_MATH_HAS_NO_ERRNO
-    if (math_errhandling & MATH_ERRNO) {
-      EXPECT_EQ(actual_errno, expected_errno);
-    }
-#else
-    (void)actual_errno;
-    (void)expected_errno;
-#endif // LIBC_MATH_HAS_NO_ERRNO
+    constexpr int IEEE_EXCEPT =
+        FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT;
 
-    if (check_default &&
-        AfterRounding == LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING) {
+    auto verify_conversion = [&](auto &&convert) {
       libc_errno = 0;
       LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
-      T def_actual = static_cast<T>(input);
-      int def_except = LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT);
-      int def_errno = libc_errno;
-      EXPECT_FP_EQ(expected, def_actual);
+      T actual = convert();
+      int actual_except = LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT);
+      int actual_errno = libc_errno;
+      EXPECT_FP_EQ(expected, actual);
 #ifndef LIBC_MATH_HAS_NO_EXCEPT
       if (math_errhandling & MATH_ERREXCEPT) {
-        EXPECT_EQ(def_except, expected_except);
+        EXPECT_EQ(actual_except, expected_except);
       }
 #else
-      (void)def_except;
+      (void)actual_except;
+      (void)expected_except;
 #endif // LIBC_MATH_HAS_NO_EXCEPT
 #ifndef LIBC_MATH_HAS_NO_ERRNO
       if (math_errhandling & MATH_ERRNO) {
-        EXPECT_EQ(def_errno, expected_errno);
+        EXPECT_EQ(actual_errno, expected_errno);
       }
 #else
-      (void)def_errno;
+      (void)actual_errno;
+      (void)expected_errno;
 #endif // LIBC_MATH_HAS_NO_ERRNO
+    };
+
+    verify_conversion([&]() {
+      return input.template as<T, /*ShouldSignalExceptions=*/true,
+                               /*UnderflowAfterRounding=*/AfterRounding>();
+    });
+    verify_conversion([&]() {
+      return input
+          .template generic_as<T, /*ShouldSignalExceptions=*/true,
+                               /*UnderflowAfterRounding=*/AfterRounding>();
+    });
+
+    if (check_default &&
+        AfterRounding == LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING) {
+      verify_conversion([&]() { return static_cast<T>(input); });
     }
   }
 
   template <bool AfterRounding> void run_sign(Sign sign) {
     T max_sub = BitsT::max_subnormal(sign).get_val();
     T min_norm = BitsT::min_normal(sign).get_val();
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     T away_val = min_norm;
     T toward_val = max_sub;
     T up_val = sign.is_pos() ? away_val : toward_val;
     T down_val = sign.is_neg() ? away_val : toward_val;
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 
     constexpr int UF_EX = FE_UNDERFLOW | FE_INEXACT;
     constexpr int INEX = FE_INEXACT;

@@ -345,11 +345,14 @@ LIBC_INLINE T round_small_add(T x, Sign s) {
     StorageType res_u = xbits.uintval();
     if (probe != one_x)
       res_u = s.is_neg() ? (res_u - 1) : (res_u + 1);
-    res = Bits(res_u).get_val();
-    // Exact scale round-trip on subnormal results so FTZ flushes to +-0.0:
-    if ((res_u & Bits::EXP_SIG_MASK) < MIN_NORMAL_U) {
-      T res_scaled = res * internal::SMALL_SCALE_UP<T>;
-      res = res_scaled * internal::SMALL_SCALE_DOWN<T>;
+    StorageType res_abs = res_u & Bits::EXP_SIG_MASK;
+    // Produce nonzero subnormal results from normal operands so FTZ flushes
+    // to +-0.0 without DAZ flushing the result when FTZ is off:
+    if (res_abs != 0 && res_abs < MIN_NORMAL_U) {
+      res = Bits(res_u | MIN_NORMAL_U).get_val() -
+            Bits::min_normal(xbits.sign()).get_val();
+    } else {
+      res = Bits(res_u).get_val();
     }
   }
 
