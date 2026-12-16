@@ -416,7 +416,7 @@ public:
 };
 
 // Hexagon CPUs need thunks for R_HEX_B{9,1{3,5},22}_PCREL,
-// R_HEX_{,GD_}PLT_B22_PCREL when their destination is out of
+// R_HEX_{,GD_,LD_}PLT_B22_PCREL when their destination is out of
 // range.
 class HexagonThunk : public Thunk {
 public:
@@ -1774,6 +1774,7 @@ static std::unique_ptr<Thunk> addThunkHexagon(Ctx &ctx,
   case R_HEX_B22_PCREL:
   case R_HEX_PLT_B22_PCREL:
   case R_HEX_GD_PLT_B22_PCREL:
+  case R_HEX_LD_PLT_B22_PCREL:
     return std::make_unique<HexagonThunk>(ctx, isec, rel, s);
   default:
     Fatal(ctx) << "unrecognized relocation " << rel.type << " to " << &s

@@ -14,6 +14,14 @@
 # RUN: llvm-readelf -S -r -x .data -x .nonalloc pie | FileCheck %s --check-prefix=LE-DATA --implicit-check-not='{{ \.got }}' --implicit-check-not=R_HEX
 # RUN: llvm-readelf -S -r -x .data -x .nonalloc so | FileCheck %s --check-prefix=LD-DATA
 
+## A call that cannot reach the stub goes through a thunk. The extended forms
+## reach it directly.
+# RUN: llvm-mc -filetype=obj -triple=hexagon far.s -o far.o
+# RUN: ld.lld -T far.t far.o -o far
+# RUN: ld.lld -pie -T far.t far.o -o far-pie
+# RUN: llvm-objdump -d --no-show-raw-insn far | FileCheck %s --check-prefix=FAR
+# RUN: llvm-objdump -d --no-show-raw-insn far-pie | FileCheck %s --check-prefix=FAR-PIE
+
 ## The 16-bit forms are range checked. In an executable, R_HEX_LD_GOT_16 is not,
 ## as the stub ignores the value.
 # RUN: llvm-mc -filetype=obj -triple=hexagon dtprel.s -o dtprel.o
@@ -72,6 +80,23 @@
 # LD-DATA:      Hex dump of section '.nonalloc':
 # LD-DATA-NEXT: 0x00000000 08000000
 
+# FAR-LABEL: <_start>:
+# FAR-NEXT:  { call {{.*}} <__hexagon_thunk___hexagon_le_tls_get_addr_from_{{.*}}> }
+# FAR-NEXT:  { immext(#0x1feffc0)
+# FAR-NEXT:    call 0x2000000 <__hexagon_le_tls_get_addr> }
+# FAR:       <__hexagon_thunk___hexagon_le_tls_get_addr_from_{{.*}}>:
+# FAR-NEXT:  { immext(#0x1feffc0)
+# FAR-NEXT:    jump 0x2000000 <__hexagon_le_tls_get_addr> }
+
+# FAR-PIE-LABEL: <_start>:
+# FAR-PIE-NEXT:  { call {{.*}} <__hexagon_thunk___hexagon_le_tls_get_addr_from_{{.*}}> }
+# FAR-PIE-NEXT:  { immext(#0x1feffc0)
+# FAR-PIE-NEXT:    call 0x2000000 <__hexagon_le_tls_get_addr> }
+# FAR-PIE:       <__hexagon_thunk___hexagon_le_tls_get_addr_from_{{.*}}>:
+# FAR-PIE-NEXT:  { immext(#0x1feffc0)
+# FAR-PIE-NEXT:    r14 = add(pc,##0x1fefff4) }
+# FAR-PIE-NEXT:  { jumpr r14 }
+
 #--- a.s
 .globl _start
 _start:
@@ -121,3 +146,19 @@ _start:
 .section .tbss,"awT",@nobits
 v:
   .space 40000
+
+#--- far.s
+.globl _start
+_start:
+  call v@LDPLT
+  call ##v@LDPLT
+
+.section .tbss,"awT",@nobits
+v:
+  .space 4
+
+#--- far.t
+SECTIONS {
+  .caller 0x10000 : { far.o(.text) }
+  .text 0x2000000 : { *(.text) }
+}
