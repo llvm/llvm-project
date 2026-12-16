@@ -2753,7 +2753,7 @@ void ArchiveFile::addLazyMembers() {
     // Ignore the I/O error here - will be reported later. An archive with no
     // members at all has nothing to check against.
     if (!err && child != file->child_end()) {
-      Expected<MemoryBufferRef> mbOrErr = child->getMemoryBufferRef();
+      Expected<MemoryBufferRef> mbOrErr = getCachedMemberBuffer(*child);
       if (!mbOrErr) {
         llvm::consumeError(mbOrErr.takeError());
       } else if (identify_magic(mbOrErr->getBuffer()) ==
@@ -2880,10 +2880,27 @@ void ArchiveFile::fetch(const object::Archive::Symbol &sym) {
           toMachOString(sym) + ": " + toString(std::move(e)));
 }
 
+Expected<MemoryBufferRef>
+ArchiveFile::getCachedMemberBuffer(const object::Archive::Child &c) {
+  if (!file->isThin())
+    return c.getMemoryBufferRef();
+
+  // Thin archives have an actual file backing each member.
+  // Cache the getMemoryBufferRef() result so that multiple scans over an
+  // archive don't re-open the same files.
+  auto it = memberBuffers.find(c.getChildOffset());
+  if (it != memberBuffers.end())
+    return it->second;
+  Expected<MemoryBufferRef> mb = c.getMemoryBufferRef();
+  if (mb)
+    memberBuffers.try_emplace(c.getChildOffset(), *mb);
+  return mb;
+}
+
 Expected<InputFile *>
 ArchiveFile::childToObjectFile(const llvm::object::Archive::Child &c,
                                bool lazy) {
-  Expected<MemoryBufferRef> mb = c.getMemoryBufferRef();
+  Expected<MemoryBufferRef> mb = getCachedMemberBuffer(c);
   if (!mb)
     return mb.takeError();
 

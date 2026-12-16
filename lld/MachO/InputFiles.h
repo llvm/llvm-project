@@ -353,6 +353,8 @@ public:
   // LLD normally doesn't use Error for error-handling, but the underlying
   // Archive library does, so this is the cleanest way to wrap it.
   Error fetch(const llvm::object::Archive::Child &, StringRef reason);
+  Expected<MemoryBufferRef>
+  getCachedMemberBuffer(const llvm::object::Archive::Child &);
   const llvm::object::Archive &getArchive() const { return *file; };
   static bool classof(const InputFile *f) { return f->kind() == ArchiveKind; }
 
@@ -370,6 +372,8 @@ private:
   // which address offsets have been fetched already.
   llvm::DenseSet<uint64_t> seen;
   llvm::DenseSet<uint64_t> seenLazy;
+  // The members of a thin archive that have been opened, by member offset.
+  llvm::DenseMap<uint64_t, MemoryBufferRef> memberBuffers;
   // Load all symbols with hidden visibility (-load_hidden).
   bool forceHidden;
 };
