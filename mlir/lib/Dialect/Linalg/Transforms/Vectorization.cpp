@@ -2780,7 +2780,8 @@ struct PadOpVectorizationWithTransferReadPattern
     Value newRead = mlir::vector::createReadOrMaskedRead(
         rewriter, xferOp.getLoc(), padOp.getSource(), xferOp.getVectorType(),
         padValue,
-        /*useInBoundsInsteadOfMasking=*/false);
+        /*useInBoundsInsteadOfMasking=*/false,
+        SmallVector<Value>(xferOp.getIndices()), xferOp.getPermutationMap());
     rewriter.replaceOp(xferOp, newRead);
 
     return success();
