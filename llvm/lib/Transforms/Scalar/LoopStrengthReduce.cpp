@@ -2170,7 +2170,7 @@ class LSRInstance {
   /// SmallDenseSet.
   SetVector<int64_t, SmallVector<int64_t, 8>, SmallSet<int64_t, 8>> Factors;
 
-  /// The cost of the initial formulae over the complete set of fixups.
+  /// The estimated cost of the original loop.
   Cost BaselineCost;
 
   /// Interesting use types, to facilitate truncation reuse.
@@ -2242,9 +2242,9 @@ class LSRInstance {
 
   void CollectLoopInvariantFixupsAndFormulae();
 
-  /// Price the initial formulae after collecting all uses and fixups, so the
-  /// baseline and candidate solutions cover the same uses and offsets.
-  void CalculateBaselineCost();
+  /// Price the initial formulae after all fixups and supplemental uses have
+  /// been collected.
+  void CalculateBaselineCost(size_t NumIVUses);
 
   void GenerateReassociations(LSRUse &LU, unsigned LUIdx, Formula Base,
                               unsigned Depth = 0);
@@ -3731,10 +3731,15 @@ void LSRInstance::CollectFixupsAndInitialFormulae() {
   LLVM_DEBUG(print_fixups(dbgs()));
 }
 
-void LSRInstance::CalculateBaselineCost() {
+void LSRInstance::CalculateBaselineCost(size_t NumIVUses) {
   SmallPtrSet<const SCEV *, 16> Regs;
   const DenseSet<const SCEV *> VisitedRegs;
-  for (const LSRUse &LU : Uses) {
+  for (auto [Idx, LU] : enumerate(Uses)) {
+    // Ignore original IV uses entirely outside the loop. Supplemental uses
+    // can keep an invariant live across the loop even when used only on exit.
+    if (Idx < NumIVUses && LU.AllFixupsOutsideLoop)
+      continue;
+
     assert(LU.Formulae.size() == 1 &&
            "Baseline must be priced before generating reuse formulae");
     BaselineCost.RateFormula(LU.Formulae.front(), Regs, VisitedRegs, LU,
@@ -6414,12 +6419,13 @@ LSRInstance::LSRInstance(const ScalarOptions &Opts, Loop *L, IVUsers &IU,
     CollectChains();
   CollectInterestingTypesAndFactors();
   CollectFixupsAndInitialFormulae();
+  const size_t NumIVUses = Uses.size();
   CollectLoopInvariantFixupsAndFormulae();
 
   if (Uses.empty())
     return;
 
-  CalculateBaselineCost();
+  CalculateBaselineCost(NumIVUses);
 
   LLVM_DEBUG(dbgs() << "LSR found " << Uses.size() << " uses:\n";
              print_uses(dbgs()));
