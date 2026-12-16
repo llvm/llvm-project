@@ -214,8 +214,7 @@ public:
   // Return the relocations of this section in the ELF64LE RELA layout: in
   // place for an ELF64LE SHT_RELA section, otherwise decoded into `storage`.
   // r_addend is 0 for SHT_REL relocations.
-  ArrayRef<llvm::object::ELF64LE::Rela>
-  relas(llvm::SmallVectorImpl<llvm::object::ELF64LE::Rela> &storage) const;
+  ArrayRef<Rela> relas(llvm::SmallVectorImpl<Rela> &storage) const;
 
   // InputSections that are dependent on us (reverse dependency for GC)
   llvm::TinyPtrVector<InputSection *> dependentSections;
