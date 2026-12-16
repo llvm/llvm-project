@@ -1423,6 +1423,13 @@ defm OR  : BITWISE<"or", or>;
 defm AND : BITWISE<"and", and>;
 defm XOR : BITWISE<"xor", xor>;
 
+// Keep narrowed logic operations from being widened again by DAGCombiner.
+foreach op = ["AND", "OR", "XOR"] in {
+  defvar narrow = SDNode<"NVPTXISD::" # op, SDTIntBinOp, [SDNPCommutative]>;
+  def : Pat<(narrow i32:$a, i32:$b),
+            (!cast<Instruction>(op # "_b32") reg_or_imm:$a, reg_or_imm:$b)>;
+}
+
 // PTX does not support mul on predicates, convert to and instructions
 def : Pat<(mul i1:$a, i1:$b),
           (AND_pred reg_or_imm:$a, reg_or_imm:$b)>;

@@ -8,16 +8,14 @@ target triple = "nvptx64-nvidia-cuda"
 define i32 @trunc_or(i64 %a, i64 %b) {
 ; CHECK-LABEL: trunc_or(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .b32 %r<3>;
-; CHECK-NEXT:    .reg .b64 %rd<4>;
+; CHECK-NEXT:    .reg .b32 %r<5>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
-; CHECK-NEXT:    ld.param.b64 %rd1, [trunc_or_param_0];
-; CHECK-NEXT:    ld.param.b64 %rd2, [trunc_or_param_1];
-; CHECK-NEXT:    or.b64 %rd3, %rd1, %rd2;
-; CHECK-NEXT:    cvt.u32.u64 %r1, %rd3;
-; CHECK-NEXT:    add.s32 %r2, %r1, 1;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %r2;
+; CHECK-NEXT:    ld.param.b32 %r1, [trunc_or_param_0];
+; CHECK-NEXT:    ld.param.b32 %r2, [trunc_or_param_1];
+; CHECK-NEXT:    or.b32 %r3, %r1, %r2;
+; CHECK-NEXT:    add.s32 %r4, %r3, 1;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r4;
 ; CHECK-NEXT:    ret;
   %wide = or i64 %a, %b
   %lo = trunc i64 %wide to i32
@@ -29,13 +27,13 @@ define i32 @trunc_or(i64 %a, i64 %b) {
 define i32 @trunc_add(i64 %a, i64 %b) {
 ; CHECK-LABEL: trunc_add(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .b64 %rd<4>;
+; CHECK-NEXT:    .reg .b32 %r<4>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
-; CHECK-NEXT:    ld.param.b64 %rd1, [trunc_add_param_0];
-; CHECK-NEXT:    ld.param.b64 %rd2, [trunc_add_param_1];
-; CHECK-NEXT:    add.s64 %rd3, %rd1, %rd2;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %rd3;
+; CHECK-NEXT:    ld.param.b32 %r1, [trunc_add_param_0];
+; CHECK-NEXT:    ld.param.b32 %r2, [trunc_add_param_1];
+; CHECK-NEXT:    add.s32 %r3, %r1, %r2;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r3;
 ; CHECK-NEXT:    ret;
   %wide = add i64 %a, %b
   %lo = trunc i64 %wide to i32
@@ -46,14 +44,16 @@ define i32 @trunc_add(i64 %a, i64 %b) {
 define i32 @trunc_xor_sub(i64 %a, i64 %b) {
 ; CHECK-LABEL: trunc_xor_sub(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .b64 %rd<5>;
+; CHECK-NEXT:    .reg .b32 %r<5>;
+; CHECK-NEXT:    .reg .b64 %rd<2>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b64 %rd1, [trunc_xor_sub_param_0];
-; CHECK-NEXT:    ld.param.b64 %rd2, [trunc_xor_sub_param_1];
-; CHECK-NEXT:    sub.s64 %rd3, %rd1, %rd2;
-; CHECK-NEXT:    xor.b64 %rd4, %rd3, %rd1;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %rd4;
+; CHECK-NEXT:    ld.param.b32 %r1, [trunc_xor_sub_param_1];
+; CHECK-NEXT:    cvt.u32.u64 %r2, %rd1;
+; CHECK-NEXT:    sub.s32 %r3, %r2, %r1;
+; CHECK-NEXT:    xor.b32 %r4, %r3, %r2;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r4;
 ; CHECK-NEXT:    ret;
   %diff = sub i64 %a, %b
   %wide = xor i64 %diff, %a
