@@ -334,13 +334,12 @@ static mlir::Value buildIteratorOp(Fortran::lower::AbstractConverter &converter,
 // Build an omp.iterator that yields a map entry for one locator.
 //
 // With \p descriptor, the address of the descriptor of an ALLOCATABLE or
-// POINTER array base that the caller maps as a member of the mapper variable
-// (with ref_ptr), the entry maps only the pointee: it keeps that descriptor in
-// var_ptr and its base address in var_ptr_ptr, with ref_ptee, the shape
-// MapInfoFinalization gives a ref_ptee map of such an array (see
-// genRefPteeMap). Translation tells from it that the entry describes pointee
-// storage, attaches the descriptor to it, and finds the descriptor's own map
-// by that same value.
+// POINTER array base that the caller maps as a ref_ptr member of the mapper
+// variable, the entry is a ref_ptee map of that descriptor: it maps only the
+// elements the bounds select. MapInfoFinalization expands it into a map of the
+// descriptor's base address (see genRefPteeMap), from which translation tells
+// that the entry describes pointee storage, attaches the descriptor to it, and
+// finds the descriptor's own map by the same var_ptr.
 static mlir::Value buildIteratedMapEntry(
     Fortran::lower::AbstractConverter &converter,
     Fortran::semantics::SemanticsContext &semaCtx, mlir::Location loc,
@@ -362,24 +361,15 @@ static mlir::Value buildIteratedMapEntry(
             resolveMapperId(converter, loc, object, mapperIdName, mapTypeBits);
 
         if (descriptor) {
-          mlir::Value baseAddr = fir::BoxOffsetOp::create(
-              builder, loc, descriptor, fir::BoxFieldAttr::base_addr);
-          mlir::Type elementType = mlir::cast<mlir::omp::PointerLikeType>(
-                                       fir::unwrapRefType(baseAddr.getType()))
-                                       .getElementType();
-          if (auto seqTy = mlir::dyn_cast<fir::SequenceType>(elementType))
-            elementType = seqTy.getEleTy();
-          auto mapOp = mlir::omp::MapInfoOp::create(
-              builder, loc, ptrTy, descriptor,
-              mlir::TypeAttr::get(fir::unwrapRefType(descriptor.getType())),
-              builder.getAttr<mlir::omp::ClauseMapFlagsAttr>(
-                  mapTypeBits | mlir::omp::ClauseMapFlags::ref_ptee),
-              builder.getAttr<mlir::omp::VariableCaptureKindAttr>(
-                  mlir::omp::VariableCaptureKind::ByRef),
-              baseAddr, mlir::TypeAttr::get(elementType),
-              /*members=*/mlir::ValueRange{},
-              /*members_index=*/mlir::ArrayAttr{}, mapInfo.bounds, mapperId,
-              builder.getStringAttr(""), builder.getBoolAttr(false));
+          // The attachment depends on the span of all iterations, so it is
+          // emitted by translation rather than requested here.
+          mlir::omp::MapInfoOp mapOp = utils::openmp::createMapInfoOp(
+              builder, loc, descriptor, /*varPtrPtr=*/mlir::Value{},
+              /*name=*/"", mapInfo.bounds, /*members=*/{},
+              /*membersIndex=*/mlir::ArrayAttr{},
+              mapTypeBits | mlir::omp::ClauseMapFlags::ref_ptee,
+              mlir::omp::VariableCaptureKind::ByRef, ptrTy,
+              /*partialMap=*/false, mapperId, descriptor.getType());
           return mapOp.getResult();
         }
 
@@ -2195,11 +2185,11 @@ void ClauseProcessor::processMapObjectsWithIterator(
       // In a declare mapper, the per-iteration map entry carries the element's
       // data address only; an ALLOCATABLE or POINTER array also needs its
       // descriptor mapped and attached to the elements. The descriptor is
-      // mapped once, as an ordinary member of the mapper variable, so every
-      // iteration must select the same array, and the element entry keeps the
-      // descriptor as its base so translation emits the attachment (see
-      // buildIteratedMapEntry). The ordinary mapper function is only emitted
-      // in host offload compilation.
+      // mapped once, as an ordinary ref_ptr member of the mapper variable, so
+      // every iteration must select the same array. The element entry is a
+      // ref_ptee map of that descriptor, which MapInfoFinalization expands
+      // into a map of its base address, and translation attaches the
+      // descriptor to the elements (see buildIteratedMapEntry).
       mlir::Value descriptor;
       if (declareMapper) {
         bool isDescriptorArray =
@@ -2208,44 +2198,37 @@ void ClauseProcessor::processMapObjectsWithIterator(
         // In v%s(i)%a(1:2), with s an array of a derived type whose component
         // a is ALLOCATABLE or POINTER, each element v%s(i) has its own
         // descriptor v%s(i)%a, so each iteration selects a different one.
-        bool hasIteratedDescriptor =
-            isDescriptorArray &&
-            arrayBaseUsesIterator(*analysis.arrayRef, objectRanges);
-        bool isHostOffload = isHostOffloadCompilation(converter.getModuleOp());
-        if (isHostOffload) {
-          // A descriptor higher up the path (v%p%a(i) with p a POINTER) would
-          // need the same for p, with the elements attached through it. The
-          // first base of v%a(i) is v%a itself, the array being iterated.
-          for (std::optional<omp::Object> baseObj =
-                   getBaseObject(object, semaCtx);
-               baseObj; baseObj = getBaseObject(*baseObj, semaCtx))
-            if (baseObj->sym() != object.sym() &&
-                semantics::IsAllocatableOrObjectPointer(baseObj->sym()))
-              TODO(clauseLocation,
-                   "iterator modifier with ALLOCATABLE or POINTER parent "
-                   "component in declare mapper");
-          if (hasIteratedDescriptor)
+        if (isDescriptorArray &&
+            arrayBaseUsesIterator(*analysis.arrayRef, objectRanges))
+          TODO(clauseLocation,
+               "iterator modifier with ALLOCATABLE or POINTER component of "
+               "an iterated array element in declare mapper");
+        // A descriptor higher up the path (v%p%a(i) with p a POINTER) would
+        // need the same for p, with the elements attached through it. The
+        // first base of v%a(i) is v%a itself, the array being iterated.
+        for (std::optional<omp::Object> baseObj =
+                 getBaseObject(object, semaCtx);
+             baseObj; baseObj = getBaseObject(*baseObj, semaCtx))
+          if (baseObj->sym() != object.sym() &&
+              semantics::IsAllocatableOrObjectPointer(baseObj->sym()))
             TODO(clauseLocation,
-                 "iterator modifier with ALLOCATABLE or POINTER component of "
-                 "an iterated array element in declare mapper");
-          // The elements would be mapped with the size of the declared type,
-          // leaving out the components an extension of it adds.
-          if (isDescriptorArray && semantics::IsPolymorphic(*object.sym()))
-            TODO(clauseLocation,
-                 "iterator modifier with polymorphic component in declare "
-                 "mapper");
-          // Element offsets of CHARACTER arrays are computed in bytes without
-          // the character length, so the elements would map at the wrong
-          // addresses.
-          if (const auto *symbol{object.sym()};
-              symbol && symbol->GetType() &&
-              symbol->GetType()->category() ==
-                  semantics::DeclTypeSpec::Character)
-            TODO(
-                clauseLocation,
-                "iterator modifier with CHARACTER component in declare mapper");
-        }
-        if (isDescriptorArray && !hasIteratedDescriptor) {
+                 "iterator modifier with ALLOCATABLE or POINTER parent "
+                 "component in declare mapper");
+        // The elements would be mapped with the size of the declared type,
+        // leaving out the components an extension of it adds.
+        if (isDescriptorArray && semantics::IsPolymorphic(*object.sym()))
+          TODO(clauseLocation,
+               "iterator modifier with polymorphic component in declare "
+               "mapper");
+        // Element offsets of CHARACTER arrays are computed in bytes without
+        // the character length, so the elements would map at the wrong
+        // addresses.
+        if (const auto *symbol{object.sym()};
+            symbol && symbol->GetType() &&
+            symbol->GetType()->category() == semantics::DeclTypeSpec::Character)
+          TODO(clauseLocation,
+               "iterator modifier with CHARACTER component in declare mapper");
+        if (isDescriptorArray) {
           // Map the descriptor itself (not its data) the way ordinary lowering
           // maps a descriptor: always copied to the device. The attachment to
           // the elements is emitted by translation, so none is requested here.
@@ -2267,18 +2250,15 @@ void ClauseProcessor::processMapObjectsWithIterator(
           // The elements of each iterated locator get a parent and an
           // attachment of their own, and a descriptor can point at one of
           // them only.
-          if (isHostOffload) {
-            llvm::SmallVector<int64_t> indices;
-            generateMemberPlacementIndices(object, indices, semaCtx);
-            for (auto [memberIndices, memberMap] : llvm::zip_equal(
-                     parentData.memberPlacementIndices, parentData.memberMap))
-              if (llvm::equal(memberIndices, indices) &&
-                  bitEnumContainsAll(memberMap.getMapType(), descriptorMapType))
-                TODO(clauseLocation,
-                     "iterator modifier with more than one iterated locator "
-                     "of an ALLOCATABLE or POINTER component in declare "
-                     "mapper");
-          }
+          llvm::SmallVector<int64_t> indices;
+          generateMemberPlacementIndices(object, indices, semaCtx);
+          for (auto [memberIndices, memberMap] : llvm::zip_equal(
+                   parentData.memberPlacementIndices, parentData.memberMap))
+            if (llvm::equal(memberIndices, indices) &&
+                bitEnumContainsAll(memberMap.getMapType(), descriptorMapType))
+              TODO(clauseLocation,
+                   "iterator modifier with more than one iterated locator of "
+                   "an ALLOCATABLE or POINTER component in declare mapper");
           mlir::omp::MapInfoOp descriptorMap = utils::openmp::createMapInfoOp(
               firOpBuilder, clauseLocation, descriptor,
               /*varPtrPtr=*/mlir::Value{}, /*name=*/"",

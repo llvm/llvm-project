@@ -57,6 +57,13 @@
 ! RUN:   -o - %t/iterated-element-allocatable.f90 2>&1 | \
 ! RUN:   FileCheck %t/iterated-element-allocatable.f90
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
+! RUN:   -fopenmp-version=52 -o - %t/iterated-element-allocatable.f90 2>&1 | \
+! RUN:   FileCheck %t/iterated-element-allocatable.f90
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
+! RUN:   -fopenmp-version=52 -fopenmp-is-target-device \
+! RUN:   -o - %t/iterated-element-allocatable.f90 2>&1 | \
+! RUN:   FileCheck %t/iterated-element-allocatable.f90
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
 ! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
 ! RUN:   -o - %t/two-locators.f90 2>&1 | \
 ! RUN:   FileCheck %t/two-locators.f90

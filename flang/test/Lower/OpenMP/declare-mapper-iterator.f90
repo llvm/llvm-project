@@ -27,11 +27,6 @@
 ! RUN:   FileCheck %t/self.f90
 ! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 \
 ! RUN:   %t/reconcile.f90 -o - 2>&1 | FileCheck %t/reconcile.f90
-! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 \
-! RUN:   %t/iterated-element.f90 -o - | FileCheck %t/iterated-element.f90
-! RUN: %flang_fc1 -emit-hlfir -fopenmp -fopenmp-version=52 \
-! RUN:   -fopenmp-is-target-device %t/iterated-element.f90 -o - | \
-! RUN:   FileCheck %t/iterated-element.f90
 
 !--- maps.f90
 subroutine declare_mapper_mapper_references()
@@ -134,9 +129,9 @@ end
 ! An ALLOCATABLE array component: its descriptor is mapped as an ordinary
 ! member of the mapper variable (ref_ptr: descriptor only, always copied, no
 ! attach requested from the descriptor map itself), and the per-iteration entry
-! is a ref_ptee map keeping that same descriptor in var_ptr with its base
-! address in var_ptr_ptr, so that translation can attach the descriptor to the
-! mapped elements.
+! is a ref_ptee map of that same descriptor, which MapInfoFinalization expands
+! into a map of its base address (var_ptr_ptr), so that translation can attach
+! the descriptor to the mapped elements.
 ! CHECK-LABEL: omp.declare_mapper @_QQFdeclare_mapper_allocatablem
 ! CHECK: ^bb0(%[[ARG2:.*]]: !fir.ref<!fir.type<_QFdeclare_mapper_allocatableTt{{.*}}>):
 ! CHECK:   %[[DECL2:.*]]:2 = hlfir.declare %[[ARG2]] uniq_name("_QFdeclare_mapper_allocatableEv")
@@ -553,26 +548,3 @@ end subroutine
 ! CHECK:         omp.map.info var_ptr(%{{.*}} : !fir.ref<!fir.array<4xi32>>, !fir.array<4xi32>) map_clauses(tofrom) capture(ByRef) bounds(%{{.*}}) name("")
 ! CHECK:         omp.declare_mapper.info map_entries(%[[V]] : {{.*}}) map_iterated(
 ! CHECK-LABEL: omp.declare_mapper @_QQFexplicit_mapper_with_iterated_membersother
-
-!--- iterated-element.f90
-! Each iteration selects another element of v%s, and so another descriptor of
-! a. Without offload targets, and on the device, no mapper function is emitted
-! and each iterated entry keeps the data address of its elements only.
-subroutine iterated_element_allocatable()
-  type :: inner
-    integer, allocatable :: a(:)
-  end type
-  type :: t
-    type(inner) :: s(4)
-  end type
-  !$omp declare mapper(m: t :: v) map(iterator(i = 1:4), tofrom: v%s(i)%a(1:2))
-end subroutine
-
-! CHECK-LABEL: omp.declare_mapper @_QQFiterated_element_allocatablem
-! CHECK:         omp.iterator
-! CHECK:           %[[S:.*]] = hlfir.designate %{{.*}}{"s"} <%{{.*}}> (%{{.*}})
-! CHECK:           %[[BOX_REF:.*]] = hlfir.designate %[[S]]{"a"} {{.*}} -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
-! CHECK:           %[[BOX:.*]] = fir.load %[[BOX_REF]]
-! CHECK:           %[[DATA:.*]] = fir.box_addr %[[BOX]]
-! CHECK:           omp.map.info var_ptr(%[[DATA]] : !fir.heap<!fir.array<?xi32>>, i32) map_clauses(tofrom) capture(ByRef) bounds(%{{.*}}) name("")
-! CHECK:         omp.declare_mapper.info map_iterated(

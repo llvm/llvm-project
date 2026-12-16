@@ -319,12 +319,16 @@ class MapInfoFinalizationPass
   /// descriptor map before this pass splits it). Lowering attaches a NameLoc
   /// there for the Fortran map text. This is used with new Ops being
   /// created by this function.
+  ///
+  /// \p resultType, when set, is the type of the new MapInfoOp's result in
+  /// place of the base address's type.
   mlir::omp::MapInfoOp
   genBaseAddrMap(mlir::Location mapInfoOpLoc, mlir::Value descriptor,
                  mlir::omp::MapInfoOp parentOp,
                  mlir::omp::ClauseMapFlags mapType, fir::FirOpBuilder &builder,
                  bool isRefPtee = false,
-                 mlir::FlatSymbolRefAttr mapperId = mlir::FlatSymbolRefAttr()) {
+                 mlir::FlatSymbolRefAttr mapperId = mlir::FlatSymbolRefAttr(),
+                 mlir::Type resultType = mlir::Type()) {
     mlir::Value baseAddr = fir::BoxOffsetOp::create(
         builder, mapInfoOpLoc, descriptor, fir::BoxFieldAttr::base_addr);
 
@@ -341,8 +345,8 @@ class MapInfoFinalizationPass
 
     // Member of the descriptor pointing at the allocated data
     return mlir::omp::MapInfoOp::create(
-        builder, mapInfoOpLoc, baseAddr.getType(), descriptor,
-        mlir::TypeAttr::get(underlyingDescType),
+        builder, mapInfoOpLoc, resultType ? resultType : baseAddr.getType(),
+        descriptor, mlir::TypeAttr::get(underlyingDescType),
         builder.getAttr<mlir::omp::ClauseMapFlagsAttr>(
             removeAttachModifiers(mapType)),
         builder.getAttr<mlir::omp::VariableCaptureKindAttr>(
@@ -907,9 +911,13 @@ class MapInfoFinalizationPass
     // with its own index position and have to nudge all children down an
     // index. This should be fine but it's worth noting the oddity in case
     // issues do pop up.
-    auto newMapInfoOp =
-        genBaseAddrMap(op.getLoc(), descriptor, op, op.getMapType(), builder,
-                       /*IsRefPtee=*/true, mapperId);
+    //
+    // An iterator yields maps of the type it was declared with, so a map
+    // nested in one keeps its result type.
+    auto newMapInfoOp = genBaseAddrMap(
+        op.getLoc(), descriptor, op, op.getMapType(), builder,
+        /*IsRefPtee=*/true, mapperId,
+        isNestedInIterator(op) ? op.getResult().getType() : mlir::Type());
 
     if (!isAttachNever)
       genImplicitAttachMap(op, descriptor, mapMemberUsers, target, builder,
@@ -1481,6 +1489,17 @@ class MapInfoFinalizationPass
     return op->getParentOfType<mlir::omp::IteratorOp>() != nullptr;
   }
 
+  /// Whether \p op is a ref_ptee map of a descriptor held in memory, not yet
+  /// expanded into a map of its base address.
+  static bool isUnexpandedRefPteeMap(mlir::omp::MapInfoOp op) {
+    return bitEnumContainsAll(op.getMapType(),
+                              mlir::omp::ClauseMapFlags::ref_ptee) &&
+           !bitEnumContainsAll(op.getMapType(),
+                               mlir::omp::ClauseMapFlags::ref_ptr) &&
+           !op.getVarPtrPtr() && op.getMembers().empty() &&
+           fir::isBoxAddress(op.getVarPtr().getType());
+  }
+
   // This pass executes on omp::MapInfoOp's containing descriptor based types
   // (allocatables, pointers, assumed shape etc.) and expanding them into
   // multiple omp::MapInfoOp's for each pointer member contained within the
@@ -1520,6 +1539,27 @@ class MapInfoFinalizationPass
             callback(op);
         });
       };
+
+      // A declare mapper's iterated map of the elements of an ALLOCATABLE or
+      // POINTER component is a ref_ptee map of the component's descriptor,
+      // which the mapper maps on its own as a ref_ptr member. Expand it into
+      // the map of the descriptor's base address in place, inside the
+      // iterator region. No attach map is generated: the attachment depends on
+      // the span of all iterations, so translation emits it.
+      llvm::SmallVector<mlir::omp::MapInfoOp> iteratedPteeMaps;
+      if (mlir::isa<mlir::omp::DeclareMapperOp>(func))
+        func->walk([&](mlir::omp::MapInfoOp op) {
+          if (isNestedInIterator(op) && isUnexpandedRefPteeMap(op))
+            iteratedPteeMaps.push_back(op);
+        });
+      for (mlir::omp::MapInfoOp op : iteratedPteeMaps) {
+        builder.setInsertionPoint(op);
+        llvm::SmallVector<ParentAndPlacement> noMemberUsers;
+        // The target is only needed for the attach map.
+        genRefPteeMap(op, builder, /*target=*/nullptr, op.getVarPtr(),
+                      noMemberUsers, /*isAttachNever=*/true,
+                      /*isAttachAlways=*/false, op.getMapperIdAttr());
+      }
 
       // Bind existing member maps to their parent's target region. Repeat after
       // descriptor expansion to keep map operands and block arguments

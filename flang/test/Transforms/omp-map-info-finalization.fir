@@ -105,6 +105,39 @@ func.func @test_iterator_member_map_is_not_finalized(
 
 // -----
 
+// In a declare mapper, an iterated ref_ptee map of a descriptor is expanded in
+// place into a map of the descriptor's base address, keeping the type the
+// iterator yields. No attach map is generated for it.
+omp.declare_mapper @iterated_ref_ptee_mapper : !fir.type<_QFTt{a:!fir.box<!fir.heap<!fir.array<?xi32>>>}> {
+^bb0(%arg0: !fir.ref<!fir.type<_QFTt{a:!fir.box<!fir.heap<!fir.array<?xi32>>>}>>):
+  %c1 = arith.constant 1 : index
+  %c4 = arith.constant 4 : index
+  %desc = fir.coordinate_of %arg0, a : (!fir.ref<!fir.type<_QFTt{a:!fir.box<!fir.heap<!fir.array<?xi32>>>}>>) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+  %desc_map = omp.map.info var_ptr(%desc : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>, !fir.box<!fir.heap<!fir.array<?xi32>>>) map_clauses(always, to, attach_never, ref_ptr) capture(ByRef) name("") -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>
+  %it = omp.iterator(%iv: index) = (%c1 to %c4 step %c1) {
+    %lb = arith.subi %iv, %c1 : index
+    %bounds = omp.map.bounds lower_bound(%lb : index) upper_bound(%lb : index) extent(%c4 : index) stride(%c4 : index) start_idx(%c1 : index) stride_in_bytes(true)
+    %m = omp.map.info var_ptr(%desc : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>, !fir.box<!fir.heap<!fir.array<?xi32>>>) map_clauses(tofrom, ref_ptee) capture(ByRef) bounds(%bounds) name("") -> !llvm.ptr
+    omp.yield(%m : !llvm.ptr)
+  } -> !omp.iterated<!llvm.ptr>
+  %parent = omp.map.info var_ptr(%arg0 : !fir.ref<!fir.type<_QFTt{a:!fir.box<!fir.heap<!fir.array<?xi32>>>}>>, !fir.type<_QFTt{a:!fir.box<!fir.heap<!fir.array<?xi32>>>}>) map_clauses(storage) capture(ByRef) members(%desc_map : [0] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>) name("v") partial_map(true) -> !fir.ref<!fir.type<_QFTt{a:!fir.box<!fir.heap<!fir.array<?xi32>>>}>>
+  omp.declare_mapper.info map_entries(%parent, %desc_map : !fir.ref<!fir.type<_QFTt{a:!fir.box<!fir.heap<!fir.array<?xi32>>>}>>, !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>) map_iterated(%it : !omp.iterated<!llvm.ptr>)
+}
+
+// CHECK-LABEL: omp.declare_mapper @iterated_ref_ptee_mapper
+// CHECK-NOT:     attach,
+// CHECK:         %[[DESC:.*]] = fir.coordinate_of %{{.*}}, a
+// CHECK:         %[[DESC_MAP:.*]] = omp.map.info var_ptr(%[[DESC]] : {{.*}}) map_clauses(always, to, attach_never, ref_ptr) capture(ByRef) name("")
+// CHECK:         %[[IT:.*]] = omp.iterator
+// CHECK:           %[[BOUNDS:.*]] = omp.map.bounds
+// CHECK:           %[[BASE_ADDR:.*]] = fir.box_offset %[[DESC]] base_addr : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>) -> !fir.llvm_ptr<!fir.ref<!fir.array<?xi32>>>
+// CHECK:           %[[MAP:.*]] = omp.map.info var_ptr(%[[DESC]] : !fir.ref<!fir.box<!fir.heap<!fir.array<?xi32>>>>, !fir.box<!fir.heap<!fir.array<?xi32>>>) map_clauses(tofrom, ref_ptee) capture(ByRef) var_ptr_ptr(%[[BASE_ADDR]] : !fir.llvm_ptr<!fir.ref<!fir.array<?xi32>>>, i32) bounds(%[[BOUNDS]]) name("") -> !llvm.ptr
+// CHECK:           omp.yield(%[[MAP]] : !llvm.ptr)
+// CHECK-NOT:     attach,
+// CHECK:         omp.declare_mapper.info map_entries(%{{.*}}, %[[DESC_MAP]] : {{.*}}) map_iterated(%[[IT]] : !omp.iterated<!llvm.ptr>)
+
+// -----
+
 func.func @test_derived_type_map_operand_and_block_addition(%arg0: !fir.ref<!fir.type<_QFTdtype{ix:i32,rx:f32,zx:complex<f32>,nested:!fir.box<!fir.heap<!fir.type<_QFTdtype>>>,ry:f32}>>) {
   %0 = hlfir.designate %arg0{"rx"}   : (!fir.ref<!fir.type<_QFTdtype{ix:i32,rx:f32,zx:complex<f32>,nested:!fir.box<!fir.heap<!fir.type<_QFTdtype>>>,ry:f32}>>) -> !fir.ref<f32>
   %1 = omp.map.info var_ptr(%0 : !fir.ref<f32>, f32) map_clauses(from) capture(ByRef) name("scalar_struct%rx") -> !fir.ref<f32>
