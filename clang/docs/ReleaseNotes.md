@@ -1057,12 +1057,17 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Add a missing immediate-escalation diagnostic note.
 
+- Keyword compatibility warnings such as `-Wc++-keyword` and `-Wc++20-compat`
+  no longer fire on assembly and Objective-C files. (#GH252081) (#GH142775)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
 
 ### Bug Fixes in This Version
 
+- Fixed incorrect diagnostic line numbers for `#line 0` at the end of a file
+  and for very large `#line` values. (#GH211535)
 - Fixed a bug in `#pragma include_alias` where filenames containing escaped
   newlines or trigraphs could be corrupted. (#GH196478)
 - Fixed a bug where `-E -dM` stopped dumping macro definitions early in

@@ -8,9 +8,9 @@
 
 #include "lldb/Host/XMLParser.h"
 
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/ConvertUTF.h"
 
@@ -32,11 +32,13 @@ private:
   llvm::Error ParseExternalID();
   llvm::Error ParseElement();
   llvm::Error ParseStartTag();
-  llvm::Error ParseAttValue(size_t &buffer_offset);
+  llvm::Error ParseAttValue(llvm::StringRef &value, size_t &buffer_offset);
   llvm::Error ParseReference(std::string &out);
   llvm::Error ParseComment();
   llvm::Error ParsePI();
   llvm::Error ParseName(llvm::StringRef &name);
+  bool IsDuplicateAttribute(llvm::StringRef name);
+
   /// Character data is accumulated and reported in a single Characters call
   /// before the next start or end tag. When the data is a single contiguous
   /// slice of the input, no copy is made.
@@ -64,6 +66,7 @@ private:
   std::vector<llvm::StringRef> m_open;
 
   llvm::SmallVector<Attribute, 8> m_attributes;
+  llvm::DenseSet<llvm::StringRef> m_attribute_names;
   std::string m_attribute_buffer;
   llvm::StringRef m_pending_text;
   std::string m_text_buffer;
@@ -482,10 +485,24 @@ void Parser::FlushText() {
   m_text_buffer.clear();
 }
 
-llvm::Error Parser::ParseAttValue(size_t &buffer_offset) {
+llvm::Error Parser::ParseAttValue(llvm::StringRef &value,
+                                  size_t &buffer_offset) {
   if (AtEnd() || (m_text[m_pos] != '"' && m_text[m_pos] != '\''))
     return MakeError("expected a quoted attribute value");
   char quote = m_text[m_pos++];
+
+  // Most values need neither reference expansion nor whitespace
+  // normalization, so they can refer to the input directly.
+  size_t end = m_text.find(quote, m_pos);
+  if (end != llvm::StringRef::npos) {
+    llvm::StringRef raw = m_text.slice(m_pos, end);
+    if (raw.find_first_of("<&\t\n") == llvm::StringRef::npos) {
+      value = raw;
+      buffer_offset = llvm::StringRef::npos;
+      m_pos = end + 1;
+      return llvm::Error::success();
+    }
+  }
 
   buffer_offset = m_attribute_buffer.size();
   while (true) {
@@ -509,14 +526,27 @@ llvm::Error Parser::ParseAttValue(size_t &buffer_offset) {
   }
 }
 
+bool Parser::IsDuplicateAttribute(llvm::StringRef name) {
+  // A linear scan is cheapest for the handful of attributes elements usually
+  // have. Switch to a set for larger counts to avoid quadratic behavior.
+  const size_t linear_limit = 16;
+  if (m_attributes.size() < linear_limit)
+    return llvm::any_of(
+        m_attributes, [&](const Attribute &attr) { return attr.name == name; });
+  if (m_attribute_names.empty())
+    for (const Attribute &attr : m_attributes)
+      m_attribute_names.insert(attr.name);
+  return !m_attribute_names.insert(name).second;
+}
+
 llvm::Error Parser::ParseStartTag() {
   llvm::StringRef element;
   if (llvm::Error error = ParseName(element))
     return error;
   m_attributes.clear();
+  m_attribute_names.clear();
   m_attribute_buffer.clear();
   llvm::SmallVector<std::pair<size_t, size_t>, 4> buffered_values;
-  llvm::StringSet<> names;
   bool is_empty;
 
   while (true) {
@@ -534,17 +564,19 @@ llvm::Error Parser::ParseStartTag() {
     llvm::StringRef name;
     if (llvm::Error error = ParseName(name))
       return error;
-    if (!names.insert(name).second)
+    if (IsDuplicateAttribute(name))
       return MakeError("duplicate attribute '" + name + "'");
     SkipSpace();
     if (llvm::Error error = Expect("="))
       return error;
     SkipSpace();
+    llvm::StringRef value;
     size_t buffer_offset;
-    if (llvm::Error error = ParseAttValue(buffer_offset))
+    if (llvm::Error error = ParseAttValue(value, buffer_offset))
       return error;
-    buffered_values.emplace_back(m_attributes.size(), buffer_offset);
-    m_attributes.push_back({name, {}});
+    if (buffer_offset != llvm::StringRef::npos)
+      buffered_values.emplace_back(m_attributes.size(), buffer_offset);
+    m_attributes.push_back({name, value});
   }
 
   for (size_t i = 0; i < buffered_values.size(); ++i) {
