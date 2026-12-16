@@ -12,6 +12,7 @@
 
 #include "RuntimeState.h"
 #include "Debug.h"
+#include "DeviceManager.h"
 
 #include <cassert>
 #include <mutex>
@@ -21,6 +22,7 @@ PluginManager *PM = nullptr;
 } // namespace llvm::acc::target
 
 using namespace llvm::acc::target;
+using namespace llvm::acc::target::debug;
 
 static std::mutex &getInitMutex() {
   static std::mutex Mutex;
@@ -38,6 +40,9 @@ void initAccRuntime() {
     PM = new PluginManager();
     PM->init();
     PM->initializeAllDevices();
+
+    DM = new DeviceManagerTy();
+    DM->init();
   }
 }
 
@@ -48,6 +53,10 @@ void deinitAccRuntime() {
 
   if (--InitRefCount == 0) {
     ODBG(ADT_Init) << "Deinit OpenACC runtime";
+    DM->deinit();
+    delete DM;
+    DM = nullptr;
+
     PM->deinit();
     delete PM;
     PM = nullptr;
