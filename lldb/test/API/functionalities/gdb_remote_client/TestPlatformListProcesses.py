@@ -113,7 +113,8 @@ class TestPlatformListProcesses(GDBRemoteTestBase):
             interpreter.HandleCommand("platform process list -n bar", result)
             self.assertFalse(result.Succeeded())
             self.assertIn(
-                'no processes were found that matched "bar"', result.GetError())
+                'no processes were found that matched "bar"', result.GetError()
+            )
             result.Clear()
 
             interpreter.HandleCommand("platform process list -P 30000", result)
@@ -140,7 +141,8 @@ class TestPlatformListProcesses(GDBRemoteTestBase):
                 )
                 self.assertFalse(result.Succeeded())
                 self.assertIn(
-                    'no processes were found that matched "bar"', result.GetError())
+                    'no processes were found that matched "bar"', result.GetError()
+                )
                 self.assertIn(
                     'for architecture "aarch64", effective user ID "40000", effective group ID "5000"',
                     result.GetError(),
