@@ -64,7 +64,7 @@ ValueObjectVariable::ValueObjectVariable(ExecutionContextScope *exe_scope,
     : ValueObject(exe_scope, manager), m_variable_sp(var_sp) {
   // Do not attempt to construct one of these objects with no variable!
   assert(m_variable_sp.get() != nullptr);
-  m_name = var_sp->GetName().GetString();
+  m_name = var_sp->GetName().str();
 }
 
 ValueObjectVariable::~ValueObjectVariable() = default;
@@ -106,7 +106,7 @@ CompilerType ValueObjectVariable::GetCompilerTypeImpl() {
 std::string ValueObjectVariable::GetTypeName() {
   Type *var_type = m_variable_sp->GetType();
   if (var_type)
-    return var_type->GetName().GetString();
+    return var_type->GetName();
   return {};
 }
 
@@ -120,7 +120,7 @@ std::string ValueObjectVariable::GetDisplayTypeName() {
 std::string ValueObjectVariable::GetQualifiedTypeName() {
   Type *var_type = m_variable_sp->GetType();
   if (var_type)
-    return var_type->GetQualifiedName().GetString();
+    return var_type->GetQualifiedName();
   return {};
 }
 

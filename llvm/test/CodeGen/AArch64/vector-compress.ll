@@ -604,38 +604,35 @@ define void @compress_expand_i48(ptr %pi, ptr %pm, ptr %po) nounwind {
 ; CHECK-NEXT:    lsr x11, x10, #32
 ; CHECK-NEXT:    mov.d v1[1], v2[1]
 ; CHECK-NEXT:    str w12, [x13]
-; CHECK-NEXT:  Lloh8:
-; CHECK-NEXT:    adrp x12, lCPI20_0@PAGE
-; CHECK-NEXT:    strh w11, [x9, #4]
 ; CHECK-NEXT:    movi.2d v2, #0x00ffffffffffff
+; CHECK-NEXT:    strh w11, [x9, #4]
 ; CHECK-NEXT:    str w10, [x9]
-; CHECK-NEXT:    ldr w9, [sp, #20]
-; CHECK-NEXT:    ldrh w10, [sp, #30]
-; CHECK-NEXT:    ldur w11, [sp, #26]
+; CHECK-NEXT:    ldrh w9, [sp, #24]
+; CHECK-NEXT:    ldr w10, [sp, #20]
+; CHECK-NEXT:    ldr w11, [sp, #8]
 ; CHECK-NEXT:    and.16b v0, v1, v3
-; CHECK-NEXT:    ldr w13, [sp, #8]
-; CHECK-NEXT:    orr x10, x11, x10, lsl #32
+; CHECK-NEXT:    ldrh w12, [sp, #18]
+; CHECK-NEXT:    ldur w13, [sp, #14]
+; CHECK-NEXT:    orr x9, x10, x9, lsl #32
+; CHECK-NEXT:    orr x10, x13, x12, lsl #32
 ; CHECK-NEXT:    uaddlv.4s d0, v0
 ; CHECK-NEXT:    fmov x14, d0
-; CHECK-NEXT:  Lloh9:
-; CHECK-NEXT:    ldr d0, [x12, lCPI20_0@PAGEOFF]
-; CHECK-NEXT:    ldrh w12, [sp, #12]
-; CHECK-NEXT:    orr x11, x13, x12, lsl #32
 ; CHECK-NEXT:    and x14, x14, #0xffffffffffff
 ; CHECK-NEXT:    cmp x14, x8
-; CHECK-NEXT:    fmov d3, x11
 ; CHECK-NEXT:    csel x8, x14, x8, lo
-; CHECK-NEXT:    ldrh w14, [sp, #18]
-; CHECK-NEXT:    dup.4h v1, w8
-; CHECK-NEXT:    ldrh w8, [sp, #24]
-; CHECK-NEXT:    orr x8, x9, x8, lsl #32
-; CHECK-NEXT:    ldur w9, [sp, #14]
-; CHECK-NEXT:    cmhi.4h v0, v1, v0
-; CHECK-NEXT:    fmov d1, x8
-; CHECK-NEXT:    orr x9, x9, x14, lsl #32
-; CHECK-NEXT:    mov.d v3[1], x9
-; CHECK-NEXT:    mov.d v1[1], x10
+; CHECK-NEXT:    dup.4h v0, w8
+; CHECK-NEXT:  Lloh8:
+; CHECK-NEXT:    adrp x8, lCPI20_0@PAGE
+; CHECK-NEXT:  Lloh9:
+; CHECK-NEXT:    ldr d1, [x8, lCPI20_0@PAGEOFF]
+; CHECK-NEXT:    ldrh w8, [sp, #12]
+; CHECK-NEXT:    orr x8, x11, x8, lsl #32
+; CHECK-NEXT:    cmhi.4h v0, v0, v1
+; CHECK-NEXT:    fmov d1, x9
+; CHECK-NEXT:    fmov d3, x8
+; CHECK-NEXT:    mov.d v1[1], x8
 ; CHECK-NEXT:    sshll.4s v0, v0, #0
+; CHECK-NEXT:    mov.d v3[1], x10
 ; CHECK-NEXT:    sshll2.2d v4, v0, #0
 ; CHECK-NEXT:    sshll.2d v0, v0, #0
 ; CHECK-NEXT:    and.16b v1, v1, v2
