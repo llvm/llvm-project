@@ -14671,9 +14671,11 @@ cc_library(
     includes = ["include"],
     deps = [
         ":AllocationOpInterface",
+        ":ArithDialect",
         ":BufferizationDialect",
         ":IR",
         ":MemRefDialect",
+        ":SCFDialect",
     ],
 )
 
