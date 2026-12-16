@@ -213,6 +213,10 @@ defm : X86WriteRes<WriteDiv8, [SPRPort01], 17, [3], 3>;
 defm : X86WriteRes<WriteDiv8Ld, [SPRPort01], 22, [3], 3>;
 defm : X86WriteRes<WriteEMMS, [SPRPort00, SPRPort00_05, SPRPort00_06], 10, [1, 8, 1], 10>;
 defm : SPRWriteResPair<WriteFAdd, [SPRPort01_05], 3, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFAdd16, [SPRPort00_01], 5, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFAdd16X, [SPRPort00_01], 5, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFAdd16Y, [SPRPort00_01], 5, [1], 1, 7>;
+defm : SPRWriteResPair<WriteFAdd16Z, [SPRPort00], 5, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFAdd64, [SPRPort01_05], 3, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFAdd64X, [SPRPort01_05], 3, [1], 1, 7>;
 defm : SPRWriteResPair<WriteFAdd64Y, [SPRPort01_05], 3, [1], 1, 8>;
@@ -1186,9 +1190,6 @@ def SPRWriteResGroup74 : SchedWriteRes<[SPRPort00_01]> {
   let Latency = 5;
 }
 def : InstRW<[SPRWriteResGroup74], (instregex "^(V?)GF2P8MULBrr$",
-                                              "^V(ADD|SUB)PHZ(128|256)rr$",
-                                              "^V(ADD|SUB)SHZrr$",
-                                              "^V(ADD|SUB)SHZrr(b?)_Int$",
                                               "^VCVT(T?)PH2(U?)WZ(128|256)rr$",
                                               "^VCVTSH2SSZrr(b?)_Int$",
                                               "^VCVT(U?)W2PHZ(128|256)rr$",
@@ -2550,8 +2551,7 @@ def : InstRW<[SPRWriteResGroup251], (instregex "^V(ADD|SUB)PHZ(128|256)rrk(z?)$"
 def SPRWriteResGroup252 : SchedWriteRes<[SPRPort00]> {
   let Latency = 5;
 }
-def : InstRW<[SPRWriteResGroup252], (instregex "^V(ADD|SUB)PHZrr(b?)$",
-                                               "^VAES(DE|EN)C((LAST)?)Zrr$",
+def : InstRW<[SPRWriteResGroup252], (instregex "^VAES(DE|EN)C((LAST)?)Zrr$",
                                                "^VCVT(T?)PH2(U?)WZrr(b?)$",
                                                "^VCVT(U?)W2PHZrr(b?)$",
                                                "^VF(N?)M(ADD|SUB)(132|213|231)PHZr(b?)$",

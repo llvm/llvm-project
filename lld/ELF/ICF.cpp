@@ -89,16 +89,15 @@ public:
 private:
   void segregate(size_t begin, size_t end, uint32_t eqClassBase, bool constant);
 
-  bool constantEq(const InputSection *a, ArrayRef<ELF64LE::Rela> relsA,
-                  const InputSection *b, ArrayRef<ELF64LE::Rela> relsB);
+  bool constantEq(const InputSection *a, ArrayRef<Rela> relsA,
+                  const InputSection *b, ArrayRef<Rela> relsB);
 
-  void hashRelocs(const InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
-                  uint64_t &h, SmallVectorImpl<uint32_t> &edges,
-                  uint32_t eqClassBase);
-  ArrayRef<ELF64LE::Rela> getRelas(const InputSection *s) const;
+  void hashRelocs(const InputSection &sec, ArrayRef<Rela> rels, uint64_t &h,
+                  SmallVectorImpl<uint32_t> &edges, uint32_t eqClassBase);
+  ArrayRef<Rela> getRelas(const InputSection *s) const;
 
-  bool variableEq(const InputSection *a, ArrayRef<ELF64LE::Rela> relsA,
-                  const InputSection *b, ArrayRef<ELF64LE::Rela> relsB);
+  bool variableEq(const InputSection *a, ArrayRef<Rela> relsA,
+                  const InputSection *b, ArrayRef<Rela> relsB);
 
   bool equalsConstant(const InputSection *a, const InputSection *b);
   bool equalsVariable(const InputSection *a, const InputSection *b);
@@ -115,8 +114,8 @@ private:
 
   // Relocations of sections whose tables are not ELF64LE RELA read in place,
   // decoded once by run() for the many comparisons.
-  DenseMap<const InputSection *, ArrayRef<ELF64LE::Rela>> decodedRelas;
-  SmallVector<SmallVector<ELF64LE::Rela, 0>, 0> decodedStorage;
+  DenseMap<const InputSection *, ArrayRef<Rela>> decodedRelas;
+  SmallVector<SmallVector<Rela, 0>, 0> decodedStorage;
 
   // We repeat the main loop while `Repeat` is true.
   std::atomic<bool> repeat;
@@ -253,8 +252,8 @@ static std::optional<uint64_t> getMergeOffset(const Defined &d,
 }
 
 // Compare two lists of relocations.
-bool ICF::constantEq(const InputSection *secA, ArrayRef<ELF64LE::Rela> ra,
-                     const InputSection *secB, ArrayRef<ELF64LE::Rela> rb) {
+bool ICF::constantEq(const InputSection *secA, ArrayRef<Rela> ra,
+                     const InputSection *secB, ArrayRef<Rela> rb) {
   if (ra.size() != rb.size())
     return false;
   auto rai = ra.begin(), rae = ra.end(), rbi = rb.begin();
@@ -299,7 +298,7 @@ bool ICF::constantEq(const InputSection *secA, ArrayRef<ELF64LE::Rela> ra,
     if (!x)
       return false;
     auto *y = cast<MergeInputSection>(db->section);
-    if (x->getParent() != y->getParent())
+    if (x->mergedSec != y->mergedSec)
       return false;
 
     auto offA = getMergeOffset(*da, getAddend(ctx, *secA, *rai));
@@ -312,10 +311,9 @@ bool ICF::constantEq(const InputSection *secA, ArrayRef<ELF64LE::Rela> ra,
 
 // Hash what constantEq compares, plus the class of a non-candidate target,
 // which never changes. Candidate targets are recorded as edges instead.
-void ICF::hashRelocs(const InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
-                     uint64_t &h, SmallVectorImpl<uint32_t> &edges,
-                     uint32_t eqClassBase) {
-  for (const ELF64LE::Rela &rel : rels) {
+void ICF::hashRelocs(const InputSection &sec, ArrayRef<Rela> rels, uint64_t &h,
+                     SmallVectorImpl<uint32_t> &edges, uint32_t eqClassBase) {
+  for (const Rela &rel : rels) {
     h = mix(h, rel.r_offset);
     h = mix(h, rel.getType(ctx.arg.isMips64EL));
     uint64_t addend = rel.r_addend;
@@ -342,11 +340,11 @@ void ICF::hashRelocs(const InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
   }
 }
 
-ArrayRef<ELF64LE::Rela> ICF::getRelas(const InputSection *s) const {
+ArrayRef<Rela> ICF::getRelas(const InputSection *s) const {
   if (!decodedRelas.empty())
     if (auto it = decodedRelas.find(s); it != decodedRelas.end())
       return it->second;
-  SmallVector<ELF64LE::Rela, 0> unused;
+  SmallVector<Rela, 0> unused;
   return s->relas(unused);
 }
 
@@ -363,7 +361,7 @@ bool ICF::equalsConstant(const InputSection *a, const InputSection *b) {
 
   // A REL addend is in the contents and a RELA one is not, so equal contents
   // do not mean equal addends.
-  ArrayRef<ELF64LE::Rela> ra = getRelas(a), rb = getRelas(b);
+  ArrayRef<Rela> ra = getRelas(a), rb = getRelas(b);
   if (a->implicitAddends != b->implicitAddends && !ra.empty() && !rb.empty())
     return false;
   return constantEq(a, ra, b, rb);
@@ -371,8 +369,8 @@ bool ICF::equalsConstant(const InputSection *a, const InputSection *b) {
 
 // Compare two lists of relocations. Returns true if all pairs of
 // relocations point to the same section in terms of ICF.
-bool ICF::variableEq(const InputSection *secA, ArrayRef<ELF64LE::Rela> ra,
-                     const InputSection *secB, ArrayRef<ELF64LE::Rela> rb) {
+bool ICF::variableEq(const InputSection *secA, ArrayRef<Rela> ra,
+                     const InputSection *secB, ArrayRef<Rela> rb) {
   assert(ra.size() == rb.size());
 
   auto rai = ra.begin(), rae = ra.end(), rbi = rb.begin();
@@ -472,14 +470,12 @@ void ICF::run() {
   // Two text sections may have identical content and relocations but different
   // LSDA, e.g. the two functions may have catch blocks of different types. If a
   // text section is referenced by a .eh_frame FDE with LSDA, it is not
-  // eligible. This is implemented by iterating over CIE/FDE and setting
-  // eqClass[0] to the referenced text section from a live FDE.
+  // eligible.
   //
   // If two .gcc_except_table have identical semantics (usually identical
   // content with PC-relative encoding), we will lose folding opportunity.
-  uint32_t uniqueId = 1;
   ctx.in.ehFrame->iterateFDEWithLSDA(
-      [&](InputSection &s) { s.eqClass[0] = s.eqClass[1] = uniqueId++; });
+      [](InputSection &s) { s.keepUnique = true; });
 
   // Assign a temporary class ID (eqClassBase) to eligible sections and assign
   // unique IDs to ineligible sections. Use eqClassBase as the base for class
@@ -491,20 +487,20 @@ void ICF::run() {
     auto begin = c * chunkSize;
     return std::make_pair(begin, std::min(begin + chunkSize, total));
   };
-  uint32_t eqClassBase = uniqueId + inputs.size();
+  uint32_t eqClassBase = inputs.size() + 1;
   SmallVector<uint32_t, 0> firstIdx(numInputChunks);
   parallelFor(0, numInputChunks, [&](size_t c) {
     auto [begin, end] = chunkRange(c, inputs.size());
     uint32_t n = 0;
     for (size_t i = begin; i != end; ++i) {
       auto *s = dyn_cast<InputSection>(inputs[i]);
-      if (s && s->eqClass[0] == 0) {
-        if (isEligible(s)) {
-          s->eqClass[0] = eqClassBase;
-          ++n;
-        } else {
-          s->eqClass[0] = s->eqClass[1] = uniqueId + i;
-        }
+      if (!s)
+        continue;
+      if (isEligible(s)) {
+        s->eqClass[0] = eqClassBase;
+        ++n;
+      } else {
+        s->eqClass[0] = s->eqClass[1] = i + 1;
       }
     }
     // Temporarily store the number of sections per chunk.
@@ -541,9 +537,7 @@ void ICF::run() {
   SmallVector<uint32_t, 0> edgeEnd(numSections, llvm::for_overwrite);
   SmallVector<SmallVector<uint32_t, 0>, 0> chunkEdges(numChunks);
   SmallVector<
-      SmallVector<
-          std::pair<const InputSection *, SmallVector<ELF64LE::Rela, 0>>, 0>,
-      0>
+      SmallVector<std::pair<const InputSection *, SmallVector<Rela, 0>>, 0>, 0>
       chunkDecoded(numChunks);
   parallelFor(0, numChunks, [&](size_t c) {
     SmallVectorImpl<uint32_t> &edges = chunkEdges[c];
@@ -551,8 +545,8 @@ void ICF::run() {
     for (size_t i = begin; i != end; ++i) {
       InputSection *s = sections[i];
       uint64_t h = xxh3_64bits(s->content());
-      SmallVector<ELF64LE::Rela, 0> storage;
-      ArrayRef<ELF64LE::Rela> rels = s->relas(storage);
+      SmallVector<Rela, 0> storage;
+      ArrayRef<Rela> rels = s->relas(storage);
       hashRelocs(*s, rels, h, edges, eqClassBase);
       if (!storage.empty())
         chunkDecoded[c].emplace_back(s, std::move(storage));

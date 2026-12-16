@@ -75,10 +75,6 @@ const TargetLowering &CombinerHelper::getTargetLowering() const {
   return *Builder.getMF().getSubtarget().getTargetLowering();
 }
 
-const MachineFunction &CombinerHelper::getMachineFunction() const {
-  return Builder.getMF();
-}
-
 LLVMContext &CombinerHelper::getContext() const { return Builder.getContext(); }
 
 /// \returns The little endian in-memory byte position of byte \p I in a

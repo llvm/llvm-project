@@ -114,6 +114,36 @@ define <vscale x 2 x i64> @constant_asr_i64_shift_by_64(<vscale x 2 x i1> %pg) #
   ret <vscale x 2 x i64> %r
 }
 
+; For the intrinsic's IR equivalent the only defined result is zero because the
+; shift amount must be smaller than the bit-length. This does not match the
+; intrinsic's behaviour, which is defined across all shift amounts. In this case
+; when %a is negative the result will be -1.
+define <vscale x 4 x i32> @asr_by_self(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a) #0 {
+; CHECK-LABEL: define <vscale x 4 x i32> @asr_by_self(
+; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.asr.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[A]])
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
+;
+  %r = call <vscale x 4 x i32> @llvm.aarch64.sve.asr.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %a)
+  ret <vscale x 4 x i32> %r
+}
+
+; For the intrinsic's IR equivalent the only defined result is when %amt is
+; zero, with the result simplifying to %a. This does not match the intrinsic's
+; behaviour, which is defined across all shift amounts. In this case when %amt
+; is not zero the result will be 0 or -1 depending on the sign of %a.
+define <vscale x 4 x i32> @asr_by_out_of_range_value(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
+; CHECK-LABEL: define <vscale x 4 x i32> @asr_by_out_of_range_value(
+; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[AMT:%.*]] = shl nuw <vscale x 4 x i32> [[B]], splat (i32 5)
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.asr.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[AMT]])
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
+;
+  %amt = shl nuw <vscale x 4 x i32> %b, splat (i32 5)
+  %r = call <vscale x 4 x i32> @llvm.aarch64.sve.asr.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %amt)
+  ret <vscale x 4 x i32> %r
+}
+
 define <vscale x 16 x i8> @constant_lsl_i8_shift_by_0(<vscale x 16 x i1> %pg) #0 {
 ; CHECK-LABEL: define <vscale x 16 x i8> @constant_lsl_i8_shift_by_0(
 ; CHECK-SAME: <vscale x 16 x i1> [[PG:%.*]]) #[[ATTR0]] {
@@ -219,6 +249,22 @@ define <vscale x 2 x i64> @constant_lsl_i64_shift_by_64(<vscale x 2 x i1> %pg) #
 ;
   %r = call <vscale x 2 x i64> @llvm.aarch64.sve.lsl.nxv2i64(<vscale x 2 x i1> %pg, <vscale x 2 x i64> splat (i64 1), <vscale x 2 x i64> splat (i64 64))
   ret <vscale x 2 x i64> %r
+}
+
+; For the intrinsic's IR equivalent the only defined result is when %amt is
+; zero, with the result simplifying to %a. This does not match the intrinsic's
+; behaviour, which is defined across all shift amounts. In this case when %amt
+; is not zero the result will be zero.
+define <vscale x 4 x i32> @lsl_by_out_of_range_value(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
+; CHECK-LABEL: define <vscale x 4 x i32> @lsl_by_out_of_range_value(
+; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[AMT:%.*]] = shl nuw <vscale x 4 x i32> [[B]], splat (i32 5)
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.lsl.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[AMT]])
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
+;
+  %amt = shl nuw <vscale x 4 x i32> %b, splat (i32 5)
+  %r = call <vscale x 4 x i32> @llvm.aarch64.sve.lsl.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %amt)
+  ret <vscale x 4 x i32> %r
 }
 
 define <vscale x 16 x i8> @constant_lsr_i8_shift_by_0(<vscale x 16 x i1> %pg) #0 {
@@ -330,6 +376,32 @@ define <vscale x 2 x i64> @constant_lsr_i64_shift_by_64(<vscale x 2 x i1> %pg) #
 ;
   %r = call <vscale x 2 x i64> @llvm.aarch64.sve.lsr.nxv2i64(<vscale x 2 x i1> %pg, <vscale x 2 x i64> splat (i64 9223372036854775808), <vscale x 2 x i64> splat (i64 64))
   ret <vscale x 2 x i64> %r
+}
+
+define <vscale x 4 x i32> @lsr_by_self(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a) #0 {
+; CHECK-LABEL: define <vscale x 4 x i32> @lsr_by_self(
+; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.lsr.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[A]])
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
+;
+  %r = call <vscale x 4 x i32> @llvm.aarch64.sve.lsr.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %a)
+  ret <vscale x 4 x i32> %r
+}
+
+; For the intrinsic's IR equivalent the only defined result is when %amt is
+; zero, with the result simplifying to %a. This does not match the intrinsic's
+; behaviour, which is defined across all shift amounts. In this case when %amt
+; is not zero the result will be zero.
+define <vscale x 4 x i32> @lsr_by_out_of_range_value(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b) #0 {
+; CHECK-LABEL: define <vscale x 4 x i32> @lsr_by_out_of_range_value(
+; CHECK-SAME: <vscale x 4 x i1> [[PG:%.*]], <vscale x 4 x i32> [[A:%.*]], <vscale x 4 x i32> [[B:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[AMT:%.*]] = shl nuw <vscale x 4 x i32> [[B]], splat (i32 5)
+; CHECK-NEXT:    [[R:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.lsr.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[AMT]])
+; CHECK-NEXT:    ret <vscale x 4 x i32> [[R]]
+;
+  %amt = shl nuw <vscale x 4 x i32> %b, splat (i32 5)
+  %r = call <vscale x 4 x i32> @llvm.aarch64.sve.lsr.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %amt)
+  ret <vscale x 4 x i32> %r
 }
 
 attributes #0 = { "target-features"="+sve" }
