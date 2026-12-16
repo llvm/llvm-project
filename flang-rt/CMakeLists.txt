@@ -24,6 +24,10 @@ set(FLANG_RT_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}")
 set(FLANG_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../flang")
 enable_language(Fortran)
 
+include(LLVMRuntimeCompilerDependency)
+llvm_defer_compiler_dependency_tracking(
+  "${CMAKE_C_COMPILER}" "${CMAKE_CXX_COMPILER}" "${CMAKE_Fortran_COMPILER}")
+
 # Try to include the RPC utilities from the `libc` project for GPU I/O support.
 include(FindLibcCommonUtils)
 
