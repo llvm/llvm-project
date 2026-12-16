@@ -52,6 +52,16 @@ LIBC_INLINE FileIOResult fwrite_unlocked(const wchar_t *ptr, size_t,
   return reinterpret_cast<LIBC_NAMESPACE::File *>(f)->write_unlocked(ptr,
                                                                      nmemb);
 }
+
+LIBC_INLINE bool make_stream_wide(FILE *f) {
+  auto *file = reinterpret_cast<File *>(f);
+  if (file->try_set_orientation_unlocked(File::Orientation::WIDE) ==
+      File::Orientation::WIDE)
+    return true;
+
+  file->set_error_unlocked();
+  return false;
+}
 #else  // defined(LIBC_COPT_STDIO_USE_SYSTEM_FILE)
 LIBC_INLINE int ferror_unlocked(::FILE *f) { return ::ferror_unlocked(f); }
 
@@ -71,30 +81,26 @@ LIBC_INLINE FileIOResult fwrite_unlocked(const void *ptr, size_t size,
 
 LIBC_INLINE FileIOResult fwrite_unlocked(const wchar_t *ptr, size_t,
                                          size_t nmemb, ::FILE *f) {
-  if (nmemb == 0) {
-    if (::fwide(f, 1) <= 0)
-      return {0, EINVAL};
-    return {0};
-  }
+  // System fputwc sets system errno, which may differ from libc_errno
+  // when running overlay unit tests.
+  int saved_errno = errno;
+  errno = 0;
 
   size_t written = 0;
   while (written < nmemb) {
-    int saved_errno = errno;
-    errno = 0;
+    if (::fputwc(ptr[written], f) == WEOF)
+      break;
 
-    if (::fputwc(ptr[written], f) == WEOF) {
-      int write_errno = errno;
-      if (write_errno == 0)
-        errno = saved_errno;
-      return {written, write_errno};
-    }
-
-    errno = saved_errno;
     ++written;
   }
 
-  return {written};
+  int write_errno = written == nmemb ? 0 : errno;
+  errno = saved_errno;
+
+  return {written, write_errno};
 }
+
+LIBC_INLINE bool make_stream_wide(::FILE *f) { return ::fwide(f, 1) > 0; }
 #endif // LIBC_COPT_STDIO_USE_SYSTEM_FILE
 } // namespace internal
 
@@ -138,12 +144,9 @@ LIBC_INLINE ErrorOr<size_t> vfprintf_internal(::FILE *__restrict stream,
 
   if constexpr (cpp::is_same_v<CharT, wchar_t>) {
     // Establish wide orientation even when the format is empty.
-    auto orientation_result =
-        internal::fwrite_unlocked(buffer, sizeof(CharT), 0, stream);
-
-    if (orientation_result.has_error()) {
+    if (!internal::make_stream_wide(stream)) {
       internal::funlockfile(stream);
-      return Error(orientation_result.error);
+      return Error(EINVAL);
     }
   }
 

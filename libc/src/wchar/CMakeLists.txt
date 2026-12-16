@@ -820,7 +820,9 @@ add_entrypoint_object(
     libc.src.__support.common
     libc.src.__support.libc_errno
     libc.src.__support.macros.config
+    libc.src.__support.macros.null_check
     libc.src.__support.printf_core.core_structs
     libc.src.__support.printf_core.error_mapper
     libc.src.__support.printf_core.vfprintf_internal
+    libc.src.errno.errno
 )
