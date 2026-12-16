@@ -4,7 +4,7 @@
 ; Test various conditions where OptimizeLoopTermCond doesn't look at a
 ; memory instruction use and fails to find the address space.
 
-define amdgpu_kernel void @local_cmp_user(i32 %arg0) nounwind {
+define amdgpu_kernel void @local_cmp_user(i32 %arg0, ptr addrspace(1) %out) nounwind {
 ; CHECK-LABEL: @local_cmp_user(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = add i32 [[ARG0:%.*]], 1
@@ -22,7 +22,9 @@ define amdgpu_kernel void @local_cmp_user(i32 %arg0) nounwind {
 ; CHECK-NEXT:    [[C1:%.*]] = icmp ne ptr addrspace(3) [[SCEVGEP]], null
 ; CHECK-NEXT:    br i1 [[C1]], label [[BB11]], label [[BB13]]
 ; CHECK:       bb13:
-; CHECK-NEXT:    unreachable
+; CHECK-NEXT:    [[T_LCSSA:%.*]] = phi ptr addrspace(3) [ null, [[BB11]] ], [ [[T]], [[BB]] ]
+; CHECK-NEXT:    store ptr addrspace(3) [[T_LCSSA]], ptr addrspace(1) [[OUT:%.*]], align 4
+; CHECK-NEXT:    ret void
 ;
 entry:
   br label %bb11
@@ -41,10 +43,12 @@ bb:                                               ; preds = %bb11
   br i1 %c1, label %bb11, label %bb13
 
 bb13:                                             ; preds = %bb, %bb11
-  unreachable
+  %t.lcssa = phi ptr addrspace(3) [ null, %bb11 ], [ %t, %bb ]
+  store ptr addrspace(3) %t.lcssa, ptr addrspace(1) %out
+  ret void
 }
 
-define amdgpu_kernel void @global_cmp_user(i64 %arg0) nounwind {
+define amdgpu_kernel void @global_cmp_user(i64 %arg0, ptr addrspace(1) %out) nounwind {
 ; CHECK-LABEL: @global_cmp_user(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = add i64 [[ARG0:%.*]], 1
@@ -62,7 +66,9 @@ define amdgpu_kernel void @global_cmp_user(i64 %arg0) nounwind {
 ; CHECK-NEXT:    [[C1:%.*]] = icmp ne ptr addrspace(1) [[SCEVGEP]], null
 ; CHECK-NEXT:    br i1 [[C1]], label [[BB11]], label [[BB13]]
 ; CHECK:       bb13:
-; CHECK-NEXT:    unreachable
+; CHECK-NEXT:    [[T_LCSSA:%.*]] = phi ptr addrspace(1) [ null, [[BB11]] ], [ [[T]], [[BB]] ]
+; CHECK-NEXT:    store ptr addrspace(1) [[T_LCSSA]], ptr addrspace(1) [[OUT:%.*]], align 8
+; CHECK-NEXT:    ret void
 ;
 entry:
   br label %bb11
@@ -81,10 +87,12 @@ bb:                                               ; preds = %bb11
   br i1 %c1, label %bb11, label %bb13
 
 bb13:                                             ; preds = %bb, %bb11
-  unreachable
+  %t.lcssa = phi ptr addrspace(1) [ null, %bb11 ], [ %t, %bb ]
+  store ptr addrspace(1) %t.lcssa, ptr addrspace(1) %out
+  ret void
 }
 
-define amdgpu_kernel void @global_gep_user(i32 %arg0) nounwind {
+define amdgpu_kernel void @global_gep_user(i32 %arg0, ptr addrspace(1) %out) nounwind {
 ; CHECK-LABEL: @global_gep_user(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = add i32 [[ARG0:%.*]], 1
@@ -103,7 +111,9 @@ define amdgpu_kernel void @global_gep_user(i32 %arg0) nounwind {
 ; CHECK-NEXT:    [[C1:%.*]] = icmp ne ptr addrspace(1) [[P]], null
 ; CHECK-NEXT:    br i1 [[C1]], label [[BB11]], label [[BB13]]
 ; CHECK:       bb13:
-; CHECK-NEXT:    unreachable
+; CHECK-NEXT:    [[T_LCSSA:%.*]] = phi ptr addrspace(1) [ null, [[BB11]] ], [ [[T]], [[BB]] ]
+; CHECK-NEXT:    store ptr addrspace(1) [[T_LCSSA]], ptr addrspace(1) [[OUT:%.*]], align 8
+; CHECK-NEXT:    ret void
 ;
 entry:
   br label %bb11
@@ -123,10 +133,12 @@ bb:                                               ; preds = %bb11
   br i1 %c1, label %bb11, label %bb13
 
 bb13:                                             ; preds = %bb, %bb11
-  unreachable
+  %t.lcssa = phi ptr addrspace(1) [ null, %bb11 ], [ %t, %bb ]
+  store ptr addrspace(1) %t.lcssa, ptr addrspace(1) %out
+  ret void
 }
 
-define amdgpu_kernel void @global_sext_scale_user(i32 %arg0) nounwind {
+define amdgpu_kernel void @global_sext_scale_user(i32 %arg0, ptr addrspace(1) %out) nounwind {
 ; CHECK-LABEL: @global_sext_scale_user(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    [[TMP0:%.*]] = add i32 [[ARG0:%.*]], 1
@@ -145,7 +157,9 @@ define amdgpu_kernel void @global_sext_scale_user(i32 %arg0) nounwind {
 ; CHECK-NEXT:    [[C1:%.*]] = icmp ne ptr addrspace(1) [[P]], null
 ; CHECK-NEXT:    br i1 [[C1]], label [[BB11]], label [[BB13]]
 ; CHECK:       bb13:
-; CHECK-NEXT:    unreachable
+; CHECK-NEXT:    [[T_LCSSA:%.*]] = phi ptr addrspace(1) [ null, [[BB11]] ], [ [[T]], [[BB]] ]
+; CHECK-NEXT:    store ptr addrspace(1) [[T_LCSSA]], ptr addrspace(1) [[OUT:%.*]], align 8
+; CHECK-NEXT:    ret void
 ;
 entry:
   br label %bb11
@@ -165,5 +179,7 @@ bb:                                               ; preds = %bb11
   br i1 %c1, label %bb11, label %bb13
 
 bb13:                                             ; preds = %bb, %bb11
-  unreachable
+  %t.lcssa = phi ptr addrspace(1) [ null, %bb11 ], [ %t, %bb ]
+  store ptr addrspace(1) %t.lcssa, ptr addrspace(1) %out
+  ret void
 }
