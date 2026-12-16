@@ -459,15 +459,14 @@ getNamelistGroup(Fortran::lower::AbstractConverter &converter,
           boxType = fir::ClassType::get(fir::PointerType::get(type));
         else
           boxType = fir::BoxType::get(fir::PointerType::get(type));
-        descAddr = builder.createTemporary(loc, boxType);
-        fir::MutableBoxValue box = fir::MutableBoxValue(descAddr, {}, {});
+        mlir::Value descAddress = builder.createTemporary(loc, boxType);
+        fir::MutableBoxValue box = fir::MutableBoxValue(descAddress, {}, {});
         fir::factory::associateMutableBox(builder, loc, box, exv,
                                           /*lbounds=*/{});
+        return descAddress;
       };
       if (isThreadprivate(s)) {
-        // Threadprivate namelist members must use the thread's copy, not the
-        // original COMMON block storage or the module storage.
-        createLocalDescriptor();
+        descAddr = createLocalDescriptor();
       } else if (auto desc = builder.getNamedGlobal(
                      Fortran::lower::mangle::globalNamelistDescriptorName(s))) {
         descAddr = fir::AddrOfOp::create(builder, loc, desc.resultType(),
@@ -493,7 +492,7 @@ getNamelistGroup(Fortran::lower::AbstractConverter &converter,
         descAddr =
             builder.createConvert(loc, builder.getRefType(symType), varAddr);
       } else {
-        createLocalDescriptor();
+        descAddr = createLocalDescriptor();
       }
       descAddr = builder.createConvert(loc, descRefTy, descAddr);
       list = fir::InsertValueOp::create(builder, loc, listTy, list, descAddr,
