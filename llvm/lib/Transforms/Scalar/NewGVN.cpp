@@ -3002,7 +3002,11 @@ std::pair<unsigned, unsigned> NewGVN::assignDFSNumbers(BasicBlock *B,
     // There's no need to call isInstructionTriviallyDead more than once on
     // an instruction. Therefore, once we know that an instruction is dead
     // we change its DFS number so that it doesn't get value numbered.
-    if (isInstructionTriviallyDead(&I, TLI)) {
+    // A trivially dead instruction can still define memory (e.g. a lifetime
+    // marker). Its MemoryDef must be value numbered, or it stays in TOP and
+    // MemoryPhis using it are treated as if that incoming value were absent.
+    if (isInstructionTriviallyDead(&I, TLI) &&
+        !isa_and_nonnull<MemoryDef>(MSSA->getMemoryAccess(&I))) {
       InstrDFS[&I] = 0;
       LLVM_DEBUG(dbgs() << "Skipping trivially dead instruction " << I << "\n");
       salvageDebugInfo(I);
