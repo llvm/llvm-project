@@ -95,8 +95,9 @@ define <vscale x 8 x i16> @lsr_in_range(<vscale x 8 x i16> %b) {
   ret <vscale x 8 x i16> %bit
 }
 
-; Shifting 1 by 0 gives 1, and shifting it by 16 gives 0. Subtracting from 3
-; and testing the low bit makes an incorrect known-one bit observable.
+; KnownBits must leave the low bit of %shift unknown. A shift by 0 gives 1,
+; and a shift by 16 gives 0. Treating the latter as poison would incorrectly
+; mark the low bit as known one and fold (3 - %shift) & 1 to zero.
 define <vscale x 8 x i16> @lsl_mixed_shift_low_bit(<vscale x 8 x i16> %b) {
 ; CHECK-LABEL: lsl_mixed_shift_low_bit:
 ; CHECK:       // %bb.0:
@@ -113,8 +114,9 @@ define <vscale x 8 x i16> @lsl_mixed_shift_low_bit(<vscale x 8 x i16> %b) {
   ret <vscale x 8 x i16> %bit
 }
 
-; Shifting 1 by 0 gives 1, and shifting it by 16 gives 0. Subtracting from 3
-; and testing the low bit makes an incorrect known-one bit observable.
+; KnownBits must leave the low bit of %shift unknown. A shift by 0 gives 1,
+; and a shift by 16 gives 0. Treating the latter as poison would incorrectly
+; mark the low bit as known one and fold (3 - %shift) & 1 to zero.
 define <vscale x 8 x i16> @lsr_mixed_shift_low_bit(<vscale x 8 x i16> %b) {
 ; CHECK-LABEL: lsr_mixed_shift_low_bit:
 ; CHECK:       // %bb.0:
