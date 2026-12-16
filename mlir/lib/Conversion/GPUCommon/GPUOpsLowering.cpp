@@ -349,12 +349,8 @@ GPUFuncOpLowering::matchAndRewrite(gpu::GPUFuncOp gpuFuncOp, OpAdaptor adaptor,
   for (const auto [idx, argTy] :
        llvm::enumerate(gpuFuncOp.getArgumentTypes())) {
     auto remapping = signatureConversion.getInputMapping(idx);
-    if (!argAttrs)
-      continue;
-    auto attrs = cast<DictionaryAttr>(argAttrs[idx]);
-    if (attrs.empty())
-      continue;
-    NamedAttrList argAttr(LLVM::CapturesAttr::upgradeNoCapture(attrs));
+    NamedAttrList argAttr =
+        argAttrs ? cast<DictionaryAttr>(argAttrs[idx]) : NamedAttrList();
     auto copyAttribute = [&](StringRef attrName) {
       Attribute attr = argAttr.erase(attrName);
       if (!attr)
@@ -380,6 +376,9 @@ GPUFuncOpLowering::matchAndRewrite(gpu::GPUFuncOp gpuFuncOp, OpAdaptor adaptor,
         }
       }
     };
+
+    if (argAttr.empty())
+      continue;
 
     copyAttribute(LLVM::LLVMDialect::getReturnedAttrName());
     copyAttribute(LLVM::LLVMDialect::getNoUndefAttrName());

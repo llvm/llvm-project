@@ -4,11 +4,11 @@
 // RUN: mlir-opt %s -convert-gpu-to-rocdl='arch=amdgpu9.42-amd-amdhsa use-bare-ptr-memref-call-conv=1' | FileCheck %s --check-prefix=BARE
 
 gpu.module @capture_attrs {
-  // CHECK-LABEL: llvm.func @legacy(
+  // CHECK-LABEL: llvm.func @captures_none(
   // CHECK-SAME: !llvm.ptr {llvm.captures = #llvm.captures<none>}, %{{.*}}: !llvm.ptr {llvm.captures = #llvm.captures<none>}, %{{.*}}: i64, %{{.*}}: i64, %{{.*}}: i64)
-  // BARE-LABEL: llvm.func @legacy(
+  // BARE-LABEL: llvm.func @captures_none(
   // BARE-SAME: !llvm.ptr {llvm.captures = #llvm.captures<none>})
-  gpu.func @legacy(%arg0: memref<8xf32> {llvm.nocapture}) kernel {
+  gpu.func @captures_none(%arg0: memref<8xf32> {llvm.captures = #llvm.captures<none>}) kernel {
     gpu.return
   }
 

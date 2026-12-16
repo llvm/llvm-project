@@ -901,10 +901,8 @@ ParseResult LLVMFuncOp::parse(OpAsmParser &parser, OperationState &result) {
     return failure();
 
   SmallVector<Type> argTypes;
-  for (auto &arg : entryArgs) {
-    arg.attrs = CapturesAttr::upgradeNoCapture(arg.attrs);
+  for (auto &arg : entryArgs)
     argTypes.push_back(arg.type);
-  }
   auto type =
       buildLLVMFunctionType(parser, signatureLocation, argTypes, resultTypes,
                             function_interface_impl::VariadicFlag(isVariadic));

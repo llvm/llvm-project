@@ -149,9 +149,7 @@ LogicalResult LLVMDialect::verifyParameterAttribute(Operation *op,
     return success();
   }
 
-  // CapturesAttr::verifyArgument checks the argument dictionary.
-  if (name == LLVMDialect::getCapturesAttrName() ||
-      name == LLVM::detail::kNoCaptureAttrName)
+  if (name == LLVMDialect::getCapturesAttrName())
     return verifyValueType ? checkPointerType() : success();
 
   // Check a type attribute that is attached to a pointer value.
@@ -214,9 +212,8 @@ LogicalResult LLVMDialect::verifyRegionArgAttribute(Operation *op,
   auto funcOp = dyn_cast<FunctionOpInterface>(op);
   if (!funcOp)
     return success();
-  if ((argAttr.getName() == getCapturesAttrName() ||
-       argAttr.getName() == LLVM::detail::kNoCaptureAttrName) &&
-      failed(CapturesAttr::verifyArgument(op, funcOp.getArgAttrDict(argIdx),
+  if (argAttr.getName() == getCapturesAttrName() &&
+      failed(CapturesAttr::verifyArgument(op, argAttr.getValue(),
                                           funcOp.getResultTypes())))
     return failure();
   Type argType = funcOp.getArgumentTypes()[argIdx];
@@ -249,7 +246,6 @@ LogicalResult LLVMDialect::verifyRegionResultAttribute(Operation *op,
       name == LLVMDialect::getCapturesAttrName() ||
       name == LLVMDialect::getInAllocaAttrName() ||
       name == LLVMDialect::getNestAttrName() ||
-      name == LLVM::detail::kNoCaptureAttrName ||
       name == LLVMDialect::getNoFreeAttrName() ||
       name == LLVMDialect::getPreallocatedAttrName() ||
       name == LLVMDialect::getReadnoneAttrName() ||

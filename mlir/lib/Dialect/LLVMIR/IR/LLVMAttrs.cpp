@@ -319,31 +319,8 @@ bool MemoryEffectsAttr::isReadWrite() {
 // CapturesAttr
 //===----------------------------------------------------------------------===//
 
-DictionaryAttr CapturesAttr::upgradeNoCapture(DictionaryAttr attrs) {
-  if (!attrs ||
-      !isa_and_nonnull<UnitAttr>(attrs.get(LLVM::detail::kNoCaptureAttrName)) ||
-      attrs.contains(LLVMDialect::getCapturesAttrName()))
-    return attrs;
-
-  NamedAttrList upgraded(attrs);
-  upgraded.erase(LLVM::detail::kNoCaptureAttrName);
-  upgraded.set(LLVMDialect::getCapturesAttrName(),
-               get(attrs.getContext(), llvm::CaptureInfo::none()));
-  return upgraded.getDictionary(attrs.getContext());
-}
-
-LogicalResult CapturesAttr::verifyArgument(Operation *op, DictionaryAttr attrs,
+LogicalResult CapturesAttr::verifyArgument(Operation *op, Attribute attr,
                                            TypeRange resultTypes) {
-  Attribute attr = attrs.get(LLVMDialect::getCapturesAttrName());
-  if (Attribute legacy = attrs.get(LLVM::detail::kNoCaptureAttrName)) {
-    if (attr)
-      return op->emitOpError("llvm.captures and llvm.nocapture cannot be used "
-                             "on the same argument");
-    if (!llvm::isa<UnitAttr>(legacy))
-      return op->emitError("\"llvm.nocapture\" should be a unit attribute");
-  }
-  if (!attr)
-    return success();
   auto captures = llvm::dyn_cast<CapturesAttr>(attr);
   if (!captures)
     return op->emitError("\"llvm.captures\" should be a captures attribute");

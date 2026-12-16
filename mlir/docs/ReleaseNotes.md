@@ -143,6 +143,14 @@ inherent attribute and property directly or include `prop-dict`. Under the
 default rules, `attr-dict` contains only discardable attributes. See
 [the guide](DefiningDialects/_index.md/#strict-property-assembly-formats).
 
+### LLVM Dialect Pointer Captures
+
+The LLVM dialect now supports the full LLVM IR `captures(...)` parameter
+attribute. Replace the `llvm.nocapture` unit attribute with
+`llvm.captures = #llvm.captures<none>`. C++ callers should replace
+`LLVMDialect::getNoCaptureAttrName()` with `LLVMDialect::getCapturesAttrName()`
+and use `CapturesAttr::get(ctx, llvm::CaptureInfo::none())` as the value.
+
 ### GPU/AMDGPU Changes
 
 - `mlir::amdgpu::Chipset` is deprecated in favour of `mlir::ROCDL::TargetInfo`,

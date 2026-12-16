@@ -86,17 +86,21 @@ static void filterFuncAttributes(FunctionOpInterface func,
 static void propagateArgResAttrs(OpBuilder &builder, bool resultStructType,
                                  FunctionOpInterface funcOp,
                                  LLVM::LLVMFuncOp wrapperFuncOp) {
-  if (!resultStructType)
+  auto argAttrs = funcOp.getAllArgAttrs();
+  if (!resultStructType) {
     if (auto resAttrs = funcOp.getAllResultAttrs())
       wrapperFuncOp.setAllResultAttrs(resAttrs);
-  if (auto argAttrs = funcOp.getAllArgAttrs()) {
+    if (argAttrs)
+      wrapperFuncOp.setAllArgAttrs(argAttrs);
+  } else {
     SmallVector<Attribute> argAttributes;
-    // The result struct becomes the first argument of the wrapper.
-    if (resultStructType)
+    // Only modify the argument and result attributes when the result is now
+    // an argument.
+    if (argAttrs) {
       argAttributes.push_back(builder.getDictionaryAttr({}));
-    for (auto attrs : argAttrs.getAsRange<DictionaryAttr>())
-      argAttributes.push_back(LLVM::CapturesAttr::upgradeNoCapture(attrs));
-    wrapperFuncOp.setAllArgAttrs(argAttributes);
+      argAttributes.append(argAttrs.begin(), argAttrs.end());
+      wrapperFuncOp.setAllArgAttrs(argAttributes);
+    }
   }
   cast<FunctionOpInterface>(wrapperFuncOp.getOperation())
       .setVisibility(funcOp.getVisibility());
@@ -400,8 +404,8 @@ static void propagateFunctionArgResAttrs(
       // LLVMFuncOp conversion these types may have changed. Account for that
       // change by converting attributes' types as well.
       auto attrsDict = cast<DictionaryAttr>(argAttrDicts[i]);
-      SmallVector<NamedAttribute, 4> convertedAttrs = convertArgumentAttributes(
-          LLVM::CapturesAttr::upgradeNoCapture(attrsDict), rewriter, converter);
+      SmallVector<NamedAttribute, 4> convertedAttrs =
+          convertArgumentAttributes(attrsDict, rewriter, converter);
       auto mapping = sig.getInputMapping(i);
       assert(mapping && "unexpected deletion of function argument");
       // Only attach the new argument attributes if there is a one-to-one

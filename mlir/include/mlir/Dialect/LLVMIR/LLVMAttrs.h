@@ -18,7 +18,6 @@
 #include "mlir/Dialect/Ptr/IR/MemorySpaceInterfaces.h"
 #include "mlir/IR/OpImplementation.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
-#include "llvm/Support/ModRef.h"
 #include <optional>
 
 #include "mlir/Dialect/LLVMIR/LLVMOpsEnums.h.inc"
@@ -91,9 +90,6 @@ using linkage::Linkage;
 using tailcallkind::TailCallKind;
 
 namespace detail {
-/// Legacy parameter name used only to upgrade existing IR.
-inline constexpr StringLiteral kNoCaptureAttrName = "llvm.nocapture";
-
 /// Checks whether the given type is an LLVM type that can be loaded or stored.
 bool isValidLoadStoreImpl(Type type, ptr::AtomicOrdering ordering,
                           std::optional<int64_t> alignment,

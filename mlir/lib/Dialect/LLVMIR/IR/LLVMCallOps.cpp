@@ -431,10 +431,14 @@ static LogicalResult verifyCallOpVarCalleeType(OpTy callOp) {
 }
 
 static LogicalResult verifyCallCaptureAttrs(ArgAndResultAttrsOpInterface op) {
-  if (ArrayAttr attrs = op.getArgAttrsAttr())
-    for (auto dict : attrs.getAsRange<DictionaryAttr>())
-      if (failed(CapturesAttr::verifyArgument(op, dict, op->getResultTypes())))
+  if (ArrayAttr attrs = op.getArgAttrsAttr()) {
+    for (auto dict : attrs.getAsRange<DictionaryAttr>()) {
+      Attribute attr = dict.get(LLVMDialect::getCapturesAttrName());
+      if (attr &&
+          failed(CapturesAttr::verifyArgument(op, attr, op->getResultTypes())))
         return failure();
+    }
+  }
   return success();
 }
 
@@ -615,9 +619,6 @@ static ParseResult parseCallTypeAndResolveOperands(
     return parser.emitError(trailingTypesLoc,
                             "expected trailing function type");
   }
-
-  for (DictionaryAttr &attrs : argAttrs)
-    attrs = CapturesAttr::upgradeNoCapture(attrs);
 
   if (resTypes.size() > 1)
     return parser.emitError(trailingTypesLoc,

@@ -1104,6 +1104,11 @@ def LLVM_MemoryEffectsAttr : LLVM_Attr<"MemoryEffects", "memory_effects"> {
 // CapturesAttr
 //===----------------------------------------------------------------------===//
 
+def LLVM_CaptureComponentsParameter : AttrParameter<
+    "::llvm::CaptureComponents", "captured pointer components"> {
+  list<string> cppIncludes = ["llvm/Support/ModRef.h"];
+}
+
 def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
   let summary = "Components of a pointer that may be captured";
   let description = [{
@@ -1118,9 +1123,7 @@ def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
     require a pointer result.
 
     Use `llvm.captures = #llvm.captures<none>` for a pointer that cannot be
-    captured. LLVM function and call assembly accepts the deprecated unit
-    attribute `llvm.nocapture` as a shorthand for this case. The two spellings
-    cannot appear on the same argument.
+    captured.
 
     Example:
 
@@ -1129,8 +1132,8 @@ def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
     llvm.func @g(!llvm.ptr {llvm.captures = #llvm.captures<address_is_null, ret: address, provenance>}) -> !llvm.ptr
     ```
   }];
-  let parameters = (ins "::llvm::CaptureComponents":$other,
-                        "::llvm::CaptureComponents":$ret);
+  let parameters = (ins LLVM_CaptureComponentsParameter:$other,
+                        LLVM_CaptureComponentsParameter:$ret);
   let builders = [
     AttrBuilder<(ins "::llvm::CaptureInfo":$captureInfo), [{
       return $_get($_ctxt, captureInfo.getOtherComponents(),
@@ -1138,12 +1141,8 @@ def LLVM_CapturesAttr : LLVM_Attr<"Captures", "captures"> {
     }]>
   ];
   let extraClassDeclaration = [{
-    /// Upgrade a legacy llvm.nocapture argument dictionary, preserving all
-    /// other attributes. Leave invalid combinations for the verifier.
-    static DictionaryAttr upgradeNoCapture(DictionaryAttr attrs);
-
     /// Verify the capture restrictions on a function or call argument.
-    static LogicalResult verifyArgument(Operation *op, DictionaryAttr attrs,
+    static LogicalResult verifyArgument(Operation *op, Attribute attr,
                                         TypeRange resultTypes);
 
     ::llvm::CaptureInfo getCaptureInfo() const {
