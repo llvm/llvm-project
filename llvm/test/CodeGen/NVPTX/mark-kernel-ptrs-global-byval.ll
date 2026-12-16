@@ -82,17 +82,17 @@ define ptx_kernel void @written_scalar_ptr(ptr byval(%struct.Out) align 8 %o) {
 
 ; memset overwrites the byval param, so the reloaded pointer must not be
 ; marked global.
-define ptx_kernel void @memset_param(ptr byval(%struct.Out) align 8 %o) {
+define ptx_kernel void @memset_param(ptr byval(%struct.Out) align 8 %o, ptr %out) {
 ; CHECK-LABEL: define ptx_kernel void @memset_param(
-; CHECK-SAME: ptr byval([[STRUCT_OUT:%.*]]) align 8 [[O:%.*]]) {
+; CHECK-SAME: ptr byval([[STRUCT_OUT:%.*]]) align 8 [[O:%.*]], ptr [[OUT:%.*]]) {
 ; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr [[O]], i8 0, i64 16, i1 false)
 ; CHECK-NEXT:    [[Q:%.*]] = load ptr, ptr [[O]], align 8
-; CHECK-NEXT:    store float 1.000000e+00, ptr [[Q]], align 4
+; CHECK-NEXT:    store ptr [[Q]], ptr [[OUT]], align 8
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.memset.p0.i64(ptr %o, i8 0, i64 16, i1 false)
   %q = load ptr, ptr %o, align 8
-  store float 1.000000e+00, ptr %q, align 4
+  store ptr %q, ptr %out, align 8
   ret void
 }
 
