@@ -84,6 +84,16 @@ page](https://llvm.org/releases/).
   the same length.
   ([#220377](https://github.com/llvm/llvm-project/pull/220377))
 
+- Fixed the `CHDIR` extension, which did not pass the length of `NAME` to the
+  runtime. Fortran character values have no NUL terminator, so `chdir()` could
+  read past the end of the value and fail. As in gfortran, trailing blanks in
+  `NAME` are now ignored, and on failure `STATUS` is the system `errno` value
+  (previously `-1`).
+  The runtime entry point `_FortranAChdir` now takes additional arguments
+  (nameLength, sourceFile, line) so objects that call `CHDIR` and were
+  compiled by an older Flang must be recompiled before they are linked with the
+  new runtime.
+  ([#252138](https://github.com/llvm/llvm-project/pull/252138))
 
 ## Non-comprehensive list of changes in this release
 

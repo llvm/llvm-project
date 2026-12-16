@@ -3497,7 +3497,8 @@ IntrinsicLibrary::genChdir(std::optional<mlir::Type> resultType,
   assert((args.size() == 1 && resultType.has_value()) ||
          (args.size() >= 1 && !resultType.has_value()));
   mlir::Value name = fir::getBase(args[0]);
-  mlir::Value status = fir::runtime::genChdir(builder, loc, name);
+  mlir::Value nameLength = fir::getLen(args[0]);
+  mlir::Value status = fir::runtime::genChdir(builder, loc, name, nameLength);
 
   if (resultType.has_value()) {
     return status;
