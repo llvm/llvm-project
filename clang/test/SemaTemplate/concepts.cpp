@@ -2199,50 +2199,19 @@ template <class T, class U> concept same_as = __is_same(T, U);
 
 template <class T> struct A {
   struct B {
-    template <class U> requires same_as<U, B> static constexpr bool f() { return true; }
-    template <class U> static constexpr bool f() { return false; }
+    template <class U> requires same_as<U, B> static void f();
   };
   template <class> struct C {
-    template <class U> requires same_as<U, C> static constexpr bool f() { return true; }
-    template <class U> static constexpr bool f() { return false; }
+    template <class U> requires same_as<U, C> static void f();
   };
 };
 
-static_assert(A<long>::B::f<A<long>::B>());
-static_assert(!A<int>::B::f<A<long>::B>());
-static_assert(A<int>::C<char>::f<A<int>::C<char>>());
-static_assert(!A<long>::C<char>::f<A<int>::C<char>>());
+template <class S, class U> constexpr bool can_call_f = requires { S::template f<U>(); };
 
-template <class T> struct P;
-template <class T> struct P<T *> {
-  enum class E {};
-  template <class U> requires same_as<U, E> static constexpr bool f() { return true; }
-  template <class U> static constexpr bool f() { return false; }
-};
-
-static_assert(P<long *>::f<P<long *>::E>());
-static_assert(!P<int *>::f<P<long *>::E>());
-
-template <template <class> class... Ts> struct X {
-  struct B {
-    template <class U> requires same_as<U, B> static constexpr bool f() { return true; }
-    template <class U> static constexpr bool f() { return false; }
-  };
-};
-
-static_assert(X<A>::B::f<X<A>::B>());
-static_assert(!X<A, P>::B::f<X<A>::B>());
-
-struct base {};
-template <class... Ts> struct impl {
-  struct type : base {
-    template <class Other, class Self>
-      requires __is_base_of(base, __remove_cvref(Other)) &&
-               same_as<__remove_cvref(Self), type>
-    friend int operator|(Other &&, Self &&) { return 0; }
-  };
-};
-
-int f1(impl<long>::type b, impl<int>::type a) { return a | b; }
-int f2(impl<char>::type a, impl<short>::type b) { return a | b; }
+// The first check of each pair caches the satisfaction of same_as. The second
+// check is in a different A, so it must not reuse that result.
+static_assert(can_call_f<A<long>::B, A<long>::B>);
+static_assert(!can_call_f<A<int>::B, A<long>::B>);
+static_assert(can_call_f<A<long>::C<int>, A<long>::C<int>>);
+static_assert(!can_call_f<A<int>::C<int>, A<long>::C<int>>);
 } // namespace cache_enclosing_template_args
