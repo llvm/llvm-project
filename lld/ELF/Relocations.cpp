@@ -217,14 +217,11 @@ template <class ELFT> static bool isReadOnly(SharedSymbol &ss) {
 // If two or more symbols are at the same offset, and at least one of
 // them are copied by a copy relocation, all of them need to be copied.
 // Otherwise, they would refer to different places at runtime.
-template <class ELFT>
 static SmallPtrSet<SharedSymbol *, 4> getSymbolsAt(Ctx &ctx, SharedSymbol &ss) {
-  using Elf_Sym = typename ELFT::Sym;
-
   const auto &file = cast<SharedFile>(*ss.file);
 
   SmallPtrSet<SharedSymbol *, 4> ret;
-  for (const Elf_Sym &s : file.template getGlobalELFSyms<ELFT>()) {
+  for (const auto &s : file.getGlobalELFSyms()) {
     if (s.st_shndx == SHN_UNDEF || s.st_shndx == SHN_ABS ||
         s.getType() == STT_TLS || s.st_value != ss.value)
       continue;
@@ -248,7 +245,7 @@ static SmallPtrSet<SharedSymbol *, 4> getSymbolsAt(Ctx &ctx, SharedSymbol &ss) {
 // in .bss and in the case of a canonical plt entry it is in .plt. This function
 // replaces the existing symbol with a Defined pointing to the appropriate
 // location.
-static void replaceWithDefined(Ctx &ctx, Symbol &sym, SectionBase &sec,
+static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSectionBase &sec,
                                uint64_t value, uint64_t size) {
   uint16_t versionId = sym.versionId;
   Defined(sym.file, StringRef(), sym.binding, sym.stOther, sym.type, value,
@@ -328,7 +325,7 @@ template <class ELFT> static void addCopyRelSymbol(Ctx &ctx, SharedSymbol &ss) {
   // Look through the DSO's dynamic symbol table for aliases and create a
   // dynamic symbol for each one. This causes the copy relocation to correctly
   // interpose any aliases.
-  for (SharedSymbol *sym : getSymbolsAt<ELFT>(ctx, ss))
+  for (SharedSymbol *sym : getSymbolsAt(ctx, ss))
     replaceWithDefined(ctx, *sym, *sec, 0, sym->size);
 
   ctx.in.relaDyn->addSymbolReloc(ctx.target->copyRel, *sec, 0, ss);
@@ -391,19 +388,19 @@ static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym) {
   auto *file = dyn_cast<ObjFile<ELFT>>(sym.file);
   if (!file || !sym.discardedSecIdx)
     return;
-  ArrayRef<typename ELFT::Shdr> objSections =
-      file->template getELFShdrs<ELFT>();
+  ArrayRef<ELF64LE::Shdr> objSections = file->getELFShdrs();
 
   if (sym.type == ELF::STT_SECTION) {
     msg << "relocation refers to a discarded section: ";
-    msg << CHECK2(
-        file->getObj().getSectionName(objSections[sym.discardedSecIdx]), file);
+    msg << CHECK2(file->getObj().getSectionName(
+                      file->template getRawShdrs<ELFT>()[sym.discardedSecIdx]),
+                  file);
   } else {
     msg << "relocation refers to a symbol in a discarded section: " << &sym;
   }
   msg << "\n>>> defined in " << file;
 
-  Elf_Shdr_Impl<ELFT> elfSec = objSections[sym.discardedSecIdx - 1];
+  const ELF64LE::Shdr &elfSec = objSections[sym.discardedSecIdx - 1];
   if (elfSec.sh_type != SHT_GROUP)
     return;
 
@@ -734,7 +731,7 @@ static void addRelativeReloc(Ctx &ctx, InputSectionBase &isec,
     relrDyn = ctx.in.relrAuthDyn.get();
   if (sym.isTagged())
     relrDyn = nullptr;
-  if (relrDyn && isec.addralign >= 2 && offsetInSec % 2 == 0) {
+  if (relrDyn && isec.p2align >= 1 && offsetInSec % 2 == 0) {
     relrDyn->addRelativeReloc<concurrent>(isec, offsetInSec, sym, addend, type,
                                           expr, shard);
     return;
@@ -1134,14 +1131,13 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
   printLocation(diag, *sec, sym, offset);
 }
 
-template <class RelTy>
-void TargetInfo::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
-                                 unsigned shard) {
+void TargetInfo::scanSectionImpl(InputSectionBase &sec,
+                                 ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   // Many relocations end up in sec.relocations.
   sec.relocations.reserve(rels.size());
 
-  for (const RelTy &rel : rels) {
+  for (const ELF64LE::Rela &rel : rels) {
     RelType type = rel.getType(false);
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
@@ -1153,12 +1149,12 @@ void TargetInfo::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    rs.process(expr, type, offset, sym, rs.getAddend(rel, type));
+    rs.process(expr, type, offset, sym, rel.r_addend);
   }
 }
 
 void TargetInfo::scanSection(InputSectionBase &sec, unsigned shard) {
-  invokeELFT(elf::scanSection1, *this, sec, shard);
+  elf::scanSection1(*this, sec, shard);
 }
 
 void RelocScan::scanEhSection(EhInputSection &s) {
@@ -1196,7 +1192,7 @@ void elf::scanRelocations(Ctx &ctx) {
       numWorkers, ctx.objectFiles.size() + 1, [&](size_t shard, size_t i) {
         if (i != 0) {
           for (InputSectionBase *s : ctx.objectFiles[i - 1]->getSections())
-            if (s && s->kind() == SectionBase::Regular && s->isLive() &&
+            if (s && s->kind() == InputSectionBase::Regular && s->isLive() &&
                 (s->flags & SHF_ALLOC) &&
                 !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
               ctx.target->scanSection(*s, shard);
@@ -1755,7 +1751,6 @@ ThunkSection *ThunkCreator::addThunkSection(OutputSection *os,
                                             InputSectionDescription *isd,
                                             uint64_t off, bool isPrefix) {
   auto *ts = make<ThunkSection>(ctx, os, off);
-  ts->partition = os->partition;
   if ((ctx.arg.fixCortexA53Errata843419 || ctx.arg.fixCortexA8) &&
       !isd->sections.empty() && !isPrefix) {
     // The errata fixes are sensitive to addresses modulo 4 KiB. When we add
@@ -1803,7 +1798,7 @@ static bool isThunkSectionCompatible(InputSection *source, Thunk &thunk) {
   if (thunk.getTargetInputSection())
     return true;
 
-  SectionBase *target = thunk.getThunkTargetSym()->section;
+  InputSectionBase *target = thunk.getThunkTargetSym()->section;
   OutputSection *sourceOS = source->getOutputSection();
   OutputSection *targetOS = target->getOutputSection();
   assert(sourceOS && targetOS);
@@ -2003,10 +1998,10 @@ static bool matchesRefTo(const NoCrossRefCommand &cmd, StringRef osec) {
   return llvm::is_contained(cmd.outputSections, osec);
 }
 
-template <class ELFT, class Rels>
 static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
-                          OutputSection *osec, InputSection *sec, Rels rels) {
-  for (const auto &r : rels) {
+                          OutputSection *osec, InputSection *sec) {
+  SmallVector<ELF64LE::Rela, 0> storage;
+  for (const ELF64LE::Rela &r : sec->relas(storage)) {
     Symbol &sym = sec->file->getSymbol(r.getSymbol(ctx.arg.isMips64EL));
     // A legal cross-reference is when the destination output section is
     // nullptr, osec for a self-reference, or a section that is described by the
@@ -2028,7 +2023,7 @@ static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
 
 // For each output section described by at least one NOCROSSREFS(_TO) command,
 // scan relocations from its input sections for prohibited cross references.
-template <class ELFT> void elf::checkNoCrossRefs(Ctx &ctx) {
+void elf::checkNoCrossRefs(Ctx &ctx) {
   for (OutputSection *osec : ctx.outputSections) {
     for (const NoCrossRefCommand &noxref : ctx.script->noCrossRefs) {
       if (!llvm::is_contained(noxref.outputSections, osec->name) ||
@@ -2039,14 +2034,9 @@ template <class ELFT> void elf::checkNoCrossRefs(Ctx &ctx) {
         if (!isd)
           continue;
         parallelForEach(isd->sections, [&](InputSection *sec) {
-          invokeOnRelocs(*sec, scanCrossRefs<ELFT>, ctx, noxref, osec, sec);
+          scanCrossRefs(ctx, noxref, osec, sec);
         });
       }
     }
   }
 }
-
-template void elf::checkNoCrossRefs<ELF32LE>(Ctx &);
-template void elf::checkNoCrossRefs<ELF32BE>(Ctx &);
-template void elf::checkNoCrossRefs<ELF64LE>(Ctx &);
-template void elf::checkNoCrossRefs<ELF64BE>(Ctx &);

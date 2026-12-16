@@ -762,9 +762,6 @@ tryUsingAssignLhsDirectly(hlfir::EvaluateInMemoryOp evalInMem,
     hlfir::Entity lhs{assign.getLhs()};
     if (lhs.mayHaveNonDefaultLowerBounds())
       return mlir::failure();
-    // The transform introduces new stores to LHS, so volatile is disallowed.
-    if (fir::isa_volatile_type(lhs.getType()))
-      return mlir::failure();
     // The hlfir.apply are replaced by loads of the elements from the LHS,
     // which requires a trivial element type that the hlfir.apply also yield
     // (the elemental may convert them to the element type of the LHS).
@@ -782,6 +779,21 @@ tryUsingAssignLhsDirectly(hlfir::EvaluateInMemoryOp evalInMem,
     return mlir::failure();
 
   hlfir::Entity lhs{assign.getLhs()};
+  // Evaluating the expression in the LHS stores to it with non-volatile
+  // accesses, and in the elemental case it also adds stores of intermediate
+  // values. Neither is allowed for a volatile LHS.
+  if (fir::isa_volatile_type(lhs.getType()))
+    return mlir::failure();
+  // The assignment of a derived type may finalize the LHS (F2023 7.5.6.3) and
+  // may call type-bound defined assignments for its components (F2023
+  // 10.2.1.3). These calls would be skipped if the value was evaluated in the
+  // LHS.
+  if (auto recordType =
+          mlir::dyn_cast<fir::RecordType>(lhs.getFortranElementType()))
+    if (!fir::factory::canAssignRecordWithCopy(
+            recordType, evalInMem->getParentOfType<mlir::ModuleOp>(),
+            /*needFinalization=*/!assign.isTemporaryLHS()))
+      return mlir::failure();
   // EvaluateInMemoryOp memory is contiguous, so in general, it can only be
   // replace by the LHS if the LHS is contiguous.
   if (!lhs.isSimplyContiguous())

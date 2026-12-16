@@ -84,7 +84,7 @@ llvm::Expected<CompilerType> ResolveTypeByName(const std::string &name,
   const lldb::TypeSP &type_sp = results.GetFirstType();
   if (type_sp) {
     CompilerType type = type_sp->GetFullCompilerType();
-    if (type.IsValid() && type.GetTypeName().GetStringRef() == name_ref)
+    if (type.IsValid() && type.GetTypeName() == name_ref)
       return type;
   }
 
@@ -115,7 +115,7 @@ llvm::Expected<CompilerType> ResolveTypeByName(const std::string &name,
       // scopes enclosing the current block, but regardless of where exactly
       // in the scope they appear.
       std::vector<CompilerDecl> context_decls =
-          decl_ctx.FindDeclByName(ConstString(type_sequence.front()),
+          decl_ctx.FindDeclByName(type_sequence.front(),
                                   /*ignore_using_decls=*/false, kinds);
       type_sequence.erase(type_sequence.begin());
 

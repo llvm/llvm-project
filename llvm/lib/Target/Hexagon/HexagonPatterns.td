@@ -86,6 +86,7 @@ def V2I16:  PatLeaf<(v2i16   IntRegs:$R)>;
 def V8I8:   PatLeaf<(v8i8    DoubleRegs:$R)>;
 def V4I16:  PatLeaf<(v4i16   DoubleRegs:$R)>;
 def V2I32:  PatLeaf<(v2i32   DoubleRegs:$R)>;
+def V2F32:  PatLeaf<(v2f32   DoubleRegs:$R)>;
 
 def SDTVecLeaf:
   SDTypeProfile<1, 0, [SDTCisVec<0>]>;
@@ -329,6 +330,11 @@ def HLXsxth:  ComplexPattern<v1024i32, 1, "DetectUseSxth", [], []>;
 // HLXzxth detects i16->i32 zero-extension (similar to HLXsxth).
 // The returned value has type v1024i32 and contains the value being extended.
 def HLXzxth:  ComplexPattern<v1024i32, 1, "DetectUseZxth", [], []>;
+
+// Sxth detects an i16->i32 sign-extension (sext_inreg, AssertSext or a
+// sign-extending load of at most 16 bits). The selected value has type i32
+// and its low halfword holds the sign-extended value.
+def Sxth:  ComplexPattern<i32, 1, "DetectUseSxth", [], []>;
 
 def Aext64: PatFrag<(ops node:$Rs), (i64 (anyext node:$Rs))>;
 def Zext64: PatFrag<(ops node:$Rs), (i64 (zext node:$Rs))>;
@@ -576,7 +582,8 @@ defm: NopCast_pat<i32,    v4i8, IntRegs>;
 defm: NopCast_pat<v2i16,  v4i8, IntRegs>;
 defm: NopCast_pat<f32,   v2i16, IntRegs>;
 defm: NopCast_pat<f32,    v4i8, IntRegs>;
-// All of these are bitcastable to one another: i64, f64, v2i32, v4i16, v8i8.
+// All of these are bitcastable to one another: i64, f64, v2i32, v4i16, v8i8,
+// v2f32.
 defm: NopCast_pat<i64,   v2i32, DoubleRegs>;
 defm: NopCast_pat<i64,   v4i16, DoubleRegs>;
 defm: NopCast_pat<i64,    v8i8, DoubleRegs>;
@@ -586,7 +593,11 @@ defm: NopCast_pat<v4i16,  v8i8, DoubleRegs>;
 defm: NopCast_pat<f64,   v2i32, DoubleRegs>;
 defm: NopCast_pat<f64,   v4i16, DoubleRegs>;
 defm: NopCast_pat<f64,    v8i8, DoubleRegs>;
-
+defm: NopCast_pat<v2f32,   i64, DoubleRegs>;
+defm: NopCast_pat<v2f32,   f64, DoubleRegs>;
+defm: NopCast_pat<v2f32, v2i32, DoubleRegs>;
+defm: NopCast_pat<v2f32, v4i16, DoubleRegs>;
+defm: NopCast_pat<v2f32,  v8i8, DoubleRegs>;
 
 // --(3) Extend/truncate/saturate ----------------------------------------
 //
@@ -700,6 +711,30 @@ def: Pat<(v4i8  (ssat V4I16:$Rs, v4i8)),  (S2_vsathb  V4I16:$Rs)>;
 def: Pat<(v2i16 (ssat V2I32:$Rs, v2i16)), (S2_vsatwh  V2I32:$Rs)>;
 def: Pat<(v4i8  (usat V4I16:$Rs, v4i8)),  (S2_vsathub V4I16:$Rs)>;
 def: Pat<(v2i16 (usat V2I32:$Rs, v2i16)), (S2_vsatwuh V2I32:$Rs)>;
+
+// The same narrowing saturations, reached through the *generic* nodes that
+// DAGCombiner forms from a min/max clamp followed by a truncate.  The
+// HexagonISD::SSAT / USAT patterns above are only produced by the HVX
+// lowering path, so without these the scalar-SIMD clamp-and-narrow idiom is
+// scalarized into a per-lane extract / A2_sat* / repack sequence.
+//
+// The node names encode input and output signedness separately:
+//   truncssat_s - signed input,   signed output   (ISA sat_8  / sat_16)
+//   truncssat_u - signed input,   unsigned output (ISA usat_8 / usat_16)
+//   truncusat_u - unsigned input, unsigned output
+// vsathb/vsatwh implement the signed->signed forms and vsathub/vsatwuh the
+// signed->unsigned ones, matching the ISA's sat_N / usat_N definitions.
+//
+// truncusat_u is deliberately NOT matched here.  DAGCombiner forms it from a
+// bare umin(x, 2^N-1) with no lower clamp, i.e. the input is interpreted as
+// unsigned, whereas vsathub/vsatwuh clamp a *signed* input and map anything
+// negative to 0.  For a v4i16 input of 0xffff the unsigned semantics require
+// 255 while vsathub yields 0, so reusing these instructions there would be a
+// miscompile.
+def: Pat<(v4i8  (truncssat_s V4I16:$Rs)), (S2_vsathb  V4I16:$Rs)>;
+def: Pat<(v2i16 (truncssat_s V2I32:$Rs)), (S2_vsatwh  V2I32:$Rs)>;
+def: Pat<(v4i8  (truncssat_u V4I16:$Rs)), (S2_vsathub V4I16:$Rs)>;
+def: Pat<(v2i16 (truncssat_u V2I32:$Rs)), (S2_vsatwuh V2I32:$Rs)>;
 
 
 // --(4) Logical ---------------------------------------------------------
@@ -1072,6 +1107,8 @@ def: Pat<(vselect V4I1:$Pu, V4I16:$Rs, V4I16:$Rt),
          (C2_vmux V4I1:$Pu, V4I16:$Rs, V4I16:$Rt)>;
 def: Pat<(vselect V2I1:$Pu, V2I32:$Rs, V2I32:$Rt),
          (C2_vmux V2I1:$Pu, V2I32:$Rs, V2I32:$Rt)>;
+def: Pat<(vselect V2I1:$Pu, V2F32:$Rs, V2F32:$Rt),
+         (C2_vmux V2I1:$Pu, V2F32:$Rs, V2F32:$Rt)>;
 
 def: Pat<(vselect (pnot V8I1:$Pu), V8I8:$Rs, V8I8:$Rt),
          (C2_vmux V8I1:$Pu, V8I8:$Rt, V8I8:$Rs)>;
@@ -1079,6 +1116,8 @@ def: Pat<(vselect (pnot V4I1:$Pu), V4I16:$Rs, V4I16:$Rt),
          (C2_vmux V4I1:$Pu, V4I16:$Rt, V4I16:$Rs)>;
 def: Pat<(vselect (pnot V2I1:$Pu), V2I32:$Rs, V2I32:$Rt),
          (C2_vmux V2I1:$Pu, V2I32:$Rt, V2I32:$Rs)>;
+def: Pat<(vselect (pnot V2I1:$Pu), V2F32:$Rs, V2F32:$Rt),
+         (C2_vmux V2I1:$Pu, V2F32:$Rt, V2F32:$Rs)>;
 
 
 // From LegalizeDAG.cpp: (Pu ? Pv : Pw) <=> (Pu & Pv) | (!Pu & Pw).
@@ -1192,6 +1231,26 @@ let Predicates = [HasV62] in {
 }
 def: OpR_RR_pat<M2_vabsdiffh,  Abds, v4i16, V4I16>;
 def: OpR_RR_pat<M2_vabsdiffw,  Abds, v2i32, V2I32>;
+
+// Vector saturating add/subtract.  SADDSAT/UADDSAT are commutative; the
+// subtract forms are not, and the vsub*:sat instructions compute Rtt-Rss, so
+// the minuend must be supplied as the first (Rtt) operand.  Enabled as Legal
+// for these types in HexagonISelLowering.  (OpR_RR_pat_sat is defined later
+// in this file, so spell these as explicit Pats.)
+def: Pat<(v8i8  (uaddsat V8I8:$Rs,  V8I8:$Rt)),  (A2_vaddubs V8I8:$Rs,  V8I8:$Rt)>;
+def: Pat<(v4i16 (saddsat V4I16:$Rs, V4I16:$Rt)), (A2_vaddhs  V4I16:$Rs, V4I16:$Rt)>;
+def: Pat<(v4i16 (uaddsat V4I16:$Rs, V4I16:$Rt)), (A2_vadduhs V4I16:$Rs, V4I16:$Rt)>;
+def: Pat<(v2i32 (saddsat V2I32:$Rs, V2I32:$Rt)), (A2_vaddws  V2I32:$Rs, V2I32:$Rt)>;
+def: Pat<(v8i8  (usubsat V8I8:$Rt,  V8I8:$Rs)),  (A2_vsububs V8I8:$Rt,  V8I8:$Rs)>;
+def: Pat<(v4i16 (ssubsat V4I16:$Rt, V4I16:$Rs)), (A2_vsubhs  V4I16:$Rt, V4I16:$Rs)>;
+def: Pat<(v4i16 (usubsat V4I16:$Rt, V4I16:$Rs)), (A2_vsubuhs V4I16:$Rt, V4I16:$Rs)>;
+def: Pat<(v2i32 (ssubsat V2I32:$Rt, V2I32:$Rs)), (A2_vsubws  V2I32:$Rt, V2I32:$Rs)>;
+
+// 32-bit-wide v2i16 saturating add/subtract (A2_sv* encodings).
+def: Pat<(v2i16 (saddsat V2I16:$Rs, V2I16:$Rt)), (A2_svaddhs  V2I16:$Rs, V2I16:$Rt)>;
+def: Pat<(v2i16 (uaddsat V2I16:$Rs, V2I16:$Rt)), (A2_svadduhs V2I16:$Rs, V2I16:$Rt)>;
+def: Pat<(v2i16 (ssubsat V2I16:$Rt, V2I16:$Rs)), (A2_svsubhs  V2I16:$Rt, V2I16:$Rs)>;
+def: Pat<(v2i16 (usubsat V2I16:$Rt, V2I16:$Rs)), (A2_svsubuhs V2I16:$Rt, V2I16:$Rs)>;
 
 // --(7) Insert/extract --------------------------------------------------
 //
@@ -1740,6 +1799,13 @@ def: OpR_RR_pat<F2_sfmax,     pf2<fmaximumnum>, f32, F32>;
 def: OpR_RR_pat<F2_sfmin,     pf2<fminnum>, f32, F32>;
 def: OpR_RR_pat<F2_sfmax,     pf2<fmaxnum>, f32, F32>;
 
+def: Pat<(fabs V2F32:$Rs),
+         (Combinew (S2_clrbit_i (HiReg $Rs), 31),
+                   (S2_clrbit_i (LoReg $Rs), 31))>;
+def: Pat<(fneg V2F32:$Rs),
+         (Combinew (S2_togglebit_i (HiReg $Rs), 31),
+                   (S2_togglebit_i (LoReg $Rs), 31))>;
+
 let Predicates = [HasV66] in {
   def: OpR_RR_pat<F2_dfadd,     pf2<fadd>,    f64, F64>;
   def: OpR_RR_pat<F2_dfsub,     pf2<fsub>,    f64, F64>;
@@ -1913,6 +1979,173 @@ def: Pat<(v2i32 (mulnsw (assertsext_v2i32_i16 V2I32:$Rs),
 def: Pat<(add Sext64:$Rs, I64:$Rt),
          (A2_addsp (LoReg Sext64:$Rs), I64:$Rt)>;
 
+// --- Signed halfword multiplies: mpy(Rs.[LH], Rt.[LH]) ------------------
+// The dedicated 16x16->32 multiplies are cheaper than the general 32x32 mpyi
+// and can issue on more slots. Recognize the sign-extended-halfword idioms:
+//   .l reads bits [15:0]  (Sxth: any i32 value sign-extended from i16, i.e.
+//                          sext_inreg, AssertSext or a sign-extending load)
+//   .h reads bits [31:16] (sra X, 16)
+def Hsxth: PatFrag<(ops node:$R), (sra node:$R, (i32 16))>;    // Rs.h
+
+let AddedComplexity = 30 in {
+  // i32 result
+  def: Pat<(mul Sxth:$Rs, Sxth:$Rt),
+           (M2_mpy_ll_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Hsxth I32:$Rs), (Hsxth I32:$Rt)),
+           (M2_mpy_hh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul Sxth:$Rs, (Hsxth I32:$Rt)),
+           (M2_mpy_lh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Hsxth I32:$Rs), Sxth:$Rt),
+           (M2_mpy_hl_s0 I32:$Rs, I32:$Rt)>;
+
+  // i32 accumulating / negating MAC forms
+  def: Pat<(add I32:$Rx, (Su<Mul> Sxth:$Rs, Sxth:$Rt)),
+           (M2_mpy_acc_ll_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Hsxth I32:$Rs), (Hsxth I32:$Rt))),
+           (M2_mpy_acc_hh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> Sxth:$Rs, (Hsxth I32:$Rt))),
+           (M2_mpy_acc_lh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Hsxth I32:$Rs), Sxth:$Rt)),
+           (M2_mpy_acc_hl_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> Sxth:$Rs, Sxth:$Rt)),
+           (M2_mpy_nac_ll_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Hsxth I32:$Rs), (Hsxth I32:$Rt))),
+           (M2_mpy_nac_hh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> Sxth:$Rs, (Hsxth I32:$Rt))),
+           (M2_mpy_nac_lh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Hsxth I32:$Rs), Sxth:$Rt)),
+           (M2_mpy_nac_hl_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+
+  // i64 (widening) result: Rdd = mpy(Rs.l, Rt.l). After type legalization the
+  // (i64 sext (i16 trunc X)) form becomes (i64 sext_inreg (i64 anyext X), i16);
+  // match that so the i64 mul selects mpyd(Rs.l,Rt.l) instead of a full dpmpyss.
+  def: Pat<(mul (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                (i64 (sext_inreg (Aext64 I32:$Rt), i16))),
+           (M2_mpyd_ll_s0 I32:$Rs, I32:$Rt)>;
+
+  // i64 mpyd(Rs.h, Rt.h): the middle-end already narrows to i32 mul then sexts
+  // (`(i64 sext (i32 mul (sra X,16), (sra Y,16)))`). Fold both to one insn.
+  def: Pat<(i64 (sext (mul (Hsxth I32:$Rs), (Hsxth I32:$Rt)))),
+           (M2_mpyd_hh_s0 I32:$Rs, I32:$Rt)>;
+
+  // i64 mpyd mixed halves: one side is (sext (sra X,16)) (kept i64 by legalizer),
+  // the other is (sext_inreg (anyext Y), i16). Handle either operand ordering.
+  def: Pat<(mul (i64 (sext (Hsxth I32:$Rs))),
+                (i64 (sext_inreg (Aext64 I32:$Rt), i16))),
+           (M2_mpyd_hl_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                (i64 (sext (Hsxth I32:$Rt)))),
+           (M2_mpyd_lh_s0 I32:$Rs, I32:$Rt)>;
+
+  // i64 accumulate / negate-accumulate.
+  def: Pat<(add I64:$Rx,
+                (Su<Mul> (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                         (i64 (sext_inreg (Aext64 I32:$Rt), i16)))),
+           (M2_mpyd_acc_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx,
+                (Su<Mul> (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                         (i64 (sext_inreg (Aext64 I32:$Rt), i16)))),
+           (M2_mpyd_nac_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx,
+                (i64 (sext (Su<Mul> (Hsxth I32:$Rs), (Hsxth I32:$Rt))))),
+           (M2_mpyd_acc_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx,
+                (i64 (sext (Su<Mul> (Hsxth I32:$Rs), (Hsxth I32:$Rt))))),
+           (M2_mpyd_nac_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx,
+                (Su<Mul> (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                         (i64 (sext (Hsxth I32:$Rt))))),
+           (M2_mpyd_acc_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx,
+                (Su<Mul> (i64 (sext_inreg (Aext64 I32:$Rs), i16)),
+                         (i64 (sext (Hsxth I32:$Rt))))),
+           (M2_mpyd_nac_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx,
+                (Su<Mul> (i64 (sext (Hsxth I32:$Rs))),
+                         (i64 (sext_inreg (Aext64 I32:$Rt), i16)))),
+           (M2_mpyd_acc_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx,
+                (Su<Mul> (i64 (sext (Hsxth I32:$Rs))),
+                         (i64 (sext_inreg (Aext64 I32:$Rt), i16)))),
+           (M2_mpyd_nac_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+}
+
+// Unsigned halfword multiplies: mpyu(Rs.[LH], Rt.[LH]). The .l half is the
+// zero-extended low 16 bits (and X, 0xffff); .h is the logical-shifted high half.
+def Lzxth: PatFrag<(ops node:$R), (and node:$R, (i32 65535))>;  // Rs.l (unsigned)
+def Hzxth: PatFrag<(ops node:$R), (srl node:$R, (i32 16))>;     // Rs.h (unsigned)
+
+let AddedComplexity = 30 in {
+  def: Pat<(mul (Lzxth I32:$Rs), (Lzxth I32:$Rt)),
+           (M2_mpyu_ll_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Hzxth I32:$Rs), (Hzxth I32:$Rt)),
+           (M2_mpyu_hh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Lzxth I32:$Rs), (Hzxth I32:$Rt)),
+           (M2_mpyu_lh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (Hzxth I32:$Rs), (Lzxth I32:$Rt)),
+           (M2_mpyu_hl_s0 I32:$Rs, I32:$Rt)>;
+
+  // i32 unsigned accumulating MAC forms.
+  def: Pat<(add I32:$Rx, (Su<Mul> (Lzxth I32:$Rs), (Lzxth I32:$Rt))),
+           (M2_mpyu_acc_ll_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Hzxth I32:$Rs), (Hzxth I32:$Rt))),
+           (M2_mpyu_acc_hh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Lzxth I32:$Rs), (Hzxth I32:$Rt))),
+           (M2_mpyu_acc_lh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I32:$Rx, (Su<Mul> (Hzxth I32:$Rs), (Lzxth I32:$Rt))),
+           (M2_mpyu_acc_hl_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+
+  // i32 unsigned negating MAC forms.
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Lzxth I32:$Rs), (Lzxth I32:$Rt))),
+           (M2_mpyu_nac_ll_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Hzxth I32:$Rs), (Hzxth I32:$Rt))),
+           (M2_mpyu_nac_hh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Lzxth I32:$Rs), (Hzxth I32:$Rt))),
+           (M2_mpyu_nac_lh_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I32:$Rx, (Su<Mul> (Hzxth I32:$Rs), (Lzxth I32:$Rt))),
+           (M2_mpyu_nac_hl_s0 I32:$Rx, I32:$Rs, I32:$Rt)>;
+}
+
+// i64 (widening) unsigned halfword multiply: Rdd = mpyu(Rs.[lh], Rt.[lh]).
+// Unlike the signed .h/.l halves (which type-legalize into two different node
+// shapes, sext vs sext_inreg), both unsigned halves reach ISel through the
+// uniform (i64 (zext ...)) shape, so a single set of patterns covers the grid:
+//   .l -> (zext (and X, 0xffff))   (low 16 bits, zero-extended)
+//   .h -> (zext (srl X, 16))       (high 16 bits, zero-extended)
+// The outer extend must be zext (not anyext): the product of two u16 values is
+// <= 0xfffe0001 and the result's bits [63:32] are zero, which mpyu produces.
+def LzxthD: PatFrag<(ops node:$R), (i64 (zext (Lzxth node:$R)))>;
+def HzxthD: PatFrag<(ops node:$R), (i64 (zext (Hzxth node:$R)))>;
+
+let AddedComplexity = 30 in {
+  def: Pat<(mul (LzxthD I32:$Rs), (LzxthD I32:$Rt)),
+           (M2_mpyud_ll_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (HzxthD I32:$Rs), (HzxthD I32:$Rt)),
+           (M2_mpyud_hh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (LzxthD I32:$Rs), (HzxthD I32:$Rt)),
+           (M2_mpyud_lh_s0 I32:$Rs, I32:$Rt)>;
+  def: Pat<(mul (HzxthD I32:$Rs), (LzxthD I32:$Rt)),
+           (M2_mpyud_hl_s0 I32:$Rs, I32:$Rt)>;
+
+  // Accumulate (+=) / negate-accumulate (-=) into a 64-bit register.
+  def: Pat<(add I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_acc_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_acc_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_acc_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(add I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_acc_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_nac_ll_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_nac_hh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (LzxthD I32:$Rs), (HzxthD I32:$Rt))),
+           (M2_mpyud_nac_lh_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+  def: Pat<(sub I64:$Rx, (Su<Mul> (HzxthD I32:$Rs), (LzxthD I32:$Rt))),
+           (M2_mpyud_nac_hl_s0 I64:$Rx, I32:$Rs, I32:$Rt)>;
+}
+
 def: AccRRR_pat<M4_and_and,   And, Su_ni1<And>,  I32,  I32,  I32>;
 def: AccRRR_pat<M4_and_or,    And, Su_ni1<Or>,   I32,  I32,  I32>;
 def: AccRRR_pat<M4_and_xor,   And, Su<Xor>,      I32,  I32,  I32>;
@@ -1962,6 +2195,20 @@ def: Pat<(i32 (trunc (sra (Su<Mul> Sext64:$Rs, Sext64:$Rt), (i32 32)))),
          (M2_mpy_up (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
 def: Pat<(i32 (trunc (srl (Su<Mul> Sext64:$Rs, Sext64:$Rt), (i32 32)))),
          (M2_mpy_up (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
+
+// mpy(Rs,Rt):rnd computes ((Rs * Rt) + 0x80000000) >> 32 on the full 64-bit
+// product, i.e. the rounded high word of a 32x32 signed multiply.  The add of
+// the rounding constant must happen in 64 bits: matching a 32-bit
+// (mulhs + carry) form would be wrong because the constant can carry into the
+// high word.  Requiring the widened operands and the i64 add makes that
+// explicit, and Su<Mul> keeps the product single-use so the plain 64-bit
+// product is not also materialized.
+def: Pat<(i32 (trunc (sra (add (Su<Mul> Sext64:$Rs, Sext64:$Rt),
+                               (i64 2147483648)), (i32 32)))),
+         (M2_dpmpyss_rnd_s0 (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
+def: Pat<(i32 (trunc (srl (add (Su<Mul> Sext64:$Rs, Sext64:$Rt),
+                               (i64 2147483648)), (i32 32)))),
+         (M2_dpmpyss_rnd_s0 (LoReg Sext64:$Rs), (LoReg Sext64:$Rt))>;
 
 def: Pat<(mul (Zext64 I32:$Rs), (Zext64 I32:$Rt)),
          (M2_dpmpyuu_s0 I32:$Rs, I32:$Rt)>;
@@ -2160,6 +2407,26 @@ def: Pat<(i32 (parity (i32 (Su<And> I32:$Rs, I32:$Rt)))),
          (S4_parity I32:$Rs, I32:$Rt)>;
 def: Pat<(i64 (parity (i64 (Su<And> I64:$Rss, I64:$Rtt)))),
          (ToZext64 (S2_parityp I64:$Rss, I64:$Rtt))>;
+
+// Count leading sign bits.  clb(Rs) counts the leading bits equal to the sign
+// bit, including the sign bit itself, so clb(Rs) == ctls(Rs) + 1 for every Rs
+// (ISD::CTLS excludes the sign bit; at Rs == 0 and Rs == -1 both give 32 and
+// 31).  DAGCombiner forms CTLS from the generic idioms
+//   ctlz(Rs ^ (Rs >> 31))                -> (add (ctls Rs), 1)
+//   ctlz(((Rs ^ (Rs >> 31)) << 1) | 1)   -> (ctls Rs)
+// once CTLS is Legal, so match the "+1" form directly to clb.
+def: Pat<(i32 (ctls I32:$Rs)),          (A2_addi (S2_clb I32:$Rs), -1)>;
+let AddedComplexity = 20 in
+def: Pat<(i32 (add (ctls I32:$Rs), 1)), (S2_clb I32:$Rs)>;
+
+// Normalization amount.  normamt(Rs) is clb(Rs) - 1 == ctls(Rs) for every Rs
+// except 0, where ctls is 31 but normamt is defined to be 0.  Match only the
+// form that guards the zero case explicitly, so the 0 -> 31 mismatch cannot
+// occur.
+let AddedComplexity = 20 in
+def: Pat<(i32 (select (i1 (seteq I32:$Rs, (i32 0))), (i32 0),
+                      (i32 (ctls I32:$Rs)))),
+         (S2_clbnorm I32:$Rs)>;
 
 def: Pat<(bitreverse I32:$Rs),    (S2_brev I32:$Rs)>;
 def: Pat<(bitreverse I64:$Rss),   (S2_brevp I64:$Rss)>;
@@ -2540,6 +2807,7 @@ let AddedComplexity = 20 in {
   defm: Loadxi_pat<load,            v8i8,  anyimm3, L2_loadrd_io>;
   defm: Loadxi_pat<load,            f32,   anyimm2, L2_loadri_io>;
   defm: Loadxi_pat<load,            f64,   anyimm3, L2_loadrd_io>;
+  defm: Loadxi_pat<load,            v2f32, anyimm3, L2_loadrd_io>;
   // No sextloadi1.
 
   defm: Loadxi_pat<atomic_load_azext_8 ,  i32, anyimm0, L2_loadrub_io>;
@@ -2592,6 +2860,7 @@ let AddedComplexity  = 60 in {
   def: Loadxu_pat<load,         v8i8,  anyimm3, L4_loadrd_ur>;
   def: Loadxu_pat<load,         f32,   anyimm2, L4_loadri_ur>;
   def: Loadxu_pat<load,         f64,   anyimm3, L4_loadrd_ur>;
+  def: Loadxu_pat<load,         v2f32, anyimm3, L4_loadrd_ur>;
 
   def: Loadxum_pat<sextloadi1,  i32, anyimm0, L1toI32,  L4_loadrub_ur>;
   def: Loadxum_pat<extloadi1,   i64, anyimm0, ToAext64, L4_loadrub_ur>;
@@ -2627,6 +2896,7 @@ let AddedComplexity = 40 in {
   def: Loadxr_shl_pat<load,          v8i8,  L4_loadrd_rr>;
   def: Loadxr_shl_pat<load,          f32,   L4_loadri_rr>;
   def: Loadxr_shl_pat<load,          f64,   L4_loadrd_rr>;
+  def: Loadxr_shl_pat<load,          v2f32, L4_loadrd_rr>;
 }
 
 let AddedComplexity = 20 in {
@@ -2647,6 +2917,7 @@ let AddedComplexity = 20 in {
   def: Loadxr_add_pat<load,          v8i8,  L4_loadrd_rr>;
   def: Loadxr_add_pat<load,          f32,   L4_loadri_rr>;
   def: Loadxr_add_pat<load,          f64,   L4_loadrd_rr>;
+  def: Loadxr_add_pat<load,          v2f32, L4_loadrd_rr>;
 }
 
 let AddedComplexity = 40 in {
@@ -2703,6 +2974,7 @@ let AddedComplexity  = 60 in {
   def: Loada_pat<load,            v8i8,  anyimm3, PS_loadrdabs>;
   def: Loada_pat<load,            f32,   anyimm2, PS_loadriabs>;
   def: Loada_pat<load,            f64,   anyimm3, PS_loadrdabs>;
+  def: Loada_pat<load,            v2f32, anyimm3, PS_loadrdabs>;
 
   def: Loada_pat<atomic_load_azext_8,   i32, anyimm0, PS_loadrubabs>;
   def: Loada_pat<atomic_load_azext_16,  i32, anyimm1, PS_loadruhabs>;
@@ -2748,6 +3020,7 @@ let AddedComplexity  = 100 in {
   def: Loada_pat<load,            v8i8,  addrgp,  L2_loadrdgp>;
   def: Loada_pat<load,            f32,   addrgp,  L2_loadrigp>;
   def: Loada_pat<load,            f64,   addrgp,  L2_loadrdgp>;
+  def: Loada_pat<load,            v2f32, addrgp,  L2_loadrdgp>;
 
   def: Loada_pat<atomic_load_azext_8,   i32, addrgp,  L2_loadrubgp>;
   def: Loada_pat<atomic_load_azext_16,  i32, addrgp,  L2_loadruhgp>;
@@ -3012,6 +3285,7 @@ let AddedComplexity = 120 in {
   def: Storea_pat<store,                    V2I32, addrgp, S2_storerdgp>;
   def: Storea_pat<store,                      F32, addrgp, S2_storerigp>;
   def: Storea_pat<store,                      F64, addrgp, S2_storerdgp>;
+  def: Storea_pat<store,                    V2F32, addrgp, S2_storerdgp>;
   def: Storea_pat<atomic_store_8,             I32, addrgp, S2_storerbgp>;
   def: Storea_pat<atomic_store_16,            I32, addrgp, S2_storerhgp>;
   def: Storea_pat<atomic_store_32,            I32, addrgp, S2_storerigp>;
@@ -3041,6 +3315,7 @@ let AddedComplexity = 110 in {
   def: Storea_pat<store,                    V2I32, anyimm3, PS_storerdabs>;
   def: Storea_pat<store,                      F32, anyimm2, PS_storeriabs>;
   def: Storea_pat<store,                      F64, anyimm3, PS_storerdabs>;
+  def: Storea_pat<store,                    V2F32, anyimm3, PS_storerdabs>;
   def: Storea_pat<atomic_store_8,             I32, anyimm0, PS_storerbabs>;
   def: Storea_pat<atomic_store_16,            I32, anyimm1, PS_storerhabs>;
   def: Storea_pat<atomic_store_32,            I32, anyimm2, PS_storeriabs>;
@@ -3070,6 +3345,7 @@ let AddedComplexity = 100 in {
   def: Storexu_shl_pat<store,         V2I32, anyimm3, S4_storerd_ur>;
   def: Storexu_shl_pat<store,           F32, anyimm2, S4_storeri_ur>;
   def: Storexu_shl_pat<store,           F64, anyimm3, S4_storerd_ur>;
+  def: Storexu_shl_pat<store,         V2F32, anyimm3, S4_storerd_ur>;
 
   def: Pat<(store I1:$Pu, (add (shl I32:$Rs, u2_0ImmPred:$u2), anyimm:$A)),
            (S4_storerb_ur IntRegs:$Rs, imm:$u2, imm:$A, (I1toI32 I1:$Pu))>;
@@ -3088,6 +3364,7 @@ let AddedComplexity = 90 in {
   def: Storexr_shl_pat<store,         V2I32, S4_storerd_rr>;
   def: Storexr_shl_pat<store,           F32, S4_storeri_rr>;
   def: Storexr_shl_pat<store,           F64, S4_storerd_rr>;
+  def: Storexr_shl_pat<store,         V2F32, S4_storerd_rr>;
 
   def: Pat<(store I1:$Pu, (add (shl I32:$Rs, u2_0ImmPred:$u2), I32:$Rt)),
            (S4_storerb_rr IntRegs:$Rt, IntRegs:$Rs, imm:$u2, (I1toI32 I1:$Pu))>;
@@ -3150,6 +3427,7 @@ let AddedComplexity = 60 in {
   defm: Storexi_fi_add_pat<store,         V2I32, anyimm, S2_storerd_io>;
   defm: Storexi_fi_add_pat<store,           F32, anyimm, S2_storeri_io>;
   defm: Storexi_fi_add_pat<store,           F64, anyimm, S2_storerd_io>;
+  defm: Storexi_fi_add_pat<store,         V2F32, anyimm, S2_storerd_io>;
   defm: Storexim_fi_add_pat<store, I1, anyimm, I1toI32, S2_storerb_io>;
 
   def: Storexi_fi_pat<truncstorei8,     I32, S2_storerb_io>;
@@ -3163,6 +3441,7 @@ let AddedComplexity = 60 in {
   def: Storexi_fi_pat<store,          V2I32, S2_storerd_io>;
   def: Storexi_fi_pat<store,            F32, S2_storeri_io>;
   def: Storexi_fi_pat<store,            F64, S2_storerd_io>;
+  def: Storexi_fi_pat<store,          V2F32, S2_storerd_io>;
   def: Storexim_fi_pat<store, I1, I1toI32, S2_storerb_io>;
 }
 
@@ -3198,6 +3477,7 @@ let AddedComplexity = 40 in {
   defm: Storexi_pat<store,          V2I32, anyimm3, S2_storerd_io>;
   defm: Storexi_pat<store,            F32, anyimm2, S2_storeri_io>;
   defm: Storexi_pat<store,            F64, anyimm3, S2_storerd_io>;
+  defm: Storexi_pat<store,          V2F32, anyimm3, S2_storerd_io>;
 
   defm: Storexim_pat<truncstorei8,  I64, anyimm0, LoReg,   S2_storerb_io>;
   defm: Storexim_pat<truncstorei16, I64, anyimm1, LoReg,   S2_storerh_io>;
@@ -3228,6 +3508,7 @@ let AddedComplexity = 30 in {
   def: Storexr_add_pat<store,         V2I32, S4_storerd_rr>;
   def: Storexr_add_pat<store,           F32, S4_storeri_rr>;
   def: Storexr_add_pat<store,           F64, S4_storerd_rr>;
+  def: Storexr_add_pat<store,         V2F32, S4_storerd_rr>;
 
   def: Pat<(store I1:$Pu, (add I32:$Rs, I32:$Rt)),
            (S4_storerb_rr IntRegs:$Rs, IntRegs:$Rt, 0, (I1toI32 I1:$Pu))>;
@@ -3257,6 +3538,7 @@ let AddedComplexity = 10 in {
   def: Storexi_base_pat<store,          V2I32, S2_storerd_io>;
   def: Storexi_base_pat<store,            F32, S2_storeri_io>;
   def: Storexi_base_pat<store,            F64, S2_storerd_io>;
+  def: Storexi_base_pat<store,          V2F32, S2_storerd_io>;
 
   def: Storexim_base_pat<truncstorei8,  I64, LoReg,   S2_storerb_io>;
   def: Storexim_base_pat<truncstorei16, I64, LoReg,   S2_storerh_io>;
