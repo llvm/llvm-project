@@ -107,6 +107,24 @@ Specify the output file for ELF shared object stub.
 Specify the output file for text IFS.
 :::
 
+:::{option} --output-ifs-version=<auto|minimal|latest|major.minor>
+Specify the IFS version to emit for text IFS output. Accepted values are:
+
+- `auto` (default): For text IFS inputs, preserve the input IFS version (or
+  the highest input version when merging multiple IFS files), upgrading if
+  required by features present in the output stub, and normalizing major-only
+  or subminor versions to `<major>.<minor>`. For ELF inputs, emit the minimum
+  IFS version required by the features present in the output stub.
+- `minimal`: Emit the minimum IFS version required by the features present in
+  the output stub (for example, `3.0` when no 3.1+ features such as
+  `Unique: true` are present, or `3.1` otherwise).
+- `latest`: Always emit the latest supported IFS version.
+- `<major>.<minor>`: Emit the explicitly requested IFS version (for example,
+  `3.0` or `3.1`). If the output stub uses features that require a newer IFS
+  version than the requested version (such as `Unique: true`, which requires
+  IFS 3.1 or later), an error is reported.
+:::
+
 :::{option} --output-tbd=<output-filename>
 Specify the output file for Apple TAPI tbd.
 :::

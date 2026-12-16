@@ -2435,18 +2435,51 @@ func.func @swap_extract_slice_transfer_write(%arg0 : vector<8x4xf32>,
                                              %arg1 : tensor<4x8xf32>,
                                              %arg2 : tensor<64x64xf32>,
                                              %iv : index, %sz : index) -> tensor<64x64xf32> {
-  //       CHECK:   %[[C0:.*]] = arith.constant 0 : index
+  //   CHECK-DAG:   %[[C0:.*]] = arith.constant 0 : index
+  //   CHECK-DAG:   %[[C8:.*]] = arith.constant 8 : index
   %c0 = arith.constant 0 : index
 
   //       CHECK:   %[[T0:.*]] = tensor.extract_slice %[[ITER_ARG]]
   //  CHECK-SAME:                 [%[[IV]], 16] [%[[SZ]], 8]
-  //       CHECK:   %[[T1:.*]] = vector.transfer_write %[[VEC]]
-  //  CHECK-SAME:                 %[[T0]][%[[C0]], %[[C0]]]
-  //  CHECK-SAME:                 in_bounds = [true, false]
+  //       CHECK:   %[[MASK:.*]] = vector.create_mask %[[SZ]], %[[C8]] : vector<4x8xi1>
+  //       CHECK:   %[[T1:.*]] = vector.mask %[[MASK]] {
+  //  CHECK-SAME:                 vector.transfer_write %[[VEC]], %[[T0]][%[[C0]], %[[C0]]]
+  //  CHECK-SAME:                 in_bounds = [true, true]
   //  CHECK-SAME:                 permutation_map = #[[$MAP]]
   //       CHECK:   %[[T2:.*]] = tensor.insert_slice %[[T1]] into %[[ITER_ARG]]
   //  CHECK-SAME:                 [%[[IV]], 16] [%[[SZ]], 8]
   %0 = vector.transfer_write %arg0, %arg1[%c0, %c0] {in_bounds = [true, true], permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : vector<8x4xf32>, tensor<4x8xf32>
+  %1 = tensor.extract_slice %0[0, 0] [%sz, 8] [1, 1] : tensor<4x8xf32> to tensor<?x8xf32>
+  %2 = tensor.insert_slice %1 into %arg2[%iv, 16] [%sz, 8] [1, 1] : tensor<?x8xf32> into tensor<64x64xf32>
+
+  //       CHECK:   return %[[T2]]
+  func.return %2 : tensor<64x64xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @swap_extract_slice_transfer_write_identity
+//  CHECK-SAME:   %[[VEC:.*]]: vector<4x8xf32>
+//  CHECK-SAME:   %[[INIT_TENSOR:.*]]: tensor<4x8xf32>,
+//  CHECK-SAME:   %[[ITER_ARG:.*]]: tensor<64x64xf32>,
+//  CHECK-SAME:   %[[IV:.*]]: index, %[[SZ:.*]]: index)
+func.func @swap_extract_slice_transfer_write_identity(%arg0 : vector<4x8xf32>,
+                                                      %arg1 : tensor<4x8xf32>,
+                                                      %arg2 : tensor<64x64xf32>,
+                                                      %iv : index, %sz : index) -> tensor<64x64xf32> {
+  //   CHECK-DAG:   %[[C0:.*]] = arith.constant 0 : index
+  //   CHECK-DAG:   %[[C8:.*]] = arith.constant 8 : index
+  %c0 = arith.constant 0 : index
+
+  //       CHECK:   %[[T0:.*]] = tensor.extract_slice %[[ITER_ARG]]
+  //  CHECK-SAME:                 [%[[IV]], 16] [%[[SZ]], 8]
+  //       CHECK:   %[[MASK:.*]] = vector.create_mask %[[SZ]], %[[C8]] : vector<4x8xi1>
+  //       CHECK:   %[[T1:.*]] = vector.mask %[[MASK]] {
+  //  CHECK-SAME:                 vector.transfer_write %[[VEC]], %[[T0]][%[[C0]], %[[C0]]]
+  //  CHECK-SAME:                 in_bounds = [true, true]
+  //       CHECK:   %[[T2:.*]] = tensor.insert_slice %[[T1]] into %[[ITER_ARG]]
+  //  CHECK-SAME:                 [%[[IV]], 16] [%[[SZ]], 8]
+  %0 = vector.transfer_write %arg0, %arg1[%c0, %c0] {in_bounds = [true, true]} : vector<4x8xf32>, tensor<4x8xf32>
   %1 = tensor.extract_slice %0[0, 0] [%sz, 8] [1, 1] : tensor<4x8xf32> to tensor<?x8xf32>
   %2 = tensor.insert_slice %1 into %arg2[%iv, 16] [%sz, 8] [1, 1] : tensor<?x8xf32> into tensor<64x64xf32>
 

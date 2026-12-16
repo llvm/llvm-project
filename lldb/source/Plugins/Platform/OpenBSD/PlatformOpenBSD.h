@@ -47,6 +47,9 @@ public:
 
   bool CanDebugProcess() override;
 
+  bool GetDebuggedProcessInfo(Process &process,
+                              ProcessInstanceInfo &proc_info) override;
+
   void CalculateTrapHandlerSymbolNames() override;
 
   MmapArgList GetMmapArgumentList(const ArchSpec &arch, lldb::addr_t addr,

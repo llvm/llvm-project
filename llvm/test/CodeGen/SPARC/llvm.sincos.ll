@@ -942,9 +942,9 @@ define void @test_sincos_f128(ptr sret({ fp128, fp128 }) %ret, ptr %in) #0 {
 ; SPARC32-NEXT:    save %sp, -176, %sp
 ; SPARC32-NEXT:    ld [%fp+64], %i1
 ; SPARC32-NEXT:    ldd [%i0], %f0
-; SPARC32-NEXT:    std %f0, [%fp+-80] ! 8-byte Folded Spill
+; SPARC32-NEXT:    std %f0, [%fp+-72] ! 8-byte Folded Spill
 ; SPARC32-NEXT:    ldd [%i0+8], %f2
-; SPARC32-NEXT:    std %f2, [%fp+-72] ! 8-byte Folded Spill
+; SPARC32-NEXT:    std %f2, [%fp+-80] ! 8-byte Folded Spill
 ; SPARC32-NEXT:    add %fp, -48, %i0
 ; SPARC32-NEXT:    st %i0, [%sp+64]
 ; SPARC32-NEXT:    std %f2, [%fp+-56]
@@ -954,10 +954,10 @@ define void @test_sincos_f128(ptr sret({ fp128, fp128 }) %ret, ptr %in) #0 {
 ; SPARC32-NEXT:    unimp 16
 ; SPARC32-NEXT:    add %fp, -16, %i0
 ; SPARC32-NEXT:    st %i0, [%sp+64]
-; SPARC32-NEXT:    ldd [%fp+-72], %f0 ! 8-byte Folded Reload
+; SPARC32-NEXT:    ldd [%fp+-80], %f0 ! 8-byte Folded Reload
 ; SPARC32-NEXT:    std %f0, [%fp+-24]
 ; SPARC32-NEXT:    add %fp, -32, %o0
-; SPARC32-NEXT:    ldd [%fp+-80], %f0 ! 8-byte Folded Reload
+; SPARC32-NEXT:    ldd [%fp+-72], %f0 ! 8-byte Folded Reload
 ; SPARC32-NEXT:    call cosl
 ; SPARC32-NEXT:    std %f0, [%fp+-32]
 ; SPARC32-NEXT:    unimp 16
@@ -1056,9 +1056,9 @@ define void @test_sincos_v2f128(ptr sret({ <2 x fp128>, <2 x fp128> }) %ret, ptr
 ; SPARC32-NEXT:    ldd [%i1+8], %f0
 ; SPARC32-NEXT:    std %f0, [%fp+-144] ! 8-byte Folded Spill
 ; SPARC32-NEXT:    ldd [%i1+16], %f0
-; SPARC32-NEXT:    std %f0, [%fp+-160] ! 8-byte Folded Spill
+; SPARC32-NEXT:    std %f0, [%fp+-152] ! 8-byte Folded Spill
 ; SPARC32-NEXT:    ldd [%i1+24], %f2
-; SPARC32-NEXT:    std %f2, [%fp+-152] ! 8-byte Folded Spill
+; SPARC32-NEXT:    std %f2, [%fp+-160] ! 8-byte Folded Spill
 ; SPARC32-NEXT:    add %fp, -112, %i1
 ; SPARC32-NEXT:    st %i1, [%sp+64]
 ; SPARC32-NEXT:    std %f2, [%fp+-120]
@@ -1086,10 +1086,10 @@ define void @test_sincos_v2f128(ptr sret({ <2 x fp128>, <2 x fp128> }) %ret, ptr
 ; SPARC32-NEXT:    unimp 16
 ; SPARC32-NEXT:    add %fp, -80, %i1
 ; SPARC32-NEXT:    st %i1, [%sp+64]
-; SPARC32-NEXT:    ldd [%fp+-152], %f0 ! 8-byte Folded Reload
+; SPARC32-NEXT:    ldd [%fp+-160], %f0 ! 8-byte Folded Reload
 ; SPARC32-NEXT:    std %f0, [%fp+-88]
 ; SPARC32-NEXT:    add %fp, -96, %o0
-; SPARC32-NEXT:    ldd [%fp+-160], %f0 ! 8-byte Folded Reload
+; SPARC32-NEXT:    ldd [%fp+-152], %f0 ! 8-byte Folded Reload
 ; SPARC32-NEXT:    call cosl
 ; SPARC32-NEXT:    std %f0, [%fp+-96]
 ; SPARC32-NEXT:    unimp 16
@@ -1159,14 +1159,13 @@ define void @test_sincos_v2f128(ptr sret({ <2 x fp128>, <2 x fp128> }) %ret, ptr
 ; GNU32-LABEL: test_sincos_v2f128:
 ; GNU32:       ! %bb.0:
 ; GNU32-NEXT:    save %sp, -208, %sp
-; GNU32-NEXT:    mov %i0, %i1
-; GNU32-NEXT:    ld [%fp+64], %i0
-; GNU32-NEXT:    ldd [%i1+16], %f0
+; GNU32-NEXT:    ld [%fp+64], %i1
+; GNU32-NEXT:    ldd [%i0+16], %f0
 ; GNU32-NEXT:    std %f0, [%fp+-104] ! 8-byte Folded Spill
-; GNU32-NEXT:    ldd [%i1+24], %f0
+; GNU32-NEXT:    ldd [%i0+24], %f0
 ; GNU32-NEXT:    std %f0, [%fp+-112] ! 8-byte Folded Spill
-; GNU32-NEXT:    ldd [%i1], %f0
-; GNU32-NEXT:    ldd [%i1+8], %f2
+; GNU32-NEXT:    ldd [%i0], %f0
+; GNU32-NEXT:    ldd [%i0+8], %f2
 ; GNU32-NEXT:    std %f2, [%fp+-88]
 ; GNU32-NEXT:    add %fp, -96, %o0
 ; GNU32-NEXT:    add %fp, -64, %o1
@@ -1189,16 +1188,16 @@ define void @test_sincos_v2f128(ptr sret({ <2 x fp128>, <2 x fp128> }) %ret, ptr
 ; GNU32-NEXT:    ldd [%fp+-32], %f10
 ; GNU32-NEXT:    ldd [%fp+-72], %f12
 ; GNU32-NEXT:    ldd [%fp+-80], %f14
-; GNU32-NEXT:    std %f8, [%i0+56]
-; GNU32-NEXT:    std %f10, [%i0+48]
-; GNU32-NEXT:    std %f12, [%i0+40]
-; GNU32-NEXT:    std %f14, [%i0+32]
-; GNU32-NEXT:    std %f6, [%i0+24]
-; GNU32-NEXT:    std %f4, [%i0+16]
-; GNU32-NEXT:    std %f2, [%i0+8]
-; GNU32-NEXT:    std %f0, [%i0]
+; GNU32-NEXT:    std %f8, [%i1+56]
+; GNU32-NEXT:    std %f10, [%i1+48]
+; GNU32-NEXT:    std %f12, [%i1+40]
+; GNU32-NEXT:    std %f14, [%i1+32]
+; GNU32-NEXT:    std %f6, [%i1+24]
+; GNU32-NEXT:    std %f4, [%i1+16]
+; GNU32-NEXT:    std %f2, [%i1+8]
+; GNU32-NEXT:    std %f0, [%i1]
 ; GNU32-NEXT:    jmp %i7+12
-; GNU32-NEXT:    restore
+; GNU32-NEXT:    restore %g0, %i1, %o0
 ;
 ; GNU64-LABEL: test_sincos_v2f128:
 ; GNU64:       ! %bb.0:

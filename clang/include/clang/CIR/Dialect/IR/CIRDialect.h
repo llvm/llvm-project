@@ -39,6 +39,14 @@ using BuilderOpStateCallbackRef = llvm::function_ref<void(
 namespace cir {
 void buildTerminatedBody(mlir::OpBuilder &builder, mlir::Location loc);
 
+/// Calls `callback` with the function and label of each block address `op`
+/// holds: a `cir.block_address`, or the `#cir.block_addr_info` and
+/// `#cir.block_addr_diff` (both labels) in a `cir.global` or `cir.const`.
+void walkBlockAddressLabels(
+    mlir::Operation *op,
+    llvm::function_ref<void(mlir::StringAttr func, mlir::StringAttr label)>
+        callback);
+
 /// The process floating-point environment, including its rounding mode and
 /// exception state.
 struct FloatingPointEnvironmentResource
@@ -126,6 +134,22 @@ bool usesRelativeVTables(mlir::ModuleOp mod);
 /// \p dataLayout is the data layout of.
 uint64_t getVTableEntrySize(mlir::MLIRContext *ctx,
                             const mlir::DataLayout &dataLayout);
+
+/// Add the unit attribute \p kind to \p op.
+void setUnitAttr(mlir::Operation *op, UnitAttrKind kind);
+
+/// Add the unit attribute \p kind to \p attrs.
+void setUnitAttr(mlir::NamedAttrList &attrs, mlir::MLIRContext *ctx,
+                 UnitAttrKind kind);
+
+/// Return true if \p op has the unit attribute \p kind.
+bool hasUnitAttr(mlir::Operation *op, UnitAttrKind kind);
+
+/// Remove the unit attribute \p kind from \p op, if present.
+void removeUnitAttr(mlir::Operation *op, UnitAttrKind kind);
+
+/// Remove the unit attribute \p kind from \p attrs, if present.
+void removeUnitAttr(mlir::NamedAttrList &attrs, UnitAttrKind kind);
 } // namespace cir
 
 #endif // CLANG_CIR_DIALECT_IR_CIRDIALECT_H

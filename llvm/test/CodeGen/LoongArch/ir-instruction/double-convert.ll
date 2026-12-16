@@ -176,7 +176,7 @@ define i64 @convert_double_to_u64(double %a) nounwind {
 ; LA64:       # %bb.0:
 ; LA64-NEXT:    # kill: def $f0_64 killed $f0_64 def $vr0
 ; LA64-NEXT:    vftintrz.lu.d $vr0, $vr0
-; LA64-NEXT:    vpickve2gr.d $a0, $vr0, 0
+; LA64-NEXT:    movfr2gr.d $a0, $fa0
 ; LA64-NEXT:    ret
   %1 = fptoui double %a to i64
   ret i64 %1

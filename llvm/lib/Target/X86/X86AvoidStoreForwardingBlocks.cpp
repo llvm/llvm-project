@@ -664,6 +664,7 @@ bool X86AvoidSFBImpl::runOnMachineFunction(MachineFunction &MF) {
     breakBlockedCopies(LoadInst, StoreInst, BlockingStoresDispSizeMap);
     ForRemoval.push_back(LoadInst);
     ForRemoval.push_back(StoreInst);
+    Changed = true;
   }
   for (auto *RemovedInst : ForRemoval) {
     RemovedInst->eraseFromParent();

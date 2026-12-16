@@ -144,7 +144,6 @@ public:
         Is64Bit(STI.getTargetTriple().isArch64Bit()),
         IsV8Plus(STI.hasFeature(Sparc::FeatureV8Plus)) {}
 
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
   void applyFixup(const MCFragment &, const MCFixup &, const MCValue &Target,
                   uint8_t *Data, uint64_t Value, bool IsResolved) override;
@@ -170,7 +169,20 @@ class ELFSparcAsmBackend : public SparcAsmBackend {
 
 public:
   ELFSparcAsmBackend(const MCSubtargetInfo &STI, Triple::OSType OSType)
-      : SparcAsmBackend(STI), OSType(OSType) {}
+      : SparcAsmBackend(STI), OSType(OSType) {
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/Sparc.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_SPARC_NONE},
+        {{"BFD_RELOC_8"}, ELF::R_SPARC_8},
+        {{"BFD_RELOC_16"}, ELF::R_SPARC_16},
+        {{"BFD_RELOC_32"}, ELF::R_SPARC_32},
+        {{"BFD_RELOC_64"}, ELF::R_SPARC_64},
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
+  }
 
   std::unique_ptr<MCObjectTargetWriter>
   createObjectTargetWriter() const override {
@@ -179,23 +191,6 @@ public:
   }
 };
 } // end anonymous namespace
-
-std::optional<MCFixupKind> SparcAsmBackend::getFixupKind(StringRef Name) const {
-  unsigned Type;
-  Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
-#include "llvm/BinaryFormat/ELFRelocs/Sparc.def"
-#undef ELF_RELOC
-             .Case("BFD_RELOC_NONE", ELF::R_SPARC_NONE)
-             .Case("BFD_RELOC_8", ELF::R_SPARC_8)
-             .Case("BFD_RELOC_16", ELF::R_SPARC_16)
-             .Case("BFD_RELOC_32", ELF::R_SPARC_32)
-             .Case("BFD_RELOC_64", ELF::R_SPARC_64)
-             .Default(-1u);
-  if (Type == -1u)
-    return std::nullopt;
-  return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-}
 
 MCFixupKindInfo SparcAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   // clang-format off
