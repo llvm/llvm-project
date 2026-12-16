@@ -1,14 +1,17 @@
 # These tests exercise device-independent runtime helpers on the host. They do
 # not need an offload plugin, device binary, GPU, or host OpenMP runtime.
 if(CMAKE_CROSSCOMPILING)
-  message(STATUS "OpenMP device unittests disabled because we are cross-compiling")
+  message(WARNING "OpenMP device unittests disabled because we are cross-compiling")
   return()
 endif()
 
-if(NOT TARGET llvm_gtest AND NOT TARGET default_gtest)
-  message(STATUS "OpenMP device unittests disabled because GTest is unavailable")
-  return()
-endif()
+# Make the targets default_gtest and default_gtest_main available.
+if ("openmp" IN_LIST LLVM_ENABLE_PROJECTS)
+  # llvm_gtest should already exist
+else ()
+  # LLVM_ENABLE_RUNTIMES build
+  build_gtest()
+endif ()
 
 add_custom_target(OpenMPDeviceUnitTests)
 set_target_properties(OpenMPDeviceUnitTests PROPERTIES FOLDER "OpenMP/Tests")
