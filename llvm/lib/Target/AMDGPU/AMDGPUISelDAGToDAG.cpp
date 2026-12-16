@@ -2106,51 +2106,6 @@ static SDValue matchExtFromI32orI32(SDValue Op, bool IsSigned,
   return (ExtSrc.getValueType() == MVT::i32) ? ExtSrc : SDValue();
 }
 
-static bool isCopiedFromVGPR(Register Reg, const MachineRegisterInfo &MRI,
-                             const SIRegisterInfo &TRI,
-                             SmallPtrSetImpl<const MachineInstr *> &Visited,
-                             unsigned Depth = 0) {
-  const TargetRegisterClass *RC = TRI.getRegClassForReg(MRI, Reg);
-  if (RC && SIRegisterInfo::hasVectorRegisters(RC))
-    return true;
-  const MachineInstr *Def = Reg.isVirtual() ? MRI.getVRegDef(Reg) : nullptr;
-  if (!Def || Depth == 4 ||
-      !(Def->isCopy() || Def->isRegSequence() || Def->isPHI() ||
-        SIInstrInfo::isSALU(*Def)) ||
-      !Visited.insert(Def).second)
-    return false;
-  return any_of(Def->uses(), [&](const MachineOperand &MO) {
-    return MO.isReg() && !MO.isImplicit() &&
-           isCopiedFromVGPR(MO.getReg(), MRI, TRI, Visited, Depth + 1);
-  });
-}
-
-// Return true if the uniform value V is nevertheless produced in VGPRs. A load
-// produces SGPRs only if it is selected as a scalar load (isUniformLoad).
-static bool isProducedInVGPRs(SDValue V, const GCNSubtarget &ST,
-                              const MachineRegisterInfo &MRI,
-                              unsigned Depth = 0) {
-  if (auto *Load = dyn_cast<LoadSDNode>(V))
-    return !ST.getTargetLowering()->isUniformLoad(Load);
-  if (isa<MemSDNode>(V))
-    return V.getOpcode() != AMDGPUISD::SBUFFER_LOAD;
-  if (V.getOpcode() == ISD::CopyFromReg) {
-    SmallPtrSet<const MachineInstr *, 16> Visited;
-    return isCopiedFromVGPR(cast<RegisterSDNode>(V.getOperand(1))->getReg(),
-                            MRI, *ST.getRegisterInfo(), Visited);
-  }
-  // Only gfx11.5+ has scalar FP instructions, and none for f64.
-  if (V.getValueType().isFloatingPoint())
-    return true;
-  if (Depth == 4 || V.getOpcode() == ISD::INTRINSIC_WO_CHAIN ||
-      V.getOpcode() == ISD::INTRINSIC_W_CHAIN)
-    return false;
-  return any_of(V->op_values(), [&](SDValue Op) {
-    return Op.getValueType() != MVT::Other && !Op->isDivergent() &&
-           isProducedInVGPRs(Op, ST, MRI, Depth + 1);
-  });
-}
-
 bool AMDGPUDAGToDAGISel::SelectGlobalSAddrVOffset(SDNode *N, SDValue Addr,
                                                   SDValue &SAddr,
                                                   SDValue &VOffset,
@@ -2183,27 +2138,32 @@ bool AMDGPUDAGToDAGISel::SelectGlobalSAddrVOffset(SDNode *N, SDValue Addr,
     }
   }
 
-  if (Subtarget->hasScaleOffset() &&
-      (Addr.getOpcode() ==
-           (IsSigned ? AMDGPUISD::MAD_I64_I32 : AMDGPUISD::MAD_U64_U32) ||
-       (Addr.getOpcode() == AMDGPUISD::MAD_U64_U32 &&
-        CurDAG->SignBitIsZero(Addr.getOperand(0)))) &&
-      Addr.getOperand(0)->isDivergent() &&
-      isa<ConstantSDNode>(Addr.getOperand(1)) &&
-      !Addr.getOperand(2)->isDivergent()) {
-    // mad_u64_u32 (i32 vgpr), (i32 c), (i64 sgpr)
-    unsigned Size =
-        (unsigned)cast<MemSDNode>(N)->getMemoryVT().getFixedSizeInBits() / 8;
-    if (Addr.getConstantOperandVal(1) == Size) {
-      ScaleOffset = true;
-      SAddr = Addr.getOperand(2);
-      VOffset = Addr.getOperand(0);
-      return true;
-    }
-  }
-
   ScaleOffset = false;
-  return false;
+  if (!Subtarget->hasScaleOffset())
+    return false;
+
+  // mad_u64_u32 (i32 vgpr), (i32 size), (i64 sgpr)
+  unsigned Opc = Addr.getOpcode();
+  bool IsMad =
+      Opc == (IsSigned ? AMDGPUISD::MAD_I64_I32 : AMDGPUISD::MAD_U64_U32) ||
+      (Opc == AMDGPUISD::MAD_U64_U32 &&
+       CurDAG->SignBitIsZero(Addr.getOperand(0)));
+  if (!IsMad)
+    return false;
+
+  SDValue Index = Addr.getOperand(0);
+  SDValue Base = Addr.getOperand(2);
+  auto *Scale = dyn_cast<ConstantSDNode>(Addr.getOperand(1));
+  unsigned Size =
+      (unsigned)cast<MemSDNode>(N)->getMemoryVT().getFixedSizeInBits() / 8;
+  if (!Index->isDivergent() || Base->isDivergent() || !Scale ||
+      Scale->getZExtValue() != Size)
+    return false;
+
+  ScaleOffset = true;
+  SAddr = Base;
+  VOffset = Index;
+  return true;
 }
 
 // Match (64-bit SGPR base) + (zext vgpr offset) + sext(imm offset)
@@ -2284,9 +2244,8 @@ bool AMDGPUDAGToDAGISel::SelectGlobalSAddr(SDNode *N, SDValue Addr,
     return true;
   }
 
-  // FLAT selects the aperture without the immediate offset, a uniform base in
-  // VGPRs would need a readfirstlane, and a 32-bit address can wrap before it
-  // is extended.
+  // FLAT selects the aperture without the immediate offset, and a 32-bit
+  // address can wrap before it is extended.
   bool IsFlat = any_of(cast<MemSDNode>(N)->memoperands(),
                        [](const MachineMemOperand *MMO) {
                          return MMO->getAddrSpace() == AMDGPUAS::FLAT_ADDRESS;
@@ -2302,9 +2261,7 @@ bool AMDGPUDAGToDAGISel::SelectGlobalSAddr(SDNode *N, SDValue Addr,
     }
 
     if (Base != OrigAddr &&
-        SelectGlobalSAddrVOffset(N, Base, SAddr, VOffset, ScaleOffset) &&
-        !isProducedInVGPRs(SAddr, *Subtarget,
-                           CurDAG->getMachineFunction().getRegInfo())) {
+        SelectGlobalSAddrVOffset(N, Base, SAddr, VOffset, ScaleOffset)) {
       SDLoc SL(N);
       int64_t SplitImmOffset = 0, RemainderOffset = COffsetVal;
       if (NeedIOffset) {
