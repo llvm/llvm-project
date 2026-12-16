@@ -2060,12 +2060,13 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     Register RHS = MI.getOperand(2).getReg();
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
 
     // X * X is always non-negative or a NaN (use square() for precision).
     if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
       KnownFPClass KnownSrc;
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownSrc, Depth + 1);
-      Known = KnownFPClass::square(KnownSrc, Mode);
+      Known = KnownFPClass::square(KnownSrc, Mode, HasNSZ);
     } else {
       // -X * X and X * -X cases.
       Register Src;
@@ -2078,7 +2079,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       if (Src.isValid() && isGuaranteedNotToBeUndef(Src, MRI, Depth + 1)) {
         KnownFPClass KnownSrc;
         computeKnownFPClass(Src, DemandedElts, fcAllFlags, KnownSrc, Depth + 1);
-        Known = KnownFPClass::neg_square(KnownSrc, Mode);
+        Known = KnownFPClass::neg_square(KnownSrc, Mode, HasNSZ);
         break;
       }
 
@@ -2087,12 +2088,13 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       if (RHSCst && RHSCst->getKind() == GFConstant::GFConstantKind::Scalar) {
         KnownFPClass KnownLHS;
         computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownLHS, Depth + 1);
-        Known = KnownFPClass::fmul(KnownLHS, RHSCst->getScalarValue(), Mode);
+        Known = KnownFPClass::fmul(KnownLHS, RHSCst->getScalarValue(), Mode,
+                                   HasNSZ);
       } else {
         KnownFPClass KnownLHS, KnownRHS;
         computeKnownFPClass(RHS, DemandedElts, fcAllFlags, KnownRHS, Depth + 1);
         computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownLHS, Depth + 1);
-        Known = KnownFPClass::fmul(KnownLHS, KnownRHS, Mode);
+        Known = KnownFPClass::fmul(KnownLHS, KnownRHS, Mode, HasNSZ);
 
         // If one operand is known |x| <= 1 and the other is finite, the
         // product cannot overflow to infinity.

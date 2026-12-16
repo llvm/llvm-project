@@ -438,20 +438,22 @@ public:
 
   /// Report known values for fmul
   LLVM_ABI static KnownFPClass fmul(const KnownFPClass &LHS,
-                                    const KnownFPClass &RHS, DenormalMode Mode);
+                                    const KnownFPClass &RHS, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   LLVM_ABI static KnownFPClass
   fmul(const KnownFPClass &LHS, const APFloat &RHS,
-       DenormalMode Mode = DenormalMode::getDynamic());
+       DenormalMode Mode = DenormalMode::getDynamic(), bool MayBeNSZ = true);
 
   /// Special case of fmul x, x.
   LLVM_ABI static KnownFPClass square(const KnownFPClass &Src,
-                                      DenormalMode Mode);
+                                      DenormalMode Mode, bool MayBeNSZ = true);
 
   /// Special cases of fmul -x, x and fmul x, -x.
   LLVM_ABI static KnownFPClass
   neg_square(const KnownFPClass &Src,
-             DenormalMode Mode = DenormalMode::getDynamic());
+             DenormalMode Mode = DenormalMode::getDynamic(),
+             bool MayBeNSZ = true);
 
   /// Report known values for fdiv
   LLVM_ABI static KnownFPClass fdiv(const KnownFPClass &LHS,
