@@ -314,6 +314,21 @@ bool diagnoseArrayIndex(InterpState &S, CodePtr OpPC, const APSInt &Index,
   return false;
 }
 
+static bool diagnoseDeadBlock(InterpState &S, CodePtr OpPC, const Block *B,
+                              AccessKinds AK) {
+  S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_uninit, 1)
+      << AK << /*uninitialized=*/false << S.Current->getRange(OpPC);
+  noteValueLocation(S, B);
+  return false;
+}
+
+static bool diagnoseDeadPointer(InterpState &S, CodePtr OpPC,
+                                const Pointer &Ptr, AccessKinds AK) {
+  assert(!Ptr.isLive());
+  assert(Ptr.isBlockPointer());
+  return diagnoseDeadBlock(S, OpPC, Ptr.block(), AK);
+}
+
 void cleanupAfterFunctionCall(InterpState &S, const Function *Func) {
   assert(S.Current);
   assert(Func);
@@ -500,9 +515,7 @@ bool CheckLive(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
                diag::note_constexpr_access_deleted_object)
           << AK;
     } else if (!S.checkingPotentialConstantExpression()) {
-      S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_uninit)
-          << AK << /*uninitialized=*/false << S.Current->getRange(OpPC);
-      noteValueLocation(S, Ptr);
+      diagnoseDeadPointer(S, OpPC, Ptr, AK);
     }
 
     return false;
@@ -836,11 +849,8 @@ static bool CheckLifetime(InterpState &S, CodePtr OpPC, Lifetime LT,
   if (LT == Lifetime::Started)
     return true;
 
-  if (!S.checkingPotentialConstantExpression()) {
-    S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_access_uninit)
-        << AK << /*uninitialized=*/false << S.Current->getRange(OpPC);
-    noteValueLocation(S, B);
-  }
+  if (!S.checkingPotentialConstantExpression())
+    return diagnoseDeadBlock(S, OpPC, B, AK);
   return false;
 }
 static bool CheckLifetime(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
@@ -2337,6 +2347,9 @@ bool DynamicCast(InterpState &S, CodePtr OpPC, const Type *DestTypePtr,
         << AK_DynamicCast << V.getAsString(S.getASTContext(), TT);
     return false;
   }
+
+  if (!Ptr.isLive())
+    return diagnoseDeadPointer(S, OpPC, Ptr, AK_DynamicCast);
 
   if (!Ptr.isBlockPointer() || !Ptr.getRecord())
     return false;
