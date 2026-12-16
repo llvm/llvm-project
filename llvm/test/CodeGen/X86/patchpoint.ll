@@ -98,6 +98,23 @@ entry:
   ret i64 %result
 }
 
+; Test a constant target defined in another block.
+define void @cross_block_target_patchpoint_codegen(i1 %c) {
+entry:
+; CHECK-LABEL: cross_block_target_patchpoint_codegen:
+; CHECK:      movabsq $-559038736, %r11
+; CHECK-NEXT: callq *%r11
+  %resolveCall = inttoptr i64 -559038736 to ptr
+  br i1 %c, label %call, label %ret
+
+call:
+  tail call void (i64, i32, ptr, i32, ...) @llvm.experimental.patchpoint.void(i64 22, i32 15, ptr %resolveCall, i32 0)
+  ret void
+
+ret:
+  ret void
+}
+
 declare i64 @consume_attributes(i64, ptr nest, i64)
 define i64 @test_patchpoint_with_attributes() {
 entry:
