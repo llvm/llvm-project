@@ -28,7 +28,7 @@ C::C() : b(makeB()) {}
 
 // LLVM-LABEL: define dso_local void @_ZN1CC2Ev(ptr noundef nonnull align 8 dereferenceable(13) %{{[^,]+}}, ptr noundef %{{[^,)]+}})
 // LLVMCIR:      %[[SLOT:.*]] = alloca i64, align 8
-// LLVM:         %[[B:.*]] = getelementptr inbounds nuw %struct.C, ptr %{{[^,]+}}, i32 0, i32 1
+// LLVM:         %[[B:.*]] = getelementptr inbounds nuw i8, ptr %{{[^,]+}}, i64 8
 // LLVM:         %[[RES:.*]] = call i64 @_Z5makeBv()
 // LLVMCIR:      store i64 %[[RES]], ptr %[[SLOT]], align 8
 // LLVMCIR:      call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[B]], ptr align 8 %[[SLOT]], i64 5, i1 false)

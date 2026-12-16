@@ -7,16 +7,14 @@
 //===----------------------------------------------------------------------===//
 
 #include "clang/Basic/Version.h"
-#include "llvm/Support/CommandLine.h"
-#include "llvm/Support/LibraryOptionsContext.h"
+#include "llvm/Option/OptionsStruct.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/WithColor.h"
 
 using namespace llvm;
 
 // Defined in lib/OffloadArchOptions.cpp.
-extern cl::OptionCategory OffloadArchCategory;
-
-extern cl::OptionCategory AMDGPUArchByHIPCategory;
+extern bool Verbose;
 
 enum VendorName {
   all,
@@ -25,13 +23,9 @@ enum VendorName {
   intel,
 };
 
-static cl::opt<VendorName>
-    Only("only", cl::desc("Restrict to vendor:"), cl::cat(OffloadArchCategory),
-         cl::init(all),
-         cl::values(clEnumVal(all, "Print all GPUs (default)"),
-                    clEnumVal(amdgpu, "Only print AMD GPUs"),
-                    clEnumVal(nvptx, "Only print NVIDIA GPUs"),
-                    clEnumVal(intel, "Only print Intel GPUs")));
+#define OPTIONS_STRUCT_DECL
+#define OPTIONS_STRUCT_DEFS
+#include "Opts.inc"
 
 static void PrintVersion(raw_ostream &OS) {
   OS << clang::getClangToolFullVersion("offload-arch") << '\n';
@@ -41,6 +35,12 @@ int printGPUsByKFD();
 int printGPUsByHIP();
 int printGPUsByCUDA();
 int printGPUsByLevelZero();
+bool setHipApiVersion(StringRef Name);
+
+[[noreturn]] static void error(const Twine &Msg) {
+  WithColor::error(errs(), "offload-arch") << Msg << '\n';
+  exit(1);
+}
 
 static int printAMD() {
 #ifndef _WIN32
@@ -59,17 +59,35 @@ const std::array<std::pair<VendorName, function_ref<int()>>, 3> VendorTable{
      {VendorName::nvptx, printNVIDIA},
      {VendorName::intel, printIntel}}};
 
-int main(int argc, char *argv[]) {
-  cl::HideUnrelatedOptions({&OffloadArchCategory, &AMDGPUArchByHIPCategory});
+static const char Overview[] =
+    "A tool to detect the presence of offloading devices on the system. \n\n"
+    "The tool will output each detected GPU architecture separated by a\n"
+    "newline character. If multiple GPUs of the same architecture are found\n"
+    "a string will be printed for each\n";
 
-  cl::SetVersionPrinter(PrintVersion);
-  cl::LibraryOptionsContext LibraryOptions;
-  cl::parseCommandLineOptions(
-      LibraryOptions, ArrayRef(argv, argc),
-      "A tool to detect the presence of offloading devices on the system. \n\n"
-      "The tool will output each detected GPU architecture separated by a\n"
-      "newline character. If multiple GPUs of the same architecture are found\n"
-      "a string will be printed for each\n");
+int main(int argc, char *argv[]) {
+  BumpPtrAllocator A;
+  OffloadArchOptions Opts;
+  SmallVector<StringRef> Inputs;
+  if (Error E = opt::parseToolArgs(Opts, argc, argv, A, Inputs))
+    error(toString(std::move(E)));
+  if (!Inputs.empty())
+    error("unexpected argument '" + Inputs[0] + "'");
+  if (Opts.help) {
+    OffloadArchOptions::optTable().printHelp(outs(), "offload-arch [options]",
+                                             Overview);
+    return 0;
+  }
+  if (Opts.version) {
+    PrintVersion(outs());
+    return 0;
+  }
+
+  Verbose = Opts.verbose;
+  if (!setHipApiVersion(Opts.hip_api_version))
+    error("invalid argument '" + Opts.hip_api_version +
+          "' for --hip-api-version");
+  VendorName Only = Opts.only;
 
   // Support legacy binaries.
   if (sys::path::stem(argv[0]).starts_with("amdgpu-arch"))

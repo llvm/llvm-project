@@ -340,4 +340,28 @@ cir.func @vec_sve_fixed_aggregates(
 // CHECK-SAME: %{{.*}}: !rec_FixedSVE,
 // CHECK-SAME: %{{.*}}: !rec_FixedSVEUnion)
 
+cir.func @vec_sve_fixed_scalable_bitcast(
+    %fixed_data: !cir.vector<16 x !s32i, sve_data>,
+    %data: !cir.vector<[4] x !s32i, sve_data>,
+    %fixed_pred: !cir.vector<8 x !cir.int<u, 8>, sve_predicate>,
+    %pred: !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>,
+    %gnu_data: !cir.vector<16 x !s32i>,
+    %gnu_pred: !cir.vector<8 x !cir.int<s, 8>>) {
+  %0 = cir.cast bitcast %fixed_data : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !s32i, sve_data>
+  %1 = cir.cast bitcast %data : !cir.vector<[4] x !s32i, sve_data> -> !cir.vector<16 x !s32i, sve_data>
+  %2 = cir.cast bitcast %fixed_pred : !cir.vector<8 x !cir.int<u, 8>, sve_predicate> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+  %3 = cir.cast bitcast %pred : !cir.vector<[16] x !cir.int<u, 1>, sve_predicate> -> !cir.vector<8 x !cir.int<u, 8>, sve_predicate>
+  %4 = cir.cast bitcast %gnu_data : !cir.vector<16 x !s32i> -> !cir.vector<[4] x !s32i, sve_data>
+  %5 = cir.cast bitcast %gnu_pred : !cir.vector<8 x !cir.int<s, 8>> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+  cir.return
+}
+
+// CHECK: cir.func{{.*}} @vec_sve_fixed_scalable_bitcast(
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !s32i, sve_data>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<[4] x !s32i, sve_data> -> !cir.vector<16 x !s32i, sve_data>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<8 x !u8i, sve_predicate> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<[16] x !cir.int<u, 1>, sve_predicate> -> !cir.vector<8 x !u8i, sve_predicate>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s32i> -> !cir.vector<[4] x !s32i, sve_data>
+// CHECK: cir.cast bitcast %{{.*}} : !cir.vector<8 x !s8i> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+
 }

@@ -1827,6 +1827,20 @@ llvm::DIType *CGDebugInfo::CreateType(const TypedefType *Ty,
   TypedefNameDecl *TND = Ty->getDecl();
   llvm::DIType *Underlying = getOrCreateType(TND->getUnderlyingType(), Unit);
 
+  // When using preferred names, creating the underlying type can
+  // create this typedef as well, and a class may already be described
+  // by this typedef under a different spelling. Reuse it.
+  if (CGM.getCodeGenOpts().getDebuggerTuning() == llvm::DebuggerKind::LLDB) {
+    if (llvm::DIType *T = getTypeOrNull(QualType(Ty, 0)))
+      return T;
+    if (const auto *RD = TND->getUnderlyingType()->getAsCXXRecordDecl())
+      if (const auto *PNA = RD->getAttr<PreferredNameAttr>())
+        if (const auto *PrefTy = PNA->getTypedefType()->getAs<TypedefType>())
+          if (declaresSameEntity(PrefTy->getDecl(), TND))
+            if (llvm::DIType *T = getTypeOrNull(QualType(PrefTy, 0)))
+              return T;
+  }
+
   if (TND->hasAttr<NoDebugAttr>())
     return Underlying;
 
@@ -5329,7 +5343,8 @@ void CGDebugInfo::EmitFunctionDecl(GlobalDecl GD, SourceLocation Loc,
   // Preserve btf_decl_tag attributes for parameters of extern functions
   // for BPF target. The parameters created in this loop are attached as
   // DISubprogram's retainedNodes in the DIBuilder::finalize() call.
-  if (IsDeclForCallSite && CGM.getTarget().getTriple().isBPF()) {
+  if (IsDeclForCallSite && CGM.getTarget().getTriple().isBPF() &&
+      CGM.getCodeGenOpts().hasReducedDebugInfo()) {
     if (auto *FD = dyn_cast<FunctionDecl>(D)) {
       llvm::DITypeArray ParamTypes = STy->getTypeArray();
       unsigned ArgNo = 1;
@@ -5477,7 +5492,7 @@ void CGDebugInfo::EmitLexicalBlockStart(CGBuilderTy &Builder,
       CGM.getLLVMContext(), getLineNumber(Loc), getColumnNumber(Loc),
       LexicalBlockStack.back(), CurInlinedAt));
 
-  if (DebugKind <= llvm::codegenoptions::DebugLineTablesOnly)
+  if (!CGM.getCodeGenOpts().hasReducedDebugInfo())
     return;
 
   // Create a new lexical block and push it on the stack.
@@ -5491,7 +5506,7 @@ void CGDebugInfo::EmitLexicalBlockEnd(CGBuilderTy &Builder,
   // Provide an entry in the line table for the end of the block.
   EmitLocation(Builder, Loc);
 
-  if (DebugKind <= llvm::codegenoptions::DebugLineTablesOnly)
+  if (!CGM.getCodeGenOpts().hasReducedDebugInfo())
     return;
 
   LexicalBlockStack.pop_back();

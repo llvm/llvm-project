@@ -67,3 +67,15 @@ namespace UnionTrivialCopy {
   }
   static_assert(testA() == 5, "");
 }
+
+namespace PostIncExpands {
+  struct A { int i; };
+
+  constexpr bool f() {
+    A ar[4] = {};
+    A *ap = ar;
+    ap++;
+    return ap == ar + 1;
+  }
+  static_assert(f(), "");
+}
