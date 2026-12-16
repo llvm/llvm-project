@@ -315,6 +315,8 @@ defm : BoolField<"enable-last-run-tracking", "true",
 // LazyValueInfo.cpp
 defm : BoolField<"lvi-per-pred-ranges", "false",
   "Enable tracking of ranges for a value in a block for each block predecessor">;
+defm : ValueField<"lvi-max-uses-to-inspect", "unsigned", "6",
+  "Maximum length of the one-use chain followed from a use to find select or phi conditions that constrain the value">;
 
 // LoopAccessAnalysis.cpp
 // This enables versioning on the strides of symbolically striding memory
@@ -471,6 +473,8 @@ defm : BoolField<"enable-scoped-noalias", "true", "">;
 defm : ValueField<"stack-safety-max-iterations", "int", "20", "">;
 defm : BoolField<"stack-safety-print", "false", "">;
 defm : BoolField<"stack-safety-run", "false", "">;
+defm : BoolField<"stack-safety-use-exact-definition", "false",
+  "Use GlobalValue::hasExactDefinition() to check callee eligibility">;
 
 // StaticDataProfileInfo.cpp
 // FIXME: This option is added for incremental rollout purposes.

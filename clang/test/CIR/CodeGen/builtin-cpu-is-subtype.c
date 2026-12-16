@@ -594,3 +594,15 @@ TEST_CPU_IS(lunarlake, "lunarlake")
 // LLVM: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_model, i64 8)
 // LLVM: = icmp eq i32 [[LOAD]], 34
 TEST_CPU_IS(wildcatlake, "wildcatlake")
+
+// CIR-LABEL: cir.func{{.*}} @test_razorlake(
+// CIR:  %[[GET_MODEL:.*]] = cir.get_global @__cpu_model : !cir.ptr<![[MODEL_TY]]>
+// CIR:  %[[GET_ST_PTR:.*]] = cir.get_member %[[GET_MODEL]][2] {name = "__cpu_subtype"} : !cir.ptr<![[MODEL_TY]]> -> !cir.ptr<!u32i>
+// CIR:  %[[ST:.*]] = cir.load {{.*}}%[[GET_ST_PTR]] : !cir.ptr<!u32i>, !u32i
+// CIR:  %[[MASK:.*]] = cir.const #cir.int<39> : !u32i
+// CIR:  cir.cmp eq %[[ST]], %[[MASK]] : !u32i
+
+// LLVM-LABEL: define{{.*}} void @test_razorlake(
+// LLVM: [[LOAD:%[^ ]+]] = load i32, ptr getelementptr inbounds nuw (i8, ptr @__cpu_model, i64 8)
+// LLVM: = icmp eq i32 [[LOAD]], 39
+TEST_CPU_IS(razorlake, "razorlake")

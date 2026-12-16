@@ -337,7 +337,10 @@ Value *SCEVExpander::InsertBinop(Instruction::BinaryOps Opcode, Value *LHS,
       BO->setHasNoSignedWrap();
     return Builder.Insert(BO);
   }
-  return Builder.CreateNoWrapBinOp(Opcode, LHS, RHS, IsNUW, IsNSW);
+  // The folder may thread the operation over an LCSSA phi and return a value
+  // defined inside another loop, so restore LCSSA form for the result.
+  Value *V = Builder.CreateNoWrapBinOp(Opcode, LHS, RHS, IsNUW, IsNSW);
+  return fixupLCSSAFormFor(V);
 }
 
 /// expandAddToGEP - Expand an addition expression with a pointer type into

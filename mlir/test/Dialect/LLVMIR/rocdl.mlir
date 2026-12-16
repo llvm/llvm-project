@@ -1,5 +1,15 @@
 // RUN: mlir-opt %s -split-input-file -verify-diagnostics | FileCheck %s
 
+// CHECK-LABEL: llvm.func @ds_permute(
+// CHECK-SAME: %[[INDEX:.*]]: i32, %[[SRC:.*]]: i32)
+llvm.func @ds_permute(%index : i32, %src : i32) -> i32 {
+  // CHECK: rocdl.ds_permute %[[INDEX]], %[[SRC]] : (i32, i32) -> i32
+  %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32
+  llvm.return %0 : i32
+}
+
+// -----
+
 // CHECK-LABEL: module {
 // CHECK: llvm.module_flags [
 // CHECK-SAME: #rocdl.buffer_oob_mode_flag<any>,
@@ -53,6 +63,8 @@ func.func @rocdl_special_regs() -> i32 {
   %11 = rocdl.cluster.workgroup.id.z : i32
   // CHECK: rocdl.wave.id : i32
   %12 = rocdl.wave.id : i32
+  // CHECK: rocdl.dispatch.index : i32
+  %13 = rocdl.dispatch.index : i32
   llvm.return %0 : i32
 }
 

@@ -151,29 +151,34 @@ void assume_dereferenceable_narrow_size(void *p, unsigned n) {
 // LLVM:   call void @llvm.assume(i1 true) [ "dereferenceable"(ptr %{{.+}}, i64 %{{.+}}) ]
 // LLVM: }
 
+extern "C" long expected_value(int);
+
 void expect(int x, int y) {
-  __builtin_expect(x, y);
+  __builtin_expect(x, expected_value(y));
 }
 
-// At -O0, __builtin_expect is a passthrough (no cir.expect / llvm.expect).
-// See pred-info-builtins.c for -O2 tests that verify cir.expect emission.
+// At -O0, evaluate both arguments even though the branch hint is omitted.
 // CIR-LABEL: cir.func{{.*}} @_Z6expectii
+// CIR:         cir.call @expected_value(
 // CIR-NOT:     cir.expect
 // CIR:       }
 
 // LLVM-LABEL: define{{.*}} void @_Z6expectii
+// LLVM:        call i64 @expected_value(
 // LLVM-NOT:     call i64 @llvm.expect
 // LLVM:       }
 
 void expect_prob(int x, int y) {
-  __builtin_expect_with_probability(x, y, 0.25);
+  __builtin_expect_with_probability(x, expected_value(y), 0.25);
 }
 
 // CIR-LABEL: cir.func{{.*}} @_Z11expect_probii
+// CIR:         cir.call @expected_value(
 // CIR-NOT:     cir.expect
 // CIR:       }
 
 // LLVM-LABEL: define{{.*}} void @_Z11expect_probii
+// LLVM:        call i64 @expected_value(
 // LLVM-NOT:     call i64 @llvm.expect
 // LLVM:       }
 

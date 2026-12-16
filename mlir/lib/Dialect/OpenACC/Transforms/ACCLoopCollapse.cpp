@@ -43,12 +43,8 @@
 #include "llvm/Support/Debug.h"
 #include <vector>
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCLOOPCOLLAPSE
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-loop-collapse"
 

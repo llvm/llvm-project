@@ -60,9 +60,7 @@ class CF_MEM_RAT_STORE_TYPED<bits<1> has_eop>
                            i32imm:$rat_id, InstFlag:$eop), (outs),
                   "STORE_TYPED RAT($rat_id) $rw_gpr, $index_gpr"
                                #!if(has_eop, ", $eop", ""),
-                  [(int_r600_rat_store_typed R600_Reg128:$rw_gpr,
-                                             R600_Reg128:$index_gpr,
-                                             (i32 imm:$rat_id))]>;
+                  []>;
 
 def RAT_MSKOR : CF_MEM_RAT <0x11, 0, 0xf,
   (ins R600_Reg128:$rw_gpr, R600_TReg32_X:$index_gpr), (outs),
@@ -547,7 +545,7 @@ def FLT_TO_UINT_eg : FLT_TO_UINT_Common<0x9A> {
 def UINT_TO_FLT_eg : UINT_TO_FLT_Common<0x9C>;
 
 def GROUP_BARRIER : InstR600 <
-    (outs), (ins), "  GROUP_BARRIER", [(int_r600_group_barrier)], AnyALU>,
+    (outs), (ins), "  GROUP_BARRIER", [], AnyALU>,
     R600ALU_Word0,
     R600ALU_Word1_OP2 <0x54> {
 

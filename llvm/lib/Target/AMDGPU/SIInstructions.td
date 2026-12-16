@@ -284,7 +284,7 @@ def FPTRUNC_ROUND_F16_F32_PSEUDO_fake16_e32 : VPseudoInstSI <(outs VGPR_32:$vdst
 
 let True16Predicate = UseRealTrue16Insts in
 // The operands of these pseudos should match V_CVT_F16_F32_t16_e64
-def FPTRUNC_ROUND_F16_F32_PSEUDO_t16_e64 : VPseudoInstSI <(outs VOPDstOperand_t16:$vdst),
+def FPTRUNC_ROUND_F16_F32_PSEUDO_t16_e64 : VPseudoInstSI <(outs VOPDstOperand_t16<f16>:$vdst),
   (ins FP32InputMods:$src0_modifiers, VSrc_f32:$src0, Clamp0:$clamp, omod0:$omod, op_sel0:$op_sel, i32imm:$round)> {
    let FPClamp = 1;
    let ClampLo = 1;
@@ -1681,7 +1681,10 @@ def : GCNPat <
                              SRCMODS.NONE, $src2, DSTCLAMP.NONE, DSTOMOD.NONE)
 >;
 
-let SubtargetPredicate = Has16BitInsts in
+// V_MAD_F16 (v_mad_f16 on GFX8, v_mad_legacy_f16 on GFX9) and V_MAC_F16
+// only exist on GFX8 and GFX9. The newer v_mad_f16 (V_MAD_F16_gfx9) is
+// GFX9-only and not selected by these patterns.
+let SubtargetPredicate = isGFX8GFX9 in
 def : FMADPat <f16, V_MAC_F16_e64>;
 } // AddedComplexity = 9
 

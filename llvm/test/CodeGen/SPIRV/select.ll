@@ -17,7 +17,7 @@
 ; CHECK: %[[#SC:]] = OpFunctionParameter %[[#Bool]]
 ; CHECK: %[[#SA:]] = OpFunctionParameter %[[#I32]]
 ; CHECK: %[[#SB:]] = OpFunctionParameter %[[#I32]]
-; CHECK: %{{[0-9]+}} = OpSelect %[[#I32]] %[[#SC]] %[[#SA]] %[[#SB]]
+; CHECK: %[[#]] = OpSelect %[[#I32]] %[[#SC]] %[[#SA]] %[[#SB]]
 define i32 @sel_i32_scond(i1 %c, i32 %a, i32 %b) {
   %r = select i1 %c, i32 %a, i32 %b
   ret i32 %r
@@ -27,7 +27,7 @@ define i32 @sel_i32_scond(i1 %c, i32 %a, i32 %b) {
 ; CHECK: %[[#FC:]] = OpFunctionParameter %[[#Bool]]
 ; CHECK: %[[#FA:]] = OpFunctionParameter %[[#F32]]
 ; CHECK: %[[#FB:]] = OpFunctionParameter %[[#F32]]
-; CHECK: %{{[0-9]+}} = OpSelect %[[#F32]] %[[#FC]] %[[#FA]] %[[#FB]]
+; CHECK: %[[#]] = OpSelect %[[#F32]] %[[#FC]] %[[#FA]] %[[#FB]]
 define float @sel_f32_scond(i1 %c, float %a, float %b) {
   %r = select i1 %c, float %a, float %b
   ret float %r
@@ -37,7 +37,7 @@ define float @sel_f32_scond(i1 %c, float %a, float %b) {
 ; CHECK: %[[#PC:]] = OpFunctionParameter %[[#Bool]]
 ; CHECK: %[[#PA:]] = OpFunctionParameter %[[#PtrI8]]
 ; CHECK: %[[#PB:]] = OpFunctionParameter %[[#PtrI8]]
-; CHECK: %{{[0-9]+}} = OpSelect %[[#PtrI8]] %[[#PC]] %[[#PA]] %[[#PB]]
+; CHECK: %[[#]] = OpSelect %[[#PtrI8]] %[[#PC]] %[[#PA]] %[[#PB]]
 define ptr @sel_ptr_scond(i1 %c, ptr %a, ptr %b) {
   %r = select i1 %c, ptr %a, ptr %b
   ret ptr %r
@@ -48,7 +48,7 @@ define ptr @sel_ptr_scond(i1 %c, ptr %a, ptr %b) {
 ; CHECK: %[[#VSC:]] = OpFunctionParameter %[[#Bool]]
 ; CHECK: %[[#VSA:]] = OpFunctionParameter %[[#V4I32]]
 ; CHECK: %[[#VSB:]] = OpFunctionParameter %[[#V4I32]]
-; CHECK: %{{[0-9]+}} = OpSelect %[[#V4I32]] %[[#VSC]] %[[#VSA]] %[[#VSB]]
+; CHECK: %[[#]] = OpSelect %[[#V4I32]] %[[#VSC]] %[[#VSA]] %[[#VSB]]
 define <4 x i32> @sel_v4i32_scond(i1 %c, <4 x i32> %a, <4 x i32> %b) {
   %r = select i1 %c, <4 x i32> %a, <4 x i32> %b
   ret <4 x i32> %r
@@ -59,7 +59,7 @@ define <4 x i32> @sel_v4i32_scond(i1 %c, <4 x i32> %a, <4 x i32> %b) {
 ; CHECK: %[[#VVIC:]] = OpFunctionParameter %[[#V4Bool]]
 ; CHECK: %[[#VVIA:]] = OpFunctionParameter %[[#V4I32]]
 ; CHECK: %[[#VVIB:]] = OpFunctionParameter %[[#V4I32]]
-; CHECK: %{{[0-9]+}} = OpSelect %[[#V4I32]] %[[#VVIC]] %[[#VVIA]] %[[#VVIB]]
+; CHECK: %[[#]] = OpSelect %[[#V4I32]] %[[#VVIC]] %[[#VVIA]] %[[#VVIB]]
 define <4 x i32> @sel_v4i32_vcond(<4 x i1> %c, <4 x i32> %a, <4 x i32> %b) {
   %r = select <4 x i1> %c, <4 x i32> %a, <4 x i32> %b
   ret <4 x i32> %r
@@ -69,7 +69,7 @@ define <4 x i32> @sel_v4i32_vcond(<4 x i1> %c, <4 x i32> %a, <4 x i32> %b) {
 ; CHECK: %[[#VVFC:]] = OpFunctionParameter %[[#V4Bool]]
 ; CHECK: %[[#VVFA:]] = OpFunctionParameter %[[#V4F32]]
 ; CHECK: %[[#VVFB:]] = OpFunctionParameter %[[#V4F32]]
-; CHECK: %{{[0-9]+}} = OpSelect %[[#V4F32]] %[[#VVFC]] %[[#VVFA]] %[[#VVFB]]
+; CHECK: %[[#]] = OpSelect %[[#V4F32]] %[[#VVFC]] %[[#VVFA]] %[[#VVFB]]
 define <4 x float> @sel_v4f32_vcond(<4 x i1> %c, <4 x float> %a, <4 x float> %b) {
   %r = select <4 x i1> %c, <4 x float> %a, <4 x float> %b
   ret <4 x float> %r
