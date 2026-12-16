@@ -3182,8 +3182,7 @@ void Parser::injectEmbedTokens() {
     }
     I += 2;
   }
-  PP.EnterTokenStream(std::move(Toks), /*DisableMacroExpansion=*/true,
-                      /*IsReinject=*/true);
+  PP.EnterTokenStream(std::move(Toks), TokenStreamMode::Reinject);
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
 }
 

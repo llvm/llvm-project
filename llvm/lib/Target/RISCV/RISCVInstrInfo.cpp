@@ -15,6 +15,7 @@
 #include "MCTargetDesc/RISCVMatInt.h"
 #include "RISCV.h"
 #include "RISCVMachineFunctionInfo.h"
+#include "RISCVStateAttributes.h"
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -593,50 +594,36 @@ void RISCVInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
     return;
   }
 
-  if (RISCV::FPR16RegClass.contains(DstReg) &&
-      RISCV::GPRRegClass.contains(SrcReg)) {
-    assert(STI.hasHalfFPLoadStoreMove() && "Unexpected extensions");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_H_X), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
+  if (!STI.is64Bit()) {
+    if (RISCV::FPR32RegClass.contains(DstReg) &&
+        RISCV::GPRRegClass.contains(SrcReg)) {
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_W_X), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
 
-  if (RISCV::GPRRegClass.contains(DstReg) &&
-      RISCV::FPR16RegClass.contains(SrcReg)) {
-    assert(STI.hasHalfFPLoadStoreMove() && "Unexpected extensions");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_H), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
+    if (RISCV::GPRRegClass.contains(DstReg) &&
+        RISCV::FPR32RegClass.contains(SrcReg)) {
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_W), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
+  } else {
+    if (RISCV::FPR64RegClass.contains(DstReg) &&
+        RISCV::GPRRegClass.contains(SrcReg)) {
+      assert(STI.getXLen() == 64 && "Unexpected GPR size");
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_D_X), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
 
-  if (RISCV::FPR32RegClass.contains(DstReg) &&
-      RISCV::GPRRegClass.contains(SrcReg)) {
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_W_X), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
-
-  if (RISCV::GPRRegClass.contains(DstReg) &&
-      RISCV::FPR32RegClass.contains(SrcReg)) {
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_W), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
-
-  if (RISCV::FPR64RegClass.contains(DstReg) &&
-      RISCV::GPRRegClass.contains(SrcReg)) {
-    assert(STI.getXLen() == 64 && "Unexpected GPR size");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_D_X), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
-  }
-
-  if (RISCV::GPRRegClass.contains(DstReg) &&
-      RISCV::FPR64RegClass.contains(SrcReg)) {
-    assert(STI.getXLen() == 64 && "Unexpected GPR size");
-    BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_D), DstReg)
-        .addReg(SrcReg, KillFlag);
-    return;
+    if (RISCV::GPRRegClass.contains(DstReg) &&
+        RISCV::FPR64RegClass.contains(SrcReg)) {
+      assert(STI.getXLen() == 64 && "Unexpected GPR size");
+      BuildMI(MBB, MBBI, DL, get(RISCV::FMV_X_D), DstReg)
+          .addReg(SrcReg, KillFlag);
+      return;
+    }
   }
 
   // VR->VR copies.
@@ -4046,8 +4033,7 @@ bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
     return false;
 
   // Otherwise, try to save X5 into t1-t6 (MachineOutlinerRegSave).
-  if (STI.getCLOpts().outliner_regsave && !C.getMF()->isOutlined() &&
-      findRegisterToSaveX5To(C, RegInfo))
+  if (!C.getMF()->isOutlined() && findRegisterToSaveX5To(C, RegInfo))
     return false;
 
   return true;
@@ -4055,7 +4041,6 @@ bool RISCVInstrInfo::analyzeCandidate(outliner::Candidate &C) const {
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 RISCVInstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
 
@@ -4115,7 +4100,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
   if (MOCI != MachineOutlinerTailCall && CFICount > 0)
     return std::nullopt;
 
-  if (STI.getCLOpts().outliner_regsave && MOCI == MachineOutlinerDefault) {
+  if (MOCI == MachineOutlinerDefault) {
     // Set per-candidate overhead based on X5 availability
     for (auto &C : RepeatedSequenceLocs) {
 
@@ -4143,10 +4128,9 @@ RISCVInstrInfo::getOutliningCandidateInfo(
       RepeatedSequenceLocs, SequenceSize, FrameOverhead, MOCI);
 }
 
-outliner::InstrType
-RISCVInstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                     MachineBasicBlock::iterator &MBBI,
-                                     unsigned Flags) const {
+outliner::InstrType RISCVInstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MBBI, unsigned Flags) const {
   MachineInstr &MI = *MBBI;
   MachineBasicBlock *MBB = MI.getParent();
   const TargetRegisterInfo *TRI =

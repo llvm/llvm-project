@@ -160,6 +160,10 @@ bool LogicalOperation::operator==(const LogicalOperation &that) const {
   return logicalOperator == that.logicalOperator && Base::operator==(that);
 }
 
+bool ComplexComponent::operator==(const ComplexComponent &that) const {
+  return isImaginaryPart == that.isImaginaryPart && Base::operator==(that);
+}
+
 template <typename A>
 bool Relational<A>::operator==(const Relational &that) const {
   return opr == that.opr && Base::operator==(that);
