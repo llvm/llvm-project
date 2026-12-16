@@ -1057,6 +1057,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Add a missing immediate-escalation diagnostic note.
 
+- Keyword compatibility warnings such as `-Wc++-keyword` and `-Wc++20-compat`
+  no longer fire on assembly and Objective-C files. (#GH252081) (#GH142775)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
