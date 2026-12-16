@@ -19946,6 +19946,28 @@ bool BoUpSLP::isTreeNotExtendable() const {
   return Res;
 }
 
+namespace {
+struct SpillScaleCacheKey {
+  const BasicBlock *UserBB;
+  // Distinguish incoming edges of a PHI. Null for non-PHI users.
+  const BasicBlock *PHIIncomingBB;
+  const BasicBlock *OperandBB;
+};
+
+struct SpillScaleCacheKeyInfo {
+  static unsigned getHashValue(const SpillScaleCacheKey &K) {
+    return static_cast<unsigned>(
+        hash_combine(K.UserBB, K.PHIIncomingBB, K.OperandBB));
+  }
+
+  static bool isEqual(const SpillScaleCacheKey &LHS,
+                      const SpillScaleCacheKey &RHS) {
+    return LHS.UserBB == RHS.UserBB && LHS.PHIIncomingBB == RHS.PHIIncomingBB &&
+           LHS.OperandBB == RHS.OperandBB;
+  }
+};
+} // namespace
+
 InstructionCost BoUpSLP::getSpillCost() {
   // Walk the vectorizable tree from the root towards its leaves, tracking
   // which vectorized operand values would be live across each tree edge
@@ -20236,14 +20258,9 @@ InstructionCost BoUpSLP::getSpillCost() {
   // Memoize the relationship between blocks, i.e. the spill scale if every
   // path between the blocks crosses a non-vectorized call, 0 if there is (at
   // least one) call-free path. This allows to skip the analysis of the same
-  // block paths multiple times. The key is (user block, PHI incoming block
-  // or nullptr for a non-PHI user, operand block). The incoming block is part
-  // of the key, so that different incoming edges of a PHI do not share a
-  // result.
-  SmallDenseMap<
-      std::tuple<const BasicBlock *, const BasicBlock *, const BasicBlock *>,
-      uint64_t>
-      ParentOpParentToPreds;
+  // block paths multiple times.
+  SmallDenseMap<SpillScaleCacheKey, uint64_t, 4, SpillScaleCacheKeyInfo>
+      SpillScaleCache;
   // Memoize whether a basic block contains a non-terminator no-return call.
   // Such blocks are dead-end paths in normal control flow (execution does not
   // exit them past the no-return call), so the block is excluded from the
@@ -20308,13 +20325,11 @@ InstructionCost BoUpSLP::getSpillCost() {
   auto CheckPredecessors = [&](BasicBlock *Root,
                                BasicBlock *IncomingBBToPhiUser,
                                BasicBlock *OpParent) {
-    std::tuple<const BasicBlock *, const BasicBlock *, const BasicBlock *> Key(
-        Root, IncomingBBToPhiUser, OpParent);
-    if (auto It = ParentOpParentToPreds.find(Key);
-        It != ParentOpParentToPreds.end())
+    const SpillScaleCacheKey Key{Root, IncomingBBToPhiUser, OpParent};
+    if (auto It = SpillScaleCache.find(Key); It != SpillScaleCache.end())
       return It->second;
     uint64_t Res = 0;
-    scope_exit Cleanup([&]() { ParentOpParentToPreds.try_emplace(Key, Res); });
+    scope_exit Cleanup([&]() { SpillScaleCache.try_emplace(Key, Res); });
     if (const auto *L = GetLoopInvariantSpillRegion(Root, OpParent)) {
       Res = getLoopNestScale(L);
       return Res;
@@ -20397,8 +20412,8 @@ InstructionCost BoUpSLP::getSpillCost() {
       //     user of the earlier query
       //     call    <- not checked
       // So the result can be used only now, after the whole BB was scanned.
-      if (auto It = ParentOpParentToPreds.find({BB, nullptr, OpParent});
-          It != ParentOpParentToPreds.end()) {
+      if (auto It = SpillScaleCache.find({BB, nullptr, OpParent});
+          It != SpillScaleCache.end()) {
         // There is a call-free path from OpParent to BB.
         if (It->second == 0)
           return Res;
