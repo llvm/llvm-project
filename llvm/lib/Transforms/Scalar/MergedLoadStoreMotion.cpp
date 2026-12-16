@@ -262,12 +262,15 @@ void MergedLoadStoreMotion::sinkStoresAndGEPs(BasicBlock *BB, StoreInst *S0,
   S0->applyMergedLocation(S0->getDebugLoc(), S1->getDebugLoc());
   S0->mergeDIAssignID(S1);
 
-  // Insert bitcast for conflicting typed stores (or just use original value if
-  // same type).
+  // Cast conflicting typed stores to a type that neither drops provenance nor
+  // spreads poison.
+  Type *Ty = getLosslessMergedType(S1->getValueOperand()->getType(),
+                                   S0->getValueOperand()->getType(),
+                                   S0->getDataLayout());
   IRBuilder<> Builder(S0);
-  auto Cast = Builder.CreateBitOrPointerCast(S0->getValueOperand(),
-                                             S1->getValueOperand()->getType());
-  S0->setOperand(0, Cast);
+  S0->setOperand(0, Builder.CreateBitOrPointerCast(S0->getValueOperand(), Ty));
+  Builder.SetInsertPoint(S1);
+  S1->setOperand(0, Builder.CreateBitOrPointerCast(S1->getValueOperand(), Ty));
 
   // Create the new store to be inserted at the join point.
   StoreInst *SNew = cast<StoreInst>(S0->clone());
