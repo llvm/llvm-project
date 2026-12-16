@@ -76,7 +76,6 @@ define spir_kernel void @load_through_call_result(ptr %out) {
 }
 
 declare noalias ptr @get_readonly() memory(read) nosync nounwind willreturn
-declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
 
 !0 = !{}
 ;.
