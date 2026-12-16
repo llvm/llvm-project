@@ -7565,6 +7565,29 @@ def int_x86_avx10_vunpackb_512 : ClangBuiltin<"__builtin_ia32_vunpackb512">,
 }
 
 //===----------------------------------------------------------------------===//
+// AVX10 VPMLDSABFLYDQ
+let TargetPrefix = "x86" in {
+def int_x86_avx10_vpmldsabflydq_128 :
+        ClangBuiltin<"__builtin_ia32_mldsabflydq128">,
+        DefaultAttrsIntrinsic<[llvm_v4i32_ty],
+                              [llvm_v4i32_ty, llvm_v4i32_ty, llvm_v4i32_ty,
+                               llvm_i32_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<3>>]>;
+def int_x86_avx10_vpmldsabflydq_256 :
+        ClangBuiltin<"__builtin_ia32_mldsabflydq256">,
+        DefaultAttrsIntrinsic<[llvm_v8i32_ty],
+                              [llvm_v8i32_ty, llvm_v8i32_ty, llvm_v8i32_ty,
+                               llvm_i32_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<3>>]>;
+def int_x86_avx10_vpmldsabflydq_512 :
+        ClangBuiltin<"__builtin_ia32_mldsabflydq512">,
+        DefaultAttrsIntrinsic<[llvm_v16i32_ty],
+                              [llvm_v16i32_ty, llvm_v16i32_ty, llvm_v16i32_ty,
+                               llvm_i32_ty],
+                              [IntrNoMem, ImmArg<ArgIndex<3>>]>;
+}
+
+//===----------------------------------------------------------------------===//
 let TargetPrefix = "x86" in {
 def int_x86_avx10_vaddbf16512 : ClangBuiltin<"__builtin_ia32_vaddbf16512">,
         DefaultAttrsIntrinsic<[llvm_v32bf16_ty], [llvm_v32bf16_ty, llvm_v32bf16_ty],

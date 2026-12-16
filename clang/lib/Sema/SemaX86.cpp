@@ -1055,6 +1055,9 @@ bool SemaX86::CheckBuiltinFunctionCall(const TargetInfo &TI, unsigned BuiltinID,
   case X86::BI__builtin_ia32_pternlogq256_mask:
   case X86::BI__builtin_ia32_pternlogq256_maskz:
   case X86::BI__builtin_ia32_vsm3rnds2:
+  case X86::BI__builtin_ia32_mldsabflydq128:
+  case X86::BI__builtin_ia32_mldsabflydq256:
+  case X86::BI__builtin_ia32_mldsabflydq512:
     i = 3;
     l = 0;
     u = 255;
