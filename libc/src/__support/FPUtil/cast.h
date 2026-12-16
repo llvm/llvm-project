@@ -28,6 +28,33 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace fputil {
 
+#if !defined(LIBC_MATH_HAS_NO_EXCEPT) &&                                       \
+    !defined(LIBC_FPUTIL_HAS_DUMMY_FENV_IMPL)
+namespace internal {
+
+// Handle double-to-float conversion on [2^-127, 2^-126) for after-rounding
+// tininess on before-rounding hardware. Kept non-inlined with volatile barriers
+// so compilers do not if-convert the branch and speculatively execute
+// static_cast<float>(x) (which would raise FE_UNDERFLOW when 24-bit rounding
+// reaches 2^-126).
+LIBC_COLD LIBC_NOINLINE LIBC_INLINE float
+cast_double_to_float_after_rounding_boundary(double x) {
+  volatile double vx = x;
+  double x_scaled = vx * 0x1.0p+26;
+  float res_scaled = static_cast<float>(x_scaled);
+  // 0x1.0p-100f in float encoding (biased exponent 127 - 100 = 27).
+  constexpr uint32_t SCALED_MIN_NORMAL_F = 0x0d80'0000U;
+  if (FPBits<float>(res_scaled).abs().uintval() >= SCALED_MIN_NORMAL_F) {
+    volatile float out = res_scaled * 0x1.0p-26f;
+    return out;
+  }
+  volatile float out = static_cast<float>(vx);
+  return out;
+}
+
+} // namespace internal
+#endif // !LIBC_MATH_HAS_NO_EXCEPT && !LIBC_FPUTIL_HAS_DUMMY_FENV_IMPL
+
 // TODO: Add optimization for known good targets with fast
 // float to float16 conversion:
 // https://github.com/llvm/llvm-project/issues/133517
@@ -80,6 +107,8 @@ cast(InType x) {
     DyadicFloat<cpp::bit_ceil(MAX_FRACTION_LEN)> xd(x);
     return xd.template as<OutType, /*ShouldSignalExceptions=*/true,
                           UnderflowAfterRounding>();
+#if !defined(LIBC_MATH_HAS_NO_EXCEPT) &&                                       \
+    !defined(LIBC_FPUTIL_HAS_DUMMY_FENV_IMPL)
   } else if constexpr (cpp::is_same_v<OutType, float> &&
                        cpp::is_same_v<InType, double> &&
                        (UnderflowAfterRounding !=
@@ -87,10 +116,8 @@ cast(InType x) {
     if (cpp::is_constant_evaluated())
       return static_cast<float>(x);
 
-    // Float min_normal = 2^-126 in double encoding (0x3810'0000'0000'0000) and
-    // 2^-127 in double encoding (0x3800'0000'0000'0000).
+    // Float min_normal = 2^-126 in double encoding (0x3810'0000'0000'0000).
     constexpr uint64_t FLOAT_MIN_NORMAL_D = 0x3810'0000'0000'0000ULL;
-    constexpr uint64_t FLOAT_HALF_MIN_NORMAL_D = 0x3800'0000'0000'0000ULL;
     uint64_t x_abs = FPBits<double>(x).abs().uintval();
 
     if constexpr (!UnderflowAfterRounding &&
@@ -104,17 +131,15 @@ cast(InType x) {
     } else {
       // UnderflowAfterRounding && !TARGET_CPU_UNDERFLOW_AFTER_ROUNDING:
       // On [2^-127, 2^-126), check if 24-bit unbounded rounding reaches 2^-126.
+      // 2^-127 in double encoding (0x3800'0000'0000'0000).
+      constexpr uint64_t FLOAT_HALF_MIN_NORMAL_D = 0x3800'0000'0000'0000ULL;
       if (LIBC_UNLIKELY(x_abs >= FLOAT_HALF_MIN_NORMAL_D &&
                         x_abs < FLOAT_MIN_NORMAL_D)) {
-        double x_scaled = x * 0x1.0p+26;
-        float res_scaled = static_cast<float>(x_scaled);
-        // 0x1.0p-100f in float encoding (biased exponent 127 - 100 = 27).
-        constexpr uint32_t SCALED_MIN_NORMAL_F = 0x0d80'0000U;
-        if (FPBits<float>(res_scaled).abs().uintval() >= SCALED_MIN_NORMAL_F)
-          return res_scaled * 0x1.0p-26f;
+        return internal::cast_double_to_float_after_rounding_boundary(x);
       }
       return static_cast<float>(x);
     }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT && !LIBC_FPUTIL_HAS_DUMMY_FENV_IMPL
   } else {
     return static_cast<OutType>(x);
   }

@@ -298,7 +298,7 @@ LIBC_INLINE_VAR constexpr double SMALL_SCALE_DOWN<double> = 0x1.0p-55;
 // UnderflowAfterRounding.
 template <typename T, bool SetErrno = true,
           bool UnderflowAfterRounding = UNDERFLOW_AFTER_ROUNDING>
-LIBC_INLINE T round_small_add(T x, Sign s) {
+LIBC_INLINE T round_small_add(T x, [[maybe_unused]] Sign s) {
   static_assert(cpp::is_same_v<T, float> || cpp::is_same_v<T, double>,
                 "Must be float or double.");
   using Bits = FPBits<T>;
@@ -309,9 +309,27 @@ LIBC_INLINE T round_small_add(T x, Sign s) {
   if (LIBC_UNLIKELY(x == T(0)))
     return x + x;
 
-  T res;
   Bits xbits(x);
   StorageType x_abs = xbits.abs().uintval();
+
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+  // Under round-to-nearest-even, |x * 2^-(FRACTION_LEN + 3)| < ulp(x) / 4, so
+  // the rounded result is always x:
+  bool underflow;
+  if constexpr (UnderflowAfterRounding)
+    underflow = x_abs < MIN_NORMAL_U;
+  else
+    underflow = (x_abs < MIN_NORMAL_U) || (x_abs == MIN_NORMAL_U && s.is_neg());
+  if (LIBC_UNLIKELY(underflow)) {
+    if constexpr (SetErrno)
+      set_errno_if_required(ERANGE);
+    raise_underflow_except_if_required<T>();
+  } else {
+    raise_except_if_required(FE_INEXACT);
+  }
+  return x;
+#else
+  T res;
 
   if constexpr (internal::HAS_FMA<T> && (!UnderflowAfterRounding ||
                                          TARGET_CPU_UNDERFLOW_AFTER_ROUNDING)) {
@@ -377,6 +395,7 @@ LIBC_INLINE T round_small_add(T x, Sign s) {
   }
 
   return res;
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 }
 
 // Round x + |x| * eps for |x| <= 1 (e.g. expm1 near 0):
