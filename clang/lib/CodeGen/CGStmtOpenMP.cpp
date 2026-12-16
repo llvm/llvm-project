@@ -4179,17 +4179,34 @@ static const Expr *getEmptyLoopLastprivateInit(const OMPLoopDirective &S) {
   if (S.counters().size() != 1 ||
       isOpenMPDistributeDirective(S.getDirectiveKind()))
     return nullptr;
-  // There is one init per counter, so this is the init of the only counter.
-  assert(S.inits().size() == 1 && "Expected one init per loop counter");
   const Decl *CounterVD =
       cast<DeclRefExpr>(S.counters().front())->getDecl()->getCanonicalDecl();
   for (const auto *C : S.getClausesOfKind<OMPLastprivateClause>()) {
     for (const Expr *Ref : C->varlist()) {
-      if (cast<DeclRefExpr>(Ref)->getDecl()->getCanonicalDecl() == CounterVD)
+      if (cast<DeclRefExpr>(Ref)->getDecl()->getCanonicalDecl() == CounterVD) {
+        assert(!S.inits().empty() && S.inits().front() &&
+               "missing Sema-built counter init");
         return S.inits().front();
+      }
     }
   }
   return nullptr;
+}
+
+/// Emit the lastprivate inits only on the master thread
+/// when the loop has zero iterations.
+static void emitLastprivateInitForZeroIterations(CodeGenFunction &CGF,
+                                                 const OMPLoopDirective &S,
+                                                 const Expr *EmptyLoopInit) {
+  if (!EmptyLoopInit)
+    return;
+  CGF.CGM.getOpenMPRuntime().emitMasterRegion(
+      CGF,
+      [EmptyLoopInit](CodeGenFunction &CGF, PrePostActionTy &Action) {
+        Action.Enter(CGF);
+        CGF.EmitIgnoredExpr(EmptyLoopInit);
+      },
+      S.getBeginLoc());
 }
 
 bool CodeGenFunction::EmitOMPWorksharingLoop(
@@ -4213,8 +4230,7 @@ bool CodeGenFunction::EmitOMPWorksharingLoop(
     if (ConstantFoldsToSimpleInteger(S.getPreCond(), CondConstant)) {
       if (!CondConstant) {
         // No iterations: store the lastprivate counter init.
-        if (EmptyLoopInit)
-          EmitIgnoredExpr(EmptyLoopInit);
+        emitLastprivateInitForZeroIterations(*this, S, EmptyLoopInit);
         return false;
       }
     } else {
@@ -4228,7 +4244,7 @@ bool CodeGenFunction::EmitOMPWorksharingLoop(
                   getProfileCount(&S));
       if (EmptyLoopInit) {
         EmitBlock(FalseBlock);
-        EmitIgnoredExpr(EmptyLoopInit);
+        emitLastprivateInitForZeroIterations(*this, S, EmptyLoopInit);
         EmitBranch(ContBlock);
       }
       EmitBlock(ThenBlock);
@@ -5419,8 +5435,7 @@ void CodeGenFunction::EmitOMPParallelForDirective(
       OMPLoopScope LoopScope(CGF, S);
       return CGF.EmitScalarExpr(S.getNumIterations());
     };
-    bool IsInscan =
-        llvm::any_of(S.getClausesOfKind<OMPReductionClause>(),
+    bool IsInscan = llvm::any_of(S.getClausesOfKind<OMPReductionClause>(),
                      [](const OMPReductionClause *C) {
                        return C->getModifier() == OMPC_REDUCTION_inscan;
                      });
@@ -5454,8 +5469,7 @@ void CodeGenFunction::EmitOMPParallelForSimdDirective(
       OMPLoopScope LoopScope(CGF, S);
       return CGF.EmitScalarExpr(S.getNumIterations());
     };
-    bool IsInscan =
-        llvm::any_of(S.getClausesOfKind<OMPReductionClause>(),
+    bool IsInscan = llvm::any_of(S.getClausesOfKind<OMPReductionClause>(),
                      [](const OMPReductionClause *C) {
                        return C->getModifier() == OMPC_REDUCTION_inscan;
                      });
@@ -8492,8 +8506,8 @@ void CodeGenFunction::EmitOMPUseDeviceAddrClause(
     // correct mapping, since the pointer to the data was passed to the runtime.
     if (isa<DeclRefExpr>(Ref->IgnoreParenImpCasts()) ||
         MatchingVD->getType()->isArrayType()) {
-      QualType PtrTy =
-          getContext().getPointerType(OrigVD->getType().getNonReferenceType());
+      QualType PtrTy = getContext().getPointerType(
+          OrigVD->getType().getNonReferenceType());
       PrivAddr =
           EmitLoadOfPointer(PrivAddr.withElementType(ConvertTypeForMem(PtrTy)),
                             PtrTy->castAs<PointerType>());

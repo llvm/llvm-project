@@ -5,14 +5,17 @@
 
 // expected-no-diagnostics
 
-// Runtime trip count: the empty path stores the init to the original i only.
+// Runtime trip count: the empty path stores the init to the original i only,
+// from the master thread.
 // lastprivate j is not a loop iteration variable and is not assigned.
 // CHECK-LABEL: define {{.*}}void @runtime_empty.omp_outlined(
 // CHECK:         [[I:%.+]] = load ptr, ptr %i.addr
 // CHECK:         br i1 {{.+}}, label %omp.precond.then, label %omp.precond.empty
 // CHECK:       omp.precond.empty:
-// CHECK-NEXT:    store i32 0, ptr [[I]]
-// CHECK-NEXT:    br label %omp.precond.end
+// CHECK:         call i32 @__kmpc_master
+// CHECK:         store i32 0, ptr [[I]]
+// CHECK:         call void @__kmpc_end_master
+// CHECK:         br label %omp.precond.end
 // CHECK:       omp.precond.then:
 // CHECK:         call void @__kmpc_for_static_init
 // CHECK:         br i1 {{.+}}, label %.omp.lastprivate.then, label %.omp.lastprivate.done
@@ -28,8 +31,10 @@ extern "C" void runtime_empty(int n) {
 // Constant empty loop: no loop is emitted, only the init store.
 // CHECK-LABEL: define {{.*}}void @constant_empty.omp_outlined(
 // CHECK:         [[I:%.+]] = load ptr, ptr %i.addr
-// CHECK-NEXT:    store i32 0, ptr [[I]]
-// CHECK-NEXT:    ret void
+// CHECK:         call i32 @__kmpc_master
+// CHECK:         store i32 0, ptr [[I]]
+// CHECK:         call void @__kmpc_end_master
+// CHECK:         ret void
 extern "C" void constant_empty() {
   int i = -1;
 #pragma omp parallel for lastprivate(i)
