@@ -54,3 +54,23 @@ func.func @only_normalization_axis(%input: tensor<16xf32>,
   %out = shard.shard %result to %split annotate_for_users : tensor<16xf32>
   return %out : tensor<16xf32>
 }
+
+shard.grid @line(shape = 2)
+
+// Matching uneven row splits can feed Softmax directly.
+// CHECK-LABEL: func.func @uneven_rows(
+// CHECK-SAME: %[[INPUT:[^ ]+]]: tensor<?x16xf32>, %[[INIT:[^ ]+]]: tensor<?x16xf32>
+// CHECK-NEXT: %[[RESULT:.*]] = linalg.softmax dimension(1) ins(%[[INPUT]] : tensor<?x16xf32>) outs(%[[INIT]] : tensor<?x16xf32>)
+// CHECK-NEXT: return %[[RESULT]] : tensor<?x16xf32>
+func.func @uneven_rows(%input: tensor<8x16xf32>,
+                       %init: tensor<8x16xf32>) -> tensor<8x16xf32> {
+  %rows = shard.sharding @line split_axes = [[0]]
+      sharded_dims_offsets = [0, 3, 8] : !shard.sharding
+  %sharded_input = shard.shard %input to %rows annotate_for_users : tensor<8x16xf32>
+  %sharded_init = shard.shard %init to %rows annotate_for_users : tensor<8x16xf32>
+  %result = linalg.softmax dimension(1) ins(%sharded_input : tensor<8x16xf32>)
+      outs(%sharded_init : tensor<8x16xf32>) -> tensor<8x16xf32>
+  %sharded_result = shard.shard %result to %rows : tensor<8x16xf32>
+  %out = shard.shard %sharded_result to %rows annotate_for_users : tensor<8x16xf32>
+  return %out : tensor<8x16xf32>
+}

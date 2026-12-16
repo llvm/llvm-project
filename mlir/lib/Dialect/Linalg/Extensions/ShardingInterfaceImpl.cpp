@@ -368,6 +368,47 @@ struct SoftmaxShardingInterface
     return option;
   }
 
+  FailureOr<std::vector<Sharding>>
+  getShardingAnnotations(Operation *op,
+                         const shard::ShardingOption &option) const {
+    auto annotations = shard::detail::defaultGetShardingAnnotations(op, option);
+    if (failed(annotations) || op->getNumResults() == 0)
+      return annotations;
+
+    // When the existing annotations agree with the inferred grid and splits,
+    // reuse the complete layout, including uneven split offsets.
+    auto result = shard::getSharding(op->getResult(0));
+    if (failed(result) || !result->second)
+      return annotations;
+    const Sharding &layout = result->second;
+    if (!layout.equalSplitAxes(annotations->back()))
+      return annotations;
+    if (!llvm::all_of(op->getOpOperands(), [&](OpOperand &operand) {
+          auto input = shard::getSharding(operand);
+          return succeeded(input) && input->second == layout;
+        }))
+      return annotations;
+
+    llvm::fill(*annotations, layout);
+    return annotations;
+  }
+
+  LogicalResult
+  addShardingAnnotations(Operation *op, OpBuilder &builder,
+                         const shard::ShardingOption &option) const {
+    auto annotations = getShardingAnnotations(op, option);
+    if (failed(annotations))
+      return failure();
+
+    for (OpResult result : op->getResults())
+      shard::maybeInsertTargetShardingAnnotation(annotations->back(), result,
+                                                 builder);
+    for (OpOperand &operand : op->getOpOperands())
+      shard::maybeInsertSourceShardingAnnotation(
+          (*annotations)[operand.getOperandNumber()], operand, builder);
+    return success();
+  }
+
   LogicalResult partition(Operation *op, ArrayRef<Value> partitionedOperands,
                           ArrayRef<Sharding> operandShardings,
                           ArrayRef<Sharding> resultShardings,
