@@ -1,3 +1,10 @@
+// RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
+// RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
+// RUN:   -mvscale-min=2 -mvscale-max=2 \
+// RUN:   -O1 -emit-llvm -o - %s | FileCheck %s
+
+// REQUIRES: riscv-registered-target
+
 // Verify CodeGen coercion for shorter riscv_rvv_vector_bits typedefs.
 //
 // A shorter typedef keeps the LMUL of the sizeless type it was written
@@ -8,13 +15,6 @@
 //   - bits(128) -> <4 x i32> -> <vscale x 2 x i32> (m1, all 4 lanes used)
 //   - bits(64)  -> <2 x i32> -> <vscale x 2 x i32> (m1, upper 2 lanes garbage)
 //   - bits(32)  -> <1 x i32> -> <vscale x 2 x i32> (m1, upper 3 lanes garbage)
-
-// RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
-// RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
-// RUN:   -mvscale-min=2 -mvscale-max=2 \
-// RUN:   -O1 -emit-llvm -o - %s | FileCheck %s
-
-// REQUIRES: riscv-registered-target
 
 #include <riscv_vector.h>
 

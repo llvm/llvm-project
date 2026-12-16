@@ -8890,13 +8890,6 @@ static void HandleRISCVRVVVectorBitsTypeAttr(QualType &CurType,
     return;
   }
 
-  unsigned VecSize = static_cast<unsigned>(RVVVectorSizeInBits.getZExtValue());
-
-  ASTContext::BuiltinVectorTypeInfo Info =
-      S.Context.getBuiltinVectorTypeInfo(CurType->castAs<BuiltinType>());
-  unsigned MinElts = Info.EC.getKnownMinValue();
-  bool IsMask = Info.ElementType == S.Context.BoolTy;
-
   auto VScale = S.Context.getTargetInfo().getVScaleRange(
       S.getLangOpts(), TargetInfo::ArmStreamingKind::NotStreaming);
   if (!VScale || !VScale->first) {
@@ -8905,6 +8898,13 @@ static void HandleRISCVRVVVectorBitsTypeAttr(QualType &CurType,
     Attr.setInvalid();
     return;
   }
+
+  unsigned VecSize = static_cast<unsigned>(RVVVectorSizeInBits.getZExtValue());
+
+  ASTContext::BuiltinVectorTypeInfo Info =
+      S.Context.getBuiltinVectorTypeInfo(CurType->castAs<BuiltinType>());
+  unsigned MinElts = Info.EC.getKnownMinValue();
+  bool IsMask = Info.ElementType == S.Context.BoolTy;
 
   VectorKind VecKind;
   unsigned ExpectedSize = VScale->first * MinElts;

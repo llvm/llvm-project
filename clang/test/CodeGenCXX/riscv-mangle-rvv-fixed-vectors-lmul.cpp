@@ -1,10 +1,3 @@
-// Verify that the LMUL suffix, or the mask ratio, in the mangled name of a
-// riscv_rvv_vector_bits typedef comes from the type the typedef was written
-// against, not from VLEN. Two typedefs holding the same number of lanes of the
-// same element type but derived from different LMULs or ratios must mangle
-// differently, and - because the suffix no longer depends on VLEN - the same
-// source mangles identically at zvl128b and zvl256b.
-
 // RUN: %clang_cc1 -triple riscv64-none-linux-gnu %s -emit-llvm -o - \
 // RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
 // RUN:   -target-feature +zvl128b \
@@ -15,6 +8,13 @@
 // RUN:   | FileCheck %s
 
 // REQUIRES: riscv-registered-target
+
+// Verify that the LMUL suffix, or the mask ratio, in the mangled name of a
+// riscv_rvv_vector_bits typedef comes from the type the typedef was written
+// against, not from VLEN. Two typedefs holding the same number of lanes of the
+// same element type but derived from different LMULs or ratios must mangle
+// differently, and - because the suffix no longer depends on VLEN - the same
+// source mangles identically at zvl128b and zvl256b.
 
 #include <riscv_vector.h>
 

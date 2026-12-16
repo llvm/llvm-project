@@ -1,27 +1,16 @@
-// Tests for riscv_rvv_vector_bits when no fixed VLEN is supplied (i.e. no
-// -mrvv-vector-bits=). The bound for riscv_rvv_vector_bits(N) on
-// a data type then comes from the ISA's Zvl*b extension, scaled by LMUL.
-//
-// Bound: N <= zvl * LMUL (bits)
-//
-// vintXm1_t  -> bound = zvl
-// vintXm2_t  -> bound = zvl * 2
-// vintXmf2_t -> bound = zvl / 2
-// vbool<R>_t -> bound = zvl / R lanes
-
-// zvl128b: ISA minimum VLEN = 128.
 // RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
 // RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
 // RUN:   -target-feature +zvl128b \
 // RUN:   -ffreestanding -fsyntax-only -verify \
 // RUN:   %s
-
-// zvl256b: ISA minimum VLEN = 256.
 // RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
 // RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
 // RUN:   -target-feature +zvl256b \
 // RUN:   -ffreestanding -fsyntax-only -verify \
 // RUN:   -DZVL256 %s
+
+// Without -mrvv-vector-bits=, riscv_rvv_vector_bits(N) is bounded by the
+// Zvl*b VLEN: N <= zvl * LMUL bits for data, zvl / R lanes for vbool<R>_t.
 
 typedef __rvv_int32m1_t  vint32m1_t;
 typedef __rvv_int32m2_t  vint32m2_t;

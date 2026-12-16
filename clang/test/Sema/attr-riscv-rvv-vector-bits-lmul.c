@@ -1,7 +1,3 @@
-// Verify that a riscv_rvv_vector_bits typedef keeps the LMUL of the sizeless
-// RVV type it was written against. Two typedefs can hold the same number of lanes of the same element type while
-// coming from different LMULs, and they must stay distinct types.
-
 // RUN: %clang_cc1 -triple riscv64-none-linux-gnu \
 // RUN:   -target-feature +f -target-feature +d -target-feature +zve64d \
 // RUN:   -ffreestanding -fsyntax-only -verify=expected -mvscale-min=2 \
@@ -14,6 +10,8 @@
 // RUN:   -flax-vector-conversions=none %s
 
 // REQUIRES: riscv-registered-target
+
+// Two typedefs with the same lanes but different LMULs are distinct types.
 
 #include <riscv_vector.h>
 
