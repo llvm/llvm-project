@@ -21,6 +21,7 @@
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/IR/IntrinsicsR600.h"
+#include "llvm/Support/KnownBits.h"
 
 using namespace llvm;
 
@@ -1565,15 +1566,50 @@ SDValue R600TargetLowering::PerformDAGCombine(SDNode *N,
   SDLoc DL(N);
 
   switch (N->getOpcode()) {
-  // (f32 fp_round (f64 uint_to_fp a)) -> (f32 uint_to_fp a)
+  // (fp_round (f64 uint_to_fp a)) -> (uint_to_fp a) when a converts to f64
+  // exactly. R600 has no f64 conversions, so a wider a is first rounded to 53
+  // significant bits with integer operations to keep both roundings.
   case ISD::FP_ROUND: {
-      SDValue Arg = N->getOperand(0);
-      if (Arg.getOpcode() == ISD::UINT_TO_FP && Arg.getValueType() == MVT::f64) {
-        return DAG.getNode(ISD::UINT_TO_FP, DL, N->getValueType(0),
-                           Arg.getOperand(0));
-      }
+    SDValue Arg = N->getOperand(0);
+    if (Arg.getOpcode() != ISD::UINT_TO_FP || Arg.getValueType() != MVT::f64)
       break;
-    }
+    EVT VT = N->getValueType(0);
+    SDValue Src = Arg.getOperand(0);
+    if (DAG.computeKnownBits(Src).countMaxActiveBits() <= 53)
+      return DAG.getNode(ISD::UINT_TO_FP, DL, VT, Src);
+    if (VT != MVT::f32 || Src.getValueType() != MVT::i64)
+      break;
+
+    // K = umin(ctlz(Src), 11) leaves at most 11 bits below the f64 mantissa
+    // of Norm = Src << K. Round Norm >> 11 to nearest even; the result is at
+    // most 2^53, so it converts to f32 with a single rounding, and the
+    // product with 2^(11 - K) is exact.
+    SDValue K = DAG.getNode(ISD::UMIN, DL, MVT::i32,
+                            DAG.getZExtOrTrunc(
+                                DAG.getNode(ISD::CTLZ, DL, MVT::i64, Src), DL,
+                                MVT::i32),
+                            DAG.getConstant(11, DL, MVT::i32));
+    SDValue Norm = DAG.getNode(ISD::SHL, DL, MVT::i64, Src, K);
+    SDValue Hi = DAG.getNode(ISD::SRL, DL, MVT::i64, Norm,
+                             DAG.getConstant(11, DL, MVT::i32));
+    SDValue Lo = DAG.getNode(ISD::AND, DL, MVT::i64, Norm,
+                             DAG.getConstant(0x7ff, DL, MVT::i64));
+    SDValue Odd = DAG.getNode(ISD::AND, DL, MVT::i64, Hi,
+                              DAG.getConstant(1, DL, MVT::i64));
+    SDValue Up = DAG.getNode(ISD::ADD, DL, MVT::i64, Lo,
+                             DAG.getConstant(0x3ff, DL, MVT::i64));
+    Up = DAG.getNode(ISD::ADD, DL, MVT::i64, Up, Odd);
+    Up = DAG.getNode(ISD::SRL, DL, MVT::i64, Up,
+                     DAG.getConstant(11, DL, MVT::i32));
+    SDValue Mant = DAG.getNode(ISD::ADD, DL, MVT::i64, Hi, Up);
+    SDValue Cvt = DAG.getNode(ISD::UINT_TO_FP, DL, MVT::f32, Mant);
+    SDValue Exp = DAG.getNode(ISD::SUB, DL, MVT::i32,
+                              DAG.getConstant(127 + 11, DL, MVT::i32), K);
+    Exp = DAG.getNode(ISD::SHL, DL, MVT::i32, Exp,
+                      DAG.getConstant(23, DL, MVT::i32));
+    return DAG.getNode(ISD::FMUL, DL, MVT::f32, Cvt,
+                       DAG.getBitcast(MVT::f32, Exp));
+  }
 
   // (i32 fp_to_sint (fneg (select_cc f32, f32, 1.0, 0.0 cc))) ->
   // (i32 select_cc f32, f32, -1, 0 cc)
