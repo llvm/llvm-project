@@ -814,8 +814,17 @@ bool CodeGenPrepare::eliminateMostlyEmptyBlocks(Function &F, bool &ResetLI) {
   // Note that this intentionally skips the entry block.
   for (auto &Block : llvm::drop_begin(F)) {
     // Delete phi nodes that could block deleting other empty blocks.
-    if (Opts.cgp_delete_phis)
+    if (Opts.cgp_delete_phis) {
+      for (PHINode &P : llvm::make_early_inc_range(Block.phis())) {
+        if (Value *V = P.hasConstantValue()) {
+          P.replaceAllUsesWith(V);
+          P.eraseFromParent();
+          ++NumPHIsElim;
+          MadeChange = true;
+        }
+      }
       MadeChange |= DeleteDeadPHIs(&Block, TLInfo, nullptr, &KnownNonDeadPHIs);
+    }
   }
 
   for (auto &Block : llvm::drop_begin(F)) {

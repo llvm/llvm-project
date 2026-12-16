@@ -27,17 +27,13 @@ define ptr @test1() {
 ; CHECK-NEXT:      i32 47, label [[BBA_BB89_CRIT_EDGE]]
 ; CHECK-NEXT:      i32 58, label [[BBA_BB89_CRIT_EDGE]]
 ; CHECK-NEXT:    ]
-; CHECK:       bbA.bb89_crit_edge:
-; CHECK-NEXT:    br label [[BB89:%.*]]
 ; CHECK:       bbB:
-; CHECK-NEXT:    switch i8 0, label [[BBB_BB89_CRIT_EDGE:%.*]] [
-; CHECK-NEXT:      i8 47, label [[BBB_BB89_CRIT_EDGE]]
-; CHECK-NEXT:      i8 58, label [[BBB_BB89_CRIT_EDGE]]
+; CHECK-NEXT:    switch i8 0, label [[BBA_BB89_CRIT_EDGE]] [
+; CHECK-NEXT:      i8 47, label [[BBA_BB89_CRIT_EDGE]]
+; CHECK-NEXT:      i8 58, label [[BBA_BB89_CRIT_EDGE]]
 ; CHECK-NEXT:    ]
-; CHECK:       bbB.bb89_crit_edge:
-; CHECK-NEXT:    br label [[BB89]]
 ; CHECK:       bb89:
-; CHECK-NEXT:    [[TMP75PHI:%.*]] = phi ptr [ [[SCEVGEP_LCSSA]], [[BBA_BB89_CRIT_EDGE]] ], [ [[SCEVGEP_LCSSA]], [[BBB_BB89_CRIT_EDGE]] ]
+; CHECK-NEXT:    [[TMP75PHI:%.*]] = phi ptr [ [[SCEVGEP_LCSSA]], [[BBA]] ], [ [[SCEVGEP_LCSSA]], [[BBA]] ], [ [[SCEVGEP_LCSSA]], [[BBA]] ], [ [[SCEVGEP_LCSSA]], [[BBB]] ], [ [[SCEVGEP_LCSSA]], [[BBB]] ], [ [[SCEVGEP_LCSSA]], [[BBB]] ]
 ; CHECK-NEXT:    br label [[EXIT:%.*]]
 ; CHECK:       exit:
 ; CHECK-NEXT:    ret ptr [[TMP75PHI]]
@@ -97,13 +93,11 @@ define ptr @test2() {
 ; CHECK-NEXT:      i8 47, label [[BBB_EXIT_CRIT_EDGE]]
 ; CHECK-NEXT:      i8 58, label [[BBB_EXIT_CRIT_EDGE]]
 ; CHECK-NEXT:    ]
-; CHECK:       bbB.exit_crit_edge:
-; CHECK-NEXT:    br label [[EXIT:%.*]]
 ; CHECK:       bb89:
 ; CHECK-NEXT:    [[TMP75PHI:%.*]] = phi ptr [ [[SCEVGEP_LCSSA]], [[BBA]] ], [ [[SCEVGEP_LCSSA]], [[BBA]] ], [ [[SCEVGEP_LCSSA]], [[BBA]] ]
-; CHECK-NEXT:    br label [[EXIT]]
+; CHECK-NEXT:    br label [[BBB_EXIT_CRIT_EDGE]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[RESULT:%.*]] = phi ptr [ [[TMP75PHI]], [[BB89]] ], [ [[SCEVGEP_LCSSA]], [[BBB_EXIT_CRIT_EDGE]] ]
+; CHECK-NEXT:    [[RESULT:%.*]] = phi ptr [ [[TMP75PHI]], [[BB89]] ], [ [[SCEVGEP_LCSSA]], [[BBB]] ], [ [[SCEVGEP_LCSSA]], [[BBB]] ], [ [[SCEVGEP_LCSSA]], [[BBB]] ]
 ; CHECK-NEXT:    ret ptr [[RESULT]]
 ;
 entry:
