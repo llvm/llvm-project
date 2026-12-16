@@ -769,14 +769,14 @@ FunctionSummary *findCalleeFunctionSummary(ValueInfo VI, StringRef ModuleId) {
 // Whether the parameter accesses of the callee GV can be used by the callers:
 // it has to be a definition that is not replaced with another one at link or
 // load time.
-//
-// By default, this is intentionally not GlobalValue::hasExactDefinition(),
-// which also rejects ODR, available_externally and nobuiltin definitions. To
-// use the more conservative hasExactDefinition(), set
-// -stack-safety-use-exact-definition.
 bool isEligibleCallee(const GlobalValue *GV) {
   if (getAnalysisOptions(GV->getContext()).stack_safety_use_exact_definition)
     return GV->hasExactDefinition();
+  // Intentionally allow non-interposable ODR / available_externally
+  // definitions (same predicate as inlining). Unlike general IPO, StackSafety
+  // only elides sanitizer/tagging checks, so derefinement from a differently
+  // optimized copy cannot miscompile valid code, while rejecting ODR callees
+  // significantly reduces coverage on C++ code.
   return !GV->isDeclaration() && !GV->isInterposable();
 }
 
