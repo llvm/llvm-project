@@ -3072,6 +3072,14 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
     /// f(arg).  Long double not supported yet.
     const APFloat &APF = Op->getValueAPF();
 
+    // The host functions read a denormal argument as is. Don't fold if the
+    // input denormal mode may flush it (including the dynamic mode assumed
+    // without a function); target intrinsics below define their own flushing
+    // behavior.
+    if (APF.isDenormal() && !Intrinsic::isTargetIntrinsic(IntrinsicID) &&
+        getDenormMode(Op->getType(), Call, CtxF).Input != DenormalMode::IEEE)
+      return nullptr;
+
     switch (IntrinsicID) {
       default: break;
       case Intrinsic::log:
