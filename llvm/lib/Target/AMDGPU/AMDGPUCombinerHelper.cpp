@@ -594,7 +594,7 @@ bool AMDGPUCombinerHelper::matchBFEConstantOffset(MachineOperand &Offset,
 
   LLT OffsetTy = MRI.getType(OffsetReg);
   uint64_t NewOffset = Cst->Value.getZExtValue() & 31;
-  MatchInfo = [=, this, &Offset](MachineIRBuilder &B) {
+  MatchInfo = [this, &Offset, OffsetTy, NewOffset](MachineIRBuilder &B) {
     MachineInstr &MI = *Offset.getParent();
     B.setInstrAndDebugLoc(MI);
     auto NewCst = B.buildConstant(OffsetTy, NewOffset);
