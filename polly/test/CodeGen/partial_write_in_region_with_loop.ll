@@ -27,7 +27,7 @@
 ; CHECK-NEXT:  br i1 %polly.Stmt_bb3__TO__bb11_MayWrite2.cond, label %polly.stmt.bb5.Stmt_bb3__TO__bb11_MayWrite2.partial, label %polly.stmt.bb5.cont
 
 ; CHECK:polly.stmt.bb5.Stmt_bb3__TO__bb11_MayWrite2.partial: ; preds = %polly.stmt.bb5
-; CHECK-NEXT:  %polly.access.B3 = getelementptr float, ptr %B, i64 42
+; CHECK-NEXT:  %polly.access.B3 = getelementptr i8, ptr %B, i64 168
 ; CHECK-NEXT:  store float %p_tmp8, ptr %polly.access.B3
 ; CHECK-NEXT:  br label %polly.stmt.bb5.cont
 

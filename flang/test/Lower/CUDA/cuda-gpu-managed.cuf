@@ -46,7 +46,7 @@ subroutine test_explicit_pinned()
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_explicit_pinned()
-! CHECK: %[[BOX:.*]] = cuf.alloc !fir.box<!fir.heap<!fir.array<?xf32>>> uniq_name("_QFtest_explicit_pinnedEp") {{.*}}bindc_name("p") data_attr(pinned)
+! CHECK: %[[BOX:.*]] = fir.alloca !fir.box<!fir.heap<!fir.array<?xf32>>> <{bindc_name = "p", uniq_name = "_QFtest_explicit_pinnedEp"}>
 ! CHECK: fir.embox {{.*}} allocator_idx(1)
 ! CHECK: %[[BOX_DECL:.*]]:2 = hlfir.declare %[[BOX]] uniq_name("_QFtest_explicit_pinnedEp") fortran_attrs<allocatable> data_attr(#cuf.cuda<pinned>)
 
@@ -117,11 +117,164 @@ end subroutine
 ! CHECK: cuf.alloc !fir.box<!fir.ptr<i32>> {{.*}}bindc_name("p") data_attr(device)
 ! CHECK: cuf.alloc !fir.box<!fir.ptr<i32>> {{.*}}bindc_name("q") data_attr(device)
 ! CHECK: cuf.alloc !fir.box<!fir.heap<f32>> {{.*}}bindc_name("x") data_attr(device)
-! CHECK: cuf.alloc !fir.box<!fir.heap<f32>> {{.*}}bindc_name("y") data_attr(pinned)
+! CHECK: fir.alloca !fir.box<!fir.heap<f32>> <{bindc_name = "y", uniq_name = "_QFtest_scalar_explicit_attrsEy"}>
 ! CHECK: cuf.allocate {{.*}} data_attr(device)
 ! CHECK: cuf.allocate {{.*}} data_attr(pinned)
 ! CHECK: cuf.allocate {{.*}} data_attr(device) pointer
 ! CHECK: cuf.allocate {{.*}} data_attr(device) pointer
+
+! -----------------------------------------------------------------------------
+! Test 5d: An implicitly managed pointer can be associated with host memory, so
+! an assignment through it is done by host code.
+! -----------------------------------------------------------------------------
+subroutine test_fill_array_pointer()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  p => t
+  p = -1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_array_pointer()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %c-1{{.*}} to %{{.*}} : i32, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_copy_host_to_pointer()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer :: u(4)
+  u = 1
+  p => t
+  p = u
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_host_to_pointer()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %{{.*}} to %{{.*}} : !fir.ref<!fir.array<4xi32>>, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_copy_pointer_to_host()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer :: u(4)
+  t = 1
+  p => t
+  u = p
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_pointer_to_host()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %{{.*}} to %{{.*}} : !fir.box<!fir.ptr<!fir.array<?xi32>>>, !fir.ref<!fir.array<4xi32>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_copy_pointer_to_pointer()
+  integer, target :: t(4), v(4)
+  integer, pointer :: p(:), q(:)
+  v = 1
+  p => t
+  q => v
+  p = q
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_pointer_to_pointer()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %{{.*}} to %{{.*}} : !fir.box<!fir.ptr<!fir.array<?xi32>>>, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_fill_scalar_pointer()
+  integer, target :: t
+  integer, pointer :: s
+  s => t
+  s = -1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_scalar_pointer()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %c-1{{.*}} to %{{.*}} : i32, !fir.ptr<i32>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_fill_pointer_component()
+  type :: holder
+    integer, pointer :: p(:)
+  end type
+  type(holder) :: x
+  integer, target :: t(4)
+  x%p => t
+  x%p = -1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_pointer_component()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %c-1{{.*}} to %{{.*}} : i32, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_fill_through_associate()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  p => t
+  associate (y => p)
+    y = -1
+  end associate
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_through_associate()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %c-1{{.*}} to %{{.*}} : i32, !fir.box<!fir.array<?xi32>>
+! CHECK-NOT: cuf.data_transfer
+
+! -----------------------------------------------------------------------------
+! Test 5e: A transfer between device data and an implicitly managed pointer
+! copies to or from the host.
+! -----------------------------------------------------------------------------
+subroutine test_copy_device_to_pointer()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer, device :: d(4)
+  p => t
+  p = d
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_device_to_pointer()
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) {{.*}}: !fir.ref<!fir.array<4xi32>>, !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>
+
+subroutine test_copy_pointer_to_device()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer, device :: d(4)
+  t = 1
+  p => t
+  d = p
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_pointer_to_device()
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) {{.*}}: !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>, !fir.ref<!fir.array<4xi32>>
+
+subroutine test_assign_device_expr_to_pointer()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer, device :: d(4)
+  p => t
+  p = d + 1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_assign_device_expr_to_pointer()
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) : !fir.ref<!fir.array<4xi32>>, !fir.heap<!fir.array<4xi32>>
+! CHECK: %[[EXPR:.*]] = hlfir.elemental
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %[[EXPR]] to %{{.*}} : !hlfir.expr<4xi32>, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+! -----------------------------------------------------------------------------
+! Test 5f: An explicitly managed pointer still gets a data transfer
+! -----------------------------------------------------------------------------
+subroutine test_fill_explicit_managed_pointer()
+  integer, pointer, managed :: m(:)
+  allocate(m(4))
+  m = -1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_explicit_managed_pointer()
+! CHECK: cuf.data_transfer %c-1{{.*}} to %{{.*}} transfer_kind(host_device) {{.*}}: i32, !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>
 
 ! -----------------------------------------------------------------------------
 ! Test 6: Multiple allocatables - mix of implicit and explicit
@@ -140,7 +293,7 @@ end subroutine
 ! CHECK: cuf.alloc {{.*}} uniq_name("_QFtest_mixed_allocatablesEa") {{.*}}bindc_name("a") data_attr(managed)
 ! CHECK: cuf.alloc {{.*}} uniq_name("_QFtest_mixed_allocatablesEd") {{.*}}bindc_name("d") data_attr(device)
 ! CHECK: cuf.alloc {{.*}} uniq_name("_QFtest_mixed_allocatablesEm") {{.*}}bindc_name("m") data_attr(managed)
-! CHECK: cuf.alloc {{.*}} uniq_name("_QFtest_mixed_allocatablesEp") {{.*}}bindc_name("p") data_attr(pinned)
+! CHECK: fir.alloca !fir.box<!fir.heap<!fir.array<?xf32>>> <{bindc_name = "p", uniq_name = "_QFtest_mixed_allocatablesEp"}>
 
 ! -----------------------------------------------------------------------------
 ! Test 7: Multi-dimensional allocatable array
@@ -179,7 +332,7 @@ subroutine test_dummy_allocatable(arr)
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_dummy_allocatable(
-! CHECK-SAME: %{{.*}}: !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>> {cuf.data_attr = #cuf.cuda<managed>, fir.bindc_name = "arr"})
+! CHECK-SAME: %{{.*}}: !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>> {cuf.data_attr = #cuf.cuda<managed>, fir.bindc_name = "arr", fir.fortran_attrs = #fir.var_attrs<intent_inout>})
 ! CHECK: hlfir.declare {{.*}} {{.*}}fortran_attrs<allocatable, intent_inout> data_attr(#cuf.cuda<managed>)
 
 ! -----------------------------------------------------------------------------

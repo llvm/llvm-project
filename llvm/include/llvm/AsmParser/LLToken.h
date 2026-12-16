@@ -155,10 +155,12 @@ enum Kind {
   kw_msp430_intrcc,
   kw_avr_intrcc,
   kw_avr_signalcc,
+  kw_avr_builtincc,
   kw_ptx_kernel,
   kw_ptx_device,
   kw_spir_kernel,
   kw_spir_func,
+  kw_pisa_kernel,
   kw_x86_64_sysvcc,
   kw_win64cc,
   kw_anyregcc,
@@ -186,6 +188,7 @@ enum Kind {
   kw_amdgpu_gfx_whole_wave,
   kw_tailcc,
   kw_m68k_rtdcc,
+  kw_wasm_emscripten_invokecc,
   kw_graalcc,
   kw_riscv_vector_cc,
   kw_riscv_vls_cc,
@@ -400,6 +403,8 @@ enum Kind {
   kw_summaries,
   kw_flags,
   kw_blockcount,
+  kw_cfiFunctionDefs,
+  kw_cfiFunctionDecls,
   kw_linkage,
   kw_visibility,
   kw_notEligibleToImport,
@@ -423,6 +428,7 @@ enum Kind {
   kw_mayThrow,
   kw_hasUnknownCall,
   kw_mustBeUnreachable,
+  kw_hasEscapingBlockAddress,
   kw_calls,
   kw_callee,
   kw_params,
@@ -431,6 +437,7 @@ enum Kind {
   kw_unknown,
   kw_critical,
   kw_relbf,
+  kw_indirect,
   kw_variable,
   kw_vTableFuncs,
   kw_virtFunc,
@@ -466,6 +473,7 @@ enum Kind {
   kw_indir,
   kw_singleImpl,
   kw_branchFunnel,
+  kw_speculative,
   kw_singleImplName,
   kw_resByArg,
   kw_byArg,
@@ -484,6 +492,7 @@ enum Kind {
   kw_versions,
   kw_memProf,
   kw_notcold,
+  kw_ambiguous,
 
   // GV's with __attribute__((no_sanitize("address"))), or things in
   // -fsanitize-ignorelist when built with ASan.
@@ -508,6 +517,7 @@ enum Kind {
   ComdatVar,           // $foo
   LocalVar,            // %foo %"foo"
   MetadataVar,         // !foo
+  FLMDType,            // !!foo
   StringConstant,      // "foo"
   DwarfTag,            // DW_TAG_foo
   DwarfAttEncoding,    // DW_ATE_foo

@@ -25,6 +25,7 @@
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/WinEHFuncInfo.h"
 #include "llvm/IR/DiagnosticInfo.h"
+#include "llvm/IR/GlobalIFunc.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Transforms/CFGuard.h"
@@ -65,6 +66,14 @@ static bool shouldDisableRetRegFromCSR(CallingConv::ID CC) {
 /// the parameters.
 static bool shouldDisableArgRegFromCSR(CallingConv::ID CC) {
   return CC == CallingConv::X86_RegCall;
+}
+
+static void disableRegFromRegMask(uint32_t *RegMask, MCPhysReg Reg,
+                                  const TargetRegisterInfo *TRI) {
+  for (MCPhysReg SuperReg : TRI->superregs_inclusive(Reg))
+    if (TRI->superregs(SuperReg).empty())
+      for (MCPhysReg SubReg : TRI->subregs_inclusive(SuperReg))
+        RegMask[SubReg / 32] &= ~(1u << (SubReg % 32));
 }
 
 static std::pair<MVT, unsigned>
@@ -569,7 +578,7 @@ X86TargetLowering::getIRStackGuard(IRBuilderBase &IRB,
     if (Subtarget.isTargetFuchsia())
       return SegmentOffset(IRB, 0x10, AddressSpace);
 
-    Module *M = IRB.GetInsertBlock()->getParent()->getParent();
+    Module *M = IRB.getModule();
     // Specially, some users may customize the base reg and offset.
     int Offset = M->getStackProtectorGuardOffset();
     // If we don't set -stack-protector-guard-offset value:
@@ -617,14 +626,12 @@ void X86TargetLowering::insertSSPDeclarations(
       SecurityCookieVar != RTLIB::Unsupported) {
     // MSVC CRT provides functionalities for stack protection.
     // MSVC CRT has a global variable holding security cookie.
-    M.getOrInsertGlobal(getLibcallImplName(SecurityCookieVar),
-                        PointerType::getUnqual(M.getContext()));
+    const RTLIB::RuntimeLibcallsInfo &RTLCI = Libcalls.getRuntimeLibcallsInfo();
+    RTLCI.getOrInsertImplGlobal(M, SecurityCookieVar);
 
     // MSVC CRT has a function to validate security cookie.
     FunctionCallee SecurityCheckCookie =
-        M.getOrInsertFunction(getLibcallImplName(SecurityCheckCookieLibcall),
-                              Type::getVoidTy(M.getContext()),
-                              PointerType::getUnqual(M.getContext()));
+        RTLCI.getOrInsertLibcallDecl(M, SecurityCheckCookieLibcall);
 
     if (Function *F = dyn_cast<Function>(SecurityCheckCookie.getCallee())) {
       F->setCallingConv(CallingConv::X86_FastCall);
@@ -1166,10 +1173,8 @@ SDValue X86TargetLowering::LowerCallResult(
 
     // In some calling conventions we need to remove the used registers
     // from the register mask.
-    if (RegMask) {
-      for (MCPhysReg SubReg : TRI->subregs_inclusive(VA.getLocReg()))
-        RegMask[SubReg / 32] &= ~(1u << (SubReg % 32));
-    }
+    if (RegMask)
+      disableRegFromRegMask(RegMask, VA.getLocReg(), TRI);
 
     // Report an error if there was an attempt to return FP values via XMM
     // registers.
@@ -1509,7 +1514,6 @@ public:
                         CallingConv::ID CallConv, CCState &CCInfo)
       : FuncInfo(FuncInfo), DL(Loc), DAG(DAG), Subtarget(Subtarget),
         TheMachineFunction(DAG.getMachineFunction()),
-        TheFunction(TheMachineFunction.getFunction()),
         FrameInfo(TheMachineFunction.getFrameInfo()),
         FrameLowering(*Subtarget.getFrameLowering()),
         TargLowering(DAG.getTargetLoweringInfo()), CallConv(CallConv),
@@ -1531,7 +1535,6 @@ private:
   SelectionDAG &DAG;
   const X86Subtarget &Subtarget;
   MachineFunction &TheMachineFunction;
-  const Function &TheFunction;
   MachineFrameInfo &FrameInfo;
   const TargetFrameLowering &FrameLowering;
   const TargetLowering &TargLowering;
@@ -1645,6 +1648,7 @@ void VarArgsLoweringHelper::createVarArgAreaAndStoreRegisters(
       MemOps.push_back(DAG.getMemIntrinsicNode(X86ISD::VASTART_SAVE_XMM_REGS,
                                                DL, DAG.getVTList(MVT::Other),
                                                SaveXMMOps, MVT::i8, StoreMMO));
+      FuncInfo->setHasVAStartSaveXMMRegs(true);
     }
 
     if (!MemOps.empty())
@@ -2108,7 +2112,7 @@ X86TargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   bool HasNCSR = (CB && isa<CallInst>(CB) &&
                   CB->hasFnAttr("no_caller_saved_registers"));
   bool IsIndirectCall = (CB && isa<CallInst>(CB) && CB->isIndirectCall());
-  bool IsCFICall = IsIndirectCall && CLI.CFIType;
+  bool IsCFICall = CB && CB->isIndirectCall() && CLI.CFIType;
   const Module *M = MF.getFunction().getParent();
 
   // If the indirect call target has the nocf_check attribute, the call needs
@@ -2183,7 +2187,8 @@ X86TargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
     // own caller's stack.
     NumBytes = 0;
   else if (ShouldGuaranteeTCO && canGuaranteeTCO(CallConv))
-    NumBytes = GetAlignedArgumentStackSize(NumBytes, DAG);
+    // The callee pops this amount, so compute it as LowerFormalArguments does.
+    NumBytes = GetAlignedArgumentStackSize(CCInfo.getStackSize(), DAG);
 
   // A sibcall is ABI-compatible and does not need to adjust the stack pointer.
   int FPDiff = 0;
@@ -2450,8 +2455,9 @@ X86TargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
 
       // Note: The actual moving to ECX is done further down.
       GlobalAddressSDNode *G = dyn_cast<GlobalAddressSDNode>(Callee);
-      if (G && !G->getGlobal()->hasLocalLinkage() &&
-          G->getGlobal()->hasDefaultVisibility())
+      if (G && ((!G->getGlobal()->hasLocalLinkage() &&
+                 G->getGlobal()->hasDefaultVisibility()) ||
+                isa<GlobalIFunc>(G->getGlobal())))
         Callee = LowerGlobalAddress(Callee, DAG);
       else if (isa<ExternalSymbolSDNode>(Callee))
         Callee = LowerExternalSymbol(Callee, DAG);
@@ -2606,6 +2612,18 @@ X86TargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
         GA->getGlobal(), dl, GA->getValueType(0), 0, X86II::MO_NO_FLAG);
   }
 
+  if (Is64Bit && !Subtarget.isTarget64BitILP32() &&
+      Callee.getValueType() == MVT::i32) {
+    // On 64-bit targets, extend 32-bit MS __ptr32 callees before the call.
+    // Use sign-extension for __sptr and zero-extension for __uptr.
+    assert(CB && "CallBase expected for 32-bit callee");
+    ISD::NodeType ExtOpc = ISD::SIGN_EXTEND;
+    unsigned AS = CB->getCalledOperand()->getType()->getPointerAddressSpace();
+    if (AS == X86AS::PTR32_UPTR)
+      ExtOpc = ISD::ZERO_EXTEND;
+    Callee = DAG.getNode(ExtOpc, dl, MVT::i64, Callee);
+  }
+
   SmallVector<SDValue, 8> Ops;
 
   if (!IsSibcall && isTailCall && !IsMustTail) {
@@ -2682,12 +2700,11 @@ X86TargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
     unsigned RegMaskSize = MachineOperand::getRegMaskSize(TRI->getNumRegs());
     memcpy(RegMask, Mask, sizeof(RegMask[0]) * RegMaskSize);
 
-    // Make sure all sub registers of the argument registers are reset
+    // Make sure all sub and super registers of the argument registers are reset
     // in the RegMask.
     if (ShouldDisableArgRegs) {
       for (auto const &RegPair : RegsToPass)
-        for (MCPhysReg SubReg : TRI->subregs_inclusive(RegPair.first))
-          RegMask[SubReg / 32] &= ~(1u << (SubReg % 32));
+        disableRegFromRegMask(RegMask, RegPair.first, TRI);
     }
 
     // Create the RegMask Operand according to our updated mask.
@@ -2932,35 +2949,28 @@ bool MatchingStackOffset(SDValue Arg, unsigned Offset, ISD::ArgFlagsTy Flags,
   return Bytes == MFI.getObjectSize(FI);
 }
 
-static bool
-mayBeSRetTailCallCompatible(const TargetLowering::CallLoweringInfo &CLI,
-                            Register CallerSRetReg) {
-  const auto &Outs = CLI.Outs;
-  const auto &OutVals = CLI.OutVals;
-
-  // We know the caller has a sret pointer argument (CallerSRetReg). Locate the
-  // operand index within the callee that may have a sret pointer too.
-  unsigned Pos = 0;
-  for (unsigned E = Outs.size(); Pos != E; ++Pos)
-    if (Outs[Pos].Flags.isSRet())
-      break;
-  // Bail out if the callee has not any sret argument.
-  if (Pos == Outs.size())
+/// Return true if the call forwards the caller's own sret pointer to the callee
+/// as its sret argument. We prove this in IR, since SelectionDAG is built per
+/// basic block and the caller's sret pointer is only visible as a function
+/// argument in the entry block.
+static bool isCallerSRetForwarded(const CallBase *CB, const Function &CallerF) {
+  if (!CB)
     return false;
 
-  // At this point, either the caller is forwarding its sret argument to the
-  // callee, or the callee is being passed a different sret pointer. We now look
-  // for a CopyToReg, where the callee sret argument is written into a new vreg
-  // (which should later be %rax/%eax, if this is returned).
-  SDValue SRetArgVal = OutVals[Pos];
-  for (SDNode *User : SRetArgVal->users()) {
-    if (User->getOpcode() != ISD::CopyToReg)
-      continue;
-    Register Reg = cast<RegisterSDNode>(User->getOperand(1))->getReg();
-    if (Reg == CallerSRetReg && User->getOperand(2) == SRetArgVal)
-      return true;
-  }
+  // The verifier allows at most one sret parameter. A caller with a sret return
+  // register but no sret Argument has an implicit sret from a demoted return,
+  // which cannot be forwarded from IR.
+  const Argument *CallerSRet =
+      llvm::find_if(CallerF.args(),
+                    [](const Argument &Arg) { return Arg.hasStructRetAttr(); });
+  if (CallerSRet == CallerF.arg_end())
+    return false;
 
+  // Check that the callee receives it as its sret argument.
+  for (const Use &U : CB->args())
+    if (U.get() == CallerSRet &&
+        CB->paramHasAttr(CB->getArgOperandNo(&U), Attribute::StructRet))
+      return true;
   return false;
 }
 
@@ -3021,8 +3031,9 @@ bool X86TargetLowering::isEligibleForSiblingCallOpt(
     if (isa<ExternalSymbolSDNode>(Callee))
       return false;
     if (GlobalAddressSDNode *G = dyn_cast<GlobalAddressSDNode>(Callee)) {
-      if (!G->getGlobal()->hasLocalLinkage() &&
-          G->getGlobal()->hasDefaultVisibility())
+      if ((!G->getGlobal()->hasLocalLinkage() &&
+           G->getGlobal()->hasDefaultVisibility()) ||
+          isa<GlobalIFunc>(G->getGlobal()))
         return false;
     }
   }
@@ -3039,11 +3050,11 @@ bool X86TargetLowering::isEligibleForSiblingCallOpt(
   // Avoid sibcall optimization if we are an sret return function and the callee
   // is incompatible, unless such premises are proven wrong. See comment in
   // LowerReturn about why hasStructRetAttr is insufficient.
-  if (Register SRetReg = FuncInfo->getSRetReturnReg()) {
+  if (FuncInfo->getSRetReturnReg()) {
     // For a compatible tail call the callee must return our sret pointer. So it
     // needs to be (a) an sret function itself and (b) we pass our sret as its
-    // sret. Condition #b is harder to determine.
-    if (!mayBeSRetTailCallCompatible(CLI, SRetReg))
+    // sret.
+    if (!isCallerSRetForwarded(CLI.CB, CallerF))
       return false;
   } else if (hasCalleePopSRet(Outs, ArgLocs, Subtarget))
     // The callee pops an sret, so we cannot tail-call, as our caller doesn't

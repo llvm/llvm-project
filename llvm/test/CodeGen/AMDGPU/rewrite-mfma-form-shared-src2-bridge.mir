@@ -1,0 +1,42 @@
+# REQUIRES: asserts
+# RUN: llc -mtriple=amdgpu9.50-amd-amdhsa -run-pass=machine-scheduler \
+# RUN:     -amdgpu-rewrite-mfma-form-sched-stage=true \
+# RUN:     -debug-only=machine-scheduler -o /dev/null %s 2>&1 | FileCheck %s
+
+# The MFMAs read the same src2, which cannot be recolored, so they share one AGPR
+# copy of it. The middle region sees that copy once.
+
+# CHECK: RewriteMFMAForm: probe 1/2 chains
+# CHECK: region 1: {{.*}}AGPR 0 -> 4
+# CHECK: RewriteMFMAForm: probe 2/2 chains
+--- |
+  define void @f() #0 {
+    unreachable
+  }
+  attributes #0 = { "amdgpu-flat-work-group-size"="64,64" }
+...
+---
+name: f
+tracksRegLiveness: true
+body: |
+  bb.0:
+    %p0:vreg_1024 = IMPLICIT_DEF
+    %p1:vreg_1024 = IMPLICIT_DEF
+    %p2:vreg_1024 = IMPLICIT_DEF
+    %p3:vreg_1024 = IMPLICIT_DEF
+    %p4:vreg_1024 = IMPLICIT_DEF
+    %p5:vreg_1024 = IMPLICIT_DEF
+    %p6:vreg_1024 = IMPLICIT_DEF
+    %p7:vreg_1024 = IMPLICIT_DEF
+    %s:vgpr_32 = IMPLICIT_DEF
+    %t:vreg_128_align2 = IMPLICIT_DEF
+    %c:vreg_128_align2 = COPY %t
+    %u:vgpr_32 = V_MUL_F32_e32 0, %c.sub1, implicit $mode, implicit $exec
+    SCHED_BARRIER 0
+    %f:vgpr_32 = V_MOV_B32_e32 1, implicit $exec
+    SCHED_BARRIER 0
+    %a:vreg_128_align2 = V_MFMA_F32_16X16X4F32_vgprcd_e64 %s, %s, %c, 0, 0, 0, implicit $mode, implicit $exec
+    %b:vreg_128_align2 = V_MFMA_F32_16X16X4F32_vgprcd_e64 %s, %s, %c, 0, 0, 0, implicit $mode, implicit $exec
+    KILL %p0, %p1, %p2, %p3, %p4, %p5, %p6, %p7, %u, %f, %a, %b
+    S_ENDPGM 0
+...

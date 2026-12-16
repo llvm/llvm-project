@@ -35,6 +35,7 @@ namespace llvm {
 LLVM_ABI extern llvm::cl::opt<bool> NoKernelInfoEndLTO;
 
 class AAManager;
+class CSEConfigBase;
 using ModulePassManager = PassManager<Module>;
 
 class Function;
@@ -118,8 +119,12 @@ protected: // Can only create subclasses.
   /// MC subtarget keyed by target features and target CPU.
   StringMap<std::unique_ptr<const MCSubtargetInfo>> MCSubtargetMap;
 
+  /// Bit N is set if the target can lower exceptions using model N.
+  unsigned SupportedExceptionModels = 0;
+
   unsigned RequireStructuredCFG : 1;
   unsigned O0WantsFastISel : 1;
+  unsigned EnableTiedFastRegAlloc : 1;
 
   /// Set if the target supports default outlining behaviour.
   unsigned SupportsDefaultOutlining : 1;
@@ -192,6 +197,9 @@ public:
     return nullptr;
   }
 
+  /// GlobalISel CSEConfig for the new PM. Return NULL for the standard one.
+  virtual CSEConfigBase *createCSEConfig() const { return nullptr; }
+
   /// Allocate and return a default initialized instance of the YAML
   /// representation for the MachineFunctionInfo.
   virtual yaml::MachineFunctionInfo *createDefaultFuncInfoYAML() const {
@@ -214,8 +222,8 @@ public:
   }
 
   /// This method returns a pointer to the specified type of
-  /// TargetSubtargetInfo.  In debug builds, it verifies that the object being
-  /// returned is of the correct type.
+  /// TargetSubtargetInfo.
+  /// The behavior is undefined if the subtarget is not `STC`.
   template <typename STC> const STC &getSubtarget(const Function &F) const {
     return *static_cast<const STC*>(getSubtargetImpl(F));
   }
@@ -264,16 +272,23 @@ public:
   /// assembly.
   const MCSubtargetInfo &getMCSubtargetInfo(StringRef CPU, StringRef FS);
 
-  /// Return the ExceptionHandling to use. A Default model resolves to the
-  /// triple's default; None means exceptions are disabled.
-  ExceptionHandling getExceptionModel() const {
-    return Options.ExceptionModel == ExceptionHandling::Default
-               ? TargetTriple.getDefaultExceptionHandling()
-               : Options.ExceptionModel;
-  }
-
   bool requiresStructuredCFG() const { return RequireStructuredCFG; }
   void setRequiresStructuredCFG(bool Value) { RequireStructuredCFG = Value; }
+
+  /// Return true if this target can lower exceptions using \p Model. Used to
+  /// guard scheduling of the exception-handling preparation passes.
+  bool supportsExceptionModel(ExceptionHandling Model) const {
+    assert(Model != ExceptionHandling::None && "none is trivially supported");
+    return SupportedExceptionModels & (1u << static_cast<unsigned>(Model));
+  }
+
+  /// Override whether this target can lower exceptions using \p Model. The
+  /// default is derived from the object format and architecture.
+  void setSupportsExceptionModel(ExceptionHandling Model, bool Value = true) {
+    unsigned Bit = 1u << static_cast<unsigned>(Model);
+    SupportedExceptionModels = Value ? SupportedExceptionModels | Bit
+                                     : SupportedExceptionModels & ~Bit;
+  }
 
   bool supportsDefaultOutlining() const { return SupportsDefaultOutlining; }
   void setSupportsDefaultOutlining(bool Enable) {
@@ -282,7 +297,13 @@ public:
 
   /// NOTE: There are targets that still do not support the debug entry values
   /// production.
-  bool shouldEmitDebugEntryValues() const;
+  bool shouldEmitDebugEntryValues(DebuggerKind Tuning) const;
+
+  /// Whether the fast register allocator lowers tied operands itself instead
+  /// of running TwoAddressInstructionPass. AMDGPU anchors passes on
+  /// TwoAddressInstructionPassID and cannot enable it.
+  bool enableTiedFastRegAlloc() const { return EnableTiedFastRegAlloc; }
+  void setEnableTiedFastRegAlloc(bool Value) { EnableTiedFastRegAlloc = Value; }
 
   /// Returns the code generation relocation model. The choices are static, PIC,
   /// and dynamic-no-pic, and target default.
@@ -479,10 +500,6 @@ public:
                          Mangler &Mang, bool MayAlwaysUsePrivate = false) const;
   MCSymbol *getSymbol(const GlobalValue *GV) const;
 
-  /// The integer bit size to use for SjLj based exception handling.
-  static constexpr unsigned DefaultSjLjDataSize = 32;
-  virtual unsigned getSjLjDataSize() const { return DefaultSjLjDataSize; }
-
   /// getAddressSpaceForPseudoSourceKind - Given the kind of memory
   /// (e.g. stack) the target returns the corresponding address space.
   virtual unsigned getAddressSpaceForPseudoSourceKind(unsigned Kind) const {
@@ -546,7 +563,9 @@ public:
   /// machines. If true, all vregs must be allocated before PEI. If false, then
   /// callee-save register spilling and scavenging are not needed or used. If
   /// false, implicitly defined registers will still be assumed to be physical
-  /// registers, except that variadic defs will be allocated vregs.
+  /// registers, except that variadic defs will be allocated vregs. If false,
+  /// the CodeGen pipeline runs no register allocator and omits machine passes
+  /// that require NoVRegs.
   virtual bool usesPhysRegsForValues() const { return true; }
 
   /// True if the target wants to use interprocedural register allocation by

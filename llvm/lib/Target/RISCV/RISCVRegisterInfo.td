@@ -10,6 +10,11 @@
 //  Declarations that describe the RISC-V register files
 //===----------------------------------------------------------------------===//
 
+defvar RV32I = DefaultMode;
+def RV64I : HwMode<[IsRV64, NoStdExtYCapMode]>;
+def RV32Y : HwMode<[IsRV32, HasStdExtYCapMode]>;
+def RV64Y : HwMode<[IsRV64, HasStdExtYCapMode]>;
+
 let Namespace = "RISCV" in {
 class RISCVReg<bits<5> Enc, string n, list<string> alt = []> : Register<n> {
   let HWEncoding{4-0} = Enc;
@@ -55,8 +60,9 @@ class RISCVReg128<RISCVReg64 subreg>
 // A subreg index for the address part of capability registers (this is just the
 // default XLEN-wide X<N> register).
 def sub_cap_addr : SubRegIndex<32> {
-  let SubRegRanges =
-      SubRegRangeByHwMode<[RV32, RV64], [SubRegRange<32>, SubRegRange<64>]>;
+  let SubRegRanges = SubRegRangeByHwMode<
+    [RV32I, RV64I, RV32Y, RV64Y],
+    [SubRegRange<32>, SubRegRange<64>, SubRegRange<32>, SubRegRange<64>]>;
 }
 class RISCVCapReg<RISCVRegWithSubRegs subreg, string n, list<string> alt = []>
     : RISCVRegWithSubRegs<subreg.HWEncoding{4 -0}, n, [subreg], alt> {
@@ -83,12 +89,14 @@ def sub_vrm1_7 : ComposedSubRegIndex<sub_vrm2_3, sub_vrm1_1>;
 
 // GPR sizes change with HwMode.
 def sub_gpr_even : SubRegIndex<32> {
-  let SubRegRanges = SubRegRangeByHwMode<[RV32, RV64],
-                                         [SubRegRange<32>, SubRegRange<64>]>;
+  let SubRegRanges = SubRegRangeByHwMode<
+    [RV32I, RV64I, RV32Y, RV64Y],
+    [SubRegRange<32>, SubRegRange<64>, SubRegRange<32>, SubRegRange<64>]>;
 }
 def sub_gpr_odd  : SubRegIndex<32, 32> {
-  let SubRegRanges = SubRegRangeByHwMode<[RV32, RV64],
-                                         [SubRegRange<32, 32>, SubRegRange<64, 64>]>;
+  let SubRegRanges = SubRegRangeByHwMode<
+    [RV32I, RV64I, RV32Y, RV64Y],
+    [SubRegRange<32, 32>, SubRegRange<64, 64>, SubRegRange<32, 32>, SubRegRange<64, 64>]>;
 }
 } // Namespace = "RISCV"
 
@@ -264,38 +272,39 @@ let RegAltNameIndices = [ABIRegAltName] in {
   }
 }
 
-def XLenVT : ValueTypeByHwMode<[RV32, RV64],
-                               [i32,  i64]>;
+def XLenVT : ValueTypeByHwMode<[RV32I, RV64I, RV32Y, RV64Y],
+                               [i32,   i64,   i32,   i64]>;
 defvar XLenPairVT = untyped;
 
-// Allow f64 in GPR for ZDINX on RV64.
-def XLenFVT : ValueTypeByHwMode<[RV64],
-                                [f64]>;
-def XLenPairFVT : ValueTypeByHwMode<[RV32],
-                                    [f64]>;
-def XLenPairVecI8VT : ValueTypeByHwMode<[RV32],
-                                        [v8i8]>;
-def XLenPairVecI16VT : ValueTypeByHwMode<[RV32],
-                                         [v4i16]>;
-def XLenPairVecI32VT : ValueTypeByHwMode<[RV32],
-                                         [v2i32]>;
+// Allow f64 in GPR for Zdinx on RV64 (repeat i32 for RV32 modes since
+// RegClassByHwMode requires all modes to be present in every ValueTypeByHwMode).
+def XLenFVT : ValueTypeByHwMode<[RV32I, RV64I, RV32Y, RV64Y],
+                                [i32,   f64,   i32,   f64]>;
+def XLenPairFVT : ValueTypeByHwMode<[RV32I, RV32Y],
+                                    [f64,   f64]>;
+def XLenPairVecI8VT : ValueTypeByHwMode<[RV32I, RV32Y],
+                                        [v8i8,  v8i8]>;
+def XLenPairVecI16VT : ValueTypeByHwMode<[RV32I, RV32Y],
+                                         [v4i16, v4i16]>;
+def XLenPairVecI32VT : ValueTypeByHwMode<[RV32I, RV32Y],
+                                         [v2i32, v2i32]>;
 
 // P extension
-def XLenVecI8VT : ValueTypeByHwMode<[RV32, RV64],
-                                    [v4i8, v8i8]>;
-def XLenVecI16VT : ValueTypeByHwMode<[RV32,  RV64],
-                                     [v2i16, v4i16]>;
-def XLenVecI32VT : ValueTypeByHwMode<[RV64],
-                                     [v2i32]>;
+def XLenVecI8VT : ValueTypeByHwMode<[RV32I, RV64I, RV32Y, RV64Y],
+                                    [v4i8,  v8i8,  v4i8,  v8i8]>;
+def XLenVecI16VT : ValueTypeByHwMode<[RV32I, RV64I, RV32Y, RV64Y],
+                                     [v2i16, v4i16, v2i16, v4i16]>;
+def XLenVecI32VT : ValueTypeByHwMode<[RV32I, RV64I, RV32Y, RV64Y],
+                                     [i32,   v2i32, i32,   v2i32]>;
 
-def XLenVecQAccVT : ValueTypeByHwMode<[RV32, RV64],
-                                      [v2i16, v2i32]>;
 def XLenRI : RegInfoByHwMode<
-      [RV32,              RV64],
-      [RegInfo<32,32,32>, RegInfo<64,64,64>]>;
-def YLenVT : ValueTypeByHwMode<[RV32, RV64], [c64, c128]>;
-def YLenRI : RegInfoByHwMode<[RV32, RV64], [RegInfo<64, 64, 64>,
-                                            RegInfo<128, 128, 128>]>;
+      [RV32I,             RV64I,             RV32Y,             RV64Y],
+      [RegInfo<32,32,32>, RegInfo<64,64,64>, RegInfo<32,32,32>, RegInfo<64,64,64>]>;
+def YLenVT : ValueTypeByHwMode<[RV32I, RV64I, RV32Y, RV64Y],
+                               [c64,   c128,  c64,   c128]>;
+def YLenRI : RegInfoByHwMode<
+      [RV32I,               RV64I,                  RV32Y,               RV64Y],
+      [RegInfo<64, 64, 64>, RegInfo<128, 128, 128>, RegInfo<64, 64, 64>, RegInfo<128, 128, 128>]>;
 
 class RISCVRegisterClass<list<ValueType> regTypes, int align, dag regList>
     : RegisterClass<"RISCV", regTypes, align, regList> {
@@ -327,15 +336,28 @@ def GPR : GPRRegisterClass<(add (sequence "X%u", 10, 17),
   let DiagnosticString = "register must be a GPR";
 }
 
-def YGPR : RegisterClass<"RISCV", [YLenVT], 64,
-                         (add (sequence "X%u_Y", 10, 17),
-                              (sequence "X%u_Y", 5, 7),
-                              (sequence "X%u_Y", 28, 31),
-                              (sequence "X%u_Y", 8, 9),
-                              (sequence "X%u_Y", 18, 27),
-                              (sequence "X%u_Y", 0, 4))> {
+class YGPRRegisterClass<dag regList>
+    : RISCVRegisterClass<[YLenVT], 64, regList> {
   let RegInfos = YLenRI;
-  let DecoderMethod = "DecodeSimpleRegisterClass<RISCV::X0_Y, 32, /*RVELimit=*/16>";
+  let CoerceFromRegClass = GPR;
+}
+
+def YGPR : YGPRRegisterClass<(add (sequence "X%u_Y", 10, 17),
+                                  (sequence "X%u_Y", 5, 7),
+                                  (sequence "X%u_Y", 28, 31),
+                                  (sequence "X%u_Y", 8, 9),
+                                  (sequence "X%u_Y", 18, 27),
+                                  (sequence "X%u_Y", 0, 4))> {
+  let DiagnosticString = GPR.DiagnosticString;
+}
+
+// Note: We have to use a multiclass here instead of inheriting from
+// RegClassByHwMode since tablegen does not allow subclasses.
+multiclass PtrRegClassByHwMode<RegisterClass AddrRC, RegisterClass CapRC> {
+  assert !eq(!head(AddrRC.RegTypes), XLenVT), "AddrRC must be XLenVT";
+  assert !eq(!head(CapRC.RegTypes), YLenVT), "CapRC must be YLenVT";
+  def "" : RegClassByHwMode<[RV32I,  RV64I,  RV32Y, RV64Y],
+                            [AddrRC, AddrRC, CapRC, CapRC]>;
 }
 
 def GPRX0 : GPRRegisterClass<(add X0)> {
@@ -358,6 +380,9 @@ def GPRX5 : GPRRegisterClass<(add X5)> {
 def GPRNoX0 : GPRRegisterClass<(sub GPR, X0)> {
   let DiagnosticType = "InvalidRegClassGPRNoX0";
   let DiagnosticString = "register must be a GPR excluding zero (x0)";
+}
+def YGPRNoX0 : YGPRRegisterClass<(sub YGPR, X0_Y)> {
+  let DiagnosticString = GPRNoX0.DiagnosticString;
 }
 
 def GPRNoX2 : GPRRegisterClass<(sub GPR, X2)> {
@@ -386,6 +411,18 @@ def GPRC : GPRRegisterClass<(add (sequence "X%u", 10, 15),
   let DiagnosticString = "register must be a GPR from x8 to x15";
 }
 
+def YGPRC : YGPRRegisterClass<(add (sequence "X%u_Y", 10, 15),
+                                   (sequence "X%u_Y", 8, 9))> {
+  let DecoderMethod = "DecodeSimpleRegisterClass<RISCV::X8_Y, 8>";
+  let DiagnosticString = GPRC.DiagnosticString;
+}
+
+// Note: For RVY, the encodings using x0/zero (a null capability) as the base
+// are reserved. Therefore, we use YGPRNoX0 to reject them in the assembler
+// while allowing the encodings for RVI mode.
+defm BasePtrRegClass : PtrRegClassByHwMode<GPR, YGPRNoX0>;
+defm BasePtrCRegClass : PtrRegClassByHwMode<GPRC, YGPRC>;
+
 // For indirect tail calls, we can't use callee-saved registers, as they are
 // restored to the saved value before the tail call, which would clobber a call
 // address. We shouldn't use x5 since that is a hint for to pop the return
@@ -395,11 +432,16 @@ def GPRTC : GPRRegisterClass<(add (sequence "X%u", 6, 7),
                                   (sequence "X%u", 28, 31))>;
 def GPRTCNonX7 : GPRRegisterClass<(sub GPRTC, X7)>;
 
-def SP : GPRRegisterClass<(add X2)> {
+def SP_X : GPRRegisterClass<(add X2)> {
   let DecoderMethod = "DecodeSingleRegister<RISCV::X2, 2>";
   let DiagnosticType = "InvalidRegClassSP";
   let DiagnosticString = "register must be sp (x2)";
 }
+def SP_Y : YGPRRegisterClass<(add X2_Y)> {
+  let DecoderMethod = "DecodeSingleRegister<RISCV::X2_Y, 2>";
+  let DiagnosticString = SP_X.DiagnosticString;
+}
+defm SP : PtrRegClassByHwMode<SP_X, SP_Y>;
 
 // Callee-saved Registers from s0 to s7, used by instructions in Zcmp and Xqccmp.
 def GPRS07 : GPRRegisterClass<(add (sequence "X%u", 8, 9),
@@ -427,24 +469,12 @@ def GPRNoX31 : GPRRegisterClass<(sub GPR, X31)> {
 //===----------------------------------------------------------------------===//
 
 def XLenPairRI : RegInfoByHwMode<
-      [RV32,                RV64],
-      [RegInfo<64, 64, 32>, RegInfo<128, 128, 64>]>;
-
-// Dummy zero register for use in the register pair containing X0 (as X1 is
-// not read to or written when the X0 register pair is used).
-def DUMMY_REG_PAIR_WITH_X0 : RISCVReg<0, "0">;
-
-// Must add DUMMY_REG_PAIR_WITH_X0 to a separate register class to prevent the
-// register's existence from changing codegen (due to the regPressureSetLimit
-// for the GPR register class being altered).
-def GPRAll : GPRRegisterClass<(add GPR, DUMMY_REG_PAIR_WITH_X0)>;
+      [RV32I,               RV64I,                 RV32Y,               RV64Y],
+      [RegInfo<64, 64, 32>, RegInfo<128, 128, 64>, RegInfo<64, 64, 32>, RegInfo<128, 128, 64>]>;
 
 let RegAltNameIndices = [ABIRegAltName] in {
-  def X0_Pair : RISCVRegWithSubRegs<0, X0.AsmName,
-                                    [X0, DUMMY_REG_PAIR_WITH_X0],
-                                    X0.AltNames> {
-    let SubRegIndices = [sub_gpr_even, sub_gpr_odd];
-    let CoveredBySubRegs = 1;
+  def X0_Pair : RISCVRegWithSubRegs<0, X0.AsmName, [X0], X0.AltNames> {
+    let SubRegIndices = [sub_gpr_even];
   }
   foreach I = 1-15 in {
     defvar Index = !shl(I, 1);
@@ -461,22 +491,35 @@ let RegAltNameIndices = [ABIRegAltName] in {
   }
 }
 
-let RegInfos = XLenPairRI, CopyCost = 2 in {
-def GPRPair : RISCVRegisterClass<[XLenPairVT, XLenPairFVT, XLenPairVecI8VT, XLenPairVecI16VT, XLenPairVecI32VT], 64, (add
+class GPRPairRegisterClass<dag regList>
+    : RISCVRegisterClass<[XLenPairVT, XLenPairFVT, XLenPairVecI8VT,
+                          XLenPairVecI16VT, XLenPairVecI32VT], 64, regList> {
+  let RegInfos = XLenPairRI;
+  let CopyCost = 2;
+  let CoerceFromRegClass = GPR;
+}
+
+def GPRPair : GPRPairRegisterClass<(add
     X10_X11, X12_X13, X14_X15, X16_X17,
     X6_X7,
     X28_X29, X30_X31,
     X8_X9,
     X18_X19, X20_X21, X22_X23, X24_X25, X26_X27,
     X0_Pair, X2_X3, X4_X5
-)>;
+)> {
+  let DiagnosticString = "register must be even";
+}
 
-def GPRPairNoX0 : RISCVRegisterClass<[XLenPairVT, XLenPairFVT, XLenPairVecI8VT, XLenPairVecI16VT, XLenPairVecI32VT], 64, (sub GPRPair, X0_Pair)>;
+def GPRPairNoX0 : GPRPairRegisterClass<(sub GPRPair, X0_Pair)> {
+  let DiagnosticString =
+      "register pair must start with an even GPR other than x0";
+}
 
-def GPRPairC : RISCVRegisterClass<[XLenPairVT, XLenPairFVT, XLenPairVecI8VT, XLenPairVecI16VT, XLenPairVecI32VT], 64, (add
+def GPRPairC : GPRPairRegisterClass<(add
   X10_X11, X12_X13, X14_X15, X8_X9
-)>;
-} // let RegInfos = XLenPairRI, CopyCost = 2
+)> {
+  let DiagnosticString = "register pair must start with x8, x10, x12, or x14";
+}
 
 //===----------------------------------------------------------------------===//
 // Floating Point registers
@@ -556,29 +599,6 @@ class FPRCRegisterClass<list<ValueType> regTypes, int align, string regSuffix>
 // meaning caller-save regs are listed before callee-save.
 // We start by allocating argument registers in reverse order since they are
 // compressible.
-def FPR16 : FPRRegisterClass<[f16, bf16], 16, "H"> {
-  let DiagnosticType   = "InvalidRegClassFPR16";
-  let DiagnosticString = "register must be a FPR";
-}
-
-def FPR16C : FPRCRegisterClass<[f16, bf16], 16, "H"> {
-  let DiagnosticType   = "InvalidRegClassFPR16C";
-  let DiagnosticString = "register must be a FPR from f8 to f15 (fs0-fs1, fa0-fa5)";
-}
-
-def FPR32 : FPRRegisterClass<[f32], 32, "F"> {
-  let DiagnosticType   = "InvalidRegClassFPR32";
-  let DiagnosticString = "register must be a FPR";
-}
-
-def FPR32C : FPRCRegisterClass<[f32], 32, "F"> {
-  let DiagnosticType   = "InvalidRegClassFPR32C";
-  let DiagnosticString = "register must be a FPR from f8 to f15 (fs0-fs1, fa0-fa5)";
-}
-
-
-// The order of registers represents the preferred allocation sequence,
-// meaning caller-save regs are listed before callee-save.
 def FPR64 : FPRRegisterClass<[f64], 64, "D"> {
   let DiagnosticType   = "InvalidRegClassFPR64";
   let DiagnosticString = "register must be a FPR";
@@ -589,7 +609,32 @@ def FPR64C : FPRCRegisterClass<[f64], 64, "D"> {
   let DiagnosticString = "register must be a FPR from f8 to f15 (fs0-fs1, fa0-fa5)";
 }
 
+def FPR16 : FPRRegisterClass<[f16, bf16], 16, "H"> {
+  let CoerceFromRegClass = FPR64;
+  let DiagnosticType   = "InvalidRegClassFPR16";
+  let DiagnosticString = "register must be a FPR";
+}
+
+def FPR16C : FPRCRegisterClass<[f16, bf16], 16, "H"> {
+  let CoerceFromRegClass = FPR64;
+  let DiagnosticType   = "InvalidRegClassFPR16C";
+  let DiagnosticString = "register must be a FPR from f8 to f15 (fs0-fs1, fa0-fa5)";
+}
+
+def FPR32 : FPRRegisterClass<[f32], 32, "F"> {
+  let CoerceFromRegClass = FPR64;
+  let DiagnosticType   = "InvalidRegClassFPR32";
+  let DiagnosticString = "register must be a FPR";
+}
+
+def FPR32C : FPRCRegisterClass<[f32], 32, "F"> {
+  let CoerceFromRegClass = FPR64;
+  let DiagnosticType   = "InvalidRegClassFPR32C";
+  let DiagnosticString = "register must be a FPR from f8 to f15 (fs0-fs1, fa0-fa5)";
+}
+
 def FPR128 : FPRRegisterClass<[f128], 128, "Q"> {
+  let CoerceFromRegClass = FPR64;
   let DiagnosticType   = "InvalidRegClassFPR128";
   let DiagnosticString = "register must be a FPR";
 }
@@ -800,6 +845,10 @@ foreach Index = !range(0, 32, 1) in {
   def V#Index : RISCVReg<Index, "v"#Index>, DwarfRegNum<[!add(Index, 96)]>;
 }
 
+// Give each LMUL group its own PositionOrder so that its registers are
+// contiguous in the register enum. This allows the AsmMatcher to convert
+// between them with simple arithmetic.
+let PositionOrder = 1 in
 foreach Index = !range(0, 32, 2) in {
   def V#Index#M2 : RISCVRegWithSubRegs<Index, "v"#Index,
                      [!cast<Register>("V"#Index),
@@ -809,6 +858,7 @@ foreach Index = !range(0, 32, 2) in {
   }
 }
 
+let PositionOrder = 2 in
 foreach Index = !range(0, 32, 4) in {
   def V#Index#M4 : RISCVRegWithSubRegs<Index, "v"#Index,
                      [!cast<Register>("V"#Index#"M2"),
@@ -818,6 +868,7 @@ foreach Index = !range(0, 32, 4) in {
   }
 }
 
+let PositionOrder = 3 in
 foreach Index = !range(0, 32, 8) in {
   def V#Index#M8 : RISCVRegWithSubRegs<Index, "v"#Index,
                      [!cast<Register>("V"#Index#"M4"),
@@ -908,44 +959,94 @@ def VR : VReg<!listconcat(VM1VTs, VMaskVTs),
               (add (sequence "V%u", 8, 31),
                    (sequence "V%u", 7, 0)), 1> {
   let DecoderMethod = "DecodeSimpleRegisterClass<RISCV::V0, 32>";
+  let DiagnosticType = "InvalidRegClassVR";
+  let DiagnosticString = "operand must be a vector register";
 }
 
-def VRNoV0 : VReg<!listconcat(VM1VTs, VMaskVTs), (sub VR, V0), 1>;
+def VRNoV0 : VReg<!listconcat(VM1VTs, VMaskVTs), (sub VR, V0), 1> {
+  let DiagnosticType = "InvalidRegClassVRNoV0";
+  let DiagnosticString = "operand must be a vector register excluding v0";
+}
 
 def VRM2 : VReg<VM2VTs, (add (sequence "V%uM2", 8, 31, 2),
                              (sequence "V%uM2", 6, 0, 2)), 2> {
+  let CoerceFromRegClass = VR;
   let DecoderMethod = "DecodeVectorRegisterClass<RISCV::VRM2RegClassID, 32, 2>";
+  let DiagnosticType = "InvalidRegClassVRM2";
+  let DiagnosticString = "operand must be the start of a valid M2 vector register group";
 }
 
-def VRM2NoV0 : VReg<VM2VTs, (sub VRM2, V0M2), 2>;
+def VRM2NoV0 : VReg<VM2VTs, (sub VRM2, V0M2), 2> {
+  let CoerceFromRegClass = VR;
+  let DiagnosticType = "InvalidRegClassVRM2NoV0";
+  let DiagnosticString = "operand must be the start of a valid M2 vector register group excluding v0";
+}
 
 def VRM4 : VReg<VM4VTs, (add V8M4, V12M4, V16M4, V20M4,
                              V24M4, V28M4, V4M4, V0M4), 4> {
+  let CoerceFromRegClass = VR;
   let DecoderMethod = "DecodeVectorRegisterClass<RISCV::VRM4RegClassID, 32, 4>";
+  let DiagnosticType = "InvalidRegClassVRM4";
+  let DiagnosticString = "operand must be the start of a valid M4 vector register group";
 }
 
-def VRM4NoV0 : VReg<VM4VTs, (sub VRM4, V0M4), 4>;
+def VRM4NoV0 : VReg<VM4VTs, (sub VRM4, V0M4), 4> {
+  let CoerceFromRegClass = VR;
+  let DiagnosticType = "InvalidRegClassVRM4NoV0";
+  let DiagnosticString = "operand must be the start of a valid M4 vector register group excluding v0";
+}
 
 def VRM8 : VReg<VM8VTs, (add V8M8, V16M8, V24M8, V0M8), 8> {
+  let CoerceFromRegClass = VR;
   let DecoderMethod = "DecodeVectorRegisterClass<RISCV::VRM8RegClassID, 32, 8>";
+  let DiagnosticType = "InvalidRegClassVRM8";
+  let DiagnosticString = "operand must be the start of a valid M8 vector register group";
 }
 
-def VRM8NoV0 : VReg<VM8VTs, (sub VRM8, V0M8), 8>;
+def VRM8NoV0 : VReg<VM8VTs, (sub VRM8, V0M8), 8> {
+  let CoerceFromRegClass = VR;
+  let DiagnosticType = "InvalidRegClassVRM8NoV0";
+  let DiagnosticString = "operand must be the start of a valid M8 vector register group excluding v0";
+}
 
 // Fractional LMUL register classes for inline assembly.
 // The ZZZ_ prefix is to make sure these are ordered after VR/VRNoV0 in the
 // regclass enum. Tablegen uses the name to break ties. This is important
 // because only VR/VRNoV0 have the full type lists.
-def ZZZ_VRMF8 : VReg<VMF8VTs, (add VR), 1>;
-def ZZZ_VRMF8NoV0 : VReg<VMF8VTs, (add VRNoV0), 1>;
+def ZZZ_VRMF8 : VReg<VMF8VTs, (add VR), 1> {
+  let DiagnosticType = VR.DiagnosticType;
+  let DiagnosticString = VR.DiagnosticString;
+}
 
-def ZZZ_VRMF4 : VReg<VMF4VTs, (add VR), 1>;
-def ZZZ_VRMF4NoV0 : VReg<VMF4VTs, (add VRNoV0), 1>;
+def ZZZ_VRMF8NoV0 : VReg<VMF8VTs, (add VRNoV0), 1> {
+  let DiagnosticType = VRNoV0.DiagnosticType;
+  let DiagnosticString = VRNoV0.DiagnosticString;
+}
 
-def ZZZ_VRMF2 : VReg<VMF2VTs, (add VR), 1>;
-def ZZZ_VRMF2NoV0 : VReg<VMF2VTs, (add VRNoV0), 1>;
+def ZZZ_VRMF4 : VReg<VMF4VTs, (add VR), 1> {
+  let DiagnosticType = VR.DiagnosticType;
+  let DiagnosticString = VR.DiagnosticString;
+}
 
-def VMV0 : VReg<VMaskVTs, (add V0), 1>;
+def ZZZ_VRMF4NoV0 : VReg<VMF4VTs, (add VRNoV0), 1> {
+  let DiagnosticType = VRNoV0.DiagnosticType;
+  let DiagnosticString = VRNoV0.DiagnosticString;
+}
+
+def ZZZ_VRMF2 : VReg<VMF2VTs, (add VR), 1> {
+  let DiagnosticType = VR.DiagnosticType;
+  let DiagnosticString = VR.DiagnosticString;
+}
+
+def ZZZ_VRMF2NoV0 : VReg<VMF2VTs, (add VRNoV0), 1> {
+  let DiagnosticType = VRNoV0.DiagnosticType;
+  let DiagnosticString = VRNoV0.DiagnosticString;
+}
+
+def VMV0 : VReg<VMaskVTs, (add V0), 1> {
+  let DiagnosticType = "InvalidRegClassVMV0";
+  let DiagnosticString = "register must be v0";
+}
 
 // The register class is added for inline assembly for vector mask types.
 // The ZZZ_ prefix is to make sure these are ordered after VR/VRNoV0 in the
@@ -1049,6 +1150,7 @@ let RegAltNameIndices = [ABIRegAltName] in
 // The order of registers represents the preferred allocation sequence,
 // meaning caller-save regs are listed before callee-save.
 def FPR256 : FPRRegisterClass<[v8i32, v8f32], 256, "Q2"> {
+  let CoerceFromRegClass = FPR64;
   let DiagnosticType   = "InvalidRegClassFPR256";
   let DiagnosticString = "register must be a FPR";
 }

@@ -1,4 +1,4 @@
-//===- AutomapToTargetData.cpp -------------------------------------------===//
+//===- AutomapToTargetData.cpp --------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -21,10 +21,8 @@
 
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 
-namespace flangomp {
 #define GEN_PASS_DEF_AUTOMAPTOTARGETDATAPASS
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 using namespace mlir;
 

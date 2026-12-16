@@ -33,8 +33,8 @@ public:
     return MVT::i8;
   }
 
-  MVT::SimpleValueType getCmpLibcallReturnType() const override {
-    return MVT::i8;
+  IntegerType *getCmpLibcallReturnType(LLVMContext &Ctx) const override {
+    return Type::getInt8Ty(Ctx);
   }
 
   SDValue LowerOperation(SDValue Op, SelectionDAG &DAG) const override;
@@ -62,6 +62,12 @@ public:
   MachineBasicBlock *
   EmitInstrWithCustomInserter(MachineInstr &MI,
                               MachineBasicBlock *MBB) const override;
+
+  AtomicExpansionKind
+  shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const override;
+
+  void AdjustInstrPostInstrSelection(MachineInstr &MI,
+                                     SDNode *Node) const override;
 
   ConstraintType getConstraintType(StringRef Constraint) const override;
 
@@ -147,6 +153,8 @@ private:
   MachineBasicBlock *insertAtomicArithmeticOp(MachineInstr &MI,
                                               MachineBasicBlock *BB,
                                               unsigned Opcode, int Width) const;
+  MachineBasicBlock *
+  insertAtomicCmpSwap(MachineInstr &MI, MachineBasicBlock *BB, int Width) const;
 };
 
 } // end namespace llvm

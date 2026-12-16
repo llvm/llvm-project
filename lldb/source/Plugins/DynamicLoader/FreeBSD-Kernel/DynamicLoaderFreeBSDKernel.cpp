@@ -13,6 +13,7 @@
 #include "lldb/Core/ModuleSpec.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Core/Section.h"
+#include "lldb/Host/FileSystem.h"
 #include "lldb/Host/StreamFile.h"
 #include "lldb/Interpreter/OptionValueProperties.h"
 #include "lldb/Symbol/ObjectFile.h"
@@ -110,6 +111,35 @@ static bool is_kmod(Module *module) {
   default:
     return false;
   }
+}
+
+static bool set_debug_file(const ModuleSP &module,
+                           llvm::StringRef target_path) {
+  if (!module || module->GetSymbolFileFileSpec())
+    return false;
+
+  FileSpec local_file = module->GetFileSpec();
+
+  FileSpec target_file(target_path);
+  if (!target_file.IsAbsolute())
+    return false;
+
+  std::string local_path = local_file.GetPath();
+  std::string normalized_target_path = target_file.GetPath();
+  llvm::StringRef local_sysroot(local_path);
+  if (!local_sysroot.consume_back(normalized_target_path))
+    return false;
+
+  std::string debug_path = local_sysroot.str();
+  debug_path += "/usr/lib/debug";
+  debug_path += normalized_target_path;
+  debug_path += ".debug";
+  FileSpec debug_file(debug_path);
+  if (!FileSystem::Instance().Exists(debug_file))
+    return false;
+
+  module->SetSymbolFileFileSpec(debug_file);
+  return true;
 }
 
 static bool is_reloc(Module *module) {
@@ -442,6 +472,9 @@ bool DynamicLoaderFreeBSDKernel::KModImageInfo::LoadImageUsingMemoryModule(
       }
     }
 
+    if (m_module_sp && !IsKernel())
+      set_debug_file(m_module_sp, GetPath());
+
     if (m_module_sp) {
       // If the file is not kernel or kmod, the target should be loaded once and
       // don't reload again
@@ -656,10 +689,13 @@ bool DynamicLoaderFreeBSDKernel::ReadAllKmods(
     KModImageInfo::collection_type &kmods_list) {
 
   // Get offset of next member and load address symbol
-  static ConstString kld_off_address_symbol_name("kld_off_address");
-  static ConstString kld_off_next_symbol_name("kld_off_next");
-  static ConstString kld_off_filename_symbol_name("kld_off_filename");
-  static ConstString kld_off_pathname_symbol_name("kld_off_pathname");
+  static constexpr llvm::StringLiteral kld_off_address_symbol_name(
+      "kld_off_address");
+  static constexpr llvm::StringLiteral kld_off_next_symbol_name("kld_off_next");
+  static constexpr llvm::StringLiteral kld_off_filename_symbol_name(
+      "kld_off_filename");
+  static constexpr llvm::StringLiteral kld_off_pathname_symbol_name(
+      "kld_off_pathname");
   const Symbol *kld_off_address_symbol =
       m_kernel_image_info.GetModule()->FindFirstSymbolWithNameAndType(
           kld_off_address_symbol_name, eSymbolTypeData);
@@ -815,7 +851,7 @@ void DynamicLoaderFreeBSDKernel::LoadKernelModules() {
     return;
   }
 
-  static ConstString modlist_symbol_name("linker_files");
+  static constexpr llvm::StringLiteral modlist_symbol_name("linker_files");
 
   const Symbol *symbol =
       m_kernel_image_info.GetModule()->FindFirstSymbolWithNameAndType(

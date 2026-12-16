@@ -118,8 +118,6 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   B.setInstr(*WFI.Start);
   B.buildInstr(TargetOpcode::IMPLICIT_DEF).addDef(InitSaveExecReg);
 
-  Register SavedExec = MRI.createVirtualRegister(WaveRC);
-
   // To insert the loop we need to split the block. Move everything before
   // this point to a new block, and insert a new empty block before this
   // instruction.
@@ -189,6 +187,34 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   // | %1 = G_INST_2                     |
   // | ...                               |
   // +---------------------------------- +
+  //
+  // On subtargets with the no-sdst v_cmpx and s_andn2_wrexec instructions the
+  // compare narrows exec by itself, and the lanes left to cover are carried in
+  // a phi rather than in a saved exec mask. MBB, RestoreExecBB and RemainderBB
+  // are as above; LoopBB and BodyBB become:
+  //
+  //                  |                         /------------------------------|
+  //                  V                        V                               |
+  // +-LoopBB---------------------------------------------------------------+  |
+  // | %PhiExec:sreg_32 = PHI %SaveExecReg, %MBB, %NewExec, %BodyBB         |  |
+  // |   lanes still to cover, which is exec on entry to this iteration     |  |
+  // | %CurrentLaneReg:sgpr(s32) = READFIRSTLANE %Vgpr                      |  |
+  // | V_CMPX_EQ_U32_nosdst_e32_term %CurrentLaneReg, %Vgpr                 |  |
+  // |   compares and narrows exec in one instruction, so there is no       |  |
+  // |   vcc to ballot. It writes exec, so it has to be a terminator.       |  |
+  // +----------------|-----------------------------------------------------+  |
+  //                  V                                                        |
+  // +-BodyBB------------------------------------------------------------+     |
+  // | %Dst = MI %CurrentLaneReg:sgpr(s32)                               |     |
+  // |   executed only for active lanes and written to Dst               |     |
+  // | %NewExec:sreg_32 = S_ANDN2_B32 %PhiExec, $exec_lo                 |     |
+  // |   lanes still to cover, minus the ones just done                  |     |
+  // | $exec_lo = S_MOV_B32_term %NewExec                                |     |
+  // |   SIOptimizeExecMasking folds the pair into S_ANDN2_WREXEC_B32    |     |
+  // | SI_WATERFALL_LOOP LoopBB                                          |-----|
+  // +----------------|--------------------------------------------------+
+  //                  V
+  //            (RestoreExecBB and RemainderBB as above)
 
   // Move the instruction into the loop body. Note we moved everything after
   // Range.end() already into a new block, so Range.end() is no longer valid.
@@ -198,6 +224,12 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
   MachineBasicBlock::iterator NewBegin = BeginIt;
   auto NewEnd = BodyBB->end();
   assert(std::distance(NewBegin, NewEnd) == OrigRangeSize);
+
+  // Emit v_cmpx_eq and s_andn2_wrexec when both instructions are available.
+  // Otherwise, use the previous pattern of v_cmp_eq, s_and_saveexec and s_xor.
+  const bool CanUseCmpxAndN2WrExec =
+      ST.hasNoSdstCMPX() && TII.pseudoToMCOpcode(LMC.AndN2WrExecOpc) != -1;
+  SmallVector<std::tuple<unsigned, Register, Register>, 4> Cmpxs;
 
   B.setMBB(*LoopBB);
   Register CondReg;
@@ -244,9 +276,26 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
         }
       }
 
-      for (unsigned i = 0; i < NumParts; ++i) {
+      bool Is64 = PartSize == 64;
+      unsigned Opc = Is64 ? AMDGPU::V_CMPX_EQ_U64_nosdst_e32_term
+                          : AMDGPU::V_CMPX_EQ_U32_nosdst_e32_term;
+      for (unsigned I = 0; I < NumParts; ++I) {
+        if (CanUseCmpxAndN2WrExec) {
+          // v_cmpx writes EXEC, so it has to be a terminator. Build the copies
+          // into the operand register classes here; the compares themselves
+          // are emitted below, once all copies are in place.
+          Register SReg = MRI.createVirtualRegister(
+              Is64 ? &AMDGPU::SReg_64RegClass : &AMDGPU::SReg_32_XM0RegClass);
+          Register VReg =
+              MRI.createVirtualRegister(TII.getRegClass(TII.get(Opc), 1));
+          B.buildCopy(SReg, CurrentLaneParts[I]);
+          B.buildCopy(VReg, OpParts[I]);
+          Cmpxs.emplace_back(Opc, SReg, VReg);
+          continue;
+        }
+
         Register CmpReg = MRI.createVirtualRegister(VccRB_S1);
-        B.buildICmp(CmpInst::ICMP_EQ, CmpReg, CurrentLaneParts[i], OpParts[i]);
+        B.buildICmp(CmpInst::ICMP_EQ, CmpReg, CurrentLaneParts[I], OpParts[I]);
 
         if (!CondReg)
           CondReg = CmpReg;
@@ -261,26 +310,58 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
     }
   }
 
-  // Copy vcc to sgpr32/64, ballot becomes a no-op during instruction selection.
-  Register CondRegLM =
-      MRI.createVirtualRegister({WaveRC, LLT::integer(IsWave32 ? 32 : 64)});
-  B.buildIntrinsic(Intrinsic::amdgcn_ballot, CondRegLM).addReg(CondReg);
+  if (CanUseCmpxAndN2WrExec) {
+    // The copies were built along with the readfirstlane sequences above, so
+    // emitting the compares here keeps them at the end of the block.
+    for (auto [Opc, SReg, VReg] : Cmpxs)
+      B.buildInstr(Opc).addReg(SReg).addReg(VReg);
 
-  // Update EXEC, save the original EXEC value to SavedExec.
-  B.buildInstr(LMC.AndSaveExecOpc)
-      .addDef(SavedExec)
-      .addReg(CondRegLM, RegState::Kill)
-      .setOperandDead(3);
-  MRI.setSimpleHint(SavedExec, CondRegLM);
+    // Remaining lanes are PhiExec & ~exec. Write EXEC from a terminator so
+    // spill code for NewExec is placed before EXEC changes;
+    // SIOptimizeExecMasking folds the pair into S_ANDN2_WREXEC.
+    Register PhiExec = MRI.createVirtualRegister(WaveRC);
+    Register NewExec = MRI.createVirtualRegister(WaveRC);
+    B.setInsertPt(*LoopBB, LoopBB->begin());
+    B.buildInstr(TargetOpcode::PHI)
+        .addDef(PhiExec)
+        .addReg(SaveExecReg)
+        .addMBB(&MBB)
+        .addReg(NewExec)
+        .addMBB(BodyBB);
 
-  B.setInsertPt(*BodyBB, BodyBB->end());
+    B.setInsertPt(*BodyBB, BodyBB->end());
+    MRI.setSimpleHint(NewExec, PhiExec);
+    B.buildInstr(LMC.AndN2Opc)
+        .addDef(NewExec)
+        .addReg(PhiExec)
+        .addReg(LMC.ExecReg)
+        .setOperandDead(3);
+    B.buildInstr(LMC.MovTermOpc).addDef(LMC.ExecReg).addReg(NewExec);
+  } else {
+    Register SavedExec = MRI.createVirtualRegister(WaveRC);
 
-  // Update EXEC, switch all done bits to 0 and all todo bits to 1.
-  B.buildInstr(LMC.XorTermOpc)
-      .addDef(LMC.ExecReg)
-      .addReg(LMC.ExecReg)
-      .addReg(SavedExec)
-      .setOperandDead(3);
+    // Copy vcc to sgpr32/64, ballot becomes a no-op during instruction
+    // selection.
+    Register CondRegLM =
+        MRI.createVirtualRegister({WaveRC, LLT::integer(IsWave32 ? 32 : 64)});
+    B.buildIntrinsic(Intrinsic::amdgcn_ballot, CondRegLM).addReg(CondReg);
+
+    // Update EXEC, save the original EXEC value to SavedExec.
+    B.buildInstr(LMC.AndSaveExecOpc)
+        .addDef(SavedExec)
+        .addReg(CondRegLM)
+        .setOperandDead(3);
+    MRI.setSimpleHint(SavedExec, CondRegLM);
+
+    B.setInsertPt(*BodyBB, BodyBB->end());
+
+    // Update EXEC, switch all done bits to 0 and all todo bits to 1.
+    B.buildInstr(LMC.XorTermOpc)
+        .addDef(LMC.ExecReg)
+        .addReg(LMC.ExecReg)
+        .addReg(SavedExec)
+        .setOperandDead(3);
+  }
 
   // XXX - s_xor_b64 sets scc to 1 if the result is nonzero, so can we use
   // s_cbranch_scc0?
@@ -771,9 +852,13 @@ bool RegBankLegalizeHelper::lowerV_BFE(MachineInstr &MI) {
     }
     B.buildMergeLikeInstr(Dst, {Lo, Hi});
   } else {
-    auto Amt = B.buildConstant(VgprRB_I32, WidthImm - 32);
     // SHRSrc Hi|Lo: ??????sy|yyyyyyyl -> sssssssy|yyyyyyyl
-    auto Hi = B.buildInstr(BFXOpc, {VgprRB_I32}, {SHRSrcHi, Zero, Amt});
+    Register Hi = SHRSrcHi;
+    // V_BFE masks its width to 5 bits, so 64 would extract zero bits.
+    if (WidthImm < 64) {
+      auto Amt = B.buildConstant(VgprRB_I32, WidthImm - 32);
+      Hi = B.buildInstr(BFXOpc, {VgprRB_I32}, {SHRSrcHi, Zero, Amt}).getReg(0);
+    }
     B.buildMergeLikeInstr(Dst, {SHRSrcLo, Hi});
   }
 
@@ -1467,9 +1552,9 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
       break;
     }
     default:
-      reportGISelFailure(MF, MORE, DEBUG_TYPE,
-                         "AMDGPU RegBankLegalize: Ext32To64, unsuported opcode",
-                         MI);
+      reportGISelFailure(
+          MF, MORE, DEBUG_TYPE,
+          "AMDGPU RegBankLegalize: Ext32To64, unsupported opcode", MI);
       return false;
     }
 
@@ -1572,9 +1657,9 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
       else if (Size / 128 == 4)
         splitLoad(MI, {B128, B128, B128, B128});
       else {
-        reportGISelFailure(MF, MORE, DEBUG_TYPE,
-                           "AMDGPU RegBankLegalize: SplitLoad, unsuported type",
-                           MI);
+        reportGISelFailure(
+            MF, MORE, DEBUG_TYPE,
+            "AMDGPU RegBankLegalize: SplitLoad, unsupported type", MI);
         return false;
       }
     }
@@ -1587,7 +1672,7 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
       splitLoad(MI, {V4S16, V2S16}, V2S16);
     else {
       reportGISelFailure(MF, MORE, DEBUG_TYPE,
-                         "AMDGPU RegBankLegalize: SplitLoad, unsuported type",
+                         "AMDGPU RegBankLegalize: SplitLoad, unsupported type",
                          MI);
       return false;
     }
@@ -1658,7 +1743,7 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
       widenLoad(MI, V8S16, V2S16);
     else {
       reportGISelFailure(MF, MORE, DEBUG_TYPE,
-                         "AMDGPU RegBankLegalize: WidenLoad, unsuported type",
+                         "AMDGPU RegBankLegalize: WidenLoad, unsupported type",
                          MI);
       return false;
     }
@@ -1703,11 +1788,10 @@ bool RegBankLegalizeHelper::lower(MachineInstr &MI,
 
     B.setInstrAndDebugLoc(MI);
     if (Ty.getSizeInBits() > 32) {
-      auto UnmergeV2S16 =
-          B.buildUnmerge({SgprRB, V2S16}, Unmerge->getSourceReg());
-      for (unsigned i = 0; i < UnmergeV2S16->getNumDefs(); ++i) {
-        auto [Dst0I32, Dst1I32] =
-            unpackAExt(UnmergeV2S16->getOperand(i).getReg());
+      auto UnmergeI32 = B.buildUnmerge(SgprRB_I32, Unmerge->getSourceReg());
+      unsigned NumDefs = UnmergeI32->getNumDefs();
+      for (unsigned i = 0; i < NumDefs; ++i) {
+        auto [Dst0I32, Dst1I32] = unpackAExt(UnmergeI32.getReg(i));
         B.buildTrunc(MI.getOperand(i * 2).getReg(), Dst0I32);
         B.buildTrunc(MI.getOperand(i * 2 + 1).getReg(), Dst1I32);
       }

@@ -28,6 +28,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 
 #include "mlir/Dialect/Func/IR/FuncOps.h"
@@ -38,13 +39,9 @@
 #include "mlir/Interfaces/CallInterfaces.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCBINDROUTINE
 #define GEN_PASS_DEF_ACCMATERIALIZEROUTINEBINDTARGETS
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-bind-routine"
 
@@ -52,7 +49,6 @@ using namespace mlir;
 using namespace mlir::acc;
 
 namespace {
-
 static RoutineOp getFirstAccRoutineOp(FunctionOpInterface funcOp,
                                       const SymbolTable &fallbackSymTab) {
   SymbolRefAttr routineRef;
@@ -74,14 +70,6 @@ static RoutineOp getFirstAccRoutineOp(FunctionOpInterface funcOp,
   if (routine)
     return routine;
   return fallbackSymTab.lookup<RoutineOp>(routineRef.getLeafReference());
-}
-
-static bool isACCRoutineBindDefaultOrDeviceType(RoutineOp op,
-                                                DeviceType deviceType) {
-  if (!op.getBindIdName() && !op.getBindStrName())
-    return false;
-  return op.getBindNameValue().has_value() ||
-         op.getBindNameValue(deviceType).has_value();
 }
 
 class ACCMaterializeRoutineBindTargets
@@ -146,13 +134,10 @@ public:
           return WalkResult::advance();
 
       RoutineOp routine = getFirstAccRoutineOp(callee, outerSymTab);
-      if (!routine ||
-          !isACCRoutineBindDefaultOrDeviceType(routine, this->deviceType))
+      if (!routine)
         return WalkResult::advance();
 
-      auto bindNameOpt = routine.getBindNameValue(this->deviceType);
-      if (!bindNameOpt)
-        bindNameOpt = routine.getBindNameValue();
+      auto bindNameOpt = routine.getEffectiveBindName(this->deviceType);
       if (!bindNameOpt || !std::holds_alternative<StringAttr>(*bindNameOpt))
         return WalkResult::advance();
 
@@ -175,6 +160,12 @@ public:
 class ACCBindRoutine : public acc::impl::ACCBindRoutineBase<ACCBindRoutine> {
 public:
   using acc::impl::ACCBindRoutineBase<ACCBindRoutine>::ACCBindRoutineBase;
+
+  void getDependentDialects(DialectRegistry &registry) const override {
+    acc::impl::ACCBindRoutineBase<ACCBindRoutine>::getDependentDialects(
+        registry);
+    acc::registerAllExtensions(registry);
+  }
 
   void runOnOperation() override {
     FunctionOpInterface func = getOperation();
@@ -221,13 +212,10 @@ public:
       }
 
       RoutineOp routine = getFirstAccRoutineOp(callee, outerSymTab);
-      if (!routine ||
-          !isACCRoutineBindDefaultOrDeviceType(routine, this->deviceType))
+      if (!routine)
         return;
 
-      auto bindNameOpt = routine.getBindNameValue(this->deviceType);
-      if (!bindNameOpt)
-        bindNameOpt = routine.getBindNameValue();
+      auto bindNameOpt = routine.getEffectiveBindName(this->deviceType);
       if (!bindNameOpt)
         return;
       SymbolRefAttr calleeRef;
@@ -254,5 +242,4 @@ public:
       signalPassFailure();
   }
 };
-
 } // namespace

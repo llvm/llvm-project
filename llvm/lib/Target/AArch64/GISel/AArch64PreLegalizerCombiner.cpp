@@ -31,6 +31,7 @@
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicsAArch64.h"
 #include <memory>
 
 #define GET_GICOMBINER_DEPS
@@ -207,116 +208,26 @@ void applyFoldGlobalOffset(MachineInstr &MI, MachineRegisterInfo &MRI,
       B.buildConstant(LLT::scalar(64), -static_cast<int64_t>(MinOffset)));
 }
 
-// Combines vecreduce_add(mul(ext(x), ext(y))) -> vecreduce_add([us]dot(x, y))
-// Or vecreduce_add(ext(mul(ext(x), ext(y)))) -> vecreduce_add([us]dot(x, y))
-// Or vecreduce_add(ext(x)) -> vecreduce_add([us]dot(x, 1))
-// Similar to performVecReduceAddCombine in SelectionDAG
-bool matchExtAddvToDotAddv(MachineInstr &MI, MachineRegisterInfo &MRI,
-                           const AArch64Subtarget &STI,
-                           std::tuple<Register, Register, bool> &MatchInfo) {
-  assert(MI.getOpcode() == TargetOpcode::G_VECREDUCE_ADD &&
-         "Expected a G_VECREDUCE_ADD instruction");
-  assert(STI.hasDotProd() && "Target should have Dot Product feature");
-
-  MachineInstr *I1 = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
-  Register DstReg = MI.getOperand(0).getReg();
-  Register MidReg = I1->getOperand(0).getReg();
-  LLT DstTy = MRI.getType(DstReg);
-  LLT MidTy = MRI.getType(MidReg);
-  if (DstTy.getScalarSizeInBits() != 32 || MidTy.getScalarSizeInBits() != 32)
-    return false;
-
-  // Detect mul(ext, ext) with symmetric ext's. If I1Opc is G_ZEXT or G_SEXT
-  // then the ext's must match the same opcode. It is set to the ext opcode on
-  // output.
-  auto tryMatchingMulOfExt = [&MRI](MachineInstr *MI, Register &Out1,
-                                    Register &Out2, unsigned &I1Opc) {
-    // If result of this has more than 1 use, then there is no point in creating
-    // a dot instruction
-    if (!MRI.hasOneNonDBGUse(MI->getOperand(0).getReg()))
-      return false;
-
-    MachineInstr *ExtMI1 =
-        getDefIgnoringCopies(MI->getOperand(1).getReg(), MRI);
-    MachineInstr *ExtMI2 =
-        getDefIgnoringCopies(MI->getOperand(2).getReg(), MRI);
-    LLT Ext1DstTy = MRI.getType(ExtMI1->getOperand(0).getReg());
-    LLT Ext2DstTy = MRI.getType(ExtMI2->getOperand(0).getReg());
-
-    if (ExtMI1->getOpcode() != ExtMI2->getOpcode() || Ext1DstTy != Ext2DstTy)
-      return false;
-    if ((I1Opc == TargetOpcode::G_ZEXT || I1Opc == TargetOpcode::G_SEXT) &&
-        I1Opc != ExtMI1->getOpcode())
-      return false;
-    Out1 = ExtMI1->getOperand(1).getReg();
-    Out2 = ExtMI2->getOperand(1).getReg();
-    I1Opc = ExtMI1->getOpcode();
-    return true;
-  };
-
-  LLT SrcTy;
-  unsigned I1Opc = I1->getOpcode();
-  if (I1Opc == TargetOpcode::G_MUL) {
-    Register Out1, Out2;
-    if (!tryMatchingMulOfExt(I1, Out1, Out2, I1Opc))
-      return false;
-    SrcTy = MRI.getType(Out1);
-    std::get<0>(MatchInfo) = Out1;
-    std::get<1>(MatchInfo) = Out2;
-  } else if (I1Opc == TargetOpcode::G_ZEXT || I1Opc == TargetOpcode::G_SEXT) {
-    Register I1Op = I1->getOperand(1).getReg();
-    MachineInstr *M = getDefIgnoringCopies(I1Op, MRI);
-    Register Out1, Out2;
-    if (M->getOpcode() == TargetOpcode::G_MUL &&
-        tryMatchingMulOfExt(M, Out1, Out2, I1Opc)) {
-      SrcTy = MRI.getType(Out1);
-      std::get<0>(MatchInfo) = Out1;
-      std::get<1>(MatchInfo) = Out2;
-    } else {
-      SrcTy = MRI.getType(I1Op);
-      std::get<0>(MatchInfo) = I1Op;
-      std::get<1>(MatchInfo) = 0;
-    }
-  } else {
-    return false;
-  }
-
-  if (I1Opc == TargetOpcode::G_ZEXT)
-    std::get<2>(MatchInfo) = 0;
-  else if (I1Opc == TargetOpcode::G_SEXT)
-    std::get<2>(MatchInfo) = 1;
-  else
-    return false;
-
-  if (SrcTy.getScalarSizeInBits() != 8 || SrcTy.getNumElements() % 8 != 0)
-    return false;
-
-  return true;
-}
-
 void applyExtAddvToDotAddv(MachineInstr &MI, MachineRegisterInfo &MRI,
                            MachineIRBuilder &Builder,
-                           GISelChangeObserver &Observer,
-                           const AArch64Subtarget &STI,
-                           std::tuple<Register, Register, bool> &MatchInfo) {
+                           GISelChangeObserver &Observer, Register Src1,
+                           Register Src2, bool IsSigned) {
   assert(MI.getOpcode() == TargetOpcode::G_VECREDUCE_ADD &&
          "Expected a G_VECREDUCE_ADD instruction");
-  assert(STI.hasDotProd() && "Target should have Dot Product feature");
 
   // Initialise the variables
-  unsigned DotOpcode =
-      std::get<2>(MatchInfo) ? AArch64::G_SDOT : AArch64::G_UDOT;
-  Register Ext1SrcReg = std::get<0>(MatchInfo);
+  unsigned DotOpcode = IsSigned ? AArch64::G_SDOT : AArch64::G_UDOT;
+  Register Ext1SrcReg = Src1;
 
   // If there is one source register, create a vector of 0s as the second
   // source register
   Register Ext2SrcReg;
-  if (std::get<1>(MatchInfo) == 0)
+  if (!Src2.isValid())
     Ext2SrcReg = Builder.buildConstant(MRI.getType(Ext1SrcReg), 1)
                      ->getOperand(0)
                      .getReg();
   else
-    Ext2SrcReg = std::get<1>(MatchInfo);
+    Ext2SrcReg = Src2;
 
   // Find out how many DOT instructions are needed
   LLT SrcTy = MRI.getType(Ext1SrcReg);
@@ -730,6 +641,307 @@ void applySimplifyUADDO(MachineInstr &MI, MachineRegisterInfo &MRI,
       Helper.replaceRegWith(MRI, OldR, AddDst);
     }
   }
+}
+
+// Look for load + shuffles that can be converted to LD2/LD3/LD4
+bool matchDeinterleavingLoad(MachineInstr &MI, MachineRegisterInfo &MRI,
+                             SmallVector<Register> &Srcs) {
+  GLoad &Load = cast<GLoad>(MI);
+  LLT Ty = MRI.getType(Load.getDstReg());
+  if (!Ty.isVector() || !Load.isSimple() ||
+      Load.getMemSizeInBits() != Ty.getSizeInBits())
+    return false;
+
+  switch (Ty.getScalarSizeInBits()) {
+  case 8:
+  case 16:
+  case 32:
+  case 64:
+    break;
+  default:
+    return false;
+  }
+
+  // Find shuffle uses that deinterleave the result. We are generally looking
+  // for Factor deinterleaves of each value, but some might be missing.
+  unsigned Factor = 0;
+  for (MachineInstr &Use : MRI.use_nodbg_instructions(Load.getDstReg())) {
+    auto *Shuf = dyn_cast<GShuffleVector>(&Use);
+    if (!Shuf || Shuf->getSrc1Reg() != Load.getDstReg())
+      return false;
+    ArrayRef<int> Mask = Shuf->getMask();
+
+    if (!Factor) {
+      if (ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 2))
+        Factor = 2;
+      else if (ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 3))
+        Factor = 3;
+      else if (ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 4))
+        Factor = 4;
+      else
+        return false;
+
+      Srcs.resize(Factor);
+    }
+
+    LLT SubTy = MRI.getType(Shuf->getReg(0));
+    if (Ty.getSizeInBits() != SubTy.getSizeInBits() * Factor ||
+        SubTy.getSizeInBits() % 64 != 0)
+      return false;
+
+    unsigned Index;
+    if (!ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, Factor, Index) ||
+        Index >= Factor || Srcs[Index].isValid())
+      return false;
+    Srcs[Index] = Shuf->getReg(0);
+  }
+
+  return Factor != 0;
+}
+
+void applyDeinterleavingLoad(MachineInstr &MI, MachineRegisterInfo &MRI,
+                             MachineIRBuilder &B, SmallVector<Register> &Srcs) {
+  unsigned Factor = Srcs.size();
+  unsigned IID;
+  switch (Factor) {
+  case 2:
+    IID = Intrinsic::aarch64_neon_ld2;
+    break;
+  case 3:
+    IID = Intrinsic::aarch64_neon_ld3;
+    break;
+  case 4:
+    IID = Intrinsic::aarch64_neon_ld4;
+    break;
+  default:
+    llvm_unreachable("Unexpected deinterleave size!");
+  }
+
+  Register Pointer = MI.getOperand(1).getReg();
+  assert(MI.getNumMemOperands() == 1);
+  MachineMemOperand *MMO = *MI.memoperands_begin();
+  MachineFunction &MF = *MI.getParent()->getParent();
+
+  // Generate a LD2/3/4 per vector part into Srcs registers. Blank/noreg
+  // elements will be filled with a valid register.
+  auto generateLoad = [&](SmallVector<Register> &Srcs, LLT Ty,
+                          unsigned Offset) {
+    auto PtrOffset = Pointer;
+    if (Offset != 0)
+      PtrOffset =
+          B.buildObjectPtrOffset(MRI.getType(Pointer), Pointer,
+                                 B.buildConstant(LLT::integer(64), Offset))
+              .getReg(0);
+    for (Register &S : Srcs)
+      if (!S.isValid())
+        S = MRI.createGenericVirtualRegister(Ty);
+    auto LD = B.buildIntrinsic(IID, Srcs);
+    LD.addReg(PtrOffset);
+    LD.addMemOperand(
+        MF.getMachineMemOperand(MMO, Offset, Ty.multiplyElements(Factor)));
+  };
+
+  // Erase the old instructions
+  for (Register Src : Srcs)
+    if (Src.isValid())
+      MRI.getVRegDef(Src)->eraseFromParent();
+
+  // Generate loads split into 128 / 64bit chunks concat together.
+  LLT Ty = MRI.getType(*find_if(Srcs, [](Register R) { return R.isValid(); }));
+  LLT MainTy =
+      LLT::fixed_vector(128 / Ty.getScalarSizeInBits(), Ty.getScalarType());
+  if (Ty == MainTy || Ty == MainTy.divide(2)) {
+    // For 128bit and 64bit vectors we build the ld2/ld3/ld4 inplace
+    generateLoad(Srcs, Ty, 0);
+  } else {
+    // For larger vectors we split into more smaller chunks of size 128bit with
+    // a possible 64bit remainder.
+    unsigned NumVecs = Ty.getSizeInBits() / 128;
+    SmallVector<SmallVector<Register>> Regs;
+    for (unsigned I = 0; I < NumVecs; I++) {
+      Regs.push_back(SmallVector<Register>(Factor));
+      generateLoad(Regs.back(), MainTy, I * 16 * Factor);
+    }
+    if (Ty.getSizeInBits() % 128 == 0) {
+      // Merge all Regs into the final result vectors.
+      for (unsigned R = 0; R < Factor; R++) {
+        if (!Srcs[R].isValid())
+          continue;
+        SmallVector<Register> Ops;
+        for (unsigned I = 0; I < NumVecs; I++)
+          Ops.push_back(Regs[I][R]);
+        B.buildMergeLikeInstr(Srcs[R], Ops);
+      }
+    } else {
+      LLT LeftOverTy = MainTy.divide(2);
+      SmallVector<Register> LeftOverRegs(Factor);
+      generateLoad(LeftOverRegs, LeftOverTy, NumVecs * 16 * Factor);
+
+      // Split up Regs to LeftOverTy and combine back to larger vectors.
+      for (unsigned R = 0; R < Factor; R++) {
+        if (!Srcs[R].isValid())
+          continue;
+        SmallVector<Register> Ops;
+        for (unsigned I = 0; I < NumVecs; I++) {
+          auto Unmerge = B.buildUnmerge(LeftOverTy, Regs[I][R]);
+          Ops.push_back(Unmerge.getReg(0));
+          Ops.push_back(Unmerge.getReg(1));
+        }
+        Ops.push_back(LeftOverRegs[R]);
+        B.buildMergeLikeInstr(Srcs[R], Ops);
+      }
+    }
+  }
+
+  MI.eraseFromParent();
+}
+
+// Look for store + shuffles that can be converted to ST2/ST3/ST4
+bool matchInterleavingStore(MachineInstr &MI, MachineRegisterInfo &MRI,
+                            SmallVector<Register> &Srcs) {
+  GStore &Store = cast<GStore>(MI);
+  LLT Ty = MRI.getType(Store.getValueReg());
+  if (!Ty.isVector() || !Store.isSimple() ||
+      Store.getMemSizeInBits() != Ty.getSizeInBits() ||
+      !MRI.hasOneNonDBGUse(Store.getValueReg()))
+    return false;
+
+  switch (Ty.getScalarSizeInBits()) {
+  case 8:
+  case 16:
+  case 32:
+  case 64:
+    break;
+  default:
+    return false;
+  }
+
+  MachineInstr *Value = MRI.getVRegDef(Store.getValueReg());
+  if (auto *Shuf = dyn_cast<GShuffleVector>(Value)) {
+    ArrayRef<int> Mask = Shuf->getMask();
+    if (Ty.getSizeInBits() % 128 == 0 &&
+        ShuffleVectorInst::isInterleaveMask(Mask, 2, Mask.size())) {
+      if (MRI.getType(Shuf->getOperand(1).getReg()).getNumElements() ==
+          Mask.size() / 2) {
+        Srcs.push_back(Shuf->getOperand(1).getReg());
+        Srcs.push_back(Shuf->getOperand(2).getReg());
+        return true;
+      }
+
+      MachineInstr *C1 = MRI.getVRegDef(Shuf->getOperand(1).getReg());
+      if (MRI.getType(Shuf->getOperand(1).getReg()).getNumElements() !=
+              Mask.size() ||
+          C1->getOpcode() != TargetOpcode::G_CONCAT_VECTORS ||
+          C1->getNumOperands() != 3)
+        return false;
+      Srcs.push_back(C1->getOperand(1).getReg());
+      Srcs.push_back(C1->getOperand(2).getReg());
+      return true;
+    }
+    if (Ty.getSizeInBits() % 192 == 0 &&
+        ShuffleVectorInst::isInterleaveMask(Mask, 3, Mask.size())) {
+      MachineInstr *C1 = MRI.getVRegDef(Shuf->getOperand(1).getReg());
+      MachineInstr *C2 = MRI.getVRegDef(Shuf->getOperand(2).getReg());
+      if (C1->getOpcode() != TargetOpcode::G_CONCAT_VECTORS ||
+          C1->getNumOperands() != 3 ||
+          C2->getOpcode() != TargetOpcode::G_CONCAT_VECTORS ||
+          C2->getNumOperands() != 3)
+        return false;
+      Srcs.push_back(C1->getOperand(1).getReg());
+      Srcs.push_back(C1->getOperand(2).getReg());
+      Srcs.push_back(C2->getOperand(1).getReg());
+      return true;
+    }
+    if (Ty.getSizeInBits() % 256 == 0 &&
+        ShuffleVectorInst::isInterleaveMask(Mask, 4, Mask.size())) {
+      MachineInstr *C1 = MRI.getVRegDef(Shuf->getOperand(1).getReg());
+      MachineInstr *C2 = MRI.getVRegDef(Shuf->getOperand(2).getReg());
+      if (C1->getOpcode() != TargetOpcode::G_CONCAT_VECTORS ||
+          C1->getNumOperands() != 3 ||
+          C2->getOpcode() != TargetOpcode::G_CONCAT_VECTORS ||
+          C2->getNumOperands() != 3)
+        return false;
+      Srcs.push_back(C1->getOperand(1).getReg());
+      Srcs.push_back(C1->getOperand(2).getReg());
+      Srcs.push_back(C2->getOperand(1).getReg());
+      Srcs.push_back(C2->getOperand(2).getReg());
+      return true;
+    }
+  }
+
+  return false;
+}
+
+void applyInterleavingStore(MachineInstr &MI, MachineRegisterInfo &MRI,
+                            MachineIRBuilder &B, SmallVector<Register> &Srcs) {
+  unsigned IID;
+  switch (Srcs.size()) {
+  case 2:
+    IID = Intrinsic::aarch64_neon_st2;
+    break;
+  case 3:
+    IID = Intrinsic::aarch64_neon_st3;
+    break;
+  case 4:
+    IID = Intrinsic::aarch64_neon_st4;
+    break;
+  default:
+    llvm_unreachable("Unexpected deinterleave size!");
+  }
+
+  // Break down larger vectors into 128 blocks and a possible 64bit remainder
+  LLT Ty = MRI.getType(Srcs[0]);
+  LLT MainTy =
+      LLT::fixed_vector(128 / Ty.getScalarSizeInBits(), Ty.getScalarType());
+  LLT LeftOverTy;
+  SmallVector<SmallVector<Register>> Regs(Srcs.size()), LeftOver(Srcs.size());
+  if (Ty == MainTy) {
+    for (unsigned I = 0; I < Srcs.size(); I++)
+      Regs[I].push_back(Srcs[I]);
+  } else if (Ty == MainTy.divide(2)) {
+    for (unsigned I = 0; I < Srcs.size(); I++)
+      LeftOver[I].push_back(Srcs[I]);
+    LeftOverTy = MainTy.divide(2);
+  } else {
+    for (unsigned I = 0; I < Srcs.size(); I++)
+      extractParts(Srcs[I], Ty, MainTy, LeftOverTy, Regs[I], LeftOver[I], B,
+                   MRI);
+    assert(LeftOver[0].size() == 0 ||
+           (LeftOver[0].size() == 1 && LeftOverTy == MainTy.divide(2)));
+  }
+
+  Register Pointer = MI.getOperand(1).getReg();
+  assert(MI.getNumMemOperands() == 1);
+  MachineMemOperand *MMO = *MI.memoperands_begin();
+  MachineFunction &MF = *MI.getParent()->getParent();
+
+  // Generate a ST2/3/4 per vector part
+  auto generateStore = [&](SmallVector<Register> Srcs, LLT Ty,
+                           unsigned Offset) {
+    auto PtrOffset = Pointer;
+    if (Offset != 0)
+      PtrOffset =
+          B.buildObjectPtrOffset(MRI.getType(Pointer), Pointer,
+                                 B.buildConstant(LLT::integer(64), Offset))
+              .getReg(0);
+    auto ST = B.buildIntrinsic(IID, ArrayRef<Register>());
+    for (Register S : Srcs)
+      ST.addReg(S);
+    ST.addReg(PtrOffset);
+    ST.addMemOperand(
+        MF.getMachineMemOperand(MMO, Offset, Ty.multiplyElements(Srcs.size())));
+  };
+  for (unsigned I = 0; I < Regs[0].size(); I++) {
+    for (unsigned S = 0; S < Srcs.size(); S++)
+      Srcs[S] = Regs[S][I];
+    generateStore(Srcs, MainTy, I * 16 * Srcs.size());
+  }
+  if (!LeftOver[0].empty()) {
+    for (unsigned S = 0; S < Srcs.size(); S++)
+      Srcs[S] = LeftOver[S][0];
+    generateStore(Srcs, LeftOverTy, Regs[0].size() * 16 * Srcs.size());
+  }
+  MI.eraseFromParent();
 }
 
 class AArch64PreLegalizerCombinerImpl : public Combiner {

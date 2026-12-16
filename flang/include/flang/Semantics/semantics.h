@@ -56,6 +56,10 @@ class Symbol;
 class CommonBlockMap;
 using CommonBlockList = std::vector<std::pair<SymbolRef, std::size_t>>;
 
+namespace omp {
+struct SemanticOverrides;
+}
+
 using ConstructNode = std::variant<const parser::AssociateConstruct *,
     const parser::BlockConstruct *, const parser::CaseConstruct *,
     const parser::ChangeTeamConstruct *, const parser::CriticalConstruct *,
@@ -389,6 +393,37 @@ public:
     return accObjectDuplicates_.count(o) != 0;
   }
 
+  // Compiler directives that apply to a symbol. Name resolution records where
+  // such a directive names the symbol, so that a later check can point at the
+  // directive. The location is kept here, not in the symbol, because few
+  // symbols are named in a directive.
+  ENUM_CLASS(SymbolDirective, IgnoreTKR)
+  void NoteSymbolDirective(const Symbol &symbol, SymbolDirective directive,
+      parser::CharBlock source) {
+    // When a directive names the symbol again, the later location is kept:
+    // a later !DIR$ IGNORE_TKR replaces an earlier one.
+    symbolDirectiveSources_.insert_or_assign(
+        std::make_pair(&symbol, directive), source);
+  }
+  std::optional<parser::CharBlock> GetSymbolDirectiveSource(
+      const Symbol &symbol, SymbolDirective directive) const {
+    auto iter{symbolDirectiveSources_.find(std::make_pair(&symbol, directive))};
+    if (iter != symbolDirectiveSources_.end()) {
+      return iter->second;
+    }
+    return std::nullopt;
+  }
+  // A copy of a symbol is checked like the original, so it gets the same
+  // directive locations. Identical messages are then emitted only once.
+  void CopySymbolDirectives(const Symbol &to, const Symbol &from) {
+    for (std::size_t j{0}; j < SymbolDirective_enumSize; ++j) {
+      auto directive{static_cast<SymbolDirective>(j)};
+      if (auto source{GetSymbolDirectiveSource(from, directive)}) {
+        NoteSymbolDirective(to, directive, *source);
+      }
+    }
+  }
+
   void DumpSymbols(llvm::raw_ostream &);
 
   // Top-level ProgramTrees are owned by the SemanticsContext for persistence.
@@ -410,6 +445,8 @@ public:
   bool IsRecordedBranchTarget(parser::CharBlock statementPosition) const {
     return branchTargets_.find(statementPosition) != branchTargets_.end();
   }
+
+  omp::SemanticOverrides &GetOmpSemanticOverrides();
 
 private:
   struct ScopeIndexComparator {
@@ -471,7 +508,10 @@ private:
   UnorderedSymbolSet isDefined_;
   UnorderedSymbolSet isUsed_;
   std::set<const parser::AccObject *> accObjectDuplicates_;
+  std::map<std::pair<const Symbol *, SymbolDirective>, parser::CharBlock>
+      symbolDirectiveSources_;
   bool anyOpenACCDataMapping_{false};
+  std::unique_ptr<omp::SemanticOverrides> ompOverrides_;
   std::list<ProgramTree> programTrees_;
 };
 

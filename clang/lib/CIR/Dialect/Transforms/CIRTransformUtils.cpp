@@ -45,6 +45,58 @@ void cir::collectUnreachable(mlir::Operation *parent,
   });
 }
 
+bool cir::isLifetimeMarkerOnly(mlir::Region &region) {
+  if (!llvm::hasSingleElement(region))
+    return false;
+
+  bool hasLifetimeEnd = false;
+  for (mlir::Operation &op : region.front()) {
+    if (mlir::isa<cir::LifetimeEndOp>(op))
+      hasLifetimeEnd = true;
+    else if (!mlir::isa<cir::YieldOp>(op))
+      return false;
+  }
+  return hasLifetimeEnd;
+}
+
+mlir::Operation *cir::getEnclosingEHScope(mlir::Operation *op) {
+  for (mlir::Region *region = op->getParentRegion(); region;
+       region = region->getParentRegion()) {
+    mlir::Operation *parent = region->getParentOp();
+    if (!parent || mlir::isa<cir::FuncOp>(parent))
+      break;
+    if (auto tryOp = mlir::dyn_cast<cir::TryOp>(parent)) {
+      mlir::ArrayAttr handlers = tryOp.getHandlerTypesAttr();
+      if (region == &tryOp.getTryRegion() && handlers &&
+          llvm::any_of(handlers, [](mlir::Attribute handler) {
+            return !mlir::isa<cir::UnwindAttr>(handler);
+          }))
+        return tryOp;
+    } else if (auto cleanupOp = mlir::dyn_cast<cir::CleanupScopeOp>(parent)) {
+      if (region == &cleanupOp.getBodyRegion() &&
+          cleanupOp.getCleanupKindAttr().isEH() &&
+          !isLifetimeMarkerOnly(cleanupOp.getCleanupRegion()))
+        return cleanupOp;
+    } else if (auto loopOp = mlir::dyn_cast<cir::LoopOpInterface>(parent)) {
+      mlir::Region *cleanup = loopOp.maybeGetCleanup();
+      if (cleanup && region != cleanup && loopOp.maybeGetCleanupKind().isEH() &&
+          !isLifetimeMarkerOnly(*cleanup))
+        return loopOp;
+    }
+  }
+  return nullptr;
+}
+
+bool cir::isTerminateScope(cir::TryOp tryOp) {
+  mlir::ArrayAttr handlers = tryOp.getHandlerTypesAttr();
+  if (!handlers || handlers.size() != 1 ||
+      !mlir::isa<cir::CatchAllAttr>(handlers[0]))
+    return false;
+  mlir::Region &handler = tryOp.getHandlerRegions().front();
+  return !handler.empty() && !handler.front().empty() &&
+         mlir::isa<cir::EhTerminateOp>(handler.front().front());
+}
+
 mlir::Block *cir::replaceCallWithTryCall(cir::CallOp callOp,
                                          mlir::Block *unwindDest,
                                          mlir::Location loc,
@@ -107,17 +159,13 @@ mlir::Block *cir::replaceThrowWithTryThrow(cir::ThrowOp throwOp,
                                            mlir::Location loc,
                                            mlir::RewriterBase &rewriter) {
   // The throw never returns, so the try_throw's normal destination is
-  // literally unreachable. Place it at the end of the parent function
-  // rather than splitting it out of the throw's block in the middle of
-  // the normal control flow.
-  auto funcOp = throwOp->getParentOfType<cir::FuncOp>();
-  assert(funcOp && "throw must be inside a function");
-  mlir::Region &body = funcOp.getBody();
-
+  // literally unreachable. Place it after the throw block in the same region.
+  mlir::Block *throwBlock = throwOp->getBlock();
   mlir::Block *normalDest;
   {
     mlir::OpBuilder::InsertionGuard guard(rewriter);
-    normalDest = rewriter.createBlock(&body, body.end());
+    normalDest = rewriter.createBlock(throwBlock->getParent(),
+                                      std::next(throwBlock->getIterator()));
     cir::UnreachableOp::create(rewriter, loc);
   }
 
@@ -136,7 +184,6 @@ mlir::Block *cir::replaceThrowWithTryThrow(cir::ThrowOp throwOp,
   // parent block (typically a cir.unreachable left over from CIR codegen).
   // They must be removed because try_throw is a terminator and a block
   // can have only one terminator.
-  mlir::Block *throwBlock = throwOp->getBlock();
   while (&throwBlock->back() != tryThrowOp)
     rewriter.eraseOp(&throwBlock->back());
 

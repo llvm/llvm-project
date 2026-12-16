@@ -264,7 +264,9 @@ public:
 
   void print(raw_ostream &os) const;
 
-  void dump() const { print(llvm::errs()); }
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
   /// The block for which this graph is created to perform fusion.
   Block &block;
@@ -372,7 +374,9 @@ struct ComputationSliceState {
   /// If the validity cannot be determined, returns std::nullopt.
   std::optional<bool> isSliceValid() const;
 
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
 private:
   /// Fast check to determine if the computation slice is maximal. Returns true
@@ -625,7 +629,7 @@ unsigned getInnermostCommonLoopDepth(
 /// set. Return failure if no simplified version could be found.
 FailureOr<AffineValueMap>
 simplifyConstrainedMinMaxOp(Operation *op,
-                            FlatAffineValueConstraints constraints);
+                            const FlatAffineValueConstraints &constraints);
 
 /// Find the innermost common `Block` of `a` and `b` in the affine scope
 /// that `a` and `b` are part of. Return nullptr if they belong to different

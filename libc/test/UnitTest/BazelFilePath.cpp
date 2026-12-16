@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "LibcTest.h"
+#include "test/UnitTest/TestFilePath.h"
 
 #include "src/__support/CPP/string.h"
 #include "src/__support/c_string.h"

@@ -19,8 +19,10 @@ unittest("SerializationTests") {
     "InMemoryModuleCacheTest.cpp",
     "LoadSpecLazilyTest.cpp",
     "ModuleCacheTest.cpp",
+    "ModuleManagerVisitSubsetTest.cpp",
     "NamespaceLookupTest.cpp",
     "PreambleInNamedModulesTest.cpp",
+    "ResolveImportedPathTest.cpp",
     "SourceLocationEncodingTest.cpp",
     "VarDeclConstantInitTest.cpp",
   ]
