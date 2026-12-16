@@ -1887,7 +1887,8 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       ST->is64Bit()) {
     const MCSchedModel &SM = ST->getSchedModel();
     if (&SM == &ST->getSchedModelForCPU("sapphirerapids")) {
-      unsigned SchedClass = ST->getInstrInfo()->get(X86::IMUL64rr).getSchedClass();
+      unsigned SchedClass =
+          ST->getInstrInfo()->get(X86::IMUL64rr).getSchedClass();
       int Latency = SM.computeInstrLatency(*ST, SchedClass);
       if (Latency >= 0)
         return Latency;
