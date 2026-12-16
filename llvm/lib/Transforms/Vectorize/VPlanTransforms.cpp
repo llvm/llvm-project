@@ -3569,8 +3569,8 @@ static bool handleUncountableExitsWithSideEffects(
     // TODO: Can we just freeze the steps? Or check that the increment occurs
     //       before any exit?
     VPValue *Step = VecPhiR->getStepValue();
-    if (Value *OrigStep = Step->getUnderlyingValue();
-        !OrigStep || !isGuaranteedNotToBeUndefOrPoison(OrigStep)) {
+    Value *OrigStep = Step->getUnderlyingValue();
+    if (!OrigStep || !isGuaranteedNotToBeUndefOrPoison(OrigStep)) {
       reportVectorizationFailure("Early exit loop with side effects has an "
                                  "induction with potentially invalid step",
                                  "EarlyExitSideEffectsInductions", ORE,
