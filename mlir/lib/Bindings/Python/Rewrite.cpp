@@ -102,8 +102,10 @@ static void releaseCallback(void *userData) {
 void PyRewritePatternSet::add(nb::handle root,
                               const nb::callable &matchAndRewrite,
                               unsigned benefit) {
-  MlirRewritePatternSet set = get();
+  // OPERATION_NAME lookup can run Python and suspend the critical section.
+  // Check the borrowed set's lifetime only after resolving the name.
   std::string opName = operationNameFromObject(root);
+  MlirRewritePatternSet set = get();
   MlirStringRef rootName = mlirStringRefCreate(opName.data(), opName.size());
 
   MlirRewritePatternCallbacks callbacks;
@@ -156,13 +158,20 @@ static void setCanonicalizationPatterns(std::string_view opName,
         nb::handle callback(static_cast<PyObject *>(userData));
         auto *set = new PyRewritePatternSet(patterns);
         nb::object pySet = nb::cast(set, nb::rv_policy::take_ownership);
+        auto invalidate = [&] {
+          // Use the same lock as add() and add_conversion().
+          nb::ft_object_guard guard(pySet);
+          set->invalidate();
+        };
         try {
           callback(pySet, PyMlirContext::forContext(ctx).getObject());
+          invalidate();
         } catch (nb::python_error &e) {
-          // The native canonicalization hook has no failure result.
+          // The native hook has no failure result. Invalidate the set before
+          // handing control back to Python via sys.unraisablehook.
+          invalidate();
           e.discard_as_unraisable(callback);
         }
-        set->invalidate();
       },
       releaseCallback, fn.ptr());
 }
@@ -272,8 +281,8 @@ void PyRewritePatternSet::addConversion(nb::handle root,
                                         const nb::callable &matchAndRewrite,
                                         PyTypeConverter &typeConverter,
                                         unsigned benefit) {
-  MlirRewritePatternSet set = get();
   std::string opName = operationNameFromObject(root);
+  MlirRewritePatternSet set = get();
   MlirStringRef rootName = mlirStringRefCreate(opName.data(), opName.size());
 
   // Value-initialize so optional callbacks (e.g. matchAndRewrite1ToN) default
@@ -282,9 +291,7 @@ void PyRewritePatternSet::addConversion(nb::handle root,
   callbacks.construct = [](void *userData) {
     nb::handle(static_cast<PyObject *>(userData)).inc_ref();
   };
-  callbacks.destruct = [](void *userData) {
-    nb::handle(static_cast<PyObject *>(userData)).dec_ref();
-  };
+  callbacks.destruct = releaseCallback;
   callbacks.matchAndRewrite =
       [](MlirConversionPattern pattern, MlirOperation op, intptr_t nOperands,
          MlirValue *operands, MlirConversionPatternRewriter rewriter,
@@ -431,7 +438,7 @@ void PyRewritePatternSet::bind(nb::module_ &m) {
           },
           "context"_a = nb::none())
       .def("add", &PyRewritePatternSet::add, nb::arg("root"), nb::arg("fn"),
-           nb::arg("benefit") = 1,
+           nb::arg("benefit") = 1, nb::lock_self(),
            R"(Add a new rewrite pattern on the specified root operation, using
               the provided callable for matching and rewriting, and assign it
               the given benefit.
@@ -445,7 +452,7 @@ void PyRewritePatternSet::bind(nb::module_ &m) {
                 benefit: The benefit of the pattern, defaulting to 1.)")
       .def("add_conversion", &PyRewritePatternSet::addConversion,
            nb::arg("root"), nb::arg("fn"), nb::arg("type_converter"),
-           nb::arg("benefit") = 1,
+           nb::arg("benefit") = 1, nb::lock_self(),
            R"(
             Add a new conversion pattern on the specified root operation,
             using the provided callable for matching and rewriting,
@@ -469,7 +476,7 @@ void PyRewritePatternSet::bind(nb::module_ &m) {
             MlirRewritePatternSet s = self.get();
             return PyFrozenRewritePatternSet(mlirFreezeRewritePattern(s));
           },
-          "Freeze the pattern set into a frozen one.");
+          nb::lock_self(), "Freeze the pattern set into a frozen one.");
 }
 
 enum class PyGreedyRewriteStrictness : std::underlying_type_t<

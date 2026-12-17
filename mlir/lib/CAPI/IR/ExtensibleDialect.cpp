@@ -231,12 +231,15 @@ void mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(
     MlirDynamicOpDefinition opDef,
     MlirDynamicOpDefinitionGetCanonicalizationPatternsFn fn,
     MlirDynamicOpDefinitionDestructUserDataFn destructFn, void *userData) {
+  assert(!mlirDynamicOpDefinitionIsNull(opDef) &&
+         "expected a registered dynamic operation");
   auto deleter = [destructFn](void *data) {
     if (destructFn)
       destructFn(data);
   };
   std::unique_ptr<void, decltype(deleter)> ownedUserData(userData, deleter);
   if (!fn) {
+    // Restore the default no-op hook used by DynamicOpDefinition::get.
     unwrap(opDef)->setGetCanonicalizationPatternsFn(
         [](RewritePatternSet &, MLIRContext *) {});
     return;

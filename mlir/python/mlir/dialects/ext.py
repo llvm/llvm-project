@@ -436,9 +436,16 @@ class Operation(ir.OpView):
 
     To provide canonicalization patterns, define a static method
     `get_canonicalization_patterns(patterns)` or a class method
-    `get_canonicalization_patterns(cls, patterns)`. Add patterns with
-    `patterns.add(root, match_and_rewrite)`. The pattern set is only valid
-    during the call.
+    `get_canonicalization_patterns(cls, patterns)`. The hook receives a
+    borrowed `RewritePatternSet` that is only valid during the call.
+    Register patterns with `patterns.add(root, match_and_rewrite, benefit=1)`.
+    Do not use `patterns.add_conversion()` here. The canonicalizer's greedy
+    rewrite driver cannot apply conversion patterns.
+
+    MLIR may call the hook multiple times, even when the operation does not
+    appear in the IR. Avoid side effects other than adding patterns.
+    The context keeps the hook alive. To avoid a reference cycle, use
+    `Context.current` inside the hook instead of capturing the context.
     """
 
     def __init__(*args, **kwargs):
@@ -690,6 +697,10 @@ class Operation(ir.OpView):
         hook = getattr(cls, "get_canonicalization_patterns", None)
         if hook is None:
             return
+        if not callable(hook):
+            raise TypeError(
+                f"{cls.OPERATION_NAME}.get_canonicalization_patterns must be callable"
+            )
 
         def populate(patterns, context):
             with context:
@@ -1014,7 +1025,8 @@ class Dialect(ir.Dialect):
 
         cls._mlir_module = cls._emit_module()
         pm = PassManager()
-        pm.add("canonicalize, cse")
+        # Cleaning up IRDL should not invoke hooks from already loaded dialects.
+        pm.add("canonicalize{filter-dialects=irdl}, cse")
         pm.run(cls._mlir_module.operation)
 
         irdl.load_dialects(cls._mlir_module)
