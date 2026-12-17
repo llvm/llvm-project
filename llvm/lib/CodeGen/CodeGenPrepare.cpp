@@ -6707,6 +6707,12 @@ bool CodeGenPrepare::splitLargeGEPOffsets() {
           NewBaseInsertBB =
               SplitEdge(NewBaseInsertBB, Invoke->getNormalDest(), &getDT(), LI);
           NewBaseInsertPt = NewBaseInsertBB->getFirstInsertionPt();
+        } else if (auto *CallBr = dyn_cast<CallBrInst>(BaseI)) {
+          // Like an invoke, a callbr is a terminator, and its result is only
+          // available in its default destination.
+          NewBaseInsertBB = SplitEdge(NewBaseInsertBB, CallBr->getDefaultDest(),
+                                      &getDT(), LI);
+          NewBaseInsertPt = NewBaseInsertBB->getFirstInsertionPt();
         } else
           NewBaseInsertPt = std::next(BaseI->getIterator());
       } else {
