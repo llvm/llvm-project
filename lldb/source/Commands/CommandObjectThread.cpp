@@ -1167,6 +1167,8 @@ protected:
           return;
         }
 
+        // FIXME: --address cannot name an address space, so these addresses
+        // are always in the default address space.
         const std::vector<ProcessAddress> until_addrs(
             m_options.m_until_addrs.begin(), m_options.m_until_addrs.end());
         llvm::Expected<std::vector<ProcessAddress>> address_list =
