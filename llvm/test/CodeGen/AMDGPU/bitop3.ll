@@ -804,14 +804,24 @@ define amdgpu_ps float @test_and_or_xor_v2i16(<2 x i16> %a, <2 x i16> %b, <2 x i
 }
 
 define half @test_xor3_b16_vgpr16(half %a, half %b, half %c) {
-; GFX950-LABEL: test_xor3_b16_vgpr16:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX950-NEXT:    v_add_f16_e32 v0, v0, v0
-; GFX950-NEXT:    v_add_f16_e32 v1, v1, v1
-; GFX950-NEXT:    v_add_f16_e32 v2, v2, v2
-; GFX950-NEXT:    v_bitop3_b16 v0, v0, v2, v1 bitop3:0x96
-; GFX950-NEXT:    s_setpc_b64 s[30:31]
+; GFX950-SDAG-LABEL: test_xor3_b16_vgpr16:
+; GFX950-SDAG:       ; %bb.0:
+; GFX950-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-SDAG-NEXT:    v_add_f16_e32 v0, v0, v0
+; GFX950-SDAG-NEXT:    v_add_f16_e32 v1, v1, v1
+; GFX950-SDAG-NEXT:    v_add_f16_e32 v2, v2, v2
+; GFX950-SDAG-NEXT:    v_bitop3_b16 v0, v0, v2, v1 bitop3:0x96
+; GFX950-SDAG-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX950-GISEL-LABEL: test_xor3_b16_vgpr16:
+; GFX950-GISEL:       ; %bb.0:
+; GFX950-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX950-GISEL-NEXT:    v_add_f16_e32 v0, v0, v0
+; GFX950-GISEL-NEXT:    v_add_f16_e32 v1, v1, v1
+; GFX950-GISEL-NEXT:    v_add_f16_e32 v2, v2, v2
+; GFX950-GISEL-NEXT:    v_xor_b32_e32 v0, v0, v1
+; GFX950-GISEL-NEXT:    v_xor_b32_e32 v0, v0, v2
+; GFX950-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX1250-SDAG-FAKE16-LABEL: test_xor3_b16_vgpr16:
 ; GFX1250-SDAG-FAKE16:       ; %bb.0:
@@ -843,7 +853,7 @@ define half @test_xor3_b16_vgpr16(half %a, half %b, half %c) {
 ; GFX1250-GISEL-FAKE16-NEXT:    v_add_f16_e32 v1, v1, v1
 ; GFX1250-GISEL-FAKE16-NEXT:    v_add_f16_e32 v2, v2, v2
 ; GFX1250-GISEL-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX1250-GISEL-FAKE16-NEXT:    v_bitop3_b16 v0, v0, v2, v1 bitop3:0x96
+; GFX1250-GISEL-FAKE16-NEXT:    v_xor3_b32 v0, v0, v1, v2
 ; GFX1250-GISEL-FAKE16-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1250-GISEL-TRUE16-LABEL: test_xor3_b16_vgpr16:

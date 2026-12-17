@@ -3472,6 +3472,68 @@ TEST(TripleTest, SupportsMathErrno) {
   EXPECT_FALSE(Triple("spirv32-unknown-unknown").supportsMathErrno());
 }
 
+TEST(TripleTest, DefaultRelocModel) {
+  static constexpr std::pair<StringRef, Reloc::Model> Cases[] = {
+      {"x86_64-unknown-linux-gnu", Reloc::Static},
+      {"x86_64-apple-macosx", Reloc::PIC_},
+      {"x86_64-pc-windows-msvc", Reloc::PIC_},
+      {"x86_64-unknown-uefi", Reloc::Static},
+      {"i686-unknown-linux-gnu", Reloc::Static},
+      {"i686-pc-windows-msvc", Reloc::Static},
+      {"i686-apple-macosx", Reloc::DynamicNoPIC},
+      {"aarch64-unknown-linux-gnu", Reloc::Static},
+      {"aarch64_be-unknown-linux-gnu", Reloc::Static},
+      {"aarch64_32-unknown-linux-gnu", Reloc::Static},
+      {"arm64-apple-ios", Reloc::PIC_},
+      {"arm64_32-apple-watchos", Reloc::PIC_},
+      {"aarch64-pc-windows-msvc", Reloc::PIC_},
+      {"aarch64-unknown-uefi", Reloc::PIC_},
+      {"armv7-unknown-linux-gnueabihf", Reloc::Static},
+      {"armebv7-unknown-linux-gnueabihf", Reloc::Static},
+      {"thumbv7m-none-eabi", Reloc::Static},
+      {"thumbebv7-none-eabi", Reloc::Static},
+      {"armv7-apple-ios", Reloc::PIC_},
+      {"thumbv7-apple-ios", Reloc::PIC_},
+      {"thumbv7m-unknown-unknown-macho", Reloc::PIC_},
+      {"riscv32-unknown-elf", Reloc::Static},
+      {"riscv64-unknown-linux-gnu", Reloc::Static},
+      {"riscv32be-unknown-elf", Reloc::Static},
+      {"riscv64be-unknown-elf", Reloc::Static},
+      {"riscv32-unknown-unknown-macho", Reloc::PIC_},
+      {"powerpc-unknown-linux-gnu", Reloc::Static},
+      {"powerpcle-unknown-linux-gnu", Reloc::Static},
+      {"powerpc64le-unknown-linux-gnu", Reloc::Static},
+      {"powerpc-ibm-aix", Reloc::PIC_},
+      {"powerpc64-ibm-aix", Reloc::PIC_},
+      {"powerpc64-unknown-linux-gnu", Reloc::PIC_},
+      {"s390x-unknown-linux-gnu", Reloc::Static},
+      {"s390-unknown-linux-gnu", Reloc::Static},
+      {"s390x-ibm-zos", Reloc::DynamicNoPIC},
+      {"amdgpu-amd-amdhsa", Reloc::PIC_},
+      {"r600-unknown-unknown", Reloc::PIC_},
+      {"bpfel", Reloc::PIC_},
+      {"bpfeb", Reloc::PIC_},
+      {"lanai-unknown-unknown", Reloc::PIC_},
+      {"nvptx-nvidia-cuda", Reloc::PIC_},
+      {"nvptx64-nvidia-cuda", Reloc::PIC_},
+      {"pisa-unknown-unknown", Reloc::PIC_},
+      {"spirv-unknown-unknown", Reloc::PIC_},
+      {"spirv32-unknown-unknown", Reloc::PIC_},
+      {"spirv64-unknown-unknown", Reloc::PIC_},
+      {"wasm32-unknown-unknown", Reloc::Static},
+      {"wasm64-unknown-unknown", Reloc::Static},
+      {"mips64-unknown-linux-gnu", Reloc::Static},
+      {"sparcv9-unknown-linux-gnu", Reloc::Static},
+      {"hexagon-unknown-linux-musl", Reloc::Static},
+      {"loongarch64-unknown-linux-gnu", Reloc::Static},
+  };
+
+  for (const std::pair<StringRef, Reloc::Model> &Case : Cases) {
+    EXPECT_EQ(Case.second, Triple(Case.first).getDefaultRelocModel())
+        << Case.first;
+  }
+}
+
 TEST(TripleTest, DefaultExceptionHandling) {
   EXPECT_EQ(ExceptionHandling::DwarfCFI,
             Triple("i686-unknown-linux-gnu").getDefaultExceptionHandling());
