@@ -4681,15 +4681,14 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     //                          1     1     1
     ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
-    if (auto *C = dyn_cast<ConstantSDNode>(Op)) {
-      if (C->isAllOnes()) {
-        Bits = 0xff;
-        return true;
-      }
-      if (C->isZero()) {
-        Bits = 0;
-        return true;
-      }
+    if (isAllOnesOrAllOnesSplat(Op)) {
+      Bits = 0xff;
+      return true;
+    }
+
+    if (isZeroOrZeroSplat(Op)) {
+      Bits = 0;
+      return true;
     }
 
     for (unsigned I = 0; I < Src.size(); ++I) {

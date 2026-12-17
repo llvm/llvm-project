@@ -4236,11 +4236,11 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     //                          1     1     1
     ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
-    if (mi_match(Op, MRI, m_AllOnesInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(-1))) {
       Bits = 0xff;
       return true;
     }
-    if (mi_match(Op, MRI, m_ZeroInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(0))) {
       Bits = 0;
       return true;
     }
