@@ -30,12 +30,10 @@ enum ReportStackKind {
   kReportStackDeallocation = 3,
 };
 
-// Optional role hint for OnAddress. Receivers may use this to tell a fault
-// address apart from an associated heap allocation.
+// Role of an address passed to OnAddress.
 enum ReportAddressKind {
-  kReportAddressOther = 0,
-  kReportAddressFault = 1,
-  kReportAddressAllocation = 2,
+  kReportAddressFault = 0,
+  kReportAddressAllocation = 1,
 };
 
 // Observer of a report. Callbacks run in order between OnStart and OnFinish;
@@ -46,8 +44,7 @@ class ReportReceiver {
   // `type` is the short error name, e.g. "heap-use-after-free".
   virtual void OnStart(const char* sanitizer, const char* type) {}
   // A memory address involved in the report. `size` may be 0.
-  virtual void OnAddress(uptr addr, uptr size, ReportAddressKind kind,
-                         const char* desc) {}
+  virtual void OnAddress(uptr addr, uptr size, ReportAddressKind kind) {}
   // A backtrace involved in the report, ordered innermost-frame first
   // (trace[0] is top-of-stack). `os_tid` is the OS ThreadID (0 if unknown),
   // resolved by each sanitizer under its own locking rules.
@@ -78,8 +75,7 @@ class ReportNotifier {
   static ReportNotifier* Current();
 
   // Notify OnAddress. Does not print.
-  void NotifyAddress(uptr addr, uptr size, ReportAddressKind kind,
-                     const char* desc);
+  void NotifyAddress(uptr addr, uptr size, ReportAddressKind kind);
 
   // Notify OnStack. Does not print. Frames must be ordered innermost-first.
   // Empty stack is treated as a no-op.

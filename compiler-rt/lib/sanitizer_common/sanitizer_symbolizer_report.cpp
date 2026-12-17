@@ -242,7 +242,7 @@ static void ReportStackOverflowImpl(const SignalContext &sig, u32 tid,
     unwind(sig, unwind_context, stack);
     stack->Print();
     if (auto* notifier = ReportNotifier::Current())
-      notifier->NotifyStack(*stack, kReportStackFault, "fault", GetTid());
+      notifier->NotifyStack(*stack, kReportStackFault, nullptr, GetTid());
     ReportErrorSummary(kDescription, stack);
   }
 }
@@ -285,7 +285,7 @@ static void ReportDeadlySignalImpl(const SignalContext &sig, u32 tid,
   unwind(sig, unwind_context, stack);
   stack->Print();
   if (auto* notifier = ReportNotifier::Current())
-    notifier->NotifyStack(*stack, kReportStackFault, "fault", GetTid());
+    notifier->NotifyStack(*stack, kReportStackFault, nullptr, GetTid());
   MaybeDumpInstructionBytes(sig.pc);
   MaybeDumpRegisters(sig.context);
   Printf("%s can not provide additional info.\n", SanitizerToolName);
@@ -313,7 +313,7 @@ void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
                                                    ? "stack-overflow"
                                                    : sig.Describe());
     if (sig.is_true_faulting_addr)
-      notifier.NotifyAddress(sig.addr, 0, kReportAddressFault, "fault");
+      notifier.NotifyAddress(sig.addr, 0, kReportAddressFault);
     ReportDeadlySignal(sig, tid, unwind, unwind_context);
   }
   Report("ABORTING\n");

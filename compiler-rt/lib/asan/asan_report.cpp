@@ -136,9 +136,9 @@ ThreadID ResolveAsanOsTidLocked(u32 tid) {
 static void NotifyHeapDescription(ReportNotifier& notifier,
                                   const HeapAddressDescription& h,
                                   uptr reported_size) {
-  notifier.NotifyAddress(h.addr, reported_size, kReportAddressFault, "fault");
+  notifier.NotifyAddress(h.addr, reported_size, kReportAddressFault);
   notifier.NotifyAddress(h.chunk_access.chunk_begin, h.chunk_access.chunk_size,
-                         kReportAddressAllocation, "allocation");
+                         kReportAddressAllocation);
   if (h.free_tid != kInvalidTid)
     notifier.NotifyStack(StackDepotGet(h.free_stack_id),
                          kReportStackDeallocation, "Freed",
@@ -155,7 +155,7 @@ static void NotifyAddressDescription(ReportNotifier& notifier,
     return;
   }
   notifier.NotifyAddress(d.Address(), d.AsShadow() ? 0 : reported_size,
-                         kReportAddressFault, "fault");
+                         kReportAddressFault);
 }
 
 static void NotifyFromErrorDescription(ReportNotifier& notifier,
@@ -168,7 +168,7 @@ static void NotifyFromErrorDescription(ReportNotifier& notifier,
     case kErrorKindDeadlySignal:
       if (err.DeadlySignal.signal.is_true_faulting_addr)
         notifier.NotifyAddress(err.DeadlySignal.signal.addr, 0,
-                               kReportAddressFault, "fault");
+                               kReportAddressFault);
       return;
     case kErrorKindDoubleFree:
       NotifyHeapDescription(notifier, err.DoubleFree.addr_description, 0);
@@ -219,11 +219,11 @@ static void NotifyFromErrorDescription(ReportNotifier& notifier,
       return;
     case kErrorKindODRViolation:
       notifier.NotifyAddress(err.ODRViolation.global1.beg,
-                             err.ODRViolation.global1.size, kReportAddressFault,
-                             "fault");
+                             err.ODRViolation.global1.size,
+                             kReportAddressFault);
       notifier.NotifyAddress(err.ODRViolation.global2.beg,
-                             err.ODRViolation.global2.size, kReportAddressFault,
-                             "fault");
+                             err.ODRViolation.global2.size,
+                             kReportAddressFault);
       if (err.ODRViolation.stack_id1 && err.ODRViolation.stack_id2) {
         notifier.NotifyStack(StackDepotGet(err.ODRViolation.stack_id1),
                              kReportStackOther, "global [1] registered at", 0);

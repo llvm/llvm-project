@@ -26,7 +26,7 @@ namespace __asan {
 void ErrorBase::PrintFaultStack(const StackTrace& stack) const {
   stack.Print();
   if (auto* notifier = ReportNotifier::Current())
-    notifier->NotifyStack(stack, kReportStackFault, "fault",
+    notifier->NotifyStack(stack, kReportStackFault, nullptr,
                           ResolveAsanOsTidLocked(tid));
 }
 

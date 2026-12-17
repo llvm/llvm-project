@@ -30,11 +30,9 @@ class RecordingReceiver final : public ReportReceiver {
   void OnStart(const char* sanitizer, const char* type) override {
     events.push_back(std::string("start ") + sanitizer + " " + type);
   }
-  void OnAddress(uptr addr, uptr size, ReportAddressKind kind,
-                 const char* desc) override {
+  void OnAddress(uptr addr, uptr size, ReportAddressKind kind) override {
     events.push_back("address " + std::to_string(addr) + " " +
-                     std::to_string(size) + " " + std::to_string(kind) + " " +
-                     Str(desc));
+                     std::to_string(size) + " " + std::to_string(kind));
   }
   void OnStack(const StackTrace& stack, ReportStackKind kind, ThreadID os_tid,
                const char* desc) override {
@@ -68,8 +66,8 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
     EXPECT_EQ(ReportNotifier::Current(), nullptr);
     ReportNotifier notifier("TestSanitizer", "test-error");
     EXPECT_EQ(ReportNotifier::Current(), &notifier);
-    notifier.NotifyAddress(0x1000, 16, kReportAddressFault, "fault");
-    notifier.NotifyAddress(0, 4, kReportAddressFault, "null");
+    notifier.NotifyAddress(0x1000, 16, kReportAddressAllocation);
+    notifier.NotifyAddress(0, 4, kReportAddressFault);
     const uptr frames[] = {1, 2, 3};
     notifier.NotifyStack(StackTrace(frames, 3), kReportStackAllocation, "alloc",
                          77);
@@ -82,8 +80,8 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
 
   ASSERT_EQ(r->events.size(), 6u);
   EXPECT_EQ(r->events[0], "start TestSanitizer test-error");
-  EXPECT_EQ(r->events[1], "address 4096 16 1 fault");
-  EXPECT_EQ(r->events[2], "address 0 4 1 null");
+  EXPECT_EQ(r->events[1], "address 4096 16 1");
+  EXPECT_EQ(r->events[2], "address 0 4 0");
   EXPECT_EQ(r->events[3], "stack 1 2 3 2 t77 alloc");
   EXPECT_EQ(r->events[4], "stack 1 1 t5 <null>");
   EXPECT_EQ(r->events[5], "finish");

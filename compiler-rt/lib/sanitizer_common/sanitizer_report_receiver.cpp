@@ -47,12 +47,12 @@ ReportNotifier::~ReportNotifier() {
 
 ReportNotifier* ReportNotifier::Current() { return g_active_report; }
 
-void ReportNotifier::NotifyAddress(uptr addr, uptr size, ReportAddressKind kind,
-                                   const char* desc) {
+void ReportNotifier::NotifyAddress(uptr addr, uptr size,
+                                   ReportAddressKind kind) {
   // Do not filter addr == 0: callers omit the call when unknown, so 0x0
   // represents a genuine null-pointer dereference.
   if (g_receiver)
-    g_receiver->OnAddress(addr, size, kind, desc);
+    g_receiver->OnAddress(addr, size, kind);
 }
 
 void ReportNotifier::NotifyStack(const StackTrace& stack, ReportStackKind kind,

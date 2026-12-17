@@ -314,8 +314,7 @@ static void NotifyFromReportDesc(ReportNotifier& notifier,
     const ReportMop* mop = rep->mops[i];
     const bool first = i == 0;
     if (first)
-      notifier.NotifyAddress(mop->addr, mop->size, kReportAddressFault,
-                             "fault");
+      notifier.NotifyAddress(mop->addr, mop->size, kReportAddressFault);
     NotifyStack(notifier, mop->stack_trace,
                 first ? kReportStackFault : kReportStackOther,
                 mop->external_tag == kExternalTagNone
@@ -332,7 +331,7 @@ static void NotifyFromReportDesc(ReportNotifier& notifier,
     const ReportLocation* loc = rep->locs[i];
     if (loc->type == ReportLocationHeap) {
       notifier.NotifyAddress(loc->heap_chunk_start, loc->heap_chunk_size,
-                             kReportAddressAllocation, "allocation");
+                             kReportAddressAllocation);
       NotifyStack(notifier, StackDepotGet(loc->stack_id),
                   kReportStackAllocation, "Heap block allocated",
                   ResolveOsTid(rep, loc->tid));

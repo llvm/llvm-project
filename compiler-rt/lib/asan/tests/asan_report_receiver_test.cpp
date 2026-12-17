@@ -32,10 +32,9 @@ class PrintingReceiver final : public ReportReceiver {
     buf_.clear();
     buf_.AppendF("RR: start %s %s", sanitizer, type);
   }
-  void OnAddress(uptr addr, uptr size, ReportAddressKind kind,
-                 const char* desc) override {
-    buf_.AppendF(" | address addr=0x%zx size=%zu kind=%d desc=%s", addr, size,
-                 (int)kind, desc ? desc : "null");
+  void OnAddress(uptr addr, uptr size, ReportAddressKind kind) override {
+    buf_.AppendF(" | address addr=0x%zx size=%zu kind=%d", addr, size,
+                 (int)kind);
   }
   void OnStack(const StackTrace& stack, ReportStackKind kind, ThreadID os_tid,
                const char* desc) override {
@@ -102,11 +101,11 @@ TEST(AddressSanitizer, ReportReceiverDoubleFree) {
   EXPECT_DEATH(
       DoubleFree(),
       "RR: start AddressSanitizer double-free"
-      " \\| address addr=0x.* size=0 kind=1 desc=fault"
-      " \\| address addr=0x.* size=16 kind=2 desc=allocation"
+      " \\| address addr=0x.* size=0 kind=0"
+      " \\| address addr=0x.* size=16 kind=1"
       " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
       " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
-      " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
+      " \\| stack kind=1 os_tid!=0:1 desc=null size=1 frame0=0xa123"
       " \\| finish");
 }
 
@@ -114,27 +113,27 @@ TEST(AddressSanitizer, ReportReceiverUseAfterFree) {
   EXPECT_DEATH(
       UseAfterFree(),
       "RR: start AddressSanitizer heap-use-after-free"
-      " \\| address addr=0x.* size=1 kind=1 desc=fault"
-      " \\| address addr=0x.* size=16 kind=2 desc=allocation"
+      " \\| address addr=0x.* size=1 kind=0"
+      " \\| address addr=0x.* size=16 kind=1"
       " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
       " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
-      " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
+      " \\| stack kind=1 os_tid!=0:1 desc=null size=1 frame0=0xa123"
       " \\| finish");
 }
 
 TEST(AddressSanitizer, ReportReceiverNullDeref) {
   EXPECT_DEATH(NullDeref(),
                "RR: start AddressSanitizer unknown-crash"
-               " \\| address addr=0x0 size=4 kind=1 desc=fault"
-               " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
+               " \\| address addr=0x0 size=4 kind=0"
+               " \\| stack kind=1 os_tid!=0:1 desc=null size=1 frame0=0xa123"
                " \\| finish");
 }
 
 TEST(AddressSanitizer, ReportReceiverODRViolation) {
   EXPECT_DEATH(ODRViolation(),
                "RR: start AddressSanitizer odr-violation"
-               " \\| address addr=0x1000 size=8 kind=1 desc=fault"
-               " \\| address addr=0x2000 size=16 kind=1 desc=fault"
+               " \\| address addr=0x1000 size=8 kind=0"
+               " \\| address addr=0x2000 size=16 kind=0"
                " \\| stack kind=0 os_tid!=0:0 desc=global \\[1\\] "
                "registered at size=1 frame0=0xb101"
                " \\| stack kind=0 os_tid!=0:0 desc=global \\[2\\] "
