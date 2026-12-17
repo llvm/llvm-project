@@ -1180,9 +1180,9 @@ void elf::addArmInputSectionMappingSymbols(Ctx &ctx) {
       if (!isArmMapSymbol(def) && !isDataMapSymbol(def) &&
           !isThumbMapSymbol(def))
         continue;
-      if (auto *sec = dyn_cast_if_present<InputSection>(def->section))
+      if (auto *sec = def->section; sec && sec->isDirectToOS())
         if (sec->flags & SHF_EXECINSTR)
-          sectionMap[sec].push_back(def);
+          sectionMap[cast<InputSection>(sec)].push_back(def);
     }
   }
 }
@@ -1305,8 +1305,8 @@ void elf::convertArmInstructionstoBE8(Ctx &ctx, InputSection *sec,
 
 // Initialize symbols. symbols is a parallel array to the corresponding ELF
 // symbol table.
-template <class ELFT> void ObjFile<ELFT>::importCmseSymbols() {
-  ArrayRef<Elf_Sym> eSyms = getELFSyms<ELFT>();
+void ObjFile::importCmseSymbols() {
+  ArrayRef<Elf_Sym> eSyms = getELFSyms();
   // Error for local symbols. The symbol at index 0 is LOCAL. So skip it.
   for (size_t i = 1, end = firstGlobal; i != end; ++i) {
     Err(ctx) << "CMSE symbol '" << CHECK2(eSyms[i].getName(stringTable), this)
@@ -1555,7 +1555,7 @@ template <typename ELFT> void elf::writeARMCmseImportLib(Ctx &ctx) {
       std::make_unique<StringTableSection>(ctx, ".shstrtab", /*dynamic=*/false);
   auto strtab =
       std::make_unique<StringTableSection>(ctx, ".strtab", /*dynamic=*/false);
-  auto impSymTab = std::make_unique<SymbolTableSection<ELFT>>(ctx, *strtab);
+  auto impSymTab = std::make_unique<SymbolTableSection>(ctx, *strtab);
 
   SmallVector<std::pair<std::unique_ptr<OutputSection>, SyntheticSection *>, 0>
       osIsPairs;
@@ -1654,8 +1654,3 @@ template void elf::writeARMCmseImportLib<ELF32LE>(Ctx &);
 template void elf::writeARMCmseImportLib<ELF32BE>(Ctx &);
 template void elf::writeARMCmseImportLib<ELF64LE>(Ctx &);
 template void elf::writeARMCmseImportLib<ELF64BE>(Ctx &);
-
-template void ObjFile<ELF32LE>::importCmseSymbols();
-template void ObjFile<ELF32BE>::importCmseSymbols();
-template void ObjFile<ELF64LE>::importCmseSymbols();
-template void ObjFile<ELF64BE>::importCmseSymbols();

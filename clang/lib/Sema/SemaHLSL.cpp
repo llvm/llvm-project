@@ -1373,12 +1373,13 @@ void SemaHLSL::checkSemanticAnnotation(
   // A system-value name can have an arbitrary interpretation, for example
   // SV_Position on a vertex input. Only the general type restrictions apply.
   if (Interpretation == llvm::hlsl::SemanticInterpretation::Arbitrary) {
-    diagnoseSemanticType(Param, SemanticAttr, SemanticKind::Arbitrary);
+    diagnoseSemanticType(Param, SemanticAttr, SemanticKind::Arbitrary,
+                         SC.CurrentIOType);
     return;
   }
 
   diagnoseSystemSemanticIndex(SemanticAttr, Kind, ElementCount);
-  diagnoseSemanticType(Param, SemanticAttr, Kind);
+  diagnoseSemanticType(Param, SemanticAttr, Kind, SC.CurrentIOType);
   diagnoseSemanticShaderModel(SemanticAttr, Kind);
 }
 
@@ -1481,9 +1482,13 @@ static bool isIntUpTo32Element(const ASTContext &Ctx, QualType Elem) {
          isIntElementOfWidth(Ctx, Elem, 32);
 }
 
+static bool isUIntUpTo32Element(const ASTContext &Ctx, QualType Elem) {
+  return Elem->isUnsignedIntegerType() && isIntUpTo32Element(Ctx, Elem);
+}
+
 void SemaHLSL::diagnoseSemanticType(const Decl *D,
                                     const HLSLAppliedSemanticAttr *A,
-                                    SemanticKind Kind) {
+                                    SemanticKind Kind, IOType CurrentIOType) {
   assert(Kind != SemanticKind::Invalid && "expected a valid semantic");
   ASTContext &Ctx = getASTContext();
 
@@ -1524,7 +1529,6 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   case SemanticKind::StartVertexLocation:
   case SemanticKind::StartInstanceLocation:
   case SemanticKind::ViewID:
-  case SemanticKind::Coverage:
   case SemanticKind::InnerCoverage:
     if (DeclaredTy != T || !T->isScalarType() ||
         !isIntElementOfWidth(Ctx, T, 32))
@@ -1532,6 +1536,17 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << A->getAttrName() << /* scalar */ 0 << 1 << /* 32 bit integer */ 1
           << DeclaredTy;
     return;
+  case SemanticKind::Coverage: {
+    bool IsOut = any(CurrentIOType & IOType::Out);
+    if (DeclaredTy != T || !T->isScalarType() ||
+        (IsOut && !T->isUnsignedIntegerType()) ||
+        !isIntElementOfWidth(Ctx, T, 32))
+      Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
+          << A->getAttrName() << /* scalar */ 0 << 1
+          << /* 32 bit unsigned integer / 32 bit integer */ (IsOut ? 4 : 1)
+          << DeclaredTy;
+    return;
+  }
   case SemanticKind::GroupIndex:
     if (!isIntElementOfWidth(Ctx, ElemTy, 32) || Components != 1)
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
@@ -1539,10 +1554,10 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << DeclaredTy;
     return;
   case SemanticKind::VertexID:
-    if (!isIntUpTo32Element(Ctx, ElemTy) || Components != 1)
+    if (!isUIntUpTo32Element(Ctx, ElemTy) || Components != 1)
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar */ 0 << 1
-          << /* 16 or 32 bit integer */ 0 << DeclaredTy;
+          << /* 16 or 32 bit unsigned integer */ 3 << DeclaredTy;
     return;
   case SemanticKind::Position:
   case SemanticKind::Target:
@@ -1574,10 +1589,10 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
   case SemanticKind::RenderTargetArrayIndex:
     // SPIR-V declares these built-ins as 32-bit integers and converts 16-bit
     // declarations.
-    if (!DeclaredTy->isScalarType() || !isIntUpTo32Element(Ctx, DeclaredTy))
+    if (!DeclaredTy->isScalarType() || !isUIntUpTo32Element(Ctx, DeclaredTy))
       Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
           << A->getAttrName() << /* scalar */ 0 << 1
-          << /* 16 or 32 bit integer */ 0 << DeclaredTy;
+          << /* 16 or 32 bit unsigned integer */ 3 << DeclaredTy;
     return;
   case SemanticKind::InstanceID:
   case SemanticKind::ShadingRate:
@@ -3778,21 +3793,19 @@ void SemaHLSL::ActOnEndOfTranslationUnit(TranslationUnitDecl *TU) {
   diagnoseAvailabilityViolations(TU);
 }
 
-// For resource member access through a global struct array, verify that the
-// array index selecting the struct element is a constant integer expression.
-// Returns false if the member expression is invalid.
-bool SemaHLSL::ActOnResourceMemberAccessExpr(MemberExpr *ME) {
-  assert((ME->getType()->isHLSLResourceRecord() ||
-          ME->getType()->isHLSLResourceRecordArray()) &&
-         "expected member expr to have resource record type or array of them");
+// Walk the AST to the VarDecl of the parent struct instance and take
+// note of any non-constant array indexing along the way. If the VarDecl we find
+// is a global variable, report error if there was any non-constant array index
+// in the resource member access along the way.
+bool SemaHLSL::CheckResourceArrayAccess(const Expr *E) {
+  assert((hlsl::isStructOrArrayOfWithResources(E->getType()) ||
+          E->getType()->isHLSLResourceRecord()) &&
+         "expected intangible struct in hlsl_constant address space,"
+         "HLSL resource, or struct with resources");
 
-  // Walk the AST from MemberExpr to the VarDecl of the parent struct instance
-  // and take note of any non-constant array indexing along the way. If the
-  // VarDecl we find is a global variable, report error if there was any
-  // non-constant array index in the resource member access along the way.
   const Expr *NonConstIndexExpr = nullptr;
-  const Expr *E = ME->getBase();
   while (E) {
+    E = E->IgnoreParens();
     if (const DeclRefExpr *DRE = dyn_cast<DeclRefExpr>(E)) {
       if (!NonConstIndexExpr)
         return true;
@@ -3808,7 +3821,8 @@ bool SemaHLSL::ActOnResourceMemberAccessExpr(MemberExpr *ME) {
 
     if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(E)) {
       const Expr *IdxExpr = ASE->getIdx();
-      if (!IdxExpr->isIntegerConstantExpr(SemaRef.getASTContext()))
+      if (!isa<ArrayInitIndexExpr>(IdxExpr) &&
+          !IdxExpr->isIntegerConstantExpr(SemaRef.getASTContext()))
         NonConstIndexExpr = IdxExpr;
       E = ASE->getBase();
     } else if (const auto *SubME = dyn_cast<MemberExpr>(E)) {
@@ -3817,8 +3831,11 @@ bool SemaHLSL::ActOnResourceMemberAccessExpr(MemberExpr *ME) {
       E = ICE->getSubExpr();
     } else if (isa<CXXThisExpr>(E)) {
       return true;
+    } else if (const auto *OVE = dyn_cast<OpaqueValueExpr>(E)) {
+      E = OVE->getSourceExpr();
     } else {
-      llvm_unreachable("unexpected expr type in resource member access");
+      llvm_unreachable(
+          "unexpected expr type in resource array dynamic index check");
     }
   }
   return true;
