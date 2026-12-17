@@ -272,7 +272,7 @@ static const SymbolizedStack *SkipTsanInternalFrames(SymbolizedStack *frames) {
 
 static void NotifyStack(ReportNotifier& notifier, const StackTrace& trace,
                         ReportStackKind kind, const char* desc) {
-  if (!trace.size)
+  if (!trace.trace || !trace.size)
     return;
   // TSan stores traces outermost-first; ReportReceiver expects innermost-first.
   VarSizeStackTrace reversed;

@@ -8,7 +8,6 @@
 //
 // Incremental reporting API: sanitizers push structured events (addresses,
 // stacks) to a registered ReportReceiver while a report is emitted.
-// NotifyX methods only notify the receiver; the caller prints.
 //
 //===----------------------------------------------------------------------===//
 #ifndef SANITIZER_REPORT_RECEIVER_H
@@ -66,11 +65,9 @@ class ReportNotifier {
 
   explicit operator bool() const { return receiver_ != nullptr; }
 
-  // Notify OnAddress. Does not print.
   void NotifyAddress(uptr addr, uptr size, ReportAddressKind kind);
 
-  // Notify OnStack. Does not print. Frames must be ordered innermost-first.
-  // Empty stack is treated as a no-op.
+  // Frames must be ordered innermost-first. Empty stack is a no-op.
   void NotifyStack(const StackTrace& stack, ReportStackKind kind,
                    const char* desc);
 
