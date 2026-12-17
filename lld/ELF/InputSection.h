@@ -107,8 +107,8 @@ public:
   // These corresponds to the fields in Elf_Shdr.
   uint64_t flags;
   uint32_t type;
-  uint32_t link = 0;
-  uint32_t info = 0;
+  // Index in file's section headers; 0 if the section has no header.
+  uint32_t shndx = 0;
   uint32_t entsize;
   // log2 of sh_addralign.
   uint8_t p2align;
@@ -212,6 +212,9 @@ public:
 
   // Returns the size of this section (even if this is a common or BSS.)
   size_t getSize() const;
+
+  uint32_t link() const;
+  uint32_t info() const;
 
   InputSection *getLinkOrderDep() const;
 
