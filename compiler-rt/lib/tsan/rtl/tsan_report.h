@@ -19,6 +19,10 @@
 #include "sanitizer_common/sanitizer_vector.h"
 #include "tsan_defs.h"
 
+namespace __sanitizer {
+class ScopedSanitizerReport;
+}
+
 namespace __tsan {
 
 enum ReportType {
@@ -139,6 +143,11 @@ class ReportDesc {
 // Format and output the report to the console/log. No additional logic.
 void PrintReport(const ReportDesc *rep);
 void PrintStack(const ReportStack *stack);
+#if !SANITIZER_GO
+const char *ReportTypeDescription(ReportType typ);
+void NotifyFromReportDesc(__sanitizer::ScopedSanitizerReport &srep,
+                          const ReportDesc *rep);
+#endif
 
 }  // namespace __tsan
 

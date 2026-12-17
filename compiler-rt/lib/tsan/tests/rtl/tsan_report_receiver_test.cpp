@@ -62,9 +62,8 @@ TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
   ReportReceiverTestOnlyReset();
 
   const std::vector<std::string>& e = receiver.events;
-  ASSERT_GE(e.size(), 5u);
-  EXPECT_EQ(e.front(), "start ThreadSanitizer data race");
-  EXPECT_EQ(e[1].substr(0, 36), "title WARNING: ThreadSanitizer: data");
+  ASSERT_GE(e.size(), 4u);
+  EXPECT_EQ(e.front(), "start ThreadSanitizer data-race");
   EXPECT_EQ(e.back(), "finish");
   int fault_addresses = 0, stacks = 0;
   for (const std::string& ev : e) {

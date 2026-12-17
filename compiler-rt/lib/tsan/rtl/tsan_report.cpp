@@ -10,15 +10,14 @@
 //
 //===----------------------------------------------------------------------===//
 #include "tsan_report.h"
-
+#include "tsan_platform.h"
+#include "tsan_rtl.h"
 #include "sanitizer_common/sanitizer_file.h"
 #include "sanitizer_common/sanitizer_placement_new.h"
 #include "sanitizer_common/sanitizer_report_decorator.h"
 #include "sanitizer_common/sanitizer_report_receiver.h"
 #include "sanitizer_common/sanitizer_stackdepot.h"
 #include "sanitizer_common/sanitizer_stacktrace_printer.h"
-#include "tsan_platform.h"
-#include "tsan_rtl.h"
 
 namespace __tsan {
 
@@ -48,6 +47,45 @@ const char *thread_name(char *buf, Tid tid) {
     return "main thread";
   internal_snprintf(buf, kThreadBufSize, "thread T%d", tid);
   return buf;
+}
+
+const char *ReportTypeDescription(ReportType typ) {
+  switch (typ) {
+    case ReportTypeRace:
+      return "data-race";
+    case ReportTypeVptrRace:
+      return "data-race-vptr";
+    case ReportTypeUseAfterFree:
+      return "heap-use-after-free";
+    case ReportTypeVptrUseAfterFree:
+      return "heap-use-after-free-vptr";
+    case ReportTypeExternalRace:
+      return "external-race";
+    case ReportTypeThreadLeak:
+      return "thread-leak";
+    case ReportTypeMutexDestroyLocked:
+      return "locked-mutex-destroy";
+    case ReportTypeMutexDoubleLock:
+      return "mutex-double-lock";
+    case ReportTypeMutexInvalidAccess:
+      return "mutex-invalid-access";
+    case ReportTypeMutexBadUnlock:
+      return "mutex-bad-unlock";
+    case ReportTypeMutexBadReadLock:
+      return "mutex-bad-read-lock";
+    case ReportTypeMutexBadReadUnlock:
+      return "mutex-bad-read-unlock";
+    case ReportTypeSignalUnsafe:
+      return "signal-unsafe-call";
+    case ReportTypeErrnoInSignal:
+      return "errno-in-signal-handler";
+    case ReportTypeDeadlock:
+      return "lock-order-inversion";
+    case ReportTypeMutexHeldWrongContext:
+      return "mutex-held-in-wrong-context";
+      // No default case so compiler warns us if we miss one
+  }
+  UNREACHABLE("missing case");
 }
 
 static const char *ReportTypeString(ReportType typ, uptr tag) {
@@ -130,88 +168,90 @@ static const char *ExternalMopDesc(bool first, bool write) {
                : (write ? "Previous modifying" : "Previous read-only");
 }
 
-static void PrintMop(ScopedSanitizerReport& srep, const ReportMop* mop,
-                     bool first) {
-  Decorator d;
+static void DescribeMop(const ReportMop *mop, bool first,
+                        InternalScopedString *s) {
   char thrbuf[kThreadBufSize];
-  Printf("%s", d.Access());
-  InternalScopedString s;
   if (mop->external_tag == kExternalTagNone) {
-    s.AppendF("%s of size %d at %p by %s",
-              MopDesc(first, mop->write, mop->atomic), mop->size,
-              (void*)mop->addr, thread_name(thrbuf, mop->tid));
+    s->AppendF("%s of size %d at %p by %s",
+               MopDesc(first, mop->write, mop->atomic), mop->size,
+               (void *)mop->addr, thread_name(thrbuf, mop->tid));
   } else {
     const char *object_type = GetObjectTypeFromTag(mop->external_tag);
     if (object_type == nullptr)
       object_type = "external object";
-    s.AppendF("%s access of %s at %p by %s", ExternalMopDesc(first, mop->write),
-              object_type, (void*)mop->addr, thread_name(thrbuf, mop->tid));
+    s->AppendF("%s access of %s at %p by %s", ExternalMopDesc(first, mop->write),
+               object_type, (void *)mop->addr, thread_name(thrbuf, mop->tid));
   }
+}
+
+static void PrintMop(const ReportMop *mop, bool first) {
+  Decorator d;
+  InternalScopedString s;
+  DescribeMop(mop, first, &s);
+  Printf("%s", d.Access());
   Printf("  %s", s.data());
   PrintMutexSet(mop->mset);
   Printf(":\n");
   Printf("%s", d.Default());
-  if (first)
-    srep.NotifyAddress((uptr)mop->addr, mop->size, kReportAddressFault,
-                       "fault");
   PrintStack(mop->stack);
-  srep.NotifyStack(mop->stack_trace, kReportStackOther, s.data(), mop->tid,
-                   kReportStackBottomFirst);
 }
 
-static void PrintLocation(ScopedSanitizerReport& srep,
-                          const ReportLocation* loc) {
-  Decorator d;
+static bool DescribeLocation(const ReportLocation *loc,
+                             InternalScopedString *s) {
   char thrbuf[kThreadBufSize];
-  bool print_stack = false;
-  ReportStackKind stack_kind = kReportStackOther;
-  InternalScopedString s;
-  if (loc->type == ReportLocationGlobal) {
-    const DataInfo &global = loc->global;
-    if (global.size != 0)
-      s.AppendF("Location is global '%s' of size %zu at %p (%s+0x%zx)",
-                global.name, global.size, reinterpret_cast<void*>(global.start),
-                StripModuleName(global.module), global.module_offset);
-    else
-      s.AppendF("Location is global '%s' at %p (%s+0x%zx)", global.name,
-                reinterpret_cast<void*>(global.start),
-                StripModuleName(global.module), global.module_offset);
-  } else if (loc->type == ReportLocationHeap) {
-    const char *object_type = GetObjectTypeFromTag(loc->external_tag);
-    if (!object_type)
-      s.AppendF("Location is heap block of size %zu at %p allocated by %s:",
-                loc->heap_chunk_size,
-                reinterpret_cast<void*>(loc->heap_chunk_start),
-                thread_name(thrbuf, loc->tid));
-    else
-      s.AppendF(
-          "Location is %s of size %zu at %p allocated by %s:", object_type,
-          loc->heap_chunk_size, reinterpret_cast<void*>(loc->heap_chunk_start),
-          thread_name(thrbuf, loc->tid));
-    print_stack = true;
-    stack_kind = kReportStackAllocation;
-    srep.NotifyAddress((uptr)loc->heap_chunk_start, loc->heap_chunk_size,
-                       kReportAddressAllocation, "allocation");
-  } else if (loc->type == ReportLocationStack) {
-    s.AppendF("Location is stack of %s.", thread_name(thrbuf, loc->tid));
-  } else if (loc->type == ReportLocationTLS) {
-    s.AppendF("Location is TLS of %s.", thread_name(thrbuf, loc->tid));
-  } else if (loc->type == ReportLocationFD) {
-    s.AppendF("Location is file descriptor %d %s by %s at:", loc->fd,
-              loc->fd_closed ? "destroyed" : "created",
-              thread_name(thrbuf, loc->tid));
-    print_stack = true;
+  switch (loc->type) {
+    case ReportLocationGlobal: {
+      const DataInfo &global = loc->global;
+      if (global.size != 0)
+        s->AppendF("Location is global '%s' of size %zu at %p (%s+0x%zx)",
+                   global.name, global.size,
+                   reinterpret_cast<void *>(global.start),
+                   StripModuleName(global.module), global.module_offset);
+      else
+        s->AppendF("Location is global '%s' at %p (%s+0x%zx)", global.name,
+                   reinterpret_cast<void *>(global.start),
+                   StripModuleName(global.module), global.module_offset);
+      return false;
+    }
+    case ReportLocationHeap: {
+      const char *object_type = GetObjectTypeFromTag(loc->external_tag);
+      if (!object_type)
+        s->AppendF("Location is heap block of size %zu at %p allocated by %s:",
+                   loc->heap_chunk_size,
+                   reinterpret_cast<void *>(loc->heap_chunk_start),
+                   thread_name(thrbuf, loc->tid));
+      else
+        s->AppendF("Location is %s of size %zu at %p allocated by %s:",
+                   object_type, loc->heap_chunk_size,
+                   reinterpret_cast<void *>(loc->heap_chunk_start),
+                   thread_name(thrbuf, loc->tid));
+      return true;
+    }
+    case ReportLocationStack:
+      s->AppendF("Location is stack of %s.", thread_name(thrbuf, loc->tid));
+      return false;
+    case ReportLocationTLS:
+      s->AppendF("Location is TLS of %s.", thread_name(thrbuf, loc->tid));
+      return false;
+    case ReportLocationFD:
+      s->AppendF("Location is file descriptor %d %s by %s at:", loc->fd,
+                 loc->fd_closed ? "destroyed" : "created",
+                 thread_name(thrbuf, loc->tid));
+      return true;
   }
+  UNREACHABLE("missing case");
+}
+
+static void PrintLocation(const ReportLocation *loc) {
+  Decorator d;
+  InternalScopedString s;
+  bool print_stack = DescribeLocation(loc, &s);
   Printf("%s", d.Location());
   Printf("  %s", s.data());
   Printf(print_stack ? "\n" : "\n\n");
   Printf("%s", d.Default());
-  if (print_stack) {
+  if (print_stack)
     PrintStack(loc->stack);
-    StackTrace trace = StackDepotGet(loc->stack_id);
-    srep.NotifyStack(trace, stack_kind, s.data(), loc->tid,
-                     kReportStackBottomFirst);
-  }
 }
 
 static void PrintMutexShort(const ReportMutex *rm, const char *after) {
@@ -226,52 +266,51 @@ static void PrintMutexShortWithAddress(const ReportMutex *rm,
          reinterpret_cast<void *>(rm->addr), d.Default(), after);
 }
 
-static void PrintMutex(ScopedSanitizerReport& srep, const ReportMutex* rm) {
+static void DescribeMutex(const ReportMutex *rm, InternalScopedString *s) {
+  s->AppendF("Mutex M%u (%p) created at:", rm->id,
+             reinterpret_cast<void *>(rm->addr));
+}
+
+static void PrintMutex(const ReportMutex *rm) {
   Decorator d;
-  Printf("%s", d.Mutex());
   InternalScopedString s;
-  s.AppendF("Mutex M%u (%p) created at:", rm->id,
-            reinterpret_cast<void*>(rm->addr));
+  DescribeMutex(rm, &s);
+  Printf("%s", d.Mutex());
   Printf("  %s\n", s.data());
   Printf("%s", d.Default());
   PrintStack(rm->stack);
-  StackTrace trace = StackDepotGet(rm->stack_id);
-  srep.NotifyStack(trace, kReportStackOther, s.data(), kInvalidTid,
-                   kReportStackBottomFirst);
 }
 
-static void PrintThread(ScopedSanitizerReport& srep, const ReportThread* rt) {
+static bool DescribeThread(const ReportThread *rt, InternalScopedString *s) {
+  char thrbuf[kThreadBufSize];
+  s->AppendF("Thread T%d", rt->id);
+  if (rt->name && rt->name[0] != '\0')
+    s->AppendF(" '%s'", rt->name);
+  const char *thread_status = rt->running ? "running" : "finished";
+  if (rt->thread_type == ThreadType::Worker) {
+    s->AppendF(" (tid=%llu, %s) is a GCD worker thread", rt->os_id,
+               thread_status);
+    return false;
+  }
+  s->AppendF(" (tid=%llu, %s) created by %s", rt->os_id, thread_status,
+             thread_name(thrbuf, rt->parent_tid));
+  if (rt->stack)
+    s->Append(" at:");
+  return true;
+}
+
+static void PrintThread(const ReportThread *rt) {
   Decorator d;
   if (rt->id == kMainTid)  // Little sense in describing the main thread.
     return;
-  char thrbuf[kThreadBufSize];
   InternalScopedString s;
-  s.AppendF("Thread T%d", rt->id);
-  if (rt->name && rt->name[0] != '\0')
-    s.AppendF(" '%s'", rt->name);
-  const char *thread_status = rt->running ? "running" : "finished";
-  bool print_stack = true;
-  if (rt->thread_type == ThreadType::Worker) {
-    s.AppendF(" (tid=%llu, %s) is a GCD worker thread", rt->os_id,
-              thread_status);
-    print_stack = false;
-  } else {
-    s.AppendF(" (tid=%llu, %s) created by %s", rt->os_id, thread_status,
-              thread_name(thrbuf, rt->parent_tid));
-    if (rt->stack)
-      s.Append(" at:");
-  }
+  bool print_stack = DescribeThread(rt, &s);
   Printf("%s", d.ThreadDescription());
   Printf("  %s", s.data());
   Printf(print_stack ? "\n" : "\n\n");
   Printf("%s", d.Default());
-  if (print_stack) {
+  if (print_stack)
     PrintStack(rt->stack);
-    // The creation stack was captured by the parent thread.
-    StackTrace trace = StackDepotGet(rt->stack_id);
-    srep.NotifyStack(trace, kReportStackOther, s.data(), rt->parent_tid,
-                     kReportStackBottomFirst);
-  }
 }
 
 static void PrintSleep(const ReportStack *s) {
@@ -304,11 +343,10 @@ void PrintReport(const ReportDesc *rep) {
   Decorator d;
   Printf("==================\n");
   const char *rep_typ_str = ReportTypeString(rep->typ, rep->tag);
-
-  ScopedSanitizerReport srep("ThreadSanitizer", rep_typ_str,
-                             /*title_with_pid=*/false);
-  srep.PrintTitleF(d.Warning(), "WARNING: ThreadSanitizer: %s (pid=%d)",
-                   rep_typ_str, (int)internal_getpid());
+  Printf("%s", d.Warning());
+  Printf("WARNING: ThreadSanitizer: %s (pid=%d)\n", rep_typ_str,
+         (int)internal_getpid());
+  Printf("%s", d.Default());
 
   if (rep->typ == ReportTypeErrnoInSignal)
     Printf("  Signal %u handler invoked at:\n", rep->signum);
@@ -330,24 +368,14 @@ void PrintReport(const ReportDesc *rep) {
       Printf("%s", d.ThreadDescription());
       Printf("%s:\n", thread_name(thrbuf, rep->unique_tids[i]));
       Printf("%s", d.Default());
-      // rep->stacks[i] is the symbolization of rep->added_stacks[i], which
-      // holds the raw trace that receivers get.
       if (flags()->second_deadlock_stack) {
-        PrintStack(rep->stacks[2 * i]);
-        srep.NotifyStack(rep->added_stacks[2 * i].stack_trace,
-                         kReportStackOther, nullptr, rep->unique_tids[i],
-                         kReportStackBottomFirst);
+        PrintStack(rep->stacks[2*i]);
         Printf("  Mutex ");
         PrintMutexShort(rep->mutexes[i],
                         " previously acquired by the same thread here:\n");
-        PrintStack(rep->stacks[2 * i + 1]);
-        srep.NotifyStack(rep->added_stacks[2 * i + 1].stack_trace,
-                         kReportStackOther, nullptr, rep->unique_tids[i],
-                         kReportStackBottomFirst);
+        PrintStack(rep->stacks[2*i+1]);
       } else {
         PrintStack(rep->stacks[i]);
-        srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
-                         nullptr, rep->unique_tids[i], kReportStackBottomFirst);
         if (i == 0)
           Printf(
               "    HINT: use TSAN_OPTIONS=second_deadlock_stack=1 "
@@ -359,26 +387,25 @@ void PrintReport(const ReportDesc *rep) {
       if (i)
         Printf("  and:\n");
       PrintStack(rep->stacks[i]);
-      srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
-                       nullptr, kInvalidTid, kReportStackBottomFirst);
     }
   }
 
   for (uptr i = 0; i < rep->mops.Size(); i++)
-    PrintMop(srep, rep->mops[i], i == 0);
+    PrintMop(rep->mops[i], i == 0);
 
   if (rep->sleep)
     PrintSleep(rep->sleep);
 
-  for (uptr i = 0; i < rep->locs.Size(); i++) PrintLocation(srep, rep->locs[i]);
+  for (uptr i = 0; i < rep->locs.Size(); i++)
+    PrintLocation(rep->locs[i]);
 
   if (rep->typ != ReportTypeDeadlock) {
     for (uptr i = 0; i < rep->mutexes.Size(); i++)
-      PrintMutex(srep, rep->mutexes[i]);
+      PrintMutex(rep->mutexes[i]);
   }
 
   for (uptr i = 0; i < rep->threads.Size(); i++)
-    PrintThread(srep, rep->threads[i]);
+    PrintThread(rep->threads[i]);
 
   if (rep->typ == ReportTypeThreadLeak && rep->count > 1)
     Printf("  And %d more similar thread leaks.\n\n", rep->count - 1);
@@ -392,6 +419,83 @@ void PrintReport(const ReportDesc *rep) {
     DumpProcessMap();
 
   Printf("==================\n");
+}
+
+void NotifyFromReportDesc(ScopedSanitizerReport &srep, const ReportDesc *rep) {
+  if (rep->typ == ReportTypeDeadlock) {
+    for (uptr i = 0; i < rep->mutexes.Size(); i++) {
+      if (flags()->second_deadlock_stack) {
+        srep.NotifyStack(rep->added_stacks[2 * i].stack_trace,
+                         kReportStackOther, nullptr, rep->unique_tids[i],
+                         kReportStackBottomFirst);
+        srep.NotifyStack(rep->added_stacks[2 * i + 1].stack_trace,
+                         kReportStackOther, nullptr, rep->unique_tids[i],
+                         kReportStackBottomFirst);
+      } else {
+        srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
+                         nullptr, rep->unique_tids[i], kReportStackBottomFirst);
+      }
+    }
+  } else {
+    for (uptr i = 0; i < rep->added_stacks.Size(); i++) {
+      srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
+                       nullptr, kInvalidTid, kReportStackBottomFirst);
+    }
+  }
+
+  InternalScopedString desc;
+  for (uptr i = 0; i < rep->mops.Size(); i++) {
+    const ReportMop *mop = rep->mops[i];
+    if (i == 0)
+      srep.NotifyAddress((uptr)mop->addr, mop->size, kReportAddressFault,
+                         "fault");
+    desc.clear();
+    DescribeMop(mop, i == 0, &desc);
+    srep.NotifyStack(mop->stack_trace, kReportStackOther, desc.data(), mop->tid,
+                     kReportStackBottomFirst);
+  }
+
+  if (rep->sleep && rep->sleep_stack_id) {
+    srep.NotifyStack(StackDepotGet(rep->sleep_stack_id), kReportStackOther,
+                     "As if synchronized via sleep:", kInvalidTid,
+                     kReportStackBottomFirst);
+  }
+
+  for (uptr i = 0; i < rep->locs.Size(); i++) {
+    const ReportLocation *loc = rep->locs[i];
+    if (loc->type != ReportLocationHeap && loc->type != ReportLocationFD)
+      continue;
+    if (loc->type == ReportLocationHeap)
+      srep.NotifyAddress((uptr)loc->heap_chunk_start, loc->heap_chunk_size,
+                         kReportAddressAllocation, "allocation");
+    desc.clear();
+    DescribeLocation(loc, &desc);
+    srep.NotifyStack(
+        StackDepotGet(loc->stack_id),
+        loc->type == ReportLocationHeap ? kReportStackAllocation
+                                        : kReportStackOther,
+        desc.data(), loc->tid, kReportStackBottomFirst);
+  }
+
+  if (rep->typ != ReportTypeDeadlock) {
+    for (uptr i = 0; i < rep->mutexes.Size(); i++) {
+      const ReportMutex *rm = rep->mutexes[i];
+      desc.clear();
+      DescribeMutex(rm, &desc);
+      srep.NotifyStack(StackDepotGet(rm->stack_id), kReportStackOther,
+                       desc.data(), kInvalidTid, kReportStackBottomFirst);
+    }
+  }
+
+  for (uptr i = 0; i < rep->threads.Size(); i++) {
+    const ReportThread *rt = rep->threads[i];
+    if (rt->id == kMainTid)
+      continue;
+    desc.clear();
+    if (DescribeThread(rt, &desc))
+      srep.NotifyStack(StackDepotGet(rt->stack_id), kReportStackOther,
+                       desc.data(), rt->parent_tid, kReportStackBottomFirst);
+  }
 }
 
 #else  // #if !SANITIZER_GO
