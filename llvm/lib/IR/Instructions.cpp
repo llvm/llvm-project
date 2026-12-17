@@ -412,7 +412,7 @@ bool CallBase::isReturnNonNull() const {
   if (hasRetAttr(Attribute::NonNull))
     return true;
 
-  if (getType()->isPointerTy() && getRetDereferenceableBytes() > 0 &&
+  if (getRetDereferenceableBytes() > 0 &&
       !NullPointerIsDefined(getCaller(), getType()->getPointerAddressSpace()))
     return true;
 
@@ -466,8 +466,7 @@ bool CallBase::paramHasNonNullAttr(unsigned ArgNo,
       (AllowUndefOrPoison || paramHasAttr(ArgNo, Attribute::NoUndef)))
     return true;
 
-  if (getArgOperand(ArgNo)->getType()->isPointerTy() &&
-      paramHasAttr(ArgNo, Attribute::Dereferenceable) &&
+  if (paramHasAttr(ArgNo, Attribute::Dereferenceable) &&
       !NullPointerIsDefined(
           getCaller(),
           getArgOperand(ArgNo)->getType()->getPointerAddressSpace()))

@@ -1648,11 +1648,11 @@ Currently, only the following parameter attributes are defined:
 
 `nonnull`
 :   This indicates that the parameter or return pointer (or vector of pointers)
-    is not null. If applied to a vector of pointers, *all* pointers (elements)
-    are not null. This attribute may only be applied to pointer or vector of
+    is not null. This attribute may only be applied to pointer or vector of
     pointer parameters and return values. This is not checked or enforced by
     LLVM; if the parameter or return pointer is null,
-    {ref}`poison value <poisonvalues>` is returned or passed instead.
+    {ref}`poison value <poisonvalues>` is returned or passed instead. If applied
+    to a vector of pointers, the attribute applies lane-wise.
     The `nonnull` attribute only refers to the address bits of the pointers.
     If all the address bits are zero, the result will be a poison value, even
     if the pointer has non-zero non-address bits or non-zero external state.
