@@ -1,8 +1,8 @@
 ; RUN: opt -S -passes=spirv-lower-resource-names %s | FileCheck %s
 ; RUN: llc -O0 -enable-new-pm -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=SPIRV
 
-; SPIRV-DAG: OpName {{%[0-9]+}} "buf"
-; SPIRV-DAG: OpName {{%[0-9]+}} "sampler"
+; SPIRV-DAG: OpName %[[#]] "buf"
+; SPIRV-DAG: OpName %[[#]] "sampler"
 
 target triple = "spirv1.6-unknown-vulkan1.3-library"
 

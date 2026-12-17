@@ -13,18 +13,35 @@
 #define LLVM_CLANG_CIR_LOWERINGHELPERS_H
 
 #include "mlir/IR/BuiltinAttributes.h"
+#include "mlir/IR/SymbolTable.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
-#include "llvm/ADT/StringMap.h"
+#include "llvm/ADT/DenseMap.h"
 
-// CIR type of each symbol before lowering, keyed by symbol name. Built once
-// before conversion: lookups after a replacement find the LLVM symbol, whose
-// type may have been adjusted during lowering (split rows, flexible array),
-// and use this instead, so the answer does not depend on lowering order.
+// CIR type of each symbol before lowering. Built once before conversion:
+// lookups after a replacement find the LLVM symbol, whose type may have been
+// adjusted during lowering (split rows, flexible array), and use this
+// instead, so the answer does not depend on lowering order.
 // Symbols absent from the map were never CIR and keep the converted-type
 // view.
-using CIRPreConversionTypeMap = llvm::StringMap<mlir::Type>;
+//
+// Entries are keyed by the full symbol reference: a symbol in a nested symbol
+// table (e.g. a gpu.module) may share its name with one in the enclosing
+// module.
+class CIRPreConversionTypeMap {
+public:
+  /// The type recorded for \p symbol, created null if there is none.
+  mlir::Type &operator[](mlir::Operation *symbol);
+  /// The type recorded for \p symbol, null if there is none.
+  mlir::Type operator[](mlir::Operation *symbol) const;
+
+private:
+  // The full reference to \p symbol from the module being lowered, such as
+  // @kernels::@g. A module-level symbol is the flat reference @g.
+  static mlir::SymbolRefAttr getKey(mlir::Operation *symbol);
+  llvm::DenseMap<mlir::SymbolRefAttr, mlir::Type> types;
+};
 
 mlir::DenseElementsAttr
 convertStringAttrToDenseElementsAttr(cir::ConstArrayAttr attr, mlir::Type type);

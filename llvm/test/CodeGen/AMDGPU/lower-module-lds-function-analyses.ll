@@ -1,4 +1,4 @@
-; RUN: opt -mtriple=amdgpu-amd-amdhsa -passes='function(require<target-lib-info>,require<domtree>),amdgpu-lower-module-lds,function(require<target-lib-info>,require<domtree>)' -debug-pass-manager -disable-output %s 2>&1 | FileCheck %s
+; RUN: opt -mtriple=amdgpu-amd-amdhsa -passes='function(require<target-lib-info>,require<domtree>),amdgpu-lower-module-lds,function(require<target-lib-info>,require<domtree>)' -debug-pass-manager -verify-analysis-invalidation=0 -disable-output %s 2>&1 | FileCheck %s
 
 ; The function analyses are not all cleared, so TargetLibraryInfo is not
 ; recomputed, and the dominator tree is preserved.

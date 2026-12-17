@@ -218,8 +218,8 @@ private:
   void loadFiles();
   void inferMachineType();
   void waitForLTOCleanup();
-  template <class ELFT> void link(llvm::opt::InputArgList &args);
-  template <class ELFT> void compileBitcodeFiles(bool skipLinkedOutput);
+  void link(llvm::opt::InputArgList &args);
+  void compileBitcodeFiles(bool skipLinkedOutput);
   // True if we are in --whole-archive and --no-whole-archive.
   bool inWholeArchive = false;
 
@@ -492,6 +492,8 @@ struct Config {
   unsigned timeTraceGranularity;
   int32_t splitStackAdjustSize;
   SmallVector<uint8_t, 0> packageMetadata;
+
+  bool ltoPartitionsUseThinLTOCache;
 
   // The following config options do not directly correspond to any
   // particular command line options.
