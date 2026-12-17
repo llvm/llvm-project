@@ -102,16 +102,26 @@ public:
   // but may be an InputFile of InternalKind (for a synthetic section).
   InputFile *file;
 
-  StringRef name;
+  // The output section this section is assigned to, or the placeholder of a
+  // section class. For .eh_frame and merge sections, use getOutputSection().
+  OutputSection *parent = nullptr;
+
+  uint64_t size;
+
+  // Offset in the output section, set by assignAddresses.
+  uint64_t outSecOff = 0;
+
+  mutable const uint8_t *content_;
 
   // These corresponds to the fields in Elf_Shdr.
   uint64_t flags;
   uint32_t type;
+
+  // Section index of the relocation section if exists.
+  uint32_t relSecIdx = 0;
+
   // Index in file's section headers; 0 if the section has no header.
   uint32_t shndx = 0;
-  uint32_t entsize;
-  // log2 of sh_addralign.
-  uint8_t p2align;
 
   Kind sectionKind;
   // 0 (dead) or 1 (live).
@@ -134,14 +144,16 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   uint8_t implicitAddends : 1;
 
-  mutable bool compressed = false;
+  LLVM_PREFERRED_TYPE(bool)
+  mutable uint8_t compressed : 1;
 
-  // The output section this section is assigned to, or the placeholder of a
-  // section class. For .eh_frame and merge sections, use getOutputSection().
-  OutputSection *parent = nullptr;
+  // log2 of sh_addralign.
+  uint8_t p2align;
 
-  // Section index of the relocation section if exists.
-  uint32_t relSecIdx = 0;
+  // Members above are frequently accessed and fit in a cache line.
+
+  StringRef name;
+  uint32_t entsize;
 
   // Getter when the dynamic type is ObjFile.
   ObjFile *getFile() const;
@@ -176,9 +188,6 @@ public:
     assert(bytesDropped + num < 256);
     bytesDropped += num;
   }
-
-  mutable const uint8_t *content_;
-  uint64_t size;
 
   void trim() {
     if (bytesDropped) {
@@ -281,12 +290,6 @@ public:
   template <class ELFT> void writeTo(Ctx &, uint8_t *buf);
 
   OutputSection *getParent() const { return parent; }
-
-  // This variable has two usages. Initially, it represents an index in the
-  // OutputSection's InputSection list, and is used when ordering SHF_LINK_ORDER
-  // sections. After assignAddresses is called, it represents the offset from
-  // the beginning of the output section this section was assigned to.
-  uint64_t outSecOff = 0;
 
   // Each section knows how to relocate itself. These functions apply
   // relocations, assuming that `buf` points to this section's copy in
@@ -443,7 +446,7 @@ public:
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 152, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 144, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {
