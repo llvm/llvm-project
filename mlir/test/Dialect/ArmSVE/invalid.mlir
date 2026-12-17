@@ -156,3 +156,27 @@ func.func @arm_sve_psel_bad_vector_type(%a : vector<[7]xi1>, %index: index) {
   arm_sve.psel %a, %a[%index] : vector<[7]xi1>, vector<[7]xi1>
   return
 }
+
+// -----
+
+func.func @arm_sve_intr_add_mask_width(%mask: vector<[8]xi1>, %a: vector<[4]xi32>) -> vector<[4]xi32> {
+  // expected-error@+1 {{'arm_sve.intr.add' op failed to verify that mask has i1 element type and same shape as operands}}
+  %0 = "arm_sve.intr.add"(%mask, %a, %a) : (vector<[8]xi1>, vector<[4]xi32>, vector<[4]xi32>) -> vector<[4]xi32>
+  return %0 : vector<[4]xi32>
+}
+
+// -----
+
+func.func @arm_sve_intr_fdiv_mask_width(%mask: vector<[2]xi1>, %a: vector<[4]xf32>) -> vector<[4]xf32> {
+  // expected-error@+1 {{'arm_sve.intr.fdiv' op failed to verify that mask has i1 element type and same shape as operands}}
+  %0 = "arm_sve.intr.fdiv"(%mask, %a, %a) : (vector<[2]xi1>, vector<[4]xf32>, vector<[4]xf32>) -> vector<[4]xf32>
+  return %0 : vector<[4]xf32>
+}
+
+// -----
+
+func.func @arm_sve_intr_sub_operand_types(%mask: vector<[4]xi1>, %a: vector<[4]xi32>, %b: vector<[8]xi16>) -> vector<[4]xi32> {
+  // expected-error@+1 {{'arm_sve.intr.sub' op failed to verify that all of {src1, src2, res} have same type}}
+  %0 = "arm_sve.intr.sub"(%mask, %a, %b) : (vector<[4]xi1>, vector<[4]xi32>, vector<[8]xi16>) -> vector<[4]xi32>
+  return %0 : vector<[4]xi32>
+}

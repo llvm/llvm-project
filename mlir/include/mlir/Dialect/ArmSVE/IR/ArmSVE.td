@@ -122,6 +122,18 @@ class ArmSVE_IntrBinaryOverloadedOp<string mnemonic,
   ArmSVE_IntrOp<mnemonic, traits,
     /*overloadedOperands=*/[], /*overloadedResults=*/[0]>;
 
+// A predicated binary intrinsic. LLVM ties both data operands to the result
+// type and expects one predicate bit per data lane, so the mask must be an i1
+// vector with the same shape as the data.
+class ArmSVE_IntrMaskedBinaryOp<string mnemonic> :
+  ArmSVE_IntrBinaryOverloadedOp<mnemonic,
+    [AllTypesMatch<["src1", "src2", "res"]>,
+     TypesMatchWith<"mask has i1 element type and same shape as operands",
+                    "src1", "mask", "getI1SameShape($_self)">]>,
+  Arguments<(ins AnyScalableVectorOfRank1:$mask,
+                 AnyScalableVectorOfRank1:$src1,
+                 AnyScalableVectorOfRank1:$src2)>;
+
 class ScalableMaskedFOp<string mnemonic, string op_description,
                         list<Trait> traits = []> :
   ArmSVE_Op<mnemonic, !listconcat(traits,
@@ -747,40 +759,31 @@ def UdotIntrOp :
   Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
 
 def ScalableMaskedAddIIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"add">,
-  Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
+  ArmSVE_IntrMaskedBinaryOp<"add">;
 
 def ScalableMaskedAddFIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"fadd">,
-  Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
+  ArmSVE_IntrMaskedBinaryOp<"fadd">;
 
 def ScalableMaskedMulIIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"mul">,
-  Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
+  ArmSVE_IntrMaskedBinaryOp<"mul">;
 
 def ScalableMaskedMulFIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"fmul">,
-  Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
+  ArmSVE_IntrMaskedBinaryOp<"fmul">;
 
 def ScalableMaskedSubIIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"sub">,
-  Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
+  ArmSVE_IntrMaskedBinaryOp<"sub">;
 
 def ScalableMaskedSubFIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"fsub">,
-  Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
+  ArmSVE_IntrMaskedBinaryOp<"fsub">;
 
 def ScalableMaskedSDivIIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"sdiv">,
-  Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
+  ArmSVE_IntrMaskedBinaryOp<"sdiv">;
 
 def ScalableMaskedUDivIIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"udiv">,
-  Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
+  ArmSVE_IntrMaskedBinaryOp<"udiv">;
 
 def ScalableMaskedDivFIntrOp :
-  ArmSVE_IntrBinaryOverloadedOp<"fdiv">,
-  Arguments<(ins AnyScalableVectorOfRank1, AnyScalableVectorOfRank1, AnyScalableVectorOfRank1)>;
+  ArmSVE_IntrMaskedBinaryOp<"fdiv">;
 
 def ConvertFromSvboolIntrOp :
   ArmSVE_IntrOp<"convert.from.svbool",
