@@ -19301,8 +19301,10 @@ CreateNewDecl:
 
   if (TUK == TagUseKind::Definition) {
     if (!SkipBody || !SkipBody->ShouldSkip) {
-      // An invalid member specialization of a class that already has a
-      // definition must not start a second one.
+      // An invalid redeclaration of a tag that already has a definition must
+      // not start a second one: startDefinition() would make the invalid
+      // declaration the definition for every redeclaration, including the
+      // valid one.
       if (!Invalid || !PrevDecl || !PrevDecl->getDefinition())
         New->startDefinition();
     } else {

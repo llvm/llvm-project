@@ -1548,6 +1548,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Correctly serialize immediate functions in modules.
 
+- Fixed a crash when a member class of a class template is explicitly
+  specialized after it has been implicitly instantiated. Also fixed a wrong
+  `sizeof` and follow-on diagnostics for a member enumeration in the same
+  situation. (#GH207953)
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
