@@ -12279,12 +12279,13 @@ static QualType mergeEnumWithInteger(ASTContext &Context, const EnumType *ET,
   // C99 6.7.2.2p4: Each enumerated type shall be compatible with char,
   // a signed integer type, or an unsigned integer type.
   // Compatibility is based on the underlying type, not the promotion
-  // type.
+  // type. The caller has already checked that the qualifiers match, so
+  // compare against the unqualified type.
   QualType underlyingType =
       ET->getDecl()->getDefinitionOrSelf()->getIntegerType();
   if (underlyingType.isNull())
     return {};
-  if (Context.hasSameType(underlyingType, other))
+  if (Context.hasSameType(underlyingType, other.getUnqualifiedType()))
     return other;
 
   // In block return types, we're more permissive and accept any
