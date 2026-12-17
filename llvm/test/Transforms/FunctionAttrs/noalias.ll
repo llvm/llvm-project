@@ -45,7 +45,7 @@ define ptr @return_poison() {
 
 define ptr @return_alloca() {
 ; CHECK-LABEL: define noalias noundef nonnull ptr @return_alloca(
-; CHECK-SAME: ) #[[ATTR0]] {
+; CHECK-SAME: ) #[[ATTR1:[0-9]+]] {
 ; CHECK-NEXT:    [[A:%.*]] = alloca i8, align 1
 ; CHECK-NEXT:    ret ptr [[A]]
 ;
@@ -72,7 +72,7 @@ define ptr @return_global() {
 
 define ptr @no_return() {
 ; CHECK-LABEL: define noalias noundef nonnull ptr @no_return(
-; CHECK-SAME: ) #[[ATTR1:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR2:[0-9]+]] {
 ; CHECK-NEXT:    unreachable
 ;
   unreachable

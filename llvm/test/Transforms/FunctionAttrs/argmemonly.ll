@@ -431,7 +431,7 @@ define void @test_recursive_argmem_readwrite(ptr %p) {
 }
 
 define void @test_recursive_argmem_read_alloca(ptr %p) {
-; FNATTRS: Function Attrs: nofree nosync nounwind memory(argmem: read)
+; FNATTRS: Function Attrs: nofree nosync nounwind memory(argmem: read, inaccessiblemem: readwrite)
 ; FNATTRS-LABEL: define void @test_recursive_argmem_read_alloca
 ; FNATTRS-SAME: (ptr nofree readonly captures(none) [[P:%.*]]) #[[ATTR18:[0-9]+]] {
 ; FNATTRS-NEXT:    [[A:%.*]] = alloca ptr, align 8

@@ -131,6 +131,45 @@ static void addLocAccess(MemoryEffects &ME, const MemoryLocation &Loc,
   ME |= MemoryEffects(IRMemLocation::Other, MR);
 }
 
+namespace {
+/// Determines whether the address of an alloca may be observed, for example
+/// by converting it to an integer, returning it or comparing it with an
+/// unrelated pointer.
+struct AllocaAddressTracker : public CaptureTracker {
+  explicit AllocaAddressTracker(const AllocaInst *AI) : AI(AI) {}
+
+  void tooManyUses() override { Observed = true; }
+
+  bool isBasedOnAlloca(const Value *V) const {
+    SmallVector<const Value *, 4> Objects;
+    getUnderlyingObjects(V, Objects);
+    return all_of(Objects, [&](const Value *Obj) { return Obj == AI; });
+  }
+
+  Action captured(const Use *U, UseCaptureInfo CI) override {
+    if (!capturesAddress(CI.UseCC) || capturesAddressIsNullOnly(CI.UseCC))
+      return Continue;
+    // Comparing two pointers based on the alloca only depends on their
+    // offsets, not on the address of the alloca.
+    if (auto *Cmp = dyn_cast<ICmpInst>(U->getUser()))
+      if (isBasedOnAlloca(Cmp->getOperand(0)) &&
+          isBasedOnAlloca(Cmp->getOperand(1)))
+        return Continue;
+    Observed = true;
+    return Stop;
+  }
+
+  const AllocaInst *AI;
+  bool Observed = false;
+};
+} // end anonymous namespace
+
+static bool allocaAddressMayBeObserved(const AllocaInst *AI) {
+  AllocaAddressTracker Tracker(AI);
+  PointerMayBeCaptured(AI, &Tracker);
+  return Tracker.Observed;
+}
+
 static void addArgLocs(MemoryEffects &ME, const CallBase *Call,
                        ModRefInfo ArgMR, AAResults &AAR) {
   for (const Value *Arg : Call->args()) {
@@ -169,6 +208,7 @@ checkFunctionMemoryAccess(Function &F, bool ThisBody, AAResults &AAR,
   MemoryEffects ME = MemoryEffects::none();
   // Additional locations accessed if the SCC accesses argmem.
   MemoryEffects RecursiveArgME = MemoryEffects::none();
+  SmallVector<const AllocaInst *, 4> Allocas;
 
   auto AddNonArgMemoryEffects = [&ME](MemoryEffects InstME) {
     // Merge instruction memory effects, including inaccessible and errno
@@ -209,6 +249,11 @@ checkFunctionMemoryAccess(Function &F, bool ThisBody, AAResults &AAR,
     if ((ME & OrigME) == OrigME)
       continue;
 
+    if (auto *AI = dyn_cast<AllocaInst>(&I)) {
+      Allocas.push_back(AI);
+      continue;
+    }
+
     if (Call) {
       MemoryEffects CallME = AAR.getMemoryEffects(Call);
 
@@ -248,6 +293,15 @@ checkFunctionMemoryAccess(Function &F, bool ThisBody, AAResults &AAR,
     AddNonArgMemoryEffects(InstME);
     addLocAccess(ME, *Loc, InstME.getModRef(IRMemLocation::ArgMem), AAR);
   }
+
+  // The address of an alloca depends on the state of the stack, not on the
+  // arguments of the function. If it may be observed, two calls with the same
+  // arguments may produce different results, so the calls must not be treated
+  // as reading memory only. Model this as an access to inaccessible memory.
+  MemoryEffects InaccessibleME = MemoryEffects::inaccessibleMemOnly();
+  if ((OrigME & (ME | InaccessibleME)) != (OrigME & ME) &&
+      any_of(Allocas, allocaAddressMayBeObserved))
+    ME |= InaccessibleME;
 
   return {OrigME & ME, RecursiveArgME};
 }
