@@ -45,9 +45,6 @@ class RecordingReceiver final : public ReportReceiver {
          Str(desc);
     events.push_back(e);
   }
-  void OnSummary(const char* summary) override {
-    events.push_back("summary " + Str(summary));
-  }
   void OnFinish() override { events.push_back("finish"); }
 
   std::vector<std::string> events;
@@ -77,23 +74,19 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
     notifier.NotifyStack(StackTrace(frames, 3), kReportStackAllocation, "alloc",
                          77);
     notifier.NotifyStack(StackTrace(frames, 1), kReportStackFault, nullptr, 5);
-    ReportErrorSummary("test summary", "TestSanitizer");
   }
   {
     ScopedErrorReportLock lock;
     EXPECT_EQ(ReportNotifier::Current(), nullptr);
   }
-  // Summary outside an active ReportNotifier must not be forwarded.
-  ReportErrorSummary("outside summary", "TestSanitizer");
 
-  ASSERT_EQ(r->events.size(), 7u);
+  ASSERT_EQ(r->events.size(), 6u);
   EXPECT_EQ(r->events[0], "start TestSanitizer test-error");
   EXPECT_EQ(r->events[1], "address 4096 16 1 fault");
   EXPECT_EQ(r->events[2], "address 0 4 1 null");
   EXPECT_EQ(r->events[3], "stack 1 2 3 2 t77 alloc");
   EXPECT_EQ(r->events[4], "stack 1 1 t5 <null>");
-  EXPECT_EQ(r->events[5], "summary SUMMARY: TestSanitizer: test summary");
-  EXPECT_EQ(r->events[6], "finish");
+  EXPECT_EQ(r->events[5], "finish");
 }
 
 TEST_F(ReportReceiverTest, EmptyStackIsIgnored) {

@@ -43,9 +43,6 @@ class PrintingReceiver final : public ReportReceiver {
                  (int)kind, os_tid != 0 ? 1 : 0, desc ? desc : "null",
                  (int)stack.size, stack.size ? stack.trace[0] : 0);
   }
-  void OnSummary(const char* summary) override {
-    buf_.AppendF(" | summary %s", summary ? summary : "null");
-  }
   void OnFinish() override {
     buf_.Append(" | finish\n");
     Printf("%s", buf_.data());
@@ -110,7 +107,6 @@ TEST(AddressSanitizer, ReportReceiverDoubleFree) {
       " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
       " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
       " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
-      " \\| summary SUMMARY: AddressSanitizer: double-free .*"
       " \\| finish");
 }
 
@@ -123,7 +119,6 @@ TEST(AddressSanitizer, ReportReceiverUseAfterFree) {
       " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
       " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
       " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
-      " \\| summary SUMMARY: AddressSanitizer: heap-use-after-free .*"
       " \\| finish");
 }
 
@@ -132,7 +127,6 @@ TEST(AddressSanitizer, ReportReceiverNullDeref) {
                "RR: start AddressSanitizer unknown-crash"
                " \\| address addr=0x0 size=4 kind=1 desc=fault"
                " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
-               " \\| summary SUMMARY: AddressSanitizer: unknown-crash .*"
                " \\| finish");
 }
 
@@ -145,6 +139,5 @@ TEST(AddressSanitizer, ReportReceiverODRViolation) {
                "registered at size=1 frame0=0xb101"
                " \\| stack kind=0 os_tid!=0:0 desc=global \\[2\\] "
                "registered at size=1 frame0=0xb202"
-               " \\| summary SUMMARY: AddressSanitizer: odr-violation: .*"
                " \\| finish");
 }

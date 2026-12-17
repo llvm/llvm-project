@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 //
 // Incremental reporting API: sanitizers push structured events (addresses,
-// stacks, summary) to a registered ReportReceiver while a report is emitted.
+// stacks) to a registered ReportReceiver while a report is emitted.
 // NotifyX methods only notify the receiver; the caller prints.
 //
 //===----------------------------------------------------------------------===//
@@ -53,8 +53,6 @@ class ReportReceiver {
   // resolved by each sanitizer under its own locking rules.
   virtual void OnStack(const StackTrace& stack, ReportStackKind kind,
                        ThreadID os_tid, const char* desc) {}
-  // Formatted "SUMMARY: <sanitizer>: ..." line, if summary printing is enabled.
-  virtual void OnSummary(const char* summary) {}
   virtual void OnFinish() {}
 
  protected:

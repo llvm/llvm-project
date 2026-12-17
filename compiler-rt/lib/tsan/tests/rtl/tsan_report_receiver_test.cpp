@@ -38,9 +38,6 @@ class RecordingReceiver final : public ReportReceiver {
                      " os_tid=" + (os_tid ? "nonzero" : "zero") +
                      " frames=" + (stack.size ? "yes" : "no"));
   }
-  void OnSummary(const char* summary) override {
-    events.push_back(std::string("summary ") + (summary ? summary : "null"));
-  }
   void OnFinish() override { events.push_back("finish"); }
 
   std::vector<std::string> events;
@@ -62,10 +59,10 @@ TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
   ReportReceiverTestOnlyReset(prev);
 
   const std::vector<std::string>& e = receiver.events;
-  ASSERT_GE(e.size(), 5u);
+  ASSERT_GE(e.size(), 4u);
   EXPECT_EQ(e.front(), "start ThreadSanitizer data-race");
   EXPECT_EQ(e.back(), "finish");
-  int fault_addresses = 0, fault_stacks = 0, other_stacks = 0, summaries = 0;
+  int fault_addresses = 0, fault_stacks = 0, other_stacks = 0;
   for (const std::string& ev : e) {
     if (ev == "address kind=1")
       fault_addresses++;
@@ -73,11 +70,8 @@ TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
       fault_stacks++;
     if (ev == "stack kind=0 os_tid=nonzero frames=yes")
       other_stacks++;
-    if (ev.rfind("summary SUMMARY: ThreadSanitizer: data race", 0) == 0)
-      summaries++;
   }
   EXPECT_EQ(fault_addresses, 1);
   EXPECT_EQ(fault_stacks, 1);
   EXPECT_GE(other_stacks, 1);
-  EXPECT_EQ(summaries, 1);
 }

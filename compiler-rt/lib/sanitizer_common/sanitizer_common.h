@@ -395,8 +395,6 @@ bool SetSignalHandlerFromSanitizer(int signum, bool new_state);
 // If alt_tool_name is provided, it's used in place of SanitizerToolName.
 void ReportErrorSummary(const char *error_message,
                         const char *alt_tool_name = nullptr);
-// Registers an optional callback invoked with each formatted summary line.
-void SetReportSummaryCallback(void (*callback)(const char*));
 // Same as above, but construct error_message as:
 //   error_type file:line[:column][ function]
 void ReportErrorSummary(const char *error_type, const AddressInfo &info,

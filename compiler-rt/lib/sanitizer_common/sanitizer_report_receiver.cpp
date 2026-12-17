@@ -17,11 +17,6 @@ namespace __sanitizer {
 static ReportReceiver* g_receiver = nullptr;
 static ReportNotifier* g_active_report = nullptr;
 
-static void ForwardSummary(const char* summary) {
-  if (g_receiver)
-    g_receiver->OnSummary(summary);
-}
-
 void RegisterReportReceiver(ReportReceiver* r) {
   if (!r)
     return;
@@ -40,17 +35,13 @@ ReportNotifier::ReportNotifier(const char* sanitizer, const char* type) {
   ScopedErrorReportLock::CheckLocked();
   CHECK(!g_active_report);
   g_active_report = this;
-  if (g_receiver) {
+  if (g_receiver)
     g_receiver->OnStart(sanitizer, type);
-    SetReportSummaryCallback(ForwardSummary);
-  }
 }
 
 ReportNotifier::~ReportNotifier() {
-  if (g_receiver) {
-    SetReportSummaryCallback(nullptr);
+  if (g_receiver)
     g_receiver->OnFinish();
-  }
   g_active_report = nullptr;
 }
 
