@@ -924,6 +924,24 @@ func.func @test_load_invariant(%addr : !fir.ref<i32>) {
 
 // -----
 
+// Test that discardable attributes of `fir.load` and `fir.store` are kept on
+// `llvm.load` and `llvm.store`.
+
+func.func @test_load_store_discardable_attrs(%src : !fir.ref<f64>, %dst : !fir.ref<f64>) {
+  %0 = fir.load %src {test.load_attr = 1 : i32} : !fir.ref<f64>
+  fir.store %0 to %dst {test.store_attr = 2 : i32} : !fir.ref<f64>
+  return
+}
+
+// CHECK-LABEL: llvm.func @test_load_store_discardable_attrs(
+// CHECK-SAME:  %[[SRC:.*]]: !llvm.ptr, %[[DST:.*]]: !llvm.ptr) {
+// CHECK-NEXT:    %[[VAL:.*]] = llvm.load %[[SRC]] {test.load_attr = 1 : i32} : !llvm.ptr -> f64
+// CHECK-NEXT:    llvm.store %[[VAL]], %[[DST]] {test.store_attr = 2 : i32} : f64, !llvm.ptr
+// CHECK-NEXT:    llvm.return
+// CHECK-NEXT:  }
+
+// -----
+
 func.func private @takes_box(!fir.box<!fir.array<10xf32>>) -> ()
 
 func.func @test_load_box(%addr : !fir.ref<!fir.box<!fir.array<10xf32>>>) {
