@@ -23,8 +23,10 @@
 #include "llvm/DebugInfo/PDB/Native/PDBFile.h"
 #include "llvm/DebugInfo/PDB/Native/PublicsStream.h"
 #include "llvm/DebugInfo/PDB/Native/RawConstants.h"
+#include "llvm/DebugInfo/PDB/Native/RawTypes.h"
 #include "llvm/DebugInfo/PDB/Native/SymbolStream.h"
 #include "llvm/DebugInfo/PDB/Native/TpiStream.h"
+#include "llvm/Support/BinaryStreamReader.h"
 
 using namespace llvm;
 using namespace llvm::codeview;
@@ -225,6 +227,32 @@ Error YAMLOutputStyle::dumpDbiStream() {
   Obj.DbiStream->PdbDllRbld = DS.getPdbDllRbld();
   Obj.DbiStream->PdbDllVersion = DS.getPdbDllVersion();
   Obj.DbiStream->VerHeader = DS.getDbiVersion();
+  if (opts::pdb2yaml::DumpFixups) {
+    uint32_t Index = DS.getDebugStreamIndex(DbgHeaderType::Fixup);
+    if (Index != kInvalidStreamIndex) {
+      auto Stream = File.safelyCreateIndexedStream(Index);
+      if (!Stream)
+        return Stream.takeError();
+      BinaryStreamReader Reader(**Stream);
+      uint32_t Size = Reader.bytesRemaining();
+      if (Size % sizeof(FixupRecord) != 0) {
+        ArrayRef<uint8_t> Data;
+        if (auto EC = Reader.readBytes(Data, Size))
+          return EC;
+        // The bytes are backed by the PDB file or its allocator.
+        Obj.DbiStream->FixupData.emplace(Data);
+      } else {
+        FixedStreamArray<FixupRecord> Records;
+        if (auto EC = Reader.readArray(Records, Size / sizeof(FixupRecord)))
+          return EC;
+        auto &Fixups = Obj.DbiStream->Fixups.emplace();
+        Fixups.reserve(Records.size());
+        for (const FixupRecord &R : Records)
+          Fixups.push_back({R.Type, uint16_t(R.Flags), uint32_t(R.Rva),
+                            uint32_t(R.RvaTarget)});
+      }
+    }
+  }
   if (opts::pdb2yaml::DumpModules) {
     const auto &Modules = DS.modules();
     for (uint32_t I = 0; I < Modules.getModuleCount(); ++I) {

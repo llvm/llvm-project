@@ -14,6 +14,7 @@
 #define BOLT_UTILS_COMMAND_LINE_OPTS_H
 
 #include "llvm/Support/CommandLine.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 
 namespace llvm {
 namespace bolt {
@@ -89,6 +90,7 @@ extern llvm::cl::opt<bool> X86AlignBranchBoundaryHotOnly;
 extern llvm::cl::opt<bool> AggregateOnly;
 extern llvm::cl::opt<bool> ArmSPE;
 extern llvm::cl::opt<unsigned> BucketsPerLine;
+extern llvm::cl::opt<bool> CloneConstantIsland;
 extern llvm::cl::opt<bool> CompactCodeModel;
 extern llvm::cl::opt<bool> DiffOnly;
 extern llvm::cl::opt<bool> EnableBAT;
@@ -108,6 +110,9 @@ extern llvm::cl::opt<bool> HotFunctionsAtEnd;
 extern llvm::cl::opt<bool> HotText;
 extern llvm::cl::opt<bool> Hugify;
 extern llvm::cl::opt<bool> Instrument;
+// LEGACY-HEADER-TO-REMOVE
+// Option to force legacy profile headers to be emitted.
+extern llvm::cl::opt<bool> LegacyProfileHeaders;
 extern llvm::cl::opt<std::string> OutputFilename;
 extern llvm::cl::list<std::string> PerfData;
 extern llvm::cl::opt<bool> PrintCacheMetrics;
@@ -171,6 +176,12 @@ enum GadgetKindBitmask : unsigned {
   /// Run all implemented scanners.
   GS_ALL_MASK = GS_PTRAUTH_ALL_MASK,
 };
+
+/// Library options (options of LLVM libraries declared in TableGen, such as
+/// -x86-align-branch) parsed from the BOLT command line. They are only
+/// recognized by cl::parseCommandLineOptions taking a context, and are read
+/// by the MC layer through MCTargetOptions::LibraryOptions.
+extern llvm::cl::LibraryOptionsContext LibraryOptionsCtx;
 
 } // namespace opts
 

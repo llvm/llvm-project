@@ -31,15 +31,21 @@ public:
   explicit SparcCodeGenPassBuilder(SparcTargetMachine &TM,
                                    const CGPassBuilderOption &Opts,
                                    PassInstrumentationCallbacks *PIC)
-      : CodeGenPassBuilder(TM, Opts, PIC) {}
+      : CodeGenPassBuilder(TM, Opts, PIC) {
+    Opt.MISchedPostRA = true;
+  }
 
+protected:
   void addIRPasses(PassManagerWrapper &PMW) override;
   Error addInstSelector(PassManagerWrapper &PMW) override;
+  void addPreSched2(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
   void addAsmPrinterBegin(PassManagerWrapper &PMW) override;
   void addAsmPrinter(PassManagerWrapper &PMW) override;
   void addAsmPrinterEnd(PassManagerWrapper &PMW) override;
 };
+
+} // namespace
 
 void SparcCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
@@ -50,6 +56,11 @@ void SparcCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 Error SparcCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   addMachineFunctionPass(SparcDAGToDAGISelPass(getTM(), getOptLevel()), PMW);
   return Error::success();
+}
+
+void SparcCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(SparcFPWARRenamePass(), PMW);
 }
 
 void SparcCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
@@ -71,8 +82,6 @@ void SparcCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
 void SparcCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
   addModulePass(SparcAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
-
-} // namespace
 
 void SparcTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB){
 #define GET_PASS_REGISTRY "SparcPassRegistry.def"

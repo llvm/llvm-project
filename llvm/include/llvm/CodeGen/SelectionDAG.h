@@ -40,6 +40,7 @@
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/FPFold.h"
 #include "llvm/Support/KnownFPClass.h"
 #include "llvm/Support/RecyclingAllocator.h"
 #include "llvm/Support/UndefPoison.h"
@@ -59,11 +60,9 @@ class DIExpression;
 class DILabel;
 class DIVariable;
 class Function;
-class Pass;
 class Type;
 template <class GraphType> struct GraphTraits;
 template <typename T, unsigned int N> class SmallSetVector;
-template <typename T, typename Enable> struct FoldingSetTrait;
 class BatchAAResults;
 class BlockAddress;
 class BlockFrequencyInfo;
@@ -71,7 +70,6 @@ class Constant;
 class ConstantFP;
 class ConstantInt;
 class DataLayout;
-struct fltSemantics;
 class FunctionLoweringInfo;
 class FunctionVarLocs;
 class GlobalValue;
@@ -98,24 +96,30 @@ using SSAContext = GenericSSAContext<Function>;
 template <typename T> class GenericUniformityInfo;
 using UniformityInfo = GenericUniformityInfo<SSAContext>;
 
-/// The key SelectionDAG uniques SDNodes by.  \p Tail carries the opcode
-/// specific data, which most opcodes do not have, still serialized; a lookup
-/// site appends it through the FoldingSetNodeID-shaped forwarders below.
+/// Key SelectionDAG uniques SDNodes by.  Aliases caller or node operand
+/// storage; \p Tail holds serialized opcode-specific data (empty for most
+/// opcodes).
 struct SDNodeKey {
   unsigned Opcode;
+  bool OpsAreUses;
   const EVT *VTs;
-  ArrayRef<SDValue> Ops;
+  union {
+    ArrayRef<SDValue> ValueOps;
+    ArrayRef<SDUse> UseOps;
+  };
   FoldingSetNodeID Tail;
-  /// Backs \p Ops when the key is built from a node; empty otherwise.  No
-  /// inline capacity: only that one path pays for the storage.
-  SmallVector<SDValue, 0> OpStorage;
 
-  SDNodeKey(unsigned Opcode, SDVTList VTList, ArrayRef<SDValue> Ops)
-      : Opcode(Opcode), VTs(VTList.VTs), Ops(Ops) {}
-  LLVM_ABI explicit SDNodeKey(const SDNode &N);
+  SDNodeKey(unsigned Opcode, SDVTList VTList,
+            ArrayRef<SDValue> Ops LLVM_LIFETIME_BOUND)
+      : Opcode(Opcode), OpsAreUses(false), VTs(VTList.VTs), ValueOps(Ops) {}
+  LLVM_ABI explicit SDNodeKey(const SDNode &N LLVM_LIFETIME_BOUND);
 
   SDNodeKey(const SDNodeKey &) = delete;
   SDNodeKey &operator=(const SDNodeKey &) = delete;
+
+  template <typename Fn> auto visitOps(Fn &&F) const {
+    return OpsAreUses ? F(UseOps) : F(ValueOps);
+  }
 
   // Forward to FoldingSetNodeID's own overload set, so a lookup site resolves
   // the same way it did when profiling into one.
@@ -127,13 +131,18 @@ struct SDNodeKey {
 struct SDNodeKeyInfo {
   using KeyTy = SDNodeKey;
 
-  static KeyTy getKey(const SDNode &N) { return SDNodeKey(N); }
+  static KeyTy getKey(const SDNode &N LLVM_LIFETIME_BOUND) {
+    return SDNodeKey(N);
+  }
 
   static unsigned getHashValue(const KeyTy &Key) {
     unsigned H = detail::combineHashValue(
         Key.Opcode, DenseMapInfo<const EVT *>::getHashValue(Key.VTs));
-    for (const SDValue &Op : Key.Ops)
-      H = detail::combineHashValue(H, DenseMapInfo<SDValue>::getHashValue(Op));
+    Key.visitOps([&](auto Ops) {
+      for (const SDValue &Op : Ops)
+        H = detail::combineHashValue(H,
+                                     DenseMapInfo<SDValue>::getHashValue(Op));
+    });
     for (unsigned Word : Key.Tail.getRef())
       H = detail::combineHashValue(H, Word);
     return H;
@@ -756,6 +765,9 @@ public:
                                  bool isTarget = false);
   LLVM_ABI SDValue getConstantFP(const APFloat &Val, const SDLoc &DL, EVT VT,
                                  bool isTarget = false);
+  /// Return the folded constant, or an empty SDValue if folding failed.
+  LLVM_ABI SDValue getConstFP(std::optional<FPFoldResult> Result,
+                              const SDLoc &DL, EVT VT, bool isTarget = false);
   LLVM_ABI SDValue getConstantFP(const ConstantFP &V, const SDLoc &DL, EVT VT,
                                  bool isTarget = false);
   SDValue getTargetConstantFP(double Val, const SDLoc &DL, EVT VT) {
@@ -1725,8 +1737,10 @@ public:
                                     unsigned SrcAS, unsigned DestAS,
                                     const SDNodeFlags Flags = SDNodeFlags());
 
-  /// Return a freeze using the SDLoc of the value operand.
-  LLVM_ABI SDValue getFreeze(SDValue V);
+  /// Return a freeze of \p V using the SDLoc of the value operand.
+  /// \p Kind can be used to selectively freeze poison and/or undef bits only.
+  LLVM_ABI SDValue
+  getFreeze(SDValue V, UndefPoisonKind Kind = UndefPoisonKind::UndefOrPoison);
 
   /// Return a freeze of V if any of the demanded elts may be undef or poison.
   /// \p Kind can be used to selectively freeze poison and/or undef bits only.
@@ -1966,6 +1980,10 @@ public:
   /// Replace any uses of From with To, leaving
   /// uses of other values produced by From.getNode() alone.
   LLVM_ABI void ReplaceAllUsesOfValueWith(SDValue From, SDValue To);
+
+  /// Like ReplaceAllUsesOfValueWith, but leave uses in SkipUser unchanged.
+  LLVM_ABI void ReplaceAllOtherUsesOfValueWith(SDValue From, SDValue To,
+                                               SDNode *SkipUser);
 
   /// Like ReplaceAllUsesOfValueWith, but for multiple values at once.
   /// This correctly handles the case where

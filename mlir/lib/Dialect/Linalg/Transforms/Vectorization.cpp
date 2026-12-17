@@ -507,41 +507,20 @@ VectorizationState::maskOperation(RewriterBase &rewriter, Operation *opToMask,
   Value mask = getOrCreateMaskFor(rewriter, linalgOp, maybeMaskingMap);
 
   if (!mask) {
-    LDBG() << "No mask required";
-    if (assumeDynamicDimsMatchVecSizes) {
-      llvm::TypeSwitch<Operation *>(opToMask)
-          .Case<vector::TransferReadOp, vector::TransferWriteOp>(
-              [&](auto xferOp) {
-                // For vector.transfer_read and vector.transfer_write, there is
-                // also the `in-bounds` attribute that has to be set explicitly
-                // to true. Otherwise, "out-of-bounds" access will be assumed
-                // and masks will be generated while lowering these.
-                LDBG() << "Assuming dynamic dimensions match vector sizes and "
-                          "setting their in-bounds to true!";
-                SmallVector<bool> inBoundsMap = xferOp.getInBoundsValues();
-                ShapedType xferType = xferOp.getShapedType();
-                AffineMap permMap = xferOp.getPermutationMap();
-                // Only set the in-bounds values to true for dynamic dims.
-                // Different mechanisms will set these accordingly for the
-                // static dims.
-                for (unsigned i = 0; i < xferOp.getTransferRank(); i++) {
-                  auto dimExpr = dyn_cast<AffineDimExpr>(permMap.getResult(i));
-                  // Skip broadcast dimensions.
-                  if (!dimExpr)
-                    continue;
-                  unsigned pos = dimExpr.getPosition();
-                  if (xferType.isDynamicDim(pos))
-                    inBoundsMap[i] = true;
-                }
-                rewriter.modifyOpInPlace(xferOp, [&]() {
-                  xferOp.setInBoundsAttr(
-                      rewriter.getBoolArrayAttr(inBoundsMap));
-                });
-              })
-          .Default([](Operation *op) {
-            // No-op if the operation is not an xfer read or write.
-          });
-    }
+    LDBG() << "No mask required, make sure that Xfer Ops set in_bounds to true";
+    // TODO: To be removed: https://github.com/llvm/llvm-project/issues/227821
+    llvm::TypeSwitch<Operation *>(opToMask)
+        .Case<vector::TransferReadOp, vector::TransferWriteOp>(
+            [&](auto xferOp) {
+              SmallVector<bool> inBoundsMap =
+                  SmallVector<bool>(xferOp.getInBounds().size(), true);
+              rewriter.modifyOpInPlace(xferOp, [&]() {
+                xferOp.setInBoundsAttr(rewriter.getBoolArrayAttr(inBoundsMap));
+              });
+            })
+        .Default([](Operation *op) {
+          // No-op if the operation is not an xfer read or write.
+        });
     return opToMask;
   }
 
@@ -745,6 +724,8 @@ static Value buildVectorWrite(RewriterBase &rewriter, Value value,
     AffineMap writeMap = inversePermutation(reindexIndexingMap(opOperandMap));
     value = broadcastIfNeeded(rewriter, value, vectorType);
     assert(value.getType() == vectorType && "Incorrect type");
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     write = vector::TransferWriteOp::create(
         rewriter, loc, value, outputOperand->get(), indices, writeMap);
   } else {
@@ -752,6 +733,8 @@ static Value buildVectorWrite(RewriterBase &rewriter, Value value,
     if (!isa<VectorType>(value.getType()))
       value = vector::BroadcastOp::create(rewriter, loc, vectorType, value);
     assert(value.getType() == vectorType && "Incorrect type");
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     write = vector::TransferWriteOp::create(rewriter, loc, value,
                                             outputOperand->get(), indices);
   }
@@ -762,6 +745,8 @@ static Value buildVectorWrite(RewriterBase &rewriter, Value value,
   // be in-bounds.
   if (auto maskOp = dyn_cast<vector::MaskingOpInterface>(write)) {
     auto maskedWriteOp = cast<vector::TransferWriteOp>(maskOp.getMaskableOp());
+    // TODO: To be removed, see
+    // https://github.com/llvm/llvm-project/issues/227821
     SmallVector<bool> inBounds(maskedWriteOp.getVectorType().getRank(), true);
     maskedWriteOp.setInBoundsAttr(rewriter.getBoolArrayAttr(inBounds));
   }
@@ -1537,6 +1522,8 @@ vectorizeAsLinalgGeneric(RewriterBase &rewriter, VectorizationState &state,
     // 3.b. If masked, set in-bounds to true. Masking guarantees that the access
     // will be in-bounds.
     if (auto maskOp = dyn_cast<vector::MaskingOpInterface>(read)) {
+      // TODO: To be removed, see
+      // https://github.com/llvm/llvm-project/issues/227821
       SmallVector<bool> inBounds(readType.getRank(), true);
       cast<vector::TransferReadOp>(maskOp.getMaskableOp())
           .setInBoundsAttr(rewriter.getBoolArrayAttr(inBounds));
@@ -1728,7 +1715,8 @@ vectorizeAsTensorPackOp(RewriterBase &rewriter, linalg::PackOp packOp,
 
   // Create masked TransferReadOp.
   auto maskedRead = vector::createReadOrMaskedRead(
-      rewriter, loc, packOp.getSource(), readVecType, padValue);
+      rewriter, loc, packOp.getSource(), readVecType, padValue,
+      /*useInBoundsInsteadOfMasking=*/false);
 
   // Create ShapeCastOp.
   auto shapeCastOp = vector::ShapeCastOp::create(
@@ -1741,7 +1729,8 @@ vectorizeAsTensorPackOp(RewriterBase &rewriter, linalg::PackOp packOp,
 
   // Create TransferWriteOp.
   Operation *write = vector::createWriteOrMaskedWrite(
-      rewriter, loc, transposeOp.getResult(), packOp.getDest());
+      rewriter, loc, transposeOp.getResult(), packOp.getDest(), {},
+      /*useInBoundsInsteadOfMasking=*/false);
   newResults.push_back(write->getResult(0));
   return success();
 }
@@ -1814,7 +1803,8 @@ vectorizeAsTensorUnpackOp(RewriterBase &rewriter, linalg::UnPackOp unpackOp,
       VectorType::get(readVectorSizes, unpackTensorType.getElementType(),
                       readScalableVectorFlags);
   Value readResult = vector::createReadOrMaskedRead(
-      rewriter, loc, unpackOp.getSource(), readVecType, std::nullopt);
+      rewriter, loc, unpackOp.getSource(), readVecType, std::nullopt,
+      /*useInBoundsInsteadOfMasking=*/false);
 
   // -- Generate the transpose operation --
   PackingMetadata packMetadata;
@@ -1833,7 +1823,8 @@ vectorizeAsTensorUnpackOp(RewriterBase &rewriter, linalg::UnPackOp unpackOp,
 
   // -- Generate the write operation --
   Operation *write = vector::createWriteOrMaskedWrite(
-      rewriter, loc, shapeCastOp.getResult(), unpackOp.getDest());
+      rewriter, loc, shapeCastOp.getResult(), unpackOp.getDest(), {},
+      /*useInBoundsInsteadOfMasking=*/false);
 
   newResults.push_back(write->getResult(0));
   return success();
@@ -1868,7 +1859,8 @@ vectorizeAsTensorPadOp(RewriterBase &rewriter, tensor::PadOp padOp,
   Value dest = tensor::EmptyOp::create(rewriter, loc, reifiedReturnShapes[0],
                                        padOp.getResultType().getElementType());
   Operation *write =
-      vector::createWriteOrMaskedWrite(rewriter, loc, maskedRead, dest);
+      vector::createWriteOrMaskedWrite(rewriter, loc, maskedRead, dest, {},
+                                       /*useInBoundsInsteadOfMasking=*/false);
   newResults.push_back(write->getResult(0));
   return success();
 }
@@ -2135,7 +2127,8 @@ vectorizeAsLinalgContraction(RewriterBase &rewriter, VectorizationState &state,
 
   // Store result.
   Operation *write = vector::createWriteOrMaskedWrite(
-      rewriter, loc, contractOp->getResult(0), outOperand->get());
+      rewriter, loc, contractOp->getResult(0), outOperand->get(), {},
+      /*useInBoundsInsteadOfMasking=*/false);
 
   // Finalize.
   if (!write->getResults().empty())
@@ -2704,6 +2697,8 @@ LogicalResult mlir::linalg::vectorizeCopy(RewriterBase &rewriter,
   Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
   SmallVector<Value> indices(srcType.getRank(), zero);
 
+  // TODO: Either mask or in_bounds = true, see
+  // https://github.com/llvm/llvm-project/issues/227821
   Value readValue = vector::TransferReadOp::create(
       rewriter, loc, readType, copyOp.getSource(), indices,
       /*padding=*/std::nullopt,
@@ -2714,6 +2709,8 @@ LogicalResult mlir::linalg::vectorizeCopy(RewriterBase &rewriter,
     readValue =
         vector::BroadcastOp::create(rewriter, loc, writeType, readValue);
   }
+  // TODO: Either mask or in_bounds = true, see
+  // https://github.com/llvm/llvm-project/issues/227821
   Operation *writeValue = vector::TransferWriteOp::create(
       rewriter, loc, readValue, copyOp.getTarget(), indices,
       rewriter.getMultiDimIdentityMap(srcType.getRank()));
@@ -2757,11 +2754,9 @@ protected:
 ///     {in_bounds = [true, true]}
 ///     : tensor<?x?xf32>, vector<17x5xf32>
 /// ```
-/// Note: By restricting this pattern to in-bounds TransferReadOps, we can be
-/// sure that the original padding value %cst was never used.
 ///
 /// This rewrite is possible if:
-/// - `xferOp` has no out-of-bounds dims or mask.
+/// - `xferOp` has no out-of-bounds dims and is not masked.
 /// - Low padding is static 0.
 /// - Single, scalar padding value.
 struct PadOpVectorizationWithTransferReadPattern
@@ -2779,16 +2774,22 @@ struct PadOpVectorizationWithTransferReadPattern
     if (!padValue)
       return failure();
     // Padding value of existing `xferOp` is unused.
-    if (xferOp.hasOutOfBoundsDim() || xferOp.getMask())
+    if (xferOp.hasOutOfBoundsDim() || xferOp.getMask() || xferOp.isMasked())
       return failure();
 
-    rewriter.modifyOpInPlace(xferOp, [&]() {
-      SmallVector<bool> inBounds(xferOp.getVectorType().getRank(), false);
-      xferOp->setInherentAttr(xferOp.getInBoundsAttrName(),
-                              rewriter.getBoolArrayAttr(inBounds));
-      xferOp.getBaseMutable().assign(padOp.getSource());
-      xferOp.getPaddingMutable().assign(padValue);
-    });
+    // This pattern matches tensor.pad rather than vector.transfer_read, so the
+    // insertion point is before tensor.pad (i.e. _possibly_ before indices for
+    // xfer_read are defined). Update it to just before xfer_read that's about
+    // the be replaced.
+    OpBuilder::InsertionGuard guard(rewriter);
+    rewriter.setInsertionPoint(xferOp);
+
+    Value newRead = mlir::vector::createReadOrMaskedRead(
+        rewriter, xferOp.getLoc(), padOp.getSource(), xferOp.getVectorType(),
+        padValue,
+        /*useInBoundsInsteadOfMasking=*/false,
+        SmallVector<Value>(xferOp.getIndices()), xferOp.getPermutationMap());
+    rewriter.replaceOp(xferOp, newRead);
 
     return success();
   }
@@ -2856,15 +2857,17 @@ struct PadOpVectorizationWithTransferWritePattern
     // trimPadding must remove the amount of padding that was added earlier.
     if (!hasSameTensorSize(padOp.getSource(), trimPadding))
       return failure();
+    if (xferOp.hasOutOfBoundsDim() || xferOp.getMask() || xferOp.isMasked())
+      return failure();
 
     // Insert the new TransferWriteOp at position of the old TransferWriteOp.
     rewriter.setInsertionPoint(xferOp);
 
-    SmallVector<bool> inBounds(xferOp.getVectorType().getRank(), false);
-    auto newXferOp = rewriter.replaceOpWithNewOp<vector::TransferWriteOp>(
-        xferOp, padOp.getSource().getType(), xferOp.getVector(),
-        padOp.getSource(), xferOp.getIndices(), xferOp.getPermutationMapAttr(),
-        xferOp.getMask(), rewriter.getBoolArrayAttr(inBounds));
+    Operation *newXferOp = vector::createWriteOrMaskedWrite(
+        rewriter, xferOp.getLoc(), xferOp.getVector(), padOp.getSource(),
+        xferOp.getIndices(),
+        /*useInBoundsInsteadOfMasking=*/false, xferOp.getPermutationMap());
+
     rewriter.replaceOp(trimPadding, newXferOp->getResult(0));
 
     return success();
@@ -3070,7 +3073,7 @@ vectorizeAsInsertSliceOp(RewriterBase &rewriter, tensor::InsertSliceOp sliceOp,
       vecType.getRank(), arith::ConstantIndexOp::create(rewriter, loc, 0));
   Value read = mlir::vector::createReadOrMaskedRead(
       rewriter, loc, source, vecType, padValue,
-      /*useInBoundsInsteadOfMasking=*/inputVectorSizes.empty());
+      /*useInBoundsInsteadOfMasking=*/false);
 
   // Create write
   auto writeIndices =
@@ -3086,9 +3089,25 @@ vectorizeAsInsertSliceOp(RewriterBase &rewriter, tensor::InsertSliceOp sliceOp,
                               rewriter.getContext());
   }
 
-  Operation *write = vector::createWriteOrMaskedWrite(
-      rewriter, loc, read, sliceOp.getDest(), writeIndices,
-      inputVectorSizes.empty(), writeMap);
+  // Mask the write with the sizes of the original slice, so it writes the same
+  // elements as the insert_slice. That also keeps it inside the destination.
+  Operation *write = vector::TransferWriteOp::create(
+      rewriter, loc, read, sliceOp.getDest(), writeIndices, writeMap,
+      SmallVector<bool>(vecType.getRank(), true));
+  SmallVector<OpFoldResult> sliceSizes;
+  bool needsMask = false;
+  for (auto [resultDim, vecDim] :
+       llvm::zip_equal(resultDimsForSourceDims, vecType.getShape())) {
+    OpFoldResult size = sliceOp.getMixedSizes()[resultDim];
+    needsMask |= getConstantIntValue(size) != vecDim;
+    sliceSizes.push_back(size);
+  }
+  if (needsMask) {
+    Value mask = vector::CreateMaskOp::create(
+        rewriter, loc, VectorType::get(vecShape, rewriter.getI1Type()),
+        sliceSizes);
+    write = vector::maskOperation(rewriter, write, mask);
+  }
 
   // 4. Finalize
   newResults.push_back(write->getResult(0));
@@ -3166,6 +3185,8 @@ struct PadOpVectorizationWithInsertSlicePattern
     // padding.
     SmallVector<Value> readIndices(
         vecRank, arith::ConstantIndexOp::create(rewriter, padOp.getLoc(), 0));
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     auto read = vector::TransferReadOp::create(rewriter, padOp.getLoc(),
                                                vecType, padOp.getSource(),
                                                readIndices, padValue);
@@ -3302,6 +3323,8 @@ LogicalResult LinalgCopyVTRForwardingPattern::matchAndRewrite(
   // When forwarding to vector.transfer_read, the attribute must be reset
   // conservatively.
   auto vectorType = xferOp.getVectorType();
+  // TODO: Either mask or in_bounds = true, see
+  // https://github.com/llvm/llvm-project/issues/227821
   Value res = vector::TransferReadOp::create(
       rewriter, xferOp.getLoc(), vectorType, in, xferOp.getIndices(),
       xferOp.getPermutationMapAttr(), xferOp.getPadding(), xferOp.getMask(),
@@ -3361,6 +3384,8 @@ LogicalResult LinalgCopyVTWForwardingPattern::matchAndRewrite(
   // When forwarding to vector.transfer_write, the attribute must be reset
   // conservatively.
   auto vector = xferOp.getVector();
+  // TODO: Either mask or in_bounds = true, see
+  // https://github.com/llvm/llvm-project/issues/227821
   vector::TransferWriteOp::create(
       rewriter, xferOp.getLoc(), vector, out, xferOp.getIndices(),
       xferOp.getPermutationMapAttr(), xferOp.getMask(),
@@ -3617,15 +3642,21 @@ public:
     SmallVector<Value> resPadding(resShape.size(), zero);
 
     // Read the whole lhs, rhs and res in one shot (with zero padding).
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     Value lhs = vector::TransferReadOp::create(
         rewriter, loc, lhsType, lhsShaped, lhsPadding,
         /*padding=*/arith::getZeroConstant(rewriter, loc, lhsEltType));
     // This is needed only for Conv.
     Value rhs = nullptr;
     if (oper == ConvOperationKind::Conv)
+      // TODO: Either mask or in_bounds = true, see
+      // https://github.com/llvm/llvm-project/issues/227821
       rhs = vector::TransferReadOp::create(
           rewriter, loc, rhsType, rhsShaped, rhsPadding,
           /*padding=*/arith::getZeroConstant(rewriter, loc, rhsEltType));
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     Value res = vector::TransferReadOp::create(
         rewriter, loc, resType, resShaped, resPadding,
         /*padding=*/arith::getZeroConstant(rewriter, loc, resEltType));
@@ -3721,6 +3752,8 @@ public:
     }
     }
 
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     return vector::TransferWriteOp::create(rewriter, loc, res, resShaped,
                                            resPadding)
         .getOperation();
@@ -3870,6 +3903,8 @@ public:
 
     // Read lhs slice of size {n, w * strideW + kw * dilationW, c} @ [0, 0,
     // 0].
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     Value lhs = vector::TransferReadOp::create(
         rewriter, loc, lhsType, lhsShaped, ValueRange{zero, zero, zero},
         /*padding=*/arith::getZeroConstant(rewriter, loc, lhsEltType));
@@ -3877,6 +3912,8 @@ public:
         lhsType.getShape(), lhsType.getScalableDims(), lhs.getDefiningOp());
 
     // Read rhs slice of size {kw, c} @ [0, 0].
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     Value rhs = vector::TransferReadOp::create(
         rewriter, loc, rhsType, rhsShaped, ValueRange{zero, zero},
         /*padding=*/arith::getZeroConstant(rewriter, loc, rhsEltType));
@@ -3887,6 +3924,8 @@ public:
     Value res = vector::TransferReadOp::create(
         rewriter, loc, resType, resShaped, ValueRange{zero, zero, zero},
         /*padding=*/arith::getZeroConstant(rewriter, loc, resEltType));
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     auto *maybeMaskedRes = maybeMaskXferOp(
         resType.getShape(), resType.getScalableDims(), res.getDefiningOp());
 
@@ -3982,6 +4021,8 @@ public:
     //===------------------------------------------------------------------===//
 
     // Write back res slice of size {n, w, c} @ [0, 0, 0].
+    // TODO: Either mask or in_bounds = true, see
+    // https://github.com/llvm/llvm-project/issues/227821
     Operation *resOut = vector::TransferWriteOp::create(
         rewriter, loc, maybeMaskedRes->getResult(0), resShaped,
         ValueRange{zero, zero, zero});

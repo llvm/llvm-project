@@ -18,12 +18,11 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/DialectConversion.h"
 
-namespace mlir {
-namespace quant {
-
 #define GEN_PASS_DEF_STRIPFUNCQUANTTYPES
 #include "mlir/Dialect/Quant/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace quant {
 namespace {
 
 class QuantizedTypeConverter : public TypeConverter {
@@ -94,6 +93,5 @@ public:
 };
 
 } // namespace
-
 } // namespace quant
 } // namespace mlir
