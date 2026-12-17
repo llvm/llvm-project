@@ -14,7 +14,6 @@
 #include "sanitizer_common/sanitizer_internal_defs.h"
 #include "sanitizer_common/sanitizer_libc.h"
 #include "sanitizer_common/sanitizer_placement_new.h"
-#include "sanitizer_common/sanitizer_report_receiver.h"
 #include "sanitizer_common/sanitizer_stackdepot.h"
 #include "sanitizer_common/sanitizer_stacktrace.h"
 #include "tsan_defs.h"
@@ -703,15 +702,7 @@ bool OutputReport(ThreadState *thr, ScopedReport &srep) {
       return false;
     }
   }
-#if !SANITIZER_GO
-  {
-    ReportNotifier notifier("ThreadSanitizer", ReportTypeDescription(rep->typ));
-    NotifyFromReportDesc(notifier, rep);
-    PrintReport(rep);
-  }
-#else
   PrintReport(rep);
-#endif
   __tsan_on_report(rep);
   atomic_fetch_add(&ctx->nreported, 1, memory_order_relaxed);
   if (flags()->halt_on_error)

@@ -19,10 +19,6 @@
 #include "sanitizer_common/sanitizer_vector.h"
 #include "tsan_defs.h"
 
-namespace __sanitizer {
-class ReportNotifier;
-}
-
 namespace __tsan {
 
 enum ReportType {
@@ -146,8 +142,6 @@ void PrintStack(const ReportStack *stack);
 #if !SANITIZER_GO
 // Short kebab-case name of the report type. Defined in tsan_debugging.cpp.
 const char* ReportTypeDescription(ReportType typ);
-void NotifyFromReportDesc(__sanitizer::ReportNotifier& notifier,
-                          const ReportDesc* rep);
 #endif
 
 }  // namespace __tsan
