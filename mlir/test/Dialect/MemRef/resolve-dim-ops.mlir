@@ -54,6 +54,20 @@ func.func @static_dim_of_transpose_op(%arg0: tensor<1x100x?x8xi8>) -> index {
 
 // -----
 
+// The shape of a transpose of an unranked tensor cannot be reified.
+// CHECK-LABEL:   func.func @dim_of_transpose_op_unranked_input(
+//  CHECK-SAME:                                   %[[arg:.*]]: tensor<*xi32>) -> index {
+//       CHECK:           %[[t:.*]] = tosa.transpose %[[arg]]
+//       CHECK:           tensor.dim %[[t]]
+func.func @dim_of_transpose_op_unranked_input(%arg0: tensor<*xi32>) -> index {
+  %1 = tosa.transpose %arg0 perms([0, 2, 1, 3]) : (tensor<*xi32>) -> tensor<?x3x2x2xi32>
+  %c0 = arith.constant 0 : index
+  %dim = tensor.dim %1, %c0 : tensor<?x3x2x2xi32>
+  return %dim : index
+}
+
+// -----
+
 // Test case: Folding of memref.dim(memref.expand_shape)
 // CHECK-LABEL: func @dim_of_memref_expand_shape(
 //  CHECK-SAME:     %[[MEM:[0-9a-z]+]]: memref<?x8xi32>

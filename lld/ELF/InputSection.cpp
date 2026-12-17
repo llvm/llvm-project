@@ -47,9 +47,9 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
 InputSection::InputSection(InputFile *file, StringRef name, uint32_t type,
                            uint64_t flags, uint32_t addralign, uint32_t entsize,
                            ArrayRef<uint8_t> data, Kind sectionKind)
-    : file(file), name(name), flags(flags), type(type), entsize(entsize),
-      sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
-      implicitAddends(0), content_(data.data()), size(data.size()) {
+    : file(file), size(data.size()), content_(data.data()), flags(flags),
+      type(type), sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
+      implicitAddends(0), compressed(0), name(name), entsize(entsize) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
   if ((sectionKind == Merge || sectionKind == EHFrame) &&
@@ -91,8 +91,7 @@ InputSection::InputSection(ObjFile &file, const ELF64LE::Shdr &hdr,
                        ? ArrayRef<uint8_t>(nullptr, hdr.sh_size)
                        : check(file.getSectionContents(hdr)),
                    sectionKind) {
-  link = hdr.sh_link;
-  info = hdr.sh_info;
+  shndx = &hdr - file.getELFShdrs().data();
   // We reject object files having insanely large alignments even though
   // they are allowed by the spec. I think 4GB is a reasonable limitation.
   // We might want to relax this in the future.
@@ -315,11 +314,20 @@ template <typename ELFT> void InputSection::parseCompressedHeader(Ctx &ctx) {
   size = hdr->ch_size;
 }
 
+uint32_t InputSection::link() const {
+  return shndx ? cast<ELFFileBase>(file)->getELFShdrs()[shndx].sh_link : 0;
+}
+
+uint32_t InputSection::info() const {
+  return shndx ? cast<ELFFileBase>(file)->getELFShdrs()[shndx].sh_info : 0;
+}
+
 InputSection *InputSection::getLinkOrderDep() const {
   assert(flags & SHF_LINK_ORDER);
-  if (!link)
+  uint32_t i = link();
+  if (!i)
     return nullptr;
-  return file->getSections()[link];
+  return file->getSections()[i];
 }
 
 // Find a symbol that encloses a given location.
@@ -441,7 +449,7 @@ InputSection *InputSection::getRelocatedSection() const {
   if (file->isInternal() || !isStaticRelSecType(type))
     return nullptr;
   ArrayRef<InputSection *> sections = file->getSections();
-  return sections[info];
+  return sections[info()];
 }
 
 template <class ELFT, class RelTy>
