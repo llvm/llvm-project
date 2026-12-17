@@ -2980,10 +2980,14 @@ SIInstrInfo::expandMovDPP64(MachineInstr &MI) const {
       } else {
         assert(SrcOp.isReg());
         Register Src = SrcOp.getReg();
-        if (Src.isPhysical())
+        if (Src.isPhysical()) {
           MovDPP.addReg(RI.getSubReg(Src, Sub));
-        else
-          MovDPP.addReg(Src, getUndefRegState(SrcOp.isUndef()), Sub);
+        } else {
+          // The operand may already read part of a wider register, e.g.
+          // %0.sub2_sub3 of a 128-bit value; take each half of that part.
+          unsigned SubIdx = RI.composeSubRegIndices(SrcOp.getSubReg(), Sub);
+          MovDPP.addReg(Src, getUndefRegState(SrcOp.isUndef()), SubIdx);
+        }
       }
     }
 
@@ -3867,15 +3871,14 @@ bool SIInstrInfo::isXcntDrain(const MachineInstr &MI) {
   if (MI.isBranch() || MI.isCall() || MI.isReturn() || MI.isIndirectBranch())
     return true;
 
+  if (isSSetReg(MI.getOpcode()))
+    return true;
+
   switch (MI.getOpcode()) {
   case AMDGPU::S_ENDPGM:
   case AMDGPU::S_ENDPGM_SAVED:
   case AMDGPU::S_TRAP:
   case AMDGPU::S_GETREG_B32:
-  case AMDGPU::S_SETREG_B32:
-  case AMDGPU::S_SETREG_B32_mode:
-  case AMDGPU::S_SETREG_IMM32_B32:
-  case AMDGPU::S_SETREG_IMM32_B32_mode:
   case AMDGPU::S_SENDMSG:
   case AMDGPU::S_SENDMSGHALT:
   case AMDGPU::S_SENDMSG_RTN_B32:
@@ -4058,17 +4061,19 @@ int64_t SIInstrInfo::getImmOperandBits(uint8_t OpType, int64_t Imm) const {
       return SignExtend64<32>(Lo_32(Imm) << 16);
     break;
   case AMDGPU::OPERAND_REG_IMM_BF16:
-  case AMDGPU::OPERAND_REG_INLINE_C_BF16:
+  case AMDGPU::OPERAND_REG_INLINE_C_BF16: {
     if (!ST.hasBF16InlineConstFromUpperFP32())
       break;
 
-    // Integer inline constants are sign extended, and literals only encode
-    // the low 16 bits.
-    if (isBF16FPInlineConstant(Imm, ST.hasInv2PiInlineImm()))
+    // Only the low 16 bits are encoded, as an inline constant if possible.
+    // Integer inline constants are sign extended.
+    int64_t Lo16 = SignExtend64<16>(Imm);
+    if (isBF16FPInlineConstant(Lo16, ST.hasInv2PiInlineImm()))
       return SignExtend64<32>((Imm & 0xffff) << 16);
-    if (isInlineConstant(Imm, OpType))
-      return SignExtend64<16>(Imm);
+    if (isInlineConstant(Lo16, OpType))
+      return Lo16;
     return Imm & 0xffff;
+  }
   default:
     break;
   }
@@ -5353,6 +5358,11 @@ bool SIInstrInfo::hasUnwantedEffectsWhenEXECEmpty(const MachineInstr &MI) const 
   if (MI.isCall() || MI.isInlineAsm())
     return true; // conservative assumption
 
+  // Tensor instructions are not performed per-lane and ignore EXEC: they are
+  // issued even when EXEC = 0 and would perform their memory transfer.
+  if (usesTENSOR_CNT(MI))
+    return true;
+
   // V_PERM_PK16 must issue with EXEC != 0 so its follower (or an inserted
   // V_NOP) actually runs on the VALU pipe. Returning true here keeps the
   // s_cbranch_execz that skips this region when EXEC is empty.
@@ -5543,6 +5553,10 @@ bool SIInstrInfo::isInlineConstant(int64_t Imm, uint8_t OperandType) const {
     // Just ignore anything else.
     return false;
   default:
+    // Ignore all register only operands.
+    if (OperandType >= AMDGPU::OPERAND_REG_FIRST &&
+        OperandType <= AMDGPU::OPERAND_REG_LAST)
+      return false;
     llvm_unreachable("invalid operand type");
   }
 }
@@ -6047,12 +6061,6 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
     const MCOperandInfo &OpInfo = Desc.operands()[i];
 
     switch (OpInfo.OperandType) {
-    case MCOI::OPERAND_REGISTER:
-      if (MI.getOperand(i).isImm() || MI.getOperand(i).isGlobal()) {
-        ErrInfo = "Illegal immediate value for operand.";
-        return false;
-      }
-      break;
     case AMDGPU::OPERAND_REG_IMM_INT32:
     case AMDGPU::OPERAND_REG_IMM_INT16:
     case AMDGPU::OPERAND_REG_IMM_FP32:
@@ -6126,6 +6134,16 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
     case MCOI::OPERAND_PCREL:
       break;
     default:
+      if (OpInfo.OperandType == MCOI::OPERAND_REGISTER ||
+          (OpInfo.OperandType >= AMDGPU::OPERAND_REG_FIRST &&
+           OpInfo.OperandType <= AMDGPU::OPERAND_REG_LAST)) {
+        if (MI.getOperand(i).isImm() || MI.getOperand(i).isGlobal()) {
+          ErrInfo = "Illegal immediate value for operand.";
+          return false;
+        }
+        break;
+      }
+
       if (OpInfo.isGenericType())
         continue;
       break;

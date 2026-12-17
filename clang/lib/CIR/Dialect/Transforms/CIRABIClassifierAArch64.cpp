@@ -97,7 +97,8 @@ public:
       break;
     }
     auto vecTy = mlir::dyn_cast<cir::VectorType>(vaArg.getType());
-    if (vecTy && vecTy.isScalable()) {
+    if ((vecTy && vecTy.isScalable()) ||
+        mlir::isa<cir::SveCountType>(vaArg.getType())) {
       vaArg->emitOpError()
           << "passing SVE types to variadic functions is not supported";
       return mlir::failure();

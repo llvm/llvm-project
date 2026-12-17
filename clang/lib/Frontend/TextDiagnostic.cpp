@@ -17,6 +17,7 @@
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Locale.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Path.h"
 #include <algorithm>
 #include <optional>
@@ -1410,7 +1411,8 @@ void TextDiagnostic::emitSnippetAndCaret(
   // and the full thing is therefore MaxLineNoDisplayWidth + 4 columns.
   unsigned MaxLineNoDisplayWidth =
       DiagOpts.ShowLineNumbers
-          ? std::max(4u, getNumDisplayWidth(DisplayLineNo + MaxLines))
+          ? std::max(4u, getNumDisplayWidth(
+                             llvm::SaturatingAdd(DisplayLineNo, MaxLines)))
           : 0;
   auto indentForLineNumbers = [&] {
     if (MaxLineNoDisplayWidth > 0)
@@ -1432,7 +1434,7 @@ void TextDiagnostic::emitSnippetAndCaret(
       prepareAndFilterRanges(Ranges, SM, Lines, FID, LangOpts);
 
   for (unsigned LineNo = Lines.first; LineNo != Lines.second + 1;
-       ++LineNo, ++DisplayLineNo) {
+       ++LineNo, DisplayLineNo = llvm::SaturatingAdd(DisplayLineNo, 1u)) {
     // Rewind from the current position to the start of the line.
     const char *LineStart =
         BufStart +
