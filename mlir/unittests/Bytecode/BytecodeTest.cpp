@@ -1538,3 +1538,119 @@ TEST(Bytecode, TopLevelBlockArgsFailCleanly) {
               ::testing::Contains(::testing::HasSubstr(
                   "unexpected value definition outside of a value scope")));
 }
+
+TEST(Bytecode, BuiltinDialectCheckedReadersRejectMalformedInputs) {
+  auto wrapWithAttr = [](const RawBytecode &attrPayload) {
+    RawBytecode strSec;
+    strSec.varint(3).varint(2).varint(7).varint(8);
+    strSec.string("builtin").string("module").string("k");
+    RawBytecode dialSec;
+    dialSec.varint(1).varint(0).varint(0).varint(1).varint(1);
+    RawBytecode attr0 = RawBytecode().varint(15);
+    RawBytecode attr1 = RawBytecode().varint(2).varint(2); // StringAttr("k")
+    RawBytecode attrTypeSec;
+    attrTypeSec.data.append(attr0.data.begin(), attr0.data.end());
+    attrTypeSec.data.append(attr1.data.begin(), attr1.data.end());
+    attrTypeSec.data.append(attrPayload.data.begin(), attrPayload.data.end());
+    RawBytecode attrTypeOffSec;
+    attrTypeOffSec.varint(3).varint(0).varint(0).varint(3);
+    attrTypeOffSec.varint((attr0.data.size() << 1) | 1);
+    attrTypeOffSec.varint((attr1.data.size() << 1) | 1);
+    attrTypeOffSec.varint((attrPayload.data.size() << 1) | 1);
+    RawBytecode irSec =
+        RawBytecode().varint(1 << 1).varint(0).byte(0x01).varint(0).varint(2);
+
+    RawBytecode file;
+    file.byte('M').byte('L').byte(0xEF).byte('R').varint(3).string("t");
+    file.section(bytecode::Section::kString, strSec);
+    file.section(bytecode::Section::kDialect, dialSec);
+    file.section(bytecode::Section::kAttrType, attrTypeSec);
+    file.section(bytecode::Section::kAttrTypeOffset, attrTypeOffSec);
+    file.section(bytecode::Section::kIR, irSec);
+    return file;
+  };
+
+  // Duplicate keys in DictionaryAttr (code 1).
+  {
+    MLIRContext context;
+    RawBytecode file = wrapWithAttr(
+        RawBytecode().varint(1).varint(2).varint(1).varint(1).varint(1).varint(
+            1));
+    SmallVector<std::string> diagnostics;
+    EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+    EXPECT_THAT(diagnostics,
+                ::testing::Contains(::testing::HasSubstr(
+                    "DictionaryAttr contains duplicate attribute names")));
+  }
+
+  // Empty constraints in IntegerSetAttr (code 24).
+  {
+    MLIRContext context;
+    RawBytecode file =
+        wrapWithAttr(RawBytecode().varint(24).varint(1).varint(0).varint(0));
+    SmallVector<std::string> diagnostics;
+    EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+    EXPECT_THAT(diagnostics,
+                ::testing::Contains(::testing::HasSubstr(
+                    "IntegerSetAttr requires non-empty matching constraints")));
+  }
+
+  // Empty permutation in AffineMapAttr (code 23, kind=1, numDims=0).
+  {
+    MLIRContext context;
+    RawBytecode file = wrapWithAttr(RawBytecode().varint(23).varint(1));
+    SmallVector<std::string> diagnostics;
+    EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+    EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                                 "AffineMap permutation must be non-empty")));
+  }
+
+  // Invalid IntegerType signedness (= 3) and width (> kMaxWidth).
+  auto wrapWithIntType = [](uint64_t widthAndSignedness) {
+    RawBytecode strSec;
+    strSec.varint(2).varint(7).varint(8).string("builtin").string("module");
+    RawBytecode dialSec;
+    dialSec.varint(1).varint(0).varint(0).varint(1).varint(1);
+    RawBytecode attr0 = RawBytecode().varint(15);
+    RawBytecode type0 = RawBytecode().varint(0).varint(widthAndSignedness);
+    RawBytecode attrTypeSec;
+    attrTypeSec.data.append(attr0.data.begin(), attr0.data.end());
+    attrTypeSec.data.append(type0.data.begin(), type0.data.end());
+    RawBytecode attrTypeOffSec;
+    attrTypeOffSec.varint(1).varint(1).varint(0).varint(1);
+    attrTypeOffSec.varint((attr0.data.size() << 1) | 1);
+    attrTypeOffSec.varint(0).varint(1);
+    attrTypeOffSec.varint((type0.data.size() << 1) | 1);
+    RawBytecode irSec = RawBytecode()
+                            .varint(1 << 1)
+                            .varint(0)
+                            .byte(0x02)
+                            .varint(0)
+                            .varint(1)
+                            .varint(0);
+    RawBytecode file;
+    file.byte('M').byte('L').byte(0xEF).byte('R').varint(3).string("t");
+    file.section(bytecode::Section::kString, strSec);
+    file.section(bytecode::Section::kDialect, dialSec);
+    file.section(bytecode::Section::kAttrType, attrTypeSec);
+    file.section(bytecode::Section::kAttrTypeOffset, attrTypeOffSec);
+    file.section(bytecode::Section::kIR, irSec);
+    return file;
+  };
+  {
+    MLIRContext context;
+    RawBytecode file = wrapWithIntType((32ULL << 2) | 3ULL);
+    SmallVector<std::string> diagnostics;
+    EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+    EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                                 "invalid IntegerType signedness")));
+  }
+  {
+    MLIRContext context;
+    RawBytecode file = wrapWithIntType((1ULL << 26) << 2);
+    SmallVector<std::string> diagnostics;
+    EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+    EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                                 "IntegerType bitwidth exceeds maximum")));
+  }
+}
