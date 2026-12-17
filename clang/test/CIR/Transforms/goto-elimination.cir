@@ -145,11 +145,16 @@ cir.func @exit_block_skips_code(%arg0: !cir.bool) {
   cir.return
 }
 
-// A goto out of a loop's condition region is not handled yet: it stays, with
-// its label.
+// A goto out of a loop's condition region makes the condition yield false,
+// even when the region has no cir.condition of its own.
 // CHECK-LABEL: cir.func @from_loop_cond(
-// CHECK:         cir.goto "out"
-// CHECK:         cir.label "out"
+// CHECK:         cir.while {
+// CHECK:           %[[FALSE:.*]] = cir.const #false
+// CHECK-NEXT:      cir.br ^[[COND:bb[0-9]+]](%[[FALSE]] : !cir.bool)
+// CHECK:         ^[[COND]](%[[C:.*]]: !cir.bool):
+// CHECK-NEXT:      cir.condition(%[[C]])
+// CHECK-NOT:     cir.goto
+// CHECK-NOT:     cir.label
 cir.func @from_loop_cond(%arg0: !cir.bool) {
   cir.while {
     cir.goto "out"
@@ -460,6 +465,132 @@ cir.func @in_omp_parallel(%arg0: !cir.bool) {
       cir.yield
     }
     omp.terminator
+  }
+  cir.return
+}
+
+// A goto out of a loop condition makes the condition yield false; the
+// dispatch after the loop takes it on.
+// CHECK-LABEL: cir.func @out_of_condition(
+// CHECK:         cir.while {
+// CHECK:           cir.if %arg0 {
+// CHECK-NEXT:        %[[ID:.*]] = cir.const #cir.int<1> : !s32i
+// CHECK-NEXT:        cir.store %[[ID]], %[[SLOT:.*]] : !s32i, !cir.ptr<!s32i>
+// CHECK:             cir.yield
+// CHECK:           cir.load %[[SLOT]]
+// CHECK-NEXT:        cir.switch.flat {{.*}}, ^[[NORMAL:bb[0-9]+]] [
+// CHECK-NEXT:          1: ^[[EXIT:bb[0-9]+]]
+// CHECK:           ^[[EXIT]]:
+// CHECK-NEXT:        %[[FALSE:.*]] = cir.const #false
+// CHECK-NEXT:        cir.br ^[[COND:bb[0-9]+]](%[[FALSE]] : !cir.bool)
+// CHECK:           ^[[NORMAL]]:
+// CHECK-NEXT:        cir.br ^[[COND]](%arg0 : !cir.bool)
+// CHECK:           ^[[COND]](%[[C:.*]]: !cir.bool):
+// CHECK-NEXT:        cir.condition(%[[C]])
+// CHECK:         } do {
+// CHECK-NOT:     cir.goto
+cir.func @out_of_condition(%arg0: !cir.bool) {
+  cir.while {
+    cir.if %arg0 {
+      cir.goto "out"
+    }
+    cir.condition(%arg0)
+  } do {
+    cir.call @g() : () -> ()
+    cir.yield
+  }
+  cir.br ^bb1
+^bb1:
+  cir.label "out"
+  cir.return
+}
+
+// A goto out of a for loop's step leaves the step normally; the condition
+// then yields false for the goto's id before computing anything.
+// CHECK-LABEL: cir.func @out_of_step(
+// CHECK:         cir.for : cond {
+// CHECK-NEXT:      %[[ID:.*]] = cir.load %[[SLOT:.*]] : !cir.ptr<!s32i>, !s32i
+// CHECK-NEXT:      cir.switch.flat %[[ID]] : !s32i, ^[[NORMAL:bb[0-9]+]] [
+// CHECK-NEXT:        1: ^[[EXIT:bb[0-9]+]]
+// CHECK:         ^[[EXIT]]:
+// CHECK-NEXT:      %[[FALSE:.*]] = cir.const #false
+// CHECK-NEXT:      cir.br ^[[COND:bb[0-9]+]](%[[FALSE]] : !cir.bool)
+// CHECK:         ^[[NORMAL]]:
+// CHECK-NEXT:      cir.br ^[[COND]](%arg0 : !cir.bool)
+// CHECK:         ^[[COND]](%[[C:.*]]: !cir.bool):
+// CHECK-NEXT:      cir.condition(%[[C]])
+// CHECK:         } step {
+// CHECK:           cir.if %arg0 {
+// CHECK:             cir.store {{.*}}, %[[SLOT]]
+// CHECK-NEXT:        cir.br
+// CHECK-NOT:     cir.goto
+cir.func @out_of_step(%arg0: !cir.bool) {
+  cir.for : cond {
+    cir.condition(%arg0)
+  } body {
+    cir.yield
+  } step {
+    cir.if %arg0 {
+      cir.goto "out"
+    }
+    cir.call @g() : () -> ()
+    cir.yield
+  }
+  cir.br ^bb1
+^bb1:
+  cir.label "out"
+  cir.return
+}
+
+// A goto out of a region that yields a value yields poison on its way out.
+// CHECK-LABEL: cir.func @out_of_ternary(
+// CHECK:         cir.ternary(%arg0, true {
+// CHECK:           %[[POISON:.*]] = cir.const #cir.poison : !s32i
+// CHECK-NEXT:      cir.br ^[[EXIT:bb[0-9]+]](%[[POISON]] : !s32i)
+// CHECK:           %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
+// CHECK-NEXT:      cir.br ^[[EXIT]](%[[ONE]] : !s32i)
+// CHECK:         ^[[EXIT]](%[[V:.*]]: !s32i):
+// CHECK-NEXT:      cir.yield %[[V]] : !s32i
+// CHECK-NOT:     cir.goto
+cir.func @out_of_ternary(%arg0: !cir.bool) -> !s32i {
+  %0 = cir.ternary(%arg0, true {
+    cir.if %arg0 {
+      cir.goto "out"
+    }
+    %1 = cir.const #cir.int<1> : !s32i
+    cir.yield %1 : !s32i
+  }, false {
+    %1 = cir.const #cir.int<2> : !s32i
+    cir.yield %1 : !s32i
+  }) : (!cir.bool) -> !s32i
+  cir.return %0 : !s32i
+^bb1:
+  cir.label "out"
+  %2 = cir.const #cir.int<0> : !s32i
+  cir.return %2 : !s32i
+}
+
+// A goto from a loop's step into the same loop's body would need its
+// condition to yield both false and true for one id, so it stays.
+// CHECK-LABEL: cir.func @step_into_body(
+// CHECK:         cir.goto "in"
+cir.func @step_into_body(%arg0: !cir.bool) {
+  cir.for : cond {
+    cir.condition(%arg0)
+  } body {
+    cir.scope {
+      cir.br ^bb1
+    ^bb1:
+      cir.label "in"
+      cir.call @g() : () -> ()
+      cir.yield
+    }
+    cir.yield
+  } step {
+    cir.if %arg0 {
+      cir.goto "in"
+    }
+    cir.yield
   }
   cir.return
 }
