@@ -113,7 +113,6 @@ TEST(AddressSanitizer, ReportReceiverDoubleFree) {
       " \\| address addr=0x.* size=16 kind=1"
       " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
       " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
-      " \\| stack kind=1 os_tid!=0:1 desc=null size=1 frame0=0xa123"
       " \\| finish");
 }
 
@@ -125,7 +124,6 @@ TEST(AddressSanitizer, ReportReceiverUseAfterFree) {
       " \\| address addr=0x.* size=16 kind=1"
       " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
       " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
-      " \\| stack kind=1 os_tid!=0:1 desc=null size=1 frame0=0xa123"
       " \\| finish");
 }
 
@@ -133,14 +131,12 @@ TEST(AddressSanitizer, ReportReceiverNullDeref) {
   EXPECT_DEATH(NullDeref(),
                "RR: start AddressSanitizer unknown-crash"
                " \\| address addr=0x0 size=4 kind=0"
-               " \\| stack kind=1 os_tid!=0:1 desc=null size=1 frame0=0xa123"
                " \\| finish");
 }
 
 TEST(AddressSanitizer, ReportReceiverCallocOverflow) {
   EXPECT_DEATH(CallocOverflow(),
                "RR: start AddressSanitizer calloc-overflow"
-               " \\| stack kind=1 os_tid!=0:1 desc=null size=1 frame0=0xa123"
                " \\| finish");
 }
 

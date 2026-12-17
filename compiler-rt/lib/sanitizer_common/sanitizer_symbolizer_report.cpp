@@ -227,9 +227,9 @@ static void MaybeDumpRegisters(void *context) {
 static void ReportStackOverflowImpl(const SignalContext &sig, u32 tid,
                                     UnwindSignalStackCallbackType unwind,
                                     const void *unwind_context) {
-  static const char kDescription[] = "stack-overflow";
   SanitizerCommonDecorator d;
   Printf("%s", d.Warning());
+  static const char kDescription[] = "stack-overflow";
   Report("ERROR: %s: %s on address %p (pc %p bp %p sp %p T%d)\n",
          SanitizerToolName, kDescription, (void *)sig.addr, (void *)sig.pc,
          (void *)sig.bp, (void *)sig.sp, tid);
@@ -241,8 +241,6 @@ static void ReportStackOverflowImpl(const SignalContext &sig, u32 tid,
     stack->Reset();
     unwind(sig, unwind_context, stack);
     stack->Print();
-    if (auto* notifier = ReportNotifier::Current())
-      notifier->NotifyStack(*stack, kReportStackFault, nullptr, GetTid());
     ReportErrorSummary(kDescription, stack);
   }
 }
@@ -284,8 +282,6 @@ static void ReportDeadlySignalImpl(const SignalContext &sig, u32 tid,
   stack->Reset();
   unwind(sig, unwind_context, stack);
   stack->Print();
-  if (auto* notifier = ReportNotifier::Current())
-    notifier->NotifyStack(*stack, kReportStackFault, nullptr, GetTid());
   MaybeDumpInstructionBytes(sig.pc);
   MaybeDumpRegisters(sig.context);
   Printf("%s can not provide additional info.\n", SanitizerToolName);

@@ -124,7 +124,7 @@ bool ParseFrameDescription(const char *frame_descr,
 
 // Use ScopedInErrorReport to run common actions just before and
 // immediately after printing error report.
-ThreadID ResolveAsanOsTidLocked(u32 tid) {
+static ThreadID ResolveOsTidLocked(u32 tid) {
   asanThreadRegistry().CheckLocked();
   if (tid == kInvalidTid)
     return 0;
@@ -142,9 +142,9 @@ static void NotifyHeapDescription(ReportNotifier& notifier,
   if (h.free_tid != kInvalidTid)
     notifier.NotifyStack(StackDepotGet(h.free_stack_id),
                          kReportStackDeallocation, "Freed",
-                         ResolveAsanOsTidLocked(h.free_tid));
+                         ResolveOsTidLocked(h.free_tid));
   notifier.NotifyStack(StackDepotGet(h.alloc_stack_id), kReportStackAllocation,
-                       "Allocated", ResolveAsanOsTidLocked(h.alloc_tid));
+                       "Allocated", ResolveOsTidLocked(h.alloc_tid));
 }
 
 static void NotifyAddressDescription(ReportNotifier& notifier,
@@ -158,14 +158,8 @@ static void NotifyAddressDescription(ReportNotifier& notifier,
                          kReportAddressFault);
 }
 
-// For errors that carry an already unwound stack of the offending operation.
-// Errors that unwind in Print() notify from ErrorBase::PrintFaultStack.
-template <class Error>
-static void NotifyFaultStack(ReportNotifier& notifier, const Error& e) {
-  notifier.NotifyStack(*e.stack, kReportStackFault, nullptr,
-                       ResolveAsanOsTidLocked(e.tid));
-}
-
+// The stack of the offending operation is not sent: it is unwound later, in
+// Print().
 static void NotifyFromErrorDescription(ReportNotifier& notifier,
                                        const ErrorDescription& err) {
   switch (err.kind) {
@@ -199,17 +193,14 @@ static void NotifyFromErrorDescription(ReportNotifier& notifier,
                                0);
       return;
     case kErrorKindMallocUsableSizeNotOwned:
-      NotifyFaultStack(notifier, err.MallocUsableSizeNotOwned);
       NotifyAddressDescription(
           notifier, err.MallocUsableSizeNotOwned.addr_description, 0);
       return;
     case kErrorKindSanitizerGetAllocatedSizeNotOwned:
-      NotifyFaultStack(notifier, err.SanitizerGetAllocatedSizeNotOwned);
       NotifyAddressDescription(
           notifier, err.SanitizerGetAllocatedSizeNotOwned.addr_description, 0);
       return;
     case kErrorKindStringFunctionMemoryRangesOverlap:
-      NotifyFaultStack(notifier, err.StringFunctionMemoryRangesOverlap);
       NotifyAddressDescription(
           notifier, err.StringFunctionMemoryRangesOverlap.addr1_description,
           err.StringFunctionMemoryRangesOverlap.length1);
@@ -218,7 +209,6 @@ static void NotifyFromErrorDescription(ReportNotifier& notifier,
           err.StringFunctionMemoryRangesOverlap.length2);
       return;
     case kErrorKindStringFunctionSizeOverflow:
-      NotifyFaultStack(notifier, err.StringFunctionSizeOverflow);
       NotifyAddressDescription(notifier,
                                err.StringFunctionSizeOverflow.addr_description,
                                err.StringFunctionSizeOverflow.size);
@@ -244,38 +234,16 @@ static void NotifyFromErrorDescription(ReportNotifier& notifier,
       }
       return;
     case kErrorKindCallocOverflow:
-      NotifyFaultStack(notifier, err.CallocOverflow);
-      return;
     case kErrorKindReallocArrayOverflow:
-      NotifyFaultStack(notifier, err.ReallocArrayOverflow);
-      return;
     case kErrorKindPvallocOverflow:
-      NotifyFaultStack(notifier, err.PvallocOverflow);
-      return;
     case kErrorKindInvalidAllocationAlignment:
-      NotifyFaultStack(notifier, err.InvalidAllocationAlignment);
-      return;
     case kErrorKindInvalidAlignedAllocAlignment:
-      NotifyFaultStack(notifier, err.InvalidAlignedAllocAlignment);
-      return;
     case kErrorKindInvalidPosixMemalignAlignment:
-      NotifyFaultStack(notifier, err.InvalidPosixMemalignAlignment);
-      return;
     case kErrorKindAllocationSizeTooBig:
-      NotifyFaultStack(notifier, err.AllocationSizeTooBig);
-      return;
     case kErrorKindRssLimitExceeded:
-      NotifyFaultStack(notifier, err.RssLimitExceeded);
-      return;
     case kErrorKindOutOfMemory:
-      NotifyFaultStack(notifier, err.OutOfMemory);
-      return;
     case kErrorKindBadParamsToAnnotateContiguousContainer:
-      NotifyFaultStack(notifier, err.BadParamsToAnnotateContiguousContainer);
-      return;
     case kErrorKindBadParamsToAnnotateDoubleEndedContiguousContainer:
-      NotifyFaultStack(notifier,
-                       err.BadParamsToAnnotateDoubleEndedContiguousContainer);
       return;
     case kErrorKindInvalid:
       CHECK(0);

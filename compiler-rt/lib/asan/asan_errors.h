@@ -34,9 +34,6 @@ struct ErrorBase {
     scariness.Clear();
     scariness.Scare(initial_score, reason);
   }
-
-  // Prints the stack of the offending operation and notifies the receiver.
-  void PrintFaultStack(const StackTrace& stack) const;
 };
 
 struct ErrorDeadlySignal : ErrorBase {

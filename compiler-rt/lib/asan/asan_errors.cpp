@@ -18,20 +18,9 @@
 #include "asan_poisoning.h"
 #include "asan_report.h"
 #include "asan_stack.h"
-#include "sanitizer_common/sanitizer_report_receiver.h"
 #include "sanitizer_common/sanitizer_stackdepot.h"
 
 namespace __asan {
-
-// Prints the stack unwound for the offending operation and notifies the
-// receiver. Errors that already carry a stack are notified up front by
-// NotifyFromErrorDescription and just print it.
-void ErrorBase::PrintFaultStack(const StackTrace& stack) const {
-  stack.Print();
-  if (auto* notifier = ReportNotifier::Current())
-    notifier->NotifyStack(stack, kReportStackFault, nullptr,
-                          ResolveAsanOsTidLocked(tid));
-}
 
 static void OnStackUnwind(const SignalContext &sig,
                           const void *callback_context,
@@ -66,7 +55,7 @@ void ErrorDoubleFree::Print() {
   scariness.Print();
   GET_STACK_TRACE_FATAL(second_free_stack->trace[0],
                         second_free_stack->top_frame_bp);
-  PrintFaultStack(stack);
+  stack.Print();
   addr_description.Print();
   ReportErrorSummary(scariness.GetDescription(), &stack);
 }
@@ -103,7 +92,7 @@ void ErrorNewDeleteTypeMismatch::Print() {
   CHECK_GT(free_stack->size, 0);
   scariness.Print();
   GET_STACK_TRACE_FATAL(free_stack->trace[0], free_stack->top_frame_bp);
-  PrintFaultStack(stack);
+  stack.Print();
   addr_description.Print();
   ReportErrorSummary(scariness.GetDescription(), &stack);
   Report(
@@ -144,7 +133,7 @@ void ErrorFreeSizeMismatch::Print() {
   CHECK_GT(free_stack->size, 0);
   scariness.Print();
   GET_STACK_TRACE_FATAL(free_stack->trace[0], free_stack->top_frame_bp);
-  PrintFaultStack(stack);
+  stack.Print();
   addr_description.Print();
   ReportErrorSummary(scariness.GetDescription(), &stack);
   Report(
@@ -163,7 +152,7 @@ void ErrorFreeNotMalloced::Print() {
   CHECK_GT(free_stack->size, 0);
   scariness.Print();
   GET_STACK_TRACE_FATAL(free_stack->trace[0], free_stack->top_frame_bp);
-  PrintFaultStack(stack);
+  stack.Print();
   addr_description.Print();
   ReportErrorSummary(scariness.GetDescription(), &stack);
 }
@@ -183,7 +172,7 @@ void ErrorAllocTypeMismatch::Print() {
   CHECK_GT(dealloc_stack->size, 0);
   scariness.Print();
   GET_STACK_TRACE_FATAL(dealloc_stack->trace[0], dealloc_stack->top_frame_bp);
-  PrintFaultStack(stack);
+  stack.Print();
   addr_description.Print();
   ReportErrorSummary(scariness.GetDescription(), &stack);
   Report(
@@ -440,7 +429,7 @@ void ErrorInvalidPointerPair::Print() {
          (void *)addr2_description.Address());
   Printf("%s", d.Default());
   GET_STACK_TRACE_FATAL(pc, bp);
-  PrintFaultStack(stack);
+  stack.Print();
   addr1_description.Print();
   addr2_description.Print();
   ReportErrorSummary(scariness.GetDescription(), &stack);
@@ -711,7 +700,7 @@ void ErrorGeneric::Print() {
 
   scariness.Print();
   GET_STACK_TRACE_FATAL(pc, bp);
-  PrintFaultStack(stack);
+  stack.Print();
 
   // Pass bug_descr because we have a special case for
   // initialization-order-fiasco
