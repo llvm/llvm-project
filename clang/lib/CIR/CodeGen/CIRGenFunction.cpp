@@ -739,7 +739,7 @@ mlir::LogicalResult CIRGenFunction::emitFunctionBody(const clang::Stmt *body) {
   SymTableScopeTy varScope(symbolTable);
 
   if (const CompoundStmt *block = dyn_cast<CompoundStmt>(body))
-    return emitCompoundStmtWithoutScope(*block);
+    return mlir::success(mlir::succeeded(emitCompoundStmtWithoutScope(*block)));
 
   return emitStmt(body, /*useCurrentScope=*/true);
 }

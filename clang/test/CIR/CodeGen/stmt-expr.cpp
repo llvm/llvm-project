@@ -22,6 +22,7 @@ void test1() {
 
 // CIR: cir.func {{.*}} @_Z5test1v()
 // CIR:   %[[REF_TMP0:.+]] = cir.alloca "ref.tmp0" {{.*}} : !cir.ptr<!rec_A>
+// CIR-NOT: cir.alloca "tmp"
 // CIR:   cir.scope {
 // CIR:     %[[A:.+]] = cir.alloca "a" {{.*}} init : !cir.ptr<!rec_A>
 // CIR:     cir.call @_ZN1AC2Ev(%[[A]]) : (!cir.ptr<!rec_A> {{.*}}) -> ()

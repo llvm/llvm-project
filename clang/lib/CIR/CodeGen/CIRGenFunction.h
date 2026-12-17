@@ -2426,14 +2426,15 @@ public:
   LValue emitScalarCompoundAssignWithComplex(const CompoundAssignOperator *e,
                                              mlir::Value &result);
 
-  mlir::LogicalResult
-  emitCompoundStmt(const clang::CompoundStmt &s, Address *lastValue = nullptr,
-                   AggValueSlot slot = AggValueSlot::ignored(),
-                   bool getLast = false);
+  mlir::FailureOr<Address>
+  emitCompoundStmt(const clang::CompoundStmt &s, bool getLast = false,
+                   AggValueSlot slot = AggValueSlot::ignored());
 
-  mlir::LogicalResult emitCompoundStmtWithoutScope(
-      const clang::CompoundStmt &s, Address *lastValue = nullptr,
-      AggValueSlot slot = AggValueSlot::ignored(), bool getLast = false);
+  mlir::FailureOr<Address>
+  emitCompoundStmtWithoutScope(const clang::CompoundStmt &s,
+                               bool getLast = false,
+                               AggValueSlot slot = AggValueSlot::ignored(),
+                               mlir::OpBuilder::InsertPoint retAllocaIp = {});
 
   void emitDecl(const clang::Decl &d, bool evaluateConditionDecl = false);
   mlir::LogicalResult emitDeclStmt(const clang::DeclStmt &s);
