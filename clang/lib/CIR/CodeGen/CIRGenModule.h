@@ -730,6 +730,8 @@ public:
   /// can be marked unnamed_addr.
   bool mayVTableBeDuplicated(cir::GlobalLinkageKind linkage) const;
 
+  bool hasHiddenLTOVisibility(const CXXRecordDecl *rd) const;
+
   /// Attach !type metadata to \p vtable.
   void emitVTableTypeMetadata(const CXXRecordDecl *rd, cir::GlobalOp vtable,
                               const VTableLayout &vtLayout);

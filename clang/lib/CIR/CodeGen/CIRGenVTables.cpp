@@ -17,6 +17,7 @@
 #include "mlir/IR/Types.h"
 #include "clang/AST/VTTBuilder.h"
 #include "clang/AST/VTableBuilder.h"
+#include "clang/CodeGenUtils/ClassUtils.h"
 #include "llvm/ADT/SmallVector.h"
 
 using namespace llvm;
@@ -1228,6 +1229,27 @@ void CIRGenModule::emitVTableTypeMetadata(const CXXRecordDecl *rd,
   if (!entries.empty())
     vtable.setTypeMetadataAttr(builder.getArrayAttr(entries));
 
-  // TODO(cir): !vcall_visibility.
-  assert(!cir::MissingFeatures::vtableEmitMetadata());
+  if (codeGenOpts.VirtualFunctionElimination ||
+      codeGenOpts.WholeProgramVTables) {
+    llvm::DenseSet<const CXXRecordDecl *> visited;
+    cir::VCallVisibility typeVis;
+    switch (CodeGenUtils::getVCallVisibilityLevel(rd, codeGenOpts, getTriple(),
+                                                  visited)) {
+    case CodeGenUtils::VCallVisibility::Public:
+      typeVis = cir::VCallVisibility::Public;
+      break;
+    case CodeGenUtils::VCallVisibility::LinkageUnit:
+      typeVis = cir::VCallVisibility::LinkageUnit;
+      break;
+    case CodeGenUtils::VCallVisibility::TranslationUnit:
+      typeVis = cir::VCallVisibility::TranslationUnit;
+      break;
+    }
+    vtable.setVcallVisibilityAttr(
+        cir::VCallVisibilityAttr::get(&getMLIRContext(), typeVis));
+  }
+}
+
+bool CIRGenModule::hasHiddenLTOVisibility(const CXXRecordDecl *rd) const {
+  return CodeGenUtils::hasHiddenLTOVisibility(rd, codeGenOpts, getTriple());
 }

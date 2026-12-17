@@ -203,7 +203,9 @@ InstructionCost HexagonTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
   if (CostKind != TTI::TCK_RecipThroughput)
     return 1;
 
-  if (Opcode == Instruction::Store)
+  // Scalar stores keep the generic cost; only vector stores are refined below,
+  // and only on the scalar-SIMD path.
+  if (Opcode == Instruction::Store && !Src->isVectorTy())
     return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace,
                                   CostKind, OpInfo, I);
 
@@ -215,7 +217,16 @@ InstructionCost HexagonTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
       return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace,
                                     CostKind, OpInfo, I);
     unsigned VecWidth = VecTy->getPrimitiveSizeInBits().getFixedValue();
+    // A vector of pointers has no primitive size, and a zero width would make
+    // the piece counts below collapse to 0, i.e. report a free load.  Use the
+    // store size for those instead.
+    if (VecWidth == 0)
+      VecWidth = getDataLayout().getTypeStoreSizeInBits(VecTy);
     if (isHVXVectorType(VecTy)) {
+      // HVX store costs are not refined here.
+      if (Opcode == Instruction::Store)
+        return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace,
+                                      CostKind, OpInfo, I);
       unsigned RegWidth =
           getRegisterBitWidth(TargetTransformInfo::RGK_FixedWidthVector)
               .getFixedValue();
@@ -244,10 +255,47 @@ InstructionCost HexagonTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
     // At this point unspecified alignment is considered as Align(1).
     const Align BoundAlignment = std::min(Alignment, Align(8));
     unsigned AlignWidth = 8 * BoundAlignment.value();
-    unsigned NumLoads = alignTo(VecWidth, AlignWidth) / AlignWidth;
+    unsigned NumPieces = alignTo(VecWidth, AlignWidth) / AlignWidth;
+
+    if (Opcode == Instruction::Store) {
+      // A non-HVX vector store is only refined on the scalar-SIMD path.
+      if (!ST.useScalarSIMD())
+        return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace,
+                                      CostKind, OpInfo, I);
+      // Hexagon has no unaligned scalar store, so a vector store whose
+      // alignment is narrower than the vector is expanded into one store per
+      // naturally-aligned piece: memd/memw/memh/memb as the alignment allows.
+      //
+      // A vector narrower than a 32-bit register is not held packed; its lanes
+      // live in separate registers, so each lane is one store and nothing has
+      // to be extracted.  <2 x i8> is 2 memb at every alignment.
+      unsigned NumElts = cast<FixedVectorType>(VecTy)->getNumElements();
+      if (VecWidth < 32)
+        return NumElts;
+      if (NumPieces == 1)
+        return 1;
+      // Halfword-or-wider pieces come straight out of a register's .l/.h
+      // halves, which are free operands, so each piece is a single store.
+      if (AlignWidth >= 16)
+        return NumPieces;
+      // A uniform constant needs no extract: every piece is stored from the
+      // same register, or as an immediate.
+      if (OpInfo.isConstant() && OpInfo.isUniform())
+        return NumPieces;
+      // Byte pieces are one memb each, plus a shift to extract every byte
+      // except the low byte of each register holding the vector: a 32-bit
+      // vector at align 1 is 4 memb + 3 shifts, a 64-bit one 8 memb + 6.
+      unsigned NumRegs = VecWidth / 32;
+      return NumPieces + (NumPieces - NumRegs);
+    }
+
+    unsigned NumLoads = NumPieces;
     if (Alignment == Align(4) || Alignment == Align(8))
       return Cost * NumLoads;
     // Loads of less than 32 bits will need extra inserts to compose a vector.
+    // This deliberately charges more than the instruction count (a <4 x i8>
+    // align-1 load is 8 instructions, priced 12): the premium stands for the
+    // serial asl/or/combine chain that assembles the lanes.
     assert(BoundAlignment <= Align(8));
     unsigned LogA = Log2(BoundAlignment);
     return (3 - LogA) * Cost * NumLoads;
@@ -307,6 +355,15 @@ InstructionCost HexagonTTIImpl::getArithmeticInstrCost(
       // Without HVX, vectors are only formed on the scalar-SIMD path.
       if (!ST.useScalarSIMD())
         return InstructionCost::getMax();
+      // The scalar core's vector datapath is a single 64-bit register pair.  A
+      // wider vector legalizes into several pairs whose lanes have to be
+      // assembled with combine/vtrunewh, and which spill.  On an HVX target
+      // such a type is also narrower than what HVX widens, so without this it
+      // would fall to the scalar path and show up as, e.g., a <8 x i32> loop
+      // tail beside the HVX main loop.  Keep it unrepresentable, so only
+      // vectors that fit one register pair are vectorized on the scalar core.
+      if (getTypeLegalizationCost(Ty).first != 1)
+        return InstructionCost::getMax();
       // The only floating-point vector the scalar core has instructions for
       // is v2f32, with the V83 audio extension.
       if (Ty->isFPOrFPVectorTy() && !isScalarSIMDFloatVectorType(Ty))
@@ -322,6 +379,61 @@ InstructionCost HexagonTTIImpl::getArithmeticInstrCost(
         return LT.first;
       return LT.first + FloatFactor * getTypeNumElements(Ty);
     }
+    if (!isHVXVectorType(Ty)) {
+      // Integer multiply has no single-instruction form for any vector type
+      // that fits the scalar core's 64-bit register pair.  Every available
+      // form widens its lanes, so the result has to be repacked:
+      //
+      //   v2i32  ->  2  two scalar M2_mpyi
+      //   v2i16  ->  2  M2_vmpy2s_s0 + S2_vtrunewh
+      //   v4i16  ->  3  two M2_vmpy2s_s0 + S2_vtrunewh
+      //   v4i8   ->  2  M5_vmpybuu + S2_vtrunehb
+      //   v8i8   ->  4  two M5_vmpybuu + two S2_vtrunehb
+      if (Opcode == Instruction::Mul) {
+        unsigned MulCost = 0;
+        switch (LT.second.SimpleTy) {
+        case MVT::v2i32:
+        case MVT::v2i16:
+        case MVT::v4i8:
+          MulCost = 2;
+          break;
+        case MVT::v4i16:
+          MulCost = 3;
+          break;
+        case MVT::v8i8:
+          MulCost = 4;
+          break;
+        default:
+          break;
+        }
+        if (MulCost)
+          return LT.first * MulCost;
+      }
+      // Vector shifts.  vaslh/vasrh/vlsrh/vaslw/vasrw/vlsrw take one shift
+      // amount for the whole vector, so only a splat amount is a single
+      // instruction, and only for halfword-or-wider lanes: there is no
+      // byte-lane vector shift, so those widen, shift and narrow (3 per 32-bit
+      // half).  A per-lane amount has no vector form and is scalarized into
+      // extract/shift/insert per lane, which the generic cost does not see
+      // because the type itself is legal.  The per-lane model below rounds the
+      // two-lane cases up.
+      if (Opcode == Instruction::Shl || Opcode == Instruction::LShr ||
+          Opcode == Instruction::AShr) {
+        if (auto *VTy = dyn_cast<FixedVectorType>(Ty)) {
+          unsigned NumElts = VTy->getNumElements();
+          unsigned EltBits = VTy->getScalarSizeInBits();
+          unsigned VecWidth = NumElts * EltBits;
+          if (Op2Info.isUniform()) {
+            if (EltBits >= 16)
+              return LT.first;
+            return LT.first * 3 * std::max(1u, VecWidth / 32);
+          }
+          if (EltBits >= 32)
+            return LT.first * NumElts;
+          return LT.first * (EltBits == 16 ? 4 : 5) * NumElts;
+        }
+      }
+    }
   }
   return BaseT::getArithmeticInstrCost(Opcode, Ty, CostKind, Op1Info, Op2Info,
                                        Args, CtxI, TLibInfo, Scalars);
@@ -332,8 +444,12 @@ InstructionCost HexagonTTIImpl::getCastInstrCost(unsigned Opcode, Type *DstTy,
                                                  TTI::CastContextHint CCH,
                                                  TTI::TargetCostKind CostKind,
                                                  const Instruction *I) const {
-  auto isNonHVXFP = [this] (Type *Ty) {
-    return Ty->isVectorTy() && !isHVXVectorType(Ty) && Ty->isFPOrFPVectorTy();
+  // The scalar core has no floating-point vectors other than v2f32 with the
+  // audio extension; a cast to or from any other non-HVX floating-point vector
+  // is scalarized.
+  auto isNonHVXFP = [this](Type *Ty) {
+    return Ty->isVectorTy() && !isHVXVectorType(Ty) && Ty->isFPOrFPVectorTy() &&
+           !isScalarSIMDFloatVectorType(Ty);
   };
   if (isNonHVXFP(SrcTy) || isNonHVXFP(DstTy))
     return InstructionCost::getMax();
@@ -351,6 +467,19 @@ InstructionCost HexagonTTIImpl::getCastInstrCost(unsigned Opcode, Type *DstTy,
       return Cost == 0 ? 0 : 1;
     return Cost;
   }
+  // A narrow integer extension fed by a load, or a truncation that is only
+  // stored, is absorbed into the memory instruction (memub/memb/memuh/memh)
+  // and costs nothing.  getInstructionCost already reports that for the
+  // extension, but the loop vectorizer prices cast recipes through
+  // getCastInstrCost, so without this the scalar (VF=1) cost is inflated by
+  // one for every such cast, which makes an unprofitable vector loop look
+  // like a win.  A folded cast emits no instruction, so this holds for every
+  // cost kind.  Only for scalar types: the vectorizer passes the scalar
+  // instruction as I while asking about the vector type for VF>1, and a
+  // widened extend or truncate (vzxtbh, vtrunehb, ...) is a real instruction.
+  if (I && !SrcTy->isVectorTy() && !DstTy->isVectorTy() &&
+      (isIntExtFoldedIntoLoad(I) || isIntTruncFoldedIntoStore(I)))
+    return TTI::TCC_Free;
   return 1;
 }
 
@@ -478,28 +607,65 @@ InstructionCost
 HexagonTTIImpl::getInstructionCost(const User *U,
                                    ArrayRef<const Value *> Operands,
                                    TTI::TargetCostKind CostKind) const {
-  auto isCastFoldedIntoLoad = [this](const CastInst *CI) -> bool {
-    if (!CI->isIntegerCast())
-      return false;
-    // Only extensions from an integer type shorter than 32-bit to i32
-    // can be folded into the load.
-    const DataLayout &DL = getDataLayout();
-    unsigned SBW = DL.getTypeSizeInBits(CI->getSrcTy());
-    unsigned DBW = DL.getTypeSizeInBits(CI->getDestTy());
-    if (DBW != 32 || SBW >= DBW)
-      return false;
-
-    const LoadInst *LI = dyn_cast<const LoadInst>(CI->getOperand(0));
-    // Technically, this code could allow multiple uses of the load, and
-    // check if all the uses are the same extension operation, but this
-    // should be sufficient for most cases.
-    return LI && LI->hasOneUse();
-  };
-
   if (const CastInst *CI = dyn_cast<const CastInst>(U))
-    if (isCastFoldedIntoLoad(CI))
+    if (isIntExtFoldedIntoLoad(CI) || isIntTruncFoldedIntoStore(CI))
       return TargetTransformInfo::TCC_Free;
   return BaseT::getInstructionCost(U, Operands, CostKind);
+}
+
+/// Hexagon's loads extend for free: memub/memb/memuh/memh deliver a zero- or
+/// sign-extended value in a 32-bit register, so a narrow integer extension
+/// whose only source is a load costs nothing of its own.  Widening past one
+/// register is not free ("zext i8 to i64" still has to clear the high word),
+/// so the destination has to fit one register.
+bool HexagonTTIImpl::isIntExtFoldedIntoLoad(const Instruction *I) const {
+  const auto *CI = dyn_cast<CastInst>(I);
+  if (!CI || !CI->isIntegerCast())
+    return false;
+  // Only scalar casts fold into the memory instruction; a widened extend is a
+  // real instruction (vzxtbh, vsxtbh, vzxthw, ...).
+  if (CI->getSrcTy()->isVectorTy() || CI->getDestTy()->isVectorTy())
+    return false;
+  const DataLayout &DL = getDataLayout();
+  unsigned SBW = DL.getTypeSizeInBits(CI->getSrcTy());
+  unsigned DBW = DL.getTypeSizeInBits(CI->getDestTy());
+  if (DBW > 32 || SBW >= DBW)
+    return false;
+
+  const LoadInst *LI = dyn_cast<const LoadInst>(CI->getOperand(0));
+  // Technically, this code could allow multiple uses of the load, and
+  // check if all the uses are the same extension operation, but this
+  // should be sufficient for most cases.
+  return LI && LI->hasOneUse();
+}
+
+/// The mirror image of isIntExtFoldedIntoLoad: memb/memh/memw store the low
+/// 8/16/32 bits of a register, so a truncation that is only ever stored is
+/// absorbed into the store.  This covers narrowing out of a register pair
+/// too: "trunc i64 to i32" then store is one memw of the low register.
+bool HexagonTTIImpl::isIntTruncFoldedIntoStore(const Instruction *I) const {
+  const auto *TI = dyn_cast<TruncInst>(I);
+  if (!TI)
+    return false;
+  // Scalar only; a widened truncate is a real vtrunehb/vtrunewh.
+  if (TI->getSrcTy()->isVectorTy() || TI->getDestTy()->isVectorTy())
+    return false;
+  const DataLayout &DL = getDataLayout();
+  unsigned SBW = DL.getTypeSizeInBits(TI->getSrcTy());
+  unsigned DBW = DL.getTypeSizeInBits(TI->getDestTy());
+  if (DBW >= SBW || (DBW != 8 && DBW != 16 && DBW != 32))
+    return false;
+
+  // Every use has to be a store of the truncated value itself; a truncation
+  // that is also used arithmetically needs a real instruction.
+  if (TI->use_empty())
+    return false;
+  for (const User *U : TI->users()) {
+    const auto *SI = dyn_cast<StoreInst>(U);
+    if (!SI || SI->getValueOperand() != TI)
+      return false;
+  }
+  return true;
 }
 
 bool HexagonTTIImpl::shouldBuildLookupTables() const {
