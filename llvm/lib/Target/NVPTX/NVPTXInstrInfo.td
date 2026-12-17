@@ -1073,6 +1073,13 @@ defm UDIV : I3<"div.u", udiv>;
 defm SREM : I3<"rem.s", srem>;
 defm UREM : I3<"rem.u", urem>;
 
+// A narrow negate may leave +32768 in the promoted register. Use the
+// low word before any signed consumer unless overflow is excluded.
+def nvptx_ineg : PatFrag<(ops node:$src), (ineg node:$src), [{
+  return N->getValueType(0) != MVT::i16 || N->getFlags().hasNoSignedWrap() ||
+         CurDAG->willNotOverflowSub(true, N->getOperand(0), N->getOperand(1));
+}]>;
+
 foreach t = [I16RT, I32RT, I64RT] in {
   // PTX abs.s is undefined for INT_MIN, so it matches ABS_MIN_POISON
   // semantics (where INT_MIN input is poison). ISD::ABS requires
@@ -1085,9 +1092,13 @@ foreach t = [I16RT, I32RT, I64RT] in {
                    "neg.s" # t.Size>;
   def : Pat<(t.Ty (abs_min_poison t.Ty:$a)),
             (!cast<Instruction>("ABS_S" # t.Size) reg_or_imm:$a)>;
-  def : Pat<(t.Ty (ineg t.Ty:$src)),
+  def : Pat<(t.Ty (nvptx_ineg t.Ty:$src)),
             (!cast<Instruction>("NEG_S" # t.Size) reg_or_imm:$src)>;
 }
+
+def WrapNegI16 : Pat<(i16 (ineg i16:$src)),
+                     (CVT_u16_u32 (NEG_S32 (CVT_s32_s16 reg_or_imm:$src, CvtNONE)),
+                                  CvtNONE)>;
 
 // Integer min/max.
 defm SMAX : I3<"max.s", smax>;
