@@ -434,7 +434,7 @@ bool MIPS<ELFT>::needsThunk(RelExpr expr, RelType type, const InputFile *file,
   if (type != R_MIPS_26 && type != R_MIPS_PC26_S2 &&
       type != R_MICROMIPS_26_S1 && type != R_MICROMIPS_PC26_S1)
     return false;
-  auto *f = dyn_cast<ObjFile<ELFT>>(file);
+  auto *f = dyn_cast<ObjFile>(file);
   if (!f)
     return false;
   // If current file has PIC code, LA25 stub is not required.
@@ -691,7 +691,7 @@ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec,
     }
 
     uint32_t symIdx = rel.getSymbol(ctx.arg.isMips64EL);
-    Symbol &sym = sec.getFile<ELFT>()->getSymbol(symIdx);
+    Symbol &sym = sec.getFile()->getSymbol(symIdx);
     RelExpr expr = getRelExpr(type, sym, sec.content().data() + rel.r_offset);
     if (expr == R_NONE)
       continue;
@@ -701,7 +701,7 @@ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec,
 
     int64_t addend = rel.r_addend;
     if (expr == RE_MIPS_GOTREL && sym.isLocal()) {
-      addend += sec.getFile<ELFT>()->mipsGp0;
+      addend += sec.getFile()->mipsGp0;
     } else if (sec.implicitAddends) {
       // MIPS has an odd notion of "paired" relocations to calculate addends.
       // For example, if a relocation is of R_MIPS_HI16, there must be a
@@ -1036,7 +1036,7 @@ OptionsSection<ELFT>::OptionsSection(Ctx &ctx)
       auto *opt = reinterpret_cast<const Elf_Mips_Options *>(d.data());
       if (opt->kind == ODK_REGINFO) {
         reginfo.ri_gprmask |= opt->getRegInfo().ri_gprmask;
-        sec->getFile<ELFT>()->mipsGp0 = opt->getRegInfo().ri_gp_value;
+        sec->getFile()->mipsGp0 = opt->getRegInfo().ri_gp_value;
         break;
       }
 
@@ -1081,7 +1081,7 @@ ReginfoSection<ELFT>::ReginfoSection(Ctx &ctx)
 
     auto *r = reinterpret_cast<const Elf_Mips_RegInfo *>(sec->content().data());
     reginfo.ri_gprmask |= r->ri_gprmask;
-    sec->getFile<ELFT>()->mipsGp0 = r->ri_gp_value;
+    sec->getFile()->mipsGp0 = r->ri_gp_value;
   }
 }
 

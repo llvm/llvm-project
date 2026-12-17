@@ -92,7 +92,9 @@ ErrorPlace elf::getErrorPlace(Ctx &ctx, const uint8_t *loc) {
   assert(loc != nullptr);
   for (InputSectionBase *d : ctx.inputSections) {
     auto *isec = dyn_cast<InputSection>(d);
-    if (!isec || !isec->getParent() || (isec->type & SHT_NOBITS))
+    // Skip sections without contents in the output, e.g. those folded by ICF.
+    if (!isec || !isec->isLive() || !isec->getParent() ||
+        (isec->type & SHT_NOBITS))
       continue;
 
     const uint8_t *isecLoc =
