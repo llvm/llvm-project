@@ -512,14 +512,10 @@ struct KernelEnvironmentLowering
     beginOptions.operandMapFlags = operandMapFlags;
     beginOptions.operandsWithRuntimeMapTypes = operandsWithRuntimeMapTypes;
     beginOptions.operandRuntimeMapTypes = operandRuntimeMapTypes;
-    RuntimeFunction begin =
-        valueOperands.empty()
-            ? RuntimeFunction::ACCRTL_tgt_acc_data_begin
-            : RuntimeFunction::ACCRTL_tgt_acc_data_begin_values;
     FailureOr<SmallVector<Value>> devicePointers = emitACCDataRuntimeCall(
-        beginLoc, begin, mappingOperands, convertedMappingOperands, rewriter,
-        accSupport, globalSymbolRegion, symbolTable, config, {asyncQueue},
-        beginOptions);
+        beginLoc, RuntimeFunction::ACCRTL_tgt_acc_data_begin, mappingOperands,
+        convertedMappingOperands, rewriter, accSupport, globalSymbolRegion,
+        symbolTable, config, {asyncQueue}, beginOptions);
     if (failed(devicePointers))
       return failure();
 

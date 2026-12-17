@@ -630,10 +630,18 @@ FailureOr<SmallVector<Value>> mlir::emitACCDataRuntimeCall(
         mappingOperands.front().getDefiningOp(),
         "unsupported OpenACC data-clause operand");
 
+  assert((!runtimeArgs.argValues ||
+          fn == RuntimeFunction::ACCRTL_tgt_acc_data_begin) &&
+         "only __tgt_acc_data_begin returns values");
   SmallVector<Value> arguments = runtimeArgs.getCallArgs();
   arguments.append(trailingArguments.begin(), trailingArguments.end());
-  if (runtimeArgs.argValues)
-    arguments.push_back(runtimeArgs.argValues);
+  if (fn == RuntimeFunction::ACCRTL_tgt_acc_data_begin) {
+    Value argValues = runtimeArgs.argValues;
+    if (!argValues)
+      argValues = LLVM::ZeroOp::create(
+          rewriter, loc, LLVM::LLVMPointerType::get(rewriter.getContext()));
+    arguments.push_back(argValues);
+  }
   if (failed(createRuntimeCall(loc, rewriter, globalSymbolRegion, symbolTable,
                                fn, config, arguments)))
     return failure();

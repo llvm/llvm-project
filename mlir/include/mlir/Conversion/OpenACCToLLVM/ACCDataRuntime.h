@@ -70,8 +70,9 @@ struct ACCDataRuntimeArgs {
 
   /// Array of buffers the entry point writes the value of each mapped object
   /// into, null for an object whose value is not requested. Only set when
-  /// values are requested; it is passed after the arguments specific to the
-  /// entry point, and only `__tgt_acc_data_begin_values` takes it.
+  /// values are requested. Only `__tgt_acc_data_begin` takes it, as its last
+  /// argument, after the arguments specific to that entry point; it gets a
+  /// null pointer there when no value is requested.
   Value argValues;
 
   /// Returns the fields above in the order the entry points take them, so that
@@ -227,10 +228,11 @@ LogicalResult emitACCDataRuntimeArgs(
     SymbolTable *symbolTable = nullptr);
 
 /// Emit the call to the mapping entry point \p fn for \p mappingOperands,
-/// followed by \p trailingArguments, and by the array of value buffers when
-/// `options.returnValueOperands` is not empty. Emits nothing when there is no
-/// operand. Returns the device address of each of
-/// `options.returnAddressOperands`.
+/// followed by \p trailingArguments and, when \p fn is `__tgt_acc_data_begin`,
+/// by the array of value buffers, or by a null pointer when
+/// `options.returnValueOperands` is empty. Only `__tgt_acc_data_begin` returns
+/// values. Emits nothing when there is no operand. Returns the device address
+/// of each of `options.returnAddressOperands`.
 FailureOr<SmallVector<Value>> emitACCDataRuntimeCall(
     Location loc, acc::RuntimeFunction fn, ValueRange mappingOperands,
     ValueRange convertedOperands, ConversionPatternRewriter &rewriter,

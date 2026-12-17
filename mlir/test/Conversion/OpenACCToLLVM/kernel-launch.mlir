@@ -3,7 +3,8 @@
 // A parallel construct with a copy clause and a scalar that has no clause. The
 // data region of the construct is its implicit data region, so its entry and
 // exit calls carry that region flag. The entry call returns the device address,
-// which the kernel receives as a device pointer. The scalar is passed by value.
+// which the kernel receives as a device pointer, and no value, so the array of
+// value buffers that it takes last is null. The scalar is passed by value.
 // A kernel that the module does not define is declared, and the runtime
 // identifies it by the address of that declaration.
 // copy = to|from|return_param = 0x43 = 67.
@@ -15,7 +16,9 @@
 // CHECK: llvm.mlir.addressof @acc.ident
 // CHECK: %[[IMPLICIT:.*]] = llvm.mlir.constant(1 : i64) : i64
 // CHECK: llvm.mlir.constant(67 : i64) : i64
-// CHECK: llvm.call @__tgt_acc_data_begin(%{{[^,]+}}, %[[IMPLICIT]],
+// CHECK: llvm.alloca
+// CHECK: %[[NO_VALUES:.*]] = llvm.mlir.zero : !llvm.ptr
+// CHECK-NEXT: llvm.call @__tgt_acc_data_begin(%{{[^,]+}}, %[[IMPLICIT]], {{.*}}, %[[NO_VALUES]])
 // CHECK: %[[A_SLOT:.*]] = llvm.getelementptr %{{.*}}[%{{.*}}] : (!llvm.ptr, i32) -> !llvm.ptr, !llvm.ptr
 // CHECK: %[[A_DEVICE:.*]] = llvm.load %[[A_SLOT]] : !llvm.ptr -> !llvm.ptr
 // CHECK: %[[KERNEL:.*]] = llvm.mlir.addressof @loop_0 : !llvm.ptr
@@ -439,10 +442,10 @@ module attributes {gpu.container_module} {
 // A kernel receives the base address and the extent of an array through a
 // descriptor that a present clause maps. acc.mapped_value reads the value of
 // the descriptor that the runtime writes into a host buffer sized for one
-// descriptor, 48 bytes aligned to 8, which here is read twice. The entry call is
-// then __tgt_acc_data_begin_values, whose last argument holds the buffer in the
-// slot of the descriptor and null in the slot of the array b, whose value is not
-// read. The exit call is unchanged.
+// descriptor, 48 bytes aligned to 8, which here is read twice. The last argument
+// of the entry call is then an array that holds the buffer in the slot of the
+// descriptor and null in the slot of the array b, whose value is not read. The
+// exit call is unchanged.
 
 // CHECK-LABEL: llvm.func @parallel_mapped_value
 // CHECK: %[[ONE:.*]] = llvm.mlir.constant(1 : i32) : i32
@@ -452,7 +455,7 @@ module attributes {gpu.container_module} {
 // CHECK-NEXT: %{{.*}} = llvm.mlir.constant(1 : i32) : i32
 // CHECK-NEXT: %{{.*}} = llvm.getelementptr %[[VALUES:.*]][%{{.*}}] : (!llvm.ptr, i32) -> !llvm.ptr, !llvm.ptr
 // CHECK-NEXT: llvm.store %{{.*}}, %{{.*}} : !llvm.ptr, !llvm.ptr
-// CHECK-NEXT: llvm.call @__tgt_acc_data_begin_values({{.*}}, %[[VALUES]]) : (!llvm.ptr, i64, i64, i32, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, i64, !llvm.ptr) -> ()
+// CHECK-NEXT: llvm.call @__tgt_acc_data_begin({{.*}}, %[[VALUES]]) : (!llvm.ptr, i64, i64, i32, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, !llvm.ptr, i64, !llvm.ptr) -> ()
 // CHECK: %[[VALUE:.*]] = llvm.load %[[BUFFER]] : !llvm.ptr -> !llvm.struct<(ptr, i64, i32, i8, i8, i8, i8, array<1 x array<3 x i64>>)>
 // CHECK-NEXT: %[[BASE:.*]] = llvm.extractvalue %[[VALUE]][0]
 // CHECK-NEXT: %[[EXTENT_ADDR:.*]] = llvm.getelementptr %[[BUFFER]][0, 7, 0, 1]
@@ -508,19 +511,22 @@ module attributes {gpu.container_module} {
 // the data construct's clause, so the environment's calls map the descriptor as
 // well, with the map type of a kernel argument, 67 at the entry, which returns
 // the value. The kernel argument for the descriptor then passes the device
-// address that the entry returns, as for a clause of the environment.
+// address that the entry returns, as for a clause of the environment. The data
+// construct's entry returns no value, so its last argument is null.
 
 // CHECK-LABEL: llvm.func @data_mapped_value
 // CHECK: %[[DATA_FLAGS:.*]] = llvm.mlir.constant(0 : i64) : i64
 // CHECK: llvm.mlir.constant(48 : i64) : i64
 // CHECK-NEXT: llvm.mlir.constant(3 : i64) : i64
-// CHECK: llvm.call @__tgt_acc_data_begin(%{{[^,]+}}, %[[DATA_FLAGS]],
+// CHECK: llvm.alloca
+// CHECK: %[[NO_VALUES:.*]] = llvm.mlir.zero : !llvm.ptr
+// CHECK-NEXT: llvm.call @__tgt_acc_data_begin(%{{[^,]+}}, %[[DATA_FLAGS]], {{.*}}, %[[NO_VALUES]])
 // CHECK: %[[BUFFER:.*]] = llvm.alloca %{{.*}} x !llvm.array<48 x i8> {alignment = 8 : i64} : (i32) -> !llvm.ptr
 // CHECK: %[[ENV_FLAGS:.*]] = llvm.mlir.constant(1 : i64) : i64
 // CHECK: llvm.mlir.constant(48 : i64) : i64
 // CHECK-NEXT: llvm.mlir.constant(67 : i64) : i64
 // CHECK: llvm.store %[[BUFFER]], %{{.*}} : !llvm.ptr, !llvm.ptr
-// CHECK-NEXT: llvm.call @__tgt_acc_data_begin_values(%{{[^,]+}}, %[[ENV_FLAGS]], %{{[^,]+}}, %{{[^,]+}}, %[[ARGS:[^,]+]],
+// CHECK-NEXT: llvm.call @__tgt_acc_data_begin(%{{[^,]+}}, %[[ENV_FLAGS]], %{{[^,]+}}, %{{[^,]+}}, %[[ARGS:[^,]+]],
 // CHECK-NEXT: %[[IDX:.*]] = llvm.mlir.constant(0 : i32) : i32
 // CHECK-NEXT: %[[SLOT:.*]] = llvm.getelementptr %[[ARGS]][%[[IDX]]] : (!llvm.ptr, i32) -> !llvm.ptr, !llvm.ptr
 // CHECK-NEXT: %[[DEVICE:.*]] = llvm.load %[[SLOT]] : !llvm.ptr -> !llvm.ptr
@@ -595,7 +601,7 @@ module attributes {gpu.container_module} {
 // CHECK: %[[BEGIN_TYPE:.*]] = llvm.mlir.constant(67 : i64) : i64
 // CHECK-NEXT: %[[BEGIN_OR:.*]] = llvm.or %[[BEGIN_TYPE]], %[[BITS]] : i64
 // CHECK: llvm.store %[[BEGIN_OR]], %{{.*}} : i64, !llvm.ptr
-// CHECK: llvm.call @__tgt_acc_data_begin_values(
+// CHECK: llvm.call @__tgt_acc_data_begin(
 // CHECK: llvm.call @__tgt_acc_kernel
 // CHECK: %[[END_TYPE:.*]] = llvm.mlir.constant(3 : i64) : i64
 // CHECK-NEXT: %[[END_OR:.*]] = llvm.or %[[END_TYPE]], %[[BITS]] : i64
