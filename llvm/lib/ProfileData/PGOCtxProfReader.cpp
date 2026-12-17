@@ -34,17 +34,6 @@ using namespace llvm;
   if (auto Err = (EXPR))                                                       \
     return Err;
 
-Expected<PGOCtxProfContext &>
-PGOCtxProfContext::getOrEmplace(uint32_t Index, GlobalValue::GUID G,
-                                SmallVectorImpl<uint64_t> &&Counters) {
-  auto [Iter, Inserted] =
-      Callsites[Index].insert({G, PGOCtxProfContext(G, std::move(Counters))});
-  if (!Inserted)
-    return make_error<InstrProfError>(instrprof_error::invalid_prof,
-                                      "Duplicate GUID for same callsite.");
-  return Iter->second;
-}
-
 Expected<BitstreamEntry> PGOCtxProfileReader::advance() {
   return Cursor.advance(BitstreamCursor::AF_DontAutoprocessAbbrevs);
 }

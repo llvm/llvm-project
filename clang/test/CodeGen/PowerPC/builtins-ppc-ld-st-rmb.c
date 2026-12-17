@@ -18,7 +18,7 @@
 // BE-PWR8-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // BE-PWR8-NEXT:    store ptr [[PTR:%.*]], ptr [[PTR_ADDR]], align 8
 // BE-PWR8-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// BE-PWR8-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// BE-PWR8-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // BE-PWR8-NEXT:    [[LD_LO:%.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr [[TMP0]])
 // BE-PWR8-NEXT:    [[LD_HI:%.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr [[TMP1]])
 // BE-PWR8-NEXT:    [[MASK1:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP0]])
@@ -32,7 +32,7 @@
 // LE-PWR8-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // LE-PWR8-NEXT:    store ptr [[PTR:%.*]], ptr [[PTR_ADDR]], align 8
 // LE-PWR8-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// LE-PWR8-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
+// LE-PWR8-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
 // LE-PWR8-NEXT:    [[LD_LO:%.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr [[TMP0]])
 // LE-PWR8-NEXT:    [[LD_HI:%.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr [[TMP1]])
 // LE-PWR8-NEXT:    [[MASK1:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP0]])
@@ -61,17 +61,18 @@
 // BE-PWR9-NEXT:    [[TMP5:%.*]] = load i64, ptr [[__B_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP5]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP6]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP7]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <16 x i8> [[TMP10]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP9]], <4 x i32> [[TMP11]], <16 x i8> [[TMP12]])
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <4 x i32> [[TMP13]] to <16 x i8>
-// BE-PWR9-NEXT:    ret <16 x i8> [[TMP14]]
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr null, i64 [[TMP6]]
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP7]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP8]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = bitcast <16 x i8> [[TMP9]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <16 x i8> [[TMP11]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP10]], <4 x i32> [[TMP12]], <16 x i8> [[TMP13]])
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = bitcast <4 x i32> [[TMP14]] to <16 x i8>
+// BE-PWR9-NEXT:    ret <16 x i8> [[TMP15]]
 //
 // LE-PWR9-LABEL: @test_ldrmb1(
 // LE-PWR9-NEXT:  entry:
@@ -93,17 +94,18 @@
 // LE-PWR9-NEXT:    [[TMP5:%.*]] = load i64, ptr [[__B_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP5]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP6]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP7]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <16 x i8> [[TMP10]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP9]], <4 x i32> [[TMP11]], <16 x i8> [[TMP12]])
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <4 x i32> [[TMP13]] to <16 x i8>
-// LE-PWR9-NEXT:    ret <16 x i8> [[TMP14]]
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr null, i64 [[TMP6]]
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP7]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP8]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = bitcast <16 x i8> [[TMP9]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <16 x i8> [[TMP11]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP10]], <4 x i32> [[TMP12]], <16 x i8> [[TMP13]])
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = bitcast <4 x i32> [[TMP14]] to <16 x i8>
+// LE-PWR9-NEXT:    ret <16 x i8> [[TMP15]]
 //
 // BE32-PWR9-LABEL: @test_ldrmb1(
 // BE32-PWR9-NEXT:  entry:
@@ -166,23 +168,24 @@ vector unsigned char test_ldrmb1(char *ptr) { return __vec_ldrmb(ptr, 1); }
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb1(
@@ -204,23 +207,24 @@ vector unsigned char test_ldrmb1(char *ptr) { return __vec_ldrmb(ptr, 1); }
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb1(
@@ -231,7 +235,7 @@ vector unsigned char test_ldrmb1(char *ptr) { return __vec_ldrmb(ptr, 1); }
 // BE32-PWR9-NEXT:    store <16 x i8> [[DATA:%.*]], ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
-// BE32-PWR9-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP3:%.*]] = extractelement <16 x i8> [[TMP1]], i64 15
 // BE32-PWR9-NEXT:    store i8 [[TMP3]], ptr [[TMP2]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -288,23 +292,24 @@ void test_strmb1(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb2(
@@ -326,23 +331,24 @@ void test_strmb1(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb2(
@@ -354,7 +360,7 @@ void test_strmb1(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <8 x i16> [[TMP2]], i64 7
 // BE32-PWR9-NEXT:    store i16 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -417,23 +423,24 @@ void test_strmb2(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb3(
@@ -455,23 +462,24 @@ void test_strmb2(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb3(
@@ -483,10 +491,10 @@ void test_strmb2(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <8 x i16> [[TMP2]], i64 7
 // BE32-PWR9-NEXT:    store i16 [[TMP5]], ptr [[TMP3]], align 1
-// BE32-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP7:%.*]] = extractelement <16 x i8> [[TMP1]], i64 13
 // BE32-PWR9-NEXT:    store i8 [[TMP7]], ptr [[TMP6]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -543,23 +551,24 @@ void test_strmb3(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb4(
@@ -581,23 +590,24 @@ void test_strmb3(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb4(
@@ -609,7 +619,7 @@ void test_strmb3(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <4 x i32> [[TMP2]], i64 3
 // BE32-PWR9-NEXT:    store i32 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -672,23 +682,24 @@ void test_strmb4(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb5(
@@ -710,23 +721,24 @@ void test_strmb4(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb5(
@@ -738,10 +750,10 @@ void test_strmb4(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <4 x i32> [[TMP2]], i64 3
 // BE32-PWR9-NEXT:    store i32 [[TMP5]], ptr [[TMP3]], align 1
-// BE32-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP7:%.*]] = extractelement <16 x i8> [[TMP1]], i64 11
 // BE32-PWR9-NEXT:    store i8 [[TMP7]], ptr [[TMP6]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -807,23 +819,24 @@ void test_strmb5(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb6(
@@ -845,23 +858,24 @@ void test_strmb5(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb6(
@@ -873,11 +887,11 @@ void test_strmb5(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <4 x i32> [[TMP2]], i64 3
 // BE32-PWR9-NEXT:    store i32 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
-// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP9:%.*]] = extractelement <8 x i16> [[TMP6]], i64 5
 // BE32-PWR9-NEXT:    store i16 [[TMP9]], ptr [[TMP7]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -949,23 +963,24 @@ void test_strmb6(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb7(
@@ -987,23 +1002,24 @@ void test_strmb6(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb7(
@@ -1015,14 +1031,14 @@ void test_strmb6(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <4 x i32> [[TMP2]], i64 3
 // BE32-PWR9-NEXT:    store i32 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
-// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
+// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
 // BE32-PWR9-NEXT:    [[TMP9:%.*]] = extractelement <8 x i16> [[TMP6]], i64 5
 // BE32-PWR9-NEXT:    store i16 [[TMP9]], ptr [[TMP7]], align 1
-// BE32-PWR9-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP11:%.*]] = extractelement <16 x i8> [[TMP1]], i64 9
 // BE32-PWR9-NEXT:    store i8 [[TMP11]], ptr [[TMP10]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -1079,23 +1095,24 @@ void test_strmb7(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb8(
@@ -1117,23 +1134,24 @@ void test_strmb7(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb8(
@@ -1145,7 +1163,7 @@ void test_strmb7(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x i64>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP2]], i64 1
 // BE32-PWR9-NEXT:    store i64 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -1158,7 +1176,7 @@ void test_strmb8(char *ptr, vector unsigned char data) {
 // BE-PWR8-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // BE-PWR8-NEXT:    store ptr [[PTR:%.*]], ptr [[PTR_ADDR]], align 8
 // BE-PWR8-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// BE-PWR8-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 8
+// BE-PWR8-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 8
 // BE-PWR8-NEXT:    [[LD_LO:%.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr [[TMP0]])
 // BE-PWR8-NEXT:    [[LD_HI:%.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr [[TMP1]])
 // BE-PWR8-NEXT:    [[MASK1:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP0]])
@@ -1172,7 +1190,7 @@ void test_strmb8(char *ptr, vector unsigned char data) {
 // LE-PWR8-NEXT:    [[PTR_ADDR:%.*]] = alloca ptr, align 8
 // LE-PWR8-NEXT:    store ptr [[PTR:%.*]], ptr [[PTR_ADDR]], align 8
 // LE-PWR8-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 8
-// LE-PWR8-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i32 8
+// LE-PWR8-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[TMP0]], i64 8
 // LE-PWR8-NEXT:    [[LD_LO:%.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr [[TMP0]])
 // LE-PWR8-NEXT:    [[LD_HI:%.*]] = call <4 x i32> @llvm.ppc.altivec.lvx(ptr [[TMP1]])
 // LE-PWR8-NEXT:    [[MASK1:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP0]])
@@ -1201,17 +1219,18 @@ void test_strmb8(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP5:%.*]] = load i64, ptr [[__B_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP5]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP6]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP7]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <16 x i8> [[TMP10]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP9]], <4 x i32> [[TMP11]], <16 x i8> [[TMP12]])
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <4 x i32> [[TMP13]] to <16 x i8>
-// BE-PWR9-NEXT:    ret <16 x i8> [[TMP14]]
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr null, i64 [[TMP6]]
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP7]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP8]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = bitcast <16 x i8> [[TMP9]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <16 x i8> [[TMP11]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP10]], <4 x i32> [[TMP12]], <16 x i8> [[TMP13]])
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = bitcast <4 x i32> [[TMP14]] to <16 x i8>
+// BE-PWR9-NEXT:    ret <16 x i8> [[TMP15]]
 //
 // LE-PWR9-LABEL: @test_ldrmb9(
 // LE-PWR9-NEXT:  entry:
@@ -1233,17 +1252,18 @@ void test_strmb8(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP5:%.*]] = load i64, ptr [[__B_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP5]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP6]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP7]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <16 x i8> [[TMP10]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP9]], <4 x i32> [[TMP11]], <16 x i8> [[TMP12]])
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <4 x i32> [[TMP13]] to <16 x i8>
-// LE-PWR9-NEXT:    ret <16 x i8> [[TMP14]]
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr null, i64 [[TMP6]]
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP7]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP8]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = bitcast <16 x i8> [[TMP9]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <16 x i8> [[TMP11]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP10]], <4 x i32> [[TMP12]], <16 x i8> [[TMP13]])
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = bitcast <4 x i32> [[TMP14]] to <16 x i8>
+// LE-PWR9-NEXT:    ret <16 x i8> [[TMP15]]
 //
 // BE32-PWR9-LABEL: @test_ldrmb9(
 // BE32-PWR9-NEXT:  entry:
@@ -1315,23 +1335,24 @@ vector unsigned char test_ldrmb9(char *ptr) { return __vec_ldrmb(ptr, 9); }
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb9(
@@ -1353,23 +1374,24 @@ vector unsigned char test_ldrmb9(char *ptr) { return __vec_ldrmb(ptr, 9); }
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb9(
@@ -1381,10 +1403,10 @@ vector unsigned char test_ldrmb9(char *ptr) { return __vec_ldrmb(ptr, 9); }
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x i64>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP2]], i64 1
 // BE32-PWR9-NEXT:    store i64 [[TMP5]], ptr [[TMP3]], align 1
-// BE32-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP7:%.*]] = extractelement <16 x i8> [[TMP1]], i64 7
 // BE32-PWR9-NEXT:    store i8 [[TMP7]], ptr [[TMP6]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -1450,23 +1472,24 @@ void test_strmb9(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb10(
@@ -1488,23 +1511,24 @@ void test_strmb9(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb10(
@@ -1516,11 +1540,11 @@ void test_strmb9(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x i64>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP2]], i64 1
 // BE32-PWR9-NEXT:    store i64 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
-// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP9:%.*]] = extractelement <8 x i16> [[TMP6]], i64 3
 // BE32-PWR9-NEXT:    store i16 [[TMP9]], ptr [[TMP7]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -1592,23 +1616,24 @@ void test_strmb10(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb11(
@@ -1630,23 +1655,24 @@ void test_strmb10(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb11(
@@ -1658,14 +1684,14 @@ void test_strmb10(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x i64>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP2]], i64 1
 // BE32-PWR9-NEXT:    store i64 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
-// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
+// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
 // BE32-PWR9-NEXT:    [[TMP9:%.*]] = extractelement <8 x i16> [[TMP6]], i64 3
 // BE32-PWR9-NEXT:    store i16 [[TMP9]], ptr [[TMP7]], align 1
-// BE32-PWR9-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP11:%.*]] = extractelement <16 x i8> [[TMP1]], i64 5
 // BE32-PWR9-NEXT:    store i8 [[TMP11]], ptr [[TMP10]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -1731,23 +1757,24 @@ void test_strmb11(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb12(
@@ -1769,23 +1796,24 @@ void test_strmb11(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb12(
@@ -1797,11 +1825,11 @@ void test_strmb11(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x i64>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 4
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 4
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP2]], i64 1
 // BE32-PWR9-NEXT:    store i64 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
-// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP9:%.*]] = extractelement <4 x i32> [[TMP6]], i64 1
 // BE32-PWR9-NEXT:    store i32 [[TMP9]], ptr [[TMP7]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -1873,23 +1901,24 @@ void test_strmb12(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb13(
@@ -1911,23 +1940,24 @@ void test_strmb12(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb13(
@@ -1939,14 +1969,14 @@ void test_strmb12(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x i64>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 5
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 5
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP2]], i64 1
 // BE32-PWR9-NEXT:    store i64 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
-// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
+// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
 // BE32-PWR9-NEXT:    [[TMP9:%.*]] = extractelement <4 x i32> [[TMP6]], i64 1
 // BE32-PWR9-NEXT:    store i32 [[TMP9]], ptr [[TMP7]], align 1
-// BE32-PWR9-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP11:%.*]] = extractelement <16 x i8> [[TMP1]], i64 3
 // BE32-PWR9-NEXT:    store i8 [[TMP11]], ptr [[TMP10]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -2021,23 +2051,24 @@ void test_strmb13(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb14(
@@ -2059,23 +2090,24 @@ void test_strmb13(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb14(
@@ -2087,15 +2119,15 @@ void test_strmb13(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x i64>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 6
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 6
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP2]], i64 1
 // BE32-PWR9-NEXT:    store i64 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
-// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 2
+// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 2
 // BE32-PWR9-NEXT:    [[TMP9:%.*]] = extractelement <4 x i32> [[TMP6]], i64 1
 // BE32-PWR9-NEXT:    store i32 [[TMP9]], ptr [[TMP7]], align 1
 // BE32-PWR9-NEXT:    [[TMP10:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
-// BE32-PWR9-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP13:%.*]] = extractelement <8 x i16> [[TMP10]], i64 1
 // BE32-PWR9-NEXT:    store i16 [[TMP13]], ptr [[TMP11]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -2176,23 +2208,24 @@ void test_strmb14(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb15(
@@ -2214,23 +2247,24 @@ void test_strmb14(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb15(
@@ -2242,18 +2276,18 @@ void test_strmb14(char *ptr, vector unsigned char data) {
 // BE32-PWR9-NEXT:    [[TMP0:%.*]] = load ptr, ptr [[PTR_ADDR]], align 4
 // BE32-PWR9-NEXT:    [[TMP1:%.*]] = load <16 x i8>, ptr [[DATA_ADDR]], align 16
 // BE32-PWR9-NEXT:    [[TMP2:%.*]] = bitcast <16 x i8> [[TMP1]] to <2 x i64>
-// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i64 7
+// BE32-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr [[TMP0]], i32 7
 // BE32-PWR9-NEXT:    [[TMP5:%.*]] = extractelement <2 x i64> [[TMP2]], i64 1
 // BE32-PWR9-NEXT:    store i64 [[TMP5]], ptr [[TMP3]], align 1
 // BE32-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP1]] to <4 x i32>
-// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i64 3
+// BE32-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP0]], i32 3
 // BE32-PWR9-NEXT:    [[TMP9:%.*]] = extractelement <4 x i32> [[TMP6]], i64 1
 // BE32-PWR9-NEXT:    store i32 [[TMP9]], ptr [[TMP7]], align 1
 // BE32-PWR9-NEXT:    [[TMP10:%.*]] = bitcast <16 x i8> [[TMP1]] to <8 x i16>
-// BE32-PWR9-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i64 1
+// BE32-PWR9-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP0]], i32 1
 // BE32-PWR9-NEXT:    [[TMP13:%.*]] = extractelement <8 x i16> [[TMP10]], i64 1
 // BE32-PWR9-NEXT:    store i16 [[TMP13]], ptr [[TMP11]], align 1
-// BE32-PWR9-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i64 0
+// BE32-PWR9-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP0]], i32 0
 // BE32-PWR9-NEXT:    [[TMP15:%.*]] = extractelement <16 x i8> [[TMP1]], i64 1
 // BE32-PWR9-NEXT:    store i8 [[TMP15]], ptr [[TMP14]], align 1
 // BE32-PWR9-NEXT:    ret void
@@ -2298,17 +2332,18 @@ void test_strmb15(char *ptr, vector unsigned char data) {
 // BE-PWR9-NEXT:    [[TMP5:%.*]] = load i64, ptr [[__B_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP5]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP6]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP7]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <16 x i8> [[TMP10]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP9]], <4 x i32> [[TMP11]], <16 x i8> [[TMP12]])
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <4 x i32> [[TMP13]] to <16 x i8>
-// BE-PWR9-NEXT:    ret <16 x i8> [[TMP14]]
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr null, i64 [[TMP6]]
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP7]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP8]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = bitcast <16 x i8> [[TMP9]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <16 x i8> [[TMP11]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP10]], <4 x i32> [[TMP12]], <16 x i8> [[TMP13]])
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = bitcast <4 x i32> [[TMP14]] to <16 x i8>
+// BE-PWR9-NEXT:    ret <16 x i8> [[TMP15]]
 //
 // LE-PWR9-LABEL: @test_ldrmb16(
 // LE-PWR9-NEXT:  entry:
@@ -2330,17 +2365,18 @@ void test_strmb15(char *ptr, vector unsigned char data) {
 // LE-PWR9-NEXT:    [[TMP5:%.*]] = load i64, ptr [[__B_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP5]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP6]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP7]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <16 x i8> [[TMP10]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP9]], <4 x i32> [[TMP11]], <16 x i8> [[TMP12]])
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <4 x i32> [[TMP13]] to <16 x i8>
-// LE-PWR9-NEXT:    ret <16 x i8> [[TMP14]]
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr null, i64 [[TMP6]]
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsr(ptr [[TMP7]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP8]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = bitcast <16 x i8> [[TMP9]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <16 x i8> [[TMP11]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP10]], <4 x i32> [[TMP12]], <16 x i8> [[TMP13]])
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = bitcast <4 x i32> [[TMP14]] to <16 x i8>
+// LE-PWR9-NEXT:    ret <16 x i8> [[TMP15]]
 //
 // BE32-PWR9-LABEL: @test_ldrmb16(
 // BE32-PWR9-NEXT:  entry:
@@ -2394,23 +2430,24 @@ vector unsigned char test_ldrmb16(char *ptr) { return __vec_ldrmb(ptr, 16); }
 // BE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // BE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // BE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// BE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// BE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// BE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// BE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// BE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// BE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// BE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// BE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// BE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// BE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// BE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// BE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// BE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// BE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// BE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// BE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// BE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// BE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// BE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // BE-PWR9-NEXT:    ret void
 //
 // LE-PWR9-LABEL: @test_strmb16(
@@ -2432,23 +2469,24 @@ vector unsigned char test_ldrmb16(char *ptr) { return __vec_ldrmb(ptr, 16); }
 // LE-PWR9-NEXT:    [[TMP2:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
 // LE-PWR9-NEXT:    [[SUB_I:%.*]] = sub i64 16, [[TMP2]]
 // LE-PWR9-NEXT:    [[CONV_I:%.*]] = trunc i64 [[SUB_I]] to i8
-// LE-PWR9-NEXT:    [[TMP3:%.*]] = getelementptr i8, ptr null, i8 [[CONV_I]]
-// LE-PWR9-NEXT:    [[TMP4:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP3]])
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP4]], ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP5:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP6:%.*]] = bitcast <16 x i8> [[TMP5]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP7:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
-// LE-PWR9-NEXT:    [[TMP8:%.*]] = bitcast <16 x i8> [[TMP7]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP9:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
-// LE-PWR9-NEXT:    [[TMP10:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP6]], <4 x i32> [[TMP8]], <16 x i8> [[TMP9]])
-// LE-PWR9-NEXT:    [[TMP11:%.*]] = bitcast <4 x i32> [[TMP10]] to <16 x i8>
-// LE-PWR9-NEXT:    store <16 x i8> [[TMP11]], ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP12:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
-// LE-PWR9-NEXT:    [[TMP13:%.*]] = bitcast <16 x i8> [[TMP12]] to <4 x i32>
-// LE-PWR9-NEXT:    [[TMP14:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[TMP15:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
-// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP15]], 56
-// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP13]], ptr [[TMP14]], i64 [[SHL_I]])
+// LE-PWR9-NEXT:    [[TMP3:%.*]] = sext i8 [[CONV_I]] to i64
+// LE-PWR9-NEXT:    [[TMP4:%.*]] = getelementptr i8, ptr null, i64 [[TMP3]]
+// LE-PWR9-NEXT:    [[TMP5:%.*]] = call <16 x i8> @llvm.ppc.altivec.lvsl(ptr [[TMP4]])
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP5]], ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP6:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP7:%.*]] = bitcast <16 x i8> [[TMP6]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP8:%.*]] = load <16 x i8>, ptr [[__A_ADDR_I]], align 16
+// LE-PWR9-NEXT:    [[TMP9:%.*]] = bitcast <16 x i8> [[TMP8]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP10:%.*]] = load <16 x i8>, ptr [[__MASK_I]], align 16
+// LE-PWR9-NEXT:    [[TMP11:%.*]] = call <4 x i32> @llvm.ppc.altivec.vperm(<4 x i32> [[TMP7]], <4 x i32> [[TMP9]], <16 x i8> [[TMP10]])
+// LE-PWR9-NEXT:    [[TMP12:%.*]] = bitcast <4 x i32> [[TMP11]] to <16 x i8>
+// LE-PWR9-NEXT:    store <16 x i8> [[TMP12]], ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP13:%.*]] = load <16 x i8>, ptr [[__RES_I]], align 16
+// LE-PWR9-NEXT:    [[TMP14:%.*]] = bitcast <16 x i8> [[TMP13]] to <4 x i32>
+// LE-PWR9-NEXT:    [[TMP15:%.*]] = load ptr, ptr [[__B_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[TMP16:%.*]] = load i64, ptr [[__C_ADDR_I]], align 8
+// LE-PWR9-NEXT:    [[SHL_I:%.*]] = shl i64 [[TMP16]], 56
+// LE-PWR9-NEXT:    call void @llvm.ppc.vsx.stxvll(<4 x i32> [[TMP14]], ptr [[TMP15]], i64 [[SHL_I]])
 // LE-PWR9-NEXT:    ret void
 //
 // BE32-PWR9-LABEL: @test_strmb16(

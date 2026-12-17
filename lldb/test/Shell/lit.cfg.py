@@ -146,6 +146,9 @@ if "native" in config.available_features:
 if config.lldb_enable_python:
     config.available_features.add("python")
 
+if config.lldb_enable_dynamic_scriptinterpreters:
+    config.available_features.add("dynamic-scriptinterpreters")
+
 if getattr(config, "lldb_enable_mte", False):
     config.available_features.add("lldb-mte")
 
@@ -200,6 +203,9 @@ if platform.system() == "NetBSD" and os.geteuid() != 0:
             can_set_dbregs = False
     except subprocess.CalledProcessError:
         can_set_dbregs = False
+# OpenBSD does not let a debugger set the debug registers.
+if platform.system() == "OpenBSD":
+    can_set_dbregs = False
 if can_set_dbregs:
     config.available_features.add("dbregs-set")
 

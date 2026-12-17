@@ -296,6 +296,8 @@ private:
   /// All inlined subprograms in the order they should be emitted.
   SmallSetVector<const DISubprogram *, 4> InlinedSubprograms;
 
+  SmallSetVector<const DINamespace *, 4> Namespaces;
+
   /// Map from a pair of DI metadata nodes and its DI type (or scope) that can
   /// be nullptr, to CodeView type indices. Primarily indexed by
   /// {DIType*, DIType*} and {DISubprogram*, DIType*}.
@@ -357,6 +359,11 @@ private:
   void emitSecureHotPatchInformation();
 
   void emitBuildInfo();
+
+  void emitNamespaces();
+
+  /// Emit S_ENVBLOCK records holding the given key/value pairs.
+  void emitEnvBlock(ArrayRef<std::pair<std::string, StringRef>> Fields);
 
   void emitInlineeLinesSubsection();
 
