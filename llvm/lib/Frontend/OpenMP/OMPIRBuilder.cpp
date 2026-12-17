@@ -2377,13 +2377,16 @@ OpenMPIRBuilder::InsertPointOrErrorTy OpenMPIRBuilder::createParallel(
         SkipExitBarrier->addIncoming(
             Builder.getInt1(is_contained(FiniInfo.CancelBarrierBlocks, Pred)),
             Pred);
-      for (BasicBlock *Pred : to_vector(predecessors(ExitBarrierBB))) {
-        auto *Br = cast<UncondBrInst>(Pred->getTerminator());
-        CondBrInst *SkipBr = CondBrInst::Create(
-            SkipExitBarrier, PRegExitBB, ExitBarrierBB, Br->getIterator());
-        SkipBr->setDebugLoc(Br->getDebugLoc());
-        Br->eraseFromParent();
-      }
+      // The branches into the exit barrier are created by FiniCB, not here, so
+      // they need not be unconditional. Make the choice in a block of our own
+      // in front of the exit barrier.
+      BasicBlock *ExitCheckBB = ExitBarrierBB->splitBasicBlockBefore(
+          ExitBarrierBB->begin(), "omp.par.exit.check");
+      Instruction *Br = ExitCheckBB->getTerminator();
+      CondBrInst *SkipBr = CondBrInst::Create(SkipExitBarrier, PRegExitBB,
+                                              ExitBarrierBB, Br->getIterator());
+      SkipBr->setDebugLoc(Br->getDebugLoc());
+      Br->eraseFromParent();
     }
   }
 

@@ -34,6 +34,8 @@ llvm.func @test() {
 // cancelling thread there, so it must not wait in the exit barrier again.
 // CHECK:       [[FINI]]:
 // CHECK-NEXT:    %[[SKIP:.*]] = phi i1 [ false, %[[PRE_FINI:[^ ,]+]] ], [ true, %[[BARRIER_CNCL:[^ ,]+]] ], [ false, %[[VAL_16]] ]
+// CHECK-NEXT:    br label %[[EXIT_CHECK:[^ ,]+]]
+// CHECK:       [[EXIT_CHECK]]:
 // CHECK-NEXT:    br i1 %[[SKIP]], label %[[EXIT_STUB:[^ ,]+]], label %[[EXIT_BARRIER:[^ ,]+]]
 // CHECK:       [[EXIT_BARRIER]]:
 // CHECK-NEXT:    %[[TID:.*]] = call i32 @__kmpc_global_thread_num(ptr @1)

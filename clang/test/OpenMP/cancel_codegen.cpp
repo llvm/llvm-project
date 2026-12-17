@@ -959,6 +959,8 @@ for (int i = 0; i < argc; ++i) {
 // CHECK3-NEXT:    br label [[DOTFINI:%.*]]
 // CHECK3:       .fini:
 // CHECK3-NEXT:    [[OMP_PAR_SKIP_EXIT_BARRIER:%.*]] = phi i1 [ false, [[OMP_PAR_PRE_FINALIZE:%.*]] ], [ true, [[DOTCNCL8:%.*]] ], [ false, [[DOTCNCL5:%.*]] ], [ false, [[DOTCNCL]] ]
+// CHECK3-NEXT:    br label [[OMP_PAR_EXIT_CHECK:%.*]]
+// CHECK3:       omp.par.exit.check:
 // CHECK3-NEXT:    br i1 [[OMP_PAR_SKIP_EXIT_BARRIER]], label [[OMP_PAR_EXIT_EXITSTUB:%.*]], label [[OMP_PAR_EXIT_BARRIER:%.*]]
 // CHECK3:       omp.par.exit.barrier:
 // CHECK3-NEXT:    [[OMP_GLOBAL_THREAD_NUM2:%.*]] = call i32 @__kmpc_global_thread_num(ptr @[[GLOB1]])

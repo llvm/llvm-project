@@ -1435,7 +1435,10 @@ TEST_F(OpenMPIRBuilderTest, ParallelCancelBarrier) {
   // barrier of the region.
   ASSERT_TRUE(FakeDestructor->hasOneUse());
   const auto *DestructorCall = cast<CallInst>(FakeDestructor->user_back());
-  const auto *SkipBr = dyn_cast<CondBrInst>(DestructorCall->getNextNode());
+  const auto *FiniBr = dyn_cast<UncondBrInst>(DestructorCall->getNextNode());
+  ASSERT_NE(FiniBr, nullptr);
+  const auto *SkipBr =
+      dyn_cast<CondBrInst>(FiniBr->getSuccessor()->getTerminator());
   ASSERT_NE(SkipBr, nullptr);
   const auto *Skip = dyn_cast<PHINode>(SkipBr->getCondition());
   ASSERT_NE(Skip, nullptr);
@@ -1465,6 +1468,74 @@ TEST_F(OpenMPIRBuilderTest, ParallelCancelBarrier) {
     const auto *Call = dyn_cast<CallInst>(&I);
     return Call && Call->getCalledFunction() == CBFn && Call->use_empty();
   }));
+}
+
+TEST_F(OpenMPIRBuilderTest, ParallelCancelBarrierFiniCondBr) {
+  using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.Config.IsTargetDevice = false;
+  OMPBuilder.initialize();
+  F->setName("func");
+  IRBuilder<> Builder(BB);
+
+  BasicBlock *EnterBB = BasicBlock::Create(Ctx, "parallel.enter", F);
+  Builder.CreateBr(EnterBB);
+  Builder.SetInsertPoint(EnterBB);
+  OpenMPIRBuilder::LocationDescription Loc({Builder.saveIP(), DL});
+
+  auto BodyGenCB = [&](InsertPointTy AllocaIP, InsertPointTy CodeGenIP,
+                       ArrayRef<BasicBlock *> DeallocBlocks) {
+    Builder.restoreIP(CodeGenIP);
+    ASSERT_EXPECTED_INIT(OpenMPIRBuilder::InsertPointTy, BarrierIP,
+                         OMPBuilder.createBarrier(Builder, OMPD_parallel));
+    Builder.restoreIP(BarrierIP);
+  };
+
+  auto PrivCB = [&](InsertPointTy, InsertPointTy, Value &, Value &,
+                    Value *&) -> InsertPointTy {
+    llvm_unreachable("No privatization callback call expected!");
+  };
+
+  // FiniCB may end the finalization code with any branch to the exit barrier;
+  // use a conditional one.
+  auto FiniCB = [&](InsertPointTy IP) {
+    BasicBlock *FiniBB = IP.getNodeParent();
+    BasicBlock *DestBB = FiniBB->getUniqueSuccessor();
+    FiniBB->getTerminator()->eraseFromParent();
+    BasicBlock *CleanupBB =
+        BasicBlock::Create(Ctx, "cleanup", FiniBB->getParent(), DestBB);
+    Builder.SetInsertPoint(FiniBB);
+    Builder.CreateCondBr(Builder.getTrue(), CleanupBB, DestBB);
+    Builder.SetInsertPoint(CleanupBB);
+    Builder.CreateBr(DestBB);
+    return Error::success();
+  };
+
+  IRBuilder<>::InsertPoint AllocaIP(F->getEntryBlock().getFirstInsertionPt());
+  ASSERT_EXPECTED_INIT(
+      OpenMPIRBuilder::InsertPointTy, AfterIP,
+      OMPBuilder.createParallel(Loc, AllocaIP, {}, BODYGENCB_WRAPPER(BodyGenCB),
+                                PrivCB, FiniCB, nullptr, nullptr,
+                                OMP_PROC_BIND_default, true));
+  Builder.restoreIP(AfterIP);
+  Builder.CreateRetVoid();
+  OMPBuilder.finalize();
+  EXPECT_FALSE(verifyModule(*M, &errs()));
+
+  // The exit barrier is only reached through the check whether to skip it.
+  Function *CBFn = M->getFunction("__kmpc_cancel_barrier");
+  ASSERT_NE(CBFn, nullptr);
+  const CallInst *ExitBarrier = nullptr;
+  for (User *U : CBFn->users())
+    if (U->use_empty())
+      ExitBarrier = cast<CallInst>(U);
+  ASSERT_NE(ExitBarrier, nullptr);
+  const BasicBlock *CheckBB = ExitBarrier->getParent()->getSinglePredecessor();
+  ASSERT_NE(CheckBB, nullptr);
+  const auto *SkipBr = dyn_cast<CondBrInst>(CheckBB->getTerminator());
+  ASSERT_NE(SkipBr, nullptr);
+  EXPECT_TRUE(isa<PHINode>(SkipBr->getCondition()));
+  EXPECT_EQ(SkipBr->getSuccessor(1), ExitBarrier->getParent());
 }
 
 TEST_F(OpenMPIRBuilderTest, ParallelForwardAsPointers) {
