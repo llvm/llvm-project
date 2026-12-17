@@ -1522,14 +1522,14 @@ PathDiagnosticPieceRef StoreSiteFinder::VisitNode(const ExplodedNode *Succ,
         return nullptr;
     }
 
-    if (Succ->getState()->getSVal(R) != V)
-      return nullptr;
-
     if (!hasVisibleUpdate(Pred, Pred->getState()->getSVal(R), Succ, V)) {
       std::optional<PostStore> PS = Succ->getLocationAs<PostStore>();
       if (!PS || PS->getLocationValue() != R)
         return nullptr;
     }
+
+    if (Succ->getState()->getSVal(R) != V)
+      return nullptr;
 
     StoreSite = Succ;
 
