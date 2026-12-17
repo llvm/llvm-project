@@ -872,7 +872,7 @@ struct KillingLocInfo {
   const Value *UndObj;
 
   // Cache for the object size. Use separate boolean so that std::nullopt can
-  // still present "size unknown" as opposed to "size not computed yet".
+  // still represent "size unknown" as opposed to "size not computed yet".
   mutable bool ObjSizeComputed = false;
   mutable std::optional<TypeSize> ObjSize;
 
@@ -960,14 +960,15 @@ struct DSEState {
   LocationSize strengthenLocationSize(const Instruction *I,
                                       LocationSize Size) const;
 
-  /// Return 'OW_Complete' if a store to the 'KillingInfo.Loc' location (by \p
-  /// KillingInfo.I instruction) completely overwrites a store to the 'DeadLoc'
-  /// location (by \p DeadI instruction).
-  /// Return OW_MaybePartial if \p KillingI does not completely overwrite
-  /// \p DeadI, but they both write to the same underlying object. In that
-  /// case, use isPartialOverwrite to check if \p KillingI partially overwrites
-  /// \p DeadI. Returns 'OR_None' if \p KillingI is known to not overwrite the
-  /// \p DeadI. Returns 'OW_Unknown' if nothing can be determined.
+  /// Return 'OW_Complete' if a store to the killing location (by the killing
+  /// instruction) completely overwrites a store to the 'DeadLoc' location
+  /// (by \p DeadI instruction).
+  /// Return OW_MaybePartial if the killing instruction does not completely
+  /// overwrite \p DeadI, but they both write to the same underlying object.
+  /// In that case, use isPartialOverwrite to check if the killing instruction
+  /// partially overwrites \p DeadI. Returns 'OR_None' if the killing
+  /// instruction is known to not overwrite the \p DeadI. Returns 'OW_Unknown'
+  /// if nothing can be determined.
   OverwriteResult isOverwrite(const KillingLocInfo &KillingInfo,
                               const Instruction *DeadI,
                               const MemoryLocation &DeadLoc,
