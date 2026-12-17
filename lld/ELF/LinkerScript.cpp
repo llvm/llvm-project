@@ -470,11 +470,17 @@ void LinkerScript::assignSymbol(SymbolAssignment *cmd, bool inSec) {
 }
 
 bool InputSectionDescription::matchesFile(const InputFile &file) const {
-  if (filePat.isTrivialMatchAll())
+  bool matchAll = filePat.isTrivialMatchAll();
+  if (matchAll && excludedFilePat.empty())
     return true;
 
   if (!matchesFileCache || matchesFileCache->first != &file) {
-    if (matchType == MatchType::WholeArchive) {
+    if (!excludedFilePat.empty() &&
+        excludedFilePat.match(file.getNameForScript())) {
+      matchesFileCache.emplace(&file, false);
+    } else if (matchAll) {
+      matchesFileCache.emplace(&file, true);
+    } else if (matchType == MatchType::WholeArchive) {
       matchesFileCache.emplace(&file, filePat.match(file.archiveName));
     } else {
       if (matchType == MatchType::ArchivesExcluded && !file.archiveName.empty())
@@ -502,7 +508,7 @@ bool LinkerScript::shouldKeep(InputSection *s) {
   for (InputSectionDescription *id : keptSections)
     if (id->matchesFile(*s->file))
       for (SectionPattern &p : id->sectionPatterns)
-        if (p.sectionPat.match(s->name()) &&
+        if (p.sectionPat.match(s->name()) && !p.excludesFile(*s->file) &&
             (s->flags & id->withFlags) == id->withFlags &&
             (s->flags & id->withoutFlags) == 0)
           return true;

@@ -226,6 +226,9 @@ public:
 
   bool matchesFile(const InputFile &file) const;
 
+  // EXCLUDE_FILE before the filename applies to every section pattern.
+  StringMatcher excludedFilePat;
+
   // Input sections that matches at least one of SectionPatterns
   // will be associated with this InputSectionDescription.
   SmallVector<SectionPattern, 0> sectionPatterns;
