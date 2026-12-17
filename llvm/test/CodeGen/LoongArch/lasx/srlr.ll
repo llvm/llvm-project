@@ -169,11 +169,7 @@ entry:
 define <32 x i8> @srlr_b_shl(<32 x i8> %a, <32 x i8> %b) nounwind {
 ; CHECK-LABEL: srlr_b_shl:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvslli.b $xr2, $xr0, 1
-; CHECK-NEXT:    xvsrl.b $xr2, $xr2, $xr1
-; CHECK-NEXT:    xvandi.b $xr2, $xr2, 1
-; CHECK-NEXT:    xvsrl.b $xr0, $xr0, $xr1
-; CHECK-NEXT:    xvadd.b $xr0, $xr2, $xr0
+; CHECK-NEXT:    xvsrlr.b $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %0 = and <32 x i8> %b, splat (i8 7)
@@ -188,12 +184,7 @@ entry:
 define <16 x i16> @srlr_h_shl(<16 x i16> %a, <16 x i16> %b) nounwind {
 ; CHECK-LABEL: srlr_h_shl:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvslli.h $xr2, $xr0, 1
-; CHECK-NEXT:    xvrepli.h $xr3, 1
-; CHECK-NEXT:    xvsrl.h $xr2, $xr2, $xr1
-; CHECK-NEXT:    xvand.v $xr2, $xr2, $xr3
-; CHECK-NEXT:    xvsrl.h $xr0, $xr0, $xr1
-; CHECK-NEXT:    xvadd.h $xr0, $xr2, $xr0
+; CHECK-NEXT:    xvsrlr.h $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %0 = and <16 x i16> %b, splat (i16 15)
@@ -208,12 +199,7 @@ entry:
 define <8 x i32> @srlr_w_shl(<8 x i32> %a, <8 x i32> %b) nounwind {
 ; CHECK-LABEL: srlr_w_shl:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    xvslli.w $xr2, $xr0, 1
-; CHECK-NEXT:    xvrepli.w $xr3, 1
-; CHECK-NEXT:    xvsrl.w $xr2, $xr2, $xr1
-; CHECK-NEXT:    xvand.v $xr2, $xr2, $xr3
-; CHECK-NEXT:    xvsrl.w $xr0, $xr0, $xr1
-; CHECK-NEXT:    xvadd.w $xr0, $xr2, $xr0
+; CHECK-NEXT:    xvsrlr.w $xr0, $xr0, $xr1
 ; CHECK-NEXT:    ret
 entry:
   %0 = and <8 x i32> %b, splat (i32 31)
@@ -230,22 +216,12 @@ define <4 x i64> @srlr_d_shl(<4 x i64> %a, <4 x i64> %b) nounwind {
 ; LA32:       # %bb.0: # %entry
 ; LA32-NEXT:    xvrepli.d $xr2, 63
 ; LA32-NEXT:    xvand.v $xr1, $xr1, $xr2
-; LA32-NEXT:    xvslli.d $xr2, $xr0, 1
-; LA32-NEXT:    xvrepli.d $xr3, 1
-; LA32-NEXT:    xvsrl.d $xr2, $xr2, $xr1
-; LA32-NEXT:    xvand.v $xr2, $xr2, $xr3
-; LA32-NEXT:    xvsrl.d $xr0, $xr0, $xr1
-; LA32-NEXT:    xvadd.d $xr0, $xr2, $xr0
+; LA32-NEXT:    xvsrlr.d $xr0, $xr0, $xr1
 ; LA32-NEXT:    ret
 ;
 ; LA64-LABEL: srlr_d_shl:
 ; LA64:       # %bb.0: # %entry
-; LA64-NEXT:    xvslli.d $xr2, $xr0, 1
-; LA64-NEXT:    xvrepli.d $xr3, 1
-; LA64-NEXT:    xvsrl.d $xr2, $xr2, $xr1
-; LA64-NEXT:    xvand.v $xr2, $xr2, $xr3
-; LA64-NEXT:    xvsrl.d $xr0, $xr0, $xr1
-; LA64-NEXT:    xvadd.d $xr0, $xr2, $xr0
+; LA64-NEXT:    xvsrlr.d $xr0, $xr0, $xr1
 ; LA64-NEXT:    ret
 entry:
   %0 = and <4 x i64> %b, splat (i64 63)
