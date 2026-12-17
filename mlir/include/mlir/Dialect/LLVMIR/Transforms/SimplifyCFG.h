@@ -1,0 +1,22 @@
+//===- SimplifyCFG.h - Simplify LLVM control-flow graphs------- -*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception.
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef MLIR_DIALECT_LLVMIR_TRANSFORMS_SIMPLIFYCFG_H
+#define MLIR_DIALECT_LLVMIR_TRANSFORMS_SIMPLIFYCFG_H
+
+#include <memory>
+
+namespace mlir {
+class Operation;
+class Pass;
+} // namespace mlir
+
+#define GEN_PASS_DECL_LLVMSIMPLIFYCFGPASS
+#include "mlir/Dialect/LLVMIR/Transforms/Passes.h.inc"
+
+#endif // MLIR_DIALECT_LLVMIR_TRANSFORMS_SIMPLIFYCFG_H

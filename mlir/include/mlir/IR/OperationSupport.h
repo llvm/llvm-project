@@ -42,6 +42,7 @@ class BitVector;
 namespace mlir {
 class Dialect;
 class DictionaryAttr;
+class DynamicOpDefinition;
 class ElementsAttr;
 struct EmptyProperties;
 class MutableOperandRangeRange;
@@ -236,6 +237,11 @@ public:
     /// The TypeID of the Properties struct for this operation.
     TypeID propertiesTypeID;
 
+  private:
+    /// Returns true if this model is a DynamicOpDefinition.
+    virtual bool isDynamic() const { return false; }
+
+    friend DynamicOpDefinition;
     friend class RegisteredOperationName;
   };
 
@@ -541,7 +547,9 @@ public:
   StringAttr getIdentifier() const { return getImpl()->getName(); }
 
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
   /// Represent the operation name as an opaque pointer. (Used to support
   /// PointerLikeTypeTraits).
@@ -564,6 +572,7 @@ private:
   Impl *impl = nullptr;
 
   /// Allow access to the Impl struct.
+  friend DynamicOpDefinition;
   friend MLIRContextImpl;
   friend DenseMapInfo<mlir::OperationName>;
   friend DenseMapInfo<mlir::RegisteredOperationName>;
@@ -1440,8 +1449,9 @@ struct OperationEquivalence {
   /// * `checkEquivalent` is a callback to check if two values are equivalent.
   ///   For two operations to be equivalent, their operands must be the same SSA
   ///   value or this callback must return `success`.
-  /// * `markEquivalent` is a callback to inform the caller that the analysis
-  ///   determined that two values are equivalent.
+  /// * `markEquivalent` is a callback invoked tentatively for corresponding
+  ///   values before full equivalence is established; it may be called even
+  ///   when the comparison returns `false`.
   /// * `checkCommutativeEquivalent` is an optional callback to check for
   ///   equivalence across two ranges for a commutative operation. If not passed
   ///   in, then equivalence is checked pairwise. This callback is needed to be
@@ -1449,9 +1459,9 @@ struct OperationEquivalence {
   ///
   /// Note: Additional information regarding value equivalence can be injected
   /// into the analysis via `checkEquivalent`. Typically, callers may want
-  /// values that were determined to be equivalent as per `markEquivalent` to be
-  /// reflected in `checkEquivalent`, unless `exactValueMatch` or a different
-  /// equivalence relationship is desired.
+  /// values marked via `markEquivalent` to be reflected in `checkEquivalent`,
+  /// unless `exactValueMatch` or a different equivalence relationship is
+  /// desired.
   static bool
   isEquivalentTo(Operation *lhs, Operation *rhs,
                  function_ref<LogicalResult(Value, Value)> checkEquivalent,
@@ -1464,7 +1474,10 @@ struct OperationEquivalence {
   static bool isEquivalentTo(Operation *lhs, Operation *rhs, Flags flags);
 
   /// Compare two regions (including their subregions) and return if they are
-  /// equivalent. See also `isEquivalentTo` for details.
+  /// equivalent. Block arguments and direct operation results across the region
+  /// are passed to `markEquivalent` before checking operands, successors, or
+  /// nested regions, supporting non-lexical dominance order and forward or
+  /// cyclic value references. See also `isEquivalentTo` for callback details.
   static bool isRegionEquivalentTo(
       Region *lhs, Region *rhs,
       function_ref<LogicalResult(Value, Value)> checkEquivalent,

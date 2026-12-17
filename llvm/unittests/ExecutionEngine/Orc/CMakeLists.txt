@@ -1,5 +1,6 @@
 
 set(LLVM_LINK_COMPONENTS
+  Analysis
   Core
   ExecutionEngine
   IRReader
@@ -26,6 +27,7 @@ add_llvm_unittest(OrcJITTests
   EPCGenericJITLinkMemoryManagerTest.cpp
   EPCGenericMemoryAccessTest.cpp
   EPCGenericDylibManagerTest.cpp
+  HandleLookupInJITDylibTest.cpp
   IndirectionUtilsTest.cpp
   InProcessEPCTest.cpp
   InstanceSymbolGeneratorTest.cpp
@@ -33,6 +35,7 @@ add_llvm_unittest(OrcJITTests
   LazyCallThroughAndReexportsTest.cpp
   LibraryResolverTest.cpp
   LinkGraphLinkingLayerTest.cpp
+  LLJITTest.cpp
   LookupAndApplyTest.cpp
   MachOBuilderTest.cpp
   ManglerTest.cpp
@@ -45,12 +48,14 @@ add_llvm_unittest(OrcJITTests
   OrcCAPITest.cpp
   OrcTestCommon.cpp
   ProxyTest.cpp
+  ReexportsTest.cpp
   ResourceTrackerTest.cpp
   RTDyldObjectLinkingLayerTest.cpp
   SharedMemoryMapperTest.cpp
   SimpleExecutorMemoryManagerTest.cpp
   SimplePackedSerializationTest.cpp
   SimpleRemoteEPCUtilsTest.cpp
+  SPSHandlerSpecTest.cpp
   SPSProxySpecTest.cpp
   SymbolLookupSetTest.cpp
   SymbolStringPoolTest.cpp

@@ -30,7 +30,7 @@ function(lldb_tablegen)
     list(APPEND LTG_UNPARSED_ARGUMENTS -DNDEBUG)
   endif()
 
-  tablegen(LLDB ${LTG_UNPARSED_ARGUMENTS})
+  tablegen_internal(LLDB ${LTG_UNPARSED_ARGUMENTS})
 
   if(LTG_TARGET)
     add_public_tablegen_target(${LTG_TARGET})
@@ -98,6 +98,9 @@ function(lldb_record_dynamic_script_interpreter_exports target)
   set(extra_args)
   if(APPLE)
     list(APPEND extra_args --mach-o)
+    foreach(arch ${CMAKE_OSX_ARCHITECTURES})
+      list(APPEND extra_args --arch ${arch})
+    endforeach()
   endif()
 
   add_custom_command(
@@ -548,6 +551,8 @@ function(lldb_add_to_buildtree_lldb_framework name subdir)
   add_custom_target(${name}-cleanup
     COMMAND ${CMAKE_COMMAND} -E remove ${copy_dest}
     COMMENT "Removing ${name} from LLDB.framework")
+  # Order the cleanup after the copy it removes.
+  add_dependencies(${name}-cleanup ${name})
   add_dependencies(lldb-framework-cleanup
     ${name}-cleanup)
 endfunction()
@@ -580,6 +585,8 @@ function(lldb_add_scriptinterpreter_plugin_to_buildtree_framework name)
   add_custom_target(${name}-framework-cleanup
     COMMAND ${CMAKE_COMMAND} -E remove "${plugin_in_framework}"
     COMMENT "Removing ${name} from LLDB.framework")
+  # Order the cleanup after the copy it removes.
+  add_dependencies(${name}-framework-cleanup ${name})
   add_dependencies(lldb-framework-cleanup ${name}-framework-cleanup)
 endfunction()
 

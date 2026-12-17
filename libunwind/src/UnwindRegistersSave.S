@@ -91,8 +91,6 @@ DEFINE_LIBUNWIND_FUNCTION("#__unw_getcontext")
   stp    x19,x20, [x0, #0x060]  // r12, r13
   stp    x21,x22, [x0, #0x070]  // r14, r15
   str    x30,     [x0, #0x080]  // store return address as pc
-  stp    xzr,xzr, [x0, #0x088]  // flags and segment selectors
-  stp    xzr,xzr, [x0, #0x098]  // fs.base, gs.base
   stp    q0, q1,  [x0, #0x0b0]  // xmm0, xmm1
   stp    q2, q3,  [x0, #0x0d0]  // xmm2, xmm3
   stp    q4, q5,  [x0, #0x0f0]  // xmm4, xmm5
@@ -126,11 +124,9 @@ DEFINE_LIBUNWIND_FUNCTION(__unw_getcontext)
 #if defined(_WIN64)
 #define PTR %rcx
 #define TMP %rdx
-#define TMP32 %edx
 #else
 #define PTR %rdi
 #define TMP %rsi
-#define TMP32 %esi
 #endif
 
   _LIBUNWIND_CET_ENDBR
@@ -142,6 +138,9 @@ DEFINE_LIBUNWIND_FUNCTION(__unw_getcontext)
   movq  %rsi, 40(PTR)
   movq  %rbp, 48(PTR)
   movq  %rsp, 56(PTR)
+#if !defined(X86_64_BASE_SYSCALL)
+  addq  $8,   56(PTR)
+#endif
   movq  %r8,  64(PTR)
   movq  %r9,  72(PTR)
   movq  %r10, 80(PTR)
@@ -155,10 +154,11 @@ DEFINE_LIBUNWIND_FUNCTION(__unw_getcontext)
 #endif
   movq  (%rsp),TMP
   movq  TMP,128(PTR) # store return address as rip
+#if defined(X86_64_BASE_SYSCALL)
   # Capture flags before any instruction that changes them.
   pushfq
   popq  TMP
-  movl  TMP32,136(PTR)
+  movl  %esi,136(PTR)
   leaq  8(%rsp),TMP
   movq  TMP,56(PTR) # store what sp was at call site as rsp
   movw  %cs,140(PTR)
@@ -170,7 +170,6 @@ DEFINE_LIBUNWIND_FUNCTION(__unw_getcontext)
   movq  $0,152(PTR)
   movq  $0,160(PTR)
 
-#if defined(X86_64_BASE_SYSCALL)
   # Use syscalls rather than FSGSBASE instructions, which require both CPU
   # support and OS enablement. All syscall-clobbered registers are saved above.
   # FreeBSD may clear r8-r10 on syscall return. Keep the context pointer in
@@ -181,26 +180,20 @@ DEFINE_LIBUNWIND_FUNCTION(__unw_getcontext)
   movq  $X86_64_GET_FSBASE,%rdi
   leaq  152(%rbx),%rsi
   syscall
-  # FreeBSD reports errors in CF with a positive errno in rax; Linux returns
-  # a negative errno in rax. Check the appropriate convention after each call.
-#if defined(__FreeBSD__)
+  # FreeBSD reports errors in CF with a positive errno in rax.
   jc    9f
-#else
-  testq %rax,%rax
-  js    9f
-#endif
   movq  $X86_64_BASE_SYSCALL,%rax
   movq  $X86_64_GET_GSBASE,%rdi
   leaq  160(%rbx),%rsi
   syscall
-#if defined(__FreeBSD__)
   jc    9f
-#else
-  testq %rax,%rax
-  js    9f
-#endif
   movq  %rbx,PTR
   popq  %rbx
+#else
+  # skip rflags
+  # skip cs
+  # skip fs
+  # skip gs
 #endif
 
 #if defined(_WIN64)
@@ -320,7 +313,44 @@ DEFINE_LIBUNWIND_FUNCTION(__unw_getcontext)
   swc1  $f29, (4 * 36 + 8 * 29)($4)
   swc1  $f30, (4 * 36 + 8 * 30)($4)
   swc1  $f31, (4 * 36 + 8 * 31)($4)
-#elif __mips_fpr != 64
+#elif __mips_fpr == 32
+  // MIPS I has no sdc1. Each even/odd register pair is in one 8-byte slot,
+  // with the even register in the first half, as getRegister() expects.
+  // The odd registers are used, so allow that even with -mno-odd-spreg.
+  .set oddspreg
+  swc1  $f0, (4 * 36 + 8 * 0)($4)
+  swc1  $f1, (4 * 36 + 8 * 0 + 4)($4)
+  swc1  $f2, (4 * 36 + 8 * 2)($4)
+  swc1  $f3, (4 * 36 + 8 * 2 + 4)($4)
+  swc1  $f4, (4 * 36 + 8 * 4)($4)
+  swc1  $f5, (4 * 36 + 8 * 4 + 4)($4)
+  swc1  $f6, (4 * 36 + 8 * 6)($4)
+  swc1  $f7, (4 * 36 + 8 * 6 + 4)($4)
+  swc1  $f8, (4 * 36 + 8 * 8)($4)
+  swc1  $f9, (4 * 36 + 8 * 8 + 4)($4)
+  swc1  $f10, (4 * 36 + 8 * 10)($4)
+  swc1  $f11, (4 * 36 + 8 * 10 + 4)($4)
+  swc1  $f12, (4 * 36 + 8 * 12)($4)
+  swc1  $f13, (4 * 36 + 8 * 12 + 4)($4)
+  swc1  $f14, (4 * 36 + 8 * 14)($4)
+  swc1  $f15, (4 * 36 + 8 * 14 + 4)($4)
+  swc1  $f16, (4 * 36 + 8 * 16)($4)
+  swc1  $f17, (4 * 36 + 8 * 16 + 4)($4)
+  swc1  $f18, (4 * 36 + 8 * 18)($4)
+  swc1  $f19, (4 * 36 + 8 * 18 + 4)($4)
+  swc1  $f20, (4 * 36 + 8 * 20)($4)
+  swc1  $f21, (4 * 36 + 8 * 20 + 4)($4)
+  swc1  $f22, (4 * 36 + 8 * 22)($4)
+  swc1  $f23, (4 * 36 + 8 * 22 + 4)($4)
+  swc1  $f24, (4 * 36 + 8 * 24)($4)
+  swc1  $f25, (4 * 36 + 8 * 24 + 4)($4)
+  swc1  $f26, (4 * 36 + 8 * 26)($4)
+  swc1  $f27, (4 * 36 + 8 * 26 + 4)($4)
+  swc1  $f28, (4 * 36 + 8 * 28)($4)
+  swc1  $f29, (4 * 36 + 8 * 28 + 4)($4)
+  swc1  $f30, (4 * 36 + 8 * 30)($4)
+  swc1  $f31, (4 * 36 + 8 * 30 + 4)($4)
+#elif __mips_fpr == 0
   sdc1  $f0, (4 * 36 + 8 * 0)($4)
   sdc1  $f2, (4 * 36 + 8 * 2)($4)
   sdc1  $f4, (4 * 36 + 8 * 4)($4)
