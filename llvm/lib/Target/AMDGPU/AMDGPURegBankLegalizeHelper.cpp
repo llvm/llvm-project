@@ -386,16 +386,18 @@ bool RegBankLegalizeHelper::executeInWaterfallLoop(MachineIRBuilder &B,
 
 // Analyze a combined offset from an llvm.amdgcn.s.buffer intrinsic and store
 // the three offsets (voffset, soffset and instoffset). `Align` constrains the
-// alignment of each component of the result, and `ExtraBytes` indicates how
-// many more bytes will be added to the offset by the caller.
+// alignment of each component of the result, and `MaxExtraImm` indicates the
+// largest value the caller will add to the returned `InstOffsetVal` if it's
+// splitting a large load.
 unsigned RegBankLegalizeHelper::setBufferOffsets(
     MachineIRBuilder &B, Register CombinedOffset, Register &VOffsetReg,
-    Register &SOffsetReg, int64_t &InstOffsetVal, unsigned ExtraBytes,
+    Register &SOffsetReg, int64_t &InstOffsetVal, unsigned MaxExtraImm,
     Align Alignment) {
   if (std::optional<int64_t> Imm =
           getIConstantVRegSExtVal(CombinedOffset, MRI)) {
     uint32_t SOffset, ImmOffset;
-    if (TII.splitMUBUFOffset(*Imm, SOffset, ImmOffset, ExtraBytes, Alignment)) {
+    if (TII.splitMUBUFOffset(*Imm, SOffset, ImmOffset, MaxExtraImm,
+                             Alignment)) {
       VOffsetReg = B.buildConstant(VgprRB_I32, 0).getReg(0);
       SOffsetReg = B.buildConstant(SgprRB_I32, SOffset).getReg(0);
       InstOffsetVal = ImmOffset;
@@ -408,7 +410,8 @@ unsigned RegBankLegalizeHelper::setBufferOffsets(
       /*CheckNUW=*/CheckNUW);
   uint32_t SOffset, ImmOffset;
   if (static_cast<int32_t>(Offset) > 0 &&
-      TII.splitMUBUFOffset(Offset, SOffset, ImmOffset, ExtraBytes, Alignment)) {
+      TII.splitMUBUFOffset(Offset, SOffset, ImmOffset, MaxExtraImm,
+                           Alignment)) {
     if (Base.isValid() && MRI.getRegBank(Base) == VgprRB) {
       VOffsetReg = Base;
       SOffsetReg = B.buildConstant(SgprRB_I32, SOffset).getReg(0);
@@ -743,7 +746,7 @@ bool RegBankLegalizeHelper::lowerSBufToBuf(MachineInstr &MI,
   // Vbuffer instructions don't separately constrain the immediate's alignment.
   unsigned MMOOffset = setBufferOffsets(
       B, MI.getOperand(2).getReg(), VOffset, SOffset, ImmOffset,
-      /*ExtraBytes=*/(NumLoads - 1) * 16, Align(1));
+      /*MaxExtraImm=*/(NumLoads - 1) * 16, Align(1));
   const unsigned MemSize = divideCeil(OrigMMO->getSize().getValue(), NumLoads);
   MachineMemOperand *BaseMMO = MF.getMachineMemOperand(OrigMMO, 0, MemSize);
   if (MMOOffset != 0)

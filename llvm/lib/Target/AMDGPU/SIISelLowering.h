@@ -331,13 +331,11 @@ private:
 
   // Analyze a combined offset from an amdgcn_s_buffer_load intrinsic and store
   // the three offsets (voffset, soffset and instoffset) into the SDValue[3]
-  // array pointed to by Offsets. `ExtraBytes` is the number of additional bytes
-  // that will be added to the instoffset during splitting. `Alignment` is the
-  // required alignment of each component, while `ExtraBytes` is the number of
-  // bytes that will be added to the immediate offset by the lowering that's
-  // requesting this split.
+  // array pointed to by Offsets. `MaxExtraImm` is largest value that will be
+  // added to the instoffset during splitting. `Alignment` is the required
+  // alignment of each component.
   void setBufferOffsets(SDValue CombinedOffset, SelectionDAG &DAG,
-                        SDValue *Offsets, uint32_t ExtraBytes = 0,
+                        SDValue *Offsets, uint32_t MaxExtraImm = 0,
                         Align Alignment = Align(4)) const;
 
   // Convert the i128 that an addrspace(8) pointer is natively represented as

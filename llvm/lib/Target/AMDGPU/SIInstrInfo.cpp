@@ -11212,14 +11212,14 @@ bool SIInstrInfo::isBufferSMRD(const MachineInstr &MI) const {
 // hardware bug needing a workaround).
 //
 // The required alignment ensures that individual address components remain
-// aligned if they are aligned to begin with. `ExtraBytes` indicates how many
-// bytes will be added to the `ImmOffset` by the caller and constrains the
+// aligned if they are aligned to begin with. `MaxExtraImm` indicates how many
+// larges value that'll be added to `ImmOffset` by the caller and constrains the
 // maximum immediate offset.
 bool SIInstrInfo::splitMUBUFOffset(uint32_t Imm, uint32_t &SOffset,
-                                   uint32_t &ImmOffset, uint32_t ExtraBytes,
+                                   uint32_t &ImmOffset, uint32_t MaxExtraImm,
                                    Align Alignment) const {
   const uint64_t MaxOffset = SIInstrInfo::getMaxMUBUFImmOffset(ST);
-  const uint32_t MaxImm = alignDown(MaxOffset - ExtraBytes, Alignment.value());
+  const uint32_t MaxImm = alignDown(MaxOffset - MaxExtraImm, Alignment.value());
   uint32_t Overflow = 0;
 
   if (Imm > MaxImm) {
@@ -11241,7 +11241,7 @@ bool SIInstrInfo::splitMUBUFOffset(uint32_t Imm, uint32_t &SOffset,
       uint32_t Low = (Imm + Alignment.value()) & MaxOffset;
       Imm = Low;
       Overflow = High - Alignment.value();
-      // Account for ExtraBytes.
+      // Account for MaxExtraImm.
       if (Imm > MaxImm) {
         Overflow += Imm - MaxImm;
         Imm = MaxImm;
