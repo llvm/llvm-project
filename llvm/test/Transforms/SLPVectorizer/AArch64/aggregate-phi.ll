@@ -1054,3 +1054,50 @@ exit:
   store i8 %t3, ptr %o3, align 1
   ret void
 }
+
+define void @array_phi_shared_preheader_gather(float %x, i64 %n) {
+; CHECK-LABEL: @array_phi_shared_preheader_gather(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[INIT:%.*]] = insertvalue [2 x float] zeroinitializer, float [[X:%.*]], 1
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[A:%.*]] = phi [2 x float] [ [[INIT]], [[ENTRY]] ], [ [[NA1:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[B:%.*]] = phi [2 x float] [ [[INIT]], [[ENTRY]] ], [ zeroinitializer, [[LOOP]] ]
+; CHECK-NEXT:    [[A0:%.*]] = extractvalue [2 x float] [[A]], 0
+; CHECK-NEXT:    [[A1:%.*]] = extractvalue [2 x float] [[A]], 1
+; CHECK-NEXT:    [[B0:%.*]] = extractvalue [2 x float] [[B]], 0
+; CHECK-NEXT:    [[B1:%.*]] = extractvalue [2 x float] [[B]], 1
+; CHECK-NEXT:    [[S0:%.*]] = fadd float [[A0]], [[B0]]
+; CHECK-NEXT:    [[S1:%.*]] = fadd float [[A1]], [[B1]]
+; CHECK-NEXT:    [[NA0:%.*]] = insertvalue [2 x float] poison, float [[S0]], 0
+; CHECK-NEXT:    [[NA1]] = insertvalue [2 x float] [[NA0]], float [[S1]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %init = insertvalue [2 x float] zeroinitializer, float %x, 1
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %a = phi [2 x float] [ %init, %entry ], [ %na1, %loop ]
+  %b = phi [2 x float] [ %init, %entry ], [ zeroinitializer, %loop ]
+  %a0 = extractvalue [2 x float] %a, 0
+  %a1 = extractvalue [2 x float] %a, 1
+  %b0 = extractvalue [2 x float] %b, 0
+  %b1 = extractvalue [2 x float] %b, 1
+  %s0 = fadd float %a0, %b0
+  %s1 = fadd float %a1, %b1
+  %na0 = insertvalue [2 x float] poison, float %s0, 0
+  %na1 = insertvalue [2 x float] %na0, float %s1, 1
+  %iv.next = add i64 %iv, 1
+  %cmp = icmp ult i64 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
