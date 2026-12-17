@@ -990,9 +990,8 @@ static void AddNodeIDCustom(FoldingSetNodeID &ID, const SDNode *N,
 }
 
 SDNodeKey::SDNodeKey(const SDNode &N)
-    : Opcode(N.getOpcode()), VTs(N.getVTList().VTs),
-      OpStorage(N.op_begin(), N.op_end()) {
-  Ops = OpStorage;
+    : Opcode(N.getOpcode()), OpsAreUses(true), VTs(N.getVTList().VTs),
+      UseOps(N.ops()) {
   AddNodeIDCustom(Tail, &N, N.getOpcode());
 }
 
@@ -1014,10 +1013,12 @@ static void AddNodeIDNode(FoldingSetNodeID &ID, const SDNode *N) {
 static void AddNodeIDNode(FoldingSetNodeID &ID, const SDNodeKey &Key) {
   ID.AddInteger(Key.Opcode);
   ID.AddPointer(Key.VTs);
-  for (const SDValue &Op : Key.Ops) {
-    ID.AddPointer(Op.getNode());
-    ID.AddInteger(Op.getResNo());
-  }
+  Key.visitOps([&](auto Ops) {
+    for (const SDValue &Op : Ops) {
+      ID.AddPointer(Op.getNode());
+      ID.AddInteger(Op.getResNo());
+    }
+  });
   ID.AddNodeID(Key.Tail);
 }
 #endif
@@ -1025,7 +1026,9 @@ static void AddNodeIDNode(FoldingSetNodeID &ID, const SDNodeKey &Key) {
 static bool keyMatches(const SDNodeKey &Key, const SDNode &N) {
   if (N.getOpcode() != Key.Opcode || N.getVTList().VTs != Key.VTs)
     return false;
-  if (!llvm::equal(N.ops(), Key.Ops))
+  if (!Key.visitOps([&](auto Ops) {
+        return llvm::equal(N.ops(), Ops, std::equal_to<SDValue>());
+      }))
     return false;
   // Build only what AddNodeIDCustom would have added, which is nothing for
   // most opcodes, rather than the whole profile.
