@@ -13,7 +13,7 @@
 //===--------------------------------------------------------------------===//
 
 // RUN: not mlir-opt %S/invalid-string_section-no_string.mlirbc 2>&1 | FileCheck %s --check-prefix=NO_STRING
-// NO_STRING: attempting to parse a byte at the end of the bytecode
+// NO_STRING: invalid string section count: 1
 
 // RUN: not mlir-opt %S/invalid-string_section-large_string.mlirbc 2>&1 | FileCheck %s --check-prefix=LARGE_STRING
 // LARGE_STRING: string size exceeds the available data size

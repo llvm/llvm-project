@@ -20,6 +20,7 @@
 #include "mlir/IR/OpImplementation.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Twine.h"
+#include <algorithm>
 
 namespace mlir {
 //===--------------------------------------------------------------------===//
@@ -87,7 +88,10 @@ public:
   template <typename T, typename CallbackFn>
   LogicalResult readListWithKnownSize(SmallVectorImpl<T> &result, uint64_t size,
                                       CallbackFn &&callback) {
-    result.reserve(size);
+    // Cap initial reservation to avoid OOM / SmallVector size_type overflow on
+    // malformed length prefixes; the loop will fail on EOF if `size` exceeds
+    // the remaining stream.
+    result.reserve(std::min<uint64_t>(size, 1024));
 
     for (uint64_t i = 0; i < size; ++i) {
       // Check if the callback uses FailureOr, or populates the result by
