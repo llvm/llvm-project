@@ -545,9 +545,8 @@ BEGIN_TWO_BYTE_PACK()
     uint16_t HasDebugValue : 1;
     uint16_t IsMemIntrinsic : 1;
     uint16_t IsDivergent : 1;
-    uint16_t IsInCombinerPruningList : 1;
   };
-  enum { NumSDNodeBits = 4 };
+  enum { NumSDNodeBits = 3 };
 
   class ConstantSDNodeBitfields {
     friend class ConstantSDNode;
@@ -689,11 +688,19 @@ private:
   /// Return a pointer to the specified value type.
   LLVM_ABI static const EVT *getValueTypeList(MVT VT);
 
-  union {
+  /// State of this node in DAGCombiner.
+  struct CombinerState {
+    /// Whether the node is in the pruning list of DAGCombiner.
+    unsigned InPruningList : 1;
     /// Index in worklist of DAGCombiner, or negative if the node is not in the
     /// worklist. -1 = not in worklist; -2 = not in worklist, but has already
     /// been combined at least once.
-    int CombinerWorklistIndex = -1;
+    int WorklistIndex : 31;
+  };
+  static_assert(sizeof(CombinerState) == sizeof(int), "field too wide");
+
+  union {
+    CombinerState Combiner = {0, -1};
     /// Visited state in ScheduleDAGSDNodes::BuildSchedUnits.
     bool SchedulerWorklistVisited;
   };
@@ -799,19 +806,21 @@ public:
   void setNodeId(int Id) { NodeId = Id; }
 
   /// Get worklist index for DAGCombiner
-  int getCombinerWorklistIndex() const { return CombinerWorklistIndex; }
+  int getCombinerWorklistIndex() const { return Combiner.WorklistIndex; }
 
   /// Set worklist index for DAGCombiner
-  void setCombinerWorklistIndex(int Index) { CombinerWorklistIndex = Index; }
+  void setCombinerWorklistIndex(int Index) {
+    Combiner.WorklistIndex = Index;
+    assert(Combiner.WorklistIndex == Index &&
+           "DAGCombiner worklist index overflow");
+  }
 
   /// Get whether this node is in the pruning list of DAGCombiner
-  bool isInCombinerPruningList() const {
-    return SDNodeBits.IsInCombinerPruningList;
-  }
+  bool isInCombinerPruningList() const { return Combiner.InPruningList; }
 
   /// Set whether this node is in the pruning list of DAGCombiner
   void setInCombinerPruningList(bool InList) {
-    SDNodeBits.IsInCombinerPruningList = InList;
+    Combiner.InPruningList = InList;
   }
 
   /// Get visited state for ScheduleDAGSDNodes::BuildSchedUnits.
@@ -1484,8 +1493,7 @@ public:
   /// function should only be used to compute a FoldingSetNodeID value.
   /// The HasDebugValue bit is masked out because CSE map needs to match
   /// nodes with debug info with nodes without debug info. Same is about
-  /// isDivergent bit. The IsInCombinerPruningList bit is masked out because it
-  /// changes while the node is in the CSE map.
+  /// isDivergent bit.
   unsigned getRawSubclassData() const {
     uint16_t Data;
     union {
@@ -1495,7 +1503,6 @@ public:
     memcpy(&RawSDNodeBits, &this->RawSDNodeBits, sizeof(this->RawSDNodeBits));
     SDNodeBits.HasDebugValue = 0;
     SDNodeBits.IsDivergent = false;
-    SDNodeBits.IsInCombinerPruningList = false;
     memcpy(&Data, &RawSDNodeBits, sizeof(RawSDNodeBits));
     return Data;
   }

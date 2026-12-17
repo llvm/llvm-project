@@ -134,11 +134,11 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// The worklist will not contain duplicates but may contain null entries
     /// due to nodes being deleted from the underlying DAG. For fast lookup and
     /// deduplication, the index of the node in this vector is stored in the
-    /// node in SDNode::CombinerWorklistIndex.
+    /// node, see SDNode::getCombinerWorklistIndex().
     SmallVector<SDNode *, 64> Worklist;
 
     /// This records all nodes attempted to be added to the worklist since we
-    /// considered a new worklist entry. As we keep do not add duplicate nodes
+    /// considered a new worklist entry. As we do not add duplicate nodes
     /// in the worklist, this is different from the tail of the worklist. For
     /// fast deduplication, whether a node is in this list is stored in the
     /// node, see SDNode::isInCombinerPruningList().
