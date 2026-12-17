@@ -139,7 +139,7 @@ define void @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %data) {
 ; EXPAND-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; EXPAND:       cond.store1:
 ; EXPAND-NEXT:    [[TMP7:%.*]] = extractelement <2 x i24> [[DATA]], i64 1
-; EXPAND-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; EXPAND-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 3
 ; EXPAND-NEXT:    store i24 [[TMP7]], ptr [[TMP8]], align 1
 ; EXPAND-NEXT:    br label [[ELSE2]]
 ; EXPAND:       else2:
@@ -161,7 +161,7 @@ define void @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %data) {
 ; NATIVE-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; NATIVE:       cond.store1:
 ; NATIVE-NEXT:    [[TMP7:%.*]] = extractelement <2 x i24> [[DATA]], i64 1
-; NATIVE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; NATIVE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 3
 ; NATIVE-NEXT:    store i24 [[TMP7]], ptr [[TMP8]], align 1
 ; NATIVE-NEXT:    br label [[ELSE2]]
 ; NATIVE:       else2:
@@ -174,13 +174,13 @@ define void @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %data) {
 define void @scalarize_v2i24_const_mask(ptr %p, <2 x i24> %data) {
 ; EXPAND-LABEL: @scalarize_v2i24_const_mask(
 ; EXPAND-NEXT:    [[TMP1:%.*]] = extractelement <2 x i24> [[DATA:%.*]], i64 1
-; EXPAND-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 4
+; EXPAND-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 3
 ; EXPAND-NEXT:    store i24 [[TMP1]], ptr [[TMP2]], align 1
 ; EXPAND-NEXT:    ret void
 ;
 ; NATIVE-LABEL: @scalarize_v2i24_const_mask(
 ; NATIVE-NEXT:    [[TMP1:%.*]] = extractelement <2 x i24> [[DATA:%.*]], i64 1
-; NATIVE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 4
+; NATIVE-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P:%.*]], i64 3
 ; NATIVE-NEXT:    store i24 [[TMP1]], ptr [[TMP2]], align 1
 ; NATIVE-NEXT:    ret void
 ;
@@ -205,7 +205,7 @@ define void @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %data) {
 ; EXPAND-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; EXPAND:       cond.store1:
 ; EXPAND-NEXT:    [[TMP7:%.*]] = extractelement <2 x i48> [[DATA]], i64 1
-; EXPAND-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; EXPAND-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; EXPAND-NEXT:    store i48 [[TMP7]], ptr [[TMP8]], align 2
 ; EXPAND-NEXT:    br label [[ELSE2]]
 ; EXPAND:       else2:
@@ -227,7 +227,7 @@ define void @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %data) {
 ; NATIVE-NEXT:    br i1 [[TMP6]], label [[COND_STORE1:%.*]], label [[ELSE2:%.*]]
 ; NATIVE:       cond.store1:
 ; NATIVE-NEXT:    [[TMP7:%.*]] = extractelement <2 x i48> [[DATA]], i64 1
-; NATIVE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; NATIVE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; NATIVE-NEXT:    store i48 [[TMP7]], ptr [[TMP8]], align 2
 ; NATIVE-NEXT:    br label [[ELSE2]]
 ; NATIVE:       else2:
