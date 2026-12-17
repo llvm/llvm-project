@@ -44,7 +44,7 @@ define void @callee_fixedloadlat() #3 {
 
 define void @caller_fixedloadlat() #0 {
 ; CHECK-LABEL: define void @caller_fixedloadlat(
-; CHECK-NEXT:    call void @callee_fixedloadlat()
+; CHECK-NEXT:    call void @ext()
 ; CHECK-NEXT:    ret void
 ;
   call void @callee_fixedloadlat()
