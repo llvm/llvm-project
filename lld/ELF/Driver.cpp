@@ -722,7 +722,7 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
     if (errCount(ctx))
       return;
 
-    invokeELFT(link, args);
+    link(args);
   }
 
   // LTO cleanup may create time trace events. Wait for it to complete before
@@ -1012,7 +1012,7 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
     maybeWarnUnorderableSymbol(ctx, sym);
 
     if (Defined *dr = dyn_cast_or_null<Defined>(sym))
-      return dyn_cast_or_null<InputSectionBase>(dr->section);
+      return dr->section;
     return nullptr;
   };
 
@@ -1038,14 +1038,13 @@ template <class ELFT>
 static bool
 processCallGraphRelocations(Ctx &ctx, SmallVector<uint32_t, 32> &symbolIndices,
                             ArrayRef<typename ELFT::CGProfile> &cgProfile,
-                            ObjFile<ELFT> *inputObj) {
+                            ObjFile *inputObj) {
   if (inputObj->cgProfileSectionIndex == SHN_UNDEF)
     return false;
 
-  ArrayRef<Elf_Shdr_Impl<ELFT>> objSections =
-      inputObj->template getELFShdrs<ELFT>();
+  ArrayRef<Elf_Shdr_Impl<ELFT>> objSections = inputObj->getRawShdrs<ELFT>();
   symbolIndices.clear();
-  const ELFFile<ELFT> &obj = inputObj->getObj();
+  const ELFFile<ELFT> obj = inputObj->getObj<ELFT>();
   cgProfile =
       check(obj.template getSectionContentsAsArray<typename ELFT::CGProfile>(
           objSections[inputObj->cgProfileSectionIndex]));
@@ -1088,8 +1087,8 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
   SmallVector<uint32_t, 32> symbolIndices;
   ArrayRef<typename ELFT::CGProfile> cgProfile;
   for (auto file : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file);
-    if (!processCallGraphRelocations(ctx, symbolIndices, cgProfile, obj))
+    auto *obj = cast<ObjFile>(file);
+    if (!processCallGraphRelocations<ELFT>(ctx, symbolIndices, cgProfile, obj))
       continue;
 
     if (symbolIndices.size() != cgProfile.size() * 2)
@@ -1104,15 +1103,14 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
       if (!fromSym || !toSym)
         continue;
 
-      auto *from = dyn_cast_or_null<InputSectionBase>(fromSym->section);
-      auto *to = dyn_cast_or_null<InputSectionBase>(toSym->section);
+      auto *from = fromSym->section;
+      auto *to = toSym->section;
       if (from && to)
         ctx.arg.callGraphProfile[{from, to}] += cgpe.cgp_weight;
     }
   }
 }
 
-template <class ELFT>
 static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
                                                opt::InputArgList &args) {
   DenseSet<StringRef> typeInfoSymbols;
@@ -1126,8 +1124,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
 
   // Examine all native symbol tables.
   for (ELFFileBase *f : ctx.objectFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getGlobalELFSyms<ELFT>()) {
+    for (const auto &s : f->getGlobalELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -1136,8 +1133,7 @@ static void ltoValidateAllVtablesHaveTypeInfos(Ctx &ctx,
   }
 
   for (SharedFile *f : ctx.sharedFiles) {
-    using Elf_Sym = typename ELFT::Sym;
-    for (const Elf_Sym &s : f->template getELFSyms<ELFT>()) {
+    for (const auto &s : f->getELFSyms()) {
       if (s.st_shndx != SHN_UNDEF) {
         StringRef name = check(s.getName(f->getStringTable()));
         processVtableAndTypeInfoSymbols(name);
@@ -2517,7 +2513,10 @@ static void handleUndefinedGlob(Ctx &ctx, StringRef arg) {
   ArrayRef<Symbol *> syms = ctx.symtab->getSymbols();
   SmallVector<uint8_t, 0> matched(syms.size());
   parallelFor(0, syms.size(), [&](size_t i) {
-    matched[i] = !syms[i]->isPlaceholder() && pat->match(syms[i]->getName());
+    Symbol *sym = syms[i];
+    matched[i] = !sym->isPlaceholder() &&
+                 (!sym->isUsedInRegularObj || sym->isLazy()) &&
+                 pat->match(sym->getName());
   });
   // handleUndefined may append to the symbol table, invalidating syms.
   for (size_t i : llvm::seq(matched.size()))
@@ -2701,7 +2700,7 @@ static void markAddrsig(bool icfSafe, Symbol *s) {
   // We don't need to keep text sections unique under --icf=all even if they
   // are address-significant.
   if (auto *d = dyn_cast_or_null<Defined>(s))
-    if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section))
+    if (auto *sec = d->section)
       if (icfSafe || !(sec->flags & SHF_EXECINSTR))
         sec->keepUnique = true;
 }
@@ -2709,7 +2708,6 @@ static void markAddrsig(bool icfSafe, Symbol *s) {
 // Record sections that define symbols mentioned in --keep-unique <symbol>
 // and symbols referred to by address-significance tables. These sections are
 // ineligible for ICF.
-template <class ELFT>
 static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
   for (auto *arg : args.filtered(OPT_keep_unique)) {
     StringRef name = arg->getValue();
@@ -2718,8 +2716,7 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
       Warn(ctx) << "could not find symbol " << name << " to keep unique";
       continue;
     }
-    if (auto *sec = dyn_cast<InputSectionBase>(d->section))
-      sec->keepUnique = true;
+    d->section->keepUnique = true;
   }
 
   // --icf=all --ignore-data-address-equality means that we can ignore
@@ -2737,11 +2734,11 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
   // Visit the address-significance table in each object file and mark each
   // referenced symbol as address-significant.
   for (InputFile *f : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(f);
+    auto *obj = cast<ObjFile>(f);
     ArrayRef<Symbol *> syms = obj->getSymbols();
     if (obj->addrsigSec) {
       ArrayRef<uint8_t> contents =
-          check(obj->getObj().getSectionContents(*obj->addrsigSec));
+          check(obj->getSectionContents(*obj->addrsigSec));
       const uint8_t *cur = contents.begin();
       while (cur != contents.end()) {
         unsigned size;
@@ -2798,7 +2795,6 @@ void elf::markBuffersAsDontNeed(Ctx &ctx, bool skipLinkedOutput) {
 // using LLVM functions and replaces bitcode symbols with the results.
 // Because all bitcode files that the program consists of are passed to
 // the compiler at once, it can do a whole-program optimization.
-template <class ELFT>
 void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
   llvm::TimeTraceScope timeScope("LTO");
 
@@ -2840,14 +2836,14 @@ void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
 
   ltoObjectFiles = lto->compile();
   for (auto &file : ltoObjectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file.get());
+    auto *obj = cast<ObjFile>(file.get());
     obj->parse(/*ignoreComdats=*/true);
 
     // This is only needed for AArch64 PAuth to set correct key in AUTH GOT
     // entry based on symbol type (STT_FUNC or not).
     // TODO: check if PAuth is actually used.
     if (ctx.arg.emachine == EM_AARCH64) {
-      for (typename ELFT::Sym elfSym : obj->template getGlobalELFSyms<ELFT>()) {
+      for (const auto &elfSym : obj->getGlobalELFSyms()) {
         StringRef elfSymName = check(elfSym.getName(obj->getStringTable()));
         if (Symbol *sym = ctx.symtab->find(elfSymName))
           if (sym->type == STT_NOTYPE)
@@ -3225,7 +3221,6 @@ static void readSecurityNotes(Ctx &ctx) {
 // extract these embedded ELF files to make a consolidated unoptimized
 // relocatable ELF file to embed in an ELF Dynamic Debugging section in the
 // output. See llvm/docs/DynamicDebugging.md for more details.
-template <class ELFT>
 static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
   Ctx dctx;
   LinkerScript script(dctx);
@@ -3236,7 +3231,7 @@ static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
   dctx.dynDbgRelocatable = !ctx.arg.relocatable;
 
   for (auto *file : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file);
+    auto *obj = cast<ObjFile>(file);
     if (obj->dynDbgSec) {
       MemoryBufferRef mb(toStringRef(obj->dynDbgSec->contentMaybeDecompress()),
                          obj->mb.getBufferIdentifier());
@@ -3266,7 +3261,7 @@ static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
 
 // Do actual linking. Note that when this function is called,
 // all linker scripts have already been parsed.
-template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
+void LinkerDriver::link(opt::InputArgList &args) {
   llvm::TimeTraceScope timeScope("Link", StringRef("LinkerDriver::Link"));
 
   // Handle --trace-symbol.
@@ -3360,10 +3355,10 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   {
     llvm::TimeTraceScope timeScope("Initialize sections");
     parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
-      cast<ObjFile<ELFT>>(file)->initSectionsAndLocalSyms();
+      cast<ObjFile>(file)->initSectionsAndLocalSyms();
     });
     parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
-      cast<ObjFile<ELFT>>(file)->postParse();
+      cast<ObjFile>(file)->postParse();
     });
   }
   parallelForEach(ctx.bitcodeFiles,
@@ -3430,7 +3425,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   // Handle --lto-validate-all-vtables-have-type-infos.
   if (ctx.arg.ltoValidateAllVtablesHaveTypeInfos)
-    ltoValidateAllVtablesHaveTypeInfos<ELFT>(ctx, args);
+    ltoValidateAllVtablesHaveTypeInfos(ctx, args);
 
   // Do link-time optimization if given files are LLVM bitcode files.
   // This compiles bitcode files into real object files.
@@ -3439,7 +3434,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // except a few linker-synthesized ones will be added to the symbol table.
   const size_t numObjsBeforeLTO = ctx.objectFiles.size();
   const size_t numInputFilesBeforeLTO = ctx.driver.files.size();
-  compileBitcodeFiles<ELFT>(skipLinkedOutput);
+  compileBitcodeFiles(skipLinkedOutput);
 
   // Symbol resolution finished. Report backward reference problems,
   // --print-archive-stats=, and --why-extract=.
@@ -3457,10 +3452,10 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // more file will be added.
   auto newObjectFiles = ArrayRef(ctx.objectFiles).slice(numObjsBeforeLTO);
   parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
-    cast<ObjFile<ELFT>>(file)->initSectionsAndLocalSyms();
+    cast<ObjFile>(file)->initSectionsAndLocalSyms();
   });
   parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
-    cast<ObjFile<ELFT>>(file)->postParse();
+    cast<ObjFile>(file)->postParse();
   });
   for (const DuplicateSymbol &d : ctx.duplicates)
     reportDuplicate(ctx, *d.sym, d.file, d.section, d.value);
@@ -3565,7 +3560,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     ctx.inputSections.push_back(createCommentSection(ctx));
 
   // Split SHF_MERGE and .eh_frame sections into pieces in preparation for garbage collection.
-  splitSections<ELFT>(ctx);
+  splitSections(ctx);
 
   // Garbage collection and removal of shared symbols from unused shared objects.
   markLive(ctx);
@@ -3577,14 +3572,14 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   if (ctx.hasDynDbg) {
     llvm::TimeTraceScope timeScope("Link dynamic debugging");
-    linkDynamicDebug<ELFT>(ctx, wrapped);
+    linkDynamicDebug(ctx, wrapped);
     if (errCount(ctx))
       return;
   }
 
   // Create synthesized sections such as .got and .plt. This is called before
   // processSectionCommands() so that they can be placed by SECTIONS commands.
-  createSyntheticSections<ELFT>(ctx);
+  createSyntheticSections(ctx);
 
   // Some input sections that are used for exception handling need to be moved
   // into synthetic sections. Do that now so that they aren't assigned to
@@ -3628,8 +3623,8 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // Two input sections with different output sections should not be folded.
   // ICF runs after processSectionCommands() so that we know the output sections.
   if (ctx.arg.icf != ICFLevel::None) {
-    findKeepUniqueSections<ELFT>(ctx, args);
-    doIcf<ELFT>(ctx);
+    findKeepUniqueSections(ctx, args);
+    doIcf(ctx);
   }
 
   // Read the callgraph now that we know what was gced or icfed
@@ -3639,11 +3634,11 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
               readFile(ctx, arg->getValue()))
         readCallGraph(ctx, *buffer);
     } else
-      readCallGraphsFromObjectFiles<ELFT>(ctx);
+      invokeELFT(readCallGraphsFromObjectFiles, ctx);
   }
 
   // Write the result to the file.
-  writeResult<ELFT>(ctx);
+  writeResult(ctx);
 
   // Linux unmaps serially at exit, so drop input file mappings in parallel.
   if (ctx.e.exitEarly && ctx.arg.threadCount > 1) {
