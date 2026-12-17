@@ -18,13 +18,10 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
-#include <cstdint>
+#include "llvm/Object/OffloadBinary.h"
 #include <string>
 
 namespace llvm {
-namespace object {
-enum OffloadKind : uint16_t;
-} // namespace object
 namespace opt {
 
 class Arg;

@@ -147,17 +147,15 @@ __attribute__((visibility("protected"), used)) int x;
 // RUN: llvm-offload-binary -o %t.sycl-badembed.out \
 // RUN:   --image=file=%t.spirv.bc,kind=sycl,triple=spirv64-unknown-unknown,arch=igca_30r,code=xe-mtl-u,embed-virtual-arch=2
 // RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.sycl-badembed.o -fembed-offload-object=%t.sycl-badembed.out
-// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t.sycl-badembed.o -o a.out 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=SYCL-BAD-EMBED \
-// RUN:     --implicit-check-not=--no-embed-virtual-arch
+// RUN:   | FileCheck %s --check-prefix=SYCL-BAD-EMBED
 // RUN: llvm-offload-binary -o %t.sycl-emptyembed.out \
 // RUN:   --image=file=%t.spirv.bc,kind=sycl,triple=spirv64-unknown-unknown,arch=igca_30r,code=xe-mtl-u,embed-virtual-arch=
 // RUN: %clang -cc1 %s -triple x86_64-unknown-linux-gnu -emit-obj -o %t.sycl-emptyembed.o -fembed-offload-object=%t.sycl-emptyembed.out
-// RUN: clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
+// RUN: not clang-linker-wrapper --host-triple=x86_64-unknown-linux-gnu --dry-run \
 // RUN:   --linker-path=/usr/bin/ld %t.sycl-emptyembed.o -o a.out 2>&1 \
-// RUN:   | FileCheck %s --check-prefix=SYCL-EMPTY-EMBED \
-// RUN:     --implicit-check-not=--no-embed-virtual-arch
+// RUN:   | FileCheck %s --check-prefix=SYCL-EMPTY-EMBED
 // RUN: llvm-offload-binary -o %t.openmp-code.out \
 // RUN:   --image=file=%t.elf.o,kind=openmp,triple=nvptx64-nvidia-cuda,arch=sm_70,code=a \
 // RUN:   --image=file=%t.elf.o,kind=openmp,triple=nvptx64-nvidia-cuda,arch=sm_70,code=b
@@ -219,11 +217,9 @@ __attribute__((visibility("protected"), used)) int x;
 // SYCL-SOME-NO-EMBED-NOT:  --no-embed-virtual-arch
 // SYCL-SOME-NO-EMBED-SAME: --sycl-link -Xlinker --code=xe-mtl-u{{$}}
 // An "embed-virtual-arch" value other than 0 or 1, including an empty one, is
-// reported and keeps the virtual architecture code.
-// SYCL-BAD-EMBED: warning: invalid 'embed-virtual-arch' value '2' in a device image for 'igca_30r' with code 'xe-mtl-u'; keeping the virtual architecture code
-// SYCL-BAD-EMBED: clang{{.*}} -march=igca_30r {{.*}} --sycl-link -Xlinker --code=xe-mtl-u{{$}}
-// SYCL-EMPTY-EMBED: warning: invalid 'embed-virtual-arch' value '' in a device image for 'igca_30r' with code 'xe-mtl-u'; keeping the virtual architecture code
-// SYCL-EMPTY-EMBED: clang{{.*}} -march=igca_30r {{.*}} --sycl-link -Xlinker --code=xe-mtl-u{{$}}
+// an error.
+// SYCL-BAD-EMBED: error: invalid 'embed-virtual-arch' value '2' in a device image for 'igca_30r' with code 'xe-mtl-u'
+// SYCL-EMPTY-EMBED: error: invalid 'embed-virtual-arch' value '' in a device image for 'igca_30r' with code 'xe-mtl-u'
 
 // The replayed extraction of an image without "code" does not also match one
 // with "code" for the same "arch".

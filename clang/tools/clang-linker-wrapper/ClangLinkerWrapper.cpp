@@ -1099,6 +1099,29 @@ bundleLinkedOutput(ArrayRef<OffloadingImage> Images, const ArgList &Args,
   }
 }
 
+/// Returns an error if a device image in \p Input has an "embed-virtual-arch"
+/// entry other than "0" or "1", e.g. "embed-virtual-arch=2" or
+/// "embed-virtual-arch=".
+static Error checkEmbedVirtualArch(ArrayRef<OffloadFile> Input) {
+  for (const OffloadFile &File : Input) {
+    const OffloadBinary &Image = *File.getBinary();
+    // getString() can't tell a missing entry from an empty value.
+    auto Entry = llvm::find_if(Image.strings(), [](const auto &KeyAndValue) {
+      return KeyAndValue.first == "embed-virtual-arch";
+    });
+    if (Entry == Image.strings().end() || Entry->second == "0" ||
+        Entry->second == "1")
+      continue;
+    std::string Msg = ("invalid 'embed-virtual-arch' value '" + Entry->second +
+                       "' in a device image for '" + Image.getArch() + "'")
+                          .str();
+    if (StringRef Code = Image.getString("code"); !Code.empty())
+      Msg += (" with code '" + Code + "'").str();
+    return createStringError(Msg);
+  }
+  return Error::success();
+}
+
 /// Returns a new ArgList containing arguments used for the device linking
 /// phase.
 DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
@@ -1132,24 +1155,12 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     if (Image.getArch() == "generic")
       continue;
     ++NumNonGenericImages;
-    // getString() can't tell a missing entry from an empty value.
-    auto EmbedEntry =
-        llvm::find_if(Image.strings(), [](const auto &KeyAndValue) {
-          return KeyAndValue.first == "embed-virtual-arch";
-        });
-    bool HasEmbed = EmbedEntry != Image.strings().end();
-    if (HasEmbed && EmbedEntry->second != "0" && EmbedEntry->second != "1") {
-      std::scoped_lock<std::mutex> Lock(WarningMutex);
-      raw_ostream &Warning = WithColor::warning(errs(), LinkerExecutable);
-      Warning << "invalid 'embed-virtual-arch' value '" << EmbedEntry->second
-              << "' in a device image for '" << Image.getArch() << "'";
-      if (StringRef Code = Image.getString("code"); !Code.empty())
-        Warning << " with code '" << Code << "'";
-      Warning << "; keeping the virtual architecture code\n";
-    }
+    // checkEmbedVirtualArch() already rejected an empty value, so an empty
+    // string here means the image has no entry.
+    StringRef Embed = Image.getString("embed-virtual-arch");
     bool KeepsVirtualArch =
-        HasEmbed ? EmbedEntry->second != "0"
-                 : embedsVirtualArchByDefault(Image.getOffloadKind());
+        Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
+                      : Embed != "0";
     if (!KeepsVirtualArch)
       ++NumNonGenericAskingToDrop;
   }
@@ -1252,6 +1263,11 @@ linkAndWrapDeviceFiles(ArrayRef<SmallVector<OffloadFile>> LinkerInputFiles,
                        const InputArgList &Args, char **Argv, int Argc,
                        bool NeedsWrapping) {
   llvm::TimeTraceScope TimeScope("Handle all device input");
+
+  // Check every device image before starting any device link.
+  for (ArrayRef<OffloadFile> Input : LinkerInputFiles)
+    if (Error Err = checkEmbedVirtualArch(Input))
+      return std::move(Err);
 
   std::mutex ImageMtx;
   MapVector<OffloadKind, SmallVector<OffloadingImage, 0>> Images;
