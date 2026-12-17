@@ -75,7 +75,7 @@ public:
 
 namespace llvm {
 /// Prints the address in hex. Addresses outside the default address space or
-/// specific to a thread are printed as <as:0x1, tid:0x2, 0x1234>. The address
+/// specific to a thread are printed as <as:1, tid:0x2, 0x1234>. The address
 /// space is omitted if it is the default and the thread ID if there is none.
 template <> struct format_provider<lldb_private::ProcessAddress> {
   static void format(const lldb_private::ProcessAddress &addr, raw_ostream &OS,
@@ -87,7 +87,7 @@ template <> struct format_provider<lldb_private::ProcessAddress> {
     }
     OS << '<';
     if (!addr.IsInDefaultAddressSpace())
-      OS << formatv("as:{0:x}, ", addr.GetAddressSpace());
+      OS << formatv("as:{0}, ", addr.GetAddressSpace());
     if (tid)
       OS << formatv("tid:{0:x}, ", *tid);
     OS << formatv("{0:x}>", addr.GetValue());

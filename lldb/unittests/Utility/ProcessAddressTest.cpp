@@ -14,9 +14,9 @@ using namespace lldb_private;
 
 TEST(ProcessAddressTest, Formatv) {
   EXPECT_EQ("0x1000", llvm::formatv("{0}", ProcessAddress(0x1000)).str());
-  EXPECT_EQ("<as:0x2, 0x1000>",
+  EXPECT_EQ("<as:2, 0x1000>",
             llvm::formatv("{0}", ProcessAddress(0x1000, 2)).str());
-  EXPECT_EQ("<as:0x2, tid:0x1234, 0x1000>",
+  EXPECT_EQ("<as:2, tid:0x1234, 0x1000>",
             llvm::formatv("{0}", ProcessAddress(0x1000, 2, 0x1234)).str());
   EXPECT_EQ(
       "<tid:0x1234, 0x1000>",
