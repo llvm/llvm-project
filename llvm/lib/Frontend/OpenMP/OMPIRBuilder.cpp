@@ -10509,7 +10509,7 @@ static Error emitTargetCall(
                RuntimeAttrs.TargetThreadLimit.size() &&
            "MaxThreads cannot have more values than TargetThreadLimit.");
 
-    SmallVector<Value *> MaxThreads = RuntimeAttrs.MaxThreads;
+    SmallVector<Value *, 3> MaxThreads = RuntimeAttrs.MaxThreads;
     // A null first entry means that 'num_threads' was not specified.
     if (MaxThreads.empty() || !MaxThreads.front())
       MaxThreads.assign(RuntimeAttrs.TeamsThreadLimit.size(), nullptr);

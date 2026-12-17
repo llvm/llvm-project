@@ -2989,7 +2989,7 @@ public:
     /// was not specified. The number of entries must not exceed the size of
     /// either TeamsThreadLimit or TargetThreadLimit, since each dimension is
     /// combined with the corresponding 'thread_limit' entries.
-    SmallVector<Value *> MaxThreads = {nullptr};
+    SmallVector<Value *, 3> MaxThreads = {nullptr};
 
     /// Total number of iterations of the SPMD or Generic-SPMD kernel or null if
     /// it is a generic kernel.
