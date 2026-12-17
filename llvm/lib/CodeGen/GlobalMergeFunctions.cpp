@@ -150,24 +150,23 @@ static bool ignoreOp(const Instruction *I, unsigned OpIdx) {
   return true;
 }
 
-static FunctionHashInfo hashFunction(const Function &F,
-                                     StructuralTypeHashCache &TypeCache) {
+FunctionHashInfo GlobalMergeFunc::hashFunction(const Function &F) {
   // Globals with local linkage are qualified with their module's source file
   // name so that same-named locals in different modules are not mistaken for
   // identical operands when the merged map is finalized across modules.
   return StructuralHashWithDifferences(F, ignoreOp,
                                        /*SourceQualifyLocalGlobals=*/true,
-                                       &TypeCache);
+                                       &HashCache);
 }
 
-void GlobalMergeFunc::analyze(Module &M, StructuralTypeHashCache &TypeCache) {
+void GlobalMergeFunc::analyze(Module &M) {
   ++NumAnalyzedModues;
   for (Function &Func : M) {
     ++NumAnalyzedFunctions;
     if (isEligibleFunction(&Func)) {
       ++NumEligibleFunctions;
 
-      auto FI = hashFunction(Func, TypeCache);
+      auto FI = hashFunction(Func);
 
       // Convert the operand map to a vector for a serialization-friendly
       // format.
@@ -415,8 +414,7 @@ computeParamInfo(const StableFunctionMap::StableFunctionEntries &SFS) {
   return ParamLocsVec;
 }
 
-bool GlobalMergeFunc::merge(Module &M, const StableFunctionMap *FunctionMap,
-                            StructuralTypeHashCache &TypeCache) {
+bool GlobalMergeFunc::merge(Module &M, const StableFunctionMap *FunctionMap) {
   bool Changed = false;
 
   // Collect stable functions related to the current module.
@@ -425,7 +423,7 @@ bool GlobalMergeFunc::merge(Module &M, const StableFunctionMap *FunctionMap,
   for (auto &F : M) {
     if (!isEligibleFunction(&F))
       continue;
-    auto FI = hashFunction(F, TypeCache);
+    auto FI = hashFunction(F);
     if (FunctionMap->contains(FI.FunctionHash))
       HashToFuncs[FI.FunctionHash].emplace_back(&F, std::move(FI));
   }
@@ -530,6 +528,8 @@ bool GlobalMergeFunc::merge(Module &M, const StableFunctionMap *FunctionMap,
 }
 
 void GlobalMergeFunc::initializeMergerMode(const Module &M) {
+  HashCache = {};
+
   // Initialize the local function map regardless of the merger mode.
   LocalFunctionMap = std::make_unique<StableFunctionMap>();
 
@@ -578,13 +578,12 @@ bool GlobalMergeFunc::run(Module &M) {
   const cl::LibraryOptionsContext &LibraryOptions =
       M.getContext().getLibraryOptions();
 
-  StructuralTypeHashCache TypeCache;
   const StableFunctionMap *FuncMap;
   if (MergerMode == HashFunctionMode::UsingHashFunction) {
     // Use the prior CG data to optimistically create global merge candidates.
     FuncMap = cgdata::getStableFunctionMap(LibraryOptions);
   } else {
-    analyze(M, TypeCache);
+    analyze(M);
     // Emit the local function map to the custom section, __llvm_merge before
     // finalizing it.
     if (MergerMode == HashFunctionMode::BuildingHashFuncion)
@@ -593,7 +592,7 @@ bool GlobalMergeFunc::run(Module &M) {
     FuncMap = LocalFunctionMap.get();
   }
 
-  return merge(M, FuncMap, TypeCache);
+  return merge(M, FuncMap);
 }
 
 namespace {

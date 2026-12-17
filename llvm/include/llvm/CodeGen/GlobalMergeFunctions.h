@@ -52,8 +52,11 @@ class GlobalMergeFunc {
   HashFunctionMode MergerMode = HashFunctionMode::Local;
 
   std::unique_ptr<StableFunctionMap> LocalFunctionMap;
+  StructuralHashCache HashCache;
 
   const ModuleSummaryIndex *Index;
+
+  FunctionHashInfo hashFunction(const Function &F);
 
 public:
   /// The suffix used to identify the merged function that parameterizes
@@ -68,14 +71,13 @@ public:
   LLVM_ABI bool run(Module &M);
 
   /// Analyze module to create stable function into LocalFunctionMap.
-  LLVM_ABI void analyze(Module &M, StructuralTypeHashCache &TypeCache);
+  LLVM_ABI void analyze(Module &M);
 
   /// Emit LocalFunctionMap into __llvm_merge section.
   LLVM_ABI void emitFunctionMap(Module &M);
 
   /// Merge functions in the module using the given function map.
-  LLVM_ABI bool merge(Module &M, const StableFunctionMap *FunctionMap,
-                      StructuralTypeHashCache &TypeCache);
+  LLVM_ABI bool merge(Module &M, const StableFunctionMap *FunctionMap);
 };
 
 /// Global function merging pass for new pass manager.
