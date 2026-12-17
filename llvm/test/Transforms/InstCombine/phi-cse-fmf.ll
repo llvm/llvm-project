@@ -58,8 +58,8 @@ merge:
   ret float %p1
 }
 
-; PHIs can carry metadata such as !annotation. The surviving PHI must not keep metadata
-; that the replaced PHI did not have.
+; PHIs can carry metadata such as !annotation. The surviving PHI must not
+; keep metadata that the replaced PHI did not have.
 define float @phi_cse_drops_annotation(float %x, i1 %c) {
 ; CHECK-LABEL: define float @phi_cse_drops_annotation(
 ; CHECK-SAME: float [[X:%.*]], i1 [[C:%.*]]) {
