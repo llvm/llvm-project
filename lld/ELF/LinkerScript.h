@@ -30,7 +30,6 @@ namespace lld::elf {
 class Defined;
 class InputFile;
 class InputSection;
-class InputSectionBase;
 class OutputSection;
 class ThunkSection;
 struct OutputDesc;

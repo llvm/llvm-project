@@ -342,10 +342,10 @@ void X86_64::relaxCFIJumpTables() const {
         if (!sym || sym->isPreemptible || sym->isGnuIFunc() ||
             sym->value + r.addend != -4ull) // Usual addend for branch targets.
           return nullptr;
-        auto *target = dyn_cast_or_null<InputSection>(sym->section);
-        if (!target || sectionReplacements.count(target))
+        if (!sym->section || !sym->section->isDirectToOS())
           return nullptr;
-        return target;
+        auto *target = cast<InputSection>(sym->section);
+        return sectionReplacements.count(target) ? nullptr : target;
       };
 
       // Figure out the movable section for the last entry. We do this first

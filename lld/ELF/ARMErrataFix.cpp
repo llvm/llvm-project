@@ -340,9 +340,9 @@ void ARMErr657417Patcher::init() {
       if (!isArmMapSymbol(def) && !isThumbMapSymbol(def) &&
           !isDataMapSymbol(def))
         continue;
-      if (auto *sec = dyn_cast_or_null<InputSection>(def->section))
+      if (auto *sec = def->section; sec && sec->isDirectToOS())
         if (sec->flags & SHF_EXECINSTR)
-          sectionMap[sec].push_back(def);
+          sectionMap[cast<InputSection>(sec)].push_back(def);
     }
   }
   // For each InputSection make sure the mapping symbols are in sorted in

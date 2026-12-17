@@ -29,7 +29,7 @@ class Symbol;
 
 class Defined;
 class SyntheticSection;
-template <class ELFT> class ObjFile;
+class ObjFile;
 class OutputSection;
 
 // Returned by InputSectionBase::relsOrRelas. At least two members are empty.
@@ -40,17 +40,6 @@ template <class ELFT> struct RelsOrRelas {
   bool areRelocsRel() const { return rels.size(); }
   bool areRelocsCrel() const { return crels.size(); }
 };
-
-#define invokeOnRelocs(sec, f, ...)                                            \
-  {                                                                            \
-    const RelsOrRelas<ELFT> rs = (sec).template relsOrRelas<ELFT>();           \
-    if (rs.areRelocsCrel())                                                    \
-      f(__VA_ARGS__, rs.crels);                                                \
-    else if (rs.areRelocsRel())                                                \
-      f(__VA_ARGS__, rs.rels);                                                 \
-    else                                                                       \
-      f(__VA_ARGS__, rs.relas);                                                \
-  }
 
 struct SymbolAnchor {
   uint64_t offset;
@@ -72,7 +61,7 @@ struct RelaxAux {
 
 // This corresponds to a section of an input file, or a linker-synthesized
 // section that is placed like one.
-class InputSectionBase {
+class InputSection {
 public:
   enum Kind : uint8_t {
     Regular,
@@ -93,17 +82,21 @@ public:
     uint64_t offset;
   };
 
-  template <class ELFT>
-  InputSectionBase(ObjFile<ELFT> &file,
-                   const llvm::object::ELF64LE::Shdr &header, StringRef name,
-                   Kind sectionKind);
+  InputSection(ObjFile &file, const llvm::object::ELF64LE::Shdr &header,
+               StringRef name, Kind sectionKind = Regular);
 
-  InputSectionBase(InputFile *file, StringRef name, uint32_t type,
-                   uint64_t flags, uint32_t link, uint32_t info,
-                   uint32_t addralign, uint32_t entsize, ArrayRef<uint8_t> data,
-                   Kind sectionKind);
+  InputSection(InputFile *file, StringRef name, uint32_t type, uint64_t flags,
+               uint32_t addralign, uint32_t entsize, ArrayRef<uint8_t> data,
+               Kind sectionKind = Regular);
 
   Kind kind() const { return sectionKind; }
+
+  // Whether the section is added to an output section directly, unlike Merge
+  // and EHFrame sections, which a synthetic section combines, and Anchor.
+  bool isDirectToOS() const {
+    return sectionKind == Regular || sectionKind == Synthetic ||
+           sectionKind == Spill;
+  }
 
   // The file which contains this section. Its dynamic type is usually ObjFile,
   // but may be an InputFile of InternalKind (for a synthetic section).
@@ -114,8 +107,8 @@ public:
   // These corresponds to the fields in Elf_Shdr.
   uint64_t flags;
   uint32_t type;
-  uint32_t link;
-  uint32_t info;
+  uint32_t link = 0;
+  uint32_t info = 0;
   uint32_t entsize;
   // log2 of sh_addralign.
   uint8_t p2align;
@@ -150,10 +143,8 @@ public:
   // Section index of the relocation section if exists.
   uint32_t relSecIdx = 0;
 
-  // Getter when the dynamic type is ObjFile<ELFT>.
-  template <class ELFT> ObjFile<ELFT> *getFile() const {
-    return cast<ObjFile<ELFT>>(file);
-  }
+  // Getter when the dynamic type is ObjFile.
+  ObjFile *getFile() const;
 
   Ctx &getCtx() const;
   OutputSection *getOutputSection() const;
@@ -214,8 +205,7 @@ public:
   // Return the relocations of this section in the ELF64LE RELA layout: in
   // place for an ELF64LE SHT_RELA section, otherwise decoded into `storage`.
   // r_addend is 0 for SHT_REL relocations.
-  ArrayRef<llvm::object::ELF64LE::Rela>
-  relas(llvm::SmallVectorImpl<llvm::object::ELF64LE::Rela> &storage) const;
+  ArrayRef<Rela> relas(llvm::SmallVectorImpl<Rela> &storage) const;
 
   // InputSections that are dependent on us (reverse dependency for GC)
   llvm::TinyPtrVector<InputSection *> dependentSections;
@@ -224,6 +214,9 @@ public:
   size_t getSize() const;
 
   InputSection *getLinkOrderDep() const;
+
+  // If this is a static relocation section, the section it applies to.
+  InputSectionBase *getRelocatedSection() const;
 
   // Get a symbol that encloses this offset from within the section. If type is
   // not zero, return a symbol with the specified type.
@@ -280,9 +273,44 @@ public:
     return llvm::ArrayRef<T>((const T *)content().data(), s / sizeof(T));
   }
 
-protected:
+  // Write this section to a mmap'ed file, assuming Buf is pointing to
+  // beginning of the output section.
+  template <class ELFT> void writeTo(Ctx &, uint8_t *buf);
+
+  OutputSection *getParent() const { return parent; }
+
+  // This variable has two usages. Initially, it represents an index in the
+  // OutputSection's InputSection list, and is used when ordering SHF_LINK_ORDER
+  // sections. After assignAddresses is called, it represents the offset from
+  // the beginning of the output section this section was assigned to.
+  uint64_t outSecOff = 0;
+
+  // Each section knows how to relocate itself. These functions apply
+  // relocations, assuming that `buf` points to this section's copy in
+  // the mmap'ed output buffer.
+  template <unsigned bits> void relocateNonAlloc(Ctx &, uint8_t *buf);
+  template <class ELFT> void relocate(Ctx &, uint8_t *buf, uint8_t *bufEnd);
+
+  // Points to the canonical section. If ICF folds two sections, repl pointer of
+  // one section points to the other.
+  InputSection *repl = this;
+
+  // Used by ICF.
+  uint32_t eqClass[2] = {0, 0};
+
+  // Called by ICF to merge two input sections.
+  void replace(InputSection *other);
+
+private:
   template <typename ELFT> void parseCompressedHeader(Ctx &);
   void decompress() const;
+
+  template <class ELFT, class RelTy> void copyRelocations(Ctx &, uint8_t *buf);
+
+  template <class ELFT, class RelTy, class RelIt>
+  void copyRelocations(Ctx &, uint8_t *buf, llvm::iterator_range<RelIt> rels);
+
+  template <class ELFT> void copyShtGroup(uint8_t *buf);
 };
 
 // SectionPiece represents a piece of splittable section contents.
@@ -310,8 +338,7 @@ constexpr unsigned mergeValueShift = 32;
 // This corresponds to a SHF_MERGE section of an input file.
 class MergeInputSection : public InputSectionBase {
 public:
-  template <class ELFT>
-  MergeInputSection(ObjFile<ELFT> &f, const llvm::object::ELF64LE::Shdr &header,
+  MergeInputSection(ObjFile &f, const llvm::object::ELF64LE::Shdr &header,
                     StringRef name);
   MergeInputSection(Ctx &, StringRef name, uint32_t type, uint64_t flags,
                     uint64_t entsize, ArrayRef<uint8_t> data);
@@ -372,14 +399,13 @@ struct EhSectionPiece {
 // This corresponds to a .eh_frame section of an input file.
 class EhInputSection : public InputSectionBase {
 public:
-  template <class ELFT>
-  EhInputSection(ObjFile<ELFT> &f, const llvm::object::ELF64LE::Shdr &header,
+  EhInputSection(ObjFile &f, const llvm::object::ELF64LE::Shdr &header,
                  StringRef name);
   static bool classof(const InputSectionBase *s) {
     return s->kind() == EHFrame;
   }
-  template <class ELFT> void split();
-  template <class ELFT, class RelTy> void preprocessRelocs(Relocs<RelTy> rels);
+  template <llvm::endianness E> void split();
+  void preprocessRelocs();
 
   // Splittable sections are handled as a sequence of data
   // rather than a single large blob of data.
@@ -393,63 +419,6 @@ public:
 
   // For each CIE, the output offset of the identical CIE that is emitted.
   SmallVector<uint32_t, 0> cieOutputOffs;
-};
-
-// This is a section that is added directly to an output section
-// instead of needing special combination via a synthetic section. This
-// includes all input sections with the exceptions of SHF_MERGE and
-// .eh_frame. It also includes the synthetic sections themselves.
-class InputSection : public InputSectionBase {
-public:
-  InputSection(InputFile *f, StringRef name, uint32_t type, uint64_t flags,
-               uint32_t addralign, uint32_t entsize, ArrayRef<uint8_t> data,
-               Kind k = Regular);
-  template <class ELFT>
-  InputSection(ObjFile<ELFT> &f, const llvm::object::ELF64LE::Shdr &header,
-               StringRef name);
-
-  static bool classof(const InputSectionBase *s) {
-    return s->kind() == Regular || s->kind() == Synthetic || s->kind() == Spill;
-  }
-
-  // Write this section to a mmap'ed file, assuming Buf is pointing to
-  // beginning of the output section.
-  template <class ELFT> void writeTo(Ctx &, uint8_t *buf);
-
-  OutputSection *getParent() const { return parent; }
-
-  // This variable has two usages. Initially, it represents an index in the
-  // OutputSection's InputSection list, and is used when ordering SHF_LINK_ORDER
-  // sections. After assignAddresses is called, it represents the offset from
-  // the beginning of the output section this section was assigned to.
-  uint64_t outSecOff = 0;
-
-  InputSectionBase *getRelocatedSection() const;
-
-  // Each section knows how to relocate itself. These functions apply
-  // relocations, assuming that `buf` points to this section's copy in
-  // the mmap'ed output buffer.
-  template <class ELFT, class RelTy>
-  void relocateNonAlloc(Ctx &, uint8_t *buf, Relocs<RelTy> rels);
-  template <class ELFT> void relocate(Ctx &, uint8_t *buf, uint8_t *bufEnd);
-
-  // Points to the canonical section. If ICF folds two sections, repl pointer of
-  // one section points to the other.
-  InputSection *repl = this;
-
-  // Used by ICF.
-  uint32_t eqClass[2] = {0, 0};
-
-  // Called by ICF to merge two input sections.
-  void replace(InputSection *other);
-
-private:
-  template <class ELFT, class RelTy> void copyRelocations(Ctx &, uint8_t *buf);
-
-  template <class ELFT, class RelTy, class RelIt>
-  void copyRelocations(Ctx &, uint8_t *buf, llvm::iterator_range<RelIt> rels);
-
-  template <class ELFT> void copyShtGroup(uint8_t *buf);
 };
 
 // A marker for a potential spill location for another input section. This
