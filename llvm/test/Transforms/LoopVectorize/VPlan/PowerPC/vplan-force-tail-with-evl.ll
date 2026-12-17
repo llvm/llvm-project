@@ -27,6 +27,30 @@ define void @foo(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %N) {
 ; CHECK-NEXT:    vector.body:
 ; CHECK-NEXT:      EMIT vp<[[VP6:%[0-9]+]]> = WIDEN-CANONICAL-INDUCTION nuw vp<[[VP4]]>
 ; CHECK-NEXT:      EMIT vp<[[VP7:%[0-9]+]]> = icmp ule vp<[[VP6]]>, vp<[[VP3]]>
+; CHECK-NEXT:      vp<[[VP8:%[0-9]+]]> = SCALAR-STEPS vp<[[VP4]]>, ir<1>, vp<[[VP0]]>
+; CHECK-NEXT:    Successor(s): pred.load
+; CHECK-EMPTY:
+; CHECK-NEXT:    <xVFxUF> pred.load: {
+; CHECK-NEXT:      pred.load.entry:
+; CHECK-NEXT:        BRANCH-ON-MASK vp<[[VP7]]>
+; CHECK-NEXT:      Successor(s): pred.load.if, pred.load.continue
+; CHECK-EMPTY:
+; CHECK-NEXT:      pred.load.if:
+; CHECK-NEXT:        REPLICATE ir<%arrayidx> = getelementptr inbounds ir<%b>, vp<[[VP8]]>
+; CHECK-NEXT:        REPLICATE ir<%0> = load ir<%arrayidx> (S->V)
+; CHECK-NEXT:        REPLICATE ir<%arrayidx2> = getelementptr inbounds ir<%c>, vp<[[VP8]]>
+; CHECK-NEXT:        REPLICATE ir<%1> = load ir<%arrayidx2> (S->V)
+; CHECK-NEXT:      Successor(s): pred.load.continue
+; CHECK-EMPTY:
+; CHECK-NEXT:      pred.load.continue:
+; CHECK-NEXT:        PHI-PREDICATED-INSTRUCTION vp<[[VP9:%[0-9]+]]> = ir<%0>
+; CHECK-NEXT:        PHI-PREDICATED-INSTRUCTION vp<[[VP10:%[0-9]+]]> = ir<%1>
+; CHECK-NEXT:      No successors
+; CHECK-NEXT:    }
+; CHECK-NEXT:    Successor(s): for.body.1
+; CHECK-EMPTY:
+; CHECK-NEXT:    for.body.1:
+; CHECK-NEXT:      WIDEN ir<%add> = add nsw vp<[[VP10]]>, vp<[[VP9]]>
 ; CHECK-NEXT:    Successor(s): pred.store
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    <xVFxUF> pred.store: {
@@ -35,13 +59,7 @@ define void @foo(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %N) {
 ; CHECK-NEXT:      Successor(s): pred.store.if, pred.store.continue
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      pred.store.if:
-; CHECK-NEXT:        vp<[[VP8:%[0-9]+]]> = SCALAR-STEPS vp<[[VP4]]>, ir<1>, vp<[[VP0]]>
-; CHECK-NEXT:        REPLICATE ir<%arrayidx> = getelementptr inbounds ir<%b>, vp<[[VP8]]>
-; CHECK-NEXT:        REPLICATE ir<%0> = load ir<%arrayidx>
-; CHECK-NEXT:        REPLICATE ir<%arrayidx2> = getelementptr inbounds ir<%c>, vp<[[VP8]]>
-; CHECK-NEXT:        REPLICATE ir<%1> = load ir<%arrayidx2>
 ; CHECK-NEXT:        REPLICATE ir<%arrayidx4> = getelementptr inbounds ir<%a>, vp<[[VP8]]>
-; CHECK-NEXT:        REPLICATE ir<%add> = add nsw ir<%1>, ir<%0>
 ; CHECK-NEXT:        REPLICATE store ir<%add>, ir<%arrayidx4>
 ; CHECK-NEXT:      Successor(s): pred.store.continue
 ; CHECK-EMPTY:
@@ -98,11 +116,11 @@ define void @safe_dep(ptr %p) {
 ; CHECK-NEXT:      vp<[[VP4:%[0-9]+]]> = SCALAR-STEPS vp<[[VP3]]>, ir<1>, vp<[[VP0]]>
 ; CHECK-NEXT:      CLONE ir<%a1> = getelementptr ir<%p>, vp<[[VP4]]>
 ; CHECK-NEXT:      vp<[[VP5:%[0-9]+]]> = vector-pointer i64, ir<%a1>, ir<1>
-; CHECK-NEXT:      WIDEN ir<%v> = load vp<[[VP5]]>
+; CHECK-NEXT:      WIDEN ir<%v> = load vp<[[VP5]]>, align 32
 ; CHECK-NEXT:      CLONE ir<%offset> = add vp<[[VP4]]>, ir<100>
 ; CHECK-NEXT:      CLONE ir<%a2> = getelementptr ir<%p>, ir<%offset>
 ; CHECK-NEXT:      vp<[[VP6:%[0-9]+]]> = vector-pointer i64, ir<%a2>, ir<1>
-; CHECK-NEXT:      WIDEN store vp<[[VP6]]>, ir<%v>
+; CHECK-NEXT:      WIDEN store vp<[[VP6]]>, ir<%v>, align 32
 ; CHECK-NEXT:      EMIT vp<%index.next> = add nuw vp<[[VP3]]>, vp<[[VP1]]>
 ; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
 ; CHECK-NEXT:    No successors
