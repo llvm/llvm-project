@@ -44,8 +44,8 @@
 /// actual encoding size of the instruction.
 /// TCK_SizeAndLatency should match the worst case micro-op counts reported by
 /// by the CPU scheduler models (and llvm-mca), to ensure that they are
-/// compatible with the MicroOpBufferSize and LoopMicroOpBufferSize values which
-/// are often used as the cost thresholds where TCK_SizeAndLatency is requested.
+/// compatible with the MicroOpBufferSize and LoopMicroOpBufferSize values which are
+/// often used as the cost thresholds where TCK_SizeAndLatency is requested.
 //===----------------------------------------------------------------------===//
 
 #include "X86TargetTransformInfo.h"
@@ -70,11 +70,10 @@ using namespace PatternMatch;
 //
 //===----------------------------------------------------------------------===//
 using CostKindTblEntry = CostTblEntryT<CostKindCosts>;
-using TypeConversionCostKindTblEntry =
-    TypeConversionCostTblEntryT<CostKindCosts>;
+using TypeConversionCostKindTblEntry = TypeConversionCostTblEntryT<CostKindCosts>;
 
-std::optional<unsigned>
-X86TTIImpl::getCacheSize(TargetTransformInfo::CacheLevel Level) const {
+std::optional<unsigned> X86TTIImpl::getCacheSize(
+  TargetTransformInfo::CacheLevel Level) const {
   switch (Level) {
   case TargetTransformInfo::CacheLevel::L1D:
     //   - Penryn
@@ -86,7 +85,7 @@ X86TTIImpl::getCacheSize(TargetTransformInfo::CacheLevel Level) const {
     //   - Broadwell
     //   - Skylake
     //   - Kabylake
-    return 32 * 1024; //  32 KiB
+    return 32 * 1024;  //  32 KiB
   case TargetTransformInfo::CacheLevel::L2D:
     //   - Penryn
     //   - Nehalem
@@ -103,8 +102,8 @@ X86TTIImpl::getCacheSize(TargetTransformInfo::CacheLevel Level) const {
   llvm_unreachable("Unknown TargetTransformInfo::CacheLevel");
 }
 
-std::optional<unsigned>
-X86TTIImpl::getCacheAssociativity(TargetTransformInfo::CacheLevel Level) const {
+std::optional<unsigned> X86TTIImpl::getCacheAssociativity(
+  TargetTransformInfo::CacheLevel Level) const {
   //   - Penryn
   //   - Nehalem
   //   - Westmere
@@ -233,8 +232,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
            getCastInstrCost(Instruction::Trunc, Ty, WideVecTy,
                             TargetTransformInfo::CastContextHint::None,
                             CostKind) +
-           getArithmeticInstrCost(Opcode, WideVecTy, CostKind, Op1Info,
-                                  Op2Info);
+           getArithmeticInstrCost(Opcode, WideVecTy, CostKind, Op1Info, Op2Info);
   }
 
   // Legalize the type.
@@ -312,8 +310,8 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
   // normally expanded to the sequence SRA + SRL + ADD + SRA.
   // The OperandValue properties may not be the same as that of the previous
   // operation; conservatively assume OP_None.
-  if ((ISD == ISD::SDIV || ISD == ISD::SREM) && Op2Info.isConstant() &&
-      Op2Info.isPowerOf2()) {
+  if ((ISD == ISD::SDIV || ISD == ISD::SREM) &&
+      Op2Info.isConstant() && Op2Info.isPowerOf2()) {
     InstructionCost Cost =
         2 * getArithmeticInstrCost(Instruction::AShr, Ty, CostKind,
                                    Op1Info.getNoProps(), Op2Info.getNoProps());
@@ -324,20 +322,18 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
 
     if (ISD == ISD::SREM) {
       // For SREM: (X % C) is the equivalent of (X - (X/C)*C)
-      Cost +=
-          getArithmeticInstrCost(Instruction::Mul, Ty, CostKind,
-                                 Op1Info.getNoProps(), Op2Info.getNoProps());
-      Cost +=
-          getArithmeticInstrCost(Instruction::Sub, Ty, CostKind,
-                                 Op1Info.getNoProps(), Op2Info.getNoProps());
+      Cost += getArithmeticInstrCost(Instruction::Mul, Ty, CostKind, Op1Info.getNoProps(),
+                                     Op2Info.getNoProps());
+      Cost += getArithmeticInstrCost(Instruction::Sub, Ty, CostKind, Op1Info.getNoProps(),
+                                     Op2Info.getNoProps());
     }
 
     return Cost;
   }
 
   // Vector unsigned division/remainder will be simplified to shifts/masks.
-  if ((ISD == ISD::UDIV || ISD == ISD::UREM) && Op2Info.isConstant() &&
-      Op2Info.isPowerOf2()) {
+  if ((ISD == ISD::UDIV || ISD == ISD::UREM) &&
+      Op2Info.isConstant() && Op2Info.isPowerOf2()) {
     if (ISD == ISD::UDIV)
       return getArithmeticInstrCost(Instruction::LShr, Ty, CostKind,
                                     Op1Info.getNoProps(), Op2Info.getNoProps());
@@ -373,8 +369,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
   // vectorizers do not compare against an artificially cheap scalar lane. The
   // power-of-two cases are handled above; negated powers of two are left to the
   // generic handling.
-  if (!Ty->isVectorTy() && Op2Info.isConstant() &&
-      !Op2Info.isNegatedPowerOf2() &&
+  if (!Ty->isVectorTy() && Op2Info.isConstant() && !Op2Info.isNegatedPowerOf2() &&
       (ISD == ISD::UDIV || ISD == ISD::SDIV || ISD == ISD::UREM ||
        ISD == ISD::SREM)) {
     unsigned Cost = ISD == ISD::UREM || ISD == ISD::SREM ? 6 : 5;
@@ -804,8 +799,8 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       CtxI && CtxI->getFunction()->hasFnAttribute(Attribute::StrictFP);
   bool IsDivRem = ISD == ISD::UDIV || ISD == ISD::SDIV || ISD == ISD::UREM ||
                   ISD == ISD::SREM;
-  bool VarDivToFP =
-      IsDivRem && !Op2Info.isConstant() && (!IsStrictFP || ST->useAVX512Regs());
+  bool VarDivToFP = IsDivRem && !Op2Info.isConstant() &&
+                    (!IsStrictFP || ST->useAVX512Regs());
 
   // i64 needs the qq converts, which are AVX512DQ only.
   // clang-format off
@@ -1502,7 +1497,8 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
 
   // Look for AVX2 lowering tricks (XOP is always better at v4i32 shifts).
   if (ST->hasAVX2() && !(ST->hasXOP() && LT.second == MVT::v4i32)) {
-    if (ISD == ISD::SHL && LT.second == MVT::v16i16 && Op2Info.isConstant())
+    if (ISD == ISD::SHL && LT.second == MVT::v16i16 &&
+        Op2Info.isConstant())
       // On AVX2, a packed v16i16 shift left by a constant build_vector
       // is lowered into a vector multiply (vpmullw).
       return getArithmeticInstrCost(Instruction::Mul, Ty, CostKind,
@@ -3776,8 +3772,7 @@ InstructionCost X86TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
   };
   // clang-format on
 
-  // Attempt to map directly to (simple) MVT types to let us match custom
-  // entries.
+  // Attempt to map directly to (simple) MVT types to let us match custom entries.
   EVT SrcTy = TLI->getValueType(DL, Src);
   EVT DstTy = TLI->getValueType(DL, Dst);
 
@@ -6981,8 +6976,7 @@ X86TTIImpl::getArithmeticReductionCost(unsigned Opcode, VectorType *ValTy,
       ReductionCost += getArithmeticInstrCost(
           Instruction::LShr, ShiftTy, CostKind,
           {TargetTransformInfo::OK_AnyValue, TargetTransformInfo::OP_None},
-          {TargetTransformInfo::OK_UniformConstantValue,
-           TargetTransformInfo::OP_None});
+          {TargetTransformInfo::OK_UniformConstantValue, TargetTransformInfo::OP_None});
     }
 
     // Add the arithmetic op for this level.
@@ -7251,8 +7245,7 @@ X86TTIImpl::getMinMaxReductionCost(Intrinsic::ID IID, VectorType *ValTy,
       MinMaxCost += getArithmeticInstrCost(
           Instruction::LShr, ShiftTy, TTI::TCK_RecipThroughput,
           {TargetTransformInfo::OK_AnyValue, TargetTransformInfo::OP_None},
-          {TargetTransformInfo::OK_UniformConstantValue,
-           TargetTransformInfo::OP_None});
+          {TargetTransformInfo::OK_UniformConstantValue, TargetTransformInfo::OP_None});
     }
 
     // Add the arithmetic op for this level.
@@ -7665,7 +7658,7 @@ bool X86TTIImpl::isLegalNTLoad(Type *DataType, Align Alignment) const {
   // bytes.  Note that 32-byte nontemporal vector loads are supported by AVX2
   // (the equivalent stores only require AVX).
   if (Alignment >= DataSize && (DataSize == 16 || DataSize == 32))
-    return DataSize == 16 ? ST->hasSSE1() : ST->hasAVX2();
+    return DataSize == 16 ?  ST->hasSSE1() : ST->hasAVX2();
 
   return false;
 }
@@ -7942,8 +7935,7 @@ X86TTIImpl::enableMemCmpExpansion(bool OptSize, bool IsZeroCmp) const {
       Options.LoadSizes.push_back(64);
     if (ST->useLight256BitInstructions() && ST->hasAVX())
       Options.LoadSizes.push_back(32);
-    if (PreferredWidth >= 128 && ST->hasSSE2())
-      Options.LoadSizes.push_back(16);
+    if (PreferredWidth >= 128 && ST->hasSSE2()) Options.LoadSizes.push_back(16);
   }
   if (ST->is64Bit()) {
     Options.LoadSizes.push_back(8);
@@ -8069,7 +8061,7 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCostAVX512(
     if (const auto *Entry =
             CostTableLookup(AVX512InterleavedLoadTbl, Factor, VT))
       return MaskCost + NumOfMemOps * MemOpCost + Entry->Cost;
-    // If an entry does not exist, fallback to the default implementation.
+    //If an entry does not exist, fallback to the default implementation.
 
     // Kind of shuffle depends on number of loaded values.
     // If we load the entire data in one register, we can use a 1-src shuffle.
@@ -8131,7 +8123,7 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCostAVX512(
   if (const auto *Entry =
           CostTableLookup(AVX512InterleavedStoreTbl, Factor, VT))
     return MaskCost + NumOfMemOps * MemOpCost + Entry->Cost;
-  // If an entry does not exist, fallback to the default implementation.
+  //If an entry does not exist, fallback to the default implementation.
 
   // There is no strided stores meanwhile. And store can't be folded in
   // shuffle.
@@ -8169,9 +8161,9 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCost(
     return false;
   };
   if (ST->hasAVX512() && isSupportedOnAVX512(VecTy))
-    return getInterleavedMemoryOpCostAVX512(Opcode, VecTy, Factor, Indices,
-                                            Alignment, AddressSpace, CostKind,
-                                            UseMaskForCond, UseMaskForGaps);
+    return getInterleavedMemoryOpCostAVX512(
+        Opcode, VecTy, Factor, Indices, Alignment,
+        AddressSpace, CostKind, UseMaskForCond, UseMaskForGaps);
 
   if (UseMaskForCond || UseMaskForGaps)
     return BaseT::getInterleavedMemoryOpCost(Opcode, VecTy, Factor, Indices,
