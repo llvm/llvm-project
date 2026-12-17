@@ -220,6 +220,7 @@ public:
   bool visitBinaryOperator(BinaryOperator &I);
   bool visitLoadInst(LoadInst &I);
   bool visitSelectInst(SelectInst &I);
+  bool visitSIToFPInst(SIToFPInst &I);
   bool visitPHINode(PHINode &I);
   bool visitAddrSpaceCastInst(AddrSpaceCastInst &I);
 
@@ -1714,6 +1715,61 @@ bool AMDGPUCodeGenPrepareImpl::visitSelectInst(SelectInst &I) {
 
   Fract->takeName(&I);
   I.replaceAllUsesWith(Fract);
+  DeadVals.push_back(&I);
+  return true;
+}
+
+// sitofp ((X > 0.0) - (X < 0.0))
+// -> select (fcmp one X, 0.0), copysign(1.0, X), +0.0
+//
+// The resulting sequence (v_bfi_b32, v_cmp_lg_f32, v_cndmask_b32) is better
+// than the naive expansion with two compares, integer arithmetic and
+// conversion.
+//
+// Only handle divergent inputs. For uniform inputs the sequence with v_bfi for
+// copysign may not be faster than the longer all-SALU sequence.
+bool AMDGPUCodeGenPrepareImpl::visitSIToFPInst(SIToFPInst &I) {
+  if (!I.getType()->isFloatTy() || UA.isUniformAtDef(&I))
+    return false;
+
+  // Match the canonical form of zext(Pos) - zext(Neg) in either add operand
+  // order: add(zext(Pos), sext(Neg)).
+  Value *Pos, *Neg;
+  if (!match(I.getOperand(0),
+             m_OneUse(m_c_Add(m_OneUse(m_ZExt(m_OneUse(m_Value(Pos)))),
+                              m_OneUse(m_SExt(m_OneUse(m_Value(Neg))))))))
+    return false;
+
+  // Pos and Neg compare X with 0.0 using (ogt, olt) or (ugt, ult). If the
+  // predicates are reversed (olt, ogt) or (ult, ugt), then negate the result
+  // of copysign.
+  Value *X;
+  CmpPredicate PosPred, NegPred;
+  if (!match(Pos, m_FCmp(PosPred, m_Value(X), m_AnyZeroFP())) ||
+      !match(Neg, m_FCmp(NegPred, m_Specific(X), m_AnyZeroFP())) ||
+      X->getType() != I.getType() ||
+      NegPred != FCmpInst::getSwappedPredicate(PosPred))
+    return false;
+
+  bool Negate = PosPred == FCmpInst::FCMP_OLT || PosPred == FCmpInst::FCMP_ULT;
+  if (!Negate && PosPred != FCmpInst::FCMP_OGT && PosPred != FCmpInst::FCMP_UGT)
+    return false;
+
+  IRBuilder<> Builder(&I);
+  // The replacement uses X twice, so freeze it if needed, so both use the same
+  // value.
+  if (!isGuaranteedNotToBeUndef(X, SQ.AC, &I, SQ.DT))
+    X = Builder.CreateFreeze(X);
+  FMFSource FMF = FMFSource::intersect(Pos, Neg);
+  Constant *Zero = ConstantFP::getZero(I.getType());
+  Value *NonZero = Builder.CreateFCmpFMF(FCmpInst::FCMP_ONE, X, Zero, FMF);
+  Value *SignedOne =
+      Builder.CreateCopySign(ConstantFP::get(I.getType(), 1.0), X, FMF);
+  if (Negate)
+    SignedOne = Builder.CreateFNegFMF(SignedOne, FMF);
+  Value *Sign = Builder.CreateSelect(NonZero, SignedOne, Zero);
+  Sign->takeName(&I);
+  I.replaceAllUsesWith(Sign);
   DeadVals.push_back(&I);
   return true;
 }

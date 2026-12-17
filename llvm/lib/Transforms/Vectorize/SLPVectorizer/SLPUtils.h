@@ -22,6 +22,7 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Intrinsics.h"
@@ -39,11 +40,13 @@ class Constant;
 class DataLayout;
 class DebugLoc;
 class DominatorTree;
+class Function;
 class InsertElementInst;
 class Instruction;
 class IRBuilderBase;
 class LoadInst;
 class Loop;
+class LoopInfo;
 class PHINode;
 class ScalarEvolution;
 class SelectInst;
@@ -573,10 +576,31 @@ const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL);
 unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
                           unsigned LoopAwareTripCount);
 
+/// The regions of a sibling loop (the producer) and of the sibling loops after
+/// it without the proven equal trip counts (the consumers), which use the
+/// producer values. The trees, which reach the producer through the consumers,
+/// gather the producer values.
+struct SiblingLoopRegions {
+  /// The producer loop and the blocks after it up to the consumer loops, by
+  /// the block numbers.
+  SmallBitVector Producer;
+  /// The consumer loops and the blocks after them, by the block numbers.
+  SmallBitVector Consumer;
+};
+
+/// \returns the regions of the sibling loops in \p LI, see SiblingLoopRegions.
+SmallVector<SiblingLoopRegions> collectSiblingLoopRegions(const LoopInfo &LI,
+                                                          ScalarEvolution &SE);
+
 /// Check if two insertelement instructions are from the same buildvector.
 bool areTwoInsertFromSameBuildVector(
     InsertElementInst *VU, InsertElementInst *V,
     function_ref<Value *(InsertElementInst *)> GetBaseOperand);
+
+/// Emits a freeze of \p V right after its definition, or at the entry block of
+/// \p F for non-instructions, preserving \p Builder's insert point.
+Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
+                            const Twine &Name = "");
 
 } // namespace llvm::slpvectorizer
 

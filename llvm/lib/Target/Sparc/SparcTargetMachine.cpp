@@ -36,10 +36,12 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeSparcTarget() {
   initializeSparcAsmPrinterPass(PR);
   initializeSparcDAGToDAGISelLegacyPass(PR);
   initializeSparcErrataWorkaroundLegacyPass(PR);
+  initializeSparcFPWARRenameLegacyPass(PR);
 }
 
-static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
-  return RM.value_or(Reloc::Static);
+static Reloc::Model getEffectiveRelocModel(const Triple &TT,
+                                           std::optional<Reloc::Model> RM) {
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 // Code models. Some only make sense for 64-bit code.
@@ -78,8 +80,8 @@ SparcTargetMachine::SparcTargetMachine(const Target &T, const Triple &TT,
                                        std::optional<CodeModel::Model> CM,
                                        CodeGenOptLevel OL, bool JIT)
     : CodeGenTargetMachineImpl(
-          T, TT, CPU, FS, Options, getEffectiveRelocModel(RM),
-          getEffectiveSparcCodeModel(CM, getEffectiveRelocModel(RM),
+          T, TT, CPU, FS, Options, getEffectiveRelocModel(TT, RM),
+          getEffectiveSparcCodeModel(CM, getEffectiveRelocModel(TT, RM),
                                      TT.isSPARC64(), JIT),
           OL),
       CLOpts(cl::LibraryOptionsContext::get<SparcOptions>(
@@ -155,6 +157,7 @@ public:
 
   void addIRPasses() override;
   bool addInstSelector() override;
+  void addPreSched2() override;
   void addPreEmitPass() override;
 };
 } // namespace
@@ -178,6 +181,11 @@ bool SparcPassConfig::addInstSelector() {
   addPass(createSparcDAGToDAGISelLegacyPass(getSparcTargetMachine(),
                                             getOptLevel()));
   return false;
+}
+
+void SparcPassConfig::addPreSched2() {
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addPass(createSparcFPWARRenameLegacyPass());
 }
 
 void SparcPassConfig::addPreEmitPass(){

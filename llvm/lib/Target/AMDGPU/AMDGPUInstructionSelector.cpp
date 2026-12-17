@@ -15,6 +15,7 @@
 #include "AMDGPU.h"
 #include "AMDGPUGlobalISelUtils.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPULaneMaskUtils.h"
 #include "AMDGPURegisterBankInfo.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
@@ -1282,6 +1283,8 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC(MachineInstr &I) const {
     return selectDivScale(I);
   case Intrinsic::amdgcn_ballot:
     return selectBallot(I);
+  case Intrinsic::amdgcn_wqm_vote:
+    return selectWQMVote(I);
   case Intrinsic::amdgcn_reloc_constant:
     return selectRelocConstant(I);
   case Intrinsic::amdgcn_groupstaticsize:
@@ -1724,6 +1727,53 @@ bool AMDGPUInstructionSelector::selectBallot(MachineInstr &I) const {
         .addReg(HiReg)
         .addImm(AMDGPU::sub1);
   }
+
+  I.eraseFromParent();
+  return true;
+}
+
+bool AMDGPUInstructionSelector::selectWQMVote(MachineInstr &I) const {
+  MachineBasicBlock *BB = I.getParent();
+  const DebugLoc &DL = I.getDebugLoc();
+  Register DstReg = I.getOperand(0).getReg();
+  Register SrcReg = I.getOperand(2).getReg();
+  const AMDGPU::LaneMaskConstants &LMC = AMDGPU::LaneMaskConstants::get(STI);
+
+  Register ConstReg = SrcReg;
+  MachineInstr *SrcDef = MRI->getVRegDef(SrcReg);
+
+  // Check for constant i1 input to wqm_vote
+  if (SrcDef && SrcDef->getOpcode() == AMDGPU::G_AMDGPU_COPY_VCC_SCC)
+    ConstReg = SrcDef->getOperand(1).getReg();
+  std::optional<ValueAndVReg> Arg =
+      getIConstantVRegValWithLookThrough(ConstReg, *MRI);
+
+  if (Arg) {
+    // Constant false can be simplified to 0
+    if (Arg->Value.isZero()) {
+      // DstReg = S_MOV 0
+      auto Mov = BuildMI(*BB, &I, DL, TII.get(LMC.MovOpc), DstReg).addImm(0);
+      constrainSelectedInstRegOperands(*Mov, TII, TRI, RBI);
+      I.eraseFromParent();
+      return true;
+    }
+
+    // SrcReg = EXEC for constant true
+    SrcReg = LMC.ExecReg;
+  } else {
+    // SrcReg = S_AND SrcReg, EXEC
+    Register MaskedSrc = MRI->createVirtualRegister(TRI.getBoolRC());
+    auto And = BuildMI(*BB, &I, DL, TII.get(LMC.AndOpc), MaskedSrc)
+                   .addReg(SrcReg)
+                   .addReg(LMC.ExecReg)
+                   .setOperandDead(3);
+    constrainSelectedInstRegOperands(*And, TII, TRI, RBI);
+    SrcReg = MaskedSrc;
+  }
+
+  auto Vote = BuildMI(*BB, &I, DL, TII.get(LMC.WQMOpc), DstReg);
+  Vote.addReg(SrcReg);
+  constrainSelectedInstRegOperands(*Vote, TII, TRI, RBI);
 
   I.eraseFromParent();
   return true;
@@ -4234,13 +4284,13 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     //                          1     0     1
     //                          1     1     0
     //                          1     1     1
-    const uint8_t SrcBits[3] = { 0xf0, 0xcc, 0xaa };
+    ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
-    if (mi_match(Op, MRI, m_AllOnesInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(-1))) {
       Bits = 0xff;
       return true;
     }
-    if (mi_match(Op, MRI, m_ZeroInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(0))) {
       Bits = 0;
       return true;
     }
@@ -4452,20 +4502,11 @@ bool AMDGPUInstructionSelector::selectBITOP3(MachineInstr &MI) const {
   unsigned Size = MRI->getType(DstReg).getSizeInBits();
   assert((Size == 16 || Size == 32) && "unexpected VALU logic op size");
   const bool IsB32 = Size == 32;
-  if (NumOpcodes == 2 && IsB32) {
-    // Avoid using BITOP3 for OR3, XOR3, AND_OR. This is not faster but makes
-    // asm more readable. This cannot be modeled with AddedComplexity because
-    // selector does not know how many operations did we match.
-    if (mi_match(MI, *MRI, m_GXor(m_GXor(m_Reg(), m_Reg()), m_Reg())) ||
-        mi_match(MI, *MRI, m_GOr(m_GOr(m_Reg(), m_Reg()), m_Reg())) ||
-        mi_match(MI, *MRI, m_GOr(m_GAnd(m_Reg(), m_Reg()), m_Reg())))
-      return false;
-  } else if (NumOpcodes < 4) {
-    // For a uniform case threshold should be higher to account for moves
-    // between VGPRs and SGPRs. It needs one operand in a VGPR, rest two can be
-    // in SGPRs and a readtfirstlane after.
+  // Avoid using BITOP3 for OR3, XOR3, AND_OR, XNOR. This is not faster but
+  // makes asm more readable. This cannot be modeled with AddedComplexity
+  // because selector does not know how many operations did we match.
+  if (NumOpcodes == 2 && IsB32 && STI.hasNonBitOp3Equivalent(TTbl))
     return false;
-  }
 
   unsigned Opc = IsB32 ? AMDGPU::V_BITOP3_B32_e64 : AMDGPU::V_BITOP3_B16_e64;
   if (!IsB32 && STI.hasTrue16BitInsts())
