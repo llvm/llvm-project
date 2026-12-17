@@ -17,20 +17,17 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/IR/PatternMatch.h"
-#include "mlir/IR/SymbolTable.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/GPU/IR/CompilationInterfaces.h"
 #include "mlir/Dialect/GPU/IR/GPUBase.h"
 #include "mlir/Dialect/OpenACC/OpenACCOpsDialect.h.inc"
 #include "mlir/Dialect/OpenACC/OpenACCOpsEnums.h.inc"
-#include "mlir/Dialect/OpenACC/OpenACCOpsInterfaces.h.inc"
+#include "mlir/Dialect/OpenACC/OpenACCOpsInterfaces.h"
 #include "mlir/Dialect/OpenACC/OpenACCTypeInterfaces.h.inc"
 #include "mlir/Dialect/OpenACCMPCommon/Interfaces/AtomicInterfaces.h"
 #include "mlir/IR/Value.h"
-#include "mlir/Interfaces/ControlFlowInterfaces.h"
-#include "mlir/Interfaces/LoopLikeInterface.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
-#include "mlir/Interfaces/ViewLikeInterface.h"
 #include "llvm/ADT/SmallVector.h"
 #include <variant>
 
@@ -219,6 +216,13 @@ inline bool isSpecializedAccRoutine(mlir::Operation *op) {
          op->hasDiscardableAttr(mlir::acc::getSpecializedRoutineAttrName());
 }
 
+/// Attribute on global symbols that are associated with device-side symbols of
+/// the same name. The LLVM IR translation emits entries to be registered with
+/// the runtime.
+static constexpr StringLiteral getOffloadEntryAttrName() {
+  return StringLiteral("acc.offload_entry");
+}
+
 static constexpr StringLiteral getFromDefaultClauseAttrName() {
   return StringLiteral("acc.from_default");
 }
@@ -269,31 +273,6 @@ struct CurrentDeviceIdResource
   bool isAddressable() const override { return false; }
 };
 
-template <typename ComputeOpT>
-bool isGangWorkerVectorAllOne(ComputeOpT op) {
-  // Strip index_cast operations from a value before checking for a constant.
-  auto stripIndexCasts = [](Value val) -> Value {
-    while (auto castOp = val.getDefiningOp<arith::IndexCastOp>())
-      val = castOp.getIn();
-    return val;
-  };
-
-  auto numGangs = op.getNumGangsValues();
-  if (numGangs.empty())
-    return false;
-  for (Value gangSize : numGangs) {
-    if (!isConstantIntValue(stripIndexCasts(gangSize), 1))
-      return false;
-  }
-  Value numWorkers = op.getNumWorkersValue();
-  if (!numWorkers)
-    return false;
-  Value vectorLength = op.getVectorLengthValue();
-  if (!vectorLength)
-    return false;
-  return isConstantIntValue(stripIndexCasts(numWorkers), 1) &&
-         isConstantIntValue(stripIndexCasts(vectorLength), 1);
-}
 } // namespace acc
 } // namespace mlir
 

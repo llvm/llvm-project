@@ -14,8 +14,9 @@
 #ifndef LLVM_CLANG_TOOLS_EXTRA_CLANG_DOC_REPRESENTATION_H
 #define LLVM_CLANG_TOOLS_EXTRA_CLANG_DOC_REPRESENTATION_H
 
+#include "ConcurrentStringPool.h"
+#include "ThreadSafeDiagnosticsEngine.h"
 #include "clang/AST/Type.h"
-#include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/Specifiers.h"
 #include "clang/Tooling/Execution.h"
 #include "llvm/ADT/SmallString.h"
@@ -23,9 +24,6 @@
 #include "llvm/ADT/ilist_node.h"
 #include "llvm/ADT/simple_ilist.h"
 #include "llvm/Support/Allocator.h"
-#include "llvm/Support/Casting.h"
-#include "llvm/Support/Mutex.h"
-#include "llvm/Support/StringSaver.h"
 #include <array>
 #include <memory>
 #include <optional>
@@ -34,43 +32,13 @@
 namespace clang {
 namespace doc {
 
-class ConcurrentStringPool {
-public:
-  StringRef intern(StringRef Name) {
-    if (Name.empty())
-      return StringRef();
-
-    llvm::sys::SmartScopedLock<true> Lock(PoolMutex);
-    return Saver.save(Name);
-  }
-
-private:
-  llvm::sys::SmartMutex<true> PoolMutex;
-  llvm::BumpPtrAllocator Alloc;
-  llvm::UniqueStringSaver Saver{Alloc};
-};
-
 ConcurrentStringPool &getGlobalStringPool();
 
 llvm::BumpPtrAllocator &getTransientArena();
 llvm::BumpPtrAllocator &getPersistentArena();
 
 inline StringRef internString(const Twine &T) {
-  if (T.isTriviallyEmpty())
-    return StringRef();
-
-  if (T.isSingleStringRef()) {
-    StringRef S = T.getSingleStringRef();
-    if (S.empty())
-      return StringRef();
-    return getGlobalStringPool().intern(S);
-  }
-
-  SmallString<128> Buffer;
-  StringRef S = T.toStringRef(Buffer);
-  if (S.empty())
-    return StringRef();
-  return getGlobalStringPool().intern(S);
+  return getGlobalStringPool().save(T);
 }
 
 template <typename T>
@@ -877,7 +845,7 @@ struct ClangDocContext {
                   bool PublicOnly, StringRef OutDirectory, StringRef SourceRoot,
                   StringRef RepositoryUrl, StringRef RepositoryCodeLinePrefix,
                   StringRef Base, std::vector<std::string> UserStylesheets,
-                  clang::DiagnosticsEngine &Diags, OutputFormatTy Format,
+                  ThreadSafeDiagnosticsEngine &Diags, OutputFormatTy Format,
                   bool FTimeTrace = false, bool Pretty = false);
   tooling::ExecutionContext *ECtx;
   std::string ProjectName;  // Name of project clang-doc is documenting.
@@ -899,8 +867,8 @@ struct ClangDocContext {
   // Maps mustache template types to specific mustache template files.
   // Ex.    comment-template -> /path/to/comment-template.mustache
   llvm::StringMap<std::string> MustacheTemplates;
-  // A pointer to a DiagnosticsEngine for error reporting.
-  clang::DiagnosticsEngine &Diags;
+  // A thread-safe wrapper around DiagnosticsEngine for error reporting.
+  ThreadSafeDiagnosticsEngine &Diags;
   Index Idx;
   OutputFormatTy Format;
   int Granularity; // Granularity of ftime trace

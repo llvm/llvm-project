@@ -100,9 +100,7 @@ void ARMBranchTargets::addBTI(const ARMInstrInfo &TII, MachineBasicBlock &MBB,
   unsigned MIFlags = 0;
 
   // Skip meta instructions, including EH labels
-  auto MBBI = llvm::find_if_not(MBB.instrs(), [](const MachineInstr &MI) {
-    return MI.isMetaInstruction();
-  });
+  auto MBBI = skipMetaInstructionsForward(MBB.instr_begin(), MBB.instr_end());
 
   // If this is the first BB in a function, check if it starts with a PAC
   // instruction and in that case remove the PAC instruction.

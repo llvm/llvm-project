@@ -172,4 +172,42 @@ __attribute__((availability(macos, unavailable)))
 // DIP-NEXT: ]
 @end
 
+@interface A (Category)
+// RUN: FileCheck %s --input-file %t/output.symbols.json --check-prefix ACATIP
+@property int ACatIP;
+// ACATIP-LABEL: "!testLabel": "c:objc(cs)A(py)ACatIP"
+// ACATIP:      "availability": [
+// ACATIP-NEXT:   {
+// ACATIP-NEXT:     "deprecated": {
+// ACATIP-NEXT:       "major": 12,
+// ACATIP-NEXT:       "minor": 0,
+// ACATIP-NEXT:       "patch": 0
+// ACATIP-NEXT:     }
+// ACATIP-NEXT:     "domain": "macos"
+// ACATIP-NEXT:     "introduced": {
+// ACATIP-NEXT:       "major": 9,
+// ACATIP-NEXT:       "minor": 0,
+// ACATIP-NEXT:       "patch": 0
+// ACATIP-NEXT:     }
+// ACATIP-NEXT:     "obsoleted": {
+// ACATIP-NEXT:       "major": 30,
+// ACATIP-NEXT:       "minor": 0,
+// ACATIP-NEXT:       "patch": 0
+// ACATIP-NEXT:     }
+// ACATIP-NEXT:   }
+// ACATIP-NEXT: ]
+@end
+
+@interface C (Category)
+// RUN: FileCheck %s --input-file %t/output.symbols.json --check-prefix CCATIP
+@property int CCatIP __attribute__((availability(ios, introduced=13.0)));
+// CCATIP-LABEL: "!testLabel": "c:objc(cs)C(py)CCatIP"
+// CCATIP:      "availability": [
+// CCATIP-NEXT:   {
+// CCATIP-NEXT:     "domain": "macos"
+// CCATIP-NEXT:     "isUnconditionallyUnavailable": true
+// CCATIP-NEXT:   }
+// CCATIP-NEXT: ]
+@end
+
 // expected-no-diagnostics

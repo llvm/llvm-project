@@ -131,6 +131,7 @@ add_libc_test(
   DEPENDS
     libc.src.__support.alloc_checker
     libc.src.__support.checked_ptr
+    libc.src.__support.CPP.nullptr_t
     libc.src.__support.CPP.type_traits
     libc.src.__support.CPP.unique_ptr
     libc.src.__support.CPP.utility
@@ -175,17 +176,21 @@ add_libc_test(
     libc-support-tests
   SRCS
     str_to_float_test.cpp
+    str_to_float128_test.cpp
     str_to_double_test.cpp
     str_to_long_double_test.cpp
   HDRS
     str_to_fp_test.h
   DEPENDS
     libc.hdr.stdint_proxy
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.float128
     libc.src.__support.integer_literals
+    libc.src.__support.macros.config
+    libc.src.__support.macros.properties.types
     libc.src.__support.str_to_float
     libc.src.__support.uint128
 )
-
 
 add_libc_test(
   str_to_integer_test
@@ -278,6 +283,19 @@ add_libc_test(
 )
 
 add_libc_test(
+  c_string_test
+  SUITE
+    libc-support-tests
+  SRCS
+    c_string_test.cpp
+  DEPENDS
+    libc.src.__support.c_string
+    libc.src.__support.CPP.string
+    libc.src.__support.CPP.string_view
+    libc.src.__support.CPP.utility
+)
+
+add_libc_test(
   char_vector_test
   SUITE
     libc-support-tests
@@ -313,7 +331,7 @@ add_libc_test(
 )
 
 if(LIBC_TARGET_OS_IS_BAREMETAL AND
-  NOT LLVM_LIBC_HERMETIC_TEST_USE_INTERNAL_STARTUP)
+    NOT LLVM_LIBC_HERMETIC_TEST_USE_INTERNAL_STARTUP)
   add_object_library(
     minimal_external_crt1_for_test
     SRCS
@@ -376,6 +394,17 @@ add_libc_test(
     libc.src.__support.macros.properties.os
 )
 
+add_libc_test(
+  bytes_test
+  SUITE
+    libc-support-tests
+  SRCS
+    bytes_test.cpp
+  DEPENDS
+    libc.src.__support.bytes
+    libc.hdr.stdint_proxy
+)
+
 add_subdirectory(CPP)
 add_subdirectory(File)
 add_subdirectory(pwd)
@@ -386,6 +415,7 @@ add_subdirectory(FPUtil)
 add_subdirectory(fixed_point)
 add_subdirectory(HashTable)
 add_subdirectory(net)
+add_subdirectory(StringUtil)
 add_subdirectory(time)
 add_subdirectory(threads)
 add_subdirectory(wchar)
