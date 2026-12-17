@@ -90,7 +90,8 @@ static bool foldAround(MachineInstr &Addi, MachineInstr &Load,
     return false;
 
   const Register Dst = AddiDst.getReg();
-  if (!Dst.isPhysical() || Dst == LoongArch::R0)
+  if (!Dst.isPhysical() ||
+      is_contained({LoongArch::R0, /* $sp */ LoongArch::R3}, Dst))
     return false;
 
   const MachineOperand &LoadDst = Load.getOperand(0);
@@ -112,7 +113,6 @@ static bool foldAround(MachineInstr &Addi, MachineInstr &Load,
       I->setDebugValueUndef();
 
   Load.getOperand(1).setReg(AddiBase.getReg());
-  Load.getOperand(1).setSubReg(AddiBase.getSubReg());
   Load.getOperand(1).setIsUndef(AddiBase.isUndef());
   Load.getOperand(1).setIsKill(AddiBase.isKill());
   Load.getOperand(1).setIsRenamable(AddiBase.isRenamable());
@@ -128,8 +128,7 @@ static bool runPostRAFoldLoadOffset(MachineFunction &MF) {
 
   bool Changed = false;
   for (MachineBasicBlock &MBB : MF) {
-    auto RInstrs = instructionsWithoutDebug(MBB.rbegin(), MBB.rend(),
-                                            /*SkipPseudoOp=*/false);
+    auto RInstrs = instructionsWithoutDebug(MBB.rbegin(), MBB.rend());
     for (auto I = RInstrs.begin(), E = RInstrs.end(); I != E; ++I)
       while (std::next(I) != E && foldAround(*std::next(I), *I, LegalAddiOpc))
         Changed = true;
