@@ -12,8 +12,8 @@
 #include <stdio.h>
 #include <string>
 #include <thread>
-#include <vector>
 #include <unistd.h>
+#include <vector>
 
 #include "lldb/API/SBBreakpoint.h"
 #include "lldb/API/SBBreakpointLocation.h"
@@ -39,17 +39,18 @@
 
 using namespace lldb;
 
-bool continue_to_breakpoint(SBDebugger dbg, SBProcess process, SBThread thread, lldb::break_id_t bkpt_id, std::string &reason) {
+bool continue_to_breakpoint(SBDebugger dbg, SBProcess process, SBThread thread,
+                            lldb::break_id_t bkpt_id, std::string &reason) {
   // And wait for it to start running and stop again:
   SBEvent event;
   SBListener proc_listener = dbg.GetListener();
   process.Continue();
 
   if (!proc_listener.WaitForEvent(10, event)) {
-     reason = "Didn't get an event after Continue";
-     return false;
+    reason = "Didn't get an event after Continue";
+    return false;
   }
-  
+
   if (SBProcess::GetStateFromEvent(event) != lldb::eStateRunning) {
     reason = "Didn't get a running event after Continue";
     return false;
@@ -68,7 +69,7 @@ bool continue_to_breakpoint(SBDebugger dbg, SBProcess process, SBThread thread, 
   if (!thread.IsValid()) {
     reason = "Traced thread is not valid.";
     return false;
-  } 
+  }
 
   if (thread.GetStopReason() != lldb::eStopReasonBreakpoint) {
     reason = "Tracked thread didn't stop for a breakpoint reason.";
@@ -82,7 +83,6 @@ bool continue_to_breakpoint(SBDebugger dbg, SBProcess process, SBThread thread, 
   return true;
   // That worked!
 }
-
 
 struct CallbackBaton {
   // Use signal_var for the test thread to tell the breakpoint thread that it
@@ -100,9 +100,10 @@ struct CallbackBaton {
 // then waits on the test thread to be done, then returns true telling the
 // process to stop.
 
-bool bkpt_callback (void *baton_ptr, lldb::SBProcess &process, lldb::SBThread &thread,
-		    lldb::SBBreakpointLocation &location) {
-  CallbackBaton *baton = (CallbackBaton *) baton_ptr;
+bool bkpt_callback(void *baton_ptr, lldb::SBProcess &process,
+                   lldb::SBThread &thread,
+                   lldb::SBBreakpointLocation &location) {
+  CallbackBaton *baton = (CallbackBaton *)baton_ptr;
   // printf("Hit my breakpoint.\n");
   SBFrame frame_0 = thread.GetFrameAtIndex(0);
   SBExpressionOptions options;
@@ -116,15 +117,17 @@ bool bkpt_callback (void *baton_ptr, lldb::SBProcess &process, lldb::SBThread &t
     usleep(10);
   }
 
-  for(; baton->num_calls > 0; baton->num_calls--) {
+  for (; baton->num_calls > 0; baton->num_calls--) {
     SBValue result = frame_0.EvaluateExpression("call_me_function(1)", options);
     if (result.GetError().Success()) {
-      // printf("CALLBACK: evaluated expression, got: %s.\n", result.GetValue());
+      // printf("CALLBACK: evaluated expression, got: %s.\n",
+      // result.GetValue());
       usleep(1);
     } else {
       // This will cause the test to fail since we check that we got to run
       // this till num_calls is 0.
-      // printf("CALLBACK" expression failed: %s.\n", result.GetError().AsCString());
+      // printf("CALLBACK" expression failed: %s.\n",
+      // result.GetError().AsCString());
       return true;
     }
   }
@@ -149,7 +152,7 @@ void test(SBDebugger &dbg, std::vector<std::string> args) {
   // and then when I hit that breakpoint, I spawn another
   // thread that repeatedly does something that requires the
   // process be stopped.  I assert that the keeps failing.
-  
+
   dbg.SetAsync(true);
 
   const char *exe_name = args.at(0).c_str();
@@ -157,8 +160,9 @@ void test(SBDebugger &dbg, std::vector<std::string> args) {
   if (!target.IsValid())
     throw Exception("invalid target");
   SBFileSpec main_spec("stop_reporting.cpp");
-  
-  SBBreakpoint start_bkpt = target.BreakpointCreateBySourceRegex("Set a breakpoint in main", main_spec);
+
+  SBBreakpoint start_bkpt = target.BreakpointCreateBySourceRegex(
+      "Set a breakpoint in main", main_spec);
   if (!start_bkpt.IsValid() || start_bkpt.GetNumLocations() == 0)
     throw Exception("invalid breakpoint");
 
@@ -166,22 +170,22 @@ void test(SBDebugger &dbg, std::vector<std::string> args) {
   SBCommandReturnObject result;
 
   SBProcess process = target.LaunchSimple(nullptr, nullptr, nullptr);
-  
+
   if (!process.IsValid())
     throw Exception(std::string("Couldn't launch process."));
 
   if (process.GetState() != lldb::eStateStopped)
-    throw Exception(std::string("Process not stopped after LaunchSimple."));    
+    throw Exception(std::string("Process not stopped after LaunchSimple."));
 
   SBThread main_thread = process.GetSelectedThread();
-  
+
   // Continue from the stop point to our initial breakpoint:
   std::string error_str;
   if (!continue_to_breakpoint(dbg, process, main_thread, start_bkpt.GetID(),
                               error_str))
     throw Exception(error_str);
- 
-   // Now add our test breakpoint, and then add a callback to it:
+
+  // Now add our test breakpoint, and then add a callback to it:
   SBBreakpoint test_bkpt =
       target.BreakpointCreateBySourceRegex("Set a breakpoint here", main_spec);
   if (!test_bkpt.IsValid() || test_bkpt.GetNumLocations() == 0)
@@ -202,59 +206,58 @@ void test(SBDebugger &dbg, std::vector<std::string> args) {
   // to tell the callback it can terminate so we can clean up nicely.
 
   std::string err_str;
-  std::thread test_running_thread([&interp, &err_str, &num_tries, &baton,
-                                   &process] () {
+  std::thread test_running_thread(
+      [&interp, &err_str, &num_tries, &baton, &process]() {
+        // Wait for the breakpoint callback to start running:
+        while (!baton.ready_to_go) {
+          // printf("TEST THREAD: waiting...\n");
+          usleep(10);
+        }
 
-    // Wait for the breakpoint callback to start running:
-    while (!baton.ready_to_go) {
-      // printf("TEST THREAD: waiting...\n");
-      usleep(10);
-    }
+        // Now signal the callback that it can run:
+        baton.signal_var = false;
 
-    // Now signal the callback that it can run:
-    baton.signal_var = false;
+        // Okay, the callback is now running, so let's make
+        // some calls that are going to fail:
+        SBCommandReturnObject expr_result;
+        SBExecutionContext exe_ctx(process);
 
-    // Okay, the callback is now running, so let's make
-    // some calls that are going to fail:
-    SBCommandReturnObject expr_result;
-    SBExecutionContext exe_ctx(process);
+        // Now keep trying to do bad things till the callback tells us to stop.
+        while (!baton.signal_var) {
+          // printf("TEST THREAD: Doing a try: %zd\n", baton.num_calls);
+          // First check the state, should always be running:
+          StateType state = process.GetState();
+          if (state != lldb::eStateRunning) {
+            err_str = "Process state was: ";
+            err_str.append(SBDebugger::StateAsCString(state));
+            err_str.append(" expecting running.");
+            // Be sure to tell the callback thread it can exit.
+            baton.ready_to_go = false;
+            return;
+          }
 
-    // Now keep trying to do bad things till the callback tells us to stop.
-    while (!baton.signal_var) {
-      // printf("TEST THREAD: Doing a try: %zd\n", baton.num_calls);
-      // First check the state, should always be running:
-      StateType state = process.GetState();
-      if (state != lldb::eStateRunning) {
-        err_str = "Process state was: ";
-        err_str.append(SBDebugger::StateAsCString(state));
-        err_str.append(" expecting running.");
-        // Be sure to tell the callback thread it can exit.
-        baton.ready_to_go = false;
-        return;
-      }
+          // Now see if we're allowed to do something we shouldn't, like run an
+          // expression:
 
-      // Now see if we're allowed to do something we shouldn't, like run an
-      // expression:
+          interp.HandleCommand("expr call_me_function()", exe_ctx, expr_result);
+          if (expr_result.Succeeded()) {
+            err_str = "Expression succeeded while running";
+            // Be sure to tell the callback thread it can exit.
+            baton.ready_to_go = false;
+            return;
+          }
 
-      interp.HandleCommand("expr call_me_function()", exe_ctx, expr_result);
-      if (expr_result.Succeeded()) {
-	      err_str = "Expression succeeded while running";
-        // Be sure to tell the callback thread it can exit.
-        baton.ready_to_go = false;
-	      return;
-      }
-
-      usleep(10);
-      // Be sure to tell the callback thread it can exit.  I would do this with
-      // a scope_exit but these drivers can't find llvm.
-      baton.ready_to_go = false;
-    }
-  });
+          usleep(10);
+          // Be sure to tell the callback thread it can exit.  I would do this
+          // with a scope_exit but these drivers can't find llvm.
+          baton.ready_to_go = false;
+        }
+      });
 
   // Okay, our test thread is running, so continue the process:
   if (!continue_to_breakpoint(dbg, process, main_thread, test_bkpt.GetID(),
                               error_str))
-      throw Exception(error_str);
+    throw Exception(error_str);
 
   test_running_thread.join();
   // We should have gotten 10 tries at the expression, we shouldn't have
@@ -269,7 +272,7 @@ void test(SBDebugger &dbg, std::vector<std::string> args) {
   // run:
   if (baton.num_calls != 0)
     throw Exception(std::string("Callback thread didn't call enough "
-                    "expressions."));
+                                "expressions."));
 
   // Now make sure that we haven't messed the process up.  Just let it run
   // to completion.  To make that easy, just set the debugger to sync mode:
@@ -282,5 +285,4 @@ void test(SBDebugger &dbg, std::vector<std::string> args) {
     err_msg.append(SBDebugger::StateAsCString(state));
     throw Exception(err_msg);
   }
-
 }

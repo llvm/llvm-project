@@ -16,4 +16,6 @@ class MultithreadedStopHookTestCase(TestBase):
     # Occasional SIGABRT, see https://github.com/llvm/llvm-project/issues/225860.
     @skipIf(oslist=["linux"], archs=["aarch64"])
     def test(self):
-        self.buildAndRunDriver("driver.cpp test_stop_reporting.cpp", "stop_reporting.cpp")
+        self.buildAndRunDriver(
+            "driver.cpp test_stop_reporting.cpp", "stop_reporting.cpp"
+        )

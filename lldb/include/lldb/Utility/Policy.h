@@ -33,9 +33,10 @@ class Stream;
 struct Policy {
   /// What view of the process this thread sees.
   enum class View {
-    Public,  ///< Provider-augmented frames, public state, public run lock.
-    Private, ///< Parent (unwinder) frames, private state, private run lock.
-    StopCallback ///<Provider-augmented frames, private state, temporary run lock.
+    Public,      ///< Provider-augmented frames, public state, public run lock.
+    Private,     ///< Parent (unwinder) frames, private state, private run lock.
+    StopCallback ///< Provider-augmented frames, private state, temporary run
+                 ///< lock.
   };
 
   /// What operations this thread is allowed to perform.
@@ -59,10 +60,7 @@ struct Policy {
   /// RunThreadPlan expression evaluation, which must not run frame
   /// providers or recognizers (see StackFrameList::SelectMostRelevantFrame
   /// and Thread::GetStackFrameList).
-  enum class PrivateStatePurpose {
-    Default,
-    RunningExpression
-  };
+  enum class PrivateStatePurpose { Default, RunningExpression };
 
   View view = View::Public;
   Capabilities capabilities;
@@ -128,8 +126,9 @@ public:
 
   private:
     Guard() : m_thread_id(std::this_thread::get_id()), m_active(true) {}
-    Guard(PolicyStack *stack_to_pop) : m_stack_to_pop(stack_to_pop),
-        m_thread_id(std::this_thread::get_id()), m_active(true) {}
+    Guard(PolicyStack *stack_to_pop)
+        : m_stack_to_pop(stack_to_pop), m_thread_id(std::this_thread::get_id()),
+          m_active(true) {}
     // We might make a guard that deletes a stack belonging to another stack,
     // for instance when we need to coordinate activity between the event
     // handling thead and the private state thread.
@@ -152,8 +151,7 @@ public:
   // Callback states may be set on the event handling thread for the stack on
   // the private state thread, so make sure to pass in the right policy stack
   // here.
-  [[nodiscard]] Guard
-  PushStopCallbackState() {
+  [[nodiscard]] Guard PushStopCallbackState() {
     Push(Policy::CreateStopCallbackState());
     return Guard(this);
   }

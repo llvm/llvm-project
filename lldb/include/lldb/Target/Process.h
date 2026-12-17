@@ -3482,10 +3482,10 @@ protected:
     }
 
     void SetPublicStateNoLock(lldb::StateType new_state) {
-       const Policy policy = PolicyStack::Get().Current();
+      const Policy policy = PolicyStack::Get().Current();
       if (policy.view == Policy::View::StopCallback)
         m_callback_state.SetValueNoLock(new_state);
-     m_public_state.SetValueNoLock(new_state);
+      m_public_state.SetValueNoLock(new_state);
     }
 
     bool SetPublicRunLockToRunning() {
@@ -3518,9 +3518,11 @@ protected:
       if (!m_policy_stack)
         return {};
       assert(PolicyStack::Get().Current().view == Policy::View::StopCallback);
-      m_process.ControlPrivateStateThread(Process::eBroadcastInternalStateControlPause);
+      m_process.ControlPrivateStateThread(
+          Process::eBroadcastInternalStateControlPause);
       PolicyStack::Guard ret_guard = m_policy_stack->PushStopCallbackState();
-      m_process.ControlPrivateStateThread(Process::eBroadcastInternalStateControlResume);
+      m_process.ControlPrivateStateThread(
+          Process::eBroadcastInternalStateControlResume);
       return ret_guard;
     }
 
@@ -3546,7 +3548,6 @@ protected:
     ThreadSafeValue<lldb::StateType> m_private_state;
     ///< The state of the process to the thread running stop callbacks
     ThreadSafeValue<lldb::StateType> m_callback_state;
-
 
     ///< HostThread for the thread that watches for internal state events
     HostThread m_private_state_thread;
@@ -3869,7 +3870,7 @@ private:
 
   lldb::thread_result_t
   RunPrivateStateThread(PrivateStateThread::Purpose purpose,
-      PrivateStateThread &this_private_state_thread);
+                        PrivateStateThread &this_private_state_thread);
 
 protected:
   void HandlePrivateEvent(lldb::EventSP &event_sp);

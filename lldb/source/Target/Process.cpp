@@ -4615,7 +4615,8 @@ Status Process::HaltPrivate() {
 }
 
 thread_result_t
-Process::RunPrivateStateThread(PrivateStateThread::Purpose purpose, PrivateStateThread &this_private_state_thread) {
+Process::RunPrivateStateThread(PrivateStateThread::Purpose purpose,
+                               PrivateStateThread &this_private_state_thread) {
   // All PSTs see the private reality (private state, private run lock).
   // A PST created to run an expression additionally skips frame providers
   // and recognizers, since that's the only reason RunThreadPlan spins up a
@@ -4940,17 +4941,16 @@ void Process::ProcessEventData::DoOnRemoval(Event *event_ptr) {
 
   StateType cur_state = m_state;
   bool restarted = Process::ProcessEventData::GetRestartedFromEvent(event_ptr);
-  llvm::scope_exit set_public_state([&] () {
-    process_sp->SetPublicState(cur_state, restarted);
-  });
-  
+  llvm::scope_exit set_public_state(
+      [&]() { process_sp->SetPublicState(cur_state, restarted); });
+
   {
     PolicyStack::Guard policy_guard =
         PolicyStack::Get().PushStopCallbackState();
     // If the state is exited, then the private state thread is already shut
     // down, and we don't need/can't tell it it is servicing a callback.
-    std::optional<PolicyStack::Guard> callback_guard
-      = process_sp->m_current_private_state_thread_sp->SetServicingCallbacks();
+    std::optional<PolicyStack::Guard> callback_guard =
+        process_sp->m_current_private_state_thread_sp->SetServicingCallbacks();
 
     if (m_state == eStateStopped && !m_restarted) {
       // Let process subclasses know we are about to do a public stop and do
@@ -4972,7 +4972,8 @@ void Process::ProcessEventData::DoOnRemoval(Event *event_ptr) {
     }
 
     bool does_anybody_have_an_opinion = false;
-    bool still_should_stop = ShouldStop(event_ptr, does_anybody_have_an_opinion);
+    bool still_should_stop =
+        ShouldStop(event_ptr, does_anybody_have_an_opinion);
 
     if (GetRestarted()) {
       return;
@@ -4985,8 +4986,9 @@ void Process::ProcessEventData::DoOnRemoval(Event *event_ptr) {
       // lock state.
       process_sp->PrivateResume();
     } else {
-      bool hijacked = process_sp->IsHijackedForEvent(eBroadcastBitStateChanged) &&
-                      !process_sp->StateChangedIsHijackedForSynchronousResume();
+      bool hijacked =
+          process_sp->IsHijackedForEvent(eBroadcastBitStateChanged) &&
+          !process_sp->StateChangedIsHijackedForSynchronousResume();
 
       if (!hijacked) {
         // If we didn't restart, run the Stop Hooks here.
