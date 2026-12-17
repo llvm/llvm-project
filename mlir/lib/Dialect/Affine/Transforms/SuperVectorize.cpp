@@ -1041,47 +1041,6 @@ static arith::ConstantOp createInitialVector(arith::AtomicRMWKind reductionKind,
   return newConstOp;
 }
 
-static Value getItersLeft(AffineForOp vecForOp, VectorizationState &state);
-
-/// Creates a mask used to filter out garbage elements in the last iteration
-/// of unaligned loops. If a mask is not required then `nullptr` is returned.
-/// The mask will be a vector of booleans representing meaningful vector
-/// elements in the current iteration. It is filled with ones for each iteration
-/// except for the last one, where it has the form `11...100...0` with the
-/// number of ones equal to the number of meaningful elements (i.e. the number
-/// of iterations that would be left in the original loop).
-static Value createMask(AffineForOp vecForOp, VectorizationState &state) {
-  assert(state.strategy->vectorSizes.size() == 1 &&
-         "Creating a mask non-1-D vectors is not supported.");
-  assert(vecForOp.getStep() == state.strategy->vectorSizes[0] &&
-         "Creating a mask for loops with non-unit original step size is not "
-         "supported.");
-
-  // Check if we have already created the mask.
-  if (Value mask = state.vecLoopToMask.lookup(vecForOp))
-    return mask;
-
-  Value itersLeft = getItersLeft(vecForOp, state);
-  if (!itersLeft)
-    return nullptr;
-
-  // We generate the mask using the `vector.create_mask` operation which accepts
-  // the number of meaningful elements (i.e. the length of the prefix of 1s).
-  OpBuilder::InsertionGuard guard(state.builder);
-  state.builder.setInsertionPointAfterValue(itersLeft);
-  Type maskTy = VectorType::get(state.strategy->vectorSizes,
-                                state.builder.getIntegerType(1));
-  Value mask = vector::CreateMaskOp::create(state.builder, vecForOp.getLoc(),
-                                            maskTy, itersLeft);
-
-  LLVM_DEBUG(dbgs() << "\n[early-vect]+++++ creating a mask:\n"
-                    << itersLeft << "\n"
-                    << mask << "\n");
-
-  state.vecLoopToMask[vecForOp] = mask;
-  return mask;
-}
-
 /// Returns the number of original iterations left in the current iteration of
 /// `vecForOp`, or null if the vector size divides the trip count.
 static Value getItersLeft(AffineForOp vecForOp, VectorizationState &state) {
@@ -1123,6 +1082,45 @@ static Value getItersLeft(AffineForOp vecForOp, VectorizationState &state) {
 
   it->second = itersLeft;
   return itersLeft;
+}
+
+/// Creates a mask used to filter out garbage elements in the last iteration
+/// of unaligned loops. If a mask is not required then `nullptr` is returned.
+/// The mask will be a vector of booleans representing meaningful vector
+/// elements in the current iteration. It is filled with ones for each iteration
+/// except for the last one, where it has the form `11...100...0` with the
+/// number of ones equal to the number of meaningful elements (i.e. the number
+/// of iterations that would be left in the original loop).
+static Value createMask(AffineForOp vecForOp, VectorizationState &state) {
+  assert(state.strategy->vectorSizes.size() == 1 &&
+         "Creating a mask non-1-D vectors is not supported.");
+  assert(vecForOp.getStep() == state.strategy->vectorSizes[0] &&
+         "Creating a mask for loops with non-unit original step size is not "
+         "supported.");
+
+  // Check if we have already created the mask.
+  if (Value mask = state.vecLoopToMask.lookup(vecForOp))
+    return mask;
+
+  Value itersLeft = getItersLeft(vecForOp, state);
+  if (!itersLeft)
+    return nullptr;
+
+  // We generate the mask using the `vector.create_mask` operation which accepts
+  // the number of meaningful elements (i.e. the length of the prefix of 1s).
+  OpBuilder::InsertionGuard guard(state.builder);
+  state.builder.setInsertionPointAfterValue(itersLeft);
+  Type maskTy = VectorType::get(state.strategy->vectorSizes,
+                                state.builder.getIntegerType(1));
+  Value mask = vector::CreateMaskOp::create(state.builder, vecForOp.getLoc(),
+                                            maskTy, itersLeft);
+
+  LLVM_DEBUG(dbgs() << "\n[early-vect]+++++ creating a mask:\n"
+                    << itersLeft << "\n"
+                    << mask << "\n");
+
+  state.vecLoopToMask[vecForOp] = mask;
+  return mask;
 }
 
 /// Creates a write mask that disables the lanes past the trip count of their

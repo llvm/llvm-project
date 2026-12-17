@@ -10,6 +10,7 @@
 // VECT-DAG: #[[$map_proj_d0d1_d0zero:map[0-9]*]] = affine_map<(d0, d1) -> (d0, 0)>
 // VECT-DAG: #[[$map_left_6:map[0-9]*]] = affine_map<(d0) -> (-d0 + 6)>
 // VECT-DAG: #[[$map_left_10:map[0-9]*]] = affine_map<(d0) -> (-d0 + 10)>
+// VECT-DAG: #[[$map_left_sym:map[0-9]*]] = affine_map<(d0)[s0] -> (-d0 + s0)>
 
 func.func @vec2d(%A : memref<?x?x?xf32>) {
    %c0 = arith.constant 0 : index
@@ -112,10 +113,14 @@ func.func @vectorize_matmul(%arg0: memref<?x?xf32>, %arg1: memref<?x?xf32>, %arg
   // VECT-NEXT: %[[M:.*]] = memref.dim %{{.*}}, %[[C0]] : memref<?x?xf32>
   // VECT-NEXT: %[[K:.*]] = memref.dim %{{.*}}, %[[C1]] : memref<?x?xf32>
   // VECT-NEXT: %[[N:.*]] = memref.dim %{{.*}}, %[[C1]] : memref<?x?xf32>
-  //      VECT: {{.*}} #[[$map_id1]](%[[M]]) step 4 {
-  //      VECT:   {{.*}} #[[$map_id1]](%[[N]]) step 8 {
-  //      VECT:     %[[VC0:.*]] = arith.constant dense<0.000000e+00> : vector<4x8xf32>
-  // VECT:          vector.mask %{{.*}} { vector.transfer_write %[[VC0]], %{{.*}}[%{{.*}}, %{{.*}}] {in_bounds = [true, true]} : vector<4x8xf32>, memref<?x?xf32> }
+  //      VECT: affine.for %[[I0:.*]] = #[[$map_id1]](%[[C0]]) to #[[$map_id1]](%[[M]]) step 4 {
+  // VECT-NEXT:   %[[I0_LEFT:.*]] = affine.apply #[[$map_left_sym]](%[[I0]])[%[[M]]]
+  // VECT-NEXT:   affine.for %[[I1:.*]] = #[[$map_id1]](%[[C0]]) to #[[$map_id1]](%[[N]]) step 8 {
+  // VECT-NEXT:     %[[I1_LEFT:.*]] = affine.apply #[[$map_left_sym]](%[[I1]])[%[[N]]]
+  // VECT-NEXT:     %[[VC0:.*]] = arith.constant dense<0.000000e+00> : vector<4x8xf32>
+  // VECT-NEXT:     %[[TRIP_MASK:.*]] = vector.create_mask %[[I0_LEFT]], %[[I1_LEFT]] : vector<4x8xi1>
+  //      VECT:     %[[MASK:.*]] = arith.andi %{{.*}}, %[[TRIP_MASK]] : vector<4x8xi1>
+  // VECT-NEXT:     vector.mask %[[MASK]] { vector.transfer_write %[[VC0]], %{{.*}}[%[[I0]], %[[I1]]] {in_bounds = [true, true]} : vector<4x8xf32>, memref<?x?xf32> }
   affine.for %i0 = affine_map<(d0) -> (d0)>(%c0) to affine_map<(d0) -> (d0)>(%M) {
     affine.for %i1 = affine_map<(d0) -> (d0)>(%c0) to affine_map<(d0) -> (d0)>(%N) {
       %cst = arith.constant 0.000000e+00 : f32
