@@ -188,6 +188,13 @@ overloading. With member function support, HLSL also has a `this` keyword. The
 `this` keyword is an example of one of the places where HLSL relies on
 references in the AST, because `this` is a reference.
 
+### Operator Overloading
+
+HLSL supports non-static member operator overloads on structs and classes,
+except for assignment, compound assignment, increment, decrement, and bitshift
+operators. Non-member operator overloads are not allowed. Ordinary struct
+assignment remains supported and performs a memberwise copy.
+
 ### Bitshifts
 
 In deviation from C, HLSL bitshifts are defined to mask the shift count by the
