@@ -1197,8 +1197,6 @@ LogicalResult spirv::Deserializer::processType(spirv::Opcode opcode,
            << spirv::stringifyOpcode(opcode) << " needs at least one <id>";
   }
 
-  /// TODO: Types might be forward declared in some instructions and need to be
-  /// handled appropriately.
   if (typeMap.count(operands[0])) {
     return emitError(unknownLoc, "duplicate definition for result <id> ")
            << operands[0];
