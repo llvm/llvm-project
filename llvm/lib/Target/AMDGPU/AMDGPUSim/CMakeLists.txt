@@ -6,6 +6,7 @@ add_llvm_component_library(LLVMAMDGPUSim
 
   LINK_COMPONENTS
   Support
+  TargetParser
 
   ADD_TO_COMPONENT
   AMDGPU
