@@ -339,27 +339,51 @@ inline wchar_t* realpath(const wchar_t* path, [[maybe_unused]] wchar_t* resolved
   if (!h) {
     return nullptr;
   }
-  size_t buff_size = MAX_PATH + 10;
-  std::unique_ptr<wchar_t, decltype(&::free)> buff(static_cast<wchar_t*>(malloc(buff_size * sizeof(wchar_t))), &::free);
-  DWORD retval = GetFinalPathNameByHandleW(h, buff.get(), buff_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-  if (retval > buff_size) {
-    buff_size = retval;
-    buff.reset(static_cast<wchar_t*>(malloc(buff_size * sizeof(wchar_t))));
-    retval = GetFinalPathNameByHandleW(h, buff.get(), buff_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-  }
-  if (!retval) {
-    return nullptr;
-  }
-  wchar_t* ptr = buff.get();
-  if (!wcsncmp(ptr, L"\\\\?\\", 4)) {
-    if (ptr[5] == ':') { // \\?\X: -> X:
-      memmove(&ptr[0], &ptr[4], (wcslen(&ptr[4]) + 1) * sizeof(wchar_t));
-    } else if (!wcsncmp(&ptr[4], L"UNC\\", 4)) { // \\?\UNC\server -> \\server
-      wcscpy(&ptr[0], L"\\\\");
-      memmove(&ptr[2], &ptr[8], (wcslen(&ptr[8]) + 1) * sizeof(wchar_t));
+
+  size_t buffer_size = 0;
+
+  {
+    // Second arg to GetFinalPathNameByHandleW is _In_ not _In_opt_, so we need to pass _something_.
+    wchar_t buffer[1] = { L'\0' };
+    buffer_size       = GetFinalPathNameByHandleW(h, &buffer[0], 1, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (!buffer_size) {
+      return nullptr;
     }
   }
-  return buff.release();
+
+  std::unique_ptr<wchar_t, decltype(&::free)> buffer(static_cast<wchar_t*>(malloc(buffer_size * sizeof(wchar_t))), &::free);
+  if (buffer.get() == nullptr) {
+    SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+    return nullptr;
+  }
+
+  size_t path_length = GetFinalPathNameByHandleW(h, buffer.get(), buffer_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  if ((!path_length) || (path_length >= buffer_size)) {
+    return nullptr;
+  }
+
+  // \\?\X: -> X:
+  // \\?\UNC\server -> \\server
+  wchar_t* const ptr = buffer.get();
+  if (path_length >= 6 &&
+      ptr[0] == L'\\' &&
+      ptr[1] == L'\\' &&
+      ptr[2] == L'?' &&
+      ptr[3] == L'\\') {
+    if (ptr[5] == L':') {
+      wmemmove(&ptr[0], &ptr[4], (path_length + 1) - 4);
+    } else {
+      if (path_length >= 8 &&
+          (ptr[4] == L'U' || ptr[4] == L'u') &&
+          (ptr[5] == L'N' || ptr[5] == L'n') &&
+          (ptr[6] == L'C' || ptr[6] == L'c') &&
+           ptr[7] == L'\\') {
+        wmemmove(&ptr[2], &ptr[8], (path_length + 1) - 8);
+      }
+    }
+  }
+
+  return buffer.release();
 }
 
 #  define AT_FDCWD -1
