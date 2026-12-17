@@ -374,7 +374,7 @@ TEST_F(OpenACCLaunchPlanTest, VectorRoutineKeepsGivenThreadXWithoutOverride) {
   Value given = launchArg(*module, 64, threadX());
   ComputeRegionOp region = routineRegion(*module, ValueRange{given});
   LaunchPlanOptions options;
-  options.overrideRoutineThreadX = false;
+  options.overrideRoutineThread = false;
   LaunchPlan plan = planFor(region, {}, options);
 
   EXPECT_EQ(constOrNeg(plan.threadWidths[0]), 64);
