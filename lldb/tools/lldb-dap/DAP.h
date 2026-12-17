@@ -326,8 +326,7 @@ struct DAP final : public DAPTransport::MessageHandler {
   llvm::Error RunInitCommands();
   llvm::Error RunPreRunCommands();
   void RunPostRunCommands();
-  /// Runs the stopCommands in \a thread, the thread that stopped.
-  void RunStopCommands(const lldb::SBThread &thread);
+  void RunStopCommands(lldb::SBThread &thread);
   void RunExitCommands();
   void RunTerminateCommands();
 

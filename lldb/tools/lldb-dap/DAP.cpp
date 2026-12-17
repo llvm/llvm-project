@@ -668,18 +668,24 @@ llvm::Error DAP::RunPreRunCommands() {
 }
 
 void DAP::RunPostRunCommands() {
+  lldb::SBProcess process = target.GetProcess();
+  lldb::SBExecutionContext context =
+      process ? lldb::SBExecutionContext(process) : GetTargetContext(target);
+
   if (auto error =
           RunLLDBCommands("postRunCommands", configuration.postRunCommands,
-                          GetTargetContext(target),
-                          /*stop_on_error=*/false)) {
+                          context, /*stop_on_error=*/false)) {
     std::string message = llvm::toString(std::move(error));
     SendOutput(OutputType::Important, message);
   }
 }
 
-void DAP::RunStopCommands(const lldb::SBThread &thread) {
+void DAP::RunStopCommands(lldb::SBThread &thread) {
+  lldb::SBFrame frame = thread.GetSelectedFrame();
+  lldb::SBExecutionContext context = frame ? lldb::SBExecutionContext(frame)
+                                           : lldb::SBExecutionContext(thread);
   llvm::consumeError(RunLLDBCommands("stopCommands", configuration.stopCommands,
-                                     lldb::SBExecutionContext(thread),
+                                     context,
                                      /*stop_on_error=*/false));
 }
 
