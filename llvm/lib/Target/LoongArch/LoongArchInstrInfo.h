@@ -15,6 +15,7 @@
 
 #include "LoongArchRegisterInfo.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
+#include <optional>
 
 #define GET_INSTRINFO_HEADER
 #include "LoongArchGenInstrInfo.inc"
@@ -120,6 +121,22 @@ public:
                            ExtAddrMode &AM) const override;
   MachineInstr *emitLdStWithAddr(MachineInstr &MemI,
                                  const ExtAddrMode &AM) const override;
+
+  bool useMachineCombiner() const override { return true; }
+
+  bool isAssociativeAndCommutative(const MachineInstr &Inst,
+                                   bool Invert) const override;
+
+  std::optional<unsigned> getInverseOpcode(unsigned Opcode) const override;
+
+  std::optional<int64_t> getDefinedConstant(const MachineInstr &MI) const;
+  bool foldZeroIntoR0(MachineInstr &MI, Register Reg) const;
+  bool foldConstantIntoImm(MachineInstr &MI, Register Reg, int64_t C) const;
+
+  bool getConstValDefinedInReg(const MachineInstr &MI, const Register Reg,
+                               int64_t &ImmVal) const override;
+  bool foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI, Register Reg,
+                     MachineRegisterInfo *MRI) const override;
 
 protected:
   const LoongArchSubtarget &STI;

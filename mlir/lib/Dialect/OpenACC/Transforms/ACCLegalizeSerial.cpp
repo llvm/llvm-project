@@ -17,6 +17,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -34,12 +35,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCLEGALIZESERIAL
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-legalize-serial"
 
@@ -105,6 +102,11 @@ class ACCLegalizeSerial
     : public mlir::acc::impl::ACCLegalizeSerialBase<ACCLegalizeSerial> {
 public:
   using ACCLegalizeSerialBase<ACCLegalizeSerial>::ACCLegalizeSerialBase;
+
+  void getDependentDialects(DialectRegistry &registry) const override {
+    ACCLegalizeSerialBase<ACCLegalizeSerial>::getDependentDialects(registry);
+    acc::registerAllExtensions(registry);
+  }
   void runOnOperation() override {
     func::FuncOp funcOp = getOperation();
     MLIRContext *context = funcOp.getContext();
@@ -113,5 +115,4 @@ public:
     (void)applyPatternsGreedily(funcOp, std::move(patterns));
   }
 };
-
 } // namespace

@@ -60,7 +60,7 @@ def : Pat<(X86callseq_start timm:$amt1, timm:$amt2),
 let SchedRW = [WriteSystem] in {
 
 // x86-64 va_start lowering magic.
-let hasSideEffects = 1, mayStore = 1, Defs = [EFLAGS] in {
+let hasSideEffects = 1, mayStore = 1, isNotDuplicable = 1, Defs = [EFLAGS] in {
 def VASTART_SAVE_XMM_REGS : I<0, Pseudo,
                               (outs),
                               (ins GR8:$al, i8mem:$regsavefi, variable_ops),
@@ -982,7 +982,7 @@ def LCMPXCHG16B : RI<0xC7, MRM1m, (outs), (ins i128mem:$ptr),
 // the base pointer. Indeed, in such situation RBX is a reserved
 // register and the register allocator will ignore any use/def of
 // it. In other words, the register will not fix the clobbering of
-// RBX that will happen when setting the arguments for the instrucion.
+// RBX that will happen when setting the arguments for the instruction.
 //
 // Unlike the actual related instruction, we mark that this one
 // defines RBX (instead of using RBX).
@@ -1536,6 +1536,15 @@ def : Pat<(extloadi64i8 addr:$src),
 def : Pat<(extloadi64i16 addr:$src),
           (SUBREG_TO_REG (MOVZX32rm16 addr:$src), sub_32bit)>;
 
+// The mask clears all upper bits, so a wider AND also performs the extension.
+foreach suffix = ["", "_ND"] in {
+  let Predicates = [!if(!eq(suffix, ""), NoNDD, HasNDD)] in
+  def : Pat<(i32 (zext (and_su GR8:$src, imm:$mask))),
+            (!cast<Instruction>(AND32ri#suffix)
+              (INSERT_SUBREG (i32 (IMPLICIT_DEF)), GR8:$src, sub_8bit),
+              (i32 (GetLo32XForm imm:$mask)))>;
+}
+
 // anyext. Define these to do an explicit zero-extend to
 // avoid partial-register updates.
 def : Pat<(i16 (anyext GR8 :$src)), (EXTRACT_SUBREG
@@ -1794,7 +1803,8 @@ def : Pat<(and GR64:$src, 0xff),
 } // AddedComplexity = 1
 
 
-// Try to use BTS/BTR/BTC for single bit operations on the upper 32-bits.
+// Try to use BTS/BTR/BTC for single bit operations whose mask doesn't fit in an
+// 8-bit immediate.
 
 def BTRXForm : SDNodeXForm<imm, [{
   // Transformation function: Find the lowest 0.
@@ -1806,22 +1816,42 @@ def BTCBTSXForm : SDNodeXForm<imm, [{
   return getI64Imm((uint8_t)N->getAPIntValue().countr_zero(), SDLoc(N));
 }]>;
 
+def BTRMask32 : ImmLeaf<i32, [{
+  return !isInt<8>(Imm) && isPowerOf2_32(~(uint32_t)Imm);
+}]>;
+
 def BTRMask64 : ImmLeaf<i64, [{
-  return !isUInt<32>(Imm) && !isInt<32>(Imm) && isPowerOf2_64(~Imm);
+  return !isInt<8>(Imm) && isPowerOf2_64(~Imm);
+}]>;
+
+def BTCBTSMask32 : ImmLeaf<i32, [{
+  return !isInt<8>(Imm) && isPowerOf2_32((uint32_t)Imm);
 }]>;
 
 def BTCBTSMask64 : ImmLeaf<i64, [{
-  return !isInt<32>(Imm) && isPowerOf2_64(Imm);
+  return !isInt<8>(Imm) && isPowerOf2_64(Imm);
 }]>;
 
 // For now only do this for optsize.
 let AddedComplexity = 1, Predicates=[OptForSize] in {
+  def : Pat<(and GR32:$src1, BTRMask32:$mask),
+            (BTR32ri8 GR32:$src1, (BTRXForm imm:$mask))>;
   def : Pat<(and GR64:$src1, BTRMask64:$mask),
             (BTR64ri8 GR64:$src1, (BTRXForm imm:$mask))>;
+  def : Pat<(or GR32:$src1, BTCBTSMask32:$mask),
+            (BTS32ri8 GR32:$src1, (BTCBTSXForm imm:$mask))>;
   def : Pat<(or GR64:$src1, BTCBTSMask64:$mask),
             (BTS64ri8 GR64:$src1, (BTCBTSXForm imm:$mask))>;
+  // xor with GR32 is handled below.
   def : Pat<(xor GR64:$src1, BTCBTSMask64:$mask),
             (BTC64ri8 GR64:$src1, (BTCBTSXForm imm:$mask))>;
+}
+
+// Adding/XORing the sign bit <-> toggling it.
+let AddedComplexity = 10, Predicates = [OptForSize] in {
+  def : Pat<(add GR32:$src1, -2147483648), (BTC32ri8 GR32:$src1, 31)>;
+  def : Pat<(xor GR32:$src1, BTCBTSMask32:$mask),
+            (BTC32ri8 GR32:$src1, (BTCBTSXForm imm:$mask))>;
 }
 
 

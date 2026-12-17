@@ -1197,3 +1197,492 @@ define i8 @scmp_zero_of_sext_memcmp(ptr %x, ptr %y) {
 
 declare void @use64(i64 %value)
 declare i32 @memcmp(ptr, ptr, i64)
+
+define i8 @scmp_add_common_op(i32 %a, i32 %b, i32 %n) {
+; CHECK-LABEL: define i8 @scmp_add_common_op(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = add nsw i32 %a, %n
+  %bn = add nsw i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+define i8 @scmp_addlike_common_op(i32 %a, i32 %b, i32 %n) {
+; CHECK-LABEL: define i8 @scmp_addlike_common_op(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = add nsw i32 %n, %a
+  %bn = or disjoint i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+; Negative test: signed ordering cannot be preserved without nsw.
+define i8 @scmp_add_common_op_no_nsw(i32 %a, i32 %b, i32 %n) {
+; CHECK-LABEL: define i8 @scmp_add_common_op_no_nsw(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = add i32 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = add i32 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[AN]], i32 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = add i32 %a, %n
+  %bn = add i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+; Negative test: nuw does not preserve signed ordering.
+define i8 @scmp_add_common_op_nuw(i32 %a, i32 %b, i32 %n) {
+; CHECK-LABEL: define i8 @scmp_add_common_op_nuw(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = add nuw i32 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = add nuw i32 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[AN]], i32 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = add nuw i32 %a, %n
+  %bn = add nuw i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+define i8 @scmp_sub_common_rhs(i32 %a, i32 %b, i32 %n) {
+; CHECK-LABEL: define i8 @scmp_sub_common_rhs(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = sub nsw i32 %a, %n
+  %bn = sub nsw i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+define i8 @scmp_sub_common_lhs(i32 %n, i32 %a, i32 %b) {
+; CHECK-LABEL: define i8 @scmp_sub_common_lhs(
+; CHECK-SAME: i32 [[N:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[B]], i32 [[A]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %na = sub nsw i32 %n, %a
+  %nb = sub nsw i32 %n, %b
+  %r = call i8 @llvm.scmp(i32 %na, i32 %nb)
+  ret i8 %r
+}
+
+; Negative test: signed subtraction needs nsw on both operations.
+define i8 @scmp_sub_common_rhs_no_nsw(i32 %a, i32 %b, i32 %n) {
+; CHECK-LABEL: define i8 @scmp_sub_common_rhs_no_nsw(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = sub i32 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = sub nsw i32 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[AN]], i32 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = sub i32 %a, %n
+  %bn = sub nsw i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+define i8 @scmp_mul_common_positive(i32 %a, i32 %b,
+; CHECK-LABEL: define i8 @scmp_mul_common_positive(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 range(i32 1, 10) [[N:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  i32 range(i32 1, 10) %n) {
+  %an = mul nsw i32 %a, %n
+  %bn = mul nsw i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+define i8 @scmp_mul_common_negative(i32 %a, i32 %b,
+; CHECK-LABEL: define i8 @scmp_mul_common_negative(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 range(i32 -10, 0) [[N:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[B]], i32 [[A]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  i32 range(i32 -10, 0) %n) {
+  %an = mul nsw i32 %a, %n
+  %bn = mul nsw i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+define i8 @scmp_mul_common_negative_commuted(i32 %a, i32 %b,
+; CHECK-LABEL: define i8 @scmp_mul_common_negative_commuted(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 range(i32 -10, 0) [[N:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[B]], i32 [[A]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  i32 range(i32 -10, 0) %n) {
+  %an = mul nsw i32 %n, %a
+  %bn = mul nsw i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+; Negative test: a nonzero multiplier with unknown sign may reverse ordering.
+define i8 @scmp_mul_common_unknown_sign(i32 %a, i32 %b,
+; CHECK-LABEL: define i8 @scmp_mul_common_unknown_sign(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 range(i32 1, 0) [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = mul nsw i32 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = mul nsw i32 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[AN]], i32 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  i32 range(i32 1, 0) %n) {
+  %an = mul nsw i32 %a, %n
+  %bn = mul nsw i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+; Negative test: signed multiplication needs nsw on both operations.
+define i8 @scmp_mul_common_positive_no_nsw(
+; CHECK-LABEL: define i8 @scmp_mul_common_positive_no_nsw(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i32 range(i32 1, 10) [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = mul i32 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = mul nsw i32 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[AN]], i32 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  i32 %a, i32 %b, i32 range(i32 1, 10) %n) {
+  %an = mul i32 %a, %n
+  %bn = mul nsw i32 %b, %n
+  %r = call i8 @llvm.scmp(i32 %an, i32 %bn)
+  ret i8 %r
+}
+
+define <2 x i8> @scmp_add_common_op_vec(<2 x i32> %a, <2 x i32> %b,
+; CHECK-LABEL: define <2 x i8> @scmp_add_common_op_vec(
+; CHECK-SAME: <2 x i32> [[A:%.*]], <2 x i32> [[B:%.*]], <2 x i32> [[N:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call <2 x i8> @llvm.scmp.v2i8.v2i32(<2 x i32> [[A]], <2 x i32> [[B]])
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  <2 x i32> %n) {
+  %an = add nsw <2 x i32> %a, %n
+  %bn = add nsw <2 x i32> %b, %n
+  %r = call <2 x i8> @llvm.scmp(<2 x i32> %an, <2 x i32> %bn)
+  ret <2 x i8> %r
+}
+
+define i8 @scmp_shl_nsw_common(i8 %a, i8 %b, i8 %n) {
+; CHECK-LABEL: define i8 @scmp_shl_nsw_common(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i8(i8 [[A]], i8 [[B]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = shl nsw i8 %a, %n
+  %bn = shl nsw i8 %b, %n
+  %r = call i8 @llvm.scmp(i8 %an, i8 %bn)
+  ret i8 %r
+}
+
+; Negative test: left shift needs nsw on both operations.
+define i8 @scmp_shl_common_no_nsw(i8 %a, i8 %b, i8 %n) {
+; CHECK-LABEL: define i8 @scmp_shl_common_no_nsw(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = shl i8 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = shl nsw i8 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i8(i8 [[AN]], i8 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = shl i8 %a, %n
+  %bn = shl nsw i8 %b, %n
+  %r = call i8 @llvm.scmp(i8 %an, i8 %bn)
+  ret i8 %r
+}
+
+; Negative test: nuw is not enough for canceling left shift for scmp.
+define i8 @scmp_shl_common_nuw_not_enough(i8 %a, i8 %b, i8 %n) {
+; CHECK-LABEL: define i8 @scmp_shl_common_nuw_not_enough(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = shl nuw i8 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = shl nuw i8 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i8(i8 [[AN]], i8 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = shl nuw i8 %a, %n
+  %bn = shl nuw i8 %b, %n
+  %r = call i8 @llvm.scmp(i8 %an, i8 %bn)
+  ret i8 %r
+}
+
+; Negative test: lshr exact doesn't fold for scmp.
+define i8 @scmp_lshr_exact_common(i8 %a, i8 %b, i8 %n) {
+; CHECK-LABEL: define i8 @scmp_lshr_exact_common(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = lshr exact i8 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = lshr exact i8 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i8(i8 [[AN]], i8 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = lshr exact i8 %a, %n
+  %bn = lshr exact i8 %b, %n
+  %r = call i8 @llvm.scmp(i8 %an, i8 %bn)
+  ret i8 %r
+}
+
+define i8 @scmp_ashr_exact_common(i8 %a, i8 %b, i8 %n) {
+; CHECK-LABEL: define i8 @scmp_ashr_exact_common(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i8(i8 [[A]], i8 [[B]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = ashr exact i8 %a, %n
+  %bn = ashr exact i8 %b, %n
+  %r = call i8 @llvm.scmp(i8 %an, i8 %bn)
+  ret i8 %r
+}
+
+; Negative test: ashr needs exact on both
+define i8 @scmp_ashr_common_no_exact(i8 %a, i8 %b, i8 %n) {
+; CHECK-LABEL: define i8 @scmp_ashr_common_no_exact(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = ashr i8 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = ashr exact i8 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i8(i8 [[AN]], i8 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = ashr i8 %a, %n
+  %bn = ashr exact i8 %b, %n
+  %r = call i8 @llvm.scmp(i8 %an, i8 %bn)
+  ret i8 %r
+}
+
+; Negative test: udiv exact doesn't fold for scmp
+define i8 @scmp_udiv_exact_common(i8 %a, i8 %b, i8 %n) {
+; CHECK-LABEL: define i8 @scmp_udiv_exact_common(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]], i8 [[N:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = udiv exact i8 [[A]], [[N]]
+; CHECK-NEXT:    [[BN:%.*]] = udiv exact i8 [[B]], [[N]]
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i8(i8 [[AN]], i8 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = udiv exact i8 %a, %n
+  %bn = udiv exact i8 %b, %n
+  %r = call i8 @llvm.scmp(i8 %an, i8 %bn)
+  ret i8 %r
+}
+
+define i8 @scmp_sdiv_exact_common_positive_const_divisor(i8 %a, i8 %b) {
+; CHECK-LABEL: define i8 @scmp_sdiv_exact_common_positive_const_divisor(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.scmp.i8.i8(i8 [[A]], i8 [[B]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = sdiv exact i8 %a, 33
+  %bn = sdiv exact i8 %b, 33
+  %r = call i8 @llvm.scmp(i8 %an, i8 %bn)
+  ret i8 %r
+}
+
+; Negative test: sdiv needs exact on both
+define i8 @ucmp_sdiv_common_no_exact(i8 %a, i8 %b) {
+; CHECK-LABEL: define i8 @ucmp_sdiv_common_no_exact(
+; CHECK-SAME: i8 [[A:%.*]], i8 [[B:%.*]]) {
+; CHECK-NEXT:    [[AN:%.*]] = sdiv i8 [[A]], 33
+; CHECK-NEXT:    [[BN:%.*]] = sdiv exact i8 [[B]], 33
+; CHECK-NEXT:    [[R:%.*]] = call i8 @llvm.ucmp.i8.i8(i8 [[AN]], i8 [[BN]])
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %an = sdiv i8 %a, 33
+  %bn = sdiv exact i8 %b, 33
+  %r = call i8 @llvm.ucmp(i8 %an, i8 %bn)
+  ret i8 %r
+}
+
+define i1 @scmp_zero_and_signbit(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_and_signbit(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = and i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i32 @llvm.scmp.i32.i32(i32 %x, i32 0)
+  %b = call i32 @llvm.scmp.i32.i32(i32 %y, i32 0)
+  %v = and i32 %a, %b
+  %r = icmp slt i32 %v, 0
+  ret i1 %r
+}
+
+define i1 @scmp_zero_or_signbit(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_or_signbit(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = or i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i32 @llvm.scmp.i32.i32(i32 %x, i32 0)
+  %b = call i32 @llvm.scmp.i32.i32(i32 %y, i32 0)
+  %v = or i32 %a, %b
+  %r = icmp slt i32 %v, 0
+  ret i1 %r
+}
+
+define i1 @scmp_zero_xor_signbit(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_xor_signbit(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = xor i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i32 @llvm.scmp.i32.i32(i32 %x, i32 0)
+  %b = call i32 @llvm.scmp.i32.i32(i32 %y, i32 0)
+  %v = xor i32 %a, %b
+  %r = icmp slt i32 %v, 0
+  ret i1 %r
+}
+
+define <2 x i1> @scmp_zero_and_signbit_vec(<2 x i32> %x, <2 x i32> %y) {
+; CHECK-LABEL: define <2 x i1> @scmp_zero_and_signbit_vec(
+; CHECK-SAME: <2 x i32> [[X:%.*]], <2 x i32> [[Y:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = and <2 x i32> [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt <2 x i32> [[V]], zeroinitializer
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %a = call <2 x i32> @llvm.scmp.v2i32.v2i32(<2 x i32> %x, <2 x i32> zeroinitializer)
+  %b = call <2 x i32> @llvm.scmp.v2i32.v2i32(<2 x i32> %y, <2 x i32> zeroinitializer)
+  %v = and <2 x i32> %a, %b
+  %r = icmp slt <2 x i32> %v, zeroinitializer
+  ret <2 x i1> %r
+}
+
+; Only the sign bit of the outer scmp is demanded, which in turn only
+; demands the sign bit of the inner scmps.
+define i1 @scmp_zero_signbit_chain(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_signbit_chain(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[V:%.*]] = and i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i32 @llvm.scmp.i32.i32(i32 %x, i32 0)
+  %b = call i32 @llvm.scmp.i32.i32(i32 %y, i32 0)
+  %v = and i32 %a, %b
+  %s = call i32 @llvm.scmp.i32.i32(i32 %v, i32 0)
+  %r = icmp slt i32 %s, 0
+  ret i1 %r
+}
+
+define i1 @scmp_zero_and_signbit_wider(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_and_signbit_wider(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[V1:%.*]] = and i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[V1]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i64 @llvm.scmp.i64.i32(i32 %x, i32 0)
+  %b = call i64 @llvm.scmp.i64.i32(i32 %y, i32 0)
+  %v = and i64 %a, %b
+  %r = icmp slt i64 %v, 0
+  ret i1 %r
+}
+
+define <2 x i1> @scmp_zero_and_signbit_wider_vec(<2 x i32> %x, <2 x i32> %y) {
+; CHECK-LABEL: define <2 x i1> @scmp_zero_and_signbit_wider_vec(
+; CHECK-SAME: <2 x i32> [[X:%.*]], <2 x i32> [[Y:%.*]]) {
+; CHECK-NEXT:    [[V1:%.*]] = and <2 x i32> [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt <2 x i32> [[V1]], zeroinitializer
+; CHECK-NEXT:    ret <2 x i1> [[R]]
+;
+  %a = call <2 x i64> @llvm.scmp.v2i64.v2i32(<2 x i32> %x, <2 x i32> zeroinitializer)
+  %b = call <2 x i64> @llvm.scmp.v2i64.v2i32(<2 x i32> %y, <2 x i32> zeroinitializer)
+  %v = and <2 x i64> %a, %b
+  %r = icmp slt <2 x i64> %v, zeroinitializer
+  ret <2 x i1> %r
+}
+
+; Negative test: all bits are demanded, not just the sign bit.
+define i1 @scmp_zero_and_eq_zero(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_and_eq_zero(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call i32 @llvm.scmp.i32.i32(i32 [[X]], i32 0)
+; CHECK-NEXT:    [[B:%.*]] = call i32 @llvm.scmp.i32.i32(i32 [[Y]], i32 0)
+; CHECK-NEXT:    [[V:%.*]] = and i32 [[A]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = icmp eq i32 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i32 @llvm.scmp.i32.i32(i32 %x, i32 0)
+  %b = call i32 @llvm.scmp.i32.i32(i32 %y, i32 0)
+  %v = and i32 %a, %b
+  %r = icmp eq i32 %v, 0
+  ret i1 %r
+}
+
+; Negative test: RHS is not zero.
+define i1 @scmp_nonzero_rhs_and_signbit(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_nonzero_rhs_and_signbit(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call i32 @llvm.scmp.i32.i32(i32 [[X]], i32 1)
+; CHECK-NEXT:    [[B:%.*]] = call i32 @llvm.scmp.i32.i32(i32 [[Y]], i32 1)
+; CHECK-NEXT:    [[V:%.*]] = and i32 [[A]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i32 @llvm.scmp.i32.i32(i32 %x, i32 1)
+  %b = call i32 @llvm.scmp.i32.i32(i32 %y, i32 1)
+  %v = and i32 %a, %b
+  %r = icmp slt i32 %v, 0
+  ret i1 %r
+}
+
+; Negative test: scmp(0, X) has the sign of -X, not X.
+define i1 @scmp_zero_lhs_and_signbit(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_lhs_and_signbit(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call i32 @llvm.scmp.i32.i32(i32 0, i32 [[X]])
+; CHECK-NEXT:    [[B:%.*]] = call i32 @llvm.scmp.i32.i32(i32 0, i32 [[Y]])
+; CHECK-NEXT:    [[V:%.*]] = and i32 [[A]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i32 @llvm.scmp.i32.i32(i32 0, i32 %x)
+  %b = call i32 @llvm.scmp.i32.i32(i32 0, i32 %y)
+  %v = and i32 %a, %b
+  %r = icmp slt i32 %v, 0
+  ret i1 %r
+}
+
+; Negative test: result type differs from the operand type.
+define i1 @scmp_zero_and_signbit_narrower(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_and_signbit_narrower(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[X]], i32 0)
+; CHECK-NEXT:    [[B:%.*]] = call i8 @llvm.scmp.i8.i32(i32 [[Y]], i32 0)
+; CHECK-NEXT:    [[V:%.*]] = and i8 [[A]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i8 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i8 @llvm.scmp.i8.i32(i32 %x, i32 0)
+  %b = call i8 @llvm.scmp.i8.i32(i32 %y, i32 0)
+  %v = and i8 %a, %b
+  %r = icmp slt i8 %v, 0
+  ret i1 %r
+}
+
+; Negative test: add demands low bits too, because of carries.
+define i1 @scmp_zero_add_signbit(i32 %x, i32 %y) {
+; CHECK-LABEL: define i1 @scmp_zero_add_signbit(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call i32 @llvm.scmp.i32.i32(i32 [[X]], i32 0)
+; CHECK-NEXT:    [[B:%.*]] = call i32 @llvm.scmp.i32.i32(i32 [[Y]], i32 0)
+; CHECK-NEXT:    [[V:%.*]] = add nsw i32 [[A]], [[B]]
+; CHECK-NEXT:    [[R:%.*]] = icmp slt i32 [[V]], 0
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %a = call i32 @llvm.scmp.i32.i32(i32 %x, i32 0)
+  %b = call i32 @llvm.scmp.i32.i32(i32 %y, i32 0)
+  %v = add i32 %a, %b
+  %r = icmp slt i32 %v, 0
+  ret i1 %r
+}

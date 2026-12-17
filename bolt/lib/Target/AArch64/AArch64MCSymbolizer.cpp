@@ -83,6 +83,7 @@ std::optional<Relocation>
 AArch64MCSymbolizer::adjustRelocation(const Relocation &Rel,
                                       const MCInst &Inst) const {
   BinaryContext &BC = Function.getBinaryContext();
+  const RelocationHandler &RH = BC.getRelocationHandler();
 
   // The linker can convert ADRP+ADD and ADRP+LDR instruction sequences into
   // NOP+ADR. After the conversion, the linker might keep the relocations and
@@ -90,8 +91,16 @@ AArch64MCSymbolizer::adjustRelocation(const Relocation &Rel,
   // get unexpected results. Hence, we check for the conversion/relaxation, and
   // ignore the relocation. The symbolization is done based on the PC-relative
   // value of the operand instead.
-  if (BC.MIB->isADR(Inst) && (Rel.Type == ELF::R_AARCH64_ADD_ABS_LO12_NC ||
-                              Rel.Type == ELF::R_AARCH64_LD64_GOT_LO12_NC))
+  //
+  // Also when disassembling function, which is implied by `CreateNewSymbols`
+  // being true, we want to skip the ADR_PREL_LO21 relocation associated with
+  // ADR, so we can make the right decision on whether to clone constant island
+  // (if it is referenced by the ADR) in tryAddingSymbolicOperand(), consistent
+  // with when constant island is referenced by LDR.
+  if (BC.MIB->isADR(Inst) &&
+      (Rel.Type == ELF::R_AARCH64_ADD_ABS_LO12_NC ||
+       Rel.Type == ELF::R_AARCH64_LD64_GOT_LO12_NC ||
+       (CreateNewSymbols && Rel.Type == ELF::R_AARCH64_ADR_PREL_LO21)))
     return std::nullopt;
 
   // The linker might perform TLS relocations relaxations, such as changed TLS
@@ -114,7 +123,7 @@ AArch64MCSymbolizer::adjustRelocation(const Relocation &Rel,
     }
   }
 
-  if (!Relocation::isGOT(Rel.Type))
+  if (!RH.isGOT(Rel.Type))
     return Rel;
 
   Relocation AdjustedRel = Rel;
@@ -137,7 +146,7 @@ AArch64MCSymbolizer::adjustRelocation(const Relocation &Rel,
   // Note that ADRP relaxation described above cannot happen for TLS relocation.
   // Since TLS relocations may not even have a valid symbol (not supported by
   // BOLT), we explicitly exclude them from the check.
-  if (BC.MIB->isADRP(Inst) && Rel.Addend == 0 && !Relocation::isTLS(Rel.Type)) {
+  if (BC.MIB->isADRP(Inst) && Rel.Addend == 0 && !RH.isTLS(Rel.Type)) {
     ErrorOr<uint64_t> SymbolValue = BC.getSymbolValue(*Rel.Symbol);
     assert(SymbolValue && "Symbol value should be set");
     const uint64_t SymbolPageAddr = *SymbolValue & ~0xfffULL;

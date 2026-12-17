@@ -13,6 +13,8 @@
 // RUN:                   %clang_cc1_cg_arm64_sve -DSVE_OVERLOADED_FORMS           -emit-llvm -disable-O0-optnone -o -        %s | %{optimize} | FileCheck %s --check-prefixes=C,LLVM
 // RUN:                   %clang_cc1_cg_arm64_sve -DSVE_OVERLOADED_FORMS           -emit-llvm -disable-O0-optnone -o - -x c++ %s | %{optimize} | FileCheck %s --check-prefixes=CPP,LLVM
 
+// RUN:                   %clang_cc1_cg_arm64_sme                        -S -disable-O0-optnone -Werror -Wall -o /dev/null %s
+
 //=============================================================================
 // NOTES
 //
@@ -38,7 +40,7 @@
 // CPP-LABEL: @_Z15test_svpfalse_bv(
 svbool_t test_svpfalse_b(void) MODE_ATTR
 {
-// CIR:     cir.const #cir.zero : !cir.vector<[16] x !cir.int<u, 1>>
+// CIR:     cir.const #cir.zero : !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
 
 // LLVM:    ret <vscale x 16 x i1> zeroinitializer
   return SVE_ACLE_FUNC(svpfalse,_b,,)();

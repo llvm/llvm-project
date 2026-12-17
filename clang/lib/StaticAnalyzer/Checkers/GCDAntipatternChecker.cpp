@@ -45,7 +45,15 @@ namespace {
 // ID of a node at which the diagnostic would be emitted.
 const char *WarnAtNode = "waitcall";
 
+static auto findGCDAntiPatternWithSemaphore() -> decltype(compoundStmt());
+static auto findGCDAntiPatternWithGroup() -> decltype(compoundStmt());
+
 class GCDAntipatternChecker : public Checker<check::ASTCodeBody> {
+  // Building the matchers is expensive, so build them once per checker instead
+  // of once per function body.
+  const StatementMatcher SemaphoreMatcherM = findGCDAntiPatternWithSemaphore();
+  const StatementMatcher GroupMatcherM = findGCDAntiPatternWithGroup();
+
 public:
   void checkASTCodeBody(const Decl *D,
                         AnalysisManager &AM,
@@ -208,12 +216,10 @@ void GCDAntipatternChecker::checkASTCodeBody(const Decl *D,
 
   AnalysisDeclContext *ADC = AM.getAnalysisDeclContext(D);
 
-  auto SemaphoreMatcherM = findGCDAntiPatternWithSemaphore();
   auto Matches = match(SemaphoreMatcherM, *D->getBody(), AM.getASTContext());
   for (BoundNodes Match : Matches)
     emitDiagnostics(Match, "semaphore", BR, ADC, this);
 
-  auto GroupMatcherM = findGCDAntiPatternWithGroup();
   Matches = match(GroupMatcherM, *D->getBody(), AM.getASTContext());
   for (BoundNodes Match : Matches)
     emitDiagnostics(Match, "group", BR, ADC, this);

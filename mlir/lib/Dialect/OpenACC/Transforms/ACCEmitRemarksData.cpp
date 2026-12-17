@@ -13,24 +13,20 @@
 
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/OpenACC/Analysis/OpenACCSupport.h"
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCEMITREMARKSDATA
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-emit-remarks-data"
 
 using namespace mlir;
 
 namespace {
-
 static bool isStructuredDeclareEnter(acc::DeclareEnterOp op) {
   return !op.getToken().getUsers().empty();
 }
@@ -229,6 +225,11 @@ class ACCEmitRemarksData
 public:
   using ACCEmitRemarksDataBase<ACCEmitRemarksData>::ACCEmitRemarksDataBase;
 
+  void getDependentDialects(DialectRegistry &registry) const override {
+    ACCEmitRemarksDataBase<ACCEmitRemarksData>::getDependentDialects(registry);
+    acc::registerAllExtensions(registry);
+  }
+
   void runOnOperation() override {
     func::FuncOp func = getOperation();
 
@@ -268,5 +269,4 @@ public:
     });
   }
 };
-
 } // namespace
