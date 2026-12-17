@@ -561,4 +561,53 @@ entry:
   ret i32 %sel
 }
 
+; A division by a constant is lowered to a multiply and shifts, which is far
+; cheaper than a branch mispredict, so keep the select.
+
+define i32 @sdiv_const_no_sink(i32 %a, i32 %b) {
+; CHECK-LABEL: @sdiv_const_no_sink(
+; CHECK-NEXT:    [[DIV:%.*]] = sdiv i32 [[A:%.*]], 100
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[B:%.*]], 1599
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i32 [[B]], i32 [[DIV]]
+; CHECK-NEXT:    ret i32 [[SEL]]
+;
+; DEBUG-LABEL: @sdiv_const_no_sink(
+; DEBUG-NEXT:    [[DIV:%.*]] = sdiv i32 [[A:%.*]], 100, !dbg [[DBG180:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[DIV]], [[META177:![0-9]+]], !DIExpression(), [[DBG180]])
+; DEBUG-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[B:%.*]], 1599, !dbg [[DBG181:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META178:![0-9]+]], !DIExpression(), [[DBG181]])
+; DEBUG-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i32 [[B]], i32 [[DIV]], !dbg [[DBG182:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[SEL]], [[META179:![0-9]+]], !DIExpression(), [[DBG182]])
+; DEBUG-NEXT:    ret i32 [[SEL]], !dbg [[DBG183:![0-9]+]]
+;
+  %div = sdiv i32 %a, 100
+  %cmp = icmp sgt i32 %b, 1599
+  %sel = select i1 %cmp, i32 %b, i32 %div
+  ret i32 %sel
+}
+
+; Saturating subtract is a few cheap instructions; keep the select.
+
+define i16 @ssub_sat_no_sink(i16 %a, i16 %b, i16 %c) {
+; CHECK-LABEL: @ssub_sat_no_sink(
+; CHECK-NEXT:    [[SUB:%.*]] = call i16 @llvm.ssub.sat.i16(i16 [[A:%.*]], i16 [[B:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i16 [[C:%.*]], 0
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i16 [[C]], i16 [[SUB]]
+; CHECK-NEXT:    ret i16 [[SEL]]
+;
+; DEBUG-LABEL: @ssub_sat_no_sink(
+; DEBUG-NEXT:    [[SUB:%.*]] = call i16 @llvm.ssub.sat.i16(i16 [[A:%.*]], i16 [[B:%.*]]), !dbg [[DBG190:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i16 [[SUB]], [[META186:![0-9]+]], !DIExpression(), [[DBG190]])
+; DEBUG-NEXT:    [[CMP:%.*]] = icmp eq i16 [[C:%.*]], 0, !dbg [[DBG191:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META188:![0-9]+]], !DIExpression(), [[DBG191]])
+; DEBUG-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i16 [[C]], i16 [[SUB]], !dbg [[DBG192:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i16 [[SEL]], [[META189:![0-9]+]], !DIExpression(), [[DBG192]])
+; DEBUG-NEXT:    ret i16 [[SEL]], !dbg [[DBG193:![0-9]+]]
+;
+  %sub = call i16 @llvm.ssub.sat.i16(i16 %a, i16 %b)
+  %cmp = icmp eq i16 %c, 0
+  %sel = select i1 %cmp, i16 %c, i16 %sub
+  ret i16 %sel
+}
+
 attributes #0 = { "target-cpu"="haswell" }
