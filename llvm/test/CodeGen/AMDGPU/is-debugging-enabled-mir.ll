@@ -8,108 +8,73 @@
 declare i1 @llvm.is.debugging.enabled()
 declare void @llvm.debugtrap()
 
-define amdgpu_kernel void @two_queries(ptr addrspace(1) %out) {
+define i1 @two_queries() {
 ; EXPANDED-LABEL: name: two_queries
 ; EXPANDED: bb.1 (%ir-block.0):
-; EXPANDED-NEXT:   liveins: $sgpr4_sgpr5
-; EXPANDED-NEXT: {{  $}}
-; EXPANDED-NEXT:   [[COPY:%[0-9]+]]:_(p4) = COPY $sgpr4_sgpr5
 ; EXPANDED-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-; EXPANDED-NEXT:   [[INT:%[0-9]+]]:_(p4) = G_INTRINSIC intrinsic(@llvm.amdgcn.kernarg.segment.ptr)
-; EXPANDED-NEXT:   [[LOAD:%[0-9]+]]:_(p1) = G_LOAD [[INT]](p4) :: (dereferenceable invariant load (p1) from %ir.out.kernarg.offset1, align 16, addrspace 4)
+; EXPANDED-NEXT:   [[INT:%[0-9]+]]:_(i32) = G_INTRINSIC_W_SIDE_EFFECTS intrinsic(@llvm.amdgcn.s.getreg), 3330
+; EXPANDED-NEXT:   [[ICMP:%[0-9]+]]:_(i1) = G_ICMP intpred(ne), [[INT]](i32), [[C]]
 ; EXPANDED-NEXT:   [[INT1:%[0-9]+]]:_(i32) = G_INTRINSIC_W_SIDE_EFFECTS intrinsic(@llvm.amdgcn.s.getreg), 3330
-; EXPANDED-NEXT:   [[ICMP:%[0-9]+]]:_(i1) = G_ICMP intpred(ne), [[INT1]](i32), [[C]]
-; EXPANDED-NEXT:   [[ZEXT:%[0-9]+]]:_(i32) = G_ZEXT [[ICMP]](i1)
-; EXPANDED-NEXT:   G_STORE [[ZEXT]](i32), [[LOAD]](p1) :: (volatile store (i32) into %ir.out.load, addrspace 1)
-; EXPANDED-NEXT:   [[INT2:%[0-9]+]]:_(i32) = G_INTRINSIC_W_SIDE_EFFECTS intrinsic(@llvm.amdgcn.s.getreg), 3330
-; EXPANDED-NEXT:   [[ICMP1:%[0-9]+]]:_(i1) = G_ICMP intpred(ne), [[INT2]](i32), [[C]]
-; EXPANDED-NEXT:   [[ZEXT1:%[0-9]+]]:_(i32) = G_ZEXT [[ICMP1]](i1)
-; EXPANDED-NEXT:   G_STORE [[ZEXT1]](i32), [[LOAD]](p1) :: (volatile store (i32) into %ir.out.load, addrspace 1)
-; EXPANDED-NEXT:   S_ENDPGM 0
+; EXPANDED-NEXT:   [[ICMP1:%[0-9]+]]:_(i1) = G_ICMP intpred(ne), [[INT1]](i32), [[C]]
+; EXPANDED-NEXT:   [[XOR:%[0-9]+]]:_(i1) = G_XOR [[ICMP]], [[ICMP1]]
+; EXPANDED-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[XOR]](i1)
+; EXPANDED-NEXT:   $vgpr0 = COPY [[ANYEXT]](i32)
+; EXPANDED-NEXT:   SI_RETURN implicit $vgpr0
 ;
 ; FALSE-LABEL: name: two_queries
 ; FALSE: bb.1 (%ir-block.0):
-; FALSE-NEXT:   liveins: $sgpr8_sgpr9
-; FALSE-NEXT: {{  $}}
-; FALSE-NEXT:   [[COPY:%[0-9]+]]:_(p4) = COPY $sgpr8_sgpr9
-; FALSE-NEXT:   [[COPY1:%[0-9]+]]:_(p4) = COPY [[COPY]](p4)
-; FALSE-NEXT:   [[LOAD:%[0-9]+]]:_(p1) = G_LOAD [[COPY1]](p4) :: (dereferenceable invariant load (p1) from %ir.out.kernarg.offset1, align 16, addrspace 4)
-; FALSE-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
-; FALSE-NEXT:   [[COPY2:%[0-9]+]]:_(i32) = COPY [[C]](i32)
-; FALSE-NEXT:   G_STORE [[COPY2]](i32), [[LOAD]](p1) :: (volatile store (i32) into %ir.out.load, addrspace 1)
-; FALSE-NEXT:   G_STORE [[C]](i32), [[LOAD]](p1) :: (volatile store (i32) into %ir.out.load, addrspace 1)
-; FALSE-NEXT:   S_ENDPGM 0
+; FALSE-NEXT:   [[C:%[0-9]+]]:_(i1) = G_CONSTANT i1 false
+; FALSE-NEXT:   [[COPY:%[0-9]+]]:_(i1) = COPY [[C]](i1)
+; FALSE-NEXT:   [[XOR:%[0-9]+]]:_(i1) = G_XOR [[COPY]], [[C]]
+; FALSE-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[XOR]](i1)
+; FALSE-NEXT:   $vgpr0 = COPY [[ANYEXT]](i32)
+; FALSE-NEXT:   SI_RETURN implicit $vgpr0
 ;
 ; EXPANDED-LEGAL-LABEL: name: two_queries
 ; EXPANDED-LEGAL: bb.1 (%ir-block.0):
-; EXPANDED-LEGAL-NEXT:   liveins: $sgpr4_sgpr5
-; EXPANDED-LEGAL-NEXT: {{  $}}
-; EXPANDED-LEGAL-NEXT:   [[COPY:%[0-9]+]]:_(p4) = COPY $sgpr4_sgpr5
-; EXPANDED-LEGAL-NEXT:   [[COPY1:%[0-9]+]]:_(p4) = COPY [[COPY]](p4)
-; EXPANDED-LEGAL-NEXT:   [[LOAD:%[0-9]+]]:_(p1) = G_LOAD [[COPY1]](p4) :: (dereferenceable invariant load (p1) from %ir.out.kernarg.offset1, align 16, addrspace 4)
 ; EXPANDED-LEGAL-NEXT:   [[INT:%[0-9]+]]:_(i32) = G_INTRINSIC_W_SIDE_EFFECTS intrinsic(@llvm.amdgcn.s.getreg), 3330
 ; EXPANDED-LEGAL-NEXT:   [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
 ; EXPANDED-LEGAL-NEXT:   [[ICMP:%[0-9]+]]:_(i1) = G_ICMP intpred(ne), [[INT]](i32), [[C]]
-; EXPANDED-LEGAL-NEXT:   [[ZEXT:%[0-9]+]]:_(i32) = G_ZEXT [[ICMP]](i1)
-; EXPANDED-LEGAL-NEXT:   G_STORE [[ZEXT]](i32), [[LOAD]](p1) :: (volatile store (i32) into %ir.out.load, addrspace 1)
 ; EXPANDED-LEGAL-NEXT:   [[INT1:%[0-9]+]]:_(i32) = G_INTRINSIC_W_SIDE_EFFECTS intrinsic(@llvm.amdgcn.s.getreg), 3330
 ; EXPANDED-LEGAL-NEXT:   [[ICMP1:%[0-9]+]]:_(i1) = G_ICMP intpred(ne), [[INT1]](i32), [[C]]
-; EXPANDED-LEGAL-NEXT:   [[ZEXT1:%[0-9]+]]:_(i32) = G_ZEXT [[ICMP1]](i1)
-; EXPANDED-LEGAL-NEXT:   G_STORE [[ZEXT1]](i32), [[LOAD]](p1) :: (volatile store (i32) into %ir.out.load, addrspace 1)
-; EXPANDED-LEGAL-NEXT:   S_ENDPGM 0
+; EXPANDED-LEGAL-NEXT:   [[XOR:%[0-9]+]]:_(i1) = G_XOR [[ICMP]], [[ICMP1]]
+; EXPANDED-LEGAL-NEXT:   [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[XOR]](i1)
+; EXPANDED-LEGAL-NEXT:   $vgpr0 = COPY [[ANYEXT]](i32)
+; EXPANDED-LEGAL-NEXT:   SI_RETURN implicit $vgpr0
 ;
 ; SELECTED-SDAG-LABEL: name: two_queries
 ; SELECTED-SDAG: bb.0 (%ir-block.0):
-; SELECTED-SDAG-NEXT:   liveins: $sgpr4_sgpr5
-; SELECTED-SDAG-NEXT: {{  $}}
-; SELECTED-SDAG-NEXT:   [[COPY:%[0-9]+]]:sgpr_64(p4) = COPY $sgpr4_sgpr5
-; SELECTED-SDAG-NEXT:   [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec_xnull = S_LOAD_DWORDX2_IMM [[COPY]](p4), 0, 0 :: (dereferenceable invariant load (s64) from %ir.out.kernarg.offset1, align 16, addrspace 4)
-; SELECTED-SDAG-NEXT:   [[V_MOV_B32_e32_:%[0-9]+]]:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
 ; SELECTED-SDAG-NEXT:   [[S_GETREG_B32_:%[0-9]+]]:sreg_32 = S_GETREG_B32 3330, implicit $mode
 ; SELECTED-SDAG-NEXT:   [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 0
 ; SELECTED-SDAG-NEXT:   S_CMP_LG_U32 [[S_GETREG_B32_]], [[S_MOV_B32_]], implicit-def $scc
-; SELECTED-SDAG-NEXT:   [[S_CSELECT_B32_:%[0-9]+]]:sreg_32 = S_CSELECT_B32 1, 0, implicit $scc
-; SELECTED-SDAG-NEXT:   [[COPY1:%[0-9]+]]:vgpr_32 = COPY [[S_CSELECT_B32_]]
-; SELECTED-SDAG-NEXT:   GLOBAL_STORE_DWORD_SADDR [[V_MOV_B32_e32_]], [[COPY1]], [[S_LOAD_DWORDX2_IMM]], 0, 0, implicit $exec :: (volatile store (s32) into %ir.out.load, addrspace 1)
+; SELECTED-SDAG-NEXT:   [[S_CSELECT_B32_:%[0-9]+]]:sreg_32_xm0_xexec = S_CSELECT_B32 -1, 0, implicit $scc
+; SELECTED-SDAG-NEXT:   [[COPY:%[0-9]+]]:sreg_32 = COPY [[S_CSELECT_B32_]]
 ; SELECTED-SDAG-NEXT:   [[S_GETREG_B32_1:%[0-9]+]]:sreg_32 = S_GETREG_B32 3330, implicit $mode
 ; SELECTED-SDAG-NEXT:   S_CMP_LG_U32 [[S_GETREG_B32_1]], [[S_MOV_B32_]], implicit-def $scc
-; SELECTED-SDAG-NEXT:   [[S_CSELECT_B32_1:%[0-9]+]]:sreg_32 = S_CSELECT_B32 1, 0, implicit $scc
-; SELECTED-SDAG-NEXT:   [[COPY2:%[0-9]+]]:vgpr_32 = COPY [[S_CSELECT_B32_1]]
-; SELECTED-SDAG-NEXT:   GLOBAL_STORE_DWORD_SADDR [[V_MOV_B32_e32_]], [[COPY2]], [[S_LOAD_DWORDX2_IMM]], 0, 0, implicit $exec :: (volatile store (s32) into %ir.out.load, addrspace 1)
-; SELECTED-SDAG-NEXT:   S_ENDPGM 0
+; SELECTED-SDAG-NEXT:   [[S_CSELECT_B32_1:%[0-9]+]]:sreg_32_xm0_xexec = S_CSELECT_B32 -1, 0, implicit $scc
+; SELECTED-SDAG-NEXT:   [[COPY1:%[0-9]+]]:sreg_32 = COPY [[S_CSELECT_B32_1]]
+; SELECTED-SDAG-NEXT:   [[S_XOR_B32_:%[0-9]+]]:sreg_32 = S_XOR_B32 [[COPY]], [[COPY1]], implicit-def dead $scc
+; SELECTED-SDAG-NEXT:   [[S_AND_B32_:%[0-9]+]]:sreg_32 = S_AND_B32 [[S_XOR_B32_]], $exec_lo, implicit-def $scc
+; SELECTED-SDAG-NEXT:   [[S_CSELECT_B32_2:%[0-9]+]]:sreg_32 = S_CSELECT_B32 1, 0, implicit $scc
+; SELECTED-SDAG-NEXT:   $vgpr0 = COPY [[S_CSELECT_B32_2]]
+; SELECTED-SDAG-NEXT:   SI_RETURN implicit $vgpr0
 ;
 ; SELECTED-GISEL-LABEL: name: two_queries
 ; SELECTED-GISEL: bb.1 (%ir-block.0):
-; SELECTED-GISEL-NEXT:   liveins: $sgpr4_sgpr5
-; SELECTED-GISEL-NEXT: {{  $}}
-; SELECTED-GISEL-NEXT:   [[COPY:%[0-9]+]]:sreg_64 = COPY $sgpr4_sgpr5
-; SELECTED-GISEL-NEXT:   [[S_LOAD_DWORDX2_IMM:%[0-9]+]]:sreg_64_xexec_xnull = S_LOAD_DWORDX2_IMM [[COPY]], 0, 0 :: (dereferenceable invariant load (p1) from %ir.out.kernarg.offset1, align 16, addrspace 4)
 ; SELECTED-GISEL-NEXT:   [[S_GETREG_B32_:%[0-9]+]]:sreg_32 = S_GETREG_B32 3330, implicit $mode
 ; SELECTED-GISEL-NEXT:   [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 0
 ; SELECTED-GISEL-NEXT:   S_CMP_LG_U32 [[S_GETREG_B32_]], [[S_MOV_B32_]], implicit-def $scc
-; SELECTED-GISEL-NEXT:   [[COPY1:%[0-9]+]]:sreg_32 = COPY $scc
-; SELECTED-GISEL-NEXT:   [[S_MOV_B32_1:%[0-9]+]]:sreg_32 = S_MOV_B32 1
-; SELECTED-GISEL-NEXT:   $scc = COPY [[COPY1]]
-; SELECTED-GISEL-NEXT:   [[S_CSELECT_B32_:%[0-9]+]]:sreg_32 = S_CSELECT_B32 [[S_MOV_B32_1]], [[S_MOV_B32_]], implicit $scc
-; SELECTED-GISEL-NEXT:   [[COPY2:%[0-9]+]]:vgpr_32 = COPY [[S_CSELECT_B32_]]
-; SELECTED-GISEL-NEXT:   [[V_MOV_B32_e32_:%[0-9]+]]:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
-; SELECTED-GISEL-NEXT:   GLOBAL_STORE_DWORD_SADDR [[V_MOV_B32_e32_]], [[COPY2]], [[S_LOAD_DWORDX2_IMM]], 0, 0, implicit $exec :: (volatile store (i32) into %ir.out.load, addrspace 1)
+; SELECTED-GISEL-NEXT:   [[COPY:%[0-9]+]]:sreg_32 = COPY $scc
 ; SELECTED-GISEL-NEXT:   [[S_GETREG_B32_1:%[0-9]+]]:sreg_32 = S_GETREG_B32 3330, implicit $mode
 ; SELECTED-GISEL-NEXT:   S_CMP_LG_U32 [[S_GETREG_B32_1]], [[S_MOV_B32_]], implicit-def $scc
-; SELECTED-GISEL-NEXT:   [[COPY3:%[0-9]+]]:sreg_32 = COPY $scc
-; SELECTED-GISEL-NEXT:   $scc = COPY [[COPY3]]
-; SELECTED-GISEL-NEXT:   [[S_CSELECT_B32_1:%[0-9]+]]:sreg_32 = S_CSELECT_B32 [[S_MOV_B32_1]], [[S_MOV_B32_]], implicit $scc
-; SELECTED-GISEL-NEXT:   [[COPY4:%[0-9]+]]:vgpr_32 = COPY [[S_CSELECT_B32_1]]
-; SELECTED-GISEL-NEXT:   [[V_MOV_B32_e32_1:%[0-9]+]]:vgpr_32 = V_MOV_B32_e32 0, implicit $exec
-; SELECTED-GISEL-NEXT:   GLOBAL_STORE_DWORD_SADDR [[V_MOV_B32_e32_1]], [[COPY4]], [[S_LOAD_DWORDX2_IMM]], 0, 0, implicit $exec :: (volatile store (i32) into %ir.out.load, addrspace 1)
-; SELECTED-GISEL-NEXT:   S_ENDPGM 0
+; SELECTED-GISEL-NEXT:   [[COPY1:%[0-9]+]]:sreg_32 = COPY $scc
+; SELECTED-GISEL-NEXT:   [[S_XOR_B32_:%[0-9]+]]:sreg_32 = S_XOR_B32 [[COPY]], [[COPY1]], implicit-def dead $scc
+; SELECTED-GISEL-NEXT:   $vgpr0 = COPY [[S_XOR_B32_]]
+; SELECTED-GISEL-NEXT:   SI_RETURN implicit $vgpr0
   %first = call i1 @llvm.is.debugging.enabled()
-  %a = zext i1 %first to i32
-  store volatile i32 %a, ptr addrspace(1) %out
   %second = call i1 @llvm.is.debugging.enabled()
-  %b = zext i1 %second to i32
-  store volatile i32 %b, ptr addrspace(1) %out
-  ret void
+  %different = xor i1 %first, %second
+  ret i1 %different
 }
 
 define amdgpu_kernel void @branch_query() {
