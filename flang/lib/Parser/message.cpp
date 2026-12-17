@@ -480,7 +480,6 @@ void Messages::Emit(llvm::raw_ostream &o, const AllCookedSources &allCooked,
       [](const Message *x, const Message *y) { return x->SortBefore(*y); });
   std::vector<const Message *> msgsWithLastLocation;
   std::size_t errorsEmitted{0};
-  bool limitReached{false};
   for (const Message *msg : sorted) {
     bool shouldSkipMsg{false};
     // Don't emit two identical messages for the same location.
@@ -504,7 +503,7 @@ void Messages::Emit(llvm::raw_ostream &o, const AllCookedSources &allCooked,
     }
     msgsWithLastLocation.push_back(msg);
     const bool isError{warningsAreErrors || msg->IsFatal()};
-    if (limitReached) {
+    if (maxErrorsToEmit > 0 && errorsEmitted >= maxErrorsToEmit) {
       // Nothing more is emitted once the limit is reached. If another error
       // would have been emitted, tell the user that some were suppressed.
       if (isError) {
@@ -517,11 +516,6 @@ void Messages::Emit(llvm::raw_ostream &o, const AllCookedSources &allCooked,
     msg->Emit(o, allCooked, echoSourceLines, hintFlagPtr);
     if (isError) {
       ++errorsEmitted;
-    }
-    // If maxErrorsToEmit is 0, emit all errors, otherwise stop emitting after
-    // maxErrorsToEmit.
-    if (maxErrorsToEmit > 0 && errorsEmitted >= maxErrorsToEmit) {
-      limitReached = true;
     }
   }
 }

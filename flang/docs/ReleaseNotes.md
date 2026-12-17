@@ -171,8 +171,8 @@ page](https://llvm.org/releases/).
   command line reference for the supported targets and details.
 
 - Added the gfortran-compatible `-fmax-errors=<N>` flag, which stops reporting
-  diagnostics after `<N>` errors. `0` means no limit. If `-Wfatal-errors` is
-  also given, the smaller limit applies.
+  diagnostics after `<N>` errors. `0` means no limit. `-Wfatal-errors` is
+  equivalent to `-fmax-errors=1`, so it takes precedence if both are given.
 
 - Added `-gz` and `-gz=<format>` flags to enable compression of DWARF debug
   sections. Supported formats are `zlib`, `zstd`, and `none`.

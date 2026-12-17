@@ -1205,16 +1205,18 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
     }
   }
 
-  // -fmax-errors=<N>. If -Wfatal-errors was also given, the smaller limit
-  // wins.
-  if (const auto *arg = args.getLastArg(clang::options::OPT_fmax_errors_EQ)) {
+  // -fmax-errors=<N>
+  if (const llvm::opt::Arg *arg =
+          args.getLastArg(clang::options::OPT_fmax_errors_EQ)) {
+    llvm::StringRef value{arg->getValue()};
     std::size_t maxErrors{0};
-    if (llvm::StringRef{arg->getValue()}.getAsInteger(/*Radix=*/10,
-                                                      maxErrors)) {
+    if (value.getAsInteger(/*Radix=*/10, maxErrors)) {
       diags.Report(clang::diag::err_drv_invalid_value)
-          << arg->getAsString(args) << arg->getValue();
-    } else if (maxErrors > 0 &&
-               (res.getMaxErrors() == 0 || maxErrors < res.getMaxErrors())) {
+          << arg->getAsString(args) << value;
+    } else if (res.getMaxErrors() == 0) {
+      // -Wfatal-errors is equivalent to -fmax-errors=1 and was handled above.
+      // If it was given, the limit is already 1, which is never larger than
+      // <N> (0 means no limit), so only set the limit if none is set yet.
       res.setMaxErrors(maxErrors);
     }
   }
