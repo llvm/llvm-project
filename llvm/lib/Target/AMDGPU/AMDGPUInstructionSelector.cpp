@@ -4234,7 +4234,7 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     //                          1     0     1
     //                          1     1     0
     //                          1     1     1
-    const uint8_t SrcBits[3] = { 0xf0, 0xcc, 0xaa };
+    const uint8_t *SrcBits = AMDGPU::BitOp3SrcBits;
 
     if (mi_match(Op, MRI, m_AllOnesInt())) {
       Bits = 0xff;
@@ -4452,16 +4452,11 @@ bool AMDGPUInstructionSelector::selectBITOP3(MachineInstr &MI) const {
   unsigned Size = MRI->getType(DstReg).getSizeInBits();
   assert((Size == 16 || Size == 32) && "unexpected VALU logic op size");
   const bool IsB32 = Size == 32;
-  if (NumOpcodes == 2 && IsB32) {
-    // Avoid using BITOP3 for OR3, XOR3, AND_OR. This is not faster but makes
-    // asm more readable. This cannot be modeled with AddedComplexity because
-    // selector does not know how many operations did we match.
-    if (((STI.hasXor3Insts() || Src.size() < 3) &&
-         mi_match(MI, *MRI, m_GXor(m_GXor(m_Reg(), m_Reg()), m_Reg()))) ||
-        mi_match(MI, *MRI, m_GOr(m_GOr(m_Reg(), m_Reg()), m_Reg())) ||
-        mi_match(MI, *MRI, m_GOr(m_GAnd(m_Reg(), m_Reg()), m_Reg())))
-      return false;
-  }
+  // Avoid using BITOP3 for OR3, XOR3, AND_OR, XNOR. This is not faster but
+  // makes asm more readable. This cannot be modeled with AddedComplexity
+  // because selector does not know how many operations did we match.
+  if (NumOpcodes == 2 && IsB32 && STI.hasNonBitOp3Equivalent(TTbl))
+    return false;
 
   unsigned Opc = IsB32 ? AMDGPU::V_BITOP3_B32_e64 : AMDGPU::V_BITOP3_B16_e64;
   if (!IsB32 && STI.hasTrue16BitInsts())

@@ -4679,7 +4679,7 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     //                          1     0     1
     //                          1     1     0
     //                          1     1     1
-    const uint8_t SrcBits[3] = { 0xf0, 0xcc, 0xaa };
+    const uint8_t *SrcBits = AMDGPU::BitOp3SrcBits;
 
     if (auto *C = dyn_cast<ConstantSDNode>(Op)) {
       if (C->isAllOnes()) {
@@ -4798,7 +4798,7 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     // findSlot: locate the Src slot a getOperandBits result depends on,
     // including negated (XOR with -1) patterns that getOperandBits
     // resolves via the NOT shortcut (~SrcBits[I]).
-    const uint8_t SrcBitsConst[3] = {0xf0, 0xcc, 0xaa};
+    const uint8_t *SrcBitsConst = AMDGPU::BitOp3SrcBits;
     auto findSlot = [&](uint8_t Bits, SDValue Op,
                         const SmallVectorImpl<SDValue> &S) -> int {
       SDValue NegatedInner;
@@ -4897,22 +4897,12 @@ bool AMDGPUDAGToDAGISel::SelectBITOP3(SDValue In, SDValue &Src0, SDValue &Src1,
   if (NumOpcodes < 4 && !In->isDivergent())
     return false;
 
-  if (NumOpcodes == 2 && In.getValueType() == MVT::i32) {
-    // Avoid using BITOP3 for OR3, XOR3, AND_OR. This is not faster but makes
-    // asm more readable. This cannot be modeled with AddedComplexity because
-    // selector does not know how many operations did we match.
-    if ((In.getOpcode() == ISD::OR ||
-         (In.getOpcode() == ISD::XOR &&
-          (Subtarget->hasXor3Insts() || Src.size() < 3))) &&
-        (In.getOperand(0).getOpcode() == In.getOpcode() ||
-         In.getOperand(1).getOpcode() == In.getOpcode()))
-      return false;
-
-    if (In.getOpcode() == ISD::OR &&
-        (In.getOperand(0).getOpcode() == ISD::AND ||
-         In.getOperand(1).getOpcode() == ISD::AND))
-      return false;
-  }
+  // Avoid using BITOP3 for OR3, XOR3, AND_OR, XNOR. This is not faster but
+  // makes asm more readable. This cannot be modeled with AddedComplexity
+  // because selector does not know how many operations did we match.
+  if (NumOpcodes == 2 && In.getValueType() == MVT::i32 &&
+      Subtarget->hasNonBitOp3Equivalent(TTbl))
+    return false;
 
   // Last operand can be ignored, turning a ternary operation into a binary.
   // For example: (~a & b & c) | (~a & b & ~c) -> (~a & b). We can replace
