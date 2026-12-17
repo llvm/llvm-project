@@ -19,10 +19,8 @@
 
 #define DEBUG_TYPE "convert-to-emitc"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTTOEMITC
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

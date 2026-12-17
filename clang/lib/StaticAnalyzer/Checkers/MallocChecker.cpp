@@ -3919,13 +3919,21 @@ ProgramStateRef MallocChecker::checkPointerEscapeAux(
       return State;
   }
 
+  // In most allocation families an escape can only lead to releasing memory if
+  // a pointer to non-const escaped or a pointer (to const) escaped to a call
+  // that is heuristically suspected to cast away or ignore constness.
+  // FIXME: 'argumentsMayEscape' is poorly named and used only in this checker;
+  // its implementation should be moved to this file.
+  bool MayReleaseAnyFamily =
+      !IsConstPointerEscape || (Call && Call->argumentsMayEscape());
+
   for (SymbolRef sym : Escaped) {
     if (EscapingSymbol && EscapingSymbol != sym)
       continue;
 
     if (const RefState *RS = State->get<RegionState>(sym))
       if (RS->isAllocated())
-        if (!IsConstPointerEscape || checkIfNewOrNewArrayFamily(RS))
+        if (MayReleaseAnyFamily || checkIfNewOrNewArrayFamily(RS))
           State = State->set<RegionState>(sym, RefState::getEscaped(RS));
   }
   return State;

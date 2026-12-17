@@ -364,7 +364,6 @@ feature_test_macros = [
             "name": "__cpp_lib_clmul",
             "values": {"c++29": 202611},
             "headers": ["numeric"],
-            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_common_reference",
@@ -656,7 +655,6 @@ feature_test_macros = [
             "name": "__cpp_lib_destroy_at",
             "values": {"c++20": 202611},
             "headers": ["memory"],
-            "unimplemented": True,
         },
         {
             "name": "__cpp_lib_destroying_delete",

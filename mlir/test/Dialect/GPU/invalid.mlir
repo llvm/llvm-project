@@ -943,6 +943,62 @@ func.func @wmmaElementwiseOp_mismatched_operand_types(%A : !gpu.mma_matrix<16x16
 
 // -----
 
+func.func @wmmaElementwiseOp_invalid_operand_count(%A : !gpu.mma_matrix<16x16xf16, "COp">) -> () {
+    // expected-error @+1 {{expected 2 operands for 'addf', but got 1}}
+    %B = gpu.subgroup_mma_elementwise addf %A : (!gpu.mma_matrix<16x16xf16, "COp">) -> !gpu.mma_matrix<16x16xf16, "COp">
+    return
+}
+
+// -----
+
+func.func @wmmaElementwiseOp_unary_invalid_operand_count(%A : !gpu.mma_matrix<16x16xf16, "COp">) -> () {
+    // expected-error @+1 {{expected 1 operand for 'negatef', but got 2}}
+    %B = gpu.subgroup_mma_elementwise negatef %A, %A : (!gpu.mma_matrix<16x16xf16, "COp">, !gpu.mma_matrix<16x16xf16, "COp">) -> !gpu.mma_matrix<16x16xf16, "COp">
+    return
+}
+
+// -----
+
+func.func @wmmaElementwiseOp_integer_op_on_float(%A : !gpu.mma_matrix<16x16xf16, "COp">) -> () {
+    // expected-error @+1 {{'addi' requires an integer element type, but got 'f16'}}
+    %B = gpu.subgroup_mma_elementwise addi %A, %A : (!gpu.mma_matrix<16x16xf16, "COp">, !gpu.mma_matrix<16x16xf16, "COp">) -> !gpu.mma_matrix<16x16xf16, "COp">
+    return
+}
+
+// -----
+
+func.func @wmmaElementwiseOp_float_op_on_integer(%A : !gpu.mma_matrix<16x16xi32, "COp">) -> () {
+    // expected-error @+1 {{'maxf' requires a floating-point element type, but got 'i32'}}
+    %B = gpu.subgroup_mma_elementwise maxf %A, %A : (!gpu.mma_matrix<16x16xi32, "COp">, !gpu.mma_matrix<16x16xi32, "COp">) -> !gpu.mma_matrix<16x16xi32, "COp">
+    return
+}
+
+// -----
+
+func.func @wmmaElementwiseOp_invalid_result_type(%A : !gpu.mma_matrix<16x16xf16, "AOp">) -> () {
+    // expected-error @+1 {{must match the operand type}}
+    %B = gpu.subgroup_mma_elementwise addf %A, %A : (!gpu.mma_matrix<16x16xf16, "AOp">, !gpu.mma_matrix<16x16xf16, "AOp">) -> !gpu.mma_matrix<16x16xf16, "COp">
+    return
+}
+
+// -----
+
+func.func @wmmaElementwiseOp_extf_invalid_result_width(%A : !gpu.mma_matrix<16x16xf32, "COp">) -> () {
+    // expected-error @+1 {{must be wider than the operand element type 'f32'}}
+    %B = gpu.subgroup_mma_elementwise extf %A : (!gpu.mma_matrix<16x16xf32, "COp">) -> !gpu.mma_matrix<16x16xf16, "COp">
+    return
+}
+
+// -----
+
+func.func @wmmaElementwiseOp_truncf_invalid_operand_kind(%A : !gpu.mma_matrix<16x16xf32, "COp">) -> () {
+    // expected-error @+1 {{result and operand must have the same shape and operand kind}}
+    %B = gpu.subgroup_mma_elementwise truncf %A : (!gpu.mma_matrix<16x16xf32, "COp">) -> !gpu.mma_matrix<16x16xf16, "AOp">
+    return
+}
+
+// -----
+
 // Number of symbol operand count less than memref symbol count.
 func.func @alloc() {
    // expected-error@+1 {{symbol operand count does not equal memref symbol count}}

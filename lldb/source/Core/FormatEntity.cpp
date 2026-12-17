@@ -2731,7 +2731,7 @@ void FormatEntity::PrettyPrintFunctionArguments(
         out_stream.Printf("%s=%s", var_name, var_representation.str().c_str());
       else
         out_stream.Printf("%s=%s at %s", var_name,
-                          var_value_sp->GetTypeName().GetCString(),
+                          var_value_sp->GetTypeName().c_str(),
                           var_value_sp->GetLocationAsCString());
     } else
       out_stream.Printf("%s=<unavailable>", var_name);

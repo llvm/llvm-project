@@ -29,10 +29,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CXXABILOWERING
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 // Check an attribute for legality. An attribute is only currently potentially
@@ -676,7 +674,7 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   if (!deleteParams)
     deleteParams = cir::UsualDeleteParamsAttr::get(op.getContext(), false,
                                                    std::nullopt, false, false);
-  bool cookieRequired = deleteParams.getSize() || op.getElementDtorAttr();
+  bool cookieRequired = op.hasArrayCookie();
 
   assert(!deleteParams.getDestroyingDelete() &&
          "destroying delete not legal on arrays");
@@ -703,7 +701,7 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
 
   if (cookieRequired) {
     clang::CharUnits elementAlign =
-        clang::CharUnits::fromQuantity(op.getElementAlign());
+        clang::CharUnits::fromQuantity(*op.getElementAlign());
     cxxABI.readArrayCookie(loc, loweredAddress, elementAlign, dl, cirBuilder,
                            numElements, deletePtr, cookieSize);
   } else {
@@ -721,13 +719,18 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
   // call the delete operator on the exception path.
   mlir::FlatSymbolRefAttr dtorFn = op.getElementDtorAttr();
 
-  // Make sure the calls and the callees agree on calling convention.
-  auto getCalleeCallingConv = [&](mlir::FlatSymbolRefAttr callee) {
-    if (auto fn =
-            mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, callee))
-      return fn.getCallingConv();
-    return cir::CallingConv::C;
-  };
+  auto deleteFnOp =
+      mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, deleteFn);
+  assert(deleteFnOp && "operator delete[] must be declared");
+
+  // Some ABIs return 'this' for their destructors, so make sure we get the
+  // return type correctly.
+  cir::FuncOp dtorFnOp;
+  if (dtorFn) {
+    dtorFnOp =
+        mlir::SymbolTable::lookupNearestSymbolFrom<cir::FuncOp>(op, dtorFn);
+    assert(dtorFnOp && "element destructor must be declared");
+  }
 
   cir::CleanupKind cleanupKind =
       op.getDtorMayThrow() ? cir::CleanupKind::All : cir::CleanupKind::Normal;
@@ -742,8 +745,9 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
                 mlir::Value arg =
                     bb.getInsertionBlock()->addArgument(ptrTy, ll);
                 auto dtorCall = cir::CallOp::create(
-                    bb, ll, dtorFn, cir::VoidType(), mlir::ValueRange{arg});
-                dtorCall.setCallingConv(getCalleeCallingConv(dtorFn));
+                    bb, ll, dtorFn, dtorFnOp.getFunctionType().getReturnType(),
+                    mlir::ValueRange{arg});
+                dtorCall.setCallingConv(dtorFnOp.getCallingConv());
                 if (!op.getDtorMayThrow())
                   dtorCall.setNothrowAttr(bb.getUnitAttr());
                 cir::YieldOp::create(bb, ll);
@@ -777,7 +781,14 @@ mlir::LogicalResult CIRDeleteArrayOpABILowering::matchAndRewrite(
 
         auto deleteCall =
             cir::CallOp::create(b, l, deleteFn, cir::VoidType(), callArgs);
-        deleteCall.setCallingConv(getCalleeCallingConv(deleteFn));
+        deleteCall.setCallingConv(deleteFnOp.getCallingConv());
+        // The call takes the same parameter attributes (noundef, allocptr) as
+        // the callee's declaration.
+        if (mlir::ArrayAttr calleeArgAttrs = deleteFnOp.getArgAttrsAttr()) {
+          assert(calleeArgAttrs.size() == callArgs.size() &&
+                 "delete call arguments must match the callee's parameters");
+          deleteCall.setArgAttrsAttr(calleeArgAttrs);
+        }
         // operator delete[] is implicitly nothrow per [basic.stc.dynamic],
         // matching classic CodeGen's `nounwind` attribute on the call.
         deleteCall.setNothrowAttr(b.getUnitAttr());

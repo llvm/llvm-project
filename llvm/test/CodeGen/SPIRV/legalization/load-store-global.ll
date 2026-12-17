@@ -109,8 +109,8 @@ define spir_func void @test_int32_double_conversion() {
 ; CHECK: OpFunction
 entry:
   ; CHECK: %[[#LOAD:]] = OpLoad %[[#v4f64]] %[[#global_double]]
-  ; CHECK: %[[#VEC_SHUF1:]] = OpVectorShuffle %{{[a-zA-Z0-9_]+}} %[[#LOAD]] %{{[a-zA-Z0-9_]+}} 0 1
-  ; CHECK: %[[#VEC_SHUF2:]] = OpVectorShuffle %{{[a-zA-Z0-9_]+}} %[[#LOAD]] %{{[a-zA-Z0-9_]+}} 2 3
+  ; CHECK: %[[#VEC_SHUF1:]] = OpVectorShuffle %[[#]] %[[#LOAD]] %[[#]] 0 1
+  ; CHECK: %[[#VEC_SHUF2:]] = OpVectorShuffle %[[#]] %[[#LOAD]] %[[#]] 2 3
   ; CHECK: %[[#BITCAST1:]] = OpBitcast %[[#v4i32]] %[[#VEC_SHUF1]]
   ; CHECK: %[[#BITCAST2:]] = OpBitcast %[[#v4i32]] %[[#VEC_SHUF2]]
   %0 = load <8 x i32>, ptr addrspace(10) @G_4_double

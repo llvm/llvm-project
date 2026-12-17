@@ -747,17 +747,19 @@ static llvm::Error TypeHasVTable(CompilerType type) {
   // Make sure this is a class or a struct first by checking the type class
   // bitfield that gets returned.
   if ((type.GetTypeClass() & (eTypeClassStruct | eTypeClassClass)) == 0) {
+    std::string type_name = original_type.GetTypeName();
     return llvm::createStringError(
         std::errc::invalid_argument,
         "type \"%s\" is not a class or struct or a pointer to one",
-        original_type.GetTypeName().AsCString("<invalid>"));
+        type_name.empty() ? "<invalid>" : type_name.c_str());
   }
 
   // Check if the type has virtual functions by asking it if it is polymorphic.
   if (!type.IsPolymorphicClass()) {
-    return llvm::createStringError(std::errc::invalid_argument,
-                                   "type \"%s\" doesn't have a vtable",
-                                   type.GetTypeName().AsCString("<invalid>"));
+    std::string type_name = type.GetTypeName();
+    return llvm::createStringError(
+        std::errc::invalid_argument, "type \"%s\" doesn't have a vtable",
+        type_name.empty() ? "<invalid>" : type_name.c_str());
   }
   return llvm::Error::success();
 }
