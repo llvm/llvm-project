@@ -548,4 +548,14 @@ define <vscale x 32 x i64> @llround_v32f64(<vscale x 32 x double> %x) {
   %a = call <vscale x 32 x i64> @llvm.llround.nxv32i64.nxv16f64(<vscale x 32 x double> %x)
   ret <vscale x 32 x i64> %a
 }
-declare <vscale x 32 x i64> @llvm.llround.nxv32i64.nxv32f64(<vscale x 32 x double>)
+
+define <vscale x 2 x i32> @llround_nxv2i32_nxv2f64(<vscale x 2 x double> %x) {
+; CHECK-LABEL: llround_nxv2i32_nxv2f64:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    frinta z0.d, p0/m, z0.d
+; CHECK-NEXT:    fcvtzs z0.d, p0/m, z0.d
+; CHECK-NEXT:    ret
+  %a = call <vscale x 2 x i32> @llvm.llround(<vscale x 2 x double> %x)
+  ret <vscale x 2 x i32> %a
+}

@@ -307,7 +307,7 @@ private:
   SDValue PromoteIntRes_FP_TO_FP16_BF16(SDNode *N);
   SDValue PromoteIntRes_CONVERT_TO_ARBITRARY_FP(SDNode *N);
   SDValue PromoteIntRes_StrictFPUnary(SDNode *N);
-  SDValue PromoteIntRes_XRINT(SDNode *N);
+  SDValue PromoteIntRes_XRINT_XROUND(SDNode *N);
   SDValue PromoteIntRes_FREEZE(SDNode *N);
   SDValue PromoteIntRes_INT_EXTEND(SDNode *N);
   SDValue PromoteIntRes_LOAD(LoadSDNode *N);

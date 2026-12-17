@@ -378,7 +378,9 @@ void DAGTypeLegalizer::PromoteIntegerResult(SDNode *N, unsigned ResNo) {
 
   case ISD::LRINT:
   case ISD::LLRINT:
-    Res = PromoteIntRes_XRINT(N);
+  case ISD::LROUND:
+  case ISD::LLROUND:
+    Res = PromoteIntRes_XRINT_XROUND(N);
     break;
 
   case ISD::PATCHPOINT:
@@ -928,7 +930,7 @@ SDValue DAGTypeLegalizer::PromoteIntRes_StrictFPUnary(SDNode *N) {
   return Res;
 }
 
-SDValue DAGTypeLegalizer::PromoteIntRes_XRINT(SDNode *N) {
+SDValue DAGTypeLegalizer::PromoteIntRes_XRINT_XROUND(SDNode *N) {
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
   SDLoc dl(N);
   return DAG.getNode(N->getOpcode(), dl, NVT, N->getOperand(0));
