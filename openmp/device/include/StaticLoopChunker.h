@@ -33,7 +33,7 @@ template <typename Ty> class StaticLoopChunker {
   static void NormalizedLoopNestNoChunk(void (*LoopBody)(Ty, void *), void *Arg,
                                         Ty NumBlocks, Ty BId, Ty NumThreads,
                                         Ty TId, Ty NumIters,
-                                        uint8_t OneIterationPerThread) {
+                                        bool OneIterationPerThread) {
     Ty KernelIteration = NumBlocks * NumThreads;
 
     // Start index in the normalized space.
@@ -64,7 +64,7 @@ template <typename Ty> class StaticLoopChunker {
                                         Ty BlockChunk, Ty NumBlocks, Ty BId,
                                         Ty ThreadChunk, Ty NumThreads, Ty TId,
                                         Ty NumIters,
-                                        uint8_t OneIterationPerThread) {
+                                        bool OneIterationPerThread) {
     Ty KernelIteration = NumBlocks * BlockChunk;
 
     // Start index in the chunked space.
@@ -108,12 +108,12 @@ public:
   /// \param[in] NumThreads Number of GPU threads
   /// \param[in] TId Thread ID within the OpenMP team
   /// \param[in] ThreadChunk Size of thread chunk
-  /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
+  /// \param[in] OneIterationPerThread If true, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
   static void For(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
                   Ty NumThreads, Ty TId, Ty ThreadChunk,
-                  uint8_t OneIterationPerThread) {
+                  bool OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
 
@@ -147,12 +147,12 @@ public:
   /// \param[in] NumBlocks Number of teams
   /// \param[in] BId Team ID
   /// \param[in] BlockChunk Size of block chunk
-  /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
+  /// \param[in] OneIterationPerThread If true, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
   static void Distribute(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
                          Ty NumBlocks, Ty BId, Ty BlockChunk,
-                         uint8_t OneIterationPerThread) {
+                         bool OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(BlockChunk >= 0, "Bad block count");
 
@@ -191,13 +191,13 @@ public:
   /// thread
   /// \param[in] BlockChunk Size of block chunk
   /// \param[in] ThreadChunk Size of thread chunk
-  /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
+  /// \param[in] OneIterationPerThread If true, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
   static void DistributeFor(void (*LoopBody)(Ty, void *), void *Arg,
                             Ty NumIters, Ty NumThreads, Ty TId, Ty NumBlocks,
                             Ty BId, Ty TeamThreads, Ty BlockChunk,
-                            Ty ThreadChunk, uint8_t OneIterationPerThread) {
+                            Ty ThreadChunk, bool OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(BlockChunk >= 0, "Bad block count");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
