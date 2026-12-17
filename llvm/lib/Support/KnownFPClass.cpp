@@ -305,9 +305,14 @@ KnownFPClass KnownFPClass::bitcast(const fltSemantics &FltSemantics,
     const bool QuietBitKnownSet = Bits.One[MantissaBits - 1];
     const bool QuietBitKnownClear = Bits.Zero[MantissaBits - 1];
 
-    if (QuietBitKnownSet)
+    // A signaling NaN has a non-zero payload.
+    const APInt PayloadMask =
+        APInt::getLowBitsSet(FltSemantics.sizeInBits, MantissaBits - 1);
+    const bool PayloadKnownAllZeros = (Bits.Zero & PayloadMask) == PayloadMask;
+
+    if (QuietBitKnownSet || PayloadKnownAllZeros)
       Known.knownNot(fcSNan);
-    else if (QuietBitKnownClear)
+    if (QuietBitKnownClear)
       Known.knownNot(fcQNan);
 
     break;
@@ -381,9 +386,15 @@ KnownFPClass KnownFPClass::bitcast(const fltSemantics &FltSemantics,
       const bool QuietBitKnownSet = Bits.One[FractionBits - 1];
       const bool QuietBitKnownClear = Bits.Zero[FractionBits - 1];
 
-      if (QuietBitKnownSet)
+      // A canonical signaling NaN has a non-zero payload.
+      const APInt PayloadMask =
+          APInt::getLowBitsSet(BitWidth, FractionBits - 1);
+      const bool PayloadKnownAllZeros =
+          (Bits.Zero & PayloadMask) == PayloadMask;
+
+      if (QuietBitKnownSet || PayloadKnownAllZeros)
         Known.knownNot(fcSNan);
-      else if (QuietBitKnownClear)
+      if (QuietBitKnownClear)
         Known.knownNot(fcQNan);
     }
 

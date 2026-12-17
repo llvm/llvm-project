@@ -538,7 +538,7 @@ define x86_fp80 @bitcast_to_x87__payload_all_zeros(i80 %arg) {
 }
 
 define x86_fp80 @bitcast_to_x87__payload_all_zeros__integer_bit_set(i80 %arg) {
-; CHECK-LABEL: define nofpclass(zero sub) x86_fp80 @bitcast_to_x87__payload_all_zeros__integer_bit_set(
+; CHECK-LABEL: define nofpclass(snan zero sub) x86_fp80 @bitcast_to_x87__payload_all_zeros__integer_bit_set(
 ; CHECK-SAME: i80 [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[AND:%.*]] = and i80 [[ARG]], -4611686018427387904
 ; CHECK-NEXT:    [[ORR:%.*]] = or i80 [[AND]], 9223372036854775808
