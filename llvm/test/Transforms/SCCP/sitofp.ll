@@ -111,7 +111,7 @@ exit:
 define float @sitofp_keeps_fmf(i32 %a) {
 ; CHECK-LABEL: @sitofp_keeps_fmf(
 ; CHECK-NEXT:    [[M:%.*]] = and i32 [[A:%.*]], 2147483647
-; CHECK-NEXT:    [[F:%.*]] = uitofp nneg i32 [[M]] to float
+; CHECK-NEXT:    [[F:%.*]] = uitofp nnan ninf nsz afn nneg i32 [[M]] to float
 ; CHECK-NEXT:    ret float [[F]]
 ;
   %m = and i32 %a, 2147483647

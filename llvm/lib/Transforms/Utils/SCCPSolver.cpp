@@ -244,6 +244,8 @@ static bool replaceSignedInst(SCCPSolver &Solver,
                                    : Instruction::UIToFP,
                                Op0, Inst.getType(), "", Inst.getIterator());
     NewInst->setNonNeg();
+    if (isa<SIToFPInst>(Inst))
+      NewInst->copyFastMathFlags(&Inst);
     break;
   }
   case Instruction::AShr: {
