@@ -389,7 +389,7 @@ TEST_F(MCPPluginTest, CommandToolRunsCommandForTarget) {
     CommandInterpreter &interpreter;
     TargetSP target_sp;
     TargetSP selected_target_sp;
-    TargetSP command_target_sp;
+    TargetSP command_target_sp = nullptr;
     bool locked_during_call = false;
     bool selected_locked_during_call = false;
   };
