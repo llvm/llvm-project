@@ -664,14 +664,14 @@ define <2 x i16> @clpeak_imad_pat_v2i16(<2 x i16> %x, <2 x i16> %y) {
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v2, 16, v0
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 1, v2
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 1, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v3, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v4, 16, v1
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v2, v3, v4, v2
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v6, v3, v4
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v5, v1, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v2, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v2, v2, v4
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v4, v5, v1, 1
@@ -1368,10 +1368,10 @@ define <4 x i16> @clpeak_imad_pat_v4i16(<4 x i16> %x, <4 x i16> %y) {
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v7, 16, v3
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 1, v0
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v4, vcc, 1, v4
-; GFX67-GISEL-NEXT:    v_bfe_u32 v9, v5, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v9, 0xffff, v5
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v6, 16, v2
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v1, vcc, 1, v1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v8, v4, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v8, 0xffff, v4
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v10, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v5, v9, v7, v5
@@ -1380,10 +1380,10 @@ define <4 x i16> @clpeak_imad_pat_v4i16(<4 x i16> %x, <4 x i16> %y) {
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v3
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v10, v2, v0
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v4, v8, v6, v4
-; GFX67-GISEL-NEXT:    v_bfe_u32 v5, v5, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v5
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v13, v9, v7
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v1, v12, v3, v1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v4, v4, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v4, 0xffff, v4
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v5, v5, v7
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v7, v10, v2, 1
@@ -2147,14 +2147,14 @@ define <2 x i16> @clpeak_umad_pat_v2i16(<2 x i16> %x, <2 x i16> %y) {
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v2, 16, v0
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 1, v2
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 1, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v3, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v4, 16, v1
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v2, v3, v4, v2
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v6, v3, v4
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v5, v1, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v2, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v2, v2, v4
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v4, v5, v1, 1
@@ -2851,10 +2851,10 @@ define <4 x i16> @clpeak_umad_pat_v4i16(<4 x i16> %x, <4 x i16> %y) {
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v7, 16, v3
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 1, v0
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v4, vcc, 1, v4
-; GFX67-GISEL-NEXT:    v_bfe_u32 v9, v5, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v9, 0xffff, v5
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v6, 16, v2
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v1, vcc, 1, v1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v8, v4, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v8, 0xffff, v4
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v10, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v5, v9, v7, v5
@@ -2863,10 +2863,10 @@ define <4 x i16> @clpeak_umad_pat_v4i16(<4 x i16> %x, <4 x i16> %y) {
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v3
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v10, v2, v0
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v4, v8, v6, v4
-; GFX67-GISEL-NEXT:    v_bfe_u32 v5, v5, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v5
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v13, v9, v7
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v1, v12, v3, v1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v4, v4, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v4, 0xffff, v4
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v5, v5, v7
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v7, v10, v2, 1
@@ -10936,38 +10936,38 @@ define <2 x i16> @clpeak_imad_pat_v2i16_x2(<2 x i16> %x, <2 x i16> %y) {
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v2, 16, v0
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 1, v2
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 1, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v3, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v4, 16, v1
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v2, v3, v4, v2
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v5, v1, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v2, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v2, v2, v4
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v3, v3, v4, 1
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v1, v5, v1, 1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v4, v3, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v4, 0xffff, v3
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v3, v2, v4, v3
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v1, v0, v5, v1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v3, v3, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v3
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v3, v3, v2
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v2, v2, v4, 1
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v1, v1, v0
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v0, v5, 1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v4, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v4, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v3
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v2, v3, v4, v2
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v6, v3, v4
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v1, v5, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v2, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v2, v2, v3
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v3, v1, v5, 1
@@ -11256,38 +11256,38 @@ define <2 x i16> @clpeak_umad_pat_v2i16_x2(<2 x i16> %x, <2 x i16> %y) {
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v2, 16, v0
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v2, vcc, 1, v2
 ; GFX67-GISEL-NEXT:    v_add_i32_e32 v0, vcc, 1, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v3, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_lshrrev_b32_e32 v4, 16, v1
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v2, v3, v4, v2
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v5, v1, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v2, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v2, v2, v4
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v3, v3, v4, 1
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v1, v5, v1, 1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v4, v3, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v4, 0xffff, v3
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v3, v2, v4, v3
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v1, v0, v5, v1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v3, v3, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v3
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v3, v3, v2
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v2, v2, v4, 1
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v1, v1, v0
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v0, v5, 1
-; GFX67-GISEL-NEXT:    v_bfe_u32 v4, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v4, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v3, 0xffff, v3
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v1, 0xffff, v1
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v5, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v2, v3, v4, v2
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v6, v3, v4
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v0, v1, v5, v0
-; GFX67-GISEL-NEXT:    v_bfe_u32 v2, v2, 0, 16
+; GFX67-GISEL-NEXT:    v_and_b32_e32 v2, 0xffff, v2
 ; GFX67-GISEL-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX67-GISEL-NEXT:    v_mul_u32_u24_e32 v2, v2, v3
 ; GFX67-GISEL-NEXT:    v_mad_u32_u24 v3, v1, v5, 1
