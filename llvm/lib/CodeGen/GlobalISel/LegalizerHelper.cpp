@@ -9239,12 +9239,33 @@ LegalizerHelper::lowerFPTRUNC_F64_TO_F16(MachineInstr &MI) {
   return Legalized;
 }
 
-// f32 -> bf16 conversion using round-to-nearest-even rounding mode. If
-// SkipNaNHandling is true, the caller guarantees that any NaN source has its
-// low 16 bits clear, so rounding cannot carry it out of the NaN range.
+// Return true if any NaN that Reg can hold has its low 16 bits clear. This
+// holds for basic FP arithmetic on values extended from bf16, as the resulting
+// NaN is the preferred NaN or a (possibly quieted) input NaN.
+static bool isNaNLow16BitsClear(Register Reg, const MachineRegisterInfo &MRI) {
+  const MachineInstr *Def = getDefIgnoringCopies(Reg, MRI);
+  switch (Def->getOpcode()) {
+  case TargetOpcode::G_FADD:
+  case TargetOpcode::G_FSUB:
+  case TargetOpcode::G_FMUL:
+  case TargetOpcode::G_FDIV:
+    break;
+  default:
+    return false;
+  }
+  auto IsExtFromBF16 = [&](Register R) {
+    const MachineInstr *Ext = getOpcodeDef(TargetOpcode::G_FPEXT, R, MRI);
+    return Ext && MRI.getType(Ext->getOperand(1).getReg())
+                      .getScalarType()
+                      .isBFloat16();
+  };
+  return IsExtFromBF16(Def->getOperand(1).getReg()) &&
+         IsExtFromBF16(Def->getOperand(2).getReg());
+}
+
+// f32 -> bf16 conversion using round-to-nearest-even rounding mode.
 LegalizerHelper::LegalizeResult
-LegalizerHelper::lowerFPTRUNC_F32_TO_BF16(MachineInstr &MI,
-                                          bool SkipNaNHandling) {
+LegalizerHelper::lowerFPTRUNC_F32_TO_BF16(MachineInstr &MI) {
   auto [DstReg, DstTy, SrcReg, SrcTy] = MI.getFirst2RegLLTs();
   assert(DstTy.getScalarType() == LLT::bfloat16() &&
          SrcTy.getScalarType() == LLT::float32());
@@ -9269,8 +9290,9 @@ LegalizerHelper::lowerFPTRUNC_F32_TO_BF16(MachineInstr &MI,
   auto Add = MIRBuilder.buildAdd(I32Ty, SrcI, RoundingBias);
 
   // Don't round if we had a NaN, we don't want to turn 0x7fffffff into
-  // 0x80000000.
-  if (!SkipNaNHandling && !MI.getFlag(MachineInstr::FmNoNans)) {
+  // 0x80000000. Not needed if any NaN source has its low 16 bits clear.
+  if (!MI.getFlag(MachineInstr::FmNoNans) &&
+      !isNaNLow16BitsClear(SrcReg, MRI)) {
     auto IsNaN = MIRBuilder.buildFCmp(CmpInst::FCMP_UNO, I1Ty, SrcReg,
                                       MIRBuilder.buildFConstant(SrcTy, 0));
     Add = MIRBuilder.buildSelect(I32Ty, IsNaN, NaN, Add);
