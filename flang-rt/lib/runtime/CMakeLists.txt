@@ -32,13 +32,6 @@ set(module_sources
   cudadevice.f90
 )
 
-# Runtime type information requires __fortran_type_info.mod, which itself
-# depends on __fortran_builtins.mod.
-set_property(SOURCE __fortran_builtins.f90
-  APPEND PROPERTY
-    COMPILE_OPTIONS -Xflang -fno-runtime-type-info
-)
-
 # List of files that are buildable for all devices.
 set(supported_sources
   ${FLANG_SOURCE_DIR}/lib/Decimal/binary-to-decimal.cpp
@@ -294,6 +287,13 @@ if (FLANG_RT_FORTRAN_MODULES)
     APPEND PROPERTY COMPILE_DEFINITIONS
       FLANG_RT_SIZEOF_INT_FAST16_T=${FLANG_RT_SIZEOF_INT_FAST16_T}
       FLANG_RT_SIZEOF_INT_FAST32_T=${FLANG_RT_SIZEOF_INT_FAST32_T}
+  )
+
+  # Runtime type information requires __fortran_type_info.mod, which itself
+  # depends on __fortran_builtins.mod.
+  set_property(SOURCE __fortran_builtins.f90
+    APPEND PROPERTY
+      COMPILE_OPTIONS -Xflang -fno-runtime-type-info -mmlir -ignore-missing-type-desc
   )
 
   add_flangrt_library(flang-rt-mod OBJECT

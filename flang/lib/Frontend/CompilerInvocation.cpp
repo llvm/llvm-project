@@ -1142,8 +1142,9 @@ static bool parseSemaArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
   }
 
   // -fno-runtime-type-info
-  if (args.hasArg(clang::options::OPT_fno_runtime_type_info))
+  if (args.hasArg(clang::options::OPT_fno_runtime_type_info)) {
     res.setRuntimeTypeInfo(false);
+  }
 
   // -module-suffix
   if (const auto *moduleSuffix =
