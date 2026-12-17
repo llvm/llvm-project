@@ -22,7 +22,7 @@ using namespace llvm::object;
 using namespace lld;
 using namespace lld::elf;
 
-template <class ELFT> LLDDwarfObj<ELFT>::LLDDwarfObj(ObjFile *obj) {
+LLDDwarfObj::LLDDwarfObj(ObjFile *obj) : isLE(obj->ctx.arg.isLE) {
   // Get the ELF sections to retrieve sh_flags. See the SHF_GROUP comment below.
   ArrayRef<ELF64LE::Shdr> objSections = obj->getELFShdrs();
   assert(objSections.size() == obj->getSections().size());
@@ -89,9 +89,8 @@ static uint64_t resolveRel(uint64_t /*type*/, uint64_t /*offset*/, uint64_t s,
 // Find if there is a relocation at Pos in Sec.  The code is a bit
 // more complicated than usual because we need to pass a section index
 // to llvm since it has no idea about InputSection.
-template <class ELFT>
-std::optional<RelocAddrEntry>
-LLDDwarfObj<ELFT>::find(const llvm::DWARFSection &dsec, uint64_t pos) const {
+std::optional<RelocAddrEntry> LLDDwarfObj::find(const llvm::DWARFSection &dsec,
+                                                uint64_t pos) const {
   auto &lsec = static_cast<const LLDDWARFSection &>(dsec);
   const InputSectionBase &sec = *lsec.sec;
   ArrayRef<ELF64LE::Rela> rels = lsec.relas;
@@ -123,8 +122,3 @@ LLDDwarfObj<ELFT>::find(const llvm::DWARFSection &dsec, uint64_t pos) const {
       val,      std::optional<object::RelocationRef>(),
       0,        sec.implicitAddends ? resolveRel : resolveRela};
 }
-
-template class elf::LLDDwarfObj<ELF32LE>;
-template class elf::LLDDwarfObj<ELF32BE>;
-template class elf::LLDDwarfObj<ELF64LE>;
-template class elf::LLDDwarfObj<ELF64BE>;

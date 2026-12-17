@@ -910,9 +910,8 @@ protected:
   SmallVector<NameEntry, 0> nameVecs[numShards];
 };
 
-// Complement DebugNamesBaseSection for ELFT-aware code: reading offsets,
+// Complement DebugNamesBaseSection: reading offsets,
 // relocating string offsets, and writeTo.
-template <class ELFT>
 class DebugNamesSection final : public DebugNamesBaseSection {
 public:
   DebugNamesSection(Ctx &);
@@ -923,6 +922,7 @@ public:
                      llvm::DenseMap<uint32_t, uint32_t> &relocs);
 
 private:
+  template <class ELFT> void writeToImpl(uint8_t *buf);
   static void readOffsets(InputChunk &inputChunk, OutputChunk &chunk,
                           llvm::DWARFDataExtractor &namesExtractor,
                           llvm::DataExtractor &strExtractor);
@@ -961,8 +961,6 @@ public:
   };
 
   GdbIndexSection(Ctx &);
-  template <typename ELFT>
-  static std::unique_ptr<GdbIndexSection> create(Ctx &);
   void writeTo(uint8_t *buf) override;
   size_t getSize() const override { return size; }
   bool isNeeded() const override;
@@ -1033,11 +1031,7 @@ public:
 // Elf_Verneed specifies the version requirements for a single DSO, and contains
 // a reference to a linked list of Elf_Vernaux data structures which define the
 // mapping from version identifiers to version names.
-template <class ELFT>
 class VersionNeedSection final : public SyntheticSection {
-  using Elf_Verneed = typename ELFT::Verneed;
-  using Elf_Vernaux = typename ELFT::Vernaux;
-
   struct Vernaux {
     uint64_t hash;
     SharedFile::VerneedInfo verneedInfo;
@@ -1057,6 +1051,9 @@ public:
   void writeTo(uint8_t *buf) override;
   size_t getSize() const override;
   bool isNeeded() const override;
+
+private:
+  template <class ELFT> void writeToImpl(uint8_t *buf);
 };
 
 // MergeSyntheticSection is a class that allows us to put mergeable sections
@@ -1302,7 +1299,7 @@ public:
   void writeTo(uint8_t *buf) override;
 };
 
-template <class ELFT> void createSyntheticSections(Ctx &);
+void createSyntheticSections(Ctx &);
 InputSection *createInterpSection(Ctx &);
 MergeInputSection *createCommentSection(Ctx &);
 void splitSections(Ctx &);
