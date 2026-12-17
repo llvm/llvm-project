@@ -25666,10 +25666,11 @@ Value *BoUpSLP::createBuildVector(const TreeEntry *E, Type *ScalarTy) {
 
 /// \returns \p I after propagating metadata from \p VL only for instructions in
 /// \p VL.
-static Instruction *propagateMetadataForVectorization(Instruction *Inst,
-                                                      ArrayRef<Value *> VL) {
+static Instruction *
+propagateMetadataForVectorization(Instruction *Inst, ArrayRef<Value *> VL,
+                                  FieldAliasScopes *FieldScopes = nullptr) {
   SmallVector<Value *> Insts(make_isa_range<Instruction>(VL));
-  return llvm::propagateMetadataForVectorization(Inst, Insts);
+  return llvm::propagateMetadataForVectorization(Inst, Insts, FieldScopes);
 }
 
 Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
@@ -25990,7 +25991,12 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
           }))
         I->dropPoisonGeneratingFlags();
     }
-    I = ::propagateMetadataForVectorization(I, UniqueInsts.getArrayRef());
+    I = ::propagateMetadataForVectorization(
+        I, UniqueInsts.getArrayRef(),
+        Opts.slp_field_alias_scopes && E->State == TreeEntry::Vectorize &&
+                !E->hasCopyableElements()
+            ? &FieldScopes
+            : nullptr);
     // A copyable lane is emitted as a synthesized operation - an absorbed
     // fmul becomes fmuladd(a, b, -0.0), other scalars are combined with a
     // binop identity value - so every fast-math flag must be justified by
@@ -27152,9 +27158,6 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
                   E->State == TreeEntry::BlendedLoadVectorize || HasUndefLanes)
                      ? NewLI
                      : PropagateIRFlags(NewLI);
-      if (Opts.slp_field_alias_scopes && E->State == TreeEntry::Vectorize &&
-          !E->hasCopyableElements())
-        FieldScopes.propagate(NewLI, E->Scalars);
 
       if (StridedLoadTy != VecTy)
         V = createWidenedStridedCast(Builder, V, VecTy, *DL);
@@ -27245,8 +27248,6 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
       }
 
       Value *V = PropagateIRFlags(ST);
-      if (Opts.slp_field_alias_scopes && E->State == TreeEntry::Vectorize)
-        FieldScopes.propagate(ST, E->Scalars);
 
       E->VectorizedValue = V;
       ++NumVectorInstructions;

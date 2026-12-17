@@ -133,8 +133,9 @@ void llvm::getMetadataForVectorization(
   }
 }
 
-Instruction *llvm::propagateMetadataForVectorization(Instruction *Inst,
-                                                     ArrayRef<Value *> VL) {
+Instruction *
+llvm::propagateMetadataForVectorization(Instruction *Inst, ArrayRef<Value *> VL,
+                                        FieldAliasScopes *FieldScopes) {
   if (VL.empty())
     return Inst;
 
@@ -184,6 +185,8 @@ Instruction *llvm::propagateMetadataForVectorization(Instruction *Inst,
     Inst->setMetadata(Kind, MD);
   }
 
+  if (FieldScopes)
+    FieldScopes->propagate(Inst, VL);
   return Inst;
 }
 
@@ -203,7 +206,7 @@ MDNode *FieldAliasScopes::getScope(const TBAAStructField &Field) {
 }
 
 void FieldAliasScopes::propagate(Instruction *Inst, ArrayRef<Value *> VL) {
-  if (VL.empty())
+  if (VL.empty() || !isa<LoadInst, StoreInst>(Inst))
     return;
   SmallVector<TBAAStructField, 8> Fields;
   for (Value *V : VL) {

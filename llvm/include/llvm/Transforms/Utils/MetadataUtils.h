@@ -78,12 +78,6 @@ LLVM_ABI void getMetadataForVectorization(
     Instruction *Inst,
     SmallVectorImpl<std::pair<unsigned, MDNode *>> &Metadata);
 
-/// Propagate metadata that can be preserved after vectorization from \p VL to
-/// \p I, retaining only information valid for all sources and the destination.
-/// Return \p I.
-LLVM_ABI Instruction *propagateMetadataForVectorization(Instruction *I,
-                                                        ArrayRef<Value *> VL);
-
 /// Keeps the struct field disjointness of scalar loads or stores on the vector
 /// loads and stores that replace them. Each field gets an alias scope and the
 /// scopes of the fields of one struct type share a domain with disjoint scopes.
@@ -103,6 +97,14 @@ private:
   /// Alias scopes of the struct fields keyed by the domain and the offset.
   SmallDenseMap<std::pair<const MDNode *, uint64_t>, MDNode *> Scopes;
 };
+
+/// Propagate metadata that can be preserved after vectorization from \p VL to
+/// \p I, retaining only information valid for all sources and the destination.
+/// With \p FieldScopes, also add the alias scopes of the struct fields accessed
+/// by \p VL. Return \p I.
+LLVM_ABI Instruction *
+propagateMetadataForVectorization(Instruction *I, ArrayRef<Value *> VL,
+                                  FieldAliasScopes *FieldScopes = nullptr);
 
 } // namespace llvm
 
