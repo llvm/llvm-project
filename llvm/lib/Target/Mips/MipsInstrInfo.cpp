@@ -696,6 +696,17 @@ bool MipsInstrInfo::IsMfloOrMfhi(const MachineInstr &MI) const {
   return false;
 }
 
+bool MipsInstrInfo::triggersVR4300MulMulBug(const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  case Mips::FMUL_S:
+  case Mips::FMUL_D32:
+  case Mips::FMUL_D64:
+    return true;
+  default:
+    return false;
+  }
+}
+
 /// Predicate for distingushing instructions that have forbidden slots.
 bool MipsInstrInfo::HasForbiddenSlot(const MachineInstr &MI) const {
   return (MI.getDesc().TSFlags & MipsII::HasForbiddenSlot) != 0;

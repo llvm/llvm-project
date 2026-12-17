@@ -826,6 +826,13 @@ static bool searchRange(MachineBasicBlock &MBB, IterTy Begin, IterTy End,
         (!STI.hasMips32() && !STI.hasMips5()))
       continue;
 
+    // With -mfix4300, keep FP multiplications out of delay slots. If the
+    // instruction at the branch target is a multiplication, it can give a wrong
+    // result on the VR4300, and MipsMulMulBugFix cannot put a nop between them
+    // there.
+    if (STI.getCLOpts().mfix4300 && TII->triggersVR4300MulMulBug(*CurrI))
+      continue;
+
     // This is complicated by the tail call optimization. For non-PIC code
     // there is only a 32bit sized unconditional branch which can be assumed
     // to be able to reach the target. b16 only has a range of +/- 1 KB.

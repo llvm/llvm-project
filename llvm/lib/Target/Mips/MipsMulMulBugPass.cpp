@@ -14,8 +14,18 @@
 //
 // - The current instruction is a single or double-precision floating-point
 //   mul instruction.
-// - The next instruction is either a mul instruction (any kind)
-//   or a branch instruction.
+// - The next instruction is a mul instruction (any kind).
+//
+// An instruction of any kind between the two multiplications, including a
+// branch, avoids the bug.
+//
+// If the mul is the last instruction of a block that falls through, the next
+// instruction is the first one of the following block.
+//
+// The pass runs after the delay slot filler, so that it sees the final order
+// of instructions. The filler does not put FP multiplications into delay slots
+// when this workaround is enabled, so execution never goes from a mul straight
+// to a branch target.
 //===----------------------------------------------------------------------===//
 
 #include "Mips.h"
@@ -64,36 +74,39 @@ INITIALIZE_PASS(MipsMulMulBugFixLegacy, "mips-mulmul-bug-fix",
 
 char MipsMulMulBugFixLegacy::ID = 0;
 
-static bool isFirstMul(const MachineInstr &MI) {
-  switch (MI.getOpcode()) {
-  case Mips::FMUL_S:
-  case Mips::FMUL_D:
-  case Mips::FMUL_D32:
-  case Mips::FMUL_D64:
-    return true;
-  default:
-    return false;
-  }
-}
-
-static bool isSecondMulOrBranch(const MachineInstr &MI) {
-  if (MI.isBranch() || MI.isIndirectBranch() || MI.isCall())
-    return true;
-
+static bool isSecondMul(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   case Mips::MUL:
   case Mips::FMUL_S:
-  case Mips::FMUL_D:
   case Mips::FMUL_D32:
   case Mips::FMUL_D64:
   case Mips::MULT:
   case Mips::MULTu:
   case Mips::DMULT:
   case Mips::DMULTu:
+  // Integer multiplies stay pseudos until they are emitted.
+  case Mips::PseudoMULT:
+  case Mips::PseudoMULTu:
+  case Mips::PseudoDMULT:
+  case Mips::PseudoDMULTu:
     return true;
   default:
     return false;
   }
+}
+
+/// Return the first real instruction that runs after control falls through the
+/// end of MBB, or null if there is none.
+static const MachineInstr *getNextBlockFirst(MachineBasicBlock &MBB) {
+  for (MachineBasicBlock *Next = MBB.getFallThrough(); Next;
+       Next = Next->getFallThrough()) {
+    auto I =
+        skipMetaInstructionsForward(Next->instr_begin(), Next->instr_end());
+    if (I != Next->instr_end())
+      return &*I;
+    // Empty block: look at the one after it.
+  }
+  return nullptr;
 }
 
 static bool fixMulMulBB(MachineBasicBlock &MBB, const MipsInstrInfo &MipsII) {
@@ -106,11 +119,20 @@ static bool fixMulMulBB(MachineBasicBlock &MBB, const MipsInstrInfo &MipsII) {
                                          E = MBB.instr_end();
        MII != E; MII = NextMII) {
 
-    NextMII = next_nodbg(MII, E);
+    // Meta instructions emit no code, so they don't separate two muls.
+    NextMII = skipMetaInstructionsForward(std::next(MII), E);
+
+    if (!MipsII.triggersVR4300MulMulBug(*MII))
+      continue;
+
+    // A block that ends with a mul has no terminator, so it falls through to
+    // the next block in the layout. Check that block's first instruction then.
+    const MachineInstr *Second =
+        NextMII != E ? &*NextMII : getNextBlockFirst(MBB);
 
     // Trigger when the current instruction is a mul and the next instruction
-    // is either a mul or a branch in case the branch target start with a mul
-    if (NextMII != E && isFirstMul(*MII) && isSecondMulOrBranch(*NextMII)) {
+    // is a mul too.
+    if (Second && isSecondMul(*Second)) {
       LLVM_DEBUG(dbgs() << "Found mulmul!\n");
 
       const MCInstrDesc &NewMCID = MipsII.get(Mips::NOP);
