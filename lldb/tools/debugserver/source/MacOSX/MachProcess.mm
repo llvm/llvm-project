@@ -1792,6 +1792,11 @@ bool MachProcess::Kill(const struct timespec *timeout_abstime) {
             "(PT_KILL, pid=%u, 0, 0) => 0x%8.8x (%s)",
             m_pid, err.Status(), err.AsString());
   }
+  // PT_KILL fails with EBUSY unless the process is stopped; SIGKILL doesn't.
+  if (err.Fail()) {
+    DNBLog("PT_KILL failed, sending SIGKILL to pid %d.", m_pid);
+    ::kill(m_pid, SIGKILL);
+  }
   m_thread_actions = DNBThreadResumeActions(eStateRunning, 0);
   PrivateResume();
 
@@ -1938,9 +1943,19 @@ nub_state_t MachProcess::DoSIGSTOP(bool clear_bps_and_wps, bool allow_running,
   DNBLogThreadedIf(LOG_PROCESS,
                    "MachProcess::DoSIGSTOP() state = %s -- sending SIGSTOP",
                    DNBStateAsString(state));
+  // If an Interrupt() SIGSTOP still hasn't arrived, PrivateResume() marked it
+  // to be auto-resumed. Whichever SIGSTOP arrives first is the stop we want.
+  {
+    std::lock_guard<std::recursive_mutex> guard(m_exception_and_signal_mutex);
+    if (m_sent_interrupt_signo == SIGSTOP)
+      m_auto_resume_signo = 0;
+    Signal(SIGSTOP);
+  }
   struct timespec sigstop_timeout;
   DNBTimer::OffsetTimeOfDay(&sigstop_timeout, 2, 0);
-  Signal(SIGSTOP, &sigstop_timeout);
+  if (IsRunning(GetState()))
+    m_private_events.WaitForSetEvents(eEventProcessStoppedStateChanged,
+                                      &sigstop_timeout);
   if (clear_bps_and_wps) {
     DisableAllBreakpoints(true);
     DisableAllWatchpoints(true);
@@ -2135,6 +2150,22 @@ void MachProcess::ReplyToAllExceptions() {
 void MachProcess::PrivateResume() {
   std::lock_guard<std::recursive_mutex> guard(m_exception_and_signal_mutex);
 
+  // The interrupt signal can arrive after the process has already stopped for
+  // another reason. ReplyToAllExceptions() replies to it with the rest, so it
+  // has been received and must not be waited for.
+  if (m_sent_interrupt_signo != 0) {
+    for (const MachException::Message &message : m_exception_messages) {
+      if (message.state.task_port == m_task.TaskPort() &&
+          message.state.SoftSignal() == m_sent_interrupt_signo) {
+        DNBLogThreadedIf(LOG_PROCESS,
+                         "MachProcess::PrivateResume() - interrupt signal %i "
+                         "arrived after the process stopped",
+                         m_sent_interrupt_signo);
+        m_sent_interrupt_signo = 0;
+        break;
+      }
+    }
+  }
   m_auto_resume_signo = m_sent_interrupt_signo;
   if (m_auto_resume_signo)
     DNBLogThreadedIf(LOG_PROCESS, "MachProcess::PrivateResume() - task 0x%x "
