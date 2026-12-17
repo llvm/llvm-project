@@ -23,6 +23,7 @@ ClangStaticAnalyzer
 ThreadSafetyAnalysis
 LifetimeSafety
 SafeBuffers
+SafeCxx
 ScalableStaticAnalysis/index
 DataFlowAnalysisIntro
 FunctionEffectAnalysis
@@ -120,6 +121,7 @@ LLVMExceptionHandlingCodeGen
 * {doc}`ThreadSafetyAnalysis`
 * {doc}`LifetimeSafety`
 * {doc}`SafeBuffers`
+* {doc}`SafeCxx`
 * {doc}`ScalableStaticAnalysis/index`
 * {doc}`DataFlowAnalysisIntro`
 * {doc}`FunctionEffectAnalysis`

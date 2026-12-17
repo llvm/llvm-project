@@ -14,6 +14,7 @@ set(core_files
   meta
   module.modulemap
   safecxx_compat.h
+  std2.h
   stdalign.h
   stdarg.h
   __stdarg___gnuc_va_list.h
