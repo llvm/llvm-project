@@ -423,7 +423,8 @@ void AMDGPUPostLegalizerCombinerImpl::applyCombineNarrowShlTo32(
   LLT NarrowTy = MRI.getType(LHS).changeElementSize(32);
   LHS = B.buildTrunc(NarrowTy, LHS).getReg(0);
   auto ShiftAmt = B.buildConstant(NarrowTy, C);
-  auto NarrowShift = B.buildShl(NarrowTy, LHS, ShiftAmt, MI.getFlags());
+  uint32_t Flags = MI.getFlags() & ~MachineInstr::NoSWrap;
+  auto NarrowShift = B.buildShl(NarrowTy, LHS, ShiftAmt, Flags);
   B.buildZExt(MI.getOperand(0), NarrowShift);
   MI.eraseFromParent();
 }
