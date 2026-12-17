@@ -1741,6 +1741,16 @@ public:
     return false;
   }
 
+  /// Replace a conditional clear with one instruction. If Move is present,
+  /// the other arm copies a register into the same destination. Otherwise it
+  /// leaves the destination unchanged.
+  virtual std::optional<MCInst> createConditionalZero(const MCInst &Branch,
+                                                      const MCInst &Zero,
+                                                      const MCInst *Move,
+                                                      bool ZeroOnTaken) const {
+    return std::nullopt;
+  }
+
   /// Convert a move instruction into a conditional move instruction, given a
   /// condition code.
   virtual bool

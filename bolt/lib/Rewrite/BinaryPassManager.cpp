@@ -30,6 +30,7 @@
 #include "bolt/Passes/PointerAuthCFIFixup.h"
 #include "bolt/Passes/ProfileQualityStats.h"
 #include "bolt/Passes/RISCVLongJmpPass.h"
+#include "bolt/Passes/RISCVZicondConversion.h"
 #include "bolt/Passes/RegReAssign.h"
 #include "bolt/Passes/ReorderData.h"
 #include "bolt/Passes/ReorderFunctions.h"
@@ -285,6 +286,12 @@ static cl::opt<bool> CMOVConversionFlag("cmov-conversion",
                                         cl::ReallyHidden,
                                         cl::cat(BoltOptCategory));
 
+static cl::opt<bool> RISCVZicondConversionFlag(
+    "riscv-zicond-conversion",
+    cl::desc(
+        "fold conditional clears and register-or-zero selects into Zicond"),
+    cl::ReallyHidden, cl::cat(BoltOptCategory));
+
 static cl::opt<bool> ShortenInstructions("shorten-instructions",
                                          cl::desc("shorten instructions"),
                                          cl::init(true),
@@ -476,6 +483,10 @@ Error BinaryFunctionPassManager::runAllPasses(BinaryContext &BC) {
 
   Manager.registerPass(std::make_unique<CMOVConversion>(),
                        opts::CMOVConversionFlag);
+
+  if (BC.isRISCV())
+    Manager.registerPass(std::make_unique<RISCVZicondConversion>(),
+                         opts::RISCVZicondConversionFlag);
 
   // This pass syncs local branches with CFG. If any of the following
   // passes breaks the sync - they either need to re-run the pass or
