@@ -11,13 +11,16 @@
 
 #include "BinaryHolder.h"
 #include "DebugMap.h"
+#include "LinkDiagnostics.h"
 #include "LinkUtils.h"
 #include "MachOUtils.h"
 #include "RelocationMap.h"
+#include "llvm/ADT/StringMap.h"
+#include "llvm/DWARFLinker/DWARFFile.h"
 #include "llvm/DebugInfo/DWARF/DWARFContext.h"
 #include "llvm/Remarks/RemarkFormat.h"
 #include "llvm/Remarks/RemarkLinker.h"
-#include <mutex>
+#include <atomic>
 #include <optional>
 
 namespace llvm {
@@ -34,26 +37,40 @@ class DwarfLinkerForBinaryRelocationMap {
 public:
   void init(DWARFContext &Context);
 
-  bool isInitialized() {
-    return StoredValidDebugInfoRelocsMap.getMemorySize() != 0;
-  }
+  bool isInitialized() { return !Units.empty(); }
 
-  void addValidRelocs(RelocationMap &RM);
+  /// \returns the number of relocations added to \p RM.
+  size_t addValidRelocs(RelocationMap &RM);
 
-  void updateAndSaveValidRelocs(bool IsDWARF5,
-                                std::vector<ValidReloc> &InRelocs,
+  /// Save \p InRelocs, moved by \p LinkedOffset into \p OutSection, for the
+  /// unit at \p UnitOffset in the input.
+  void updateAndSaveValidRelocs(RelocSectionKind OutSection,
+                                const std::vector<ValidReloc> &InRelocs,
                                 uint64_t UnitOffset, int64_t LinkedOffset);
 
-  void updateRelocationsWithUnitOffset(uint64_t OriginalUnitOffset,
-                                       uint64_t OutputUnitOffset);
+  /// Record where the output of the unit at \p UnitOffset in the input starts
+  /// in .debug_info and .debug_addr, for the relocations saved relative to it.
+  void setUnitOffsets(uint64_t UnitOffset, uint64_t DebugInfoOffset,
+                      uint64_t DebugAddrOffset);
 
-  /// Map compilation unit offset to the valid relocations to store
-  /// @{
-  DenseMap<uint64_t, std::vector<ValidReloc>> StoredValidDebugInfoRelocsMap;
-  DenseMap<uint64_t, std::vector<ValidReloc>> StoredValidDebugAddrRelocsMap;
-  /// @}
+  void setNumInputRelocs(size_t Num) { NumInputRelocs = Num; }
+  size_t getNumInputRelocs() const { return NumInputRelocs; }
 
   DwarfLinkerForBinaryRelocationMap() = default;
+
+private:
+  struct UnitRelocs {
+    std::vector<ValidReloc> DebugInfo;
+    std::vector<ValidReloc> DebugAddr;
+    /// Where the unit starts in each output section, if its relocations are
+    /// relative to it.
+    std::optional<std::pair<uint64_t, uint64_t>> Offsets;
+  };
+
+  /// Map compilation unit offset to the valid relocations to store.
+  DenseMap<uint64_t, UnitRelocs> Units;
+
+  size_t NumInputRelocs = 0;
 };
 
 struct ObjectWithRelocMap {
@@ -76,18 +93,17 @@ struct ObjectWithRelocMap {
 class DwarfLinkerForBinary {
 public:
   DwarfLinkerForBinary(raw_fd_ostream &OutFile, BinaryHolder &BinHolder,
-                       LinkOptions Options, std::mutex &ErrorHandlerMutex,
+                       LinkOptions Options, LinkDiagnostics &Diagnostics,
                        ThreadPoolInterface *ThreadPool = nullptr)
       : OutFile(OutFile), BinHolder(BinHolder), Options(std::move(Options)),
-        ErrorHandlerMutex(ErrorHandlerMutex), ThreadPool(ThreadPool) {}
+        Diagnostics(Diagnostics), ThreadPool(ThreadPool) {}
 
   /// Link the contents of the DebugMap.
   bool link(const DebugMap &);
 
-  void reportWarning(Twine Warning, Twine Context = {},
-                     const DWARFDie *DIE = nullptr) const;
-  void reportError(Twine Error, Twine Context = {},
-                   const DWARFDie *DIE = nullptr) const;
+  void reportWarning(const Twine &Warning, StringRef Context = {}) const {
+    Diagnostics.warning(Warning, Context);
+  }
 
   /// Returns true if input verification is enabled and verification errors were
   /// found.
@@ -119,8 +135,6 @@ private:
 
     StringRef SrcFileName;
 
-    uint8_t DebugMapObjectType;
-
     std::shared_ptr<DwarfLinkerForBinaryRelocationMap> DwarfLinkerRelocMap;
 
     std::optional<std::string> LibInstallName;
@@ -131,10 +145,8 @@ private:
     /// Sorted linked start addresses of the symbols with a known size.
     std::vector<uint64_t> LinkedSymbolStarts;
 
-    /// Returns list of valid relocations from \p Relocs,
-    /// between \p StartOffset and \p NextOffset.
-    ///
-    /// \returns true if any relocation is found.
+    /// Returns the relocations from \p Relocs lying between \p StartPos and
+    /// \p EndPos. Warns about one starting there and running past \p EndPos.
     std::vector<ValidReloc>
     getRelocations(const std::vector<ValidReloc> &Relocs, uint64_t StartPos,
                    uint64_t EndPos);
@@ -155,26 +167,47 @@ private:
                    const DebugMapObject &DMO,
                    std::shared_ptr<DwarfLinkerForBinaryRelocationMap> DLBRM)
         : Linker(Linker), SrcFileName(DMO.getObjectFilename()),
-          DebugMapObjectType(MachO::N_OSO), DwarfLinkerRelocMap(DLBRM) {
+          DwarfLinkerRelocMap(DLBRM) {
       if (DMO.getRelocationMap().has_value()) {
-        DebugMapObjectType = MachO::N_LIB;
         LibInstallName.emplace(DMO.getInstallName().value());
         const RelocationMap &RM = DMO.getRelocationMap().value();
-        for (const auto &Reloc : RM.relocations()) {
-          const auto *DebugMapEntry = DMO.lookupSymbol(Reloc.SymbolName);
-          if (!DebugMapEntry)
-            continue;
-          std::optional<uint64_t> ObjAddress;
-          ObjAddress.emplace(DebugMapEntry->getValue().ObjectAddress.value());
-          ValidDebugInfoRelocs.emplace_back(
-              Reloc.Offset, Reloc.Size, Reloc.Addend, Reloc.SymbolName,
-              SymbolMapping(ObjAddress, DebugMapEntry->getValue().BinaryAddress,
-                            DebugMapEntry->getValue().Size));
-          // FIXME: Support relocations debug_addr.
-        }
+        auto AddRelocs =
+            [&](iterator_range<RelocationMap::const_iterator> Relocs,
+                std::vector<ValidReloc> &ValidRelocs) {
+              for (const auto &Reloc : Relocs) {
+                if (!Reloc.hasSupportedSize()) {
+                  Linker.reportWarning("ignoring relocation at offset 0x" +
+                                           Twine::utohexstr(Reloc.Offset) +
+                                           ", whose size is not 4 or 8 bytes",
+                                       SrcFileName);
+                  continue;
+                }
+                // The binary address in the relocation map is the symbol's
+                // address in the library, which is its object address here.
+                // Use it to tell apart symbols with the same name.
+                const auto *DebugMapEntry = DMO.lookupSymbol(
+                    Reloc.SymbolName, Reloc.SymbolMapping.BinaryAddress);
+                if (!DebugMapEntry)
+                  continue;
+                std::optional<uint64_t> ObjAddress;
+                ObjAddress.emplace(
+                    DebugMapEntry->getValue().ObjectAddress.value());
+                ValidRelocs.emplace_back(
+                    Reloc.Offset, Reloc.Size, Reloc.Addend, Reloc.SymbolName,
+                    SymbolMapping(ObjAddress,
+                                  DebugMapEntry->getValue().BinaryAddress,
+                                  DebugMapEntry->getValue().Size));
+              }
+              // The lookups walk the relocations by offset.
+              llvm::sort(ValidRelocs);
+            };
+        AddRelocs(RM.debugInfoRelocations(), ValidDebugInfoRelocs);
+        AddRelocs(RM.debugAddrRelocations(), ValidDebugAddrRelocs);
       } else {
         findValidRelocsInDebugSections(Obj, DMO);
       }
+      DwarfLinkerRelocMap->setNumInputRelocs(ValidDebugInfoRelocs.size() +
+                                             ValidDebugAddrRelocs.size());
       // Only a sized symbol has a known extent. The ranges stand in for the
       // high_pc that assembly files lack.
       for (const auto &Entry : DMO.symbols()) {
@@ -239,12 +272,11 @@ private:
 
     bool needToSaveValidRelocs() override { return true; }
 
-    void updateAndSaveValidRelocs(bool IsDWARF5, uint64_t OriginalUnitOffset,
+    bool updateAndSaveValidRelocs(RelocSectionKind InSection,
+                                  RelocSectionKind OutSection,
+                                  uint64_t OriginalUnitOffset,
                                   int64_t LinkedOffset, uint64_t StartOffset,
                                   uint64_t EndOffset) override;
-
-    void updateRelocationsWithUnitOffset(uint64_t OriginalUnitOffset,
-                                         uint64_t OutputUnitOffset) override;
 
     void clear() override {
       ValidDebugInfoRelocs.clear();
@@ -289,6 +321,10 @@ private:
       std::vector<MachOUtils::DwarfRelocationApplicationInfo>
           &RelocationsToApply) const;
 
+  /// Find the compilation-prefix-map.json closest to \p ObjectPath, which
+  /// describes how the compiler remapped paths in the object's debug info.
+  std::shared_ptr<PrefixMapper> findCompilationPrefixMap(StringRef ObjectPath);
+
   Error copySwiftInterfaces(StringRef Architecture) const;
 
   Error copyEmbeddedResources() const;
@@ -310,10 +346,8 @@ private:
   raw_fd_ostream &OutFile;
   BinaryHolder &BinHolder;
   LinkOptions Options;
-  std::mutex &ErrorHandlerMutex;
+  LinkDiagnostics &Diagnostics;
   ThreadPoolInterface *ThreadPool;
-
-  std::vector<std::string> EmptyWarnings;
 
   /// A list of all .swiftinterface files referenced by the debug
   /// info, mapping Module name to path on disk. The entries need to
@@ -321,9 +355,13 @@ private:
   /// per compile unit, which is why this is a std::map.
   std::map<std::string, std::string> ParseableSwiftInterfaces;
 
+  /// The compilation prefix map of the objects in each directory, or nullptr
+  /// if there is none.
+  StringMap<std::shared_ptr<PrefixMapper>> CompilationPrefixMaps;
+
   bool ModuleCacheHintDisplayed = false;
   bool ArchiveHintDisplayed = false;
-  bool HasVerificationErrors = false;
+  std::atomic<bool> HasVerificationErrors{false};
 };
 
 } // end namespace dsymutil

@@ -139,8 +139,8 @@ public:
   std::vector<Language::MethodNameVariant>
   GetMethodNameVariants(llvm::StringRef method_name) const override;
 
-  std::pair<lldb::FunctionNameType, std::optional<ConstString>>
-  GetFunctionNameInfo(ConstString name) const override;
+  std::pair<lldb::FunctionNameType, std::optional<std::string>>
+  GetFunctionNameInfo(llvm::StringRef name) const override;
 
   bool SymbolNameFitsToLanguage(const Mangled &mangled) const override;
 
@@ -152,6 +152,12 @@ public:
   std::vector<FormattersMatchCandidate>
   GetPossibleFormattersMatches(ValueObject &valobj,
                                lldb::DynamicValueType use_dynamic) override;
+
+  std::vector<lldb::LanguageType>
+  GetFormatterLanguages(lldb::LanguageType language) const override;
+
+  bool IsCategoryApplicable(lldb::LanguageType category_language,
+                            lldb::LanguageType valobj_language) const override;
 
   std::unique_ptr<TypeScavenger> GetTypeScavenger() override;
 
@@ -175,16 +181,8 @@ public:
 
   static bool IsPossibleObjCMethodName(llvm::StringRef name);
 
-  static bool IsPossibleObjCSelector(const char *name) {
-    if (!name)
-      return false;
-
-    if (strchr(name, ':') == nullptr)
-      return true;
-    else if (name[strlen(name) - 1] == ':')
-      return true;
-    else
-      return false;
+  static bool IsPossibleObjCSelector(llvm::StringRef name) {
+    return !name.contains(':') || name.ends_with(':');
   }
 
   llvm::StringRef GetInstanceName() override { return "self"; }

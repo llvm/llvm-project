@@ -27,10 +27,27 @@ public:
   void SetUp() override { setUpImpl("amdgpu9.08--", "", ""); }
 };
 
+TEST_F(GCNRegPressureTest, SGPRPressureTargetMatchesAllocationLimit) {
+  // A device function does not need the kernel's flat scratch initialization
+  // or its full set of preloaded SGPRs.
+  ASSERT_TRUE(parseMIR(R"(
+--- |
+  define void @waves() "amdgpu-waves-per-eu"="10" { ret void }
+  define void @limit() "amdgpu-num-sgpr"="16" { ret void }
+...
+)"));
+
+  for (StringRef Name : {"waves", "limit"}) {
+    MachineFunction &MF = getMF(Name);
+    const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
+    GCNRPTarget Target(MF, GCNRegPressure());
+    EXPECT_EQ(ST.getMaxNumSGPRs(MF), Target.getMaxSGPRs()) << Name;
+  }
+}
+
 TEST_F(GCNRegPressureTest, DownwardTrackerEndOnDbgVal) {
   StringRef MIR = R"(
 name:            DownwardTrackerEndOnDbgVal
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body:             |
@@ -102,7 +119,6 @@ body:             |
 TEST_F(GCNRegPressureTest, DownwardTrackerAllDbgVal) {
   StringRef MIR = R"(
 name:            DownwardTrackerAllDbgVal
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body:             |
@@ -153,7 +169,6 @@ body:             |
 TEST_F(GCNRegPressureTest, BumpDownwardPressureLastUseAfterCommit) {
   StringRef MIR = R"(
 name:            BumpDownwardPressureLastUseAfterCommit
-tracksRegLiveness: true
 body:             |
   bb.0:
     %0:vgpr_32 = IMPLICIT_DEF
@@ -206,7 +221,6 @@ body:             |
 TEST_F(GCNRegPressureTest, BumpDownwardPressureUseAndRedef) {
   StringRef MIR = R"(
 name:            BumpDownwardPressureUseAndRedef
-tracksRegLiveness: true
 body:             |
   bb.0:
     %0:sgpr_32 = IMPLICIT_DEF
@@ -272,7 +286,6 @@ protected:
 TEST_F(GCNRegPressureBankingTest, BankedVGPRNumDistributesAVGPRs) {
   StringRef MIR = R"(
 name:            banked_distribute
-tracksRegLiveness: true
 body:             |
   bb.0:
     %0:vreg_128 = IMPLICIT_DEF
@@ -326,7 +339,6 @@ body:             |
 TEST_F(GCNRegPressureBankingTest, BankedVGPRNumWithoutAVGPRs) {
   StringRef MIR = R"(
 name:            banked_no_avgprs
-tracksRegLiveness: true
 body:             |
   bb.0:
     %0:vreg_128 = IMPLICIT_DEF
@@ -350,7 +362,6 @@ body:             |
 TEST_F(GCNRegPressureBankingTest, BankedVGPRNumMatchesReferenceSweep) {
   StringRef MIR = R"(
 name:            banked_sweep
-tracksRegLiveness: true
 body:             |
   bb.0:
     %0:vreg_128 = IMPLICIT_DEF
@@ -408,7 +419,6 @@ getMaxPressureOfBlock(MachineFunction &MF, LiveIntervals &LIS) {
 TEST_F(GCNRegPressureTest, MaxPressureAVAndVGPRAtDifferentPoints) {
   StringRef MIR = R"(
 name:            MaxPressureAVAndVGPRAtDifferentPoints
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body:             |
@@ -435,7 +445,6 @@ body:             |
 TEST_F(GCNRegPressureTest, MaxPressureAVAndVGPRTuplesAtDifferentPoints) {
   StringRef MIR = R"(
 name:            MaxPressureAVAndVGPRTuplesAtDifferentPoints
-tracksRegLiveness: true
 machineFunctionInfo:
   isEntryFunction: true
 body:             |

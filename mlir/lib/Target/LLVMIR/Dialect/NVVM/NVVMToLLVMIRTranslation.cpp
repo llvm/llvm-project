@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Target/LLVMIR/Dialect/NVVM/NVVMToLLVMIRTranslation.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/Dialect/LLVMIR/NVVMDialect.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/Target/LLVMIR/ModuleTranslation.h"
@@ -631,6 +632,23 @@ void NVVM::SparseCompressOp::lowerToLLVMIR(Operation &op,
       builder.CreateBitCast(builder.CreateExtractValue(result, 0),
                             mt.convertType(metadata.getType()));
   mt.mapValue(compressedData) = builder.CreateExtractValue(result, 1);
+}
+
+// Emits a call to a tcgen05.ld{.red}.spcompress intrinsic. The intrinsics are
+// overloaded on their result types, so the result struct is built from the
+// op's results: {metadata, data[, redVal]}. If metadata is vector<1xi32>, the
+// intrinsic still returns it as i32, and the caller bitcasts it back.
+static llvm::Value *createTcgen05LdSPCompressCall(
+    llvm::Intrinsic::ID id, ArrayRef<llvm::Value *> args, Operation &op,
+    LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {
+  SmallVector<llvm::Type *, 3> resultTys = {
+      getSPMetadataType(op.getResult(0).getType(), builder)};
+  for (Type type : llvm::drop_begin(op.getResultTypes()))
+    resultTys.push_back(mt.convertType(type));
+
+  return createIntrinsicCall(
+      builder, id, llvm::StructType::get(builder.getContext(), resultTys),
+      args);
 }
 
 void NVVM::SparseDecompressOp::lowerToLLVMIR(Operation &op,

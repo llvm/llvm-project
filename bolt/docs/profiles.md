@@ -177,7 +177,7 @@ format mode which accepts names without suffixes but matches all aliases.
 Plaintext, space-separated branch profile format written by `perf2bolt` and
 consumed by `llvm-bolt -data <file>`. Also produced by BOLT instrumentation.
 
-#### LBR mode format
+#### Branch profile format
 
 Each line records a branch:
 
@@ -199,12 +199,13 @@ Example:
 1 main 3fb 0 /lib/ld-2.21.so 12 4 221
 ```
 
-#### No-LBR mode format
+#### Non-brstack mode format
 
-Requires `no_lbr` header followed by an optional event name:
+Use `no_brstack` for basic-sample profiles, optionally followed by
+space-separated event names. The legacy `no_lbr` header is also accepted:
 
 ```
-no_lbr <event_name>
+no_brstack|no_lbr <event_name>
 <is_sym> <sym> <off> <count>
 ```
 
@@ -238,6 +239,9 @@ binary changes and supports stale profile matching.
 
 #### Schema
 
+By default, `brstack` is emitted for the branch-profile flag. The legacy `lbr`
+flag is also accepted on input and is emitted with `--legacy-profile-headers`.
+
 Defined in `ProfileYAMLMapping.h`:
 
 ```yaml
@@ -245,7 +249,7 @@ header:
   profile-version: <uint32>
   binary-name: <string>
   binary-build-id: <string>        # optional
-  profile-flags: [lbr|sample|memevent]
+  profile-flags: [brstack|lbr|sample|memevent]
   profile-origin: <string>         # optional, how profile was obtained
   profile-events: <string>         # optional, event names
   dfs-order: <bool>                # optional, default true

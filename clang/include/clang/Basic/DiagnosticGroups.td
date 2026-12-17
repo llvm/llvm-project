@@ -19,6 +19,7 @@ def Implicit : DiagGroup<"implicit", [
 def ODR : DiagGroup<"odr">;
 def : DiagGroup<"abi">;
 def : DiagGroup<"gnu-empty-initializer">; // Now a C extension, not GNU.
+def : DiagGroup<"gcc-install-dir-libstdcxx">;
 def AbsoluteValue : DiagGroup<"absolute-value">;
 def MisspelledAssumption : DiagGroup<"misspelled-assumption">;
 def UnknownAssumption : DiagGroup<"unknown-assumption">;
@@ -718,6 +719,18 @@ Detects misuse of [[clang::noescape]] annotation where the parameter escapes (fo
   }];
 }
 
+def LifetimeSafetyCaptureByViolation
+    : DiagGroup<"lifetime-safety-capture-by-violation"> {
+  code Documentation = [{
+Detects a parameter whose '[[clang::lifetime_capture_by]]' attributes name
+neither 'unknown' nor an entity that the function body captures the parameter
+by: the enclosing object (a store into a field of 'this', or a capture by 'this'
+in a call), global storage, or another reference parameter (a store into it, or
+a capture by it in a member call). Pointer parameters, stores into members of a
+reference parameter, and captures in calls to free functions are not verified.
+  }];
+}
+
 def LifetimeSafetyAnnotationPlacement
     : DiagGroup<"lifetime-safety-annotation-placement",
                 [LifetimeSafetyInapplicableLifetimebound,
@@ -730,7 +743,8 @@ Validates that lifetime annotations are placed on appropriate types and in appro
 def LifetimeSafetyAnnotationVerification
     : DiagGroup<"lifetime-safety-annotation-verification",
                 [LifetimeSafetyNoescape,
-                 LifetimeSafetyLifetimeboundViolation]> {
+                 LifetimeSafetyLifetimeboundViolation,
+                 LifetimeSafetyCaptureByViolation]> {
   code Documentation = [{
 Verifies that function implementations adhere to their lifetime annotation contracts through dataflow analysis.
   }];
@@ -1160,7 +1174,8 @@ def GNUVariableSizedTypeNotAtEnd : DiagGroup<"gnu-variable-sized-type-not-at-end
 def Varargs : DiagGroup<"varargs">;
 def XorUsedAsPow : DiagGroup<"xor-used-as-pow">;
 
-def Unsequenced : DiagGroup<"unsequenced">;
+def UnsequencedVolatile : DiagGroup<"unsequenced-volatile">;
+def Unsequenced : DiagGroup<"unsequenced", [UnsequencedVolatile]>;
 // GCC name for -Wunsequenced
 def : DiagGroup<"sequence-point", [Unsequenced]>;
 
@@ -1928,7 +1943,9 @@ def CrossTURemarks : DiagGroup<"ctu-remarks">;
 
 def CTADMaybeUnsupported : DiagGroup<"ctad-maybe-unsupported">;
 
-def FortifySource : DiagGroup<"fortify-source", [FormatOverflow, FormatTruncation]>;
+def FortifySource : DiagGroup<"fortify-source",
+                              [FormatOverflow, FormatTruncation],
+                              FortifySourceDocs>;
 
 def OverflowBehaviorAttributeIgnored
     : DiagGroup<"overflow-behavior-attribute-ignored">;
@@ -2075,3 +2092,5 @@ def UnguardedBuiltinUsageAMDGPU : DiagGroup<"amdgpu-unguarded-builtin-usage">;
 def AvailableVisibleAMDGPU : DiagGroup<"amdgpu-av">;
 
 def DynamicDebugging : DiagGroup<"dynamic-debugging">;
+
+def BPFEnumNotRelocated : DiagGroup<"bpf-enum-not-relocated">;

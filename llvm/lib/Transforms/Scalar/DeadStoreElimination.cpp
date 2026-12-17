@@ -123,26 +123,7 @@ using InstOverlapIntervalsTy = MapVector<Instruction *, OverlapIntervalsTy>;
 /// Returns true if the end of this instruction can be safely shortened in
 /// length.
 static bool isShortenableAtTheEnd(Instruction *I) {
-  // Don't shorten stores for now
-  if (isa<StoreInst>(I))
-    return false;
-
-  if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(I)) {
-    switch (II->getIntrinsicID()) {
-      default: return false;
-      case Intrinsic::memset:
-      case Intrinsic::memcpy:
-      case Intrinsic::memcpy_element_unordered_atomic:
-      case Intrinsic::memset_element_unordered_atomic:
-        // Do shorten memory intrinsics.
-        // FIXME: Add memmove if it's also safe to transform.
-        return true;
-    }
-  }
-
-  // Don't shorten libcalls calls for now.
-
-  return false;
+  return isa<AnyMemIntrinsic>(I);
 }
 
 /// Returns true if the beginning of this instruction can be safely shortened
@@ -151,19 +132,6 @@ static bool isShortenableAtTheBeginning(Instruction *I) {
   // FIXME: Handle only memset for now. Supporting memcpy/memmove should be
   // easily done by offsetting the source address.
   return isa<AnyMemSetInst>(I);
-}
-
-static std::optional<TypeSize> getPointerSize(const Value *V,
-                                              const DataLayout &DL,
-                                              const TargetLibraryInfo &TLI,
-                                              const Function *F) {
-  uint64_t Size;
-  ObjectSizeOpts Opts;
-  Opts.NullIsUnknownSize = NullPointerIsDefined(F);
-
-  if (getObjectSize(V, Size, DL, &TLI, Opts))
-    return TypeSize::getFixed(Size);
-  return std::nullopt;
 }
 
 namespace {
@@ -1226,7 +1194,7 @@ OverwriteResult DSEState::isOverwrite(const Instruction *KillingI,
   if (DeadUndObj == KillingUndObj && KillingLocSize.isPrecise() &&
       isIdentifiedObject(KillingUndObj)) {
     std::optional<TypeSize> KillingUndObjSize =
-        getPointerSize(KillingUndObj, DL, TLI, &F);
+        getBaseObjectSize(KillingUndObj, DL, &TLI);
     if (KillingUndObjSize && *KillingUndObjSize == KillingLocSize.getValue())
       return OW_Complete;
   }
@@ -1519,7 +1487,7 @@ DSEState::getLocForTerminator(Instruction *I) const {
     if (CB->getIntrinsicID() == Intrinsic::lifetime_end)
       return {
           std::make_pair(MemoryLocation::getForArgument(CB, 0, &TLI), false)};
-    if (Value *FreedOp = getFreedOperand(CB, &TLI))
+    if (Value *FreedOp = getFreedOperand(CB))
       return {std::make_pair(MemoryLocation::getAfter(FreedOp), true)};
   }
 
@@ -1529,7 +1497,7 @@ DSEState::getLocForTerminator(Instruction *I) const {
 bool DSEState::isMemTerminatorInst(Instruction *I) const {
   auto *CB = dyn_cast<CallBase>(I);
   return CB && (CB->getIntrinsicID() == Intrinsic::lifetime_end ||
-                getFreedOperand(CB, &TLI) != nullptr);
+                getFreedOperand(CB) != nullptr);
 }
 
 bool DSEState::isMemTerminator(const MemoryLocation &Loc, Instruction *AccessI,
@@ -2365,7 +2333,7 @@ bool DSEState::storeIsNoop(MemoryDef *Def, const Value *DefUO) {
 
   if (StoredConstant) {
     Constant *InitC =
-        getInitialValueOfAllocation(DefUO, &TLI, StoredConstant->getType());
+        getInitialValueOfAllocation(DefUO, StoredConstant->getType());
     // If the clobbering access is LiveOnEntry, no instructions between them
     // can modify the memory location.
     if (InitC && InitC == StoredConstant)

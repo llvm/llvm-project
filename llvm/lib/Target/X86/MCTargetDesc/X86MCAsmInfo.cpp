@@ -50,8 +50,6 @@ constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
 };
 constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
 
-void X86MCAsmInfoDarwin::anchor() { }
-
 X86MCAsmInfoDarwin::X86MCAsmInfoDarwin(const Triple &T,
                                        const MCTargetOptions &Options)
     : MCAsmInfoDarwin(Options) {
@@ -90,13 +88,14 @@ X86MCAsmInfoDarwin::X86MCAsmInfoDarwin(const Triple &T,
 
 X86_64MCAsmInfoDarwin::X86_64MCAsmInfoDarwin(const Triple &Triple,
                                              const MCTargetOptions &Options)
-    : X86MCAsmInfoDarwin(Triple, Options) {}
-
-void X86ELFMCAsmInfo::anchor() { }
+    : X86MCAsmInfoDarwin(Triple, Options) {
+  DwarfPersonalitySymbolSpec = X86::S_GOTPCREL;
+  DwarfPersonalitySymbolsAbsOff = 4;
+}
 
 X86ELFMCAsmInfo::X86ELFMCAsmInfo(const Triple &T,
                                  const MCTargetOptions &Options)
-    : MCAsmInfoELF(Options) {
+    : MCAsmInfoELF(T, Options) {
   bool is64Bit = T.isX86_64();
   bool isX32 = T.isX32();
 
@@ -114,19 +113,10 @@ X86ELFMCAsmInfo::X86ELFMCAsmInfo(const Triple &T,
   SupportsDebugInformation = true;
 
   initializeAtSpecifiers(atSpecifiers);
-}
 
-const MCExpr *
-X86_64MCAsmInfoDarwin::getExprForPersonalitySymbol(const MCSymbol *Sym,
-                                                   unsigned Encoding,
-                                                   MCStreamer &Streamer) const {
-  MCContext &Context = Streamer.getContext();
-  const MCExpr *Res = MCSymbolRefExpr::create(Sym, X86::S_GOTPCREL, Context);
-  const MCExpr *Four = MCConstantExpr::create(4, Context);
-  return MCBinaryExpr::createAdd(Res, Four, Context);
+  // .bss is supported without .section.
+  SectionDirectives.insert(".bss");
 }
-
-void X86MCAsmInfoMicrosoft::anchor() { }
 
 X86MCAsmInfoMicrosoft::X86MCAsmInfoMicrosoft(const Triple &Triple,
                                              const MCTargetOptions &Options)
@@ -149,8 +139,6 @@ X86MCAsmInfoMicrosoft::X86MCAsmInfoMicrosoft(const Triple &Triple,
   initializeAtSpecifiers(atSpecifiers);
 }
 
-void X86MCAsmInfoMicrosoftMASM::anchor() { }
-
 X86MCAsmInfoMicrosoftMASM::X86MCAsmInfoMicrosoftMASM(
     const Triple &Triple, const MCTargetOptions &Options)
     : X86MCAsmInfoMicrosoft(Triple, Options) {
@@ -162,8 +150,6 @@ X86MCAsmInfoMicrosoftMASM::X86MCAsmInfoMicrosoftMASM(
   AllowDollarAtStartOfIdentifier = true;
   AllowAtAtStartOfIdentifier = true;
 }
-
-void X86MCAsmInfoGNUCOFF::anchor() { }
 
 X86MCAsmInfoGNUCOFF::X86MCAsmInfoGNUCOFF(const Triple &Triple,
                                          const MCTargetOptions &Options)
