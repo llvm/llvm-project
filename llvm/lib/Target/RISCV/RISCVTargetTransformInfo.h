@@ -304,8 +304,9 @@ public:
       return false;
 
     EVT ElemType = DataTypeVT.getScalarType();
-    if (!ST->enableUnalignedVectorMem() && Alignment < ElemType.getStoreSize())
-      return false;
+    // No alignment check is needed here: lowerMaskedLoad and lowerMaskedStore
+    // can fall back to an equally sized byte vector, which only requires
+    // byte alignment. This fallback does not apply to gather/scatter.
 
     return TLI->isLegalElementTypeForRVV(ElemType);
   }

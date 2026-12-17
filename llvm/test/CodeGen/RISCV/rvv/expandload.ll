@@ -24,9 +24,10 @@ define <vscale x 4 x i16> @test_expandload_nxv4i16(ptr %base, <vscale x 4 x i1> 
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
 ; CHECK-NEXT:    vcpop.m a1, v0
+; CHECK-NEXT:    slli a1, a1, 1
 ; CHECK-NEXT:    viota.m v9, v0
-; CHECK-NEXT:    vsetvli zero, a1, e16, m1, ta, ma
-; CHECK-NEXT:    vle16.v v10, (a0)
+; CHECK-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; CHECK-NEXT:    vle8.v v10, (a0)
 ; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, mu
 ; CHECK-NEXT:    vrgather.vv v8, v10, v9, v0.t
 ; CHECK-NEXT:    ret
@@ -39,9 +40,10 @@ define <vscale x 2 x i32> @test_expandload_nxv2i32(ptr %base, <vscale x 2 x i1> 
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
 ; CHECK-NEXT:    vcpop.m a1, v0
+; CHECK-NEXT:    slli a1, a1, 2
 ; CHECK-NEXT:    viota.m v9, v0
-; CHECK-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
-; CHECK-NEXT:    vle32.v v10, (a0)
+; CHECK-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; CHECK-NEXT:    vle8.v v10, (a0)
 ; CHECK-NEXT:    vsetvli a0, zero, e32, m1, ta, mu
 ; CHECK-NEXT:    vrgather.vv v8, v10, v9, v0.t
 ; CHECK-NEXT:    ret
@@ -54,9 +56,10 @@ define <vscale x 1 x i64> @test_expandload_nxv1i64(ptr %base, <vscale x 1 x i1> 
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
 ; CHECK-NEXT:    vcpop.m a1, v0
+; CHECK-NEXT:    slli a1, a1, 3
 ; CHECK-NEXT:    viota.m v9, v0
-; CHECK-NEXT:    vsetvli zero, a1, e64, m1, ta, ma
-; CHECK-NEXT:    vle64.v v10, (a0)
+; CHECK-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; CHECK-NEXT:    vle8.v v10, (a0)
 ; CHECK-NEXT:    vsetvli a0, zero, e64, m1, ta, mu
 ; CHECK-NEXT:    vrgather.vv v8, v10, v9, v0.t
 ; CHECK-NEXT:    ret

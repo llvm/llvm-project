@@ -1342,7 +1342,29 @@ RISCVTTIImpl::getMaskedMemoryOpCost(const MemIntrinsicCostAttributes &MICA,
       SplitCost += LT.first * TTI::TCC_Expensive;
   }
 
-  return getMemoryOpCost(Opcode, Src, Alignment, AddressSpace, CostKind);
+  // Estimate the steady-state cost of the e8 fallback as a vmerge and a
+  // vmsne to expand the mask, plus two vsetvli instructions to switch to e8
+  // and restore the original vector configuration for subsequent operations.
+  // Assume the vmv.v.i that initializes the zero vector for vmerge is hoisted
+  // out of the loop, so exclude it from the steady-state cost.
+  if (!ST->enableUnalignedVectorMem()) {
+    EVT ElemVT = TLI->getValueType(DL, Src, true).getVectorElementType();
+    if (Alignment < ElemVT.getStoreSize()) {
+      bool IsVP = MICA.getID() == Intrinsic::vp_load ||
+                  MICA.getID() == Intrinsic::vp_store;
+      if (IsVP) {
+        // Charge two configuration switches even without mask expansion,
+        // plus one instruction to scale the EVL to bytes.
+        SplitCost += 3 + (MICA.getVariableMask() ? 2 : 0);
+      } else if (MICA.getID() == Intrinsic::masked_load ||
+                 MICA.getID() == Intrinsic::masked_store) {
+        SplitCost += 4;
+      }
+    }
+  }
+
+  return getMemoryOpCost(Opcode, Src, Alignment, AddressSpace, CostKind) +
+         SplitCost;
 }
 
 InstructionCost RISCVTTIImpl::getInterleavedMemoryOpCost(
@@ -1553,7 +1575,15 @@ InstructionCost RISCVTTIImpl::getExpandCompressMemoryOpCost(
     Opcodes.append({RISCV::VCOMPRESS_VM});
   else
     Opcodes.append({RISCV::VSETIVLI, RISCV::VIOTA_M, RISCV::VRGATHER_VV});
-  return MemOpCost +
+  // Both operations access an unmasked packed prefix. The e8 fallback adds
+  // a shift to convert its length from elements to bytes.
+  InstructionCost UnalignedCost = 0;
+  if (!ST->enableUnalignedVectorMem()) {
+    EVT ElemVT = TLI->getValueType(DL, DataTy, true).getVectorElementType();
+    if (Alignment < ElemVT.getStoreSize())
+      UnalignedCost = 1;
+  }
+  return MemOpCost + UnalignedCost +
          LT.first * getRISCVInstructionCost(Opcodes, LT.second, CostKind);
 }
 
@@ -1667,6 +1697,25 @@ RISCVTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
                                     TTI::TargetCostKind CostKind) const {
   auto *RetTy = ICA.getReturnType();
   switch (ICA.getID()) {
+  case Intrinsic::vp_load:
+  case Intrinsic::vp_store: {
+    const auto *VP = dyn_cast_or_null<VPIntrinsic>(ICA.getInst());
+    if (!VP || ICA.isTypeBasedOnly() || CostKind != TTI::TCK_RecipThroughput ||
+        ST->enableUnalignedVectorMem())
+      break;
+    bool IsLoad = ICA.getID() == Intrinsic::vp_load;
+    Type *DataTy = IsLoad ? RetTy : ICA.getArgTypes()[0];
+    auto Alignment = VP->getPointerAlignment();
+    if (!Alignment || !isLegalMaskedLoadStore(DataTy, *Alignment) ||
+        *Alignment >=
+            TLI->getValueType(DL, DataTy).getScalarType().getStoreSize())
+      break;
+    const auto *Mask = dyn_cast<Constant>(VP->getMaskParam());
+    // Assume a loop that switches to e8 and back, even for an all-true mask.
+    return BaseT::getIntrinsicInstrCost(ICA, CostKind) + 2 +
+           (!Mask || !Mask->isAllOnesValue() ? 2 : 0) +
+           (!isa<ConstantInt>(VP->getVectorLengthParam()) ? 1 : 0);
+  }
   case Intrinsic::lrint:
   case Intrinsic::llrint:
   case Intrinsic::lround:

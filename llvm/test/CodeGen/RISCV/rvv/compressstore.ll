@@ -30,8 +30,9 @@ define void @test_compresstore_nxv4i16(ptr %p, <vscale x 4 x i1> %mask, <vscale 
 ; RV64-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
 ; RV64-NEXT:    vcpop.m a1, v0
 ; RV64-NEXT:    vcompress.vm v9, v8, v0
-; RV64-NEXT:    vsetvli zero, a1, e16, m1, ta, ma
-; RV64-NEXT:    vse16.v v9, (a0)
+; RV64-NEXT:    slli a1, a1, 1
+; RV64-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; RV64-NEXT:    vse8.v v9, (a0)
 ; RV64-NEXT:    ret
 ;
 ; RV32-LABEL: test_compresstore_nxv4i16:
@@ -39,8 +40,9 @@ define void @test_compresstore_nxv4i16(ptr %p, <vscale x 4 x i1> %mask, <vscale 
 ; RV32-NEXT:    vsetvli a1, zero, e16, m1, ta, ma
 ; RV32-NEXT:    vcpop.m a1, v0
 ; RV32-NEXT:    vcompress.vm v9, v8, v0
-; RV32-NEXT:    vsetvli zero, a1, e16, m1, ta, ma
-; RV32-NEXT:    vse16.v v9, (a0)
+; RV32-NEXT:    slli a1, a1, 1
+; RV32-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; RV32-NEXT:    vse8.v v9, (a0)
 ; RV32-NEXT:    ret
   call void @llvm.masked.compressstore(<vscale x 4 x i16> %data, ptr %p, <vscale x 4 x i1> %mask)
   ret void
@@ -52,8 +54,9 @@ define void @test_compresstore_nxv2i32(ptr %p, <vscale x 2 x i1> %mask, <vscale 
 ; RV64-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
 ; RV64-NEXT:    vcpop.m a1, v0
 ; RV64-NEXT:    vcompress.vm v9, v8, v0
-; RV64-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
-; RV64-NEXT:    vse32.v v9, (a0)
+; RV64-NEXT:    slli a1, a1, 2
+; RV64-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; RV64-NEXT:    vse8.v v9, (a0)
 ; RV64-NEXT:    ret
 ;
 ; RV32-LABEL: test_compresstore_nxv2i32:
@@ -61,8 +64,9 @@ define void @test_compresstore_nxv2i32(ptr %p, <vscale x 2 x i1> %mask, <vscale 
 ; RV32-NEXT:    vsetvli a1, zero, e32, m1, ta, ma
 ; RV32-NEXT:    vcpop.m a1, v0
 ; RV32-NEXT:    vcompress.vm v9, v8, v0
-; RV32-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
-; RV32-NEXT:    vse32.v v9, (a0)
+; RV32-NEXT:    slli a1, a1, 2
+; RV32-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; RV32-NEXT:    vse8.v v9, (a0)
 ; RV32-NEXT:    ret
   call void @llvm.masked.compressstore(<vscale x 2 x i32> %data, ptr %p, <vscale x 2 x i1> %mask)
   ret void
@@ -74,8 +78,9 @@ define void @test_compresstore_nxv1i64(ptr %p, <vscale x 1 x i1> %mask, <vscale 
 ; RV64-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
 ; RV64-NEXT:    vcpop.m a1, v0
 ; RV64-NEXT:    vcompress.vm v9, v8, v0
-; RV64-NEXT:    vsetvli zero, a1, e64, m1, ta, ma
-; RV64-NEXT:    vse64.v v9, (a0)
+; RV64-NEXT:    slli a1, a1, 3
+; RV64-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; RV64-NEXT:    vse8.v v9, (a0)
 ; RV64-NEXT:    ret
 ;
 ; RV32-LABEL: test_compresstore_nxv1i64:
@@ -83,8 +88,9 @@ define void @test_compresstore_nxv1i64(ptr %p, <vscale x 1 x i1> %mask, <vscale 
 ; RV32-NEXT:    vsetvli a1, zero, e64, m1, ta, ma
 ; RV32-NEXT:    vcpop.m a1, v0
 ; RV32-NEXT:    vcompress.vm v9, v8, v0
-; RV32-NEXT:    vsetvli zero, a1, e64, m1, ta, ma
-; RV32-NEXT:    vse64.v v9, (a0)
+; RV32-NEXT:    slli a1, a1, 3
+; RV32-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; RV32-NEXT:    vse8.v v9, (a0)
 ; RV32-NEXT:    ret
   call void @llvm.masked.compressstore(<vscale x 1 x i64> %data, ptr %p, <vscale x 1 x i1> %mask)
   ret void
