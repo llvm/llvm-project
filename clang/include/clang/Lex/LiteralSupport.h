@@ -21,6 +21,7 @@
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/DataTypes.h"
 #include "llvm/Support/TextEncoding.h"
@@ -37,6 +38,13 @@ class LangOptions;
 
 /// Copy characters from Input to Buf, expanding any UCNs.
 void expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input);
+
+/// Append a piece to a map from offsets in a converted string to offsets in the
+/// string before conversion (see StringLiteral::Create()). The piece is
+/// \p ConvLen bytes in the converted string that were \p UnconvLen bytes before
+/// conversion. Adjacent pieces that did not change size are merged.
+void appendConversionPiece(SmallVectorImpl<unsigned> &Map, unsigned ConvLen,
+                           unsigned UnconvLen);
 
 /// Return true if the token corresponds to a function local predefined macro,
 /// which expands to a string literal, that can be concatenated with other
@@ -248,6 +256,10 @@ class StringLiteralParser {
   unsigned UDSuffixOffset;
   StringLiteralEvalMethod EvalMethod;
   ConversionAction Action;
+  // Maps offsets in the result to offsets in the string before it was
+  // converted to the literal encoding, see StringLiteral::Create().
+  SmallVector<unsigned, 8> ConversionMap;
+  unsigned ConversionMapEnd = 0;
 
 public:
   StringLiteralParser(
@@ -276,6 +288,12 @@ public:
   unsigned GetNumStringChars() const {
     return GetStringLength() / CharByteWidth;
   }
+
+  /// Get the map from offsets in the string returned by GetString() to the
+  /// offsets in the string before conversion to the literal encoding. This is
+  /// empty if the conversion did not change the position of any byte.
+  ArrayRef<unsigned> getConversionMap() const { return ConversionMap; }
+
   /// getOffsetOfStringByte - This function returns the offset of the
   /// specified byte of the string data represented by Token.  This handles
   /// advancing over escape sequences in the string.
@@ -314,6 +332,8 @@ private:
   bool CopyStringFragment(const Token &Tok, const char *TokBegin,
                           StringRef Fragment,
                           llvm::TextEncodingConverter *Converter);
+  void recordConversion(unsigned ConvStart, unsigned ConvLen,
+                        unsigned UnconvLen);
   void DiagnoseLexingError(SourceLocation Loc);
 };
 
