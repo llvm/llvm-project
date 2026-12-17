@@ -10856,6 +10856,74 @@ static SDValue combineVectorFLogB(SDNode *N, SelectionDAG &DAG) {
   return DAG.getNode(LoongArchISD::VFLOGB, SDLoc(N), VT, X);
 }
 
+// Match the open-coded [x]vfmaxa.{s/d} and [x]vfmina.{s/d}:
+//
+//   fabs(a) > fabs(b) ? a : fabs(b) > fabs(a) ? b : fmaxnum(a, b)
+//   fabs(a) < fabs(b) ? a : fabs(b) < fabs(a) ? b : fminnum(a, b)
+//
+// Both comparisons are false if there is a NaN, so that the result is that of
+// fmaxnum/fminnum, like for the instructions.
+static SDValue combineVectorFMinMaxMag(SDNode *N, SelectionDAG &DAG) {
+  using namespace SDPatternMatch;
+
+  EVT VT = N->getValueType(0);
+  if (!VT.isVector() || !VT.isFloatingPoint() ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(VT))
+    return SDValue();
+
+  EVT EltVT = VT.getVectorElementType();
+  if (EltVT != MVT::f32 && EltVT != MVT::f64)
+    return SDValue();
+
+  SDValue CondA, CondB, A, B, MinMax;
+  if (!sd_match(
+          N, m_VSelect(m_Value(CondA), m_Value(A),
+                       m_VSelect(m_Value(CondB), m_Value(B), m_Value(MinMax)))))
+    return SDValue();
+
+  unsigned Opc = MinMax.getOpcode();
+  if ((Opc != ISD::FMAXNUM && Opc != ISD::FMINNUM) ||
+      !sd_match(MinMax, m_c_BinOp(Opc, m_Specific(A), m_Specific(B))))
+    return SDValue();
+  bool IsMax = Opc == ISD::FMAXNUM;
+
+  // Strip the operations which do not change the magnitude.
+  auto StripSignOps = [](SDValue V) {
+    while (V.getOpcode() == ISD::FNEG || V.getOpcode() == ISD::FABS ||
+           V.getOpcode() == ISD::FCOPYSIGN)
+      V = V.getOperand(0);
+    return V;
+  };
+
+  // Check if V is fabs(X). Sign operations on X are removed from the operand of
+  // fabs, and the fabs is folded if X is constant.
+  auto IsFAbsOf = [&](SDValue V, SDValue X) {
+    X = StripSignOps(X);
+    return (V.getOpcode() == ISD::FABS && StripSignOps(V) == X) ||
+           V == DAG.FoldConstantArithmetic(ISD::FABS, SDLoc(X), VT, {X});
+  };
+
+  // Check if Cond is true iff X has the larger (or smaller) magnitude than Y.
+  auto IsMagCmp = [&](SDValue Cond, SDValue X, SDValue Y) {
+    ISD::CondCode CC;
+    SDValue LHS, RHS;
+    if (!sd_match(Cond, m_SetCC(CC, m_Value(LHS), m_Value(RHS))))
+      return false;
+    if (IsFAbsOf(LHS, Y) && IsFAbsOf(RHS, X))
+      CC = ISD::getSetCCSwappedOperands(CC);
+    else if (!IsFAbsOf(LHS, X) || !IsFAbsOf(RHS, Y))
+      return false;
+    // SETGT and SETLT do not care about NaNs.
+    return IsMax ? (CC == ISD::SETOGT || CC == ISD::SETGT)
+                 : (CC == ISD::SETOLT || CC == ISD::SETLT);
+  };
+  if (!IsMagCmp(CondA, A, B) || !IsMagCmp(CondB, B, A))
+    return SDValue();
+
+  return DAG.getNode(IsMax ? LoongArchISD::VFMAXA : LoongArchISD::VFMINA,
+                     SDLoc(N), VT, MinMax.getOperand(0), MinMax.getOperand(1));
+}
+
 static SDValue performVSELECTCombine(SDNode *N, SelectionDAG &DAG,
                                      TargetLowering::DAGCombinerInfo &DCI,
                                      const LoongArchSubtarget &Subtarget) {
@@ -10863,6 +10931,9 @@ static SDValue performVSELECTCombine(SDNode *N, SelectionDAG &DAG,
     return V;
 
   if (SDValue V = combineVectorFLogB(N, DAG))
+    return V;
+
+  if (SDValue V = combineVectorFMinMaxMag(N, DAG))
     return V;
 
   if (DCI.isBeforeLegalizeOps())
