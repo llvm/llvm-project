@@ -57,6 +57,7 @@
 // RUN: %clang -x hip -### --target=x86_64-linux-gnu -c --cuda-gpu-arch=gfx1201 -nogpuinc -nogpulib %s 2>&1 | FileCheck --check-prefixes=HIP,GFX1201 %s
 // RUN: %clang -x hip -### --target=x86_64-linux-gnu -c --cuda-gpu-arch=gfx1250 -nogpuinc -nogpulib %s 2>&1 | FileCheck --check-prefixes=HIP,GFX1250 %s
 // RUN: %clang -x hip -### --target=x86_64-linux-gnu -c --cuda-gpu-arch=gfx1251 -nogpuinc -nogpulib %s 2>&1 | FileCheck --check-prefixes=HIP,GFX1251 %s
+// RUN: %clang -x hip -### --target=x86_64-linux-gnu -c --cuda-gpu-arch=gfx1260 -nogpuinc -nogpulib %s 2>&1 | FileCheck --check-prefixes=HIP,GFX1260 %s
 // RUN: %clang -x hip -### --target=x86_64-linux-gnu -c --cuda-gpu-arch=gfx1310 -nogpuinc -nogpulib %s 2>&1 | FileCheck --check-prefixes=HIP,GFX1310 %s
 
 
@@ -127,6 +128,7 @@
 // GFX1201: triple=amdgpu12.01-amd-amdhsa,arch=gfx1201
 // GFX1250: triple=amdgpu12.50-amd-amdhsa,arch=gfx1250
 // GFX1251: triple=amdgpu12.51-amd-amdhsa,arch=gfx1251
+// GFX1260: triple=amdgpu12.60-amd-amdhsa,arch=gfx1260
 // GFX1310: triple=amdgpu13.10-amd-amdhsa,arch=gfx1310
 
 // GFX90A_XNACK: triple=amdgpu9.0a-amd-amdhsa,arch=gfx90a:xnack+

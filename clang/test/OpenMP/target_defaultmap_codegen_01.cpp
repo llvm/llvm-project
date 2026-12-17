@@ -33,14 +33,12 @@ void implicit_maps_double_complex (int a){
   double _Complex dc = (double)a;
 
 // CK1-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK1-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK1-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK1-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK1-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK1-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK1-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK1-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK1-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK1-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK1-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK1-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK1-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK1-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK1-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK1-DAG: store ptr [[PTR:%[^,]+]], ptr [[BP1]]
 // CK1-DAG: store ptr [[PTR]], ptr [[P1]]
 
@@ -60,7 +58,7 @@ void implicit_maps_double_complex (int a){
 // CK1: [[ADDR:%.+]] = alloca ptr,
 // CK1: store ptr [[ARG]], ptr [[ADDR]],
 // CK1: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK1: {{.+}} = getelementptr inbounds nuw { double, double }, ptr [[REF]], i32 0, i32 0
+// CK1: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF]], {{i32|i64}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK2 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK2
@@ -90,14 +88,12 @@ void implicit_maps_double_complex (int a){
   double _Complex dc = (double)a;
 
 // CK2-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK2-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK2-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK2-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK2-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK2-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK2-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK2-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK2-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK2-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK2-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK2-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK2-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK2-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK2-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK2-DAG: store ptr [[PTR:%[^,]+]], ptr [[BP1]]
 // CK2-DAG: store ptr [[PTR]], ptr [[P1]]
 
@@ -113,7 +109,7 @@ void implicit_maps_double_complex (int a){
 // CK2: [[ADDR:%.+]] = alloca ptr,
 // CK2: store ptr [[ARG]], ptr [[ADDR]],
 // CK2: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK2: {{.+}} = getelementptr inbounds nuw { double, double }, ptr [[REF]], i32 0, i32 0
+// CK2: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF]], {{i32|i64}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK3 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK3
@@ -143,14 +139,12 @@ void implicit_maps_double_complex (int a){
   double _Complex dc = (double)a;
 
 // CK3-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK3-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK3-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK3-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK3-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK3-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK3-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK3-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK3-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK3-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK3-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK3-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK3-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK3-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK3-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK3-DAG: store ptr [[PTR:%[^,]+]], ptr [[BP1]]
 // CK3-DAG: store ptr [[PTR]], ptr [[P1]]
 
@@ -166,7 +160,7 @@ void implicit_maps_double_complex (int a){
 // CK3: [[ADDR:%.+]] = alloca ptr,
 // CK3: store ptr [[ARG]], ptr [[ADDR]],
 // CK3: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK3: {{.+}} = getelementptr inbounds nuw { double, double }, ptr [[REF]], i32 0, i32 0
+// CK3: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF]], {{i32|i64}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK4 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK4 --check-prefix CK4-64
@@ -201,14 +195,13 @@ void implicit_maps_double (int a){
   double d = (double)a;
 
 // CK4-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK4-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK4-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK4-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK4-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK4-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK4-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK4-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK4-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK4-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK4-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK4-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK4-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK4-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK4-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK4-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 
 // CK4-64-DAG: store i[[sz:64|32]] [[VAL:%[^,]+]], ptr [[BP1]]
 // CK4-64-DAG: store i[[sz]] [[VAL]], ptr [[P1]]
@@ -269,14 +262,12 @@ void implicit_maps_array (int a){
   double darr[2] = {(double)a, (double)a};
 
 // CK5-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK5-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK5-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK5-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK5-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK5-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK5-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK5-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK5-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK5-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK5-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK5-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK5-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK5-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK5-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK5-DAG: store ptr [[DECL:%[^,]+]], ptr [[BP1]]
 // CK5-DAG: store ptr [[DECL]], ptr [[P1]]
 
@@ -293,7 +284,7 @@ void implicit_maps_array (int a){
 // CK5: [[ADDR:%.+]] = alloca ptr,
 // CK5: store ptr [[ARG]], ptr [[ADDR]],
 // CK5: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK5: {{.+}} = getelementptr inbounds [2 x double], ptr [[REF]], i{{64|32}} 0, i{{64|32}} 0
+// CK5: {{.+}} = getelementptr inbounds i8, ptr [[REF]], i{{64|32}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK6 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK6
@@ -323,14 +314,12 @@ void implicit_maps_array (int a){
   double darr[2] = {(double)a, (double)a};
 
   // CK6-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-  // CK6-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CK6-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-  // CK6-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CK6-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-  // CK6-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-  // CK6-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-  // CK6-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-  // CK6-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+  // CK6-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+  // CK6-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+  // CK6-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+  // CK6-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+  // CK6-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+  // CK6-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
   // CK6-DAG: store ptr [[DECL:%[^,]+]], ptr [[BP1]]
   // CK6-DAG: store ptr [[DECL]], ptr [[P1]]
 
@@ -346,7 +335,7 @@ void implicit_maps_array (int a){
 // CK6: [[ADDR:%.+]] = alloca ptr,
 // CK6: store ptr [[ARG]], ptr [[ADDR]],
 // CK6: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK6: {{.+}} = getelementptr inbounds [2 x double], ptr [[REF]], i{{64|32}} 0, i{{64|32}} 0
+// CK6: {{.+}} = getelementptr inbounds i8, ptr [[REF]], i{{64|32}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK7 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK7
@@ -376,14 +365,12 @@ void implicit_maps_array (int a){
   double darr[2] = {(double)a, (double)a};
 
 // CK7-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK7-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK7-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK7-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK7-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK7-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK7-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK7-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK7-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK7-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK7-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK7-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK7-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK7-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK7-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK7-DAG: store ptr [[DECL:%[^,]+]], ptr [[BP1]]
 // CK7-DAG: store ptr [[DECL]], ptr [[P1]]
 
@@ -400,7 +387,7 @@ void implicit_maps_array (int a){
 // CK7: [[ADDR:%.+]] = alloca ptr,
 // CK7: store ptr [[ARG]], ptr [[ADDR]],
 // CK7: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK7: {{.+}} = getelementptr inbounds [2 x double], ptr [[REF]], i{{64|32}} 0, i{{64|32}} 0
+// CK7: {{.+}} = getelementptr inbounds i8, ptr [[REF]], i{{64|32}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK8 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK8
@@ -430,14 +417,12 @@ void implicit_maps_array (int a){
   double darr[2] = {(double)a, (double)a};
 
   // CK8-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-  // CK8-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-  // CK8-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-  // CK8-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-  // CK8-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-  // CK8-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-  // CK8-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-  // CK8-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-  // CK8-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+  // CK8-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+  // CK8-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+  // CK8-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+  // CK8-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+  // CK8-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+  // CK8-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
   // CK8-DAG: store ptr [[DECL:%[^,]+]], ptr [[BP1]]
   // CK8-DAG: store ptr [[DECL]], ptr [[P1]]
 
@@ -453,7 +438,7 @@ void implicit_maps_array (int a){
 // CK8: [[ADDR:%.+]] = alloca ptr,
 // CK8: store ptr [[ARG]], ptr [[ADDR]],
 // CK8: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK8: {{.+}} = getelementptr inbounds [2 x double], ptr [[REF]], i{{64|32}} 0, i{{64|32}} 0
+// CK8: {{.+}} = getelementptr inbounds i8, ptr [[REF]], i{{64|32}} 0
 #endif
 
 ///==========================================================================///
@@ -486,15 +471,14 @@ void zero_size_section_and_private_maps (int ii){
 
 // Region 09
 // CK9-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK9-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK9-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK9-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK9-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK9-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK9-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK9-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK9-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK9-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK9-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK9-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK9-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK9-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK9-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK9-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK9-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK9-DAG: store ptr [[VAR0]], ptr [[P0]]
 
@@ -538,15 +522,13 @@ void explicit_maps_single (){
   int *pa;
 
 // CK10-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK10-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK10-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK10-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK10-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK10-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK10-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK10-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK10-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK10-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK10-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK10-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK10-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK10-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK10-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK10-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK10-DAG: store ptr [[VAR0]], ptr [[P0]]
 
@@ -589,15 +571,13 @@ void explicit_maps_single (){
   int *pa;
 
 // CK11-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK11-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK11-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK11-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK11-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK11-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK11-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK11-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK11-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK11-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK11-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK11-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK11-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK11-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK11-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK11-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK11-DAG: store ptr [[VAR0]], ptr [[P0]]
 
@@ -640,15 +620,13 @@ void explicit_maps_single (){
   int *pa;
 
 // CK12-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK12-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK12-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK12-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK12-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK12-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK12-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK12-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK12-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK12-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK12-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK12-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK12-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK12-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK12-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK12-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK12-DAG: store ptr [[VAR0]], ptr [[P0]]
 
@@ -691,15 +669,13 @@ void explicit_maps_single (){
   int *pa;
 
 // CK13-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK13-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK13-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK13-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK13-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK13-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK13-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK13-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK13-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK13-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK13-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK13-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK13-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK13-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK13-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK13-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK13-DAG: store ptr [[VAR0]], ptr [[P0]]
 
@@ -742,15 +718,13 @@ void explicit_maps_single (){
   int *pa;
 
 // CK14-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK14-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK14-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK14-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK14-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK14-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK14-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK14-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK14-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK14-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK14-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK14-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK14-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK14-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK14-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK14-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK14-DAG: store ptr [[VAR0]], ptr [[P0]]
 
@@ -795,29 +769,26 @@ void implicit_maps_variable_length_array (int a){
   double vla[2][a];
 
 // CK15-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK15-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK15-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK15-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK15-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK15-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
-// CK15-DAG: store ptr [[SGEP:%.+]], ptr [[SARG]]
-// CK15-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK15-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK15-DAG: [[SGEP]] = getelementptr inbounds {{.+}}[[SS:%[^,]+]], i32 0, i32 0
+// CK15-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK15-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK15-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK15-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK15-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 16|i64 24}}
+// CK15-DAG: store ptr [[SS:%[^,]+]], ptr [[SARG]]
 
-// CK15-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK15-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK15-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK15-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK15-DAG: store i[[sz:64|32]] 2, ptr [[BP0]]
 // CK15-DAG: store i[[sz]] 2, ptr [[P0]]
 
-// CK15-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 1
-// CK15-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 1
+// CK15-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32 4|i64 8}}
+// CK15-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32 4|i64 8}}
 // CK15-DAG: store i[[sz]] [[VAL:%.+]], ptr [[BP1]]
 // CK15-DAG: store i[[sz]] [[VAL]], ptr [[P1]]
 
-// CK15-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 2
-// CK15-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 2
-// CK15-DAG: [[S2:%.+]] = getelementptr inbounds {{.+}}[[SS]], i32 0, i32 2
+// CK15-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32 8|i64 16}}
+// CK15-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32 8|i64 16}}
+// CK15-DAG: [[S2:%.+]] = getelementptr inbounds {{.+}}[[SS]], {{i32|i64}} 16
 // CK15-DAG: store ptr [[DECL:%.+]], ptr [[BP2]]
 // CK15-DAG: store ptr [[DECL]], ptr [[P2]]
 // CK15-DAG: store i64 [[VALS2:%.+]], ptr [[S2]],
@@ -841,7 +812,7 @@ void implicit_maps_variable_length_array (int a){
 // CK15: {{.+}} = load i[[sz]],  ptr [[ADDR0]],
 // CK15: {{.+}} = load i[[sz]],  ptr [[ADDR1]],
 // CK15: [[REF:%.+]] = load ptr, ptr [[ADDR2]],
-// CK15: {{.+}} = getelementptr inbounds double, ptr [[REF]], i[[sz]] %{{.+}}
+// CK15: {{.+}} = getelementptr inbounds [8 x i8], ptr [[REF]], i[[sz]] %{{.+}}
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK16 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK16
@@ -877,14 +848,12 @@ void implicit_maps_struct (int a){
   SSS s = {a, (double)a};
 
 // CK16-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK16-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK16-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK16-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK16-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK16-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK16-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK16-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK16-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK16-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK16-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK16-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK16-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK16-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK16-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK16-DAG: store ptr [[DECL:%.+]], ptr [[BP1]]
 // CK16-DAG: store ptr [[DECL]], ptr [[P1]]
 
@@ -901,7 +870,7 @@ void implicit_maps_struct (int a){
 // CK16: [[ADDR:%.+]] = alloca ptr,
 // CK16: store ptr [[ARG]], ptr [[ADDR]],
 // CK16: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK16: {{.+}} = getelementptr inbounds nuw [[ST]], ptr [[REF]], i32 0, i32 0
+// CK16: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF]], {{i32|i64}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK17 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK17
@@ -937,14 +906,12 @@ void implicit_maps_struct (int a){
   SSS s = {a, (double)a};
 
 // CK17-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK17-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK17-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK17-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK17-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK17-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK17-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK17-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK17-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK17-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK17-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK17-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK17-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK17-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK17-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK17-DAG: store ptr [[DECL:%.+]], ptr [[BP1]]
 // CK17-DAG: store ptr [[DECL]], ptr [[P1]]
 
@@ -961,7 +928,7 @@ void implicit_maps_struct (int a){
 // CK17: [[ADDR:%.+]] = alloca ptr,
 // CK17: store ptr [[ARG]], ptr [[ADDR]],
 // CK17: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK17: {{.+}} = getelementptr inbounds nuw [[ST]], ptr [[REF]], i32 0, i32 0
+// CK17: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF]], {{i32|i64}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK18 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK18
@@ -997,14 +964,12 @@ void implicit_maps_struct (int a){
   SSS s = {a, (double)a};
 
 // CK18-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK18-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK18-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK18-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK18-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK18-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK18-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK18-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK18-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK18-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK18-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK18-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK18-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK18-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK18-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK18-DAG: store ptr [[DECL:%.+]], ptr [[BP1]]
 // CK18-DAG: store ptr [[DECL]], ptr [[P1]]
 
@@ -1021,7 +986,7 @@ void implicit_maps_struct (int a){
 // CK18: [[ADDR:%.+]] = alloca ptr,
 // CK18: store ptr [[ARG]], ptr [[ADDR]],
 // CK18: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK18: {{.+}} = getelementptr inbounds nuw [[ST]], ptr [[REF]], i32 0, i32 0
+// CK18: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF]], {{i32|i64}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK19 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK19
@@ -1057,14 +1022,12 @@ void implicit_maps_struct (int a){
   SSS s = {a, (double)a};
 
 // CK19-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK19-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK19-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK19-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK19-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK19-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK19-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK19-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK19-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK19-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK19-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK19-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK19-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK19-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK19-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK19-DAG: store ptr [[DECL:%.+]], ptr [[BP1]]
 // CK19-DAG: store ptr [[DECL]], ptr [[P1]]
 
@@ -1081,7 +1044,7 @@ void implicit_maps_struct (int a){
 // CK19: [[ADDR:%.+]] = alloca ptr,
 // CK19: store ptr [[ARG]], ptr [[ADDR]],
 // CK19: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK19: {{.+}} = getelementptr inbounds nuw [[ST]], ptr [[REF]], i32 0, i32 0
+// CK19: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF]], {{i32|i64}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK20 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK20 --check-prefix CK20-64
@@ -1116,14 +1079,13 @@ void implicit_maps_double (int a){
   double d = (double)a;
 
 // CK20-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK20-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK20-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK20-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK20-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK20-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK20-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK20-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK20-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK20-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK20-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK20-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK20-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK20-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK20-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 
 // CK20-64-DAG: store i[[sz:64|32]] [[VAL:%[^,]+]], ptr [[BP1]]
 // CK20-64-DAG: store i[[sz]] [[VAL]], ptr [[P1]]
@@ -1188,14 +1150,12 @@ void implicit_maps_struct (int a){
   SSS s = {a, (double)a};
 
 // CK21-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK21-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK21-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK21-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK21-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK21-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK21-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK21-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK21-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK21-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK21-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK21-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK21-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK21-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK21-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK21-DAG: store ptr [[DECL:%.+]], ptr [[BP1]]
 // CK21-DAG: store ptr [[DECL]], ptr [[P1]]
 
@@ -1212,7 +1172,7 @@ void implicit_maps_struct (int a){
 // CK21: [[ADDR:%.+]] = alloca ptr,
 // CK21: store ptr [[ARG]], ptr [[ADDR]],
 // CK21: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK21: {{.+}} = getelementptr inbounds nuw [[ST]], ptr [[REF]], i32 0, i32 0
+// CK21: {{.+}} = getelementptr inbounds nuw i8, ptr [[REF]], {{i32|i64}} 0
 #endif
 ///==========================================================================///
 // RUN: %clang_cc1 -no-enable-noundef-analysis -DCK22 -verify -Wno-vla  -fopenmp -fopenmp-targets=powerpc64le-ibm-linux-gnu -x c++ -triple powerpc64le-unknown-unknown -emit-llvm %s -o - | FileCheck -allow-deprecated-dag-overlap  %s --check-prefix CK22
@@ -1242,14 +1202,12 @@ void implicit_maps_pointer (){
   double *ddyn;
 
 // CK22-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK22-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK22-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK22-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK22-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK22-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK22-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK22-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK22-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK22-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK22-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK22-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32 12|i64 16}}
+// CK22-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK22-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK22-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK22-DAG: store ptr [[PTR:%[^,]+]], ptr [[BP1]]
 // CK22-DAG: store ptr [[PTR]], ptr [[P1]]
 
@@ -1266,7 +1224,7 @@ void implicit_maps_pointer (){
 // CK22: [[ADDR:%.+]] = alloca ptr,
 // CK22: store ptr [[ARG]], ptr [[ADDR]],
 // CK22: [[REF:%.+]] = load ptr, ptr [[ADDR]],
-// CK22: {{.+}} = getelementptr inbounds double, ptr [[REF]], i{{64|32}} 0
+// CK22: {{.+}} = getelementptr inbounds i8, ptr [[REF]], i{{64|32}} 0
 
 #endif
 ///==========================================================================///
@@ -1317,14 +1275,13 @@ void foo(float *&lr, T *&tr) {
   T *t;
 
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK23-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK23-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK23-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK23-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK23-DAG: store ptr [[VAL:%.+]], ptr [[BP1]]
 // CK23-DAG: store ptr [[VAL]], ptr [[P1]]
 // CK23-DAG: [[VAL]] = load ptr, ptr [[ADDR:@g]],
@@ -1337,14 +1294,13 @@ void foo(float *&lr, T *&tr) {
   }
 
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK23-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK23-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK23-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK23-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK23-DAG: store ptr [[VAL:%.+]], ptr [[BP1]]
 // CK23-DAG: store ptr [[VAL]], ptr [[P1]]
 // CK23-DAG: [[VAL]] = load ptr, ptr [[ADDR:%.+]],
@@ -1357,14 +1313,13 @@ void foo(float *&lr, T *&tr) {
   }
 
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK23-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK23-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK23-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK23-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK23-DAG: store ptr [[VAL:%.+]], ptr [[BP1]]
 // CK23-DAG: store ptr [[VAL]], ptr [[P1]]
 // CK23-DAG: [[VAL]] = load ptr, ptr [[ADDR:%.+]],
@@ -1377,14 +1332,13 @@ void foo(float *&lr, T *&tr) {
   }
 
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK23-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK23-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK23-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK23-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK23-DAG: store ptr [[VAL:%.+]], ptr [[BP1]]
 // CK23-DAG: store ptr [[VAL]], ptr [[P1]]
 // CK23-DAG: [[VAL]] = load ptr, ptr [[ADDR:%.+]],
@@ -1398,14 +1352,13 @@ void foo(float *&lr, T *&tr) {
   }
 
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK23-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK23-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK23-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK23-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK23-DAG: store ptr [[VAL:%.+]], ptr [[BP1]]
 // CK23-DAG: store ptr [[VAL]], ptr [[P1]]
 // CK23-DAG: [[VAL]] = load ptr, ptr [[ADDR:%.+]],
@@ -1419,14 +1372,13 @@ void foo(float *&lr, T *&tr) {
   }
 
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK23-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK23-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK23-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK23-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK23-DAG: store ptr [[VAL:%.+]], ptr [[BP1]]
 // CK23-DAG: store ptr [[VAL]], ptr [[P1]]
 // CK23-DAG: [[VAL]] = load ptr, ptr [[ADDR:%.+]],
@@ -1440,21 +1392,22 @@ void foo(float *&lr, T *&tr) {
   }
 
 // CK23-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK23-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK23-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK23-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK23-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
-// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
+// CK23-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK23-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+// CK23-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK23-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK23-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+// CK23-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], {{i32|i64}} 0
+// CK23-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], {{i32|i64}} 0
 // CK23-DAG: store ptr [[VAL:%.+]], ptr [[BP1]]
 // CK23-DAG: store ptr [[VAL]], ptr [[P1]]
 // CK23-DAG: [[VAL]] = load ptr, ptr [[ADDR:%.+]],
 // CK23-DAG: [[ADDR]] = load ptr, ptr [[ADDR2:%.+]],
 
-// CK23-DAG: [[_BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 1
-// CK23-DAG: [[_P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 1
+// CK23-64-DAG: [[_BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i64 8
+// CK23-32-DAG: [[_BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 4
+// CK23-64-DAG: [[_P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i64 8
+// CK23-32-DAG: [[_P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 4
 // CK23-DAG: store ptr [[_VAL:%.+]], ptr [[_BP1]]
 // CK23-DAG: store ptr [[_VAL]], ptr [[_P1]]
 // CK23-DAG: [[_VAL]] = load ptr, ptr [[_ADDR:%.+]],
@@ -1506,15 +1459,14 @@ void explicit_maps_single (int ii){
 // Close.
 // Region 00
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[VAR0]], ptr [[P0]]
 
@@ -1529,15 +1481,14 @@ void explicit_maps_single (int ii){
 // Always Close.
 // Region 01
 // CK24-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK24-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-// CK24-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK24-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK24-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK24-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK24-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+// CK24-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
+// CK24-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK24-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+// CK24-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
-// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
+// CK24-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK24-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
 // CK24-DAG: store ptr [[VAR0:%.+]], ptr [[BP0]]
 // CK24-DAG: store ptr [[VAR0]], ptr [[P0]]
 
@@ -1624,14 +1575,15 @@ void declare_target_link()
   {
 
     // CK26-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-    // CK26-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-    // CK26-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
-    // CK26-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-    // CK26-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-    // CK26-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-    // CK26-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
-    // CK26-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 2
-    // CK26-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 2
+    // CK26-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], {{i32|i64}} 8
+    // CK26-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
+    // CK26-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+    // CK26-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
+    // CK26-DAG: store ptr [[PS:%[^,]+]], ptr [[PARG]]
+    // CK26-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i64 16
+    // CK26-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 8
+    // CK26-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i64 16
+    // CK26-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 8
     // CK26-DAG: store ptr @ptr_decl_tgt_ref_ptr, ptr [[BP1]]
     // CK26-DAG: store ptr @ptr, ptr [[P1]]
 
