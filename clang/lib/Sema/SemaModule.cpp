@@ -111,11 +111,11 @@ isImportingModuleUnitFromSameModule(ASTContext &Ctx, Module *Imported,
 ///   translation units imported by non-exported module-import-declarations in
 ///   the module unit purview of U. These rules can in turn lead to the
 ///   importation of yet more translation units.
-static void
-makeTransitiveImportsVisible(ASTContext &Ctx, VisibleModuleSet &VisibleModules,
-                             Module *Imported, Module *CurrentModule,
-                             SourceLocation ImportLoc,
-                             bool IsImportingPrimaryModuleInterface = false) {
+static void makeTransitiveImportsVisible(
+    ASTContext &Ctx, VisibleModuleSet &VisibleModules, Module *Imported,
+    Module *CurrentModule, SourceLocation ImportLoc,
+    bool IsImportingPrimaryModuleInterface = false,
+    VisibleModuleSet::VisibleCallback Vis = [](Module *) {}) {
   assert(Imported->isNamedModule() &&
          "'makeTransitiveImportsVisible()' is intended for standard C++ named "
          "modules only.");
@@ -136,7 +136,8 @@ makeTransitiveImportsVisible(ASTContext &Ctx, VisibleModuleSet &VisibleModules,
 
     // FIXME: The ImportLoc here is not meaningful. It may be problematic if we
     // use the sourcelocation loaded from the visible modules.
-    VisibleModules.setVisible(Importing, ImportLoc);
+    VisibleModules.setVisible(Importing, ImportLoc, /*IncludeExports=*/true,
+                              Vis);
 
     if (isImportingModuleUnitFromSameModule(Ctx, Importing, CurrentModule,
                                             FoundPrimaryModuleInterface)) {
@@ -726,9 +727,71 @@ DeclResult Sema::ActOnModuleImport(SourceLocation StartLoc,
       getCurrentModule()->Imports.push_back(Mod);
   }
 
+  // Remember explicit imports of named modules (or partitions) so that we can
+  // diagnose them at the end of the translation unit if nothing they made
+  // visible was used. Re-exported imports are part of the module interface
+  // and are never diagnosed.
+  if (getLangOpts().CPlusPlusModules && Mod->isNamedModule() &&
+      ExportLoc.isInvalid() && !getEnclosingExportDecl(Import) &&
+      !Diags.isIgnored(diag::warn_unused_module_import, ImportLoc)) {
+    TrackedModuleImports.push_back({Import, getCurrentModule()});
+    if (!TrackModuleImportUses) {
+      // Owning module IDs are 16 bits wide; see Decl::setOwningModuleID.
+      UsedOwningModuleIDs.resize(1u << 16);
+      TrackModuleImportUses = true;
+    }
+  }
+
   HadImportedNamedModules = true;
 
   return Import;
+}
+
+void Sema::noteDeclUseForModuleImportsSlow(const Decl *D) {
+  // Namespaces are shared by every module that declares them, so naming
+  // one does not mean that a particular module is needed.
+  if (isa<NamespaceDecl>(D))
+    return;
+  UsedOwningModuleIDs.set(D->getOwningModuleID());
+  // A using-declaration exported by one module may name an entity owned by
+  // another; credit both.
+  if (const auto *USD = dyn_cast<UsingShadowDecl>(D))
+    noteDeclUseForModuleImports(USD->getTargetDecl());
+}
+
+void Sema::diagnoseUnusedModuleImports() {
+  if (TrackedModuleImports.empty())
+    return;
+
+  // Map the recorded owning submodule IDs to their top-level modules.
+  llvm::SmallPtrSet<const Module *, 16> UsedModules;
+  if (ExternalASTSource *Source = Context.getExternalSource())
+    for (unsigned ID : UsedOwningModuleIDs.set_bits())
+      if (Module *M = Source->getModule(ID))
+        UsedModules.insert(M->getTopLevelModule());
+
+  for (const TrackedModuleImport &TI : TrackedModuleImports) {
+    Module *Imported = TI.Import->getImportedModule();
+    SourceLocation Loc = TI.Import->getLocation();
+    if (Diags.isIgnored(diag::warn_unused_module_import, Loc))
+      continue;
+
+    // Walk the modules this import made visible, and see whether any of them
+    // provided a declaration that was used.
+    bool Used = false;
+    VisibleModuleSet Imports;
+    makeTransitiveImportsVisible(
+        getASTContext(), Imports, Imported, TI.ImportingModule, Loc,
+        /*IsImportingPrimaryModuleInterface=*/false, [&](Module *M) {
+          Used |= UsedModules.contains(M->getTopLevelModule());
+        });
+    if (Used)
+      continue;
+
+    Diag(Loc, diag::warn_unused_module_import)
+        << Imported->isModulePartition() << Imported->getFullModuleName()
+        << TI.Import->getSourceRange();
+  }
 }
 
 void Sema::ActOnAnnotModuleInclude(SourceLocation DirectiveLoc, Module *Mod) {

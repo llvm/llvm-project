@@ -71,6 +71,7 @@
 #include "clang/Sema/Weak.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/BitmaskEnum.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
@@ -10318,6 +10319,41 @@ private:
 
   /// Whether we had imported any named modules.
   bool HadImportedNamedModules = false;
+
+public:
+  /// Whether we are recording which modules own the declarations used by
+  /// this translation unit, for -Wunused-module-import.
+  bool isTrackingModuleImportUses() const { return TrackModuleImportUses; }
+
+  /// Record that \p D is used by this translation unit, so that an import
+  /// that made it visible is not diagnosed by -Wunused-module-import.
+  ///
+  /// This is on hot paths, so it only records the owning submodule ID that
+  /// deserialized declarations carry; mapping IDs to modules is deferred to
+  /// the end of the translation unit. Declarations that were not
+  /// deserialized cannot come from an imported named module.
+  void noteDeclUseForModuleImports(const Decl *D) {
+    if (TrackModuleImportUses && D->isFromASTFile())
+      noteDeclUseForModuleImportsSlow(D);
+  }
+
+private:
+  /// A module-import-declaration that is a candidate for
+  /// -Wunused-module-import.
+  struct TrackedModuleImport {
+    ImportDecl *Import;
+    /// The module being built when the import was seen, if any.
+    Module *ImportingModule;
+  };
+  SmallVector<TrackedModuleImport, 4> TrackedModuleImports;
+  /// Owning submodule IDs of the deserialized declarations used by this
+  /// translation unit; sized to cover every possible ID once tracking starts.
+  llvm::BitVector UsedOwningModuleIDs;
+  bool TrackModuleImportUses = false;
+
+  void noteDeclUseForModuleImportsSlow(const Decl *D);
+  void diagnoseUnusedModuleImports();
+
   /// The set of instantiations we need to check if they references TU-local
   /// entity from TUs. This only makes sense if we imported any named modules.
   llvm::SmallVector<std::pair<FunctionDecl *, SourceLocation>>

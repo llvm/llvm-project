@@ -687,6 +687,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   source-location usage breakdown when the address space is exhausted by macro
   expansion, matching the existing behavior for included files.
 
+- Added `-Wunused-module-import` (off by default), which diagnoses an import of
+  a C++20 named module or module partition when nothing the import made
+  visible is used by the translation unit. Re-exported imports
+  (`export import`) are not diagnosed.
+
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)
 

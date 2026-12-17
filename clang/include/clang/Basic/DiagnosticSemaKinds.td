@@ -579,6 +579,9 @@ def warn_import_implementation_partition_unit_in_interface_unit : Warning<
   "importing an implementation partition unit in a module interface is not recommended. "
   "Names from %0 may not be reachable">,
   InGroup<DiagGroup<"import-implementation-partition-unit-in-interface-unit">>;
+def warn_unused_module_import : Warning<
+  "import of %select{module|module partition}0 '%1' is not used">,
+  InGroup<UnusedModuleImport>, DefaultIgnore;
 
 def warn_parameter_size: Warning<
   "%0 is a large (%1 bytes) pass-by-value argument; "
