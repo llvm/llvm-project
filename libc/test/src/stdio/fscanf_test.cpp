@@ -199,6 +199,14 @@ TEST(LlvmLibcFScanfTest, NullByteIsNotEof) {
   EXPECT_EQ(value, -1);
   EXPECT_EQ(scanf_test::feof(file), 0);
   EXPECT_EQ(scanf_test::ferror(file), 0);
+
+  char c = 'X';
+  int count = -1;
+  EXPECT_EQ(LIBC_NAMESPACE::fscanf(file, "%c%d %n", &c, &value, &count), 2);
+  EXPECT_EQ(c, '\0');
+  EXPECT_EQ(value, 1);
+  EXPECT_EQ(count, 2);
+  EXPECT_NE(scanf_test::feof(file), 0);
   ASSERT_EQ(0, scanf_test::fclose(file));
 }
 

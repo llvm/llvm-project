@@ -11,7 +11,7 @@
 #include "src/__support/arg_list.h"
 #include "src/__support/macros/config.h"
 #include "src/stdio/baremetal/vfscanf_internal.h"
-#include "src/stdio/stdout.h"
+#include "src/stdio/stdin.h"
 
 #include <stdarg.h>
 
@@ -25,10 +25,7 @@ LLVM_LIBC_FUNCTION(int, scanf, (const char *__restrict format, ...)) {
                                  // destruction automatically.
   va_end(vlist);
 
-  int ret_val = vfscanf_internal(stdin, format, args);
-  // This is done to avoid including stdio.h in the internals. On most systems
-  // EOF is -1, so this will be transformed into just "return retval".
-  return (ret_val == -1) ? EOF : ret_val;
+  return vfscanf_internal(stdin, format, args);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

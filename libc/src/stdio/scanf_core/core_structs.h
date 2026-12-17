@@ -61,12 +61,9 @@ struct FormatSection {
             (conv_name == other.conv_name)))
         return false;
 
-      // If the pointers are used, then they should be equal. If the NO_WRITE
-      // flag is set or the conversion is %, then the pointers are not used.
-      // If the pointers are used and they are not equal, return false.
-
-      if (!(((flags & FormatFlags::NO_WRITE) != 0) || (conv_name == '%') ||
-            (output_ptr == other.output_ptr)))
+      // Suppressed conversions and %% do not use the output pointer.
+      if ((flags & FormatFlags::NO_WRITE) == 0 &&
+          output_ptr != other.output_ptr)
         return false;
 
       if (conv_name == '[')

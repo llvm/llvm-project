@@ -763,9 +763,11 @@ TEST(LlvmLibcSScanfTest, EofBeforeFirstConversion) {
   EXPECT_EQ(str_result[0], 'X');
 
   // And for the numeric conversions.
+#ifndef LIBC_COPT_SCANF_DISABLE_FLOAT
   float f_result = 0.0f;
   ret_val = LIBC_NAMESPACE::sscanf("", "%f", &f_result);
   EXPECT_EQ(ret_val, EOF);
+#endif
 
   void *ptr = nullptr;
   ret_val = LIBC_NAMESPACE::sscanf("", "%p", &ptr);
