@@ -32,11 +32,15 @@ extern "C" {
     dstc[I] = C;
 }
 
+// Without libc, SPIR-V leaves printf undefined: the SPIR-V backend lowers
+// calls to it to the OpenCL.std printf instruction.
+#if !defined(__SPIRV__) || defined(OMPTARGET_HAS_LIBC)
 [[gnu::weak]] int printf(const char *Format, ...) {
   __builtin_va_list vlist;
   __builtin_va_start(vlist, Format);
   return ::vprintf(Format, vlist);
 }
+#endif
 }
 
 namespace ompx {
