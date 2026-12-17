@@ -139,18 +139,17 @@ static TypeSize getMinimalExtentFrom(const Value &V,
   return TypeSize::getFixed(DerefBytes);
 }
 
-/// Returns true if we can prove that the object specified by V is smaller than
-/// the minimal extent accessed from OtherV with size OtherSize. Bails out early
-/// unless the root object is passed as the first parameter.
-static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
-                                LocationSize OtherSize, const DataLayout &DL,
-                                const TargetLibraryInfo &TLI,
-                                bool NullIsValidLoc) {
+/// Returns the size of the object specified by \p V, rounded up to its
+/// alignment. Returns std::nullopt if the size is unknown or \p V is not an
+/// identified object.
+static std::optional<TypeSize>
+getIdentifiedObjectSize(const Value *V, const DataLayout &DL,
+                        const TargetLibraryInfo &TLI, bool NullIsValidLoc) {
   // Note that the meanings of the "object" are slightly different in the
   // following contexts:
   //    c1: llvm::getObjectSize()
   //    c2: llvm.objectsize() intrinsic
-  //    c3: isObjectSmallerThan()
+  //    c3: getIdentifiedObjectSize()
   // c1 and c2 share the same meaning; however, the meaning of "object" in c3
   // refers to the "entire object".
   //
@@ -163,29 +162,36 @@ static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
   //
   // In the context of c3, the "object" refers to the chunk of memory being
   // allocated. So, the "object" has 100 bytes, and q points to the middle the
-  // "object". However, unless p, the root object, is passed as the first
-  // parameter, the call to isIdentifiedObject() makes isObjectSmallerThan()
-  // bail out early.
+  // "object". However, unless p, the root object, is passed as \p V, the
+  // isIdentifiedObject() check makes this function bail out early.
   if (!isIdentifiedObject(V))
-    return false;
+    return std::nullopt;
 
   // This function needs to use the aligned object size because we allow
   // reads a bit past the end given sufficient alignment.
-  std::optional<TypeSize> ObjectSize = getObjectSize(V, DL, TLI, NullIsValidLoc,
-                                                     /*RoundToAlign*/ true);
-  if (!ObjectSize)
-    return false;
-
-  TypeSize Size = getMinimalExtentFrom(OtherV, OtherSize, DL, NullIsValidLoc);
-  return TypeSize::isKnownLT(*ObjectSize, Size);
+  return getObjectSize(V, DL, TLI, NullIsValidLoc, /*RoundToAlign=*/true);
 }
 
-/// Returns true if we can prove that the object specified by V has size Size.
-static bool isObjectSize(const Value *V, TypeSize Size, const DataLayout &DL,
-                         const TargetLibraryInfo &TLI, bool NullIsValidLoc) {
+/// Returns true if we can prove that an object of size \p ObjectSize is smaller
+/// than the minimal extent accessed from \p OtherV with size \p OtherSize.
+static bool isObjectSmallerThan(TypeSize ObjectSize, const Value &OtherV,
+                                LocationSize OtherSize, const DataLayout &DL,
+                                bool NullIsValidLoc) {
+  TypeSize Size = getMinimalExtentFrom(OtherV, OtherSize, DL, NullIsValidLoc);
+  return TypeSize::isKnownLT(ObjectSize, Size);
+}
+
+/// Returns true if we can prove that the object specified by \p V is smaller
+/// than the minimal extent accessed from \p OtherV with size \p OtherSize.
+/// Bails out early unless the root object is passed as the first parameter.
+static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
+                                LocationSize OtherSize, const DataLayout &DL,
+                                const TargetLibraryInfo &TLI,
+                                bool NullIsValidLoc) {
   std::optional<TypeSize> ObjectSize =
-      getObjectSize(V, DL, TLI, NullIsValidLoc);
-  return ObjectSize && *ObjectSize == Size;
+      getIdentifiedObjectSize(V, DL, TLI, NullIsValidLoc);
+  return ObjectSize && isObjectSmallerThan(*ObjectSize, OtherV, OtherSize, DL,
+                                           NullIsValidLoc);
 }
 
 /// Return true if both V1 and V2 are VScale
@@ -1664,14 +1670,16 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
                                   O1, dyn_cast<Instruction>(O2), /*OrAt=*/true,
                                   /*ReturnCaptures=*/false)))
       return AliasResult::NoAlias;
-  }
 
-  // If the size of one access is larger than the entire object on the other
-  // side, then we know such behavior is undefined and can assume no alias.
-  bool NullIsValidLocation = NullPointerIsDefined(&F);
-  if (isObjectSmallerThan(O2, *V1, V1Size, DL, TLI, NullIsValidLocation) ||
-      isObjectSmallerThan(O1, *V2, V2Size, DL, TLI, NullIsValidLocation))
-    return AliasResult::NoAlias;
+    // If the size of one access is larger than the entire object on the other
+    // side, then we know such behavior is undefined and can assume no alias.
+    // When O1 == O2, defer this check until after AliasCache lookup and
+    // aliasCheckRecursive().
+    bool NullIsValidLocation = NullPointerIsDefined(&F);
+    if (isObjectSmallerThan(O2, *V1, V1Size, DL, TLI, NullIsValidLocation) ||
+        isObjectSmallerThan(O1, *V2, V2Size, DL, TLI, NullIsValidLocation))
+      return AliasResult::NoAlias;
+  }
 
   if (Opts.basic_aa_separate_storage) {
     for (AssumptionCache::ResultElem &Elem : AC.assumptionsFor(O1)) {
@@ -1731,6 +1739,20 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
       !isa<GEPOperator, PHINode, SelectInst>(V2))
     return AliasResult::MayAlias;
 
+  // When O1 == O2, defer the object-size check until after AliasCache lookup
+  // and aliasCheckRecursive(), since most same-object queries hit the cache or
+  // are proved NoAlias via offsets.
+  auto isSameObjectSmaller = [&]() {
+    assert(O1 == O2);
+    bool NullIsValidLocation = NullPointerIsDefined(&F);
+    std::optional<TypeSize> ObjectSize =
+        getIdentifiedObjectSize(O1, DL, TLI, NullIsValidLocation);
+    return ObjectSize && (isObjectSmallerThan(*ObjectSize, *V1, V1Size, DL,
+                                              NullIsValidLocation) ||
+                          isObjectSmallerThan(*ObjectSize, *V2, V2Size, DL,
+                                              NullIsValidLocation));
+  };
+
   // If one the accesses may be before the accessed pointer, canonicalize this
   // by using unknown after-pointer sizes for both accesses. This is
   // equivalent, because regardless of which pointer is lower, one of them
@@ -1738,7 +1760,16 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
   // disjoint. We do this so that the rest of BasicAA does not have to deal
   // with accesses before the base pointer, and to improve cache utilization by
   // merging equivalent states.
+  bool NeedSameObjectSizeCheck = (O1 == O2);
   if (V1Size.mayBeBeforePointer() || V2Size.mayBeBeforePointer()) {
+    // If either size is precise, check same-object sizes before
+    // canonicalization drops it, so we don't lose precision or poison
+    // AliasCache for smaller queries on the same pointer.
+    if (NeedSameObjectSizeCheck && (V1Size.isPrecise() || V2Size.isPrecise())) {
+      if (isSameObjectSmaller())
+        return AliasResult::NoAlias;
+      NeedSameObjectSizeCheck = false;
+    }
     V1Size = LocationSize::afterPointer();
     V2Size = LocationSize::afterPointer();
   }
@@ -1747,8 +1778,11 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
   // for recursive queries. For this reason, this limit is chosen to be large
   // enough to be very rarely hit, while still being small enough to avoid
   // stack overflows.
-  if (AAQI.Depth >= 512)
+  if (AAQI.Depth >= 512) {
+    if (NeedSameObjectSizeCheck && isSameObjectSmaller())
+      return AliasResult::NoAlias;
     return AliasResult::MayAlias;
+  }
 
   // Check the cache before climbing up use-def chains. This also terminates
   // otherwise infinitely recursive queries. Include MayBeCrossIteration in the
@@ -1781,6 +1815,9 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
   unsigned OrigNumAssumptionBasedResults = AAQI.AssumptionBasedResults.size();
   AliasResult Result =
       aliasCheckRecursive(V1, V1Size, V2, V2Size, AAQI, O1, O2);
+  if (NeedSameObjectSizeCheck && Result != AliasResult::NoAlias &&
+      isSameObjectSmaller())
+    Result = AliasResult::NoAlias;
 
   auto It = AAQI.AliasCache.find(Locs);
   assert(It != AAQI.AliasCache.end() && "Must be in cache");
@@ -1870,12 +1907,11 @@ AliasResult BasicAAResult::aliasCheckRecursive(
 
   // If both pointers are pointing into the same object and one of them
   // accesses the entire object, then the accesses must overlap in some way.
-  if (O1 == O2) {
-    bool NullIsValidLocation = NullPointerIsDefined(&F);
-    if (V1Size.isPrecise() && V2Size.isPrecise() &&
-        (isObjectSize(O1, V1Size.getValue(), DL, TLI, NullIsValidLocation) ||
-         isObjectSize(O2, V2Size.getValue(), DL, TLI, NullIsValidLocation)))
-      return AliasResult::PartialAlias;
+  if (O1 == O2 && V1Size.isPrecise() && V2Size.isPrecise()) {
+    if (std::optional<TypeSize> ObjectSize =
+            ::getObjectSize(O1, DL, TLI, NullPointerIsDefined(&F)))
+      if (*ObjectSize == V1Size.getValue() || *ObjectSize == V2Size.getValue())
+        return AliasResult::PartialAlias;
   }
 
   return AliasResult::MayAlias;
