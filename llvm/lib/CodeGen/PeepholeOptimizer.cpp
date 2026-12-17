@@ -460,9 +460,9 @@ private:
   bool isNAPhysCopy(Register Reg);
 
   /// Drop tracked non-allocatable copies that overlap \p Reg.
-  void invalidateNAPhysCopies(
-      Register Reg, MachineInstr &MI,
-      DenseMap<Register, MachineInstr *> &NAPhysToVirtMIs);
+  void
+  invalidateNAPhysCopies(Register Reg, MachineInstr &MI,
+                         DenseMap<Register, MachineInstr *> &NAPhysToVirtMIs);
 
   /// If copy instruction \p MI is a non-allocatable virtual<->physical
   /// register copy, track it in the \p NAPhysToVirtMIs map. If this
