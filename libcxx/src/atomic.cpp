@@ -391,6 +391,8 @@ static void __platform_wake_by_address(void const*, bool) {}
 template <std::size_t _Size>
 static void
 __contention_notify(__cxx_atomic_contention_t* __waiter_count, void const* __address_to_notify, bool __notify_one) {
+  // Order the caller's store before the waiter count load, matching __contention_wait.
+  __cxx_atomic_thread_fence(memory_order_seq_cst);
   if (0 != __cxx_atomic_load(__waiter_count, memory_order_seq_cst))
     // We only call 'wake' if we consumed a contention bit here.
     __platform_wake_by_address<_Size>(__address_to_notify, __notify_one);
