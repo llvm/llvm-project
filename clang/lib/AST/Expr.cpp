@@ -338,6 +338,8 @@ ConstantExpr::ConstantExpr(Expr *SubExpr, ConstantResultStorageKind StorageKind,
 
   if (StorageKind == ConstantResultStorageKind::APValue)
     ::new (getTrailingObjects<APValue>()) APValue();
+  else if (StorageKind == ConstantResultStorageKind::Int64)
+    ::new (getTrailingObjects<uint64_t>()) uint64_t(0);
 }
 
 ConstantExpr *ConstantExpr::Create(const ASTContext &Context, Expr *E,
@@ -368,6 +370,8 @@ ConstantExpr::ConstantExpr(EmptyShell Empty,
 
   if (StorageKind == ConstantResultStorageKind::APValue)
     ::new (getTrailingObjects<APValue>()) APValue();
+  else if (StorageKind == ConstantResultStorageKind::Int64)
+    ::new (getTrailingObjects<uint64_t>()) uint64_t(0);
 }
 
 ConstantExpr *ConstantExpr::CreateEmpty(const ASTContext &Context,
