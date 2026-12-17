@@ -21,6 +21,9 @@
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Support/Compiler.h"
+#include <optional>
+
+#include <string>
 
 namespace llvm {
 class Triple;
@@ -131,6 +134,11 @@ struct VariantMatchInfo {
     }
   };
 
+  struct UnknownTrait {
+    TraitSelector Selector;
+    std::optional<APInt> Score;
+  };
+
   /// Add the trait \p Property to the required trait set. \p RawString is the
   /// string we parsed and derived \p Property from. If \p Score is not null, it
   /// recorded as well. If \p Property is in the `construct` set it is recorded
@@ -160,11 +168,31 @@ struct VariantMatchInfo {
       ConstructTraits.push_back(Property);
   }
 
+  /// Add an unknown property of \p Selector. It never matches, but its
+  /// selector is scored like a known property's.
+  void addUnknownTrait(TraitSelector Selector, APInt *Score = nullptr) {
+    UnknownTraits.push_back(
+        {Selector, Score ? std::optional<APInt>(*Score) : std::nullopt});
+    RequiredTraits.set(unsigned(TraitProperty::invalid));
+  }
+
   BitVector RequiredTraits = BitVector(unsigned(TraitProperty::Last) + 1);
   SmallVector<ISATrait, 8> ISATraits;
   SmallVector<TraitProperty, 8> ConstructTraits;
   SmallDenseMap<TraitProperty, APInt> ScoreMap;
+  SmallVector<UnknownTrait, 2> UnknownTraits;
+  /// Identifies a runtime user condition, which also requires a user condition
+  /// trait; empty for a constant condition.
+  std::string UserCondition;
 };
+
+/// Return the construct traits that \p Kind contributes to a context, in
+/// source order. A construct that cannot be named in a construct selector is
+/// represented by an `invalid` placeholder, because it still contributes to
+/// scoring depth. Only executable directives with an associated block or loop
+/// are constructs; other directives, such as BARRIER, DECLARE TARGET, SECTION
+/// and METADIRECTIVE, contribute nothing.
+LLVM_ABI SmallVector<TraitProperty, 8> getConstructTraits(Directive Kind);
 
 /// The context for a source location is made up of active property traits,
 /// e.g., device={kind(host)}, and constructs traits which describe the nesting
@@ -178,6 +206,8 @@ struct OMPContext {
     addTrait(getOpenMPContextTraitSetForProperty(Property), Property);
   }
   void addTrait(TraitSet Set, TraitProperty Property) {
+    assert(Property != TraitProperty::invalid &&
+           "use addUnknownConstruct() for a construct without a property");
     // The construct context starts at the innermost enclosing target construct.
     if (Property == TraitProperty::construct_target_target) {
       for (TraitProperty Construct : ConstructTraits)
@@ -189,12 +219,20 @@ struct OMPContext {
       ConstructTraits.push_back(Property);
   }
 
+  /// Record an enclosing construct that has no construct selector property.
+  void addUnknownConstruct() {
+    ConstructTraits.push_back(TraitProperty::invalid);
+  }
+
   /// Hook for users to check if an ISA trait matches. The trait is described as
   /// the string that got parsed and it depends on the target and context if
   /// this matches or not.
   virtual bool matchesISATrait(StringRef) const { return false; }
 
   BitVector ActiveTraits = BitVector(unsigned(TraitProperty::Last) + 1);
+  /// Enclosing constructs in outermost-to-innermost order. An `invalid`
+  /// entry represents a construct that cannot itself appear in a construct
+  /// selector, but which still contributes to scoring depth.
   SmallVector<TraitProperty, 8> ConstructTraits;
 };
 
@@ -215,6 +253,17 @@ isVariantApplicableInContext(const VariantMatchInfo &VMI, const OMPContext &Ctx,
 LLVM_ABI int
 getBestVariantMatchForContext(const SmallVectorImpl<VariantMatchInfo> &VMIs,
                               const OMPContext &Ctx);
+
+/// Return true if \p VMI0 is a strict subset of \p VMI1.
+LLVM_ABI bool isStrictSubset(const VariantMatchInfo &VMI0,
+                             const VariantMatchInfo &VMI1);
+
+/// Return the indices (into \p VMIs) of the variants applicable in \p Ctx,
+/// grouped by equal score in decreasing score order and ordered by position
+/// in \p VMIs within each group.
+LLVM_ABI SmallVector<SmallVector<unsigned>>
+getOrderedVariantMatchGroupsForContext(
+    const SmallVectorImpl<VariantMatchInfo> &VMIs, const OMPContext &Ctx);
 
 } // namespace omp
 

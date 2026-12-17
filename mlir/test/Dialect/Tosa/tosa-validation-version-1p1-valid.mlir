@@ -2,6 +2,16 @@
 
 // -----
 
+// CHECK-LABEL: test_depthwise_conv2d_bf16_f32_fp32_output
+func.func @test_depthwise_conv2d_bf16_f32_fp32_output(%input: tensor<1x4x4x4xbf16>, %weight: tensor<1x1x4x2xf32>, %bias: tensor<8xf32>) -> tensor<1x4x4x8xf32> {
+  %input_zp = "tosa.const"() <{values = dense<0.0> : tensor<1xbf16>}> : () -> tensor<1xbf16>
+  %weight_zp = "tosa.const"() <{values = dense<0.0> : tensor<1xf32>}> : () -> tensor<1xf32>
+  %0 = tosa.depthwise_conv2d %input, %weight, %bias, %input_zp, %weight_zp pad([0, 0, 0, 0]) stride([1, 1]) dilation([1, 1]) acc_type(f32) : (tensor<1x4x4x4xbf16>, tensor<1x1x4x2xf32>, tensor<8xf32>, tensor<1xbf16>, tensor<1xf32>) -> tensor<1x4x4x8xf32>
+  return %0 : tensor<1x4x4x8xf32>
+}
+
+// -----
+
 // CHECK-LABEL: test_matmul_rank2
 func.func @test_matmul_rank2(%arg0: tensor<3x4xf32>, %arg1: tensor<4x5xf32>) -> tensor<3x5xf32> {
   %azp0 = "tosa.const"() <{values = dense<0.0> : tensor<1xf32>}> : () -> tensor<1xf32>
@@ -336,6 +346,14 @@ func.func @test_scatter_const_indices_int64(%arg0: tensor<2x52x3xf32>, %arg2: te
 
 // -----
 
+// CHECK-LABEL: test_gather_i64_i32_indices
+func.func @test_gather_i64_i32_indices(%values: tensor<1x4x3xi64>, %indices: tensor<1x2xi32>) -> tensor<1x2x3xi64> {
+  %0 = tosa.gather %values, %indices : (tensor<1x4x3xi64>, tensor<1x2xi32>) -> tensor<1x2x3xi64>
+  return %0 : tensor<1x2x3xi64>
+}
+
+// -----
+
 // CHECK-LABEL: test_gather_bool_i64
 func.func @test_gather_bool_i64(%arg0: tensor<13x21x3xi1>, %arg1: tensor<13x26xi64>) -> tensor<13x26x3xi1> {
   %0 = tosa.gather %arg0, %arg1 : (tensor<13x21x3xi1>, tensor<13x26xi64>) -> tensor<13x26x3xi1>
@@ -348,6 +366,14 @@ func.func @test_gather_bool_i64(%arg0: tensor<13x21x3xi1>, %arg1: tensor<13x26xi
 func.func @test_gather_bool_i32(%arg0: tensor<13x21x3xi1>, %arg1: tensor<13x26xi32>) -> tensor<13x26x3xi1> {
   %0 = tosa.gather %arg0, %arg1 : (tensor<13x21x3xi1>, tensor<13x26xi32>) -> tensor<13x26x3xi1>
   return %0 : tensor<13x26x3xi1>
+}
+
+// -----
+
+// CHECK-LABEL: test_scatter_i64_i32_indices
+func.func @test_scatter_i64_i32_indices(%values: tensor<1x4x3xi64>, %indices: tensor<1x2xi32>, %updates: tensor<1x2x3xi64>) -> tensor<1x4x3xi64> {
+  %0 = tosa.scatter %values, %indices, %updates : (tensor<1x4x3xi64>, tensor<1x2xi32>, tensor<1x2x3xi64>) -> tensor<1x4x3xi64>
+  return %0 : tensor<1x4x3xi64>
 }
 
 // -----
@@ -665,6 +691,15 @@ func.func @test_dim(%arg0: tensor<1x2x3x4xi32>) {
 func.func @test_dim_bf16(%0: tensor<6x4x6x9xbf16>) {
   %1 = tosa.dim %0 axis(1) : (tensor<6x4x6x9xbf16>) -> !tosa.shape<1>
   return
+}
+
+// -----
+
+// CHECK-LABEL: test_tile_nonconstant_multiples
+func.func @test_tile_nonconstant_multiples(%arg0: tensor<?xf32>) -> tensor<?xf32> {
+  %multiples = tosa.dim %arg0 axis(0) : (tensor<?xf32>) -> !tosa.shape<1>
+  %0 = tosa.tile %arg0, %multiples : (tensor<?xf32>, !tosa.shape<1>) -> tensor<?xf32>
+  return %0 : tensor<?xf32>
 }
 
 // -----

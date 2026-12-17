@@ -1,8 +1,8 @@
 ; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-SPIRV
 ; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
-; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction --spirv-debug-scope-forward-refs=true -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=FWD
-; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction --spirv-debug-scope-forward-refs=true -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=VAL %}
-; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction --spirv-debug-scope-forward-refs=0 -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-SPIRV
+; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=FWD
+; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | not spirv-val 2>&1 | FileCheck %s --check-prefix=VAL %}
+; RUN: llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction --spirv-debug-scope-forward-refs=0 -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-SPIRV --implicit-check-not=SPV_KHR_relaxed_extended_instruction
 ; RUN: %if spirv-tools %{ llc --spirv-ext=+SPV_KHR_non_semantic_info,+SPV_KHR_relaxed_extended_instruction --spirv-debug-scope-forward-refs=0 -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
 ; struct S { int x; } is declared in namespace ns, and ns is declared in f.
@@ -11,8 +11,9 @@
 ; Namespaces are emitted before types, so ns is entered first and enters f
 ; while ns is still open. f's parameter type is S*, and S's Parent is ns, so
 ; S is emitted with ns's reserved id. f then fails, ns fails, and that id is
-; defined as DebugInfoNone. -spirv-debug-scope-forward-refs defaults to off,
-; so without that flag the back edge is dropped and S is not emitted.
+; defined as DebugInfoNone. Without SPV_KHR_relaxed_extended_instruction, or
+; with -spirv-debug-scope-forward-refs=0, the back edge is dropped and S is not
+; emitted.
 ;
 ; NonSemantic.Shader.DebugInfo says DebugTypeComposite's Parent must be a
 ; DebugCompilationUnit, DebugFunction, DebugLexicalBlock, or
@@ -23,11 +24,11 @@
 ; CHECK-SPIRV-NOT: OpExtInstWithForwardRefsKHR
 
 ; FWD: OpExtension "SPV_KHR_relaxed_extended_instruction"
-; FWD: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; FWD-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; FWD-DAG: [[name_s:%[0-9]+]] = OpString "S"
-; FWD: [[s:%[0-9]+]] = OpExtInstWithForwardRefsKHR [[void]] [[ext]] DebugTypeComposite [[name_s]] {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[parent:%[0-9]+]]
-; FWD: [[parent]] = OpExtInst [[void]] [[ext]] DebugInfoNone
+; FWD: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; FWD-DAG: %[[#void:]] = OpTypeVoid
+; FWD-DAG: %[[#name_s:]] = OpString "S"
+; FWD: %[[#s:]] = OpExtInstWithForwardRefsKHR %[[#void]] %[[#ext]] DebugTypeComposite %[[#name_s]] %[[#]] %[[#]] %[[#]] %[[#]] %[[#parent:]]
+; FWD: %[[#parent]] = OpExtInst %[[#void]] %[[#ext]] DebugInfoNone
 
 ; VAL: DebugTypeComposite: expected operand Parent must be a result id of a lexical scope
 

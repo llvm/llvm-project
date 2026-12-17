@@ -17,6 +17,21 @@ func.func @transfer_read_2d__bad_type(%src : memref<?x?xf64>) {
 
 // -----
 
+// arm_sme.tile_load takes a scalar padding for the masked-off lanes, not a
+// passthru vector.
+
+// CHECK-LABEL: @transfer_read_2d__masked
+// CHECK-NOT: arm_sme.tile_load
+// CHECK: vector.mask {{.*}} vector.transfer_read
+func.func @transfer_read_2d__masked(%src : memref<?x?xi32>, %mask : vector<[4]x[4]xi1>, %passthru : vector<[4]x[4]xi32>) -> vector<[4]x[4]xi32> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0 : i32
+  %0 = vector.mask %mask, %passthru { vector.transfer_read %src[%c0, %c0], %pad {in_bounds = [true, true]} : memref<?x?xi32>, vector<[4]x[4]xi32> } : vector<[4]x[4]xi1> -> vector<[4]x[4]xi32>
+  return %0 : vector<[4]x[4]xi32>
+}
+
+// -----
+
 // CHECK-LABEL: @transfer_read_2d__non_memref_type
 // CHECK-NOT: arm_sme.tile_load
 // CHECK: vector.transfer_read
