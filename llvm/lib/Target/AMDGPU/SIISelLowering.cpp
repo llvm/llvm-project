@@ -21241,7 +21241,7 @@ Align SITargetLowering::getPrefLoopAlignment(
 unsigned SITargetLowering::getMaxPermittedBytesForAlignment(
     MachineBasicBlock *MBB) const {
   // The limit below belongs to the 32-byte fetch window alignment. A block
-  // aligned beyond that was asked for (llvm.loop.align), and the request holds
+  // aligned beyond that was asked for by llvm.loop.align, so the request holds
   // in full.
   if (MBB->getAlignment() > Align(32))
     return TargetLowering::getMaxPermittedBytesForAlignment(MBB);
