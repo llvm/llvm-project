@@ -88,6 +88,48 @@ llvm.func @or_basic() -> i32 {
 
 // -----
 
+// CHECK-LABEL: llvm.func @or_same_operand
+// CHECK-SAME:    %[[X:.*]]: i32
+llvm.func @or_same_operand(%x: i32) -> i32 {
+  // CHECK-NOT: llvm.or
+  // CHECK: llvm.return %[[X]] : i32
+  %0 = llvm.or %x, %x : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @or_disjoint_same_operand
+// CHECK-SAME:    %[[X:.*]]: i32
+llvm.func @or_disjoint_same_operand(%x: i32) -> i32 {
+  // CHECK-NOT: llvm.or
+  // CHECK: llvm.return %[[X]] : i32
+  %0 = llvm.or disjoint %x, %x : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @and_same_operand
+// CHECK-SAME:    %[[X:.*]]: vector<4xi32>
+llvm.func @and_same_operand(%x: vector<4xi32>) -> vector<4xi32> {
+  // CHECK-NOT: llvm.and
+  // CHECK: llvm.return %[[X]] : vector<4xi32>
+  %0 = llvm.and %x, %x : vector<4xi32>
+  llvm.return %0 : vector<4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @and_different_operands
+llvm.func @and_different_operands(%x: i32, %y: i32) -> i32 {
+  // CHECK: llvm.and
+  %0 = llvm.and %x, %y : i32
+  llvm.return %0 : i32
+}
+
+// -----
+
 // CHECK-LABEL: llvm.func @addressof
 llvm.func @addressof() {
   // CHECK-NEXT: %[[ADDRESSOF:.+]] = llvm.mlir.addressof @foo

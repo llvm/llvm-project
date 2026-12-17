@@ -135,10 +135,26 @@ OpFoldResult LLVM::ShlOp::fold(FoldAdaptor adaptor) {
 }
 
 //===----------------------------------------------------------------------===//
+// AndOp
+//===----------------------------------------------------------------------===//
+
+OpFoldResult LLVM::AndOp::fold(FoldAdaptor adaptor) {
+  // and(x, x) -> x
+  if (getLhs() == getRhs())
+    return getLhs();
+  return {};
+}
+
+//===----------------------------------------------------------------------===//
 // OrOp
 //===----------------------------------------------------------------------===//
 
 OpFoldResult LLVM::OrOp::fold(FoldAdaptor adaptor) {
+  // or(x, x) -> x. With the disjoint flag the result is poison unless x is
+  // zero, and x is a valid refinement of that poison.
+  if (getLhs() == getRhs())
+    return getLhs();
+
   auto lhs = dyn_cast_or_null<IntegerAttr>(adaptor.getLhs());
   if (!lhs)
     return {};
