@@ -433,7 +433,7 @@ static ThreadID ResolveTsanOsTid(const ReportDesc* rep, Tid tid) {
   return 0;
 }
 
-void NotifyFromReportDesc(ScopedSanitizerReport& srep, const ReportDesc* rep) {
+void NotifyFromReportDesc(ReportNotifier& srep, const ReportDesc* rep) {
   if (rep->typ == ReportTypeDeadlock) {
     for (uptr i = 0; i < rep->mutexes.Size(); i++) {
       ThreadID os_tid = ResolveTsanOsTid(rep, rep->unique_tids[i]);

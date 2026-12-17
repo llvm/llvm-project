@@ -705,8 +705,7 @@ bool OutputReport(ThreadState *thr, ScopedReport &srep) {
   }
 #if !SANITIZER_GO
   {
-    ScopedSanitizerReport report("ThreadSanitizer",
-                                 ReportTypeDescription(rep->typ));
+    ReportNotifier report("ThreadSanitizer", ReportTypeDescription(rep->typ));
     NotifyFromReportDesc(report, rep);
     PrintReport(rep);
   }

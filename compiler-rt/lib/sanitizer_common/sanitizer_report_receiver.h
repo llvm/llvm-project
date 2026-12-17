@@ -77,15 +77,16 @@ void RegisterReportReceiver(ReportReceiver* receiver);
 // Replaces the registered receiver for testing and returns the previous one.
 ReportReceiver* ReportReceiverTestOnlyReset(ReportReceiver* receiver = nullptr);
 
-// Forwards events to the registered receiver, if any. Lives for one report.
-class ScopedSanitizerReport {
+// Forwards events to the registered receiver, if any. Calls OnStart on
+// construction and OnFinish on destruction.
+class ReportNotifier {
  public:
-  ScopedSanitizerReport(const char* sanitizer, const char* type);
-  ~ScopedSanitizerReport();
+  ReportNotifier(const char* sanitizer, const char* type);
+  ~ReportNotifier();
 
   // Returns the active report for the current thread under
   // ScopedErrorReportLock, or nullptr if none is active.
-  static ScopedSanitizerReport* Current();
+  static ReportNotifier* Current();
 
   // Notify OnAddress. Does not print.
   void NotifyAddress(uptr addr, uptr size, ReportAddressKind kind,
@@ -97,8 +98,8 @@ class ScopedSanitizerReport {
                    ReportStackOrder order = kReportStackTopFirst);
 
  private:
-  ScopedSanitizerReport(const ScopedSanitizerReport&) = delete;
-  void operator=(const ScopedSanitizerReport&) = delete;
+  ReportNotifier(const ReportNotifier&) = delete;
+  void operator=(const ReportNotifier&) = delete;
 };
 
 }  // namespace __sanitizer

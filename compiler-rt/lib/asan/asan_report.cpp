@@ -133,7 +133,7 @@ ThreadID ResolveAsanOsTidLocked(u32 tid) {
   return 0;
 }
 
-static void NotifyHeapDescription(ScopedSanitizerReport& srep,
+static void NotifyHeapDescription(ReportNotifier& srep,
                                   const HeapAddressDescription& h,
                                   uptr reported_size) {
   srep.NotifyAddress(h.addr, reported_size, kReportAddressFault, "fault");
@@ -146,7 +146,7 @@ static void NotifyHeapDescription(ScopedSanitizerReport& srep,
                    "Allocated", ResolveAsanOsTidLocked(h.alloc_tid));
 }
 
-static void NotifyAddressDescription(ScopedSanitizerReport& srep,
+static void NotifyAddressDescription(ReportNotifier& srep,
                                      const AddressDescription& d,
                                      uptr reported_size) {
   if (const HeapAddressDescription* h = d.AsHeap()) {
@@ -157,7 +157,7 @@ static void NotifyAddressDescription(ScopedSanitizerReport& srep,
                      kReportAddressFault, "fault");
 }
 
-static void NotifyFromErrorDescription(ScopedSanitizerReport& srep,
+static void NotifyFromErrorDescription(ReportNotifier& srep,
                                        const ErrorDescription& err) {
   switch (err.kind) {
     case kErrorKindGeneric:
@@ -292,8 +292,7 @@ class ScopedInErrorReport {
     ASAN_ON_ERROR();
     if (current_error_.IsValid()) {
       const char* type_str = __asan_get_report_description();
-      ScopedSanitizerReport srep("AddressSanitizer",
-                                 type_str ? type_str : "unknown");
+      ReportNotifier srep("AddressSanitizer", type_str ? type_str : "unknown");
       NotifyFromErrorDescription(srep, current_error_);
       current_error_.Print();
     }

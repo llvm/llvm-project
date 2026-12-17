@@ -20,7 +20,7 @@
 #include "tsan_defs.h"
 
 namespace __sanitizer {
-class ScopedSanitizerReport;
+class ReportNotifier;
 }
 
 namespace __tsan {
@@ -145,7 +145,7 @@ void PrintReport(const ReportDesc *rep);
 void PrintStack(const ReportStack *stack);
 #if !SANITIZER_GO
 const char* ReportTypeDescription(ReportType typ);
-void NotifyFromReportDesc(__sanitizer::ScopedSanitizerReport& srep,
+void NotifyFromReportDesc(__sanitizer::ReportNotifier& srep,
                           const ReportDesc* rep);
 #endif
 

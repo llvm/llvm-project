@@ -25,7 +25,7 @@ namespace __asan {
 
 void ErrorBase::PrintFaultStack(const StackTrace& stack) const {
   stack.Print();
-  if (auto* srep = ScopedSanitizerReport::Current())
+  if (auto* srep = ReportNotifier::Current())
     srep->NotifyStack(stack, kReportStackFault, "fault",
                       ResolveAsanOsTidLocked(tid));
 }

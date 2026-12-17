@@ -15,7 +15,7 @@ namespace __sanitizer {
 
 // Single receiver for now; registration happens once at init.
 static ReportReceiver* g_receiver = nullptr;
-static ScopedSanitizerReport* g_active_report = nullptr;
+static ReportNotifier* g_active_report = nullptr;
 
 static void ForwardSummary(const char* summary) {
   if (g_receiver)
@@ -35,8 +35,7 @@ ReportReceiver* ReportReceiverTestOnlyReset(ReportReceiver* receiver) {
   return prev;
 }
 
-ScopedSanitizerReport::ScopedSanitizerReport(const char* sanitizer,
-                                             const char* type) {
+ReportNotifier::ReportNotifier(const char* sanitizer, const char* type) {
   // Reports are serialized by the error report lock; receivers rely on it.
   ScopedErrorReportLock::CheckLocked();
   CHECK(!g_active_report);
@@ -47,7 +46,7 @@ ScopedSanitizerReport::ScopedSanitizerReport(const char* sanitizer,
   }
 }
 
-ScopedSanitizerReport::~ScopedSanitizerReport() {
+ReportNotifier::~ReportNotifier() {
   if (g_receiver) {
     SetReportSummaryCallback(nullptr);
     g_receiver->OnFinish();
@@ -55,23 +54,19 @@ ScopedSanitizerReport::~ScopedSanitizerReport() {
   g_active_report = nullptr;
 }
 
-ScopedSanitizerReport* ScopedSanitizerReport::Current() {
-  return g_active_report;
-}
+ReportNotifier* ReportNotifier::Current() { return g_active_report; }
 
-void ScopedSanitizerReport::NotifyAddress(uptr addr, uptr size,
-                                          ReportAddressKind kind,
-                                          const char* desc) {
+void ReportNotifier::NotifyAddress(uptr addr, uptr size, ReportAddressKind kind,
+                                   const char* desc) {
   // Do not filter addr == 0: callers omit the call when unknown, so 0x0
   // represents a genuine null-pointer dereference.
   if (g_receiver)
     g_receiver->OnAddress(addr, size, kind, desc);
 }
 
-void ScopedSanitizerReport::NotifyStack(const StackTrace& stack,
-                                        ReportStackKind kind, const char* desc,
-                                        ThreadID os_tid,
-                                        ReportStackOrder order) {
+void ReportNotifier::NotifyStack(const StackTrace& stack, ReportStackKind kind,
+                                 const char* desc, ThreadID os_tid,
+                                 ReportStackOrder order) {
   if (!stack.trace || !stack.size)
     return;
   if (g_receiver)

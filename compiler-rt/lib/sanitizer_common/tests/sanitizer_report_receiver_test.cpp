@@ -69,9 +69,9 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
   RecordingReceiver* r = &receiver_;
   {
     ScopedErrorReportLock lock;
-    EXPECT_EQ(ScopedSanitizerReport::Current(), nullptr);
-    ScopedSanitizerReport srep("TestSanitizer", "test-error");
-    EXPECT_EQ(ScopedSanitizerReport::Current(), &srep);
+    EXPECT_EQ(ReportNotifier::Current(), nullptr);
+    ReportNotifier srep("TestSanitizer", "test-error");
+    EXPECT_EQ(ReportNotifier::Current(), &srep);
     srep.NotifyAddress(0x1000, 16, kReportAddressFault, "fault");
     srep.NotifyAddress(0, 4, kReportAddressFault, "null");
     const uptr frames[] = {1, 2, 3};
@@ -83,9 +83,9 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
   }
   {
     ScopedErrorReportLock lock;
-    EXPECT_EQ(ScopedSanitizerReport::Current(), nullptr);
+    EXPECT_EQ(ReportNotifier::Current(), nullptr);
   }
-  // Summary outside an active ScopedSanitizerReport must not be forwarded.
+  // Summary outside an active ReportNotifier must not be forwarded.
   ReportErrorSummary("outside summary", "TestSanitizer");
 
   ASSERT_EQ(r->events.size(), 7u);
@@ -102,7 +102,7 @@ TEST_F(ReportReceiverTest, EmptyStackIsIgnored) {
   RecordingReceiver* r = &receiver_;
   {
     ScopedErrorReportLock lock;
-    ScopedSanitizerReport srep("TestSanitizer", "test-error");
+    ReportNotifier srep("TestSanitizer", "test-error");
     srep.NotifyStack(StackTrace(), kReportStackOther, nullptr, 0);
   }
   ASSERT_EQ(r->events.size(), 2u);
