@@ -2152,12 +2152,13 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
 /// Given a first argmin/argmax pattern with strict predicate consisting of
 /// 1) a MinOrMax reduction \p MinOrMaxPhiR producing \p MinOrMaxResult,
 /// 2) a wide induction \p WideIV,
-/// 3) a FindLastIV reduction \p FindLastIVPhiR using \p WideIV,
+/// 3) a FindLastIV reduction \p FindLastIVPhiR selecting \p SelectedIndex,
 /// return the smallest index of the FindLastIV reduction result using UMin,
 /// unless \p MinOrMaxResult equals the start value of its MinOrMax reduction.
 /// In that case, return the start value of the FindLastIV reduction instead.
 /// If \p WideIV is not canonical, a new canonical wide IV is added, and the
 /// final result is scaled back to the non-canonical \p WideIV.
+/// If \p IndexOffset is non-null, add it after reconstructing the induction.
 /// The final value of the FindLastIV reduction is originally computed using
 /// \p FindIVSelect, \p FindIVCmp, and \p FindIVRdxResult, which are replaced
 /// and removed.
@@ -2165,8 +2166,9 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
 static bool handleFirstArgMinOrMax(
     VPlan &Plan, VPReductionPHIRecipe *MinOrMaxPhiR,
     VPReductionPHIRecipe *FindLastIVPhiR, VPWidenIntOrFpInductionRecipe *WideIV,
-    VPInstruction *MinOrMaxResult, VPInstruction *FindIVSelect,
-    VPRecipeBase *FindIVCmp, VPInstruction *FindIVRdxResult) {
+    VPValue *SelectedIndex, VPValue *IndexOffset, VPInstruction *MinOrMaxResult,
+    VPInstruction *FindIVSelect, VPRecipeBase *FindIVCmp,
+    VPInstruction *FindIVRdxResult) {
   assert(!FindLastIVPhiR->isInLoop() && !FindLastIVPhiR->isOrdered() &&
          "inloop and ordered reductions not supported");
   assert(FindLastIVPhiR->getVFScaleFactor() == 1 &&
@@ -2180,7 +2182,7 @@ static bool handleFirstArgMinOrMax(
   Type *Ty = Plan.getVectorLoopRegion()->getCanonicalIVType();
   // TODO: Support non (i.e., narrower than) canonical IV types.
   // TODO: Emit remarks for failed transformations.
-  if (Ty != WideIV->getScalarType())
+  if (Ty != WideIV->getScalarType() || Ty != SelectedIndex->getScalarType())
     return false;
 
   VPValue *HeaderMask = Plan.getVectorLoopRegion()->getHeaderMask();
@@ -2196,27 +2198,23 @@ static bool handleFirstArgMinOrMax(
   assert(
       match(FindIVSelectR, m_Select(m_VPValue(), m_VPValue(), m_VPValue())) &&
       "backedge value must be a select");
-  if (FindIVSelectR->getOperand(1) != WideIV &&
-      FindIVSelectR->getOperand(2) != WideIV)
+  unsigned IndexOp = FindIVSelectR->getOperand(1) == SelectedIndex ? 1 : 2;
+  if (FindIVSelectR->getOperand(IndexOp) != SelectedIndex)
     return false;
 
   // If the original wide IV is not canonical, create a new one. The canonical
   // wide IV is guaranteed to not wrap for all lanes that are active in the
   // vector loop.
+  auto *WidenCanIV = WideIV;
   if (!WideIV->isCanonical()) {
-    VPIRValue *Zero = Plan.getConstantInt(Ty, 0);
-    VPIRValue *One = Plan.getConstantInt(Ty, 1);
-    auto *WidenCanIV = new VPWidenIntOrFpInductionRecipe(
-        nullptr, Zero, One, WideIV->getVFValue(),
-        WideIV->getInductionDescriptor(),
+    WidenCanIV = new VPWidenIntOrFpInductionRecipe(
+        nullptr, Plan.getConstantInt(Ty, 0), Plan.getConstantInt(Ty, 1),
+        WideIV->getVFValue(), WideIV->getInductionDescriptor(),
         VPIRFlags::WrapFlagsTy(/*HasNUW=*/true, /*HasNSW=*/false),
         WideIV->getDebugLoc());
     WidenCanIV->insertBefore(WideIV);
-
-    // Update the select to use the wide canonical IV.
-    FindIVSelectR->setOperand(FindIVSelectR->getOperand(1) == WideIV ? 1 : 2,
-                              WidenCanIV);
   }
+  FindIVSelectR->setOperand(IndexOp, WidenCanIV);
   FindLastIVPhiR->setOperand(0, Plan.getPoison(Ty));
 
   // The reduction using MinOrMaxPhiR needs adjusting to compute the correct
@@ -2293,6 +2291,10 @@ static bool handleFirstArgMinOrMax(
     DerivedIVRecipe->insertBefore(Builder.getRecipeAtInsertPoint());
     FinalCanIV = DerivedIVRecipe;
   }
+
+  if (IndexOffset)
+    FinalCanIV = Builder.createAdd(FinalCanIV, IndexOffset,
+                                   FindIVRdxResult->getDebugLoc());
 
   // If the final min/max value matches its start value, the condition in the
   // loop was always false, i.e. no induction value has been selected. If that's
@@ -2445,14 +2447,24 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
             FindIVPhiR->getBackedgeValue());
     assert(FindIVResult &&
            "must be able to retrieve the FindIVResult VPInstruction");
-    if (!RecurrenceDescriptor::isIntMinMaxRecurrenceKind(
-            FindIVResult->getRecurKind()))
+    RecurKind FindIVKind = FindIVResult->getRecurKind();
+    if (!RecurrenceDescriptor::isIntMinMaxRecurrenceKind(FindIVKind))
       return false;
 
-    // TODO: Support cases where IVOp is the IV increment.
-    if (!match(IVOp, m_TruncOrSelf(m_VPValue(IVOp))) ||
-        !isa<VPWidenIntOrFpInductionRecipe>(IVOp))
-      return false;
+    VPValue *BaseIndex = IVOp;
+    match(BaseIndex, m_TruncOrSelf(m_VPValue(BaseIndex)));
+    auto *WideIV = dyn_cast<VPWidenIntOrFpInductionRecipe>(BaseIndex);
+    VPValue *IndexOffset = nullptr;
+    if (!WideIV) {
+      VPValue *IV;
+      auto MatchIV = m_VPValue(IV, m_Isa<VPWidenIntOrFpInductionRecipe>());
+      if (!match(IVOp, m_c_Add(MatchIV, m_VPValue(IndexOffset))) ||
+          !IndexOffset->isDefinedOutsideLoopRegions() ||
+          (FindIVKind != RecurKind::SMin && FindIVKind != RecurKind::UMin) ||
+          !CmpInst::isStrictPredicate(Pred))
+        return false;
+      WideIV = cast<VPWidenIntOrFpInductionRecipe>(IV);
+    }
 
     // Check if the predicate is compatible with the reduction kind.
     bool IsValidKindPred = [RdxKind, Pred]() {
@@ -2524,10 +2536,9 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
 
     bool IsStrictPredicate = CmpInst::isStrictPredicate(Pred);
     if (IsStrictPredicate) {
-      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR,
-                                  cast<VPWidenIntOrFpInductionRecipe>(IVOp),
-                                  MinOrMaxResult, FindIVSelect, FindIVCmp,
-                                  FindIVRdxResult))
+      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR, WideIV, IVOp,
+                                  IndexOffset, MinOrMaxResult, FindIVSelect,
+                                  FindIVCmp, FindIVRdxResult))
         return false;
       continue;
     }
