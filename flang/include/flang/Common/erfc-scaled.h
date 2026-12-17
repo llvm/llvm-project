@@ -119,7 +119,7 @@ template <typename T> inline RT_API_ATTRS T ErfcScaled(T arg) {
 
 // ErfcScaledQuad() quad-precision implementation.
 
-template <typename T, typename ops> inline T ErfcScaledQuad(T x) {
+template <typename T, typename Ops> inline T ErfcScaledQuad(T x) {
   // Where the two branches meet.
   //
   // Below it, ERFC_SCALED is exp(x*x)*erfc(x) evaluated directly, which is only
@@ -141,7 +141,7 @@ template <typename T, typename ops> inline T ErfcScaledQuad(T x) {
   // series does not begin to diverge until k ~ x*x = 256, so the same count is
   // safe everywhere above it and only grows more accurate.
 
-  // Note: experimentation shows that the series continues to converge beyold 22
+  // Note: experimentation shows that the series continues to converge beyond 22
   //       iterations.
   constexpr int kTerms{22};
 
@@ -171,13 +171,13 @@ template <typename T, typename ops> inline T ErfcScaledQuad(T x) {
     // exactly representable - and stays near 0.4 eps on arguments whose square
     // is, which is exactly why an accuracy test must not step by 0.5.
     const T u{a * a};
-    const T e{ops::fma(a, a, -u)};
-    return ops::exp(u) * (1 + e);
+    const T e{Ops::fma(a, a, -u)};
+    return Ops::exp(u) * (1 + e);
   };
 
   auto positive = [&](T a) {
     if (a < kDirectThreshold) {
-      return scaledExpOfSquare(a) * ops::erfc(a);
+      return scaledExpOfSquare(a) * Ops::erfc(a);
     }
 
     // erfcx(a) ~ (1 - 1/(2*a^2) + 3/(4*a^4) - ...) / (a*sqrt(pi)).

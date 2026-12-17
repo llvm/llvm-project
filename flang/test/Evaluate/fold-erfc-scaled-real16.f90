@@ -55,4 +55,9 @@ module fold_erfc_scaled_real16
       all(abs((got - ref_erfc_scaled) / ref_erfc_scaled) <= 4 * epsilon(1.0_16))
 
   logical, parameter :: test_tail = tail > 0.0_16 .and. tail < tiny(1.0_16)
+  ! Edge cases: 0.0_16 -> 1.0_16, and negative overflow to infinity
+  real(16), parameter :: zero_val = erfc_scaled(0.0_16)
+  real(16), parameter :: neg_overflow = erfc_scaled(-107.0_16)
+  logical, parameter :: test_zero = zero_val == 1.0_16
+  logical, parameter :: test_inf = neg_overflow == 1.0_16 / 0.0_16
 end module fold_erfc_scaled_real16
