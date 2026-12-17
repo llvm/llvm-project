@@ -14,17 +14,17 @@
 
 namespace llvm::orc {
 
-ReExportsMaterializationUnit::ReExportsMaterializationUnit(
+ReexportsMaterializationUnit::ReexportsMaterializationUnit(
     JITDylib *SourceJD, JITDylibLookupFlags SourceJDLookupFlags,
     SymbolAliasMap Aliases)
     : MaterializationUnit(extractFlags(Aliases)), SourceJD(SourceJD),
       SourceJDLookupFlags(SourceJDLookupFlags), Aliases(std::move(Aliases)) {}
 
-StringRef ReExportsMaterializationUnit::getName() const {
+StringRef ReexportsMaterializationUnit::getName() const {
   return "<Reexports>";
 }
 
-void ReExportsMaterializationUnit::materialize(
+void ReexportsMaterializationUnit::materialize(
     std::unique_ptr<MaterializationResponsibility> R) {
 
   auto &ES = R->getTargetJITDylib().getExecutionSession();
@@ -53,11 +53,8 @@ void ReExportsMaterializationUnit::materialize(
   });
 
   if (!Aliases.empty()) {
-    auto Err = SourceJD ? R->replace(reexports(*SourceJD, std::move(Aliases),
-                                               SourceJDLookupFlags))
-                        : R->replace(symbolAliases(std::move(Aliases)));
-
-    if (Err) {
+    if (auto Err = R->replace(std::make_unique<ReexportsMaterializationUnit>(
+            SourceJD, SourceJDLookupFlags, std::move(Aliases)))) {
       // FIXME: Should this be reported / treated as failure to materialize?
       // Or should this be treated as a sanctioned bailing-out?
       ES.reportError(std::move(Err));
@@ -189,7 +186,7 @@ void ReExportsMaterializationUnit::materialize(
   }
 }
 
-void ReExportsMaterializationUnit::discard(const JITDylib &JD,
+void ReexportsMaterializationUnit::discard(const JITDylib &JD,
                                            const SymbolStringPtr &Name) {
   assert(Aliases.count(Name) &&
          "Symbol not covered by this MaterializationUnit");
@@ -197,7 +194,7 @@ void ReExportsMaterializationUnit::discard(const JITDylib &JD,
 }
 
 MaterializationUnit::Interface
-ReExportsMaterializationUnit::extractFlags(const SymbolAliasMap &Aliases) {
+ReexportsMaterializationUnit::extractFlags(const SymbolAliasMap &Aliases) {
   SymbolFlagsMap SymbolFlags;
   for (auto &KV : Aliases)
     SymbolFlags[KV.first] = KV.second.AliasFlags;
