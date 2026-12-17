@@ -1176,8 +1176,6 @@ LogicalResult spirv::Deserializer::processName(ArrayRef<uint32_t> operands) {
 //===----------------------------------------------------------------------===//
 
 bool spirv::Deserializer::isUnresolvedTypeReference(uint32_t id) {
-  if (getType(id))
-    return false;
   return typeForwardPointerIDs.contains(id) ||
          llvm::any_of(deferredTypesInfos, [id](const DeferredTypeInfo &info) {
            return info.getResultId() == id;
@@ -1363,6 +1361,7 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
   if (!pointerType)
     return failure();
   typeMap[typePointerID] = pointerType;
+  typeForwardPointerIDs.remove(typePointerID);
 
   for (auto *deferredStructIt = std::begin(deferredStructTypesInfos);
        deferredStructIt != std::end(deferredStructTypesInfos);) {
@@ -1404,13 +1403,8 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
   // Replay other type instructions that depended on the, now resolved, pointer.
   if (!resolvingDeferredTypes) {
     resolvingDeferredTypes = true;
-    for (auto deferredTypeIt = deferredTypesInfos.begin();
+    for (auto *deferredTypeIt = deferredTypesInfos.begin();
          deferredTypeIt != deferredTypesInfos.end();) {
-
-      if (typeMap.contains(deferredTypeIt->getResultId())) {
-        deferredTypeIt = deferredTypesInfos.erase(deferredTypeIt);
-        continue;
-      }
 
       if (failed(
               processType(deferredTypeIt->opCode, deferredTypeIt->operands))) {
