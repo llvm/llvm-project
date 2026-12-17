@@ -173,9 +173,10 @@ define amdgpu_kernel void @f2(i32 %arg, i32 %arg1, i32 %arg2, i1 %arg3, i32 %arg
 ; GFX11-NEXT:    s_cselect_b32 s17, 1, 0
 ; GFX11-NEXT:    s_and_b32 s18, s10, exec_lo
 ; GFX11-NEXT:    s_cselect_b32 s16, s16, s17
-; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(SALU_CYCLE_1)
-; GFX11-NEXT:    s_bitcmp1_b32 s16, 0
-; GFX11-NEXT:    s_cselect_b32 s16, 0x100, 0
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX11-NEXT:    s_bfe_i32 s16, s16, 0x10000
+; GFX11-NEXT:    s_and_b32 s16, s16, 0x100
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_or_b32 s11, s16, s11
 ; GFX11-NEXT:    s_cbranch_vccnz .LBB2_6
 ; GFX11-NEXT:  .LBB2_7: ; %Flow9

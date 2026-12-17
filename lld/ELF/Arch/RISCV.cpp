@@ -39,9 +39,8 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &, Relocs<RelTy>, unsigned shard);
-  void scanSection(InputSectionBase &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
+  void scanSection(InputSection &, unsigned shard) override;
   RelType getDynRel(RelType type) const override;
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
@@ -49,14 +48,8 @@ public:
                 uint64_t val) const override;
   void relocateAlloc(InputSection &sec, uint8_t *buf) const override;
   bool relaxOnce(int pass) const override;
-  template <class ELFT, class RelTy>
-  bool synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
-                               Relocs<RelTy> rels);
-  template <class ELFT, class RelTy>
-  void finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
-                                Relocs<RelTy> rels);
-  template <class ELFT>
-  bool synthesizeAlignAux(uint64_t &dot, InputSection *sec);
+  bool synthesizeAlignForInput(uint64_t &dot, InputSection *sec);
+  template <class ELFT> void finalizeSynthesizeAligns();
   bool synthesizeAlign(uint64_t &dot, InputSection *sec) override;
   void finalizeRelax(int passes) const override;
 
@@ -158,21 +151,15 @@ RISCV::RISCV(Ctx &ctx) : TargetInfo(ctx) {
   ipltEntrySize = 16;
 }
 
-static uint32_t getEFlags(Ctx &ctx, InputFile *f) {
-  if (ctx.arg.is64)
-    return cast<ObjFile<ELF64LE>>(f)->getObj().getHeader().e_flags;
-  return cast<ObjFile<ELF32LE>>(f)->getObj().getHeader().e_flags;
-}
-
 uint32_t RISCV::calcEFlags() const {
   // If there are only binary input files (from -b binary), use a
   // value of 0 for the ELF header flags.
   if (ctx.objectFiles.empty())
     return 0;
 
-  uint32_t target = getEFlags(ctx, ctx.objectFiles.front());
+  uint32_t target = ctx.objectFiles.front()->eflags;
   for (InputFile *f : ctx.objectFiles) {
-    uint32_t eflags = getEFlags(ctx, f);
+    uint32_t eflags = f->eflags;
     if (eflags & EF_RISCV_RVC)
       target |= EF_RISCV_RVC;
 
@@ -350,8 +337,7 @@ RelExpr RISCV::getRelExpr(const RelType type, const Symbol &s,
   }
 }
 
-template <class RelTy>
-void RISCV::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+void RISCV::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   // Many relocations end up in sec.relocations.
@@ -366,7 +352,7 @@ void RISCV::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIndex != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend(*it, type);
+    int64_t addend = it->r_addend;
     RelExpr expr;
     // Relocation types that only need a RelExpr set `expr` and break out of
     // the switch to reach rs.process(). Types that need special handling
@@ -513,11 +499,8 @@ void RISCV::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
                     });
 }
 
-void RISCV::scanSection(InputSectionBase &sec, unsigned shard) {
-  if (ctx.arg.is64)
-    elf::scanSection1<ELF64LE>(*this, sec, shard);
-  else
-    elf::scanSection1<ELF32LE>(*this, sec, shard);
+void RISCV::scanSection(InputSection &sec, unsigned shard) {
+  elf::scanSection1(*this, sec, shard);
 }
 
 void RISCV::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
@@ -894,7 +877,7 @@ void elf::initSymbolAnchors(Ctx &ctx) {
   //
   // `relaxAux->anchors` may contain duplicate symbols, but that is fine.
   auto addAnchor = [](Defined *d) {
-    if (auto *sec = dyn_cast_or_null<InputSection>(d->section))
+    if (auto *sec = d->section; sec && sec->isDirectToOS())
       if (sec->flags & SHF_EXECINSTR && sec->relaxAux) {
         // If sec is discarded, relaxAux will be nullptr.
         sec->relaxAux->anchors.push_back({d->value, d, false});
@@ -932,7 +915,7 @@ void elf::initSymbolAnchors(Ctx &ctx) {
 // Relax R_RISCV_CALL/R_RISCV_CALL_PLT auipc+jalr to c.j, c.jal, or jal.
 static void relaxCall(Ctx &ctx, const InputSection &sec, size_t i, uint64_t loc,
                       Relocation &r, uint32_t &remove) {
-  const bool rvc = getEFlags(ctx, sec.file) & EF_RISCV_RVC;
+  const bool rvc = sec.file->eflags & EF_RISCV_RVC;
   const Symbol &sym = *r.sym;
   const uint64_t insnPair = read64le(sec.content().data() + r.offset);
   const uint32_t rd = extractBits(insnPair, 32 + 11, 32 + 7);
@@ -1159,9 +1142,9 @@ bool RISCV::relaxOnce(int pass) const {
 
 // If the section alignment is >= 4, advance `dot` to insert NOPs and synthesize
 // an ALIGN relocation. Otherwise, return false to use default handling.
-template <class ELFT, class RelTy>
-bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
-                                    Relocs<RelTy> rels) {
+bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
+  SmallVector<ELF64LE::Rela, 0> storage;
+  ArrayRef<ELF64LE::Rela> rels = sec->relas(storage);
   if (!baseSec) {
     // Record the first input section with RELAX relocations. We will synthesize
     // ALIGN relocations here.
@@ -1171,23 +1154,22 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
         break;
       }
     }
-  } else if (sec->addralign >= 4) {
+  } else if (sec->addralign() >= 4) {
     // If the alignment is > 4, synthesize an ALIGN unless an ALIGN relocation
     // at offset 0 already guarantees `addralign`. Note: A weaker ALIGN at
     // offset 0 from older assemblers do not suppress synthesis (e.g.
     // `.p2align 2; .option norelax; nop; .p2align 3` does not suppress
     // synthesized `.p2align 3`).
-    bool covered = llvm::any_of(rels, [&](const RelTy &rel) {
+    bool covered = llvm::any_of(rels, [&](const ELF64LE::Rela &rel) {
       if (rel.r_offset != 0 || rel.getType(false) != R_RISCV_ALIGN)
         return false;
-      if constexpr (RelTy::HasAddend)
-        return uint64_t(rel.r_addend) >= sec->addralign - 2;
-      return false;
+      return !sec->implicitAddends &&
+             uint64_t(rel.r_addend) >= sec->addralign() - 2;
     });
     if (!covered) {
       synthesizedAligns.emplace_back(dot - baseSec->getVA(),
-                                     sec->addralign - 2);
-      dot += sec->addralign - 2;
+                                     sec->addralign() - 2);
+      dot += sec->addralign() - 2;
       return true;
     }
   }
@@ -1196,15 +1178,12 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec,
 
 // Finalize the relocation section by appending synthesized ALIGN relocations
 // after processing all input sections.
-template <class ELFT, class RelTy>
-void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
-                                     Relocs<RelTy> rels) {
-  auto *f = cast<ObjFile<ELFT>>(baseSec->file);
-  auto shdr = f->template getELFShdrs<ELFT>()[baseSec->relSecIdx];
-  // Create a copy of InputSection.
-  sec = make<InputSection>(*f, shdr, baseSec->name);
-  auto *baseRelSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
-  *sec = *baseRelSec;
+template <class ELFT> void RISCV::finalizeSynthesizeAligns() {
+  // rels is read from the file, so rewrite the relocation section in place.
+  auto *f = cast<ObjFile>(baseSec->file);
+  auto *relSec = f->getSections()[baseSec->relSecIdx];
+  SmallVector<ELF64LE::Rela, 0> storage;
+  ArrayRef<ELF64LE::Rela> rels = baseSec->relas(storage);
   baseSec = nullptr;
 
   // Allocate buffer for original and synthesized relocations in RELA format.
@@ -1212,16 +1191,15 @@ void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
   // CREL.
   auto newSize = rels.size() + synthesizedAligns.size();
   auto *relas = makeThreadLocalN<typename ELFT::Rela>(newSize);
-  sec->size = newSize * sizeof(typename ELFT::Rela);
-  sec->content_ = reinterpret_cast<uint8_t *>(relas);
-  sec->type = SHT_RELA;
+  relSec->size = newSize * sizeof(typename ELFT::Rela);
+  relSec->content_ = reinterpret_cast<uint8_t *>(relas);
+  relSec->type = SHT_RELA;
   // Copy original relocations to the new buffer, potentially converting CREL to
   // RELA.
   for (auto [i, r] : llvm::enumerate(rels)) {
     relas[i].r_offset = r.r_offset;
     relas[i].setSymbolAndType(r.getSymbol(0), r.getType(0), false);
-    if constexpr (RelTy::HasAddend)
-      relas[i].r_addend = r.r_addend;
+    relas[i].r_addend = r.r_addend;
   }
   // Append synthesized ALIGN relocations to the buffer.
   for (auto [i, r] : llvm::enumerate(synthesizedAligns)) {
@@ -1231,28 +1209,6 @@ void RISCV::finalizeSynthesizeAligns(uint64_t &dot, InputSection *sec,
     rela.r_addend = r.second;
   }
   synthesizedAligns.clear();
-  // Replace the old relocation section with the new one in the output section.
-  // addOrphanSections ensures that the output relocation section is processed
-  // after osec.
-  for (SectionCommand *cmd : sec->getParent()->commands) {
-    auto *isd = dyn_cast<InputSectionDescription>(cmd);
-    if (!isd)
-      continue;
-    for (auto *&isec : isd->sections)
-      if (isec == baseRelSec)
-        isec = sec;
-  }
-}
-
-template <class ELFT>
-bool RISCV::synthesizeAlignAux(uint64_t &dot, InputSection *sec) {
-  bool ret = false;
-  if (sec) {
-    invokeOnRelocs(*sec, ret = synthesizeAlignForInput<ELFT>, dot, sec);
-  } else if (baseSec) {
-    invokeOnRelocs(*baseSec, finalizeSynthesizeAligns<ELFT>, dot, sec);
-  }
-  return ret;
 }
 
 // Without linker relaxation enabled for a particular relocatable file or
@@ -1270,9 +1226,15 @@ bool RISCV::synthesizeAlignAux(uint64_t &dot, InputSection *sec) {
 // relocations.
 bool RISCV::synthesizeAlign(uint64_t &dot, InputSection *sec) {
   assert(ctx.arg.relocatable);
-  if (ctx.arg.is64)
-    return synthesizeAlignAux<ELF64LE>(dot, sec);
-  return synthesizeAlignAux<ELF32LE>(dot, sec);
+  if (sec)
+    return synthesizeAlignForInput(dot, sec);
+  if (baseSec) {
+    if (ctx.arg.is64)
+      finalizeSynthesizeAligns<ELF64LE>();
+    else
+      finalizeSynthesizeAligns<ELF32LE>();
+  }
+  return false;
 }
 
 void RISCV::finalizeRelax(int passes) const {
@@ -1407,7 +1369,7 @@ public:
 } // namespace
 
 static void mergeArch(Ctx &ctx, RISCVISAUtils::OrderedExtensionMap &mergedExts,
-                      unsigned &mergedXlen, const InputSectionBase *sec,
+                      unsigned &mergedXlen, const InputSection *sec,
                       StringRef s) {
   auto maybeInfo = RISCVISAInfo::parseNormalizedArchString(s);
   if (!maybeInfo) {
@@ -1433,8 +1395,8 @@ static void mergeArch(Ctx &ctx, RISCVISAUtils::OrderedExtensionMap &mergedExts,
 }
 
 static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
-                        const InputSectionBase *oldSection,
-                        const InputSectionBase *newSection,
+                        const InputSection *oldSection,
+                        const InputSection *newSection,
                         RISCVAttrs::RISCVAtomicAbiTag oldTag,
                         RISCVAttrs::RISCVAtomicAbiTag newTag) {
   using RISCVAttrs::RISCVAtomicAbiTag;
@@ -1449,7 +1411,7 @@ static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
              << ": atomic_abi=" << static_cast<unsigned>(newTag);
   };
 
-  auto reportUnknownAbiError = [&](const InputSectionBase *section,
+  auto reportUnknownAbiError = [&](const InputSection *section,
                                    RISCVAtomicAbiTag tag) {
     switch (tag) {
     case RISCVAtomicAbiTag::UNKNOWN:
@@ -1517,11 +1479,11 @@ static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
 
 static RISCVAttributesSection *
 mergeAttributesSection(Ctx &ctx,
-                       const SmallVector<InputSectionBase *, 0> &sections) {
+                       const SmallVector<InputSection *, 0> &sections) {
   using RISCVAttrs::RISCVAtomicAbiTag;
   RISCVISAUtils::OrderedExtensionMap exts;
-  const InputSectionBase *firstStackAlign = nullptr;
-  const InputSectionBase *firstAtomicAbi = nullptr;
+  const InputSection *firstStackAlign = nullptr;
+  const InputSection *firstAtomicAbi = nullptr;
   unsigned firstStackAlignValue = 0, xlen = 0;
   bool hasArch = false;
 
@@ -1530,7 +1492,7 @@ mergeAttributesSection(Ctx &ctx,
 
   // Collect all tags values from attributes section.
   const auto &attributesTags = RISCVAttrs::getRISCVAttributeTags();
-  for (const InputSectionBase *sec : sections) {
+  for (const InputSection *sec : sections) {
     RISCVAttributeParser parser;
     if (Error e = parser.parse(sec->content(), llvm::endianness::little))
       Warn(ctx) << sec << ": " << std::move(e);
@@ -1662,8 +1624,8 @@ void elf::mergeRISCVAttributesSections(Ctx &ctx) {
     return;
 
   // Extract all SHT_RISCV_ATTRIBUTES sections into `sections`.
-  SmallVector<InputSectionBase *, 0> sections;
-  llvm::erase_if(ctx.inputSections, [&](InputSectionBase *s) {
+  SmallVector<InputSection *, 0> sections;
+  llvm::erase_if(ctx.inputSections, [&](InputSection *s) {
     if (s->type != SHT_RISCV_ATTRIBUTES)
       return false;
     sections.push_back(s);

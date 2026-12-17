@@ -50,6 +50,7 @@ class PHINode;
 class StoreInst;
 class TargetLibraryInfo;
 class TargetTransformInfo;
+class Type;
 
 //===----------------------------------------------------------------------===//
 //  Local constant propagation.
@@ -176,9 +177,7 @@ LLVM_ABI bool EliminateDuplicatePHINodes(BasicBlock *BB,
 /// It returns true if a modification was made, possibly deleting the basic
 /// block that was pointed to. LoopHeaders is an optional input parameter
 /// providing the set of loop headers that SimplifyCFG should not eliminate.
-LLVM_ABI extern cl::opt<bool> RequireAndPreserveDomTree;
 LLVM_ABI bool simplifyCFG(BasicBlock *BB, const TargetTransformInfo &TTI,
-                          DomTreeUpdater *DTU = nullptr,
                           const SimplifyCFGOptions &Options = {},
                           ArrayRef<WeakVH> LoopHeaders = {});
 
@@ -191,7 +190,6 @@ LLVM_ABI bool FlattenCFG(BasicBlock *BB, AAResults *AA = nullptr);
 /// branches to us and one of our successors, fold the setcc into the
 /// predecessor and use logical operations to pick the right destination.
 LLVM_ABI bool foldBranchToCommonDest(CondBrInst *BI,
-                                     llvm::DomTreeUpdater *DTU = nullptr,
                                      MemorySSAUpdater *MSSAU = nullptr,
                                      const TargetTransformInfo *TTI = nullptr,
                                      AssumptionCache *AC = nullptr,
@@ -542,6 +540,11 @@ LLVM_ABI Value *invertCondition(Value *Condition);
 /// not the case if there is no position to move \p FI to.
 LLVM_ABI bool freezeUsesAfterDef(FreezeInst &FI, DominatorTree &DT,
                                  SmallVectorImpl<User *> *Users = nullptr);
+
+/// Return a type to which both values can be safely cast without dropping
+/// provenance or spreading poison across lanes. If both directions are
+/// lossless, \p A is preferred.
+LLVM_ABI Type *getLosslessMergedType(Type *A, Type *B, const DataLayout &DL);
 
 //===----------------------------------------------------------------------===//
 //  Assorted

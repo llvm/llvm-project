@@ -16,10 +16,10 @@ void test__cpuid(int cpuInfo[4], int function_id) {
 }
 // X86-LABEL: define {{.*}} @test__cpuid(ptr noundef %{{.*}}, i32 noundef %{{.*}})
 // X86-DAG: [[ASMRESULTS:%[0-9]+]] = call { i32, i32, i32, i32 } asm "cpuid", "={ax},={bx},={cx},={dx},{ax},{cx}"
-// X86-DAG: [[ADDRPTR0:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 0
-// X86-DAG: [[ADDRPTR1:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 1
-// X86-DAG: [[ADDRPTR2:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 2
-// X86-DAG: [[ADDRPTR3:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 3
+// X86-DAG: [[ADDRPTR0:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i32 0
+// X86-DAG: [[ADDRPTR1:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i32 4
+// X86-DAG: [[ADDRPTR2:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i32 8
+// X86-DAG: [[ADDRPTR3:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i32 12
 // X86-DAG: [[RESULT0:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 0
 // X86-DAG: [[RESULT1:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 1
 // X86-DAG: [[RESULT2:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 2
@@ -31,10 +31,10 @@ void test__cpuid(int cpuInfo[4], int function_id) {
 
 // X64-LABEL: define {{.*}} @test__cpuid(ptr noundef %{{.*}}, i32 noundef %{{.*}})
 // X64-DAG: [[ASMRESULTS:%[0-9]+]] = call { i32, i32, i32, i32 } asm "xchgq %rbx, ${1:q}\0Acpuid\0Axchgq %rbx, ${1:q}", "={ax},=r,={cx},={dx},0,2"
-// X64-DAG: [[ADDRPTR0:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 0
-// X64-DAG: [[ADDRPTR1:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 1
-// X64-DAG: [[ADDRPTR2:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 2
-// X64-DAG: [[ADDRPTR3:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 3
+// X64-DAG: [[ADDRPTR0:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i64 0
+// X64-DAG: [[ADDRPTR1:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i64 4
+// X64-DAG: [[ADDRPTR2:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i64 8
+// X64-DAG: [[ADDRPTR3:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i64 12
 // X64-DAG: [[RESULT0:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 0
 // X64-DAG: [[RESULT1:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 1
 // X64-DAG: [[RESULT2:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 2
@@ -51,10 +51,10 @@ void test__cpuidex(int cpuInfo[4], int function_id, int subfunction_id) {
 }
 // X86-LABEL: define {{.*}} @test__cpuidex(ptr noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}})
 // X86-DAG: [[ASMRESULTS:%[0-9]+]] = call { i32, i32, i32, i32 } asm "cpuid", "={ax},={bx},={cx},={dx},{ax},{cx}"
-// X86-DAG: [[ADDRPTR0:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 0
-// X86-DAG: [[ADDRPTR1:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 1
-// X86-DAG: [[ADDRPTR2:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 2
-// X86-DAG: [[ADDRPTR3:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 3
+// X86-DAG: [[ADDRPTR0:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i32 0
+// X86-DAG: [[ADDRPTR1:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i32 4
+// X86-DAG: [[ADDRPTR2:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i32 8
+// X86-DAG: [[ADDRPTR3:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i32 12
 // X86-DAG: [[RESULT0:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 0
 // X86-DAG: [[RESULT1:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 1
 // X86-DAG: [[RESULT2:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 2
@@ -66,10 +66,10 @@ void test__cpuidex(int cpuInfo[4], int function_id, int subfunction_id) {
 
 // X64-LABEL: define {{.*}} @test__cpuidex(ptr noundef %{{.*}}, i32 noundef %{{.*}}, i32 noundef %{{.*}})
 // X64-DAG: [[ASMRESULTS:%[0-9]+]] = call { i32, i32, i32, i32 } asm "xchgq %rbx, ${1:q}\0Acpuid\0Axchgq %rbx, ${1:q}", "={ax},=r,={cx},={dx},0,2"
-// X64-DAG: [[ADDRPTR0:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 0
-// X64-DAG: [[ADDRPTR1:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 1
-// X64-DAG: [[ADDRPTR2:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 2
-// X64-DAG: [[ADDRPTR3:%[0-9]+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 3
+// X64-DAG: [[ADDRPTR0:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i64 0
+// X64-DAG: [[ADDRPTR1:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i64 4
+// X64-DAG: [[ADDRPTR2:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i64 8
+// X64-DAG: [[ADDRPTR3:%[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i64 12
 // X64-DAG: [[RESULT0:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 0
 // X64-DAG: [[RESULT1:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 1
 // X64-DAG: [[RESULT2:%[0-9]+]] = extractvalue { i32, i32, i32, i32 } [[ASMRESULTS]], 2

@@ -9,6 +9,7 @@ define void @PR244615(ptr %pa, ptr %pb, ptr %po, i32 %junk) optsize {
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movzwl 2(%rdi), %eax
 ; SSE2-NEXT:    bsfl %eax, %ecx
+; SSE2-NEXT:    movzwl %cx, %ecx
 ; SSE2-NEXT:    movd %ecx, %xmm0
 ; SSE2-NEXT:    movdqa {{.*#+}} xmm1 = [u,32767,u,u,u,u,u,u]
 ; SSE2-NEXT:    pinsrw $0, %eax, %xmm1
@@ -26,6 +27,7 @@ define void @PR244615(ptr %pa, ptr %pb, ptr %po, i32 %junk) optsize {
 ; SSE42:       # %bb.0:
 ; SSE42-NEXT:    movzwl 2(%rdi), %eax
 ; SSE42-NEXT:    bsfl %eax, %ecx
+; SSE42-NEXT:    movzwl %cx, %ecx
 ; SSE42-NEXT:    movd %ecx, %xmm1
 ; SSE42-NEXT:    movdqa {{.*#+}} xmm2 = [u,32767,u,u,u,u,u,u]
 ; SSE42-NEXT:    pinsrw $0, %eax, %xmm2

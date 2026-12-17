@@ -184,13 +184,12 @@ getScalarizationOverhead(const TargetTransformInfo &TTI, bool ReVec,
 
 /// This is similar to TargetTransformInfo::getVectorInstrCost, but if ScalarTy
 /// is a FixedVectorType, a vector will be extracted instead of a scalar.
-InstructionCost
-getVectorInstrCost(const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy,
-                   unsigned Opcode, Type *Val,
-                   const TargetTransformInfo::TargetCostKind CostKind,
-                   unsigned Index, Value *Scalar,
-                   ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
-                   TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None);
+InstructionCost getVectorInstrCost(
+    const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy, unsigned Opcode,
+    Type *Val, const TargetTransformInfo::TargetCostKind CostKind,
+    unsigned Index, Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
+    TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None);
 
 /// This is similar to TargetTransformInfo::getExtractWithExtendCost, but if Dst
 /// is a FixedVectorType, a vector will be extracted instead of a scalar.

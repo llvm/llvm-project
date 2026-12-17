@@ -6,7 +6,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "llvm/TargetParser/TargetParser.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
@@ -1218,6 +1217,7 @@ INSTANTIATE_TEST_SUITE_P(
                       AArch64CPUTestParams("neoverse-n1", "armv8.2-a"),
                       AArch64CPUTestParams("neoverse-n2", "armv9-a"),
                       AArch64CPUTestParams("neoverse-n3", "armv9.2-a"),
+                      AArch64CPUTestParams("neoverse-n4", "armv9.3-a"),
                       AArch64CPUTestParams("ampere1", "armv8.6-a"),
                       AArch64CPUTestParams("ampere1a", "armv8.6-a"),
                       AArch64CPUTestParams("ampere1b", "armv8.7-a"),
@@ -1335,7 +1335,7 @@ INSTANTIATE_TEST_SUITE_P(
     AArch64CPUAliasTestParams::PrintToStringParamName);
 
 // Note: number of CPUs includes aliases.
-static constexpr unsigned NumAArch64CPUArchs = 106;
+static constexpr unsigned NumAArch64CPUArchs = 107;
 
 TEST(TargetParserTest, testAArch64CPUArchList) {
   SmallVector<StringRef, NumAArch64CPUArchs> List;
@@ -1760,6 +1760,7 @@ TEST(TargetParserTest, AArch64ArchExtFeature) {
       {"profile", "noprofile", "+spe", "-spe"},
       {"ras", "noras", "+ras", "-ras"},
       {"lse", "nolse", "+lse", "-lse"},
+      {"lse2", "nolse2", "+lse2", "-lse2"},
       {"rdm", "nordm", "+rdm", "-rdm"},
       {"sve", "nosve", "+sve", "-sve"},
       {"sve-b16b16", "nosve-b16b16", "+sve-b16b16", "-sve-b16b16"},
@@ -2591,6 +2592,7 @@ TEST(TargetParserTest, testAMDGPUArch) {
               Triple::AMDGPUSubArch1250S);
     EXPECT_EQ(Triple("amdgpu12.50--").getSubArch(), Triple::AMDGPUSubArch1250);
     EXPECT_EQ(Triple("amdgpu12.51--").getSubArch(), Triple::AMDGPUSubArch1251);
+    EXPECT_EQ(Triple("amdgpu12.60--").getSubArch(), Triple::AMDGPUSubArch1260);
     EXPECT_EQ(Triple("amdgpu122--").getSubArch(), Triple::NoSubArch); // Unknown
     EXPECT_EQ(Triple("amdgpu12.59--").getSubArch(),
               Triple::NoSubArch); // Unknown
@@ -3098,6 +3100,7 @@ TEST(TargetParserTest, testAMDGPUgetGPUKindFromSubArch) {
       {Triple::AMDGPUSubArch1250S, AMDGPU::GK_GFX1250_STRICT},
       {Triple::AMDGPUSubArch1250, AMDGPU::GK_GFX1250},
       {Triple::AMDGPUSubArch1251, AMDGPU::GK_GFX1251},
+      {Triple::AMDGPUSubArch1260, AMDGPU::GK_GFX1260},
 
       // GFX13 family
       {Triple::AMDGPUSubArch13, AMDGPU::GK_GFX13_GENERIC},
@@ -3442,6 +3445,7 @@ TEST(TargetParserTest, testAMDGPUgetLDSGranules) {
       {AMDGPU::GK_GFX1200, Triple::AMDGPUSubArch1200, 1024, 512},
       {AMDGPU::GK_GFX1250, Triple::AMDGPUSubArch1250, 2048, 2048},
       {AMDGPU::GK_GFX1251, Triple::AMDGPUSubArch1251, 2048, 2048},
+      {AMDGPU::GK_GFX1260, Triple::AMDGPUSubArch1260, 2048, 2048},
       {AMDGPU::GK_GFX1310, Triple::AMDGPUSubArch1310, 1024, 1024},
       {AMDGPU::GK_GFX9_4_GENERIC, Triple::AMDGPUSubArch9_4, 512, 1280},
       {AMDGPU::GK_GFX10_1_GENERIC, Triple::AMDGPUSubArch10_1, 512, 512},
@@ -3696,7 +3700,7 @@ TEST(TargetParserTest, testAMDGPUSramEccOnOffModes) {
 
   // gfx12.5 hardwires SRAMECC on, so the modifier is rejected.
   for (StringRef GPU :
-       {"gfx1250-strict", "gfx1250", "gfx1251", "gfx12-5-generic"}) {
+       {"gfx1250-strict", "gfx1250", "gfx1251", "gfx1260", "gfx12-5-generic"}) {
     SCOPED_TRACE(GPU);
     GPUKind Kind = parseArchAMDGCN(GPU);
     const AMDGPUFeatureBitset &Features = getFeatureBitset(Kind);

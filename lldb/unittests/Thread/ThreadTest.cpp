@@ -8,6 +8,7 @@
 
 #include "lldb/Target/Thread.h"
 #include "Plugins/Platform/Linux/PlatformLinux.h"
+#include <map>
 #include <thread>
 #ifdef _WIN32
 #include "lldb/Host/windows/HostThreadWindows.h"
@@ -24,6 +25,7 @@
 #include "lldb/Host/HostThread.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/StopInfo.h"
+#include "lldb/Target/ThreadList.h"
 #include "lldb/Target/ThreadPlanBase.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "gtest/gtest.h"
@@ -281,4 +283,176 @@ TEST_F(ThreadTest, ShouldResume) {
   thread_sp->SetThreadStoppedAtUnexecutedBP(unexpected_bp_addr);
   EXPECT_TRUE(thread_sp->ShouldResume(eStateSuspended));
   EXPECT_EQ(unexpected_bp_addr, thread_sp->GetStoppedAtUnexpectedBP());
+}
+
+namespace {
+/// A dummy process that the ThreadList tests create threads and lists for.
+struct ThreadListTestProcess {
+  DebuggerSP debugger_sp;
+  TargetSP target_sp;
+  ProcessSP process_sp;
+
+  /// Creates the debugger, target and process; leaves process_sp empty if any
+  /// of them can't be created.
+  ThreadListTestProcess() {
+    ArchSpec arch("x86_64-pc-linux");
+    Platform::SetHostPlatform(
+        platform_linux::PlatformLinux::CreateInstance(true, &arch));
+    debugger_sp = Debugger::CreateInstance();
+    if (debugger_sp)
+      target_sp = CreateTarget(debugger_sp, arch);
+    if (target_sp)
+      process_sp = std::make_shared<DummyProcess>(
+          target_sp, Listener::MakeListener("dummy"));
+  }
+
+  /// Creates a thread of the dummy process with the ID \a tid.
+  ThreadSP MakeThread(lldb::tid_t tid) {
+    return std::make_shared<DummyThread>(*process_sp, tid);
+  }
+};
+} // namespace
+
+TEST_F(ThreadTest, ThreadListFindThreadByIDAfterChanges) {
+  ThreadListTestProcess test;
+  ASSERT_TRUE(test.process_sp);
+  ThreadList list(*test.process_sp);
+
+  // Created first, so it has the lowest index ID.
+  ThreadSP early = test.MakeThread(99);
+  std::vector<ThreadSP> threads;
+  for (lldb::tid_t tid = 1; tid <= 10; ++tid) {
+    threads.push_back(test.MakeThread(tid));
+    list.AddThread(threads.back());
+  }
+  // Look a thread up, so that the list has an index before it changes.
+  ASSERT_EQ(list.FindThreadByID(10, false), threads[9]);
+
+  // Removing a thread moves the threads after it.
+  EXPECT_EQ(list.RemoveThreadByID(5, false), threads[4]);
+  EXPECT_EQ(list.FindThreadByID(5, false), nullptr);
+  for (lldb::tid_t tid : {1, 4, 6, 10})
+    EXPECT_EQ(list.FindThreadByID(tid, false), threads[tid - 1]);
+
+  // Inserting a thread moves the threads after it too.
+  ThreadSP inserted = test.MakeThread(42);
+  list.InsertThread(inserted, 0);
+  EXPECT_EQ(list.FindThreadByID(42, false), inserted);
+  for (lldb::tid_t tid : {1, 4, 6, 10})
+    EXPECT_EQ(list.FindThreadByID(tid, false), threads[tid - 1]);
+
+  // A new thread can reuse the ID of a thread that went away.
+  ThreadSP reused = test.MakeThread(5);
+  list.AddThread(reused);
+  EXPECT_EQ(list.FindThreadByID(5, false), reused);
+
+  // Adding a thread in index ID order can put it anywhere in the list.
+  list.AddThreadSortedByIndexID(early);
+  EXPECT_EQ(list.GetThreadAtIndex(0, false), early);
+  EXPECT_EQ(list.FindThreadByID(99, false), early);
+  EXPECT_EQ(list.FindThreadByID(42, false), inserted);
+  EXPECT_EQ(list.FindThreadByID(10, false), threads[9]);
+
+  // Adding through a ThreadCollection reference calls the same functions.
+  ThreadSP added = test.MakeThread(77);
+  ThreadCollection &collection = list;
+  collection.InsertThread(added, 0);
+  EXPECT_EQ(list.FindThreadByID(77, false), added);
+  EXPECT_EQ(list.FindThreadByID(99, false), early);
+
+  // Removing by protocol ID moves the threads after it too.
+  EXPECT_EQ(list.RemoveThreadByProtocolID(1, false), threads[0]);
+  EXPECT_EQ(list.FindThreadByID(1, false), nullptr);
+  EXPECT_EQ(list.FindThreadByID(42, false), inserted);
+  EXPECT_EQ(list.FindThreadByID(10, false), threads[9]);
+
+  // Copies have their own index.
+  ThreadList copy(list);
+  EXPECT_EQ(copy.FindThreadByID(42, false), inserted);
+  EXPECT_EQ(copy.RemoveThreadByID(42, false), inserted);
+  EXPECT_EQ(copy.FindThreadByID(42, false), nullptr);
+  EXPECT_EQ(list.FindThreadByID(42, false), inserted);
+  copy = list;
+  EXPECT_EQ(copy.FindThreadByID(42, false), inserted);
+
+  // Update swaps the threads of the two lists.
+  ThreadList new_list(*test.process_sp);
+  ThreadSP new_thread = test.MakeThread(500);
+  new_list.AddThread(new_thread);
+  list.Update(new_list);
+  EXPECT_EQ(list.FindThreadByID(500, false), new_thread);
+  EXPECT_EQ(list.FindThreadByID(42, false), nullptr);
+  EXPECT_EQ(new_list.FindThreadByID(42, false), inserted);
+  EXPECT_EQ(new_list.FindThreadByID(500, false), nullptr);
+
+  list.Clear();
+  EXPECT_EQ(list.FindThreadByID(500, false), nullptr);
+}
+
+TEST_F(ThreadTest, ThreadListFindThreadByIDDuplicateIDs) {
+  ThreadListTestProcess test;
+  ASSERT_TRUE(test.process_sp);
+  ThreadList list(*test.process_sp);
+
+  // Two threads with the same ID: the first one is found, before and after the
+  // index is built.
+  ThreadSP first = test.MakeThread(7);
+  ThreadSP second = test.MakeThread(7);
+  ThreadSP other = test.MakeThread(8);
+  list.AddThread(first);
+  list.AddThread(second);
+  list.AddThread(other);
+  EXPECT_EQ(list.FindThreadByID(7, false), first);
+  EXPECT_EQ(list.FindThreadByID(8, false), other);
+  EXPECT_EQ(list.FindThreadByID(7, false), first);
+}
+
+namespace {
+/// A thread backed by another thread, as the threads of an OS plugin are.
+class DummyBackedThread : public DummyThread {
+public:
+  using DummyThread::DummyThread;
+
+  bool SetBackingThread(const ThreadSP &thread_sp) override {
+    m_backing_thread = thread_sp;
+    return true;
+  }
+
+  ThreadSP GetBackingThread() const override { return m_backing_thread; }
+
+private:
+  ThreadSP m_backing_thread;
+};
+} // namespace
+
+TEST_F(ThreadTest, ThreadListUpdateDestroysThreadsThatAreGone) {
+  ThreadListTestProcess test;
+  ASSERT_TRUE(test.process_sp);
+  ThreadList list(*test.process_sp);
+
+  std::map<lldb::tid_t, ThreadSP> old_threads;
+  for (lldb::tid_t tid = 1; tid <= 5; ++tid) {
+    old_threads[tid] = test.MakeThread(tid);
+    list.AddThread(old_threads[tid]);
+  }
+
+  // The new list has old thread 1 itself, a new thread with the ID of old
+  // thread 4, and a new thread that old thread 3 backs. It has neither the ID
+  // of old thread 2 nor that of old thread 5.
+  ThreadList new_list(*test.process_sp);
+  new_list.AddThread(old_threads[1]);
+  new_list.AddThread(test.MakeThread(4));
+  auto backed = std::make_shared<DummyBackedThread>(*test.process_sp, 100);
+  backed->SetBackingThread(old_threads[3]);
+  new_list.AddThread(backed);
+
+  // Update replaces the list's threads with the new ones. It destroys old
+  // threads 2 and 5, whose IDs the new list doesn't have, and keeps the others.
+  list.Update(new_list);
+  EXPECT_EQ(list.GetSize(false), 3u);
+  EXPECT_TRUE(old_threads[1]->IsValid());
+  EXPECT_FALSE(old_threads[2]->IsValid());
+  EXPECT_TRUE(old_threads[3]->IsValid());
+  EXPECT_TRUE(old_threads[4]->IsValid());
+  EXPECT_FALSE(old_threads[5]->IsValid());
 }

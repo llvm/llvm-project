@@ -8733,31 +8733,31 @@ define inreg <128 x i8> @bitcast_v32i32_to_v128i8_scalar(<32 x i32> inreg %a, i3
 ; VI-NEXT:    v_writelane_b32 v33, s46, 31
 ; VI-NEXT:    s_lshr_b32 s46, s41, 8
 ; VI-NEXT:    s_lshr_b32 s60, s16, 16
-; VI-NEXT:    s_lshr_b32 s83, s16, 8
+; VI-NEXT:    s_lshr_b32 s73, s16, 8
 ; VI-NEXT:    v_mov_b32_e32 v2, s38
 ; VI-NEXT:    v_mov_b32_e32 v1, 0xc0c0004
 ; VI-NEXT:    v_writelane_b32 v33, s46, 32
 ; VI-NEXT:    s_lshr_b32 s46, s40, 16
 ; VI-NEXT:    s_lshr_b32 s59, s17, 24
-; VI-NEXT:    v_mov_b32_e32 v3, s83
+; VI-NEXT:    v_mov_b32_e32 v3, s73
 ; VI-NEXT:    v_perm_b32 v2, s60, v2, v1
 ; VI-NEXT:    v_writelane_b32 v33, s46, 33
 ; VI-NEXT:    s_lshr_b32 s46, s40, 8
 ; VI-NEXT:    s_lshr_b32 s82, s17, 16
-; VI-NEXT:    s_lshr_b32 s73, s17, 8
+; VI-NEXT:    s_lshr_b32 s72, s17, 8
 ; VI-NEXT:    v_perm_b32 v3, s16, v3, v1
 ; VI-NEXT:    v_mov_b32_e32 v24, s59
 ; VI-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
 ; VI-NEXT:    v_writelane_b32 v33, s46, 34
 ; VI-NEXT:    s_lshr_b32 s46, s43, 24
 ; VI-NEXT:    s_lshr_b64 s[36:37], s[18:19], 24
-; VI-NEXT:    v_mov_b32_e32 v4, s73
+; VI-NEXT:    v_mov_b32_e32 v4, s72
 ; VI-NEXT:    v_perm_b32 v24, s82, v24, v1
 ; VI-NEXT:    v_or_b32_e32 v2, v3, v2
 ; VI-NEXT:    v_writelane_b32 v33, s46, 35
 ; VI-NEXT:    s_lshr_b32 s46, s43, 16
 ; VI-NEXT:    s_lshr_b32 s81, s18, 16
-; VI-NEXT:    s_lshr_b32 s72, s18, 8
+; VI-NEXT:    s_lshr_b32 s83, s18, 8
 ; VI-NEXT:    v_perm_b32 v4, s17, v4, v1
 ; VI-NEXT:    v_mov_b32_e32 v5, s36
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen
@@ -8765,7 +8765,7 @@ define inreg <128 x i8> @bitcast_v32i32_to_v128i8_scalar(<32 x i32> inreg %a, i3
 ; VI-NEXT:    v_writelane_b32 v33, s46, 36
 ; VI-NEXT:    s_lshr_b32 s46, s43, 8
 ; VI-NEXT:    s_lshr_b32 s57, s19, 24
-; VI-NEXT:    v_mov_b32_e32 v6, s72
+; VI-NEXT:    v_mov_b32_e32 v6, s83
 ; VI-NEXT:    v_perm_b32 v5, s81, v5, v1
 ; VI-NEXT:    v_or_b32_e32 v2, v4, v2
 ; VI-NEXT:    v_writelane_b32 v33, s46, 37
@@ -8916,11 +8916,11 @@ define inreg <128 x i8> @bitcast_v32i32_to_v128i8_scalar(<32 x i32> inreg %a, i3
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:48
 ; VI-NEXT:    v_lshlrev_b32_e32 v2, 16, v30
 ; VI-NEXT:    v_mov_b32_e32 v31, s85
-; VI-NEXT:    v_perm_b32 v23, s16, v23, v1
+; VI-NEXT:    v_perm_b32 v3, s16, v23, v1
 ; VI-NEXT:    v_or_b32_e32 v2, v22, v2
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:52
 ; VI-NEXT:    v_perm_b32 v2, s44, v31, v1
-; VI-NEXT:    v_lshlrev_b32_e32 v3, 16, v23
+; VI-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
 ; VI-NEXT:    v_or_b32_e32 v2, v2, v3
 ; VI-NEXT:    v_readlane_b32 s16, v33, 42
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:56
@@ -9424,21 +9424,21 @@ define inreg <128 x i8> @bitcast_v32i32_to_v128i8_scalar(<32 x i32> inreg %a, i3
 ; GFX9-NEXT:    v_mov_b32_e32 v17, s90
 ; GFX9-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:32
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v2, 16, v25
-; GFX9-NEXT:    s_lshr_b32 s70, s27, 24
+; GFX9-NEXT:    s_lshr_b32 s71, s27, 24
 ; GFX9-NEXT:    v_mov_b32_e32 v18, s87
 ; GFX9-NEXT:    v_perm_b32 v17, s81, v17, v1
 ; GFX9-NEXT:    v_or_b32_e32 v2, v16, v2
-; GFX9-NEXT:    s_lshr_b32 s71, s27, 16
+; GFX9-NEXT:    s_lshr_b32 s70, s27, 16
 ; GFX9-NEXT:    s_lshr_b32 s84, s27, 8
 ; GFX9-NEXT:    v_perm_b32 v18, s26, v18, v1
-; GFX9-NEXT:    v_mov_b32_e32 v26, s70
+; GFX9-NEXT:    v_mov_b32_e32 v26, s71
 ; GFX9-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:36
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v2, 16, v17
 ; GFX9-NEXT:    s_lshr_b64 s[88:89], s[28:29], 24
 ; GFX9-NEXT:    v_mov_b32_e32 v19, s84
-; GFX9-NEXT:    v_perm_b32 v26, s71, v26, v1
+; GFX9-NEXT:    v_perm_b32 v26, s70, v26, v1
 ; GFX9-NEXT:    v_or_b32_e32 v2, v18, v2
-; GFX9-NEXT:    s_lshr_b32 s67, s28, 16
+; GFX9-NEXT:    s_lshr_b32 s68, s28, 16
 ; GFX9-NEXT:    s_lshr_b32 s69, s28, 8
 ; GFX9-NEXT:    v_perm_b32 v19, s27, v19, v1
 ; GFX9-NEXT:    v_mov_b32_e32 v20, s88
@@ -9446,21 +9446,21 @@ define inreg <128 x i8> @bitcast_v32i32_to_v128i8_scalar(<32 x i32> inreg %a, i3
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v2, 16, v26
 ; GFX9-NEXT:    s_lshr_b64 s[60:61], s[4:5], 24
 ; GFX9-NEXT:    v_mov_b32_e32 v27, s69
-; GFX9-NEXT:    v_perm_b32 v20, s67, v20, v1
+; GFX9-NEXT:    v_perm_b32 v3, s68, v20, v1
 ; GFX9-NEXT:    v_or_b32_e32 v2, v19, v2
 ; GFX9-NEXT:    s_lshr_b32 s65, s29, 24
 ; GFX9-NEXT:    v_writelane_b32 v30, s60, 42
 ; GFX9-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:44
 ; GFX9-NEXT:    v_perm_b32 v2, s28, v27, v1
-; GFX9-NEXT:    v_lshlrev_b32_e32 v3, 16, v20
+; GFX9-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
 ; GFX9-NEXT:    s_lshr_b32 s66, s29, 16
-; GFX9-NEXT:    s_lshr_b32 s68, s29, 8
+; GFX9-NEXT:    s_lshr_b32 s67, s29, 8
 ; GFX9-NEXT:    v_writelane_b32 v30, s61, 43
 ; GFX9-NEXT:    s_lshr_b64 s[60:61], s[6:7], 24
 ; GFX9-NEXT:    v_or_b32_e32 v2, v2, v3
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s65
 ; GFX9-NEXT:    v_writelane_b32 v30, s60, 44
-; GFX9-NEXT:    v_mov_b32_e32 v28, s68
+; GFX9-NEXT:    v_mov_b32_e32 v28, s67
 ; GFX9-NEXT:    v_perm_b32 v3, s66, v3, v1
 ; GFX9-NEXT:    v_writelane_b32 v30, s61, 45
 ; GFX9-NEXT:    s_lshr_b64 s[60:61], s[8:9], 24
@@ -72351,31 +72351,31 @@ define inreg <128 x i8> @bitcast_v16i64_to_v128i8_scalar(<16 x i64> inreg %a, i3
 ; VI-NEXT:    v_writelane_b32 v33, s46, 31
 ; VI-NEXT:    s_lshr_b32 s46, s41, 8
 ; VI-NEXT:    s_lshr_b32 s60, s16, 16
-; VI-NEXT:    s_lshr_b32 s83, s16, 8
+; VI-NEXT:    s_lshr_b32 s73, s16, 8
 ; VI-NEXT:    v_mov_b32_e32 v2, s38
 ; VI-NEXT:    v_mov_b32_e32 v1, 0xc0c0004
 ; VI-NEXT:    v_writelane_b32 v33, s46, 32
 ; VI-NEXT:    s_lshr_b32 s46, s40, 16
 ; VI-NEXT:    s_lshr_b32 s59, s17, 24
-; VI-NEXT:    v_mov_b32_e32 v3, s83
+; VI-NEXT:    v_mov_b32_e32 v3, s73
 ; VI-NEXT:    v_perm_b32 v2, s60, v2, v1
 ; VI-NEXT:    v_writelane_b32 v33, s46, 33
 ; VI-NEXT:    s_lshr_b32 s46, s40, 8
 ; VI-NEXT:    s_lshr_b32 s82, s17, 16
-; VI-NEXT:    s_lshr_b32 s73, s17, 8
+; VI-NEXT:    s_lshr_b32 s72, s17, 8
 ; VI-NEXT:    v_perm_b32 v3, s16, v3, v1
 ; VI-NEXT:    v_mov_b32_e32 v24, s59
 ; VI-NEXT:    v_lshlrev_b32_e32 v2, 16, v2
 ; VI-NEXT:    v_writelane_b32 v33, s46, 34
 ; VI-NEXT:    s_lshr_b32 s46, s43, 24
 ; VI-NEXT:    s_lshr_b64 s[36:37], s[18:19], 24
-; VI-NEXT:    v_mov_b32_e32 v4, s73
+; VI-NEXT:    v_mov_b32_e32 v4, s72
 ; VI-NEXT:    v_perm_b32 v24, s82, v24, v1
 ; VI-NEXT:    v_or_b32_e32 v2, v3, v2
 ; VI-NEXT:    v_writelane_b32 v33, s46, 35
 ; VI-NEXT:    s_lshr_b32 s46, s43, 16
 ; VI-NEXT:    s_lshr_b32 s81, s18, 16
-; VI-NEXT:    s_lshr_b32 s72, s18, 8
+; VI-NEXT:    s_lshr_b32 s83, s18, 8
 ; VI-NEXT:    v_perm_b32 v4, s17, v4, v1
 ; VI-NEXT:    v_mov_b32_e32 v5, s36
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen
@@ -72383,7 +72383,7 @@ define inreg <128 x i8> @bitcast_v16i64_to_v128i8_scalar(<16 x i64> inreg %a, i3
 ; VI-NEXT:    v_writelane_b32 v33, s46, 36
 ; VI-NEXT:    s_lshr_b32 s46, s43, 8
 ; VI-NEXT:    s_lshr_b32 s57, s19, 24
-; VI-NEXT:    v_mov_b32_e32 v6, s72
+; VI-NEXT:    v_mov_b32_e32 v6, s83
 ; VI-NEXT:    v_perm_b32 v5, s81, v5, v1
 ; VI-NEXT:    v_or_b32_e32 v2, v4, v2
 ; VI-NEXT:    v_writelane_b32 v33, s46, 37
@@ -72534,11 +72534,11 @@ define inreg <128 x i8> @bitcast_v16i64_to_v128i8_scalar(<16 x i64> inreg %a, i3
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:48
 ; VI-NEXT:    v_lshlrev_b32_e32 v2, 16, v30
 ; VI-NEXT:    v_mov_b32_e32 v31, s85
-; VI-NEXT:    v_perm_b32 v23, s16, v23, v1
+; VI-NEXT:    v_perm_b32 v3, s16, v23, v1
 ; VI-NEXT:    v_or_b32_e32 v2, v22, v2
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:52
 ; VI-NEXT:    v_perm_b32 v2, s44, v31, v1
-; VI-NEXT:    v_lshlrev_b32_e32 v3, 16, v23
+; VI-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
 ; VI-NEXT:    v_or_b32_e32 v2, v2, v3
 ; VI-NEXT:    v_readlane_b32 s16, v33, 42
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:56
@@ -73042,21 +73042,21 @@ define inreg <128 x i8> @bitcast_v16i64_to_v128i8_scalar(<16 x i64> inreg %a, i3
 ; GFX9-NEXT:    v_mov_b32_e32 v17, s90
 ; GFX9-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:32
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v2, 16, v25
-; GFX9-NEXT:    s_lshr_b32 s70, s27, 24
+; GFX9-NEXT:    s_lshr_b32 s71, s27, 24
 ; GFX9-NEXT:    v_mov_b32_e32 v18, s87
 ; GFX9-NEXT:    v_perm_b32 v17, s81, v17, v1
 ; GFX9-NEXT:    v_or_b32_e32 v2, v16, v2
-; GFX9-NEXT:    s_lshr_b32 s71, s27, 16
+; GFX9-NEXT:    s_lshr_b32 s70, s27, 16
 ; GFX9-NEXT:    s_lshr_b32 s84, s27, 8
 ; GFX9-NEXT:    v_perm_b32 v18, s26, v18, v1
-; GFX9-NEXT:    v_mov_b32_e32 v26, s70
+; GFX9-NEXT:    v_mov_b32_e32 v26, s71
 ; GFX9-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:36
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v2, 16, v17
 ; GFX9-NEXT:    s_lshr_b64 s[88:89], s[28:29], 24
 ; GFX9-NEXT:    v_mov_b32_e32 v19, s84
-; GFX9-NEXT:    v_perm_b32 v26, s71, v26, v1
+; GFX9-NEXT:    v_perm_b32 v26, s70, v26, v1
 ; GFX9-NEXT:    v_or_b32_e32 v2, v18, v2
-; GFX9-NEXT:    s_lshr_b32 s67, s28, 16
+; GFX9-NEXT:    s_lshr_b32 s68, s28, 16
 ; GFX9-NEXT:    s_lshr_b32 s69, s28, 8
 ; GFX9-NEXT:    v_perm_b32 v19, s27, v19, v1
 ; GFX9-NEXT:    v_mov_b32_e32 v20, s88
@@ -73064,21 +73064,21 @@ define inreg <128 x i8> @bitcast_v16i64_to_v128i8_scalar(<16 x i64> inreg %a, i3
 ; GFX9-NEXT:    v_lshlrev_b32_e32 v2, 16, v26
 ; GFX9-NEXT:    s_lshr_b64 s[60:61], s[4:5], 24
 ; GFX9-NEXT:    v_mov_b32_e32 v27, s69
-; GFX9-NEXT:    v_perm_b32 v20, s67, v20, v1
+; GFX9-NEXT:    v_perm_b32 v3, s68, v20, v1
 ; GFX9-NEXT:    v_or_b32_e32 v2, v19, v2
 ; GFX9-NEXT:    s_lshr_b32 s65, s29, 24
 ; GFX9-NEXT:    v_writelane_b32 v30, s60, 42
 ; GFX9-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:44
 ; GFX9-NEXT:    v_perm_b32 v2, s28, v27, v1
-; GFX9-NEXT:    v_lshlrev_b32_e32 v3, 16, v20
+; GFX9-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
 ; GFX9-NEXT:    s_lshr_b32 s66, s29, 16
-; GFX9-NEXT:    s_lshr_b32 s68, s29, 8
+; GFX9-NEXT:    s_lshr_b32 s67, s29, 8
 ; GFX9-NEXT:    v_writelane_b32 v30, s61, 43
 ; GFX9-NEXT:    s_lshr_b64 s[60:61], s[6:7], 24
 ; GFX9-NEXT:    v_or_b32_e32 v2, v2, v3
 ; GFX9-NEXT:    v_mov_b32_e32 v3, s65
 ; GFX9-NEXT:    v_writelane_b32 v30, s60, 44
-; GFX9-NEXT:    v_mov_b32_e32 v28, s68
+; GFX9-NEXT:    v_mov_b32_e32 v28, s67
 ; GFX9-NEXT:    v_perm_b32 v3, s66, v3, v1
 ; GFX9-NEXT:    v_writelane_b32 v30, s61, 45
 ; GFX9-NEXT:    s_lshr_b64 s[60:61], s[8:9], 24
@@ -186233,11 +186233,11 @@ define inreg <128 x i8> @bitcast_v64i16_to_v128i8_scalar(<64 x i16> inreg %a, i3
 ; VI-NEXT:    v_readlane_b32 s16, v33, 3
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:48
 ; VI-NEXT:    v_lshlrev_b32_e32 v2, 16, v30
-; VI-NEXT:    v_perm_b32 v23, s16, v23, v1
+; VI-NEXT:    v_perm_b32 v3, s16, v23, v1
 ; VI-NEXT:    v_or_b32_e32 v2, v22, v2
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:52
 ; VI-NEXT:    v_perm_b32 v2, s44, v31, v1
-; VI-NEXT:    v_lshlrev_b32_e32 v3, 16, v23
+; VI-NEXT:    v_lshlrev_b32_e32 v3, 16, v3
 ; VI-NEXT:    v_or_b32_e32 v2, v2, v3
 ; VI-NEXT:    v_readlane_b32 s16, v33, 2
 ; VI-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:56

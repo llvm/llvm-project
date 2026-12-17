@@ -302,8 +302,9 @@ func.func @ops(%arg0: i32, %arg1: f32,
 // CHECK: "llvm.intr.memcpy"(%{{.*}}, %{{.*}}, %{{.*}}) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
   "llvm.intr.memcpy"(%arg2, %arg3, %arg0) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i32) -> ()
 
-// CHECK: "llvm.intr.memcpy.inline"(%{{.*}}, %{{.*}}) <{isVolatile = false, len = 10 : i64}> : (!llvm.ptr, !llvm.ptr) -> ()
-  "llvm.intr.memcpy.inline"(%arg2, %arg3) <{isVolatile = false, len = 10 : i64}> : (!llvm.ptr, !llvm.ptr) -> ()
+// CHECK: "llvm.intr.memcpy.inline"(%{{.*}}, %{{.*}}, %{{.*}}) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
+  %memcpy_len = llvm.mlir.constant(10 : i64) : i64
+  "llvm.intr.memcpy.inline"(%arg2, %arg3, %memcpy_len) <{isVolatile = false}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
 
 // CHECK:  llvm.return
   llvm.return
@@ -1416,4 +1417,13 @@ llvm.func @switch_i8_distinct_signs(%arg0: i8) {
   llvm.switch %arg0 : i8, ^bb1 [1: ^bb1, -1: ^bb1]
 ^bb1:
   llvm.return
+}
+
+// CHECK-LABEL: @matrix_multiply
+llvm.func @matrix_multiply(%lhs: vector<6xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
+  // CHECK: llvm.intr.matrix.multiply %{{.*}}, %{{.*}}, lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 : (vector<6xi32>, vector<12xi32>) -> vector<8xi32>
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<6xi32>, vector<12xi32>) -> vector<8xi32>
+  llvm.return %0 : vector<8xi32>
 }

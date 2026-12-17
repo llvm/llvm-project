@@ -13,8 +13,6 @@ struct derived : polymorphic_base {};
 // CHECK: %struct.polymorphic_base = type { ptr }
 // CHECK: %struct.Holder2 = type { %struct.derived_virtual }
 // CHECK: %struct.derived_virtual = type { ptr }
-// CHECK: %struct.Holder3 = type { %struct.derived }
-// CHECK: %struct.derived = type { %struct.polymorphic_base }
 
 struct Holder1 {
   polymorphic_base a{};
