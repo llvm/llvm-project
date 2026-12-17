@@ -3917,6 +3917,8 @@ unsigned AGPRAllocAttr::getMin() const {
 
 unsigned AGPRAllocAttr::getNumReserved(unsigned MaxVectorRegs) const {
   unsigned NumReserved = std::max(getMin(), getReserve());
+  if (ReserveHalf)
+    NumReserved = std::max(NumReserved, MaxVectorRegs / 2);
   return NumReserved;
 }
 
@@ -3927,7 +3929,9 @@ std::string AGPRAllocAttr::to_string() const {
   SmallString<10> Buffer;
   raw_svector_ostream OS(Buffer);
   OS << *Min;
-  if (Max)
+  if (ReserveHalf)
+    OS << ',' << EncoHalfSplit + getReserve();
+  else if (Max)
     OS << ',' << *Max;
   return Buffer.c_str();
 }
@@ -3941,6 +3945,8 @@ AGPRAllocAttr AGPRAllocAttr::get(const Function &F) {
   auto [Min, Max] = *Attr;
   if (!Max)
     return AGPRAllocAttr(Min);
+  if (*Max >= EncoHalfSplit)
+    return AGPRAllocAttr(Min, *Max - EncoHalfSplit, /*ReserveHalf=*/true);
   return AGPRAllocAttr(Min, *Max);
 }
 

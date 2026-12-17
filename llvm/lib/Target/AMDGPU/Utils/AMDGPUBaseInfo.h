@@ -1961,8 +1961,9 @@ public:
   /// The attribute is absent, so the AGPR requirement is unknown.
   AGPRAllocAttr() = default;
 
-  explicit AGPRAllocAttr(unsigned Min, std::optional<unsigned> Max = {})
-      : Min(Min), Max(Max) {}
+  explicit AGPRAllocAttr(unsigned Min, std::optional<unsigned> Max = {},
+                         bool ReserveHalf = false)
+      : Min(Min), Max(Max), ReserveHalf(ReserveHalf) {}
 
   bool isUnknown() const { return !Min.has_value(); }
 
@@ -1971,10 +1972,13 @@ public:
   unsigned getMin() const;
 
   /// \returns true if \p max is present.
-  bool hasMax() const { return Max.has_value(); }
+  bool hasMax() const { return Max.has_value() || ReserveHalf; }
 
   /// \returns the fixed part of \p max, or 0 if it is absent.
   unsigned getReserve() const { return Max.value_or(0); }
+
+  /// \returns true if at least half of the vector register budget is reserved.
+  bool reservesHalf() const { return ReserveHalf; }
 
   /// \returns the number of registers to take out of a budget of
   /// \p MaxVectorRegs vector registers. Note that this function can only be
@@ -1982,7 +1986,7 @@ public:
   unsigned getNumReserved(unsigned MaxVectorRegs) const;
 
   bool operator==(const AGPRAllocAttr &RHS) const {
-    return Min == RHS.Min && Max == RHS.Max;
+    return Min == RHS.Min && Max == RHS.Max && ReserveHalf == RHS.ReserveHalf;
   }
 
   std::string to_string() const;
@@ -1990,8 +1994,10 @@ public:
   static AGPRAllocAttr get(const Function &F);
 
 private:
+  enum Encoding { EncoHalfSplit = 1000 };
   std::optional<unsigned> Min;
   std::optional<unsigned> Max;
+  bool ReserveHalf = false;
 };
 
 /// Evaluate the constant-folded result of v_rcp for \p Val, accounting for

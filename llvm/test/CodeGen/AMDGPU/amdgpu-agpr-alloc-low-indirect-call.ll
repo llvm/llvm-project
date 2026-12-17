@@ -3,16 +3,20 @@
 ;; Edge Case 1 
 ;; =================================================================================
 
+; CHECK-LABEL: direct_leaf_hivgpr:
+; CHECK: ; NumVgprs: 64
+; CHECK: ; NumAgprs: 0
+; CHECK: ; TotalNumVgprs: 64
 define void @direct_leaf_hivgpr(ptr addrspace(1) %p) #0 {
   %v = load volatile <128 x i32>, ptr addrspace(1) %p
   store volatile <128 x i32> %v, ptr addrspace(1) %p
   ret void
 }
-attributes #0 = { "amdgpu-agpr-alloc"="0,32" }
+attributes #0 = { "amdgpu-agpr-alloc"="0,1032" }
 
 ; CHECK-LABEL: k_direct:
 ; CHECK: .amdhsa_accum_offset 96
-; CHECK: ; NumVgprs: 96
+; CHECK: ; NumVgprs: 94
 ; CHECK: ; NumAgprs: 32
 ; CHECK: ; TotalNumVgprs: 128
 ; CHECK: ; Occupancy: 4

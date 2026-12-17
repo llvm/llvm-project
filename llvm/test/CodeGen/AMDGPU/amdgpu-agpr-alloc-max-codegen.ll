@@ -44,7 +44,7 @@ define amdgpu_kernel void @k_direct(ptr addrspace(1) %p) #2 {
   ret void
 }
 
-===========================================================================
+;; ===========================================================================
 ;; Scenario 2 (no room): the shared callee is reached from a kernel with 16
 ;; AGPRs and a kernel with none, so it must stay below the lower boundary.
 ;;   noroom_kernel_agpr16 : TotalNumVgprs = 112 + 16 = 128 <= 128

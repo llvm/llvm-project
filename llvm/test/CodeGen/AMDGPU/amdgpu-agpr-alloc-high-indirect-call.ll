@@ -8,7 +8,7 @@ define void @direct_leaf_hivgpr(ptr addrspace(1) %p) #0 {
   store volatile <128 x i32> %v, ptr addrspace(1) %p
   ret void
 }
-attributes #0 = { "amdgpu-agpr-alloc"="0,80" }
+attributes #0 = { "amdgpu-agpr-alloc"="0,1079" }
 
 ; CHECK-LABEL: k_direct:
 ; CHECK: .amdhsa_accum_offset 48
@@ -23,7 +23,7 @@ define amdgpu_kernel void @k_direct(ptr addrspace(1) %p) #1 {
   store volatile <128 x i32> %v, ptr addrspace(1) %p
   ret void
 }
-attributes #1 = { "amdgpu-agpr-alloc"="80" }
+attributes #1 = { "amdgpu-agpr-alloc"="79" }
 
 ; CHECK-LABEL: k_direct_2:
 ; CHECK: .amdhsa_accum_offset 128
