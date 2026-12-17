@@ -124,8 +124,9 @@ struct DeferredStructTypeInfo {
 /// declaration.
 struct DeferredTypeInfo {
   spirv::Opcode opCode;
-  uint32_t resultId;
   SmallVector<uint32_t, 1> operands;
+
+  uint32_t getResultId() const { return operands[0]; }
 };
 
 /// A struct that collects the info needed to materialize/emit a

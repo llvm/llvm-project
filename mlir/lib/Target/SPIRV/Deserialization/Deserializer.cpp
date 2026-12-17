@@ -1180,7 +1180,7 @@ bool spirv::Deserializer::isUnresolvedTypeReference(uint32_t id) {
     return false;
   return typeForwardPointerIDs.contains(id) ||
          llvm::any_of(deferredTypesInfos, [id](const DeferredTypeInfo &info) {
-           return info.resultId == id;
+           return info.getResultId() == id;
          });
 }
 
@@ -1188,11 +1188,10 @@ void spirv::Deserializer::deferTypeInstruction(spirv::Opcode opcode,
                                                ArrayRef<uint32_t> operands) {
   if (llvm::none_of(deferredTypesInfos,
                     [operands](const DeferredTypeInfo &info) {
-                      return info.resultId == operands[0];
+                      return info.getResultId() == operands[0];
                     })) {
     SmallVector<uint32_t, 1> deferredOperands(operands.begin(), operands.end());
-    deferredTypesInfos.push_back(
-        {opcode, operands[0], std::move(deferredOperands)});
+    deferredTypesInfos.push_back({opcode, std::move(deferredOperands)});
   }
 }
 
@@ -1415,7 +1414,7 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
     for (auto deferredTypeIt = deferredTypesInfos.begin();
          deferredTypeIt != deferredTypesInfos.end();) {
 
-      if (typeMap.contains(deferredTypeIt->resultId)) {
+      if (typeMap.contains(deferredTypeIt->getResultId())) {
         deferredTypeIt = deferredTypesInfos.erase(deferredTypeIt);
         continue;
       }
@@ -1426,7 +1425,7 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
         return failure();
       }
 
-      if (typeMap.contains(deferredTypeIt->resultId))
+      if (typeMap.contains(deferredTypeIt->getResultId()))
         deferredTypeIt = deferredTypesInfos.erase(deferredTypeIt);
       else
         ++deferredTypeIt;
@@ -1613,7 +1612,7 @@ spirv::Deserializer::processStructType(ArrayRef<uint32_t> operands) {
     bool typeForwardPtr = (typeForwardPointerIDs.count(op) != 0);
     bool deferredType =
         llvm::any_of(deferredTypesInfos, [op](const DeferredTypeInfo &info) {
-          return info.resultId == op;
+          return info.getResultId() == op;
         });
 
     if (!memberType && !typeForwardPtr && !deferredType)
