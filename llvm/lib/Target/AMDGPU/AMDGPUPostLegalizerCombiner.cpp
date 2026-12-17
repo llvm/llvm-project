@@ -315,23 +315,22 @@ bool AMDGPUPostLegalizerCombinerImpl::matchCvtF32UByteN(
   bool IsShr = mi_match(SrcReg, MRI, m_GLShr(m_Reg(Src0), m_ICst(ShiftAmt)));
   bool IsShl =
       !IsShr && mi_match(SrcReg, MRI, m_GShl(m_Reg(Src0), m_ICst(ShiftAmt)));
-
   if (IsShr || IsShl) {
     // A shift amount outside the range of a 32-bit value cannot select a byte.
     if (ShiftAmt >= 0 && ShiftAmt < 32) {
       int64_t ShiftOffset = ByteOffset;
-
       if (IsShr)
         ShiftOffset += ShiftAmt;
       else
         ShiftOffset -= ShiftAmt;
 
-      // Do not bypass a zero extension when the selected byte includes bits
-      // that were added by the extension.
+      // Do not bypass a zero extension when either the original or shifted
+      // selected byte includes bits that were added by the extension.
       if (IsZExt) {
         LLT SrcTy = MRI.getType(Src0);
         if (!SrcTy.isScalar() || ShiftOffset < 0 ||
-            ShiftOffset + 8 > static_cast<int64_t>(SrcTy.getSizeInBits()))
+            std::max<int64_t>(ByteOffset, ShiftOffset) + 8 >
+                static_cast<int64_t>(SrcTy.getSizeInBits()))
           return false;
       }
 
