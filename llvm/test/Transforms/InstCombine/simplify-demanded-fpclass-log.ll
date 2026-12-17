@@ -386,8 +386,7 @@ define nofpclass(qnan) float @ret__no_qnan__log__no_demand_qnan(i1 %cond, float 
 ; CHECK-LABEL: define nofpclass(qnan) float @ret__no_qnan__log__no_demand_qnan(
 ; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[QNAN:%.*]] = call float @returns_qnan()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[QNAN]], float [[UNKNOWN]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.log.f32(float [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.log.f32(float [[UNKNOWN]])
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %qnan = call float @returns_qnan()
@@ -442,8 +441,7 @@ define nofpclass(nnorm) float @ret__no_nnorm__log__no_demand_psub(i1 %cond, floa
 ; CHECK-LABEL: define nofpclass(nnorm) float @ret__no_nnorm__log__no_demand_psub(
 ; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[PSUB:%.*]] = call float @returns_psub()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PSUB]], float [[UNKNOWN]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.log.f32(float [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.log.f32(float [[UNKNOWN]])
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %psub = call float @returns_psub()
@@ -456,8 +454,7 @@ define nofpclass(qnan) float @ret__no_qnan__log__no_demand_ninf_nsub_nnorm(i1 %c
 ; CHECK-LABEL: define nofpclass(qnan) float @ret__no_qnan__log__no_demand_ninf_nsub_nnorm(
 ; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[NINF_NSUB_NNORM:%.*]] = call float @returns_ninf_nsub_nnorm()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[NINF_NSUB_NNORM]], float [[UNKNOWN]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.log.f32(float [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.log.f32(float [[UNKNOWN]])
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %ninf_nsub_nnorm = call float @returns_ninf_nsub_nnorm()
@@ -498,8 +495,7 @@ define nofpclass(ninf pzero norm) float @ret__nan_pinf_nzero_sub__log__no_demand
 ; CHECK-LABEL: define nofpclass(ninf pzero norm) float @ret__nan_pinf_nzero_sub__log__no_demand_pnorm(
 ; CHECK-SAME: i1 [[COND:%.*]], float [[UNKNOWN:%.*]]) {
 ; CHECK-NEXT:    [[PNORM:%.*]] = call float @returns_pnorm()
-; CHECK-NEXT:    [[SELECT:%.*]] = select i1 [[COND]], float [[PNORM]], float [[UNKNOWN]]
-; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.log.f32(float [[SELECT]])
+; CHECK-NEXT:    [[RESULT:%.*]] = call float @llvm.log.f32(float [[UNKNOWN]])
 ; CHECK-NEXT:    ret float [[RESULT]]
 ;
   %pnorm = call float @returns_pnorm()
