@@ -742,6 +742,52 @@ unsigned NVPTXTTIImpl::getLoadStoreVecRegBitWidth(unsigned AddrSpace) const {
   return 128;
 }
 
+// Memory accesses must be naturally aligned, so copy with the widest access
+// that both alignments allow, up to the 128 bits of a v2.b64.
+static Align getMemcpyAccessAlign(Align SrcAlign, Align DestAlign) {
+  return std::min({SrcAlign, DestAlign, Align(16)});
+}
+
+Type *NVPTXTTIImpl::getMemcpyLoopLoweringType(
+    LLVMContext &Context, Value *Length, unsigned SrcAddrSpace,
+    unsigned DestAddrSpace, Align SrcAlign, Align DestAlign,
+    std::optional<uint32_t> AtomicElementSize) const {
+  if (AtomicElementSize)
+    return BaseT::getMemcpyLoopLoweringType(Context, Length, SrcAddrSpace,
+                                            DestAddrSpace, SrcAlign, DestAlign,
+                                            AtomicElementSize);
+
+  // The expansion steps through Length by the access size, so that size must
+  // fit in Length's type.
+  Align AccessAlign = getMemcpyAccessAlign(SrcAlign, DestAlign);
+  if (!isUIntN(Length->getType()->getScalarSizeInBits(), AccessAlign.value()))
+    return BaseT::getMemcpyLoopLoweringType(Context, Length, SrcAddrSpace,
+                                            DestAddrSpace, SrcAlign, DestAlign,
+                                            AtomicElementSize);
+
+  return Type::getIntNTy(Context, AccessAlign.value() * 8);
+}
+
+void NVPTXTTIImpl::getMemcpyLoopResidualLoweringType(
+    SmallVectorImpl<Type *> &OpsOut, LLVMContext &Context,
+    unsigned RemainingBytes, unsigned SrcAddrSpace, unsigned DestAddrSpace,
+    Align SrcAlign, Align DestAlign,
+    std::optional<uint32_t> AtomicCpySize) const {
+  if (AtomicCpySize)
+    return BaseT::getMemcpyLoopResidualLoweringType(
+        OpsOut, Context, RemainingBytes, SrcAddrSpace, DestAddrSpace, SrcAlign,
+        DestAlign, AtomicCpySize);
+
+  // Each size is a power of two that divides the ones before it, so every
+  // access is aligned.
+  unsigned MaxBytes = getMemcpyAccessAlign(SrcAlign, DestAlign).value();
+  while (RemainingBytes) {
+    unsigned Bytes = std::min(MaxBytes, llvm::bit_floor(RemainingBytes));
+    OpsOut.push_back(Type::getIntNTy(Context, Bytes * 8));
+    RemainingBytes -= Bytes;
+  }
+}
+
 unsigned NVPTXTTIImpl::getAssumedAddrSpace(const Value *V) const {
   if (isa<AllocaInst>(V))
     return ADDRESS_SPACE_LOCAL;
