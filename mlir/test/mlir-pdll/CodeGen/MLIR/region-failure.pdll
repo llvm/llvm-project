@@ -1,0 +1,110 @@
+// RUN: not mlir-pdll %s -I %S -split-input-file -x mlir 2>&1 | FileCheck %s
+
+// Operations created in place of a non-root operation can't use operations
+// created elsewhere in the rewrite.
+// CHECK: error: operand is produced by an operation created elsewhere in the rewrite, which may not dominate the replaced operation that this operation is inserted before
+Pattern {
+  let root = op<test.root> { term: Op<test.term>; };
+  rewrite root with {
+    let value = op<test.value> -> (type<"i32">);
+    replace term with op<test.new>(value.0) -> ();
+  };
+}
+
+// -----
+
+// Regions and blocks produced in the rewrite can't be moved.
+// CHECK: error: `take_region` destination must be produced in the matcher, or be an operation created in the rewrite
+Rewrite GetRegion(op: Op) -> Region;
+Pattern {
+  let root = op<test.root>;
+  rewrite root with {
+    take_region root before GetRegion(root);
+  };
+}
+
+// -----
+
+// CHECK: error: `move_block` operand must be a matched operation, region, or block
+Rewrite Inner(op: Op) -> Op {
+  move_block op before op;
+  return op;
+}
+Pattern {
+  replace op<test.root> with Inner(op<test.new> -> ());
+}
+
+// -----
+
+// CHECK: error: `take_region` destination must be a matched operation or region, or an operation created in the rewrite with a region
+Rewrite Inner(src: Op, dest: Op) {
+  take_region src before dest;
+}
+Pattern {
+  let root = op<test.root>;
+  rewrite root with {
+    Inner(root, op<test.new> -> ());
+  };
+}
+
+// -----
+
+// A rewrite-created operation with a region still cannot be the source of
+// `take_region` when passed through a Rewrite helper.
+// CHECK: error: `take_region` source must be a matched operation or region
+Rewrite MoveFrom(src: Op, dest: Op) {
+  take_region src before dest;
+}
+Pattern {
+  let root = op<test.root>;
+  rewrite root with {
+    let created = op<test.new> -> () {};
+    MoveFrom(created, root);
+  };
+}
+
+// -----
+
+// `move_block` operands must come from the matcher (not rewrite-created).
+// CHECK: error: `move_block` operand must be produced in the matcher
+Rewrite GetBlock(op: Op) -> Block;
+Pattern {
+  let root = op<test.root>;
+  rewrite root with {
+    move_block root before GetBlock(root);
+  };
+}
+
+// -----
+
+// An error in an earlier pattern must not suppress `move_block` operand checks
+// in a later pattern.
+// CHECK: error: `take_region` source must be produced in the matcher
+// CHECK: error: `move_block` operand must be produced in the matcher
+Rewrite GetRegion2(op: Op) -> Region;
+Rewrite GetBlock2(op: Op) -> Block;
+Pattern First {
+  let root = op<test.root1>;
+  rewrite root with {
+    take_region GetRegion2(root) before root;
+  };
+}
+Pattern Second {
+  let root = op<test.root2>;
+  rewrite root with {
+    move_block root before GetBlock2(root);
+  };
+}
+
+// -----
+
+// Mixed range operands in an in-place replacement must check every element,
+// not just the first rewrite-created producer.
+// CHECK: error: operand is produced by an operation created elsewhere in the rewrite, which may not dominate the replaced operation that this operation is inserted before
+Pattern {
+  let root = op<test.root> { term: Op<test.term>; };
+  rewrite root with {
+    let outside = op<test.outside> -> (type<"i32">);
+    replace term with op<test.new>((op<test.in1> -> (type<"i32">).0, outside.0)) -> ();
+  };
+}
