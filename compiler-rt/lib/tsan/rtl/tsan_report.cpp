@@ -282,8 +282,10 @@ static void NotifyStack(ReportNotifier& notifier, const StackTrace& trace,
 }
 
 // Mirrors the stacks and addresses printed by PrintReport to the receiver.
-static void NotifyFromReportDesc(ReportNotifier& notifier,
-                                 const ReportDesc* rep) {
+static void NotifyFromReportDesc(const ReportDesc* rep) {
+  ReportNotifier notifier("ThreadSanitizer", ReportTypeDescription(rep->typ));
+  if (!notifier)
+    return;
   if (rep->typ == ReportTypeDeadlock) {
     const bool second_stack = flags()->second_deadlock_stack;
     for (uptr i = 0; i < rep->mutexes.Size(); i++) {
@@ -345,9 +347,7 @@ static void NotifyFromReportDesc(ReportNotifier& notifier,
 }
 
 void PrintReport(const ReportDesc *rep) {
-  ReportNotifier notifier("ThreadSanitizer", ReportTypeDescription(rep->typ));
-  if (notifier)
-    NotifyFromReportDesc(notifier, rep);
+  NotifyFromReportDesc(rep);
 
   Decorator d;
   Printf("==================\n");

@@ -150,8 +150,11 @@ static void NotifyAddressDescription(ReportNotifier& notifier,
 
 // The stack of the offending operation is not sent: it is unwound later, in
 // Print().
-static void NotifyFromErrorDescription(ReportNotifier& notifier,
-                                       const ErrorDescription& err) {
+static void NotifyFromErrorDescription(const ErrorDescription& err) {
+  const char* type_str = __asan_get_report_description();
+  ReportNotifier notifier("AddressSanitizer", type_str ? type_str : "unknown");
+  if (!notifier)
+    return;
   switch (err.kind) {
     case kErrorKindGeneric:
       NotifyAddressDescription(notifier, err.Generic.addr_description,
@@ -287,11 +290,7 @@ class ScopedInErrorReport {
     }
     ASAN_ON_ERROR();
     if (current_error_.IsValid()) {
-      const char* type_str = __asan_get_report_description();
-      ReportNotifier notifier("AddressSanitizer",
-                              type_str ? type_str : "unknown");
-      if (notifier)
-        NotifyFromErrorDescription(notifier, current_error_);
+      NotifyFromErrorDescription(current_error_);
       current_error_.Print();
     }
 
