@@ -211,8 +211,7 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
              unsigned Threshold, StringRef CallerModulePath,
              StringRef CallerOutputSection, GlobalValue::GUID CalleeGUID,
              const GlobalValueSummary *&SummaryForDeclImport,
-             FunctionImporter::ImportFailureReason &Reason,
-             bool AllowNoInline,
+             FunctionImporter::ImportFailureReason &Reason, bool AllowNoInline,
              bool &RejectedDueToDifferentOutputSections) {
   // Records the last summary that is eligible for a declaration import.
   SummaryForDeclImport = nullptr;
