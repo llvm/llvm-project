@@ -54,11 +54,9 @@ class ReportReceiver {
   ~ReportReceiver() = default;
 };
 
-// Register the (single) receiver; it must outlive the process. Registering a
-// second one is fatal. Not thread-safe; call during init.
-void RegisterReportReceiver(ReportReceiver* receiver);
-// Replaces the registered receiver for testing and returns the previous one.
-ReportReceiver* ReportReceiverTestOnlyReset(ReportReceiver* receiver = nullptr);
+// Sets the active receiver (or nullptr to clear) and returns the previous one.
+// Not thread-safe; call during init (or in single-threaded tests).
+ReportReceiver* SetReportReceiver(ReportReceiver* receiver);
 
 // Forwards events to the registered receiver, if any. Calls OnStart on
 // construction and OnFinish on destruction.

@@ -60,7 +60,7 @@ void* AllocateAndFree(BufferedStackTrace* stack) {
 }
 
 void DoubleFree() {
-  ReportReceiverTestOnlyReset(&g_receiver);
+  SetReportReceiver(&g_receiver);
   BufferedStackTrace stack;
   stack.trace_buffer[0] = 0xa123;
   stack.size = 1;
@@ -69,7 +69,7 @@ void DoubleFree() {
 }
 
 void UseAfterFree() {
-  ReportReceiverTestOnlyReset(&g_receiver);
+  SetReportReceiver(&g_receiver);
   BufferedStackTrace stack;
   stack.trace_buffer[0] = 0xa123;
   stack.size = 1;
@@ -79,13 +79,13 @@ void UseAfterFree() {
 }
 
 void NullDeref() {
-  ReportReceiverTestOnlyReset(&g_receiver);
+  SetReportReceiver(&g_receiver);
   __asan::ReportGenericError(0xa123, 0, 0, /*addr=*/0, /*is_write=*/false,
                              /*access_size=*/4, /*exp=*/0, /*fatal=*/true);
 }
 
 void CallocOverflow() {
-  ReportReceiverTestOnlyReset(&g_receiver);
+  SetReportReceiver(&g_receiver);
   BufferedStackTrace stack;
   stack.trace_buffer[0] = 0xa123;
   stack.size = 1;
@@ -93,7 +93,7 @@ void CallocOverflow() {
 }
 
 void ODRViolation() {
-  ReportReceiverTestOnlyReset(&g_receiver);
+  SetReportReceiver(&g_receiver);
   uptr frames1[] = {0xb101};
   uptr frames2[] = {0xb202};
   u32 id1 = StackDepotPut(StackTrace(frames1, 1));

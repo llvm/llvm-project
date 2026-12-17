@@ -13,17 +13,9 @@
 
 namespace __sanitizer {
 
-// Single receiver for now; registration happens once at init.
 static ReportReceiver* g_receiver = nullptr;
 
-void RegisterReportReceiver(ReportReceiver* r) {
-  if (!r)
-    return;
-  CHECK(!g_receiver && "only one ReportReceiver is supported");
-  g_receiver = r;
-}
-
-ReportReceiver* ReportReceiverTestOnlyReset(ReportReceiver* receiver) {
+ReportReceiver* SetReportReceiver(ReportReceiver* receiver) {
   ReportReceiver* prev = g_receiver;
   g_receiver = receiver;
   return prev;

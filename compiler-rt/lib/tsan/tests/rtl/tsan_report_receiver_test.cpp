@@ -46,7 +46,7 @@ class RecordingReceiver final : public ReportReceiver {
 
 TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
   RecordingReceiver receiver;
-  ReportReceiver* prev = ReportReceiverTestOnlyReset(&receiver);
+  ReportReceiver* prev = SetReportReceiver(&receiver);
   TestPassReportsThrough(true);
   {
     ScopedThread t1, t2;
@@ -55,7 +55,7 @@ TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
     t2.Write1(l, true);
   }
   TestPassReportsThrough(false);
-  ReportReceiverTestOnlyReset(prev);
+  SetReportReceiver(prev);
 
   const std::vector<std::string>& e = receiver.events;
   ASSERT_GE(e.size(), 4u);

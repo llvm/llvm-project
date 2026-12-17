@@ -50,8 +50,8 @@ class RecordingReceiver final : public ReportReceiver {
 
 class ReportReceiverTest : public ::testing::Test {
  protected:
-  void SetUp() override { prev_ = ReportReceiverTestOnlyReset(&receiver_); }
-  void TearDown() override { ReportReceiverTestOnlyReset(prev_); }
+  void SetUp() override { prev_ = SetReportReceiver(&receiver_); }
+  void TearDown() override { SetReportReceiver(prev_); }
 
   RecordingReceiver receiver_;
   ReportReceiver* prev_ = nullptr;
@@ -95,18 +95,14 @@ TEST_F(ReportReceiverTest, EmptyStackIsIgnored) {
 }
 
 TEST_F(ReportReceiverTest, InactiveWithoutReceiver) {
-  ReportReceiver* prev = ReportReceiverTestOnlyReset(nullptr);
+  ReportReceiver* prev = SetReportReceiver(nullptr);
+  EXPECT_EQ(prev, &receiver_);
   {
     ScopedErrorReportLock lock;
     ReportNotifier notifier("TestSanitizer", "test-error");
     EXPECT_FALSE(static_cast<bool>(notifier));
   }
-  ReportReceiverTestOnlyReset(prev);
-}
-
-TEST_F(ReportReceiverTest, SecondRegistrationIsFatal) {
-  RecordingReceiver other;
-  EXPECT_DEATH(RegisterReportReceiver(&other), "only one ReportReceiver");
+  EXPECT_EQ(SetReportReceiver(prev), nullptr);
 }
 
 }  // namespace __sanitizer
