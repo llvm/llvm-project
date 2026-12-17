@@ -1186,13 +1186,8 @@ bool spirv::Deserializer::isUnresolvedTypeReference(uint32_t id) {
 
 void spirv::Deserializer::deferTypeInstruction(spirv::Opcode opcode,
                                                ArrayRef<uint32_t> operands) {
-  if (llvm::none_of(deferredTypesInfos,
-                    [operands](const DeferredTypeInfo &info) {
-                      return info.getResultId() == operands[0];
-                    })) {
-    SmallVector<uint32_t, 1> deferredOperands(operands.begin(), operands.end());
-    deferredTypesInfos.push_back({opcode, std::move(deferredOperands)});
-  }
+  SmallVector<uint32_t, 1> deferredOperands(operands.begin(), operands.end());
+  deferredTypesInfos.push_back({opcode, std::move(deferredOperands)});
 }
 
 LogicalResult spirv::Deserializer::processType(spirv::Opcode opcode,
