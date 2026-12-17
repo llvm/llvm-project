@@ -127,11 +127,21 @@ public:
   /// Zero-copy: stores a reference to the input data without copying.
   /// Flushes any pending inline data first to preserve output order.
   void emitBytes(StringRef Data) {
-    if (!Data.empty()) {
-      auto &SD = Sections[CurrentSection];
-      SD.flushBuffer();
-      SD.Chunks.push_back(Data);
+    if (Data.empty())
+      return;
+    auto &SD = Sections[CurrentSection];
+    // Extend the previous chunk if Data directly follows it in the same input,
+    // as consecutive strings and units often do.
+    if (SD.Buffer.empty() && !SD.Chunks.empty() &&
+        SD.Chunks.back().end() == Data.begin() &&
+        (SD.OwnedBuffers.empty() ||
+         SD.Chunks.back().data() != SD.OwnedBuffers.back().data())) {
+      StringRef &Last = SD.Chunks.back();
+      Last = StringRef(Last.data(), Last.size() + Data.size());
+      return;
     }
+    SD.flushBuffer();
+    SD.Chunks.push_back(Data);
   }
 
   void emitIntValue(uint64_t Value, unsigned Size) {
