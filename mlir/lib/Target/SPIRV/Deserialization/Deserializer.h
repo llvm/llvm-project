@@ -337,8 +337,8 @@ private:
   /// OpTypeForwardPointer or another deferred type instruction.
   bool isUnresolvedTypeReference(uint32_t id);
 
-  /// Adds a type instruction to the deferred type instruction list unless it
-  /// is already present.
+  /// Adds a type instruction to the deferred type instruction list if deferred
+  /// instructions aren't currently being replayed.
   void deferTypeInstruction(spirv::Opcode opcode, ArrayRef<uint32_t> operands);
 
   /// Get the type associated with the result <id> of an OpUndef.
@@ -816,7 +816,7 @@ private:
   /// A list of all structs which have unresolved member types.
   SmallVector<DeferredStructTypeInfo, 0> deferredStructTypesInfos;
 
-  /// A list of all type (excluding structs) that depend on unresolved types
+  /// A list of all types (excluding structs) that depend on unresolved types.
   SmallVector<DeferredTypeInfo, 0> deferredTypesInfos;
 
   /// Whether deferred type instructions are currently being replayed.
