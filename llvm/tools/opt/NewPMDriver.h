@@ -26,7 +26,7 @@ namespace llvm {
 class LLVMContext;
 class PassBuilder;
 class StringRef;
-struct PassPluginLibraryInfo;
+class PassPlugin;
 class Module;
 class TargetMachine;
 class ToolOutputFile;
@@ -70,7 +70,7 @@ bool runPassPipeline(
     StringRef Arg0, Module &M, TargetMachine *TM, TargetLibraryInfoImpl *TLII,
     ToolOutputFile *Out, ToolOutputFile *ThinLinkOut,
     ToolOutputFile *OptRemarkFile, StringRef PassPipeline,
-    ArrayRef<PassPluginLibraryInfo> Extensions,
+    ArrayRef<std::unique_ptr<PassPlugin>> PassPlugins,
     ArrayRef<std::function<void(PassBuilder &)>> PassBuilderCallbacks,
     opt_tool::OutputKind OK, opt_tool::VerifierKind VK,
     bool ShouldPreserveAssemblyUseListOrder,

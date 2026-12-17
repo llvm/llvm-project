@@ -18,9 +18,14 @@
 
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/OwningOpRef.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/IR/Module.h"
 #include <memory>
+
+namespace llvm {
+class PassPlugin;
+}
 
 namespace Fortran::frontend {
 
@@ -196,7 +201,7 @@ class CodeGenAction : public FrontendAction {
   void runOptimizationPipeline(llvm::raw_pwrite_stream &os);
 
 protected:
-  CodeGenAction(BackendActionTy act) : action{act} {};
+  CodeGenAction(BackendActionTy act);
   /// @name MLIR
   /// {
   std::unique_ptr<mlir::MLIRContext> mlirCtx;
@@ -206,6 +211,9 @@ protected:
   /// @name LLVM IR
   std::unique_ptr<llvm::LLVMContext> llvmCtx;
   std::unique_ptr<llvm::Module> llvmModule;
+
+  /// Instantiated LLVM pass plugins.
+  llvm::SmallVector<std::unique_ptr<llvm::PassPlugin>, 0> passPlugins;
 
   /// Embeds offload objects specified with -fembed-offload-object
   void embedOffloadObjects();

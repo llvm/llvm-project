@@ -196,32 +196,6 @@ Error Config::addSaveTemps(std::string OutputFileName, bool UseInputModulePath,
   return Error::success();
 }
 
-#define HANDLE_EXTENSION(Ext)                                                  \
-  llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
-#include "llvm/Support/Extension.def"
-#undef HANDLE_EXTENSION
-
-static ArrayRef<PassPlugin *> getPassPlugins(const Config &Conf) {
-  // lto::LTO::run() loaded plugins requested by file. Direct callers must pass
-  // them pre-loaded.
-  assert(Conf.PassPluginFilenames.empty() &&
-         "Pass-plugins must be loaded before running LTO backends");
-  return Conf.LoadedPassPlugins;
-}
-
-// Call pass builder registration callbacks for all pass-plugins
-static void RegisterPassPlugins(const Config &Conf, PassBuilder &PB) {
-  // Static built-in plugins
-#define HANDLE_EXTENSION(Ext)                                                  \
-  get##Ext##PluginInfo().RegisterPassBuilderCallbacks(PB);
-#include "llvm/Support/Extension.def"
-#undef HANDLE_EXTENSION
-
-  // Dynamic plugins
-  for (const PassPlugin *Plugin : getPassPlugins(Conf))
-    Plugin->registerPassBuilderCallbacks(PB);
-}
-
 static std::unique_ptr<TargetMachine>
 createTargetMachine(const Config &Conf, const Target *TheTarget, Module &M) {
   const Triple &TheTriple = M.getTargetTriple();
@@ -266,6 +240,7 @@ static void runNewPMPasses(const Config &Conf, Module &Mod, TargetMachine *TM,
                            ModuleSummaryIndex *ExportSummary,
                            const ModuleSummaryIndex *ImportSummary,
                            const DenseSet<StringRef> &BitcodeLibFuncs,
+                           ArrayRef<std::unique_ptr<PassPlugin>> PassPlugins,
                            IntrusiveRefCntPtr<vfs::FileSystem> FS) {
   std::optional<PGOOptions> PGOOpt;
   if (!Conf.SampleProfile.empty())
@@ -303,7 +278,8 @@ static void runNewPMPasses(const Config &Conf, Module &Mod, TargetMachine *TM,
   PassBuilder PB(Mod.getContext(), TM, Conf.PTO, PGOOpt, &PIC,
                  FS ? FS : vfs::getRealFileSystem());
 
-  RegisterPassPlugins(Conf, PB);
+  for (const std::unique_ptr<PassPlugin> &Plugin : PassPlugins)
+    Plugin->registerPassBuilderCallbacks(PB);
 
   std::unique_ptr<TargetLibraryInfoImpl> TLII(
       new TargetLibraryInfoImpl(TM->getTargetTriple(), TM->Options.VecLib));
@@ -411,6 +387,7 @@ bool lto::opt(const Config &Conf, TargetMachine *TM, unsigned Task, Module &Mod,
               const ModuleSummaryIndex *ImportSummary,
               const std::vector<uint8_t> &CmdArgs,
               ArrayRef<StringRef> BitcodeLibFuncs,
+              ArrayRef<std::unique_ptr<PassPlugin>> PassPlugins,
               IntrusiveRefCntPtr<vfs::FileSystem> FS) {
   llvm::TimeTraceScope timeScope("opt");
   if (EmbedBitcode == LTOBitcodeEmbedding::EmbedPostMergePreOptimized) {
@@ -440,14 +417,15 @@ bool lto::opt(const Config &Conf, TargetMachine *TM, unsigned Task, Module &Mod,
                                            BitcodeLibFuncs.end());
     // FIXME: Plumb the combined index into the new pass manager.
     runNewPMPasses(Conf, Mod, TM, Conf.OptLevel, IsThinLTO, ExportSummary,
-                   ImportSummary, BitcodeLibFuncsSet, FS);
+                   ImportSummary, BitcodeLibFuncsSet, PassPlugins, FS);
   }
   return !Conf.PostOptModuleHook || Conf.PostOptModuleHook(Task, Mod);
 }
 
 static void codegen(const Config &Conf, TargetMachine *TM,
                     AddStreamFn AddStream, unsigned Task, Module &Mod,
-                    const ModuleSummaryIndex &CombinedIndex) {
+                    const ModuleSummaryIndex &CombinedIndex,
+                    ArrayRef<std::unique_ptr<PassPlugin>> PassPlugins) {
   llvm::TimeTraceScope timeScope("codegen");
   if (Conf.PreCodeGenModuleHook && !Conf.PreCodeGenModuleHook(Task, Mod))
     return;
@@ -491,8 +469,8 @@ static void codegen(const Config &Conf, TargetMachine *TM,
       !isEmptyModule(Mod) ? &CombinedIndex : nullptr;
 
   // Allow plugins to handle or even take over code generation entirely.
-  for (const PassPlugin *Plugin : getPassPlugins(Conf)) {
-    if (Plugin->invokePreCodeGenCallback(
+  for (const std::unique_ptr<PassPlugin> &Plugin : PassPlugins) {
+    if (Plugin->preCodeGenCallback(
             *TM, Mod, *Stream->OS, DwoOut ? &DwoOut->os() : nullptr,
             Conf.CGFileType, /*DisableVerify=*/true,
             /*DisableSimplifyLibCalls=*/false, MSI, vfs::getRealFileSystem())) {
@@ -618,8 +596,14 @@ static Error splitCodeGen(const Config &C, TargetMachine *TM,
               std::unique_ptr<TargetMachine> TM =
                   createTargetMachine(C, T, *MPartInCtx);
 
+              // Instantiate all the pass plugins.
+              SmallVector<std::unique_ptr<PassPlugin>> Plugins;
+              if (Error Err = instantiatePlugins(C.PassPlugins,
+                                                 C.PassPluginArgs, Plugins))
+                reportFatalUsageError(std::move(Err));
+
               codegen(C, TM.get(), PartitionAddStream, ThreadId, *MPartInCtx,
-                      CombinedIndex);
+                      CombinedIndex, Plugins);
             },
             // Pass BC using std::move to ensure that it get moved rather than
             // copied into the thread's context.
@@ -679,16 +663,21 @@ Error lto::backend(const Config &C, AddStreamFn AddStream,
 
   std::unique_ptr<TargetMachine> TM = createTargetMachine(C, *TOrErr, Mod);
 
+  // Instantiate all the pass plugins.
+  SmallVector<std::unique_ptr<PassPlugin>> Plugins;
+  if (Error Err = instantiatePlugins(C.PassPlugins, C.PassPluginArgs, Plugins))
+    return Err;
+
   LLVM_DEBUG(dbgs() << "Running regular LTO\n");
   if (!C.CodeGenOnly) {
     if (!opt(C, TM.get(), 0, Mod, /*IsThinLTO=*/false,
              /*ExportSummary=*/&CombinedIndex, /*ImportSummary=*/nullptr,
-             /*CmdArgs*/ std::vector<uint8_t>(), BitcodeLibFuncs))
+             /*CmdArgs*/ std::vector<uint8_t>(), BitcodeLibFuncs, Plugins))
       return Error::success();
   }
 
   if (ParallelCodeGenParallelismLevel == 1) {
-    codegen(C, TM.get(), AddStream, 0, Mod, CombinedIndex);
+    codegen(C, TM.get(), AddStream, 0, Mod, CombinedIndex, Plugins);
   } else {
     if (PartitionsFC.isValid() && !canCacheLTOPartitions(C, CombinedIndex)) {
       LLVM_DEBUG(dbgs() << "splitCodeGen: partition caching disabled by "
@@ -747,6 +736,12 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
 
   std::unique_ptr<TargetMachine> TM = createTargetMachine(Conf, *TOrErr, Mod);
 
+  // Instantiate all the pass plugins.
+  SmallVector<std::unique_ptr<PassPlugin>> Plugins;
+  if (Error Err =
+          instantiatePlugins(Conf.PassPlugins, Conf.PassPluginArgs, Plugins))
+    return Err;
+
   // Setup optimization remarks.
   auto DiagFileOrErr = lto::setupLLVMOptimizationRemarks(
       Mod.getContext(), Conf.RemarksFilename, Conf.RemarksPasses,
@@ -764,7 +759,7 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
   if (CodeGenOnly) {
     // If CodeGenOnly is set, we only perform code generation and skip
     // optimization. This value may differ from Conf.CodeGenOnly.
-    codegen(Conf, TM.get(), AddStream, Task, Mod, CombinedIndex);
+    codegen(Conf, TM.get(), AddStream, Task, Mod, CombinedIndex, Plugins);
     return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
   }
 
@@ -777,7 +772,7 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
         // Perform optimization and code generation for ThinLTO.
         if (!opt(Conf, TM, Task, Mod, /*IsThinLTO=*/true,
                  /*ExportSummary=*/nullptr, /*ImportSummary=*/&CombinedIndex,
-                 CmdArgs, BitcodeLibFuncs, FS))
+                 CmdArgs, BitcodeLibFuncs, Plugins, FS))
           return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
 
         // Save the current module before the first codegen round.
@@ -787,7 +782,7 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
         if (IRAddStream)
           cgdata::saveModuleForTwoRounds(Mod, Task, IRAddStream);
 
-        codegen(Conf, TM, AddStream, Task, Mod, CombinedIndex);
+        codegen(Conf, TM, AddStream, Task, Mod, CombinedIndex, Plugins);
         return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
       };
 

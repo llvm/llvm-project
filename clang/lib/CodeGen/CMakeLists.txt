@@ -10,7 +10,6 @@ set(LLVM_LINK_COMPONENTS
   Coroutines
   Coverage
   Demangle
-  Extensions
   FrontendDriver
   FrontendHLSL
   FrontendOpenMP

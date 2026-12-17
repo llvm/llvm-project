@@ -17,18 +17,22 @@ InlineAdvisor *DefaultAdvisorFactory(Module &M, FunctionAnalysisManager &FAM,
   return new DefaultInlineAdvisor(M, FAM, Params, IC);
 }
 
+class DynamicAdvisorPlugin : public PassPlugin {
+public:
+  DynamicAdvisorPlugin() : PassPlugin("DynamicDefaultAdvisor") {}
+
+  void registerPassBuilderCallbacks(PassBuilder &PB) override {
+    PB.registerAnalysisRegistrationCallback([](ModuleAnalysisManager &MAM) {
+      PluginInlineAdvisorAnalysis PA(DefaultAdvisorFactory);
+      MAM.registerPass([&] { return PA; });
+    });
+  }
+};
+
 } // namespace
 
-/* New PM Registration */
 llvm::PassPluginLibraryInfo getDefaultDynamicAdvisorPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "DynamicDefaultAdvisor", LLVM_VERSION_STRING,
-          [](PassBuilder &PB) {
-            PB.registerAnalysisRegistrationCallback(
-                [](ModuleAnalysisManager &MAM) {
-                  PluginInlineAdvisorAnalysis PA(DefaultAdvisorFactory);
-                  MAM.registerPass([&] { return PA; });
-                });
-          }};
+  return getPassPluginLibraryInfo<DynamicAdvisorPlugin>();
 }
 
 extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo

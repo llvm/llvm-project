@@ -48,11 +48,13 @@ TEST(PluginsTests, LoadPlugin) {
   auto PluginPath = LibPath();
   ASSERT_NE("", PluginPath);
 
-  Expected<PassPlugin> Plugin = PassPlugin::load(PluginPath);
-  ASSERT_TRUE(!!Plugin) << "Plugin path: " << PluginPath;
+  Expected<PassPluginLibraryInfo> PluginInfo = loadPluginFromDSO(PluginPath);
+  ASSERT_TRUE(!!PluginInfo) << "Plugin path: " << PluginPath;
 
-  ASSERT_EQ(TEST_PLUGIN_NAME, Plugin->getPluginName());
-  ASSERT_EQ(TEST_PLUGIN_VERSION, Plugin->getPluginVersion());
+  std::unique_ptr<PassPlugin> Plugin = PluginInfo->Instantiate();
+  ASSERT_TRUE(!!Plugin) << "plugin instantion failed";
+
+  ASSERT_EQ(TEST_PLUGIN_NAME, Plugin->getName());
 
   LLVMContext C;
   PassBuilder PB(C);
@@ -77,29 +79,32 @@ TEST(PluginsTests, LoadMultiplePlugins) {
   ASSERT_NE("", DoublerPluginPath);
   ASSERT_NE("", TestPluginPath);
 
-  Expected<PassPlugin> DoublerPlugin1 = PassPlugin::load(DoublerPluginPath);
-  ASSERT_TRUE(!!DoublerPlugin1)
-      << "Plugin path: " << DoublerPlugin1->getFilename();
+  Expected<PassPluginLibraryInfo> DoublerPluginInfo1 =
+      loadPluginFromDSO(DoublerPluginPath);
+  ASSERT_TRUE(!!DoublerPluginInfo1) << "Plugin path: " << DoublerPluginPath;
+  std::unique_ptr<PassPlugin> DoublerPlugin1 =
+      DoublerPluginInfo1->Instantiate();
 
-  Expected<PassPlugin> TestPlugin = PassPlugin::load(TestPluginPath);
-  ASSERT_TRUE(!!TestPlugin) << "Plugin path: " << TestPlugin->getFilename();
+  Expected<PassPluginLibraryInfo> TestPluginInfo =
+      loadPluginFromDSO(TestPluginPath);
+  ASSERT_TRUE(!!TestPluginInfo) << "Plugin path: " << TestPluginPath;
+  std::unique_ptr<PassPlugin> TestPlugin = TestPluginInfo->Instantiate();
 
   // If llvmGetPassPluginInfo is resolved as a weak symbol taking into account
-  // all loaded symbols, the second call to PassPlugin::load will actually
+  // all loaded symbols, the second call to loadPluginFromDSO will actually
   // return the llvmGetPassPluginInfo from the most recently loaded plugin, in
   // this case TestPlugin.
-  Expected<PassPlugin> DoublerPlugin2 = PassPlugin::load(DoublerPluginPath);
-  ASSERT_TRUE(!!DoublerPlugin2)
-      << "Plugin path: " << DoublerPlugin2->getFilename();
+  Expected<PassPluginLibraryInfo> DoublerPluginInfo2 =
+      loadPluginFromDSO(DoublerPluginPath);
+  ASSERT_TRUE(!!DoublerPluginInfo2) << "Plugin path: " << DoublerPluginPath;
+  std::unique_ptr<PassPlugin> DoublerPlugin2 =
+      DoublerPluginInfo2->Instantiate();
 
-  ASSERT_EQ("DoublerPlugin", DoublerPlugin1->getPluginName());
-  ASSERT_EQ("2.2-unit", DoublerPlugin1->getPluginVersion());
-  ASSERT_EQ(TEST_PLUGIN_NAME, TestPlugin->getPluginName());
-  ASSERT_EQ(TEST_PLUGIN_VERSION, TestPlugin->getPluginVersion());
+  ASSERT_EQ("DoublerPlugin", DoublerPlugin1->getName());
+  ASSERT_EQ(TEST_PLUGIN_NAME, TestPlugin->getName());
   // Check that the plugin name/version is set correctly when loaded a second
   // time
-  ASSERT_EQ("DoublerPlugin", DoublerPlugin2->getPluginName());
-  ASSERT_EQ("2.2-unit", DoublerPlugin2->getPluginVersion());
+  ASSERT_EQ("DoublerPlugin", DoublerPlugin2->getName());
 
   LLVMContext C;
   PassBuilder PB(C);

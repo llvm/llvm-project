@@ -21,6 +21,7 @@
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/Passes/PassBuilder.h"
+#include "llvm/Plugins/PassPlugin.h"
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/LibraryOptionsContext.h"
@@ -55,14 +56,9 @@ struct Config {
   TargetOptions Options;
   std::vector<std::string> MAttrs;
   std::vector<std::string> MllvmArgs;
-  // Pass-plugins already loaded by the client. LTO does not take ownership, so
-  // they must outlive the lto::LTO object.
-  std::vector<llvm::PassPlugin *> LoadedPassPlugins;
-  // Plugins that are passed by filename are loaded in lto::LTO::run(). Clients
-  // that call lto::backend(), lto::thinBackend() or lto::opt() directly must
-  // use LoadedPassPlugins.
-  std::vector<std::string> PassPluginFilenames;
-  // "<plugin>,<arg>" values that lto::LTO::run() passes to pass plugins.
+  // Pass plugins, will be instantiated per-thread.
+  std::vector<PassPluginLibraryInfo> PassPlugins;
+  // "<plugin>,<arg>" values that are passed to pass plugins.
   std::vector<std::string> PassPluginArgs;
   std::function<void(PassBuilder &)> PassBuilderCallback;
   std::optional<Reloc::Model> RelocModel = Reloc::PIC_;

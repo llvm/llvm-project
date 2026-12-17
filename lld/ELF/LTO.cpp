@@ -39,6 +39,10 @@ using namespace llvm::ELF;
 using namespace lld;
 using namespace lld::elf;
 
+#define HANDLE_EXTENSION(Ext)                                                  \
+  llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
+#include "llvm/Support/Extension.def"
+
 static AddBufferFn
 createAddBufferFn(std::vector<std::unique_ptr<MemoryBuffer>> &files,
                   SmallVectorImpl<std::string> &filenames) {
@@ -135,8 +139,15 @@ static lto::Config createConfig(Ctx &ctx) {
   c.StatsFile = std::string(ctx.arg.optStatsFilename);
 
   c.SampleProfile = std::string(ctx.arg.ltoSampleProfile);
-  for (StringRef pluginFn : ctx.arg.passPlugins)
-    c.PassPluginFilenames.push_back(std::string(pluginFn));
+  for (StringRef path : ctx.arg.passPlugins) {
+    Expected<PassPluginLibraryInfo> plugin = loadPluginFromDSO(path);
+    if (!plugin)
+      error(toString(plugin.takeError()));
+    else
+      c.PassPlugins.emplace_back(plugin.get());
+  }
+#define HANDLE_EXTENSION(Ext) c.PassPlugins.push_back(get##Ext##PluginInfo());
+#include "llvm/Support/Extension.def"
   for (StringRef arg : ctx.arg.passPluginArgs)
     c.PassPluginArgs.push_back(std::string(arg));
   c.DebugPassManager = ctx.arg.ltoDebugPassManager;

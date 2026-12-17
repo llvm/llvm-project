@@ -24,6 +24,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Plugins/PassPlugin.h"
 #include "llvm/Support/BuryPointer.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/LibraryOptionsContext.h"
@@ -38,7 +39,6 @@
 
 namespace llvm {
 class raw_fd_ostream;
-class PassPlugin;
 class Timer;
 class TimerGroup;
 }
@@ -148,7 +148,7 @@ class CompilerInstance : public ModuleLoader {
   std::unique_ptr<Sema> TheSema;
 
   /// Back-end pass plugins.
-  std::vector<std::unique_ptr<llvm::PassPlugin>> PassPlugins;
+  std::vector<llvm::PassPluginLibraryInfo> PassPlugins;
 
   /// The frontend timer group.
   std::unique_ptr<llvm::TimerGroup> timerGroup;
@@ -694,7 +694,7 @@ public:
   /// @name Back-end Pass Plugins
   /// @{
 
-  llvm::ArrayRef<std::unique_ptr<llvm::PassPlugin>> getPassPlugins() const {
+  llvm::ArrayRef<llvm::PassPluginLibraryInfo> getPassPlugins() const {
     return PassPlugins;
   }
 

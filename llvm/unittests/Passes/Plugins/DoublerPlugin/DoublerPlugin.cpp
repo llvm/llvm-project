@@ -24,8 +24,13 @@ struct DoublerModulePass : public OptionalPassInfoMixin<DoublerModulePass> {
 
     return PreservedAnalyses::none();
   }
+};
 
-  static void registerCallbacks(PassBuilder &PB) {
+class DoublerPassPlugin : public PassPlugin {
+public:
+  DoublerPassPlugin() : PassPlugin("DoublerPlugin") {}
+
+  void registerPassBuilderCallbacks(PassBuilder &PB) override {
     PB.registerPipelineParsingCallback(
         [](StringRef Name, ModulePassManager &PM,
            ArrayRef<PassBuilder::PipelineElement> InnerPipeline) {
@@ -40,6 +45,5 @@ struct DoublerModulePass : public OptionalPassInfoMixin<DoublerModulePass> {
 
 extern "C" ::llvm::PassPluginLibraryInfo LLVM_ATTRIBUTE_WEAK
 llvmGetPassPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "DoublerPlugin", "2.2-unit",
-          DoublerModulePass::registerCallbacks};
+  return getPassPluginLibraryInfo<DoublerPassPlugin>();
 }

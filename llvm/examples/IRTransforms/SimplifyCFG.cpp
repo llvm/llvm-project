@@ -46,7 +46,6 @@ using namespace llvm;
 using namespace PatternMatch;
 
 enum TutorialVersion { V1, V2, V3 };
-static TutorialVersion Version = V1;
 
 #define DEBUG_TYPE "tut-simplifycfg"
 
@@ -363,6 +362,9 @@ static bool doSimplify_v3(Function &F, DominatorTree &DT) {
 
 namespace {
 struct SimplifyCFGPass : public OptionalPassInfoMixin<SimplifyCFGPass> {
+  TutorialVersion Version;
+  SimplifyCFGPass(TutorialVersion Version) : Version(Version) {}
+
   PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM) {
     switch (Version) {
     case V1:
@@ -383,42 +385,47 @@ struct SimplifyCFGPass : public OptionalPassInfoMixin<SimplifyCFGPass> {
     return PreservedAnalyses::none();
   }
 };
-} // namespace
 
-// Selects the tutorial version with -plugin-arg=SimplifyCFG,v1 (or v2, v3).
-static Error parseArguments(ArrayRef<const char *> Args) {
-  std::optional<TutorialVersion> V;
-  if (Args.size() == 1)
-    V = StringSwitch<std::optional<TutorialVersion>>(Args[0])
-            .Case("v1", V1)
-            .Case("v2", V2)
-            .Case("v3", V3)
-            .Default(std::nullopt);
-  if (!V)
-    return createStringError(
-        "SimplifyCFG: expected one argument, v1, v2 or v3");
-  Version = *V;
-  return Error::success();
-}
+class ExampleIRTransformsPlugin : public PassPlugin {
+  TutorialVersion Version = V1;
+
+public:
+  ExampleIRTransformsPlugin() : PassPlugin("SimplifyCFG") {}
+
+  void registerPassBuilderCallbacks(PassBuilder &PB) override {
+    PB.registerPipelineParsingCallback(
+        [this](StringRef Name, llvm::FunctionPassManager &PM,
+               ArrayRef<llvm::PassBuilder::PipelineElement>) {
+          if (Name == "tut-simplifycfg") {
+            PM.addPass(SimplifyCFGPass(Version));
+            return true;
+          }
+          return false;
+        });
+  }
+
+  // Selects the tutorial version with -plugin-arg=SimplifyCFG,v1 (or v2, v3).
+  Error parseArguments(ArrayRef<const char *> Args) override {
+    std::optional<TutorialVersion> V;
+    if (Args.size() == 1)
+      V = StringSwitch<std::optional<TutorialVersion>>(Args[0])
+              .Case("v1", V1)
+              .Case("v2", V2)
+              .Case("v3", V3)
+              .Default(std::nullopt);
+    if (!V)
+      return createStringError(
+          "SimplifyCFG: expected one argument, v1, v2 or v3");
+    Version = *V;
+    return Error::success();
+  }
+};
+
+} // namespace
 
 /* New PM Registration */
 llvm::PassPluginLibraryInfo getExampleIRTransformsPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION,
-          "SimplifyCFG",
-          LLVM_VERSION_STRING,
-          [](PassBuilder &PB) {
-            PB.registerPipelineParsingCallback(
-                [](StringRef Name, llvm::FunctionPassManager &PM,
-                   ArrayRef<llvm::PassBuilder::PipelineElement>) {
-                  if (Name == "tut-simplifycfg") {
-                    PM.addPass(SimplifyCFGPass());
-                    return true;
-                  }
-                  return false;
-                });
-          },
-          nullptr,
-          parseArguments};
+  return getPassPluginLibraryInfo<ExampleIRTransformsPlugin>();
 }
 
 #ifndef LLVM_EXAMPLEIRTRANSFORMS_LINK_INTO_TOOLS

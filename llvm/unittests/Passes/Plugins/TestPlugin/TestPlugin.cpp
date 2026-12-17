@@ -17,8 +17,13 @@ struct TestModulePass : public OptionalPassInfoMixin<TestModulePass> {
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM) {
     return PreservedAnalyses::all();
   }
+};
 
-  static void registerCallbacks(PassBuilder &PB) {
+class TestPlugin : public PassPlugin {
+public:
+  TestPlugin() : PassPlugin(TEST_PLUGIN_NAME) {}
+
+  void registerPassBuilderCallbacks(PassBuilder &PB) override {
     PB.registerPipelineParsingCallback(
         [](StringRef Name, ModulePassManager &PM,
            ArrayRef<PassBuilder::PipelineElement> InnerPipeline) {
@@ -33,6 +38,5 @@ struct TestModulePass : public OptionalPassInfoMixin<TestModulePass> {
 
 extern "C" ::llvm::PassPluginLibraryInfo LLVM_ATTRIBUTE_WEAK
 llvmGetPassPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, TEST_PLUGIN_NAME, TEST_PLUGIN_VERSION,
-          TestModulePass::registerCallbacks};
+  return getPassPluginLibraryInfo<TestPlugin>();
 }

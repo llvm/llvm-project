@@ -11,6 +11,7 @@ set(LLVM_LINK_COMPONENTS
   IRReader
   Object
   Option
+  Plugins
   Support
   TargetParser
   CodeGen

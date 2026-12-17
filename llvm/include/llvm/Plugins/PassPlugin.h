@@ -20,7 +20,9 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/VirtualFileSystemFwd.h"
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace llvm {
@@ -28,42 +30,27 @@ class Module;
 class ModuleSummaryIndex;
 class PassBuilder;
 class TargetMachine;
-namespace vfs {
-class FileSystem;
-} // namespace vfs
 
-/// \macro LLVM_PLUGIN_API_VERSION
-/// Identifies the API version understood by this plugin.
-///
-/// When a plugin is loaded, the driver will check it's supported plugin version
-/// against that of the plugin. A mismatch is an error. The supported version
-/// will be incremented for ABI-breaking changes to the \c PassPluginLibraryInfo
-/// struct, i.e. when callbacks are added, removed, or reordered.
-#define LLVM_PLUGIN_API_VERSION 3
+/// A loaded pass plugin. This class is supposed to be subclassed out by plugin
+/// implementors; virtual functions provide extension points that are invoked by
+/// the driver. Multi-threaded drivers will instantiate one instance per thread.
+class LLVM_ABI PassPlugin {
+  StringRef Name;
 
-extern "C" {
-/// Information about the plugin required to load its passes
-///
-/// This struct defines the core interface for pass plugins and is supposed to
-/// be filled out by plugin implementors. Unused function pointers can be set to
-/// nullptr. LLVM-side users of a plugin are expected to use the \c PassPlugin
-/// class below to interface with it. Hosts may invoke callbacks concurrently,
-/// e.g. for parallel ThinLTO backends, so plugins must guard any state they
-/// share between invocations.
-struct PassPluginLibraryInfo {
-  /// The API version understood by this plugin, usually \c
-  /// LLVM_PLUGIN_API_VERSION
-  uint32_t APIVersion;
-  /// A meaningful name of the plugin. -plugin-arg=<PluginName>,<arg> passes
+public:
+  /// Set a meaningful name of the plugin. -plugin-arg=<PluginName>,<arg> passes
   /// <arg> to the plugin with this name.
-  const char *PluginName;
-  /// The version of the plugin.
-  const char *PluginVersion;
+  PassPlugin(llvm::StringRef Name) : Name(Name) {}
+  virtual ~PassPlugin();
 
-  /// The callback for registering plugin passes with a \c PassBuilder
-  /// instance
-  void (*RegisterPassBuilderCallbacks)(PassBuilder &) = nullptr;
+  StringRef getName() const { return Name; }
 
+  /// The callback for registering plugin passes with a PassBuilder.
+  virtual void registerPassBuilderCallbacks(PassBuilder &PB) {}
+
+  /// Invoke the pre-codegen callback. Keep the signature in sync with
+  /// llvm::runCodeGenPipeline().
+  ///
   /// Callback called before running the back-end passes on the module. The
   /// callback can generate code itself by writing the expected output to OS
   /// and returning true to prevent the default pipeline and further plugin
@@ -77,100 +64,90 @@ struct PassPluginLibraryInfo {
   /// The callback might be invoked from a worker thread, so exiting inside the
   /// callback is unsafe. Failures should be reported through the module's
   /// context instead and return false.
-  bool (*PreCodeGenCallback)(TargetMachine &TM, Module &M,
-                             raw_pwrite_stream &OS, raw_pwrite_stream *DwoOS,
-                             CodeGenFileType CGFT, bool DisableVerify,
-                             bool DisableSimplifyLibCalls,
-                             const ModuleSummaryIndex *MSI,
-                             IntrusiveRefCntPtr<vfs::FileSystem> VFS) = nullptr;
+  virtual bool preCodeGenCallback(TargetMachine &TM, Module &M,
+                                  raw_pwrite_stream &OS,
+                                  raw_pwrite_stream *DwoOS,
+                                  CodeGenFileType CGFT, bool DisableVerify,
+                                  bool DisableSimplifyLibCalls,
+                                  const ModuleSummaryIndex *MSI,
+                                  IntrusiveRefCntPtr<vfs::FileSystem> VFS) {
+    return false;
+  }
 
   /// Callback receiving the arguments given to the plugin, e.g. by
   /// -plugin-arg=<PluginName>,<arg>, in order.
-  Error (*ParseArguments)(ArrayRef<const char *> Args) = nullptr;
+  virtual Error parseArguments(ArrayRef<const char *> Args) {
+    if (Args.empty())
+      return Error::success();
+    return createStringError("pass plugin '" + Twine(Name) +
+                             "' does not accept arguments");
+  }
+};
+
+/// \macro LLVM_PLUGIN_API_VERSION
+#define LLVM_PLUGIN_API_VERSION (LLVM_VERSION_MAJOR * 100 + LLVM_VERSION_MINOR)
+
+extern "C" {
+/// Information about the plugin required to load its passes
+struct PassPluginLibraryInfo {
+  /// The LLVM API version this plugin is compiled against, should be \c
+  /// LLVM_PLUGIN_API_VERSION. As plugins use the C++ API, they must be compiled
+  /// against the same version of LLVM. This field provides some guard rails
+  /// against accidentally loading incompatible plugins, which can lead to
+  /// crashes/misbehavior that could otherwise be hard to identify.
+  uint32_t APIVersion;
+  /// Callback to create a new instance of the PassPlugin subclass.
+  std::unique_ptr<PassPlugin> (*Instantiate)();
 };
 }
 
-/// A loaded pass plugin.
+/// Convenience function to create a PassPluginLibraryInfo for a PassPlugin
+/// subclass. Intended to be returned from \c llvmGetPassPluginInfo.
+template <typename T> static PassPluginLibraryInfo getPassPluginLibraryInfo() {
+  return PassPluginLibraryInfo{LLVM_PLUGIN_API_VERSION,
+                               []() -> std::unique_ptr<PassPlugin> {
+                                 return std::unique_ptr<PassPlugin>(new T());
+                               }};
+}
+
+/// Attempts to load a pass plugin from a given file.
 ///
-/// An instance of this class wraps a loaded pass plugin and gives access to
-/// its interface defined by the \c PassPluginLibraryInfo it exposes.
-class PassPlugin {
-public:
-  /// Attempts to load a pass plugin from a given file.
-  ///
-  /// \returns Returns an error if either the library cannot be found or loaded,
-  /// there is no public entry point, or the plugin implements the wrong API
-  /// version.
-  LLVM_ABI static Expected<PassPlugin> load(StringRef Filename);
+/// \returns Returns an error if either the library cannot be found or loaded,
+/// there is no public entry point, or the plugin implements the wrong API
+/// version.
+LLVM_ABI Expected<PassPluginLibraryInfo> loadPluginFromDSO(StringRef Filename);
 
-  /// Get the filename of the loaded plugin.
-  StringRef getFilename() const { return Filename; }
-
-  /// Get the plugin name
-  StringRef getPluginName() const { return Info.PluginName; }
-
-  /// Get the plugin version
-  StringRef getPluginVersion() const { return Info.PluginVersion; }
-
-  /// Get the plugin API version
-  uint32_t getAPIVersion() const { return Info.APIVersion; }
-
-  const PassPluginLibraryInfo &getInfo() const { return Info; }
-
-  /// Invoke the PassBuilder callback registration
-  void registerPassBuilderCallbacks(PassBuilder &PB) const {
-    if (Info.RegisterPassBuilderCallbacks)
-      Info.RegisterPassBuilderCallbacks(PB);
-  }
-
-  /// Invoke the pre-codegen callback. Keep the signature in sync with
-  /// llvm::runCodeGenPipeline().
-  LLVM_ABI bool
-  invokePreCodeGenCallback(TargetMachine &TM, Module &M, raw_pwrite_stream &OS,
-                           raw_pwrite_stream *DwoOS, CodeGenFileType CGFT,
-                           bool DisableVerify, bool DisableSimplifyLibCalls,
-                           const ModuleSummaryIndex *MSI,
-                           IntrusiveRefCntPtr<vfs::FileSystem> VFS) const;
-
-private:
-  PassPlugin(const std::string &Filename, const sys::DynamicLibrary &Library)
-      : Filename(Filename), Library(Library), Info() {}
-
-  std::string Filename;
-  sys::DynamicLibrary Library;
-  PassPluginLibraryInfo Info;
-};
-
-/// Passes each "<PluginName>,<arg>" in \p Args to the \c ParseArguments
+/// Instantiate plugins in Info, distribute plugin Args to the instances by
+/// plugin name, and store the resulting instances in OutPlugins, which must be
+/// empty when called.
+///
+/// Passes each "<PluginName>,<arg>" in \p Args to the \c parseArguments
 /// callback of the extension in \p Infos with that name. Two extensions with
 /// the same name are an error.
-LLVM_ABI Error passPluginArguments(ArrayRef<PassPluginLibraryInfo> Infos,
-                                   ArrayRef<std::string> Args);
+LLVM_ABI Error instantiatePlugins(
+    ArrayRef<PassPluginLibraryInfo> Infos, ArrayRef<std::string> Args,
+    SmallVectorImpl<std::unique_ptr<PassPlugin>> &OutPlugins);
 } // namespace llvm
 
-// The function returns a struct with default initializers.
-#ifdef __clang__
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
-#endif
 /// The public entry point for a pass plugin.
 ///
 /// When a plugin is loaded by the driver, it will call this entry point to
 /// obtain information about this plugin and about how to register its passes.
-/// This function needs to be implemented by the plugin, see the example below:
+/// This function needs to be implemented by the plugin and should return the
+/// result of \c getPassPluginLibraryInfo. Example:
 ///
 /// ```
+/// class MyPassPlugin : public PassPlugin {
+/// public:
+///   MyPassPlugin() : PassPlugin("MyPass") {}
+///   void registerPassBuilderCallbacks(PassBuilder &PB) override { /* ... */ }
+/// };
 /// extern "C" ::llvm::PassPluginLibraryInfo LLVM_ATTRIBUTE_WEAK
 /// llvmGetPassPluginInfo() {
-///   return {
-///     LLVM_PLUGIN_API_VERSION, "MyPlugin", "v0.1", [](PassBuilder &PB) { ... }
-///   };
+///   return getPassPluginLibraryInfo<MyPassPlugin>();
 /// }
 /// ```
 extern "C" LLVM_ABI_EXPORT ::llvm::PassPluginLibraryInfo LLVM_ATTRIBUTE_WEAK
 llvmGetPassPluginInfo();
-#ifdef __clang__
-#pragma clang diagnostic pop
-#endif
 
 #endif /* LLVM_PLUGINS_PASSPLUGIN_H */

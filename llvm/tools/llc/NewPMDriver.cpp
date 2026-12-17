@@ -90,7 +90,8 @@ int llvm::compileModuleWithNewPM(
     std::unique_ptr<TargetMachine> Target, std::unique_ptr<ToolOutputFile> Out,
     std::unique_ptr<ToolOutputFile> DwoOut, LLVMContext &Context,
     const TargetLibraryInfoImpl &TLII, VerifierKind VK, StringRef PassPipeline,
-    ArrayRef<PassPlugin> PassPlugins, CodeGenFileType FileType) {
+    ArrayRef<std::unique_ptr<PassPlugin>> PassPlugins,
+    CodeGenFileType FileType) {
 
   raw_pwrite_stream *OS = &Out->os();
 
@@ -142,7 +143,7 @@ int llvm::compileModuleWithNewPM(
 
   PassBuilder PB(Context, Target.get(), std::nullopt, std::nullopt, &PIC);
   for (auto &PassPlugin : PassPlugins)
-    PassPlugin.registerPassBuilderCallbacks(PB);
+    PassPlugin->registerPassBuilderCallbacks(PB);
   PB.registerModuleAnalyses(MAM);
   PB.registerCGSCCAnalyses(CGAM);
   PB.registerFunctionAnalyses(FAM);

@@ -34,6 +34,10 @@
 ! RUN: not %flang_fc1 -emit-obj %s -o - %loadbye -fpass-plugin-arg=Bye,-last-words \
 ! RUN: 2>&1 | FileCheck %s --check-prefix=CHECK-ERR
 
+! Argument parsing errors reported by plugins should be forwarded.
+! RUN: not %flang_fc1 -emit-obj %s -o - %loadbye -fpass-plugin-arg=Bye,-nope \
+! RUN: 2>&1 | FileCheck %s --check-prefix=CHECK-BADOPT
+
 ! CHECK-INACTIVE-NOT: Bye
 ! CHECK-INACTIVE: empty_:
 ! CHECK-ACTIVE: CodeGen Bye
@@ -42,6 +46,7 @@
 ! CHECK-LLVM-NOT: Bye
 ! CHECK-LLVM: define{{.*}} void @empty_
 ! CHECK-ERR: error: last words unsupported for binary output
+! CHECK-BADOPT: error: Bye: Unknown command line argument '-nope'.
 
 subroutine empty
 end subroutine empty

@@ -38,6 +38,7 @@ struct CompilerInstance {
   FunctionAnalysisManager FAM;
   CGSCCAnalysisManager CGAM;
   ModuleAnalysisManager MAM;
+  std::unique_ptr<PassPlugin> Plugin;
 
   SMDiagnostic Error;
 
@@ -45,8 +46,10 @@ struct CompilerInstance {
   void setupPlugin() {
     auto PluginPath = libPath();
     ASSERT_NE("", PluginPath);
-    Expected<PassPlugin> Plugin = PassPlugin::load(PluginPath);
-    ASSERT_TRUE(!!Plugin) << "Plugin path: " << PluginPath;
+    Expected<PassPluginLibraryInfo> PluginInfo = loadPluginFromDSO(PluginPath);
+    ASSERT_TRUE(!!PluginInfo) << "Plugin path: " << PluginPath;
+    // Plugin instance must be alive for the entire compilation.
+    Plugin = PluginInfo->Instantiate();
     Plugin->registerPassBuilderCallbacks(PB);
   }
 

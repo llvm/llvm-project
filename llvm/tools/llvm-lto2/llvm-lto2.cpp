@@ -401,7 +401,12 @@ static int run(int argc, char **argv) {
 
   Conf.OptLevel = OptLevel - '0';
   Conf.Freestanding = EnableFreestanding;
-  llvm::append_range(Conf.PassPluginFilenames, PassPlugins);
+  for (const std::string &Path : PassPlugins) {
+    auto Plugin = loadPluginFromDSO(Path);
+    if (!Plugin)
+      reportFatalUsageError(Plugin.takeError());
+    Conf.PassPlugins.emplace_back(Plugin.get());
+  }
   if (auto Level = CodeGenOpt::parseLevel(CGOptLevel)) {
     Conf.CGOptLevel = *Level;
   } else {
