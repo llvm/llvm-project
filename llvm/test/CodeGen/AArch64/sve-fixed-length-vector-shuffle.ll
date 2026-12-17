@@ -1000,20 +1000,21 @@ define void @insert_subvector_shuffle_v4i64_index_1(ptr %a, ptr %b, ptr %p) vsca
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    ptrue p0.d, vl4
 ; CHECK-NEXT:    ptrue p1.d, vl2
-; CHECK-NEXT:    ld1d { z0.d }, p0/z, [x0]
-; CHECK-NEXT:    ld1d { z1.d }, p0/z, [x1]
-; CHECK-NEXT:    mov z2.d, z0.d[3]
-; CHECK-NEXT:    mov z3.d, z1.d[2]
-; CHECK-NEXT:    // kill: def $q0 killed $q0 killed $z0 def $z0
-; CHECK-NEXT:    mov v0.d[1], v1.d[1]
-; CHECK-NEXT:    fmov x8, d2
-; CHECK-NEXT:    mov v3.d[1], x8
-; CHECK-NEXT:    splice z0.d, p1, z0.d, z3.d
-; CHECK-NEXT:    st1d { z0.d }, p0, [x2]
+; CHECK-NEXT:    ld1d { z0.d }, p0/z, [x1]
+; CHECK-NEXT:    ld1d { z1.d }, p0/z, [x0]
+; CHECK-NEXT:    mov x8, v0.d[1]
+; CHECK-NEXT:    mov z2.d, z1.d[3]
+; CHECK-NEXT:    // kill: def $q1 killed $q1 killed $z1 def $z1
+; CHECK-NEXT:    mov v1.d[1], v0.d[0]
+; CHECK-NEXT:    fmov x9, d2
+; CHECK-NEXT:    fmov d2, x8
+; CHECK-NEXT:    mov v2.d[1], x9
+; CHECK-NEXT:    splice z1.d, p1, z1.d, z2.d
+; CHECK-NEXT:    st1d { z1.d }, p0, [x2]
 ; CHECK-NEXT:    ret
   %op1 = load <4 x i64>, ptr %a
   %op2 = load <4 x i64>, ptr %b
-  %ret = shufflevector <4 x i64> %op1, <4 x i64> %op2, <4 x i32> <i32 0, i32 5, i32 6, i32 3>
+  %ret = shufflevector <4 x i64> %op1, <4 x i64> %op2, <4 x i32> <i32 0, i32 4, i32 5, i32 3>
   store <4 x i64> %ret, ptr %p
   ret void
 }
