@@ -1954,7 +1954,7 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
         if (sym->isUndefined()) {
           // Report against the referencing dynamic debugging section when the
           // symbol's file has one.
-          auto *dbgObj = dyn_cast<ObjFile<ELFT>>(sym->file);
+          auto *dbgObj = dyn_cast<ObjFile>(sym->file);
           InputSectionBase *isec = dbgObj && dbgObj->dynDbgSec
                                        ? dbgObj->dynDbgSec.get()
                                        : unknownSec;

@@ -1038,14 +1038,13 @@ template <class ELFT>
 static bool
 processCallGraphRelocations(Ctx &ctx, SmallVector<uint32_t, 32> &symbolIndices,
                             ArrayRef<typename ELFT::CGProfile> &cgProfile,
-                            ObjFile<ELFT> *inputObj) {
+                            ObjFile *inputObj) {
   if (inputObj->cgProfileSectionIndex == SHN_UNDEF)
     return false;
 
-  ArrayRef<Elf_Shdr_Impl<ELFT>> objSections =
-      inputObj->template getRawShdrs<ELFT>();
+  ArrayRef<Elf_Shdr_Impl<ELFT>> objSections = inputObj->getRawShdrs<ELFT>();
   symbolIndices.clear();
-  const ELFFile<ELFT> &obj = inputObj->getObj();
+  const ELFFile<ELFT> obj = inputObj->getObj<ELFT>();
   cgProfile =
       check(obj.template getSectionContentsAsArray<typename ELFT::CGProfile>(
           objSections[inputObj->cgProfileSectionIndex]));
@@ -1088,8 +1087,8 @@ template <class ELFT> static void readCallGraphsFromObjectFiles(Ctx &ctx) {
   SmallVector<uint32_t, 32> symbolIndices;
   ArrayRef<typename ELFT::CGProfile> cgProfile;
   for (auto file : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file);
-    if (!processCallGraphRelocations(ctx, symbolIndices, cgProfile, obj))
+    auto *obj = cast<ObjFile>(file);
+    if (!processCallGraphRelocations<ELFT>(ctx, symbolIndices, cgProfile, obj))
       continue;
 
     if (symbolIndices.size() != cgProfile.size() * 2)
@@ -2736,11 +2735,11 @@ static void findKeepUniqueSections(Ctx &ctx, opt::InputArgList &args) {
   // Visit the address-significance table in each object file and mark each
   // referenced symbol as address-significant.
   for (InputFile *f : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(f);
+    auto *obj = cast<ObjFile>(f);
     ArrayRef<Symbol *> syms = obj->getSymbols();
     if (obj->addrsigSec) {
-      ArrayRef<uint8_t> contents = check(obj->getObj().getSectionContents(
-          obj->template getRawShdr<ELFT>(*obj->addrsigSec)));
+      ArrayRef<uint8_t> contents =
+          check(obj->getSectionContents(*obj->addrsigSec));
       const uint8_t *cur = contents.begin();
       while (cur != contents.end()) {
         unsigned size;
@@ -2839,7 +2838,7 @@ void LinkerDriver::compileBitcodeFiles(bool skipLinkedOutput) {
 
   ltoObjectFiles = lto->compile();
   for (auto &file : ltoObjectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file.get());
+    auto *obj = cast<ObjFile>(file.get());
     obj->parse(/*ignoreComdats=*/true);
 
     // This is only needed for AArch64 PAuth to set correct key in AUTH GOT
@@ -3235,7 +3234,7 @@ static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
   dctx.dynDbgRelocatable = !ctx.arg.relocatable;
 
   for (auto *file : ctx.objectFiles) {
-    auto *obj = cast<ObjFile<ELFT>>(file);
+    auto *obj = cast<ObjFile>(file);
     if (obj->dynDbgSec) {
       MemoryBufferRef mb(toStringRef(obj->dynDbgSec->contentMaybeDecompress()),
                          obj->mb.getBufferIdentifier());
@@ -3359,10 +3358,10 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   {
     llvm::TimeTraceScope timeScope("Initialize sections");
     parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
-      cast<ObjFile<ELFT>>(file)->initSectionsAndLocalSyms();
+      cast<ObjFile>(file)->initSectionsAndLocalSyms();
     });
     parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
-      cast<ObjFile<ELFT>>(file)->postParse();
+      cast<ObjFile>(file)->postParse();
     });
   }
   parallelForEach(ctx.bitcodeFiles,
@@ -3456,10 +3455,10 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   // more file will be added.
   auto newObjectFiles = ArrayRef(ctx.objectFiles).slice(numObjsBeforeLTO);
   parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
-    cast<ObjFile<ELFT>>(file)->initSectionsAndLocalSyms();
+    cast<ObjFile>(file)->initSectionsAndLocalSyms();
   });
   parallelForEachFineGrained(newObjectFiles, [](ELFFileBase *file) {
-    cast<ObjFile<ELFT>>(file)->postParse();
+    cast<ObjFile>(file)->postParse();
   });
   for (const DuplicateSymbol &d : ctx.duplicates)
     reportDuplicate(ctx, *d.sym, d.file, d.section, d.value);

@@ -29,7 +29,7 @@ class Symbol;
 
 class Defined;
 class SyntheticSection;
-template <class ELFT> class ObjFile;
+class ObjFile;
 class OutputSection;
 
 // Returned by InputSectionBase::relsOrRelas. At least two members are empty.
@@ -82,10 +82,8 @@ public:
     uint64_t offset;
   };
 
-  template <class ELFT>
-  InputSectionBase(ObjFile<ELFT> &file,
-                   const llvm::object::ELF64LE::Shdr &header, StringRef name,
-                   Kind sectionKind);
+  InputSectionBase(ObjFile &file, const llvm::object::ELF64LE::Shdr &header,
+                   StringRef name, Kind sectionKind);
 
   InputSectionBase(InputFile *file, StringRef name, uint32_t type,
                    uint64_t flags, uint32_t link, uint32_t info,
@@ -139,10 +137,8 @@ public:
   // Section index of the relocation section if exists.
   uint32_t relSecIdx = 0;
 
-  // Getter when the dynamic type is ObjFile<ELFT>.
-  template <class ELFT> ObjFile<ELFT> *getFile() const {
-    return cast<ObjFile<ELFT>>(file);
-  }
+  // Getter when the dynamic type is ObjFile.
+  ObjFile *getFile() const;
 
   Ctx &getCtx() const;
   OutputSection *getOutputSection() const;
@@ -298,8 +294,7 @@ constexpr unsigned mergeValueShift = 32;
 // This corresponds to a SHF_MERGE section of an input file.
 class MergeInputSection : public InputSectionBase {
 public:
-  template <class ELFT>
-  MergeInputSection(ObjFile<ELFT> &f, const llvm::object::ELF64LE::Shdr &header,
+  MergeInputSection(ObjFile &f, const llvm::object::ELF64LE::Shdr &header,
                     StringRef name);
   MergeInputSection(Ctx &, StringRef name, uint32_t type, uint64_t flags,
                     uint64_t entsize, ArrayRef<uint8_t> data);
@@ -360,8 +355,7 @@ struct EhSectionPiece {
 // This corresponds to a .eh_frame section of an input file.
 class EhInputSection : public InputSectionBase {
 public:
-  template <class ELFT>
-  EhInputSection(ObjFile<ELFT> &f, const llvm::object::ELF64LE::Shdr &header,
+  EhInputSection(ObjFile &f, const llvm::object::ELF64LE::Shdr &header,
                  StringRef name);
   static bool classof(const InputSectionBase *s) {
     return s->kind() == EHFrame;
@@ -392,8 +386,7 @@ public:
   InputSection(InputFile *f, StringRef name, uint32_t type, uint64_t flags,
                uint32_t addralign, uint32_t entsize, ArrayRef<uint8_t> data,
                Kind k = Regular);
-  template <class ELFT>
-  InputSection(ObjFile<ELFT> &f, const llvm::object::ELF64LE::Shdr &header,
+  InputSection(ObjFile &f, const llvm::object::ELF64LE::Shdr &header,
                StringRef name);
 
   static bool classof(const InputSectionBase *s) {
