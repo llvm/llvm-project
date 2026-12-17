@@ -263,8 +263,8 @@ ConstString Mangled::GetDemangledName() const {
   // add it to our map.
   ManglingScheme scheme = GetManglingScheme(m_mangled.GetStringRef());
   if (Language *lang = Language::FindPluginForManglingScheme(scheme)) {
-    Language::DemangledName demangled =
-        lang->DemangleSymbol(m_mangled, scheme, Language::DemangleOptions());
+    Language::DemangledName demangled = lang->DemangleSymbol(
+        m_mangled.GetStringRef(), scheme, Language::DemangleOptions());
     if (!demangled.name.empty())
       m_demangled.SetStringWithMangledCounterpart(demangled.name, m_mangled);
   }
@@ -289,12 +289,12 @@ std::optional<DemangledNameInfo> Mangled::ComputeDemangledInfo() const {
 
   Language::DemangleOptions options;
   options.want_info = true;
-  return lang->DemangleSymbol(m_mangled, scheme, options).info;
+  return lang->DemangleSymbol(m_mangled.GetStringRef(), scheme, options).info;
 }
 
 ConstString Mangled::GetDisplayDemangledName() const {
   if (Language *lang = Language::FindPlugin(GuessLanguage()))
-    return lang->GetDisplayDemangledName(*this);
+    return ConstString(lang->GetDisplayDemangledName(*this));
   return GetDemangledName();
 }
 
@@ -317,7 +317,7 @@ ConstString Mangled::GetName(Mangled::NamePreference preference) const {
 
   if (preference == ePreferDemangledWithoutArguments) {
     if (Language *lang = Language::FindPlugin(GuessLanguage())) {
-      return lang->GetDemangledFunctionNameWithoutArguments(*this);
+      return ConstString(lang->GetDemangledFunctionNameWithoutArguments(*this));
     }
   }
   if (preference == ePreferDemangled) {

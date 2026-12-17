@@ -112,6 +112,46 @@ void LLVM::masked_compressstore::build(OpBuilder &builder,
         /*res_attrs=*/nullptr);
 }
 
+//===----------------------------------------------------------------------===//
+// MatrixMultiplyOp
+//===----------------------------------------------------------------------===//
+
+/// Verifies that `vectorType` can hold the `rows` x `columns` matrix the
+/// operation describes. The matrix intrinsics flatten their matrices into
+/// fixed-length vectors, so the number of elements is statically known and a
+/// mismatch can be reported here instead of only when translating to LLVM IR.
+static LogicalResult verifyMatrixShape(Operation *op, VectorType vectorType,
+                                       StringRef name, uint32_t rows,
+                                       uint32_t columns) {
+  // The dimensions are 32-bit attributes, so compute in 64 bits to avoid
+  // wrapping around for extreme values.
+  uint64_t expectedNumElements = static_cast<uint64_t>(rows) * columns;
+  uint64_t numElements = vectorType.getNumElements();
+  if (numElements != expectedNumElements)
+    return op->emitOpError()
+           << "expected " << name << " to have " << expectedNumElements
+           << " elements to hold a " << rows << "x" << columns
+           << " matrix, but got " << numElements;
+  return success();
+}
+
+LogicalResult LLVM::MatrixMultiplyOp::verify() {
+  uint32_t lhsRows = getLhsRows();
+  uint32_t lhsColumns = getLhsColumns();
+  uint32_t rhsColumns = getRhsColumns();
+
+  // Multiplying a lhsRows x lhsColumns matrix with a lhsColumns x rhsColumns
+  // one yields a lhsRows x rhsColumns matrix.
+  if (failed(verifyMatrixShape(*this, getLhs().getType(), "LHS", lhsRows,
+                               lhsColumns)) ||
+      failed(verifyMatrixShape(*this, getRhs().getType(), "RHS", lhsColumns,
+                               rhsColumns)) ||
+      failed(verifyMatrixShape(*this, getRes().getType(), "result", lhsRows,
+                               rhsColumns)))
+    return failure();
+  return success();
+}
+
 SmallVector<Value> mlir::LLVM::MaskedLoadOp::getAccessedOperands() {
   return {getData()};
 }
