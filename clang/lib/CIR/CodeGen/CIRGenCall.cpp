@@ -466,7 +466,9 @@ void CIRGenModule::constructAttributeList(
     };
 
     // 'const', 'pure' and 'noalias' attributed functions are also nounwind.
-    if (targetDecl->hasAttr<ConstAttr>()) {
+    if (targetDecl->hasAttr<ConstAttr>() &&
+        (attrOnCallSite ||
+         !CodeGenUtils::isConstOnlyWithoutErrno(targetDecl, getLangOpts()))) {
       setMemoryEffects(cir::MemoryEffectsAttr::none(&getMLIRContext()));
       builder.setUnitAttr(attrs, cir::UnitAttrKind::NoUnwind);
       // gcc specifies that 'const' functions have greater restrictions than

@@ -2893,7 +2893,9 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
     }
 
     // 'const', 'pure' and 'noalias' attributed functions are also nounwind.
-    if (TargetDecl->hasAttr<ConstAttr>()) {
+    if (TargetDecl->hasAttr<ConstAttr>() &&
+        (AttrOnCallSite ||
+         !CodeGenUtils::isConstOnlyWithoutErrno(TargetDecl, getLangOpts()))) {
       FuncAttrs.addMemoryAttr(llvm::MemoryEffects::none());
       FuncAttrs.addAttribute(llvm::Attribute::NoUnwind);
       // gcc specifies that 'const' functions have greater restrictions than
