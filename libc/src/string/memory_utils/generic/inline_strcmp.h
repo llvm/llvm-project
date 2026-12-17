@@ -44,7 +44,7 @@ inline_strcmp(const char *left, const char *right, Comp &&comp) {
 
   /* Compare byte-wise until left is aligned or comp result found. */
   for (;
-       *left && !comp(*left, *right) && distance_to_align_down<WORD_SIZE>(left);
+       distance_to_align_down<WORD_SIZE>(left) && *left && !comp(*left, *right);
        ++left, ++right) {
   }
 
