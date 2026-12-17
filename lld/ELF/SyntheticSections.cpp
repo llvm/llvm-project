@@ -3676,13 +3676,12 @@ template <class ELFT> void VersionNeedSection<ELFT>::finalizeContents() {
       // the version name; subsequent entries (if any) are parent versions
       // (e.g., v2 {} v1;). We only use the first one, as parent versions have
       // no rtld behavior difference in practice.
-      auto *verdef =
-          reinterpret_cast<const typename ELFT::Verdef *>(f->verdefs[i]);
-      StringRef ver(f->getStringTable().data() + verdef->getAux()->vda_name);
+      const SharedFile::Verdef &verdef = f->verdefs[i];
+      StringRef ver(f->getStringTable().data() + verdef.name);
       if (isLibc && ver.starts_with("GLIBC_2."))
         isGlibc2 = true;
-      vn.vernauxs.push_back({verdef->vd_hash, f->verneedInfo[i],
-                             ctx.in.dynStrTab->addString(ver)});
+      vn.vernauxs.push_back(
+          {verdef.hash, f->verneedInfo[i], ctx.in.dynStrTab->addString(ver)});
     }
     if (isGlibc2) {
       const char *ver = "GLIBC_ABI_DT_RELR";
