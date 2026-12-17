@@ -736,15 +736,16 @@ static void *LLDBSwigPythonCreateCallbackBaton(PyObject *callable) {
 // For the LogOutputCallback functions
 static void LLDBSwigPythonCallPythonLogOutputCallback(const char *str,
                                                       void *baton) {
-  if (auto *callback = static_cast<StructuredPythonObject *>(baton)) {
-    GIL gil(callback->GetInterpreter());
-    auto *callable = static_cast<PyObject *>(callback->GetValue());
-    if (!callable)
-      return;
-    PyObject *result =
-        PyObject_CallFunction(callable, const_cast<char *>("s"), str);
-    Py_XDECREF(result);
-  }
+  auto *callback = static_cast<StructuredPythonObject *>(baton);
+  if (!callback)
+    return;
+  GIL gil(callback->GetInterpreter());
+  auto *callable = static_cast<PyObject *>(callback->GetValue());
+  if (!callable)
+    return;
+  PyObject *result =
+      PyObject_CallFunction(callable, const_cast<char *>("s"), str);
+  Py_XDECREF(result);
 }
 
 // For CommandPrintCallback functions
@@ -775,38 +776,38 @@ static CommandReturnObjectCallbackResult LLDBSwigPythonCallPythonCommandPrintCal
 // For DebuggerTerminateCallback functions
 static void LLDBSwigPythonCallPythonSBDebuggerTerminateCallback(lldb::user_id_t debugger_id,
                                                       void *baton) {
-  if (auto *callback = static_cast<StructuredPythonObject *>(baton)) {
-    GIL gil(callback->GetInterpreter());
-    auto *callable = static_cast<PyObject *>(callback->GetValue());
-    if (!callable)
-      return;
-    PyObject *result =
-        PyObject_CallFunction(callable, const_cast<char *>("l"), debugger_id);
-    Py_XDECREF(result);
-  }
+  auto *callback = static_cast<StructuredPythonObject *>(baton);
+  if (!callback)
+    return;
+  GIL gil(callback->GetInterpreter());
+  auto *callable = static_cast<PyObject *>(callback->GetValue());
+  if (!callable)
+    return;
+  PyObject *result =
+      PyObject_CallFunction(callable, const_cast<char *>("l"), debugger_id);
+  Py_XDECREF(result);
 }
 
 static bool LLDBSwigPythonCallPythonSBCommandInterpreterSetCommandOverrideCallback(void *baton, const char **argv) {
-  bool ret_val = false;
-  if (auto *callback = static_cast<StructuredPythonObject *>(baton)) {
-    GIL gil(callback->GetInterpreter());
-    auto *callable = static_cast<PyObject *>(callback->GetValue());
-    if (!callable)
-      return false;
-    // Create a PyList of items since we're going to pass it to the callback as a tuple
-    // of arguments.
-    PyObject *py_argv = PyList_New(0);
-    for (const char **arg = argv; arg && *arg; arg++) {
-      std::string arg_string = *arg;
-      PyObject *py_string = PyUnicode_FromStringAndSize(arg_string.c_str(), arg_string.size());
-      PyList_Append(py_argv, py_string);
-    }
-
-    PyObject *result =
-        PyObject_CallObject(callable, PyList_AsTuple(py_argv));
-    ret_val = result ? PyObject_IsTrue(result) : false;
-    Py_XDECREF(result);
+  auto *callback = static_cast<StructuredPythonObject *>(baton);
+  if (!callback)
+    return false;
+  GIL gil(callback->GetInterpreter());
+  auto *callable = static_cast<PyObject *>(callback->GetValue());
+  if (!callable)
+    return false;
+  // Create a PyList of items since we're going to pass it to the callback as a tuple
+  // of arguments.
+  PyObject *py_argv = PyList_New(0);
+  for (const char **arg = argv; arg && *arg; arg++) {
+    std::string arg_string = *arg;
+    PyObject *py_string = PyUnicode_FromStringAndSize(arg_string.c_str(), arg_string.size());
+    PyList_Append(py_argv, py_string);
   }
+
+  PyObject *result = PyObject_CallObject(callable, PyList_AsTuple(py_argv));
+  bool ret_val = result ? PyObject_IsTrue(result) : false;
+  Py_XDECREF(result);
   return ret_val;
 }
 
