@@ -186,7 +186,6 @@ define <vscale x 8 x i64> @splat_i64_hi_lo_nxv8i64() nounwind {
 ; RV32-LABEL: splat_i64_hi_lo_nxv8i64:
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    addi sp, sp, -16
-; RV32-NEXT:    .cfi_def_cfa_offset 16
 ; RV32-NEXT:    lui a0, 144470
 ; RV32-NEXT:    addi a0, a0, 1929
 ; RV32-NEXT:    li a1, 1
@@ -196,7 +195,6 @@ define <vscale x 8 x i64> @splat_i64_hi_lo_nxv8i64() nounwind {
 ; RV32-NEXT:    vsetvli a0, zero, e64, m8, ta, ma
 ; RV32-NEXT:    vlse64.v v8, (a2), zero
 ; RV32-NEXT:    addi sp, sp, 16
-; RV32-NEXT:    .cfi_def_cfa_offset 0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: splat_i64_hi_lo_nxv8i64:
