@@ -9435,6 +9435,10 @@ public:
   /// Add an init-capture to a lambda scope.
   void addInitCapture(sema::LambdaScopeInfo *LSI, VarDecl *Var, bool ByRef);
 
+  /// Diagnose if the lambda in \p LSI cannot take another capture, because it
+  /// already has the maximum number of captures. Returns true if it cannot.
+  bool checkLambdaCaptureLimit(sema::LambdaScopeInfo *LSI, SourceLocation Loc);
+
   /// Note that we have finished the explicit captures for the
   /// given lambda.
   void finishLambdaExplicitCaptures(sema::LambdaScopeInfo *LSI);
