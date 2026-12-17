@@ -999,7 +999,7 @@ const Type *X86_64TargetInfo::getIntegerTypeAtOffset(const Type *ABIType,
     unsigned WidenedBitWidth = OriginalBitWidth;
     if (OriginalBitWidth <= 8) {
       WidenedBitWidth = 8;
-    } else {
+    } else if (OriginalBitWidth < 64) {
       WidenedBitWidth = llvm::bit_ceil(OriginalBitWidth);
     }
 
