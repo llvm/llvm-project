@@ -492,18 +492,18 @@ LIBC_INLINE double tanh_small_eval(double x, uint64_t x_abs) {
 
 // Handle saturation, inf, and nan for tanh(x) when
 // |x| >= 0x1.30fc1931f09cap+4:
-LIBC_NOINLINE LIBC_INLINE double tanh_exceptional(double x) {
+LIBC_NOINLINE LIBC_INLINE double tanh_exceptional(double x, uint64_t x_abs) {
   using FPBits = fputil::FPBits<double>;
-  FPBits xbits(x);
 
-  if (xbits.is_nan())
-    return x + 1.0;
+  if (LIBC_LIKELY(x_abs < FPBits::inf().uintval())) {
+    double one = fputil::fp_or(1.0, fputil::fp_and(x, -0.0));
+    return fputil::round_result_slightly_toward_zero(one);
+  }
 
-  if (xbits.is_inf())
-    return xbits.is_neg() ? -1.0 : 1.0;
+  if (x_abs == FPBits::inf().uintval())
+    return fputil::fp_or(1.0, fputil::fp_and(x, -0.0));
 
-  return xbits.is_neg() ? fputil::round_result_slightly_up(-1.0)
-                        : fputil::round_result_slightly_down(1.0);
+  return x + 1.0;
 }
 
 LIBC_ALWAYS_INLINE double tanh(double x) {
@@ -532,7 +532,7 @@ LIBC_ALWAYS_INLINE double tanh(double x) {
     if (x_abs < SMALL_BOUND)
       return tanh_small_eval(x, x_abs);
 
-    return tanh_exceptional(x);
+    return tanh_exceptional(x, x_abs);
   }
 
   return tanh_eval(x);

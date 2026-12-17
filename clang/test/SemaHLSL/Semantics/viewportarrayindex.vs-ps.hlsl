@@ -12,24 +12,30 @@ struct VSOut {
 [shader("vertex")]
 VSOut vertex_output() { return (VSOut)0; }
 [shader("vertex")]
-int vertex_return() : sv_viewportarrayindex0 { return 0; }
+uint vertex_return() : sv_viewportarrayindex0 { return 0; }
 [shader("pixel")]
 void pixel_input(uint vp : SV_ViewportArrayIndex) {}
 
-// 16-bit integers are allowed. SPIR-V converts them to and from the 32-bit
-// built-in.
+// 16-bit unsigned integers are allowed. SPIR-V converts them to and from the
+// 32-bit built-in.
 [shader("pixel")]
 void uint16(uint16_t vp : SV_ViewportArrayIndex) {}
 
 [shader("pixel")]
+void bad_signed(int vp : SV_ViewportArrayIndex) {}
+// expected-error@-1 {{semantic 'SV_ViewportArrayIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'int')}}
+[shader("pixel")]
+void bad_signed16(int16_t vp : SV_ViewportArrayIndex) {}
+// expected-error@-1 {{semantic 'SV_ViewportArrayIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'int16_t' (aka 'short'))}}
+[shader("pixel")]
 void bad_float(float vp : SV_ViewportArrayIndex) {}
-// expected-error@-1 {{semantic 'SV_ViewportArrayIndex' must be a scalar of 16 or 32 bit integer type (was 'float')}}
+// expected-error@-1 {{semantic 'SV_ViewportArrayIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'float')}}
 [shader("vertex")]
 uint2 bad_vector() : SV_ViewportArrayIndex { return 0; }
-// expected-error@-1 {{semantic 'SV_ViewportArrayIndex' must be a scalar of 16 or 32 bit integer type (was 'uint2' (aka 'vector<uint, 2>'))}}
+// expected-error@-1 {{semantic 'SV_ViewportArrayIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint2' (aka 'vector<uint, 2>'))}}
 [shader("pixel")]
 void bad_bool(bool vp : SV_ViewportArrayIndex) {}
-// expected-error@-1 {{semantic 'SV_ViewportArrayIndex' must be a scalar of 16 or 32 bit integer type (was 'bool')}}
+// expected-error@-1 {{semantic 'SV_ViewportArrayIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'bool')}}
 
 [shader("pixel")]
 void bad_index(uint vp : SV_ViewportArrayIndex1) {}

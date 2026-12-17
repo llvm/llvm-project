@@ -238,7 +238,7 @@ def NVVM_GridDimZOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.nctaid.
 
 //===----------------------------------------------------------------------===//
 // CTA Cluster index and range
-def NVVM_ClusterIdXOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.clusterid.x", [NVVMRequiresSM<90>]>;
+def NVVM_ClusterIdXOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.clusterid.x", [NVVMRequiresSM<[SM90]>]>;
 def NVVM_ClusterIdYOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.clusterid.y">;
 def NVVM_ClusterIdZOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.clusterid.z">;
 def NVVM_ClusterDimXOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.nclusterid.x">;
@@ -248,23 +248,28 @@ def NVVM_ClusterDimZOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.nclu
 
 //===----------------------------------------------------------------------===//
 // CTA index and range within Cluster
-def NVVM_BlockInClusterIdXOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.ctaid.x", [NVVMRequiresSM<90>]>;
-def NVVM_BlockInClusterIdYOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.ctaid.y", [NVVMRequiresSM<90>]>;
-def NVVM_BlockInClusterIdZOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.ctaid.z", [NVVMRequiresSM<90>]>;
-def NVVM_ClusterDimBlocksXOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.nctaid.x", [NVVMRequiresSM<90>]>;
-def NVVM_ClusterDimBlocksYOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.nctaid.y", [NVVMRequiresSM<90>]>;
+def NVVM_BlockInClusterIdXOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.ctaid.x", [NVVMRequiresSM<[SM90]>]>;
+def NVVM_BlockInClusterIdYOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.ctaid.y", [NVVMRequiresSM<[SM90]>]>;
+def NVVM_BlockInClusterIdZOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.ctaid.z", [NVVMRequiresSM<[SM90]>]>;
+def NVVM_ClusterDimBlocksXOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.nctaid.x", [NVVMRequiresSM<[SM90]>]>;
+def NVVM_ClusterDimBlocksYOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.nctaid.y", [NVVMRequiresSM<[SM90]>]>;
 def NVVM_ClusterDimBlocksZOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.nctaid.z">;
 
 //===----------------------------------------------------------------------===//
 // CTA index and across Cluster dimensions
-def NVVM_ClusterId : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.ctarank", [NVVMRequiresSM<90>]>;
+def NVVM_ClusterId : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.ctarank", [NVVMRequiresSM<[SM90]>]>;
 def NVVM_ClusterDim : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.cluster.nctarank">;
 
 //===----------------------------------------------------------------------===//
 // Various configurations of Shared memory sizes
 def NVVM_TotalSmemSize   : NVVM_PureSpecialRegisterOp<"read.ptx.sreg.total.smem.size">;
 def NVVM_DynamicSmemSize : NVVM_PureSpecialRegisterOp<"read.ptx.sreg.dynamic.smem.size">;
-def NVVM_AggrSmemSize    : NVVM_PureSpecialRegisterOp<"read.ptx.sreg.aggr.smem.size", [NVVMRequiresSM<90>]>;
+def NVVM_AggrSmemSize    : NVVM_PureSpecialRegisterOp<"read.ptx.sreg.aggr.smem.size", [NVVMRequiresSM<[SM90]>]>;
+
+//===----------------------------------------------------------------------===//
+// Locality domain registers
+def NVVM_LocalityDomainIdOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.locality.domain.id", [NVVMRequiresSM<[SM100]>]>;
+def NVVM_LocalityDomainSupplementalSmOp : NVVM_PureSpecialRangeableRegisterOp<"read.ptx.sreg.locality.domain.supplemental.sm", [NVVMRequiresSM<[SM100]>]>;
 
 //===----------------------------------------------------------------------===//
 // Clock registers
@@ -475,7 +480,8 @@ def NVVM_RsqrtOp
 //===----------------------------------------------------------------------===//
 
 def NVVM_ReduxOp :
-  NVVM_Op<"redux.sync", [NVVMRequiresSM<80>, AllTypesMatch<["res", "val"]>]>,
+  NVVM_Op<"redux.sync",
+          [NVVMRequiresSM<[SM80]>, AllTypesMatch<["res", "val"]>]>,
   Results<(outs AnyTypeOf<[I32, F32]>:$res)>,
   Arguments<(ins AnyTypeOf<[I32, F32]>:$val,
                  ReductionKindAttr:$kind,
@@ -573,7 +579,7 @@ let partition = NVVM_MBarrierPartition in {
 /// mbarrier.init instruction with generic pointer type
 def NVVM_MBarrierInitOp : NVVM_VoidIntrinsicOp<"mbarrier.init",
     [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>,
-     NVVMRequiresSM<80>]>,
+     NVVMRequiresSM<[SM80]>]>,
   Arguments<(ins AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
                  I32:$count,
                  DefaultValuedAttr<ConfinedAttr<I32Attr,
@@ -617,7 +623,7 @@ def NVVM_MBarrierInitOp : NVVM_VoidIntrinsicOp<"mbarrier.init",
 }
 
 def NVVM_MBarrierInvalOp : NVVM_VoidIntrinsicOp<"mbarrier.inval",
-    [NVVMRequiresSM<80>]>,
+    [NVVMRequiresSM<[SM80]>]>,
   Arguments<(ins AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr)> {
   let summary = "MBarrier Invalidation Operation";
   let description = [{
@@ -642,7 +648,7 @@ def NVVM_MBarrierInvalOp : NVVM_VoidIntrinsicOp<"mbarrier.inval",
 
 def NVVM_MBarrierCheckLayoutOp :
     NVVM_SingleResultIntrinsicOp<"mbarrier.check_layout",
-                                 [NVVMRequiresSM<90>]> {
+                                 [NVVMRequiresSM<[SM90]>]> {
   let summary = "MBarrier Check-Layout Operation";
   let description = [{
     The `nvvm.mbarrier.check_layout` operation tests whether the *mbarrier
@@ -674,7 +680,7 @@ def NVVM_MBarrierCheckLayoutOp :
 }
 
 def NVVM_MBarrierExpectTxOp : NVVM_VoidIntrinsicOp<"mbarrier.expect_tx",
-    [NVVMRequiresSM<90>]> {
+    [NVVMRequiresSM<[SM90]>]> {
   let summary = "MBarrier expect-tx Operation";
   let description = [{
     The `nvvm.mbarrier.expect_tx` operation increases the transaction count
@@ -706,7 +712,7 @@ def NVVM_MBarrierExpectTxOp : NVVM_VoidIntrinsicOp<"mbarrier.expect_tx",
 }
 
 def NVVM_MBarrierCompleteTxOp : NVVM_VoidIntrinsicOp<"mbarrier.complete_tx",
-    [NVVMRequiresSM<90>]> {
+    [NVVMRequiresSM<[SM90]>]> {
   let summary = "MBarrier complete-tx Operation";
   let description = [{
     The `nvvm.mbarrier.complete_tx` operation decrements the transaction
@@ -740,7 +746,7 @@ def NVVM_MBarrierCompleteTxOp : NVVM_VoidIntrinsicOp<"mbarrier.complete_tx",
 
 def NVVM_MBarrierArriveOp : NVVM_SingleResultIntrinsicOp<"mbarrier.arrive",
     [AttrSizedOperandSegments, InferTypeOpAdaptorWithIsCompatible,
-     NVVMRequiresSM<80>]> {
+     NVVMRequiresSM<[SM80]>]> {
   let summary = "MBarrier Arrive Operation";
   let description = [{
     The `nvvm.mbarrier.arrive` operation performs an arrive-on operation on the 
@@ -801,7 +807,7 @@ def NVVM_MBarrierArriveOp : NVVM_SingleResultIntrinsicOp<"mbarrier.arrive",
 
 def NVVM_MBarrierArriveDropOp : NVVM_SingleResultIntrinsicOp<"mbarrier.arrive_drop",
     [AttrSizedOperandSegments, InferTypeOpAdaptorWithIsCompatible,
-     NVVMRequiresSM<80>]> {
+     NVVMRequiresSM<[SM80]>]> {
   let summary = "MBarrier Arrive-Drop Operation";
   let description = [{
     The `nvvm.mbarrier.arrive_drop` operation decrements the expected arrival
@@ -838,7 +844,7 @@ def NVVM_MBarrierArriveDropOp : NVVM_SingleResultIntrinsicOp<"mbarrier.arrive_dr
 }
 
 def NVVM_MBarrierArriveNocompleteOp : NVVM_SingleResultIntrinsicOp<"mbarrier.arrive.nocomplete",
-    [NVVMRequiresSM<80>]>,
+    [NVVMRequiresSM<[SM80]>]>,
   Results<(outs I64:$res)>,
   Arguments<(ins AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
                  I32:$count)> {
@@ -873,7 +879,7 @@ def NVVM_MBarrierArriveNocompleteOp : NVVM_SingleResultIntrinsicOp<"mbarrier.arr
 }
 
 def NVVM_MBarrierArriveDropNocompleteOp : NVVM_SingleResultIntrinsicOp<"mbarrier.arrive_drop.nocomplete",
-    [NVVMRequiresSM<80>]>,
+    [NVVMRequiresSM<[SM80]>]>,
   Results<(outs I64:$res)>,
   Arguments<(ins AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
                  I32:$count)> {
@@ -892,7 +898,7 @@ def NVVM_MBarrierArriveDropNocompleteOp : NVVM_SingleResultIntrinsicOp<"mbarrier
 
 def NVVM_MBarrierArriveExpectTxOp : NVVM_PTXBuilder_Op<"mbarrier.arrive.expect_tx",
     [AttrSizedOperandSegments, InferTypeOpAdaptorWithIsCompatible,
-     NVVMRequiresSM<90>]> {
+     NVVMRequiresSM<[SM90]>]> {
   let summary = "MBarrier Arrive with Expected Transaction Count";
   let description = [{
     The `nvvm.mbarrier.arrive.expect_tx` operation performs an expect-tx operation 
@@ -970,7 +976,7 @@ def NVVM_MBarrierArriveExpectTxOp : NVVM_PTXBuilder_Op<"mbarrier.arrive.expect_t
 }
 
 def NVVM_MBarrierArriveDropExpectTxOp : NVVM_SingleResultIntrinsicOp<"mbarrier.arrive_drop.expect_tx",
-    [InferTypeOpAdaptorWithIsCompatible, NVVMRequiresSM<90>]> {
+    [InferTypeOpAdaptorWithIsCompatible, NVVMRequiresSM<[SM90]>]> {
   let summary = "MBarrier arrive_drop with expected transaction count";
   let description = [{
     The `nvvm.mbarrier.arrive_drop.expect_tx` operation is similar to the
@@ -1003,7 +1009,7 @@ def NVVM_MBarrierArriveDropExpectTxOp : NVVM_SingleResultIntrinsicOp<"mbarrier.a
 }
 
 def NVVM_MBarrierTryWaitParityOp : NVVM_PTXBuilder_Op<"mbarrier.try_wait.parity",
-    [NVVMRequiresSM<90>]>,
+    [NVVMRequiresSM<[SM90]>]>,
   Arguments<(ins
     AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$addr,
     I32:$phase, I32:$ticks)> {
@@ -1062,7 +1068,7 @@ def NVVM_MBarrierTryWaitParityOp : NVVM_PTXBuilder_Op<"mbarrier.try_wait.parity"
 }
 
 def NVVM_MBarrierTestWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.test.wait",
-    [NVVMRequiresSM<80>]> {
+    [NVVMRequiresSM<[SM80]>]> {
   let summary = "MBarrier Non-Blocking Test Wait Operation";
   let description = [{
     The `nvvm.mbarrier.test.wait` operation performs a non-blocking test for the
@@ -1133,7 +1139,7 @@ def NVVM_MBarrierTestWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.test.wait",
 }
 
 def NVVM_MBarrierTryWaitOp : NVVM_SingleResultIntrinsicOp<"mbarrier.try_wait",
-    [NVVMRequiresSM<90>]> {
+    [NVVMRequiresSM<[SM90]>]> {
   let summary = "MBarrier try wait on state or phase with an optional timelimit";
   let description = [{
     The `nvvm.mbarrier.try_wait` operation checks whether the specified
@@ -1295,7 +1301,7 @@ def NVVM_BarrierArriveOp : NVVM_VoidIntrinsicOp<"barrier.arrive">
   }];
 }
 
-def NVVM_ClusterArriveOp : NVVM_Op<"cluster.arrive", [NVVMRequiresSM<90>]> {
+def NVVM_ClusterArriveOp : NVVM_Op<"cluster.arrive", [NVVMRequiresSM<[SM90]>]> {
   let arguments = (ins OptionalAttr<UnitAttr>:$aligned);
 
   let summary = "Cluster Barrier Arrive Op";
@@ -1318,7 +1324,7 @@ def NVVM_ClusterArriveOp : NVVM_Op<"cluster.arrive", [NVVMRequiresSM<90>]> {
   let assemblyFormat = "(`aligned` $aligned^)? attr-dict";
 }
 
-def NVVM_ClusterArriveRelaxedOp : NVVM_Op<"cluster.arrive.relaxed", [NVVMRequiresSM<90>]> {
+def NVVM_ClusterArriveRelaxedOp : NVVM_Op<"cluster.arrive.relaxed", [NVVMRequiresSM<[SM90]>]> {
   let arguments = (ins OptionalAttr<UnitAttr>:$aligned);
 
   let summary = "Cluster Barrier Relaxed Arrive Op";
@@ -1344,7 +1350,7 @@ def NVVM_ClusterArriveRelaxedOp : NVVM_Op<"cluster.arrive.relaxed", [NVVMRequire
   let assemblyFormat = "(`aligned` $aligned^)? attr-dict";
 }
 
-def NVVM_ClusterWaitOp : NVVM_Op<"cluster.wait", [NVVMRequiresSM<90>]> {
+def NVVM_ClusterWaitOp : NVVM_Op<"cluster.wait", [NVVMRequiresSM<[SM90]>]> {
   let arguments = (ins OptionalAttr<UnitAttr>:$aligned);
 
   let summary = "Cluster Barrier Wait Op";
@@ -1566,7 +1572,7 @@ def NVVM_SetMaxRegisterOp : NVVM_Op<"setmaxregister"> {
 }
 
 def NVVM_ShflOp :
-  NVVM_Op<"shfl.sync", [NVVMRequiresSM<30>, InferTypeOpAdaptor]>,
+  NVVM_Op<"shfl.sync", [NVVMRequiresSM<[SM30]>, InferTypeOpAdaptor]>,
   Results<(outs AnyTypeOf<[I32, F32, LLVMStructType]>:$res)>,
   Arguments<(ins I32:$thread_mask,
                  AnyTypeOf<[I32, F32]>:$val,
@@ -1867,7 +1873,7 @@ def NVVM_CpAsyncMBarrierArriveOp : NVVM_VoidIntrinsicOp<"cp.async.mbarrier.arriv
 //===----------------------------------------------------------------------===//
 
 let partition = NVVM_ConvertPartition in {
-def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32"> {
+def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32", [Pure]> {
   let summary = "Convert the given float input to TF32";
   let description = [{
     This Op converts the given f32 input to tf32.
@@ -1905,7 +1911,7 @@ def NVVM_ConvertFloatToTF32Op : NVVM_Op<"convert.float.to.tf32"> {
   }];
 }
 
-def NVVM_ConvertF32x2ToF4x2Op : NVVM_Op<"convert.f32x2.to.f4x2"> {
+def NVVM_ConvertF32x2ToF4x2Op : NVVM_Op<"convert.f32x2.to.f4x2", [Pure]> {
   let summary = "Convert a pair of float inputs to f4x2";
   let description = [{
     This Op converts each of the given float inputs to the specified fp4 type.
@@ -1952,7 +1958,7 @@ def NVVM_ConvertF32x2ToF4x2Op : NVVM_Op<"convert.f32x2.to.f4x2"> {
 }
 
 class NVVM_ConvertFPx2ToF4x2Op<string srcType>
-    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f4x2"> {
+    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f4x2", [Pure]> {
   let summary = "Convert an " # !tolower(srcType) # "x2 input to f4x2";
   let description = [{
     This Op converts each of the given }]#srcType#[{ inputs in an }]#!tolower
@@ -2001,7 +2007,7 @@ class NVVM_ConvertFPx2ToF4x2Op<string srcType>
 def NVVM_ConvertF16x2ToF4x2Op : NVVM_ConvertFPx2ToF4x2Op<"F16">;
 def NVVM_ConvertBF16x2ToF4x2Op : NVVM_ConvertFPx2ToF4x2Op<"BF16">;
 
-def NVVM_ConvertF32x2ToF6x2Op : NVVM_Op<"convert.f32x2.to.f6x2"> {
+def NVVM_ConvertF32x2ToF6x2Op : NVVM_Op<"convert.f32x2.to.f6x2", [Pure]> {
   let summary = "Convert a pair of float inputs to f6x2";
   let description = [{
     This Op converts each of the given float inputs to the specified fp6 type.
@@ -2061,7 +2067,7 @@ def NVVM_ConvertF32x2ToF6x2Op : NVVM_Op<"convert.f32x2.to.f6x2"> {
 }
 
 class NVVM_ConvertFPx2ToF6x2Op<string srcType>
-    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f6x2"> {
+    : NVVM_Op<"convert."#!tolower(srcType)#"x2.to.f6x2", [Pure]> {
   let summary = "Convert an " # !tolower(srcType) # "x2 input to f6x2";
   let description = [{
     This Op converts each of the given }]#srcType#[{ inputs in an }]#!tolower
@@ -2119,7 +2125,7 @@ class NVVM_ConvertFPx2ToF6x2Op<string srcType>
 def NVVM_ConvertF16x2ToF6x2Op : NVVM_ConvertFPx2ToF6x2Op<"F16">;
 def NVVM_ConvertBF16x2ToF6x2Op : NVVM_ConvertFPx2ToF6x2Op<"BF16">;
 
-def NVVM_ConvertF32x2ToF8x2Op : NVVM_Op<"convert.f32x2.to.f8x2"> {
+def NVVM_ConvertF32x2ToF8x2Op : NVVM_Op<"convert.f32x2.to.f8x2", [Pure]> {
   let summary = "Convert a pair of float inputs to f8x2";
   let description = [{
     This Op converts each of the given float inputs to the specified fp8 type.
@@ -2176,7 +2182,7 @@ def NVVM_ConvertF32x2ToF8x2Op : NVVM_Op<"convert.f32x2.to.f8x2"> {
   }];
 }
 
-def NVVM_ConvertF16x2ToF8x2Op : NVVM_Op<"convert.f16x2.to.f8x2"> {
+def NVVM_ConvertF16x2ToF8x2Op : NVVM_Op<"convert.f16x2.to.f8x2", [Pure]> {
   let summary = "Convert an f16x2 input to f8x2";
   let description = [{
     This Op converts the given f16 inputs in an f16x2 vector to the specified 
@@ -2235,7 +2241,8 @@ def NVVM_ConvertF16x2ToF8x2Op : NVVM_Op<"convert.f16x2.to.f8x2"> {
   }];
 }
 
-def NVVM_ConvertBF16x2ToF8x2Op : NVVM_Op<"convert.bf16x2.to.f8x2"> {
+def NVVM_ConvertBF16x2ToF8x2Op
+    : NVVM_Op<"convert.bf16x2.to.f8x2", [Pure]> {
   let summary = "Convert a pair of bf16 inputs to f8x2";
   let description = [{
     This Op converts the given bf16 inputs in a bf16x2 vector to the specified 
@@ -2301,7 +2308,7 @@ def SaturationModeSatfiniteOrNone :
                 [SaturationModeNone, SaturationModeFinite]>]>;
 
 class NVVM_ConvertToFP16x2Op_Base <string srcTypeStr, Type srcStorageType, string dstTypeStr, list<Type> supportedTypes, int needVerify = 0>
-: NVVM_SingleResultIntrinsicOp<"convert." # !tolower(srcTypeStr) # "x2.to." # !tolower(dstTypeStr) # "x2", [], "$dst"> {
+: NVVM_SingleResultIntrinsicOp<"convert." # !tolower(srcTypeStr) # "x2.to." # !tolower(dstTypeStr) # "x2", [Pure], "$dst"> {
   let summary = "Convert a pair of " # !tolower(srcTypeStr) # " inputs to " # !tolower(dstTypeStr) # "x2";
   let description = [{
     This Op converts the given }] # !tolower(srcTypeStr) # [{ inputs in a }] #
@@ -2422,7 +2429,8 @@ def NVVM_ConvertF4x2ToBF16x2Op :
   }];
 }
 
-def NVVM_ConvertF32x2ToS2F6x2Op : NVVM_Op<"convert.f32x2.to.s2f6x2"> {
+def NVVM_ConvertF32x2ToS2F6x2Op
+    : NVVM_Op<"convert.f32x2.to.s2f6x2", [Pure]> {
   let summary = "Convert a pair of f32 inputs to S2F6x2";
   let description = [{
     This Op converts each of the given f32 inputs to the
@@ -2465,7 +2473,8 @@ def NVVM_ConvertF32x2ToS2F6x2Op : NVVM_Op<"convert.f32x2.to.s2f6x2"> {
   }];
 }
 
-def NVVM_ConvertBF16x2ToS2F6x2Op : NVVM_Op<"convert.bf16x2.to.s2f6x2"> {
+def NVVM_ConvertBF16x2ToS2F6x2Op
+    : NVVM_Op<"convert.bf16x2.to.s2f6x2", [Pure]> {
   let summary = "Convert a pair of BF16 inputs to S2F6x2";
   let description = [{
     This Op converts each of the given BF16 inputs in a bf16x2 vector to the
@@ -2510,7 +2519,7 @@ def NVVM_ConvertBF16x2ToS2F6x2Op : NVVM_Op<"convert.bf16x2.to.s2f6x2"> {
   }];
 }
 
-def NVVM_ConvertS2F6x2ToBF16x2Op : NVVM_SingleResultIntrinsicOp<"convert.s2f6x2.to.bf16x2", [], "$dst"> {
+def NVVM_ConvertS2F6x2ToBF16x2Op : NVVM_SingleResultIntrinsicOp<"convert.s2f6x2.to.bf16x2", [Pure], "$dst"> {
   let summary = "Convert s2f6x2 to bf16x2";
   let description = [{
     This Op converts a pair of s2f6x2 inputs to bf16x2 type. The result `dst` 
@@ -2595,7 +2604,7 @@ def NVVM_ConvertF32x2ToBF16x2Op : NVVM_ConvertF32x2ToFPx2OpBase<"BF16x2", "conve
 // (E4M3x4, E5M2x4, E2M3x4, E3M2x4, E2M1x4)
 // These operations always use RS (stochastic rounding) mode with SATFINITE saturation.
 class NVVM_ConvertF32x4ToFPx4OpBase<string dstFormat, string mnemonic, Type dstType> :
-  NVVM_Op<mnemonic, [Pure, NVVMRequiresSMa<[100, 103]>]>,
+  NVVM_Op<mnemonic, [Pure, NVVMRequiresSM<[SM100a, SM103a]>]>,
   Results<(outs dstType:$dst)>,
   Arguments<(ins VectorOfLengthAndType<[4], [F32]>:$src, I32:$rbits,
                  DefaultValuedAttr<BoolAttr, "false">:$relu,
@@ -2791,7 +2800,7 @@ class NVVM_MMA_OPS {
             [GEOM<16,8,16>, GEOM<16,8,8>],
             ["bf16"], [], ["f32"], []>.ret;
   list<list<WMMA_REGS>> f64_mma_ops = MMA_OPS<
-            [GEOM<8,8,4>],
+            [GEOM<8,8,4>, GEOM<16,8,4>, GEOM<16,8,8>, GEOM<16,8,16>],
             ["f64"], [], ["f64"], []>.ret;
   list<list<WMMA_REGS>> fp_mma_ops = MMA_OPS<
             [GEOM<8,8,4>, GEOM<16,8,8>, GEOM<16,8,16>],
@@ -2806,12 +2815,17 @@ class NVVM_MMA_OPS {
             [GEOM<8,8,128>, GEOM<16,8,128>, GEOM<16,8,256>],
             ["b1"], [], ["s32"], []>.ret;
   list<list<WMMA_REGS>> fp8_mma_ops = MMA_OPS<
-            [GEOM<16,8,16>, GEOM<16,8,32>],
+            [GEOM<16,8,16>],
             ["e4m3", "e5m2"], ["e4m3", "e5m2"], ["f16", "f32"], []>.ret;
+  list<list<WMMA_REGS>> f8f6f4_mma_ops = MMA_OPS<
+            [GEOM<16,8,32>],
+            ["e4m3", "e5m2", "e3m2", "e2m3", "e2m1"],
+            ["e4m3", "e5m2", "e3m2", "e2m3", "e2m1"],
+            ["f16", "f32"], []>.ret;
   list<list<WMMA_REGS>> all_mma_sync_ops = !listconcat(
             tf32_mma_ops, bf16_mma_ops, f64_mma_ops,
-            fp_mma_ops, int_mma_ops, subint_mma_ops, bit_mma_ops,
-            fp8_mma_ops);
+            fp_mma_ops, fp8_mma_ops, f8f6f4_mma_ops,
+            int_mma_ops, subint_mma_ops, bit_mma_ops);
 
   list<list<WMMA_REGS>> bf16_mma_sp_ops = MMA_OPS<
             [GEOM<16,8,16>, GEOM<16,8,32>],
@@ -2955,7 +2969,8 @@ def NVVM_MMAShapeAttr : NVVM_Attr<"MMAShape", "shape"> {
 // if NVVM_MMA_SUPPORTED<...>.ret then
 //   def : FOO<>; // The record will only be defined for supported ops.
 //
-class NVVM_MMA_SUPPORTED<list<WMMA_REGS> frags, string layout_a, string layout_b, int satf> {
+class NVVM_MMA_SUPPORTED<list<WMMA_REGS> frags, string layout_a, string layout_b,
+                         string kind, int satf> {
   // MMA ops check both layouts.
   string layout = layout_a # ":" # layout_b;
   string a_type = frags[0].ptx_elt_type;
@@ -2995,6 +3010,26 @@ class NVVM_MMA_SUPPORTED<list<WMMA_REGS> frags, string layout_a, string layout_b
              !eq(geom, "m16n8k32")),
          !ne(c_type, d_type)): false,
 
+    // Limit kind to valid types and geometries
+    !and(!ne(kind, ""),
+         !or(!ne(geom, "m16n8k32"),
+             !and(!ne(a_type, "e4m3"),
+                  !ne(a_type, "e5m2"),
+                  !ne(a_type, "e3m2"),
+                  !ne(a_type, "e2m3"),
+                  !ne(a_type, "e2m1")))): false,
+
+    // Limit m16n8k16/m16n8k32 with no kind to valid types
+    !and(!eq(kind, ""),
+         !or(!eq(geom, "m16n8k16"),
+             !eq(geom, "m16n8k32")),
+             !or(!eq(a_type, "e3m2"),
+                 !eq(a_type, "e2m3"),
+                 !eq(a_type, "e2m1"),
+                 !eq(b_type, "e3m2"),
+                 !eq(b_type, "e2m3"),
+                 !eq(b_type, "e2m1"))): false,
+
     // All other are OK.
     true: true
   );
@@ -3012,7 +3047,8 @@ class NVVM_MMA_B1OPS<list<WMMA_REGS> frags> {
 }
 
 /// Generate enum value of the mma.sync intrinsic.
-class MMA_SYNC_NAME<string ALayout, string BLayout, string b1op, int Satfinite,
+class MMA_SYNC_NAME<string ALayout, string BLayout, string b1op, string Kind,
+               int Satfinite,
                WMMA_REGS A, WMMA_REGS B, WMMA_REGS C, WMMA_REGS D> {
   string signature = MMA_SIGNATURE<A, B, C, D>.ret;
   string id = "llvm::Intrinsic::nvvm_mma"
@@ -3020,21 +3056,28 @@ class MMA_SYNC_NAME<string ALayout, string BLayout, string b1op, int Satfinite,
                 # "_" # A.geom
                 # "_" # ALayout
                 # "_" # BLayout
+                # !if(!ne(Kind, ""), !strconcat("_", !subst("::", "_", Kind)), "")
                 # !if(Satfinite, "_satfinite", "")
                 # signature;
 }
 
 /// Helper to create the mapping between the configuration and the mma.sync
 /// intrinsic enum value.
+///
+/// `kind` selection: an explicit kind only matches kind variants. Without a
+/// kind, the plain variant is preferred; since it is emitted right before the
+/// kind variant of the same configuration, the kind variant is only selected
+/// (inferred) when no plain variant exists, e.g. for FP6/FP4 multiplicands.
 class MMA_SYNC_INTR {
-  list<list<list<list<list<string>>>>> cond0 =
+  list<list<list<list<list<list<string>>>>>> cond0 =
     !foreach(op, NVVM_MMA_OPS.all_mma_sync_ops,
       !foreach(layoutA, ["row", "col"],
         !foreach(layoutB, ["row", "col"],
           !foreach (sat, [0, 1],
             !foreach (b1op, NVVM_MMA_B1OPS<op>.ret,
+             !foreach (kind, ["", "kind::f8f6f4"],
               !if(NVVM_MMA_SUPPORTED<[op[0], op[1], op[2], op[3]],
-                                     layoutA, layoutB, sat>.ret,
+                                     layoutA, layoutB, kind, sat>.ret,
       "if (layoutA == \"" # layoutA #  "\" && layoutB == \"" # layoutB #  "\" && "
       "    m == " # op[0].m # " && n == " # op[0].n # " && k == " # op[0].k #
       "    && \"" # op[0].ptx_elt_type # "\" == eltypeA && \""
@@ -3042,18 +3085,22 @@ class MMA_SYNC_INTR {
        # " \"" # op[2].ptx_elt_type # "\" == eltypeC && "
        # " \"" # op[3].ptx_elt_type # "\" == eltypeD "
        # " && (sat.has_value()  ? " # sat # " == static_cast<int>(*sat) : true)"
-       # !if(!ne(b1op, ""), " && (b1Op.has_value() ? MMAB1Op::" # b1op # " == *b1Op : true)", "") # ")\n"
+       # !if(!ne(b1op, ""), " && (b1Op.has_value() ? MMAB1Op::" # b1op # " == *b1Op : true)", "")
+       # !if(!eq(kind, ""), " && !kind.has_value()", "") # ")\n"
        # "  return " #
-       MMA_SYNC_NAME<layoutA, layoutB, b1op, sat, op[0], op[1], op[2], op[3]>.id # ";",
+       MMA_SYNC_NAME<layoutA, layoutB, b1op, kind, sat, op[0], op[1], op[2], op[3]>.id # ";",
           "") // if supported
+             ) // kind
           ) // b1op
         ) // sat
       ) // layoutB
     ) // layoutA
   ); // all_mma_sync_ops
   list<list<list<string>>> f1 = !foldl([[[""]]],
-                                  !foldl([[[[""]]]], cond0, acc, el,
-                                      !listconcat(acc, el)),
+                                  !foldl([[[[""]]]],
+                                    !foldl([[[[[""]]]]], cond0, acc, el,
+                                        !listconcat(acc, el)),
+                                      acc, el, !listconcat(acc, el)),
                                     acc1, el1, !listconcat(acc1, el1));
   list<list<string>> f2 = !foldl([[""]], f1, acc1, el1, !listconcat(acc1, el1));
   list<string> f3 = !foldl([""], f2, acc, el, !listconcat(acc, el));
@@ -3364,7 +3411,8 @@ def NVVM_LdMatrixOp: NVVM_Op<"ldmatrix", [InferTypeOpAdaptor]>,
 }
 
 def NVVM_MovMatrixOp
-    : NVVM_SingleResultIntrinsicOp<"movmatrix", [NVVMRequiresSM<75>], "$dst"> {
+    : NVVM_SingleResultIntrinsicOp<"movmatrix", [NVVMRequiresSM<[SM75]>],
+                                   "$dst"> {
   let summary = "Warp-level matrix transpose";
   let description = [{
     Moves a row-major matrix across all threads in a warp, reading elements
@@ -3410,17 +3458,17 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
 
     For each possible multiplicand PTX data type, there are one or more possible
     instruction shapes given as "mMnNkK". The below table describes the posssibilities
-    as well as the types required for the operands. Note that the data type for
-    C (the accumulator) and D (the result) can vary independently when there are
-    multiple possibilities in the "C/D Type" column.
+    as well as the types required for the operands. C (the accumulator) and D
+    (the result) must have the same type, with one exception: f16 m8n8k4 also
+    allows an f16 accumulator with an f32 result (but not the reverse).
 
     When an optional attribute cannot be immediately inferred from the types of
     the operands and the result during parsing or validation, an error will be
     raised.
 
-    `b1Op` is only relevant when the binary (b1) type is given to
-    `multiplicandDataType`. It specifies how the multiply-and-acumulate is
-    performed and is either `xor_popc` or `and_poc`. The default is `xor_popc`.
+    `b1Op` is required when the binary (b1) multiplicand type is used and is
+    rejected otherwise. It specifies how the multiply-and-accumulate is
+    performed and must be either `xor_popc` or `and_popc`.
 
     `intOverflowBehavior` is only relevant when the `multiplicandType` attribute
     is one of `u8, s8, u4, s4`, this attribute describes how overflow is handled
@@ -3433,17 +3481,27 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
     `#nvvm.mma_layout<row>` and `#nvvm.mma_layout<col>` respectively, but other
     combinations are possible for certain layouts according to the table below.
 
+    The optional `kind` attribute selects the `kind::f8f6f4` variant (PTX ISA
+    8.7+, SM 12.x family-specific targets such as sm_120f, sm_120a, sm_121f
+    and sm_121a). It is only valid for the m16n8k32 shape with FP8/FP6/FP4
+    (`e4m3`, `e5m2`, `e3m2`, `e2m3`, `e2m1`) multiplicands, which may be mixed
+    freely. Without `kind`, `e4m3`/`e5m2` select the plain FP8 variant, while
+    `e3m2`/`e2m3`/`e2m1` (which only exist with `kind::f8f6f4`) infer it.
+
     ```
     | A/B Type | Shape     | ALayout | BLayout | A Type   | B Type   | C/D Type          |
     |----------|-----------|---------|---------|----------|----------|-------------------|
     | f64      | .m8n8k4   | row     | col     | 1x f64   | 1x f64   | 2x f64            |
+    |          | .m16n8k4  | row     | col     | 2x f64   | 1x f64   | 4x f64            |
+    |          | .m16n8k8  | row     | col     | 4x f64   | 2x f64   | 4x f64            |
+    |          | .m16n8k16 | row     | col     | 8x f64   | 4x f64   | 4x f64            |
     | f16      | .m8n8k4   | row/col | row/col | 2x f16x2 | 2x f16x2 | 4x f16x2 or 8xf32 |
     |          | .m16n8k8  | row     | col     | 2x f16x2 | 1x f16x2 | 2x f16x2 or 4 f32 |
     |          | .m16n8k16 | row     | col     | 4x f16x2 | 2x f16x2 | 2x f16x2 or 4 f32 |
     | bf16     | .m16n8k8  | row     | col     | 2x i32   | 1x i32   | 4x f32            |
     |          | .m16n8k16 | row     | col     | 4x i32   | 2x i32   | 4x f32            |
     | tf32     | .m16n8k4  | row     | col     | 2x i32   | 1x i32   | 4x f32            |
-    |          | .m16n8k8  | row     | col     | 4x i32   | 2x i32   | 2x f16x2 or 4 f32 |
+    |          | .m16n8k8  | row     | col     | 4x i32   | 2x i32   | 4x f32            |
     | u8/s8    | .m8n8k16  | row     | col     | 1x i32   | 1x i32   | 2x i32            |
     |          | .m16n8k16 | row     | col     | 2x i32   | 1x i32   | 4x i32            |
     |          | .m16n8k32 | row     | col     | 4x i32   | 2x i32   | 4x i32            |
@@ -3452,6 +3510,11 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
     |          | m16n8k64  | row     | col     | 4x i32   | 2x i32   | 4x i32            |
     | b1       | m8n8k128  | row     | col     | 1x i32   | 1x i32   | 2x i32            |
     |          | m16n8k128 | row     | col     | 2x i32   | 1x i32   | 4x i32            |
+    |          | m16n8k256 | row     | col     | 4x i32   | 2x i32   | 4x i32            |
+    | e4m3/e5m2| m16n8k16  | row     | col     | 2x i32   | 1x i32   | 2x f16x2 or 4 f32 |
+    | e4m3/e5m2| m16n8k32  | row     | col     | 4x i32   | 2x i32   | 2x f16x2 or 4 f32 |
+    | /e3m2/   |           |         |         |          |          |                   |
+    | e2m3/e2m1|           |         |         |          |          |                   |
     ```
 
 
@@ -3476,6 +3539,7 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
              MMALayoutAttr:$layoutB,
              OptionalAttr<MMATypesAttr>:$multiplicandAPtxType,
              OptionalAttr<MMATypesAttr>:$multiplicandBPtxType,
+             OptionalAttr<MMAKindAttr>:$kind,
              Variadic<LLVM_Type>:$operandA,
              Variadic<LLVM_Type>:$operandB,
              Variadic<LLVM_Type>:$operandC);
@@ -3485,6 +3549,7 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
             int64_t m, int64_t n, uint64_t k,
             std::optional<MMAB1Op> b1Op,
             std::optional<MMAIntOverflow> sat,
+            std::optional<MMAKind> kind,
             mlir::NVVM::MMALayout layoutAEnum, mlir::NVVM::MMALayout layoutBEnum,
             mlir::NVVM::MMATypes eltypeAEnum, mlir::NVVM::MMATypes eltypeBEnum,
             mlir::NVVM::MMATypes eltypeCEnum, mlir::NVVM::MMATypes eltypeDEnum) {
@@ -3512,7 +3577,22 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
         "ArrayRef<int64_t>":$shape, "std::optional<MMAB1Op>":$b1Op,
         "std::optional<MMAIntOverflow>":$intOverflow,
         "std::optional<std::array<MMATypes, 2>>":$multiplicandPtxTypes,
-        "std::optional<std::array<MMALayout, 2>>":$multiplicandLayouts)>
+        "std::optional<std::array<MMALayout, 2>>":$multiplicandLayouts,
+        CArg<"std::optional<MMAKind>", "std::nullopt">:$kind)>,
+
+      // Keeps the pre-`kind` signature of the default ODS builder so existing
+      // callers continue to compile; `kind` is left unset.
+      OpBuilder<(ins "Type":$res, "MMAShapeAttr":$shape,
+        "MMAB1OpAttr":$b1Op, "MMAIntOverflowAttr":$intOverflowBehavior,
+        "MMALayoutAttr":$layoutA, "MMALayoutAttr":$layoutB,
+        "MMATypesAttr":$multiplicandAPtxType,
+        "MMATypesAttr":$multiplicandBPtxType,
+        "ValueRange":$operandA, "ValueRange":$operandB,
+        "ValueRange":$operandC), [{
+        build($_builder, $_state, res, shape, b1Op, intOverflowBehavior,
+              layoutA, layoutB, multiplicandAPtxType, multiplicandBPtxType,
+              /*kind=*/nullptr, operandA, operandB, operandC);
+      }]>
     ];
 
   string llvmBuilder = [{
@@ -3526,7 +3606,7 @@ def NVVM_MmaOp : NVVM_Op<"mma.sync", [AttrSizedOperandSegments]> {
       intOverflow = satAttr.getValue();
     auto intId = mlir::NVVM::MmaOp::getIntrinsicID(
         $shape.getM(), $shape.getN(), $shape.getK(),
-        $b1Op, intOverflow,
+        $b1Op, intOverflow, $kind,
         $layoutA, $layoutB,
         *$multiplicandAPtxType,
         *$multiplicandBPtxType,
@@ -3617,7 +3697,9 @@ class NVVM_MMA_SP_SUPPORTED<list<WMMA_REGS> frags, string metadata,
 }
 
 /// Helper to create the mapping between the configuration and the mma.sp.sync
-/// intrinsic enum value.
+/// intrinsic enum value. `kind` is selected as for mma.sync: explicit kind
+/// matches kind variants only, otherwise the plain variant is preferred and the
+/// kind variant is inferred if no plain variant exists.
 class MMA_SP_SYNC_INTR {
   list<list<list<list<string>>>> cond0 =
     !foreach(op, NVVM_MMA_OPS.all_mma_sp_sync_ops,
@@ -3631,7 +3713,8 @@ class MMA_SP_SYNC_INTR {
                 # " && \"" # op[2].ptx_elt_type # "\" == eltypeC"
                 # " && \"" # op[3].ptx_elt_type # "\" == eltypeD"
                 # " && (satf.has_value()  ? " # satf # " == static_cast<int>(*satf) : true)"
-                # " && " # !if(!eq(metadata, "sp"), "!orderedMetadata", "orderedMetadata") # ")\n"
+                # " && " # !if(!eq(metadata, "sp"), "!orderedMetadata", "orderedMetadata")
+                # !if(!eq(kind, ""), " && !kind.has_value()", "") # ")\n"
                 # "  return " #
                 MMA_SP_SYNC_NAME<metadata, kind, satf, op[0], op[1], op[2], op[3]>.id # ";",
                 "") // if supported
@@ -3661,32 +3744,60 @@ def NVVM_MmaSpOp : NVVM_SingleResultIntrinsicOp<"mma.sp.sync", [AttrSizedOperand
 
     The `sparseMetadata` operand provides the sparsity indices that indicate
     which elements in the A operand are non-zero. The `sparsitySelector`
-    controls how the indices are distributed among threads in the warp and
-    should typically be 0 or 1.
+    controls how the indices are distributed among threads in the warp. It
+    must be an immediate in the range `[0, N)` (checked when it is defined by a
+    constant), where N is 4 for m16n8k16
+    f16/bf16 and m16n8k8 tf32; 2 for m16n8k32 f16/bf16/s8/u8, m16n8k16 tf32
+    and m16n8k64 s4/u4; and 1 for m16n8k64 s8/u8/FP8/FP6/FP4 and m16n8k128
+    s4/u4.
+
+    `intOverflowBehavior` is only relevant for `u8, s8, u4, s4` multiplicands
+    and defaults to `wrapped` when omitted.
 
     The optional `orderedMetadata` attribute specifies the metadata ordering:
     - Absence (default): Uses standard sparse metadata ordering
     - Presence: Uses ordered metadata (PTX ISA 8.5+, sm_90+)
 
-    The optional `kind` attribute specifies mixed-precision modes for FP8 operations:
-    - `f8f6f4`: Enables e3m2, e2m3, e2m1 FP8 types and f16 accumulator (PTX ISA 8.7+, sm_90+)
-    - Only valid with ordered metadata and m16n8k64 shape
+    The optional `kind` attribute selects the `kind::f8f6f4` variant (PTX ISA
+    8.7+, SM 12.x family-specific targets such as sm_120f, sm_120a, sm_121f
+    and sm_121a), which supports e4m3/e5m2/e3m2/e2m3/e2m1
+    multiplicands with an f16 or f32 accumulator:
+    - Only valid with ordered metadata, the m16n8k64 shape and FP8/FP6/FP4
+      multiplicands.
+    - When given, the `kind::f8f6f4` variant is always selected. When omitted,
+      the plain variant is selected if one exists (e4m3/e5m2 with an f32
+      accumulator, which is also available on sm_89 and later); otherwise
+      `kind::f8f6f4` is inferred (FP6/FP4 multiplicands, or FP8 with an f16
+      accumulator).
 
-    The shapes, layouts, and data types follow the same constraints as the
-    regular `nvvm.mma.sync` operation, but the A operand contains only the
-    non-zero elements in compressed format.
+    The A operand contains only the non-zero elements in compressed format
+    (half the registers of the corresponding dense A fragment). Only M = 16
+    and the row/col layout are supported; C and D must have the same type.
+    The supported shapes differ from `nvvm.mma.sync`:
+
+    ```
+    | A/B Type             | Shapes               | C/D Type            |
+    |----------------------|----------------------|---------------------|
+    | f16                  | m16n8k16, m16n8k32   | f16x2 or f32        |
+    | bf16                 | m16n8k16, m16n8k32   | f32                 |
+    | tf32                 | m16n8k8, m16n8k16    | f32                 |
+    | u8/s8                | m16n8k32, m16n8k64   | s32                 |
+    | u4/s4                | m16n8k64, m16n8k128  | s32                 |
+    | e4m3/e5m2/e3m2/      | m16n8k64             | f16x2 or f32        |
+    | e2m3/e2m1            |                      |                     |
+    ```
 
     Example:
     ```mlir
     %d = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]
                           sparseMetadata[%meta] selector[%sel]
-                          shape = <m = 16, n = 8, k = 32>
+                          shape = <m = 16, n = 8, k = 16>
         : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
 
     // With ordered metadata:
     %d = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]
                           sparseMetadata[%meta] selector[%sel]
-                          shape = <m = 16, n = 8, k = 32>, ordered_metadata
+                          shape = <m = 16, n = 8, k = 16>, ordered_metadata
         : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>
     ```
   }];
@@ -4118,7 +4229,7 @@ def NVVM_CpAsyncBulkCommitGroupOp : NVVM_Op<"cp.async.bulk.commit.group">,
   }];
 }
 
-def NVVM_CpAsyncBulkWaitGroupOp : NVVM_Op<"cp.async.bulk.wait_group", [NVVMRequiresSM<90>]>,
+def NVVM_CpAsyncBulkWaitGroupOp : NVVM_Op<"cp.async.bulk.wait_group", [NVVMRequiresSM<[SM90]>]>,
   Arguments<(ins 
     ConfinedAttr<I32Attr, [IntMinValue<0>]>:$group, 
     OptionalAttr<UnitAttr>:$read)> {
@@ -4148,7 +4259,7 @@ def NVVM_CpAsyncBulkWaitGroupOp : NVVM_Op<"cp.async.bulk.wait_group", [NVVMRequi
 def NVVM_CpAsyncBulkTensorGlobalToSharedClusterOp :
   NVVM_VoidIntrinsicOp<"cp.async.bulk.tensor.shared.cluster.global", 
   [DeclareOpInterfaceMethods<BasicPtxBuilderOpInterface>, 
-  AttrSizedOperandSegments, NVVMRequiresSM<90>]>,
+  AttrSizedOperandSegments, NVVMRequiresSM<[SM90]>]>,
   Arguments<(ins  AnyTypeOf<[LLVM_PointerShared, LLVM_PointerSharedCluster]>:$dstMem,
                   LLVM_PointerGeneric:$tmaDescriptor,
                   Variadic<I32>:$coordinates,
@@ -4457,7 +4568,7 @@ def NVVM_PrefetchOp : NVVM_VoidIntrinsicOp<"prefetch",
 }
 
 def NVVM_PrefetchValidAddrOp :
-  NVVM_Op<"prefetch.valid_addr", [NVVMRequiresSM<90>]> {
+  NVVM_Op<"prefetch.valid_addr", [NVVMRequiresSM<[SM90]>]> {
   let summary = "Prefetch from a valid global address into the selected cache";
   let description = [{
     Prefetches data from the address given by `addr` into the cache selected by
@@ -4802,7 +4913,7 @@ def NVVM_CpAsyncBulkSharedCTAToGlobalOp :
 //===----------------------------------------------------------------------===//
 
 let partition = NVVM_WgmmaPartition in {
-def NVVM_WgmmaFenceAlignedOp : NVVM_Op<"wgmma.fence.aligned", [NVVMRequiresSMa<[90]>]> {
+def NVVM_WgmmaFenceAlignedOp : NVVM_Op<"wgmma.fence.aligned", [NVVMRequiresSM<[SM90a]>]> {
   let arguments = (ins);
   let description = [{
     Enforce an ordering of register accesses between warpgroup level matrix 
@@ -4816,7 +4927,7 @@ def NVVM_WgmmaFenceAlignedOp : NVVM_Op<"wgmma.fence.aligned", [NVVMRequiresSMa<[
   }];
 }
 
-def NVVM_WgmmaGroupSyncAlignedOp : NVVM_Op<"wgmma.commit.group.sync.aligned", [NVVMRequiresSMa<[90]>]> {
+def NVVM_WgmmaGroupSyncAlignedOp : NVVM_Op<"wgmma.commit.group.sync.aligned", [NVVMRequiresSM<[SM90a]>]> {
   let assemblyFormat = "attr-dict";
   let description = [{
     Commits all prior uncommitted warpgroup level matrix multiplication operations.
@@ -4828,7 +4939,7 @@ def NVVM_WgmmaGroupSyncAlignedOp : NVVM_Op<"wgmma.commit.group.sync.aligned", [N
   }];
 }
 
-def NVVM_WgmmaWaitGroupSyncOp : NVVM_Op<"wgmma.wait.group.sync.aligned", [NVVMRequiresSMa<[90]>]> {
+def NVVM_WgmmaWaitGroupSyncOp : NVVM_Op<"wgmma.wait.group.sync.aligned", [NVVMRequiresSM<[SM90a]>]> {
   let arguments = (ins I64Attr:$group);
   let assemblyFormat = "attr-dict $group";
   let description = [{
@@ -4985,7 +5096,8 @@ def NVVM_GriddepcontrolOp : NVVM_Op<"griddepcontrol", []> {
 def NVVM_MapaOp: NVVM_Op<"mapa",
   [InputAddressIsCombinationOf<["a", "res"],
     [[LLVM_PointerShared, LLVM_PointerSharedCluster], [LLVM_PointerGeneric, LLVM_PointerGeneric]],
-    "Valid address-space check(or mapping) for mapa Op">, NVVMRequiresSM<90>]> {
+    "Valid address-space check(or mapping) for mapa Op">,
+   NVVMRequiresSM<[SM90]>]> {
   let partition = NVVM_DataMovementPartition;
   let results = (outs AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerSharedCluster]>:$res);
   let arguments = (ins AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerShared]>:$a, I32:$b);
@@ -5074,7 +5186,7 @@ def NVVM_BulkStoreOp: NVVM_Op<"st.bulk"> {
 //===----------------------------------------------------------------------===//
 
 def NVVM_AsyncStoreGlobalOp: NVVM_VoidIntrinsicOp<"store.async.global", 
-                                                  [NVVMRequiresSM<100>]> {
+                                                  [NVVMRequiresSM<[SM100]>]> {
   let description = [{
     Performs an asynchronous store to global memory to the address given by 
     `addr`.
@@ -5107,7 +5219,7 @@ def NVVM_AsyncStoreGlobalOp: NVVM_VoidIntrinsicOp<"store.async.global",
 def NVVM_AsyncStoreSharedOp: 
   LLVM_IntrOpBase<NVVM_Dialect, "store.async.shared", "nvvm_st_async",
                   /*overloadedResults=*/[], /*overloadedOperands=*/[1],
-                  [NVVMRequiresSM<90>], /*numResults=*/0> {
+                  [NVVMRequiresSM<[SM90]>], /*numResults=*/0> {
   let description = [{
     Performs an asynchronous store to shared cluster memory to the address 
     given by `addr`.
@@ -5164,7 +5276,7 @@ def NVVM_Breakpoint : NVVM_Op<"breakpoint"> {
 
 let partition = NVVM_Tcgen05Partition in {
 def NVVM_Tcgen05AllocOp : NVVM_VoidIntrinsicOp<"tcgen05.alloc",
-    [NVVMRequiresSMf<[100, 101, 110]>]> {
+    [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Tcgen05 alloc operation";
   let description = [{
     The `tcgen05.alloc` Op allocates tensor core memory for
@@ -5193,7 +5305,7 @@ def NVVM_Tcgen05AllocOp : NVVM_VoidIntrinsicOp<"tcgen05.alloc",
 }
 
 def NVVM_Tcgen05DeallocOp : NVVM_VoidIntrinsicOp<"tcgen05.dealloc",
-    [NVVMRequiresSMf<[100, 101, 110]>]> {
+    [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Tcgen05 dealloc operation";
   let description = [{
     The `tcgen05.dealloc` Op de-allocates the tensor core memory
@@ -5219,7 +5331,7 @@ def NVVM_Tcgen05DeallocOp : NVVM_VoidIntrinsicOp<"tcgen05.dealloc",
 }
 
 def NVVM_Tcgen05RelinquishAllocPermitOp : NVVM_Op<"tcgen05.relinquish_alloc_permit",
-    [NVVMRequiresSMf<[100, 101, 110]>]> {
+    [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Tcgen05 Op to relinquish the right to allocate";
   let description = [{
     The `tcgen05.relinquish_alloc_permit` Op specifies that the CTA
@@ -5242,7 +5354,7 @@ def NVVM_Tcgen05RelinquishAllocPermitOp : NVVM_Op<"tcgen05.relinquish_alloc_perm
   }];
 }
 
-def NVVM_Tcgen05FenceOp : NVVM_Op<"tcgen05.fence", [NVVMRequiresSMf<[100, 101, 110]>]> {
+def NVVM_Tcgen05FenceOp : NVVM_Op<"tcgen05.fence", [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Tcgen05 fence operations";
   let description = [{
     The `tcgen05.fence<before>` orders all prior async tcgen05 operations
@@ -5264,7 +5376,7 @@ def NVVM_Tcgen05FenceOp : NVVM_Op<"tcgen05.fence", [NVVMRequiresSMf<[100, 101, 1
   }];
 }
 
-def NVVM_Tcgen05WaitOp : NVVM_Op<"tcgen05.wait", [NVVMRequiresSMf<[100, 101, 110]>]> {
+def NVVM_Tcgen05WaitOp : NVVM_Op<"tcgen05.wait", [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Tcgen05 wait operations";
   let description = [{
     The `tcgen05.wait<load>` causes the executing thread to block until
@@ -5286,7 +5398,7 @@ def NVVM_Tcgen05WaitOp : NVVM_Op<"tcgen05.wait", [NVVMRequiresSMf<[100, 101, 110
   }];
 }
 
-def NVVM_Tcgen05CommitOp : NVVM_Op<"tcgen05.commit", [NVVMRequiresSMf<[100, 101, 110]>]> {
+def NVVM_Tcgen05CommitOp : NVVM_Op<"tcgen05.commit", [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Tcgen05 commit operations";
   let description = [{
     The `tcgen05.commit` makes the *mbarrier object*, specified by
@@ -5330,7 +5442,7 @@ def NVVM_Tcgen05CommitOp : NVVM_Op<"tcgen05.commit", [NVVMRequiresSMf<[100, 101,
 }
 
 def NVVM_Tcgen05ShiftOp : NVVM_Op<"tcgen05.shift",
-    [NVVMRequiresSMa<[100, 101, 103, 110]>]> {
+    [NVVMRequiresSM<[SM100a, SM103a, SM110a]>]> {
   let summary = "Tcgen05 shift operation";
   let description = [{
     The `tcgen05.shift` is an asynchronous instruction which initiates
@@ -5356,7 +5468,7 @@ def NVVM_Tcgen05ShiftOp : NVVM_Op<"tcgen05.shift",
   }];
 }
 
-def NVVM_Tcgen05CpOp : NVVM_Op<"tcgen05.cp", [NVVMRequiresSMf<[100, 101, 110]>]> {
+def NVVM_Tcgen05CpOp : NVVM_Op<"tcgen05.cp", [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Tcgen05 copy operation";
   let description = [{
     Instruction tcgen05.cp initiates an asynchronous copy operation from
@@ -5471,7 +5583,7 @@ def NVVM_Tcgen05MmaSmemDescOp : NVVM_Op<"tcgen05.mma_smem_desc", []> {
 // NVVM tcgen05.ld Op
 //===----------------------------------------------------------------------===//
 
-def NVVM_Tcgen05LdOp : NVVM_Op<"tcgen05.ld", [NVVMRequiresSMf<[100, 101, 110]>]> {
+def NVVM_Tcgen05LdOp : NVVM_Op<"tcgen05.ld", [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "tensor memory load instructions";
   let arguments = (ins
     // Attributes
@@ -5562,7 +5674,7 @@ def NVVM_Tcgen05LdOp : NVVM_Op<"tcgen05.ld", [NVVMRequiresSMf<[100, 101, 110]>]>
 //===----------------------------------------------------------------------===//
 
 def NVVM_Tcgen05LdRedOp : NVVM_Op<"tcgen05.ld.red",
-                          [NVVMRequiresSMaOrSMf<[101, 110], [101, 103, 110]>]> {
+                          [NVVMRequiresSM<[SM103f, SM110f]>]> {
   let summary = "Tcgen05 tensor memory load and reduce instructions";
   let arguments = (ins
     Tcgen05LdStShapeAttr:$shape,
@@ -5656,7 +5768,7 @@ defvar Tcgen05LdRedKindAttr = ConfinedAttr<ReductionKindAttr,
     [EnumAttrIsOneOf<ReductionKindAttr, [ReductionKindMin, ReductionKindMax]>]>;
 
 def NVVM_Tcgen05LdRedSPCompressOp : NVVM_Op<"tcgen05.ld.red.spcompress",
-                                            [NVVMRequiresSMa<[107]>]> {
+                                            [NVVMRequiresSM<[SM107a]>]> {
   let summary =
       "Tcgen05 tensor memory load and 2:4 sparse compress, with optional reduce";
   let arguments = (ins
@@ -5754,7 +5866,7 @@ def NVVM_Tcgen05LdRedSPCompressOp : NVVM_Op<"tcgen05.ld.red.spcompress",
 // NVVM tcgen05.st Op
 //===----------------------------------------------------------------------===//
 
-def NVVM_Tcgen05StOp : NVVM_Op<"tcgen05.st", [NVVMRequiresSMf<[100, 101, 110]>]> {
+def NVVM_Tcgen05StOp : NVVM_Op<"tcgen05.st", [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "tensor memory store instructions";
   let arguments = (ins
     // Attributes
@@ -5844,7 +5956,8 @@ def NVVM_Tcgen05StOp : NVVM_Op<"tcgen05.st", [NVVMRequiresSMf<[100, 101, 110]>]>
 //===----------------------------------------------------------------------===//
 
 let partition = NVVM_ArithPartition in {
-def NVVM_DotAccumulate4WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way"> {
+def NVVM_DotAccumulate4WayOp
+    : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way", [Pure]> {
   let summary = "Four-way byte dot product-accumulate instruction";
   let description = [{
     Performs a four-way byte dot-product which is accumulated in a 32-bit
@@ -5878,7 +5991,8 @@ def NVVM_DotAccumulate4WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.4way
   let assemblyFormat = "$a $a_type `,` $b $b_type `,` $c attr-dict `:` type($a) `,` type($b)";
 }
 
-def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way"> {
+def NVVM_DotAccumulate2WayOp
+    : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way", [Pure]> {
   let summary = "Two-way 16-bit to 8-bit dot product-accumulate instruction";
   let description = [{
     Performs a two-way 16-bit to 8-bit dot-product which is accumulated in a 
@@ -5928,7 +6042,7 @@ def NVVM_DotAccumulate2WayOp : NVVM_SingleResultIntrinsicOp<"dot.accumulate.2way
 //===----------------------------------------------------------------------===//
 
 def NVVM_CompareAndSetOp : NVVM_SingleResultIntrinsicOp<"compare.and.set",
-    [Pure, SameOperandsAndResultType, NVVMRequiresSMf<[107]>]> {
+    [Pure, SameOperandsAndResultType, NVVMRequiresSM<[SM107f]>]> {
   let summary = "Compare two values and return boolean mask of 1's or 0's";
   let description = [{
     The `nvvm.compare.and.set` operation compares the packed integer elements
@@ -5972,7 +6086,7 @@ def NVVM_CompareAndSetOp : NVVM_SingleResultIntrinsicOp<"compare.and.set",
 //===----------------------------------------------------------------------===//
 
 def NVVM_ClusterLaunchControlTryCancelOp
-    : NVVM_VoidIntrinsicOp<"clusterlaunchcontrol.try.cancel", [NVVMRequiresSM<100>]> {
+    : NVVM_VoidIntrinsicOp<"clusterlaunchcontrol.try.cancel", [NVVMRequiresSM<[SM100]>]> {
   let summary = "Request atomically canceling the launch of a cluster that has not started running yet";
   let description = [{
     `clusterlaunchcontrol.try.cancel` requests atomically canceling the launch 
@@ -6005,7 +6119,7 @@ def NVVM_ClusterLaunchControlTryCancelOp
 
 def NVVM_ClusterLaunchControlQueryCancelOp
     : NVVM_SingleResultIntrinsicOp<"clusterlaunchcontrol.query.cancel",
-              [NVVMRequiresSM<100>, InferTypeOpAdaptor]> {
+              [NVVMRequiresSM<[SM100]>, InferTypeOpAdaptor]> {
   let summary = "Query the response of a clusterlaunchcontrol.try.cancel operation";
   let description = [{
     `clusterlaunchcontrol.query.cancel` queries the response of a 
@@ -6058,7 +6172,7 @@ defvar Tcgen05MMABlockScaleKindAttr =
 
 let partition = NVVM_Tcgen05Partition in {
 def NVVM_Tcgen05MMAOp : NVVM_VoidIntrinsicOp<"tcgen05.mma",
-    [AttrSizedOperandSegments, NVVMRequiresSMf<[100, 101, 110]>]> {
+    [AttrSizedOperandSegments, NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Performs MMA operation on 5th-gen tensor cores";
 
   let description = [{
@@ -6141,7 +6255,7 @@ def NVVM_Tcgen05MMAOp : NVVM_VoidIntrinsicOp<"tcgen05.mma",
 }
 
 def NVVM_Tcgen05MMASparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp",
-    [AttrSizedOperandSegments, NVVMRequiresSMf<[100, 101, 110]>]> {
+    [AttrSizedOperandSegments, NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Performs MMA operation with sparse A matrix on 5th-gen tensor cores";
 
   let description = [{
@@ -6205,7 +6319,7 @@ def NVVM_Tcgen05MMASparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp",
 }
 
 def NVVM_Tcgen05MMABlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.block_scale",
-    [NVVMRequiresSMf<[100, 101, 110]>]> {
+    [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Performs block scaled MMA operation on 5th-gen tensor cores";
 
   let description = [{
@@ -6278,7 +6392,7 @@ def NVVM_Tcgen05MMABlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.block_scale"
 }
 
 def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp.block_scale",
-    [NVVMRequiresSMf<[100, 101, 110]>]> {
+    [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Performs block scaled MMA operation with sparse A matrix on 5th-gen tensor cores";
 
   let description = [{
@@ -6341,7 +6455,7 @@ def NVVM_Tcgen05MMASparseBlockScaleOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.sp.blo
 }
 
 def NVVM_Tcgen05MMAWsOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws",
-    [NVVMRequiresSMf<[100, 101, 110]>]> {
+    [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Performs weight stationary convolution MMA operation on 5th-gen tensor cores";
 
   let description = [{
@@ -6406,7 +6520,7 @@ def NVVM_Tcgen05MMAWsOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws",
 }
 
 def NVVM_Tcgen05MMAWsSparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws.sp",
-    [NVVMRequiresSMf<[100, 101, 110]>]> {
+    [NVVMRequiresSM<[SM100f, SM110f]>]> {
   let summary = "Performs weight stationary convolution MMA with sparse A matrix on 5th-gen tensor cores";
 
   let description = [{
@@ -6463,7 +6577,7 @@ def NVVM_Tcgen05MMAWsSparseOp : NVVM_VoidIntrinsicOp<"tcgen05.mma.ws.sp",
 
 def NVVM_Tcgen05MMADecompressBOp :
     NVVM_VoidIntrinsicOp<"tcgen05.mma.decompress_b",
-                         [NVVMRequiresSMf<[107]>]> {
+                         [NVVMRequiresSM<[SM107f]>]> {
   let summary = "Performs MMA operation with pre-compressed B matrix on 5th-gen tensor cores";
 
   let description = [{
@@ -6546,7 +6660,7 @@ defvar Tcgen05MMABlockScaleDecompressBScaleAttr =
 
 def NVVM_Tcgen05MMABlockScaleDecompressBOp :
     NVVM_VoidIntrinsicOp<"tcgen05.mma.block_scale.decompress_b",
-                         [NVVMRequiresSMf<[107]>]> {
+                         [NVVMRequiresSM<[SM107f]>]> {
   let summary = "Performs block scaled MMA operation with pre-compressed B matrix on 5th-gen tensor cores";
 
   let description = [{
@@ -6628,7 +6742,7 @@ defvar SPMetadataType = AnyTypeOf<[I32,
 
 let partition = NVVM_DataMovementPartition in {
 def NVVM_SparseCompressOp : NVVM_Op<"sparse.compress",
-    [Pure, NVVMRequiresSMa<[107]>]> {
+    [Pure, NVVMRequiresSM<[SM107a]>]> {
   let summary = "Compress dense vector to structured sparse vector";
   let description = [{
     Compresses elements from a dense vector `data` into a structured sparse
@@ -6696,7 +6810,7 @@ def NVVM_SparseCompressOp : NVVM_Op<"sparse.compress",
 }
 
 def NVVM_SparseDecompressOp : NVVM_Op<"sparse.decompress",
-    [Pure, NVVMRequiresSMa<[107]>]> {
+    [Pure, NVVMRequiresSM<[SM107a]>]> {
   let summary = "Decompress structured sparse vector to dense vector";
   let description = [{
     Decompresses elements from a structured sparse vector `compressed_data`
@@ -6773,15 +6887,6 @@ def NVVM_SparseDecompressOp : NVVM_Op<"sparse.decompress",
 
 def SIMTFloatType : AnyTypeOf<[F16, BF16, F32, F64,
                       VectorOfLengthAndType<[2], [F16, BF16, F32, F64]>]>;
-
-def SaturationModeSatOrNone : 
-  ConfinedAttr<SaturationModeAttr, [EnumAttrIsOneOf<SaturationModeAttr, 
-                [SaturationModeNone, SaturationModeSat]>]>;
-
-def FPArithRoundingMode : 
-  ConfinedAttr<FPRoundingModeAttr, [EnumAttrIsOneOf<FPRoundingModeAttr, 
-                [FPRoundingModeNone, FPRoundingModeRM, FPRoundingModeRN, 
-                 FPRoundingModeRP, FPRoundingModeRZ]>]>;
 
 class NVVM_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
     NVVM_Op<mnemonic, traits # [Pure, SameOperandsAndResultType]>,
@@ -7011,7 +7116,7 @@ def TensormapFieldValueAttr :
     TensormapFillModeAttr]>;
 
 def NVVM_TensormapReplaceOp : NVVM_VoidIntrinsicOp<"tensormap.replace",
-    [NVVMRequiresSMaOrSMf<[90, 103], [100, 101, 110, 120]>]> {
+    [NVVMRequiresSM<[SM90a, SM100f, SM110f, SM120f]>]> {
   let summary = "Modifies a field of the tensor-map object";
   let description = [{
     The `nvvm.tensormap.replace` replaces the specified field of the tensor-map 
@@ -7070,7 +7175,7 @@ def NVVM_TensormapReplaceOp : NVVM_VoidIntrinsicOp<"tensormap.replace",
 
 def NVVM_TensormapReplaceAllocClassOp :
     NVVM_VoidIntrinsicOp<"tensormap.replace.alloc_class",
-    [NVVMRequiresSMaOrSMf<[90], [100, 110, 120]>]> {
+    [NVVMRequiresSM<[SM90a, SM100f, SM110f, SM120f]>]> {
   let summary = "Modifies the allocation class of the tensor-map object";
   let description = [{
     The `nvvm.tensormap.replace.alloc_class` operation sets the tensor
@@ -7104,7 +7209,7 @@ def NVVM_TensormapReplaceAllocClassOp :
 
 def NVVM_TensormapQueryAllocClassLargeOp :
     NVVM_SingleResultIntrinsicOp<"tensormap.query.alloc_class_large",
-    [NVVMRequiresSMaOrSMf<[90], [100, 110, 120]>]> {
+    [NVVMRequiresSM<[SM90a, SM100f, SM110f, SM120f]>]> {
   let summary = "Queries whether the allocation class of a tensor-map object is large";
   let description = [{
     The `nvvm.tensormap.query.alloc_class_large` operation queries whether the

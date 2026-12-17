@@ -61,6 +61,9 @@ struct TestInt {
 TEST_CONSTEXPR_CXX23 bool test() {
   types::for_each(types::floating_point_types(), TestFloat());
   types::for_each(types::integral_types(), TestInt());
+#if TEST_HAS_BITINT
+  types::for_each(types::bit_ints_8_16_32_64(), TestInt());
+#endif
 
   return true;
 }

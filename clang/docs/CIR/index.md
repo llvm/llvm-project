@@ -37,9 +37,11 @@ pipeline viewer is convenient for following along.
 :numbered:
 
 ABILowering
+AnalysisBasedWarnings
 CleanupAndEHDesign
 CodeDuplication
 EmitPoints
+PointsToAnalysis
 ```
 
 ## RFCs
