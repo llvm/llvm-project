@@ -62,6 +62,7 @@
 #include "llvm/Transforms/IPO/Attributor.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/CallGraphUpdater.h"
+#include "llvm/Transforms/Utils/CallPromotionUtils.h"
 
 #include <algorithm>
 #include <memory>
@@ -5897,6 +5898,28 @@ static bool shouldSpecializeIndirectCallee(Attributor &A,
   return NumAssumedCallees <= A.Opts.openmp_opt_max_callees_for_specialization;
 }
 
+/// Fix the argument and return types of calls that don't match the function
+/// they call, so the function can be inlined early. Calls to functions defined
+/// elsewhere are skipped.
+static bool promoteMistypedCalls(Module &M) {
+  bool Changed = false;
+  for (Function &F : M) {
+    for (Instruction &I : instructions(F)) {
+      auto *CI = dyn_cast<CallInst>(&I);
+      if (!CI || CI->getCalledFunction() || CI->isMustTailCall())
+        continue;
+      auto *Callee = dyn_cast<Function>(CI->getCalledOperand());
+      if (!Callee || Callee->isDeclaration() ||
+          CI->arg_size() < Callee->getFunctionType()->getNumParams() ||
+          !isLegalToPromote(*CI, Callee))
+        continue;
+      promoteCall(*CI, Callee);
+      Changed = true;
+    }
+  }
+  return Changed;
+}
+
 PreservedAnalyses OpenMPOptPass::run(Module &M, ModuleAnalysisManager &AM) {
   if (!containsOpenMP(M))
     return PreservedAnalyses::all();
@@ -5937,6 +5960,7 @@ PreservedAnalyses OpenMPOptPass::run(Module &M, ModuleAnalysisManager &AM) {
   // allows iterprocedural passes to see every call edge.
   DenseMap<Function *, Function *> InternalizedMap;
   if (isOpenMPDevice(M)) {
+    Changed |= promoteMistypedCalls(M);
     SmallPtrSet<Function *, 16> InternalizeFns;
     for (Function &F : M)
       if (!F.isDeclaration() && !Kernels.contains(&F) && IsCalled(F) &&

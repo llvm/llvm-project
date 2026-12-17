@@ -84,6 +84,7 @@
 ; CHECK-O23-NEXT: Invalidating analysis: InlineAdvisorAnalysis
 ; CHECK-O23-NEXT: Running pass: GlobalOptPass
 ; CHECK-O23-NEXT: Running pass: OpenMPOptPass
+; CHECK-O23-NEXT: Running pass: AlwaysInlinerPass
 ; CHECK-O23-NEXT: Running pass: GlobalDCEPass
 ; CHECK-O23-NEXT: Running pass: ArgumentPromotionPass on (foo)
 ; CHECK-O23-NEXT: CoroSplitPass on (foo)

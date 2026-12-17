@@ -2134,6 +2134,10 @@ PassBuilder::buildLTODefaultPipeline(OptimizationLevel Level,
   // Run the OpenMPOpt pass again after global optimizations.
   MPM.addPass(OpenMPOptPass(ThinOrFullLTOPhase::FullLTOPostLink));
 
+  // Run the pass to allow inlining of the parallel loop bodies after their
+  // calls were made direct.
+  MPM.addPass(AlwaysInlinerPass());
+
   // Garbage collect dead functions.
   MPM.addPass(GlobalDCEPass(/*InLTOPostLink=*/true));
 
