@@ -196,7 +196,7 @@ public:
   DefinedOrUnknownSVal conjureSymbolVal(QualType T, const void *Tag = nullptr);
 
   /// Conjure a symbol representing heap allocated memory region.
-  DefinedSVal getConjuredHeapSymbolVal(QualType type);
+  DefinedSVal getConjuredHeapSymbolVal(QualType T);
 
   /// Create an SVal representing the result of an alloca()-like call, that is,
   /// an AllocaRegion on the stack.
