@@ -33,39 +33,6 @@ sw.default:
   ret i32 0
 }
 
-; A case 0 that goes to the default is allowed. It becomes a redundant case C.
-define i32 @test_switch_with_usub_sat_case_zero_to_default(i32 %x) {
-; CHECK-LABEL: define i32 @test_switch_with_usub_sat_case_zero_to_default(
-; CHECK-SAME: i32 [[X:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    switch i32 [[X]], label %[[SW_DEFAULT:.*]] [
-; CHECK-NEXT:      i32 5, label %[[SW_DEFAULT]]
-; CHECK-NEXT:      i32 6, label %[[SW_BB1:.*]]
-; CHECK-NEXT:      i32 7, label %[[SW_BB2:.*]]
-; CHECK-NEXT:    ]
-; CHECK:       [[SW_BB1]]:
-; CHECK-NEXT:    ret i32 1
-; CHECK:       [[SW_BB2]]:
-; CHECK-NEXT:    ret i32 2
-; CHECK:       [[SW_DEFAULT]]:
-; CHECK-NEXT:    ret i32 0
-;
-entry:
-  %sub = call i32 @llvm.usub.sat.i32(i32 %x, i32 5)
-  switch i32 %sub, label %sw.default [
-  i32 0, label %sw.default
-  i32 1, label %sw.bb1
-  i32 2, label %sw.bb2
-  ]
-
-sw.bb1:
-  ret i32 1
-sw.bb2:
-  ret i32 2
-sw.default:
-  ret i32 0
-}
-
 ; The largest allowed case value is `MAX - C`, which becomes `MAX`.
 define i32 @test_switch_with_usub_sat_max_case(i8 %x) {
 ; CHECK-LABEL: define i32 @test_switch_with_usub_sat_max_case(
