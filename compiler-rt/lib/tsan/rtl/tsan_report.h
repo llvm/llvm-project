@@ -144,9 +144,9 @@ class ReportDesc {
 void PrintReport(const ReportDesc *rep);
 void PrintStack(const ReportStack *stack);
 #if !SANITIZER_GO
-const char *ReportTypeDescription(ReportType typ);
-void NotifyFromReportDesc(__sanitizer::ScopedSanitizerReport &srep,
-                          const ReportDesc *rep);
+const char* ReportTypeDescription(ReportType typ);
+void NotifyFromReportDesc(__sanitizer::ScopedSanitizerReport& srep,
+                          const ReportDesc* rep);
 #endif
 
 }  // namespace __tsan

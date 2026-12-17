@@ -111,9 +111,9 @@ const char *StripModuleName(const char *module) {
   return module;
 }
 
-static void (*report_summary_callback)(const char *) = nullptr;
+static void (*report_summary_callback)(const char*) = nullptr;
 
-void SetReportSummaryCallback(void (*callback)(const char *)) {
+void SetReportSummaryCallback(void (*callback)(const char*)) {
   report_summary_callback = callback;
 }
 

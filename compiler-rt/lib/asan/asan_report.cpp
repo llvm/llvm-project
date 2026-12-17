@@ -203,9 +203,9 @@ static void NotifyFromErrorDescription(ScopedSanitizerReport& srep,
           err.StringFunctionMemoryRangesOverlap.length2);
       return;
     case kErrorKindStringFunctionSizeOverflow:
-      NotifyAddressDescription(
-          srep, err.StringFunctionSizeOverflow.addr_description,
-          err.StringFunctionSizeOverflow.size);
+      NotifyAddressDescription(srep,
+                               err.StringFunctionSizeOverflow.addr_description,
+                               err.StringFunctionSizeOverflow.size);
       return;
     case kErrorKindInvalidPointerPair:
       NotifyAddressDescription(srep, err.InvalidPointerPair.addr1_description,

@@ -110,7 +110,8 @@ TEST(AddressSanitizer, ReportReceiverDoubleFree) {
       " \\| address addr=0x[0-9a-f]+ size=0 kind=1 desc=fault"
       " \\| address addr=0x[0-9a-f]+ size=16 kind=2 desc=allocation"
       " \\| stack kind=3 order=0 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
-      " \\| stack kind=2 order=0 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
+      " \\| stack kind=2 order=0 os_tid!=0:1 desc=Allocated size=1 "
+      "frame0=0xa123"
       " \\| stack kind=1 order=0 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
       " \\| summary SUMMARY: AddressSanitizer: double-free .*"
       " \\| finish");
@@ -123,7 +124,8 @@ TEST(AddressSanitizer, ReportReceiverUseAfterFree) {
       " \\| address addr=0x[0-9a-f]+ size=1 kind=1 desc=fault"
       " \\| address addr=0x[0-9a-f]+ size=16 kind=2 desc=allocation"
       " \\| stack kind=3 order=0 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
-      " \\| stack kind=2 order=0 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
+      " \\| stack kind=2 order=0 os_tid!=0:1 desc=Allocated size=1 "
+      "frame0=0xa123"
       " \\| stack kind=1 order=0 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
       " \\| summary SUMMARY: AddressSanitizer: heap-use-after-free .*"
       " \\| finish");
@@ -140,13 +142,14 @@ TEST(AddressSanitizer, ReportReceiverNullDeref) {
 }
 
 TEST(AddressSanitizer, ReportReceiverODRViolation) {
-  EXPECT_DEATH(
-      ODRViolation(),
-      "RR: start AddressSanitizer odr-violation"
-      " \\| address addr=0x1000 size=8 kind=1 desc=fault"
-      " \\| address addr=0x2000 size=16 kind=1 desc=fault"
-      " \\| stack kind=0 order=0 os_tid!=0:0 desc=global \\[1\\] registered at size=1 frame0=0xb101"
-      " \\| stack kind=0 order=0 os_tid!=0:0 desc=global \\[2\\] registered at size=1 frame0=0xb202"
-      " \\| summary SUMMARY: AddressSanitizer: odr-violation: .*"
-      " \\| finish");
+  EXPECT_DEATH(ODRViolation(),
+               "RR: start AddressSanitizer odr-violation"
+               " \\| address addr=0x1000 size=8 kind=1 desc=fault"
+               " \\| address addr=0x2000 size=16 kind=1 desc=fault"
+               " \\| stack kind=0 order=0 os_tid!=0:0 desc=global \\[1\\] "
+               "registered at size=1 frame0=0xb101"
+               " \\| stack kind=0 order=0 os_tid!=0:0 desc=global \\[2\\] "
+               "registered at size=1 frame0=0xb202"
+               " \\| summary SUMMARY: AddressSanitizer: odr-violation: .*"
+               " \\| finish");
 }

@@ -83,8 +83,8 @@ class ScopedSanitizerReport {
   ScopedSanitizerReport(const char* sanitizer, const char* type);
   ~ScopedSanitizerReport();
 
-  // Returns the active report for the current thread under ScopedErrorReportLock,
-  // or nullptr if none is active.
+  // Returns the active report for the current thread under
+  // ScopedErrorReportLock, or nullptr if none is active.
   static ScopedSanitizerReport* Current();
 
   // Notify OnAddress. Does not print.
