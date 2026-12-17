@@ -54,7 +54,7 @@ class ReportReceiver {
 };
 
 // Sets the active receiver (or nullptr to clear) and returns the previous one.
-// Not thread-safe; call during init (or in single-threaded tests).
+// Call during init (or in tests when no reports are in flight).
 ReportReceiver* SetReportReceiver(ReportReceiver* receiver);
 
 // Forwards events to the registered receiver, if any. Calls OnStart on
