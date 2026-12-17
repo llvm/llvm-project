@@ -292,21 +292,22 @@ bb6:                                              ; preds = %bb
   br i1 %i8, label %bb2, label %bb1
 }
 
-; The result of a callbr is only available in its default destination, so the
-; new base can't go right after the callbr.
+; The result of a callbr is available in all of its destinations, and the
+; callbr ends its block, so no new base after it dominates both uses.
 define void @test_callbr(ptr %p, i32 %n) {
 ; CHECK-LABEL: test_callbr:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    //APP
 ; CHECK-NEXT:    //NO_APP
-; CHECK-NEXT:  // %bb.1: // %fall.split
-; CHECK-NEXT:    add x8, x8, #9, lsl #12 // =36864
-; CHECK-NEXT:    str wzr, [x8, #3136]
-; CHECK-NEXT:    str w1, [x8, #3140]
+; CHECK-NEXT:  // %bb.1: // %fall
+; CHECK-NEXT:    mov w9, #40000 // =0x9c40
+; CHECK-NEXT:    str wzr, [x8, x9]
 ; CHECK-NEXT:    ret
 ; CHECK-NEXT:  .LBB6_2: // Inline asm indirect target
-; CHECK-NEXT:    // %entry.common.ret_crit_edge
+; CHECK-NEXT:    // %indirect
 ; CHECK-NEXT:    // Label of block must be emitted
+; CHECK-NEXT:    mov w9, #40004 // =0x9c44
+; CHECK-NEXT:    str w1, [x8, x9]
 ; CHECK-NEXT:    ret
 entry:
   %struct = callbr ptr asm "", "=r,r,!i"(ptr %p)
@@ -314,11 +315,11 @@ entry:
 
 fall:
   %gep0 = getelementptr %struct_type, ptr %struct, i64 0, i32 1
-  %gep1 = getelementptr %struct_type, ptr %struct, i64 0, i32 2
   store i32 0, ptr %gep0
-  store i32 %n, ptr %gep1
   ret void
 
 indirect:
+  %gep1 = getelementptr %struct_type, ptr %struct, i64 0, i32 2
+  store i32 %n, ptr %gep1
   ret void
 }

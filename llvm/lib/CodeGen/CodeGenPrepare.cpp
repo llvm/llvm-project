@@ -6667,6 +6667,11 @@ bool CodeGenPrepare::splitLargeGEPOffsets() {
   bool Changed = false;
   for (auto &Entry : LargeOffsetGEPMap) {
     Value *OldBase = Entry.first;
+    // A callbr ends its block, and its result is available in all of its
+    // destinations, so there is no place for a new base after it that
+    // dominates all the uses.
+    if (isa<CallBrInst>(OldBase))
+      continue;
     SmallVectorImpl<std::pair<AssertingVH<GetElementPtrInst>, int64_t>>
         &LargeOffsetGEPs = Entry.second;
     auto compareGEPOffset =
@@ -6706,12 +6711,6 @@ bool CodeGenPrepare::splitLargeGEPOffsets() {
         else if (InvokeInst *Invoke = dyn_cast<InvokeInst>(BaseI)) {
           NewBaseInsertBB =
               SplitEdge(NewBaseInsertBB, Invoke->getNormalDest(), &getDT(), LI);
-          NewBaseInsertPt = NewBaseInsertBB->getFirstInsertionPt();
-        } else if (auto *CallBr = dyn_cast<CallBrInst>(BaseI)) {
-          // Like an invoke, a callbr is a terminator, and its result is only
-          // available in its default destination.
-          NewBaseInsertBB = SplitEdge(NewBaseInsertBB, CallBr->getDefaultDest(),
-                                      &getDT(), LI);
           NewBaseInsertPt = NewBaseInsertBB->getFirstInsertionPt();
         } else
           NewBaseInsertPt = std::next(BaseI->getIterator());
