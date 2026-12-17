@@ -254,29 +254,19 @@ define <2 x i64> @urem_v2i64_zero(<2 x i64> %a) {
 ;
 ; CHECK-GI-LABEL: urem_v2i64_zero:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    mov x9, v0.d[1]
 ; CHECK-GI-NEXT:    mov x8, #9363 // =0x2493
-; CHECK-GI-NEXT:    fmov x10, d0
+; CHECK-GI-NEXT:    fmov x9, d0
 ; CHECK-GI-NEXT:    movk x8, #37449, lsl #16
 ; CHECK-GI-NEXT:    movk x8, #18724, lsl #32
 ; CHECK-GI-NEXT:    movk x8, #9362, lsl #48
-; CHECK-GI-NEXT:    udiv x9, x9, xzr
-; CHECK-GI-NEXT:    umulh x8, x10, x8
-; CHECK-GI-NEXT:    sub x10, x10, x8
-; CHECK-GI-NEXT:    add x8, x8, x10, lsr #1
+; CHECK-GI-NEXT:    umulh x8, x9, x8
+; CHECK-GI-NEXT:    sub x9, x9, x8
+; CHECK-GI-NEXT:    add x8, x8, x9, lsr #1
 ; CHECK-GI-NEXT:    lsr x8, x8, #2
+; CHECK-GI-NEXT:    lsl x9, x8, #3
+; CHECK-GI-NEXT:    sub x8, x9, x8
 ; CHECK-GI-NEXT:    fmov d1, x8
-; CHECK-GI-NEXT:    adrp x8, .LCPI10_0
-; CHECK-GI-NEXT:    ldr q2, [x8, :lo12:.LCPI10_0]
-; CHECK-GI-NEXT:    fmov x11, d2
-; CHECK-GI-NEXT:    mov x10, v2.d[1]
-; CHECK-GI-NEXT:    mov v1.d[1], x9
-; CHECK-GI-NEXT:    fmov x9, d1
-; CHECK-GI-NEXT:    mov x8, v1.d[1]
-; CHECK-GI-NEXT:    mul x9, x9, x11
-; CHECK-GI-NEXT:    umull x8, w8, w10
-; CHECK-GI-NEXT:    fmov d1, x9
-; CHECK-GI-NEXT:    mov v1.d[1], x8
+; CHECK-GI-NEXT:    mov v1.d[1], xzr
 ; CHECK-GI-NEXT:    sub v0.2d, v0.2d, v1.2d
 ; CHECK-GI-NEXT:    ret
   %r = urem <2 x i64> %a, <i64 7, i64 0>
