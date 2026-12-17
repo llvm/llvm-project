@@ -119,6 +119,7 @@ struct CIRFoldGotoDispatchPass
   using CIRFoldGotoDispatchBase::CIRFoldGotoDispatchBase;
 
   void runOnOperation() override;
+  void foldSlot(cir::AllocaOp slot);
 };
 
 } // namespace
@@ -367,9 +368,8 @@ collectEdgesThroughForwarders(Block *target,
 
 /// Redirects every edge into a dispatch whose slot value is known. Returns
 /// whether any edge moved.
-static bool threadDispatches(cir::FuncOp func, Value slot, IRRewriter &rewriter,
+static bool threadDispatches(Region &body, Value slot, IRRewriter &rewriter,
                              unsigned &numThreaded) {
-  Region &body = func.getBody();
   SlotDataflow dataflow(body, slot);
   bool changed = false;
   for (Block &block : body) {
@@ -431,11 +431,10 @@ static Block *getBranchDest(Operation &branch, std::optional<CaseIndex> &cases,
 /// reaches the entered region directly, so its dispatch there folds too.
 /// Returns whether any edge moved.
 static bool
-threadSteeringBlocks(cir::FuncOp func, IRRewriter &rewriter,
-                     unsigned &numThreaded,
+threadSteeringBlocks(Region &body, IRRewriter &rewriter, unsigned &numThreaded,
                      llvm::SmallPtrSetImpl<Block *> &steeringBlocks) {
   bool changed = false;
-  for (Block &block : func.getBody()) {
+  for (Block &block : body) {
     if (block.getNumArguments() != 1)
       continue;
     Value arg = block.getArgument(0);
@@ -484,26 +483,31 @@ threadSteeringBlocks(cir::FuncOp func, IRRewriter &rewriter,
 }
 
 void CIRFoldGotoDispatchPass::runOnOperation() {
-  cir::FuncOp func = getOperation();
-  if (func.getBody().empty())
-    return;
-  Block &entry = func.getBody().front();
-  auto allocas = entry.getOps<cir::AllocaOp>();
-  auto slotIt = llvm::find_if(
-      allocas, [](cir::AllocaOp op) { return op.getGotoDestSlot(); });
-  if (slotIt == allocas.end() || !isOnlyLoadedAndStored(*slotIt))
-    return;
-  cir::AllocaOp slot = *slotIt;
+  // A slot sits in the entry block of the region whose gotos it routes: the
+  // function's body, or an OpenMP region that holds its own allocas.
+  SmallVector<cir::AllocaOp> slots;
+  getOperation().walk([&](cir::AllocaOp alloca) {
+    if (alloca.getGotoDestSlot() &&
+        alloca->getBlock() == &alloca->getParentRegion()->front())
+      slots.push_back(alloca);
+  });
+  for (cir::AllocaOp slot : slots)
+    if (isOnlyLoadedAndStored(slot))
+      foldSlot(slot);
+}
 
+void CIRFoldGotoDispatchPass::foldSlot(cir::AllocaOp slot) {
+  Region &body = *slot->getParentRegion();
+  Block &entry = body.front();
   IRRewriter rewriter(&getContext());
   unsigned numThreaded = 0;
   llvm::SmallPtrSet<Block *, 8> steeringBlocks;
   // A thread can make a later edge known, for instance an edge that now
   // leaves a case of an earlier dispatch directly.
   while (true) {
-    bool threaded = threadDispatches(func, slot, rewriter, numThreaded);
+    bool threaded = threadDispatches(body, slot, rewriter, numThreaded);
     bool steered =
-        threadSteeringBlocks(func, rewriter, numThreaded, steeringBlocks);
+        threadSteeringBlocks(body, rewriter, numThreaded, steeringBlocks);
     if (!threaded && !steered)
       break;
     // Blocks left without predecessors would otherwise keep their stale
@@ -514,7 +518,7 @@ void CIRFoldGotoDispatchPass::runOnOperation() {
     // before erasing any.
     while (true) {
       SmallVector<Block *> dead;
-      for (Block &block : func.getBody())
+      for (Block &block : body)
         if (&block != &entry && block.hasNoPredecessors() &&
             !isa<cir::LabelOp>(block.front()))
           dead.push_back(&block);
@@ -532,7 +536,7 @@ void CIRFoldGotoDispatchPass::runOnOperation() {
 
   // A steering block that only normal execution still reaches needs no block
   // argument: merge it into its predecessor.
-  for (Block &block : llvm::make_early_inc_range(func.getBody())) {
+  for (Block &block : llvm::make_early_inc_range(body)) {
     if (!steeringBlocks.contains(&block))
       continue;
     Block *pred = block.getSinglePredecessor();

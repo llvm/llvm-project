@@ -445,13 +445,16 @@ cir.func @into_empty_range(%arg0: !s32i, %arg1: !cir.bool) {
   cir.return
 }
 
-// The function's slot can't be shared with an OpenMP region, which may run
-// on several threads or be isolated from the function, so a goto inside one
-// stays unless it targets its own region.
+// An OpenMP region that holds its own allocas gets its own slot: the
+// function's slot can't be shared with code that runs on several threads.
 // CHECK-LABEL: cir.func @in_omp_parallel(
-// CHECK-NOT:     goto_dest_slot
-// CHECK:         cir.goto "l"
-// CHECK:         cir.label "l"
+// CHECK-NEXT:    omp.parallel {
+// CHECK-NEXT:      %[[SLOT:.*]] = cir.alloca "__goto_dest_slot" {{.*}} goto_dest_slot
+// CHECK:           cir.if %arg0 {
+// CHECK:             cir.store %{{.*}}, %[[SLOT]]
+// CHECK:           cir.load %[[SLOT]]
+// CHECK-NOT:     cir.goto
+// CHECK:         omp.terminator
 cir.func @in_omp_parallel(%arg0: !cir.bool) {
   omp.parallel {
     cir.scope {
@@ -591,6 +594,34 @@ cir.func @step_into_body(%arg0: !cir.bool) {
       cir.goto "in"
     }
     cir.yield
+  }
+  cir.return
+}
+
+// A goto under an OpenMP op that does not hold its own allocas, such as a
+// worksharing loop, would share the parallel region's slot across threads,
+// so it stays.
+// CHECK-LABEL: cir.func @in_omp_wsloop(
+// CHECK:         cir.goto "l"
+cir.func @in_omp_wsloop(%arg0: !cir.bool, %arg1: !s32i) {
+  %bound = builtin.unrealized_conversion_cast %arg1 : !s32i to i32
+  omp.parallel {
+    omp.wsloop {
+      omp.loop_nest (%iv) : i32 = (%bound) to (%bound) step (%bound) {
+        cir.scope {
+          cir.if %arg0 {
+            cir.goto "l"
+          }
+          cir.call @g() : () -> ()
+          cir.br ^bb1
+        ^bb1:
+          cir.label "l"
+          cir.yield
+        }
+        omp.yield
+      }
+    }
+    omp.terminator
   }
   cir.return
 }
