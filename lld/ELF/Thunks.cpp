@@ -1257,7 +1257,7 @@ void MipsThunk::addSymbols(ThunkSection &isec) {
 
 InputSection *MipsThunk::getTargetInputSection() const {
   auto &dr = cast<Defined>(destination);
-  if (!dr.section || !dr.section->isDirectToOS())
+  if (!dr.section->isDirectToOS())
     return nullptr;
   return cast<InputSection>(dr.section);
 }
@@ -1284,7 +1284,7 @@ void MicroMipsThunk::addSymbols(ThunkSection &isec) {
 
 InputSection *MicroMipsThunk::getTargetInputSection() const {
   auto &dr = cast<Defined>(destination);
-  if (!dr.section || !dr.section->isDirectToOS())
+  if (!dr.section->isDirectToOS())
     return nullptr;
   return cast<InputSection>(dr.section);
 }
@@ -1311,7 +1311,7 @@ void MicroMipsR6Thunk::addSymbols(ThunkSection &isec) {
 
 InputSection *MicroMipsR6Thunk::getTargetInputSection() const {
   auto &dr = cast<Defined>(destination);
-  if (!dr.section || !dr.section->isDirectToOS())
+  if (!dr.section->isDirectToOS())
     return nullptr;
   return cast<InputSection>(dr.section);
 }
