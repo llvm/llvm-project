@@ -44,8 +44,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "PassDetail.h"
+#include "mlir/IR/Dominance.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/IR/Threading.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "clang/CIR/Dialect/Builder/CIRBaseBuilder.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/Dialect/Passes.h"
@@ -218,11 +220,42 @@ static OpOperand *getSteeredOperand(Operation *op) {
   return nullptr;
 }
 
+/// Whether `op` computes its result from its attributes alone, such as
+/// `cir.const` and `cir.get_global`, so that a copy next to any use is the same
+/// value.
+static bool isRematerializable(Operation *op) {
+  return op && op->getNumOperands() == 0 && op->getNumRegions() == 0 &&
+         isPure(op);
+}
+
+/// Copies each rematerializable value next to the uses that it no longer
+/// dominates once gotos branch past its definition.
+static void rematerializeUndominatedUses(cir::FuncOp func,
+                                         RewriterBase &rewriter) {
+  DominanceInfo dominance(func);
+  SmallVector<OpOperand *> uses;
+  func.walk([&](Operation *user) {
+    for (OpOperand &use : user->getOpOperands()) {
+      Operation *def = use.get().getDefiningOp();
+      if (isRematerializable(def) && !dominance.properlyDominates(def, user))
+        uses.push_back(&use);
+    }
+  });
+  OpBuilder::InsertionGuard guard(rewriter);
+  for (OpOperand *use : uses) {
+    Operation *user = use->getOwner();
+    rewriter.setInsertionPoint(user);
+    Value copy = rewriter.clone(*use->get().getDefiningOp())->getResult(0);
+    rewriter.modifyOpInPlace(user, [&] { use->set(copy); });
+  }
+}
+
 /// Whether control may reach `op` through a new block right before it
 /// without breaking dominance. That holds unless an op at or after `op` uses
-/// a value, other than an alloca, an argument of the region's entry block or
-/// `op`'s own steered operand, that is defined in `op`'s region before `op` or
-/// in another block of the region.
+/// a value, other than an alloca, an argument of the region's entry block,
+/// `op`'s own steered operand or a value that can be copied next to its uses,
+/// that is defined in `op`'s region before `op` or in another block of the
+/// region.
 static bool canBranchTo(Operation *op) {
   Region *region = op->getParentRegion();
   Block *block = op->getBlock();
@@ -234,7 +267,7 @@ static bool canBranchTo(Operation *op) {
     Block *defBlock =
         def ? def->getBlock() : cast<BlockArgument>(value).getOwner();
     if (defBlock->getParent() != region ||
-        isa_and_present<cir::AllocaOp>(def) ||
+        isa_and_present<cir::AllocaOp>(def) || isRematerializable(def) ||
         (!def && defBlock->isEntryBlock()))
       return true;
     return defBlock == block && def && !def->isBeforeInBlock(op);
@@ -1211,6 +1244,8 @@ void GotoEliminationPass::runOnFunction(cir::FuncOp func,
 
   for (auto &[scope, jumps] : jumpsByScope)
     GotoRewriter(*scope, rewriter).rewrite(jumps);
+  if (!jumpsByScope.empty())
+    rematerializeUndominatedUses(func, rewriter);
 
   if (!routed.empty())
     numErasedLabels += eraseRoutedLabels(func, rewriter, routed, attrLabels);
