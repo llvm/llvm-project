@@ -738,12 +738,12 @@ define amdgpu_kernel void @srem_v4i32(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TAHITI-NEXT:    s_mov_b32 s3, 0xf000
 ; TAHITI-NEXT:    s_mov_b32 s10, 0
 ; TAHITI-NEXT:    s_mov_b32 s11, s3
-; TAHITI-NEXT:    v_lshlrev_b32_e32 v4, 4, v0
+; TAHITI-NEXT:    v_lshlrev_b32_e32 v8, 4, v0
 ; TAHITI-NEXT:    s_waitcnt lgkmcnt(0)
 ; TAHITI-NEXT:    s_mov_b64 s[8:9], s[6:7]
-; TAHITI-NEXT:    v_mov_b32_e32 v5, 0
-; TAHITI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64
-; TAHITI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64 offset:16
+; TAHITI-NEXT:    v_mov_b32_e32 v9, 0
+; TAHITI-NEXT:    buffer_load_dwordx4 v[0:3], v[8:9], s[8:11], 0 addr64
+; TAHITI-NEXT:    buffer_load_dwordx4 v[4:7], v[8:9], s[8:11], 0 addr64 offset:16
 ; TAHITI-NEXT:    s_mov_b32 s2, -1
 ; TAHITI-NEXT:    s_mov_b32 s0, s4
 ; TAHITI-NEXT:    s_mov_b32 s1, s5
@@ -1914,12 +1914,12 @@ define amdgpu_kernel void @srem_v2i64(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TAHITI-NEXT:    s_load_dwordx4 s[4:7], s[4:5], 0x9
 ; TAHITI-NEXT:    s_mov_b32 s3, 0xf000
 ; TAHITI-NEXT:    s_mov_b32 s2, 0
-; TAHITI-NEXT:    v_lshlrev_b32_e32 v4, 4, v0
-; TAHITI-NEXT:    v_mov_b32_e32 v5, 0
+; TAHITI-NEXT:    v_lshlrev_b32_e32 v8, 4, v0
+; TAHITI-NEXT:    v_mov_b32_e32 v9, 0
 ; TAHITI-NEXT:    s_waitcnt lgkmcnt(0)
 ; TAHITI-NEXT:    s_mov_b64 s[0:1], s[6:7]
-; TAHITI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[0:3], 0 addr64
-; TAHITI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[0:3], 0 addr64 offset:16
+; TAHITI-NEXT:    buffer_load_dwordx4 v[0:3], v[8:9], s[0:3], 0 addr64
+; TAHITI-NEXT:    buffer_load_dwordx4 v[4:7], v[8:9], s[0:3], 0 addr64 offset:16
 ; TAHITI-NEXT:    s_waitcnt vmcnt(0)
 ; TAHITI-NEXT:    v_or_b32_e32 v8, v1, v5
 ; TAHITI-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v8
@@ -3173,14 +3173,14 @@ define amdgpu_kernel void @srem_v4i64(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TAHITI-NEXT:    s_load_dwordx4 s[4:7], s[4:5], 0x9
 ; TAHITI-NEXT:    s_mov_b32 s3, 0xf000
 ; TAHITI-NEXT:    s_mov_b32 s2, 0
-; TAHITI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
-; TAHITI-NEXT:    v_mov_b32_e32 v5, 0
+; TAHITI-NEXT:    v_lshlrev_b32_e32 v10, 5, v0
+; TAHITI-NEXT:    v_mov_b32_e32 v11, 0
 ; TAHITI-NEXT:    s_waitcnt lgkmcnt(0)
 ; TAHITI-NEXT:    s_mov_b64 s[0:1], s[6:7]
-; TAHITI-NEXT:    buffer_load_dwordx4 v[16:19], v[4:5], s[0:3], 0 addr64 offset:32
-; TAHITI-NEXT:    buffer_load_dwordx4 v[12:15], v[4:5], s[0:3], 0 addr64
-; TAHITI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[0:3], 0 addr64 offset:16
-; TAHITI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[0:3], 0 addr64 offset:48
+; TAHITI-NEXT:    buffer_load_dwordx4 v[16:19], v[10:11], s[0:3], 0 addr64 offset:32
+; TAHITI-NEXT:    buffer_load_dwordx4 v[12:15], v[10:11], s[0:3], 0 addr64
+; TAHITI-NEXT:    buffer_load_dwordx4 v[0:3], v[10:11], s[0:3], 0 addr64 offset:16
+; TAHITI-NEXT:    buffer_load_dwordx4 v[4:7], v[10:11], s[0:3], 0 addr64 offset:48
 ; TAHITI-NEXT:    s_waitcnt vmcnt(2)
 ; TAHITI-NEXT:    v_or_b32_e32 v8, v13, v17
 ; TAHITI-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v8
@@ -4417,12 +4417,12 @@ define amdgpu_kernel void @srem_v4i64_4(ptr addrspace(1) %out, ptr addrspace(1) 
 ; TAHITI-NEXT:    s_mov_b32 s7, 0xf000
 ; TAHITI-NEXT:    s_mov_b32 s10, 0
 ; TAHITI-NEXT:    s_mov_b32 s11, s7
-; TAHITI-NEXT:    v_lshlrev_b32_e32 v4, 5, v0
+; TAHITI-NEXT:    v_lshlrev_b32_e32 v8, 5, v0
 ; TAHITI-NEXT:    s_waitcnt lgkmcnt(0)
 ; TAHITI-NEXT:    s_mov_b64 s[8:9], s[2:3]
-; TAHITI-NEXT:    v_mov_b32_e32 v5, 0
-; TAHITI-NEXT:    buffer_load_dwordx4 v[0:3], v[4:5], s[8:11], 0 addr64
-; TAHITI-NEXT:    buffer_load_dwordx4 v[4:7], v[4:5], s[8:11], 0 addr64 offset:16
+; TAHITI-NEXT:    v_mov_b32_e32 v9, 0
+; TAHITI-NEXT:    buffer_load_dwordx4 v[0:3], v[8:9], s[8:11], 0 addr64
+; TAHITI-NEXT:    buffer_load_dwordx4 v[4:7], v[8:9], s[8:11], 0 addr64 offset:16
 ; TAHITI-NEXT:    s_mov_b32 s6, -1
 ; TAHITI-NEXT:    s_mov_b32 s4, s0
 ; TAHITI-NEXT:    s_mov_b32 s5, s1
