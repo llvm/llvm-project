@@ -218,3 +218,14 @@ argument table that would need to track the kernel, including options added late
 Arguments the caller did not pass reach the kernel with arbitrary values. Many
 options reject nonzero unused arguments with `EINVAL` (for example, `PR_GET_NO_NEW_PRIVS`), 
 so callers should pass explicit zeros.
+
+### Calling `setvbuf` or `setbuf` After I/O
+
+ISO C17 §7.21.5.6p2 permits `setvbuf` (and `setbuf`) only after a stream has
+been associated with a file and before any other operation is performed on the
+stream; calling them after I/O is undefined behavior. LLVM's libc acquires the
+stream lock and flushes the stream before replacing or freeing the existing
+buffer—writing pending buffered output, rewinding unread buffered input on
+seekable streams, and discarding prefetched unread input on non-seekable
+streams (matching `fflush`). If flushing fails, the existing buffer and mode
+are left intact and `setvbuf` returns the flush error.
