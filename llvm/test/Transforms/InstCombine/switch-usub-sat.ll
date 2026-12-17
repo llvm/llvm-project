@@ -66,9 +66,10 @@ sw.default:
 
 ; Negative tests.
 
-; All `x u<= 5` reach case 0, but after the fold `x u< 5` would go to the default.
-define i32 @test_switch_with_usub_sat_case_zero_not_default(i32 %x) {
-; CHECK-LABEL: define i32 @test_switch_with_usub_sat_case_zero_not_default(
+; Case 0 blocks the fold as handling them would require new cases for values
+; 0..C.
+define i32 @test_switch_with_usub_sat_case_zero(i32 %x) {
+; CHECK-LABEL: define i32 @test_switch_with_usub_sat_case_zero(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[SUB:%.*]] = call i32 @llvm.usub.sat.i32(i32 [[X]], i32 5)
@@ -88,6 +89,41 @@ entry:
   switch i32 %sub, label %sw.default [
   i32 0, label %sw.bb1
   i32 1, label %sw.bb2
+  ]
+
+sw.bb1:
+  ret i32 1
+sw.bb2:
+  ret i32 2
+sw.default:
+  ret i32 0
+}
+
+; A case 0 blocks the fold even when it goes to the default. SimplifyCFG
+; removes such cases, so we don't handle them in InstCombine.
+define i32 @test_switch_with_usub_sat_case_zero_to_default(i32 %x) {
+; CHECK-LABEL: define i32 @test_switch_with_usub_sat_case_zero_to_default(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[SUB:%.*]] = call i32 @llvm.usub.sat.i32(i32 [[X]], i32 5)
+; CHECK-NEXT:    switch i32 [[SUB]], label %[[SW_DEFAULT:.*]] [
+; CHECK-NEXT:      i32 0, label %[[SW_DEFAULT]]
+; CHECK-NEXT:      i32 1, label %[[SW_BB1:.*]]
+; CHECK-NEXT:      i32 2, label %[[SW_BB2:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[SW_BB1]]:
+; CHECK-NEXT:    ret i32 1
+; CHECK:       [[SW_BB2]]:
+; CHECK-NEXT:    ret i32 2
+; CHECK:       [[SW_DEFAULT]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %sub = call i32 @llvm.usub.sat.i32(i32 %x, i32 5)
+  switch i32 %sub, label %sw.default [
+  i32 0, label %sw.default
+  i32 1, label %sw.bb1
+  i32 2, label %sw.bb2
   ]
 
 sw.bb1:
