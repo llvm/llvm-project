@@ -122,7 +122,7 @@ public:
       return ReferenceType::get(convertType(ty.getEleTy()));
     });
     addConversion([&](PointerType ty) {
-      return PointerType::get(convertType(ty.getEleTy()));
+      return PointerType::get(convertType(ty.getEleTy()), ty.isVolatile());
     });
     addConversion(
         [&](HeapType ty) { return HeapType::get(convertType(ty.getEleTy())); });

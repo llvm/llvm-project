@@ -298,9 +298,15 @@ def fir_PointerType : FIR_Type<"Pointer", "ptr"> {
     The type of entities with the POINTER attribute.  These pointers are
     explicitly distinguished to disallow the composition of multiple levels of
     indirection. For example, an ALLOCATABLE POINTER is invalid.
+
+    This type is also used for the address of an EQUIVALENCE member.
+
+    Pointers can be volatile. Any ops taking an operand of a volatile
+    pointer must set their memory effects appropriately, in the same way as
+    for a volatile `fir.ref`.
   }];
 
-  let parameters = (ins "mlir::Type":$eleTy);
+  let parameters = (ins "mlir::Type":$eleTy, "bool":$isVolatile);
 
   let genVerifyDecl = 1;
   let hasCustomAssemblyFormat = 1;
@@ -308,14 +314,15 @@ def fir_PointerType : FIR_Type<"Pointer", "ptr"> {
   let skipDefaultBuilders = 1;
 
   let builders = [
-    TypeBuilderWithInferredContext<(ins "mlir::Type":$elementType), [{
+    TypeBuilderWithInferredContext<(ins "mlir::Type":$elementType, CArg<"bool", "false">:$isVolatile), [{
       assert(singleIndirectionLevel(elementType) && "invalid element type");
-      return Base::get(elementType.getContext(), elementType);
+      return Base::get(elementType.getContext(), elementType, isVolatile);
     }]>,
   ];
 
   let extraClassDeclaration = [{
     mlir::Type getElementType() const { return getEleTy(); }
+    bool isVolatile() const { return getIsVolatile(); }
   }];
 }
 
