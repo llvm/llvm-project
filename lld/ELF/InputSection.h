@@ -205,9 +205,9 @@ public:
     return content();
   }
 
-  // The next member in the section group if this section is in a group. This is
-  // used by --gc-sections.
-  InputSection *nextInSectionGroup = nullptr;
+  // The section index of the next member if this section is in a group, or 0.
+  // This is used by --gc-sections.
+  uint32_t nextInSectionGroup = 0;
 
   template <class ELFT> RelsOrRelas<ELFT> relsOrRelas() const;
 
