@@ -248,12 +248,19 @@ The version number is increased whenever an incompatible change is made, either 
 
 Space between two records may be padded with NULL bytes.
 
-A record consists of a dictionary key, which is a type name or regex.
+A record consists of a type key, which is a name or regex.
 
-- Length of the key in bytes (ULEB128)
-- The key (UTF-8)
+- Length of the type key in bytes (ULEB128)
+- The type key (UTF-8)
 
 A regex has to start with `^`, which is part of the regular expression.
+
+In version 3 and later, the type key is followed by the name of the category that the record's formatters are all added to.
+
+- Length of the category name in bytes (ULEB128)
+- The category name (UTF-8)
+
+An empty category name means the `default` category. If the category does not exist, LLDB creates and enables it. An existing category is used as is, and its enabled state is not changed. Version 1 and 2 records have no category name, and their formatters are added to the `default` category.
 
 After this comes a flag bitfield, which is a ULEB-encoded `lldb::TypeOptions` bitfield.
 
@@ -267,7 +274,7 @@ This is followed by one or more dictionary values that immediately follow each o
 
 ### Calling conventions
 
-A record's version number (see [Embedding](#embedding)) also determines the calling convention of its methods. This includes how `self` (aka `this`) is represented. This section describes version 2; see [Version 1](#version-1) for the differences in version 1.
+A record's version number (see [Embedding](#embedding)) also determines the calling convention of its methods. This includes how `self` (aka `this`) is represented. This section describes the calling convetion used for version 2 to 3; see [Version 1](#version-1) for the differences in version 1.
 
 The runtime owns `self`, a `Dictionary` that starts out empty. The runtime passes a reference to `self` as the first argument to every method except `@summary`, followed by that method's arguments (if any). Methods may modify `self` in place, and do not return it. The runtime's ownership of `self` ensures modifications to the `Dictionary` are visible to subsequent method calls.
 
