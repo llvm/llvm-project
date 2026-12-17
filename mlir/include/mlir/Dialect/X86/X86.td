@@ -212,6 +212,15 @@ def MaskScaleFOp : AVX512_Op<"mask.scalef", [Pure,
 // Vp2IntersectOp
 //----------------------------------------------------------------------------//
 
+// The vector types of `vp2intersect` that have an LLVM intrinsic. The lane
+// count is tied to the element type, because vector<16xi64> would select a
+// 1024-bit intrinsic that does not exist.
+def AVX512_Vp2IntersectVector
+    : AnyTypeOf<[VectorOfLengthAndType<[16], [I32]>,
+                 VectorOfLengthAndType<[8], [I32, I64]>],
+                "vector<16xi32>, vector<8xi32> or vector<8xi64>",
+                "::mlir::VectorType">;
+
 def Vp2IntersectOp : AVX512_Op<"vp2intersect", [Pure,
     X86IntrinsicOpInterface,
     AllTypesMatch<["a", "b"]>,
@@ -229,8 +238,8 @@ def Vp2IntersectOp : AVX512_Op<"vp2intersect", [Pure,
   let summary = "Vp2Intersect op";
   let description = [{
     The `vp2intersect` op is an AVX512 specific op that can lower to the proper
-    LLVMAVX512 operation: `llvm.vp2intersect.d.512` or
-    `llvm.vp2intersect.q.512` depending on the type of MLIR vectors it is
+    LLVMAVX512 operation: `llvm.vp2intersect.d.512`, `llvm.vp2intersect.d.256`
+    or `llvm.vp2intersect.q.512` depending on the type of MLIR vectors it is
     applied to.
 
     #### From the Intel Intrinsics Guide:
@@ -241,8 +250,8 @@ def Vp2IntersectOp : AVX512_Op<"vp2intersect", [Pure,
     `b` is indicated by a set bit in the corresponding bit of the mask
     registers.
   }];
-  let arguments = (ins VectorOfLengthAndType<[16, 8], [I32, I64]>:$a,
-                   VectorOfLengthAndType<[16, 8], [I32, I64]>:$b
+  let arguments = (ins AVX512_Vp2IntersectVector:$a,
+                   AVX512_Vp2IntersectVector:$b
                    );
   let results = (outs VectorOfLengthAndType<[16, 8], [I1]>:$k1,
                  VectorOfLengthAndType<[16, 8], [I1]>:$k2

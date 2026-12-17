@@ -58,14 +58,19 @@ func.func @avx512_mask_compress(
 }
 
 // CHECK-LABEL: func @avx512_vp2intersect
-func.func @avx512_vp2intersect(%a: vector<16xi32>, %b: vector<8xi64>)
-  -> (vector<16xi1>, vector<16xi1>, vector<8xi1>, vector<8xi1>)
+func.func @avx512_vp2intersect(%a: vector<16xi32>, %b: vector<8xi64>,
+  %c: vector<8xi32>)
+  -> (vector<16xi1>, vector<16xi1>, vector<8xi1>, vector<8xi1>,
+      vector<8xi1>, vector<8xi1>)
 {
   // CHECK: llvm.call_intrinsic "llvm.x86.avx512.vp2intersect.d.512"
   %0, %1 = x86.avx512.vp2intersect %a, %a : vector<16xi32>
   // CHECK: llvm.call_intrinsic "llvm.x86.avx512.vp2intersect.q.512"
   %2, %3 = x86.avx512.vp2intersect %b, %b : vector<8xi64>
-  return %0, %1, %2, %3 : vector<16xi1>, vector<16xi1>, vector<8xi1>, vector<8xi1>
+  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.vp2intersect.d.256"
+  %4, %5 = x86.avx512.vp2intersect %c, %c : vector<8xi32>
+  return %0, %1, %2, %3, %4, %5 : vector<16xi1>, vector<16xi1>, vector<8xi1>,
+    vector<8xi1>, vector<8xi1>, vector<8xi1>
 }
 
 // CHECK-LABEL: func @avx512bf16_dot_128
