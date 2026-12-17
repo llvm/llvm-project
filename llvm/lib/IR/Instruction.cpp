@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/Instruction.h"
+#include "LLVMContextImpl.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/AttributeMask.h"
@@ -58,6 +59,7 @@ Instruction::Instruction(Type *ty, unsigned it, AllocInfo AllocInfo,
 
 Instruction::~Instruction() {
   assert(!getParent() && "Instruction still linked in the program!");
+  assert(!DbgMarkerIndex && "Instruction still has a DbgMarker!");
 
   // Replace any extant metadata uses of this instruction with poison to
   // preserve debug info accuracy. Some alternatives include:
@@ -100,10 +102,8 @@ void Instruction::removeFromParent() {
 }
 
 void Instruction::handleMarkerRemoval() {
-  if (!DebugMarker)
-    return;
-
-  DebugMarker->removeMarker();
+  if (DbgMarker *Marker = getDbgMarker())
+    Marker->removeMarker();
 }
 
 BasicBlock::iterator Instruction::eraseFromParent() {
@@ -142,7 +142,7 @@ BasicBlock::iterator Instruction::insertInto(BasicBlock *ParentBB,
 
 void Instruction::insertBefore(BasicBlock &BB,
                                InstListType::iterator InsertPos) {
-  assert(!DebugMarker);
+  assert(!DbgMarkerIndex);
 
   BB.getInstList().insert(InsertPos, this);
 
@@ -225,7 +225,7 @@ void Instruction::moveBeforeImpl(BasicBlock &BB, InstListType::iterator I,
 
   // If we've been given the "Preserve" flag, then just move the DbgRecords with
   // the instruction, no more special handling needed.
-  if (DebugMarker && !Preserve) {
+  if (DbgMarkerIndex && !Preserve) {
     if (I != this->getIterator() || InsertAtHead) {
       // "this" is definitely moving in the list, or it's moving ahead of its
       // attached DbgVariableRecords. Detach any existing DbgRecords.
@@ -254,14 +254,12 @@ void Instruction::moveBeforeImpl(BasicBlock &BB, InstListType::iterator I,
 iterator_range<DbgRecord::self_iterator> Instruction::cloneDebugInfoFrom(
     const Instruction *From, std::optional<DbgRecord::self_iterator> FromHere,
     bool InsertAtHead) {
-  if (!From->DebugMarker)
+  DbgMarker *FromMarker = From->getDbgMarker();
+  if (!FromMarker)
     return DbgMarker::getEmptyDbgRecordRange();
 
-  if (!DebugMarker)
-    getParent()->createMarker(this);
-
-  return DebugMarker->cloneDebugInfoFrom(From->DebugMarker, FromHere,
-                                         InsertAtHead);
+  return getParent()->createMarker(this)->cloneDebugInfoFrom(
+      FromMarker, FromHere, InsertAtHead);
 }
 
 std::optional<DbgRecord::self_iterator>
@@ -298,10 +296,10 @@ void Instruction::adoptDbgRecords(BasicBlock *BB, BasicBlock::iterator It,
   // If we have DbgMarkers attached to this instruction, we have to honour the
   // ordering of DbgRecords between this and the other marker. Fall back to just
   // absorbing from the source.
-  if (DebugMarker || It == BB->end()) {
+  if (DbgMarkerIndex || It == BB->end()) {
     // Ensure we _do_ have a marker.
-    getParent()->createMarker(this);
-    DebugMarker->absorbDebugValues(*SrcMarker, InsertAtHead);
+    getParent()->createMarker(this)->absorbDebugValues(*SrcMarker,
+                                                       InsertAtHead);
 
     // Having transferred everything out of SrcMarker, we _could_ clean it up
     // and free the marker now. However, that's a lot of heap-accounting for a
@@ -317,19 +315,30 @@ void Instruction::adoptDbgRecords(BasicBlock *BB, BasicBlock::iterator It,
     // Optimisation: we're transferring all the DbgRecords from the source
     // marker onto this empty location: just adopt the other instructions
     // marker.
-    DebugMarker = SrcMarker;
-    DebugMarker->MarkedInstr = this;
-    It->DebugMarker = nullptr;
+    takeDbgMarker(*It);
+    SrcMarker->MarkedInstr = this;
   }
 }
 
 void Instruction::dropDbgRecords() {
-  if (DebugMarker)
-    DebugMarker->dropDbgRecords();
+  if (DbgMarker *Marker = getDbgMarker())
+    Marker->dropDbgRecords();
 }
 
 void Instruction::dropOneDbgRecord(DbgRecord *DVR) {
-  DebugMarker->dropOneDbgRecord(DVR);
+  getDbgMarker()->dropOneDbgRecord(DVR);
+}
+
+void Instruction::setDbgMarker(DbgMarker &M) {
+  assert(!DbgMarkerIndex && "instruction already has a marker");
+  LLVMContext &Ctx = getContext();
+  DbgMarkerIndex = Ctx.pImpl->addDbgMarker(Ctx, M);
+}
+
+void Instruction::clearDbgMarker() {
+  assert(DbgMarkerIndex && "instruction has no marker");
+  getContext().pImpl->removeDbgMarker(DbgMarkerIndex);
+  DbgMarkerIndex = 0;
 }
 
 bool Instruction::comesBefore(const Instruction *Other) const {
@@ -572,13 +581,15 @@ void Instruction::dropUBImplyingAttrsAndMetadata(ArrayRef<unsigned> Keep) {
   // speculate.
   // !fpmath specifies floating-point precision and does not imply UB.
   // !mem.cache_hint is a performance hint and does not imply UB.
+  // !pcsections only requests PC sections and does not imply UB.
   // !noundef and various AA metadata must be dropped, as it generally produces
   // immediate undefined behavior.
   static const unsigned KnownIDs[] = {
       LLVMContext::MD_annotation,     LLVMContext::MD_range,
       LLVMContext::MD_nonnull,        LLVMContext::MD_align,
       LLVMContext::MD_fpmath,         LLVMContext::MD_prof,
-      LLVMContext::MD_mem_cache_hint, LLVMContext::MD_nofpclass};
+      LLVMContext::MD_mem_cache_hint, LLVMContext::MD_nofpclass,
+      LLVMContext::MD_pcsections};
   SmallVector<unsigned> KeepIDs;
   KeepIDs.reserve(Keep.size() + std::size(KnownIDs));
   append_range(KeepIDs, KnownIDs);
@@ -1183,6 +1194,27 @@ bool Instruction::mayWriteToMemory() const {
   }
 }
 
+bool Instruction::mayReadOrWriteMemory() const {
+  // Keep in sync with mayReadFromMemory and mayWriteToMemory.
+  switch (getOpcode()) {
+  default:
+    return false;
+  case Instruction::VAArg:
+  case Instruction::Load:
+  case Instruction::Store:
+  case Instruction::Fence:
+  case Instruction::AtomicCmpXchg:
+  case Instruction::AtomicRMW:
+  case Instruction::CatchPad:
+  case Instruction::CatchRet:
+    return true;
+  case Instruction::Call:
+  case Instruction::Invoke:
+  case Instruction::CallBr:
+    return !cast<CallBase>(this)->doesNotAccessMemory();
+  }
+}
+
 bool Instruction::isAtomic() const {
   switch (getOpcode()) {
   default:
@@ -1192,9 +1224,9 @@ bool Instruction::isAtomic() const {
   case Instruction::Fence:
     return true;
   case Instruction::Load:
-    return cast<LoadInst>(this)->getOrdering() != AtomicOrdering::NotAtomic;
+    return cast<LoadInst>(this)->isAtomic();
   case Instruction::Store:
-    return cast<StoreInst>(this)->getOrdering() != AtomicOrdering::NotAtomic;
+    return cast<StoreInst>(this)->isAtomic();
   }
 }
 
@@ -1236,19 +1268,7 @@ bool Instruction::isVolatile() const {
     return cast<AtomicCmpXchgInst>(this)->isVolatile();
   case Instruction::Call:
   case Instruction::Invoke:
-    // There are a very limited number of intrinsics with volatile flags.
-    if (auto *II = dyn_cast<IntrinsicInst>(this)) {
-      if (auto *MI = dyn_cast<MemIntrinsic>(II))
-        return MI->isVolatile();
-      switch (II->getIntrinsicID()) {
-      default: break;
-      case Intrinsic::matrix_column_major_load:
-        return cast<ConstantInt>(II->getArgOperand(2))->isOne();
-      case Intrinsic::matrix_column_major_store:
-        return cast<ConstantInt>(II->getArgOperand(3))->isOne();
-      }
-    }
-    return false;
+    return cast<CallBase>(this)->isVolatile();
   }
 }
 
@@ -1366,7 +1386,32 @@ bool Instruction::mayThrow(bool IncludePhaseOneUnwind) const {
 }
 
 bool Instruction::mayHaveSideEffects() const {
-  return mayWriteToMemory() || mayThrow() || !willReturn();
+  switch (getOpcode()) {
+  case Instruction::Call:
+  case Instruction::Invoke:
+  case Instruction::CallBr:
+    return mayWriteToMemory() || mayThrow() || !willReturn();
+  case Instruction::Load:
+    // Ordered loads write to memory, and volatile loads may not return.
+    return !cast<LoadInst>(this)->isUnordered();
+  case Instruction::CleanupRet:
+    return cast<CleanupReturnInst>(this)->unwindsToCaller();
+  case Instruction::CatchSwitch:
+    return cast<CatchSwitchInst>(this)->unwindsToCaller();
+  case Instruction::Store:
+  case Instruction::VAArg:
+  case Instruction::Fence:
+  case Instruction::AtomicCmpXchg:
+  case Instruction::AtomicRMW:
+  case Instruction::CatchPad:
+  case Instruction::CatchRet:
+  case Instruction::Resume:
+    return true;
+  default:
+    assert(!mayWriteToMemory() && !mayThrow() && willReturn() &&
+           "missing instruction with side effects");
+    return false;
+  }
 }
 
 bool Instruction::isSafeToRemove() const {
@@ -1376,12 +1421,9 @@ bool Instruction::isSafeToRemove() const {
 
 bool Instruction::willReturn() const {
   // Volatile operations are not guaranteed to return.
-  if (isVolatile())
-    return false;
-
   if (const auto *CB = dyn_cast<CallBase>(this))
-    return CB->hasFnAttr(Attribute::WillReturn);
-  return true;
+    return CB->hasFnAttr(Attribute::WillReturn) && !isVolatile();
+  return !isVolatile();
 }
 
 bool Instruction::isLifetimeStartOrEnd() const {

@@ -256,10 +256,6 @@ struct TransferWriteNonPermutationLowering
     // TODO: support 0-d corner case.
     if (op.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(op, "0-d corner case not supported");
-    // TODO: Support transfer_write inside MaskOp case.
-    if (maskOp)
-      return rewriter.notifyMatchFailure(op, "Masked case not supported");
-
     SmallVector<unsigned> permutation;
     AffineMap map = op.getPermutationMap();
     if (map.isPermutationOfMinorIdentityWithBroadcasting(permutation)) {
@@ -274,33 +270,36 @@ struct TransferWriteNonPermutationLowering
     for (AffineExpr exp : map.getResults())
       foundDim[cast<AffineDimExpr>(exp).getPosition()] = true;
     SmallVector<AffineExpr> exprs;
-    bool foundFirstDim = false;
+    std::optional<size_t> firstDim;
     SmallVector<int64_t> missingInnerDim;
     for (size_t i = 0; i < foundDim.size(); i++) {
       if (foundDim[i]) {
-        foundFirstDim = true;
+        if (!firstDim)
+          firstDim = i;
         continue;
       }
-      if (!foundFirstDim)
+      if (!firstDim)
         continue;
       // Once we found one outer dimension existing in the map keep track of all
-      // the missing dimensions after that.
-      missingInnerDim.push_back(i);
+      // the missing dimensions after that, relative to that dimension.
+      missingInnerDim.push_back(i - *firstDim);
       exprs.push_back(rewriter.getAffineDimExpr(i));
     }
     // Vector: add unit dims at the beginning of the shape.
     Value newVec = insertUnitDims(
         rewriter, op.getLoc(), op.getVector(),
         llvm::to_vector(llvm::seq<int64_t>(missingInnerDim.size())));
-    // Mask: add unit dims at the end of the shape.
+    // Mask: add unit dims at the positions of the missing dimensions. Dim 0 of
+    // the mask is the first written dim.
     Value newMask;
-    if (op.getMask()) {
-      int64_t maskRank = op.getMask().getType().getRank();
+    if (op.getMask())
       newMask =
-          insertUnitDims(rewriter, op.getLoc(), op.getMask(),
-                         llvm::to_vector(llvm::seq<int64_t>(
-                             maskRank, maskRank + missingInnerDim.size())));
-    }
+          insertUnitDims(rewriter, op.getLoc(), op.getMask(), missingInnerDim);
+    // Same for the mask of an enclosing vector.mask, re-applied below.
+    Value newRegionMask;
+    if (maskOp)
+      newRegionMask = insertUnitDims(rewriter, op.getLoc(), maskOp.getMask(),
+                                     missingInnerDim);
     exprs.append(map.getResults().begin(), map.getResults().end());
     AffineMap newMap =
         AffineMap::get(map.getNumDims(), 0, exprs, op.getContext());
@@ -313,8 +312,11 @@ struct TransferWriteNonPermutationLowering
     auto newWrite = vector::TransferWriteOp::create(
         rewriter, op.getLoc(), newVec, op.getBase(), op.getIndices(),
         AffineMapAttr::get(newMap), newMask, newInBoundsAttr);
+    Operation *rewritten = newWrite;
+    if (maskOp)
+      rewritten = vector::maskOperation(rewriter, newWrite, newRegionMask);
     if (newWrite.hasPureTensorSemantics())
-      return newWrite.getResult();
+      return rewritten->getResult(0);
     // In the memref case there's no return value. Use empty value to signal
     // success.
     return Value();
@@ -340,9 +342,11 @@ struct TransferOpReduceRank
     // TODO: support 0-d corner case.
     if (op.getTransferRank() == 0)
       return rewriter.notifyMatchFailure(op, "0-d corner case not supported");
-    // TODO: support masked case.
-    if (maskOp)
-      return rewriter.notifyMatchFailure(op, "Masked case not supported");
+    // The passthru has the leading broadcast dims, so it cannot be forwarded
+    // to the lower-rank read.
+    // TODO: support the passthru with a select after the broadcast.
+    if (maskOp && maskOp.hasPassthru())
+      return rewriter.notifyMatchFailure(op, "vector.mask with passthru");
 
     AffineMap map = op.getPermutationMap();
     unsigned numLeadingBroadcast = 0;
@@ -381,13 +385,17 @@ struct TransferOpReduceRank
             ? rewriter.getArrayAttr(
                   op.getInBoundsAttr().getValue().take_back(reducedShapeRank))
             : ArrayAttr();
-    Value newRead = vector::TransferReadOp::create(
+    Operation *newRead = vector::TransferReadOp::create(
         rewriter, op.getLoc(), newReadType, op.getBase(), op.getIndices(),
         AffineMapAttr::get(newMap), op.getPadding(), op.getMask(),
         newInBoundsAttr);
+    // Re-apply an enclosing vector.mask. The mask has no dim for the broadcast
+    // dims, so it is the same for the lower-rank read.
+    if (maskOp)
+      newRead = vector::maskOperation(rewriter, newRead, maskOp.getMask());
     return vector::BroadcastOp::create(rewriter, op.getLoc(), originalVecType,
-                                       newRead)
-        .getVector();
+                                       newRead->getResult(0))
+        .getResult();
   }
 };
 

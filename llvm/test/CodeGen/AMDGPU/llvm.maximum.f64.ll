@@ -636,7 +636,7 @@ define <2 x double> @v_maximum_v2f64(<2 x double> %src0, <2 x double> %src1) #0 
 ; GFX11-NEXT:    v_cmp_o_f64_e32 vcc_lo, v[0:1], v[4:5]
 ; GFX11-NEXT:    v_max_f64 v[4:5], v[2:3], v[6:7]
 ; GFX11-NEXT:    v_cmp_o_f64_e64 s0, v[2:3], v[6:7]
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, 0, v8 :: v_dual_cndmask_b32 v1, 0x7ff80000, v9
 ; GFX11-NEXT:    v_cndmask_b32_e64 v2, 0, v4, s0
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4)
@@ -800,7 +800,7 @@ define <2 x double> @v_maximum_v2f64__nsz(<2 x double> %src0, <2 x double> %src1
 ; GFX11-NEXT:    v_cmp_o_f64_e32 vcc_lo, v[0:1], v[4:5]
 ; GFX11-NEXT:    v_max_f64 v[4:5], v[2:3], v[6:7]
 ; GFX11-NEXT:    v_cmp_o_f64_e64 s0, v[2:3], v[6:7]
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, 0, v8 :: v_dual_cndmask_b32 v1, 0x7ff80000, v9
 ; GFX11-NEXT:    v_cndmask_b32_e64 v2, 0, v4, s0
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4)
@@ -992,7 +992,7 @@ define void @s_maximum_v2f64(<2 x double> inreg %src0, <2 x double> inreg %src1)
 ; GFX11-NEXT:    v_cmp_o_f64_e64 vcc_lo, s[2:3], s[18:19]
 ; GFX11-NEXT:    v_max_f64 v[4:5], s[0:1], s[16:17]
 ; GFX11-NEXT:    v_cmp_o_f64_e64 s0, s[0:1], s[16:17]
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-NEXT:    v_dual_cndmask_b32 v3, 0x7ff80000, v1 :: v_dual_cndmask_b32 v2, 0, v0
 ; GFX11-NEXT:    v_cndmask_b32_e64 v1, 0x7ff80000, v5, s0
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4)
@@ -1133,7 +1133,6 @@ define <3 x double> @v_maximum_v3f64(<3 x double> %src0, <3 x double> %src1) #0 
 ; GFX11-NEXT:    v_max_f64 v[8:9], v[4:5], v[10:11]
 ; GFX11-NEXT:    v_cmp_o_f64_e64 s1, v[4:5], v[10:11]
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, 0, v12 :: v_dual_cndmask_b32 v1, 0x7ff80000, v13
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_1) | instid1(VALU_DEP_4)
 ; GFX11-NEXT:    v_cndmask_b32_e64 v2, 0, v6, s0
 ; GFX11-NEXT:    v_cndmask_b32_e64 v3, 0x7ff80000, v7, s0
 ; GFX11-NEXT:    v_cndmask_b32_e64 v4, 0, v8, s1
@@ -1330,7 +1329,6 @@ define <3 x double> @v_maximum_v3f64__nsz(<3 x double> %src0, <3 x double> %src1
 ; GFX11-NEXT:    v_max_f64 v[8:9], v[4:5], v[10:11]
 ; GFX11-NEXT:    v_cmp_o_f64_e64 s1, v[4:5], v[10:11]
 ; GFX11-NEXT:    v_dual_cndmask_b32 v0, 0, v12 :: v_dual_cndmask_b32 v1, 0x7ff80000, v13
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_1) | instid1(VALU_DEP_4)
 ; GFX11-NEXT:    v_cndmask_b32_e64 v2, 0, v6, s0
 ; GFX11-NEXT:    v_cndmask_b32_e64 v3, 0x7ff80000, v7, s0
 ; GFX11-NEXT:    v_cndmask_b32_e64 v4, 0, v8, s1
@@ -2122,7 +2120,7 @@ define <8 x double> @v_maximum_v8f64(<8 x double> %src0, <8 x double> %src1) #0 
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    v_max_f64 v[28:29], v[14:15], v[30:31]
 ; GFX11-NEXT:    v_cmp_o_f64_e64 s6, v[14:15], v[30:31]
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-NEXT:    v_cndmask_b32_e64 v14, 0, v28, s6
 ; GFX11-NEXT:    v_cndmask_b32_e64 v15, 0x7ff80000, v29, s6
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]

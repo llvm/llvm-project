@@ -54,7 +54,7 @@ function(get_all_object_file_deps result fq_deps_list)
   foreach(dep ${fq_deps_list})
     get_target_property(dep_type ${dep} "TARGET_TYPE")
     if(NOT ((${dep_type} STREQUAL ${ENTRYPOINT_OBJ_TARGET_TYPE}) OR
-      (${dep_type} STREQUAL ${ENTRYPOINT_EXT_TARGET_TYPE})))
+        (${dep_type} STREQUAL ${ENTRYPOINT_EXT_TARGET_TYPE})))
       message(FATAL_ERROR "Dependency '${dep}' of 'add_entrypoint_collection' is "
         "not an 'add_entrypoint_object' or 'add_entrypoint_external' target.")
     endif()
@@ -78,34 +78,6 @@ function(get_all_object_file_deps result fq_deps_list)
   endforeach()
   list(REMOVE_DUPLICATES all_deps)
   set(${result} ${all_deps} PARENT_SCOPE)
-endfunction()
-
-# Link bitcode inputs into a single LLVM IR module using llvm-link. Build
-# static archive library firstly and use this static archive library as
-# as llvm-link's input.
-# Usage:
-#     llvm_link_bitcode(
-#       target_name
-#       OUTPUT <output file path>
-#       INPUTS <input file path>
-#       DEPENDS <targets that must be built first>
-#     )
-function(llvm_link_bitcode target_name)
-  cmake_parse_arguments(
-    "ARG"
-    ""
-    "OUTPUT"
-    "INPUTS;DEPENDS"
-    ${ARGN}
-  )
-  add_custom_command(
-    OUTPUT ${ARG_OUTPUT}
-    COMMAND ${LIBC_LLVM_LINK} ${ARG_INPUTS} -o ${ARG_OUTPUT}
-    DEPENDS ${ARG_DEPENDS}
-    COMMENT "Linking bitcode ${ARG_OUTPUT}"
-  )
-  add_custom_target(${target_name} ALL DEPENDS ${ARG_OUTPUT})
-  set_target_properties(${target_name} PROPERTIES TARGET_FILE ${ARG_OUTPUT})
 endfunction()
 
 # A rule to build a library from a collection of entrypoint objects and bundle

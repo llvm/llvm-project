@@ -62,6 +62,9 @@ public:
   static constexpr StringRef AmaAttr = "btf_ama";
   /// The attribute attached to globals representing a type id
   static constexpr StringRef TypeIdAttr = "btf_type_id";
+  /// The attribute attached to globals representing an enum value loaded with
+  /// a 32-bit immediate, "signed" for int or "unsigned" for unsigned int
+  static constexpr StringRef EnumValueImm32Attr = "btf_enum_value_imm32";
 
   struct AmaRelocation {
     BTF::PatchableRelocKind Kind;
@@ -71,8 +74,8 @@ public:
     static AmaRelocation decode(StringRef Name);
   };
 
-  /// llvm.bpf.passthrough builtin seq number
-  static uint32_t SeqNum;
+  /// The part of the name of a relocation global that is unique to \p M
+  static std::string getModuleId(const Module &M);
 
   /// Insert a bpf passthrough builtin function.
   static Instruction *insertPassThrough(Module *M, BasicBlock *BB,

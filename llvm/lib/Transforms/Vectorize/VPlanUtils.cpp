@@ -12,9 +12,7 @@
 #include "VPlanCFG.h"
 #include "VPlanDominatorTree.h"
 #include "VPlanPatternMatch.h"
-#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
-#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Analysis/BlockFrequencyInfoImpl.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
@@ -36,11 +34,10 @@ bool vputils::propagatesFirstLaneUse(const VPUser *U, const VPValue *Op) {
   if (isa<VPBlendRecipe>(U))
     return true;
   auto *VPI = dyn_cast<VPInstruction>(U);
-  if (!VPI)
+  if (!VPI || VPI->doesGenerateSingleScalar())
     return false;
   unsigned Opcode = VPI->getOpcode();
   switch (Opcode) {
-  case Instruction::ExtractValue:
   case Instruction::FCmp:
   case Instruction::ICmp:
   case Instruction::Select:
@@ -48,6 +45,8 @@ bool vputils::propagatesFirstLaneUse(const VPUser *U, const VPValue *Op) {
   case VPInstruction::Not:
     // TODO: Cover additional opcodes.
     return true;
+  case Instruction::ExtractValue:
+    return Op == VPI->getOperand(0);
   case VPInstruction::PtrAdd:
     return Op != VPI->getOperand(0);
   default:
@@ -72,12 +71,20 @@ bool vputils::onlyFirstLaneUsed(const VPValue *Def) {
 
 bool vputils::onlyFirstPartUsed(const VPValue *Def) {
   return all_of(Def->users(),
-                [Def](const VPUser *U) { return U->usesFirstPartOnly(Def); });
+                [](const VPUser *U) { return U->usesFirstPartOnly(); });
 }
 
 bool vputils::onlyScalarValuesUsed(const VPValue *Def) {
   return all_of(Def->users(),
                 [Def](const VPUser *U) { return U->usesScalars(Def); });
+}
+
+bool vputils::onlyScalarValuesOrLanesUsed(const VPValue *Def) {
+  return all_of(Def->users(), [Def](VPUser *U) {
+    uint64_t Lane;
+    return U->usesScalars(Def) ||
+           match(U, m_ExtractElement(m_Specific(Def), m_ConstantInt(Lane)));
+  });
 }
 
 VPValue *vputils::getOrCreateVPValueForSCEVExpr(VPlan &Plan, const SCEV *Expr,
@@ -374,24 +381,25 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
             return SE.getAddRecExpr(Start, Step, L, SCEV::FlagNone);
           })
           .Case([&SE, &PSE, L](const VPDerivedIVRecipe *R) -> const SCEV * {
-            const SCEV *Start = getSCEVExprForVPValue(R->getOperand(0), PSE, L);
-            const SCEV *IV = getSCEVExprForVPValue(R->getOperand(1), PSE, L);
-            const SCEV *Scale = getSCEVExprForVPValue(R->getOperand(2), PSE, L);
-            if (any_of(ArrayRef({Start, IV, Scale}),
+            const SCEV *Start =
+                getSCEVExprForVPValue(R->getStartValue(), PSE, L);
+            const SCEV *Index = getSCEVExprForVPValue(R->getIndex(), PSE, L);
+            const SCEV *Step = getSCEVExprForVPValue(R->getStepValue(), PSE, L);
+            if (any_of(ArrayRef({Start, Index, Step}),
                        IsaPred<SCEVCouldNotCompute>))
               return SE.getCouldNotCompute();
 
-            return SE.getAddExpr(
-                SE.getTruncateOrSignExtend(Start, IV->getType()),
-                SE.getMulExpr(
-                    IV, SE.getTruncateOrSignExtend(Scale, IV->getType())));
+            // Convert Index to the step type, matching expandVPDerivedIV.
+            Index = SE.getTruncateOrZeroExtend(Index, Step->getType());
+            return SE.getAddExpr(Start, SE.getMulExpr(Index, Step));
           })
           .Case([&SE, &PSE, L](const VPScalarIVStepsRecipe *R) {
+            // A start index, set for parts and lanes other than the first,
+            // adds StartIndex * Step, which is not modeled.
             const SCEV *IV = getSCEVExprForVPValue(R->getOperand(0), PSE, L);
-            const SCEV *Step = getSCEVExprForVPValue(R->getOperand(1), PSE, L);
-            if (isa<SCEVCouldNotCompute>(IV) || !isa<SCEVConstant>(Step))
+            if (isa<SCEVCouldNotCompute>(IV) || R->getStartIndex())
               return SE.getCouldNotCompute();
-            return SE.getTruncateOrSignExtend(IV, Step->getType());
+            return IV;
           })
           .Default(
               [&SE](const VPRecipeBase *) { return SE.getCouldNotCompute(); });
@@ -402,8 +410,8 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
 std::optional<int64_t>
 vputils::getConstantStride(VPValue *Addr, Type *AccessTy,
                            PredicatedScalarEvolution &PSE, const Loop *L) {
-  assert(!hasIrregularType(AccessTy, L->getHeader()->getDataLayout()) &&
-         "should not try to widen irregular types");
+  if (hasIrregularType(AccessTy, L->getHeader()->getDataLayout()))
+    return {};
   const SCEV *AddrSCEV = getSCEVExprForVPValue(Addr, PSE, L);
   auto *AddRec = dyn_cast<SCEVAddRecExpr>(AddrSCEV);
   if (!AddRec)
@@ -435,7 +443,7 @@ unsigned vputils::getOpcode(const VPValue *V) {
             VPReplicateRecipe, VPWidenPHIRecipe, VPWidenLoadRecipe,
             VPWidenLoadEVLRecipe>([](auto *I) { return I->getOpcode(); })
       .Case<VPVectorPointerRecipe, VPPredInstPHIRecipe, VPScalarIVStepsRecipe,
-            VPExpandSCEVRecipe>([](auto *I) {
+            VPDerivedIVRecipe, VPExpandSCEVRecipe>([](auto *I) {
         // For recipes that do not directly map to LLVM IR instructions,
         // assign opcodes after the last VPInstruction opcode (which is also
         // after the last IR Instruction opcode), based on the VPRecipeID.
@@ -464,6 +472,7 @@ static bool preservesUniformity(unsigned Opcode) {
   case Instruction::ICmp:
   case Instruction::FCmp:
   case Instruction::Select:
+  case Instruction::ExtractValue:
   case VPInstruction::Not:
   case VPInstruction::Broadcast:
   case VPInstruction::MaskedCond:
@@ -501,18 +510,21 @@ bool vputils::isSingleScalar(const VPValue *VPV) {
   }
   if (isa<VPWidenGEPRecipe, VPBlendRecipe>(VPV))
     return all_of(VPV->getDefiningRecipe()->operands(), isSingleScalar);
+  if (auto *LoadR = dyn_cast<VPWidenLoadRecipe>(VPV))
+    return !LoadR->isMasked() && !LoadR->isConsecutive() &&
+           isSingleScalar(LoadR->getAddr());
   if (auto *WidenR = dyn_cast<VPWidenRecipe>(VPV)) {
     return preservesUniformity(WidenR->getOpcode()) &&
            all_of(WidenR->operands(), isSingleScalar);
   }
   if (auto *VPI = dyn_cast<VPInstruction>(VPV))
-    return VPI->isSingleScalar() || VPI->isVectorToScalar() ||
+    return VPI->doesGenerateSingleScalar() || VPI->isVectorToScalar() ||
            (preservesUniformity(VPI->getOpcode()) &&
             all_of(VPI->operands(), isSingleScalar));
   if (auto *RR = dyn_cast<VPReductionRecipe>(VPV))
     return !RR->isPartialReduction();
-  if (isa<VPVectorPointerRecipe, VPVectorEndPointerRecipe, VPDerivedIVRecipe>(
-          VPV))
+  if (isa<VPVectorPointerRecipe, VPVectorEndPointerRecipe, VPDerivedIVRecipe,
+          VPConditionalInductionPHIRecipe>(VPV))
     return true;
   if (auto *Expr = dyn_cast<VPExpressionRecipe>(VPV))
     return Expr->isVectorToScalar();
@@ -521,7 +533,9 @@ bool vputils::isSingleScalar(const VPValue *VPV) {
   return isa<VPExpandSCEVRecipe>(VPV);
 }
 
-bool vputils::isUniformAcrossVFsAndUFs(const VPValue *V) {
+static bool isUniformAcrossVFsAndUFsImpl(
+    const VPValue *V,
+    function_ref<void(VPUser::const_operand_range)> AddToWorklist) {
   // Live-ins, symbolic and canonical-IV region values are uniform.
   if (auto *RV = dyn_cast<VPRegionValue>(V))
     return RV == RV->getDefiningRegion()->getCanonicalIV();
@@ -537,50 +551,74 @@ bool vputils::isUniformAcrossVFsAndUFs(const VPValue *V) {
               m_VPInstruction<VPInstruction::CanonicalIVIncrementForPart>()) ||
         match(R, m_ExtractVectorForPart(m_VPValue(), m_VPValue())))
       return false;
-    return all_of(R->operands(), isUniformAcrossVFsAndUFs);
+    AddToWorklist(R->operands());
+    return true;
   }
 
   return TypeSwitch<const VPRecipeBase *, bool>(R)
-      .Case([](const VPDerivedIVRecipe *R) { return true; })
-      .Case([](const VPReplicateRecipe *R) {
+      .Case([](const VPDerivedIVRecipe *) { return true; })
+      .Case([&](const VPReplicateRecipe *R) {
         // Be conservative about side-effects, except for the
         // known-side-effecting assumes and stores, which we know will be
         // uniform. Each alloca creates a distinct allocation, so allocas are
         // never uniform.
-        return R->isSingleScalar() && R->getOpcode() != Instruction::Alloca &&
-               (!R->mayHaveSideEffects() ||
-                isa<AssumeInst, StoreInst>(R->getUnderlyingInstr())) &&
-               all_of(R->operands(), isUniformAcrossVFsAndUFs);
+        if (!R->isSingleScalar() || R->getOpcode() == Instruction::Alloca ||
+            (R->mayHaveSideEffects() &&
+             !isa<AssumeInst, StoreInst>(R->getUnderlyingInstr())))
+          return false;
+        AddToWorklist(R->operands());
+        return true;
       })
-      .Case([](const VPWidenRecipe *R) {
-        return preservesUniformity(R->getOpcode()) &&
-               all_of(R->operands(), isUniformAcrossVFsAndUFs);
+      .Case([&](const VPWidenRecipe *R) {
+        if (!preservesUniformity(R->getOpcode()))
+          return false;
+        AddToWorklist(R->operands());
+        return true;
       })
       .Case([](const VPPhi *) {
         // Bail out on VPPhi, as we can end up in infinite cycles.
         return false;
       })
-      .Case([](const VPInstruction *VPI) {
-        return (VPI->isSingleScalar() || VPI->isVectorToScalar() ||
-                preservesUniformity(VPI->getOpcode())) &&
-               all_of(VPI->operands(), isUniformAcrossVFsAndUFs);
+      .Case([&](const VPInstruction *VPI) {
+        if (!VPI->doesGenerateSingleScalar() && !VPI->isVectorToScalar() &&
+            !preservesUniformity(VPI->getOpcode()))
+          return false;
+        AddToWorklist(VPI->operands());
+        return true;
       })
-      .Case([](const VPWidenCastRecipe *R) {
+      .Case([&](const VPWidenCastRecipe *R) {
         // A cast is uniform according to its operand.
-        return isUniformAcrossVFsAndUFs(R->getOperand(0));
+        AddToWorklist(R->operands());
+        return true;
       })
-      .Default([](const VPRecipeBase *) { // A value is considered non-uniform
-                                          // unless proven otherwise.
+      .Default([](const VPRecipeBase *) {
+        // A value is considered non-uniform unless proven otherwise.
         return false;
       });
 }
 
-bool vputils::doesGeneratePerAllLanes(const VPRecipeBase *R) {
-  if (auto *RepR = dyn_cast<VPReplicateRecipe>(R))
+bool vputils::isUniformAcrossVFsAndUFs(const VPValue *V) {
+  SmallSetVector<const VPValue *, 8> Worklist;
+  Worklist.insert(V);
+
+  auto AddToWorklist = [&Worklist](VPUser::const_operand_range Operands) {
+    Worklist.insert_range(Operands);
+  };
+
+  // All dependency checks are conjunctive, so each value needs checking once.
+  for (unsigned I = 0; I != Worklist.size(); ++I) {
+    if (!isUniformAcrossVFsAndUFsImpl(Worklist[I], AddToWorklist))
+      return false;
+  }
+  return true;
+}
+
+bool vputils::doesGeneratePerAllLanes(const VPValue *V) {
+  if (auto *RepR = dyn_cast<VPReplicateRecipe>(V))
     return RepR->doesGeneratePerAllLanes();
-  if (auto *VPI = dyn_cast<VPInstruction>(R))
+  if (auto *VPI = dyn_cast<VPInstruction>(V))
     return VPI->doesGeneratePerAllLanes();
-  if (auto *SIVSteps = dyn_cast<VPScalarIVStepsRecipe>(R))
+  if (auto *SIVSteps = dyn_cast<VPScalarIVStepsRecipe>(V))
     return SIVSteps->doesGeneratePerAllLanes();
   return false;
 }
@@ -869,15 +907,6 @@ bool vputils::isUsedByLoadStoreAddress(const VPValue *V) {
     if (!Seen.insert(Cur).second)
       continue;
 
-    auto *Blend = dyn_cast<VPBlendRecipe>(Cur);
-    // Skip blends that use V only through a compare by checking if any incoming
-    // value was already visited.
-    if (Blend && none_of(seq<unsigned>(0, Blend->getNumIncomingValues()),
-                         [&](unsigned I) {
-                           return Seen.contains(Blend->getIncomingValue(I));
-                         }))
-      continue;
-
     for (VPUser *U : Cur->users()) {
       if (auto *InterleaveR = dyn_cast<VPInterleaveBase>(U))
         if (InterleaveR->getAddr() == Cur)
@@ -897,18 +926,24 @@ bool vputils::isUsedByLoadStoreAddress(const VPValue *V) {
     // The legacy cost model only supports scalarization loads/stores with phi
     // addresses, if the phi is directly used as load/store address. Don't
     // traverse further for Blends and first-order recurrence splices.
-    if (Blend ||
+    if (isa<VPBlendRecipe>(Cur) ||
         match(Cur,
               m_VPInstruction<VPInstruction::FirstOrderRecurrenceSplice>()))
       continue;
 
     // Only traverse further through users that also define a value (and can
-    // thus have their own users walked). Skip when Cur is only used as mask ,
-    // as well as loads: a loaded value does not depend on the load's operand.
+    // thus have their own users walked). Skip users using Cur only as mask,
+    // including blends, as well as loads: a loaded value does not depend on
+    // the load's operand.
     for (VPUser *U : Cur->users()) {
       auto *VPI = dyn_cast<VPInstruction>(U);
       if (VPI && VPI->getMask() == Cur &&
           none_of(VPI->operandsWithoutMask(), equal_to(Cur)))
+        continue;
+      auto *Blend = dyn_cast<VPBlendRecipe>(U);
+      if (Blend && none_of(seq(Blend->getNumIncomingValues()), [&](unsigned I) {
+            return Blend->getIncomingValue(I) == Cur;
+          }))
         continue;
       if (match(U, m_VPInstruction<Instruction::Load>()))
         continue;
@@ -920,13 +955,15 @@ bool vputils::isUsedByLoadStoreAddress(const VPValue *V) {
 }
 
 /// Try to find a loop-invariant IR value for \p S in the plan's entry block
-/// that can be reused. Returns the corresponding live-in VPValue, or nullptr
-/// if no reusable IR value is found.
+/// that can be reused. Returns the corresponding live-in VPValue, an in-IR
+/// VPExpandSCEVRecipe if reuse requires dropping flags, or nullptr if no
+/// reusable IR value is found.
 VPValue *VPSCEVExpander::tryToReuseIRValue(const SCEV *S) {
   if (isa<SCEVConstant, SCEVUnknown>(S))
     return nullptr;
   VPlan &Plan = Builder.getPlan();
   BasicBlock *PH = cast<VPIRBasicBlock>(Plan.getEntry())->getIRBasicBlock();
+  bool ReuseNeedsDrop = false;
   for (Value *V : SE.getSCEVValues(S)) {
     // Only reuse instructions in the plan's entry block, or, when a
     // DominatorTree is available, any instruction that dominates it.
@@ -942,20 +979,87 @@ VPValue *VPSCEVExpander::tryToReuseIRValue(const SCEV *S) {
     SmallVector<Instruction *> DropPoisonGeneratingInsts;
     if (!SE.canReuseInstruction(S, I, DropPoisonGeneratingInsts))
       continue;
-    for (Instruction *DropI : DropPoisonGeneratingInsts)
-      SCEVExpander::dropPoisonGeneratingAnnotationsAndReinfer(SE, DropI);
-    return Plan.getOrAddLiveIn(V);
+    if (DropPoisonGeneratingInsts.empty())
+      return Plan.getOrAddLiveIn(V);
+    ReuseNeedsDrop = true;
   }
+  // Leave dropping flags to SCEVExpander, as the plan may be discarded.
+  if (ReuseNeedsDrop)
+    return vputils::getOrCreateVPValueForSCEVExpr(Plan, S, /*ExpandInIR=*/true);
   return nullptr;
 }
 
+bool VPSCEVExpander::canExpandInIR(const SCEV *S) {
+  return HoistOutOf && SE.isLoopInvariant(S, HoistOutOf) &&
+         SE.isGuaranteedNotToCauseUB(S);
+}
+
+/// Returns the sums of the operands of \p S invariant in \p L and of the
+/// remaining operands, if there are at least 2 invariant and 1 variant
+/// operands.
+static std::pair<const SCEV *, const SCEV *>
+splitInvariantSum(const SCEVAddExpr *S, const Loop *L, ScalarEvolution &SE) {
+  if (!L)
+    return {nullptr, nullptr};
+  SmallVector<SCEVUse> InvOps, VarOps;
+  for (SCEVUse Op : S->operands())
+    (SE.isLoopInvariant(Op, L) ? InvOps : VarOps).push_back(Op);
+  if (InvOps.size() < 2 || VarOps.empty())
+    return {nullptr, nullptr};
+  return {SE.getAddExpr(InvOps), SE.getAddExpr(VarOps)};
+}
+
 VPValue *VPSCEVExpander::expandAsPtrAdd(const SCEVNAryExpr *S) {
-  VPValue *Base = expand(SE.getPointerBase(S));
-  VPValue *Offset = expand(SE.removePointerBase(S));
+  const SCEV *Base = SE.getPointerBase(S);
+  const SCEV *Offset = SE.removePointerBase(S);
+  // If the pointer is invariant in HoistOutOf, use the sum of all invariant
+  // operands as base, so it is hoisted whole.
+  if (auto *AddE = dyn_cast<SCEVAddExpr>(S)) {
+    auto [InvS, VarS] = splitInvariantSum(AddE, HoistOutOf, SE);
+    if (InvS && InvS->getType()->isPointerTy() && canExpandInIR(InvS))
+      std::tie(Base, Offset) = std::tie(InvS, VarS);
+  }
   GEPNoWrapFlags GEPFlags = S->hasNoUnsignedWrap()
                                 ? GEPNoWrapFlags::noUnsignedWrap()
                                 : GEPNoWrapFlags::none();
-  return Builder.createNoWrapPtrAdd(Base, Offset, GEPFlags, DL);
+  VPValue *BaseV = expand(Base);
+  VPValue *OffsetV = expand(Offset);
+  return Builder.createNoWrapPtrAdd(BaseV, OffsetV, GEPFlags, DL);
+}
+
+VPValue *VPSCEVExpander::expandAddOps(ArrayRef<const SCEV *> Operands,
+                                      VPIRFlags::WrapFlagsTy WrapFlags) {
+  // Non-constant-negative add operands are expanded negated and subtracted
+  // from the running result below, instead of being negated and added.
+  auto UseSubtract = [](const SCEV *Op) { return Op->isNonConstantNegative(); };
+  // Move the subtracted operands last, matching SCEVExpander's LoopCompare, so
+  // that they don't start the running result.
+  SmallVector<const SCEV *, 2> SCEVOps(Operands);
+  stable_sort(SCEVOps, [&](const SCEV *L, const SCEV *R) {
+    return !UseSubtract(L) && UseSubtract(R);
+  });
+  SmallVector<VPValue *, 2> Ops;
+  for (const SCEV *Op : SCEVOps) {
+    // The first operand starts the result, so it is never subtracted.
+    bool Negate = !Ops.empty() && UseSubtract(Op);
+    Ops.push_back(expand(Negate ? SE.getNegativeSCEV(Op) : Op));
+  }
+  VPValue *Result = Ops.front();
+  for (auto [Op, OpV] : drop_begin(zip_equal(SCEVOps, Ops))) {
+    if (UseSubtract(Op)) {
+      // Result + (-Op) == Result - Op, which saves the multiply for the
+      // negation. NSW only transfers if negating Op cannot overflow, see
+      // ScalarEvolution::getMinusSCEV.
+      bool HasNSW =
+          WrapFlags.HasNSW && !SE.getSignedRangeMin(Op).isMinSignedValue();
+      Result = Builder.createOverflowingOp(Instruction::Sub, {Result, OpV},
+                                           {/*HasNUW=*/false, HasNSW}, DL);
+      continue;
+    }
+    Result = Builder.createOverflowingOp(Instruction::Add, {Result, OpV},
+                                         WrapFlags, DL);
+  }
+  return Result;
 }
 
 #ifndef NDEBUG
@@ -987,8 +1091,7 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
   if (VPValue *V = tryToReuseIRValue(S))
     return V;
 
-  if (HoistOutOf && !SafeUDivMode && SE.isLoopInvariant(S, HoistOutOf) &&
-      SE.isGuaranteedNotToCauseUB(S))
+  if (canExpandInIR(S))
     return vputils::getOrCreateVPValueForSCEVExpr(Builder.getPlan(), S,
                                                   /*ExpandInIR=*/true);
 
@@ -1009,40 +1112,13 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
     if (S->getType()->isPointerTy())
       return expandAsPtrAdd(AddE);
 
-    // Non-constant-negative add operands are expanded negated and subtracted
-    // from the running result below, instead of being negated and added.
-    auto UseSubtract = [](const SCEV *Op) {
-      return Op->isNonConstantNegative();
-    };
-    // Iterate in reverse so that constants are emitted last, and move the
-    // subtracted operands last, matching SCEVExpander's LoopCompare, so that
-    // they don't start the running result.
+    // Iterate in reverse so that constants are emitted last.
     SmallVector<const SCEV *, 2> SCEVOps(reverse(AddE->operands()));
-    stable_sort(SCEVOps, [&](const SCEV *L, const SCEV *R) {
-      return !UseSubtract(L) && UseSubtract(R);
-    });
-    SmallVector<VPValue *, 2> Ops;
-    for (const SCEV *Op : SCEVOps) {
-      // The first operand starts the result, so it is never subtracted.
-      bool Negate = !Ops.empty() && UseSubtract(Op);
-      Ops.push_back(expand(Negate ? SE.getNegativeSCEV(Op) : Op));
-    }
-    VPValue *Result = Ops.front();
-    for (auto [Op, OpV] : drop_begin(zip_equal(SCEVOps, Ops))) {
-      if (UseSubtract(Op)) {
-        // Result + (-Op) == Result - Op, which saves the multiply for the
-        // negation. NSW only transfers if negating Op cannot overflow, see
-        // ScalarEvolution::getMinusSCEV.
-        bool HasNSW =
-            WrapFlags.HasNSW && !SE.getSignedRangeMin(Op).isMinSignedValue();
-        Result = Builder.createOverflowingOp(Instruction::Sub, {Result, OpV},
-                                             {/*HasNUW=*/false, HasNSW}, DL);
-        continue;
-      }
-      Result = Builder.createOverflowingOp(Instruction::Add, {Result, OpV},
-                                           WrapFlags, DL);
-    }
-    return Result;
+    // Sum the invariant operands separately, so the sum can be hoisted.
+    auto [InvS, VarS] = splitInvariantSum(AddE, HoistOutOf, SE);
+    if (InvS && canExpandInIR(InvS))
+      SCEVOps = {InvS, VarS};
+    return expandAddOps(SCEVOps, WrapFlags);
   }
   case scMulExpr: {
     auto *MulE = cast<SCEVMulExpr>(S);
@@ -1460,7 +1536,14 @@ VPIRValue *vputils::tryToFoldLiveIns(VPSingleDefRecipe &R,
         // Optimizing WideALM can only happen after the Plan is unrolled.
         if (!Plan.isUnrolled())
           return nullptr;
+
         Multiplier = cast<ConstantInt>(Ops[2])->getZExtValue();
+
+        // TODO: We can't fold if any users require a wide value.
+        if (Multiplier != 1 &&
+            !all_of(R.users(), match_fn(m_ExtractVectorForPart())))
+          return nullptr;
+
         Ops.pop_back();
       }
 

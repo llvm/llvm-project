@@ -4,13 +4,13 @@
 @.str.unpacked = private unnamed_addr constant [12 x i8] c"UnpackedRes\00", align 1
 @.str.packed = private unnamed_addr constant [10 x i8] c"PackedRes\00", align 1
 
-; CHECK-DAG: OpName [[unpacked:%[0-9]+]] "unpacked"
-; CHECK-DAG: OpName [[unpacked]] "packed"
+; CHECK-DAG: OpName %[[#unpacked:]] "unpacked"
+; CHECK-DAG: OpName %[[#unpacked]] "packed"
 ; Both packed and unpacked version have the same layout in SPIR-V.
 
 ; CHECK-NOT: OpDecorate {{.*}} CPacked
-; CHECK-DAG: OpMemberDecorate [[unpacked]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate [[unpacked]] 1 Offset 4
+; CHECK-DAG: OpMemberDecorate %[[#unpacked]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#unpacked]] 1 Offset 4
 ; CHECK-NOT: OpDecorate {{.*}} CPacked
 
 

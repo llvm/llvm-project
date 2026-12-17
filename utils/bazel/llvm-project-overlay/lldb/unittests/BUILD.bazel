@@ -19,6 +19,7 @@ licenses(["notice"])
 # binaries in the runfiles tree.
 _TEST_INPUTS = {
     "HostCommonTests": glob(["Host/common/Inputs/*"]),
+    "LLDBMinidumpTests": glob(["Process/minidump/Inputs/*"]),
     "ObjectFileELFTests": glob(["ObjectFile/ELF/Inputs/*"]),
     "SymbolFileDWARFTests": glob(["SymbolFile/DWARF/Inputs/*"]),
     "SymbolTests": glob(["Symbol/Inputs/*"]),
@@ -144,6 +145,23 @@ cc_test(
 )
 
 cc_test(
+    name = "AdbClientTests",
+    srcs = glob(["Platform/Android/*.cpp"]),
+    deps = [
+        ":lldbHostHelpers",
+        "//lldb:Core",
+        "//lldb:Host",
+        "//lldb:Interpreter",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginPlatformAndroid",
+        "//llvm:Support",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "ArchitectureRISCVTests",
     srcs = glob(["Architecture/RISCV/*.cpp"]),
     deps = [
@@ -180,6 +198,30 @@ cc_test(
         "//llvm:AllTargetsCodeGens",
         "//llvm:AllTargetsDisassemblers",
         "//llvm:Support",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+# debugserver is Darwin only. debugserver_LogCallback.cpp provides the log
+# callbacks that DebugServerCommon expects from debugserver.cpp.
+cc_test(
+    name = "debugserverTests",
+    srcs = glob(["debugserver/*.cpp"]),
+    target_compatible_with = select({
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        ":lldbHostHelpers",
+        "//lldb:DebugServerCommon",
+        "//lldb:DebugServerCommonHeaders",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Utility",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
@@ -428,6 +470,23 @@ cc_test(
 )
 
 cc_test(
+    name = "LanguageDTests",
+    srcs = glob(["Language/D/*.cpp"]),
+    deps = [
+        ":lldbUtilityHelpers",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Target",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginDLanguage",
+        "//llvm:Support",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "LanguageFortranLanguageTests",
     srcs = glob(["Language/Fortran/*.cpp"]),
     deps = [
@@ -453,6 +512,23 @@ cc_test(
         "//lldb:Interpreter",
         "//lldb:Utility",
         "//lldb/source/Plugins:PluginObjCLanguage",
+        "//llvm:Support",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "LanguageRustTests",
+    srcs = glob(["Language/Rust/*.cpp"]),
+    deps = [
+        ":lldbUtilityHelpers",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Target",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginRustLanguage",
         "//llvm:Support",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
@@ -511,10 +587,12 @@ cc_test(
         "//lldb:Target",
         "//lldb:Utility",
         "//lldb/source/Plugins:PluginCPlusPlusLanguage",
+        "//lldb/source/Plugins:PluginDLanguage",
         "//lldb/source/Plugins:PluginObjectFileELF",
         "//lldb/source/Plugins:PluginObjectFileMachO",
         "//lldb/source/Plugins:PluginObjectFilePECOFF",
         "//lldb/source/Plugins:PluginPlatformMacOSX",
+        "//lldb/source/Plugins:PluginRustLanguage",
         "//lldb/source/Plugins:PluginSymbolFileSymtab",
         "//llvm:Option",
         "//llvm:Support",
@@ -542,7 +620,92 @@ cc_test(
         "//lldb:Utility",
         "//lldb/source/Plugins:PluginObjectFileELF",
         "//lldb/source/Plugins:PluginPlatformLinux",
+        "//lldb/source/Plugins:PluginScriptInterpreterNone",
         "//lldb/source/Plugins:PluginSymbolFileSymtab",
+        "//lldb/source/Plugins:PluginTypeSystemClang",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "LLDBMCPTests",
+    srcs = ["tools/lldb-mcp/MultiplexerTest.cpp"],
+    deps = [
+        ":lldbHostHelpers",
+        ":lldbUtilityHelpers",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:ProtocolMCP",
+        "//lldb:Utility",
+        "//lldb:lldbMCPMultiplexer",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "LLDBMinidumpTests",
+    srcs = glob(["Process/minidump/*.cpp"]),
+    data = ["Inputs/" + src.rsplit("/", 1)[1] for src in _TEST_INPUTS["LLDBMinidumpTests"]],
+    deps = [
+        ":lldbUtilityHelpers",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Interpreter",
+        "//lldb:Register",
+        "//lldb:Target",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginProcessMinidump",
+        "//lldb/source/Plugins:PluginProcessUtility",
+        "//llvm:ObjectYAML",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "LLDBPlatformTests",
+    srcs = glob(
+        [
+            "Platform/*.cpp",
+            "Platform/*.h",
+        ],
+        # PlatformAppleSimulator.h includes the macOS-only objcxx headers.
+        exclude = ["Platform/PlatformAppleSimulatorTest.cpp"],
+    ) + select({
+        "@platforms//os:macos": ["Platform/PlatformAppleSimulatorTest.cpp"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":lldbUtilityHelpers",
+        "//lldb:Breakpoint",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Interpreter",
+        "//lldb:Target",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginPlatformEmscripten",
+        "//lldb/source/Plugins:PluginPlatformFreeBSD",
+        "//lldb/source/Plugins:PluginPlatformLinux",
+        "//lldb/source/Plugins:PluginPlatformMacOSX",
+        "//lldb/source/Plugins:PluginPlatformNetBSD",
+        "//lldb/source/Plugins:PluginPlatformOpenBSD",
+        "//lldb/source/Plugins:PluginPlatformPOSIX",
+        "//lldb/source/Plugins:PluginPlatformWasm",
+        "//lldb/source/Plugins:PluginTypeSystemClang",
+        "//llvm:Option",
         "//llvm:Support",
         "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
@@ -634,6 +797,7 @@ cc_test(
         "//lldb/source/Plugins:PluginSymbolFileSymtab",
         "//llvm:BinaryFormat",
         "//llvm:Support",
+        "//llvm:TargetParser",
         "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
@@ -656,6 +820,7 @@ cc_test(
         "//lldb/source/Plugins:PluginSymbolFileSymtab",
         "//llvm:BinaryFormat",
         "//llvm:Support",
+        "//llvm:TargetParser",
         "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
@@ -677,6 +842,22 @@ cc_test(
         "//lldb:Utility",
         "//lldb/source/Plugins:PluginObjectFilePECOFF",
         "//lldb/source/Plugins:PluginProcessUtility",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "PlatformGdbRemoteTests",
+    srcs = glob(["Platform/gdb-server/*.cpp"]),
+    deps = [
+        "//lldb:Core",
+        "//lldb:Interpreter",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginPlatformGDB",
         "//llvm:Support",
         "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
@@ -710,6 +891,99 @@ cc_test(
 )
 
 cc_test(
+    name = "ProcessElfCoreTests",
+    srcs = glob(["Process/elf-core/*.cpp"]),
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        ":lldbUtilityHelpers",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Interpreter",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginPlatformLinux",
+        "//lldb/source/Plugins:PluginProcessElfCore",
+        "//llvm:Support",
+        "//llvm:TargetParser",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ProcessGdbRemoteTests",
+    srcs = glob([
+        "Process/gdb-remote/*.cpp",
+        "Process/gdb-remote/*.h",
+    ]),
+    deps = [
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Interpreter",
+        "//lldb:Target",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginPlatformMacOSX",
+        "//lldb/source/Plugins:PluginProcessGDBRemote",
+        "//lldb/source/Plugins:PluginProcessUtility",
+        "//llvm:Option",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ProcessLinuxTests",
+    srcs = glob(["Process/Linux/*.cpp"]),
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//lldb:Host",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginProcessLinux",
+        "//lldb/source/Plugins:PluginProcessLinuxPrivateHeaders",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ProcessPOSIXTests",
+    srcs = glob(["Process/POSIX/*.cpp"]),
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        ":lldbHostHelpers",
+        "//lldb:Host",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginProcessPOSIX",
+        "//lldb/source/Plugins:PluginProcessUtility",
+        "//llvm:BinaryFormat",
+        "//llvm:Support",
+        "//llvm:TargetParser",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
     name = "ProcessTests",
     srcs = glob(["Process/*.cpp"]),
     deps = [
@@ -725,6 +999,28 @@ cc_test(
         "//lldb/source/Plugins:PluginPlatformMacOSX",
         "//llvm:Option",
         "//llvm:Support",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ProcessUtilityTests",
+    srcs = [
+        "Process/Utility/CoreFileMemoryRangesTest.cpp",
+        "Process/Utility/LinuxProcMapsTest.cpp",
+        "Process/Utility/MemoryTagManagerAArch64MTETest.cpp",
+    ],
+    deps = [
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Interpreter",
+        "//lldb:Target",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginProcessUtility",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
@@ -761,6 +1057,22 @@ cc_test(
     ],
 )
 
+# CMake also adds the FreeBSD and NetBSD register context tests on those
+# systems, which bazel does not build for.
+cc_test(
+    name = "RegisterSupportTests",
+    # CMake adds the FreeBSD and NetBSD register info tests only on those
+    # systems.
+    srcs = ["Process/Utility/RegisterInfo_x86Test.cpp"],
+    deps = [
+        "//lldb:Register",
+        "//llvm:Support",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
 cc_test(
     name = "RISCVEmulatorTests",
     srcs = ["Instruction/RISCV/TestRiscvInstEmulation.cpp"],
@@ -779,6 +1091,26 @@ cc_test(
         "//llvm:AllTargetsCodeGens",
         "//llvm:AllTargetsDisassemblers",
         "//llvm:Support",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ScriptInterpreterNoneTests",
+    srcs = ["ScriptInterpreter/None/ScriptInterpreterNoneTest.cpp"],
+    deps = [
+        "//lldb:Breakpoint",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Interpreter",
+        "//lldb:Utility",
+        "//lldb/source/Plugins:PluginPlatformLinux",
+        "//lldb/source/Plugins:PluginScriptInterpreterNone",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
@@ -816,7 +1148,6 @@ cc_test(
         "//lldb/source/Plugins:PluginObjectFilePECOFF",
         "//lldb/source/Plugins:PluginPlatformMacOSX",
         "//lldb/source/Plugins:PluginSymbolFileDWARF",
-        "//lldb/source/Plugins:PluginSymbolFilePDB",
         "//lldb/source/Plugins:PluginTypeSystemClang",
         "//llvm:DebugInfoDWARF",
         "//llvm:DebugInfoPDB",
@@ -832,18 +1163,22 @@ cc_test(
     name = "SymbolFileNativePDBTests",
     srcs = glob(["SymbolFile/NativePDB/*.cpp"]),
     deps = [
+        ":lldbSymbolHelpers",
         ":lldbUtilityHelpers",
         "//lldb:Core",
         "//lldb:Host",
         "//lldb:Interpreter",
         "//lldb:Symbol",
         "//lldb:Utility",
+        "//lldb/source/Plugins:PluginObjectFileELF",
+        "//lldb/source/Plugins:PluginObjectFilePECOFF",
         "//lldb/source/Plugins:PluginSymbolFileNativePDB",
         "//llvm:DebugInfo",
         "//llvm:DebugInfoDWARF",
         "//llvm:DebugInfoDWARFLowLevel",
         "//llvm:DebugInfoPDB",
         "//llvm:Support",
+        "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
@@ -869,6 +1204,7 @@ cc_test(
         "//lldb/source/Plugins:PluginObjectFileMachO",
         "//lldb/source/Plugins:PluginSymbolFileDWARF",
         "//lldb/source/Plugins:PluginSymbolFileSymtab",
+        "//lldb/source/Plugins:PluginSymbolLocatorDefault",
         "//lldb/source/Plugins:PluginSymbolLocatorSymStore",
         "//lldb/source/Plugins:PluginTypeSystemClang",
         "//llvm:Core",
@@ -957,6 +1293,24 @@ cc_test(
         "//lldb/source/Plugins:PluginTypeSystemClike",
         "//llvm:Support",
         "//llvm:TargetParser",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "TypeSystemCommonTests",
+    srcs = glob(["TypeSystem/common/*.cpp"]),
+    deps = [
+        ":lldbUtilityHelpers",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Symbol",
+        "//lldb/source/Plugins:PluginTypeSystemClang",
+        "//lldb/source/Plugins:PluginTypeSystemCommon",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
         "//third-party/unittest:gmock",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",

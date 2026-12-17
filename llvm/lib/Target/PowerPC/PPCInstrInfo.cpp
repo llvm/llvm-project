@@ -37,7 +37,6 @@
 #include "llvm/IR/Module.h"
 #include "llvm/MC/MCInst.h"
 #include "llvm/MC/TargetRegistry.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -61,34 +60,6 @@ STATISTIC(MissedConvertibleImmediateInstrs,
           "Number of compare-immediate instructions fed by constants");
 STATISTIC(NumRcRotatesConvertedToRcAnd,
           "Number of record-form rotates converted to record-form andi");
-
-static cl::opt<bool>
-    EnableCTRLoopAnal("ppc-ctr-loop-analysis",
-                      cl::desc("Enable analysis for CTR loops"), cl::init(true),
-                      cl::Hidden);
-
-static cl::opt<bool>
-    EnableCmpOpt("ppc-cmp-opt",
-                 cl::desc("Enable compare instruction optimization"),
-                 cl::init(true), cl::Hidden);
-
-static cl::opt<bool> VSXSelfCopyCrash(
-    "ppc-crash-on-vsx-self-copy",
-    cl::desc(
-        "Causes the backend to crash instead of generating a nop VSX copy"),
-    cl::Hidden);
-
-static cl::opt<bool>
-UseOldLatencyCalc("ppc-old-latency-calc", cl::Hidden,
-  cl::desc("Use the old (incorrect) instruction latency calculation"));
-
-static cl::opt<float>
-    FMARPFactor("ppc-fma-rp-factor", cl::Hidden, cl::init(1.5),
-                cl::desc("register pressure factor for the transformations."));
-
-static cl::opt<bool> EnableFMARegPressureReduction(
-    "ppc-fma-rp-reduction", cl::Hidden, cl::init(true),
-    cl::desc("enable register pressure reduce in machine combiner pass."));
 
 // Pin the vtable to this file.
 void PPCInstrInfo::anchor() {}
@@ -148,7 +119,7 @@ PPCInstrInfo::CreateTargetPostRAHazardRecognizer(const InstrItineraryData *II,
 unsigned PPCInstrInfo::getInstrLatency(const InstrItineraryData *ItinData,
                                        const MachineInstr &MI,
                                        unsigned *PredCost) const {
-  if (!ItinData || UseOldLatencyCalc)
+  if (!ItinData || Subtarget.getCLOpts().old_latency_calc)
     return PPCGenInstrInfo::getInstrLatency(ItinData, MI, PredCost);
 
   // The default implementation of getInstrLatency calls getStageLatency, but
@@ -603,7 +574,7 @@ void PPCInstrInfo::finalizeInsInstrs(
 bool PPCInstrInfo::shouldReduceRegisterPressure(
     const MachineBasicBlock *MBB, const RegisterClassInfo *RegClassInfo) const {
 
-  if (!EnableFMARegPressureReduction)
+  if (!Subtarget.getCLOpts().fma_rp_reduction)
     return false;
 
   // Currently, we only enable register pressure reducing in machine combiner
@@ -656,7 +627,7 @@ bool PPCInstrInfo::shouldReduceRegisterPressure(
 
   // Only reduce register pressure when pressure is high.
   return GetMBBPressure(MBB)[PPC::RegisterPressureSets::VSSRC] >
-         (float)VSSRCLimit * FMARPFactor;
+         (float)VSSRCLimit * Subtarget.getCLOpts().fma_rp_factor;
 }
 
 bool PPCInstrInfo::isLoadFromConstantPool(MachineInstr *I) const {
@@ -1310,7 +1281,7 @@ bool PPCInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
                LastInst.getOpcode() == PPC::BDNZ) {
       if (!LastInst.getOperand(0).isMBB())
         return true;
-      if (!EnableCTRLoopAnal)
+      if (!Subtarget.getCLOpts().ctr_loop_analysis)
         return true;
       TBB = LastInst.getOperand(0).getMBB();
       Cond.push_back(MachineOperand::CreateImm(1));
@@ -1321,7 +1292,7 @@ bool PPCInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
                LastInst.getOpcode() == PPC::BDZ) {
       if (!LastInst.getOperand(0).isMBB())
         return true;
-      if (!EnableCTRLoopAnal)
+      if (!Subtarget.getCLOpts().ctr_loop_analysis)
         return true;
       TBB = LastInst.getOperand(0).getMBB();
       Cond.push_back(MachineOperand::CreateImm(0));
@@ -1378,7 +1349,7 @@ bool PPCInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
     if (!SecondLastInst.getOperand(0).isMBB() ||
         !LastInst.getOperand(0).isMBB())
       return true;
-    if (!EnableCTRLoopAnal)
+    if (!Subtarget.getCLOpts().ctr_loop_analysis)
       return true;
     TBB = SecondLastInst.getOperand(0).getMBB();
     Cond.push_back(MachineOperand::CreateImm(1));
@@ -1392,7 +1363,7 @@ bool PPCInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
     if (!SecondLastInst.getOperand(0).isMBB() ||
         !LastInst.getOperand(0).isMBB())
       return true;
-    if (!EnableCTRLoopAnal)
+    if (!Subtarget.getCLOpts().ctr_loop_analysis)
       return true;
     TBB = SecondLastInst.getOperand(0).getMBB();
     Cond.push_back(MachineOperand::CreateImm(0));
@@ -1674,7 +1645,7 @@ void PPCInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
     MCRegister SuperReg =
         RI.getMatchingSuperReg(DestReg, PPC::sub_64, &PPC::VSRCRegClass);
 
-    if (VSXSelfCopyCrash && SrcReg == SuperReg)
+    if (Subtarget.getCLOpts().crash_on_vsx_self_copy && SrcReg == SuperReg)
       llvm_unreachable("nop VSX copy");
 
     DestReg = SuperReg;
@@ -1683,7 +1654,7 @@ void PPCInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
     MCRegister SuperReg =
         RI.getMatchingSuperReg(SrcReg, PPC::sub_64, &PPC::VSRCRegClass);
 
-    if (VSXSelfCopyCrash && DestReg == SuperReg)
+    if (Subtarget.getCLOpts().crash_on_vsx_self_copy && DestReg == SuperReg)
       llvm_unreachable("nop VSX copy");
 
     SrcReg = SuperReg;
@@ -2420,7 +2391,7 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
                                         Register SrcReg2, int64_t Mask,
                                         int64_t Value,
                                         const MachineRegisterInfo *MRI) const {
-  if (!EnableCmpOpt)
+  if (!Subtarget.getCLOpts().cmp_opt)
     return false;
 
   int OpC = CmpInstr.getOpcode();
@@ -2478,19 +2449,16 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
   if (equalityOnly) {
     // We need to check the uses of the condition register in order to reject
     // non-equality comparisons.
-    for (MachineRegisterInfo::use_instr_iterator
-         I = MRI->use_instr_begin(CRReg), IE = MRI->use_instr_end();
-         I != IE; ++I) {
-      MachineInstr *UseMI = &*I;
-      if (UseMI->getOpcode() == PPC::BCC) {
-        PPC::Predicate Pred = (PPC::Predicate)UseMI->getOperand(0).getImm();
+    for (MachineInstr &UseMI : MRI->use_nodbg_instructions(CRReg)) {
+      if (UseMI.getOpcode() == PPC::BCC) {
+        PPC::Predicate Pred = (PPC::Predicate)UseMI.getOperand(0).getImm();
         unsigned PredCond = PPC::getPredicateCondition(Pred);
         // We ignore hint bits when checking for non-equality comparisons.
         if (PredCond != PPC::PRED_EQ && PredCond != PPC::PRED_NE)
           return false;
-      } else if (UseMI->getOpcode() == PPC::ISEL ||
-                 UseMI->getOpcode() == PPC::ISEL8) {
-        unsigned SubIdx = UseMI->getOperand(3).getSubReg();
+      } else if (UseMI.getOpcode() == PPC::ISEL ||
+                 UseMI.getOpcode() == PPC::ISEL8) {
+        unsigned SubIdx = UseMI.getOperand(3).getSubReg();
         if (SubIdx != PPC::sub_eq)
           return false;
       } else
@@ -2504,10 +2472,8 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
   for (MachineBasicBlock::iterator EL = CmpInstr.getParent()->end(); I != EL;
        ++I) {
     bool FoundUse = false;
-    for (MachineRegisterInfo::use_instr_iterator
-         J = MRI->use_instr_begin(CRReg), JE = MRI->use_instr_end();
-         J != JE; ++J)
-      if (&*J == &*I) {
+    for (MachineInstr &UseMI : MRI->use_nodbg_instructions(CRReg))
+      if (&UseMI == &*I) {
         FoundUse = true;
         break;
       }
@@ -2541,10 +2507,10 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
 
     // Since we optimize comparison based on a specific branch condition,
     // we don't optimize if condition code is used by more than once.
-    if (equalityOnly || !MRI->hasOneUse(CRReg))
+    if (equalityOnly || !MRI->hasOneNonDBGUse(CRReg))
       return false;
 
-    MachineInstr *UseMI = &*MRI->use_instr_begin(CRReg);
+    MachineInstr *UseMI = &*MRI->use_instr_nodbg_begin(CRReg);
     if (UseMI->getOpcode() != PPC::BCC)
       return false;
 
@@ -2577,6 +2543,10 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
     // PPCPreEmitPeephole.cpp).
     UseMI->getOperand(0).setImm(Pred);
     CmpInstr.getOperand(2).setImm(0);
+
+    // The compare no longer computes the value described by debug uses of
+    // CRReg, even if we bail out below and leave it in place.
+    MRI->markUsesInDebugValueAsUndef(CRReg);
   }
 
   // Search for Sub.
@@ -2686,22 +2656,19 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
   }
 
   if (ShouldSwap)
-    for (MachineRegisterInfo::use_instr_iterator
-         I = MRI->use_instr_begin(CRReg), IE = MRI->use_instr_end();
-         I != IE; ++I) {
-      MachineInstr *UseMI = &*I;
-      if (UseMI->getOpcode() == PPC::BCC) {
-        PPC::Predicate Pred = (PPC::Predicate) UseMI->getOperand(0).getImm();
+    for (MachineInstr &UseMI : MRI->use_nodbg_instructions(CRReg)) {
+      if (UseMI.getOpcode() == PPC::BCC) {
+        PPC::Predicate Pred = (PPC::Predicate)UseMI.getOperand(0).getImm();
         unsigned PredCond = PPC::getPredicateCondition(Pred);
         assert((!equalityOnly ||
                 PredCond == PPC::PRED_EQ || PredCond == PPC::PRED_NE) &&
                "Invalid predicate for equality-only optimization");
         (void)PredCond; // To suppress warning in release build.
-        PredsToUpdate.push_back(std::make_pair(&(UseMI->getOperand(0)),
-                                PPC::getSwappedPredicate(Pred)));
-      } else if (UseMI->getOpcode() == PPC::ISEL ||
-                 UseMI->getOpcode() == PPC::ISEL8) {
-        unsigned NewSubReg = UseMI->getOperand(3).getSubReg();
+        PredsToUpdate.push_back(std::make_pair(&(UseMI.getOperand(0)),
+                                               PPC::getSwappedPredicate(Pred)));
+      } else if (UseMI.getOpcode() == PPC::ISEL ||
+                 UseMI.getOpcode() == PPC::ISEL8) {
+        unsigned NewSubReg = UseMI.getOperand(3).getSubReg();
         assert((!equalityOnly || NewSubReg == PPC::sub_eq) &&
                "Invalid CR bit for equality-only optimization");
 
@@ -2710,8 +2677,8 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
         else if (NewSubReg == PPC::sub_gt)
           NewSubReg = PPC::sub_lt;
 
-        SubRegsToUpdate.push_back(std::make_pair(&(UseMI->getOperand(3)),
-                                                 NewSubReg));
+        SubRegsToUpdate.push_back(
+            std::make_pair(&(UseMI.getOperand(3)), NewSubReg));
       } else // We need to abort on a user we don't understand.
         return false;
     }
@@ -2722,6 +2689,10 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
   // Create a new virtual register to hold the value of the CR set by the
   // record-form instruction. If the instruction was not previously in
   // record form, then set the kill flag on the CR.
+  //
+  // The new CRReg does not preserve every bit of the compare result, so any
+  // debug uses of the old value are no longer valid.
+  MRI->markUsesInDebugValueAsUndef(CRReg);
   CmpInstr.eraseFromParent();
 
   MachineBasicBlock::iterator MII = MI;
@@ -2761,7 +2732,7 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
         NewOpC = MIOpC == PPC::RLWINM
                      ? (MBInLoHWord ? PPC::ANDI_rec : PPC::ANDIS_rec)
                      : (MBInLoHWord ? PPC::ANDI8_rec : PPC::ANDIS8_rec);
-      } else if (MRI->use_empty(GPRRes) && (ME == 31) &&
+      } else if (MRI->use_nodbg_empty(GPRRes) && (ME == 31) &&
                  (ME - MB + 1 == SH) && (MB >= 16)) {
         // If we are rotating by the exact number of bits as are in the mask
         // and the mask is in the least significant bits of the register,
@@ -2769,6 +2740,9 @@ bool PPCInstrInfo::optimizeCompareInstr(MachineInstr &CmpInstr, Register SrcReg,
         Mask = ((1LLU << 32) - 1) & ~((1LLU << (32 - SH)) - 1);
         Mask >>= 16;
         NewOpC = MIOpC == PPC::RLWINM ? PPC::ANDIS_rec : PPC::ANDIS8_rec;
+        // The andis. result is not the rotated value, so debug uses of the
+        // original result are no longer valid.
+        MRI->markUsesInDebugValueAsUndef(GPRRes);
       }
       // If we've set the mask, we can transform.
       if (Mask != ~0LLU) {
@@ -3035,7 +3009,7 @@ unsigned PPCInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {
   case TargetOpcode::PATCHABLE_RET: {
     // Size of xray sled.
     unsigned RetOpcode = MI.getOperand(0).getImm();
-    bool IsConditional = RetOpcode == PPC::BCCLR;
+    bool IsConditional = isPredicatedBLR8(RetOpcode);
     return (8 + IsConditional) * 4;
   }
   case TargetOpcode::BUNDLE:
@@ -3329,14 +3303,16 @@ bool PPCInstrInfo::expandPostRAPseudo(MachineInstr &MI) const {
     // FIXME: Maybe we can expand it in 'PowerPC Expand Atomic' pass.
   case PPC::CFENCE:
   case PPC::CFENCE8: {
-    auto Val = MI.getOperand(0).getReg();
+    auto CRReg = MI.getOperand(0).getReg();
+    auto Val = MI.getOperand(1).getReg();
     unsigned CmpOp = Subtarget.isPPC64() ? PPC::CMPD : PPC::CMPW;
-    BuildMI(MBB, MI, DL, get(CmpOp), PPC::CR7).addReg(Val).addReg(Val);
+    BuildMI(MBB, MI, DL, get(CmpOp), CRReg).addReg(Val).addReg(Val);
     BuildMI(MBB, MI, DL, get(PPC::CTRL_DEP))
         .addImm(PPC::PRED_NE_MINUS)
-        .addReg(PPC::CR7)
+        .addReg(CRReg)
         .addImm(1);
     MI.setDesc(get(PPC::ISYNC));
+    MI.removeOperand(1);
     MI.removeOperand(0);
     return true;
   }
@@ -3561,6 +3537,18 @@ MachineInstr *PPCInstrInfo::getForwardingDefMI(
         // we want to flag it so the def isn't deleted.
         MachineInstr *DefMI = getDefMIPostRA(Reg, MI, SeenIntermediateUse);
         if (DefMI) {
+          // A debug instruction does not keep a load-immediate alive. Check
+          // again without debug instructions so the immediate can still be
+          // folded into MI and its dead definition removed.
+          if (SeenIntermediateUse &&
+              (DefMI->getOpcode() == PPC::LI || DefMI->getOpcode() == PPC::LI8))
+            SeenIntermediateUse = any_of(
+                make_range(std::next(DefMI->getIterator()), MI.getIterator()),
+                [&](const MachineInstr &Between) {
+                  return !Between.isDebugInstr() &&
+                         Between.readsRegister(Reg, &RI);
+                });
+
           // Is this register defined by some form of add-immediate (including
           // load-immediate) within this basic block?
           switch (DefMI->getOpcode()) {
@@ -5721,15 +5709,13 @@ namespace {
 class PPCPipelinerLoopInfo : public TargetInstrInfo::PipelinerLoopInfo {
   MachineInstr *Loop, *EndLoop, *LoopCount;
   MachineFunction *MF;
-  const TargetInstrInfo *TII;
   int64_t TripCount;
 
 public:
   PPCPipelinerLoopInfo(MachineInstr *Loop, MachineInstr *EndLoop,
                        MachineInstr *LoopCount)
       : Loop(Loop), EndLoop(EndLoop), LoopCount(LoopCount),
-        MF(Loop->getParent()->getParent()),
-        TII(MF->getSubtarget().getInstrInfo()) {
+        MF(Loop->getParent()->getParent()) {
     // Inspect the Loop instruction up-front, as it may be deleted when we call
     // createTripCountGreaterCondition.
     if (LoopCount->getOpcode() == PPC::LI8 || LoopCount->getOpcode() == PPC::LI)
