@@ -4213,9 +4213,10 @@ OpenMPIRBuilder::generateReductionDescriptor(
   if (!GenResult)
     return GenResult.takeError();
 
-  Builder.CreateStore(Builder.CreatePointerBitCastOrAddrSpaceCast(
-                          DataPtr, Builder.getPtrTy(), ".ascast"),
-                      DataPtrField);
+  Builder.CreateStore(
+      Builder.CreatePointerBitCastOrAddrSpaceCast(
+          DataPtr, Builder.getPtrTy(Config.getDefaultTargetAS()), ".ascast"),
+      DataPtrField);
 
   return Builder.saveIP();
 }
