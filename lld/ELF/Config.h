@@ -218,8 +218,8 @@ private:
   void loadFiles();
   void inferMachineType();
   void waitForLTOCleanup();
-  template <class ELFT> void link(llvm::opt::InputArgList &args);
-  template <class ELFT> void compileBitcodeFiles(bool skipLinkedOutput);
+  void link(llvm::opt::InputArgList &args);
+  void compileBitcodeFiles(bool skipLinkedOutput);
   // True if we are in --whole-archive and --no-whole-archive.
   bool inWholeArchive = false;
 
@@ -493,6 +493,8 @@ struct Config {
   int32_t splitStackAdjustSize;
   SmallVector<uint8_t, 0> packageMetadata;
 
+  bool ltoPartitionsUseThinLTOCache;
+
   // The following config options do not directly correspond to any
   // particular command line options.
 
@@ -758,6 +760,8 @@ struct Ctx : CommonLinkerContext {
   InputFile *internalFile = nullptr;
   // Dummy Undefined for relocations without a symbol.
   Undefined *dummySym = nullptr;
+  // Placeholder in ObjFile::getSections() for discarded sections.
+  InputSection *discardedSec;
   // True if symbols can be exported (isExported) or preemptible.
   bool hasDynsym = false;
   // True if there are TLS IE relocations. Set DF_STATIC_TLS if -shared.

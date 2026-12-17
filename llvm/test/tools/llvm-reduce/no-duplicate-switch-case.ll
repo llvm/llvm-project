@@ -1,9 +1,11 @@
 ; Ensure that llvm-reduce doesn't try to introduce a 0 or 1
 ; into a SwitchInst that already has one of those
 
-; RUN: llvm-reduce --delta-passes=operands-zero --test %python --test-arg %p/Inputs/remove-bbs.py -abort-on-invalid-reduction %s -o %t
+; RUN: llvm-reduce --delta-passes=operands-zero --test FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s --test-arg --input-file -abort-on-invalid-reduction %s -o %t
 
-; RUN: llvm-reduce --delta-passes=operands-one --test %python --test-arg %p/Inputs/remove-bbs.py -abort-on-invalid-reduction %s -o %t
+; RUN: llvm-reduce --delta-passes=operands-one --test FileCheck --test-arg --check-prefix=INTERESTING --test-arg %s --test-arg --input-file -abort-on-invalid-reduction %s -o %t
+
+; INTERESTING: switch i32
 
 declare i32 @g()
 
