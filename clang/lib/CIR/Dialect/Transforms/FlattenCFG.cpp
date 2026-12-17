@@ -1390,8 +1390,16 @@ public:
               // These aren't expected either, but if they occur, they don't
               // exit the region, so that's OK.
               .Case<cir::UnreachableOp, cir::TrapOp>([](auto) { return true; })
-              // Indirect branches are not expected.
-              .Case<cir::IndirectBrOp>([](auto) { return false; })
+              // Goto elimination puts an indirect branch in the region that
+              // holds all of its successors.
+              .Case<cir::IndirectBrOp>([&](cir::IndirectBrOp indirectBr) {
+                assert(llvm::all_of(indirectBr.getSuccessors(),
+                                    [&](mlir::Block *dest) {
+                                      return dest->getParent() == &region;
+                                    }) &&
+                       "indirect branch destination is not in the region");
+                return true;
+              })
               // We do expect branches, but we don't expect them to leave
               // the region.
               .Case<cir::BrOp>([&](cir::BrOp brOp) {

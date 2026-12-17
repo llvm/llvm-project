@@ -176,9 +176,10 @@ l2:
 
 // CIR-LABEL: cir.func {{.*}} @_Z16const_label_addri(
 // CIR:         %[[TARGET:.*]] = cir.const #cir.block_addr_info<@_Z16const_label_addri, "l1"> : !cir.ptr<!void>
-// CIR:         cir.indirect_goto %[[TARGET]] : !cir.ptr<!void>
+// CIR:         cir.store %[[TARGET]], %{{.*}} : !cir.ptr<!void>, !cir.ptr<!cir.ptr<!void>>
 // CIR:         %[[DIFF:.*]] = cir.const #cir.block_addr_diff<@_Z16const_label_addri, "l2", "l1"> : !s64i
 // CIR:         cir.cast integral %[[DIFF]] : !s64i -> !u64i
+// CIR:         cir.indirect_br %{{.*}} : !cir.ptr<!void>, [
 
 // LLVM-OGCG-LABEL: define {{.*}}ptr @_Z16const_label_addri(
 // LLVM-OGCG:         store ptr inttoptr (i64 sub (i64 ptrtoint (ptr blockaddress(@_Z16const_label_addri, %[[L2:.*]]) to i64), i64 ptrtoint (ptr blockaddress(@_Z16const_label_addri, %[[L1:.*]]) to i64)) to ptr), ptr %{{.*}}

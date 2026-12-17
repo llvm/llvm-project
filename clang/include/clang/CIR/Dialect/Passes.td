@@ -138,6 +138,13 @@ def GotoElimination : CIRPass<"cir-goto-elimination", "mlir::ModuleOp"> {
     would have fallen into or left it. Code that nothing reaches stays in the
     switch, as classic codegen emits it.
 
+    A computed goto branches to one block that takes its address and ends in
+    a `cir.indirect_br`, as classic codegen's `indirectgoto` block does. The
+    block sits in the closest region that holds every label whose address is
+    taken; a computed goto elsewhere stores its address in a second slot and is
+    routed there like a goto. A label outside that region hands its name, and
+    with it its address, to a stub next to the block that goes on to the label.
+
     Gotos this cannot route yet are left for `cir-goto-solver`. A label that a
     routed goto named is erased, unless a remaining goto names it or its
     address is taken. A label that nothing names stays, so the code after it is
@@ -154,12 +161,14 @@ def GotoElimination : CIRPass<"cir-goto-elimination", "mlir::ModuleOp"> {
               "Gotos routed out of enclosing regions to their label">,
     Statistic<"numInwardGotos", "inward-gotos",
               "Gotos routed into regions that hold their label">,
+    Statistic<"numComputedGotos", "computed-gotos",
+              "Computed gotos turned into gotos to an indirect branch">,
     Statistic<"numErasedLabels", "erased-labels",
               "Labels erased because branches now reach their blocks">,
   ];
 }
 
-def CIRFoldGotoDispatch : CIRPass<"cir-fold-goto-dispatch", "cir::FuncOp"> {
+def CIRFoldGotoDispatch : CIRPass<"cir-fold-goto-dispatch", "mlir::ModuleOp"> {
   let summary = "Branch straight to goto destinations on a flat CFG";
   let description = [{
     Folds the dispatches that `cir-goto-elimination` leaves on a goto's way
@@ -177,7 +186,15 @@ def CIRFoldGotoDispatch : CIRPass<"cir-fold-goto-dispatch", "cir::FuncOp"> {
     it. Each slot is folded in the region whose entry block holds it: the
     function body, or an OpenMP region with allocas of its own.
 
-    It runs after FlattenCFG, when the dispatches are plain blocks.
+    An address-taken label whose block then only branches on, such as the stub
+    that goto elimination puts next to an indirect branch, moves onto the code
+    it reaches, so that its address names a block normal execution reaches, as
+    in classic codegen. LLVM deletes a block without predecessors, which would
+    break a label difference once no computed goto is left.
+
+    It runs after FlattenCFG, when the dispatches are plain blocks. It is a
+    module pass because `cir.global` attributes can take a label's address; the
+    functions are then processed in parallel.
   }];
   let constructor = "mlir::createCIRFoldGotoDispatchPass()";
   let dependentDialects = ["cir::CIRDialect"];
