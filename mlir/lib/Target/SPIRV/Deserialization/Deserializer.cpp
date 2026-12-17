@@ -1363,6 +1363,27 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
   typeMap[typePointerID] = pointerType;
   typeForwardPointerIDs.remove(typePointerID);
 
+  // Resolve deferred types (not including structs)
+  if (!resolvingDeferredTypes) {
+    resolvingDeferredTypes = true;
+    for (auto *deferredTypeIt = deferredTypesInfos.begin();
+         deferredTypeIt != deferredTypesInfos.end();) {
+
+      if (failed(
+              processType(deferredTypeIt->opCode, deferredTypeIt->operands))) {
+        resolvingDeferredTypes = false;
+        return failure();
+      }
+
+      if (typeMap.contains(deferredTypeIt->getResultId()))
+        deferredTypeIt = deferredTypesInfos.erase(deferredTypeIt);
+      else
+        ++deferredTypeIt;
+    }
+    resolvingDeferredTypes = false;
+  }
+
+  // Resolve deferred structs
   for (auto *deferredStructIt = std::begin(deferredStructTypesInfos);
        deferredStructIt != std::end(deferredStructTypesInfos);) {
     for (auto *unresolvedMemberIt =
@@ -1398,26 +1419,6 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
     } else {
       ++deferredStructIt;
     }
-  }
-
-  // Replay other type instructions that depended on the, now resolved, pointer.
-  if (!resolvingDeferredTypes) {
-    resolvingDeferredTypes = true;
-    for (auto *deferredTypeIt = deferredTypesInfos.begin();
-         deferredTypeIt != deferredTypesInfos.end();) {
-
-      if (failed(
-              processType(deferredTypeIt->opCode, deferredTypeIt->operands))) {
-        resolvingDeferredTypes = false;
-        return failure();
-      }
-
-      if (typeMap.contains(deferredTypeIt->getResultId()))
-        deferredTypeIt = deferredTypesInfos.erase(deferredTypeIt);
-      else
-        ++deferredTypeIt;
-    }
-    resolvingDeferredTypes = false;
   }
 
   return success();
