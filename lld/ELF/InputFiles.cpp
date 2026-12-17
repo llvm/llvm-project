@@ -1038,6 +1038,7 @@ void ObjFile::initializeSections() {
         s = makeThreadLocal<InputSection>(
             ms->file, ms->name, ms->type, ms->flags, ms->addralign(),
             ms->entsize, ms->contentMaybeDecompress());
+        s->shndx = info;
         sections[info] = s;
       }
 
