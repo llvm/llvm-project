@@ -443,6 +443,21 @@ between "core" operations and "intrinsics". General LLVM IR intrinsics are
 modeled as first-class operations in the LLVM dialect. Target-specific LLVM IR
 intrinsics, e.g., NVVM or ROCDL, are modeled as separate dialects.
 
+The floating-point intrinsic operations have an inherent `strictfp` unit
+attribute. It becomes the `strictfp` attribute of the call that the operation
+translates to. In a function that uses constrained floating-point intrinsics,
+LLVM requires every call to have it, either at the call site or on the callee.
+
+```mlir
+llvm.func @f(%arg0: f32) -> f32 attributes {strictfp} {
+  %0 = llvm.intr.fabs(%arg0) strictfp : (f32) -> f32
+  llvm.return %0 : f32
+}
+```
+
+The constrained intrinsics do not have the attribute, since the translation
+always marks their calls `strictfp`.
+
 [include "Dialects/LLVMIntrinsicOps.md"]
 
 ### Debug Info
