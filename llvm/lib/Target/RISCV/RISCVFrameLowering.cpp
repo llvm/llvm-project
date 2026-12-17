@@ -1887,7 +1887,7 @@ void RISCVFrameLowering::emitZeroCallUsedRegs(BitVector RegsToZero,
     }
 
     bool SaveTemporaryReg = false;
-    if (TemporaryReg == RISCV::NoRegister) {
+    if (!TemporaryReg) {
       // Step RS to MBBI to skip terminators like PseudoTAIL, whose RegMask
       // marks caller-saved GPRs clobbered.
       assert(RS && "RegScavenger is required to zero vector registers");
@@ -1895,7 +1895,7 @@ void RISCVFrameLowering::emitZeroCallUsedRegs(BitVector RegsToZero,
       RS->backward(MBBI);
       TemporaryReg = RS->FindUnusedReg(&RISCV::GPRRegClass);
 
-      if (TemporaryReg == RISCV::NoRegister) {
+      if (!TemporaryReg) {
         // No free GPR at MBBI; save and restore one on the stack around
         // VSETVLI.
         const MachineRegisterInfo &MRI = MF.getRegInfo();
@@ -1906,7 +1906,7 @@ void RISCVFrameLowering::emitZeroCallUsedRegs(BitVector RegsToZero,
             break;
           }
         }
-        if (TemporaryReg == RISCV::NoRegister)
+        if (!TemporaryReg)
           report_fatal_error(
               "No non-reserved GPR available to zero vector registers");
       }
