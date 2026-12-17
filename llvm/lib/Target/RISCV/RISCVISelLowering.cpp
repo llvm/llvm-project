@@ -332,10 +332,8 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
   setOperationAction({ISD::SDIVREM, ISD::UDIVREM}, XLenVT, Expand);
 
   // On RV32, the P extension has a WMUL(U) instruction we can use for
-  // (S/U)MUL_LOHI.
-  // FIXME: Does P imply Zmmul?
-  if (!Subtarget.hasStdExtP() || !Subtarget.hasStdExtZmmul() ||
-      Subtarget.is64Bit())
+  // (S/U)MUL_LOHI. P implies Zmmul.
+  if (!Subtarget.hasStdExtP() || Subtarget.is64Bit())
     setOperationAction({ISD::SMUL_LOHI, ISD::UMUL_LOHI}, XLenVT, Expand);
 
   setOperationAction({ISD::SHL_PARTS, ISD::SRL_PARTS, ISD::SRA_PARTS}, XLenVT,
@@ -679,6 +677,13 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
     setOperationAction({ISD::SINT_TO_FP, ISD::UINT_TO_FP}, XLenVT, Custom);
   }
 
+  // XAndesBFHCvt converts between bf16 and f32 only, so int <-> bf16
+  // conversions go through f32 (or f64) in lowerINT_TO_FP/lowerFP_TO_INT.
+  if (Subtarget.hasVendorXAndesBFHCvt()) {
+    setOperationAction({ISD::FP_TO_SINT, ISD::FP_TO_UINT}, XLenVT, Custom);
+    setOperationAction({ISD::SINT_TO_FP, ISD::UINT_TO_FP}, XLenVT, Custom);
+  }
+
   // Custom-lower f64 -> bf16 to avoid double rounding through f32.
   if ((Subtarget.hasStdExtZfbfmin() || Subtarget.hasVendorXAndesBFHCvt()) &&
       Subtarget.hasStdExtD())
@@ -896,6 +901,17 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::PREFETCH, MVT::Other, Custom);
   else
     setOperationAction(ISD::PREFETCH, MVT::Other, Legal);
+
+  setAtomicLoadExtAction(ISD::SEXTLOAD, XLenVT, {MVT::i8, MVT::i16}, Legal);
+  // TODO: Zero extending atomic loads are only legal for monotonic and weaker
+  // orderings. Custom only stops the generic combine from forming them. Make
+  // the atomic extload legality query ordering aware, teach the generic AND
+  // load folds to handle ATOMIC_LOAD, and remove reduceANDOfAtomicLoad.
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, XLenVT, {MVT::i8, MVT::i16}, Custom);
+  if (Subtarget.is64Bit()) {
+    setAtomicLoadExtAction(ISD::SEXTLOAD, MVT::i64, MVT::i32, Legal);
+    setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i64, MVT::i32, Custom);
+  }
 
   if (Subtarget.hasStdExtZalrsc()) {
     setMaxAtomicSizeInBitsSupported(Subtarget.getXLen());
@@ -2729,6 +2745,15 @@ bool RISCVTargetLowering::shouldFoldSelectWithIdentityConstant(
     return false;
 
   return true;
+}
+
+TargetLowering::AndOrSETCCFoldKind
+RISCVTargetLowering::isDesirableToCombineLogicOpOfSETCC(
+    const SDNode *LogicOp, const SDNode *SETCC0, const SDNode *SETCC1) const {
+  // MINU replaces one of two comparisons with zero.
+  if (SETCC0->getOperand(0).getValueType().isScalarInteger())
+    return AndOrSETCCFoldKind::UMin;
+  return AndOrSETCCFoldKind::None;
 }
 
 bool RISCVTargetLowering::shouldConvertConstantLoadToIntImm(const APInt &Imm,
@@ -8592,6 +8617,11 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
     return LowerPREFETCH(Op, Subtarget, DAG);
   case ISD::ATOMIC_FENCE:
     return LowerATOMIC_FENCE(Op, DAG, Subtarget);
+  case ISD::ATOMIC_LOAD:
+    assert(!isStrongerThanMonotonic(
+               cast<AtomicSDNode>(Op)->getSuccessOrdering()) &&
+           "only relaxed zero extending atomic loads are formed");
+    return Op;
   case ISD::GlobalAddress:
     return lowerGlobalAddress(Op, DAG);
   case ISD::BlockAddress:

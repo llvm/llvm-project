@@ -204,6 +204,30 @@ cc_test(
     ],
 )
 
+# debugserver is Darwin only. debugserver_LogCallback.cpp provides the log
+# callbacks that DebugServerCommon expects from debugserver.cpp.
+cc_test(
+    name = "debugserverTests",
+    srcs = glob(["debugserver/*.cpp"]),
+    target_compatible_with = select({
+        "@platforms//os:macos": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        ":lldbHostHelpers",
+        "//lldb:DebugServerCommon",
+        "//lldb:DebugServerCommonHeaders",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Utility",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
 # CMake means to build the ARM sources when the ARM target is built, but its
 # list(APPEND) is missing the list name, so it never does. They pass, so build
 # them here.
@@ -599,6 +623,25 @@ cc_test(
         "//lldb/source/Plugins:PluginScriptInterpreterNone",
         "//lldb/source/Plugins:PluginSymbolFileSymtab",
         "//lldb/source/Plugins:PluginTypeSystemClang",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "LLDBMCPTests",
+    srcs = ["tools/lldb-mcp/MultiplexerTest.cpp"],
+    deps = [
+        ":lldbHostHelpers",
+        ":lldbUtilityHelpers",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:ProtocolMCP",
+        "//lldb:Utility",
+        "//lldb:lldbMCPMultiplexer",
         "//llvm:Support",
         "//llvm:TestingSupport",
         "//third-party/unittest:gmock",

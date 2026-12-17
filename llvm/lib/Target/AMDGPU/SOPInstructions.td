@@ -2154,6 +2154,13 @@ def : ScalarNot2Pat<S_ORN2_B32, or, v2i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v4i16>;
 def : ScalarNot2Pat<S_ORN2_B64, or, v2i32>;
 
+foreach vt = [i32, v2i16] in {
+  def : GCNPat<
+    (vt (UniformUnaryFrag<vnot> (xor_oneuse vt:$src0, vt:$src1))),
+    (S_XNOR_B32 SSrc_b32:$src0, SSrc_b32:$src1)
+  >;
+}
+
 // Logical operations on lane masks combined with a NOT.
 multiclass LaneMaskNotPats<Instruction AndN2, Instruction OrN2,
                            Instruction Nand, Instruction Nor,
