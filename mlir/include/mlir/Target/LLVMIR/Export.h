@@ -32,7 +32,8 @@ class Operation;
 /// to comply with the IO sandbox in clang -cc1). When null, the real filesystem
 /// is used.
 /// When non-null, \p dataLayout and \p targetTriple are set on the LLVM IR
-/// module before any operation is translated, overriding the ones of `module`.
+/// module before any operation is translated, by default these are loaded from
+/// the `llvm.data_layout` attribute looked up on `module`.
 std::unique_ptr<llvm::Module>
 translateModuleToLLVMIR(Operation *module, llvm::LLVMContext &llvmContext,
                         llvm::StringRef name = "LLVMDialectModule",
