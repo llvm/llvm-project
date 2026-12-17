@@ -5662,9 +5662,9 @@ define amdgpu_ps <4 x float> @ssubsat_i128_sv(i128 inreg %lhs, i128 %rhs) {
 ; GFX11-TRUE16-NEXT:    v_cmp_eq_u64_e32 vcc_lo, s[2:3], v[2:3]
 ; GFX11-TRUE16-NEXT:    v_ashrrev_i32_e32 v2, 31, v5
 ; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.h, v0.l, vcc_lo
-; GFX11-TRUE16-NEXT:    v_cmp_ne_u64_e32 vcc_lo, 0, v[4:5]
+; GFX11-TRUE16-NEXT:    v_cmp_eq_u64_e32 vcc_lo, 0, v[4:5]
 ; GFX11-TRUE16-NEXT:    v_add_nc_u32_e32 v3, 0x80000000, v2
-; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.h, 0, v1.l, vcc_lo
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.h, v1.l, 0, vcc_lo
 ; GFX11-TRUE16-NEXT:    v_xor_b16 v0.l, v0.l, v0.h
 ; GFX11-TRUE16-NEXT:    v_cmp_ne_u16_e32 vcc_lo, 0, v0.l
 ; GFX11-TRUE16-NEXT:    v_dual_cndmask_b32 v0, v6, v2 :: v_dual_cndmask_b32 v3, v5, v3
@@ -5833,9 +5833,9 @@ define amdgpu_ps <4 x float> @ssubsat_i128_vs(i128 %lhs, i128 inreg %rhs) {
 ; GFX11-TRUE16-NEXT:    v_cmp_eq_u64_e32 vcc_lo, s[2:3], v[2:3]
 ; GFX11-TRUE16-NEXT:    v_ashrrev_i32_e32 v2, 31, v5
 ; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.h, v0.l, vcc_lo
-; GFX11-TRUE16-NEXT:    v_cmp_ne_u64_e32 vcc_lo, 0, v[4:5]
+; GFX11-TRUE16-NEXT:    v_cmp_eq_u64_e32 vcc_lo, 0, v[4:5]
 ; GFX11-TRUE16-NEXT:    v_add_nc_u32_e32 v3, 0x80000000, v2
-; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.h, 0, v1.l, vcc_lo
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.h, v1.l, 0, vcc_lo
 ; GFX11-TRUE16-NEXT:    v_xor_b16 v0.l, v0.l, v0.h
 ; GFX11-TRUE16-NEXT:    v_cmp_ne_u16_e32 vcc_lo, 0, v0.l
 ; GFX11-TRUE16-NEXT:    v_dual_cndmask_b32 v0, v6, v2 :: v_dual_cndmask_b32 v3, v5, v3
@@ -6091,8 +6091,8 @@ define <2 x i128> @v_ssubsat_v2i128(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; GFX11-TRUE16-NEXT:    v_cmp_eq_u64_e32 vcc_lo, v[2:3], v[10:11]
 ; GFX11-TRUE16-NEXT:    v_ashrrev_i32_e32 v3, 31, v17
 ; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.h, v0.l, vcc_lo
-; GFX11-TRUE16-NEXT:    v_cmp_ne_u64_e32 vcc_lo, 0, v[16:17]
-; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.h, 0, v1.l, vcc_lo
+; GFX11-TRUE16-NEXT:    v_cmp_eq_u64_e32 vcc_lo, 0, v[16:17]
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.h, v1.l, 0, vcc_lo
 ; GFX11-TRUE16-NEXT:    v_sub_co_u32 v10, vcc_lo, v4, v12
 ; GFX11-TRUE16-NEXT:    v_sub_co_ci_u32_e32 v11, vcc_lo, v5, v13, vcc_lo
 ; GFX11-TRUE16-NEXT:    v_sub_co_ci_u32_e32 v8, vcc_lo, v6, v14, vcc_lo
@@ -6108,9 +6108,9 @@ define <2 x i128> @v_ssubsat_v2i128(<2 x i128> %lhs, <2 x i128> %rhs) {
 ; GFX11-TRUE16-NEXT:    v_cmp_eq_u64_e32 vcc_lo, v[6:7], v[14:15]
 ; GFX11-TRUE16-NEXT:    v_ashrrev_i32_e32 v6, 31, v9
 ; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.h, v1.h, v1.l, vcc_lo
-; GFX11-TRUE16-NEXT:    v_cmp_ne_u64_e32 vcc_lo, 0, v[8:9]
+; GFX11-TRUE16-NEXT:    v_cmp_eq_u64_e32 vcc_lo, 0, v[8:9]
 ; GFX11-TRUE16-NEXT:    v_add_nc_u32_e32 v7, 0x80000000, v6
-; GFX11-TRUE16-NEXT:    v_cndmask_b16 v1.l, 0, v2.l, vcc_lo
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v1.l, v2.l, 0, vcc_lo
 ; GFX11-TRUE16-NEXT:    v_cmp_ne_u16_e32 vcc_lo, 0, v0.l
 ; GFX11-TRUE16-NEXT:    v_xor_b16 v2.l, v0.h, v1.l
 ; GFX11-TRUE16-NEXT:    v_cndmask_b32_e32 v0, v18, v3, vcc_lo

@@ -881,19 +881,6 @@ bool SIShrinkInstructions::tryReplaceDeadSDST(MachineInstr &MI) const {
   return true;
 }
 
-/// Return true if \p Opc is a V_CNDMASK which reads its condition from src2
-/// and which has a VOP2 form.
-static bool isCndMaskE64(unsigned Opc) {
-  switch (Opc) {
-  case AMDGPU::V_CNDMASK_B32_e64:
-  case AMDGPU::V_CNDMASK_B16_t16_e64:
-  case AMDGPU::V_CNDMASK_B16_fake16_e64:
-    return true;
-  default:
-    return false;
-  }
-}
-
 /// V_CNDMASK is not commutable, but its sources can be swapped by inverting
 /// its condition. The VOPD and VOP2 forms of V_CNDMASK need src1 to be a VGPR,
 /// while src0 can also be a constant or an SGPR, so this increases the number
@@ -902,7 +889,8 @@ static bool isCndMaskE64(unsigned Opc) {
 /// V_CNDMASKs, invert it and swap the sources of all of those V_CNDMASKs,
 /// provided that this gives more of them a VGPR in src1.
 bool SIShrinkInstructions::tryInvertCndMaskCondition(MachineInstr &MI) const {
-  assert(!IsPostRA && MRI->isSSA() && isCndMaskE64(MI.getOpcode()));
+  assert(!IsPostRA && MRI->isSSA() &&
+         MI.getOpcode() == AMDGPU::V_CNDMASK_B32_e64);
 
   const MachineOperand *Cond = TII->getNamedOperand(MI, AMDGPU::OpName::src2);
   if (!Cond->isReg() || !Cond->getReg().isVirtual() || Cond->getSubReg())
@@ -951,7 +939,7 @@ bool SIShrinkInstructions::tryInvertCndMaskCondition(MachineInstr &MI) const {
   for (MachineOperand &Use : MRI->use_operands(CondReg)) {
     MachineInstr &UseMI = *Use.getParent();
     unsigned Opc = UseMI.getOpcode();
-    if (!isCndMaskE64(Opc) || Use.getSubReg() ||
+    if (Opc != AMDGPU::V_CNDMASK_B32_e64 || Use.getSubReg() ||
         &Use != TII->getNamedOperand(UseMI, AMDGPU::OpName::src2))
       return false;
     int Src0Idx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0);
@@ -1143,7 +1131,7 @@ bool SIShrinkInstructions::run(MachineFunction &MF) {
       if (!TII->hasVALU32BitEncoding(MI.getOpcode()))
         continue;
 
-      if (!IsPostRA && isCndMaskE64(MI.getOpcode()) &&
+      if (!IsPostRA && MI.getOpcode() == AMDGPU::V_CNDMASK_B32_e64 &&
           !TII->canShrink(MI, *MRI))
         Changed |= tryInvertCndMaskCondition(MI);
 

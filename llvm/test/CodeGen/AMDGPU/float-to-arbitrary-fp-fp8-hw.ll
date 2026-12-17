@@ -1645,22 +1645,22 @@ define i8 @to_fp8_bf16(bfloat %x) {
 ; GFX1200-NEXT:    v_add_nc_u16 v2.l, v2.l, v3.l
 ; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1200-NEXT:    v_and_b16 v1.h, v1.h, v2.h
-; GFX1200-NEXT:    v_cmp_ge_i16_e32 vcc_lo, 7, v2.l
+; GFX1200-NEXT:    v_cmp_lt_i16_e32 vcc_lo, 7, v2.l
 ; GFX1200-NEXT:    s_wait_alu depctr_va_sdst(0)
 ; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_3) | instid1(VALU_DEP_3)
 ; GFX1200-NEXT:    v_cndmask_b16 v1.l, 0, v1.h, s0
 ; GFX1200-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX1200-NEXT:    v_cndmask_b16 v1.h, 0, v2.l, vcc_lo
-; GFX1200-NEXT:    v_cndmask_b16 v2.l, 1, 0, vcc_lo
+; GFX1200-NEXT:    v_cndmask_b16 v1.h, v2.l, 0, vcc_lo
+; GFX1200-NEXT:    v_cndmask_b16 v2.l, 0, 1, vcc_lo
 ; GFX1200-NEXT:    v_add_nc_u16 v1.l, v4.l, v1.l
 ; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1200-NEXT:    v_add_nc_u16 v0.h, v7.l, v2.l
-; GFX1200-NEXT:    v_cmp_ge_i16_e32 vcc_lo, 7, v1.l
+; GFX1200-NEXT:    v_cmp_lt_i16_e32 vcc_lo, 7, v1.l
 ; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_3) | instid1(VALU_DEP_3)
 ; GFX1200-NEXT:    v_add_nc_u16 v0.h, v0.h, 6
 ; GFX1200-NEXT:    s_wait_alu depctr_va_vcc(0)
-; GFX1200-NEXT:    v_cndmask_b16 v2.l, 8, 0, vcc_lo
-; GFX1200-NEXT:    v_cndmask_b16 v1.l, 0, v1.l, vcc_lo
+; GFX1200-NEXT:    v_cndmask_b16 v2.l, 0, 8, vcc_lo
+; GFX1200-NEXT:    v_cndmask_b16 v1.l, v1.l, 0, vcc_lo
 ; GFX1200-NEXT:    v_lshlrev_b16 v2.h, 3, v0.h
 ; GFX1200-NEXT:    v_cmp_gt_i16_e32 vcc_lo, 1, v0.h
 ; GFX1200-NEXT:    s_delay_alu instid0(VALU_DEP_4) | instskip(NEXT) | instid1(VALU_DEP_3)
@@ -1722,20 +1722,20 @@ define i8 @to_fp8_bf16(bfloat %x) {
 ; GFX1250-TRUE16-NEXT:    v_cmp_ne_u16_e32 vcc_lo, 0, v2.h
 ; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v2.h, 0, 1, vcc_lo
 ; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-TRUE16-NEXT:    v_cmp_ge_i16_e32 vcc_lo, 7, v3.l
+; GFX1250-TRUE16-NEXT:    v_cmp_lt_i16_e32 vcc_lo, 7, v3.l
 ; GFX1250-TRUE16-NEXT:    v_bitop3_b16 v1.h, v1.h, v2.h, v2.l bitop3:0xe0
-; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v2.l, 0, v3.l, vcc_lo
+; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v2.l, v3.l, 0, vcc_lo
 ; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_2)
 ; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v1.l, 0, v1.h, s0
-; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v1.h, 1, 0, vcc_lo
+; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v1.h, 0, 1, vcc_lo
 ; GFX1250-TRUE16-NEXT:    v_add_nc_u16 v0.h, v5.l, v1.l
 ; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1250-TRUE16-NEXT:    v_add_nc_u16 v1.l, v7.l, v1.h
-; GFX1250-TRUE16-NEXT:    v_cmp_ge_i16_e32 vcc_lo, 7, v0.h
+; GFX1250-TRUE16-NEXT:    v_cmp_lt_i16_e32 vcc_lo, 7, v0.h
 ; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_2) | instid1(VALU_DEP_3)
 ; GFX1250-TRUE16-NEXT:    v_add_nc_u16 v1.l, v1.l, 6
-; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v0.h, 0, v0.h, vcc_lo
-; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v1.h, 8, 0, vcc_lo
+; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v0.h, v0.h, 0, vcc_lo
+; GFX1250-TRUE16-NEXT:    v_cndmask_b16 v1.h, 0, 8, vcc_lo
 ; GFX1250-TRUE16-NEXT:    v_lshlrev_b16 v2.h, 3, v1.l
 ; GFX1250-TRUE16-NEXT:    v_cmp_gt_i16_e32 vcc_lo, 1, v1.l
 ; GFX1250-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
