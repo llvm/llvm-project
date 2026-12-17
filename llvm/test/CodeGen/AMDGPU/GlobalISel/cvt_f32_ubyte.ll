@@ -28,7 +28,7 @@ define float @v_uitofp_i32_to_f32_mask254(i32 %arg0) nounwind {
   ret float %cvt
 }
 
-define float @v_uitofp_i32_to_f32_mask255_multi_use(
+define float @v_uitofp_i32_to_f32_mask255_multi_use(i32 %arg0, ptr addrspace(1) %out) nounwind {
 ; SI-LABEL: v_uitofp_i32_to_f32_mask255_multi_use:
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
@@ -49,7 +49,6 @@ define float @v_uitofp_i32_to_f32_mask255_multi_use(
 ; VI-NEXT:    flat_store_dword v[1:2], v3
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    s_setpc_b64 s[30:31]
-    i32 %arg0, ptr addrspace(1) %out) nounwind {
   %masked = and i32 %arg0, 255
   store i32 %masked, ptr addrspace(1) %out, align 4
   %cvt = uitofp i32 %masked to float
