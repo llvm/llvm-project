@@ -228,9 +228,10 @@ AMDGPUTargetInfo::AMDGPUTargetInfo(const llvm::Triple &Triple,
   CUMode = !llvm::AMDGPU::getFeatureBitset(GPUKind).test(
       llvm::AMDGPU::FEAT_SUPPORTS_WGP);
 
-  for (auto F : {"image-insts", "gws", "vmem-to-lds-load-insts", "supports-wgp",
-                 "supports-wave32", "xnack-support", "sramecc-support",
-                 "xnack-on-off-modes", "sramecc-on-off-modes"}) {
+  for (auto F :
+       {"image-insts", "gws", "vmem-to-lds-load-insts", "supports-wgp",
+        "supports-wave32", "xnack-support", "sramecc-support",
+        "xnack-on-off-modes", "sramecc-on-off-modes", "architected-sgprs"}) {
     if (GPUKind != llvm::AMDGPU::GK_NONE)
       ReadOnlyFeatures.insert(F);
   }

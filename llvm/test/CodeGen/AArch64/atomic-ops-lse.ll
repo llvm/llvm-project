@@ -754,17 +754,17 @@ define dso_local i64 @test_atomic_load_min_i64(i64 %offset) nounwind {
 ;
 ; MSVC-OUTLINE-ATOMICS-LABEL: test_atomic_load_min_i64:
 ; MSVC-OUTLINE-ATOMICS:       // %bb.0:
-; MSVC-OUTLINE-ATOMICS-NEXT:    mov x8, x0
 ; MSVC-OUTLINE-ATOMICS-NEXT:    adrp x9, var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:    add x9, x9, :lo12:var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:  .LBB21_1: // %atomicrmw.start
 ; MSVC-OUTLINE-ATOMICS-NEXT:    // =>This Inner Loop Header: Depth=1
-; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x0, [x9]
-; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x0, x8
-; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x0, x8, le
+; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x8, [x9]
+; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x8, x0
+; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x8, x0, le
 ; MSVC-OUTLINE-ATOMICS-NEXT:    stlxr w11, x10, [x9]
 ; MSVC-OUTLINE-ATOMICS-NEXT:    cbnz w11, .LBB21_1
 ; MSVC-OUTLINE-ATOMICS-NEXT:  // %bb.2: // %atomicrmw.end
+; MSVC-OUTLINE-ATOMICS-NEXT:    mov x0, x8
 ; MSVC-OUTLINE-ATOMICS-NEXT:    dmb ish
 ; MSVC-OUTLINE-ATOMICS-NEXT:    ret
    %old = atomicrmw min ptr @var64, i64 %offset seq_cst
@@ -1016,17 +1016,17 @@ define dso_local i64 @test_atomic_load_umin_i64(i64 %offset) nounwind {
 ;
 ; MSVC-OUTLINE-ATOMICS-LABEL: test_atomic_load_umin_i64:
 ; MSVC-OUTLINE-ATOMICS:       // %bb.0:
-; MSVC-OUTLINE-ATOMICS-NEXT:    mov x8, x0
 ; MSVC-OUTLINE-ATOMICS-NEXT:    adrp x9, var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:    add x9, x9, :lo12:var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:  .LBB27_1: // %atomicrmw.start
 ; MSVC-OUTLINE-ATOMICS-NEXT:    // =>This Inner Loop Header: Depth=1
-; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x0, [x9]
-; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x0, x8
-; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x0, x8, ls
+; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x8, [x9]
+; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x8, x0
+; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x8, x0, ls
 ; MSVC-OUTLINE-ATOMICS-NEXT:    stlxr w11, x10, [x9]
 ; MSVC-OUTLINE-ATOMICS-NEXT:    cbnz w11, .LBB27_1
 ; MSVC-OUTLINE-ATOMICS-NEXT:  // %bb.2: // %atomicrmw.end
+; MSVC-OUTLINE-ATOMICS-NEXT:    mov x0, x8
 ; MSVC-OUTLINE-ATOMICS-NEXT:    dmb ish
 ; MSVC-OUTLINE-ATOMICS-NEXT:    ret
    %old = atomicrmw umin ptr @var64, i64 %offset seq_cst
@@ -1278,17 +1278,17 @@ define dso_local i64 @test_atomic_load_max_i64(i64 %offset) nounwind {
 ;
 ; MSVC-OUTLINE-ATOMICS-LABEL: test_atomic_load_max_i64:
 ; MSVC-OUTLINE-ATOMICS:       // %bb.0:
-; MSVC-OUTLINE-ATOMICS-NEXT:    mov x8, x0
 ; MSVC-OUTLINE-ATOMICS-NEXT:    adrp x9, var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:    add x9, x9, :lo12:var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:  .LBB33_1: // %atomicrmw.start
 ; MSVC-OUTLINE-ATOMICS-NEXT:    // =>This Inner Loop Header: Depth=1
-; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x0, [x9]
-; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x0, x8
-; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x0, x8, gt
+; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x8, [x9]
+; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x8, x0
+; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x8, x0, gt
 ; MSVC-OUTLINE-ATOMICS-NEXT:    stlxr w11, x10, [x9]
 ; MSVC-OUTLINE-ATOMICS-NEXT:    cbnz w11, .LBB33_1
 ; MSVC-OUTLINE-ATOMICS-NEXT:  // %bb.2: // %atomicrmw.end
+; MSVC-OUTLINE-ATOMICS-NEXT:    mov x0, x8
 ; MSVC-OUTLINE-ATOMICS-NEXT:    dmb ish
 ; MSVC-OUTLINE-ATOMICS-NEXT:    ret
    %old = atomicrmw max ptr @var64, i64 %offset seq_cst
@@ -1540,17 +1540,17 @@ define dso_local i64 @test_atomic_load_umax_i64(i64 %offset) nounwind {
 ;
 ; MSVC-OUTLINE-ATOMICS-LABEL: test_atomic_load_umax_i64:
 ; MSVC-OUTLINE-ATOMICS:       // %bb.0:
-; MSVC-OUTLINE-ATOMICS-NEXT:    mov x8, x0
 ; MSVC-OUTLINE-ATOMICS-NEXT:    adrp x9, var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:    add x9, x9, :lo12:var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:  .LBB39_1: // %atomicrmw.start
 ; MSVC-OUTLINE-ATOMICS-NEXT:    // =>This Inner Loop Header: Depth=1
-; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x0, [x9]
-; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x0, x8
-; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x0, x8, hi
+; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x8, [x9]
+; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x8, x0
+; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x8, x0, hi
 ; MSVC-OUTLINE-ATOMICS-NEXT:    stlxr w11, x10, [x9]
 ; MSVC-OUTLINE-ATOMICS-NEXT:    cbnz w11, .LBB39_1
 ; MSVC-OUTLINE-ATOMICS-NEXT:  // %bb.2: // %atomicrmw.end
+; MSVC-OUTLINE-ATOMICS-NEXT:    mov x0, x8
 ; MSVC-OUTLINE-ATOMICS-NEXT:    dmb ish
 ; MSVC-OUTLINE-ATOMICS-NEXT:    ret
    %old = atomicrmw umax ptr @var64, i64 %offset seq_cst
@@ -6817,17 +6817,17 @@ define dso_local i64 @test_atomic_load_max_i64_seq_cst(i64 %offset) nounwind {
 ;
 ; MSVC-OUTLINE-ATOMICS-LABEL: test_atomic_load_max_i64_seq_cst:
 ; MSVC-OUTLINE-ATOMICS:       // %bb.0:
-; MSVC-OUTLINE-ATOMICS-NEXT:    mov x8, x0
 ; MSVC-OUTLINE-ATOMICS-NEXT:    adrp x9, var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:    add x9, x9, :lo12:var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:  .LBB190_1: // %atomicrmw.start
 ; MSVC-OUTLINE-ATOMICS-NEXT:    // =>This Inner Loop Header: Depth=1
-; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x0, [x9]
-; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x0, x8
-; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x0, x8, gt
+; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x8, [x9]
+; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x8, x0
+; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x8, x0, gt
 ; MSVC-OUTLINE-ATOMICS-NEXT:    stlxr w11, x10, [x9]
 ; MSVC-OUTLINE-ATOMICS-NEXT:    cbnz w11, .LBB190_1
 ; MSVC-OUTLINE-ATOMICS-NEXT:  // %bb.2: // %atomicrmw.end
+; MSVC-OUTLINE-ATOMICS-NEXT:    mov x0, x8
 ; MSVC-OUTLINE-ATOMICS-NEXT:    dmb ish
 ; MSVC-OUTLINE-ATOMICS-NEXT:    ret
    %old = atomicrmw max ptr @var64, i64 %offset seq_cst
@@ -8103,17 +8103,17 @@ define dso_local i64 @test_atomic_load_min_i64_seq_cst(i64 %offset) nounwind {
 ;
 ; MSVC-OUTLINE-ATOMICS-LABEL: test_atomic_load_min_i64_seq_cst:
 ; MSVC-OUTLINE-ATOMICS:       // %bb.0:
-; MSVC-OUTLINE-ATOMICS-NEXT:    mov x8, x0
 ; MSVC-OUTLINE-ATOMICS-NEXT:    adrp x9, var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:    add x9, x9, :lo12:var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:  .LBB220_1: // %atomicrmw.start
 ; MSVC-OUTLINE-ATOMICS-NEXT:    // =>This Inner Loop Header: Depth=1
-; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x0, [x9]
-; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x0, x8
-; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x0, x8, le
+; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x8, [x9]
+; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x8, x0
+; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x8, x0, le
 ; MSVC-OUTLINE-ATOMICS-NEXT:    stlxr w11, x10, [x9]
 ; MSVC-OUTLINE-ATOMICS-NEXT:    cbnz w11, .LBB220_1
 ; MSVC-OUTLINE-ATOMICS-NEXT:  // %bb.2: // %atomicrmw.end
+; MSVC-OUTLINE-ATOMICS-NEXT:    mov x0, x8
 ; MSVC-OUTLINE-ATOMICS-NEXT:    dmb ish
 ; MSVC-OUTLINE-ATOMICS-NEXT:    ret
    %old = atomicrmw min ptr @var64, i64 %offset seq_cst
@@ -12277,17 +12277,17 @@ define dso_local i64 @test_atomic_load_umax_i64_seq_cst(i64 %offset) nounwind {
 ;
 ; MSVC-OUTLINE-ATOMICS-LABEL: test_atomic_load_umax_i64_seq_cst:
 ; MSVC-OUTLINE-ATOMICS:       // %bb.0:
-; MSVC-OUTLINE-ATOMICS-NEXT:    mov x8, x0
 ; MSVC-OUTLINE-ATOMICS-NEXT:    adrp x9, var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:    add x9, x9, :lo12:var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:  .LBB340_1: // %atomicrmw.start
 ; MSVC-OUTLINE-ATOMICS-NEXT:    // =>This Inner Loop Header: Depth=1
-; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x0, [x9]
-; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x0, x8
-; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x0, x8, hi
+; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x8, [x9]
+; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x8, x0
+; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x8, x0, hi
 ; MSVC-OUTLINE-ATOMICS-NEXT:    stlxr w11, x10, [x9]
 ; MSVC-OUTLINE-ATOMICS-NEXT:    cbnz w11, .LBB340_1
 ; MSVC-OUTLINE-ATOMICS-NEXT:  // %bb.2: // %atomicrmw.end
+; MSVC-OUTLINE-ATOMICS-NEXT:    mov x0, x8
 ; MSVC-OUTLINE-ATOMICS-NEXT:    dmb ish
 ; MSVC-OUTLINE-ATOMICS-NEXT:    ret
    %old = atomicrmw umax ptr @var64, i64 %offset seq_cst
@@ -13563,17 +13563,17 @@ define dso_local i64 @test_atomic_load_umin_i64_seq_cst(i64 %offset) nounwind {
 ;
 ; MSVC-OUTLINE-ATOMICS-LABEL: test_atomic_load_umin_i64_seq_cst:
 ; MSVC-OUTLINE-ATOMICS:       // %bb.0:
-; MSVC-OUTLINE-ATOMICS-NEXT:    mov x8, x0
 ; MSVC-OUTLINE-ATOMICS-NEXT:    adrp x9, var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:    add x9, x9, :lo12:var64
 ; MSVC-OUTLINE-ATOMICS-NEXT:  .LBB370_1: // %atomicrmw.start
 ; MSVC-OUTLINE-ATOMICS-NEXT:    // =>This Inner Loop Header: Depth=1
-; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x0, [x9]
-; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x0, x8
-; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x0, x8, ls
+; MSVC-OUTLINE-ATOMICS-NEXT:    ldaxr x8, [x9]
+; MSVC-OUTLINE-ATOMICS-NEXT:    cmp x8, x0
+; MSVC-OUTLINE-ATOMICS-NEXT:    csel x10, x8, x0, ls
 ; MSVC-OUTLINE-ATOMICS-NEXT:    stlxr w11, x10, [x9]
 ; MSVC-OUTLINE-ATOMICS-NEXT:    cbnz w11, .LBB370_1
 ; MSVC-OUTLINE-ATOMICS-NEXT:  // %bb.2: // %atomicrmw.end
+; MSVC-OUTLINE-ATOMICS-NEXT:    mov x0, x8
 ; MSVC-OUTLINE-ATOMICS-NEXT:    dmb ish
 ; MSVC-OUTLINE-ATOMICS-NEXT:    ret
    %old = atomicrmw umin ptr @var64, i64 %offset seq_cst

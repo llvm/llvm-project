@@ -244,6 +244,9 @@ if not skip_clang_repl_checks and have_host_jit_feature_support("jit"):
     if have_host_out_of_process_jit_feature_support():
         config.available_features.add("host-supports-out-of-process-jit")
 
+if lit.util.pythonize_bool(config.have_libedit):
+    config.available_features.add("libedit")
+
 if config.clang_staticanalyzer:
     config.available_features.add("staticanalyzer")
     tools.append("clang-check")

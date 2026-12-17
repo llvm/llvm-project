@@ -2,9 +2,12 @@
 // RUN: llvm-mc -triple=amdgpu6.00 -show-encoding %s | FileCheck -check-prefix=SI %s
 // RUN: llvm-mc -triple=amdgpu8.02 -show-encoding %s | FileCheck -check-prefix=GFX89 %s
 // RUN: llvm-mc -triple=amdgpu9.00 -show-encoding %s | FileCheck -check-prefix=GFX89 %s
+// RUN: llvm-mc -triple=amdgpu9.08 -show-encoding %s | FileCheck -check-prefix=GFX89 %s
+// RUN: llvm-mc -triple=amdgpu9 -show-encoding %s | FileCheck -check-prefix=GFX89 %s
 // RUN: llvm-mc -triple=amdgpu10.10 -show-encoding %s | FileCheck -check-prefix=GFX10 %s
 // RUN: llvm-mc -triple=amdgpu11.00 -show-encoding %s | FileCheck -check-prefix=GFX10 %s
 // RUN: llvm-mc -triple=amdgpu12.00 -show-encoding %s | FileCheck -check-prefix=GFX12 %s
+// RUN: llvm-mc -triple=amdgpu12 -show-encoding %s | FileCheck -check-prefix=GFX12 %s
 // RUN: llvm-mc -triple=amdgpu13.10 -show-encoding %s | FileCheck -check-prefix=GFX12 %s
 
 // Check format without comma between target export and first data
