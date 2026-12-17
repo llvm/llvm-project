@@ -44,8 +44,8 @@
 /// actual encoding size of the instruction.
 /// TCK_SizeAndLatency should match the worst case micro-op counts reported by
 /// by the CPU scheduler models (and llvm-mca), to ensure that they are
-/// compatible with the MicroOpBufferSize and LoopMicroOpBufferSize values which are
-/// often used as the cost thresholds where TCK_SizeAndLatency is requested.
+/// compatible with the MicroOpBufferSize and LoopMicroOpBufferSize values which
+/// are often used as the cost thresholds where TCK_SizeAndLatency is requested.
 //===----------------------------------------------------------------------===//
 
 #include "X86TargetTransformInfo.h"
@@ -70,10 +70,11 @@ using namespace PatternMatch;
 //
 //===----------------------------------------------------------------------===//
 using CostKindTblEntry = CostTblEntryT<CostKindCosts>;
-using TypeConversionCostKindTblEntry = TypeConversionCostTblEntryT<CostKindCosts>;
+using TypeConversionCostKindTblEntry =
+    TypeConversionCostTblEntryT<CostKindCosts>;
 
-std::optional<unsigned> X86TTIImpl::getCacheSize(
-  TargetTransformInfo::CacheLevel Level) const {
+std::optional<unsigned>
+X86TTIImpl::getCacheSize(TargetTransformInfo::CacheLevel Level) const {
   switch (Level) {
   case TargetTransformInfo::CacheLevel::L1D:
     //   - Penryn
@@ -85,7 +86,7 @@ std::optional<unsigned> X86TTIImpl::getCacheSize(
     //   - Broadwell
     //   - Skylake
     //   - Kabylake
-    return 32 * 1024;  //  32 KiB
+    return 32 * 1024; //  32 KiB
   case TargetTransformInfo::CacheLevel::L2D:
     //   - Penryn
     //   - Nehalem
@@ -102,8 +103,8 @@ std::optional<unsigned> X86TTIImpl::getCacheSize(
   llvm_unreachable("Unknown TargetTransformInfo::CacheLevel");
 }
 
-std::optional<unsigned> X86TTIImpl::getCacheAssociativity(
-  TargetTransformInfo::CacheLevel Level) const {
+std::optional<unsigned>
+X86TTIImpl::getCacheAssociativity(TargetTransformInfo::CacheLevel Level) const {
   //   - Penryn
   //   - Nehalem
   //   - Westmere
@@ -232,7 +233,8 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
            getCastInstrCost(Instruction::Trunc, Ty, WideVecTy,
                             TargetTransformInfo::CastContextHint::None,
                             CostKind) +
-           getArithmeticInstrCost(Opcode, WideVecTy, CostKind, Op1Info, Op2Info);
+           getArithmeticInstrCost(Opcode, WideVecTy, CostKind, Op1Info,
+                                  Op2Info);
   }
 
   // Legalize the type.
@@ -310,8 +312,8 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
   // normally expanded to the sequence SRA + SRL + ADD + SRA.
   // The OperandValue properties may not be the same as that of the previous
   // operation; conservatively assume OP_None.
-  if ((ISD == ISD::SDIV || ISD == ISD::SREM) &&
-      Op2Info.isConstant() && Op2Info.isPowerOf2()) {
+  if ((ISD == ISD::SDIV || ISD == ISD::SREM) && Op2Info.isConstant() &&
+      Op2Info.isPowerOf2()) {
     InstructionCost Cost =
         2 * getArithmeticInstrCost(Instruction::AShr, Ty, CostKind,
                                    Op1Info.getNoProps(), Op2Info.getNoProps());
@@ -322,18 +324,20 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
 
     if (ISD == ISD::SREM) {
       // For SREM: (X % C) is the equivalent of (X - (X/C)*C)
-      Cost += getArithmeticInstrCost(Instruction::Mul, Ty, CostKind, Op1Info.getNoProps(),
-                                     Op2Info.getNoProps());
-      Cost += getArithmeticInstrCost(Instruction::Sub, Ty, CostKind, Op1Info.getNoProps(),
-                                     Op2Info.getNoProps());
+      Cost +=
+          getArithmeticInstrCost(Instruction::Mul, Ty, CostKind,
+                                 Op1Info.getNoProps(), Op2Info.getNoProps());
+      Cost +=
+          getArithmeticInstrCost(Instruction::Sub, Ty, CostKind,
+                                 Op1Info.getNoProps(), Op2Info.getNoProps());
     }
 
     return Cost;
   }
 
   // Vector unsigned division/remainder will be simplified to shifts/masks.
-  if ((ISD == ISD::UDIV || ISD == ISD::UREM) &&
-      Op2Info.isConstant() && Op2Info.isPowerOf2()) {
+  if ((ISD == ISD::UDIV || ISD == ISD::UREM) && Op2Info.isConstant() &&
+      Op2Info.isPowerOf2()) {
     if (ISD == ISD::UDIV)
       return getArithmeticInstrCost(Instruction::LShr, Ty, CostKind,
                                     Op1Info.getNoProps(), Op2Info.getNoProps());
@@ -369,7 +373,8 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
   // vectorizers do not compare against an artificially cheap scalar lane. The
   // power-of-two cases are handled above; negated powers of two are left to the
   // generic handling.
-  if (!Ty->isVectorTy() && Op2Info.isConstant() && !Op2Info.isNegatedPowerOf2() &&
+  if (!Ty->isVectorTy() && Op2Info.isConstant() &&
+      !Op2Info.isNegatedPowerOf2() &&
       (ISD == ISD::UDIV || ISD == ISD::SDIV || ISD == ISD::UREM ||
        ISD == ISD::SREM)) {
     unsigned Cost = ISD == ISD::UREM || ISD == ISD::SREM ? 6 : 5;
@@ -378,6 +383,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     return LT.first * Cost;
   }
 
+  // clang-format off
   static const CostKindTblEntry GFNIUniformConstCostTable[] = {
     { ISD::SHL,  MVT::v16i8,  { 1, 6, 1, 2 } }, // gf2p8affineqb
     { ISD::SRL,  MVT::v16i8,  { 1, 6, 1, 2 } }, // gf2p8affineqb
@@ -389,6 +395,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SRL,  MVT::v64i8,  { 1, 6, 1, 2 } }, // gf2p8affineqb
     { ISD::SRA,  MVT::v64i8,  { 1, 6, 1, 2 } }, // gf2p8affineqb
   };
+  // clang-format on
 
   if (Op2Info.isUniform() && Op2Info.isConstant() && ST->hasGFNI())
     if (const auto *Entry =
@@ -396,6 +403,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512BWUniformConstCostTable[] = {
     { ISD::SHL,  MVT::v16i8,  { 1, 7, 2, 3 } }, // psllw + pand.
     { ISD::SRL,  MVT::v16i8,  { 1, 7, 2, 3 } }, // psrlw + pand.
@@ -414,6 +422,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SRL,  MVT::v32i16, { 1, 1, 1, 1 } }, // psrlw
     { ISD::SRA,  MVT::v32i16, { 1, 1, 1, 1 } }, // psrlw
   };
+  // clang-format on
 
   if (Op2Info.isUniform() && Op2Info.isConstant() && ST->hasBWI())
     if (const auto *Entry =
@@ -421,6 +430,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512DQUniformConstCostTable[] = {
     { ISD::SDIV, MVT::v4i64, { 15 } }, // vpmullq-based MULHS sequence
     { ISD::SREM, MVT::v4i64, { 17 } }, // vpmullq-based MULHS+mul+sub sequence
@@ -432,6 +442,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UREM, MVT::v4i64, { 17 } }, // MULHU + vpmullq + sub sequence
     { ISD::UREM, MVT::v8i64, { 17 } }, // MULHU + vpmullq + sub sequence
   };
+  // clang-format on
 
   if (Op2Info.isUniform() && Op2Info.isConstant() && ST->hasDQI())
     if (const auto *Entry =
@@ -439,6 +450,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512UniformConstCostTable[] = {
     { ISD::SHL,  MVT::v64i8,  {  2, 12,  5,  6 } }, // psllw + pand.
     { ISD::SRL,  MVT::v64i8,  {  2, 12,  5,  6 } }, // psrlw + pand.
@@ -471,6 +483,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UDIV, MVT::v8i64,  { 15 } }, // pmuludq-based MULHU sequence
     { ISD::UREM, MVT::v8i64,  { 21 } }, // pmuludq-based MULHU+mul+sub sequence
   };
+  // clang-format on
 
   if (Op2Info.isUniform() && Op2Info.isConstant() && ST->hasAVX512())
     if (const auto *Entry =
@@ -478,6 +491,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX2UniformConstCostTable[] = {
     { ISD::SHL,  MVT::v16i8, {  1,  8,  2,  3 } }, // psllw + pand.
     { ISD::SRL,  MVT::v16i8, {  1,  8,  2,  3 } }, // psrlw + pand.
@@ -515,6 +529,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UDIV, MVT::v4i64, { 15 } }, // pmuludq-based MULHU sequence
     { ISD::UREM, MVT::v4i64, { 21 } }, // pmuludq-based MULHU+mul+sub sequence
   };
+  // clang-format on
 
   if (Op2Info.isUniform() && Op2Info.isConstant() && ST->hasAVX2())
     if (const auto *Entry =
@@ -522,6 +537,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVXUniformConstCostTable[] = {
     { ISD::SHL,  MVT::v16i8, {  2,  7,  2,  3 } }, // psllw + pand.
     { ISD::SRL,  MVT::v16i8, {  2,  7,  2,  3 } }, // psrlw + pand.
@@ -556,6 +572,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UDIV, MVT::v8i32, { 12 } }, // 2*pmuludq sequence + split.
     { ISD::UREM, MVT::v8i32, { 16 } }, // 2*pmuludq+mul+sub sequence + split.
   };
+  // clang-format on
 
   // XOP has faster vXi8 shifts.
   if (Op2Info.isUniform() && Op2Info.isConstant() && ST->hasAVX() &&
@@ -565,6 +582,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE2UniformConstCostTable[] = {
     { ISD::SHL,  MVT::v16i8, {  1,  7,  2,  3 } }, // psllw + pand.
     { ISD::SRL,  MVT::v16i8, {  1,  7,  2,  3 } }, // psrlw + pand.
@@ -587,6 +605,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UDIV, MVT::v4i32, {  5 } }, // pmuludq sequence
     { ISD::UREM, MVT::v4i32, {  7 } }, // pmuludq+mul+sub sequence
   };
+  // clang-format on
 
   // XOP has faster vXi8 shifts.
   if (Op2Info.isUniform() && Op2Info.isConstant() && ST->hasSSE2() &&
@@ -596,6 +615,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512BWConstCostTable[] = {
     { ISD::SDIV, MVT::v64i8,  { 14 } }, // 2*ext+2*pmulhw sequence
     { ISD::SREM, MVT::v64i8,  { 16 } }, // 2*ext+2*pmulhw+mul+sub sequence
@@ -607,6 +627,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UDIV, MVT::v32i16, {  6 } }, // vpmulhuw sequence
     { ISD::UREM, MVT::v32i16, {  8 } }, // vpmulhuw+mul+sub sequence
   };
+  // clang-format on
 
   if (Op2Info.isConstant() && ST->hasBWI())
     if (const auto *Entry =
@@ -614,6 +635,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512DQConstCostTable[] = {
     { ISD::SDIV, MVT::v4i64, { 19 } }, // vpmullq-based MULHS sequence
     { ISD::SREM, MVT::v4i64, { 21 } }, // vpmullq-based MULHS+mul+sub sequence
@@ -624,6 +646,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UREM, MVT::v4i64, { 24 } }, // MULHU + vpmullq + sub sequence
     { ISD::UREM, MVT::v8i64, { 24 } }, // MULHU + vpmullq + sub sequence
   };
+  // clang-format on
 
   if (Op2Info.isConstant() && ST->hasDQI())
     if (const auto *Entry =
@@ -631,6 +654,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512ConstCostTable[] = {
     { ISD::SDIV, MVT::v64i8,  { 28 } }, // 4*ext+4*pmulhw sequence
     { ISD::SREM, MVT::v64i8,  { 32 } }, // 4*ext+4*pmulhw+mul+sub sequence
@@ -650,6 +674,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UDIV, MVT::v8i64,  { 22 } }, // vpmuludq-based MULHU sequence
     { ISD::UREM, MVT::v8i64,  { 28 } }, // vpmuludq-based MULHU+mul+sub sequence
   };
+  // clang-format on
 
   if (Op2Info.isConstant() && ST->hasAVX512())
     if (const auto *Entry =
@@ -657,6 +682,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX2ConstCostTable[] = {
     { ISD::SDIV, MVT::v32i8,  { 14 } }, // 2*ext+2*pmulhw sequence
     { ISD::SREM, MVT::v32i8,  { 16 } }, // 2*ext+2*pmulhw+mul+sub sequence
@@ -676,12 +702,14 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UDIV, MVT::v4i64,  { 22 } }, // vpmuludq-based MULHU sequence
     { ISD::UREM, MVT::v4i64,  { 28 } }, // vpmuludq-based MULHU+mul+sub sequence
   };
+  // clang-format on
 
   if (Op2Info.isConstant() && ST->hasAVX2())
     if (const auto *Entry = CostTableLookup(AVX2ConstCostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVXConstCostTable[] = {
     { ISD::SDIV, MVT::v32i8,  { 30 } }, // 4*ext+4*pmulhw sequence + split.
     { ISD::SREM, MVT::v32i8,  { 34 } }, // 4*ext+4*pmulhw+mul+sub sequence + split.
@@ -698,16 +726,19 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UDIV, MVT::v8i32,  { 32 } }, // 2*pmuludq sequence + split.
     { ISD::UREM, MVT::v8i32,  { 42 } }, // 2*pmuludq+mul+sub sequence + split.
   };
+  // clang-format on
 
   if (Op2Info.isConstant() && ST->hasAVX())
     if (const auto *Entry = CostTableLookup(AVXConstCostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE41ConstCostTable[] = {
     { ISD::SDIV, MVT::v4i32,  { 15 } }, // vpmuludq sequence
     { ISD::SREM, MVT::v4i32,  { 20 } }, // vpmuludq+mul+sub sequence
   };
+  // clang-format on
 
   if (Op2Info.isConstant() && ST->hasSSE41())
     if (const auto *Entry =
@@ -715,6 +746,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE2ConstCostTable[] = {
     { ISD::SDIV, MVT::v16i8,  { 14 } }, // 2*ext+2*pmulhw sequence
     { ISD::SREM, MVT::v16i8,  { 16 } }, // 2*ext+2*pmulhw+mul+sub sequence
@@ -731,6 +763,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UDIV, MVT::v4i32,  { 15 } }, // pmuludq sequence
     { ISD::UREM, MVT::v4i32,  { 20 } }, // pmuludq+mul+sub sequence
   };
+  // clang-format on
 
   if (Op2Info.isConstant() && ST->hasSSE2())
     if (const auto *Entry = CostTableLookup(SSE2ConstCostTable, ISD, LT.second))
@@ -738,6 +771,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
         return LT.first * *KindCost;
 
   // rem matches div because the divider returns the remainder for free.
+  // clang-format off
   static const CostKindTblEntry ScalarVarDivCostTable[] = {
     { ISD::SDIV, MVT::i8,  { 15, 20, 2, 4 } },
     { ISD::UDIV, MVT::i8,  { 15, 20, 2, 4 } },
@@ -756,6 +790,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SREM, MVT::i64, { 41, 24, 2, 4 } },
     { ISD::UREM, MVT::i64, { 41, 24, 2, 4 } },
   };
+  // clang-format on
 
   if (!LT.second.isVector() && !Op2Info.isConstant())
     if (const auto *Entry =
@@ -769,10 +804,11 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       CtxI && CtxI->getFunction()->hasFnAttribute(Attribute::StrictFP);
   bool IsDivRem = ISD == ISD::UDIV || ISD == ISD::SDIV || ISD == ISD::UREM ||
                   ISD == ISD::SREM;
-  bool VarDivToFP = IsDivRem && !Op2Info.isConstant() &&
-                    (!IsStrictFP || ST->useAVX512Regs());
+  bool VarDivToFP =
+      IsDivRem && !Op2Info.isConstant() && (!IsStrictFP || ST->useAVX512Regs());
 
   // i64 needs the qq converts, which are AVX512DQ only.
+  // clang-format off
   static const CostKindTblEntry AVX512DQExactVarDivCostTable[] = {
     { ISD::UDIV, MVT::v2i64,  {   5 } }, // cvt+divpd sequence
     { ISD::SDIV, MVT::v2i64,  {   5 } },
@@ -817,6 +853,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UREM, MVT::v8i64,  {  16 } },
     { ISD::SREM, MVT::v8i64,  {  18 } },
   };
+  // clang-format on
 
   // The DAG combine picks between the two sequences with these same two
   // queries, so the cost cannot disagree with what codegen emits.
@@ -869,6 +906,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     }
   }
 
+  // clang-format off
   static const CostKindTblEntry AVX512BWVarDivCostTable[] = {
     { ISD::UDIV, MVT::v16i8,  {  10 } }, // unpack+cvt+divps sequence
     { ISD::SDIV, MVT::v16i8,  {  10 } },
@@ -922,6 +960,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UREM, MVT::v16i32, {  10 } },
     { ISD::SREM, MVT::v16i32, {  10 } },
   };
+  // clang-format on
 
   if (VarDivToFP && ST->hasBWI()) {
     ArrayRef<CostKindTblEntry> Tbl = AVX512BWVarDivCostTable;
@@ -932,6 +971,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
         return LT.first * *KindCost;
   }
 
+  // clang-format off
   static const CostKindTblEntry AVX512VarDivCostTable[] = {
     { ISD::UDIV, MVT::v16i8,  {  14 } }, // unpack+cvt+divps sequence
     { ISD::SDIV, MVT::v16i8,  {  14 } },
@@ -985,6 +1025,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UREM, MVT::v16i32, {  14 } },
     { ISD::SREM, MVT::v16i32, {  14 } },
   };
+  // clang-format on
 
   if (VarDivToFP && ST->hasAVX512()) {
     ArrayRef<CostKindTblEntry> Tbl = AVX512VarDivCostTable;
@@ -995,6 +1036,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
         return LT.first * *KindCost;
   }
 
+  // clang-format off
   static const CostKindTblEntry AVX2VarDivCostTable[] = {
     { ISD::UDIV, MVT::v16i8,  {  28 } }, // unpack+cvt+divps sequence
     { ISD::SDIV, MVT::v16i8,  {  28 } },
@@ -1032,6 +1074,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::UREM, MVT::v8i32,  {  14 } },
     { ISD::SREM, MVT::v8i32,  {  14 } },
   };
+  // clang-format on
 
   if (VarDivToFP && ST->hasAVX2()) {
     ArrayRef<CostKindTblEntry> Tbl = AVX2VarDivCostTable;
@@ -1044,6 +1087,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
 
   // No unsigned i32 entries below AVX2, where the u32 to f64 converts are
   // emulated and the fold stays off.
+  // clang-format off
   static const CostKindTblEntry AVX1VarDivCostTable[] = {
     { ISD::UDIV, MVT::v16i8,  {  56 } }, // unpack+cvt+divps sequence
     { ISD::SDIV, MVT::v16i8,  {  56 } },
@@ -1073,6 +1117,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SDIV, MVT::v8i32,  {  28 } },
     { ISD::SREM, MVT::v8i32,  {  28 } },
   };
+  // clang-format on
 
   if (VarDivToFP && ST->hasAVX()) {
     ArrayRef<CostKindTblEntry> Tbl = AVX1VarDivCostTable;
@@ -1083,6 +1128,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
         return LT.first * *KindCost;
   }
 
+  // clang-format off
   static const CostKindTblEntry SSE2VarDivCostTable[] = {
     { ISD::UDIV, MVT::v16i8,  {  56 } }, // unpack+cvt+divps sequence
     { ISD::SDIV, MVT::v16i8,  {  56 } },
@@ -1100,6 +1146,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SDIV, MVT::v4i32,  {  14 } }, // cvt+divps sequence
     { ISD::SREM, MVT::v4i32,  {  14 } },
   };
+  // clang-format on
 
   if (VarDivToFP && ST->hasSSE2()) {
     ArrayRef<CostKindTblEntry> Tbl = SSE2VarDivCostTable;
@@ -1110,6 +1157,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
         return LT.first * *KindCost;
   }
 
+  // clang-format off
   static const CostKindTblEntry AVX512BWUniformCostTable[] = {
     { ISD::SHL,  MVT::v16i8,  { 3, 5, 5, 7 } }, // psllw + pand.
     { ISD::SRL,  MVT::v16i8,  { 3,10, 5, 8 } }, // psrlw + pand.
@@ -1125,6 +1173,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SRL,  MVT::v32i16, { 2, 4, 2, 3 } }, // psrlw
     { ISD::SRA,  MVT::v32i16, { 2, 4, 2, 3 } }, // psrqw
   };
+  // clang-format on
 
   if (ST->hasBWI() && Op2Info.isUniform())
     if (const auto *Entry =
@@ -1132,6 +1181,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512UniformCostTable[] = {
     { ISD::SHL,  MVT::v32i16, { 5,10, 5, 7 } }, // psllw + split.
     { ISD::SRL,  MVT::v32i16, { 5,10, 5, 7 } }, // psrlw + split.
@@ -1149,6 +1199,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SRL,  MVT::v8i64,  { 1, 4, 1, 2 } }, // psrlq
     { ISD::SRA,  MVT::v8i64,  { 1, 4, 1, 2 } }, // psraq
   };
+  // clang-format on
 
   if (ST->hasAVX512() && Op2Info.isUniform())
     if (const auto *Entry =
@@ -1156,6 +1207,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX2UniformCostTable[] = {
     // Uniform splats are cheaper for the following instructions.
     { ISD::SHL,  MVT::v16i8,  { 3, 5, 5, 7 } }, // psllw + pand.
@@ -1186,6 +1238,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SRL,  MVT::v4i64,  { 2, 4, 1, 2 } }, // psrlq
     { ISD::SRA,  MVT::v4i64,  { 4, 6, 5, 9 } }, // 2 x psrad + shuffle.
   };
+  // clang-format on
 
   if (ST->hasAVX2() && Op2Info.isUniform())
     if (const auto *Entry =
@@ -1193,6 +1246,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVXUniformCostTable[] = {
     { ISD::SHL,  MVT::v16i8,  {  4, 4, 6, 8 } }, // psllw + pand.
     { ISD::SRL,  MVT::v16i8,  {  4, 8, 5, 8 } }, // psrlw + pand.
@@ -1222,6 +1276,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SRL,  MVT::v4i64,  {  3, 7, 4, 6 } }, // psrlq + split.
     { ISD::SRA,  MVT::v4i64,  {  6, 7,10,13 } }, // 2 x (2 x psrad + shuffle) + split.
   };
+  // clang-format on
 
   // XOP has faster vXi8 shifts.
   if (ST->hasAVX() && Op2Info.isUniform() &&
@@ -1231,6 +1286,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE2UniformCostTable[] = {
     // Uniform splats are cheaper for the following instructions.
     { ISD::SHL,  MVT::v16i8, {  9, 10, 6, 9 } }, // psllw + pand.
@@ -1249,6 +1305,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SRL,  MVT::v2i64, {  2, 2, 1, 2 } }, // psrlq.
     { ISD::SRA,  MVT::v2i64, {  5, 9, 5, 7 } }, // 2*psrlq + xor + sub.
   };
+  // clang-format on
 
   if (ST->hasSSE2() && Op2Info.isUniform() &&
       (!ST->hasXOP() || LT.second.getScalarSizeInBits() != 8))
@@ -1257,11 +1314,13 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512DQCostTable[] = {
     { ISD::MUL,  MVT::v2i64, { 2, 15, 1, 3 } }, // pmullq
     { ISD::MUL,  MVT::v4i64, { 2, 15, 1, 3 } }, // pmullq
     { ISD::MUL,  MVT::v8i64, { 3, 15, 1, 3 } }  // pmullq
   };
+  // clang-format on
 
   // Look for AVX512DQ lowering tricks for custom cases.
   if (ST->hasDQI())
@@ -1269,6 +1328,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512BWCostTable[] = {
     { ISD::SHL,   MVT::v16i8,   {  4,  8, 4, 5 } }, // extend/vpsllvw/pack sequence.
     { ISD::SRL,   MVT::v16i8,   {  4,  8, 4, 5 } }, // extend/vpsrlvw/pack sequence.
@@ -1311,6 +1371,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SUB,   MVT::v8i32,   {  1,  1, 1, 1 } }, // psubd
     { ISD::SUB,   MVT::v4i64,   {  1,  1, 1, 1 } }, // psubq
   };
+  // clang-format on
 
   // Look for AVX512BW lowering tricks for custom cases.
   if (ST->hasBWI())
@@ -1318,6 +1379,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512CostTable[] = {
     { ISD::SHL,     MVT::v64i8,   { 15, 19,27,33 } }, // vpblendv+split sequence.
     { ISD::SRL,     MVT::v64i8,   { 15, 19,30,36 } }, // vpblendv+split sequence.
@@ -1406,12 +1468,14 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::FDIV,    MVT::v8f32,   {  5, 11, 1, 1 } }, // Skylake from http://www.agner.org/
     { ISD::FDIV,    MVT::v16f32,  { 10, 18, 1, 3 } }, // Skylake from http://www.agner.org/
   };
+  // clang-format on
 
   if (ST->hasAVX512())
     if (const auto *Entry = CostTableLookup(AVX512CostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX2ShiftCostTable[] = {
     // Shifts on vXi64/vXi32 on AVX2 is legal even though we declare to
     // customize them to detect the cases where shift amount is a scalar one.
@@ -1426,6 +1490,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SHL,     MVT::v4i64,  { 4, 4, 1, 2 } }, // vpsllvq (Haswell from agner.org)
     { ISD::SRL,     MVT::v4i64,  { 4, 4, 1, 2 } }, // vpsrlvq (Haswell from agner.org)
   };
+  // clang-format on
 
   if (ST->hasAVX512()) {
     if (ISD == ISD::SHL && LT.second == MVT::v32i16 && Op2Info.isConstant())
@@ -1437,8 +1502,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
 
   // Look for AVX2 lowering tricks (XOP is always better at v4i32 shifts).
   if (ST->hasAVX2() && !(ST->hasXOP() && LT.second == MVT::v4i32)) {
-    if (ISD == ISD::SHL && LT.second == MVT::v16i16 &&
-        Op2Info.isConstant())
+    if (ISD == ISD::SHL && LT.second == MVT::v16i16 && Op2Info.isConstant())
       // On AVX2, a packed v16i16 shift left by a constant build_vector
       // is lowered into a vector multiply (vpmullw).
       return getArithmeticInstrCost(Instruction::Mul, Ty, CostKind,
@@ -1449,6 +1513,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
         return LT.first * *KindCost;
   }
 
+  // clang-format off
   static const CostKindTblEntry XOPShiftCostTable[] = {
     // 128bit shifts take 1cy, but right shifts require negation beforehand.
     { ISD::SHL,     MVT::v16i8,  { 1, 3, 1, 1 } },
@@ -1477,6 +1542,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::SRL,     MVT::v4i64,  { 6, 7, 5, 6 } },
     { ISD::SRA,     MVT::v4i64,  { 6, 7, 5, 6 } },
   };
+  // clang-format on
 
   // Look for XOP lowering tricks.
   if (ST->hasXOP()) {
@@ -1500,18 +1566,21 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       ISD = ISD::MUL;
   }
 
+  // clang-format off
   static const CostKindTblEntry GLMCostTable[] = {
     { ISD::FDIV,  MVT::f32,   { 18, 19, 1, 1 } }, // divss
     { ISD::FDIV,  MVT::v4f32, { 35, 36, 1, 1 } }, // divps
     { ISD::FDIV,  MVT::f64,   { 33, 34, 1, 1 } }, // divsd
     { ISD::FDIV,  MVT::v2f64, { 65, 66, 1, 1 } }, // divpd
   };
+  // clang-format on
 
   if (ST->useGLMDivSqrtCosts())
     if (const auto *Entry = CostTableLookup(GLMCostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SLMCostTable[] = {
     { ISD::MUL,   MVT::v4i32, { 11, 11, 1, 7 } }, // pmulld
     { ISD::MUL,   MVT::v8i16, {  2,  5, 1, 1 } }, // pmullw
@@ -1535,12 +1604,14 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::ADD,   MVT::v2i64, {  4,  2, 1, 2 } },
     { ISD::SUB,   MVT::v2i64, {  4,  2, 1, 2 } },
   };
+  // clang-format on
 
   if (ST->useSLMArithCosts())
     if (const auto *Entry = CostTableLookup(SLMCostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX2CostTable[] = {
     { ISD::SHL,  MVT::v16i8,   {  6, 21,11,16 } }, // vpblendvb sequence.
     { ISD::SHL,  MVT::v32i8,   {  6, 23,11,22 } }, // vpblendvb sequence.
@@ -1609,13 +1680,16 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::FDIV, MVT::v2f64,   { 14, 20, 1, 1 } }, // vdivpd
     { ISD::FDIV, MVT::v4f64,   { 28, 35, 1, 3 } }, // vdivpd
   };
+  // clang-format on
 
   // Targets with fast 256-bit vector division use lower costs than the
   // generic AVX2 table. This must be checked before the generic AVX2 lookup.
+  // clang-format off
   static const CostKindTblEntry AVX2FastVectorFP256CostTable[] = {
     { ISD::FDIV, MVT::v8f32,   {  7, 13, 1, 1 } }, // vdivps
     { ISD::FDIV, MVT::v4f64,   { 14, 20, 1, 1 } }, // vdivpd
   };
+  // clang-format on
 
   if (ST->hasAVX2() && ST->hasFastVectorFP256())
     if (const auto *Entry =
@@ -1629,6 +1703,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX1CostTable[] = {
     // We don't have to scalarize unsupported ops. We can issue two half-sized
     // operations and we only need to extract the upper YMM half.
@@ -1726,12 +1801,14 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::FDIV,    MVT::v2f64,   { 22, 22, 1, 1 } }, // SNB from http://www.agner.org/
     { ISD::FDIV,    MVT::v4f64,   { 44, 45, 1, 3 } }, // SNB from http://www.agner.org/
   };
+  // clang-format on
 
   if (ST->hasAVX())
     if (const auto *Entry = CostTableLookup(AVX1CostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE42CostTable[] = {
     { ISD::FADD, MVT::f64,    {  1,  3, 1, 1 } }, // Nehalem from http://www.agner.org/
     { ISD::FADD, MVT::f32,    {  1,  3, 1, 1 } }, // Nehalem from http://www.agner.org/
@@ -1755,12 +1832,14 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
 
     { ISD::MUL,   MVT::v2i64, {  6, 10,10,10 } }  // 3*pmuludq/3*shift/2*add
   };
+  // clang-format on
 
   if (ST->hasSSE42())
     if (const auto *Entry = CostTableLookup(SSE42CostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE41CostTable[] = {
     { ISD::SHL,  MVT::v16i8,  { 15, 24,17,22 } }, // pblendvb sequence.
     { ISD::SHL,  MVT::v8i16,  { 11, 14,11,11 } }, // pblendvb sequence.
@@ -1778,21 +1857,25 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
 
     { ISD::MUL,  MVT::v4i32,  {  2, 11, 1, 1 } }  // pmulld (Nehalem from agner.org)
   };
+  // clang-format on
 
   if (ST->hasSSE41())
     if (const auto *Entry = CostTableLookup(SSE41CostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSSE3CostTable[] = {
     { ISD::MUL,  MVT::v16i8,  {  5, 18,10,12 } }, // 2*pmaddubsw/3*and/psllw/or
   };
+  // clang-format on
 
   if (ST->hasSSSE3())
     if (const auto *Entry = CostTableLookup(SSSE3CostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE2CostTable[] = {
     // We don't correctly identify costs of casts because they are marked as
     // custom.
@@ -1857,12 +1940,14 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::FMUL, MVT::f64,    {  2,  5, 1, 1 } }, // Pentium IV from http://www.agner.org/
     { ISD::FMUL, MVT::v2f64,  {  2,  5, 1, 1 } }, // Pentium IV from http://www.agner.org/
   };
+  // clang-format on
 
   if (ST->hasSSE2())
     if (const auto *Entry = CostTableLookup(SSE2CostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE1CostTable[] = {
     { ISD::FDIV, MVT::f32,   { 17, 18, 1, 1 } }, // Pentium III from http://www.agner.org/
     { ISD::FDIV, MVT::v4f32, { 34, 48, 1, 1 } }, // Pentium III from http://www.agner.org/
@@ -1879,23 +1964,27 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::FMUL, MVT::f32,   {  2,  5, 1, 1 } }, // Pentium III from http://www.agner.org/
     { ISD::FMUL, MVT::v4f32, {  2,  5, 1, 1 } }, // Pentium III from http://www.agner.org/
   };
+  // clang-format on
 
   if (ST->hasSSE1())
     if (const auto *Entry = CostTableLookup(SSE1CostTable, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry X64CostTbl[] = { // 64-bit targets
     { ISD::ADD,  MVT::i64,  {  1 } }, // Core (Merom) from http://www.agner.org/
     { ISD::SUB,  MVT::i64,  {  1 } }, // Core (Merom) from http://www.agner.org/
     { ISD::MUL,  MVT::i64,  {  2,  6,  1,  2 } },
   };
+  // clang-format on
 
   if (ST->is64Bit())
     if (const auto *Entry = CostTableLookup(X64CostTbl, ISD, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry X86CostTbl[] = { // 32 or 64-bit targets
     { ISD::ADD,  MVT::i8,  {  1 } }, // Pentium III from http://www.agner.org/
     { ISD::ADD,  MVT::i16, {  1 } }, // Pentium III from http://www.agner.org/
@@ -1915,6 +2004,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::FMUL, MVT::f64, {  2,  5, 1, 1 } }, // (x87)
     { ISD::FDIV, MVT::f64, { 38, 38, 1, 1 } }, // (x87)
   };
+  // clang-format on
 
   if (const auto *Entry = CostTableLookup(X86CostTbl, ISD, LT.second))
     if (auto KindCost = Entry->Cost[CostKind])
@@ -2163,6 +2253,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
   EVT VT = TLI->getValueType(DL, SrcTy);
   if (VT.isSimple() && VT.isVector() && VT.getSizeInBits() < 128 &&
       !ST->hasSSSE3()) {
+    // clang-format off
      static const CostKindTblEntry SSE2SubVectorShuffleTbl[] = {
       {TTI::SK_Broadcast,        MVT::v4i16, {1,1,1,1}}, // pshuflw
       {TTI::SK_Broadcast,        MVT::v2i16, {1,1,1,1}}, // pshuflw
@@ -2192,6 +2283,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
       {TTI::SK_PermuteSingleSrc, MVT::v4i8,  {3,3,3,3}}, // punpck/pshuflw
       {TTI::SK_PermuteSingleSrc, MVT::v2i8,  {1,1,1,1}}, // punpck
     };
+    // clang-format on
 
     if (ST->hasSSE2())
       if (const auto *Entry =
@@ -2297,6 +2389,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
   if (LT.first == 1 && IsInLaneShuffle && IsSingleElementMask)
     return TTI::TCC_Basic;
 
+  // clang-format off
   static const CostKindTblEntry AVX512VBMIShuffleTbl[] = {
     { TTI::SK_Reverse, MVT::v64i8,          { 1, 1, 1, 1 } }, // vpermb
     { TTI::SK_Reverse, MVT::v32i8,          { 1, 1, 1, 1 } }, // vpermb
@@ -2306,6 +2399,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
     { TTI::SK_PermuteTwoSrc, MVT::v32i8,    { 2, 2, 2, 2 } }, // vpermt2b
     { TTI::SK_PermuteTwoSrc, MVT::v16i8,    { 2, 2, 2, 2 } }  // vpermt2b
   };
+  // clang-format on
 
   if (ST->hasVBMI())
     if (const auto *Entry =
@@ -2313,9 +2407,11 @@ InstructionCost X86TTIImpl::getShuffleCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512BWInLaneShuffleTbl[] = {
       {TTI::SK_PermuteTwoSrc, MVT::v64i8, {2, 2, 2, 2}}, // 2*vpshufb + vpor
   };
+  // clang-format on
 
   if (IsInLaneShuffle && ST->hasBWI())
     if (const auto *Entry =
@@ -2323,6 +2419,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512BWShuffleTbl[] = {
     { TTI::SK_Broadcast, MVT::v32i16, { 1, 3, 1, 1 } }, // vpbroadcastw
     { TTI::SK_Broadcast, MVT::v32f16, { 1, 3, 1, 1 } }, // vpbroadcastw
@@ -2353,6 +2450,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
     { TTI::SK_Splice, MVT::v32f16, { 2, 2, 2, 2 } }, // vshufi64x2 + palignr
     { TTI::SK_Splice, MVT::v64i8,  { 2, 2, 2, 2 } }, // vshufi64x2 + palignr
   };
+  // clang-format on
 
   if (ST->hasBWI())
     if (const auto *Entry =
@@ -2360,6 +2458,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512InLaneShuffleTbl[] = {
       {TTI::SK_PermuteTwoSrc, MVT::v8f64,  { 1, 3, 1, 1 } },
       {TTI::SK_PermuteTwoSrc, MVT::v16f32, { 1, 3, 1, 1 } },
@@ -2370,6 +2469,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
       {TTI::SK_PermuteTwoSrc, MVT::v4i64,  { 1, 3, 1, 1 } },
       {TTI::SK_PermuteTwoSrc, MVT::v8i32,  { 1, 3, 1, 1 } },
   };
+  // clang-format on
 
   if (IsInLaneShuffle && ST->hasAVX512())
     if (const auto *Entry =
@@ -2377,6 +2477,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX512ShuffleTbl[] = {
       {TTI::SK_Broadcast, MVT::v8f64,  { 1, 3, 1, 1 } }, // vbroadcastsd
       {TTI::SK_Broadcast, MVT::v4f64,  { 1, 3, 1, 1 } }, // vbroadcastsd
@@ -2457,12 +2558,14 @@ InstructionCost X86TTIImpl::getShuffleCost(
       {TTI::SK_Select, MVT::v8i64,  { 1, 1, 1, 1 } }, // vblendmq
       {TTI::SK_Select, MVT::v16i32, { 1, 1, 1, 1 } }, // vblendmd
   };
+  // clang-format on
 
   if (ST->hasAVX512())
     if (const auto *Entry = CostTableLookup(AVX512ShuffleTbl, Kind, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX2InLaneShuffleTbl[] = {
     { TTI::SK_PermuteSingleSrc, MVT::v16i16, { 1, 1, 1, 1 } }, // vpshufb
     { TTI::SK_PermuteSingleSrc, MVT::v16f16, { 1, 1, 1, 1 } }, // vpshufb
@@ -2479,6 +2582,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
     { TTI::SK_PermuteTwoSrc,    MVT::v16f16, { 2, 2, 2, 2 } }, // 2*vpshufb + vpor
     { TTI::SK_PermuteTwoSrc,    MVT::v32i8,  { 2, 2, 2, 2 } }, // 2*vpshufb + vpor
   };
+  // clang-format on
 
   if (IsInLaneShuffle && ST->hasAVX2())
     if (const auto *Entry =
@@ -2486,6 +2590,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX2ShuffleTbl[] = {
     { TTI::SK_Broadcast, MVT::v4f64,  { 1, 3, 1, 2 } }, // vbroadcastpd
     { TTI::SK_Broadcast, MVT::v8f32,  { 1, 3, 1, 2 } }, // vbroadcastps
@@ -2532,12 +2637,14 @@ InstructionCost X86TTIImpl::getShuffleCost(
     { TTI::SK_PermuteTwoSrc, MVT::v16f16, { 7, 7, 7, 7 } },
     { TTI::SK_PermuteTwoSrc, MVT::v32i8,  { 7, 7, 7, 7 } },
   };
+  // clang-format on
 
   if (ST->hasAVX2())
     if (const auto *Entry = CostTableLookup(AVX2ShuffleTbl, Kind, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry XOPShuffleTbl[] = {
     { TTI::SK_PermuteSingleSrc, MVT::v4f64, { 2, 2, 2, 2 } }, // vperm2f128 + vpermil2pd
     { TTI::SK_PermuteSingleSrc, MVT::v8f32, { 2, 2, 2, 2 } }, // vperm2f128 + vpermil2ps
@@ -2556,12 +2663,14 @@ InstructionCost X86TTIImpl::getShuffleCost(
                                                             // + vinsertf128
     { TTI::SK_PermuteTwoSrc, MVT::v16i8,  { 1, 1, 1, 1 } }, // vpperm
   };
+  // clang-format on
 
   if (ST->hasXOP())
     if (const auto *Entry = CostTableLookup(XOPShuffleTbl, Kind, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX1InLaneShuffleTbl[] = {
     { TTI::SK_PermuteSingleSrc, MVT::v4f64,  { 1, 1, 1, 1 } }, // vpermilpd
     { TTI::SK_PermuteSingleSrc, MVT::v4i64,  { 1, 1, 1, 1 } }, // vpermilpd
@@ -2589,6 +2698,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
     { TTI::SK_PermuteTwoSrc, MVT::v32i8,  { 9, 9, 9, 9 } }, // 2*vextractf128 + 4*pshufb
                                                             // + 2*vpor + vinsertf128
   };
+  // clang-format on
 
   if (IsInLaneShuffle && ST->hasAVX())
     if (const auto *Entry =
@@ -2596,6 +2706,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry AVX1ShuffleTbl[] = {
       {TTI::SK_Broadcast, MVT::v4f64,  {2,3,2,3}}, // vperm2f128 + vpermilpd
       {TTI::SK_Broadcast, MVT::v8f32,  {2,3,2,3}}, // vperm2f128 + vpermilps
@@ -2654,12 +2765,14 @@ InstructionCost X86TTIImpl::getShuffleCost(
       {TTI::SK_PermuteTwoSrc, MVT::v32i8, {15,15,15,15}}, // 2*vextractf128 + 8*pshufb
                                                          // + 4*por + vinsertf128
   };
+  // clang-format on
 
   if (ST->hasAVX())
     if (const auto *Entry = CostTableLookup(AVX1ShuffleTbl, Kind, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE41ShuffleTbl[] = {
       {TTI::SK_Select, MVT::v2i64, {1,1,1,1}}, // pblendw
       {TTI::SK_Select, MVT::v2f64, {1,1,1,1}}, // movsd
@@ -2669,12 +2782,14 @@ InstructionCost X86TTIImpl::getShuffleCost(
       {TTI::SK_Select, MVT::v8f16, {1,1,1,1}}, // pblendw
       {TTI::SK_Select, MVT::v16i8, {1,1,1,1}}  // pblendvb
   };
+  // clang-format on
 
   if (ST->hasSSE41())
     if (const auto *Entry = CostTableLookup(SSE41ShuffleTbl, Kind, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSSE3ShuffleTbl[] = {
       {TTI::SK_Broadcast, MVT::v8i16, {1, 3, 2, 2}}, // pshufb
       {TTI::SK_Broadcast, MVT::v8f16, {1, 3, 2, 2}}, // pshufb
@@ -2698,12 +2813,14 @@ InstructionCost X86TTIImpl::getShuffleCost(
       {TTI::SK_PermuteTwoSrc, MVT::v8f16, {3, 3, 3, 3}}, // 2*pshufb + por
       {TTI::SK_PermuteTwoSrc, MVT::v16i8, {3, 3, 3, 3}}, // 2*pshufb + por
   };
+  // clang-format on
 
   if (ST->hasSSSE3())
     if (const auto *Entry = CostTableLookup(SSSE3ShuffleTbl, Kind, LT.second))
       if (auto KindCost = Entry->Cost[CostKind])
         return LT.first * *KindCost;
 
+  // clang-format off
   static const CostKindTblEntry SSE2ShuffleTbl[] = {
       {TTI::SK_Broadcast, MVT::v2f64, {1, 1, 1, 1}}, // shufpd
       {TTI::SK_Broadcast, MVT::v2i64, {1, 1, 1, 1}}, // pshufd
@@ -2755,6 +2872,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
   static const CostTblEntry SSE3BroadcastLoadTbl[] = {
       {TTI::SK_Broadcast, MVT::v2f64, 0}, // broadcast handled by movddup
   };
+  // clang-format on
 
   if (ST->hasSSE2()) {
     bool IsLoad =
@@ -2773,6 +2891,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
         return LT.first * *KindCost;
   }
 
+  // clang-format off
   static const CostKindTblEntry SSE1ShuffleTbl[] = {
     { TTI::SK_Broadcast,        MVT::v4f32, {1,1,1,1} }, // shufps
     { TTI::SK_Reverse,          MVT::v4f32, {1,1,1,1} }, // shufps
@@ -2781,6 +2900,7 @@ InstructionCost X86TTIImpl::getShuffleCost(
     { TTI::SK_PermuteSingleSrc, MVT::v4f32, {1,1,1,1} }, // shufps
     { TTI::SK_PermuteTwoSrc,    MVT::v4f32, {2,2,2,2} }, // 2*shufps
   };
+  // clang-format on
 
   if (ST->hasSSE1()) {
     if (LT.first == 1 && LT.second == MVT::v4f32 && Mask.size() == 4) {
@@ -2844,6 +2964,7 @@ InstructionCost X86TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
   // falling back to legalization.
   // FIXME: Need a better design of the cost table to handle non-simple types of
   // potential massive combinations (elem_num x src_type x dst_type).
+  // clang-format off
   static const TypeConversionCostKindTblEntry AVX512BWConversionTbl[]{
     { ISD::SIGN_EXTEND, MVT::v32i16, MVT::v32i8,  { 1, 1, 1, 1 } },
     { ISD::ZERO_EXTEND, MVT::v32i16, MVT::v32i8,  { 1, 1, 1, 1 } },
@@ -2953,10 +3074,12 @@ InstructionCost X86TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
     { ISD::FP_TO_UINT,  MVT::v8i64,  MVT::v8f32,  { 1, 1, 1, 1 } },
     { ISD::FP_TO_UINT,  MVT::v8i64,  MVT::v8f64,  { 1, 1, 1, 1 } },
   };
+  // clang-format on
 
   // TODO: For AVX512DQ + AVX512VL, we also have cheap casts for 128-bit and
   // 256-bit wide vectors.
 
+  // clang-format off
   static const TypeConversionCostKindTblEntry AVX512FConversionTbl[] = {
     { ISD::FP_EXTEND, MVT::v8f64,   MVT::v8f32,   { 1, 1, 1, 1 } },
     { ISD::FP_EXTEND, MVT::v8f64,   MVT::v16f32,  { 3, 1, 1, 1 } },
@@ -3651,8 +3774,10 @@ InstructionCost X86TTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
     { ISD::FP_EXTEND, MVT::v4f32,   MVT::v4f16,   { 1, 1, 1, 1 } },
     { ISD::FP_EXTEND, MVT::v4f64,   MVT::v4f16,   { 2, 1, 1, 1 } }, // vcvtph2ps+vcvtps2pd
   };
+  // clang-format on
 
-  // Attempt to map directly to (simple) MVT types to let us match custom entries.
+  // Attempt to map directly to (simple) MVT types to let us match custom
+  // entries.
   EVT SrcTy = TLI->getValueType(DL, Src);
   EVT DstTy = TLI->getValueType(DL, Dst);
 
@@ -4004,6 +4129,7 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
     }
   }
 
+  // clang-format off
   static const CostKindTblEntry SLMCostTbl[] = {
     // slm pcmpeq/pcmpgt throughput is 2
     { ISD::SETCC,   MVT::v2i64,   { 2, 5, 1, 2 } },
@@ -4153,6 +4279,7 @@ InstructionCost X86TTIImpl::getCmpSelInstrCost(
     { ISD::SELECT,  MVT::v4f32,   { 2, 2, 3, 3 } }, // andps + andnps + orps
     { ISD::SELECT,  MVT::f32,     { 2, 2, 3, 3 } }, // andps + andnps + orps
   };
+  // clang-format on
 
   if (ST->useSLMArithCosts())
     if (const auto *Entry = CostTableLookup(SLMCostTbl, ISD, MTy))
@@ -4248,6 +4375,7 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
 
   // TODO: Overflow intrinsics (*ADDO, *SUBO, *MULO) with vector types are not
   //       specialized in these tables yet.
+  // clang-format off
   static const CostKindTblEntry AVX512VBMI2CostTbl[] = {
     { ISD::FSHL,       MVT::v8i64,   {  1,  1,  1,  1 } },
     { ISD::FSHL,       MVT::v4i64,   {  1,  1,  1,  1 } },
@@ -5179,6 +5307,7 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::UMULO,      MVT::i16,     {  6,  6,  4,  9 } },
     { ISD::UMULO,      MVT::i8,      {  6,  6,  4,  6 } },
   };
+  // clang-format on
 
   Type *RetTy = ICA.getReturnType();
   Type *OpTy = RetTy;
@@ -5544,12 +5673,14 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
 InstructionCost X86TTIImpl::getVectorInstrCost(
     unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
     const Value *Op0, const Value *Op1, TTI::VectorInstrContext VIC) const {
+  // clang-format off
   static const CostTblEntry SLMCostTbl[] = {
      { ISD::EXTRACT_VECTOR_ELT,       MVT::i8,      4 },
      { ISD::EXTRACT_VECTOR_ELT,       MVT::i16,     4 },
      { ISD::EXTRACT_VECTOR_ELT,       MVT::i32,     4 },
      { ISD::EXTRACT_VECTOR_ELT,       MVT::i64,     7 }
    };
+  // clang-format on
 
   assert(Val->isVectorTy() && "This must be a vector type");
   auto *VT = cast<VectorType>(Val);
@@ -6197,6 +6328,7 @@ X86TTIImpl::getMemIntrinsicInstrCost(const MemIntrinsicCostAttributes &MICA,
     break;
   }
 
+  // clang-format off
   static const CostKindTblEntry AVX512VBMI2CostTable[] = {
     { Intrinsic::masked_expandload,    MVT::v16i8,  { 2, 7, 1, 3 } },
     { Intrinsic::masked_expandload,    MVT::v32i8,  { 2, 8, 1, 3 } },
@@ -6260,6 +6392,7 @@ X86TTIImpl::getMemIntrinsicInstrCost(const MemIntrinsicCostAttributes &MICA,
     { Intrinsic::masked_compressstore, MVT::v8i64,  { 3,12, 1, 8 } },
     { Intrinsic::masked_compressstore, MVT::v8f64,  { 3,12, 1, 8 } },
   };
+  // clang-format on
 
   std::pair<InstructionCost, MVT> LT =
       getTypeLegalizationCost(MICA.getDataType());
@@ -6488,6 +6621,7 @@ X86TTIImpl::getArithmeticReductionCost(unsigned Opcode, VectorType *ValTy,
   // We use the Intel Architecture Code Analyzer(IACA) to measure the throughput
   // and make it as the cost. TODO: Update old IACA numbers to llvm-mca.
 
+  // clang-format off
   static const CostKindTblEntry SLMCostTbl[] = {
     { ISD::FADD,  MVT::v2f64,   {3, 3, 3, 3} },
     { ISD::ADD,   MVT::v2i64,   {5, 5, 5, 5} },
@@ -6606,6 +6740,7 @@ X86TTIImpl::getArithmeticReductionCost(unsigned Opcode, VectorType *ValTy,
     { ISD::ADD,   MVT::v32i16,  {7, 7, 7, 7} },
     { ISD::ADD,   MVT::v64i8,   {4, 4, 4, 4} },
   };
+  // clang-format on
 
   int ISD = TLI->InstructionOpcodeToISD(Opcode);
   assert(ISD && "Invalid opcode");
@@ -6665,6 +6800,7 @@ X86TTIImpl::getArithmeticReductionCost(unsigned Opcode, VectorType *ValTy,
 
   // FIXME: These assume a naive kshift+binop lowering, which is probably
   // conservative in most cases.
+  // clang-format off
   static const CostKindTblEntry AVX512BoolReduction[] = {
     { ISD::AND,  MVT::v2i1,   { 3, 3, 3, 3} },
     { ISD::AND,  MVT::v4i1,   { 5, 5, 5, 5} },
@@ -6708,6 +6844,7 @@ X86TTIImpl::getArithmeticReductionCost(unsigned Opcode, VectorType *ValTy,
     { ISD::OR,   MVT::v8i16,  {2, 2, 2, 2} }, // pmovmskb + cmp
     { ISD::OR,   MVT::v16i8,  {2, 2, 2, 2} }, // pmovmskb + cmp
   };
+  // clang-format on
 
   // Handle bool allof/anyof vXi1 patterns before we check legal types.
   if (ValVTy->getElementType()->isIntegerTy(1)) {
@@ -6844,7 +6981,8 @@ X86TTIImpl::getArithmeticReductionCost(unsigned Opcode, VectorType *ValTy,
       ReductionCost += getArithmeticInstrCost(
           Instruction::LShr, ShiftTy, CostKind,
           {TargetTransformInfo::OK_AnyValue, TargetTransformInfo::OP_None},
-          {TargetTransformInfo::OK_UniformConstantValue, TargetTransformInfo::OP_None});
+          {TargetTransformInfo::OK_UniformConstantValue,
+           TargetTransformInfo::OP_None});
     }
 
     // Add the arithmetic op for this level.
@@ -6885,6 +7023,7 @@ X86TTIImpl::getMinMaxReductionCost(Intrinsic::ID IID, VectorType *ValTy,
   }
 
   // We use llvm-mca across all supported CPUs to measure the cost stats.
+  // clang-format off
   static const CostKindTblEntry SSE2CostTbl[] = {
       {ISD::SMIN, MVT::v2i64, {3, 4, 5, 6}},
       {ISD::UMIN, MVT::v2i64, {3, 4, 5, 6}},
@@ -6982,6 +7121,7 @@ X86TTIImpl::getMinMaxReductionCost(Intrinsic::ID IID, VectorType *ValTy,
       {ISD::SMIN, MVT::v64i8,  {2,21,10,11}},
       {ISD::UMIN, MVT::v64i8,  {2,14, 8, 8}},
   };
+  // clang-format on
 
   // Before legalizing the type, give a chance to look up illegal narrow types
   // in the table.
@@ -7111,7 +7251,8 @@ X86TTIImpl::getMinMaxReductionCost(Intrinsic::ID IID, VectorType *ValTy,
       MinMaxCost += getArithmeticInstrCost(
           Instruction::LShr, ShiftTy, TTI::TCK_RecipThroughput,
           {TargetTransformInfo::OK_AnyValue, TargetTransformInfo::OP_None},
-          {TargetTransformInfo::OK_UniformConstantValue, TargetTransformInfo::OP_None});
+          {TargetTransformInfo::OK_UniformConstantValue,
+           TargetTransformInfo::OP_None});
     }
 
     // Add the arithmetic op for this level.
@@ -7524,7 +7665,7 @@ bool X86TTIImpl::isLegalNTLoad(Type *DataType, Align Alignment) const {
   // bytes.  Note that 32-byte nontemporal vector loads are supported by AVX2
   // (the equivalent stores only require AVX).
   if (Alignment >= DataSize && (DataSize == 16 || DataSize == 32))
-    return DataSize == 16 ?  ST->hasSSE1() : ST->hasAVX2();
+    return DataSize == 16 ? ST->hasSSE1() : ST->hasAVX2();
 
   return false;
 }
@@ -7801,7 +7942,8 @@ X86TTIImpl::enableMemCmpExpansion(bool OptSize, bool IsZeroCmp) const {
       Options.LoadSizes.push_back(64);
     if (ST->useLight256BitInstructions() && ST->hasAVX())
       Options.LoadSizes.push_back(32);
-    if (PreferredWidth >= 128 && ST->hasSSE2()) Options.LoadSizes.push_back(16);
+    if (PreferredWidth >= 128 && ST->hasSSE2())
+      Options.LoadSizes.push_back(16);
   }
   if (ST->is64Bit()) {
     Options.LoadSizes.push_back(8);
@@ -7916,16 +8058,18 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCostAVX512(
     // The cost of loads and stores are computed separately from the table.
 
     // X86InterleavedAccess support only the following interleaved-access group.
+    // clang-format off
     static const CostTblEntry AVX512InterleavedLoadTbl[] = {
         {3, MVT::v16i8, 12}, //(load 48i8 and) deinterleave into 3 x 16i8
         {3, MVT::v32i8, 14}, //(load 96i8 and) deinterleave into 3 x 32i8
         {3, MVT::v64i8, 22}, //(load 96i8 and) deinterleave into 3 x 32i8
     };
+    // clang-format on
 
     if (const auto *Entry =
             CostTableLookup(AVX512InterleavedLoadTbl, Factor, VT))
       return MaskCost + NumOfMemOps * MemOpCost + Entry->Cost;
-    //If an entry does not exist, fallback to the default implementation.
+    // If an entry does not exist, fallback to the default implementation.
 
     // Kind of shuffle depends on number of loaded values.
     // If we load the entire data in one register, we can use a 1-src shuffle.
@@ -7971,6 +8115,7 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCostAVX512(
   assert(Opcode == Instruction::Store &&
          "Expected Store Instruction at this  point");
   // X86InterleavedAccess support only the following interleaved-access group.
+  // clang-format off
   static const CostTblEntry AVX512InterleavedStoreTbl[] = {
       {3, MVT::v16i8, 12}, // interleave 3 x 16i8 into 48i8 (and store)
       {3, MVT::v32i8, 14}, // interleave 3 x 32i8 into 96i8 (and store)
@@ -7981,11 +8126,12 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCostAVX512(
       {4, MVT::v32i8, 14}, // interleave 4 x 32i8 into 128i8 (and store)
       {4, MVT::v64i8, 24}  // interleave 4 x 32i8 into 256i8 (and store)
   };
+  // clang-format on
 
   if (const auto *Entry =
           CostTableLookup(AVX512InterleavedStoreTbl, Factor, VT))
     return MaskCost + NumOfMemOps * MemOpCost + Entry->Cost;
-  //If an entry does not exist, fallback to the default implementation.
+  // If an entry does not exist, fallback to the default implementation.
 
   // There is no strided stores meanwhile. And store can't be folded in
   // shuffle.
@@ -8023,9 +8169,9 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCost(
     return false;
   };
   if (ST->hasAVX512() && isSupportedOnAVX512(VecTy))
-    return getInterleavedMemoryOpCostAVX512(
-        Opcode, VecTy, Factor, Indices, Alignment,
-        AddressSpace, CostKind, UseMaskForCond, UseMaskForGaps);
+    return getInterleavedMemoryOpCostAVX512(Opcode, VecTy, Factor, Indices,
+                                            Alignment, AddressSpace, CostKind,
+                                            UseMaskForCond, UseMaskForGaps);
 
   if (UseMaskForCond || UseMaskForGaps)
     return BaseT::getInterleavedMemoryOpCost(Opcode, VecTy, Factor, Indices,
@@ -8075,6 +8221,7 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCost(
   // The Cost accounts only for the shuffle sequence;
   // The cost of the loads/stores is accounted for separately.
   //
+  // clang-format off
   static const CostTblEntry AVX2InterleavedLoadTbl[] = {
       {2, MVT::v2i8, 2},  // (load 4i8 and) deinterleave into 2 x 2i8
       {2, MVT::v4i8, 2},  // (load 8i8 and) deinterleave into 2 x 4i8
@@ -8276,6 +8423,7 @@ InstructionCost X86TTIImpl::getInterleavedMemoryOpCost(
 
       {2, MVT::v2i32, 1},  // interleave 2 x 2i32 into 4i32 (and store)
   };
+  // clang-format on
 
   if (Opcode == Instruction::Load) {
     auto GetDiscountedCost = [Factor, NumMembers = Indices.size(),
