@@ -287,7 +287,7 @@ bool LoopIdiomVectorize::recognizeByteCompare() {
   //   %cmp.not = icmp eq i32 %inc, %n
   //   br i1 %cmp.not, label %while.end, label %while.body
   //
-  if (LoopBlocks[0]->size() > 4)
+  if (LoopBlocks[0]->sizeWithoutPseudoProbes() > 4)
     return false;
 
   // The second block should contain 7 instructions, e.g.
@@ -301,7 +301,7 @@ bool LoopIdiomVectorize::recognizeByteCompare() {
   //   %cmp.not.ld = icmp eq i8 %load.a, %load.b
   //   br i1 %cmp.not.ld, label %while.cond, label %while.end
   //
-  if (LoopBlocks[1]->size() > 7)
+  if (LoopBlocks[1]->sizeWithoutPseudoProbes() > 7)
     return false;
 
   // The incoming value to the PHI node from the loop should be an add of 1.
@@ -1002,8 +1002,10 @@ bool LoopIdiomVectorize::recognizeFindFirstByte() {
 
   // Check instruction counts.
   auto LoopBlocks = CurLoop->getBlocks();
-  if (LoopBlocks[0]->size() > 3 || LoopBlocks[1]->size() > 4 ||
-      LoopBlocks[2]->size() > 3 || LoopBlocks[3]->size() > 3)
+  if (LoopBlocks[0]->sizeWithoutPseudoProbes() > 3 ||
+      LoopBlocks[1]->sizeWithoutPseudoProbes() > 4 ||
+      LoopBlocks[2]->sizeWithoutPseudoProbes() > 3 ||
+      LoopBlocks[3]->sizeWithoutPseudoProbes() > 3)
     return false;
 
   // Check that no instruction other than IndPhi has outside uses.
