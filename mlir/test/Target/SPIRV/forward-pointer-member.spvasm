@@ -11,12 +11,12 @@
 ;              OpTypeForwardPointer %2 PhysicalStorageBuffer    ; declare forward ptr
 ;        ...                                                    ; (remember this ... for later)
 ;         %3 = OpTypeStruct %2                                  ; declare self-referential struct
-;				 ...																										; (and this one!)
+;        ...                                                    ; (and this one!)
 ;         %4 = OpTypePointer PhysicalStorageBuffer %3           ; resolve the pointer definition
 ; ```
 ; The issue arises with instructions in the `...` regions.
 ; It is valid spir-v for other types, e.g. an array, to use the forward pointer in the `...` regions.
-; These types pose an additional challenge to the deserializer as they reference a pointer that has yet to be resolved.
+; These types pose an additional challenge to the deserializer as they reference a pointer that has not been declared yet.
 
 ; CHECK-DAG: spirv.GlobalVariable @array_var {{.*}}spirv.array<4 x
 ; CHECK-DAG: spirv.GlobalVariable @rtarray_var {{.*}}spirv.rtarray<
