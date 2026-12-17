@@ -1009,6 +1009,7 @@ set(files
   __utility/swap.h
   __utility/to_underlying.h
   __utility/try_key_extraction.h
+  __utility/uninitialized_storage.h
   __utility/unreachable.h
   __variant/monostate.h
   __vector/comparison.h

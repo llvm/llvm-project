@@ -49,6 +49,7 @@
 #include <__type_traits/is_trivially_copyable.h>
 #include <__utility/empty.h>
 #include <__utility/move.h>
+#include <__utility/uninitialized_storage.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -519,6 +520,51 @@ _OutputIterator __uninitialized_merge_move(
   return std::uninitialized_move(__first2, __last, __result);
 }
 
+// A helper for __stable_sort() that holds an array of atomic flags in either built-in or dynamic storage.
+class __handover_buffer {
+  // Whenever possible, the stack buffer is used to store the handover flags.
+  // Since we know that we have at most __max_partitions_per_cpu=8 * CPU_cores partitions rounded down to 4^k,
+  // we can estimate the reasonable upper bounds:
+  // 4^4 =  256 partitions can be exceeded on machines with 128 or more CPU cores
+  // 4^5 = 1024 partitions can be exceeded on machines with 512 or more CPU cores
+  // Hence the size of 1024 is chosen to cover most realistic cases.
+  static constexpr size_t __inplace_capacity_ = 1024;
+  // The flags are stored in __uninitialized_storage to avoid memsetting unused elements.
+  __uninitialized_storage<atomic_flag> __buffer_[__inplace_capacity_];
+  // Dynamic memory will be used as a fallback.
+  unique_ptr<atomic_flag[]> __ptr_;
+  atomic_flag* __flags_ = nullptr;
+
+public:
+  __handover_buffer()                                    = default;
+  __handover_buffer(const __handover_buffer&)            = delete;
+  __handover_buffer& operator=(const __handover_buffer&) = delete;
+
+  // Initializes the specified number of atomic flags, allocating memory if necessary.
+  // Doesn't throw in case of a bad_alloc, instead returns false, that's the reason for two-phase initialization.
+  bool __init(size_t __size) {
+    if (__size > __inplace_capacity_) {
+      __flags_ = new (nothrow) atomic_flag[__size];
+      if (!__flags_)
+        return false;
+      __ptr_.reset(__flags_);
+#  if _LIBCPP_STD_VER < 20
+      // Before C++20 the values stored in atomic flags after construction are not specified.
+      for (size_t __i = 0; __i != __size; ++__i)
+        __flags_[__i].clear(std::memory_order_relaxed);
+#  endif
+    } else {
+      // Initialize only the values inside the static buffer that we actually need.
+      for (size_t __i = 0; __i < __size; ++__i)
+        ::new (&__buffer_[__i].__storage_.__value_) atomic_flag(false); // NB! Using a libc++ extension of atomic_flag.
+      __flags_ = reinterpret_cast<atomic_flag*>(&__buffer_[0]);
+    }
+    return true;
+  }
+
+  atomic_flag* __get() { return __flags_; }
+};
+
 template <class _RandomAccessIterator, class _Comp, class _LeafSort>
 optional<__empty>
 __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp __comp, _LeafSort __leaf_sort) {
@@ -556,24 +602,9 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
   // level 3: 12          13
   // level 4: 14
   size_t __handover_flags_size = __partitions_count - 1;
-  // Whenever possible, the stack buffer is used to store the handover flags.
-  // This is enough for 4^5 partitions, which will be exceeded only on machines with 512 CPU cores or more.
-  constexpr size_t __static_handover_buffer_size = 1024;
-  atomic_flag __static_handover_buffer[__static_handover_buffer_size];
-  unique_ptr<atomic_flag[]> __dynamic_handover_buffer;
-  atomic_flag* __handover_flags = __static_handover_buffer;
-  if (__handover_flags_size > __static_handover_buffer_size) {
-    // Fallback for machines with 512+ CPU cores.
-    __dynamic_handover_buffer.reset(new (nothrow) atomic_flag[__handover_flags_size]);
-    if (!__dynamic_handover_buffer)
-      return nullopt; // Unable to allocate the handover buffer, propagate the error.
-    __handover_flags = __dynamic_handover_buffer.get();
-  }
-#  if _LIBCPP_STD_VER < 20
-  // Before C++20 the values stored in atomic flags after construction are not specified.
-  for (size_t __i = 0; __i != __handover_flags_size; ++__i)
-    __handover_flags[__i].clear(std::memory_order_relaxed);
-#  endif
+  __handover_buffer __handover;
+  if (!__handover.__init(__handover_flags_size))
+    return nullopt; // Unable to allocate the handover buffer, propagate the error.
 
   // Allocate a temporary buffer to merge to and from.
   auto __destroy = [__size](_Value* __ptr) {
@@ -600,7 +631,7 @@ __stable_sort(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp
     size_t __level            = 1;                             // Level to merge into
     size_t __level_width      = __partitions_count / 2;        // Number of partitions on this level
     size_t __level_index      = __initial_partition_index / 2; // Index of this partition in this level
-    std::atomic_flag* __flags = __handover_flags;
+    std::atomic_flag* __flags = __handover.__get();
 
     // Try to hand over the merging into this level to our sibling worker.
     if (!__flags[__level_index].test_and_set(std::memory_order_acq_rel)) {
