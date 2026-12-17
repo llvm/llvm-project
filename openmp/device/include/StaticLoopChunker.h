@@ -115,6 +115,8 @@ public:
                   Ty NumThreads, Ty TId, Ty ThreadChunk,
                   bool OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
+    ASSERT(NumThreads > 0, "Bad thread count");
+    ASSERT(TId >= 0 && TId < NumThreads, "Bad thread ID");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
 
     // There are no blocks involved here.
@@ -154,6 +156,8 @@ public:
                          Ty NumBlocks, Ty BId, Ty BlockChunk,
                          bool OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
+    ASSERT(NumBlocks > 0, "Bad block count");
+    ASSERT(BId >= 0 && BId < NumBlocks, "Bad block ID");
     ASSERT(BlockChunk >= 0, "Bad block count");
 
     // There are no threads involved here.
@@ -199,6 +203,8 @@ public:
                             Ty BId, Ty TeamThreads, Ty BlockChunk,
                             Ty ThreadChunk, bool OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
+    ASSERT(NumBlocks > 0, "Bad block count");
+    ASSERT(BId >= 0 && BId < NumBlocks, "Bad block ID");
     ASSERT(BlockChunk >= 0, "Bad block count");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
 
@@ -206,6 +212,9 @@ public:
     // block size; a larger value strides past each block and drops iterations.
     if (OneIterationPerThread)
       NumThreads = TeamThreads;
+
+    ASSERT(NumThreads > 0, "Bad thread count");
+    ASSERT(TId >= 0 && TId < NumThreads, "Bad thread ID");
 
     // If the block chunk is not specified we pick a default now.
     if (BlockChunk == 0)
