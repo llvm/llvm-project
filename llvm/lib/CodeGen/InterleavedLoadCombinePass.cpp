@@ -1060,9 +1060,17 @@ public:
             DL.getIndexedOffsetInType(GEP.getSourceElementType(), Indices);
 
         // Apply the operations of GEP to the polynomial.
-        unsigned ResultSize = DL.getTypeAllocSize(GEP.getResultElementType());
+        TypeSize ResultSize = DL.getTypeAllocSize(GEP.getResultElementType());
+        if (ResultSize.isScalable()) {
+          Result = Polynomial();
+          BasePtr = nullptr;
+          return;
+        }
         Result.sextOrTrunc(PointerBits);
-        Result.mul(APInt(PointerBits, ResultSize));
+        // GEP offsets are computed modulo the index width, so truncate the
+        // element size to it rather than to 32 bits.
+        Result.mul(APInt(PointerBits, ResultSize.getFixedValue(),
+                         /*isSigned=*/false, /*implicitTrunc=*/true));
         Result.add(BaseOffset);
         BasePtr = GEP.getPointerOperand();
       }
