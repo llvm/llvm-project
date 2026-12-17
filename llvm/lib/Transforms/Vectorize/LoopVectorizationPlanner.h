@@ -909,8 +909,8 @@ class LoopVectorizationPlanner {
   LoopVectorizationLegality *Legal;
 
   /// The profitability analysis. Cleared after making cost-based decisions.
-  /// Temporarily replaced by the epilogue cost model while building the
-  /// tail-folded epilogue plans.
+  /// Replaced by the epilogue cost model for the duration of
+  /// planForEpilogueTF().
   std::unique_ptr<LoopVectorizationCostModel> CM;
 
   /// VF selection state independent of cost-modeling decisions.
@@ -931,7 +931,7 @@ class LoopVectorizationPlanner {
   /// A builder used to construct the current plan.
   VPBuilder Builder;
 
-  /// Computes the cost of \p Plan for vectorization factor \p VF
+  /// Computes the cost of \p Plan for vectorization factor \p VF.
   ///
   /// The current implementation requires access to the
   /// LoopVectorizationLegality to handle inductions and reductions, which is
