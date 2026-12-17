@@ -93,9 +93,9 @@ AnyValue Library::executeFree(ArrayRef<AnyValue> Args, unsigned AS) {
   if (Ptr.isNullPtr(AS, DL))
     return AnyValue();
 
-  MemoryObject *Obj = Ctx.checkProvenance(Ptr, [](const Provenance &) {
+  MemoryObject *Obj = Ctx.checkProvenance(Ptr, [](const Provenance &Prov) {
     // TODO: check nofree
-    return true;
+    return capturesFullProvenance(Prov.capability());
   });
   if (!Obj) {
     Executor.reportImmediateUB()
