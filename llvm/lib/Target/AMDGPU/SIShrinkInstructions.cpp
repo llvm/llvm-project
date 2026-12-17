@@ -894,42 +894,6 @@ static bool isCndMaskE64(unsigned Opc) {
   }
 }
 
-/// Swap \p Src0 and \p Src1, which must each be a register or an immediate.
-static void swapRegOrImmOperands(MachineOperand &Src0, MachineOperand &Src1) {
-  if (Src0.isImm() && Src1.isImm()) {
-    int64_t Imm = Src0.getImm();
-    Src0.setImm(Src1.getImm());
-    Src1.setImm(Imm);
-    return;
-  }
-  if (Src0.isReg() && Src1.isReg()) {
-    Register Reg = Src0.getReg();
-    unsigned SubReg = Src0.getSubReg();
-    bool IsKill = Src0.isKill();
-    bool IsUndef = Src0.isUndef();
-    Src0.setReg(Src1.getReg());
-    Src0.setSubReg(Src1.getSubReg());
-    Src0.setIsKill(Src1.isKill());
-    Src0.setIsUndef(Src1.isUndef());
-    Src1.setReg(Reg);
-    Src1.setSubReg(SubReg);
-    Src1.setIsKill(IsKill);
-    Src1.setIsUndef(IsUndef);
-    return;
-  }
-  MachineOperand &RegOp = Src0.isReg() ? Src0 : Src1;
-  MachineOperand &ImmOp = Src0.isReg() ? Src1 : Src0;
-  assert(ImmOp.isImm());
-  Register Reg = RegOp.getReg();
-  unsigned SubReg = RegOp.getSubReg();
-  bool IsKill = RegOp.isKill();
-  bool IsUndef = RegOp.isUndef();
-  RegOp.ChangeToImmediate(ImmOp.getImm());
-  ImmOp.ChangeToRegister(Reg, /*isDef=*/false, /*isImp=*/false, IsKill,
-                         /*isDead=*/false, IsUndef);
-  ImmOp.setSubReg(SubReg);
-}
-
 /// V_CNDMASK is not commutable, but its sources can be swapped by inverting
 /// its condition. The VOPD and VOP2 forms of V_CNDMASK need src1 to be a VGPR,
 /// while src0 can also be a constant or an SGPR, so this increases the number
@@ -994,8 +958,7 @@ bool SIShrinkInstructions::tryInvertCndMaskCondition(MachineInstr &MI) const {
     int Src1Idx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1);
     const MachineOperand &Src0 = UseMI.getOperand(Src0Idx);
     const MachineOperand &Src1 = UseMI.getOperand(Src1Idx);
-    if ((!Src0.isReg() && !Src0.isImm()) || (!Src1.isReg() && !Src1.isImm()) ||
-        !TII->isLegalToSwap(UseMI, Src0Idx, Src1Idx))
+    if (!TII->isLegalToSwap(UseMI, Src0Idx, Src1Idx))
       return false;
     if (!TII->hasModifiersSet(UseMI, AMDGPU::OpName::src0_modifiers) &&
         !TII->hasModifiersSet(UseMI, AMDGPU::OpName::src1_modifiers))
@@ -1012,15 +975,13 @@ bool SIShrinkInstructions::tryInvertCndMaskCondition(MachineInstr &MI) const {
     CmpMI->setDesc(TII->get(NewCmpOpc));
 
   for (MachineInstr *CndMask : CndMasks) {
-    swapRegOrImmOperands(*TII->getNamedOperand(*CndMask, AMDGPU::OpName::src0),
-                         *TII->getNamedOperand(*CndMask, AMDGPU::OpName::src1));
-    MachineOperand *Src0Mods =
-        TII->getNamedOperand(*CndMask, AMDGPU::OpName::src0_modifiers);
-    MachineOperand *Src1Mods =
-        TII->getNamedOperand(*CndMask, AMDGPU::OpName::src1_modifiers);
-    int64_t Src0ModsVal = Src0Mods->getImm();
-    Src0Mods->setImm(Src1Mods->getImm());
-    Src1Mods->setImm(Src0ModsVal);
+    unsigned Opc = CndMask->getOpcode();
+    CndMask->swapOperands(AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0),
+                          AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1),
+                          MRI);
+    CndMask->swapOperands(
+        AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0_modifiers),
+        AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src1_modifiers), MRI);
     LLVM_DEBUG(dbgs() << "  and swapping sources of " << *CndMask);
   }
   ++NumCndMaskConditionsInverted;
