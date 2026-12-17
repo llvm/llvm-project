@@ -344,9 +344,11 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
                                       int64_t upperBound, int64_t kOffset,
                                       bool naturalColumnOrder) {
   int loopStep = 32;
+  int64_t preOffset = 4096;
   if (!ipType.isBF16()) {
     kOffset = kOffset * 2;
     loopStep = 64;
+    preOffset = 8192;
   }
 
   auto matrixTy = cast<MemRefType>(matrix.getType());
@@ -367,18 +369,16 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
     isStrided = false;
 
   // Prefetch 4 KiB ahead, along rows when the row stride allows it.
-  int64_t preOffset = 0;
   bool leastOffset = false;
 
   if (isStrided) {
     if (strides[strides.size() - 1] != 1)
       isStrided = false;
 
-    if (strides[strides.size() - 2] < 4096) {
-      preOffset = 4096 / strides[strides.size() - 2];
+    if (strides[strides.size() - 2] < preOffset) {
+      preOffset = preOffset / strides[strides.size() - 2];
     } else {
       leastOffset = true;
-      preOffset = 4096;
     }
   }
 
@@ -693,23 +693,64 @@ emitOuterProducts(OpBuilder &rewriter, Location loc, Value matA, Value matB,
 }
 
 // Classifies the operand layouts of the contraction into the layouts listed in
-// the table above VectorContractToACEOuterProduct.
+// the table above VectorContractToACEOuterProduct. The M, N, K and VNNI dims
+// are located through the indexing maps; unit dims are ignored.
 static OperandLayout getOperandLayout(vector::ContractionOp contractOp) {
-  auto isVnniDim = [](int64_t dim) { return dim == 2 || dim == 4; };
-  bool isLhsVnni = isVnniDim(contractOp.getLhsType().getShape().back());
-  bool isRhsVnni = isVnniDim(contractOp.getRhsType().getShape().back());
-
+  SmallVector<int64_t> bounds;
+  contractOp.getIterationBounds(bounds);
+  SmallVector<vector::IteratorType> iterators =
+      contractOp.getIteratorTypesArray();
   SmallVector<AffineMap> maps = contractOp.getIndexingMapsArray();
-  ArrayRef<AffineExpr> resA = maps[0].getResults();
-  ArrayRef<AffineExpr> resB = maps[1].getResults();
-  ArrayRef<AffineExpr> resAcc = maps[2].getResults();
 
-  // A is non-transposed when M is its second-innermost non-VNNI dim, B when N
-  // is its innermost non-VNNI dim.
-  bool isLhsTransposed =
-      resAcc[resAcc.size() - 2] != resA[resA.size() - (isLhsVnni ? 3 : 2)];
-  bool isRhsTransposed =
-      resAcc[resAcc.size() - 1] != resB[resB.size() - (isRhsVnni ? 2 : 1)];
+  // The packing reads the innermost dims of the operands, so unit dims may
+  // only precede the tile dims.
+  auto hasOnlyLeadingUnitDims = [&](AffineMap map) {
+    bool seenNonUnit = false;
+    for (AffineExpr expr : map.getResults()) {
+      auto dim = dyn_cast<AffineDimExpr>(expr);
+      bool isUnit = !dim || bounds[dim.getPosition()] == 1;
+      if (isUnit && seenNonUnit)
+        return false;
+      seenNonUnit |= !isUnit;
+    }
+    return true;
+  };
+  if (!llvm::all_of(maps, hasOnlyLeadingUnitDims))
+    return OperandLayout::Unsupported;
+
+  // Returns the iteration dims of the non-unit results of `map`, in order.
+  auto getNonUnitDims = [&](AffineMap map) {
+    SmallVector<unsigned> dims;
+    for (AffineExpr expr : map.getResults())
+      if (auto dim = dyn_cast<AffineDimExpr>(expr);
+          dim && bounds[dim.getPosition()] != 1)
+        dims.push_back(dim.getPosition());
+    return dims;
+  };
+  SmallVector<unsigned> lhsDims = getNonUnitDims(maps[0]);
+  SmallVector<unsigned> rhsDims = getNonUnitDims(maps[1]);
+  SmallVector<unsigned> accDims = getNonUnitDims(maps[2]);
+  if (lhsDims.empty() || rhsDims.empty() || accDims.size() != 2)
+    return OperandLayout::Unsupported;
+  unsigned mDim = accDims[0];
+  unsigned nDim = accDims[1];
+
+  // A VNNI operand has a reduction dim of the VNNI size innermost.
+  auto isVnni = [&](ArrayRef<unsigned> dims) {
+    unsigned dim = dims.back();
+    return iterators[dim] == vector::IteratorType::reduction &&
+           (bounds[dim] == 2 || bounds[dim] == 4);
+  };
+  bool isLhsVnni = isVnni(lhsDims);
+  bool isRhsVnni = isVnni(rhsDims);
+  if (lhsDims.size() < (isLhsVnni ? 2u : 1u) ||
+      rhsDims.size() < (isRhsVnni ? 2u : 1u))
+    return OperandLayout::Unsupported;
+
+  // Ignoring the VNNI dim, A is transposed when M is its innermost dim, B when
+  // N is not.
+  bool isLhsTransposed = lhsDims[lhsDims.size() - (isLhsVnni ? 2 : 1)] == mDim;
+  bool isRhsTransposed = rhsDims[rhsDims.size() - (isRhsVnni ? 2 : 1)] != nDim;
 
   if (isLhsVnni && isRhsVnni)
     return (isLhsTransposed && !isRhsTransposed)
@@ -806,11 +847,6 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
         isInVnniLayout(contractOp.getOperation(),
                        contractOp.getIndexingMapsArray(), blockingFactor);
 
-    OperandLayout layout = getOperandLayout(contractOp);
-    if (layout == OperandLayout::Unsupported)
-      return rewriter.notifyMatchFailure(contractOp,
-                                         "Unsupported operand layout.");
-
     auto accTy = dyn_cast<VectorType>(contractOp.getAccType());
     if (!accTy)
       return rewriter.notifyMatchFailure(contractOp, "Wrong accumulator type.");
@@ -849,6 +885,32 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
       return rewriter.notifyMatchFailure(
           contractOp, "The accumulator read is in different block.");
 
+    Value srcBuffLhs = getReadSourceMemref(contractOp.getLhs());
+    if (!srcBuffLhs)
+      return rewriter.notifyMatchFailure(contractOp,
+                                         "The LHS src is not a MemRef type.");
+
+    Value srcBuffRhs = getReadSourceMemref(contractOp.getRhs());
+    if (!srcBuffRhs)
+      return rewriter.notifyMatchFailure(contractOp,
+                                         "The RHS src is not a MemRef type.");
+
+    auto hasUnitInnermostStride = [](Value srcBuff) {
+      auto memrefType = dyn_cast<MemRefType>(srcBuff.getType());
+      auto [strides, offset] = memrefType.getStridesAndOffset();
+      return !strides.empty() && strides.back() == 1;
+    };
+
+    if (!hasUnitInnermostStride(srcBuffLhs) ||
+        !hasUnitInnermostStride(srcBuffRhs))
+      return rewriter.notifyMatchFailure(
+          contractOp, "The A/B buffer should have unit innermost stride.");
+
+    OperandLayout layout = getOperandLayout(contractOp);
+    if (layout == OperandLayout::Unsupported)
+      return rewriter.notifyMatchFailure(contractOp,
+                                         "Unsupported operand layout.");
+
     // K extent of each contraction: one VNNI group when K is already blocked,
     // four for the flat-K layouts.
     bool singleKStep = layout == OperandLayout::AVnniTrans_BVnni ||
@@ -881,16 +943,6 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
     if (loopLists.size() > 2)
       return rewriter.notifyMatchFailure(
           contractOp, "Rewrite is supported until reduction loop depth of 2.");
-
-    Value srcBuffLhs = getReadSourceMemref(contractOp.getLhs());
-    if (!srcBuffLhs)
-      return rewriter.notifyMatchFailure(contractOp,
-                                         "The LHS src is not a MemRef type.");
-
-    Value srcBuffRhs = getReadSourceMemref(contractOp.getRhs());
-    if (!srcBuffRhs)
-      return rewriter.notifyMatchFailure(contractOp,
-                                         "The RHS src is not a MemRef type.");
 
     // loadData reads the VNNI rows of a tile with one 1-D load across the two
     // innermost dims, so they must be contiguous.
@@ -936,6 +988,19 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
                                       contractReadOp->getResult(0)}))
         return rewriter.notifyMatchFailure(
             contractOp, "The reads should be unmasked and in bounds.");
+
+      auto isMinorIdentityRead = [](Value value) {
+        if (auto read = value.getDefiningOp<vector::TransferReadOp>())
+          return read.getPermutationMap().isMinorIdentity();
+
+        return true;
+      };
+
+      if (!isMinorIdentityRead(contract.getLhs()) ||
+          !isMinorIdentityRead(contract.getRhs()))
+        return rewriter.notifyMatchFailure(
+            contractOp,
+            "The permutation  map of reads should be minor identity.");
 
       ops.push_back(contract);
     }

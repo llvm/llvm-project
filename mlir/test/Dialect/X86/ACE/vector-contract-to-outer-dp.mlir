@@ -1300,15 +1300,15 @@ func.func @batch_matmul_bf8_A_flat_B_flat(%arg0: !memrefA, %arg1: !memrefB,
           %18 = vector.contract #trait %11, %14, %arg8 : !vecA, !vecB into !vecC
           %19 = vector.contract #trait %11, %15, %arg9 : !vecA, !vecB into !vecC
           %20 = vector.contract #trait %11, %16, %arg10
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %21 = vector.contract #trait %12, %13, %arg11
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %22 = vector.contract #trait %12, %14, %arg12
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %23 = vector.contract #trait %12, %15, %arg13
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           %24 = vector.contract #trait %12, %16, %arg14
-: !vecA, !vecB into !vecC
+		: !vecA, !vecB into !vecC
           scf.yield %17, %18, %19, %20, %21, %22, %23, %24
               : !vecC, !vecC, !vecC, !vecC, !vecC, !vecC, !vecC, !vecC
         }
@@ -3493,3 +3493,92 @@ module attributes {transform.with_named_sequence} {
   }
 }
 
+// -----
+
+// A unit dim between the M and K dims of A is not supported.
+
+!memrefA = memref<32x1x128xbf16>
+!memrefB = memref<1x128x32xbf16>
+!memrefC = memref<32x32xf32>
+!subA = memref<32x1x8xbf16, strided<[128, 128, 1], offset: ?>>
+!subB = memref<1x8x32xbf16, strided<[4096, 32, 1], offset: ?>>
+!vecA = vector<16x1x8xbf16>
+!vecB = vector<1x8x16xbf16>
+!vecC = vector<16x16xf32>
+
+#mapA = affine_map<(d0, d1, d2, d3) -> (d0, d2, d3)>
+#mapB = affine_map<(d0, d1, d2, d3) -> (d2, d3, d1)>
+#mapC = affine_map<(d0, d1, d2, d3) -> (d0, d1)>
+#trait = {
+  indexing_maps = [#mapA, #mapB, #mapC],
+  iterator_types = ["parallel", "parallel", "reduction", "reduction"],
+  kind = #vector.kind<add>
+}
+
+func.func @negative_matmul_bf16_A_flat_B_flat_unit_dim_between_tile_dims(
+    %arg0: !memrefA, %arg1: !memrefB, %arg2: !memrefC) {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %c16 = arith.constant 16 : index
+  %c128 = arith.constant 128 : index
+  %0 = ub.poison : f32
+  %1 = ub.poison : bf16
+  %2 = vector.transfer_read %arg2[%c0, %c0], %0 {in_bounds = [true, true]}
+      : !memrefC, !vecC
+  %3 = vector.transfer_read %arg2[%c0, %c16], %0 {in_bounds = [true, true]}
+      : !memrefC, !vecC
+  %4 = vector.transfer_read %arg2[%c16, %c0], %0 {in_bounds = [true, true]}
+      : !memrefC, !vecC
+  %5 = vector.transfer_read %arg2[%c16, %c16], %0 {in_bounds = [true, true]}
+      : !memrefC, !vecC
+  %6:4 = scf.for %k = %c0 to %c128 step %c8
+      iter_args(%a0 = %2, %a1 = %3, %a2 = %4, %a3 = %5)
+      -> (!vecC, !vecC, !vecC, !vecC) {
+    %sa = memref.subview %arg0[0, 0, %k] [32, 1, 8] [1, 1, 1]
+        : !memrefA to !subA
+    %sb = memref.subview %arg1[0, %k, 0] [1, 8, 32] [1, 1, 1]
+        : !memrefB to !subB
+    %7 = vector.transfer_read %sa[%c0, %c0, %c0], %1
+        {in_bounds = [true, true, true]} : !subA, !vecA
+    %8 = vector.transfer_read %sa[%c16, %c0, %c0], %1
+        {in_bounds = [true, true, true]} : !subA, !vecA
+    %9 = vector.transfer_read %sb[%c0, %c0, %c0], %1
+        {in_bounds = [true, true, true]} : !subB, !vecB
+    %10 = vector.transfer_read %sb[%c0, %c0, %c16], %1
+        {in_bounds = [true, true, true]} : !subB, !vecB
+    %11 = vector.contract #trait %7, %9, %a0 : !vecA, !vecB into !vecC
+    %12 = vector.contract #trait %7, %10, %a1 : !vecA, !vecB into !vecC
+    %13 = vector.contract #trait %8, %9, %a2 : !vecA, !vecB into !vecC
+    %14 = vector.contract #trait %8, %10, %a3 : !vecA, !vecB into !vecC
+    scf.yield %11, %12, %13, %14 : !vecC, !vecC, !vecC, !vecC
+  }
+  vector.transfer_write %6#0, %arg2[%c0, %c0] {in_bounds = [true, true]}
+      : !vecC, !memrefC
+  vector.transfer_write %6#1, %arg2[%c0, %c16] {in_bounds = [true, true]}
+      : !vecC, !memrefC
+  vector.transfer_write %6#2, %arg2[%c16, %c0] {in_bounds = [true, true]}
+      : !vecC, !memrefC
+  vector.transfer_write %6#3, %arg2[%c16, %c16] {in_bounds = [true, true]}
+      : !vecC, !memrefC
+  return
+}
+
+// CHECK-LABEL:     func.func @negative_matmul_bf16_A_flat_B_flat_unit_dim_between_tile_dims
+// CHECK-NOT:       x86.ace
+// CHECK-COUNT-4:   vector.contract
+// CHECK-NOT:       x86.ace
+
+// SHUFFLE-LABEL:    func.func @negative_matmul_bf16_A_flat_B_flat_unit_dim_between_tile_dims
+// SHUFFLE-NOT:      vector.shuffle
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(
+      %arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1
+        : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_ace_outer_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
