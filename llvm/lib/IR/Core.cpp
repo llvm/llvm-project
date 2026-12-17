@@ -4346,6 +4346,22 @@ LLVMValueRef LLVMBuildStructGEP2(LLVMBuilderRef B, LLVMTypeRef Ty,
       unwrap(B)->CreateStructGEP(unwrap(Ty), unwrap(Pointer), Idx, Name));
 }
 
+LLVMValueRef LLVMBuildPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                             LLVMValueRef Offset, const char *Name,
+                             LLVMGEPNoWrapFlags NoWrapFlags) {
+  return wrap(unwrap(B)->CreatePtrAdd(unwrap(Pointer), unwrap(Offset), Name,
+                                      mapFromLLVMGEPNoWrapFlags(NoWrapFlags)));
+}
+
+LLVMValueRef LLVMBuildScaledPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                                   uint64_t Scale, LLVMValueRef Offset,
+                                   const char *Name,
+                                   LLVMGEPNoWrapFlags NoWrapFlags) {
+  return wrap(unwrap(B)->CreateScaledPtrAdd(
+      unwrap(Pointer), Scale, unwrap(Offset), Name,
+      mapFromLLVMGEPNoWrapFlags(NoWrapFlags)));
+}
+
 LLVMValueRef LLVMBuildGlobalString(LLVMBuilderRef B, const char *Str,
                                    const char *Name) {
   return wrap(unwrap(B)->CreateGlobalString(Str, Name));

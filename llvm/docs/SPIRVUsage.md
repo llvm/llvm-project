@@ -141,6 +141,8 @@ Below is a list of supported SPIR-V extensions, sorted alphabetically by their e
      - Allows the use of 16-bit bfloat16 values in arithmetic and relational operators.
    * - ``SPV_EXT_demote_to_helper_invocation``
      - Adds an instruction that demotes a fragment shader invocation to a helper invocation.
+   * - ``SPV_EXT_float8``
+     - Adds the 8-bit E4M3 and E5M2 floating-point encodings and conversions to and from them.
    * - ``SPV_EXT_long_vector``
      - Adds support for any vector rank.
    * - ``SPV_EXT_optnone``

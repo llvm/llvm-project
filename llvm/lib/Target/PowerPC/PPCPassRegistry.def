@@ -25,6 +25,7 @@ MODULE_PASS("ppc-asm-printer-end", PPCAsmPrinterEndPass())
 #endif
 MACHINE_FUNCTION_PASS("ppc-asm-printer", PPCAsmPrinterPass())
 MACHINE_FUNCTION_PASS("ppc-branch-selector", PPCBranchSelectorPass())
+MACHINE_FUNCTION_PASS("ppc-early-return", PPCEarlyReturnPass())
 MACHINE_FUNCTION_PASS("ppc-expand-atomic-pseudo", PPCExpandAtomicPseudoPass())
 MACHINE_FUNCTION_PASS("ppc-isel", PPCISelDAGToDAGPass(*this, getOptLevel()))
 MACHINE_FUNCTION_PASS("ppc-toc-reg-deps", PPCTOCRegDepsPass())

@@ -40,8 +40,8 @@ LIBC_INLINE int convert_strerror(Writer<mode, CharT> *writer,
   // normal form
   if ((to_conv.flags & FormatFlags::ALTERNATE_FORM) == 0) {
     char strerror_buff[64];
-    auto strerror_result = get_error_string(error_num, strerror_buff);
-    return convert_string(writer, to_conv, strerror_result.data());
+    const char *strerror_result = get_error_string(error_num, strerror_buff);
+    return convert_string(writer, to_conv, strerror_result);
   }
 
   // Alternate form (%#m) formats known errno values as their macro name via
