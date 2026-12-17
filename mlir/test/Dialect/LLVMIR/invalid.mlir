@@ -2708,3 +2708,77 @@ llvm.func @tbaa_struct_decreasing_memcpy_inline(%arg0: !llvm.ptr, %arg1: !llvm.p
   "llvm.intr.memcpy.inline"(%arg0, %arg1, %len) <{isVolatile = false, tbaa_struct = [#llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>]}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
   llvm.return
 }
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.tanh %x f32 -> f16
+  llvm.return
+}
+
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.sin %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.cos %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.rcp %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.exp %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.exp2 %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.log %x f32 -> f16
+  llvm.return
+}
+
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.sqrt %x f32 -> f16
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_math_type_mismatch(%x: f32) {
+  // expected-error@+1 {{all of {arg, res} have same type}}
+  %0 = rocdl.rsq %x f32 -> f16
+  llvm.return
+}
