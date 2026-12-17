@@ -35,6 +35,19 @@ constexpr bool test() {
     ASSERT_SAME_TYPE(decltype(tv.end()), RandomAccessIter);
   }
 
+  // P2393R1: end() should be well-formed even when (IteratorType + SizeType) is ill-formed.
+  {
+    std::ranges::take_view<PedanticSizedRandomAccessView> tv(PedanticSizedRandomAccessView{buffer}, 0);
+    assert(tv.end() == std::ranges::next(tv.begin(), 0));
+    ASSERT_SAME_TYPE(decltype(tv.end()), PedanticRandomAccessIter);
+  }
+
+  {
+    const std::ranges::take_view<PedanticSizedRandomAccessView> tv(PedanticSizedRandomAccessView{buffer}, 1);
+    assert(tv.end() == std::ranges::next(tv.begin(), 1));
+    ASSERT_SAME_TYPE(decltype(tv.end()), PedanticRandomAccessIter);
+  }
+
   // sized_range && !random_access_iterator
   {
     std::ranges::take_view<SizedForwardView> tv(SizedForwardView{buffer}, 2);
@@ -66,6 +79,12 @@ constexpr bool test() {
   // Just to cover the case where count == 8.
   {
     std::ranges::take_view<SizedRandomAccessView> tv(SizedRandomAccessView{buffer}, 8);
+    assert(tv.end() == std::ranges::next(tv.begin(), 8));
+  }
+
+  // P2393R1: end() should be well-formed even when (IteratorType + SizeType) is ill-formed.
+  {
+    std::ranges::take_view<PedanticSizedRandomAccessView> tv(PedanticSizedRandomAccessView{buffer}, 8);
     assert(tv.end() == std::ranges::next(tv.begin(), 8));
   }
 

@@ -131,6 +131,10 @@ public:
                cir::CIRDialect::getTypeMetadataAttrName()) {
       if (mlir::failed(amendTypeMetadata(op, attribute, moduleTranslation)))
         return mlir::failure();
+    } else if (attribute.getName() ==
+               cir::CIRDialect::getVCallVisibilityAttrName()) {
+      if (mlir::failed(amendVCallVisibility(op, attribute, moduleTranslation)))
+        return mlir::failure();
     } else if (auto global = dyn_cast<mlir::LLVM::GlobalOp>(op)) {
       if (mlir::failed(amendGlobal(global, attribute, moduleTranslation)))
         return mlir::failure();
@@ -187,6 +191,21 @@ private:
       }
       gv->addTypeMetadata(entry.getOffset(), id);
     }
+    return mlir::success();
+  }
+
+  // Attach !vcall_visibility metadata to a vtable.
+  mlir::LogicalResult
+  amendVCallVisibility(mlir::Operation *op, mlir::NamedAttribute attribute,
+                       mlir::LLVM::ModuleTranslation &moduleTranslation) const {
+    auto vis = mlir::dyn_cast<cir::VCallVisibilityAttr>(attribute.getValue());
+    auto *gv = llvm::dyn_cast_if_present<llvm::GlobalVariable>(
+        moduleTranslation.lookupGlobal(op));
+    if (!vis || !gv)
+      return op->emitError() << "unexpected " << attribute.getName();
+    if (vis.getValue() != cir::VCallVisibility::Public)
+      gv->setVCallVisibilityMetadata(
+          static_cast<llvm::GlobalObject::VCallVisibility>(vis.getValue()));
     return mlir::success();
   }
 
@@ -381,6 +400,13 @@ private:
       if (auto intAttr =
               mlir::dyn_cast<mlir::IntegerAttr>(attribute.getValue()))
         llvmModule->setLargeDataThreshold(intAttr.getValue().getZExtValue());
+    }
+
+    if (attribute.getName() ==
+        cir::CIRDialect::getVirtualFunctionElimAttrName()) {
+      if (auto vfe = mlir::dyn_cast<mlir::BoolAttr>(attribute.getValue()))
+        llvmModule->addModuleFlag(llvm::Module::Error, "Virtual Function Elim",
+                                  vfe.getValue());
     }
 
     if (attribute.getName() ==
