@@ -283,9 +283,9 @@ random_access_iterator(It) -> random_access_iterator<It>;
 #endif
 
 // This type is intended to be used for verify changes in P2393R1 and LWG3717, which fix hard errors with iterators that
-// pedantically rejecting arithmetic with non-difference-type integer values.
-// TODO: Remove `pedantic_random_access_iterator` and make all test random access iterators "pedantic" in this way when
-// fixing https://llvm.org/PR234166.
+// pedantically reject arithmetic with non-difference-type integer values.
+// Will be possibly replaced in favor of other test iterators if they are made "pedantic" in this way.
+// See https://llvm.org/PR234166.
 template <class It>
 class pedantic_random_access_iterator {
   It it_;
