@@ -153,7 +153,7 @@ LIBC_INLINE_VAR const volatile T MIN_NORMAL_VAL = MIN_NORMAL_FACTOR<T>;
 // Helper functions to set results for exceptional cases.
 // Return value_rn rounded slightly downward (value_rn - eps with
 // 0 < eps < ulp(value_rn) / 2), raising FE_INEXACT if required.
-// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 1) so that
+// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 2) so that
 // min_normal < ulp(value_rn) / 2.
 template <typename T>
 LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_result_slightly_down(T value_rn) {
@@ -184,7 +184,7 @@ LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_result_slightly_down(T value_rn) {
 
 // Return value_rn rounded slightly upward (value_rn + eps with
 // 0 < eps < ulp(value_rn) / 2), raising FE_INEXACT if required.
-// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 1) so that
+// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 2) so that
 // min_normal < ulp(value_rn) / 2.
 template <typename T>
 LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T round_result_slightly_up(T value_rn) {
@@ -251,7 +251,7 @@ round_result_slightly_up(float16 value_rn) {
 
 // Return value_rn rounded slightly toward zero (value_rn - copysign(eps,
 // value_rn) with 0 < eps < ulp(value_rn) / 2), raising FE_INEXACT if required.
-// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 1).
+// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 2).
 template <typename T>
 LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T
 round_result_slightly_toward_zero(T value_rn) {
@@ -275,7 +275,7 @@ round_result_slightly_toward_zero(T value_rn) {
 
 // Return value_rn rounded slightly away from zero (value_rn + copysign(eps,
 // value_rn) with 0 < eps < ulp(value_rn) / 2), raising FE_INEXACT if required.
-// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 1).
+// Requires |value_rn| >= 2^(E_min + FRACTION_LEN + 2).
 template <typename T>
 LIBC_INLINE LIBC_CONSTEXPR_DEFAULT T
 round_result_slightly_away_from_zero(T value_rn) {
