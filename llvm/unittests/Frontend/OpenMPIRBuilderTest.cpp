@@ -7013,11 +7013,14 @@ TEST_P(OpenMPIRBuilderThreadDimensionsTest, TargetRegionNumThreads) {
   CallInst *LaunchCall = nullptr;
   for (Instruction &I : instructions(*F)) {
     auto *Call = dyn_cast<CallInst>(&I);
-    if (Call && Call->getCalledFunction() &&
-        Call->getCalledFunction()->getName() == "__tgt_target_kernel") {
+    if (!Call || !Call->getCalledFunction())
+      continue;
+    // The fixture gives the host and outlined functions debug information,
+    // so the fallback call needs a debug location for module verification.
+    if (Call->getCalledFunction()->getName().starts_with("__omp_offloading"))
+      Call->setDebugLoc(DL);
+    if (Call->getCalledFunction()->getName() == "__tgt_target_kernel")
       LaunchCall = Call;
-      break;
-    }
   }
   ASSERT_NE(LaunchCall, nullptr);
   auto *KernelArgs = dyn_cast<AllocaInst>(
@@ -7025,6 +7028,7 @@ TEST_P(OpenMPIRBuilderThreadDimensionsTest, TargetRegionNumThreads) {
   ASSERT_NE(KernelArgs, nullptr);
 
   const DataLayout &Layout = M->getDataLayout();
+  // Field 11 of the kernel argument structure is NumThreads.
   uint64_t NumThreadsOffset =
       Layout.getStructLayout(cast<StructType>(KernelArgs->getAllocatedType()))
           ->getElementOffset(11);
@@ -7038,7 +7042,8 @@ TEST_P(OpenMPIRBuilderThreadDimensionsTest, TargetRegionNumThreads) {
     APInt Offset(Layout.getIndexTypeSizeInBits(GEP->getType()), 0);
     if (GEP->accumulateConstantOffset(Layout, Offset) &&
         Offset == NumThreadsOffset) {
-      NumThreadsStore = dyn_cast<StoreInst>(GEP->getUniqueUndroppableUser());
+      NumThreadsStore =
+          dyn_cast_if_present<StoreInst>(GEP->getUniqueUndroppableUser());
       break;
     }
   }
@@ -7048,8 +7053,10 @@ TEST_P(OpenMPIRBuilderThreadDimensionsTest, TargetRegionNumThreads) {
   ASSERT_NE(NumThreads, nullptr);
   ASSERT_EQ(NumThreads->getNumElements(), 3U);
   for (unsigned I = 0; I < 3; ++I)
-    EXPECT_EQ(NumThreads->getElementAsInteger(I),
-              GetParam().ExpectedThreads[I]);
+    EXPECT_EQ(NumThreads->getElementAsInteger(I), GetParam().ExpectedThreads[I])
+        << "Thread dimension " << I;
+
+  EXPECT_FALSE(verifyModule(*M, &errs()));
 }
 
 INSTANTIATE_TEST_SUITE_P(
