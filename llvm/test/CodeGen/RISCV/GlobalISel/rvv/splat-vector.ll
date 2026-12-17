@@ -182,7 +182,7 @@ define <vscale x 2 x i64> @splat_int32min_nxv2i64() {
   ret <vscale x 2 x i64> splat (i64 -2147483648)
 }
 
-define <vscale x 8 x i64> @splat_i64_hi_lo_nxv8i64() {
+define <vscale x 8 x i64> @splat_i64_hi_lo_nxv8i64() nounwind {
 ; RV32-LABEL: splat_i64_hi_lo_nxv8i64:
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    addi sp, sp, -16
