@@ -2288,8 +2288,7 @@ define <64 x i8> @ashr7_v64i8(<64 x i8> %a) nounwind {
 ;
 ; GFNIAVX512BW-LABEL: ashr7_v64i8:
 ; GFNIAVX512BW:       # %bb.0:
-; GFNIAVX512BW-NEXT:    vpmovb2m %zmm0, %k0
-; GFNIAVX512BW-NEXT:    vpmovm2b %k0, %zmm0
+; GFNIAVX512BW-NEXT:    vgf2p8affineqb $0, {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to8}, %zmm0, %zmm0 # [128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128,128]
 ; GFNIAVX512BW-NEXT:    retq
   %shift = ashr <64 x i8> %a, splat (i8 7)
   ret <64 x i8> %shift
