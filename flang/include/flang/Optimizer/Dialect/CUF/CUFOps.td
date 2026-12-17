@@ -489,12 +489,12 @@ def cuf_DeviceSynchronizeOp : cuf_Op<"device_synchronize", []> {
   let summary = "Synchronize the device";
 
   let description = [{
-    Returns true if the CUDA device's primary context is alive. Used to
-    guard host-side scope-exit deallocation against a user cudaDeviceReset().
+    Waits for the kernels that may use the memory deallocated at the end of a
+    scope.
 
-    Converted to a `_FortranACUFDeviceIsActive` runtime call on the host and
-    to `false` in device code, so host-only cleanup is DCE'd from GPU
-    functions.
+    Converted to a `_FortranACUFCleanupSynchronize` runtime call on the host
+    and removed from device code. The runtime skips the wait while a stream is
+    captured into a graph.
   }];
 
   let assemblyFormat = "attr-dict";

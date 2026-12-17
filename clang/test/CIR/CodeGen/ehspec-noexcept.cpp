@@ -443,3 +443,104 @@ void condAndLoopInNoexcept() noexcept {
 // LLVM-NOT:     @_ZN1SD1Ev
 // LLVM:         call void @__clang_call_terminate(ptr %{{.*}})
 // LLVM-NEXT:    unreachable
+
+struct ThrowingElem {
+  ~ThrowingElem() noexcept(false);
+  int x;
+};
+
+// delete[] of elements with a throwing destructor inside a noexcept function
+// preserves normal destruction and deallocation, while omitting both unwind
+// cleanups (remaining-element destruction and EH operator delete[]).
+void deleteArrayInNoexcept(ThrowingElem *p) noexcept {
+  delete[] p;
+}
+
+// CIR-LABEL: cir.func{{.*}} @_Z21deleteArrayInNoexceptP12ThrowingElem(
+// CIR:         cir.try {
+// CIR:           cir.cleanup.scope {
+// CIR:             cir.do {
+// CIR:               cir.call @_ZN12ThrowingElemD1Ev(
+// CIR-NOT:           nothrow
+// CIR:               cir.yield
+// CIR:             } while {
+// CIR:             }
+// CIR-NOT:       cleanup eh
+// CIR:           } cleanup normal {
+// CIR:             cir.call @_ZdaPvm(
+// CIR:           }
+// CIR:         } catch all (%[[TOK:.*]]: !cir.eh_token
+// CIR:           cir.eh.terminate %[[TOK]] : !cir.eh_token
+// CIR:         }
+
+// LLVM-LABEL: define{{.*}} void @_Z21deleteArrayInNoexceptP12ThrowingElem(
+// LLVM-SAME: personality ptr @__gxx_personality_v0
+// LLVM:         invoke void @_ZN12ThrowingElemD1Ev(
+// LLVM-NEXT:            to label %{{[^ ,]+}} unwind label %[[TERM:[^ ,]+]]
+// LLVM:         call void @_ZdaPvm(
+// LLVM:       {{^}}[[TERM]]:
+// LLVM-NEXT:    %{{.*}} = landingpad { ptr, i32 }
+// LLVM-NEXT:            catch ptr null
+// LLVM-NOT:     @_ZN12ThrowingElemD1Ev
+// LLVM-NOT:     @_ZdaPvm
+// LLVM:         call void @__clang_call_terminate(ptr %{{.*}})
+// LLVM-NEXT:    unreachable
+
+// Inside a try nested within a noexcept function, delete[] retains both unwind
+// cleanups before entering the catch handler.
+void deleteArrayInTryInNoexcept(ThrowingElem *p) noexcept {
+  try {
+    delete[] p;
+  } catch (...) {
+  }
+}
+
+// CIR-LABEL: cir.func{{.*}} @_Z26deleteArrayInTryInNoexceptP12ThrowingElem(
+// CIR:         cir.try {
+// CIR:           cir.try {
+// CIR:             cir.cleanup.scope {
+// CIR:               cir.cleanup.scope {
+// CIR:                 cir.call @_ZN12ThrowingElemD1Ev(
+// CIR:               } cleanup eh {
+// CIR:                 cir.call @_ZN12ThrowingElemD1Ev(
+// CIR:               }
+// CIR:             } cleanup all {
+// CIR:               cir.call @_ZdaPvm(
+// CIR:             }
+// CIR:           } catch all
+// CIR:         } catch all (%[[TOK:.*]]: !cir.eh_token
+// CIR:           cir.eh.terminate %[[TOK]] : !cir.eh_token
+// CIR:         }
+
+// A throwing element destructor unwinds to the inner try's landing pad. The
+// landing pad destroys the remaining elements, with a destructor call that
+// unwinds to a terminate landing pad, then calls operator delete[] before
+// entering the catch handler. The CIR pipeline emits the terminate landing pad
+// before the operator delete[] call, and classic codegen emits it at the end of
+// the function.
+// LLVM-LABEL: define{{.*}} void @_Z26deleteArrayInTryInNoexceptP12ThrowingElem(
+// LLVM-SAME: personality ptr @__gxx_personality_v0
+// LLVM:         invoke void @_ZN12ThrowingElemD1Ev(
+// LLVM-NEXT:            to label %{{[^ ,]+}} unwind label %[[LPAD:[^ ,]+]]
+// LLVM:       {{^}}[[LPAD]]:
+// LLVM-NEXT:    %{{.*}} = landingpad { ptr, i32 }
+// LLVM-NEXT:            catch ptr null
+// LLVMCIR:      br i1 %{{.*}}, label %[[EH_LOOP:[^ ,]+]], label %[[EH_DELETE:[^ ,]+]]
+// OGCG:         br i1 %{{.*}}, label %[[EH_DELETE:[^ ,]+]], label %[[EH_LOOP:[^ ,]+]]
+// LLVM:       {{^}}[[EH_LOOP]]:
+// LLVM:         invoke void @_ZN12ThrowingElemD1Ev(
+// LLVM-NEXT:            to label %{{[^ ,]+}} unwind label %[[TERM:[^ ,]+]]
+// LLVMCIR:    {{^}}[[TERM]]:
+// LLVMCIR-NEXT: %{{.*}} = landingpad { ptr, i32 }
+// LLVMCIR-NEXT:         catch ptr null
+// LLVMCIR:      call void @__clang_call_terminate(ptr %{{.*}})
+// LLVM:       {{^}}[[EH_DELETE]]:
+// LLVM:         call void @_ZdaPvm(
+// LLVM:         call ptr @__cxa_begin_catch(
+// LLVMCIR:      call void @__cxa_end_catch()
+// OGCG:         invoke void @__cxa_end_catch()
+// OGCG-NEXT:            to label %{{[^ ,]+}} unwind label %[[TERM]]
+// OGCG:       {{^}}[[TERM]]:
+// OGCG-NEXT:    %{{.*}} = landingpad { ptr, i32 }
+// OGCG-NEXT:            catch ptr null
+// OGCG:         call void @__clang_call_terminate(ptr %{{.*}})

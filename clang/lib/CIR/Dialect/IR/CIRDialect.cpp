@@ -793,6 +793,30 @@ LogicalResult cir::DeleteArrayOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// NewArrayOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+cir::NewArrayOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
+  auto fn =
+      symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, getCalleeAttr());
+  if (!fn)
+    return emitOpError("'")
+           << getCalleeAttr() << "' does not reference a valid "
+           << "function";
+
+  cir::FuncType fnType = fn.getFunctionType();
+  if (fnType.getNumInputs() != getNumOperands() ||
+      !llvm::equal(fnType.getInputs(), getOperandTypes()))
+    return emitOpError("operand types must match the parameters of '")
+           << getCalleeAttr() << "'";
+  if (fnType.getReturnType() != getAllocation().getType())
+    return emitOpError("result type must match the return type of '")
+           << getCalleeAttr() << "'";
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // AssumeOp
 //===----------------------------------------------------------------------===//
 
@@ -2956,6 +2980,8 @@ mlir::LogicalResult cir::GlobalOp::verify() {
                          "constructor/destructor regions");
     if (getTypeMetadata())
       return emitOpError("global alias shall not have type metadata");
+    if (getVcallVisibility())
+      return emitOpError("global alias shall not have vcall visibility");
   }
 
   // TODO(CIR): Many other checks for properties that haven't been upstreamed
