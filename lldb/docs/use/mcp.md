@@ -76,10 +76,16 @@ expose functionality to clients.
 
 LLDB's MCP integration exposes one tool, named `lldb_command` which allows the
 model to run the same commands a user would type in the LLDB command
-interpreter. It takes two arguments:
+interpreter. It takes three arguments:
 
 1. The unique debugger ID as a number.
 2. The command and its arguments as a string.
+3. Optionally, the index of the target to run the command against. When
+   omitted, the command runs against the selected target.
+
+The selected target is shared with everything else using the session. A person
+at the prompt, a script or an IDE can change it between two commands. Pass
+`target` when a command must run against a specific target.
 
 ## Resources
 

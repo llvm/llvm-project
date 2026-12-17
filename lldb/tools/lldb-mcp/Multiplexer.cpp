@@ -197,6 +197,13 @@ Expected<ListToolsResult> Multiplexer::HandleToolsList() {
                  "The debugger URI selecting the debug session, as reported by "
                  "sessions_list, e.g. lldb-mcp://instance/{pid}/debugger/{id}. "
                  "Defaults to the first session."}}},
+           {"target",
+            json::Object{
+                {"type", "integer"},
+                {"description",
+                 "The index of the target to run the command against, as in "
+                 "the target resource URI. Defaults to the selected target of "
+                 "the session."}}},
        }},
       {"required", json::Array{"command"}},
   };
