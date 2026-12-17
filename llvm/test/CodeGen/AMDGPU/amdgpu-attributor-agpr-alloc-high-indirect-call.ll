@@ -13,7 +13,7 @@
 ;   @k_direct_2         : "0"
 ;   @k_indirect         : no amdgpu-agpr-alloc
 ;
-; FIXME: @direct_leaf_hivgpr is being called by an unknown caller, but that should't 
+; FIXME: @direct_leaf_hivgpr is being called by an unknown caller, but that should't
 ; stop it from reading that it requires space for 79 AGPRs from the k_direct kernel.
 ;
 ; @use_most uses every implicit argument so that no amdgpu-no-* attributes are
@@ -96,7 +96,7 @@ define amdgpu_kernel void @k_direct(ptr addrspace(1) %p) {
 
 define amdgpu_kernel void @k_direct_2(ptr addrspace(1) %p) {
 ; CHECK-LABEL: define amdgpu_kernel void @k_direct_2(
-; CHECK-SAME: ptr addrspace(1) [[P:%.*]]) #[[ATTR0]] {
+; CHECK-SAME: ptr addrspace(1) [[P:%.*]]) #[[ATTR2:[0-9]+]] {
 ; CHECK-NEXT:    call void @direct_leaf_hivgpr(ptr addrspace(1) [[P]])
 ; CHECK-NEXT:    [[V:%.*]] = load volatile <128 x i32>, ptr addrspace(1) [[P]], align 512
 ; CHECK-NEXT:    store volatile <128 x i32> [[V]], ptr addrspace(1) [[P]], align 512
@@ -126,8 +126,9 @@ define amdgpu_kernel void @k_indirect(ptr addrspace(1) %p) {
   ret void
 }
 ;.
-; CHECK: attributes #[[ATTR0]] = { "amdgpu-agpr-alloc"="0" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR0]] = { "amdgpu-agpr-alloc"="0,1079" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
 ; CHECK: attributes #[[ATTR1]] = { "amdgpu-agpr-alloc"="79" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR2:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
-; CHECK: attributes #[[ATTR3:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
+; CHECK: attributes #[[ATTR2]] = { "amdgpu-agpr-alloc"="0" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR3:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
+; CHECK: attributes #[[ATTR4:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ;.

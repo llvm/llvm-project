@@ -2,16 +2,10 @@
 ; RUN: opt -S -mtriple=amdgpu9.0a-amd-amdhsa -passes=amdgpu-attributor %s | FileCheck %s
 
 ; Consolidated tests for AGPR/VGPR split propagation by the AMDGPU attributor.
-; The AGPR demand is propagated *up* the call graph (callee -> caller) via
-; AAAMDGPUMinAGPRAlloc and emitted as "amdgpu-agpr-alloc". The accum_offset a
-; kernel was compiled with is propagated *down* (caller -> callee) via
-; AAAMDGPUAccumOffset and emitted as "amdgpu-accum-offset", which caps a
+; The AGPR demand (min) is propagated *up* the call graph (callee -> caller). 
+; The AGPR Max is propagated *down* (caller -> callee), which caps a
 ; callee's architectural VGPRs so the boundary the caller was compiled with is
 ; runnable with all callees.
-;
-; The total budget is 128 here (the default flat-work-group-size and
-; waves-per-eu give 128 out of a 512 register file), so an unknown or indirect
-; caller, having itself been pessimised to a half split, contributes 64.
 ;
 ; Each scenario below is an independent call-graph component (its own copy of
 ; the @*_use_most sink) so the scenarios converge independently.
@@ -25,9 +19,9 @@
 ;;     /   \
 ;;    B     C
 ;;
-;;   A = k_direct           : agpr-alloc 50,50
+;;   A = k_direct           : agpr-alloc 50
 ;;   B = direct_leaf_hivgpr : agpr-alloc 0,50
-;;   C = direct_leaf_agpr   : agpr-alloc 50,50
+;;   C = direct_leaf_agpr   : agpr-alloc 50
 ;;
 ;; ===========================================================================
 
@@ -124,17 +118,15 @@ define amdgpu_kernel void @k_direct(ptr %p) {
 ;; Scenario 2 (indirect): the only kernel makes an unknown indirect call, so its
 ;; AGPR demand is unbounded and it ends up with no attributes at all.
 ;; With "amdgpu-agpr-alloc" absent the consumer falls back to the same half split.
-;; The indirectly-reachable leaves are externally callable, so no known caller
-;; contributes a boundary and they are left without the attribute. Its absence
-;; means the same half split an unknown caller would impose. Upward real demand
-;; is still annotated.
+;; The indirectly-reachable leaves are assigned a sentianl value so they cannot 
+;; overflow above the occupancy constraint.
 ;;
 ;;       A
 ;;     /   \
 ;;    B     C
 ;;
-;;   C = indirect_leaf_agpr   : agpr-alloc 50
-;;   B = indirect_leaf_hivgpr : agpr-alloc 0
+;;   C = indirect_leaf_agpr   : agpr-alloc 50, 1000
+;;   B = indirect_leaf_hivgpr : agpr-alloc 0, 1000
 ;;   A = k_indirect           : NA
 ;; ===========================================================================
 
@@ -183,7 +175,7 @@ define internal void @indirect_use_most() {
 ; Leaf that would otherwise force 50 AGPRs, but is only reachable indirectly.
 define void @indirect_leaf_agpr() {
 ; CHECK-LABEL: define void @indirect_leaf_agpr(
-; CHECK-SAME: ) #[[ATTR1]] {
+; CHECK-SAME: ) #[[ATTR3:[0-9]+]] {
 ; CHECK-NEXT:    call void asm sideeffect "
 ; CHECK-NEXT:    call void @indirect_use_most()
 ; CHECK-NEXT:    ret void
@@ -225,10 +217,10 @@ define amdgpu_kernel void @k_indirect() {
 
 ;; ===========================================================================
 ;; Scenario 3 (cycle): shows how a cycle affects the up-then-down propagation.
-;;   use_most_hi            : agpr-alloc 0,50
-;;   ping / pong / k_mutual : agpr-alloc 50,50
-;;   use_most_lo            : agpr-alloc 0,32
-;;   self_rec / k_self      : agpr-alloc 32,32
+;;   use_most_hi            : agpr-alloc 0, 50
+;;   ping / pong / k_mutual : agpr-alloc 50
+;;   use_most_lo            : agpr-alloc 0, 32
+;;   self_rec / k_self      : agpr-alloc 32
 ;; ===========================================================================
 
 define internal void @use_most_hi() {
@@ -323,7 +315,7 @@ define amdgpu_kernel void @k_mutual(i1 %c) {
 ; Second, independent component with its own @use_most copy.
 define internal void @use_most_lo() {
 ; CHECK-LABEL: define internal void @use_most_lo(
-; CHECK-SAME: ) #[[ATTR3:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR4:[0-9]+]] {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [256 x i8], align 1, addrspace(5)
 ; CHECK-NEXT:    [[ALLOCA_CAST:%.*]] = addrspacecast ptr addrspace(5) [[ALLOCA]] to ptr
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
@@ -368,7 +360,7 @@ define internal void @use_most_lo() {
 ; component's 64.
 define internal void @self_rec(i1 %c) {
 ; CHECK-LABEL: define internal void @self_rec(
-; CHECK-SAME: i1 [[C:%.*]]) #[[ATTR4:[0-9]+]] {
+; CHECK-SAME: i1 [[C:%.*]]) #[[ATTR5:[0-9]+]] {
 ; CHECK-NEXT:    call void asm sideeffect "
 ; CHECK-NEXT:    call void @use_most_lo()
 ; CHECK-NEXT:    br i1 [[C]], label %[[REC:.*]], label %[[EXIT:.*]]
@@ -390,7 +382,7 @@ exit:
 
 define amdgpu_kernel void @k_self(i1 %c) {
 ; CHECK-LABEL: define amdgpu_kernel void @k_self(
-; CHECK-SAME: i1 [[C:%.*]]) #[[ATTR4]] {
+; CHECK-SAME: i1 [[C:%.*]]) #[[ATTR5]] {
 ; CHECK-NEXT:    call void @self_rec(i1 [[C]])
 ; CHECK-NEXT:    ret void
 ;
@@ -406,15 +398,15 @@ define amdgpu_kernel void @k_self(i1 %c) {
 ;; Only real AGPR demand propagates *up*, so shared_k2 (which reaches only
 ;; shared_f2) must NOT inherit an AGPR reservation from shared_k1 just because
 ;; they share shared_f2. shared_f2 still gets a downward boundary
-;; (amdgpu-accum-offset) without claiming a real demand that leaks to k2.
+;; (amdgpu-agpr-alloc max) without claiming a real demand that leaks to k2.
 ;;
 ;;      A   B
 ;;     / \ /
 ;;    C   D
-;;   A = shared_k1 : agpr-alloc 50,50
-;;   B = shared_k2 : agpr-alloc 0,0
-;;   C = shared_f1 : agpr-alloc 50,50
-;;   D = shared_f2 : agpr-alloc 0,50
+;;   A = shared_k1 : agpr-alloc 50
+;;   B = shared_k2 : agpr-alloc 0
+;;   C = shared_f1 : agpr-alloc 50
+;;   D = shared_f2 : agpr-alloc 0, 50
 ;;
 ;; D takes the lower of its two callers' boundaries. Its AGPR ceiling is pinned
 ;; to its own requirement of 0 by getMaxNumVectorRegs, so B stays within budget
@@ -507,7 +499,7 @@ define amdgpu_kernel void @shared_k1(ptr %p) {
 ; shared_k2 reaches only shared_f2 and must not inherit shared_k1's split.
 define amdgpu_kernel void @shared_k2(ptr %p) {
 ; CHECK-LABEL: define amdgpu_kernel void @shared_k2(
-; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR2]] {
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR6:[0-9]+]] {
 ; CHECK-NEXT:    call void @shared_f2(ptr [[P]])
 ; CHECK-NEXT:    ret void
 ;
@@ -523,9 +515,9 @@ define amdgpu_kernel void @shared_k2(ptr %p) {
 ;;      \ /
 ;;       C
 ;;
-;;   A = @noroom_kernel_agpr16 : agpr-alloc 16,16
-;;   B = @noroom_kernel_noagpr : agpr-alloc 0,0
-;;   C = @noroom_shared          agpr-alloc 0,16
+;;   A = @noroom_kernel_agpr16 : agpr-alloc 16
+;;   B = @noroom_kernel_noagpr : agpr-alloc 0
+;;   C = @noroom_shared          agpr-alloc 0, 16
 ;;
 ;; C may use 112 arch VGPRs and 0 AGPRs: any AGPR use would push it past the
 ;; 128-register limit when it runs under B's accum_offset.
@@ -533,7 +525,7 @@ define amdgpu_kernel void @shared_k2(ptr %p) {
 
 define internal void @noroom_use_most() {
 ; CHECK-LABEL: define internal void @noroom_use_most(
-; CHECK-SAME: ) #[[ATTR5:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR7:[0-9]+]] {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [256 x i8], align 1, addrspace(5)
 ; CHECK-NEXT:    [[ALLOCA_CAST:%.*]] = addrspacecast ptr addrspace(5) [[ALLOCA]] to ptr
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
@@ -577,7 +569,7 @@ define internal void @noroom_use_most() {
 ; ceiling from B.
 define internal void @noroom_shared() {
 ; CHECK-LABEL: define internal void @noroom_shared(
-; CHECK-SAME: ) #[[ATTR5]] {
+; CHECK-SAME: ) #[[ATTR7]] {
 ; CHECK-NEXT:    call void @noroom_use_most()
 ; CHECK-NEXT:    ret void
 ;
@@ -587,7 +579,7 @@ define internal void @noroom_shared() {
 
 define amdgpu_kernel void @noroom_kernel_agpr16() {
 ; CHECK-LABEL: define amdgpu_kernel void @noroom_kernel_agpr16(
-; CHECK-SAME: ) #[[ATTR6:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR8:[0-9]+]] {
 ; CHECK-NEXT:    call void asm sideeffect "
 ; CHECK-NEXT:    call void @noroom_shared()
 ; CHECK-NEXT:    ret void
@@ -599,7 +591,7 @@ define amdgpu_kernel void @noroom_kernel_agpr16() {
 
 define amdgpu_kernel void @noroom_kernel_noagpr() {
 ; CHECK-LABEL: define amdgpu_kernel void @noroom_kernel_noagpr(
-; CHECK-SAME: ) #[[ATTR2]] {
+; CHECK-SAME: ) #[[ATTR6]] {
 ; CHECK-NEXT:    call void @noroom_shared()
 ; CHECK-NEXT:    ret void
 ;
@@ -615,8 +607,8 @@ define amdgpu_kernel void @noroom_kernel_noagpr() {
 ;;      \ /
 ;;       C
 ;;
-;;   A = @room_kernel_agpr16 : agpr-alloc 16,16
-;;   B = @room_kernel_agpr12 : agpr-alloc 12,12
+;;   A = @room_kernel_agpr16 : agpr-alloc 16
+;;   B = @room_kernel_agpr12 : agpr-alloc 12
 ;;   C = @room_shared        : agpr-alloc 0,16
 ;;
 ;; C may use 112 arch VGPRs. Its AGPR ceiling is its own requirement of 0 rather
@@ -627,7 +619,7 @@ define amdgpu_kernel void @noroom_kernel_noagpr() {
 
 define internal void @room_use_most() {
 ; CHECK-LABEL: define internal void @room_use_most(
-; CHECK-SAME: ) #[[ATTR5]] {
+; CHECK-SAME: ) #[[ATTR7]] {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [256 x i8], align 1, addrspace(5)
 ; CHECK-NEXT:    [[ALLOCA_CAST:%.*]] = addrspacecast ptr addrspace(5) [[ALLOCA]] to ptr
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
@@ -669,7 +661,7 @@ define internal void @room_use_most() {
 
 define internal void @room_shared() {
 ; CHECK-LABEL: define internal void @room_shared(
-; CHECK-SAME: ) #[[ATTR5]] {
+; CHECK-SAME: ) #[[ATTR7]] {
 ; CHECK-NEXT:    call void @room_use_most()
 ; CHECK-NEXT:    ret void
 ;
@@ -679,7 +671,7 @@ define internal void @room_shared() {
 
 define amdgpu_kernel void @room_kernel_agpr16() {
 ; CHECK-LABEL: define amdgpu_kernel void @room_kernel_agpr16(
-; CHECK-SAME: ) #[[ATTR6]] {
+; CHECK-SAME: ) #[[ATTR8]] {
 ; CHECK-NEXT:    call void asm sideeffect "
 ; CHECK-NEXT:    call void @room_shared()
 ; CHECK-NEXT:    ret void
@@ -691,7 +683,7 @@ define amdgpu_kernel void @room_kernel_agpr16() {
 
 define amdgpu_kernel void @room_kernel_agpr12() {
 ; CHECK-LABEL: define amdgpu_kernel void @room_kernel_agpr12(
-; CHECK-SAME: ) #[[ATTR7:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR9:[0-9]+]] {
 ; CHECK-NEXT:    call void asm sideeffect "
 ; CHECK-NEXT:    call void @room_shared()
 ; CHECK-NEXT:    ret void
@@ -707,15 +699,15 @@ define amdgpu_kernel void @room_kernel_agpr12() {
 ;;       A
 ;;     /   \
 ;;    B     C
-;;   A = @fanout_kernel : agpr-alloc 16,16
-;;   B = @fanout_agpr   : agpr-alloc 16,16
+;;   A = @fanout_kernel : agpr-alloc 16
+;;   B = @fanout_agpr   : agpr-alloc 16
 ;;   C = @fanout_noagpr : agpr-alloc 0,16
 ;;
 ;; ===========================================================================
 
 define internal void @fanout_use_most() {
 ; CHECK-LABEL: define internal void @fanout_use_most(
-; CHECK-SAME: ) #[[ATTR5]] {
+; CHECK-SAME: ) #[[ATTR7]] {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [256 x i8], align 1, addrspace(5)
 ; CHECK-NEXT:    [[ALLOCA_CAST:%.*]] = addrspacecast ptr addrspace(5) [[ALLOCA]] to ptr
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
@@ -757,7 +749,7 @@ define internal void @fanout_use_most() {
 
 define internal void @fanout_sink() {
 ; CHECK-LABEL: define internal void @fanout_sink(
-; CHECK-SAME: ) #[[ATTR5]] {
+; CHECK-SAME: ) #[[ATTR7]] {
 ; CHECK-NEXT:    call void @fanout_use_most()
 ; CHECK-NEXT:    ret void
 ;
@@ -767,7 +759,7 @@ define internal void @fanout_sink() {
 
 define internal void @fanout_agpr() {
 ; CHECK-LABEL: define internal void @fanout_agpr(
-; CHECK-SAME: ) #[[ATTR6]] {
+; CHECK-SAME: ) #[[ATTR8]] {
 ; CHECK-NEXT:    call void asm sideeffect "
 ; CHECK-NEXT:    call void @fanout_sink()
 ; CHECK-NEXT:    ret void
@@ -779,7 +771,7 @@ define internal void @fanout_agpr() {
 
 define internal void @fanout_noagpr(ptr %p) {
 ; CHECK-LABEL: define internal void @fanout_noagpr(
-; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR5]] {
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR7]] {
 ; CHECK-NEXT:    [[V:%.*]] = load volatile <128 x i32>, ptr [[P]], align 512
 ; CHECK-NEXT:    store volatile <128 x i32> [[V]], ptr [[P]], align 512
 ; CHECK-NEXT:    call void @fanout_sink()
@@ -793,7 +785,7 @@ define internal void @fanout_noagpr(ptr %p) {
 
 define amdgpu_kernel void @fanout_kernel(ptr %p) {
 ; CHECK-LABEL: define amdgpu_kernel void @fanout_kernel(
-; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR6]] {
+; CHECK-SAME: ptr [[P:%.*]]) #[[ATTR8]] {
 ; CHECK-NEXT:    call void @fanout_agpr()
 ; CHECK-NEXT:    call void @fanout_noagpr(ptr [[P]])
 ; CHECK-NEXT:    ret void
@@ -804,24 +796,22 @@ define amdgpu_kernel void @fanout_kernel(ptr %p) {
 }
 
 ;; ===========================================================================
-;; Scenario 8 (work-group size): the AGPR-hungry kernel has the *larger*
-;; register file, so its boundary is still lower than the other kernel's.
-;; The vector register budget depends on launch bounds: max WGS 1024 needs 4
-;; waves (128 regs), max 512 leaves 256. Shared callees take the union of
-;; caller WGS ([1,512] U [1,1024] = [1,1024], the default, so no WGS attr).
+;; Scenario 8 (work-group size): the larger-file kernel's AGPR
+;; demand sits above the other kernel's whole total, so it is possible for 
+;; us to constrains less but currently it does not consider the difference.
 ;;
 ;;     A   B
 ;;      \ /
 ;;       C
 ;;
-;;   A = @wgs_kernel_512_agpr130 : [1,512],  agpr-alloc 130,130
-;;   B = @wgs_kernel_1024_noagpr : [1,1024], agpr-alloc 0,0
-;;   C = @wgs_shared               [1,1024], agpr-alloc 0,2 <- max(0,130-128)
+;;   A = @wgs_kernel_512_agpr130 : [1,512],  agpr-alloc 130
+;;   B = @wgs_kernel_1024_noagpr : [1,1024], agpr-alloc 0
+;;   C = @wgs_shared               [1,1024], agpr-alloc 0,130
 ;; ===========================================================================
 
 define internal void @wgs_shared() {
 ; CHECK-LABEL: define internal void @wgs_shared(
-; CHECK-SAME: ) #[[ATTR8:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR10:[0-9]+]] {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [256 x i8], align 1, addrspace(5)
 ; CHECK-NEXT:    [[ALLOCA_CAST:%.*]] = addrspacecast ptr addrspace(5) [[ALLOCA]] to ptr
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
@@ -863,7 +853,7 @@ define internal void @wgs_shared() {
 
 define amdgpu_kernel void @wgs_kernel_512_agpr130() #0 {
 ; CHECK-LABEL: define amdgpu_kernel void @wgs_kernel_512_agpr130(
-; CHECK-SAME: ) #[[ATTR9:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR11:[0-9]+]] {
 ; CHECK-NEXT:    call void asm sideeffect "
 ; CHECK-NEXT:    call void @wgs_shared()
 ; CHECK-NEXT:    ret void
@@ -875,7 +865,7 @@ define amdgpu_kernel void @wgs_kernel_512_agpr130() #0 {
 
 define amdgpu_kernel void @wgs_kernel_1024_noagpr() #1 {
 ; CHECK-LABEL: define amdgpu_kernel void @wgs_kernel_1024_noagpr(
-; CHECK-SAME: ) #[[ATTR10:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR12:[0-9]+]] {
 ; CHECK-NEXT:    call void @wgs_shared()
 ; CHECK-NEXT:    ret void
 ;
@@ -885,21 +875,21 @@ define amdgpu_kernel void @wgs_kernel_1024_noagpr() #1 {
 
 ;; ===========================================================================
 ;; Scenario 9 (work-group size saturation): the larger-file kernel's AGPR
-;; demand sits above the other kernel's whole total, so it constrains nothing.
-;; Values under zero clamp to zero.
+;; demand sits above the other kernel's whole total, so it is possible for 
+;; us to constrains nothing but currently it does not consider the difference.
 ;;
 ;;     A   B
 ;;      \ /
 ;;       C
 ;;
-;;   A = @sat_kernel_512_agpr56 : [1,512],  agpr-alloc 56,56
-;;   B = @sat_kernel_1024_noagpr: [1,1024], agpr-alloc 0,0
-;;   C = @sat_shared              [1,1024], agpr-alloc 0,0 <- max(0,56-128)
+;;   A = @sat_kernel_512_agpr56 : [1,512],  agpr-alloc 56
+;;   B = @sat_kernel_1024_noagpr: [1,1024], agpr-alloc 0
+;;   C = @sat_shared              [1,1024], agpr-alloc 0,56
 ;; ===========================================================================
 
 define internal void @sat_shared() {
 ; CHECK-LABEL: define internal void @sat_shared(
-; CHECK-SAME: ) #[[ATTR11:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR13:[0-9]+]] {
 ; CHECK-NEXT:    [[ALLOCA:%.*]] = alloca [256 x i8], align 1, addrspace(5)
 ; CHECK-NEXT:    [[ALLOCA_CAST:%.*]] = addrspacecast ptr addrspace(5) [[ALLOCA]] to ptr
 ; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.amdgcn.workitem.id.x()
@@ -941,7 +931,7 @@ define internal void @sat_shared() {
 
 define amdgpu_kernel void @sat_kernel_512_agpr56() #0 {
 ; CHECK-LABEL: define amdgpu_kernel void @sat_kernel_512_agpr56(
-; CHECK-SAME: ) #[[ATTR12:[0-9]+]] {
+; CHECK-SAME: ) #[[ATTR14:[0-9]+]] {
 ; CHECK-NEXT:    call void asm sideeffect "
 ; CHECK-NEXT:    call void @sat_shared()
 ; CHECK-NEXT:    ret void
@@ -953,7 +943,7 @@ define amdgpu_kernel void @sat_kernel_512_agpr56() #0 {
 
 define amdgpu_kernel void @sat_kernel_1024_noagpr() #1 {
 ; CHECK-LABEL: define amdgpu_kernel void @sat_kernel_1024_noagpr(
-; CHECK-SAME: ) #[[ATTR10]] {
+; CHECK-SAME: ) #[[ATTR12]] {
 ; CHECK-NEXT:    call void @sat_shared()
 ; CHECK-NEXT:    ret void
 ;
@@ -966,17 +956,19 @@ attributes #1 = { "amdgpu-flat-work-group-size"="1,1024" }
 ;.
 ; CHECK: attributes #[[ATTR0]] = { "amdgpu-agpr-alloc"="0,50" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
 ; CHECK: attributes #[[ATTR1]] = { "amdgpu-agpr-alloc"="50" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR2]] = { "amdgpu-agpr-alloc"="0" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR3]] = { "amdgpu-agpr-alloc"="0,32" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR4]] = { "amdgpu-agpr-alloc"="32" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR5]] = { "amdgpu-agpr-alloc"="0,16" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR6]] = { "amdgpu-agpr-alloc"="16" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR7]] = { "amdgpu-agpr-alloc"="12" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR8]] = { "amdgpu-agpr-alloc"="0,130" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR9]] = { "amdgpu-agpr-alloc"="130" "amdgpu-flat-work-group-size"="1,512" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR10]] = { "amdgpu-agpr-alloc"="0" "amdgpu-flat-work-group-size"="1,1024" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR11]] = { "amdgpu-agpr-alloc"="0,56" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR12]] = { "amdgpu-agpr-alloc"="56" "amdgpu-flat-work-group-size"="1,512" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR13:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
-; CHECK: attributes #[[ATTR14:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
+; CHECK: attributes #[[ATTR2]] = { "amdgpu-agpr-alloc"="0,1000" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR3]] = { "amdgpu-agpr-alloc"="50,1000" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR4]] = { "amdgpu-agpr-alloc"="0,32" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR5]] = { "amdgpu-agpr-alloc"="32" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR6]] = { "amdgpu-agpr-alloc"="0" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR7]] = { "amdgpu-agpr-alloc"="0,16" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR8]] = { "amdgpu-agpr-alloc"="16" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR9]] = { "amdgpu-agpr-alloc"="12" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR10]] = { "amdgpu-agpr-alloc"="0,130" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR11]] = { "amdgpu-agpr-alloc"="130" "amdgpu-flat-work-group-size"="1,512" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR12]] = { "amdgpu-agpr-alloc"="0" "amdgpu-flat-work-group-size"="1,1024" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR13]] = { "amdgpu-agpr-alloc"="0,56" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR14]] = { "amdgpu-agpr-alloc"="56" "amdgpu-flat-work-group-size"="1,512" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR15:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
+; CHECK: attributes #[[ATTR16:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ;.

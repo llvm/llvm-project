@@ -116,12 +116,10 @@ define amdgpu_kernel void @k_indirect(ptr %fp, ptr addrspace(1) %p) #0 {
   call void %fp(ptr addrspace(1) %p)
   ret void
 }
-
-attributes #0 = { "amdgpu-waves-per-eu"="4,4" }
 ;.
-; CHECK: attributes #[[ATTR0]] = { "amdgpu-agpr-alloc"="0" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR1]] = { "amdgpu-agpr-alloc"="16" "amdgpu-no-wwm" }
-; CHECK: attributes #[[ATTR2]] = { "amdgpu-agpr-alloc"="16" "amdgpu-no-wwm" "amdgpu-waves-per-eu"="4,4" }
+; CHECK: attributes #[[ATTR0]] = { "amdgpu-agpr-alloc"="0,1000" "amdgpu-no-lds-dma" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR1]] = { "amdgpu-agpr-alloc"="16,1000" "amdgpu-no-wwm" }
+; CHECK: attributes #[[ATTR2]] = { "amdgpu-agpr-alloc"="16" "amdgpu-no-wwm" }
 ; CHECK: attributes #[[ATTR3:[0-9]+]] = { nocallback nofree nosync nounwind speculatable willreturn memory(none) }
 ; CHECK: attributes #[[ATTR4:[0-9]+]] = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 ;.

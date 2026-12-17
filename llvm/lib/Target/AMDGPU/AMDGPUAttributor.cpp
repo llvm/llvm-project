@@ -1310,32 +1310,44 @@ checkForAllPossibleCallees(Attributor &A, const AbstractAttribute &QueryingAA,
 struct AGPRAllocState : public AbstractState {
   DecIntegerState<> Min, Max;
 
+  /// Best state (true) when every caller is known and its reservation is
+  /// captured by \p Max. Becomes false (worst) when the function may be reached
+  /// from a caller whose reservation is unknown. In that case the manifested
+  /// attribute adds EncoHalfSplit to the maximum, so codegen reserves at least
+  /// half of the vector register budget on top of the known \p Max.
+  BooleanState NoReserveHalf;
+
   bool isValidState() const override { return Min.isValidState(); }
 
   bool isAtFixpoint() const override {
-    return Min.isAtFixpoint() && Max.isAtFixpoint();
+    return Min.isAtFixpoint() && Max.isAtFixpoint() &&
+           NoReserveHalf.isAtFixpoint();
   }
 
   ChangeStatus indicateOptimisticFixpoint() override {
-    return Min.indicateOptimisticFixpoint() | Max.indicateOptimisticFixpoint();
+    return Min.indicateOptimisticFixpoint() | Max.indicateOptimisticFixpoint() |
+           NoReserveHalf.indicateOptimisticFixpoint();
   }
 
   ChangeStatus indicatePessimisticFixpoint() override {
     return Min.indicatePessimisticFixpoint() |
-           Max.indicatePessimisticFixpoint();
+           Max.indicatePessimisticFixpoint() |
+           NoReserveHalf.indicatePessimisticFixpoint();
   }
 
   AGPRAllocState &operator^=(const AGPRAllocState &Other) {
     Min ^= Other.Min;
     Max ^= Other.Max;
+    NoReserveHalf ^= Other.NoReserveHalf;
     return *this;
   }
 
   bool operator==(const AGPRAllocState &Other) const {
-    return Min == Other.Min && Max == Other.Max;
+    return Min == Other.Min && Max == Other.Max &&
+           NoReserveHalf == Other.NoReserveHalf;
   }
 
-  AGPRAllocState() : Min(), Max() {}
+  AGPRAllocState() : Min(), Max(), NoReserveHalf() {}
 
   AGPRAllocState &getAssumed() { return *this; }
   const AGPRAllocState &getAssumed() const { return *this; }
@@ -1371,6 +1383,8 @@ struct AAAMDGPUAGPRAlloc
     std::string Str = "amdgpu-agpr-alloc=";
     raw_string_ostream OS(Str);
     OS << Min.getAssumed() << ',' << Max.getAssumed();
+    if (!NoReserveHalf.getAssumed())
+      OS << "+half";
     return OS.str();
   }
 
@@ -1379,6 +1393,7 @@ struct AAAMDGPUAGPRAlloc
   ChangeStatus updateImpl(Attributor &A) override {
     DecIntegerState<> MinAGPRs;
     DecIntegerState<> MaxAGPRs;
+    BooleanState NoHalf;
 
     // Check for cases which require allocation of AGPRs. The only cases where
     // AGPRs are required are if there are direct references to AGPRs, so inline
@@ -1447,19 +1462,40 @@ struct AAAMDGPUAGPRAlloc
 
       return true;
     };
-    // This lambda function propogates the maximum AGPR allocation from the
-    // caller to callee.
-    auto CheckForMaxAGPRAllocs = [&](AbstractCallSite CS) {
-      // obtain the caller function
-      Function *Caller = CS.getInstruction()->getFunction();
-
-      // Obtain the AGPR Attribute from the caller function
-      const auto *CallerInfo = A.getAAFor<AAAMDGPUAGPRAlloc>(
+    // Walk all uses of this function to propagate the maximum AGPR allocation
+    // from callers. Unlike checkForAllCallSites, this continues past unknown
+    // callers so that every reachable caller registers a dependency.
+    auto CheckUse = [&](const Use &U, bool &Follow) {
+      // This handles constant expressions.
+      if (auto *CE = dyn_cast<ConstantExpr>(U.getUser())) {
+        if (CE->isCast() && CE->getType()->isPointerTy()) {
+          Follow = true;
+          return true;
+        }
+      }
+      // This handles select and phi nodes.
+      if (isa<SelectInst>(U.getUser()) || isa<PHINode>(U.getUser())) {
+        Follow = true;
+        return true;
+      }
+      AbstractCallSite ACS(&U);
+      const Use *EffectiveUse =
+          ACS && ACS.isCallbackCall() ? &ACS.getCalleeUseForCallback() : &U;
+      if (!ACS || !ACS.isCallee(EffectiveUse))
+        return true;
+      Function *Caller = ACS.getInstruction()->getFunction();
+      const auto *CallerAA = A.getAAFor<AAAMDGPUAGPRAlloc>(
           *this, IRPosition::function(*Caller), DepClassTy::REQUIRED);
-      // Check if the caller function has a valid state
-      if (!CallerInfo || !CallerInfo->isValidState())
-        return false;
-      MaxAGPRs.takeAssumedMaximum(CallerInfo->Max.getAssumed());
+      // A caller without a known reservation will be given the default half
+      // split in codegen, so this function must reserve at least half too.
+      if (!CallerAA || !CallerAA->isValidState()) {
+        NoHalf.indicatePessimisticFixpoint();
+        return true;
+      }
+      // A caller that itself reserves half passes that on
+      if (!CallerAA->NoReserveHalf.getAssumed())
+        NoHalf.indicatePessimisticFixpoint();
+      MaxAGPRs.takeAssumedMaximum(CallerAA->Max.getAssumed());
       return true;
     };
 
@@ -1475,32 +1511,39 @@ struct AAAMDGPUAGPRAlloc
     if (AMDGPU::isEntryFunctionCC(getAssociatedFunction()->getCallingConv())) {
       MaxAGPRs.takeAssumedMaximum(MinAGPRs.getAssumed());
     } else {
+      A.checkForAllUses(CheckUse, *this, *getAssociatedFunction());
       bool AllCallSitesKnown = true;
-      if (!A.checkForAllCallSites(CheckForMaxAGPRAllocs, *this,
+      if (!A.checkForAllCallSites([](AbstractCallSite) { return true; }, *this,
                                   /*RequireAllCallSites=*/true,
                                   AllCallSitesKnown)) {
         LLVM_DEBUG(dbgs() << '[' << getName() << "] caller "
                           << getAssociatedFunction()->getName()
                           << " is invalid (CheckForMaxAGPRAllocs)\n");
-        Max.indicatePessimisticFixpoint();
+        // Unknown callers may reserve anything, but not less than half.
+        NoHalf.indicatePessimisticFixpoint();
       }
     }
     ChangeStatus Change = clampStateAndIndicateChange(Min, MinAGPRs);
     Change |= clampStateAndIndicateChange(Max, MaxAGPRs);
+    Change |= clampStateAndIndicateChange(NoReserveHalf, NoHalf);
     return Change;
   }
 
   ChangeStatus manifest(Attributor &A) override {
     LLVMContext &Ctx = getAssociatedFunction()->getContext();
-    // Without a known maximum, fall back to the default half split, which is
-    // only known in codegen.
-    AMDGPU::AGPRAllocAttr Attr;
-    if (Max.isValidState())
-      Attr = Max.getAssumed() > Min.getAssumed()
-                 ? AMDGPU::AGPRAllocAttr(Min.getAssumed(), Max.getAssumed())
-                 : AMDGPU::AGPRAllocAttr(Min.getAssumed());
-    else
-      Attr = AMDGPU::AGPRAllocAttr(Min.getAssumed(), std::nullopt);
+    // The known part of the maximum is the largest reservation of the callers.
+    // If there are callers with an unknown reservation, also reserve at least
+    // half of the vector register budget, which is only known in codegen.
+    unsigned MinV = Min.getAssumed();
+    unsigned MaxV = Max.getAssumed();
+    std::optional<unsigned> FixedMax;
+    if (MaxV > MinV)
+      FixedMax = MaxV;
+    AMDGPU::AGPRAllocAttr Attr =
+        NoReserveHalf.getAssumed()
+            ? AMDGPU::AGPRAllocAttr(MinV, FixedMax)
+            : AMDGPU::AGPRAllocAttr(MinV, FixedMax.value_or(0),
+                                    /*ReserveHalf=*/true);
     return A.manifestAttrs(
         getIRPosition(),
         {Attribute::get(Ctx, "amdgpu-agpr-alloc", Attr.to_string())});
