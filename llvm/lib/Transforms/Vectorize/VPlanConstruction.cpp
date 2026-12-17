@@ -1297,11 +1297,28 @@ bool VPlanTransforms::areAllLoadsDereferenceable(VPBasicBlock *HeaderVPBB,
   return true;
 }
 
-void VPlanTransforms::handleCountableEarlyExits(VPlan &Plan) {
+void VPlanTransforms::handleCountableEarlyExits(VPlan &Plan,
+                                                bool EpilogueAllowed) {
   auto *MiddleVPBB = VPBlockUtils::getPlainCFGMiddleBlock(Plan);
+  auto EarlyExits = vputils::getEarlyExits(Plan, MiddleVPBB);
+  // There are no countable early exits.
+  if (EarlyExits.empty())
+    return;
+
+  // Disconnect the latch exit block from the middle block since countable early
+  // exit requires scalar epilogue.
+  if (EpilogueAllowed && MiddleVPBB->getNumSuccessors() == 2) {
+    auto *LatchExitBB = cast<VPIRBasicBlock>(MiddleVPBB->getSuccessors()[0]);
+    assert(MiddleVPBB->getSuccessors()[1] == Plan.getScalarPreheader() &&
+           "second successor must be scalar preheader");
+    for (VPIRPhi &ExitPhi : map_range(LatchExitBB->phis(), CastTo<VPIRPhi>))
+      ExitPhi.removeIncomingValueFor(MiddleVPBB);
+    VPBlockUtils::disconnectBlocks(MiddleVPBB, LatchExitBB);
+  }
+
   // Disconnect countable early exits from the loop, leaving it with a single
   // exit from the latch. Countable early exits are left for a scalar epilog.
-  for (auto [EarlyExitingVPBB, EB] : vputils::getEarlyExits(Plan, MiddleVPBB)) {
+  for (auto [EarlyExitingVPBB, EB] : EarlyExits) {
     // Remove phi operands for the early exiting block.
     for (VPIRPhi &ExitIRI : map_range(EB->phis(), CastTo<VPIRPhi>))
       ExitIRI.removeIncomingValueFor(EarlyExitingVPBB);
