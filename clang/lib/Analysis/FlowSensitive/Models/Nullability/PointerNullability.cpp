@@ -80,9 +80,14 @@ void initPointerNullState(PointerValue &PointerVal,
                           DataflowAnalysisContext &Ctx,
                           std::optional<NullabilityKind> Source) {
   auto &A = Ctx.arena();
+  // Treat `NullableResult` as `Nullable`: we currently only model C++, where
+  // `_Nullable_result` has the same nullability semantics as `_Nullable`.
+  // Supporting Objective-C / Swift async completion handlers later may need to
+  // distinguish them.
+  bool IsFromNullable = Source == NullabilityKind::Nullable ||
+                        Source == NullabilityKind::NullableResult;
   tryCreatePointerNullState(
-      PointerVal, A,
-      Source ? &A.makeLiteral(*Source == NullabilityKind::Nullable) : nullptr,
+      PointerVal, A, Source ? &A.makeLiteral(IsFromNullable) : nullptr,
       Source == NullabilityKind::NonNull ? &A.makeLiteral(false) : nullptr);
 }
 

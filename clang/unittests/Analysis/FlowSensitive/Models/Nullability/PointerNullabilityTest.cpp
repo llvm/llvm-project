@@ -67,6 +67,16 @@ TEST_F(IsNullableTest, NullableAndNull) {
   EXPECT_TRUE(isNullable(NullableAndNull, Env));
 }
 
+TEST_F(IsNullableTest, NullableResult) {
+  auto &NullableResult = makePointer(NullabilityKind::NullableResult);
+  EXPECT_TRUE(isNullable(NullableResult, Env));
+  auto *IsNull = getPointerNullState(NullableResult).IsNull;
+  ASSERT_NE(IsNull, nullptr);
+  Env.assume(A.makeNot(*IsNull));
+
+  EXPECT_FALSE(isNullable(NullableResult, Env));
+}
+
 TEST_F(IsNullableTest, NonnullAndNotNull) {
   auto &NonnullAndNotNull = makePointer(NullabilityKind::NonNull);
   EXPECT_FALSE(isNullable(NonnullAndNotNull, Env));

@@ -1,5 +1,6 @@
 add_clang_unittest(ClangAnalysisFlowSensitiveNullabilityTests
   AssignmentTest.cpp
+  CastTest.cpp
   CheckNullabilityState.cpp
   JoinTest.cpp
   PointerNullabilityTest.cpp

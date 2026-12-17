@@ -137,6 +137,17 @@ TEST(NullabilityJoinTest, JoinDifferentNullability) {
   )cc"),
             NullabilityKind::Nullable);
 
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target(int *target_p, bool b) {
+      if (b) {
+        target_p = nullptr;
+      }
+      (void)0;
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::Nullable);
+
   // Unspecified and nonnull => unspecified.
   EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
     void target(int *unknown_p, int * _Nonnull nonnull_p, bool b) {

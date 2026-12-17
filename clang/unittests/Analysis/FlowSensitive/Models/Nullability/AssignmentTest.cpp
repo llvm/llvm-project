@@ -48,9 +48,9 @@ TEST(NullabilityAssignmentTest, NullPointer) {
             NullabilityKind::Nullable);
 
   EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
-  namespace std {
-    using nullptr_t = decltype(nullptr);
-}
+    namespace std {
+      using nullptr_t = decltype(nullptr);
+    }
     void target(std::nullptr_t null_val) {
       int *target_p = null_val;
       // [[check]]
@@ -167,17 +167,6 @@ TEST(NullabilityAssignmentTest, AssignFromInnerPointerType) {
     }
   )cc"),
             NullabilityKind::Unspecified);
-}
-
-TEST(NullabilityAssignmentTest, BitCast) {
-  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
-    void target(int local) {
-      void *v = &local;
-      int *target_p = static_cast<int *>(v);
-      // [[check]]
-    }
-  )cc"),
-            NullabilityKind::NonNull);
 }
 
 } // namespace
