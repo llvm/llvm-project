@@ -628,10 +628,9 @@ static bool coerceKeepsScalarValue(mlir::Type origTy,
 /// means the value is passed unchanged in its own type.  Otherwise the
 /// rewriter converts the value to coercedType. When that is a struct and
 /// canFlatten is set, passes each field of the struct as a separate argument.
-/// An SVE tuple is split into its vectors, which are passed as separate
-/// arguments. When the classifier names no coerce type, a record that can be
-/// flattened is coerced to its own type, and a _Complex to its {real, imag}
-/// pair.
+/// When the classifier names no coerce type, a record that can be flattened is
+/// coerced to its own type, a _Complex to its {real, imag} pair, and any other
+/// value, including an SVE tuple, passes unchanged.
 static mlir::FailureOr<ArgClassification>
 convertDirectArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
                      mlir::Type origTy) {
@@ -666,6 +665,9 @@ convertDirectArgInfo(const llvm::abi::ArgInfo &info, MLIRContext *ctx,
                                cir::RecordType::getAllDataKinds(parts)),
           /*offset=*/0);
     }
+    // An SVE tuple passes unchanged here. For a Direct SVE tuple argument,
+    // classifySignature sets the tuple as its own coerce type with canFlatten,
+    // so that the rewriter passes each vector as a separate argument.
     return passUnchanged();
   }
 
