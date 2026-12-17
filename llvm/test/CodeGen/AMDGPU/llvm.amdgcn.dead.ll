@@ -645,9 +645,12 @@ define %non_trivial_types @dead_non_trivial(i1 %cond, %non_trivial_types %x, ptr
 ; ASM-GISEL-TRUE16-NEXT:    v_cmpx_ne_u32_e32 0, v1
 ; ASM-GISEL-TRUE16-NEXT:    s_cbranch_execz .LBB3_2
 ; ASM-GISEL-TRUE16-NEXT:  ; %bb.1: ; %if.then
-; ASM-GISEL-TRUE16-NEXT:    s_wait_loadcnt 0x0
-; ASM-GISEL-TRUE16-NEXT:    v_dual_mov_b32 v1, 0x3e00 :: v_dual_add_nc_u32 v2, 15, v68
 ; ASM-GISEL-TRUE16-NEXT:    s_mov_b32 s1, 0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_loadcnt 0x0
+; ASM-GISEL-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
+; ASM-GISEL-TRUE16-NEXT:    v_dual_mov_b32 v8, s1 :: v_dual_add_nc_u32 v1, 15, v68
+; ASM-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v4.l, 0x3e00
+; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr2
 ; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr3_lo16
 ; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr5_lo16
 ; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr6
@@ -686,12 +689,7 @@ define %non_trivial_types @dead_non_trivial(i1 %cond, %non_trivial_types %x, ptr
 ; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr65
 ; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr66
 ; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr67
-; ASM-GISEL-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; ASM-GISEL-TRUE16-NEXT:    v_mov_b32_e32 v8, s1
-; ASM-GISEL-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; ASM-GISEL-TRUE16-NEXT:    v_mov_b16_e32 v4.l, v1.l
-; ASM-GISEL-TRUE16-NEXT:    global_store_b32 v[31:32], v2, off
-; ASM-GISEL-TRUE16-NEXT:    ; implicit-def: $vgpr2
+; ASM-GISEL-TRUE16-NEXT:    global_store_b32 v[31:32], v1, off
 ; ASM-GISEL-TRUE16-NEXT:  .LBB3_2: ; %if.end
 ; ASM-GISEL-TRUE16-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; ASM-GISEL-TRUE16-NEXT:    s_or_b32 exec_lo, exec_lo, s0

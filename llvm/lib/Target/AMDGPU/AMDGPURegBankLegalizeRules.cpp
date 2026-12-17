@@ -383,9 +383,7 @@ SetOfRulesForOpcode::findMappingForMI(const MachineInstr &MI,
       Slot = getFastPredicateSlot(LLTToId(MRI.getType(Reg)));
 
     if (Slot != -1)
-      return (MUI.isUniformAtDef(Reg) && !onlyDivergentPHIUse(Reg, MRI, MUI))
-                 ? &Uni[Slot]
-                 : &Div[Slot];
+      return MUI.isUniformAtDef(Reg) ? &Uni[Slot] : &Div[Slot];
   }
 
   // Slow search for more complex rules.
@@ -740,19 +738,13 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Uni(S16, {{Sgpr16}, {}})
       .Uni(S32, {{Sgpr32}, {}})
       .Uni(S64, {{Sgpr64}, {}})
-      .Div(S16, {{Vgpr16}, {}})
-      .Div(S32, {{Vgpr32}, {}})
-      .Div(S64, {{Vgpr64}, {}})
       .Any({{UniPtr32, _}, {{SgprPtr32}, {}}})
       .Any({{UniPtr64, _}, {{SgprPtr64}, {}}});
 
   addRulesForGOpcs({G_FCONSTANT}, Standard)
       .Uni(S16, {{Sgpr16}, {}})
       .Uni(S32, {{Sgpr32}, {}})
-      .Uni(S64, {{Sgpr64}, {}})
-      .Div(S16, {{Vgpr16}, {}})
-      .Div(S32, {{Vgpr32}, {}})
-      .Div(S64, {{Vgpr64}, {}});
+      .Uni(S64, {{Sgpr64}, {}});
 
   addRulesForGOpcs({G_FREEZE})
       .Any({{UniS1}, {{Sgpr32Trunc}, {Sgpr32AExt}}})
@@ -786,7 +778,7 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{UniS1}, {{}, {}, AextToS32InIncomingBlockGPHI}})
       .Any({{UniS16}, {{}, {}, VerifyAllSgprGPHI}})
       .Any({{UniBRC}, {{}, {}, VerifyAllSgprGPHI}})
-      .Any({{DivBRC}, {{}, {}, VerifyAllSgprOrVgprGPHI}});
+      .Any({{DivBRC}, {{}, {}, CopySingleUseCstToVgprGPHI}});
 
   addRulesForGOpcs({G_EXTRACT_VECTOR_ELT})
       .Any({{UniB32, UniBRC, UniS32}, {{SgprB32}, {SgprBRC, Sgpr32}}})

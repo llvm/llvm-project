@@ -113,10 +113,8 @@ public:
   }
 
   const RegisterBank *getRegBankToAssign(Register Reg) {
-
     if (!isTemporalDivergenceCopy(Reg) &&
-        ((MUI.isUniformAtDef(Reg) && !onlyDivergentPHIUse(Reg, MRI, MUI)) ||
-         ILMA.isS32S64LaneMask(Reg)))
+        (MUI.isUniformAtDef(Reg) || ILMA.isS32S64LaneMask(Reg)))
       return SgprRB;
     if (MRI.getType(Reg) == LLT::scalar(1))
       return VccRB;

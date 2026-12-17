@@ -23,29 +23,6 @@ using namespace llvm;
 using namespace AMDGPU;
 using namespace MIPatternMatch;
 
-bool AMDGPU::onlyDivergentPHIUse(Register Reg, const MachineRegisterInfo &MRI,
-                                 const MachineUniformityInfo &MUI) {
-  if (MRI.getVRegDef(Reg)->getOpcode() != AMDGPU::G_CONSTANT &&
-      MRI.getVRegDef(Reg)->getOpcode() != AMDGPU::G_FCONSTANT)
-    return false;
-
-  if (MRI.use_nodbg_empty(Reg))
-    return false;
-
-  unsigned int ScalarSize = MRI.getType(Reg).getScalarSizeInBits();
-  if (!(MRI.getType(Reg).isScalar() &&
-        (ScalarSize == 16 || ScalarSize == 32 || ScalarSize == 64)))
-    return false;
-
-  for (auto &Use : make_early_inc_range(MRI.use_nodbg_instructions(Reg))) {
-    if (Use.getOpcode() != AMDGPU::G_PHI ||
-        MUI.isUniformAtDef(Use.getOperand(0).getReg()))
-      return false;
-  }
-
-  return true;
-}
-
 bool AMDGPU::isUnscaledIEEEDivFmas(const MachineInstr &MI,
                                    const MachineRegisterInfo &MRI) {
   Register ScaleReg = MI.getOperand(5).getReg();
