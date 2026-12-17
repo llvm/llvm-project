@@ -1180,7 +1180,7 @@ void elf::addArmInputSectionMappingSymbols(Ctx &ctx) {
       if (!isArmMapSymbol(def) && !isDataMapSymbol(def) &&
           !isThumbMapSymbol(def))
         continue;
-      if (auto *sec = def->section; sec && sec->isDirect())
+      if (auto *sec = def->section; sec && sec->isDirectToOS())
         if (sec->flags & SHF_EXECINSTR)
           sectionMap[cast<InputSection>(sec)].push_back(def);
     }
@@ -1305,7 +1305,7 @@ void elf::convertArmInstructionstoBE8(Ctx &ctx, InputSection *sec,
 
 // Initialize symbols. symbols is a parallel array to the corresponding ELF
 // symbol table.
-template <class ELFT> void ObjFile<ELFT>::importCmseSymbols() {
+void ObjFile::importCmseSymbols() {
   ArrayRef<Elf_Sym> eSyms = getELFSyms();
   // Error for local symbols. The symbol at index 0 is LOCAL. So skip it.
   for (size_t i = 1, end = firstGlobal; i != end; ++i) {
@@ -1654,8 +1654,3 @@ template void elf::writeARMCmseImportLib<ELF32LE>(Ctx &);
 template void elf::writeARMCmseImportLib<ELF32BE>(Ctx &);
 template void elf::writeARMCmseImportLib<ELF64LE>(Ctx &);
 template void elf::writeARMCmseImportLib<ELF64BE>(Ctx &);
-
-template void ObjFile<ELF32LE>::importCmseSymbols();
-template void ObjFile<ELF32BE>::importCmseSymbols();
-template void ObjFile<ELF64LE>::importCmseSymbols();
-template void ObjFile<ELF64BE>::importCmseSymbols();

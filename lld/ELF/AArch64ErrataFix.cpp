@@ -445,7 +445,7 @@ void AArch64Err843419Patcher::init() {
         continue;
       if (!def->isSection() && !isCodeMapSymbol(def) && !isDataMapSymbol(def))
         continue;
-      if (auto *sec = def->section; sec && sec->isDirect()) {
+      if (auto *sec = def->section; sec && sec->isDirectToOS()) {
         if (def->isSection())
           sectionMap[cast<InputSection>(sec)].first = def;
         else if (sec->flags & SHF_EXECINSTR)

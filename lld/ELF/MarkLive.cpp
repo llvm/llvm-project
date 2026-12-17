@@ -249,7 +249,7 @@ void MarkLive<TrackWhyLive>::enqueue(InputSectionBase *sec, uint64_t offset,
   }
 
   // Add input section to the queue.
-  if (sec->isDirect())
+  if (sec->isDirectToOS())
     queue.push_back(cast<InputSection>(sec));
 }
 
@@ -494,7 +494,7 @@ void MarkLive<TrackWhyLive>::visit(InputSection &sec,
     if (part.load(std::memory_order_relaxed) != 0 ||
         part.exchange(1, std::memory_order_relaxed) != 0)
       return;
-    if (target->isDirect())
+    if (target->isDirectToOS())
       stack.push_back(cast<InputSection>(target));
   };
   auto resolveEdge = [&](const ELF64LE::Rela &rel) {

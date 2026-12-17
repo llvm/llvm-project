@@ -442,6 +442,71 @@ func.func @matmul_b_zero_point(%arg0: tensor<5x3xi8>, %arg1: tensor<3x6xi8>) -> 
 
 // -----
 
+// CHECK-LABEL: @matmul_non_const_b_zp_rank2
+func.func @matmul_non_const_b_zp_rank2(%a: tensor<2x3xi8>, %b: tensor<3x4xi8>, %b_zp: tensor<1xi8>) -> tensor<2x4xi32> {
+  // CHECK: %[[BZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[BZP:.+]] = tensor.extract %arg2[%[[BZP_IDX]]] : tensor<1xi8>
+  // CHECK: linalg.fill
+  // CHECK: %[[AZP32:.+]] = arith.constant 0 : i32
+  // CHECK: %[[BZP32:.+]] = arith.extsi %[[BZP]] : i8 to i32
+  // CHECK: linalg.quantized_matmul ins(%arg0, %arg1, %[[AZP32]], %[[BZP32]] : tensor<2x3xi8>, tensor<3x4xi8>, i32, i32)
+  %a_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<2x3xi8>, tensor<3x4xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<2x4xi32>
+  return %0 : tensor<2x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @matmul_non_const_zps_rank3
+func.func @matmul_non_const_zps_rank3(%a: tensor<2x2x3xi8>, %b: tensor<2x3x4xi8>, %a_zp: tensor<1xi8>, %b_zp: tensor<1xi8>) -> tensor<2x2x4xi32> {
+  // CHECK: %[[AZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[AZP:.+]] = tensor.extract %arg2[%[[AZP_IDX]]] : tensor<1xi8>
+  // CHECK-NOT: cf.assert
+  // CHECK: %[[BZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[BZP:.+]] = tensor.extract %arg3[%[[BZP_IDX]]] : tensor<1xi8>
+  // CHECK-NOT: cf.assert
+  // CHECK: %[[AZP32:.+]] = arith.extsi %[[AZP]] : i8 to i32
+  // CHECK: %[[BZP32:.+]] = arith.extsi %[[BZP]] : i8 to i32
+  // CHECK: linalg.quantized_batch_matmul ins(%arg0, %arg1, %[[AZP32]], %[[BZP32]] : tensor<2x2x3xi8>, tensor<2x3x4xi8>, i32, i32)
+  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<2x2x3xi8>, tensor<2x3x4xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<2x2x4xi32>
+  return %0 : tensor<2x2x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @matmul_non_const_a_zp_rank4
+func.func @matmul_non_const_a_zp_rank4(%a: tensor<2x2x2x3xi8>, %b: tensor<2x2x3x4xi8>, %a_zp: tensor<1xi8>) -> tensor<2x2x2x4xi32> {
+  // CHECK: %[[AZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[AZP:.+]] = tensor.extract %arg2[%[[AZP_IDX]]] : tensor<1xi8>
+  // CHECK: %[[AZP32:.+]] = arith.extsi %[[AZP]] : i8 to i32
+  // CHECK: %[[BZP32:.+]] = arith.constant 0 : i32
+  // CHECK: linalg.quantized_batch_matmul ins({{.*}}, %[[AZP32]], %[[BZP32]] : tensor<4x2x3xi8>, tensor<4x3x4xi8>, i32, i32)
+  %b_zp = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<2x2x2x3xi8>, tensor<2x2x3x4xi8>, tensor<1xi8>, tensor<1xi8>) -> tensor<2x2x2x4xi32>
+  return %0 : tensor<2x2x2x4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @matmul_non_const_f32_zps
+func.func @matmul_non_const_f32_zps(%a: tensor<2x2x3xf32>, %b: tensor<2x3x4xf32>, %a_zp: tensor<1xf32>, %b_zp: tensor<1xf32>) -> tensor<2x2x4xf32> {
+  // CHECK: %[[AZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[AZP:.+]] = tensor.extract %arg2[%[[AZP_IDX]]] : tensor<1xf32>
+  // CHECK: %[[AZERO:.+]] = arith.constant 0.000000e+00 : f32
+  // CHECK: %[[ACMP:.+]] = arith.cmpf oeq, %[[AZP]], %[[AZERO]] : f32
+  // CHECK: cf.assert %[[ACMP]], "tosa.matmul: a_zp must be zero for non-int8 types"
+  // CHECK: %[[BZP_IDX:.+]] = arith.constant 0 : index
+  // CHECK: %[[BZP:.+]] = tensor.extract %arg3[%[[BZP_IDX]]] : tensor<1xf32>
+  // CHECK: %[[BZERO:.+]] = arith.constant 0.000000e+00 : f32
+  // CHECK: %[[BCMP:.+]] = arith.cmpf oeq, %[[BZP]], %[[BZERO]] : f32
+  // CHECK: cf.assert %[[BCMP]], "tosa.matmul: b_zp must be zero for non-int8 types"
+  // CHECK: linalg.batch_matmul ins(%arg0, %arg1 : tensor<2x2x3xf32>, tensor<2x3x4xf32>)
+  %0 = tosa.matmul %a, %b, %a_zp, %b_zp : (tensor<2x2x3xf32>, tensor<2x3x4xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<2x2x4xf32>
+  return %0 : tensor<2x2x4xf32>
+}
+
+// -----
+
 // Derive dynamic M from A and dynamic N from the last dimension of B.
 // CHECK-LABEL: @matmul_rank2_dynamic_matrix
 func.func @matmul_rank2_dynamic_matrix(%arg0: tensor<?x3xf32>, %arg1: tensor<3x?xf32>) -> tensor<?x?xf32> {

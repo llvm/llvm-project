@@ -2845,15 +2845,17 @@ struct PadOpVectorizationWithTransferWritePattern
     // trimPadding must remove the amount of padding that was added earlier.
     if (!hasSameTensorSize(padOp.getSource(), trimPadding))
       return failure();
+    if (xferOp.hasOutOfBoundsDim() || xferOp.getMask() || xferOp.isMasked())
+      return failure();
 
     // Insert the new TransferWriteOp at position of the old TransferWriteOp.
     rewriter.setInsertionPoint(xferOp);
 
-    SmallVector<bool> inBounds(xferOp.getVectorType().getRank(), false);
-    auto newXferOp = rewriter.replaceOpWithNewOp<vector::TransferWriteOp>(
-        xferOp, padOp.getSource().getType(), xferOp.getVector(),
-        padOp.getSource(), xferOp.getIndices(), xferOp.getPermutationMapAttr(),
-        xferOp.getMask(), rewriter.getBoolArrayAttr(inBounds));
+    Operation *newXferOp = vector::createWriteOrMaskedWrite(
+        rewriter, xferOp.getLoc(), xferOp.getVector(), padOp.getSource(),
+        xferOp.getIndices(),
+        /*useInBoundsInsteadOfMasking=*/false, xferOp.getPermutationMap());
+
     rewriter.replaceOp(trimPadding, newXferOp->getResult(0));
 
     return success();
