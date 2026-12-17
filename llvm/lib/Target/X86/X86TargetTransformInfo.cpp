@@ -842,10 +842,14 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
       VarDivToFP && LT.second.getScalarType() == MVT::i32 &&
       OperandsFit(APFloat::semanticsPrecision(APFloat::IEEEsingle()));
 
-  if (VarDivToFP && ST->hasDQI() && ST->useAVX512Regs() &&
-      LT.second.getScalarType() == MVT::i64) {
+  if (VarDivToFP && ST->hasDQI() && LT.second.getScalarType() == MVT::i64) {
     bool ExactFPDiv =
         OperandsFit(APFloat::semanticsPrecision(APFloat::IEEEdouble()));
+
+    // Only the reciprocal chain needs the {rd,ru}-sae converts, which are
+    // 512-bit only. The exact path runs at the vector's own width. A uniform
+    // divisor still goes through the reciprocal chain.
+    bool NeedsZmm = !ExactFPDiv && !ST->useAVX512Regs();
 
     // Only the reciprocal chain multiplies, so only it is vpmullq gated. A
     // uniform divisor takes its reciprocal from a scalar divide, which wins on
@@ -853,7 +857,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     bool SlowMultiply = !ExactFPDiv && LT.second == MVT::v2i64 &&
                         ST->isPMULLQSlow() && !Op2Info.isUniform();
 
-    if (!SlowMultiply) {
+    if (!NeedsZmm && !SlowMultiply) {
       ArrayRef<CostKindTblEntry> Tbl = AVX512DQVarDivCostTable;
       if (ExactFPDiv)
         Tbl = AVX512DQExactVarDivCostTable;
@@ -1368,7 +1372,7 @@ InstructionCost X86TTIImpl::getArithmeticInstrCost(
     { ISD::MUL,     MVT::v8i32,   {  1, 10, 1, 2 } }, // pmulld (Skylake from agner.org)
     { ISD::MUL,     MVT::v4i32,   {  1, 10, 1, 2 } }, // pmulld (Skylake from agner.org)
     { ISD::MUL,     MVT::v8i64,   {  6,  9, 8, 8 } }, // 3*pmuludq/3*shift/2*add
-    { ISD::MUL,     MVT::i64,     {  1 } }, // Skylake from http://www.agner.org/
+    { ISD::MUL,     MVT::i64,     {  1,  3, 1, 2 } },
 
     { X86ISD::PMULUDQ, MVT::v8i64, { 1,  5, 1, 1 } },
 

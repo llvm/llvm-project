@@ -222,7 +222,9 @@ define i1 @orderedLessZeroTree(float noundef, float noundef, float noundef, floa
 
 define i1 @orderedLessZero_fdiv(float noundef %x) {
 ; CHECK-LABEL: @orderedLessZero_fdiv(
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[D:%.*]] = fdiv float [[X:%.*]], [[X]]
+; CHECK-NEXT:    [[UGE:%.*]] = fcmp uge float [[D]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[UGE]]
 ;
   %d = fdiv float %x, %x
   %uge = fcmp uge float %d, 0.0

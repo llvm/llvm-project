@@ -25,9 +25,6 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-static constexpr llvm::StringRef kCudaDeviceSynchronizeName =
-    "cudadevicesynchronize_";
-
 #define GEN_PASS_DEF_CUFOPCONVERSIONLATE
 #include "flang/Optimizer/Transforms/Passes.h.inc"
 
@@ -167,20 +164,9 @@ struct CUFDeviceSynchronizeOpConversion
     auto mod = op->getParentOfType<mlir::ModuleOp>();
     fir::FirOpBuilder builder(rewriter, mod);
     mlir::func::FuncOp func =
-        builder.getNamedFunction(kCudaDeviceSynchronizeName);
-    if (!func) {
-      mlir::FunctionType funcType = mlir::FunctionType::get(
-          builder.getContext(), {}, {builder.getI32Type()});
-      func = builder.createFunction(loc, kCudaDeviceSynchronizeName, funcType);
-      func->setAttr(
-          fir::getFortranProcedureFlagsAttrName(),
-          fir::FortranProcedureFlagsEnumAttr::get(
-              builder.getContext(), fir::FortranProcedureFlagsEnum::intrinsic));
-      func.setPrivate();
-    }
-    auto call = fir::CallOp::create(builder, loc, func, mlir::ValueRange{});
-    call.setProcedureAttrsAttr(fir::FortranProcedureFlagsEnumAttr::get(
-        builder.getContext(), fir::FortranProcedureFlagsEnum::intrinsic));
+        fir::runtime::getRuntimeFunc<mkRTKey(CUFCleanupSynchronize)>(loc,
+                                                                     builder);
+    fir::CallOp::create(builder, loc, func, mlir::ValueRange{});
     rewriter.eraseOp(op);
     return mlir::success();
   }

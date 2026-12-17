@@ -935,21 +935,28 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     LLT EltTy = Query.Types[1];
     return VecTy.getElementType() == EltTy;
   };
-  // Integer elements that fit in a GPR are inserted with vmv.s.x and vslideup.
-  LegalityPredicate InsertIntVectorEltPred = [=](const LegalityQuery &Query) {
-    LLT EltTy = Query.Types[1];
-    return Query.Types[0].isScalableVector() && EltTy.isInteger() &&
-           EltTy.getSizeInBits() <= XLen;
-  };
+  // Elements that fit in a GPR or an FPR are inserted with vmv.s.x or vfmv.s.f
+  // and vslideup. A 64-bit FP element on RV32 is inserted from an FPR. 64-bit
+  // integer elements on RV32 are not handled yet.
+  LegalityPredicate InsertVectorEltScalarPred =
+      [=, &ST](const LegalityQuery &Query) {
+        LLT EltTy = Query.Types[1];
+        if (!Query.Types[0].isScalableVector() ||
+            !(EltTy.isInteger() || EltTy.isFloat()))
+          return false;
+        if (EltTy.getSizeInBits() <= XLen)
+          return true;
+        return EltTy.isFloat() && ST.hasStdExtD() && ST.hasVInstructionsF64();
+      };
 
   getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
       .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                    InsertVectorEltPred, InsertIntVectorEltPred,
+                    InsertVectorEltPred, InsertVectorEltScalarPred,
                     typeIs(2, sXLen)))
       .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                    InsertVectorEltPred, typeIs(2, sXLen)))
-      .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
-                   typeIs(2, sXLen)));
+      .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
+                    typeIs(2, sXLen)));
 
   LegalityPredicate ExtractVectorEltPred = [=,
                                             &ST](const LegalityQuery &Query) {
@@ -1443,11 +1450,36 @@ buildSplatPartsS64WithVL(const DstOp &Dst, const SrcOp &Passthru, Register Lo,
   // introduced a case where we're build a s64 where the upper bits are undef
   // yet.
 
-  // Fall back to a stack store and stride x0 vector load.
-  // TODO: need to lower G_SPLAT_VECTOR_SPLIT_I64. This is done in
-  // preprocessDAG in SDAG.
-  return MIB.buildInstr(RISCV::G_SPLAT_VECTOR_SPLIT_I64_VL, {Dst},
-                        {Passthru, Lo, Hi, VL});
+  // Fall back to two scalar stores to a stack temporary and a stride x0 vector
+  // load.
+  MachineFunction &MF = MIB.getMF();
+  int FI =
+      MF.getFrameInfo().CreateStackObject(8, Align(8), /*isSpillSlot=*/false);
+  MachinePointerInfo MPI = MachinePointerInfo::getFixedStack(MF, FI);
+  LLT PtrTy = LLT::pointer(0, MF.getDataLayout().getPointerSizeInBits(0));
+  LLT I32 = LLT::integer(32);
+
+  auto StackSlot = MIB.buildFrameIndex(PtrTy, FI);
+  MIB.buildStore(
+      Lo, StackSlot,
+      *MF.getMachineMemOperand(MPI, MachineMemOperand::MOStore, I32, Align(8)));
+  auto OffsetSlot =
+      MIB.buildObjectPtrOffset(PtrTy, StackSlot, MIB.buildConstant(I32, 4));
+  MIB.buildStore(Hi, OffsetSlot,
+                 *MF.getMachineMemOperand(MPI.getWithOffset(4),
+                                          MachineMemOperand::MOStore, I32,
+                                          Align(4)));
+
+  auto Stride = MIB.buildConstant(I32, 0);
+  auto Load = MIB.buildIntrinsic(Intrinsic::riscv_vlse, {Dst},
+                                 /*HasSideEffects=*/true,
+                                 /*isConvergent=*/false);
+  Passthru.addSrcToMIB(Load);
+  Load.addUse(StackSlot.getReg(0)).addUse(Stride.getReg(0));
+  VL.addSrcToMIB(Load);
+  Load.addMemOperand(MF.getMachineMemOperand(MPI, MachineMemOperand::MOLoad,
+                                             LLT::integer(64), Align(8)));
+  return Load;
 }
 
 static MachineInstrBuilder
@@ -1741,6 +1773,21 @@ bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   const LLT XLenTy = LLT::integer(STI.getXLen());
   std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
 
+  // Insert into a mask vector by zero extending it to an i8 vector, inserting
+  // into that and truncating it back to a mask, as SelectionDAG does. Only the
+  // low bit of the inserted element is defined, so the truncate is done as an
+  // and with 1 and a compare with 0.
+  if (VecTy.getScalarSizeInBits() == 1) {
+    LLT WideTy = VecTy.changeElementType(LLT::integer(8));
+    auto WideVec = MIB.buildZExt(WideTy, Vec);
+    auto Elt = MIB.buildAnyExt(LLT::integer(8), IVE.getElementReg());
+    auto Ins = MIB.buildInsertVectorElement(WideTy, WideVec, Elt, Idx);
+    auto And = MIB.buildAnd(WideTy, Ins, MIB.buildConstant(WideTy, 1));
+    MIB.buildICmp(CmpInst::ICMP_NE, Dst, And, MIB.buildConstant(WideTy, 0));
+    MI.eraseFromParent();
+    return true;
+  }
+
   // If the index is a constant that is known to be in the first one, two or
   // four registers of a register group, only insert into those registers, and
   // insert them back into the vector afterwards.
@@ -1754,9 +1801,9 @@ bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   }
   Register Res = SmallerTy ? MRI.createGenericVirtualRegister(VecTy) : Dst;
 
-  // vmv.s.x writes element 0. It is only selected for types that fit in one
-  // vector register, so for a register group it is done on the low LMUL=1
-  // part. Narrow scalars are any extended to XLen in RegBankSelect.
+  // vmv.s.x and vfmv.s.f write element 0. They are only selected for types
+  // that fit in one vector register, so for a register group it is done on the
+  // low LMUL=1 part. RegBankSelect picks GPR or FPR for the scalar.
   Register Elt = IVE.getElementReg();
   LLT LMUL1Ty = getLMUL1Ty(VecTy);
   bool IsLMUL1 =
