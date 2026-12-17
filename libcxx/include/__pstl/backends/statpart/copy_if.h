@@ -129,18 +129,22 @@ void __flagged_copy(_RandomAccessIterator __first,
                     size_t __true_count,
                     __bitset_view __bitset) {
   auto __output_single = [](auto __src_it, auto __dst_it) {
-    using _ValueType = __iterator_value_type<decltype(__dst_it)>;
     auto __iter_move = [](auto&& __iter) -> decltype(auto) { return std::move(*__iter); };
     if constexpr (_Kind == __output_kind::__copy_assignment)
       *__dst_it = *__src_it;
-    if constexpr (_Kind == __output_kind::__move_construction)
-      ::new (static_cast<void*>(std::addressof(*__dst_it))) _ValueType(__iter_move(__src_it));
+    else if constexpr (_Kind == __output_kind::__move_construction)
+      ::new (static_cast<void*>(std::addressof(*__dst_it)))
+          __iterator_value_type<decltype(__dst_it)>(__iter_move(__src_it));
+    else
+      static_assert(false, "Unexpected output kind");
   };
   auto __output_range = [](auto __src_first, auto __src_last, auto __dst_first) {
     if constexpr (_Kind == __output_kind::__copy_assignment)
       std::copy(__src_first, __src_last, __dst_first);
-    if constexpr (_Kind == __output_kind::__move_construction)
+    else if constexpr (_Kind == __output_kind::__move_construction)
       std::uninitialized_move(__src_first, __src_last, __dst_first);
+    else
+      static_assert(false, "Unexpected output kind");
   };
 
   // First check for the edge-cases when all flags are either 'true' or 'false'.
