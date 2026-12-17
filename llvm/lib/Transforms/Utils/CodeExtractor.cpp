@@ -521,6 +521,33 @@ CodeExtractor::getLifetimeMarkers(const CodeExtractorAnalysisCache &CEAC,
   if (Info.HoistLifeEnd && !ExitBlock)
     return {};
 
+  // If the lifetime.end stays in the region, the object must be dead on every
+  // edge leaving the region: a sunk alloca is freed when the outlined function
+  // returns, but a pointer to it may have escaped and be used after the
+  // region. Walk the region from the point where the object becomes alive and
+  // bail if an exit can be reached without passing the lifetime.end.
+  if (!Info.HoistLifeEnd) {
+    BasicBlock *EndBB = Info.LifeEnd->getParent();
+    BasicBlock *StartBB =
+        Info.SinkLifeStart ? *Blocks.begin() : Info.LifeStart->getParent();
+    SmallVector<BasicBlock *, 8> Worklist;
+    SmallPtrSet<BasicBlock *, 8> Visited;
+    Visited.insert(StartBB);
+    if (StartBB != EndBB ||
+        (!Info.SinkLifeStart && Info.LifeEnd->comesBefore(Info.LifeStart)))
+      Worklist.push_back(StartBB);
+    // Worklist holds blocks at whose end the object may be alive.
+    while (!Worklist.empty()) {
+      BasicBlock *BB = Worklist.pop_back_val();
+      for (BasicBlock *Succ : successors(BB)) {
+        if (!Blocks.count(Succ))
+          return {};
+        if (Succ != EndBB && Visited.insert(Succ).second)
+          Worklist.push_back(Succ);
+      }
+    }
+  }
+
   return Info;
 }
 
