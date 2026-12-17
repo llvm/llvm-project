@@ -2052,6 +2052,30 @@ struct ExhaustibleCapacityWriteFile : public TestCustomFile {
         remaining(capacity), write_err(err_code) {}
 };
 
+struct ErrorWriteFile : public TestCustomFile {
+  size_t partial_written;
+  int write_err;
+  size_t read_calls = 0;
+
+  static FileIOResult fail_write(TestFile *f, const void *, size_t) {
+    auto *ef = static_cast<ErrorWriteFile *>(f);
+    return {ef->partial_written, ef->write_err};
+  }
+  static FileIOResult count_read(TestFile *f, void *, size_t) {
+    ++static_cast<ErrorWriteFile *>(f)->read_calls;
+    return 0;
+  }
+
+  static constexpr TestFile::Ops OPS{&fail_write, &count_read, nullptr,
+                                     nullptr};
+
+  ErrorWriteFile(uint8_t *buf, size_t size, int bufmode, FileMode mode,
+                 size_t partial, int err_code)
+      : TestCustomFile(&OPS, buf, size, bufmode, /*owned=*/false, mode,
+                       /*owned_file=*/false),
+        partial_written(partial), write_err(err_code) {}
+};
+
 } // namespace
 
 TEST(LlvmLibcFileTest, LineBufferedWriteOfRemainderPropagatesError) {
@@ -2064,4 +2088,87 @@ TEST(LlvmLibcFileTest, LineBufferedWriteOfRemainderPropagatesError) {
   EXPECT_EQ(res.error, EPIPE);
   EXPECT_EQ(res.value, size_t(4));
   EXPECT_TRUE(f.error());
+}
+
+TEST(LlvmLibcFileTest, UnbufferedAndLineBufferedWritePropagateError) {
+  auto check_write = [](uint8_t *buf, size_t bufsize, int bufmode,
+                        const char *data, size_t len, size_t partial,
+                        int err_code) {
+    ErrorWriteFile f(buf, bufsize, bufmode, FileMode("w"), partial, err_code);
+    scope_exit close_f([&] { EXPECT_EQ(f.close(), 0); });
+    auto res = f.write(data, len);
+    EXPECT_EQ(res.value, partial);
+    EXPECT_TRUE(res.has_error());
+    EXPECT_EQ(res.error, err_code);
+    EXPECT_TRUE(f.error());
+  };
+
+  check_write(nullptr, 0, _IONBF, "abc", 3, /*partial=*/0, EIO);
+  // Partial failing unbuffered write preserves both byte count and error.
+  check_write(nullptr, 0, _IONBF, "abc", 3, /*partial=*/1, ENOSPC);
+  // Line-buffered newline flush preserves both partial count and error.
+  uint8_t buf[16] = {};
+  check_write(buf, sizeof(buf), _IOLBF, "ab\ncd", 5, /*partial=*/2, ENOSPC);
+}
+
+TEST(LlvmLibcFileTest, ReadAfterWriteResetsBufferState) {
+  char file_buf[16];
+  StringFile *f =
+      new_string_file(file_buf, sizeof(file_buf), _IOFBF, false, "w+");
+  ASSERT_NE(f, nullptr);
+  scope_exit close_file([&] { EXPECT_EQ(f->close(), 0); });
+  f->reset_and_fill("hello", 5);
+
+  // Buffer a write so prev_op == WRITE and pos > 0 while read_limit == 0.
+  ASSERT_EQ(f->write("abc", 3).value, size_t(3));
+
+  // Transitioning directly to read must flush pending output and reset buffer
+  // indices instead of underflowing (read_limit - pos) or discarding writes.
+  char out[3] = {0};
+  auto res = f->read(out, 2);
+  EXPECT_FALSE(res.has_error());
+  EXPECT_EQ(res.value, size_t(2));
+  EXPECT_STREQ(out, "lo");
+  EXPECT_STREQ(f->get_str(), "abclo");
+}
+
+TEST(LlvmLibcFileTest, ReadAfterWritePropagatesFlushError) {
+  // Explicit write error during WRITE -> READ flush aborts read without
+  // invoking the underlying read op.
+  {
+    uint8_t buf[16] = {};
+    ErrorWriteFile f(buf, sizeof(buf), _IOFBF, FileMode("w+"), /*partial=*/0,
+                     ENOSPC);
+    scope_exit close_f([&] { EXPECT_EQ(f.close(), ENOSPC); });
+    ASSERT_EQ(f.write("abc", 3).value, size_t(3));
+
+    char out[4] = {};
+    auto res = f.read(out, sizeof(out));
+    EXPECT_EQ(res.value, size_t(0));
+    EXPECT_TRUE(res.has_error());
+    EXPECT_EQ(res.error, ENOSPC);
+    EXPECT_TRUE(f.error());
+    EXPECT_EQ(f.read_calls, size_t(0));
+  }
+
+  // Short write with error == 0 must fail both flush() and WRITE -> READ with
+  // EIO rather than silently succeeding.
+  {
+    uint8_t buf[16] = {};
+    ErrorWriteFile f(buf, sizeof(buf), _IOFBF, FileMode("w+"), /*partial=*/1,
+                     0);
+    scope_exit close_f([&] { EXPECT_EQ(f.close(), EIO); });
+    ASSERT_EQ(f.write("abc", 3).value, size_t(3));
+
+    EXPECT_EQ(f.flush(), EIO);
+    EXPECT_TRUE(f.error());
+
+    char out[4] = {};
+    auto res = f.read(out, sizeof(out));
+    EXPECT_EQ(res.value, size_t(0));
+    EXPECT_TRUE(res.has_error());
+    EXPECT_EQ(res.error, EIO);
+    EXPECT_TRUE(f.error());
+    EXPECT_EQ(f.read_calls, size_t(0));
+  }
 }

@@ -1054,3 +1054,234 @@ exit:
   store i8 %t3, ptr %o3, align 1
   ret void
 }
+
+define void @array_phi_shared_preheader_gather(float %x, i64 %n) {
+; CHECK-LABEL: @array_phi_shared_preheader_gather(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[INIT:%.*]] = insertvalue [2 x float] zeroinitializer, float [[X:%.*]], 1
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[A:%.*]] = phi [2 x float] [ [[INIT]], [[ENTRY]] ], [ [[NA1:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[B:%.*]] = phi [2 x float] [ [[INIT]], [[ENTRY]] ], [ zeroinitializer, [[LOOP]] ]
+; CHECK-NEXT:    [[A0:%.*]] = extractvalue [2 x float] [[A]], 0
+; CHECK-NEXT:    [[A1:%.*]] = extractvalue [2 x float] [[A]], 1
+; CHECK-NEXT:    [[B0:%.*]] = extractvalue [2 x float] [[B]], 0
+; CHECK-NEXT:    [[B1:%.*]] = extractvalue [2 x float] [[B]], 1
+; CHECK-NEXT:    [[S0:%.*]] = fadd float [[A0]], [[B0]]
+; CHECK-NEXT:    [[S1:%.*]] = fadd float [[A1]], [[B1]]
+; CHECK-NEXT:    [[NA0:%.*]] = insertvalue [2 x float] poison, float [[S0]], 0
+; CHECK-NEXT:    [[NA1]] = insertvalue [2 x float] [[NA0]], float [[S1]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %init = insertvalue [2 x float] zeroinitializer, float %x, 1
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %a = phi [2 x float] [ %init, %entry ], [ %na1, %loop ]
+  %b = phi [2 x float] [ %init, %entry ], [ zeroinitializer, %loop ]
+  %a0 = extractvalue [2 x float] %a, 0
+  %a1 = extractvalue [2 x float] %a, 1
+  %b0 = extractvalue [2 x float] %b, 0
+  %b1 = extractvalue [2 x float] %b, 1
+  %s0 = fadd float %a0, %b0
+  %s1 = fadd float %a1, %b1
+  %na0 = insertvalue [2 x float] poison, float %s0, 0
+  %na1 = insertvalue [2 x float] %na0, float %s1, 1
+  %iv.next = add i64 %iv, 1
+  %cmp = icmp ult i64 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @array_phi_shared_preheader_gather_vec(float %x0, float %x1, float %x2, float %x3, ptr %out, i64 %n) {
+; CHECK-LABEL: @array_phi_shared_preheader_gather_vec(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[IA0:%.*]] = insertvalue [4 x float] poison, float [[X0:%.*]], 0
+; CHECK-NEXT:    [[IA1:%.*]] = insertvalue [4 x float] [[IA0]], float [[X1:%.*]], 1
+; CHECK-NEXT:    [[IA2:%.*]] = insertvalue [4 x float] [[IA1]], float [[X2:%.*]], 2
+; CHECK-NEXT:    [[IA3:%.*]] = insertvalue [4 x float] [[IA2]], float [[X3:%.*]], 3
+; CHECK-NEXT:    [[IB0:%.*]] = insertvalue [4 x float] poison, float [[X3]], 0
+; CHECK-NEXT:    [[IB1:%.*]] = insertvalue [4 x float] [[IB0]], float [[X2]], 1
+; CHECK-NEXT:    [[IB2:%.*]] = insertvalue [4 x float] [[IB1]], float [[X1]], 2
+; CHECK-NEXT:    [[IB3:%.*]] = insertvalue [4 x float] [[IB2]], float [[X0]], 3
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[A:%.*]] = phi [4 x float] [ [[IA3]], [[ENTRY]] ], [ [[NA3:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[B:%.*]] = phi [4 x float] [ [[IB3]], [[ENTRY]] ], [ [[NB3:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[A0:%.*]] = extractvalue [4 x float] [[A]], 0
+; CHECK-NEXT:    [[A1:%.*]] = extractvalue [4 x float] [[A]], 1
+; CHECK-NEXT:    [[A2:%.*]] = extractvalue [4 x float] [[A]], 2
+; CHECK-NEXT:    [[A3:%.*]] = extractvalue [4 x float] [[A]], 3
+; CHECK-NEXT:    [[B0:%.*]] = extractvalue [4 x float] [[B]], 0
+; CHECK-NEXT:    [[B1:%.*]] = extractvalue [4 x float] [[B]], 1
+; CHECK-NEXT:    [[B2:%.*]] = extractvalue [4 x float] [[B]], 2
+; CHECK-NEXT:    [[B3:%.*]] = extractvalue [4 x float] [[B]], 3
+; CHECK-NEXT:    [[S0:%.*]] = fadd float [[A0]], [[B0]]
+; CHECK-NEXT:    [[S1:%.*]] = fadd float [[A1]], [[B1]]
+; CHECK-NEXT:    [[S2:%.*]] = fadd float [[A2]], [[B2]]
+; CHECK-NEXT:    [[S3:%.*]] = fadd float [[A3]], [[B3]]
+; CHECK-NEXT:    [[M0:%.*]] = fmul float [[B0]], 2.000000e+00
+; CHECK-NEXT:    [[M1:%.*]] = fmul float [[B1]], 2.000000e+00
+; CHECK-NEXT:    [[M2:%.*]] = fmul float [[B2]], 2.000000e+00
+; CHECK-NEXT:    [[M3:%.*]] = fmul float [[B3]], 2.000000e+00
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds float, ptr [[OUT:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 1
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 2
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 3
+; CHECK-NEXT:    store float [[S0]], ptr [[BASE]], align 4
+; CHECK-NEXT:    store float [[S1]], ptr [[O1]], align 4
+; CHECK-NEXT:    store float [[S2]], ptr [[O2]], align 4
+; CHECK-NEXT:    store float [[S3]], ptr [[O3]], align 4
+; CHECK-NEXT:    [[NA0:%.*]] = insertvalue [4 x float] poison, float [[S0]], 0
+; CHECK-NEXT:    [[NA1:%.*]] = insertvalue [4 x float] [[NA0]], float [[S1]], 1
+; CHECK-NEXT:    [[NA2:%.*]] = insertvalue [4 x float] [[NA1]], float [[S2]], 2
+; CHECK-NEXT:    [[NA3]] = insertvalue [4 x float] [[NA2]], float [[S3]], 3
+; CHECK-NEXT:    [[NB0:%.*]] = insertvalue [4 x float] poison, float [[M0]], 0
+; CHECK-NEXT:    [[NB1:%.*]] = insertvalue [4 x float] [[NB0]], float [[M1]], 1
+; CHECK-NEXT:    [[NB2:%.*]] = insertvalue [4 x float] [[NB1]], float [[M2]], 2
+; CHECK-NEXT:    [[NB3]] = insertvalue [4 x float] [[NB2]], float [[M3]], 3
+; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %ia0 = insertvalue [4 x float] poison, float %x0, 0
+  %ia1 = insertvalue [4 x float] %ia0, float %x1, 1
+  %ia2 = insertvalue [4 x float] %ia1, float %x2, 2
+  %ia3 = insertvalue [4 x float] %ia2, float %x3, 3
+  %ib0 = insertvalue [4 x float] poison, float %x3, 0
+  %ib1 = insertvalue [4 x float] %ib0, float %x2, 1
+  %ib2 = insertvalue [4 x float] %ib1, float %x1, 2
+  %ib3 = insertvalue [4 x float] %ib2, float %x0, 3
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %a = phi [4 x float] [ %ia3, %entry ], [ %na3, %loop ]
+  %b = phi [4 x float] [ %ib3, %entry ], [ %nb3, %loop ]
+  %a0 = extractvalue [4 x float] %a, 0
+  %a1 = extractvalue [4 x float] %a, 1
+  %a2 = extractvalue [4 x float] %a, 2
+  %a3 = extractvalue [4 x float] %a, 3
+  %b0 = extractvalue [4 x float] %b, 0
+  %b1 = extractvalue [4 x float] %b, 1
+  %b2 = extractvalue [4 x float] %b, 2
+  %b3 = extractvalue [4 x float] %b, 3
+  %s0 = fadd float %a0, %b0
+  %s1 = fadd float %a1, %b1
+  %s2 = fadd float %a2, %b2
+  %s3 = fadd float %a3, %b3
+  %m0 = fmul float %b0, 2.0
+  %m1 = fmul float %b1, 2.0
+  %m2 = fmul float %b2, 2.0
+  %m3 = fmul float %b3, 2.0
+  %base = getelementptr inbounds float, ptr %out, i64 %iv
+  %o1 = getelementptr inbounds float, ptr %base, i64 1
+  %o2 = getelementptr inbounds float, ptr %base, i64 2
+  %o3 = getelementptr inbounds float, ptr %base, i64 3
+  store float %s0, ptr %base, align 4
+  store float %s1, ptr %o1, align 4
+  store float %s2, ptr %o2, align 4
+  store float %s3, ptr %o3, align 4
+  %na0 = insertvalue [4 x float] poison, float %s0, 0
+  %na1 = insertvalue [4 x float] %na0, float %s1, 1
+  %na2 = insertvalue [4 x float] %na1, float %s2, 2
+  %na3 = insertvalue [4 x float] %na2, float %s3, 3
+  %nb0 = insertvalue [4 x float] poison, float %m0, 0
+  %nb1 = insertvalue [4 x float] %nb0, float %m1, 1
+  %nb2 = insertvalue [4 x float] %nb1, float %m2, 2
+  %nb3 = insertvalue [4 x float] %nb2, float %m3, 3
+  %iv.next = add i64 %iv, 4
+  %cmp = icmp ult i64 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @array_phi_copyable_latch(ptr %in, ptr %out, i64 %n) {
+; CHECK-LABEL: @array_phi_copyable_latch(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[ACC:%.*]] = phi [4 x i32] [ zeroinitializer, [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[E0:%.*]] = extractvalue [4 x i32] [[ACC]], 0
+; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x i32] [[ACC]], 1
+; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x i32] [[ACC]], 2
+; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x i32] [[ACC]], 3
+; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds i32, ptr [[IN:%.*]], i64 [[IV]]
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 2
+; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 3
+; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[BASE]], align 4
+; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 4
+; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3]], align 4
+; CHECK-NEXT:    [[A0:%.*]] = add i32 [[E0]], [[L0]]
+; CHECK-NEXT:    [[A2:%.*]] = add i32 [[E2]], [[L2]]
+; CHECK-NEXT:    [[A3:%.*]] = add i32 [[E3]], [[L3]]
+; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x i32] poison, i32 [[A0]], 0
+; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x i32] [[INS0]], i32 [[E1]], 1
+; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x i32] [[INS1]], i32 [[A2]], 2
+; CHECK-NEXT:    [[INS3]] = insertvalue [4 x i32] [[INS2]], i32 [[A3]], 3
+; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds i32, ptr [[OUT:%.*]], i64 1
+; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 3
+; CHECK-NEXT:    store i32 [[A0]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store i32 [[E1]], ptr [[O1]], align 4
+; CHECK-NEXT:    store i32 [[A2]], ptr [[O2]], align 4
+; CHECK-NEXT:    store i32 [[A3]], ptr [[O3]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %acc = phi [4 x i32] [ zeroinitializer, %entry ], [ %ins3, %loop ]
+  %e0 = extractvalue [4 x i32] %acc, 0
+  %e1 = extractvalue [4 x i32] %acc, 1
+  %e2 = extractvalue [4 x i32] %acc, 2
+  %e3 = extractvalue [4 x i32] %acc, 3
+  %base = getelementptr inbounds i32, ptr %in, i64 %iv
+  %p2 = getelementptr inbounds i32, ptr %base, i64 2
+  %p3 = getelementptr inbounds i32, ptr %base, i64 3
+  %l0 = load i32, ptr %base, align 4
+  %l2 = load i32, ptr %p2, align 4
+  %l3 = load i32, ptr %p3, align 4
+  %a0 = add i32 %e0, %l0
+  %a2 = add i32 %e2, %l2
+  %a3 = add i32 %e3, %l3
+  %ins0 = insertvalue [4 x i32] poison, i32 %a0, 0
+  %ins1 = insertvalue [4 x i32] %ins0, i32 %e1, 1
+  %ins2 = insertvalue [4 x i32] %ins1, i32 %a2, 2
+  %ins3 = insertvalue [4 x i32] %ins2, i32 %a3, 3
+  %iv.next = add i64 %iv, 4
+  %cmp = icmp ult i64 %iv.next, %n
+  br i1 %cmp, label %loop, label %exit
+
+exit:
+  %o1 = getelementptr inbounds i32, ptr %out, i64 1
+  %o2 = getelementptr inbounds i32, ptr %out, i64 2
+  %o3 = getelementptr inbounds i32, ptr %out, i64 3
+  store i32 %a0, ptr %out, align 4
+  store i32 %e1, ptr %o1, align 4
+  store i32 %a2, ptr %o2, align 4
+  store i32 %a3, ptr %o3, align 4
+  ret void
+}

@@ -7896,6 +7896,8 @@ public:
 /// only permutes within these groups.
 ///
 /// Groups are either contiguous sequences of 1s, or non-1s (1-element groups).
+/// A scalable `[1]` has runtime size `vscale`, so it is treated as a non-unit
+/// dim.
 /// Consider broadcasting 4x1x1x7 to 2x3x4x5x6x7. This is equivalent to
 /// broadcasting from 1x1x4x1x1x7.
 ///                   ^^^ ^ ^^^ ^
@@ -7931,14 +7933,20 @@ public:
 
     ArrayRef<int64_t> permutation = transpose.getPermutation();
     ArrayRef<int64_t> inputShape = inputType.getShape();
+    ArrayRef<bool> inputDimIsScalable = inputType.getScalableDims();
     int64_t inputRank = inputType.getRank();
     int64_t outputRank = transpose.getType().getRank();
     int64_t deltaRank = outputRank - inputRank;
 
+    auto isNonScalableUnitDim = [&](int64_t dim) {
+      return inputShape[dim] == 1 && !inputDimIsScalable[dim];
+    };
+
     int low = 0;
     for (int inputIndex = 0; inputIndex < inputRank; ++inputIndex) {
-      bool notOne = inputShape[inputIndex] != 1;
-      bool prevNotOne = (inputIndex != 0 && inputShape[inputIndex - 1] != 1);
+      bool notOne = !isNonScalableUnitDim(inputIndex);
+      bool prevNotOne =
+          (inputIndex != 0 && !isNonScalableUnitDim(inputIndex - 1));
       bool groupEndFound = notOne || prevNotOne;
       if (groupEndFound) {
         int high = inputIndex + deltaRank;
