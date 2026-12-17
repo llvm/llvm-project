@@ -1750,7 +1750,8 @@ define i64 @same_exit_block_pre_inc_use1_unknown_step(ptr dereferenceable(1024) 
 ; CHECK:       vector.early.exit:
 ; CHECK-NEXT:    [[TMP9:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP6]], i1 false)
 ; CHECK-NEXT:    [[TMP10:%.*]] = add i64 [[INDEX1]], [[TMP9]]
-; CHECK-NEXT:    [[TMP11:%.*]] = mul i64 [[TMP10]], [[STEP]]
+; CHECK-NEXT:    [[TMP13:%.*]] = freeze i64 [[STEP]]
+; CHECK-NEXT:    [[TMP11:%.*]] = mul i64 [[TMP10]], [[TMP13]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = add i64 100, [[TMP11]]
 ; CHECK-NEXT:    br label [[LOOP_END]]
 ; CHECK:       loop.end:
@@ -1871,7 +1872,8 @@ define i64 @same_exit_block_pre_inc_use1_expanded_step(ptr dereferenceable(1024)
 ; CHECK:       vector.early.exit:
 ; CHECK-NEXT:    [[TMP9:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP6]], i1 false)
 ; CHECK-NEXT:    [[TMP10:%.*]] = add i64 [[INDEX1]], [[TMP9]]
-; CHECK-NEXT:    [[TMP11:%.*]] = mul i64 [[TMP10]], [[STEP]]
+; CHECK-NEXT:    [[TMP13:%.*]] = freeze i64 [[STEP]]
+; CHECK-NEXT:    [[TMP11:%.*]] = mul i64 [[TMP10]], [[TMP13]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = add i64 100, [[TMP11]]
 ; CHECK-NEXT:    br label [[LOOP_END]]
 ; CHECK:       loop.end:
