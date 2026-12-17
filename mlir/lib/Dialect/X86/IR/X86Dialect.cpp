@@ -69,12 +69,29 @@ SmallVector<Value> x86::avx512::MaskCompressOp::getIntrinsicOperands(
   return SmallVector<Value>{adaptor.getA(), src, adaptor.getK()};
 }
 
+// Materializes an i32 immediate attribute as an LLVM constant, so that it
+// reaches the intrinsic call as the constant its ImmArg parameter requires.
+static Value createI32Immediate(Location loc, IntegerAttr imm,
+                                RewriterBase &rewriter) {
+  return LLVM::ConstantOp::create(rewriter, loc, rewriter.getI32Type(), imm);
+}
+
+SmallVector<Value> x86::avx512::MaskRndScaleOp::getIntrinsicOperands(
+    ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
+    RewriterBase &rewriter) {
+  Location loc = getLoc();
+  Adaptor adaptor(operands, *this);
+  return {adaptor.getSrc(), createI32Immediate(loc, getKAttr(), rewriter),
+          adaptor.getA(), adaptor.getImm(),
+          createI32Immediate(loc, getRoundingAttr(), rewriter)};
+}
+
 SmallVector<Value> x86::avx512::MaskScaleFOp::getIntrinsicOperands(
     ArrayRef<Value> operands, const LLVMTypeConverter &typeConverter,
     RewriterBase &rewriter) {
   Adaptor adaptor(operands, *this);
   return {adaptor.getA(), adaptor.getB(), adaptor.getSrc(), adaptor.getK(),
-          adaptor.getRounding()};
+          createI32Immediate(getLoc(), getRoundingAttr(), rewriter)};
 }
 
 SmallVector<Value>
