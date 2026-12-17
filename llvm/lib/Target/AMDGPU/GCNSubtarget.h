@@ -563,6 +563,8 @@ public:
 
   bool hasFmaakFmamkF64Insts() const { return hasGFX1250Insts(); }
 
+  bool hasXor3Insts() const { return getGeneration() >= GFX10; }
+
   bool hasNonNSAEncoding() const { return getGeneration() < GFX12; }
 
   unsigned getNSAMaxSize(bool HasSampler = false) const {
