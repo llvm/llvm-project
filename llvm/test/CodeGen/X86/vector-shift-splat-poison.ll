@@ -7,7 +7,7 @@ define <16 x i8> @splatvar_shl_v16i8_poison(i8 %amt) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    movzbl %dil, %eax
 ; CHECK-NEXT:    movd %eax, %xmm0
-; CHECK-NEXT:    movdqa {{.*#+}} xmm1 = [1,u,2,u,3,u,4,u,5,u,6,u,7,u,8,u]
+; CHECK-NEXT:    movdqa {{.*#+}} xmm1 = [1,0,2,0,3,0,4,0,5,0,6,0,7,0,8,0]
 ; CHECK-NEXT:    psllw %xmm0, %xmm1
 ; CHECK-NEXT:    pcmpeqd %xmm2, %xmm2
 ; CHECK-NEXT:    psllw %xmm0, %xmm2
