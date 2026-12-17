@@ -2097,7 +2097,8 @@ public:
     const SCEV *LoadEv = SE->getSCEV(IncPtr);
     const APInt *Step;
     if (!match(LoadEv,
-               m_scev_AffineAddRec(m_SCEV(LoadBaseEv), m_scev_APInt(Step))))
+               m_scev_AffineAddRec(m_SCEV(LoadBaseEv), m_scev_APInt(Step),
+                                   m_SpecificLoop(CurLoop))))
       return false;
 
     LLVM_DEBUG(dbgs() << "pointer load scev: " << *LoadEv << "\n");
@@ -2150,7 +2151,7 @@ public:
       // idiom, we can expand all lcssa phi with {n,+,1} as (n + strlen) and use
       // SCEVExpander materialize the loop output.
       const SCEVAddRecExpr *AddRecEv = dyn_cast<SCEVAddRecExpr>(Ev);
-      if (!AddRecEv || !AddRecEv->isAffine())
+      if (!AddRecEv || !AddRecEv->isAffine() || AddRecEv->getLoop() != CurLoop)
         return false;
 
       // We only want RecAddExpr with recurrence step that is constant. This
