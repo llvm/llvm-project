@@ -148,11 +148,17 @@ LogicalResult ModuleToObject::loadBitcodeFilesFromList(
 std::unique_ptr<llvm::Module>
 ModuleToObject::translateToLLVMIR(llvm::LLVMContext &llvmContext) {
   // Translate with the data layout of the target: the translation computes
-  // sizes and offsets from it.
+  // sizes and offsets from it. `setDataLayoutAndTriple` sets it on a module,
+  // so read it from an empty one. What the hook leaves unset is not passed.
+  llvm::Module targetModule("", llvmContext);
+  setDataLayoutAndTriple(targetModule);
+  const llvm::DataLayout &dataLayout = targetModule.getDataLayout();
+  const llvm::Triple &targetTriple = targetModule.getTargetTriple();
   return translateModuleToLLVMIR(
       &getOperation(), llvmContext, "LLVMDialectModule",
       /*disableVerification=*/false, /*fs=*/nullptr,
-      [this](llvm::Module &llvmModule) { setDataLayoutAndTriple(llvmModule); });
+      dataLayout.isDefault() ? nullptr : &dataLayout,
+      targetTriple.empty() ? nullptr : &targetTriple);
 }
 
 LogicalResult

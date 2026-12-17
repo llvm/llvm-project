@@ -71,7 +71,7 @@ class ModuleTranslation {
   friend std::unique_ptr<llvm::Module>
   mlir::translateModuleToLLVMIR(Operation *, llvm::LLVMContext &, StringRef,
                                 bool, llvm::vfs::FileSystem *,
-                                llvm::function_ref<void(llvm::Module &)>);
+                                const llvm::DataLayout *, const llvm::Triple *);
 
 public:
   /// Stores the mapping between a function name and its LLVM IR representation.

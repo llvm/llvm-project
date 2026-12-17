@@ -2748,7 +2748,7 @@ prepareLLVMModule(Operation *m, llvm::LLVMContext &llvmContext,
 std::unique_ptr<llvm::Module> mlir::translateModuleToLLVMIR(
     Operation *module, llvm::LLVMContext &llvmContext, StringRef name,
     bool disableVerification, llvm::vfs::FileSystem *fs,
-    function_ref<void(llvm::Module &)> configureModule) {
+    const llvm::DataLayout *dataLayout, const llvm::Triple *targetTriple) {
   if (!satisfiesLLVMModule(module)) {
     module->emitOpError("can not be translated to an LLVMIR module");
     return nullptr;
@@ -2761,8 +2761,10 @@ std::unique_ptr<llvm::Module> mlir::translateModuleToLLVMIR(
 
   // The translation computes sizes and offsets from the data layout, so the
   // final one must be set before any operation is translated.
-  if (configureModule)
-    configureModule(*llvmModule);
+  if (dataLayout)
+    llvmModule->setDataLayout(*dataLayout);
+  if (targetTriple)
+    llvmModule->setTargetTriple(*targetTriple);
 
   LLVM::ensureDistinctSuccessors(module);
   LLVM::legalizeDIExpressionsRecursively(module);
