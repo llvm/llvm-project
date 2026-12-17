@@ -14,6 +14,7 @@
 #include "lldb/Breakpoint/BreakpointPrecondition.h"
 #include "lldb/Breakpoint/BreakpointResolver.h"
 #include "lldb/Breakpoint/BreakpointResolverFileLine.h"
+#include "lldb/Breakpoint/BreakpointSite.h"
 #include "lldb/Core/Address.h"
 #include "lldb/Core/Architecture.h"
 #include "lldb/Core/Debugger.h"
@@ -564,6 +565,18 @@ void Breakpoint::ResolveBreakpointInModules(ModuleList &module_list,
 
 void Breakpoint::ClearAllBreakpointSites() {
   m_locations.ClearAllBreakpointSites();
+}
+
+void Breakpoint::SectionDidUnload(const Section &section) {
+  Log *log = GetLog(LLDBLog::Breakpoints);
+  for (const auto &loc : m_locations.BreakpointLocations()) {
+    SectionSP loc_section = loc->GetAddress().GetSection();
+    if (!loc_section || !loc_section->IsDescendant(&section))
+      continue;
+
+    if (llvm::Error error = loc->UpdateBreakpointSiteAfterSectionUnload())
+      LLDB_LOG_ERROR(log, std::move(error), "{0}");
+  }
 }
 
 // ModulesChanged: Pass in a list of new modules, and

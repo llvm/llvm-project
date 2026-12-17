@@ -425,6 +425,9 @@ public:
 
   /// Clear the base load address for a module section.
   ///
+  /// Other section mappings remain in effect. The target broadcasts a
+  /// module unload only when the last mapping in the module is cleared.
+  ///
   /// \param[in] section
   ///     The section whose base load address will be cleared within
   ///     this target.
