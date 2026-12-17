@@ -1022,6 +1022,12 @@ void NumericalStabilitySanitizer::emitFCmpCheck(FCmpInst &FCmp,
         FCmpBuilder.CreateAndReduce(OriginalAndShadowFcmpMatch);
   }
 
+  // The original or shadow fcmp may be poison (e.g. due to fast-math flags or
+  // poison operands), and branching on poison is undefined behavior, so freeze
+  // the condition. The instrumented program must not gain UB.
+  OriginalAndShadowFcmpMatch =
+      FCmpBuilder.CreateFreeze(OriginalAndShadowFcmpMatch);
+
   // Use MDBuilder(*C).createLikelyBranchWeights() because "match" is the common
   // case.
   FCmpBuilder.CreateCondBr(OriginalAndShadowFcmpMatch, NextBB, FailBB,
