@@ -32,10 +32,10 @@ typedef void *overaligned_ptr_t __attribute__((aligned(32)));
 // ILP32-LABEL: define dso_local range(i32 0, 2) i32 @read_overaligned_int(
 // ILP32-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
 // ILP32-NEXT:  [[ENTRY:.*:]]
-// ILP32-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 31
-// ILP32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 32 ptr @llvm.ptrmask.p0.i32(ptr nonnull [[TMP0]], i32 -32)
+// ILP32-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 7
+// ILP32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 8 ptr @llvm.ptrmask.p0.i32(ptr nonnull [[TMP0]], i32 -8)
 // ILP32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 8
-// ILP32-NEXT:    [[TMP1:%.*]] = load i64, ptr [[ARGP_CUR_ALIGNED]], align 32, !tbaa [[TBAA10:![0-9]+]]
+// ILP32-NEXT:    [[TMP1:%.*]] = load i64, ptr [[ARGP_CUR_ALIGNED]], align 8, !tbaa [[TBAA10:![0-9]+]]
 // ILP32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARGP_NEXT]], align 8, !tbaa [[TBAA12:![0-9]+]]
 // ILP32-NEXT:    [[CMP:%.*]] = icmp eq i64 [[TMP1]], 1
 // ILP32-NEXT:    [[CMP3:%.*]] = icmp eq i32 [[TMP2]], 2
@@ -46,10 +46,10 @@ typedef void *overaligned_ptr_t __attribute__((aligned(32)));
 // LP64-LABEL: define dso_local signext range(i32 0, 2) i32 @read_overaligned_int(
 // LP64-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
 // LP64-NEXT:  [[ENTRY:.*:]]
-// LP64-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 31
-// LP64-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 32 ptr @llvm.ptrmask.p0.i64(ptr nonnull [[TMP0]], i64 -32)
+// LP64-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 15
+// LP64-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 16 ptr @llvm.ptrmask.p0.i64(ptr nonnull [[TMP0]], i64 -16)
 // LP64-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
-// LP64-NEXT:    [[TMP1:%.*]] = load i128, ptr [[ARGP_CUR_ALIGNED]], align 32, !tbaa [[TBAA11:![0-9]+]]
+// LP64-NEXT:    [[TMP1:%.*]] = load i128, ptr [[ARGP_CUR_ALIGNED]], align 16, !tbaa [[TBAA11:![0-9]+]]
 // LP64-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARGP_NEXT]], align 16, !tbaa [[TBAA13:![0-9]+]]
 // LP64-NEXT:    [[CMP:%.*]] = icmp eq i128 [[TMP1]], 1
 // LP64-NEXT:    [[CMP3:%.*]] = icmp eq i32 [[TMP2]], 2
@@ -90,25 +90,29 @@ int read_overaligned_int(__builtin_va_list ap) {
 // ILP32-LABEL: define dso_local range(i32 0, 2) i32 @read_underaligned_int(
 // ILP32-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // ILP32-NEXT:  [[ENTRY:.*:]]
-// ILP32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 8
-// ILP32-NEXT:    [[TMP0:%.*]] = load i64, ptr [[AP]], align 4, !tbaa [[TBAA10]]
-// ILP32-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARGP_NEXT]], align 4, !tbaa [[TBAA12]]
-// ILP32-NEXT:    [[CMP:%.*]] = icmp eq i64 [[TMP0]], 1
-// ILP32-NEXT:    [[CMP3:%.*]] = icmp eq i32 [[TMP1]], 2
-// ILP32-NEXT:    [[TMP2:%.*]] = select i1 [[CMP]], i1 [[CMP3]], i1 false
-// ILP32-NEXT:    [[LAND_EXT:%.*]] = zext i1 [[TMP2]] to i32
+// ILP32-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 7
+// ILP32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 8 ptr @llvm.ptrmask.p0.i32(ptr nonnull [[TMP0]], i32 -8)
+// ILP32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 8
+// ILP32-NEXT:    [[TMP1:%.*]] = load i64, ptr [[ARGP_CUR_ALIGNED]], align 8, !tbaa [[TBAA10]]
+// ILP32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARGP_NEXT]], align 8, !tbaa [[TBAA12]]
+// ILP32-NEXT:    [[CMP:%.*]] = icmp eq i64 [[TMP1]], 1
+// ILP32-NEXT:    [[CMP3:%.*]] = icmp eq i32 [[TMP2]], 2
+// ILP32-NEXT:    [[TMP3:%.*]] = select i1 [[CMP]], i1 [[CMP3]], i1 false
+// ILP32-NEXT:    [[LAND_EXT:%.*]] = zext i1 [[TMP3]] to i32
 // ILP32-NEXT:    ret i32 [[LAND_EXT]]
 //
 // LP64-LABEL: define dso_local signext range(i32 0, 2) i32 @read_underaligned_int(
 // LP64-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // LP64-NEXT:  [[ENTRY:.*:]]
-// LP64-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 16
-// LP64-NEXT:    [[TMP0:%.*]] = load i128, ptr [[AP]], align 8, !tbaa [[TBAA11]]
-// LP64-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARGP_NEXT]], align 8, !tbaa [[TBAA13]]
-// LP64-NEXT:    [[CMP:%.*]] = icmp eq i128 [[TMP0]], 1
-// LP64-NEXT:    [[CMP3:%.*]] = icmp eq i32 [[TMP1]], 2
-// LP64-NEXT:    [[TMP2:%.*]] = select i1 [[CMP]], i1 [[CMP3]], i1 false
-// LP64-NEXT:    [[LAND_EXT:%.*]] = zext i1 [[TMP2]] to i32
+// LP64-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 15
+// LP64-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 16 ptr @llvm.ptrmask.p0.i64(ptr nonnull [[TMP0]], i64 -16)
+// LP64-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
+// LP64-NEXT:    [[TMP1:%.*]] = load i128, ptr [[ARGP_CUR_ALIGNED]], align 16, !tbaa [[TBAA11]]
+// LP64-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARGP_NEXT]], align 16, !tbaa [[TBAA13]]
+// LP64-NEXT:    [[CMP:%.*]] = icmp eq i128 [[TMP1]], 1
+// LP64-NEXT:    [[CMP3:%.*]] = icmp eq i32 [[TMP2]], 2
+// LP64-NEXT:    [[TMP3:%.*]] = select i1 [[CMP]], i1 [[CMP3]], i1 false
+// LP64-NEXT:    [[LAND_EXT:%.*]] = zext i1 [[TMP3]] to i32
 // LP64-NEXT:    ret i32 [[LAND_EXT]]
 //
 // ILP32E-LABEL: define dso_local range(i32 0, 2) i32 @read_underaligned_int(
@@ -144,10 +148,10 @@ int read_underaligned_int(__builtin_va_list ap) {
 // ILP32-LABEL: define dso_local range(i32 0, 2) i32 @read_overaligned_float(
 // ILP32-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // ILP32-NEXT:  [[ENTRY:.*:]]
-// ILP32-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 31
-// ILP32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 32 ptr @llvm.ptrmask.p0.i32(ptr nonnull [[TMP0]], i32 -32)
+// ILP32-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 7
+// ILP32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 8 ptr @llvm.ptrmask.p0.i32(ptr nonnull [[TMP0]], i32 -8)
 // ILP32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 8
-// ILP32-NEXT:    [[TMP1:%.*]] = load double, ptr [[ARGP_CUR_ALIGNED]], align 32, !tbaa [[TBAA13:![0-9]+]]
+// ILP32-NEXT:    [[TMP1:%.*]] = load double, ptr [[ARGP_CUR_ALIGNED]], align 8, !tbaa [[TBAA13:![0-9]+]]
 // ILP32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARGP_NEXT]], align 8, !tbaa [[TBAA12]]
 // ILP32-NEXT:    [[CMP:%.*]] = fcmp oeq double [[TMP1]], 1.000000e+00
 // ILP32-NEXT:    [[CMP3:%.*]] = icmp eq i32 [[TMP2]], 2
@@ -158,10 +162,10 @@ int read_underaligned_int(__builtin_va_list ap) {
 // LP64-LABEL: define dso_local signext range(i32 0, 2) i32 @read_overaligned_float(
 // LP64-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // LP64-NEXT:  [[ENTRY:.*:]]
-// LP64-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 31
-// LP64-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 32 ptr @llvm.ptrmask.p0.i64(ptr nonnull [[TMP0]], i64 -32)
+// LP64-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 15
+// LP64-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 16 ptr @llvm.ptrmask.p0.i64(ptr nonnull [[TMP0]], i64 -16)
 // LP64-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
-// LP64-NEXT:    [[TMP1:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED]], align 32, !tbaa [[TBAA14:![0-9]+]]
+// LP64-NEXT:    [[TMP1:%.*]] = load fp128, ptr [[ARGP_CUR_ALIGNED]], align 16, !tbaa [[TBAA14:![0-9]+]]
 // LP64-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARGP_NEXT]], align 16, !tbaa [[TBAA13]]
 // LP64-NEXT:    [[CMP:%.*]] = fcmp oeq fp128 [[TMP1]], 1.000000e+00
 // LP64-NEXT:    [[CMP3:%.*]] = icmp eq i32 [[TMP2]], 2
@@ -202,45 +206,41 @@ int read_overaligned_float(__builtin_va_list ap) {
 // ILP32-LABEL: define dso_local range(i32 0, 2) i32 @read_overaligned_complex(
 // ILP32-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // ILP32-NEXT:  [[ENTRY:.*]]:
-// ILP32-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 31
-// ILP32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 32 ptr @llvm.ptrmask.p0.i32(ptr nonnull [[TMP0]], i32 -32)
-// ILP32-NEXT:    [[ARGP_CUR_ALIGNED_REAL:%.*]] = load float, ptr [[ARGP_CUR_ALIGNED]], align 32, !tbaa [[TBAA15:![0-9]+]]
-// ILP32-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 4
-// ILP32-NEXT:    [[ARGP_CUR_ALIGNED_IMAG:%.*]] = load float, ptr [[ARGP_CUR_ALIGNED_IMAGP]], align 4, !tbaa [[TBAA15]]
-// ILP32-NEXT:    [[CMP_R:%.*]] = fcmp oeq float [[ARGP_CUR_ALIGNED_REAL]], 1.000000e+00
-// ILP32-NEXT:    [[CMP_I:%.*]] = fcmp oeq float [[ARGP_CUR_ALIGNED_IMAG]], 0.000000e+00
+// ILP32-NEXT:    [[ARGP_CUR_REAL:%.*]] = load float, ptr [[AP]], align 4, !tbaa [[TBAA15:![0-9]+]]
+// ILP32-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 4
+// ILP32-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load float, ptr [[ARGP_CUR_IMAGP]], align 4, !tbaa [[TBAA15]]
+// ILP32-NEXT:    [[CMP_R:%.*]] = fcmp oeq float [[ARGP_CUR_REAL]], 1.000000e+00
+// ILP32-NEXT:    [[CMP_I:%.*]] = fcmp oeq float [[ARGP_CUR_IMAG]], 0.000000e+00
 // ILP32-NEXT:    [[AND_RI:%.*]] = and i1 [[CMP_R]], [[CMP_I]]
 // ILP32-NEXT:    br i1 [[AND_RI]], label %[[LAND_RHS:.*]], label %[[LAND_END:.*]]
 // ILP32:       [[LAND_RHS]]:
-// ILP32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 8
-// ILP32-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARGP_NEXT]], align 8, !tbaa [[TBAA12]]
-// ILP32-NEXT:    [[CMP:%.*]] = icmp eq i32 [[TMP1]], 2
-// ILP32-NEXT:    [[TMP2:%.*]] = zext i1 [[CMP]] to i32
+// ILP32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 8
+// ILP32-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARGP_NEXT]], align 4, !tbaa [[TBAA12]]
+// ILP32-NEXT:    [[CMP:%.*]] = icmp eq i32 [[TMP0]], 2
+// ILP32-NEXT:    [[TMP1:%.*]] = zext i1 [[CMP]] to i32
 // ILP32-NEXT:    br label %[[LAND_END]]
 // ILP32:       [[LAND_END]]:
-// ILP32-NEXT:    [[LAND_EXT:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[TMP2]], %[[LAND_RHS]] ]
+// ILP32-NEXT:    [[LAND_EXT:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[TMP1]], %[[LAND_RHS]] ]
 // ILP32-NEXT:    ret i32 [[LAND_EXT]]
 //
 // LP64-LABEL: define dso_local signext range(i32 0, 2) i32 @read_overaligned_complex(
 // LP64-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // LP64-NEXT:  [[ENTRY:.*]]:
-// LP64-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 31
-// LP64-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 32 ptr @llvm.ptrmask.p0.i64(ptr nonnull [[TMP0]], i64 -32)
-// LP64-NEXT:    [[ARGP_CUR_ALIGNED_REAL:%.*]] = load double, ptr [[ARGP_CUR_ALIGNED]], align 32, !tbaa [[TBAA16:![0-9]+]]
-// LP64-NEXT:    [[ARGP_CUR_ALIGNED_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 8
-// LP64-NEXT:    [[ARGP_CUR_ALIGNED_IMAG:%.*]] = load double, ptr [[ARGP_CUR_ALIGNED_IMAGP]], align 8, !tbaa [[TBAA16]]
-// LP64-NEXT:    [[CMP_R:%.*]] = fcmp oeq double [[ARGP_CUR_ALIGNED_REAL]], 1.000000e+00
-// LP64-NEXT:    [[CMP_I:%.*]] = fcmp oeq double [[ARGP_CUR_ALIGNED_IMAG]], 0.000000e+00
+// LP64-NEXT:    [[ARGP_CUR_REAL:%.*]] = load double, ptr [[AP]], align 8, !tbaa [[TBAA16:![0-9]+]]
+// LP64-NEXT:    [[ARGP_CUR_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 8
+// LP64-NEXT:    [[ARGP_CUR_IMAG:%.*]] = load double, ptr [[ARGP_CUR_IMAGP]], align 8, !tbaa [[TBAA16]]
+// LP64-NEXT:    [[CMP_R:%.*]] = fcmp oeq double [[ARGP_CUR_REAL]], 1.000000e+00
+// LP64-NEXT:    [[CMP_I:%.*]] = fcmp oeq double [[ARGP_CUR_IMAG]], 0.000000e+00
 // LP64-NEXT:    [[AND_RI:%.*]] = and i1 [[CMP_R]], [[CMP_I]]
 // LP64-NEXT:    br i1 [[AND_RI]], label %[[LAND_RHS:.*]], label %[[LAND_END:.*]]
 // LP64:       [[LAND_RHS]]:
-// LP64-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 16
-// LP64-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARGP_NEXT]], align 16, !tbaa [[TBAA13]]
-// LP64-NEXT:    [[CMP:%.*]] = icmp eq i32 [[TMP1]], 2
-// LP64-NEXT:    [[TMP2:%.*]] = zext i1 [[CMP]] to i32
+// LP64-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 16
+// LP64-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARGP_NEXT]], align 8, !tbaa [[TBAA13]]
+// LP64-NEXT:    [[CMP:%.*]] = icmp eq i32 [[TMP0]], 2
+// LP64-NEXT:    [[TMP1:%.*]] = zext i1 [[CMP]] to i32
 // LP64-NEXT:    br label %[[LAND_END]]
 // LP64:       [[LAND_END]]:
-// LP64-NEXT:    [[LAND_EXT:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[TMP2]], %[[LAND_RHS]] ]
+// LP64-NEXT:    [[LAND_EXT:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[TMP1]], %[[LAND_RHS]] ]
 // LP64-NEXT:    ret i32 [[LAND_EXT]]
 //
 // ILP32E-LABEL: define dso_local range(i32 0, 2) i32 @read_overaligned_complex(
@@ -292,45 +292,41 @@ int read_overaligned_complex(__builtin_va_list ap) {
 // ILP32-LABEL: define dso_local range(i32 0, 2) i32 @read_overaligned_single(
 // ILP32-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // ILP32-NEXT:  [[ENTRY:.*]]:
-// ILP32-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 31
-// ILP32-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 32 ptr @llvm.ptrmask.p0.i32(ptr nonnull [[TMP0]], i32 -32)
-// ILP32-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARGP_CUR_ALIGNED]], align 32, !tbaa [[TBAA12]]
-// ILP32-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 32
-// ILP32-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[TMP2]], align 32, !tbaa [[TBAA17:![0-9]+]]
-// ILP32-NEXT:    [[CMP:%.*]] = icmp eq i32 [[TMP1]], 1
-// ILP32-NEXT:    [[CMP5:%.*]] = icmp eq ptr [[TMP3]], inttoptr (i32 2 to ptr)
+// ILP32-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 4
+// ILP32-NEXT:    [[TMP0:%.*]] = load i32, ptr [[AP]], align 4, !tbaa [[TBAA12]]
+// ILP32-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[ARGP_NEXT]], align 4, !tbaa [[TBAA17:![0-9]+]]
+// ILP32-NEXT:    [[CMP:%.*]] = icmp eq i32 [[TMP0]], 1
+// ILP32-NEXT:    [[CMP5:%.*]] = icmp eq ptr [[TMP1]], inttoptr (i32 2 to ptr)
 // ILP32-NEXT:    [[OR_COND:%.*]] = select i1 [[CMP]], i1 [[CMP5]], i1 false
 // ILP32-NEXT:    br i1 [[OR_COND]], label %[[LAND_RHS:.*]], label %[[LAND_END:.*]]
 // ILP32:       [[LAND_RHS]]:
-// ILP32-NEXT:    [[ARGP_NEXT2:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i32 36
-// ILP32-NEXT:    [[TMP4:%.*]] = load i32, ptr [[ARGP_NEXT2]], align 4, !tbaa [[TBAA12]]
-// ILP32-NEXT:    [[CMP6:%.*]] = icmp eq i32 [[TMP4]], 3
-// ILP32-NEXT:    [[TMP5:%.*]] = zext i1 [[CMP6]] to i32
+// ILP32-NEXT:    [[ARGP_NEXT2:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i32 8
+// ILP32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARGP_NEXT2]], align 4, !tbaa [[TBAA12]]
+// ILP32-NEXT:    [[CMP6:%.*]] = icmp eq i32 [[TMP2]], 3
+// ILP32-NEXT:    [[TMP3:%.*]] = zext i1 [[CMP6]] to i32
 // ILP32-NEXT:    br label %[[LAND_END]]
 // ILP32:       [[LAND_END]]:
-// ILP32-NEXT:    [[LAND_EXT:%.*]] = phi i32 [ [[TMP5]], %[[LAND_RHS]] ], [ 0, %[[ENTRY]] ]
+// ILP32-NEXT:    [[LAND_EXT:%.*]] = phi i32 [ [[TMP3]], %[[LAND_RHS]] ], [ 0, %[[ENTRY]] ]
 // ILP32-NEXT:    ret i32 [[LAND_EXT]]
 //
 // LP64-LABEL: define dso_local signext range(i32 0, 2) i32 @read_overaligned_single(
 // LP64-SAME: ptr nofree noundef readonly captures(none) [[AP:%.*]]) local_unnamed_addr #[[ATTR0]] {
 // LP64-NEXT:  [[ENTRY:.*]]:
-// LP64-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 31
-// LP64-NEXT:    [[ARGP_CUR_ALIGNED:%.*]] = tail call align 32 ptr @llvm.ptrmask.p0.i64(ptr nonnull [[TMP0]], i64 -32)
-// LP64-NEXT:    [[TMP1:%.*]] = load i32, ptr [[ARGP_CUR_ALIGNED]], align 32, !tbaa [[TBAA13]]
-// LP64-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 32
-// LP64-NEXT:    [[TMP3:%.*]] = load ptr, ptr [[TMP2]], align 32, !tbaa [[TBAA18:![0-9]+]]
-// LP64-NEXT:    [[CMP:%.*]] = icmp eq i32 [[TMP1]], 1
-// LP64-NEXT:    [[CMP5:%.*]] = icmp eq ptr [[TMP3]], inttoptr (i64 2 to ptr)
+// LP64-NEXT:    [[ARGP_NEXT:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 8
+// LP64-NEXT:    [[TMP0:%.*]] = load i32, ptr [[AP]], align 8, !tbaa [[TBAA13]]
+// LP64-NEXT:    [[TMP1:%.*]] = load ptr, ptr [[ARGP_NEXT]], align 8, !tbaa [[TBAA18:![0-9]+]]
+// LP64-NEXT:    [[CMP:%.*]] = icmp eq i32 [[TMP0]], 1
+// LP64-NEXT:    [[CMP5:%.*]] = icmp eq ptr [[TMP1]], inttoptr (i64 2 to ptr)
 // LP64-NEXT:    [[OR_COND:%.*]] = select i1 [[CMP]], i1 [[CMP5]], i1 false
 // LP64-NEXT:    br i1 [[OR_COND]], label %[[LAND_RHS:.*]], label %[[LAND_END:.*]]
 // LP64:       [[LAND_RHS]]:
-// LP64-NEXT:    [[ARGP_NEXT2:%.*]] = getelementptr inbounds nuw i8, ptr [[ARGP_CUR_ALIGNED]], i64 40
-// LP64-NEXT:    [[TMP4:%.*]] = load i32, ptr [[ARGP_NEXT2]], align 8, !tbaa [[TBAA13]]
-// LP64-NEXT:    [[CMP6:%.*]] = icmp eq i32 [[TMP4]], 3
-// LP64-NEXT:    [[TMP5:%.*]] = zext i1 [[CMP6]] to i32
+// LP64-NEXT:    [[ARGP_NEXT2:%.*]] = getelementptr inbounds nuw i8, ptr [[AP]], i64 16
+// LP64-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARGP_NEXT2]], align 8, !tbaa [[TBAA13]]
+// LP64-NEXT:    [[CMP6:%.*]] = icmp eq i32 [[TMP2]], 3
+// LP64-NEXT:    [[TMP3:%.*]] = zext i1 [[CMP6]] to i32
 // LP64-NEXT:    br label %[[LAND_END]]
 // LP64:       [[LAND_END]]:
-// LP64-NEXT:    [[LAND_EXT:%.*]] = phi i32 [ [[TMP5]], %[[LAND_RHS]] ], [ 0, %[[ENTRY]] ]
+// LP64-NEXT:    [[LAND_EXT:%.*]] = phi i32 [ [[TMP3]], %[[LAND_RHS]] ], [ 0, %[[ENTRY]] ]
 // LP64-NEXT:    ret i32 [[LAND_EXT]]
 //
 // ILP32E-LABEL: define dso_local range(i32 0, 2) i32 @read_overaligned_single(
