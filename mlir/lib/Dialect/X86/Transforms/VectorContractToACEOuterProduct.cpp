@@ -997,10 +997,11 @@ struct VectorContractToACEOuterProduct : public AddContractionOpRewritePattern {
       };
 
       if (!isMinorIdentityRead(contract.getLhs()) ||
-          !isMinorIdentityRead(contract.getRhs()))
+          !isMinorIdentityRead(contract.getRhs()) ||
+          !isMinorIdentityRead(contract.getAcc()))
         return rewriter.notifyMatchFailure(
             contractOp,
-            "The permutation  map of reads should be minor identity.");
+            "The permutation map of reads should be minor identity.");
 
       ops.push_back(contract);
     }
