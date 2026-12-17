@@ -197,6 +197,7 @@ copy("Headers") {
     "avx10_2niintrin.h",
     "avx10_2satcvtdsintrin.h",
     "avx10_2satcvtintrin.h",
+    "avx10_3intrin.h",
     "avx10v2aux_512intrin.h",
     "avx10v2auxintrin.h",
     "avx2intrin.h",

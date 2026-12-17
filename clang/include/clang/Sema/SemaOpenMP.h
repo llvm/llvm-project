@@ -1558,8 +1558,6 @@ public:
   /// Return the OpenMP constructs enclosing the current location.
   ArrayRef<llvm::omp::TraitProperty> getConstructTraits();
 
-  void setOpenMPDeviceNumID(StringRef ID);
-
   enum class OpenMPImpexType {
     OMP_NotImpex = 0,
     OMP_Impex = 1,
@@ -1729,9 +1727,6 @@ private:
 
   /// Device number specified by the context selector.
   int DeviceNum = -1;
-
-  /// Device number identifier specified by the context selector.
-  StringRef DeviceNumID;
 };
 
 } // namespace clang
