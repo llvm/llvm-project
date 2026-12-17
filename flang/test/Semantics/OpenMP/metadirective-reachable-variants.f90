@@ -20,7 +20,7 @@ subroutine dynamic_winner(flag, n, a)
   logical :: flag
   integer :: n, a(n), i
   !$omp metadirective &
-  !$omp& when(user={condition(score(10): flag)}:) &
+  !$omp& when(user={condition(score(10): flag)}: nothing) &
   !ERROR: This construct requires a nest of depth 2, but the associated nest is a nest of depth 1
   !BECAUSE: COLLAPSE clause was specified with argument 2
   !$omp& when(user={condition(score(5): .true.)}: do collapse(2)) &
