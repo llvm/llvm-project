@@ -47,6 +47,266 @@ using namespace llvm::PatternMatch;
 
 namespace llvm::slpvectorizer {
 
+void InstrOrderCache::buildBlockOrder(const BasicBlock *BB) {
+  auto [BBIt, Inserted] = Blocks.try_emplace(BB);
+  OrderMap &Order = BBIt->second;
+  Order.clear();
+  if (Inserted && MinBlockSize > 0)
+    Order.reserve(MinBlockSize);
+  uint64_t Cur = 0;
+  for (const Instruction &I : *BB) {
+    if (Cur > std::numeric_limits<uint64_t>::max() - Stride) {
+      Blocks.erase(BBIt);
+      return;
+    }
+    Cur += Stride;
+    Order.try_emplace(&I, Cur);
+  }
+}
+
+bool InstrOrderCache::rebalanceAround(const Instruction *I, OrderMap &Order) {
+  static constexpr uint64_t TargetSpacing = 1ULL << 16;
+
+  const Instruction *Left = I->getPrevNode();
+  const Instruction *Right = I->getNextNode();
+  uint64_t Count = 1;
+
+  auto GetBounds = [&](uint64_t &Low, uint64_t &High) -> bool {
+    if (Left) {
+      auto It = Order.find(Left);
+      if (It == Order.end())
+        return false;
+      Low = It->second;
+    } else {
+      Low = 0;
+    }
+    if (Right) {
+      auto It = Order.find(Right);
+      if (It == Order.end())
+        return false;
+      High = It->second;
+    } else {
+      High = std::numeric_limits<uint64_t>::max();
+    }
+    return true;
+  };
+
+  uint64_t Low = 0, High = 0;
+  if (!GetBounds(Low, High))
+    return false;
+
+  while (Left || Right) {
+    if (High > Low && (High - Low) / (Count + 1) >= TargetSpacing)
+      break;
+    if (Left) {
+      Left = Left->getPrevNode();
+      ++Count;
+    }
+    if (Right) {
+      Right = Right->getNextNode();
+      ++Count;
+    }
+    if (!GetBounds(Low, High))
+      return false;
+  }
+
+  if (High <= Low)
+    return false;
+  uint64_t Step = (High - Low) / (Count + 1);
+  if (Step == 0)
+    return false;
+  // Avoid jumping close to UINT64_MAX when rebalancing at the end of a block.
+  if (!Right)
+    Step = std::min(Step, Stride);
+
+  const BasicBlock *BB = I->getParent();
+  const Instruction *Cur = Left ? Left->getNextNode() : &BB->front();
+  uint64_t Val = Low;
+#ifndef NDEBUG
+  uint64_t Assigned = 0;
+#endif
+  for (; Cur != Right; Cur = Cur->getNextNode()) {
+    Val += Step;
+    Order[Cur] = Val;
+#ifndef NDEBUG
+    ++Assigned;
+#endif
+  }
+  assert(Assigned == Count && "Rebalance window count mismatch");
+  assert((!Right || Val < High) && "Rebalance overflowed upper bound");
+  return true;
+}
+
+void InstrOrderCache::assignOrder(const Instruction *I) {
+  const BasicBlock *BB = I->getParent();
+  auto BBIt = Blocks.find(BB);
+  if (BBIt == Blocks.end())
+    return;
+  OrderMap &Order = BBIt->second;
+  const Instruction *Prev = I->getPrevNode();
+  const Instruction *Next = I->getNextNode();
+
+  uint64_t Lo = 0;
+  if (Prev) {
+    auto PrevIt = Order.find(Prev);
+    if (PrevIt == Order.end()) {
+      Blocks.erase(BBIt);
+      return;
+    }
+    if (PrevIt->second == std::numeric_limits<uint64_t>::max()) {
+      if (!rebalanceAround(I, Order))
+        Blocks.erase(BBIt);
+      return;
+    }
+    Lo = PrevIt->second + 1;
+  }
+
+  if (!Next) {
+    if (!Prev) {
+      Order[I] = Stride;
+      return;
+    }
+    if (auto CurIt = Order.find(I); CurIt != Order.end() && CurIt->second >= Lo)
+      return;
+    uint64_t PrevOrder = Lo - 1;
+    if (PrevOrder <= std::numeric_limits<uint64_t>::max() - Stride) {
+      Order[I] = PrevOrder + Stride;
+      return;
+    }
+    Order[I] = Lo + (std::numeric_limits<uint64_t>::max() - Lo) / 2;
+    return;
+  }
+
+  auto NextIt = Order.find(Next);
+  if (NextIt == Order.end()) {
+    Blocks.erase(BBIt);
+    return;
+  }
+  uint64_t Hi = NextIt->second;
+
+  if (auto CurIt = Order.find(I);
+      CurIt != Order.end() && CurIt->second >= Lo && CurIt->second < Hi)
+    return;
+
+  if (Lo < Hi) {
+    Order[I] = Lo + (Hi - Lo) / 2;
+    return;
+  }
+
+  if (!rebalanceAround(I, Order))
+    Blocks.erase(BBIt);
+}
+
+void InstrOrderCache::eraseFromBlock(const Instruction *I,
+                                     const BasicBlock *BB) {
+  if (!BB)
+    return;
+  if (auto BBIt = Blocks.find(BB); BBIt != Blocks.end())
+    BBIt->second.erase(I);
+}
+
+bool InstrOrderCache::comesBeforeSlow(const Instruction *A,
+                                      const Instruction *B) {
+  if (A == B)
+    return false;
+  const BasicBlock *BB = A->getParent();
+  auto BBIt = Blocks.find(BB);
+  if (BBIt == Blocks.end()) {
+    if (SeenInvalidated.insert(BB).second)
+      return A->comesBefore(B);
+    auto It = BB->begin();
+    auto End = BB->end();
+    unsigned Count = 0;
+    for (; It != End && Count < MinBlockSize; ++It, ++Count)
+      ;
+    if (It == End)
+      return A->comesBefore(B);
+    buildBlockOrder(BB);
+    BBIt = Blocks.find(BB);
+    if (BBIt == Blocks.end())
+      return A->comesBefore(B);
+  }
+  auto ItA = BBIt->second.find(A);
+  auto ItB = BBIt->second.find(B);
+  if (ItA == BBIt->second.end() || ItB == BBIt->second.end()) {
+    // Rebuild if an instruction was added without notifying the cache.
+    buildBlockOrder(BB);
+    BBIt = Blocks.find(BB);
+    if (BBIt == Blocks.end())
+      return A->comesBefore(B);
+    ItA = BBIt->second.find(A);
+    ItB = BBIt->second.find(B);
+    assert(ItA != BBIt->second.end() && ItB != BBIt->second.end() &&
+           "Instruction not found in parent block");
+  }
+  uint64_t OrderA = ItA->second;
+  uint64_t OrderB = ItB->second;
+#ifndef NDEBUG
+  auto CheckNeighbors = [&](const Instruction *I, uint64_t Ord) {
+    if (const Instruction *Prev = I->getPrevNode()) {
+      auto PIt = BBIt->second.find(Prev);
+      assert(PIt != BBIt->second.end() && PIt->second < Ord &&
+             "Cached order out of sync with predecessor");
+    }
+    if (const Instruction *Next = I->getNextNode()) {
+      auto NIt = BBIt->second.find(Next);
+      assert(NIt != BBIt->second.end() && Ord < NIt->second &&
+             "Cached order out of sync with successor");
+    }
+  };
+  CheckNeighbors(A, OrderA);
+  CheckNeighbors(B, OrderB);
+#endif
+  return OrderA < OrderB;
+}
+
+bool InstrOrderCache::dominates(const DominatorTree &DT, const Value *DefV,
+                                const Instruction *User) {
+  if (const auto *Def = dyn_cast<Instruction>(DefV);
+      Def && Def->getParent() == User->getParent() && !isa<InvokeInst>(Def) &&
+      !isa<CallBrInst>(Def) && !isa<PHINode>(User)) {
+    if (!DT.isReachableFromEntry(User->getParent()))
+      return true;
+    return comesBefore(Def, User);
+  }
+  return DT.dominates(DefV, User);
+}
+
+bool InstrOrderCache::dominates(const DominatorTree &DT, const Value *DefV,
+                                const Use &U) {
+  if (const auto *Def = dyn_cast<Instruction>(DefV)) {
+    const auto *UserInst = cast<Instruction>(U.getUser());
+    if (!isa<PHINode>(UserInst) && !isa<InvokeInst>(Def) &&
+        Def->getParent() == UserInst->getParent()) {
+      if (!DT.isReachableFromEntry(Def->getParent()))
+        return true;
+      return comesBefore(Def, UserInst);
+    }
+  }
+  return DT.dominates(DefV, U);
+}
+
+void InstrOrderCache::verify() const {
+#ifndef NDEBUG
+  for (const auto &[BB, Order] : Blocks) {
+    uint64_t PrevOrder = 0;
+    bool First = true;
+    size_t Count = 0;
+    for (const Instruction &I : *BB) {
+      auto It = Order.find(&I);
+      assert(It != Order.end() && "Instruction missing from SLP order cache");
+      assert((First || PrevOrder < It->second) &&
+             "SLP order cache is not strictly ascending");
+      PrevOrder = It->second;
+      First = false;
+      ++Count;
+    }
+    assert(Order.size() == Count &&
+           "SLP order cache contains instructions not in the block");
+  }
+#endif
+}
+
 bool isConstant(Value *V) {
   return isa<Constant>(V) && !isa<ConstantExpr, GlobalValue>(V);
 }
@@ -741,15 +1001,15 @@ Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
 }
 
 bool dominatesAllUses(const DominatorTree &DT, const Instruction &InsertPt,
-                      const Instruction &I) {
+                      const Instruction &I, InstrOrderCache &OrderCache) {
   assert(InsertPt.getParent() == I.getParent() && "Expected same block.");
   assert(DT.isReachableFromEntry(InsertPt.getParent()) &&
          "Expected reachable block.");
   // The uses of the instruction after InsertPt are dominated by InsertPt.
-  if (InsertPt.comesBefore(&I))
+  if (OrderCache.comesBefore(&InsertPt, &I))
     return true;
   return !I.hasNUsesOrMore(UsesLimit) && all_of(I.uses(), [&](const Use &U) {
-    return DT.dominates(&InsertPt, U);
+    return OrderCache.dominates(DT, &InsertPt, U);
   });
 }
 
@@ -1588,7 +1848,8 @@ Value *buildBitPack(IRBuilderBase &Builder, Value *X, const BitPackInfo &Info,
   return Builder.CreateBitCast(Packed, ResultTy);
 }
 
-void redirectDbgValues(Instruction &From, Value &To) {
+void redirectDbgValues(Instruction &From, Value &To,
+                       InstrOrderCache &OrderCache) {
   SmallVector<DbgVariableRecord *, 2> DVRs;
   findDbgValues(&From, DVRs);
   auto *ExI = dyn_cast<Instruction>(&To);
@@ -1598,7 +1859,7 @@ void redirectDbgValues(Instruction &From, Value &To) {
     Instruction *MarkedI = DVR->getInstruction();
     if (ExI && MarkedI->getParent() != ExI->getParent())
       continue;
-    if (!ExI || ExI->comesBefore(MarkedI)) {
+    if (!ExI || OrderCache.comesBefore(ExI, MarkedI)) {
       DVR->replaceVariableLocationOp(&From, &To);
       continue;
     }

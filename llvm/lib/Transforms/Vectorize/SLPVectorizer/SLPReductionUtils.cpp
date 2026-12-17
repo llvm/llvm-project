@@ -132,7 +132,8 @@ Value *tryEmitBoolReduxBitcastCmp(IRBuilderBase &Builder,
                                   const TargetTransformInfo &TTI,
                                   RecurKind RdxKind, Value *Vec,
                                   const Value *Root, FastMathFlags FMF,
-                                  const TTI::TargetCostKind CostKind) {
+                                  const TTI::TargetCostKind CostKind,
+                                  InstrOrderCache &OrderCache) {
   auto *VecTy = cast<FixedVectorType>(Vec->getType());
   unsigned VF = VecTy->getNumElements();
   auto *I1VecTy = FixedVectorType::get(Builder.getInt1Ty(), VF);
@@ -164,8 +165,10 @@ Value *tryEmitBoolReduxBitcastCmp(IRBuilderBase &Builder,
   if (BitcastCmpCost >=
       getBoolReduxWideRdxCost(TTI, RdxKind, VecTy, Root, FMF, CostKind)) {
     for (Value *V : {Res, BC, T})
-      if (auto *I = dyn_cast<Instruction>(V))
+      if (auto *I = dyn_cast<Instruction>(V)) {
+        OrderCache.onRemove(I);
         I->eraseFromParent();
+      }
     Builder.SetCurrentDebugLocation(DL);
     return nullptr;
   }

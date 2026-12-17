@@ -446,7 +446,8 @@ bool isMaskedLoadCompress(
 bool canWidenLoadsOverUndefLanes(ArrayRef<Value *> VL, const DataLayout &DL,
                                  ScalarEvolution &SE, AssumptionCache &AC,
                                  const DominatorTree &DT,
-                                 const TargetLibraryInfo &TLI) {
+                                 const TargetLibraryInfo &TLI,
+                                 InstrOrderCache &OrderCache) {
   if (count_if(VL, IsaPred<LoadInst>) < 2)
     return false;
   const auto *FirstIt = find_if(VL, IsaPred<LoadInst>);
@@ -469,7 +470,7 @@ bool canWidenLoadsOverUndefLanes(ArrayRef<Value *> VL, const DataLayout &DL,
                         SE, /*StrictCheck=*/true);
     if (!Dist || *Dist != static_cast<int64_t>(Lane) - FirstLane)
       return false;
-    if (LastLI->comesBefore(LI))
+    if (OrderCache.comesBefore(LastLI, LI))
       LastLI = LI;
   }
   // The wide load starts before the first load, so check the range as the one

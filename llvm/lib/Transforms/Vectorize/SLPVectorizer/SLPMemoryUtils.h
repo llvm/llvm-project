@@ -41,6 +41,8 @@ class Value;
 
 namespace llvm::slpvectorizer {
 
+class InstrOrderCache;
+
 /// Caches the results of the expensive analyses that are queried repeatedly
 /// for the same values while the vectorization trees are built and their costs
 /// are estimated. The results may change once new code replaces the scalars,
@@ -129,7 +131,8 @@ bool isMaskedLoadCompress(
 bool canWidenLoadsOverUndefLanes(ArrayRef<Value *> VL, const DataLayout &DL,
                                  ScalarEvolution &SE, AssumptionCache &AC,
                                  const DominatorTree &DT,
-                                 const TargetLibraryInfo &TLI);
+                                 const TargetLibraryInfo &TLI,
+                                 InstrOrderCache &OrderCache);
 
 /// Returns the distance in bytes from the start of the vector load to the
 /// first load of \p Scalars: the leading undef lanes are covered by the vector
