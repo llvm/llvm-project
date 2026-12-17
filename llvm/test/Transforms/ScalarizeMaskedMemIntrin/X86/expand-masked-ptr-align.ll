@@ -8,7 +8,7 @@ define <2 x ptr> @load_v2ptr(ptr align 16 %p) {
 ; CHECK-LABEL: define <2 x ptr> @load_v2ptr(
 ; CHECK-SAME: ptr align 16 [[P:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP1]], align 16
+; CHECK-NEXT:    [[TMP2:%.*]] = load ptr, ptr [[TMP1]], align 8
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x ptr> poison, ptr [[TMP2]], i64 1
 ; CHECK-NEXT:    ret <2 x ptr> [[TMP3]]
 ;
@@ -21,7 +21,7 @@ define void @store_v2ptr(ptr align 16 %p, <2 x ptr> %v) {
 ; CHECK-SAME: ptr align 16 [[P:%.*]], <2 x ptr> [[V:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <2 x ptr> [[V]], i64 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    store ptr [[TMP1]], ptr [[TMP2]], align 16
+; CHECK-NEXT:    store ptr [[TMP1]], ptr [[TMP2]], align 8
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.masked.store.v2p0.p0(<2 x ptr> %v, ptr align 16 %p, <2 x i1> <i1 false, i1 true>)
@@ -32,10 +32,10 @@ define <2 x ptr> @expandload_v2ptr(ptr align 16 %p) {
 ; CHECK-LABEL: define <2 x ptr> @expandload_v2ptr(
 ; CHECK-SAME: ptr align 16 [[P:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
-; CHECK-NEXT:    [[LOAD0:%.*]] = load ptr, ptr [[TMP1]], align 16
+; CHECK-NEXT:    [[LOAD0:%.*]] = load ptr, ptr [[TMP1]], align 8
 ; CHECK-NEXT:    [[RES0:%.*]] = insertelement <2 x ptr> poison, ptr [[LOAD0]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    [[LOAD1:%.*]] = load ptr, ptr [[TMP2]], align 16
+; CHECK-NEXT:    [[LOAD1:%.*]] = load ptr, ptr [[TMP2]], align 8
 ; CHECK-NEXT:    [[RES1:%.*]] = insertelement <2 x ptr> [[RES0]], ptr [[LOAD1]], i64 1
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x ptr> [[RES1]], <2 x ptr> poison, <2 x i32> <i32 0, i32 1>
 ; CHECK-NEXT:    ret <2 x ptr> [[TMP3]]
@@ -49,10 +49,10 @@ define void @compressstore_v2ptr(ptr align 16 %p, <2 x ptr> %v) {
 ; CHECK-SAME: ptr align 16 [[P:%.*]], <2 x ptr> [[V:%.*]]) {
 ; CHECK-NEXT:    [[ELT0:%.*]] = extractelement <2 x ptr> [[V]], i64 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 0
-; CHECK-NEXT:    store ptr [[ELT0]], ptr [[TMP1]], align 16
+; CHECK-NEXT:    store ptr [[ELT0]], ptr [[TMP1]], align 8
 ; CHECK-NEXT:    [[ELT1:%.*]] = extractelement <2 x ptr> [[V]], i64 1
 ; CHECK-NEXT:    [[TMP2:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
-; CHECK-NEXT:    store ptr [[ELT1]], ptr [[TMP2]], align 16
+; CHECK-NEXT:    store ptr [[ELT1]], ptr [[TMP2]], align 8
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.masked.compressstore.v2p0.p0(<2 x ptr> %v, ptr align 16 %p, <2 x i1> <i1 true, i1 true>)
