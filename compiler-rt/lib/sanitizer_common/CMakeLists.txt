@@ -75,6 +75,7 @@ set(SANITIZER_COVERAGE_SOURCES
 set(SANITIZER_SYMBOLIZER_SOURCES
   sanitizer_allocator_report.cpp
   sanitizer_chained_origin_depot.cpp
+  sanitizer_mac_crashreport.cpp
   sanitizer_report_receiver.cpp
   sanitizer_stack_store.cpp
   sanitizer_stackdepot.cpp
@@ -164,6 +165,7 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_list.h
   sanitizer_local_address_space_view.h
   sanitizer_lzw.h
+  sanitizer_mac_crashreport.h
   sanitizer_mac.h
   sanitizer_malloc_mac.inc
   sanitizer_mem_inline.h
