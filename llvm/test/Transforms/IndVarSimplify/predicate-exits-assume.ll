@@ -6,12 +6,17 @@ define void @trap_exit_with_assume(ptr %out, ptr %in, i64 %n, i64 %count, i64 %c
 ; CHECK-SAME: ptr [[OUT:%.*]], ptr [[IN:%.*]], i64 [[N:%.*]], i64 [[COUNT:%.*]], i64 [[CAP:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[C_NONNEG:%.*]] = icmp sge i64 [[COUNT]], 0
+; CHECK-NEXT:    [[UMAX:%.*]] = call i64 @llvm.umax.i64(i64 [[CAP]], i64 [[COUNT]])
+; CHECK-NEXT:    [[TMP0:%.*]] = sub i64 [[UMAX]], [[COUNT]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[N]], -1
+; CHECK-NEXT:    [[TMP2:%.*]] = freeze i64 [[TMP1]]
+; CHECK-NEXT:    [[UMIN:%.*]] = call i64 @llvm.umin.i64(i64 [[TMP2]], i64 [[TMP0]])
+; CHECK-NEXT:    [[HAS_ROOM:%.*]] = icmp ne i64 [[TMP0]], [[UMIN]]
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LATCH:.*]] ]
 ; CHECK-NEXT:    [[C:%.*]] = phi i64 [ [[COUNT]], %[[ENTRY]] ], [ [[C_NEXT:%.*]], %[[LATCH]] ]
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[C_NONNEG]])
-; CHECK-NEXT:    [[HAS_ROOM:%.*]] = icmp ult i64 [[C]], [[CAP]]
 ; CHECK-NEXT:    br i1 [[HAS_ROOM]], label %[[LATCH]], label %[[TRAP:.*]]
 ; CHECK:       [[LATCH]]:
 ; CHECK-NEXT:    [[SRC:%.*]] = getelementptr inbounds i64, ptr [[IN]], i64 [[I]]
