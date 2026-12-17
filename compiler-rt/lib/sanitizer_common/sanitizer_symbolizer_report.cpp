@@ -307,7 +307,7 @@ void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
     ReportNotifier notifier(SanitizerToolName, sig.IsStackOverflow()
                                                    ? "stack-overflow"
                                                    : sig.Describe());
-    if (sig.is_true_faulting_addr)
+    if (sig.is_memory_access && sig.is_true_faulting_addr)
       notifier.NotifyAddress(sig.addr, 0, kReportAddressFault);
   }
   ReportDeadlySignal(sig, tid, unwind, unwind_context);

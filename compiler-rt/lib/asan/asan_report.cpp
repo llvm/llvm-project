@@ -161,7 +161,8 @@ static void NotifyFromErrorDescription(const ErrorDescription& err) {
                                err.Generic.access_size);
       return;
     case kErrorKindDeadlySignal:
-      if (err.DeadlySignal.signal.is_true_faulting_addr)
+      if (err.DeadlySignal.signal.is_memory_access &&
+          err.DeadlySignal.signal.is_true_faulting_addr)
         notifier.NotifyAddress(err.DeadlySignal.signal.addr, 0,
                                kReportAddressFault);
       return;
