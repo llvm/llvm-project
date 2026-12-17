@@ -531,7 +531,8 @@ bool needsVectorLegalization(const LLT &Ty, const SPIRVSubtarget &ST);
 // The array is as large as the vector's allocation size (including any tail
 // padding), so that stepping over it with a GEP advances by the same number of
 // bytes. This requires the elements to be laid out as they are in an array,
-// which is not the case for elements that are not byte-sized, such as i1.
+// which is not the case for elements whose size differs from their allocation
+// size, such as i1 and i24.
 Type *getLegalizedVectorPointeeType(const Type *Ty, const DataLayout &DL,
                                     const SPIRVSubtarget &ST);
 
