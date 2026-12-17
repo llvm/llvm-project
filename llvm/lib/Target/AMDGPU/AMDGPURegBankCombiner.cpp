@@ -240,20 +240,16 @@ bool AMDGPURegBankCombinerImpl::matchIntMinMaxToMed3(
 
 // Val is an operand of the inner min/max, so nnan there implies Val is not NaN.
 // nnan on the outer MI implies nothing: the inner min/max already replaced a
-// NaN Val with its constant operand.
+// QNaN Val (any NaN Val for ieee = false) with its constant operand.
 bool AMDGPURegBankCombinerImpl::isValNeverNaN(const MachineInstr &MI,
                                               MinMaxMedOpc Opc,
                                               Register Val) const {
   // matchMed guarantees the other operand of MI is a constant, so the first
   // hit is the inner min/max it matched.
   unsigned InnerOpc = MI.getOpcode() == Opc.Min ? Opc.Max : Opc.Min;
-  uint32_t InnerFlags = 0;
-  for (const MachineOperand &Op : MI.explicit_uses()) {
-    if (MachineInstr *Inner = getOpcodeDef(InnerOpc, Op.getReg(), MRI)) {
-      InnerFlags = Inner->getFlags();
-      break;
-    }
-  }
+  MachineInstr *Inner = MRI.getVRegDef(MI.getOperand(1).getReg());
+  if (Inner->getOpcode() != InnerOpc)
+    Inner = MRI.getVRegDef(MI.getOperand(2).getReg());
   return VT->computeKnownFPClass(Val, InnerFlags, fcNan, /*Depth=*/0)
       .isKnownNeverNaN();
 }
@@ -271,7 +267,7 @@ bool AMDGPURegBankCombinerImpl::isValNeverNaN(const MachineInstr &MI,
 // Val = SNaN only for ieee = true
 // fmed3(SNaN, K0, K1) = min(min(SNaN, K0), K1) = min(QNaN, K1) = K1
 // min(max(SNaN, K0), K1) = min(QNaN, K1) = K1
-// max(min(SNaN, K1), K0) = max(K1, K0) = K1
+// max(min(SNaN, K1), K0) = max(QNaN, K0) = K0 != K1
 // Val = NaN,ieee = false or Val = QNaN,ieee = true
 // fmed3(NaN, K0, K1) = min(min(NaN, K0), K1) = min(K0, K1) = K0
 // min(max(NaN, K0), K1) = min(K0, K1) = K0 (can clamp when dx10_clamp = true)
@@ -300,9 +296,8 @@ bool AMDGPURegBankCombinerImpl::matchFPMinMaxToMed3(
   if (K0->Value > K1->Value)
     return false;
 
-  // min(max(Val, K0), K1) matches fmed3 even for NaN Val: the inner max
-  // absorbs the NaN into K0. max(min(Val, K1), K0) yields K1, so it needs Val
-  // non-NaN.
+  // min(max(Val, K0), K1) matches fmed3 even for NaN Val
+  // max(min(Val, K1), K0) only for Non-NaN, check the detailed comment above.
   if (isFminnumForMode(MI) || isValNeverNaN(MI, OpcodeTriple, Val)) {
     // Don't fold single use constant that can't be inlined.
     if ((!MRI.hasOneNonDBGUse(K0->VReg) || TII.isInlineConstant(K0->Value)) &&
@@ -332,9 +327,9 @@ bool AMDGPURegBankCombinerImpl::matchFPMinMaxToClamp(MachineInstr &MI,
   if (!K0->Value.isPosZero() || !K1->Value.isOne())
     return false;
 
-  // min(max(NaN, 0.0), 1.0) = 0.0 = clamp, but only with dx10_clamp, and under
-  // IEEE only if Val is not SNaN (min/max quiet it, giving 1.0 instead).
-  // max(min(Val, 1.0), 0.0) yields 1.0, so it needs Val non-NaN.
+  // When Val is non-NaN both min/max and max/min are equivalent to clamp.
+  // When Val is SNaN or QNaN fold only min/max, which with a few conditions is
+  // equivalent to clamp, see min(max(NaN, K0), K1) in detailed comment above.
   if ((getDX10Clamp() && isFminnumForMode(MI) &&
        (!getIEEE() || VT->isKnownNeverSNaN(Val))) ||
       isValNeverNaN(MI, OpcodeTriple, Val)) {
