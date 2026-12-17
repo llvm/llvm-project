@@ -938,7 +938,14 @@ namespace cwg667 { // cwg667: 8
 
   struct B { ~B() = delete; };
   union C { B b; };
+#if __cplusplus <= 202302L
   static_assert(!__is_trivially_destructible(C), "");
+#else
+  // Since C++26 (P3074R7, CWG3189), a variant member's deleted destructor
+  // deletes the union's only if the member has a default member initializer
+  // or the union has a user-provided constructor.
+  static_assert(__is_trivially_destructible(C), "");
+#endif
 
   struct D { D(const D&) = delete; };
   struct E : D {};

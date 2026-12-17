@@ -102,6 +102,13 @@ bool CheckDynamicMemoryAllocation(InterpState &S, CodePtr OpPC);
 /// been heap allocated by us.
 bool CheckDeleteSource(InterpState &S, CodePtr OpPC, const Pointer &Ptr);
 
+/// Before an assignment that may begin union members' lifetimes
+/// ([class.union.general]p5): in C++26, an element of an array that is a union
+/// elemental subobject ([intro.object]p11) is implicitly created if it is
+/// outside its lifetime, and an array created by the assignment has no other
+/// elements within their lifetimes.
+void prepareUnionElementalStore(InterpState &S, const Pointer &Ptr);
+
 /// Sets the given integral value to the pointer, which is of
 /// a std::{weak,partial,strong}_ordering type.
 bool SetThreeWayComparisonField(InterpState &S, CodePtr OpPC,
@@ -2293,6 +2300,7 @@ bool StoreActivate(InterpState &S, CodePtr OpPC) {
 
   if (!CheckStore(S, OpPC, Ptr, AK_Assign, /*WillBeActivated=*/true))
     return false;
+  prepareUnionElementalStore(S, Ptr);
   Ptr.initialize();
   Ptr.activate();
   Ptr.deref<T>() = Value;
@@ -2306,6 +2314,7 @@ bool StoreActivatePop(InterpState &S, CodePtr OpPC) {
 
   if (!CheckStore(S, OpPC, Ptr, AK_Assign, /*WillBeActivated=*/true))
     return false;
+  prepareUnionElementalStore(S, Ptr);
   Ptr.initialize();
   Ptr.activate();
   Ptr.deref<T>() = Value;

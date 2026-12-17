@@ -747,7 +747,7 @@ bool PtrView::isElementInitialized(unsigned Index) const {
   return isInitialized();
 }
 
-bool Pointer::isElementAlive(unsigned Index) const {
+bool PtrView::isElementAlive(unsigned Index) const {
   assert(getFieldDesc()->isPrimitiveArray());
 
   InitMapPtr &IM = getInitMap();
@@ -854,7 +854,9 @@ void PtrView::initializeElement(unsigned Index) const {
   }
   assert(IM.hasInitMap());
 
-  if (IM->initializeElement(Index))
+  // (Keep the map while some element is not within its lifetime: that is
+  // only recorded there.)
+  if (IM->initializeElement(Index) && IM->allElementsAlive())
     IM.noteAllInitialized();
 }
 
@@ -943,8 +945,74 @@ void PtrView::activate() const {
         if (FieldPtr != Cur)
           deactivate(FieldPtr);
       }
+      // A union with an active member is initialized (and can be copied),
+      // even if it was default-initialized, which initializes nothing.
+      if (!B.isRoot())
+        B.initialize();
     }
   }
+}
+
+/// Marks \p P inactive, along with its active members (recursively).
+static void deactivateRecurse(PtrView P) {
+  P.getInlineDesc()->IsActive = false;
+  const Record *R = P.getRecord();
+  if (!R)
+    return;
+  for (const Record::Field &F : R->fields()) {
+    PtrView FP = P.atField(F.Offset);
+    if (FP.getInlineDesc()->IsActive)
+      deactivateRecurse(FP);
+  }
+}
+
+void PtrView::deactivate() const {
+  if (isRoot() || !getInlineDesc()->InUnion)
+    return;
+  deactivateRecurse(*this);
+}
+
+/// Puts \p P outside its lifetime and uninitialized, along with all of its
+/// subobjects.
+static void resetSubobjectLifetime(PtrView P) {
+  P.resetSubobjectLifetimes();
+  P.resetLifetime();
+}
+
+void PtrView::resetSubobjectLifetimes() const {
+  const Descriptor *Desc = getFieldDesc();
+  if (const Record *R = getRecord()) {
+    for (const Record::Field &F : R->fields())
+      resetSubobjectLifetime(atField(F.Offset));
+    for (const Record::Base &B : R->bases())
+      resetSubobjectLifetime(atField(B.Offset));
+    return;
+  }
+  if (Desc->isCompositeArray()) {
+    for (unsigned I = 0; I != Desc->getNumElems(); ++I)
+      resetSubobjectLifetime(atIndex(I).narrow());
+    return;
+  }
+  if (!Desc->isPrimitiveArray())
+    return;
+  unsigned N = Desc->getNumElems();
+  if (N == 0)
+    return;
+  InitMapPtr &IM = getInitMap();
+  IM.deleteInitMap();
+  IM.setInitMap(new InitMap(N));
+  for (unsigned I = 0; I != N; ++I)
+    IM->endElementLifetime(I);
+}
+
+void PtrView::resetLifetime() const {
+  getInlineDesc()->IsInitialized = false;
+  getInlineDesc()->LifeState = Lifetime::NotStarted;
+}
+
+void PtrView::startLifetimeWithoutSubobjects() const {
+  startLifetime();
+  resetSubobjectLifetimes();
 }
 
 bool Pointer::hasSameBase(const Pointer &A, const Pointer &B) {
@@ -1208,10 +1276,17 @@ static bool toRValue(const Context &Ctx, QualType Ty, PtrView Ptr, APValue &R) {
     OptPrimType ElemT = Ctx.classify(ElemTy);
     for (unsigned I = 0; I != NumElems; ++I) {
       APValue &Slot = R.getArrayInitializedElt(I);
+      // An element not within its lifetime has no value (P3726R2).
       if (ElemT) {
+        if (FieldDesc->isPrimitiveArray() &&
+            Ptr.atIndex(I).getLifetime() != Lifetime::Started)
+          continue;
         TYPE_SWITCH(*ElemT, Slot = Ptr.elem<T>(I).toAPValue(ASTCtx));
       } else {
-        if (!toRValue(Ctx, ElemTy, Ptr.atIndex(I).narrow(), Slot))
+        PtrView EP = Ptr.atIndex(I).narrow();
+        if (EP.getLifetime() != Lifetime::Started)
+          continue;
+        if (!toRValue(Ctx, ElemTy, EP, Slot))
           return false;
       }
     }
