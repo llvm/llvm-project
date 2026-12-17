@@ -542,15 +542,17 @@ def A53ReadFPMA
                        [1, 1, 1, 1, 1, -1, -1, -1, -1, -1,
                         -2, -2, -2, -2, -2, -2, -2, -2]>;
 
-defvar A53R2FWrites = [WriteIS, WriteImm, WriteI, WriteAdr, A53WriteAdr2,
-                       A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
-                       A53WriteAdr6, A53WriteAdr7, A53WriteAdr8,
-                       A53WriteAdr9, A53WriteAdr10, A53WriteAdr11,
-                       A53WriteISRegSh, WriteIEReg, WriteID32, WriteID64,
-                       WriteIM32, WriteIM64, WriteLD, A53WriteF2R];
-def A53ReadR2F  : SchedReadAdvance<3, A53R2FWrites>;
+// A load result reaches FMOV in one cycle, INS and DUP in three.
+defvar A53R2FWrites = [WriteIS, WriteLD, WriteLDIdx, A53WriteLDN,
+                       A53WriteLDHiX, A53WriteLDHiW, WriteImm, WriteI,
+                       WriteAdr, A53WriteAdr2, A53WriteAdr3, A53WriteAdr4,
+                       A53WriteAdr5, A53WriteAdr6, A53WriteAdr7,
+                       A53WriteAdr8, A53WriteAdr9, A53WriteAdr10,
+                       A53WriteAdr11, A53WriteISRegSh, WriteIEReg, WriteID32,
+                       WriteID64, WriteIM32, WriteIM64, A53WriteF2R];
+def A53ReadR2F  : SchedReadAdvance<3, A53R2FWrites, [0, -1, -1, -1, -1, -1]>;
 // The nominal latency of WriteIS is already its latency to INS and DUP.
-def A53ReadIns  : SchedReadAdvance<1, A53R2FWrites, [-1]>;
+def A53ReadIns  : SchedReadAdvance<1, A53R2FWrites, [-1, -1, -1, -1, -1, -1]>;
 
 //===----------------------------------------------------------------------===//
 // Subtarget-specific SchedRead types.
@@ -562,14 +564,15 @@ def : ReadAdvance<ReadExtrHi, 0>;
 // Address operands are read one cycle before the ALU operands: an ALU result
 // reaches an address in two cycles, a load result in three as it reaches an ALU
 // operation. The result of an ALU operation with a shifted or extended
-// register operand, and of a narrow load, takes one cycle more.
+// register operand, of a narrow load, and of an FP-to-GPR transfer, takes one
+// cycle more.
 def A53ReadAdr : SchedReadAdvance<1, [WriteImm, WriteI, WriteAdr, A53WriteF2R,
                                       A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                                       A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
                                       A53WriteAdr10, A53WriteAdr11, A53WriteAdrPreP,
                                       A53WriteISRegSh, WriteIEReg, A53WriteLDN,
                                       A53WriteLDHiW],
-                                     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -2, -2]>;
+                                     [0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -2, -2]>;
 def : SchedAlias<ReadAdrBase, A53ReadAdr>;
 
 // Stored data is read late: no integer result delays the store that writes it

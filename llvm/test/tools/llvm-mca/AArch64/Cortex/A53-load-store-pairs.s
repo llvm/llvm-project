@@ -87,6 +87,41 @@ add x11, x9, #1
 add x12, x9, #1
 # LLVM-MCA-END
 
+# Loads and the register transfers. A load result reaches FMOV in one cycle and
+# INS in three; the result of an FP-to-GPR transfer reaches an address in four.
+# Measured, in cycles per iteration: ldr-fmov 6, ldr-ins 8, ldr-umov 7,
+# ldrh-fmov 6, fmov-ldr-base 5.
+
+# LLVM-MCA-BEGIN ldr-fmov
+ldr x5, [x1, x5]
+fmov d0, x5
+fmov x5, d0
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldr-ins
+ldr x5, [x1, x5]
+ins v0.d[0], x5
+fmov x5, d0
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldr-umov
+ldr x5, [x1, x5]
+fmov d0, x5
+umov x5, v0.d[0]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ldrh-fmov
+ldrh w5, [x1, x5]
+fmov s0, w5
+fmov w5, s0
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmov-ldr-base
+fmov x5, d6
+ldr x9, [x5]
+fmov d6, x5
+# LLVM-MCA-END
+
 # CHECK:      [0] Code Region - ldp-x-eor-8b
 
 # CHECK:      Iterations:        100
@@ -242,3 +277,63 @@ add x12, x9, #1
 # CHECK-NEXT: uOps Per Cycle:    1.97
 # CHECK-NEXT: IPC:               1.97
 # CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      [13] Code Region - ldr-fmov
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      601
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [14] Code Region - ldr-ins
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      801
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.37
+# CHECK-NEXT: IPC:               0.37
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [15] Code Region - ldr-umov
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      701
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.43
+# CHECK-NEXT: IPC:               0.43
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [16] Code Region - ldrh-fmov
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      601
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      [17] Code Region - fmov-ldr-base
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      503
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.60
+# CHECK-NEXT: IPC:               0.60
+# CHECK-NEXT: Block RThroughput: 1.5
