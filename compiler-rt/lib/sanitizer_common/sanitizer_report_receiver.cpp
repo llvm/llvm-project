@@ -15,7 +15,6 @@ namespace __sanitizer {
 
 // Single receiver for now; registration happens once at init.
 static ReportReceiver* g_receiver = nullptr;
-static ReportNotifier* g_active_report = nullptr;
 
 void RegisterReportReceiver(ReportReceiver* r) {
   if (!r)
@@ -33,8 +32,6 @@ ReportReceiver* ReportReceiverTestOnlyReset(ReportReceiver* receiver) {
 ReportNotifier::ReportNotifier(const char* sanitizer, const char* type) {
   // Reports are serialized by the error report lock; receivers rely on it.
   ScopedErrorReportLock::CheckLocked();
-  CHECK(!g_active_report);
-  g_active_report = this;
   if (g_receiver)
     g_receiver->OnStart(sanitizer, type);
 }
@@ -42,10 +39,7 @@ ReportNotifier::ReportNotifier(const char* sanitizer, const char* type) {
 ReportNotifier::~ReportNotifier() {
   if (g_receiver)
     g_receiver->OnFinish();
-  g_active_report = nullptr;
 }
-
-ReportNotifier* ReportNotifier::Current() { return g_active_report; }
 
 void ReportNotifier::NotifyAddress(uptr addr, uptr size,
                                    ReportAddressKind kind) {

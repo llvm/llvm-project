@@ -70,10 +70,6 @@ class ReportNotifier {
   ReportNotifier(const char* sanitizer, const char* type);
   ~ReportNotifier();
 
-  // Returns the active report for the current thread under
-  // ScopedErrorReportLock, or nullptr if none is active.
-  static ReportNotifier* Current();
-
   // Notify OnAddress. Does not print.
   void NotifyAddress(uptr addr, uptr size, ReportAddressKind kind);
 

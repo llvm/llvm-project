@@ -63,19 +63,13 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
   RecordingReceiver* r = &receiver_;
   {
     ScopedErrorReportLock lock;
-    EXPECT_EQ(ReportNotifier::Current(), nullptr);
     ReportNotifier notifier("TestSanitizer", "test-error");
-    EXPECT_EQ(ReportNotifier::Current(), &notifier);
     notifier.NotifyAddress(0x1000, 16, kReportAddressAllocation);
     notifier.NotifyAddress(0, 4, kReportAddressFault);
     const uptr frames[] = {1, 2, 3};
     notifier.NotifyStack(StackTrace(frames, 3), kReportStackAllocation, "alloc",
                          77);
     notifier.NotifyStack(StackTrace(frames, 1), kReportStackFault, nullptr, 5);
-  }
-  {
-    ScopedErrorReportLock lock;
-    EXPECT_EQ(ReportNotifier::Current(), nullptr);
   }
 
   ASSERT_EQ(r->events.size(), 6u);
