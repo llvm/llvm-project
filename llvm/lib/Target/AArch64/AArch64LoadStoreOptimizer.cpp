@@ -32,6 +32,7 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
+#include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
@@ -966,12 +967,14 @@ static bool forAllMIsUntilDef(MachineInstr &MI, MCPhysReg DefReg,
 static void updateDefinedRegisters(MachineInstr &MI, LiveRegUnits &Units,
                                    const TargetRegisterInfo *TRI) {
 
-  for (const MachineOperand &MOP : phys_regs_and_masks(MI))
-    if (MOP.isReg() && MOP.isKill())
+  for (const MachineOperand &MOP : const_mi_bundle_ops(MI))
+    if (MOP.isReg() && MOP.getReg().isPhysical() && !MOP.isDebug() &&
+        MOP.isKill())
       Units.removeReg(MOP.getReg());
 
-  for (const MachineOperand &MOP : phys_regs_and_masks(MI))
-    if (MOP.isReg() && !MOP.isKill())
+  for (const MachineOperand &MOP : const_mi_bundle_ops(MI))
+    if (MOP.isReg() && MOP.getReg().isPhysical() && !MOP.isDebug() &&
+        !MOP.isKill())
       Units.addReg(MOP.getReg());
 }
 
@@ -1394,8 +1397,9 @@ AArch64LoadStoreOpt::mergePairedInsns(MachineBasicBlock::iterator I,
   LLVM_DEBUG(dbgs() << "\n");
 
   if (MergeForward)
-    for (const MachineOperand &MOP : phys_regs_and_masks(*I))
-      if (MOP.isReg() && MOP.isKill())
+    for (const MachineOperand &MOP : const_mi_bundle_ops(*I))
+      if (MOP.isReg() && MOP.getReg().isPhysical() && !MOP.isDebug() &&
+          MOP.isKill())
         DefinedInBB.addReg(MOP.getReg());
 
   // Copy over any implicit-def operands. This is like MI.copyImplicitOps, but

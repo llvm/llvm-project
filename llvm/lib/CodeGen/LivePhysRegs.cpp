@@ -13,7 +13,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/LivePhysRegs.h"
-#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBundle.h"
@@ -43,21 +42,22 @@ void LivePhysRegs::removeRegsInMask(const MachineOperand &MO,
 
 /// Remove defined registers and regmask kills from the set.
 void LivePhysRegs::removeDefs(const MachineInstr &MI) {
-  for (const MachineOperand &MOP : phys_regs_and_masks(MI)) {
+  for (const MachineOperand &MOP : const_mi_bundle_ops(MI)) {
     if (MOP.isRegMask()) {
       removeRegsInMask(MOP);
       continue;
     }
 
-    if (MOP.isDef())
+    if (MOP.isReg() && MOP.getReg().isPhysical() && MOP.isDef())
       removeReg(MOP.getReg());
   }
 }
 
 /// Add uses to the set.
 void LivePhysRegs::addUses(const MachineInstr &MI) {
-  for (const MachineOperand &MOP : phys_regs_and_masks(MI)) {
-    if (!MOP.isReg() || !MOP.readsReg())
+  for (const MachineOperand &MOP : const_mi_bundle_ops(MI)) {
+    if (!MOP.isReg() || !MOP.getReg().isPhysical() || MOP.isDebug() ||
+        !MOP.readsReg())
       continue;
     addReg(MOP.getReg());
   }
