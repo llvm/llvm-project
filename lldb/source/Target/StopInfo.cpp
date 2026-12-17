@@ -98,8 +98,8 @@ void StopInfo::SkipOverTrapInstruction() {
   if (!process_sp->ReadMemory(pc, bytes_at_pc.data(), bytes_at_pc.size(),
                               error)) {
     // If this fails, we simply don't handle the step-over-break logic.
-    LLDB_LOG(log, "failed to read program bytes at pc address {}, error {}",
-             pc.GetValue(), error);
+    LLDB_LOG(log, "failed to read program bytes at pc address {}, error {}", pc,
+             error);
     return;
   }
 
@@ -115,7 +115,7 @@ void StopInfo::SkipOverTrapInstruction() {
   if (arch_plugin &&
       arch_plugin->IsValidTrapInstruction(platform_opcode, inst_bytes)) {
     LLDB_LOG(log, "stepping over breakpoint in inferior to new pc: {}",
-             pc.GetValue() + platform_opcode.size());
+             pc + platform_opcode.size());
     // A register holds a bare address.
     reg_ctx_sp->SetPC((pc + platform_opcode.size()).GetValue());
   }

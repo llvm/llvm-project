@@ -141,13 +141,8 @@ bool ThreadPlanStepOverRange::ShouldStop(Event *event_ptr) {
   Log *log = GetLog(LLDBLog::Step);
   Thread &thread = GetThread();
 
-  if (log) {
-    StreamString s;
-    DumpAddress(s.AsRawOstream(),
-                thread.GetRegisterContext()->GetPCProcessAddress().GetValue(),
-                GetTarget().GetArchitecture().GetAddressByteSize());
-    LLDB_LOGF(log, "ThreadPlanStepOverRange reached %s.", s.GetData());
-  }
+  LLDB_LOG(log, "ThreadPlanStepOverRange reached {0}.",
+           thread.GetRegisterContext()->GetPCProcessAddress());
   ClearNextBranchBreakpointExplainedStop();
 
   // If we're out of the range but in the same frame or in our caller's frame

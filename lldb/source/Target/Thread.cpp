@@ -806,14 +806,12 @@ bool Thread::ShouldStop(Event *event_ptr) {
   // thread caused the process to stop. NOTE: this must take place before the
   // plan is moved from the current plan stack to the completed plan stack.
   if (!ThreadStoppedForAReason()) {
-    LLDB_LOGF(log,
-              "Thread::%s for tid = 0x%4.4" PRIx64 " 0x%4.4" PRIx64
-              ", pc = 0x%16.16" PRIx64
-              ", should_stop = 0 (ignore since no stop reason)",
-              __FUNCTION__, GetID(), GetProtocolID(),
-              GetRegisterContext()
-                  ? GetRegisterContext()->GetPCProcessAddress().GetValue()
-                  : LLDB_INVALID_ADDRESS);
+    LLDB_LOG(log,
+             "Thread::{0} for tid = {1:x4} {2:x4}, pc = {3}, should_stop = 0 "
+             "(ignore since no stop reason)",
+             __FUNCTION__, GetID(), GetProtocolID(),
+             GetRegisterContext() ? GetRegisterContext()->GetPCProcessAddress()
+                                  : ProcessAddress());
     return false;
   }
 
@@ -821,13 +819,10 @@ bool Thread::ShouldStop(Event *event_ptr) {
   SetShouldRunBeforePublicStop(false);
 
   if (log) {
-    LLDB_LOGF(log,
-              "Thread::%s(%p) for tid = 0x%4.4" PRIx64 " 0x%4.4" PRIx64
-              ", pc = 0x%16.16" PRIx64,
-              __FUNCTION__, static_cast<void *>(this), GetID(), GetProtocolID(),
-              GetRegisterContext()
-                  ? GetRegisterContext()->GetPCProcessAddress().GetValue()
-                  : LLDB_INVALID_ADDRESS);
+    LLDB_LOG(log, "Thread::{0}({1}) for tid = {2:x4} {3:x4}, pc = {4}",
+             __FUNCTION__, static_cast<void *>(this), GetID(), GetProtocolID(),
+             GetRegisterContext() ? GetRegisterContext()->GetPCProcessAddress()
+                                  : ProcessAddress());
     LLDB_LOGF(log, "^^^^^^^^ Thread::ShouldStop Begin ^^^^^^^^");
     StreamString s;
     s.IndentMore();

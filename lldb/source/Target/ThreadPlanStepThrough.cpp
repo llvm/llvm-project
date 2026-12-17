@@ -64,8 +64,8 @@ ThreadPlanStepThrough::ThreadPlanStepThrough(Thread &thread,
         return_bp->SetBreakpointKind("step-through-backstop");
       }
       Log *log = GetLog(LLDBLog::Step);
-      LLDB_LOGF(log, "Setting backstop breakpoint %d at address: 0x%" PRIx64,
-                m_backstop_bkpt_id, m_backstop_addr.GetValue());
+      LLDB_LOG(log, "Setting backstop breakpoint {0} at address: {1}",
+               m_backstop_bkpt_id, m_backstop_addr);
     }
   }
 }
@@ -107,17 +107,16 @@ void ThreadPlanStepThrough::LookForPlanToStepThroughFromCurrentPC() {
 
   Log *log = GetLog(LLDBLog::Step);
   if (log) {
-    lldb::addr_t current_address =
-        GetThread().GetRegisterContext()->GetPCProcessAddress(0).GetValue();
+    const ProcessAddress current_address =
+        GetThread().GetRegisterContext()->GetPCProcessAddress(0);
     if (m_sub_plan_sp) {
       StreamString s;
       m_sub_plan_sp->GetDescription(&s, lldb::eDescriptionLevelFull);
-      LLDB_LOGF(log, "Found step through plan from 0x%" PRIx64 ": %s",
-                current_address, s.GetData());
+      LLDB_LOG(log, "Found step through plan from {0}: {1}", current_address,
+               s.GetData());
     } else {
-      LLDB_LOGF(log,
-                "Couldn't find step through plan from address 0x%" PRIx64 ".",
-                current_address);
+      LLDB_LOG(log, "Couldn't find step through plan from address {0}.",
+               current_address);
     }
   }
 }

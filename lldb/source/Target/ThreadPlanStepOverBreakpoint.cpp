@@ -82,10 +82,9 @@ bool ThreadPlanStepOverBreakpoint::DoPlanExplainsStop(Event *event_ptr) {
             GetThread().GetRegisterContext()->GetPCProcessAddress();
 
         if (pc_addr == m_breakpoint_addr) {
-          LLDB_LOGF(log,
-                    "Got breakpoint stop reason but pc: 0x%" PRIx64
-                    "hasn't changed.",
-                    pc_addr.GetValue());
+          LLDB_LOG(log,
+                   "Got breakpoint stop reason but pc: {0} hasn't changed.",
+                   pc_addr);
           return true;
         }
 

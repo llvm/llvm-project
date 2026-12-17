@@ -187,8 +187,7 @@ bool ThreadPlanStepRange::InRange() {
   }
 
   if (!ret_value && log)
-    LLDB_LOGF(log, "Step range plan out of range to 0x%" PRIx64,
-              pc_load_addr.GetValue());
+    LLDB_LOG(log, "Step range plan out of range to {0}", pc_load_addr);
 
   return ret_value;
 }

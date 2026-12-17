@@ -130,14 +130,8 @@ void ThreadPlanStepInRange::GetDescription(Stream *s,
 bool ThreadPlanStepInRange::ShouldStop(Event *event_ptr) {
   Log *log = GetLog(LLDBLog::Step);
 
-  if (log) {
-    StreamString s;
-    DumpAddress(
-        s.AsRawOstream(),
-        GetThread().GetRegisterContext()->GetPCProcessAddress().GetValue(),
-        GetTarget().GetArchitecture().GetAddressByteSize());
-    LLDB_LOGF(log, "ThreadPlanStepInRange reached %s.", s.GetData());
-  }
+  LLDB_LOG(log, "ThreadPlanStepInRange reached {0}.",
+           GetThread().GetRegisterContext()->GetPCProcessAddress());
   ClearNextBranchBreakpointExplainedStop();
 
   if (IsPlanComplete())

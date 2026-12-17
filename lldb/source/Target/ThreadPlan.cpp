@@ -131,15 +131,12 @@ bool ThreadPlan::WillResume(StateType resume_state, bool current_plan) {
       ProcessAddress pc = reg_ctx->GetPCProcessAddress();
       addr_t sp = reg_ctx->GetSP();
       addr_t fp = reg_ctx->GetFP();
-      LLDB_LOGF(log,
-                "%s Thread #%u (0x%p): tid = 0x%4.4" PRIx64
-                ", pc = 0x%8.8" PRIx64 ", sp = 0x%8.8" PRIx64
-                ", fp = 0x%8.8" PRIx64 ", "
-                "plan = '%s', state = %s, stop others = %d",
-                __FUNCTION__, GetThread().GetIndexID(),
-                static_cast<void *>(&GetThread()), m_tid, pc.GetValue(),
-                static_cast<uint64_t>(sp), static_cast<uint64_t>(fp),
-                m_name.c_str(), StateAsCString(resume_state), StopOthers());
+      LLDB_LOG(log,
+               "{0} Thread #{1} ({2}): tid = {3:x4}, pc = {4}, sp = {5:x8}, "
+               "fp = {6:x8}, plan = '{7}', state = {8}, stop others = {9}",
+               __FUNCTION__, GetThread().GetIndexID(),
+               static_cast<void *>(&GetThread()), m_tid, pc, sp, fp, m_name,
+               resume_state, StopOthers());
     }
   }
   bool success = DoWillResume(resume_state, current_plan);

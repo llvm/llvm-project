@@ -961,41 +961,35 @@ ThreadList::ExpressionExecutionThreadPusher::ExpressionExecutionThreadPusher(
 }
 
 void ThreadList::RegisterThreadSteppingOverBreakpoint(
-    const ProcessAddress &breakpoint_process_addr, lldb::tid_t tid) {
+    const ProcessAddress &breakpoint_addr, lldb::tid_t tid) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
   const std::pair<lldb::addr_space_t, lldb::addr_t> breakpoint_key =
-      breakpoint_process_addr.GetSpaceAndValue();
-  const addr_t breakpoint_addr = breakpoint_process_addr.GetValue();
+      breakpoint_addr.GetSpaceAndValue();
   m_threads_stepping_over_bp[breakpoint_key].insert(tid);
 
   Log *log = GetLog(LLDBLog::Step);
-  LLDB_LOGF(
-      log,
-      "ThreadList::%s: Registered thread 0x%" PRIx64
-      " stepping over breakpoint at 0x%" PRIx64 " (now %zu threads)",
-      __FUNCTION__, tid, breakpoint_addr,
-      static_cast<size_t>(m_threads_stepping_over_bp[breakpoint_key].size()));
+  LLDB_LOG(log,
+           "ThreadList::{0}: Registered thread {1:x} stepping over breakpoint "
+           "at {2} (now {3} threads)",
+           __FUNCTION__, tid, breakpoint_addr,
+           m_threads_stepping_over_bp[breakpoint_key].size());
 }
 
 void ThreadList::ThreadFinishedSteppingOverBreakpoint(
-    const ProcessAddress &breakpoint_process_addr, lldb::tid_t tid) {
+    const ProcessAddress &breakpoint_addr, lldb::tid_t tid) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
 
   Log *log = GetLog(LLDBLog::Step);
 
-  const addr_t breakpoint_addr = breakpoint_process_addr.GetValue();
-  auto it = m_threads_stepping_over_bp.find(
-      breakpoint_process_addr.GetSpaceAndValue());
+  auto it = m_threads_stepping_over_bp.find(breakpoint_addr.GetSpaceAndValue());
   if (it == m_threads_stepping_over_bp.end()) {
     // No threads registered for this breakpoint, re-enable directly.
-    LLDB_LOGF(log,
-              "ThreadList::%s: Thread 0x%" PRIx64
-              " finished stepping over breakpoint at 0x%" PRIx64
-              " but no threads were registered, re-enabling directly",
-              __FUNCTION__, tid, breakpoint_addr);
+    LLDB_LOG(log,
+             "ThreadList::{0}: Thread {1:x} finished stepping over breakpoint "
+             "at {2} but no threads were registered, re-enabling directly",
+             __FUNCTION__, tid, breakpoint_addr);
     if (BreakpointSiteSP bp_site_sp =
-            m_process.GetBreakpointSiteList().FindByAddress(
-                breakpoint_process_addr))
+            m_process.GetBreakpointSiteList().FindByAddress(breakpoint_addr))
       m_process.EnableBreakpointSite(bp_site_sp.get());
     return;
   }
@@ -1003,23 +997,20 @@ void ThreadList::ThreadFinishedSteppingOverBreakpoint(
   // Remove this thread from the set.
   it->second.erase(tid);
 
-  LLDB_LOGF(log,
-            "ThreadList::%s: Thread 0x%" PRIx64
-            " finished stepping over breakpoint at 0x%" PRIx64
-            " (%zu threads remaining)",
-            __FUNCTION__, tid, breakpoint_addr,
-            static_cast<size_t>(it->second.size()));
+  LLDB_LOG(log,
+           "ThreadList::{0}: Thread {1:x} finished stepping over breakpoint at "
+           "{2} ({3} threads remaining)",
+           __FUNCTION__, tid, breakpoint_addr, it->second.size());
 
   // If no more threads are stepping over this breakpoint, re-enable it.
   if (it->second.empty()) {
-    LLDB_LOGF(log,
-              "ThreadList::%s: All threads finished stepping over breakpoint "
-              "at 0x%" PRIx64 ", re-enabling breakpoint",
-              __FUNCTION__, breakpoint_addr);
+    LLDB_LOG(log,
+             "ThreadList::{0}: All threads finished stepping over breakpoint "
+             "at {1}, re-enabling breakpoint",
+             __FUNCTION__, breakpoint_addr);
 
     if (BreakpointSiteSP bp_site_sp =
-            m_process.GetBreakpointSiteList().FindByAddress(
-                breakpoint_process_addr))
+            m_process.GetBreakpointSiteList().FindByAddress(breakpoint_addr))
       m_process.EnableBreakpointSite(bp_site_sp.get());
 
     // Clean up the entry.

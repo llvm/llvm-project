@@ -181,21 +181,11 @@ bool ThreadPlanStepInstruction::ShouldStop(Event *event_ptr) {
             }
           }
 
-          if (log) {
-            StreamString s;
-            s.PutCString("Stepped in to: ");
-            ProcessAddress stop_addr = thread.GetStackFrameAtIndex(0)
-                                           ->GetRegisterContext()
-                                           ->GetPCProcessAddress();
-            DumpAddress(s.AsRawOstream(), stop_addr.GetValue(),
-                        GetTarget().GetArchitecture().GetAddressByteSize());
-            s.PutCString(" stepping out to: ");
-            ProcessAddress return_addr =
-                return_frame->GetRegisterContext()->GetPCProcessAddress();
-            DumpAddress(s.AsRawOstream(), return_addr.GetValue(),
-                        GetTarget().GetArchitecture().GetAddressByteSize());
-            LLDB_LOGF(log, "%s.", s.GetData());
-          }
+          LLDB_LOG(log, "Stepped in to: {0} stepping out to: {1}.",
+                   thread.GetStackFrameAtIndex(0)
+                       ->GetRegisterContext()
+                       ->GetPCProcessAddress(),
+                   return_frame->GetRegisterContext()->GetPCProcessAddress());
 
           // StepInstruction should probably have the tri-state RunMode, but
           // for now it is safer to run others.

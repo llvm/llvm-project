@@ -168,10 +168,10 @@ void ThreadPlanStepOut::SetupReturnAddress(
     uint32_t permissions = 0;
     Log *log = GetLog(LLDBLog::Step);
     if (!m_process.GetLoadAddressPermissions(m_return_addr, permissions)) {
-      LLDB_LOGF(log,
-                "ThreadPlanStepOut(%p): Return address (0x%" PRIx64
-                ") permissions not found.",
-                static_cast<void *>(this), m_return_addr.GetValue());
+      LLDB_LOG(log,
+               "ThreadPlanStepOut({0}): Return address ({1}) permissions not "
+               "found.",
+               static_cast<void *>(this), m_return_addr);
     } else if (!(permissions & ePermissionsExecutable)) {
       m_constructor_errors.Printf("Return address (0x%" PRIx64
                                   ") did not point to executable memory.",
