@@ -96,16 +96,109 @@ exit:
   ret i32 %result
 }
 
-; A false-to-true condition is not currently supported and must be left
-; unchanged.
+; Check a signed non-strict false-to-true condition. The split point is the
+; original comparison bound, and the two copies fold to false then true.
 
-; CHECK-LABEL: define i32 @negative_false_to_true(
+; CHECK-LABEL: define i32 @signed_ge_false_to_true(
+; CHECK:       [[S_LIM:%.*]] = and i32 %n, 15
+; CHECK-NEXT:  [[S_MID_MASK:%.*]] = and i32 %m, 15
+; CHECK-NEXT:  [[S_MID:%.*]] = add nuw nsw i32 [[S_MID_MASK]], 1
+; CHECK:       [[S_NEW_BOUND:%.*]] = call i32 @llvm.smin.i32(i32 [[S_MID]], i32 [[S_LIM]])
+; CHECK:       br i1 false, label %then, label %else
+; CHECK:       [[S_I_NEXT:%.*]] = add nuw nsw i32 [[S_I:%.*]], 1
+; CHECK-NEXT:  [[S_PRE_CONTINUE:%.*]] = icmp slt i32 [[S_I_NEXT]], [[S_NEW_BOUND]]
+; CHECK:       br i1 true, label %then.split, label %else.split
+; CHECK:       [[S_POST_I_NEXT:%.*]] = add nuw nsw i32 [[S_POST_I:%.*]], 1
+; CHECK-NEXT:  [[S_POST_CONTINUE:%.*]] = icmp slt i32 [[S_POST_I_NEXT]], [[S_LIM]]
+define i32 @signed_ge_false_to_true(i32 %n, i32 %m) {
+entry:
+  %lim = and i32 %n, 15
+  %mid.mask = and i32 %m, 15
+  %mid = add nuw nsw i32 %mid.mask, 1
+  %nonempty = icmp sgt i32 %lim, 0
+  br i1 %nonempty, label %loop, label %exit
+
+loop:
+  %acc = phi i32 [ 1, %entry ], [ %acc.next, %latch ]
+  %i = phi i32 [ 0, %entry ], [ %i.next, %latch ]
+  %cond = icmp sge i32 %i, %mid
+  br i1 %cond, label %then, label %else
+
+then:
+  %add = add i32 %acc, %i
+  br label %latch
+
+else:
+  %xor = xor i32 %acc, %i
+  br label %latch
+
+latch:
+  %acc.next = phi i32 [ %add, %then ], [ %xor, %else ]
+  %i.next = add nuw nsw i32 %i, 1
+  %continue = icmp slt i32 %i.next, %lim
+  br i1 %continue, label %loop, label %exit
+
+exit:
+  %result = phi i32 [ 1, %entry ], [ %acc.next, %latch ]
+  ret i32 %result
+}
+
+; Check an unsigned strict false-to-true condition. Its split point is one
+; greater than the comparison bound.
+
+; CHECK-LABEL: define i32 @unsigned_gt_false_to_true(
+; CHECK:       [[G_LIM:%.*]] = and i32 %n, 15
+; CHECK-NEXT:  [[G_MID:%.*]] = and i32 %m, 15
+; CHECK:       [[G_SPLIT_BOUND:%.*]] = add nuw nsw i32 [[G_MID]], 1
+; CHECK-NEXT:  [[G_NEW_BOUND:%.*]] = call i32 @llvm.umin.i32(i32 [[G_SPLIT_BOUND]], i32 [[G_LIM]])
+; CHECK:       br i1 false, label %then, label %else
+; CHECK:       [[G_I_NEXT:%.*]] = add nuw nsw i32 [[G_I:%.*]], 1
+; CHECK-NEXT:  [[G_PRE_CONTINUE:%.*]] = icmp ult i32 [[G_I_NEXT]], [[G_NEW_BOUND]]
+; CHECK:       br i1 true, label %then.split, label %else.split
+; CHECK:       [[G_POST_I_NEXT:%.*]] = add nuw nsw i32 [[G_POST_I:%.*]], 1
+; CHECK-NEXT:  [[G_POST_CONTINUE:%.*]] = icmp ult i32 [[G_POST_I_NEXT]], [[G_LIM]]
+define i32 @unsigned_gt_false_to_true(i32 %n, i32 %m) {
+entry:
+  %lim = and i32 %n, 15
+  %mid = and i32 %m, 15
+  %nonempty = icmp ult i32 0, %lim
+  br i1 %nonempty, label %loop, label %exit
+
+loop:
+  %acc = phi i32 [ 1, %entry ], [ %acc.next, %latch ]
+  %i = phi i32 [ 0, %entry ], [ %i.next, %latch ]
+  %cond = icmp ugt i32 %i, %mid
+  br i1 %cond, label %then, label %else
+
+then:
+  %add = add i32 %acc, %i
+  br label %latch
+
+else:
+  %xor = xor i32 %acc, %i
+  br label %latch
+
+latch:
+  %acc.next = phi i32 [ %add, %then ], [ %xor, %else ]
+  %i.next = add nuw nsw i32 %i, 1
+  %continue = icmp ult i32 %i.next, %lim
+  br i1 %continue, label %loop, label %exit
+
+exit:
+  %result = phi i32 [ 1, %entry ], [ %acc.next, %latch ]
+  ret i32 %result
+}
+
+; An unguarded false-to-true condition cannot be proven false at loop entry and
+; must remain unchanged.
+
+; CHECK-LABEL: define i32 @negative_unproven_false_to_true(
 ; CHECK-NOT:   @llvm.smin
 ; CHECK-NOT:   br i1 true
 ; CHECK-NOT:   br i1 false
 ; CHECK:       [[RETAINED_COND:%.*]] = icmp sge i32 %{{.*}}, %mid
 ; CHECK-NEXT:  br i1 [[RETAINED_COND]], label %then, label %else
-define i32 @negative_false_to_true(i32 %lim, i32 %mid) {
+define i32 @negative_unproven_false_to_true(i32 %lim, i32 %mid) {
 entry:
   %nonempty = icmp sgt i32 %lim, 0
   br i1 %nonempty, label %loop, label %exit
