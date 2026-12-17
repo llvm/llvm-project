@@ -922,11 +922,13 @@ collectHostEvaluableBoundComputations(fir::DoConcurrentOp loop,
 ///      be constants). In addition, each such op must be safe to run once per
 ///      team (`isSafeToRunPerTeam`);
 ///   4. the computations the loop depends on do not read memory the loop may
-///      write: (a) the loop's own computations (typically its bounds) have
-///      no memory effects, since every thread re-evaluates them inside
-///      omp.parallel (cloneTargetBodyValuesIntoParallel), so a bound that
-///      reads memory (e.g. a mapped `nn`) could be read after an iteration
-///      has already written it; (b) the computations of the shape or type
+///      write: (a) the loop's own computations (typically its bounds) read
+///      memory only through by-copy snapshots (isByCopySnapshotLoad), e.g.
+///      `size(a)` of an explicit-shape dummy `a(n)`, since every thread
+///      re-evaluates them inside omp.parallel
+///      (cloneTargetBodyValuesIntoParallel), so a bound that reads other
+///      memory (e.g. a mapped `nn`) could be read after an iteration has
+///      already written it; (b) the computations of the shape or type
 ///      parameters of the declarations the loop uses read memory only
 ///      through by-copy snapshots (isByCopySnapshotLoad), e.g. the extent of
 ///      an explicit-shape dummy `a(n)`, since every thread of the SPMD kernel
@@ -1001,9 +1003,9 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
     // body), a declaration, or another op that itself only serves the loop.
     // For example, a `fir.load` of an extent feeding the shape of an
     // explicit-shape dummy array's declaration passes. (A `fir.load` feeding
-    // the loop's own bound also passes this condition but is rejected by
-    // condition 4 below, and so is a load feeding the shape of an array the
-    // loop uses, unless it reads a by-copy snapshot.)
+    // the loop's own bound, or the shape of an array the loop uses, also
+    // passes this condition, but is rejected by condition 4 below unless it
+    // reads a by-copy snapshot.)
     for (mlir::Operation *user : op.getUsers()) {
       mlir::Operation *userInBody = body.findAncestorOpInBlock(*user);
       if (userInBody == loop.getOperation() ||
@@ -1018,13 +1020,13 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
   // that the loop may write. There are two kinds of such computations, with
   // different rules.
   //
-  // (a) The loop's own computations (typically its bounds) must not read (or
-  // otherwise touch) memory at all. In the device module they are
-  // re-evaluated by every thread inside omp.parallel
+  // (a) The loop's own computations (typically its bounds) may read memory
+  // only through by-copy snapshots (isByCopySnapshotLoad). In the device
+  // module they are re-evaluated by every thread inside omp.parallel
   // (cloneTargetBodyValuesIntoParallel), and threads start at different
-  // times. If such a computation read memory, a thread that starts late
-  // could observe a write made by an iteration another thread already
-  // executed, e.g.
+  // times. If such a computation read memory that the loop may write, a
+  // thread that starts late could observe a write made by an iteration
+  // another thread already executed, e.g.
   //
   //   do concurrent (i = 1:nn)      ! upper bound reads nn
   //     if (i == 1) nn = 10         ! conforming: a single iteration writes nn
@@ -1032,7 +1034,25 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
   // where late threads would compute a different iteration space. Fortran
   // evaluates the bounds once, before the loop; the `parallel do` fallback
   // does exactly that (it reads them once, before omp.parallel), so the pass
-  // falls back.
+  // falls back for such reads.
+  //
+  // A by-copy snapshot cannot be written by the loop, so reading it from
+  // every thread gives every thread the same value. Lowering computes some
+  // bounds from such snapshots. For an explicit-shape dummy `a(n)`, both
+  // `size(a)` and `ubound(a, 1)` are computed from the extent of `a`, which
+  // is read from the snapshot of `n` taken on entry to the procedure (not
+  // from `n` itself, and not through `a`'s declaration):
+  //
+  //   %17 = fir.load %arg3 : !fir.ref<i32>   // snapshot of n (by-copy map)
+  //   %21 = arith.select ...                 // extent = max(n, 0)
+  //   %22 = fir.shape %21
+  //   %23:2 = hlfir.declare %arg2(%22) ...   // a
+  //   ... fir.convert %21 ...                // the upper bound, size(a)
+  //
+  // so `do concurrent (i = 1:size(a))` gets the teams nest. In the host
+  // module, such a bound is computed before the target from the host's
+  // snapshot (collectHostEvaluableBoundComputations maps the block argument
+  // to the map's `var_ptr`).
   //
   // (b) The computations of the shape or type parameters of a declaration
   // the loop uses may read memory only through by-copy snapshots
@@ -1071,9 +1091,12 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
            loop, targetOp, /*lookThroughDeclarations=*/true)) {
     if (mlir::isMemoryEffectFree(dep))
       continue;
-    // (a): the loop's own computations, no memory access at all.
-    if (loopDepSet.contains(dep))
-      return false;
+    // (a): the loop's own computations, by-copy snapshot loads only.
+    if (loopDepSet.contains(dep)) {
+      if (!isByCopySnapshotLoad(dep, targetOp))
+        return false;
+      continue;
+    }
     // (b): reached only through declarations, by-copy snapshot loads only.
     if (!isByCopySnapshotLoad(dep, targetOp))
       return false;
@@ -1602,8 +1625,9 @@ private:
   /// shape as lowering's.
   ///
   /// Cloning is safe: condition 4 of canEmitTeamsInTarget only accepts
-  /// computations without memory effects here, such as constants and
-  /// conversions; a bound that reads memory makes the pass use the
+  /// computations here that have no memory effects, such as constants and
+  /// conversions, or that read by-copy snapshots, which the loop cannot
+  /// write; a bound that reads other memory makes the pass use the
   /// `parallel do` fallback instead. Every thread that runs the cloned ops
   /// therefore computes the same values, so the results do not change.
   /// Declarations are not cloned; they only rename mapped variables and are
@@ -1677,7 +1701,8 @@ private:
   /// and the original ops would have run at the start of the region, before
   /// any statement of the loop, on data the map clauses copied from the same
   /// host variables. (canEmitTeamsInTarget's condition 4 further restricts
-  /// these computations to ones without memory effects.)
+  /// these computations to ones without memory effects or that read by-copy
+  /// snapshots, whose host side is the snapshot itself.)
   ///
   /// Returns the original ops in the target body that were cloned, in
   /// program order, for the caller to erase when unused.

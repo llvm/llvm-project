@@ -52,6 +52,14 @@ program do_concurrent_in_target
   print *, "teams, explicit-shape 2-D dummy, constant bounds:", &
       count([(c(1, j) == j, j = 1, 100)])
 
+  ! Teams nest whose upper bound is `size(v)` of an explicit-shape dummy
+  ! `v(m)`. The bound is computed from the by-copy snapshot of `m` that
+  ! carries the extent into the target, so every thread computes it, and
+  ! every element must be written exactly once.
+  a = 0
+  call add_one_to_all(a, n)
+  print *, "teams, explicit-shape size bound:", count(a == 1)
+
   ! Teams nest with a LOCAL variable. Each iteration writes its own value to
   ! `t` and reads it back; a shared `t` would mix up iterations. The values
   ! are small so that the sum is exact in single precision.
@@ -150,6 +158,16 @@ program do_concurrent_in_target
   !$omp end target
   print *, "fallback, loop inside sequential do:", sum(a)
 contains
+  subroutine add_one_to_all(v, m)
+    integer :: m, i
+    real :: v(m)
+    !$omp target map(tofrom: v)
+    do concurrent (i = 1:size(v))
+      v(i) = v(i) + 1
+    end do
+    !$omp end target
+  end subroutine
+
   subroutine set_first_row(v, rows, cols)
     integer :: rows, cols, j
     real :: v(rows, cols)
@@ -174,6 +192,7 @@ end program
 ! CHECK: fallback, bound from mapped variable: 10000.
 ! CHECK: fallback, explicit-shape dummy: 20000.
 ! CHECK: teams, explicit-shape 2-D dummy, constant bounds: 100
+! CHECK: teams, explicit-shape size bound: 10000
 ! CHECK: teams, local: 59996.
 ! CHECK: teams, local_init: 60000.
 ! CHECK: teams, 2-D: 10000.

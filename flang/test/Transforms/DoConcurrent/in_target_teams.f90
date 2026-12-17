@@ -195,3 +195,70 @@ end subroutine
 ! CHECK:           } {omp.combined}
 ! CHECK:           omp.terminator
 ! CHECK-NEXT:    } {omp.combined}
+
+
+! The upper bound is `size(a)` of an explicit-shape dummy `a(n)`. Lowering
+! computes it from the extent of `a`, which is read from the by-copy snapshot
+! of `n` taken on entry to the subroutine (an implicit `capture(ByCopy)` map),
+! not from `n` itself. The loop cannot write the snapshot, so the bound may be
+! re-evaluated by every thread, and the loop gets the teams nest:
+!   - host: the bound computation is cloned before the target, reading the
+!     host-side snapshot, and passed in as `host_eval`;
+!   - device: every thread reloads the snapshot inside omp.parallel.
+subroutine explicit_shape_size_bound(a, n)
+  implicit none
+  integer :: n, i
+  real :: a(n)
+  !$omp target map(tofrom: a)
+  do concurrent (i = 1:size(a))
+    a(i) = real(i)
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPexplicit_shape_size_bound
+! CHECK:         %[[SNAP:.*]] = omp.map.info var_ptr(%[[SNAP_TMP:.*]] : !fir.ref<i32>, i32) map_clauses(implicit) capture(ByCopy)
+! HOST-NEXT:     fir.load %[[SNAP_TMP]] : !fir.ref<i32>
+! HOST:          fir.convert %{{.*}} : (i64) -> i32
+! HOST-NEXT:     %[[H_UB:.*]] = fir.convert %{{.*}} : (i32) -> index
+! HOST-NEXT:     %{{.*}} = arith.constant 1 : index
+! HOST-NEXT:     omp.target kernel_type(spmd) host_eval(%{{.*}} -> %[[LB:.*]], %[[H_UB]] -> %[[UB:.*]], %{{.*}} -> %[[ST:.*]] : index, index, index) map_entries(%{{.*}} -> %[[A_ARG:.*]], %[[SNAP]] -> %[[SNAP_ARG:.*]] : !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>) {
+! DEVICE-NEXT:   omp.target kernel_type(spmd) map_entries(%{{.*}} -> %[[A_ARG:.*]], %[[SNAP]] -> %[[SNAP_ARG:.*]] : !fir.ref<!fir.array<?xf32>>, !fir.ref<i32>) {
+! CHECK-NEXT:      fir.load %[[SNAP_ARG]] : !fir.ref<i32>
+! CHECK:           hlfir.declare %[[A_ARG]](%{{.*}}) uniq_name("_QFexplicit_shape_size_boundEa")
+! CHECK-NEXT:      omp.teams {
+! CHECK-NEXT:        omp.parallel {
+! HOST-NOT:            fir.load %[[SNAP_ARG]]
+! DEVICE:              fir.load %[[SNAP_ARG]] : !fir.ref<i32>
+! DEVICE:              fir.convert %{{.*}} : (i64) -> i32
+! DEVICE-NEXT:         %[[UB:.*]] = fir.convert %{{.*}} : (i32) -> index
+! CHECK:               omp.distribute {
+! CHECK-NEXT:            omp.wsloop {
+! CHECK-NEXT:              omp.loop_nest (%{{.*}}) : index = (%{{.*}}) to (%[[UB]]) inclusive step (%{{.*}}) {
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    } {omp.combined}
+
+! Same with `ubound(a, 1)`, which lowering also computes from the extent.
+subroutine explicit_shape_ubound_bound(a, n)
+  implicit none
+  integer :: n, i
+  real :: a(n)
+  !$omp target map(tofrom: a)
+  do concurrent (i = 1:ubound(a, 1))
+    a(i) = real(i)
+  end do
+  !$omp end target
+end subroutine
+
+! CHECK-LABEL: func.func @_QPexplicit_shape_ubound_bound
+! HOST:          omp.target kernel_type(spmd) host_eval(
+! DEVICE:        omp.target kernel_type(spmd)
+! DEVICE-NOT:    host_eval
+! DEVICE-SAME:   map_entries(
+! CHECK:           omp.teams {
+! CHECK-NEXT:        omp.parallel {
+! CHECK:               omp.distribute {
+! CHECK:           } {omp.combined}
+! CHECK:           omp.terminator
+! CHECK-NEXT:    } {omp.combined}
