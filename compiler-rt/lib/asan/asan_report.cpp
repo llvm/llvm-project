@@ -300,7 +300,8 @@ class ScopedInErrorReport {
       const char* type_str = __asan_get_report_description();
       ReportNotifier notifier("AddressSanitizer",
                               type_str ? type_str : "unknown");
-      NotifyFromErrorDescription(notifier, current_error_);
+      if (notifier)
+        NotifyFromErrorDescription(notifier, current_error_);
       current_error_.Print();
     }
 

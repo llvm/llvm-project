@@ -64,6 +64,7 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
   {
     ScopedErrorReportLock lock;
     ReportNotifier notifier("TestSanitizer", "test-error");
+    EXPECT_TRUE(static_cast<bool>(notifier));
     notifier.NotifyAddress(0x1000, 16, kReportAddressAllocation);
     notifier.NotifyAddress(0, 4, kReportAddressFault);
     const uptr frames[] = {1, 2, 3};
@@ -91,6 +92,16 @@ TEST_F(ReportReceiverTest, EmptyStackIsIgnored) {
   ASSERT_EQ(r->events.size(), 2u);
   EXPECT_EQ(r->events[0], "start TestSanitizer test-error");
   EXPECT_EQ(r->events[1], "finish");
+}
+
+TEST_F(ReportReceiverTest, InactiveWithoutReceiver) {
+  ReportReceiver* prev = ReportReceiverTestOnlyReset(nullptr);
+  {
+    ScopedErrorReportLock lock;
+    ReportNotifier notifier("TestSanitizer", "test-error");
+    EXPECT_FALSE(static_cast<bool>(notifier));
+  }
+  ReportReceiverTestOnlyReset(prev);
 }
 
 TEST_F(ReportReceiverTest, SecondRegistrationIsFatal) {

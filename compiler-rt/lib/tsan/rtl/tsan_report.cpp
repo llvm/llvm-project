@@ -359,7 +359,8 @@ static void NotifyFromReportDesc(ReportNotifier& notifier,
 
 void PrintReport(const ReportDesc *rep) {
   ReportNotifier notifier("ThreadSanitizer", ReportTypeDescription(rep->typ));
-  NotifyFromReportDesc(notifier, rep);
+  if (notifier)
+    NotifyFromReportDesc(notifier, rep);
 
   Decorator d;
   Printf("==================\n");

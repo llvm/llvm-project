@@ -67,6 +67,8 @@ class ReportNotifier {
   ReportNotifier(const char* sanitizer, const char* type);
   ~ReportNotifier();
 
+  explicit operator bool() const { return receiver_ != nullptr; }
+
   // Notify OnAddress. Does not print.
   void NotifyAddress(uptr addr, uptr size, ReportAddressKind kind);
 
@@ -76,6 +78,8 @@ class ReportNotifier {
                    const char* desc, ThreadID os_tid);
 
  private:
+  ReportReceiver* receiver_;
+
   ReportNotifier(const ReportNotifier&) = delete;
   void operator=(const ReportNotifier&) = delete;
 };

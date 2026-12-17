@@ -29,32 +29,33 @@ ReportReceiver* ReportReceiverTestOnlyReset(ReportReceiver* receiver) {
   return prev;
 }
 
-ReportNotifier::ReportNotifier(const char* sanitizer, const char* type) {
+ReportNotifier::ReportNotifier(const char* sanitizer, const char* type)
+    : receiver_(g_receiver) {
   // Reports are serialized by the error report lock; receivers rely on it.
   ScopedErrorReportLock::CheckLocked();
-  if (g_receiver)
-    g_receiver->OnStart(sanitizer, type);
+  if (receiver_)
+    receiver_->OnStart(sanitizer, type);
 }
 
 ReportNotifier::~ReportNotifier() {
-  if (g_receiver)
-    g_receiver->OnFinish();
+  if (receiver_)
+    receiver_->OnFinish();
 }
 
 void ReportNotifier::NotifyAddress(uptr addr, uptr size,
                                    ReportAddressKind kind) {
   // Do not filter addr == 0: callers omit the call when unknown, so 0x0
   // represents a genuine null-pointer dereference.
-  if (g_receiver)
-    g_receiver->OnAddress(addr, size, kind);
+  if (receiver_)
+    receiver_->OnAddress(addr, size, kind);
 }
 
 void ReportNotifier::NotifyStack(const StackTrace& stack, ReportStackKind kind,
                                  const char* desc, ThreadID os_tid) {
   if (!stack.trace || !stack.size)
     return;
-  if (g_receiver)
-    g_receiver->OnStack(stack, kind, os_tid, desc);
+  if (receiver_)
+    receiver_->OnStack(stack, kind, os_tid, desc);
 }
 
 }  // namespace __sanitizer
