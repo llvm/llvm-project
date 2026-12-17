@@ -4512,13 +4512,14 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
     // `usub.sat(X, C)`, the cases should not have 0 (as otherwise we'd need to
     // add new cases for 0..C).
     if (match(Cond, m_Intrinsic<Intrinsic::usub_sat>(m_Value(Op0),
-                                                     m_APInt(CondOpC))) &&
-        all_of(SI.cases(), [&](const auto &Case) {
-          const APInt &CaseVal = Case.getCaseValue()->getValue();
-          APInt Max = APInt::getMaxValue(CaseVal.getBitWidth());
-          return CaseVal.ule(Max - *CondOpC) && !CaseVal.isZero();
-        }))
-      return [](const APInt &Case, const APInt &C) { return Case + C; };
+                                                     m_APInt(CondOpC)))) {
+      APInt MaxCase = APInt::getMaxValue(CondOpC->getBitWidth()) - *CondOpC;
+      if (all_of(SI.cases(), [&](const auto &Case) {
+            const APInt &CaseVal = Case.getCaseValue()->getValue();
+            return !CaseVal.isZero() && CaseVal.ule(MaxCase);
+          }))
+        return [](const APInt &Case, const APInt &C) { return Case + C; };
+    }
 
     return nullptr;
   };
