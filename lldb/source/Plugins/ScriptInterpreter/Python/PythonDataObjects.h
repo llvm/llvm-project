@@ -85,9 +85,10 @@ public:
 
   /// Terminates the sub-interpreter this holds. Runs \p release in it first, to
   /// drop the references the caller keeps to its objects. Returns false and
-  /// leaves the interpreter alone if anything else still uses it, or if this
-  /// Python cannot terminate an interpreter. On success the GIL stays held,
-  /// for the interpreter that was current before, or else the main one.
+  /// leaves the interpreter alone if it is the main interpreter, if anything
+  /// else still uses it, or if this Python cannot terminate an interpreter. On
+  /// success the GIL stays held, for the interpreter that was current before,
+  /// or else the main one.
   bool TerminateInterpreter(llvm::function_ref<void()> release);
 
 private:

@@ -87,6 +87,7 @@ public:
            PyThreadState *initial_thread_state) {
     std::lock_guard<std::mutex> guard(m_mutex);
     SubInterpreter &sub = m_interpreters[PyInterpreterState_GetID(interpreter)];
+    assert(!sub.interpreter && "sub-interpreter already added");
     sub.interpreter = interpreter;
     sub.initial_thread_state = initial_thread_state;
   }
@@ -300,22 +301,19 @@ StructuredPythonObject::~StructuredPythonObject() {
   // The object can outlive Python when both go down at process exit.
   if (!Py_IsInitialized())
     return;
-  // A null value needs no GIL. Only the main interpreter's objects can be
-  // checked without it, because a sub-interpreter sets its values to null when
-  // it terminates.
-  if (!GetValue() && m_interpreter == kMainInterpreterID)
+  // A terminating sub-interpreter sets its values to null, so only the main
+  // interpreter's values can be read without the GIL.
+  if (m_interpreter == kMainInterpreterID && !GetValue())
     return;
   // Any thread may drop the last reference, but the object has to be
   // released in its own interpreter.
   GIL gil(m_interpreter);
-  // Nothing is left to release after the interpreter has terminated.
-  if (!GetValue())
+  auto *object = static_cast<PyObject *>(GetValue());
+  if (!object)
     return;
   if (m_interpreter != kMainInterpreterID)
     GetSubInterpreters().Untrack(*this);
-  // Hand ownership back to a (temporary) PythonObject instance and let it
-  // take care of releasing it.
-  PythonObject(PyRefType::Owned, static_cast<PyObject *>(GetValue()));
+  Py_DECREF(object);
 }
 
 template <> Expected<bool> python::As<bool>(Expected<PythonObject> &&obj) {
@@ -1474,8 +1472,7 @@ public:
   ~OwnedPythonFile() override { Close(); }
 
   bool IsPythonSideValid() const {
-    GIL takeGIL(m_py_obj.GetInterpreter());
-    PythonObject file = GetPythonFile();
+    auto [gil, file] = LockPythonFile();
     if (!file.IsAllocated())
       return false;
     auto closed = As<bool>(file.GetAttribute("closed"));
@@ -1492,8 +1489,7 @@ public:
 
   Status Close() override {
     Status py_error, base_error;
-    GIL takeGIL(m_py_obj.GetInterpreter());
-    PythonObject file = GetPythonFile();
+    auto [gil, file] = LockPythonFile();
     if (!m_borrowed && file.IsAllocated()) {
       auto r = file.CallMethod("close");
       if (!r)
@@ -1515,15 +1511,22 @@ public:
   static bool classof(const File *file) = delete;
 
 protected:
-  /// Returns the Python file, which is not allocated if its interpreter has
-  /// terminated. The caller must hold the GIL.
-  PythonObject GetPythonFile() const {
-    return PythonObject(PyRefType::Borrowed, GetPythonObject());
+  /// The GIL of the file's interpreter and the Python file, which is not
+  /// allocated if that interpreter has terminated.
+  struct LockedPythonFile {
+    GIL gil;
+    // Declared after the GIL, so it is released while the GIL is held.
+    PythonObject file;
+  };
+
+  LockedPythonFile LockPythonFile() const {
+    return {GIL(m_py_obj.GetInterpreter()),
+            PythonObject(PyRefType::Borrowed, GetPythonObject())};
   }
 
-  /// Python closes a file when it releases it, but this file keeps using the
-  /// descriptor, so the Python file outlives an interpreter that terminates.
-  /// FIXME: The Python file leaks in that case.
+  /// Not released when its interpreter terminates: Python closes a file when
+  /// it releases it, and this file may still use the descriptor.
+  /// FIXME: The Python file leaks if its interpreter terminates first.
   StructuredPythonObject m_py_obj;
   bool m_borrowed;
 };
@@ -1559,8 +1562,7 @@ public:
   bool IsValid() const override { return IsPythonSideValid(); }
 
   Status Close() override {
-    GIL takeGIL(m_py_obj.GetInterpreter());
-    PythonObject file = GetPythonFile();
+    auto [gil, file] = LockPythonFile();
     if (!file.IsAllocated())
       return InterpreterTerminated();
     if (m_borrowed)
@@ -1573,8 +1575,7 @@ public:
   }
 
   Status Flush() override {
-    GIL takeGIL(m_py_obj.GetInterpreter());
-    PythonObject file = GetPythonFile();
+    auto [gil, file] = LockPythonFile();
     if (!file.IsAllocated())
       return InterpreterTerminated();
     auto r = file.CallMethod("flush");
@@ -1585,8 +1586,7 @@ public:
   }
 
   Expected<File::OpenOptions> GetOptions() const override {
-    GIL takeGIL(m_py_obj.GetInterpreter());
-    PythonObject file = GetPythonFile();
+    auto [gil, file] = LockPythonFile();
     if (!file.IsAllocated())
       return InterpreterTerminated().takeError();
     return GetOptionsForPyObject(file);
@@ -1615,8 +1615,7 @@ public:
   int GetDescriptor() const override { return m_descriptor; }
 
   Status Write(const void *buf, size_t &num_bytes) override {
-    GIL takeGIL(m_py_obj.GetInterpreter());
-    PythonObject file = GetPythonFile();
+    auto [gil, file] = LockPythonFile();
     if (!file.IsAllocated())
       return InterpreterTerminated();
     PyObject *pybuffer_p = PyMemoryView_FromMemory(
@@ -1638,8 +1637,7 @@ public:
   }
 
   Status Read(void *buf, size_t &num_bytes) override {
-    GIL takeGIL(m_py_obj.GetInterpreter());
-    PythonObject file = GetPythonFile();
+    auto [gil, file] = LockPythonFile();
     if (!file.IsAllocated())
       return InterpreterTerminated();
     static_assert(sizeof(long long) >= sizeof(size_t), "overflow");
@@ -1678,8 +1676,7 @@ public:
   int GetDescriptor() const override { return m_descriptor; }
 
   Status Write(const void *buf, size_t &num_bytes) override {
-    GIL takeGIL(m_py_obj.GetInterpreter());
-    PythonObject file = GetPythonFile();
+    auto [gil, file] = LockPythonFile();
     if (!file.IsAllocated())
       return InterpreterTerminated();
     auto pystring =
@@ -1701,8 +1698,7 @@ public:
   }
 
   Status Read(void *buf, size_t &num_bytes) override {
-    GIL takeGIL(m_py_obj.GetInterpreter());
-    PythonObject file = GetPythonFile();
+    auto [gil, file] = LockPythonFile();
     if (!file.IsAllocated())
       return InterpreterTerminated();
     size_t num_chars = num_bytes / 6;

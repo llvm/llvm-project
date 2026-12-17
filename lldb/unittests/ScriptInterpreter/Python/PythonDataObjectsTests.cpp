@@ -981,6 +981,11 @@ TEST_F(PythonDataObjectsTest, TestTerminateInterpreter) {
   std::unique_ptr<StructuredPythonObject> late;
   bool released = false;
   bool terminated = false;
+
+  // The main interpreter does not terminate.
+  EXPECT_FALSE(GIL().TerminateInterpreter([&] { released = true; }));
+  EXPECT_FALSE(released);
+
   {
     GIL gil(interpreter);
     object = std::make_unique<StructuredPythonObject>(PythonString("object"));
@@ -991,6 +996,7 @@ TEST_F(PythonDataObjectsTest, TestTerminateInterpreter) {
                     "thread = threading.Thread(target=event.wait)\n"
                     "thread.start()");
     EXPECT_FALSE(gil.TerminateInterpreter([&] { released = true; }));
+    EXPECT_FALSE(released);
     RunSimpleString("event.set(); thread.join()");
 
     // So does another GIL.
