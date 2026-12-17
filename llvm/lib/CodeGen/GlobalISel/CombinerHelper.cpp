@@ -2327,13 +2327,17 @@ bool CombinerHelper::matchNarrowShlToHalf(MachineInstr &MI,
       !isConstantLegalOrBeforeLegalizer(ShiftAmtTy))
     return false;
 
-  if (VT->getKnownBits(Src).countMinLeadingZeros() < Half + ShiftAmt)
+  unsigned LeadingZeros = VT->getKnownBits(Src).countMinLeadingZeros();
+  if (LeadingZeros < Half + ShiftAmt)
     return false;
 
   MatchInfo = [=, &MI](MachineIRBuilder &B) {
     auto Narrow = B.buildTrunc(HalfTy, Src);
     auto Amt = B.buildConstant(ShiftAmtTy, ShiftAmt);
-    auto Shl = B.buildShl(HalfTy, Narrow, Amt, MI.getFlags());
+    uint32_t Flags = MI.getFlags();
+    if (LeadingZeros < Half + ShiftAmt + 1)
+      Flags &= ~MachineInstr::NoSWrap;
+    auto Shl = B.buildShl(HalfTy, Narrow, Amt, Flags);
     B.buildZExt(Dst, Shl);
   };
   return true;
