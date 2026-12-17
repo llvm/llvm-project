@@ -1,5 +1,6 @@
 ; RUN: llc -mtriple=arm-none-eabi -mcpu=cortex-m85 --float-abi=hard %s -o - | FileCheck %s
 ; RUN: llc -mtriple=arm-none-eabi -mcpu=cortex-m55 --float-abi=hard %s -o - | FileCheck %s
+; RUN: llc -mtriple=arm-none-eabi -mcpu=cortex-m42 --float-abi=hard %s -o - | FileCheck %s
 
 ; CHECK: .fpu   fpv5-d16
 ; CHECK-NEXT:  .arch_extension mve.fp
