@@ -91,9 +91,8 @@ public:
 
   Kind kind() const { return sectionKind; }
 
-  // Whether the section is added directly to an output section. This excludes
-  // SHF_MERGE and .eh_frame sections, which need combination via a synthetic
-  // section, and OutputSection::anchor.
+  // Whether the section is added to an output section directly, unlike Merge
+  // and EHFrame sections, which a synthetic section combines, and Anchor.
   bool isDirectToOS() const {
     return sectionKind == Regular || sectionKind == Synthetic ||
            sectionKind == Spill;

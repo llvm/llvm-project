@@ -1060,6 +1060,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Keyword compatibility warnings such as `-Wc++-keyword` and `-Wc++20-compat`
   no longer fire on assembly and Objective-C files. (#GH252081) (#GH142775)
 
+- Template diffing no longer drops qualifiers on template arguments written
+  through a typedef or alias, which made messages show identical types such as
+  `'S3<S2<...>>'` and `'S3<S2<...>>'`. (#GH180046)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
@@ -1563,6 +1567,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Correctly serialize immediate functions in modules.
 
+- Fixed incorrect manglings and redefinition errors when a non-type template
+  parameter of pointer or reference type is substituted with a pointer or
+  reference to a subobject.
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
@@ -1732,6 +1740,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
   - C2-Pro (`c2-pro`).
   - C2-Ultra (`c2-ultra`).
+  - Neoverse N4 (`neoverse-n4`).
 
 - Assembler/disassembler support has been added for Armv9.8-A (2026)
   architecture extensions.
