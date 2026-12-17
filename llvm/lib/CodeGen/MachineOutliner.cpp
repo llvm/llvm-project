@@ -58,6 +58,7 @@
 #include "CodeGenOptions.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/Twine.h"
@@ -147,6 +148,14 @@ struct InstructionMapper {
 
   /// Correspondence between \p MachineBasicBlocks and target-defined flags.
   DenseMap<MachineBasicBlock *, unsigned> MBBFlagsMap;
+
+  /// A target may allow an instruction inside a sequence but not at its start.
+  SmallPtrSet<const MachineInstr *, 4> InvalidStarts;
+
+  /// Index must refer to a legal instruction that has not been outlined.
+  bool canStartAt(unsigned Index) const {
+    return InvalidStarts.empty() || !InvalidStarts.contains(&*InstrList[Index]);
+  }
 
   /// The vector of unsigned integers that the module is mapped to.
   SmallVector<unsigned> UnsignedVec;
@@ -321,6 +330,13 @@ struct InstructionMapper {
                         << " instructions outside outlinable range\n");
 #endif
       assert(It != MBB.end() && "Should still have instructions?");
+      // When ranges touch, a match can span both but must not start at the
+      // last instruction of the first range. On AArch64 this can be a use
+      // of a register that a linker veneer may clobber on entry.
+      if (CanOutlineWithPrevInstr)
+        InvalidStarts.insert(
+            &*prev_nodbg(It, MBB.begin(), /*SkipPseudoOp=*/false));
+
       // `It` is now positioned at the beginning of a range of instructions
       // which may be outlinable. Check if each instruction is known to be safe.
       for (; It != OutlinableRangeEnd; ++It) {
@@ -683,7 +699,7 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
 
   for (unsigned I = 0; I < Size; ++I) {
     const MachineInstr *MI = getValidInstr(I);
-    if (!MI || MI->isDebugInstr())
+    if (!MI || MI->isDebugInstr() || !Mapper.canStartAt(I))
       continue;
     auto CurrNode = getStableHashAndFollow(*MI, RootCursor);
     if (!CurrNode)
@@ -819,6 +835,9 @@ void MachineOutliner::findCandidates(
     // overlap with the ones we've already found for this sequence.
     llvm::sort(RS.StartIndices);
     for (const unsigned &StartIdx : RS.StartIndices) {
+      if (!Mapper.canStartAt(StartIdx))
+        continue;
+
       // Trick: Discard some candidates that would be incompatible with the
       // ones we've already found for this sequence. This will save us some
       // work in candidate selection.

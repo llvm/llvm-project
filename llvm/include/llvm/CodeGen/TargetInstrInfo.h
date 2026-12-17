@@ -2321,9 +2321,9 @@ public:
   ///
   /// If an entire block is mappable, then its range is [MBB.begin(), MBB.end())
   ///
-  /// All non-debug instructions not present in an outlinable range are
-  /// considered illegal. Debug instructions are ignored wherever they appear,
-  /// so each gap between ranges must contain a non-debug instruction.
+  /// All non-debug instructions outside the ranges are illegal. Ignoring debug
+  /// instructions, a sequence may span adjacent ranges but cannot start at
+  /// the last instruction of the preceding range.
   virtual SmallVector<
       std::pair<MachineBasicBlock::iterator, MachineBasicBlock::iterator>>
   getOutlinableRanges(MachineBasicBlock &MBB, unsigned &Flags) const {
