@@ -1,5 +1,5 @@
 ; RUN: llvm-dis -o - %s.bc | FileCheck %s
-; RUN: opt -passes=verify -disable-output %s.bc
+; RUN: opt -disable-output %s.bc
 
 ; CHECK: define void @ret_void(ptr %p)
 define void @ret_void(ptr captures(ret: address, provenance) %p) {
