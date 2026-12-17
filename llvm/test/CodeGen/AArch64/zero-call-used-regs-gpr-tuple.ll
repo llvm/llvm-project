@@ -11,6 +11,14 @@ define void @ld64b_st64b_used(ptr %src, ptr %dst) #0 "zero-call-used-regs"="used
 ; CHECK-NEXT:    mov x0, #0 // =0x0
 ; CHECK-NEXT:    st64b x2, [x1]
 ; CHECK-NEXT:    mov x1, #0 // =0x0
+; CHECK-NEXT:    mov x2, #0 // =0x0
+; CHECK-NEXT:    mov x3, #0 // =0x0
+; CHECK-NEXT:    mov x4, #0 // =0x0
+; CHECK-NEXT:    mov x5, #0 // =0x0
+; CHECK-NEXT:    mov x6, #0 // =0x0
+; CHECK-NEXT:    mov x7, #0 // =0x0
+; CHECK-NEXT:    mov x8, #0 // =0x0
+; CHECK-NEXT:    mov x9, #0 // =0x0
 ; CHECK-NEXT:    ret
   %v = call { i64, i64, i64, i64, i64, i64, i64, i64 } @llvm.aarch64.ld64b(ptr %src)
   %v0 = extractvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %v, 0
@@ -32,6 +40,14 @@ define void @ld64b_st64b_used_gpr(ptr %src, ptr %dst) #0 "zero-call-used-regs"="
 ; CHECK-NEXT:    mov x0, #0 // =0x0
 ; CHECK-NEXT:    st64b x2, [x1]
 ; CHECK-NEXT:    mov x1, #0 // =0x0
+; CHECK-NEXT:    mov x2, #0 // =0x0
+; CHECK-NEXT:    mov x3, #0 // =0x0
+; CHECK-NEXT:    mov x4, #0 // =0x0
+; CHECK-NEXT:    mov x5, #0 // =0x0
+; CHECK-NEXT:    mov x6, #0 // =0x0
+; CHECK-NEXT:    mov x7, #0 // =0x0
+; CHECK-NEXT:    mov x8, #0 // =0x0
+; CHECK-NEXT:    mov x9, #0 // =0x0
 ; CHECK-NEXT:    ret
   %v = call { i64, i64, i64, i64, i64, i64, i64, i64 } @llvm.aarch64.ld64b(ptr %src)
   %v0 = extractvalue { i64, i64, i64, i64, i64, i64, i64, i64 } %v, 0
