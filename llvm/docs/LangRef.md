@@ -10559,9 +10559,14 @@ The functions referenced by this array will be called in ascending order
 of priority (i.e., lowest first) when the module is loaded. The order of
 functions with the same priority is not defined.
 
-If the third field is non-null, and points to a global variable
-or function, the initializer function will only run if the associated
-data from the current module is not discarded.
+The third field is the associated data. It must be either a null pointer,
+or a global variable or function, optionally wrapped in a single
+`addrspacecast` constant expression. The third field shall be of type
+generic 'ptr'. When a function or a global is in a different address
+space, an addrspace cast can be applied to convert it to type 'ptr'.
+
+If the third field is non-null, the initializer function will only run if
+the associated global from the current module is not discarded.
 On ELF the referenced global variable or function must be in a comdat.
 
 (llvmglobaldtors)=
@@ -10579,9 +10584,14 @@ The functions referenced by this array will be called in descending
 order of priority (i.e., highest first) when the module is unloaded. The
 order of functions with the same priority is not defined.
 
-If the third field is non-null, and points to a global variable
-or function, the destructor function will only run if the associated
-data from the current module is not discarded.
+The third field is the associated data. It must be either a null pointer,
+or a global variable or function, optionally wrapped in a single
+`addrspacecast` constant expression. The third field may have any pointer
+type; an `addrspacecast` is needed when the associated global is in a
+different address space than the field.
+
+If the third field is non-null, the destructor function will only run if
+the associated global from the current module is not discarded.
 On ELF the referenced global variable or function must be in a comdat.
 
 ## Instruction Reference

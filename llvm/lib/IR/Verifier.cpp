@@ -795,6 +795,16 @@ void Verifier::visitGlobalVariable(const GlobalVariable &GV) {
           continue;
         Check(!isa<ConstantPtrAuth>(Structor->getOperand(1)),
               "signing of ctors/dtors should be requested via module flags");
+        const Constant *Data = Structor->getOperand(2);
+        if (!Data->isNullValue()) {
+          if (const auto *CE = dyn_cast<ConstantExpr>(Data);
+              CE && CE->getOpcode() == Instruction::AddrSpaceCast)
+            Data = CE->getOperand(0);
+          Check(isa<GlobalVariable>(Data) || isa<Function>(Data),
+                "associated data of ctor/dtor entry must be null, a global "
+                "variable or function, or an addrspacecast of one",
+                &GV, Structor->getOperand(2));
+        }
       }
     }
   }
