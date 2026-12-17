@@ -1814,7 +1814,7 @@ void SPIRVEmitIntrinsicsImpl::replaceMemInstrUses(Instruction *Old,
       llvm_unreachable("illegal aggregate intrinsic user");
     }
   }
-  New->copyMetadata(*Old);
+  New->setAAMetadata(Old->getAAMetadata());
   GR->removeAssignPtrTypeInstr(Old); // Old's address could be re-used.
   TypeValidated.erase(Old);
   Old->eraseFromParent();
@@ -2921,7 +2921,7 @@ Instruction *SPIRVEmitIntrinsicsImpl::visitStoreInst(StoreInst &I) {
   }
   Instruction *NewI = B.CreateIntrinsicWithoutFolding(
       IntrinsicId, {I.getValueOperand()->getType(), PtrOp->getType()}, Args);
-  NewI->copyMetadata(I);
+  NewI->setAAMetadata(I.getAAMetadata());
   I.eraseFromParent();
   return NewI;
 }

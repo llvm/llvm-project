@@ -955,8 +955,8 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
                     typeIs(2, sXLen)))
       .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
                    InsertVectorEltPred, typeIs(2, sXLen)))
-      .legalIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
-                   typeIs(2, sXLen)));
+      .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
+                    typeIs(2, sXLen)));
 
   LegalityPredicate ExtractVectorEltPred = [=,
                                             &ST](const LegalityQuery &Query) {
@@ -1747,6 +1747,21 @@ bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   LLT VecTy = MRI.getType(Vec);
   const LLT XLenTy = LLT::integer(STI.getXLen());
   std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
+
+  // Insert into a mask vector by zero extending it to an i8 vector, inserting
+  // into that and truncating it back to a mask, as SelectionDAG does. Only the
+  // low bit of the inserted element is defined, so the truncate is done as an
+  // and with 1 and a compare with 0.
+  if (VecTy.getScalarSizeInBits() == 1) {
+    LLT WideTy = VecTy.changeElementType(LLT::integer(8));
+    auto WideVec = MIB.buildZExt(WideTy, Vec);
+    auto Elt = MIB.buildAnyExt(LLT::integer(8), IVE.getElementReg());
+    auto Ins = MIB.buildInsertVectorElement(WideTy, WideVec, Elt, Idx);
+    auto And = MIB.buildAnd(WideTy, Ins, MIB.buildConstant(WideTy, 1));
+    MIB.buildICmp(CmpInst::ICMP_NE, Dst, And, MIB.buildConstant(WideTy, 0));
+    MI.eraseFromParent();
+    return true;
+  }
 
   // If the index is a constant that is known to be in the first one, two or
   // four registers of a register group, only insert into those registers, and

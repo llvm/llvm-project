@@ -814,8 +814,18 @@ bool CodeGenPrepare::eliminateMostlyEmptyBlocks(Function &F, bool &ResetLI) {
   // Note that this intentionally skips the entry block.
   for (auto &Block : llvm::drop_begin(F)) {
     // Delete phi nodes that could block deleting other empty blocks.
-    if (Opts.cgp_delete_phis)
+    if (Opts.cgp_delete_phis) {
+      for (PHINode &P : llvm::make_early_inc_range(Block.phis())) {
+        if (Value *V = P.hasConstantValue()) {
+          P.replaceAllUsesWith(V);
+          KnownNonDeadPHIs.erase(&P);
+          P.eraseFromParent();
+          ++NumPHIsElim;
+          MadeChange = true;
+        }
+      }
       MadeChange |= DeleteDeadPHIs(&Block, TLInfo, nullptr, &KnownNonDeadPHIs);
+    }
   }
 
   for (auto &Block : llvm::drop_begin(F)) {
@@ -8862,8 +8872,11 @@ bool CodeGenPrepare::optimizeInst(Instruction *I, ModifyDT &ModifiedDT) {
     // Look for simple GEPs on scalable vectors used as data which may
     // introduce unnecessary multiplies in the loop.
     // TODO: Support fixed vectors too.
-    if (P->getType()->isScalableTy())
-      AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+    if (P->getType()->isScalableTy()) {
+      resetIteratorIfInvalidatedWhileCalling(I->getParent(), [&]() {
+        AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+      });
+    }
     return AnyChange;
   }
 

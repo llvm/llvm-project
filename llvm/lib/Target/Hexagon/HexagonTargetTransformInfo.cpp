@@ -379,6 +379,14 @@ bool HexagonTTIImpl::shouldExpandReduction(const IntrinsicInst *II) const {
   switch (II->getIntrinsicID()) {
   case Intrinsic::vector_reduce_add:
     return false;
+  case Intrinsic::vector_reduce_fadd:
+  case Intrinsic::vector_reduce_fmul: {
+    // A <2 x float> reduction is a single scalar operation; leave it to
+    // SelectionDAG rather than expanding it into a shuffle here.
+    auto *VecTy = dyn_cast<FixedVectorType>(II->getArgOperand(1)->getType());
+    return !(VecTy && VecTy->getNumElements() == 2 &&
+             VecTy->getElementType()->isFloatTy());
+  }
   }
   return true;
 }
