@@ -126,6 +126,11 @@ void IntrinsicEmitter::run(raw_ostream &OS, bool Enums) {
     // Emit the intrinsic ID -> trivially scalarizable table.
     EmitIntrinsicToScalarizableTable(Ints, OS);
 
+    EmitIntrinsicBitTable(
+        Ints, OS, "GET_INTRINSIC_PROPAGATES_POISON_TABLE", "PoisonTable",
+        "Intrinsic ID to poison propagation bitset.",
+        [](const CodeGenIntrinsic &Int) { return Int.propagatesPoison; });
+
     // Emit the intrinsic declaration generator.
     EmitGenerator(Ints, OS);
 
@@ -280,7 +285,6 @@ static constexpr IntrinsicTargetInfo TargetInfos[] = {
 }
 
 /// Helper function to emit a bit table for intrinsic properties.
-/// This is used for both overload and pretty print bit tables.
 void IntrinsicEmitter::EmitIntrinsicBitTable(
     const CodeGenIntrinsicTable &Ints, raw_ostream &OS, StringRef Guard,
     StringRef TableName, StringRef Comment,
