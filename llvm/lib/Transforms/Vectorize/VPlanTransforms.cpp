@@ -3541,10 +3541,13 @@ static bool handleUncountableExitsWithSideEffects(
   Type *IVScalarTy = IV->getScalarType();
   VPValue *FirstActive = EarlyExitBuilder.createScalarZExtOrTrunc(
       EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
+  VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(
+      VPInstruction::ExtractLane, {Plan.getConstantInt(64, 0), IV}, DebugLoc());
 
   // Update resume phis in scalar.ph.
   VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
   SmallDenseMap<VPPhi *, VPValue *> PhisToUpdate;
+  VPValue *ExitIndex = EarlyExitBuilder.createAdd(ScalarIV, FirstActive);
   for (VPRecipeBase &ContPhi : ScalarPH->phis()) {
     VPPhi *ContPhiR = cast<VPPhi>(&ContPhi);
     assert(ContPhiR->getNumIncoming() == 2 && "expected middle and entry");
@@ -3578,16 +3581,14 @@ static bool handleUncountableExitsWithSideEffects(
       return false;
     }
 
-    VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(
-        VPInstruction::ExtractLane, {Plan.getConstantInt(64, 0), VecPhi},
-        DebugLoc());
-    VPValue *Delta = EarlyExitBuilder.createScalarZExtOrTrunc(
-        FirstActive, ScalarTy, DebugLoc());
-
-    // TODO: Try looking up the flags from the backedge?
-    Delta = EarlyExitBuilder.createOverflowingOp(
-        Instruction::Mul, {Delta, Step}, {/*HasNUW=*/false, /*HasNSW=*/false});
-    VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, Delta);
+    VPValue *ExitIV = ExitIndex;
+    if (VecPhi != IV) {
+      const InductionDescriptor &ID = VecPhiR->getInductionDescriptor();
+      ExitIV = EarlyExitBuilder.createDerivedIV(
+          ID.getKind(),
+          dyn_cast_if_present<FPMathOperator>(ID.getInductionBinOp()),
+          VecPhiR->getStartValue(), ExitIndex, Step);
+    }
     PhisToUpdate.insert({ContPhiR, ExitIV});
   }
 
