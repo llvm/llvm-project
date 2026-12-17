@@ -1,4 +1,5 @@
 add_mlir_conversion_library(MLIROpenACCToLLVM
+  ACCAllocPatterns.cpp
   ACCAtomicPatterns.cpp
   ACCDataDirectivePatterns.cpp
   ACCDataRuntime.cpp

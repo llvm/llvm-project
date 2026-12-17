@@ -2275,8 +2275,9 @@ private:
   ///
   /// If \p AllowPredicates is set, this call will try to use a minimal set of
   /// SCEV predicates in order to return an exact answer.
-  ExitLimit howManyLessThans(const SCEV *LHS, const SCEV *RHS, const Loop *L,
-                             bool IsSigned, bool Invert, bool ControlsOnlyExit,
+  ExitLimit howManyLessThans(const SCEV *LHS, SCEVUse RHS, const Loop *L,
+                             LoopGuards &Guards, bool IsSigned, bool Invert,
+                             bool ControlsOnlyExit,
                              bool AllowPredicates = false);
 
   /// Return a predecessor of BB (which may not be an immediate predecessor)
@@ -2621,9 +2622,10 @@ private:
   void getReachableBlocks(SmallPtrSetImpl<BasicBlock *> &Reachable,
                           Function &F);
 
-  /// Return the given SCEV expression with a new set of operands.
-  /// This preserves the origial nowrap flags.
-  const SCEV *getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps);
+  /// Return \p S rebuilt with \p NewOps. If \p KeepFlagsAsUseFlags, the flags
+  /// of \p S are set as use-flags instead of adding them to \p S directly.
+  SCEVUse getWithOperands(const SCEV *S, SmallVectorImpl<SCEVUse> &NewOps,
+                          bool KeepFlagsAsUseFlags);
 
   FoldingSet<SCEV> UniqueSCEVs;
   FoldingSet<SCEVPredicate> UniquePreds;

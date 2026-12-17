@@ -45,7 +45,7 @@ public:
                            bool ShouldPreserveUseListOrder = false,
                            bool EmitSummaryIndex = false,
                            bool ShouldRenumberMetadata = false);
-  LLVM_ABI PreservedAnalyses run(Module &M, AnalysisManager<Module> &);
+  LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
 };
 
 /// Pass (for the new pass manager) for printing a Function as

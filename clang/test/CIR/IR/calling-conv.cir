@@ -8,6 +8,17 @@ module {
     cir.return %arg0 : !s32i
   }
 
+  // CHECK: cir.func @preserve_none_func() cc(preserve_none)
+  cir.func @preserve_none_func() cc(preserve_none) {
+    cir.return
+  }
+
+  cir.func @call_preserve_none() {
+    // CHECK: cir.call @preserve_none_func() cc(preserve_none) : () -> ()
+    cir.call @preserve_none_func() cc(preserve_none) : () -> ()
+    cir.return
+  }
+
   // CHECK: cir.func @amdgpu_kernel_func() cc(amdgpu_kernel)
   cir.func @amdgpu_kernel_func() cc(amdgpu_kernel) {
     cir.return
@@ -25,6 +36,11 @@ module {
 
   // CHECK: cir.func @ptx_kernel_func() cc(ptx_kernel)
   cir.func @ptx_kernel_func() cc(ptx_kernel) {
+    cir.return
+  }
+
+  // CHECK: cir.func @aarch64_vpcs_func() cc(aarch64_vector_pcs)
+  cir.func @aarch64_vpcs_func() cc(aarch64_vector_pcs) {
     cir.return
   }
 

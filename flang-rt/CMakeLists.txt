@@ -197,6 +197,10 @@ check_cxx_compiler_flag(-fno-lto FLANG_RT_HAS_FNO_LTO_FLAG)
 # Check whether -nostdlibinc is supported.
 check_cxx_compiler_flag(-nostdlibinc FLANG_RT_HAS_NOSTDLIBINC_FLAG)
 
+# ABI sizes for int_fast16_t/int_fast32_t on this platform.
+check_stdint_type_size(int_fast16_t FLANG_RT_SIZEOF_INT_FAST16_T)
+check_stdint_type_size(int_fast32_t FLANG_RT_SIZEOF_INT_FAST32_T)
+
 # Check whether -nostdlib is supported.
 check_cxx_compiler_flag(-nostdlib FLANG_RT_HAS_NOSTDLIB_FLAG)
 

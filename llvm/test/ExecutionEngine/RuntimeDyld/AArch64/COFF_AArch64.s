@@ -1,6 +1,6 @@
 
 // RUN: llvm-mc -triple aarch64-windows -filetype obj -o %t.obj %s
-// RUN: llvm-rtdyld -triple aarch64-windows -dummy-extern dummy=0x79563413 -dummy-extern dummyA=0x78566879 -dummy-extern far_data=0x1122334455667788 -dummy-extern near_data=40960000001000 -target-addr-start=40960000000000 -verify -check %s %t.obj
+// RUN: llvm-rtdyld -triple aarch64-windows -dummy-extern dummy=0x79563413 -dummy-extern dummyA=0x78566879 -dummy-extern far_data=0xf00000000000 -dummy-extern near_data=0x100000001000 -target-addr-start=0x100000000000 -verify -check %s %t.obj
 
   .text
   .def _bnamed
@@ -97,7 +97,7 @@ ldr_addend:
 # rtdyld-check: decode_operand(far_adrp, 1) = (stub_addr(COFF_AArch64.s.tmp.obj/.text, far_data)[32:12] - far_adrp[32:12])
 # rtdyld-check: (*{4}far_ldr)[31:22] = 0x3e5
 # rtdyld-check: decode_operand(far_ldr, 2) = stub_addr(COFF_AArch64.s.tmp.obj/.text, far_data)[11:3]
-# rtdyld-check: *{8}stub_addr(COFF_AArch64.s.tmp.obj/.text, far_data) = 0x1122334455667788
+# rtdyld-check: *{8}stub_addr(COFF_AArch64.s.tmp.obj/.text, far_data) = 0xf00000000000
   .globl _test_far_external_address
   .align 2
 _test_far_external_address:
@@ -148,12 +148,12 @@ _test_addr32_reloc:
   .align 2
 
 # IMAGE_REL_ARM64_ADDR32NB, RVA of the target
-# rtdyld-check:  *{4}_relocations = _foo - 40960000000000
+# rtdyld-check:  *{4}_relocations = _foo - 0x100000000000
 _relocations:
   .long _foo@IMGREL
 
 # IMAGE_REL_ARM64_ADDR32NB
-# rtdyld-check:  *{4}imgrel2 = _string - 40960000000000+5
+# rtdyld-check:  *{4}imgrel2 = _string - 0x100000000000+5
 imgrel2:
   .long _string@IMGREL+5
 
