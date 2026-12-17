@@ -47,7 +47,7 @@ attributes #0 = { readnone }
 ; CHECK-SAME:  !llvm.ptr {llvm.dereferenceable = 12 : i64}
 ; CHECK-SAME:  !llvm.ptr {llvm.dereferenceable_or_null = 42 : i64}
 ; CHECK-SAME:  f64 {llvm.inreg}
-; CHECK-SAME:  !llvm.ptr {llvm.nocapture}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<none>}
 ; CHECK-SAME:  !llvm.ptr {llvm.nofree}
 ; CHECK-SAME:  !llvm.ptr {llvm.nonnull}
 ; CHECK-SAME:  !llvm.ptr {llvm.preallocated = f64}
@@ -85,6 +85,19 @@ define ptr @func_arg_attrs(
     ptr nofreeobj %arg24) {
   ret ptr %arg17
 }
+
+; CHECK-LABEL: @func_arg_captures
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<none>}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<address>}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<address_is_null, read_provenance>}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<ret: address, provenance>}
+; CHECK-SAME:  !llvm.ptr {llvm.captures = #llvm.captures<address_is_null, ret: address>}
+declare ptr @func_arg_captures(
+    ptr captures(none),
+    ptr captures(address),
+    ptr captures(address_is_null, read_provenance),
+    ptr captures(ret: address, provenance),
+    ptr captures(address_is_null, ret: address))
 
 ; CHECK-LABEL: @sret
 ; CHECK-SAME:  !llvm.ptr {llvm.sret = i64}

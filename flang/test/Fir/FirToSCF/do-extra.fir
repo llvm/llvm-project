@@ -105,7 +105,7 @@ func.func @_QPprintimplied(%arg0: !fir.ref<!fir.array<4xi32>> {fir.bindc_name = 
 // CHECK:       [[FOR:%[0-9]+]]:2 = scf.for
 // CHECK:       fir.store [[FOR]]#0
 
-func.func @mv_(%arg0: !fir.ref<!fir.array<3xi32>> {fir.bindc_name = "a", llvm.nocapture}, %arg1: !fir.ref<i32> {fir.bindc_name = "r", llvm.nocapture}) attributes {fir.internal_name = "_QPmv"} {
+func.func @mv_(%arg0: !fir.ref<!fir.array<3xi32>> {fir.bindc_name = "a", llvm.captures = #llvm.captures<none>}, %arg1: !fir.ref<i32> {fir.bindc_name = "r", llvm.captures = #llvm.captures<none>}) attributes {fir.internal_name = "_QPmv"} {
   %false = arith.constant false
   %c1 = arith.constant 1 : index
   %true = arith.constant true

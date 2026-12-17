@@ -1760,8 +1760,8 @@ static bool ShouldShowError(Process &process) {
   llvm_unreachable("unhandled process state");
 }
 
-static addr_t ComputeConstituentLoadAddress(BreakpointLocation &constituent,
-                                            Process &proc) {
+static ProcessAddress
+ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
   // Reset the IsIndirect flag here, in case the location changes from pointing
   // from an indirect symbol to a regular symbol.
   constituent.SetIsIndirect(false);
@@ -1769,14 +1769,21 @@ static addr_t ComputeConstituentLoadAddress(BreakpointLocation &constituent,
   Target &target = proc.GetTarget();
 
   if (!constituent.ShouldResolveIndirectFunctions())
-    return constituent.GetAddress().GetOpcodeLoadAddress(&target);
+    return constituent.GetAddress().GetOpcodeProcessAddress(&target);
 
   const Symbol *symbol =
       constituent.GetAddress().CalculateSymbolContextSymbol();
   if (!symbol || !symbol->IsIndirect())
-    return constituent.GetAddress().GetOpcodeLoadAddress(&target);
+    return constituent.GetAddress().GetOpcodeProcessAddress(&target);
 
-  // An indirect symbol is involved.
+  // An indirect symbol is involved. Resolving it calls a function in the
+  // inferior, which returns a bare address. That only names an address in the
+  // default address space.
+  if (!constituent.GetAddress()
+           .GetProcessAddress(&target)
+           .IsInDefaultAddressSpace())
+    return LLDB_INVALID_ADDRESS;
+
   Status error;
   Address symbol_address = symbol->GetAddress();
   addr_t load_addr = proc.ResolveIndirectFunction(&symbol_address, error);
@@ -1830,9 +1837,10 @@ llvm::Error Process::UpdateBreakpointSites(
 lldb::break_id_t
 Process::CreateBreakpointSite(const BreakpointLocationSP &constituent,
                               bool use_hardware) {
-  addr_t load_addr = ComputeConstituentLoadAddress(*constituent, *this);
+  const ProcessAddress load_addr =
+      ComputeConstituentLoadAddress(*constituent, *this);
 
-  if (load_addr == LLDB_INVALID_ADDRESS)
+  if (load_addr.GetValue() == LLDB_INVALID_ADDRESS)
     return LLDB_INVALID_BREAK_ID;
 
   // Look up this breakpoint site.  If it exists, then add this new
@@ -1864,7 +1872,8 @@ Process::CreateBreakpointSite(const BreakpointLocationSP &constituent,
     GetTarget().GetDebugger().GetAsyncErrorStream()->Printf(
         "warning: failed to set breakpoint site at 0x%" PRIx64
         " for breakpoint %i.%i: %s\n",
-        load_addr, constituent->GetBreakpoint().GetID(), constituent->GetID(),
+        load_addr.GetValue(), constituent->GetBreakpoint().GetID(),
+        constituent->GetID(),
         error.AsCString() ? error.AsCString() : "unknown error");
   }
   return LLDB_INVALID_BREAK_ID;
@@ -1880,7 +1889,7 @@ void Process::RemoveConstituentFromBreakpointSite(
     if (IsAlive())
       llvm::consumeError(ExecuteBreakpointSiteAction(
           *bp_site_sp, BreakpointAction::Disable, /*forbid_delay=*/false));
-    m_breakpoint_site_list.RemoveByAddress(bp_site_sp->GetLoadAddress());
+    m_breakpoint_site_list.RemoveByAddress(bp_site_sp->GetProcessAddress());
   }
 }
 
@@ -1946,6 +1955,16 @@ Status Process::EnableSoftwareBreakpoint(BreakpointSite *bp_site) {
     return error;
   }
 
+  // The trap is written through memory accesses that only reach the default
+  // address space, where they would overwrite whatever is at the same address.
+  const ProcessAddress &site_addr = bp_site->GetProcessAddress();
+  if (!site_addr.IsInDefaultAddressSpace()) {
+    error = Status::FromErrorStringWithFormatv(
+        "unable to write a breakpoint trap for address {0:x} in address space "
+        "{1}",
+        site_addr.GetValue(), site_addr.GetAddressSpace());
+    return error;
+  }
   if (bp_addr == LLDB_INVALID_ADDRESS) {
     error = Status::FromErrorString(
         "BreakpointSite contains an invalid load address.");
@@ -2979,11 +2998,14 @@ llvm::Expected<ModuleSP> Process::ReadModuleFromMemoryWithCachedHeader(
   return module_sp_or_err;
 }
 
-bool Process::GetLoadAddressPermissions(lldb::addr_t load_addr,
+bool Process::GetLoadAddressPermissions(const ProcessAddress &load_addr,
                                         uint32_t &permissions) {
   MemoryRegionInfo range_info;
   permissions = 0;
-  Status error(GetMemoryRegionInfo(load_addr, range_info));
+  // Memory regions only describe the default address space.
+  if (!load_addr.IsInDefaultAddressSpace())
+    return false;
+  Status error(GetMemoryRegionInfo(load_addr.GetValue(), range_info));
   if (!error.Success())
     return false;
   if (range_info.GetReadable() == eLazyBoolDontKnow ||

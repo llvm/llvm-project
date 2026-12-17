@@ -4393,15 +4393,6 @@ const SCEV *ScalarEvolution::getCouldNotCompute() {
   return CouldNotCompute.get();
 }
 
-bool ScalarEvolution::checkValidity(const SCEV *S) const {
-  bool ContainsNulls = SCEVExprContains(S, [](const SCEV *S) {
-    auto *SU = dyn_cast<SCEVUnknown>(S);
-    return SU && SU->getValue() == nullptr;
-  });
-
-  return !ContainsNulls;
-}
-
 bool ScalarEvolution::containsAddRecurrence(const SCEV *S) {
   auto [I, Inserted] = HasRecMap.try_emplace(S);
   if (Inserted)
@@ -4456,7 +4447,7 @@ const SCEV *ScalarEvolution::getExistingSCEV(Value *V) {
   ValueExprMapType::iterator I = ValueExprMap.find_as(V);
   if (I != ValueExprMap.end()) {
     const SCEV *S = I->second;
-    assert(checkValidity(S) &&
+    assert(!containsErasedValue(S) &&
            "existing SCEV has not been properly invalidated");
     return S;
   }
@@ -10938,6 +10929,9 @@ static bool MatchBinarySub(const SCEV *S, SCEVUse &LHS, SCEVUse &RHS) {
   return false;
 }
 
+/// The largest min/max whose compare with one of its operands is simplified.
+static constexpr unsigned MaxMinMaxCmpOperands = 8;
+
 bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
                                            SCEVUse &RHS, unsigned Depth) {
   bool Changed = false;
@@ -10983,6 +10977,62 @@ bool ScalarEvolution::SimplifyICmpOperands(CmpPredicate &Pred, SCEVUse &LHS,
     std::swap(LHS, RHS);
     Pred = ICmpInst::getSwappedCmpPredicate(Pred);
     Changed = true;
+  }
+
+  // Fold a compare of a min/max M with one of its operands E. Say X is the
+  // min/max of the other operands.
+  // For a min, M <= E, so:
+  //   M <= E  ->  true          M >  E  ->  false
+  //   M <  E  ->  X <  E        M != E  ->  X <  E
+  //   M >= E  ->  X >= E        M == E  ->  X >= E
+  // For a max, reverse the order.
+  // All compares use the signedness of M. An ordered compare of the other
+  // signedness is left alone.
+  for (bool Swapped : {false, true}) {
+    auto *MinMax = dyn_cast<SCEVMinMaxExpr>(Swapped ? RHS : LHS);
+    if (!MinMax || MinMax->getNumOperands() > MaxMinMaxCmpOperands)
+      continue;
+    // Collect the operands other than E, ignoring use flags.
+    const SCEV *E = Swapped ? LHS : RHS;
+    const SCEV *CanonicalE = E->getCanonical();
+    SmallVector<SCEVUse, MaxMinMaxCmpOperands> Others;
+    for (SCEVUse Op : MinMax->operands())
+      if (Op.getCanonical() != CanonicalE)
+        Others.push_back(Op);
+
+    if (Others.size() == MinMax->getNumOperands() || Others.empty())
+      continue;
+    SCEVTypes Kind = MinMax->getSCEVType();
+    bool IsSigned = Kind == scSMinExpr || Kind == scSMaxExpr;
+    bool IsMin = Kind == scUMinExpr || Kind == scSMinExpr;
+
+    // The strict order towards the min/max (< for a min, > for a max) and its
+    // inverse.
+    ICmpInst::Predicate Strict =
+        IsMin ? ICmpInst::ICMP_ULT : ICmpInst::ICMP_UGT;
+    if (IsSigned)
+      Strict = ICmpInst::getSignedPredicate(Strict);
+    ICmpInst::Predicate NotStrict = ICmpInst::getInversePredicate(Strict);
+    // X and E need not have the same sign, so samesign is dropped.
+    ICmpInst::Predicate P = Pred;
+    if (Swapped)
+      P = ICmpInst::getSwappedPredicate(P);
+    if (P == ICmpInst::getNonStrictPredicate(Strict))
+      return TrivialCase(true);
+    if (P == ICmpInst::getStrictPredicate(NotStrict))
+      return TrivialCase(false);
+    if (P == Strict || P == ICmpInst::ICMP_NE)
+      P = Strict;
+    else if (P == NotStrict || P == ICmpInst::ICMP_EQ)
+      P = NotStrict;
+    else
+      continue;
+
+    LHS = getMinMaxExpr(Kind, Others);
+    RHS = E;
+    Pred = P;
+    Changed = true;
+    break;
   }
 
   // (K + A) pred (K + B) --> A pred B

@@ -156,6 +156,8 @@ void Flang::addFortranDialectOptions(const ArgList &Args,
                    options::OPT_flarge_sizes,
                    options::OPT_fno_automatic,
                    options::OPT_fhermetic_module_files,
+                   options::OPT_fcheck_already_allocated,
+                   options::OPT_fno_check_already_allocated,
                    options::OPT_frealloc_lhs,
                    options::OPT_fno_realloc_lhs,
                    options::OPT_fsave_main_program,
@@ -1595,6 +1597,10 @@ void Flang::ConstructJob(Compilation &C, const JobAction &JA,
     A->claim();
     A->render(Args, CmdArgs);
   }
+
+  // Fortran has no framework headers, so -F only matters to the MachO linker.
+  if (getToolChain().getTriple().isOSBinFormatMachO())
+    Args.ClaimAllArgs(options::OPT_F);
 
   // Remove any unsupported gfortran diagnostic options
   for (const Arg *A : Args.filtered(options::OPT_flang_ignored_w_Group)) {

@@ -347,7 +347,7 @@ CodeGenerator *CodeGenAction::getCodeGenerator() const {
 }
 
 bool CodeGenAction::BeginSourceFileAction(CompilerInstance &CI) {
-  VMContext->getLibraryOptions().assign(CI.getLibraryOptions());
+  VMContext->setLibraryOptions(CI.getLibraryOptions());
   if (CI.getFrontendOpts().GenReducedBMI)
     CI.getLangOpts().setCompilingModule(LangOptions::CMK_ModuleInterface);
   return ASTFrontendAction::BeginSourceFileAction(CI);
@@ -445,7 +445,7 @@ CodeGenAction::loadModule(MemoryBufferRef MBRef) {
     // The ThinLTO index identifies this module by the path given on the
     // command line. With a VFS overlay that uses 'use-external-names', the
     // FileManager renames the main file to its external path (see the FIXME in
-    // FileManager::getErrorOrFileRef), and BitcodeReader takes the module
+    // FileManager::getFileRefImpl), and BitcodeReader takes the module
     // identifier from the buffer name. As a result, the module does not match
     // its index entry, and the ThinLTO backend mishandles it.
     // We name the buffer by the requested path so the module matches its index
