@@ -21815,7 +21815,7 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
   DenseSet<std::pair<const TreeEntry *, Type *>> VectorCasts;
   std::optional<DenseMap<Value *, unsigned>> ValueToExtUses;
   DenseMap<const TreeEntry *, DenseSet<Value *>> ExtractsCount;
-  SmallPtrSet<Value *, 4> ScalarOpsFromCasts;
+  SmallSetVector<Value *, 4> ScalarOpsFromCasts;
   // Keep track {Scalar, Index, User} tuple.
   // On AArch64, this helps in fusing a mov instruction, associated with
   // extractelement, with fmul in the backend so that extractelement is free.
