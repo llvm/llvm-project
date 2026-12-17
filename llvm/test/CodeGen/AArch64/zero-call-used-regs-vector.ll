@@ -9,6 +9,7 @@ define i32 @z_reg_used(<vscale x 4 x float> %unused, <vscale x 4 x float> %a, <v
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    fmad z1.s, p0/m, z1.s, z1.s
 ; CHECK-NEXT:    lasta s0, p0, z1.s
+; CHECK-NEXT:    mov z1.d, #0 // =0x0
 ; CHECK-NEXT:    pfalse p0.b
 ; CHECK-NEXT:    fcvtzs w8, s0
 ; CHECK-NEXT:    mov z0.d, #0 // =0x0
@@ -27,6 +28,7 @@ define i32 @z_reg_used_arg(<vscale x 4 x float> %unused, <vscale x 4 x float> %a
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    fmad z1.s, p0/m, z1.s, z1.s
 ; CHECK-NEXT:    lasta s0, p0, z1.s
+; CHECK-NEXT:    mov z1.d, #0 // =0x0
 ; CHECK-NEXT:    pfalse p0.b
 ; CHECK-NEXT:    fcvtzs w8, s0
 ; CHECK-NEXT:    add w0, w0, w8
@@ -45,6 +47,8 @@ define void @z_tuple_used(<vscale x 4 x i1> %pg, ptr %src, ptr %dst) #0 "zero-ca
 ; CHECK-NEXT:    mov x0, #0 // =0x0
 ; CHECK-NEXT:    st2w { z0.s, z1.s }, p0, [x1]
 ; CHECK-NEXT:    mov x1, #0 // =0x0
+; CHECK-NEXT:    mov z0.d, #0 // =0x0
+; CHECK-NEXT:    mov z1.d, #0 // =0x0
 ; CHECK-NEXT:    pfalse p0.b
 ; CHECK-NEXT:    ret
   %v = call { <vscale x 4 x float>, <vscale x 4 x float> } @llvm.aarch64.sve.ld2.sret.nxv4f32(<vscale x 4 x i1> %pg, ptr %src)
@@ -61,6 +65,8 @@ define void @q_tuple_used(ptr %src, ptr %dst) #1 "zero-call-used-regs"="used" {
 ; CHECK-NEXT:    mov x0, #0 // =0x0
 ; CHECK-NEXT:    st2 { v0.4s, v1.4s }, [x1]
 ; CHECK-NEXT:    mov x1, #0 // =0x0
+; CHECK-NEXT:    movi v0.2d, #0000000000000000
+; CHECK-NEXT:    movi v1.2d, #0000000000000000
 ; CHECK-NEXT:    ret
   %v = call { <4 x float>, <4 x float> } @llvm.aarch64.neon.ld2.v4f32.p0(ptr %src)
   %a = extractvalue { <4 x float>, <4 x float> } %v, 0
