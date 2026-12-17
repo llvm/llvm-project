@@ -4460,11 +4460,6 @@ bool AMDGPUInstructionSelector::selectBITOP3(MachineInstr &MI) const {
         mi_match(MI, *MRI, m_GOr(m_GOr(m_Reg(), m_Reg()), m_Reg())) ||
         mi_match(MI, *MRI, m_GOr(m_GAnd(m_Reg(), m_Reg()), m_Reg())))
       return false;
-  } else if (NumOpcodes < 4) {
-    // For a uniform case threshold should be higher to account for moves
-    // between VGPRs and SGPRs. It needs one operand in a VGPR, rest two can be
-    // in SGPRs and a readtfirstlane after.
-    return false;
   }
 
   unsigned Opc = IsB32 ? AMDGPU::V_BITOP3_B32_e64 : AMDGPU::V_BITOP3_B16_e64;

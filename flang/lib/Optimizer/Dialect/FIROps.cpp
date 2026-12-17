@@ -1373,6 +1373,14 @@ std::optional<std::int64_t> fir::ArrayCoorOp::getViewOffset(mlir::OpResult) {
   return std::nullopt;
 }
 
+mlir::Speculation::Speculatability fir::ArrayCoorOp::getSpeculatability() {
+  const mlir::Type refTy = getMemref().getType();
+  if (fir::isa_ref_type(refTy))
+    return mlir::Speculation::Speculatable;
+  return mayBeAbsentBox(getMemref()) ? mlir::Speculation::NotSpeculatable
+                                     : mlir::Speculation::Speculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // BoxAddrOp
 //===----------------------------------------------------------------------===//
@@ -1435,6 +1443,25 @@ mlir::Speculation::Speculatability fir::BoxAddrOp::getSpeculatability() {
     return mlir::Speculation::NotSpeculatable;
   return mayBeAbsentBox(getVal()) ? mlir::Speculation::NotSpeculatable
                                   : mlir::Speculation::Speculatable;
+}
+
+//===----------------------------------------------------------------------===//
+// BoxSetAddrOp
+//===----------------------------------------------------------------------===//
+
+llvm::LogicalResult fir::BoxSetAddrOp::verify() {
+  if (!mlir::isa<fir::BaseBoxType>(fir::unwrapRefType(getBoxRef().getType())))
+    return emitOpError("box_ref must be a reference to a fir.box or fir.class");
+  return mlir::success();
+}
+
+void fir::BoxSetAddrOp::getEffects(
+    llvm::SmallVectorImpl<
+        mlir::SideEffects::EffectInstance<mlir::MemoryEffects::Effect>>
+        &effects) {
+  effects.emplace_back(mlir::MemoryEffects::Write::get(), &getBoxRefMutable(),
+                       mlir::SideEffects::DefaultResource::get());
+  addVolatileMemoryEffects({getBoxRef().getType()}, effects);
 }
 
 //===----------------------------------------------------------------------===//

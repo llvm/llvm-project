@@ -26,10 +26,10 @@ entry:
 ; INSTR-LABEL: define void @OneVar(
 ; INSTR:  [[BASE:%.*]] = call ptr @llvm.aarch64.irg.sp(i64 0)
 ; ANDROID_INSTR:  [[TLS:%.*]] = call ptr @llvm.thread.pointer.p0()
-; ANDROID_INSTR:  [[TLS_SLOT:%.*]] = getelementptr i8, ptr [[TLS]], i32 -24
+; ANDROID_INSTR:  [[TLS_SLOT:%.*]] = getelementptr i8, ptr [[TLS]], i64 -24
 ; DARWIN_INSTR:  [[TLS_INT:%.*]] = call i64 @llvm.read_register.i64(metadata [[TPIDRRO_REG:!.*]])
 ; DARWIN_INSTR: [[TLS:%.*]] = inttoptr i64 [[TLS_INT]] to ptr
-; DARWIN_INSTR: [[TLS_SLOT:%.*]] = getelementptr i8, ptr [[TLS]], i32 1848
+; DARWIN_INSTR: [[TLS_SLOT:%.*]] = getelementptr i8, ptr [[TLS]], i64 1848
 ; INSTR:  [[TLS_VALUE:%.*]] = load i64, ptr [[TLS_SLOT]], align 8
 ; INSTR:  [[FP:%.*]] = call ptr @llvm.frameaddress.p0(i32 0)
 ; INSTR:  [[FP_INT:%.*]] = ptrtoint ptr [[FP]] to i64
@@ -39,7 +39,7 @@ entry:
 ; INSTR:  [[PC:%.*]] = call i64 @llvm.read_register.i64(metadata [[PC_REG:!.*]])
 ; INSTR:  [[TLS_VALUE_PTR:%.*]] = inttoptr i64 [[TLS_VALUE]] to ptr
 ; INSTR:  store i64 [[PC]], ptr [[TLS_VALUE_PTR]], align 8
-; INSTR:  [[SECOND_SLOT:%.*]] = getelementptr i64, ptr [[TLS_VALUE_PTR]], i64 1
+; INSTR:  [[SECOND_SLOT:%.*]] = getelementptr i8, ptr [[TLS_VALUE_PTR]], i64 8
 ; INSTR:  store i64 [[TAGGED_FP]], ptr [[SECOND_SLOT]], align 8
 ; ANDROID_INSTR:  [[SIZE_IN_PAGES:%.*]] = ashr i64 [[TLS_VALUE]], 56
 ; DARWIN_INSTR:  [[SIZE_IN_PAGES:%.*]] = ashr i64 [[TLS_VALUE]], 60

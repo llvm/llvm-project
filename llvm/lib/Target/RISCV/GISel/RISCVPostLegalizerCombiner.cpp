@@ -130,7 +130,7 @@ bool matchSubShiftsToOrcB(MachineInstr &MI, MachineRegisterInfo &MRI,
       (RightShift == 0 || !MRI.hasOneNonDBGUse(RHS)))
     return false;
 
-  APInt Mask = APInt::getSplat(STI.getXLen(), APInt(8, 1U << RightShift));
+  APInt Mask = APInt::getSplat(STI.getXLen(), APInt(8, 1ULL << RightShift));
   if (!VT.maskedValueIsZero(Src, ~Mask))
     return false;
 

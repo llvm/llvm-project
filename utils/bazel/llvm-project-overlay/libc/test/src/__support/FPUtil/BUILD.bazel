@@ -42,6 +42,7 @@ libc_test(
         "//libc/hdr:math_macros",
         "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:bfloat16",
+        "//libc/src/__support/FPUtil:cast",
         "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
@@ -101,15 +102,33 @@ libc_test(
 )
 
 libc_test(
+    name = "float16_mpfr_test",
+    srcs = ["float16_mpfr_test.cpp"],
+    copts = ["-frounding-math"],
+    overlay_build_only = True,  # Depends on mpfr
+    deps = [
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/macros/properties:types",
+        "//libc/test/UnitTest:fp_test_helpers",
+        "//libc/utils/MPFRWrapper:mp_common",
+    ],
+)
+
+libc_test(
     name = "dyadic_float_test",
     srcs = ["dyadic_float_test.cpp"],
     copts = ["-frounding-math"],
     overlay_build_only = True,  # Depends on mpfr
     deps = [
+        "//libc/hdr:errno_macros",
         "//libc/hdr:fenv_macros",
+        "//libc/hdr:math_macros",
         "//libc/src/__support:big_int",
+        "//libc/src/__support:sign",
         "//libc/src/__support:uint128",
+        "//libc/src/__support/FPUtil:bfloat16",
         "//libc/src/__support/FPUtil:dyadic_float",
+        "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros/properties:types",
         "//libc/test/UnitTest:fp_test_helpers",

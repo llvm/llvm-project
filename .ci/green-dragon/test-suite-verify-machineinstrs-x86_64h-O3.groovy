@@ -7,7 +7,7 @@ library identifier: "zorg-shared-lib@${branchName}",
             credentialsId: scm.userRemoteConfigs[0].credentialsId
         ])
 
-common.testsuite_pipeline(label: 'macos-x86_64') {
+common.testsuite_pipeline(label: 'macos-arm64-xcode-27 && ami-00403174d37dbd0d6') {
     sh """
 CMAKE_FLAGS+=" -C ../config/tasks/cmake/caches/target-x86_64h-macos.cmake"
 CMAKE_FLAGS+=" -C ../config/tasks/cmake/caches/opt-O3.cmake"
