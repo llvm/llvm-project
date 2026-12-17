@@ -24,6 +24,10 @@
     ret void
   }
 
+  define void @shared_successor_dbg_phi() {
+    ret void
+  }
+
   !llvm.dbg.cu = !{!0}
   !llvm.module.flags = !{!2}
 
@@ -217,5 +221,59 @@ body: |
 
   bb.2:
     DBG_VALUE $cr0gt, $noreg, !24, !DIExpression(), debug-location !25
+    BLR8 implicit $lr8, implicit $rm
+...
+---
+# Both CRUNSETs are erased and both visit the DBG_PHI in their shared successor.
+name: shared_successor_dbg_phi
+tracksRegLiveness: true
+body: |
+  ; CHECK-LABEL: name: shared_successor_dbg_phi
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; CHECK-NEXT:   liveins: $cr1
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   BCC 12, killed $cr1, %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   successors: %bb.3(0x40000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   B %bb.3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   successors: %bb.3(0x40000000)
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   B %bb.3
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.3:
+  ; CHECK-NEXT:   BLR8 implicit $lr8, implicit $rm
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.4:
+  ; CHECK-NEXT:   BLR8 implicit $lr8, implicit $rm
+  bb.0:
+    liveins: $cr1
+    successors: %bb.1, %bb.2
+
+    BCC 12, killed $cr1, %bb.2
+
+  bb.1:
+    successors: %bb.3, %bb.4
+
+    $cr0gt = CRUNSET implicit-def $cr0
+    BC killed $cr0gt, %bb.4
+    B %bb.3
+
+  bb.2:
+    successors: %bb.3, %bb.4
+
+    $cr0gt = CRUNSET implicit-def $cr0
+    BC killed $cr0gt, %bb.4
+    B %bb.3
+
+  bb.3:
+    DBG_PHI $cr0gt, 1
+    BLR8 implicit $lr8, implicit $rm
+
+  bb.4:
     BLR8 implicit $lr8, implicit $rm
 ...

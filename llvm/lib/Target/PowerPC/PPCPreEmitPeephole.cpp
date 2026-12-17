@@ -85,13 +85,12 @@ static bool hasPCRelativeForm(MachineInstr &Use) {
 /// redefines it, before the CRSET/CRUNSET that defines CRBit is erased.
 /// Direct uses become KnownValue if it is set, and every other use becomes
 /// undef.
-static void
-salvageCRBitDebugUses(MachineBasicBlock::iterator Begin,
-                      MachineBasicBlock::iterator End, Register CRBit,
-                      std::optional<int64_t> KnownValue,
-                      const TargetRegisterInfo *TRI,
-                      SmallVectorImpl<MachineInstr *> &InstrsToErase) {
-  for (MachineInstr &DebugUse : make_range(Begin, End)) {
+static void salvageCRBitDebugUses(MachineBasicBlock::iterator Begin,
+                                  MachineBasicBlock::iterator End,
+                                  Register CRBit,
+                                  std::optional<int64_t> KnownValue,
+                                  const TargetRegisterInfo *TRI) {
+  for (MachineInstr &DebugUse : make_early_inc_range(make_range(Begin, End))) {
     if (!DebugUse.isDebugInstr()) {
       if (DebugUse.modifiesRegister(CRBit, TRI))
         break;
@@ -100,8 +99,9 @@ salvageCRBitDebugUses(MachineBasicBlock::iterator Begin,
     if (!DebugUse.readsRegister(CRBit, TRI))
       continue;
     if (DebugUse.isDebugPHI()) {
-      // Erasing a DBG_PHI makes its references undef.
-      InstrsToErase.push_back(&DebugUse);
+      // Erasing a DBG_PHI makes its references undef. Erase it now, because
+      // a successor can be visited again from another predecessor.
+      DebugUse.eraseFromParent();
       continue;
     }
     if (!DebugUse.isDebugValue())
@@ -664,8 +664,7 @@ static void salvageDebugUsesOfErasedLI(MachineInstr &DefMI, MachineInstr &UseMI,
             // Branch erasure is deferred until after this block scan.
             int64_t KnownValue = CRSetOp == PPC::CRSET ? 1 : 0;
             salvageCRBitDebugUses(std::next(CRSetMI->getIterator()),
-                                  Br->getIterator(), CRBit, KnownValue, TRI,
-                                  InstrsToErase);
+                                  Br->getIterator(), CRBit, KnownValue, TRI);
             // CRBit is not live into any successor, but a successor can still
             // have debug uses of it. The known value only holds there if this
             // block is its only predecessor.
@@ -674,7 +673,7 @@ static void salvageDebugUsesOfErasedLI(MachineInstr &DefMI, MachineInstr &UseMI,
                                     SuccMBB->pred_size() == 1
                                         ? std::optional(KnownValue)
                                         : std::nullopt,
-                                    TRI, InstrsToErase);
+                                    TRI);
             InstrsToErase.push_back(CRSetMI);
           }
         }
