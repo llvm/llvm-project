@@ -6853,8 +6853,7 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
           // name this specialization and so provide the definition, and when
           // the declaration can be written down.
           std::string ExternDecl;
-          Linkage L = Var->getLinkageInternal();
-          if ((L == Linkage::External || L == Linkage::Module) &&
+          if (Var->getLinkageInternal() == Linkage::External &&
               canSpellExplicitInstantiation(Var)) {
             // The declaration goes at namespace scope, so qualify the type too.
             PrintingPolicy Policy = getPrintingPolicy();
