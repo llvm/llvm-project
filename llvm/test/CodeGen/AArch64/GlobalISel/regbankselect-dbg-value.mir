@@ -1,4 +1,5 @@
 # RUN: llc -O0 -mtriple arm64-- -run-pass=reg-bank-select %s -o - | FileCheck %s
+# RUN: llc -O0 -mtriple arm64-- -run-pass=type-based-regbankselect -verify-machineinstrs %s -o - | FileCheck %s
 
 --- |
   target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128"
@@ -30,6 +31,7 @@
 # CHECK-LABEL: name: test_dbg_value
 name:            test_dbg_value
 legalized:       true
+# CHECK: regBankSelected: true
 # CHECK: registers:
 # CHECK-NEXT:  - { id: 0, class: gpr, preferred-register: '', flags: [  ] }
 body: |
