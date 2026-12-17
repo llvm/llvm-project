@@ -7385,6 +7385,8 @@ Error BitcodeReader::materialize(GlobalValue *GV) {
                                         CI->getArgOperand(ArgNo)->getType(),
                                         CI->getParamAttributes(ArgNo)));
 
+      UpgradeRetOnlyCaptures(*CI);
+
       // Upgrade intrinsics.
       if (Function *OldFn = CI->getCalledFunction()) {
         auto It = UpgradedIntrinsics.find(OldFn);
