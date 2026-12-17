@@ -814,8 +814,18 @@ bool CodeGenPrepare::eliminateMostlyEmptyBlocks(Function &F, bool &ResetLI) {
   // Note that this intentionally skips the entry block.
   for (auto &Block : llvm::drop_begin(F)) {
     // Delete phi nodes that could block deleting other empty blocks.
-    if (Opts.cgp_delete_phis)
+    if (Opts.cgp_delete_phis) {
+      for (PHINode &P : llvm::make_early_inc_range(Block.phis())) {
+        if (Value *V = P.hasConstantValue()) {
+          P.replaceAllUsesWith(V);
+          KnownNonDeadPHIs.erase(&P);
+          P.eraseFromParent();
+          ++NumPHIsElim;
+          MadeChange = true;
+        }
+      }
       MadeChange |= DeleteDeadPHIs(&Block, TLInfo, nullptr, &KnownNonDeadPHIs);
+    }
   }
 
   for (auto &Block : llvm::drop_begin(F)) {
@@ -1192,7 +1202,6 @@ simplifyRelocatesOffABase(GCRelocateInst *RelocatedBase,
 
     // Insert after RelocatedBase
     IRBuilder<> Builder(RelocatedBase->getNextNode());
-    Builder.disableGEPCanonicalization();
     Builder.SetCurrentDebugLocation(ToReplace->getDebugLoc());
 
     Value *Replacement = Builder.CreateGEP(Derived->getSourceElementType(),
@@ -6151,7 +6160,6 @@ bool CodeGenPrepare::optimizeGatherScatterInst(Instruction *MemoryInst,
     auto NumElts = cast<VectorType>(Ptr->getType())->getElementCount();
 
     IRBuilder<> Builder(MemoryInst);
-    Builder.disableGEPCanonicalization();
 
     if (OffsetTy)
       Ops[0] = Builder.CreateGEP(OffsetTy, Ops[0], OffsetIdxs);
@@ -6197,7 +6205,6 @@ bool CodeGenPrepare::optimizeGatherScatterInst(Instruction *MemoryInst,
     auto NumElts = cast<VectorType>(Ptr->getType())->getElementCount();
 
     IRBuilder<> Builder(MemoryInst);
-    Builder.disableGEPCanonicalization();
 
     // Emit a vector GEP with a scalar pointer and all 0s vector index.
     Type *ScalarIndexTy = DL->getIndexType(V->getType()->getScalarType());
@@ -7337,7 +7344,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
   uint32_t ActiveBits = DemandBits.getActiveBits();
   // Avoid hoisting (and (load x) 1) since it is unlikely to be folded by the
   // target even if isLoadLegal says an i1 EXTLOAD is valid.  For example,
-  // for the AArch64 target isLoadLegal(i32, i1, ..., ZEXTLOAD, false) returns
+  // for the AArch64 target isLoadLegal(i32, i1, ..., ZEXTLOAD) returns
   // true, but (and (load x) 1) is not matched as a single instruction, rather
   // as a LDR followed by an AND.
   // TODO: Look into removing this restriction by fixing backends to either
@@ -7357,7 +7364,7 @@ bool CodeGenPrepare::optimizeLoadExt(LoadInst *Load) {
   // Reject cases that won't be matched as extloads.
   if (!LoadResultVT.bitsGT(TruncVT) || !TruncVT.isRound() ||
       !TLI->isLoadLegal(LoadResultVT, TruncVT, Load->getAlign(),
-                        Load->getPointerAddressSpace(), ISD::ZEXTLOAD, false))
+                        Load->getPointerAddressSpace(), ISD::ZEXTLOAD))
     return false;
 
   IRBuilder<> Builder(Load->getNextNode());
@@ -7447,13 +7454,19 @@ static bool isFormingBranchFromSelectProfitable(const TargetTransformInfo *TTI,
 /// false value of \p SI. If the true/false value of \p SI is defined by any
 /// select instructions in \p Selects, look through the defining select
 /// instruction until the true/false value is not defined in \p Selects.
+/// In unreachable code, the result can be a select in \p Selects.
 static Value *
 getTrueOrFalseValue(SelectInst *SI, bool isTrue,
                     const SmallPtrSet<const Instruction *, 2> &Selects) {
   Value *V = nullptr;
 
-  for (SelectInst *DefSI = SI; DefSI != nullptr && Selects.count(DefSI);
-       DefSI = dyn_cast<SelectInst>(V)) {
+  // In reachable code, the walk visits each select at most once. In
+  // unreachable code, the selects can use themselves or each other in a cycle,
+  // so stop after as many steps as there are selects.
+  size_t Steps = 0;
+  for (SelectInst *DefSI = SI;
+       DefSI != nullptr && Selects.count(DefSI) && Steps != Selects.size();
+       DefSI = dyn_cast<SelectInst>(V), ++Steps) {
     assert(DefSI->getCondition() == SI->getCondition() &&
            "The condition of DefSI does not match with SI");
     V = (isTrue ? DefSI->getTrueValue() : DefSI->getFalseValue());
@@ -8443,7 +8456,6 @@ static bool splitMergedValStore(StoreInst &SI, const DataLayout &DL,
 
   // Start to split store.
   IRBuilder<> Builder(&SI);
-  Builder.disableGEPCanonicalization();
 
   // If LValue/HValue is a bitcast in another BB, create a new one in current
   // BB so it may be merged with the splitted stores by dag combiner.
@@ -8866,8 +8878,11 @@ bool CodeGenPrepare::optimizeInst(Instruction *I, ModifyDT &ModifiedDT) {
     // Look for simple GEPs on scalable vectors used as data which may
     // introduce unnecessary multiplies in the loop.
     // TODO: Support fixed vectors too.
-    if (P->getType()->isScalableTy())
-      AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+    if (P->getType()->isScalableTy()) {
+      resetIteratorIfInvalidatedWhileCalling(I->getParent(), [&]() {
+        AnyChange |= strengthReduceVectorPhiUsers(P, LI);
+      });
+    }
     return AnyChange;
   }
 

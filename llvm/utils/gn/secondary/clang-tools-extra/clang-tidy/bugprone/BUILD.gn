@@ -121,6 +121,7 @@ static_library("bugprone") {
     "UnhandledSelfAssignmentCheck.cpp",
     "UnintendedCharOstreamOutputCheck.cpp",
     "UniquePtrArrayMismatchCheck.cpp",
+    "UnsafeFormatStringCheck.cpp",
     "UnsafeFunctionsCheck.cpp",
     "UnsafeToAllowExceptionsCheck.cpp",
     "UnusedLocalNonTrivialVariableCheck.cpp",

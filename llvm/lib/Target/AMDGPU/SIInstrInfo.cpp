@@ -2980,10 +2980,14 @@ SIInstrInfo::expandMovDPP64(MachineInstr &MI) const {
       } else {
         assert(SrcOp.isReg());
         Register Src = SrcOp.getReg();
-        if (Src.isPhysical())
+        if (Src.isPhysical()) {
           MovDPP.addReg(RI.getSubReg(Src, Sub));
-        else
-          MovDPP.addReg(Src, getUndefRegState(SrcOp.isUndef()), Sub);
+        } else {
+          // The operand may already read part of a wider register, e.g.
+          // %0.sub2_sub3 of a 128-bit value; take each half of that part.
+          unsigned SubIdx = RI.composeSubRegIndices(SrcOp.getSubReg(), Sub);
+          MovDPP.addReg(Src, getUndefRegState(SrcOp.isUndef()), SubIdx);
+        }
       }
     }
 
@@ -3031,48 +3035,6 @@ bool SIInstrInfo::swapSourceModifiers(MachineInstr &MI, MachineOperand &Src0,
   Src1Mods->setImm(Src0ModsVal);
   Src0Mods->setImm(Src1ModsVal);
   return true;
-}
-
-static MachineInstr *swapRegAndNonRegOperand(MachineInstr &MI,
-                                             MachineOperand &RegOp,
-                                             MachineOperand &NonRegOp) {
-  Register Reg = RegOp.getReg();
-  unsigned SubReg = RegOp.getSubReg();
-  bool IsKill = RegOp.isKill();
-  bool IsDead = RegOp.isDead();
-  bool IsUndef = RegOp.isUndef();
-  bool IsDebug = RegOp.isDebug();
-
-  if (NonRegOp.isImm())
-    RegOp.ChangeToImmediate(NonRegOp.getImm());
-  else if (NonRegOp.isFI())
-    RegOp.ChangeToFrameIndex(NonRegOp.getIndex());
-  else if (NonRegOp.isGlobal()) {
-    RegOp.ChangeToGA(NonRegOp.getGlobal(), NonRegOp.getOffset(),
-                     NonRegOp.getTargetFlags());
-  } else
-    return nullptr;
-
-  // Make sure we don't reinterpret a subreg index in the target flags.
-  RegOp.setTargetFlags(NonRegOp.getTargetFlags());
-
-  NonRegOp.ChangeToRegister(Reg, false, false, IsKill, IsDead, IsUndef, IsDebug);
-  NonRegOp.setSubReg(SubReg);
-
-  return &MI;
-}
-
-static MachineInstr *swapImmOperands(MachineInstr &MI,
-                                     MachineOperand &NonRegOp1,
-                                     MachineOperand &NonRegOp2) {
-  unsigned TargetFlags = NonRegOp1.getTargetFlags();
-  int64_t NonRegVal = NonRegOp1.getImm();
-
-  NonRegOp1.setImm(NonRegOp2.getImm());
-  NonRegOp2.setImm(NonRegVal);
-  NonRegOp1.setTargetFlags(NonRegOp2.getTargetFlags());
-  NonRegOp2.setTargetFlags(TargetFlags);
-  return &MI;
 }
 
 // GFX950 v_pk_{add,mul}_f32 must not have opsel[1:0] == 2'b10, i.e. OP_SEL_0 on
@@ -3186,25 +3148,12 @@ MachineInstr *SIInstrInfo::commuteInstructionImpl(MachineInstr &MI, bool NewMI,
   if (!isLegalToSwap(MI, Src0Idx, Src1Idx))
     return nullptr;
 
-  MachineInstr *CommutedMI = nullptr;
-  MachineOperand &Src0 = MI.getOperand(Src0Idx);
-  MachineOperand &Src1 = MI.getOperand(Src1Idx);
-  if (Src0.isReg() && Src1.isReg()) {
-    // Be sure to copy the source modifiers to the right place.
-    CommutedMI =
-        TargetInstrInfo::commuteInstructionImpl(MI, NewMI, Src0Idx, Src1Idx);
-  } else if (Src0.isReg() && !Src1.isReg()) {
-    CommutedMI = swapRegAndNonRegOperand(MI, Src0, Src1);
-  } else if (!Src0.isReg() && Src1.isReg()) {
-    CommutedMI = swapRegAndNonRegOperand(MI, Src1, Src0);
-  } else if (Src0.isImm() && Src1.isImm()) {
-    CommutedMI = swapImmOperands(MI, Src0, Src1);
-  } else {
-    // FIXME: Found two non registers to commute. This does happen.
-    return nullptr;
-  }
-
+  MachineInstr *CommutedMI =
+      TargetInstrInfo::commuteInstructionImpl(MI, NewMI, Src0Idx, Src1Idx);
   if (CommutedMI) {
+    MachineOperand &Src0 = MI.getOperand(Src0Idx);
+    MachineOperand &Src1 = MI.getOperand(Src1Idx);
+    // Copy the source modifiers to the right place.
     swapSourceModifiers(MI, Src0, AMDGPU::OpName::src0_modifiers,
                         Src1, AMDGPU::OpName::src1_modifiers);
 
@@ -3867,15 +3816,14 @@ bool SIInstrInfo::isXcntDrain(const MachineInstr &MI) {
   if (MI.isBranch() || MI.isCall() || MI.isReturn() || MI.isIndirectBranch())
     return true;
 
+  if (isSSetReg(MI.getOpcode()))
+    return true;
+
   switch (MI.getOpcode()) {
   case AMDGPU::S_ENDPGM:
   case AMDGPU::S_ENDPGM_SAVED:
   case AMDGPU::S_TRAP:
   case AMDGPU::S_GETREG_B32:
-  case AMDGPU::S_SETREG_B32:
-  case AMDGPU::S_SETREG_B32_mode:
-  case AMDGPU::S_SETREG_IMM32_B32:
-  case AMDGPU::S_SETREG_IMM32_B32_mode:
   case AMDGPU::S_SENDMSG:
   case AMDGPU::S_SENDMSGHALT:
   case AMDGPU::S_SENDMSG_RTN_B32:
@@ -5355,6 +5303,11 @@ bool SIInstrInfo::hasUnwantedEffectsWhenEXECEmpty(const MachineInstr &MI) const 
   if (MI.isCall() || MI.isInlineAsm())
     return true; // conservative assumption
 
+  // Tensor instructions are not performed per-lane and ignore EXEC: they are
+  // issued even when EXEC = 0 and would perform their memory transfer.
+  if (usesTENSOR_CNT(MI))
+    return true;
+
   // V_PERM_PK16 must issue with EXEC != 0 so its follower (or an inserted
   // V_NOP) actually runs on the VALU pipe. Returning true here keeps the
   // s_cbranch_execz that skips this region when EXEC is empty.
@@ -5545,6 +5498,10 @@ bool SIInstrInfo::isInlineConstant(int64_t Imm, uint8_t OperandType) const {
     // Just ignore anything else.
     return false;
   default:
+    // Ignore all register only operands.
+    if (OperandType >= AMDGPU::OPERAND_REG_FIRST &&
+        OperandType <= AMDGPU::OPERAND_REG_LAST)
+      return false;
     llvm_unreachable("invalid operand type");
   }
 }
@@ -6049,12 +6006,6 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
     const MCOperandInfo &OpInfo = Desc.operands()[i];
 
     switch (OpInfo.OperandType) {
-    case MCOI::OPERAND_REGISTER:
-      if (MI.getOperand(i).isImm() || MI.getOperand(i).isGlobal()) {
-        ErrInfo = "Illegal immediate value for operand.";
-        return false;
-      }
-      break;
     case AMDGPU::OPERAND_REG_IMM_INT32:
     case AMDGPU::OPERAND_REG_IMM_INT16:
     case AMDGPU::OPERAND_REG_IMM_FP32:
@@ -6128,6 +6079,16 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
     case MCOI::OPERAND_PCREL:
       break;
     default:
+      if (OpInfo.OperandType == MCOI::OPERAND_REGISTER ||
+          (OpInfo.OperandType >= AMDGPU::OPERAND_REG_FIRST &&
+           OpInfo.OperandType <= AMDGPU::OPERAND_REG_LAST)) {
+        if (MI.getOperand(i).isImm() || MI.getOperand(i).isGlobal()) {
+          ErrInfo = "Illegal immediate value for operand.";
+          return false;
+        }
+        break;
+      }
+
       if (OpInfo.isGenericType())
         continue;
       break;

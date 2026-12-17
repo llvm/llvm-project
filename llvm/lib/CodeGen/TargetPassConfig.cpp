@@ -78,23 +78,6 @@ public:
 
 char TriggerCrashFunctionLegacyPass::ID = 0;
 
-// Enable or disable the MachineOutliner.
-static cl::opt<RunOutliner> EnableMachineOutliner(
-    "enable-machine-outliner", cl::desc("Enable the machine outliner"),
-    cl::Hidden, cl::ValueOptional, cl::init(RunOutliner::TargetDefault),
-    cl::values(
-        clEnumValN(RunOutliner::AlwaysOutline, "always",
-                   "Run on all functions guaranteed to be beneficial"),
-        clEnumValN(RunOutliner::OptimisticPGO, "optimistic-pgo",
-                   "Outline cold code only. If a code block does not have "
-                   "profile data, optimistically assume it is cold."),
-        clEnumValN(RunOutliner::ConservativePGO, "conservative-pgo",
-                   "Outline cold code only. If a code block does not have "
-                   "profile, data, conservatively assume it is hot."),
-        clEnumValN(RunOutliner::NeverOutline, "never", "Disable all outlining"),
-        // Sentinel value for unspecified option.
-        clEnumValN(RunOutliner::AlwaysOutline, "", "")));
-
 /// Option names for limiting the codegen pipeline.
 /// Those are used in error reporting and we didn't want
 /// to duplicate their names all over the place.
@@ -347,7 +330,7 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
   Opt.EnableBlockPlacementStats = Opts.enable_block_placement_stats;
   Opt.EnableGlobalMergeFunc = Opts.enable_global_merge_func;
   Opt.EnableImplicitNullChecks = Opts.enable_implicit_null_checks;
-  Opt.EnableMachineOutliner = EnableMachineOutliner;
+  Opt.EnableMachineOutliner = Opts.enable_machine_outliner;
   Opt.MISchedPostRA = Opts.misched_postra;
   Opt.DisableLSR = Opts.disable_lsr;
   Opt.DisableConstantHoisting = Opts.disable_constant_hoisting;
@@ -1116,10 +1099,10 @@ void TargetPassConfig::addMachinePasses() {
 
   if (TM->Options.EnableMachineOutliner &&
       getOptLevel() != CodeGenOptLevel::None &&
-      EnableMachineOutliner != RunOutliner::NeverOutline) {
-    if (EnableMachineOutliner != RunOutliner::TargetDefault ||
+      Opts.enable_machine_outliner != RunOutliner::NeverOutline) {
+    if (Opts.enable_machine_outliner != RunOutliner::TargetDefault ||
         TM->supportsDefaultOutlining())
-      addPass(createMachineOutlinerPass(EnableMachineOutliner));
+      addPass(createMachineOutlinerPass(Opts.enable_machine_outliner));
   }
 
   if (Opts.enable_gc_empty_basic_blocks)
