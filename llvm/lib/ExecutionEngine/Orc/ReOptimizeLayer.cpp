@@ -1,4 +1,5 @@
 #include "llvm/ExecutionEngine/Orc/ReOptimizeLayer.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ExecutionEngine/Orc/BindCallControllerHandler.h"
 #include "llvm/ExecutionEngine/Orc/LookupAndApply.h"
 #include "llvm/ExecutionEngine/Orc/Mangling.h"
@@ -222,16 +223,31 @@ Expected<SymbolMap>
 ReOptimizeLayer::emitMUImplSymbols(ReOptMaterializationUnitState &MUState,
                                    uint32_t Version, JITDylib &JD,
                                    ThreadSafeModule TSM) {
+  // Only the globals of the unmodified module that are visible in the
+  // JITDylib are renamed, as they are the symbols of the unit.
+  DenseSet<SymbolStringPtr> Symbols;
+  MUState.getThreadSafeModule().withModuleDo([&](const Module &M) {
+    MangleAndInterner Mangle(ES, M.getDataLayout());
+    for (auto &GV : M.global_values())
+      if (GV.hasName() && !GV.isDeclaration() && !GV.hasLocalLinkage() &&
+          !GV.hasAvailableExternallyLinkage() && !GV.hasAppendingLinkage())
+        Symbols.insert(Mangle(GV.getName()));
+  });
+
   DenseMap<SymbolStringPtr, SymbolStringPtr> RenamedMap;
   cantFail(TSM.withModuleDo([&](Module &M) -> Error {
     MangleAndInterner Mangle(ES, M.getDataLayout());
+    auto rename = [&](GlobalValue &GV) {
+      std::string NewName = (GV.getName() + ".__def__." + Twine(Version)).str();
+      RenamedMap[Mangle(GV.getName())] = Mangle(NewName);
+      GV.setName(NewName);
+    };
     for (auto &F : M)
-      if (!F.isDeclaration()) {
-        std::string NewName =
-            (F.getName() + ".__def__." + Twine(Version)).str();
-        RenamedMap[Mangle(F.getName())] = Mangle(NewName);
-        F.setName(NewName);
-      }
+      if (!F.isDeclaration() && Symbols.count(Mangle(F.getName())))
+        rename(F);
+    for (auto &A : M.aliases())
+      if (Symbols.count(Mangle(A.getName())))
+        rename(A);
     return Error::success();
   }));
 
