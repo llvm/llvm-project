@@ -11,6 +11,7 @@
 # RUN: %lldb -b \
 # RUN:   -o "target create -d '%t'" \
 # RUN:   -o "image dump objfile" \
+# RUN:   -o "image dump sections" \
 # RUN:   | FileCheck %s --dump-input=always
 # CHECK: (lldb) image dump objfile
 # CHECK: Dumping headers for 1 module(s).
@@ -31,10 +32,6 @@
 # CHECK:    aaa
 # CHECK:    bbb
 
-# Make sure we see some sections created from the program headers
-# MAIN: SectID
-# MAIN: PT_LOAD[0]
-
 # CHECK: .dynamic:
 # CHECK: IDX  d_tag            d_val/d_ptr
 # CHECK: ==== ---------------- ------------------
@@ -48,6 +45,26 @@
 
 # Make sure the ObjectFileELF::GetImageInfoAddress() works.
 # CHECK: image_info_address = 0x0000000000000158
+
+# The module must include segments even without a section header table.
+# CHECK: (lldb) image dump sections
+# CHECK: PT_LOAD[0]
+
+## Loading the module uses the object file's sections. Clearing it must also
+## find the segment in the module's section list.
+# RUN: %if python %{ %lldb -b -o "target create -d '%t'" \
+# RUN:   -o "script m = lldb.target.GetModuleAtIndex(0)" \
+# RUN:   -o "script print('load', lldb.target.SetModuleLoadAddress(m, 0x10000).Success())" \
+# RUN:   -o "script print('loaded', lldb.target.IsLoaded(m))" \
+# RUN:   -o "script print('mapped', lldb.target.ResolveLoadAddress(0x10000).GetSection().IsValid())" \
+# RUN:   -o "script print('clear', lldb.target.ClearModuleLoadAddress(m).Success())" \
+# RUN:   -o "script print('mapped', lldb.target.ResolveLoadAddress(0x10000).GetSection().IsValid())" \
+# RUN:   | FileCheck %s --check-prefix=CLEAR %}
+# CLEAR: load True
+# CLEAR: loaded True
+# CLEAR: mapped True
+# CLEAR: clear True
+# CLEAR: mapped False
 
 --- !ELF
 FileHeader:
