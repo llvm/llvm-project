@@ -345,6 +345,7 @@ CXCursor cxcursor::MakeCXCursor(const Stmt *S, const Decl *Parent,
   case Stmt::SYCLUniqueStableNameExprClass:
   case Stmt::EmbedExprClass:
   case Stmt::HLSLOutArgExprClass:
+  case Stmt::BuiltinElementwiseCastExprClass:
   case Stmt::OpenACCAsteriskSizeExprClass:
   case Stmt::CXXExpansionSelectExprClass:
     K = CXCursor_UnexposedExpr;
@@ -960,9 +961,6 @@ CXCursor cxcursor::MakeCXCursor(const Stmt *S, const Decl *Parent,
     break;
   case Stmt::OMPTargetGenericLoopDirectiveClass:
     K = CXCursor_OMPTargetGenericLoopDirective;
-    break;
-  case Stmt::BuiltinElementwiseCastExprClass:
-    K = CXCursor_UnexposedExpr;
     break;
   case Stmt::BuiltinBitCastExprClass:
     K = CXCursor_BuiltinBitCastExpr;

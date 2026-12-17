@@ -522,7 +522,8 @@ void CastOperation::CheckBuiltinElementwiseCast() {
     return;
   }
 
-  Self.Diag(OpRange.getBegin(), diag::err_hlsl_elementwise_cast);
+  Self.Diag(OpRange.getBegin(), diag::err_hlsl_elementwise_cast)
+      << SrcType << DestType << OpRange;
   SrcExpr = ExprError();
 }
 
@@ -3045,8 +3046,9 @@ bool CastOperation::CheckHLSLCStyleCast(CheckedConversionKind CCK) {
   // This case should not trigger on regular vector cast, vector truncation
   if (Self.HLSL().CanPerformElementwiseCast(SrcExpr.get(), DestType)) {
     if (Self.getLangOpts().getHLSLVersion() >= LangOptions::HLSL_202x)
-      Self.Diag(OpRange.getBegin(),
-                diag::warn_hlsl_deprecated_elementwise_cast);
+      Self.Diag(OpRange.getBegin(), diag::warn_hlsl_deprecated_elementwise_cast)
+          << (CCK == CheckedConversionKind::FunctionalCast) << SrcTy << DestType
+          << OpRange;
     if (SrcTy->isConstantArrayType())
       SrcExpr = Self.ImpCastExprToType(
           SrcExpr.get(), Self.Context.getArrayParameterType(SrcTy),

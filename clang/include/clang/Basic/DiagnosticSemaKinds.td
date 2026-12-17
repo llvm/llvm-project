@@ -13941,10 +13941,10 @@ def err_hlsl_builtin_resource_coordinate_dimension_mismatch : Error<
   "builtin %0 resource coordinate dimension mismatch: expected %1, found %2">;
 
 // HLSL Diagnostics
-def err_hlsl_elementwise_cast : Error<"'__builtin_elementwise_cast' is not valid">;
+def err_hlsl_elementwise_cast : Error<"invalid elementwise cast from %0 to %1">;
 def warn_hlsl_deprecated_elementwise_cast : Warning<
-  "C-style elementwise casts are deprecated in HLSL 202x and later; "
-  "use 'hlsl::elementwise_cast' instead">,
+  "%select{C-style|functional-style}0 elementwise cast from %1 to %2 is "
+  "deprecated in HLSL 202x and later; use 'hlsl::elementwise_cast' instead">,
   InGroup<DeprecatedHLSLElementwiseCast>;
 def err_hlsl_exceptions : Error<"cannot use '%select{throw|try}0' in HLSL">;
 def err_hlsl_mult_inheritance : Error<"HLSL does not support multiple inheritance">;

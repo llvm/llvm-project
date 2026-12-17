@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -std=hlsl202x -fsyntax-only -verify %s
-// RUN: %clang_cc1 -triple spirv-unknown-vulkan-library -std=hlsl202x -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.6-library -finclude-default-header -std=hlsl202x -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple spirv-unknown-vulkan-library -finclude-default-header -std=hlsl202x -fsyntax-only -verify %s
 // RUN: %clang_cc1 -x c++ -DNOT_HLSL -fsyntax-only -verify=cpp %s
 
 #ifdef NOT_HLSL
@@ -14,8 +14,8 @@ int __builtin_elementwise_cast(int value) { return value; }
 #error __builtin_elementwise_cast must be available in HLSL
 #endif
 
-float valid(int value) {
-  return __builtin_elementwise_cast(float, value) + 1.0f;
+hlsl::float2 valid(int value[2]) {
+  return __builtin_elementwise_cast(hlsl::float2, value);
 }
 
 void malformed(int value) {
