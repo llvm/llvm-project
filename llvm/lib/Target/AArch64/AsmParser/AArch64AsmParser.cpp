@@ -1559,13 +1559,15 @@ public:
            ET == AArch64_AM::UXTW || ET == AArch64_AM::SXTW;
   }
 
-  bool isExtendLSL64() const {
-    if (!isExtend())
-      return false;
+  DiagnosticPredicate isExtendLSL64() const {
+    DiagnosticPredicate Ext = isExtend();
+    if (!Ext.isMatch())
+      return Ext;
+
     AArch64_AM::ShiftExtendType ET = getShiftExtendType();
-    return (ET == AArch64_AM::UXTX || ET == AArch64_AM::SXTX ||
-            ET == AArch64_AM::LSL) &&
-           getShiftExtendAmount() <= 4;
+    return DiagnosticPredicate(ET == AArch64_AM::UXTX ||
+                               ET == AArch64_AM::SXTX ||
+                               ET == AArch64_AM::LSL);
   }
 
   bool isLSLImm3Shift() const {
