@@ -139,7 +139,15 @@ def SDT_AArch64Setcc : SDTypeProfile<1, 4, [
   SDTCisVT<4, OtherVT>
 ]>;
 
-def AArch64setcc_z : SDNode<"AArch64ISD::SETCC_MERGE_ZERO", SDT_AArch64Setcc>;
+def AArch64setcc_z_nonstrict : SDNode<"AArch64ISD::SETCC_MERGE_ZERO", SDT_AArch64Setcc>;
+def AArch64setcc_z_strict    : SDNode<"AArch64ISD::STRICT_FCMP_MERGE_ZERO", SDT_AArch64Setcc, [SDNPHasChain]> {
+  let IsStrictFP = true;
+}
+def AArch64setcc_z : PatFrags<
+    (ops node:$op1, node:$op2, node:$op3, node:$op4),
+    [(AArch64setcc_z_nonstrict node:$op1, node:$op2, node:$op3, node:$op4),
+     (AArch64setcc_z_strict    node:$op1, node:$op2, node:$op3, node:$op4)]>;
+
 let HasOneUse = 1 in
 def AArch64setcc_z_oneuse : PatFrag<(ops node:$pg, node:$op1, node:$op2, node:$cc),
                                     (AArch64setcc_z node:$pg, node:$op1, node:$op2, node:$cc)>;

@@ -1834,8 +1834,8 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::STRICT_LLROUND, VT, Expand);
       setOperationAction(ISD::STRICT_LRINT, VT, Expand);
       setOperationAction(ISD::STRICT_LLRINT, VT, Expand);
-      setOperationAction(ISD::STRICT_FSETCC, VT, Expand);
-      setOperationAction(ISD::STRICT_FSETCCS, VT, Expand);
+      setOperationAction(ISD::STRICT_FSETCC, VT, Custom);
+      setOperationAction(ISD::STRICT_FSETCCS, VT, Custom);
 
       setCondCodeAction(ISD::SETO, VT, Expand);
       setCondCodeAction(ISD::SETOLT, VT, Expand);
@@ -18487,8 +18487,53 @@ SDValue AArch64TargetLowering::LowerVectorSRA_SRL_SHL(SDValue Op,
 
 SDValue AArch64TargetLowering::LowerVSETCC(SDValue Op,
                                            SelectionDAG &DAG) const {
-  if (Op.getValueType().isScalableVector())
-    return LowerToPredicatedOp(Op, DAG, AArch64ISD::SETCC_MERGE_ZERO);
+  if (Op.getValueType().isScalableVector()) {
+    if (!Op->isStrictFPOpcode())
+      return LowerToPredicatedOp(Op, DAG, AArch64ISD::SETCC_MERGE_ZERO);
+
+    SDLoc DL(Op);
+    SDValue Chain = Op.getOperand(0);
+    SDValue LHS = Op.getOperand(1);
+    SDValue RHS = Op.getOperand(2);
+    bool IsSignaling = Op.getOpcode() == ISD::STRICT_FSETCCS;
+
+    switch (Op.getOperandCondCode(3)) {
+    default:
+      return SDValue();
+    case ISD::SETEQ:
+    case ISD::SETNE:
+    case ISD::SETOEQ:
+    case ISD::SETUNE:
+    case ISD::SETUO: {
+      if (!IsSignaling || Op->getFlags().hasNoFPExcept())
+        return LowerToPredicatedOp(Op, DAG, AArch64ISD::STRICT_FCMP_MERGE_ZERO);
+      // SVE floating-point equality compares only trap on SNaN. LLVM does not
+      // guarantee the number or order of floating exceptions so we emit a GE
+      // compare to implement the required trapping behaviour followed by the
+      // original compare with the QNaN trapping requirement dropped.
+      SDValue TrapOnNaN =
+          DAG.getNode(ISD::STRICT_FSETCCS, DL, Op->getVTList(), Chain, LHS, RHS,
+                      DAG.getCondCode(ISD::SETGE));
+      return DAG.getNode(ISD::STRICT_FSETCC, DL, Op->getVTList(),
+                         TrapOnNaN.getValue(1), LHS, RHS, Op.getOperand(3));
+    }
+    case ISD::SETGE:
+    case ISD::SETGT:
+    case ISD::SETOGE:
+    case ISD::SETOGT: {
+      if (IsSignaling || Op->getFlags().hasNoFPExcept())
+        return LowerToPredicatedOp(Op, DAG, AArch64ISD::STRICT_FCMP_MERGE_ZERO);
+      // SVE floating-point GE/GT compares can trap on QNaN and SNaN, so filter
+      // out unordered values with SETO which only traps on SNaN.
+      SDValue IsOrdered =
+          DAG.getNode(ISD::STRICT_FSETCC, DL, Op->getVTList(), Chain, LHS, RHS,
+                      DAG.getCondCode(ISD::SETO));
+      return DAG.getNode(AArch64ISD::STRICT_FCMP_MERGE_ZERO, DL,
+                         Op->getVTList(), IsOrdered.getValue(1),
+                         IsOrdered.getValue(0), LHS, RHS, Op.getOperand(3));
+    }
+    }
+  }
 
   if (useSVEForFixedLengthVectorVT(Op.getOperand(0).getValueType(),
                                    !Subtarget->isNeonAvailable()))
