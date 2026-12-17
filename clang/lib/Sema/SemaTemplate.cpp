@@ -64,37 +64,8 @@ unsigned Sema::getTemplateDepth(Scope *S) const {
   // Each template parameter scope represents one level of template parameter
   // depth.
   for (Scope *TempParamScope = S->getTemplateParamParent(); TempParamScope;
-       TempParamScope = TempParamScope->getParent()->getTemplateParamParent()) {
+       TempParamScope = TempParamScope->getParent()->getTemplateParamParent())
     ++Depth;
-  }
-
-  // Note that there are template parameters with the given depth.
-  auto ParamsAtDepth = [&](unsigned D) { Depth = std::max(Depth, D + 1); };
-
-  // Look for parameters of an enclosing generic lambda. We don't create a
-  // template parameter scope for these.
-  for (FunctionScopeInfo *FSI : getFunctionScopes()) {
-    if (auto *LSI = dyn_cast<LambdaScopeInfo>(FSI)) {
-      if (!LSI->TemplateParams.empty()) {
-        ParamsAtDepth(LSI->AutoTemplateParameterDepth);
-        break;
-      }
-      if (LSI->GLTemplateParameterList) {
-        ParamsAtDepth(LSI->GLTemplateParameterList->getDepth());
-        break;
-      }
-    }
-  }
-
-  // Look for parameters of an enclosing terse function template. We don't
-  // create a template parameter scope for these either.
-  for (const InventedTemplateParameterInfo &Info :
-       getInventedParameterInfos()) {
-    if (!Info.TemplateParams.empty()) {
-      ParamsAtDepth(Info.AutoTemplateParameterDepth);
-      break;
-    }
-  }
 
   return Depth;
 }
@@ -6706,8 +6677,8 @@ isNullPointerValueTemplateArgument(Sema &S, NamedDecl *Param,
     // If our expression has an appropriate type, we've succeeded.
     bool ObjCLifetimeConversion;
     if (S.Context.hasSameUnqualifiedType(Arg->getType(), ParamType) ||
-        S.IsQualificationConversion(Arg->getType(), ParamType, false,
-                                     ObjCLifetimeConversion))
+        S.Context.isQualificationConversion(Arg->getType(), ParamType, false,
+                                            ObjCLifetimeConversion))
       return NPV_NullPointer;
 
     // The types didn't match, but we know we got a null pointer; complain,
@@ -6755,8 +6726,8 @@ CheckTemplateArgumentIsCompatibleWithParameter(Sema &S, NamedDecl *Param,
   bool ObjCLifetimeConversion;
   if (ParamType->isPointerType() &&
       !ParamType->castAs<PointerType>()->getPointeeType()->isFunctionType() &&
-      S.IsQualificationConversion(ArgType, ParamType, false,
-                                  ObjCLifetimeConversion)) {
+      S.Context.isQualificationConversion(ArgType, ParamType, false,
+                                          ObjCLifetimeConversion)) {
     // For pointer-to-object types, qualification conversions are
     // permitted.
   } else {
@@ -7151,9 +7122,9 @@ static bool CheckTemplateArgumentPointerToMember(
     break;
   }
 
-  if (S.IsQualificationConversion(ResultArg->getType(),
-                                  ParamType.getNonReferenceType(), false,
-                                  ObjCLifetimeConversion)) {
+  if (S.Context.isQualificationConversion(ResultArg->getType(),
+                                          ParamType.getNonReferenceType(),
+                                          false, ObjCLifetimeConversion)) {
     ResultArg = S.ImpCastExprToType(ResultArg, ParamType, CK_NoOp,
                                     ResultArg->getValueKind())
                     .get();
@@ -8091,7 +8062,7 @@ ExprResult Sema::BuildExpressionFromDeclTemplateArgument(
   if (!Context.hasSameType(SrcExprType, DestExprType)) {
     CastKind CK;
     if (Context.hasSimilarType(SrcExprType, DestExprType) ||
-        IsFunctionConversion(SrcExprType, DestExprType)) {
+        Context.isFunctionConversion(SrcExprType, DestExprType)) {
       CK = CK_NoOp;
     } else if (ParamType->isVoidPointerType() && SrcExprType->isPointerType()) {
       CK = CK_BitCast;
@@ -8169,10 +8140,9 @@ static ExprResult BuildExpressionFromReflection(Sema &S, const APValue &RV,
                                                 SourceLocation CaretCaretLoc) {
   // TODO(Reflection): Add support for NamespaceReference, TemplateReference,
   // and DeclRefExpr.
-  return CXXReflectExpr::Create(
-      S.Context, CaretCaretLoc,
-      static_cast<TypeSourceInfo *>(
-          const_cast<void *>(RV.getReflectionOpaqueOperand())));
+  return S.BuildCXXReflectExpr(
+      CaretCaretLoc, static_cast<TypeSourceInfo *>(
+                         const_cast<void *>(RV.getReflectionOpaqueOperand())));
 }
 
 static Expr *BuildExpressionFromNonTypeTemplateArgumentValue(

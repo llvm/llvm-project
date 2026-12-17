@@ -1083,14 +1083,16 @@ void AArch64AsmPrinter::emitEndOfAsmFile(Module &M) {
   }
 
   if (TT.isOSBinFormatELF()) {
-    // Output authenticated pointers as indirect symbols, if we have any.
+    // Output authenticated pointers as indirect symbols, if we have any. Each
+    // stub slot is only ever written by the dynamic linker's R_AARCH64_AUTH_*
+    // relocation, so it can be read-only after relocation.
     MachineModuleInfoELF &MMIELF = MMI->getObjFileInfo<MachineModuleInfoELF>();
 
     auto Stubs = MMIELF.getAuthGVStubList();
 
     if (!Stubs.empty()) {
       const TargetLoweringObjectFile &TLOF = getObjFileLowering();
-      OutStreamer->switchSection(TLOF.getDataSection());
+      OutStreamer->switchSection(TLOF.getDataRelROSection());
       emitAlignment(Align(8));
 
       for (const auto &Stub : Stubs)

@@ -403,19 +403,18 @@ mlir::Type CIRGenTypes::convertType(QualType type) {
       {
         ASTContext::BuiltinVectorTypeInfo info =
             astContext.getBuiltinVectorTypeInfo(cast<BuiltinType>(ty));
-        if (info.NumVectors != 1) {
-          cgm.errorNYI(SourceLocation(), "processing of built-in type", type);
-          resultType = cgm.sInt32Ty;
-          break;
-        }
         // A predicate holds one bit per lane.
         bool isPredicate = info.ElementType->isBooleanType();
         mlir::Type eltTy =
             isPredicate ? builder.getUIntNTy(1) : convertType(info.ElementType);
-        resultType =
+        auto vecTy =
             cir::VectorType::get(eltTy, info.EC,
                                  isPredicate ? cir::VectorAbiKind::SVEPredicate
                                              : cir::VectorAbiKind::SVEData);
+        if (info.NumVectors == 1)
+          resultType = vecTy;
+        else
+          resultType = cir::SveTupleType::get(vecTy, info.NumVectors);
         break;
       }
 

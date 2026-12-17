@@ -21,7 +21,6 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Analysis/AliasAnalysis.h"
-#include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/DomConditionCache.h"
@@ -419,6 +418,9 @@ static void computeKnownBitsFromLerpPattern(const Value *Op0, const Value *Op1,
     // has to evaluate first and return true.
     //
     // If Match returns true, it is guaranteed that B != nullptr, C != nullptr.
+    //
+    // A and D are optional, so clear anything a failed attempt bound to them.
+    A = D = nullptr;
     return match(LHS, MatchASubBC()) && match(RHS, MatchCD());
   };
 
@@ -759,7 +761,7 @@ static bool hasNoFreeInRange(BasicBlock::const_iterator Begin,
                              BasicBlock::const_iterator End,
                              unsigned &NumChecked) {
   for (const Instruction &I : make_range(Begin, End)) {
-    if (NumChecked++ > MaxInstrsToCheckForFree)
+    if (++NumChecked > MaxInstrsToCheckForFree)
       return false;
     if (auto *CB = dyn_cast<CallBase>(&I)) {
       if (!CB->hasFnAttr(Attribute::NoFree))
@@ -6751,10 +6753,9 @@ static bool isGuaranteedNotToBeUndefOrPoison(
       Dominator = Dominator->getIDom();
     }
 
-  if (AC && getKnowledgeValidInContext(V, {Attribute::NoUndef}, *AC, CtxI, DT))
-    return true;
-
-  return false;
+  return AC && AC->validAssumeBundlesOfKind(
+                   BundleAttr::NoUndef, V,
+                   [&](OperandBundleUse) { return true; }, CtxI, DT);
 }
 
 bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,
@@ -6763,6 +6764,12 @@ bool llvm::isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC,
                                             unsigned Depth) {
   return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth,
                                             UndefPoisonKind::UndefOrPoison);
+}
+
+bool llvm::isGuaranteedNotToBeUndefOrPoison(
+    const Value *V, UndefPoisonKind Kind, AssumptionCache *AC,
+    const Instruction *CtxI, const DominatorTree *DT, unsigned Depth) {
+  return ::isGuaranteedNotToBeUndefOrPoison(V, AC, CtxI, DT, Depth, Kind);
 }
 
 bool llvm::isGuaranteedNotToBePoison(const Value *V, AssumptionCache *AC,
@@ -7741,7 +7748,12 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
         m_CombineOr(CmpLHSOrSExt, m_NSWMul(CmpLHSOrSExt, m_StrictlyPositive()),
                     m_NSWShl(CmpLHSOrSExt, m_Value()));
     auto ZeroOrAllOnes = m_CombineOr(m_ZeroInt(), m_AllOnes());
-    auto ZeroOrOne = m_CombineOr(m_ZeroInt(), m_One());
+    // For i1, 1 is true, which is -1 as a signed value, so only treat 1 as +1
+    // for wider types.
+    auto IsZeroOrOne = [](Value *V) {
+      return match(V, m_ZeroInt()) ||
+             (!V->getType()->isIntOrIntVectorTy(1) && match(V, m_One()));
+    };
     if (match(TrueVal, MaybeSExtOrMulCmpLHS)) {
       // Set the return values. If the compare uses the negated value (-X >s 0),
       // swap the return values because the negated value is always 'RHS'.
@@ -7756,12 +7768,12 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
         return {SPF_ABS, SPNB_NA, false};
 
       // (X >=s 0) ? X : -X or (X >=s 1) ? X : -X --> ABS(X)
-      if (Pred == ICmpInst::ICMP_SGE && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SGE && IsZeroOrOne(CmpRHS))
         return {SPF_ABS, SPNB_NA, false};
 
       // (X <s 0) ? X : -X or (X <s 1) ? X : -X --> NABS(X)
       // (-X <s 0) ? -X : X or (-X <s 1) ? -X : X --> NABS(X)
-      if (Pred == ICmpInst::ICMP_SLT && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SLT && IsZeroOrOne(CmpRHS))
         return {SPF_NABS, SPNB_NA, false};
     } else if (match(FalseVal, MaybeSExtOrMulCmpLHS)) {
       // Set the return values. If the compare uses the negated value (-X >s 0),
@@ -7778,7 +7790,7 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
 
       // (X <s 0) ? -X : X or (X <s 1) ? -X : X --> ABS(X)
       // (-X <s 0) ? X : -X or (-X <s 1) ? X : -X --> ABS(X)
-      if (Pred == ICmpInst::ICMP_SLT && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SLT && IsZeroOrOne(CmpRHS))
         return {SPF_ABS, SPNB_NA, false};
     }
   }

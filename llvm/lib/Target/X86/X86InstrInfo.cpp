@@ -10749,7 +10749,6 @@ enum MachineOutlinerClass { MachineOutlinerDefault, MachineOutlinerTailCall };
 
 std::optional<std::unique_ptr<outliner::OutlinedFunction>>
 X86InstrInfo::getOutliningCandidateInfo(
-    const MachineModuleInfo &MMI,
     std::vector<outliner::Candidate> &RepeatedSequenceLocs,
     unsigned MinRepeats) const {
   unsigned SequenceSize = 0;
@@ -10827,10 +10826,9 @@ bool X86InstrInfo::isFunctionSafeToOutlineFrom(
   return true;
 }
 
-outliner::InstrType
-X86InstrInfo::getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                   MachineBasicBlock::iterator &MIT,
-                                   unsigned Flags) const {
+outliner::InstrType X86InstrInfo::getOutliningTypeImpl(
+    function_ref<MachineFunction *(const Function &)> GetMF,
+    MachineBasicBlock::iterator &MIT, unsigned Flags) const {
   MachineInstr &MI = *MIT;
 
   // Is this a terminator for a basic block?

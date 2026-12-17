@@ -19,6 +19,7 @@
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "mlir/IR/IRMapping.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/TypeSwitch.h"
@@ -197,12 +198,24 @@ mlir::Value hlfir::Entity::getFirBase() const {
   return getBase();
 }
 
+/// Return true if \p shape may describe lower bounds other than 1. A
+/// fir.shift or fir.shape_shift whose origins are all the constant 1 (as for an
+/// assumed-shape dummy argument) describes the default lower bounds.
 static bool isShapeWithLowerBounds(mlir::Value shape) {
   if (!shape)
     return false;
   auto shapeTy = shape.getType();
-  return mlir::isa<fir::ShiftType>(shapeTy) ||
-         mlir::isa<fir::ShapeShiftType>(shapeTy);
+  if (!mlir::isa<fir::ShiftType>(shapeTy) &&
+      !mlir::isa<fir::ShapeShiftType>(shapeTy))
+    return false;
+  auto isOne = [](mlir::Value origin) {
+    return mlir::matchPattern(origin, mlir::m_One());
+  };
+  if (auto shapeShift = shape.getDefiningOp<fir::ShapeShiftOp>())
+    return !llvm::all_of(shapeShift.getOrigins(), isOne);
+  if (auto shift = shape.getDefiningOp<fir::ShiftOp>())
+    return !llvm::all_of(shift.getOrigins(), isOne);
+  return true;
 }
 
 bool hlfir::Entity::mayHaveNonDefaultLowerBounds() const {
@@ -653,7 +666,13 @@ mlir::Value hlfir::genExtent(mlir::Location loc, fir::FirOpBuilder &builder,
         hlfir::getFortranElementOrSequenceType(entity.getType()));
     return computeVariableExtent(loc, builder, entity, seqTy, dim);
   }
-  TODO(loc, "get extent from HLFIR expr without producer holding the shape");
+  auto exprType = mlir::cast<hlfir::ExprType>(entity.getType());
+  assert(dim < exprType.getRank() && "bad inquiry");
+  int64_t extent = exprType.getShape()[dim];
+  if (extent != hlfir::ExprType::getUnknownExtent())
+    return builder.createIntegerConstant(loc, builder.getIndexType(), extent);
+  mlir::Value shape = hlfir::ShapeOfOp::create(builder, loc, entity.getBase());
+  return hlfir::GetExtentOp::create(builder, loc, shape, dim);
 }
 
 mlir::Value hlfir::genLBound(mlir::Location loc, fir::FirOpBuilder &builder,
@@ -778,6 +797,11 @@ std::optional<std::int64_t> hlfir::getCharLengthIfConst(hlfir::Entity entity) {
   if (charType.hasConstantLen())
     return charType.getLen();
   return std::nullopt;
+}
+
+bool hlfir::knownSameLength(hlfir::Entity lhs, hlfir::Entity rhs) {
+  std::optional<std::int64_t> lhsLen = getCharLengthIfConst(lhs);
+  return lhsLen && lhsLen == getCharLengthIfConst(rhs);
 }
 
 mlir::Value hlfir::genRank(mlir::Location loc, fir::FirOpBuilder &builder,
@@ -1065,7 +1089,7 @@ hlfir::LoopNest hlfir::genLoopNest(mlir::Location loc,
       if (!couldVectorize) {
         mlir::LLVM::LoopVectorizeAttr va{mlir::LLVM::LoopVectorizeAttr::get(
             builder.getContext(),
-            /*disable=*/builder.getBoolAttr(true), {}, {}, {}, {}, {}, {})};
+            /*disable=*/builder.getBoolAttr(true), {}, {}, {}, {}, {}, {}, {})};
         mlir::LLVM::LoopAnnotationAttr la = mlir::LLVM::LoopAnnotationAttr::get(
             builder.getContext(), {}, {}, /*vectorize=*/va, {}, /*unroll*/ {},
             /*unroll_and_jam*/ {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {});
@@ -1711,8 +1735,9 @@ std::pair<hlfir::Entity, bool> hlfir::computeEvaluateOpInNewTemp(
     hlfir::EvaluateInMemoryOp evalInMem, mlir::Value shape,
     mlir::ValueRange typeParams) {
   llvm::StringRef tmpName{".tmp.expr_result"};
-  llvm::SmallVector<mlir::Value> extents =
-      hlfir::getIndexExtents(loc, builder, shape);
+  llvm::SmallVector<mlir::Value> extents;
+  if (shape)
+    extents = hlfir::getIndexExtents(loc, builder, shape);
   mlir::Type baseType =
       hlfir::getFortranElementOrSequenceType(evalInMem.getType());
   bool heapAllocated = fir::hasDynamicSize(baseType);

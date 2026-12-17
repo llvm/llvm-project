@@ -666,6 +666,19 @@ TEST_F(X86Core2TargetTest, GenerateMmapTest) {
                           OpcodeIs(X86::SYSCALL)));
 }
 
+TEST_F(X86Core2TargetTest, GenerateWarmCacheTest) {
+  EXPECT_THAT(State.getExegesisTarget().generateWarmCache(0x1000, 4096),
+              ElementsAre(IsMovImmediate(X86::MOV64ri, X86::RDI, 0x1000),
+                          IsMovImmediate(X86::MOV64ri, X86::RSI, 0x1000),
+                          IsMovImmediate(X86::MOV64ri, X86::RCX, 512),
+                          OpcodeIs(X86::REP_MOVSQ_64)));
+  EXPECT_THAT(State.getExegesisTarget().generateWarmCache(0x2000, 10),
+              ElementsAre(IsMovImmediate(X86::MOV64ri, X86::RDI, 0x2000),
+                          IsMovImmediate(X86::MOV64ri, X86::RSI, 0x2000),
+                          IsMovImmediate(X86::MOV64ri, X86::RCX, 2),
+                          OpcodeIs(X86::REP_MOVSQ_64)));
+}
+
 TEST_F(X86Core2TargetTest, GenerateMmapAuxMemTest) {
   std::vector<MCInst> GeneratedCode;
   State.getExegesisTarget().generateMmapAuxMem(GeneratedCode);
