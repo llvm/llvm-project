@@ -292,6 +292,13 @@ TEST(LlvmLibcFileModeTest, UnknownCharactersAreRejected) {
   EXPECT_FALSE(unknown_then_cloexec.is_valid());
 }
 
+TEST(LlvmLibcFileModeTest, DefaultModeIsInvalid) {
+  constexpr FileMode DEFAULT_MODE{};
+  EXPECT_FALSE(DEFAULT_MODE.is_valid());
+  EXPECT_FALSE(DEFAULT_MODE.read_allowed());
+  EXPECT_FALSE(DEFAULT_MODE.write_allowed());
+}
+
 TEST(LlvmLibcFileModeTest, FirstCharacterMustBeAMainMode) {
   constexpr FileMode text_first("tr");
   EXPECT_FALSE(text_first.is_valid());

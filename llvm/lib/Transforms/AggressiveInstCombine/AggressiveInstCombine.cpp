@@ -988,18 +988,28 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
   unsigned InputBits = X1->getType()->getScalarSizeInBits();
   if (InputBits != 16 && InputBits != 32 && InputBits != 64 && InputBits != 128)
     return false;
-  if (!GEPScale.isIntN(InputBits))
+
+  unsigned CttzBits = InputBits;
+  if (AndCst) {
+    // Only the low (Shift + mask width) bits of x affect the masked index.
+    unsigned ProductBits =
+        ShiftConst->getLimitedValue(InputBits) + AndCst->getActiveBits();
+    CttzBits = std::clamp<unsigned>(PowerOf2Ceil(ProductBits), 16, InputBits);
+  }
+
+  APInt Mul = MulConst->trunc(CttzBits);
+  APInt Shift = ShiftConst->trunc(CttzBits);
+  APInt Mask = AndCst ? AndCst->trunc(CttzBits) : APInt::getAllOnes(CttzBits);
+  if (!GEPScale.isIntN(CttzBits))
     return false;
 
-  // Only check the bits of x that can be the lowest set bit, e.g. the low 32
-  // bits when a 32-bit cttz has been widened to i64 on a zero-extended value.
-  KnownBits Known = computeKnownBits(X1, SimplifyQuery(DL, &DT, &AC, LI));
+  KnownBits FullKnown = computeKnownBits(X1, SimplifyQuery(DL, &DT, &AC, LI));
+  KnownBits Known = FullKnown.trunc(CttzBits);
   if (Known.isZero()) // x is always 0: nothing to lower.
     return false;
 
-  if (!isCTTZTable(GVTable->getInitializer(), *MulConst, *ShiftConst,
-                   AndCst ? *AndCst : APInt::getAllOnes(InputBits), AccessType,
-                   InputBits, Known, GEPScale.zextOrTrunc(InputBits), DL))
+  if (!isCTTZTable(GVTable->getInitializer(), Mul, Shift, Mask, AccessType,
+                   CttzBits, Known, GEPScale.zextOrTrunc(CttzBits), DL))
     return false;
 
   // x == 0 gives index 0, so the table returns table[0] for it. table[0] may
@@ -1016,23 +1026,26 @@ static bool tryToRecognizeTableBasedCttz(LoadInst *LI, Type *AccessType,
         ConstantFoldLoadFromConst(GVTable->getInitializer(), AccessType, DL));
     if (!ZeroTableElem)
       return false;
-    DefinedForZero = ZeroTableElem->equalsInt(InputBits);
+    DefinedForZero = ZeroTableElem->equalsInt(CttzBits);
   }
 
   IRBuilder<> B(LI);
-  // cttz(0) is poison unless x may be zero and table[0] == InputBits.
+  // cttz(0) is poison unless x may be zero and table[0] == CttzBits.
   ConstantInt *BoolConst = B.getInt1(!DefinedForZero);
-  Type *XType = X1->getType();
-  auto Cttz = B.CreateIntrinsic(Intrinsic::cttz, {XType}, {X1, BoolConst});
+  Type *XType = B.getIntNTy(CttzBits);
+
+  // Preserve nuw when high bits are zero so isKnownNonZero can look through it.
+  bool HighBitsZero = FullKnown.countMinLeadingZeros() >= InputBits - CttzBits;
+  Value *X = B.CreateTrunc(X1, XType, "", /*IsNUW=*/HighBitsZero);
+  auto Cttz = B.CreateIntrinsic(Intrinsic::cttz, {XType}, {X, BoolConst});
   Value *Res = B.CreateZExtOrTrunc(Cttz, AccessType);
 
   if (!NonZero && !DefinedForZero) {
-    // If the value in elem 0 isn't the same as InputBits, we still want to
+    // If the value in elem 0 isn't the same as CttzBits, we still want to
     // produce the value from the table. Emit the select in AccessType with elem
-    // 0 unchanged, as the table's element type may be wider than the input
-    // type (and directly truncating ZeroTableElem into the input type could
-    // incorrectly drop bits).
-    auto Cmp = B.CreateICmpEQ(X1, ConstantInt::get(XType, 0));
+    // 0 unchanged, as the table's element type may be wider than CttzBits (and
+    // directly truncating ZeroTableElem to it could incorrectly drop bits).
+    auto Cmp = B.CreateICmpEQ(X, ConstantInt::get(XType, 0));
     Res = B.CreateSelect(Cmp, ZeroTableElem, Res);
 
     // The true branch of select handles the cttz(0) case, which is rare.
