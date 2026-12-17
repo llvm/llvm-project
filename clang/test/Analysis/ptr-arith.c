@@ -358,29 +358,25 @@ void struct_pointer_canon_const(const struct s *ps) {
   clang_analyzer_eval(ps[0].v == ps->v);   // expected-warning{{TRUE}}
 }
 
-struct trie {
-  struct trie* next;
-};
+struct trie;
 
 struct kwset {
-  struct trie *trie;
   unsigned char y[10];
   struct trie* next[10];
-  int d;
 };
 
-typedef struct trie trie_t;
-typedef struct kwset kwset_t;
-
-void f(kwset_t *kws, char const *p, char const *q) {
+// Previously the checkDeadSymbols callback was turned
+// off for the checker becaues it was eagerly cleaning
+// up MemRegions that were live at the point of the
+// analysis. See https://reviews.llvm.org/D14203.
+void live_region_info_is_keptGH245764(struct kwset *kws, char const *p) {
   struct trie const *trie;
   struct trie * const *next = kws->next;
   unsigned char c;
   char const *end = p;
-  char const *lim = q;
   int d = 1;
   unsigned char const *y = kws->y;
 
   d = y[c = (end+=d)[-1]]; // no-warning
-  trie = next[c];
+  trie = next[c]; // no-warning: 'kws->next' is still live at this point 
 }
