@@ -271,9 +271,9 @@ void MergedLoadStoreMotion::sinkStoresAndGEPs(BasicBlock *BB, StoreInst *S0,
   // Name the PHI after the original value as the operand may become a cast.
   StringRef Name = S1->getValueOperand()->getName();
   IRBuilder<> Builder(S0);
-  S0->setOperand(0, Builder.CreateBitOrPointerCast(S0->getValueOperand(), Ty));
+  S0->setOperand(0, Builder.CreateBitCast(S0->getValueOperand(), Ty));
   Builder.SetInsertPoint(S1);
-  S1->setOperand(0, Builder.CreateBitOrPointerCast(S1->getValueOperand(), Ty));
+  S1->setOperand(0, Builder.CreateBitCast(S1->getValueOperand(), Ty));
 
   // Create the new store to be inserted at the join point.
   StoreInst *SNew = cast<StoreInst>(S0->clone());
