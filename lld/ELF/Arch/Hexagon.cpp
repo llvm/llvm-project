@@ -698,9 +698,8 @@ void Hexagon::finalizeRelocScan() {
   // Scan for R_HEX_GD_PLT_* relocations (recorded as R_PLT_PC by
   // scanSectionImpl) and rebind them to __tls_get_addr.
   for (ELFFileBase *f : ctx.objectFiles) {
-    for (InputSectionBase *s : f->getSections()) {
-      auto *isec = dyn_cast_or_null<InputSection>(s);
-      if (!isec || !isec->isLive())
+    for (InputSectionBase *isec : f->getSections()) {
+      if (!isec || !isec->isDirectToOS() || !isec->isLive())
         continue;
       for (Relocation &rel : isec->relocs()) {
         if (rel.expr != R_PLT_PC || !isGDPLT(rel.type))

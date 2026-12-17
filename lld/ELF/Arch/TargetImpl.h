@@ -58,12 +58,12 @@ inline void applyBranchToBranchOptImpl(
       return getBranchInfoAtTarget(*cast<InputSection>(target->section),
                                    target->value + addend);
     };
-    for (InputSectionBase *sb : f->getSections()) {
-      auto *s = dyn_cast_or_null<InputSection>(sb);
-      if (!s)
+    for (InputSectionBase *s : f->getSections()) {
+      if (!s || !s->isDirectToOS())
         continue;
       for (Relocation &r : s->relocations) {
-        std::optional<uint64_t> addend = getControlTransferAddend(*s, r);
+        std::optional<uint64_t> addend =
+            getControlTransferAddend(*cast<InputSection>(s), r);
         if (!addend)
           continue;
         std::pair<Relocation *, uint64_t> targetAndAddend =

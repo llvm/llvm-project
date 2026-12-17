@@ -92,6 +92,13 @@ public:
 
   Kind kind() const { return sectionKind; }
 
+  // Whether the section is added to an output section directly, unlike Merge
+  // and EHFrame sections, which a synthetic section combines, and Anchor.
+  bool isDirectToOS() const {
+    return sectionKind == Regular || sectionKind == Synthetic ||
+           sectionKind == Spill;
+  }
+
   // The file which contains this section. Its dynamic type is usually ObjFile,
   // but may be an InputFile of InternalKind (for a synthetic section).
   InputFile *file;
@@ -208,6 +215,9 @@ public:
   size_t getSize() const;
 
   InputSection *getLinkOrderDep() const;
+
+  // If this is a static relocation section, the section it applies to.
+  InputSectionBase *getRelocatedSection() const;
 
   // Get a symbol that encloses this offset from within the section. If type is
   // not zero, return a symbol with the specified type.
@@ -389,9 +399,7 @@ public:
   InputSection(ObjFile &f, const llvm::object::ELF64LE::Shdr &header,
                StringRef name);
 
-  static bool classof(const InputSectionBase *s) {
-    return s->kind() == Regular || s->kind() == Synthetic || s->kind() == Spill;
-  }
+  static bool classof(const InputSectionBase *s) { return s->isDirectToOS(); }
 
   // Write this section to a mmap'ed file, assuming Buf is pointing to
   // beginning of the output section.
@@ -404,8 +412,6 @@ public:
   // sections. After assignAddresses is called, it represents the offset from
   // the beginning of the output section this section was assigned to.
   uint64_t outSecOff = 0;
-
-  InputSectionBase *getRelocatedSection() const;
 
   // Each section knows how to relocate itself. These functions apply
   // relocations, assuming that `buf` points to this section's copy in

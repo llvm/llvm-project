@@ -451,7 +451,7 @@ template <class ELFT> void InputSection::copyShtGroup(uint8_t *buf) {
   }
 }
 
-InputSectionBase *InputSection::getRelocatedSection() const {
+InputSectionBase *InputSectionBase::getRelocatedSection() const {
   if (file->isInternal() || !isStaticRelSecType(type))
     return nullptr;
   ArrayRef<InputSectionBase *> sections = file->getSections();

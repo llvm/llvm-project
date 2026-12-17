@@ -286,7 +286,7 @@ bool ICF::constantEq(const InputSection *secA, ArrayRef<Rela> ra,
 
     // Relocations referring to InputSections are constant-equal if their
     // section offsets are equal.
-    if (isa<InputSection>(da->section)) {
+    if (da->section->isDirectToOS()) {
       if (da->value + addA == db->value + addB)
         continue;
       return false;
@@ -329,9 +329,9 @@ void ICF::hashRelocs(const InputSection &sec, ArrayRef<Rela> rels, uint64_t &h,
       continue;
     }
     h = mix(h, d->value + addend);
-    auto *is = dyn_cast_or_null<InputSection>(d->section);
-    if (!is)
+    if (!d->section || !d->section->isDirectToOS())
       continue;
+    auto *is = cast<InputSection>(d->section);
     // A candidate's eqClass[0] - eqClassBase is its index in sections.
     if (is->eqClass[0] >= eqClassBase)
       edges.push_back(is->eqClass[0] - eqClassBase);
@@ -387,9 +387,9 @@ bool ICF::variableEq(const InputSection *secA, ArrayRef<Rela> ra,
     // We already dealt with absolute and non-InputSection symbols in
     // constantEq, and for InputSections we have already checked everything
     // except the equivalence class.
-    auto *x = dyn_cast_or_null<InputSection>(da->section);
-    if (!x)
+    if (!da->section || !da->section->isDirectToOS())
       continue;
+    auto *x = cast<InputSection>(da->section);
     auto *y = cast<InputSection>(db->section);
 
     // Sections that are in the special equivalence class 0, can never be the
@@ -493,9 +493,9 @@ void ICF::run() {
     auto [begin, end] = chunkRange(c, inputs.size());
     uint32_t n = 0;
     for (size_t i = begin; i != end; ++i) {
-      auto *s = dyn_cast<InputSection>(inputs[i]);
-      if (!s)
+      if (!inputs[i]->isDirectToOS())
         continue;
+      auto *s = cast<InputSection>(inputs[i]);
       if (isEligible(s)) {
         s->eqClass[0] = eqClassBase;
         ++n;
@@ -521,8 +521,10 @@ void ICF::run() {
     auto [begin, end] = chunkRange(c, inputs.size());
     auto idx = firstIdx[c];
     for (size_t i = begin; i != end; ++i) {
-      auto *s = dyn_cast<InputSection>(inputs[i]);
-      if (s && s->eqClass[0] == eqClassBase) {
+      if (!inputs[i]->isDirectToOS())
+        continue;
+      auto *s = cast<InputSection>(inputs[i]);
+      if (s->eqClass[0] == eqClassBase) {
         s->eqClass[0] += idx;
         sections[idx++] = s;
       }

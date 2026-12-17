@@ -1180,9 +1180,9 @@ void elf::addArmInputSectionMappingSymbols(Ctx &ctx) {
       if (!isArmMapSymbol(def) && !isDataMapSymbol(def) &&
           !isThumbMapSymbol(def))
         continue;
-      if (auto *sec = dyn_cast_if_present<InputSection>(def->section))
+      if (auto *sec = def->section; sec && sec->isDirectToOS())
         if (sec->flags & SHF_EXECINSTR)
-          sectionMap[sec].push_back(def);
+          sectionMap[cast<InputSection>(sec)].push_back(def);
     }
   }
 }

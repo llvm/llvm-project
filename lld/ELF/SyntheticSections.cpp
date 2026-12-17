@@ -263,8 +263,8 @@ void EhFrameSection::iterateFDEWithLSDA(
 
       // The CIE has a LSDA argument. Call fn with d's section.
       if (Defined *d = isFdeLive(fde, sec->rels))
-        if (auto *s = dyn_cast_or_null<InputSection>(d->section))
-          fn(*s);
+        if (d->section && d->section->isDirectToOS())
+          fn(*cast<InputSection>(d->section));
     }
   }
 }
@@ -3050,13 +3050,12 @@ void DebugNamesBaseSection::init(
   // to relocate string offsets in `writeTo`.
   SetVector<InputFile *> files;
   for (InputSectionBase *s : ctx.inputSections) {
-    InputSection *isec = dyn_cast<InputSection>(s);
-    if (!isec)
+    if (!s->isDirectToOS())
       continue;
     if (!(s->flags & SHF_ALLOC) && s->name == ".debug_names") {
       s->markDead();
-      inputSections.push_back(isec);
-      files.insert(isec->file);
+      inputSections.push_back(cast<InputSection>(s));
+      files.insert(s->file);
     }
   }
 
@@ -3413,22 +3412,20 @@ GdbIndexSection::GdbIndexSection(Ctx &ctx)
   // parallelized.
   SetVector<InputFile *> files;
   for (InputSectionBase *s : ctx.inputSections) {
-    InputSection *isec = dyn_cast<InputSection>(s);
-    if (!isec)
+    if (!s->isDirectToOS())
       continue;
     // .debug_gnu_pub{names,types} are useless in executables.
     // They are present in input object files solely for creating
     // a .gdb_index. So we can remove them from the output.
     if (s->name == ".debug_gnu_pubnames" || s->name == ".debug_gnu_pubtypes")
       s->markDead();
-    else if (isec->name == ".debug_info")
-      files.insert(isec->file);
+    else if (s->name == ".debug_info")
+      files.insert(s->file);
   }
   // Drop .rel[a].debug_gnu_pub{names,types} for --emit-relocs.
   llvm::erase_if(ctx.inputSections, [](InputSectionBase *s) {
-    if (auto *isec = dyn_cast<InputSection>(s))
-      if (InputSectionBase *rel = isec->getRelocatedSection())
-        return !rel->isLive();
+    if (InputSectionBase *rel = s->getRelocatedSection())
+      return !rel->isLive();
     return !s->isLive();
   });
 
@@ -3989,7 +3986,7 @@ bool ARMExidxSyntheticSection::addSection(InputSection *isec) {
   // analyzer could derive the relocations we choose to erase the relocations.
   if (ctx.arg.emitRelocs && isec->type == SHT_REL)
     if (InputSectionBase *ex = isec->getRelocatedSection())
-      if (isa<InputSection>(ex) && ex->type == SHT_ARM_EXIDX)
+      if (ex->isDirectToOS() && ex->type == SHT_ARM_EXIDX)
         return true;
 
   return false;

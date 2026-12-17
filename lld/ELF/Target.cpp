@@ -91,11 +91,11 @@ void elf::setTarget(Ctx &ctx) {
 ErrorPlace elf::getErrorPlace(Ctx &ctx, const uint8_t *loc) {
   assert(loc != nullptr);
   for (InputSectionBase *d : ctx.inputSections) {
-    auto *isec = dyn_cast<InputSection>(d);
     // Skip sections without contents in the output, e.g. those folded by ICF.
-    if (!isec || !isec->isLive() || !isec->getParent() ||
-        (isec->type & SHT_NOBITS))
+    if (!d->isDirectToOS() || !d->isLive() || !d->parent ||
+        (d->type & SHT_NOBITS))
       continue;
+    auto *isec = cast<InputSection>(d);
 
     const uint8_t *isecLoc =
         ctx.bufferStart
