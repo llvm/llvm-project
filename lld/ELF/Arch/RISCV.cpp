@@ -878,7 +878,7 @@ void elf::initSymbolAnchors(Ctx &ctx) {
   //
   // `relaxAux->anchors` may contain duplicate symbols, but that is fine.
   auto addAnchor = [](Defined *d) {
-    if (auto *sec = dyn_cast_or_null<InputSection>(d->section))
+    if (auto *sec = d->section; sec && sec->isDirectToOS())
       if (sec->flags & SHF_EXECINSTR && sec->relaxAux) {
         // If sec is discarded, relaxAux will be nullptr.
         sec->relaxAux->anchors.push_back({d->value, d, false});

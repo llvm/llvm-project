@@ -52,10 +52,7 @@ StringRef LinkerScript::getOutputSectionName(const InputSectionBase *s) const {
   // want to emit .rela.text.foo as .rela.text.bar for consistency (this is not
   // technically required, but not doing it is odd). This code guarantees that.
   if (LLVM_UNLIKELY(ctx.arg.copyRelocs)) {
-    InputSectionBase *rel = nullptr;
-    if (auto *isec = dyn_cast<InputSection>(s))
-      rel = isec->getRelocatedSection();
-    if (rel) {
+    if (InputSectionBase *rel = s->getRelocatedSection()) {
       OutputSection *out = rel->getOutputSection();
       if (!out) {
         assert(ctx.arg.relocatable && (rel->flags & SHF_LINK_ORDER));
@@ -633,8 +630,7 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
         // which are common because they are in the default bfd script.
         // We do not ignore SHT_REL[A] linker-synthesized sections here because
         // want to support scripts that do custom layout for them.
-        if (isa<InputSection>(sec) &&
-            cast<InputSection>(sec)->getRelocatedSection())
+        if (sec->getRelocatedSection())
           continue;
 
         // Check the name early to improve performance in the common case.
@@ -1014,11 +1010,10 @@ static OutputDesc *addInputSec(Ctx &ctx,
   // We skip synthetic sections because it can be .rela.dyn/.rela.plt or any
   // other REL[A] sections created by linker itself.
   if (!isa<SyntheticSection>(isec) && isStaticRelSecType(isec->type)) {
-    auto *sec = cast<InputSection>(isec);
-    OutputSection *out = sec->getRelocatedSection()->getOutputSection();
+    OutputSection *out = isec->getRelocatedSection()->getOutputSection();
 
     if (auto *relSec = out->relocationSection) {
-      relSec->recordSection(sec);
+      relSec->recordSection(isec);
       return nullptr;
     }
 
@@ -1134,7 +1129,7 @@ void LinkerScript::addOrphanSections() {
   size_t n = 0;
   for (auto [i, isec] : llvm::enumerate(ctx.inputSections)) {
     // Process InputSection and MergeInputSection.
-    if (LLVM_LIKELY(isa<InputSection>(isec)))
+    if (LLVM_LIKELY(isec->isDirectToOS()))
       ctx.inputSections[n++] = isec;
 
     if (LLVM_UNLIKELY(copyRelocs)) {
@@ -1144,16 +1139,15 @@ void LinkerScript::addOrphanSections() {
       if (relocatable && (isec->flags & SHF_LINK_ORDER))
         continue;
 
-      if (auto *sec = dyn_cast<InputSection>(isec))
-        if (InputSectionBase *relocated = sec->getRelocatedSection()) {
-          // For --emit-relocs and -r, ensure the output section for .text.foo
-          // is created before the output section for .rela.text.foo.
-          // .eh_frame input sections are placed through the synthetic
-          // EhFrameSection.
-          if (isa<EhInputSection>(relocated))
-            relocated = ctx.in.ehFrame.get();
-          add(relocated);
-        }
+      if (InputSectionBase *relocated = isec->getRelocatedSection()) {
+        // For --emit-relocs and -r, ensure the output section for .text.foo
+        // is created before the output section for .rela.text.foo.
+        // .eh_frame input sections are placed through the synthetic
+        // EhFrameSection.
+        if (isa<EhInputSection>(relocated))
+          relocated = ctx.in.ehFrame.get();
+        add(relocated);
+      }
     }
 
     add(isec, names[i]);
@@ -1187,8 +1181,7 @@ void LinkerScript::diagnoseOrphanHandling() const {
       continue;
     // Input SHT_REL[A] retained by --emit-relocs are ignored by
     // computeInputSections(). Don't warn/error.
-    if (isa<InputSection>(sec) &&
-        cast<InputSection>(sec)->getRelocatedSection())
+    if (sec->getRelocatedSection())
       continue;
 
     StringRef name = getOutputSectionName(sec);

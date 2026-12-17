@@ -249,8 +249,8 @@ void MarkLive<TrackWhyLive>::enqueue(InputSectionBase *sec, uint64_t offset,
   }
 
   // Add input section to the queue.
-  if (InputSection *s = dyn_cast<InputSection>(sec))
-    queue.push_back(s);
+  if (sec->isDirectToOS())
+    queue.push_back(cast<InputSection>(sec));
 }
 
 // Print the stack of reasons that the given symbol is live.
@@ -494,8 +494,8 @@ void MarkLive<TrackWhyLive>::visit(InputSection &sec,
     if (part.load(std::memory_order_relaxed) != 0 ||
         part.exchange(1, std::memory_order_relaxed) != 0)
       return;
-    if (auto *s = dyn_cast<InputSection>(target))
-      stack.push_back(s);
+    if (target->isDirectToOS())
+      stack.push_back(cast<InputSection>(target));
   };
   auto resolveEdge = [&](const ELF64LE::Rela &rel) {
     Symbol &sym = sec.file->getRelocTargetSym(rel);

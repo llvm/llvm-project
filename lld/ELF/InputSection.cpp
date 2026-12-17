@@ -44,15 +44,12 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
   return s << toStr(s.ctx, sec);
 }
 
-InputSectionBase::InputSectionBase(InputFile *file, StringRef name,
-                                   uint32_t type, uint64_t flags, uint32_t link,
-                                   uint32_t info, uint32_t addralign,
-                                   uint32_t entsize, ArrayRef<uint8_t> data,
-                                   Kind sectionKind)
-    : file(file), name(name), flags(flags), type(type), link(link), info(info),
-      entsize(entsize), sectionKind(sectionKind), bss(0), keepUnique(0),
-      nopFiller(0), implicitAddends(0), content_(data.data()),
-      size(data.size()) {
+InputSection::InputSection(InputFile *file, StringRef name, uint32_t type,
+                           uint64_t flags, uint32_t addralign, uint32_t entsize,
+                           ArrayRef<uint8_t> data, Kind sectionKind)
+    : file(file), name(name), flags(flags), type(type), entsize(entsize),
+      sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
+      implicitAddends(0), content_(data.data()), size(data.size()) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
   if ((sectionKind == Merge || sectionKind == EHFrame) &&
@@ -86,14 +83,16 @@ static uint64_t getFlags(Ctx &ctx, uint64_t flags) {
   return flags;
 }
 
-InputSectionBase::InputSectionBase(ObjFile &file, const ELF64LE::Shdr &hdr,
-                                   StringRef name, Kind sectionKind)
-    : InputSectionBase(
-          &file, name, hdr.sh_type, getFlags(file.ctx, hdr.sh_flags),
-          hdr.sh_link, hdr.sh_info, hdr.sh_addralign, hdr.sh_entsize,
-          hdr.sh_type == SHT_NOBITS ? ArrayRef<uint8_t>(nullptr, hdr.sh_size)
-                                    : check(file.getSectionContents(hdr)),
-          sectionKind) {
+InputSection::InputSection(ObjFile &file, const ELF64LE::Shdr &hdr,
+                           StringRef name, Kind sectionKind)
+    : InputSection(&file, name, hdr.sh_type, getFlags(file.ctx, hdr.sh_flags),
+                   hdr.sh_addralign, hdr.sh_entsize,
+                   hdr.sh_type == SHT_NOBITS
+                       ? ArrayRef<uint8_t>(nullptr, hdr.sh_size)
+                       : check(file.getSectionContents(hdr)),
+                   sectionKind) {
+  link = hdr.sh_link;
+  info = hdr.sh_info;
   // We reject object files having insanely large alignments even though
   // they are allowed by the spec. I think 4GB is a reasonable limitation.
   // We might want to relax this in the future.
@@ -418,17 +417,6 @@ PotentialSpillSection::PotentialSpillSection(const InputSectionBase &source,
                    source.addralign(), source.addralign(), {}, Spill),
       isd(&isd) {}
 
-InputSection::InputSection(InputFile *f, StringRef name, uint32_t type,
-                           uint64_t flags, uint32_t addralign, uint32_t entsize,
-                           ArrayRef<uint8_t> data, Kind k)
-    : InputSectionBase(f, name, type, flags,
-                       /*link=*/0, /*info=*/0, addralign, /*entsize=*/entsize,
-                       data, k) {}
-
-InputSection::InputSection(ObjFile &f, const ELF64LE::Shdr &header,
-                           StringRef name)
-    : InputSectionBase(f, header, name, InputSectionBase::Regular) {}
-
 // Copy SHT_GROUP section contents. Used only for the -r option.
 template <class ELFT> void InputSection::copyShtGroup(uint8_t *buf) {
   // ELFT::Word is the 32-bit integral type in the target endianness.
@@ -451,7 +439,7 @@ template <class ELFT> void InputSection::copyShtGroup(uint8_t *buf) {
   }
 }
 
-InputSectionBase *InputSection::getRelocatedSection() const {
+InputSectionBase *InputSectionBase::getRelocatedSection() const {
   if (file->isInternal() || !isStaticRelSecType(type))
     return nullptr;
   ArrayRef<InputSectionBase *> sections = file->getSections();
@@ -1387,7 +1375,7 @@ EhInputSection::EhInputSection(ObjFile &f, const ELF64LE::Shdr &header,
 // This function splits an input section into records and returns them.
 // In rare cases (.eh_frame pieces are reordered by a linker script), the
 // relocations may be unordered.
-template <class ELFT> void EhInputSection::split() {
+template <llvm::endianness E> void EhInputSection::split() {
   preprocessRelocs();
 
   // The loop below expects the relocations to be sorted by offset.
@@ -1405,10 +1393,10 @@ template <class ELFT> void EhInputSection::split() {
       msg = "CIE/FDE too small";
       break;
     }
-    uint64_t size = endian::read32<ELFT::Endianness>(d.data());
+    uint64_t size = endian::read32<E>(d.data());
     if (size == 0) // ZERO terminator
       break;
-    uint32_t id = endian::read32<ELFT::Endianness>(d.data() + 4);
+    uint32_t id = endian::read32<E>(d.data() + 4);
     size += 4;
     if (LLVM_UNLIKELY(size > d.size())) {
       // If it is 0xFFFFFFFF, the next 8 bytes contain the size instead,
@@ -1534,8 +1522,7 @@ MergeInputSection::MergeInputSection(ObjFile &f, const ELF64LE::Shdr &header,
 MergeInputSection::MergeInputSection(Ctx &ctx, StringRef name, uint32_t type,
                                      uint64_t flags, uint64_t entsize,
                                      ArrayRef<uint8_t> data)
-    : InputSectionBase(ctx.internalFile, name, type, flags, /*link=*/0,
-                       /*info=*/0,
+    : InputSectionBase(ctx.internalFile, name, type, flags,
                        /*addralign=*/entsize, entsize, data, Merge) {}
 
 // This function is called after we obtain a complete list of input sections
@@ -1591,7 +1578,5 @@ template RelsOrRelas<ELF32BE> InputSectionBase::relsOrRelas<ELF32BE>() const;
 template RelsOrRelas<ELF64LE> InputSectionBase::relsOrRelas<ELF64LE>() const;
 template RelsOrRelas<ELF64BE> InputSectionBase::relsOrRelas<ELF64BE>() const;
 
-template void EhInputSection::split<ELF32LE>();
-template void EhInputSection::split<ELF32BE>();
-template void EhInputSection::split<ELF64LE>();
-template void EhInputSection::split<ELF64BE>();
+template void EhInputSection::split<llvm::endianness::little>();
+template void EhInputSection::split<llvm::endianness::big>();
