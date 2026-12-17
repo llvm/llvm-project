@@ -2,10 +2,7 @@
 Test lldb-dap command hooks
 """
 
-import re
-
-from lldbsuite.test.decorators import skipIfWindows
-from lldbsuite.test.tools.lldb_dap.types import AttachArgs, LaunchArgs, OutputCategory
+from lldbsuite.test.tools.lldb_dap.types import AttachArgs, LaunchArgs
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
 
 
