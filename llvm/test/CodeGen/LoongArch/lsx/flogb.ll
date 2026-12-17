@@ -7,26 +7,7 @@ define void @vflogb_s(ptr %res, ptr %a) nounwind {
 ; CHECK-LABEL: vflogb_s:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vbitclri.w $vr1, $vr0, 31
-; CHECK-NEXT:    vsrli.w $vr2, $vr1, 23
-; CHECK-NEXT:    vclz.w $vr3, $vr1
-; CHECK-NEXT:    vrepli.w $vr4, -118
-; CHECK-NEXT:    vsub.w $vr3, $vr4, $vr3
-; CHECK-NEXT:    vrepli.w $vr4, -127
-; CHECK-NEXT:    vadd.w $vr4, $vr2, $vr4
-; CHECK-NEXT:    vseqi.w $vr2, $vr2, 0
-; CHECK-NEXT:    vbitsel.v $vr2, $vr4, $vr3, $vr2
-; CHECK-NEXT:    vffint.s.w $vr2, $vr2
-; CHECK-NEXT:    lu12i.w $a1, 522239
-; CHECK-NEXT:    ori $a1, $a1, 4095
-; CHECK-NEXT:    vreplgr2vr.w $vr3, $a1
-; CHECK-NEXT:    vslt.wu $vr3, $vr3, $vr0
-; CHECK-NEXT:    vfsqrt.s $vr0, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr0, $vr3
-; CHECK-NEXT:    vseqi.w $vr1, $vr1, 0
-; CHECK-NEXT:    lu12i.w $a1, -2048
-; CHECK-NEXT:    vreplgr2vr.w $vr2, $a1
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr1
+; CHECK-NEXT:    vflogb.s $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -54,28 +35,7 @@ define void @vflogb_d(ptr %res, ptr %a) nounwind {
 ; CHECK-LABEL: vflogb_d:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vbitclri.d $vr1, $vr0, 63
-; CHECK-NEXT:    vsrli.d $vr2, $vr1, 52
-; CHECK-NEXT:    vclz.d $vr3, $vr1
-; CHECK-NEXT:    addi.w $a1, $zero, -1011
-; CHECK-NEXT:    vreplgr2vr.d $vr4, $a1
-; CHECK-NEXT:    vsub.d $vr3, $vr4, $vr3
-; CHECK-NEXT:    addi.w $a1, $zero, -1023
-; CHECK-NEXT:    vreplgr2vr.d $vr4, $a1
-; CHECK-NEXT:    vadd.d $vr4, $vr2, $vr4
-; CHECK-NEXT:    vseqi.d $vr2, $vr2, 0
-; CHECK-NEXT:    vbitsel.v $vr2, $vr4, $vr3, $vr2
-; CHECK-NEXT:    vffint.d.l $vr2, $vr2
-; CHECK-NEXT:    addi.w $a1, $zero, -1
-; CHECK-NEXT:    lu52i.d $a1, $a1, 2046
-; CHECK-NEXT:    vreplgr2vr.d $vr3, $a1
-; CHECK-NEXT:    vslt.du $vr3, $vr3, $vr0
-; CHECK-NEXT:    vfsqrt.d $vr0, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr0, $vr3
-; CHECK-NEXT:    vseqi.d $vr1, $vr1, 0
-; CHECK-NEXT:    lu52i.d $a1, $zero, -1
-; CHECK-NEXT:    vreplgr2vr.d $vr2, $a1
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr1
+; CHECK-NEXT:    vflogb.d $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
@@ -104,26 +64,7 @@ define void @vflogb_s_and(ptr %res, ptr %a) nounwind {
 ; CHECK-LABEL: vflogb_s_and:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vld $vr0, $a1, 0
-; CHECK-NEXT:    vbitclri.w $vr1, $vr0, 31
-; CHECK-NEXT:    vsrli.w $vr2, $vr1, 23
-; CHECK-NEXT:    vclz.w $vr3, $vr1
-; CHECK-NEXT:    vrepli.w $vr4, -118
-; CHECK-NEXT:    vsub.w $vr3, $vr4, $vr3
-; CHECK-NEXT:    vrepli.w $vr4, -127
-; CHECK-NEXT:    vadd.w $vr4, $vr2, $vr4
-; CHECK-NEXT:    vseqi.w $vr2, $vr2, 0
-; CHECK-NEXT:    vbitsel.v $vr2, $vr4, $vr3, $vr2
-; CHECK-NEXT:    vffint.s.w $vr2, $vr2
-; CHECK-NEXT:    lu12i.w $a1, 522239
-; CHECK-NEXT:    ori $a1, $a1, 4095
-; CHECK-NEXT:    vreplgr2vr.w $vr3, $a1
-; CHECK-NEXT:    vslt.wu $vr3, $vr3, $vr0
-; CHECK-NEXT:    vfsqrt.s $vr0, $vr0
-; CHECK-NEXT:    vbitsel.v $vr0, $vr2, $vr0, $vr3
-; CHECK-NEXT:    vseqi.w $vr1, $vr1, 0
-; CHECK-NEXT:    lu12i.w $a1, -2048
-; CHECK-NEXT:    vreplgr2vr.w $vr2, $a1
-; CHECK-NEXT:    vbitsel.v $vr0, $vr0, $vr2, $vr1
+; CHECK-NEXT:    vflogb.s $vr0, $vr0
 ; CHECK-NEXT:    vst $vr0, $a0, 0
 ; CHECK-NEXT:    ret
 entry:
