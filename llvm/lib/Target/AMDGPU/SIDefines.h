@@ -426,7 +426,7 @@ enum ClassFlags : unsigned {
 
 namespace AMDGPU {
 
-constexpr uint8_t BitOp3SrcBits[3] = {0xf0, 0xcc, 0xaa};
+inline constexpr uint8_t BitOp3SrcBits[3] = {0xf0, 0xcc, 0xaa};
 
 enum OperandType : unsigned {
   /// Operands with register, 32-bit, or 64-bit immediate
