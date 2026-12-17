@@ -13,13 +13,6 @@
 
 using namespace llvm;
 
-// Returns true if MBB contains an INLINEASM_BR instruction that may
-// branch to SuccMBB, requiring specialized copy placement.
-static bool hasInlineAsmBrToSuccessor(MachineBasicBlock *MBB,
-                                      MachineBasicBlock *SuccMBB) {
-  return SuccMBB->isInlineAsmBrIndirectTarget() && MBB->getInlineAsmBr();
-}
-
 // findCopyInsertPoint - Find a safe place in MBB to insert a copy from SrcReg
 // when following the CFG edge to SuccMBB. This needs to be after any def of
 // SrcReg, but before any subsequent point where control flow might jump out of
@@ -33,16 +26,13 @@ llvm::findPHICopyInsertPoint(MachineBasicBlock* MBB, MachineBasicBlock* SuccMBB,
 
   // Usually, we just want to insert the copy before the first terminator
   // instruction. However, for the edge going to a landing pad, we must insert
-  // the copy before the call/invoke instruction. Similarly for an INLINEASM_BR
-  // going to an indirect target. This is similar to SplitKit.cpp's
-  // computeLastInsertPoint, and similarly assumes that there cannot be multiple
-  // instructions that are Calls with EHPad successors or INLINEASM_BR in a
-  // block.
-  // Note that, if the successor basic block happens to be an indirect target,
-  // and the current block, which may be the successor itself, does not contain
-  // any INLINEASM_BR, we may not need any specialized handling.
-  bool EHPadSuccessor = SuccMBB->isEHPad();
-  if (!EHPadSuccessor && !hasInlineAsmBrToSuccessor(MBB, SuccMBB))
+  // the copy before the call/invoke instruction. This is similar to
+  // SplitKit.cpp's computeLastInsertPoint, and similarly assumes that there
+  // cannot be multiple instructions that are Calls with EHPad successors in a
+  // block. An INLINEASM_BR is the block's first terminator, and PHI elimination
+  // splits an edge whose PHI takes one of its outputs, so the copy goes before
+  // the asm like any other.
+  if (!SuccMBB->isEHPad())
     return MBB->getFirstTerminator();
 
   // Discover any defs in this basic block.
@@ -55,14 +45,13 @@ llvm::findPHICopyInsertPoint(MachineBasicBlock* MBB, MachineBasicBlock* SuccMBB,
   MachineBasicBlock::iterator InsertPoint = MBB->begin();
   // Insert the copy at the _latest_ point of:
   // 1. Immediately AFTER the last def
-  // 2. Immediately BEFORE a call/inlineasm_br.
+  // 2. Immediately BEFORE a call.
   for (auto I = MBB->rbegin(), E = MBB->rend(); I != E; ++I) {
     if (DefsInMBB.contains(&*I)) {
       InsertPoint = std::next(I.getReverse());
       break;
     }
-    if ((EHPadSuccessor && I->isCall()) ||
-        I->getOpcode() == TargetOpcode::INLINEASM_BR) {
+    if (I->isCall()) {
       InsertPoint = I.getReverse();
       break;
     }

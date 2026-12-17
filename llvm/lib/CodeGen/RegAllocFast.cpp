@@ -1254,7 +1254,8 @@ void RegAllocFastImpl::defineVirtReg(MachineInstr &MI, MachineOperand &MO,
         // Nothing may follow an INLINEASM_BR in its block, so store its def at
         // the top of each successor instead, where the register is live-in.
         // The store there must see only this def, so the successor can't have
-        // another predecessor. InlineAsmPrepare splits those edges in IR.
+        // another predecessor. InlineAsmPrepare splits those edges in IR, and
+        // PHI elimination splits any that MIR passes have made since.
         int FI = getStackSpaceFor(VirtReg);
         const TargetRegisterClass &RC = *MRI->getRegClass(VirtReg);
 

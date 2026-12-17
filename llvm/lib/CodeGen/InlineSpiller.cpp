@@ -1579,9 +1579,10 @@ void InlineSpiller::insertSpillBefore(Register NewVReg, const MachineInstr &Def,
 /// successor that \p OldLI, the spilled register, is live into. Nothing may
 /// follow a terminator in its block. Such a successor must have no other
 /// predecessor, so that its store sees only this def. InlineAsmPrepare splits
-/// a callbr's other edges in IR. A successor that OldLI isn't live into gets no
-/// store: nothing there reads the slot, and spill hoisting expects the spilled
-/// value to be live at each spill.
+/// a callbr's other edges in IR, and PHI elimination splits any that MIR passes
+/// have made since. A successor that OldLI isn't live into gets no store:
+/// nothing there reads the slot, and spill hoisting expects the spilled value
+/// to be live at each spill.
 void InlineSpiller::insertSpillsInSuccessors(Register NewVReg,
                                              const MachineInstr &Def,
                                              const LiveInterval &OldLI) {

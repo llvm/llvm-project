@@ -1083,6 +1083,23 @@ void MachineVerifier::verifyInlineAsm(const MachineInstr *MI) {
         report("INLINEASM_BR may be followed only by an unconditional branch",
                MI);
     }
+
+    // RegAllocFast and InlineSpiller store a spilled output at the top of the
+    // asm's successors, which is only right if the store there sees nothing
+    // but the asm's def. So if an output is used, PHI elimination splits each
+    // edge to a successor with another predecessor, and the edges have to stay
+    // that way until the registers are allocated. A dead output isn't used, and
+    // neither is one that only the asm itself reads, through an input that the
+    // two-address pass has given the output's register: no successor reads
+    // either, so neither is stored there.
+    if (!MRI->isSSA() && !MF->getProperties().hasNoVRegs() &&
+        MI->hasVirtualDefUsedElsewhere(*MRI) &&
+        any_of(MBB->successors(), [](const MachineBasicBlock *Succ) {
+          return Succ->pred_size() != 1;
+        }))
+      report("INLINEASM_BR with a used output has a successor with another "
+             "predecessor",
+             MI);
   }
 }
 

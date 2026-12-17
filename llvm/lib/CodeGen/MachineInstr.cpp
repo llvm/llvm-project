@@ -1772,6 +1772,15 @@ bool MachineInstr::allImplicitDefsAreDead() const {
   return true;
 }
 
+bool MachineInstr::hasVirtualDefUsedElsewhere(
+    const MachineRegisterInfo &MRI) const {
+  return any_of(all_defs(), [&](const MachineOperand &MO) {
+    return MO.getReg().isVirtual() && !MO.isDead() &&
+           any_of(MRI.use_nodbg_instructions(MO.getReg()),
+                  [this](const MachineInstr &UseMI) { return &UseMI != this; });
+  });
+}
+
 /// copyImplicitOps - Copy implicit register operands from specified
 /// instruction to this instruction.
 void MachineInstr::copyImplicitOps(MachineFunction &MF,

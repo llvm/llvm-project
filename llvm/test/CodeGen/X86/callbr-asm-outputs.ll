@@ -243,6 +243,52 @@ define dso_local void @test5() {
   ret void
 }
 
+; An output tied to an input that nothing reads. Once the two-address pass has
+; given the output and the input one register, the asm reads the output's
+; register itself, but that doesn't make the output used, so PHI elimination
+; doesn't split the edges to the asm's successors, and the verifier mustn't
+; require it to.
+define i32 @test_dead_tied_output(i32 %a, i32 %b, i1 %c) nounwind {
+; CHECK-LABEL: test_dead_tied_output:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    pushl %esi
+; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; CHECK-NEXT:    testb $1, {{[0-9]+}}(%esp)
+; CHECK-NEXT:    je .LBB5_2
+; CHECK-NEXT:  # %bb.1: # %asm
+; CHECK-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; CHECK-NEXT:    movl $1, %ecx
+; CHECK-NEXT:    movl %eax, %esi
+; CHECK-NEXT:    #APP
+; CHECK-NEXT:    addl $7, %esi
+; CHECK-NEXT:    testl $4, %edx
+; CHECK-NEXT:    jne .LBB5_2
+; CHECK-NEXT:    #NO_APP
+; CHECK-NEXT:    jmp .LBB5_3
+; CHECK-NEXT:  .LBB5_2: # Inline asm indirect target
+; CHECK-NEXT:    # %l
+; CHECK-NEXT:    # Label of block must be emitted
+; CHECK-NEXT:    movl $2, %ecx
+; CHECK-NEXT:  .LBB5_3: # %cleanup
+; CHECK-NEXT:    addl %ecx, %eax
+; CHECK-NEXT:    popl %esi
+; CHECK-NEXT:    retl
+entry:
+  br i1 %c, label %asm, label %l
+
+asm:
+  %0 = callbr i32 asm "addl $$7, $0\0A\09testl $$4, $1\0A\09jnz ${3:l}", "=&r,r,0,!i,~{dirflag},~{fpsr},~{flags}"(i32 %b, i32 %a)
+          to label %cleanup [label %l]
+
+l:
+  br label %cleanup
+
+cleanup:
+  %r = phi i32 [ 2, %l ], [ 1, %asm ]
+  %add = add nsw i32 %a, %r
+  ret i32 %add
+}
+
 declare i32 @llvm.read_register.i32(metadata)
 declare void @llvm.write_register.i32(metadata, i32)
 !3 = !{!"esp"}

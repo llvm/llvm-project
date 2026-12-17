@@ -26,6 +26,9 @@
 # RUN: not --crash llc -mtriple=x86_64-- -run-pass=none -verify-machineinstrs \
 # RUN:   -o /dev/null %t/ret-after-asm.mir 2>&1 \
 # RUN:   | FileCheck %s --check-prefix=RET --implicit-check-not="Bad machine code"
+# RUN: not --crash llc -mtriple=x86_64-- -run-pass=none -verify-machineinstrs \
+# RUN:   -o /dev/null %t/shared-successor.mir 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=SHARED --implicit-check-not="Bad machine code"
 # RUN: llc -mtriple=x86_64-- -run-pass=none -verify-machineinstrs -o /dev/null \
 # RUN:   %t/ok.mir
 # REQUIRES: x86-registered-target
@@ -75,6 +78,11 @@
 # A return after the asm.
 # RET:      Bad machine code: INLINEASM_BR may be followed only by an unconditional branch
 # RET-NEXT: - function:    test_ret_after_asm
+
+# Out of SSA, a used output's successors can't have other predecessors, since
+# the register allocators store a spilled output at their tops.
+# SHARED:      Bad machine code: INLINEASM_BR with a used output has a successor with another predecessor
+# SHARED-NEXT: - function:    test_shared_successor
 
 #--- copy-after-asm.mir
 ---
@@ -249,6 +257,38 @@ body: |
     RET 0
 ...
 
+#--- shared-successor.mir
+---
+name: test_shared_successor
+isSSA: false
+body: |
+  bb.0:
+    successors: %bb.2, %bb.1
+    liveins: $edi
+
+    %0:gr32 = COPY $edi
+    CMP32ri %0, 0, implicit-def $eflags
+    JCC_1 %bb.2, 5, implicit $eflags
+
+  bb.1:
+    successors: %bb.3, %bb.4
+
+    INLINEASM_BR &"", attdialect, regdef:GR32, def %1:gr32, imm, %bb.4
+    JMP_1 %bb.3
+
+  bb.2:
+    %1:gr32 = MOV32ri 7
+    JMP_1 %bb.3
+
+  bb.3:
+    $eax = COPY %1
+    RET 0, $eax
+
+  bb.4 (inlineasm-br-indirect-target):
+    $eax = COPY %1
+    RET 0, $eax
+...
+
 #--- ok.mir
 ---
 name: test_ok
@@ -280,6 +320,65 @@ body: |
     RET 0, $eax
 
   bb.2 (inlineasm-br-indirect-target):
+    $eax = COPY %0
+    RET 0, $eax
+...
+---
+# Out of SSA, an output tied to an input reads its own register, as the
+# two-address pass leaves it when nothing reads the output. That doesn't make
+# the output used, so the successors may have other predecessors.
+name: test_ok_tied_output
+isSSA: false
+body: |
+  bb.0:
+    successors: %bb.2, %bb.1
+    liveins: $edi
+
+    %0:gr32 = COPY $edi
+    CMP32ri %0, 0, implicit-def $eflags
+    JCC_1 %bb.2, 5, implicit $eflags
+
+  bb.1:
+    successors: %bb.2, %bb.3
+
+    %1:gr32 = COPY %0
+    INLINEASM_BR &"", attdialect, regdef:GR32, def %1, reguse tiedto:$0, %1(tied-def 3), imm, %bb.3
+    JMP_1 %bb.2
+
+  bb.2:
+    $eax = COPY %0
+    RET 0, $eax
+
+  bb.3 (inlineasm-br-indirect-target):
+    $eax = COPY %0
+    RET 0, $eax
+...
+---
+# A dead output isn't used either, even if its register holds another value
+# that is, as when the register coalescer has joined it with one.
+name: test_ok_dead_output
+isSSA: false
+body: |
+  bb.0:
+    successors: %bb.2, %bb.1
+    liveins: $edi
+
+    %0:gr32 = COPY $edi
+    CMP32ri %0, 0, implicit-def $eflags
+    JCC_1 %bb.2, 5, implicit $eflags
+
+  bb.1:
+    successors: %bb.2, %bb.3
+
+    INLINEASM_BR &"", attdialect, regdef:GR32, def dead %1, imm, %bb.3
+    JMP_1 %bb.2
+
+  bb.2:
+    %1:gr32 = MOV32ri 7
+    $eax = COPY %1
+    RET 0, $eax
+
+  bb.3 (inlineasm-br-indirect-target):
     $eax = COPY %0
     RET 0, $eax
 ...
