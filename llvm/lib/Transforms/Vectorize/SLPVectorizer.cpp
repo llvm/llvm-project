@@ -17802,8 +17802,7 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
       if (!HasExtractCredits && PartCost.isValid() && PartCost >= Cost)
         continue;
       IsNodeTried |= !Choice.empty();
-      const GatherChoice Prev = Best[Part];
-      Best[Part] = Choice;
+      GatherChoice Prev = std::exchange(Best[Part], Choice);
       InstructionCost TrialCost;
       if (HasExtractCredits) {
         SmallPtrSet<Value *, 16> Checked(*InitialChecked);
@@ -17817,7 +17816,7 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
         if (!HasExtractCredits && Cost <= 0)
           break;
       } else {
-        Best[Part] = Prev;
+        Best[Part] = std::move(Prev);
       }
     }
     if (!HasExtractCredits && Cost <= 0)
@@ -23713,7 +23712,7 @@ BoUpSLP::isGatherShuffledEntry(
                      }) &&
              "Unexpected default candidate.");
       PartCandidates.insert(PartCandidates.begin(),
-                            GatherCandidate(0, Default));
+                            GatherCandidate(0, std::move(Default)));
       Candidates.push_back(std::move(PartCandidates));
     }
     Res.push_back(SubRes);
