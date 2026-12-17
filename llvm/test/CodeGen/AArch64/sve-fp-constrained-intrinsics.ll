@@ -130,12 +130,206 @@ define <vscale x 2 x double> @fadd_nxv2f64(<vscale x 2 x double> %a, <vscale x 2
 }
 
 ;
-; constrained.fcmp (TODO)
+; constrained.fcmp
 ;
 
+; NOTE: Type coverage is only shown for OEQ because it does not affect lowering.
+
+define <vscale x 2 x i1> @fcmp_oeq_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x half> %b) {
+  %r = call <vscale x 2 x i1> @llvm.experimental.constrained.fcmp(<vscale x 2 x half> %a, <vscale x 2 x half> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 2 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_oeq_nxv4f16(<vscale x 4 x half> %a, <vscale x 4 x half> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x half> %a, <vscale x 4 x half> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 8 x i1> @fcmp_oeq_nxv8f16(<vscale x 8 x half> %a, <vscale x 8 x half> %b) {
+  %r = call <vscale x 8 x i1> @llvm.experimental.constrained.fcmp(<vscale x 8 x half> %a, <vscale x 8 x half> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 8 x i1> %r
+}
+
+define <vscale x 2 x i1> @fcmp_oeq_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+  %r = call <vscale x 2 x i1> @llvm.experimental.constrained.fcmp(<vscale x 2 x float> %a, <vscale x 2 x float> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 2 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_oeq_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 2 x i1> @fcmp_oeq_nxv2f64(<vscale x 2 x double> %a, <vscale x 2 x double> %b) {
+  %r = call <vscale x 2 x i1> @llvm.experimental.constrained.fcmp(<vscale x 2 x double> %a, <vscale x 2 x double> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 2 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_oge_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"oge", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_ogt_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ogt", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_ole_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ole", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_olt_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"olt", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_one_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"one", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_ord_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ord", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_ueq_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ueq", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_uge_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"uge", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_ugt_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ugt", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_ule_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ule", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_ult_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ult", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_une_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"une", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmp_uno_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"uno", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
 ;
-; constrained.fcmps (TODO)
+; constrained.fcmps
 ;
+
+; NOTE: Type coverage is only shown for OEQ because it does not affect lowering.
+
+define <vscale x 2 x i1> @fcmps_oeq_nxv2f16(<vscale x 2 x half> %a, <vscale x 2 x half> %b) {
+  %r = call <vscale x 2 x i1> @llvm.experimental.constrained.fcmps(<vscale x 2 x half> %a, <vscale x 2 x half> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 2 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_oeq_nxv4f16(<vscale x 4 x half> %a, <vscale x 4 x half> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x half> %a, <vscale x 4 x half> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 8 x i1> @fcmps_oeq_nxv8f16(<vscale x 8 x half> %a, <vscale x 8 x half> %b) {
+  %r = call <vscale x 8 x i1> @llvm.experimental.constrained.fcmps(<vscale x 8 x half> %a, <vscale x 8 x half> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 8 x i1> %r
+}
+
+define <vscale x 2 x i1> @fcmps_oeq_nxv2f32(<vscale x 2 x float> %a, <vscale x 2 x float> %b) {
+  %r = call <vscale x 2 x i1> @llvm.experimental.constrained.fcmps(<vscale x 2 x float> %a, <vscale x 2 x float> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 2 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_oeq_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 2 x i1> @fcmps_oeq_nxv2f64(<vscale x 2 x double> %a, <vscale x 2 x double> %b) {
+  %r = call <vscale x 2 x i1> @llvm.experimental.constrained.fcmps(<vscale x 2 x double> %a, <vscale x 2 x double> %b, metadata !"oeq", metadata !"fpexcept.strict")
+  ret <vscale x 2 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_oge_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"oge", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_ogt_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ogt", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_ole_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ole", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_olt_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"olt", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_one_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"one", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_ord_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ord", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_ueq_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ueq", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_uge_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"uge", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_ugt_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ugt", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_ule_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ule", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_ult_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"ult", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_une_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"une", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @fcmps_uno_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b) {
+  %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"uno", metadata !"fpexcept.strict")
+  ret <vscale x 4 x i1> %r
+}
 
 ;
 ; constrained.fdiv
