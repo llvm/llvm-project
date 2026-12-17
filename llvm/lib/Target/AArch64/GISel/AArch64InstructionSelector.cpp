@@ -2029,7 +2029,7 @@ void AArch64InstructionSelector::materializeLargeCMVal(
 }
 
 bool AArch64InstructionSelector::constrainToFPRBank(MachineInstr &I) {
-  MachineRegisterInfo &MRI = I.getMF()->getRegInfo();
+  MachineRegisterInfo &MRI = getMRI();
   const RegisterBank &FPR = RBI.getRegBank(AArch64::FPRRegBankID);
   for (MachineOperand &Op : I.explicit_operands()) {
     if (!Op.isReg())
