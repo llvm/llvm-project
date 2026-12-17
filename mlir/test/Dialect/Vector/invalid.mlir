@@ -1117,6 +1117,72 @@ func.func @contraction_one_sided_reduction(%arg0: vector<4x3xf32>,
 
 // -----
 
+#contraction_accesses = [
+      affine_map<(m, n, k) -> (m, k)>,
+      affine_map<(m, n, k) -> (k, n)>,
+      affine_map<(m, n, k) -> (m, n)>
+    ]
+#contraction_trait = {
+        kind = "add",
+        indexing_maps = #contraction_accesses,
+        iterator_types = ["parallel", "parallel", "reduction"]
+      }
+
+func.func @contraction_matmul_scalable_acc(%lhs: vector<8x4xf32>,
+                                           %rhs: vector<4x16xf32>,
+                                           %acc: vector<8x[16]xf32>) -> vector<8x[16]xf32> {
+  // expected-error @+1 {{invalid accumulator/result vector shape, expected: 'vector<8x16xf32>'}}
+  %result = vector.contract #contraction_trait %lhs, %rhs, %acc
+    : vector<8x4xf32>, vector<4x16xf32> into vector<8x[16]xf32>
+  return %result : vector<8x[16]xf32>
+}
+
+// -----
+
+#contraction_accesses = [
+      affine_map<(m, n, k) -> (m, k)>,
+      affine_map<(m, n, k) -> (k, n)>,
+      affine_map<(m, n, k) -> (m, n)>
+    ]
+#contraction_trait = {
+        kind = "add",
+        indexing_maps = #contraction_accesses,
+        iterator_types = ["parallel", "parallel", "reduction"]
+      }
+
+func.func @contraction_matmul_scalable_lhs(%lhs: vector<[8]x4xf32>,
+                                           %rhs: vector<4x16xf32>,
+                                           %acc: vector<8x16xf32>) -> vector<8x16xf32> {
+  // expected-error @+1 {{invalid accumulator/result vector shape, expected: 'vector<[8]x16xf32>'}}
+  %result = vector.contract #contraction_trait %lhs, %rhs, %acc
+    : vector<[8]x4xf32>, vector<4x16xf32> into vector<8x16xf32>
+  return %result : vector<8x16xf32>
+}
+
+// -----
+
+#contraction_accesses = [
+      affine_map<(m, n, k) -> (m, k)>,
+      affine_map<(m, n, k) -> (k, n)>,
+      affine_map<(m, n, k) -> (m, n)>
+    ]
+#contraction_trait = {
+        kind = "add",
+        indexing_maps = #contraction_accesses,
+        iterator_types = ["parallel", "parallel", "reduction"]
+      }
+
+func.func @contraction_matmul_scalable_rhs(%lhs: vector<8x4xf32>,
+                                           %rhs: vector<4x[16]xf32>,
+                                           %acc: vector<8x16xf32>) -> vector<8x16xf32> {
+  // expected-error @+1 {{invalid accumulator/result vector shape, expected: 'vector<8x[16]xf32>'}}
+  %result = vector.contract #contraction_trait %lhs, %rhs, %acc
+    : vector<8x4xf32>, vector<4x[16]xf32> into vector<8x16xf32>
+  return %result : vector<8x16xf32>
+}
+
+// -----
+
 func.func @create_mask_0d_no_operands() {
   %c1 = arith.constant 1 : index
   // expected-error@+1 {{must specify exactly one operand for 0-D create_mask}}
@@ -1358,6 +1424,30 @@ func.func @multi_reduce_negative_dim(%arg0: vector<4x16xf32>, %acc: vector<4xf32
 func.func @multi_reduce_duplicate_dim(%arg0: vector<4x16xf32>, %acc: vector<4xf32>) -> vector<4xf32> {
   // expected-error@+1 {{'vector.multi_reduction' op duplicate reduction dimension: 1}}
   %0 = vector.multi_reduction <add>, %arg0, %acc [1, 1] : vector<4x16xf32> to vector<4xf32>
+  return %0 : vector<4xf32>
+}
+
+// -----
+
+func.func @multi_reduce_fp_kind_on_index(%arg0: vector<1xindex>, %acc: index) -> index {
+  // expected-error@+1 {{'vector.multi_reduction' op unsupported reduction type 'index' for kind 'minnumf'}}
+  %0 = vector.multi_reduction <minnumf>, %arg0, %acc [0] : vector<1xindex> to index
+  return %0 : index
+}
+
+// -----
+
+func.func @multi_reduce_fp_kind_on_integer(%arg0: vector<4x16xi32>, %acc: vector<4xi32>) -> vector<4xi32> {
+  // expected-error@+1 {{'vector.multi_reduction' op unsupported reduction type 'i32' for kind 'maximumf'}}
+  %0 = vector.multi_reduction <maximumf>, %arg0, %acc [1] : vector<4x16xi32> to vector<4xi32>
+  return %0 : vector<4xi32>
+}
+
+// -----
+
+func.func @multi_reduce_integer_kind_on_float(%arg0: vector<4x16xf32>, %acc: vector<4xf32>) -> vector<4xf32> {
+  // expected-error@+1 {{'vector.multi_reduction' op unsupported reduction type 'f32' for kind 'and'}}
+  %0 = vector.multi_reduction <and>, %arg0, %acc [1] : vector<4x16xf32> to vector<4xf32>
   return %0 : vector<4xf32>
 }
 

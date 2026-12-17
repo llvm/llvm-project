@@ -156,21 +156,21 @@ C foo3() {
 // CHECK-NEXT: [[C2:%.*]] = alloca [[STRUCT_C:%.*]], align 8
 // CHECK-NEXT: [[REF_TMP:%.*]] = alloca [[STRUCT_B:%.*]], align 8
 // CHECK-NEXT: [[REF_TMP_1:%.*]] = alloca [[STRUCT_A:%.*]], align 8
-// CHECK-NEXT: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_B]], ptr [[REF_TMP]], i32 0, i32 0
-// CHECK-NEXT: [[I:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 0
+// CHECK-NEXT: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 0
+// CHECK-NEXT: [[I:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK-NEXT: store i8 1, ptr [[I]], align 8
-// CHECK-NEXT: [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 1
+// CHECK-NEXT: [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
 // CHECK-NEXT: store double 1.000000e+00, ptr [[J]], align 8
-// CHECK-NEXT: [[B:%.*]] = getelementptr inbounds nuw [[STRUCT_B]], ptr [[REF_TMP]], i32 0, i32 1
+// CHECK-NEXT: [[B:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP]], i64 16
 // CHECK-NEXT: store i32 1, ptr [[B]], align 8
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[C2]], ptr align 8 [[REF_TMP]], i64 24, i1 false)
 // CHECK-NEXT: [[TMP_0:%.*]] = getelementptr inbounds i8, ptr [[C2]], i64 24
-// CHECK-NEXT: [[I2:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[REF_TMP_1]], i32 0, i32 0
+// CHECK-NEXT: [[I2:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP_1]], i64 0
 // CHECK-NEXT: store i8 97, ptr [[I2]], align 8
-// CHECK-NEXT: [[J3:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[REF_TMP_1]], i32 0, i32 1
+// CHECK-NEXT: [[J3:%.*]] = getelementptr inbounds nuw i8, ptr [[REF_TMP_1]], i64 8
 // CHECK-NEXT: store double 0.000000e+00, ptr [[J3]], align 8
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[TMP_0]], ptr align 8 [[REF_TMP_1]], i64 16, i1 false)
-// CHECK-NEXT: [[C:%.*]] = getelementptr inbounds nuw %struct.C, ptr %c2, i32 0, i32 2
+// CHECK-NEXT: [[C:%.*]] = getelementptr inbounds nuw i8, ptr %c2, i64 40
 // CHECK-NEXT: store i32 2, ptr %c, align 8
 // CHECK-NEXT: ret void
 void foo4() {
@@ -193,12 +193,12 @@ U foo5() {
 // CHECK-NEXT: entry:
 // CHECK-NEXT:   [[RETVAL:%.*]] = alloca [[UNION_U]], align 8
 // CHECK-NEXT:   [[A:%.*]] = alloca [[STRUCT_A]], align 8
-// CHECK-NEXT:   [[TMP_0:%.*]] = getelementptr inbounds nuw { i8, double }, ptr [[A]], i32 0, i32 0
+// CHECK-NEXT:   [[TMP_0:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK-NEXT:   store i8 [[A_COERCE_0]], ptr [[TMP_0]], align 8
-// CHECK-NEXT:   [[TMP_1:%.*]] = getelementptr inbounds nuw { i8, double }, ptr [[A]], i32 0, i32 1
+// CHECK-NEXT:   [[TMP_1:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
 // CHECK-NEXT:   store double [[A_COERCE_1]], ptr [[TMP_1]], align 8
 // CHECK-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL]], ptr align 8 [[A]], i64 16, i1 false)
-// CHECK-NEXT:   [[COERCE_DIVE:%.*]] = getelementptr inbounds nuw [[UNION_U]], ptr [[RETVAL]], i32 0, i32 0
+// CHECK-NEXT:   [[COERCE_DIVE:%.*]] = getelementptr inbounds nuw i8, ptr [[RETVAL]], i64 0
 // CHECK-NEXT:   [[TMP_2:%.*]] = load { i64, double }, ptr [[COERCE_DIVE:%.*]], align 8
 // CHECK-NEXT:   ret { i64, double } [[TMP_2]]
 U foo6(A a) {
@@ -208,20 +208,20 @@ U foo6(A a) {
 // CHECK: define dso_local void @{{.*foo7.*}}
 // CHECK-NEXT: entry:
 // CHECK-NEXT: [[D:%.*]] = alloca [[STRUCT_D:%.*]], align 8
-// CHECK-NEXT: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 0
-// CHECK-NEXT: [[I]] = getelementptr inbounds nuw [[STRUCT_A:%.*]], ptr [[A]], i32 0, i32 0
+// CHECK-NEXT: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 0
+// CHECK-NEXT: [[I]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK-NEXT: store i8 1, ptr [[I]], align 8
-// CHECK-NEXT: [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 1
+// CHECK-NEXT: [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
 // CHECK-NEXT: store double 1.000000e+00, ptr [[J]], align 8
-// CHECK-NEXT: [[B:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 1
-// CHECK-NEXT: [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[B]], i32 0, i32 0
+// CHECK-NEXT: [[B:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 16
+// CHECK-NEXT: [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
 // CHECK-NEXT: store i8 11, ptr [[I1]], align 8
-// CHECK-NEXT: [[J2:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[B]], i32 0, i32 1
+// CHECK-NEXT: [[J2:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 8
 // CHECK-NEXT: store double 1.100000e+01, ptr [[J2]], align 8
-// CHECK-NEXT: [[C:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 3
-// CHECK-NEXT: [[I3:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[C]], i32 0, i32 0
+// CHECK-NEXT: [[C:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 40
+// CHECK-NEXT: [[I3:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
 // CHECK-NEXT: store i8 111, ptr [[I3]], align 8
-// CHECK-NEXT: [[J4:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[C]], i32 0, i32 1
+// CHECK-NEXT: [[J4:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 8
 // CHECK-NEXT: store double 1.110000e+02, ptr [[J4]], align 8
 // CHECK-NEXT: ret void
 void foo7() {
@@ -239,17 +239,17 @@ D foo8() {
 // CHECK: define dso_local void @{{.*foo9.*}}
 // CHECK-NEXT: entry:
 // CHECK-NEXT: [[D:%.*]] = alloca [[STRUCT_D:%.*]], align 8
-// CHECK-NEXT: [[A:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 0
-// CHECK-NEXT: [[I]] = getelementptr inbounds nuw [[STRUCT_A:%.*]], ptr [[A]], i32 0, i32 0
+// CHECK-NEXT: [[A:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 0
+// CHECK-NEXT: [[I]] = getelementptr inbounds nuw i8, ptr [[A]], i64 0
 // CHECK-NEXT: store i8 1, ptr [[I]], align 8
-// CHECK-NEXT: [[J:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[A]], i32 0, i32 1
+// CHECK-NEXT: [[J:%.*]] = getelementptr inbounds nuw i8, ptr [[A]], i64 8
 // CHECK-NEXT: store double 1.000000e+00, ptr [[J]], align 8
-// CHECK-NEXT: [[B:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 1
-// CHECK-NEXT: [[I1:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[B]], i32 0, i32 0
+// CHECK-NEXT: [[B:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 16
+// CHECK-NEXT: [[I1:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 0
 // CHECK-NEXT: store i8 2, ptr [[I1]], align 8
-// CHECK-NEXT: [[J2:%.*]] = getelementptr inbounds nuw [[STRUCT_A]], ptr [[B]], i32 0, i32 1
+// CHECK-NEXT: [[J2:%.*]] = getelementptr inbounds nuw i8, ptr [[B]], i64 8
 // CHECK-NEXT: store double 2.000000e+00, ptr [[J2]], align 8
-// CHECK-NEXT: [[C:%.*]] = getelementptr inbounds nuw [[STRUCT_D]], ptr [[D]], i32 0, i32 3
+// CHECK-NEXT: [[C:%.*]] = getelementptr inbounds nuw i8, ptr [[D]], i64 40
 // CHECK-NEXT: call void @llvm.memset.p0.i64(ptr align 8 [[C]], i8 0, i64 16, i1 false)
 // CHECK-NEXT: ret void
 void foo9() {
@@ -272,15 +272,15 @@ const int* foo10() {
 // CHECK-NEXT: store i32 [[B:%.*]], ptr [[B_ADDR]], align 4
 // CHECK-NEXT: [[TMP_0:%.*]] = load i32, ptr [[A_ADDR]], align 4
 // CHECK-NEXT: store i32 [[TMP_0]], ptr [[ARR_2]], align 4
-// CHECK-NEXT: [[ARRINIT_ELEM:%.*]] = getelementptr inbounds i32, ptr [[ARR_2]], i64 1
+// CHECK-NEXT: [[ARRINIT_ELEM:%.*]] = getelementptr inbounds i8, ptr [[ARR_2]], i64 4
 // CHECK-NEXT: [[TMP_1:%.*]] = load i32, ptr [[B_ADDR]], align 4
 // CHECK-NEXT: store i32 [[TMP_1]], ptr [[ARRINIT_ELEM]], align 4
-// CHECK-NEXT: [[ARRINIT_START:%.*]] = getelementptr inbounds i32, ptr [[ARR_2]], i64 2
-// CHECK-NEXT: [[ARRINIT_END:%.*]] = getelementptr inbounds i32, ptr [[ARR_2]], i64 4
+// CHECK-NEXT: [[ARRINIT_START:%.*]] = getelementptr inbounds i8, ptr [[ARR_2]], i64 8
+// CHECK-NEXT: [[ARRINIT_END:%.*]] = getelementptr inbounds i8, ptr [[ARR_2]], i64 16
 // CHECK-NEXT: br label [[ARRINIT_BODY:%.*]]
 // CHECK: [[ARRINIT_CUR:%.*]] = phi ptr [ [[ARRINIT_START]], %entry ], [ [[ARRINIT_NEXT:%.*]], [[ARRINIT_BODY]] ]
 // CHECK-NEXT: store i32 0, ptr [[ARRINIT_CUR]], align 4
-// CHECK-NEXT: [[ARRINIT_NEXT]] = getelementptr inbounds i32, ptr [[ARRINIT_CUR]], i64 1
+// CHECK-NEXT: [[ARRINIT_NEXT]] = getelementptr inbounds i8, ptr [[ARRINIT_CUR]], i64 4
 // CHECK-NEXT: [[ARRINIT_DONE:%.*]] = icmp eq ptr [[ARRINIT_NEXT]], [[ARRINIT_END:%.*]]
 // CHECK-NEXT: br i1 [[ARRINIT_DONE]], label [[ARRINIT_END1:%.*]], label [[ARRINIT_BODY]]
 // CHECK: ret void
@@ -297,7 +297,7 @@ void foo11(int a, int b) {
 // CHECK-NEXT: store i32 [[B:%.*]], ptr [[B_ADDR]], align 4
 // CHECK-NEXT: [[TMP_0:%.*]] = load i32, ptr [[A_ADDR]], align 4
 // CHECK-NEXT: store i32 [[TMP_0]], ptr [[ARR_3]], align 4
-// CHECK-NEXT: [[ARRINIT_ELEMENT:%.*]] = getelementptr inbounds i32, ptr [[ARR_3]], i64 1
+// CHECK-NEXT: [[ARRINIT_ELEMENT:%.*]] = getelementptr inbounds i8, ptr [[ARR_3]], i64 4
 // CHECK-NEXT: [[TMP_1:%.*]] = load i32, ptr [[B_ADDR]], align 4
 // CHECK-NEXT: store i32 [[TMP_1]], ptr [[ARRINIT_ELEMENT]], align 4
 // CHECK-NEXT: ret void
@@ -307,7 +307,7 @@ void foo12(int a, int b) {
 
 // CHECK: define dso_local { i8, double } @{{.*foo13.*}}
 // CHECK-NEXT: entry:
-// CHECK-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_A]], align 8
+// CHECK-NEXT: [[RETVAL:%.*]] = alloca [[STRUCT_A:%.*]], align 8
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i64(ptr align 8 [[RETVAL]], ptr align 8 [[A2]], i64 16, i1 false)
 // CHECK-NEXT: [[TMP_0:%.*]] = load { i8, double }, ptr [[RETVAL]], align 8
 // CHECK-NEXT: ret { i8, double } [[TMP_0]]
@@ -345,12 +345,12 @@ void foo16() {
 // CHECK-NEXT: [[ARR_7:%.*arr7.*]] = alloca ptr, align 8
 // CHECK-NEXT: [[REF_TMP:%.*]] = alloca [2 x i32], align 4
 // CHECK-NEXT: store i32 4, ptr [[REF_TMP]], align 4
-// CHECK-NEXT: [[ARRINIT_START:%.*]] = getelementptr inbounds i32, ptr [[REF_TMP]], i64 1
-// CHECK-NEXT: [[ARRINIT_END:%.*]] = getelementptr inbounds i32, ptr [[REF_TMP]], i64 2
+// CHECK-NEXT: [[ARRINIT_START:%.*]] = getelementptr inbounds i8, ptr [[REF_TMP]], i64 4
+// CHECK-NEXT: [[ARRINIT_END:%.*]] = getelementptr inbounds i8, ptr [[REF_TMP]], i64 8
 // CHECK-NEXT: br label [[ARRINIT_BODY]]
 // CHECK: [[ARRINIT_CUR:%.*]] = phi ptr [ [[ARRINIT_START]], %entry ], [ [[ARRINIT_NEXT:%.*]], [[ARRINIT_BODY]] ]
 // CHECK-NEXT: store i32 0, ptr [[ARRINIT_CUR]], align 4
-// CHECK-NEXT: [[ARRINIT_NEXT]] = getelementptr inbounds i32, ptr [[ARRINIT_CUR]], i64 1
+// CHECK-NEXT: [[ARRINIT_NEXT]] = getelementptr inbounds i8, ptr [[ARRINIT_CUR]], i64 4
 // CHECK-NEXT: [[ARRINIT_DONE:%.*]] = icmp eq ptr [[ARRINIT_NEXT]], [[ARRINIT_END:%.*]]
 // CHECK-NEXT: br i1 [[ARRINIT_DONE]], label [[ARRINIT_END1:%.*]], label [[ARRINIT_BODY]]
 // CHECK: store ptr [[REF_TMP]], ptr [[ARR_7]], align 8
@@ -362,9 +362,9 @@ void foo17() {
 // CHECK: define dso_local void @{{.*foo18.*}}
 // CHECK-NEXT: entry:
 // CHECK-NEXT: [[E:%.*e.*]] = alloca [[STRUCT_E]], align 8
-// CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw [[STRUCT_E]], ptr [[E]], i32 0, i32 0
+// CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw i8, ptr [[E]], i64 0
 // CHECK-NEXT: store i32 1, ptr [[A]], align 8
-// CHECK-NEXT: [[FN:%.*fn.*]] = getelementptr inbounds nuw [[STRUCT_E]], ptr [[E]], i32 0, i32 1
+// CHECK-NEXT: [[FN:%.*fn.*]] = getelementptr inbounds nuw i8, ptr [[E]], i64 8
 // CHECK-NEXT: store ptr [[STR]], ptr [[FN]], align 8
 // CHECK: ret void
 void foo18() {
@@ -374,7 +374,7 @@ void foo18() {
 // CHECK: define dso_local void @{{.*foo19.*}}
 // CHECK-NEXT: entry:
 // CHECK-NEXT: [[G:%.*g.*]] = alloca [[STRUCT_G]], align 4
-// CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw [[STRUCT_G]], ptr [[G]], i32 0, i32 0
+// CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw i8, ptr [[G]], i64 0
 // CHECK-NEXT: store i32 2, ptr [[A]], align 4
 // CHECK-NEXT: [[F:%.*]] = getelementptr inbounds i8, ptr [[G]], i64 4
 // CHECK-NEXT: call void @{{.*F.*}}(ptr noundef nonnull align 1 dereferenceable(1) [[F]], i32 noundef 1)
@@ -413,7 +413,7 @@ namespace gh61145 {
   // CHECK-NEXT: call void @_ZN7gh611453VecC1Ev(ptr noundef nonnull align 1 dereferenceable(1) [[V]])
   // a.k.a. Vec::Vec(Vec&&)
   // CHECK-NEXT: call void @_ZN7gh611453VecC1EOS0_(ptr noundef nonnull align 1 dereferenceable(1) [[AGG_TMP_ENSURED]], ptr noundef nonnull align 1 dereferenceable(1) [[V]])
-  // CHECK-NEXT: [[C:%.*c.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[AGG_TMP_ENSURED]], i32 0, i32
+  // CHECK-NEXT: [[C:%.*c.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64
   // CHECK-NEXT: store i8 0, ptr [[C]], align 1
   // a.k.a. S2::~S2()
   // CHECK-NEXT: call void @_ZN7gh611452S2D1Ev(ptr noundef nonnull align 1 dead_on_return(2) dereferenceable(2) [[AGG_TMP_ENSURED]])
@@ -436,9 +436,9 @@ namespace gh62266 {
   // CHECK: define {{.*}} void {{.*foo20.*}}
   // CHECK-NEXT: entry:
   // CHECK-NEXT: [[H:%.*h.*]] = alloca [[STRUCT_H]], align 4
-  // CHECK-NEXT: [[I:%.*i.*]] = getelementptr inbounds nuw [[STRUCT_H]], ptr [[H]], i32 0, i32 0
+  // CHECK-NEXT: [[I:%.*i.*]] = getelementptr inbounds nuw i8, ptr [[H]], i64 0
   // CHECK-NEXT: store i32 1, ptr [[I]], align 4
-  // CHECK-NEXT: [[J:%.*j.*]] = getelementptr inbounds nuw [[STRUCT_H]], ptr [[H]], i32 0, i32 1
+  // CHECK-NEXT: [[J:%.*j.*]] = getelementptr inbounds nuw i8, ptr [[H]], i64 4
   // CHECK-NEXT: store i32 2, ptr [[J]], align 4
   // CHECK-NEXT: ret void
   void foo20() {
@@ -453,9 +453,9 @@ namespace gh61567 {
   // CHECK-NEXT: entry
   // CHECK-NEXT: [[AGG_TMP_ENSURED:%.*]] = alloca [[STRUCT_I]], align 8
   // CHECK-NEXT: [[REF_TMP:%.*]] = alloca i32, align 4
-  // CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 0
+  // CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 0
   // CHECK-NEXT: store i32 0, ptr [[A]], align 8
-  // CHECK-NEXT: [[R:%.*r.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 1
+  // CHECK-NEXT: [[R:%.*r.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 8
   // CHECK-NEXT: store i32 1, ptr [[REF_TMP]], align 4
   // CHECK-NEXT: store ptr [[REF_TMP]], ptr [[R]], align 8
   // CHECK-NEXT: ret void
@@ -467,9 +467,9 @@ namespace gh61567 {
   // CHECK-NEXT: entry
   // CHECK-NEXT: [[AGG_TMP_ENSURED:%.*]] = alloca [[STRUCT_I]], align 8
   // CHECK-NEXT: [[REF_TMP:%.*]] = alloca i32, align 4
-  // CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 0
+  // CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 0
   // CHECK-NEXT: store i32 0, ptr [[A]], align 8
-  // CHECK-NEXT: [[R:%.*r.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 1
+  // CHECK-NEXT: [[R:%.*r.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 8
   // CHECK-NEXT: [[CALL:%.*call*]] = call noundef i32 @{{.*foo20.*}}
   // CHECK-NEXT: store i32 [[CALL]], ptr [[REF_TMP]], align 4
   // CHECK-NEXT: store ptr [[REF_TMP]], ptr [[R]], align 8
@@ -483,9 +483,9 @@ namespace gh61567 {
   // CHECK-NEXT: [[I_ADDR:%.*i.*]] = alloca i32, align 4
   // CHECK-NEXT: [[AGG_TMP_ENSURED:%.*]] = alloca [[STRUCT_I]], align 8
   // CHECK-NEXT: store i32 [[I]], ptr [[I_ADDR]], align 4
-  // CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 0
+  // CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 0
   // CHECK-NEXT: store i32 0, ptr [[A]], align 8
-  // CHECK-NEXT: [[R:%.*r.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 1
+  // CHECK-NEXT: [[R:%.*r.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 8
   // CHECK-NEXT: store ptr [[I_ADDR]], ptr [[R]], align 8
   // CHECK-NEXT: ret void
   void foo23(int i) {
@@ -496,9 +496,9 @@ namespace gh61567 {
   // CHECK-NEXT: entry
   // CHECK-NEXT: [[AGG_TMP_ENSURED:%.*]] = alloca [[STRUCT_I]], align 8
   // CHECK-NEXT: [[REF_TMP:%.*]] = alloca i32, align 4
-  // CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 0
+  // CHECK-NEXT: [[A:%.*a.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 0
   // CHECK-NEXT: store i32 0, ptr [[A]], align 8
-  // CHECK-NEXT: [[R:%.*r.*]] = getelementptr inbounds nuw [[STRUCT_I]], ptr [[AGG_TMP_ENSURED]], i32 0, i32 1
+  // CHECK-NEXT: [[R:%.*r.*]] = getelementptr inbounds nuw i8, ptr [[AGG_TMP_ENSURED]], i64 8
   // CHECK-NEXT: store i32 2, ptr [[REF_TMP]], align 4
   // CHECK-NEXT: store ptr [[REF_TMP]], ptr [[R]], align 8
   // CHECK-NEXT: ret void
@@ -513,9 +513,9 @@ namespace gh68198 {
   // CHECK-NEXT: [[ARR_8:%.*arr8.*]] = alloca ptr, align 8
   // CHECK-NEXT: [[CALL_PTR:%.*]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 8)
   // CHECK-NEXT: store i32 1, ptr [[CALL_PTR]], align 4
-  // CHECK-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds i32, ptr [[CALL_PTR]], i64 1
+  // CHECK-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds i8, ptr [[CALL_PTR]], i64 4
   // CHECK-NEXT: store i32 2, ptr [[ARRAY_EXP_NEXT]], align 4
-  // CHECK-NEXT: [[ARRAY_EXP_NEXT1:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_EXP_NEXT]], i64 1
+  // CHECK-NEXT: [[ARRAY_EXP_NEXT1:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_EXP_NEXT]], i64 4
   // CHECK-NEXT: store ptr [[CALL_PTR]], ptr %arr8, align 8
   // CHECK-NEXT: ret void
   void foo25() {
@@ -527,13 +527,13 @@ namespace gh68198 {
   // CHECK-NEXT: [[ARR_10:%.*arr9.*]] = alloca ptr, align 8
   // CHECK-NEXT: [[CALL_PTR]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 16)
   // CHECK-NEXT: store i32 1, ptr [[CALL]], align 4
-  // CHECK-NEXT: [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i32, ptr [[CALL]], i64 1
+  // CHECK-NEXT: [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i8, ptr [[CALL]], i64 4
   // CHECK-NEXT: store i32 2, ptr [[ARRAYINIT_ELEMENT]], align 4
-  // CHECK-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds [2 x i32], ptr %call, i64 1
+  // CHECK-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds i8, ptr %call, i64 8
   // CHECK-NEXT: store i32 3, ptr [[ARRAY_EXP_NEXT]], align 4
-  // CHECK-NEXT: [[ARRAYINIT_ELEMENT2:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_EXP_NEXT]], i64 1
+  // CHECK-NEXT: [[ARRAYINIT_ELEMENT2:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_EXP_NEXT]], i64 4
   // CHECK-NEXT: store i32 4, ptr [[ARRAYINIT_ELEMENT2]], align 4
-  // CHECK-NEXT: [[ARRAY_EXP_NEXT3:%.*]] = getelementptr inbounds [2 x i32], ptr [[ARRAY_EXP_NEXT]], i64 1
+  // CHECK-NEXT: [[ARRAY_EXP_NEXT3:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_EXP_NEXT]], i64 8
   // CHECK-NEXT: store ptr [[CALL_PTR]], ptr [[ARR_10]], align 8
   // CHECK-NEXT: ret void
   void foo26() {
@@ -545,13 +545,13 @@ namespace gh68198 {
   // CHECK-NEXT: [[ARR_10:%.*arr10.*]] = alloca ptr, align 8
   // CHECK-NEXT: [[CALL_PTR]] = call noalias noundef nonnull ptr @_Znam(i64 noundef 32)
   // CHECK-NEXT: store i32 5, ptr [[CALL]], align 4
-  // CHECK-NEXT: [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i32, ptr [[CALL]], i64 1
+  // CHECK-NEXT: [[ARRAYINIT_ELEMENT:%.*]] = getelementptr inbounds i8, ptr [[CALL]], i64 4
   // CHECK-NEXT: store i32 6, ptr [[ARRAYINIT_ELEMENT]], align 4
-  // CHECK-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds [2 x i32], ptr %call, i64 1
+  // CHECK-NEXT: [[ARRAY_EXP_NEXT:%.*]] = getelementptr inbounds i8, ptr %call, i64 8
   // CHECK-NEXT: store i32 7, ptr [[ARRAY_EXP_NEXT]], align 4
-  // CHECK-NEXT: [[ARRAYINIT_ELEMENT2:%.*]] = getelementptr inbounds i32, ptr [[ARRAY_EXP_NEXT]], i64 1
+  // CHECK-NEXT: [[ARRAYINIT_ELEMENT2:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_EXP_NEXT]], i64 4
   // CHECK-NEXT: store i32 8, ptr [[ARRAYINIT_ELEMENT2]], align 4
-  // CHECK-NEXT: [[ARRAY_EXP_NEXT3:%.*]] = getelementptr inbounds [2 x i32], ptr [[ARRAY_EXP_NEXT]], i64 1
+  // CHECK-NEXT: [[ARRAY_EXP_NEXT3:%.*]] = getelementptr inbounds i8, ptr [[ARRAY_EXP_NEXT]], i64 8
   // CHECK-NEXT: call void @llvm.memset.p0.i64(ptr align 4 [[ARRAY_EXP_NEXT3]], i8 0, i64 16, i1 false)
   // CHECK-NEXT: store ptr [[CALL_PTR]], ptr [[ARR_10]], align 8
   // CHECK-NEXT: ret void

@@ -109,3 +109,51 @@ module {
     cir.return
   }
 }
+
+// -----
+
+!u8i = !cir.int<u, 8>
+
+module {
+  cir.func @bitcast_data_to_predicate(%v: !cir.vector<16 x !u8i, sve_data>) {
+    // expected-error@+1 {{bitcast between fixed-length and scalable vectors requires a fixed-length vector that is generic or of the same SVE kind}}
+    %0 = cir.cast bitcast %v : !cir.vector<16 x !u8i, sve_data> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+module {
+  cir.func @bitcast_data_element_type(%v: !cir.vector<16 x !s32i, sve_data>) {
+    // expected-error@+1 {{bitcast between fixed-length and scalable SVE data vectors requires the same element type}}
+    %0 = cir.cast bitcast %v : !cir.vector<16 x !s32i, sve_data> -> !cir.vector<[4] x !cir.float, sve_data>
+    cir.return
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+module {
+  cir.func @bitcast_generic_data_element_type(%v: !cir.vector<16 x !s32i>) {
+    // expected-error@+1 {{bitcast between fixed-length and scalable SVE data vectors requires the same element type}}
+    %0 = cir.cast bitcast %v : !cir.vector<16 x !s32i> -> !cir.vector<[4] x !cir.float, sve_data>
+    cir.return
+  }
+}
+
+// -----
+
+!s16i = !cir.int<s, 16>
+
+module {
+  cir.func @bitcast_generic_to_predicate(%v: !cir.vector<4 x !s16i>) {
+    // expected-error@+1 {{bitcast between fixed-length and scalable SVE predicates requires 8-bit integer elements in the fixed-length vector}}
+    %0 = cir.cast bitcast %v : !cir.vector<4 x !s16i> -> !cir.vector<[16] x !cir.int<u, 1>, sve_predicate>
+    cir.return
+  }
+}

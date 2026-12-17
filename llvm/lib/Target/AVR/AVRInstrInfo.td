@@ -975,7 +975,7 @@ let hasSideEffects = 0, mayLoad = 1 in {
     //   ld    Rd+1, P+
     //   subiw P,    q+2
     let Constraints = "@earlyclobber $dst" in
-    def LDDWRdPtrQ : Pseudo<(outs DREGS:$dst), (ins memri:$memri),
+    def LDDWRdPtrQ : Pseudo<(outs DREGSNOZ:$dst), (ins memri:$memri),
                             "lddw\t$dst, $memri",
                             [(set i16:$dst, (load addr:$memri))]>,
                      Requires<[HasSRAM]>;
@@ -1017,6 +1017,11 @@ class AtomicLoadOp<PatFrag Op, RegisterClass DRC, RegisterClass PTRRC>
     : Pseudo<(outs DRC:$rd), (ins PTRRC:$rr, DRC:$operand), "atomic_op",
              [(set DRC:$rd, (Op i16:$rr, DRC:$operand))]>;
 
+let hasSideEffects = 0, mayLoad = 1, mayStore = 1 in
+class AtomicCmpSwap<PatFrag Op, RegisterClass DRC, RegisterClass PTRRC>
+    : Pseudo<(outs DRC:$rd), (ins PTRRC:$rr, DRC:$cmp, DRC:$swap), "atomic_op",
+             [(set DRC:$rd, (Op i16:$rr, DRC:$cmp, DRC:$swap))]>;
+
 // Atomic instructions
 // ===================
 //
@@ -1046,6 +1051,9 @@ let usesCustomInserter = 1, Defs = [SREG] in {
   def AtomicLoadOr16 : AtomicLoadOp16<atomic_load_or_i16>;
   def AtomicLoadXor8 : AtomicLoadOp8<atomic_load_xor_i8>;
   def AtomicLoadXor16 : AtomicLoadOp16<atomic_load_xor_i16>;
+  def AtomicCmpSwap8 : AtomicCmpSwap<atomic_cmp_swap_i8, GPR8, PTRREGS>;
+  def AtomicCmpSwap16
+      : AtomicCmpSwap<atomic_cmp_swap_i16, DREGSNOZ, PTRDISPREGS>;
 }
 
 let hasSideEffects = 1 in
@@ -1188,7 +1196,7 @@ let isReMaterializable = 1, mayLoad = 1, hasSideEffects = 0 in {
                   Requires<[HasLPM]>;
 
     let Constraints = "@earlyclobber $dst" in
-    def LPMWRdZ : Pseudo<(outs DREGS:$dst), (ins ZREG:$z), "lpmw\t$dst, $z", []>,
+    def LPMWRdZ : Pseudo<(outs DREGSNOZ:$dst), (ins ZREG:$z), "lpmw\t$dst, $z", []>,
                   Requires<[HasLPM]>;
   }
 
@@ -1203,7 +1211,7 @@ let mayLoad = 1, hasSideEffects = 0 in {
                          "lpm\t$rd, $z+", []>,
                    Requires<[HasLPMX]>;
 
-    def LPMWRdZPi : Pseudo<(outs DREGS:$dst), (ins ZREG:$z),
+    def LPMWRdZPi : Pseudo<(outs DREGSNOZ:$dst), (ins ZREG:$z),
                            "lpmw\t$dst, $z+", []>,
                     Requires<[HasLPMX]>;
   }
@@ -1231,7 +1239,7 @@ let mayLoad = 1, hasSideEffects = 0 in {
                    Requires<[HasELPM]>;
 
     let Constraints = "@earlyclobber $dst" in
-    def ELPMWRdZ : Pseudo<(outs DREGS:$dst), (ins ZREG:$z, LD8:$p),
+    def ELPMWRdZ : Pseudo<(outs DREGSNOZ:$dst), (ins ZREG:$z, LD8:$p),
                           "elpmw\t$dst, $z, $p", []>,
                    Requires<[HasELPM]>;
   }
@@ -1242,7 +1250,7 @@ let mayLoad = 1, hasSideEffects = 0 in {
                             "elpmb\t$dst, $z+, $p", []>,
                      Requires<[HasELPMX]>;
 
-    def ELPMWRdZPi : Pseudo<(outs DREGS:$dst), (ins ZREG:$z, LD8:$p),
+    def ELPMWRdZPi : Pseudo<(outs DREGSNOZ:$dst), (ins ZREG:$z, LD8:$p),
                             "elpmw\t$dst, $z+, $p", []>,
                      Requires<[HasELPMX]>;
   }

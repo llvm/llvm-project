@@ -439,3 +439,74 @@ func.func @unstructured_loop_tile(%arg0: memref<16xf32>, %n: index) {
   } seq unstructured
   return
 }
+
+// Test data clause placement. Private and firstprivate should be moved to the
+// element loop. The reduction stays on the tile loop only.
+
+acc.private.recipe @privatization_memref_f32 : memref<f32> init {
+^bb0(%arg0: memref<f32>):
+  %0 = memref.alloca() : memref<f32>
+  acc.yield %0 : memref<f32>
+}
+
+acc.firstprivate.recipe @firstprivatization_memref_f32 : memref<f32> init {
+^bb0(%arg0: memref<f32>):
+  %0 = memref.alloca() : memref<f32>
+  acc.yield %0 : memref<f32>
+} copy {
+^bb0(%arg0: memref<f32>, %arg1: memref<f32>):
+  %0 = memref.load %arg0[] : memref<f32>
+  memref.store %0, %arg1[] : memref<f32>
+  acc.terminator
+}
+
+acc.reduction.recipe @reduction_add_memref_f32 : memref<f32> reduction_operator <add> init {
+^bb0(%arg0: memref<f32>):
+  %cst = arith.constant 0.000000e+00 : f32
+  %0 = memref.alloca() : memref<f32>
+  memref.store %cst, %0[] : memref<f32>
+  acc.yield %0 : memref<f32>
+} combiner {
+^bb0(%arg0: memref<f32>, %arg1: memref<f32>):
+  %0 = memref.load %arg0[] : memref<f32>
+  %1 = memref.load %arg1[] : memref<f32>
+  %2 = arith.addf %0, %1 : f32
+  memref.store %2, %arg0[] : memref<f32>
+  acc.yield %arg0 : memref<f32>
+}
+
+// CHECK-LABEL: func.func @tile_with_data_clauses
+// CHECK:         %[[PRIV:.*]] = acc.private varPtr
+// CHECK:         %[[FPRIV:.*]] = acc.firstprivate varPtr
+// CHECK:         %[[RED:.*]] = acc.reduction varPtr
+// CHECK:         acc.loop reduction(%[[RED]] : memref<f32>) control(
+// CHECK:           acc.loop private(%[[PRIV]] : memref<f32>) firstprivate(%[[FPRIV]] : memref<f32>) control(
+// CHECK:             memref.load %[[FPRIV]][]
+// CHECK:             memref.store %{{.*}}, %[[PRIV]][]
+// CHECK:             memref.load %[[RED]][]
+// CHECK:             memref.store %{{.*}}, %[[RED]][]
+// CHECK:             acc.yield
+// CHECK:           } independent
+// CHECK:           acc.yield
+// CHECK:         } independent
+func.func @tile_with_data_clauses(%arg0: memref<16xf32>, %t: memref<f32>, %s: memref<f32>, %sum: memref<f32>) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c1 = arith.constant 1 : index
+  %c4 = arith.constant 4 : index
+  %priv = acc.private varPtr(%t : memref<f32>) recipe(@privatization_memref_f32) -> memref<f32>
+  %fpriv = acc.firstprivate varPtr(%s : memref<f32>) recipe(@firstprivatization_memref_f32) -> memref<f32>
+  %red = acc.reduction varPtr(%sum : memref<f32>) recipe(@reduction_add_memref_f32) -> memref<f32>
+  acc.loop tile({%c4 : index}) private(%priv : memref<f32>) firstprivate(%fpriv : memref<f32>) reduction(%red : memref<f32>) control(%i : index) = (%c0 : index) to (%c16 : index) step (%c1 : index) {
+    %v = memref.load %arg0[%i] : memref<16xf32>
+    %scale = memref.load %fpriv[] : memref<f32>
+    %tv = arith.mulf %v, %scale : f32
+    memref.store %tv, %priv[] : memref<f32>
+    %tmp = memref.load %priv[] : memref<f32>
+    %acc = memref.load %red[] : memref<f32>
+    %next = arith.addf %acc, %tmp : f32
+    memref.store %next, %red[] : memref<f32>
+    acc.yield
+  } independent
+  return
+}
