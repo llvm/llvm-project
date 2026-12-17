@@ -136,7 +136,7 @@ class ReportDesc {
   void operator = (const ReportDesc&);
 };
 
-// Format and output the report to the console/log. No additional logic.
+// Format and output the report to the console/log, and notify ReportReceiver.
 void PrintReport(const ReportDesc *rep);
 void PrintStack(const ReportStack *stack);
 #if !SANITIZER_GO
