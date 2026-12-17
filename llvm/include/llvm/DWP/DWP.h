@@ -2,6 +2,7 @@
 #define LLVM_DWP_DWP_H
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -157,7 +158,9 @@ public:
 
 class DWPStringPool {
   DWPWriter &Out;
-  DenseMap<StringRef, uint64_t> Pool;
+  // Cache the hashes so that growing the pool does not need to rehash the
+  // strings, which are spread over all the inputs.
+  DenseMap<CachedHashStringRef, uint64_t> Pool;
   uint64_t Offset = 0;
 
 public:
@@ -167,7 +170,7 @@ public:
     assert(strlen(Str) + 1 == Length && "Ensure length hint is correct");
 
     StringRef Key(Str, Length);
-    auto Pair = Pool.insert(std::make_pair(Key, Offset));
+    auto Pair = Pool.insert(std::make_pair(CachedHashStringRef(Key), Offset));
     if (Pair.second) {
       Out.emitBytes(Key);
       Offset += Length;
@@ -176,7 +179,7 @@ public:
     return Pair.first->second;
   }
 
-  void clear() { Pool = DenseMap<StringRef, uint64_t>(); }
+  void clear() { Pool = DenseMap<CachedHashStringRef, uint64_t>(); }
 };
 
 struct UnitIndexEntry {
