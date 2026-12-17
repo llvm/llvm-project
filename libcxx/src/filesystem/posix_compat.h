@@ -340,25 +340,25 @@ inline wchar_t* realpath(const wchar_t* path, [[maybe_unused]] wchar_t* resolved
     return nullptr;
   }
 
-  size_t buffer_size = 0;
+  size_t required_size = 0;
 
   {
     // Second arg to GetFinalPathNameByHandleW is _In_ not _In_opt_, so we need to pass _something_.
     wchar_t buffer[1] = { L'\0' };
-    buffer_size       = GetFinalPathNameByHandleW(h, &buffer[0], 1, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-    if (!buffer_size) {
+    required_size     = GetFinalPathNameByHandleW(h, &buffer[0], 1, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (!required_size) {
       return nullptr;
     }
   }
 
-  std::unique_ptr<wchar_t, decltype(&::free)> buffer(static_cast<wchar_t*>(malloc(buffer_size * sizeof(wchar_t))), &::free);
+  std::unique_ptr<wchar_t, decltype(&::free)> buffer(static_cast<wchar_t*>(malloc(required_size * sizeof(wchar_t))), &::free);
   if (buffer.get() == nullptr) {
     SetLastError(ERROR_NOT_ENOUGH_MEMORY);
     return nullptr;
   }
 
-  size_t path_length = GetFinalPathNameByHandleW(h, buffer.get(), buffer_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-  if ((!path_length) || (path_length >= buffer_size)) {
+  size_t path_length = GetFinalPathNameByHandleW(h, buffer.get(), required_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  if ((!path_length) || (path_length >= required_size)) {
     return nullptr;
   }
 
