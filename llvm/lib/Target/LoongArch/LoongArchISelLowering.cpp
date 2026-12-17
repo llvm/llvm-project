@@ -537,6 +537,7 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
     setTargetDAGCombine(ISD::SIGN_EXTEND);
     setTargetDAGCombine(ISD::MUL);
     setTargetDAGCombine({ISD::SREM, ISD::UREM});
+    setTargetDAGCombine(ISD::BUILD_VECTOR);
   }
 
   // Set DAG combine for 'LASX' feature.
@@ -3954,6 +3955,138 @@ static SDValue fillSubVectorFromBuildVector(BuildVectorSDNode *Node,
   return Vector;
 }
 
+/// Return true if \p V is the GPR mask of a [X]VMSK* node.
+static bool isVMSK(SDValue V) {
+  switch (V.getOpcode()) {
+  default:
+    return false;
+  case LoongArchISD::VMSKLTZ:
+  case LoongArchISD::VMSKGEZ:
+  case LoongArchISD::VMSKEQZ:
+  case LoongArchISD::VMSKNEZ:
+  case LoongArchISD::XVMSKLTZ:
+  case LoongArchISD::XVMSKGEZ:
+  case LoongArchISD::XVMSKEQZ:
+  case LoongArchISD::XVMSKNEZ:
+    return true;
+  }
+}
+
+/// Look through zero-extended bit field extractions of \p V. On return, the low
+/// \p Width bits of the original value are the bits [Lsb, Lsb + Width) of the
+/// returned value, and its higher bits are zero.
+static SDValue peekThroughBitFieldExtract(SDValue V, unsigned &Lsb,
+                                          unsigned &Width) {
+  Lsb = 0;
+
+  while (true) {
+    // V is the bits [Shift, Shift + Len) of its operand 0, zero-extended.
+    unsigned Shift = 0, Len;
+    switch (V.getOpcode()) {
+    default:
+      return V;
+    case ISD::AND: {
+      auto *C = dyn_cast<ConstantSDNode>(V.getOperand(1));
+      if (!C || !C->getAPIntValue().isMask())
+        return V;
+      Len = C->getAPIntValue().countr_one();
+      break;
+    }
+    case ISD::SRL: {
+      auto *C = dyn_cast<ConstantSDNode>(V.getOperand(1));
+      if (!C || C->getAPIntValue().uge(V.getScalarValueSizeInBits()))
+        return V;
+      Shift = C->getZExtValue();
+      Len = V.getScalarValueSizeInBits() - Shift;
+      break;
+    }
+    case LoongArchISD::BSTRPICK:
+      Shift = V.getConstantOperandVal(2);
+      Len = V.getConstantOperandVal(1) - Shift + 1;
+      break;
+    }
+
+    // None of the demanded bits come from the operand.
+    if (Lsb >= Len)
+      return V;
+    Width = std::min(Width, Len - Lsb);
+    Lsb += Shift;
+    V = V.getOperand(0);
+  }
+}
+
+/// Lower a BUILD_VECTOR to [X]VMSK* if the first element of each 128-bit lane
+/// is the mask of that lane and the other elements are zero or undef.
+///
+/// The [X]VMSK* instructions write exactly this vector, so there is no need to
+/// move the mask to GPR and back.
+static SDValue lowerBUILD_VECTORAsVMSK(BuildVectorSDNode *Node, const SDLoc &DL,
+                                       SelectionDAG &DAG) {
+  MVT VT = Node->getSimpleValueType(0);
+  unsigned NumElts = VT.getVectorNumElements();
+  unsigned NumLanes = VT.getSizeInBits() / 128;
+  unsigned NumLaneElts = NumElts / NumLanes;
+  SDValue Msk;
+
+  for (unsigned I = 0; I < NumElts; ++I) {
+    SDValue Elt = Node->getOperand(I);
+    if (Elt.isUndef())
+      continue;
+
+    if (I % NumLaneElts != 0) {
+      if (!isNullConstant(Elt))
+        return SDValue();
+      continue;
+    }
+
+    unsigned Lsb, Width = VT.getScalarSizeInBits();
+    SDValue V = peekThroughBitFieldExtract(Elt, Lsb, Width);
+    if (!isVMSK(V) || (Msk && Msk != V))
+      return SDValue();
+    Msk = V;
+
+    MVT SrcVT = V.getOperand(0).getSimpleValueType();
+    if (SrcVT.getSizeInBits() != VT.getSizeInBits())
+      return SDValue();
+
+    // Must be all the mask bits of this lane. The bits above the mask are zero.
+    unsigned NumSrcElts = SrcVT.getVectorNumElements();
+    unsigned NumLaneBits = NumSrcElts / NumLanes;
+    unsigned LaneLsb = I / NumLaneElts * NumLaneBits;
+    if (Lsb != LaneLsb ||
+        std::min(Lsb + Width, NumSrcElts) != LaneLsb + NumLaneBits)
+      return SDValue();
+  }
+
+  if (!Msk)
+    return SDValue();
+
+  unsigned Opc = LoongArchISD::VMSKLTZ_V;
+  SDValue Src = Msk.getOperand(0);
+  EVT SrcVT = Src.getValueType();
+  switch (Msk.getOpcode()) {
+  default:
+    break;
+  case LoongArchISD::VMSKGEZ:
+  case LoongArchISD::XVMSKGEZ:
+    Opc = LoongArchISD::VMSKGEZ_V;
+    break;
+  case LoongArchISD::VMSKNEZ:
+  case LoongArchISD::XVMSKNEZ:
+    Opc = LoongArchISD::VMSKNEZ_V;
+    break;
+  case LoongArchISD::VMSKEQZ:
+  case LoongArchISD::XVMSKEQZ:
+    // Inverting the result of [x]vmsknz.b would also set the bits above the
+    // mask.
+    Src =
+        DAG.getSetCC(DL, SrcVT, Src, DAG.getConstant(0, DL, SrcVT), ISD::SETEQ);
+    break;
+  }
+
+  return DAG.getBitcast(VT, DAG.getNode(Opc, DL, SrcVT, Src));
+}
+
 SDValue LoongArchTargetLowering::lowerBUILD_VECTOR(SDValue Op,
                                                    SelectionDAG &DAG) const {
   BuildVectorSDNode *Node = cast<BuildVectorSDNode>(Op);
@@ -3975,6 +4108,9 @@ SDValue LoongArchTargetLowering::lowerBUILD_VECTOR(SDValue Op,
     return SDValue();
 
   if (SDValue Result = lowerBUILD_VECTORAsBroadCastLoad(Node, DL, DAG))
+    return Result;
+
+  if (SDValue Result = lowerBUILD_VECTORAsVMSK(Node, DL, DAG))
     return Result;
 
   if (Node->isConstantSplat(SplatValue, SplatUndef, SplatBitSize, HasAnyUndefs,
@@ -7100,6 +7236,35 @@ static SDValue performADDCombine(SDNode *N, SelectionDAG &DAG,
                      DL, VT, X, Shift);
 }
 
+/// Extract the bits [Lsb, Msb] of the BSTRPICK node \p V from its source.
+static SDValue extractFromBSTRPICK(SDValue V, uint64_t Msb, uint64_t Lsb,
+                                   const SDLoc &DL, SelectionDAG &DAG) {
+  // [x]vpickve2gr.{hu/wu} zero-extends for free, so if V has other users, that
+  // would move the vector element to GPR twice.
+  if (V.getOpcode() != LoongArchISD::BSTRPICK ||
+      (!V.hasOneUse() &&
+       V.getOperand(0).getOpcode() == ISD::EXTRACT_VECTOR_ELT))
+    return SDValue();
+
+  uint64_t SrcMsb = V.getConstantOperandVal(1);
+  uint64_t SrcLsb = V.getConstantOperandVal(2);
+  Msb = std::min(SrcMsb, SrcLsb + Msb);
+  Lsb += SrcLsb;
+  if (Lsb > Msb)
+    return SDValue();
+
+  EVT VT = V.getValueType();
+  // Prefer andi.
+  if (Lsb == 0 && Msb < 12)
+    return DAG.getNode(
+        ISD::AND, DL, VT, V.getOperand(0),
+        DAG.getConstant(maskTrailingOnes<uint64_t>(Msb + 1), DL, VT));
+  EVT IdxVT = V.getOperand(1).getValueType();
+  return DAG.getNode(LoongArchISD::BSTRPICK, DL, VT, V.getOperand(0),
+                     DAG.getConstant(Msb, DL, IdxVT),
+                     DAG.getConstant(Lsb, DL, IdxVT));
+}
+
 static SDValue performANDCombine(SDNode *N, SelectionDAG &DAG,
                                  TargetLowering::DAGCombinerInfo &DCI,
                                  const LoongArchSubtarget &Subtarget) {
@@ -7128,6 +7293,10 @@ static SDValue performANDCombine(SDNode *N, SelectionDAG &DAG,
   if (!(CN = dyn_cast<ConstantSDNode>(SecondOperand)) ||
       !isShiftedMask_64(CN->getZExtValue(), SMIdx, SMLen))
     return SDValue();
+
+  if (SMIdx == 0)
+    if (SDValue V = extractFromBSTRPICK(FirstOperand, SMLen - 1, 0, DL, DAG))
+      return V;
 
   if (FirstOperandOpc == ISD::SRA || FirstOperandOpc == ISD::SRL) {
     // Pattern match BSTRPICK.
@@ -7340,6 +7509,12 @@ static SDValue performSRLCombine(SDNode *N, SelectionDAG &DAG,
   MVT GRLenVT = Subtarget.getGRLenVT();
   unsigned MaskIdx, MaskLen;
   uint64_t Shamt;
+
+  CN = dyn_cast<ConstantSDNode>(N->getOperand(1));
+  if (CN && CN->getAPIntValue().ult(ValTy.getSizeInBits()))
+    if (SDValue V = extractFromBSTRPICK(FirstOperand, ValTy.getSizeInBits() - 1,
+                                        CN->getZExtValue(), DL, DAG))
+      return V;
 
   // The first operand must be an AND and the second operand of the AND must be
   // a shifted mask.
@@ -8010,9 +8185,117 @@ Retry2:
   return SDValue();
 }
 
+/// Return true if \p V is a constant with only the low \p Width bits set, which
+/// doesn't fit in the immediate of xori.
+static bool isLowMaskNotUImm12(SDValue V, unsigned &Width) {
+  auto *C = dyn_cast<ConstantSDNode>(V);
+  if (!C || C->isAllOnes() || !C->getAPIntValue().isMask())
+    return false;
+  Width = C->getAPIntValue().countr_one();
+  return Width > 12;
+}
+
+/// Return the inverse of the mask \p Msk if it is a [X]VMSK* node of \p Width
+/// bits without other users.
+static SDValue invertVMSK(SDValue Msk, unsigned Width, SelectionDAG &DAG) {
+  if (!isVMSK(Msk) || !Msk.hasOneUse())
+    return SDValue();
+
+  SDLoc DL(Msk);
+  SDValue Src = Msk.getOperand(0);
+  MVT SrcVT = Src.getSimpleValueType();
+  if (SrcVT.getVectorNumElements() != Width)
+    return SDValue();
+
+  unsigned Opc = Msk.getOpcode();
+  switch (Opc) {
+  case LoongArchISD::VMSKLTZ:
+  case LoongArchISD::XVMSKLTZ:
+    // There is only [x]vmskgez.b, invert the source for the wider elements.
+    if (SrcVT.getScalarType() != MVT::i8)
+      Src = DAG.getNOT(DL, Src, SrcVT);
+    else
+      Opc = Opc == LoongArchISD::VMSKLTZ ? LoongArchISD::VMSKGEZ
+                                         : LoongArchISD::XVMSKGEZ;
+    break;
+  case LoongArchISD::VMSKGEZ:
+    Opc = LoongArchISD::VMSKLTZ;
+    break;
+  case LoongArchISD::XVMSKGEZ:
+    Opc = LoongArchISD::XVMSKLTZ;
+    break;
+  case LoongArchISD::VMSKEQZ:
+    Opc = LoongArchISD::VMSKNEZ;
+    break;
+  case LoongArchISD::XVMSKEQZ:
+    Opc = LoongArchISD::XVMSKNEZ;
+    break;
+  case LoongArchISD::VMSKNEZ:
+    Opc = LoongArchISD::VMSKEQZ;
+    break;
+  case LoongArchISD::XVMSKNEZ:
+    Opc = LoongArchISD::XVMSKEQZ;
+    break;
+  }
+  return DAG.getNode(Opc, DL, Msk.getValueType(), Src);
+}
+
+/// Return true if \p V is a bit field of the mask of a [X]VMSK* node, or the OR
+/// of two of them, as generated for the 256-bit vectors without LASX.
+static bool isVMSKBitField(SDValue V) {
+  auto IsMsk = [](SDValue V) {
+    if (V.getOpcode() == ISD::SHL)
+      V = V.getOperand(0);
+    unsigned Lsb, Width = V.getScalarValueSizeInBits();
+    return isVMSK(peekThroughBitFieldExtract(V, Lsb, Width));
+  };
+  if (V.getOpcode() == ISD::OR)
+    return IsMsk(V.getOperand(0)) && IsMsk(V.getOperand(1));
+  return IsMsk(V);
+}
+
+/// Inverting a zero-extended vector mask of more than 12 bits is a XOR with a
+/// constant that has to be materialized. Avoid that by inverting the mask in
+/// the vector, or else with NOR and BSTRPICK.
+static SDValue combineInvertedVMSK(SDNode *N, SelectionDAG &DAG,
+                                   TargetLowering::DAGCombinerInfo &DCI,
+                                   const LoongArchSubtarget &Subtarget) {
+  MVT GRLenVT = Subtarget.getGRLenVT();
+  SDValue V = N->getOperand(0);
+  unsigned Width;
+  if (N->getValueType(0) != GRLenVT ||
+      !isLowMaskNotUImm12(N->getOperand(1), Width))
+    return SDValue();
+
+  if (SDValue InvMsk = invertVMSK(V, Width, DAG))
+    return InvMsk;
+
+  // BSTRPICK requires the 32S feature.
+  if (!Subtarget.has32S())
+    return SDValue();
+
+  // Don't hide the OR of two masks from the generic combines.
+  if (V.getOpcode() == ISD::OR && !DCI.isAfterLegalizeDAG())
+    return SDValue();
+
+  // The bits cleared by BSTRPICK must be zero in V.
+  if (!isVMSKBitField(V) ||
+      !DAG.MaskedValueIsZero(V, ~N->getConstantOperandAPInt(1)))
+    return SDValue();
+
+  SDLoc DL(N);
+  return DAG.getNode(
+      LoongArchISD::BSTRPICK, DL, GRLenVT, DAG.getNOT(DL, V, GRLenVT),
+      DAG.getConstant(Width - 1, DL, GRLenVT), DAG.getConstant(0, DL, GRLenVT));
+}
+
 static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
+                                 TargetLowering::DAGCombinerInfo &DCI,
                                  const LoongArchSubtarget &Subtarget) {
   if (SDValue V = combineVectorBitOpOfBitcastShl(N, DAG))
+    return V;
+
+  if (SDValue V = combineInvertedVMSK(N, DAG, DCI, Subtarget))
     return V;
 
   EVT VT = N->getValueType(0);
@@ -8339,6 +8622,13 @@ static SDValue performSETCCCombine(SDNode *N, SelectionDAG &DAG,
   if (N->getValueType(0) == Subtarget.getGRLenVT())
     if (SDValue V = foldVMskZeroTest(N0, N1, CC, DL, DAG, Subtarget))
       return V;
+
+  // Compare the inverted mask with zero instead of materializing a constant.
+  unsigned Width;
+  if (isIntEqualitySetCC(CC) && isLowMaskNotUImm12(N1, Width))
+    if (SDValue InvMsk = invertVMSK(N0, Width, DAG))
+      return DAG.getSetCC(DL, VT, InvMsk,
+                          DAG.getConstant(0, DL, InvMsk.getValueType()), CC);
 
   if (SDValue V = combineTruncZExtAndSetcc(N, DAG, VT, CC, DL))
     return V;
@@ -9443,6 +9733,313 @@ static SDValue performVREPLVECombine(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
+/// Collect the vectors of VecBits bits that hold the low IdxBits bits of the
+/// scalar Idx at bit position BitPos, looking through operations that leave
+/// those bits unchanged. The vectors are ordered from the outermost to the
+/// innermost one.
+static void collectShuffleIndexVectors(SDValue Idx, unsigned IdxBits,
+                                       unsigned BitPos, unsigned VecBits,
+                                       SmallVectorImpl<SDValue> &Vecs) {
+  // Returns true if the binary operation keeps the low IdxBits bits of its
+  // first operand. Undefined elements of a splat can be ignored, as an index
+  // computed from them is undefined as well.
+  auto PreservesIdxBits = [IdxBits](SDValue V) {
+    ConstantSDNode *C =
+        isConstOrConstSplat(V.getOperand(1), /*AllowUndefs=*/true);
+    if (!C)
+      return false;
+    if (V.getOpcode() == ISD::AND)
+      return C->getAPIntValue().countr_one() >= IdxBits;
+    assert(V.getOpcode() == ISD::OR && "Unexpected opcode");
+    return C->getAPIntValue().countr_zero() >= IdxBits;
+  };
+
+  // Look through the scalar operations first.
+  while (Idx.getOpcode() != ISD::EXTRACT_VECTOR_ELT) {
+    switch (Idx.getOpcode()) {
+    default:
+      return;
+    case ISD::AND:
+    case ISD::OR:
+      if (!PreservesIdxBits(Idx))
+        return;
+      break;
+    case ISD::ANY_EXTEND:
+    case ISD::SIGN_EXTEND:
+    case ISD::ZERO_EXTEND:
+    case ISD::TRUNCATE:
+      break;
+    }
+    Idx = Idx.getOperand(0);
+    if (Idx.getScalarValueSizeInBits() < IdxBits)
+      return;
+  }
+
+  auto *EltNo = dyn_cast<ConstantSDNode>(Idx.getOperand(1));
+  SDValue Vec = Idx.getOperand(0);
+  if (!EltNo || !Vec.getValueType().isFixedLengthVector() ||
+      EltNo->getAPIntValue().uge(Vec.getValueType().getVectorNumElements()))
+    return;
+
+  // Pos is the position of the index in Vec.
+  uint64_t Pos = EltNo->getZExtValue() * Vec.getScalarValueSizeInBits();
+  for (unsigned Depth = 0; Depth != SelectionDAG::MaxRecursionDepth * 2;
+       ++Depth) {
+    EVT VT = Vec.getValueType();
+    unsigned EltBits = VT.getScalarSizeInBits();
+    // This also guarantees that the index doesn't straddle two elements, as Pos
+    // is always a multiple of 8.
+    if (EltBits < 8 || !isPowerOf2_32(EltBits))
+      return;
+    if (VT.getSizeInBits() == VecBits && Pos == BitPos)
+      Vecs.push_back(Vec);
+
+    unsigned Elt = Pos / EltBits;
+    unsigned Offset = Pos % EltBits;
+    switch (Vec.getOpcode()) {
+    default:
+      return;
+    case ISD::BITCAST:
+      if (!Vec.getOperand(0).getValueType().isVector())
+        return;
+      Vec = Vec.getOperand(0);
+      break;
+    case ISD::AND:
+    case ISD::OR:
+      if (Offset != 0 || !PreservesIdxBits(Vec))
+        return;
+      Vec = Vec.getOperand(0);
+      break;
+    case ISD::ANY_EXTEND:
+    case ISD::SIGN_EXTEND:
+    case ISD::ZERO_EXTEND:
+    case ISD::TRUNCATE:
+      if (Offset != 0)
+        return;
+      Vec = Vec.getOperand(0);
+      Pos = uint64_t(Elt) * Vec.getScalarValueSizeInBits();
+      break;
+    case ISD::EXTRACT_SUBVECTOR:
+      Pos += Vec.getConstantOperandVal(1) * EltBits;
+      Vec = Vec.getOperand(0);
+      break;
+    case ISD::CONCAT_VECTORS: {
+      unsigned OpBits = Vec.getOperand(0).getValueSizeInBits();
+      Vec = Vec.getOperand(Pos / OpBits);
+      Pos %= OpBits;
+      break;
+    }
+    case ISD::VECTOR_SHUFFLE: {
+      int M = cast<ShuffleVectorSDNode>(Vec)->getMaskElt(Elt);
+      if (M < 0)
+        return;
+      unsigned NumElts = VT.getVectorNumElements();
+      Vec = Vec.getOperand(M / NumElts);
+      Pos = uint64_t(M % NumElts) * EltBits + Offset;
+      break;
+    }
+    }
+  }
+}
+
+/// Find the vector, and the 128-bit lane in it, that the given 128-bit lane of
+/// V is copied from.
+static std::pair<SDValue, unsigned> getLaneSource(SDValue V, unsigned Lane) {
+  while (true) {
+    switch (V.getOpcode()) {
+    default:
+      return {V, Lane};
+    case ISD::BITCAST:
+      if (!V.getOperand(0).getValueType().isVector())
+        return {V, Lane};
+      V = V.getOperand(0);
+      break;
+    case ISD::CONCAT_VECTORS: {
+      unsigned OpBits = V.getOperand(0).getValueSizeInBits();
+      if (OpBits % 128 != 0)
+        return {V, Lane};
+      unsigned OpLanes = OpBits / 128;
+      V = V.getOperand(Lane / OpLanes);
+      Lane %= OpLanes;
+      break;
+    }
+    case ISD::VECTOR_SHUFFLE: {
+      if (V.getScalarValueSizeInBits() > 128)
+        return {V, Lane};
+      unsigned NumElts = V.getValueType().getVectorNumElements();
+      unsigned NumLaneElts = 128 / V.getScalarValueSizeInBits();
+      ArrayRef<int> Mask = cast<ShuffleVectorSDNode>(V)->getMask().slice(
+          Lane * NumLaneElts, NumLaneElts);
+      const int *First = find_if(Mask, [](int M) { return M >= 0; });
+      if (First == Mask.end())
+        return {V, Lane};
+      int Base = *First - (First - Mask.begin());
+      if (Base < 0 || Base % NumLaneElts != 0 ||
+          any_of(
+              enumerate(Mask),
+              [Base](const auto &M) {
+                return M.value() >= 0 && M.value() != Base + int(M.index());
+              }))
+        return {V, Lane};
+      V = V.getOperand(Base / NumElts);
+      Lane = (Base % NumElts) / NumLaneElts;
+      break;
+    }
+    }
+  }
+}
+
+/// Build a vector of type VT by concatenating 128-bit lanes of V.
+static SDValue buildVectorFromLanes(SDValue V, ArrayRef<unsigned> Lanes, MVT VT,
+                                    const SDLoc &DL, SelectionDAG &DAG) {
+  SmallVector<std::pair<SDValue, unsigned>, 2> Srcs;
+  for (unsigned Lane : Lanes)
+    Srcs.push_back(getLaneSource(V, Lane));
+
+  // The lanes make up a whole vector.
+  SDValue Src = Srcs[0].first;
+  if (Src.getValueSizeInBits() == VT.getSizeInBits() &&
+      all_of(enumerate(Srcs), [Src](const auto &S) {
+        return S.value().first == Src && S.value().second == S.index();
+      }))
+    return DAG.getBitcast(VT, Src);
+
+  MVT LaneVT = MVT::getVectorVT(VT.getVectorElementType(),
+                                128 / VT.getScalarSizeInBits());
+  SmallVector<SDValue, 2> Ops;
+  for (auto [LaneSrc, Lane] : Srcs) {
+    unsigned NumLanes = LaneSrc.getValueSizeInBits() / 128;
+    if (NumLanes != 1) {
+      EVT SrcVT = EVT::getVectorVT(*DAG.getContext(), VT.getVectorElementType(),
+                                   NumLanes * LaneVT.getVectorNumElements());
+      LaneSrc =
+          DAG.getExtractSubvector(DL, LaneVT, DAG.getBitcast(SrcVT, LaneSrc),
+                                  Lane * LaneVT.getVectorNumElements());
+    }
+    Ops.push_back(DAG.getBitcast(LaneVT, LaneSrc));
+  }
+  return Ops.size() == 1 ? Ops[0]
+                         : DAG.getNode(ISD::CONCAT_VECTORS, DL, VT, Ops);
+}
+
+/// Combine a BUILD_VECTOR whose elements are all extracted from one
+/// double-width vector, at indices given by the corresponding elements of
+/// another vector, to [X]VSHUF:
+///
+///   (build_vector (extract_vector_elt (concat_vectors Lo, Hi), Idx[0]),
+///                 (extract_vector_elt (concat_vectors Lo, Hi), Idx[1]), ...)
+///   -> (VSHUF Idx, Hi, Lo)
+///
+/// XVSHUF selects within 128-bit lanes, so for 256-bit vectors, the indices in
+/// each lane of the result must be known to select from a single pair of lanes
+/// of the double-width vector.
+///
+/// This has to be done before type legalization, which splits the double-width
+/// vector.
+static SDValue performBUILD_VECTORCombine(SDNode *N, SelectionDAG &DAG,
+                                          TargetLowering::DAGCombinerInfo &DCI,
+                                          const LoongArchSubtarget &Subtarget) {
+  EVT ResVT = N->getValueType(0);
+  if (!DCI.isBeforeLegalize() || !ResVT.isSimple() ||
+      !DAG.getTargetLoweringInfo().isTypeLegal(ResVT))
+    return SDValue();
+
+  MVT VT = ResVT.getSimpleVT();
+  unsigned VecBits = VT.getSizeInBits();
+  unsigned EltBits = VT.getScalarSizeInBits();
+  if ((VecBits != 128 && VecBits != 256) || EltBits < 8)
+    return SDValue();
+
+  unsigned NumElts = VT.getVectorNumElements();
+  unsigned NumLanes = VecBits / 128;
+  unsigned NumLaneElts = NumElts / NumLanes;
+  // Each element is selected from a pair of lanes.
+  unsigned IdxBits = Log2_32(NumLaneElts * 2);
+
+  SDValue Src;
+  SmallVector<SDValue, 8> IdxVecs;
+  SmallVector<std::optional<unsigned>, 2> LanePairs(NumLanes);
+  bool AllConstant = true;
+  for (unsigned I = 0; I != NumElts; ++I) {
+    SDValue Elt = N->getOperand(I);
+    if (Elt.isUndef())
+      continue;
+    if (Elt.getOpcode() != ISD::EXTRACT_VECTOR_ELT ||
+        isa<ConstantSDNode>(Elt.getOperand(1)))
+      return SDValue();
+
+    if (!Src) {
+      Src = Elt.getOperand(0);
+      EVT SrcVT = Src.getValueType();
+      if (!SrcVT.isFixedLengthVector() ||
+          SrcVT.getScalarSizeInBits() != EltBits ||
+          SrcVT.getVectorNumElements() != NumElts * 2)
+        return SDValue();
+    } else if (Src != Elt.getOperand(0)) {
+      return SDValue();
+    }
+
+    SDValue Idx = Elt.getOperand(1);
+    SmallVector<SDValue, 8> Vecs;
+    collectShuffleIndexVectors(Idx, IdxBits, I * EltBits, VecBits, Vecs);
+    if (IdxVecs.empty())
+      IdxVecs = std::move(Vecs);
+    else
+      erase_if(IdxVecs, [&Vecs](SDValue V) { return !is_contained(Vecs, V); });
+    if (IdxVecs.empty())
+      return SDValue();
+
+    KnownBits Known = DAG.computeKnownBits(Idx);
+    AllConstant &= Known.isConstant();
+
+    // Out-of-range indices produce poison, so a 128-bit vector can only select
+    // from the sole pair of lanes.
+    unsigned LanePair = 0;
+    if (NumLanes == 2) {
+      if (Known.Zero[IdxBits])
+        LanePair = 0;
+      else if (Known.One[IdxBits])
+        LanePair = 1;
+      else
+        return SDValue();
+    }
+    std::optional<unsigned> &Expected = LanePairs[I / NumLaneElts];
+    if (Expected && *Expected != LanePair)
+      return SDValue();
+    Expected = LanePair;
+  }
+
+  // Indices that are known to be constant will be folded, which allows for a
+  // better lowering as a shuffle with a constant mask.
+  if (!Src || AllConstant)
+    return SDValue();
+
+  SDLoc DL(N);
+  SmallVector<unsigned, 2> LoLanes, HiLanes;
+  for (unsigned I = 0; I != NumLanes; ++I) {
+    unsigned LanePair = LanePairs[I].value_or(I);
+    LoLanes.push_back(LanePair * 2);
+    HiLanes.push_back(LanePair * 2 + 1);
+  }
+  SDValue Lo = buildVectorFromLanes(Src, LoLanes, VT, DL, DAG);
+  SDValue Hi = buildVectorFromLanes(Src, HiLanes, VT, DL, DAG);
+
+  // Use the innermost vector, which omits as many redundant operations as
+  // possible.
+  MVT IdxVT = VT.changeVectorElementTypeToInteger();
+  SDValue IdxVec = DAG.getBitcast(IdxVT, IdxVecs.back());
+
+  // [X]VSHUF.B is undefined if any of the upper 3 bits of an index is set, and
+  // on LA264 and LA464, all of [X]VSHUF.{B/H/W/D} write 0 instead of reducing
+  // the index if bit 6 or 7 is set. Keep the indices in range.
+  if (DAG.computeKnownBits(IdxVec).countMaxActiveBits() > 5)
+    IdxVec = DAG.getNode(
+        ISD::AND, DL, IdxVT, IdxVec,
+        DAG.getConstant(APInt::getLowBitsSet(EltBits, IdxBits), DL, IdxVT));
+
+  return DAG.getNode(LoongArchISD::VSHUF, DL, VT, IdxVec, Hi, Lo);
+}
+
 /// Do target-specific dag combines on LoongArchISD::VANDN nodes.
 static SDValue performVANDNCombine(SDNode *N, SelectionDAG &DAG,
                                    TargetLowering::DAGCombinerInfo &DCI,
@@ -10480,7 +11077,7 @@ SDValue LoongArchTargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::OR:
     return performORCombine(N, DAG, DCI, Subtarget);
   case ISD::XOR:
-    return performXORCombine(N, DAG, Subtarget);
+    return performXORCombine(N, DAG, DCI, Subtarget);
   case ISD::SETCC:
     return performSETCCCombine(N, DAG, DCI, Subtarget);
   case ISD::SELECT:
@@ -10511,6 +11108,9 @@ SDValue LoongArchTargetLowering::PerformDAGCombine(SDNode *N,
     return performFP_TO_INTCombine(N, DAG, DCI, Subtarget);
   case ISD::FP_TO_SINT_SAT:
     return performScalarFP_TO_SINTCombine(N, DAG, DCI, Subtarget);
+  case LoongArchISD::BSTRPICK:
+    return extractFromBSTRPICK(N->getOperand(0), N->getConstantOperandVal(1),
+                               N->getConstantOperandVal(2), SDLoc(N), DAG);
   case LoongArchISD::BITREV_W:
     return performBITREV_WCombine(N, DAG, DCI, Subtarget);
   case LoongArchISD::BR_CC:
@@ -10536,6 +11136,8 @@ SDValue LoongArchTargetLowering::PerformDAGCombine(SDNode *N,
     return performVANDNCombine(N, DAG, DCI, Subtarget);
   case LoongArchISD::VREPLVE:
     return performVREPLVECombine(N, DAG, DCI, Subtarget);
+  case ISD::BUILD_VECTOR:
+    return performBUILD_VECTORCombine(N, DAG, DCI, Subtarget);
   case ISD::CONCAT_VECTORS:
     return performCONCAT_VECTORSCombine(N, DAG, DCI, Subtarget);
   case ISD::VSELECT:
@@ -13505,6 +14107,18 @@ void LoongArchTargetLowering::computeKnownBitsForTargetNode(
     Known = Known.extractBits(Msb - Lsb + 1, Lsb).zext(BitWidth);
     break;
   }
+  case LoongArchISD::VMSKLTZ:
+  case LoongArchISD::VMSKGEZ:
+  case LoongArchISD::VMSKEQZ:
+  case LoongArchISD::VMSKNEZ:
+  case LoongArchISD::XVMSKLTZ:
+  case LoongArchISD::XVMSKGEZ:
+  case LoongArchISD::XVMSKEQZ:
+  case LoongArchISD::XVMSKNEZ:
+    // One bit per element, zero-extended to GRLen.
+    Known.Zero.setBitsFrom(
+        Op.getOperand(0).getSimpleValueType().getVectorNumElements());
+    break;
   }
 }
 
