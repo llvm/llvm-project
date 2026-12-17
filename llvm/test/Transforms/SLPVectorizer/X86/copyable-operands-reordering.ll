@@ -18,7 +18,6 @@ define i64 @test(ptr %buf) {
 ; CHECK-NEXT:    [[TMP14:%.*]] = insertelement <4 x i64> [[TMP7]], i64 [[TMP4]], i64 2
 ; CHECK-NEXT:    [[TMP9:%.*]] = load <2 x i8>, ptr [[ARRAYIDX22]], align 1
 ; CHECK-NEXT:    [[TMP10:%.*]] = zext <2 x i8> [[TMP9]] to <2 x i64>
-; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <2 x i64> [[TMP10]], <2 x i64> poison, <4 x i32> <i32 0, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <2 x i64> [[TMP10]], <2 x i64> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP13:%.*]] = shufflevector <4 x i64> [[TMP14]], <4 x i64> [[TMP12]], <4 x i32> <i32 0, i32 1, i32 2, i32 4>
 ; CHECK-NEXT:    [[TMP15:%.*]] = mul <4 x i64> [[TMP13]], <i64 16, i64 24, i64 32, i64 8>

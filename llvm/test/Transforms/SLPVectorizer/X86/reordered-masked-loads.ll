@@ -13,7 +13,6 @@ define void @test() {
 ; CHECK-NEXT:    [[ARRAYIDX_I5_I:%.*]] = getelementptr i8, ptr [[M1]], i64 40
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <5 x double>, ptr [[M1]], align 8
 ; CHECK-NEXT:    [[TMP4:%.*]] = load <3 x double>, ptr [[ARRAYIDX_I5_I]], align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <3 x double> [[TMP4]], <3 x double> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 poison>
 ; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <3 x double> [[TMP4]], <3 x double> poison, <5 x i32> <i32 0, i32 1, i32 2, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <5 x double> [[TMP1]], <5 x double> [[TMP3]], <4 x i32> <i32 0, i32 3, i32 4, i32 5>
 ; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <5 x double> [[TMP3]], <5 x double> [[TMP1]], <4 x i32> <i32 1, i32 6, i32 9, i32 2>

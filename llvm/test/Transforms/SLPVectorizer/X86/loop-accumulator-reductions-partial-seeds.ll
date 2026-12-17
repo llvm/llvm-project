@@ -37,8 +37,6 @@ define void @uncovered_accumulators(ptr %a0, ptr %a1, ptr %a2, ptr %a3, ptr %m, 
 ; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <4 x i16> [[TMP15]], <4 x i16> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    [[TMP17:%.*]] = load <4 x i16>, ptr [[ARRAYIDX5]], align 2
 ; CHECK-NEXT:    [[TMP18:%.*]] = load <4 x i16>, ptr [[ARRAYIDX159]], align 2
-; CHECK-NEXT:    [[TMP19:%.*]] = shufflevector <4 x i16> [[TMP17]], <4 x i16> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP20:%.*]] = shufflevector <4 x i16> [[TMP18]], <4 x i16> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP21:%.*]] = shufflevector <4 x i16> [[TMP17]], <4 x i16> [[TMP18]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    [[TMP22:%.*]] = add <8 x i16> [[TMP21]], [[TMP16]]
 ; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <8 x i1> [[TMP6]], <8 x i1> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 0, i32 1, i32 2, i32 3>

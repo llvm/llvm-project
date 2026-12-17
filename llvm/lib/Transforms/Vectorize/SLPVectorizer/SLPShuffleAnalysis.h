@@ -42,6 +42,16 @@ protected:
 
   BaseShuffleAnalysis(Type *ScalarTy) : ScalarTy(ScalarTy) {}
 
+  using GatherAction = function_ref<void(
+      Value *&, SmallVectorImpl<int> &, ArrayRef<int>,
+      function_ref<Value *(Value *, Value *, ArrayRef<int>)>)>;
+
+  /// A narrowing permutation can share a mask with the following blend.
+  bool canFoldResize(Value *Vec, ArrayRef<int> Mask) const {
+    return Vec && !ScalarTy->isVectorTy() && !Mask.empty() &&
+           getNumElements(Vec->getType()) > Mask.size();
+  }
+
   /// V is expected to be a vectorized value.
   /// When REVEC is disabled, there is no difference between VF and
   /// VNumElements.
@@ -271,26 +281,35 @@ protected:
       transformScalarShuffleIndiciesToVector(ScalarTyNumElements, NewMask);
       Mask = NewMask;
     }
-    if (V2)
-      Builder.resizeToMatch(V1, V2);
-    int VF = Mask.size();
+    int V1VF = Mask.size();
     if (auto *FTy = dyn_cast<FixedVectorType>(V1->getType()))
-      VF = FTy->getNumElements();
-    if (V2 && !isUndefVector</*IsPoisonOnly=*/true>(
-                   V2, buildUseMask(VF, Mask, UseMask::SecondArg))
-                   .all()) {
+      V1VF = FTy->getNumElements();
+    int VF = V1VF;
+    int V2VF = V1VF;
+    SmallBitVector V2UseMask;
+    if (V2) {
+      if (auto *FTy = dyn_cast<FixedVectorType>(V2->getType()))
+        V2VF = FTy->getNumElements();
+      VF = std::max(V1VF, V2VF);
+      V2UseMask = buildUseMask(VF, Mask, UseMask::SecondArg);
+      V2UseMask.resize(V2VF);
+    }
+    if (V2 && !isUndefVector</*IsPoisonOnly=*/true>(V2, V2UseMask).all()) {
       // Peek through shuffles.
       Value *Op1 = V1;
       Value *Op2 = V2;
-      int VF =
-          cast<VectorType>(V1->getType())->getElementCount().getKnownMinValue();
       SmallVector<int> CombinedMask1(Mask.size(), PoisonMaskElem);
       SmallVector<int> CombinedMask2(Mask.size(), PoisonMaskElem);
       for (int I = 0, E = Mask.size(); I < E; ++I) {
-        if (Mask[I] < VF)
-          CombinedMask1[I] = Mask[I];
-        else
-          CombinedMask2[I] = Mask[I] - VF;
+        int M = Mask[I];
+        if (M == PoisonMaskElem)
+          continue;
+        if (M < VF) {
+          if (M < V1VF)
+            CombinedMask1[I] = M;
+        } else if (M - VF < V2VF) {
+          CombinedMask2[I] = M - VF;
+        }
       }
       Value *PrevOp1;
       Value *PrevOp2;
@@ -349,7 +368,8 @@ protected:
             }
           }
       } while (PrevOp1 != Op1 || PrevOp2 != Op2);
-      Builder.resizeToMatch(Op1, Op2);
+      if (Op1 != Op2)
+        Builder.resizeToMatch(Op1, Op2);
       VF = std::max(cast<VectorType>(Op1->getType())
                         ->getElementCount()
                         .getKnownMinValue(),
@@ -377,6 +397,11 @@ protected:
     if (isa<PoisonValue>(V1))
       return Builder.createPoison(
           cast<VectorType>(V1->getType())->getElementType(), Mask.size());
+    // Indices into the omitted padding or second operand select poison.
+    if (V1VF < VF)
+      for (int &M : NewMask)
+        if (M >= V1VF)
+          M = PoisonMaskElem;
     bool IsIdentity = peekThroughShuffles(V1, NewMask, /*SinglePermute=*/true);
     assert(V1 && "Expected non-null value after looking through shuffles.");
 
@@ -417,6 +442,11 @@ T *performExtractsShuffleAction(
   SmallVector<int> Mask(ShuffleMask.begin()->second);
   auto VMIt = std::next(ShuffleMask.begin());
   T *Prev = nullptr;
+  auto GetOffset = [&](T *V1, T *V2) -> unsigned {
+    if constexpr (std::is_same_v<T, Value>)
+      return std::max(GetVF(V1 ? V1 : Base), GetVF(V2));
+    return Mask.size();
+  };
   SmallBitVector UseMask =
       buildUseMask(Mask.size(), Mask, UseMask::UndefsAsMask);
   // The undef elements of the base must be preserved, only the poison base can
@@ -426,11 +456,12 @@ T *performExtractsShuffleAction(
     // Base is not poison, need to combine it with the next subvectors.
     std::pair<T *, bool> Res =
         ResizeAction(ShuffleMask.begin()->first, Mask, /*ForSingleMask=*/false);
+    unsigned Offset = GetOffset(nullptr, Res.first);
     for (unsigned Idx = 0, VF = Mask.size(); Idx < VF; ++Idx) {
       if (Mask[Idx] == PoisonMaskElem)
         Mask[Idx] = IsBasePoison.test(Idx) ? PoisonMaskElem : Idx;
       else
-        Mask[Idx] = (Res.second ? Idx : Mask[Idx]) + VF;
+        Mask[Idx] = (Res.second ? Idx : Mask[Idx]) + Offset;
     }
     if constexpr (std::is_same_v<T, Value>)
       assert(GetVF(Base) == Mask.size() &&
@@ -469,6 +500,7 @@ T *performExtractsShuffleAction(
       std::pair<T *, bool> Res2 =
           ResizeAction(VMIt->first, VMIt->second, /*ForSingleMask=*/false);
       ArrayRef<int> SecMask = VMIt->second;
+      unsigned Offset = GetOffset(Res1.first, Res2.first);
       for (unsigned I = 0, VF = Mask.size(); I < VF; ++I) {
         if (Mask[I] != PoisonMaskElem) {
           assert(SecMask[I] == PoisonMaskElem && "Multiple uses of scalars.");
@@ -476,7 +508,7 @@ T *performExtractsShuffleAction(
             Mask[I] = I;
         } else if (SecMask[I] != PoisonMaskElem) {
           assert(Mask[I] == PoisonMaskElem && "Multiple uses of scalars.");
-          Mask[I] = (Res2.second ? I : SecMask[I]) + VF;
+          Mask[I] = (Res2.second ? I : SecMask[I]) + Offset;
         }
       }
       Prev = Action(Mask, {Res1.first, Res2.first});
@@ -490,11 +522,12 @@ T *performExtractsShuffleAction(
     std::pair<T *, bool> Res =
         ResizeAction(VMIt->first, VMIt->second, /*ForSingleMask=*/false);
     ArrayRef<int> SecMask = VMIt->second;
+    unsigned Offset = GetOffset(Prev, Res.first);
     for (unsigned I = 0, VF = Mask.size(); I < VF; ++I) {
       if (SecMask[I] != PoisonMaskElem) {
         assert((Mask[I] == PoisonMaskElem || IsBaseNotPoison) &&
                "Multiple uses of scalars.");
-        Mask[I] = (Res.second ? I : SecMask[I]) + VF;
+        Mask[I] = (Res.second ? I : SecMask[I]) + Offset;
       } else if (Mask[I] != PoisonMaskElem) {
         Mask[I] = I;
       }

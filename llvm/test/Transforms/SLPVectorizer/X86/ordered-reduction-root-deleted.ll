@@ -13,9 +13,9 @@ define void @test(ptr %arg3, double %load.2.i, double %load.i, double %fadd10.i.
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x double>, ptr [[GETELEMENTPTR_5_I]], align 8
 ; CHECK-NEXT:    [[GETELEMENTPTR_7_I:%.*]] = getelementptr i8, ptr [[ARG3]], i64 56
 ; CHECK-NEXT:    [[LOAD_7_I:%.*]] = load double, ptr [[GETELEMENTPTR_7_I]], align 8
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <2 x double> poison, double [[LOAD_I]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x double> poison, double [[LOAD_4_I]], i64 0
 ; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x double> [[TMP2]], double [[LOAD_7_I]], i64 1
-; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <2 x double> poison, double [[LOAD_I]], i64 0
 ; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <2 x double> poison, double [[FADD10_I_I]], i64 0
 ; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <2 x double> [[TMP5]], double [[LOAD_2_I]], i64 1
 ; CHECK-NEXT:    br label %[[BB7:.*]]

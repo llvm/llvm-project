@@ -24,6 +24,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Intrinsics.h"
 
 #include <cstdint>
@@ -307,9 +308,11 @@ Value *createInsertVector(
     IRBuilderBase &Builder, Value *Vec, Value *V, unsigned Index,
     function_ref<Value *(Value *, Value *, ArrayRef<int>)> Generator = {});
 
-/// Generates subvector extract.
-Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
-                           unsigned SubVecVF, unsigned Index);
+/// Generates subvector extract, using \p Generator if provided or default
+/// shuffle otherwise.
+Value *createExtractVector(
+    IRBuilderBase &Builder, Value *Vec, unsigned SubVecVF, unsigned Index,
+    function_ref<Value *(Value *, ArrayRef<int>)> Generator = {});
 
 /// \returns true if \p InsertPt dominates all the uses of \p I from the block
 /// of \p InsertPt. Returns false if \p I precedes \p InsertPt and has too many
@@ -568,6 +571,27 @@ std::optional<unsigned> getAggregateSize(Instruction *InsertInst);
 /// \returns the innermost loop starting from \p L for which at least one value
 /// in \p VL is not loop-invariant.
 const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL);
+const Loop *findInnermostNonInvariantLoop(
+    const Loop *L, function_ref<bool(const Loop *)> HasLoopVariantOp);
+
+/// Checks whether any instruction in \p Ops is defined inside \p L.
+bool hasLoopVariantOp(const Loop *L, ArrayRef<Value *> Ops);
+
+/// Returns the outermost loop preheader above \p CurBB where no operand is
+/// loop-variant.
+BasicBlock *getHoistPreheader(const LoopInfo &LI, BasicBlock *CurBB,
+                              ArrayRef<Value *> Ops);
+
+/// Returns (\p InsertBB, \p IP) moved to the outermost hoistable loop
+/// preheader terminator when all \p Ops are loop-invariant.
+std::pair<BasicBlock *, BasicBlock::iterator>
+getHoistedInsertPoint(const LoopInfo &LI, BasicBlock *InsertBB,
+                      BasicBlock::iterator IP, ArrayRef<Value *> Ops);
+
+/// Emits at the loop preheader terminator when all \p Ops are loop-invariant.
+Value *emitAtHoistedInsertPoint(IRBuilderBase &B, const LoopInfo &LI,
+                                ArrayRef<Value *> Ops,
+                                function_ref<Value *()> Emit);
 
 /// \returns an estimated trip count for \p L, bounded by the loop-aware budget
 /// \p LoopAwareTripCount. Returns 1 when the budget is 0.

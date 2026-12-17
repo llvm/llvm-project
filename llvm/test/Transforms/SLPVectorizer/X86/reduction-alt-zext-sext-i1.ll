@@ -202,8 +202,6 @@ define i32 @or_disjoint_mixed_zext_sext_const_neg2(ptr %p, ptr %q) {
 ; AVX2-NEXT:  entry:
 ; AVX2-NEXT:    [[TMP0:%.*]] = load <4 x i16>, ptr [[P:%.*]], align 2
 ; AVX2-NEXT:    [[TMP1:%.*]] = load <4 x i16>, ptr [[Q:%.*]], align 2
-; AVX2-NEXT:    [[TMP2:%.*]] = shufflevector <4 x i16> [[TMP1]], <4 x i16> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; AVX2-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i16> [[TMP0]], <4 x i16> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; AVX2-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i16> [[TMP1]], <4 x i16> [[TMP0]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; AVX2-NEXT:    [[TMP5:%.*]] = icmp ugt <8 x i16> [[TMP4]], <i16 10, i16 20, i16 30, i16 40, i16 10, i16 20, i16 30, i16 40>
 ; AVX2-NEXT:    [[TMP6:%.*]] = sext <8 x i1> [[TMP5]] to <8 x i32>

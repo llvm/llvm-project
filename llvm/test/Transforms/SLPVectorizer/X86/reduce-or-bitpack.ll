@@ -97,7 +97,6 @@ define dso_local { i64, i64 } @and_shl_add_pack(i64 %0, i64 %1, i64 %2, i64 %3) 
 ; CHECK-NEXT:    [[TMP34:%.*]] = shl nuw <2 x i16> [[TMP33]], splat (i16 7)
 ; CHECK-NEXT:    [[TMP35:%.*]] = and <2 x i16> [[TMP34]], splat (i16 -256)
 ; CHECK-NEXT:    [[TMP36:%.*]] = zext <2 x i16> [[TMP35]] to <2 x i64>
-; CHECK-NEXT:    [[TMP37:%.*]] = shufflevector <2 x i64> [[TMP36]], <2 x i64> poison, <8 x i32> <i32 0, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP38:%.*]] = shufflevector <2 x i64> [[TMP36]], <2 x i64> poison, <8 x i32> <i32 0, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP39:%.*]] = shufflevector <8 x i64> [[TMP25]], <8 x i64> [[TMP38]], <8 x i32> <i32 0, i32 1, i32 8, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP40:%.*]] = shufflevector <8 x i64> [[TMP39]], <8 x i64> poison, <8 x i32> <i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 1, i32 2>
@@ -113,7 +112,6 @@ define dso_local { i64, i64 } @and_shl_add_pack(i64 %0, i64 %1, i64 %2, i64 %3) 
 ; CHECK-NEXT:    [[TMP50:%.*]] = insertvalue { i64, i64 } poison, i64 [[TMP49]], 0
 ; CHECK-NEXT:    [[TMP51:%.*]] = insertelement <8 x i64> poison, i64 [[TMP1]], i64 0
 ; CHECK-NEXT:    [[TMP52:%.*]] = insertelement <8 x i64> [[TMP51]], i64 [[TMP20]], i64 1
-; CHECK-NEXT:    [[TMP53:%.*]] = shufflevector <2 x i64> [[TMP36]], <2 x i64> poison, <8 x i32> <i32 poison, i32 1, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP54:%.*]] = shufflevector <8 x i64> [[TMP52]], <8 x i64> [[TMP38]], <8 x i32> <i32 0, i32 1, i32 9, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP55:%.*]] = shufflevector <8 x i64> [[TMP54]], <8 x i64> poison, <8 x i32> <i32 0, i32 0, i32 0, i32 0, i32 0, i32 0, i32 1, i32 2>
 ; CHECK-NEXT:    [[TMP56:%.*]] = lshr <8 x i64> [[TMP55]], <i64 56, i64 48, i64 40, i64 32, i64 24, i64 16, i64 1, i64 0>

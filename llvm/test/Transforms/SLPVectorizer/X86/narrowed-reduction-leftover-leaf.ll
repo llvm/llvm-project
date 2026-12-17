@@ -5,7 +5,6 @@ define void @test() {
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[T2:%.*]] = trunc i32 0 to i8
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x i8> [ [[TMP4:%.*]], %[[LOOP]] ], [ zeroinitializer, %[[ENTRY]] ]
@@ -13,14 +12,16 @@ define void @test() {
 ; CHECK-NEXT:    [[SH:%.*]] = lshr i32 [[LD]], 0
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> <i32 poison, i32 0, i32 0, i32 0>, i32 [[LD]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = lshr <4 x i32> [[TMP1]], zeroinitializer
+; CHECK-NEXT:    [[T0:%.*]] = trunc i32 0 to i8
 ; CHECK-NEXT:    [[TMP3:%.*]] = trunc <4 x i32> [[TMP2]] to <4 x i8>
+; CHECK-NEXT:    [[T2:%.*]] = trunc i32 0 to i8
 ; CHECK-NEXT:    [[T3:%.*]] = trunc i32 [[SH]] to i8
 ; CHECK-NEXT:    [[TMP4]] = or <4 x i8> [[TMP0]], [[TMP3]]
 ; CHECK-NEXT:    [[TMP5:%.*]] = zext <4 x i8> [[TMP0]] to <4 x i32>
 ; CHECK-NEXT:    [[TMP6:%.*]] = call i32 @llvm.vector.reduce.or.v4i32(<4 x i32> [[TMP5]])
 ; CHECK-NEXT:    [[TMP7:%.*]] = zext i8 [[T2]] to i32
 ; CHECK-NEXT:    [[OP_RDX:%.*]] = or i32 [[TMP6]], [[TMP7]]
-; CHECK-NEXT:    [[TMP8:%.*]] = zext i8 [[T2]] to i32
+; CHECK-NEXT:    [[TMP8:%.*]] = zext i8 [[T0]] to i32
 ; CHECK-NEXT:    [[TMP9:%.*]] = zext i8 [[T3]] to i32
 ; CHECK-NEXT:    [[OP_RDX1:%.*]] = or i32 [[TMP8]], [[TMP9]]
 ; CHECK-NEXT:    [[OP_RDX2:%.*]] = or i32 [[OP_RDX]], [[OP_RDX1]]

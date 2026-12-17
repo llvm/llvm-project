@@ -385,8 +385,6 @@ define float @conv_no_contract(ptr addrspace(1) %input, ptr addrspace(4) %mask) 
 ; CHECK-NEXT:    [[TMP38:%.*]] = load <4 x float>, ptr addrspace(1) [[IP16]], align 4
 ; CHECK-NEXT:    [[TMP39:%.*]] = load <4 x float>, ptr addrspace(1) [[IP20]], align 4
 ; CHECK-NEXT:    [[TMP40:%.*]] = load <8 x float>, ptr addrspace(4) [[MP16]], align 4
-; CHECK-NEXT:    [[TMP41:%.*]] = shufflevector <4 x float> [[TMP38]], <4 x float> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP42:%.*]] = shufflevector <4 x float> [[TMP39]], <4 x float> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP43:%.*]] = shufflevector <4 x float> [[TMP38]], <4 x float> [[TMP39]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    [[TMP44:%.*]] = fmul <8 x float> [[TMP43]], [[TMP40]]
 ; CHECK-NEXT:    [[TMP45:%.*]] = extractelement <8 x float> [[TMP44]], i64 0

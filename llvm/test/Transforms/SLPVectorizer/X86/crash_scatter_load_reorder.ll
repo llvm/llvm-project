@@ -17,20 +17,16 @@ define void @test(ptr %arg, i32 %arg1) {
 ; CHECK-NEXT:    br i1 false, label %[[BB21:.*]], label %[[BB17:.*]]
 ; CHECK:       [[BB17]]:
 ; CHECK-NEXT:    [[TMP5:%.*]] = phi <4 x i32> [ zeroinitializer, %[[BB16]] ]
-; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i32> [[TMP6]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP8:%.*]] = shufflevector <4 x i32> [[TMP5]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP9:%.*]] = shufflevector <8 x i32> [[TMP7]], <8 x i32> [[TMP8]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> [[TMP8]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
 ; CHECK-NEXT:    switch i32 0, label %[[BB28:.*]] [
 ; CHECK-NEXT:      i32 63, label %[[BB30]]
 ; CHECK-NEXT:    ]
 ; CHECK:       [[BB21]]:
 ; CHECK-NEXT:    [[PHI25:%.*]] = phi i32 [ 0, %[[BB16]] ]
 ; CHECK-NEXT:    [[TMP10:%.*]] = phi <4 x i32> [ zeroinitializer, %[[BB16]] ]
-; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <4 x i32> [[TMP11]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
 ; CHECK-NEXT:    [[TMP13:%.*]] = shufflevector <4 x i32> [[TMP10]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
-; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <8 x i32> [[TMP12]], <8 x i32> [[TMP13]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> [[TMP13]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
 ; CHECK-NEXT:    switch i32 0, label %[[BB28]] [
 ; CHECK-NEXT:      i32 63, label %[[BB30]]
 ; CHECK-NEXT:      i32 70, label %[[BB26:.*]]
@@ -46,7 +42,7 @@ define void @test(ptr %arg, i32 %arg1) {
 ; CHECK:       [[BB29:.*]]:
 ; CHECK-NEXT:    br label %[[BB30]]
 ; CHECK:       [[BB30]]:
-; CHECK-NEXT:    [[TMP16:%.*]] = phi <8 x i32> [ [[TMP4]], %[[BB15]] ], [ poison, %[[BB29]] ], [ [[TMP14]], %[[BB21]] ], [ [[TMP9]], %[[BB17]] ]
+; CHECK-NEXT:    [[TMP12:%.*]] = phi <8 x i32> [ [[TMP4]], %[[BB15]] ], [ poison, %[[BB29]] ], [ [[TMP11]], %[[BB21]] ], [ [[TMP7]], %[[BB17]] ]
 ; CHECK-NEXT:    ret void
 ;
 bb:

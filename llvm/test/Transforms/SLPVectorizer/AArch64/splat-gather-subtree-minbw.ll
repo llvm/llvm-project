@@ -7,11 +7,9 @@ define double @test() {
 ; CHECK-NEXT:    [[SELECT:%.*]] = select i1 false, i64 0, i64 0
 ; CHECK-NEXT:    [[AND:%.*]] = and i64 [[SELECT]], 0
 ; CHECK-NEXT:    [[ICMP:%.*]] = icmp eq i64 [[AND]], 0
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i1> poison, i1 true, i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <2 x i1> [[TMP0]], <2 x i1> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP2:%.*]] = select <2 x i1> [[TMP1]], <2 x double> zeroinitializer, <2 x double> zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = select <2 x i1> splat (i1 true), <2 x double> zeroinitializer, <2 x double> zeroinitializer
 ; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x double> [[TMP2]] to <2 x i64>
-; CHECK-NEXT:    [[TMP4:%.*]] = select <2 x i1> [[TMP1]], <2 x double> zeroinitializer, <2 x double> zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = select <2 x i1> splat (i1 true), <2 x double> zeroinitializer, <2 x double> zeroinitializer
 ; CHECK-NEXT:    [[TMP5:%.*]] = bitcast <2 x double> [[TMP4]] to <2 x i64>
 ; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <2 x i1> poison, i1 [[ICMP]], i64 0
 ; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <2 x i1> [[TMP6]], <2 x i1> poison, <2 x i32> zeroinitializer
@@ -21,11 +19,9 @@ define double @test() {
 ; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <2 x i64> [[TMP10]], <2 x i64> poison, <2 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP12:%.*]] = xor <2 x i64> [[TMP11]], [[TMP9]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = bitcast <2 x i64> [[TMP12]] to <2 x double>
-; CHECK-NEXT:    [[TMP14:%.*]] = insertelement <2 x i64> poison, i64 0, i64 0
-; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <2 x i64> [[TMP14]], <2 x i64> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP16:%.*]] = xor <2 x i64> [[TMP15]], [[TMP3]]
+; CHECK-NEXT:    [[TMP16:%.*]] = xor <2 x i64> zeroinitializer, [[TMP3]]
 ; CHECK-NEXT:    [[TMP17:%.*]] = bitcast <2 x i64> [[TMP16]] to <2 x double>
-; CHECK-NEXT:    [[TMP18:%.*]] = xor <2 x i64> [[TMP15]], [[TMP5]]
+; CHECK-NEXT:    [[TMP18:%.*]] = xor <2 x i64> zeroinitializer, [[TMP5]]
 ; CHECK-NEXT:    [[TMP19:%.*]] = fmul <2 x double> [[TMP13]], [[TMP17]]
 ; CHECK-NEXT:    [[TMP20:%.*]] = bitcast <2 x i64> [[TMP18]] to <2 x double>
 ; CHECK-NEXT:    [[TMP21:%.*]] = fmul <2 x double> [[TMP19]], [[TMP20]]
