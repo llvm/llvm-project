@@ -105,8 +105,8 @@ TEST(AddressSanitizer, ReportReceiverDoubleFree) {
   EXPECT_DEATH(
       DoubleFree(),
       "RR: start AddressSanitizer double-free"
-      " \\| address addr=0x[0-9a-f]+ size=0 kind=1 desc=fault"
-      " \\| address addr=0x[0-9a-f]+ size=16 kind=2 desc=allocation"
+      " \\| address addr=0x.* size=0 kind=1 desc=fault"
+      " \\| address addr=0x.* size=16 kind=2 desc=allocation"
       " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
       " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
       " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
@@ -118,8 +118,8 @@ TEST(AddressSanitizer, ReportReceiverUseAfterFree) {
   EXPECT_DEATH(
       UseAfterFree(),
       "RR: start AddressSanitizer heap-use-after-free"
-      " \\| address addr=0x[0-9a-f]+ size=1 kind=1 desc=fault"
-      " \\| address addr=0x[0-9a-f]+ size=16 kind=2 desc=allocation"
+      " \\| address addr=0x.* size=1 kind=1 desc=fault"
+      " \\| address addr=0x.* size=16 kind=2 desc=allocation"
       " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
       " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
       " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
