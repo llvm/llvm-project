@@ -158,7 +158,6 @@ define void @foo(ptr %ptr, i64 %val, ptr %ptrY) {
   auto *LNear = cast<sandboxir::LoadInst>(&*It++);
 
   // A distance that does not fit in 32 bits must not be truncated.
-  // The result is the distance from the first access to the second.
   EXPECT_EQ(*sandboxir::Utils::getPointerDiffInBytes(LBase, LFar, SE),
             4294967297LL);
   EXPECT_EQ(*sandboxir::Utils::getPointerDiffInBytes(LFar, LBase, SE),
