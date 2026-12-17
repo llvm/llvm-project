@@ -694,21 +694,20 @@ def DupQLaneOp : ArmSVE_Op<"dupq_lane", [Pure, AllTypesMatch<["src", "dst"]>]> {
 // TODO: Audit - do we need these?
 //===----------------------------------------------------------------------===//
 
-def ScalableMaskedAddIOp : ScalableMaskedIOp<"masked.addi", "addition",
-                                             [Commutative]>;
+// The masked ops are not `Commutative`: inactive lanes take the value of the
+// first data operand, so swapping the data operands changes the result.
 
-def ScalableMaskedAddFOp : ScalableMaskedFOp<"masked.addf", "addition",
-                            [Commutative]>;
+def ScalableMaskedAddIOp : ScalableMaskedIOp<"masked.addi", "addition">;
+
+def ScalableMaskedAddFOp : ScalableMaskedFOp<"masked.addf", "addition">;
 
 def ScalableMaskedSubIOp : ScalableMaskedIOp<"masked.subi", "subtraction">;
 
 def ScalableMaskedSubFOp : ScalableMaskedFOp<"masked.subf", "subtraction">;
 
-def ScalableMaskedMulIOp : ScalableMaskedIOp<"masked.muli", "multiplication",
-                            [Commutative]>;
+def ScalableMaskedMulIOp : ScalableMaskedIOp<"masked.muli", "multiplication">;
 
-def ScalableMaskedMulFOp : ScalableMaskedFOp<"masked.mulf", "multiplication",
-                            [Commutative]>;
+def ScalableMaskedMulFOp : ScalableMaskedFOp<"masked.mulf", "multiplication">;
 
 def ScalableMaskedSDivIOp : ScalableMaskedIOp<"masked.divi_signed",
                                               "signed division">;
