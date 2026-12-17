@@ -27,6 +27,13 @@ void forEachTeamAndThread(uint32_t NumTeams, uint32_t TeamThreads,
       Callback(BlockId, ThreadId);
 }
 
+template <typename Ty, Ty NumIters> void recordIterationVisit(Ty I, void *Arg) {
+  ASSERT_NE(Arg, nullptr);
+  ASSERT_GE(I, Ty{0});
+  ASSERT_LT(I, NumIters);
+  (*static_cast<std::array<int, NumIters> *>(Arg))[I]++;
+}
+
 template <typename Ty> class WorkshareTest : public testing::Test {};
 using IVTypes = testing::Types<uint32_t, int32_t, uint64_t, int64_t>;
 TYPED_TEST_SUITE(WorkshareTest, IVTypes);
@@ -36,22 +43,43 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
   static constexpr uint32_t TeamThreads = 2;
   static constexpr uint32_t NumTeams = 2;
 
-  std::array<int, NumIters> Out = {0, 0, 0, 0};
+  std::array<int, NumIters> Out = {};
   static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1};
 
   // The requested thread count exceeds the actual team size. The no-loop
   // schedule must use the actual size when calculating each team's offset.
   forEachTeamAndThread(
       NumTeams, TeamThreads, [&](uint32_t BlockId, uint32_t ThreadId) {
-        auto Body = [](TypeParam I, void *Arg) {
-          ASSERT_GE(I, TypeParam{0});
-          ASSERT_LT(I, NumIters);
-          (*static_cast<decltype(Out) *>(Arg))[I]++;
-        };
         ompx::StaticLoopChunker<TypeParam>::DistributeFor(
-            +Body, &Out, NumIters, /*num_threads=*/256, ThreadId, NumTeams,
-            BlockId, TeamThreads, /*block_chunk=*/0, /*thread_chunk=*/0,
+            recordIterationVisit<TypeParam, NumIters>, &Out, NumIters,
+            /*num_threads=*/256, ThreadId, NumTeams, BlockId, TeamThreads,
+            /*block_chunk=*/0, /*thread_chunk=*/0,
             /*one_iteration_per_thread=*/true);
+      });
+
+  EXPECT_EQ(Out, Expected);
+}
+
+TYPED_TEST(WorkshareTest, DistributeForLoopNumThreads) {
+  static constexpr TypeParam NumIters = 11;
+  static constexpr uint32_t RequestedThreads = 2;
+  static constexpr uint32_t TeamThreads = 4;
+  static constexpr uint32_t NumTeams = 2;
+
+  std::array<int, NumIters> Out = {};
+  static constexpr std::array<int, NumIters> Expected = {1, 1, 1, 1, 1, 1,
+                                                         1, 1, 1, 1, 1};
+
+  // Simulate num_threads reducing participation below the actual block size.
+  // A regular loop must use the requested count for both team offsets and
+  // iteration strides, including when the final round is only partially full.
+  forEachTeamAndThread(
+      NumTeams, RequestedThreads, [&](uint32_t BlockId, uint32_t ThreadId) {
+        ompx::StaticLoopChunker<TypeParam>::DistributeFor(
+            recordIterationVisit<TypeParam, NumIters>, &Out, NumIters,
+            RequestedThreads, ThreadId, NumTeams, BlockId, TeamThreads,
+            /*block_chunk=*/0, /*thread_chunk=*/0,
+            /*one_iteration_per_thread=*/false);
       });
 
   EXPECT_EQ(Out, Expected);
