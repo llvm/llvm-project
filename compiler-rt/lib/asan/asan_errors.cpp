@@ -23,6 +23,9 @@
 
 namespace __asan {
 
+// Prints the stack unwound for the offending operation and notifies the
+// receiver. Errors that already carry a stack are notified up front by
+// NotifyFromErrorDescription and just print it.
 void ErrorBase::PrintFaultStack(const StackTrace& stack) const {
   stack.Print();
   if (auto* notifier = ReportNotifier::Current())
@@ -196,7 +199,7 @@ void ErrorMallocUsableSizeNotOwned::Print() {
       "pointer which is not owned: %p\n",
       (void *)addr_description.Address());
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   addr_description.Print();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -209,7 +212,7 @@ void ErrorSanitizerGetAllocatedSizeNotOwned::Print() {
       "__sanitizer_get_allocated_size() for pointer which is not owned: %p\n",
       (void *)addr_description.Address());
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   addr_description.Print();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -222,7 +225,7 @@ void ErrorCallocOverflow::Print() {
       "(%zd * %zd) cannot be represented in type size_t (thread %s)\n",
       count, size, AsanThreadIdAndName(tid).c_str());
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -235,7 +238,7 @@ void ErrorReallocArrayOverflow::Print() {
       "(%zd * %zd) cannot be represented in type size_t (thread %s)\n",
       count, size, AsanThreadIdAndName(tid).c_str());
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -249,7 +252,7 @@ void ErrorPvallocOverflow::Print() {
       "size_t (thread %s)\n",
       size, GetPageSizeCached(), AsanThreadIdAndName(tid).c_str());
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -262,7 +265,7 @@ void ErrorInvalidAllocationAlignment::Print() {
       "alignment must be a power of two (thread %s)\n",
       alignment, AsanThreadIdAndName(tid).c_str());
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -282,7 +285,7 @@ void ErrorInvalidAlignedAllocAlignment::Print() {
          AsanThreadIdAndName(tid).c_str());
 #endif
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -296,7 +299,7 @@ void ErrorInvalidPosixMemalignAlignment::Print() {
       "== %zd (thread %s)\n",
       alignment, sizeof(void *), AsanThreadIdAndName(tid).c_str());
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -310,7 +313,7 @@ void ErrorAllocationSizeTooBig::Print() {
       "size of 0x%zx (thread %s)\n",
       user_size, total_size, max_size, AsanThreadIdAndName(tid).c_str());
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -322,7 +325,7 @@ void ErrorRssLimitExceeded::Print() {
       "ERROR: AddressSanitizer: specified RSS limit exceeded, currently set to "
       "soft_rss_limit_mb=%zd\n", common_flags()->soft_rss_limit_mb);
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -332,7 +335,7 @@ void ErrorOutOfMemory::Print() {
   Printf("%s", d.Error());
   ERROR_OOM("allocator is trying to allocate 0x%zx bytes\n", requested_size);
   Printf("%s", d.Default());
-  PrintFaultStack(*stack);
+  stack->Print();
   PrintHintAllocatorCannotReturnNull();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -351,7 +354,7 @@ void ErrorStringFunctionMemoryRangesOverlap::Print() {
       (void *)(addr2_description.Address() + length2));
   Printf("%s", d.Default());
   scariness.Print();
-  PrintFaultStack(*stack);
+  stack->Print();
   addr1_description.Print();
   addr2_description.Print();
   ReportErrorSummary(bug_type, stack);
@@ -364,7 +367,7 @@ void ErrorStringFunctionSizeOverflow::Print() {
          scariness.GetDescription(), size);
   Printf("%s", d.Default());
   scariness.Print();
-  PrintFaultStack(*stack);
+  stack->Print();
   addr_description.Print();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
@@ -378,7 +381,7 @@ void ErrorBadParamsToAnnotateContiguousContainer::Print() {
       "      old_mid : %p\n"
       "      new_mid : %p\n",
       (void *)beg, (void *)end, (void *)old_mid, (void *)new_mid);
-  PrintFaultStack(*stack);
+  stack->Print();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
 
@@ -395,7 +398,7 @@ void ErrorBadParamsToAnnotateDoubleEndedContiguousContainer::Print() {
       (void *)storage_beg, (void *)storage_end, (void *)old_container_beg,
       (void *)old_container_end, (void *)new_container_beg,
       (void *)new_container_end);
-  PrintFaultStack(*stack);
+  stack->Print();
   ReportErrorSummary(scariness.GetDescription(), stack);
 }
 

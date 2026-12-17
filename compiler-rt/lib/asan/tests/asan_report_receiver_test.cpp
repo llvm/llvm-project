@@ -84,6 +84,14 @@ void NullDeref() {
                              /*access_size=*/4, /*exp=*/0, /*fatal=*/true);
 }
 
+void CallocOverflow() {
+  ReportReceiverTestOnlyReset(&g_receiver);
+  BufferedStackTrace stack;
+  stack.trace_buffer[0] = 0xa123;
+  stack.size = 1;
+  __asan::ReportCallocOverflow(/*count=*/1, /*size=*/2, &stack);
+}
+
 void ODRViolation() {
   ReportReceiverTestOnlyReset(&g_receiver);
   uptr frames1[] = {0xb101};
@@ -125,6 +133,13 @@ TEST(AddressSanitizer, ReportReceiverNullDeref) {
   EXPECT_DEATH(NullDeref(),
                "RR: start AddressSanitizer unknown-crash"
                " \\| address addr=0x0 size=4 kind=0"
+               " \\| stack kind=1 os_tid!=0:1 desc=null size=1 frame0=0xa123"
+               " \\| finish");
+}
+
+TEST(AddressSanitizer, ReportReceiverCallocOverflow) {
+  EXPECT_DEATH(CallocOverflow(),
+               "RR: start AddressSanitizer calloc-overflow"
                " \\| stack kind=1 os_tid!=0:1 desc=null size=1 frame0=0xa123"
                " \\| finish");
 }
