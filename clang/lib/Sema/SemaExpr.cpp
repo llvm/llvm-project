@@ -28,6 +28,7 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/ExprObjC.h"
+#include "clang/AST/HLSLResource.h"
 #include "clang/AST/MangleNumberingContext.h"
 #include "clang/AST/OperationKinds.h"
 #include "clang/AST/StmtVisitor.h"
@@ -669,6 +670,11 @@ ExprResult Sema::DefaultLvalueConversion(Expr *E) {
   // pointers (i.e. function or array types).
   if (T->canDecayToPointerType())
     return E;
+
+  if (getLangOpts().HLSL && T.getAddressSpace() == LangAS::hlsl_constant &&
+      hlsl::isStructOrArrayOfWithResources(T) &&
+      !HLSL().CheckResourceArrayAccess(E))
+    return ExprError();
 
   // We don't want to throw lvalue-to-rvalue casts on top of
   // expressions of certain types in C++.
