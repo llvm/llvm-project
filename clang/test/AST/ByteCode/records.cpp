@@ -2191,3 +2191,29 @@ namespace DtorReturn {
   static_assert(nested() == 6651);
 }
 #endif
+
+namespace ArrayCXXConstructExprZeroInit {
+  struct X { int n; };
+  struct A {
+    constexpr A() : data() {}
+    X data[2];
+  };
+  constexpr A a;
+}
+
+#if __cplusplus >= 202002L
+namespace IndirectVirtualCall {
+  struct X1 {
+      virtual int f() const = 0;
+  };
+
+  struct X2 : X1 {
+      constexpr int f() const override { return 2; }
+  };
+
+  constexpr X2 x2;
+  constexpr int (X1::*pf)() const = &X1::f;
+
+  static_assert((x2.*pf)() == 2, "");
+}
+#endif

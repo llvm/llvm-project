@@ -5081,6 +5081,27 @@ LLVM_C_ABI LLVMValueRef LLVMBuildGEPWithNoWrapFlags(
 LLVM_C_ABI LLVMValueRef LLVMBuildStructGEP2(LLVMBuilderRef B, LLVMTypeRef Ty,
                                             LLVMValueRef Pointer, unsigned Idx,
                                             const char *Name);
+
+/**
+ * Create an unscaled ptradd instruction, currently represented as
+ * getelementptr i8.
+ *
+ * @see llvm::IRBuilderBase::CreatePtrAdd()
+ */
+LLVM_C_ABI LLVMValueRef LLVMBuildPtrAdd(LLVMBuilderRef B, LLVMValueRef Pointer,
+                                        LLVMValueRef Offset, const char *Name,
+                                        LLVMGEPNoWrapFlags NoWrapFlags);
+
+/**
+ * Create a scaled ptradd instruction, currently represented as
+ * getelementptr [Scale x i8].
+ *
+ * @see llvm::IRBuilderBase::CreateScaledPtrAdd()
+ */
+LLVM_C_ABI LLVMValueRef LLVMBuildScaledPtrAdd(
+    LLVMBuilderRef B, LLVMValueRef Pointer, uint64_t Scale, LLVMValueRef Offset,
+    const char *Name, LLVMGEPNoWrapFlags NoWrapFlags);
+
 LLVM_C_ABI LLVMValueRef LLVMBuildGlobalString(LLVMBuilderRef B, const char *Str,
                                               const char *Name);
 /**

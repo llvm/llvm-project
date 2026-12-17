@@ -1461,7 +1461,7 @@ define internal i32 @recBad(i1 %c, i32 %arg) {
 ; TUNIT-NEXT:    br i1 [[C]], label [[T:%.*]], label [[F:%.*]]
 ; TUNIT:       t:
 ; TUNIT-NEXT:    [[R:%.*]] = call i32 @recBad(i1 noundef false, i32 [[ADD]]) #[[ATTR8]]
-; TUNIT-NEXT:    ret i32 [[ADD]]
+; TUNIT-NEXT:    ret i32 [[R]]
 ; TUNIT:       f:
 ; TUNIT-NEXT:    ret i32 [[ARG]]
 ;
@@ -1472,7 +1472,7 @@ define internal i32 @recBad(i1 %c, i32 %arg) {
 ; CGSCC-NEXT:    br i1 [[C]], label [[T:%.*]], label [[F:%.*]]
 ; CGSCC:       t:
 ; CGSCC-NEXT:    [[R:%.*]] = call i32 @recBad(i1 noundef false, i32 [[ADD]]) #[[ATTR7]]
-; CGSCC-NEXT:    ret i32 [[ADD]]
+; CGSCC-NEXT:    ret i32 [[R]]
 ; CGSCC:       f:
 ; CGSCC-NEXT:    ret i32 [[ARG]]
 ;
@@ -1546,6 +1546,201 @@ define i32 @recGoodCaller(i1 %cQ, i32 %argQ) {
 ;
   %rQ = call i32 @recGood(i1 %cQ, i32 %argQ)
   ret i32 %rQ
+}
+
+; The value a recursive call returns must not be replaced by an instruction of
+; the caller: the callee returns its own instance of that instruction.
+
+define internal i64 @walk(i64 %d, i64 %a) {
+; TUNIT: Function Attrs: nofree nosync nounwind memory(none)
+; TUNIT-LABEL: define {{[^@]+}}@walk
+; TUNIT-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:  entry:
+; TUNIT-NEXT:    [[ISZERO:%.*]] = icmp eq i64 [[D]], 0
+; TUNIT-NEXT:    br i1 [[ISZERO]], label [[RETURN:%.*]], label [[RECURSE:%.*]]
+; TUNIT:       recurse:
+; TUNIT-NEXT:    [[D1:%.*]] = add i64 [[D]], -1
+; TUNIT-NEXT:    [[A1:%.*]] = add i64 [[A]], 1
+; TUNIT-NEXT:    [[R:%.*]] = call i64 @walk(i64 [[D1]], i64 [[A1]]) #[[ATTR8]]
+; TUNIT-NEXT:    br label [[RETURN]]
+; TUNIT:       return:
+; TUNIT-NEXT:    [[RESULT:%.*]] = phi i64 [ [[R]], [[RECURSE]] ], [ [[A]], [[ENTRY:%.*]] ]
+; TUNIT-NEXT:    ret i64 [[RESULT]]
+;
+; CGSCC: Function Attrs: nofree nosync nounwind memory(none)
+; CGSCC-LABEL: define {{[^@]+}}@walk
+; CGSCC-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR7]] {
+; CGSCC-NEXT:  entry:
+; CGSCC-NEXT:    [[ISZERO:%.*]] = icmp eq i64 [[D]], 0
+; CGSCC-NEXT:    br i1 [[ISZERO]], label [[RETURN:%.*]], label [[RECURSE:%.*]]
+; CGSCC:       recurse:
+; CGSCC-NEXT:    [[D1:%.*]] = add i64 [[D]], -1
+; CGSCC-NEXT:    [[A1:%.*]] = add i64 [[A]], 1
+; CGSCC-NEXT:    [[R:%.*]] = call i64 @walk(i64 [[D1]], i64 [[A1]]) #[[ATTR7]]
+; CGSCC-NEXT:    br label [[RETURN]]
+; CGSCC:       return:
+; CGSCC-NEXT:    [[RESULT:%.*]] = phi i64 [ [[R]], [[RECURSE]] ], [ [[A]], [[ENTRY:%.*]] ]
+; CGSCC-NEXT:    ret i64 [[RESULT]]
+;
+entry:
+  %iszero = icmp eq i64 %d, 0
+  br i1 %iszero, label %return, label %recurse
+
+recurse:
+  %d1 = add i64 %d, -1
+  %a1 = add i64 %a, 1
+  %r = call i64 @walk(i64 %d1, i64 %a1)
+  br label %return
+
+return:
+  %result = phi i64 [ %r, %recurse ], [ %a, %entry ]
+  ret i64 %result
+}
+
+define i64 @walk_caller(i64 %d, i64 %a) {
+; TUNIT: Function Attrs: nofree norecurse nosync nounwind memory(none)
+; TUNIT-LABEL: define {{[^@]+}}@walk_caller
+; TUNIT-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR9]] {
+; TUNIT-NEXT:    [[R:%.*]] = call i64 @walk(i64 [[D]], i64 [[A]]) #[[ATTR8]]
+; TUNIT-NEXT:    ret i64 [[R]]
+;
+; CGSCC: Function Attrs: nofree nosync nounwind memory(none)
+; CGSCC-LABEL: define {{[^@]+}}@walk_caller
+; CGSCC-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR7]] {
+; CGSCC-NEXT:    [[R:%.*]] = call i64 @walk(i64 [[D]], i64 [[A]]) #[[ATTR7]]
+; CGSCC-NEXT:    ret i64 [[R]]
+;
+  %r = call i64 @walk(i64 %d, i64 %a)
+  ret i64 %r
+}
+
+define internal i64 @ping(i64 %d, i64 %a) {
+; TUNIT: Function Attrs: nofree nosync nounwind memory(none)
+; TUNIT-LABEL: define {{[^@]+}}@ping
+; TUNIT-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:  entry:
+; TUNIT-NEXT:    [[ISZERO:%.*]] = icmp eq i64 [[D]], 0
+; TUNIT-NEXT:    br i1 [[ISZERO]], label [[RETURN:%.*]], label [[RECURSE:%.*]]
+; TUNIT:       recurse:
+; TUNIT-NEXT:    [[D1:%.*]] = add i64 [[D]], -1
+; TUNIT-NEXT:    [[A1:%.*]] = add i64 [[A]], 1
+; TUNIT-NEXT:    [[R:%.*]] = call i64 @pong(i64 [[D1]], i64 [[A1]]) #[[ATTR8]]
+; TUNIT-NEXT:    br label [[RETURN]]
+; TUNIT:       return:
+; TUNIT-NEXT:    [[RESULT:%.*]] = phi i64 [ [[R]], [[RECURSE]] ], [ [[A]], [[ENTRY:%.*]] ]
+; TUNIT-NEXT:    ret i64 [[RESULT]]
+;
+; CGSCC: Function Attrs: nofree nosync nounwind memory(none)
+; CGSCC-LABEL: define {{[^@]+}}@ping
+; CGSCC-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR7]] {
+; CGSCC-NEXT:  entry:
+; CGSCC-NEXT:    [[ISZERO:%.*]] = icmp eq i64 [[D]], 0
+; CGSCC-NEXT:    br i1 [[ISZERO]], label [[RETURN:%.*]], label [[RECURSE:%.*]]
+; CGSCC:       recurse:
+; CGSCC-NEXT:    [[D1:%.*]] = add i64 [[D]], -1
+; CGSCC-NEXT:    [[A1:%.*]] = add i64 [[A]], 1
+; CGSCC-NEXT:    [[R:%.*]] = call i64 @pong(i64 [[D1]], i64 [[A1]]) #[[ATTR7]]
+; CGSCC-NEXT:    br label [[RETURN]]
+; CGSCC:       return:
+; CGSCC-NEXT:    [[RESULT:%.*]] = phi i64 [ [[R]], [[RECURSE]] ], [ [[A]], [[ENTRY:%.*]] ]
+; CGSCC-NEXT:    ret i64 [[RESULT]]
+;
+entry:
+  %iszero = icmp eq i64 %d, 0
+  br i1 %iszero, label %return, label %recurse
+
+recurse:
+  %d1 = add i64 %d, -1
+  %a1 = add i64 %a, 1
+  %r = call i64 @pong(i64 %d1, i64 %a1)
+  br label %return
+
+return:
+  %result = phi i64 [ %r, %recurse ], [ %a, %entry ]
+  ret i64 %result
+}
+
+define internal i64 @pong(i64 %d, i64 %a) {
+; TUNIT: Function Attrs: nofree nosync nounwind memory(none)
+; TUNIT-LABEL: define {{[^@]+}}@pong
+; TUNIT-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR8]] {
+; TUNIT-NEXT:    [[R:%.*]] = call i64 @ping(i64 [[D]], i64 [[A]]) #[[ATTR8]]
+; TUNIT-NEXT:    ret i64 [[R]]
+;
+; CGSCC: Function Attrs: nofree nosync nounwind memory(none)
+; CGSCC-LABEL: define {{[^@]+}}@pong
+; CGSCC-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR7]] {
+; CGSCC-NEXT:    [[R:%.*]] = call i64 @ping(i64 [[D]], i64 [[A]]) #[[ATTR7]]
+; CGSCC-NEXT:    ret i64 [[R]]
+;
+  %r = call i64 @ping(i64 %d, i64 %a)
+  ret i64 %r
+}
+
+define i64 @ping_caller(i64 %d, i64 %a) {
+; TUNIT: Function Attrs: nofree norecurse nosync nounwind memory(none)
+; TUNIT-LABEL: define {{[^@]+}}@ping_caller
+; TUNIT-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR9]] {
+; TUNIT-NEXT:    [[R:%.*]] = call i64 @ping(i64 [[D]], i64 [[A]]) #[[ATTR8]]
+; TUNIT-NEXT:    ret i64 [[R]]
+;
+; CGSCC: Function Attrs: nofree nosync nounwind memory(none)
+; CGSCC-LABEL: define {{[^@]+}}@ping_caller
+; CGSCC-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR7]] {
+; CGSCC-NEXT:    [[R:%.*]] = call i64 @ping(i64 [[D]], i64 [[A]]) #[[ATTR7]]
+; CGSCC-NEXT:    ret i64 [[R]]
+;
+  %r = call i64 @ping(i64 %d, i64 %a)
+  ret i64 %r
+}
+
+; Reproducer of #236346. %next is passed to a callee with external linkage, so
+; it is assumed to be dynamically unique, but it still must not replace %r.
+
+define ptr @advance(ptr %p) #0 {
+; TUNIT: Function Attrs: nofree noinline nosync nounwind memory(argmem: read) uwtable
+; TUNIT-LABEL: define {{[^@]+}}@advance
+; TUNIT-SAME: (ptr nofree noundef nonnull readonly align 4 dereferenceable(4) "no-capture-maybe-returned" [[P:%.*]]) #[[ATTR3]] {
+; TUNIT-NEXT:  entry:
+; TUNIT-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; TUNIT-NEXT:    [[ISZERO:%.*]] = icmp eq i32 [[V]], 0
+; TUNIT-NEXT:    br i1 [[ISZERO]], label [[RECURSE:%.*]], label [[RETURN:%.*]]
+; TUNIT:       recurse:
+; TUNIT-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 4
+; TUNIT-NEXT:    [[R:%.*]] = call nonnull ptr @advance(ptr nofree noundef nonnull readonly align 4 "no-capture-maybe-returned" [[NEXT]]) #[[ATTR10]]
+; TUNIT-NEXT:    br label [[RETURN]]
+; TUNIT:       return:
+; TUNIT-NEXT:    [[RESULT:%.*]] = phi ptr [ [[R]], [[RECURSE]] ], [ [[P]], [[ENTRY:%.*]] ]
+; TUNIT-NEXT:    ret ptr [[RESULT]]
+;
+; CGSCC: Function Attrs: nofree noinline nosync nounwind memory(argmem: read) uwtable
+; CGSCC-LABEL: define {{[^@]+}}@advance
+; CGSCC-SAME: (ptr nofree noundef nonnull readonly align 4 dereferenceable(4) "no-capture-maybe-returned" [[P:%.*]]) #[[ATTR2]] {
+; CGSCC-NEXT:  entry:
+; CGSCC-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CGSCC-NEXT:    [[ISZERO:%.*]] = icmp eq i32 [[V]], 0
+; CGSCC-NEXT:    br i1 [[ISZERO]], label [[RECURSE:%.*]], label [[RETURN:%.*]]
+; CGSCC:       recurse:
+; CGSCC-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 4
+; CGSCC-NEXT:    [[R:%.*]] = call nonnull ptr @advance(ptr nofree noundef nonnull readonly align 4 "no-capture-maybe-returned" [[NEXT]]) #[[ATTR8]]
+; CGSCC-NEXT:    br label [[RETURN]]
+; CGSCC:       return:
+; CGSCC-NEXT:    [[RESULT:%.*]] = phi ptr [ [[R]], [[RECURSE]] ], [ [[P]], [[ENTRY:%.*]] ]
+; CGSCC-NEXT:    ret ptr [[RESULT]]
+;
+entry:
+  %v = load i32, ptr %p
+  %iszero = icmp eq i32 %v, 0
+  br i1 %iszero, label %recurse, label %return
+
+recurse:
+  %next = getelementptr inbounds i32, ptr %p, i64 4
+  %r = call ptr @advance(ptr %next)
+  br label %return
+
+return:
+  %result = phi ptr [ %r, %recurse ], [ %p, %entry ]
+  ret ptr %result
 }
 
 attributes #0 = { noinline nounwind uwtable }

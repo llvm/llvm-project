@@ -1369,14 +1369,17 @@ def LLVM_MatrixColumnMajorStoreOp : LLVM_ZeroResultIntrOp<"matrix.column.major.s
 /// specified in the LLVM MatrixBuilder.
 def LLVM_MatrixMultiplyOp
     : LLVM_OneResultIntrOp<"matrix.multiply", [], [], [Pure]> {
-  let arguments = (ins LLVM_AnyVector:$lhs, LLVM_AnyVector:$rhs, I32Attr:$lhs_rows,
-                   I32Attr:$lhs_columns, I32Attr:$rhs_columns);
-  let results = (outs LLVM_AnyVector:$res);
+  let arguments = (ins LLVM_AnyFixedVector:$lhs, LLVM_AnyFixedVector:$rhs,
+                   I32Attr:$lhs_rows, I32Attr:$lhs_columns,
+                   I32Attr:$rhs_columns);
+  let results = (outs LLVM_AnyFixedVector:$res);
   let builders = [LLVM_OneResultOpBuilder];
   let assemblyFormat = "$lhs `,` $rhs `,` "
     "`lhs_rows` `=` $lhs_rows `,` `lhs_columns` `=` $lhs_columns `,` "
     "`rhs_columns` `=` $rhs_columns attr-dict "
     "`:` `(` type($lhs) `,` type($rhs) `)` `->` type($res)";
+
+  let hasVerifier = 1;
 
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);

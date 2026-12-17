@@ -36,7 +36,7 @@ using namespace llvm::object;
 using namespace lld;
 using namespace lld::elf;
 
-using SymbolMapTy = DenseMap<const SectionBase *,
+using SymbolMapTy = DenseMap<const InputSection *,
                              SmallVector<std::pair<Defined *, uint64_t>, 0>>;
 
 static constexpr char indent8[] = "        ";          // 8 spaces
@@ -97,7 +97,7 @@ getSymbolStrings(Ctx &ctx, ArrayRef<Defined *> syms) {
     raw_string_ostream os(strs[i]);
     OutputSection *osec = syms[i]->getOutputSection();
     uint64_t vma = syms[i]->getVA(ctx);
-    uint64_t lma = osec ? osec->getLMA() + vma - osec->getVA(0) : 0;
+    uint64_t lma = osec ? osec->getLMA() + vma - osec->addr : 0;
     writeHeader(ctx, os, vma, lma, syms[i]->getSize(), 1);
     os << indent16 << toStr(ctx, *syms[i]);
   });
@@ -169,7 +169,7 @@ static void writeMapFile(Ctx &ctx, raw_fd_ostream &os) {
     if (auto *assign = dyn_cast<SymbolAssignment>(cmd)) {
       if (assign->provide && !assign->sym)
         continue;
-      uint64_t lma = osec ? osec->getLMA() + assign->addr - osec->getVA(0) : 0;
+      uint64_t lma = osec ? osec->getLMA() + assign->addr - osec->addr : 0;
       writeHeader(ctx, os, assign->addr, lma, assign->size, 1);
       os << assign->commandString << '\n';
       continue;
@@ -192,7 +192,7 @@ static void writeMapFile(Ctx &ctx, raw_fd_ostream &os) {
           }
 
           writeHeader(ctx, os, isec->getVA(), osec->getLMA() + isec->outSecOff,
-                      isec->getSize(), isec->addralign);
+                      isec->getSize(), isec->addralign());
           os << indent8 << toStr(ctx, isec) << '\n';
           for (Symbol *sym : llvm::make_first_range(sectionSyms[isec]))
             os << symStr[sym] << '\n';
@@ -211,8 +211,8 @@ static void writeMapFile(Ctx &ctx, raw_fd_ostream &os) {
         if (assign->provide && !assign->sym)
           continue;
         writeHeader(ctx, os, assign->addr,
-                    osec->getLMA() + assign->addr - osec->getVA(0),
-                    assign->size, 1);
+                    osec->getLMA() + assign->addr - osec->addr, assign->size,
+                    1);
         os << indent8 << assign->commandString << '\n';
         continue;
       }
