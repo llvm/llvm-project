@@ -34,11 +34,7 @@ int get_x() { return m.x; }
 // CIR: cir.store %[[ONE]], %[[RET_ALLOCA]] : !s32i, !cir.ptr<!s32i>
 //
 // LLVM-BOTH-LABEL: define {{.*}}@_Z5get_xIXtl6HasMemLi1EEEEiv()
-// LLVM: %[[RET_ALLOCA:.*]] = alloca i32
-// LLVM: store i32 1, ptr %[[RET_ALLOCA]]
-// LLVM: %[[LOAD_RET:.*]] = load i32, ptr %[[RET_ALLOCA]]
-// LLVM: ret i32 %[[LOAD_RET]]
-// OGCG: ret i32 1
+// LLVM-BOTH: ret i32 1
 
 template<HasMem m>
 HasMem get_m() { return m; }
@@ -55,7 +51,7 @@ HasMem get_m() { return m; }
 // LLVM-NEXT: %[[TO_RET:.*]] = load i32, ptr %[[RET_ALLOCA]], align 4
 // LLVM-NEXT: ret i32 %[[TO_RET]]
 
-// OGCG: %[[COERCE:.*]] = getelementptr{{.*}} %struct.HasMem, ptr %[[RET_ALLOCA]], i32 0, i32 0
+// OGCG: %[[COERCE:.*]] = getelementptr{{.*}} i8, ptr %[[RET_ALLOCA]], i64 0
 // OGCG: %[[TO_RET:.*]] = load i32, ptr %[[COERCE]]
 // OGCG: ret i32 %[[TO_RET]]
 

@@ -12,23 +12,21 @@
 
 #include "dsymutil.h"
 #include "BinaryHolder.h"
-#include "CFBundle.h"
 #include "DebugMap.h"
 #include "DwarfLinkerForBinary.h"
+#include "LinkDiagnostics.h"
+#include "LinkJob.h"
 #include "LinkUtils.h"
 #include "MachOUtils.h"
 #include "Reproducer.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSet.h"
-#include "llvm/DebugInfo/DIContext.h"
-#include "llvm/DebugInfo/DWARF/DWARFContext.h"
-#include "llvm/DebugInfo/DWARF/DWARFVerifier.h"
 #include "llvm/MC/MCSubtargetInfo.h"
-#include "llvm/Object/Binary.h"
 #include "llvm/Object/MachO.h"
 #include "llvm/Option/Arg.h"
 #include "llvm/Option/ArgList.h"
@@ -57,7 +55,6 @@
 
 using namespace llvm;
 using namespace llvm::dsymutil;
-using namespace object;
 using namespace llvm::dwarf_linker;
 
 namespace {
@@ -78,43 +75,11 @@ public:
 };
 } // namespace
 
-enum class DWARFVerify : uint8_t {
-  None = 0,
-  Input = 1 << 0,
-  Output = 1 << 1,
-  OutputOnValidInput = 1 << 2,
-  All = Input | Output,
-  Auto = Input | OutputOnValidInput,
-#if !defined(NDEBUG) || defined(EXPENSIVE_CHECKS)
-  Default = Auto
-#else
-  Default = None
-#endif
-};
-
-inline bool flagIsSet(DWARFVerify Flags, DWARFVerify SingleFlag) {
-  return static_cast<uint8_t>(Flags) & static_cast<uint8_t>(SingleFlag);
-}
-
-struct DsymutilOptions {
-  bool DumpDebugMap = false;
-  bool DumpStab = false;
-  bool Flat = false;
-  bool InputIsYAMLDebugMap = false;
-  bool ForceKeepFunctionForStatic = false;
-  bool NoObjectTimestamp = false;
-  std::string OutputFile;
-  std::string Toolchain;
+struct DsymutilOptions : LinkJob {
   std::string CodesignIdentity;
   std::string ReproducerPath;
-  std::string AllowFile;
-  std::string DisallowFile;
-  std::vector<std::string> Archs;
   std::vector<std::string> InputFiles;
-  unsigned NumThreads;
-  DWARFVerify Verify = DWARFVerify::Default;
   ReproducerMode ReproMode = ReproducerMode::GenerateOnCrash;
-  dsymutil::LinkOptions LinkOpts;
 };
 
 /// Return a list of input files. This function has logic for dealing with the
@@ -458,208 +423,6 @@ static Expected<DsymutilOptions> getOptions(opt::InputArgList &Args) {
   return Options;
 }
 
-static Error createPlistFile(StringRef Bin, StringRef BundleRoot,
-                             StringRef Toolchain) {
-  // Create plist file to write to.
-  SmallString<128> InfoPlist(BundleRoot);
-  sys::path::append(InfoPlist, "Contents/Info.plist");
-  std::error_code EC;
-  raw_fd_ostream PL(InfoPlist, EC, sys::fs::OF_TextWithCRLF);
-  if (EC)
-    return make_error<StringError>(
-        "cannot create Plist: " + toString(errorCodeToError(EC)), EC);
-
-  CFBundleInfo BI = getBundleInfo(Bin);
-
-  if (BI.IDStr.empty()) {
-    StringRef BundleID = *sys::path::rbegin(BundleRoot);
-    if (sys::path::extension(BundleRoot) == ".dSYM")
-      BI.IDStr = std::string(sys::path::stem(BundleID));
-    else
-      BI.IDStr = std::string(BundleID);
-  }
-
-  // Print out information to the plist file.
-  PL << "<?xml version=\"1.0\" encoding=\"UTF-8\"\?>\n"
-     << "<!DOCTYPE plist PUBLIC \"-//Apple Computer//DTD PLIST 1.0//EN\" "
-     << "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-     << "<plist version=\"1.0\">\n"
-     << "\t<dict>\n"
-     << "\t\t<key>CFBundleDevelopmentRegion</key>\n"
-     << "\t\t<string>English</string>\n"
-     << "\t\t<key>CFBundleIdentifier</key>\n"
-     << "\t\t<string>com.apple.xcode.dsym.";
-  printHTMLEscaped(BI.IDStr, PL);
-  PL << "</string>\n"
-     << "\t\t<key>CFBundleInfoDictionaryVersion</key>\n"
-     << "\t\t<string>6.0</string>\n"
-     << "\t\t<key>CFBundlePackageType</key>\n"
-     << "\t\t<string>dSYM</string>\n"
-     << "\t\t<key>CFBundleSignature</key>\n"
-     << "\t\t<string>\?\?\?\?</string>\n";
-
-  if (!BI.OmitShortVersion()) {
-    PL << "\t\t<key>CFBundleShortVersionString</key>\n";
-    PL << "\t\t<string>";
-    printHTMLEscaped(BI.ShortVersionStr, PL);
-    PL << "</string>\n";
-  }
-
-  PL << "\t\t<key>CFBundleVersion</key>\n";
-  PL << "\t\t<string>";
-  printHTMLEscaped(BI.VersionStr, PL);
-  PL << "</string>\n";
-
-  if (!Toolchain.empty()) {
-    PL << "\t\t<key>Toolchain</key>\n";
-    PL << "\t\t<string>";
-    printHTMLEscaped(Toolchain, PL);
-    PL << "</string>\n";
-  }
-
-  PL << "\t</dict>\n"
-     << "</plist>\n";
-
-  PL.close();
-  return Error::success();
-}
-
-static Error createBundleDir(StringRef BundleBase) {
-  SmallString<128> Bundle(BundleBase);
-  sys::path::append(Bundle, "Contents", "Resources", "DWARF");
-  if (std::error_code EC =
-          create_directories(Bundle.str(), true, sys::fs::perms::all_all))
-    return make_error<StringError>(
-        "cannot create bundle: " + toString(errorCodeToError(EC)), EC);
-
-  return Error::success();
-}
-
-static bool verifyOutput(StringRef OutputFile, StringRef Arch,
-                         DsymutilOptions Options, std::mutex &Mutex) {
-
-  if (OutputFile == "-") {
-    if (!Options.LinkOpts.Quiet) {
-      std::lock_guard<std::mutex> Guard(Mutex);
-      WithColor::warning() << "verification skipped for " << Arch
-                           << " because writing to stdout.\n";
-    }
-    return true;
-  }
-
-  if (Options.LinkOpts.NoOutput) {
-    if (!Options.LinkOpts.Quiet) {
-      std::lock_guard<std::mutex> Guard(Mutex);
-      WithColor::warning() << "verification skipped for " << Arch
-                           << " because --no-output was passed.\n";
-    }
-    return true;
-  }
-
-  Expected<OwningBinary<Binary>> BinOrErr = createBinary(OutputFile);
-  if (!BinOrErr) {
-    std::lock_guard<std::mutex> Guard(Mutex);
-    WithColor::error() << OutputFile << ": " << toString(BinOrErr.takeError());
-    return false;
-  }
-
-  Binary &Binary = *BinOrErr.get().getBinary();
-  if (auto *Obj = dyn_cast<MachOObjectFile>(&Binary)) {
-    std::unique_ptr<DWARFContext> DICtx = DWARFContext::create(*Obj);
-    if (DICtx->getMaxVersion() > 5) {
-      if (!Options.LinkOpts.Quiet) {
-        std::lock_guard<std::mutex> Guard(Mutex);
-        WithColor::warning() << "verification skipped for " << Arch
-                             << " because DWARF standard greater than v5 is "
-                                "not supported yet.\n";
-      }
-      return true;
-    }
-
-    if (Options.LinkOpts.Verbose) {
-      std::lock_guard<std::mutex> Guard(Mutex);
-      errs() << "Verifying DWARF for architecture: " << Arch << "\n";
-    }
-
-    std::string Buffer;
-    raw_string_ostream OS(Buffer);
-
-    DIDumpOptions DumpOpts;
-    bool success = DICtx->verify(OS, DumpOpts.noImplicitRecursion());
-    if (!success) {
-      std::lock_guard<std::mutex> Guard(Mutex);
-      errs() << OS.str();
-      WithColor::error() << "output verification failed for " << Arch << '\n';
-    }
-    return success;
-  }
-
-  return false;
-}
-
-namespace {
-struct OutputLocation {
-  OutputLocation(std::string DWARFFile,
-                 std::optional<std::string> ResourceDir = {})
-      : DWARFFile(DWARFFile), ResourceDir(ResourceDir) {}
-  /// This method is a workaround for older compilers.
-  std::optional<std::string> getResourceDir() const { return ResourceDir; }
-  std::string DWARFFile;
-  std::optional<std::string> ResourceDir;
-};
-} // namespace
-
-static Expected<OutputLocation>
-getOutputFileName(StringRef InputFile, const DsymutilOptions &Options) {
-  if (Options.OutputFile == "-")
-    return OutputLocation(Options.OutputFile);
-
-  // When updating, do in place replacement.
-  if (Options.OutputFile.empty() && Options.LinkOpts.Update)
-    return OutputLocation(std::string(InputFile));
-
-  // When dumping the debug map, just return an empty output location. This
-  // allows us to compute the output location once.
-  if (Options.DumpDebugMap)
-    return OutputLocation("");
-
-  // If a flat dSYM has been requested, things are pretty simple.
-  if (Options.Flat) {
-    if (Options.OutputFile.empty()) {
-      if (InputFile == "-")
-        return OutputLocation{"a.out.dwarf", {}};
-      return OutputLocation((InputFile + ".dwarf").str());
-    }
-
-    return OutputLocation(Options.OutputFile);
-  }
-
-  // We need to create/update a dSYM bundle.
-  // A bundle hierarchy looks like this:
-  //   <bundle name>.dSYM/
-  //       Contents/
-  //          Info.plist
-  //          Resources/
-  //             DWARF/
-  //                <DWARF file(s)>
-  std::string DwarfFile =
-      std::string(InputFile == "-" ? StringRef("a.out") : InputFile);
-  SmallString<128> Path(Options.OutputFile);
-  if (Path.empty())
-    Path = DwarfFile + ".dSYM";
-  if (!Options.LinkOpts.NoOutput) {
-    if (auto E = createBundleDir(Path))
-      return std::move(E);
-    if (auto E = createPlistFile(DwarfFile, Path, Options.Toolchain))
-      return std::move(E);
-  }
-
-  sys::path::append(Path, "Contents", "Resources");
-  std::string ResourceDir = std::string(Path);
-  sys::path::append(Path, "DWARF", sys::path::filename(DwarfFile));
-  return OutputLocation(std::string(Path), ResourceDir);
-}
-
 static Error codesignBundle(StringRef BundlePath, StringRef Identity,
                             StringRef SDKPath) {
   auto Path = sys::findProgramByName("codesign", ArrayRef(SDKPath));
@@ -751,9 +514,9 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
 
   for (auto &InputFile : Options.InputFiles) {
     // Shared a single binary holder for all the link steps.
-    BinaryHolder::Options BinOpts;
-    BinOpts.Verbose = Options.LinkOpts.Verbose;
-    BinOpts.Warn = !Options.NoObjectTimestamp;
+    LinkDiagnostics Messages(errs(), Options.LinkOpts.Verbose);
+    BinaryHolder::Options BinOpts{Messages, Options.LinkOpts.Verbose,
+                                  !Options.NoObjectTimestamp};
     BinaryHolder BinHolder(Options.LinkOpts.VFS, BinOpts);
 
     // Dump the symbol table for each input file and requested arch
@@ -801,7 +564,7 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
     if (!Options.AllowFile.empty()) {
       auto AllowedOrErr = ParseAllowDisallowFile(Options.AllowFile);
       if (!AllowedOrErr) {
-        WithColor::error() << toString(AllowedOrErr.takeError()) << '\n';
+        Messages.error(toString(AllowedOrErr.takeError()));
         return EXIT_FAILURE;
       }
       ObjectFilter = std::move(*AllowedOrErr);
@@ -811,7 +574,7 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
     if (!Options.DisallowFile.empty()) {
       auto DisallowedOrErr = ParseAllowDisallowFile(Options.DisallowFile);
       if (!DisallowedOrErr) {
-        WithColor::error() << toString(DisallowedOrErr.takeError()) << '\n';
+        Messages.error(toString(DisallowedOrErr.takeError()));
         return EXIT_FAILURE;
       }
       ObjectFilter = std::move(*DisallowedOrErr);
@@ -825,8 +588,8 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
         ObjectFilterType);
 
     if (auto EC = DebugMapPtrsOrErr.getError()) {
-      WithColor::error() << "cannot parse the debug map for '" << InputFile
-                         << "': " << EC.message() << '\n';
+      Messages.error("cannot parse the debug map for '" + InputFile +
+                     "': " + EC.message());
       return EXIT_FAILURE;
     }
 
@@ -844,15 +607,15 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
 
     // Ensure that the debug map is not empty (anymore).
     if (DebugMapPtrsOrErr->empty()) {
-      WithColor::error() << "no architecture to link\n";
+      Messages.error("no architecture to link");
       return EXIT_FAILURE;
     }
 
     // Compute the output location and update the resource directory.
     Expected<OutputLocation> OutputLocationOrErr =
-        getOutputFileName(InputFile, Options);
+        getOutputFileName(InputFile, Options, Messages);
     if (!OutputLocationOrErr) {
-      WithColor::error() << toString(OutputLocationOrErr.takeError()) << "\n";
+      Messages.error(toString(OutputLocationOrErr.takeError()));
       return EXIT_FAILURE;
     }
     Options.LinkOpts.ResourceDir = OutputLocationOrErr->getResourceDir();
@@ -869,9 +632,11 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
         (DebugMapPtrsOrErr->size() != 1 || Options.LinkOpts.Update);
 
     std::atomic_char AllOK(1);
-    SmallVector<MachOUtils::ArchAndFile, 4> TempFiles;
-
-    std::mutex ErrorHandlerMutex;
+    SmallVector<std::string, 4> TempFiles;
+    scope_exit Cleanup([&] {
+      for (const auto &Path : TempFiles)
+        sys::fs::remove(Path);
+    });
 
     // Set up a crash recovery context.
     CrashRecoveryContext::Enable();
@@ -885,15 +650,10 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
           continue;
         }
 
-        if (Map->begin() == Map->end()) {
-          if (!Options.LinkOpts.Quiet) {
-            std::lock_guard<std::mutex> Guard(ErrorHandlerMutex);
-            WithColor::warning()
-                << "no debug symbols in executable (-arch "
-                << MachOUtils::getArchName(Map->getTriple().getArchName())
-                << ")\n";
-          }
-        }
+        if (Map->begin() == Map->end() && !Options.LinkOpts.Quiet)
+          Messages.warning(
+              "no debug symbols in executable (-arch " +
+              MachOUtils::getArchName(Map->getTriple().getArchName()) + ")");
 
         // Using a std::shared_ptr rather than std::unique_ptr because move-only
         // types don't work with std::bind in the ThreadPool implementation.
@@ -901,29 +661,25 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
 
         std::string OutputFile = OutputLocationOrErr->DWARFFile;
         if (NeedsTempFiles) {
-          TempFiles.emplace_back(Map->getTriple().getArchName().str());
-
-          auto E = TempFiles.back().createTempFile();
-          if (E) {
-            std::lock_guard<std::mutex> Guard(ErrorHandlerMutex);
-            WithColor::error() << toString(std::move(E));
+          int FD;
+          SmallString<128> Path;
+          if (std::error_code EC =
+                  sys::fs::createTemporaryFile("dsym", "dwarf", FD, Path)) {
+            Messages.error(EC.message());
             AllOK.fetch_and(false);
-            return;
+            break;
           }
-
-          MachOUtils::ArchAndFile &AF = TempFiles.back();
-          OS = std::make_shared<raw_fd_ostream>(AF.getFD(),
-                                                /*shouldClose*/ false);
-          OutputFile = AF.getPath();
+          OS = std::make_shared<raw_fd_ostream>(FD, /*shouldClose=*/true);
+          OutputFile = TempFiles.emplace_back(Path.str());
         } else {
           std::error_code EC;
           OS = std::make_shared<raw_fd_ostream>(
               Options.LinkOpts.NoOutput ? "-" : OutputFile, EC,
               sys::fs::OF_None);
           if (EC) {
-            WithColor::error() << OutputFile << ": " << EC.message() << "\n";
+            Messages.error(OutputFile + ": " + EC.message());
             AllOK.fetch_and(false);
-            return;
+            break;
           }
         }
 
@@ -934,15 +690,21 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
           if (Options.LinkOpts.Verbose)
             Map->print(outs());
           DwarfLinkerForBinary Linker(*Stream, BinHolder, Options.LinkOpts,
-                                      ErrorHandlerMutex, &ThreadPool);
+                                      Messages, &ThreadPool);
           AllOK.fetch_and(Linker.link(*Map));
-          Stream->flush();
+          StringRef StreamPath = Options.LinkOpts.NoOutput && !NeedsTempFiles
+                                     ? "-"
+                                     : StringRef(OutputFile);
+          if (Error E = finishOutput(*Stream, StreamPath)) {
+            Messages.error(toString(std::move(E)));
+            AllOK = false;
+            return;
+          }
           if (flagIsSet(Options.Verify, DWARFVerify::Output) ||
               (flagIsSet(Options.Verify, DWARFVerify::OutputOnValidInput) &&
                !Linker.InputVerificationFailed())) {
-            AllOK.fetch_and(verifyOutput(OutputFile,
-                                         Map->getTriple().getArchName(),
-                                         Options, ErrorHandlerMutex));
+            AllOK.fetch_and(verifyOutput(
+                OutputFile, Map->getTriple().getArchName(), Options, Messages));
           }
         };
 
@@ -950,6 +712,14 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
       }
 
       ThreadPool.wait();
+      if (AllOK && NeedsTempFiles) {
+        if (auto E = MachOUtils::generateUniversalBinary(
+                TempFiles, OutputLocationOrErr->DWARFFile, Options.LinkOpts,
+                Messages)) {
+          Messages.error(toString(std::move(E)));
+          AllOK = false;
+        }
+      }
     });
 
     if (Crashed)
@@ -957,53 +727,6 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
 
     if (!AllOK || Crashed)
       return EXIT_FAILURE;
-
-    if (NeedsTempFiles) {
-      bool Fat64 = Options.LinkOpts.Fat64;
-      if (!Fat64) {
-        // Universal Mach-O files can't have an archicture slice that starts
-        // beyond the 4GB boundary. "lipo" can create a 64 bit universal
-        // header, but older tools may not support these files so we want to
-        // emit a warning if the file can't be encoded as a file with a 32 bit
-        // universal header. To detect this, we check the size of each
-        // architecture's skinny Mach-O file and add up the offsets. If they
-        // exceed 4GB, we emit a warning.
-
-        // First we compute the right offset where the first architecture will
-        // fit followin the 32 bit universal header. The 32 bit universal header
-        // starts with a uint32_t magic and a uint32_t number of architecture
-        // infos. Then it is followed by 5 uint32_t values for each
-        // architecture. So we set the start offset to the right value so we can
-        // calculate the exact offset that the first architecture slice can
-        // start at.
-        constexpr uint64_t MagicAndCountSize = 2 * 4;
-        constexpr uint64_t UniversalArchInfoSize = 5 * 4;
-        uint64_t FileOffset =
-            MagicAndCountSize + UniversalArchInfoSize * TempFiles.size();
-        for (const auto &File : TempFiles) {
-          ErrorOr<vfs::Status> stat =
-              Options.LinkOpts.VFS->status(File.getPath());
-          if (!stat)
-            break;
-          if (FileOffset > UINT32_MAX) {
-            Fat64 = true;
-            WithColor::warning() << formatv(
-                "the universal binary has a slice with a starting offset "
-                "({0:x}) that exceeds 4GB. To avoid producing an invalid "
-                "Mach-O file, a universal binary with a 64-bit header will be "
-                "generated, which may not be supported by older tools. Use the "
-                "-fat64 flag to force a 64-bit header and silence this "
-                "warning.",
-                FileOffset);
-          }
-          FileOffset += stat->getSize();
-        }
-      }
-      if (!MachOUtils::generateUniversalBinary(
-              TempFiles, OutputLocationOrErr->DWARFFile, Options.LinkOpts,
-              SDKPath, Fat64))
-        return EXIT_FAILURE;
-    }
 
     if (!Options.CodesignIdentity.empty()) {
       StringRef DWARFFile = OutputLocationOrErr->DWARFFile;
@@ -1014,7 +737,7 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
         std::string BundlePath = DWARFFile.substr(0, Pos + 5).str();
         if (auto E =
                 codesignBundle(BundlePath, Options.CodesignIdentity, SDKPath)) {
-          WithColor::error() << toString(std::move(E)) << '\n';
+          Messages.error(toString(std::move(E)));
           return EXIT_FAILURE;
         }
       }
@@ -1042,8 +765,8 @@ int dsymutil_main(int argc, char **argv, const llvm::ToolContext &) {
         auto Now = std::chrono::system_clock::now();
         if (auto EC =
                 sys::fs::setLastAccessAndModificationTime(BundlePath, Now))
-          WithColor::warning() << "could not update mtime of " << BundlePath
-                               << ": " << EC.message() << '\n';
+          Messages.warning("could not update mtime of " + BundlePath + ": " +
+                           EC.message());
       }
     }
   }

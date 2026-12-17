@@ -438,8 +438,8 @@ public:
   /// and variables).
   const Address &GetAddress() const { return m_address; }
 
-  bool GetRangeContainingLoadAddress(lldb::addr_t load_addr, Target &target,
-                                     AddressRange &range) {
+  bool GetRangeContainingLoadAddress(const ProcessAddress &load_addr,
+                                     Target &target, AddressRange &range) {
     return m_block.GetRangeContainingLoadAddress(load_addr, target, range);
   }
 

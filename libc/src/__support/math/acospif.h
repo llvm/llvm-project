@@ -26,18 +26,21 @@ LIBC_INLINE float acospif(float x) {
 
   FPBits xbits(x);
   bool is_neg = xbits.is_neg();
+  uint32_t x_abs_u = xbits.abs().uintval();
   double x_abs = fputil::cast<double>(xbits.abs().get_val());
 
   auto signed_result = [is_neg](auto r) -> auto { return is_neg ? -r : r; };
 
-  if (LIBC_UNLIKELY(x_abs >= 1.0)) {
+  // |x| >= 1, or x is inf or nan.  Compare the bits: a floating-point
+  // comparison is false for nan, and it can raise FE_INVALID for a quiet nan.
+  if (LIBC_UNLIKELY(x_abs_u >= 0x3f80'0000U)) {
     if (xbits.is_nan()) {
       if (xbits.is_signaling_nan()) {
         fputil::raise_except_if_required(FE_INVALID);
         return FPBits::quiet_nan().get_val();
       }
       return x;
-    } else if (LIBC_UNLIKELY(x_abs == 1.0)) {
+    } else if (LIBC_UNLIKELY(x_abs_u == 0x3f80'0000U)) {
       return is_neg ? 1.0f : 0.0f;
     } else {
       fputil::raise_except_if_required(FE_INVALID);
@@ -50,7 +53,7 @@ LIBC_INLINE float acospif(float x) {
   //
   // if |x| <= 0.5:
   //   acospif(x) = 0.5 - x * (c0 + x^2 * P1(x^2))
-  if (LIBC_UNLIKELY(x_abs <= 0.5)) {
+  if (LIBC_UNLIKELY(x_abs_u <= 0x3f00'0000U)) {
     double x_d = fputil::cast<double>(x);
     double v2 = x_d * x_d;
     double result =
