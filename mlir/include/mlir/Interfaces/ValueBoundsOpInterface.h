@@ -416,14 +416,17 @@ protected:
   bool comparePos(int64_t lhsPos, ComparisonOperator cmp, int64_t rhsPos);
 
   /// Return "true" if, based on the current state of the constraint system,
-  /// "lhs cmp rhs" was proven to hold. It returns "false" if "!(lhs cmp rhs)"
-  /// can be proven. Otherwise, it returns `failure` if neither the relation nor
-  /// its inverse relation could be proven.
+  /// "(lhs + lhsShift) cmp (rhs + rhsShift)" was proven to hold. An absent
+  /// column denotes zero. Return "false" if the relation is disproven and
+  /// `failure` if neither the relation nor its negation could be proven.
   ///
   /// This function does not analyze any IR and does not populate any additional
   /// constraints.
-  llvm::FailureOr<bool> strongComparePos(int64_t lhsPos, ComparisonOperator cmp,
-                                         int64_t rhsPos);
+  llvm::FailureOr<bool> strongComparePos(std::optional<int64_t> lhsPos,
+                                         ComparisonOperator cmp,
+                                         std::optional<int64_t> rhsPos,
+                                         int64_t lhsShift = 0,
+                                         int64_t rhsShift = 0);
 
   /// Given an affine map with a single result (and map operands), add a new
   /// column to the constraint set that represents the result of the map.
@@ -523,12 +526,14 @@ protected:
     AffineExpr expr;
   };
   struct MaterializedCondition {
-    // Both expressions use dimension columns materialized at registration.
-    // Their positions stay fixed as dimensions and symbols are appended.
-    int64_t lhs;
+    // Operands are literals or column references. Dimension and symbol indices
+    // stay fixed within their respective kinds as columns are appended.
+    AffineExpr lhs;
     ComparisonOperator cmp;
-    int64_t rhs;
+    AffineExpr rhs;
   };
+  llvm::FailureOr<bool>
+  compareCondition(const MaterializedCondition &condition);
   struct ConditionalBounds {
     SmallVector<MaterializedCondition, 1> conditions;
     SmallVector<ConditionalBound, 2> bounds;

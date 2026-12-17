@@ -11,6 +11,7 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Parser/Parser.h"
 #include "gtest/gtest.h"
+#include <limits>
 #include <tuple>
 
 using namespace mlir;
@@ -32,7 +33,9 @@ public:
             {}, conservative) {}
 
   using ValueBoundsConstraintSet::getExpr;
+  using ValueBoundsConstraintSet::getPos;
   using ValueBoundsConstraintSet::processWorklist;
+  using ValueBoundsConstraintSet::strongComparePos;
 
   auto getCounts() const {
     return std::make_tuple(cstr.getNumVars(), cstr.getNumEqualities(),
@@ -67,7 +70,7 @@ protected:
   Value a, b, result;
 };
 
-TEST_F(ConditionalValueBoundsTest, SimpleGuardsAreMaterializedOnce) {
+TEST_F(ConditionalValueBoundsTest, SimpleGuardsReuseColumns) {
   TestConstraintSet cstr(&ctx);
   (void)cstr.getExpr(a);
   (void)cstr.getExpr(b);
@@ -79,8 +82,7 @@ TEST_F(ConditionalValueBoundsTest, SimpleGuardsAreMaterializedOnce) {
                            {constant(2), Cmp::LT, a},
                            {b, Cmp::LE, constant(4)},
                            {constant(1), Cmp::LT, constant(2)}}) >= 5;
-  EXPECT_NE(cstr.getCounts(), counts);
-  counts = cstr.getCounts();
+  EXPECT_EQ(cstr.getCounts(), counts);
   cstr.processWorklist();
   EXPECT_EQ(cstr.getCounts(), counts);
   EXPECT_EQ(cstr.getNumPendingRules(), 1u);
@@ -101,7 +103,37 @@ TEST_F(ConditionalValueBoundsTest, FalseConstantGuardIsDiscarded) {
   EXPECT_FALSE(cstr.populateAndCompare(result, Cmp::GE, constant(5)));
 }
 
-TEST_F(ConditionalValueBoundsTest, ShapedGuardsAreMaterializedOnce) {
+TEST_F(ConditionalValueBoundsTest, ExtremeLiteralGuards) {
+  TestConstraintSet cstr(&ctx);
+  (void)cstr.getExpr(a);
+  (void)cstr.getExpr(result);
+  cstr.bound(a) == 0;
+  auto min = constant(std::numeric_limits<int64_t>::min());
+  auto max = constant(std::numeric_limits<int64_t>::max());
+  cstr.bound(result).when({{min, Cmp::LE, a}, {a, Cmp::LE, max}}) == 5;
+  cstr.bound(result).when({{a, Cmp::LT, min}}) == 6;
+  cstr.bound(result).when({{max, Cmp::LT, a}}) == 7;
+  cstr.processWorklist();
+  EXPECT_EQ(cstr.getNumPendingRules(), 0u);
+  EXPECT_TRUE(cstr.populateAndCompare(result, Cmp::EQ, constant(5)));
+}
+
+TEST_F(ConditionalValueBoundsTest, CompareWithColumnShifts) {
+  TestConstraintSet cstr(&ctx);
+  (void)cstr.getExpr(a);
+  (void)cstr.getExpr(b);
+  cstr.bound(a) == cstr.getExpr(b) + 2;
+  auto equal = cstr.strongComparePos(cstr.getPos(a, std::nullopt), Cmp::EQ,
+                                     cstr.getPos(b, std::nullopt), 3, 5);
+  ASSERT_TRUE(succeeded(equal));
+  EXPECT_TRUE(*equal);
+  auto less = cstr.strongComparePos(cstr.getPos(a, std::nullopt), Cmp::LT,
+                                    cstr.getPos(b, std::nullopt), 3, 5);
+  ASSERT_TRUE(succeeded(less));
+  EXPECT_FALSE(*less);
+}
+
+TEST_F(ConditionalValueBoundsTest, ShapedGuardsReuseColumns) {
   auto shapedModule = parseSourceString<ModuleOp>(R"mlir(
     func.func @shaped(%tensor: tensor<?x?xf32>, %result: index) { return }
   )mlir",
@@ -116,8 +148,7 @@ TEST_F(ConditionalValueBoundsTest, ShapedGuardsAreMaterializedOnce) {
   (void)cstr.getExpr(target);
   auto counts = cstr.getCounts();
   cstr.bound(target).when({{{tensor, 0}, Cmp::LE, {tensor, 1}}}) >= 5;
-  EXPECT_NE(cstr.getCounts(), counts);
-  counts = cstr.getCounts();
+  EXPECT_EQ(cstr.getCounts(), counts);
   cstr.processWorklist();
   EXPECT_EQ(cstr.getCounts(), counts);
   cstr.bound(tensor)[0] == 3;
