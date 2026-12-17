@@ -4113,9 +4113,11 @@ TEST(TripleTest, isCompatibleWith) {
       {"amdgpu12-amd-amdhsa", "amdgpu12.5-amd-amdhsa", false},
       {"amdgpu12-amd-amdhsa", "amdgpu12.50-amd-amdhsa", false},
       {"amdgpu12-amd-amdhsa", "amdgpu12.51-amd-amdhsa", false},
+      {"amdgpu12-amd-amdhsa", "amdgpu12.60-amd-amdhsa", false},
 
       {"amdgpu12.5-amd-amdhsa", "amdgpu12.50-amd-amdhsa", true},
       {"amdgpu12.5-amd-amdhsa", "amdgpu12.51-amd-amdhsa", true},
+      {"amdgpu12.5-amd-amdhsa", "amdgpu12.60-amd-amdhsa", true},
 
       // amdgpu12.50s is its own major subarch: compatible only with itself.
       {"amdgpu12.50s-amd-amdhsa", "amdgpu12.50s-amd-amdhsa", true},

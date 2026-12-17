@@ -34,6 +34,10 @@ using LIBC_NAMESPACE::fputil::BFloat16;
 using LIBC_NAMESPACE::fputil::FPBits;
 using LIBC_NAMESPACE::fputil::raise_overflow_except_if_required;
 using LIBC_NAMESPACE::fputil::raise_underflow_except_if_required;
+using LIBC_NAMESPACE::fputil::round_result_slightly_away_from_zero;
+using LIBC_NAMESPACE::fputil::round_result_slightly_down;
+using LIBC_NAMESPACE::fputil::round_result_slightly_toward_zero;
+using LIBC_NAMESPACE::fputil::round_result_slightly_up;
 using LIBC_NAMESPACE::fputil::set_overflow;
 using LIBC_NAMESPACE::fputil::set_underflow;
 using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
@@ -197,8 +201,180 @@ TEST(LlvmLibcExceptValueUtilsConstexprTest, ConstexprEval) {
                 FPBits<double>::zero(Sign::POS).uintval());
   static_assert(FPBits<double>(set_underflow<double>(Sign::NEG)).uintval() ==
                 FPBits<double>::zero(Sign::NEG).uintval());
+
+  static_assert(FPBits<float>(round_result_slightly_down(1.0f)).uintval() ==
+                FPBits<float>(1.0f).uintval());
+  static_assert(FPBits<float>(round_result_slightly_up(-1.0f)).uintval() ==
+                FPBits<float>(-1.0f).uintval());
+  static_assert(
+      FPBits<float>(round_result_slightly_toward_zero(1.0f)).uintval() ==
+      FPBits<float>(1.0f).uintval());
+  static_assert(
+      FPBits<float>(round_result_slightly_away_from_zero(-1.0f)).uintval() ==
+      FPBits<float>(-1.0f).uintval());
+
+  static_assert(FPBits<double>(round_result_slightly_down(1.0)).uintval() ==
+                FPBits<double>(1.0).uintval());
+  static_assert(FPBits<double>(round_result_slightly_up(-1.0)).uintval() ==
+                FPBits<double>(-1.0).uintval());
+  static_assert(
+      FPBits<double>(round_result_slightly_toward_zero(-1.0)).uintval() ==
+      FPBits<double>(-1.0).uintval());
+  static_assert(
+      FPBits<double>(round_result_slightly_away_from_zero(1.0)).uintval() ==
+      FPBits<double>(1.0).uintval());
 }
 #endif // LIBC_HAS_CONSTANT_EVALUATION
+
+template <typename T>
+class LlvmLibcRoundResultSlightlyTest
+    : public LIBC_NAMESPACE::testing::FEnvSafeTest {
+  using Bits = FPBits<T>;
+  using StorageType = typename Bits::StorageType;
+
+  LIBC_NOINLINE static T eval_down(T x) {
+    volatile T vx = x;
+    volatile T out = round_result_slightly_down(vx);
+    return out;
+  }
+
+  LIBC_NOINLINE static T eval_up(T x) {
+    volatile T vx = x;
+    volatile T out = round_result_slightly_up(vx);
+    return out;
+  }
+
+  LIBC_NOINLINE static T eval_toward_zero(T x) {
+    volatile T vx = x;
+    volatile T out = round_result_slightly_toward_zero(vx);
+    return out;
+  }
+
+  LIBC_NOINLINE static T eval_away_from_zero(T x) {
+    volatile T vx = x;
+    volatile T out = round_result_slightly_away_from_zero(vx);
+    return out;
+  }
+
+  static T step_away(T x) {
+    return Bits(static_cast<StorageType>(Bits(x).uintval() + StorageType(1)))
+        .get_val();
+  }
+
+  static T step_toward_zero(T x) {
+    Bits xb(x);
+    StorageType u = xb.uintval();
+    if (xb.get_mantissa() == 0) {
+      StorageType dec_exp =
+          static_cast<StorageType>(u - (StorageType(1) << Bits::SIG_LEN));
+      return Bits(static_cast<StorageType>(dec_exp | Bits::SIG_MASK)).get_val();
+    }
+    return Bits(static_cast<StorageType>(u - StorageType(1))).get_val();
+  }
+
+  static T step_up(T x) {
+    return Bits(x).is_neg() ? step_toward_zero(x) : step_away(x);
+  }
+
+  static T step_down(T x) {
+    return Bits(x).is_neg() ? step_away(x) : step_toward_zero(x);
+  }
+
+  void verify_call(RoundingMode mode, T expected, T (*fn)(T), T input) {
+    ForceRoundingMode r(mode);
+    if (!r.success)
+      return;
+    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+    T actual = fn(input);
+    EXPECT_FP_EQ(expected, actual);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    if (math_errhandling & MATH_ERREXCEPT) {
+      EXPECT_EQ(LIBC_NAMESPACE::fputil::test_except(IEEE_EXCEPT), FE_INEXACT);
+    }
+#endif // !LIBC_MATH_HAS_NO_EXCEPT
+  }
+
+public:
+  void test_values() {
+    // Test 1.0, non-power-of-two 1.5, and the precondition boundary
+    // 2^(E_min + FRACTION_LEN + 2) for both signs.
+    constexpr StorageType ONE_U = Bits::one(Sign::POS).uintval();
+    constexpr StorageType ONE_HALF_U = static_cast<StorageType>(
+        ONE_U | (StorageType(1) << (Bits::FRACTION_LEN - 1)));
+    constexpr StorageType BOUND_U = static_cast<StorageType>(
+        Bits::min_normal().uintval() +
+        (StorageType(Bits::FRACTION_LEN + 2) << Bits::SIG_LEN));
+    const T magnitudes[3] = {
+        Bits(ONE_U).get_val(),
+        Bits(ONE_HALF_U).get_val(),
+        Bits(BOUND_U).get_val(),
+    };
+
+    const RoundingMode modes[4] = {
+        RoundingMode::Nearest,
+        RoundingMode::Upward,
+        RoundingMode::Downward,
+        RoundingMode::TowardZero,
+    };
+
+    for (int i = 0; i < 3; ++i) {
+      for (int s = 0; s < 2; ++s) {
+        T x = (s == 0)
+                  ? magnitudes[i]
+                  : Bits(static_cast<StorageType>(
+                             Bits(magnitudes[i]).uintval() | Bits::SIGN_MASK))
+                        .get_val();
+        bool neg = (s == 1);
+
+        for (int m = 0; m < 4; ++m) {
+          RoundingMode mode = modes[m];
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+          if (mode != RoundingMode::Nearest)
+            continue;
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+          // round_result_slightly_down(x) = x - eps:
+          bool down_steps = (mode == RoundingMode::Downward) ||
+                            (mode == RoundingMode::TowardZero && !neg);
+          verify_call(mode, down_steps ? step_down(x) : x, &eval_down, x);
+
+          // round_result_slightly_up(x) = x + eps:
+          bool up_steps = (mode == RoundingMode::Upward) ||
+                          (mode == RoundingMode::TowardZero && neg);
+          verify_call(mode, up_steps ? step_up(x) : x, &eval_up, x);
+
+          // round_result_slightly_toward_zero(x):
+          T exp_tz = neg ? (up_steps ? step_up(x) : x)
+                         : (down_steps ? step_down(x) : x);
+          verify_call(mode, exp_tz, &eval_toward_zero, x);
+
+          // round_result_slightly_away_from_zero(x):
+          T exp_afz = neg ? (down_steps ? step_down(x) : x)
+                          : (up_steps ? step_up(x) : x);
+          verify_call(mode, exp_afz, &eval_away_from_zero, x);
+        }
+      }
+    }
+  }
+};
+
+using RoundSlightlyTypes =
+    LIBC_NAMESPACE::testing::Types<float, double, long double
+#ifdef LIBC_TYPES_HAS_FLOAT16
+                                   ,
+                                   float16
+#endif // LIBC_TYPES_HAS_FLOAT16
+#ifdef LIBC_TYPES_HAS_NATIVE_FLOAT128
+                                   ,
+                                   float128
+#endif // LIBC_TYPES_HAS_NATIVE_FLOAT128
+                                   >;
+
+TYPED_TEST_SUITE(LlvmLibcRoundResultSlightlyTest, RoundSlightlyTypes);
+
+TYPED_TEST(LlvmLibcRoundResultSlightlyTest, AllRoundingModes) {
+  this->test_values();
+}
 
 template <typename T>
 class LlvmLibcSmallUnderflowTest
