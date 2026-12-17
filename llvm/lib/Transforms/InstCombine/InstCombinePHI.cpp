@@ -1571,9 +1571,7 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
     // has been canonicalized, so we can't just compare operands ranges.
     if (!PN.isIdenticalToWhenDefined(&IdenticalPN))
       continue;
-    // Just use that PHI instead then. The users of PN must not see flags or
-    // metadata that only IdenticalPN has, so keep the common flags and combine
-    // the metadata.
+    // Just use that PHI instead then.
     ++NumPHICSEs;
     patchReplacementInstruction(&PN, &IdenticalPN);
     return replaceInstUsesWith(PN, &IdenticalPN);

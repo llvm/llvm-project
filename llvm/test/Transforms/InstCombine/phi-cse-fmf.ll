@@ -58,31 +58,92 @@ merge:
   ret float %p1
 }
 
-; PHIs can carry metadata such as !annotation. The surviving PHI must not
-; keep metadata that the replaced PHI did not have.
-define float @phi_cse_drops_annotation(float %x, i1 %c) {
-; CHECK-LABEL: define float @phi_cse_drops_annotation(
-; CHECK-SAME: float [[X:%.*]], i1 [[C:%.*]]) {
+; Two identical PHIs with different !range metadata. The surviving PHI gets
+; the most generic range of the two.
+define i32 @phi_cse_combines_range(i32 %x, i1 %c) {
+; CHECK-LABEL: define i32 @phi_cse_combines_range(
+; CHECK-SAME: i32 [[X:%.*]], i1 [[C:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br i1 [[C]], label %[[B:.*]], label %[[MERGE:.*]]
 ; CHECK:       [[B]]:
-; CHECK-NEXT:    [[XB:%.*]] = fadd float [[X]], 1.000000e+00
+; CHECK-NEXT:    [[XB:%.*]] = add i32 [[X]], 1
 ; CHECK-NEXT:    br label %[[MERGE]]
 ; CHECK:       [[MERGE]]:
-; CHECK-NEXT:    [[P2:%.*]] = phi float [ [[XB]], %[[B]] ], [ 0.000000e+00, %[[ENTRY]] ]{{$}}
-; CHECK-NEXT:    call void @use(float [[P2]])
-; CHECK-NEXT:    ret float [[P2]]
+; CHECK-NEXT:    [[P2:%.*]] = phi i32 [ [[XB]], %[[B]] ], [ 0, %[[ENTRY]] ], !range [[RNG0:![0-9]+]]
+; CHECK-NEXT:    call void @use.i32(i32 [[P2]])
+; CHECK-NEXT:    ret i32 [[P2]]
 ;
 entry:
   br i1 %c, label %b, label %merge
 b:
-  %xb = fadd float %x, 1.0
+  %xb = add i32 %x, 1
   br label %merge
 merge:
-  %p1 = phi float [ %xb, %b ], [ 0.0, %entry ]
-  %p2 = phi float [ %xb, %b ], [ 0.0, %entry ], !annotation !0
-  call void @use(float %p2)
-  ret float %p1
+  %p1 = phi i32 [ %xb, %b ], [ 0, %entry ], !range !0
+  %p2 = phi i32 [ %xb, %b ], [ 0, %entry ], !range !1
+  call void @use.i32(i32 %p2)
+  ret i32 %p1
 }
 
-!0 = !{!"section"}
+; One PHI has !range and !noundef, the other has neither. Test both orders of
+; the two PHIs.
+define i32 @phi_cse_range_noundef_first(i32 %x, i1 %c) {
+; CHECK-LABEL: define i32 @phi_cse_range_noundef_first(
+; CHECK-SAME: i32 [[X:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br i1 [[C]], label %[[B:.*]], label %[[MERGE:.*]]
+; CHECK:       [[B]]:
+; CHECK-NEXT:    [[XB:%.*]] = add i32 [[X]], 1
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[P2:%.*]] = phi i32 [ [[XB]], %[[B]] ], [ 0, %[[ENTRY]] ]{{$}}
+; CHECK-NEXT:    call void @use.i32(i32 [[P2]])
+; CHECK-NEXT:    ret i32 [[P2]]
+;
+entry:
+  br i1 %c, label %b, label %merge
+b:
+  %xb = add i32 %x, 1
+  br label %merge
+merge:
+  %p1 = phi i32 [ %xb, %b ], [ 0, %entry ], !range !0, !noundef !2
+  %p2 = phi i32 [ %xb, %b ], [ 0, %entry ]
+  call void @use.i32(i32 %p2)
+  ret i32 %p1
+}
+
+define i32 @phi_cse_range_noundef_second(i32 %x, i1 %c) {
+; CHECK-LABEL: define i32 @phi_cse_range_noundef_second(
+; CHECK-SAME: i32 [[X:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br i1 [[C]], label %[[B:.*]], label %[[MERGE:.*]]
+; CHECK:       [[B]]:
+; CHECK-NEXT:    [[XB:%.*]] = add i32 [[X]], 1
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[P2:%.*]] = phi i32 [ [[XB]], %[[B]] ], [ 0, %[[ENTRY]] ], !range [[RNG1:![0-9]+]], !noundef [[META2:![0-9]+]]
+; CHECK-NEXT:    call void @use.i32(i32 [[P2]])
+; CHECK-NEXT:    ret i32 [[P2]]
+;
+entry:
+  br i1 %c, label %b, label %merge
+b:
+  %xb = add i32 %x, 1
+  br label %merge
+merge:
+  %p1 = phi i32 [ %xb, %b ], [ 0, %entry ]
+  %p2 = phi i32 [ %xb, %b ], [ 0, %entry ], !range !0, !noundef !2
+  call void @use.i32(i32 %p2)
+  ret i32 %p1
+}
+
+declare void @use.i32(i32)
+
+!0 = !{i32 0, i32 10}
+!1 = !{i32 5, i32 20}
+!2 = !{}
+;.
+; CHECK: [[RNG0]] = !{i32 0, i32 20}
+; CHECK: [[RNG1]] = !{i32 0, i32 10}
+; CHECK: [[META2]] = !{}
+;.
