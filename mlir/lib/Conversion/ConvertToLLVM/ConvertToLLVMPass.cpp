@@ -19,10 +19,8 @@
 
 #define DEBUG_TYPE "convert-to-llvm"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

@@ -53,7 +53,7 @@ inline void applyBranchToBranchOptImpl(
           !target->section ||
           !(target->section->flags & llvm::ELF::SHF_EXECINSTR) ||
           (target->section->flags & llvm::ELF::SHF_WRITE) ||
-          target->section->kind() != SectionBase::Regular)
+          target->section->kind() != InputSectionBase::Regular)
         return {nullptr, 0};
       return getBranchInfoAtTarget(*cast<InputSection>(target->section),
                                    target->value + addend);

@@ -316,6 +316,13 @@
 // AMX-AVX512: "-target-feature" "+amx-avx512"
 // NO-AMX-AVX512: "-target-feature" "-amx-avx512"
 
+// RUN: %clang --target=x86_64-unknown-linux-gnu -macev1 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=ACEV1 %s
+// RUN: %clang --target=x86_64-unknown-linux-gnu -mno-acev1 %s \
+// RUN: -### -o %t.o 2>&1 | FileCheck -check-prefix=NO-ACEV1 %s
+// ACEV1: "-target-feature" "+acev1"
+// NO-ACEV1: "-target-feature" "-acev1"
+
 // RUN: %clang --target=i386 -march=i386 -mhreset %s -### 2>&1 | FileCheck -check-prefix=HRESET %s
 // RUN: %clang --target=i386 -march=i386 -mno-hreset %s -### 2>&1 | FileCheck -check-prefix=NO-HRESET %s
 // HRESET: "-target-feature" "+hreset"
@@ -390,6 +397,11 @@
 // RUN: %clang --target=i386 -mno-avx10.2 %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10_2 %s
 // AVX10_2: "-target-feature" "+avx10.2"
 // NO-AVX10_2: "-target-feature" "-avx10.2"
+
+// RUN: %clang --target=i386 -mavx10.3 %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=AVX10_3 %s
+// RUN: %clang --target=i386 -mno-avx10.3 %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10_3 %s
+// AVX10_3: "-target-feature" "+avx10.3"
+// NO-AVX10_3: "-target-feature" "-avx10.3"
 
 // RUN: %clang --target=i386 -mavx10v2aux %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=AVX10_V2_AUX %s
 // RUN: %clang --target=i386 -mno-avx10v2aux %s -### -o %t.o 2>&1 -Werror | FileCheck -check-prefix=NO-AVX10_V2_AUX %s

@@ -39,3 +39,62 @@ loop:
 exit:
   ret void
 }
+
+; Expanding the start of the memset folds 8 * %div to %l, which is defined in
+; %inner.1 and needs an LCSSA phi in the preheader of %inner.2.
+define void @simplify_to_value_defined_in_sibling_loop(ptr %base, ptr %p, i1 %c) {
+; CHECK-LABEL: define void @simplify_to_value_defined_in_sibling_loop(
+; CHECK-SAME: ptr [[BASE:%.*]], ptr [[P:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
+; CHECK:       [[OUTER_HEADER_LOOPEXIT:.*]]:
+; CHECK-NEXT:    br label %[[OUTER_HEADER]]
+; CHECK:       [[OUTER_HEADER]]:
+; CHECK-NEXT:    br label %[[INNER_1:.*]]
+; CHECK:       [[INNER_1]]:
+; CHECK-NEXT:    [[L:%.*]] = load i64, ptr [[P]], align 8
+; CHECK-NEXT:    [[DIV:%.*]] = ashr exact i64 [[L]], 3
+; CHECK-NEXT:    br i1 [[C]], label %[[INNER_1]], label %[[INNER_2_PREHEADER:.*]]
+; CHECK:       [[INNER_2_PREHEADER]]:
+; CHECK-NEXT:    [[L_LCSSA3:%.*]] = phi i64 [ [[L]], %[[INNER_1]] ]
+; CHECK-NEXT:    [[L_LCSSA2:%.*]] = phi i64 [ [[L]], %[[INNER_1]] ]
+; CHECK-NEXT:    [[DIV_LCSSA1:%.*]] = phi i64 [ [[DIV]], %[[INNER_1]] ]
+; CHECK-NEXT:    [[L_LCSSA:%.*]] = phi i64 [ [[L]], %[[INNER_1]] ]
+; CHECK-NEXT:    [[DIV_LCSSA:%.*]] = phi i64 [ [[DIV]], %[[INNER_1]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = sub i64 1, [[L_LCSSA3]]
+; CHECK-NEXT:    [[TMP1:%.*]] = mul i64 [[L_LCSSA2]], [[TMP0]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[BASE]], i64 [[TMP1]]
+; CHECK-NEXT:    call void @llvm.memset.p0.i64(ptr align 8 [[SCEVGEP]], i8 0, i64 128, i1 false)
+; CHECK-NEXT:    br label %[[INNER_2:.*]]
+; CHECK:       [[INNER_2]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[INNER_2]] ], [ 0, %[[INNER_2_PREHEADER]] ]
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 1, [[L_LCSSA]]
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[DIV_LCSSA]], [[SUB]]
+; CHECK-NEXT:    [[GEP_OFF:%.*]] = getelementptr [8 x i8], ptr [[BASE]], i64 [[MUL]]
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr [8 x i8], ptr [[GEP_OFF]], i64 [[IV]]
+; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
+; CHECK-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], 16
+; CHECK-NEXT:    br i1 [[EC]], label %[[OUTER_HEADER_LOOPEXIT]], label %[[INNER_2]]
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  br label %inner.1
+
+inner.1:
+  %l = load i64, ptr %p, align 8
+  %div = ashr exact i64 %l, 3
+  br i1 %c, label %inner.1, label %inner.2
+
+inner.2:
+  %iv = phi i64 [ 0, %inner.1 ], [ %iv.next, %inner.2 ]
+  %sub = sub i64 1, %l
+  %mul = mul i64 %div, %sub
+  %gep.off = getelementptr [8 x i8], ptr %base, i64 %mul
+  %gep = getelementptr [8 x i8], ptr %gep.off, i64 %iv
+  store double 0.000000e+00, ptr %gep, align 8
+  %iv.next = add i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 16
+  br i1 %ec, label %outer.header, label %inner.2
+}

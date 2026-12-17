@@ -77,13 +77,6 @@ public:
   /// Return true if the idx^th result depends on 'value', false otherwise.
   bool isFunctionOf(unsigned idx, Value value) const;
 
-  /// Return true if the result at 'idx' is a constant, false
-  /// otherwise.
-  bool isConstant(unsigned idx) const;
-
-  /// Return true if this is an identity map.
-  bool isIdentity() const;
-
   void setResult(unsigned i, AffineExpr e) { map.setResult(i, e); }
   AffineExpr getResult(unsigned i) { return map.getResult(i); }
   inline unsigned getNumOperands() const { return operands.size(); }

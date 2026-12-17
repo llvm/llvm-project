@@ -540,6 +540,7 @@ libc_support_library(
         "//libc/src/__support/FPUtil:nearest_integer",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -2177,6 +2178,16 @@ libc_support_library(
     hdrs = ["isnanf16.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
+    name = "isnanbf16",
+    hdrs = ["isnanbf16.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:bfloat16",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:config",
     ],
@@ -4859,8 +4870,11 @@ libc_support_library(
     deps = [
         ":common_constants",
         ":log_range_reduction",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
         "//libc/src/__support:integer_literals",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/FPUtil:dyadic_float",
         "//libc/src/__support/FPUtil:fenv_impl",
@@ -4890,8 +4904,11 @@ libc_support_library(
     deps = [
         ":common_constants",
         ":log_range_reduction",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
         "//libc/src/__support:integer_literals",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/FPUtil:dyadic_float",
         "//libc/src/__support/FPUtil:fenv_impl",
@@ -4930,7 +4947,10 @@ libc_support_library(
     hdrs = ["log1pf_double_eval.h"],
     deps = [
         ":acoshf_utils",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
@@ -4958,8 +4978,11 @@ libc_support_library(
     deps = [
         ":common_constants",
         ":log_range_reduction",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
         "//libc/src/__support:integer_literals",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/FPUtil:dyadic_float",
         "//libc/src/__support/FPUtil:fenv_impl",
@@ -5049,7 +5072,10 @@ libc_support_library(
     hdrs = ["log10f_double_eval.h"],
     deps = [
         ":common_constants",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
@@ -5120,7 +5146,10 @@ libc_support_library(
     hdrs = ["log2f_double_eval.h"],
     deps = [
         ":common_constants",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/FPUtil:multiply_add",
@@ -5763,12 +5792,15 @@ libc_support_library(
     hdrs = ["expm1.h"],
     deps = [
         ":exp_constants",
+        "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
         "//libc/src/__support:integer_literals",
+        "//libc/src/__support:sign",
         "//libc/src/__support/CPP:bit",
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/FPUtil:dyadic_float",
         "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/FPUtil:multiply_add",
         "//libc/src/__support/FPUtil:polyeval",
@@ -5782,8 +5814,10 @@ libc_support_library(
     hdrs = ["expm1f.h"],
     deps = [
         ":common_constants",
+        "//libc/hdr:fenv_macros",
         "//libc/src/__support:common",
         "//libc/src/__support/FPUtil:except_value_utils",
+        "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/FPUtil:multiply_add",
         "//libc/src/__support/FPUtil:nearest_integer",
@@ -5948,7 +5982,6 @@ libc_support_library(
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/FPUtil:multiply_add",
-        "//libc/src/__support/FPUtil:rounding_mode",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:cpu_features",
@@ -5968,6 +6001,7 @@ libc_support_library(
         "//libc/src/__support/FPUtil:polyeval",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros/properties:cpu_features",
     ],
 )
 
@@ -6387,16 +6421,13 @@ libc_support_library(
     hdrs = ["tan.h"],
     deps = [
         ":range_reduction_double",
-        ":sincos_eval",
         "//libc/hdr:errno_macros",
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/FPUtil:dyadic_float",
-        "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/FPUtil:multiply_add",
         "//libc/src/__support/FPUtil:polyeval",
-        "//libc/src/__support/FPUtil:rounding_mode",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",

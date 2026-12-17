@@ -1,4 +1,4 @@
-// RUN: mlir-opt -spirv-rewrite-inserts -split-input-file -verify-diagnostics %s -o - | FileCheck %s
+// RUN: mlir-opt --spirv-rewrite-inserts --split-input-file --verify-diagnostics %s -o - | FileCheck %s
 
 spirv.module Logical GLSL450 {
   spirv.func @rewrite(%value0 : f32, %value1 : f32, %value2 : f32, %value3 : i32, %value4: !spirv.array<3xf32>) -> vector<3xf32> "None" {

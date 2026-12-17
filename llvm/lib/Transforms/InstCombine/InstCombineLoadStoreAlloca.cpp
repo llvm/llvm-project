@@ -24,6 +24,8 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
+#include <numeric>
 using namespace llvm;
 using namespace PatternMatch;
 
@@ -47,17 +49,18 @@ static bool isOnlyCopiedFromConstantMemory(
   // quickly eliminate the markers.
 
   using ValueAndIsOffset = PointerIntPair<Value *, 1, bool>;
-  SmallVector<ValueAndIsOffset, 32> Worklist;
-  SmallPtrSet<ValueAndIsOffset, 32> Visited;
-  Worklist.emplace_back(V, false);
-  while (!Worklist.empty()) {
-    ValueAndIsOffset Elem = Worklist.pop_back_val();
-    if (!Visited.insert(Elem).second)
-      continue;
-    if (Visited.size() > MaxUsers)
-      return false;
-
-    const auto [Value, IsOffset] = Elem;
+  SmallSetVector<ValueAndIsOffset, 32> Worklist;
+  // Check the limit as soon as a value is added, rather than when it is
+  // visited. Otherwise an alloca with many GEP users has all of them scanned
+  // on every visit, which makes repeated visits of the alloca quadratic.
+  auto Push = [&](Value *Val, bool IsOffset) {
+    Worklist.insert(ValueAndIsOffset(Val, IsOffset));
+    return Worklist.size() <= MaxUsers;
+  };
+  if (!Push(V, false))
+    return false;
+  for (unsigned Idx = 0; Idx != Worklist.size(); ++Idx) {
+    const auto [Value, IsOffset] = Worklist[Idx];
     for (auto &U : Value->uses()) {
       auto *I = cast<Instruction>(U.getUser());
 
@@ -71,18 +74,21 @@ static bool isOnlyCopiedFromConstantMemory(
         // We set IsOffset=true, to forbid the memcpy from occurring after the
         // phi: If one of the phi operands is not based on the alloca, we
         // would incorrectly omit a write.
-        Worklist.emplace_back(I, true);
+        if (!Push(I, true))
+          return false;
         continue;
       }
       if (isa<BitCastInst, AddrSpaceCastInst>(I)) {
         // If uses of the bitcast are ok, we are ok.
-        Worklist.emplace_back(I, IsOffset);
+        if (!Push(I, IsOffset))
+          return false;
         continue;
       }
       if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
         // If the GEP has all zero indices, it doesn't offset the pointer. If it
         // doesn't, it does.
-        Worklist.emplace_back(I, IsOffset || !GEP->hasAllZeroIndices());
+        if (!Push(I, IsOffset || !GEP->hasAllZeroIndices()))
+          return false;
         continue;
       }
 
@@ -265,10 +271,9 @@ bool PointerReplacer::collectUsers() {
   SmallSetVector<Instruction *, 32> ValuesToRevisit;
 
   auto PushUsersToWorklist = [&](Instruction *Inst) {
-    for (auto *U : Inst->users())
-      if (auto *I = dyn_cast<Instruction>(U))
-        if (!isAvailable(I) && !ValuesToRevisit.contains(I))
-          Worklist.emplace_back(I);
+    for (Instruction *I : Inst->users())
+      if (!isAvailable(I) && !ValuesToRevisit.contains(I))
+        Worklist.emplace_back(I);
   };
 
   auto TryPushInstOperand = [&](Instruction *InstOp) {
@@ -380,8 +385,7 @@ void PointerReplacer::replacePointer(Value *V) {
     // If I has not been processed before, push each of its
     // replacable users into the worklist.
     if (Visited.insert(I).second) {
-      for (auto *U : I->users()) {
-        auto *UserInst = cast<Instruction>(U);
+      for (Instruction *UserInst : I->users()) {
         if (UsersToReplace.contains(UserInst) && !Visited.contains(UserInst))
           Worklist.push_back(UserInst);
       }
@@ -705,7 +709,8 @@ static Instruction *combineLoadToOperationType(InstCombinerImpl &IC,
 
   // Fold away bit casts of the loaded value by loading the desired type.
   // Note that we should not do this for pointer<->integer casts,
-  // because that would result in type punning.
+  // because that would result in type punning. However, casts between bytes
+  // and pointers are fine, as bytes preserve provenance.
   if (Load.hasOneUse()) {
     // Don't transform when the type is x86_amx, it makes the pass that lower
     // x86_amx type happy.
@@ -719,7 +724,8 @@ static Instruction *combineLoadToOperationType(InstCombinerImpl &IC,
     if (auto *CastUser = dyn_cast<CastInst>(Load.user_back())) {
       Type *DestTy = CastUser->getDestTy();
       if (CastUser->isNoopCast(IC.getDataLayout()) &&
-          LoadTy->isPtrOrPtrVectorTy() == DestTy->isPtrOrPtrVectorTy() &&
+          (LoadTy->isPtrOrPtrVectorTy() == DestTy->isPtrOrPtrVectorTy() ||
+           LoadTy->isByteOrByteVectorTy() || DestTy->isByteOrByteVectorTy()) &&
           (!Load.isAtomic() || isSupportedAtomicType(DestTy))) {
         LoadInst *NewLoad = IC.combineLoadToNewType(Load, DestTy);
         CastUser->replaceAllUsesWith(NewLoad);
@@ -1313,6 +1319,15 @@ static Value *likeBitCastFromVector(InstCombinerImpl &IC, Value *V) {
   if (DL.getTypeStoreSizeInBits(UT) != DL.getTypeStoreSizeInBits(VT)) {
     return nullptr;
   }
+  // The lanes of the vector are bit-packed, while the elements of the
+  // aggregate are laid out with their alloc size. If the element type has
+  // padding (For example, i31 has 31 bits of data but a 32-bit alloc size), the
+  // lane stride and the element stride differ, so the layouts are not
+  // isomorphic.
+  Type *EltTy = UT->getElementType();
+  if (DL.getTypeSizeInBits(EltTy) != DL.getTypeAllocSizeInBits(EltTy) &&
+      cast<FixedVectorType>(UT)->getNumElements() != 1)
+    return nullptr;
   if (auto *AT = dyn_cast<ArrayType>(VT)) {
     if (AT->getNumElements() != cast<FixedVectorType>(UT)->getNumElements())
       return nullptr;
@@ -1682,6 +1697,35 @@ Instruction *InstCombinerImpl::visitStoreInst(StoreInst &SI) {
   return nullptr;
 }
 
+/// Return true only if casting from one type to the other does not imply
+/// a provenance drop or poison to be spread across lanes.
+static bool isLosslessCast(Type *From, Type *To) {
+  if (From == To || To->isByteOrByteVectorTy())
+    return true;
+  if (From->isByteOrByteVectorTy() || From->isPtrOrPtrVectorTy() ||
+      To->isPtrOrPtrVectorTy())
+    return false;
+  // Casting from a smaller type to a larger one, would make poison spread.
+  return From->getScalarSizeInBits() % To->getScalarSizeInBits() == 0;
+}
+
+static Type *getMergedStoreType(Type *A, Type *B, const DataLayout &DL) {
+  if (isLosslessCast(B, A))
+    return A;
+  if (isLosslessCast(A, B))
+    return B;
+
+  // If no cast is lossless, fall back to a byte of the same size.
+  LLVMContext &Ctx = A->getContext();
+  TypeSize Bits = DL.getTypeSizeInBits(A);
+  if (!Bits.isScalable())
+    return ByteType::get(Ctx, Bits.getFixedValue());
+  unsigned EltBits =
+      std::lcm(A->getScalarSizeInBits(), B->getScalarSizeInBits());
+  return ScalableVectorType::get(ByteType::get(Ctx, EltBits),
+                                 Bits.getKnownMinValue() / EltBits);
+}
+
 /// Try to transform:
 ///   if () { *P = v1; } else { *P = v2 }
 /// or:
@@ -1755,6 +1799,13 @@ bool InstCombinerImpl::mergeStoreIntoSuccessor(StoreInst &SI) {
         OtherBr->getSuccessor(1) != StoreBB)
       return false;
 
+    // If StoreBB has the pointer definition, then the pointer's definition runs
+    // again between the two stores, so SI may write a different location than
+    // OtherStore.
+    if (auto *PtrI = dyn_cast<Instruction>(SI.getPointerOperand());
+        PtrI && PtrI->getParent() == StoreBB)
+      return false;
+
     // Okay, we know that OtherBr now goes to Dest and StoreBB, so this is an
     // if/then triangle. See if there is a store to the same ptr as SI that
     // lives in OtherBB.
@@ -1787,12 +1838,14 @@ bool InstCombinerImpl::mergeStoreIntoSuccessor(StoreInst &SI) {
   DebugLoc MergedLoc =
       DebugLoc::getMergedLocation(SI.getDebugLoc(), OtherStore->getDebugLoc());
   if (MergedVal != SI.getValueOperand()) {
-    PHINode *PN =
-        PHINode::Create(SI.getValueOperand()->getType(), 2, "storemerge");
-    PN->addIncoming(SI.getValueOperand(), SI.getParent());
+    Type *PhiTy = getMergedStoreType(SI.getValueOperand()->getType(),
+                                     MergedVal->getType(), DL);
+    PHINode *PN = PHINode::Create(PhiTy, 2, "storemerge");
+    Builder.SetInsertPoint(&SI);
+    PN->addIncoming(Builder.CreateBitOrPointerCast(SI.getValueOperand(), PhiTy),
+                    SI.getParent());
     Builder.SetInsertPoint(OtherStore);
-    PN->addIncoming(Builder.CreateBitOrPointerCast(MergedVal, PN->getType()),
-                    OtherBB);
+    PN->addIncoming(Builder.CreateBitOrPointerCast(MergedVal, PhiTy), OtherBB);
     MergedVal = InsertNewInstBefore(PN, DestBB->begin());
     PN->setDebugLoc(MergedLoc);
   }

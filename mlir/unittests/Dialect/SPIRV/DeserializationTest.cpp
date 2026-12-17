@@ -73,10 +73,10 @@ protected:
     binary.append(operands.begin(), operands.end());
   }
 
-  uint32_t addDebugInfoExtInstImport() {
+  uint32_t addGraphDebugInfoExtInstImport() {
     SmallVector<uint32_t, 4> importOperands = {nextID++};
     uint32_t extInstSetID = importOperands[0];
-    spirv::encodeStringLiteralInto(importOperands, spirv::extDebugInfo);
+    spirv::encodeStringLiteralInto(importOperands, spirv::extGraphDebugInfo);
     addInstruction(spirv::Opcode::OpExtInstImport, importOperands);
     return extInstSetID;
   }
@@ -389,9 +389,9 @@ TEST_F(DeserializationTest, OpExtInstMissingOperands) {
                    "result <id>, set <id> and instruction opcode");
 }
 
-TEST_F(DeserializationTest, DebugInfoExtInstMissingOperands) {
+TEST_F(DeserializationTest, GraphDebugInfoExtInstMissingOperands) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t voidType = addVoidType();
   addInstruction(
@@ -405,7 +405,7 @@ TEST_F(DeserializationTest, DebugInfoExtInstMissingOperands) {
 
 TEST_F(DeserializationTest, DebugOperationMissingInstructionIDs) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t voidType = addVoidType();
   addInstruction(
@@ -419,9 +419,9 @@ TEST_F(DeserializationTest, DebugOperationMissingInstructionIDs) {
       "DebugOperation must have graph, string and instruction IDs");
 }
 
-TEST_F(DeserializationTest, DebugInfoExtInstNonVoidResultType) {
+TEST_F(DeserializationTest, GraphDebugInfoExtInstNonVoidResultType) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t boolType = addBoolType();
   addInstruction(
@@ -434,9 +434,9 @@ TEST_F(DeserializationTest, DebugInfoExtInstNonVoidResultType) {
   expectDiagnostic("DebugInfo instructions must have OpTypeVoid result type");
 }
 
-TEST_F(DeserializationTest, DebugInfoExtInstUnknownOpcode) {
+TEST_F(DeserializationTest, GraphDebugInfoExtInstUnknownOpcode) {
   addHeader();
-  uint32_t extInstSetID = addDebugInfoExtInstImport();
+  uint32_t extInstSetID = addGraphDebugInfoExtInstImport();
 
   uint32_t voidType = addVoidType();
   addInstruction(spirv::Opcode::OpExtInst,
@@ -712,6 +712,24 @@ TEST_F(DeserializationTest, FunctionMalformedLabelFailure) {
 
   ASSERT_FALSE(deserialize());
   expectDiagnostic("OpLabel should only have result <id>");
+}
+
+TEST_F(DeserializationTest, ExecutionModeIdUnknownOperandFailure) {
+  addHeader();
+  auto voidType = addVoidType();
+  auto fnType = addFunctionType(voidType, {});
+  auto fnID = addFunction(voidType, fnType);
+  addInstruction(spirv::Opcode::OpLabel, {nextID++});
+  addReturn();
+  addFunctionEnd();
+  addInstruction(
+      spirv::Opcode::OpExecutionModeId,
+      {fnID,
+       static_cast<uint32_t>(spirv::ExecutionMode::SubgroupsPerWorkgroupId),
+       100});
+
+  ASSERT_FALSE(deserialize());
+  expectDiagnostic("unknown <id> 100 in OpExecutionModeId");
 }
 
 //===----------------------------------------------------------------------===//
