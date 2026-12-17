@@ -515,6 +515,11 @@ static RT_API_ATTRS bool FormattedEnumerationIO(IoStatementState &io,
       if (!EditIntegerInput(io, *edit, &value, 4, /*isSigned=*/true)) {
         return false;
       }
+      if (value == 0 && handler.GetIoStat() == IostatEor) {
+        // A B/O/Z field padded at the end of the record (PAD='YES') reads
+        // as zero; let the end-of-record condition stand, as it does for I.
+        return false;
+      }
       if (value < 1 || value > count) {
         const Descriptor &name{derived.name()};
         handler.SignalError(IostatEnumerationInputOutOfRange,

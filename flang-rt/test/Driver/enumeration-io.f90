@@ -6,6 +6,7 @@
 ! RUN: env LD_LIBRARY_PATH="$LD_LIBRARY_PATH:%libdir" %t | FileCheck %s
 
 program enumeration_io
+  use iso_fortran_env, only: iostat_eor
   enumeration type :: color
     enumerator :: red, green, blue
   end enumeration type
@@ -17,7 +18,7 @@ program enumeration_io
   type(holder) :: h
   character(8) :: buf
   character(100) :: msg
-  integer :: ios
+  integer :: ios, u
 
   ! CHECK: in range: 0 3
   buf = '3'
@@ -69,4 +70,14 @@ program enumeration_io
   buf = '1'
   read(buf, '(I1)', iostat=ios) empty, c
   print '(a,i0,1x,i0)', 'after empty: ', ios, int(c)
+
+  ! End of record in nonadvancing B/O/Z input is not a range error.
+  ! CHECK: Z eor: T 2
+  open(newunit=u, status='scratch', form='formatted')
+  write(u, '(a)') '  2'
+  rewind(u)
+  read(u, '(Z3)', advance='no') c
+  read(u, '(Z3)', advance='no', iostat=ios) c
+  print '(a,l1,1x,i0)', 'Z eor: ', ios == iostat_eor, int(c)
+  close(u)
 end program
