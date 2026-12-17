@@ -1415,7 +1415,7 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
     for (auto deferredTypeIt = deferredTypesInfos.begin();
          deferredTypeIt != deferredTypesInfos.end();) {
 
-      if (typeMap.count(deferredTypeIt->resultId)) {
+      if (typeMap.contains(deferredTypeIt->resultId)) {
         deferredTypeIt = deferredTypesInfos.erase(deferredTypeIt);
         continue;
       }
@@ -1426,7 +1426,7 @@ spirv::Deserializer::processOpTypePointer(ArrayRef<uint32_t> operands) {
         return failure();
       }
 
-      if (typeMap.count(deferredTypeIt->resultId))
+      if (typeMap.contains(deferredTypeIt->resultId))
         deferredTypeIt = deferredTypesInfos.erase(deferredTypeIt);
       else
         ++deferredTypeIt;
