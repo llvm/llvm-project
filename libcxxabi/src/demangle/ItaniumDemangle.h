@@ -5731,6 +5731,8 @@ Node *AbstractManglingParser<Derived, Alloc>::parseEncoding(bool ParseParams) {
 
   Node *Attrs = nullptr;
   if (consumeIf("Ua9enable_ifI")) {
+    ScopedOverride<bool> SaveIncompleteTemplateParameterTracking(
+        HasIncompleteTemplateParameterTracking, true);
     size_t BeforeArgs = Names.size();
     while (!consumeIf('E')) {
       Node *Arg = getDerived().parseTemplateArg();
