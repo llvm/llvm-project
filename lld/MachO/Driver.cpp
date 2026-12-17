@@ -492,7 +492,7 @@ static InputFile *processFile(std::optional<MemoryBufferRef> buffer,
       if (readFile(path)) {
         Error e = Error::success();
         for (const object::Archive::Child &c : file->getArchive().children(e)) {
-          Expected<MemoryBufferRef> mb = c.getMemoryBufferRef();
+          Expected<MemoryBufferRef> mb = file->getCachedMemberBuffer(c);
           if (!mb) {
             // We used to create broken repro tarballs that only included those
             // object files from thin archives that ended up being used.

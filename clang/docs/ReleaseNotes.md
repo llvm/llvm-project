@@ -1066,6 +1066,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Fixed a bug where token pasting (`##`) producing an invalid universal
+  character name (such as `\u0000`), invalid raw string literal, or other
+  unknown token was not diagnosed as an invalid preprocessing token.
+  (#GH97741), (#GH132535)
 - Fixed incorrect diagnostic line numbers for `#line 0` at the end of a file
   and for very large `#line` values. (#GH211535)
 - Fixed a bug in `#pragma include_alias` where filenames containing escaped
