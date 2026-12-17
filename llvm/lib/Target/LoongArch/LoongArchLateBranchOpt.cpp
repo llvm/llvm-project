@@ -97,21 +97,21 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
   const bool Degenerate = IsBccZ ? (Cond[1].getReg() == LoongArch::R0)
                                  : (Cond[1].getReg() == Cond[2].getReg());
 
-  // Canonicalize "B{EQ,NE} NewRj, $zero" and "B{EQ,NE} $zero, NewRj".
-  if (NonCanon && !Degenerate) {
-    const MachineOperand &NewRj =
-        Cond[1].getReg() == LoongArch::R0 ? Cond[2] : Cond[1];
-    MachineBasicBlock *NewFBB =
-        (FBB && MBB.isLayoutSuccessor(FBB)) ? nullptr : FBB;
-    DebugLoc DL = MBB.findBranchDebugLoc();
-    TII->removeBranch(MBB);
-    TII->insertBranch(MBB, TBB, NewFBB,
-                      {MachineOperand::CreateImm(*EquivBccZOpc), NewRj}, DL);
-    return true;
-  }
-
-  if (!Degenerate)
+  if (!Degenerate) {
+    // Canonicalize "B{EQ,NE} NewRj, $zero" and "B{EQ,NE} $zero, NewRj".
+    if (NonCanon) {
+      const MachineOperand &NewRj =
+          Cond[1].getReg() == LoongArch::R0 ? Cond[2] : Cond[1];
+      MachineBasicBlock *NewFBB =
+          (FBB && MBB.isLayoutSuccessor(FBB)) ? nullptr : FBB;
+      DebugLoc DL = MBB.findBranchDebugLoc();
+      TII->removeBranch(MBB);
+      TII->insertBranch(MBB, TBB, NewFBB,
+                        {MachineOperand::CreateImm(*EquivBccZOpc), NewRj}, DL);
+      return true;
+    }
     return false;
+  }
 
   // At this point, its legal to optimize.
   TII->removeBranch(MBB);
