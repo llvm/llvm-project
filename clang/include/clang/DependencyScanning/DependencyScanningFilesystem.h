@@ -71,9 +71,11 @@ public:
   }
 
   /// Creates an entry representing a file with contents.
-  CachedFileSystemEntry(llvm::ErrorOr<llvm::vfs::Status> Stat,
-                        CachedFileContents *Contents)
-      : MaybeStat(std::move(Stat)), Contents(std::move(Contents)) {
+  CachedFileSystemEntry(llvm::vfs::Status Stat, CachedFileContents *Contents)
+      : MaybeStat(std::move(Stat)), Contents(Contents) {
+    assert(Contents && "file entry without contents");
+    assert(MaybeStat->getSize() == Contents->Original->getBufferSize() &&
+           "status size must match contents size");
     clearStatName();
   }
 
@@ -108,21 +110,13 @@ public:
   /// \returns The error.
   std::error_code getError() const { return MaybeStat.getError(); }
 
-  /// \returns The entry status, named \p Filename. For files, the size is
-  /// that of the contents that were actually read.
+  /// \returns The entry status, named \p Filename.
   llvm::vfs::Status getStatus(StringRef Filename) const {
-    const llvm::vfs::Status &Stat = getNamelessStatus();
-    uint64_t Size =
-        Stat.isDirectory() ? Stat.getSize() : getOriginalContents().size();
-    return llvm::vfs::Status(Filename, Stat.getUniqueID(),
-                             Stat.getLastModificationTime(), Stat.getUser(),
-                             Stat.getGroup(), Size, Stat.getType(),
-                             Stat.getPermissions());
+    return llvm::vfs::Status::copyWithNewName(getNamelessStatus(), Filename);
   }
 
-  /// \returns The entry status as it was cached: with an empty filename, and
-  /// for files, with the size the filesystem reported, which may differ from
-  /// the size of the contents. Prefer \c getStatus().
+  /// \returns The entry status as it was cached: with an empty filename. Prefer
+  /// \c getStatus().
   const llvm::vfs::Status &getNamelessStatus() const {
     assert(!isError() && "error");
     assert(MaybeStat->getName().empty() && "stat name must be empty");

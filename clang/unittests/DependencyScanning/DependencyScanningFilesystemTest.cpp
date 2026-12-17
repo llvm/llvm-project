@@ -365,6 +365,68 @@ TEST(DependencyScanningFilesystem, DiagnoseCachedFileSizeChange) {
   ASSERT_EQ(SizeInfo->ActualSize, 8u);
 }
 
+namespace {
+/// Reports a stale size from status of both paths and opened files, as if the
+/// file changed between the stat and the read.
+class StaleSizeFS : public llvm::vfs::ProxyFileSystem {
+  static llvm::ErrorOr<llvm::vfs::Status>
+  makeStale(llvm::ErrorOr<llvm::vfs::Status> Stat) {
+    if (!Stat || Stat->isDirectory())
+      return Stat;
+    return llvm::vfs::Status::copyWithNewSize(*Stat, Stat->getSize() + 42);
+  }
+
+  class StaleSizeFile : public llvm::vfs::File {
+    std::unique_ptr<llvm::vfs::File> F;
+
+  public:
+    StaleSizeFile(std::unique_ptr<llvm::vfs::File> F) : F(std::move(F)) {}
+    llvm::ErrorOr<llvm::vfs::Status> status() override {
+      return makeStale(F->status());
+    }
+    llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>>
+    getBuffer(const llvm::Twine &Name, int64_t FileSize,
+              bool RequiresNullTerminator, bool IsVolatile) override {
+      return F->getBuffer(Name, FileSize, RequiresNullTerminator, IsVolatile);
+    }
+    std::error_code close() override { return F->close(); }
+  };
+
+public:
+  using ProxyFileSystem::ProxyFileSystem;
+  llvm::ErrorOr<llvm::vfs::Status> status(const llvm::Twine &Path) override {
+    return makeStale(ProxyFileSystem::status(Path));
+  }
+  llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>>
+  openFileForRead(const llvm::Twine &Path) override {
+    auto F = ProxyFileSystem::openFileForRead(Path);
+    if (!F)
+      return F;
+    return std::make_unique<StaleSizeFile>(std::move(*F));
+  }
+};
+} // namespace
+
+TEST(DependencyScanningFilesystem, StatusSizeMatchesContents) {
+  auto InMemoryFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+  InMemoryFS->setCurrentWorkingDirectory("/");
+  InMemoryFS->addFile("/foo", 0, llvm::MemoryBuffer::getMemBuffer("content"));
+  auto FS = llvm::makeIntrusiveRefCnt<StaleSizeFS>(InMemoryFS);
+
+  DependencyScanningService Service({});
+  DependencyScanningWorkerFilesystem DepFS(Service, FS);
+
+  auto Stat = DepFS.status("/foo");
+  ASSERT_TRUE(Stat);
+  EXPECT_EQ(Stat->getSize(), 7u);
+
+  auto File = DepFS.openFileForRead("/foo");
+  ASSERT_TRUE(File);
+  auto FileStat = (*File)->status();
+  ASSERT_TRUE(FileStat);
+  EXPECT_EQ(FileStat->getSize(), 7u);
+}
+
 TEST(DependencyScanningFilesystem, DoNotDiagnoseDirSizeChange) {
   llvm::SmallString<128> Dir;
   ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("tmp", Dir));

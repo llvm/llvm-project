@@ -252,17 +252,16 @@ const CachedFileSystemEntry *DependencyScanningWorkerFilesystem::createEntry(
     llvm::ErrorOr<TentativeEntry> &TEntry,
     llvm::SpecificBumpPtrAllocator<CachedFileContents> &ContentsStorage,
     llvm::SpecificBumpPtrAllocator<CachedFileSystemEntry> &EntryStorage) {
-  if (TEntry) {
-    CachedFileContents *StoredContents = nullptr;
-    if (TEntry->Contents)
-      StoredContents = new (ContentsStorage.Allocate())
-          CachedFileContents(std::move(TEntry->Contents));
-    return new (EntryStorage.Allocate())
-        CachedFileSystemEntry(std::move(TEntry->Status), StoredContents);
-  } else {
+  if (!TEntry)
     return new (EntryStorage.Allocate())
         CachedFileSystemEntry(TEntry.getError());
-  }
+  if (!TEntry->Contents)
+    return new (EntryStorage.Allocate())
+        CachedFileSystemEntry(std::move(TEntry->Status));
+  auto *StoredContents = new (ContentsStorage.Allocate())
+      CachedFileContents(std::move(TEntry->Contents));
+  return new (EntryStorage.Allocate())
+      CachedFileSystemEntry(std::move(TEntry->Status), StoredContents);
 }
 
 const CachedFileSystemEntry *
