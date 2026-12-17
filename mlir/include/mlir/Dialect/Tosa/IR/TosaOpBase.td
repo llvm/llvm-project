@@ -267,6 +267,7 @@ class Tosa_I32EnumAttr<string name, string description, string mnemonic,
 // MX_FP8E4M3   : Microscaling format FP8E4M3.
 // MX_FP8E5M2   : Microscaling format FP8E5M2.
 // MX_INT8      : Microscaling format INT8.
+// ARGMIN       : ARGMIN operator.
 //===----------------------------------------------------------------------===//
 
 def Tosa_NONE : I32EnumAttrCase<"none", 0>;
@@ -309,6 +310,7 @@ def Tosa_EXT_MX_FP6E3M2 : I32EnumAttrCase<"mx_fp6e3m2", 19>;
 def Tosa_EXT_MX_FP8E4M3 : I32EnumAttrCase<"mx_fp8e4m3", 20>;
 def Tosa_EXT_MX_FP8E5M2 : I32EnumAttrCase<"mx_fp8e5m2", 21>;
 def Tosa_EXT_MX_INT8 : I32EnumAttrCase<"mx_int8", 22>;
+def Tosa_EXT_ARGMIN : I32EnumAttrCase<"argmin", 23>;
 
 def Tosa_ExtensionAttr
     : Tosa_I32EnumAttr<
@@ -319,9 +321,9 @@ def Tosa_ExtensionAttr
            Tosa_EXT_DYNAMIC, Tosa_EXT_MXFP, Tosa_EXT_INT64, Tosa_EXT_MXFP_CONV,
            Tosa_EXT_SHAPE, Tosa_EXT_MX_COMMON, Tosa_EXT_MX_FP4E2M1,
            Tosa_EXT_MX_FP6E2M3, Tosa_EXT_MX_FP6E3M2, Tosa_EXT_MX_FP8E4M3,
-           Tosa_EXT_MX_FP8E5M2, Tosa_EXT_MX_INT8]> {
+           Tosa_EXT_MX_FP8E5M2, Tosa_EXT_MX_INT8, Tosa_EXT_ARGMIN]> {
   let extraClassDeclaration = [{
-    static llvm::SmallVector<Extension, 22> getAllValues() {
+    static llvm::SmallVector<Extension, 23> getAllValues() {
       return {
         Extension::int16, Extension::int4, Extension::bf16,
         Extension::fp8e4m3, Extension::fp8e5m2, Extension::fft,
@@ -330,7 +332,7 @@ def Tosa_ExtensionAttr
         Extension::int64, Extension::mxfp_conv, Extension::shape,
         Extension::mx_common, Extension::mx_fp4e2m1, Extension::mx_fp6e2m3,
         Extension::mx_fp6e3m2, Extension::mx_fp8e4m3, Extension::mx_fp8e5m2,
-        Extension::mx_int8
+        Extension::mx_int8, Extension::argmin
       };
     }
   }];
@@ -434,6 +436,8 @@ def Tosa_BlockShape
 
 def Tosa_BlockShapeAttr
     : EnumAttr<Tosa_Dialect, Tosa_BlockShape, "block_shape"> {
+  let assemblyFormat = "`<` $value `>`";
+
   let extraClassDeclaration = [{
     static uint32_t getBlockShapeValue(BlockShape blockShape) {
       return static_cast<uint32_t>(blockShape);
