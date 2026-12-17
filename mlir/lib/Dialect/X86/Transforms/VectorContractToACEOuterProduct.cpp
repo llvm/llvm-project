@@ -368,7 +368,7 @@ static SmallVector<Value> vnniShuffle(OpBuilder &rewriter, Location loc,
   if (failed(matrixTy.getStridesAndOffset(strides, offset)))
     isStrided = false;
 
-  // Prefetch 4 KiB ahead, along rows when the row stride allows it.
+  // Prefetch 8 KiB ahead, along rows when the row stride allows it.
   bool leastOffset = false;
 
   if (isStrided) {
