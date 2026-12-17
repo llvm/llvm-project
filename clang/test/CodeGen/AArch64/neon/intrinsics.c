@@ -10501,6 +10501,191 @@ int64x2_t test_vqabsq_s64(int64x2_t a) {
 }
 
 //===------------------------------------------------------===//
+// 2.1.5.1 Narrow
+// https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#narrow
+//===------------------------------------------------------===//
+
+// LLVM-LABEL: @test_vmovn_s16(
+// CIR-LABEL: @vmovn_s16(
+int8x8_t test_vmovn_s16(int16x8_t a) {
+  // CIR: cir.cast bitcast %{{.*}} : !cir.ptr<!cir.vector<8 x !s16i>> -> !cir.ptr<!cir.vector<16 x !s8i>>
+  // CIR: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s8i> -> !cir.vector<8 x !s16i>
+  // CIR: cir.cast integral %{{.*}} : !cir.vector<8 x !s16i> -> !cir.vector<8 x !s8i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <8 x i16> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <8 x i16>
+  // LLVM: [[VMOVN_I:%.*]] = trunc <8 x i16> [[TMP1]] to <8 x i8>
+  // LLVM: ret <8 x i8> [[VMOVN_I]]
+  return vmovn_s16(a);
+}
+
+// LLVM-LABEL: @test_vmovn_s32(
+// CIR-LABEL: @vmovn_s32(
+int16x4_t test_vmovn_s32(int32x4_t a) {
+  // CIR: cir.cast bitcast %{{.*}} : !cir.ptr<!cir.vector<4 x !s32i>> -> !cir.ptr<!cir.vector<16 x !s8i>>
+  // CIR: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s8i> -> !cir.vector<4 x !s32i>
+  // CIR: cir.cast integral %{{.*}} : !cir.vector<4 x !s32i> -> !cir.vector<4 x !s16i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i32> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <4 x i32>
+  // LLVM: [[VMOVN_I:%.*]] = trunc <4 x i32> [[TMP1]] to <4 x i16>
+  // LLVM: ret <4 x i16> [[VMOVN_I]]
+  return vmovn_s32(a);
+}
+
+// LLVM-LABEL: @test_vmovn_s64(
+// CIR-LABEL: @vmovn_s64(
+int32x2_t test_vmovn_s64(int64x2_t a) {
+  // CIR: cir.cast bitcast %{{.*}} : !cir.ptr<!cir.vector<2 x !s64i>> -> !cir.ptr<!cir.vector<16 x !s8i>>
+  // CIR: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s8i> -> !cir.vector<2 x !s64i>
+  // CIR: cir.cast integral %{{.*}} : !cir.vector<2 x !s64i> -> !cir.vector<2 x !s32i>
+
+  // LLVM-SAME: <2 x i64> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i64> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <2 x i64>
+  // LLVM: [[VMOVN_I:%.*]] = trunc <2 x i64> [[TMP1]] to <2 x i32>
+  // LLVM: ret <2 x i32> [[VMOVN_I]]
+  return vmovn_s64(a);
+}
+
+// LLVM-LABEL: @test_vmovn_u16(
+// CIR-LABEL: @vmovn_u16(
+uint8x8_t test_vmovn_u16(uint16x8_t a) {
+  // CIR: cir.cast bitcast %{{.*}} : !cir.ptr<!cir.vector<8 x !u16i>> -> !cir.ptr<!cir.vector<16 x !s8i>>
+  // CIR: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s8i> -> !cir.vector<8 x !u16i>
+  // CIR: cir.cast integral %{{.*}} : !cir.vector<8 x !u16i> -> !cir.vector<8 x !u8i>
+
+  // LLVM-SAME: <8 x i16> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <8 x i16> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <8 x i16>
+  // LLVM: [[VMOVN_I:%.*]] = trunc <8 x i16> [[TMP1]] to <8 x i8>
+  // LLVM: ret <8 x i8> [[VMOVN_I]]
+  return vmovn_u16(a);
+}
+
+// LLVM-LABEL: @test_vmovn_u32(
+// CIR-LABEL: @vmovn_u32(
+uint16x4_t test_vmovn_u32(uint32x4_t a) {
+  // CIR: cir.cast bitcast %{{.*}} : !cir.ptr<!cir.vector<4 x !u32i>> -> !cir.ptr<!cir.vector<16 x !s8i>>
+  // CIR: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s8i> -> !cir.vector<4 x !u32i>
+  // CIR: cir.cast integral %{{.*}} : !cir.vector<4 x !u32i> -> !cir.vector<4 x !u16i>
+
+  // LLVM-SAME: <4 x i32> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i32> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <4 x i32>
+  // LLVM: [[VMOVN_I:%.*]] = trunc <4 x i32> [[TMP1]] to <4 x i16>
+  // LLVM: ret <4 x i16> [[VMOVN_I]]
+  return vmovn_u32(a);
+}
+
+// LLVM-LABEL: @test_vmovn_u64(
+// CIR-LABEL: @vmovn_u64(
+uint32x2_t test_vmovn_u64(uint64x2_t a) {
+  // CIR: cir.cast bitcast %{{.*}} : !cir.ptr<!cir.vector<2 x !u64i>> -> !cir.ptr<!cir.vector<16 x !s8i>>
+  // CIR: cir.cast bitcast %{{.*}} : !cir.vector<16 x !s8i> -> !cir.vector<2 x !u64i>
+  // CIR: cir.cast integral %{{.*}} : !cir.vector<2 x !u64i> -> !cir.vector<2 x !u32i>
+
+  // LLVM-SAME: <2 x i64> {{.*}} [[A:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i64> [[A]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <2 x i64>
+  // LLVM: [[VMOVN_I:%.*]] = trunc <2 x i64> [[TMP1]] to <2 x i32>
+  // LLVM: ret <2 x i32> [[VMOVN_I]]
+  return vmovn_u64(a);
+}
+
+// LLVM-LABEL: @test_vmovn_high_s16(
+// CIR-LABEL: @vmovn_high_s16(
+int8x16_t test_vmovn_high_s16(int8x8_t a, int16x8_t b) {
+  // CIR: cir.call @vmovn_s16(
+  // CIR: cir.call @vcombine_s8(
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]], <8 x i16> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <8 x i16> [[B]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <8 x i16>
+  // LLVM: [[VMOVN_I_I:%.*]] = trunc <8 x i16> [[TMP1]] to <8 x i8>
+  // LLVM: [[SHUFFLE_I:%.*]] = shufflevector <8 x i8> [[A]], <8 x i8> [[VMOVN_I_I]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  // LLVM: ret <16 x i8> [[SHUFFLE_I]]
+  return vmovn_high_s16(a, b);
+}
+
+// LLVM-LABEL: @test_vmovn_high_s32(
+// CIR-LABEL: @vmovn_high_s32(
+int16x8_t test_vmovn_high_s32(int16x4_t a, int32x4_t b) {
+  // CIR: cir.call @vmovn_s32(
+  // CIR: cir.call @vcombine_s16(
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]], <4 x i32> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i32> [[B]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <4 x i32>
+  // LLVM: [[VMOVN_I_I:%.*]] = trunc <4 x i32> [[TMP1]] to <4 x i16>
+  // LLVM: [[SHUFFLE_I:%.*]] = shufflevector <4 x i16> [[A]], <4 x i16> [[VMOVN_I_I]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  // LLVM: ret <8 x i16> [[SHUFFLE_I]]
+  return vmovn_high_s32(a, b);
+}
+
+// LLVM-LABEL: @test_vmovn_high_s64(
+// CIR-LABEL: @vmovn_high_s64(
+int32x4_t test_vmovn_high_s64(int32x2_t a, int64x2_t b) {
+  // CIR: cir.call @vmovn_s64(
+  // CIR: cir.call @vcombine_s32(
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]], <2 x i64> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i64> [[B]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <2 x i64>
+  // LLVM: [[VMOVN_I_I:%.*]] = trunc <2 x i64> [[TMP1]] to <2 x i32>
+  // LLVM: [[SHUFFLE_I:%.*]] = shufflevector <2 x i32> [[A]], <2 x i32> [[VMOVN_I_I]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  // LLVM: ret <4 x i32> [[SHUFFLE_I]]
+  return vmovn_high_s64(a, b);
+}
+
+// LLVM-LABEL: @test_vmovn_high_u16(
+// CIR-LABEL: @vmovn_high_u16(
+int8x16_t test_vmovn_high_u16(int8x8_t a, int16x8_t b) {
+  // CIR: cir.call @vmovn_u16(
+  // CIR: cir.call @vcombine_u8(
+
+  // LLVM-SAME: <8 x i8> {{.*}} [[A:%.*]], <8 x i16> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <8 x i16> [[B]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <8 x i16>
+  // LLVM: [[VMOVN_I_I:%.*]] = trunc <8 x i16> [[TMP1]] to <8 x i8>
+  // LLVM: [[SHUFFLE_I:%.*]] = shufflevector <8 x i8> [[A]], <8 x i8> [[VMOVN_I_I]], <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
+  // LLVM: ret <16 x i8> [[SHUFFLE_I]]
+  return vmovn_high_u16(a, b);
+}
+
+// LLVM-LABEL: @test_vmovn_high_u32(
+// CIR-LABEL: @vmovn_high_u32(
+int16x8_t test_vmovn_high_u32(int16x4_t a, int32x4_t b) {
+  // CIR: cir.call @vmovn_u32(
+  // CIR: cir.call @vcombine_u16(
+
+  // LLVM-SAME: <4 x i16> {{.*}} [[A:%.*]], <4 x i32> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <4 x i32> [[B]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <4 x i32>
+  // LLVM: [[VMOVN_I_I:%.*]] = trunc <4 x i32> [[TMP1]] to <4 x i16>
+  // LLVM: [[SHUFFLE_I:%.*]] = shufflevector <4 x i16> [[A]], <4 x i16> [[VMOVN_I_I]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  // LLVM: ret <8 x i16> [[SHUFFLE_I]]
+  return vmovn_high_u32(a, b);
+}
+
+// LLVM-LABEL: @test_vmovn_high_u64(
+// CIR-LABEL: @vmovn_high_u64(
+int32x4_t test_vmovn_high_u64(int32x2_t a, int64x2_t b) {
+  // CIR: cir.call @vmovn_u64(
+  // CIR: cir.call @vcombine_u32(
+
+  // LLVM-SAME: <2 x i32> {{.*}} [[A:%.*]], <2 x i64> {{.*}} [[B:%.*]])
+  // LLVM: [[TMP0:%.*]] = bitcast <2 x i64> [[B]] to <16 x i8>
+  // LLVM: [[TMP1:%.*]] = bitcast <16 x i8> [[TMP0]] to <2 x i64>
+  // LLVM: [[VMOVN_I_I:%.*]] = trunc <2 x i64> [[TMP1]] to <2 x i32>
+  // LLVM: [[SHUFFLE_I:%.*]] = shufflevector <2 x i32> [[A]], <2 x i32> [[VMOVN_I_I]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  // LLVM: ret <4 x i32> [[SHUFFLE_I]]
+  return vmovn_high_u64(a, b);
+}
+
+//===------------------------------------------------------===//
 // 2.1.7.2 Saturating Negate
 // https://arm-software.github.io/acle/neon_intrinsics/advsimd.html#saturating-negate
 //===------------------------------------------------------===//
