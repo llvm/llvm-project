@@ -1894,10 +1894,7 @@ public:
     return FirstPPTokenLoc;
   }
 
-  void CollectPPImportSuffix(SmallVectorImpl<Token> &Toks,
-                             bool StopUntilEOD = false);
-  bool CollectPPImportSuffixAndEnterStream(SmallVectorImpl<Token> &Toks,
-                                           bool StopUntilEOD = false);
+  void CollectPPImportSuffix(SmallVectorImpl<Token> &Toks);
 
   void makeModuleVisible(Module *M, SourceLocation Loc,
                          bool IncludeExports = true);
@@ -2915,7 +2912,7 @@ private:
   void HandleDigitDirective(Token &Tok);
   void HandleUserDiagnosticDirective(Token &Tok, bool isWarning);
   void HandleIdentSCCSDirective(Token &Tok);
-  void HandleMacroPublicDirective(Token &Tok);
+  void HandleMacroPublicDirective();
   void HandleMacroPrivateDirective();
 
   /// An additional notification that can be produced by a header inclusion or

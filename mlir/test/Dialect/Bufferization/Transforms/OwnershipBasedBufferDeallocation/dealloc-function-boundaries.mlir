@@ -108,7 +108,8 @@ func.func private @memref_in_function_results(
 //  CHECK-NEXT: %[[V0:.+]] = scf.if %false
 //  CHECK-NEXT:   scf.yield %[[ARG1]]
 //  CHECK-NEXT: } else {
-//  CHECK-NEXT:   %[[CLONE:.+]] = bufferization.clone %[[ARG1]]
+//  CHECK-NEXT:   %[[CLONE:.+]] = memref.alloc()
+//  CHECK-NEXT:   memref.copy %[[ARG1]], %[[CLONE]]
 //  CHECK-NEXT:   scf.yield %[[CLONE]]
 //  CHECK-NEXT: }
 //       CHECK: bufferization.dealloc (%[[Y]] : {{.*}}) if (%true{{[0-9_]*}})

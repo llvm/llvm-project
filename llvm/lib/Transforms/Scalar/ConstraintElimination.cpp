@@ -1702,13 +1702,10 @@ static bool getConstraintFromMemoryAccess(GetElementPtrInst &GEP,
   if (auto *InnerGEP = dyn_cast<GetElementPtrInst>(Base))
     Base = InnerGEP->getPointerOperand();
 
-  ObjectSizeOpts Opts;
-  // Workaround for gep inbounds, ptr null, idx.
-  Opts.NullIsUnknownSize = true;
-  // Be conservative since we are not clear on whether an out of bounds access
-  // to the padding is UB or not.
-  Opts.RoundToAlign = true;
-  std::optional<TypeSize> Size = getBaseObjectSize(Base, DL, &TLI, Opts);
+  // Set RoundToAlign=true to be conservative, since we are not clear on
+  // whether an out of bounds access to the padding is UB or not.
+  std::optional<TypeSize> Size =
+      getBaseObjectSize(Base, DL, &TLI, /*RoundToAlign=*/true);
   if (!Size || Size->isScalable())
     return false;
 
@@ -2256,6 +2253,9 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
   return false;
 }
 
+// TODO: several callers only need a one-sided result, so we may be able to save
+// a bit of compile time on inverted isImpliedBy queries that can't help those
+// call sites.
 static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
                                           Value *B, Instruction *CheckInst,
                                           ConstraintInfo &Info) {
@@ -2324,18 +2324,20 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     }
   }
 
-  // TODO: check the inverse predicate, to prove the condition is false.
-  if (isMinMaxCmpKnownTrue(Pred, A, B, Info)) {
+  for (bool Inverse : {false, true}) {
+    CmpInst::Predicate P = Inverse ? CmpInst::getInversePredicate(Pred) : Pred;
+    if (!isMinMaxCmpKnownTrue(P, A, B, Info))
+      continue;
     if (!DebugCounter::shouldExecute(EliminatedCounter))
       return std::nullopt;
 
     LLVM_DEBUG({
       dbgs() << "Condition ";
-      dumpUnpackedICmp(dbgs(), Pred, A, B);
+      dumpUnpackedICmp(dbgs(), P, A, B);
       dbgs() << " implied by min/max operand decomposition\n";
       Info.getCS(CmpInst::isSigned(Pred)).dump();
     });
-    return true;
+    return !Inverse;
   }
 
   return std::nullopt;
