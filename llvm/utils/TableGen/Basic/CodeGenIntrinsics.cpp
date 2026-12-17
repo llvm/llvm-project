@@ -524,7 +524,7 @@ void CodeGenIntrinsic::setProperty(const Record *R) {
     hasSideEffects = true;
   else if (R->getName() == "IntrTriviallyScalarizable")
     isTriviallyScalarizable = true;
-  else if (R->getName() == "PropagatesPoison")
+  else if (R->getName() == "IntrPropagatesPoison")
     propagatesPoison = true;
   else if (R->isSubClassOf("IntrinsicFnAttr")) {
     const Record *Attr = R->getValueAsDef("Attr");
