@@ -62,6 +62,17 @@ LIBC_INLINE cpp::simd<float, N> sinf(cpp::simd<float, N> x) {
   using FPBits = typename fputil::FPBits<float>;
 
   cpp::simd<float, N> ax = cpp::abs(x);
+  if constexpr (N > 1) {
+    auto mag = cpp::bit_cast<cpp::simd<uint32_t, N>>(ax);
+    if (cpp::all_of(mag < 0x39e8'9769U)) {
+      // Like scalar sinf, nudge toward zero before rounding to float.
+      // The product is exact in double, even for float subnormals.
+      return cpp::simd_cast<float>(cpp::simd_cast<double>(x) * 0x1.ffffffp-1);
+    }
+    if (cpp::all_of(mag > 0x7f80'0000U))
+      return x + x;
+  }
+
   cpp::simd<uint32_t, N> x_sign = cpp::bit_cast<cpp::simd<uint32_t>>(x) ^
                                   cpp::bit_cast<cpp::simd<uint32_t>>(ax);
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
