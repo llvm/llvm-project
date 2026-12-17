@@ -912,27 +912,25 @@ void ThreadList::Update(ThreadList &rhs) {
     // std::weak_ptr for all backward references (such as a thread to a
     // process) will eventually solve this issue for us, but for now, we need
     // to work around the issue
-    collection::iterator rhs_pos, rhs_end = rhs.m_threads.end();
-    for (rhs_pos = rhs.m_threads.begin(); rhs_pos != rhs_end; ++rhs_pos) {
+    //
+    // An old thread is still alive if a new thread, or a thread that backs a
+    // new thread, has the old thread's ID. Collect the IDs of the new threads
+    // and of the threads that back them first, since searching the new
+    // threads for each old thread would take time quadratic in the number of
+    // threads.
+    llvm::DenseSet<lldb::tid_t> live_tids;
+    live_tids.reserve(m_threads.size());
+    for (const ThreadSP &thread_sp : m_threads) {
+      live_tids.insert(thread_sp->GetID());
+      if (ThreadSP backing_thread = thread_sp->GetBackingThread())
+        live_tids.insert(backing_thread->GetID());
+    }
+
+    for (const ThreadSP &thread_sp : rhs.m_threads) {
       // If this thread has already been destroyed, we don't need to look for
       // it to destroy it again.
-      if (!(*rhs_pos)->IsValid())
-        continue;
-
-      const lldb::tid_t tid = (*rhs_pos)->GetID();
-      bool thread_is_alive = false;
-      const uint32_t num_threads = m_threads.size();
-      for (uint32_t idx = 0; idx < num_threads; ++idx) {
-        ThreadSP backing_thread = m_threads[idx]->GetBackingThread();
-        if (m_threads[idx]->GetID() == tid ||
-            (backing_thread && backing_thread->GetID() == tid)) {
-          thread_is_alive = true;
-          break;
-        }
-      }
-      if (!thread_is_alive) {
-        (*rhs_pos)->DestroyThread();
-      }
+      if (thread_sp->IsValid() && !live_tids.contains(thread_sp->GetID()))
+        thread_sp->DestroyThread();
     }
   }
 }

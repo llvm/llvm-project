@@ -15,6 +15,7 @@
 #include "ScalarOptions.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
@@ -411,6 +412,8 @@ public:
   const ConstraintSystem &getCS(bool Signed) const {
     return Signed ? SignedCS : UnsignedCS;
   }
+
+  const DataLayout &getDataLayout() const { return DL; }
 
   void popLastConstraint(bool Signed) {
     assert(DecomposeCache.empty() && "Cache must be cleared");
@@ -1117,7 +1120,7 @@ ConstraintTy ConstraintInfo::getConstraintForSolving(CmpInst::Predicate Pred,
 
 std::optional<bool>
 ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
-  const auto &[SubCS, NewCoefficients] = CS.getSubSystem(Coefficients);
+  auto [SubCS, NewCoefficients] = CS.getSubSystem(Coefficients);
   bool IsConditionImplied = SubCS.isConditionImplied(NewCoefficients);
 
   if (IsEq || IsNe) {
@@ -1137,7 +1140,9 @@ ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
 
     auto StrictLessThan = ConstraintSystem::toStrictLessThan(NewCoefficients);
     bool IsStrictLessThanImplied =
-        !StrictLessThan.empty() && SubCS.isConditionImplied(StrictLessThan);
+        !StrictLessThan.empty() &&
+        ConstraintSystem::isConditionImplied(std::move(SubCS),
+                                             std::move(StrictLessThan));
 
     // In order to check that `%a != %b` is true (non-equality), either
     // condition `%a > %b` or `%a < %b` must hold true. When checking for
@@ -1153,7 +1158,9 @@ ConstraintTy::isImpliedBy(const ConstraintSystem &CS) const {
     return true;
 
   auto Negated = ConstraintSystem::negate(NewCoefficients);
-  auto IsNegatedImplied = !Negated.empty() && SubCS.isConditionImplied(Negated);
+  auto IsNegatedImplied =
+      !Negated.empty() && ConstraintSystem::isConditionImplied(
+                              std::move(SubCS), std::move(Negated));
   if (IsNegatedImplied)
     return false;
 
@@ -1695,13 +1702,10 @@ static bool getConstraintFromMemoryAccess(GetElementPtrInst &GEP,
   if (auto *InnerGEP = dyn_cast<GetElementPtrInst>(Base))
     Base = InnerGEP->getPointerOperand();
 
-  ObjectSizeOpts Opts;
-  // Workaround for gep inbounds, ptr null, idx.
-  Opts.NullIsUnknownSize = true;
-  // Be conservative since we are not clear on whether an out of bounds access
-  // to the padding is UB or not.
-  Opts.RoundToAlign = true;
-  std::optional<TypeSize> Size = getBaseObjectSize(Base, DL, &TLI, Opts);
+  // Set RoundToAlign=true to be conservative, since we are not clear on
+  // whether an out of bounds access to the padding is UB or not.
+  std::optional<TypeSize> Size =
+      getBaseObjectSize(Base, DL, &TLI, /*RoundToAlign=*/true);
   if (!Size || Size->isScalable())
     return false;
 
@@ -2181,6 +2185,77 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
   return NewVariables.empty() ? Row : RowTy();
 }
 
+/// Upper bound on the number of distinct min/max calls split per query.
+/// Each one costs several decompositions and constraint system queries, so this
+/// keeps compile time bounded on inputs with many min/max in a single
+/// expression.
+static constexpr unsigned MaxMinMaxSplitsPerQuery = 4;
+
+/// Checks the relation \p A \p Pred \p B, splitting min/max results of the
+/// same signedness as \p Pred across their respective operands.
+static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
+                                 ConstraintInfo &Info) {
+  if (!A->getType()->isIntegerTy())
+    return false;
+
+  // Canonicalize to "<" and "<=".
+  if (Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE ||
+      Pred == CmpInst::ICMP_UGT || Pred == CmpInst::ICMP_UGE) {
+    Pred = CmpInst::getSwappedPredicate(Pred);
+    std::swap(A, B);
+  }
+
+  if (Pred != CmpInst::ICMP_SLT && Pred != CmpInst::ICMP_SLE &&
+      Pred != CmpInst::ICMP_ULT && Pred != CmpInst::ICMP_ULE)
+    return false;
+  const bool IsSigned = CmpInst::isSigned(Pred);
+  const bool IsStrict = Pred == CmpInst::ICMP_SLT || Pred == CmpInst::ICMP_ULT;
+
+  const DataLayout &DL = Info.getDataLayout();
+  Decomposition D = decompose(A, Info, IsSigned, DL);
+  if (D.sub(decompose(B, Info, IsSigned, DL)))
+    return false;
+
+  const auto &Value2Index = Info.getValue2Index(IsSigned);
+
+  SmallPtrSet<Value *, 4> TriedMinMax;
+  for (const DecompEntry &E : D.Vars) {
+    auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
+    if (!MM || MM->isSigned() != IsSigned || !TriedMinMax.insert(MM).second)
+      continue;
+    if (TriedMinMax.size() > MaxMinMaxSplitsPerQuery)
+      return false;
+    Decomposition Rest(D.Offset);
+    int64_t Coefficient = 0;
+    for (const DecompEntry &Other : D.Vars) {
+      if (Other.Variable != MM)
+        Rest.Vars.push_back(Other);
+      else if (AddOverflow(Coefficient, Other.Coefficient, Coefficient))
+        return false;
+    }
+    if (Coefficient == 0)
+      continue;
+    auto IsKnown = [&](Value *Op) {
+      Decomposition Side = decompose(Op, Info, IsSigned, DL);
+      if (Side.mul(Coefficient) || Side.add(Rest))
+        return false;
+      SmallVector<Value *> NewVariables;
+      RowTy R = getRowForLessEqual(Side, Decomposition(IsStrict ? -1 : 0),
+                                   Value2Index, NewVariables);
+      return !R.empty() && R.back().Id <= Value2Index.size() &&
+             Info.getCS(IsSigned).isConditionImpliedInSubSystem(R);
+    };
+    if ((MM->isMax() == (Coefficient > 0)) ? all_of(MM->args(), IsKnown)
+                                           : any_of(MM->args(), IsKnown))
+      return true;
+  }
+
+  return false;
+}
+
+// TODO: several callers only need a one-sided result, so we may be able to save
+// a bit of compile time on inverted isImpliedBy queries that can't help those
+// call sites.
 static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
                                           Value *B, Instruction *CheckInst,
                                           ConstraintInfo &Info) {
@@ -2248,6 +2323,23 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
         return ImpliedCondition;
     }
   }
+
+  for (bool Inverse : {false, true}) {
+    CmpInst::Predicate P = Inverse ? CmpInst::getInversePredicate(Pred) : Pred;
+    if (!isMinMaxCmpKnownTrue(P, A, B, Info))
+      continue;
+    if (!DebugCounter::shouldExecute(EliminatedCounter))
+      return std::nullopt;
+
+    LLVM_DEBUG({
+      dbgs() << "Condition ";
+      dumpUnpackedICmp(dbgs(), P, A, B);
+      dbgs() << " implied by min/max operand decomposition\n";
+      Info.getCS(CmpInst::isSigned(Pred)).dump();
+    });
+    return !Inverse;
+  }
+
   return std::nullopt;
 }
 

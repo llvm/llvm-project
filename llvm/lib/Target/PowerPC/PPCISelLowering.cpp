@@ -1396,6 +1396,8 @@ PPCTargetLowering::PPCTargetLowering(const PPCTargetMachine &TM,
     setBooleanVectorContents(ZeroOrNegativeOneBooleanContent);
   }
 
+  setAtomicLoadExtAction(ISD::ZEXTLOAD, MVT::i32, {MVT::i8, MVT::i16}, Legal);
+
   if (shouldInlineQuadwordAtomics())
     setMaxAtomicSizeInBitsSupported(128);
   else if (isPPC64)
@@ -11618,10 +11620,10 @@ SDValue PPCTargetLowering::LowerINTRINSIC_VOID(SDValue Op,
     unsigned Opcode = Subtarget.isPPC64() ? PPC::CFENCE8 : PPC::CFENCE;
     return SDValue(
         DAG.getMachineNode(
-            Opcode, DL, MVT::Other,
+            Opcode, DL, MVT::i32, MVT::Other,
             DAG.getNode(ISD::ANY_EXTEND, DL, Subtarget.getScalarIntVT(), Val),
             Op.getOperand(0)),
-        0);
+        1);
   }
   case Intrinsic::ppc_disassemble_dmr: {
     assert(ArgStart == 1 &&
