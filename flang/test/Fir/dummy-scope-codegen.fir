@@ -2,6 +2,7 @@
 // RUN: fir-opt --cg-rewrite="preserve-declare=false" %s -o - | FileCheck %s --check-prefixes NODECL
 // RUN: fir-opt --cg-rewrite %s -o - | FileCheck %s  --check-prefixes NODECL
 // RUN: fir-opt --cg-rewrite --fir-to-llvm-ir="target=x86_64-unknown-linux-gnu" %s -o - | FileCheck %s --check-prefixes LLVM
+// RUN: fir-opt --verify-each=false --cg-rewrite --fir-to-llvm-ir="target=x86_64-unknown-linux-gnu" --canonicalize %s -o - | FileCheck %s --check-prefixes CANON
 
 func.func @dummy_scope(%arg0: !fir.ref<f32>) {
   %scope = fir.dummy_scope : !fir.dscope
@@ -37,3 +38,11 @@ func.func @dummy_scope_block_arg(%cond: i1, %arg0: !fir.ref<f32>) {
 // LLVM: llvm.br ^bb3(%{{.*}} : i1)
 // LLVM: ^bb3(%{{.*}}: i1):
 // LLVM: llvm.return
+
+// CANON-LABEL: llvm.func @dummy_scope_block_arg(
+// CANON-NOT: unrealized_conversion_cast
+// CANON-NOT: llvm.mlir.undef
+// CANON: llvm.br ^bb3
+// CANON: llvm.br ^bb3
+// CANON: ^bb3:
+// CANON-NEXT: llvm.return
