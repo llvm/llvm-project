@@ -1372,18 +1372,17 @@ private:
       return *LastFunctionInfo;
 
     auto [It, Inserted] = FuncInfoMap.try_emplace(&F);
+    FunctionInfo *FI = It->second;
     if (Inserted) {
       // Initialization can grow the map, so don't keep a reference into it.
-      FunctionInfo *FI = new (Allocator) FunctionInfo();
+      FI = new (Allocator) FunctionInfo();
       It->second = FI;
       initializeInformationCache(F, *FI);
-      LastFunctionInfo = FI;
-    } else {
-      LastFunctionInfo = It->second;
     }
 
     LastFunction = &F;
-    return *LastFunctionInfo;
+    LastFunctionInfo = FI;
+    return *FI;
   }
 
   /// Vector of functions that might be callable indirectly, i.a., via a
