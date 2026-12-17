@@ -407,9 +407,6 @@ def FeatureRME : Extension<"rme", "RME", "FEAT_RME",
 
 def FeatureSME : ExtensionWithMArch<"sme", "SME", "FEAT_SME",
   "Enable Scalable Matrix Extension (SME)", [FeatureBF16, FeatureFullFP16]>;
-def FeatureMCAStreamingSched : SubtargetFeature<
-  "mca-streaming-sched", "MCAStreamingSched", "true",
-  "Enable streaming-SVE schedule predicates for MC analysis tools">;
 
 def FeatureSMEF64F64 : ExtensionWithMArch<"sme-f64f64", "SMEF64F64", "FEAT_SME_F64F64",
   "Enable Scalable Matrix Extension (SME) F64F64 instructions", [FeatureSME]>;
@@ -788,6 +785,11 @@ def FeatureExynosCheapAsMoveHandling : SubtargetFeature<"exynos-cheap-as-move",
 
 def FeaturePostRAScheduler : SubtargetFeature<"use-postra-scheduler",
     "UsePostRAScheduler", "true", "Schedule again after register allocation",
+    [], InlineIgnore>;
+
+def FeatureMCAStreamingSched : SubtargetFeature<
+    "mca-streaming-sched", "MCAStreamingSched", "true",
+    "Enable streaming-SVE schedule predicates for MC analysis tools",
     [], InlineIgnore>;
 
 def FeatureSlowMisaligned128Store : SubtargetFeature<"slow-misaligned-128store",

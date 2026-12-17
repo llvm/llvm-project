@@ -173,11 +173,11 @@ func.func @condBranchDynamicTypeNested(
 // CHECK-LABEL: func @condBranchDynamicTypeNested
 //  CHECK-SAME: ([[ARG0:%.+]]: i1, [[ARG1:%.+]]: memref<?xf32>, [[ARG2:%.+]]: memref<?xf32>, [[ARG3:%.+]]: index)
 //   CHECK-NOT: bufferization.dealloc
-//   CHECK-NOT: bufferization.clone
+//   CHECK-NOT: memref.copy
 //       CHECK: cf.cond_br{{.*}}
 //  CHECK-NEXT: ^bb1
 //   CHECK-NOT: bufferization.dealloc
-//   CHECK-NOT: bufferization.clone
+//   CHECK-NOT: memref.copy
 //       CHECK: cf.br ^bb6([[ARG1]], %false{{[0-9_]*}} :
 //       CHECK: ^bb2([[IDX:%.*]]:{{.*}})
 //       CHECK: [[ALLOC1:%.*]] = memref.alloc([[IDX]])
@@ -185,19 +185,19 @@ func.func @condBranchDynamicTypeNested(
 //  CHECK-NEXT: [[NOT_ARG0:%.+]] = arith.xori [[ARG0]], %true
 //  CHECK-NEXT: [[OWN:%.+]] = arith.select [[ARG0]], [[ARG0]], [[NOT_ARG0]]
 //   CHECK-NOT: bufferization.dealloc
-//   CHECK-NOT: bufferization.clone
+//   CHECK-NOT: memref.copy
 //       CHECK: cf.cond_br{{.*}}, ^bb3, ^bb4
 //  CHECK-NEXT: ^bb3:
 //   CHECK-NOT: bufferization.dealloc
-//   CHECK-NOT: bufferization.clone
+//   CHECK-NOT: memref.copy
 //       CHECK: cf.br ^bb5([[ALLOC1]], [[OWN]]
 //  CHECK-NEXT: ^bb4:
 //   CHECK-NOT: bufferization.dealloc
-//   CHECK-NOT: bufferization.clone
+//   CHECK-NOT: memref.copy
 //       CHECK: cf.br ^bb5([[ALLOC1]], [[OWN]]
 //  CHECK-NEXT: ^bb5([[ALLOC2:%.*]]:{{.*}}, [[COND1:%.+]]:{{.*}})
 //   CHECK-NOT: bufferization.dealloc
-//   CHECK-NOT: bufferization.clone
+//   CHECK-NOT: memref.copy
 //       CHECK: cf.br ^bb6([[ALLOC2]], [[COND1]]
 //  CHECK-NEXT: ^bb6([[ALLOC4:%.*]]:{{.*}}, [[COND2:%.+]]:{{.*}})
 //  CHECK-NEXT: [[BASE:%[a-zA-Z0-9_]+]]{{.*}} = memref.extract_strided_metadata [[ALLOC4]]
@@ -237,7 +237,7 @@ func.func @criticalEdge(%arg0: i1, %arg1: memref<2xf32>, %arg2: memref<2xf32>) {
 // CHECK-LABEL: func @criticalEdge
 //  CHECK-SAME: ([[ARG0:%.+]]: i1, [[ARG1:%.+]]: memref<2xf32>, [[ARG2:%.+]]: memref<2xf32>)
 //   CHECK-NOT: bufferization.dealloc
-//   CHECK-NOT: bufferization.clone
+//   CHECK-NOT: memref.copy
 //       CHECK: cf.cond_br{{.*}}, ^bb1, ^bb2([[ARG1]], %false
 //       CHECK: [[ALLOC1:%.*]] = memref.alloc()
 //  CHECK-NEXT: test.buffer_based
@@ -279,7 +279,7 @@ func.func @invCriticalEdge(%arg0: i1, %arg1: memref<2xf32>, %arg2: memref<2xf32>
 //  CHECK-NEXT:   cf.cond_br{{.*}}^bb1, ^bb2([[ARG1]], %false
 //  CHECK-NEXT: ^bb1:
 //   CHECK-NOT:   bufferization.dealloc
-//   CHECK-NOT:   bufferization.clone
+//   CHECK-NOT:   memref.copy
 //       CHECK:   cf.br ^bb2([[ALLOC]], [[ARG0]]
 //  CHECK-NEXT: ^bb2([[ALLOC1:%.+]]:{{.*}}, [[COND:%.+]]:{{.*}})
 //       CHECK:   test.copy
@@ -322,7 +322,7 @@ func.func @ifElse(%arg0: i1, %arg1: memref<2xf32>, %arg2: memref<2xf32>) {
 //       CHECK:   [[ALLOC0:%.+]] = memref.alloc()
 //  CHECK-NEXT:   test.buffer_based
 //   CHECK-NOT:   bufferization.dealloc
-//   CHECK-NOT:   bufferization.clone
+//   CHECK-NOT:   memref.copy
 //  CHECK-NEXT:   [[NOT_ARG0:%.+]] = arith.xori [[ARG0]], %true
 //  CHECK-NEXT:   cf.cond_br {{.*}}^bb1([[ARG1]], [[ALLOC0]], %false{{[0-9_]*}}, [[ARG0]] : {{.*}}), ^bb2([[ALLOC0]], [[ARG1]], [[NOT_ARG0]], %false{{[0-9_]*}} : {{.*}})
 //       CHECK: ^bb3([[A0:%.+]]:{{.*}}, [[A1:%.+]]:{{.*}}, [[COND0:%.+]]: i1, [[COND1:%.+]]: i1):

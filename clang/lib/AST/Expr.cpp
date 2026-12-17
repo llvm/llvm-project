@@ -4339,6 +4339,18 @@ EnumConstantDecl *Expr::getEnumConstantDecl() {
   return nullptr;
 }
 
+std::optional<APValue> Expr::getReflection() const {
+  if (const auto *RE = dyn_cast<CXXReflectExpr>(this))
+    return APValue(RE->getKind(), RE->getOpaqueValue());
+  if (isa<CXXScalarValueInitExpr>(this) && getType()->isMetaInfoType())
+    return APValue(ReflectionKind::Null, /*Operand=*/nullptr);
+  if (const auto *CE = dyn_cast<ConstantExpr>(this);
+      CE && isa<OpaqueValueExpr>(CE->getSubExpr()) && CE->hasAPValueResult() &&
+      CE->getAPValueResult().isReflection())
+    return CE->getAPValueResult();
+  return std::nullopt;
+}
+
 bool Expr::refersToVectorElement() const {
   // FIXME: Why do we not just look at the ObjectKind here?
   const Expr *E = this->IgnoreParens();

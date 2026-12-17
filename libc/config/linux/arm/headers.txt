@@ -28,6 +28,7 @@ set(TARGET_PUBLIC_HEADERS
     libc.include.wchar
     libc.include.wctype
     libc.include.sys_eventfd
+    libc.include.sys_fanotify
     libc.include.sys_inotify
     libc.include.sys_klog
     libc.include.sys_mount

@@ -108,6 +108,16 @@ Note you can use the `DESTDIR` Makefile variable to do staged installs.
 DESTDIR=/path/for/staged/install ninja install
 ```
 
+In LLVM in-tree build, the libraries are installed into clang's resource
+directory, `<resource-dir>/lib/<target-triple>/`. In an out-of-tree build, they
+are installed into `<prefix>/share/clc/<target-triple>/`. The installed
+`share/pkgconfig/libclc.pc` file points to the directory containing the
+`<target-triple>` subdirectories in either case, so that consumers which load
+the libraries directly can find them:
+```
+pkg-config --variable=libexecdir libclc
+```
+
 ## Testing
 libclc utilizes the LLVM testing infrastructure.
 #### Run all tests
