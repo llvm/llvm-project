@@ -285,8 +285,8 @@ unreachable:
 ; However the CFG is still simplified, and SimplifyCFG should still report a
 ; change. Not reporting this change also triggers
 ; `-verify-analysis-invalidation`.
-define void @remove_dead_case_with_live_successor(i32 %x) {
-; CHECK-LABEL: define void @remove_dead_case_with_live_successor(
+define void @remove_dead_case_with_duplicate_successor(i32 %x) {
+; CHECK-LABEL: define void @remove_dead_case_with_duplicate_successor(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:    [[MIN:%.*]] = call i32 @llvm.umin.i32(i32 [[X]], i32 4)
 ; CHECK-NEXT:    switch i32 [[MIN]], label %[[DEFAULT:.*]] [
@@ -329,10 +329,8 @@ exit:
 }
 
 !0 = !{!"branch_weights", i32 1, i32 2, i32 3, i32 99, i32 5}
-;.
-; CHECK: [[PROF0]] = !{!"branch_weights", i32 5, i32 2, i32 3, i32 99}
-;.
 !1 = !{!"branch_weights", i32 11, i32 12, i32 13, i32 14, i32 15}
 ;.
+; CHECK: [[PROF0]] = !{!"branch_weights", i32 5, i32 2, i32 3, i32 99}
 ; CHECK: [[PROF1]] = !{!"branch_weights", i32 14, i32 12, i32 13}
 ;.
