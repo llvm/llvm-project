@@ -2213,12 +2213,12 @@ static bool handleFirstArgMinOrMax(
   //     depends on whether the original FindIV reduction result uses smax or
   //     umax.
   //  4. Replace original FindIV max reduction result with the new min reduction
-  //     result. The sentinel-handling icmp-select code can be reused rather
-  //     than removed.
+  //     result.
   //  5. Restore the start value of FindIV reduction phi to the original start
   //     value instead of the sentinel, and drop the sentinel handling. Since
   //     the predicate is strict, a lane only updates its min/max to a value
-  //     strictly smaller/larger than the start value.
+  //     strictly smaller/larger than its previous value. A lane that was never
+  //     updated will still hold the start min/max.
   //
   // For example, we transforms two independent reduction result computations
   // for
