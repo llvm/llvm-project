@@ -30,14 +30,6 @@ enum ReportStackKind {
   kReportStackDeallocation = 3,
 };
 
-// Order of the frames in a StackTrace, which differs between sanitizers.
-enum ReportStackOrder {
-  // trace[0] is the innermost (top-of-stack) frame (e.g. ASan).
-  kReportStackTopFirst = 0,
-  // trace[0] is the outermost frame (e.g. TSan).
-  kReportStackBottomFirst = 1,
-};
-
 // Optional role hint for OnAddress. Receivers may use this to tell a fault
 // address apart from an associated heap allocation.
 enum ReportAddressKind {
@@ -56,12 +48,11 @@ class ReportReceiver {
   // A memory address involved in the report. `size` may be 0.
   virtual void OnAddress(uptr addr, uptr size, ReportAddressKind kind,
                          const char* desc) {}
-  // A backtrace involved in the report, with frames in `order`. `os_tid` is
-  // the OS ThreadID (0 if unknown), resolved by each sanitizer under its own
-  // locking rules.
-  virtual void OnStack(const StackTrace& stack, ReportStackOrder order,
-                       ReportStackKind kind, ThreadID os_tid,
-                       const char* desc) {}
+  // A backtrace involved in the report, ordered innermost-frame first
+  // (trace[0] is top-of-stack). `os_tid` is the OS ThreadID (0 if unknown),
+  // resolved by each sanitizer under its own locking rules.
+  virtual void OnStack(const StackTrace& stack, ReportStackKind kind,
+                       ThreadID os_tid, const char* desc) {}
   // Formatted "SUMMARY: <sanitizer>: ..." line, if summary printing is enabled.
   virtual void OnSummary(const char* summary) {}
   virtual void OnFinish() {}
@@ -92,10 +83,10 @@ class ReportNotifier {
   void NotifyAddress(uptr addr, uptr size, ReportAddressKind kind,
                      const char* desc);
 
-  // Notify OnStack. Does not print. Empty stack is treated as a no-op.
+  // Notify OnStack. Does not print. Frames must be ordered innermost-first.
+  // Empty stack is treated as a no-op.
   void NotifyStack(const StackTrace& stack, ReportStackKind kind,
-                   const char* desc, ThreadID os_tid,
-                   ReportStackOrder order = kReportStackTopFirst);
+                   const char* desc, ThreadID os_tid);
 
  private:
   ReportNotifier(const ReportNotifier&) = delete;

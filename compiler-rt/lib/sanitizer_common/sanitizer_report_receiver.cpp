@@ -65,12 +65,11 @@ void ReportNotifier::NotifyAddress(uptr addr, uptr size, ReportAddressKind kind,
 }
 
 void ReportNotifier::NotifyStack(const StackTrace& stack, ReportStackKind kind,
-                                 const char* desc, ThreadID os_tid,
-                                 ReportStackOrder order) {
+                                 const char* desc, ThreadID os_tid) {
   if (!stack.trace || !stack.size)
     return;
   if (g_receiver)
-    g_receiver->OnStack(stack, order, kind, os_tid, desc);
+    g_receiver->OnStack(stack, kind, os_tid, desc);
 }
 
 }  // namespace __sanitizer

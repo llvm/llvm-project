@@ -433,26 +433,38 @@ static ThreadID ResolveTsanOsTid(const ReportDesc* rep, Tid tid) {
   return 0;
 }
 
+static void NotifyReversedStack(ReportNotifier& srep, VarSizeStackTrace& buf,
+                                const StackTrace& trace, ReportStackKind kind,
+                                const char* desc, ThreadID os_tid) {
+  if (!trace.trace || !trace.size)
+    return;
+  // TSan stores traces outermost-first; ReportReceiver expects innermost-first.
+  buf.Init(trace.trace, trace.size);
+  buf.ReverseOrder();
+  srep.NotifyStack(buf, kind, desc, os_tid);
+}
+
 void NotifyFromReportDesc(ReportNotifier& srep, const ReportDesc* rep) {
+  VarSizeStackTrace stack_buf;
   if (rep->typ == ReportTypeDeadlock) {
     for (uptr i = 0; i < rep->mutexes.Size(); i++) {
       ThreadID os_tid = ResolveTsanOsTid(rep, rep->unique_tids[i]);
       if (flags()->second_deadlock_stack) {
-        srep.NotifyStack(rep->added_stacks[2 * i].stack_trace,
-                         kReportStackOther, nullptr, os_tid,
-                         kReportStackBottomFirst);
-        srep.NotifyStack(rep->added_stacks[2 * i + 1].stack_trace,
-                         kReportStackOther, nullptr, os_tid,
-                         kReportStackBottomFirst);
+        NotifyReversedStack(srep, stack_buf,
+                            rep->added_stacks[2 * i].stack_trace,
+                            kReportStackOther, nullptr, os_tid);
+        NotifyReversedStack(srep, stack_buf,
+                            rep->added_stacks[2 * i + 1].stack_trace,
+                            kReportStackOther, nullptr, os_tid);
       } else {
-        srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
-                         nullptr, os_tid, kReportStackBottomFirst);
+        NotifyReversedStack(srep, stack_buf, rep->added_stacks[i].stack_trace,
+                            kReportStackOther, nullptr, os_tid);
       }
     }
   } else {
     for (uptr i = 0; i < rep->added_stacks.Size(); i++) {
-      srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
-                       nullptr, 0, kReportStackBottomFirst);
+      NotifyReversedStack(srep, stack_buf, rep->added_stacks[i].stack_trace,
+                          kReportStackOther, nullptr, 0);
     }
   }
 
@@ -464,15 +476,14 @@ void NotifyFromReportDesc(ReportNotifier& srep, const ReportDesc* rep) {
                          "fault");
     desc.clear();
     DescribeMop(mop, i == 0, &desc);
-    srep.NotifyStack(
-        mop->stack_trace, i == 0 ? kReportStackFault : kReportStackOther,
-        desc.data(), ResolveTsanOsTid(rep, mop->tid), kReportStackBottomFirst);
+    NotifyReversedStack(srep, stack_buf, mop->stack_trace,
+                        i == 0 ? kReportStackFault : kReportStackOther,
+                        desc.data(), ResolveTsanOsTid(rep, mop->tid));
   }
 
   if (rep->sleep && rep->sleep_stack_id) {
-    srep.NotifyStack(StackDepotGet(rep->sleep_stack_id), kReportStackOther,
-                     "As if synchronized via sleep:", 0,
-                     kReportStackBottomFirst);
+    NotifyReversedStack(srep, stack_buf, StackDepotGet(rep->sleep_stack_id),
+                        kReportStackOther, "As if synchronized via sleep:", 0);
   }
 
   for (uptr i = 0; i < rep->locs.Size(); i++) {
@@ -484,11 +495,10 @@ void NotifyFromReportDesc(ReportNotifier& srep, const ReportDesc* rep) {
                          kReportAddressAllocation, "allocation");
     desc.clear();
     DescribeLocation(loc, &desc);
-    srep.NotifyStack(StackDepotGet(loc->stack_id),
-                     loc->type == ReportLocationHeap ? kReportStackAllocation
-                                                     : kReportStackOther,
-                     desc.data(), ResolveTsanOsTid(rep, loc->tid),
-                     kReportStackBottomFirst);
+    NotifyReversedStack(srep, stack_buf, StackDepotGet(loc->stack_id),
+                        loc->type == ReportLocationHeap ? kReportStackAllocation
+                                                        : kReportStackOther,
+                        desc.data(), ResolveTsanOsTid(rep, loc->tid));
   }
 
   if (rep->typ != ReportTypeDeadlock) {
@@ -496,8 +506,8 @@ void NotifyFromReportDesc(ReportNotifier& srep, const ReportDesc* rep) {
       const ReportMutex* rm = rep->mutexes[i];
       desc.clear();
       DescribeMutex(rm, &desc);
-      srep.NotifyStack(StackDepotGet(rm->stack_id), kReportStackOther,
-                       desc.data(), 0, kReportStackBottomFirst);
+      NotifyReversedStack(srep, stack_buf, StackDepotGet(rm->stack_id),
+                          kReportStackOther, desc.data(), 0);
     }
   }
 
@@ -507,9 +517,9 @@ void NotifyFromReportDesc(ReportNotifier& srep, const ReportDesc* rep) {
       continue;
     desc.clear();
     if (DescribeThread(rt, &desc))
-      srep.NotifyStack(StackDepotGet(rt->stack_id), kReportStackOther,
-                       desc.data(), ResolveTsanOsTid(rep, rt->parent_tid),
-                       kReportStackBottomFirst);
+      NotifyReversedStack(srep, stack_buf, StackDepotGet(rt->stack_id),
+                          kReportStackOther, desc.data(),
+                          ResolveTsanOsTid(rep, rt->parent_tid));
   }
 }
 

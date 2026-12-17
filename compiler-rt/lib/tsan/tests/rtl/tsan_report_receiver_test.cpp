@@ -32,11 +32,9 @@ class RecordingReceiver final : public ReportReceiver {
                  const char* desc) override {
     events.push_back("address kind=" + std::to_string(kind));
   }
-  void OnStack(const StackTrace& stack, ReportStackOrder order,
-               ReportStackKind kind, ThreadID os_tid,
+  void OnStack(const StackTrace& stack, ReportStackKind kind, ThreadID os_tid,
                const char* desc) override {
     events.push_back("stack kind=" + std::to_string(kind) +
-                     " order=" + std::to_string(order) +
                      " os_tid=" + (os_tid ? "nonzero" : "zero") +
                      " frames=" + (stack.size ? "yes" : "no"));
   }
@@ -71,10 +69,9 @@ TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
   for (const std::string& ev : e) {
     if (ev == "address kind=1")
       fault_addresses++;
-    // TSan traces are outermost-frame first.
-    if (ev == "stack kind=1 order=1 os_tid=nonzero frames=yes")
+    if (ev == "stack kind=1 os_tid=nonzero frames=yes")
       fault_stacks++;
-    if (ev == "stack kind=0 order=1 os_tid=nonzero frames=yes")
+    if (ev == "stack kind=0 os_tid=nonzero frames=yes")
       other_stacks++;
     if (ev.rfind("summary SUMMARY: ThreadSanitizer: data race", 0) == 0)
       summaries++;

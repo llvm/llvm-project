@@ -37,13 +37,11 @@ class PrintingReceiver final : public ReportReceiver {
     buf_.AppendF(" | address addr=0x%zx size=%zu kind=%d desc=%s", addr, size,
                  (int)kind, desc ? desc : "null");
   }
-  void OnStack(const StackTrace& stack, ReportStackOrder order,
-               ReportStackKind kind, ThreadID os_tid,
+  void OnStack(const StackTrace& stack, ReportStackKind kind, ThreadID os_tid,
                const char* desc) override {
-    buf_.AppendF(
-        " | stack kind=%d order=%d os_tid!=0:%d desc=%s size=%d frame0=0x%zx",
-        (int)kind, (int)order, os_tid != 0 ? 1 : 0, desc ? desc : "null",
-        (int)stack.size, stack.size ? stack.trace[0] : 0);
+    buf_.AppendF(" | stack kind=%d os_tid!=0:%d desc=%s size=%d frame0=0x%zx",
+                 (int)kind, os_tid != 0 ? 1 : 0, desc ? desc : "null",
+                 (int)stack.size, stack.size ? stack.trace[0] : 0);
   }
   void OnSummary(const char* summary) override {
     buf_.AppendF(" | summary %s", summary ? summary : "null");
@@ -109,10 +107,9 @@ TEST(AddressSanitizer, ReportReceiverDoubleFree) {
       "RR: start AddressSanitizer double-free"
       " \\| address addr=0x[0-9a-f]+ size=0 kind=1 desc=fault"
       " \\| address addr=0x[0-9a-f]+ size=16 kind=2 desc=allocation"
-      " \\| stack kind=3 order=0 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
-      " \\| stack kind=2 order=0 os_tid!=0:1 desc=Allocated size=1 "
-      "frame0=0xa123"
-      " \\| stack kind=1 order=0 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
+      " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
+      " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
+      " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
       " \\| summary SUMMARY: AddressSanitizer: double-free .*"
       " \\| finish");
 }
@@ -123,22 +120,20 @@ TEST(AddressSanitizer, ReportReceiverUseAfterFree) {
       "RR: start AddressSanitizer heap-use-after-free"
       " \\| address addr=0x[0-9a-f]+ size=1 kind=1 desc=fault"
       " \\| address addr=0x[0-9a-f]+ size=16 kind=2 desc=allocation"
-      " \\| stack kind=3 order=0 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
-      " \\| stack kind=2 order=0 os_tid!=0:1 desc=Allocated size=1 "
-      "frame0=0xa123"
-      " \\| stack kind=1 order=0 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
+      " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
+      " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
+      " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
       " \\| summary SUMMARY: AddressSanitizer: heap-use-after-free .*"
       " \\| finish");
 }
 
 TEST(AddressSanitizer, ReportReceiverNullDeref) {
-  EXPECT_DEATH(
-      NullDeref(),
-      "RR: start AddressSanitizer unknown-crash"
-      " \\| address addr=0x0 size=4 kind=1 desc=fault"
-      " \\| stack kind=1 order=0 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
-      " \\| summary SUMMARY: AddressSanitizer: unknown-crash .*"
-      " \\| finish");
+  EXPECT_DEATH(NullDeref(),
+               "RR: start AddressSanitizer unknown-crash"
+               " \\| address addr=0x0 size=4 kind=1 desc=fault"
+               " \\| stack kind=1 os_tid!=0:1 desc=fault size=1 frame0=0xa123"
+               " \\| summary SUMMARY: AddressSanitizer: unknown-crash .*"
+               " \\| finish");
 }
 
 TEST(AddressSanitizer, ReportReceiverODRViolation) {
@@ -146,9 +141,9 @@ TEST(AddressSanitizer, ReportReceiverODRViolation) {
                "RR: start AddressSanitizer odr-violation"
                " \\| address addr=0x1000 size=8 kind=1 desc=fault"
                " \\| address addr=0x2000 size=16 kind=1 desc=fault"
-               " \\| stack kind=0 order=0 os_tid!=0:0 desc=global \\[1\\] "
+               " \\| stack kind=0 os_tid!=0:0 desc=global \\[1\\] "
                "registered at size=1 frame0=0xb101"
-               " \\| stack kind=0 order=0 os_tid!=0:0 desc=global \\[2\\] "
+               " \\| stack kind=0 os_tid!=0:0 desc=global \\[2\\] "
                "registered at size=1 frame0=0xb202"
                " \\| summary SUMMARY: AddressSanitizer: odr-violation: .*"
                " \\| finish");

@@ -36,14 +36,13 @@ class RecordingReceiver final : public ReportReceiver {
                      std::to_string(size) + " " + std::to_string(kind) + " " +
                      Str(desc));
   }
-  void OnStack(const StackTrace& stack, ReportStackOrder order,
-               ReportStackKind kind, ThreadID os_tid,
+  void OnStack(const StackTrace& stack, ReportStackKind kind, ThreadID os_tid,
                const char* desc) override {
     std::string e = "stack";
     for (uptr i = 0; i < stack.size; i++)
       e += " " + std::to_string(stack.trace[i]);
-    e += " o" + std::to_string(order) + " " + std::to_string(kind) + " t" +
-         std::to_string(os_tid) + " " + Str(desc);
+    e += " " + std::to_string(kind) + " t" + std::to_string(os_tid) + " " +
+         Str(desc);
     events.push_back(e);
   }
   void OnSummary(const char* summary) override {
@@ -77,8 +76,7 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
     const uptr frames[] = {1, 2, 3};
     srep.NotifyStack(StackTrace(frames, 3), kReportStackAllocation, "alloc",
                      77);
-    srep.NotifyStack(StackTrace(frames, 1), kReportStackFault, nullptr, 5,
-                     kReportStackBottomFirst);
+    srep.NotifyStack(StackTrace(frames, 1), kReportStackFault, nullptr, 5);
     ReportErrorSummary("test summary", "TestSanitizer");
   }
   {
@@ -92,8 +90,8 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
   EXPECT_EQ(r->events[0], "start TestSanitizer test-error");
   EXPECT_EQ(r->events[1], "address 4096 16 1 fault");
   EXPECT_EQ(r->events[2], "address 0 4 1 null");
-  EXPECT_EQ(r->events[3], "stack 1 2 3 o0 2 t77 alloc");
-  EXPECT_EQ(r->events[4], "stack 1 o1 1 t5 <null>");
+  EXPECT_EQ(r->events[3], "stack 1 2 3 2 t77 alloc");
+  EXPECT_EQ(r->events[4], "stack 1 1 t5 <null>");
   EXPECT_EQ(r->events[5], "summary SUMMARY: TestSanitizer: test summary");
   EXPECT_EQ(r->events[6], "finish");
 }
