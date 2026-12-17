@@ -87,10 +87,10 @@ _DEFAULT_FN_ATTRS static __inline__ uint32_t __gpu_thread_id_z(void) {
   return __builtin_spirv_local_invocation_id(2);
 }
 
-// Returns the size of an wavefront, either 32 or 64 depending on hardware
-// and compilation options.
+// Returns the maximum subgroup width for this dispatch, including when the
+// current subgroup has fewer work-items.
 _DEFAULT_FN_ATTRS static __inline__ uint32_t __gpu_num_lanes(void) {
-  return __builtin_spirv_subgroup_size();
+  return __builtin_spirv_subgroup_max_size();
 }
 
 // Returns the id of the thread inside of an wavefront executing together.
