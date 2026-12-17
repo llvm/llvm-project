@@ -3314,8 +3314,6 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
 
   ShouldAddOptNone &= !D->hasAttr<AlwaysInlineAttr>();
 
-  bool OptNone = false;
-
   // Non-entry HLSL functions must always be inlined.
   if (getLangOpts().HLSL && !D->hasAttr<NoInlineAttr>()) {
     B.addAttribute(llvm::Attribute::AlwaysInline);
@@ -3331,8 +3329,6 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
     // much of their semantics.
     if (D->hasAttr<NakedAttr>())
       B.addAttribute(llvm::Attribute::Naked);
-
-    OptNone = true;
   } else if (D->hasAttr<NakedAttr>()) {
     // Naked implies noinline: we should not be inlining such functions.
     B.addAttribute(llvm::Attribute::Naked);
@@ -3376,7 +3372,7 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   }
 
   // OptimizeNone wins over OptimizeForSize and MinSize.
-  if (!OptNone)
+  if (!B.contains(llvm::Attribute::OptimizeNone))
     addOptimizeForSizeAttrs(B);
 
   // Add other optimization related attributes if we are optimizing this
