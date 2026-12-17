@@ -236,7 +236,7 @@ private:
   // Only the Process can create breakpoint sites in
   // Process::CreateBreakpointSite (lldb::BreakpointLocationSP &, bool).
   BreakpointSite(const lldb::BreakpointLocationSP &constituent,
-                 lldb::addr_t m_addr, bool use_hardware);
+                 const ProcessAddress &addr, bool use_hardware);
 
   BreakpointSite(const BreakpointSite &) = delete;
   const BreakpointSite &operator=(const BreakpointSite &) = delete;

@@ -15,10 +15,4 @@
 #define GEN_PASS_REGISTRATION
 #include "mlir/Target/LLVMIR/Transforms/Passes.h.inc"
 
-namespace mlir {
-namespace LLVM {
-void registerTargetLLVMPasses();
-} // namespace LLVM
-} // namespace mlir
-
 #endif // MLIR_TARGET_LLVMIR_TRANSFORMS_PASSES_H

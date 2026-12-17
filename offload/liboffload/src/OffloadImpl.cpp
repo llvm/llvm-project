@@ -1071,6 +1071,7 @@ Error olWaitEvents_impl(ol_queue_handle_t Queue,
                         const ol_event_handle_t *Events, size_t NumEvents) {
   auto *Device = Queue->Device->Device;
 
+  SmallVector<void *, 8> EventInfos;
   for (size_t I = 0; I < NumEvents; I++) {
     auto *Event = Events[I];
 
@@ -1083,11 +1084,12 @@ Error olWaitEvents_impl(ol_queue_handle_t Queue,
     if (Event->QueueId == Queue->Id || !Event->EventInfo)
       continue;
 
-    if (auto Err = Device->waitEvent(Event->EventInfo, Queue->AsyncInfo))
-      return Err;
+    EventInfos.push_back(Event->EventInfo);
   }
 
-  return Error::success();
+  if (EventInfos.empty())
+    return Error::success();
+  return Device->waitEvents(EventInfos, Queue->AsyncInfo);
 }
 
 Error olGetQueueInfoImplDetail(ol_queue_handle_t Queue,
@@ -1516,10 +1518,13 @@ Error olDestroyProgram_impl(ol_program_handle_t Program) {
   // Unregister the image first: unloading frees it, and deinit must not run
   // its destructors a second time if something below fails. A failed unload
   // therefore leaks the image instead of retrying it at deinit.
-  auto &LoadedImages = Device.LoadedImages;
-  auto It = std::find(LoadedImages.begin(), LoadedImages.end(), Image);
-  if (It != LoadedImages.end())
-    LoadedImages.erase(It);
+  {
+    std::lock_guard<std::mutex> Lock(Device.LoadedImagesMutex);
+    auto &LoadedImages = Device.LoadedImages;
+    auto It = std::find(LoadedImages.begin(), LoadedImages.end(), Image);
+    if (It != LoadedImages.end())
+      LoadedImages.erase(It);
+  }
 
   Error Result = Device.callGlobalDestructors(Device.Plugin, *Image);
   Result = joinErrors(std::move(Result), Device.unloadBinary(Image));

@@ -767,6 +767,21 @@ static llvm::StringRef describeFunctionExitKind(FunctionExitKind kind) {
   llvm_unreachable("unknown FunctionExitKind");
 }
 
+bool cir::mustReturnValue(FuncOp func) {
+  // Reaching the end of a coroutine whose promise has return_void() is a
+  // co_return, which the analysis classifies as a return.
+  if (func.getFunctionType().hasVoidReturn() && !func.getCoroutineKind())
+    return false;
+  return !func->hasAttr(CIRDialect::getNoReturnAttrName()) &&
+         !func->hasAttr(CIRDialect::getNakedAttrName());
+}
+
+bool FunctionExitResult::mayReachEndWithoutValue() const {
+  return (kind == FunctionExitKind::MayReachEnd ||
+          kind == FunctionExitKind::MustReachEnd) &&
+         mustReturnValue(func);
+}
+
 void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
   auto opts = mlir::remark::RemarkOpts::name("function-exit")
                   .category("function-exit")
@@ -781,12 +796,24 @@ void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
 
 llvm::SmallVector<FunctionExitResult>
 cir::analyzeFunctionExits(mlir::ModuleOp module) {
-  llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
   // Declarations and aliases have no body to analyze.
-  llvm::SmallVector<FunctionExitResult> results;
+  llvm::SmallVector<FuncOp> funcs;
   for (FuncOp func : module.getOps<FuncOp>())
     if (!func.getBody().empty())
-      results.emplace_back().func = func;
+      funcs.push_back(func);
+  return analyzeFunctionExits(module, funcs);
+}
+
+llvm::SmallVector<FunctionExitResult>
+cir::analyzeFunctionExits(mlir::ModuleOp module, llvm::ArrayRef<FuncOp> funcs) {
+  llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
+  llvm::SmallVector<FunctionExitResult> results;
+  results.reserve(funcs.size());
+  for (FuncOp func : funcs) {
+    assert(!func.getBody().empty() && func->getParentOp() == module &&
+           "expected a function defined in the module");
+    results.emplace_back().func = func;
+  }
 
   // Waking the thread pool costs about as much as analyzing a thousand
   // functions, so smaller modules stay on this thread. Otherwise each task

@@ -179,9 +179,8 @@ bool CodeGenAction::beginSourceFileAction() {
   // one.
   if (llvmModule)
     llvmModule.reset(nullptr);
-  llvmCtx = std::make_unique<llvm::LLVMContext>();
   CompilerInstance &ci = this->getInstance();
-  llvmCtx->getLibraryOptions().assign(ci.getLibraryOptions());
+  llvmCtx = std::make_unique<llvm::LLVMContext>(&ci.getLibraryOptions());
   mlir::DefaultTimingManager &timingMgr = ci.getTimingManager();
   mlir::TimingScope &timingScopeRoot = ci.getTimingScopeRoot();
 
