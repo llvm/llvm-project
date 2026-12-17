@@ -15,7 +15,8 @@
 // The linker is missing, so the link fails; '--save-temps' keeps response.rsp.
 // The wrapper looks for input files and '-libpath:' directories on disk, and a
 // UNC path there would reach the network. So the UNC samples are values of
-// options that the wrapper does not read: '-defaultlib:' and '-rpath'.
+// options whose values the wrapper never looks up on disk: '-defaultlib:' and
+// '-rpath'.
 // RUN: not clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc \
 // RUN:   --save-temps --linker-flavor=msvc --linker-path=%t.dir/lld-link %t.o \
 // RUN:   '-defaultlib:\\server\share\tbb12.lib' 'my file.lib' \
