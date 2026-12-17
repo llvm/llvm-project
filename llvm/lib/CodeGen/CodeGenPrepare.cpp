@@ -7577,11 +7577,13 @@ bool CodeGenPrepare::optimizeSelectInst(SelectInst *SI) {
   for (BasicBlock::iterator It = ++BasicBlock::iterator(SI);
        It != SI->getParent()->end(); ++It) {
     SelectInst *I = dyn_cast<SelectInst>(&*It);
-    if (I && SI->getCondition() == I->getCondition()) {
-      ASI.push_back(I);
-    } else {
+    if (!I || SI->getCondition() != I->getCondition())
       break;
-    }
+    // Like SelectOptimize, end the group at a select that the target rejects.
+    if (SelectSupported &&
+        !TTI->shouldTreatInstructionLikeSelect(I, /*IsLeader=*/false))
+      break;
+    ASI.push_back(I);
   }
 
   SelectInst *LastSI = ASI.back();

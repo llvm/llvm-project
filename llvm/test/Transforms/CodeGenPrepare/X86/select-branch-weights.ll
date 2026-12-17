@@ -468,7 +468,8 @@ define i32 @select_then_consts(i32 %a, i32 %p, i32 %q, ptr %o) nounwind {
 ; CHECK-NEXT:    br label %[[SELECT_END]]
 ; CHECK:       [[SELECT_END]]:
 ; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[P]], %[[ENTRY]] ], [ [[Q]], %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[K:%.*]] = phi i32 [ 7, %[[ENTRY]] ], [ 5, %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ugt i32 [[A]], 10
+; CHECK-NEXT:    [[K:%.*]] = select i1 [[TMP0]], i32 7, i32 5
 ; CHECK-NEXT:    store i32 [[K]], ptr [[O]], align 4
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
@@ -516,8 +517,14 @@ define void @select_consts_select(i32 %a, i32 %p, i32 %q, ptr %o) nounwind {
 ; CHECK-NEXT:    br label %[[SELECT_END]]
 ; CHECK:       [[SELECT_END]]:
 ; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[P]], %[[ENTRY]] ], [ [[Q]], %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[K:%.*]] = phi i32 [ 7, %[[ENTRY]] ], [ 5, %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[W:%.*]] = phi i32 [ [[Q]], %[[ENTRY]] ], [ [[P]], %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ugt i32 [[A]], 10
+; CHECK-NEXT:    [[K:%.*]] = select i1 [[TMP0]], i32 7, i32 5, !prof [[PROF0]]
+; CHECK-NEXT:    [[W_FROZEN:%.*]] = freeze i1 [[TMP0]]
+; CHECK-NEXT:    br i1 [[W_FROZEN]], label %[[SELECT_END1:.*]], label %[[SELECT_FALSE2:.*]], !prof [[PROF0]]
+; CHECK:       [[SELECT_FALSE2]]:
+; CHECK-NEXT:    br label %[[SELECT_END1]]
+; CHECK:       [[SELECT_END1]]:
+; CHECK-NEXT:    [[W:%.*]] = phi i32 [ [[Q]], %[[SELECT_END]] ], [ [[P]], %[[SELECT_FALSE2]] ]
 ; CHECK-NEXT:    store i32 [[V]], ptr [[O]], align 4
 ; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[O]], i64 4
 ; CHECK-NEXT:    store i32 [[K]], ptr [[O1]], align 4
@@ -576,7 +583,8 @@ define i32 @select_then_unpredictable_consts(i32 %a, i32 %p, i32 %q, ptr %o) nou
 ; CHECK-NEXT:    br label %[[SELECT_END]]
 ; CHECK:       [[SELECT_END]]:
 ; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[P]], %[[ENTRY]] ], [ [[Q]], %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[K:%.*]] = phi i32 [ 7, %[[ENTRY]] ], [ 5, %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ugt i32 [[A]], 10
+; CHECK-NEXT:    [[K:%.*]] = select i1 [[TMP0]], i32 7, i32 5, !unpredictable [[META2]]
 ; CHECK-NEXT:    store i32 [[K]], ptr [[O]], align 4
 ; CHECK-NEXT:    ret i32 [[V]]
 ;
