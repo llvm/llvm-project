@@ -135,7 +135,7 @@ public:
 
   // This operator is only used for testing and should be automatically
   // optimized out for release builds.
-  LIBC_INLINE bool operator==(const FormatSection &other) const {
+  LIBC_INLINE constexpr bool operator==(const FormatSection &other) const {
     if (has_conv != other.has_conv)
       return false;
 

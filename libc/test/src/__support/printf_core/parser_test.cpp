@@ -881,21 +881,27 @@ TYPED_TEST(LlvmLibcPrintfParserTest, FormatSectionPointerAccessorsAndEquality) {
   set_ptr<'n'>(a, &n1);
   set_ptr<'n'>(b, &n1);
   EXPECT_EQ(get_ptr<'n'>(a), static_cast<void *>(&n1));
-  EXPECT_TRUE(a == b);
+  EXPECT_PFORMAT_EQ(a, b);
   set_ptr<'n'>(b, &n2);
   EXPECT_FALSE(a == b);
 
   set_ptr<'p'>(a, &p1);
   set_ptr<'p'>(b, &p1);
   EXPECT_EQ(get_ptr<'p'>(a), static_cast<const void *>(&p1));
-  EXPECT_TRUE(a == b);
+  EXPECT_PFORMAT_EQ(a, b);
   set_ptr<'p'>(b, &p2);
   EXPECT_FALSE(a == b);
 
   set_ptr<'s'>(a, s1);
   set_ptr<'s'>(b, s1);
   EXPECT_EQ(get_ptr<'s'>(a), static_cast<const void *>(s1));
-  EXPECT_TRUE(a == b);
+  EXPECT_PFORMAT_EQ(a, b);
   set_ptr<'s'>(b, s2);
   EXPECT_FALSE(a == b);
+
+  FormatSection<CharT> invalid = {};
+  invalid.has_conv = false;
+  set_ptr<'p'>(invalid, &p1);
+  EXPECT_FALSE(invalid.has_conv);
+  EXPECT_EQ(invalid.conv_name, ENCODED(CharT, 'p'));
 }

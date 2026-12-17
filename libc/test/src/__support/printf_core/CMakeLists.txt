@@ -1,3 +1,14 @@
+if(LIBC_CONF_PRINTF_DISABLE_INDEX_MODE)
+  libc_add_definition(parser_test_copts "LIBC_COPT_PRINTF_DISABLE_INDEX_MODE")
+endif()
+if(LIBC_CONF_PRINTF_DISABLE_WRITE_INT)
+  libc_add_definition(parser_test_copts "LIBC_COPT_PRINTF_DISABLE_WRITE_INT")
+  libc_add_definition(converter_test_copts "LIBC_COPT_PRINTF_DISABLE_WRITE_INT")
+endif()
+if(LIBC_CONF_PRINTF_DISABLE_STRERROR)
+  libc_add_definition(converter_test_copts "LIBC_COPT_PRINTF_DISABLE_STRERROR")
+endif()
+
 add_libc_test(
   parser_test
   SUITE
@@ -15,6 +26,8 @@ add_libc_test(
     libc.src.__support.macros.properties.types
     libc.test.UnitTest.CharLiteralUtils
     libc.test.UnitTest.PrintfMatcher
+  COMPILE_OPTIONS
+    ${parser_test_copts}
 )
 
 add_libc_test(
@@ -44,4 +57,6 @@ add_libc_test(
     libc.src.__support.printf_core.writer
     libc.src.__support.printf_core.core_structs
     libc.test.UnitTest.CharLiteralUtils
+  COMPILE_OPTIONS
+    ${converter_test_copts}
 )
