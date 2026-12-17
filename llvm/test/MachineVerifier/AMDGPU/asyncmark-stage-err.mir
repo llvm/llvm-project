@@ -22,6 +22,6 @@ body: |
 name: wait_asyncmark_mask_out_of_range
 body: |
   bb.0:
-    WAIT_ASYNCMARK 0, 4096
+    WAIT_ASYNCMARK 0, 4096, implicit $asyncmarker
     S_ENDPGM 0
 ...

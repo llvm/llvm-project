@@ -5226,6 +5226,15 @@ bool SIInstrInfo::mayAccessLDSThroughFlat(const MachineInstr &MI,
   return false;
 }
 
+bool SIInstrInfo::isAsync(const MachineInstr &MI) const {
+  if (!isLDSDMA(MI))
+    return false;
+  if (usesASYNC_CNT(MI) || usesTENSOR_CNT(MI))
+    return true;
+  // The inverse mapping only matches _ASYNC pseudos.
+  return AMDGPU::getNonAsyncOpc(MI.getOpcode()) != -1;
+}
+
 AMDGPU::AsyncStages SIInstrInfo::getAsyncStage(const MachineInstr &MI) const {
   if (!isAsync(MI))
     return AMDGPU::AsyncStages::NONE;
@@ -11461,6 +11470,9 @@ int SIInstrInfo::pseudoToMCOpcode(int Opcode) const {
     int MFMAOp = AMDGPU::getMFMAEarlyClobberOp(Opcode);
     if (MFMAOp != -1)
       Opcode = MFMAOp;
+  } else if (int NonAsync = AMDGPU::getNonAsyncOpc(Opcode); NonAsync != -1) {
+    // _ASYNC pseudos share the encoding of their non-async siblings.
+    Opcode = NonAsync;
   }
 
   // All export pseudos share the same real instructions.
@@ -12486,7 +12498,7 @@ void SIInstrInfo::enforceOperandRCAlignment(MachineInstr &MI,
 }
 
 bool SIInstrInfo::isGlobalMemoryObject(const MachineInstr *MI) const {
-  if (isIGLP(*MI))
+  if (isIGLP(*MI) || MI->getOpcode() == AMDGPU::ASYNCMARK)
     return false;
 
   return TargetInstrInfo::isGlobalMemoryObject(MI);

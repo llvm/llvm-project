@@ -39,6 +39,7 @@
 #include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
+#include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/PseudoSourceValueManager.h"
 #include "llvm/CodeGen/SDPatternMatch.h"
@@ -49,6 +50,7 @@
 #include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
+#include "llvm/Support/AMDGPUAsyncStages.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/ModRef.h"
@@ -12710,18 +12712,6 @@ SDValue SITargetLowering::handleD16VData(SDValue VData, SelectionDAG &DAG,
   return VData;
 }
 
-static bool isAsyncLDSDMA(Intrinsic::ID Intr) {
-  if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
-          AMDGPU::lookupBufferIntrinsic(Intr))
-    return BufInfo->IsAsync;
-  switch (Intr) {
-  case Intrinsic::amdgcn_load_async_to_lds:
-  case Intrinsic::amdgcn_global_load_async_lds:
-    return true;
-  }
-  return false;
-}
-
 // Lower the buffer stores, loads to LDS and prefetches, which are all
 // INTRINSIC_VOID nodes.
 SDValue SITargetLowering::lowerBufferIntrinsicVoid(
@@ -12832,6 +12822,8 @@ SDValue SITargetLowering::lowerBufferIntrinsicVoid(
       break;
     }
 
+    Opc = AMDGPU::getLDSDMAOpcode(Opc, Info.Intr);
+
     SDValue M0Val = copyToM0(DAG, Chain, DL, GetArg(*Info.getLDSPtrArg()));
 
     SmallVector<SDValue, 8> Ops;
@@ -12857,10 +12849,9 @@ SDValue SITargetLowering::lowerBufferIntrinsicVoid(
         Aux & (IsGFX12Plus ? AMDGPU::CPol::SWZ : AMDGPU::CPol::SWZ_pregfx12)
             ? 1
             : 0,
-        DL, MVT::i8));                                               // swz
-    Ops.push_back(DAG.getTargetConstant(Info.IsAsync, DL, MVT::i8)); // async
-    Ops.push_back(M0Val.getValue(0));                                // Chain
-    Ops.push_back(M0Val.getValue(1));                                // Glue
+        DL, MVT::i8));                // swz
+    Ops.push_back(M0Val.getValue(0)); // Chain
+    Ops.push_back(M0Val.getValue(1)); // Glue
 
     auto *Load = DAG.getMachineNode(Opc, DL, M->getVTList(), Ops);
     DAG.setNodeMemRefs(Load, M->memoperands());
@@ -13009,13 +13000,13 @@ SDValue SITargetLowering::LowerINTRINSIC_VOID(SDValue Op,
       Ops.push_back(VOffset);
     }
 
+    Opc = AMDGPU::getLDSDMAOpcode(Opc, IntrinsicID);
+
     Ops.push_back(Op.getOperand(5));  // Offset
 
     unsigned Aux = Op.getConstantOperandVal(6);
     Ops.push_back(DAG.getTargetConstant(Aux & ~AMDGPU::CPol::VIRTUAL_BITS, DL,
                                         MVT::i32)); // CPol
-    Ops.push_back(
-        DAG.getTargetConstant(isAsyncLDSDMA(IntrinsicID), DL, MVT::i8));
 
     Ops.push_back(M0Val.getValue(0)); // Chain
     Ops.push_back(M0Val.getValue(1)); // Glue
@@ -20847,6 +20838,35 @@ static int getAlignedAGPRClassID(unsigned UnalignedClassID) {
   }
 }
 
+static void addAsyncMarkOperands(MachineFunction &MF) {
+  using AMDGPU::AsyncStages;
+  constexpr auto AsyncCntStages = AsyncStages::GLOBAL_LOAD_ASYNC_TO_LDS |
+                                  AsyncStages::GLOBAL_LOAD_ASYNC_TO_LDS_MCAST |
+                                  AsyncStages::GLOBAL_STORE_ASYNC_FROM_LDS;
+
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : MBB) {
+      if (MI.getOpcode() != AMDGPU::ASYNCMARK)
+        continue;
+
+      MachineInstrBuilder MIB(MF, &MI);
+      if (!MI.definesRegister(AMDGPU::AsyncMarker, /*TRI=*/nullptr))
+        MIB.addDef(AMDGPU::AsyncMarker, RegState::Implicit);
+      if (!MI.readsRegister(AMDGPU::AsyncMarker, /*TRI=*/nullptr))
+        MIB.addUse(AMDGPU::AsyncMarker, RegState::Implicit);
+
+      auto Stages =
+          AMDGPU::asyncStagesFromMaskOperand(MI.getOperand(0).getImm());
+      if (any(Stages & AsyncCntStages) &&
+          !MI.readsRegister(AMDGPU::ASYNCcnt, /*TRI=*/nullptr))
+        MIB.addUse(AMDGPU::ASYNCcnt, RegState::Implicit);
+      if (any(Stages & AsyncStages::TENSOR) &&
+          !MI.readsRegister(AMDGPU::TENSORcnt, /*TRI=*/nullptr))
+        MIB.addUse(AMDGPU::TENSORcnt, RegState::Implicit);
+    }
+  }
+}
+
 // Figure out which registers should be reserved for stack access. Only after
 // the function is legalized do we know all of the non-spill stack objects or if
 // calls are present.
@@ -20856,6 +20876,9 @@ void SITargetLowering::finalizeLowering(MachineFunction &MF) const {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   const SIRegisterInfo *TRI = Subtarget->getRegisterInfo();
   const SIInstrInfo *TII = ST.getInstrInfo();
+
+  if (ST.hasAsyncMark())
+    addAsyncMarkOperands(MF);
 
   if (Info->isEntryFunction()) {
     // Callable functions have fixed registers used for stack access.
