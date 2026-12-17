@@ -13823,6 +13823,8 @@ def err_sycl_entry_point_return_type : Error<
 def err_sycl_entry_point_deduced_return_type : Error<
   "the %0 attribute only applies to functions with a non-deduced 'void' return"
   " type">;
+def err_sycl_entry_point_invalid_parameter_type : Error<
+  "%0 is not a valid SYCL kernel parameter type">;
 def note_sycl_runtime_defect : Note<
   "this indicates a problem with the SYCL runtime header files; please consider"
   " reporting this to your SYCL runtime provider">;

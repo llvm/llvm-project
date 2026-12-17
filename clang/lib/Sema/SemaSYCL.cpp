@@ -430,6 +430,19 @@ void SemaSYCL::CheckSYCLEntryPointFunctionDecl(FunctionDecl *FD) {
     SKEPAttr->setInvalidAttr();
   }
 
+  for (ParmVarDecl *PVD : FD->parameters()) {
+    QualType ParamType = PVD->getType();
+    if (ParamType->isReferenceType()) {
+      QualType NonRefParamType = ParamType.getNonReferenceType();
+      if (NonRefParamType->isArrayType() || NonRefParamType->isFunctionType()) {
+        Diag(PVD->getLocation(),
+             diag::err_sycl_entry_point_invalid_parameter_type)
+            << ParamType;
+        SKEPAttr->setInvalidAttr();
+      }
+    }
+  }
+
   if (!FD->isInvalidDecl() && !FD->isTemplated() &&
       !SKEPAttr->isInvalidAttr()) {
     const SYCLKernelInfo *SKI =
@@ -916,16 +929,12 @@ public:
 };
 
 bool KernelParamsChecker::checkType(QualType Ty) {
+  // A kernel parameter is permitted to have a reference type only because it
+  // is adjusted to a value type when the offload kernel entry point function
+  // is generated. This is accounted for in checkParameter(). Kernel parameters
+  // are not permitted to contain a reference; those are diagnosed here.
   if (Ty->isReferenceType()) {
     auto &DirectParent = SubobjectAccessPath.back();
-    // Reference cannot be a base, so just assume we came via a FieldDecl.
-    if (std::holds_alternative<const ParmVarDecl *>(DirectParent)) {
-      // If reference is a kernel parameter, there is nothing to do. We allow
-      // references in direct kernel parameters for better performance of the
-      // host code and we eliminate them when building actual kernel.
-      return true;
-    }
-
     assert(std::holds_alternative<const FieldDecl *>(DirectParent));
     auto *DirectFieldParent = std::get<const FieldDecl *>(DirectParent);
     SemaSYCLRef.Diag(DirectFieldParent->getLocation(),
@@ -957,8 +966,12 @@ void KernelParamsChecker::checkParameter(const ParmVarDecl *PVD) {
     return;
   }
 
+  // If the parameter has a reference type, treat it like a value type with
+  // the same qualification. Reference parameter types are replaced by value
+  // parameter types when the kernel entry point is generated.
+  ParamTy = ParamTy.getNonReferenceType();
+
   SubobjectAccessPath.push_back(PVD);
-  // Check the immediate type of the parameter.
   if (checkType(ParamTy)) {
     // If type checking wasn't short circuited, visit subobjects to check
     // them.
