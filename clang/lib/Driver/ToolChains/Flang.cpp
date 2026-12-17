@@ -1115,10 +1115,7 @@ static void addFloatingPointOptions(const Driver &D, const ArgList &Args,
       LastFpContractOverrideOption = "";
       break;
     // -funsafe-math-optimizations turns on the value-changing parts of
-    // -ffast-math but keeps NaN/Inf handling, as clang does:
-    //   input : -funsafe-math-optimizations
-    //   -fc1  : -ffp-contract=fast -fapprox-func -fno-signed-zeros
-    //           -mreassociate -freciprocal-math
+    // -ffast-math but keeps NaN/Inf handling, as clang does.
     case options::OPT_funsafe_math_optimizations:
       AssociativeMath = true;
       ReciprocalMath = true;
@@ -1127,11 +1124,9 @@ static void addFloatingPointOptions(const Driver &D, const ArgList &Args,
       FPContract = "fast";
       LastFpContractOverrideOption = "-funsafe-math-optimizations";
       break;
-    // -fno-unsafe-math-optimizations undoes only those parts, so NaN/Inf
-    // flags set by an earlier -ffast-math stay on:
-    //   input : -ffast-math -fno-unsafe-math-optimizations
-    //   -fc1  : -menable-no-infs -menable-no-nans
-    //   IR    : fast -> nnan ninf
+    // -fno-unsafe-math-optimizations turns off only associative and
+    // reciprocal math, approx-func and no-signed-zeros, so NaN/Inf flags set
+    // by an earlier -ffast-math stay on.
     // The contract mode goes back to the user's -ffp-contract= value, or to
     // the default, the same way -fno-fast-math restores it.
     case options::OPT_fno_unsafe_math_optimizations:
