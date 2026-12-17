@@ -3553,13 +3553,11 @@ static bool handleUncountableExitsWithSideEffects(
     assert(ContPhiR->getNumIncoming() == 2 && "expected middle and entry");
 
     // TODO: Handle reductions.
-    // TODO: Handle fp and ptr inductions.
-    Type *ScalarTy = ContPhiR->getScalarType();
     VPValue *VecPhi = nullptr;
     if (!match(ContPhiR->getOperand(0),
                m_VPInstruction<VPInstruction::ExitingIVValue>(
                    m_VPValue(VecPhi))) ||
-        !isa<VPWidenInductionRecipe>(VecPhi) || !ScalarTy->isIntegerTy()) {
+        !isa<VPWidenInductionRecipe>(VecPhi)) {
       reportVectorizationFailure(
           "Early exit loop with side effects contains "
           "unsupported reductions, inductions or recurrences",
