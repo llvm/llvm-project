@@ -2972,6 +2972,22 @@ define i1 @fcmp_ole_fadd_fsub_self_extra_use(float %x) {
   ret i1 %cmp
 }
 
+; Multi-use fsub is fine as long as fadd has a single use.
+define i1 @fcmp_ole_fadd_fsub_self_extra_use_sub(float %x) {
+; CHECK-LABEL: @fcmp_ole_fadd_fsub_self_extra_use_sub(
+; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[X:%.*]], [[X]]
+; CHECK-NEXT:    call void @use(float [[SUB]])
+; CHECK-NEXT:    [[TMP1:%.*]] = call float @llvm.fabs.f32(float [[X]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp one float [[TMP1]], +inf
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sub = fsub float %x, %x
+  call void @use(float %sub)
+  %add = fadd float %sub, 1.0
+  %cmp = fcmp ole float %add, 2.0
+  ret i1 %cmp
+}
+
 ; Negative test: different operands.
 define i1 @fcmp_oeq_fsub_diff_ops(float %x, float %y) {
 ; CHECK-LABEL: @fcmp_oeq_fsub_diff_ops(
