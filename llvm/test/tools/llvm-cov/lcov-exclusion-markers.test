@@ -112,7 +112,8 @@
 # RUN: not llvm-cov show %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/overlap %t.sources/overlap/lcov-exclusion-markers.cpp 2>&1 | FileCheck %s --check-prefix=OVERLAP
 # RUN: llvm-cov show %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/stop-line %t.sources/stop-line/lcov-exclusion-markers.cpp | FileCheck %s --check-prefix=STOP-LINE
 # RUN: llvm-cov report %t.o -instr-profile=%t.profdata --respect-coverage-exclusion-markers=false -path-equivalence=/tmp,%t.sources/missing | FileCheck %s --check-prefix=UNFILTERED-REPORT
-# RUN: not llvm-cov report %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing 2>&1 | FileCheck %s --check-prefix=MISSING
+# RUN: llvm-cov report %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing 2> %t.missing-report.err | FileCheck %s --check-prefix=UNFILTERED-REPORT
+# RUN: FileCheck %s --check-prefix=MISSING < %t.missing-report.err
 
 # RUN: rm -rf %t.selected-source
 # RUN: mkdir -p %t.selected-source
@@ -121,14 +122,17 @@
 # RUN: llvm-cov show %S/Inputs/prevent_false_instantiations.covmapping -instr-profile=%t.selected-source.profdata -path-equivalence=/tmp/false_instantiations/./,%t.selected-source/ %t.selected-source/prevent_false_instantiations.cpp > /dev/null
 # RUN: llvm-cov show %S/Inputs/prevent_false_instantiations.covmapping -instr-profile=%t.selected-source.profdata -path-equivalence=/tmp/false_instantiations/./,%t.selected-source/ --name=func1 %t.selected-source/prevent_false_instantiations.cpp > /dev/null
 # RUN: llvm-cov export -format=lcov %S/Inputs/prevent_false_instantiations.covmapping -instr-profile=%t.selected-source.profdata -path-equivalence=/tmp/false_instantiations/./,%t.selected-source/ --skip-branches %t.selected-source/prevent_false_instantiations.cpp > /dev/null
-# RUN: not llvm-cov show %S/Inputs/prevent_false_instantiations.covmapping -instr-profile=%t.selected-source.profdata -path-equivalence=/tmp/false_instantiations/./,%t.selected-source/ --show-expansions %t.selected-source/prevent_false_instantiations.cpp 2>&1 | FileCheck %s --check-prefix=MISSING-REFERENCE
+# RUN: llvm-cov show %S/Inputs/prevent_false_instantiations.covmapping -instr-profile=%t.selected-source.profdata -path-equivalence=/tmp/false_instantiations/./,%t.selected-source/ --show-expansions %t.selected-source/prevent_false_instantiations.cpp 2>&1 | FileCheck %s --check-prefix=MISSING-REFERENCE
 # RUN: llvm-cov report %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing -ignore-filename-regex='lcov-exclusion-markers\.cpp$' > /dev/null
 # RUN: llvm-cov export -format=lcov %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing -ignore-filename-regex='lcov-exclusion-markers\.cpp$' > /dev/null
 # RUN: llvm-cov export %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing -ignore-filename-regex='lcov-exclusion-markers\.cpp$' --skip-functions > /dev/null
 # RUN: llvm-cov export %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing -ignore-filename-regex='lcov-exclusion-markers\.cpp$' --summary-only > /dev/null
-# RUN: not llvm-cov export %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing -ignore-filename-regex='lcov-exclusion-markers\.cpp$' 2>&1 | FileCheck %s --check-prefix=MISSING
+# RUN: llvm-cov export %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing -ignore-filename-regex='lcov-exclusion-markers\.cpp$' 2>&1 | FileCheck %s --check-prefix=MISSING
 
 # RUN: yaml2obj %S/Inputs/lcov-exclusion-boundaries.yaml -o %t.boundaries.o
+# RUN: cp %S/Inputs/lcov-exclusion-boundaries.cpp %t.selected-source/
+# RUN: llvm-cov export %t.boundaries.o --empty-profile --summary-only -path-equivalence=/src/llvm/test/tools/llvm-cov/Inputs,%t.selected-source 2> %t.partial.err | FileCheck %s --check-prefix=PARTIAL-JSON
+# RUN: FileCheck %s --check-prefix=MISSING-HEADER < %t.partial.err
 # RUN: llvm-cov show %t.boundaries.o --empty-profile -path-equivalence=/src/llvm/test/tools/llvm-cov/Inputs,%S/Inputs %S/Inputs/lcov-exclusion-boundaries.cpp | FileCheck %s --check-prefix=BOUNDARY-SHOW
 # RUN: llvm-cov export -format=lcov %t.boundaries.o --empty-profile -path-equivalence=/src/llvm/test/tools/llvm-cov/Inputs,%S/Inputs %S/Inputs/lcov-exclusion-boundaries.cpp | FileCheck %s --check-prefix=BOUNDARY-LCOV
 # RUN: llvm-cov export %t.boundaries.o --empty-profile -path-equivalence=/src/llvm/test/tools/llvm-cov/Inputs,%S/Inputs %S/Inputs/lcov-exclusion-boundaries.cpp > %t.boundaries.json
@@ -140,7 +144,13 @@
 # UNFILTERED-HTML: <a name='L4' href='#L4'><pre>4</pre></a></td><td class='covered-line'><pre>1</pre></td>
 # UNFILTERED-HTML: <a name='L10' href='#L10'><pre>10</pre></a></td><td class='uncovered-line'><pre>0</pre></td>
 
-# Disabling markers preserves profile-only reporting and exporting.
+# Profile-only exports still work with markers enabled.
+# RUN: llvm-cov export %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing 2> %t.missing-export.err | FileCheck %s --check-prefix=UNFILTERED-JSON
+# RUN: FileCheck %s --check-prefix=MISSING < %t.missing-export.err
+# RUN: llvm-cov export %t.o -instr-profile=%t.profdata -path-equivalence=/tmp,%t.sources/missing --summary-only 2> %t.missing-summary.err | FileCheck %s --check-prefix=UNFILTERED-JSON
+# RUN: FileCheck %s --check-prefix=MISSING < %t.missing-summary.err
+
+# The explicit opt-out produces unfiltered results.
 # RUN: llvm-cov export %t.o -instr-profile=%t.profdata --respect-coverage-exclusion-markers=false -path-equivalence=/tmp,%t.sources/missing | FileCheck %s --check-prefix=UNFILTERED-JSON
 # RUN: llvm-cov export -format=lcov %t.o -instr-profile=%t.profdata --respect-coverage-exclusion-markers=false -path-equivalence=/tmp,%t.sources/missing | FileCheck %s --check-prefix=UNFILTERED-LCOV
 # RUN: llvm-cov report %t.o -instr-profile=%t.profdata --respect-coverage-exclusion-markers=false --show-branch-summary -path-equivalence=/tmp,%t.sources/unmatched | FileCheck %s --check-prefix=UNFILTERED-REPORT
@@ -155,8 +165,10 @@
 # ORPHAN: LCOV_EXCL_STOP at line 1 has no matching LCOV_EXCL_START
 # OVERLAP: overlapping LCOV_EXCL_START at line 2; previous block started at line 1
 # STOP-LINE: 11|       |  return 0; // LCOV_EXCL_STOP LCOV_EXCL_LINE
-# MISSING: error: {{.*}}lcov-exclusion-markers.cpp: {{[Nn]o}} such file or directory
-# MISSING-REFERENCE: error: {{.*}}prevent_false_instantiations.h: {{[Nn]o}} such file or directory
+# MISSING: warning: {{.*}}lcov-exclusion-markers.cpp: ignoring coverage exclusion markers: {{[Nn]o}} such file or directory
+# MISSING-REFERENCE: warning: {{.*}}prevent_false_instantiations.h: ignoring coverage exclusion markers: {{[Nn]o}} such file or directory
+# MISSING-HEADER: warning: {{.*}}lcov-exclusion-boundaries.h: ignoring coverage exclusion markers: {{[Nn]o}} such file or directory
+# PARTIAL-JSON: "totals":{"lines":{"count":10,"covered":0
 
 # BOUNDARY-SHOW: 4|       |  int x = 0; // LCOV_EXCL_LINE
 # BOUNDARY-SHOW-NEXT: 5|      0|  return x;

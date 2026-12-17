@@ -70,7 +70,8 @@ class ComdatSelectorOp;
 class ModuleTranslation {
   friend std::unique_ptr<llvm::Module>
   mlir::translateModuleToLLVMIR(Operation *, llvm::LLVMContext &, StringRef,
-                                bool, llvm::vfs::FileSystem *);
+                                bool, llvm::vfs::FileSystem *,
+                                const llvm::DataLayout *, const llvm::Triple *);
 
 public:
   /// Stores the mapping between a function name and its LLVM IR representation.

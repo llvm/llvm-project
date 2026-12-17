@@ -332,7 +332,8 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the AArch64 Backend
 
-* Added support for C2-Pro and C2-Ultra CPUs.
+* Added support for C2-Pro, C2-Ultra and Neoverse N4 CPUs.
+
 * Added support for hardening return address signing against PACMAN attacks.
   Functions with the `"sign-return-address-harden"="load-return-address"`
   attribute perform a load from the return address before returning, reducing the
@@ -355,6 +356,8 @@ Makes programs 10x faster by doing Special New Thing.
   respectively, `apple-m6`, `apple-a20`, and `apple-s11`)
 
 ### Changes to the AMDGPU Backend
+
+* Initial support for gfx1260
 
 * Added a compiler workaround for async barrier arrivals on gfx1250 and gfx1251
   unless XNACK is explicitly disabled.
@@ -449,6 +452,8 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=xt-c9101fdt`, `-mcpu=xt-c9202fdt`, `-mcpu=xt-c9202fdvt`, `-mcpu=xt-c9203fd`, `-mcpu=xt-c9203fdt`, `-mcpu=xt-c9203fdv` and `-mcpu=xt-c9203fdvt` for the XuanTie C910/C920 processor.
 * Added `-mcpu=xt-c9081t`, `-mcpu=xt-c9081fdt`, `-mcpu=xt-c9081fdvt`, `-mcpu=xt-c9081fdt-rv32`, `-mcpu=xt-c9081fdvt-rv32`, `-mcpu=xt-c9082`, `-mcpu=xt-c9082t`, `-mcpu=xt-c9082fd`, `-mcpu=xt-c9082fdt`, `-mcpu=xt-c9082fdv`, `-mcpu=xt-c9082fdvk`, `-mcpu=xt-c9082fdvt`, `-mcpu=xt-c9082fdvkt`, `-mcpu=xt-c9082fd-rv32`, `-mcpu=xt-c9082fdt-rv32`, `-mcpu=xt-c9082fdv-rv32`, `-mcpu=xt-c9082fdvk-rv32`, `-mcpu=xt-c9082fdvt-rv32` and `-mcpu=xt-c9082fdvkt-rv32` for the XuanTie C908 processor.
 * Added `-mcpu=xt-c908x1fdv` and `-mcpu=xt-c908x1fdvt` for the XuanTie C908X processor.
+* Added `-mcpu=xt-c9061t` and `-mcpu=xt-c9061fdt` for the XuanTie C906 processor.
+* Added `-mcpu=xt-c9071t`, `-mcpu=xt-c9071fdt`, `-mcpu=xt-c9071fdvt`, `-mcpu=xt-c9071t-rv32`, `-mcpu=xt-c9071fdt-rv32` and `-mcpu=xt-c9071fdvt-rv32` for the XuanTie C907 processor.
 * `-mcpu=xt-c910v2` and `-mcpu=xt-c920v2` are deprecated in favor of `-mcpu=xt-c9202fdt` and `-mcpu=xt-c9202fdvt`; they are retained as aliases.
 * Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
@@ -669,9 +674,10 @@ Makes programs 10x faster by doing Special New Thing.
 * llvm-cov now excludes coverage associated with `LCOV_EXCL_LINE` and
   `LCOV_EXCL_START`/`LCOV_EXCL_STOP` source markers. The markers apply to all
   llvm-cov report metrics and formats, including text and HTML views,
-  summaries, and JSON and LCOV exports. Use `--respect-coverage-exclusion-markers=false` to ignore
-  markers and report all instrumented coverage, including when source files
-  are unavailable.
+  summaries, and JSON and LCOV exports. Missing source files produce a warning
+  and do not contribute exclusion markers. Use
+  `--respect-coverage-exclusion-markers=false` to ignore all markers and report
+  all instrumented coverage.
 
 * `llvm-size` now supports the GNU output format via `-G` / `--format=gnu`
   (including `--totals` and `--common`).

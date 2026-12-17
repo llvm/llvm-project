@@ -7,19 +7,25 @@
 
 [shader("pixel")]
 void bad_float(float s : SV_PrimitiveID) {}
-// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit integer type (was 'float')}}
+// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'float')}}
+[shader("pixel")]
+void bad_signed(int s : SV_PrimitiveID) {}
+// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'int')}}
+[shader("pixel")]
+void bad_signed16(int16_t s : SV_PrimitiveID) {}
+// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'int16_t' (aka 'short'))}}
 [shader("pixel")]
 void bad_bool(bool s : SV_PrimitiveID) {}
-// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit integer type (was 'bool')}}
+// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'bool')}}
 [shader("pixel")]
 void bad_int64(uint64_t s : SV_PrimitiveID) {}
-// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit integer type (was 'uint64_t' (aka 'unsigned long'))}}
+// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint64_t' (aka 'unsigned long'))}}
 [shader("pixel")]
 void bad_vector(uint1 s : SV_PrimitiveID) {}
-// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
+// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
 [shader("pixel")]
 void bad_array(uint s[1] : SV_PrimitiveID) {}
-// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit integer type (was 'uint[1]'}}
+// expected-error@-1 {{semantic 'SV_PrimitiveID' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint[1]'}}
 
 [shader("pixel")]
 void bad_index(uint s : SV_PrimitiveID1) {}
