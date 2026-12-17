@@ -1025,8 +1025,8 @@ public:
       }
 
       // Recognize UnmergeSrc that can be unmerged to DstTy directly.
-      // Types have to be either both vector or both non-vector types.
-      // In case of vector types, the scalar elements need to match.
+      // Types can be any combination except non-vector SrcTy to vector DstTy.
+      // In case of vector to vector, the vector elt scalar types need to match.
       // Merge-like opcodes are combined one at the time. First one creates new
       // unmerge, following should use the same unmerge (builder performs CSE).
       //
@@ -1036,13 +1036,15 @@ public:
       //
       // %Dst:_(DstTy), %AnotherDst = G_UNMERGE_VALUES %UnmergeSrc
       if ((DstSize < UnmergeSrcSize) &&
-          ((!DstTy.isVector() && !UnmergeSrcTy.isVector()) ||
-           (DstTy.isVector() && UnmergeSrcTy.isVector() &&
-            DstTy.getScalarType() == UnmergeSrcTy.getScalarType())) &&
+          (!DstTy.isVector() ||
+           DstTy.getScalarType() == UnmergeSrcTy.getScalarType()) &&
           (Elt0UnmergeIdx % NumMIElts == 0) &&
           getCoverTy(UnmergeSrcTy, DstTy) == UnmergeSrcTy) {
         if (!isSequenceFromUnmerge(MI, 0, Unmerge, Elt0UnmergeIdx, NumMIElts,
                                    EltSize, false))
+          return false;
+        if (!DstTy.isVector() && UnmergeSrcTy.isVector() &&
+            !LI.isLegal({Unmerge->getOpcode(), {DstTy, UnmergeSrcTy}}))
           return false;
         MIB.setInstrAndDebugLoc(MI);
         auto NewUnmerge = MIB.buildUnmerge(DstTy, Unmerge->getSourceReg());
