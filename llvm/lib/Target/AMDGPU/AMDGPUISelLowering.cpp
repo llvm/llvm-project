@@ -2607,7 +2607,7 @@ SDValue AMDGPUTargetLowering::LowerFFLOOR(SDValue Op, SelectionDAG &DAG) const {
 }
 
 /// Return true if it's known that \p Src can never be an f32 denormal value.
-static bool valueIsKnownNeverF32Denorm(SDValue Src) {
+static bool valueIsKnownNeverF32Denorm(const SelectionDAG &DAG, SDValue Src) {
   switch (Src.getOpcode()) {
   case ISD::FP_EXTEND:
     return Src.getOperand(0).getValueType() == MVT::f16;
@@ -2631,7 +2631,8 @@ static bool valueIsKnownNeverF32Denorm(SDValue Src) {
     }
   }
   default:
-    return false;
+    // For example, nofpclass(sub) on an argument becomes AssertNoFPClass.
+    return DAG.computeKnownFPClass(Src, fcSubnormal).isKnownNeverSubnormal();
   }
 
   llvm_unreachable("covered opcode switch");
@@ -2688,7 +2689,7 @@ bool AMDGPUTargetLowering::allowApproxFunc(const SelectionDAG &DAG,
 bool AMDGPUTargetLowering::needsDenormHandlingF32(const SelectionDAG &DAG,
                                                   SDValue Src,
                                                   SDNodeFlags Flags) {
-  return !valueIsKnownNeverF32Denorm(Src) &&
+  return !valueIsKnownNeverF32Denorm(DAG, Src) &&
          DAG.getMachineFunction()
                  .getDenormalMode(APFloat::IEEEsingle())
                  .Input != DenormalMode::PreserveSign;
