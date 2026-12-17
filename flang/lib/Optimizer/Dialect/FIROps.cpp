@@ -2862,31 +2862,24 @@ static bool isBoxExtent(mlir::Value box, std::int64_t dim, mlir::Value extent) {
 }
 
 /// Returns true if \p lb matches the lower bound of the \p box's
-/// dimension \p dim. If \p mayHaveNonDefaultLowerBounds is false,
-/// then \p lb may be an integer constant 1.
-static bool isBoxLb(mlir::Value box, std::int64_t dim, mlir::Value lb,
-                    bool mayHaveNonDefaultLowerBounds = true) {
+/// dimension \p dim.
+static bool isBoxLb(mlir::Value box, std::int64_t dim, mlir::Value lb) {
   if (auto op = lb.getDefiningOp<fir::BoxDimsOp>()) {
     if (op.getVal() == box && op.getLowerBound() == lb)
       if (auto dimOperand = fir::getIntIfConstant(op.getDim()))
         return *dimOperand == dim;
-  } else if (!mayHaveNonDefaultLowerBounds) {
-    if (auto constantLb = fir::getIntIfConstant(lb))
-      return constantLb->isOne();
   }
   return false;
 }
 
 /// Returns true if \p ub matches the upper bound of the \p box's
-/// dimension \p dim. If \p mayHaveNonDefaultLowerBounds is false,
-/// then the dimension's lower bound may be an integer constant 1.
+/// dimension \p dim.
 /// Note that the upper bound is usually a result of computation
 /// involving the lower bound and the extent, and the function
 /// tries its best to recognize the computation pattern.
 /// The conservative result 'false' does not necessarily mean
 /// that \p ub is not an actual upper bound value.
-static bool isBoxUb(mlir::Value box, std::int64_t dim, mlir::Value ub,
-                    bool mayHaveNonDefaultLowerBounds = true) {
+static bool isBoxUb(mlir::Value box, std::int64_t dim, mlir::Value ub) {
   if (auto sub1 = ub.getDefiningOp<mlir::arith::SubIOp>()) {
     auto one = fir::getIntIfConstant(sub1.getOperand(1));
     if (!one || !one->isOne())
@@ -2897,8 +2890,6 @@ static bool isBoxUb(mlir::Value box, std::int64_t dim, mlir::Value ub,
           (isBoxLb(box, dim, add.getOperand(1)) &&
            isBoxExtent(box, dim, add.getOperand(0))))
         return true;
-  } else if (!mayHaveNonDefaultLowerBounds) {
-    return isBoxExtent(box, dim, ub);
   }
   return false;
 }
@@ -6531,9 +6522,13 @@ bool fir::reboxPreservesContinuity(fir::ReboxOp rebox,
     return false;
 
   mlir::Value box = rebox.getBox();
+  // Both bounds of the triplet must follow the same convention: either both
+  // come from the box, or the triplet is 1:extent and the box has default
+  // lower bounds.
   auto isFullDimension = [&](std::int64_t dim, mlir::Value lb, mlir::Value ub) {
-    return isBoxLb(box, dim, lb, mayHaveNonDefaultLowerBounds) &&
-           isBoxUb(box, dim, ub, mayHaveNonDefaultLowerBounds);
+    if (!mayHaveNonDefaultLowerBounds && getInt64IfConstant(lb) == 1)
+      return isBoxExtent(box, dim, ub);
+    return isBoxLb(box, dim, lb) && isBoxUb(box, dim, ub);
   };
   return isContiguousArraySlice(sliceOp, checkWhole, isFullDimension);
 }

@@ -1468,6 +1468,99 @@ func.func @_QPneg_test_strided_outer_section(%arg0: !fir.ref<!fir.array<3x?xf32>
   return
 }
 
+// The first triplet stops one element short of the upper bound
+// of the dimension.
+// subroutine neg_test_ub_minus_one(x, n, m)
+//   integer :: n, m
+//   real :: x(n, m)
+//   call repack(x(1:n-1, 2:3))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine neg_test_ub_minus_one
+//
+// CHECK-LABEL:   func.func @_QPneg_test_ub_minus_one(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_ub_minus_one(%arg0: !fir.ref<!fir.array<?x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "n"}, %arg2: !fir.ref<i32> {fir.bindc_name = "m"}) {
+  %c3 = arith.constant 3 : index
+  %c2 = arith.constant 2 : index
+  %c1_i32 = arith.constant 1 : i32
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFneg_test_ub_minus_oneEm") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFneg_test_ub_minus_oneEn") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.load %2 : !fir.ref<i32>
+  %4 = fir.convert %3 : (i32) -> index
+  %5 = arith.maxsi %4, %c0 : index
+  %6 = fir.load %1 : !fir.ref<i32>
+  %7 = fir.convert %6 : (i32) -> index
+  %8 = arith.maxsi %7, %c0 : index
+  %9 = fir.shape %5, %8 : (index, index) -> !fir.shape<2>
+  %10 = fir.declare %arg0(%9) dummy_scope %0 arg 1 uniq_name("_QFneg_test_ub_minus_oneEx") : (!fir.ref<!fir.array<?x?xf32>>, !fir.shape<2>, !fir.dscope) -> !fir.ref<!fir.array<?x?xf32>>
+  %11 = arith.subi %3, %c1_i32 overflow<nsw> : i32
+  %12 = fir.convert %11 : (i32) -> index
+  %13 = fir.slice %c1, %12, %c1, %c2, %c3, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %14 = fir.embox %10(%9) [%13] : (!fir.ref<!fir.array<?x?xf32>>, !fir.shape<2>, !fir.slice<2>) -> !fir.box<!fir.array<?x2xf32>>
+  %15 = fir.convert %14 : (!fir.box<!fir.array<?x2xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %16 = fir.dummy_scope : !fir.dscope
+  %17 = fir.pack_array %15 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %18 = fir.declare %17 dummy_scope %16 arg 1 uniq_name("_QFneg_test_ub_minus_oneFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %17 to %15 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The first triplet starts one element past the lower bound
+// of the dimension.
+// subroutine neg_test_shifted_lb(x, l0, u0, n1, k)
+//   integer :: l0, u0, n1, k
+//   real :: x(l0:u0, n1)
+//   call repack(x(l0+1:u0, 1:k))
+// contains
+//   subroutine repack(x)
+//     real :: x(:,:)
+//   end subroutine repack
+// end subroutine neg_test_shifted_lb
+//
+// CHECK-LABEL:   func.func @_QPneg_test_shifted_lb(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_shifted_lb(%arg0: !fir.ref<!fir.array<?x?xf32>> {fir.bindc_name = "x"}, %arg1: !fir.ref<i32> {fir.bindc_name = "l0"}, %arg2: !fir.ref<i32> {fir.bindc_name = "u0"}, %arg3: !fir.ref<i32> {fir.bindc_name = "n1"}, %arg4: !fir.ref<i32> {fir.bindc_name = "k"}) {
+  %c1_i32 = arith.constant 1 : i32
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg4 dummy_scope %0 arg 5 uniq_name("_QFneg_test_shifted_lbEk") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %2 = fir.declare %arg1 dummy_scope %0 arg 2 uniq_name("_QFneg_test_shifted_lbEl0") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %3 = fir.declare %arg3 dummy_scope %0 arg 4 uniq_name("_QFneg_test_shifted_lbEn1") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %4 = fir.declare %arg2 dummy_scope %0 arg 3 uniq_name("_QFneg_test_shifted_lbEu0") : (!fir.ref<i32>, !fir.dscope) -> !fir.ref<i32>
+  %5 = fir.load %2 : !fir.ref<i32>
+  %6 = fir.convert %5 : (i32) -> index
+  %7 = fir.load %4 : !fir.ref<i32>
+  %8 = fir.convert %7 : (i32) -> index
+  %9 = arith.subi %8, %6 : index
+  %10 = arith.addi %9, %c1 : index
+  %11 = arith.maxsi %10, %c0 : index
+  %12 = fir.load %3 : !fir.ref<i32>
+  %13 = fir.convert %12 : (i32) -> index
+  %14 = arith.maxsi %13, %c0 : index
+  %15 = fir.shape_shift %6, %11, %c1, %14 : (index, index, index, index) -> !fir.shapeshift<2>
+  %16 = fir.declare %arg0(%15) dummy_scope %0 arg 1 uniq_name("_QFneg_test_shifted_lbEx") : (!fir.ref<!fir.array<?x?xf32>>, !fir.shapeshift<2>, !fir.dscope) -> !fir.ref<!fir.array<?x?xf32>>
+  %17 = arith.addi %5, %c1_i32 overflow<nsw> : i32
+  %18 = fir.convert %17 : (i32) -> index
+  %19 = fir.load %1 : !fir.ref<i32>
+  %20 = fir.convert %19 : (i32) -> index
+  %21 = fir.slice %18, %8, %c1, %c1, %20, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %22 = fir.embox %16(%15) [%21] : (!fir.ref<!fir.array<?x?xf32>>, !fir.shapeshift<2>, !fir.slice<2>) -> !fir.box<!fir.array<?x?xf32>>
+  %23 = fir.dummy_scope : !fir.dscope
+  %24 = fir.pack_array %22 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %25 = fir.declare %24 dummy_scope %23 arg 1 uniq_name("_QFneg_test_shifted_lbFrepackEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %24 to %22 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
 // The innermost dimension of the section is the second dimension of x,
 // which is not contiguous.
 // subroutine neg_test_scalar_inner_section_innermost(x, n)
@@ -1555,6 +1648,28 @@ func.func @_QPneg_test_rebox_partial_inner_section(%arg0: !fir.ref<!fir.array<3x
   %19 = fir.declare %18 dummy_scope %17 arg 1 uniq_name("_QMinnerFinner_repack2Ex") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?x?xf32>>
   fir.unpack_array %18 to %16 heap : !fir.box<!fir.array<?x?xf32>>
   fir.unpack_array %10 to %8 heap : !fir.box<!fir.array<?x?xf32>>
+  return
+}
+
+// The first triplet takes the lower bound 1 from the default lower bounds
+// of x, and the upper bound from the lower bound and the extent in the box
+// of x. It selects the whole dimension only if the lower bound in the box
+// is 1.
+// CHECK-LABEL:   func.func @neg_test_rebox_mixed_bounds(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @neg_test_rebox_mixed_bounds(%arg0: !fir.box<!fir.array<?x?xf32>>) {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %0 = fir.declare %arg0 uniq_name("x") fortran_attrs<contiguous> : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  %1:3 = fir.box_dims %0, %c0 : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
+  %2 = arith.addi %1#0, %1#1 : index
+  %3 = arith.subi %2, %c1 : index
+  %4 = fir.slice %c1, %3, %c1, %c1, %c2, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %5 = fir.rebox %0 [%4] : (!fir.box<!fir.array<?x?xf32>>, !fir.slice<2>) -> !fir.box<!fir.array<?x?xf32>>
+  %6 = fir.pack_array %5 heap whole : (!fir.box<!fir.array<?x?xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  fir.unpack_array %6 to %5 heap : !fir.box<!fir.array<?x?xf32>>
   return
 }
 
