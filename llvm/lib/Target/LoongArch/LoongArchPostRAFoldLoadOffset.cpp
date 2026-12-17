@@ -93,6 +93,7 @@ static bool foldAround(MachineInstr &Addi, MachineInstr &Load,
   const MachineOperand &AddiImm = Addi.getOperand(2);
   if (!AddiDst.isReg() || !AddiBase.isReg() || !AddiImm.isImm())
     return false;
+  assert(isInt<12>(AddiImm.getImm()));
 
   const Register Dst = AddiDst.getReg();
   if (!Dst.isPhysical() ||
@@ -106,8 +107,11 @@ static bool foldAround(MachineInstr &Addi, MachineInstr &Load,
     return false;
   if (!LoadBase.isReg() || LoadBase.getReg() != Dst || !LoadImm.isImm())
     return false;
+  assert(isInt<12>(LoadImm.getImm()));
 
-  const int64_t CombinedOffset = AddiImm.getImm() + LoadImm.getImm();
+  const int64_t CombinedOffset =
+      static_cast<int64_t>(static_cast<uint64_t>(AddiImm.getImm()) +
+                           static_cast<uint64_t>(LoadImm.getImm()));
   if (!isInt<12>(CombinedOffset))
     return false;
 
