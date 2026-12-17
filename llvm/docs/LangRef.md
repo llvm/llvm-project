@@ -3855,6 +3855,11 @@ validity of existing pointers, as long as they always satisfy the properties
 described above. Allocated objects are not permitted to grow to the left or to
 shrink, nor can they have holes.
 
+For allocations that are performed with a size and alignment, the alignment has
+no impact on the size of the allocated object. In particular, if the alignment
+is larger than the size, accesses larger than the size but smaller than the
+alignment still cause undefined behavior.
+
 (objectlifetime)=
 
 ### Object Lifetime

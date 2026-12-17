@@ -151,8 +151,10 @@ static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
   if (!isIdentifiedObject(V))
     return false;
 
-  // This function needs to use the aligned object size because we allow
-  // reads a bit past the end given sufficient alignment.
+  // FIXME: Accessing past the size of the object is UB, even if the access is
+  // guaranteed not to trap due to higher alignment. However, SDAG currently
+  // widens loads while using precise() type sizes, so we handle this
+  // conservatively in BasicAA for now.
   std::optional<TypeSize> ObjectSize = getBaseObjectSize(V, DL, &TLI,
                                                          /*RoundToAlign=*/true);
   if (!ObjectSize)
