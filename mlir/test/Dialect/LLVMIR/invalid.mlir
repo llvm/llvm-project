@@ -2742,7 +2742,7 @@ llvm.func @matrix_multiply_invalid_result_shape(%lhs: vector<6xi32>, %rhs: vecto
 // -----
 
 llvm.func @matrix_multiply_scalable(%lhs: vector<[6]xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
-  // expected-error@+1 {{op expected LHS to be a fixed-length vector, but got 'vector<[6]xi32>'}}
+  // expected-error@+1 {{op operand #0 must be LLVM dialect-compatible fixed-length vector type, but got 'vector<[6]xi32>'}}
   %0 = llvm.intr.matrix.multiply %lhs, %rhs,
     lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
     (vector<[6]xi32>, vector<12xi32>) -> vector<8xi32>
