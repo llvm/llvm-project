@@ -951,11 +951,9 @@ define amdgpu_kernel void @long_branch_hang(ptr addrspace(1) nocapture %arg, i32
 ; GCN-NEXT:    s_cmp_lt_i32 s1, 9
 ; GCN-NEXT:    s_cselect_b32 s1, -1, 0
 ; GCN-NEXT:    s_cmp_lt_i32 s2, s3
-; GCN-NEXT:    s_cselect_b32 s2, -1, 0
+; GCN-NEXT:    s_cselect_b32 s1, -1, s1
 ; GCN-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GCN-NEXT:    s_or_b32 s1, s2, s1
 ; GCN-NEXT:    s_and_b32 s0, s0, s1
-; GCN-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GCN-NEXT:    s_and_b32 s0, s0, exec_lo
 ; GCN-NEXT:    s_cselect_b32 s6, 1, 0
 ; GCN-NEXT:    s_branch .LBB10_5
@@ -1016,11 +1014,9 @@ define amdgpu_kernel void @long_branch_hang(ptr addrspace(1) nocapture %arg, i32
 ; GCN-ADD-PC64-NEXT:    s_cmp_lt_i32 s1, 9
 ; GCN-ADD-PC64-NEXT:    s_cselect_b32 s1, -1, 0
 ; GCN-ADD-PC64-NEXT:    s_cmp_lt_i32 s2, s3
-; GCN-ADD-PC64-NEXT:    s_cselect_b32 s2, -1, 0
+; GCN-ADD-PC64-NEXT:    s_cselect_b32 s1, -1, s1
 ; GCN-ADD-PC64-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GCN-ADD-PC64-NEXT:    s_or_b32 s1, s2, s1
 ; GCN-ADD-PC64-NEXT:    s_and_b32 s0, s0, s1
-; GCN-ADD-PC64-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GCN-ADD-PC64-NEXT:    s_and_b32 s0, s0, exec_lo
 ; GCN-ADD-PC64-NEXT:    s_cselect_b32 s6, 1, 0
 ; GCN-ADD-PC64-NEXT:    s_branch .LBB10_5
