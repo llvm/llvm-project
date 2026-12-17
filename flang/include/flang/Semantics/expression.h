@@ -433,7 +433,8 @@ private:
       const semantics::DerivedTypeSpec &, std::list<ComponentSpec> &&);
   semantics::Scope *GetPDTInstanceScope();
   bool IsPDTInstantiationInProgress(const semantics::DerivedTypeSpec &);
-  bool AreMessagesDiscarded();
+  const semantics::DeclTypeSpec &FindOrInstantiateType(
+      semantics::Scope &, semantics::DerivedTypeSpec &&);
   const semantics::DerivedTypeSpec &InstantiateInPDTInstance(
       const semantics::DerivedTypeSpec &);
   MaybeExpr AnalyzeEnumerationConstructor(parser::CharBlock typeName,

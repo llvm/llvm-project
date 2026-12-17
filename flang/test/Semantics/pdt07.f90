@@ -1,6 +1,6 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1
-! A component's default initializer must not use an instantiation of a
-! parameterized derived type that is still in progress.
+! Errors in a component's default initializer or KIND expression that
+! names a parameterized derived type.
 program main
   type outer(k)
     integer, kind :: k
@@ -18,4 +18,17 @@ subroutine s
     integer :: m = 5
   end type
   type(t) :: x
+end
+
+subroutine s2
+  type leaf(k, j)
+    integer, kind :: k
+    integer(k), kind :: j
+  end type
+  type holder(k)
+    integer, kind :: k
+    !ERROR: Type of type parameter 'j' (__builtin_int(__builtin_int(k,kind=4),kind=8)) is not a valid kind of INTEGER
+    integer(kind=merge(8, 4, storage_size([leaf(k, 1)::]) > 0)) :: n
+  end type
+  type(holder(3)) :: h
 end

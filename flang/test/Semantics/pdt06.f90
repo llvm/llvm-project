@@ -61,6 +61,26 @@ module m3
   type(a(4)) :: z
 end module
 
+! A type named in a component's KIND expression is instantiated in the
+! instance even when no instantiation of it exists yet, so that the KIND
+! does not depend on earlier declarations.
+module m4
+  type leaf(k)
+    integer, kind :: k
+    integer(kind=k) :: v
+  end type
+  type sholder(k)
+    integer, kind :: k
+    integer(kind=merge(8, 4, storage_size(leaf(k)(1)) > 32)) :: n
+  end type
+  type aholder(k)
+    integer, kind :: k
+    integer(kind=merge(8, 4, storage_size([leaf(k)::]) > 32)) :: m
+  end type
+  type(sholder(8)) :: hs
+  type(aholder(8)) :: ha
+end module
+
 !CHECK: DerivedType scope: size=32 alignment=8 instantiation of child(j=8_4,k=4_4)
 !CHECK: g size=8 offset=16: ObjectEntity type: TYPE(inner(k=8_4)) init:inner(k=8_4)(n=70_8)
 !CHECK: h size=2 offset=24: ObjectEntity type: TYPE(inner(k=2_4)) init:inner(k=2_4)(n=80_2)
@@ -77,3 +97,7 @@ end module
 !CHECK: instantiation of b(k=4_4)
 !CHECK: n size=4 offset={{[0-9]+}}: ObjectEntity type: INTEGER(4) init:{{[1-9][0-9]*}}_4
 !CHECK: q size={{[0-9]+}} offset=0: ObjectEntity type: TYPE(a(k=4_4)) init:a(k=4_4)(v=7_4,p=NULL())
+!CHECK: instantiation of sholder(k=8_4)
+!CHECK: n size=8 offset=0: ObjectEntity type: INTEGER(8)
+!CHECK: instantiation of aholder(k=8_4)
+!CHECK: m size=8 offset=0: ObjectEntity type: INTEGER(8)

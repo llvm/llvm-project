@@ -2348,10 +2348,24 @@ bool ExpressionAnalyzer::IsPDTInstantiationInProgress(
   return false;
 }
 
-// Whether messages are being discarded, e.g. while a component's KIND is
-// analyzed again for a derived type instantiation.
-bool ExpressionAnalyzer::AreMessagesDiscarded() {
-  return GetContextualMessages().messages() == nullptr;
+// Evaluates the parameters of a derived type spec and finds or creates its
+// instantiation in a scope. Messages may be discarded at this point, e.g.
+// while a component's KIND is analyzed again for a derived type
+// instantiation. The messages of the evaluation and of a new instantiation
+// are kept anyway: a later declaration of the type reuses the instantiation
+// and would not report them again.
+const semantics::DeclTypeSpec &ExpressionAnalyzer::FindOrInstantiateType(
+    semantics::Scope &scope, semantics::DerivedTypeSpec &&spec) {
+  auto instantiate{[&]() -> const semantics::DeclTypeSpec & {
+    spec.ReevaluateParameters(context());
+    return semantics::FindOrInstantiateDerivedType(
+        scope, std::move(spec), semantics::DeclTypeSpec::TypeDerived);
+  }};
+  if (!GetContextualMessages().messages()) {
+    auto restorer{GetContextualMessages().SetMessages(context().messages())};
+    return instantiate();
+  }
+  return instantiate();
 }
 
 // When an expression is analyzed in the context of a derived type
@@ -2369,21 +2383,7 @@ const semantics::DerivedTypeSpec &ExpressionAnalyzer::InstantiateInPDTInstance(
   if (!instanceScope || !spec.MightBeParameterized()) {
     return spec;
   }
-  semantics::DerivedTypeSpec newSpec{spec};
-  newSpec.ReevaluateParameters(context());
-  if (AreMessagesDiscarded()) {
-    // Don't create an instantiation here: its messages would be lost, and a
-    // later declaration of the type would reuse it without them.
-    newSpec.EvaluateParameters(context());
-    if (const semantics::DeclTypeSpec *type{
-            instanceScope->FindInstantiatedDerivedType(
-                newSpec, semantics::DeclTypeSpec::TypeDerived)}) {
-      return type->derivedTypeSpec();
-    }
-    return spec;
-  }
-  return semantics::FindOrInstantiateDerivedType(
-      *instanceScope, std::move(newSpec), semantics::DeclTypeSpec::TypeDerived)
+  return FindOrInstantiateType(*instanceScope, semantics::DerivedTypeSpec{spec})
       .derivedTypeSpec();
 }
 
@@ -4217,12 +4217,11 @@ MaybeExpr ExpressionAnalyzer::Analyze(const parser::FunctionReference &funcRef,
         // When analyzing for a derived type instantiation, instantiate the
         // type in the scope of that instantiation, not in the type's
         // definition, whose uninstantiated specs its components would use.
-        // (See InstantiateInPDTInstance() about discarded messages.)
-        semantics::Scope *instanceScope{
-            AreMessagesDiscarded() ? nullptr : GetPDTInstanceScope()};
-        const semantics::DeclTypeSpec &type{
-            semantics::FindOrInstantiateDerivedType(
-                instanceScope ? *instanceScope : scope, std::move(dtSpec))};
+        semantics::Scope *instanceScope{GetPDTInstanceScope()};
+        const semantics::DeclTypeSpec &type{instanceScope
+                ? FindOrInstantiateType(*instanceScope, std::move(dtSpec))
+                : semantics::FindOrInstantiateDerivedType(
+                      scope, std::move(dtSpec))};
         auto &mutableRef{const_cast<parser::FunctionReference &>(funcRef)};
         *structureConstructor =
             mutableRef.ConvertToStructureConstructor(type.derivedTypeSpec());
