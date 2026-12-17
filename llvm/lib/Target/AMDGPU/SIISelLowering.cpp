@@ -11618,6 +11618,12 @@ SDValue SITargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
   case Intrinsic::amdgcn_mul_i24:
     return DAG.getNode(AMDGPUISD::MUL_I24, DL, VT, Op.getOperand(1),
                        Op.getOperand(2));
+  case Intrinsic::amdgcn_mulhi_u24:
+    return DAG.getNode(AMDGPUISD::MULHI_U24, DL, VT, Op.getOperand(1),
+                       Op.getOperand(2));
+  case Intrinsic::amdgcn_mulhi_i24:
+    return DAG.getNode(AMDGPUISD::MULHI_I24, DL, VT, Op.getOperand(1),
+                       Op.getOperand(2));
 
   case Intrinsic::amdgcn_log_clamp: {
     if (Subtarget->getGeneration() < AMDGPUSubtarget::VOLCANIC_ISLANDS)
@@ -18529,7 +18535,7 @@ SDValue SITargetLowering::performFAddCombine(SDNode *N,
       unsigned FusedOp = getFusedOpcode(DAG, N, LHS.getNode());
       if (FusedOp != 0) {
         const SDValue Two = DAG.getConstantFP(2.0, SL, VT);
-        return DAG.getNode(FusedOp, SL, VT, A, Two, RHS);
+        return DAG.getNode(FusedOp, SL, VT, A, Two, RHS, N->getFlags());
       }
     }
   }
@@ -18541,7 +18547,7 @@ SDValue SITargetLowering::performFAddCombine(SDNode *N,
       unsigned FusedOp = getFusedOpcode(DAG, N, RHS.getNode());
       if (FusedOp != 0) {
         const SDValue Two = DAG.getConstantFP(2.0, SL, VT);
-        return DAG.getNode(FusedOp, SL, VT, A, Two, LHS);
+        return DAG.getNode(FusedOp, SL, VT, A, Two, LHS, N->getFlags());
       }
     }
   }
@@ -18575,7 +18581,7 @@ SDValue SITargetLowering::performFSubCombine(SDNode *N,
         const SDValue Two = DAG.getConstantFP(2.0, SL, VT);
         SDValue NegRHS = DAG.getNode(ISD::FNEG, SL, VT, RHS);
 
-        return DAG.getNode(FusedOp, SL, VT, A, Two, NegRHS);
+        return DAG.getNode(FusedOp, SL, VT, A, Two, NegRHS, N->getFlags());
       }
     }
   }
@@ -18588,7 +18594,7 @@ SDValue SITargetLowering::performFSubCombine(SDNode *N,
       unsigned FusedOp = getFusedOpcode(DAG, N, RHS.getNode());
       if (FusedOp != 0) {
         const SDValue NegTwo = DAG.getConstantFP(-2.0, SL, VT);
-        return DAG.getNode(FusedOp, SL, VT, A, NegTwo, LHS);
+        return DAG.getNode(FusedOp, SL, VT, A, NegTwo, LHS, N->getFlags());
       }
     }
   }

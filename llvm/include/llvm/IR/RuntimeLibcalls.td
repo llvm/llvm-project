@@ -3558,9 +3558,12 @@ foreach Ver = [ 8, 9 ] in {
 }
 
 foreach TypeStr = [ "store", "load" ] in {
-  foreach EndingStr = [ "_noabort", "" ] in {
-    def ASAN_REPORT_#!toupper(TypeStr#"_n"#EndingStr)
-        : NoUnwindLibcall<Void, [SizeT, SizeT]>;
+  foreach ExpStr = [ "exp_", "" ] in {
+    foreach EndingStr = [ "_noabort", "" ] in {
+      def ASAN_REPORT_#!toupper(ExpStr#TypeStr#"_n"#EndingStr)
+          : NoUnwindLibcall<Void, !if(!empty(ExpStr), [SizeT, SizeT],
+                                      [SizeT, SizeT, UInt32])>;
+    }
   }
 }
 
@@ -3580,10 +3583,15 @@ defset list<RuntimeLibcallImpl> AsanImpls = {
   def __asan_handle_no_return : RuntimeLibcallImpl<ASAN_HANDLE_NO_RETURN>;
 
   foreach TypeStr = [ "store", "load" ] in {
-    foreach EndingStr = [ "_noabort", "" ] in {
-      def __asan_report_#TypeStr#"_n"#EndingStr
-          : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
-                "ASAN_REPORT_"#!toupper(TypeStr#"_n"#EndingStr))>;
+    foreach ExpStr = [ "exp_", "" ] in {
+      foreach EndingStr = [ "_noabort", "" ] in {
+        // The runtime does not provide the exp variants of the noabort
+        // reports.
+        if !or(!empty(ExpStr), !empty(EndingStr)) then
+          def __asan_report_#ExpStr#TypeStr#"_n"#EndingStr
+              : RuntimeLibcallImpl<!cast<RuntimeLibcall>(
+                    "ASAN_REPORT_"#!toupper(ExpStr#TypeStr#"_n"#EndingStr))>;
+      }
     }
   }
 }
@@ -4570,13 +4578,6 @@ def AVRCompilerRt : LibcallLibrary<"compiler-rt", (add
                  AVR_BUILTIN>,
   avr___divmodsi4, avr___udivmodsi4,
   avr_sin, avr_cos), isAVR>;
-
-// FIXME: libgcc does not provide these.
-def AVRSync : LibcallLibrary<"compiler-rt",
-  (add SyncImpls<!listconcat(["lock_test_and_set", "val_compare_and_swap",
-                              "fetch_and_nand"], SyncMinMaxOps),
-                 [1, 2]>.Impls),
-  isAVR>;
 
 // AVR uses the divmod functions instead of these.
 defvar AVRCompilerRtOptOut = [

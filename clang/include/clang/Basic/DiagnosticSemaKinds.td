@@ -14067,6 +14067,9 @@ def err_hlsl_operator_unsupported : Error<
 def ext_hlsl_groupshared_202x : ExtWarn<
   "'groupshared' parameter annotation is an HLSL 202x extension">,
   InGroup<HLSL202x>;
+def ext_hlsl_user_defined_conversion : ExtWarn<
+  "user-defined conversions are an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def ext_hlsl_const_member_function : ExtWarn<
   "const-qualified non-static member functions are an HLSL 202x extension">,
   InGroup<HLSL202x>;
