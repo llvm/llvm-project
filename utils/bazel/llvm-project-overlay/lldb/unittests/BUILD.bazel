@@ -4,6 +4,8 @@
 
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//lldb:liblldb.bzl", "liblldb_deps", "liblldb_dynamic_deps")
+load("//llvm:dylib.bzl", "llvm_dylib_deps")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -117,11 +119,10 @@ cc_library(
         ":lldbUtilityHelpers",
         "//lldb:Headers",
         "//lldb:Host",
-        "//lldb:liblldb.wrapper",
         "//llvm:Support",
         "//llvm:TestingSupport",
         "//third-party/unittest:gtest",
-    ],
+    ] + liblldb_deps(),
 )
 
 # Unit tests.
@@ -186,6 +187,7 @@ cc_test(
 cc_test(
     name = "APITests",
     srcs = glob(["API/*.cpp"]),
+    dynamic_deps = liblldb_dynamic_deps() + llvm_dylib_deps(),
     target_compatible_with = select({
         # CMake skips the tests that link liblldb on Windows, where that does
         # not work for the unit tests.
@@ -196,12 +198,11 @@ cc_test(
         ":lldbSBUtilityHelpers",
         ":lldbUtilityHelpers",
         "//lldb:Headers",
-        "//lldb:liblldb.wrapper",
         "//llvm:Support",
         "//llvm:TestingSupport",
         "//third-party/unittest:gtest",
         "//third-party/unittest:gtest_main",
-    ],
+    ] + liblldb_deps(),
 )
 
 cc_test(
@@ -247,6 +248,39 @@ cc_test(
     ],
 )
 
+# Like CMake's SBAPITEST, this links the shared liblldb for the SB API, next to
+# static copies of the lldb-dap library and lldb's Host and Utility libraries.
+cc_test(
+    name = "DAPTests",
+    srcs = glob([
+        "DAP/**/*.cpp",
+        "DAP/**/*.h",
+    ]),
+    data = ["Inputs/" + src.rsplit("/", 1)[1] for src in _TEST_INPUTS["DAPTests"]],
+    dynamic_deps = liblldb_dynamic_deps() + llvm_dylib_deps(),
+    # The Handler/ tests include TestBase.h from the directory above.
+    includes = ["DAP"],
+    target_compatible_with = select({
+        # CMake skips the tests that link liblldb on Windows, where that does
+        # not work for the unit tests.
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":lldbHostHelpers",
+        ":lldbUtilityHelpers",
+        "//lldb:Headers",
+        "//lldb:Host",
+        "//lldb:Utility",
+        "//lldb:lldbDAP",
+        "//llvm:Support",
+        "//llvm:TestingSupport",
+        "//third-party/unittest:gmock",
+        "//third-party/unittest:gtest",
+        "//third-party/unittest:gtest_main",
+    ] + liblldb_deps(),
+)
+
 # debugserver is Darwin only. debugserver_LogCallback.cpp provides the log
 # callbacks that DebugServerCommon expects from debugserver.cpp.
 cc_test(
@@ -274,39 +308,6 @@ cc_test(
 # CMake means to build the ARM sources when the ARM target is built, but its
 # list(APPEND) is missing the list name, so it never does. They pass, so build
 # them here.
-# Like CMake's SBAPITEST, this links the shared liblldb for the SB API, next to
-# static copies of the lldb-dap library and lldb's Host and Utility libraries.
-cc_test(
-    name = "DAPTests",
-    srcs = glob([
-        "DAP/**/*.cpp",
-        "DAP/**/*.h",
-    ]),
-    data = ["Inputs/" + src.rsplit("/", 1)[1] for src in _TEST_INPUTS["DAPTests"]],
-    # The Handler/ tests include TestBase.h from the directory above.
-    includes = ["DAP"],
-    target_compatible_with = select({
-        # CMake skips the tests that link liblldb on Windows, where that does
-        # not work for the unit tests.
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-    deps = [
-        ":lldbHostHelpers",
-        ":lldbUtilityHelpers",
-        "//lldb:Headers",
-        "//lldb:Host",
-        "//lldb:Utility",
-        "//lldb:liblldb.wrapper",
-        "//lldb:lldbDAP",
-        "//llvm:Support",
-        "//llvm:TestingSupport",
-        "//third-party/unittest:gmock",
-        "//third-party/unittest:gtest",
-        "//third-party/unittest:gtest_main",
-    ],
-)
-
 cc_test(
     name = "DisassemblerTests",
     srcs = glob([
@@ -710,25 +711,6 @@ cc_test(
 cc_test(
     name = "LLDBMCPTests",
     srcs = ["tools/lldb-mcp/MultiplexerTest.cpp"],
-    deps = [
-        ":lldbHostHelpers",
-        ":lldbUtilityHelpers",
-        "//lldb:Headers",
-        "//lldb:Host",
-        "//lldb:ProtocolMCP",
-        "//lldb:Utility",
-        "//lldb:lldbMCPMultiplexer",
-        "//llvm:Support",
-        "//llvm:TestingSupport",
-        "//third-party/unittest:gmock",
-        "//third-party/unittest:gtest",
-        "//third-party/unittest:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "LLDBMCPTests",
-    srcs = glob(["tools/lldb-mcp/*.cpp"]),
     deps = [
         ":lldbHostHelpers",
         ":lldbUtilityHelpers",
