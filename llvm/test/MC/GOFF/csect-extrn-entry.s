@@ -22,29 +22,76 @@
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 06 d4 a8 e2 85 83 a3 00 00
 
-* The LD for MySect (ESDID 5), owned by the ED (ESDID 4). ENTRY/END export it.
-* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 02 00 00 00 05 00 00 00 04 00 00 00 00
+* The SD for Other (ESDID 5), a second control section.
+* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 00 00 00 00 05 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 05 d6 a3 88 85 99 00 00 00
+
+* The SD for NotExp (ESDID 7), a third control section.
+* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 00 00 00 00 07 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 06 d5 96 a3 c5 a7 97 00 00
+
+* The LD for MySect (ESDID 9), owned by the ED of MySect (ESDID 4). ENTRY
+* exports it (binding scope 04).
+* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 02 00 00 00 09 00 00 00 04 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 01 20 00 00 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 04 20 00 00 00 00 06 d4 a8 e2 85 83 a3 00 00
 
-* The ER for ExtSym (ESDID 6), strong binding.
-* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 04 00 00 00 06 00 00 00 01 00 00 00 00
+* The ER for ExtSym1 (ESDID 10), strong binding.
+* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 04 00 00 00 0a 00 00 00 01 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 01 20 00 00 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 00
-* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 04 20 00 00 00 00 06 c5 a7 a3 e2 a8 94 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 04 20 00 00 00 00 07 c5 a7 a3 e2 a8 94 f1 00
 
-* The ER for WeakSym (ESDID 7), weak binding.
-* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 04 00 00 00 07 00 00 00 01 00 00 00 00
+* The ER for ExtSym2 (ESDID 11), strong binding. It is the second operand of
+* the same EXTRN statement.
+* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 04 00 00 00 0b 00 00 00 01 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 01 20 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 04 20 00 00 00 00 07 c5 a7 a3 e2 a8 94 f2 00
+
+* The ER for WeakSym (ESDID 12), weak binding.
+* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 04 00 00 00 0c 00 00 00 01 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 01 20 00 00 00 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 00
 * CHECK-NEXT: {{([[:xdigit:]]{6})}} 01 04 20 00 00 00 00 07 e6 85 81 92 e2 a8 94 00
 
-MySect   CSECT
-         EXTRN ExtSym
-         WXTRN WeakSym
-         ENTRY MySect
-         END   MySect
+* The LD for Other (ESDID 13), owned by the ED of Other (ESDID 6). It is the
+* second entry point of the ENTRY statement (binding scope 04).
+* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 02 00 00 00 0d 00 00 00 06 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 01 20 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 04 20 00 00 00 00 05 d6 a3 88 85 99 00 00 00
+
+* The LD for NotExp (ESDID 14), owned by the ED of NotExp (ESDID 8). It is only
+* named in the END statement, whose operands are ignored for GOFF, so it is not
+* exported: binding scope 01 (section).
+* CHECK:      {{([[:xdigit:]]{6})}} 03 00 00 02 00 00 00 0e 00 00 00 08 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 01 20 00 00 00 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 00 00 00 00 00 00 00 00 00 00 00 04 00 00 00
+* CHECK-NEXT: {{([[:xdigit:]]{6})}} 00 01 20 00 00 00 00 06 d5 96 a3 c5 a7 97 00 00
+
+* Remarks after the operands (or after an operation without operands) are
+* ignored: they must not become part of a symbol name, produce extra symbols or
+* cause an error. The name field of EXTRN/WXTRN/ENTRY may hold an optional
+* sequence symbol, which does not define a label.
+* The operands of END are ignored for GOFF; only ENTRY exports a symbol.
+MySect   CSECT    This is a remark
+         EXTRN ExtSym1,ExtSym2   This is a remark
+.SEQ     WXTRN WeakSym   This is a remark
+Other    CSECT
+.SEQ2    ENTRY MySect,Other      This is a remark
+NotExp   CSECT
+         END   NotExp+4,ASM      This is a remark
