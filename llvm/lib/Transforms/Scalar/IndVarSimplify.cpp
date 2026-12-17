@@ -1067,16 +1067,29 @@ linearFunctionTestReplace(Loop *L, BasicBlock *ExitingBB,
   // that SCEV didn't infer for the post-inc addrec (even if we use a pre-inc
   // check), because the pre-inc addrec flags may be adopted from the original
   // instruction, while SCEV has to explicitly prove the post-inc nowrap flags.
-  // TODO: This handling is inaccurate for one case: If we switch to a
-  // dynamically dead IV that wraps on the first loop iteration only, which is
-  // not covered by the post-inc addrec. (If the new IV was not dynamically
-  // dead, it could not be poison on the first iteration in the first place.)
+  // The post-inc addrec does not cover the increment on the first iteration,
+  // which may wrap if the IV was dynamically dead before. Keep a flag only if
+  // the first increment is known not to wrap, or if the increment being
+  // poison would already have caused UB in the original loop.
   if (auto *BO = dyn_cast<BinaryOperator>(IncVar)) {
     const SCEVAddRecExpr *AR = cast<SCEVAddRecExpr>(SE->getSCEV(IncVar));
+    const SCEV *Start = cast<SCEVAddRecExpr>(SE->getSCEV(IndVar))->getStart();
+    const SCEV *One = SE->getOne(Start->getType());
+    bool FirstIncIsUsed =
+        isLoopExitTestBasedOn(IncVar, ExitingBB) ||
+        mustExecuteUBIfPoisonOnPathTo(IncVar, ExitingBB->getTerminator(), DT);
     if (BO->hasNoUnsignedWrap())
-      BO->setHasNoUnsignedWrap(AR->hasNoUnsignedWrap());
+      BO->setHasNoUnsignedWrap(
+          AR->hasNoUnsignedWrap() &&
+          (FirstIncIsUsed ||
+           SE->willNotOverflow(Instruction::Add, /*Signed=*/false, Start,
+                               One)));
     if (BO->hasNoSignedWrap())
-      BO->setHasNoSignedWrap(AR->hasNoSignedWrap());
+      BO->setHasNoSignedWrap(
+          AR->hasNoSignedWrap() &&
+          (FirstIncIsUsed ||
+           SE->willNotOverflow(Instruction::Add, /*Signed=*/true, Start,
+                               One)));
   }
 
   // Insert a new icmp_ne or icmp_eq instruction before the branch.
