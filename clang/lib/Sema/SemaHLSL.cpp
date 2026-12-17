@@ -3814,7 +3814,8 @@ bool SemaHLSL::CheckResourceArrayAccess(const Expr *E) {
 
     if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(E)) {
       const Expr *IdxExpr = ASE->getIdx();
-      if (!IdxExpr->isIntegerConstantExpr(SemaRef.getASTContext()))
+      if (!isa<ArrayInitIndexExpr>(IdxExpr) &&
+          !IdxExpr->isIntegerConstantExpr(SemaRef.getASTContext()))
         NonConstIndexExpr = IdxExpr;
       E = ASE->getBase();
     } else if (const auto *SubME = dyn_cast<MemberExpr>(E)) {
@@ -3823,6 +3824,8 @@ bool SemaHLSL::CheckResourceArrayAccess(const Expr *E) {
       E = ICE->getSubExpr();
     } else if (isa<CXXThisExpr>(E)) {
       return true;
+    } else if (const auto *OVE = dyn_cast<OpaqueValueExpr>(E)) {
+      E = OVE->getSourceExpr();
     } else {
       llvm_unreachable(
           "unexpected expr type in resource array dynamic index check");
