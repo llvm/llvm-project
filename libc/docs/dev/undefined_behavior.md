@@ -223,7 +223,7 @@ so callers should pass explicit zeros.
 
 ISO C17 §7.21.5.6p2 permits `setvbuf` (and `setbuf`) only after a stream has
 been associated with a file and before any other operation is performed on the
-stream; calling them after I/O is undefined behavior. LLVM's libc acquires the
+stream; calling them after I/O is undefined behavior. LLVM-libc acquires the
 stream lock and flushes the stream before replacing or freeing the existing
 buffer—writing pending buffered output, rewinding unread buffered input on
 seekable streams, and discarding prefetched unread input on non-seekable

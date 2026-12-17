@@ -128,9 +128,12 @@ ErrorOr<off_t> TestFilePlatform::seek(TestFile *f, off_t offset, int whence) {
     ++(*sf->seek_calls);
   if (whence == SEEK_SET)
     sf->pos = static_cast<size_t>(offset);
-  else if (whence == SEEK_CUR)
-    sf->pos = static_cast<size_t>(static_cast<off_t>(sf->pos) + offset);
-  else if (whence == SEEK_END)
+  else if (whence == SEEK_CUR) {
+    off_t next = static_cast<off_t>(sf->pos) + offset;
+    if (next < 0)
+      return Error(EINVAL);
+    sf->pos = static_cast<size_t>(next);
+  } else if (whence == SEEK_END)
     sf->pos = static_cast<size_t>(sf->eof_marker + offset);
   else
     return Error(EINVAL);
@@ -2133,6 +2136,32 @@ struct ToggleFailWriteFile : public TestCustomFile {
                        /*owned_file=*/false) {}
 };
 
+struct NonSeekableReadFile : public TestCustomFile {
+  const char *src;
+  size_t src_len;
+  size_t pos = 0;
+
+  static FileIOResult read_fn(TestFile *f, void *data, size_t len) {
+    auto *nf = static_cast<NonSeekableReadFile *>(f);
+    if (nf->pos >= nf->src_len)
+      return 0;
+    size_t avail = nf->src_len - nf->pos;
+    size_t to_copy = len < avail ? len : avail;
+    for (size_t i = 0; i < to_copy; ++i)
+      static_cast<char *>(data)[i] = nf->src[nf->pos + i];
+    nf->pos += to_copy;
+    return to_copy;
+  }
+
+  // Passing nullptr for seek installs internal::default_seek (ESPIPE).
+  static constexpr TestFile::Ops OPS{nullptr, &read_fn, nullptr, nullptr};
+
+  NonSeekableReadFile(const char *data, size_t len)
+      : TestCustomFile(&OPS, nullptr, 0, _IONBF, /*owned=*/false, FileMode("r"),
+                       /*owned_file=*/false),
+        src(data), src_len(len) {}
+};
+
 } // namespace
 
 TEST(LlvmLibcFileTest, SetBufferFlushesPendingData) {
@@ -2181,6 +2210,70 @@ TEST(LlvmLibcFileTest, SetBufferFlushesPendingData) {
     EXPECT_EQ(f.get_pos(), size_t(2));
     ASSERT_EQ(f.read(out, 4).value, size_t(4));
     EXPECT_STREQ(out, "cdef");
+  }
+
+  // Non-seekable read streams ignore ESPIPE on rewind, clear prefetched bytes,
+  // and continue reading from the next unread platform bytes.
+  {
+    NonSeekableReadFile nf("abcdefghij", 10);
+    scope_exit close_nf([&] { EXPECT_EQ(nf.close(), 0); });
+    ASSERT_EQ(nf.set_buffer(nullptr, 6, _IOFBF), 0);
+
+    char out[5] = {};
+    ASSERT_EQ(nf.read(out, 2).value, size_t(2));
+    EXPECT_STREQ(out, "ab");
+    EXPECT_EQ(nf.pos, size_t(6));
+
+    ASSERT_EQ(nf.set_buffer(nullptr, 4, _IOFBF), 0);
+    EXPECT_EQ(nf.pos, size_t(6));
+    ASSERT_EQ(nf.read(out, 4).value, size_t(4));
+    EXPECT_STREQ(out, "ghij");
+  }
+
+  // set_buffer() clears ungetc pushback, and switching to _IONBF still allows
+  // subsequent ungetc() via ungetc_buf.
+  {
+    StaticBufferFile f(nullptr, 0, _IONBF, /*owned=*/false, FileMode("r"),
+                       nullptr, nullptr, nullptr, nullptr,
+                       /*owned_file=*/false);
+    scope_exit close_f([&] { EXPECT_EQ(f.close(), 0); });
+    f.reset_and_fill("abcdef", 6);
+    ASSERT_EQ(f.set_buffer(nullptr, 8, _IOFBF), 0);
+
+    ASSERT_EQ(f.ungetc('X'), int('X'));
+    ASSERT_EQ(f.set_buffer(nullptr, 16, _IOFBF), 0);
+    EXPECT_EQ(f.get_pos(), size_t(0));
+
+    char out[3] = {};
+    ASSERT_EQ(f.read(out, 2).value, size_t(2));
+    EXPECT_STREQ(out, "ab");
+
+    ASSERT_EQ(f.ungetc('Y'), int('Y'));
+    ASSERT_EQ(f.set_buffer(nullptr, 0, _IONBF), 0);
+
+    ASSERT_EQ(f.ungetc('Z'), int('Z'));
+    char c = 0;
+    ASSERT_EQ(f.read(&c, 1).value, size_t(1));
+    EXPECT_EQ(c, 'Z');
+    ASSERT_EQ(f.read(&c, 1).value, size_t(1));
+    EXPECT_EQ(c, 'b');
+  }
+
+  // Calling set_buffer() while the recursive file lock is held succeeds and
+  // flushes pending buffered writes.
+  {
+    StringFile *f = new_string_file(nullptr, 0, _IONBF, /*owned=*/false, "w+");
+    ASSERT_NE(f, nullptr);
+    scope_exit close_f([&] { EXPECT_EQ(f->close(), 0); });
+    ASSERT_EQ(f->set_buffer(nullptr, 16, _IOFBF), 0);
+
+    f->lock();
+    scope_exit unlock_f([&] { f->unlock(); });
+    ASSERT_EQ(f->write("locked", 6).value, size_t(6));
+    EXPECT_EQ(f->get_pos(), size_t(0));
+    ASSERT_EQ(f->set_buffer(nullptr, 32, _IOFBF), 0);
+    EXPECT_EQ(f->get_pos(), size_t(6));
+    EXPECT_STREQ(f->get_str(), "locked");
   }
 
   // Owned-buffer flush failure preserves the owned buffer, mode, size, and

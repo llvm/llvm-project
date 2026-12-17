@@ -320,8 +320,9 @@ public:
     return set_pos_unlocked(fpos);
   }
 
-  // If buffer has data written to it, flush it out. Does nothing if the
-  // buffer is currently being used as a read buffer.
+  // Flushes any buffered data: writes pending buffered output, and for read
+  // buffers rewinds unread buffered input on seekable streams (ignoring seek
+  // errors on non-seekable streams) and clears the buffer.
   LIBC_INLINE int flush() {
     FileLock lock(this);
     return flush_unlocked();

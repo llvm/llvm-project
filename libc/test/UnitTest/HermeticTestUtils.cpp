@@ -85,7 +85,7 @@ void *aligned_alloc(size_t align, size_t s) {
   const uintptr_t align_mask = static_cast<uintptr_t>(align) - 1;
   uintptr_t aligned_ptr_val = (ptr_val + align_mask) & ~align_mask;
   uintptr_t memory_end = reinterpret_cast<uintptr_t>(memory + sizeof(memory));
-  if (aligned_ptr_val < ptr_val || aligned_ptr_val > memory_end ||
+  if (aligned_ptr_val < ptr_val || aligned_ptr_val >= memory_end ||
       s > memory_end - aligned_ptr_val)
     return nullptr;
   ptr = reinterpret_cast<uint8_t *>(aligned_ptr_val + s);
