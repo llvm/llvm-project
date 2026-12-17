@@ -498,8 +498,9 @@ llvm::Expected<std::vector<::pid_t>> NativeProcessLinux::Attach(::pid_t pid) {
           return status.ToError();
         }
 
+        int wstatus;
         int wpid =
-            llvm::sys::RetryAfterSignal(-1, ::waitpid, tid, nullptr, __WALL);
+            llvm::sys::RetryAfterSignal(-1, ::waitpid, tid, &wstatus, __WALL);
         // Need to use __WALL otherwise we receive an error with errno=ECHLD At
         // this point we should have a thread stopped if waitpid succeeds.
         if (wpid < 0) {
@@ -511,6 +512,15 @@ llvm::Expected<std::vector<::pid_t>> NativeProcessLinux::Attach(::pid_t pid) {
           }
           return llvm::errorCodeToError(
               std::error_code(errno, std::generic_category()));
+        }
+
+        while (WIFSTOPPED(wstatus) && WSTOPSIG(wstatus) == SIGTRAP) {
+          if ((status = PtraceWrapper(PTRACE_CONT, tid)).Fail())
+            return status.ToError();
+          if (llvm::sys::RetryAfterSignal(-1, ::waitpid, tid, &wstatus,
+                                          __WALL) < 0)
+            return llvm::errorCodeToError(
+                std::error_code(errno, std::generic_category()));
         }
 
         if ((status = SetDefaultPtraceOpts(tid)).Fail())
