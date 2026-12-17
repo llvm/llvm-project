@@ -1933,7 +1933,7 @@ def fcoverage_compilation_dir_EQ : Joined<["-"], "fcoverage-compilation-dir=">,
     MarshallingInfoString<CodeGenOpts<"CoverageCompilationDir">>;
 def fsanitize_compilation_dir_EQ : Joined<["-"], "fsanitize-compilation-dir=">,
     Group<f_Group>, Visibility<[ClangOption, CC1Option, CLOption]>,
-    HelpText<"The compilation directory to embed in sanitizer metadata.">,
+    HelpText<"The compilation directory to use for sanitizer metadata.">,
     MarshallingInfoString<CodeGenOpts<"SanitizeCompilationDir">>;
 def ffile_compilation_dir_EQ : Joined<["-"], "ffile-compilation-dir=">, Group<f_Group>,
     Visibility<[ClangOption, CLOption, DXCOption]>,

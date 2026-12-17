@@ -6723,6 +6723,10 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   if (!Triple.isNVPTX())
     addPGOAndCoverageFlags(TC, C, JA, Output, Args, SanitizeArgs, CmdArgs);
 
+  addCompDirArg(Args, CmdArgs, D.getVFS(),
+                options::OPT_fsanitize_compilation_dir_EQ,
+                "-fsanitize-compilation-dir=");
+
   Args.AddLastArg(CmdArgs, options::OPT_fclang_abi_compat_EQ);
 
   if (getLastProfileSampleUseArg(Args) &&
@@ -8370,10 +8374,6 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   // This needs to run after -Xclang argument forwarding to pick up the target
   // features enabled through -Xclang -target-feature flags.
   SanitizeArgs.addArgs(TC, Args, CmdArgs, InputType);
-
-  addCompDirArg(Args, CmdArgs, D.getVFS(),
-                options::OPT_fsanitize_compilation_dir_EQ,
-                "-fsanitize-compilation-dir=");
 
   Args.AddLastArg(CmdArgs, options::OPT_falloc_token_max_EQ);
 

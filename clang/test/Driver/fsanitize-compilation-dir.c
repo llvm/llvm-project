@@ -18,3 +18,9 @@
 // Without either flag, the working directory is used.
 // RUN: %clang -### -c %s -working-directory %S 2>&1 | FileCheck -check-prefix=CHECK-CWD %s
 // CHECK-CWD: "-fsanitize-compilation-dir={{.*}}Driver"
+
+// A value passed with -Xclang comes later, so it overrides the default.
+// RUN: %clang -### -c -Xclang -fsanitize-compilation-dir=/x %s 2>&1 | FileCheck -check-prefix=CHECK-XCLANG %s
+// RUN: %clang -### -c -Xclang -fsanitize-compilation-dir= %s 2>&1 | FileCheck -check-prefix=CHECK-XCLANG-NOVALUE %s
+// CHECK-XCLANG: "-fsanitize-compilation-dir={{.*}}" {{.*}}"-fsanitize-compilation-dir=/x"
+// CHECK-XCLANG-NOVALUE: "-fsanitize-compilation-dir={{.*}}" {{.*}}"-fsanitize-compilation-dir="
