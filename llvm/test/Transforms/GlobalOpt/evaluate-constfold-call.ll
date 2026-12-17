@@ -25,7 +25,7 @@ define linkonce_odr dso_local void @_ZN1QC2Ev(ptr) unnamed_addr #1 comdat align 
   %2 = alloca ptr, align 8
   store ptr %0, ptr %2, align 8
   %3 = load ptr, ptr %2, align 8
-  %4 = call i32 @fmodf(float 0x40091EB860000000, float 2.000000e+00)
+  %4 = call i32 @fmodf(float f0x4048F5C3, float 2.000000e+00)
   store i32 %4, ptr %3, align 4
   ret void
 }

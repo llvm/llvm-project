@@ -30,8 +30,8 @@ entry:
   %ptr1 = getelementptr float, ptr addrspace(1) %input, i64 1
   %in1 = load float, ptr addrspace(1) %ptr1, align 4
 
-  %mul0 = fmul contract float %in0, 0x3FC0527DC0000000
-  %mul1 = fmul contract float %in1, 0x3FC0527DC0000000
+  %mul0 = fmul contract float %in0, f0x3E0293EE
+  %mul1 = fmul contract float %in1, f0x3E0293EE
 
   %sub0 = fsub contract float %mul0, %scaled_max
   %sub1 = fsub contract float %mul1, %scaled_max
@@ -84,8 +84,8 @@ entry:
   %scale0 = load float, ptr addrspace(1) %scales, align 4
   %sptr1 = getelementptr float, ptr addrspace(1) %scales, i64 1
   %scale1 = load float, ptr addrspace(1) %sptr1, align 4
-  %mul0 = fmul contract float %in0, 0x3FC0527DC0000000
-  %mul1 = fmul contract float %in1, 0x3FC0527DC0000000
+  %mul0 = fmul contract float %in0, f0x3E0293EE
+  %mul1 = fmul contract float %in1, f0x3E0293EE
   %sub0 = fsub contract float %mul0, %scale0
   %sub1 = fsub contract float %mul1, %scale1
   %exp0 = tail call float @llvm.amdgcn.exp2.f32(float %sub0)
@@ -262,10 +262,10 @@ entry:
   %sptr3 = getelementptr float, ptr addrspace(1) %scales, i64 3
   %scale3 = load float, ptr addrspace(1) %sptr3, align 4
 
-  %mul0 = fmul contract float %in0, 0x3FC0527DC0000000
-  %mul1 = fmul contract float %in1, 0x3FC0527DC0000000
-  %mul2 = fmul contract float %in2, 0x3FC0527DC0000000
-  %mul3 = fmul contract float %in3, 0x3FC0527DC0000000
+  %mul0 = fmul contract float %in0, f0x3E0293EE
+  %mul1 = fmul contract float %in1, f0x3E0293EE
+  %mul2 = fmul contract float %in2, f0x3E0293EE
+  %mul3 = fmul contract float %in3, f0x3E0293EE
 
   %sub0 = fsub contract float %mul0, %scale0
   %sub1 = fsub contract float %mul1, %scale1

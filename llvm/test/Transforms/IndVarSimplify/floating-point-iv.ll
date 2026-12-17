@@ -519,7 +519,7 @@ loop:
   %iv = phi float [ 0.000000e+00, %entry ], [ %iv.next, %loop ]
   call void @opaque()
   %iv.next = fadd float %iv, 1.000000e+00
-  %cmp = fcmp ugt float %iv.next, 0x4170000000000000
+  %cmp = fcmp ugt float %iv.next, f0x4B800000
   br i1 %cmp, label %exit, label %loop
 
 exit:

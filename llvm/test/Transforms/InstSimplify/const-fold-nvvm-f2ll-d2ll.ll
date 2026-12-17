@@ -446,7 +446,7 @@ define i64 @test_nan_f2ll_rm() {
 ; CHECK-LABEL: define i64 @test_nan_f2ll_rm() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rm(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ll.rm(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -454,7 +454,7 @@ define i64 @test_nan_f2ll_rn() {
 ; CHECK-LABEL: define i64 @test_nan_f2ll_rn() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rn(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ll.rn(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -463,7 +463,7 @@ define i64 @test_nan_f2ll_rp() {
 ; CHECK-LABEL: define i64 @test_nan_f2ll_rp() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rp(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ll.rp(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -471,7 +471,7 @@ define i64 @test_nan_f2ll_rz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ll_rz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ll.rz(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -482,7 +482,7 @@ define i64 @test_nan_f2ll_rm_ftz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ll_rm_ftz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rm.ftz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ll.rm.ftz(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -490,7 +490,7 @@ define i64 @test_nan_f2ll_rn_ftz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ll_rn_ftz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rn.ftz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ll.rn.ftz(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -498,7 +498,7 @@ define i64 @test_nan_f2ll_rp_ftz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ll_rp_ftz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rp.ftz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ll.rp.ftz(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -506,7 +506,7 @@ define i64 @test_nan_f2ll_rz_ftz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ll_rz_ftz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ll.rz.ftz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ll.rz.ftz(float +nan(0x3FF800))
   ret i64 %res
 }
 ;+-------------------------------------------------------------+
@@ -552,7 +552,7 @@ define i64 @test_nan_f2ull_rm() {
 ; CHECK-LABEL: define i64 @test_nan_f2ull_rm() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rm(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ull.rm(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -560,7 +560,7 @@ define i64 @test_nan_f2ull_rn() {
 ; CHECK-LABEL: define i64 @test_nan_f2ull_rn() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rn(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ull.rn(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -569,7 +569,7 @@ define i64 @test_nan_f2ull_rp() {
 ; CHECK-LABEL: define i64 @test_nan_f2ull_rp() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rp(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ull.rp(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -577,7 +577,7 @@ define i64 @test_nan_f2ull_rz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ull_rz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ull.rz(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -588,7 +588,7 @@ define i64 @test_nan_f2ull_rm_ftz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ull_rm_ftz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rm.ftz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ull.rm.ftz(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -596,7 +596,7 @@ define i64 @test_nan_f2ull_rn_ftz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ull_rn_ftz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rn.ftz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ull.rn.ftz(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -604,7 +604,7 @@ define i64 @test_nan_f2ull_rp_ftz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ull_rp_ftz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rp.ftz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ull.rp.ftz(float +nan(0x3FF800))
   ret i64 %res
 }
 
@@ -612,7 +612,7 @@ define i64 @test_nan_f2ull_rz_ftz() {
 ; CHECK-LABEL: define i64 @test_nan_f2ull_rz_ftz() {
 ; CHECK-NEXT:    ret i64 -9223372036854775808
 ;
-  %res = call i64 @llvm.nvvm.f2ull.rz.ftz(float 0x7FFFFF0000000000)
+  %res = call i64 @llvm.nvvm.f2ull.rz.ftz(float +nan(0x3FF800))
   ret i64 %res
 }
 ;+-------------------------------------------------------------+

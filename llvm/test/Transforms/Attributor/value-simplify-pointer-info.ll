@@ -192,11 +192,11 @@ entry:
   %s = alloca %struct.S, align 4
   call void @llvm.lifetime.start.p0(ptr nonnull %s)
   %f1 = getelementptr inbounds %struct.S, ptr %s, i64 0, i32 3
-  store float 0x3FF19999A0000000, ptr %f1, align 4, !tbaa !7
+  store float f0x3F8CCCCD, ptr %f1, align 4, !tbaa !7
   %f2 = getelementptr inbounds %struct.S, ptr %s, i64 0, i32 4
-  store float 0x40019999A0000000, ptr %f2, align 4, !tbaa !10
+  store float f0x400CCCCD, ptr %f2, align 4, !tbaa !10
   %f3 = getelementptr inbounds %struct.S, ptr %s, i64 0, i32 5
-  store float 0x400A666660000000, ptr %f3, align 4, !tbaa !11
+  store float f0x40533333, ptr %f3, align 4, !tbaa !11
   call void @write_arg(ptr nonnull %s, i32 1)
   %i2 = getelementptr inbounds %struct.S, ptr %s, i64 0, i32 1
   call void @write_arg(ptr nonnull %i2, i32 2)
@@ -742,9 +742,9 @@ define void @static_global_simplifiable_1(ptr noalias sret(%struct.S) align 4 %a
 ; CGSCC-NEXT:    ret void
 ;
 entry:
-  store float 0x3FF19999A0000000, ptr getelementptr inbounds (%struct.S, ptr @Gs1, i64 0, i32 3), align 4, !tbaa !7
-  store float 0x40019999A0000000, ptr getelementptr inbounds (%struct.S, ptr @Gs1, i64 0, i32 4), align 4, !tbaa !10
-  store float 0x400A666660000000, ptr getelementptr inbounds (%struct.S, ptr @Gs1, i64 0, i32 5), align 4, !tbaa !11
+  store float f0x3F8CCCCD, ptr getelementptr inbounds (%struct.S, ptr @Gs1, i64 0, i32 3), align 4, !tbaa !7
+  store float f0x400CCCCD, ptr getelementptr inbounds (%struct.S, ptr @Gs1, i64 0, i32 4), align 4, !tbaa !10
+  store float f0x40533333, ptr getelementptr inbounds (%struct.S, ptr @Gs1, i64 0, i32 5), align 4, !tbaa !11
   call void @write_arg(ptr @Gs1, i32 1)
   call void @write_arg(ptr getelementptr inbounds (%struct.S, ptr @Gs1, i64 0, i32 1), i32 2)
   call void @write_arg(ptr getelementptr inbounds (%struct.S, ptr @Gs1, i64 0, i32 2), i32 3)
@@ -1208,11 +1208,11 @@ define void @noalias_arg_simplifiable_1(ptr noalias sret(%struct.S) align 4 %agg
 ;
 entry:
   %f1 = getelementptr inbounds %struct.S, ptr %s, i64 0, i32 3
-  store float 0x3FF19999A0000000, ptr %f1, align 4, !tbaa !7
+  store float f0x3F8CCCCD, ptr %f1, align 4, !tbaa !7
   %f2 = getelementptr inbounds %struct.S, ptr %s, i64 0, i32 4
-  store float 0x40019999A0000000, ptr %f2, align 8, !tbaa !10
+  store float f0x400CCCCD, ptr %f2, align 8, !tbaa !10
   %f3 = getelementptr inbounds %struct.S, ptr %s, i64 0, i32 5
-  store float 0x400A666660000000, ptr %f3, align 4, !tbaa !11
+  store float f0x40533333, ptr %f3, align 4, !tbaa !11
   call void @write_arg(ptr nonnull %s, i32 1)
   %i2 = getelementptr inbounds %struct.S, ptr %s, i64 0, i32 1
   call void @write_arg(ptr nonnull %i2, i32 2)

@@ -48,7 +48,7 @@ loop:                                              ; preds = %loop, %entry
 ; CHECK-NOT: fdiv
 ; CHECK-NOT: fmul
   %div = fdiv fast float 4.000000e+00, %arg
-  %mul = fmul fast float %div, 0x41F0000000000000
+  %mul = fmul fast float %div, f0x4F800000
   %gep = getelementptr inbounds float, ptr %out, i32 %ind
   store float %mul, ptr %gep, align 4
   %inc = add nuw nsw i32 %ind, 1

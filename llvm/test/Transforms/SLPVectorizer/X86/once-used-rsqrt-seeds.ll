@@ -47,7 +47,7 @@ define void @rsqrt(ptr %x, ptr %f, i64 %j) {
   %s2 = call fast float @llvm.sqrt.f32(float %x2)
   %r1 = fdiv fast float 1.0, %s1
   %r2 = fdiv fast float 1.0, %s2
-  %mul = fmul fast float %x0, 0x3FBF7CEE00000000
+  %mul = fmul fast float %x0, f0x3DFBE770
   %pf0 = getelementptr inbounds float, ptr %f, i64 %j
   %pf1 = getelementptr inbounds float, ptr %f, i64 %i1
   %pf2 = getelementptr inbounds float, ptr %f, i64 %i2
@@ -102,7 +102,7 @@ define void @no_arcp(ptr %x, ptr %f, i64 %j) {
   %s2 = call fast float @llvm.sqrt.f32(float %x2)
   %r1 = fdiv nnan float 1.0, %s1
   %r2 = fdiv nnan float 1.0, %s2
-  %mul = fmul fast float %x0, 0x3FBF7CEE00000000
+  %mul = fmul fast float %x0, f0x3DFBE770
   %pf0 = getelementptr inbounds float, ptr %f, i64 %j
   %pf1 = getelementptr inbounds float, ptr %f, i64 %i1
   %pf2 = getelementptr inbounds float, ptr %f, i64 %i2

@@ -20,12 +20,12 @@ define i32 @chained_cmp(float %v, ptr %out) {
 ; CHECK-NEXT:    br label [[COMMON_RET]]
 ;
 entry:
-  %cmp1 = fcmp olt float %v, 0x3EB6500000000000
+  %cmp1 = fcmp olt float %v, f0x35B28000
   call void @llvm.pseudoprobe(i64 -503749374543619030, i64 1, i32 0, i64 -1)
   br i1 %cmp1, label %land.lhs.true, label %ret_zero
 
 land.lhs.true:
-  %cmp2 = fcmp ogt float %v, 0xBFF0000020000000
+  %cmp2 = fcmp ogt float %v, f0xBF800001
   call void @llvm.pseudoprobe(i64 -503749374543619030, i64 2, i32 0, i64 -1)
   br i1 %cmp2, label %if.then, label %ret_zero
 

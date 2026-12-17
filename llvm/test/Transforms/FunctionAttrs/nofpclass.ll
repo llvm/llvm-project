@@ -324,7 +324,7 @@ define internal float @address_passed_to_itself(float %arg, ptr %fptr, i1 %c) {
   br i1 %c, label %indirect, label %exit
 
 indirect:
-  %r = call float %fptr(float 0x7FF8000000000000, ptr %fptr, i1 false)
+  %r = call float %fptr(float +qnan, ptr %fptr, i1 false)
   ret float %r
 
 exit:

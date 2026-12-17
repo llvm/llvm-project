@@ -58,7 +58,7 @@ entry:
   %ptr = alloca ptr, align 8, addrspace(5)
   %tmp = call i32 @llvm.amdgcn.workitem.id.x()
   %tmp1 = zext i32 %tmp to i64
-  store float 0x3FB99999A0000000, ptr addrspace(1) @generic_address_bug9749.val, align 4
+  store float f0x3DCCCCCD, ptr addrspace(1) @generic_address_bug9749.val, align 4
   store volatile ptr addrspacecast (ptr addrspace(1) @generic_address_bug9749.val to ptr), ptr addrspace(5) %ptr, align 8
   %tmp2 = load volatile ptr, ptr addrspace(5) %ptr, align 8
   %tmp3 = load float, ptr addrspace(1) @generic_address_bug9749.val, align 4

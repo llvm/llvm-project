@@ -325,7 +325,7 @@ define float @test_div_just_above_1_rm_f() {
 ; CHECK-LABEL: define float @test_div_just_above_1_rm_f() {
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rm.f(float 0x3FF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rm.f(float f0x3FAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -333,7 +333,7 @@ define float @test_div_just_above_1_rn_f() {
 ; CHECK-LABEL: define float @test_div_just_above_1_rn_f() {
 ; CHECK-NEXT:    ret float f0x3F800001
 ;
-  %res = call float @llvm.nvvm.div.rn.f(float 0x3FF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rn.f(float f0x3FAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -341,7 +341,7 @@ define float @test_div_just_above_1_rp_f() {
 ; CHECK-LABEL: define float @test_div_just_above_1_rp_f() {
 ; CHECK-NEXT:    ret float f0x3F800001
 ;
-  %res = call float @llvm.nvvm.div.rp.f(float 0x3FF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rp.f(float f0x3FAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -349,7 +349,7 @@ define float @test_div_just_above_1_rz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_1_rz_f() {
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rz.f(float 0x3FF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rz.f(float f0x3FAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -357,7 +357,7 @@ define float @test_div_just_above_1_rm_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_1_rm_ftz_f() {
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rm.ftz.f(float 0x3FF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rm.ftz.f(float f0x3FAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -365,7 +365,7 @@ define float @test_div_just_above_1_rn_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_1_rn_ftz_f() {
 ; CHECK-NEXT:    ret float f0x3F800001
 ;
-  %res = call float @llvm.nvvm.div.rn.ftz.f(float 0x3FF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rn.ftz.f(float f0x3FAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -373,7 +373,7 @@ define float @test_div_just_above_1_rp_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_1_rp_ftz_f() {
 ; CHECK-NEXT:    ret float f0x3F800001
 ;
-  %res = call float @llvm.nvvm.div.rp.ftz.f(float 0x3FF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rp.ftz.f(float f0x3FAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -381,7 +381,7 @@ define float @test_div_just_above_1_rz_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_1_rz_ftz_f() {
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rz.ftz.f(float 0x3FF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rz.ftz.f(float f0x3FAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -437,7 +437,7 @@ define float @test_div_just_below_negative_1_rm_f() {
 ; CHECK-LABEL: define float @test_div_just_below_negative_1_rm_f() {
 ; CHECK-NEXT:    ret float f0xBF800001
 ;
-  %res = call float @llvm.nvvm.div.rm.f(float 0xBFF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rm.f(float f0xBFAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -445,7 +445,7 @@ define float @test_div_just_below_negative_1_rn_f() {
 ; CHECK-LABEL: define float @test_div_just_below_negative_1_rn_f() {
 ; CHECK-NEXT:    ret float f0xBF800001
 ;
-  %res = call float @llvm.nvvm.div.rn.f(float 0xBFF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rn.f(float f0xBFAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -453,7 +453,7 @@ define float @test_div_just_below_negative_1_rp_f() {
 ; CHECK-LABEL: define float @test_div_just_below_negative_1_rp_f() {
 ; CHECK-NEXT:    ret float -1.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rp.f(float 0xBFF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rp.f(float f0xBFAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -461,7 +461,7 @@ define float @test_div_just_below_negative_1_rz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_negative_1_rz_f() {
 ; CHECK-NEXT:    ret float -1.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rz.f(float 0xBFF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rz.f(float f0xBFAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -469,7 +469,7 @@ define float @test_div_just_below_negative_1_rm_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_negative_1_rm_ftz_f() {
 ; CHECK-NEXT:    ret float f0xBF800001
 ;
-  %res = call float @llvm.nvvm.div.rm.ftz.f(float 0xBFF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rm.ftz.f(float f0xBFAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -477,7 +477,7 @@ define float @test_div_just_below_negative_1_rn_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_negative_1_rn_ftz_f() {
 ; CHECK-NEXT:    ret float f0xBF800001
 ;
-  %res = call float @llvm.nvvm.div.rn.ftz.f(float 0xBFF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rn.ftz.f(float f0xBFAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -485,7 +485,7 @@ define float @test_div_just_below_negative_1_rp_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_negative_1_rp_ftz_f() {
 ; CHECK-NEXT:    ret float -1.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rp.ftz.f(float 0xBFF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rp.ftz.f(float f0xBFAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -493,7 +493,7 @@ define float @test_div_just_below_negative_1_rz_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_negative_1_rz_ftz_f() {
 ; CHECK-NEXT:    ret float -1.000000e+00
 ;
-  %res = call float @llvm.nvvm.div.rz.ftz.f(float 0xBFF5555560000000, float 0x3FF5555540000000)
+  %res = call float @llvm.nvvm.div.rz.ftz.f(float f0xBFAAAAAB, float f0x3FAAAAAA)
   ret float %res
 }
 
@@ -541,8 +541,8 @@ define double @test_div_just_below_negative_1_rz_d() {
 ;#                    Div(~4/3 , ~4/3 + epsilon)               #
 ;###############################################################
 ; Tests division of ~4/3 by a value just over 4/3
-; The exact result falls between 1.0 - 2^23 ( = 0x3FEFFFFFC0000000)
-; and 1.0 - (2^23 + 2^24)  ( = 0x3FEFFFFFA0000000).
+; The exact result falls between 1.0 - 2^23 ( = f0x3F7FFFFE)
+; and 1.0 - (2^23 + 2^24)  ( = f0x3F7FFFFD).
 ; - RN, RZ, RM round to 1.0 - 2^-23 - 2^-24 (rounding towards nearest/zero/down)
 ; - RP rounds to 1.0 - 2^-23 (rounding up)
 
@@ -550,7 +550,7 @@ define float @test_div_just_below_1_rm_f() {
 ; CHECK-LABEL: define float @test_div_just_below_1_rm_f() {
 ; CHECK-NEXT:    ret float f0x3F7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rm.f(float 0x3FF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rm.f(float f0x3FAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -558,7 +558,7 @@ define float @test_div_just_below_1_rn_f() {
 ; CHECK-LABEL: define float @test_div_just_below_1_rn_f() {
 ; CHECK-NEXT:    ret float f0x3F7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rn.f(float 0x3FF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rn.f(float f0x3FAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -566,7 +566,7 @@ define float @test_div_just_below_1_rp_f() {
 ; CHECK-LABEL: define float @test_div_just_below_1_rp_f() {
 ; CHECK-NEXT:    ret float f0x3F7FFFFE
 ;
-  %res = call float @llvm.nvvm.div.rp.f(float 0x3FF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rp.f(float f0x3FAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -574,7 +574,7 @@ define float @test_div_just_below_1_rz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_1_rz_f() {
 ; CHECK-NEXT:    ret float f0x3F7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rz.f(float 0x3FF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rz.f(float f0x3FAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -582,7 +582,7 @@ define float @test_div_just_below_1_rm_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_1_rm_ftz_f() {
 ; CHECK-NEXT:    ret float f0x3F7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rm.ftz.f(float 0x3FF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rm.ftz.f(float f0x3FAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -590,7 +590,7 @@ define float @test_div_just_below_1_rn_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_1_rn_ftz_f() {
 ; CHECK-NEXT:    ret float f0x3F7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rn.ftz.f(float 0x3FF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rn.ftz.f(float f0x3FAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -598,7 +598,7 @@ define float @test_div_just_below_1_rp_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_1_rp_ftz_f() {
 ; CHECK-NEXT:    ret float f0x3F7FFFFE
 ;
-  %res = call float @llvm.nvvm.div.rp.ftz.f(float 0x3FF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rp.ftz.f(float f0x3FAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -606,7 +606,7 @@ define float @test_div_just_below_1_rz_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_below_1_rz_ftz_f() {
 ; CHECK-NEXT:    ret float f0x3F7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rz.ftz.f(float 0x3FF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rz.ftz.f(float f0x3FAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -655,8 +655,8 @@ define double @test_div_just_below_1_rz_d() {
 ;#                   Div(-4/3, ~4/3 + epsilon)                 #
 ;###############################################################
 ; Tests division of ~4/3 by a value just over 4/3
-; The exact result falls between 1.0 - 2^23 ( = 0x3FEFFFFFC0000000)
-; and 1.0 - (2^23 + 2^24)  ( = 0x3FEFFFFFA0000000).
+; The exact result falls between 1.0 - 2^23 ( = f0x3F7FFFFE)
+; and 1.0 - (2^23 + 2^24)  ( = f0x3F7FFFFD).
 ; - RN, RZ, RP round to -1.0 + 2^-23 + + 2^-24 (rounding towards nearest/zero/up)
 ; - RM rounds to -1.0 + 2^-23 (rounding up)
 
@@ -664,7 +664,7 @@ define float @test_div_just_above_negative_1_rm_f() {
 ; CHECK-LABEL: define float @test_div_just_above_negative_1_rm_f() {
 ; CHECK-NEXT:    ret float f0xBF7FFFFE
 ;
-  %res = call float @llvm.nvvm.div.rm.f(float 0xBFF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rm.f(float f0xBFAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -672,7 +672,7 @@ define float @test_div_just_above_negative_1_rn_f() {
 ; CHECK-LABEL: define float @test_div_just_above_negative_1_rn_f() {
 ; CHECK-NEXT:    ret float f0xBF7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rn.f(float 0xBFF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rn.f(float f0xBFAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -680,7 +680,7 @@ define float @test_div_just_above_negative_1_rp_f() {
 ; CHECK-LABEL: define float @test_div_just_above_negative_1_rp_f() {
 ; CHECK-NEXT:    ret float f0xBF7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rp.f(float 0xBFF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rp.f(float f0xBFAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -688,7 +688,7 @@ define float @test_div_just_above_negative_1_rz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_negative_1_rz_f() {
 ; CHECK-NEXT:    ret float f0xBF7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rz.f(float 0xBFF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rz.f(float f0xBFAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -696,7 +696,7 @@ define float @test_div_just_above_negative_1_rm_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_negative_1_rm_ftz_f() {
 ; CHECK-NEXT:    ret float f0xBF7FFFFE
 ;
-  %res = call float @llvm.nvvm.div.rm.ftz.f(float 0xBFF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rm.ftz.f(float f0xBFAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -704,7 +704,7 @@ define float @test_div_just_above_negative_1_rn_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_negative_1_rn_ftz_f() {
 ; CHECK-NEXT:    ret float f0xBF7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rn.ftz.f(float 0xBFF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rn.ftz.f(float f0xBFAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -712,7 +712,7 @@ define float @test_div_just_above_negative_1_rp_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_negative_1_rp_ftz_f() {
 ; CHECK-NEXT:    ret float f0xBF7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rp.ftz.f(float 0xBFF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rp.ftz.f(float f0xBFAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -720,7 +720,7 @@ define float @test_div_just_above_negative_1_rz_ftz_f() {
 ; CHECK-LABEL: define float @test_div_just_above_negative_1_rz_ftz_f() {
 ; CHECK-NEXT:    ret float f0xBF7FFFFD
 ;
-  %res = call float @llvm.nvvm.div.rz.ftz.f(float 0xBFF5555540000000, float 0x3FF5555580000000)
+  %res = call float @llvm.nvvm.div.rz.ftz.f(float f0xBFAAAAAA, float f0x3FAAAAAC)
   ret float %res
 }
 
@@ -776,7 +776,7 @@ define float @test_nan_div_nan_rm_f() {
 ; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.div.rm.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
 ; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.div.rm.f(float 0x7FFFFFFF00000000, float 0x7FFFFFFF00000000)
+  %res = call float @llvm.nvvm.div.rm.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
   ret float %res
 }
 
@@ -785,7 +785,7 @@ define float @test_nan_div_nan_rn_f() {
 ; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.div.rn.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
 ; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.div.rn.f(float 0x7FFFFFFF00000000, float 0x7FFFFFFF00000000)
+  %res = call float @llvm.nvvm.div.rn.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
   ret float %res
 }
 
@@ -794,7 +794,7 @@ define float @test_nan_div_nan_rp_f() {
 ; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.div.rp.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
 ; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.div.rp.f(float 0x7FFFFFFF00000000, float 0x7FFFFFFF00000000)
+  %res = call float @llvm.nvvm.div.rp.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
   ret float %res
 }
 
@@ -803,7 +803,7 @@ define float @test_nan_div_nan_rz_f() {
 ; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.div.rz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
 ; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.div.rz.f(float 0x7FFFFFFF00000000, float 0x7FFFFFFF00000000)
+  %res = call float @llvm.nvvm.div.rz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
   ret float %res
 }
 
@@ -812,7 +812,7 @@ define float @test_nan_div_nan_rm_ftz_f() {
 ; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.div.rm.ftz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
 ; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.div.rm.ftz.f(float 0x7FFFFFFF00000000, float 0x7FFFFFFF00000000)
+  %res = call float @llvm.nvvm.div.rm.ftz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
   ret float %res
 }
 
@@ -821,7 +821,7 @@ define float @test_nan_div_nan_rn_ftz_f() {
 ; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.div.rn.ftz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
 ; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.div.rn.ftz.f(float 0x7FFFFFFF00000000, float 0x7FFFFFFF00000000)
+  %res = call float @llvm.nvvm.div.rn.ftz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
   ret float %res
 }
 
@@ -830,7 +830,7 @@ define float @test_nan_div_nan_rp_ftz_f() {
 ; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.div.rp.ftz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
 ; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.div.rp.ftz.f(float 0x7FFFFFFF00000000, float 0x7FFFFFFF00000000)
+  %res = call float @llvm.nvvm.div.rp.ftz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
   ret float %res
 }
 
@@ -839,7 +839,7 @@ define float @test_nan_div_nan_rz_ftz_f() {
 ; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.div.rz.ftz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
 ; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.div.rz.ftz.f(float 0x7FFFFFFF00000000, float 0x7FFFFFFF00000000)
+  %res = call float @llvm.nvvm.div.rz.ftz.f(float +nan(0x3FFFF8), float +nan(0x3FFFF8))
   ret float %res
 }
 

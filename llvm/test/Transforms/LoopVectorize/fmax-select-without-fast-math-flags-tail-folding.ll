@@ -65,7 +65,7 @@ entry:
 
 loop:
   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
-  %max = phi float [ 0xFFF0000000000000, %entry ], [ %max.next, %loop ]
+  %max = phi float [ -inf, %entry ], [ %max.next, %loop ]
   %gep.src = getelementptr inbounds nuw float, ptr %src, i64 %iv
   %l = load float, ptr %gep.src, align 4
   %cmp = fcmp ogt float %max, %l

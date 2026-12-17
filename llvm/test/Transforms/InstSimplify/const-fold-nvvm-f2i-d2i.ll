@@ -446,7 +446,7 @@ define i32 @test_nan_f2i_rm() {
 ; CHECK-LABEL: define i32 @test_nan_f2i_rm() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2i.rm(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2i.rm(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -454,7 +454,7 @@ define i32 @test_nan_f2i_rn() {
 ; CHECK-LABEL: define i32 @test_nan_f2i_rn() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2i.rn(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2i.rn(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -463,7 +463,7 @@ define i32 @test_nan_f2i_rp() {
 ; CHECK-LABEL: define i32 @test_nan_f2i_rp() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2i.rp(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2i.rp(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -471,7 +471,7 @@ define i32 @test_nan_f2i_rz() {
 ; CHECK-LABEL: define i32 @test_nan_f2i_rz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2i.rz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2i.rz(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -482,7 +482,7 @@ define i32 @test_nan_f2i_rm_ftz() {
 ; CHECK-LABEL: define i32 @test_nan_f2i_rm_ftz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2i.rm.ftz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2i.rm.ftz(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -490,7 +490,7 @@ define i32 @test_nan_f2i_rn_ftz() {
 ; CHECK-LABEL: define i32 @test_nan_f2i_rn_ftz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2i.rn.ftz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2i.rn.ftz(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -498,7 +498,7 @@ define i32 @test_nan_f2i_rp_ftz() {
 ; CHECK-LABEL: define i32 @test_nan_f2i_rp_ftz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2i.rp.ftz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2i.rp.ftz(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -506,7 +506,7 @@ define i32 @test_nan_f2i_rz_ftz() {
 ; CHECK-LABEL: define i32 @test_nan_f2i_rz_ftz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2i.rz.ftz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2i.rz.ftz(float +nan(0x3FF800))
   ret i32 %res
 }
 ;+-------------------------------------------------------------+
@@ -552,7 +552,7 @@ define i32 @test_nan_f2ui_rm() {
 ; CHECK-LABEL: define i32 @test_nan_f2ui_rm() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2ui.rm(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2ui.rm(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -560,7 +560,7 @@ define i32 @test_nan_f2ui_rn() {
 ; CHECK-LABEL: define i32 @test_nan_f2ui_rn() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2ui.rn(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2ui.rn(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -569,7 +569,7 @@ define i32 @test_nan_f2ui_rp() {
 ; CHECK-LABEL: define i32 @test_nan_f2ui_rp() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2ui.rp(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2ui.rp(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -577,7 +577,7 @@ define i32 @test_nan_f2ui_rz() {
 ; CHECK-LABEL: define i32 @test_nan_f2ui_rz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2ui.rz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2ui.rz(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -588,7 +588,7 @@ define i32 @test_nan_f2ui_rm_ftz() {
 ; CHECK-LABEL: define i32 @test_nan_f2ui_rm_ftz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2ui.rm.ftz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2ui.rm.ftz(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -596,7 +596,7 @@ define i32 @test_nan_f2ui_rn_ftz() {
 ; CHECK-LABEL: define i32 @test_nan_f2ui_rn_ftz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2ui.rn.ftz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2ui.rn.ftz(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -604,7 +604,7 @@ define i32 @test_nan_f2ui_rp_ftz() {
 ; CHECK-LABEL: define i32 @test_nan_f2ui_rp_ftz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2ui.rp.ftz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2ui.rp.ftz(float +nan(0x3FF800))
   ret i32 %res
 }
 
@@ -612,7 +612,7 @@ define i32 @test_nan_f2ui_rz_ftz() {
 ; CHECK-LABEL: define i32 @test_nan_f2ui_rz_ftz() {
 ; CHECK-NEXT:    ret i32 0
 ;
-  %res = call i32 @llvm.nvvm.f2ui.rz.ftz(float 0x7FFFFF0000000000)
+  %res = call i32 @llvm.nvvm.f2ui.rz.ftz(float +nan(0x3FF800))
   ret i32 %res
 }
 ;+-------------------------------------------------------------+
