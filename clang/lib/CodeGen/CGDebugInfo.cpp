@@ -4436,15 +4436,10 @@ void CGDebugInfo::completeTemplateDefinition(
 }
 
 void CGDebugInfo::completeUnusedClass(const CXXRecordDecl &D) {
-  if (DebugKind <= llvm::codegenoptions::DebugLineTablesOnly)
-    return;
-
-  // Dynamic classes are normally completed where their vtable is emitted.
   // Classes marked __declspec(novtable) never get their own vtable emitted, so
-  // they are not vtable-homed (see shouldOmitDefinition) and must be completed
-  // here instead, e.g. when their constructor is emitted in constructor homing
-  // mode, or in a PCH/module object with -fmodules-debuginfo.
-  if (D.isDynamicClass() && !D.hasAttr<MSNoVTableAttr>())
+  // they are not vtable-homed and must be completed here instead.
+  if (DebugKind <= llvm::codegenoptions::DebugLineTablesOnly ||
+      (D.isDynamicClass() && !D.hasAttr<MSNoVTableAttr>()))
     return;
 
   completeClassData(&D);

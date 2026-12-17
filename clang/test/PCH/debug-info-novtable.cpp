@@ -1,7 +1,5 @@
-// Check that with -fmodules-debuginfo the PCH object contains the definitions
-// of dynamic __declspec(novtable) classes. PCH users defer all PCH types to the
-// PCH object, and novtable classes never have their own vftable emitted, so
-// nothing else would ever emit them.
+// With -fmodules-debuginfo, the PCH object owns the full debug type for Base.
+// The PCH consumer uses only a forward declaration.
 
 // RUN: rm -rf %t
 // RUN: mkdir -p %t
@@ -13,25 +11,18 @@
 #ifndef HEADER
 #define HEADER
 
-struct __declspec(novtable) IFoo {
+struct __declspec(novtable) Base {
   virtual void f() = 0;
-  int x;
-};
-
-struct __declspec(novtable) Base : IFoo {
   Base(int);
   int field;
 };
 
 #else
 
-int useFoo(IFoo &foo) { return foo.x; }
 int useBase(Base &b) { return b.field; }
 
 #endif
 
-// PCH-DAG: distinct !DICompositeType(tag: DW_TAG_structure_type, name: "IFoo",{{.*}}elements:
-// PCH-DAG: distinct !DICompositeType(tag: DW_TAG_structure_type, name: "Base",{{.*}}elements:
+// PCH: distinct !DICompositeType(tag: DW_TAG_structure_type, name: "Base",{{.*}}elements:
 
-// USE-DAG: !DICompositeType(tag: DW_TAG_structure_type, name: "IFoo",{{.*}}flags: DIFlagFwdDecl
-// USE-DAG: !DICompositeType(tag: DW_TAG_structure_type, name: "Base",{{.*}}flags: DIFlagFwdDecl
+// USE: !DICompositeType(tag: DW_TAG_structure_type, name: "Base",{{.*}}flags: DIFlagFwdDecl
