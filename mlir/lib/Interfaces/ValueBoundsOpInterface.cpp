@@ -94,6 +94,11 @@ HyperrectangularSlice::HyperrectangularSlice(OffsetSizeAndStrideOpInterface op)
 static std::optional<int64_t> getConstantIntValue(OpFoldResult ofr) {
   // Case 1: Check for Constant integer.
   if (auto val = llvm::dyn_cast_if_present<Value>(ofr)) {
+    // `m_ConstantInt` also matches a splat vector/tensor constant and binds
+    // its element value. A shaped value has no single constant bound: its
+    // dimensions must be resolved as (value, dim) pairs instead.
+    if (!val.getType().isIntOrIndex())
+      return std::nullopt;
     APSInt intVal;
     if (matchPattern(val, m_ConstantInt(&intVal)))
       return intVal.getSExtValue();
@@ -104,10 +109,6 @@ static std::optional<int64_t> getConstantIntValue(OpFoldResult ofr) {
   if (auto intAttr = dyn_cast_or_null<IntegerAttr>(attr))
     return intAttr.getValue().getSExtValue();
   return std::nullopt;
-}
-
-[[maybe_unused]] static bool isIndexOrIntegerType(Type type) {
-  return type.isIndex() || type.isInteger();
 }
 
 [[maybe_unused]] static bool isIndexLikeType(Type type,
@@ -138,8 +139,7 @@ ValueBoundsConstraintSet::Variable::Variable(OpFoldResult ofr,
   if (dim) {
     assert(isa<ShapedType>(value.getType()) && "expected shaped type");
   } else {
-    assert(isIndexOrIntegerType(value.getType()) &&
-           "expected index or integer type");
+    assert(value.getType().isIntOrIndex() && "expected index or integer type");
   }
 #endif // NDEBUG
   map = AffineMap::get(/*dimCount=*/0, /*symbolCount=*/1,
