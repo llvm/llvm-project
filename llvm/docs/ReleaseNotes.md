@@ -356,6 +356,8 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the AMDGPU Backend
 
+* Initial support for gfx1260
+
 * Added a compiler workaround for async barrier arrivals on gfx1250 and gfx1251
   unless XNACK is explicitly disabled.
 

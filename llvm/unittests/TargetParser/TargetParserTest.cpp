@@ -2591,6 +2591,7 @@ TEST(TargetParserTest, testAMDGPUArch) {
               Triple::AMDGPUSubArch1250S);
     EXPECT_EQ(Triple("amdgpu12.50--").getSubArch(), Triple::AMDGPUSubArch1250);
     EXPECT_EQ(Triple("amdgpu12.51--").getSubArch(), Triple::AMDGPUSubArch1251);
+    EXPECT_EQ(Triple("amdgpu12.60--").getSubArch(), Triple::AMDGPUSubArch1260);
     EXPECT_EQ(Triple("amdgpu122--").getSubArch(), Triple::NoSubArch); // Unknown
     EXPECT_EQ(Triple("amdgpu12.59--").getSubArch(),
               Triple::NoSubArch); // Unknown
@@ -3098,6 +3099,7 @@ TEST(TargetParserTest, testAMDGPUgetGPUKindFromSubArch) {
       {Triple::AMDGPUSubArch1250S, AMDGPU::GK_GFX1250_STRICT},
       {Triple::AMDGPUSubArch1250, AMDGPU::GK_GFX1250},
       {Triple::AMDGPUSubArch1251, AMDGPU::GK_GFX1251},
+      {Triple::AMDGPUSubArch1260, AMDGPU::GK_GFX1260},
 
       // GFX13 family
       {Triple::AMDGPUSubArch13, AMDGPU::GK_GFX13_GENERIC},
@@ -3442,6 +3444,7 @@ TEST(TargetParserTest, testAMDGPUgetLDSGranules) {
       {AMDGPU::GK_GFX1200, Triple::AMDGPUSubArch1200, 1024, 512},
       {AMDGPU::GK_GFX1250, Triple::AMDGPUSubArch1250, 2048, 2048},
       {AMDGPU::GK_GFX1251, Triple::AMDGPUSubArch1251, 2048, 2048},
+      {AMDGPU::GK_GFX1260, Triple::AMDGPUSubArch1260, 2048, 2048},
       {AMDGPU::GK_GFX1310, Triple::AMDGPUSubArch1310, 1024, 1024},
       {AMDGPU::GK_GFX9_4_GENERIC, Triple::AMDGPUSubArch9_4, 512, 1280},
       {AMDGPU::GK_GFX10_1_GENERIC, Triple::AMDGPUSubArch10_1, 512, 512},
@@ -3696,7 +3699,7 @@ TEST(TargetParserTest, testAMDGPUSramEccOnOffModes) {
 
   // gfx12.5 hardwires SRAMECC on, so the modifier is rejected.
   for (StringRef GPU :
-       {"gfx1250-strict", "gfx1250", "gfx1251", "gfx12-5-generic"}) {
+       {"gfx1250-strict", "gfx1250", "gfx1251", "gfx1260", "gfx12-5-generic"}) {
     SCOPED_TRACE(GPU);
     GPUKind Kind = parseArchAMDGCN(GPU);
     const AMDGPUFeatureBitset &Features = getFeatureBitset(Kind);

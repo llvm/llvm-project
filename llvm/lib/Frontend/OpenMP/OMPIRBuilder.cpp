@@ -10496,23 +10496,43 @@ static Error emitTargetCall(
                    : Clause;
     };
 
-    // If a multi-dimensional THREAD_LIMIT is set, it is the OMPX_BARE case, so
-    // the NUM_THREADS clause is overriden by THREAD_LIMIT.
-    SmallVector<Value *, 3> NumThreadsC;
-    Value *MaxThreadsClause =
-        RuntimeAttrs.TeamsThreadLimit.size() == 1
-            ? InitMaxThreadsClause(RuntimeAttrs.MaxThreads.front())
-            : nullptr;
+    assert(RuntimeAttrs.TeamsThreadLimit.size() ==
+               RuntimeAttrs.TargetThreadLimit.size() &&
+           "TeamsThreadLimit and TargetThreadLimit must have the same size.");
 
-    for (auto [TeamsVal, TargetVal] : zip_equal(
-             RuntimeAttrs.TeamsThreadLimit, RuntimeAttrs.TargetThreadLimit)) {
-      Value *TeamsThreadLimitClause = InitMaxThreadsClause(TeamsVal);
-      Value *NumThreads = InitMaxThreadsClause(TargetVal);
+    // Each 'num_threads' dimension must have a corresponding entry in both
+    // 'thread_limit' vectors to compute the per-dimension minimum.
+    assert(RuntimeAttrs.MaxThreads.size() <=
+               RuntimeAttrs.TeamsThreadLimit.size() &&
+           "MaxThreads cannot have more values than TeamsThreadLimit.");
+    assert(RuntimeAttrs.MaxThreads.size() <=
+               RuntimeAttrs.TargetThreadLimit.size() &&
+           "MaxThreads cannot have more values than TargetThreadLimit.");
 
-      CombineMaxThreadsClauses(TeamsThreadLimitClause, NumThreads);
-      CombineMaxThreadsClauses(MaxThreadsClause, NumThreads);
+    SmallVector<Value *, 3> MaxThreads = RuntimeAttrs.MaxThreads;
+    // A null first entry means that 'num_threads' was not specified.
+    if (MaxThreads.empty() || !MaxThreads.front())
+      MaxThreads.assign(RuntimeAttrs.TeamsThreadLimit.size(), nullptr);
 
-      NumThreadsC.push_back(NumThreads ? NumThreads : Builder.getInt32(0));
+    SmallVector<Value *, 3> NumThreads;
+    // The number of dimensions in 'num_threads', when specified, has priority
+    // over 'thread_limit'. When 'num_threads' is not specified, MaxThreads
+    // contains nullptr entries that are ignored when combining the clauses,
+    // and all 'thread_limit' dimensions are processed.
+    for (auto [ThreadLimits, MaxThreadsVal] :
+         llvm::zip(llvm::zip_equal(RuntimeAttrs.TeamsThreadLimit,
+                                   RuntimeAttrs.TargetThreadLimit),
+                   MaxThreads)) {
+      auto [TeamsVal, TargetVal] = ThreadLimits;
+
+      Value *TeamsThreadLimitC = InitMaxThreadsClause(TeamsVal);
+      Value *TargetThreadLimitC = InitMaxThreadsClause(TargetVal);
+      Value *NumThreadsC = InitMaxThreadsClause(MaxThreadsVal);
+
+      CombineMaxThreadsClauses(TeamsThreadLimitC, TargetThreadLimitC);
+      CombineMaxThreadsClauses(TargetThreadLimitC, NumThreadsC);
+
+      NumThreads.push_back(NumThreadsC ? NumThreadsC : Builder.getInt32(0));
     }
 
     unsigned NumTargetItems = Info.NumberOfPtrs;
@@ -10536,7 +10556,7 @@ static Error emitTargetCall(
       DynCGroupMem = Builder.getInt32(0);
 
     KArgs = OpenMPIRBuilder::TargetKernelArgs(
-        NumTargetItems, RTArgs, TripCount, NumTeamsC, NumThreadsC, DynCGroupMem,
+        NumTargetItems, RTArgs, TripCount, NumTeamsC, NumThreads, DynCGroupMem,
         HasNoWait, /*StrictBlocks=*/false, /*StrictThreads=*/false,
         DynCGroupMemFallback);
 
