@@ -188,6 +188,16 @@ add_header_library(
 )
 
 add_header_library(
+  log_range_reduction
+  HDRS
+    log_range_reduction.h
+  DEPENDS
+    libc.src.__support.CPP.simd
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.math.common_constants
+)
+
+add_header_library(
   log10f
   HDRS
     log10f.h
@@ -212,6 +222,7 @@ add_header_library(
   DEPENDS
     libc.src.__support.CPP.simd
     libc.src.__support.math.log2f
+    libc.src.__support.mathvec.log_range_reduction
 )
 
 add_header_library(
