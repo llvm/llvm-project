@@ -6918,10 +6918,6 @@ bool llvm::isGuaranteedToExecuteForEveryIteration(const Instruction *I,
   llvm_unreachable("Instruction not contained in its own parent basic block.");
 }
 
-bool llvm::intrinsicPropagatesPoison(Intrinsic::ID IID) {
-  return Intrinsic::propagatesPoison(IID);
-}
-
 bool llvm::propagatesPoison(const Use &PoisonOp) {
   const Operator *I = cast<Operator>(PoisonOp.getUser());
   switch (I->getOpcode()) {
@@ -6933,7 +6929,7 @@ bool llvm::propagatesPoison(const Use &PoisonOp) {
     return PoisonOp.getOperandNo() == 0;
   case Instruction::Call:
     if (auto *II = dyn_cast<IntrinsicInst>(I))
-      return intrinsicPropagatesPoison(II->getIntrinsicID());
+      return Intrinsic::propagatesPoison(II->getIntrinsicID());
     return false;
   case Instruction::ICmp:
   case Instruction::FCmp:
