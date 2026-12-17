@@ -33,6 +33,22 @@ def X86_Dialect : Dialect {
 }
 
 //===----------------------------------------------------------------------===//
+// X86 type constraints
+//===----------------------------------------------------------------------===//
+
+// A memref in the default memory space. The X86 intrinsics that access memory
+// take a pointer in LLVM address space 0, and the memref lowering keeps the
+// memory space of the buffer, so other memory spaces cannot be lowered. An
+// integer memory space of 0 is stored as no memory space, so it is accepted.
+class X86_DefaultMemSpaceMemRefOf<list<Type> allowedTypes>
+    : ConfinedType<MemRefOf<allowedTypes>,
+                   [CPred<"!::llvm::cast<::mlir::MemRefType>($_self)"
+                          ".getMemorySpace()">],
+                   MemRefOf<allowedTypes>.summary # " in the default memory "
+                   "space",
+                   "::mlir::MemRefType">;
+
+//===----------------------------------------------------------------------===//
 // AVX512 op definitions
 //===----------------------------------------------------------------------===//
 
@@ -566,7 +582,7 @@ def BcstToPackedF32Op
     %dst = x86.avx.bcst_to_f32.packed %a : memref<1xf16> -> vector<8xf32>
     ```
   }];
-  let arguments = (ins MemRefOf<[BF16, F16]>:$a);
+  let arguments = (ins X86_DefaultMemSpaceMemRefOf<[BF16, F16]>:$a);
   let results = (outs VectorOfLengthAndType<[4, 8], [F32]>:$dst);
   let assemblyFormat =
     "$a  attr-dict`:` type($a)`->` type($dst)";
@@ -618,7 +634,7 @@ def CvtPackedEvenIndexedToF32Op
     %dst = x86.avx.cvt.packed.even.indexed_to_f32 %a : memref<16xf16> -> vector<8xf32>
     ```
   }];
-  let arguments = (ins MemRefOf<[BF16, F16]>:$a);
+  let arguments = (ins X86_DefaultMemSpaceMemRefOf<[BF16, F16]>:$a);
   let results = (outs VectorOfLengthAndType<[4, 8], [F32]>:$dst);
   let assemblyFormat =
     "$a  attr-dict`:` type($a)`->` type($dst)";
@@ -665,7 +681,7 @@ def CvtPackedOddIndexedToF32Op
     %dst = x86.avx.cvt.packed.odd.indexed_to_f32 %a : memref<16xf16> -> vector<8xf32>
     ```
   }];
-  let arguments = (ins MemRefOf<[BF16, F16]>:$a);
+  let arguments = (ins X86_DefaultMemSpaceMemRefOf<[BF16, F16]>:$a);
   let results = (outs VectorOfLengthAndType<[4, 8], [F32]>:$dst);
   let assemblyFormat =
     "$a  attr-dict`:` type($a)`->` type($dst)";
@@ -864,7 +880,8 @@ def TileLoadOp : AMX_Op<"tile_load", [
       %0 = x86.amx.tile_load %arg0[%c0], %stride : memref<?xi8> into !x86.amx.tile<16x64xi8>
     ```
   }];
-  let arguments = (ins Arg<AnyMemRef, "load base", [MemRead]>:$base,
+  let arguments = (ins Arg<X86_DefaultMemSpaceMemRefOf<[AnyType]>, "load base",
+                       [MemRead]>:$base,
                    Variadic<Index>:$indices,
                    Optional<Index>:$stride);
   let results = (outs AnyAMXTile:$res);
@@ -934,7 +951,8 @@ def TileStoreOp : AMX_Op<"tile_store", [
       x86.amx.tile_store %arg1[%c0], %0, %stride : memref<?xi8>, !x86.amx.tile<16x64xi8>
     ```
   }];
-  let arguments = (ins Arg<AnyMemRef, "store base", [MemWrite]>:$base,
+  let arguments = (ins Arg<X86_DefaultMemSpaceMemRefOf<[AnyType]>, "store base",
+                       [MemWrite]>:$base,
                    Variadic<Index>:$indices,
                    AnyAMXTile:$val,
                    Optional<Index>:$stride);

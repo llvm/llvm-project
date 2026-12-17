@@ -194,3 +194,21 @@ func.func @tile_mov_row_negative_row() {
   %1 = x86.amx.tile_mov_row %0[%row] : !x86.amx.tile<16x16xf32> -> vector<16xf32>
   return
 }
+
+// -----
+
+func.func @load_base_memory_space(%arg0: memref<?x?xi8, 1>) {
+  %0 = arith.constant 0 : index
+  // expected-error@+1 {{'x86.amx.tile_load' op operand #0 must be memref of any non-token type values in the default memory space, but got 'memref<?x?xi8, 1>'}}
+  %1 = x86.amx.tile_load %arg0[%0, %0] : memref<?x?xi8, 1> into !x86.amx.tile<16x64xi8>
+  return
+}
+
+// -----
+
+func.func @store_base_memory_space(%arg0: memref<?x?xf32, 1>, %arg1: !x86.amx.tile<16x16xf32>) {
+  %0 = arith.constant 0 : index
+  // expected-error@+1 {{'x86.amx.tile_store' op operand #0 must be memref of any non-token type values in the default memory space, but got 'memref<?x?xf32, 1>'}}
+  x86.amx.tile_store %arg0[%0, %0], %arg1 : memref<?x?xf32, 1>, !x86.amx.tile<16x16xf32>
+  return
+}
