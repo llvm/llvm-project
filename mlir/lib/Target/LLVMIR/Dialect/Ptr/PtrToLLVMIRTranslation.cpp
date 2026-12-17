@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Target/LLVMIR/Dialect/Ptr/PtrToLLVMIRTranslation.h"
+#include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/Ptr/IR/PtrOps.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/Operation.h"
@@ -183,17 +184,19 @@ translateStoreOp(StoreOp storeOp, llvm::IRBuilderBase &builder,
 static LogicalResult
 translateTypeOffsetOp(TypeOffsetOp typeOffsetOp, llvm::IRBuilderBase &builder,
                       LLVM::ModuleTranslation &moduleTranslation) {
-  // Translate the element type to LLVM type
-  llvm::Type *elementType =
-      moduleTranslation.convertType(typeOffsetOp.getElementType());
-  if (!elementType)
-    return typeOffsetOp.emitError("Failed to translate the element type");
+  // The type translator expects LLVM-compatible types and does not report
+  // failure, so reject other types, such as memrefs, before translating.
+  Type mlirElementType = typeOffsetOp.getElementType();
+  if (!LLVM::isCompatibleType(mlirElementType))
+    return typeOffsetOp.emitError("cannot translate element type ")
+           << mlirElementType << " to LLVM IR";
+  Type mlirResultType = typeOffsetOp.getResult().getType();
+  if (!LLVM::isCompatibleType(mlirResultType))
+    return typeOffsetOp.emitError("cannot translate result type ")
+           << mlirResultType << " to LLVM IR";
 
-  // Translate result type
-  llvm::Type *resultType =
-      moduleTranslation.convertType(typeOffsetOp.getResult().getType());
-  if (!resultType)
-    return typeOffsetOp.emitError("Failed to translate the result type");
+  llvm::Type *elementType = moduleTranslation.convertType(mlirElementType);
+  llvm::Type *resultType = moduleTranslation.convertType(mlirResultType);
 
   // Use GEP with null pointer to compute type size/offset.
   llvm::Value *nullPtr = llvm::Constant::getNullValue(builder.getPtrTy(0));
