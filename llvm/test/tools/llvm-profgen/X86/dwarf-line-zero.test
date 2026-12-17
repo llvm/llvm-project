@@ -70,9 +70,10 @@
 # DISASM-DWARF-NEXT: 401030: nop outer:1{{$}}
 # DISASM-DWARF-NEXT: 401031: nop mid:3 @ outer:2{{$}}
 # DISASM-DWARF-NEXT: 401032: nop mid @ outer:2{{$}}
-# DISASM-DWARF-NEXT: 401033: nop outer:4{{$}}
-# DISASM-DWARF-NEXT: 401034: jne {{.*}} outer:4{{$}}
-# DISASM-DWARF-NEXT: 401036: retq outer:4{{$}}
+# DISASM-DWARF-NEXT: 401033: nop peer:7 @ outer:2{{$}}
+# DISASM-DWARF-NEXT: 401034: nop outer:4{{$}}
+# DISASM-DWARF-NEXT: 401035: jne {{.*}} outer:4{{$}}
+# DISASM-DWARF-NEXT: 401037: retq outer:4{{$}}
 # DISASM-DWARF:      <neg_offset>:
 # DISASM-DWARF-NEXT: 401040: nop neg_offset:0{{$}}
 # DISASM-DWARF-NEXT: 401041: nop neg_offset:65531{{$}}
@@ -88,11 +89,13 @@
 # NONCS:      leaf_zero:100:0
 # NONCS-NEXT:  2: 10
 # NONCS-NEXT:  4: 10
-# NONCS-NEXT: outer:70:0
+# NONCS-NEXT: outer:80:0
 # NONCS-NEXT:  1: 10
 # NONCS-NEXT:  4: 10
 # NONCS-NEXT:  2: mid:20
 # NONCS-NEXT:   3: 10
+# NONCS-NEXT:  2: peer:10
+# NONCS-NEXT:   7: 10
 # NONCS-NEXT: callee:30:7
 # NONCS-NEXT:  0: 10
 # NONCS-NEXT:  1: 10
@@ -102,6 +105,7 @@
 # NONCS-NEXT:  1: 10
 # NONCS-NEXT:  65531: 10
 # NONCS-NEXT: start_zero:30:0
+# NONCS-NOT:  {{.}}
 
 # VTABLE:      Function: leaf_zero: 11, 1, 2 sampled lines
 # VTABLE-NEXT: Samples collected in the function's body {
@@ -110,12 +114,12 @@
 # VTABLE-NEXT:   4: 1
 # VTABLE-NEXT: }
 
-# CS:      [leaf_zero]:4:1
-# CS-NEXT:  2: 1
-# CS-NEXT: [outer]:4:2
+# CS:      [outer]:5:2
 # CS-NEXT:  1: 1
-# CS-NEXT:  2: 1 mid:1
+# CS-NEXT:  2: 2 mid:1 peer:1
 # CS-NEXT:  4: 2 outer:2
+# CS-NEXT: [leaf_zero]:4:1
+# CS-NEXT:  2: 1
 # CS-NEXT: [callee]:3:1
 # CS-NEXT:  0: 1
 # CS-NEXT:  1: 1
@@ -123,10 +127,14 @@
 # CS-NEXT: [outer:2 @ mid]:2:0
 # CS-NEXT:  3: 1
 # CS-NEXT:  !Attributes: 1
+# CS-NEXT: [outer:2 @ peer]:1:0
+# CS-NEXT:  7: 1
+# CS-NEXT:  !Attributes: 1
 
 # CS-PREINL: [leaf_zero]:4:1
 # CS-PREINL: [callee]:3:1
 # CS-PREINL: [outer:2 @ mid]:2:0
+# CS-PREINL: [outer:2 @ peer]:1:0
 
 #--- binary.yaml
 --- !ELF
@@ -164,12 +172,12 @@ Sections:
     ## 40101b..40101f    (5B padding)
     ## 401020 start_zero (3B): nop; nop; retq
     ## 401023..40102f    (13B padding)
-    ## 401030 outer      (7B): nop; nop; nop; nop; jne 0x401030; retq
-    ## 401037..40103f    (9B padding)
+    ## 401030 outer      (8B): nop; nop; nop; nop; nop; jne 0x401030; retq
+    ## 401038..40103f    (8B padding)
     ## 401040 neg_offset (3B): nop; nop; retq
     ## 401043..40104f    (13B padding)
     ## 401050 probe_func (3B): nop; nop; retq
-    Content: 9090C3CCCCCCCCCCCCCCCCCCCCCCCCCC909090E8E8FFFFFF9090C3CCCCCCCCCC9090C3CCCCCCCCCCCCCCCCCCCCCCCCCC9090909075FAC3CCCCCCCCCCCCCCCCCC9090C3CCCCCCCCCCCCCCCCCCCCCCCCCC9090C3
+    Content: 9090C3CCCCCCCCCCCCCCCCCCCCCCCCCC909090E8E8FFFFFF9090C3CCCCCCCCCC9090C3CCCCCCCCCCCCCCCCCCCCCCCCCC909090909075F9C3CCCCCCCCCCCCCCCC9090C3CCCCCCCCCCCCCCCCCCCCCCCCCC9090C3
   - Name:         .rodata
     Type:         SHT_PROGBITS
     Flags:        [ SHF_ALLOC ]
@@ -201,7 +209,7 @@ Symbols:
     Section: .text
     Binding: STB_GLOBAL
     Value:   0x401030
-    Size:    0x7
+    Size:    0x8
   - Name:    neg_offset
     Type:    STT_FUNC
     Section: .text
@@ -313,7 +321,7 @@ DWARF:
             - Value: 0x0
             - Value: 0x401000
             - Value: 0x53
-        ## Abstract subprograms at fixed CU-relative offsets 0x23 (mid) and 0x2c (inner).
+        ## Abstract subprograms at fixed CU-relative offsets 0x23 (mid), 0x2c (inner), and 0x37 (peer).
         - AbbrCode: 2
           Values:
             - CStr:  mid
@@ -325,6 +333,12 @@ DWARF:
             - CStr:  inner
             - Value: 1
             - Value: 300
+            - Value: 1
+        - AbbrCode: 2
+          Values:
+            - CStr:  peer
+            - Value: 1
+            - Value: 400
             - Value: 1
         ## Concrete subprograms.
         - AbbrCode: 3
@@ -354,7 +368,7 @@ DWARF:
             - Value: 1
             - Value: 100
             - Value: 0x401030
-            - Value: 0x7
+            - Value: 0x8
         - AbbrCode: 5
           Values:
             - Value: 0x23
@@ -370,6 +384,13 @@ DWARF:
             - Value: 1
             - Value: 0
         - AbbrCode: 0
+        - AbbrCode: 6
+          Values:
+            - Value: 0x37
+            - Value: 0x401033
+            - Value: 0x1
+            - Value: 1
+            - Value: 102
         - AbbrCode: 0
         - AbbrCode: 3
           Values:
@@ -451,7 +472,7 @@ DWARF:
         - Opcode:    DW_LNS_advance_line
           SData:     1
         - Opcode:    DW_LNS_copy
-        ## outer: 401030 -> line 101, 401031 (mid) -> line 203, 401032 (mid->inner) -> line 305, 401033..401034 -> line 104
+        ## outer: 401030 -> line 101, 401031 (mid) -> line 203, 401032 (mid->inner) -> line 305, 401033 (peer) -> line 407, 401034..401035 -> line 104
         - Opcode:    DW_LNS_advance_pc
           Data:      0xF
         - Opcode:    DW_LNS_advance_line
@@ -470,11 +491,16 @@ DWARF:
         - Opcode:    DW_LNS_advance_pc
           Data:      1
         - Opcode:    DW_LNS_advance_line
-          SData:     -201
+          SData:     102
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     -303
         - Opcode:    DW_LNS_copy
         ## neg_offset: 401040 -> line 10, 401041 -> line 5 (offset 65531), 401042 -> line 11
         - Opcode:    DW_LNS_advance_pc
-          Data:      0xD
+          Data:      0xC
         - Opcode:    DW_LNS_advance_line
           SData:     -94
         - Opcode:    DW_LNS_copy
@@ -514,7 +540,7 @@ DWARF:
 401000-401002:10
 401011-40101a:10
 401020-401022:10
-401030-401036:10
+401030-401037:10
 401040-401042:10
 1
 401013->401000:7
@@ -540,5 +566,5 @@ PERF_RECORD_MMAP2 1234/1234: [0x401000(0x1000) @ 0x1000 00:00 0 0]: r-xp /tmp/dw
 	          401018
  0x401002/0x401018/P/-/-/0  0x401013/0x401000/P/-/-/0  0x70000000/0x401010/P/-/-/0
 
-	          401033
- 0x401034/0x401030/P/-/-/0  0x401034/0x401030/P/-/-/0
+	          401034
+ 0x401035/0x401030/P/-/-/0  0x401035/0x401030/P/-/-/0

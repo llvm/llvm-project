@@ -326,8 +326,10 @@ bool ProfiledBinary::inlineContextEqual(uint64_t Address1, uint64_t Address2) {
     return false;
   if (Context1.empty())
     return false;
-  // The leaf frame contains location within the leaf, and it
-  // needs to be remove that as it's not part of the calling context
+  // Ignore the location within the leaf frame since it is not part of the
+  // calling context, but still require matching leaf function names.
+  if (Context1.back().Func != Context2.back().Func)
+    return false;
   return std::equal(Context1.begin(), Context1.begin() + Context1.size() - 1,
                     Context2.begin(), Context2.begin() + Context2.size() - 1);
 }
