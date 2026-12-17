@@ -916,7 +916,7 @@ define amdgpu_ps <2 x float> @xor_multiuse_xor_xor(i32 %a, i32 %b, i32 %c, i32 %
 define amdgpu_ps float @xnor_v2i16(<2 x i16> %a, <2 x i16> %b) {
 ; GFX950-LABEL: xnor_v2i16:
 ; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_bitop3_b32 v0, v0, -1, v1 bitop3:0x96
+; GFX950-NEXT:    v_xnor_b32_e32 v0, v0, v1
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
 ; GFX1250-LABEL: xnor_v2i16:
@@ -925,7 +925,7 @@ define amdgpu_ps float @xnor_v2i16(<2 x i16> %a, <2 x i16> %b) {
 ; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_xor3_b32 v0, v0, v1, -1
+; GFX1250-NEXT:    v_xnor_b32_e32 v0, v0, v1
 ; GFX1250-NEXT:    ; return to shader part epilog
   %xor = xor <2 x i16> %a, %b
   %not = xor <2 x i16> %xor, splat (i16 -1)
@@ -1839,8 +1839,7 @@ define amdgpu_ps <2 x float> @s_xor_multiuse_xor_xor(i32 inreg %a, i32 inreg %b,
 define amdgpu_ps float @s_xnor_v2i16(<2 x i16> inreg %a, <2 x i16> inreg %b) {
 ; GFX950-LABEL: s_xnor_v2i16:
 ; GFX950:       ; %bb.0:
-; GFX950-NEXT:    s_xor_b32 s0, s0, s1
-; GFX950-NEXT:    s_xor_b32 s0, s0, -1
+; GFX950-NEXT:    s_xnor_b32 s0, s0, s1
 ; GFX950-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX950-NEXT:    ; return to shader part epilog
 ;
@@ -1850,9 +1849,8 @@ define amdgpu_ps float @s_xnor_v2i16(<2 x i16> inreg %a, <2 x i16> inreg %b) {
 ; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    s_xor_b32 s0, s0, s1
-; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_xor_b32 s0, s0, -1
+; GFX1250-NEXT:    s_xnor_b32 s0, s0, s1
+; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX1250-NEXT:    ; return to shader part epilog
   %xor = xor <2 x i16> %a, %b
