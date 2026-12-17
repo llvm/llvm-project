@@ -20,6 +20,7 @@ file(GLOB COPYPROF_HEADERS ../*.h)
 set(COPYPROF_NOINST_TEST_SOURCES
   driver.cpp
   copyprof_allocator_test.cpp
+  copyprof_file_backend_test.cpp
   copyprof_interceptors_test.cpp
   copyprof_report_buffer_test.cpp
   copyprof_report_sink_test.cpp
@@ -29,7 +30,8 @@ set(COPYPROF_NOINST_TEST_SOURCES
 include_directories(.. ../..)
 
 set(COPYPROF_UNIT_TEST_HEADERS
-  ${COPYPROF_HEADERS})
+  ${COPYPROF_HEADERS}
+  ${COMPILER_RT_SOURCE_DIR}/include/profile/CopyProfData.inc)
 
 set(COPYPROF_UNITTEST_LINK_FLAGS
   ${COMPILER_RT_UNITTEST_LINK_FLAGS})
