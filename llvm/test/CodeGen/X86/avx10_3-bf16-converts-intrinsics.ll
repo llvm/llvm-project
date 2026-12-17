@@ -7,7 +7,7 @@ define <16 x i8> @test_128_vcvtbf162bf8(<8 x bfloat> %a) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbf162bf8 %xmm0, %xmm0 # encoding: [0x62,0xf2,0xfe,0x08,0x74,0xc0]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -23,7 +23,7 @@ define <16 x i8> @test_128_mem_vcvtbf162bf8(ptr %p) {
 ; X86-NEXT:    vcvtbf162bf8x (%eax), %xmm0 # encoding: [0x62,0xf2,0xfe,0x08,0x74,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %a = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -41,7 +41,7 @@ define <16 x i8> @test_128_broadcast_vcvtbf162bf8(ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %a = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -495,7 +495,7 @@ define <16 x i8> @test_128_vcvtbf162bf8s(<8 x bfloat> %a) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbf162bf8s %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x74,0xc0]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8s128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8s128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -511,7 +511,7 @@ define <16 x i8> @test_128_mem_vcvtbf162bf8s(ptr %p) {
 ; X86-NEXT:    vcvtbf162bf8sx (%eax), %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x74,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %a = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8s128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8s128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -529,7 +529,7 @@ define <16 x i8> @test_128_broadcast_vcvtbf162bf8s(ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %a = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8s128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162bf8s128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -983,7 +983,7 @@ define <16 x i8> @test_128_vcvtbf162hf8(<8 x bfloat> %a) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbf162hf8 %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x18,0xc0]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -999,7 +999,7 @@ define <16 x i8> @test_128_mem_vcvtbf162hf8(ptr %p) {
 ; X86-NEXT:    vcvtbf162hf8x (%eax), %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x18,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %a = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -1017,7 +1017,7 @@ define <16 x i8> @test_128_broadcast_vcvtbf162hf8(ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %a = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -1471,7 +1471,7 @@ define <16 x i8> @test_128_vcvtbf162hf8s(<8 x bfloat> %a) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbf162hf8s %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x1b,0xc0]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8s128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8s128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -1487,7 +1487,7 @@ define <16 x i8> @test_128_mem_vcvtbf162hf8s(ptr %p) {
 ; X86-NEXT:    vcvtbf162hf8sx (%eax), %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x1b,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %a = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8s128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8s128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -1505,7 +1505,7 @@ define <16 x i8> @test_128_broadcast_vcvtbf162hf8s(ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %a = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8s128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162hf8s128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -1959,7 +1959,7 @@ define <16 x i8> @test_128_vcvtbf162uf8(<8 x bfloat> %a) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbf162uf8 %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x16,0xc0]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -1975,7 +1975,7 @@ define <16 x i8> @test_128_mem_vcvtbf162uf8(ptr %p) {
 ; X86-NEXT:    vcvtbf162uf8x (%eax), %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x16,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %a = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -1993,7 +1993,7 @@ define <16 x i8> @test_128_broadcast_vcvtbf162uf8(ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %a = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -2447,7 +2447,7 @@ define <16 x i8> @test_128_vcvtbf162uf8s(<8 x bfloat> %a) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbf162uf8s %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x17,0xc0]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8s128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8s128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -2463,7 +2463,7 @@ define <16 x i8> @test_128_mem_vcvtbf162uf8s(ptr %p) {
 ; X86-NEXT:    vcvtbf162uf8sx (%eax), %xmm0 # encoding: [0x62,0xf5,0xfe,0x08,0x17,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %a = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8s128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8s128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -2481,7 +2481,7 @@ define <16 x i8> @test_128_broadcast_vcvtbf162uf8s(ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %a = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8s128(<8 x bfloat> %a, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbf162uf8s128(<8 x bfloat> %a, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -6595,7 +6595,7 @@ define <16 x i8> @test_128_vcvtbiasbf162bf8(<8 x i16> %a, <8 x bfloat> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbiasbf162bf8 %xmm1, %xmm0, %xmm0 # encoding: [0x62,0xf2,0xfc,0x08,0x74,0xc1]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -6611,7 +6611,7 @@ define <16 x i8> @test_128_mem_vcvtbiasbf162bf8(<8 x i16> %a, ptr %p) {
 ; X86-NEXT:    vcvtbiasbf162bf8 (%eax), %xmm0, %xmm0 # encoding: [0x62,0xf2,0xfc,0x08,0x74,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %b = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -6629,7 +6629,7 @@ define <16 x i8> @test_128_broadcast_vcvtbiasbf162bf8(<8 x i16> %a, ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %b = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -7107,7 +7107,7 @@ define <16 x i8> @test_128_vcvtbiasbf162bf8s(<8 x i16> %a, <8 x bfloat> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbiasbf162bf8s %xmm1, %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x74,0xc1]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -7123,7 +7123,7 @@ define <16 x i8> @test_128_mem_vcvtbiasbf162bf8s(<8 x i16> %a, ptr %p) {
 ; X86-NEXT:    vcvtbiasbf162bf8s (%eax), %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x74,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %b = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -7141,7 +7141,7 @@ define <16 x i8> @test_128_broadcast_vcvtbiasbf162bf8s(<8 x i16> %a, ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %b = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162bf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -7619,7 +7619,7 @@ define <16 x i8> @test_128_vcvtbiasbf162hf8(<8 x i16> %a, <8 x bfloat> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbiasbf162hf8 %xmm1, %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x18,0xc1]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -7635,7 +7635,7 @@ define <16 x i8> @test_128_mem_vcvtbiasbf162hf8(<8 x i16> %a, ptr %p) {
 ; X86-NEXT:    vcvtbiasbf162hf8 (%eax), %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x18,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %b = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -7653,7 +7653,7 @@ define <16 x i8> @test_128_broadcast_vcvtbiasbf162hf8(<8 x i16> %a, ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %b = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -8131,7 +8131,7 @@ define <16 x i8> @test_128_vcvtbiasbf162hf8s(<8 x i16> %a, <8 x bfloat> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vcvtbiasbf162hf8s %xmm1, %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x1b,0xc1]
 ; CHECK-NEXT:    ret{{[l|q]}} # encoding: [0xc3]
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -8147,7 +8147,7 @@ define <16 x i8> @test_128_mem_vcvtbiasbf162hf8s(<8 x i16> %a, ptr %p) {
 ; X86-NEXT:    vcvtbiasbf162hf8s (%eax), %xmm0, %xmm0 # encoding: [0x62,0xf5,0xfc,0x08,0x1b,0x00]
 ; X86-NEXT:    retl # encoding: [0xc3]
   %b = load <8 x bfloat>, ptr %p
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
@@ -8165,7 +8165,7 @@ define <16 x i8> @test_128_broadcast_vcvtbiasbf162hf8s(<8 x i16> %a, ptr %p) {
   %bcst = load bfloat, ptr %p
   %v0 = insertelement <8 x bfloat> poison, bfloat %bcst, i32 0
   %b = shufflevector <8 x bfloat> %v0, <8 x bfloat> poison, <8 x i32> zeroinitializer
-  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> undef, i8 -1)
+  %r = call <16 x i8> @llvm.x86.avx10.mask.vcvtbiasbf162hf8s128(<8 x i16> %a, <8 x bfloat> %b, <16 x i8> poison, i8 -1)
   ret <16 x i8> %r
 }
 
