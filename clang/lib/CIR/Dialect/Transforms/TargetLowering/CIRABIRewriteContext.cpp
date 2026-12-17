@@ -1386,8 +1386,8 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
       unsigned numVectors = tupleTy.getNumVectors();
       mlir::Type vecTy = tupleTy.getVectorType();
       Location loc = funcOp.getLoc();
-      SmallVector<OpOperand *> bodyUses(llvm::make_pointer_range(
-          blockArg.getUses()));
+      SmallVector<OpOperand *> bodyUses(
+          llvm::make_pointer_range(blockArg.getUses()));
 
       blockArg.setType(vecTy);
       for (unsigned v = 1; v < numVectors; ++v)

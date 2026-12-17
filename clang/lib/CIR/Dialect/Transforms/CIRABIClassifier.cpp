@@ -446,8 +446,8 @@ static const llvm::abi::Type *mapCIRType(mlir::Type type,
             cirVectorKindToABI(vecTy.getKind()));
       })
       .Case([&](cir::SveTupleType tupleTy) {
-        const auto *vecAbi = cast<llvm::abi::VectorType>(mapCIRType(
-            tupleTy.getVectorType(), typeMapper, dl, cirDL, modOp));
+        const auto *vecAbi = cast<llvm::abi::VectorType>(
+            mapCIRType(tupleTy.getVectorType(), typeMapper, dl, cirDL, modOp));
         return tb.getTupleType(vecAbi, tupleTy.getNumVectors());
       })
       .Case([&](cir::ArrayType arrTy) {
