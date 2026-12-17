@@ -379,8 +379,8 @@ public:
 
   uint64_t getLDSTAddr() const;
 
-  static bool classof(const InputSectionBase *d) {
-    return d->kind() == InputSectionBase::Synthetic && d->name == ".text.patch";
+  static bool classof(const InputSection *d) {
+    return d->kind() == InputSection::Synthetic && d->name == ".text.patch";
   }
 
   // The Section we are patching.
@@ -447,9 +447,9 @@ void AArch64Err843419Patcher::init() {
         continue;
       if (auto *sec = def->section; sec && sec->isDirectToOS()) {
         if (def->isSection())
-          sectionMap[cast<InputSection>(sec)].first = def;
+          sectionMap[sec].first = def;
         else if (sec->flags & SHF_EXECINSTR)
-          sectionMap[cast<InputSection>(sec)].second.push_back(def);
+          sectionMap[sec].second.push_back(def);
       }
     }
   }

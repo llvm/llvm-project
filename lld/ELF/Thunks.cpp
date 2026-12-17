@@ -616,7 +616,7 @@ public:
 } // end anonymous namespace
 
 Defined *Thunk::addSymbol(StringRef name, uint8_t type, uint64_t value,
-                          InputSectionBase &section) {
+                          InputSection &section) {
   Defined *d =
       addSyntheticLocal(ctx, name, type, value + offset, /*size=*/0, section);
   syms.push_back(d);
@@ -1259,7 +1259,7 @@ InputSection *MipsThunk::getTargetInputSection() const {
   auto &dr = cast<Defined>(destination);
   if (!dr.section->isDirectToOS())
     return nullptr;
-  return cast<InputSection>(dr.section);
+  return dr.section;
 }
 
 // Write microMIPS R2-R5 LA25 thunk code
@@ -1286,7 +1286,7 @@ InputSection *MicroMipsThunk::getTargetInputSection() const {
   auto &dr = cast<Defined>(destination);
   if (!dr.section->isDirectToOS())
     return nullptr;
-  return cast<InputSection>(dr.section);
+  return dr.section;
 }
 
 // Write microMIPS R6 LA25 thunk code
@@ -1313,7 +1313,7 @@ InputSection *MicroMipsR6Thunk::getTargetInputSection() const {
   auto &dr = cast<Defined>(destination);
   if (!dr.section->isDirectToOS())
     return nullptr;
-  return cast<InputSection>(dr.section);
+  return dr.section;
 }
 
 void elf::writePPC32PltCallStub(Ctx &ctx, uint8_t *buf, uint64_t p,
