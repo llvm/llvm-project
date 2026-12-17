@@ -2061,6 +2061,22 @@ void Target::SymbolsDidLoad(ModuleList &module_list) {
   }
 }
 
+void Target::SectionDidUnload(const Section &section) {
+  ModuleSP module_sp = section.GetModule();
+  if (!m_valid || !module_sp)
+    return;
+
+  if (!module_sp->IsLoadedInTarget(this)) {
+    ModuleList modules;
+    modules.Append(module_sp);
+    ModulesDidUnload(modules, /*delete_locations=*/false);
+    return;
+  }
+
+  m_breakpoint_list.SectionDidUnload(section);
+  m_internal_breakpoint_list.SectionDidUnload(section);
+}
+
 void Target::ModulesDidUnload(ModuleList &module_list, bool delete_locations) {
   if (m_valid && module_list.GetSize()) {
     UnloadModuleSections(module_list);

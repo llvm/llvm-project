@@ -1503,22 +1503,24 @@ bool Module::IsExecutable() {
     return GetObjectFile()->IsExecutable();
 }
 
-bool Module::IsLoadedInTarget(Target *target) {
-  ObjectFile *obj_file = GetObjectFile();
-  if (obj_file) {
-    SectionList *sections = GetSectionList();
-    if (sections != nullptr) {
-      size_t num_sections = sections->GetSize();
-      for (size_t sect_idx = 0; sect_idx < num_sections; sect_idx++) {
-        SectionSP section_sp = sections->GetSectionAtIndex(sect_idx);
-        if (section_sp->GetLoadBaseProcessAddress(target).GetValue() !=
-            LLDB_INVALID_ADDRESS) {
-          return true;
-        }
-      }
-    }
+// Whether a section in \a sections, or one of its children, is loaded in
+// \a target. A loader can load a child section by itself, such as an ELF
+// section inside a PT_LOAD segment.
+static bool IsAnySectionLoaded(const SectionList &sections, Target *target) {
+  for (const SectionSP &section_sp : sections) {
+    if (target->GetSectionLoadAddress(section_sp).GetValue() !=
+            LLDB_INVALID_ADDRESS ||
+        IsAnySectionLoaded(section_sp->GetChildren(), target))
+      return true;
   }
   return false;
+}
+
+bool Module::IsLoadedInTarget(Target *target) {
+  if (!target || !GetObjectFile())
+    return false;
+  SectionList *sections = GetSectionList();
+  return sections && IsAnySectionLoaded(*sections, target);
 }
 
 bool Module::SetArchitecture(const ArchSpec &new_arch) {

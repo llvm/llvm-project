@@ -1762,9 +1762,8 @@ static bool ShouldShowError(Process &process) {
 
 static ProcessAddress
 ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
-  // Reset the IsIndirect flag here, in case the location changes from pointing
-  // from an indirect symbol to a regular symbol.
-  constituent.SetIsIndirect(false);
+  // A location can change from an indirect symbol to a regular one.
+  constituent.SetIndirectResolverAddress(LLDB_INVALID_ADDRESS);
 
   Target &target = proc.GetTarget();
 
@@ -1779,9 +1778,9 @@ ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
   // An indirect symbol is involved. Resolving it calls a function in the
   // inferior, which returns a bare address. That only names an address in the
   // default address space.
-  if (!constituent.GetAddress()
-           .GetProcessAddress(&target)
-           .IsInDefaultAddressSpace())
+  const ProcessAddress resolver_addr =
+      constituent.GetAddress().GetProcessAddress(&target);
+  if (!resolver_addr.IsInDefaultAddressSpace())
     return LLDB_INVALID_ADDRESS;
 
   Status error;
@@ -1801,7 +1800,7 @@ ComputeConstituentLoadAddress(BreakpointLocation &constituent, Process &proc) {
   }
 
   Address resolved_address(load_addr);
-  constituent.SetIsIndirect(true);
+  constituent.SetIndirectResolverAddress(resolver_addr.GetValue());
   return resolved_address.GetOpcodeLoadAddress(&target);
 }
 

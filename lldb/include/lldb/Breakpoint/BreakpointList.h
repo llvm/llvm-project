@@ -136,6 +136,8 @@ public:
   void UpdateBreakpointsWhenModuleIsReplaced(lldb::ModuleSP old_module_sp,
                                              lldb::ModuleSP new_module_sp);
 
+  void SectionDidUnload(const Section &section);
+
   void ClearAllBreakpointSites();
 
   /// Resets the hit count of all breakpoints.
