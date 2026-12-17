@@ -26,6 +26,10 @@ void main(uint GI : SV_GroupThreadID) {
   int x = 3;
   array[1].ManyBufs[x][0] = 4.0f; // ok
 
+  // dynamic indexing of local copy of struct array with resources is ok
+  A localArray[10] = array;
+  localArray[GI].Buf[GI] = 5.0f;
+
   // expected-error@+1 {{index for struct array inside cbuffer that contains resources must be a constant integer expression}}
   ((array))[GI].Buf[0] = 1.0f;
 
@@ -42,10 +46,7 @@ void main(uint GI : SV_GroupThreadID) {
   constant.Buf[GI] = 1.0f;
 
   float scalar = ((array))[GI].f;
-  A localArray[2];
-  A dynamicLocal = ((localArray))[GI];
 
-  // dynamic indexing of local copy of struct array with resources is ok
-  A local[10] = array;
-  local[GI].Buf[GI] = 5.0f; 
+  A localArray2[2];
+  A dynamicLocal = ((localArray2))[GI];
 }
