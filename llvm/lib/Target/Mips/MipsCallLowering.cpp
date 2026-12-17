@@ -224,6 +224,9 @@ MipsOutgoingValueHandler::assignCustomValue(CallLowering::ArgInfo &Arg,
   if (!STI.isLittle())
     std::swap(Lo, Hi);
 
+  MIB.addUse(VALo.getLocReg(), RegState::Implicit);
+  MIB.addUse(VAHi.getLocReg(), RegState::Implicit);
+
   // If we can return a thunk, just include the register copies. The unmerge can
   // be emitted earlier.
   if (Thunk) {
@@ -305,6 +308,11 @@ bool MipsCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
                                             ArrayRef<ArrayRef<Register>> VRegs,
                                             FunctionLoweringInfo &FLI) const {
 
+  // GlobalISel has no soft-float support: it would select FPU instructions or
+  // fail to select. Fall back to SelectionDAG when allowed.
+  if (MIRBuilder.getMF().getSubtarget<MipsSubtarget>().useSoftFloat())
+    return false;
+
   // Quick exit if there aren't any args.
   if (F.arg_empty())
     return true;
@@ -332,9 +340,7 @@ bool MipsCallLowering::lowerFormalArguments(MachineIRBuilder &MIRBuilder,
   MipsCCState CCInfo(F.getCallingConv(), F.isVarArg(), MF, ArgLocs,
                      F.getContext());
 
-  const MipsTargetMachine &TM =
-      static_cast<const MipsTargetMachine &>(MF.getTarget());
-  const MipsABIInfo &ABI = TM.getABI();
+  const MipsABIInfo &ABI = MF.getSubtarget<MipsSubtarget>().getABI();
   CCInfo.AllocateStack(ABI.GetCalleeAllocdArgSizeInBytes(F.getCallingConv()),
                        Align(1));
 
@@ -408,7 +414,7 @@ bool MipsCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   const MipsTargetLowering &TLI = *getTLI<MipsTargetLowering>();
   const MipsTargetMachine &TM =
       static_cast<const MipsTargetMachine &>(MF.getTarget());
-  const MipsABIInfo &ABI = TM.getABI();
+  const MipsABIInfo &ABI = MF.getSubtarget<MipsSubtarget>().getABI();
 
   MachineInstrBuilder CallSeqStart =
       MIRBuilder.buildInstr(Mips::ADJCALLSTACKDOWN);
@@ -418,6 +424,9 @@ bool MipsCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
 
   MachineInstrBuilder MIB = MIRBuilder.buildInstrNoInsert(
       Info.Callee.isReg() || IsCalleeGlobalPIC ? Mips::JALRPseudo : Mips::JAL);
+  MIB.setOperandDead(0); // implicit-def $ra
+  if (Info.NoMerge)
+    MIB.setMIFlag(MachineInstr::MIFlag::NoMerge);
   MIB.addDef(Mips::SP, RegState::Implicit);
   if (IsCalleeGlobalPIC) {
     Register CalleeReg =
@@ -440,16 +449,10 @@ bool MipsCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
     splitToValueTypes(Arg, ArgInfos, DL, Info.CallConv);
 
   SmallVector<CCValAssign, 8> ArgLocs;
-  bool IsCalleeVarArg = false;
-  if (Info.Callee.isGlobal()) {
-    const Function *CF = static_cast<const Function *>(Info.Callee.getGlobal());
-    IsCalleeVarArg = CF->isVarArg();
-  }
 
   // FIXME: Should use MipsCCState::getSpecialCallingConvForCallee, but it
   // depends on looking directly at the call target.
-  MipsCCState CCInfo(Info.CallConv, IsCalleeVarArg, MF, ArgLocs,
-                     F.getContext());
+  MipsCCState CCInfo(Info.CallConv, Info.IsVarArg, MF, ArgLocs, F.getContext());
 
   CCInfo.AllocateStack(ABI.GetCalleeAllocdArgSizeInBytes(Info.CallConv),
                        Align(1));
@@ -475,7 +478,7 @@ bool MipsCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
     MIRBuilder.buildCopy(
       Register(Mips::GP),
       MF.getInfo<MipsFunctionInfo>()->getGlobalBaseRegForGlobalISel(MF));
-    MIB.addDef(Mips::GP, RegState::Implicit);
+    MIB.addUse(Mips::GP, RegState::Implicit);
   }
   MIRBuilder.insertInstr(MIB);
   if (MIB->getOpcode() == Mips::JALRPseudo) {

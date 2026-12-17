@@ -51,6 +51,15 @@ int RTDECL(CUFAllocatableDeallocate)(Descriptor &, bool hasStat = false,
     const Descriptor *errMsg = nullptr, const char *sourceFile = nullptr,
     int sourceLine = 0);
 
+/// True unless the device's primary context has been torn down (e.g. by a user
+/// cudaDeviceReset()); used to skip scope-exit device frees safely.
+bool RTDECL(CUFDeviceIsActive)();
+
+/// Wait for the kernels that may use the memory freed at the end of a scope.
+/// Waiting is not allowed while a stream of the device is captured into a
+/// graph: the frees are then kept with CUFFreeOrKeepForCapturedGraphs.
+void RTDECL(CUFCleanupSynchronize)();
+
 } // extern "C"
 
 } // namespace Fortran::runtime::cuda

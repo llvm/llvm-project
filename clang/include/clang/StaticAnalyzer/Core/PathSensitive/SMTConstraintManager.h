@@ -22,11 +22,11 @@
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLExtras.h"
 #include <optional>
 
-typedef llvm::ImmutableSet<
-    std::pair<clang::ento::SymbolRef, const llvm::SMTExpr *>>
-    ConstraintSMTType;
+using ConstraintSMTType = llvm::ImmutableSet<
+    std::pair<clang::ento::SymbolRef, const llvm::SMTExpr *>>;
 REGISTER_TRAIT_WITH_PROGRAMSTATE(ConstraintSMT, ConstraintSMTType)
 
 namespace clang {
@@ -228,21 +228,21 @@ public:
                                      SymbolReaper &SymReaper) override {
     ConstraintSMTType CZ = State->get<ConstraintSMT>();
     ConstraintSMTType::Factory &CZFactory = State->get_context<ConstraintSMT>();
-    llvm::SmallVector<ConstraintEntry> Constraints(CZ.begin(), CZ.end());
+    llvm::SmallVector<ConstraintEntry> Constraints = llvm::to_vector(CZ);
     llvm::DenseMap<SymbolRef, SmallVector<size_t>> ConstraintsBySym;
     llvm::DenseSet<SymbolRef> TraversedSymbols;
     llvm::SmallVector<SymbolRef> WorkList;
     llvm::BitVector RetainedConstraints(Constraints.size());
 
-    for (size_t Idx = 0; Idx < Constraints.size(); ++Idx) {
-      for (auto Symbol : Constraints[Idx].first->symbols()) {
+    for (auto [Idx, Entry] : llvm::enumerate(Constraints)) {
+      for (auto Symbol : Entry.first->symbols()) {
         if (SymReaper.isLive(Symbol) && TraversedSymbols.insert(Symbol).second)
           WorkList.push_back(Symbol);
         ConstraintsBySym[Symbol].push_back(Idx);
       }
     }
 
-    while (WorkList.size()) {
+    while (!WorkList.empty()) {
       SymbolRef Item = WorkList.pop_back_val();
       for (auto Idx : ConstraintsBySym[Item]) {
         if (RetainedConstraints.test(Idx))
@@ -257,9 +257,9 @@ public:
       }
     }
 
-    for (size_t Idx = 0; Idx < Constraints.size(); ++Idx) {
+    for (auto [Idx, Entry] : llvm::enumerate(Constraints)) {
       if (!RetainedConstraints.test(Idx))
-        CZ = CZFactory.remove(CZ, Constraints[Idx]);
+        CZ = CZFactory.remove(CZ, Entry);
     }
 
     return State->set<ConstraintSMT>(CZ);
@@ -277,17 +277,14 @@ public:
 
     ++Space;
     Out << '[' << NL;
-    for (ConstraintSMTType::iterator I = Constraints.begin();
-         I != Constraints.end(); ++I) {
+    auto PrintEntry = [&](const auto &Entry) {
       Indent(Out, Space, IsDot)
-          << "{ \"symbol\": \"" << I->first << "\", \"range\": \"";
-      I->second->print(Out);
+          << "{ \"symbol\": \"" << Entry.first << "\", \"range\": \"";
+      Entry.second->print(Out);
       Out << "\" }";
-
-      if (std::next(I) != Constraints.end())
-        Out << ',';
-      Out << NL;
-    }
+    };
+    llvm::interleave(Constraints, PrintEntry, [&] { Out << ',' << NL; });
+    Out << NL;
 
     --Space;
     Indent(Out, Space, IsDot) << "],";
@@ -365,7 +362,7 @@ protected:
 
   /// Given a program state, construct the logical conjunction and add it to
   /// the solver
-  virtual void addStateConstraints(ProgramStateRef State) const {
+  void addStateConstraints(ProgramStateRef State) const {
     // TODO: Don't add all the constraints, only the relevant ones
     auto CZ = State->get<ConstraintSMT>();
     auto I = CZ.begin(), IE = CZ.end();
@@ -390,7 +387,7 @@ protected:
     llvm::FoldingSetNodeID ID;
     NewState->get<ConstraintSMT>().Profile(ID);
 
-    unsigned hash = ID.ComputeHash();
+    unsigned hash = ID.computeHash();
     auto I = Cached.find(hash);
     if (I != Cached.end())
       return I->second;

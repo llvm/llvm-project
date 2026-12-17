@@ -660,7 +660,8 @@ INTERCEPTOR(SIZE_T, __wcsftime_l, wchar_t *s, SIZE_T max, const wchar_t *format,
 INTERCEPTOR(int, mbtowc, wchar_t *dest, const char *src, SIZE_T n) {
   ENSURE_MSAN_INITED();
   int res = REAL(mbtowc)(dest, src, n);
-  if (res != -1 && dest) __msan_unpoison(dest, sizeof(wchar_t));
+  if (res != -1 && dest && src)
+    __msan_unpoison(dest, sizeof(wchar_t));
   return res;
 }
 
@@ -668,7 +669,8 @@ INTERCEPTOR(SIZE_T, mbrtowc, wchar_t *dest, const char *src, SIZE_T n,
             void *ps) {
   ENSURE_MSAN_INITED();
   SIZE_T res = REAL(mbrtowc)(dest, src, n, ps);
-  if (res != (SIZE_T)-1 && dest) __msan_unpoison(dest, sizeof(wchar_t));
+  if (res < (SIZE_T)-2 && dest && src)
+    __msan_unpoison(dest, sizeof(wchar_t));
   return res;
 }
 

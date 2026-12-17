@@ -23,12 +23,14 @@
 
 #include "SILowerI1Copies.h"
 #include "AMDGPU.h"
+#include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/MachineIDFSSAUpdater.h"
 #include "llvm/InitializePasses.h"
 
 #define DEBUG_TYPE "si-i1-copies"
 
 using namespace llvm;
+using namespace MIPatternMatch;
 
 static Register
 insertUndefLaneMask(MachineBasicBlock *MBB, MachineRegisterInfo *MRI,
@@ -38,8 +40,8 @@ namespace {
 
 class Vreg1LoweringHelper : public AMDGPU::PhiLoweringHelper {
 public:
-  Vreg1LoweringHelper(MachineFunction *MF, MachineDominatorTree *DT,
-                      MachinePostDominatorTree *PDT);
+  Vreg1LoweringHelper(MachineFunction &MF, MachineDominatorTree &DT,
+                      MachinePostDominatorTree &PDT);
 
 private:
   DenseSet<Register> ConstrainRegs;
@@ -53,10 +55,6 @@ public:
       SmallVectorImpl<AMDGPU::Incoming> &Incomings) const override;
   void replaceDstReg(Register NewReg, Register OldReg,
                      MachineBasicBlock *MBB) override;
-  void buildMergeLaneMasks(MachineBasicBlock &MBB,
-                           MachineBasicBlock::iterator I, const DebugLoc &DL,
-                           Register DstReg, Register PrevReg,
-                           Register CurReg) override;
   void constrainAsLaneMask(AMDGPU::Incoming &In) override;
 
   bool lowerCopiesFromI1();
@@ -67,9 +65,9 @@ public:
   }
 };
 
-Vreg1LoweringHelper::Vreg1LoweringHelper(MachineFunction *MF,
-                                         MachineDominatorTree *DT,
-                                         MachinePostDominatorTree *PDT)
+Vreg1LoweringHelper::Vreg1LoweringHelper(MachineFunction &MF,
+                                         MachineDominatorTree &DT,
+                                         MachinePostDominatorTree &PDT)
     : PhiLoweringHelper(MF, DT, PDT) {}
 
 bool Vreg1LoweringHelper::cleanConstrainRegs(bool Changed) {
@@ -82,6 +80,29 @@ bool Vreg1LoweringHelper::cleanConstrainRegs(bool Changed) {
 }
 
 } // end anonymous namespace
+
+/// Return true if \p Latch -> \p Header is the only back-edge of a loop that
+/// is left as a whole, so that EXEC is the same on every iteration at the
+/// header and at the end of the latch.
+///
+/// This relies on the control flow being structurized: lanes can only leave a
+/// loop at different times through SI_IF_BREAK/SI_LOOP on a back-edge, and a
+/// divergent SI_IF/SI_ELSE region is closed by its SI_END_CF before any edge
+/// leaves it. So if the only back-edge ends in a uniform branch, every exit,
+/// including a uniform early exit, is taken by the whole wave, and EXEC at the
+/// end of the latch is EXEC at the header.
+static bool isExecInvariantBackEdge(const MachineBasicBlock &Latch,
+                                    const MachineBasicBlock &Header,
+                                    const MachineDominatorTree &DT,
+                                    const SIInstrInfo &TII) {
+  assert(Latch.isSuccessor(&Header) && "expected a CFG edge");
+  return !TII.hasDivergentBranch(&Latch) &&
+         all_of(Header.predecessors(),
+                [&](const MachineBasicBlock *Pred) {
+                  return Pred == &Latch || !DT.dominates(&Header, Pred);
+                }) &&
+         DT.dominates(&Header, &Latch);
+}
 
 namespace llvm {
 namespace AMDGPU {
@@ -98,6 +119,8 @@ namespace AMDGPU {
 ///  - If an incoming block has no predecessors in this set, we can take the
 ///    incoming value as a scalar lane mask as-is.
 ///  -- A special case of this is when the def block has a self-loop.
+///  -- An edge from the def block to an incoming block does not count, since
+///     it starts a new trip around a loop through the def block.
 ///  - Otherwise, the incoming value needs to be merged with a previously
 ///    defined lane mask.
 ///  - If there is a path into the set of reachable blocks that does _not_ go
@@ -147,12 +170,10 @@ public:
         continue;
       }
 
-      ReachableMap.try_emplace(MBB, false);
-
       // If this block has a divergent terminator and the def block is its
       // post-dominator, the wave may first visit the other successors.
       if (TII->hasDivergentBranch(MBB) && PDT.dominates(&DefBlock, MBB))
-        append_range(Stack, MBB->successors());
+        Stack.push_back(MBB);
     }
 
     while (!Stack.empty()) {
@@ -161,9 +182,27 @@ public:
         append_range(Stack, MBB->successors());
     }
 
-    for (auto &[MBB, Reachable] : ReachableMap) {
+    // Insert remaining incoming blocks.
+    for (auto Incoming : Incomings) {
+      MachineBasicBlock *MBB = Incoming.Block;
+      ReachableMap.try_emplace(MBB, false);
+    }
+
+    for (auto &[MBB, IsSource] : ReachableMap) {
       bool HaveReachablePred = false;
       for (MachineBasicBlock *Pred : MBB->predecessors()) {
+        // An edge from the def block starts a new trip around a cycle through
+        // the def block. Every lane that is active at the def block at the end
+        // of that trip was active at the end of MBB, since MBB's terminator
+        // cannot enable more lanes.
+        if (Pred == &DefBlock) {
+          assert(llvm::none_of(MBB->terminators(),
+                               [](const MachineInstr &MI) {
+                                 return MI.getOpcode() == AMDGPU::SI_ELSE;
+                               }) &&
+                 "SI_ELSE block in a cycle through the def block");
+          continue;
+        }
         if (ReachableMap.count(Pred)) {
           HaveReachablePred = true;
         } else {
@@ -171,7 +210,7 @@ public:
         }
       }
       if (!HaveReachablePred)
-        Reachable = true;
+        IsSource = true;
       if (HaveReachablePred) {
         for (MachineBasicBlock *UnreachablePred : Stack) {
           if (!llvm::is_contained(Predecessors, UnreachablePred))
@@ -206,8 +245,13 @@ public:
 /// edge to B is reachable without going through the nearest common
 /// post-dominator of B and all uses of the def.
 ///
+/// Back-edges of loops whose EXEC is the same on every iteration (see
+/// isExecInvariantBackEdge) are not followed: all lanes run every iteration
+/// and leave the loop together, so no lane can observe a value from an older
+/// iteration.
+///
 /// TODO: This rule is conservative because it does not check whether the
-///       relevant branches are actually divergent.
+///       relevant branches are actually divergent, apart from the case above.
 ///
 /// The class is designed to cache the CFG traversal so that it can be re-used
 /// for multiple defs within the same basic block.
@@ -218,6 +262,7 @@ public:
 class LoopFinder {
   MachineDominatorTree &DT;
   MachinePostDominatorTree &PDT;
+  const SIInstrInfo *TII;
 
   // All visited / reachable block, tagged by level (level 0 is the def block,
   // level 1 are all blocks reachable including but not going through the def
@@ -241,8 +286,9 @@ class LoopFinder {
   SmallVector<MachineBasicBlock *, 4> NextLevel;
 
 public:
-  LoopFinder(MachineDominatorTree &DT, MachinePostDominatorTree &PDT)
-      : DT(DT), PDT(PDT) {}
+  LoopFinder(MachineDominatorTree &DT, MachinePostDominatorTree &PDT,
+             const SIInstrInfo *TII)
+      : DT(DT), PDT(PDT), TII(TII) {}
 
   void initialize(MachineBasicBlock &MBB) {
     Visited.clear();
@@ -352,6 +398,9 @@ private:
       VisitedDom = DT.findNearestCommonDominator(VisitedDom, MBB);
 
       for (MachineBasicBlock *Succ : MBB->successors()) {
+        if (isExecInvariantBackEdge(*MBB, *Succ, DT, *TII))
+          continue;
+
         if (Succ == DefBlock) {
           if (MBB == VisitedPostDom)
             FoundLoopLevel = std::min(FoundLoopLevel, Level + 1);
@@ -406,7 +455,7 @@ bool Vreg1LoweringHelper::lowerCopiesFromI1() {
   bool Changed = false;
   SmallVector<MachineInstr *, 4> DeadCopies;
 
-  for (MachineBasicBlock &MBB : *MF) {
+  for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB) {
       if (MI.getOpcode() != AMDGPU::COPY)
         continue;
@@ -445,12 +494,12 @@ bool Vreg1LoweringHelper::lowerCopiesFromI1() {
   return Changed;
 }
 
-AMDGPU::PhiLoweringHelper::PhiLoweringHelper(MachineFunction *MF,
-                                             MachineDominatorTree *DT,
-                                             MachinePostDominatorTree *PDT)
-    : MF(MF), DT(DT), PDT(PDT), ST(&MF->getSubtarget<GCNSubtarget>()),
+AMDGPU::PhiLoweringHelper::PhiLoweringHelper(MachineFunction &MF,
+                                             MachineDominatorTree &DT,
+                                             MachinePostDominatorTree &PDT)
+    : MF(MF), DT(DT), PDT(PDT), ST(&MF.getSubtarget<GCNSubtarget>()),
       LMC(&AMDGPU::LaneMaskConstants::get(*ST)) {
-  MRI = &MF->getRegInfo();
+  MRI = &MF.getRegInfo();
 
   TII = ST->getInstrInfo();
 }
@@ -466,17 +515,17 @@ void AMDGPU::PhiLoweringHelper::mergeIncomingLaneMasks(
   // constant folding.
   // Incoming with smaller DFSNumIn goes first, DFSNumIn is 0 for entry block.
   llvm::sort(Incomings, [this](Incoming LHS, Incoming RHS) {
-    return DT->getNode(LHS.Block)->getDFSNumIn() <
-           DT->getNode(RHS.Block)->getDFSNumIn();
+    return DT.getNode(LHS.Block)->getDFSNumIn() <
+           DT.getNode(RHS.Block)->getDFSNumIn();
   });
 
   // Values in a loop that are observed outside the loop receive a simple but
   // conservatively correct treatment.
   SmallVector<MachineBasicBlock *, 4> DomBlocks = {&MBB};
-  for (MachineInstr &Use : MRI->use_instructions(DstReg))
+  for (MachineInstr &Use : MRI->use_nodbg_instructions(DstReg))
     DomBlocks.push_back(Use.getParent());
 
-  MachineBasicBlock *PostDomBound = PDT->findNearestCommonDominator(DomBlocks);
+  MachineBasicBlock *PostDomBound = PDT.findNearestCommonDominator(DomBlocks);
 
   // FIXME: This fails to find irreducible cycles. If we have a def (other
   // than a constant) in a pair of blocks that end up looping back to each
@@ -547,10 +596,10 @@ bool AMDGPU::PhiLoweringHelper::lowerPhis() {
   if (Vreg1Phis.empty())
     return false;
 
-  LoopFinder LF(*DT, *PDT);
-  PhiIncomingAnalysis PIA(*PDT, TII);
+  LoopFinder LF(DT, PDT, TII);
+  PhiIncomingAnalysis PIA(PDT, TII);
 
-  DT->updateDFSNumbers();
+  DT.updateDFSNumbers();
   for (MachineInstr *MI : Vreg1Phis) {
     MachineBasicBlock &MBB = *MI->getParent();
     LLVM_DEBUG(dbgs() << "Lower PHI: " << *MI);
@@ -565,14 +614,12 @@ bool AMDGPU::PhiLoweringHelper::lowerPhis() {
     PhiRegisters.insert(DstReg);
 #endif
 
-    MachineIDFSSAUpdater SSAUpdater(*DT, *MF, DstReg);
+    MachineIDFSSAUpdater SSAUpdater(DT, MF, DstReg);
     mergeIncomingLaneMasks(DstReg, MBB, Incomings, SSAUpdater, LF, PIA);
 
     Register NewReg = SSAUpdater.getValueInMiddleOfBlock(&MBB);
-    if (NewReg != DstReg) {
-      replaceDstReg(NewReg, DstReg, &MBB);
-      MI->eraseFromParent();
-    }
+    replaceDstReg(NewReg, DstReg, &MBB);
+    MI->eraseFromParent();
 
     Incomings.clear();
   }
@@ -581,10 +628,10 @@ bool AMDGPU::PhiLoweringHelper::lowerPhis() {
 
 bool Vreg1LoweringHelper::lowerCopiesToI1() {
   bool Changed = false;
-  AMDGPU::LoopFinder LF(*DT, *PDT);
+  AMDGPU::LoopFinder LF(DT, PDT, TII);
   SmallVector<MachineInstr *, 4> DeadCopies;
 
-  for (MachineBasicBlock &MBB : *MF) {
+  for (MachineBasicBlock &MBB : MF) {
     LF.initialize(MBB);
 
     for (MachineInstr &MI : MBB) {
@@ -631,14 +678,14 @@ bool Vreg1LoweringHelper::lowerCopiesToI1() {
       // Defs in a loop that are observed outside the loop must be transformed
       // into appropriate bit manipulation.
       std::vector<MachineBasicBlock *> DomBlocks = {&MBB};
-      for (MachineInstr &Use : MRI->use_instructions(DstReg))
+      for (MachineInstr &Use : MRI->use_nodbg_instructions(DstReg))
         DomBlocks.push_back(Use.getParent());
 
       MachineBasicBlock *PostDomBound =
-          PDT->findNearestCommonDominator(DomBlocks);
+          PDT.findNearestCommonDominator(DomBlocks);
       unsigned FoundLoopLevel = LF.findLoop(PostDomBound);
       if (FoundLoopLevel) {
-        MachineIDFSSAUpdater SSAUpdater(*DT, *MF, DstReg);
+        MachineIDFSSAUpdater SSAUpdater(DT, MF, DstReg);
         SSAUpdater.addUseBlock(&MBB);
         SSAUpdater.addAvailableValue(&MBB, DstReg);
         LF.addLoopEntries(FoundLoopLevel, SSAUpdater, *MRI, LaneMaskRegAttrs);
@@ -659,29 +706,36 @@ bool Vreg1LoweringHelper::lowerCopiesToI1() {
 
 bool AMDGPU::PhiLoweringHelper::isConstantLaneMask(Register Reg,
                                                    bool &Val) const {
-  const MachineInstr *MI;
+  const MachineInstr *MI = nullptr;
   for (;;) {
-    MI = MRI->getUniqueVRegDef(Reg);
-    if (MI->getOpcode() == AMDGPU::IMPLICIT_DEF)
-      return true;
+    MI = MRI->getVRegDef(Reg);
+    if (!MI)
+      return false;
 
-    if (MI->getOpcode() != AMDGPU::COPY)
+    if (!MI->isCopy())
       break;
 
-    Reg = MI->getOperand(1).getReg();
-    if (!Reg.isVirtual())
+    const MachineOperand &Src = MI->getOperand(1);
+    if (!Src.isReg() || Src.getSubReg() || !Src.getReg().isVirtual())
       return false;
-    if (!isLaneMaskReg(Reg))
-      return false;
+    Reg = Src.getReg();
   }
 
-  if (MI->getOpcode() != LMC->MovOpc)
-    return false;
+  // Undef is 0: inactive bits in a merge are don't-care.
+  if (mi_match(Reg, *MRI, m_GImplicitDef()) ||
+      MI->getOpcode() == TargetOpcode::IMPLICIT_DEF) {
+    Val = false;
+    return true;
+  }
 
-  if (!MI->getOperand(1).isImm())
-    return false;
+  // i1 true sexts to -1, i.e. a full lane mask, not integer 1.
+  int64_t Imm;
+  if (!mi_match(Reg, *MRI, m_ICst(Imm))) {
+    if (MI->getOpcode() != LMC->MovOpc || !MI->getOperand(1).isImm())
+      return false;
+    Imm = MI->getOperand(1).getImm();
+  }
 
-  int64_t Imm = MI->getOperand(1).getImm();
   if (Imm == 0) {
     Val = false;
     return true;
@@ -744,7 +798,7 @@ void Vreg1LoweringHelper::markAsLaneMask(Register DstReg) const {
 
 void Vreg1LoweringHelper::getCandidatesForLowering(
     SmallVectorImpl<MachineInstr *> &Vreg1Phis) const {
-  for (MachineBasicBlock &MBB : *MF) {
+  for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : MBB.phis()) {
       if (isVreg1(MI.getOperand(0).getReg()))
         Vreg1Phis.push_back(&MI);
@@ -759,7 +813,7 @@ void Vreg1LoweringHelper::collectIncomingValuesFromPhi(
     assert(i + 1 < MI->getNumOperands());
     Register IncomingReg = MI->getOperand(i).getReg();
     MachineBasicBlock *IncomingMBB = MI->getOperand(i + 1).getMBB();
-    MachineInstr *IncomingDef = MRI->getUniqueVRegDef(IncomingReg);
+    MachineInstr *IncomingDef = MRI->getVRegDef(IncomingReg);
 
     if (IncomingDef->getOpcode() == AMDGPU::COPY) {
       IncomingReg = IncomingDef->getOperand(1).getReg();
@@ -780,11 +834,26 @@ void Vreg1LoweringHelper::replaceDstReg(Register NewReg, Register OldReg,
   MRI->replaceRegWith(NewReg, OldReg);
 }
 
-void Vreg1LoweringHelper::buildMergeLaneMasks(MachineBasicBlock &MBB,
-                                              MachineBasicBlock::iterator I,
-                                              const DebugLoc &DL,
-                                              Register DstReg, Register PrevReg,
-                                              Register CurReg) {
+Register AMDGPU::PhiLoweringHelper::constrainOrCopyToLaneMask(Register Reg) {
+  // Physregs (like VCC) and SDAG vreg_1 (no LLT) need no extra COPY.
+  if (!Reg.isVirtual() || !MRI->getType(Reg).isValid())
+    return Reg;
+  // Already constrained to a wave-sized SGPR.
+  if (MRI->getRegClassOrNull(Reg) && isLaneMaskReg(Reg))
+    return Reg;
+
+  Register LaneMask = AMDGPU::createLaneMaskReg(MRI, LaneMaskRegAttrs);
+  MachineInstr *Def = MRI->getVRegDef(Reg);
+  MachineBasicBlock *MBB = Def->getParent();
+  BuildMI(*MBB, MBB->SkipPHIsAndLabels(std::next(Def->getIterator())),
+          Def->getDebugLoc(), TII->get(AMDGPU::COPY), LaneMask)
+      .addReg(Reg);
+  return LaneMask;
+}
+
+void AMDGPU::PhiLoweringHelper::buildMergeLaneMasks(
+    MachineBasicBlock &MBB, MachineBasicBlock::iterator I, const DebugLoc &DL,
+    Register DstReg, Register PrevReg, Register CurReg) {
   bool PrevVal = false;
   bool PrevConstant = isConstantLaneMask(PrevReg, PrevVal);
   bool CurVal = false;
@@ -792,16 +861,33 @@ void Vreg1LoweringHelper::buildMergeLaneMasks(MachineBasicBlock &MBB,
 
   if (PrevConstant && CurConstant) {
     if (PrevVal == CurVal) {
-      BuildMI(MBB, I, DL, TII->get(AMDGPU::COPY), DstReg).addReg(CurReg);
+      // G_CONSTANT i1 true is a 1-bit 1; materialize a wave-sized mask.
+      if (MRI->getRegClassOrNull(CurReg)) {
+        BuildMI(MBB, I, DL, TII->get(AMDGPU::COPY), DstReg).addReg(CurReg);
+      } else {
+        BuildMI(MBB, I, DL, TII->get(LMC->MovOpc), DstReg)
+            .addImm(CurVal ? -1 : 0);
+      }
     } else if (CurVal) {
-      BuildMI(MBB, I, DL, TII->get(AMDGPU::COPY), DstReg).addReg(LMC->ExecReg);
+      // COPY of EXEC coalesces on the SDAG path. GISel cannot select COPY from
+      // a physreg into a generic s1, so materialize with S_MOV there.
+      unsigned Opc = MRI->getType(DstReg).isValid()
+                         ? LMC->MovOpc
+                         : static_cast<unsigned>(AMDGPU::COPY);
+      BuildMI(MBB, I, DL, TII->get(Opc), DstReg).addReg(LMC->ExecReg);
     } else {
       BuildMI(MBB, I, DL, TII->get(LMC->XorOpc), DstReg)
           .addReg(LMC->ExecReg)
-          .addImm(-1);
+          .addImm(-1)
+          .setOperandDead(3);
     }
     return;
   }
+
+  if (!PrevConstant)
+    PrevReg = constrainOrCopyToLaneMask(PrevReg);
+  if (!CurConstant)
+    CurReg = constrainOrCopyToLaneMask(CurReg);
 
   Register PrevMaskedReg;
   Register CurMaskedReg;
@@ -812,7 +898,8 @@ void Vreg1LoweringHelper::buildMergeLaneMasks(MachineBasicBlock &MBB,
       PrevMaskedReg = AMDGPU::createLaneMaskReg(MRI, LaneMaskRegAttrs);
       BuildMI(MBB, I, DL, TII->get(LMC->AndN2Opc), PrevMaskedReg)
           .addReg(PrevReg)
-          .addReg(LMC->ExecReg);
+          .addReg(LMC->ExecReg)
+          .setOperandDead(3);
     }
   }
   if (!CurConstant) {
@@ -823,7 +910,8 @@ void Vreg1LoweringHelper::buildMergeLaneMasks(MachineBasicBlock &MBB,
       CurMaskedReg = AMDGPU::createLaneMaskReg(MRI, LaneMaskRegAttrs);
       BuildMI(MBB, I, DL, TII->get(LMC->AndOpc), CurMaskedReg)
           .addReg(CurReg)
-          .addReg(LMC->ExecReg);
+          .addReg(LMC->ExecReg)
+          .setOperandDead(3);
     }
   }
 
@@ -836,11 +924,13 @@ void Vreg1LoweringHelper::buildMergeLaneMasks(MachineBasicBlock &MBB,
   } else if (PrevConstant && PrevVal) {
     BuildMI(MBB, I, DL, TII->get(LMC->OrN2Opc), DstReg)
         .addReg(CurMaskedReg)
-        .addReg(LMC->ExecReg);
+        .addReg(LMC->ExecReg)
+        .setOperandDead(3);
   } else {
     BuildMI(MBB, I, DL, TII->get(LMC->OrOpc), DstReg)
         .addReg(PrevMaskedReg)
-        .addReg(CurMaskedReg ? CurMaskedReg : LMC->ExecReg);
+        .addReg(CurMaskedReg ? CurMaskedReg : LMC->ExecReg)
+        .setOperandDead(3);
   }
 }
 
@@ -861,7 +951,7 @@ static bool runFixI1Copies(MachineFunction &MF, MachineDominatorTree &MDT,
   if (MF.getProperties().hasSelected())
     return false;
 
-  Vreg1LoweringHelper Helper(&MF, &MDT, &MPDT);
+  Vreg1LoweringHelper Helper(MF, MDT, MPDT);
   bool Changed = false;
   Changed |= Helper.lowerCopiesFromI1();
   Changed |= Helper.lowerPhis();

@@ -44,27 +44,19 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
   return s << toStr(s.ctx, sec);
 }
 
-template <class ELFT>
-static ArrayRef<uint8_t> getSectionContents(ObjFile<ELFT> &file,
-                                            const typename ELFT::Shdr &hdr) {
-  if (hdr.sh_type == SHT_NOBITS)
-    return ArrayRef<uint8_t>(nullptr, hdr.sh_size);
-  return check(file.getObj().getSectionContents(hdr));
-}
-
 InputSectionBase::InputSectionBase(InputFile *file, StringRef name,
                                    uint32_t type, uint64_t flags, uint32_t link,
                                    uint32_t info, uint32_t addralign,
                                    uint32_t entsize, ArrayRef<uint8_t> data,
                                    Kind sectionKind)
-    : SectionBase(sectionKind, file, name, type, flags, link, info, addralign,
-                  entsize),
-      bss(0), decodedCrel(0), keepUnique(0), nopFiller(0),
-      content_(data.data()), size(data.size()) {
-  // In order to reduce memory allocation, we assume that mergeable
-  // sections are smaller than 4 GiB, which is not an unreasonable
-  // assumption as of 2017.
-  if (sectionKind == SectionBase::Merge && content().size() > UINT32_MAX)
+    : file(file), name(name), flags(flags), type(type), link(link), info(info),
+      entsize(entsize), sectionKind(sectionKind), bss(0), keepUnique(0),
+      nopFiller(0), implicitAddends(0), content_(data.data()),
+      size(data.size()) {
+  // In order to reduce memory allocation, we assume that mergeable and
+  // .eh_frame sections are smaller than 4 GiB.
+  if ((sectionKind == Merge || sectionKind == EHFrame) &&
+      content().size() > UINT32_MAX)
     ErrAlways(getCtx()) << this << ": section too large";
 
   // The ELF spec states that a value of 0 means the section has
@@ -74,7 +66,7 @@ InputSectionBase::InputSectionBase(InputFile *file, StringRef name,
     Err(getCtx()) << this << ": sh_addralign is not a power of 2";
     v = 1;
   }
-  this->addralign = v;
+  setAddralign(v);
 
   // If SHF_COMPRESSED is set, parse the header. The legacy .zdebug format is no
   // longer supported.
@@ -94,22 +86,24 @@ static uint64_t getFlags(Ctx &ctx, uint64_t flags) {
   return flags;
 }
 
-template <class ELFT>
-InputSectionBase::InputSectionBase(ObjFile<ELFT> &file,
-                                   const typename ELFT::Shdr &hdr,
+InputSectionBase::InputSectionBase(ObjFile &file, const ELF64LE::Shdr &hdr,
                                    StringRef name, Kind sectionKind)
-    : InputSectionBase(&file, name, hdr.sh_type,
-                       getFlags(file.ctx, hdr.sh_flags), hdr.sh_link,
-                       hdr.sh_info, hdr.sh_addralign, hdr.sh_entsize,
-                       getSectionContents(file, hdr), sectionKind) {
+    : InputSectionBase(
+          &file, name, hdr.sh_type, getFlags(file.ctx, hdr.sh_flags),
+          hdr.sh_link, hdr.sh_info, hdr.sh_addralign, hdr.sh_entsize,
+          hdr.sh_type == SHT_NOBITS ? ArrayRef<uint8_t>(nullptr, hdr.sh_size)
+                                    : check(file.getSectionContents(hdr)),
+          sectionKind) {
   // We reject object files having insanely large alignments even though
   // they are allowed by the spec. I think 4GB is a reasonable limitation.
   // We might want to relax this in the future.
   if (hdr.sh_addralign > UINT32_MAX) {
     Err(getCtx()) << &file << ": section sh_addralign is too large";
-    addralign = 1;
+    setAddralign(1);
   }
 }
+
+ObjFile *InputSectionBase::getFile() const { return cast<ObjFile>(file); }
 
 size_t InputSectionBase::getSize() const {
   if (auto *s = dyn_cast<SyntheticSection>(this))
@@ -118,62 +112,93 @@ size_t InputSectionBase::getSize() const {
 }
 
 template <class ELFT>
-static void decompressAux(Ctx &ctx, const InputSectionBase &sec, uint8_t *out,
-                          size_t size) {
-  auto *hdr = reinterpret_cast<const typename ELFT::Chdr *>(sec.content_);
-  auto compressed = ArrayRef<uint8_t>(sec.content_, sec.compressedSize)
-                        .slice(sizeof(typename ELFT::Chdr));
+static void decompressAux(Ctx &ctx, const InputSectionBase &sec,
+                          ArrayRef<uint8_t> in, uint8_t *out, size_t size) {
+  auto *hdr = reinterpret_cast<const typename ELFT::Chdr *>(in.data());
+  in = in.slice(sizeof(typename ELFT::Chdr));
   if (Error e = hdr->ch_type == ELFCOMPRESS_ZLIB
-                    ? compression::zlib::decompress(compressed, out, size)
-                    : compression::zstd::decompress(compressed, out, size))
+                    ? compression::zlib::decompress(in, out, size)
+                    : compression::zstd::decompress(in, out, size))
     Err(ctx) << &sec << ": decompress failed: " << std::move(e);
 }
 
 void InputSectionBase::decompress() const {
   Ctx &ctx = getCtx();
   uint8_t *buf = makeThreadLocalN<uint8_t>(size);
-  invokeELFT(decompressAux, ctx, *this, buf, size);
+  invokeELFT(decompressAux, ctx, *this, ArrayRef(content_, compressedSize), buf,
+             size);
   content_ = buf;
   compressed = false;
 }
 
 template <class ELFT>
-RelsOrRelas<ELFT> InputSectionBase::relsOrRelas(bool supportsCrel) const {
+static void decodeRelas(const InputSectionBase &sec,
+                        SmallVectorImpl<ELF64LE::Rela> &out) {
+  Ctx &ctx = sec.file->ctx;
+  const bool isMips64EL = ctx.arg.isMips64EL;
+  const RelsOrRelas<ELFT> rels = sec.relsOrRelas<ELFT>();
+  out.resize_for_overwrite(rels.rels.size() + rels.relas.size() +
+                           rels.crels.size());
+  ELF64LE::Rela *p = out.data();
+  auto add = [&](uint64_t offset, uint32_t symIdx, RelType type,
+                 int64_t addend) {
+    p->r_offset = offset;
+    p->setSymbolAndType(symIdx, type, isMips64EL);
+    p++->r_addend = addend;
+  };
+  if (rels.areRelocsCrel()) {
+    for (const auto &r : rels.crels)
+      add(r.r_offset, r.r_symidx, r.r_type, r.r_addend);
+  } else if (rels.areRelocsRel()) {
+    for (const auto &r : rels.rels)
+      add(r.r_offset, r.getSymbol(isMips64EL), r.getType(isMips64EL), 0);
+  } else {
+    for (const auto &r : rels.relas)
+      add(r.r_offset, r.getSymbol(isMips64EL), r.getType(isMips64EL),
+          r.r_addend);
+  }
+}
+
+ArrayRef<ELF64LE::Rela>
+InputSectionBase::relas(SmallVectorImpl<ELF64LE::Rela> &storage) const {
+  if (relSecIdx == 0)
+    return {};
+  auto *f = cast<ELFFileBase>(file);
+  if (LLVM_LIKELY(f->ekind == ELF64LEKind)) {
+    const ELF64LE::Shdr &shdr = f->getELFShdrs()[relSecIdx];
+    if (LLVM_LIKELY(shdr.sh_type == SHT_RELA))
+      return {reinterpret_cast<const ELF64LE::Rela *>(f->mb.getBufferStart() +
+                                                      shdr.sh_offset),
+              size_t(shdr.sh_size / sizeof(ELF64LE::Rela))};
+  }
+  switch (f->ekind) {
+  case ELF32LEKind:
+    decodeRelas<ELF32LE>(*this, storage);
+    break;
+  case ELF32BEKind:
+    decodeRelas<ELF32BE>(*this, storage);
+    break;
+  case ELF64LEKind:
+    decodeRelas<ELF64LE>(*this, storage);
+    break;
+  case ELF64BEKind:
+    decodeRelas<ELF64BE>(*this, storage);
+    break;
+  default:
+    llvm_unreachable("unknown ELFKind");
+  }
+  return storage;
+}
+
+template <class ELFT> RelsOrRelas<ELFT> InputSectionBase::relsOrRelas() const {
   if (relSecIdx == 0)
     return {};
   RelsOrRelas<ELFT> ret;
-  auto *f = cast<ObjFile<ELFT>>(file);
-  typename ELFT::Shdr shdr = f->template getELFShdrs<ELFT>()[relSecIdx];
+  auto *f = cast<ObjFile>(file);
+  const ELF64LE::Shdr &shdr = f->getELFShdrs()[relSecIdx];
   if (shdr.sh_type == SHT_CREL) {
-    // Return an iterator if supported by caller.
-    if (supportsCrel) {
-      ret.crels = Relocs<typename ELFT::Crel>(
-          (const uint8_t *)f->mb.getBufferStart() + shdr.sh_offset);
-      return ret;
-    }
-    InputSectionBase *const &relSec = f->getSections()[relSecIdx];
-    // Otherwise, allocate a buffer to hold the decoded RELA relocations. When
-    // called for the first time, relSec is null (without --emit-relocs) or an
-    // InputSection with false decodedCrel.
-    if (!relSec || !cast<InputSection>(relSec)->decodedCrel) {
-      auto *sec = makeThreadLocal<InputSection>(*f, shdr, name);
-      f->cacheDecodedCrel(relSecIdx, sec);
-      sec->type = SHT_RELA;
-      sec->decodedCrel = true;
-
-      RelocsCrel<ELFT::Is64Bits> entries(sec->content_);
-      sec->size = entries.size() * sizeof(typename ELFT::Rela);
-      auto *relas = makeThreadLocalN<typename ELFT::Rela>(entries.size());
-      sec->content_ = reinterpret_cast<uint8_t *>(relas);
-      for (auto [i, r] : llvm::enumerate(entries)) {
-        relas[i].r_offset = r.r_offset;
-        relas[i].setSymbolAndType(r.r_symidx, r.r_type, false);
-        relas[i].r_addend = r.r_addend;
-      }
-    }
-    ret.relas = {ArrayRef(
-        reinterpret_cast<const typename ELFT::Rela *>(relSec->content_),
-        relSec->size / sizeof(typename ELFT::Rela))};
+    ret.crels = Relocs<typename ELFT::Crel>(
+        (const uint8_t *)f->mb.getBufferStart() + shdr.sh_offset);
     return ret;
   }
 
@@ -191,17 +216,13 @@ RelsOrRelas<ELFT> InputSectionBase::relsOrRelas(bool supportsCrel) const {
   return ret;
 }
 
-Ctx &SectionBase::getCtx() const { return file->ctx; }
+Ctx &InputSectionBase::getCtx() const { return file->ctx; }
 
-uint64_t SectionBase::getOffset(uint64_t offset) const {
+uint64_t InputSectionBase::getOffset(uint64_t offset) const {
   switch (kind()) {
-  case Output: {
-    auto *os = cast<OutputSection>(this);
-    // For output sections we treat offset -1 as the end of the section.
-    return offset == uint64_t(-1) ? os->size : offset;
-  }
-  case Class:
-    llvm_unreachable("section classes do not have offsets");
+  case Anchor:
+    // Offset -1 is the end of the output section.
+    return offset == uint64_t(-1) ? parent->size : offset;
   case Regular:
   case Synthetic:
   case Spill:
@@ -215,41 +236,37 @@ uint64_t SectionBase::getOffset(uint64_t offset) const {
     // discarded due to GC/ICF. We should compute the output section offset.
     const EhInputSection *es = cast<EhInputSection>(this);
     if (!es->content().empty())
-      if (InputSection *isec = es->getParent())
+      if (InputSection *isec = getCtx().in.ehFrame.get())
         return isec->outSecOff + es->getParentOffset(offset);
     return offset;
   }
   case Merge:
     const MergeInputSection *ms = cast<MergeInputSection>(this);
-    if (InputSection *isec = ms->getParent())
+    if (InputSection *isec = ms->mergedSec)
       return isec->outSecOff + ms->getParentOffset(offset);
     return ms->getParentOffset(offset);
   }
   llvm_unreachable("invalid section kind");
 }
 
-uint64_t SectionBase::getVA(uint64_t offset) const {
+uint64_t InputSectionBase::getVA(uint64_t offset) const {
   const OutputSection *out = getOutputSection();
   return (out ? out->addr : 0) + getOffset(offset);
 }
 
-uint64_t SectionBase::getRelocVA(uint64_t offset) const {
-  if (auto *es = dyn_cast<EhInputSection>(this))
-    return es->getParent()->getVA(offset);
+uint64_t InputSectionBase::getRelocVA(uint64_t offset) const {
+  if (isa<EhInputSection>(this))
+    return getCtx().in.ehFrame->getVA(offset);
   return getVA(offset);
 }
 
-OutputSection *SectionBase::getOutputSection() {
-  InputSection *sec;
-  if (auto *isec = dyn_cast<InputSection>(this))
-    sec = isec;
-  else if (auto *ms = dyn_cast<MergeInputSection>(this))
-    sec = ms->getParent();
-  else if (auto *eh = dyn_cast<EhInputSection>(this))
-    sec = eh->getParent();
-  else
-    return cast<OutputSection>(this);
-  return sec ? sec->getParent() : nullptr;
+OutputSection *InputSectionBase::getOutputSection() const {
+  const InputSectionBase *sec = this;
+  if (auto *ms = dyn_cast<MergeInputSection>(this))
+    sec = ms->mergedSec;
+  else if (isa<EhInputSection>(this))
+    sec = getCtx().in.ehFrame.get();
+  return sec ? sec->parent : nullptr;
 }
 
 // When a section is compressed, `rawData` consists with a header followed
@@ -267,25 +284,37 @@ void InputSectionBase::parseCompressedHeader(Ctx &ctx) {
 
   auto *hdr = reinterpret_cast<const typename ELFT::Chdr *>(content().data());
   if (hdr->ch_type == ELFCOMPRESS_ZLIB) {
-    if (!compression::zlib::isAvailable())
+    if (!compression::zlib::isAvailable()) {
       ErrAlways(ctx) << this
                      << " is compressed with ELFCOMPRESS_ZLIB, but lld is "
                         "not built with zlib support";
+      return;
+    }
   } else if (hdr->ch_type == ELFCOMPRESS_ZSTD) {
-    if (!compression::zstd::isAvailable())
+    if (!compression::zstd::isAvailable()) {
       ErrAlways(ctx) << this
                      << " is compressed with ELFCOMPRESS_ZSTD, but lld is "
                         "not built with zstd support";
+      return;
+    }
   } else {
     ErrAlways(ctx) << this << ": unsupported compression type ("
                    << uint32_t(hdr->ch_type) << ")";
     return;
   }
 
-  compressed = true;
-  compressedSize = size;
+  setAddralign(std::max<uint32_t>(hdr->ch_addralign, 1));
+  // SHF_ALLOC sections are read via content() and use jumpInstrMod/relaxAux,
+  // which overlap compressedSize. Decompress now.
+  if (flags & SHF_ALLOC) {
+    uint8_t *buf = makeThreadLocalN<uint8_t>(hdr->ch_size);
+    decompressAux<ELFT>(ctx, *this, content(), buf, hdr->ch_size);
+    content_ = buf;
+  } else {
+    compressed = true;
+    compressedSize = size;
+  }
   size = hdr->ch_size;
-  addralign = std::max<uint32_t>(hdr->ch_addralign, 1);
 }
 
 InputSection *InputSectionBase::getLinkOrderDep() const {
@@ -386,23 +415,17 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
 PotentialSpillSection::PotentialSpillSection(const InputSectionBase &source,
                                              InputSectionDescription &isd)
     : InputSection(source.file, source.name, source.type, source.flags,
-                   source.addralign, source.addralign, {}, SectionBase::Spill),
+                   source.addralign(), source.addralign(), {}, Spill),
       isd(&isd) {}
-
-InputSection InputSection::discarded(nullptr, "", 0, 0, 0, 0,
-                                     ArrayRef<uint8_t>());
 
 InputSection::InputSection(InputFile *f, StringRef name, uint32_t type,
                            uint64_t flags, uint32_t addralign, uint32_t entsize,
                            ArrayRef<uint8_t> data, Kind k)
     : InputSectionBase(f, name, type, flags,
                        /*link=*/0, /*info=*/0, addralign, /*entsize=*/entsize,
-                       data, k) {
-  assert(f || this == &InputSection::discarded);
-}
+                       data, k) {}
 
-template <class ELFT>
-InputSection::InputSection(ObjFile<ELFT> &f, const typename ELFT::Shdr &header,
+InputSection::InputSection(ObjFile &f, const ELF64LE::Shdr &header,
                            StringRef name)
     : InputSectionBase(f, header, name, InputSectionBase::Regular) {}
 
@@ -451,7 +474,7 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf) {
     // suitable to be used by copyRelocations below.
     struct MapRel {
       Ctx &ctx;
-      const ObjFile<ELFT> &file;
+      const ObjFile &file;
       Relocation operator()(const RelTy &rel) const {
         // RelExpr is not used so set to a dummy value.
         return Relocation{R_NONE, rel.getType(ctx.arg.isMips64EL), rel.r_offset,
@@ -462,7 +485,7 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf) {
     using RawRels = ArrayRef<RelTy>;
     using MapRelIter =
         llvm::mapped_iterator<typename RawRels::iterator, MapRel>;
-    auto mapRel = MapRel{ctx, *getFile<ELFT>()};
+    auto mapRel = MapRel{ctx, *getFile()};
     RawRels rawRels = getDataAs<RelTy>();
     auto rels = llvm::make_range(MapRelIter(rawRels.begin(), mapRel),
                                  MapRelIter(rawRels.end(), mapRel));
@@ -482,7 +505,7 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf,
 
   for (const Relocation &rel : rels) {
     RelType type = rel.type;
-    const ObjFile<ELFT> *file = getFile<ELFT>();
+    const ObjFile *file = getFile();
     Symbol &sym = *rel.sym;
 
     auto *p = reinterpret_cast<typename ELFT::Rela *>(buf);
@@ -516,15 +539,15 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf,
             sec->name != ".gcc_except_table" && sec->name != ".got2" &&
             sec->name != ".toc") {
           uint32_t secIdx = cast<Undefined>(sym).discardedSecIdx;
-          Elf_Shdr_Impl<ELFT> sec = file->template getELFShdrs<ELFT>()[secIdx];
+          const auto &sec = file->getRawShdrs<ELFT>()[secIdx];
           Warn(ctx) << "relocation refers to a discarded section: "
-                    << CHECK2(file->getObj().getSectionName(sec), file)
+                    << CHECK2(file->getObj<ELFT>().getSectionName(sec), file)
                     << "\n>>> referenced by " << getObjMsg(p->r_offset);
         }
         p->setSymbolAndType(0, 0, false);
         continue;
       }
-      SectionBase *section = d->section;
+      InputSectionBase *section = d->section;
       assert(section->isLive());
 
       int64_t addend = rel.addend;
@@ -545,7 +568,7 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf,
         // individual "gp" values used by each input object file.
         // As a workaround we add the "gp" value to the relocation
         // addend and save it back to the file.
-        addend += sec->getFile<ELFT>()->mipsGp0;
+        addend += sec->getFile()->mipsGp0;
       }
 
       if (RelTy::HasAddend)
@@ -1043,10 +1066,8 @@ uint64_t InputSectionBase::getRelocTargetVA(Ctx &ctx, const Relocation &r,
 // treatment such as GOT or PLT (because at runtime no one refers them).
 // So, we handle relocations for non-alloc sections directly in this
 // function as a performance optimization.
-template <class ELFT, class RelTy>
-void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf,
-                                    Relocs<RelTy> rels) {
-  const unsigned bits = sizeof(typename ELFT::uint) * 8;
+template <unsigned bits>
+void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf) {
   const TargetInfo &target = *ctx.target;
   const auto emachine = ctx.arg.emachine;
   const bool isDebug = isDebugSection(*this);
@@ -1067,13 +1088,16 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf,
     }
 
   const InputFile *f = this->file;
+  const bool implicit = implicitAddends;
+  SmallVector<Rela, 0> storage;
+  ArrayRef<Rela> rels = relas(storage);
   for (auto it = rels.begin(), end = rels.end(); it != end; ++it) {
-    const RelTy &rel = *it;
+    const Rela &rel = *it;
     const RelType type = rel.getType(ctx.arg.isMips64EL);
     const uint64_t offset = rel.r_offset;
     uint8_t *bufLoc = buf + offset;
-    int64_t addend = getAddend<ELFT>(rel);
-    if (!RelTy::HasAddend)
+    int64_t addend = rel.r_addend;
+    if (implicit)
       addend += target.getImplicitAddend(bufLoc, type);
 
     Symbol &sym = f->getRelocTargetSym(rel);
@@ -1091,7 +1115,7 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf,
           val = *tombstone;
         } else {
           val = sym.getVA(ctx, addend) -
-                (f->getRelocTargetSym(*it).getVA(ctx) + getAddend<ELFT>(*it));
+                (f->getRelocTargetSym(*it).getVA(ctx) + it->r_addend);
         }
         if (overwriteULEB128(bufLoc, val) >= 0x80)
           Err(ctx) << getLocation(offset) << ": ULEB128 value " << val
@@ -1149,7 +1173,7 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf,
     // explicit addend, such as RELA, remain unchanged and we can stop here.
     // While content relocated by relocation types with an implicit addend, such
     // as REL, needs the implicit addend updated.
-    if (ctx.arg.relocatable && (RelTy::HasAddend || sym.type != STT_SECTION))
+    if (ctx.arg.relocatable && (!implicit || sym.type != STT_SECTION))
       continue;
 
     // R_ABS/R_DTPREL and some other relocations can be used from non-SHF_ALLOC
@@ -1196,7 +1220,7 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf,
 
 template <class ELFT>
 void InputSection::relocate(Ctx &ctx, uint8_t *buf, uint8_t *bufEnd) {
-  if ((flags & SHF_EXECINSTR) && LLVM_UNLIKELY(getFile<ELFT>()->splitStack))
+  if ((flags & SHF_EXECINSTR) && LLVM_UNLIKELY(getFile()->splitStack))
     adjustSplitStackFunctionPrologues<ELFT>(ctx, buf, bufEnd);
 
   if (flags & SHF_ALLOC) {
@@ -1207,7 +1231,10 @@ void InputSection::relocate(Ctx &ctx, uint8_t *buf, uint8_t *bufEnd) {
   auto *sec = cast<InputSection>(this);
   // For a relocatable link, also call relocateNonAlloc() to rewrite applicable
   // locations with tombstone values.
-  invokeOnRelocs(*sec, sec->relocateNonAlloc<ELFT>, ctx, buf);
+  if (ctx.arg.is64)
+    sec->relocateNonAlloc<64>(ctx, buf);
+  else
+    sec->relocateNonAlloc<32>(ctx, buf);
 }
 
 // For each function-defining prologue, find any calls to __morestack,
@@ -1287,7 +1314,7 @@ void InputSectionBase::adjustSplitStackFunctionPrologues(Ctx &ctx, uint8_t *buf,
     // conservative.
     if (Defined *d = dyn_cast<Defined>(rel.sym))
       if (InputSection *isec = cast_or_null<InputSection>(d->section))
-        if (!isec || !isec->getFile<ELFT>() || isec->getFile<ELFT>()->splitStack)
+        if (!isec || !isec->getFile() || isec->getFile()->splitStack)
           continue;
 
     if (enclosingPrologueAttempted(rel.offset, prologues))
@@ -1298,7 +1325,7 @@ void InputSectionBase::adjustSplitStackFunctionPrologues(Ctx &ctx, uint8_t *buf,
       if (ctx.target->adjustPrologueForCrossSplitStack(buf + f->value, end,
                                                        f->stOther))
         continue;
-      if (!getFile<ELFT>()->someNoSplitStack)
+      if (!getFile()->someNoSplitStack)
         Err(ctx)
             << this << ": " << f->getName() << " (with -fsplit-stack) calls "
             << rel.sym->getName()
@@ -1333,16 +1360,9 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
   // If this is a compressed section, uncompress section contents directly
   // to the buffer.
   if (compressed) {
-    auto *hdr = reinterpret_cast<const typename ELFT::Chdr *>(content_);
-    auto compressed = ArrayRef<uint8_t>(content_, compressedSize)
-                          .slice(sizeof(typename ELFT::Chdr));
-    size_t size = this->size;
-    if (Error e = hdr->ch_type == ELFCOMPRESS_ZLIB
-                      ? compression::zlib::decompress(compressed, buf, size)
-                      : compression::zstd::decompress(compressed, buf, size))
-      Err(ctx) << this << ": decompress failed: " << std::move(e);
-    uint8_t *bufEnd = buf + size;
-    relocate<ELFT>(ctx, buf, bufEnd);
+    decompressAux<ELFT>(ctx, *this, ArrayRef(content_, compressedSize), buf,
+                        size);
+    relocate<ELFT>(ctx, buf, buf + size);
     return;
   }
 
@@ -1353,34 +1373,22 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
 }
 
 void InputSection::replace(InputSection *other) {
-  addralign = std::max(addralign, other->addralign);
+  p2align = std::max(p2align, other->p2align);
 
   other->repl = repl;
   other->markDead();
 }
 
-template <class ELFT>
-EhInputSection::EhInputSection(ObjFile<ELFT> &f,
-                               const typename ELFT::Shdr &header,
+EhInputSection::EhInputSection(ObjFile &f, const ELF64LE::Shdr &header,
                                StringRef name)
     : InputSectionBase(f, header, name, InputSectionBase::EHFrame) {}
-
-SyntheticSection *EhInputSection::getParent() const {
-  return cast_or_null<SyntheticSection>(parent);
-}
 
 // .eh_frame is a sequence of CIE or FDE records.
 // This function splits an input section into records and returns them.
 // In rare cases (.eh_frame pieces are reordered by a linker script), the
 // relocations may be unordered.
-template <class ELFT> void EhInputSection::split() {
-  const RelsOrRelas<ELFT> elfRels = relsOrRelas<ELFT>();
-  if (elfRels.areRelocsCrel())
-    preprocessRelocs<ELFT>(elfRels.crels);
-  else if (elfRels.areRelocsRel())
-    preprocessRelocs<ELFT>(elfRels.rels);
-  else
-    preprocessRelocs<ELFT>(elfRels.relas);
+template <llvm::endianness E> void EhInputSection::split() {
+  preprocessRelocs();
 
   // The loop below expects the relocations to be sorted by offset.
   auto cmp = [](const Relocation &a, const Relocation &b) {
@@ -1397,10 +1405,10 @@ template <class ELFT> void EhInputSection::split() {
       msg = "CIE/FDE too small";
       break;
     }
-    uint64_t size = endian::read32<ELFT::Endianness>(d.data());
+    uint64_t size = endian::read32<E>(d.data());
     if (size == 0) // ZERO terminator
       break;
-    uint32_t id = endian::read32<ELFT::Endianness>(d.data() + 4);
+    uint32_t id = endian::read32<E>(d.data() + 4);
     size += 4;
     if (LLVM_UNLIKELY(size > d.size())) {
       // If it is 0xFFFFFFFF, the next 8 bytes contain the size instead,
@@ -1419,7 +1427,18 @@ template <class ELFT> void EhInputSection::split() {
     unsigned firstRel = -1;
     if (relI != rels.size() && rels[relI].offset < off + size)
       firstRel = relI;
-    (id == 0 ? cies : fdes).emplace_back(off, this, size, firstRel);
+    if (id == 0) {
+      cies.emplace_back(off, size, firstRel, -1);
+    } else {
+      auto cieOff = off + 4 - id;
+      auto it = partition_point(
+          cies, [=](const EhSectionPiece &p) { return p.inputOff < cieOff; });
+      if (it == cies.end() || it->inputOff != cieOff) {
+        msg = "invalid CIE reference";
+        break;
+      }
+      fdes.emplace_back(off, size, firstRel, it - cies.begin());
+    }
     d = d.slice(size);
   }
   if (msg)
@@ -1427,19 +1446,20 @@ template <class ELFT> void EhInputSection::split() {
                    << getObjMsg(d.data() - content().data());
 }
 
-template <class ELFT, class RelTy>
-void EhInputSection::preprocessRelocs(Relocs<RelTy> elfRels) {
+void EhInputSection::preprocessRelocs() {
   Ctx &ctx = file->ctx;
+  SmallVector<Rela, 0> storage;
+  ArrayRef<Rela> elfRels = relas(storage);
   rels.reserve(elfRels.size());
-  for (auto rel : elfRels) {
+  for (const Rela &rel : elfRels) {
     uint64_t offset = rel.r_offset;
     Symbol &sym = file->getSymbol(rel.getSymbol(ctx.arg.isMips64EL));
     RelType type = rel.getType(ctx.arg.isMips64EL);
     RelExpr expr = ctx.target->getRelExpr(type, sym, content().data() + offset);
     int64_t addend =
-        RelTy::HasAddend
-            ? getAddend<ELFT>(rel)
-            : ctx.target->getImplicitAddend(content().data() + offset, type);
+        implicitAddends
+            ? ctx.target->getImplicitAddend(content().data() + offset, type)
+            : rel.r_addend;
     rels.push_back({expr, type, offset, addend, &sym});
   }
 }
@@ -1507,9 +1527,7 @@ void MergeInputSection::splitNonStrings(ArrayRef<uint8_t> data,
     pieces[j] = {i, (uint32_t)xxh3_64bits(data.slice(i, entSize)), live};
 }
 
-template <class ELFT>
-MergeInputSection::MergeInputSection(ObjFile<ELFT> &f,
-                                     const typename ELFT::Shdr &header,
+MergeInputSection::MergeInputSection(ObjFile &f, const ELF64LE::Shdr &header,
                                      StringRef name)
     : InputSectionBase(f, header, name, InputSectionBase::Merge) {}
 
@@ -1518,8 +1536,7 @@ MergeInputSection::MergeInputSection(Ctx &ctx, StringRef name, uint32_t type,
                                      ArrayRef<uint8_t> data)
     : InputSectionBase(ctx.internalFile, name, type, flags, /*link=*/0,
                        /*info=*/0,
-                       /*addralign=*/entsize, entsize, data,
-                       SectionBase::Merge) {}
+                       /*addralign=*/entsize, entsize, data, Merge) {}
 
 // This function is called after we obtain a complete list of input sections
 // that need to be linked. This is responsible to split section contents
@@ -1545,9 +1562,12 @@ SectionPiece &MergeInputSection::getSectionPiece(uint64_t offset) {
   // For non-string fixed-size records, piece index = offset / entsize.
   if (!(flags & SHF_STRINGS))
     return pieces[offset / entsize];
-  return partition_point(
-      pieces,
-      [=](const SectionPiece &p) { return p.inputOff <= offset; })[-1];
+  // Find the last piece whose inputOff <= offset. Prefer a conditional move
+  // to a mispredicated branch.
+  SectionPiece *p = pieces.data();
+  for (size_t n = pieces.size(); n > 1; n -= n / 2)
+    p = LLVM_UNPREDICTABLE(p[n / 2].inputOff <= offset) ? p + n / 2 : p;
+  return *p;
 }
 
 // Return the offset in an output section for a given input offset.
@@ -1561,48 +1581,15 @@ uint64_t MergeInputSection::getParentOffset(uint64_t offset) const {
   return piece.outputOff + (offset - piece.inputOff);
 }
 
-template InputSection::InputSection(ObjFile<ELF32LE> &, const ELF32LE::Shdr &,
-                                    StringRef);
-template InputSection::InputSection(ObjFile<ELF32BE> &, const ELF32BE::Shdr &,
-                                    StringRef);
-template InputSection::InputSection(ObjFile<ELF64LE> &, const ELF64LE::Shdr &,
-                                    StringRef);
-template InputSection::InputSection(ObjFile<ELF64BE> &, const ELF64BE::Shdr &,
-                                    StringRef);
-
 template void InputSection::writeTo<ELF32LE>(Ctx &, uint8_t *);
 template void InputSection::writeTo<ELF32BE>(Ctx &, uint8_t *);
 template void InputSection::writeTo<ELF64LE>(Ctx &, uint8_t *);
 template void InputSection::writeTo<ELF64BE>(Ctx &, uint8_t *);
 
-template RelsOrRelas<ELF32LE>
-InputSectionBase::relsOrRelas<ELF32LE>(bool) const;
-template RelsOrRelas<ELF32BE>
-InputSectionBase::relsOrRelas<ELF32BE>(bool) const;
-template RelsOrRelas<ELF64LE>
-InputSectionBase::relsOrRelas<ELF64LE>(bool) const;
-template RelsOrRelas<ELF64BE>
-InputSectionBase::relsOrRelas<ELF64BE>(bool) const;
+template RelsOrRelas<ELF32LE> InputSectionBase::relsOrRelas<ELF32LE>() const;
+template RelsOrRelas<ELF32BE> InputSectionBase::relsOrRelas<ELF32BE>() const;
+template RelsOrRelas<ELF64LE> InputSectionBase::relsOrRelas<ELF64LE>() const;
+template RelsOrRelas<ELF64BE> InputSectionBase::relsOrRelas<ELF64BE>() const;
 
-template MergeInputSection::MergeInputSection(ObjFile<ELF32LE> &,
-                                              const ELF32LE::Shdr &, StringRef);
-template MergeInputSection::MergeInputSection(ObjFile<ELF32BE> &,
-                                              const ELF32BE::Shdr &, StringRef);
-template MergeInputSection::MergeInputSection(ObjFile<ELF64LE> &,
-                                              const ELF64LE::Shdr &, StringRef);
-template MergeInputSection::MergeInputSection(ObjFile<ELF64BE> &,
-                                              const ELF64BE::Shdr &, StringRef);
-
-template EhInputSection::EhInputSection(ObjFile<ELF32LE> &,
-                                        const ELF32LE::Shdr &, StringRef);
-template EhInputSection::EhInputSection(ObjFile<ELF32BE> &,
-                                        const ELF32BE::Shdr &, StringRef);
-template EhInputSection::EhInputSection(ObjFile<ELF64LE> &,
-                                        const ELF64LE::Shdr &, StringRef);
-template EhInputSection::EhInputSection(ObjFile<ELF64BE> &,
-                                        const ELF64BE::Shdr &, StringRef);
-
-template void EhInputSection::split<ELF32LE>();
-template void EhInputSection::split<ELF32BE>();
-template void EhInputSection::split<ELF64LE>();
-template void EhInputSection::split<ELF64BE>();
+template void EhInputSection::split<llvm::endianness::little>();
+template void EhInputSection::split<llvm::endianness::big>();

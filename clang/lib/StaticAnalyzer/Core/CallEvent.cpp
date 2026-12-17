@@ -33,6 +33,7 @@
 #include "clang/Basic/IdentifierTable.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Specifiers.h"
 #include "clang/CrossTU/CrossTranslationUnit.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallDescription.h"
@@ -107,6 +108,26 @@ static bool isVoidPointerToNonConst(QualType T) {
     return PointeeTy->isVoidType();
   } else
     return false;
+}
+
+bool CallEvent::isInSystemHeader() const {
+  const Decl *D = getDecl();
+  if (!D)
+    return false;
+
+  SourceLocation Loc = D->getLocation();
+  if (Loc.isValid()) {
+    const SourceManager &SM =
+        getState()->getStateManager().getContext().getSourceManager();
+    return SM.isInSystemHeader(D->getLocation());
+  }
+
+  // Special case for implicitly-declared global operator new/delete.
+  // These should be considered system functions.
+  if (const auto *FD = dyn_cast<FunctionDecl>(D))
+    return FD->isOverloadedOperator() && FD->isImplicit() && FD->isGlobal();
+
+  return false;
 }
 
 bool CallEvent::hasNonNullArgumentsWithType(bool (*Condition)(QualType)) const {
@@ -250,7 +271,12 @@ ProgramStateRef CallEvent::invalidateRegions(unsigned BlockCount,
 
   // Indexes of arguments whose values will be preserved by the call.
   llvm::SmallSet<unsigned, 4> PreserveArgs;
-  if (!argumentsMayEscape())
+  // FIXME: this 'hasVoidPointerToNonConstArg()' check is an ugly workaround
+  // that partially mitigates the bug that if an escaping pointer-to-const and
+  // an escaping pointer-to-non-const both point into the same base region,
+  // then the analyzer will ignore that one of them is pointer-to-non-const.
+  // Once that bug is fixed, 'findPtrToConstParams' should be unconditional.
+  if (!hasVoidPointerToNonConstArg())
     findPtrToConstParams(PreserveArgs, *this);
 
   // We should not preserve the contents of the region pointed by "this" when
@@ -798,9 +824,17 @@ RuntimeDefinition CXXInstanceCall::getRuntimeDefinition() const {
   if (!MD->isVirtual())
     return AnyFunctionCall::getRuntimeDefinition();
 
+  // If the method is final or declared in a final class, we can inline it.
+  if (MD->hasAttr<FinalAttr>() || MD->getParent()->hasAttr<FinalAttr>())
+    return AnyFunctionCall::getRuntimeDefinition();
+
   auto [RD, CanBeSubClass] = getDeclForDynamicType();
   if (!RD || !RD->hasDefinition())
     return {};
+
+  // We can confidently inline a method called on an object with final type.
+  if (RD->hasAttr<FinalAttr>())
+    CanBeSubClass = false;
 
   // Find the decl for this method in that class.
   const CXXMethodDecl *Result = MD->getCorrespondingMethodInClass(RD, true);
@@ -821,6 +855,10 @@ RuntimeDefinition CXXInstanceCall::getRuntimeDefinition() const {
 
     return {};
   }
+
+  // A final method cannot be overriden in a subclass.
+  if (Result->hasAttr<FinalAttr>())
+    CanBeSubClass = false;
 
   // Does the decl that we found have an implementation?
   const FunctionDecl *Definition;

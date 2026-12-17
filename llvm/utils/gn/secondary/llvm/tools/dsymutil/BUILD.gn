@@ -27,6 +27,7 @@ driver_executable("dsymutil") {
     "BinaryHolder.cpp",
     "CFBundle.cpp",
     "DebugMap.cpp",
+    "DsymutilLink.cpp",
     "DwarfLinkerForBinary.cpp",
     "MachODebugMapParser.cpp",
     "MachOUtils.cpp",

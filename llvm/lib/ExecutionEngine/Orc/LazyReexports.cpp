@@ -8,8 +8,9 @@
 
 #include "llvm/ExecutionEngine/Orc/LazyReexports.h"
 
-#include "llvm/ExecutionEngine/Orc/ObjectLinkingLayer.h"
+#include "llvm/ExecutionEngine/Orc/BindCallControllerHandler.h"
 #include "llvm/ExecutionEngine/Orc/OrcABISupport.h"
+#include "llvm/ExecutionEngine/Orc/SPSHandlerSpec.h"
 #include "llvm/ExecutionEngine/Orc/Shared/SimplePackedSerialization.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -142,6 +143,10 @@ createLocalLazyCallThroughManager(const Triple &T, ExecutionSession &ES,
     return LocalLazyCallThroughManager::Create<OrcRiscv64>(ES,
                                                            ErrorHandlerAddr);
 
+  case Triple::systemz:
+    return LocalLazyCallThroughManager::Create<OrcSystemZ>(ES,
+                                                           ErrorHandlerAddr);
+
   case Triple::x86_64:
     if (T.getOS() == Triple::OSType::Win32)
       return LocalLazyCallThroughManager::Create<OrcX86_64_Win32>(
@@ -259,27 +264,6 @@ private:
   SymbolAliasMap Reexports;
 };
 
-class LazyReexportsManager::Plugin : public ObjectLinkingLayer::Plugin {
-public:
-  void modifyPassConfig(MaterializationResponsibility &MR,
-                        jitlink::LinkGraph &G,
-                        jitlink::PassConfiguration &Config) override {}
-
-  Error notifyFailed(MaterializationResponsibility &MR) override {
-    return Error::success();
-  }
-
-  Error notifyRemovingResources(JITDylib &JD, ResourceKey K) override {
-    return Error::success();
-  }
-
-  void notifyTransferringResources(JITDylib &JD, ResourceKey DstKey,
-                                   ResourceKey SrcKey) override {}
-
-private:
-  std::mutex M;
-};
-
 LazyReexportsManager::Listener::~Listener() = default;
 
 Expected<std::unique_ptr<LazyReexportsManager>>
@@ -331,6 +315,17 @@ void LazyReexportsManager::handleTransferResources(JITDylib &JD,
   }
 }
 
+// Spec for the call-controller handler that the ORC runtime calls to
+// resolve lazy reexports.
+namespace lazy_reexports_sps_handlers {
+struct Resolve
+    : sps::HandlerSpec<shared::SPSExpected<shared::SPSExecutorSymbolDef>(
+          shared::SPSExecutorAddr)> {
+  static constexpr SymbolNameSpec Name =
+      SymbolNameSpec::c("__orc_rt_resolve_tag");
+};
+} // namespace lazy_reexports_sps_handlers
+
 LazyReexportsManager::LazyReexportsManager(EmitTrampolinesFn EmitTrampolines,
                                            RedirectableSymbolManager &RSMgr,
                                            JITDylib &PlatformJD, Listener *L,
@@ -339,16 +334,11 @@ LazyReexportsManager::LazyReexportsManager(EmitTrampolinesFn EmitTrampolines,
       EmitTrampolines(std::move(EmitTrampolines)), RSMgr(RSMgr), L(L) {
 
   using namespace shared;
-
   ErrorAsOutParameter _(&Err);
-
-  ExecutionSession::JITDispatchHandlerAssociationMap WFs;
-
-  WFs[ES.intern("__orc_rt_resolve_tag")] =
-      ES.wrapAsyncWithSPS<SPSExpected<SPSExecutorSymbolDef>(SPSExecutorAddr)>(
-          this, &LazyReexportsManager::resolve);
-
-  Err = ES.registerJITDispatchHandlers(PlatformJD, std::move(WFs));
+  Err = ES.registerCallControllerHandlers(
+      PlatformJD,
+      bindCallControllerHandler<lazy_reexports_sps_handlers::Resolve>(
+          this, &LazyReexportsManager::resolve));
 }
 
 std::unique_ptr<MaterializationUnit>

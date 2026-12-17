@@ -40,6 +40,8 @@
 
 #include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 
+#include "llvm/Support/Error.h"
+
 #include <vector>
 
 using namespace lldb;
@@ -293,12 +295,12 @@ AppleObjCRuntime::FixUpDynamicType(const TypeAndOrName &type_and_or_name,
   } else {
     // If we are here we need to adjust our dynamic type name to include the
     // correct & or * symbol
-    std::string corrected_name(type_and_or_name.GetName().GetCString());
+    std::string corrected_name = type_and_or_name.GetName();
     if (static_type_flags.AllSet(eTypeIsPointer))
       corrected_name.append(" *");
     // the parent type should be a correctly pointer'ed or referenc'ed type
     ret.SetCompilerType(static_type);
-    ret.SetName(corrected_name.c_str());
+    ret.SetName(std::move(corrected_name));
   }
   return ret;
 }
@@ -453,7 +455,7 @@ bool AppleObjCRuntime::CalculateHasNewLiteralsAndIndexing() {
   if (!m_process)
     return false;
 
-  static ConstString s_method_signature(
+  static constexpr llvm::StringLiteral s_method_signature(
       "-[NSDictionary objectForKeyedSubscript:]");
   // NSDictionary is toll-free bridged with CFDictionary, so the
   // implementation lives in CoreFoundation, not Foundation.
@@ -534,7 +536,7 @@ ThreadSP AppleObjCRuntime::GetBacktraceThreadFromException(
     Value value(addr);
     value.SetCompilerType(objc_id);
     auto object = ValueObjectConstResult::Create(
-        exception_sp->GetTargetSP().get(), value, ConstString(name));
+        exception_sp->GetTargetSP().get(), value, name);
     object = object->GetDynamicValue(eDynamicDontRunTarget);
     return object;
   };
@@ -584,10 +586,12 @@ ThreadSP AppleObjCRuntime::GetBacktraceThreadFromException(
   size_t ptr_size = m_process->GetAddressByteSize();
   std::vector<lldb::addr_t> pcs;
   for (size_t idx = 0; idx < count; idx++) {
-    Status error;
-    addr_t pc = m_process->ReadPointerFromMemory(
-        frames_addr + (ignore + idx) * ptr_size, error);
-    pcs.push_back(pc);
+    // Record unreadable frames as invalid rather than dropping them, so the
+    // history thread keeps one entry per frame in the exception.
+    pcs.push_back(
+        llvm::expectedToOptional(m_process->ReadPointerFromMemory(
+                                     frames_addr + (ignore + idx) * ptr_size))
+            .value_or(LLDB_INVALID_ADDRESS));
   }
 
   if (pcs.empty())
@@ -598,10 +602,10 @@ ThreadSP AppleObjCRuntime::GetBacktraceThreadFromException(
   return new_thread_sp;
 }
 
-std::tuple<FileSpec, ConstString>
+std::tuple<FileSpec, llvm::StringRef>
 AppleObjCRuntime::GetExceptionThrowLocation() {
-  return std::make_tuple(
-      FileSpec("libobjc.A.dylib"), ConstString("objc_exception_throw"));
+  return std::make_tuple(FileSpec("libobjc.A.dylib"),
+                         llvm::StringRef("objc_exception_throw"));
 }
 
 void AppleObjCRuntime::ReadObjCLibraryIfNeeded(const ModuleList &module_list) {

@@ -66,6 +66,12 @@ NVPTXTargetInfo::NVPTXTargetInfo(const llvm::Triple &Triple,
   NoAsmVariants = true;
   GPU = OffloadArch::getUnused();
 
+  // Architectures are in the feature map only to gate builtins; the backend
+  // takes the architecture from `target-cpu`.
+#define NVPTX_GPU(NAME, KIND, VIRTUAL, SM_ID, MIN_VER, MAX_VER, SUFFIX)        \
+  ReadOnlyFeatures.insert(NAME);
+#include "llvm/TargetParser/NVPTXTargetParser.def"
+
   // PTX supports f16 as a fundamental type.
   HasFastHalfType = true;
   HasFloat16 = true;
@@ -147,8 +153,6 @@ NVPTXTargetInfo::NVPTXTargetInfo(const llvm::Triple &Triple,
   MaxAtomicInlineWidth = HostTarget->getMaxAtomicInlineWidth();
 
   // Properties intentionally not copied from host:
-  // - LargeArrayMinWidth, LargeArrayAlign: Not visible across the
-  //   host/device boundary.
   // - SuitableAlign: Not visible across the host/device boundary, and may
   //   correctly be different on host/device, e.g. if host has wider vector
   //   types than device.
@@ -198,6 +202,18 @@ void NVPTXTargetInfo::getTargetDefines(const LangOptions &Opts,
     if (IsNVIDIAFamilySpecificOffloadArch(GPU))
       Builder.defineMacro("__CUDA_ARCH_FAMILY_SPECIFIC__", llvm::Twine(ArchID));
   }
+}
+
+void NVPTXTargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
+                             const TargetInfo *Aux) {
+  TargetInfo::adjust(Diags, Opts, Aux);
+  AtomicOpts = AtomicOptions(Opts);
+}
+
+void NVPTXTargetInfo::setAuxTarget(const TargetInfo *Aux) {
+  // Host and device must agree on the alignment of arrays.
+  LargeArrayMinWidth = Aux->getLargeArrayMinWidth();
+  LargeArrayAlign = Aux->getLargeArrayAlign();
 }
 
 llvm::SmallVector<Builtin::InfosShard>

@@ -15,7 +15,6 @@
 #include "lldb/Symbol/Block.h"
 #include "lldb/Symbol/Function.h"
 #include "lldb/Symbol/Symbol.h"
-#include "lldb/Target/BorrowedStackFrame.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/StackFrame.h"
@@ -38,6 +37,59 @@
 
 using namespace lldb;
 using namespace lldb_private;
+
+void StackFrameCollection::push_back(StackFrameSP frame_sp) {
+  m_frames.push_back(std::move(frame_sp));
+  AddToIndex(m_frames.size() - 1);
+}
+
+void StackFrameCollection::resize(size_t size) {
+  for (size_t idx = size; idx < m_frames.size(); ++idx)
+    RemoveFromIndex(idx);
+  m_frames.resize(size);
+}
+
+void StackFrameCollection::clear() {
+  m_frames.clear();
+  m_indices_by_cfa.clear();
+}
+
+void StackFrameCollection::Replace(uint32_t idx, StackFrameSP frame_sp) {
+  RemoveFromIndex(idx);
+  m_frames[idx] = std::move(frame_sp);
+  AddToIndex(idx);
+}
+
+StackFrameSP StackFrameCollection::Find(const StackID &stack_id) const {
+  auto it =
+      m_indices_by_cfa.find(stack_id.GetCallFrameAddressWithoutMetadata());
+  if (it == m_indices_by_cfa.end())
+    return {};
+  for (uint32_t idx : it->second)
+    if (m_frames[idx]->GetStackID() == stack_id)
+      return m_frames[idx];
+  return {};
+}
+
+void StackFrameCollection::AddToIndex(uint32_t idx) {
+  if (!m_frames[idx])
+    return;
+  // Use m_id instead of GetStackID(), as the method attempts to resolve the
+  // SymbolContext.
+  addr_t cfa = m_frames[idx]->m_id.GetCallFrameAddressWithoutMetadata();
+  auto &indices = m_indices_by_cfa[cfa];
+  indices.insert(llvm::upper_bound(indices, idx), idx);
+}
+
+void StackFrameCollection::RemoveFromIndex(uint32_t idx) {
+  if (!m_frames[idx])
+    return;
+  auto it = m_indices_by_cfa.find(
+      m_frames[idx]->m_id.GetCallFrameAddressWithoutMetadata());
+  assert(it != m_indices_by_cfa.end() && llvm::is_contained(it->second, idx) &&
+         "index out of sync with m_frames");
+  llvm::erase(it->second, idx);
+}
 
 // StackFrameList constructor
 StackFrameList::StackFrameList(Thread &thread,
@@ -74,17 +126,6 @@ bool SyntheticStackFrameList::FetchFramesUpTo(
 
   // Use the provider to generate frames lazily.
   if (m_provider) {
-    // Count how many synthetic frames already exist so we assign unique CFAs
-    // to new ones. This must not be a local initialized to zero — when
-    // FetchFramesUpTo is called incrementally (first for a small range, then
-    // for the full stack), a zero-initialized counter would hand out duplicate
-    // CFA values, creating StackID collisions for PC-less synthetic frames.
-    size_t num_synthetic_frames = 0;
-    for (const auto &f : m_frames) {
-      if (f && f->IsSynthetic())
-        num_synthetic_frames++;
-    }
-
     // Keep fetching until we reach end_idx or the provider returns an error.
     for (uint32_t idx = m_frames.size(); idx <= end_idx; idx++) {
       if (allow_interrupt &&
@@ -111,9 +152,6 @@ bool SyntheticStackFrameList::FetchFramesUpTo(
         break;
       }
       StackFrameSP frame_sp = *frame_or_err;
-      if (frame_sp->IsSynthetic())
-        frame_sp->GetStackID().SetCFA(num_synthetic_frames++,
-                                      GetThread().GetProcess().get());
       // Set the frame list weak pointer so ExecutionContextRef can resolve
       // the frame without calling Thread::GetStackFrameList().
       frame_sp->m_frame_list_id = GetIdentifier();
@@ -210,10 +248,9 @@ bool StackFrameList::WereAllFramesFetched() const {
 }
 
 /// A sequence of calls that comprise some portion of a backtrace. Each frame
-/// is represented as a pair of a callee (Function *) and an address within the
-/// callee.
+/// is represented as a pair of a callee and an address within the callee.
 struct CallDescriptor {
-  Function *func;
+  SymbolContext callee;
   CallEdge::AddrType address_type = CallEdge::AddrType::Call;
   addr_t address = LLDB_INVALID_ADDRESS;
 };
@@ -246,12 +283,12 @@ static void FindInterveningFrames(Function &begin, Function &end,
   }
 
   // The first callee may not be resolved, or there may be nothing to fill in.
-  Function *first_callee = first_edge->GetCallee(images, exe_ctx);
-  if (!first_callee) {
+  SymbolContext first_callee = first_edge->GetCallee(images, exe_ctx);
+  if (!first_callee.function) {
     LLDB_LOG_VERBOSE(log, "Could not resolve callee");
     return;
   }
-  if (first_callee == &end) {
+  if (first_callee.function == &end) {
     LLDB_LOG_VERBOSE(
         log, "Not searching further, first callee is {0} (retn-PC: {1:x})",
         end.GetDisplayName(), return_pc);
@@ -275,16 +312,16 @@ static void FindInterveningFrames(Function &begin, Function &end,
         ExecutionContext &context)
         : end(end), images(images), target(target), context(context) {}
 
-    void search(CallEdge &first_edge, Function &first_callee,
+    void search(CallEdge &first_edge, const SymbolContext &first_callee,
                 CallSequence &path) {
       dfs(first_edge, first_callee);
       if (!ambiguous)
         path = std::move(solution_path);
     }
 
-    void dfs(CallEdge &current_edge, Function &callee) {
+    void dfs(CallEdge &current_edge, const SymbolContext &callee) {
       // Found a path to the target function.
-      if (&callee == end) {
+      if (callee.function == end) {
         if (solution_path.empty())
           solution_path = active_path;
         else
@@ -296,22 +333,22 @@ static void FindInterveningFrames(Function &begin, Function &end,
       // there's more than one way to reach a target. This errs on the side of
       // caution: it conservatively stops searching when some solutions are
       // still possible to save time in the average case.
-      if (!visited_nodes.insert(&callee).second) {
+      if (!visited_nodes.insert(callee.function).second) {
         ambiguous = true;
         return;
       }
 
       // Search the calls made from this callee.
-      active_path.push_back(CallDescriptor{&callee});
-      for (const auto &edge : callee.GetTailCallingEdges()) {
-        Function *next_callee = edge->GetCallee(images, context);
-        if (!next_callee)
+      active_path.push_back(CallDescriptor{callee});
+      for (const auto &edge : callee.function->GetTailCallingEdges()) {
+        SymbolContext next_callee = edge->GetCallee(images, context);
+        if (!next_callee.function)
           continue;
 
         std::tie(active_path.back().address_type, active_path.back().address) =
-            edge->GetCallerAddress(callee, target);
+            edge->GetCallerAddress(*callee.function, target);
 
-        dfs(*edge, *next_callee);
+        dfs(*edge, next_callee);
         if (ambiguous)
           return;
       }
@@ -319,7 +356,7 @@ static void FindInterveningFrames(Function &begin, Function &end,
     }
   };
 
-  DFS(&end, images, target, exe_ctx).search(*first_edge, *first_callee, path);
+  DFS(&end, images, target, exe_ctx).search(*first_edge, first_callee, path);
 }
 
 /// Given that \p next_frame will be appended to the frame list, synthesize
@@ -381,12 +418,15 @@ void StackFrameList::SynthesizeTailCallFrames(StackFrame &next_frame) {
   FindInterveningFrames(*next_func, *prev_func, exe_ctx, target, return_pc,
                         path, images, log);
 
-  // Push synthetic tail call frames.
-  for (auto calleeInfo : llvm::reverse(path)) {
-    Function *callee = calleeInfo.func;
+  // Push synthetic tail call frames. A tail call reuses its caller's frame, so
+  // each one takes the CFA of the younger frame that replaced it.
+  const addr_t prev_cfa = prev_frame.m_id.GetCallFrameAddressWithMetadata();
+  uint32_t tail_call_depth = 0;
+  for (const auto &calleeInfo : llvm::reverse(path)) {
+    Function *callee = calleeInfo.callee.function;
     uint32_t frame_idx = m_frames.size();
     uint32_t concrete_frame_idx = next_frame.GetConcreteFrameIndex();
-    addr_t cfa = LLDB_INVALID_ADDRESS;
+    addr_t cfa = prev_cfa;
     bool cfa_is_valid = false;
     addr_t pc = calleeInfo.address;
     // If the callee address refers to the call instruction, we do not want to
@@ -400,6 +440,7 @@ void StackFrameList::SynthesizeTailCallFrames(StackFrame &next_frame) {
         m_thread.shared_from_this(), frame_idx, concrete_frame_idx, cfa,
         cfa_is_valid, pc, StackFrame::Kind::Regular, artificial,
         behaves_like_zeroth_frame, &sc);
+    synth_frame->m_id.SetTailCallDepth(++tail_call_depth);
     synth_frame->m_frame_list_id = GetIdentifier();
     m_frames.push_back(synth_frame);
     LLDB_LOG(log, "Pushed frame {0} at {1:x}", callee->GetDisplayName(), pc);
@@ -565,6 +606,8 @@ bool StackFrameList::FetchFramesUpTo(uint32_t end_idx,
           INTERRUPT_REQUESTED(dbg, "Interrupted having fetched {0} frames",
                               m_frames.size())) {
         was_interrupted = true;
+        // Concrete frame `idx` was not fetched: restore its index.
+        m_concrete_frames_fetched = idx;
         break;
       }
 
@@ -640,19 +683,20 @@ bool StackFrameList::FetchFramesUpTo(uint32_t end_idx,
       if (curr_frame->GetStackID() != prev_frame->GetStackID())
         break;
 
-      // Never adopt a frame borrowed from another StackFrameList, which only a
-      // provider's SyntheticStackFrameList hands out: it keeps reporting the
-      // index of the frame it borrows, and the update below cannot change
-      // that. Skipping it is safe because the merge only carries cached state
-      // onto a frame this list has already unwound correctly.
-      if (llvm::isa<BorrowedStackFrame>(prev_frame))
+      // Only adopt a frame that a list with this identifier produced. A frame
+      // from another layer of the provider chain, scripted or borrowed, can
+      // share its StackID with a frame of this list without being
+      // interchangeable with it. Skipping it is safe because the merge only
+      // carries cached state onto a frame this list has already unwound
+      // correctly.
+      if (prev_frame->GetContainingStackFrameListIdentifier() !=
+          GetIdentifier())
         continue;
 
       prev_frame->UpdatePreviousFrameFromCurrentFrame(*curr_frame);
       // Now copy the fixed up previous frame into the current frames so the
       // pointer doesn't change.
-      prev_frame_sp->m_frame_list_id = GetIdentifier();
-      m_frames[curr_frame_idx] = prev_frame_sp;
+      m_frames.Replace(curr_frame_idx, prev_frame_sp);
 
 #if defined(DEBUG_STACK_FRAMES)
       s.PutCString("\n    Copying previous frame to current frame");
@@ -756,7 +800,7 @@ StackFrameSP StackFrameList::GetFrameAtIndex(uint32_t idx) {
 StackFrameSP
 StackFrameList::GetFrameWithConcreteFrameIndex(uint32_t unwind_idx) {
   // First try assuming the unwind index is the same as the frame index. The
-  // unwind index is always greater than or equal to the frame index, so it is
+  // frame index is always greater than or equal to the unwind index, so it is
   // a good place to start. If we have inlined frames we might have 5 concrete
   // frames (frame unwind indexes go from 0-4), but we might have 15 frames
   // after we make all the inlined frames. Most of the time the unwind frame
@@ -764,16 +808,16 @@ StackFrameList::GetFrameWithConcreteFrameIndex(uint32_t unwind_idx) {
   uint32_t frame_idx = unwind_idx;
   StackFrameSP frame_sp(GetFrameAtIndex(frame_idx));
   while (frame_sp) {
-    if (frame_sp->GetFrameIndex() == unwind_idx)
+    // The artificial frames for a tail call have the concrete frame index of
+    // the next unwound frame and come before it, so skip them. A scripted
+    // frame can be artificial too, but it has a concrete frame index of its
+    // own.
+    if (frame_sp->GetConcreteFrameIndex() == unwind_idx &&
+        (frame_sp->IsSynthetic() || !frame_sp->IsArtificial()))
       break;
     frame_sp = GetFrameAtIndex(++frame_idx);
   }
   return frame_sp;
-}
-
-static bool CompareStackID(const StackFrameSP &stack_sp,
-                           const StackID &stack_id) {
-  return stack_sp->GetStackID().IsYoungerThan(stack_id);
 }
 
 StackFrameSP StackFrameList::GetFrameWithStackID(const StackID &stack_id) {
@@ -785,11 +829,9 @@ StackFrameSP StackFrameList::GetFrameWithStackID(const StackID &stack_id) {
       // First see if the frame is already realized.  This is the scope for
       // the shared mutex:
       llvm::sys::ScopedReader guard(m_list_mutex);
-      // Do a binary search in case the stack frame is already in our cache
-      collection::const_iterator pos =
-          llvm::lower_bound(m_frames, stack_id, CompareStackID);
-      if (pos != m_frames.end() && (*pos)->GetStackID() == stack_id)
-        return *pos;
+      frame_sp = m_frames.Find(stack_id);
+      if (frame_sp || GetAllFramesFetched())
+        return frame_sp;
     }
     // If we needed to add more frames, we would get to here.
     do {
@@ -808,7 +850,7 @@ bool StackFrameList::SetFrameAtIndex(uint32_t idx, StackFrameSP &frame_sp) {
     m_frames.resize(idx + 1);
   // Make sure allocation succeeded by checking bounds again
   if (idx < m_frames.size()) {
-    m_frames[idx] = frame_sp;
+    m_frames.Replace(idx, frame_sp);
     return true;
   }
   return false; // resize failed, out of memory?

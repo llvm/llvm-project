@@ -592,6 +592,24 @@ def G_CLMUL : GenericInstruction {
   let isCommutable = true;
 }
 
+// Generic carry-less multiplication returning the high half of the result.
+def G_CLMULH : GenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type0:$src1, type0:$src2);
+  let hasSideEffects = false;
+  let isCommutable = true;
+}
+
+// Generic reversed carry-less multiplication.
+// For N-bit operands, compute the 2N-bit polynomial product over GF(2) and
+// return bits [2N-2:N-1].
+def G_CLMULR : GenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type0:$src1, type0:$src2);
+  let hasSideEffects = false;
+  let isCommutable = true;
+}
+
 
 //------------------------------------------------------------------------------
 // Overflow ops
@@ -666,6 +684,22 @@ def G_UMULO : GenericInstruction {
 def G_SMULO : GenericInstruction {
   let OutOperandList = (outs type0:$dst, type1:$carry_out);
   let InOperandList = (ins type0:$src1, type0:$src2);
+  let hasSideEffects = false;
+  let isCommutable = true;
+}
+
+// Multiply two numbers at twice the incoming bit width (unsigned).
+def G_UMULL : GenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type1:$src1, type1:$src2);
+  let hasSideEffects = false;
+  let isCommutable = true;
+}
+
+// Multiply two numbers at twice the incoming bit width (signed).
+def G_SMULL : GenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type1:$src1, type1:$src2);
   let hasSideEffects = false;
   let isCommutable = true;
 }
@@ -1506,7 +1540,7 @@ def G_FENCE : GenericInstruction {
 // Generic opcode equivalent to the llvm.prefetch intrinsic.
 def G_PREFETCH : GenericInstruction {
   let OutOperandList = (outs);
-  let InOperandList = (ins ptype0:$address, i32imm:$rw, i32imm:$locality, i32imm:$cachetype);
+  let InOperandList = (ins ptype0:$address, untyped_imm_0:$rw, untyped_imm_1:$locality, untyped_imm_2:$cachetype);
   let hasSideEffects = true;
   let mayLoad = true;
   let mayStore = true;
@@ -1655,7 +1689,7 @@ def G_BRCOND : GenericInstruction {
 // Generic indirect branch.
 def G_BRINDIRECT : GenericInstruction {
   let OutOperandList = (outs);
-  let InOperandList = (ins type0:$src1);
+  let InOperandList = (ins ptype0:$src1);
   let hasSideEffects = false;
   let isBranch = true;
   let isTerminator = true;
@@ -1801,6 +1835,8 @@ def G_VECREDUCE_FMAX : VectorReduction;
 def G_VECREDUCE_FMIN : VectorReduction;
 def G_VECREDUCE_FMAXIMUM : VectorReduction;
 def G_VECREDUCE_FMINIMUM : VectorReduction;
+def G_VECREDUCE_FMAXIMUMNUM : VectorReduction;
+def G_VECREDUCE_FMINIMUMNUM : VectorReduction;
 
 def G_VECREDUCE_ADD : VectorReduction;
 def G_VECREDUCE_MUL : VectorReduction;

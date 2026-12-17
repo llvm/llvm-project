@@ -17,21 +17,13 @@
 
 #include "flang/Optimizer/Dialect/FIRDialect.h.inc"
 
+#include "flang/Optimizer/Dialect/FIRCodeGenDialect.h.inc"
+
 namespace mlir {
 class IRMapping;
 } // namespace mlir
 
 namespace fir {
-
-/// The FIR codegen dialect is a dialect containing a small set of transient
-/// operations used exclusively during code generation.
-class FIRCodeGenDialect final : public mlir::Dialect {
-public:
-  explicit FIRCodeGenDialect(mlir::MLIRContext *ctx);
-  virtual ~FIRCodeGenDialect();
-
-  static llvm::StringRef getDialectNamespace() { return "fircg"; }
-};
 
 /// Support for inlining on FIR.
 bool canLegallyInline(mlir::Operation *op, mlir::Region *reg, bool,
@@ -45,6 +37,16 @@ void addFIRInlinerExtension(mlir::DialectRegistry &registry);
 void addFIRToLLVMIRExtension(mlir::DialectRegistry &registry);
 
 void registerFortranTempArrayCopyIsSafeExternalModels(
+    mlir::DialectRegistry &registry);
+
+// Register FortranObjectViewOpInterface models for the memref view operations,
+// and FortranObjectLoadOpInterface and FortranObjectStoreOpInterface models
+// for memref.load and memref.store.
+void registerMemRefFortranObjectExternalModels(mlir::DialectRegistry &registry);
+
+// Register a FortranObjectStoreOpInterface model for llvm.intr.memmove, which
+// lowering creates to copy characters.
+void registerLLVMFortranObjectStoreExternalModels(
     mlir::DialectRegistry &registry);
 
 } // namespace fir

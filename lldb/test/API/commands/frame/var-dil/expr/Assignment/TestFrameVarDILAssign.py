@@ -17,8 +17,6 @@ class TestFrameVarDILAssignment(TestBase):
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 
-        self.runCmd("settings set target.experimental.use-DIL true")
-
         Is32Bit = False
         if self.target().GetAddressByteSize() == 4:
             Is32Bit = True
@@ -26,7 +24,7 @@ class TestFrameVarDILAssignment(TestBase):
         self.expect(
             "frame variable '1 = 1'",
             error=True,
-            substrs=["Not allowed to change the value of a constant"],
+            substrs=["value is not in a writable location"],
         )
 
         # Assigning to an int var
@@ -206,3 +204,71 @@ class TestFrameVarDILAssignment(TestBase):
             error=True,
             substrs=["new value is too big"],
         )
+
+        # Check that there can be only one assignment and only at top level
+        self.expect(
+            "frame variable 'i = i = 1'",
+            error=True,
+            substrs=["Assignment is allowed only at top level"],
+        )
+        self.expect(
+            "frame variable 'i = 1 - (i = 1)'",
+            error=True,
+            substrs=["Assignment is allowed only at top level"],
+        )
+        self.expect(
+            "frame variable '1 + (i = 1)'",
+            error=True,
+            substrs=["Assignment is allowed only at top level"],
+        )
+        self.expect(
+            "frame variable '(i = 1) + 1'",
+            error=True,
+            substrs=["Assignment is allowed only at top level"],
+        )
+        self.expect("frame variable '*(arr + 1) = 5'", substrs=["= 5"])
+
+        # Check that assignment is parsed correctly when combined
+        # with ternary conditional operator
+        self.expect("frame variable 'i = false ? 1 : 2'", substrs=["i = 2"])
+        self.expect(
+            "frame variable 'false ? i = 1 : i'",
+            error=True,
+            substrs=["Assignment is allowed only at top level"],
+        )
+        self.expect(
+            "frame variable 'false ? i : i = 1'",
+            error=True,
+            substrs=["Assignment is allowed only at top level"],
+        )
+        self.expect("frame variable '(false ? i : j) = 1'", substrs=["j = 1"])
+        self.expect(
+            "frame variable '(true ? arr[0] : arr[1]) = false ? 0 : 5'", substrs=["= 5"]
+        )
+        self.expect(
+            "frame variable 'true ? arr[0] : arr[1] = false ? 0 : 5'",
+            error=True,
+            substrs=["Assignment is allowed only at top level"],
+        )
+
+    def test_assignment_through_sbframe(self):
+        """Assignments need the AllowVarUpdates option, which SBFrame doesn't pass."""
+        self.build()
+        (_, _, thread, _) = lldbutil.run_to_source_breakpoint(
+            self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
+        )
+        frame = thread.GetFrameAtIndex(0)
+
+        for expr in ("i = 5", "arr[0] = 5", "arr[1] += 1", "iref = 5"):
+            value = frame.GetValueForVariablePath(expr)
+            value_error = value.GetError()
+            self.assertTrue(value_error.Fail(), f"{expr!r} should fail")
+
+            error_str = value_error.description
+            self.assertIsNotNone(error_str)
+            self.assertIn("not allowed to update program variables", error_str)
+
+        arr = frame.FindVariable("arr")
+        self.assertEqual(arr.GetChildAtIndex(0).signed, 1)
+        self.assertEqual(arr.GetChildAtIndex(1).signed, 2)
+        self.assertEqual(frame.FindVariable("i").signed, 1)

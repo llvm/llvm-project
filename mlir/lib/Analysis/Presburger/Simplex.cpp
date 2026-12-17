@@ -990,6 +990,7 @@ void SimplexBase::pivot(unsigned pivotRow, unsigned pivotCol) {
 /// no more upward pivots can be performed. Return success if we were able to
 /// bring the row to a non-negative sample value, and failure otherwise.
 LogicalResult Simplex::restoreRow(Unknown &u) {
+  assert(!empty && "Cannot restore a row of an empty tableau");
   assert(u.orientation == Orientation::Row &&
          "unknown should be in row position");
 
@@ -1106,8 +1107,15 @@ void SimplexBase::markEmpty() {
 /// We add the inequality and mark it as restricted. We then try to make its
 /// sample value non-negative. If this is not possible, the tableau has become
 /// empty and we mark it as such.
+///
+/// Once the tableau is empty, the row that made it empty has a negative sample
+/// value, so pivoting no longer keeps the other restricted rows non-negative.
+/// Skip `restoreRow` while the tableau is empty so that rolling back past the
+/// conflicting constraint restores a consistent tableau.
 void Simplex::addInequality(ArrayRef<DynamicAPInt> coeffs) {
   unsigned conIndex = addRow(coeffs, /*makeRestricted=*/true);
+  if (empty)
+    return;
   LogicalResult result = restoreRow(con[conIndex]);
   if (result.failed())
     markEmpty();
@@ -1343,6 +1351,7 @@ void SimplexBase::intersectIntegerRelation(const IntegerRelation &rel) {
 
 MaybeOptimum<Fraction> Simplex::computeRowOptimum(Direction direction,
                                                   unsigned row) {
+  assert(!empty && "Cannot optimize over an empty Simplex!");
   // Keep trying to find a pivot for the row in the specified direction.
   while (std::optional<Pivot> maybePivot = findPivot(row, direction)) {
     // If findPivot returns a pivot involving the row itself, then the optimum
@@ -2167,7 +2176,9 @@ void SimplexBase::print(raw_ostream &os) const {
   os << '\n';
 }
 
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void SimplexBase::dump() const { print(llvm::errs()); }
+#endif
 
 bool Simplex::isRationalSubsetOf(const IntegerRelation &rel) {
   if (isEmpty())
@@ -2199,6 +2210,8 @@ bool Simplex::isRationalSubsetOf(const IntegerRelation &rel) {
 /// points of the polytope satisfy the inequality, which means it is a separate
 /// inequality.
 Simplex::IneqType Simplex::findIneqType(ArrayRef<DynamicAPInt> coeffs) {
+  assert(!empty && "It is not meaningful to classify an inequality with "
+                   "respect to an empty set!");
   MaybeOptimum<Fraction> minimum = computeOptimum(Direction::Down, coeffs);
   if (minimum.isBounded() && *minimum >= Fraction(0, 1)) {
     return IneqType::Redundant;

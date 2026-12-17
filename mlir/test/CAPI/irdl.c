@@ -11,8 +11,10 @@
  */
 
 #include "mlir-c/Dialect/IRDL.h"
+#include "mlir-c/ExtensibleDialect.h"
 #include "mlir-c/IR.h"
 #include "mlir-c/Support.h"
+#include <stdio.h>
 
 const char irdlDialect[] = "\
   irdl.dialect @foo {\
@@ -38,23 +40,34 @@ const char newDialectUsage[] = "\
     \"bar.op\"(%res) : (i32) -> ()\
   }";
 
+static void testDynamicOpTraitAttachment(MlirContext ctx) {
+  MlirStringRef opName = mlirStringRefCreateFromCString("foo.op");
+  // CHECK:      Attach trait: 1
+  // CHECK-NEXT: Attach trait: 0
+  for (int i = 0; i < 2; ++i) {
+    bool attached = mlirDynamicOpTraitAttach(
+        mlirDynamicOpTraitRecursiveMemoryEffectsCreate(), opName, ctx);
+    fprintf(stderr, "Attach trait: %d\n", attached);
+  }
+}
+
 void testVariadicityAttributes(MlirContext ctx) {
   MlirAttribute variadicitySingle =
       mlirIRDLVariadicityAttrGet(ctx, mlirStringRefCreateFromCString("single"));
 
-  // CHECK: #irdl<variadicity single>
+  // CHECK: #irdl.variadicity<single>
   mlirAttributeDump(variadicitySingle);
 
   MlirAttribute variadicityOptional = mlirIRDLVariadicityAttrGet(
       ctx, mlirStringRefCreateFromCString("optional"));
 
-  // CHECK: #irdl<variadicity optional>
+  // CHECK: #irdl.variadicity<optional>
   mlirAttributeDump(variadicityOptional);
 
   MlirAttribute variadicityVariadic = mlirIRDLVariadicityAttrGet(
       ctx, mlirStringRefCreateFromCString("variadic"));
 
-  // CHECK: #irdl<variadicity variadic>
+  // CHECK: #irdl.variadicity<variadic>
   mlirAttributeDump(variadicityVariadic);
 
   MlirAttribute variadicities[] = {variadicitySingle, variadicityOptional,
@@ -62,7 +75,7 @@ void testVariadicityAttributes(MlirContext ctx) {
   MlirAttribute variadicityArray =
       mlirIRDLVariadicityArrayAttrGet(ctx, 3, variadicities);
 
-  // CHECK: #irdl<variadicity_array[single, optional, variadic]>
+  // CHECK: #irdl<variadicity_array[<single>, <optional>, <variadic>]>
   mlirAttributeDump(variadicityArray);
 }
 
@@ -83,6 +96,8 @@ int main(void) {
   mlirOperationDump(mlirModuleGetOperation(usingModule));
 
   mlirModuleDestroy(usingModule);
+
+  testDynamicOpTraitAttachment(ctx);
 
   // Test variadicity attributes.
   testVariadicityAttributes(ctx);

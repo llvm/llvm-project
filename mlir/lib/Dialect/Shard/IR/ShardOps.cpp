@@ -10,13 +10,13 @@
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Shard/IR/ShardDialect.h"
+#include "mlir/Dialect/UB/IR/UBOps.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/Attributes.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypeInterfaces.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Diagnostics.h"
-#include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Location.h"
 #include "mlir/IR/PatternMatch.h"
@@ -29,12 +29,11 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
-#include "llvm/ADT/TypeSwitch.h"
 #include <algorithm>
 #include <functional>
 #include <iterator>
 #include <numeric>
-#include <optional>
+#include <string>
 #include <utility>
 
 #define DEBUG_TYPE "shard-ops"
@@ -119,21 +118,7 @@ struct ShardInlinerinterface : public DialectInlinerInterface {
 // Shard dialect
 //===----------------------------------------------------------------------===//
 
-void ShardDialect::initialize() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Shard/IR/ShardOps.cpp.inc"
-      >();
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/Shard/IR/ShardAttributes.cpp.inc"
-      >();
-  addTypes<
-#define GET_TYPEDEF_LIST
-#include "mlir/Dialect/Shard/IR/ShardTypes.cpp.inc"
-      >();
-  addInterface<ShardInlinerinterface>();
-}
+void ShardDialect::initialize() { addInterface<ShardInlinerinterface>(); }
 
 Operation *ShardDialect::materializeConstant(OpBuilder &builder,
                                              Attribute value, Type type,
@@ -569,6 +554,40 @@ void ShardingOp::getAsmResultNames(
   setNameFn(getResult(), "sharding");
 }
 
+namespace {
+struct ShardedDimsOffsetsVerificationResult {
+  bool isValid;
+  std::string errorMessage;
+};
+} // namespace
+
+static ShardedDimsOffsetsVerificationResult
+verifyShardedDimsOffsets(ArrayRef<int64_t> offsets, GridAxesArrayAttr splitAxes,
+                         ArrayRef<int64_t> gridShape) {
+  if (offsets.empty())
+    return {true, {}};
+
+  uint64_t pos = 0;
+  for (GridAxesAttr innerSplitAxes : splitAxes) {
+    if (innerSplitAxes.empty())
+      continue;
+    int64_t numShards = 0, off = 0;
+    for (auto axis : innerSplitAxes.asArrayRef())
+      numShards += gridShape[axis];
+    for (int64_t i = 0; i <= numShards; ++i) {
+      if (offsets.size() <= pos + i)
+        return {false, "sharded dims offsets has wrong size."};
+      if (ShapedType::isStatic(offsets[pos + i])) {
+        if (offsets[pos + i] < off)
+          return {false, "sharded dims offsets must be non-decreasing."};
+        off = offsets[pos + i];
+      }
+    }
+    pos += numShards + 1;
+  }
+  return {true, {}};
+}
+
 LogicalResult ShardingOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   auto grid = ::getGridAndVerify(getOperation(), getGridAttr(), symbolTable);
   if (failed(grid)) {
@@ -584,28 +603,10 @@ LogicalResult ShardingOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   if (!shardedDimsOffsets.empty()) {
     auto gridShape = grid.value().getShape();
     assert(ShapedType::isStaticShape(gridShape));
-    uint64_t pos = 0;
-    for (auto [tensorAxis, innerSplitAxes] : llvm::enumerate(getSplitAxes())) {
-      if (!innerSplitAxes.empty()) {
-        int64_t numShards = 0, off = 0;
-        for (auto i : innerSplitAxes.asArrayRef()) {
-          numShards += gridShape[i];
-        }
-        for (int64_t i = 0; i <= numShards; ++i) {
-          if (shardedDimsOffsets.size() <= pos + i) {
-            return emitError() << "sharded dims offsets has wrong size.";
-          }
-          if (ShapedType::isStatic(shardedDimsOffsets[pos + i])) {
-            if (shardedDimsOffsets[pos + i] < off) {
-              return emitError()
-                     << "sharded dims offsets must be non-decreasing.";
-            }
-            off = shardedDimsOffsets[pos + i];
-          }
-        }
-        pos += numShards + 1;
-      }
-    }
+    auto result =
+        verifyShardedDimsOffsets(shardedDimsOffsets, getSplitAxes(), gridShape);
+    if (!result.isValid)
+      return emitError() << result.errorMessage;
   }
   return success();
 }
@@ -628,8 +629,9 @@ public:
                                     op.getDynamicShardedDimsOffsets(), b);
 
     // No constant operands were folded, just return;
-    bool modified = succeeded(foldDynamicIndexList(mixedHalos, true)) ||
-                    succeeded(foldDynamicIndexList(mixedOffs, true));
+    if (failed(foldDynamicIndexList(mixedHalos, true)) &&
+        failed(foldDynamicIndexList(mixedOffs, true)))
+      return failure();
 
     auto decomposedHalos = decomposeMixedValues(mixedHalos);
     auto staticHalos = decomposedHalos.first;
@@ -638,10 +640,22 @@ public:
     auto staticOffs = decomposedOffs.first;
     auto dynamicOffs = decomposedOffs.second;
 
+    if (!staticOffs.empty()) {
+      GridOp grid = SymbolTable::lookupNearestSymbolFrom<GridOp>(
+          op.getOperation(), op.getGridAttr());
+      if (!grid || !ShapedType::isStaticShape(grid.getShape()))
+        return failure();
+      auto result = verifyShardedDimsOffsets(staticOffs, op.getSplitAxes(),
+                                             grid.getShape());
+      if (!result.isValid) {
+        b.replaceOpWithNewOp<ub::PoisonOp>(op, op.getType());
+        return success();
+      }
+    }
+
     if (dynamicHalos.empty() && !staticHalos.empty()) {
       if (staticHalos[0] == 0 && llvm::all_equal(staticHalos)) {
         staticHalos.clear();
-        modified = true;
       }
     }
 
@@ -662,12 +676,7 @@ public:
       }
       if (allSame) {
         staticOffs.clear();
-        modified = true;
       }
-    }
-
-    if (!modified) {
-      return failure();
     }
 
     b.modifyOpInPlace(op, [&]() {
@@ -870,7 +879,9 @@ public:
     for (auto &use : value.getUses()) {
       if (use.getOwner() != op.getOperation()) {
         auto otherOp = dyn_cast<ShardOp>(use.getOwner());
-        if (!otherOp || !otherOp->isBeforeInBlock(op)) {
+        // Only fold duplicates in the same block; isBeforeInBlock requires it.
+        if (!otherOp || otherOp->getBlock() != op->getBlock() ||
+            !otherOp->isBeforeInBlock(op)) {
           return failure();
         }
         // Create a Sharding object for the current and the other ShardOp
@@ -1085,6 +1096,17 @@ static LogicalResult verifyAllToAllOperandAndResultShape(
     ArrayRef<GridAxis> gridAxes, ArrayRef<int64_t> gridShape) {
   ShapedType operandType = cast<ShapedType>(operand.getType());
   ShapedType resultType = cast<ShapedType>(result.getType());
+  auto operandRank = operandType.getRank();
+  if (splitAxis < 0 || splitAxis >= operandRank) {
+    return emitError(result.getLoc())
+           << "split_axis " << splitAxis << " is out of bounds [0, "
+           << operandRank << ").";
+  }
+  if (concatAxis < 0 || concatAxis >= operandRank) {
+    return emitError(result.getLoc())
+           << "concat_axis " << concatAxis << " is out of bounds [0, "
+           << operandRank << ").";
+  }
   for (int64_t axis = 0; axis < operandType.getRank(); ++axis) {
     if ((axis != splitAxis && axis != concatAxis) || splitAxis == concatAxis) {
       if (failed(verifyDimensionCompatibility(
@@ -1127,9 +1149,16 @@ static LogicalResult verifyAllToAllOperandAndResultShape(
 
 static LogicalResult verifyScatterOrSliceOperandAndResultShape(
     Value operand, Value result, int64_t tensorAxis,
-    ArrayRef<GridAxis> gridAxes, ArrayRef<int64_t> gridShape) {
+    StringRef tensorAxisAttrName, ArrayRef<GridAxis> gridAxes,
+    ArrayRef<int64_t> gridShape) {
   ShapedType operandType = cast<ShapedType>(operand.getType());
   ShapedType resultType = cast<ShapedType>(result.getType());
+  auto operandRank = operandType.getRank();
+  if (tensorAxis < 0 || tensorAxis >= operandRank) {
+    return emitError(result.getLoc())
+           << tensorAxisAttrName << " " << tensorAxis
+           << " is out of bounds [0, " << operandRank << ").";
+  }
   for (int64_t axis = 0; axis < operandType.getRank(); ++axis) {
     if (axis != tensorAxis) {
       if (failed(verifyDimensionCompatibility(
@@ -1241,8 +1270,8 @@ LogicalResult AllSliceOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
     return failure();
   }
   return verifyScatterOrSliceOperandAndResultShape(
-      getOperand(), getResult(), getSliceAxis().getSExtValue(), getGridAxes(),
-      grid.value().getShape());
+      getOperand(), getResult(), getSliceAxis().getSExtValue(), "slice_axis",
+      getGridAxes(), grid.value().getShape());
 }
 
 void AllSliceOp::getCanonicalizationPatterns(RewritePatternSet &patterns,
@@ -1422,8 +1451,8 @@ ReduceScatterOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   }
 
   return verifyScatterOrSliceOperandAndResultShape(
-      getOperand(), getResult(), getScatterDim().getSExtValue(), getGridAxes(),
-      grid.value().getShape());
+      getOperand(), getResult(), getScatterDim().getSExtValue(), "scatter_dim",
+      getGridAxes(), grid.value().getShape());
 }
 
 void ReduceScatterOp::getCanonicalizationPatterns(RewritePatternSet &patterns,
@@ -1452,9 +1481,9 @@ LogicalResult ScatterOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   }
 
   auto scatterDim = getScatterDim().getSExtValue();
-  return verifyScatterOrSliceOperandAndResultShape(getInput(), getResult(),
-                                                   scatterDim, getGridAxes(),
-                                                   grid.value().getShape());
+  return verifyScatterOrSliceOperandAndResultShape(
+      getInput(), getResult(), scatterDim, "scatter_dim", getGridAxes(),
+      grid.value().getShape());
 }
 
 void ScatterOp::getCanonicalizationPatterns(RewritePatternSet &patterns,

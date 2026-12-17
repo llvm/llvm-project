@@ -4,7 +4,7 @@
 ; RUN: llc < %s -mtriple=x86_64-unknown-unknown -mcpu=x86-64-v3| FileCheck %s --check-prefix=AVX2
 ; RUN: llc < %s -mtriple=x86_64-unknown-unknown -mcpu=x86-64-v4 | FileCheck %s --check-prefix=AVX512
 
-; FIXME: LHS is known to fit in 8 bits but RHS is unknown — should fold to
+; FIXME: LHS is known to fit in 8 bits but RHS is unknown - should fold to
 ; vpsubusb once Path B (OR-mask narrowing) is implemented.
 define <8 x i64> @usubsat_v8i64_i8_narrow(<8 x i64> %x, <8 x i64> %y) nounwind {
 ; SSE2-LABEL: usubsat_v8i64_i8_narrow:
@@ -133,7 +133,7 @@ define <8 x i64> @usubsat_v8i64_i8_narrow(<8 x i64> %x, <8 x i64> %y) nounwind {
   ret <8 x i64> %z
 }
 
-; FIXME: LHS is known to fit in 8 bits but RHS is unknown — should fold to
+; FIXME: LHS is known to fit in 8 bits but RHS is unknown - should fold to
 ; vpsubusb once Path B (OR-mask narrowing) is implemented.
 define <4 x i64> @usubsat_v4i64_i8_narrow(<4 x i64> %x, <4 x i64> %y) nounwind {
 ; SSE2-LABEL: usubsat_v4i64_i8_narrow:
@@ -213,7 +213,7 @@ define <4 x i64> @usubsat_v4i64_i8_narrow(<4 x i64> %x, <4 x i64> %y) nounwind {
   ret <4 x i64> %z
 }
 
-; FIXME: LHS is known to fit in 8 bits but RHS is unknown — should fold to
+; FIXME: LHS is known to fit in 8 bits but RHS is unknown - should fold to
 ; vpsubusb once Path B (OR-mask narrowing) is implemented.
 define <8 x i32> @usubsat_v8i32_i8_narrow(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; SSE2-LABEL: usubsat_v8i32_i8_narrow:
@@ -265,7 +265,7 @@ define <8 x i32> @usubsat_v8i32_i8_narrow(<8 x i32> %x, <8 x i32> %y) nounwind {
   ret <8 x i32> %z
 }
 
-; FIXME: LHS is known to fit in 16 bits but RHS is unknown — should fold to
+; FIXME: LHS is known to fit in 16 bits but RHS is unknown - should fold to
 ; vpsubusw once Path B (OR-mask narrowing) is implemented.
 define <8 x i32> @usubsat_v8i32_i16_narrow(<8 x i32> %x, <8 x i32> %y) nounwind {
 ; SSE2-LABEL: usubsat_v8i32_i16_narrow:
@@ -403,4 +403,31 @@ define <8 x i32> @usubsat_v8i32_both_narrow(<8 x i32> %x, <8 x i32> %y) {
   %my = and <8 x i32> %y, <i32 255, i32 255, i32 255, i32 255, i32 255, i32 255, i32 255, i32 255>
   %z = call <8 x i32> @llvm.usub.sat.v8i32(<8 x i32> %mx, <8 x i32> %my)
   ret <8 x i32> %z
+}
+
+; Regression test: known-zero LHS caused divide-by-zero crash in visitSUBSAT
+; when ActiveBits == 0 and NarrowBits == 0.
+define <4 x i32> @usubsat_known_zero_lhs(<4 x i32> %v3) {
+; SSE2-LABEL: usubsat_known_zero_lhs:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    xorps %xmm0, %xmm0
+; SSE2-NEXT:    retq
+;
+; SSE42-LABEL: usubsat_known_zero_lhs:
+; SSE42:       # %bb.0:
+; SSE42-NEXT:    psubd %xmm0, %xmm0
+; SSE42-NEXT:    retq
+;
+; AVX2-LABEL: usubsat_known_zero_lhs:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vpsubd %xmm0, %xmm0, %xmm0
+; AVX2-NEXT:    retq
+;
+; AVX512-LABEL: usubsat_known_zero_lhs:
+; AVX512:       # %bb.0:
+; AVX512-NEXT:    vpsubd %xmm0, %xmm0, %xmm0
+; AVX512-NEXT:    retq
+  %v5 = xor <4 x i32> %v3, %v3
+  %v7 = call <4 x i32> @llvm.usub.sat.v4i32(<4 x i32> %v5, <4 x i32> %v3)
+  ret <4 x i32> %v7
 }

@@ -23,6 +23,8 @@ class RISCVFrameLowering : public TargetFrameLowering {
 public:
   explicit RISCVFrameLowering(const RISCVSubtarget &STI);
 
+  void resetCFIToInitialState(MachineBasicBlock &MBB) const override;
+
   int getInitialCFAOffset(const MachineFunction &MF) const override;
   Register getInitialCFARegister(const MachineFunction &MF) const override;
 
@@ -33,6 +35,8 @@ public:
 
   StackOffset getFrameIndexReference(const MachineFunction &MF, int FI,
                                      Register &FrameReg) const override;
+
+  DwarfFrameBase getDwarfFrameBase(const MachineFunction &MF) const override;
 
   void determineCalleeSaves(MachineFunction &MF, BitVector &SavedRegs,
                             RegScavenger *RS) const override;
@@ -88,7 +92,7 @@ public:
   void allocateStack(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
                      MachineFunction &MF, uint64_t Offset,
                      uint64_t RealStackSize, bool EmitCFI, bool NeedProbe,
-                     uint64_t ProbeSize, bool DynAllocation,
+                     uint64_t ProbeSize, uint64_t FollowupSize, bool SpillsToSP,
                      MachineInstr::MIFlag Flag) const;
 
   uint64_t getStackThreshold() const override;
@@ -101,13 +105,9 @@ protected:
 private:
   void determineFrameLayout(MachineFunction &MF) const;
   void emitCalleeSavedRVVPrologCFI(MachineBasicBlock &MBB,
-                                   MachineBasicBlock::iterator MI,
-                                   bool HasFP) const;
+                                   MachineBasicBlock::iterator MI) const;
   void emitCalleeSavedRVVEpilogCFI(MachineBasicBlock &MBB,
                                    MachineBasicBlock::iterator MI) const;
-  template <typename Emitter>
-  void emitCFIForCSI(MachineBasicBlock &MBB, MachineBasicBlock::iterator MBBI,
-                     const SmallVector<CalleeSavedInfo, 8> &CSI) const;
   void deallocateStack(MachineFunction &MF, MachineBasicBlock &MBB,
                        MachineBasicBlock::iterator MBBI, const DebugLoc &DL,
                        uint64_t &StackSize, int64_t CFAOffset) const;
@@ -120,8 +120,8 @@ private:
   void allocateAndProbeStackForRVV(MachineFunction &MF, MachineBasicBlock &MBB,
                                    MachineBasicBlock::iterator MBBI,
                                    const DebugLoc &DL, int64_t Amount,
-                                   MachineInstr::MIFlag Flag, bool EmitCFI,
-                                   bool DynAllocation) const;
+                                   MachineInstr::MIFlag Flag,
+                                   bool EmitCFI) const;
 
   /// Emit target zero call-used regs.
   void emitZeroCallUsedRegs(BitVector RegsToZero, MachineBasicBlock &MBB,

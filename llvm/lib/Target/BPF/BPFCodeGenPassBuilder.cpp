@@ -11,6 +11,10 @@
 #include "BPFSubtarget.h"
 #include "BPFTargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
+#include "llvm/CodeGen/GlobalISel/IRTranslator.h"
+#include "llvm/CodeGen/GlobalISel/InstructionSelect.h"
+#include "llvm/CodeGen/GlobalISel/Legalizer.h"
+#include "llvm/CodeGen/GlobalISel/RegBankSelect.h"
 #include "llvm/IR/PassInstrumentation.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/Passes/CodeGenPassBuilder.h"
@@ -22,12 +26,12 @@
 
 using namespace llvm;
 
-extern cl::opt<bool> DisableMIPeephole;
-
 namespace {
 
 class BPFCodeGenPassBuilder : public CodeGenPassBuilder {
   using Base = CodeGenPassBuilder;
+
+  const BPFOptions &CLOpts;
 
   BPFTargetMachine &getTM() const {
     return static_cast<BPFTargetMachine &>(TM);
@@ -37,10 +41,18 @@ public:
   explicit BPFCodeGenPassBuilder(BPFTargetMachine &TM,
                                  const CGPassBuilderOption &Opts,
                                  PassInstrumentationCallbacks *PIC)
-      : CodeGenPassBuilder(TM, Opts, PIC) {}
+      : CodeGenPassBuilder(TM, Opts, PIC), CLOpts(TM.getCLOpts()) {}
 
+protected:
   void addIRPasses(PassManagerWrapper &PMW) override;
+
   Error addInstSelector(PassManagerWrapper &PMW) override;
+
+  Error addIRTranslator(PassManagerWrapper &PMW) override;
+  Error addLegalizeMachineIR(PassManagerWrapper &PMW) override;
+  Error addRegBankSelect(PassManagerWrapper &PMW) override;
+  Error addGlobalInstructionSelect(PassManagerWrapper &PMW) override;
+
   void addMachineSSAOptimization(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
   void addAsmPrinterBegin(PassManagerWrapper &PMW) override;
@@ -48,10 +60,16 @@ public:
   void addAsmPrinterEnd(PassManagerWrapper &PMW) override;
 };
 
+} // namespace
+
 void BPFCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
+  const BPFSubtarget *Subtarget = getTM().getSubtargetImpl();
+
   addFunctionPass(AtomicExpandPass(TM), PMW);
   flushFPMsToMPM(PMW);
   addModulePass(BPFCheckAndAdjustIRPass(), PMW);
+  if (Subtarget->hasFuncTable())
+    addModulePass(BPFFuncTablePass(), PMW);
 
   Base::addIRPasses(PMW);
 }
@@ -61,13 +79,34 @@ Error BPFCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   return Error::success();
 }
 
+Error BPFCodeGenPassBuilder::addIRTranslator(PassManagerWrapper &PMW) {
+  addMachineFunctionPass(IRTranslatorPass(getOptLevel()), PMW);
+  return Error::success();
+}
+
+Error BPFCodeGenPassBuilder::addLegalizeMachineIR(PassManagerWrapper &PMW) {
+  addMachineFunctionPass(LegalizerPass(), PMW);
+  return Error::success();
+}
+
+Error BPFCodeGenPassBuilder::addRegBankSelect(PassManagerWrapper &PMW) {
+  addMachineFunctionPass(RegBankSelectPass(), PMW);
+  return Error::success();
+}
+
+Error BPFCodeGenPassBuilder::addGlobalInstructionSelect(
+    PassManagerWrapper &PMW) {
+  addMachineFunctionPass(InstructionSelectPass(), PMW);
+  return Error::success();
+}
+
 void BPFCodeGenPassBuilder::addMachineSSAOptimization(PassManagerWrapper &PMW) {
   addMachineFunctionPass(BPFMISimplifyPatchablePass(), PMW);
 
   Base::addMachineSSAOptimization(PMW);
 
   const BPFSubtarget *Subtarget = getTM().getSubtargetImpl();
-  if (!DisableMIPeephole) {
+  if (CLOpts.peephole) {
     if (Subtarget->getHasAlu32())
       addMachineFunctionPass(BPFMIPeepholePass(), PMW);
   }
@@ -75,7 +114,7 @@ void BPFCodeGenPassBuilder::addMachineSSAOptimization(PassManagerWrapper &PMW) {
 
 void BPFCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
   addMachineFunctionPass(BPFMIPreEmitCheckingPass(), PMW);
-  if (!DisableMIPeephole) {
+  if (CLOpts.peephole) {
     addMachineFunctionPass(BPFMIExpandStackArgPseudosPass(), PMW);
     addMachineFunctionPass(BPFMIPreEmitPeepholePass(), PMW);
   }
@@ -92,8 +131,6 @@ void BPFCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
 void BPFCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
   addModulePass(BPFAsmPrinterEndPass(), PMW);
 }
-
-} // namespace
 
 static Expected<bool> parseBPFPreserveStaticOffsetOptions(StringRef Params) {
   return PassBuilder::parseSinglePassOption(Params, "allow-partial",
