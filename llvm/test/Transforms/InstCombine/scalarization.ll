@@ -439,3 +439,56 @@ define i1 @extractelt_vector_fcmp_not_cheap_to_scalarize_multi_use(<2 x float> %
   %ext = extractelement <2 x i1> %cmp, i32 0
   ret i1 %ext
 }
+
+; Both extracts must use the same frozen index. Otherwise, they may select
+; different lanes if %idx is undef.
+define i1 @extractelt_vector_fcmp_undef_index(ptr %p, <2 x float> %y, i32 %idx) {
+;
+; CHECK-LABEL: @extractelt_vector_fcmp_undef_index(
+; CHECK-NEXT:    [[X:%.*]] = load <2 x float>, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX:%.*]]
+; CHECK-NEXT:    [[I:%.*]] = and i32 [[IDX_FR]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <2 x float> [[X]], i32 [[I]]
+; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <2 x float> [[Y:%.*]], i32 [[I]]
+; CHECK-NEXT:    [[R:%.*]] = fcmp uno float [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = load <2 x float>, ptr %p, align 4
+  %i = and i32 %idx, 1
+  %cmp = fcmp uno <2 x float> %x, %y
+  %r = extractelement <2 x i1> %cmp, i32 %i
+  ret i1 %r
+}
+
+define i8 @extract_element_binop_undef_index(ptr %p, <2 x i8> %y, i32 %idx) {
+;
+; CHECK-LABEL: @extract_element_binop_undef_index(
+; CHECK-NEXT:    [[X:%.*]] = load <2 x i8>, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[IDX_FR:%.*]] = freeze i32 [[IDX:%.*]]
+; CHECK-NEXT:    [[I:%.*]] = and i32 [[IDX_FR]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <2 x i8> [[X]], i32 [[I]]
+; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <2 x i8> [[Y:%.*]], i32 [[I]]
+; CHECK-NEXT:    [[R:%.*]] = add i8 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %x = load <2 x i8>, ptr %p, align 4
+  %i = and i32 %idx, 1
+  %b = add <2 x i8> %x, %y
+  %r = extractelement <2 x i8> %b, i32 %i
+  ret i8 %r
+}
+
+define i1 @extractelt_vector_fcmp_noundef_index(ptr %p, <2 x float> %y, i32 noundef %idx) {
+;
+; CHECK-LABEL: @extractelt_vector_fcmp_noundef_index(
+; CHECK-NEXT:    [[X:%.*]] = load <2 x float>, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = extractelement <2 x float> [[X]], i32 [[IDX:%.*]]
+; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <2 x float> [[Y:%.*]], i32 [[IDX]]
+; CHECK-NEXT:    [[R:%.*]] = fcmp uno float [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+  %x = load <2 x float>, ptr %p, align 4
+  %cmp = fcmp uno <2 x float> %x, %y
+  %r = extractelement <2 x i1> %cmp, i32 %idx
+  ret i1 %r
+}

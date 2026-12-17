@@ -20,6 +20,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/InstructionSimplify.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Constant.h"
@@ -50,13 +51,18 @@ STATISTIC(NumAggregateReconstructionsSimplified,
           "Number of aggregate reconstructions turned into reuse of the "
           "original aggregate");
 
+/// Check whether `extractelement V, Idx` folds to a constant.
+static bool willExtractFoldToConstant(Value *V, Value *Idx) {
+  auto *C = dyn_cast<Constant>(V);
+  return C && (isa<ConstantInt>(Idx) || C->getSplatValue());
+}
+
 /// Check whether `extractelement V, Idx` folds away.
 static bool willExtractFold(Value *V, Value *Idx) {
   ConstantInt *CEI = dyn_cast<ConstantInt>(Idx);
 
-  // If we can pick a scalar constant value out of a vector, that is free.
-  if (auto *C = dyn_cast<Constant>(V))
-    return CEI || C->getSplatValue();
+  if (willExtractFoldToConstant(V, Idx))
+    return true;
 
   if (CEI && match(V, m_Intrinsic<Intrinsic::stepvector>())) {
     ElementCount EC = cast<VectorType>(V->getType())->getElementCount();
@@ -72,6 +78,21 @@ static bool willExtractFold(Value *V, Value *Idx) {
     return CEI;
 
   return match(V, m_OneUse(m_Load(m_Value())));
+}
+
+/// Create extracts for scalarizing a two-operand lane-wise operation.
+/// If both extracts observe an undef-dependent index, they must use a single
+/// frozen value to ensure that they select the same lane.
+static std::pair<Value *, Value *>
+createScalarizationExtracts(Value *X, Value *Y, Value *Index,
+                            IRBuilderBase &Builder) {
+  if (!isGuaranteedNotToBeUndefOrPoison(Index) &&
+      !willExtractFoldToConstant(X, Index) &&
+      !willExtractFoldToConstant(Y, Index))
+    Index = Builder.CreateFreeze(Index, Index->getName() + ".fr");
+
+  return {Builder.CreateExtractElement(X, Index),
+          Builder.CreateExtractElement(Y, Index)};
 }
 
 /// Return true if the value is cheaper to scalarize than it is to leave as a
@@ -577,8 +598,7 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
        isSafeToSpeculativelyExecuteWithVariableReplaced(BO))) {
     // extelt (binop X, Y), Index --> binop (extelt X, Index), (extelt Y, Index)
     Value *X = BO->getOperand(0), *Y = BO->getOperand(1);
-    Value *E0 = Builder.CreateExtractElement(X, Index);
-    Value *E1 = Builder.CreateExtractElement(Y, Index);
+    auto [E0, E1] = createScalarizationExtracts(X, Y, Index, Builder);
     return BinaryOperator::CreateWithCopiedFlags(BO->getOpcode(), E0, E1, BO);
   }
 
@@ -587,8 +607,7 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
   if (match(SrcVec, m_Cmp(Pred, m_Value(X), m_Value(Y))) &&
       cheapToScalarize(SrcVec, Index)) {
     // extelt (cmp X, Y), Index --> cmp (extelt X, Index), (extelt Y, Index)
-    Value *E0 = Builder.CreateExtractElement(X, Index);
-    Value *E1 = Builder.CreateExtractElement(Y, Index);
+    auto [E0, E1] = createScalarizationExtracts(X, Y, Index, Builder);
     CmpInst *SrcCmpInst = cast<CmpInst>(SrcVec);
     return CmpInst::CreateWithCopiedFlags(SrcCmpInst->getOpcode(), Pred, E0, E1,
                                           SrcCmpInst);
