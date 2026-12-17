@@ -289,11 +289,11 @@ Value materializeSubChannelZeroPoints(
 }
 
 // Clamp the given scalar or tensor input using the storage bounds encoded in
-// the given quantized type, if present.
+// the given quantized type.
 //
 // - input
-//   Scalar or ranked tensor input. The element type must match the storage type
-//   of 'quantizedType'.
+//   Scalar or ranked tensor input. The element type must match the expressed
+//   type of 'quantizedType'.
 //
 // - inputShape
 //   If 'input' is a tensor, combination of attributes/values representing its
@@ -304,32 +304,36 @@ Value materializeSubChannelZeroPoints(
 Value clampScalarOrTensor(OpBuilder &builder, Location loc, Value input,
                           ArrayRef<OpFoldResult> inputShape,
                           QuantizedType quantizedType) {
-  // If quantized type does not narrow down the storage type range, there is
-  // nothing to do.
-  if (!quantizedType.hasStorageTypeBounds())
-    return input;
+  // Widen if a bound is inexact, e.g. INT32_MAX rounds up to 2^31 in f32.
+  double min = quantizedType.getStorageTypeMin();
+  double max = quantizedType.getStorageTypeMax();
+  auto floatType = quantizedType.getExpressedType();
+  auto minAttr = builder.getFloatAttr(floatType, min);
+  auto maxAttr = builder.getFloatAttr(floatType, max);
+  if (minAttr.getValueAsDouble() != min || maxAttr.getValueAsDouble() != max) {
+    unsigned width = quantizedType.getStorageTypeIntegralWidth();
+    floatType = width <= builder.getF32Type().getFPMantissaWidth()
+                    ? builder.getF32Type()
+                    : builder.getF64Type();
+    input = arith::ExtFOp::create(
+        builder, loc, getScalarOrTensorType(floatType, input.getType()), input,
+        arith::FastMathFlagsAttr{});
+    minAttr = builder.getFloatAttr(floatType, min);
+    maxAttr = builder.getFloatAttr(floatType, max);
+  }
 
   // Materialize bounds
   auto inputType = input.getType();
-  auto storageType = quantizedType.getStorageType();
-  auto storageMinScalar = arith::ConstantIntOp::create(
-      builder, loc, storageType, quantizedType.getStorageTypeMin());
-  auto storageMaxScalar = arith::ConstantIntOp::create(
-      builder, loc, storageType, quantizedType.getStorageTypeMax());
+  auto storageMinScalar = arith::ConstantOp::create(builder, loc, minAttr);
+  auto storageMaxScalar = arith::ConstantOp::create(builder, loc, maxAttr);
   auto storageMin = getScalarOrTensorConstant(builder, loc, storageMinScalar,
                                               inputType, inputShape);
   auto storageMax = getScalarOrTensorConstant(builder, loc, storageMaxScalar,
                                               inputType, inputShape);
 
   // Clamp
-  if (quantizedType.isSigned()) {
-    input = arith::MaxSIOp::create(builder, loc, input, storageMin);
-    input = arith::MinSIOp::create(builder, loc, input, storageMax);
-  } else {
-    input = arith::MaxUIOp::create(builder, loc, input, storageMin);
-    input = arith::MinUIOp::create(builder, loc, input, storageMax);
-  }
-  return input;
+  input = arith::MaximumFOp::create(builder, loc, input, storageMin);
+  return arith::MinimumFOp::create(builder, loc, input, storageMax);
 }
 
 // Emit op 'arith.fptosi' or 'arith.fptoui'.
@@ -378,17 +382,14 @@ Value quantizeValue(OpBuilder &builder, Location loc, Value input,
         arith::AddFOp::create(builder, loc, scaledValue, zeroPoint);
   }
 
-  // Convert stored value to storage type
+  // Clamp even for full-range types to avoid poison on conversion.
+  storedValueFloat = clampScalarOrTensor(builder, loc, storedValueFloat,
+                                         inputShape, quantizedType);
   auto storageScalarOrTensorType =
       getScalarOrTensorType(quantizedType.getStorageType(), inputType);
-  auto storedValueInt = convertFloatToInteger(builder, loc, storedValueFloat,
-                                              storageScalarOrTensorType,
-                                              quantizedType.isSigned());
-
-  // Clamp stored value it if the storage type is bound
-  auto storedValueClamped = clampScalarOrTensor(builder, loc, storedValueInt,
-                                                inputShape, quantizedType);
-  return storedValueClamped;
+  return convertFloatToInteger(builder, loc, storedValueFloat,
+                               storageScalarOrTensorType,
+                               quantizedType.isSigned());
 }
 
 // Dequantize a scalar or ranked tensor input.
