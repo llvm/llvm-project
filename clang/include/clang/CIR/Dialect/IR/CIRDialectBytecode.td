@@ -80,6 +80,8 @@ def CaseOpKindAttr : EnumAttribute<"CaseOpKind">;
 def CastKindAttr : EnumAttribute<"CastKind">;
 def CleanupKindAttr : EnumAttribute<"CleanupKind">;
 def CmpOpKindAttr : EnumAttribute<"CmpOpKind">;
+def CodeModelAttr : EnumAttribute<"CodeModel">;
+def VCallVisibilityAttr : EnumAttribute<"VCallVisibility">;
 def ComplexRangeKindAttr : EnumAttribute<"ComplexRangeKind">;
 def CoroutineKindAttr : EnumAttribute<"CoroutineKind">;
 def DynamicCastKindAttr : EnumAttribute<"DynamicCastKind">;
@@ -872,6 +874,8 @@ def CIRDialectAttributes : DialectAttributes<"CIR"> {
     BitIntSpecAttr,
     PtrSpecAttr,
     VectorSpecAttr,
+    CodeModelAttr,
+    VCallVisibilityAttr,
     // APPEND ONLY. An entry's position in this list *is* its kind
     // discriminator on disk, so inserting one renumbers every entry after
     // it. No dialect version is recorded yet, so this is a same-revision

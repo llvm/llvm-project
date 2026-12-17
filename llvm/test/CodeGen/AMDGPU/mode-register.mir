@@ -538,3 +538,19 @@ body: |
   bb.2:
     S_ENDPGM 0
 ...
+---
+# The back edge carries RTZ, so restore RNE even in the entry block.
+# CHECK-LABEL: name: entry_self_loop_require
+# CHECK: S_SETREG_IMM32_B32 0, 2177
+# CHECK-NEXT: V_FRACT_F64
+# CHECK-NEXT: S_SETREG_IMM32_B32 3, 2177
+# CHECK-NEXT: V_INTERP_P1LL_F16
+
+name: entry_self_loop_require
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr1_vgpr2
+    $vgpr1_vgpr2 = V_FRACT_F64_e32 $vgpr1_vgpr2, implicit $mode, implicit $exec
+    $vgpr3 = V_INTERP_P1LL_F16 0, $vgpr0, 2, 1, 0, 0, 0, implicit $mode, implicit $m0, implicit $exec
+    S_BRANCH %bb.0
+...

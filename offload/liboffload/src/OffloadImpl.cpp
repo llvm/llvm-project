@@ -1071,6 +1071,7 @@ Error olWaitEvents_impl(ol_queue_handle_t Queue,
                         const ol_event_handle_t *Events, size_t NumEvents) {
   auto *Device = Queue->Device->Device;
 
+  SmallVector<void *, 8> EventInfos;
   for (size_t I = 0; I < NumEvents; I++) {
     auto *Event = Events[I];
 
@@ -1083,11 +1084,12 @@ Error olWaitEvents_impl(ol_queue_handle_t Queue,
     if (Event->QueueId == Queue->Id || !Event->EventInfo)
       continue;
 
-    if (auto Err = Device->waitEvent(Event->EventInfo, Queue->AsyncInfo))
-      return Err;
+    EventInfos.push_back(Event->EventInfo);
   }
 
-  return Error::success();
+  if (EventInfos.empty())
+    return Error::success();
+  return Device->waitEvents(EventInfos, Queue->AsyncInfo);
 }
 
 Error olGetQueueInfoImplDetail(ol_queue_handle_t Queue,

@@ -79,14 +79,10 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+  void scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
                        unsigned shard);
   void scanSection(InputSectionBase &sec, unsigned shard) override {
-    if (ctx.arg.ekind == ELF64BEKind)
-      elf::scanSection1<ELF64BE>(*this, sec, shard);
-    else
-      elf::scanSection1<ELF64LE>(*this, sec, shard);
+    elf::scanSection1(*this, sec, shard);
   }
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
@@ -194,14 +190,13 @@ bool AArch64::usesOnlyLowPageBits(RelType type) const {
   }
 }
 
-template <class RelTy>
-void AArch64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
-                              unsigned shard) {
+void AArch64::scanSectionImpl(InputSectionBase &sec,
+                              ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const RelTy &rel = *it;
+    const ELF64LE::Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -209,7 +204,7 @@ void AArch64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend(rel, type);
+    int64_t addend = rel.r_addend;
     RelExpr expr;
     // Relocation types that only need a RelExpr set `expr` and break out of
     // the switch to reach rs.process(). Types that need special handling
@@ -1447,18 +1442,17 @@ void AArch64BtiPac::writePlt(uint8_t *buf, const Symbol &sym,
     memcpy(buf + sizeof(addrInst) + sizeof(stdBr), nopData, sizeof(nopData));
 }
 
-template <class ELFT>
 static void
 addTaggedSymbolReferences(Ctx &ctx, InputSectionBase &sec,
                           DenseMap<Symbol *, unsigned> &referenceCount) {
   assert(sec.type == SHT_AARCH64_MEMTAG_GLOBALS_STATIC);
 
-  const RelsOrRelas<ELFT> rels = sec.relsOrRelas<ELFT>();
-  if (rels.areRelocsRel())
+  if (sec.implicitAddends)
     ErrAlways(ctx)
         << "non-RELA relocations are not allowed with memtag globals";
 
-  for (const typename ELFT::Rela &rel : rels.relas) {
+  SmallVector<ELF64LE::Rela, 0> storage;
+  for (const auto &rel : sec.relas(storage)) {
     Symbol &sym = sec.file->getRelocTargetSym(rel);
     // Linker-synthesized symbols such as __executable_start may be referenced
     // as tagged in input objfiles, and we don't want them to be tagged. A
@@ -1505,8 +1499,7 @@ void elf::createTaggedSymbols(Ctx &ctx) {
       if (!section || section->type != SHT_AARCH64_MEMTAG_GLOBALS_STATIC ||
           section == ctx.discardedSec)
         continue;
-      invokeELFT(addTaggedSymbolReferences, ctx, *section,
-                 taggedSymbolReferenceCount);
+      addTaggedSymbolReferences(ctx, *section, taggedSymbolReferenceCount);
     }
   }
 

@@ -103,12 +103,9 @@ bool BasicAAResult::invalidate(Function &Fn, const PreservedAnalyses &PA,
 static std::optional<TypeSize> getObjectSize(const Value *V,
                                              const DataLayout &DL,
                                              const TargetLibraryInfo &TLI,
-                                             bool NullIsValidLoc,
                                              bool RoundToAlign = false) {
-  ObjectSizeOpts Opts;
-  Opts.RoundToAlign = RoundToAlign;
-  Opts.NullIsUnknownSize = NullIsValidLoc;
-  if (std::optional<TypeSize> Size = getBaseObjectSize(V, DL, &TLI, Opts)) {
+  if (std::optional<TypeSize> Size =
+          getBaseObjectSize(V, DL, &TLI, RoundToAlign)) {
     // FIXME: Remove this check, only exists to preserve previous behavior.
     if (Size->isScalable())
       return std::nullopt;
@@ -171,8 +168,8 @@ static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
 
   // This function needs to use the aligned object size because we allow
   // reads a bit past the end given sufficient alignment.
-  std::optional<TypeSize> ObjectSize = getObjectSize(V, DL, TLI, NullIsValidLoc,
-                                                     /*RoundToAlign*/ true);
+  std::optional<TypeSize> ObjectSize = getObjectSize(V, DL, TLI,
+                                                     /*RoundToAlign=*/true);
   if (!ObjectSize)
     return false;
 
@@ -182,9 +179,8 @@ static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
 
 /// Returns true if we can prove that the object specified by V has size Size.
 static bool isObjectSize(const Value *V, TypeSize Size, const DataLayout &DL,
-                         const TargetLibraryInfo &TLI, bool NullIsValidLoc) {
-  std::optional<TypeSize> ObjectSize =
-      getObjectSize(V, DL, TLI, NullIsValidLoc);
+                         const TargetLibraryInfo &TLI) {
+  std::optional<TypeSize> ObjectSize = getObjectSize(V, DL, TLI);
   return ObjectSize && *ObjectSize == Size;
 }
 
@@ -1871,10 +1867,9 @@ AliasResult BasicAAResult::aliasCheckRecursive(
   // If both pointers are pointing into the same object and one of them
   // accesses the entire object, then the accesses must overlap in some way.
   if (O1 == O2) {
-    bool NullIsValidLocation = NullPointerIsDefined(&F);
     if (V1Size.isPrecise() && V2Size.isPrecise() &&
-        (isObjectSize(O1, V1Size.getValue(), DL, TLI, NullIsValidLocation) ||
-         isObjectSize(O2, V2Size.getValue(), DL, TLI, NullIsValidLocation)))
+        (isObjectSize(O1, V1Size.getValue(), DL, TLI) ||
+         isObjectSize(O2, V2Size.getValue(), DL, TLI)))
       return AliasResult::PartialAlias;
   }
 

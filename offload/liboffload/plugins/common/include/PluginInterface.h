@@ -1125,6 +1125,16 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   virtual Error waitEventImpl(void *EventPtr,
                               AsyncInfoWrapperTy &AsyncInfoWrapper) = 0;
 
+  /// Wait for a set of events to finish.
+  Error waitEvents(llvm::ArrayRef<void *> Events, __tgt_async_info *AsyncInfo);
+  virtual Error waitEventsImpl(llvm::ArrayRef<void *> Events,
+                               AsyncInfoWrapperTy &AsyncInfoWrapper) {
+    for (void *EventPtr : Events)
+      if (auto Err = waitEventImpl(EventPtr, AsyncInfoWrapper))
+        return Err;
+    return Plugin::success();
+  }
+
   /// Check if the event enqueued to AsyncInfo is complete
   Expected<bool> isEventComplete(void *Event, __tgt_async_info *AsyncInfo);
   virtual Expected<bool>
