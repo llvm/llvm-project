@@ -51,7 +51,7 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
         ompx::StaticLoopChunker<TypeParam>::DistributeFor(
             +Body, &Out, NumIters, /*num_threads=*/256, ThreadId, NumTeams,
             BlockId, TeamThreads, /*block_chunk=*/0, /*thread_chunk=*/0,
-            /*one_iteration_per_thread=*/1);
+            /*one_iteration_per_thread=*/true);
       });
 
   EXPECT_EQ(Out, Expected);
