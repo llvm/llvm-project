@@ -68,6 +68,11 @@ struct IterationState {
 //   %p1 = fir.array_coor %scratch(%shape) %land_i
 //   fir.store %val_i to %p1
 //   fir.store %val_i to %flux_i
+//
+// TODO Nothing here is specific to `do concurrent`: expose the forwarding as
+// a FIR utility that takes a region, with forwardStoredValuesInDoConcurrent
+// as a wrapper around it. It could then also back a general FIR forwarding
+// pass in place of fir-memref-dataflow-opt.
 class IterationLocalForwarding {
 public:
   IterationLocalForwarding(fir::DoConcurrentOp doConcurrent,
@@ -79,9 +84,12 @@ public:
   void run() { forwardInBlock(*loop.getBody(), IterationState{}); }
 
 private:
-  void forwardInBlock(mlir::Block &block, IterationState state) {
+  // Forwards within `block`, starting from `state`, and returns what is known
+  // at its end.
+  IterationState forwardInBlock(mlir::Block &block, IterationState state) {
     for (mlir::Operation &op : llvm::make_early_inc_range(block))
       forwardInOp(&op, state);
+    return state;
   }
 
   void forwardInOp(mlir::Operation *op, IterationState &state) {
@@ -134,27 +142,30 @@ private:
       mlir::Type valueType = assign.getRhs().getType();
       if (fir::isa_trivial(valueType) &&
           addr.getType() == fir::ReferenceType::get(valueType) &&
-          !assign.isAllocatableAssignment() && !assign.isTemporaryLHS())
+          !assign.isTemporaryLHS())
         state.contents.push_back({addr, assign.getRhs()});
       return;
     }
 
     // What is still known now is not written anywhere inside `op`, so it
     // holds at the start of each of its regions, however often they run.
-    // Each region starts from it, and nothing learned inside a region is kept
-    // after `op`. Only the entry block of a region is visited: no branch can
-    // lead to it, so control reaches it only from `op`. Another block of the
-    // region may be reached through branches from blocks that write memory,
-    // and what holds at its start is not known without a data-flow analysis.
-    // Its writes are still accounted for: getModRef on `op` covers all of
-    // its blocks.
-    //
-    // TODO Support other blocks in nested regions.
+    // The entry block of each region starts from it: no branch can lead to
+    // it, so control reaches it only from `op`. Another block of the region
+    // may be reached through branches from blocks that write memory, and what
+    // it holds at its start is not known without a data-flow analysis, so it
+    // starts with no known contents. Its ops without memory effects can still
+    // be merged with those before `op` and those of the entry block, which
+    // dominate it. Nothing learned inside a region is kept after `op`.
     if (op->getNumRegions() != 0 &&
         !op->hasTrait<mlir::OpTrait::IsIsolatedFromAbove>()) {
-      for (mlir::Region &region : op->getRegions())
-        if (!region.empty())
-          forwardInBlock(region.front(), state);
+      for (mlir::Region &region : op->getRegions()) {
+        if (region.empty())
+          continue;
+        IterationState otherBlockState;
+        otherBlockState.pureOps = forwardInBlock(region.front(), state).pureOps;
+        for (mlir::Block &block : llvm::drop_begin(region))
+          forwardInBlock(block, otherBlockState);
+      }
     }
   }
 

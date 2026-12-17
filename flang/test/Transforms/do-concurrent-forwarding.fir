@@ -570,3 +570,162 @@ func.func @call_in_between(%val_arg: !f64_array, %flux_arg: !f64_array) {
 // CHECK:           %[[RELOAD:.*]] = fir.load %[[SCRATCH]] : !fir.ref<f64>
 // CHECK:           fir.store %[[RELOAD]] to %{{.*}} : !fir.ref<f64>
 // CHECK:         return
+
+// What is stored inside a branch of a fir.if is not known after the fir.if,
+// even when every branch stores to the same variable, so `l` is read back.
+//
+//   do concurrent (i = 1:100) local(l)
+//     if (flag(i) > 0) then
+//       l = 1
+//     else
+//       l = 2
+//     end if
+//     flux(i) = l
+//   end do
+func.func @stored_in_both_branches(%flag_arg: !i32_array, %flux_arg: !i32_array) {
+  %c1 = arith.constant 1 : index
+  %c100 = arith.constant 100 : index
+  %zero = arith.constant 0 : i32
+  %one = arith.constant 1 : i32
+  %two = arith.constant 2 : i32
+  %scope = fir.dummy_scope : !fir.dscope
+  %shape = fir.shape %c100 : (index) -> !fir.shape<1>
+  %flag:2 = hlfir.declare %flag_arg(%shape) dummy_scope %scope arg 1 uniq_name("flag") : (!i32_array, !fir.shape<1>, !fir.dscope) -> (!i32_array, !i32_array)
+  %flux:2 = hlfir.declare %flux_arg(%shape) dummy_scope %scope arg 2 uniq_name("flux") : (!i32_array, !fir.shape<1>, !fir.dscope) -> (!i32_array, !i32_array)
+  %l_alloca = fir.alloca i32
+  %l_outer:2 = hlfir.declare %l_alloca uniq_name("l") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+  fir.do_concurrent {
+    fir.do_concurrent.loop (%iv) = (%c1) to (%c100) step (%c1) local(@l_private %l_outer#0 -> %l_arg : !fir.ref<i32>) {
+      %l:2 = hlfir.declare %l_arg uniq_name("l") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+      %i = fir.convert %iv : (index) -> i64
+      %0 = hlfir.designate %flag#0 (%i) : (!i32_array, i64) -> !fir.ref<i32>
+      %1 = fir.load %0 : !fir.ref<i32>
+      %2 = arith.cmpi sgt, %1, %zero : i32
+      fir.if %2 {
+        hlfir.assign %one to %l#0 : i32, !fir.ref<i32>
+      } else {
+        hlfir.assign %two to %l#0 : i32, !fir.ref<i32>
+      }
+      %3 = fir.load %l#0 : !fir.ref<i32>
+      %4 = hlfir.designate %flux#0 (%i) : (!i32_array, i64) -> !fir.ref<i32>
+      hlfir.assign %3 to %4 : i32, !fir.ref<i32>
+    }
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @stored_in_both_branches(
+// CHECK:         fir.do_concurrent.loop
+// CHECK:           %[[L:.*]]:2 = hlfir.declare
+// CHECK:           fir.if
+// CHECK:           } else {
+// CHECK:           }
+// CHECK:           %[[RELOAD:.*]] = fir.load %[[L]]#0 : !fir.ref<i32>
+// CHECK:           hlfir.assign %[[RELOAD]] to %{{.*}} : i32, !fir.ref<i32>
+// CHECK:         return
+
+// fir.do_concurrent declares no memory effects, so it is treated as writing
+// any location, and `l` is read back inside the nested loop.
+//
+//   do concurrent (i = 1:100) local(l)
+//     l = land(i)
+//     do concurrent (j = 1:100)
+//       flux(j, i) = l
+//     end do
+//   end do
+func.func @nested_do_concurrent(%land_arg: !i32_array, %flux_arg: !fir.ref<!fir.array<100x100xi32>>) {
+  %c1 = arith.constant 1 : index
+  %c100 = arith.constant 100 : index
+  %scope = fir.dummy_scope : !fir.dscope
+  %shape = fir.shape %c100 : (index) -> !fir.shape<1>
+  %shape2 = fir.shape %c100, %c100 : (index, index) -> !fir.shape<2>
+  %land:2 = hlfir.declare %land_arg(%shape) dummy_scope %scope arg 1 uniq_name("land") : (!i32_array, !fir.shape<1>, !fir.dscope) -> (!i32_array, !i32_array)
+  %flux:2 = hlfir.declare %flux_arg(%shape2) dummy_scope %scope arg 2 uniq_name("flux") : (!fir.ref<!fir.array<100x100xi32>>, !fir.shape<2>, !fir.dscope) -> (!fir.ref<!fir.array<100x100xi32>>, !fir.ref<!fir.array<100x100xi32>>)
+  %l_alloca = fir.alloca i32
+  %l_outer:2 = hlfir.declare %l_alloca uniq_name("l") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+  fir.do_concurrent {
+    fir.do_concurrent.loop (%iv) = (%c1) to (%c100) step (%c1) local(@l_private %l_outer#0 -> %l_arg : !fir.ref<i32>) {
+      %l:2 = hlfir.declare %l_arg uniq_name("l") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+      %i = fir.convert %iv : (index) -> i64
+      %0 = hlfir.designate %land#0 (%i) : (!i32_array, i64) -> !fir.ref<i32>
+      %1 = fir.load %0 : !fir.ref<i32>
+      hlfir.assign %1 to %l#0 : i32, !fir.ref<i32>
+      fir.do_concurrent {
+        fir.do_concurrent.loop (%jv) = (%c1) to (%c100) step (%c1) {
+          %j = fir.convert %jv : (index) -> i64
+          %2 = fir.load %l#0 : !fir.ref<i32>
+          %3 = hlfir.designate %flux#0 (%j, %i) : (!fir.ref<!fir.array<100x100xi32>>, i64, i64) -> !fir.ref<i32>
+          hlfir.assign %2 to %3 : i32, !fir.ref<i32>
+        }
+      }
+    }
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @nested_do_concurrent(
+// CHECK:         fir.do_concurrent.loop
+// CHECK:           %[[LAND:.*]] = fir.load %{{.*}} : !fir.ref<i32>
+// CHECK:           hlfir.assign %[[LAND]] to %{{.*}} : i32, !fir.ref<i32>
+// CHECK:           fir.do_concurrent {
+// CHECK:             fir.do_concurrent.loop
+// CHECK:               %[[RELOAD:.*]] = fir.load %{{.*}} : !fir.ref<i32>
+// CHECK:               hlfir.assign %[[RELOAD]] to %{{.*}} : i32, !fir.ref<i32>
+// CHECK:         return
+
+// In a region with several blocks, only the entry block starts from what is
+// known before the op. Another block starts with nothing known, and loads in
+// it are only forwarded from earlier in that block. Its ops without memory
+// effects are merged with those of the entry block, which dominates it.
+func.func @several_blocks(%val_arg: !i32_array, %flux_arg: !i32_array) {
+  %c1 = arith.constant 1 : index
+  %c100 = arith.constant 100 : index
+  %scope = fir.dummy_scope : !fir.dscope
+  %shape = fir.shape %c100 : (index) -> !fir.shape<1>
+  %val:2 = hlfir.declare %val_arg(%shape) dummy_scope %scope arg 1 uniq_name("val") : (!i32_array, !fir.shape<1>, !fir.dscope) -> (!i32_array, !i32_array)
+  %flux:2 = hlfir.declare %flux_arg(%shape) dummy_scope %scope arg 2 uniq_name("flux") : (!i32_array, !fir.shape<1>, !fir.dscope) -> (!i32_array, !i32_array)
+  %l_alloca = fir.alloca i32
+  %l_outer:2 = hlfir.declare %l_alloca uniq_name("l") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+  fir.do_concurrent {
+    fir.do_concurrent.loop (%iv) = (%c1) to (%c100) step (%c1) local(@l_private %l_outer#0 -> %l_arg : !fir.ref<i32>) {
+      %l:2 = hlfir.declare %l_arg uniq_name("l") : (!fir.ref<i32>) -> (!fir.ref<i32>, !fir.ref<i32>)
+      %i = fir.convert %iv : (index) -> i64
+      %0 = hlfir.designate %val#0 (%i) : (!i32_array, i64) -> !fir.ref<i32>
+      %1 = fir.load %0 : !fir.ref<i32>
+      fir.store %1 to %l#0 : !fir.ref<i32>
+      scf.execute_region {
+        %2 = fir.load %l#0 : !fir.ref<i32>
+        %3 = fir.convert %iv : (index) -> i64
+        %4 = hlfir.designate %flux#0 (%3) : (!i32_array, i64) -> !fir.ref<i32>
+        fir.store %2 to %4 : !fir.ref<i32>
+        cf.br ^bb1
+      ^bb1:
+        %5 = fir.load %l#0 : !fir.ref<i32>
+        %6 = fir.convert %iv : (index) -> i64
+        %7 = hlfir.designate %flux#0 (%6) : (!i32_array, i64) -> !fir.ref<i32>
+        %8 = fir.load %l#0 : !fir.ref<i32>
+        %9 = arith.addi %5, %8 : i32
+        fir.store %9 to %7 : !fir.ref<i32>
+        scf.yield
+      }
+    }
+  }
+  return
+}
+
+// CHECK-LABEL: func.func @several_blocks(
+// CHECK:         fir.do_concurrent.loop
+// CHECK:           %[[L:.*]]:2 = hlfir.declare
+// CHECK:           %[[I:.*]] = fir.convert
+// CHECK:           %[[VAL:.*]] = fir.load %{{.*}} : !fir.ref<i32>
+// CHECK:           fir.store %[[VAL]] to %[[L]]#0 : !fir.ref<i32>
+// CHECK:           scf.execute_region {
+// CHECK-NEXT:        %[[FLUX:.*]] = hlfir.designate %{{.*}} (%[[I]])
+// CHECK:             fir.store %[[VAL]] to %[[FLUX]] : !fir.ref<i32>
+// CHECK:             cf.br ^[[BB1:.*]]
+// CHECK:           ^[[BB1]]:
+// CHECK-NEXT:        %[[RELOAD:.*]] = fir.load %[[L]]#0 : !fir.ref<i32>
+// CHECK-NEXT:        %[[SUM:.*]] = arith.addi %[[RELOAD]], %[[RELOAD]] : i32
+// CHECK-NEXT:        fir.store %[[SUM]] to %[[FLUX]] : !fir.ref<i32>
+// CHECK-NEXT:        scf.yield
+// CHECK:         return
