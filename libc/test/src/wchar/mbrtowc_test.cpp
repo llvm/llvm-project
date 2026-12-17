@@ -12,6 +12,7 @@
 #include "src/__support/wchar/mbstate.h"
 #include "src/string/memset.h"
 #include "src/wchar/mbrtowc.h"
+#include "src/wchar/mbsinit.h"
 #include "test/UnitTest/ErrnoCheckingTest.h"
 #include "test/UnitTest/Test.h"
 
@@ -183,6 +184,20 @@ TEST_F(LlvmLibcMBRToWCTest, NullString) {
   ASSERT_EQ(static_cast<int>(n), 0);
   ASSERT_TRUE(dest[0] == L'O');
   ASSERT_ERRNO_SUCCESS();
+  const char ch1[4] = {static_cast<char>(0xF0), static_cast<char>(0x9F),
+                       static_cast<char>(0xA4),
+                       static_cast<char>(0xA1)}; // 🤡 clown emoji
+  // put into PUSHING state
+  n = LIBC_NAMESPACE::mbrtowc(dest, ch1, 2, &mb);
+  ASSERT_EQ(static_cast<int>(n), -2);
+  ASSERT_ERRNO_SUCCESS();
+  ASSERT_FALSE(LIBC_NAMESPACE::mbsinit(&mb) != 0);
+  // reading on nullptr should fail with EILSEQ, but reset the state
+  n = LIBC_NAMESPACE::mbrtowc(dest, nullptr, 2, &mb);
+  ASSERT_EQ(static_cast<int>(n), -1);
+  ASSERT_TRUE(dest[0] == L'O');
+  ASSERT_ERRNO_EQ(EILSEQ);
+  ASSERT_TRUE(LIBC_NAMESPACE::mbsinit(&mb) != 0);
   // reading a null terminator should return 0
   const char *ch = "\0";
   n = LIBC_NAMESPACE::mbrtowc(dest, ch, 1, &mb);

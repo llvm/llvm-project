@@ -736,6 +736,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   const LLT I32 = LLT::integer(32);
   const LLT I64 = LLT::integer(64);
   const LLT V2I16 = LLT::fixed_vector(2, I16);
+  const LLT V4I16 = LLT::fixed_vector(4, I16);
+  const LLT V2I32 = LLT::fixed_vector(2, I32);
 
   getActionDefinitionsBuilder(G_BR).alwaysLegal();
 
@@ -908,7 +910,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   // Report legal for any types we can handle anywhere. For the cases only legal
   // on the SALU, RegBankSelect will be able to re-legalize.
   getActionDefinitionsBuilder({G_AND, G_OR, G_XOR})
-      .legalFor({S32, S1, S64, V2S32, S16, V2S16, V4S16})
+      .legalFor({I32, I1, I64, V2I32, I16, V2I16, V4I16})
       .clampScalar(0, S32, S64)
       .moreElementsIf(isSmallOddVector(0), oneMoreElement(0))
       .fewerElementsIf(
@@ -950,7 +952,8 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       .moreElementsIf(isSmallOddVector(0), oneMoreElement(0))
       .clampScalarOrElt(0, S32, MaxScalar)
       .widenScalarToNextPow2(0, 32)
-      .clampMaxNumElements(0, S32, 16);
+      .clampMaxNumElements(0, S32, 16)
+      .scalarize(0);
 
   // An alloca in the VGPR ("as memory") address space is diagnosed; see
   // legalizeFrameIndexVGPR.
@@ -989,6 +992,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
   auto &TrigActions =
       getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32, F64});
   auto &FDIVActions = getActionDefinitionsBuilder(G_FDIV).customFor({F32, F64});
+
+  // There is no sincos instruction; always split it into separate sin and cos,
+  // which are then legalized by the rules for G_FSIN/G_FCOS above.
+  getActionDefinitionsBuilder(G_FSINCOS).scalarize(0).lower();
 
   if (ST.has16BitInsts()) {
     if (ST.hasVOP3PInsts()) {
@@ -6827,9 +6834,12 @@ bool AMDGPULegalizerInfo::legalizeIsAddrSpace(MachineInstr &MI,
 // The raw.(t)buffer and struct.(t)buffer intrinsics have two offset args:
 // offset (the offset that is included in bounds checking and swizzling, to be
 // split between the instruction's voffset and immoffset fields) and soffset
-// (the offset that is excluded from bounds checking and swizzling, to go in
-// the instruction's soffset field).  This function takes the first kind of
-// offset and figures out how to split it between voffset and immoffset.
+// (the offset that goes in the instruction's soffset field). In GFX9 raw mode,
+// the address is out of bounds if:
+//   zext(voffset) + immoffset >= usub_sat(num_records, soffset)
+// The addition is 33-bit and the comparison is unsigned; usub_sat is unsigned
+// subtraction clamped at zero. This function splits the first kind of offset
+// between voffset and immoffset.
 std::pair<Register, unsigned>
 AMDGPULegalizerInfo::splitBufferOffsets(MachineIRBuilder &B,
                                         Register OrigOffset) const {
@@ -8818,6 +8828,8 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
         MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
   case Intrinsic::amdgcn_wave_id:
     return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 25, 5);
+  case Intrinsic::amdgcn_dispatch_index:
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 0, 25);
   case Intrinsic::amdgcn_lds_kernel_id:
     return legalizePreloadedArgIntrin(MI, MRI, B,
                                       AMDGPUFunctionArgInfo::LDS_KERNEL_ID);

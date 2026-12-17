@@ -1266,18 +1266,18 @@ defm shf_l : TernaryInst<"shf.l", fshl, types=[_i32]>;
 // BEGIN: data movement and type conversion instructions definitions
 // => addrcast
 def : GINodeEquiv<G_ADDRSPACE_CAST, addrspacecast>;
-class AddrcastToGeneric<string name, AddressSpace Out, AddressSpace In> : _PISAInst<name> {
+class AddrcastToGeneric<string name, AddressSpace Out, AddressSpace In> : _PISAInst {
   let AsmString = name#" \t$dst, $src;";
   let OutOperandList = (outs Out.RC:$dst);
   let InOperandList = (ins In.RC:$src);
   let Pattern = [(set (p0 Out.RC:$dst), (addrspacecast (In.PVT In.RC:$src)))];
 }
-class AddrcastToGenericFromFI<string name> : _PISAInst<name> {
+class AddrcastToGenericFromFI<string name> : _PISAInst {
   let AsmString = name#" \t$dst, $frameindex;";
   let OutOperandList = (outs generic.RC:$dst);
   let InOperandList = (ins FrameIndex:$frameindex);
 }
-class AddrcastToGenericFromGVar<string name> : _PISAInst<name> {
+class AddrcastToGenericFromGVar<string name> : _PISAInst {
   let AsmString = name#" \t$dst, $gvar;";
   let OutOperandList = (outs generic.RC:$dst);
   let InOperandList = (ins PISAGlobalVariableOpnd:$gvar);

@@ -121,7 +121,7 @@ class ExtractVectorIndex<string name> {
                    !if(IsQualifier<name, "."#idx>.ret, idx, acc));
 }
 
-class _PISAInst<string Name = "UNKNOWN"> : Instruction {
+class _PISAInst : Instruction {
   field bits<16> Inst;
 
   let Namespace = "PISA";
@@ -132,7 +132,7 @@ class _PISAInst<string Name = "UNKNOWN"> : Instruction {
 }
 
 class PISAInst<dag outs, dag ins, string asmstr, list<dag> pattern = []>
-  : _PISAInst<asmstr> {
+  : _PISAInst {
   dag OutOperandList = outs;
   dag InOperandList = ins;
   let AsmString = asmstr;
@@ -399,7 +399,7 @@ class TernaryAtomAddrspacePat<AddressSpace Addrspace, SDPatternOperator pat> :
 //              define another formats for memop.
 //
 
-class PISAInst1<string name, pisaVT dstVT, pisaVT srcVT> : _PISAInst<name> {
+class PISAInst1<string name, pisaVT dstVT, pisaVT srcVT> : _PISAInst {
   DAGOperand srcRC = srcVT.RegOpnd;
   DAGOperand dstRC = dstVT.RegOpnd;
   let AsmString = !if(!isa<pisaVoidVT>(dstVT),
@@ -420,7 +420,7 @@ class PISAInst_i<string name, pisaVT dstVT, pisaVT srcVT> : PISAInst1<name, dstV
   let InOperandList = (ins immOpd:$src);
 }
 
-class PISAInst2<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT> : _PISAInst<name> {
+class PISAInst2<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT> : _PISAInst {
   DAGOperand src0RC = src0VT.RegOpnd;
   DAGOperand src1RC = src1VT.RegOpnd;
   DAGOperand dstRC = dstVT.RegOpnd;
@@ -456,7 +456,7 @@ class PISAInst_ii<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT> : PIS
   let InOperandList = (ins immOpd0:$src0, immOpd1:$src1);
 }
 
-class PISAInst3<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT, pisaVT src2VT> : _PISAInst<name> {
+class PISAInst3<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT, pisaVT src2VT> : _PISAInst {
   DAGOperand src0RC = src0VT.RegOpnd;
   DAGOperand src1RC = src1VT.RegOpnd;
   DAGOperand src2RC = src2VT.RegOpnd;
@@ -525,7 +525,7 @@ class PISAInst_iii<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT, pisa
   let InOperandList = (ins immOpd0:$src0, immOpd1:$src1, immOpd2:$src2);
 }
 
-class PISAInst4<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT, pisaVT src2VT, pisaVT src3VT> : _PISAInst<name> {
+class PISAInst4<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT, pisaVT src2VT, pisaVT src3VT> : _PISAInst {
   DAGOperand src0RC = src0VT.RegOpnd;
   DAGOperand src1RC = src1VT.RegOpnd;
   DAGOperand src2RC = src2VT.RegOpnd;
@@ -543,7 +543,7 @@ class PISAInst_rrrr<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT, pis
   let InOperandList = (ins src0RC:$src0, src1RC:$src1, src2RC:$src2, src3RC:$src3);
 }
 
-class PISAInst5<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT, pisaVT src2VT, pisaVT src3VT, pisaVT src4VT> : _PISAInst<name> {
+class PISAInst5<string name, pisaVT dstVT, pisaVT src0VT, pisaVT src1VT, pisaVT src2VT, pisaVT src3VT, pisaVT src4VT> : _PISAInst {
   DAGOperand src0RC = src0VT.RegOpnd;
   DAGOperand src1RC = src1VT.RegOpnd;
   DAGOperand src2RC = src2VT.RegOpnd;
@@ -743,14 +743,14 @@ defm L1WB_L2UC_L3WB : StoreCacheControlDef<"L1wb.L2uc.L3wb", 15>;
 
 
 // load instruction
-class PISALoad<string directive, AddressSpace AS, pisaVT VT, MemProperty M, PatFrag node> : _PISAInst<directive> {
+class PISALoad<string directive, AddressSpace AS, pisaVT VT, MemProperty M, PatFrag node> : _PISAInst {
   DAGOperand dstRC = VT.RegOpnd;
   dag OutOperandList = (outs dstRC:$dst);
   dag InOperandList = !con(M.Ins, (ins LoadCacheControlOpnd:$cachehint));
   string AsmString = directive#"${cachehint}"#VT.mdirective#"\t $dst, $addr;";
   list<dag> Pattern = [(set VT.VT:$dst, (LoadAddrspacePat<AS, node> M.Pattern:$addr))];
 }
-class PISAAtomicLoad<string directive, AddressSpace AS, pisaVT VT, MemProperty M, PatFrag node> : _PISAInst<directive> {
+class PISAAtomicLoad<string directive, AddressSpace AS, pisaVT VT, MemProperty M, PatFrag node> : _PISAInst {
   DAGOperand dstRC = VT.RegOpnd;
   dag OutOperandList = (outs dstRC:$dst);
   dag InOperandList = !con(M.Ins, (ins AtomicScopeControlOpnd:$scope, AtomicCacheControlOpnd:$cachehint));
@@ -759,14 +759,14 @@ class PISAAtomicLoad<string directive, AddressSpace AS, pisaVT VT, MemProperty M
 }
 
 // store instruction
-class PISAStore<string directive, AddressSpace AS, pisaVT VT, MemProperty M, PatFrag node> : _PISAInst<directive> {
+class PISAStore<string directive, AddressSpace AS, pisaVT VT, MemProperty M, PatFrag node> : _PISAInst {
   DAGOperand srcRC = VT.RegOpnd;
   dag OutOperandList = (outs);
   dag InOperandList = !con(M.Ins, (ins srcRC:$data, StoreCacheControlOpnd:$cachehint));
   string AsmString = directive#"${cachehint}"#VT.mdirective#"\t $addr, $data;";
   list<dag> Pattern = [(set (StoreAddrspacePat<AS, node> VT.VT:$data, M.Pattern:$addr))];
 }
-class PISAAtomicStore<string directive, AddressSpace AS, pisaVT VT, MemProperty M, PatFrag node> : _PISAInst<directive> {
+class PISAAtomicStore<string directive, AddressSpace AS, pisaVT VT, MemProperty M, PatFrag node> : _PISAInst {
   DAGOperand srcRC = VT.RegOpnd;
   dag OutOperandList = (outs);
   dag InOperandList = !con(M.Ins, (ins srcRC:$data, AtomicScopeControlOpnd:$scope, AtomicCacheControlOpnd:$cachehint));
@@ -778,7 +778,7 @@ class PISAAtomicStore<string directive, AddressSpace AS, pisaVT VT, MemProperty 
 // The definitions of $dst, $src0 and $src1 are defined in the PISA SPEC
 // https://intel.github.io/pisa/instructions_memory.html#iatom
 class PISAUnaryAtom<string directive, string op, AddressSpace AS, pisaVT VT,
-                    MemProperty M, PatFrag node> : _PISAInst<directive#"."#op#VT.directive> {
+                    MemProperty M, PatFrag node> : _PISAInst {
   DAGOperand dstRC = VT.RegOpnd;
   dag OutOperandList = (outs dstRC:$dst);
   dag InOperandList = !con(M.Ins, (ins AtomicScopeControlOpnd:$scope, AtomicCacheControlOpnd:$cachehint));
@@ -789,7 +789,7 @@ class PISAUnaryAtom<string directive, string op, AddressSpace AS, pisaVT VT,
 }
 
 class PISABinaryAtom<string directive, string op, AddressSpace AS, pisaVT VT,
-                     MemProperty M, PatFrag node> : _PISAInst<directive#"."#op#VT.directive> {
+                     MemProperty M, PatFrag node> : _PISAInst {
   DAGOperand dstRC = VT.RegOpnd;
   DAGOperand srcRC = VT.RegOpnd;
   dag OutOperandList = (outs dstRC:$dst);
@@ -801,7 +801,7 @@ class PISABinaryAtom<string directive, string op, AddressSpace AS, pisaVT VT,
 
 // cmpxchg instruction
 class PISATernaryAtom<string directive, string op, AddressSpace AS, pisaVT VT,
-                      MemProperty M, SDPatternOperator node> : _PISAInst<directive#"."#op#VT.directive> {
+                      MemProperty M, SDPatternOperator node> : _PISAInst {
   DAGOperand dstRC = VT.RegOpnd;
   DAGOperand srcRC = VT.RegOpnd;
   dag OutOperandList = (outs dstRC:$dst);
