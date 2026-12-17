@@ -77,18 +77,18 @@ define i1 @ordered_group_cmp_null_ugt(ptr addrspace(3) %p) {
   ret i1 %cmp
 }
 
-; Equality comparisons against a constant keep being narrowed. This
-; documents existing behavior (see icmp.ll), not a correctness guarantee: a
-; constant that the target cannot represent in the narrow space can still
-; change the result of an equality comparison.
+; FIXME: Equality comparisons against a constant are still narrowed, which
+; is wrong for a constant that has no equivalent in the narrow space: %cast
+; is never equal to the flat address -1, but -1 is truncated to the local null
+; value, so the narrowed comparison is true for a null %p.
 
-define i1 @eq_group_cmp_inttoptr(ptr addrspace(3) %p) {
-; CHECK-LABEL: define i1 @eq_group_cmp_inttoptr(
+define i1 @eq_group_cmp_inttoptr_minus_one(ptr addrspace(3) %p) {
+; CHECK-LABEL: define i1 @eq_group_cmp_inttoptr_minus_one(
 ; CHECK-SAME: ptr addrspace(3) [[P:%.*]]) {
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr addrspace(3) [[P]], addrspacecast (ptr inttoptr (i64 400 to ptr) to ptr addrspace(3))
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr addrspace(3) [[P]], addrspacecast (ptr inttoptr (i64 -1 to ptr) to ptr addrspace(3))
 ; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %cast = addrspacecast ptr addrspace(3) %p to ptr
-  %cmp = icmp eq ptr %cast, inttoptr (i64 400 to ptr)
+  %cmp = icmp eq ptr %cast, inttoptr (i64 -1 to ptr)
   ret i1 %cmp
 }
