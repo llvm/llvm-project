@@ -5061,3 +5061,54 @@ func.func @select_uniform_unselected_poison_vector(%p: i1, %a: vector<4xi32>) ->
   %x = arith.select %m, %a, %bad : vector<4xi1>, vector<4xi32>
   return %x : vector<4xi32>
 }
+
+// -----
+
+// CHECK-LABEL: func.func @extract_dynamic_scalable(
+// CHECK: %[[M:.*]] = vector.create_mask {{.*}} : vector<[4]x[4]xi1>
+// CHECK: vector.extract %[[M]][%{{.*}}]
+// CHECK: return
+func.func @extract_dynamic_scalable(%i: index, %n: index) -> vector<[4]xi1> {
+  %bound = arith.constant 8 : index
+  %mask = vector.create_mask %bound, %n : vector<[4]x[4]xi1>
+  %slice = vector.extract %mask[%i] : vector<[4]xi1> from vector<[4]x[4]xi1>
+  return %slice : vector<[4]xi1>
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_dynamic_fixed(
+// CHECK: vector.create_mask %{{.*}} : vector<[4]xi1>
+// CHECK-NOT: vector.extract
+// CHECK: return
+func.func @extract_dynamic_fixed(%i: index, %n: index) -> vector<[4]xi1> {
+  %bound = arith.constant 8 : index
+  %mask = vector.create_mask %bound, %n : vector<4x[4]xi1>
+  %slice = vector.extract %mask[%i] : vector<[4]xi1> from vector<4x[4]xi1>
+  return %slice : vector<[4]xi1>
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_outside_scalable(
+// CHECK: arith.constant dense<false> : vector<[4]xi1>
+// CHECK: return
+func.func @extract_outside_scalable(%n: index) -> vector<[4]xi1> {
+  %bound = arith.constant 2 : index
+  %mask = vector.create_mask %bound, %n : vector<[4]x[4]xi1>
+  %slice = vector.extract %mask[3] : vector<[4]xi1> from vector<[4]x[4]xi1>
+  return %slice : vector<[4]xi1>
+}
+
+// -----
+
+// CHECK-LABEL: func.func @extract_inside_scalable(
+// CHECK: vector.create_mask %{{.*}} : vector<[4]xi1>
+// CHECK-NOT: vector.extract
+// CHECK: return
+func.func @extract_inside_scalable(%n: index) -> vector<[4]xi1> {
+  %bound = arith.constant 2 : index
+  %mask = vector.create_mask %bound, %n : vector<[4]x[4]xi1>
+  %slice = vector.extract %mask[1] : vector<[4]xi1> from vector<[4]x[4]xi1>
+  return %slice : vector<[4]xi1>
+}

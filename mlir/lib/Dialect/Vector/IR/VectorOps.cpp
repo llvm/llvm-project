@@ -2455,9 +2455,11 @@ public:
         // If any position is outside the range from the `create_mask`, then the
         // extracted mask will be all-false.
         allFalse |= pos >= createMaskBound;
-      } else if (createMaskBound < maskType.getDimSize(dimIdx)) {
-        // This dim is not all-true and since this is a dynamic index we don't
-        // know if the extraction is within the true or false region.
+      } else if (maskType.getScalableDims()[dimIdx] ||
+                 createMaskBound < maskType.getDimSize(dimIdx)) {
+        // This dim is not all-true (a constant bound on a scalable dim cannot
+        // cover all runtime vscale extents) and since this is a dynamic index
+        // we don't know if the extraction is within the true or false region.
         // Note: Zero dims have already handled via getMaskFormat().
         containsUnknownDims = true;
       }
