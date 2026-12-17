@@ -1009,22 +1009,7 @@ public:
   typedef _CharT char_type;
   typedef basic_string<char_type> string_type;
   typedef locale locale_type;
-#    if defined(__BIONIC__) || _LIBCPP_LIBC_NEWLIB
-  // Originally bionic's ctype_base used its own ctype masks because the
-  // builtin ctype implementation wasn't in libc++ yet. Bionic's ctype mask
-  // was only 8 bits wide and already saturated, so it used a wider type here
-  // to make room for __regex_word (then a part of this class rather than
-  // ctype_base). Bionic has since moved to the builtin ctype_base
-  // implementation, but this was not updated to match. Since then Android has
-  // needed to maintain a stable libc++ ABI, and this can't be changed without
-  // an ABI break.
-  // We also need this workaround for newlib since newlib is
-  // often used for space constrained environments, so it makes sense not to
-  // duplicate the ctype table.
-  typedef uint16_t char_class_type;
-#    else
-  typedef ctype_base::mask char_class_type;
-#    endif
+  using char_class_type = typename ctype_base::__regex_mask;
 
   static const char_class_type __regex_word = ctype_base::__regex_word;
 

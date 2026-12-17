@@ -3090,7 +3090,7 @@ template <class ELFT>
 DebugNamesSection<ELFT>::DebugNamesSection(Ctx &ctx)
     : DebugNamesBaseSection(ctx) {
   init([&](InputFile *f, InputChunk &inputChunk, OutputChunk &chunk) {
-    auto *file = cast<ObjFile<ELFT>>(f);
+    auto *file = cast<ObjFile>(f);
     DWARFContext dwarf(std::make_unique<LLDDwarfObj<ELFT>>(file));
     auto &dobj = static_cast<const LLDDwarfObj<ELFT> &>(dwarf.getDWARFObj());
     chunk.infoSec = dobj.getInfoSection();
@@ -3447,7 +3447,7 @@ std::unique_ptr<GdbIndexSection> GdbIndexSection::create(Ctx &ctx) {
   parallelForFineGrained(files.size(), [&](size_t i) {
     // To keep memory usage low, we don't want to keep cached DWARFContext, so
     // avoid getDwarf() here.
-    ObjFile<ELFT> *file = cast<ObjFile<ELFT>>(files[i]);
+    ObjFile *file = cast<ObjFile>(files[i]);
     DWARFContext dwarf(std::make_unique<LLDDwarfObj<ELFT>>(file));
     auto &dobj = static_cast<const LLDDwarfObj<ELFT> &>(dwarf.getDWARFObj());
 
@@ -3676,13 +3676,12 @@ template <class ELFT> void VersionNeedSection<ELFT>::finalizeContents() {
       // the version name; subsequent entries (if any) are parent versions
       // (e.g., v2 {} v1;). We only use the first one, as parent versions have
       // no rtld behavior difference in practice.
-      auto *verdef =
-          reinterpret_cast<const typename ELFT::Verdef *>(f->verdefs[i]);
-      StringRef ver(f->getStringTable().data() + verdef->getAux()->vda_name);
+      const SharedFile::Verdef &verdef = f->verdefs[i];
+      StringRef ver(f->getStringTable().data() + verdef.name);
       if (isLibc && ver.starts_with("GLIBC_2."))
         isGlibc2 = true;
-      vn.vernauxs.push_back({verdef->vd_hash, f->verneedInfo[i],
-                             ctx.in.dynStrTab->addString(ver)});
+      vn.vernauxs.push_back(
+          {verdef.hash, f->verneedInfo[i], ctx.in.dynStrTab->addString(ver)});
     }
     if (isGlibc2) {
       const char *ver = "GLIBC_ABI_DT_RELR";
@@ -3899,18 +3898,23 @@ void MergeNoTailSection::finalizeContents() {
   });
 }
 
-template <class ELFT> void elf::splitSections(Ctx &ctx) {
+void elf::splitSections(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Split sections");
   // splitIntoPieces needs to be called on each MergeInputSection
   // before calling finalizeContents().
-  parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
+  const bool isLE = ctx.arg.isLE;
+  parallelForEachFineGrained(ctx.objectFiles, [isLE](ELFFileBase *file) {
     for (InputSectionBase *sec : file->getSections()) {
       if (!sec)
         continue;
-      if (auto *s = dyn_cast<MergeInputSection>(sec))
+      if (auto *s = dyn_cast<MergeInputSection>(sec)) {
         s->splitIntoPieces();
-      else if (auto *eh = dyn_cast<EhInputSection>(sec))
-        eh->split<ELFT>();
+      } else if (auto *eh = dyn_cast<EhInputSection>(sec)) {
+        if (isLE)
+          eh->split<llvm::endianness::little>();
+        else
+          eh->split<llvm::endianness::big>();
+      }
     }
 
     // For non-section Defined symbols in merge sections, pre-resolve the piece
@@ -4779,10 +4783,6 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
   }
 }
 
-template void elf::splitSections<ELF32LE>(Ctx &);
-template void elf::splitSections<ELF32BE>(Ctx &);
-template void elf::splitSections<ELF64LE>(Ctx &);
-template void elf::splitSections<ELF64BE>(Ctx &);
 
 template void elf::writeEhdr<ELF32LE>(Ctx &, uint8_t *Buf);
 template void elf::writeEhdr<ELF32BE>(Ctx &, uint8_t *Buf);
