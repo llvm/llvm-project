@@ -165,8 +165,12 @@ subroutine trans_test(store, word)
     ! CHECK:         return
     ! CHECK:       }
     ! FIR-CHECK-LABEL: func @_QPtrans_test_seq_tail_pad(
-    ! FIR-CHECK:         fir.call @_FortranATransfer(
-    ! FIR-CHECK:         fir.copy {{.*}} no_overlap : !fir.ref<!fir.type<_QFtrans_test_seq_tail_padTt,sequence{a:i32,b:i8}>>, !fir.ref<!fir.type<_QFtrans_test_seq_tail_padTt,sequence{a:i32,b:i8}>>
+    ! FIR-CHECK:         %[[rawDecl:.*]] = fir.declare {{.*}}uniq_name("_QFtrans_test_seq_tail_padEraw")
+    ! FIR-CHECK:         %[[xDecl:.*]] = fir.declare {{.*}}uniq_name("_QFtrans_test_seq_tail_padEx")
+    ! FIR-CHECK-DAG:     %[[src:.*]] = fir.convert %[[rawDecl]] : (!fir.ref<!fir.char<1,8>>) -> !fir.ref<!fir.array<8xi8>>
+    ! FIR-CHECK-DAG:     %[[dst:.*]] = fir.convert %[[xDecl]] : (!fir.ref<!fir.type<_QFtrans_test_seq_tail_padTt,sequence{a:i32,b:i8}>>) -> !fir.ref<!fir.array<8xi8>>
+    ! FIR-CHECK:         fir.copy %[[src]] to %[[dst]] no_overlap : !fir.ref<!fir.array<8xi8>>, !fir.ref<!fir.array<8xi8>>
+    ! FIR-CHECK-NOT:     fir.copy
     ! FIR-CHECK-NOT:     fir.coordinate_of
     ! FIR-CHECK:         return
     ! FIR-CHECK:       }
@@ -179,4 +183,22 @@ subroutine trans_test(store, word)
     character(len=8), intent(inout) :: raw
     type(t), intent(out)            :: x
     x = transfer(raw, x)
+  end subroutine
+
+  ! The inlined TRANSFER results must not be evaluated directly into a
+  ! VOLATILE variable: both writes must stay volatile.
+  subroutine trans_test_volatile_lhs(out, a, b)
+    ! FIR-CHECK-LABEL: func @_QPtrans_test_volatile_lhs(
+    ! FIR-CHECK:         %[[outDecl:.*]] = fir.declare {{.*}}uniq_name("_QFtrans_test_volatile_lhsEout")
+    ! FIR-CHECK:         fir.copy
+    ! FIR-CHECK:         %[[out1:.*]] = fir.convert %[[outDecl]] : (!fir.ref<!fir.char<1,8>, volatile>) -> !llvm.ptr
+    ! FIR-CHECK:         "llvm.intr.memmove"(%[[out1]], %{{.*}}, %{{.*}}) <{isVolatile = true}>
+    ! FIR-CHECK:         fir.copy
+    ! FIR-CHECK:         %[[out2:.*]] = fir.convert %[[outDecl]] : (!fir.ref<!fir.char<1,8>, volatile>) -> !llvm.ptr
+    ! FIR-CHECK:         "llvm.intr.memmove"(%[[out2]], %{{.*}}, %{{.*}}) <{isVolatile = true}>
+    ! FIR-CHECK:         return
+    character(8), volatile :: out
+    integer(8) :: a, b
+    out = transfer(a, out)
+    out = transfer(b, out)
   end subroutine
