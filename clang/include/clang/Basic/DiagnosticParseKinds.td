@@ -464,6 +464,9 @@ def err_unexpected_typedef_ident : Error<
 def warn_cxx98_compat_decltype : Warning<
   "'decltype' type specifier is incompatible with C++98">,
   InGroup<CXX98Compat>, DefaultIgnore;
+def ext_hlsl_decltype : ExtWarn<
+  "'decltype' type specifier is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def err_unexpected_scope_on_base_decltype : Error<
   "unexpected namespace scope prior to decltype">;
 def err_expected_class_name : Error<"expected class name">;
@@ -1753,6 +1756,9 @@ def err_hlsl_separate_attr_arg_and_number : Error<"wrong argument format for hls
 def ext_hlsl_access_specifiers : ExtWarn<
   "access specifiers are a clang HLSL extension">,
   InGroup<HLSLExtension>;
+def ext_hlsl_static_cast : ExtWarn<
+  "'static_cast' is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def err_hlsl_unsupported_component : Error<"invalid component '%0' used; expected 'x', 'y', 'z', or 'w'">;
 def err_hlsl_packoffset_invalid_reg : Error<"invalid resource class specifier '%0' for packoffset, expected 'c'">;
 def err_hlsl_virtual_function
