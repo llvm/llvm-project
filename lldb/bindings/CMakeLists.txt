@@ -60,6 +60,38 @@ function(add_swig_wrapper target wrapper)
   target_sources(${target} PRIVATE ${wrapper})
 endfunction()
 
+# Add the install targets for a script language's `component`, which
+# `swig_target` stages in the build tree.
+function(add_swig_install_targets swig_target component)
+  if(LLVM_ENABLE_IDE)
+    return()
+  endif()
+  set(install_target install-${component})
+  add_llvm_install_targets(${install_target}
+                           COMPONENT ${component}
+                           DEPENDS ${component})
+  get_property(lldb_liblldb_tools GLOBAL PROPERTY LLDB_TOOLS_LINKING_LIBLLDB)
+  foreach(suffix "" "-stripped")
+    if(NOT TARGET ${install_target}${suffix})
+      continue()
+    endif()
+    # Tools that link liblldb need the component installed alongside. The list
+    # is populated by add_lldb_executable.
+    foreach(tool ${lldb_liblldb_tools})
+      if(TARGET install-${tool}${suffix})
+        add_dependencies(install-${tool}${suffix} ${install_target}${suffix})
+      endif()
+    endforeach()
+    # Installing liblldb copies the whole framework, including what is staged
+    # into it, to where the component is installed. Stage first and install
+    # the component last so neither copy races the other.
+    if(LLDB_BUILD_FRAMEWORK AND TARGET install-liblldb${suffix})
+      add_dependencies(install-liblldb${suffix} ${swig_target})
+      add_dependencies(${install_target}${suffix} install-liblldb${suffix})
+    endif()
+  endforeach()
+endfunction()
+
 if (LLDB_ENABLE_PYTHON)
   add_subdirectory(python)
 endif()

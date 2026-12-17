@@ -8,7 +8,8 @@
 .insn ci  1, 0, a0 # expected-error:19 {{too few operands for instruction}}
 .insn cr  2, 9, a0 # expected-error:19 {{too few operands for instruction}}
 
-.insn cr  2, 9, a0, 13 # expected-error:21 {{invalid operand for instruction}}
+.insn cr  2, 9, a0, 13 # expected-error:21 {{operand must be a register}}
+.insn ciw 0, 0, t0, 16 # expected-error:17 {{operand must be an RVC-compatible register}}
 .insn ci  1, 0, a0, a1 # expected-error:21 {{immediate must be an integer in the range [-32, 31]}}
 
 .insn cq  0x13,  0,  a0, a1, 13, 14 # expected-error:7 {{invalid instruction format}}

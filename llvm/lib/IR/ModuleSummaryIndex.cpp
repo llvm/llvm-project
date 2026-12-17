@@ -525,6 +525,7 @@ static std::string fflagsToString(FunctionSummary::FFlags F) {
                     FlagValue(F.MayThrow),
                     FlagValue(F.HasUnknownCall),
                     FlagValue(F.MustBeUnreachable),
+                    FlagValue(F.HasEscapingBlockAddress),
                     0};
 
   return FlagRep;

@@ -12,6 +12,7 @@
 //   append(size_type n, charT c); // constexpr since C++20
 
 #include <string>
+#include <stdexcept>
 #include <cassert>
 
 #include "test_macros.h"

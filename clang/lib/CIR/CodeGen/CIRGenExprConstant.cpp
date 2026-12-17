@@ -33,8 +33,6 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/ErrorHandling.h"
-#include <functional>
-#include <iterator>
 #include <optional>
 
 using namespace clang;
@@ -644,6 +642,7 @@ public:
     case CK_IntegralToFixedPoint:
     case CK_ZeroToOCLOpaqueType:
     case CK_MatrixCast:
+    case CK_CoopMatrixCast:
     case CK_HLSLArrayRValue:
     case CK_HLSLVectorTruncation:
     case CK_HLSLMatrixTruncation:
@@ -1024,15 +1023,14 @@ ConstantLValue ConstantLValueEmitter::VisitConstantExpr(const ConstantExpr *e) {
   return {};
 }
 
-static cir::GlobalViewAttr
+static cir::GlobalOp
 tryEmitGlobalCompoundLiteral(ConstantEmitter &emitter,
                              const CompoundLiteralExpr *e) {
   CIRGenModule &cgm = emitter.cgm;
-  CIRGenBuilderTy &builder = cgm.getBuilder();
   CharUnits align = cgm.getASTContext().getTypeAlignInChars(e->getType());
 
   if (cir::GlobalOp addr = cgm.getAddrOfConstantCompoundLiteralIfEmitted(e))
-    return builder.getGlobalViewAttr(addr);
+    return addr;
 
   assert(!cir::MissingFeatures::addressSpace());
   mlir::Attribute c =
@@ -1058,14 +1056,24 @@ tryEmitGlobalCompoundLiteral(ConstantEmitter &emitter,
 
   emitter.finalize(gv);
   cgm.setAddrOfConstantCompoundLiteral(e, gv);
-  return builder.getGlobalViewAttr(gv);
+  return gv;
 }
 
 ConstantLValue
 ConstantLValueEmitter::VisitCompoundLiteralExpr(const CompoundLiteralExpr *e) {
   ConstantEmitter compoundLiteralEmitter(cgm, emitter.cgf);
   compoundLiteralEmitter.setInConstantContext(emitter.isInConstantContext());
-  return tryEmitGlobalCompoundLiteral(compoundLiteralEmitter, e);
+  if (cir::GlobalOp gv =
+          tryEmitGlobalCompoundLiteral(compoundLiteralEmitter, e))
+    return cgm.getBuilder().getGlobalViewAttr(gv);
+  return {};
+}
+
+cir::GlobalOp
+CIRGenModule::getAddrOfConstantCompoundLiteral(const CompoundLiteralExpr *e) {
+  assert(e->isFileScope() && "not a file-scope compound literal expr");
+  ConstantEmitter emitter(*this);
+  return tryEmitGlobalCompoundLiteral(emitter, e);
 }
 
 ConstantLValue
@@ -1247,9 +1255,21 @@ static mlir::TypedAttr emitNullConstant(CIRGenModule &cgm, const RecordDecl *rd,
 
   // Fill in the virtual bases, if we're working with the complete object.
   if (cxxrd && asCompleteObject) {
-    for ([[maybe_unused]] const CXXBaseSpecifier &vbase : cxxrd->vbases()) {
-      cgm.errorNYI(vbase.getSourceRange(), "emitNullConstant: virtual base");
-      return {};
+    for (const CXXBaseSpecifier &vbase : cxxrd->vbases()) {
+      const auto *baseDecl = vbase.getType()->castAsCXXRecordDecl();
+      // Ignore empty bases.
+      if (CodeGenUtils::isEmptyRecordForLayout(cgm.getASTContext(),
+                                               vbase.getType()))
+        continue;
+
+      unsigned fieldIndex = layout.getVirtualBaseIndex(baseDecl);
+
+      // We might have already laid this field out.
+      if (elements[fieldIndex])
+        continue;
+
+      mlir::Type baseType = recordTy.getElementType(fieldIndex);
+      elements[fieldIndex] = emitNullConstantForBase(cgm, baseType, baseDecl);
     }
   }
 

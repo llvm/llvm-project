@@ -330,6 +330,7 @@ def _decorateTest(
     archs=None,
     triple=None,
     debug_info=None,
+    clike_typesystem=None,
     swig_version=None,
     py_version=None,
     macos_version=None,
@@ -354,6 +355,15 @@ def _decorateTest(
         )
         skip_for_debug_info = _match_decorator_property(
             debug_info, actual_variants.get("debug_info")
+        )
+        typesystem_clike_variant = actual_variants.get("typesystem_clike")
+        clike_typesystem_enabled = (
+            typesystem_clike_variant == "clike"
+            if typesystem_clike_variant is not None
+            else None
+        )
+        skip_for_clike_typesystem = _match_decorator_property(
+            clike_typesystem, clike_typesystem_enabled
         )
         skip_for_triple = _match_decorator_property(
             triple, lldb.selected_platform.GetTriple()
@@ -407,6 +417,7 @@ def _decorateTest(
             (compiler, skip_for_compiler, "compiler or version"),
             (archs, skip_for_arch, "architecture"),
             (debug_info, skip_for_debug_info, "debug info format"),
+            (clike_typesystem, skip_for_clike_typesystem, "TypeSystemClike"),
             (triple, skip_for_triple, "target triple"),
             (swig_version, skip_for_swig_version, "swig version"),
             (py_version, skip_for_py_version, "python version"),
@@ -442,10 +453,14 @@ def _decorateTest(
     if mode == DecorateMode.Skip:
         if debug_info:
             return _skipForVariant("debug_info", fn, bugnumber)
+        if clike_typesystem is not None:
+            return _skipForVariant("typesystem_clike", fn, bugnumber)
         return skipTestIfFn(fn, bugnumber)
     elif mode == DecorateMode.Xfail:
         if debug_info:
             return _xfailForVariant("debug_info", fn, bugnumber)
+        if clike_typesystem is not None:
+            return _xfailForVariant("typesystem_clike", fn, bugnumber)
         return expectedFailureIf(fn(), bugnumber)
     else:
         return None
@@ -468,6 +483,7 @@ def expectedFailureAll(
     archs=None,
     triple=None,
     debug_info=None,
+    clike_typesystem=None,
     swig_version=None,
     py_version=None,
     macos_version=None,
@@ -487,6 +503,7 @@ def expectedFailureAll(
         archs=archs,
         triple=triple,
         debug_info=debug_info,
+        clike_typesystem=clike_typesystem,
         swig_version=swig_version,
         py_version=py_version,
         macos_version=macos_version,
@@ -513,6 +530,7 @@ def skipIf(
     archs=None,
     triple=None,
     debug_info=None,
+    clike_typesystem=None,
     swig_version=None,
     py_version=None,
     macos_version=None,
@@ -532,6 +550,7 @@ def skipIf(
         archs=archs,
         triple=triple,
         debug_info=debug_info,
+        clike_typesystem=clike_typesystem,
         swig_version=swig_version,
         py_version=py_version,
         macos_version=macos_version,
@@ -770,15 +789,14 @@ def _usingLLDBServerOnWindows():
     in-process Win32 ``windows`` process plugin.
 
     The choice is controlled by the ``LLDB_USE_LLDB_SERVER`` environment
-    variable: unset/off selects the default in-process plugin, on selects
-    the gdb-remote path through ``lldb-server``.
+    variable: off selects the in-process plugin, on selects the gdb-remote
+    path through ``lldb-server``. Like ProcessWindows, lldb-server is used when
+    the variable is unset.
     """
-    return os.environ.get("LLDB_USE_LLDB_SERVER", "").lower() in (
-        "on",
-        "yes",
-        "1",
-        "true",
-    )
+    use_lldb_server = os.environ.get("LLDB_USE_LLDB_SERVER")
+    if use_lldb_server is None:
+        return True
+    return use_lldb_server.lower() in ("on", "yes", "1", "true")
 
 
 def expectedFailureWindowsAndLLDBServer(bugnumber=None, archs=None):
@@ -1522,6 +1540,12 @@ def is_running_under_asan():
     return None
 
 
+def is_running_under_tsan():
+    if "TSAN_OPTIONS" in os.environ:
+        return "TSAN unsupported"
+    return None
+
+
 def is_running_under_mte():
     if configuration.mte_enabled:
         return "MTE unsupported"
@@ -1577,6 +1601,11 @@ def skipUnlessCompilerSupports(flag):
 def skipIfAsan(func):
     """Skip this test if the environment is set up to run LLDB *itself* under ASAN."""
     return skipTestIfFn(is_running_under_asan)(func)
+
+
+def skipIfTsan(func):
+    """Skip this test if the environment is set up to run LLDB *itself* under TSAN."""
+    return skipTestIfFn(is_running_under_tsan)(func)
 
 
 def skipUnlessAArch64MTELinuxCompiler(func):
@@ -1642,10 +1671,6 @@ def skipIfCurlSupportMissing(func):
 
 def skipIfCursesSupportMissing(func):
     return _get_bool_config_skip_if_decorator("curses")(func)
-
-
-def skipIfXmlSupportMissing(func):
-    return _get_bool_config_skip_if_decorator("xml")(func)
 
 
 def skipIfEditlineSupportMissing(func):
@@ -1758,3 +1783,14 @@ def skipUnlessTargetIsHost(func):
         return None
 
     return skipTestIfFn(check_arch_match)(func)
+
+
+def requiresFortranCompiler(func):
+    """Skip the test case if a Fortran compiler is not available."""
+
+    def check_for_fortran_compiler():
+        if not getattr(configuration, "fortran_compiler", None):
+            return "Requires Fortran compiler"
+        return None
+
+    return skipTestIfFn(check_for_fortran_compiler)(func)

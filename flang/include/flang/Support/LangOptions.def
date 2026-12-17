@@ -22,6 +22,8 @@ LANGOPT(Name, Bits, Default)
 ENUM_LANGOPT(FPContractMode, FPModeKind, 2, FPM_Fast) ///< FP Contract Mode (off/fast)
 /// signed integer overflow handling
 ENUM_LANGOPT(SignedOverflowBehavior, SignedOverflowBehaviorTy, 1, SOB_Undefined)
+/// Specify Fortran standard
+ENUM_LANGOPT(FortranStandard, FortranStandardTy, 3, FortranUnspecified)
 
 /// Indicate a build without the standard GPU libraries.
 LANGOPT(NoGPULib  , 1, false)
@@ -45,6 +47,9 @@ LANGOPT(OpenMPIsTargetDevice, 1, false)
 /// Indicate we are compiling offloading device-side code, not for the
 /// host/auxiliary device.
 LANGOPT(OffloadDevice, 1, false)
+/// Enable experimental support for executing OpenACC
+/// (-fexperimental-openacc-exec).
+LANGOPT(ExperimentalOpenACCExec, 1, false)
 /// Generate OpenMP target code only for GPUs
 LANGOPT(OpenMPIsGPU, 1, false)
 /// Generate OpenMP target code only for GPUs

@@ -138,17 +138,6 @@ AVRTargetLowering::AVRTargetLowering(const AVRTargetMachine &TM,
   setOperationAction(ISD::VAARG, MVT::Other, Expand);
   setOperationAction(ISD::VACOPY, MVT::Other, Expand);
 
-  // Atomic operations which must be lowered to rtlib calls
-  for (MVT VT : MVT::integer_valuetypes()) {
-    setOperationAction(ISD::ATOMIC_SWAP, VT, LibCall);
-    setOperationAction(ISD::ATOMIC_CMP_SWAP, VT, LibCall);
-    setOperationAction(ISD::ATOMIC_LOAD_NAND, VT, LibCall);
-    setOperationAction(ISD::ATOMIC_LOAD_MAX, VT, LibCall);
-    setOperationAction(ISD::ATOMIC_LOAD_MIN, VT, LibCall);
-    setOperationAction(ISD::ATOMIC_LOAD_UMAX, VT, LibCall);
-    setOperationAction(ISD::ATOMIC_LOAD_UMIN, VT, LibCall);
-  }
-
   // Division/remainder
   setOperationAction(ISD::UDIV, MVT::i8, Expand);
   setOperationAction(ISD::UDIV, MVT::i16, Expand);
@@ -1246,6 +1235,25 @@ bool AVRTargetLowering::getPostIndexedAddressParts(SDNode *N, SDNode *Op,
 bool AVRTargetLowering::isOffsetFoldingLegal(
     const GlobalAddressSDNode *GA) const {
   return true;
+}
+
+void AVRTargetLowering::AdjustInstrPostInstrSelection(MachineInstr &MI,
+                                                      SDNode *Node) const {
+  switch (MI.getOpcode()) {
+  // They may be expanded into a sequence that computes the new SP in R31R30
+  // (see AVRFrameLowering::eliminateCallFramePseudoInstr). If this
+  // happens, we need to add R31R30 into this instruction's defs, so that the
+  // register allocator doesn't keep any value in it across this instruction.
+  case AVR::ADJCALLSTACKDOWN:
+  case AVR::ADJCALLSTACKUP:
+    if (MI.getOperand(0).getImm() != 0)
+      MI.addOperand(MachineOperand::CreateReg(AVR::R31R30, /*isDef=*/true,
+                                              /*isImp=*/true, /*isKill=*/false,
+                                              /*isDead=*/true));
+    break;
+  default:
+    assert(false && "Unexpected instruction with a post-isel hook");
+  }
 }
 
 //===----------------------------------------------------------------------===//
@@ -2398,6 +2406,76 @@ MachineBasicBlock *AVRTargetLowering::insertAtomicArithmeticOp(
   return BB;
 }
 
+// Lower cmpxchg to disable interrupts, store the new value if the loaded value
+// matches the expected value, and restore interrupts. AVR has no compare and
+// swap instruction, but this works because all AVR microcontrollers are single
+// core.
+//
+//   in r0, SREG
+//   cli
+//   ld r24, X
+//   cp r24, r22
+//   brne done
+//   st X, r20
+// done:
+//   out SREG, r0
+MachineBasicBlock *AVRTargetLowering::insertAtomicCmpSwap(MachineInstr &MI,
+                                                          MachineBasicBlock *BB,
+                                                          int Width) const {
+  const AVRInstrInfo &TII = *Subtarget.getInstrInfo();
+  MachineBasicBlock::iterator I(MI);
+  const DebugLoc &dl = MI.getDebugLoc();
+
+  unsigned LoadOpcode = Width == 8 ? AVR::LDRdPtr : AVR::LDWRdPtr;
+  unsigned StoreOpcode = Width == 8 ? AVR::STPtrRr : AVR::STWPtrRr;
+  unsigned CmpOpcode = Width == 8 ? AVR::CPRdRr : AVR::CPWRdRr;
+
+  // Save the status register, which holds the global interrupt enable flag.
+  BuildMI(*BB, I, dl, TII.get(AVR::INRdA), Subtarget.getTmpRegister())
+      .addImm(Subtarget.getIORegSREG());
+
+  // Disable interrupts by clearing the global interrupt enable flag (cli).
+  BuildMI(*BB, I, dl, TII.get(AVR::BCLRs)).addImm(7);
+
+  BuildMI(*BB, I, dl, TII.get(LoadOpcode), MI.getOperand(0).getReg())
+      .add(MI.getOperand(1));
+  BuildMI(*BB, I, dl, TII.get(CmpOpcode))
+      .addReg(MI.getOperand(0).getReg())
+      .add(MI.getOperand(2));
+  MachineInstrBuilder Branch = BuildMI(*BB, I, dl, TII.get(AVR::BRNEk));
+  MachineInstrBuilder Store = BuildMI(*BB, I, dl, TII.get(StoreOpcode))
+                                  .add(MI.getOperand(1))
+                                  .add(MI.getOperand(3));
+
+  // Restore the saved status register, which reenables interrupts if they were
+  // enabled before.
+  BuildMI(*BB, I, dl, TII.get(AVR::OUTARr))
+      .addImm(Subtarget.getIORegSREG())
+      .addReg(Subtarget.getTmpRegister());
+
+  MI.eraseFromParent();
+
+  MachineBasicBlock *StoreBB = BB->splitAt(*Branch, /*UpdateLiveIns=*/false);
+  MachineBasicBlock *DoneBB = StoreBB->splitAt(*Store, /*UpdateLiveIns=*/false);
+  Branch.addMBB(DoneBB);
+  BB->addSuccessor(DoneBB);
+  return DoneBB;
+}
+
+TargetLowering::AtomicExpansionKind
+AVRTargetLowering::shouldExpandAtomicRMWInIR(const AtomicRMWInst *RMW) const {
+  switch (RMW->getOperation()) {
+  case AtomicRMWInst::Add:
+  case AtomicRMWInst::Sub:
+  case AtomicRMWInst::And:
+  case AtomicRMWInst::Or:
+  case AtomicRMWInst::Xor:
+    return AtomicExpansionKind::None;
+  default:
+    return AtomicExpansionKind::CmpXChg;
+  }
+}
+
 MachineBasicBlock *
 AVRTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
                                                MachineBasicBlock *MBB) const {
@@ -2447,6 +2525,10 @@ AVRTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
     return insertAtomicArithmeticOp(MI, MBB, AVR::EORRdRr, 8);
   case AVR::AtomicLoadXor16:
     return insertAtomicArithmeticOp(MI, MBB, AVR::EORWRdRr, 16);
+  case AVR::AtomicCmpSwap8:
+    return insertAtomicCmpSwap(MI, MBB, 8);
+  case AVR::AtomicCmpSwap16:
+    return insertAtomicCmpSwap(MI, MBB, 16);
   }
 
   assert((Opc == AVR::Select16 || Opc == AVR::Select8) &&
