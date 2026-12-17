@@ -1,0 +1,372 @@
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=2 -passes=greedy -verify-machineinstrs -verify-regalloc %s -o - | FileCheck %s
+
+---
+name: layout
+# The seed in bb.2 executes before the two spill sites in bb.1.
+# CHECK-LABEL: name: layout
+# CHECK:      bb.1:
+# CHECK-NOT:  SI_SPILL_S64_SAVE_OFFSET
+# CHECK:      S_BRANCH %bb.3
+# CHECK:      bb.2:
+# CHECK:      SI_SPILL_S64_RESTORE [[FI:%stack\.[0-9]+]],
+# CHECK:      S_BRANCH %bb.1
+# CHECK:      bb.3:
+# CHECK:      SI_SPILL_S64_RESTORE [[FI]],
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64, split-from: '%2' }
+  - { id: 2, class: sgpr_64 }
+  - { id: 3, class: sgpr_64, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    S_BRANCH %bb.2
+  bb.1:
+    undef %3.sub1:sgpr_64 = COPY %1.sub1
+    KILL %1.sub1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.3
+  bb.2:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %0:sgpr_64 = COPY %2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    undef %1.sub1:sgpr_64 = lr-split COPY %0.sub1
+    S_BRANCH %bb.1
+  bb.3:
+    S_NOP 0, implicit %1.sub1
+    S_NOP 0, implicit %3.sub1
+    S_NOP 0, implicit %2.sub1
+    S_ENDPGM 0
+...
+
+---
+name: wide_layout
+# The wide save in bb.2 supplies both words to the dominated reloads. Keep
+# one save of the complete range and remove the later equivalent saves.
+# CHECK-LABEL: name: wide_layout
+# CHECK:      bb.1:
+# CHECK-NOT:  SI_SPILL_S128_SAVE_OFFSET
+# CHECK:      S_BRANCH %bb.3
+# CHECK:      bb.2:
+# CHECK:      SI_SPILL_S128_SAVE_OFFSET {{%[0-9]+}}.sub2_sub3, [[WIDE_FI:%stack\.[0-9]+]], 8, {{.*}}(store (s64) into [[WIDE_FI]] + 8,
+# CHECK-NOT:  SI_SPILL_S128_SAVE_OFFSET
+# CHECK:      SI_SPILL_S128_RESTORE [[WIDE_FI]],
+# CHECK:      bb.3:
+# CHECK:      SI_SPILL_S128_RESTORE [[WIDE_FI]],
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    S_BRANCH %bb.2
+  bb.1:
+    undef %3.sub2_sub3:sgpr_128 = COPY %1.sub2_sub3
+    KILL %1.sub2_sub3
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.3
+  bb.2:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_128 = S_LOAD_DWORDX4_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s128), addrspace 4)
+    %0:sgpr_128 = COPY %2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    undef %1.sub2_sub3:sgpr_128 = lr-split COPY %0.sub2_sub3
+    S_BRANCH %bb.1
+  bb.3:
+    S_NOP 0, implicit %1.sub2_sub3
+    S_NOP 0, implicit %3.sub2_sub3
+    S_NOP 0, implicit %2.sub2_sub3
+    S_ENDPGM 0
+...
+
+---
+name: diamond_sp
+# Only the right predecessor modifies the relocated value. The other word
+# remains in a separate slot on both paths.
+# CHECK-LABEL: name: diamond_sp
+# CHECK:      bb.0:
+# CHECK:      SI_SPILL_S64_SAVE_OFFSET {{.*}}.sub1, %stack.0, 4,
+# CHECK:      SI_SPILL_S64_SAVE {{%[0-9]+}}, %stack.1,
+# CHECK:      bb.2:
+# CHECK:      STATEPOINT {{.*}} :: (load store (s64) on %stack.1,
+# CHECK:      bb.3:
+# CHECK-NOT:  SI_SPILL_{{.*}}_SAVE
+# CHECK:      bb.4:
+# CHECK:      SI_SPILL_S64_RESTORE %stack.0,
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64, split-from: '%2' }
+  - { id: 2, class: sgpr_64 }
+  - { id: 3, class: sgpr_64, split-from: '%2' }
+  - { id: 4, class: sgpr_64 }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %0:sgpr_64 = COPY %2
+    %4:sgpr_64 = COPY %0
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    undef %1.sub1:sgpr_64 = lr-split COPY %0.sub1
+    S_CMP_EQ_U32 $sgpr8, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+    S_BRANCH %bb.1
+  bb.1:
+    S_BRANCH %bb.3
+  bb.2:
+    dead %4:sgpr_64 = STATEPOINT 1, 0, 0, 0, 2, 0, 2, 0, 2, 0, 2, 1, %4(tied-def 0), 2, 0, 2, 1, 0, 0
+    S_BRANCH %bb.3
+  bb.3:
+    undef %3.sub1:sgpr_64 = COPY %1.sub1
+    KILL %1.sub1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.4
+  bb.4:
+    S_NOP 0, implicit %1.sub1
+    S_NOP 0, implicit %3.sub1
+    S_NOP 0, implicit %2.sub1
+    S_ENDPGM 0
+...
+
+---
+name: through_loop
+# The word saved before the loop reaches the reload after the join.
+# CHECK-LABEL: name: through_loop
+# CHECK:      bb.0:
+# CHECK:      SI_SPILL_S64_SAVE_OFFSET {{.*}}.sub1, [[FI:%stack\.[0-9]+]], 4,
+# CHECK:      SI_SPILL_S64_RESTORE [[FI]],
+# CHECK:      bb.3:
+# CHECK-NOT:  SI_SPILL_{{.*}}_SAVE
+# CHECK:      bb.4:
+# CHECK:      SI_SPILL_S64_RESTORE [[FI]],
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64, split-from: '%2' }
+  - { id: 2, class: sgpr_64 }
+  - { id: 3, class: sgpr_64, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %0:sgpr_64 = COPY %2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    undef %1.sub1:sgpr_64 = lr-split COPY %0.sub1
+    S_BRANCH %bb.1
+  bb.1:
+    liveins: $sgpr8_sgpr9
+    $sgpr18 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 16, 0 :: (volatile load (s32), addrspace 4)
+    S_CMP_EQ_U32 $sgpr18, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.3, implicit $scc
+    S_BRANCH %bb.2
+  bb.2:
+    liveins: $sgpr8_sgpr9
+    S_BRANCH %bb.1
+  bb.3:
+    undef %3.sub1:sgpr_64 = COPY %1.sub1
+    KILL %1.sub1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.4
+  bb.4:
+    S_NOP 0, implicit %1.sub1
+    S_NOP 0, implicit %3.sub1
+    S_NOP 0, implicit %2.sub1
+    S_ENDPGM 0
+...
+
+---
+name: through_loop_clobber
+# The loop carries the saved word across an empty inline assembly.
+# CHECK-LABEL: name: through_loop_clobber
+# CHECK:      bb.0:
+# CHECK:      SI_SPILL_S64_SAVE_OFFSET {{.*}}.sub1, [[FI:%stack\.[0-9]+]], 4,
+# CHECK:      SI_SPILL_S64_RESTORE [[FI]],
+# CHECK:      INLINEASM
+# CHECK:      bb.3:
+# CHECK-NOT:  SI_SPILL_{{.*}}_SAVE
+# CHECK:      bb.4:
+# CHECK:      SI_SPILL_S64_RESTORE [[FI]],
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64, split-from: '%2' }
+  - { id: 2, class: sgpr_64 }
+  - { id: 3, class: sgpr_64, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %0:sgpr_64 = COPY %2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    undef %1.sub1:sgpr_64 = lr-split COPY %0.sub1
+    S_BRANCH %bb.1
+  bb.1:
+    liveins: $sgpr8_sgpr9
+    $sgpr18 = S_LOAD_DWORD_IMM $sgpr8_sgpr9, 16, 0 :: (volatile load (s32), addrspace 4)
+    S_CMP_EQ_U32 $sgpr18, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.3, implicit $scc
+    S_BRANCH %bb.2
+  bb.2:
+    liveins: $sgpr8_sgpr9
+    INLINEASM &"", sideeffect maystore attdialect
+    S_BRANCH %bb.1
+  bb.3:
+    undef %3.sub1:sgpr_64 = COPY %1.sub1
+    KILL %1.sub1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.4
+  bb.4:
+    S_NOP 0, implicit %1.sub1
+    S_NOP 0, implicit %3.sub1
+    S_NOP 0, implicit %2.sub1
+    S_ENDPGM 0
+...
+
+---
+name: bypass
+# One arm reloads the original word. The other defines 22 for the join.
+# The selected value must be saved before the successor reloads it.
+# CHECK-LABEL: name: bypass
+# CHECK:      bb.1:
+# CHECK:      [[TMP:%[0-9]+]]:sgpr_64 = SI_SPILL_S64_RESTORE %stack.0,
+# CHECK-NEXT: undef [[IN:%[0-9]+]].sub1:sgpr_64 = lr-split COPY [[TMP]].sub1
+# CHECK:      bb.2:
+# CHECK:      undef [[IN]].sub1:sgpr_64 = S_MOV_B32 22
+# CHECK:      bb.3:
+# CHECK:      undef [[DST:%[0-9]+]].sub1:sgpr_64 = COPY [[IN]].sub1
+# CHECK-NEXT: SI_SPILL_S64_SAVE_OFFSET [[DST]].sub1, [[FI:%stack\.[0-9]+]], 4,
+# CHECK:      bb.4:
+# CHECK:      SI_SPILL_S64_RESTORE [[FI]],
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64 }
+  - { id: 2, class: sgpr_64 }
+  - { id: 3, class: sgpr_64 }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %0:sgpr_64 = COPY %2
+    S_CMP_EQ_U32 $sgpr8, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    undef %1.sub1:sgpr_64 = lr-split COPY %0.sub1
+    S_BRANCH %bb.3
+  bb.2:
+    undef %1.sub1:sgpr_64 = S_MOV_B32 22
+    S_BRANCH %bb.3
+  bb.3:
+    undef %3.sub1:sgpr_64 = COPY %1.sub1
+    KILL %1.sub1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.4
+  bb.4:
+    S_NOP 0, implicit %1.sub1
+    S_NOP 0, implicit %3.sub1
+    S_NOP 0, implicit %2.sub1
+    S_ENDPGM 0
+...
+
+---
+name: different_predecessor_values
+# Both predecessors save their own word to the slot for the split value.
+# The join saves the incoming value used by the next block.
+# CHECK-LABEL: name: different_predecessor_values
+# CHECK:      bb.1:
+# CHECK:      undef [[L:%[0-9]+]].sub1:sgpr_64 = S_MOV_B32 11
+# CHECK-NEXT: undef [[LC:%[0-9]+]].sub1:sgpr_64 = lr-split COPY [[L]].sub1
+# CHECK-NEXT: undef [[LS:%[0-9]+]].sub1:sgpr_64 = lr-split COPY [[LC]].sub1
+# CHECK-NEXT: SI_SPILL_S64_SAVE_OFFSET [[LS]].sub1, [[PREDFI:%stack\.[0-9]+]], 4,
+# CHECK-NEXT: undef [[IN:%[0-9]+]].sub1:sgpr_64 = lr-split COPY [[LC]].sub1
+# CHECK:      bb.2:
+# CHECK:      undef [[R:%[0-9]+]].sub1:sgpr_64 = S_MOV_B32 22
+# CHECK-NEXT: undef [[RC:%[0-9]+]].sub1:sgpr_64 = lr-split COPY [[R]].sub1
+# CHECK-NEXT: undef [[RS:%[0-9]+]].sub1:sgpr_64 = lr-split COPY [[RC]].sub1
+# CHECK-NEXT: SI_SPILL_S64_SAVE_OFFSET [[RS]].sub1, [[PREDFI]], 4,
+# CHECK-NEXT: undef [[IN]].sub1:sgpr_64 = lr-split COPY [[RC]].sub1
+# CHECK:      bb.3:
+# CHECK:      undef [[MERGED:%[0-9]+]].sub1:sgpr_64 = COPY [[IN]].sub1
+# CHECK-NEXT: SI_SPILL_S64_SAVE_OFFSET [[MERGED]].sub1, [[JOINFI:%stack\.[0-9]+]], 4,
+# CHECK:      bb.4:
+# CHECK:      SI_SPILL_S64_RESTORE [[JOINFI]],
+# CHECK:      SI_SPILL_S64_RESTORE [[PREDFI]],
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64 }
+  - { id: 2, class: sgpr_64 }
+  - { id: 3, class: sgpr_64 }
+  - { id: 4, class: sgpr_64 }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %0:sgpr_64 = COPY %2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    undef %1.sub1:sgpr_64 = lr-split COPY %0.sub1
+    S_CMP_EQ_U32 $sgpr8, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+    S_BRANCH %bb.1
+  bb.1:
+    undef %1.sub1:sgpr_64 = S_MOV_B32 11
+    undef %4.sub1:sgpr_64 = lr-split COPY %1.sub1
+    undef %1.sub1:sgpr_64 = lr-split COPY %4.sub1
+    S_BRANCH %bb.3
+  bb.2:
+    undef %1.sub1:sgpr_64 = S_MOV_B32 22
+    undef %4.sub1:sgpr_64 = lr-split COPY %1.sub1
+    undef %1.sub1:sgpr_64 = lr-split COPY %4.sub1
+    S_BRANCH %bb.3
+  bb.3:
+    undef %3.sub1:sgpr_64 = COPY %1.sub1
+    KILL %1.sub1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.4
+  bb.4:
+    S_NOP 0, implicit %1.sub1
+    S_NOP 0, implicit %3.sub1
+    S_NOP 0, implicit %4.sub1
+    S_NOP 0, implicit %2.sub1
+    S_ENDPGM 0
+...
+
+---
+name: same_value_join
+# Both paths retain the word saved before the branch.
+# CHECK-LABEL: name: same_value_join
+# CHECK:      bb.0:
+# CHECK:      SI_SPILL_S64_SAVE_OFFSET {{.*}}.sub1, [[FI:%stack\.[0-9]+]], 4,
+# CHECK:      SI_SPILL_S64_RESTORE [[FI]],
+# CHECK:      bb.2:
+# CHECK-NOT:  SI_SPILL_{{.*}}_SAVE
+# CHECK:      bb.3:
+# CHECK:      SI_SPILL_S64_RESTORE [[FI]],
+registers:
+  - { id: 0, class: sgpr_64, split-from: '%2' }
+  - { id: 1, class: sgpr_64, split-from: '%2' }
+  - { id: 2, class: sgpr_64 }
+  - { id: 3, class: sgpr_64, split-from: '%2' }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %0:sgpr_64 = COPY %2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    undef %1.sub1:sgpr_64 = lr-split COPY %0.sub1
+    S_CMP_EQ_U32 $sgpr8, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+    S_BRANCH %bb.1
+  bb.1:
+    S_BRANCH %bb.2
+  bb.2:
+    undef %3.sub1:sgpr_64 = COPY %1.sub1
+    KILL %1.sub1
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.3
+  bb.3:
+    S_NOP 0, implicit %1.sub1
+    S_NOP 0, implicit %3.sub1
+    S_NOP 0, implicit %2.sub1
+    S_ENDPGM 0
+...

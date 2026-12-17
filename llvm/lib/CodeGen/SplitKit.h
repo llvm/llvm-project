@@ -45,6 +45,11 @@ class TargetRegisterInfo;
 class VirtRegMap;
 class VirtRegAuxInfo;
 
+/// Return the lanes live at Idx. For an interval without subranges, assume the
+/// register is live and return its full register-class mask.
+LaneBitmask getLiveLaneMaskAt(const LiveInterval &LI, SlotIndex Idx,
+                              const MachineRegisterInfo &MRI);
+
 /// Determines the latest safe point in a block in which we can insert a split,
 /// spill or other instruction related with CurLI.
 class LLVM_LIBRARY_VISIBILITY InsertPointAnalysis {

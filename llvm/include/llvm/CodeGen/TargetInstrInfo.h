@@ -37,6 +37,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -1336,10 +1337,13 @@ public:
   /// If a copy instruction being created during fold, return it by CopyMI.
   /// If VRM is passed, the assigned physregs can be inspected by target to
   /// decide on using an opcode (note that those assignments can still change).
-  MachineInstr *foldMemoryOperand(MachineInstr &MI, ArrayRef<unsigned> Ops,
-                                  int FI, MachineInstr *&CopyMI,
-                                  LiveIntervals *LIS = nullptr,
-                                  VirtRegMap *VRM = nullptr) const;
+  /// StoreMask gives the lanes to write after rounding to the target's spill
+  /// parts when a COPY definition folds to a store.
+  MachineInstr *
+  foldMemoryOperand(MachineInstr &MI, ArrayRef<unsigned> Ops, int FI,
+                    MachineInstr *&CopyMI, LiveIntervals *LIS = nullptr,
+                    VirtRegMap *VRM = nullptr,
+                    std::optional<LaneBitmask> StoreMask = std::nullopt) const;
 
   /// Same as the previous version except it allows folding of any load and
   /// store from / to any address, not just from a specific stack slot.

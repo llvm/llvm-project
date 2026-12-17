@@ -1,0 +1,87 @@
+# REQUIRES: asserts
+# RUN: split-file %s %t
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=2 -run-pass=regallocbasic -verify-machineinstrs -verify-regalloc -debug-only=regalloc %t/remove.mir -o /dev/null 2>&1 | FileCheck %s --check-prefix=REMOVE
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=2 -passes=greedy -verify-machineinstrs -verify-regalloc %t/window.mir -o - | FileCheck %s --check-prefix=WINDOW
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=2 -passes='greedy,print<live-stacks>' -verify-machineinstrs -verify-regalloc %t/window.mir -o /dev/null 2>&1 | FileCheck %s --check-prefix=OCCUPANCY
+# RUN: llc -mtriple=amdgpu9.00-amd-amdhsa -stress-regalloc=2 -passes=greedy -verify-machineinstrs -verify-regalloc -debug-only=regalloc %t/refold.mir -o /dev/null 2>&1 | FileCheck %s --check-prefix=REFOLD
+
+# LiveStacks covers each independent slot with its own main interval.
+# OCCUPANCY-DAG: SS#1 {{\[[0-9]+r,[0-9]+r:0\)}} 0@x weight:{{.*}}[SGPR_128]
+# OCCUPANCY-DAG: SS#0 {{\[[0-9]+r,[0-9]+r:0\)}} 0@x weight:{{.*}}[SGPR_128]
+
+# REMOVE-LABEL: Function: coalesced_full_save
+# REMOVE:      folded: {{[0-9]+r}} SI_SPILL_S128_SAVE [[SRC:%[0-9]+]]:sgpr_128, [[FI:%stack\.[0-9]+]],
+# REMOVE:      Coalescing stack access: SI_SPILL_S128_SAVE [[SRC]]:sgpr_128, [[FI]],
+#--- remove.mir
+---
+name: coalesced_full_save
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_128 = S_LOAD_DWORDX4_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s128), addrspace 4)
+    %0:sgpr_128 = COPY %2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_NOP 0, implicit %0
+    %1:sgpr_128 = lr-split COPY %0
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit %1, implicit %2
+    S_ENDPGM 0
+...
+
+# A full-width value and a live partial word occupy independent slots.
+# WINDOW-LABEL: name: full_save_in_window
+# WINDOW:      SI_SPILL_S128_SAVE_OFFSET {{.*}}.sub2, %stack.0, 8,
+# WINDOW:      SI_SPILL_S128_SAVE {{%[0-9]+}}, %stack.1,
+# WINDOW:      bb.1:
+# WINDOW:      SI_SPILL_S128_RESTORE %stack.0,
+# WINDOW:      SI_SPILL_S128_RESTORE %stack.1,
+#--- window.mir
+---
+name: full_save_in_window
+registers:
+  - { id: 0, class: sgpr_128, split-from: '%2' }
+  - { id: 1, class: sgpr_128, split-from: '%2' }
+  - { id: 2, class: sgpr_128 }
+  - { id: 3, class: sgpr_128 }
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %2:sgpr_128 = S_LOAD_DWORDX4_IMM $sgpr8_sgpr9, 0, 0 :: (dereferenceable invariant load (s128), addrspace 4)
+    undef %0.sub2:sgpr_128 = COPY %2.sub2
+    KILL %0.sub2
+    %3:sgpr_128 = S_LOAD_DWORDX4_IMM $sgpr8_sgpr9, 16, 0 :: (dereferenceable invariant load (s128), addrspace 4)
+    undef %1.sub2:sgpr_128 = lr-split COPY %0.sub2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_BRANCH %bb.1
+  bb.1:
+    S_NOP 0, implicit %1.sub2, implicit %2.sub2
+    S_NOP 0, implicit %3
+    S_NOP 0, implicit %2.sub2
+    S_ENDPGM 0
+...
+
+# The third fold preserves the first two slot operands and adds its own slot.
+# REFOLD: folded: {{[0-9]+}}r {{.*}}STATEPOINT {{.*}} :: (load store (s64) on %stack.0,{{.*}}(load store (s64) on %stack.1,
+# REFOLD: folded: {{[0-9]+}}r STATEPOINT {{.*}} :: (load store (s64) on %stack.0,{{.*}}(load store (s64) on %stack.1,{{.*}}(load store (s64) on %stack.2,
+#--- refold.mir
+---
+name: refold
+body: |
+  bb.0:
+    liveins: $sgpr8_sgpr9
+    %0:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 0, 0 :: (volatile load (s64), addrspace 4)
+    %1:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 8, 0 :: (volatile load (s64), addrspace 4)
+    %2:sgpr_64 = S_LOAD_DWORDX2_IMM $sgpr8_sgpr9, 16, 0 :: (volatile load (s64), addrspace 4)
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    %0:sgpr_64, %1:sgpr_64, %2:sgpr_64 = STATEPOINT 1, 0, 0, 0, 2, 0, 2, 0, 2, 0, 2, 3, %0(tied-def 0), %1(tied-def 1), %2(tied-def 2), 2, 0, 2, 3, 0, 0, 1, 1, 2, 2
+    S_NOP 0, implicit-def $sgpr0_sgpr1_sgpr2_sgpr3, implicit-def $sgpr4_sgpr5_sgpr6_sgpr7
+    S_NOP 0, implicit %0.sub1
+    S_NOP 0, implicit %1.sub1
+    S_NOP 0, implicit %2.sub1
+    S_ENDPGM 0
+...
