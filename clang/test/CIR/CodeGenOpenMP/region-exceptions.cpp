@@ -106,3 +106,21 @@ void parallel_for() {
 // CIR-NEXT:        omp.loop_nest
 // CIR-NEXT:          cir.try {
 // CIR:                 cir.call @_Z1gv()
+
+// A composite op must directly contain its nested leaf.
+void teams_distribute_parallel_for() {
+#pragma omp teams distribute parallel for
+  for (int i = 0; i < 10; ++i)
+    g();
+}
+
+// CIR-LABEL: cir.func{{.*}} @_Z29teams_distribute_parallel_forv()
+// CIR:         omp.teams {
+// CIR-NOT:       cir.try
+// CIR:           omp.parallel
+// CIR-NOT:         cir.try
+// CIR:             omp.distribute {
+// CIR-NEXT:          omp.wsloop {
+// CIR-NEXT:            omp.loop_nest
+// CIR-NEXT:              cir.try {
+// CIR:                     cir.call @_Z1gv()
