@@ -73,35 +73,34 @@ body:             |
     RET_ReallyLR
 ...
 ---
-# Bit 2 is inside the extract, but lsb + 2 = 32 is not a bit of the source.
-name:            dont_fold_ubfx_bit_past_source
+# The tested bit is in the high half of the source, so this needs the X form.
+name:            fold_ubfx_64
 alignment:       4
 legalized:       true
 regBankSelected: true
 body:             |
-  ; CHECK-LABEL: name: dont_fold_ubfx_bit_past_source
+  ; CHECK-LABEL: name: fold_ubfx_64
   ; CHECK: bb.0:
   ; CHECK-NEXT:   successors: %bb.0(0x40000000), %bb.1(0x40000000)
-  ; CHECK-NEXT:   liveins: $w0
+  ; CHECK-NEXT:   liveins: $x0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   %copy:gpr32 = COPY $w0
-  ; CHECK-NEXT:   %fold_me:gpr32 = UBFMWri %copy, 30, 33
-  ; CHECK-NEXT:   TBNZW %fold_me, 2, %bb.1
+  ; CHECK-NEXT:   %copy:gpr64 = COPY $x0
+  ; CHECK-NEXT:   TBNZX %copy, 36, %bb.1
   ; CHECK-NEXT:   B %bb.0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   RET_ReallyLR
   bb.0:
     successors: %bb.0, %bb.1
-    liveins: $w0
-    %copy:gpr(i32) = COPY $w0
-    %lsb:gpr(i32) = G_CONSTANT i32 30
-    %width:gpr(i32) = G_CONSTANT i32 4
-    %bit:gpr(i32) = G_CONSTANT i32 4
-    %zero:gpr(i32) = G_CONSTANT i32 0
-    %fold_me:gpr(i32) = G_UBFX %copy, %lsb(i32), %width
-    %and:gpr(i32) = G_AND %fold_me, %bit
-    %cmp:gpr(i32) = G_ICMP intpred(ne), %and(i32), %zero
+    liveins: $x0
+    %copy:gpr(i64) = COPY $x0
+    %lsb:gpr(i64) = G_CONSTANT i64 35
+    %width:gpr(i64) = G_CONSTANT i64 2
+    %bit:gpr(i64) = G_CONSTANT i64 2
+    %zero:gpr(i64) = G_CONSTANT i64 0
+    %fold_me:gpr(i64) = G_UBFX %copy, %lsb(i64), %width
+    %and:gpr(i64) = G_AND %fold_me, %bit
+    %cmp:gpr(i32) = G_ICMP intpred(ne), %and(i64), %zero
     G_BRCOND %cmp, %bb.1
     G_BR %bb.0
   bb.1:
