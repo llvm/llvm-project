@@ -1548,6 +1548,30 @@ define i32 @recGoodCaller(i1 %cQ, i32 %argQ) {
   ret i32 %rQ
 }
 
+; The calls use a different function type than the callee, so the returned
+; argument of the callee does not describe an operand of the call.
+declare ptr @returned_second_arg(ptr, ptr returned)
+
+define ptr @call_with_fewer_operands(ptr %p) {
+; CHECK-LABEL: define {{[^@]+}}@call_with_fewer_operands
+; CHECK-SAME: (ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = call ptr @returned_second_arg(ptr [[P]])
+; CHECK-NEXT:    ret ptr [[C]]
+;
+  %c = call ptr (ptr) @returned_second_arg(ptr %p)
+  ret ptr %c
+}
+
+define ptr @call_with_more_operands(ptr %p, ptr %q) {
+; CHECK-LABEL: define {{[^@]+}}@call_with_more_operands
+; CHECK-SAME: (ptr [[P:%.*]], ptr nonnull [[Q:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = call ptr @returned_second_arg(ptr [[P]], ptr noalias nonnull [[Q]], i32 noundef 0)
+; CHECK-NEXT:    ret ptr [[C]]
+;
+  %c = call ptr (ptr, ptr, i32) @returned_second_arg(ptr %p, ptr noalias nonnull %q, i32 0)
+  ret ptr %c
+}
+
 attributes #0 = { noinline nounwind uwtable }
 ;.
 ; TUNIT: attributes #[[ATTR0]] = { mustprogress nofree noinline norecurse nosync nounwind willreturn memory(none) uwtable }
