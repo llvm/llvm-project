@@ -2520,6 +2520,15 @@ bool VarDecl::mightBeUsableInConstantExpressions(const ASTContext &C) const {
   if (getType()->isIntegralOrEnumerationType() && !Lang.C23)
     return true;
 
+  // C2y 6.6.1: An identifier that is declared and initialized, has no linkage
+  // or internal linkage, and has a const-qualified, non-volatile, non-atomic
+  // integer type is a named constant if its initializer is an integer
+  // constant expression (WG14 N3693). isUsableInConstantExpressions checks
+  // the initializer.
+  if (Lang.C2y && !Lang.CPlusPlus && !isConstexpr() &&
+      getType()->isIntegralOrEnumerationType() && !hasExternalFormalLinkage())
+    return true;
+
   // C23 6.6p7: An identifier that is:
   // ...
   // - declared with storage-class specifier constexpr and has an object type,
@@ -2542,6 +2551,16 @@ bool VarDecl::isUsableInConstantExpressions(const ASTContext &Context) const {
   //   const-qualified integral or enumeration type, ...
   if (!DefVD->mightBeUsableInConstantExpressions(Context))
     return false;
+  // A C2y named constant that is not constexpr requires its initializer to be
+  // an integer constant expression, optionally in braces, or the empty
+  // initializer.
+  if (!Context.getLangOpts().CPlusPlus && Context.getLangOpts().C2y &&
+      !DefVD->isConstexpr()) {
+    if (const auto *ILE = dyn_cast<InitListExpr>(Init);
+        ILE && ILE->getNumInits() == 0)
+      return true;
+    return DefVD->hasICEInitializer(Context);
+  }
   //   ... and its initializer is a constant initializer.
   if ((Context.getLangOpts().CPlusPlus || getLangOpts().C23) &&
       !DefVD->hasConstantInitialization())

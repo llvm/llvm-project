@@ -20,6 +20,7 @@
 #define NULL  ((void *) 0)
 
 int global_array[12];
+const int folded_size = 12; // External linkage, so not a named constant.
 int global_multi_array[12][34];
 int global_num;
 
@@ -65,12 +66,19 @@ void test_constant_expression_behavior(int n) {
   static_assert(sizeof(int[n]));  // expected-error {{static assertion expression is not an integral constant expression}}
   
   // Constant folding works the same way as sizeof, too.
-  const int m = 12;
-  int other_array[m];
+  int other_array[folded_size];
   static_assert(sizeof(other_array));   // expected-error {{static assertion expression is not an integral constant expression}}
   static_assert(_Countof(other_array)); // expected-error {{static assertion expression is not an integral constant expression}}
-  static_assert(sizeof(int[m]));        // expected-error {{static assertion expression is not an integral constant expression}}
-  static_assert(_Countof(int[m]));      // expected-error {{static assertion expression is not an integral constant expression}}
+  static_assert(sizeof(int[folded_size]));   // expected-error {{static assertion expression is not an integral constant expression}}
+  static_assert(_Countof(int[folded_size])); // expected-error {{static assertion expression is not an integral constant expression}}
+
+  // A const local initialized with an integer constant expression is a named
+  // constant (WG14 N3693), so this is not a VLA.
+  const int m = 12;
+  int fixed_array[m];
+  static_assert(sizeof(fixed_array) == 12 * sizeof(int));
+  static_assert(_Countof(fixed_array) == 12);
+  static_assert(_Countof(int[m]) == 12);
   
   // Note that this applies to each array dimension.
   int another_array[n][7];
