@@ -4456,7 +4456,8 @@ bool AMDGPUInstructionSelector::selectBITOP3(MachineInstr &MI) const {
     // Avoid using BITOP3 for OR3, XOR3, AND_OR. This is not faster but makes
     // asm more readable. This cannot be modeled with AddedComplexity because
     // selector does not know how many operations did we match.
-    if (mi_match(MI, *MRI, m_GXor(m_GXor(m_Reg(), m_Reg()), m_Reg())) ||
+    if (((STI.hasXor3Insts() || Src.size() < 3) &&
+         mi_match(MI, *MRI, m_GXor(m_GXor(m_Reg(), m_Reg()), m_Reg()))) ||
         mi_match(MI, *MRI, m_GOr(m_GOr(m_Reg(), m_Reg()), m_Reg())) ||
         mi_match(MI, *MRI, m_GOr(m_GAnd(m_Reg(), m_Reg()), m_Reg())))
       return false;

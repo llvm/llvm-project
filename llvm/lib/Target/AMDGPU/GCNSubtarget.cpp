@@ -522,12 +522,12 @@ GCNSubtarget::getOccupancyWithNumVGPRs(unsigned NumVGPRs,
                                                        DynamicVGPRBlockSize);
 }
 
-unsigned
-GCNSubtarget::getBaseReservedNumSGPRs(const bool HasFlatScratch) const {
+unsigned GCNSubtarget::getReservedNumSGPRs(const MachineFunction &MF) const {
   if (getGeneration() >= AMDGPUSubtarget::GFX10)
     return 2; // VCC. FLAT_SCRATCH and XNACK are no longer in SGPRs.
 
-  if (HasFlatScratch || HasArchitectedFlatScratch) {
+  const SIMachineFunctionInfo &MFI = *MF.getInfo<SIMachineFunctionInfo>();
+  if (MFI.getUserSGPRInfo().hasFlatScratchInit() || HasArchitectedFlatScratch) {
     if (getGeneration() >= AMDGPUSubtarget::VOLCANIC_ISLANDS)
       return 6; // FLAT_SCRATCH, XNACK, VCC (in that order).
     if (getGeneration() == AMDGPUSubtarget::SEA_ISLANDS)
@@ -537,19 +537,6 @@ GCNSubtarget::getBaseReservedNumSGPRs(const bool HasFlatScratch) const {
   if (isXNACKEnabled())
     return 4; // XNACK, VCC (in that order).
   return 2;   // VCC.
-}
-
-unsigned GCNSubtarget::getReservedNumSGPRs(const MachineFunction &MF) const {
-  const SIMachineFunctionInfo &MFI = *MF.getInfo<SIMachineFunctionInfo>();
-  return getBaseReservedNumSGPRs(MFI.getUserSGPRInfo().hasFlatScratchInit());
-}
-
-unsigned GCNSubtarget::getReservedNumSGPRs(const Function &F) const {
-  // In principle we do not need to reserve SGPR pair used for flat_scratch if
-  // we know flat instructions do not access the stack anywhere in the
-  // program. For now assume it's needed if we have flat instructions.
-  const bool KernelUsesFlatScratch = hasFlatAddressSpace();
-  return getBaseReservedNumSGPRs(KernelUsesFlatScratch);
 }
 
 std::pair<unsigned, unsigned>
@@ -565,13 +552,16 @@ GCNSubtarget::computeOccupancy(const Function &F, unsigned LDSSize,
   return {std::min(MinOcc, MaxOcc), MaxOcc};
 }
 
-unsigned GCNSubtarget::getBaseMaxNumSGPRs(
-    const Function &F, std::pair<unsigned, unsigned> WavesPerEU,
-    unsigned PreloadedSGPRs, unsigned ReservedNumSGPRs) const {
+unsigned GCNSubtarget::getMaxNumSGPRs(const MachineFunction &MF) const {
+  const Function &F = MF.getFunction();
+  const SIMachineFunctionInfo &MFI = *MF.getInfo<SIMachineFunctionInfo>();
+  const auto [MinWaves, MaxWaves] = MFI.getWavesPerEU();
+  const unsigned ReservedNumSGPRs = getReservedNumSGPRs(MF);
+
   // Compute maximum number of SGPRs function can use using default/requested
   // minimum number of waves per execution unit.
-  unsigned MaxNumSGPRs = getMaxNumSGPRs(WavesPerEU.first, false);
-  unsigned MaxAddressableNumSGPRs = getMaxNumSGPRs(WavesPerEU.first, true);
+  unsigned MaxNumSGPRs = getMaxNumSGPRs(MinWaves, false);
+  unsigned MaxAddressableNumSGPRs = getMaxNumSGPRs(MinWaves, true);
 
   // Check if maximum number of SGPRs was explicitly requested using
   // "amdgpu-num-sgpr" attribute.
@@ -590,16 +580,15 @@ unsigned GCNSubtarget::getBaseMaxNumSGPRs(
     // of reserved special registers in total. Theoretically you could re-use
     // the last input registers for these special registers, but this would
     // require a lot of complexity to deal with the weird aliasing.
-    unsigned InputNumSGPRs = PreloadedSGPRs;
+    unsigned InputNumSGPRs = MFI.getNumPreloadedSGPRs();
     if (Requested && Requested < InputNumSGPRs)
       Requested = InputNumSGPRs;
 
     // Make sure requested value is compatible with values implied by
     // default/requested minimum/maximum number of waves per execution unit.
-    if (Requested && Requested > getMaxNumSGPRs(WavesPerEU.first, false))
+    if (Requested > MaxNumSGPRs)
       Requested = 0;
-    if (WavesPerEU.second && Requested &&
-        Requested < getMinNumSGPRs(WavesPerEU.second))
+    if (MaxWaves && Requested && Requested < getMinNumSGPRs(MaxWaves))
       Requested = 0;
 
     if (Requested)
@@ -610,43 +599,6 @@ unsigned GCNSubtarget::getBaseMaxNumSGPRs(
     MaxNumSGPRs = AMDGPU::IsaInfo::FIXED_NUM_SGPRS_FOR_INIT_BUG;
 
   return std::min(MaxNumSGPRs - ReservedNumSGPRs, MaxAddressableNumSGPRs);
-}
-
-unsigned GCNSubtarget::getMaxNumSGPRs(const MachineFunction &MF) const {
-  const Function &F = MF.getFunction();
-  const SIMachineFunctionInfo &MFI = *MF.getInfo<SIMachineFunctionInfo>();
-  return getBaseMaxNumSGPRs(F, MFI.getWavesPerEU(), MFI.getNumPreloadedSGPRs(),
-                            getReservedNumSGPRs(MF));
-}
-
-unsigned GCNSubtarget::getMaxNumPreloadedSGPRs() const {
-  using USI = GCNUserSGPRUsageInfo;
-  // Max number of user SGPRs
-  const unsigned MaxUserSGPRs =
-      USI::getNumUserSGPRForField(USI::PrivateSegmentBufferID) +
-      USI::getNumUserSGPRForField(USI::DispatchPtrID) +
-      USI::getNumUserSGPRForField(USI::QueuePtrID) +
-      USI::getNumUserSGPRForField(USI::KernargSegmentPtrID) +
-      USI::getNumUserSGPRForField(USI::DispatchIdID) +
-      USI::getNumUserSGPRForField(USI::FlatScratchInitID) +
-      USI::getNumUserSGPRForField(USI::ImplicitBufferPtrID);
-
-  // Max number of system SGPRs
-  const unsigned MaxSystemSGPRs = 1 + // WorkGroupIDX
-                                  1 + // WorkGroupIDY
-                                  1 + // WorkGroupIDZ
-                                  1 + // WorkGroupInfo
-                                  1;  // private segment wave byte offset
-
-  // Max number of synthetic SGPRs
-  const unsigned SyntheticSGPRs = 1; // LDSKernelId
-
-  return MaxUserSGPRs + MaxSystemSGPRs + SyntheticSGPRs;
-}
-
-unsigned GCNSubtarget::getMaxNumSGPRs(const Function &F) const {
-  return getBaseMaxNumSGPRs(F, getWavesPerEU(F), getMaxNumPreloadedSGPRs(),
-                            getReservedNumSGPRs(F));
 }
 
 unsigned GCNSubtarget::getBaseMaxNumVGPRs(

@@ -7,7 +7,7 @@
 ; RUN: opt -mtriple=arm64-apple-darwin -S --passes=global-merge-func %s | FileCheck %s
 
 ; A merging instance is created with additional parameter.
-; CHECK: define internal i32 @f1.Tgm(i32 %0, ptr %1)
+; CHECK: define internal i32 @f1.Tgm(i32 %0, ptr %1) unnamed_addr
 ; CHECK-NEXT: entry:
 ; CHECK-NEXT:  %idxprom = sext i32 %0 to i64
 ; CHECK-NEXT:  %arrayidx = getelementptr inbounds [0 x i32], ptr @g, i64 0, i64 %idxprom
@@ -23,7 +23,7 @@
 ; CHECK-NEXT:  ret i32 %1
 
 ; A same sequence is produced for f2.Tgm.
-; CHECK: define internal i32 @f2.Tgm(i32 %0, ptr %1)
+; CHECK: define internal i32 @f2.Tgm(i32 %0, ptr %1) unnamed_addr
 ; CHECK-NEXT: entry:
 ; CHECK-NEXT:  %idxprom = sext i32 %0 to i64
 ; CHECK-NEXT:  %arrayidx = getelementptr inbounds [0 x i32], ptr @g, i64 0, i64 %idxprom
