@@ -833,9 +833,12 @@ void CodeGenAction::generateLLVMIR() {
   // Translate to LLVM IR
   mlir::TimingScope timingScopeLLVMIRGen = timingScopeRoot.nest(
       mlir::TimingIdentifier::get(timingIdLLVMIRGen, timingMgr));
-  std::optional<llvm::StringRef> moduleName = mlirModule->getName();
-  llvmModule = mlir::translateModuleToLLVMIR(
-      *mlirModule, *llvmCtx, moduleName ? *moduleName : "FIRModule");
+  llvm::StringRef moduleName = "FIRModule";
+  if (std::optional<llvm::StringRef> name = mlirModule->getName())
+    moduleName = *name;
+  else if (!getCurrentInput().isEmpty())
+    moduleName = getCurrentFile();
+  llvmModule = mlir::translateModuleToLLVMIR(*mlirModule, *llvmCtx, moduleName);
 
   if (!llvmModule) {
     unsigned diagID = ci.getDiagnostics().getCustomDiagID(
@@ -843,11 +846,6 @@ void CodeGenAction::generateLLVMIR() {
     ci.getDiagnostics().Report(diagID);
     return;
   }
-
-  // Use the input file as the module's source file name instead of the
-  // generic "FIRModule".
-  if (!getCurrentInput().isEmpty())
-    llvmModule->setSourceFileName(getCurrentFile());
 
   // Set PIC/PIE level LLVM module flags.
   if (opts.PICLevel > 0) {

@@ -3,7 +3,7 @@
 
 ! RUN: %flang_fc1 -emit-llvm %s -o - | FileCheck %s
 
-! CHECK: ; ModuleID = 'FIRModule'
+! CHECK: ; ModuleID = '{{.*}}source-filename.f90'
 ! CHECK: source_filename = "{{.*}}source-filename.f90"
 
 program main
