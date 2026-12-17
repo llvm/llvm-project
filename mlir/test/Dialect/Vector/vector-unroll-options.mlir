@@ -556,6 +556,20 @@ func.func @shape_cast_2D(%v: vector<8x2xf32>) -> vector<4x4xf32> {
 
 // -----
 
+// An eight-element slice starting at element eight crosses a source row.
+// The number of elements in the complete vector is still divisible by eight.
+func.func @shape_cast_across_row(%v: vector<2x12xf32>) -> vector<6x4xf32> {
+  %0 = vector.shape_cast %v : vector<2x12xf32> to vector<6x4xf32>
+  return %0 : vector<6x4xf32>
+}
+
+// CHECK-LABEL: func @shape_cast_across_row
+// CHECK-SAME: (%[[V:.*]]: vector<2x12xf32>)
+// CHECK-NEXT: %[[R:.*]] = vector.shape_cast %[[V]] : vector<2x12xf32> to vector<6x4xf32>
+// CHECK-NEXT: return %[[R]]
+
+// -----
+
 // This is a negative test case to ensure that such shape casts are not unrolled
 // because the targetShape (2x4) is not contiguous in result vector
 func.func @negative_shape_cast_target_shape_not_contiguous(%v: vector<64xf32>) -> vector<8x8xf32> {

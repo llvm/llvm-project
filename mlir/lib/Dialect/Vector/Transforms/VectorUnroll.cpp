@@ -1555,7 +1555,9 @@ calculateSourceExtractShape(ArrayRef<int64_t> sourceShape,
     int64_t takeFromDim = std::min(remainingElements, sourceShape[i]);
     extractShape.insert(extractShape.begin(), takeFromDim);
 
-    if (remainingElements % takeFromDim != 0)
+    // Every tile must fit in a source row, including the final tile.
+    if (remainingElements % takeFromDim != 0 ||
+        sourceShape[i] % takeFromDim != 0)
       return std::nullopt; // Not evenly divisible.
     remainingElements /= takeFromDim;
   }
