@@ -13,9 +13,9 @@ define <vscale x 2 x i48> @vwaddu_promoted(<vscale x 2 x i48> %a, <vscale x 2 x 
 ; CHECK-NEXT:    lui a0, 65535
 ; CHECK-NEXT:    slli a0, a0, 20
 ; CHECK-NEXT:    vsetvli a1, zero, e64, m2, ta, ma
-; CHECK-NEXT:    vzext.vf2 v12, v10
 ; CHECK-NEXT:    vand.vx v8, v8, a0
-; CHECK-NEXT:    vor.vv v8, v8, v12
+; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vwaddu.wv v8, v8, v10
 ; CHECK-NEXT:    ret
   %ext = zext <vscale x 2 x i32> %b to <vscale x 2 x i48>
   %and = and <vscale x 2 x i48> %a, splat(i48 -4294967296)

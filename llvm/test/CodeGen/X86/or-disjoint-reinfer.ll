@@ -11,11 +11,11 @@
 define i24 @or_setcc_promoted(i24 %x, i24 %y) {
 ; CHECK-LABEL: or_setcc_promoted:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    xorl %eax, %eax
-; CHECK-NEXT:    testl $16777215, %esi # imm = 0xFFFFFF
-; CHECK-NEXT:    sete %al
-; CHECK-NEXT:    andl $-2, %edi
-; CHECK-NEXT:    orl %edi, %eax
+; CHECK-NEXT:    movl %edi, %eax
+; CHECK-NEXT:    andl $16777215, %esi # imm = 0xFFFFFF
+; CHECK-NEXT:    andl $-2, %eax
+; CHECK-NEXT:    cmpl $1, %esi
+; CHECK-NEXT:    adcl $0, %eax
 ; CHECK-NEXT:    retq
   %cmp = icmp eq i24 %y, 0
   %ext = zext i1 %cmp to i24

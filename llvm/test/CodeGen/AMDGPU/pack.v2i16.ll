@@ -80,7 +80,7 @@ define amdgpu_kernel void @s_pack_v2i16_imm_lo(ptr addrspace(4) %in1) #0 {
 ; GFX803-NEXT:    s_load_dword s0, s[0:1], 0x0
 ; GFX803-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX803-NEXT:    s_lshl_b32 s0, s0, 16
-; GFX803-NEXT:    s_or_b32 s0, s0, 0x1c8
+; GFX803-NEXT:    s_addk_i32 s0, 0x1c8
 ; GFX803-NEXT:    ;;#ASMSTART
 ; GFX803-NEXT:    ; use s0
 ; GFX803-NEXT:    ;;#ASMEND
@@ -93,7 +93,7 @@ define amdgpu_kernel void @s_pack_v2i16_imm_lo(ptr addrspace(4) %in1) #0 {
 ; GFX7-NEXT:    s_load_dword s0, s[0:1], 0x0
 ; GFX7-NEXT:    s_waitcnt lgkmcnt(0)
 ; GFX7-NEXT:    s_lshl_b32 s0, s0, 16
-; GFX7-NEXT:    s_or_b32 s0, s0, 0x1c8
+; GFX7-NEXT:    s_addk_i32 s0, 0x1c8
 ; GFX7-NEXT:    ;;#ASMSTART
 ; GFX7-NEXT:    ; use s0
 ; GFX7-NEXT:    ;;#ASMEND

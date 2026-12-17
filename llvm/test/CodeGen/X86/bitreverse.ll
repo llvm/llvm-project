@@ -2742,12 +2742,11 @@ define void @PR250985(ptr %in, ptr %out) nounwind {
 ; X86-NEXT:    setne %dl
 ; X86-NEXT:    shlb $3, %dl
 ; X86-NEXT:    orb %cl, %dl
-; X86-NEXT:    cmpb $0, 12(%esi)
-; X86-NEXT:    setne %ch
 ; X86-NEXT:    cmpb $0, 13(%esi)
 ; X86-NEXT:    setne %cl
 ; X86-NEXT:    addb %cl, %cl
-; X86-NEXT:    orb %ch, %cl
+; X86-NEXT:    cmpb $1, 12(%esi)
+; X86-NEXT:    sbbb $-1, %cl
 ; X86-NEXT:    orb %dl, %cl
 ; X86-NEXT:    cmpb $0, 10(%esi)
 ; X86-NEXT:    setne %dl
@@ -2756,12 +2755,11 @@ define void @PR250985(ptr %in, ptr %out) nounwind {
 ; X86-NEXT:    setne %ch
 ; X86-NEXT:    shlb $3, %ch
 ; X86-NEXT:    orb %dl, %ch
-; X86-NEXT:    cmpb $0, 8(%esi)
-; X86-NEXT:    setne %dh
 ; X86-NEXT:    cmpb $0, 9(%esi)
 ; X86-NEXT:    setne %dl
 ; X86-NEXT:    addb %dl, %dl
-; X86-NEXT:    orb %dh, %dl
+; X86-NEXT:    cmpb $1, 8(%esi)
+; X86-NEXT:    sbbb $-1, %dl
 ; X86-NEXT:    orb %ch, %dl
 ; X86-NEXT:    cmpb $0, 6(%esi)
 ; X86-NEXT:    setne %ch
@@ -2770,12 +2768,11 @@ define void @PR250985(ptr %in, ptr %out) nounwind {
 ; X86-NEXT:    setne %bl
 ; X86-NEXT:    shlb $3, %bl
 ; X86-NEXT:    orb %ch, %bl
-; X86-NEXT:    cmpb $0, 4(%esi)
-; X86-NEXT:    setne %ch
 ; X86-NEXT:    cmpb $0, 5(%esi)
 ; X86-NEXT:    setne %dh
 ; X86-NEXT:    addb %dh, %dh
-; X86-NEXT:    orb %ch, %dh
+; X86-NEXT:    cmpb $1, 4(%esi)
+; X86-NEXT:    sbbb $-1, %dh
 ; X86-NEXT:    orb %bl, %dh
 ; X86-NEXT:    cmpb $0, 2(%esi)
 ; X86-NEXT:    setne %ch
@@ -2784,12 +2781,11 @@ define void @PR250985(ptr %in, ptr %out) nounwind {
 ; X86-NEXT:    setne %bl
 ; X86-NEXT:    shlb $3, %bl
 ; X86-NEXT:    orb %ch, %bl
-; X86-NEXT:    cmpb $0, (%esi)
-; X86-NEXT:    setne %bh
 ; X86-NEXT:    cmpb $0, 1(%esi)
 ; X86-NEXT:    setne %ch
 ; X86-NEXT:    addb %ch, %ch
-; X86-NEXT:    orb %bh, %ch
+; X86-NEXT:    cmpb $1, (%esi)
+; X86-NEXT:    sbbb $-1, %ch
 ; X86-NEXT:    orb %bl, %ch
 ; X86-NEXT:    rolb $4, %ch
 ; X86-NEXT:    orb %dh, %ch

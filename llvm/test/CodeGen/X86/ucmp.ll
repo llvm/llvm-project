@@ -1826,8 +1826,8 @@ define <17 x i2> @ucmp_uncommon_vectors(<17 x i71> %x, <17 x i71> %y) nounwind {
 ; SSE4-NEXT:    punpcklqdq {{.*#+}} xmm15 = xmm15[0],xmm0[0]
 ; SSE4-NEXT:    movzbl %dl, %eax
 ; SSE4-NEXT:    andl $3, %eax
-; SSE4-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
-; SSE4-NEXT:    movb %al, 4(%rsi)
+; SSE4-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdi # 8-byte Reload
+; SSE4-NEXT:    movb %al, 4(%rdi)
 ; SSE4-NEXT:    movdqa %xmm15, -{{[0-9]+}}(%rsp)
 ; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
 ; SSE4-NEXT:    andl $3, %eax
@@ -1849,49 +1849,49 @@ define <17 x i2> @ucmp_uncommon_vectors(<17 x i71> %x, <17 x i71> %y) nounwind {
 ; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
 ; SSE4-NEXT:    andl $3, %eax
 ; SSE4-NEXT:    shll $10, %eax
+; SSE4-NEXT:    orq %rcx, %rax
+; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
+; SSE4-NEXT:    andl $3, %ecx
+; SSE4-NEXT:    shll $12, %ecx
 ; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edx
 ; SSE4-NEXT:    andl $3, %edx
-; SSE4-NEXT:    shll $12, %edx
-; SSE4-NEXT:    orq %rax, %rdx
-; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE4-NEXT:    andl $3, %eax
-; SSE4-NEXT:    shll $14, %eax
-; SSE4-NEXT:    orq %rdx, %rax
-; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edx
-; SSE4-NEXT:    andl $3, %edx
-; SSE4-NEXT:    shll $16, %edx
-; SSE4-NEXT:    orq %rax, %rdx
+; SSE4-NEXT:    shll $14, %edx
 ; SSE4-NEXT:    orq %rcx, %rdx
-; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
-; SSE4-NEXT:    andl $3, %eax
-; SSE4-NEXT:    shll $18, %eax
+; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
+; SSE4-NEXT:    andl $3, %ecx
+; SSE4-NEXT:    shll $16, %ecx
+; SSE4-NEXT:    orq %rdx, %rcx
+; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edx
+; SSE4-NEXT:    andl $3, %edx
+; SSE4-NEXT:    shll $18, %edx
+; SSE4-NEXT:    orq %rcx, %rdx
 ; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
 ; SSE4-NEXT:    andl $3, %ecx
 ; SSE4-NEXT:    shll $20, %ecx
+; SSE4-NEXT:    orq %rdx, %rcx
 ; SSE4-NEXT:    orq %rax, %rcx
 ; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
 ; SSE4-NEXT:    andl $3, %eax
 ; SSE4-NEXT:    shll $22, %eax
-; SSE4-NEXT:    orq %rcx, %rax
-; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
-; SSE4-NEXT:    andl $3, %ecx
-; SSE4-NEXT:    shll $24, %ecx
-; SSE4-NEXT:    orq %rax, %rcx
+; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edx
+; SSE4-NEXT:    andl $3, %edx
+; SSE4-NEXT:    shll $24, %edx
+; SSE4-NEXT:    orq %rax, %rdx
 ; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %eax
 ; SSE4-NEXT:    andl $3, %eax
 ; SSE4-NEXT:    shlq $26, %rax
-; SSE4-NEXT:    orq %rcx, %rax
 ; SSE4-NEXT:    orq %rdx, %rax
-; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %ecx
-; SSE4-NEXT:    andl $3, %ecx
-; SSE4-NEXT:    shlq $28, %rcx
 ; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %edx
 ; SSE4-NEXT:    andl $3, %edx
-; SSE4-NEXT:    shlq $30, %rdx
-; SSE4-NEXT:    orq %rcx, %rdx
+; SSE4-NEXT:    shlq $28, %rdx
 ; SSE4-NEXT:    orq %rax, %rdx
-; SSE4-NEXT:    movq %rsi, %rax
-; SSE4-NEXT:    movl %edx, (%rsi)
+; SSE4-NEXT:    movzbl -{{[0-9]+}}(%rsp), %esi
+; SSE4-NEXT:    andl $3, %esi
+; SSE4-NEXT:    shlq $30, %rsi
+; SSE4-NEXT:    orq %rdx, %rsi
+; SSE4-NEXT:    orq %rcx, %rsi
+; SSE4-NEXT:    movq %rdi, %rax
+; SSE4-NEXT:    movl %esi, (%rdi)
 ; SSE4-NEXT:    popq %rbx
 ; SSE4-NEXT:    popq %r12
 ; SSE4-NEXT:    popq %r13
@@ -2505,48 +2505,48 @@ define <17 x i2> @ucmp_uncommon_vectors(<17 x i71> %x, <17 x i71> %y) nounwind {
 ; AVX2-NEXT:    movzbl %bl, %ecx
 ; AVX2-NEXT:    andl $3, %ecx
 ; AVX2-NEXT:    shll $10, %ecx
-; AVX2-NEXT:    movzbl %r11b, %esi
+; AVX2-NEXT:    orq %rdx, %rcx
+; AVX2-NEXT:    movzbl %r11b, %edx
+; AVX2-NEXT:    andl $3, %edx
+; AVX2-NEXT:    shll $12, %edx
+; AVX2-NEXT:    movzbl %r10b, %esi
 ; AVX2-NEXT:    andl $3, %esi
-; AVX2-NEXT:    shll $12, %esi
-; AVX2-NEXT:    orq %rcx, %rsi
-; AVX2-NEXT:    movzbl %r10b, %ecx
-; AVX2-NEXT:    andl $3, %ecx
-; AVX2-NEXT:    shll $14, %ecx
-; AVX2-NEXT:    orq %rsi, %rcx
-; AVX2-NEXT:    movzbl %r13b, %esi
-; AVX2-NEXT:    andl $3, %esi
-; AVX2-NEXT:    shll $16, %esi
-; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    shll $14, %esi
 ; AVX2-NEXT:    orq %rdx, %rsi
-; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
-; AVX2-NEXT:    andl $3, %ecx
-; AVX2-NEXT:    shll $18, %ecx
+; AVX2-NEXT:    movzbl %r13b, %edx
+; AVX2-NEXT:    andl $3, %edx
+; AVX2-NEXT:    shll $16, %edx
+; AVX2-NEXT:    orq %rsi, %rdx
+; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %esi # 1-byte Folded Reload
+; AVX2-NEXT:    andl $3, %esi
+; AVX2-NEXT:    shll $18, %esi
+; AVX2-NEXT:    orq %rdx, %rsi
 ; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
 ; AVX2-NEXT:    andl $3, %edx
 ; AVX2-NEXT:    shll $20, %edx
+; AVX2-NEXT:    orq %rsi, %rdx
 ; AVX2-NEXT:    orq %rcx, %rdx
 ; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
 ; AVX2-NEXT:    andl $3, %ecx
 ; AVX2-NEXT:    shll $22, %ecx
-; AVX2-NEXT:    orq %rdx, %rcx
-; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
-; AVX2-NEXT:    andl $3, %edx
-; AVX2-NEXT:    shll $24, %edx
-; AVX2-NEXT:    orq %rcx, %rdx
+; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %esi # 1-byte Folded Reload
+; AVX2-NEXT:    andl $3, %esi
+; AVX2-NEXT:    shll $24, %esi
+; AVX2-NEXT:    orq %rcx, %rsi
 ; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
 ; AVX2-NEXT:    andl $3, %ecx
 ; AVX2-NEXT:    shlq $26, %rcx
-; AVX2-NEXT:    orq %rdx, %rcx
 ; AVX2-NEXT:    orq %rsi, %rcx
-; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
-; AVX2-NEXT:    andl $3, %edx
-; AVX2-NEXT:    shlq $28, %rdx
 ; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %esi # 1-byte Folded Reload
 ; AVX2-NEXT:    andl $3, %esi
-; AVX2-NEXT:    shlq $30, %rsi
-; AVX2-NEXT:    orq %rdx, %rsi
+; AVX2-NEXT:    shlq $28, %rsi
 ; AVX2-NEXT:    orq %rcx, %rsi
-; AVX2-NEXT:    movl %esi, (%rdi)
+; AVX2-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
+; AVX2-NEXT:    andl $3, %ecx
+; AVX2-NEXT:    shlq $30, %rcx
+; AVX2-NEXT:    orq %rsi, %rcx
+; AVX2-NEXT:    orq %rdx, %rcx
+; AVX2-NEXT:    movl %ecx, (%rdi)
 ; AVX2-NEXT:    popq %rbx
 ; AVX2-NEXT:    popq %r12
 ; AVX2-NEXT:    popq %r13
@@ -2819,49 +2819,49 @@ define <17 x i2> @ucmp_uncommon_vectors(<17 x i71> %x, <17 x i71> %y) nounwind {
 ; AVX512-NEXT:    movzbl %r10b, %ecx
 ; AVX512-NEXT:    andl $3, %ecx
 ; AVX512-NEXT:    shll $10, %ecx
-; AVX512-NEXT:    movzbl %r11b, %edx
+; AVX512-NEXT:    orq %rax, %rcx
+; AVX512-NEXT:    movzbl %r11b, %eax
+; AVX512-NEXT:    andl $3, %eax
+; AVX512-NEXT:    shll $12, %eax
+; AVX512-NEXT:    movzbl %bl, %edx
 ; AVX512-NEXT:    andl $3, %edx
-; AVX512-NEXT:    shll $12, %edx
-; AVX512-NEXT:    orq %rcx, %rdx
-; AVX512-NEXT:    movzbl %bl, %ecx
-; AVX512-NEXT:    andl $3, %ecx
-; AVX512-NEXT:    shll $14, %ecx
-; AVX512-NEXT:    orq %rdx, %rcx
-; AVX512-NEXT:    movzbl %r13b, %edx
-; AVX512-NEXT:    andl $3, %edx
-; AVX512-NEXT:    shll $16, %edx
-; AVX512-NEXT:    orq %rcx, %rdx
+; AVX512-NEXT:    shll $14, %edx
 ; AVX512-NEXT:    orq %rax, %rdx
-; AVX512-NEXT:    movzbl %bpl, %eax
+; AVX512-NEXT:    movzbl %r13b, %eax
 ; AVX512-NEXT:    andl $3, %eax
-; AVX512-NEXT:    shll $18, %eax
-; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
-; AVX512-NEXT:    andl $3, %ecx
-; AVX512-NEXT:    shll $20, %ecx
-; AVX512-NEXT:    orq %rax, %rcx
-; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
-; AVX512-NEXT:    andl $3, %eax
-; AVX512-NEXT:    shll $22, %eax
-; AVX512-NEXT:    orq %rcx, %rax
-; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
-; AVX512-NEXT:    andl $3, %ecx
-; AVX512-NEXT:    shll $24, %ecx
-; AVX512-NEXT:    orq %rax, %rcx
-; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
-; AVX512-NEXT:    andl $3, %eax
-; AVX512-NEXT:    shlq $26, %rax
-; AVX512-NEXT:    orq %rcx, %rax
+; AVX512-NEXT:    shll $16, %eax
 ; AVX512-NEXT:    orq %rdx, %rax
+; AVX512-NEXT:    movzbl %bpl, %edx
+; AVX512-NEXT:    andl $3, %edx
+; AVX512-NEXT:    shll $18, %edx
+; AVX512-NEXT:    orq %rax, %rdx
+; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
+; AVX512-NEXT:    andl $3, %eax
+; AVX512-NEXT:    shll $20, %eax
+; AVX512-NEXT:    orq %rdx, %rax
+; AVX512-NEXT:    orq %rcx, %rax
 ; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
 ; AVX512-NEXT:    andl $3, %ecx
-; AVX512-NEXT:    shlq $28, %rcx
+; AVX512-NEXT:    shll $22, %ecx
 ; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
 ; AVX512-NEXT:    andl $3, %edx
-; AVX512-NEXT:    shlq $30, %rdx
+; AVX512-NEXT:    shll $24, %edx
 ; AVX512-NEXT:    orq %rcx, %rdx
-; AVX512-NEXT:    orq %rax, %rdx
+; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
+; AVX512-NEXT:    andl $3, %ecx
+; AVX512-NEXT:    shlq $26, %rcx
+; AVX512-NEXT:    orq %rdx, %rcx
+; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edx # 1-byte Folded Reload
+; AVX512-NEXT:    andl $3, %edx
+; AVX512-NEXT:    shlq $28, %rdx
+; AVX512-NEXT:    orq %rcx, %rdx
+; AVX512-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
+; AVX512-NEXT:    andl $3, %ecx
+; AVX512-NEXT:    shlq $30, %rcx
+; AVX512-NEXT:    orq %rdx, %rcx
+; AVX512-NEXT:    orq %rax, %rcx
 ; AVX512-NEXT:    movq %rsi, %rax
-; AVX512-NEXT:    movl %edx, (%rsi)
+; AVX512-NEXT:    movl %ecx, (%rsi)
 ; AVX512-NEXT:    popq %rbx
 ; AVX512-NEXT:    popq %r12
 ; AVX512-NEXT:    popq %r13

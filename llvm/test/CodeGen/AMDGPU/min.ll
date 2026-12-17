@@ -554,14 +554,14 @@ define amdgpu_kernel void @s_test_imin_sle_v4i8(ptr addrspace(1) %out, [8 x i32]
 ; CI-NEXT:    s_and_b32 s2, s2, 0xff
 ; CI-NEXT:    s_lshl_b32 s4, s4, 24
 ; CI-NEXT:    s_lshl_b32 s2, s2, 16
-; CI-NEXT:    s_or_b32 s2, s4, s2
-; CI-NEXT:    s_min_i32 s3, s6, s9
-; CI-NEXT:    s_min_i32 s4, s5, s8
-; CI-NEXT:    s_lshl_b32 s3, s3, 8
-; CI-NEXT:    s_and_b32 s4, s4, 0xff
-; CI-NEXT:    s_or_b32 s3, s4, s3
-; CI-NEXT:    s_and_b32 s3, s3, 0xffff
-; CI-NEXT:    s_or_b32 s2, s3, s2
+; CI-NEXT:    s_or_b32 s4, s4, s2
+; CI-NEXT:    s_min_i32 s2, s6, s9
+; CI-NEXT:    s_min_i32 s3, s5, s8
+; CI-NEXT:    s_lshl_b32 s2, s2, 8
+; CI-NEXT:    s_and_b32 s3, s3, 0xff
+; CI-NEXT:    s_or_b32 s3, s3, s2
+; CI-NEXT:    s_and_b32 s2, s3, 0xffff
+; CI-NEXT:    s_or_b32 s2, s2, s4
 ; CI-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; CI-NEXT:    v_mov_b32_e32 v0, s0
 ; CI-NEXT:    v_mov_b32_e32 v1, s1

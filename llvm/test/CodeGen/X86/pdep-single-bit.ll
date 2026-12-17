@@ -11,46 +11,45 @@ define i8 @pdep_single_bit_i8(i8 %mask, i8 %n) nounwind {
 ; NOBMI2-NEXT:    movl %edi, %eax
 ; NOBMI2-NEXT:    shrb %al
 ; NOBMI2-NEXT:    andb $85, %al
-; NOBMI2-NEXT:    movl %edi, %r8d
-; NOBMI2-NEXT:    subb %al, %r8b
-; NOBMI2-NEXT:    movl %r8d, %eax
+; NOBMI2-NEXT:    movl %edi, %edx
+; NOBMI2-NEXT:    subb %al, %dl
+; NOBMI2-NEXT:    movl %edx, %eax
 ; NOBMI2-NEXT:    andb $3, %al
-; NOBMI2-NEXT:    movl %r8d, %ecx
+; NOBMI2-NEXT:    movl %edx, %ecx
 ; NOBMI2-NEXT:    shrb $2, %cl
 ; NOBMI2-NEXT:    andb $3, %cl
 ; NOBMI2-NEXT:    addb %al, %cl
 ; NOBMI2-NEXT:    movzbl %cl, %eax
-; NOBMI2-NEXT:    xorl %edx, %edx
+; NOBMI2-NEXT:    xorl %r8d, %r8d
 ; NOBMI2-NEXT:    xorl %ecx, %ecx
 ; NOBMI2-NEXT:    cmpb %al, %sil
-; NOBMI2-NEXT:    cmovbl %edx, %eax
+; NOBMI2-NEXT:    cmovbl %r8d, %eax
 ; NOBMI2-NEXT:    setae %cl
 ; NOBMI2-NEXT:    subb %al, %sil
 ; NOBMI2-NEXT:    shll $2, %ecx
-; NOBMI2-NEXT:    shrb %cl, %r8b
-; NOBMI2-NEXT:    andb $3, %r8b
+; NOBMI2-NEXT:    shrb %cl, %dl
+; NOBMI2-NEXT:    andb $3, %dl
 ; NOBMI2-NEXT:    xorl %eax, %eax
-; NOBMI2-NEXT:    cmpb %r8b, %sil
+; NOBMI2-NEXT:    cmpb %dl, %sil
 ; NOBMI2-NEXT:    setae %al
-; NOBMI2-NEXT:    movzbl %r8b, %r8d
-; NOBMI2-NEXT:    cmovbl %edx, %r8d
-; NOBMI2-NEXT:    subb %r8b, %sil
+; NOBMI2-NEXT:    movzbl %dl, %edx
+; NOBMI2-NEXT:    cmovbl %r8d, %edx
+; NOBMI2-NEXT:    subb %dl, %sil
 ; NOBMI2-NEXT:    addl %eax, %eax
 ; NOBMI2-NEXT:    orl %ecx, %eax
-; NOBMI2-NEXT:    xorl %r8d, %r8d
+; NOBMI2-NEXT:    xorl %edx, %edx
 ; NOBMI2-NEXT:    btl %eax, %edi
-; NOBMI2-NEXT:    setb %r8b
-; NOBMI2-NEXT:    cmpb %r8b, %sil
-; NOBMI2-NEXT:    cmovbl %edx, %r8d
-; NOBMI2-NEXT:    setae %cl
-; NOBMI2-NEXT:    orb %cl, %al
+; NOBMI2-NEXT:    setb %dl
+; NOBMI2-NEXT:    cmpb %dl, %sil
+; NOBMI2-NEXT:    cmovbl %r8d, %edx
+; NOBMI2-NEXT:    sbbb $-1, %al
 ; NOBMI2-NEXT:    movb $1, %r9b
 ; NOBMI2-NEXT:    movl %eax, %ecx
 ; NOBMI2-NEXT:    shlb %cl, %r9b
 ; NOBMI2-NEXT:    andb %dil, %r9b
 ; NOBMI2-NEXT:    movzbl %r9b, %eax
-; NOBMI2-NEXT:    cmpb %r8b, %sil
-; NOBMI2-NEXT:    cmovnel %edx, %eax
+; NOBMI2-NEXT:    cmpb %dl, %sil
+; NOBMI2-NEXT:    cmovnel %r8d, %eax
 ; NOBMI2-NEXT:    # kill: def $al killed $al killed $eax
 ; NOBMI2-NEXT:    retq
 ;
@@ -65,31 +64,32 @@ define i8 @pdep_single_bit_i8(i8 %mask, i8 %n) nounwind {
 ; POPCNT-NEXT:    xorl %ecx, %ecx
 ; POPCNT-NEXT:    cmpb %r8b, %sil
 ; POPCNT-NEXT:    setae %cl
-; POPCNT-NEXT:    cmovbl %edx, %r8d
 ; POPCNT-NEXT:    movzbl %al, %eax
 ; POPCNT-NEXT:    cmovbl %edi, %eax
-; POPCNT-NEXT:    movl %eax, %r9d
-; POPCNT-NEXT:    shrb $2, %r9b
+; POPCNT-NEXT:    cmovbl %edx, %r8d
 ; POPCNT-NEXT:    subb %r8b, %sil
 ; POPCNT-NEXT:    movl %eax, %r8d
 ; POPCNT-NEXT:    andl $3, %r8d
 ; POPCNT-NEXT:    popcntl %r8d, %r8d
+; POPCNT-NEXT:    movl %r8d, %r9d
 ; POPCNT-NEXT:    xorl %r10d, %r10d
 ; POPCNT-NEXT:    cmpb %r8b, %sil
-; POPCNT-NEXT:    setae %r10b
-; POPCNT-NEXT:    movzbl %r9b, %r9d
-; POPCNT-NEXT:    cmovbl %eax, %r9d
 ; POPCNT-NEXT:    cmovbl %edx, %r8d
+; POPCNT-NEXT:    setae %r10b
+; POPCNT-NEXT:    movl %eax, %r11d
+; POPCNT-NEXT:    shrb $2, %r11b
+; POPCNT-NEXT:    cmpb %r9b, %sil
+; POPCNT-NEXT:    movzbl %r11b, %r9d
+; POPCNT-NEXT:    cmovbl %eax, %r9d
+; POPCNT-NEXT:    addl %r10d, %r10d
+; POPCNT-NEXT:    shll $2, %ecx
+; POPCNT-NEXT:    orl %r10d, %ecx
 ; POPCNT-NEXT:    subb %r8b, %sil
 ; POPCNT-NEXT:    andl $1, %r9d
 ; POPCNT-NEXT:    popcntl %r9d, %r8d
 ; POPCNT-NEXT:    cmpb %r8b, %sil
 ; POPCNT-NEXT:    cmovbl %edx, %r8d
-; POPCNT-NEXT:    setae %al
-; POPCNT-NEXT:    addl %r10d, %r10d
-; POPCNT-NEXT:    shll $2, %ecx
-; POPCNT-NEXT:    orl %r10d, %ecx
-; POPCNT-NEXT:    orb %al, %cl
+; POPCNT-NEXT:    sbbb $-1, %cl
 ; POPCNT-NEXT:    movb $1, %al
 ; POPCNT-NEXT:    # kill: def $cl killed $cl killed $ecx
 ; POPCNT-NEXT:    shlb %cl, %al
@@ -376,13 +376,11 @@ define i16 @pdep_single_bit_i16(i16 %mask, i16 %n) nounwind {
 ; SLOW-NOPOPCNT-NEXT:    shrxl %eax, %edi, %ecx
 ; SLOW-NOPOPCNT-NEXT:    andl $1, %ecx
 ; SLOW-NOPOPCNT-NEXT:    xorl %edx, %edx
-; SLOW-NOPOPCNT-NEXT:    xorl %r8d, %r8d
 ; SLOW-NOPOPCNT-NEXT:    cmpl %ecx, %esi
 ; SLOW-NOPOPCNT-NEXT:    cmovbl %edx, %ecx
-; SLOW-NOPOPCNT-NEXT:    setae %r8b
-; SLOW-NOPOPCNT-NEXT:    orl %eax, %r8d
-; SLOW-NOPOPCNT-NEXT:    movl $1, %eax
-; SLOW-NOPOPCNT-NEXT:    shlxl %r8d, %eax, %eax
+; SLOW-NOPOPCNT-NEXT:    sbbl $-1, %eax
+; SLOW-NOPOPCNT-NEXT:    movl $1, %r8d
+; SLOW-NOPOPCNT-NEXT:    shlxl %eax, %r8d, %eax
 ; SLOW-NOPOPCNT-NEXT:    andl %edi, %eax
 ; SLOW-NOPOPCNT-NEXT:    cmpl %ecx, %esi
 ; SLOW-NOPOPCNT-NEXT:    cmovnel %edx, %eax

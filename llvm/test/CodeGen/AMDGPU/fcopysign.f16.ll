@@ -215,26 +215,26 @@ define amdgpu_ps i16 @s_test_copysign_f16_1_mag(half inreg %sign) {
 ; SI-LABEL: s_test_copysign_f16_1_mag:
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_and_b32 s0, s0, 0xffff8000
-; SI-NEXT:    s_or_b32 s0, s0, 0x3c00
+; SI-NEXT:    s_addk_i32 s0, 0x3c00
 ; SI-NEXT:    ; return to shader part epilog
 ;
 ; VI-LABEL: s_test_copysign_f16_1_mag:
 ; VI:       ; %bb.0:
 ; VI-NEXT:    s_and_b32 s0, s0, 0x8000
-; VI-NEXT:    s_or_b32 s0, s0, 0x3c00
+; VI-NEXT:    s_addk_i32 s0, 0x3c00
 ; VI-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-LABEL: s_test_copysign_f16_1_mag:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_and_b32 s0, s0, 0x8000
-; GFX9-NEXT:    s_or_b32 s0, s0, 0x3c00
+; GFX9-NEXT:    s_addk_i32 s0, 0x3c00
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: s_test_copysign_f16_1_mag:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_and_b32 s0, s0, 0x8000
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX11-NEXT:    s_or_b32 s0, s0, 0x3c00
+; GFX11-NEXT:    s_addk_i32 s0, 0x3c00
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call half @llvm.copysign.f16(half 1.0, half %sign)
   %cast = bitcast half %result to i16
@@ -246,7 +246,7 @@ define i16 @s_test_copysign_f16_10_mag(half inreg %sign) {
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; SI-NEXT:    s_and_b32 s4, s16, 0xffff8000
-; SI-NEXT:    s_or_b32 s4, s4, 0x4900
+; SI-NEXT:    s_addk_i32 s4, 0x4900
 ; SI-NEXT:    v_mov_b32_e32 v0, s4
 ; SI-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -254,7 +254,7 @@ define i16 @s_test_copysign_f16_10_mag(half inreg %sign) {
 ; VI:       ; %bb.0:
 ; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; VI-NEXT:    s_and_b32 s4, s16, 0x8000
-; VI-NEXT:    s_or_b32 s4, s4, 0x4900
+; VI-NEXT:    s_addk_i32 s4, 0x4900
 ; VI-NEXT:    v_mov_b32_e32 v0, s4
 ; VI-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -262,7 +262,7 @@ define i16 @s_test_copysign_f16_10_mag(half inreg %sign) {
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX9-NEXT:    s_and_b32 s4, s16, 0x8000
-; GFX9-NEXT:    s_or_b32 s4, s4, 0x4900
+; GFX9-NEXT:    s_addk_i32 s4, 0x4900
 ; GFX9-NEXT:    v_mov_b32_e32 v0, s4
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
@@ -271,7 +271,7 @@ define i16 @s_test_copysign_f16_10_mag(half inreg %sign) {
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-NEXT:    s_and_b32 s0, s0, 0x8000
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX11-NEXT:    s_or_b32 s0, s0, 0x4900
+; GFX11-NEXT:    s_addk_i32 s0, 0x4900
 ; GFX11-NEXT:    v_mov_b32_e32 v0, s0
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %result = call half @llvm.copysign.f16(half 10.0, half %sign)
@@ -283,26 +283,26 @@ define amdgpu_ps i16 @s_test_copysign_f16_neg1_mag(half inreg %sign) {
 ; SI-LABEL: s_test_copysign_f16_neg1_mag:
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_and_b32 s0, s0, 0xffff8000
-; SI-NEXT:    s_or_b32 s0, s0, 0x3c00
+; SI-NEXT:    s_addk_i32 s0, 0x3c00
 ; SI-NEXT:    ; return to shader part epilog
 ;
 ; VI-LABEL: s_test_copysign_f16_neg1_mag:
 ; VI:       ; %bb.0:
 ; VI-NEXT:    s_and_b32 s0, s0, 0x8000
-; VI-NEXT:    s_or_b32 s0, s0, 0x3c00
+; VI-NEXT:    s_addk_i32 s0, 0x3c00
 ; VI-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-LABEL: s_test_copysign_f16_neg1_mag:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_and_b32 s0, s0, 0x8000
-; GFX9-NEXT:    s_or_b32 s0, s0, 0x3c00
+; GFX9-NEXT:    s_addk_i32 s0, 0x3c00
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: s_test_copysign_f16_neg1_mag:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_and_b32 s0, s0, 0x8000
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX11-NEXT:    s_or_b32 s0, s0, 0x3c00
+; GFX11-NEXT:    s_addk_i32 s0, 0x3c00
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call half @llvm.copysign.f16(half -1.0, half %sign)
   %cast = bitcast half %result to i16
@@ -313,26 +313,26 @@ define amdgpu_ps i16 @s_test_copysign_f16_neg10_mag(half inreg %sign) {
 ; SI-LABEL: s_test_copysign_f16_neg10_mag:
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_and_b32 s0, s0, 0xffff8000
-; SI-NEXT:    s_or_b32 s0, s0, 0x4900
+; SI-NEXT:    s_addk_i32 s0, 0x4900
 ; SI-NEXT:    ; return to shader part epilog
 ;
 ; VI-LABEL: s_test_copysign_f16_neg10_mag:
 ; VI:       ; %bb.0:
 ; VI-NEXT:    s_and_b32 s0, s0, 0x8000
-; VI-NEXT:    s_or_b32 s0, s0, 0x4900
+; VI-NEXT:    s_addk_i32 s0, 0x4900
 ; VI-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-LABEL: s_test_copysign_f16_neg10_mag:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_and_b32 s0, s0, 0x8000
-; GFX9-NEXT:    s_or_b32 s0, s0, 0x4900
+; GFX9-NEXT:    s_addk_i32 s0, 0x4900
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: s_test_copysign_f16_neg10_mag:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_and_b32 s0, s0, 0x8000
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX11-NEXT:    s_or_b32 s0, s0, 0x4900
+; GFX11-NEXT:    s_addk_i32 s0, 0x4900
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = call half @llvm.copysign.f16(half -10.0, half %sign)
   %cast = bitcast half %result to i16

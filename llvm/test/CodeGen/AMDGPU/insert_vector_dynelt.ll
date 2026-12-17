@@ -4178,10 +4178,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x7c
 ; GCN-NEXT:    s_cselect_b32 s7, s8, 1
 ; GCN-NEXT:    s_and_b32 s7, s7, 1
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 3
-; GCN-NEXT:    s_or_b32 s4, s5, s4
-; GCN-NEXT:    s_lshl_b32 s4, s4, 12
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 3
+; GCN-NEXT:    s_or_b32 s5, s5, s4
+; GCN-NEXT:    s_lshl_b32 s4, s5, 12
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x7b
 ; GCN-NEXT:    s_cselect_b32 s5, s11, 1
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 3
@@ -4196,10 +4196,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x78
 ; GCN-NEXT:    s_cselect_b32 s8, s16, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 15
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 15
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 8
 ; GCN-NEXT:    s_or_b32 s4, s4, s5
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x77
@@ -4216,10 +4216,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x74
 ; GCN-NEXT:    s_cselect_b32 s8, s24, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_lshl_b32 s5, s5, 4
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_lshl_b32 s5, s7, 4
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x73
 ; GCN-NEXT:    s_cselect_b32 s7, s27, 1
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 3
@@ -4234,14 +4234,14 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x70
 ; GCN-NEXT:    s_cselect_b32 s11, s33, 1
 ; GCN-NEXT:    s_and_b32 s11, s11, 1
-; GCN-NEXT:    s_or_b32 s8, s11, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 15
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 0xff
-; GCN-NEXT:    s_or_b32 s4, s5, s4
-; GCN-NEXT:    s_lshl_b32 s4, s4, 16
+; GCN-NEXT:    s_or_b32 s11, s11, s8
+; GCN-NEXT:    s_and_b32 s8, s11, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 15
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 0xff
+; GCN-NEXT:    s_or_b32 s5, s5, s4
+; GCN-NEXT:    s_lshl_b32 s4, s5, 16
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x6f
 ; GCN-NEXT:    s_cselect_b32 s5, s9, 1
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 3
@@ -4256,10 +4256,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x6c
 ; GCN-NEXT:    s_cselect_b32 s8, s14, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_lshl_b32 s5, s5, 12
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_lshl_b32 s5, s7, 12
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x6b
 ; GCN-NEXT:    s_cselect_b32 s7, s17, 1
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 3
@@ -4274,10 +4274,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x68
 ; GCN-NEXT:    s_cselect_b32 s9, s22, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 15
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 15
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 8
 ; GCN-NEXT:    s_or_b32 s5, s5, s7
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x67
@@ -4294,10 +4294,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x64
 ; GCN-NEXT:    s_cselect_b32 s9, s30, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_lshl_b32 s7, s7, 4
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_lshl_b32 s7, s8, 4
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x63
 ; GCN-NEXT:    s_cselect_b32 s8, s34, 1
 ; GCN-NEXT:    s_lshl_b32 s8, s8, 3
@@ -4335,10 +4335,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x5c
 ; GCN-NEXT:    s_cselect_b32 s7, vcc_hi, 1
 ; GCN-NEXT:    s_and_b32 s7, s7, 1
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 3
-; GCN-NEXT:    s_or_b32 s4, s5, s4
-; GCN-NEXT:    s_lshl_b32 s4, s4, 12
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 3
+; GCN-NEXT:    s_or_b32 s5, s5, s4
+; GCN-NEXT:    s_lshl_b32 s4, s5, 12
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x5b
 ; GCN-NEXT:    s_cselect_b32 s5, s94, 1
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 3
@@ -4353,10 +4353,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x58
 ; GCN-NEXT:    s_cselect_b32 s8, s89, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 15
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 15
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 8
 ; GCN-NEXT:    s_or_b32 s4, s4, s5
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x57
@@ -4373,10 +4373,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x54
 ; GCN-NEXT:    s_cselect_b32 s8, s81, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_lshl_b32 s5, s5, 4
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_lshl_b32 s5, s7, 4
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x53
 ; GCN-NEXT:    s_cselect_b32 s7, s78, 1
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 3
@@ -4391,14 +4391,14 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x50
 ; GCN-NEXT:    s_cselect_b32 s9, s73, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 15
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 0xff
-; GCN-NEXT:    s_or_b32 s4, s5, s4
-; GCN-NEXT:    s_lshl_b32 s4, s4, 16
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 15
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 0xff
+; GCN-NEXT:    s_or_b32 s5, s5, s4
+; GCN-NEXT:    s_lshl_b32 s4, s5, 16
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x4f
 ; GCN-NEXT:    s_cselect_b32 s5, vcc_lo, 1
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 3
@@ -4413,10 +4413,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x4c
 ; GCN-NEXT:    s_cselect_b32 s8, s91, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_lshl_b32 s5, s5, 12
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_lshl_b32 s5, s7, 12
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x4b
 ; GCN-NEXT:    s_cselect_b32 s7, s88, 1
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 3
@@ -4431,10 +4431,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x48
 ; GCN-NEXT:    s_cselect_b32 s9, s83, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 15
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 15
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 8
 ; GCN-NEXT:    s_or_b32 s5, s5, s7
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x47
@@ -4451,10 +4451,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x44
 ; GCN-NEXT:    s_cselect_b32 s9, s75, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_lshl_b32 s7, s7, 4
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_lshl_b32 s7, s8, 4
 ; GCN-NEXT:    s_cmpk_lg_i32 s6, 0x43
 ; GCN-NEXT:    s_cselect_b32 s8, s72, 1
 ; GCN-NEXT:    s_lshl_b32 s8, s8, 3
@@ -4492,10 +4492,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 60
 ; GCN-NEXT:    s_cselect_b32 s7, s66, 1
 ; GCN-NEXT:    s_and_b32 s7, s7, 1
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 3
-; GCN-NEXT:    s_or_b32 s4, s5, s4
-; GCN-NEXT:    s_lshl_b32 s4, s4, 12
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 3
+; GCN-NEXT:    s_or_b32 s5, s5, s4
+; GCN-NEXT:    s_lshl_b32 s4, s5, 12
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 59
 ; GCN-NEXT:    s_cselect_b32 s5, s63, 1
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 3
@@ -4510,10 +4510,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 56
 ; GCN-NEXT:    s_cselect_b32 s8, s58, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 15
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 15
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 8
 ; GCN-NEXT:    s_or_b32 s4, s4, s5
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 55
@@ -4530,10 +4530,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 52
 ; GCN-NEXT:    s_cselect_b32 s8, s50, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_lshl_b32 s5, s5, 4
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_lshl_b32 s5, s7, 4
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 51
 ; GCN-NEXT:    s_cselect_b32 s7, s47, 1
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 3
@@ -4548,14 +4548,14 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 48
 ; GCN-NEXT:    s_cselect_b32 s9, s42, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 15
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 0xff
-; GCN-NEXT:    s_or_b32 s4, s5, s4
-; GCN-NEXT:    s_lshl_b32 s4, s4, 16
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 15
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 0xff
+; GCN-NEXT:    s_or_b32 s5, s5, s4
+; GCN-NEXT:    s_lshl_b32 s4, s5, 16
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 47
 ; GCN-NEXT:    s_cselect_b32 s5, s65, 1
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 3
@@ -4570,10 +4570,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 44
 ; GCN-NEXT:    s_cselect_b32 s8, s60, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_lshl_b32 s5, s5, 12
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_lshl_b32 s5, s7, 12
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 43
 ; GCN-NEXT:    s_cselect_b32 s7, s57, 1
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 3
@@ -4588,10 +4588,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 40
 ; GCN-NEXT:    s_cselect_b32 s9, s52, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 15
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 15
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 8
 ; GCN-NEXT:    s_or_b32 s5, s5, s7
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 39
@@ -4608,10 +4608,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 36
 ; GCN-NEXT:    s_cselect_b32 s9, s44, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_lshl_b32 s7, s7, 4
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_lshl_b32 s7, s8, 4
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 35
 ; GCN-NEXT:    s_cselect_b32 s8, s41, 1
 ; GCN-NEXT:    s_lshl_b32 s8, s8, 3
@@ -4654,10 +4654,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    v_readlane_b32 s7, v6, 14
 ; GCN-NEXT:    s_cselect_b32 s7, s7, 1
 ; GCN-NEXT:    s_and_b32 s7, s7, 1
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 3
-; GCN-NEXT:    s_or_b32 s4, s5, s4
-; GCN-NEXT:    s_lshl_b32 s4, s4, 12
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 3
+; GCN-NEXT:    s_or_b32 s5, s5, s4
+; GCN-NEXT:    s_lshl_b32 s4, s5, 12
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 27
 ; GCN-NEXT:    v_readlane_b32 s5, v6, 13
 ; GCN-NEXT:    s_cselect_b32 s5, s5, 1
@@ -4676,10 +4676,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    v_readlane_b32 s8, v6, 10
 ; GCN-NEXT:    s_cselect_b32 s8, s8, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 15
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 15
 ; GCN-NEXT:    s_lshl_b32 s5, s5, 8
 ; GCN-NEXT:    s_or_b32 s4, s4, s5
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 23
@@ -4700,10 +4700,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    v_readlane_b32 s8, v6, 6
 ; GCN-NEXT:    s_cselect_b32 s8, s8, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_lshl_b32 s5, s5, 4
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_lshl_b32 s5, s7, 4
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 19
 ; GCN-NEXT:    v_readlane_b32 s7, v6, 5
 ; GCN-NEXT:    s_cselect_b32 s7, s7, 1
@@ -4722,14 +4722,14 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    v_readlane_b32 s9, v6, 2
 ; GCN-NEXT:    s_cselect_b32 s9, s9, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 15
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_and_b32 s5, s5, 0xff
-; GCN-NEXT:    s_or_b32 s4, s5, s4
-; GCN-NEXT:    s_lshl_b32 s4, s4, 16
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 15
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_and_b32 s5, s7, 0xff
+; GCN-NEXT:    s_or_b32 s5, s5, s4
+; GCN-NEXT:    s_lshl_b32 s4, s5, 16
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 15
 ; GCN-NEXT:    v_readlane_b32 s5, v6, 32
 ; GCN-NEXT:    s_cselect_b32 s5, s5, 1
@@ -4748,10 +4748,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    v_readlane_b32 s8, v6, 29
 ; GCN-NEXT:    s_cselect_b32 s8, s8, 1
 ; GCN-NEXT:    s_and_b32 s8, s8, 1
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 3
-; GCN-NEXT:    s_or_b32 s5, s7, s5
-; GCN-NEXT:    s_lshl_b32 s5, s5, 12
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 3
+; GCN-NEXT:    s_or_b32 s7, s7, s5
+; GCN-NEXT:    s_lshl_b32 s5, s7, 12
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 11
 ; GCN-NEXT:    v_readlane_b32 s7, v6, 28
 ; GCN-NEXT:    s_cselect_b32 s7, s7, 1
@@ -4770,10 +4770,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    v_readlane_b32 s9, v6, 25
 ; GCN-NEXT:    s_cselect_b32 s9, s9, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_and_b32 s7, s7, 15
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_and_b32 s7, s8, 15
 ; GCN-NEXT:    s_lshl_b32 s7, s7, 8
 ; GCN-NEXT:    s_or_b32 s5, s5, s7
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 7
@@ -4794,10 +4794,10 @@ define amdgpu_kernel void @bit128_inselt(ptr addrspace(1) %out, <128 x i1> %vec,
 ; GCN-NEXT:    v_readlane_b32 s9, v6, 21
 ; GCN-NEXT:    s_cselect_b32 s9, s9, 1
 ; GCN-NEXT:    s_and_b32 s9, s9, 1
-; GCN-NEXT:    s_or_b32 s8, s9, s8
-; GCN-NEXT:    s_and_b32 s8, s8, 3
-; GCN-NEXT:    s_or_b32 s7, s8, s7
-; GCN-NEXT:    s_lshl_b32 s7, s7, 4
+; GCN-NEXT:    s_or_b32 s9, s9, s8
+; GCN-NEXT:    s_and_b32 s8, s9, 3
+; GCN-NEXT:    s_or_b32 s8, s8, s7
+; GCN-NEXT:    s_lshl_b32 s7, s8, 4
 ; GCN-NEXT:    s_cmp_lg_u32 s6, 3
 ; GCN-NEXT:    v_readlane_b32 s8, v6, 20
 ; GCN-NEXT:    s_cselect_b32 s8, s8, 1

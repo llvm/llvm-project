@@ -16,40 +16,40 @@ define amdgpu_kernel void @truncstore_arg_v16i32_to_v16i8(ptr addrspace(1) %out,
 ; SI-NEXT:    s_or_b32 s4, s4, s5
 ; SI-NEXT:    s_lshl_b32 s5, s21, 8
 ; SI-NEXT:    s_and_b32 s6, s20, 0xff
-; SI-NEXT:    s_or_b32 s5, s6, s5
-; SI-NEXT:    s_and_b32 s5, s5, 0xffff
+; SI-NEXT:    s_or_b32 s6, s6, s5
+; SI-NEXT:    s_and_b32 s5, s6, 0xffff
 ; SI-NEXT:    s_and_b32 s6, s18, 0xff
-; SI-NEXT:    s_or_b32 s4, s5, s4
-; SI-NEXT:    s_lshl_b32 s5, s19, 24
+; SI-NEXT:    s_or_b32 s5, s5, s4
+; SI-NEXT:    s_lshl_b32 s4, s19, 24
 ; SI-NEXT:    s_lshl_b32 s6, s6, 16
-; SI-NEXT:    s_or_b32 s5, s5, s6
+; SI-NEXT:    s_or_b32 s4, s4, s6
 ; SI-NEXT:    s_lshl_b32 s6, s17, 8
 ; SI-NEXT:    s_and_b32 s7, s16, 0xff
-; SI-NEXT:    s_or_b32 s6, s7, s6
-; SI-NEXT:    s_and_b32 s6, s6, 0xffff
+; SI-NEXT:    s_or_b32 s7, s7, s6
+; SI-NEXT:    s_and_b32 s6, s7, 0xffff
 ; SI-NEXT:    s_and_b32 s7, s14, 0xff
-; SI-NEXT:    s_or_b32 s5, s6, s5
-; SI-NEXT:    s_lshl_b32 s6, s15, 24
+; SI-NEXT:    s_or_b32 s6, s6, s4
+; SI-NEXT:    s_lshl_b32 s4, s15, 24
 ; SI-NEXT:    s_lshl_b32 s7, s7, 16
-; SI-NEXT:    s_or_b32 s6, s6, s7
+; SI-NEXT:    s_or_b32 s4, s4, s7
 ; SI-NEXT:    s_lshl_b32 s7, s13, 8
 ; SI-NEXT:    s_and_b32 s12, s12, 0xff
-; SI-NEXT:    s_or_b32 s7, s12, s7
-; SI-NEXT:    s_and_b32 s7, s7, 0xffff
+; SI-NEXT:    s_or_b32 s12, s12, s7
+; SI-NEXT:    s_and_b32 s7, s12, 0xffff
 ; SI-NEXT:    s_and_b32 s10, s10, 0xff
 ; SI-NEXT:    s_lshl_b32 s9, s9, 8
 ; SI-NEXT:    s_and_b32 s8, s8, 0xff
-; SI-NEXT:    s_or_b32 s6, s7, s6
-; SI-NEXT:    s_lshl_b32 s7, s11, 24
+; SI-NEXT:    s_or_b32 s7, s7, s4
+; SI-NEXT:    s_lshl_b32 s4, s11, 24
 ; SI-NEXT:    s_lshl_b32 s10, s10, 16
 ; SI-NEXT:    s_or_b32 s8, s8, s9
-; SI-NEXT:    s_or_b32 s7, s7, s10
+; SI-NEXT:    s_or_b32 s4, s4, s10
 ; SI-NEXT:    s_and_b32 s8, s8, 0xffff
-; SI-NEXT:    s_or_b32 s7, s8, s7
-; SI-NEXT:    v_mov_b32_e32 v0, s7
-; SI-NEXT:    v_mov_b32_e32 v1, s6
-; SI-NEXT:    v_mov_b32_e32 v2, s5
-; SI-NEXT:    v_mov_b32_e32 v3, s4
+; SI-NEXT:    s_or_b32 s8, s8, s4
+; SI-NEXT:    v_mov_b32_e32 v0, s8
+; SI-NEXT:    v_mov_b32_e32 v1, s7
+; SI-NEXT:    v_mov_b32_e32 v2, s6
+; SI-NEXT:    v_mov_b32_e32 v3, s5
 ; SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[0:3], 0
 ; SI-NEXT:    s_endpgm
 ;
@@ -107,40 +107,40 @@ define amdgpu_kernel void @truncstore_arg_v16i64_to_v16i8(ptr addrspace(1) %out,
 ; SI-NEXT:    s_or_b32 s1, s1, s3
 ; SI-NEXT:    s_lshl_b32 s3, s26, 8
 ; SI-NEXT:    s_and_b32 s5, s24, 0xff
-; SI-NEXT:    s_or_b32 s3, s5, s3
-; SI-NEXT:    s_and_b32 s3, s3, 0xffff
+; SI-NEXT:    s_or_b32 s5, s5, s3
+; SI-NEXT:    s_and_b32 s3, s5, 0xffff
 ; SI-NEXT:    s_and_b32 s5, s20, 0xff
-; SI-NEXT:    s_or_b32 s1, s3, s1
-; SI-NEXT:    s_lshl_b32 s3, s22, 24
+; SI-NEXT:    s_or_b32 s3, s3, s1
+; SI-NEXT:    s_lshl_b32 s1, s22, 24
 ; SI-NEXT:    s_lshl_b32 s5, s5, 16
-; SI-NEXT:    s_or_b32 s3, s3, s5
+; SI-NEXT:    s_or_b32 s1, s1, s5
 ; SI-NEXT:    s_lshl_b32 s5, s18, 8
 ; SI-NEXT:    s_and_b32 s7, s16, 0xff
-; SI-NEXT:    s_or_b32 s5, s7, s5
-; SI-NEXT:    s_and_b32 s5, s5, 0xffff
+; SI-NEXT:    s_or_b32 s7, s7, s5
+; SI-NEXT:    s_and_b32 s5, s7, 0xffff
 ; SI-NEXT:    s_and_b32 s7, s12, 0xff
-; SI-NEXT:    s_or_b32 s3, s5, s3
-; SI-NEXT:    s_lshl_b32 s5, s14, 24
+; SI-NEXT:    s_or_b32 s5, s5, s1
+; SI-NEXT:    s_lshl_b32 s1, s14, 24
 ; SI-NEXT:    s_lshl_b32 s7, s7, 16
-; SI-NEXT:    s_or_b32 s5, s5, s7
+; SI-NEXT:    s_or_b32 s1, s1, s7
 ; SI-NEXT:    s_lshl_b32 s7, s10, 8
 ; SI-NEXT:    s_and_b32 s8, s8, 0xff
+; SI-NEXT:    s_or_b32 s8, s8, s7
+; SI-NEXT:    s_and_b32 s7, s8, 0xffff
 ; SI-NEXT:    s_and_b32 s4, s4, 0xff
 ; SI-NEXT:    s_lshl_b32 s2, s2, 8
 ; SI-NEXT:    s_and_b32 s0, s0, 0xff
-; SI-NEXT:    s_or_b32 s7, s8, s7
-; SI-NEXT:    s_lshl_b32 s6, s6, 24
+; SI-NEXT:    s_or_b32 s7, s7, s1
+; SI-NEXT:    s_lshl_b32 s1, s6, 24
 ; SI-NEXT:    s_lshl_b32 s4, s4, 16
 ; SI-NEXT:    s_or_b32 s0, s0, s2
-; SI-NEXT:    s_and_b32 s7, s7, 0xffff
-; SI-NEXT:    s_or_b32 s4, s6, s4
+; SI-NEXT:    s_or_b32 s1, s1, s4
 ; SI-NEXT:    s_and_b32 s0, s0, 0xffff
-; SI-NEXT:    s_or_b32 s5, s7, s5
-; SI-NEXT:    s_or_b32 s0, s0, s4
+; SI-NEXT:    s_or_b32 s0, s0, s1
 ; SI-NEXT:    v_mov_b32_e32 v0, s0
-; SI-NEXT:    v_mov_b32_e32 v1, s5
-; SI-NEXT:    v_mov_b32_e32 v2, s3
-; SI-NEXT:    v_mov_b32_e32 v3, s1
+; SI-NEXT:    v_mov_b32_e32 v1, s7
+; SI-NEXT:    v_mov_b32_e32 v2, s5
+; SI-NEXT:    v_mov_b32_e32 v3, s3
 ; SI-NEXT:    buffer_store_dwordx4 v[0:3], off, s[36:39], 0
 ; SI-NEXT:    s_endpgm
 ;

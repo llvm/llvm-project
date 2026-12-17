@@ -9321,6 +9321,18 @@ SDValue DAGCombiner::visitOR(SDNode *N) {
   if (SimplifyDemandedBits(SDValue(N, 0)))
     return SDValue(N, 0);
 
+  // Re-infer the disjoint flag. An or built by legalization often cannot carry
+  // it even when the original one did: integer promotion widens the operands
+  // with any_extend, so their high bits are unspecified and may overlap. Once
+  // later combines make those bits known, the operands provably share no bits
+  // again, but consumers that only look at the flag still bail out. Prove it
+  // from the current operands instead of relying on it being carried over.
+  //
+  // Set the flag in place rather than returning the node: visit() reporting a
+  // change skips the target-specific combine and the promotion step below it.
+  if (!N->getFlags().hasDisjoint() && DAG.haveNoCommonBitsSet(N0, N1))
+    N->setFlags(N->getFlags() | SDNodeFlags::Disjoint);
+
   // If OR can be rewritten into ADD, try combines based on ADD.
   if ((!LegalOperations || TLI.isOperationLegal(ISD::ADD, VT)) &&
       DAG.isADDLike(SDValue(N, 0)))
