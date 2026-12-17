@@ -60,46 +60,68 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
 
   // Try and convert a tautological or contradictory (collectively "degenerate")
   // conditional branch into an unconditional branch.
-  bool IsBccZ;
-  std::optional<unsigned> EquivBccZOpc;
+  bool Degenerate;
   MachineBasicBlock *Folded;
+  std::optional<unsigned> CanonBccZOpc;
   switch (Cond[0].getImm()) {
+  default:
+    return false;
   case LoongArch::BEQZ:
-    IsBccZ = true;
+    // 0 == 0 is tautological
+    Degenerate = Cond[1].getReg() == LoongArch::R0;
     Folded = TBB;
     break;
   case LoongArch::BNEZ:
-    IsBccZ = true;
+    // 0 != 0 is contradictory
+    Degenerate = Cond[1].getReg() == LoongArch::R0;
     Folded = FBB;
     break;
   case LoongArch::BEQ:
-    EquivBccZOpc = LoongArch::BEQZ;
-    [[fallthrough]];
+    // rj == rj is tautological
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
+    Folded = TBB;
+    CanonBccZOpc = LoongArch::BEQZ;
+    break;
   case LoongArch::BGE:
-  case LoongArch::BGEU:
-    IsBccZ = false;
+    // rj >= rj is tautological
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
     Folded = TBB;
     break;
+  case LoongArch::BGEU:
+    // (rj >=u 0) and (rj >=u rj) are tautological
+    Degenerate = Cond[2].getReg() == LoongArch::R0 ||
+                 Cond[1].getReg() == Cond[2].getReg();
+    Folded = TBB;
+    // 0 >=u rd -> rd == 0
+    CanonBccZOpc = LoongArch::BEQZ;
+    break;
   case LoongArch::BNE:
-    EquivBccZOpc = LoongArch::BNEZ;
-    [[fallthrough]];
+    // rj != rj is contradictory
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
+    Folded = FBB;
+    CanonBccZOpc = LoongArch::BNEZ;
+    break;
   case LoongArch::BLT:
-  case LoongArch::BLTU:
-    IsBccZ = false;
+    // rj < rj is contradictory
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
     Folded = FBB;
     break;
-  default:
-    return false;
+  case LoongArch::BLTU:
+    // (rj <u 0) and (rj <u rj) are contradictory
+    Degenerate = Cond[2].getReg() == LoongArch::R0 ||
+                 Cond[1].getReg() == Cond[2].getReg();
+    Folded = FBB;
+    // 0 <u rd -> rd != 0
+    CanonBccZOpc = LoongArch::BNEZ;
+    break;
   }
   const bool NonCanon =
-      ST.has32S() && EquivBccZOpc &&
+      ST.has32S() && CanonBccZOpc &&
       (Cond[1].getReg() == LoongArch::R0 || Cond[2].getReg() == LoongArch::R0);
-  const bool Degenerate = IsBccZ ? (Cond[1].getReg() == LoongArch::R0)
-                                 : (Cond[1].getReg() == Cond[2].getReg());
 
   if (!Degenerate) {
-    // Canonicalize "B{EQ,NE} NewRj, $zero" and "B{EQ,NE} $zero, NewRj".
     if (NonCanon) {
+      // Canonicalize.
       const MachineOperand &NewRj =
           Cond[1].getReg() == LoongArch::R0 ? Cond[2] : Cond[1];
       MachineBasicBlock *NewFBB =
@@ -107,7 +129,7 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
       DebugLoc DL = MBB.findBranchDebugLoc();
       TII->removeBranch(MBB);
       TII->insertBranch(MBB, TBB, NewFBB,
-                        {MachineOperand::CreateImm(*EquivBccZOpc), NewRj}, DL);
+                        {MachineOperand::CreateImm(*CanonBccZOpc), NewRj}, DL);
       return true;
     }
     return false;

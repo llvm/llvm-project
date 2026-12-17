@@ -379,10 +379,10 @@ name:            test_bgeu_rj_zero
 body:             |
   ; CHECK-LABEL: name: test_bgeu_rj_zero
   ; CHECK: bb.0:
-  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
   ; CHECK-NEXT:   liveins: $r4
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   BGEU $r4, $r0, %bb.2
+  ; CHECK-NEXT:   PseudoBR %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   PseudoRET
@@ -402,10 +402,8 @@ name:            test_bltu_rj_zero
 body:             |
   ; CHECK-LABEL: name: test_bltu_rj_zero
   ; CHECK: bb.0:
-  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT:   liveins: $r4
-  ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   BLTU $r4, $r0, %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   PseudoRET
@@ -428,7 +426,7 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
   ; CHECK-NEXT:   liveins: $r4
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   BGEU $r0, $r4, %bb.2
+  ; CHECK-NEXT:   BEQZ $r4, %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   PseudoRET
@@ -451,7 +449,7 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
   ; CHECK-NEXT:   liveins: $r4
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   BLTU $r0, $r4, %bb.2
+  ; CHECK-NEXT:   BNEZ $r4, %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   PseudoRET
