@@ -71,9 +71,8 @@ void OutputSection::writeHeaderTo(typename ELFT::Shdr *shdr) {
 OutputSection::OutputSection(Ctx &ctx, StringRef name, uint32_t type,
                              uint64_t flags)
     : ctx(ctx), name(name), flags(flags), type(type),
-      anchor(ctx.internalFile, name, /*type=*/0, /*flags=*/0, /*link=*/0,
-             /*info=*/0, /*addralign=*/1, /*entsize=*/0, {},
-             InputSectionBase::Anchor) {
+      anchor(ctx.internalFile, name, /*type=*/0, /*flags=*/0, /*addralign=*/1,
+             /*entsize=*/0, {}, InputSectionBase::Anchor) {
   anchor.parent = this;
 }
 

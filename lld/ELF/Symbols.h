@@ -25,7 +25,6 @@ namespace lld::elf {
 class CommonSymbol;
 class Defined;
 class OutputSection;
-class InputSectionBase;
 class SharedSymbol;
 class Symbol;
 class Undefined;

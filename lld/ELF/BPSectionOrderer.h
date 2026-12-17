@@ -21,7 +21,8 @@
 
 namespace lld::elf {
 struct Ctx;
-class InputSectionBase;
+class InputSection;
+using InputSectionBase = InputSection;
 
 /// Run Balanced Partitioning to find the optimal function and data order to
 /// improve startup time and compressed size.

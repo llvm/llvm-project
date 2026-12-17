@@ -22,7 +22,7 @@ class Defined;
 class Undefined;
 class Symbol;
 class InputSection;
-class InputSectionBase;
+using InputSectionBase = InputSection;
 class OutputSection;
 class RelocationBaseSection;
 

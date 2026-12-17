@@ -44,15 +44,12 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
   return s << toStr(s.ctx, sec);
 }
 
-InputSectionBase::InputSectionBase(InputFile *file, StringRef name,
-                                   uint32_t type, uint64_t flags, uint32_t link,
-                                   uint32_t info, uint32_t addralign,
-                                   uint32_t entsize, ArrayRef<uint8_t> data,
-                                   Kind sectionKind)
-    : file(file), name(name), flags(flags), type(type), link(link), info(info),
-      entsize(entsize), sectionKind(sectionKind), bss(0), keepUnique(0),
-      nopFiller(0), implicitAddends(0), content_(data.data()),
-      size(data.size()) {
+InputSection::InputSection(InputFile *file, StringRef name, uint32_t type,
+                           uint64_t flags, uint32_t addralign, uint32_t entsize,
+                           ArrayRef<uint8_t> data, Kind sectionKind)
+    : file(file), name(name), flags(flags), type(type), entsize(entsize),
+      sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
+      implicitAddends(0), content_(data.data()), size(data.size()) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
   if ((sectionKind == Merge || sectionKind == EHFrame) &&
@@ -86,14 +83,16 @@ static uint64_t getFlags(Ctx &ctx, uint64_t flags) {
   return flags;
 }
 
-InputSectionBase::InputSectionBase(ObjFile &file, const ELF64LE::Shdr &hdr,
-                                   StringRef name, Kind sectionKind)
-    : InputSectionBase(
-          &file, name, hdr.sh_type, getFlags(file.ctx, hdr.sh_flags),
-          hdr.sh_link, hdr.sh_info, hdr.sh_addralign, hdr.sh_entsize,
-          hdr.sh_type == SHT_NOBITS ? ArrayRef<uint8_t>(nullptr, hdr.sh_size)
-                                    : check(file.getSectionContents(hdr)),
-          sectionKind) {
+InputSection::InputSection(ObjFile &file, const ELF64LE::Shdr &hdr,
+                           StringRef name, Kind sectionKind)
+    : InputSection(&file, name, hdr.sh_type, getFlags(file.ctx, hdr.sh_flags),
+                   hdr.sh_addralign, hdr.sh_entsize,
+                   hdr.sh_type == SHT_NOBITS
+                       ? ArrayRef<uint8_t>(nullptr, hdr.sh_size)
+                       : check(file.getSectionContents(hdr)),
+                   sectionKind) {
+  link = hdr.sh_link;
+  info = hdr.sh_info;
   // We reject object files having insanely large alignments even though
   // they are allowed by the spec. I think 4GB is a reasonable limitation.
   // We might want to relax this in the future.
@@ -417,17 +416,6 @@ PotentialSpillSection::PotentialSpillSection(const InputSectionBase &source,
     : InputSection(source.file, source.name, source.type, source.flags,
                    source.addralign(), source.addralign(), {}, Spill),
       isd(&isd) {}
-
-InputSection::InputSection(InputFile *f, StringRef name, uint32_t type,
-                           uint64_t flags, uint32_t addralign, uint32_t entsize,
-                           ArrayRef<uint8_t> data, Kind k)
-    : InputSectionBase(f, name, type, flags,
-                       /*link=*/0, /*info=*/0, addralign, /*entsize=*/entsize,
-                       data, k) {}
-
-InputSection::InputSection(ObjFile &f, const ELF64LE::Shdr &header,
-                           StringRef name)
-    : InputSectionBase(f, header, name, InputSectionBase::Regular) {}
 
 // Copy SHT_GROUP section contents. Used only for the -r option.
 template <class ELFT> void InputSection::copyShtGroup(uint8_t *buf) {
@@ -1534,8 +1522,7 @@ MergeInputSection::MergeInputSection(ObjFile &f, const ELF64LE::Shdr &header,
 MergeInputSection::MergeInputSection(Ctx &ctx, StringRef name, uint32_t type,
                                      uint64_t flags, uint64_t entsize,
                                      ArrayRef<uint8_t> data)
-    : InputSectionBase(ctx.internalFile, name, type, flags, /*link=*/0,
-                       /*info=*/0,
+    : InputSectionBase(ctx.internalFile, name, type, flags,
                        /*addralign=*/entsize, entsize, data, Merge) {}
 
 // This function is called after we obtain a complete list of input sections
