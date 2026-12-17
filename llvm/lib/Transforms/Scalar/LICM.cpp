@@ -480,7 +480,7 @@ bool LoopInvariantCodeMotion::runOnLoop(Loop *L, const LICMDependencies &Deps,
           MSSAInsertPts.push_back(nullptr);
         }
 
-        for (auto [PointerMustAliases, HasReadsOutsideSet] :
+        for (const auto &[PointerMustAliases, HasReadsOutsideSet] :
              collectPromotionCandidates(Deps, LoopLocalAliasScopes, L)) {
           LocalPromoted |= promoteLoopAccessesToScalars(
               PointerMustAliases, ExitBlocks, InsertPts, MSSAInsertPts, PIC,

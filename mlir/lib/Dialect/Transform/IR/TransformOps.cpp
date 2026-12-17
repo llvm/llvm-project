@@ -2096,6 +2096,9 @@ void transform::IncludeOp::getEffects(
   if (!callee)
     return defaultEffects();
 
+  if (callee.getFunctionType().getNumInputs() != getNumOperands())
+    return defaultEffects();
+
   for (unsigned i = 0, e = getNumOperands(); i < e; ++i) {
     if (callee.getArgAttr(i, TransformDialect::kArgConsumedAttrName))
       consumesHandle(getOperation()->getOpOperand(i), effects);

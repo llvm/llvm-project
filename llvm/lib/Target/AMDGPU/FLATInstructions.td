@@ -307,6 +307,7 @@ class FLAT_Store_Pseudo <string opName, RegisterOperand vdataClass,
   let has_vdst = 0;
   let has_saddr = HasSaddr;
   let enabled_saddr = EnableSaddr;
+  let DisableWQM = 1;
 }
 
 multiclass FLAT_Flat_Store_Pseudo<string opName, RegisterOperand regClass = AVLdSt_32> {
@@ -764,6 +765,7 @@ class FLAT_AtomicNoRet_Pseudo<string opName, dag outs, dag ins,
     let has_sccb  = 1;
     let sccbValue = 0;
     let IsAtomicNoRet = 1;
+    let DisableWQM = 1;
 }
 
 class FLAT_AtomicRet_Pseudo<string opName, dag outs, dag ins,
