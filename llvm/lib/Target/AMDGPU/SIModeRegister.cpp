@@ -88,7 +88,7 @@ public:
 
   // The Status that represents the mode register settings on exit from this
   // block. Calculated in Phase 2.
-  Status Exit;
+  std::optional<Status> Exit;
 
   // The Status that represents the intersection of exit Mode register settings
   // from all predecessor blocks. Calculated in Phase 2, and used by Phase 3.
@@ -101,10 +101,6 @@ public:
   // Call and return sites, each paired with the block local mode changes that
   // precede it. Phase 3 merges the pair with Pred to get the mode at the site.
   SmallVector<std::pair<MachineInstr *, Status>, 2> BoundarySites;
-
-  // A flag to indicate whether an Exit value has been set (we can't tell by
-  // examining the Exit value itself as all values may be valid results).
-  bool ExitSet = false;
 
   BlockData() = default;
 };
@@ -314,7 +310,7 @@ void SIModeRegister::insertSetreg(MachineBasicBlock &MBB,
 // - if this is a setreg instruction we treat it as an incompatible instruction.
 //   This is sub-optimal but avoids some nasty corner cases, and is expected to
 //   occur very rarely.
-// - on exit we have set the Require, Change, and initial Exit modes.
+// - on exit we have set the Require and Change modes.
 void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
                                         const SIInstrInfo *TII) {
   auto NewInfo = std::make_unique<BlockData>();
@@ -405,7 +401,6 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
     // We need to insert a setreg at the InsertionPoint
     insertSetreg(MBB, InsertionPoint, TII, IPChange.delta(NewInfo->Change));
   }
-  NewInfo->Exit = NewInfo->Change;
   BlockInfo[MBB.getNumber()] = std::move(NewInfo);
 }
 
@@ -415,63 +410,29 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
 // exit value is propagated.
 void SIModeRegister::processBlockPhase2(MachineBasicBlock &MBB,
                                         const SIInstrInfo *TII) {
-  bool RevisitRequired = false;
-  bool ExitSet = false;
-  unsigned ThisBlock = MBB.getNumber();
-  if (MBB.pred_empty()) {
-    // There are no predecessors, so use the default starting status.
-    BlockInfo[ThisBlock]->Pred = DefaultStatus;
-    ExitSet = true;
-  } else {
-    // Build a status that is common to all the predecessors by intersecting
-    // all the predecessor exit status values.
-    // Mask bits (which represent the Mode bits with a known value) can only be
-    // added by explicit SETREG instructions or the initial default value -
-    // the intersection process may remove Mask bits.
-    // If we find a predecessor that has not yet had an exit value determined
-    // (this can happen for example if a block is its own predecessor) we defer
-    // use of that value as the Mask will be all zero, and we will revisit this
-    // block again later (unless the only predecessor without an exit value is
-    // this block).
-    MachineBasicBlock::pred_iterator P = MBB.pred_begin(), E = MBB.pred_end();
-    MachineBasicBlock &PB = *(*P);
-    unsigned PredBlock = PB.getNumber();
-    if ((ThisBlock == PredBlock) && (std::next(P) == E)) {
-      BlockInfo[ThisBlock]->Pred = DefaultStatus;
-      ExitSet = true;
-    } else if (BlockInfo[PredBlock]->ExitSet) {
-      BlockInfo[ThisBlock]->Pred = BlockInfo[PredBlock]->Exit;
-      ExitSet = true;
-    } else if (PredBlock != ThisBlock)
-      RevisitRequired = true;
+  // Function entry supplies the default mode in addition to any back edges.
+  std::optional<Status> Pred;
+  if (MBB.pred_empty() || MBB.isEntryBlock())
+    Pred = DefaultStatus;
+  for (MachineBasicBlock *P : MBB.predecessors()) {
+    const std::optional<Status> &Exit = BlockInfo[P->getNumber()]->Exit;
+    if (Exit)
+      Pred = Pred ? Pred->intersect(*Exit) : *Exit;
+  }
 
-    for (P = std::next(P); P != E; P = std::next(P)) {
-      MachineBasicBlock *Pred = *P;
-      unsigned PredBlock = Pred->getNumber();
-      if (BlockInfo[PredBlock]->ExitSet) {
-        if (BlockInfo[ThisBlock]->ExitSet) {
-          BlockInfo[ThisBlock]->Pred =
-              BlockInfo[ThisBlock]->Pred.intersect(BlockInfo[PredBlock]->Exit);
-        } else {
-          BlockInfo[ThisBlock]->Pred = BlockInfo[PredBlock]->Exit;
-        }
-        ExitSet = true;
-      } else if (PredBlock != ThisBlock)
-        RevisitRequired = true;
-    }
-  }
-  Status TmpStatus =
-      BlockInfo[ThisBlock]->Pred.merge(BlockInfo[ThisBlock]->Change);
-  if (BlockInfo[ThisBlock]->Exit != TmpStatus) {
-    BlockInfo[ThisBlock]->Exit = TmpStatus;
-    // Add the successors to the work list so we can propagate the changed exit
-    // status.
-    for (MachineBasicBlock *Succ : MBB.successors())
-      Phase2List.push(Succ);
-  }
-  BlockInfo[ThisBlock]->ExitSet = ExitSet;
-  if (RevisitRequired)
-    Phase2List.push(&MBB);
+  // A predecessor will enqueue this block when its exit first becomes known.
+  if (!Pred)
+    return;
+
+  BlockData &Info = *BlockInfo[MBB.getNumber()];
+  Info.Pred = *Pred;
+  Status Exit = Info.Pred.merge(Info.Change);
+  if (Info.Exit == Exit)
+    return;
+
+  Info.Exit = Exit;
+  for (MachineBasicBlock *Succ : MBB.successors())
+    Phase2List.push(Succ);
 }
 
 // In Phase 3 we revisit each block and if it has an insertion point defined we

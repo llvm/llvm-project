@@ -122,8 +122,14 @@ int RTDEF(CUFAllocatableAllocateSource)(Descriptor &alloc,
       alloc, stream, pinned, hasStat, errMsg, sourceFile, sourceLine)};
   if (stat == StatOk) {
     Terminator terminator{sourceFile, sourceLine};
-    Fortran::runtime::DoFromSourceAssign(alloc, source, terminator,
-        sourceIsDevice ? &MemmoveDeviceToHost : &MemmoveHostToDevice);
+    // Perform source initialization from scalar with memcpy for managed data.
+    if (alloc.rank() > 0 && source.rank() == 0 &&
+        alloc.GetAllocIdx() == kManagedAllocatorPos && !sourceIsDevice) {
+      Fortran::runtime::DoFromSourceAssign(alloc, source, terminator);
+    } else {
+      Fortran::runtime::DoFromSourceAssign(alloc, source, terminator,
+          sourceIsDevice ? &MemmoveDeviceToHost : &MemmoveHostToDevice);
+    }
   }
   return stat;
 }
