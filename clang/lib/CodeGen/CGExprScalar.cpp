@@ -2822,7 +2822,7 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
     }
 
     llvm::Value *Result = Builder.CreateBitCast(Src, DstTy);
-    return CGF.authPointerToPointerCast(Result, E->getType(), DestTy);
+    return CGF.authPointerToPointerCast(Result, E, DestTy);
   }
   case CK_AddressSpaceConversion: {
     llvm::Type *DestLTy = ConvertType(DestTy);
@@ -3006,13 +3006,12 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
         IntToPtr = Builder.CreateLaunderInvariantGroup(IntToPtr);
     }
 
-    IntToPtr = CGF.authPointerToPointerCast(IntToPtr, E->getType(), DestTy);
+    IntToPtr = CGF.authPointerToPointerCast(IntToPtr, E, DestTy);
     return IntToPtr;
   }
   case CK_PointerToIntegral: {
     assert(!DestTy->isBooleanType() && "bool should use PointerToBool");
-    auto *PtrExpr =
-        CGF.authPointerToPointerCast(Visit(E), E->getType(), DestTy);
+    auto *PtrExpr = CGF.authPointerToPointerCast(Visit(E), E, DestTy);
     return Builder.CreatePtrToInt(PtrExpr, ConvertType(DestTy));
   }
   case CK_ToVoid: {
