@@ -17,6 +17,7 @@
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
+#include "llvm/Support/KnownBits.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/GetElementPtrTypeIterator.h"
 #include "llvm/IR/IRBuilder.h"
@@ -482,6 +483,9 @@ RISCVGatherScatterLoweringImpl::determineBaseAndStride(Instruction *Ptr,
   if (!matchStridedRecurrence(VecIndex, L, Stride, BasePhi, Inc, Builder))
     return std::make_pair(nullptr, nullptr);
 
+  // The new scalar phi may end up dead if the caller decides not to use it.
+  MaybeDeadPHIs.push_back(BasePhi);
+
   assert(BasePhi->getNumIncomingValues() == 2 && "Expected 2 operand phi.");
   unsigned IncrementingBlock = BasePhi->getOperand(0) == Inc ? 0 : 1;
   assert(BasePhi->getIncomingValue(IncrementingBlock) == Inc &&
@@ -575,6 +579,33 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
   if (!BasePtr)
     return false;
   assert(Stride != nullptr);
+
+  // RVV strided stores don't guarantee that elements are written in order. A
+  // scatter must write elements in order if they overlap, so we need to prove
+  // the byte stride's magnitude is at least the element size so no two
+  // elements overlap. Loads have no observable ordering.
+  if (StoreVal) {
+    uint64_t EltSize = DL->getTypeStoreSize(DataType->getElementType());
+    bool NoOverlap = false;
+    const APInt *StrideC;
+    if (match(Stride, m_APInt(StrideC))) {
+      NoOverlap = StrideC->abs().uge(EltSize);
+    } else {
+      KnownBits Known = computeKnownBits(Stride, *DL);
+      NoOverlap = Known.isNonNegative() && Known.getMinValue().uge(EltSize);
+    }
+    if (!NoOverlap) {
+      // Clean up the scalar address and stride we speculatively created. Drop
+      // the cache entry first so it can't hand out deleted values.
+      if (BasePtr->use_empty() || Stride->use_empty()) {
+        if (auto *GEP = dyn_cast<GetElementPtrInst>(PtrI))
+          StridedAddrs.erase(GEP);
+        RecursivelyDeleteTriviallyDeadInstructions(BasePtr);
+        RecursivelyDeleteTriviallyDeadInstructions(Stride);
+      }
+      return false;
+    }
+  }
 
   Builder.SetInsertPoint(II);
 
