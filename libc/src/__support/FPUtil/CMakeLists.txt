@@ -115,6 +115,7 @@ add_header_library(
   DEPENDS
     .cast
     .fp_bits
+    .fp_bitwise
     .fenv_impl
     .multiply_add
     .rounding_mode

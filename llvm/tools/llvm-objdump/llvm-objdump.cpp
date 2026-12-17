@@ -1376,16 +1376,18 @@ static size_t countSkippableZeroBytes(ArrayRef<uint8_t> Buf,
   while (N < Buf.size() && !Buf[N])
     ++N;
 
-  // We may want to skip blocks of zero bytes, but unless we see
-  // at least 8 of them in a row.
-  if (N < 8)
-    return 0;
-
   // We skip zeroes in multiples of at least 4, to avoid truncating
   // instructions that start with a zero byte.
   // For targets with a higher minimum instruction length, we instead
   // skip multiples of that length.
-  return alignDown(N, std::max(4U, MinInstAlignment));
+  unsigned Granularity = std::max(4U, MinInstAlignment);
+
+  // Only skip if there are at least twice that many zeroes in a row, so that a
+  // single all-zero instruction, which is valid on some targets, isn't hidden.
+  if (N < 2 * Granularity)
+    return 0;
+
+  return alignDown(N, Granularity);
 }
 
 // Returns a map from sections to their relocations.

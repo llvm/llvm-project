@@ -55,6 +55,7 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsAArch64.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
+#include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/IR/IntrinsicsRISCV.h"
 #include "llvm/IR/IntrinsicsX86.h"
 #include "llvm/IR/LLVMContext.h"
@@ -6990,6 +6991,94 @@ bool llvm::intrinsicPropagatesPoison(Intrinsic::ID IID) {
   case Intrinsic::experimental_constrained_fma:
   case Intrinsic::fmuladd:
   case Intrinsic::experimental_constrained_fmuladd:
+  case Intrinsic::minnum:
+  case Intrinsic::maxnum:
+  case Intrinsic::minimum:
+  case Intrinsic::maximum:
+  case Intrinsic::minimumnum:
+  case Intrinsic::maximumnum:
+  case Intrinsic::nvvm_fmax_bf16:
+  case Intrinsic::nvvm_fmax_bf16x2:
+  case Intrinsic::nvvm_fmax_d:
+  case Intrinsic::nvvm_fmax_f:
+  case Intrinsic::nvvm_fmax_f16:
+  case Intrinsic::nvvm_fmax_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_bf16:
+  case Intrinsic::nvvm_fmax_ftz_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_f:
+  case Intrinsic::nvvm_fmax_ftz_f16:
+  case Intrinsic::nvvm_fmax_ftz_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_bf16:
+  case Intrinsic::nvvm_fmax_ftz_nan_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_f:
+  case Intrinsic::nvvm_fmax_ftz_nan_f16:
+  case Intrinsic::nvvm_fmax_ftz_nan_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_ftz_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_ftz_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_nan_bf16:
+  case Intrinsic::nvvm_fmax_nan_bf16x2:
+  case Intrinsic::nvvm_fmax_nan_f:
+  case Intrinsic::nvvm_fmax_nan_f16:
+  case Intrinsic::nvvm_fmax_nan_f16x2:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmax_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmax_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmax_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_bf16:
+  case Intrinsic::nvvm_fmin_bf16x2:
+  case Intrinsic::nvvm_fmin_d:
+  case Intrinsic::nvvm_fmin_f:
+  case Intrinsic::nvvm_fmin_f16:
+  case Intrinsic::nvvm_fmin_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_bf16:
+  case Intrinsic::nvvm_fmin_ftz_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_f:
+  case Intrinsic::nvvm_fmin_ftz_f16:
+  case Intrinsic::nvvm_fmin_ftz_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_bf16:
+  case Intrinsic::nvvm_fmin_ftz_nan_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_f:
+  case Intrinsic::nvvm_fmin_ftz_nan_f16:
+  case Intrinsic::nvvm_fmin_ftz_nan_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_ftz_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_ftz_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_nan_bf16:
+  case Intrinsic::nvvm_fmin_nan_bf16x2:
+  case Intrinsic::nvvm_fmin_nan_f:
+  case Intrinsic::nvvm_fmin_nan_f16:
+  case Intrinsic::nvvm_fmin_nan_f16x2:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_nan_xorsign_abs_f16x2:
+  case Intrinsic::nvvm_fmin_xorsign_abs_bf16:
+  case Intrinsic::nvvm_fmin_xorsign_abs_bf16x2:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f16:
+  case Intrinsic::nvvm_fmin_xorsign_abs_f16x2:
   case Intrinsic::exp:
   case Intrinsic::experimental_constrained_exp:
   case Intrinsic::exp2:
@@ -7748,7 +7837,12 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
         m_CombineOr(CmpLHSOrSExt, m_NSWMul(CmpLHSOrSExt, m_StrictlyPositive()),
                     m_NSWShl(CmpLHSOrSExt, m_Value()));
     auto ZeroOrAllOnes = m_CombineOr(m_ZeroInt(), m_AllOnes());
-    auto ZeroOrOne = m_CombineOr(m_ZeroInt(), m_One());
+    // For i1, 1 is true, which is -1 as a signed value, so only treat 1 as +1
+    // for wider types.
+    auto IsZeroOrOne = [](Value *V) {
+      return match(V, m_ZeroInt()) ||
+             (!V->getType()->isIntOrIntVectorTy(1) && match(V, m_One()));
+    };
     if (match(TrueVal, MaybeSExtOrMulCmpLHS)) {
       // Set the return values. If the compare uses the negated value (-X >s 0),
       // swap the return values because the negated value is always 'RHS'.
@@ -7763,12 +7857,12 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
         return {SPF_ABS, SPNB_NA, false};
 
       // (X >=s 0) ? X : -X or (X >=s 1) ? X : -X --> ABS(X)
-      if (Pred == ICmpInst::ICMP_SGE && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SGE && IsZeroOrOne(CmpRHS))
         return {SPF_ABS, SPNB_NA, false};
 
       // (X <s 0) ? X : -X or (X <s 1) ? X : -X --> NABS(X)
       // (-X <s 0) ? -X : X or (-X <s 1) ? -X : X --> NABS(X)
-      if (Pred == ICmpInst::ICMP_SLT && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SLT && IsZeroOrOne(CmpRHS))
         return {SPF_NABS, SPNB_NA, false};
     } else if (match(FalseVal, MaybeSExtOrMulCmpLHS)) {
       // Set the return values. If the compare uses the negated value (-X >s 0),
@@ -7785,7 +7879,7 @@ static SelectPatternResult matchSelectPattern(CmpInst::Predicate Pred,
 
       // (X <s 0) ? -X : X or (X <s 1) ? -X : X --> ABS(X)
       // (-X <s 0) ? X : -X or (-X <s 1) ? X : -X --> ABS(X)
-      if (Pred == ICmpInst::ICMP_SLT && match(CmpRHS, ZeroOrOne))
+      if (Pred == ICmpInst::ICMP_SLT && IsZeroOrOne(CmpRHS))
         return {SPF_ABS, SPNB_NA, false};
     }
   }
