@@ -693,17 +693,17 @@ define b231 @test_bitinsert_b231_var(b231 %base, i32 %val, i32 %off) {
 ; GFX9-NEXT:    v_lshrrev_b32_e32 v8, 3, v9
 ; GFX9-NEXT:    s_add_i32 s4, s5, 32
 ; GFX9-NEXT:    v_and_b32_e32 v8, 24, v8
-; GFX9-NEXT:    v_sub_u32_e32 v27, s4, v8
-; GFX9-NEXT:    buffer_load_dword v11, v27, s[0:3], 0 offen offset:28
-; GFX9-NEXT:    buffer_load_dword v13, v27, s[0:3], 0 offen offset:20
-; GFX9-NEXT:    buffer_load_dword v12, v27, s[0:3], 0 offen offset:16
-; GFX9-NEXT:    buffer_load_dword v10, v27, s[0:3], 0 offen offset:24
+; GFX9-NEXT:    v_sub_u32_e32 v26, s4, v8
+; GFX9-NEXT:    buffer_load_dword v11, v26, s[0:3], 0 offen offset:28
+; GFX9-NEXT:    buffer_load_dword v13, v26, s[0:3], 0 offen offset:20
+; GFX9-NEXT:    buffer_load_dword v12, v26, s[0:3], 0 offen offset:16
+; GFX9-NEXT:    buffer_load_dword v10, v26, s[0:3], 0 offen offset:24
 ; GFX9-NEXT:    v_and_b32_e32 v14, 63, v9
 ; GFX9-NEXT:    s_lshr_b32 s5, s32, 6
 ; GFX9-NEXT:    v_xor_b32_e32 v24, 63, v14
 ; GFX9-NEXT:    s_add_i32 s4, s5, 0x60
-; GFX9-NEXT:    v_sub_u32_e32 v8, s4, v8
-; GFX9-NEXT:    buffer_load_dword v15, v27, s[0:3], 0 offen offset:12
+; GFX9-NEXT:    v_sub_u32_e32 v27, s4, v8
+; GFX9-NEXT:    buffer_load_dword v15, v26, s[0:3], 0 offen offset:12
 ; GFX9-NEXT:    s_waitcnt vmcnt(2)
 ; GFX9-NEXT:    v_lshrrev_b64 v[16:17], 1, v[12:13]
 ; GFX9-NEXT:    s_waitcnt vmcnt(1)
@@ -712,11 +712,11 @@ define b231 @test_bitinsert_b231_var(b231 %base, i32 %val, i32 %off) {
 ; GFX9-NEXT:    v_lshlrev_b64 v[12:13], v9, v[12:13]
 ; GFX9-NEXT:    v_or_b32_e32 v14, v11, v17
 ; GFX9-NEXT:    v_or_b32_e32 v20, v10, v16
-; GFX9-NEXT:    buffer_load_dword v11, v8, s[0:3], 0 offen offset:28
-; GFX9-NEXT:    buffer_load_dword v17, v8, s[0:3], 0 offen offset:20
-; GFX9-NEXT:    buffer_load_dword v16, v8, s[0:3], 0 offen offset:16
-; GFX9-NEXT:    buffer_load_dword v10, v8, s[0:3], 0 offen offset:24
-; GFX9-NEXT:    buffer_load_dword v19, v8, s[0:3], 0 offen offset:12
+; GFX9-NEXT:    buffer_load_dword v11, v27, s[0:3], 0 offen offset:28
+; GFX9-NEXT:    buffer_load_dword v17, v27, s[0:3], 0 offen offset:20
+; GFX9-NEXT:    buffer_load_dword v16, v27, s[0:3], 0 offen offset:16
+; GFX9-NEXT:    buffer_load_dword v10, v27, s[0:3], 0 offen offset:24
+; GFX9-NEXT:    buffer_load_dword v19, v27, s[0:3], 0 offen offset:12
 ; GFX9-NEXT:    v_xor_b32_e32 v14, 0x7f, v14
 ; GFX9-NEXT:    v_not_b32_e32 v20, v20
 ; GFX9-NEXT:    v_and_b32_e32 v14, v7, v14
@@ -728,9 +728,9 @@ define b231 @test_bitinsert_b231_var(b231 %base, i32 %val, i32 %off) {
 ; GFX9-NEXT:    v_lshrrev_b64 v[6:7], v24, v[6:7]
 ; GFX9-NEXT:    v_or3_b32 v7, v11, v7, v14
 ; GFX9-NEXT:    v_or3_b32 v6, v10, v6, v20
-; GFX9-NEXT:    buffer_load_dword v11, v27, s[0:3], 0 offen offset:4
-; GFX9-NEXT:    buffer_load_dword v14, v27, s[0:3], 0 offen offset:8
-; GFX9-NEXT:    buffer_load_dword v10, v27, s[0:3], 0 offen
+; GFX9-NEXT:    buffer_load_dword v11, v26, s[0:3], 0 offen offset:4
+; GFX9-NEXT:    buffer_load_dword v14, v26, s[0:3], 0 offen offset:8
+; GFX9-NEXT:    buffer_load_dword v10, v26, s[0:3], 0 offen
 ; GFX9-NEXT:    s_waitcnt vmcnt(1)
 ; GFX9-NEXT:    v_lshlrev_b64 v[22:23], v9, v[14:15]
 ; GFX9-NEXT:    s_waitcnt vmcnt(0)
@@ -740,9 +740,9 @@ define b231 @test_bitinsert_b231_var(b231 %base, i32 %val, i32 %off) {
 ; GFX9-NEXT:    v_lshrrev_b64 v[14:15], v24, v[14:15]
 ; GFX9-NEXT:    v_or_b32_e32 v23, v23, v21
 ; GFX9-NEXT:    v_or_b32_e32 v22, v22, v20
-; GFX9-NEXT:    buffer_load_dword v18, v8, s[0:3], 0 offen offset:8
-; GFX9-NEXT:    buffer_load_dword v21, v8, s[0:3], 0 offen offset:4
-; GFX9-NEXT:    buffer_load_dword v20, v8, s[0:3], 0 offen
+; GFX9-NEXT:    buffer_load_dword v18, v27, s[0:3], 0 offen offset:8
+; GFX9-NEXT:    buffer_load_dword v21, v27, s[0:3], 0 offen offset:4
+; GFX9-NEXT:    buffer_load_dword v20, v27, s[0:3], 0 offen
 ; GFX9-NEXT:    v_bfi_b32 v8, v23, 0, v3
 ; GFX9-NEXT:    v_bfi_b32 v25, v22, 0, v2
 ; GFX9-NEXT:    v_lshlrev_b64 v[10:11], v9, v[10:11]
