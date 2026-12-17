@@ -771,6 +771,19 @@ static bool delayHasHazard(const MipsSubtarget &STI,
   return HasHazard;
 }
 
+/// Return true if Opcode is a floating-point multiplication.
+static bool isFPMul(unsigned Opcode) {
+  switch (Opcode) {
+  case Mips::FMUL_S:
+  case Mips::FMUL_D:
+  case Mips::FMUL_D32:
+  case Mips::FMUL_D64:
+    return true;
+  default:
+    return false;
+  }
+}
+
 /// This function searches range [Begin, End) for an instruction that can be
 /// moved to the delay slot. Returns true on success.
 template <typename IterTy>
@@ -824,6 +837,13 @@ static bool searchRange(MachineBasicBlock &MBB, IterTy Begin, IterTy End,
     // In mips1-4, should not put mflo into the delay slot for the return.
     if ((IsMFLOMFHI(CurrI->getOpcode())) &&
         (!STI.hasMips32() && !STI.hasMips5()))
+      continue;
+
+    // With -mfix4300, keep FP multiplications out of delay slots. If the
+    // instruction at the branch target is a multiplication, it can give a wrong
+    // result on the VR4300, and MipsMulMulBugFix cannot put a nop between them
+    // there.
+    if (STI.getCLOpts().mfix4300 && isFPMul(CurrI->getOpcode()))
       continue;
 
     // This is complicated by the tail call optimization. For non-PIC code

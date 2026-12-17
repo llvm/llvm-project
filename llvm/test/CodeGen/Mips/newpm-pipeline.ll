@@ -289,8 +289,8 @@
 ; MIPS-MFIX4300-NEXT:     patchable-function
 ; MIPS-MFIX4300-NEXT:     mips-expand-pseudo
 ; MIPS-MFIX4300-NEXT:     mips-micromips-size-reduce
-; MIPS-MFIX4300-NEXT:     mips-mul-mul-bug-fix
 ; MIPS-MFIX4300-NEXT:     mips-delay-slot-filler
+; MIPS-MFIX4300-NEXT:     mips-mul-mul-bug-fix
 ; MIPS-MFIX4300-NEXT:     mips-branch-expansion
 ; MIPS-MFIX4300-NEXT:     mips-constant-islands
 ; MIPS-MFIX4300-NEXT:     funclet-layout
