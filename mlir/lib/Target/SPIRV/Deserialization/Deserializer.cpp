@@ -1596,13 +1596,8 @@ spirv::Deserializer::processStructType(ArrayRef<uint32_t> operands) {
 
   for (auto op : llvm::drop_begin(operands, 1)) {
     Type memberType = getType(op);
-    bool typeForwardPtr = (typeForwardPointerIDs.count(op) != 0);
-    bool deferredType =
-        llvm::any_of(deferredTypesInfos, [op](const DeferredTypeInfo &info) {
-          return info.getResultId() == op;
-        });
 
-    if (!memberType && !typeForwardPtr && !deferredType)
+    if (!memberType && !isUnresolvedTypeReference(op))
       return emitError(unknownLoc, "OpTypeStruct references undefined <id> ")
              << op;
 
