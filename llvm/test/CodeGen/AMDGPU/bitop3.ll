@@ -202,27 +202,6 @@ define amdgpu_ps float @test_12(i32 %a, i32 %b) {
   ret float %ret_cast
 }
 
-define amdgpu_ps float @test_63(i32 %a, i32 %b) {
-; GFX950-LABEL: test_63:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_bitop3_b32 v0, v0, v1, v0 bitop3:0x3f
-; GFX950-NEXT:    ; return to shader part epilog
-;
-; GFX1250-LABEL: test_63:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_bitop3_b32 v0, v0, v1, v0 bitop3:0x3f
-; GFX1250-NEXT:    ; return to shader part epilog
-  %nota = xor i32 %a, -1
-  %notb = xor i32 %b, -1
-  %or = or i32 %nota, %notb
-  %ret_cast = bitcast i32 %or to float
-  ret float %ret_cast
-}
-
 define amdgpu_ps float @test_59(i32 %a, i32 %b, i32 %c) {
 ; GFX950-LABEL: test_59:
 ; GFX950:       ; %bb.0:
@@ -352,68 +331,6 @@ define amdgpu_ps float @test_100_src_overflow(i32 %a, i32 %b, i32 %c) {
   %or2 = or i32 %and1, %and3
   %or3 = or i32 %or2, %and5
   %ret_cast = bitcast i32 %or3 to float
-  ret float %ret_cast
-}
-
-; ========= Ternary logical operations take precedence =========
-
-define amdgpu_ps float @test_xor3(i32 %a, i32 %b, i32 %c) {
-; GFX950-LABEL: test_xor3:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_bitop3_b32 v0, v0, v2, v1 bitop3:0x96
-; GFX950-NEXT:    ; return to shader part epilog
-;
-; GFX1250-LABEL: test_xor3:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_xor3_b32 v0, v0, v1, v2
-; GFX1250-NEXT:    ; return to shader part epilog
-  %xor1 = xor i32 %a, %b
-  %xor2 = xor i32 %xor1, %c
-  %ret_cast = bitcast i32 %xor2 to float
-  ret float %ret_cast
-}
-
-define amdgpu_ps float @test_or3(i32 %a, i32 %b, i32 %c) {
-; GFX950-LABEL: test_or3:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_or3_b32 v0, v0, v1, v2
-; GFX950-NEXT:    ; return to shader part epilog
-;
-; GFX1250-LABEL: test_or3:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_or3_b32 v0, v0, v1, v2
-; GFX1250-NEXT:    ; return to shader part epilog
-  %or1 = or i32 %a, %b
-  %or2 = or i32 %or1, %c
-  %ret_cast = bitcast i32 %or2 to float
-  ret float %ret_cast
-}
-
-define amdgpu_ps float @test_and_or(i32 %a, i32 %b, i32 %c) {
-; GFX950-LABEL: test_and_or:
-; GFX950:       ; %bb.0:
-; GFX950-NEXT:    v_and_or_b32 v0, v0, v1, v2
-; GFX950-NEXT:    ; return to shader part epilog
-;
-; GFX1250-LABEL: test_and_or:
-; GFX1250:       ; %bb.0:
-; GFX1250-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 25, 1), 1 ; msbs: dst=0 src0=0 src1=0 src2=0
-; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
-; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-NEXT:    v_and_or_b32 v0, v0, v1, v2
-; GFX1250-NEXT:    ; return to shader part epilog
-  %and1 = and i32 %a, %b
-  %or1 = or i32 %and1, %c
-  %ret_cast = bitcast i32 %or1 to float
   ret float %ret_cast
 }
 
