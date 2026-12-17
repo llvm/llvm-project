@@ -1633,7 +1633,7 @@ private:
 
 MachineBasicBlock *
 PeelingModuloScheduleExpander::peelKernel(LoopPeelDirection LPD) {
-  MachineBasicBlock *NewBB = PeelSingleBlockLoop(LPD, BB, MRI, TII, &MDTU);
+  MachineBasicBlock *NewBB = PeelSingleBlockLoop(LPD, BB, MRI, TII, &MDTU, LIS);
   if (LPD == LPD_Front)
     PeeledFront.push_back(NewBB);
   else
@@ -1906,6 +1906,8 @@ MachineBasicBlock *PeelingModuloScheduleExpander::CreateLCSSAExitingBlock() {
 
   MachineBasicBlock *NewBB = MF.CreateMachineBasicBlock(BB->getBasicBlock());
   MF.insert(std::next(BB->getIterator()), NewBB);
+  if (LIS)
+    LIS->insertMBBInMaps(NewBB);
 
   // Clone all phis in BB into NewBB and rewrite.
   for (MachineInstr &MI : BB->phis()) {

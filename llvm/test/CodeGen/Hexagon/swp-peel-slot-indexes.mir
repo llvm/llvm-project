@@ -1,0 +1,42 @@
+# RUN: llc -mtriple=hexagon -run-pass=pipeliner %s -o - | FileCheck %s
+
+# PR253484: The pipeliner visits bb.3 first. Its chained PHIs trigger peeling.
+# The default expander must then be able to register new blocks for bb.1.
+# Pipelining reduces both hardware loop counts from eight to seven.
+
+---
+name: expand_after_peeling
+body: |
+  ; CHECK-LABEL: name: expand_after_peeling
+  ; CHECK: L2_loadri_io
+  ; CHECK: J2_loop0i [[FIRST:%bb\.[0-9]+]], 7,
+  ; CHECK: ENDLOOP0 [[FIRST]],
+  ; CHECK: A2_xor
+  ; CHECK: J2_loop0i [[SECOND:%bb\.[0-9]+]], 7,
+  ; CHECK: ENDLOOP0 [[SECOND]],
+  ; CHECK: = A2_add %
+
+  bb.0:
+    liveins: $r0
+    %0:intregs = COPY $r0
+    J2_loop0i %bb.1, 8, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+
+  bb.1:
+    %1:intregs = L2_loadri_io %0, 0
+    %2:intregs = A2_addi %1, 2
+    ENDLOOP0 %bb.1, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+
+  bb.2:
+    J2_loop0i %bb.3, 8, implicit-def $lc0, implicit-def $sa0, implicit-def $usr
+
+  bb.3:
+    %3:intregs = PHI %0, %bb.2, %4, %bb.3
+    %4:intregs = PHI %0, %bb.2, %7, %bb.3
+    %5:intregs = L2_loadrub_io %0, 0
+    %6:intregs = A2_xor %4, %5
+    %7:intregs = A2_add %6, %3
+    ENDLOOP0 %bb.3, implicit-def $pc, implicit-def $lc0, implicit $sa0, implicit $lc0
+
+  bb.4:
+    PS_jmpret $r31, implicit-def $pc
+...
