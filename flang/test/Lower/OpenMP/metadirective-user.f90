@@ -1265,6 +1265,7 @@ end subroutine
 ! CHECK-LABEL: func.func @_QPtest_lbound_conditions(
 ! CHECK-SAME:    %[[ARG0:.*]]: !fir.ref<i32>
 ! CHECK:         %[[D:.*]]:2 = hlfir.declare %[[ARG0]]
+! CHECK-NOT:     fir.if
 ! CHECK:         %[[C0:.*]] = arith.constant 0 : index
 ! CHECK:         %[[LOADD:.*]] = fir.load %[[D]]#0 : !fir.ref<i32>
 ! CHECK:         %[[SH:.*]] = fir.shape_shift %[[C0]], %{{.*}} : (index, index) -> !fir.shapeshift<1>
@@ -1272,7 +1273,8 @@ end subroutine
 ! CHECK:         %[[BCONV:.*]] = fir.convert %[[BOX]] : (!fir.box<!fir.array<2xi32>>) -> !fir.box<none>
 ! CHECK:         %[[LB:.*]] = fir.call @_FortranALboundDim(%[[BCONV]], %[[LOADD]],
 ! CHECK:         %[[LB32:.*]] = fir.convert %[[LB]] : (i64) -> i32
-! CHECK:         %[[COND:.*]] = arith.cmpi sge, %[[LB32]],
+! CHECK:         %[[C0_I32:.*]] = arith.constant 0 : i32
+! CHECK:         %[[COND:.*]] = arith.cmpi sge, %[[LB32]], %[[C0_I32]] : i32
 ! CHECK:         fir.if %[[COND]] {
 ! CHECK-NEXT:      omp.taskwait
 ! CHECK-NEXT:    } else {

@@ -949,6 +949,16 @@ TEST_F(OpenMPContextTest, UserConditionInStrictSubset) {
   G.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
   EXPECT_EQ(Best(G, B), 1);
   EXPECT_EQ(Best(B, G), 0);
+
+  // Once the first tied variant is eliminated, a later one without a condition
+  // still searches all tied variants for a superset.
+  VariantMatchInfo A1;
+  A1.addTrait(TraitProperty::user_condition_true, "");
+  A1.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  A1.UserCondition = "b";
+  EXPECT_EQ(getBestVariantMatchForContext(
+                SmallVector<VariantMatchInfo, 3>{A1, G, B}, Context),
+            2);
 }
 
 TEST_F(OpenMPContextTest, ISANamesInStrictSubset) {
