@@ -57,6 +57,30 @@ struct AttributeType : PyConcreteType<AttributeType> {
 };
 
 //===-------------------------------------------------------------------===//
+// BlockType
+//===-------------------------------------------------------------------===//
+
+struct BlockType : PyConcreteType<BlockType> {
+  static constexpr IsAFunctionTy isaFunction = mlirTypeIsAPDLBlockType;
+  static constexpr GetTypeIDFunctionTy getTypeIdFunction =
+      mlirPDLBlockTypeGetTypeID;
+  static constexpr const char *pyClassName = "BlockType";
+  static inline const MlirStringRef name = mlirPDLBlockTypeGetName();
+  using Base::Base;
+
+  static void bindDerived(ClassTy &c) {
+    c.def_static(
+        "get",
+        [](DefaultingPyMlirContext context) {
+          return BlockType(context->getRef(),
+                           mlirPDLBlockTypeGet(context.get()->get()));
+        },
+        "Get an instance of BlockType in given context.",
+        nb::arg("context").none() = nb::none());
+  }
+};
+
+//===-------------------------------------------------------------------===//
 // OperationType
 //===-------------------------------------------------------------------===//
 
@@ -112,6 +136,30 @@ struct RangeType : PyConcreteType<RangeType> {
 };
 
 //===-------------------------------------------------------------------===//
+// RegionType
+//===-------------------------------------------------------------------===//
+
+struct RegionType : PyConcreteType<RegionType> {
+  static constexpr IsAFunctionTy isaFunction = mlirTypeIsAPDLRegionType;
+  static constexpr GetTypeIDFunctionTy getTypeIdFunction =
+      mlirPDLRegionTypeGetTypeID;
+  static constexpr const char *pyClassName = "RegionType";
+  static inline const MlirStringRef name = mlirPDLRegionTypeGetName();
+  using Base::Base;
+
+  static void bindDerived(ClassTy &c) {
+    c.def_static(
+        "get",
+        [](DefaultingPyMlirContext context) {
+          return RegionType(context->getRef(),
+                            mlirPDLRegionTypeGet(context.get()->get()));
+        },
+        "Get an instance of RegionType in given context.",
+        nb::arg("context").none() = nb::none());
+  }
+};
+
+//===-------------------------------------------------------------------===//
 // TypeType
 //===-------------------------------------------------------------------===//
 
@@ -162,8 +210,10 @@ struct ValueType : PyConcreteType<ValueType> {
 static void populateDialectPDLSubmodule(nanobind::module_ &m) {
   PDLType::bind(m);
   AttributeType::bind(m);
+  BlockType::bind(m);
   OperationType::bind(m);
   RangeType::bind(m);
+  RegionType::bind(m);
   TypeType::bind(m);
   ValueType::bind(m);
 }

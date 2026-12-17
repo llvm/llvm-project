@@ -40,6 +40,52 @@ class AttributeOp(AttributeOp):
 
 
 @_ods_cext.register_operation(_Dialect, replace=True)
+class BlockArgOp(BlockArgOp):
+    """Specialization for PDL block_arg op class."""
+
+    def __init__(
+        self,
+        parent: Union[OpView, Operation, Value],
+        index: Union[IntegerAttr, int],
+        *,
+        valueType: Optional[Union[OpView, Operation, Value]] = None,
+        loc=None,
+        ip=None,
+    ):
+        parent = _get_value(parent)
+        valueType = valueType if valueType is None else _get_value(valueType)
+        result = pdl.ValueType.get()
+        super().__init__(result, parent, index, valueType=valueType, loc=loc, ip=ip)
+
+
+@_ods_cext.register_operation(_Dialect, replace=True)
+class BlockOp(BlockOp):
+    """Specialization for PDL block op class."""
+
+    def __init__(
+        self,
+        parent: Union[OpView, Operation, Value],
+        index: Union[IntegerAttr, int],
+        *,
+        argCount: Optional[Union[IntegerAttr, int]] = None,
+        argCountAtLeast: Optional[bool] = None,
+        loc=None,
+        ip=None,
+    ):
+        parent = _get_value(parent)
+        result = pdl.BlockType.get()
+        super().__init__(
+            result,
+            parent,
+            index,
+            argCount=argCount,
+            argCountAtLeast=argCountAtLeast,
+            loc=loc,
+            ip=ip,
+        )
+
+
+@_ods_cext.register_operation(_Dialect, replace=True)
 class OperandOp(OperandOp):
     """Specialization for PDL operand op class."""
 
@@ -82,6 +128,9 @@ class OperationOp(OperationOp):
         attributes: Optional[Mapping[str, Union[OpView, Operation, Value]]] = None,
         types: Optional[Sequence[Union[OpView, Operation, Value]]] = None,
         *,
+        parentBlock: Optional[Union[OpView, Operation, Value]] = None,
+        regionCount: Optional[Union[IntegerAttr, int]] = None,
+        insertBeforeOp: Optional[Union[OpView, Operation, Value]] = None,
         loc=None,
         ip=None,
     ):
@@ -99,9 +148,23 @@ class OperationOp(OperationOp):
             attrValues.append(_get_value(attrValue))
         attrNames = ArrayAttr.get(attrNames)
         types = _get_values(types)
+        parentBlock = parentBlock if parentBlock is None else _get_value(parentBlock)
+        insertBeforeOp = (
+            insertBeforeOp if insertBeforeOp is None else _get_value(insertBeforeOp)
+        )
         result = pdl.OperationType.get()
         super().__init__(
-            result, args, attrValues, attrNames, types, opName=name, loc=loc, ip=ip
+            result,
+            args,
+            attrValues,
+            attrNames,
+            types,
+            opName=name,
+            parentBlock=parentBlock,
+            regionCount=regionCount,
+            insertBeforeOp=insertBeforeOp,
+            loc=loc,
+            ip=ip,
         )
 
 
@@ -128,6 +191,24 @@ class PatternOp(PatternOp):
 
 
 pattern = region_op(PatternOp.__base__)
+
+
+@_ods_cext.register_operation(_Dialect, replace=True)
+class RegionOp(RegionOp):
+    """Specialization for PDL region op class."""
+
+    def __init__(
+        self,
+        parent: Union[OpView, Operation, Value],
+        index: Union[IntegerAttr, int],
+        *,
+        empty: Optional[bool] = None,
+        loc=None,
+        ip=None,
+    ):
+        parent = _get_value(parent)
+        result = pdl.RegionType.get()
+        super().__init__(result, parent, index, empty=empty, loc=loc, ip=ip)
 
 
 @_ods_cext.register_operation(_Dialect, replace=True)
