@@ -536,19 +536,20 @@ define <4 x float> @test_frexp_v4f32_v4i32_only_use_fract(<4 x float> %a) nounwi
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     r21 = r0
-; CHECK-NEXT:    }
-; CHECK-NEXT:    {
-; CHECK-NEXT:     memd(r18+#8) = r21:20
 ; CHECK-NEXT:     memd(r18+#0) = r17:16
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
+; CHECK-NEXT:     memd(r18+#8) = r21:20
 ; CHECK-NEXT:     r17:16 = memd(r29+#32)
+; CHECK-EMPTY:
+; CHECK-NEXT:    } :mem_noshuf // 8-byte Folded Reload
+; CHECK-NEXT:    {
 ; CHECK-NEXT:     r19:18 = memd(r29+#24)
+; CHECK-NEXT:     r21:20 = memd(r29+#16)
 ; CHECK-NEXT:    } // 8-byte Folded Reload
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r21:20 = memd(r29+#16)
-; CHECK-NEXT:     dealloc_return
-; CHECK-NEXT:    } // 8-byte Folded Reload
+; CHECK-NEXT:     r31:30 = dealloc_return(r30):raw
+; CHECK-NEXT:    }
   %result = call { <4 x float>, <4 x i32> } @llvm.frexp.v4f32.v4i32(<4 x float> %a)
   %result.0 = extractvalue { <4 x float>, <4 x i32> } %result, 0
   ret <4 x float> %result.0

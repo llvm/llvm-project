@@ -662,8 +662,8 @@ define <2 x double> @fpext(<2 x float> %a) {
 ; CHECK:         .cfi_startproc
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    {
-; CHECK-NEXT:     r7:6 = convert_sf2df(r3)
 ; CHECK-NEXT:     r5:4 = convert_sf2df(r2)
+; CHECK-NEXT:     r7:6 = convert_sf2df(r3)
 ; CHECK-NEXT:    }
 ; CHECK-NEXT:    {
 ; CHECK-NEXT:     jumpr r31

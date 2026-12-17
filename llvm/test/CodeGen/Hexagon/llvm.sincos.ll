@@ -526,19 +526,20 @@ define { <2 x float>, <2 x float> } @test_sincos_v2f32(<2 x float> %a) #0 {
 ; BASE-NEXT:    }
 ; BASE-NEXT:    {
 ; BASE-NEXT:     r17 = r0
-; BASE-NEXT:    }
-; BASE-NEXT:    {
-; BASE-NEXT:     memd(r18+#8) = r17:16
 ; BASE-NEXT:     memd(r18+#0) = r21:20
 ; BASE-NEXT:    }
 ; BASE-NEXT:    {
+; BASE-NEXT:     memd(r18+#8) = r17:16
 ; BASE-NEXT:     r17:16 = memd(r29+#16)
+; BASE-EMPTY:
+; BASE-NEXT:    } :mem_noshuf // 8-byte Folded Reload
+; BASE-NEXT:    {
 ; BASE-NEXT:     r19:18 = memd(r29+#8)
+; BASE-NEXT:     r21:20 = memd(r29+#0)
 ; BASE-NEXT:    } // 8-byte Folded Reload
 ; BASE-NEXT:    {
-; BASE-NEXT:     r21:20 = memd(r29+#0)
-; BASE-NEXT:     dealloc_return
-; BASE-NEXT:    } // 8-byte Folded Reload
+; BASE-NEXT:     r31:30 = dealloc_return(r30):raw
+; BASE-NEXT:    }
 ;
 ; GNU-LABEL: test_sincos_v2f32:
 ; GNU:       // %bb.0:
@@ -616,19 +617,20 @@ define { <2 x float>, <2 x float> } @test_sincos_v2f32(<2 x float> %a) #0 {
 ; MUSL-NEXT:    }
 ; MUSL-NEXT:    {
 ; MUSL-NEXT:     r17 = r0
-; MUSL-NEXT:    }
-; MUSL-NEXT:    {
-; MUSL-NEXT:     memd(r18+#8) = r17:16
 ; MUSL-NEXT:     memd(r18+#0) = r21:20
 ; MUSL-NEXT:    }
 ; MUSL-NEXT:    {
+; MUSL-NEXT:     memd(r18+#8) = r17:16
 ; MUSL-NEXT:     r17:16 = memd(r29+#16)
+; MUSL-EMPTY:
+; MUSL-NEXT:    } :mem_noshuf // 8-byte Folded Reload
+; MUSL-NEXT:    {
 ; MUSL-NEXT:     r19:18 = memd(r29+#8)
+; MUSL-NEXT:     r21:20 = memd(r29+#0)
 ; MUSL-NEXT:    } // 8-byte Folded Reload
 ; MUSL-NEXT:    {
-; MUSL-NEXT:     r21:20 = memd(r29+#0)
-; MUSL-NEXT:     dealloc_return
-; MUSL-NEXT:    } // 8-byte Folded Reload
+; MUSL-NEXT:     r31:30 = dealloc_return(r30):raw
+; MUSL-NEXT:    }
   %result = call { <2 x float>, <2 x float> } @llvm.sincos.v2f32(<2 x float> %a)
   ret { <2 x float>, <2 x float> } %result
 }

@@ -2348,6 +2348,8 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
       MIB->setOffset(*LastNonNop, static_cast<uint32_t>(Offset));
   };
 
+  // The first instruction can always have CFI instructions before it.
+  bool EmitPrecedingCFI = true;
   for (auto I = Instructions.begin(), E = Instructions.end(); I != E; ++I) {
     const uint32_t Offset = I->first;
     MCInst &Instr = I->second;
@@ -2399,8 +2401,9 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
         updateOffset(LastInstrOffset);
       }
     }
-    if (Offset == getFirstInstructionOffset()) {
-      // Add associated CFI pseudos in the first offset
+
+    if (EmitPrecedingCFI) {
+      // Add associated CFI pseudos before the instruction.
       addCFIPlaceholders(Offset, InsertBB);
     }
 
@@ -2410,9 +2413,19 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
       LastInstrOffset = Offset;
     InsertBB->addInstruction(std::move(Instr));
 
+    if (IsBlockEnd) {
+      // If this is the end of the block, then delay emitting any CFI
+      // instructions into the next block.
+      EmitPrecedingCFI = true;
+      PrevBB = InsertBB;
+      InsertBB = nullptr;
+      continue;
+    }
+
     // Add associated CFI instrs. We always add the CFI instruction that is
-    // located immediately after this instruction, since the next CFI
-    // instruction reflects the change in state caused by this instruction.
+    // located immediately after a non-terminating instruction, since the next
+    // CFI instruction reflects the change in state caused by the current
+    // instruction.
     auto NextInstr = std::next(I);
     uint64_t CFIOffset;
     if (NextInstr != E)
@@ -2422,12 +2435,11 @@ Error BinaryFunction::buildCFG(MCPlusBuilder::AllocatorIdTy AllocatorId) {
 
     // Note: this potentially invalidates instruction pointers/iterators.
     addCFIPlaceholders(CFIOffset, InsertBB);
-
-    if (IsBlockEnd) {
-      PrevBB = InsertBB;
-      InsertBB = nullptr;
-    }
+    EmitPrecedingCFI = false;
   }
+  // Note that we can have extra CFI instructions after the last instruction in
+  // the function. Compilers and assemblers can create them, but they don't
+  // affect unwinding so we can just ignore them.
 
   if (BasicBlocks.empty()) {
     setSimple(false);
@@ -2976,18 +2988,27 @@ struct CFISnapshotDiff : public CFISnapshot {
       if (RestoredCFAReg)
         return true;
       RestoredCFAReg = true;
-      return CFAReg == Instr.getRegister();
+      // This can only redundant if the CFA offset is defined by a later
+      // instruction. Otherwise, an earlier .cfi_def_cfa with a different
+      // register could be emitted, which this instruction needs to overwrite.
+      return RestoredCFAOffset && CFAReg == Instr.getRegister();
     case MCCFIInstruction::OpDefCfaOffset:
       if (RestoredCFAOffset)
         return true;
       RestoredCFAOffset = true;
-      return CFAOffset == Instr.getOffset();
-    case MCCFIInstruction::OpDefCfa:
+      // This can only redundant if the CFA register is defined by a later
+      // instruction. Otherwise, an earlier .cfi_def_cfa with a different
+      // offset could be emitted, which this instruction needs to overwrite.
+      return RestoredCFAReg && CFAOffset == Instr.getOffset();
+    case MCCFIInstruction::OpDefCfa: {
       if (RestoredCFAReg && RestoredCFAOffset)
         return true;
+      bool Redundant = (RestoredCFAReg || CFAReg == Instr.getRegister()) &&
+                       (RestoredCFAOffset || CFAOffset == Instr.getOffset());
       RestoredCFAReg = true;
       RestoredCFAOffset = true;
-      return CFAReg == Instr.getRegister() && CFAOffset == Instr.getOffset();
+      return Redundant;
+    }
     case MCCFIInstruction::OpAdjustCfaOffset:
     case MCCFIInstruction::OpWindowSave:
     case MCCFIInstruction::OpNegateRAStateWithPC:
@@ -3204,6 +3225,8 @@ void BinaryFunction::normalizeCFIState() {
         }
       }
     }
+
+    CurBB->eraseLeadingCFIInstrs();
   }
 }
 

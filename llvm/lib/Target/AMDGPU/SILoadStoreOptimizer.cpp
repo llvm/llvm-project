@@ -120,7 +120,6 @@ class SILoadStoreOptimizer {
     InstClassEnum InstClass;
     unsigned CPol = 0;
     bool GDS = false;
-    const TargetRegisterClass *DataRC;
     bool UseST64;
     int AddrIdx[MaxAddressRegs];
     const MachineOperand *AddrReg[MaxAddressRegs];
@@ -858,8 +857,6 @@ void SILoadStoreOptimizer::CombineInfo::setMI(MachineBasicBlock::iterator MI,
 
   if (InstClass == UNKNOWN)
     return;
-
-  DataRC = LSO.getDataRegClass(*MI);
 
   switch (InstClass) {
   case DS_READ:
