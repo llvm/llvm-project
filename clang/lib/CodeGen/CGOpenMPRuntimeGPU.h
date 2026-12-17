@@ -45,9 +45,6 @@ public:
   };
 
 private:
-  /// Parallel outlined function work for workers to execute.
-  llvm::SmallVector<llvm::Function *, 16> Work;
-
   struct EntryFunctionState {
     SourceLocation Loc;
   };
@@ -145,6 +142,13 @@ public:
   /// Check if the variable length declaration is delayed:
   bool isDelayedVariableLengthDecl(CodeGenFunction &CGF,
                                    const VarDecl *VD) const override;
+
+  /// Check whether \a S is the loop the target kernel being emitted was
+  /// promoted for, to complete the promotion to a "no-loop" SPMD kernel,
+  /// mirroring Flang's MLIR promotion path.
+  bool canPromoteToNoLoop(const OMPLoopDirective &S) const override {
+    return &S == NoLoopDirective;
+  }
 
   /// Get call to __kmpc_alloc_shared
   std::pair<llvm::Value *, llvm::Value *>
@@ -322,6 +326,7 @@ public:
 
   /// Emits call of the outlined function with the provided arguments,
   /// translating these arguments to correct target-specific arguments.
+  using CGOpenMPRuntime::emitOutlinedFunctionCall;
   void
   emitOutlinedFunctionCall(CodeGenFunction &CGF, SourceLocation Loc,
                            llvm::FunctionCallee OutlinedFn,
@@ -377,6 +382,10 @@ private:
   /// true if currently emitting code for target/teams/distribute region, false
   /// - otherwise.
   bool IsInTTDRegion = false;
+
+  /// The loop the target region being emitted was promoted to no-loop for, set
+  /// by the kernel prologue and read back while the region's body is emitted.
+  const OMPLoopDirective *NoLoopDirective = nullptr;
 
   /// Map between an outlined function and its wrapper.
   llvm::DenseMap<llvm::Function *, llvm::Function *> WrapperFunctionsMap;

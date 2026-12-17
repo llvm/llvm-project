@@ -2439,10 +2439,8 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC_W_SIDE_EFFECTS(
     return selectDSAppendConsume(I, false);
   case Intrinsic::amdgcn_init_whole_wave:
     return selectInitWholeWave(I);
-  // Until we can store both the address space of the global and the LDS
-  // arguments by having tto MachineMemOperands on an intrinsic, we just trust
-  // that the argument is a global pointer (buffer pointers have been handled by
-  // a LLVM IR-level lowering).
+  // Buffer sources are lowered in IR. Generic sources must point into global
+  // memory.
   case Intrinsic::amdgcn_load_to_lds:
   case Intrinsic::amdgcn_load_async_to_lds:
   case Intrinsic::amdgcn_global_load_lds:
@@ -4236,13 +4234,13 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     //                          1     0     1
     //                          1     1     0
     //                          1     1     1
-    const uint8_t SrcBits[3] = { 0xf0, 0xcc, 0xaa };
+    ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
-    if (mi_match(Op, MRI, m_AllOnesInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(-1))) {
       Bits = 0xff;
       return true;
     }
-    if (mi_match(Op, MRI, m_ZeroInt())) {
+    if (mi_match(Op, MRI, m_SpecificICstOrSplat(0))) {
       Bits = 0;
       return true;
     }
@@ -4320,7 +4318,9 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     uint8_t LHSBitsOrig = LHSBits;
     uint8_t RHSBitsOrig = RHSBits;
 
-    auto LHSOp = BitOp3_Op(LHS, Src, MRI);
+    // Only fold an operand if this is its only user.
+    auto LHSOp = MRI.hasOneNonDBGUser(LHS) ? BitOp3_Op(LHS, Src, MRI)
+                                           : std::pair<unsigned, uint8_t>();
     if (LHSOp.first) {
       NumOpcodes += LHSOp.first;
       LHSBits = LHSOp.second;
@@ -4328,7 +4328,8 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
 
     SmallVector<Register, 3> SrcAfterLHS(Src.begin(), Src.end());
 
-    auto RHSOp = BitOp3_Op(RHS, Src, MRI);
+    auto RHSOp = MRI.hasOneNonDBGUser(RHS) ? BitOp3_Op(RHS, Src, MRI)
+                                           : std::pair<unsigned, uint8_t>();
     if (RHSOp.first) {
       NumOpcodes += RHSOp.first;
       RHSBits = RHSOp.second;
@@ -4451,20 +4452,11 @@ bool AMDGPUInstructionSelector::selectBITOP3(MachineInstr &MI) const {
   unsigned Size = MRI->getType(DstReg).getSizeInBits();
   assert((Size == 16 || Size == 32) && "unexpected VALU logic op size");
   const bool IsB32 = Size == 32;
-  if (NumOpcodes == 2 && IsB32) {
-    // Avoid using BITOP3 for OR3, XOR3, AND_OR. This is not faster but makes
-    // asm more readable. This cannot be modeled with AddedComplexity because
-    // selector does not know how many operations did we match.
-    if (mi_match(MI, *MRI, m_GXor(m_GXor(m_Reg(), m_Reg()), m_Reg())) ||
-        mi_match(MI, *MRI, m_GOr(m_GOr(m_Reg(), m_Reg()), m_Reg())) ||
-        mi_match(MI, *MRI, m_GOr(m_GAnd(m_Reg(), m_Reg()), m_Reg())))
-      return false;
-  } else if (NumOpcodes < 4) {
-    // For a uniform case threshold should be higher to account for moves
-    // between VGPRs and SGPRs. It needs one operand in a VGPR, rest two can be
-    // in SGPRs and a readtfirstlane after.
+  // Avoid using BITOP3 for OR3, XOR3, AND_OR, XNOR. This is not faster but
+  // makes asm more readable. This cannot be modeled with AddedComplexity
+  // because selector does not know how many operations did we match.
+  if (NumOpcodes == 2 && IsB32 && STI.hasNonBitOp3Equivalent(TTbl))
     return false;
-  }
 
   unsigned Opc = IsB32 ? AMDGPU::V_BITOP3_B32_e64 : AMDGPU::V_BITOP3_B16_e64;
   if (!IsB32 && STI.hasTrue16BitInsts())

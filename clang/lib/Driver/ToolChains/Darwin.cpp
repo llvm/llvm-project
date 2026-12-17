@@ -23,7 +23,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/VirtualFileSystem.h"
-#include "llvm/TargetParser/TargetParser.h"
+#include "llvm/Support/xxhash.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cstdlib> // ::getenv
 
@@ -67,7 +67,6 @@ llvm::Triple::ArchType darwin::getArchTypeForMachOArchName(StringRef Str) {
       .Cases({"arm64", "arm64e"}, llvm::Triple::aarch64)
       .Case("arm64_32", llvm::Triple::aarch64_32)
       .Cases({"amdgpu", "amdgcn"}, llvm::Triple::amdgpu)
-      .Case("r600", llvm::Triple::r600)
       .Case("nvptx", llvm::Triple::nvptx)
       .Case("nvptx64", llvm::Triple::nvptx64)
       .Case("amdil", llvm::Triple::amdil)
@@ -1140,6 +1139,11 @@ void AppleMachO::AddCudaIncludeArgs(const ArgList &DriverArgs,
 void AppleMachO::AddHIPIncludeArgs(const ArgList &DriverArgs,
                                    ArgStringList &CC1Args) const {
   RocmInstallation->AddHIPIncludeArgs(DriverArgs, CC1Args);
+}
+
+void AppleMachO::AddHIPIncludeArgsLate(const ArgList &DriverArgs,
+                                       ArgStringList &CC1Args) const {
+  RocmInstallation->AddHIPIncludeArgsLate(DriverArgs, CC1Args);
 }
 
 void AppleMachO::addSYCLIncludeArgs(const ArgList &DriverArgs,
@@ -3706,6 +3710,27 @@ void Darwin::addClangCC1ASTargetOptions(
       }
     }
   }
+}
+
+void Darwin::addImplicitModulesValidationKeys(const ArgList &DriverArgs,
+                                              ArgStringList &CC1Args) const {
+  // Rebuild implicitly built modules when the SDK is updated in place. Its
+  // SystemVersion.plist changes with every build of the SDK, so hash it instead
+  // of parsing it, as Clang doesn't have an XML parser.
+  StringRef SDKRoot =
+      DriverArgs.getLastArgValue(options::OPT_isysroot, getDriver().SysRoot);
+  if (SDKRoot.empty())
+    return;
+  SmallString<256> Path(SDKRoot);
+  llvm::sys::path::append(Path, "System", "Library", "CoreServices",
+                          "SystemVersion.plist");
+  auto Buffer = getVFS().getBufferForFile(Path);
+  if (!Buffer)
+    return;
+  uint64_t Hash = llvm::xxh3_64bits((*Buffer)->getBuffer());
+  CC1Args.push_back(DriverArgs.MakeArgString(
+      "-fimplicit-modules-validation-key=darwin-sdk-system-version:" +
+      llvm::utohexstr(Hash, /*LowerCase=*/true)));
 }
 
 DerivedArgList *

@@ -245,6 +245,24 @@ Modules maintain references to each of the headers that were part of the module 
   prebuilt modules paths (specified via `-fprebuilt-module-path`), we will
   look for a matching implicit module in the prebuilt modules paths.
 
+`-fimplicit-modules-validation-key=<key>`
+
+: Record `<key>` in each implicitly built module, and treat the module as out
+  of date if it is later loaded with a different list of keys. The option can
+  be passed multiple times; the keys are compared as an ordered list and are
+  otherwise opaque.
+
+  Keys are conservative indicators that something more permanent about the
+  environment has changed in a way that:
+  - is expensive or fragile for Clang to check,
+  - is potentially cheap for the build system to conservatively check, and
+  - will not change based on the build configuration.
+
+  These do not impact the context hash as the intent is to replace the old
+  modules in the cache to reduce cache size growth on invalidation. An example
+  of this is the SDK version of Apple SDKs on Darwin-based systems, which the
+  driver passes as a validation key.
+
 #### -cc1 Options
 
 `-fmodules-strict-context-hash`
@@ -369,6 +387,43 @@ clang -cc1 -emit-obj -o use.o use.c -fmodules -fimplicit-module-maps -fprebuilt-
 ```
 
 This way, a single directory containing multiple variants of modules can be prepared and reused. The options configuring the module cache are independent of other options.
+
+(modules-driver-clang-modules)=
+
+### Driver-managed module builds
+
+:::{warning}
+The `-fmodules-driver` feature is experimental.
+:::
+
+The `-fmodules-driver` option enables the Clang driver to automatically discover and explicitly build the Clang modules used by a compilation. See {ref}`Compiling Modules using the Clang Modules-Driver <modules-driver>` for more details.
+
+```c++
+// module.modulemap
+module HelloUniverse {
+  header "HelloUniverse.h"
+  export *
+}
+
+// HelloUniverse.h
+#pragma once
+#include <iostream>
+inline void helloUniverse() {
+  std::cout << "Hello, Universe!\n";
+}
+
+// main.cpp
+#include "HelloUniverse.h"
+int main() {
+  helloUniverse();
+}
+```
+
+Then, invoke Clang like:
+
+```sh
+clang++ -fmodules -fmodules-driver -fmodule-map-file=module.modulemap main.cpp
+```
 
 ## Module Semantics
 

@@ -2976,18 +2976,27 @@ struct CFISnapshotDiff : public CFISnapshot {
       if (RestoredCFAReg)
         return true;
       RestoredCFAReg = true;
-      return CFAReg == Instr.getRegister();
+      // This can only redundant if the CFA offset is defined by a later
+      // instruction. Otherwise, an earlier .cfi_def_cfa with a different
+      // register could be emitted, which this instruction needs to overwrite.
+      return RestoredCFAOffset && CFAReg == Instr.getRegister();
     case MCCFIInstruction::OpDefCfaOffset:
       if (RestoredCFAOffset)
         return true;
       RestoredCFAOffset = true;
-      return CFAOffset == Instr.getOffset();
-    case MCCFIInstruction::OpDefCfa:
+      // This can only redundant if the CFA register is defined by a later
+      // instruction. Otherwise, an earlier .cfi_def_cfa with a different
+      // offset could be emitted, which this instruction needs to overwrite.
+      return RestoredCFAReg && CFAOffset == Instr.getOffset();
+    case MCCFIInstruction::OpDefCfa: {
       if (RestoredCFAReg && RestoredCFAOffset)
         return true;
+      bool Redundant = (RestoredCFAReg || CFAReg == Instr.getRegister()) &&
+                       (RestoredCFAOffset || CFAOffset == Instr.getOffset());
       RestoredCFAReg = true;
       RestoredCFAOffset = true;
-      return CFAReg == Instr.getRegister() && CFAOffset == Instr.getOffset();
+      return Redundant;
+    }
     case MCCFIInstruction::OpAdjustCfaOffset:
     case MCCFIInstruction::OpWindowSave:
     case MCCFIInstruction::OpNegateRAStateWithPC:
@@ -3313,6 +3322,11 @@ void BinaryFunction::resetState() {
 
 void BinaryFunction::setTrapOnEntry() {
   clearDisasmState();
+
+  // The trap body doesn't reference jump tables found during disassembly.
+  while (!JumpTables.empty())
+    BC.detachJumpTable(*this, JumpTables.begin()->first);
+  clearList(JTSites);
 
   forEachEntryPoint([&](uint64_t Offset, const MCSymbol *Label) -> bool {
     MCInst TrapInstr;

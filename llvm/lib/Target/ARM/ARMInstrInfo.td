@@ -2836,7 +2836,7 @@ let isCall = 1, isTerminator = 1, isReturn = 1, isBarrier = 1, Uses = [SP] in {
                                  (Bcc arm_br_target:$dst, (ops 14, zero_reg))>,
                                  Requires<[IsARM]>, Sched<[WriteBr]>;
 
-  def TAILJMPr : ARMPseudoExpand<(outs), (ins tcGPR:$dst),
+  def TAILJMPr : ARMPseudoExpand<(outs), (ins GPR:$dst),
                                  4, IIC_Br, [],
                                  (BX GPR:$dst)>, Sched<[WriteBr]>,
                                  Requires<[IsARM, HasV4T]>;
@@ -6761,7 +6761,7 @@ let isPseudo = 1 in {
   def SEH_Nop_Ret : PseudoInst<(outs), (ins i32imm:$wide), NoItinerary, []>, Sched<[]>;
   def SEH_PrologEnd : PseudoInst<(outs), (ins), NoItinerary, []>, Sched<[]>;
   def SEH_EpilogStart : PseudoInst<(outs), (ins), NoItinerary, []>, Sched<[]>;
-  let isTerminator = 1 in
+  let isTerminator = 1, isBarrier = 1 in
   def SEH_EpilogEnd : PseudoInst<(outs), (ins), NoItinerary, []>, Sched<[]>;
 }
 

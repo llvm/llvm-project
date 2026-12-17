@@ -211,14 +211,18 @@ public:
     return IndirectAccessFlags;
   }
 
+  /// The caller must hold getMutex().
   size_t getNumGlobalModules() const { return GlobalModules.size(); }
   void addGlobalModule(ze_module_handle_t Module) {
+    std::lock_guard<std::mutex> Lock(Mutex);
     GlobalModules.push_back(Module);
   }
+  /// The caller must hold getMutex().
   ze_module_handle_t *getGlobalModulesArray() { return GlobalModules.data(); }
 
   L0ProgramTy *getProgramFromImage(MemoryBufferRef Image,
                                    ze_context_handle_t ZeContext) {
+    std::lock_guard<std::mutex> Lock(Mutex);
     for (auto &PGM : Programs)
       if (PGM.getMemoryBuffer() == Image && PGM.getZeContext() == ZeContext)
         return &PGM;
@@ -239,6 +243,7 @@ public:
     auto ImageOrErr = Builder.getELF();
     if (!ImageOrErr)
       return ImageOrErr.takeError();
+    std::lock_guard<std::mutex> Lock(Mutex);
     Programs.emplace_back(
         ImageId, *this, std::move(*ImageOrErr), Builder.getGlobalModule(),
         std::move(Builder.getModules()), Builder.getZeContext());
@@ -557,6 +562,8 @@ public:
                          GenericProfilerTy *ProfilerPtr) override;
   Error dataMemcpyImpl(void *DstPtr, const void *SrcPtr, int64_t Size,
                        AsyncInfoWrapperTy &AsyncInfoWrapper) override;
+  Error dataMemcpy3DImpl(const Copy3DDescTy &Copy,
+                         AsyncInfoWrapperTy &AsyncInfoWrapper) override;
   Error dataExchangeImpl(const void *SrcPtr, GenericDeviceTy &DstDev,
                          void *DstPtr, int64_t Size,
                          AsyncInfoWrapperTy &AsyncInfoWrapper,
