@@ -1381,6 +1381,43 @@ static Value *foldDependentIVs(PHINode &PN, IRBuilderBase &Builder) {
 
 // PHINode simplification
 //
+
+/// Return a PHI in the same block as \p PN that is identical to \p PN, or null.
+static PHINode *findIdenticalPHI(PHINode &PN) {
+  BasicBlock *BB = PN.getParent();
+
+  // An identical PHI uses every incoming value of PN, so only the shortest use
+  // list needs to be searched. Advance all lists together so that the longer
+  // ones are not walked in full.
+  SmallVector<Value *, 4> Vals;
+  SmallVector<Value::use_iterator, 4> UseIts;
+  for (Value *V : PN.incoming_values()) {
+    if (V->hasUseList()) {
+      Vals.push_back(V);
+      UseIts.push_back(V->use_begin());
+    }
+  }
+
+  // ConstantData has no use list.
+  if (Vals.empty()) {
+    for (PHINode &Other : BB->phis())
+      if (&Other != &PN && PN.isIdenticalToWhenDefined(&Other))
+        return &Other;
+    return nullptr;
+  }
+
+  while (true) {
+    for (unsigned I = 0, E = Vals.size(); I != E; ++I) {
+      if (UseIts[I] == Vals[I]->use_end())
+        return nullptr;
+      auto *Other = dyn_cast<PHINode>((UseIts[I]++)->getUser());
+      if (Other && Other != &PN && Other->getParent() == BB &&
+          PN.isIdenticalToWhenDefined(Other))
+        return Other;
+    }
+  }
+}
+
 Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
   if (Value *V = simplifyInstruction(&PN, SQ.getWithInstruction(&PN)))
     return replaceInstUsesWith(PN, V);
@@ -1561,19 +1598,9 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
     append_range(Res.first->second, PN.blocks());
   }
 
-  // Is there an identical PHI node in this basic block?
-  for (PHINode &IdenticalPN : PN.getParent()->phis()) {
-    // Ignore the PHI node itself.
-    if (&IdenticalPN == &PN)
-      continue;
-    // Note that even though we've just canonicalized this PHI, due to the
-    // worklist visitation order, there are no guarantess that *every* PHI
-    // has been canonicalized, so we can't just compare operands ranges.
-    if (!PN.isIdenticalToWhenDefined(&IdenticalPN))
-      continue;
-    // Just use that PHI instead then.
+  if (PHINode *IdenticalPN = findIdenticalPHI(PN)) {
     ++NumPHICSEs;
-    return replaceInstUsesWith(PN, &IdenticalPN);
+    return replaceInstUsesWith(PN, IdenticalPN);
   }
 
   // If this is an integer PHI and we know that it has an illegal type, see if
