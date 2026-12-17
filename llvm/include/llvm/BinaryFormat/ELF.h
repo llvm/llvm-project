@@ -678,7 +678,6 @@ enum : unsigned {
   EF_AMDGPU_MACH_AMDGCN_RESERVED_0X4B = 0x04b,
   EF_AMDGPU_MACH_AMDGCN_RESERVED_0X4D = 0x04d,
   EF_AMDGPU_MACH_AMDGCN_RESERVED_0X56 = 0x056,
-  EF_AMDGPU_MACH_AMDGCN_RESERVED_0X57 = 0x057,
   EF_AMDGPU_MACH_AMDGCN_RESERVED_0X60 = 0x060,
   EF_AMDGPU_MACH_AMDGCN_RESERVED_0X61 = 0x061,
 
@@ -1283,7 +1282,10 @@ enum {
   STT_HIPROC = 15,    // Highest processor-specific symbol type
 
   // AMDGPU symbol types
-  STT_AMDGPU_HSA_KERNEL = 10
+  STT_AMDGPU_HSA_KERNEL = 10,
+
+  // SPARC symbol types
+  STT_SPARC_REGISTER = 13 // Global register reserved for the application
 };
 
 enum {

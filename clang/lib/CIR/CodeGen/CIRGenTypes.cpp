@@ -110,6 +110,9 @@ std::string CIRGenTypes::getRecordTypeName(const clang::RecordDecl *recordDecl,
   policy.AlwaysIncludeTypeForTemplateArgument = true;
   policy.PrintAsCanonical = true;
   policy.SuppressTagKeyword = true;
+  // The template arguments of enclosing specializations can be enormous, and
+  // the name is made unique regardless.
+  policy.SuppressTemplateArgsInScope = true;
 
   if (recordDecl->getIdentifier())
     QualType(astContext.getCanonicalTagType(recordDecl))
@@ -400,27 +403,24 @@ mlir::Type CIRGenTypes::convertType(QualType type) {
       {
         ASTContext::BuiltinVectorTypeInfo info =
             astContext.getBuiltinVectorTypeInfo(cast<BuiltinType>(ty));
-        if (info.NumVectors != 1) {
-          cgm.errorNYI(SourceLocation(), "processing of built-in type", type);
-          resultType = cgm.sInt32Ty;
-          break;
-        }
-        // A predicate holds one bit per lane. An svmfloat8_t lane is an 8-bit
-        // integer, independent of how the scalar __mfp8 type is represented.
+        // A predicate holds one bit per lane.
         bool isPredicate = info.ElementType->isBooleanType();
-        mlir::Type eltTy;
-        if (isPredicate)
-          eltTy = builder.getUIntNTy(1);
-        else if (info.ElementType->isMFloat8Type())
-          eltTy = builder.getUInt8Ty();
-        else
-          eltTy = convertType(info.ElementType);
-        resultType =
+        mlir::Type eltTy =
+            isPredicate ? builder.getUIntNTy(1) : convertType(info.ElementType);
+        auto vecTy =
             cir::VectorType::get(eltTy, info.EC,
                                  isPredicate ? cir::VectorAbiKind::SVEPredicate
                                              : cir::VectorAbiKind::SVEData);
+        if (info.NumVectors == 1)
+          resultType = vecTy;
+        else
+          resultType = cir::SveTupleType::get(vecTy, info.NumVectors);
         break;
       }
+
+    case BuiltinType::SveCount:
+      resultType = cir::SveCountType::get(&getMLIRContext());
+      break;
 
     // Unsigned integral types.
     case BuiltinType::Char8:
@@ -463,7 +463,7 @@ mlir::Type CIRGenTypes::convertType(QualType type) {
       resultType = cgm.bFloat16Ty;
       break;
     case BuiltinType::MFloat8:
-      resultType = cgm.uInt8Ty;
+      resultType = cgm.mFloat8Ty;
       break;
     case BuiltinType::Float:
       assert(&astContext.getFloatTypeSemantics(type) ==
@@ -784,8 +784,12 @@ CIRGenTypes::clangCallConvToCIRCallConv(clang::CallingConv cc) {
     if (cgm.getTriple().isSPIROrSPIRV())
       return cir::CallingConv::SpirFunction;
     return cir::CallingConv::C;
+  case CC_PreserveNone:
+    return cir::CallingConv::PreserveNone;
   case CC_DeviceKernel:
     return cgm.getTargetCIRGenInfo().getDeviceKernelCallingConv();
+  case CC_AArch64VectorCall:
+    return cir::CallingConv::AArch64VectorCall;
   default:
     // TODO(cir): Support the remaining target-specific calling conventions.
     cgm.errorNYI(SourceLocation(), "calling convention",

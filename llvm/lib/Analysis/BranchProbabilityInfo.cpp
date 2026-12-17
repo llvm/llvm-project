@@ -497,18 +497,19 @@ computeUnlikelySuccessors(const BasicBlock *BB, const CycleInfo &CI, CycleRef C,
       if (!CmpLHSConst || !llvm::is_contained(successors(BB), B))
         continue;
       // First collapse InstChain
+      // Pass the Instruction when folding to access the denormal_fpenv.
       const DataLayout &DL = BB->getDataLayout();
       for (Instruction *I : llvm::reverse(InstChain)) {
-        CmpLHSConst = ConstantFoldBinaryOpOperands(
-            I->getOpcode(), CmpLHSConst, cast<Constant>(I->getOperand(1)), DL);
+        CmpLHSConst = ConstantFoldInstOperands(
+            I, {CmpLHSConst, cast<Constant>(I->getOperand(1))}, DL);
         if (!CmpLHSConst)
           break;
       }
       if (!CmpLHSConst)
         continue;
       // Now constant-evaluate the compare
-      Constant *Result = ConstantFoldCompareInstOperands(
-          Cmp->getPredicate(), CmpLHSConst, CmpConst, DL);
+      Constant *Result =
+          ConstantFoldInstOperands(Cmp, {CmpLHSConst, CmpConst}, DL);
       // If the result means we don't branch to the block then that block is
       // unlikely.
       if (Result && ((Result->isNullValue() && B == BI->getSuccessor(0)) ||
@@ -633,10 +634,9 @@ std::optional<uint32_t>
 BPIConstruction::getInitialEstimatedBlockWeight(const BasicBlock *BB) {
   // Returns true if \p BB has call marked with "NoReturn" attribute.
   auto hasNoReturn = [&](const BasicBlock *BB) {
-    for (const auto &I : reverse(*BB))
-      if (const CallInst *CI = dyn_cast<CallInst>(&I))
-        if (CI->hasFnAttr(Attribute::NoReturn))
-          return true;
+    for (const auto &CI : make_isa_range<CallInst>(reverse(*BB)))
+      if (CI.hasFnAttr(Attribute::NoReturn))
+        return true;
 
     return false;
   };
@@ -659,10 +659,9 @@ BPIConstruction::getInitialEstimatedBlockWeight(const BasicBlock *BB) {
     return static_cast<uint32_t>(BlockExecWeight::UNWIND);
 
   // Check if the block contains 'cold' call.
-  for (const auto &I : *BB)
-    if (const CallInst *CI = dyn_cast<CallInst>(&I))
-      if (CI->hasFnAttr(Attribute::Cold))
-        return static_cast<uint32_t>(BlockExecWeight::COLD);
+  for (const auto &CI : make_isa_range<CallInst>(*BB))
+    if (CI.hasFnAttr(Attribute::Cold))
+      return static_cast<uint32_t>(BlockExecWeight::COLD);
 
   return std::nullopt;
 }

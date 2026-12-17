@@ -595,7 +595,7 @@ Error RawMemProfReader::symbolizeAndFilterStackFrames(
 
   // For entries where all PCs in the callstack are discarded, we erase the
   // entry from the stack map.
-  llvm::SmallVector<uint64_t> EntriesToErase;
+  llvm::DenseSet<uint64_t> EntriesToErase;
   // We keep track of all prior discarded entries so that we can avoid invoking
   // the symbolizer for such entries.
   llvm::DenseSet<uint64_t> AllVAddrsToDiscard;
@@ -654,19 +654,22 @@ Error RawMemProfReader::symbolizeAndFilterStackFrames(
       return AllVAddrsToDiscard.contains(A);
     });
     if (CallStack.empty())
-      EntriesToErase.push_back(Entry.getFirst());
+      EntriesToErase.insert(Entry.getFirst());
   }
 
   // Drop the entries where the callstack is empty.
-  for (const uint64_t Id : EntriesToErase) {
+  for (const uint64_t Id : EntriesToErase)
     StackMap.erase(Id);
-    if (auto It = CallstackProfileData.find(Id);
-        It != CallstackProfileData.end()) {
-      if (It->second.AccessHistogramSize > 0)
-        free((void *)It->second.AccessHistogram);
-      CallstackProfileData.erase(It);
-    }
-  }
+
+  if (!EntriesToErase.empty())
+    CallstackProfileData.remove_if(
+        [&EntriesToErase](const std::pair<uint64_t, MemInfoBlock> &KV) {
+          if (!EntriesToErase.contains(KV.first))
+            return false;
+          if (KV.second.AccessHistogramSize > 0)
+            free((void *)KV.second.AccessHistogram);
+          return true;
+        });
 
   if (StackMap.empty())
     return make_error<InstrProfError>(
@@ -889,30 +892,11 @@ void YAMLMemProfReader::parse(StringRef YAMLData) {
   if (Doc.YamlifiedDataAccessProfiles.isEmpty())
     return;
 
-  auto ToSymHandleRef =
-      [](const memprof::SymbolHandle &Handle) -> memprof::SymbolHandleRef {
-    if (std::holds_alternative<std::string>(Handle))
-      return StringRef(std::get<std::string>(Handle));
-    return std::get<uint64_t>(Handle);
-  };
-
-  auto DataAccessProfileData = std::make_unique<memprof::DataAccessProfData>();
-  for (const auto &Record : Doc.YamlifiedDataAccessProfiles.Records)
-    if (Error E = DataAccessProfileData->setDataAccessProfile(
-            ToSymHandleRef(Record.SymHandle), Record.AccessCount,
-            Record.Locations))
-      reportFatalInternalError(std::move(E));
-
-  for (const uint64_t Hash : Doc.YamlifiedDataAccessProfiles.KnownColdStrHashes)
-    if (Error E = DataAccessProfileData->addKnownSymbolWithoutSamples(Hash))
-      reportFatalInternalError(std::move(E));
-
-  for (const std::string &Sym :
-       Doc.YamlifiedDataAccessProfiles.KnownColdSymbols)
-    if (Error E = DataAccessProfileData->addKnownSymbolWithoutSamples(Sym))
-      reportFatalInternalError(std::move(E));
-
-  setDataAccessProfileData(std::move(DataAccessProfileData));
+  auto DataOrErr =
+      DataAccessProfData::fromYaml(Doc.YamlifiedDataAccessProfiles);
+  if (!DataOrErr)
+    reportFatalInternalError(DataOrErr.takeError());
+  setDataAccessProfileData(std::move(*DataOrErr));
 }
 } // namespace memprof
 } // namespace llvm

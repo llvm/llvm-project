@@ -150,7 +150,6 @@ struct DebugTypeDeclFilePatch {
   TypeEntry *TypeName = nullptr;
   StringEntry *Directory = nullptr;
   StringEntry *FilePath = nullptr;
-  uint32_t FileID = 0;
 };
 
 /// Type for section data.

@@ -110,6 +110,17 @@ libc_test(
 )
 
 libc_test(
+    name = "c_string_test",
+    srcs = ["c_string_test.cpp"],
+    deps = [
+        "//libc/src/__support:c_string",
+        "//libc/src/__support/CPP:string",
+        "//libc/src/__support/CPP:string_view",
+        "//libc/src/__support/CPP:utility",
+    ],
+)
+
+libc_test(
     name = "char_vector_test",
     srcs = ["char_vector_test.cpp"],
     deps = [
@@ -161,5 +172,13 @@ libc_test(
         "//libc/src/__support/printf_core:printf_converter",
         "//libc/src/__support/printf_core:printf_core_structs",
         "//libc/src/__support/printf_core:printf_writer",
+    ],
+)
+
+libc_test(
+    name = "bytes_test",
+    srcs = ["bytes_test.cpp"],
+    deps = [
+        "//libc/src/__support:bytes",
     ],
 )
