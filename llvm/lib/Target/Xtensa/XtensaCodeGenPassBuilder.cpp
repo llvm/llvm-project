@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Xtensa.h"
+#include "XtensaAsmPrinter.h"
 #include "XtensaTargetMachine.h"
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/BranchRelaxation.h"
@@ -55,15 +56,15 @@ void XtensaCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
 }
 
 void XtensaCodeGenPassBuilder::addAsmPrinterBegin(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add XtensaAsmPrinterBegin
+  addModulePass(XtensaAsmPrinterBeginPass(), PMW, /*Force=*/true);
 }
 
 void XtensaCodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add XtensaAsmPrinter
+  addMachineFunctionPass(XtensaAsmPrinterPass(), PMW);
 }
 
 void XtensaCodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
-  // TODO(XFabian): Add XtensaAsmPrinterEnd
+  addModulePass(XtensaAsmPrinterEndPass(), PMW, /*Force=*/true);
 }
 
 } // namespace

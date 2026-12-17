@@ -61,8 +61,15 @@ you would see in the LLDB command interpreter. It takes:
 - `command` (required): the command to run, for example `breakpoint set --name main`.
 - `debugger` (optional): the URI of the session to run it in. When omitted, the
   command runs in the first session `lldb-mcp` created.
+- `target` (optional): the index of the target to run it against, the
+  `target_idx` of a [target resource](#resources). When omitted, the command
+  runs against the selected target.
 
 Commands run one at a time and the result comes back when the command finishes.
+
+The selected target is shared with everything else using the session. A person
+at the prompt, a script or an IDE can change it between two commands. Pass
+`target` when a command must run against a specific target.
 
 ### `sessions_list`
 
