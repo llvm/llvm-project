@@ -1291,10 +1291,8 @@ void RISCVFrameLowering::emitPrologue(MachineFunction &MF,
   }
 
   // Allocate space on the stack if necessary.
-  auto &Subtarget = MF.getSubtarget<RISCVSubtarget>();
-  const RISCVTargetLowering *TLI = Subtarget.getTargetLowering();
-  bool NeedProbe = TLI->hasInlineStackProbe(MF);
-  uint64_t ProbeSize = TLI->getStackProbeSize(MF);
+  bool NeedProbe = RVFI->hasStackProbing();
+  uint64_t ProbeSize = RVFI->getStackProbeSize();
   // With inline stack probing, at most StackProbeMaxUnprobedStack bytes above
   // SP may be left unprobed at a call, and a probing loop starts from a probed
   // SP. Each allocation is given what may follow it before the next probe;
