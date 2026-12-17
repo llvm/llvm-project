@@ -213,7 +213,6 @@ bool GetStackAddressInformation(uptr addr, uptr access_size,
 
   descr->addr = addr;
   descr->tid = t->tid();
-  descr->access_size = access_size;
   // Try to fetch precise stack frame for this access.
   AsanThread::StackFrameAccess access;
   if (!t->GetStackFrameAccessByAddr(addr, &access)) {
@@ -222,6 +221,7 @@ bool GetStackAddressInformation(uptr addr, uptr access_size,
   }
 
   descr->offset = access.offset;
+  descr->access_size = access_size;
   descr->frame_pc = access.frame_pc;
   descr->frame_descr = access.frame_descr;
 
