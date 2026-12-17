@@ -510,9 +510,6 @@ void ELFFileBase::init() {
 }
 
 template <class ELFT> void ELFFileBase::init(InputFile::Kind k) {
-  using Elf_Shdr = typename ELFT::Shdr;
-  using Elf_Sym = typename ELFT::Sym;
-
   // Initialize trivial attributes.
   const ELFFile<ELFT> &obj = getObj<ELFT>();
   emachine = obj.getHeader().e_machine;
@@ -520,7 +517,7 @@ template <class ELFT> void ELFFileBase::init(InputFile::Kind k) {
   abiVersion = obj.getHeader().e_ident[llvm::ELF::EI_ABIVERSION];
   eflags = obj.getHeader().e_flags;
 
-  ArrayRef<Elf_Shdr> sections = CHECK2(obj.sections(), this);
+  ArrayRef<typename ELFT::Shdr> sections = CHECK2(obj.sections(), this);
   rawShdrs = sections.data();
   numELFShdrs = sections.size();
   if constexpr (std::is_same_v<ELFT, ELF64LE>) {
@@ -543,7 +540,7 @@ template <class ELFT> void ELFFileBase::init(InputFile::Kind k) {
   }
 
   // Find a symbol table.
-  const Elf_Shdr *symtabSec =
+  const typename ELFT::Shdr *symtabSec =
       findSection(sections, k == SharedKind ? SHT_DYNSYM : SHT_SYMTAB);
 
   if (!symtabSec)
@@ -552,7 +549,7 @@ template <class ELFT> void ELFFileBase::init(InputFile::Kind k) {
   // Initialize members corresponding to a symbol table.
   firstGlobal = symtabSec->sh_info;
 
-  ArrayRef<Elf_Sym> eSyms = CHECK2(obj.symbols(symtabSec), this);
+  ArrayRef<typename ELFT::Sym> eSyms = CHECK2(obj.symbols(symtabSec), this);
   if (firstGlobal == 0 || firstGlobal > eSyms.size())
     Fatal(ctx) << this << ": invalid sh_info in symbol table";
 
