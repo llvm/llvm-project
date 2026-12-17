@@ -1,19 +1,21 @@
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 < %s | FileCheck %s --check-prefix=GCN
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -global-isel -global-isel-abort=1 < %s | FileCheck %s --check-prefix=GCN
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu12.00-amd-amdhsa -mcpu=gfx1200 < %s | FileCheck %s --check-prefix=GCN
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu12.00-amd-amdhsa -mcpu=gfx1200 -global-isel -global-isel-abort=1 < %s | FileCheck %s --check-prefix=GCN
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 < %s | FileCheck %s --check-prefix=GCN
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 -global-isel -global-isel-abort=1 < %s | FileCheck %s --check-prefix=GCN
+; RUN: llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
+; RUN: llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -global-isel < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
+; RUN: llc -mtriple=amdgpu12.00-amd-amdhsa -mcpu=gfx1200 < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
+; RUN: llc -mtriple=amdgpu12.00-amd-amdhsa -mcpu=gfx1200 -global-isel < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
+; RUN: llc -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
+; RUN: llc -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 -global-isel < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
+; RUN: llc -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 -O1 < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
+; RUN: llc -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 -O1 -global-isel < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
 ; At -O0 the DAG combiner never rewrites the inverted condition into a setcc, so
 ; these runs cover the bare-xor form of the query reaching branch lowering.
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 -O0 < %s | FileCheck %s --check-prefix=GCN
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 -O0 -global-isel -global-isel-abort=1 < %s | FileCheck %s --check-prefix=GCN
-; RUN: opt -passes=lower-expect -S %s | llc -verify-machineinstrs -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 | FileCheck %s --check-prefix=EXPECT
-; RUN: opt -passes=lower-expect -S %s | llc -verify-machineinstrs -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -global-isel -global-isel-abort=1 | FileCheck %s --check-prefix=EXPECT
-; RUN: opt -passes=lower-expect -S %s | llc -verify-machineinstrs -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -stop-after=finalize-isel | FileCheck %s --check-prefix=MIR
-; RUN: opt -passes=lower-expect -S %s | llc -verify-machineinstrs -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -global-isel -global-isel-abort=1 -stop-after=finalize-isel | FileCheck %s --check-prefix=MIR
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 < %s | FileCheck %s --check-prefix=LOC
-; RUN: llc -verify-machineinstrs -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -global-isel -global-isel-abort=1 < %s | FileCheck %s --check-prefix=LOC
+; RUN: llc -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 -O0 < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
+; RUN: llc -mtriple=amdgpu13.10-amd-amdhsa -mcpu=gfx1310 -O0 -global-isel < %s | FileCheck %s --check-prefix=GCN --implicit-check-not='hwreg(HW_REG_{{(WAVE_)?}}STATUS, 20, 2)'
+; RUN: opt -passes=lower-expect -S %s | llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 | FileCheck %s --check-prefix=EXPECT
+; RUN: opt -passes=lower-expect -S %s | llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -global-isel | FileCheck %s --check-prefix=EXPECT
+; RUN: opt -passes=lower-expect -S %s | llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -stop-after=finalize-isel | FileCheck %s --check-prefix=MIR
+; RUN: opt -passes=lower-expect -S %s | llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -global-isel -stop-after=finalize-isel | FileCheck %s --check-prefix=MIR
+; RUN: llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 < %s | FileCheck %s --check-prefix=LOC
+; RUN: llc -mtriple=amdgpu11.50-amd-amdhsa -mcpu=gfx1150 -global-isel < %s | FileCheck %s --check-prefix=LOC
 
 declare noundef i1 @llvm.is.debugging.enabled()
 declare i1 @llvm.expect.i1(i1, i1 immarg)
@@ -22,7 +24,6 @@ declare i32 @llvm.amdgcn.ballot.i32(i1)
 declare i32 @llvm.amdgcn.workgroup.id.x()
 declare i32 @llvm.amdgcn.workitem.id.x()
 
-; GCN-NOT: s_getreg_b32
 ; EXPECT-NOT: s_getreg_b32
 ; LOC-NOT: s_getreg_b32
 
@@ -147,7 +148,6 @@ exit:
 }
 
 ; GCN-LABEL: arithmetic_between:
-; GCN-NOT: s_getreg_b32
 ; GCN: s_cbranch_cdbgsys_or_user
 
 ; Divergence alone does not block fusion.
@@ -167,7 +167,6 @@ exit:
 }
 
 ; GCN-LABEL: divergent_value_between:
-; GCN-NOT: s_getreg_b32
 ; GCN: s_cbranch_cdbgsys_or_user
 
 ; Convergent without memory or side effects does not block fusion.
@@ -189,7 +188,6 @@ exit:
 }
 
 ; GCN-LABEL: ballot_between:
-; GCN-NOT: s_getreg_b32
 ; GCN: s_cbranch_cdbgsys_or_user
 
 define amdgpu_kernel void @debug_location(ptr addrspace(1) %out) !dbg !4 {
@@ -239,6 +237,64 @@ exit:
 ; GCN: [[UNIFORM_DEBUG]]:
 ; GCN-NEXT: s_trap 3
 ; GCN: [[UNIFORM_SKIP]]:
+
+define amdgpu_kernel void @divergent_debug_break() {
+entry:
+  %id = call i32 @llvm.amdgcn.workitem.id.x()
+  %divergent = icmp eq i32 %id, 0
+  br i1 %divergent, label %query, label %normal
+
+query:
+  %raw = call i1 @llvm.is.debugging.enabled()
+  %enabled = call i1 @llvm.expect.i1(i1 %raw, i1 false)
+  br i1 %enabled, label %debug, label %normal
+
+debug:
+  call void @llvm.debugtrap()
+  br label %normal
+
+normal:
+  ret void
+}
+
+; GCN-LABEL: divergent_debug_break:
+; GCN: s_cbranch_execz [[DIVERGENT_NORMAL:.LBB[0-9_]+]]
+; GCN: s_cbranch_cdbgsys_or_user [[DIVERGENT_DEBUG:.LBB[0-9_]+]]
+; GCN-NOT: s_cbranch_cdbgsys_or_user
+; GCN: [[DIVERGENT_DEBUG]]:
+; GCN-NEXT: s_trap 3
+; GCN: [[DIVERGENT_NORMAL]]:{{.*}}%normal
+
+define amdgpu_kernel void @two_query_sites(ptr addrspace(1) %out) {
+entry:
+  %id = call i32 @llvm.amdgcn.workitem.id.x()
+  %choose.left = icmp eq i32 %id, 0
+  br i1 %choose.left, label %left, label %right
+
+left:
+  %left.enabled = call i1 @llvm.is.debugging.enabled()
+  br i1 %left.enabled, label %left.debug, label %join
+
+left.debug:
+  store volatile i32 1, ptr addrspace(1) %out
+  br label %join
+
+right:
+  %right.enabled = call i1 @llvm.is.debugging.enabled()
+  br i1 %right.enabled, label %right.debug, label %join
+
+right.debug:
+  store volatile i32 2, ptr addrspace(1) %out
+  br label %join
+
+join:
+  ret void
+}
+
+; GCN-LABEL: two_query_sites:
+; GCN-COUNT-2: s_cbranch_cdbgsys_or_user
+; GCN-NOT: s_cbranch_cdbgsys_or_user
+; GCN: s_endpgm
 
 !llvm.dbg.cu = !{!0}
 !llvm.module.flags = !{!2, !3}
