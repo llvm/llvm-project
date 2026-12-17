@@ -295,7 +295,7 @@ if (FLANG_RT_FORTRAN_MODULES)
   flang_module_target(flang-rt-mod PUBLIC)
   add_module_barrier(flang-rt-mod.barrier flang-rt-mod)
 
-  # Tell Flang we are building its intinsic modules
+  # Tell Flang we are building its intrinsic modules
   target_compile_options(flang-rt-mod PRIVATE
     "$<$<COMPILE_LANGUAGE:Fortran>:SHELL:-Xflang -fbuilding-intrinsic-modules>"
   )
