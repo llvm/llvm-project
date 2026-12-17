@@ -380,4 +380,3 @@ void live_region_info_is_keptGH245764(struct kwset *kws, char const *p) {
   d = y[c = (end+=d)[-1]]; // no-warning
   trie = next[c]; // no-warning: 'kws->next' is still live at this point 
 }
-
