@@ -418,7 +418,7 @@ void DwarfDebug::applyDwarfVersion(unsigned DwarfVersion) {
   // is defined as of DWARF 3.
   // See GDB bug 11616 - DW_OP_form_tls_address is unimplemented
   // https://sourceware.org/bugzilla/show_bug.cgi?id=11616
-  UseGNUTLSOpcode = !TT.isOSzOS() && (tuneForGDB() || DwarfVersion < 3);
+  UseGNUTLSOpcode = tuneForGDB() || DwarfVersion < 3;
 
   UseDWARF2Bitfields = DwarfVersion < 4;
 

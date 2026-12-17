@@ -2714,6 +2714,8 @@ DebuggerKind Triple::getDefaultDebuggerTuning() const {
     return DebuggerKind::SCE;
   if (isOSAIX())
     return DebuggerKind::DBX;
+  if (isOSzOS())
+    return DebuggerKind::Default;
   return DebuggerKind::GDB;
 }
 
