@@ -2150,11 +2150,17 @@ static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
   default:
     break;
   case Instruction::UDiv:
+    // SVE divide-by-zero returns zero.
+    if (match(RHS, m_Zero()))
+      return RHS;
     // x / y is undefined if y == 0.
     if (!isKnownNonZero(RHS, Q))
       return nullptr;
     break;
   case Instruction::SDiv:
+    // SVE divide-by-zero returns zero.
+    if (match(RHS, m_Zero()))
+      return RHS;
     // x / y is undefined if y == 0.
     // x / y is undefined if x == INT_MIN and y == -1.
     // This is harder to reason about so just bail on non-constant operands.
@@ -2162,14 +2168,32 @@ static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
         !match(RHS, m_AnyIntegralConstant()))
       return nullptr;
     break;
-  case Instruction::AShr:
+  case Instruction::AShr: {
+    // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width duplicating the sign bit of
+    // LHS across the whole element.
+    const APInt *ShiftAmount;
+    if (!match(RHS, m_APInt(ShiftAmount)))
+      return nullptr;
+    unsigned BitWidth = LHS->getType()->getScalarType()->getIntegerBitWidth();
+    if (ShiftAmount->uge(BitWidth))
+      RHS = ConstantInt::get(LHS->getType(), BitWidth - 1);
+    break;
+  }
   case Instruction::LShr:
+    if (LHS == RHS)
+      return ConstantInt::get(LHS->getType(), 0);
+    [[fallthrough]];
   case Instruction::Shl: {
     // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width generating zero.
     const APInt *ShiftAmount;
-    if (!match(RHS, m_APInt(ShiftAmount)) ||
-        ShiftAmount->uge(LHS->getType()->getScalarType()->getIntegerBitWidth()))
+    if (!match(RHS, m_APInt(ShiftAmount)))
       return nullptr;
+    if (ShiftAmount->uge(LHS->getType()->getScalarType()->getIntegerBitWidth()))
+      return ConstantInt::get(LHS->getType(), 0);
     break;
   }
   }

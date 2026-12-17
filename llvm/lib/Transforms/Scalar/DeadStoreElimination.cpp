@@ -134,15 +134,6 @@ static bool isShortenableAtTheBeginning(Instruction *I) {
   return isa<AnyMemSetInst>(I);
 }
 
-static std::optional<TypeSize> getPointerSize(const Value *V,
-                                              const DataLayout &DL,
-                                              const TargetLibraryInfo &TLI,
-                                              const Function *F) {
-  ObjectSizeOpts Opts;
-  Opts.NullIsUnknownSize = NullPointerIsDefined(F);
-  return getBaseObjectSize(V, DL, &TLI, Opts);
-}
-
 namespace {
 
 enum OverwriteResult {
@@ -1203,7 +1194,7 @@ OverwriteResult DSEState::isOverwrite(const Instruction *KillingI,
   if (DeadUndObj == KillingUndObj && KillingLocSize.isPrecise() &&
       isIdentifiedObject(KillingUndObj)) {
     std::optional<TypeSize> KillingUndObjSize =
-        getPointerSize(KillingUndObj, DL, TLI, &F);
+        getBaseObjectSize(KillingUndObj, DL, &TLI);
     if (KillingUndObjSize && *KillingUndObjSize == KillingLocSize.getValue())
       return OW_Complete;
   }
