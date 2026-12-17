@@ -205,53 +205,52 @@ void test(SBDebugger &dbg, std::vector<std::string> args) {
   // to tell the callback it can terminate so we can clean up nicely.
 
   std::string err_str;
-  std::thread test_running_thread(
-      [&interp, &err_str, &baton, &process]() {
-        // Wait for the breakpoint callback to start running:
-        while (!baton.ready_to_go) {
-          // printf("TEST THREAD: waiting...\n");
-          usleep(10);
-        }
+  std::thread test_running_thread([&interp, &err_str, &baton, &process]() {
+    // Wait for the breakpoint callback to start running:
+    while (!baton.ready_to_go) {
+      // printf("TEST THREAD: waiting...\n");
+      usleep(10);
+    }
 
-        // Now signal the callback that it can run:
-        baton.signal_var = false;
+    // Now signal the callback that it can run:
+    baton.signal_var = false;
 
-        // Okay, the callback is now running, so let's make
-        // some calls that are going to fail:
-        SBCommandReturnObject expr_result;
-        SBExecutionContext exe_ctx(process);
+    // Okay, the callback is now running, so let's make
+    // some calls that are going to fail:
+    SBCommandReturnObject expr_result;
+    SBExecutionContext exe_ctx(process);
 
-        // Now keep trying to do bad things till the callback tells us to stop.
-        while (!baton.signal_var) {
-          // printf("TEST THREAD: Doing a try: %zd\n", baton.num_calls);
-          // First check the state, should always be running:
-          StateType state = process.GetState();
-          if (state != lldb::eStateRunning) {
-            err_str = "Process state was: ";
-            err_str.append(SBDebugger::StateAsCString(state));
-            err_str.append(" expecting running.");
-            // Be sure to tell the callback thread it can exit.
-            baton.ready_to_go = false;
-            return;
-          }
+    // Now keep trying to do bad things till the callback tells us to stop.
+    while (!baton.signal_var) {
+      // printf("TEST THREAD: Doing a try: %zd\n", baton.num_calls);
+      // First check the state, should always be running:
+      StateType state = process.GetState();
+      if (state != lldb::eStateRunning) {
+        err_str = "Process state was: ";
+        err_str.append(SBDebugger::StateAsCString(state));
+        err_str.append(" expecting running.");
+        // Be sure to tell the callback thread it can exit.
+        baton.ready_to_go = false;
+        return;
+      }
 
-          // Now see if we're allowed to do something we shouldn't, like run an
-          // expression:
+      // Now see if we're allowed to do something we shouldn't, like run an
+      // expression:
 
-          interp.HandleCommand("expr call_me_function()", exe_ctx, expr_result);
-          if (expr_result.Succeeded()) {
-            err_str = "Expression succeeded while running";
-            // Be sure to tell the callback thread it can exit.
-            baton.ready_to_go = false;
-            return;
-          }
+      interp.HandleCommand("expr call_me_function()", exe_ctx, expr_result);
+      if (expr_result.Succeeded()) {
+        err_str = "Expression succeeded while running";
+        // Be sure to tell the callback thread it can exit.
+        baton.ready_to_go = false;
+        return;
+      }
 
-          usleep(10);
-          // Be sure to tell the callback thread it can exit.  I would do this
-          // with a scope_exit but these drivers can't find llvm.
-          baton.ready_to_go = false;
-        }
-      });
+      usleep(10);
+      // Be sure to tell the callback thread it can exit.  I would do this
+      // with a scope_exit but these drivers can't find llvm.
+      baton.ready_to_go = false;
+    }
+  });
 
   // Okay, our test thread is running, so continue the process:
   if (!continue_to_breakpoint(dbg, process, main_thread, test_bkpt.GetID(),
