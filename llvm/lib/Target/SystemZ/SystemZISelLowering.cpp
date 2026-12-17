@@ -4512,25 +4512,36 @@ SystemZTargetLowering::lowerGlobalTLSAddresszOS(GlobalAddressSDNode *Node,
   SDValue TLSGetAddr = DAG.getNode(ISD::ADD, DL, PtrVT, FastVecPtr,
                                    DAG.getConstant(128, DL, PtrVT));
 
-  CallingConv::ID CC = CallingConv::C;
-
   // Call __tls_get_addr() via the function pointer.
-  TargetLowering::ArgListTy Args;
-  TargetLowering::ArgListEntry Entry(
-      DescriptorPtr,
-      DescriptorPtr.getValueType().getTypeForEVT(*DAG.getContext()));
-  Args.push_back(Entry);
+  auto &Regs = Subtarget.getSpecialRegisters<SystemZXPLINK64Registers>();
+  SDValue Callee = TLSGetAddr;
+  SDValue ADA;
+  getzOSCalleeAndADA(DAG, Callee, ADA, DL, Chain);
 
-  Type *RetTy = PtrVT.getTypeForEVT(*DAG.getContext());
-  TargetLowering::CallLoweringInfo CLI(DAG);
-  CLI.setDebugLoc(DL)
-      .setChain(Chain)
-      .setCallee(CC, RetTy, TLSGetAddr, std::move(Args))
-      .setNoReturn(false)
-      .setDiscardResult(false)
-      .setSExtResult(false)
-      .setZExtResult(false);
-  return LowerCallTo(CLI).first;
+  Chain = DAG.getCALLSEQ_START(Chain, 0, 0, DL);
+  SDValue Glue;
+  Chain = DAG.getCopyToReg(Chain, DL, Regs.getAddressOfCalleeRegister(), Callee,
+                           Glue);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCopyToReg(Chain, DL, SystemZ::R1D, DescriptorPtr, Glue);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCopyToReg(Chain, DL, Regs.getADARegister(), ADA, Glue);
+  Glue = Chain.getValue(1);
+
+  const uint32_t *Mask = Subtarget.getRegisterInfo()->getCallPreservedMask(
+      DAG.getMachineFunction(), CallingConv::C);
+  SDValue Ops[] = {Chain,
+                   DAG.getRegister(Regs.getAddressOfCalleeRegister(), PtrVT),
+                   DAG.getRegister(SystemZ::R1D, PtrVT),
+                   DAG.getRegister(Regs.getADARegister(), PtrVT),
+                   DAG.getRegisterMask(Mask),
+                   Glue};
+  Chain = DAG.getNode(SystemZISD::CALL, DL,
+                      DAG.getVTList(MVT::Other, MVT::Glue), Ops);
+  Glue = Chain.getValue(1);
+  Chain = DAG.getCALLSEQ_END(Chain, 0, 0, Glue, DL);
+  Glue = Chain.getValue(1);
+  return DAG.getCopyFromReg(Chain, DL, SystemZ::R3D, PtrVT, Glue);
 }
 
 SDValue SystemZTargetLowering::lowerBlockAddress(BlockAddressSDNode *Node,
