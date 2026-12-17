@@ -936,17 +936,12 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     return VecTy.getElementType() == EltTy;
   };
   // Elements that fit in a GPR or an FPR are inserted with vmv.s.x or vfmv.s.f
-  // and vslideup. On RV32, a 64-bit FP element is inserted from an FPR, and a
-  // 64-bit integer element is split into two halves.
+  // and vslideup. On RV32, other 64-bit elements are split into two halves.
   LegalityPredicate InsertVectorEltScalarPred =
-      [=, &ST](const LegalityQuery &Query) {
+      [=](const LegalityQuery &Query) {
         LLT EltTy = Query.Types[1];
-        if (!Query.Types[0].isScalableVector() ||
-            !(EltTy.isInteger() || EltTy.isFloat()))
-          return false;
-        if (EltTy.getSizeInBits() <= XLen || EltTy.isInteger())
-          return true;
-        return ST.hasStdExtD() && ST.hasVInstructionsF64();
+        return Query.Types[0].isScalableVector() &&
+               (EltTy.isInteger() || EltTy.isFloat());
       };
 
   getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
@@ -1786,15 +1781,17 @@ bool RISCVLegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
   LLT MoveTy = IsLMUL1 ? VecTy : LMUL1Ty;
   auto VLMax = MIB.buildConstant(XLenTy, -1);
 
-  // On RV32, a 64-bit integer element doesn't fit in a GPR. Split it into two
-  // halves and move them into element 0 with two vslide1down on the vector
-  // viewed as i32 elements, as SelectionDAG does. With VL = 2, vslide1down
-  // moves the second i32 element to the first and puts the scalar in the
-  // second, so after the low and then the high half element 0 holds the
-  // 64-bit value. If KeepVec is true, the other elements of the vector are
-  // kept.
-  bool SplitElt = MRI.getType(Elt).isInteger() &&
-                  MRI.getType(Elt).getSizeInBits() > STI.getXLen();
+  // On RV32, a 64-bit element doesn't fit in a GPR. Unless it is an FP element
+  // that is inserted from an FPR with vfmv.s.f, split it into two halves and
+  // move them into element 0 with two vslide1down on the vector viewed as i32
+  // elements, as SelectionDAG does. With VL = 2, vslide1down moves the second
+  // i32 element to the first and puts the scalar in the second, so after the
+  // low and then the high half element 0 holds the 64-bit value. If KeepVec is
+  // true, the other elements of the vector are kept.
+  LLT EltTy = MRI.getType(Elt);
+  bool SplitElt =
+      EltTy.getSizeInBits() > STI.getXLen() &&
+      !(EltTy.isFloat() && STI.hasStdExtD() && STI.hasVInstructionsF64());
   auto BuildSplitEltInElt0 = [&](Register DstReg, bool KeepVec) {
     LLT I32Ty = LLT::scalable_vector(
         VecTy.getElementCount().getKnownMinValue() * 2, LLT::integer(32));
