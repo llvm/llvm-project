@@ -1,0 +1,3 @@
+module CBitfields {
+  header "CBitfields.h"
+}

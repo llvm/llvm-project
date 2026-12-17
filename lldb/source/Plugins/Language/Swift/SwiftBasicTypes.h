@@ -21,6 +21,11 @@ namespace lldb_private {
 namespace formatters {
 namespace swift {
 
+/// Return the `_value` child of \p valobj, a value of a standard library
+/// type such as Int or Bool, or nullptr if it can't be resolved. If \p valobj
+/// is a bitfield, return a constant value of only the bitfield's bits instead.
+lldb::ValueObjectSP GetBasicTypeValue(ValueObject &valobj);
+
 class SwiftBasicTypeSyntheticFrontEnd : public SyntheticValueProviderFrontEnd {
 public:
   SwiftBasicTypeSyntheticFrontEnd(ValueObject &backend)

@@ -439,19 +439,39 @@ public:
         llvm::expectedToOptional(clang_type.GetByteSize(exe_scope));
     auto bit_align = clang_type.GetTypeBitAlign(exe_scope);
     std::vector<swift::reflection::FieldInfo> fields;
-    if (clang_type.IsAggregateType()) {
+    auto get_typeref =
+        [&](CompilerType swift_type) -> const swift::reflection::TypeRef * {
+      auto typeref_or_err = m_runtime.GetTypeRef(swift_type, &typesystem);
+      if (!typeref_or_err) {
+        LLDB_LOG_ERRORV(GetLog(LLDBLog::Types), typeref_or_err.takeError(),
+                        "{0}");
+        return nullptr;
+      }
+      return &*typeref_or_err;
+    };
+    // Like IRGen (see ClangRecordLowering::collectUnionFields), describe a
+    // union as opaque storage without spare bits.
+    bool is_union =
+        clang_type.GetCanonicalType().GetTypeClass() == eTypeClassUnion;
+    if (clang_type.IsAggregateType() && !is_union) {
       // Recursively collect TypeInfo records for all fields.
       for (uint32_t i = 0, e = clang_type.GetNumFields(&exe_ctx); i != e; ++i) {
         std::string name;
-        uint64_t bit_offset_ptr = 0;
-        uint32_t bitfield_bit_size_ptr = 0;
-        bool is_bitfield_ptr = false;
+        uint64_t bit_offset = 0;
+        uint32_t bitfield_bit_size = 0;
+        bool is_bitfield = false;
         CompilerType field_type = clang_type.GetFieldAtIndex(
-            i, name, &bit_offset_ptr, &bitfield_bit_size_ptr, &is_bitfield_ptr);
-        if (is_bitfield_ptr) {
-          LLDB_LOG(
-              GetLog(LLDBLog::Types),
-              "[LLDBTypeInfoProvider] bitfield support is not yet implemented");
+            i, name, &bit_offset, &bitfield_bit_size, &is_bitfield);
+        if (is_bitfield) {
+          // RecordTypeInfo::getSpareBits skips fields without a TypeRef; the
+          // bitfield's type serves as one and is otherwise unused.
+          auto *typeref = get_typeref(
+              typesystem.ConvertClangTypeToSwiftType(field_type, m_flavor));
+          if (!typeref) {
+            fields.clear();
+            break;
+          }
+          i = AddBitfieldStorage(clang_type, i, e, *typeref, fields);
           continue;
         }
         CompilerType swift_type;
@@ -470,13 +490,7 @@ public:
           swift_type =
               typesystem.ConvertClangTypeToSwiftType(field_type, m_flavor);
         }
-        const swift::reflection::TypeRef *typeref = nullptr;
-        auto typeref_or_err = m_runtime.GetTypeRef(swift_type, &typesystem);
-        if (!typeref_or_err)
-          LLDB_LOG_ERRORV(GetLog(LLDBLog::Types), typeref_or_err.takeError(),
-                          "{0}");
-        else
-          typeref = &*typeref_or_err;
+        const swift::reflection::TypeRef *typeref = get_typeref(swift_type);
 
         const swift::reflection::TypeInfo *field_ti =
             GetOrCreateTypeInfo(field_type);
@@ -491,10 +505,52 @@ public:
           break;
         }
         fields.push_back(
-            {name, (unsigned)bit_offset_ptr / 8, 0, typeref, *field_ti});
+            {name, (unsigned)bit_offset / 8, 0, typeref, *field_ti});
       }
     }
     return m_runtime.emplaceClangTypeInfo(clang_type, size, bit_align, fields);
+  }
+
+  /// Append the storage of the run of bitfields that starts with field
+  /// \p first of \p record to \p fields, and return the index of the last
+  /// field in the run. Like IRGen (see
+  /// ClangRecordLowering::collectStructFields), describe it as opaque bytes
+  /// without spare bits, so multi-payload enums don't look for their tag in
+  /// them.
+  uint32_t
+  AddBitfieldStorage(CompilerType record, uint32_t first, uint32_t num_fields,
+                     const swift::reflection::TypeRef &typeref,
+                     std::vector<swift::reflection::FieldInfo> &fields) {
+    uint64_t bit_begin = 0;
+    uint64_t bit_end = 0;
+    auto add_storage = [&]() {
+      uint64_t byte_begin = bit_begin / 8;
+      uint64_t byte_end = llvm::divideCeil(bit_end, 8);
+      if (byte_end > byte_begin)
+        fields.push_back(
+            {"", (unsigned)byte_begin, 0, &typeref,
+             *m_runtime.getOpaqueStorageTypeInfo(byte_end - byte_begin)});
+    };
+    uint32_t i = first;
+    for (; i != num_fields; ++i) {
+      std::string name;
+      uint64_t bit_offset = 0;
+      uint32_t bit_size = 0;
+      bool is_bitfield = false;
+      record.GetFieldAtIndex(i, name, &bit_offset, &bit_size, &is_bitfield);
+      if (!is_bitfield)
+        break;
+      if (i == first) {
+        bit_begin = bit_offset;
+      } else if (bit_offset % 32 == 0) {
+        // Like IRGen, start a new storage unit at each 32-bit boundary.
+        add_storage();
+        bit_begin = bit_offset;
+      }
+      bit_end = bit_offset + bit_size;
+    }
+    add_storage();
+    return i - 1;
   }
 };
 
@@ -561,6 +617,19 @@ const swift::reflection::TypeInfo *SwiftLanguageRuntime::emplaceClangTypeInfo(
            swift::reflection::BitwiseBorrowability::None,
            /*AFD=*/true, swift::reflection::RecordKind::Struct, fields)});
   return it_b.first->second.get();
+}
+
+const swift::reflection::TypeInfo *
+SwiftLanguageRuntime::getOpaqueStorageTypeInfo(uint64_t byte_size) {
+  const std::lock_guard<std::recursive_mutex> locker(m_clang_type_info_mutex);
+  auto &ti = m_opaque_storage_type_info[byte_size];
+  if (!ti)
+    ti = std::make_unique<swift::reflection::BuiltinTypeInfo>(
+        byte_size, /*Alignment=*/1, /*Stride=*/byte_size,
+        /*NumExtraInhabitants=*/0,
+        swift::reflection::BitwiseBorrowability::TakableAndBorrowable,
+        /*AFD=*/false);
+  return ti.get();
 }
 
 std::optional<uint64_t>

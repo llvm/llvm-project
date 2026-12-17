@@ -695,6 +695,11 @@ protected:
                        std::optional<size_t> bit_align,
                        llvm::ArrayRef<swift::reflection::FieldInfo> fields);
 
+  /// Return the TypeInfo for \p byte_size bytes of storage without spare bits
+  /// or extra inhabitants.
+  const swift::reflection::TypeInfo *
+  getOpaqueStorageTypeInfo(uint64_t byte_size);
+
   /// Use the reflection context to build a TypeRef object.
   llvm::Expected<const swift::reflection::TypeRef &>
   GetTypeRef(CompilerType type, TypeSystemSwiftTypeRef *module_holder);
@@ -1075,6 +1080,8 @@ private:
   llvm::DenseMap<lldb::opaque_compiler_type_t,
                  std::unique_ptr<swift::reflection::RecordTypeInfo>>
       m_clang_record_type_info;
+  llvm::DenseMap<uint64_t, std::unique_ptr<swift::reflection::BuiltinTypeInfo>>
+      m_opaque_storage_type_info;
   llvm::DenseSet<lldb::opaque_compiler_type_t> m_clang_type_info_negative_cache;
   llvm::DenseMap<const char *, CompilerType> m_anonymous_clang_types;
   unsigned m_num_anonymous_clang_types = 0;
