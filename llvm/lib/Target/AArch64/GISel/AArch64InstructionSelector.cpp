@@ -3996,33 +3996,41 @@ bool AArch64InstructionSelector::selectMergeValues(
   if (RB.getID() != AArch64::GPRRegBankID)
     return false;
 
-  if (DstTy.getSizeInBits() != 64 || SrcTy.getSizeInBits() != 32)
-    return false;
-
-  auto *DstRC = &AArch64::GPR64RegClass;
-  Register SubToRegDef = MRI.createVirtualRegister(DstRC);
-  MachineInstr &SubRegMI = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
-                                    TII.get(TargetOpcode::SUBREG_TO_REG))
-                                .addDef(SubToRegDef)
-                                .addUse(I.getOperand(1).getReg())
-                                .addImm(AArch64::sub_32);
-  Register SubToRegDef2 = MRI.createVirtualRegister(DstRC);
-  // Need to anyext the second scalar before we can use bfm
-  MachineInstr &SubRegMI2 = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
-                                     TII.get(TargetOpcode::SUBREG_TO_REG))
-                                 .addDef(SubToRegDef2)
-                                 .addUse(I.getOperand(2).getReg())
-                                 .addImm(AArch64::sub_32);
-  MachineInstr &BFM =
-      *BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(AArch64::BFMXri))
-           .addDef(I.getOperand(0).getReg())
-           .addUse(SubToRegDef)
-           .addUse(SubToRegDef2)
-           .addImm(32)
-           .addImm(31);
-  constrainSelectedInstRegOperands(SubRegMI, TII, TRI, RBI);
-  constrainSelectedInstRegOperands(SubRegMI2, TII, TRI, RBI);
-  constrainSelectedInstRegOperands(BFM, TII, TRI, RBI);
+  if (DstTy.getSizeInBits() == 64 && SrcTy.getSizeInBits() == 32) {
+    auto *DstRC = &AArch64::GPR64RegClass;
+    Register SubToRegDef = MRI.createVirtualRegister(DstRC);
+    MachineInstr &SubRegMI = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
+                                      TII.get(TargetOpcode::SUBREG_TO_REG))
+                                  .addDef(SubToRegDef)
+                                  .addUse(I.getOperand(1).getReg())
+                                  .addImm(AArch64::sub_32);
+    Register SubToRegDef2 = MRI.createVirtualRegister(DstRC);
+    // Need to anyext the second scalar before we can use bfm
+    MachineInstr &SubRegMI2 = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
+                                       TII.get(TargetOpcode::SUBREG_TO_REG))
+                                   .addDef(SubToRegDef2)
+                                   .addUse(I.getOperand(2).getReg())
+                                   .addImm(AArch64::sub_32);
+    MachineInstr &BFM =
+        *BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(AArch64::BFMXri))
+             .addDef(I.getOperand(0).getReg())
+             .addUse(SubToRegDef)
+             .addUse(SubToRegDef2)
+             .addImm(32)
+             .addImm(31);
+    constrainSelectedInstRegOperands(SubRegMI, TII, TRI, RBI);
+    constrainSelectedInstRegOperands(SubRegMI2, TII, TRI, RBI);
+    constrainSelectedInstRegOperands(BFM, TII, TRI, RBI);
+  } else {
+    MachineInstr &BFM =
+        *BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(AArch64::BFMWri))
+             .addDef(I.getOperand(0).getReg())
+             .addUse(I.getOperand(1).getReg())
+             .addUse(I.getOperand(2).getReg())
+             .addImm(32 - SrcTy.getSizeInBits())
+             .addImm(SrcTy.getSizeInBits() - 1);
+    constrainSelectedInstRegOperands(BFM, TII, TRI, RBI);
+  }
   I.eraseFromParent();
   return true;
 }
