@@ -5,10 +5,7 @@
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-pixel -x hlsl -emit-llvm -finclude-default-header -disable-llvm-passes -DSEM=SV_Depth -o - %s | FileCheck %s -DSEM=SV_Depth --check-prefixes=CHECK-SPIRV,CHECK-SPIRV-SCALAR,CHECK-SPIRV-DEPTH
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-pixel -x hlsl -emit-llvm -finclude-default-header -disable-llvm-passes -DSEM=SV_DepthLessEqual -DTYPE=half -o - %s | FileCheck %s -DSEM=SV_DepthLessEqual --check-prefixes=CHECK-SPIRV,CHECK-SPIRV-SCALAR,CHECK-SPIRV-LESS
 // RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-pixel -x hlsl -emit-llvm -finclude-default-header -disable-llvm-passes -DSEM=SV_DepthGreaterEqual -DTYPE=float1 -o - %s | FileCheck %s -DSEM=SV_DepthGreaterEqual --check-prefixes=CHECK-SPIRV,CHECK-SPIRV-GREATER,CHECK-SPIRV-VECTOR
-
-// FIXME: Enable once the SPIR-V backend can store a float1x1 struct member.
-// It emits an OpCompositeExtract on a scalar for the store of the [1 x <1 x float>] member.
-// %clang_cc1 -triple spirv-pc-vulkan1.3-pixel -x hlsl -emit-llvm -finclude-default-header -disable-llvm-passes -DSEM=SV_DepthGreaterEqual -DTYPE=float1x1 -o - %s | FileCheck %s -DSEM=SV_DepthGreaterEqual --check-prefixes=CHECK-SPIRV,CHECK-SPIRV-GREATER,CHECK-SPIRV-MATRIX
+// RUN: %clang_cc1 -triple spirv-pc-vulkan1.3-pixel -x hlsl -emit-llvm -finclude-default-header -disable-llvm-passes -DSEM=SV_DepthGreaterEqual -DTYPE=float1x1 -o - %s | FileCheck %s -DSEM=SV_DepthGreaterEqual --check-prefixes=CHECK-SPIRV,CHECK-SPIRV-GREATER,CHECK-SPIRV-MATRIX
 
 #ifndef TYPE
 #define TYPE float
