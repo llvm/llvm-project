@@ -50,6 +50,24 @@ struct ConditionInfo {
 static bool calculateUpperBound(const Loop &L, ScalarEvolution &SE,
                                 ConditionInfo &Cond, bool IsExitCond) {
   if (IsExitCond) {
+    auto *BI = dyn_cast<CondBrInst>(Cond.ICmp->getParent()->getTerminator());
+    const auto *Step =
+        dyn_cast<SCEVConstant>(Cond.AddRecSCEV->getStepRecurrence(SE));
+    // Match a unit-step rotated latch of the form:
+    //   i.next = i + 1;
+    //   if (i.next < bound)
+    //     continue_loop;
+    //   else
+    //     exit_loop;
+    // Return true without modifying the original loop comparison bound.
+    // getExitCount() returns a backedge-taken count, which is one less than
+    // the bound expected by this comparison.
+    if (L.getLoopLatch() == Cond.ICmp->getParent() && BI && Step &&
+        Step->getAPInt().isOne() &&
+        (Cond.Pred == ICmpInst::ICMP_SLT || Cond.Pred == ICmpInst::ICMP_ULT) &&
+        L.contains(BI->getSuccessor(0)) && !L.contains(BI->getSuccessor(1)))
+      return true;
+
     const SCEV *ExitCount = SE.getExitCount(&L, Cond.ICmp->getParent());
     if (isa<SCEVCouldNotCompute>(ExitCount))
       return false;
