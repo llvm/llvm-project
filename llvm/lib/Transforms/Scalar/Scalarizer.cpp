@@ -905,10 +905,8 @@ bool ScalarizerVisitor::visitGetElementPtrInst(GetElementPtrInst &GEPI) {
     }
     Res[I] = Builder.CreateGEP(GEPI.getSourceElementType(), SplitOps[0],
                                ArrayRef(SplitOps).drop_front(),
-                               GEPI.getName() + ".i" + Twine(I));
-    if (GEPI.isInBounds())
-      if (GetElementPtrInst *NewGEPI = dyn_cast<GetElementPtrInst>(Res[I]))
-        NewGEPI->setIsInBounds();
+                               GEPI.getName() + ".i" + Twine(I),
+                               GEPI.getNoWrapFlags());
   }
   gather(&GEPI, Res, *VS);
   return true;

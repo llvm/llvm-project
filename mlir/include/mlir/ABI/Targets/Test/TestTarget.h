@@ -29,6 +29,7 @@
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/TypeRange.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "mlir/Support/LogicalResult.h"
 #include "llvm/Support/Error.h"
 
 namespace mlir {
@@ -59,24 +60,39 @@ FunctionClassification classify(TypeRange argTypes, Type returnType,
 ///
 /// Per-arg/return dictionary keys:
 ///   kind: StringAttr.  One of "direct", "extend", "indirect",
-///         "ignore", "expand".
+///         "indirect_aliased", "ignore", "expand".
 ///
 /// For kind = "direct" (all optional):
 ///   coerced_type:  TypeAttr.  ABI-coerced type, if different from the
 ///                  original.
 ///   can_flatten:   BoolAttr.  Defaults to true.
+///   direct_align:  IntegerAttr.  Stack-slot alignment in bytes when the
+///                  ABI sets one apart from the type's.  When set, the
+///                  rewriter emits llvm.alignstack.
+///   inreg:         BoolAttr.  Whether the value carries the inreg attribute.
+///                  Defaults to false.
 ///
-/// For kind = "extend" (coerced_type required, sign_extend optional):
+/// For kind = "extend" (coerced_type required, sign_extend and inreg
+/// optional):
 ///   coerced_type:  TypeAttr.  Required; the extended integer type.
 ///   sign_extend:   BoolAttr.  Defaults to false (zero-extend).
+///   inreg:         BoolAttr.  Whether the value carries the inreg attribute.
+///                  Defaults to false.
 ///
-/// For kind = "indirect" (indirect_align required, byval and
-/// indirect_addr_space optional):
+/// For kind = "indirect" (indirect_align required, byval,
+/// indirect_addr_space, inreg, and sret_after_this optional):
 ///   indirect_align:      IntegerAttr.  Required; alignment of the
 ///                        pointed-to object in bytes.
 ///   byval:               BoolAttr.  Defaults to true.
 ///   indirect_addr_space: IntegerAttr.  Target address space of the
 ///                        pointer.  Defaults to 0.
+///   inreg:               BoolAttr.  Whether the value carries the inreg
+///                        attribute.  Defaults to false.
+///   sret_after_this:     BoolAttr.  Whether an indirect return places the
+///                        sret parameter after 'this'.  Defaults to false.
+///
+/// For kind = "indirect_aliased": indirect_align and indirect_addr_space, as
+/// for "indirect".  It rejects byval.
 ///
 /// For kind = "ignore" / "expand": no extra keys.
 ///
@@ -90,11 +106,10 @@ FunctionClassification classify(TypeRange argTypes, Type returnType,
 ///
 /// \param attr   The dictionary attribute to parse.
 /// \param emitError  Diagnostic sink for parse errors.
-/// \returns The parsed classification, or std::nullopt on error.
-std::optional<FunctionClassification>
+/// \returns The parsed classification, or failure on error.
+FailureOr<FunctionClassification>
 parseClassificationAttr(DictionaryAttr attr,
                         function_ref<InFlightDiagnostic()> emitError);
-
 } // namespace test
 } // namespace abi
 } // namespace mlir

@@ -12,6 +12,7 @@
 //   append(size_type n, charT c); // constexpr since C++20
 
 #include <string>
+#include <stdexcept>
 #include <cassert>
 
 #include "test_macros.h"
@@ -61,6 +62,17 @@ int main(int, char**) {
   test();
 #if TEST_STD_VER > 17
   static_assert(test());
+#endif
+
+#ifndef TEST_HAS_NO_EXCEPTIONS
+  { // Append with invalid parameters
+    std::string str = "Banane";
+    try {
+      str.append(std::string::npos, 'a');
+      assert(false);
+    } catch (const std::length_error&) {
+    }
+  }
 #endif
 
   return 0;

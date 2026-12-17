@@ -63,6 +63,7 @@ TosaSpecificationVersion getMinVersion(const Extension &extension) {
   case Extension::mx_fp8e4m3:
   case Extension::mx_fp8e5m2:
   case Extension::mx_int8:
+  case Extension::argmin:
     return TosaSpecificationVersion(1, 1, true);
   case Extension::none:
     return TosaSpecificationVersion(0, 0);
@@ -96,6 +97,7 @@ SmallVector<Profile, 2> getCooperativeProfiles(Extension ext) {
   case Extension::dynamic:
   case Extension::int64:
   case Extension::shape:
+  case Extension::argmin:
     return {Profile::pro_fp, Profile::pro_int};
   case Extension::none:
     return {};

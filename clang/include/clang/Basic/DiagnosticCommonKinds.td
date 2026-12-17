@@ -14,6 +14,9 @@ let Component = "Common" in {
 // C++11 compatibility with C++98.
 defm variadic_templates : CXX11Compat<"variadic templates are">;
 
+def ext_hlsl_variadic_templates : ExtWarn<
+  "variadic templates are an HLSL 202x extension">, InGroup<HLSL202x>;
+
 // C++23 compatibility with C++20 and earlier.
 defm size_t_suffix : CXX23Compat<"'size_t' suffix for literals is">;
 
@@ -97,8 +100,11 @@ def err_invalid_storage_class_in_func_decl : Error<
   "invalid storage class specifier in function declarator">;
 def err_expected_namespace_name : Error<"expected namespace name">;
 def err_default_special_members : Error<
-  "only special member functions %select{|and comparison operators }0"
-  "may be defaulted">;
+  "only special member functions"
+  "%enum_select<DefaultableFunctionKinds>{%Default{}|"
+  "%Cxx20{ and comparison operators}|"
+  "%Cxx29{, comparison operators, and postfix increment and "
+  "decrement operators}}0 may be defaulted">;
 def err_deleted_non_function : Error<
   "only functions can have deleted definitions">;
 def err_module_not_found : Error<"module '%0' not found">, DefaultFatal;

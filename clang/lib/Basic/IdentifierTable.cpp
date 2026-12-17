@@ -20,6 +20,7 @@
 #include "clang/Basic/TargetBuiltins.h"
 #include "clang/Basic/TokenKinds.h"
 #include "llvm/ADT/DenseMapInfo.h"
+#include "llvm/ADT/Enum.h"
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -71,6 +72,15 @@ IdentifierTable::IdentifierTable(const LangOptions &LangOpts,
   // Populate the identifier table with info about keywords for the current
   // language.
   AddKeywords(LangOpts);
+}
+
+void IdentifierTable::setBuiltinInfo(const Builtin::Context &Builtins,
+                                     const LangOptions &LangOpts) {
+  this->Builtins = &Builtins;
+  BuiltinLangOpts = &LangOpts;
+  for (auto &Entry : HashTable)
+    if (Entry.second)
+      assignBuiltinID(*Entry.second);
 }
 
 //===----------------------------------------------------------------------===//
@@ -225,8 +235,9 @@ static void AddKeyword(StringRef Keyword,
     // Objective-C because @ effectively introduces a custom grammar where C++
     // keywords can be used (and similar for selectors). We could enable this
     // for Objective-C, but it would require more logic to ensure we do not
-    // issue compatibility diagnostics in these cases.
-    if (!LangOpts.ObjC && IsKeywordInCpp(Flags))
+    // issue compatibility diagnostics in these cases. Keywords have no meaning
+    // in assembly.
+    if (!LangOpts.ObjC && !LangOpts.AsmPreprocessor && IsKeywordInCpp(Flags))
       MarkIdentifierAsKeywordInCpp(Table, Keyword);
     return;
   }
@@ -234,7 +245,9 @@ static void AddKeyword(StringRef Keyword,
   IdentifierInfo &Info =
       Table.get(Keyword, AddResult == KS_Future ? tok::identifier : TokenCode);
   Info.setIsExtensionToken(AddResult == KS_Extension);
-  Info.setIsFutureCompatKeyword(AddResult == KS_Future);
+  // Keywords have no meaning in assembly.
+  Info.setIsFutureCompatKeyword(AddResult == KS_Future &&
+                                !LangOpts.AsmPreprocessor);
 }
 
 /// AddCXXOperatorKeyword - Register a C++ operator keyword alternative
@@ -277,7 +290,7 @@ void IdentifierTable::AddKeywords(const LangOptions &LangOpts) {
 #define CXX_KEYWORD_OPERATOR(NAME, ALIAS)                                      \
   if (LangOpts.CXXOperatorNames)                                               \
     AddCXXOperatorKeyword(StringRef(#NAME), tok::ALIAS, *this);                \
-  else                                                                         \
+  else if (!LangOpts.ObjC && !LangOpts.AsmPreprocessor)                        \
     MarkIdentifierAsKeywordInCpp(*this, StringRef(#NAME));
 #define OBJC_AT_KEYWORD(NAME)  \
   if (LangOpts.ObjC)           \
@@ -828,11 +841,15 @@ IdentifierTable::getFutureCompatDiagKind(const IdentifierInfo &II,
                                          const LangOptions &LangOpts) {
   assert(II.isFutureCompatKeyword() && "diagnostic should not be needed");
 
-  unsigned Flags = llvm::StringSwitch<unsigned>(II.getName())
-#define KEYWORD(NAME, FLAGS) .Case(#NAME, FLAGS)
+  constexpr llvm::EnumStringDef<uint32_t> FlagsDefs[] = {
+#define KEYWORD(NAME, FLAGS) {{#NAME}, FLAGS},
 #include "clang/Basic/TokenKinds.def"
 #undef KEYWORD
-      ;
+  };
+  static constexpr auto FlagsData = BUILD_ENUM_STRINGS(FlagsDefs);
+  const auto *Entry = llvm::EnumStrings(FlagsData).fromString(II.getName());
+  assert(Entry && "future compat keyword should be in keyword list");
+  uint32_t Flags = Entry->value();
 
   if (LangOpts.CPlusPlus) {
     if ((Flags & KEYCXX11) == KEYCXX11)

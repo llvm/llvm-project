@@ -268,9 +268,12 @@ private:
 /// Reference to a CachedFileSystemEntry.
 /// If the underlying entry is an opened file, this wrapper returns the file
 /// contents and the scanned preprocessor directives.
+///
+/// Doesn't own the filename, so it must not outlive the string passed to
+/// \c DependencyScanningWorkerFilesystem::getOrCreateFileSystemEntry().
 class EntryRef {
   /// The filename used to access this entry.
-  std::string Filename;
+  StringRef Filename;
 
   /// The underlying cached entry.
   const CachedFileSystemEntry &Entry;
@@ -339,6 +342,10 @@ public:
   ///
   /// Attempts to use the local and shared caches first, then falls back to
   /// using the underlying filesystem.
+  ///
+  /// The returned \c EntryRef refers to \p Filename without copying it, so the
+  /// caller must keep the underlying string alive for as long as the
+  /// \c EntryRef is in use.
   llvm::ErrorOr<EntryRef> getOrCreateFileSystemEntry(StringRef Filename);
 
   /// Ensure the directive tokens are populated for this file entry.
@@ -351,7 +358,9 @@ public:
   /// used to speed up preprocessing, if available.
   std::optional<ArrayRef<dependency_directives_scan::Directive>>
   getDirectiveTokens(const Twine &Path) {
-    if (llvm::ErrorOr<EntryRef> Entry = getOrCreateFileSystemEntry(Path.str()))
+    SmallString<256> OwnedFilename;
+    StringRef Filename = Path.toStringRef(OwnedFilename);
+    if (llvm::ErrorOr<EntryRef> Entry = getOrCreateFileSystemEntry(Filename))
       if (ensureDirectiveTokensArePopulated(*Entry))
         return Entry->getDirectiveTokens();
     return std::nullopt;
@@ -415,8 +424,9 @@ private:
 
   /// Per-filename state cached locally by this worker thread, so repeated
   /// queries can be served without touching the shared cache. The entry and
-  /// real path are arena-owned by the shared cache and outlive this worker, so
-  /// borrowing raw pointers here is safe.
+  /// real path are arena-owned by the shared cache (or by this worker for
+  /// results from \c LocalFS) and outlive the local cache, so borrowing raw
+  /// pointers here is safe.
   struct LocalEntry {
     const CachedFileSystemEntry *File = nullptr;
     const CachedRealPath *RealPath = nullptr;
@@ -443,6 +453,9 @@ private:
 
   /// The backing storage for cached contents resolved from local FS only.
   llvm::SpecificBumpPtrAllocator<CachedFileContents> LocalContentsStorage;
+
+  /// The backing storage for cached real paths resolved from local FS only.
+  llvm::SpecificBumpPtrAllocator<CachedRealPath> LocalRealPathStorage;
 
   static const CachedFileSystemEntry *createEntry(
       llvm::ErrorOr<TentativeEntry> &Entry,

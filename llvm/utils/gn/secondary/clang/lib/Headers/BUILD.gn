@@ -70,6 +70,7 @@ clang_tablegen("hlsl_alias_intrinsics_gen") {
   td_file = "//clang/include/clang/Basic/HLSLIntrinsics.td"
   output_name = "hlsl/hlsl_alias_intrinsics_gen.inc"
 }
+
 clang_tablegen("hlsl_inline_intrinsics_gen") {
   args = [ "-gen-hlsl-inline-intrinsics" ]
   td_file = "//clang/include/clang/Basic/HLSLIntrinsics.td"
@@ -162,6 +163,7 @@ copy("Headers") {
     "__stddef_wint_t.h",
     "__wmmintrin_aes.h",
     "__wmmintrin_pclmul.h",
+    "acev1intrin.h",
     "adcintrin.h",
     "adxintrin.h",
     "altivec.h",
@@ -195,6 +197,7 @@ copy("Headers") {
     "avx10_2niintrin.h",
     "avx10_2satcvtdsintrin.h",
     "avx10_2satcvtintrin.h",
+    "avx10_3intrin.h",
     "avx10v2aux_512intrin.h",
     "avx10v2auxintrin.h",
     "avx2intrin.h",
@@ -250,6 +253,8 @@ copy("Headers") {
     "cuda_wrappers/bits/shared_ptr_base.h",
     "cuda_wrappers/complex",
     "cuda_wrappers/new",
+    "cxx/meta",
+    "cxx/module.modulemap",
     "emmintrin.h",
     "endian.h",
     "enqcmdintrin.h",
@@ -269,11 +274,14 @@ copy("Headers") {
     "hlsl/hlsl_alias_intrinsics.h",
     "hlsl/hlsl_basic_types.h",
     "hlsl/hlsl_compat_overloads.h",
+    "hlsl/hlsl_debugging.h",
     "hlsl/hlsl_detail.h",
     "hlsl/hlsl_intrinsic_helpers.h",
     "hlsl/hlsl_intrinsics.h",
     "hlsl/hlsl_resources.h",
     "hlsl/hlsl_spirv.h",
+    "hlx_hexagon_protos.h",
+    "hmx_hexagon_protos.h",
     "hresetintrin.h",
     "htmintrin.h",
     "htmxlintrin.h",
