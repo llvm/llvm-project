@@ -714,6 +714,124 @@ private:
     return GuardCheck::Legal;
   }
 
+  /// True if \p FC is a simple read-free bridge loop (no reads, calls, or inner CFG).
+  static bool isSimpleNoLoadBridge(const FusionCandidate &FC) {
+    if (!FC.MemReads.empty() ||
+        (FC.L->isInnermost() && FC.L->getNumBlocks() != 1))
+      return false;
+    return none_of(FC.L->blocks(), [](const BasicBlock *BB) {
+      return any_of(*BB, IsaPred<CallBase>);
+    });
+  }
+
+  /// True if memory instruction \p I can be hoisted past \p FC.
+  bool canHoistMemInstPast(Instruction &I, const FusionCandidate &FC) const {
+    if (any_of(FC.MemReads, [&](Instruction *R) {
+          auto D = DI.depends(R, &I);
+          return D && D->isAnti();
+        }))
+      return false;
+    return none_of(FC.MemWrites, [&](Instruction *W) {
+      auto D = DI.depends(W, &I);
+      return D && (D->isFlow() || D->isOutput());
+    });
+  }
+
+  /// Non-dependence legality check for lookahead without peeling or stats.
+  bool canStructurallyFuseNext(
+      const FusionCandidate &Prev, const FusionCandidate &Next,
+      ArrayRef<const FusionCandidate *> PriorCands = {}) const {
+    const SCEV *BTCNext = SE.getBackedgeTakenCount(Next.L);
+    if (isa<SCEVCouldNotCompute>(BTCNext) ||
+        SE.getBackedgeTakenCount(Prev.L) != BTCNext ||
+        checkGuards(Prev, Next) != GuardCheck::Legal)
+      return false;
+    if (isEmptyPreheader(Next))
+      return true;
+
+    SmallVector<Instruction *, 4> SafeToHoist, SafeToSink;
+    if (!collectMovablePreheaderInsts(Prev, Next, SafeToHoist, SafeToSink))
+      return false;
+    return all_of(SafeToHoist, [&](Instruction *I) {
+      return !I->mayReadOrWriteMemory() ||
+             all_of(PriorCands, [&](const FusionCandidate *P) {
+               return canHoistMemInstPast(*I, *P);
+             });
+    });
+  }
+
+  /// Look ahead past up to four simple read-free loops for downstream reuse.
+  bool enablesBeneficialFusion(const FusionCandidate &FC0,
+                               const FusionCandidate &FC1, bool WillPeel,
+                               FusionCandidateList::iterator NextIt,
+                               FusionCandidateList::iterator End) {
+    if (WillPeel || NextIt == End || !isSimpleNoLoadBridge(FC1))
+      return false;
+
+    constexpr unsigned MaxNoLoadLookahead = 4;
+    BatchAAResults BAA(AA);
+    SmallVector<const FusionCandidate *, MaxNoLoadLookahead + 1> Chain = {&FC0,
+                                                                          &FC1};
+
+    auto IsKilledBy = [&](const Instruction *I,
+                          ArrayRef<const FusionCandidate *> Bridges) {
+      std::optional<MemoryLocation> Loc = MemoryLocation::getOrNone(I);
+      return any_of(Bridges, [&](const FusionCandidate *M) {
+        return !M->MemWrites.empty() &&
+               (!Loc || any_of(M->MemWrites, [&](Instruction *W) {
+                  return isModSet(BAA.getModRefInfo(W, *Loc));
+                }));
+      });
+    };
+
+    for (unsigned Hop = 0; Hop < MaxNoLoadLookahead && NextIt != End;
+         ++Hop, ++NextIt) {
+      const FusionCandidate &Cand = *NextIt;
+      ArrayRef<const FusionCandidate *> Bridges = ArrayRef(Chain).drop_front();
+      if (!canStructurallyFuseNext(*Chain.back(), Cand,
+                                   ArrayRef(Chain).drop_back()))
+        return false;
+
+      ReusedValueSet MidReuse, FC0Reuse;
+      if (!all_of(Bridges,
+                  [&](const FusionCandidate *M) {
+                    return dependencesAllowFusion(*M, Cand, &MidReuse);
+                  }) ||
+          !dependencesAllowFusion(FC0, Cand, &FC0Reuse,
+                                  /*CollectAllReuse=*/true))
+        return false;
+
+      unsigned UnkilledFC0Reuse = count_if(FC0Reuse, [&](const Instruction *I) {
+        return !IsKilledBy(I, Bridges);
+      });
+
+      if (UnkilledFC0Reuse > 0 &&
+          isBeneficialFusion(UnkilledFC0Reuse + MidReuse.size())) {
+        // Veto if fusing Chain into Cand would block Cand's next fusion.
+        if (auto AfterIt = std::next(NextIt); AfterIt != End) {
+          ReusedValueSet DownstreamReuse;
+          if (canStructurallyFuseNext(Cand, *AfterIt) &&
+              dependencesAllowFusion(Cand, *AfterIt, &DownstreamReuse) &&
+              isBeneficialFusion(DownstreamReuse.size()) &&
+              (!canStructurallyFuseNext(Cand, *AfterIt, Chain) ||
+               !all_of(Chain, [&](const FusionCandidate *P) {
+                 return dependencesAllowFusion(*P, *AfterIt, nullptr);
+               })))
+            return false;
+        }
+        LLVM_DEBUG(dbgs() << "\tFound " << UnkilledFC0Reuse
+                          << " reused values at lookahead hop " << (Hop + 1)
+                          << "\n");
+        return true;
+      }
+
+      if (!isSimpleNoLoadBridge(Cand))
+        return false;
+      Chain.push_back(&Cand);
+    }
+    return false;
+  }
+
   /// Computes the integer difference in trip counts:
   /// TripCount(FC0) - TripCount(FC1).
   ///
@@ -969,7 +1087,10 @@ private:
         }
 
         unsigned ReusedValueCount = ReusedValues.size();
-        bool BeneficialToFuse = isBeneficialFusion(ReusedValueCount);
+        bool BeneficialToFuse =
+            isBeneficialFusion(ReusedValueCount) ||
+            enablesBeneficialFusion(FC0, FC1, WillPeel, std::next(NextIt),
+                                    CandidateList.end());
         LLVM_DEBUG(dbgs() << "\tFusion appears to be "
                           << (BeneficialToFuse ? "" : "un") << "profitable!\n");
         if (!BeneficialToFuse) {
@@ -1075,26 +1196,7 @@ private:
       }
     }
 
-    for (Instruction *ReadInst : FC0.MemReads) {
-      if (auto D = DI.depends(ReadInst, &I)) {
-        // Dependency is not read-before-write
-        if (D->isAnti()) {
-          LLVM_DEBUG(dbgs() << "Inst depends on a read instruction in FC0.\n");
-          return false;
-        }
-      }
-    }
-
-    for (Instruction *WriteInst : FC0.MemWrites) {
-      if (auto D = DI.depends(WriteInst, &I)) {
-        // Dependency is not write-before-read or write-before-write
-        if (D->isFlow() || D->isOutput()) {
-          LLVM_DEBUG(dbgs() << "Inst depends on a write instruction in FC0.\n");
-          return false;
-        }
-      }
-    }
-    return true;
+    return canHoistMemInstPast(I, FC0);
   }
 
   // Returns true if the instruction \p I can be sunk to the top of the exit
@@ -1244,8 +1346,10 @@ private:
   /// expensive read-read DependenceAnalysis query for every load pair.
   void collectReadReadReuse(const FusionCandidate &FC0,
                             const FusionCandidate &FC1,
-                            ReusedValueSet &ReusedValues) {
-    if (ReusedValues.size() >= Opts.loop_fusion_min_reused_values)
+                            ReusedValueSet &ReusedValues,
+                            bool CollectAllReuse = false) {
+    if (!CollectAllReuse &&
+        ReusedValues.size() >= Opts.loop_fusion_min_reused_values)
       return;
 
     BatchAAResults BAA(AA);
@@ -1275,7 +1379,8 @@ private:
       ReusedValues.insert(MatchingLoad);
       LLVM_DEBUG(dbgs() << "Same-iteration read-read reuse via "
                         << *MatchingLoad << "\n");
-      if (ReusedValues.size() >= Opts.loop_fusion_min_reused_values)
+      if (!CollectAllReuse &&
+          ReusedValues.size() >= Opts.loop_fusion_min_reused_values)
         return;
     }
   }
@@ -1395,7 +1500,8 @@ private:
   /// Perform a dependence check and return if @p FC0 and @p FC1 can be fused.
   bool dependencesAllowFusion(const FusionCandidate &FC0,
                               const FusionCandidate &FC1,
-                              ReusedValueSet *ReusedValues) {
+                              ReusedValueSet *ReusedValues,
+                              bool CollectAllReuse = false) {
     LLVM_DEBUG(dbgs() << "Check if " << FC0 << " can be fused with " << FC1
                       << "\n");
     assert(FC0.L->getLoopDepth() == FC1.L->getLoopDepth());
@@ -1432,7 +1538,7 @@ private:
         }
 
     if (ReusedValues && !Opts.loop_fusion_disable_cost_model)
-      collectReadReadReuse(FC0, FC1, *ReusedValues);
+      collectReadReadReuse(FC0, FC1, *ReusedValues, CollectAllReuse);
 
     return true;
   }
