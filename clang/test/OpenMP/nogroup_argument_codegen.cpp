@@ -6,7 +6,7 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fopenmp-version=60 -DBARE_ONLY -emit-llvm -o - %s | FileCheck %s --check-prefix=BARE
 // simd-no-diagnostics
 // syntax-no-diagnostics
-// PCH-ERROR-COUNT-14: error: cannot compile this OpenMP 'nogroup' clause with an argument yet
+// PCH-ERROR-COUNT-15: error: cannot compile this OpenMP 'nogroup' clause with an argument yet
 
 #ifndef HEADER
 #define HEADER
@@ -63,6 +63,10 @@ void parallel_masked_taskloop(bool b) {
 }
 void parallel_masked_taskloop_simd(bool b) {
 #pragma omp parallel masked taskloop simd nogroup(b) // cg-error {{cannot compile this OpenMP 'nogroup' clause with an argument yet}}
+  for (int i = 0; i < 4; ++i) {}
+}
+void metadirective_variant() {
+#pragma omp metadirective when(user={condition(1)}: taskloop nogroup(false)) otherwise(taskloop) // cg-error {{cannot compile this OpenMP 'nogroup' clause with an argument yet}}
   for (int i = 0; i < 4; ++i) {}
 }
 
