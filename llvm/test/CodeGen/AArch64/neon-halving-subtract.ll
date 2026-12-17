@@ -254,3 +254,19 @@ define <2 x i64> @uhsub_v2i64(<2 x i64> %a, <2 x i64> %b) {
   %t = trunc <2 x i128> %r to <2 x i64>
   ret <2 x i64> %t
 }
+
+; Check (c1-A)-c2 -> (c1-c2)-A fold
+define <8 x i16> @test(<8 x i16> %wide.load) {
+; CHECK-LABEL: test:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    movi v1.2d, #0xffffffffffffffff
+; CHECK-NEXT:    shsub v0.8h, v1.8h, v0.8h
+; CHECK-NEXT:    ret
+entry:
+  %0 = sext <8 x i16> %wide.load to <8 x i32>
+  %1 = sub <8 x i32> zeroinitializer, %0
+  %2 = sub <8 x i32> %1, splat (i32 1)
+  %3 = lshr <8 x i32> %2, splat (i32 1)
+  %4 = trunc <8 x i32> %3 to <8 x i16>
+  ret <8 x i16> %4
+}
