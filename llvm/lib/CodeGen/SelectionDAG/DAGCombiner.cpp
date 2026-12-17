@@ -18982,9 +18982,11 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
       N0->getNumValues() != 1 || !N0->hasOneUse())
     return SDValue();
 
-  // TODO: Allow multiple operands more generally. Replacing uses can cause
-  // nodes with shared operands to fold repeatedly when
-  // isGuaranteedNotToBeUndefOrPoison hits its recursion limit.
+  // TODO: we should always allow multiple operands, however this increases the
+  // likelihood of infinite loops due to the ReplaceAllOtherUsesOfValueWith call
+  // below causing later nodes that share frozen operands to fold again and no
+  // longer being able to confirm other operands are not poison due to recursion
+  // depth limits on isGuaranteedNotToBeUndefOrPoison.
   bool AllowMultipleMaybePoisonOperands =
       N0.getOpcode() == ISD::SELECT_CC || N0.getOpcode() == ISD::SETCC ||
       N0.getOpcode() == ISD::BUILD_VECTOR ||
@@ -19034,8 +19036,8 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   // it could create undef or poison due to it's poison-generating flags.
   // So not finding any maybe-poison operands is fine.
 
-  // Follow the outer freeze through CSE so we can still find its operands
-  // if N is merged with another freeze.
+  // CSE can merge N into another freeze. Keep a handle so we can
+  // still check the operands of the node being frozen.
   HandleSDNode Freeze(SDValue(N, 0));
   unsigned NumOps = N0.getNumOperands();
   for (unsigned OpNo : MaybePoisonOperandNumbers) {
@@ -19046,13 +19048,15 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
     //   t150: i32 = ctlz_zero_poison t262
     //   t184: i32 = ctlz_zero_poison t181
     //   t268: i32 = select_cc t181, Constant:i32<0>, t184, t186, setne:ch
-    // Freezing t181 gives us t262. Replacing t181 with t262 also replaces
-    // t184 with t150.
+    // When freezing the t181 operand we get t262 back, and then the
+    // ReplaceAllOtherUsesOfValueWith call will not only replace t181 by t262,
+    // but also recursively replace t184 by t150.
     SDValue MaybePoisonOperand = N->getOperand(0).getOperand(OpNo);
     // Don't replace every single UNDEF everywhere with frozen UNDEF, though.
     if (MaybePoisonOperand.isUndef())
       continue;
     SDValue F = DAG.getFreeze(MaybePoisonOperand);
+    // Skip the freeze itself to avoid creating a cycle in the DAG.
     if (F != MaybePoisonOperand)
       DAG.ReplaceAllOtherUsesOfValueWith(MaybePoisonOperand, F, F.getNode());
 
@@ -19060,10 +19064,11 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
       break;
   }
 
-  // Freezing a later operand can give an earlier one new unfrozen uses
-  // through CSE. Check all frozen operands, including pre-existing freezes,
-  // before returning to the worklist. Only a merge can introduce another
-  // unfrozen use here, and each merge removes a node.
+  // Check all frozen operands, including pre-existing freezes. Replacing
+  // uses of one operand can cause CSE to introduce new unfrozen uses of
+  // an operand we already checked, so repeat until nothing changes.
+  // Only CSE can reintroduce such uses. The loop terminates because each
+  // merge removes a node and the loop creates no new nodes.
   bool Changed;
   do {
     Changed = false;

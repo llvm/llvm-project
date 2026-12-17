@@ -844,8 +844,9 @@ define <4 x i64> @uabd_v4i64_pr233087(<4 x i64> %a, <4 x i64> %b) {
   ret <4 x i64> %r
 }
 
-; Replacing %x with %fx merges %other into %shift. The new use of %shift
-; must also go through its freeze for the select to fold to UABDL.
+; Pushing the freeze through %cmp freezes %shift. Replacing %x with %fx
+; then merges %other into %shift. To form UABDL, %b and %cmp must use
+; the same frozen value of %shift.
 define <4 x i32> @uabd_4s_freeze_cse(ptr %p, <4 x i16> %n) #0 {
 ; CHECK-LABEL: uabd_4s_freeze_cse:
 ; CHECK:       // %bb.0:
