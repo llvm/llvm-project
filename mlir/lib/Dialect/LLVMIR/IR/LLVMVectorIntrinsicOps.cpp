@@ -138,8 +138,8 @@ static LogicalResult verifyMatrixShape(Operation *op, VectorType vectorType,
 /// Verifies the stride of the column major matrix accesses. LLVM's
 /// MatrixBuilder truncates or extends the stride to the index type, which it
 /// only supports for strides of at most 64 bits.
-static LogicalResult verifyMatrixStride(Operation *op, Value stride) {
-  unsigned bitWidth = cast<IntegerType>(stride.getType()).getWidth();
+static LogicalResult verifyMatrixStride(Operation *op, IntegerType strideType) {
+  unsigned bitWidth = strideType.getWidth();
   if (bitWidth > 64)
     return op->emitOpError()
            << "expected stride to have a bitwidth of at most 64, but got "
@@ -183,14 +183,14 @@ LogicalResult LLVM::MatrixColumnMajorLoadOp::verify() {
   if (failed(verifyMatrixShape(*this, getRes().getType(), "result", getRows(),
                                getColumns())))
     return failure();
-  return verifyMatrixStride(*this, getStride());
+  return verifyMatrixStride(*this, getStride().getType());
 }
 
 LogicalResult LLVM::MatrixColumnMajorStoreOp::verify() {
   if (failed(verifyMatrixShape(*this, getMatrix().getType(), "matrix operand",
                                getRows(), getColumns())))
     return failure();
-  return verifyMatrixStride(*this, getStride());
+  return verifyMatrixStride(*this, getStride().getType());
 }
 
 SmallVector<Value> mlir::LLVM::MaskedLoadOp::getAccessedOperands() {
