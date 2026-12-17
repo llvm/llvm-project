@@ -36,7 +36,7 @@ using namespace llvm::object;
 using namespace lld;
 using namespace lld::elf;
 
-using SymbolMapTy = DenseMap<const InputSectionBase *,
+using SymbolMapTy = DenseMap<const InputSection *,
                              SmallVector<std::pair<Defined *, uint64_t>, 0>>;
 
 static constexpr char indent8[] = "        ";          // 8 spaces
