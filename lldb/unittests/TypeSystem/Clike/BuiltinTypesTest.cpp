@@ -40,7 +40,7 @@ TEST_F(BuiltinTypesTest, IntAttributes) {
   EXPECT_EQ(i->GetFormat(), lldb::eFormatDecimal);
   EXPECT_EQ(i->GetByteSize(), 4u);
   EXPECT_EQ(i->GetBuiltinKind(), BuiltinKind::Int);
-  EXPECT_EQ(i->GetName().GetName(), "int");
+  EXPECT_EQ(i->GetName(), "int");
   EXPECT_EQ(i->GetUnqualifiedName().GetName(), "int");
 }
 

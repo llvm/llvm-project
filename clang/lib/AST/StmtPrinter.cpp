@@ -2829,6 +2829,14 @@ void StmtPrinter::VisitSubstNonTypeTemplateParmPackExpr(
 
 void StmtPrinter::VisitSubstNonTypeTemplateParmExpr(
                                        SubstNonTypeTemplateParmExpr *Node) {
+  // A template argument value with no source spelling is printed as a
+  // template argument value
+  if (auto *CE = dyn_cast<ConstantExpr>(Node->getReplacement());
+      CE && isa<OpaqueValueExpr>(CE->getSubExpr()) && CE->hasAPValueResult()) {
+    CE->getAPValueResult().printPretty(OS, Policy, Node->getParameterType(),
+                                       Context);
+    return;
+  }
   Visit(Node->getReplacement());
 }
 

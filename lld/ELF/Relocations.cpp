@@ -300,7 +300,7 @@ static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSectionBase &sec,
 // to the variable in .bss. This kind of issue is sometimes very hard to
 // debug. What's a solution? Instead of exporting a variable V from a DSO,
 // define an accessor getV().
-template <class ELFT> static void addCopyRelSymbol(Ctx &ctx, SharedSymbol &ss) {
+static void addCopyRelSymbol(Ctx &ctx, SharedSymbol &ss) {
   // Copy relocation against zero-sized symbol doesn't make sense.
   uint64_t symSize = ss.getSize();
   if (symSize == 0 || ss.alignment == 0)
@@ -308,7 +308,8 @@ template <class ELFT> static void addCopyRelSymbol(Ctx &ctx, SharedSymbol &ss) {
 
   // See if this symbol is in a read-only segment. If so, preserve the symbol's
   // memory protection by reserving space in the .bss.rel.ro section.
-  bool isRO = isReadOnly<ELFT>(ss);
+  bool isRO;
+  invokeELFT(isRO = isReadOnly, ss);
   BssSection *sec = make<BssSection>(ctx, isRO ? ".bss.rel.ro" : ".bss",
                                      symSize, ss.alignment);
   OutputSection *osec = (isRO ? ctx.in.bssRelRo : ctx.in.bss)->getParent();
@@ -383,18 +384,18 @@ private:
 } // namespace
 
 // Custom error message if Sym is defined in a discarded section.
-template <class ELFT>
 static void maybeReportDiscarded(Ctx &ctx, ELFSyncStream &msg, Undefined &sym) {
-  auto *file = dyn_cast<ObjFile<ELFT>>(sym.file);
+  auto *file = dyn_cast<ObjFile>(sym.file);
   if (!file || !sym.discardedSecIdx)
     return;
   ArrayRef<ELF64LE::Shdr> objSections = file->getELFShdrs();
 
   if (sym.type == ELF::STT_SECTION) {
     msg << "relocation refers to a discarded section: ";
-    msg << CHECK2(file->getObj().getSectionName(
-                      file->template getRawShdrs<ELFT>()[sym.discardedSecIdx]),
-                  file);
+    msg << CHECK2(
+        file->getSectionName(objSections[sym.discardedSecIdx],
+                             CHECK2(file->getSectionStringTable(), file)),
+        file);
   } else {
     msg << "relocation refers to a symbol in a discarded section: " << &sym;
   }
@@ -569,22 +570,7 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
     }
   };
 
-  switch (ctx.arg.ekind) {
-  case ELF32LEKind:
-    maybeReportDiscarded<ELF32LE>(ctx, msg, sym);
-    break;
-  case ELF32BEKind:
-    maybeReportDiscarded<ELF32BE>(ctx, msg, sym);
-    break;
-  case ELF64LEKind:
-    maybeReportDiscarded<ELF64LE>(ctx, msg, sym);
-    break;
-  case ELF64BEKind:
-    maybeReportDiscarded<ELF64BE>(ctx, msg, sym);
-    break;
-  default:
-    llvm_unreachable("");
-  }
+  maybeReportDiscarded(ctx, msg, sym);
   if (msg.str().empty())
     msg << "undefined " << visibility() << "symbol: " << &sym;
 
@@ -1321,7 +1307,7 @@ void elf::postScanRelocations(Ctx &ctx) {
                   ctx.target->pltRel, sym);
     if (flags & NEEDS_COPY) {
       if (sym.isObject()) {
-        invokeELFT(addCopyRelSymbol, ctx, cast<SharedSymbol>(sym));
+        addCopyRelSymbol(ctx, cast<SharedSymbol>(sym));
         // NEEDS_COPY is cleared for sym and its aliases so that in
         // later iterations aliases won't cause redundant copies.
         assert(!sym.hasFlag(NEEDS_COPY));
