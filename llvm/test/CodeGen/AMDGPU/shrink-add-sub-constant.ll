@@ -3926,19 +3926,6 @@ define amdgpu_kernel void @v_test_v2i16_x_add_neg_negfptwo(ptr addrspace(1) %out
 define amdgpu_kernel void @v_test_v2i16_x_add_undef_neg32(ptr addrspace(1) %out, ptr addrspace(1) %in) #0 {
 ; SI-SDAG-LABEL: v_test_v2i16_x_add_undef_neg32:
 ; SI-SDAG:       ; %bb.0:
-; SI-SDAG-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x9
-; SI-SDAG-NEXT:    s_mov_b32 s7, 0xf000
-; SI-SDAG-NEXT:    s_mov_b32 s6, 0
-; SI-SDAG-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
-; SI-SDAG-NEXT:    v_mov_b32_e32 v1, 0
-; SI-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; SI-SDAG-NEXT:    s_mov_b64 s[4:5], s[2:3]
-; SI-SDAG-NEXT:    buffer_load_dword v2, v[0:1], s[4:7], 0 addr64
-; SI-SDAG-NEXT:    s_mov_b64 s[2:3], s[6:7]
-; SI-SDAG-NEXT:    s_waitcnt vmcnt(0)
-; SI-SDAG-NEXT:    v_and_b32_e32 v2, 0xffff0000, v2
-; SI-SDAG-NEXT:    v_add_i32_e32 v2, vcc, 0xffe00000, v2
-; SI-SDAG-NEXT:    buffer_store_dword v2, v[0:1], s[0:3], 0 addr64
 ; SI-SDAG-NEXT:    s_endpgm
 ;
 ; SI-GISEL-LABEL: v_test_v2i16_x_add_undef_neg32:

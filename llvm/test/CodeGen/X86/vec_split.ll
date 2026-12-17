@@ -77,26 +77,10 @@ define i128 @split128(<2 x i128> %a, <2 x i128> %b) {
 ;
 ; AVX1-LABEL: split128:
 ; AVX1:       # %bb.0:
-; AVX1-NEXT:    movq %rdx, %rax
-; AVX1-NEXT:    addq %r8, %rdi
-; AVX1-NEXT:    adcq %r9, %rsi
-; AVX1-NEXT:    addq {{[0-9]+}}(%rsp), %rax
-; AVX1-NEXT:    adcq {{[0-9]+}}(%rsp), %rcx
-; AVX1-NEXT:    addq %rdi, %rax
-; AVX1-NEXT:    adcq %rsi, %rcx
-; AVX1-NEXT:    movq %rcx, %rdx
 ; AVX1-NEXT:    retq
 ;
 ; AVX2-LABEL: split128:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    movq %rdx, %rax
-; AVX2-NEXT:    addq %r8, %rdi
-; AVX2-NEXT:    adcq %r9, %rsi
-; AVX2-NEXT:    addq {{[0-9]+}}(%rsp), %rax
-; AVX2-NEXT:    adcq {{[0-9]+}}(%rsp), %rcx
-; AVX2-NEXT:    addq %rdi, %rax
-; AVX2-NEXT:    adcq %rsi, %rcx
-; AVX2-NEXT:    movq %rcx, %rdx
 ; AVX2-NEXT:    retq
   %add = add nsw <2 x i128> %a, %b
   %rdx.shuf = shufflevector <2 x i128> %add, <2 x i128> undef, <2 x i32> <i32 undef, i32 0>
