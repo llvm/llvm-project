@@ -1368,3 +1368,121 @@ TEST(Bytecode, ResourceAlignmentValid) {
   EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
                                "attempting to parse a byte at the end")));
 }
+
+TEST(Bytecode, UseListOrderSentinelsAndDuplicates) {
+  auto replaceUseListPayload = [](unsigned numUses,
+                                  const RawBytecode &replacement,
+                                  StringRef expectedDiag) {
+    MLIRContext context;
+    context.allowUnregisteredDialects();
+    RawBytecode fullShuffle;
+    std::string bytecode = writeReversedUseList(context, numUses, fullShuffle);
+    ASSERT_FALSE(bytecode.empty());
+
+    StringRef from(reinterpret_cast<const char *>(fullShuffle.data.data()),
+                   fullShuffle.data.size());
+    size_t pos = bytecode.find(from);
+    ASSERT_NE(pos, std::string::npos);
+    ASSERT_EQ(bytecode.find(from, pos + 1), std::string::npos);
+
+    // Replace the full-shuffle payload and update the IR section length varint.
+    SmallVector<uint8_t> bytes(bytecode.begin(), bytecode.end());
+    // For same-size replacements we can overwrite in place.
+    ASSERT_EQ(replacement.data.size(), fullShuffle.data.size());
+    llvm::copy(replacement.data, bytes.begin() + pos);
+
+    SmallVector<std::string> diagnostics;
+    EXPECT_TRUE(failed(readExactBytecode(context, bytes, diagnostics)));
+    EXPECT_THAT(diagnostics,
+                ::testing::Contains(::testing::HasSubstr(expectedDiag)));
+  };
+
+  // Duplicate source index in index-pair encoding (same encoded byte length as
+  // 4-use full shuffle: 1 count byte + 4 index bytes).
+  replaceUseListPayload(
+      4,
+      RawBytecode()
+          .varint((4 << 1) | 1)
+          .varint(0)
+          .varint(1)
+          .varint(0)
+          .varint(0),
+      "parsed use-list orders were invalid and could not be applied");
+
+  // Full shuffle with 0xFFFFFFFF / 0xFFFFFFFE sentinels (DenseSet keys).
+  // Build a minimal v3 file with 1 op result used 3 times so we can vary
+  // length.
+  auto makeUseListFile = [](const RawBytecode &useListPayload) {
+    RawBytecode strSec;
+    strSec.varint(4).varint(2).varint(2).varint(7).varint(8);
+    strSec.string("builtin").string("module").string("u").string("a");
+
+    RawBytecode dialSec;
+    dialSec.varint(2).varint(0).varint(4).varint(0).varint(1).varint(1);
+    dialSec.varint(1).varint(1).varint(3);
+
+    RawBytecode attr0 = RawBytecode().varint(15);
+    RawBytecode type0 = RawBytecode().varint(0).varint(32 << 2);
+    RawBytecode attrTypeSec;
+    attrTypeSec.data.append(attr0.data.begin(), attr0.data.end());
+    attrTypeSec.data.append(type0.data.begin(), type0.data.end());
+
+    RawBytecode attrTypeOffSec;
+    attrTypeOffSec.varint(1).varint(1).varint(0).varint(1);
+    attrTypeOffSec.varint((attr0.data.size() << 1) | 1);
+    attrTypeOffSec.varint(0).varint(1);
+    attrTypeOffSec.varint((type0.data.size() << 1) | 1);
+
+    RawBytecode opProd;
+    opProd.varint(1).byte(0x02 | 0x20).varint(0).varint(1).varint(0);
+    opProd.data.append(useListPayload.data.begin(), useListPayload.data.end());
+
+    RawBytecode opUse;
+    opUse.varint(1).byte(0x04).varint(0).varint(3).varint(0).varint(0).varint(
+        0);
+
+    RawBytecode region;
+    region.varint(1).varint(1).varint(2 << 1);
+    region.data.append(opProd.data.begin(), opProd.data.end());
+    region.data.append(opUse.data.begin(), opUse.data.end());
+
+    RawBytecode irSec;
+    irSec.varint(1 << 1).varint(0).byte(0x10).varint(0).varint(1 << 1);
+    irSec.data.append(region.data.begin(), region.data.end());
+
+    RawBytecode file;
+    file.byte('M').byte('L').byte(0xEF).byte('R').varint(3).string("t");
+    file.section(bytecode::Section::kString, strSec);
+    file.section(bytecode::Section::kDialect, dialSec);
+    file.section(bytecode::Section::kAttrType, attrTypeSec);
+    file.section(bytecode::Section::kAttrTypeOffset, attrTypeOffSec);
+    file.section(bytecode::Section::kIR, irSec);
+    return file;
+  };
+
+  for (uint64_t badVal : {uint64_t(0xFFFFFFFFULL), uint64_t(0xFFFFFFFEULL)}) {
+    MLIRContext context;
+    context.allowUnregisteredDialects();
+    RawBytecode file = makeUseListFile(
+        RawBytecode().varint(3 << 1).varint(0).varint(1).varint(badVal));
+    SmallVector<std::string> diagnostics;
+    EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+    EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                                 "parsed use-list orders were invalid")));
+  }
+
+  // 64-bit index that would truncate to 0.
+  {
+    MLIRContext context;
+    context.allowUnregisteredDialects();
+    RawBytecode file = makeUseListFile(RawBytecode()
+                                           .varint(3 << 1)
+                                           .varint(2)
+                                           .varint(0x100000000ULL)
+                                           .varint(1));
+    SmallVector<std::string> diagnostics;
+    EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+    EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                                 "use-list order index out of range")));
+  }
+}
