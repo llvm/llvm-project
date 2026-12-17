@@ -19,6 +19,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -87,6 +88,23 @@ std::optional<uint64_t> getAverageMemOpLoopTripCount(const MemIntrinsic &I) {
 
 } // namespace
 
+// If the length type is narrower than the pointer index type, GEP would
+// sign-extend the loop offsets, potentially turning valid positive
+// offsets into negative ones. Choose a wider loop index type when necessary
+// so that the length can be zero-extended before computing loop offsets.
+static IntegerType *getLoopIndexType(const DataLayout &DL, Value *Len,
+                                     unsigned SrcAS, unsigned DstAS) {
+  unsigned MinIndexWidth =
+      std::min(DL.getIndexSizeInBits(SrcAS), DL.getIndexSizeInBits(DstAS));
+  unsigned LenWidth = Len->getType()->getIntegerBitWidth();
+  auto *CLen = dyn_cast<ConstantInt>(Len);
+  // For variable length or constant length with sign bit set, we need to
+  // widen the length type to avoid negative offsets.
+  if (!CLen || CLen->getValue().isSignBitSet())
+    LenWidth = std::max(LenWidth, MinIndexWidth);
+  return IntegerType::get(Len->getContext(), LenWidth);
+}
+
 /// Insert the control flow and loop counters for a memcpy/memset loop
 /// expansion.
 ///
@@ -113,6 +131,9 @@ std::optional<uint64_t> getAverageMemOpLoopTripCount(const MemIntrinsic &I) {
 /// respectively. In most cases, the "unit" will be bytes, but larger units are
 /// useful for lowering memset.pattern.
 ///
+/// \p SrcAS and \p DstAS are source and destination address spaces,
+/// respectively.
+///
 /// The computation of \c LoopUnits and \c ResidualUnits is performed at compile
 /// time if \p Len is a \c ConstantInt.
 /// The second (residual) loop is omitted if \p ResidualLoopStep is 0 or equal
@@ -123,9 +144,9 @@ std::optional<uint64_t> getAverageMemOpLoopTripCount(const MemIntrinsic &I) {
 /// If provided, \p ExpectedUnits is used as the expected number of units
 /// handled by the loop expansion when computing branch weights.
 static LoopExpansionInfo
-insertLoopExpansion(Instruction *InsertBefore, Value *Len,
-                    unsigned MainLoopStep, unsigned ResidualLoopStep,
-                    StringRef BBNamePrefix,
+insertLoopExpansion(Instruction *InsertBefore, Value *Len, unsigned SrcAS,
+                    unsigned DstAS, unsigned MainLoopStep,
+                    unsigned ResidualLoopStep, StringRef BBNamePrefix,
                     std::optional<uint64_t> ExpectedUnits) {
   assert((ResidualLoopStep == 0 || MainLoopStep % ResidualLoopStep == 0) &&
          "ResidualLoopStep must divide MainLoopStep if specified");
@@ -135,9 +156,9 @@ insertLoopExpansion(Instruction *InsertBefore, Value *Len,
   LoopExpansionInfo LEI;
 
   // If the length is known to be zero, there is nothing to do.
-  if (auto *CLen = dyn_cast<ConstantInt>(Len))
-    if (CLen->isZero())
-      return LEI;
+  auto *CLen = dyn_cast<ConstantInt>(Len);
+  if (CLen && CLen->isZero())
+    return LEI;
 
   BasicBlock *PreLoopBB = InsertBefore->getParent();
   BasicBlock *PostLoopBB = PreLoopBB->splitBasicBlock(
@@ -147,13 +168,15 @@ insertLoopExpansion(Instruction *InsertBefore, Value *Len,
   const DebugLoc &DbgLoc = InsertBefore->getDebugLoc();
   IRBuilder<> PreLoopBuilder(PreLoopBB->getTerminator());
   PreLoopBuilder.SetCurrentDebugLocation(DbgLoc);
+  // When necessary, zero-extend Len before computing the loop offsets.
+  IntegerType *LenType =
+      getLoopIndexType(ParentFunc->getDataLayout(), Len, SrcAS, DstAS);
+  Len = PreLoopBuilder.CreateZExt(Len, LenType);
 
   // Calculate the main loop trip count and remaining units to cover after the
   // loop.
-  Type *LenType = Len->getType();
-  IntegerType *ILenType = cast<IntegerType>(LenType);
-  ConstantInt *CIMainLoopStep = ConstantInt::get(ILenType, MainLoopStep);
-  ConstantInt *Zero = ConstantInt::get(ILenType, 0U);
+  ConstantInt *CIMainLoopStep = ConstantInt::get(LenType, MainLoopStep);
+  ConstantInt *Zero = ConstantInt::get(LenType, 0U);
 
   // We can avoid conditional branches and/or entire loops if we know any of the
   // following:
@@ -169,7 +192,7 @@ insertLoopExpansion(Instruction *InsertBefore, Value *Len,
   Value *LoopUnits = Len;
   Value *ResidualUnits = nullptr;
   if (MainLoopStep != 1) {
-    if (auto *CLen = dyn_cast<ConstantInt>(Len)) {
+    if (CLen) {
       uint64_t TotalUnits = CLen->getZExtValue();
       uint64_t LoopEndCount = alignDown(TotalUnits, MainLoopStep);
       uint64_t ResidualCount = TotalUnits - LoopEndCount;
@@ -188,7 +211,7 @@ insertLoopExpansion(Instruction *InsertBefore, Value *Len,
       LoopUnits = getRuntimeLoopUnits(PreLoopBuilder, Len, CIMainLoopStep,
                                       MainLoopStep, ResidualUnits);
     }
-  } else if (auto *CLen = dyn_cast<ConstantInt>(Len)) {
+  } else if (CLen) {
     MustTakeMainLoop = CLen->getZExtValue() > 0;
     MayTakeMainLoop = MustTakeMainLoop;
   }
@@ -406,7 +429,6 @@ void llvm::createMemCpyLoopKnownSize(Instruction *InsertBefore, Value *SrcAddr,
   unsigned SrcAS = cast<PointerType>(SrcAddr->getType())->getAddressSpace();
   unsigned DstAS = cast<PointerType>(DstAddr->getType())->getAddressSpace();
 
-  Type *TypeOfCopyLen = CopyLen->getType();
   Type *LoopOpType = TTI.getMemcpyLoopLoweringType(
       Ctx, CopyLen, SrcAS, DstAS, SrcAlign, DstAlign, AtomicElementSize);
   assert((!AtomicElementSize || !LoopOpType->isVectorTy()) &&
@@ -424,7 +446,7 @@ void llvm::createMemCpyLoopKnownSize(Instruction *InsertBefore, Value *SrcAddr,
   // Skip the loop expansion entirely if the loop would never be taken.
   if (LoopEndCount != 0) {
     LoopExpansionInfo LEI =
-        insertLoopExpansion(InsertBefore, CopyLen, LoopOpSize, 0,
+        insertLoopExpansion(InsertBefore, CopyLen, SrcAS, DstAS, LoopOpSize, 0,
                             "static-memcpy", AverageTripCount);
     assert(LEI.MainLoopIP && LEI.MainLoopIndex &&
            "Main loop should be generated for non-zero loop count");
@@ -483,8 +505,8 @@ void llvm::createMemCpyLoopKnownSize(Instruction *InsertBefore, Value *SrcAddr,
     assert((!AtomicElementSize || OperandSize % *AtomicElementSize == 0) &&
            "Atomic memcpy lowering is not supported for selected operand size");
 
-    Value *SrcGEP = RBuilder.CreateInBoundsGEP(
-        Int8Type, SrcAddr, ConstantInt::get(TypeOfCopyLen, BytesCopied));
+    Value *SrcGEP = RBuilder.CreatePtrAddWithUnsignedOffset(
+        SrcAddr, BytesCopied, "", GEPNoWrapFlags::inBounds());
     LoadInst *Load =
         RBuilder.CreateAlignedLoad(OpTy, SrcGEP, PartSrcAlign, SrcIsVolatile);
     if (!CanOverlap) {
@@ -492,8 +514,8 @@ void llvm::createMemCpyLoopKnownSize(Instruction *InsertBefore, Value *SrcAddr,
       Load->setMetadata(LLVMContext::MD_alias_scope,
                         MDNode::get(Ctx, NewScope));
     }
-    Value *DstGEP = RBuilder.CreateInBoundsGEP(
-        Int8Type, DstAddr, ConstantInt::get(TypeOfCopyLen, BytesCopied));
+    Value *DstGEP = RBuilder.CreatePtrAddWithUnsignedOffset(
+        DstAddr, BytesCopied, "", GEPNoWrapFlags::inBounds());
     StoreInst *Store =
         RBuilder.CreateAlignedStore(Load, DstGEP, PartDstAlign, DstIsVolatile);
     if (!CanOverlap) {
@@ -545,9 +567,9 @@ void llvm::createMemCpyLoopUnknownSize(
   assert(ResidualLoopOpSize == (AtomicElementSize ? *AtomicElementSize : 1) &&
          "Store size is expected to match type size");
 
-  LoopExpansionInfo LEI =
-      insertLoopExpansion(InsertBefore, CopyLen, LoopOpSize, ResidualLoopOpSize,
-                          "dynamic-memcpy", AverageTripCount);
+  LoopExpansionInfo LEI = insertLoopExpansion(
+      InsertBefore, CopyLen, SrcAS, DstAS, LoopOpSize, ResidualLoopOpSize,
+      "dynamic-memcpy", AverageTripCount);
   assert(LEI.MainLoopIP && LEI.MainLoopIndex &&
          "Main loop should be generated for unknown size copy");
 
@@ -668,7 +690,6 @@ static void createMemMoveLoopUnknownSize(Instruction *InsertBefore,
                                          Align DstAlign, bool SrcIsVolatile,
                                          bool DstIsVolatile,
                                          const TargetTransformInfo &TTI) {
-  Type *TypeOfCopyLen = CopyLen->getType();
   BasicBlock *OrigBB = InsertBefore->getParent();
   Function *F = OrigBB->getParent();
   const DataLayout &DL = F->getDataLayout();
@@ -690,7 +711,7 @@ static void createMemMoveLoopUnknownSize(Instruction *InsertBefore,
   TypeSize ResidualLoopOpSize = DL.getTypeStoreSize(ResidualLoopOpType);
 
   // Calculate the loop trip count and remaining bytes to copy after the loop.
-  IntegerType *ILengthType = cast<IntegerType>(TypeOfCopyLen);
+  IntegerType *ILengthType = getLoopIndexType(DL, CopyLen, SrcAS, DstAS);
   ConstantInt *CILoopOpSize = ConstantInt::get(ILengthType, LoopOpSize);
   ConstantInt *CIResidualLoopOpSize =
       ConstantInt::get(ILengthType, ResidualLoopOpSize);
@@ -700,6 +721,7 @@ static void createMemMoveLoopUnknownSize(Instruction *InsertBefore,
   IRBuilder<> PLBuilder(InsertBefore);
   PLBuilder.SetCurrentDebugLocation(DbgLoc);
 
+  CopyLen = PLBuilder.CreateZExt(CopyLen, ILengthType);
   Value *RuntimeLoopBytes = CopyLen;
   Value *RuntimeLoopRemainder = nullptr;
   Value *SkipResidualCondition = nullptr;
@@ -939,7 +961,6 @@ static void createMemMoveLoopKnownSize(Instruction *InsertBefore,
   if (CopyLen->isZero())
     return;
 
-  Type *TypeOfCopyLen = CopyLen->getType();
   BasicBlock *OrigBB = InsertBefore->getParent();
   Function *F = OrigBB->getParent();
   const DataLayout &DL = F->getDataLayout();
@@ -958,7 +979,7 @@ static void createMemMoveLoopKnownSize(Instruction *InsertBefore,
       alignDown(CopyLen->getZExtValue(), LoopOpSize.getFixedValue());
   uint64_t RemainingBytes = CopyLen->getZExtValue() - BytesCopiedInLoop;
 
-  IntegerType *ILengthType = cast<IntegerType>(TypeOfCopyLen);
+  IntegerType *ILengthType = getLoopIndexType(DL, CopyLen, SrcAS, DstAS);
   ConstantInt *Zero = ConstantInt::get(ILengthType, 0);
   ConstantInt *LoopBound = ConstantInt::get(ILengthType, BytesCopiedInLoop);
   ConstantInt *CILoopOpSize = ConstantInt::get(ILengthType, LoopOpSize);
@@ -996,12 +1017,12 @@ static void createMemMoveLoopKnownSize(Instruction *InsertBefore,
     // buffers in TypeStoreSize strides while copying TypeAllocSize bytes, i.e.,
     // we would miss bytes if TypeStoreSize != TypeAllocSize. Therefore, use
     // byte offsets computed from the TypeStoreSize.
-    Value *SrcGEP = Builder.CreateInBoundsGEP(
-        Int8Type, SrcAddr, ConstantInt::get(TypeOfCopyLen, BytesCopied));
+    Value *SrcGEP = Builder.CreatePtrAddWithUnsignedOffset(
+        SrcAddr, BytesCopied, "", GEPNoWrapFlags::inBounds());
     LoadInst *Load =
         Builder.CreateAlignedLoad(OpTy, SrcGEP, ResSrcAlign, SrcIsVolatile);
-    Value *DstGEP = Builder.CreateInBoundsGEP(
-        Int8Type, DstAddr, ConstantInt::get(TypeOfCopyLen, BytesCopied));
+    Value *DstGEP = Builder.CreatePtrAddWithUnsignedOffset(
+        DstAddr, BytesCopied, "", GEPNoWrapFlags::inBounds());
     Builder.CreateAlignedStore(Load, DstGEP, ResDstAlign, DstIsVolatile);
     BytesCopied += OperandSize;
   };
@@ -1170,7 +1191,6 @@ createMemSetLoopKnownSize(Instruction *InsertBefore, Value *DstAddr,
 
   unsigned DstAS = cast<PointerType>(DstAddr->getType())->getAddressSpace();
 
-  Type *TypeOfLen = Len->getType();
   Type *Int8Type = Type::getInt8Ty(Ctx);
   assert(SetValue->getType() == Int8Type && "Can only set bytes");
 
@@ -1197,8 +1217,9 @@ createMemSetLoopKnownSize(Instruction *InsertBefore, Value *DstAddr,
 
     // Don't generate a residual loop, the remaining bytes are set with
     // straight-line code.
-    LoopExpansionInfo LEI = insertLoopExpansion(
-        InsertBefore, Len, LoopOpSize, 0, "static-memset", AverageTripCount);
+    LoopExpansionInfo LEI =
+        insertLoopExpansion(InsertBefore, Len, DstAS, DstAS, LoopOpSize, 0,
+                            "static-memset", AverageTripCount);
     assert(LEI.MainLoopIP && LEI.MainLoopIndex &&
            "Main loop should be generated for non-zero loop count");
 
@@ -1242,8 +1263,8 @@ createMemSetLoopKnownSize(Instruction *InsertBefore, Value *DstAddr,
     if (OpTy != PreviousOpTy)
       SplatSetValue = createMemSetSplat(DL, RBuilder, SetValue, OpTy);
 
-    Value *DstGEP = RBuilder.CreateInBoundsGEP(
-        Int8Type, DstAddr, ConstantInt::get(TypeOfLen, BytesSet));
+    Value *DstGEP = RBuilder.CreatePtrAddWithUnsignedOffset(
+        DstAddr, BytesSet, "", GEPNoWrapFlags::inBounds());
     RBuilder.CreateAlignedStore(SplatSetValue, DstGEP, PartDstAlign,
                                 IsVolatile);
     BytesSet += OperandSize;
@@ -1285,9 +1306,9 @@ createMemSetLoopUnknownSize(Instruction *InsertBefore, Value *DstAddr,
     SplatSetValue = createMemSetSplat(DL, PreLoopBuilder, SetValue, LoopOpType);
   }
 
-  LoopExpansionInfo LEI =
-      insertLoopExpansion(InsertBefore, Len, LoopOpSize, ResidualLoopOpSize,
-                          "dynamic-memset", AverageTripCount);
+  LoopExpansionInfo LEI = insertLoopExpansion(
+      InsertBefore, Len, DstAS, DstAS, LoopOpSize, ResidualLoopOpSize,
+      "dynamic-memset", AverageTripCount);
   assert(LEI.MainLoopIP && LEI.MainLoopIndex &&
          "Main loop should be generated for unknown size memset");
 
@@ -1378,8 +1399,8 @@ static void createMemSetPatternLoop(Instruction *InsertBefore, Value *DstAddr,
   // The step arguments here are in terms of the alloc size of the SetValue, not
   // in terms of bytes.
   LoopExpansionInfo LEI =
-      insertLoopExpansion(InsertBefore, Len, MainLoopStep, ResidualLoopStep,
-                          "memset.pattern", AverageTripCount);
+      insertLoopExpansion(InsertBefore, Len, DstAS, DstAS, MainLoopStep,
+                          ResidualLoopStep, "memset.pattern", AverageTripCount);
 
   Align PartDstAlign(commonAlignment(DstAlign, MainLoopAllocSize));
 
