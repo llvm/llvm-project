@@ -139,6 +139,7 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
   for (int i = 0; i < SPIRV::NUM_MODULE_SECTIONS; i++)
     MAI.MS[i].clear();
   MAI.RegisterAliasTable.clear();
+  MAI.TypeConstDecls.clear();
   MAI.InstrsToDelete.clear();
   MAI.MBBNames.clear();
   MAI.GlobalObjMap.clear();
@@ -283,6 +284,45 @@ operandsToSignature(unsigned Opcode, ArrayRef<MachineOperand> Operands,
   for (const MachineOperand &MO : Decorations)
     Signature.push_back(hash_value(MO));
   return Signature;
+}
+
+// Returns the signature of the undecorated declaration \p Opcode with
+// \p Operands, which are the ones after the result ID.
+static InstrSignature declToSignature(unsigned Opcode,
+                                      ArrayRef<MCOperand> Operands) {
+  SmallVector<MachineOperand> MOs;
+  for (const MCOperand &Op : Operands) {
+    if (Op.isReg())
+      MOs.push_back(MachineOperand::CreateReg(Op.getReg(), /*isDef=*/false));
+    else
+      MOs.push_back(MachineOperand::CreateImm(Op.getImm()));
+  }
+  return operandsToSignature(Opcode, MOs, /*Decorations=*/{});
+}
+
+MCRegister
+SPIRV::ModuleAnalysisInfo::findType(unsigned Opcode,
+                                    ArrayRef<MCOperand> Operands) const {
+  auto It = TypeConstDecls.find(declToSignature(Opcode, Operands));
+  return It == TypeConstDecls.end() ? MCRegister() : It->second;
+}
+
+MCRegister SPIRV::ModuleAnalysisInfo::findOrEmitType(
+    unsigned Opcode, ArrayRef<MCOperand> Operands,
+    function_ref<void(MCInst &)> EmitInst) {
+  auto [It, Inserted] =
+      TypeConstDecls.try_emplace(declToSignature(Opcode, Operands));
+  if (!Inserted)
+    return It->second;
+  MCRegister Reg = getNextIDRegister();
+  It->second = Reg;
+  MCInst Inst;
+  Inst.setOpcode(Opcode);
+  Inst.addOperand(MCOperand::createReg(Reg));
+  for (const MCOperand &Operand : Operands)
+    Inst.addOperand(Operand);
+  EmitInst(Inst);
+  return Reg;
 }
 
 static InstrSignature instrToSignature(const MachineInstr &MI,
@@ -572,7 +612,7 @@ MCRegister SPIRVModuleAnalysisImpl::handleVariable(
 }
 
 void SPIRVModuleAnalysisImpl::collectDeclarations(const Module &M) {
-  InstrGRegsMap SignatureToGReg;
+  InstrGRegsMap &SignatureToGReg = MAI.TypeConstDecls;
   std::map<const Value *, MCRegister> GlobalToGReg;
   for (const Function &F : M) {
     MachineFunction *MF = GetMF(F);
