@@ -3855,10 +3855,13 @@ validity of existing pointers, as long as they always satisfy the properties
 described above. Allocated objects are not permitted to grow to the left or to
 shrink, nor can they have holes.
 
-For allocations that are performed with a size and alignment, the alignment has
-no impact on the size of the allocated object. In particular, if the alignment
-is larger than the size, accesses larger than the size but smaller than the
-alignment still cause undefined behavior.
+Allocations created based on types (such as for `alloca`, `byval`, or globals)
+use the "allocation size" of the type, which is the size of the type rounded
+up to the ABI alignment of the type. Additionally, allocations may have an
+explicitly specified minimum alignment requirement. However, this alignment has
+no impact on the allocation size. In particular, if the explicit alignment is
+larger than the allocation size, accessing an offset larger than the size but
+smaller than the alignment still causes undefined behavior.
 
 (objectlifetime)=
 
