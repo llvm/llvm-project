@@ -25,9 +25,9 @@ namespace __asan {
 
 void ErrorBase::PrintFaultStack(const StackTrace& stack) const {
   stack.Print();
-  if (auto* srep = ReportNotifier::Current())
-    srep->NotifyStack(stack, kReportStackFault, "fault",
-                      ResolveAsanOsTidLocked(tid));
+  if (auto* notifier = ReportNotifier::Current())
+    notifier->NotifyStack(stack, kReportStackFault, "fault",
+                          ResolveAsanOsTidLocked(tid));
 }
 
 static void OnStackUnwind(const SignalContext &sig,

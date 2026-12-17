@@ -133,98 +133,102 @@ ThreadID ResolveAsanOsTidLocked(u32 tid) {
   return 0;
 }
 
-static void NotifyHeapDescription(ReportNotifier& srep,
+static void NotifyHeapDescription(ReportNotifier& notifier,
                                   const HeapAddressDescription& h,
                                   uptr reported_size) {
-  srep.NotifyAddress(h.addr, reported_size, kReportAddressFault, "fault");
-  srep.NotifyAddress(h.chunk_access.chunk_begin, h.chunk_access.chunk_size,
-                     kReportAddressAllocation, "allocation");
+  notifier.NotifyAddress(h.addr, reported_size, kReportAddressFault, "fault");
+  notifier.NotifyAddress(h.chunk_access.chunk_begin, h.chunk_access.chunk_size,
+                         kReportAddressAllocation, "allocation");
   if (h.free_tid != kInvalidTid)
-    srep.NotifyStack(StackDepotGet(h.free_stack_id), kReportStackDeallocation,
-                     "Freed", ResolveAsanOsTidLocked(h.free_tid));
-  srep.NotifyStack(StackDepotGet(h.alloc_stack_id), kReportStackAllocation,
-                   "Allocated", ResolveAsanOsTidLocked(h.alloc_tid));
+    notifier.NotifyStack(StackDepotGet(h.free_stack_id),
+                         kReportStackDeallocation, "Freed",
+                         ResolveAsanOsTidLocked(h.free_tid));
+  notifier.NotifyStack(StackDepotGet(h.alloc_stack_id), kReportStackAllocation,
+                       "Allocated", ResolveAsanOsTidLocked(h.alloc_tid));
 }
 
-static void NotifyAddressDescription(ReportNotifier& srep,
+static void NotifyAddressDescription(ReportNotifier& notifier,
                                      const AddressDescription& d,
                                      uptr reported_size) {
   if (const HeapAddressDescription* h = d.AsHeap()) {
-    NotifyHeapDescription(srep, *h, reported_size);
+    NotifyHeapDescription(notifier, *h, reported_size);
     return;
   }
-  srep.NotifyAddress(d.Address(), d.AsShadow() ? 0 : reported_size,
-                     kReportAddressFault, "fault");
+  notifier.NotifyAddress(d.Address(), d.AsShadow() ? 0 : reported_size,
+                         kReportAddressFault, "fault");
 }
 
-static void NotifyFromErrorDescription(ReportNotifier& srep,
+static void NotifyFromErrorDescription(ReportNotifier& notifier,
                                        const ErrorDescription& err) {
   switch (err.kind) {
     case kErrorKindGeneric:
-      NotifyAddressDescription(srep, err.Generic.addr_description,
+      NotifyAddressDescription(notifier, err.Generic.addr_description,
                                err.Generic.access_size);
       return;
     case kErrorKindDeadlySignal:
       if (err.DeadlySignal.signal.is_true_faulting_addr)
-        srep.NotifyAddress(err.DeadlySignal.signal.addr, 0, kReportAddressFault,
-                           "fault");
+        notifier.NotifyAddress(err.DeadlySignal.signal.addr, 0,
+                               kReportAddressFault, "fault");
       return;
     case kErrorKindDoubleFree:
-      NotifyHeapDescription(srep, err.DoubleFree.addr_description, 0);
+      NotifyHeapDescription(notifier, err.DoubleFree.addr_description, 0);
       return;
     case kErrorKindNewDeleteTypeMismatch:
-      NotifyHeapDescription(srep, err.NewDeleteTypeMismatch.addr_description,
+      NotifyHeapDescription(notifier,
+                            err.NewDeleteTypeMismatch.addr_description,
                             err.NewDeleteTypeMismatch.delete_size);
       return;
     case kErrorKindFreeSizeMismatch:
-      NotifyHeapDescription(srep, err.FreeSizeMismatch.addr_description,
+      NotifyHeapDescription(notifier, err.FreeSizeMismatch.addr_description,
                             err.FreeSizeMismatch.delete_size);
       return;
     case kErrorKindFreeNotMalloced:
-      NotifyAddressDescription(srep, err.FreeNotMalloced.addr_description, 0);
+      NotifyAddressDescription(notifier, err.FreeNotMalloced.addr_description,
+                               0);
       return;
     case kErrorKindAllocTypeMismatch:
-      NotifyAddressDescription(srep, err.AllocTypeMismatch.addr_description, 0);
+      NotifyAddressDescription(notifier, err.AllocTypeMismatch.addr_description,
+                               0);
       return;
     case kErrorKindMallocUsableSizeNotOwned:
       NotifyAddressDescription(
-          srep, err.MallocUsableSizeNotOwned.addr_description, 0);
+          notifier, err.MallocUsableSizeNotOwned.addr_description, 0);
       return;
     case kErrorKindSanitizerGetAllocatedSizeNotOwned:
       NotifyAddressDescription(
-          srep, err.SanitizerGetAllocatedSizeNotOwned.addr_description, 0);
+          notifier, err.SanitizerGetAllocatedSizeNotOwned.addr_description, 0);
       return;
     case kErrorKindStringFunctionMemoryRangesOverlap:
       NotifyAddressDescription(
-          srep, err.StringFunctionMemoryRangesOverlap.addr1_description,
+          notifier, err.StringFunctionMemoryRangesOverlap.addr1_description,
           err.StringFunctionMemoryRangesOverlap.length1);
       NotifyAddressDescription(
-          srep, err.StringFunctionMemoryRangesOverlap.addr2_description,
+          notifier, err.StringFunctionMemoryRangesOverlap.addr2_description,
           err.StringFunctionMemoryRangesOverlap.length2);
       return;
     case kErrorKindStringFunctionSizeOverflow:
-      NotifyAddressDescription(srep,
+      NotifyAddressDescription(notifier,
                                err.StringFunctionSizeOverflow.addr_description,
                                err.StringFunctionSizeOverflow.size);
       return;
     case kErrorKindInvalidPointerPair:
-      NotifyAddressDescription(srep, err.InvalidPointerPair.addr1_description,
-                               0);
-      NotifyAddressDescription(srep, err.InvalidPointerPair.addr2_description,
-                               0);
+      NotifyAddressDescription(notifier,
+                               err.InvalidPointerPair.addr1_description, 0);
+      NotifyAddressDescription(notifier,
+                               err.InvalidPointerPair.addr2_description, 0);
       return;
     case kErrorKindODRViolation:
-      srep.NotifyAddress(err.ODRViolation.global1.beg,
-                         err.ODRViolation.global1.size, kReportAddressFault,
-                         "fault");
-      srep.NotifyAddress(err.ODRViolation.global2.beg,
-                         err.ODRViolation.global2.size, kReportAddressFault,
-                         "fault");
+      notifier.NotifyAddress(err.ODRViolation.global1.beg,
+                             err.ODRViolation.global1.size, kReportAddressFault,
+                             "fault");
+      notifier.NotifyAddress(err.ODRViolation.global2.beg,
+                             err.ODRViolation.global2.size, kReportAddressFault,
+                             "fault");
       if (err.ODRViolation.stack_id1 && err.ODRViolation.stack_id2) {
-        srep.NotifyStack(StackDepotGet(err.ODRViolation.stack_id1),
-                         kReportStackOther, "global [1] registered at", 0);
-        srep.NotifyStack(StackDepotGet(err.ODRViolation.stack_id2),
-                         kReportStackOther, "global [2] registered at", 0);
+        notifier.NotifyStack(StackDepotGet(err.ODRViolation.stack_id1),
+                             kReportStackOther, "global [1] registered at", 0);
+        notifier.NotifyStack(StackDepotGet(err.ODRViolation.stack_id2),
+                             kReportStackOther, "global [2] registered at", 0);
       }
       return;
     case kErrorKindCallocOverflow:
@@ -292,8 +296,9 @@ class ScopedInErrorReport {
     ASAN_ON_ERROR();
     if (current_error_.IsValid()) {
       const char* type_str = __asan_get_report_description();
-      ReportNotifier srep("AddressSanitizer", type_str ? type_str : "unknown");
-      NotifyFromErrorDescription(srep, current_error_);
+      ReportNotifier notifier("AddressSanitizer",
+                              type_str ? type_str : "unknown");
+      NotifyFromErrorDescription(notifier, current_error_);
       current_error_.Print();
     }
 

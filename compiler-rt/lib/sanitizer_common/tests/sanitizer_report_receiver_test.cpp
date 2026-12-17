@@ -69,14 +69,14 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
   {
     ScopedErrorReportLock lock;
     EXPECT_EQ(ReportNotifier::Current(), nullptr);
-    ReportNotifier srep("TestSanitizer", "test-error");
-    EXPECT_EQ(ReportNotifier::Current(), &srep);
-    srep.NotifyAddress(0x1000, 16, kReportAddressFault, "fault");
-    srep.NotifyAddress(0, 4, kReportAddressFault, "null");
+    ReportNotifier notifier("TestSanitizer", "test-error");
+    EXPECT_EQ(ReportNotifier::Current(), &notifier);
+    notifier.NotifyAddress(0x1000, 16, kReportAddressFault, "fault");
+    notifier.NotifyAddress(0, 4, kReportAddressFault, "null");
     const uptr frames[] = {1, 2, 3};
-    srep.NotifyStack(StackTrace(frames, 3), kReportStackAllocation, "alloc",
-                     77);
-    srep.NotifyStack(StackTrace(frames, 1), kReportStackFault, nullptr, 5);
+    notifier.NotifyStack(StackTrace(frames, 3), kReportStackAllocation, "alloc",
+                         77);
+    notifier.NotifyStack(StackTrace(frames, 1), kReportStackFault, nullptr, 5);
     ReportErrorSummary("test summary", "TestSanitizer");
   }
   {
@@ -100,8 +100,8 @@ TEST_F(ReportReceiverTest, EmptyStackIsIgnored) {
   RecordingReceiver* r = &receiver_;
   {
     ScopedErrorReportLock lock;
-    ReportNotifier srep("TestSanitizer", "test-error");
-    srep.NotifyStack(StackTrace(), kReportStackOther, nullptr, 0);
+    ReportNotifier notifier("TestSanitizer", "test-error");
+    notifier.NotifyStack(StackTrace(), kReportStackOther, nullptr, 0);
   }
   ASSERT_EQ(r->events.size(), 2u);
   EXPECT_EQ(r->events[0], "start TestSanitizer test-error");

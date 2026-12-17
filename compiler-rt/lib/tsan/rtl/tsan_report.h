@@ -145,7 +145,7 @@ void PrintReport(const ReportDesc *rep);
 void PrintStack(const ReportStack *stack);
 #if !SANITIZER_GO
 const char* ReportTypeDescription(ReportType typ);
-void NotifyFromReportDesc(__sanitizer::ReportNotifier& srep,
+void NotifyFromReportDesc(__sanitizer::ReportNotifier& notifier,
                           const ReportDesc* rep);
 #endif
 

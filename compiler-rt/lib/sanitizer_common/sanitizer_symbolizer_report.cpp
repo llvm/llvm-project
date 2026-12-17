@@ -241,8 +241,8 @@ static void ReportStackOverflowImpl(const SignalContext &sig, u32 tid,
     stack->Reset();
     unwind(sig, unwind_context, stack);
     stack->Print();
-    if (auto* srep = ReportNotifier::Current())
-      srep->NotifyStack(*stack, kReportStackFault, "fault", GetTid());
+    if (auto* notifier = ReportNotifier::Current())
+      notifier->NotifyStack(*stack, kReportStackFault, "fault", GetTid());
     ReportErrorSummary(kDescription, stack);
   }
 }
@@ -284,8 +284,8 @@ static void ReportDeadlySignalImpl(const SignalContext &sig, u32 tid,
   stack->Reset();
   unwind(sig, unwind_context, stack);
   stack->Print();
-  if (auto* srep = ReportNotifier::Current())
-    srep->NotifyStack(*stack, kReportStackFault, "fault", GetTid());
+  if (auto* notifier = ReportNotifier::Current())
+    notifier->NotifyStack(*stack, kReportStackFault, "fault", GetTid());
   MaybeDumpInstructionBytes(sig.pc);
   MaybeDumpRegisters(sig.context);
   Printf("%s can not provide additional info.\n", SanitizerToolName);
@@ -309,11 +309,11 @@ void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
   SignalContext sig(siginfo, context);
   {
     // Scoped so OnFinish fires before Die().
-    ReportNotifier srep(SanitizerToolName, sig.IsStackOverflow()
-                                               ? "stack-overflow"
-                                               : sig.Describe());
+    ReportNotifier notifier(SanitizerToolName, sig.IsStackOverflow()
+                                                   ? "stack-overflow"
+                                                   : sig.Describe());
     if (sig.is_true_faulting_addr)
-      srep.NotifyAddress(sig.addr, 0, kReportAddressFault, "fault");
+      notifier.NotifyAddress(sig.addr, 0, kReportAddressFault, "fault");
     ReportDeadlySignal(sig, tid, unwind, unwind_context);
   }
   Report("ABORTING\n");
