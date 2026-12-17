@@ -10125,10 +10125,14 @@ static SDValue LowerAVXCONCAT_VECTORS(SDValue Op, const SDLoc &dl,
   unsigned NumZero = 0;
   unsigned NumNonZero = 0;
   unsigned NonZeros = 0;
+  bool AllUndefArePoison = true;
   SmallSet<SDValue, 4> Undefs;
   for (auto [I, SubVec] : enumerate(Ops)) {
-    if (SubVec.isUndef())
+    if (SubVec.isUndef()) {
+      AllUndefArePoison &= SubVec.getOpcode() == ISD::POISON;
       continue;
+    }
+
     if (ISD::isFreezeUndef(SubVec)) {
       // If the freeze(undef) has multiple uses then we must fold to zero.
       if (SubVec.hasOneUse()) {
@@ -10157,9 +10161,10 @@ static SDValue LowerAVXCONCAT_VECTORS(SDValue Op, const SDLoc &dl,
   }
 
   // Otherwise, build it up through insert_subvectors.
-  SDValue Vec = NumZero ? getZeroVector(ResVT, Subtarget, DAG, dl)
-                        : (NumFreezeUndef ? DAG.getFreeze(DAG.getUNDEF(ResVT))
-                                          : DAG.getUNDEF(ResVT));
+  SDValue Vec = NumZero             ? getZeroVector(ResVT, Subtarget, DAG, dl)
+                : NumFreezeUndef    ? DAG.getFreeze(DAG.getPOISON(ResVT))
+                : AllUndefArePoison ? DAG.getPOISON(ResVT)
+                                    : DAG.getUNDEF(ResVT);
 
   // Replace Undef operands with ZeroVector.
   for (SDValue U : Undefs)
