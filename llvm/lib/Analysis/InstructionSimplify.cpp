@@ -75,8 +75,8 @@ static Value *simplifyICmpInst(CmpPredicate Predicate, Value *LHS, Value *RHS,
 static Value *simplifyOrInst(Value *, Value *, const SimplifyQuery &, unsigned);
 static Value *simplifyXorInst(Value *, Value *, const SimplifyQuery &,
                               unsigned);
-static Value *simplifyCastInst(unsigned, Value *, Type *, const SimplifyQuery &,
-                               unsigned, bool IsNonNeg = false);
+static Value *simplifyCastInst(unsigned, Value *, Type *, bool,
+                               const SimplifyQuery &, unsigned);
 static Value *simplifyGEPInst(Type *, Value *, ArrayRef<Value *>,
                               GEPNoWrapFlags, const SimplifyQuery &, unsigned);
 static Value *
@@ -872,7 +872,7 @@ static Value *simplifySubInst(Value *Op0, Value *Op1, bool IsNSW, bool IsNUW,
       if (Value *V = simplifyBinOp(Instruction::Sub, X, Y, Q, MaxRecurse - 1))
         // It does!  Now see if "trunc V" simplifies.
         if (Value *W = simplifyCastInst(Instruction::Trunc, V, Op0->getType(),
-                                        Q, MaxRecurse - 1))
+                                        false, Q, MaxRecurse - 1))
           // It does, return the simplified "trunc V".
           return W;
 
@@ -5800,8 +5800,8 @@ static Value *simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
 }
 
 static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
-                               const SimplifyQuery &Q, unsigned MaxRecurse,
-                               bool IsNonNeg) {
+                               bool IsNonNeg, const SimplifyQuery &Q,
+                               unsigned MaxRecurse) {
   if (auto *C = dyn_cast<Constant>(Op))
     return ConstantFoldCastOperand(CastOpc, C, Ty, Q.DL);
 
@@ -5852,8 +5852,8 @@ static Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
 }
 
 Value *llvm::simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
-                              const SimplifyQuery &Q, bool IsNonNeg) {
-  return ::simplifyCastInst(CastOpc, Op, Ty, Q, RecursionLimit, IsNonNeg);
+                              bool IsNonNeg, const SimplifyQuery &Q) {
+  return ::simplifyCastInst(CastOpc, Op, Ty, IsNonNeg, Q, RecursionLimit);
 }
 
 static Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
@@ -5864,7 +5864,8 @@ static Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
                             Op->getType()->getPointerAddressSpace()))
     return PoisonValue::get(Ty);
 
-  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty, Q, MaxRecurse);
+  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty, false, Q,
+                            MaxRecurse);
 }
 
 Value *llvm::simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
@@ -7403,8 +7404,8 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
     // Only match with the default rounding mode.
     if (match(Op0, m_FPExt(m_Value())))
-      return ::simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, Q,
-                                RecursionLimit);
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, false, Q,
+                              RecursionLimit);
     break;
   case Intrinsic::copysign:
     // copysign X, X --> X
@@ -8083,9 +8084,10 @@ static Value *simplifyInstructionWithOperands(
           MaxRecurse);
     }
 
-    return simplifyCastInst(
-        I->getOpcode(), NewOps[0], I->getType(), Q, MaxRecurse,
-        Q.IIQ.UseInstrInfo && isa<PossiblyNonNegInst>(I) && I->hasNonNeg());
+    return simplifyCastInst(I->getOpcode(), NewOps[0], I->getType(),
+                            Q.IIQ.UseInstrInfo && isa<PossiblyNonNegInst>(I) &&
+                                I->hasNonNeg(),
+                            Q, MaxRecurse);
   case Instruction::Alloca:
     // No simplifications for Alloca and it can't be constant folded.
     return nullptr;

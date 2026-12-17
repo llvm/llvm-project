@@ -189,7 +189,7 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
 
     // Try to simplify cast first.
     if (Value *V = simplifyCastInst(Cast->getOpcode(), PHIIn, Cast->getType(),
-                                    {DL, TLI, DT, AC})) {
+                                    false, {DL, TLI, DT, AC})) {
       RemoveInstInputs(PHIIn, InstInputs);
       return addAsInput(V);
     }
