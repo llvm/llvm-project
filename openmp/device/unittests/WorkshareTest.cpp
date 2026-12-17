@@ -18,27 +18,13 @@
 #undef ASSERT
 
 namespace {
-struct MockWorkshareRuntime {
-  uint32_t TeamThreads;
-  uint32_t NumTeams;
-  uint32_t BlockId;
-  uint32_t ThreadId;
-
-  int getThreadNum() const { return ThreadId; }
-  uint32_t getThreadIdInBlock() const { return ThreadId; }
-  uint32_t getBlockIdInKernel() const { return BlockId; }
-  uint32_t getNumberOfBlocksInKernel() const { return NumTeams; }
-  uint32_t getMaxTeamThreads() const { return TeamThreads; }
-};
-
-// Simplified parallel launch mock: execute the region once per simulated
-// thread, supplying that thread's runtime context.
+// Invoke the callback for every team and thread, supplying their IDs.
 template <typename Fn>
-void mock_kmpc_parallel_60(uint32_t NumTeams, uint32_t TeamThreads,
-                           const Fn &Region) {
+void forEachTeamAndThread(uint32_t NumTeams, uint32_t TeamThreads,
+                          const Fn &Callback) {
   for (uint32_t BlockId = 0; BlockId < NumTeams; ++BlockId)
     for (uint32_t ThreadId = 0; ThreadId < TeamThreads; ++ThreadId)
-      Region(MockWorkshareRuntime{TeamThreads, NumTeams, BlockId, ThreadId});
+      Callback(BlockId, ThreadId);
 }
 
 template <typename Ty> class WorkshareTest : public testing::Test {};
@@ -47,7 +33,6 @@ TYPED_TEST_SUITE(WorkshareTest, IVTypes);
 
 TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
   static constexpr TypeParam NumIters = 4;
-  static constexpr TypeParam RequestedThreads = 256;
   static constexpr uint32_t TeamThreads = 2;
   static constexpr uint32_t NumTeams = 2;
 
@@ -56,17 +41,18 @@ TYPED_TEST(WorkshareTest, DistributeForNoLoopNumThreads) {
 
   // The requested thread count exceeds the actual team size. The no-loop
   // schedule must use the actual size when calculating each team's offset.
-  mock_kmpc_parallel_60(NumTeams, TeamThreads, [&](const auto &Runtime) {
-    auto Body = [](TypeParam I, void *Arg) {
-      ASSERT_GE(I, TypeParam{0});
-      ASSERT_LT(I, NumIters);
-      (*static_cast<decltype(Out) *>(Arg))[I]++;
-    };
-    ompx::StaticLoopChunker<TypeParam>::DistributeFor(
-        Runtime, +Body, &Out, NumIters, RequestedThreads,
-        /*block_chunk=*/TypeParam{0},
-        /*thread_chunk=*/TypeParam{0}, /*one_iteration_per_thread=*/1);
-  });
+  forEachTeamAndThread(
+      NumTeams, TeamThreads, [&](uint32_t BlockId, uint32_t ThreadId) {
+        auto Body = [](TypeParam I, void *Arg) {
+          ASSERT_GE(I, TypeParam{0});
+          ASSERT_LT(I, NumIters);
+          (*static_cast<decltype(Out) *>(Arg))[I]++;
+        };
+        ompx::StaticLoopChunker<TypeParam>::DistributeFor(
+            +Body, &Out, NumIters, /*num_threads=*/256, ThreadId, NumTeams,
+            BlockId, TeamThreads, /*block_chunk=*/0, /*thread_chunk=*/0,
+            /*one_iteration_per_thread=*/1);
+      });
 
   EXPECT_EQ(Out, Expected);
 }
