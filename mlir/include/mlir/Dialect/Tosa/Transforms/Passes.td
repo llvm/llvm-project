@@ -131,31 +131,25 @@ def TosaReduceReshapes
     single-use chains of elementwise operators and casts. This allows
     consecutive reshapes to be composed and reshapes of constants to be folded
     into their constant attributes.
+
+    With prefer-flat-matmul-epilogues, a second phase sinks batch-restoring
+    reshapes through supported elementwise matmul epilogues, keeping the
+    flattened [1, rows, channels] layout for downstream fusion. This includes
+    same-rank reshapes. Tensors must be static, nonempty, and unencoded, and
+    reshapes must preserve channels. Other data operands need matching flat
+    views or scalar/channel broadcasts. Observable result shapes are preserved.
+
+    The option is disabled by default. Enable it when the target prefers flat
+    matmul layouts, and run this pass after other passes that expand elementwise
+    layouts. Backward reduction finishes before sinking begins, so the two
+    directions cannot repeatedly undo each other within one invocation.
   }];
-}
-
-def TosaSinkMatmulReshapes
-    : TosaPass<"tosa-sink-matmul-reshapes", "func::FuncOp"> {
-  let summary = "Sink matmul result reshapes through elementwise operations";
-  let description = [{
-    Keep supported elementwise consumers of a matmul in its flattened
-    [1, rows, channels] shape, moving the reshape that restores the batch
-    dimensions to the end of the elementwise chain. This can expose matmul
-    epilogues to fusion in downstream TOSA consumers.
-
-    Only static, nonempty tensors are supported. The reshape must preserve
-    the last dimension. Other data operands must have matching flattened
-    views, or broadcast independently of the batch and row coordinates.
-    Scalar parameter operands, operation attributes, and observable result
-    shapes are preserved. Other users retain their original reshaped views.
-
-    This is an optional layout optimization, rather than a canonicalization.
-    Unlike tosa-reduce-reshapes, it propagates reshapes forward and handles
-    same-rank reshapes. When the flattened matmul layout is preferred by the
-    target, run this pass after tosa-reduce-reshapes and other passes that expand
-    elementwise layouts. Running tosa-reduce-reshapes afterward can move
-    rank-expanding reshapes backward again, undoing the sinking.
-  }];
+  let options = [
+    Option<"preferFlatMatmulEpilogues", "prefer-flat-matmul-epilogues", "bool",
+           /*default=*/"false",
+           "Sink batch-restoring reshapes through matmul epilogues after "
+           "backward reshape reduction to prefer the flattened matmul layout">
+  ];
   let dependentDialects = ["mlir::tosa::TosaDialect"];
 }
 
