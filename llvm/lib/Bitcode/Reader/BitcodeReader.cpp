@@ -7351,27 +7351,27 @@ Error BitcodeReader::materialize(GlobalValue *GV) {
         MDString *MDS = cast<MDString>(MD->getOperand(0));
         StringRef ProfName = MDS->getString();
         // Check consistency of !prof branch_weights metadata.
-        if (ProfName != MDProfLabels::BranchWeights)
-          continue;
-        unsigned ExpectedNumOperands = 0;
-        if (isa<CondBrInst>(&I))
-          ExpectedNumOperands = 2;
-        else if (SwitchInst *SI = dyn_cast<SwitchInst>(&I))
-          ExpectedNumOperands = SI->getNumSuccessors();
-        else if (isa<CallInst>(&I))
-          ExpectedNumOperands = 1;
-        else if (IndirectBrInst *IBI = dyn_cast<IndirectBrInst>(&I))
-          ExpectedNumOperands = IBI->getNumDestinations();
-        else if (isa<SelectInst>(&I))
-          ExpectedNumOperands = 2;
-        else
-          continue; // ignore and continue.
+        if (ProfName == MDProfLabels::BranchWeights) {
+          std::optional<unsigned> ExpectedNumOperands;
+          if (isa<CondBrInst>(&I))
+            ExpectedNumOperands = 2;
+          else if (SwitchInst *SI = dyn_cast<SwitchInst>(&I))
+            ExpectedNumOperands = SI->getNumSuccessors();
+          else if (isa<CallInst>(&I))
+            ExpectedNumOperands = 1;
+          else if (IndirectBrInst *IBI = dyn_cast<IndirectBrInst>(&I))
+            ExpectedNumOperands = IBI->getNumDestinations();
+          else if (isa<SelectInst>(&I))
+            ExpectedNumOperands = 2;
 
-        unsigned Offset = getBranchWeightOffset(MD);
+          if (ExpectedNumOperands) {
+            unsigned Offset = getBranchWeightOffset(MD);
 
-        // If branch weight doesn't match, just strip branch weight.
-        if (MD->getNumOperands() != Offset + ExpectedNumOperands)
-          I.setMetadata(LLVMContext::MD_prof, nullptr);
+            // If branch weight doesn't match, just strip branch weight.
+            if (MD->getNumOperands() != Offset + *ExpectedNumOperands)
+              I.setMetadata(LLVMContext::MD_prof, nullptr);
+          }
+        }
       }
     }
 
