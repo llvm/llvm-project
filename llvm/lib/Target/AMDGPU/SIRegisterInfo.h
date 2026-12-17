@@ -493,6 +493,8 @@ public:
       return AMDGPU::VirtRegFlag::WWM_REG;
     if (Name == "LDS_FLUSH_SCRATCH")
       return AMDGPU::VirtRegFlag::LDS_FLUSH_SCRATCH;
+    if (Name == "LOOP_CARRIED_ACC")
+      return AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC;
     return std::nullopt;
   }
 
@@ -509,6 +511,10 @@ public:
                 ? 2.0
                 : 1.0);
   }
+
+  float
+  getVirtRegSpillWeightScaleFactor(Register VirtReg,
+                                   const MachineFunction &MF) const override;
 };
 
 } // End namespace llvm
