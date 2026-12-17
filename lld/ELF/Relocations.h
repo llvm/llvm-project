@@ -35,6 +35,9 @@ struct RelType {
 
 using JumpModType = uint32_t;
 
+// The record InputSectionBase::relas returns, whatever the input's ELFT.
+using Rela = llvm::object::ELF64LE::Rela;
+
 // List of target-independent relocation types. Relocations read
 // from files are converted to these types so that the main code
 // doesn't have to know about architecture-specific details.

@@ -1057,12 +1057,21 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Add a missing immediate-escalation diagnostic note.
 
+- Keyword compatibility warnings such as `-Wc++-keyword` and `-Wc++20-compat`
+  no longer fire on assembly and Objective-C files. (#GH252081) (#GH142775)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
 
 ### Bug Fixes in This Version
 
+- Fixed a bug where token pasting (`##`) producing an invalid universal
+  character name (such as `\u0000`), invalid raw string literal, or other
+  unknown token was not diagnosed as an invalid preprocessing token.
+  (#GH97741), (#GH132535)
+- Fixed incorrect diagnostic line numbers for `#line 0` at the end of a file
+  and for very large `#line` values. (#GH211535)
 - Fixed a bug in `#pragma include_alias` where filenames containing escaped
   newlines or trigraphs could be corrupted. (#GH196478)
 - Fixed a bug where `-E -dM` stopped dumping macro definitions early in
@@ -1550,7 +1559,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   directly and once through a using-declaration. (#GH249390)
 
 - The in-class initialization of a static data member is now treated as
-  manifestly constant-evaluated when appropriate.
+  manifestly constant-evaluated when appropriate. (#GH157092)
 
 - Correctly serialize immediate functions in modules.
 

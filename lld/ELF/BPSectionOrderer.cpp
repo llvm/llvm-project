@@ -81,7 +81,7 @@ DenseMap<const InputSectionBase *, int> elf::runBalancedPartitioning(
     // Skip section symbols. Skip empty, discarded, ICF folded sections, .bss.
     // ICF folded sections are already dead (!isLive()), so no separate check
     // is needed.
-    if (sym.isSection() || !sec || !sec->isDirect() || sec->size == 0 ||
+    if (sym.isSection() || !sec || !sec->isDirectToOS() || sec->size == 0 ||
         !sec->isLive() || !sec->content().data() ||
         !orderer.secToSym.try_emplace(sec, d).second)
       return;

@@ -59,7 +59,7 @@ inline void applyBranchToBranchOptImpl(
                                    target->value + addend);
     };
     for (InputSectionBase *s : f->getSections()) {
-      if (!s || !s->isDirect())
+      if (!s || !s->isDirectToOS())
         continue;
       for (Relocation &r : s->relocations) {
         std::optional<uint64_t> addend =

@@ -878,7 +878,7 @@ void elf::initSymbolAnchors(Ctx &ctx) {
   //
   // `relaxAux->anchors` may contain duplicate symbols, but that is fine.
   auto addAnchor = [](Defined *d) {
-    if (auto *sec = d->section; sec && sec->isDirect())
+    if (auto *sec = d->section; sec && sec->isDirectToOS())
       if (sec->flags & SHF_EXECINSTR && sec->relaxAux) {
         // If sec is discarded, relaxAux will be nullptr.
         sec->relaxAux->anchors.push_back({d->value, d, false});
@@ -1181,7 +1181,7 @@ bool RISCV::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
 // after processing all input sections.
 template <class ELFT> void RISCV::finalizeSynthesizeAligns() {
   // rels is read from the file, so rewrite the relocation section in place.
-  auto *f = cast<ObjFile<ELFT>>(baseSec->file);
+  auto *f = cast<ObjFile>(baseSec->file);
   auto *relSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
   SmallVector<ELF64LE::Rela, 0> storage;
   ArrayRef<ELF64LE::Rela> rels = baseSec->relas(storage);
