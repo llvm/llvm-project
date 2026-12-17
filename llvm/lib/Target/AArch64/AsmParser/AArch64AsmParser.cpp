@@ -1613,7 +1613,7 @@ public:
     AArch64_AM::ShiftExtendType ST = getShiftExtendType();
     if (ST != AArch64_AM::LSL && ST != AArch64_AM::LSR &&
         ST != AArch64_AM::ASR && ST != AArch64_AM::ROR)
-      return DiagnosticPredicate::NoMatch;
+      return DiagnosticPredicate::NearMatch;
 
     return DiagnosticPredicate(getShiftExtendAmount() < width);
   }

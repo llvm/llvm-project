@@ -3168,7 +3168,7 @@ cbz w1, lsl
 
         // Illegal shifter
         and w0, w1, w2, msl #8
-// CHECK-ERROR-NEXT: error: invalid operand for instruction
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         and w0, w1, w2, msl #8
 // CHECK-ERROR-NEXT:                         ^
 
