@@ -20,7 +20,9 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/MemoryLocation.h"
@@ -601,6 +603,62 @@ bool areTwoInsertFromSameBuildVector(
 /// \p F for non-instructions, preserving \p Builder's insert point.
 Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
                             const Twine &Name = "");
+
+/// Scalar leaf extracted through constant indices from a homogeneous aggregate
+/// or fixed-vector PHI.
+struct PHIExtractInfo {
+  PHINode *RootPHI = nullptr;
+  SmallVector<unsigned, 2> Indices;
+  SmallVector<Instruction *, 2> IntermediateExtracts;
+  unsigned FlatLane = 0;
+  unsigned TotalLeaves = 0;
+};
+
+/// Per-lane source for an opaque incoming edge of an extracted-PHI entry. An
+/// empty path means Agg is already the scalar leaf (or nullptr for poison).
+struct OpaquePHIIncoming {
+  Value *Agg = nullptr;
+  SmallVector<unsigned, 2> Indices;
+};
+
+/// Peels extractvalue/extractelement instructions from \p V and returns the
+/// root PHI, or nullptr.
+PHINode *getExtractRootPHI(Value *V);
+
+/// Emits constant-index extracts along \p Indices from \p Agg.
+Value *emitExtractFromPath(IRBuilderBase &Builder, Value *Agg,
+                           ArrayRef<unsigned> Indices);
+
+/// Traces constant-index extracts from \p V to a homogeneous aggregate or
+/// fixed-vector PHI.
+std::optional<PHIExtractInfo> getPHIExtractInfo(Value *V);
+
+/// Collects scalar leaf extracts of \p PN in \p BB ordered by flat lane index.
+void collectPHIExtractsInBB(PHINode *PN, BasicBlock *BB,
+                            function_ref<bool(Instruction *)> IsDeleted,
+                            SmallVectorImpl<Value *> &Out);
+
+/// Collects non-PHI incoming scalar values feeding the extracted PHI leaf \p V.
+void collectExtractedPHIOpcodes(Value *V, const DominatorTree &DT,
+                                function_ref<bool(Instruction *)> IsDeleted,
+                                SmallVectorImpl<Value *> &Opcodes);
+
+/// Resolves the scalar leaf at \p Indices from \p Agg on the edge from \p IBB,
+/// invoking \p RecordChainInst on traversed insert/shuffle instructions.
+Value *
+resolveScalarAtPath(Value *Agg, ArrayRef<unsigned> Indices, Type *LeafTy,
+                    BasicBlock *IBB, const DominatorTree &DT,
+                    function_ref<bool(Instruction *)> IsDeleted,
+                    function_ref<void(Instruction *)> RecordChainInst = nullptr,
+                    unsigned Depth = 0);
+
+/// Marks instructions in \p Candidates dead in \p Dead when every user is in
+/// \p LiveRootUsers, already dead, or deleted, and \p CanKill holds.
+void propagateDeadInsts(ArrayRef<Instruction *> Candidates,
+                        const SmallPtrSetImpl<const Value *> &LiveRootUsers,
+                        function_ref<bool(Instruction *)> IsDeleted,
+                        function_ref<bool(Instruction *)> CanKill,
+                        SmallSetVector<Instruction *, 16> &Dead);
 
 } // namespace llvm::slpvectorizer
 

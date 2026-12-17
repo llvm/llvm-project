@@ -10,46 +10,20 @@ define void @array_phi_loop(ptr %in, ptr %out, i64 %n, <4 x float> %ref) {
 ; CHECK-NEXT:    br i1 [[CMP0]], label [[EXIT:%.*]], label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[ACC:%.*]] = phi [4 x float] [ zeroinitializer, [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[E0:%.*]] = extractvalue [4 x float] [[ACC]], 0
-; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
-; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
-; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP5:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
 ; CHECK-NEXT:    [[V:%.*]] = load float, ptr [[P]], align 4
-; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x float> poison, float [[E0]], i64 0
-; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x float> [[TMP6]], float [[E1]], i64 1
-; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <4 x float> [[TMP7]], float [[E2]], i64 2
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x float> [[TMP8]], float [[E3]], i64 3
 ; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x float> poison, float [[V]], i64 0
 ; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x float> [[TMP1]], <4 x float> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP3:%.*]] = fadd <4 x float> [[TMP0]], [[TMP2]]
 ; CHECK-NEXT:    [[TMP4:%.*]] = fcmp oeq <4 x float> [[TMP3]], [[REF:%.*]]
-; CHECK-NEXT:    [[TMP5:%.*]] = select <4 x i1> [[TMP4]], <4 x float> [[TMP3]], <4 x float> [[TMP0]]
-; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <4 x float> [[TMP5]], i64 0
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x float] poison, float [[TMP9]], 0
-; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <4 x float> [[TMP5]], i64 1
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x float] [[INS0]], float [[TMP10]], 1
-; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x float> [[TMP5]], i64 2
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x float] [[INS1]], float [[TMP11]], 2
-; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <4 x float> [[TMP5]], i64 3
-; CHECK-NEXT:    [[INS3]] = insertvalue [4 x float] [[INS2]], float [[TMP12]], 3
+; CHECK-NEXT:    [[TMP5]] = select <4 x i1> [[TMP4]], <4 x float> [[TMP3]], <4 x float> [[TMP0]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label [[EXIT]], label [[LOOP]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[LCSSA:%.*]] = phi [4 x float] [ zeroinitializer, [[ENTRY]] ], [ [[INS3]], [[LOOP]] ]
-; CHECK-NEXT:    [[X0:%.*]] = extractvalue [4 x float] [[LCSSA]], 0
-; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x float] [[LCSSA]], 1
-; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x float] [[LCSSA]], 2
-; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x float] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store float [[X0]], ptr [[OUT]], align 16
-; CHECK-NEXT:    store float [[X1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store float [[X2]], ptr [[O2]], align 8
-; CHECK-NEXT:    store float [[X3]], ptr [[O3]], align 4
+; CHECK-NEXT:    [[TMP6:%.*]] = phi <4 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP5]], [[LOOP]] ]
+; CHECK-NEXT:    store <4 x float> [[TMP6]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -111,28 +85,10 @@ define void @struct_array_phi_loop(ptr %out, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[STEP:%.*]] = phi [[STRUCT_VFLOAT4:%.*]] [ { [4 x float] [float 1.000000e+00, float 2.000000e+00, float 3.000000e+00, float 4.000000e+00] }, [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[ARR:%.*]] = extractvalue [[STRUCT_VFLOAT4]] [[STEP]], 0
-; CHECK-NEXT:    [[B0:%.*]] = extractvalue [4 x float] [[ARR]], 0
-; CHECK-NEXT:    [[B1:%.*]] = extractvalue [4 x float] [[ARR]], 1
-; CHECK-NEXT:    [[B2:%.*]] = extractvalue [4 x float] [[ARR]], 2
-; CHECK-NEXT:    [[B3:%.*]] = extractvalue [4 x float] [[ARR]], 3
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x float> [ <float 1.000000e+00, float 2.000000e+00, float 3.000000e+00, float 4.000000e+00>, [[ENTRY]] ], [ [[TMP1:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
-; CHECK-NEXT:    store float [[B0]], ptr [[BASE]], align 16
-; CHECK-NEXT:    store float [[B1]], ptr [[P1]], align 4
-; CHECK-NEXT:    store float [[B2]], ptr [[P2]], align 8
-; CHECK-NEXT:    store float [[B3]], ptr [[P3]], align 4
-; CHECK-NEXT:    [[N0:%.*]] = fadd float [[B0]], 4.000000e+00
-; CHECK-NEXT:    [[N1:%.*]] = fadd float [[B1]], 4.000000e+00
-; CHECK-NEXT:    [[N2:%.*]] = fadd float [[B2]], 4.000000e+00
-; CHECK-NEXT:    [[N3:%.*]] = fadd float [[B3]], 4.000000e+00
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [[STRUCT_VFLOAT4]] poison, float [[N0]], 0, 0
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [[STRUCT_VFLOAT4]] [[INS0]], float [[N1]], 0, 1
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [[STRUCT_VFLOAT4]] [[INS1]], float [[N2]], 0, 2
-; CHECK-NEXT:    [[INS3]] = insertvalue [[STRUCT_VFLOAT4]] [[INS2]], float [[N3]], 0, 3
+; CHECK-NEXT:    store <4 x float> [[TMP0]], ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP1]] = fadd <4 x float> [[TMP0]], splat (float 4.000000e+00)
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
@@ -181,28 +137,10 @@ define void @array_phi_diamond(i1 %cond, ptr %in, ptr %out) {
 ; CHECK:       then:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[IN:%.*]], align 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = fmul <4 x float> [[TMP0]], splat (float 2.000000e+00)
-; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <4 x float> [[TMP1]], i64 0
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x float] poison, float [[TMP2]], 0
-; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <4 x float> [[TMP1]], i64 1
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x float] [[INS0]], float [[TMP3]], 1
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x float> [[TMP1]], i64 2
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x float] [[INS1]], float [[TMP4]], 2
-; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <4 x float> [[TMP1]], i64 3
-; CHECK-NEXT:    [[INS3:%.*]] = insertvalue [4 x float] [[INS2]], float [[TMP5]], 3
 ; CHECK-NEXT:    br label [[MERGE]]
 ; CHECK:       merge:
-; CHECK-NEXT:    [[RES:%.*]] = phi [4 x float] [ [[INS3]], [[THEN]] ], [ [float 5.000000e-01, float 5.000000e-01, float 5.000000e-01, float 5.000000e-01], [[ENTRY:%.*]] ]
-; CHECK-NEXT:    [[E0:%.*]] = extractvalue [4 x float] [[RES]], 0
-; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[RES]], 1
-; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[RES]], 2
-; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[RES]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store float [[E0]], ptr [[OUT]], align 16
-; CHECK-NEXT:    store float [[E1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store float [[E2]], ptr [[O2]], align 8
-; CHECK-NEXT:    store float [[E3]], ptr [[O3]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = phi <4 x float> [ [[TMP1]], [[THEN]] ], [ splat (float 5.000000e-01), [[ENTRY:%.*]] ]
+; CHECK-NEXT:    store <4 x float> [[TMP2]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -248,43 +186,16 @@ define void @array_phi_i32_mixed_nsw(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[ACC:%.*]] = phi [4 x i32] [ zeroinitializer, [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[E0:%.*]] = extractvalue [4 x i32] [[ACC]], 0
-; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x i32] [[ACC]], 1
-; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x i32] [[ACC]], 2
-; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x i32] [[ACC]], 3
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x i32> [ zeroinitializer, [[ENTRY]] ], [ [[TMP2:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw i32, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 3
-; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 8
-; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[A0:%.*]] = add nsw i32 [[E0]], [[L0]]
-; CHECK-NEXT:    [[A1:%.*]] = add i32 [[E1]], [[L1]]
-; CHECK-NEXT:    [[A2:%.*]] = add nuw i32 [[E2]], [[L2]]
-; CHECK-NEXT:    [[A3:%.*]] = add nuw nsw i32 [[E3]], [[L3]]
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x i32] poison, i32 [[A0]], 0
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x i32] [[INS0]], i32 [[A1]], 1
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x i32] [[INS1]], i32 [[A2]], 2
-; CHECK-NEXT:    [[INS3]] = insertvalue [4 x i32] [[INS2]], i32 [[A3]], 3
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP2]] = add <4 x i32> [[TMP0]], [[TMP1]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[LCSSA:%.*]] = phi [4 x i32] [ [[INS3]], [[LOOP]] ]
-; CHECK-NEXT:    [[X0:%.*]] = extractvalue [4 x i32] [[LCSSA]], 0
-; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x i32] [[LCSSA]], 1
-; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x i32] [[LCSSA]], 2
-; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x i32] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i32, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store i32 [[X0]], ptr [[OUT]], align 16
-; CHECK-NEXT:    store i32 [[X1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store i32 [[X2]], ptr [[O2]], align 8
-; CHECK-NEXT:    store i32 [[X3]], ptr [[O3]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <4 x i32> [ [[TMP2]], [[LOOP]] ]
+; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -339,44 +250,25 @@ define void @array_phi_escaping_insert(ptr %in, ptr %out, ptr %esc, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[ACC:%.*]] = phi [4 x float] [ zeroinitializer, [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[E0:%.*]] = extractvalue [4 x float] [[ACC]], 0
-; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
-; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
-; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP2:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
-; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
-; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
-; CHECK-NEXT:    [[L3:%.*]] = load float, ptr [[P3]], align 4
-; CHECK-NEXT:    [[TMP3:%.*]] = fadd float [[E0]], [[L0]]
-; CHECK-NEXT:    [[TMP4:%.*]] = fadd float [[E1]], [[L1]]
-; CHECK-NEXT:    [[TMP5:%.*]] = fadd float [[E2]], [[L2]]
-; CHECK-NEXT:    [[TMP6:%.*]] = fadd float [[E3]], [[L3]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP2]] = fadd <4 x float> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <4 x float> [[TMP2]], i64 0
 ; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x float] poison, float [[TMP3]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x float> [[TMP2]], i64 1
 ; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x float] [[INS0]], float [[TMP4]], 1
+; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <4 x float> [[TMP2]], i64 2
 ; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x float] [[INS1]], float [[TMP5]], 2
-; CHECK-NEXT:    [[INS3]] = insertvalue [4 x float] [[INS2]], float [[TMP6]], 3
+; CHECK-NEXT:    [[TMP6:%.*]] = extractelement <4 x float> [[TMP2]], i64 3
+; CHECK-NEXT:    [[INS3:%.*]] = insertvalue [4 x float] [[INS2]], float [[TMP6]], 3
 ; CHECK-NEXT:    store [4 x float] [[INS3]], ptr [[ESC:%.*]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[LCSSA:%.*]] = phi [4 x float] [ [[INS3]], [[LOOP]] ]
-; CHECK-NEXT:    [[X0:%.*]] = extractvalue [4 x float] [[LCSSA]], 0
-; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x float] [[LCSSA]], 1
-; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x float] [[LCSSA]], 2
-; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x float] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store float [[X0]], ptr [[OUT]], align 16
-; CHECK-NEXT:    store float [[X1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store float [[X2]], ptr [[O2]], align 8
-; CHECK-NEXT:    store float [[X3]], ptr [[O3]], align 4
+; CHECK-NEXT:    [[TMP7:%.*]] = phi <4 x float> [ [[TMP2]], [[LOOP]] ]
+; CHECK-NEXT:    store <4 x float> [[TMP7]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -501,43 +393,16 @@ define void @array_phi_unreachable_pred(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ], [ 0, [[DEAD:%.*]] ]
-; CHECK-NEXT:    [[ACC:%.*]] = phi [4 x float] [ zeroinitializer, [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ], [ poison, [[DEAD]] ]
-; CHECK-NEXT:    [[E0:%.*]] = extractvalue [4 x float] [[ACC]], 0
-; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
-; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
-; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP2:%.*]], [[LOOP]] ], [ poison, [[DEAD]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
-; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
-; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
-; CHECK-NEXT:    [[L3:%.*]] = load float, ptr [[P3]], align 4
-; CHECK-NEXT:    [[A0:%.*]] = fadd float [[E0]], [[L0]]
-; CHECK-NEXT:    [[A1:%.*]] = fadd float [[E1]], [[L1]]
-; CHECK-NEXT:    [[A2:%.*]] = fadd float [[E2]], [[L2]]
-; CHECK-NEXT:    [[A3:%.*]] = fadd float [[E3]], [[L3]]
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x float] poison, float [[A0]], 0
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x float] [[INS0]], float [[A1]], 1
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x float] [[INS1]], float [[A2]], 2
-; CHECK-NEXT:    [[INS3]] = insertvalue [4 x float] [[INS2]], float [[A3]], 3
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP2]] = fadd <4 x float> [[TMP0]], [[TMP1]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[LCSSA:%.*]] = phi [4 x float] [ [[INS3]], [[LOOP]] ]
-; CHECK-NEXT:    [[X0:%.*]] = extractvalue [4 x float] [[LCSSA]], 0
-; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x float] [[LCSSA]], 1
-; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x float] [[LCSSA]], 2
-; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x float] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store float [[X0]], ptr [[OUT]], align 16
-; CHECK-NEXT:    store float [[X1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store float [[X2]], ptr [[O2]], align 8
-; CHECK-NEXT:    store float [[X3]], ptr [[O3]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <4 x float> [ [[TMP2]], [[LOOP]] ]
+; CHECK-NEXT:    store <4 x float> [[TMP3]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -599,28 +464,10 @@ define void @array_phi_switch_dup_pred(i32 %k, ptr %in, ptr %out) {
 ; CHECK:       then:
 ; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[IN:%.*]], align 16
 ; CHECK-NEXT:    [[TMP1:%.*]] = fmul <4 x float> [[TMP0]], splat (float 3.000000e+00)
-; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <4 x float> [[TMP1]], i64 0
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x float] poison, float [[TMP2]], 0
-; CHECK-NEXT:    [[TMP3:%.*]] = extractelement <4 x float> [[TMP1]], i64 1
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x float] [[INS0]], float [[TMP3]], 1
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <4 x float> [[TMP1]], i64 2
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x float] [[INS1]], float [[TMP4]], 2
-; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <4 x float> [[TMP1]], i64 3
-; CHECK-NEXT:    [[INS3:%.*]] = insertvalue [4 x float] [[INS2]], float [[TMP5]], 3
 ; CHECK-NEXT:    br label [[MERGE]]
 ; CHECK:       merge:
-; CHECK-NEXT:    [[RES:%.*]] = phi [4 x float] [ [[INS3]], [[THEN]] ], [ zeroinitializer, [[ENTRY:%.*]] ], [ zeroinitializer, [[ENTRY]] ]
-; CHECK-NEXT:    [[E0:%.*]] = extractvalue [4 x float] [[RES]], 0
-; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[RES]], 1
-; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[RES]], 2
-; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[RES]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store float [[E0]], ptr [[OUT]], align 16
-; CHECK-NEXT:    store float [[E1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store float [[E2]], ptr [[O2]], align 8
-; CHECK-NEXT:    store float [[E3]], ptr [[O3]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = phi <4 x float> [ [[TMP1]], [[THEN]] ], [ zeroinitializer, [[ENTRY:%.*]] ], [ zeroinitializer, [[ENTRY]] ]
+; CHECK-NEXT:    store <4 x float> [[TMP2]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -669,43 +516,16 @@ define void @array_phi_chained_lcssa_of_phi(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[ACC:%.*]] = phi [4 x float] [ zeroinitializer, [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[E0:%.*]] = extractvalue [4 x float] [[ACC]], 0
-; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
-; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
-; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP2:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
-; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
-; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
-; CHECK-NEXT:    [[L3:%.*]] = load float, ptr [[P3]], align 4
-; CHECK-NEXT:    [[A0:%.*]] = fadd float [[E0]], [[L0]]
-; CHECK-NEXT:    [[A1:%.*]] = fadd float [[E1]], [[L1]]
-; CHECK-NEXT:    [[A2:%.*]] = fadd float [[E2]], [[L2]]
-; CHECK-NEXT:    [[A3:%.*]] = fadd float [[E3]], [[L3]]
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x float] poison, float [[A0]], 0
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x float] [[INS0]], float [[A1]], 1
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x float] [[INS1]], float [[A2]], 2
-; CHECK-NEXT:    [[INS3]] = insertvalue [4 x float] [[INS2]], float [[A3]], 3
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP2]] = fadd <4 x float> [[TMP0]], [[TMP1]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[LCSSA:%.*]] = phi [4 x float] [ [[ACC]], [[LOOP]] ]
-; CHECK-NEXT:    [[X0:%.*]] = extractvalue [4 x float] [[LCSSA]], 0
-; CHECK-NEXT:    [[X1:%.*]] = extractvalue [4 x float] [[LCSSA]], 1
-; CHECK-NEXT:    [[X2:%.*]] = extractvalue [4 x float] [[LCSSA]], 2
-; CHECK-NEXT:    [[X3:%.*]] = extractvalue [4 x float] [[LCSSA]], 3
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store float [[X0]], ptr [[OUT]], align 16
-; CHECK-NEXT:    store float [[X1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store float [[X2]], ptr [[O2]], align 8
-; CHECK-NEXT:    store float [[X3]], ptr [[O3]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <4 x float> [ [[TMP0]], [[LOOP]] ]
+; CHECK-NEXT:    store <4 x float> [[TMP3]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -757,41 +577,26 @@ exit:
 define void @array_phi_opaque_arg([4 x float] %init, ptr %in, ptr %out, i64 %n) {
 ; CHECK-LABEL: @array_phi_opaque_arg(
 ; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue [4 x float] [[INIT:%.*]], 0
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x float> poison, float [[TMP0]], i32 0
+; CHECK-NEXT:    [[TMP2:%.*]] = extractvalue [4 x float] [[INIT]], 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x float> [[TMP1]], float [[TMP2]], i32 1
+; CHECK-NEXT:    [[TMP4:%.*]] = extractvalue [4 x float] [[INIT]], 2
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x float> [[TMP3]], float [[TMP4]], i32 2
+; CHECK-NEXT:    [[TMP6:%.*]] = extractvalue [4 x float] [[INIT]], 3
+; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x float> [[TMP5]], float [[TMP6]], i32 3
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[INIT:%.*]] = phi [4 x float] [ [[INIT1:%.*]], [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue [4 x float] [[INIT]], 0
-; CHECK-NEXT:    [[TMP2:%.*]] = extractvalue [4 x float] [[INIT]], 1
-; CHECK-NEXT:    [[TMP4:%.*]] = extractvalue [4 x float] [[INIT]], 2
-; CHECK-NEXT:    [[TMP6:%.*]] = extractvalue [4 x float] [[INIT]], 3
+; CHECK-NEXT:    [[TMP8:%.*]] = phi <4 x float> [ [[TMP7]], [[ENTRY]] ], [ [[TMP10:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
-; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
-; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
-; CHECK-NEXT:    [[L3:%.*]] = load float, ptr [[P3]], align 4
-; CHECK-NEXT:    [[A0:%.*]] = fadd float [[TMP0]], [[L0]]
-; CHECK-NEXT:    [[A1:%.*]] = fadd float [[TMP2]], [[L1]]
-; CHECK-NEXT:    [[A2:%.*]] = fadd float [[TMP4]], [[L2]]
-; CHECK-NEXT:    [[A3:%.*]] = fadd float [[TMP6]], [[L3]]
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x float] poison, float [[A0]], 0
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x float] [[INS0]], float [[A1]], 1
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x float] [[INS1]], float [[A2]], 2
-; CHECK-NEXT:    [[INS3]] = insertvalue [4 x float] [[INS2]], float [[A3]], 3
+; CHECK-NEXT:    [[TMP9:%.*]] = load <4 x float>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP10]] = fadd <4 x float> [[TMP8]], [[TMP9]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store float [[A0]], ptr [[OUT]], align 16
-; CHECK-NEXT:    store float [[A1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store float [[A2]], ptr [[O2]], align 8
-; CHECK-NEXT:    store float [[A3]], ptr [[O3]], align 4
+; CHECK-NEXT:    store <4 x float> [[TMP10]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -838,42 +643,26 @@ exit:
 define void @array_phi_opaque_mixed([4 x float] %init, float %x, ptr %in, ptr %out, i64 %n) {
 ; CHECK-LABEL: @array_phi_opaque_mixed(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[SEED:%.*]] = insertvalue [4 x float] [[INIT:%.*]], float [[X:%.*]], 0
+; CHECK-NEXT:    [[ACC:%.*]] = insertvalue [4 x float] [[INIT:%.*]], float [[X:%.*]], 0
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x float> poison, float [[X]], i32 0
+; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x float> [[TMP0]], float [[E1]], i32 1
+; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x float> [[TMP2]], float [[E2]], i32 2
+; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
+; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x float> [[TMP4]], float [[E3]], i32 3
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[ACC:%.*]] = phi [4 x float] [ [[SEED]], [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[E0:%.*]] = extractvalue [4 x float] [[ACC]], 0
-; CHECK-NEXT:    [[E1:%.*]] = extractvalue [4 x float] [[ACC]], 1
-; CHECK-NEXT:    [[E2:%.*]] = extractvalue [4 x float] [[ACC]], 2
-; CHECK-NEXT:    [[E3:%.*]] = extractvalue [4 x float] [[ACC]], 3
+; CHECK-NEXT:    [[TMP7:%.*]] = phi <4 x float> [ [[TMP6]], [[ENTRY]] ], [ [[TMP9:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 3
-; CHECK-NEXT:    [[L0:%.*]] = load float, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[L1:%.*]] = load float, ptr [[P1]], align 4
-; CHECK-NEXT:    [[L2:%.*]] = load float, ptr [[P2]], align 8
-; CHECK-NEXT:    [[L3:%.*]] = load float, ptr [[P3]], align 4
-; CHECK-NEXT:    [[A0:%.*]] = fadd float [[E0]], [[L0]]
-; CHECK-NEXT:    [[A1:%.*]] = fadd float [[E1]], [[L1]]
-; CHECK-NEXT:    [[A2:%.*]] = fadd float [[E2]], [[L2]]
-; CHECK-NEXT:    [[A3:%.*]] = fadd float [[E3]], [[L3]]
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x float] poison, float [[A0]], 0
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x float] [[INS0]], float [[A1]], 1
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x float] [[INS1]], float [[A2]], 2
-; CHECK-NEXT:    [[INS3]] = insertvalue [4 x float] [[INS2]], float [[A3]], 3
+; CHECK-NEXT:    [[TMP8:%.*]] = load <4 x float>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP9]] = fadd <4 x float> [[TMP7]], [[TMP8]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw float, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store float [[A0]], ptr [[OUT]], align 16
-; CHECK-NEXT:    store float [[A1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store float [[A2]], ptr [[O2]], align 8
-; CHECK-NEXT:    store float [[A3]], ptr [[O3]], align 4
+; CHECK-NEXT:    store <4 x float> [[TMP9]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -969,45 +758,27 @@ merge:
 define void @array_phi_opaque_i32_trunc([4 x i32] %init, ptr %in, ptr %out, i64 %n) {
 ; CHECK-LABEL: @array_phi_opaque_i32_trunc(
 ; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue [4 x i32] [[INIT:%.*]], 0
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> poison, i32 [[TMP0]], i32 0
+; CHECK-NEXT:    [[TMP2:%.*]] = extractvalue [4 x i32] [[INIT]], 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[TMP2]], i32 1
+; CHECK-NEXT:    [[TMP4:%.*]] = extractvalue [4 x i32] [[INIT]], 2
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i32> [[TMP3]], i32 [[TMP4]], i32 2
+; CHECK-NEXT:    [[TMP6:%.*]] = extractvalue [4 x i32] [[INIT]], 3
+; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x i32> [[TMP5]], i32 [[TMP6]], i32 3
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[INIT:%.*]] = phi [4 x i32] [ [[INIT1:%.*]], [[ENTRY]] ], [ [[INS3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue [4 x i32] [[INIT]], 0
-; CHECK-NEXT:    [[TMP2:%.*]] = extractvalue [4 x i32] [[INIT]], 1
-; CHECK-NEXT:    [[TMP4:%.*]] = extractvalue [4 x i32] [[INIT]], 2
-; CHECK-NEXT:    [[TMP6:%.*]] = extractvalue [4 x i32] [[INIT]], 3
+; CHECK-NEXT:    [[TMP8:%.*]] = phi <4 x i32> [ [[TMP7]], [[ENTRY]] ], [ [[TMP10:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw i32, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 3
-; CHECK-NEXT:    [[L0:%.*]] = load i32, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[L1:%.*]] = load i32, ptr [[P1]], align 4
-; CHECK-NEXT:    [[L2:%.*]] = load i32, ptr [[P2]], align 8
-; CHECK-NEXT:    [[L3:%.*]] = load i32, ptr [[P3]], align 4
-; CHECK-NEXT:    [[A0:%.*]] = add i32 [[TMP0]], [[L0]]
-; CHECK-NEXT:    [[A1:%.*]] = add i32 [[TMP2]], [[L1]]
-; CHECK-NEXT:    [[A2:%.*]] = add i32 [[TMP4]], [[L2]]
-; CHECK-NEXT:    [[A3:%.*]] = add i32 [[TMP6]], [[L3]]
-; CHECK-NEXT:    [[INS0:%.*]] = insertvalue [4 x i32] poison, i32 [[A0]], 0
-; CHECK-NEXT:    [[INS1:%.*]] = insertvalue [4 x i32] [[INS0]], i32 [[A1]], 1
-; CHECK-NEXT:    [[INS2:%.*]] = insertvalue [4 x i32] [[INS1]], i32 [[A2]], 2
-; CHECK-NEXT:    [[INS3]] = insertvalue [4 x i32] [[INS2]], i32 [[A3]], 3
+; CHECK-NEXT:    [[TMP9:%.*]] = load <4 x i32>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP10]] = add <4 x i32> [[TMP8]], [[TMP9]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[T0:%.*]] = trunc i32 [[A0]] to i8
-; CHECK-NEXT:    [[T1:%.*]] = trunc i32 [[A1]] to i8
-; CHECK-NEXT:    [[T2:%.*]] = trunc i32 [[A2]] to i8
-; CHECK-NEXT:    [[T3:%.*]] = trunc i32 [[A3]] to i8
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT:%.*]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds nuw i8, ptr [[OUT]], i64 3
-; CHECK-NEXT:    store i8 [[T0]], ptr [[OUT]], align 4
-; CHECK-NEXT:    store i8 [[T1]], ptr [[O1]], align 1
-; CHECK-NEXT:    store i8 [[T2]], ptr [[O2]], align 2
-; CHECK-NEXT:    store i8 [[T3]], ptr [[O3]], align 1
+; CHECK-NEXT:    [[TMP11:%.*]] = trunc <4 x i32> [[TMP10]] to <4 x i8>
+; CHECK-NEXT:    store <4 x i8> [[TMP11]], ptr [[OUT:%.*]], align 4
 ; CHECK-NEXT:    ret void
 ;
 entry:
@@ -1105,51 +876,23 @@ exit:
 define void @array_phi_shared_preheader_gather_vec(float %x0, float %x1, float %x2, float %x3, ptr %out, i64 %n) {
 ; CHECK-LABEL: @array_phi_shared_preheader_gather_vec(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[IA0:%.*]] = insertvalue [4 x float] poison, float [[X0:%.*]], 0
-; CHECK-NEXT:    [[IA1:%.*]] = insertvalue [4 x float] [[IA0]], float [[X1:%.*]], 1
-; CHECK-NEXT:    [[IA2:%.*]] = insertvalue [4 x float] [[IA1]], float [[X2:%.*]], 2
-; CHECK-NEXT:    [[IA3:%.*]] = insertvalue [4 x float] [[IA2]], float [[X3:%.*]], 3
-; CHECK-NEXT:    [[IB0:%.*]] = insertvalue [4 x float] poison, float [[X3]], 0
-; CHECK-NEXT:    [[IB1:%.*]] = insertvalue [4 x float] [[IB0]], float [[X2]], 1
-; CHECK-NEXT:    [[IB2:%.*]] = insertvalue [4 x float] [[IB1]], float [[X1]], 2
-; CHECK-NEXT:    [[IB3:%.*]] = insertvalue [4 x float] [[IB2]], float [[X0]], 3
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x float> poison, float [[X0:%.*]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x float> [[TMP0]], float [[X1:%.*]], i64 1
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x float> [[TMP1]], float [[X2:%.*]], i64 2
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x float> [[TMP2]], float [[X3:%.*]], i64 3
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x float> poison, float [[X3]], i64 0
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x float> [[TMP4]], float [[X2]], i64 1
+; CHECK-NEXT:    [[TMP6:%.*]] = insertelement <4 x float> [[TMP5]], float [[X1]], i64 2
+; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x float> [[TMP6]], float [[X0]], i64 3
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[A:%.*]] = phi [4 x float] [ [[IA3]], [[ENTRY]] ], [ [[NA3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[B:%.*]] = phi [4 x float] [ [[IB3]], [[ENTRY]] ], [ [[NB3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[A0:%.*]] = extractvalue [4 x float] [[A]], 0
-; CHECK-NEXT:    [[A1:%.*]] = extractvalue [4 x float] [[A]], 1
-; CHECK-NEXT:    [[A2:%.*]] = extractvalue [4 x float] [[A]], 2
-; CHECK-NEXT:    [[A3:%.*]] = extractvalue [4 x float] [[A]], 3
-; CHECK-NEXT:    [[B0:%.*]] = extractvalue [4 x float] [[B]], 0
-; CHECK-NEXT:    [[B1:%.*]] = extractvalue [4 x float] [[B]], 1
-; CHECK-NEXT:    [[B2:%.*]] = extractvalue [4 x float] [[B]], 2
-; CHECK-NEXT:    [[B3:%.*]] = extractvalue [4 x float] [[B]], 3
-; CHECK-NEXT:    [[S0:%.*]] = fadd float [[A0]], [[B0]]
-; CHECK-NEXT:    [[S1:%.*]] = fadd float [[A1]], [[B1]]
-; CHECK-NEXT:    [[S2:%.*]] = fadd float [[A2]], [[B2]]
-; CHECK-NEXT:    [[S3:%.*]] = fadd float [[A3]], [[B3]]
-; CHECK-NEXT:    [[M0:%.*]] = fmul float [[B0]], 2.000000e+00
-; CHECK-NEXT:    [[M1:%.*]] = fmul float [[B1]], 2.000000e+00
-; CHECK-NEXT:    [[M2:%.*]] = fmul float [[B2]], 2.000000e+00
-; CHECK-NEXT:    [[M3:%.*]] = fmul float [[B3]], 2.000000e+00
+; CHECK-NEXT:    [[TMP8:%.*]] = phi <4 x float> [ [[TMP3]], [[ENTRY]] ], [ [[TMP10:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[TMP9:%.*]] = phi <4 x float> [ [[TMP7]], [[ENTRY]] ], [ [[TMP11:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds float, ptr [[OUT:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[O1:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 1
-; CHECK-NEXT:    [[O2:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[O3:%.*]] = getelementptr inbounds float, ptr [[BASE]], i64 3
-; CHECK-NEXT:    store float [[S0]], ptr [[BASE]], align 4
-; CHECK-NEXT:    store float [[S1]], ptr [[O1]], align 4
-; CHECK-NEXT:    store float [[S2]], ptr [[O2]], align 4
-; CHECK-NEXT:    store float [[S3]], ptr [[O3]], align 4
-; CHECK-NEXT:    [[NA0:%.*]] = insertvalue [4 x float] poison, float [[S0]], 0
-; CHECK-NEXT:    [[NA1:%.*]] = insertvalue [4 x float] [[NA0]], float [[S1]], 1
-; CHECK-NEXT:    [[NA2:%.*]] = insertvalue [4 x float] [[NA1]], float [[S2]], 2
-; CHECK-NEXT:    [[NA3]] = insertvalue [4 x float] [[NA2]], float [[S3]], 3
-; CHECK-NEXT:    [[NB0:%.*]] = insertvalue [4 x float] poison, float [[M0]], 0
-; CHECK-NEXT:    [[NB1:%.*]] = insertvalue [4 x float] [[NB0]], float [[M1]], 1
-; CHECK-NEXT:    [[NB2:%.*]] = insertvalue [4 x float] [[NB1]], float [[M2]], 2
-; CHECK-NEXT:    [[NB3]] = insertvalue [4 x float] [[NB2]], float [[M3]], 3
+; CHECK-NEXT:    [[TMP10]] = fadd <4 x float> [[TMP8]], [[TMP9]]
+; CHECK-NEXT:    [[TMP11]] = fmul <4 x float> [[TMP9]], splat (float 2.000000e+00)
+; CHECK-NEXT:    store <4 x float> [[TMP10]], ptr [[BASE]], align 4
 ; CHECK-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]

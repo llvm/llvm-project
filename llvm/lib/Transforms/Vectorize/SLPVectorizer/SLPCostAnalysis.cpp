@@ -936,4 +936,30 @@ SmallBitVector selectBSwapGathers(
   }
   return BSwapGathers;
 }
+
+InstructionCost
+getExtractedAggCost(const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy,
+                    VectorType *VecTy, ArrayRef<OpaquePHIIncoming> Incs,
+                    const TargetTransformInfo::TargetCostKind CostKind) {
+  APInt DemandedElts = APInt::getZero(Incs.size());
+  InstructionCost ExtractCost = 0;
+  for (auto [Idx, Inc] : enumerate(Incs)) {
+    if (!Inc.Agg || isConstant(Inc.Agg))
+      continue;
+    DemandedElts.setBit(Idx);
+    Type *CurTy = Inc.Agg->getType();
+    for (unsigned Step : Inc.Indices) {
+      if (auto *VT = dyn_cast<FixedVectorType>(CurTy)) {
+        ExtractCost += TTI.getVectorInstrCost(Instruction::ExtractElement, VT,
+                                              CostKind, Step);
+        CurTy = VT->getElementType();
+      } else {
+        CurTy = ExtractValueInst::getIndexedType(CurTy, Step);
+      }
+    }
+  }
+  return ExtractCost +
+         getScalarizationOverhead(TTI, ReVec, ScalarTy, VecTy, DemandedElts,
+                                  /*Insert=*/true, /*Extract=*/false, CostKind);
+}
 } // namespace llvm::slpvectorizer

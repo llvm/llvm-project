@@ -285,6 +285,13 @@ SmallBitVector selectBSwapGathers(
         std::tuple<const void *, FixedVectorType *, unsigned>>(Value *)>
         GetVectorizedSource);
 
+/// Returns the cost of extracting and inserting the lanes in \p Incs into a
+/// vector of type \p VecTy.
+InstructionCost
+getExtractedAggCost(const TargetTransformInfo &TTI, bool ReVec, Type *ScalarTy,
+                    VectorType *VecTy, ArrayRef<OpaquePHIIncoming> Incs,
+                    const TargetTransformInfo::TargetCostKind CostKind);
+
 } // namespace llvm::slpvectorizer
 
 #endif // LLVM_LIB_TRANSFORMS_VECTORIZE_SLPVECTORIZER_SLPCOSTANALYSIS_H

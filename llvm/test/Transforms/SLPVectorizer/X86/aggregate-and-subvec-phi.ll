@@ -7,17 +7,10 @@ define void @struct_v2f32_phi_loop(ptr %out, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[STEP:%.*]] = phi { <2 x float>, <2 x float> } [ { <2 x float> <float 1.000000e+00, float 2.000000e+00>, <2 x float> <float 3.000000e+00, float 4.000000e+00> }, [[ENTRY]] ], [ [[FCA1:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[V0:%.*]] = extractvalue { <2 x float>, <2 x float> } [[STEP]], 0
-; CHECK-NEXT:    [[V1:%.*]] = extractvalue { <2 x float>, <2 x float> } [[STEP]], 1
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x float> [ <float 1.000000e+00, float 2.000000e+00, float 3.000000e+00, float 4.000000e+00>, [[ENTRY]] ], [ [[TMP1:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[OUT:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[TMP0:%.*]] = shufflevector <2 x float> [[V0]], <2 x float> [[V1]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
 ; CHECK-NEXT:    store <4 x float> [[TMP0]], ptr [[BASE]], align 16
-; CHECK-NEXT:    [[TMP1:%.*]] = fadd <4 x float> [[TMP0]], splat (float 4.000000e+00)
-; CHECK-NEXT:    [[TMP2:%.*]] = shufflevector <4 x float> [[TMP1]], <4 x float> poison, <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x float> [[TMP1]], <4 x float> poison, <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[FCA0:%.*]] = insertvalue { <2 x float>, <2 x float> } poison, <2 x float> [[TMP2]], 0
-; CHECK-NEXT:    [[FCA1]] = insertvalue { <2 x float>, <2 x float> } [[FCA0]], <2 x float> [[TMP3]], 1
+; CHECK-NEXT:    [[TMP1]] = fadd <4 x float> [[TMP0]], splat (float 4.000000e+00)
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
@@ -68,21 +61,15 @@ define void @pair_v2f32_phi_loop(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[LO:%.*]] = phi <2 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP1:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[HI:%.*]] = phi <2 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP4:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP2:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[TMP1]] = fadd <2 x float> [[LO]], [[TMP0]]
-; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[P2]], align 8
-; CHECK-NEXT:    [[TMP4]] = fadd <2 x float> [[HI]], [[TMP2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP2]] = fadd <4 x float> [[TMP0]], [[TMP1]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[LO_L:%.*]] = phi <2 x float> [ [[TMP1]], [[LOOP]] ]
-; CHECK-NEXT:    [[HI_L:%.*]] = phi <2 x float> [ [[TMP4]], [[LOOP]] ]
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x float> [[LO_L]], <2 x float> [[HI_L]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <4 x float> [ [[TMP2]], [[LOOP]] ]
 ; CHECK-NEXT:    store <4 x float> [[TMP3]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -137,34 +124,28 @@ exit:
 define float @pair_v2f32_phi_minnum_select(ptr %in, i64 %n, i1 %c0, i1 %c1, i1 %c2, i1 %c3) {
 ; CHECK-LABEL: @pair_v2f32_phi_minnum_select(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <2 x i1> poison, i1 [[C2:%.*]], i64 0
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i1> [[TMP0]], i1 [[C3:%.*]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i1> poison, i1 [[C0:%.*]], i64 0
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <2 x i1> [[TMP2]], i1 [[C1:%.*]], i64 1
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i1> poison, i1 [[C0:%.*]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i1> [[TMP0]], i1 [[C1:%.*]], i64 1
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i1> [[TMP1]], i1 [[C2:%.*]], i64 2
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i1> [[TMP2]], i1 [[C3:%.*]], i64 3
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[LO:%.*]] = phi <2 x float> [ splat (float 1.000000e+10), [[ENTRY]] ], [ [[TMP6:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[HI:%.*]] = phi <2 x float> [ splat (float 1.000000e+10), [[ENTRY]] ], [ [[TMP13:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[TMP4:%.*]] = phi <4 x float> [ splat (float 1.000000e+10), [[ENTRY]] ], [ [[TMP7:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[TMP4:%.*]] = load <2 x float>, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[TMP5:%.*]] = call <2 x float> @llvm.minnum.v2f32(<2 x float> [[TMP4]], <2 x float> [[LO]])
-; CHECK-NEXT:    [[TMP6]] = select <2 x i1> [[TMP3]], <2 x float> [[TMP5]], <2 x float> [[LO]]
-; CHECK-NEXT:    [[TMP7:%.*]] = load <2 x float>, ptr [[P2]], align 8
-; CHECK-NEXT:    [[TMP8:%.*]] = call <2 x float> @llvm.minnum.v2f32(<2 x float> [[TMP7]], <2 x float> [[HI]])
-; CHECK-NEXT:    [[TMP13]] = select <2 x i1> [[TMP1]], <2 x float> [[TMP8]], <2 x float> [[HI]]
+; CHECK-NEXT:    [[TMP5:%.*]] = load <4 x float>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP6:%.*]] = call <4 x float> @llvm.minnum.v4f32(<4 x float> [[TMP5]], <4 x float> [[TMP4]])
+; CHECK-NEXT:    [[TMP7]] = select <4 x i1> [[TMP3]], <4 x float> [[TMP6]], <4 x float> [[TMP4]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[LO_L:%.*]] = phi <2 x float> [ [[TMP6]], [[LOOP]] ]
-; CHECK-NEXT:    [[HI_L:%.*]] = phi <2 x float> [ [[TMP13]], [[LOOP]] ]
-; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <2 x float> [[LO_L]], i64 0
-; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <2 x float> [[LO_L]], i64 1
-; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <2 x float> [[HI_L]], i64 0
-; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <2 x float> [[HI_L]], i64 1
+; CHECK-NEXT:    [[TMP8:%.*]] = phi <4 x float> [ [[TMP7]], [[LOOP]] ]
+; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <4 x float> [[TMP8]], i64 0
+; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <4 x float> [[TMP8]], i64 1
 ; CHECK-NEXT:    [[R0:%.*]] = call float @llvm.minnum.f32(float [[TMP9]], float [[TMP10]])
+; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <4 x float> [[TMP8]], i64 2
+; CHECK-NEXT:    [[TMP12:%.*]] = extractelement <4 x float> [[TMP8]], i64 3
 ; CHECK-NEXT:    [[R1:%.*]] = call float @llvm.minnum.f32(float [[TMP11]], float [[TMP12]])
 ; CHECK-NEXT:    [[R:%.*]] = call float @llvm.minnum.f32(float [[R0]], float [[R1]])
 ; CHECK-NEXT:    ret float [[R]]
@@ -223,14 +204,12 @@ define i64 @pair_v2f32_phi_ext_bitcast_lcssa(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[LO:%.*]] = phi <2 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[HI:%.*]] = phi <2 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP4:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP2:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x float>, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[TMP3]] = fadd <2 x float> [[LO]], [[TMP0]]
-; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x float>, ptr [[P2]], align 8
-; CHECK-NEXT:    [[TMP4]] = fadd <2 x float> [[HI]], [[TMP2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP2]] = fadd <4 x float> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x float> [[TMP2]], <4 x float> poison, <2 x i32> <i32 0, i32 1>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x float> [[TMP2]], <4 x float> poison, <2 x i32> <i32 2, i32 3>
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
@@ -297,21 +276,15 @@ define void @pair_v2i32_phi_reversed_preds(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[LO:%.*]] = phi <2 x i32> [ <i32 1, i32 2>, [[ENTRY]] ], [ [[TMP1:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[HI:%.*]] = phi <2 x i32> [ [[TMP4:%.*]], [[LOOP]] ], [ <i32 3, i32 4>, [[ENTRY]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <4 x i32> [ <i32 1, i32 2, i32 3, i32 4>, [[ENTRY]] ], [ [[TMP2:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw i32, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i32, ptr [[BASE]], i64 2
-; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[BASE]], align 16
-; CHECK-NEXT:    [[TMP1]] = add <2 x i32> [[LO]], [[TMP0]]
-; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[P2]], align 8
-; CHECK-NEXT:    [[TMP4]] = add nuw <2 x i32> [[HI]], [[TMP2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[BASE]], align 16
+; CHECK-NEXT:    [[TMP2]] = add <4 x i32> [[TMP0]], [[TMP1]]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 4
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]
 ; CHECK:       exit:
-; CHECK-NEXT:    [[LO_L:%.*]] = phi <2 x i32> [ [[TMP1]], [[LOOP]] ]
-; CHECK-NEXT:    [[HI_L:%.*]] = phi <2 x i32> [ [[TMP4]], [[LOOP]] ]
-; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <2 x i32> [[LO_L]], <2 x i32> [[HI_L]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP3:%.*]] = phi <4 x i32> [ [[TMP2]], [[LOOP]] ]
 ; CHECK-NEXT:    store <4 x i32> [[TMP3]], ptr [[OUT:%.*]], align 16
 ; CHECK-NEXT:    ret void
 ;
@@ -369,14 +342,12 @@ define void @pair_v4f32_phi_widened(ptr %in, ptr %out, i64 %n) {
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, [[ENTRY:%.*]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[LO:%.*]] = phi <4 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP3:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[HI:%.*]] = phi <4 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP4:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = phi <8 x float> [ zeroinitializer, [[ENTRY]] ], [ [[TMP2:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw float, ptr [[IN:%.*]], i64 [[IV]]
-; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw float, ptr [[BASE]], i64 4
-; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x float>, ptr [[BASE]], align 32
-; CHECK-NEXT:    [[TMP3]] = fadd <4 x float> [[LO]], [[TMP0]]
-; CHECK-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[P4]], align 16
-; CHECK-NEXT:    [[TMP4]] = fadd <4 x float> [[HI]], [[TMP2]]
+; CHECK-NEXT:    [[TMP1:%.*]] = load <8 x float>, ptr [[BASE]], align 32
+; CHECK-NEXT:    [[TMP2]] = fadd <8 x float> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <8 x float> [[TMP2]], <8 x float> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <8 x float> [[TMP2]], <8 x float> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 8
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[IV_NEXT]], [[N:%.*]]
 ; CHECK-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT:%.*]]

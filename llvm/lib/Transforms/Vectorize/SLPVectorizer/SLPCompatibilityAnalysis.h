@@ -16,8 +16,10 @@
 #ifndef LLVM_LIB_TRANSFORMS_VECTORIZE_SLPVECTORIZER_SLPCOMPATIBILITYANALYSIS_H
 #define LLVM_LIB_TRANSFORMS_VECTORIZE_SLPVECTORIZER_SLPCOMPATIBILITYANALYSIS_H
 
+#include "SLPUtils.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitmaskEnum.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
@@ -33,6 +35,7 @@ class APInt;
 class BasicBlock;
 class Constant;
 class ConstantInt;
+class DataLayout;
 class DominatorTree;
 class LoopInfo;
 class TargetLibraryInfo;
@@ -492,6 +495,20 @@ bool checkEVsForVecCalls(ArrayRef<Value *> VL, const InstructionsState &S,
                          const TargetLibraryInfo &TLI,
                          SmallVectorImpl<unsigned> &Indices,
                          SmallVectorImpl<Value *> &Calls);
+
+/// Checks if \p VL extracts scalar leaves from homogeneous aggregate or
+/// widened fixed-vector PHIs in one block, filling \p OperandsOut per
+/// predecessor edge and recording unresolved aggregate incoming edges in
+/// \p OpaqueEdgesOut.
+bool checkExtractsFromPHIs(
+    ArrayRef<Value *> VL, const InstructionsState &S, const DataLayout &DL,
+    const DominatorTree &DT, bool ReVec, unsigned MaxVecRegSize,
+    unsigned MaxPHINumOperands, unsigned PHIVectorizationBudget,
+    function_ref<bool(Instruction *)> IsDeleted,
+    function_ref<bool(Value *)> IsVectorized,
+    function_ref<bool(const PHINode *)> IsCoveredTreePHI,
+    SmallVectorImpl<SmallVector<Value *>> &OperandsOut,
+    DenseMap<unsigned, SmallVector<OpaquePHIIncoming>> &OpaqueEdgesOut);
 } // namespace llvm::slpvectorizer
 
 #endif // LLVM_LIB_TRANSFORMS_VECTORIZE_SLPVECTORIZER_SLPCOMPATIBILITYANALYSIS_H

@@ -19,7 +19,9 @@
 #define LLVM_TRANSFORMS_VECTORIZE_SLPVECTORIZER_H
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/PassManager.h"
@@ -205,6 +207,13 @@ private:
   /// \p FMACandidates for the retry after all the blocks of the function.
   bool vectorizeChainsInBlock(BasicBlock *BB, slpvectorizer::BoUpSLP &R,
                               SmallSetVector<Instruction *, 8> &FMACandidates);
+
+  /// Seeds extracts of homogeneous aggregate and fixed-vector PHIs in \p BB.
+  bool vectorizeExtractedPHIs(
+      BasicBlock *BB, slpvectorizer::BoUpSLP &R,
+      DenseMap<Value *, SmallVector<Value *, 4>> &PHIToOpcodes,
+      function_ref<bool(Value *, Value *)> PHICompare,
+      function_ref<bool(ArrayRef<Value *>, Value *)> AreCompatiblePHIs);
 
   std::optional<bool> vectorizeStoreChain(ArrayRef<Value *> Chain,
                                           slpvectorizer::BoUpSLP &R,
