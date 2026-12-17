@@ -929,6 +929,25 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
       // address instead, so the written value intentionally differs.
       if (ctx.arg.zMarkPlt && rel.type == ctx.target->pltRel)
         continue;
+      // Per the AArch64 PAuth ABI (pauthabielf64), bits [31:0] of the
+      // relocated place must be 0 when not used for an implicit addend (or a
+      // MemtagABI addend correction). For RELA dynamic relocations, r_addend
+      // holds the full 64-bit addend, so bits [31:0] are zeroed even under
+      // --apply-dynamic-relocs (except for MemtagABI out-of-bounds addend
+      // corrections on tagged globals).
+      if (ctx.arg.isRela && isAArch64AuthDynRel(ctx, rel.type)) {
+        int64_t symAddend =
+            rel.sym ? static_cast<int64_t>(static_cast<uint64_t>(rel.addend) -
+                                           rel.sym->getVA(ctx))
+                    : 0;
+        if (rel.type == ELF::R_AARCH64_AUTH_RELATIVE && rel.sym &&
+            rel.sym->isTagged() &&
+            (symAddend < 0 ||
+             static_cast<uint64_t>(symAddend) >= rel.sym->getSize()))
+          addend = static_cast<int64_t>(-static_cast<uint64_t>(symAddend));
+        else
+          addend = 0;
+      }
       const uint8_t *relocTarget =
           ctx.bufferStart + relOsec->offset + (rel.r_offset - relOsec->addr);
       // For SHT_NOBITS the written addend is always zero.
