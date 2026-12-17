@@ -50,45 +50,6 @@ const char *thread_name(char *buf, Tid tid) {
   return buf;
 }
 
-const char* ReportTypeDescription(ReportType typ) {
-  switch (typ) {
-    case ReportTypeRace:
-      return "data-race";
-    case ReportTypeVptrRace:
-      return "data-race-vptr";
-    case ReportTypeUseAfterFree:
-      return "heap-use-after-free";
-    case ReportTypeVptrUseAfterFree:
-      return "heap-use-after-free-vptr";
-    case ReportTypeExternalRace:
-      return "external-race";
-    case ReportTypeThreadLeak:
-      return "thread-leak";
-    case ReportTypeMutexDestroyLocked:
-      return "locked-mutex-destroy";
-    case ReportTypeMutexDoubleLock:
-      return "mutex-double-lock";
-    case ReportTypeMutexInvalidAccess:
-      return "mutex-invalid-access";
-    case ReportTypeMutexBadUnlock:
-      return "mutex-bad-unlock";
-    case ReportTypeMutexBadReadLock:
-      return "mutex-bad-read-lock";
-    case ReportTypeMutexBadReadUnlock:
-      return "mutex-bad-read-unlock";
-    case ReportTypeSignalUnsafe:
-      return "signal-unsafe-call";
-    case ReportTypeErrnoInSignal:
-      return "errno-in-signal-handler";
-    case ReportTypeDeadlock:
-      return "lock-order-inversion";
-    case ReportTypeMutexHeldWrongContext:
-      return "mutex-held-in-wrong-context";
-      // No default case so compiler warns us if we miss one
-  }
-  UNREACHABLE("missing case");
-}
-
 static const char *ReportTypeString(ReportType typ, uptr tag) {
   switch (typ) {
     case ReportTypeRace:

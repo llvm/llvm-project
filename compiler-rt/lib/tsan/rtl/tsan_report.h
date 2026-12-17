@@ -144,6 +144,7 @@ class ReportDesc {
 void PrintReport(const ReportDesc *rep);
 void PrintStack(const ReportStack *stack);
 #if !SANITIZER_GO
+// Short kebab-case name of the report type. Defined in tsan_debugging.cpp.
 const char* ReportTypeDescription(ReportType typ);
 void NotifyFromReportDesc(__sanitizer::ReportNotifier& notifier,
                           const ReportDesc* rep);
