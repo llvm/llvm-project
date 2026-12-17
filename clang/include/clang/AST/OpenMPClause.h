@@ -2931,20 +2931,15 @@ public:
 /// \endcode
 /// In this example directive '#pragma omp task' has 'mergeable' clause with
 /// condition 'cond'.
-class OMPMergeableClause : public OMPClause {
+class OMPMergeableClause final
+    : public OMPOneStmtClause<llvm::omp::OMPC_mergeable, OMPClause> {
   friend class OMPClauseReader;
 
-  /// Location of '('.
-  SourceLocation LParenLoc;
-
-  /// Condition of the 'mergeable' clause.
-  Stmt *Condition = nullptr;
-
   /// Set condition.
-  void setCondition(Expr *Cond) { Condition = Cond; }
+  void setCondition(Expr *Cond) { setStmt(Cond); }
 
   /// Sets the location of '('.
-  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
+  void setLParenLoc(SourceLocation Loc) { OMPOneStmtClause::setLParenLoc(Loc); }
 
 public:
   /// Build 'mergeable' clause with condition \a Cond.
@@ -2955,40 +2950,28 @@ public:
   /// \param EndLoc Ending location of the clause.
   OMPMergeableClause(Expr *Cond, SourceLocation StartLoc,
                      SourceLocation LParenLoc, SourceLocation EndLoc)
-      : OMPClause(llvm::omp::OMPC_mergeable, StartLoc, EndLoc),
-        LParenLoc(LParenLoc), Condition(Cond) {}
+      : OMPOneStmtClause(Cond, StartLoc, LParenLoc, EndLoc) {}
 
   /// Build an empty clause.
-  OMPMergeableClause()
-      : OMPClause(llvm::omp::OMPC_mergeable, SourceLocation(),
-                  SourceLocation()) {}
-
-  /// Returns the location of '('.
-  SourceLocation getLParenLoc() const { return LParenLoc; }
+  OMPMergeableClause() : OMPOneStmtClause() {}
 
   /// Returns condition.
-  Expr *getCondition() const { return cast_or_null<Expr>(Condition); }
+  Expr *getCondition() const { return getStmtAs<Expr>(); }
 
   child_range children() {
-    if (Condition)
-      return child_range(&Condition, &Condition + 1);
+    if (getCondition())
+      return OMPOneStmtClause::children();
     return child_range(child_iterator(), child_iterator());
   }
 
   const_child_range children() const {
-    if (Condition)
-      return const_child_range(&Condition, &Condition + 1);
+    if (getCondition())
+      return OMPOneStmtClause::children();
     return const_child_range(const_child_iterator(), const_child_iterator());
   }
 
-  child_range used_children();
-  const_child_range used_children() const {
-    return const_cast<OMPMergeableClause *>(this)->used_children();
-  }
-
-  static bool classof(const OMPClause *T) {
-    return T->getClauseKind() == llvm::omp::OMPC_mergeable;
-  }
+  child_range used_children() { return children(); }
+  const_child_range used_children() const { return children(); }
 };
 
 /// This represents the 'absent' clause in the '#pragma omp assume'

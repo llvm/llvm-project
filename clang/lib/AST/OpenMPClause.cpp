@@ -335,12 +335,6 @@ OMPClause::child_range OMPNowaitClause::used_children() {
   return children();
 }
 
-OMPClause::child_range OMPMergeableClause::used_children() {
-  if (Condition)
-    return child_range(&Condition, &Condition + 1);
-  return children();
-}
-
 OMPClause::child_range OMPGrainsizeClause::used_children() {
   if (Stmt **C = getAddrOfExprAsWritten(getPreInitStmt()))
     return child_range(C, C + 1);
