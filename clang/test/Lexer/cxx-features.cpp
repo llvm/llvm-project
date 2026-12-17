@@ -152,7 +152,7 @@
 #endif
 
 
-#if X86_MSVC_TARGET
+#if X86_MSVC_TARGET || defined(__MVS__)
 #   if check(impl_coroutine, 0, 0, 0, 0, 0, 0, 0)
 #       error "wrong value for __cpp_impl_coroutine"
 #   endif
