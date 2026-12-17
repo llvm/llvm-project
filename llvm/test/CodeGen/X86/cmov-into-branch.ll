@@ -193,13 +193,10 @@ define i32 @weighted_selects(i32 %a, i32 %b) !prof !19 {
 define i32 @weighted_select_consts(i32 %a) nounwind {
 ; CHECK-LABEL: weighted_select_consts:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    cmpl $10, %edi
-; CHECK-NEXT:    ja .LBB12_1
-; CHECK-NEXT:  # %bb.2: # %select.false
-; CHECK-NEXT:    movl $5, %eax
-; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB12_1:
-; CHECK-NEXT:    movl $7, %eax
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    cmpl $11, %edi
+; CHECK-NEXT:    setae %al
+; CHECK-NEXT:    leal 5(%rax,%rax), %eax
 ; CHECK-NEXT:    retq
   %cmp = icmp ugt i32 %a, 10
   %sel = select i1 %cmp, i32 7, i32 5, !prof !16
@@ -213,13 +210,10 @@ declare i64 @slow(i64, ptr, i64) nounwind
 define ptr @weighted_select_null_global(i32 %a) nounwind {
 ; CHECK-LABEL: weighted_select_null_global:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    cmpl $10, %edi
-; CHECK-NEXT:    ja .LBB13_1
-; CHECK-NEXT:  # %bb.2: # %select.false
-; CHECK-NEXT:    movl $g, %eax
-; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB13_1:
 ; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    cmpl $11, %edi
+; CHECK-NEXT:    movl $g, %ecx
+; CHECK-NEXT:    cmovbq %rcx, %rax
 ; CHECK-NEXT:    retq
   %cmp = icmp ugt i32 %a, 10
   %sel = select i1 %cmp, ptr null, ptr @g, !prof !16
@@ -409,13 +403,10 @@ slow:
 define double @weighted_select_fp_consts(i32 %a) nounwind {
 ; CHECK-LABEL: weighted_select_fp_consts:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    cmpl $10, %edi
-; CHECK-NEXT:    ja .LBB18_1
-; CHECK-NEXT:  # %bb.2: # %select.false
-; CHECK-NEXT:    movsd {{.*#+}} xmm0 = [2.5E+0,0.0E+0]
-; CHECK-NEXT:    retq
-; CHECK-NEXT:  .LBB18_1:
-; CHECK-NEXT:    movsd {{.*#+}} xmm0 = [1.5E+0,0.0E+0]
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    cmpl $11, %edi
+; CHECK-NEXT:    setae %al
+; CHECK-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
 ; CHECK-NEXT:    retq
   %cmp = icmp ugt i32 %a, 10
   %sel = select i1 %cmp, double 1.500000e+00, double 2.500000e+00, !prof !16
@@ -426,16 +417,22 @@ define double @weighted_select_fp_consts(i32 %a) nounwind {
 define i32 @weighted_logical_and_br_cond_shared(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: weighted_logical_and_br_cond_shared:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    cmpl $21, %esi
-; CHECK-NEXT:    setae %al
 ; CHECK-NEXT:    cmpl $11, %edi
+; CHECK-NEXT:    setae %al
+; CHECK-NEXT:    cmpl $21, %esi
 ; CHECK-NEXT:    setae %cl
-; CHECK-NEXT:    cmovael %edi, %esi
-; CHECK-NEXT:    testb %al, %cl
+; CHECK-NEXT:    andb %al, %cl
+; CHECK-NEXT:    cmpl $10, %edi
+; CHECK-NEXT:    movl %edi, %eax
+; CHECK-NEXT:    jbe .LBB19_1
+; CHECK-NEXT:  .LBB19_2: # %select.end
+; CHECK-NEXT:    testb %cl, %cl
 ; CHECK-NEXT:    jne slow_i32@PLT # TAILCALL
-; CHECK-NEXT:  # %bb.1: # %common.ret
-; CHECK-NEXT:    movl %esi, %eax
+; CHECK-NEXT:  # %bb.3: # %common.ret
 ; CHECK-NEXT:    retq
+; CHECK-NEXT:  .LBB19_1: # %select.false
+; CHECK-NEXT:    movl %esi, %eax
+; CHECK-NEXT:    jmp .LBB19_2
 entry:
   %c1 = icmp ugt i32 %a, 10
   %c2 = icmp ugt i32 %b, 20

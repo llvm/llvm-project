@@ -184,17 +184,16 @@ entry:
 define <4 x i32> @logical_and_then_vector_select(i32 %a, i1 %b, <4 x i32> %v, <4 x i32> %w, ptr %o) nounwind {
 ; CHECK-LABEL: logical_and_then_vector_select:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    clrldi 5, 3, 32
-; CHECK-NEXT:    li 6, 10
-; CHECK-NEXT:    cmplwi 3, 10
-; CHECK-NEXT:    clrldi 3, 4, 63
-; CHECK-NEXT:    sub 5, 6, 5
-; CHECK-NEXT:    rldicl 5, 5, 1, 63
-; CHECK-NEXT:    and 3, 5, 3
-; CHECK-NEXT:    bc 12, 1, .LBB4_2
-; CHECK-NEXT:  # %bb.1: # %entry
+; CHECK-NEXT:    cmplwi 1, 3, 10
+; CHECK-NEXT:    andi. 4, 4, 1
+; CHECK-NEXT:    crand 20, 5, 1
+; CHECK-NEXT:    bgt 1, .LBB4_2
+; CHECK-NEXT:  # %bb.1: # %select.false
 ; CHECK-NEXT:    vmr 2, 3
-; CHECK-NEXT:  .LBB4_2: # %entry
+; CHECK-NEXT:  .LBB4_2: # %select.end
+; CHECK-NEXT:    li 3, 0
+; CHECK-NEXT:    li 4, 1
+; CHECK-NEXT:    isel 3, 4, 3, 20
 ; CHECK-NEXT:    stb 3, 0(9)
 ; CHECK-NEXT:    blr
 entry:
