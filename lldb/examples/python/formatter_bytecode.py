@@ -393,18 +393,14 @@ class BytecodeSection:
         print("#endif", file=output)  # swift(>=6.3)
 
 
-def assemble_file(
-    type_name: str, input: TextIO, category: str = ""
-) -> BytecodeSection:
+def assemble_file(type_name: str, input: TextIO, category: str = "") -> BytecodeSection:
     input_tokens = _tokenize(input.read())
     signatures = []
     for sig, tokens in _segment_by_signature(input_tokens):
         if tokens:
             signatures.append((sig, assemble_tokens(tokens)))
 
-    return BytecodeSection(
-        type_name, flags=0, signatures=signatures, category=category
-    )
+    return BytecodeSection(type_name, flags=0, signatures=signatures, category=category)
 
 
 def assemble(assembly: str) -> bytes:
@@ -1712,7 +1708,11 @@ if __name__ == "__main__":
             categorized.write_binary(binary)
             self.assertEqual(
                 binary.getvalue(),
-                bytes([3, 12, 1]) + b"T" + bytes([5]) + b"mylib" + bytes([0, 0, 1, 0x13]),
+                bytes([3, 12, 1])
+                + b"T"
+                + bytes([5])
+                + b"mylib"
+                + bytes([0, 0, 1, 0x13]),
             )
             binary.seek(0)
             dis = io.StringIO()
