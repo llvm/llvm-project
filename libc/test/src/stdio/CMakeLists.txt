@@ -486,8 +486,8 @@ add_libc_test(
 set(perror_test_deps)
 set(perror_test_copts)
 if(LLVM_LIBC_FULL_BUILD AND
-   TARGET libc.src.stdio.generic.perror AND
-   TARGET libc.src.__support.File.platform_file_hdr)
+    TARGET libc.src.stdio.generic.perror AND
+    TARGET libc.src.__support.File.platform_file_hdr)
   list(APPEND perror_test_deps
     libc.hdr.errno_macros
     libc.hdr.stdio_macros
