@@ -485,6 +485,7 @@ class ReductionNeutralFPNegInf {};
 class ReductionNeutralFPPosInf {};
 class ReductionNeutralFPLowestFinite {};
 class ReductionNeutralFPLargestFinite {};
+class ReductionNeutralFPNegZero {};
 
 /// Create the reduction neutral zero value.
 static Value createReductionNeutralValue(ReductionNeutralZero neutral,
@@ -631,6 +632,18 @@ createReductionNeutralValue(ReductionNeutralFPLargestFinite neutral,
       rewriter.getFloatAttr(
           llvmType, llvm::APFloat::getLargest(floatType.getFloatSemantics(),
                                               /*Negative=*/false)));
+}
+
+/// Create the reduction negative floating-point zero value.
+static Value createReductionNeutralValue(ReductionNeutralFPNegZero neutral,
+                                         ConversionPatternRewriter &rewriter,
+                                         Location loc, Type llvmType) {
+  auto floatType = cast<FloatType>(llvmType);
+  return LLVM::ConstantOp::create(
+      rewriter, loc, llvmType,
+      rewriter.getFloatAttr(
+          llvmType, llvm::APFloat::getZero(floatType.getFloatSemantics(),
+                                           /*Negative=*/true)));
 }
 
 /// Returns `accumulator` if it has a valid value. Otherwise, creates and
@@ -945,7 +958,7 @@ public:
     switch (kind) {
     case vector::CombiningKind::ADD:
       result = lowerReductionWithStartValue<LLVM::vector_reduce_fadd,
-                                            ReductionNeutralZero>(
+                                            ReductionNeutralFPNegZero>(
           rewriter, loc, llvmType, operand, acc, fmf);
       break;
     case vector::CombiningKind::MUL:
@@ -1054,8 +1067,8 @@ public:
     case vector::CombiningKind::ADD:
       result = lowerPredicatedReductionWithStartValue<
           LLVM::VPReduceAddOp, ReductionNeutralZero, LLVM::VPReduceFAddOp,
-          ReductionNeutralZero>(rewriter, loc, llvmType, operand, acc,
-                                maskOp.getMask());
+          ReductionNeutralFPNegZero>(rewriter, loc, llvmType, operand, acc,
+                                     maskOp.getMask());
       break;
     case vector::CombiningKind::MUL:
       result = lowerPredicatedReductionWithStartValue<
