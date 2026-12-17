@@ -32,6 +32,8 @@ using namespace PatternMatch;
 
 STATISTIC(NumDeadStore, "Number of dead stores eliminated");
 STATISTIC(NumGlobalCopies, "Number of allocas copied from constant global");
+STATISTIC(NumConsecutiveArrayLoads,
+          "Number of loads from consecutive constant arrays folded");
 
 /// isOnlyCopiedFromConstantMemory - Recursively walk the uses of a (derived)
 /// pointer to an alloca.  Ignore any reads of the pointer, return false if we
@@ -1153,7 +1155,7 @@ static Value *foldLoadFromConsecutiveArray(InstCombinerImpl &IC, LoadInst &LI,
     return nullptr;
 
   std::optional<ConstGlobalLoad> GlobalLoad =
-      ConstGlobalLoad::fromLoadInst(&LI, &GV);
+      ConstGlobalLoad::fromLoadInstOfGlobal(&LI, GV);
   if (!GlobalLoad)
     return nullptr;
 
@@ -1170,6 +1172,8 @@ static Value *foldLoadFromConsecutiveArray(InstCombinerImpl &IC, LoadInst &LI,
       return nullptr;
   }
 
+  ++NumConsecutiveArrayLoads;
+
   // Element Idx holds First + Idx. The load implied Idx < NumElts; keep it as
   // an assume so later users still know the value is a table entry.
   IRBuilderBase &B = IC.Builder;
@@ -1181,22 +1185,17 @@ static Value *foldLoadFromConsecutiveArray(InstCombinerImpl &IC, LoadInst &LI,
 
 Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
   Value *Op = LI.getOperand(0);
-  // Find the constant global under the pointer once, for both
-  // simplifyLoadInst and foldLoadFromConsecutiveArray.
-  GlobalVariable *ConstGV = nullptr;
-  if (!LI.isVolatile() && !isa<Constant>(Op)) {
-    ConstGV = dyn_cast<GlobalVariable>(getUnderlyingObject(Op));
-    if (ConstGV &&
-        (!ConstGV->isConstant() || !ConstGV->hasDefinitiveInitializer()))
-      ConstGV = nullptr;
-  }
-  if (Value *Res =
-          simplifyLoadInst(&LI, Op, ConstGV, SQ.getWithInstruction(&LI)))
-    return replaceInstUsesWith(LI, Res);
-
-  if (ConstGV)
-    if (Value *Res = foldLoadFromConsecutiveArray(*this, LI, *ConstGV))
+  // Do not call simplifyLoadInst, so that both folds share one walk to the
+  // global.
+  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(Op));
+  if (GV && GV->isConstant() && GV->hasDefinitiveInitializer() &&
+      !LI.isVolatile()) {
+    if (Value *Res = simplifyLoadInstFromConstGlobal(
+            &LI, Op, *GV, SQ.getWithInstruction(&LI)))
       return replaceInstUsesWith(LI, Res);
+    if (Value *Res = foldLoadFromConsecutiveArray(*this, LI, *GV))
+      return replaceInstUsesWith(LI, Res);
+  }
 
   // Try to canonicalize the loaded type.
   if (Instruction *Res = combineLoadToOperationType(*this, LI))

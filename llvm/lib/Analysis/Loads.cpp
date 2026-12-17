@@ -1076,22 +1076,20 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
 
   // `decomposeLinearExpression` can be expensive, check the underlying object
   // before `decomposeLinearExpression` to bail out quickly in the common cases.
-  auto *GV =
-      dyn_cast<GlobalVariable>(getUnderlyingObject(LI->getPointerOperand()));
+  Value *Ptr = LI->getPointerOperand();
+  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(Ptr));
   if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
     return std::nullopt;
 
-  return fromLoadInst(LI, GV);
+  return fromLoadInstOfGlobal(LI, *GV);
 }
 
 std::optional<ConstGlobalLoad>
-ConstGlobalLoad::fromLoadInst(LoadInst *LI, GlobalVariable *GV) {
-  assert(GV->isConstant() && GV->hasDefinitiveInitializer() &&
+ConstGlobalLoad::fromLoadInstOfGlobal(LoadInst *LI, GlobalVariable &GV) {
+  assert(!LI->isVolatile() && "Cannot describe a volatile load");
+  assert(GV.isConstant() && GV.hasDefinitiveInitializer() &&
          "Expected a constant global with a definitive initializer");
-  if (LI->isVolatile())
-    return std::nullopt;
 
-  Value *Ptr = LI->getPointerOperand();
   const DataLayout &DL = LI->getDataLayout();
 
   Type *EltTy = LI->getType();
@@ -1099,11 +1097,12 @@ ConstGlobalLoad::fromLoadInst(LoadInst *LI, GlobalVariable *GV) {
   if (EltSize.isScalable())
     return std::nullopt;
 
-  LinearExpression Expr = decomposeLinearExpression(DL, Ptr);
-  if (!Expr.Index || Expr.BasePtr != GV || Expr.Offset.getBitWidth() > 64)
+  LinearExpression Expr =
+      decomposeLinearExpression(DL, LI->getPointerOperand());
+  if (!Expr.Index || Expr.BasePtr != &GV || Expr.Offset.getBitWidth() > 64)
     return std::nullopt;
 
-  Constant *Init = GV->getInitializer();
+  Constant *Init = GV.getInitializer();
   TypeSize GlobalSize = DL.getTypeAllocSize(Init->getType());
 
   const APInt &Stride = Expr.Scale;
@@ -1135,7 +1134,7 @@ ConstGlobalLoad::fromLoadInst(LoadInst *LI, GlobalVariable *GV) {
       divideCeil((GlobalSize.getFixedValue() - ConstOffset.getZExtValue()),
                  Stride.getZExtValue());
 
-  return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy);
+  return ConstGlobalLoad(DL, Expr, ArrayElementCount, &GV, EltTy);
 }
 
 Constant *ConstGlobalLoad::getElementAt(uint64_t Idx) const {

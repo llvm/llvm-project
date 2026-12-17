@@ -273,13 +273,13 @@ LLVM_ABI Value *simplifyFreezeInst(Value *Op, const SimplifyQuery &Q);
 LLVM_ABI Value *simplifyLoadInst(LoadInst *LI, Value *PtrOp,
                                  const SimplifyQuery &Q);
 
-/// Like `simplifyLoadInst(LI, PtrOp, Q)`, but \p ConstGV is the constant global
-/// with a definitive initializer that \p PtrOp is based on, as found by
-/// `getUnderlyingObject`, or null if there is none. \p ConstGV is not used when
-/// \p PtrOp is a constant.
-LLVM_ABI Value *simplifyLoadInst(LoadInst *LI, Value *PtrOp,
-                                 GlobalVariable *ConstGV,
-                                 const SimplifyQuery &Q);
+/// Like simplifyLoadInst, for a load that is not volatile and whose pointer
+/// operand \p PtrOp is based on \p GV, as found by getUnderlyingObject. \p GV
+/// must be constant and have a definitive initializer. Use this when the caller
+/// already has the global, to avoid walking the pointer operand again.
+LLVM_ABI Value *simplifyLoadInstFromConstGlobal(LoadInst *LI, Value *PtrOp,
+                                                GlobalVariable &GV,
+                                                const SimplifyQuery &Q);
 
 /// See if we can compute a simplified version of this instruction. If not,
 /// return null.

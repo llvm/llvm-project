@@ -7902,33 +7902,31 @@ Value *llvm::simplifyFreezeInst(Value *Op0, const SimplifyQuery &Q) {
 
 Value *llvm::simplifyLoadInst(LoadInst *LI, Value *PtrOp,
                               const SimplifyQuery &Q) {
-  if (LI->isVolatile() || isa<Constant>(PtrOp))
-    return simplifyLoadInst(LI, PtrOp, /*ConstGV=*/nullptr, Q);
-
-  // We can only fold the load if it is from a constant global with definitive
-  // initializer. Skip expensive logic if this is not the case.
-  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(PtrOp));
-  if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
-    return nullptr;
-  return simplifyLoadInst(LI, PtrOp, GV, Q);
-}
-
-Value *llvm::simplifyLoadInst(LoadInst *LI, Value *PtrOp, GlobalVariable *GV,
-                              const SimplifyQuery &Q) {
   if (LI->isVolatile())
     return nullptr;
 
   if (auto *PtrOpC = dyn_cast<Constant>(PtrOp))
     return ConstantFoldLoadFromConstPtr(PtrOpC, LI->getType(), Q.DL);
 
-  if (!GV)
+  // We can only fold the load if it is from a constant global with definitive
+  // initializer. Skip expensive logic if this is not the case.
+  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(PtrOp));
+  if (!GV || !GV->isConstant() || !GV->hasDefinitiveInitializer())
     return nullptr;
-  assert(GV->isConstant() && GV->hasDefinitiveInitializer() &&
+
+  return simplifyLoadInstFromConstGlobal(LI, PtrOp, *GV, Q);
+}
+
+Value *llvm::simplifyLoadInstFromConstGlobal(LoadInst *LI, Value *PtrOp,
+                                             GlobalVariable &GV,
+                                             const SimplifyQuery &Q) {
+  assert(!LI->isVolatile() && "Cannot simplify a volatile load");
+  assert(GV.isConstant() && GV.hasDefinitiveInitializer() &&
          "Expected a constant global with a definitive initializer");
 
   // If GlobalVariable's initializer is uniform, then return the constant
   // regardless of its offset.
-  if (Constant *C = ConstantFoldLoadFromUniformValue(GV->getInitializer(),
+  if (Constant *C = ConstantFoldLoadFromUniformValue(GV.getInitializer(),
                                                      LI->getType(), Q.DL))
     return C;
 
@@ -7938,10 +7936,10 @@ Value *llvm::simplifyLoadInst(LoadInst *LI, Value *PtrOp, GlobalVariable *GV,
   PtrOp = PtrOp->stripAndAccumulateConstantOffsets(
       Q.DL, Offset, /* AllowNonInbounts */ true,
       /* AllowInvariantGroup */ true);
-  if (PtrOp == GV) {
+  if (PtrOp == &GV) {
     // Index size may have changed due to address space casts.
     Offset = Offset.sextOrTrunc(Q.DL.getIndexTypeSizeInBits(PtrOp->getType()));
-    return ConstantFoldLoadFromConstPtr(GV, LI->getType(), std::move(Offset),
+    return ConstantFoldLoadFromConstPtr(&GV, LI->getType(), std::move(Offset),
                                         Q.DL);
   }
 

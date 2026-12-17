@@ -267,12 +267,12 @@ public:
   /// constant global.
   LLVM_ABI static std::optional<ConstGlobalLoad> fromLoadInst(LoadInst *LI);
 
-  /// Like `fromLoadInst(LI)`, but \p GV is the constant global with a
-  /// definitive initializer that the pointer operand of \p LI is based on, as
-  /// found by `getUnderlyingObject`. Use this when the caller already has the
-  /// global, to avoid walking the pointer operand again.
+  /// Like fromLoadInst, for a load that is not volatile and whose pointer
+  /// operand is based on \p GV, as found by getUnderlyingObject. \p GV must be
+  /// constant and have a definitive initializer. Use this when the caller
+  /// already has the global, to avoid walking the pointer operand again.
   LLVM_ABI static std::optional<ConstGlobalLoad>
-  fromLoadInst(LoadInst *LI, GlobalVariable *GV);
+  fromLoadInstOfGlobal(LoadInst *LI, GlobalVariable &GV);
 
   /// Get the element of the global that the load instruction reads for the
   /// given canonical index.
