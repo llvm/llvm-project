@@ -15,11 +15,12 @@
 using namespace llvm;
 using namespace llvm::orc;
 
-class ReexportsTest : public CoreAPIsBasedStandardTest {};
+class ReexportsMUTest : public CoreAPIsBasedStandardTest {};
+class ReexportsGeneratorTest : public CoreAPIsBasedStandardTest {};
 
 namespace {
 
-TEST_F(ReexportsTest, TestBasicAliases) {
+TEST_F(ReexportsMUTest, BasicWithinJITDylib) {
   cantFail(JD.define(absoluteSymbols({{Foo, FooSym}, {Bar, BarSym}})));
   cantFail(JD.define(symbolAliases({{Baz, {Foo, JITSymbolFlags::Exported}},
                                     {Qux, {Bar, JITSymbolFlags::Weak}}})));
@@ -36,7 +37,21 @@ TEST_F(ReexportsTest, TestBasicAliases) {
       << "The \"Qux\" alias should have been overriden";
 }
 
-TEST_F(ReexportsTest, TestChainedAliases) {
+TEST_F(ReexportsMUTest, BasicAcrossJITDylibs) {
+  // Test that the basic use case of re-exporting a single symbol from another
+  // JITDylib works.
+  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
+
+  auto &JD2 = ES.createBareJITDylib("JD2");
+
+  cantFail(JD2.define(reexports(JD, {{Bar, {Foo, BarSym.getFlags()}}})));
+
+  auto Result = cantFail(ES.lookup(makeJITDylibSearchOrder(&JD2), Bar));
+  EXPECT_EQ(Result.getAddress(), FooSym.getAddress())
+      << "Re-export Bar for symbol Foo should match FooSym's address";
+}
+
+TEST_F(ReexportsMUTest, ChainedAliasesWithinJITDylib) {
   cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
   cantFail(JD.define(symbolAliases(
       {{Baz, {Bar, BazSym.getFlags()}}, {Bar, {Foo, BarSym.getFlags()}}})));
@@ -52,21 +67,7 @@ TEST_F(ReexportsTest, TestChainedAliases) {
       << "\"Baz\"'s address should match \"Foo\"'s";
 }
 
-TEST_F(ReexportsTest, TestBasicReExports) {
-  // Test that the basic use case of re-exporting a single symbol from another
-  // JITDylib works.
-  cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
-
-  auto &JD2 = ES.createBareJITDylib("JD2");
-
-  cantFail(JD2.define(reexports(JD, {{Bar, {Foo, BarSym.getFlags()}}})));
-
-  auto Result = cantFail(ES.lookup(makeJITDylibSearchOrder(&JD2), Bar));
-  EXPECT_EQ(Result.getAddress(), FooSym.getAddress())
-      << "Re-export Bar for symbol Foo should match FooSym's address";
-}
-
-TEST_F(ReexportsTest, TestThatReExportsDontUnnecessarilyMaterialize) {
+TEST_F(ReexportsMUTest, UnrequestedAliaseesAreNotMaterialized) {
   // Test that re-exports do not materialize symbols that have not been queried
   // for.
   cantFail(JD.define(absoluteSymbols({{Foo, FooSym}})));
@@ -94,7 +95,7 @@ TEST_F(ReexportsTest, TestThatReExportsDontUnnecessarilyMaterialize) {
   EXPECT_FALSE(BarMaterialized) << "Bar should not have been materialized";
 }
 
-TEST_F(ReexportsTest, TestReexportsGenerator) {
+TEST_F(ReexportsGeneratorTest, GeneratesFilteredReexports) {
   // Test that a re-exports generator can dynamically generate reexports.
 
   auto &JD2 = ES.createBareJITDylib("JD2");
