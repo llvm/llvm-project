@@ -1045,9 +1045,9 @@ public:
   /// Returns the BTF pruning policy module flag if explicitly set.
   std::optional<bool> getBTFPruneFlag() const;
 
-/// @}
-/// @name Utility functions for querying and setting PIC level
-/// @{
+  /// @}
+  /// @name Utility functions for querying and setting PIC level
+  /// @{
 
   /// Returns the PIC level (small or large model)
   PICLevel::Level getPICLevel() const;

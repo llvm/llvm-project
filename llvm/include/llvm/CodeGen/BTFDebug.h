@@ -21,6 +21,7 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/CodeGen/DebugHandlerBase.h"
 #include "llvm/DebugInfo/BTF/BTF.h"
+#include "llvm/Support/Compiler.h"
 #include <cstdint>
 #include <map>
 #include <set>
@@ -39,7 +40,7 @@ class MCStreamer;
 class MCSymbol;
 
 /// The base class for BTF type generation.
-class BTFTypeBase {
+class LLVM_ABI BTFTypeBase {
 protected:
   uint8_t Kind;
   bool IsCompleted;
@@ -64,7 +65,7 @@ public:
 
 /// Handle several derived types include pointer, const,
 /// volatile, typedef and restrict.
-class BTFTypeDerived : public BTFTypeBase {
+class LLVM_ABI BTFTypeDerived : public BTFTypeBase {
   const DIDerivedType *DTy;
   bool NeedsFixup;
   StringRef Name;
@@ -78,7 +79,7 @@ public:
 };
 
 /// Handle struct or union forward declaration.
-class BTFTypeFwd : public BTFTypeBase {
+class LLVM_ABI BTFTypeFwd : public BTFTypeBase {
   StringRef Name;
 
 public:
@@ -88,20 +89,22 @@ public:
 };
 
 /// Handle int type.
-class BTFTypeInt : public BTFTypeBase {
+class LLVM_ABI BTFTypeInt : public BTFTypeBase {
   StringRef Name;
   uint32_t IntVal; ///< Encoding, offset, bits
 
 public:
   BTFTypeInt(uint32_t Encoding, uint32_t SizeInBits, uint32_t OffsetInBits,
              StringRef TypeName);
-  uint32_t getSize() override { return BTFTypeBase::getSize() + sizeof(uint32_t); }
+  uint32_t getSize() override {
+    return BTFTypeBase::getSize() + sizeof(uint32_t);
+  }
   void completeType(BTFDebug &BDebug) override;
   void emitType(MCStreamer &OS) override;
 };
 
 /// Handle enumerate type.
-class BTFTypeEnum : public BTFTypeBase {
+class LLVM_ABI BTFTypeEnum : public BTFTypeBase {
   const DICompositeType *ETy;
   std::vector<struct BTF::BTFEnum> EnumValues;
 
@@ -115,18 +118,20 @@ public:
 };
 
 /// Handle array type.
-class BTFTypeArray : public BTFTypeBase {
+class LLVM_ABI BTFTypeArray : public BTFTypeBase {
   struct BTF::BTFArray ArrayInfo;
 
 public:
   BTFTypeArray(uint32_t ElemTypeId, uint32_t NumElems);
-  uint32_t getSize() override { return BTFTypeBase::getSize() + BTF::BTFArraySize; }
+  uint32_t getSize() override {
+    return BTFTypeBase::getSize() + BTF::BTFArraySize;
+  }
   void completeType(BTFDebug &BDebug) override;
   void emitType(MCStreamer &OS) override;
 };
 
 /// Handle struct/union type.
-class BTFTypeStruct : public BTFTypeBase {
+class LLVM_ABI BTFTypeStruct : public BTFTypeBase {
   const DICompositeType *STy;
   std::vector<const DINode *> Elements;
   bool HasBitField;
@@ -144,7 +149,7 @@ public:
 };
 
 /// Handle function pointer.
-class BTFTypeFuncProto : public BTFTypeBase {
+class LLVM_ABI BTFTypeFuncProto : public BTFTypeBase {
   const DISubroutineType *STy;
   SmallDenseMap<uint32_t, StringRef> FuncArgNames;
   SmallVector<uint32_t, 8> AliveParamIndices;
@@ -166,7 +171,7 @@ public:
 };
 
 /// Handle subprogram
-class BTFTypeFunc : public BTFTypeBase {
+class LLVM_ABI BTFTypeFunc : public BTFTypeBase {
   StringRef Name;
 
 public:
@@ -177,7 +182,7 @@ public:
 };
 
 /// Handle variable instances
-class BTFKindVar : public BTFTypeBase {
+class LLVM_ABI BTFKindVar : public BTFTypeBase {
   StringRef Name;
   uint32_t Info;
 
@@ -189,7 +194,7 @@ public:
 };
 
 /// Handle data sections
-class BTFKindDataSec : public BTFTypeBase {
+class LLVM_ABI BTFKindDataSec : public BTFTypeBase {
   AsmPrinter *Asm;
   std::string Name;
   std::vector<std::tuple<uint32_t, const MCSymbol *, uint32_t>> Vars;
@@ -208,7 +213,7 @@ public:
 };
 
 /// Handle binary floating point type.
-class BTFTypeFloat : public BTFTypeBase {
+class LLVM_ABI BTFTypeFloat : public BTFTypeBase {
   StringRef Name;
 
 public:
@@ -217,7 +222,7 @@ public:
 };
 
 /// Handle decl tags.
-class BTFTypeDeclTag : public BTFTypeBase {
+class LLVM_ABI BTFTypeDeclTag : public BTFTypeBase {
   uint32_t Info;
   StringRef Tag;
 
@@ -229,7 +234,7 @@ public:
 };
 
 /// Handle 64-bit enumerate type.
-class BTFTypeEnum64 : public BTFTypeBase {
+class LLVM_ABI BTFTypeEnum64 : public BTFTypeBase {
   const DICompositeType *ETy;
   std::vector<struct BTF::BTFEnum64> EnumValues;
 
@@ -242,7 +247,7 @@ public:
   void emitType(MCStreamer &OS) override;
 };
 
-class BTFTypeTypeTag : public BTFTypeBase {
+class LLVM_ABI BTFTypeTypeTag : public BTFTypeBase {
   const DIDerivedType *DTy;
   StringRef Tag;
 
@@ -267,7 +272,7 @@ public:
   std::vector<std::string> &getTable() { return Table; }
   /// Add a string to the string table and returns its offset
   /// in the table.
-  uint32_t addString(StringRef S);
+  LLVM_ABI uint32_t addString(StringRef S);
 };
 
 /// Represent one func and its type id.
@@ -298,7 +303,7 @@ struct BTFFieldReloc {
 /// Target-independent base class for BTF generation from LLVM IR debug
 /// metadata. Target backends (such as BPF) subclass this to add target-only
 /// features like CO-RE relocations, .maps sections, and .BTF.ext emission.
-class BTFDebug : public DebugHandlerBase {
+class LLVM_ABI BTFDebug : public DebugHandlerBase {
 protected:
   MCStreamer &OS;
   bool SkipInstruction;

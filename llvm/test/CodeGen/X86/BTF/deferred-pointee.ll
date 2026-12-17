@@ -1,7 +1,7 @@
-; RUN: llc -mtriple=x86_64-linux-gnu -filetype=obj %s -o %t
-; RUN: llvm-objcopy --dump-section .BTF=- %t | %python %p/../../BPF/BTF/print_btf.py - | FileCheck %s --check-prefix=NOPRUNE
-; RUN: sed -e 's/!{!2, !3}/!{!2, !3, !99}/' -e '$a !99 = !{i32 8, !"BTF Prune", i32 1}' %s \
-; RUN:   | llc -mtriple=x86_64-linux-gnu -filetype=obj -o %t.pruned
+; RUN: split-file %s %t
+; RUN: cat %t/base.ll %t/default.ll | llc -mtriple=x86_64-linux-gnu -filetype=obj -o %t.default
+; RUN: llvm-objcopy --dump-section .BTF=- %t.default | %python %p/../../BPF/BTF/print_btf.py - | FileCheck %s --check-prefix=NOPRUNE
+; RUN: cat %t/base.ll %t/pruned.ll | llc -mtriple=x86_64-linux-gnu -filetype=obj -o %t.pruned
 ; RUN: llvm-objcopy --dump-section .BTF=- %t.pruned | %python %p/../../BPF/BTF/print_btf.py - | FileCheck %s --check-prefix=PRUNE
 
 ; A pointer to a type from the first CU must never resolve to a same-named
@@ -19,11 +19,11 @@
 ; PRUNE: STRUCT 'payload' size=8 vlen=1
 ; PRUNE: {{\[}}[[FWD]]] FWD 'payload' fwd_kind=struct
 
+;--- base.ll
 define void @first(ptr %c) !dbg !4 { ret void }
 define void @second(ptr %p) !dbg !5 { ret void }
 
 !llvm.dbg.cu = !{!0, !1}
-!llvm.module.flags = !{!2, !3}
 !0 = distinct !DICompileUnit(language: DW_LANG_C11, file: !6, emissionKind: FullDebug)
 !1 = distinct !DICompileUnit(language: DW_LANG_C11, file: !7, emissionKind: FullDebug)
 !2 = !{i32 2, !"Debug Info Version", i32 3}
@@ -49,3 +49,10 @@ define void @second(ptr %p) !dbg !5 { ret void }
 !18 = !{!19}
 !19 = !DIDerivedType(tag: DW_TAG_member, name: "y", scope: !13, baseType: !20, size: 64)
 !20 = !DIBasicType(name: "long", size: 64, encoding: DW_ATE_signed)
+
+;--- default.ll
+!llvm.module.flags = !{!2, !3}
+
+;--- pruned.ll
+!llvm.module.flags = !{!2, !3, !99}
+!99 = !{i32 8, !"BTF Prune", i32 1}
