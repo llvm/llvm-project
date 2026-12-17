@@ -1060,6 +1060,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Keyword compatibility warnings such as `-Wc++-keyword` and `-Wc++20-compat`
   no longer fire on assembly and Objective-C files. (#GH252081) (#GH142775)
 
+- Template diffing no longer drops qualifiers on template arguments written
+  through a typedef or alias, which made messages show identical types such as
+  `'S3<S2<...>>'` and `'S3<S2<...>>'`. (#GH180046)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping

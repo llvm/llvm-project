@@ -11,6 +11,7 @@
 #ifndef OFFLOAD_PLUGIN_COMMON_PLUGININTERFACE_H
 #define OFFLOAD_PLUGIN_COMMON_PLUGININTERFACE_H
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -1125,6 +1126,16 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   virtual Error waitEventImpl(void *EventPtr,
                               AsyncInfoWrapperTy &AsyncInfoWrapper) = 0;
 
+  /// Wait for a set of events to finish.
+  Error waitEvents(llvm::ArrayRef<void *> Events, __tgt_async_info *AsyncInfo);
+  virtual Error waitEventsImpl(llvm::ArrayRef<void *> Events,
+                               AsyncInfoWrapperTy &AsyncInfoWrapper) {
+    for (void *EventPtr : Events)
+      if (auto Err = waitEventImpl(EventPtr, AsyncInfoWrapper))
+        return Err;
+    return Plugin::success();
+  }
+
   /// Check if the event enqueued to AsyncInfo is complete
   Expected<bool> isEventComplete(void *Event, __tgt_async_info *AsyncInfo);
   virtual Expected<bool>
@@ -1194,6 +1205,7 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   virtual uint64_t getMaxDirectWriteSize() const { return 0; }
 
   /// Get the RPC server running on this device.
+  /// Null until an image that uses RPC is loaded.
   RPCServerTy *getRPCServer() const { return RPCServer; }
 
   /// The number of parallel RPC ports to use on the device. In general, this
@@ -1321,6 +1333,12 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// deallocated by the allocator.
   llvm::SmallVector<DeviceImageTy *> LoadedImages;
 
+  /// Protects LoadedImages.
+  std::mutex LoadedImagesMutex;
+
+  /// Id of the next loaded image.
+  std::atomic<int32_t> NextImageId = 0;
+
   /// Per device setting of MemoryManager's Threshold
   virtual size_t getMemoryManagerSizeThreshold() { return 0; }
 
@@ -1385,7 +1403,7 @@ protected:
 
   /// A pointer to an RPC server instance attached to this device if present.
   /// This is used to run the RPC server during task synchronization.
-  RPCServerTy *RPCServer;
+  std::atomic<RPCServerTy *> RPCServer;
 
   /// The total per-block native shared memory that a kernel may use.
   size_t MaxBlockSharedMemSize = 0;
@@ -1450,12 +1468,14 @@ struct GenericPluginTy {
 
   /// Allocate a structure using the internal allocator.
   template <typename Ty> Ty *allocate() {
+    std::lock_guard<std::mutex> Lock(AllocatorMutex);
     return reinterpret_cast<Ty *>(Allocator.Allocate(sizeof(Ty), alignof(Ty)));
   }
 
   /// Destroy and deallocate a structure allocated with the internal allocator.
   template <typename Ty> void free(Ty *Mem) {
     Mem->~Ty();
+    std::lock_guard<std::mutex> Lock(AllocatorMutex);
     Allocator.Deallocate(Mem);
   }
 
@@ -1573,6 +1593,9 @@ private:
 
   /// Internal allocator for different structures.
   BumpPtrAllocator Allocator;
+
+  /// Protects Allocator.
+  std::mutex AllocatorMutex;
 
   /// The JIT engine shared by all devices connected to this plugin.
   JITEngine JIT;
