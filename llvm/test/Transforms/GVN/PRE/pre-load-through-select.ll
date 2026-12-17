@@ -1094,6 +1094,103 @@ for.body:
   ret i32 %res.0.lcssa
 }
 
+define i32 @test_phi_select_after_non_aliasing_store(ptr %a, ptr %b, ptr noalias %c, i1 %cond, i1 %cond.2) {
+; CHECK-LABEL: @test_phi_select_after_non_aliasing_store(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[BB1:%.*]], label [[BB2:%.*]]
+; CHECK:       bb1:
+; CHECK-NEXT:    store i32 0, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND_2:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]
+; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[SEL]], align 4
+; CHECK-NEXT:    br label [[JOIN:%.*]]
+; CHECK:       bb2:
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    br label [[JOIN]]
+; CHECK:       join:
+; CHECK-NEXT:    [[VAL_1:%.*]] = phi i32 [ [[VAL]], [[BB1]] ], [ 1, [[BB2]] ]
+; CHECK-NEXT:    [[PHI:%.*]] = phi i32 [ [[VAL]], [[BB1]] ], [ 0, [[BB2]] ]
+; CHECK-NEXT:    [[PTR:%.*]] = phi ptr [ [[SEL]], [[BB1]] ], [ [[A]], [[BB2]] ]
+; CHECK-NEXT:    [[RV:%.*]] = add i32 [[PHI]], [[VAL_1]]
+; CHECK-NEXT:    ret i32 [[RV]]
+;
+entry:
+  br i1 %cond, label %bb1, label %bb2
+
+bb1:
+  store i32 0, ptr %c, align 4
+  %sel = select i1 %cond.2, ptr %a, ptr %b
+  %val = load i32, ptr %sel, align 4
+  br label %join
+
+bb2:
+  store i32 1, ptr %a, align 4
+  br label %join
+
+join:
+  %phi = phi i32 [ %val, %bb1 ], [ 0, %bb2 ]
+  %ptr = phi ptr [ %sel, %bb1 ], [ %a, %bb2 ]
+  %val.1 = load i32, ptr %ptr, align 4
+  %rv = add i32 %phi, %val.1
+  ret i32 %rv
+}
+
+define i32 @test_phi_select_after_non_aliasing_store_multiple_preds(ptr %a, ptr %b, ptr noalias %c, i1 %cond, i8 %x) {
+; CHECK-LABEL: @test_phi_select_after_non_aliasing_store_multiple_preds(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    switch i8 [[X:%.*]], label [[BB2:%.*]] [
+; CHECK-NEXT:      i8 1, label [[BB1:%.*]]
+; CHECK-NEXT:      i8 2, label [[BB3:%.*]]
+; CHECK-NEXT:    ]
+; CHECK:       bb1:
+; CHECK-NEXT:    store i32 0, ptr [[C:%.*]], align 4
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[COND:%.*]], ptr [[A:%.*]], ptr [[B:%.*]]
+; CHECK-NEXT:    [[VAL:%.*]] = load i32, ptr [[SEL]], align 4
+; CHECK-NEXT:    br label [[JOIN:%.*]]
+; CHECK:       bb2:
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    br label [[JOIN]]
+; CHECK:       bb3:
+; CHECK-NEXT:    store i32 2, ptr [[C]], align 4
+; CHECK-NEXT:    [[SEL_1:%.*]] = select i1 [[COND]], ptr [[B]], ptr [[A]]
+; CHECK-NEXT:    [[VAL_1:%.*]] = load i32, ptr [[SEL_1]], align 4
+; CHECK-NEXT:    br label [[JOIN]]
+; CHECK:       join:
+; CHECK-NEXT:    [[VAL_2:%.*]] = phi i32 [ [[VAL]], [[BB1]] ], [ 1, [[BB2]] ], [ [[VAL_1]], [[BB3]] ]
+; CHECK-NEXT:    [[PHI:%.*]] = phi i32 [ [[VAL]], [[BB1]] ], [ 0, [[BB2]] ], [ [[VAL_1]], [[BB3]] ]
+; CHECK-NEXT:    [[PTR:%.*]] = phi ptr [ [[SEL]], [[BB1]] ], [ [[A]], [[BB2]] ], [ [[SEL_1]], [[BB3]] ]
+; CHECK-NEXT:    [[RV:%.*]] = add i32 [[PHI]], [[VAL_2]]
+; CHECK-NEXT:    ret i32 [[RV]]
+;
+entry:
+  switch i8 %x, label %bb2 [
+  i8 1, label %bb1
+  i8 2, label %bb3
+  ]
+
+bb1:
+  store i32 0, ptr %c, align 4
+  %sel = select i1 %cond, ptr %a, ptr %b
+  %val = load i32, ptr %sel, align 4
+  br label %join
+
+bb2:
+  store i32 1, ptr %a, align 4
+  br label %join
+
+bb3:
+  store i32 2, ptr %c, align 4
+  %sel.1 = select i1 %cond, ptr %b, ptr %a
+  %val.1 = load i32, ptr %sel.1, align 4
+  br label %join
+
+join:
+  %phi = phi i32 [ %val, %bb1 ], [ 0, %bb2 ], [ %val.1, %bb3 ]
+  %ptr = phi ptr [ %sel, %bb1 ], [ %a, %bb2 ], [ %sel.1, %bb3 ]
+  %val.2 = load i32, ptr %ptr, align 4
+  %rv = add i32 %phi, %val.2
+  ret i32 %rv
+}
+
 ; Negative test: a store that may clobber the loaded location sits between the
 ; two loads, so the load through the select index must NOT be eliminated.
 define i32 @test_phi_select_index_loop_clobber(ptr %A, i32 %N)  {
