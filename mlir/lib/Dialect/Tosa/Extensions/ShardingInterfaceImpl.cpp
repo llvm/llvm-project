@@ -22,6 +22,18 @@ using namespace mlir;
 using namespace mlir::tosa;
 using namespace mlir::shard;
 
+static bool isFullReplicationOrNull(Sharding sharding) {
+  return !sharding || isFullReplication(sharding);
+}
+
+// The grid axes that dimension `dim` of a tensor with `sharding` is split
+// over.
+static ArrayRef<GridAxis> getSplitAxes(Sharding sharding, unsigned dim) {
+  if (!sharding || dim >= sharding.getSplitAxes().size())
+    return {};
+  return sharding.getSplitAxes()[dim].asArrayRef();
+}
+
 namespace {
 // For an output of rank R, use R parallel loops followed by one reduction
 // loop. Right align the input batch dimensions with the output batch loops and
@@ -145,6 +157,71 @@ struct MatMulSharding : public ShardingInterface::ExternalModel<
       }
     }
     return shardingOption;
+  }
+
+  LogicalResult partition(Operation *op, ArrayRef<Value> partitionedOperands,
+                          ArrayRef<Sharding> operandShardings,
+                          ArrayRef<Sharding> resultShardings,
+                          IRMapping &partitionMap,
+                          SymbolTableCollection &symbolTable,
+                          OpBuilder &builder) const {
+    if (llvm::all_of(operandShardings, isFullReplicationOrNull) &&
+        llvm::all_of(resultShardings, isFullReplicationOrNull)) {
+      partitionFullyReplicatedOperation(*op, partitionedOperands,
+                                        operandShardings, resultShardings,
+                                        partitionMap, symbolTable, builder);
+      return success();
+    }
+
+    SmallVector<AffineMap> maps = getIndexingMaps(op);
+    if (maps.empty())
+      return op->emitOpError()
+             << "cannot be partitioned with these operand and result shapes";
+
+    // Every tensor that indexes a loop must be split over the same grid axes
+    // along it. A broadcast batch dimension has a constant index and indexes
+    // no loop.
+    SmallVector<std::optional<SmallVector<GridAxis>>> loopGridAxes(
+        maps.front().getNumDims());
+    for (auto [sharding, map] : llvm::zip_equal(
+             llvm::concat<const Sharding>(operandShardings, resultShardings),
+             maps)) {
+      for (auto [dim, expr] : llvm::enumerate(map.getResults())) {
+        auto dimExpr = dyn_cast<AffineDimExpr>(expr);
+        if (!dimExpr)
+          continue;
+        ArrayRef<GridAxis> axes = getSplitAxes(sharding, dim);
+        std::optional<SmallVector<GridAxis>> &loopAxes =
+            loopGridAxes[dimExpr.getPosition()];
+        if (!loopAxes)
+          loopAxes = llvm::to_vector(axes);
+        else if (!llvm::equal(*loopAxes, axes))
+          return op->emitOpError()
+                 << "operands and result must be split over the same grid "
+                    "axes along each dimension of the matmul";
+      }
+    }
+
+    // Splits of the batch, H and W dimensions only give each device a smaller
+    // local matmul.
+    partitionTriviallyShardableOperation(*op, partitionedOperands,
+                                         operandShardings, resultShardings,
+                                         partitionMap, symbolTable, builder);
+    // The reduction loop over C is the last one.
+    if (!loopGridAxes.back() || loopGridAxes.back()->empty())
+      return success();
+
+    // With C split, each device computes a partial sum over its slice of C,
+    // so the partial results are summed over the grid axes of C. C is split
+    // only through an operand sharding, so one of them is set.
+    StringRef grid = operandShardings[0] ? operandShardings[0].getGrid()
+                                         : operandShardings[1].getGrid();
+    Value result = op->getResult(0);
+    Value reduced =
+        AllReduceOp::create(builder, op->getLoc(), partitionMap.lookup(result),
+                            grid, *loopGridAxes.back(), ReductionKind::Sum);
+    partitionMap.map(result, reduced);
+    return success();
   }
 };
 

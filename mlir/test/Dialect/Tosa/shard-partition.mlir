@@ -102,3 +102,58 @@ func.func @matmul_rank_4_replicated(
   // CHECK-NEXT: return %[[RES]] : tensor<2x2x4x4xf32>
   return %2 : tensor<2x2x4x4xf32>
 }
+
+// CHECK-LABEL: func @matmul_missing_batch_split
+func.func @matmul_missing_batch_split(
+  // CHECK-SAME: %[[A:.*]]: tensor<4x4x8xf32>, %[[B:.*]]: tensor<1x4x8x16xf32>, %[[ZP:.*]]: tensor<1xf32>) -> tensor<1x4x4x16xf32> {
+  %a: tensor<4x4x8xf32>, %b: tensor<2x4x8x16xf32>, %zp: tensor<1xf32>
+) -> tensor<2x4x4x16xf32> {
+  %s = shard.sharding @grid_1d split_axes = [[0]] : !shard.sharding
+  %r = shard.sharding @grid_1d split_axes = [[]] : !shard.sharding
+  %a_s = shard.shard %a to %r annotate_for_users : tensor<4x4x8xf32>
+  %b_s = shard.shard %b to %s annotate_for_users : tensor<2x4x8x16xf32>
+  %zp_s = shard.shard %zp to %r annotate_for_users : tensor<1xf32>
+  // CHECK-NEXT: %[[RES:.*]] = tosa.matmul %[[A]], %[[B]], %[[ZP]], %[[ZP]] : (tensor<4x4x8xf32>, tensor<1x4x8x16xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<1x4x4x16xf32>
+  %0 = tosa.matmul %a_s, %b_s, %zp_s, %zp_s : (tensor<4x4x8xf32>, tensor<2x4x8x16xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<2x4x4x16xf32>
+  %1 = shard.shard %0 to %s : tensor<2x4x4x16xf32>
+  %2 = shard.shard %1 to %s annotate_for_users : tensor<2x4x4x16xf32>
+  // CHECK-NEXT: return %[[RES]] : tensor<1x4x4x16xf32>
+  return %2 : tensor<2x4x4x16xf32>
+}
+
+// CHECK-LABEL: func @matmul_broadcast_batch_split
+func.func @matmul_broadcast_batch_split(
+  // CHECK-SAME: %[[A:.*]]: tensor<1x4x8xf32>, %[[B:.*]]: tensor<1x8x4xf32>, %[[ZP:.*]]: tensor<1xf32>) -> tensor<1x4x4xf32> {
+  %a: tensor<1x4x8xf32>, %b: tensor<2x8x4xf32>, %zp: tensor<1xf32>
+) -> tensor<2x4x4xf32> {
+  %s = shard.sharding @grid_1d split_axes = [[0]] : !shard.sharding
+  %r = shard.sharding @grid_1d split_axes = [[]] : !shard.sharding
+  %a_s = shard.shard %a to %r annotate_for_users : tensor<1x4x8xf32>
+  %b_s = shard.shard %b to %s annotate_for_users : tensor<2x8x4xf32>
+  %zp_s = shard.shard %zp to %r annotate_for_users : tensor<1xf32>
+  // CHECK-NEXT: %[[RES:.*]] = tosa.matmul %[[A]], %[[B]], %[[ZP]], %[[ZP]] : (tensor<1x4x8xf32>, tensor<1x8x4xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<1x4x4xf32>
+  %0 = tosa.matmul %a_s, %b_s, %zp_s, %zp_s : (tensor<1x4x8xf32>, tensor<2x8x4xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<2x4x4xf32>
+  %1 = shard.shard %0 to %s : tensor<2x4x4xf32>
+  %2 = shard.shard %1 to %s annotate_for_users : tensor<2x4x4xf32>
+  // CHECK-NEXT: return %[[RES]] : tensor<1x4x4xf32>
+  return %2 : tensor<2x4x4xf32>
+}
+
+// CHECK-LABEL: func @matmul_t_k_split
+func.func @matmul_t_k_split(
+  // CHECK-SAME: %[[A:.*]]: tensor<2x4x4xf32>, %[[B:.*]]: tensor<2x16x4xf32>, %[[ZP:.*]]: tensor<1xf32>) -> tensor<2x4x16xf32> {
+  %a: tensor<2x4x8xf32>, %b: tensor<2x16x8xf32>, %zp: tensor<1xf32>
+) -> tensor<2x4x16xf32> {
+  %s = shard.sharding @grid_1d split_axes = [[], [], [0]] : !shard.sharding
+  %r = shard.sharding @grid_1d split_axes = [[]] : !shard.sharding
+  %a_s = shard.shard %a to %s annotate_for_users : tensor<2x4x8xf32>
+  %b_s = shard.shard %b to %s annotate_for_users : tensor<2x16x8xf32>
+  %zp_s = shard.shard %zp to %r annotate_for_users : tensor<1xf32>
+  // CHECK-NEXT: %[[PARTIAL:.*]] = tosa.matmul_t %[[A]], %[[B]], %[[ZP]], %[[ZP]] : (tensor<2x4x4xf32>, tensor<2x16x4xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<2x4x16xf32>
+  // CHECK-NEXT: %[[RES:.*]] = shard.all_reduce %[[PARTIAL]] on @grid_1d grid_axes = [0] : tensor<2x4x16xf32> -> tensor<2x4x16xf32>
+  %0 = tosa.matmul_t %a_s, %b_s, %zp_s, %zp_s : (tensor<2x4x8xf32>, tensor<2x16x8xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<2x4x16xf32>
+  %1 = shard.shard %0 to %r : tensor<2x4x16xf32>
+  %2 = shard.shard %1 to %r annotate_for_users : tensor<2x4x16xf32>
+  // CHECK-NEXT: return %[[RES]] : tensor<2x4x16xf32>
+  return %2 : tensor<2x4x16xf32>
+}
