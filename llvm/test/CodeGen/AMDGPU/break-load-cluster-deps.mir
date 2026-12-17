@@ -78,19 +78,23 @@ body: |
 # The address must be renamed while PRESERVING the in-place ADD/ADDC source
 # operands (v0, v1), which come from before the rename window. This is the
 # regression test for the "read-modified source got renamed" miscompile.
+# The leading independent load makes this a two-load cluster; the pass skips
+# single-load clusters, which would otherwise leave this case untested.
 ---
 name: self_overlap_inplace_preserves_source
 tracksRegLiveness: true
 body: |
   bb.0:
-    liveins: $vgpr0_vgpr1, $sgpr0, $sgpr1, $vgpr23
+    liveins: $vgpr0_vgpr1, $sgpr0, $sgpr1, $vgpr23, $vgpr10_vgpr11
     ; GCN-LABEL: name: self_overlap_inplace_preserves_source
-    ; GCN: liveins: $vgpr0_vgpr1, $sgpr0, $sgpr1, $vgpr23
+    ; GCN: liveins: $vgpr0_vgpr1, $sgpr0, $sgpr1, $vgpr23, $vgpr10_vgpr11
     ; GCN-NEXT: {{  $}}
-    ; GCN-NEXT: renamable $vgpr0 = V_ADD_CO_U32_e32 $sgpr0, $vgpr0, implicit-def $vcc, implicit $exec
-    ; GCN-NEXT: renamable $vgpr1 = V_ADDC_U32_e32 $vgpr23, $vgpr1, implicit-def $vcc, implicit $vcc, implicit $exec
-    ; GCN-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = GLOBAL_LOAD_DWORDX4 renamable $vgpr0_vgpr1, 0, 0, implicit $exec
+    ; GCN-NEXT: renamable $vgpr12_vgpr13_vgpr14_vgpr15 = GLOBAL_LOAD_DWORDX4 renamable $vgpr10_vgpr11, 0, 0, implicit $exec
+    ; GCN-NEXT: renamable $vgpr4 = V_ADD_CO_U32_e32 $sgpr0, $vgpr0, implicit-def $vcc, implicit $exec
+    ; GCN-NEXT: renamable $vgpr5 = V_ADDC_U32_e32 $vgpr23, $vgpr1, implicit-def $vcc, implicit $vcc, implicit $exec
+    ; GCN-NEXT: renamable $vgpr0_vgpr1_vgpr2_vgpr3 = GLOBAL_LOAD_DWORDX4 renamable $vgpr4_vgpr5, 0, 0, implicit $exec
     ; GCN-NEXT: S_ENDPGM 0
+    renamable $vgpr12_vgpr13_vgpr14_vgpr15 = GLOBAL_LOAD_DWORDX4 renamable $vgpr10_vgpr11, 0, 0, implicit $exec
     renamable $vgpr0 = V_ADD_CO_U32_e32 $sgpr0, renamable $vgpr0, implicit-def $vcc, implicit $exec
     renamable $vgpr1 = V_ADDC_U32_e32 $vgpr23, renamable $vgpr1, implicit-def $vcc, implicit $vcc, implicit $exec
     renamable $vgpr0_vgpr1_vgpr2_vgpr3 = GLOBAL_LOAD_DWORDX4 renamable $vgpr0_vgpr1, 0, 0, implicit $exec

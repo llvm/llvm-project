@@ -137,10 +137,10 @@ define amdgpu_kernel void @clmem_read_simplified(ptr addrspace(1)  %buffer) {
 ; GFX9-NEXT:    global_load_dwordx2 v[14:15], v[22:23], off
 ; GFX9-NEXT:    global_load_dwordx2 v[16:17], v[22:23], off offset:2048
 ; GFX9-NEXT:    s_movk_i32 s0, 0x3000
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, s0, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX9-NEXT:    global_load_dwordx2 v[6:7], v[0:1], off
-; GFX9-NEXT:    global_load_dwordx2 v[10:11], v[0:1], off offset:2048
+; GFX9-NEXT:    v_add_co_u32_e32 v24, vcc, s0, v0
+; GFX9-NEXT:    v_addc_co_u32_e32 v25, vcc, 0, v1, vcc
+; GFX9-NEXT:    global_load_dwordx2 v[6:7], v[24:25], off
+; GFX9-NEXT:    global_load_dwordx2 v[10:11], v[24:25], off offset:2048
 ; GFX9-NEXT:    s_waitcnt vmcnt(6)
 ; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, v4, v2
 ; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, v5, v3, vcc
@@ -209,11 +209,11 @@ define amdgpu_kernel void @clmem_read_simplified(ptr addrspace(1)  %buffer) {
 ; GFX10-NEXT:    s_clause 0x1
 ; GFX10-NEXT:    global_load_dwordx2 v[14:15], v[24:25], off
 ; GFX10-NEXT:    global_load_dwordx2 v[16:17], v[26:27], off offset:-2048
-; GFX10-NEXT:    v_add_co_u32 v0, vcc_lo, 0x3800, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc_lo, 0, v1, vcc_lo
+; GFX10-NEXT:    v_add_co_u32 v28, vcc_lo, 0x3800, v0
+; GFX10-NEXT:    v_add_co_ci_u32_e32 v29, vcc_lo, 0, v1, vcc_lo
 ; GFX10-NEXT:    s_clause 0x1
 ; GFX10-NEXT:    global_load_dwordx2 v[8:9], v[26:27], off
-; GFX10-NEXT:    global_load_dwordx2 v[18:19], v[0:1], off
+; GFX10-NEXT:    global_load_dwordx2 v[18:19], v[28:29], off
 ; GFX10-NEXT:    s_waitcnt vmcnt(6)
 ; GFX10-NEXT:    v_add_co_u32 v0, vcc_lo, v6, v4
 ; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc_lo, v7, v5, vcc_lo
@@ -274,12 +274,12 @@ define amdgpu_kernel void @clmem_read_simplified(ptr addrspace(1)  %buffer) {
 ; GFX11-NEXT:    v_add_co_u32 v22, vcc_lo, 0x2000, v0
 ; GFX11-NEXT:    global_load_b64 v[6:7], v[20:21], off
 ; GFX11-NEXT:    v_add_co_ci_u32_e64 v23, null, 0, v1, vcc_lo
-; GFX11-NEXT:    v_add_co_u32 v0, vcc_lo, 0x3000, v0
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX11-NEXT:    v_add_co_u32 v24, vcc_lo, 0x3000, v0
+; GFX11-NEXT:    v_add_co_ci_u32_e64 v25, null, 0, v1, vcc_lo
 ; GFX11-NEXT:    s_clause 0x2
 ; GFX11-NEXT:    global_load_b64 v[12:13], v[22:23], off offset:2048
-; GFX11-NEXT:    global_load_b64 v[14:15], v[0:1], off
-; GFX11-NEXT:    global_load_b64 v[0:1], v[0:1], off offset:2048
+; GFX11-NEXT:    global_load_b64 v[14:15], v[24:25], off
+; GFX11-NEXT:    global_load_b64 v[0:1], v[24:25], off offset:2048
 ; GFX11-NEXT:    s_waitcnt vmcnt(6)
 ; GFX11-NEXT:    v_add_co_u32 v2, vcc_lo, v4, v2
 ; GFX11-NEXT:    v_add_co_ci_u32_e64 v3, null, v5, v3, vcc_lo
@@ -345,11 +345,11 @@ define amdgpu_kernel void @clmem_read_simplified(ptr addrspace(1)  %buffer) {
 ; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[12:13], v[20:21], off offset:-4096
 ; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[14:15], v[20:21], off
 ; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[16:17], v[20:21], off offset:2048
-; GFX942-FLATSCR-NEXT:    v_add_co_u32_e32 v0, vcc, 0x3000, v0
+; GFX942-FLATSCR-NEXT:    v_add_co_u32_e32 v22, vcc, 0x3000, v0
 ; GFX942-FLATSCR-NEXT:    s_nop 1
-; GFX942-FLATSCR-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[2:3], v[0:1], off
-; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[4:5], v[0:1], off offset:2048
+; GFX942-FLATSCR-NEXT:    v_addc_co_u32_e32 v23, vcc, 0, v1, vcc
+; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[2:3], v[22:23], off
+; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[4:5], v[22:23], off offset:2048
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(6)
 ; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[0:1], v[8:9], 0, v[6:7]
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(4)
@@ -1417,10 +1417,10 @@ define amdgpu_kernel void @Address32(ptr addrspace(1) %buffer) {
 ; GFX8-NEXT:    flat_load_dword v10, v[13:14]
 ; GFX8-NEXT:    flat_load_dword v11, v[15:16]
 ; GFX8-NEXT:    flat_load_dword v12, v[17:18]
-; GFX8-NEXT:    v_add_u32_e32 v3, vcc, 0x2400, v3
+; GFX8-NEXT:    v_add_u32_e32 v24, vcc, 0x2400, v3
 ; GFX8-NEXT:    flat_load_dword v5, v[22:23]
-; GFX8-NEXT:    v_addc_u32_e32 v4, vcc, 0, v4, vcc
-; GFX8-NEXT:    flat_load_dword v3, v[3:4]
+; GFX8-NEXT:    v_addc_u32_e32 v25, vcc, 0, v4, vcc
+; GFX8-NEXT:    flat_load_dword v3, v[24:25]
 ; GFX8-NEXT:    s_waitcnt vmcnt(8)
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, v19, v0
 ; GFX8-NEXT:    s_waitcnt vmcnt(7)
@@ -1475,6 +1475,7 @@ define amdgpu_kernel void @Address32(ptr addrspace(1) %buffer) {
 ; GFX9-NEXT:    s_movk_i32 s0, 0x1000
 ; GFX9-NEXT:    v_add_co_u32_e32 v18, vcc, s0, v0
 ; GFX9-NEXT:    v_addc_co_u32_e32 v19, vcc, 0, v1, vcc
+; GFX9-NEXT:    v_add_co_u32_e32 v20, vcc, 0x2000, v0
 ; GFX9-NEXT:    global_load_dword v5, v[0:1], off
 ; GFX9-NEXT:    global_load_dword v6, v[0:1], off offset:1024
 ; GFX9-NEXT:    global_load_dword v7, v[0:1], off offset:2048
@@ -1483,10 +1484,9 @@ define amdgpu_kernel void @Address32(ptr addrspace(1) %buffer) {
 ; GFX9-NEXT:    global_load_dword v10, v[18:19], off offset:1024
 ; GFX9-NEXT:    global_load_dword v11, v[18:19], off offset:2048
 ; GFX9-NEXT:    global_load_dword v12, v[18:19], off offset:3072
-; GFX9-NEXT:    v_add_co_u32_e32 v0, vcc, 0x2000, v0
-; GFX9-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX9-NEXT:    global_load_dword v2, v[0:1], off
-; GFX9-NEXT:    global_load_dword v3, v[0:1], off offset:1024
+; GFX9-NEXT:    v_addc_co_u32_e32 v21, vcc, 0, v1, vcc
+; GFX9-NEXT:    global_load_dword v2, v[20:21], off
+; GFX9-NEXT:    global_load_dword v3, v[20:21], off offset:1024
 ; GFX9-NEXT:    s_waitcnt vmcnt(8)
 ; GFX9-NEXT:    v_add_u32_e32 v0, v6, v5
 ; GFX9-NEXT:    s_waitcnt vmcnt(6)
@@ -1548,12 +1548,12 @@ define amdgpu_kernel void @Address32(ptr addrspace(1) %buffer) {
 ; GFX10-NEXT:    global_load_dword v15, v[18:19], off
 ; GFX10-NEXT:    global_load_dword v16, v[6:7], off offset:1024
 ; GFX10-NEXT:    global_load_dword v17, v[20:21], off offset:1024
-; GFX10-NEXT:    v_add_co_u32 v0, vcc_lo, 0x2000, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc_lo, 0, v1, vcc_lo
+; GFX10-NEXT:    v_add_co_u32 v22, vcc_lo, 0x2000, v0
+; GFX10-NEXT:    v_add_co_ci_u32_e32 v23, vcc_lo, 0, v1, vcc_lo
 ; GFX10-NEXT:    s_clause 0x2
 ; GFX10-NEXT:    global_load_dword v2, v[8:9], off offset:-2048
 ; GFX10-NEXT:    global_load_dword v3, v[8:9], off
-; GFX10-NEXT:    global_load_dword v4, v[0:1], off offset:1024
+; GFX10-NEXT:    global_load_dword v4, v[22:23], off offset:1024
 ; GFX10-NEXT:    s_waitcnt vmcnt(8)
 ; GFX10-NEXT:    v_add_nc_u32_e32 v0, v12, v11
 ; GFX10-NEXT:    s_waitcnt vmcnt(6)
@@ -1604,11 +1604,11 @@ define amdgpu_kernel void @Address32(ptr addrspace(1) %buffer) {
 ; GFX11-NEXT:    global_load_b32 v12, v[14:15], off offset:1024
 ; GFX11-NEXT:    global_load_b32 v13, v[14:15], off offset:2048
 ; GFX11-NEXT:    global_load_b32 v2, v[14:15], off offset:3072
-; GFX11-NEXT:    v_add_co_u32 v0, vcc_lo, 0x2000, v0
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v1, vcc_lo
+; GFX11-NEXT:    v_add_co_u32 v16, vcc_lo, 0x2000, v0
+; GFX11-NEXT:    v_add_co_ci_u32_e64 v17, null, 0, v1, vcc_lo
 ; GFX11-NEXT:    s_clause 0x1
 ; GFX11-NEXT:    global_load_b32 v3, v[4:5], off
-; GFX11-NEXT:    global_load_b32 v0, v[0:1], off offset:1024
+; GFX11-NEXT:    global_load_b32 v0, v[16:17], off offset:1024
 ; GFX11-NEXT:    s_waitcnt vmcnt(8)
 ; GFX11-NEXT:    v_add_nc_u32_e32 v1, v8, v7
 ; GFX11-NEXT:    s_waitcnt vmcnt(6)
@@ -1649,6 +1649,7 @@ define amdgpu_kernel void @Address32(ptr addrspace(1) %buffer) {
 ; GFX942-FLATSCR-NEXT:    v_add_co_u32_e32 v16, vcc, s0, v0
 ; GFX942-FLATSCR-NEXT:    s_nop 1
 ; GFX942-FLATSCR-NEXT:    v_addc_co_u32_e32 v17, vcc, 0, v1, vcc
+; GFX942-FLATSCR-NEXT:    v_add_co_u32_e32 v18, vcc, 0x2000, v0
 ; GFX942-FLATSCR-NEXT:    global_load_dword v4, v[0:1], off
 ; GFX942-FLATSCR-NEXT:    global_load_dword v5, v[0:1], off offset:1024
 ; GFX942-FLATSCR-NEXT:    global_load_dword v6, v[0:1], off offset:2048
@@ -1657,11 +1658,9 @@ define amdgpu_kernel void @Address32(ptr addrspace(1) %buffer) {
 ; GFX942-FLATSCR-NEXT:    global_load_dword v9, v[16:17], off offset:1024
 ; GFX942-FLATSCR-NEXT:    global_load_dword v10, v[16:17], off offset:2048
 ; GFX942-FLATSCR-NEXT:    global_load_dword v11, v[16:17], off offset:3072
-; GFX942-FLATSCR-NEXT:    v_add_co_u32_e32 v0, vcc, 0x2000, v0
-; GFX942-FLATSCR-NEXT:    s_nop 1
-; GFX942-FLATSCR-NEXT:    v_addc_co_u32_e32 v1, vcc, 0, v1, vcc
-; GFX942-FLATSCR-NEXT:    global_load_dword v2, v[0:1], off
-; GFX942-FLATSCR-NEXT:    global_load_dword v3, v[0:1], off offset:1024
+; GFX942-FLATSCR-NEXT:    v_addc_co_u32_e32 v19, vcc, 0, v1, vcc
+; GFX942-FLATSCR-NEXT:    global_load_dword v2, v[18:19], off
+; GFX942-FLATSCR-NEXT:    global_load_dword v3, v[18:19], off offset:1024
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(8)
 ; GFX942-FLATSCR-NEXT:    v_add_u32_e32 v0, v5, v4
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(6)
@@ -2126,12 +2125,12 @@ define amdgpu_kernel void @p32Offset64(ptr addrspace(1)  %buffer) {
 ; GFX8-NEXT:    s_mov_b32 s0, 0x7ffffc00
 ; GFX8-NEXT:    v_add_u32_e32 v7, vcc, s0, v3
 ; GFX8-NEXT:    v_addc_u32_e32 v8, vcc, 0, v4, vcc
+; GFX8-NEXT:    v_add_u32_e32 v11, vcc, 0x80000000, v3
 ; GFX8-NEXT:    flat_load_dword v0, v[3:4]
 ; GFX8-NEXT:    flat_load_dword v5, v[9:10]
 ; GFX8-NEXT:    flat_load_dword v6, v[7:8]
-; GFX8-NEXT:    v_add_u32_e32 v3, vcc, 0x80000000, v3
-; GFX8-NEXT:    v_addc_u32_e32 v4, vcc, 0, v4, vcc
-; GFX8-NEXT:    flat_load_dword v3, v[3:4]
+; GFX8-NEXT:    v_addc_u32_e32 v12, vcc, 0, v4, vcc
+; GFX8-NEXT:    flat_load_dword v3, v[11:12]
 ; GFX8-NEXT:    s_waitcnt vmcnt(2)
 ; GFX8-NEXT:    v_add_u32_e32 v0, vcc, v5, v0
 ; GFX8-NEXT:    s_waitcnt vmcnt(1)
@@ -2424,9 +2423,9 @@ define amdgpu_kernel void @DiffBase(ptr addrspace(1) %buffer1,
 ; GFX8-NEXT:    v_addc_u32_e32 v23, vcc, 0, v13, vcc
 ; GFX8-NEXT:    flat_load_dwordx2 v[8:9], v[20:21]
 ; GFX8-NEXT:    flat_load_dwordx2 v[10:11], v[22:23]
-; GFX8-NEXT:    v_add_u32_e32 v12, vcc, 0x3800, v12
-; GFX8-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GFX8-NEXT:    flat_load_dwordx2 v[12:13], v[12:13]
+; GFX8-NEXT:    v_add_u32_e32 v24, vcc, 0x3800, v12
+; GFX8-NEXT:    v_addc_u32_e32 v25, vcc, 0, v13, vcc
+; GFX8-NEXT:    flat_load_dwordx2 v[12:13], v[24:25]
 ; GFX8-NEXT:    s_waitcnt vmcnt(4)
 ; GFX8-NEXT:    v_add_u32_e32 v2, vcc, v4, v2
 ; GFX8-NEXT:    v_addc_u32_e32 v3, vcc, v5, v3, vcc
@@ -2585,21 +2584,21 @@ define amdgpu_kernel void @DiffBase(ptr addrspace(1) %buffer1,
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX11-NEXT:    v_add_co_u32 v14, vcc_lo, 0x1000, v2
 ; GFX11-NEXT:    v_add_co_ci_u32_e64 v15, null, 0, v3, vcc_lo
-; GFX11-NEXT:    v_add_co_u32 v2, vcc_lo, v2, 0x2000
+; GFX11-NEXT:    v_add_co_u32 v18, vcc_lo, v2, 0x2000
 ; GFX11-NEXT:    v_add_co_ci_u32_e64 v9, null, s39, 0, s0
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v3, null, 0, v3, vcc_lo
+; GFX11-NEXT:    v_add_co_ci_u32_e64 v19, null, 0, v3, vcc_lo
 ; GFX11-NEXT:    v_add_co_u32 v16, vcc_lo, 0x2000, v8
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_3)
 ; GFX11-NEXT:    v_add_co_ci_u32_e64 v17, null, 0, v9, vcc_lo
-; GFX11-NEXT:    v_add_co_u32 v8, vcc_lo, 0x3000, v8
-; GFX11-NEXT:    global_load_b64 v[6:7], v[2:3], off offset:-4096
-; GFX11-NEXT:    v_add_co_ci_u32_e64 v9, null, 0, v9, vcc_lo
+; GFX11-NEXT:    v_add_co_u32 v20, vcc_lo, 0x3000, v8
+; GFX11-NEXT:    global_load_b64 v[6:7], v[18:19], off offset:-4096
+; GFX11-NEXT:    v_add_co_ci_u32_e64 v21, null, 0, v9, vcc_lo
 ; GFX11-NEXT:    global_load_b64 v[0:1], v[14:15], off offset:2048
 ; GFX11-NEXT:    s_clause 0x1
 ; GFX11-NEXT:    global_load_b64 v[4:5], v[16:17], off offset:2048
-; GFX11-NEXT:    global_load_b64 v[10:11], v[8:9], off
-; GFX11-NEXT:    global_load_b64 v[2:3], v[2:3], off
-; GFX11-NEXT:    global_load_b64 v[8:9], v[8:9], off offset:2048
+; GFX11-NEXT:    global_load_b64 v[10:11], v[20:21], off
+; GFX11-NEXT:    global_load_b64 v[2:3], v[18:19], off
+; GFX11-NEXT:    global_load_b64 v[8:9], v[20:21], off offset:2048
 ; GFX11-NEXT:    s_waitcnt vmcnt(4)
 ; GFX11-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v6
 ; GFX11-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v7, vcc_lo
@@ -2647,13 +2646,13 @@ define amdgpu_kernel void @DiffBase(ptr addrspace(1) %buffer1,
 ; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[8:9], v[16:17], off offset:2048
 ; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[10:11], v[0:1], off
 ; GFX942-FLATSCR-NEXT:    v_addc_co_u32_e32 v19, vcc, 0, v3, vcc
-; GFX942-FLATSCR-NEXT:    v_add_co_u32_e32 v2, vcc, 0x3000, v2
+; GFX942-FLATSCR-NEXT:    v_add_co_u32_e32 v20, vcc, 0x3000, v2
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(1)
 ; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[0:1], v[8:9], 0, v[6:7]
-; GFX942-FLATSCR-NEXT:    v_addc_co_u32_e32 v3, vcc, 0, v3, vcc
+; GFX942-FLATSCR-NEXT:    v_addc_co_u32_e32 v21, vcc, 0, v3, vcc
 ; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[4:5], v[18:19], off offset:2048
-; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[12:13], v[2:3], off
-; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[14:15], v[2:3], off offset:2048
+; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[12:13], v[20:21], off
+; GFX942-FLATSCR-NEXT:    global_load_dwordx2 v[14:15], v[20:21], off offset:2048
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(3)
 ; GFX942-FLATSCR-NEXT:    v_lshl_add_u64 v[0:1], v[10:11], 0, v[0:1]
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(1)
@@ -2945,11 +2944,11 @@ define amdgpu_kernel void @ReverseOrder(ptr addrspace(1) %buffer) {
 ; GFX10-NEXT:    v_add_co_u32 v14, vcc_lo, 0x1000, v0
 ; GFX10-NEXT:    v_add_co_ci_u32_e32 v15, vcc_lo, 0, v1, vcc_lo
 ; GFX10-NEXT:    global_load_dwordx2 v[12:13], v[28:29], off
-; GFX10-NEXT:    v_add_co_u32 v0, vcc_lo, 0x800, v0
-; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc_lo, 0, v1, vcc_lo
+; GFX10-NEXT:    v_add_co_u32 v30, vcc_lo, 0x800, v0
+; GFX10-NEXT:    v_add_co_ci_u32_e32 v31, vcc_lo, 0, v1, vcc_lo
 ; GFX10-NEXT:    s_clause 0x1
 ; GFX10-NEXT:    global_load_dwordx2 v[16:17], v[14:15], off
-; GFX10-NEXT:    global_load_dwordx2 v[18:19], v[0:1], off
+; GFX10-NEXT:    global_load_dwordx2 v[18:19], v[30:31], off
 ; GFX10-NEXT:    s_waitcnt vmcnt(6)
 ; GFX10-NEXT:    v_add_co_u32 v0, vcc_lo, v8, v6
 ; GFX10-NEXT:    v_add_co_ci_u32_e32 v1, vcc_lo, v9, v7, vcc_lo
@@ -3469,14 +3468,14 @@ define amdgpu_kernel void @promote_scratch_load_offset(ptr addrspace(1) %out) {
 ; GFX8-NEXT:    s_add_u32 s12, s12, s11
 ; GFX8-NEXT:    v_lshlrev_b32_e32 v0, 7, v0
 ; GFX8-NEXT:    s_addc_u32 s13, s13, 0
-; GFX8-NEXT:    v_add_u32_e32 v0, vcc, 4, v0
-; GFX8-NEXT:    buffer_load_dword v1, v0, s[12:15], 0 offen glc
+; GFX8-NEXT:    v_add_u32_e32 v5, vcc, 4, v0
+; GFX8-NEXT:    buffer_load_dword v1, v5, s[12:15], 0 offen glc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_load_dword v2, v0, s[12:15], 0 offen offset:1024 glc
+; GFX8-NEXT:    buffer_load_dword v2, v5, s[12:15], 0 offen offset:1024 glc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_load_dword v3, v0, s[12:15], 0 offen offset:2048 glc
+; GFX8-NEXT:    buffer_load_dword v3, v5, s[12:15], 0 offen offset:2048 glc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
-; GFX8-NEXT:    buffer_load_dword v0, v0, s[12:15], 0 offen offset:3072 glc
+; GFX8-NEXT:    buffer_load_dword v0, v5, s[12:15], 0 offen offset:3072 glc
 ; GFX8-NEXT:    s_waitcnt vmcnt(0)
 ; GFX8-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX8-NEXT:    v_add_u32_e32 v1, vcc, v1, v2
@@ -3497,14 +3496,14 @@ define amdgpu_kernel void @promote_scratch_load_offset(ptr addrspace(1) %out) {
 ; GFX900-NEXT:    s_add_u32 s12, s12, s11
 ; GFX900-NEXT:    v_mov_b32_e32 v1, 4
 ; GFX900-NEXT:    s_addc_u32 s13, s13, 0
-; GFX900-NEXT:    v_lshl_add_u32 v0, v0, 7, v1
-; GFX900-NEXT:    buffer_load_dword v1, v0, s[12:15], 0 offen glc
+; GFX900-NEXT:    v_lshl_add_u32 v7, v0, 7, v1
+; GFX900-NEXT:    buffer_load_dword v1, v7, s[12:15], 0 offen glc
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
-; GFX900-NEXT:    buffer_load_dword v2, v0, s[12:15], 0 offen offset:1024 glc
+; GFX900-NEXT:    buffer_load_dword v2, v7, s[12:15], 0 offen offset:1024 glc
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
-; GFX900-NEXT:    buffer_load_dword v3, v0, s[12:15], 0 offen offset:2048 glc
+; GFX900-NEXT:    buffer_load_dword v3, v7, s[12:15], 0 offen offset:2048 glc
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
-; GFX900-NEXT:    buffer_load_dword v4, v0, s[12:15], 0 offen offset:3072 glc
+; GFX900-NEXT:    buffer_load_dword v4, v7, s[12:15], 0 offen offset:3072 glc
 ; GFX900-NEXT:    s_waitcnt vmcnt(0)
 ; GFX900-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX900-NEXT:    v_mov_b32_e32 v0, 0
@@ -3519,17 +3518,17 @@ define amdgpu_kernel void @promote_scratch_load_offset(ptr addrspace(1) %out) {
 ; GFX10-NEXT:    s_mov_b32 s12, SCRATCH_RSRC_DWORD0
 ; GFX10-NEXT:    s_mov_b32 s13, SCRATCH_RSRC_DWORD1
 ; GFX10-NEXT:    s_mov_b32 s14, -1
-; GFX10-NEXT:    v_lshl_add_u32 v0, v0, 7, 4
+; GFX10-NEXT:    v_lshl_add_u32 v7, v0, 7, 4
 ; GFX10-NEXT:    s_mov_b32 s15, 0x31c16000
 ; GFX10-NEXT:    s_add_u32 s12, s12, s11
 ; GFX10-NEXT:    s_addc_u32 s13, s13, 0
-; GFX10-NEXT:    buffer_load_dword v1, v0, s[12:15], 0 offen glc dlc
+; GFX10-NEXT:    buffer_load_dword v1, v7, s[12:15], 0 offen glc dlc
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    buffer_load_dword v2, v0, s[12:15], 0 offen offset:1024 glc dlc
+; GFX10-NEXT:    buffer_load_dword v2, v7, s[12:15], 0 offen offset:1024 glc dlc
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    buffer_load_dword v3, v0, s[12:15], 0 offen offset:2048 glc dlc
+; GFX10-NEXT:    buffer_load_dword v3, v7, s[12:15], 0 offen offset:2048 glc dlc
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
-; GFX10-NEXT:    buffer_load_dword v4, v0, s[12:15], 0 offen offset:3072 glc dlc
+; GFX10-NEXT:    buffer_load_dword v4, v7, s[12:15], 0 offen offset:3072 glc dlc
 ; GFX10-NEXT:    s_waitcnt vmcnt(0)
 ; GFX10-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX10-NEXT:    v_add_nc_u32_e32 v0, v1, v2
@@ -3549,14 +3548,14 @@ define amdgpu_kernel void @promote_scratch_load_offset(ptr addrspace(1) %out) {
 ; GFX90A-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX90A-NEXT:    v_mov_b32_e32 v1, 4
 ; GFX90A-NEXT:    s_addc_u32 s13, s13, 0
-; GFX90A-NEXT:    v_lshl_add_u32 v0, v0, 7, v1
-; GFX90A-NEXT:    buffer_load_dword v1, v0, s[12:15], 0 offen glc
+; GFX90A-NEXT:    v_lshl_add_u32 v7, v0, 7, v1
+; GFX90A-NEXT:    buffer_load_dword v1, v7, s[12:15], 0 offen glc
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0)
-; GFX90A-NEXT:    buffer_load_dword v2, v0, s[12:15], 0 offen offset:1024 glc
+; GFX90A-NEXT:    buffer_load_dword v2, v7, s[12:15], 0 offen offset:1024 glc
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0)
-; GFX90A-NEXT:    buffer_load_dword v3, v0, s[12:15], 0 offen offset:2048 glc
+; GFX90A-NEXT:    buffer_load_dword v3, v7, s[12:15], 0 offen offset:2048 glc
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0)
-; GFX90A-NEXT:    buffer_load_dword v4, v0, s[12:15], 0 offen offset:3072 glc
+; GFX90A-NEXT:    buffer_load_dword v4, v7, s[12:15], 0 offen offset:3072 glc
 ; GFX90A-NEXT:    s_waitcnt vmcnt(0)
 ; GFX90A-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX90A-NEXT:    v_mov_b32_e32 v0, 0
@@ -3571,14 +3570,14 @@ define amdgpu_kernel void @promote_scratch_load_offset(ptr addrspace(1) %out) {
 ; GFX11-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX11-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX11-NEXT:    v_lshlrev_b32_e32 v0, 7, v0
-; GFX11-NEXT:    scratch_load_b32 v1, v0, off offset:4 glc dlc
+; GFX11-NEXT:    v_lshlrev_b32_e32 v5, 7, v0
+; GFX11-NEXT:    scratch_load_b32 v1, v5, off offset:4 glc dlc
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    scratch_load_b32 v2, v0, off offset:1028 glc dlc
+; GFX11-NEXT:    scratch_load_b32 v2, v5, off offset:1028 glc dlc
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    scratch_load_b32 v3, v0, off offset:2052 glc dlc
+; GFX11-NEXT:    scratch_load_b32 v3, v5, off offset:2052 glc dlc
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
-; GFX11-NEXT:    scratch_load_b32 v0, v0, off offset:3076 glc dlc
+; GFX11-NEXT:    scratch_load_b32 v0, v5, off offset:3076 glc dlc
 ; GFX11-NEXT:    s_waitcnt vmcnt(0)
 ; GFX11-NEXT:    v_dual_mov_b32 v2, 0 :: v_dual_add_nc_u32 v1, v1, v2
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
@@ -3590,14 +3589,14 @@ define amdgpu_kernel void @promote_scratch_load_offset(ptr addrspace(1) %out) {
 ; GFX942-FLATSCR-LABEL: promote_scratch_load_offset:
 ; GFX942-FLATSCR:       ; %bb.0: ; %entry
 ; GFX942-FLATSCR-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
-; GFX942-FLATSCR-NEXT:    v_lshlrev_b32_e32 v0, 7, v0
-; GFX942-FLATSCR-NEXT:    scratch_load_dword v1, v0, off offset:4 sc0 sc1
+; GFX942-FLATSCR-NEXT:    v_lshlrev_b32_e32 v5, 7, v0
+; GFX942-FLATSCR-NEXT:    scratch_load_dword v1, v5, off offset:4 sc0 sc1
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-FLATSCR-NEXT:    scratch_load_dword v2, v0, off offset:1028 sc0 sc1
+; GFX942-FLATSCR-NEXT:    scratch_load_dword v2, v5, off offset:1028 sc0 sc1
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-FLATSCR-NEXT:    scratch_load_dword v3, v0, off offset:2052 sc0 sc1
+; GFX942-FLATSCR-NEXT:    scratch_load_dword v3, v5, off offset:2052 sc0 sc1
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; GFX942-FLATSCR-NEXT:    scratch_load_dword v0, v0, off offset:3076 sc0 sc1
+; GFX942-FLATSCR-NEXT:    scratch_load_dword v0, v5, off offset:3076 sc0 sc1
 ; GFX942-FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; GFX942-FLATSCR-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x24
 ; GFX942-FLATSCR-NEXT:    v_mov_b32_e32 v4, 0
@@ -3612,14 +3611,14 @@ define amdgpu_kernel void @promote_scratch_load_offset(ptr addrspace(1) %out) {
 ; GFX12-FLATSCR-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
 ; GFX12-FLATSCR-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24
 ; GFX12-FLATSCR-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GFX12-FLATSCR-NEXT:    v_lshlrev_b32_e32 v0, 7, v0
-; GFX12-FLATSCR-NEXT:    scratch_load_b32 v1, v0, off scope:SCOPE_SYS
+; GFX12-FLATSCR-NEXT:    v_lshlrev_b32_e32 v5, 7, v0
+; GFX12-FLATSCR-NEXT:    scratch_load_b32 v1, v5, off scope:SCOPE_SYS
 ; GFX12-FLATSCR-NEXT:    s_wait_loadcnt 0x0
-; GFX12-FLATSCR-NEXT:    scratch_load_b32 v2, v0, off offset:1024 scope:SCOPE_SYS
+; GFX12-FLATSCR-NEXT:    scratch_load_b32 v2, v5, off offset:1024 scope:SCOPE_SYS
 ; GFX12-FLATSCR-NEXT:    s_wait_loadcnt 0x0
-; GFX12-FLATSCR-NEXT:    scratch_load_b32 v3, v0, off offset:2048 scope:SCOPE_SYS
+; GFX12-FLATSCR-NEXT:    scratch_load_b32 v3, v5, off offset:2048 scope:SCOPE_SYS
 ; GFX12-FLATSCR-NEXT:    s_wait_loadcnt 0x0
-; GFX12-FLATSCR-NEXT:    scratch_load_b32 v0, v0, off offset:3072 scope:SCOPE_SYS
+; GFX12-FLATSCR-NEXT:    scratch_load_b32 v0, v5, off offset:3072 scope:SCOPE_SYS
 ; GFX12-FLATSCR-NEXT:    s_wait_loadcnt 0x0
 ; GFX12-FLATSCR-NEXT:    v_dual_mov_b32 v2, 0 :: v_dual_add_nc_u32 v1, v1, v2
 ; GFX12-FLATSCR-NEXT:    s_delay_alu instid0(VALU_DEP_1)
