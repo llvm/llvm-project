@@ -1518,10 +1518,13 @@ Error olDestroyProgram_impl(ol_program_handle_t Program) {
   // Unregister the image first: unloading frees it, and deinit must not run
   // its destructors a second time if something below fails. A failed unload
   // therefore leaks the image instead of retrying it at deinit.
-  auto &LoadedImages = Device.LoadedImages;
-  auto It = std::find(LoadedImages.begin(), LoadedImages.end(), Image);
-  if (It != LoadedImages.end())
-    LoadedImages.erase(It);
+  {
+    std::lock_guard<std::mutex> Lock(Device.LoadedImagesMutex);
+    auto &LoadedImages = Device.LoadedImages;
+    auto It = std::find(LoadedImages.begin(), LoadedImages.end(), Image);
+    if (It != LoadedImages.end())
+      LoadedImages.erase(It);
+  }
 
   Error Result = Device.callGlobalDestructors(Device.Plugin, *Image);
   Result = joinErrors(std::move(Result), Device.unloadBinary(Image));
