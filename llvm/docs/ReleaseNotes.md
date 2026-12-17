@@ -308,10 +308,12 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to Interprocedural Optimizations
 
-- Interprocedural passes no longer rewrite the signature of functions marked
-  `optnone`, so their argument list, return type, and calling convention are
-  preserved. Interprocedural analysis and transformation of such functions is
-  otherwise unaffected.
+- The `optnone` function attribute now implies `noipa`. Interprocedural
+  analysis no longer inspects the definitions of `optnone` functions, and
+  interprocedural passes no longer rewrite their signatures. Use
+  `Function::isNoIPA()` (or `GlobalValue::isInterposable()`) to query this.
+  `MergeFunctionsPass` no longer merges `optnone` functions and is no longer
+  scheduled in `buildO0DefaultPipeline()`.
 
 - The IR Outliner has been removed, due to lack of a maintainer and the presence
   of correctness issues.
@@ -568,6 +570,10 @@ Makes programs 10x faster by doing Special New Thing.
   integer offset, and the latter using a data layout, base type and index
   sequence. The latter API may fail if the indices cannot be converted into
   ptradd representation.
+
+* Added `LLVMBuildPtrAdd()` and `LLVMBuildScaledPtrAdd()`, which can be used
+  to create `ptradd` instructions. These are currently represented using
+  `getelementptr i8` and `getelementptr [Scale x i8]`.
 
 * Added `LLVMIsDSOLocal()` and `LLVMSetDSOLocal()` to query and set the
   `dso_local` runtime preemption specifier on global values (global variables,

@@ -54,9 +54,9 @@ public:
   bool inBranchRange(RelType type, uint64_t src, uint64_t dst) const override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
-  void scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                        unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override {
+  void scanSection(InputSection &sec, unsigned shard) override {
     elf::scanSection1(*this, sec, shard);
   }
 
@@ -165,7 +165,7 @@ RelExpr ARM::getRelExpr(RelType type, const Symbol &s,
   }
 }
 
-void ARM::scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
+void ARM::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                           unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
@@ -1180,7 +1180,7 @@ void elf::addArmInputSectionMappingSymbols(Ctx &ctx) {
       if (!isArmMapSymbol(def) && !isDataMapSymbol(def) &&
           !isThumbMapSymbol(def))
         continue;
-      if (auto *sec = dyn_cast_if_present<InputSection>(def->section))
+      if (auto *sec = def->section; sec && sec->isDirectToOS())
         if (sec->flags & SHF_EXECINSTR)
           sectionMap[sec].push_back(def);
     }
@@ -1195,7 +1195,7 @@ void elf::addArmInputSectionMappingSymbols(Ctx &ctx) {
 void elf::addArmSyntheticSectionMappingSymbol(Defined *sym) {
   if (!isArmMapSymbol(sym) && !isDataMapSymbol(sym) && !isThumbMapSymbol(sym))
     return;
-  if (auto *sec = cast_if_present<InputSection>(sym->section))
+  if (auto *sec = sym->section)
     if (sec->flags & SHF_EXECINSTR)
       static_cast<ARM &>(*sec->file->ctx.target).sectionMap[sec].push_back(sym);
 }
