@@ -4718,10 +4718,10 @@ define amdgpu_kernel void @test_call_external_void_func_v8i32(ptr addrspace(1) %
 ; VI-NEXT:    v_mov_b32_e32 v1, s1
 ; VI-NEXT:    v_add_u32_e32 v4, vcc, s0, v0
 ; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
+; VI-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
+; VI-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
 ; VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; VI-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; VI-NEXT:    s_mov_b32 s39, 0xe80000
 ; VI-NEXT:    s_add_u32 s36, s36, s5
 ; VI-NEXT:    s_addc_u32 s37, s37, 0
@@ -4811,10 +4811,10 @@ define amdgpu_kernel void @test_call_external_void_func_v8i32(ptr addrspace(1) %
 ; HSA-NEXT:    v_mov_b32_e32 v1, s7
 ; HSA-NEXT:    v_add_u32_e32 v4, vcc, s6, v0
 ; HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
+; HSA-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
+; HSA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
 ; HSA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; HSA-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; HSA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; HSA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; HSA-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; HSA-NEXT:    s_add_u32 s0, s0, s11
 ; HSA-NEXT:    s_addc_u32 s1, s1, 0
 ; HSA-NEXT:    s_getpc_b64 s[8:9]
@@ -4993,12 +4993,12 @@ define amdgpu_kernel void @test_call_external_void_func_v16i32(ptr addrspace(1) 
 ; VI-NEXT:    v_addc_u32_e32 v17, vcc, 0, v13, vcc
 ; VI-NEXT:    v_add_u32_e32 v18, vcc, 32, v12
 ; VI-NEXT:    v_addc_u32_e32 v19, vcc, 0, v13, vcc
+; VI-NEXT:    v_add_u32_e32 v20, vcc, 48, v12
+; VI-NEXT:    v_addc_u32_e32 v21, vcc, 0, v13, vcc
 ; VI-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
 ; VI-NEXT:    flat_load_dwordx4 v[4:7], v[16:17]
-; VI-NEXT:    v_add_u32_e32 v12, vcc, 48, v12
-; VI-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
 ; VI-NEXT:    flat_load_dwordx4 v[8:11], v[18:19]
-; VI-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
+; VI-NEXT:    flat_load_dwordx4 v[12:15], v[20:21]
 ; VI-NEXT:    s_mov_b32 s39, 0xe80000
 ; VI-NEXT:    s_add_u32 s36, s36, s5
 ; VI-NEXT:    s_addc_u32 s37, s37, 0
@@ -5098,12 +5098,12 @@ define amdgpu_kernel void @test_call_external_void_func_v16i32(ptr addrspace(1) 
 ; HSA-NEXT:    v_addc_u32_e32 v17, vcc, 0, v13, vcc
 ; HSA-NEXT:    v_add_u32_e32 v18, vcc, 32, v12
 ; HSA-NEXT:    v_addc_u32_e32 v19, vcc, 0, v13, vcc
+; HSA-NEXT:    v_add_u32_e32 v20, vcc, 48, v12
+; HSA-NEXT:    v_addc_u32_e32 v21, vcc, 0, v13, vcc
 ; HSA-NEXT:    flat_load_dwordx4 v[0:3], v[12:13]
 ; HSA-NEXT:    flat_load_dwordx4 v[4:7], v[16:17]
-; HSA-NEXT:    v_add_u32_e32 v12, vcc, 48, v12
-; HSA-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
 ; HSA-NEXT:    flat_load_dwordx4 v[8:11], v[18:19]
-; HSA-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
+; HSA-NEXT:    flat_load_dwordx4 v[12:15], v[20:21]
 ; HSA-NEXT:    s_add_u32 s0, s0, s11
 ; HSA-NEXT:    s_addc_u32 s1, s1, 0
 ; HSA-NEXT:    s_getpc_b64 s[8:9]

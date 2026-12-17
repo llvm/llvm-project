@@ -397,10 +397,10 @@ define void @flat_offset_inbounds_wide(ptr %p, ptr %pout, i32 %i) {
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-GISEL-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
 ; GFX90A-GISEL-NEXT:    v_lshlrev_b64 v[4:5], 2, v[4:5]
-; GFX90A-GISEL-NEXT:    v_add_co_u32_e32 v0, vcc, v0, v4
-; GFX90A-GISEL-NEXT:    v_addc_co_u32_e32 v1, vcc, v1, v5, vcc
-; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[0:1] offset:12
-; GFX90A-GISEL-NEXT:    flat_load_dword v8, v[0:1] offset:28
+; GFX90A-GISEL-NEXT:    v_add_co_u32_e32 v10, vcc, v0, v4
+; GFX90A-GISEL-NEXT:    v_addc_co_u32_e32 v11, vcc, v1, v5, vcc
+; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[10:11] offset:12
+; GFX90A-GISEL-NEXT:    flat_load_dword v8, v[10:11] offset:28
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
 ; GFX90A-GISEL-NEXT:    flat_store_dwordx4 v[2:3], v[4:7]
 ; GFX90A-GISEL-NEXT:    flat_store_dword v[2:3], v8 offset:16
@@ -428,9 +428,9 @@ define void @flat_offset_inbounds_wide(ptr %p, ptr %pout, i32 %i) {
 ; GFX942-GISEL:       ; %bb.0:
 ; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-GISEL-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
-; GFX942-GISEL-NEXT:    v_lshl_add_u64 v[0:1], v[4:5], 2, v[0:1]
-; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[0:1] offset:12
-; GFX942-GISEL-NEXT:    flat_load_dword v8, v[0:1] offset:28
+; GFX942-GISEL-NEXT:    v_lshl_add_u64 v[10:11], v[4:5], 2, v[0:1]
+; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[10:11] offset:12
+; GFX942-GISEL-NEXT:    flat_load_dword v8, v[10:11] offset:28
 ; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
 ; GFX942-GISEL-NEXT:    flat_store_dwordx4 v[2:3], v[4:7]
 ; GFX942-GISEL-NEXT:    flat_store_dword v[2:3], v8 offset:16
@@ -775,17 +775,17 @@ define void @flat_offset_inbounds_very_wide(ptr %p, ptr %pout, i32 %i) {
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-GISEL-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
 ; GFX90A-GISEL-NEXT:    v_lshlrev_b64 v[4:5], 2, v[4:5]
-; GFX90A-GISEL-NEXT:    v_add_co_u32_e32 v0, vcc, v0, v4
-; GFX90A-GISEL-NEXT:    v_addc_co_u32_e32 v1, vcc, v1, v5, vcc
-; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[0:1] offset:12
-; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[8:11], v[0:1] offset:28
-; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[12:15], v[0:1] offset:44
-; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[16:19], v[0:1] offset:60
-; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[20:23], v[0:1] offset:76
-; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[24:27], v[0:1] offset:92
-; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[28:31], v[0:1] offset:108
-; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[32:35], v[0:1] offset:124
-; GFX90A-GISEL-NEXT:    flat_load_dwordx3 v[36:38], v[0:1] offset:140
+; GFX90A-GISEL-NEXT:    v_add_co_u32_e32 v54, vcc, v0, v4
+; GFX90A-GISEL-NEXT:    v_addc_co_u32_e32 v55, vcc, v1, v5, vcc
+; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[54:55] offset:12
+; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[8:11], v[54:55] offset:28
+; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[12:15], v[54:55] offset:44
+; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[16:19], v[54:55] offset:60
+; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[20:23], v[54:55] offset:76
+; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[24:27], v[54:55] offset:92
+; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[28:31], v[54:55] offset:108
+; GFX90A-GISEL-NEXT:    flat_load_dwordx4 v[32:35], v[54:55] offset:124
+; GFX90A-GISEL-NEXT:    flat_load_dwordx3 v[36:38], v[54:55] offset:140
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
 ; GFX90A-GISEL-NEXT:    flat_store_dwordx4 v[2:3], v[4:7]
 ; GFX90A-GISEL-NEXT:    flat_store_dwordx4 v[2:3], v[8:11] offset:16
@@ -804,18 +804,18 @@ define void @flat_offset_inbounds_very_wide(ptr %p, ptr %pout, i32 %i) {
 ; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX10-GISEL-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
 ; GFX10-GISEL-NEXT:    v_lshlrev_b64 v[4:5], 2, v[4:5]
-; GFX10-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
-; GFX10-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v5, vcc_lo
+; GFX10-GISEL-NEXT:    v_add_co_u32 v54, vcc_lo, v0, v4
+; GFX10-GISEL-NEXT:    v_add_co_ci_u32_e64 v55, null, v1, v5, vcc_lo
 ; GFX10-GISEL-NEXT:    s_clause 0x8
-; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[0:1] offset:12
-; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[8:11], v[0:1] offset:28
-; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[12:15], v[0:1] offset:44
-; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[16:19], v[0:1] offset:60
-; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[20:23], v[0:1] offset:76
-; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[24:27], v[0:1] offset:92
-; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[28:31], v[0:1] offset:108
-; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[32:35], v[0:1] offset:124
-; GFX10-GISEL-NEXT:    flat_load_dwordx3 v[36:38], v[0:1] offset:140
+; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[54:55] offset:12
+; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[8:11], v[54:55] offset:28
+; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[12:15], v[54:55] offset:44
+; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[16:19], v[54:55] offset:60
+; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[20:23], v[54:55] offset:76
+; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[24:27], v[54:55] offset:92
+; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[28:31], v[54:55] offset:108
+; GFX10-GISEL-NEXT:    flat_load_dwordx4 v[32:35], v[54:55] offset:124
+; GFX10-GISEL-NEXT:    flat_load_dwordx3 v[36:38], v[54:55] offset:140
 ; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(8) lgkmcnt(8)
 ; GFX10-GISEL-NEXT:    flat_store_dwordx4 v[2:3], v[4:7]
 ; GFX10-GISEL-NEXT:    s_waitcnt vmcnt(7) lgkmcnt(8)
@@ -841,16 +841,16 @@ define void @flat_offset_inbounds_very_wide(ptr %p, ptr %pout, i32 %i) {
 ; GFX942-GISEL:       ; %bb.0:
 ; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-GISEL-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
-; GFX942-GISEL-NEXT:    v_lshl_add_u64 v[0:1], v[4:5], 2, v[0:1]
-; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[0:1] offset:12
-; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[8:11], v[0:1] offset:28
-; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[12:15], v[0:1] offset:44
-; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[16:19], v[0:1] offset:60
-; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[20:23], v[0:1] offset:76
-; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[24:27], v[0:1] offset:92
-; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[28:31], v[0:1] offset:108
-; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[32:35], v[0:1] offset:124
-; GFX942-GISEL-NEXT:    flat_load_dwordx3 v[36:38], v[0:1] offset:140
+; GFX942-GISEL-NEXT:    v_lshl_add_u64 v[54:55], v[4:5], 2, v[0:1]
+; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[4:7], v[54:55] offset:12
+; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[8:11], v[54:55] offset:28
+; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[12:15], v[54:55] offset:44
+; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[16:19], v[54:55] offset:60
+; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[20:23], v[54:55] offset:76
+; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[24:27], v[54:55] offset:92
+; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[28:31], v[54:55] offset:108
+; GFX942-GISEL-NEXT:    flat_load_dwordx4 v[32:35], v[54:55] offset:124
+; GFX942-GISEL-NEXT:    flat_load_dwordx3 v[36:38], v[54:55] offset:140
 ; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
 ; GFX942-GISEL-NEXT:    flat_store_dwordx4 v[2:3], v[4:7]
 ; GFX942-GISEL-NEXT:    flat_store_dwordx4 v[2:3], v[8:11] offset:16
@@ -870,19 +870,19 @@ define void @flat_offset_inbounds_very_wide(ptr %p, ptr %pout, i32 %i) {
 ; GFX11-GISEL-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_lshlrev_b64 v[4:5], 2, v[4:5]
-; GFX11-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
+; GFX11-GISEL-NEXT:    v_add_co_u32 v70, vcc_lo, v0, v4
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX11-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v5, vcc_lo
+; GFX11-GISEL-NEXT:    v_add_co_ci_u32_e64 v71, null, v1, v5, vcc_lo
 ; GFX11-GISEL-NEXT:    s_clause 0x8
-; GFX11-GISEL-NEXT:    flat_load_b128 v[4:7], v[0:1] offset:12
-; GFX11-GISEL-NEXT:    flat_load_b128 v[8:11], v[0:1] offset:28
-; GFX11-GISEL-NEXT:    flat_load_b128 v[12:15], v[0:1] offset:44
-; GFX11-GISEL-NEXT:    flat_load_b128 v[16:19], v[0:1] offset:60
-; GFX11-GISEL-NEXT:    flat_load_b128 v[20:23], v[0:1] offset:76
-; GFX11-GISEL-NEXT:    flat_load_b128 v[24:27], v[0:1] offset:92
-; GFX11-GISEL-NEXT:    flat_load_b128 v[28:31], v[0:1] offset:108
-; GFX11-GISEL-NEXT:    flat_load_b128 v[32:35], v[0:1] offset:124
-; GFX11-GISEL-NEXT:    flat_load_b96 v[36:38], v[0:1] offset:140
+; GFX11-GISEL-NEXT:    flat_load_b128 v[4:7], v[70:71] offset:12
+; GFX11-GISEL-NEXT:    flat_load_b128 v[8:11], v[70:71] offset:28
+; GFX11-GISEL-NEXT:    flat_load_b128 v[12:15], v[70:71] offset:44
+; GFX11-GISEL-NEXT:    flat_load_b128 v[16:19], v[70:71] offset:60
+; GFX11-GISEL-NEXT:    flat_load_b128 v[20:23], v[70:71] offset:76
+; GFX11-GISEL-NEXT:    flat_load_b128 v[24:27], v[70:71] offset:92
+; GFX11-GISEL-NEXT:    flat_load_b128 v[28:31], v[70:71] offset:108
+; GFX11-GISEL-NEXT:    flat_load_b128 v[32:35], v[70:71] offset:124
+; GFX11-GISEL-NEXT:    flat_load_b96 v[36:38], v[70:71] offset:140
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(8) lgkmcnt(8)
 ; GFX11-GISEL-NEXT:    flat_store_b128 v[2:3], v[4:7]
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(7) lgkmcnt(8)
@@ -914,20 +914,20 @@ define void @flat_offset_inbounds_very_wide(ptr %p, ptr %pout, i32 %i) {
 ; GFX12-GISEL-NEXT:    v_ashrrev_i32_e32 v5, 31, v4
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_lshlrev_b64_e32 v[4:5], 2, v[4:5]
-; GFX12-GISEL-NEXT:    v_add_co_u32 v0, vcc_lo, v0, v4
+; GFX12-GISEL-NEXT:    v_add_co_u32 v70, vcc_lo, v0, v4
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_va_vcc(0)
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX12-GISEL-NEXT:    v_add_co_ci_u32_e64 v1, null, v1, v5, vcc_lo
+; GFX12-GISEL-NEXT:    v_add_co_ci_u32_e64 v71, null, v1, v5, vcc_lo
 ; GFX12-GISEL-NEXT:    s_clause 0x8
-; GFX12-GISEL-NEXT:    flat_load_b128 v[4:7], v[0:1] offset:12
-; GFX12-GISEL-NEXT:    flat_load_b128 v[8:11], v[0:1] offset:28
-; GFX12-GISEL-NEXT:    flat_load_b128 v[12:15], v[0:1] offset:44
-; GFX12-GISEL-NEXT:    flat_load_b128 v[16:19], v[0:1] offset:60
-; GFX12-GISEL-NEXT:    flat_load_b128 v[20:23], v[0:1] offset:76
-; GFX12-GISEL-NEXT:    flat_load_b128 v[24:27], v[0:1] offset:92
-; GFX12-GISEL-NEXT:    flat_load_b128 v[28:31], v[0:1] offset:108
-; GFX12-GISEL-NEXT:    flat_load_b128 v[32:35], v[0:1] offset:124
-; GFX12-GISEL-NEXT:    flat_load_b96 v[36:38], v[0:1] offset:140
+; GFX12-GISEL-NEXT:    flat_load_b128 v[4:7], v[70:71] offset:12
+; GFX12-GISEL-NEXT:    flat_load_b128 v[8:11], v[70:71] offset:28
+; GFX12-GISEL-NEXT:    flat_load_b128 v[12:15], v[70:71] offset:44
+; GFX12-GISEL-NEXT:    flat_load_b128 v[16:19], v[70:71] offset:60
+; GFX12-GISEL-NEXT:    flat_load_b128 v[20:23], v[70:71] offset:76
+; GFX12-GISEL-NEXT:    flat_load_b128 v[24:27], v[70:71] offset:92
+; GFX12-GISEL-NEXT:    flat_load_b128 v[28:31], v[70:71] offset:108
+; GFX12-GISEL-NEXT:    flat_load_b128 v[32:35], v[70:71] offset:124
+; GFX12-GISEL-NEXT:    flat_load_b96 v[36:38], v[70:71] offset:140
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x808
 ; GFX12-GISEL-NEXT:    flat_store_b128 v[2:3], v[4:7]
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x708

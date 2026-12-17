@@ -61,7 +61,6 @@
 
 #include <algorithm>
 #include <tuple>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -303,10 +302,13 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
         auto UsesAndDefs = getUsesAndDefsFor(*RIt);
         if (&*RIt == DefToRename)
           PassedDefToRename = true;
-        if (RIt->modifiesRegister(OldReg, TRI))
-          ClobberedSubregs |= UsesAndDefs.first;
+        // Apply reads before defs: an instruction reads its sources before it
+        // writes, so an in-place update (v1 = v1 + x) must not cancel its own
+        // def -- only defs from instructions after it.
         if (!PassedDefToRename && RIt->readsRegister(OldReg, TRI))
           ClobberedSubregs.reset(UsesAndDefs.second);
+        if (RIt->modifiesRegister(OldReg, TRI))
+          ClobberedSubregs |= UsesAndDefs.first;
         if (!anySubregsOutside(OldRegClobbers, ClobberedSubregs)) {
           NewDef = &*RIt;
           break;

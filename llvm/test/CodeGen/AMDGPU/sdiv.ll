@@ -774,16 +774,15 @@ define amdgpu_kernel void @sdiv_v4i32(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    v_mov_b32_e32 v1, s11
 ; TONGA-NEXT:    v_add_u32_e32 v4, vcc, s10, v0
 ; TONGA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
+; TONGA-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
 ; TONGA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; TONGA-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; TONGA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; TONGA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; TONGA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; TONGA-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; TONGA-NEXT:    s_mov_b32 s11, 0xf000
 ; TONGA-NEXT:    s_mov_b32 s10, -1
 ; TONGA-NEXT:    s_waitcnt vmcnt(1)
 ; TONGA-NEXT:    v_sub_u32_e32 v8, vcc, 0, v0
 ; TONGA-NEXT:    v_sub_u32_e32 v9, vcc, 0, v1
-; TONGA-NEXT:    v_sub_u32_e32 v10, vcc, 0, v2
 ; TONGA-NEXT:    s_waitcnt vmcnt(0)
 ; TONGA-NEXT:    v_xor_b32_e32 v11, v0, v4
 ; TONGA-NEXT:    v_max_i32_e32 v0, v8, v0
@@ -818,7 +817,7 @@ define amdgpu_kernel void @sdiv_v4i32(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    v_mul_hi_u32 v15, v16, v15
 ; TONGA-NEXT:    v_mul_hi_u32 v17, v14, v17
 ; TONGA-NEXT:    v_max_i32_e32 v1, v9, v1
-; TONGA-NEXT:    v_max_i32_e32 v10, v10, v2
+; TONGA-NEXT:    v_sub_u32_e32 v10, vcc, 0, v2
 ; TONGA-NEXT:    v_add_u32_e32 v9, vcc, v16, v15
 ; TONGA-NEXT:    v_mul_lo_u32 v15, v8, v4
 ; TONGA-NEXT:    v_add_u32_e32 v14, vcc, v14, v17
@@ -831,6 +830,7 @@ define amdgpu_kernel void @sdiv_v4i32(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    v_cndmask_b32_e32 v0, v0, v15, vcc
 ; TONGA-NEXT:    v_cmp_ge_u32_e64 s[0:1], v0, v4
 ; TONGA-NEXT:    v_mul_lo_u32 v0, v14, v12
+; TONGA-NEXT:    v_max_i32_e32 v10, v10, v2
 ; TONGA-NEXT:    v_add_u32_e32 v15, vcc, 1, v8
 ; TONGA-NEXT:    v_sub_u32_e32 v4, vcc, 0, v7
 ; TONGA-NEXT:    v_mul_hi_u32 v9, v10, v9
@@ -1513,12 +1513,12 @@ define amdgpu_kernel void @v_sdiv_i25(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; GCN-NEXT:    s_mov_b32 s7, 0xf000
 ; GCN-NEXT:    s_mov_b32 s10, 0
 ; GCN-NEXT:    s_mov_b32 s11, s7
-; GCN-NEXT:    v_lshlrev_b32_e32 v0, 2, v0
+; GCN-NEXT:    v_lshlrev_b32_e32 v4, 2, v0
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    s_mov_b64 s[8:9], s[2:3]
-; GCN-NEXT:    v_mov_b32_e32 v1, 0
-; GCN-NEXT:    buffer_load_dword v2, v[0:1], s[8:11], 0 addr64 offset:4
-; GCN-NEXT:    buffer_load_dword v0, v[0:1], s[8:11], 0 addr64
+; GCN-NEXT:    v_mov_b32_e32 v5, 0
+; GCN-NEXT:    buffer_load_dword v2, v[4:5], s[8:11], 0 addr64 offset:4
+; GCN-NEXT:    buffer_load_dword v0, v[4:5], s[8:11], 0 addr64
 ; GCN-NEXT:    s_mov_b32 s4, s0
 ; GCN-NEXT:    s_mov_b32 s5, s1
 ; GCN-NEXT:    s_mov_b32 s6, -1

@@ -856,17 +856,14 @@ define amdgpu_kernel void @srem_v4i32(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    v_mov_b32_e32 v1, s3
 ; TONGA-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
 ; TONGA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
+; TONGA-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
+; TONGA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
 ; TONGA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; TONGA-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; TONGA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; TONGA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; TONGA-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; TONGA-NEXT:    v_mov_b32_e32 v8, s0
 ; TONGA-NEXT:    v_mov_b32_e32 v9, s1
 ; TONGA-NEXT:    s_waitcnt vmcnt(1)
 ; TONGA-NEXT:    v_sub_u32_e32 v11, vcc, 0, v0
-; TONGA-NEXT:    v_ashrrev_i32_e32 v10, 31, v0
-; TONGA-NEXT:    v_ashrrev_i32_e32 v13, 31, v1
-; TONGA-NEXT:    v_max_i32_e32 v0, v11, v0
 ; TONGA-NEXT:    s_waitcnt vmcnt(0)
 ; TONGA-NEXT:    v_sub_u32_e32 v12, vcc, 0, v4
 ; TONGA-NEXT:    v_max_i32_e32 v4, v12, v4
@@ -904,13 +901,16 @@ define amdgpu_kernel void @srem_v4i32(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    v_mul_hi_u32 v16, v15, v16
 ; TONGA-NEXT:    v_mul_lo_u32 v14, v14, v19
 ; TONGA-NEXT:    v_mul_hi_u32 v18, v17, v18
-; TONGA-NEXT:    v_mul_hi_u32 v12, v0, v12
+; TONGA-NEXT:    v_ashrrev_i32_e32 v10, 31, v0
 ; TONGA-NEXT:    v_add_u32_e32 v15, vcc, v15, v16
 ; TONGA-NEXT:    v_sub_u32_e32 v16, vcc, 0, v1
+; TONGA-NEXT:    v_ashrrev_i32_e32 v13, 31, v1
+; TONGA-NEXT:    v_max_i32_e32 v0, v11, v0
 ; TONGA-NEXT:    v_mul_hi_u32 v11, v19, v14
 ; TONGA-NEXT:    v_add_u32_e32 v14, vcc, v17, v18
 ; TONGA-NEXT:    v_sub_u32_e32 v18, vcc, 0, v2
 ; TONGA-NEXT:    v_max_i32_e32 v1, v16, v1
+; TONGA-NEXT:    v_mul_hi_u32 v12, v0, v12
 ; TONGA-NEXT:    v_ashrrev_i32_e32 v17, 31, v2
 ; TONGA-NEXT:    v_mul_hi_u32 v15, v1, v15
 ; TONGA-NEXT:    v_max_i32_e32 v2, v18, v2
@@ -3798,9 +3798,9 @@ define amdgpu_kernel void @srem_v4i64(ptr addrspace(1) %out, ptr addrspace(1) %i
 ; TONGA-NEXT:    flat_load_dwordx4 v[16:19], v[4:5]
 ; TONGA-NEXT:    flat_load_dwordx4 v[4:7], v[2:3]
 ; TONGA-NEXT:    flat_load_dwordx4 v[12:15], v[0:1]
-; TONGA-NEXT:    v_add_u32_e32 v0, vcc, 16, v0
-; TONGA-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; TONGA-NEXT:    flat_load_dwordx4 v[0:3], v[0:1]
+; TONGA-NEXT:    v_add_u32_e32 v8, vcc, 16, v0
+; TONGA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v1, vcc
+; TONGA-NEXT:    flat_load_dwordx4 v[0:3], v[8:9]
 ; TONGA-NEXT:    s_waitcnt vmcnt(1)
 ; TONGA-NEXT:    v_or_b32_e32 v8, v13, v17
 ; TONGA-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v8
@@ -4469,9 +4469,9 @@ define amdgpu_kernel void @srem_v4i64_4(ptr addrspace(1) %out, ptr addrspace(1) 
 ; TONGA-NEXT:    v_add_u32_e32 v4, vcc, s2, v0
 ; TONGA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; TONGA-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; TONGA-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; TONGA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; TONGA-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; TONGA-NEXT:    v_add_u32_e32 v8, vcc, 16, v4
+; TONGA-NEXT:    v_addc_u32_e32 v9, vcc, 0, v5, vcc
+; TONGA-NEXT:    flat_load_dwordx4 v[4:7], v[8:9]
 ; TONGA-NEXT:    v_mov_b32_e32 v9, s1
 ; TONGA-NEXT:    v_mov_b32_e32 v8, s0
 ; TONGA-NEXT:    s_add_u32 s0, s0, 16
