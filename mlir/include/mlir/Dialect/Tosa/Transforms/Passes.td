@@ -137,7 +137,11 @@ def TosaReduceReshapes
     elements, adjusting the permutation to account for the inserted dimensions.
     The transpose input, transpose result, and reshape result must all have no
     tensor encoding. This can expose transposes to their consumers, enabling
-    further fusion.
+    further fusion. Run this pass before tosa-reduce-transposes so that
+    transpose reduction can consume the opportunities exposed by reshape
+    propagation, including inverse transposes separated by elementwise ops.
+    Transpose reduction may eliminate a transpose or fold it into a reshape;
+    it does not move the reshape back after the transpose.
   }];
 }
 

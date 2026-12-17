@@ -1,4 +1,6 @@
 // RUN: mlir-opt --split-input-file --verify-each --tosa-reduce-reshapes %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-each --tosa-reduce-reshapes --tosa-reduce-transposes %s | FileCheck %s --check-prefix=PIPELINE
+// RUN: mlir-opt --split-input-file --verify-each --tosa-reduce-transposes --tosa-reduce-reshapes --tosa-reduce-transposes %s | FileCheck %s --check-prefix=PIPELINE
 
 // CHECK-LABEL: @propagate_through_chain
 // CHECK-DAG: %[[BIAS:.*]] = tosa.const values(dense<1.000000e+00> : tensor<1x1x1xf32>) : () -> tensor<1x1x1xf32>
@@ -438,4 +440,60 @@ func.func @keep_block_scaled_transpose(%arg0: tensor<2x3x32x!tosa.block_scaled<B
   %shape = tosa.const_shape values(dense<[1, 3, 2, 32]> : tensor<4xindex>) : () -> !tosa.shape<4>
   %reshape = tosa.reshape %transpose, %shape : (tensor<3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>, !tosa.shape<4>) -> tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
   return %reshape : tensor<1x3x2x32x!tosa.block_scaled<BLOCK_SHAPE_32:f8E8M0FNU:f4E2M1FN>>
+}
+
+// -----
+
+// Moving the expansion before the first transpose exposes an inverse pair
+// through CAST and TANH. Reshape reduction followed by transpose reduction is
+// sufficient; an initial transpose reduction gives the same result.
+// PIPELINE-LABEL: @cancel_transposes_exposed_by_expansion(
+// PIPELINE-NOT: tosa.transpose
+// PIPELINE: %[[RESHAPE:.*]] = tosa.reshape %arg0{{.*}} -> tensor<1x3x4xf16>
+// PIPELINE-NEXT: %[[CAST:.*]] = tosa.cast %[[RESHAPE]] : (tensor<1x3x4xf16>) -> tensor<1x3x4xf32>
+// PIPELINE-NEXT: %[[TANH:.*]] = tosa.tanh %[[CAST]]
+// PIPELINE-NEXT: return %[[TANH]]
+func.func @cancel_transposes_exposed_by_expansion(%arg0: tensor<3x4xf16>) -> tensor<1x3x4xf32> {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<3x4xf16>) -> tensor<4x3xf16>
+  %cast = tosa.cast %transpose : (tensor<4x3xf16>) -> tensor<4x3xf32>
+  %shape = tosa.const_shape values(dense<[1, 4, 3]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %cast, %shape : (tensor<4x3xf32>, !tosa.shape<3>) -> tensor<1x4x3xf32>
+  %tanh = tosa.tanh %reshape : (tensor<1x4x3xf32>) -> tensor<1x4x3xf32>
+  %result = tosa.transpose %tanh perms([0, 2, 1]) : (tensor<1x4x3xf32>) -> tensor<1x3x4xf32>
+  return %result : tensor<1x3x4xf32>
+}
+
+// -----
+
+// The same ordering also removes inverse transposes that were already
+// reducible before the expansion was propagated.
+// PIPELINE-LABEL: @cancel_transposes_before_expansion(
+// PIPELINE-NOT: tosa.transpose
+// PIPELINE: %[[RESHAPE:.*]] = tosa.reshape %arg0{{.*}} -> tensor<1x3x4xf32>
+// PIPELINE-NEXT: %[[TANH:.*]] = tosa.tanh %[[RESHAPE]]
+// PIPELINE-NEXT: return %[[TANH]]
+func.func @cancel_transposes_before_expansion(%arg0: tensor<3x4xf32>) -> tensor<1x3x4xf32> {
+  %transpose = tosa.transpose %arg0 perms([1, 0]) : (tensor<3x4xf32>) -> tensor<4x3xf32>
+  %tanh = tosa.tanh %transpose : (tensor<4x3xf32>) -> tensor<4x3xf32>
+  %inverse = tosa.transpose %tanh perms([1, 0]) : (tensor<4x3xf32>) -> tensor<3x4xf32>
+  %shape = tosa.const_shape values(dense<[1, 3, 4]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %inverse, %shape : (tensor<3x4xf32>, !tosa.shape<3>) -> tensor<1x3x4xf32>
+  return %reshape : tensor<1x3x4xf32>
+}
+
+// -----
+
+// Transpose reduction can fold the transpose into the newly expanded vector
+// reshape. It does not move the reshape back after the transpose.
+// PIPELINE-LABEL: @fold_transpose_into_expanded_vector(
+// PIPELINE-NOT: tosa.transpose
+// PIPELINE: %[[RESHAPE:.*]] = tosa.reshape %arg0{{.*}} -> tensor<1x4x1xf32>
+// PIPELINE-NEXT: return %[[RESHAPE]]
+func.func @fold_transpose_into_expanded_vector(%arg0: tensor<4xf32>) -> tensor<1x4x1xf32> {
+  %input_shape = tosa.const_shape values(dense<[1, 4]> : tensor<2xindex>) : () -> !tosa.shape<2>
+  %input = tosa.reshape %arg0, %input_shape : (tensor<4xf32>, !tosa.shape<2>) -> tensor<1x4xf32>
+  %transpose = tosa.transpose %input perms([1, 0]) : (tensor<1x4xf32>) -> tensor<4x1xf32>
+  %shape = tosa.const_shape values(dense<[1, 4, 1]> : tensor<3xindex>) : () -> !tosa.shape<3>
+  %reshape = tosa.reshape %transpose, %shape : (tensor<4x1xf32>, !tosa.shape<3>) -> tensor<1x4x1xf32>
+  return %reshape : tensor<1x4x1xf32>
 }
