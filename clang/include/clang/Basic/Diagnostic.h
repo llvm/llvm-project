@@ -1263,6 +1263,8 @@ public:
   }
 
   void AddString(StringRef V) const;
+  void AddString(std::string &&V) const;
+  void AddString(const char *V) const { AddString(StringRef(V)); }
 
   void AddSourceRange(const CharSourceRange &R) const {
     if (!DiagStorage)
@@ -1464,6 +1466,12 @@ inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
 inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
                                              const std::string &S) {
   DB.AddString(S);
+  return DB;
+}
+
+inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
+                                             std::string &&S) {
+  DB.AddString(std::move(S));
   return DB;
 }
 

@@ -65,7 +65,9 @@ const StreamingDiagnostic &clang::operator<<(const StreamingDiagnostic &DB,
   return DB;
 }
 
-void StreamingDiagnostic::AddString(StringRef V) const {
+void StreamingDiagnostic::AddString(StringRef V) const { AddString(V.str()); }
+
+void StreamingDiagnostic::AddString(std::string &&V) const {
   if (!DiagStorage)
     DiagStorage = getStorage();
 
@@ -75,7 +77,7 @@ void StreamingDiagnostic::AddString(StringRef V) const {
       DiagnosticsEngine::ak_std_string;
   DiagStorage->DiagArgumentsVal[DiagStorage->NumDiagArgs++] =
       DiagStorage->DiagArgumentsStr.size();
-  DiagStorage->DiagArgumentsStr.emplace_back(V);
+  DiagStorage->DiagArgumentsStr.push_back(std::move(V));
 }
 
 static void
