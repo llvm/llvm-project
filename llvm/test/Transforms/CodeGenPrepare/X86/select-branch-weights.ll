@@ -14,15 +14,10 @@ declare i32 @slow(i32) nounwind
 define i32 @logical_or_br(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i32 @logical_or_br(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[OR_FROZEN:%.*]] = freeze i32 [[A]]
-; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[OR_FROZEN]], 10
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[A]], 10
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[B]], 20
-; CHECK-NEXT:    br i1 [[C1]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0:![0-9]+]]
-; CHECK:       [[SELECT_FALSE]]:
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[C2]], %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C1]], i1 true, i1 [[C2]], !prof [[PROF0:![0-9]+]]
 ; CHECK-NEXT:    br i1 [[OR]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF0]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 0
@@ -48,15 +43,10 @@ t:
 define i32 @logical_and_br(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i32 @logical_and_br(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[AND_FROZEN:%.*]] = freeze i32 [[A]]
-; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[AND_FROZEN]], 10
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[A]], 10
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[B]], 20
-; CHECK-NEXT:    br i1 [[C1]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_FALSE]]:
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[AND:%.*]] = phi i1 [ [[C2]], %[[ENTRY]] ], [ false, %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[AND:%.*]] = select i1 [[C1]], i1 [[C2]], i1 false, !prof [[PROF0]]
 ; CHECK-NEXT:    br i1 [[AND]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF0]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 0
@@ -83,15 +73,10 @@ t:
 define i1 @logical_or_ret(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i1 @logical_or_ret(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[OR_FROZEN:%.*]] = freeze i32 [[A]]
-; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[OR_FROZEN]], 10
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[A]], 10
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[B]], 20
-; CHECK-NEXT:    br i1 [[C1]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_FALSE]]:
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[C2]], %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C1]], i1 true, i1 [[C2]], !prof [[PROF0]]
 ; CHECK-NEXT:    ret i1 [[OR]]
 ;
 entry:
@@ -180,22 +165,12 @@ t:
 define i32 @logical_and_chain_br_expensive(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i32 @logical_and_chain_br_expensive(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[AND1_FROZEN:%.*]] = freeze i32 [[A]]
-; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[AND1_FROZEN]], 10
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[A]], 10
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[B]], 20
-; CHECK-NEXT:    br i1 [[C1]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_FALSE]]:
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[AND1:%.*]] = phi i1 [ [[C2]], %[[ENTRY]] ], [ false, %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[AND2_FROZEN:%.*]] = freeze i1 [[AND1]]
-; CHECK-NEXT:    br i1 [[AND2_FROZEN]], label %[[SELECT_TRUE_SINK:.*]], label %[[SELECT_END1:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_TRUE_SINK]]:
+; CHECK-NEXT:    [[AND1:%.*]] = select i1 [[C1]], i1 [[C2]], i1 false, !prof [[PROF0]]
 ; CHECK-NEXT:    [[C3:%.*]] = tail call i1 @expensive(i32 [[A]], i32 [[B]], i32 [[B]])
-; CHECK-NEXT:    br label %[[SELECT_END1]]
-; CHECK:       [[SELECT_END1]]:
-; CHECK-NEXT:    [[AND2:%.*]] = phi i1 [ [[C3]], %[[SELECT_TRUE_SINK]] ], [ false, %[[SELECT_END]] ]
+; CHECK-NEXT:    [[AND2:%.*]] = select i1 [[AND1]], i1 [[C3]], i1 false, !prof [[PROF0]]
 ; CHECK-NEXT:    br i1 [[AND2]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF0]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 0
@@ -224,14 +199,9 @@ t:
 define i32 @logical_or_br_arg_cond_expensive(i1 %c1, i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i32 @logical_or_br_arg_cond_expensive(
 ; CHECK-SAME: i1 [[C1:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[OR_FROZEN:%.*]] = freeze i1 [[C1]]
-; CHECK-NEXT:    br i1 [[OR_FROZEN]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE_SINK:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_FALSE_SINK]]:
+; CHECK-NEXT:  [[SELECT_FALSE_SINK:.*:]]
 ; CHECK-NEXT:    [[C2:%.*]] = tail call i1 @expensive(i32 [[A]], i32 [[B]], i32 [[B]])
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[C2]], %[[SELECT_FALSE_SINK]] ]
+; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C1]], i1 true, i1 [[C2]], !prof [[PROF0]]
 ; CHECK-NEXT:    br i1 [[OR]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF0]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 0
@@ -258,14 +228,9 @@ t:
 define i32 @logical_or_br_arg_cond_expensive_likely(i1 %c1, i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i32 @logical_or_br_arg_cond_expensive_likely(
 ; CHECK-SAME: i1 [[C1:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[OR_FROZEN:%.*]] = freeze i1 [[C1]]
-; CHECK-NEXT:    br i1 [[OR_FROZEN]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE_SINK:.*]], !prof [[PROF1:![0-9]+]]
-; CHECK:       [[SELECT_FALSE_SINK]]:
+; CHECK-NEXT:  [[SELECT_FALSE_SINK:.*:]]
 ; CHECK-NEXT:    [[C2:%.*]] = tail call i1 @expensive(i32 [[A]], i32 [[B]], i32 [[B]])
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[C2]], %[[SELECT_FALSE_SINK]] ]
+; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C1]], i1 true, i1 [[C2]], !prof [[PROF1:![0-9]+]]
 ; CHECK-NEXT:    br i1 [[OR]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF1]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 0
@@ -293,23 +258,12 @@ declare i32 @expensive_i32(i32, i32, i32) speculatable memory(none) nounwind wil
 define i32 @logical_or_br_cond_shared_expensive(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i32 @logical_or_br_cond_shared_expensive(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[OR_FROZEN:%.*]] = freeze i32 [[A]]
-; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[OR_FROZEN]], 10
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[A]], 10
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[B]], 20
-; CHECK-NEXT:    br i1 [[C1]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_FALSE]]:
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[C2]], %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[V_FROZEN:%.*]] = freeze i32 [[A]]
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp ugt i32 [[V_FROZEN]], 10
-; CHECK-NEXT:    br i1 [[TMP0]], label %[[SELECT_TRUE_SINK:.*]], label %[[SELECT_END1:.*]]
-; CHECK:       [[SELECT_TRUE_SINK]]:
+; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C1]], i1 true, i1 [[C2]], !prof [[PROF0]]
 ; CHECK-NEXT:    [[E:%.*]] = tail call i32 @expensive_i32(i32 [[A]], i32 [[B]], i32 [[B]])
-; CHECK-NEXT:    br label %[[SELECT_END1]]
-; CHECK:       [[SELECT_END1]]:
-; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[E]], %[[SELECT_TRUE_SINK]] ], [ [[B]], %[[SELECT_END]] ]
+; CHECK-NEXT:    [[V:%.*]] = select i1 [[C1]], i32 [[E]], i32 [[B]]
 ; CHECK-NEXT:    br i1 [[OR]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF0]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 [[V]]
@@ -339,16 +293,11 @@ t:
 define i32 @logical_or_br_cond_shared_weighted(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i32 @logical_or_br_cond_shared_weighted(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[OR_FROZEN:%.*]] = freeze i32 [[A]]
-; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[OR_FROZEN]], 10
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[A]], 10
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[B]], 20
-; CHECK-NEXT:    br i1 [[C1]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_FALSE]]:
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[C2]], %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[A]], %[[ENTRY]] ], [ [[B]], %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C1]], i1 true, i1 [[C2]], !prof [[PROF0]]
+; CHECK-NEXT:    [[V:%.*]] = select i1 [[C1]], i32 [[A]], i32 [[B]], !prof [[PROF0]]
 ; CHECK-NEXT:    br i1 [[OR]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF0]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 [[V]]
@@ -376,16 +325,11 @@ t:
 define i32 @logical_and_br_cond_shared_weighted_likely(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i32 @logical_and_br_cond_shared_weighted_likely(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[AND_FROZEN:%.*]] = freeze i32 [[A]]
-; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[AND_FROZEN]], 10
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[A]], 10
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[B]], 20
-; CHECK-NEXT:    br i1 [[C1]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF1]]
-; CHECK:       [[SELECT_FALSE]]:
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[AND:%.*]] = phi i1 [ [[C2]], %[[ENTRY]] ], [ false, %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[V:%.*]] = phi i32 [ [[A]], %[[ENTRY]] ], [ [[B]], %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[AND:%.*]] = select i1 [[C1]], i1 [[C2]], i1 false, !prof [[PROF1]]
+; CHECK-NEXT:    [[V:%.*]] = select i1 [[C1]], i32 [[A]], i32 [[B]], !prof [[PROF1]]
 ; CHECK-NEXT:    br i1 [[AND]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF1]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 [[V]]
@@ -452,17 +396,12 @@ t:
 define i32 @logical_or_br_cond_shared_expensive_before(i32 %a, i32 %b) nounwind {
 ; CHECK-LABEL: define i32 @logical_or_br_cond_shared_expensive_before(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[C1:%.*]] = icmp ugt i32 [[A]], 10
 ; CHECK-NEXT:    [[E:%.*]] = tail call i32 @expensive_i32(i32 [[A]], i32 [[B]], i32 [[B]])
 ; CHECK-NEXT:    [[V:%.*]] = select i1 [[C1]], i32 [[E]], i32 [[B]]
 ; CHECK-NEXT:    [[C2:%.*]] = icmp ugt i32 [[B]], 20
-; CHECK-NEXT:    [[OR_FROZEN:%.*]] = freeze i1 [[C1]]
-; CHECK-NEXT:    br i1 [[OR_FROZEN]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_FALSE]]:
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[C2]], %[[SELECT_FALSE]] ]
+; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C1]], i1 true, i1 [[C2]], !prof [[PROF0]]
 ; CHECK-NEXT:    br i1 [[OR]], label %[[T:.*]], label %[[COMMON_RET:.*]], !prof [[PROF0]]
 ; CHECK:       [[COMMON_RET]]:
 ; CHECK-NEXT:    ret i32 [[V]]
@@ -692,16 +631,11 @@ entry:
 define <4 x i32> @logical_ops_then_vector_select(i32 %a, i1 %b, i1 %e, <4 x i32> %v, <4 x i32> %w, ptr %o) nounwind {
 ; CHECK-LABEL: define <4 x i32> @logical_ops_then_vector_select(
 ; CHECK-SAME: i32 [[A:%.*]], i1 [[B:%.*]], i1 [[E:%.*]], <4 x i32> [[V:%.*]], <4 x i32> [[W:%.*]], ptr [[O:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[AND_FROZEN:%.*]] = freeze i32 [[A]]
-; CHECK-NEXT:    [[C:%.*]] = icmp ugt i32 [[AND_FROZEN]], 10
-; CHECK-NEXT:    br i1 [[C]], label %[[SELECT_END:.*]], label %[[SELECT_FALSE:.*]], !prof [[PROF0]]
-; CHECK:       [[SELECT_FALSE]]:
-; CHECK-NEXT:    br label %[[SELECT_END]]
-; CHECK:       [[SELECT_END]]:
-; CHECK-NEXT:    [[AND:%.*]] = phi i1 [ [[B]], %[[ENTRY]] ], [ false, %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[OR:%.*]] = phi i1 [ true, %[[ENTRY]] ], [ [[E]], %[[SELECT_FALSE]] ]
-; CHECK-NEXT:    [[S:%.*]] = phi <4 x i32> [ [[V]], %[[ENTRY]] ], [ [[W]], %[[SELECT_FALSE]] ]
+; CHECK-NEXT:  [[SELECT_END:.*:]]
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt i32 [[A]], 10
+; CHECK-NEXT:    [[AND:%.*]] = select i1 [[C]], i1 [[B]], i1 false, !prof [[PROF0]]
+; CHECK-NEXT:    [[OR:%.*]] = select i1 [[C]], i1 true, i1 [[E]], !prof [[PROF0]]
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[C]], <4 x i32> [[V]], <4 x i32> [[W]], !prof [[PROF0]]
 ; CHECK-NEXT:    store i1 [[AND]], ptr [[O]], align 1
 ; CHECK-NEXT:    [[O1:%.*]] = getelementptr i8, ptr [[O]], i64 1
 ; CHECK-NEXT:    store i1 [[OR]], ptr [[O1]], align 1

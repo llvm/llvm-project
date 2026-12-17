@@ -68,57 +68,44 @@ define void @f() nounwind {
 ; X86-NEXT:    bsrl %edx, %edx
 ; X86-NEXT:    xorl $31, %edx
 ; X86-NEXT:  .LBB0_6: # %BB_udiv-special-cases
-; X86-NEXT:    movl %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    orl %eax, %ecx
+; X86-NEXT:    movl %esi, %ecx
 ; X86-NEXT:    jne .LBB0_8
 ; X86-NEXT:  # %bb.7: # %BB_udiv-special-cases
 ; X86-NEXT:    addl $64, %edx
-; X86-NEXT:    movl %edx, %esi
+; X86-NEXT:    movl %edx, %ecx
 ; X86-NEXT:  .LBB0_8: # %BB_udiv-special-cases
-; X86-NEXT:    movl %esi, %edx
-; X86-NEXT:    addl $-66, %edx
-; X86-NEXT:    movl $0, %edi
-; X86-NEXT:    adcl $-1, %edi
+; X86-NEXT:    addl $-66, %ecx
 ; X86-NEXT:    movl $0, %esi
-; X86-NEXT:    adcl $3, %esi
-; X86-NEXT:    andl $3, %esi
+; X86-NEXT:    adcl $-1, %esi
+; X86-NEXT:    movl $0, %edx
+; X86-NEXT:    adcl $3, %edx
 ; X86-NEXT:    movb $1, %al
 ; X86-NEXT:    testb %al, %al
-; X86-NEXT:    jne .LBB0_10
-; X86-NEXT:  # %bb.9: # %select.false.sink
-; X86-NEXT:    xorl %eax, %eax
-; X86-NEXT:    movl $65, %ecx
-; X86-NEXT:    cmpl %edx, %ecx
-; X86-NEXT:    movl $0, %ecx
-; X86-NEXT:    sbbl %edi, %ecx
-; X86-NEXT:    movl $0, %ecx
-; X86-NEXT:    sbbl %esi, %ecx
-; X86-NEXT:    sbbl %eax, %eax
-; X86-NEXT:    setb %al
-; X86-NEXT:  .LBB0_10: # %select.end
-; X86-NEXT:    testb %al, %al
-; X86-NEXT:    jne .LBB0_15
-; X86-NEXT:  # %bb.11: # %select.end
-; X86-NEXT:    movl %edx, %eax
+; X86-NEXT:    jne .LBB0_13
+; X86-NEXT:  # %bb.9: # %BB_udiv-special-cases
+; X86-NEXT:    andl $3, %edx
+; X86-NEXT:    movl %ecx, %eax
 ; X86-NEXT:    xorl $65, %eax
+; X86-NEXT:    orl %edx, %eax
 ; X86-NEXT:    orl %esi, %eax
-; X86-NEXT:    orl %edi, %eax
-; X86-NEXT:    je .LBB0_15
-; X86-NEXT:  # %bb.12: # %udiv-bb1
-; X86-NEXT:    addl $1, %edx
-; X86-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    adcl $0, %edi
+; X86-NEXT:    je .LBB0_13
+; X86-NEXT:  # %bb.10: # %udiv-bb1
+; X86-NEXT:    addl $1, %ecx
+; X86-NEXT:    movl %ecx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    adcl $0, %esi
-; X86-NEXT:    andl $3, %esi
-; X86-NEXT:    movl %esi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    movl %edx, %eax
+; X86-NEXT:    adcl $0, %edx
+; X86-NEXT:    andl $3, %edx
+; X86-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    movl %ecx, %eax
+; X86-NEXT:    orl %edx, %eax
 ; X86-NEXT:    orl %esi, %eax
-; X86-NEXT:    orl %edi, %eax
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %eax # 4-byte Reload
+; X86-NEXT:    movl %edi, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    movl %ebx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
-; X86-NEXT:    je .LBB0_15
-; X86-NEXT:  # %bb.13: # %udiv-preheader
-; X86-NEXT:    movl %edi, %ebx
+; X86-NEXT:    je .LBB0_13
+; X86-NEXT:  # %bb.11: # %udiv-preheader
+; X86-NEXT:    movl %esi, %ebx
 ; X86-NEXT:    andl $3, %eax
 ; X86-NEXT:    xorl %ecx, %ecx
 ; X86-NEXT:    movl $0, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
@@ -139,7 +126,7 @@ define void @f() nounwind {
 ; X86-NEXT:    movl $0, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
 ; X86-NEXT:    movl $0, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Folded Spill
 ; X86-NEXT:    .p2align 4
-; X86-NEXT:  .LBB0_14: # %udiv-do-while
+; X86-NEXT:  .LBB0_12: # %udiv-do-while
 ; X86-NEXT:    # =>This Inner Loop Header: Depth=1
 ; X86-NEXT:    movl %ebx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    shldl $1, %esi, %eax
@@ -198,8 +185,8 @@ define void @f() nounwind {
 ; X86-NEXT:    orl %ebx, %edx
 ; X86-NEXT:    movl {{[-0-9]+}}(%e{{[sb]}}p), %ebx # 4-byte Reload
 ; X86-NEXT:    orl %ebx, %edx
-; X86-NEXT:    jne .LBB0_14
-; X86-NEXT:  .LBB0_15: # %udiv-end
+; X86-NEXT:    jne .LBB0_12
+; X86-NEXT:  .LBB0_13: # %udiv-end
 ; X86-NEXT:    cmpb $0, {{[-0-9]+}}(%e{{[sb]}}p) # 1-byte Folded Reload
 ; X86-NEXT:    setne (%eax)
 ; X86-NEXT:    leal {{[0-9]+}}(%esp), %eax
