@@ -1612,7 +1612,7 @@ define i64 @walk_caller(i64 %d, i64 %a) {
 ; CGSCC: Function Attrs: nofree nosync nounwind memory(none)
 ; CGSCC-LABEL: define {{[^@]+}}@walk_caller
 ; CGSCC-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR7]] {
-; CGSCC-NEXT:    [[R:%.*]] = call i64 @walk(i64 [[D]], i64 [[A]]) #[[ATTR7]]
+; CGSCC-NEXT:    [[R:%.*]] = call i64 @walk(i64 [[D]], i64 [[A]]) #[[ATTR8]]
 ; CGSCC-NEXT:    ret i64 [[R]]
 ;
   %r = call i64 @walk(i64 %d, i64 %a)
@@ -1692,7 +1692,7 @@ define i64 @ping_caller(i64 %d, i64 %a) {
 ; CGSCC: Function Attrs: nofree nosync nounwind memory(none)
 ; CGSCC-LABEL: define {{[^@]+}}@ping_caller
 ; CGSCC-SAME: (i64 [[D:%.*]], i64 [[A:%.*]]) #[[ATTR7]] {
-; CGSCC-NEXT:    [[R:%.*]] = call i64 @ping(i64 [[D]], i64 [[A]]) #[[ATTR7]]
+; CGSCC-NEXT:    [[R:%.*]] = call i64 @ping(i64 [[D]], i64 [[A]]) #[[ATTR8]]
 ; CGSCC-NEXT:    ret i64 [[R]]
 ;
   %r = call i64 @ping(i64 %d, i64 %a)
@@ -1727,7 +1727,7 @@ define ptr @advance(ptr %p) #0 {
 ; CGSCC-NEXT:    br i1 [[ISZERO]], label [[RECURSE:%.*]], label [[RETURN:%.*]]
 ; CGSCC:       recurse:
 ; CGSCC-NEXT:    [[NEXT:%.*]] = getelementptr inbounds i32, ptr [[P]], i64 4
-; CGSCC-NEXT:    [[R:%.*]] = call nonnull ptr @advance(ptr nofree noundef nonnull readonly align 4 "no-capture-maybe-returned" [[NEXT]]) #[[ATTR8]]
+; CGSCC-NEXT:    [[R:%.*]] = call nonnull ptr @advance(ptr nofree noundef nonnull readonly align 4 "no-capture-maybe-returned" [[NEXT]]) #[[ATTR9]]
 ; CGSCC-NEXT:    br label [[RETURN]]
 ; CGSCC:       return:
 ; CGSCC-NEXT:    [[RESULT:%.*]] = phi ptr [ [[R]], [[RECURSE]] ], [ [[P]], [[ENTRY:%.*]] ]
