@@ -1566,8 +1566,7 @@ public:
 
     AArch64_AM::ShiftExtendType ET = getShiftExtendType();
     return DiagnosticPredicate(ET == AArch64_AM::UXTX ||
-                               ET == AArch64_AM::SXTX ||
-                               ET == AArch64_AM::LSL);
+                               ET == AArch64_AM::SXTX || ET == AArch64_AM::LSL);
   }
 
   bool isLSLImm3Shift() const {
