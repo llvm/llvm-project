@@ -46,11 +46,10 @@
 #include "llvm/DebugInfo/PDB/Native/NativeSession.h"
 #include "llvm/DebugInfo/PDB/Native/PDBFile.h"
 #include "llvm/DebugInfo/PDB/Native/PublicsStream.h"
-#include "llvm/DebugInfo/PDB/Native/RawError.h"
 #include "llvm/DebugInfo/PDB/Native/SymbolStream.h"
-#include "llvm/DebugInfo/PDB/Native/TpiHashing.h"
 #include "llvm/DebugInfo/PDB/Native/TpiStream.h"
 #include "llvm/Object/COFF.h"
+#include "llvm/Object/WindowsMachineFlag.h"
 #include "llvm/Support/BinaryStreamReader.h"
 #include "llvm/Support/FormatAdapters.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -168,6 +167,11 @@ Error DumpOutputStyle::dump() {
 
   if (opts::dump::DumpFpo) {
     if (auto EC = dumpFpo())
+      return EC;
+  }
+
+  if (opts::dump::DumpFixups) {
+    if (auto EC = dumpFixups())
       return EC;
   }
 
@@ -1069,6 +1073,95 @@ Error DumpOutputStyle::dumpFpo() {
   return Error::success();
 }
 
+Error DumpOutputStyle::dumpFixups() {
+  printHeader(P, "Fixup Data");
+  if (!File.isPdb()) {
+    printStreamNotValidForObj();
+    return Error::success();
+  }
+  PDBFile &PdbFile = getPdb();
+  if (!PdbFile.hasPDBDbiStream()) {
+    printStreamNotPresent("DBI");
+    return Error::success();
+  }
+
+  auto Dbi = PdbFile.getPDBDbiStream();
+  if (!Dbi)
+    return Dbi.takeError();
+  uint32_t SI = Dbi->getDebugStreamIndex(DbgHeaderType::Fixup);
+  if (SI == kInvalidStreamIndex) {
+    printStreamNotPresent("Fixup");
+    return Error::success();
+  }
+  auto Stream = PdbFile.safelyCreateIndexedStream(SI);
+  if (!Stream)
+    return Stream.takeError();
+  if ((*Stream)->getLength() % sizeof(FixupRecord) != 0)
+    return make_error<StringError>(
+        "Fixup stream size is not a multiple of the PEFIXUP record size",
+        inconvertibleErrorCode());
+
+  uint32_t NumRecords = (*Stream)->getLength() / sizeof(FixupRecord);
+  FixedStreamArray<FixupRecord> Records;
+  BinaryStreamReader Reader(**Stream);
+  if (Error E = Reader.readArray(Records, NumRecords))
+    return E;
+
+  std::unique_ptr<MappedBlockStream> HdrStream;
+  ArrayRef<object::coff_section> Headers;
+  if (Dbi->getDebugStreamIndex(DbgHeaderType::SectionHdr) !=
+      kInvalidStreamIndex) {
+    auto ExpectedHeaders =
+        loadSectionHeaders(PdbFile, DbgHeaderType::SectionHdr);
+    if (!ExpectedHeaders)
+      return ExpectedHeaders.takeError();
+    std::tie(HdrStream, Headers) = std::move(*ExpectedHeaders);
+  }
+  auto sectionForRVA = [&](uint32_t Rva) -> StringRef {
+    for (const auto &H : Headers)
+      if (Rva >= H.VirtualAddress && Rva - H.VirtualAddress < H.VirtualSize)
+        return StringRef(H.Name, strnlen(H.Name, sizeof(H.Name)));
+    return "?";
+  };
+
+  auto Machine = static_cast<COFF::MachineTypes>(Dbi->getMachineType());
+  Triple::ArchType Arch = getMachineArchType(Machine);
+  bool IsHybrid = COFF::isArm64EC(Machine);
+  P.formatLine("Records: {0}", NumRecords);
+  P.printLine("    RVA    | Source       | TargetRVA  | Target       "
+              "| Type                  | Flags  | Tag");
+  for (const FixupRecord &R : Records) {
+    uint16_t Flags = R.Flags;
+    Triple::ArchType RelocArch =
+        IsHybrid && (Flags & FixupRecord::Guest) ? Triple::x86_64 : Arch;
+    StringRef TypeName = object::getCOFFRelocationTypeName(RelocArch, R.Type);
+    std::string TypeNumber;
+    if (!TypeName.consume_front("IMAGE_REL_")) {
+      TypeNumber = utostr(R.Type);
+      TypeName = TypeNumber;
+    }
+
+    SmallString<32> Tag;
+    if (Flags & FixupRecord::Function)
+      Tag += "FUNCTION ";
+    if (Flags & FixupRecord::Code)
+      Tag += "CODE ";
+    if (Flags & FixupRecord::TLS)
+      Tag += "TLS ";
+    if (Flags & FixupRecord::Guest)
+      Tag += "GUEST ";
+    if (Tag.empty())
+      Tag = "DATA";
+    else
+      Tag.pop_back();
+    P.formatLine(
+        " {0:X-8} | {1,-12} | {2:X-8}  | {3,-12} | {4,-21} | 0x{5:X-4} | {6}",
+        uint32_t(R.Rva), sectionForRVA(R.Rva), uint32_t(R.RvaTarget),
+        sectionForRVA(R.RvaTarget), TypeName, Flags, StringRef(Tag));
+  }
+  return Error::success();
+}
+
 Error DumpOutputStyle::dumpStringTableFromPdb() {
   AutoIndent Indent(P);
   auto IS = getPdb().getStringTable();
@@ -1577,7 +1670,6 @@ Error DumpOutputStyle::dumpGSIRecords() {
   Pipeline.addCallbackToPipeline(Dumper);
   CVSymbolVisitor Visitor(Pipeline);
 
-  BinaryStreamRef SymStream = Records.getSymbolArray().getUnderlyingStream();
   if (auto E = Visitor.visitSymbolStream(Records.getSymbolArray(), 0))
     return E;
   return Error::success();

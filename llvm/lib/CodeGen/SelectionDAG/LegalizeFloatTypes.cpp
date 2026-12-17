@@ -130,7 +130,9 @@ void DAGTypeLegalizer::SoftenFloatResult(SDNode *N, unsigned ResNo) {
     case ISD::FP_EXTEND:   R = SoftenFloatRes_FP_EXTEND(N); break;
     case ISD::STRICT_FP_ROUND:
     case ISD::FP_ROUND:    R = SoftenFloatRes_FP_ROUND(N); break;
+    case ISD::STRICT_FP16_TO_FP:
     case ISD::FP16_TO_FP:  R = SoftenFloatRes_FP16_TO_FP(N); break;
+    case ISD::STRICT_BF16_TO_FP:
     case ISD::BF16_TO_FP:  R = SoftenFloatRes_BF16_TO_FP(N); break;
     case ISD::STRICT_FPOW:
     case ISD::FPOW:        R = SoftenFloatRes_FPOW(N); break;
@@ -582,10 +584,8 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FP_EXTEND(SDNode *N) {
     }
   }
 
-  if (Op.getValueType() == MVT::bf16) {
-    // FIXME: Need ReplaceValueWith on chain in strict case
+  if (Op.getValueType() == MVT::bf16)
     return SoftenFloatRes_BF16_TO_FP(N);
-  }
 
   RTLIB::Libcall LC = RTLIB::getFPEXT(Op.getValueType(), N->getValueType(0));
   if (LC == RTLIB::UNKNOWN_LIBCALL) {
@@ -610,20 +610,27 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FP_EXTEND(SDNode *N) {
 // FIXME: Should we just use 'normal' FP_EXTEND / FP_TRUNC instead of special
 // nodes?
 SDValue DAGTypeLegalizer::SoftenFloatRes_FP16_TO_FP(SDNode *N) {
+  bool IsStrict = N->isStrictFPOpcode();
   EVT MidVT = TLI.getTypeToTransformTo(*DAG.getContext(), MVT::f32);
-  SDValue Op = N->getOperand(0);
+  SDValue Chain = IsStrict ? N->getOperand(0) : SDValue();
+  SDValue Op = N->getOperand(IsStrict ? 1 : 0);
   TargetLowering::MakeLibCallOptions CallOptions;
-  EVT OpsVT[1] = { N->getOperand(0).getValueType() };
+  EVT OpsVT[1] = {Op.getValueType()};
   CallOptions.setTypeListBeforeSoften(OpsVT, N->getValueType(0));
-  SDValue Res32 = TLI.makeLibCall(DAG, RTLIB::FPEXT_F16_F32, MidVT, Op,
-                                  CallOptions, SDLoc(N)).first;
-  if (N->getValueType(0) == MVT::f32)
-    return Res32;
+  std::pair<SDValue, SDValue> Tmp = TLI.makeLibCall(
+      DAG, RTLIB::FPEXT_F16_F32, MidVT, Op, CallOptions, SDLoc(N), Chain);
 
-  EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
-  RTLIB::Libcall LC = RTLIB::getFPEXT(MVT::f32, N->getValueType(0));
-  assert(LC != RTLIB::UNKNOWN_LIBCALL && "Unsupported FP_EXTEND!");
-  return TLI.makeLibCall(DAG, LC, NVT, Res32, CallOptions, SDLoc(N)).first;
+  if (N->getValueType(0) != MVT::f32) {
+    EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), N->getValueType(0));
+    RTLIB::Libcall LC = RTLIB::getFPEXT(MVT::f32, N->getValueType(0));
+    assert(LC != RTLIB::UNKNOWN_LIBCALL && "Unsupported FP_EXTEND!");
+    Tmp = TLI.makeLibCall(DAG, LC, NVT, Tmp.first, CallOptions, SDLoc(N),
+                          IsStrict ? Tmp.second : SDValue());
+  }
+
+  if (IsStrict)
+    ReplaceValueWith(SDValue(N, 1), Tmp.second);
+  return Tmp.first;
 }
 
 // FIXME: Should we just use 'normal' FP_EXTEND / FP_TRUNC instead of special
@@ -631,13 +638,18 @@ SDValue DAGTypeLegalizer::SoftenFloatRes_FP16_TO_FP(SDNode *N) {
 SDValue DAGTypeLegalizer::SoftenFloatRes_BF16_TO_FP(SDNode *N) {
   assert(N->getValueType(0) == MVT::f32 &&
          "Can only soften BF16_TO_FP with f32 result");
+  bool IsStrict = N->isStrictFPOpcode();
   EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), MVT::f32);
-  SDValue Op = N->getOperand(0);
+  SDValue Op = N->getOperand(IsStrict ? 1 : 0);
   SDLoc DL(N);
   Op = DAG.getNode(ISD::ANY_EXTEND, DL, NVT,
                    DAG.getNode(ISD::BITCAST, DL, MVT::i16, Op));
   SDValue Res = DAG.getNode(ISD::SHL, DL, NVT, Op,
                             DAG.getShiftAmountConstant(16, NVT, DL));
+  // As in the non-strict case, this does not quiet signaling NaNs or raise
+  // exceptions, so the chain passes through.
+  if (IsStrict)
+    ReplaceValueWith(SDValue(N, 1), N->getOperand(0));
   return Res;
 }
 
@@ -1188,7 +1200,7 @@ SDValue DAGTypeLegalizer::SoftenFloatOp_FP_ROUND(SDNode *N) {
 
 SDValue DAGTypeLegalizer::SoftenFloatOp_BR_CC(SDNode *N) {
   SDValue NewLHS = N->getOperand(2), NewRHS = N->getOperand(3);
-  ISD::CondCode CCCode = cast<CondCodeSDNode>(N->getOperand(1))->get();
+  ISD::CondCode CCCode = N->getOperandCondCode(1);
 
   EVT VT = NewLHS.getValueType();
   NewLHS = GetSoftenedFloat(NewLHS);
@@ -1284,7 +1296,7 @@ SDValue DAGTypeLegalizer::SoftenFloatOp_FP_TO_XINT_SAT(SDNode *N) {
 
 SDValue DAGTypeLegalizer::SoftenFloatOp_SELECT_CC(SDNode *N) {
   SDValue NewLHS = N->getOperand(0), NewRHS = N->getOperand(1);
-  ISD::CondCode CCCode = cast<CondCodeSDNode>(N->getOperand(4))->get();
+  ISD::CondCode CCCode = N->getOperandCondCode(4);
 
   EVT VT = NewLHS.getValueType();
   NewLHS = GetSoftenedFloat(NewLHS);
@@ -1311,8 +1323,7 @@ SDValue DAGTypeLegalizer::SoftenFloatOp_SETCC(SDNode *N) {
   SDValue Op0 = N->getOperand(IsStrict ? 1 : 0);
   SDValue Op1 = N->getOperand(IsStrict ? 2 : 1);
   SDValue Chain = IsStrict ? N->getOperand(0) : SDValue();
-  ISD::CondCode CCCode =
-      cast<CondCodeSDNode>(N->getOperand(IsStrict ? 3 : 2))->get();
+  ISD::CondCode CCCode = N->getOperandCondCode(IsStrict ? 3 : 2);
 
   EVT VT = Op0.getValueType();
   SDValue NewLHS = GetSoftenedFloat(Op0);
@@ -2262,7 +2273,7 @@ void DAGTypeLegalizer::FloatExpandSetCCOperands(SDValue &NewLHS,
 
 SDValue DAGTypeLegalizer::ExpandFloatOp_BR_CC(SDNode *N) {
   SDValue NewLHS = N->getOperand(2), NewRHS = N->getOperand(3);
-  ISD::CondCode CCCode = cast<CondCodeSDNode>(N->getOperand(1))->get();
+  ISD::CondCode CCCode = N->getOperandCondCode(1);
   SDValue Chain;
   FloatExpandSetCCOperands(NewLHS, NewRHS, CCCode, SDLoc(N), Chain);
 
@@ -2357,7 +2368,7 @@ SDValue DAGTypeLegalizer::ExpandFloatOp_FP_TO_XINT(SDNode *N) {
 
 SDValue DAGTypeLegalizer::ExpandFloatOp_SELECT_CC(SDNode *N) {
   SDValue NewLHS = N->getOperand(0), NewRHS = N->getOperand(1);
-  ISD::CondCode CCCode = cast<CondCodeSDNode>(N->getOperand(4))->get();
+  ISD::CondCode CCCode = N->getOperandCondCode(4);
   SDValue Chain;
   FloatExpandSetCCOperands(NewLHS, NewRHS, CCCode, SDLoc(N), Chain);
 
@@ -2379,8 +2390,7 @@ SDValue DAGTypeLegalizer::ExpandFloatOp_SETCC(SDNode *N) {
   SDValue NewLHS = N->getOperand(IsStrict ? 1 : 0);
   SDValue NewRHS = N->getOperand(IsStrict ? 2 : 1);
   SDValue Chain = IsStrict ? N->getOperand(0) : SDValue();
-  ISD::CondCode CCCode =
-      cast<CondCodeSDNode>(N->getOperand(IsStrict ? 3 : 2))->get();
+  ISD::CondCode CCCode = N->getOperandCondCode(IsStrict ? 3 : 2);
   FloatExpandSetCCOperands(NewLHS, NewRHS, CCCode, SDLoc(N), Chain,
                            N->getOpcode() == ISD::STRICT_FSETCCS);
 
@@ -2622,6 +2632,9 @@ void DAGTypeLegalizer::SoftPromoteHalfResult(SDNode *N, unsigned ResNo) {
   case ISD::ATOMIC_LOAD:
     R = SoftPromoteHalfRes_ATOMIC_LOAD(N);
     break;
+  case ISD::MERGE_VALUES:
+    R = SoftPromoteHalfRes_MERGE_VALUES(N, ResNo);
+    break;
   case ISD::SELECT:      R = SoftPromoteHalfRes_SELECT(N); break;
   case ISD::SELECT_CC:   R = SoftPromoteHalfRes_SELECT_CC(N); break;
   case ISD::STRICT_SINT_TO_FP:
@@ -2827,6 +2840,19 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfRes_FP_ROUND(SDNode *N) {
   SDValue Op = N->getOperand(IsStrict ? 1 : 0);
   EVT SVT = Op.getValueType();
 
+  // When an f32 value is known to already be an exact bf16 (Trunc == 1), simply
+  // keep its upper 16 bits.
+  if (RVT == MVT::bf16 && SVT == MVT::f32 &&
+      N->getConstantOperandVal(IsStrict ? 2 : 1) == 1) {
+    SDLoc DL(N);
+    if (IsStrict)
+      ReplaceValueWith(SDValue(N, 1), N->getOperand(0));
+    SDValue IntVal = DAG.getNode(ISD::BITCAST, DL, MVT::i32, Op);
+    SDValue Shifted = DAG.getNode(ISD::SRL, DL, MVT::i32, IntVal,
+                                  DAG.getShiftAmountConstant(16, MVT::i32, DL));
+    return DAG.getNode(ISD::TRUNCATE, DL, MVT::i16, Shifted);
+  }
+
   // If the input type needs to be softened, do that now so that call lowering
   // will see the f16 type.
   if (getTypeAction(SVT) == TargetLowering::TypeSoftenFloat) {
@@ -2883,6 +2909,12 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfRes_ATOMIC_LOAD(SDNode *N) {
   // new one
   ReplaceValueWith(SDValue(N, 1), NewL.getValue(1));
   return NewL;
+}
+
+SDValue DAGTypeLegalizer::SoftPromoteHalfRes_MERGE_VALUES(SDNode *N,
+                                                          unsigned ResNo) {
+  SDValue Op = DisintegrateMERGE_VALUES(N, ResNo);
+  return GetSoftPromotedHalf(Op);
 }
 
 SDValue DAGTypeLegalizer::SoftPromoteHalfRes_SELECT(SDNode *N) {
@@ -3039,6 +3071,9 @@ bool DAGTypeLegalizer::SoftPromoteHalfOperand(SDNode *N, unsigned OpNo) {
   case ISD::INSERT_VECTOR_ELT:
     Res = SoftPromoteHalfOp_INSERT_VECTOR_ELT(N, OpNo);
     break;
+  case ISD::SCALAR_TO_VECTOR:
+    Res = SoftPromoteHalfOp_SCALAR_TO_VECTOR(N);
+    break;
   case ISD::FAKE_USE:
     Res = SoftPromoteHalfOp_FAKE_USE(N, OpNo);
     break;
@@ -3123,6 +3158,14 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfOp_INSERT_VECTOR_ELT(SDNode *N,
   SDValue Res = DAG.getNode(ISD::INSERT_VECTOR_ELT, SDLoc(N),
                             Vec.getValueType(), Vec, Elt, N->getOperand(2));
   return DAG.getBitcast(N->getValueType(0), Res);
+}
+
+SDValue DAGTypeLegalizer::SoftPromoteHalfOp_SCALAR_TO_VECTOR(SDNode *N) {
+  EVT VT = N->getValueType(0);
+  SDValue Op = GetSoftPromotedHalf(N->getOperand(0));
+  SDValue Res = DAG.getNode(ISD::SCALAR_TO_VECTOR, SDLoc(N),
+                            VT.changeVectorElementTypeToInteger(), Op);
+  return DAG.getBitcast(VT, Res);
 }
 
 SDValue DAGTypeLegalizer::SoftPromoteHalfOp_FAKE_USE(SDNode *N, unsigned OpNo) {
@@ -3272,7 +3315,7 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfOp_SELECT_CC(SDNode *N,
 SDValue DAGTypeLegalizer::SoftPromoteHalfOp_SETCC(SDNode *N) {
   SDValue Op0 = N->getOperand(0);
   SDValue Op1 = N->getOperand(1);
-  ISD::CondCode CCCode = cast<CondCodeSDNode>(N->getOperand(2))->get();
+  ISD::CondCode CCCode = N->getOperandCondCode(2);
   SDLoc dl(N);
 
   EVT SVT = Op0.getValueType();

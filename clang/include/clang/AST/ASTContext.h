@@ -47,6 +47,7 @@
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/Support/TypeSize.h"
+#include <functional>
 #include <optional>
 
 namespace llvm {
@@ -183,6 +184,10 @@ enum class AlignRequirementKind {
 
   /// The alignment comes from an alignment attribute on a enum type.
   RequiredByEnum,
+
+  /// The type's natural alignment is preserved under #pragma pack in MSVC
+  /// record layout (e.g., vectors, x87 fp80).
+  ResistPragmaPack,
 };
 
 struct TypeInfo {
@@ -195,7 +200,8 @@ struct TypeInfo {
            AlignRequirementKind AlignRequirement)
       : Width(Width), Align(Align), AlignRequirement(AlignRequirement) {}
   bool isAlignRequired() {
-    return AlignRequirement != AlignRequirementKind::None;
+    return AlignRequirement != AlignRequirementKind::None &&
+           AlignRequirement != AlignRequirementKind::ResistPragmaPack;
   }
 };
 
@@ -209,7 +215,8 @@ struct TypeInfoChars {
                 AlignRequirementKind AlignRequirement)
       : Width(Width), Align(Align), AlignRequirement(AlignRequirement) {}
   bool isAlignRequired() {
-    return AlignRequirement != AlignRequirementKind::None;
+    return AlignRequirement != AlignRequirementKind::None &&
+           AlignRequirement != AlignRequirementKind::ResistPragmaPack;
   }
 };
 
@@ -239,7 +246,10 @@ struct QualTypeBoolInfo {
 class ASTContext : public RefCountedBase<ASTContext> {
   friend class NestedNameSpecifier;
 
-  mutable SmallVector<Type *, 0> Types;
+  /// The number of types created so far, per type class.
+  mutable unsigned NumTypes[Type::TypeLast + 1] = {};
+  /// All RecordType and InjectedClassNameType nodes, in creation order.
+  mutable SmallVector<Type *, 0> RecordTypes;
   mutable llvm::FoldingSet<ExtQuals> ExtQualNodes;
   mutable llvm::UniquingSet<ComplexType> ComplexTypes;
   mutable llvm::UniquingSet<PointerType> PointerTypes{GeneralTypesLog2InitSize};
@@ -264,6 +274,7 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable llvm::ContextualFoldingSet<DependentVectorType, ASTContext &>
       DependentVectorTypes;
   mutable llvm::FoldingSet<ConstantMatrixType> MatrixTypes;
+  mutable llvm::FoldingSet<CooperativeMatrixType> CooperativeMatrixTypes;
   mutable llvm::ContextualFoldingSet<DependentSizedMatrixType, ASTContext &>
       DependentSizedMatrixTypes;
   mutable llvm::FoldingSet<FunctionNoProtoType> FunctionNoProtoTypes;
@@ -543,15 +554,11 @@ class ASTContext : public RefCountedBase<ASTContext> {
   llvm::DenseMap<const CXXConstructorDecl *, ArrayRef<CXXDefaultArgExpr *>>
       CtorClosureDefaultArgs;
 
-  /// Keeps track of all declaration attributes.
+  /// Storage for the AttrVecs pointed to by Decl::Attrs.
   ///
-  /// Since so few decls have attrs, we keep them in a hash map instead of
-  /// wasting space in the Decl class.
-  llvm::DenseMap<const Decl*, AttrVec*> DeclAttrs;
-
-  /// One-entry cache for getDeclAttrs().
-  const Decl *LastDeclAttrsDecl = nullptr;
-  AttrVec *LastDeclAttrs = nullptr;
+  /// A SpecificBumpPtrAllocator so that the vectors are destroyed when the
+  /// context dies without having to track them individually.
+  llvm::SpecificBumpPtrAllocator<AttrVec> DeclAttrAllocator;
 
   /// A mapping from non-redeclarable declarations in modules that were
   /// merged with other declarations to the canonical declaration that they were
@@ -839,12 +846,17 @@ private:
 
   const TargetInfo *Target = nullptr;
   const TargetInfo *AuxTarget = nullptr;
+  mutable llvm::DenseMap<std::pair<llvm::StringRef, unsigned>,
+                         std::unique_ptr<llvm::StringMap<bool>>>
+      FunctionFeatureMaps;
   clang::PrintingPolicy PrintingPolicy;
   mutable std::unique_ptr<interp::Context> InterpContext;
   std::unique_ptr<ParentMapContext> ParentMapCtx;
 
   /// Keeps track of the deallocated DeclListNodes for future reuse.
   DeclListNode *ListNodeFreeList = nullptr;
+
+  std::function<bool(const NamedDecl *)> DeclVisibilityCallback;
 
 public:
   IdentifierTable &Idents;
@@ -1190,11 +1202,8 @@ public:
     return CommentCommandTraits;
   }
 
-  /// Retrieve the attributes for the given declaration.
-  AttrVec& getDeclAttrs(const Decl *D);
-
-  /// Erase the attributes corresponding to the given declaration.
-  void eraseDeclAttrs(const Decl *D);
+  /// Allocate an empty attribute vector with the lifetime of this context.
+  AttrVec *allocateAttrVec();
 
   ArrayRef<CXXDefaultArgExpr *>
   getCtorClosureDefaultArgs(const CXXConstructorDecl *CD);
@@ -1208,13 +1217,6 @@ public:
   /// Add an ExplicitInstantiationDecl for a given specialization.
   void addExplicitInstantiationDecl(const NamedDecl *Spec,
                                     ExplicitInstantiationDecl *EID);
-
-  /// If this variable is an instantiated static data member of a
-  /// class template specialization, returns the templated static data member
-  /// from which it was instantiated.
-  // FIXME: Remove ?
-  MemberSpecializationInfo *getInstantiatedFromStaticDataMember(
-                                                           const VarDecl *Var);
 
   /// Note that the static data member \p Inst is an instantiation of
   /// the static data member template \p Tmpl of a class template.
@@ -1500,6 +1502,15 @@ public:
     return ExternalSource;
   }
 
+  /// Set the callback that isDeclVisible() uses for declarations that are not
+  /// unconditionally visible.
+  void
+  setDeclVisibilityCallback(std::function<bool(const NamedDecl *)> Callback) {
+    DeclVisibilityCallback = std::move(Callback);
+  }
+
+  bool isDeclVisible(const NamedDecl *D) const;
+
   /// Attach an AST mutation listener to the AST context.
   ///
   /// The AST mutation listener provides the ability to track modifications to
@@ -1514,7 +1525,11 @@ public:
   ASTMutationListener *getASTMutationListener() const { return Listener; }
 
   void PrintStats() const;
-  const SmallVectorImpl<Type *>& getTypes() const { return Types; }
+
+  /// Retrieve all RecordType and InjectedClassNameType nodes created so far,
+  /// in creation order. Every other type whose canonical type is one of these
+  /// is created after it.
+  const SmallVectorImpl<Type *> &getRecordTypes() const { return RecordTypes; }
 
   BuiltinTemplateDecl *buildBuiltinTemplateDecl(BuiltinTemplateKind BTK,
                                                 const IdentifierInfo *II) const;
@@ -1917,6 +1932,15 @@ public:
       QualType ElementType, unsigned NumRows, unsigned NumColumns,
       std::optional<MatrixType::LayoutKind> Layout = std::nullopt) const;
 
+  /// Return the unique reference to the cooperative matrix type of the
+  /// specified element type and size.
+  ///
+  /// \pre \p ElementType must be a valid matrix element type (see
+  /// MatrixType::isValidElementType).
+  QualType getCooperativeMatrixType(QualType ElementType, unsigned Scope,
+                                    unsigned NumRows, unsigned NumColumns,
+                                    unsigned Use) const;
+
   /// Return the unique reference to the matrix type of the specified element
   /// type and size
   QualType getDependentSizedMatrixType(QualType ElementType, Expr *RowExpr,
@@ -2003,6 +2027,9 @@ public:
                       bool OwnsTag) const;
 
 private:
+  /// Record a newly created type for statistics and getRecordTypes().
+  void addType(Type *T) const;
+
   UnresolvedUsingType *getUnresolvedUsingTypeInternal(
       ElaboratedTypeKeyword Keyword, NestedNameSpecifier Qualifier,
       const UnresolvedUsingTypenameDecl *D, llvm::FoldingSetInsertToken Token,
@@ -3189,6 +3216,39 @@ public:
   /// Determine if two types are similar, ignoring only CVR qualifiers.
   bool hasCvrSimilarType(QualType T1, QualType T2);
 
+  /// Perform a single iteration of the loop for checking if a qualification
+  /// conversion is valid.
+  ///
+  /// Specifically, check whether any change between the qualifiers of
+  /// \p FromType and \p ToType is permissible, given knowledge about
+  /// whether every outer layer is const-qualified.
+  bool isQualificationConversionStep(QualType FromType, QualType ToType,
+                                     bool CStyle, bool IsTopLevel,
+                                     bool &PreviousToQualsIncludeConst,
+                                     bool &ObjCLifetimeConversion) const;
+
+  /// Determines whether the conversion from
+  /// an rvalue of type FromType to ToType is a qualification conversion
+  /// (C++ 4.4).
+  ///
+  /// \param ObjCLifetimeConversion Output parameter that will be set to
+  /// indicate when the qualification conversion involves a change in the
+  /// Objective-C object lifetime.
+  bool isQualificationConversion(QualType FromType, QualType ToType,
+                                 bool CStyle, bool &ObjCLifetimeConversion);
+
+  /// Determine whether the conversion from FromType to ToType is a valid
+  /// conversion of ExtInfo/ExtProtoInfo on the nested function type.
+  /// More precisely, this method checks whether FromType can be transformed
+  /// into an exact match for ToType, by transforming its extended function
+  /// type information in legal manner (e.g. by strictly stripping "noreturn"
+  /// or "noexcept", or by stripping "noescape" for arguments).
+  bool isFunctionConversion(QualType FromType, QualType ToType);
+
+  /// Determine whether a handler of type \p HandlerType matches an exception
+  /// object of type \p ExceptionType (C++ [except.handle]p3).
+  bool handlerCanCatch(QualType HandlerType, QualType ExceptionType);
+
   /// Retrieves the default calling convention for the current context.
   ///
   /// The context's default calling convention may differ from the current
@@ -3434,11 +3494,29 @@ public:
   bool propertyTypesAreCompatible(QualType, QualType);
   bool typesAreBlockPointerCompatible(QualType, QualType);
 
-  bool isObjCIdType(QualType T) const { return T == getObjCIdType(); }
+  /// Returns true if \p T is spelled with the predefined `id` typedef or with
+  /// a typedef that redefines it, e.g., `typedef struct objc_object *id;` in
+  /// objc/objc.h. Qualified types and other sugar, including typedefs of
+  /// `id`, do not match.
+  bool isObjCIdTypedef(QualType T) const {
+    return isObjCBuiltinTypedef(T, getObjCIdType());
+  }
 
-  bool isObjCClassType(QualType T) const { return T == getObjCClassType(); }
+  /// Returns true if \p T is spelled with the predefined `Class` typedef or
+  /// with a typedef that redefines it, e.g.,
+  /// `typedef struct objc_class *Class;` in objc/objc.h. Qualified types and
+  /// other sugar, including typedefs of `Class`, do not match.
+  bool isObjCClassTypedef(QualType T) const {
+    return isObjCBuiltinTypedef(T, getObjCClassType());
+  }
 
-  bool isObjCSelType(QualType T) const { return T == getObjCSelType(); }
+  /// Returns true if \p T is spelled with the predefined `SEL` typedef or
+  /// with a typedef that redefines it, e.g.,
+  /// `typedef struct objc_selector *SEL;` in objc/objc.h. Qualified types and
+  /// other sugar, including typedefs of `SEL`, do not match.
+  bool isObjCSelTypedef(QualType T) const {
+    return isObjCBuiltinTypedef(T, getObjCSelType());
+  }
 
   bool ObjCQualifiedIdTypesAreCompatible(const ObjCObjectPointerType *LHS,
                                          const ObjCObjectPointerType *RHS,
@@ -3658,6 +3736,13 @@ public:
   /// it is not used.
   bool DeclMustBeEmitted(const Decl *D);
 
+  /// Determines if the global variable or function \p D is emitted on the side
+  /// of the CUDA/HIP compilation, i.e. host or device, that is being compiled,
+  /// based on its host/device related attributes.
+  ///
+  /// \returns false if CodeGen never emits \p D in this compilation.
+  bool shouldEmitCUDADecl(const ValueDecl *D) const;
+
   /// Visits all versions of a multiversioned function with the passed
   /// predicate.
   void forEachMultiversionedFunctionVersion(
@@ -3753,6 +3838,10 @@ public:
   /// valid feature names.
   ParsedTargetAttr filterFunctionTargetAttrs(const TargetAttr *TD) const;
 
+  const llvm::StringMap<bool> &
+  getFunctionFeatureMap(const FunctionDecl *FD) const;
+  const llvm::StringMap<bool> &getFunctionFeatureMap(GlobalDecl GD) const;
+
   void getFunctionFeatureMap(llvm::StringMap<bool> &FeatureMap,
                              const FunctionDecl *) const;
   void getFunctionFeatureMap(llvm::StringMap<bool> &FeatureMap,
@@ -3834,6 +3923,11 @@ public:
 
 private:
   void InitBuiltinType(CanQualType &R, BuiltinType::Kind K);
+
+  /// Returns true if \p T is an unqualified TypedefType whose decl is either
+  /// the decl of the predefined typedef \p BuiltinTy or a typedef that
+  /// redefines it.
+  bool isObjCBuiltinTypedef(QualType T, QualType BuiltinTy) const;
 
   class ObjCEncOptions {
     unsigned Bits;

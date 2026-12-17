@@ -52,6 +52,10 @@ struct InstrsOp : public SetTheory::Operator {
 // (instregex "OpcPat",...) Find all instructions matching an opcode pattern.
 struct InstRegexOp : public SetTheory::Operator {
   const CodeGenTarget &Target;
+  // The instructions matching each pattern. Scheduling models repeat many
+  // patterns, so only match each one once.
+  StringMap<std::vector<const Record *>> Matches;
+
   InstRegexOp(const CodeGenTarget &t) : Target(t) {}
 
   /// Remove any text inside of parentheses from S.
@@ -90,6 +94,13 @@ struct InstRegexOp : public SetTheory::Operator {
         PrintFatalError(Loc, "instregex requires pattern string: " +
                                  Expr->getAsString());
       StringRef Original = SI->getValue();
+      auto [It, Inserted] = Matches.try_emplace(Original);
+      std::vector<const Record *> &Matched = It->second;
+      if (!Inserted) {
+        Elts.insert(Matched.begin(), Matched.end());
+        continue;
+      }
+
       // Drop an explicit ^ anchor to not interfere with prefix search.
       bool HadAnchor = Original.consume_front("^");
 
@@ -110,8 +121,9 @@ struct InstRegexOp : public SetTheory::Operator {
         }
       }
 
-      // Look for top-level | or ?. We cannot optimize them to binary search.
-      if (removeParens(Original).find_first_of("|?") != std::string::npos)
+      // Look for top-level |. We cannot optimize them to binary search. A ?
+      // only applies to the preceding atom, which is not part of the prefix.
+      if (removeParens(Original).find('|') != std::string::npos)
         FirstMeta = 0;
 
       std::optional<Regex> Regexpr;
@@ -130,16 +142,12 @@ struct InstRegexOp : public SetTheory::Operator {
         Regexpr = Regex(pat);
       }
 
-      int NumMatches = 0;
-
       // The generic opcodes are unsorted, handle them manually.
       for (auto *Inst : Generics) {
         StringRef InstName = Inst->getName();
         if (InstName.starts_with(Prefix) &&
-            (!Regexpr || Regexpr->match(InstName.substr(Prefix.size())))) {
-          Elts.insert(Inst->TheDef);
-          NumMatches++;
-        }
+            (!Regexpr || Regexpr->match(InstName.substr(Prefix.size()))))
+          Matched.push_back(Inst->TheDef);
       }
 
       // Target instructions are split into two ranges: pseudo instructions
@@ -162,16 +170,15 @@ struct InstRegexOp : public SetTheory::Operator {
       // Check if there's a regex that needs to be checked.
       const auto HandleNonGeneric = [&](const CodeGenInstruction *Inst) {
         StringRef InstName = Inst->getName();
-        if (!Regexpr || Regexpr->match(InstName.substr(Prefix.size()))) {
-          Elts.insert(Inst->TheDef);
-          NumMatches++;
-        }
+        if (!Regexpr || Regexpr->match(InstName.substr(Prefix.size())))
+          Matched.push_back(Inst->TheDef);
       };
       std::for_each(Range1.first, Range1.second, HandleNonGeneric);
       std::for_each(Range2.first, Range2.second, HandleNonGeneric);
 
-      if (0 == NumMatches)
+      if (Matched.empty())
         PrintFatalError(Loc, "instregex has no matches: " + Original);
+      Elts.insert(Matched.begin(), Matched.end());
     }
   }
 };
@@ -573,6 +580,8 @@ static void scanSchedRW(const Record *RWDef, ConstRecVec &RWDefs,
         scanSchedRW(SelDef, RWDefs, RWSet);
     }
   }
+  if (RWDef->isSubClassOf("SchedWriteFallback"))
+    scanSchedRW(RWDef->getValueAsDef("Fallback"), RWDefs, RWSet);
 }
 
 // Collect and sort all SchedReadWrites reachable via tablegen records.
@@ -648,12 +657,14 @@ void CodeGenSchedModels::collectSchedRW() {
   // itinerary resources. Index reads and writes in separate domains.
   llvm::sort(SWDefs, LessRecord());
   for (const Record *SWDef : SWDefs) {
-    assert(!getSchedRWIdx(SWDef, /*IsRead=*/false) && "duplicate SchedWrite");
+    if (!SchedWriteIdx.try_emplace(SWDef, SchedWrites.size()).second)
+      llvm_unreachable("duplicate SchedWrite");
     SchedWrites.emplace_back(SchedWrites.size(), SWDef);
   }
   llvm::sort(SRDefs, LessRecord());
   for (const Record *SRDef : SRDefs) {
-    assert(!getSchedRWIdx(SRDef, /*IsRead-*/ true) && "duplicate SchedWrite");
+    if (!SchedReadIdx.try_emplace(SRDef, SchedReads.size()).second)
+      llvm_unreachable("duplicate SchedRead");
     SchedReads.emplace_back(SchedReads.size(), SRDef);
   }
   // Initialize WriteSequence vectors.
@@ -672,6 +683,25 @@ void CodeGenSchedModels::collectSchedRW() {
     if (RW.IsAlias)
       PrintFatalError(ADef->getLoc(), "Cannot Alias an Alias");
     RW.Aliases.push_back(ADef);
+  }
+  for (const Record *WR : Records.getAllDerivedDefinitions("WriteRes"))
+    ModelWriteRes.insert(
+        {WR->getValueAsDef("SchedModel"), WR->getValueAsDef("WriteType")});
+  for (const CodeGenSchedRW &CGRW : SchedWrites) {
+    if (!CGRW.Fallback)
+      continue;
+    if (CGRW.TheDef->isSubClassOf("SchedWriteRes") || CGRW.HasVariants ||
+        CGRW.IsSequence)
+      PrintFatalError(CGRW.TheDef->getLoc(),
+                      "SchedWriteRes, SchedWriteVariant and WriteSequence "
+                      "cannot have a fallback");
+    const CodeGenSchedRW *RW = &CGRW;
+    for (unsigned Steps = 0; RW->Fallback; ++Steps) {
+      if (Steps == SchedWrites.size())
+        PrintFatalError(CGRW.TheDef->getLoc(),
+                        "Fallback cycle through " + CGRW.Name);
+      RW = &getSchedRW(RW->Fallback);
+    }
   }
   LLVM_DEBUG(
       dbgs() << "\n+++ SCHED READS and WRITES (collectSchedRW) +++\n";
@@ -708,10 +738,7 @@ std::string CodeGenSchedModels::genRWName(ArrayRef<unsigned> Seq, bool IsRead) {
 
 unsigned CodeGenSchedModels::getSchedRWIdx(const Record *Def,
                                            bool IsRead) const {
-  const std::vector<CodeGenSchedRW> &RWVec = IsRead ? SchedReads : SchedWrites;
-  const auto I = find_if(
-      RWVec, [Def](const CodeGenSchedRW &RW) { return RW.TheDef == Def; });
-  return I == RWVec.end() ? 0 : std::distance(RWVec.begin(), I);
+  return (IsRead ? SchedReadIdx : SchedWriteIdx).lookup(Def);
 }
 
 static void splitSchedReadWrites(const ConstRecVec &RWDefs,
@@ -762,6 +789,19 @@ void CodeGenSchedModels::expandRWSequence(unsigned RWIdx, IdxVec &RWSeq,
   }
 }
 
+const CodeGenSchedRW &
+CodeGenSchedModels::resolveFallback(const CodeGenSchedRW &RW,
+                                    const CodeGenProcModel &PM) const {
+  const CodeGenSchedRW *Cur = &RW;
+  while (Cur->Fallback && !ModelWriteRes.contains({PM.ModelDef, Cur->TheDef}) &&
+         none_of(Cur->Aliases, [&PM](const Record *A) {
+           return !A->getValueInit("SchedModel")->isComplete() ||
+                  A->getValueAsDef("SchedModel") == PM.ModelDef;
+         }))
+    Cur = &getSchedRW(Cur->Fallback);
+  return *Cur;
+}
+
 // Expand a SchedWrite as a sequence following any aliases that coincide with
 // the given processor model.
 void CodeGenSchedModels::expandRWSeqForProc(
@@ -783,6 +823,11 @@ void CodeGenSchedModels::expandRWSeqForProc(
                           ProcModel.ModelName +
                           " Ensure only one SchedAlias exists per RW.");
     AliasDef = AliasRW.TheDef;
+  }
+  if (!AliasDef) {
+    const CodeGenSchedRW &FallbackRW = resolveFallback(SchedWrite, ProcModel);
+    if (&FallbackRW != &SchedWrite)
+      AliasDef = FallbackRW.TheDef;
   }
   if (AliasDef) {
     expandRWSeqForProc(getSchedRWIdx(AliasDef, IsRead), RWSeq, IsRead,
@@ -1301,7 +1346,7 @@ public:
 private:
   bool mutuallyExclusive(const Record *PredDef, ArrayRef<const Record *> Preds,
                          ArrayRef<PredCheck> Term);
-  void getIntersectingVariants(const CodeGenSchedRW &SchedRW, unsigned TransIdx,
+  void getIntersectingVariants(const CodeGenSchedRW &OrigRW, unsigned TransIdx,
                                std::vector<TransVariant> &IntersectingVariants);
   void pushVariant(const TransVariant &VInfo, bool IsRead);
 };
@@ -1378,8 +1423,13 @@ getAllPredicates(ArrayRef<TransVariant> Variants, unsigned ProcId) {
 // given SchedRW whose processor indices and predicates are not mutually
 // exclusive with the given transition.
 void PredTransitions::getIntersectingVariants(
-    const CodeGenSchedRW &SchedRW, unsigned TransIdx,
+    const CodeGenSchedRW &OrigRW, unsigned TransIdx,
     std::vector<TransVariant> &IntersectingVariants) {
+  unsigned ProcIdx = TransVec[TransIdx].ProcIndex;
+  const CodeGenSchedRW &SchedRW =
+      ProcIdx ? SchedModels.resolveFallback(OrigRW,
+                                            SchedModels.procModels()[ProcIdx])
+              : OrigRW;
 
   bool GenericRW = false;
 
@@ -1849,6 +1899,8 @@ void CodeGenSchedModels::collectProcResources() {
     addWriteRes(WR, getProcModel(ModelDef));
   }
   for (const Record *SWR : Records.getAllDerivedDefinitions("SchedWriteRes")) {
+    if (!SWR->getValueInit("SchedModel")->isComplete())
+      continue;
     const Record *ModelDef = SWR->getValueAsDef("SchedModel");
     addWriteRes(SWR, getProcModel(ModelDef));
   }

@@ -16,7 +16,6 @@
 #include "X86TargetTransformInfo.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsX86.h"
-#include "llvm/Support/CRC.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
 #include <optional>
@@ -2241,25 +2240,6 @@ X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     }
     break;
 
-  case Intrinsic::x86_sse42_crc32_32_8:
-  case Intrinsic::x86_sse42_crc32_32_16:
-  case Intrinsic::x86_sse42_crc32_32_32:
-  case Intrinsic::x86_sse42_crc32_64_64: {
-    auto *CrcArg = dyn_cast<ConstantInt>(II.getArgOperand(0));
-    auto *DataArg = dyn_cast<ConstantInt>(II.getArgOperand(1));
-    if (!CrcArg || !DataArg)
-      break;
-
-    // If both operands are constant, we can completely constant fold this.
-    uint32_t Crc = static_cast<uint32_t>(CrcArg->getZExtValue());
-    uint64_t Data = DataArg->getZExtValue();
-    unsigned DataBytes = DataArg->getBitWidth() / 8;
-    // CRC32C polynomial (iSCSI polynomial, bit-reversed)
-    const uint32_t Poly = 0x82F63B78;
-    uint32_t Result = calculateReflectedCRC32(Crc, Data, DataBytes, Poly);
-    return IC.replaceInstUsesWith(II, ConstantInt::get(II.getType(), Result));
-  }
-
   case Intrinsic::x86_sse_cvtss2si:
   case Intrinsic::x86_sse_cvtss2si64:
   case Intrinsic::x86_sse_cvttss2si:
@@ -2878,25 +2858,10 @@ X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
       return SelectInst::Create(NewSelector, Op1, Op0, "blendv");
     }
     unsigned BitWidth = Mask->getType()->getScalarSizeInBits();
+    KnownBits Known(BitWidth);
+    if (IC.SimplifyDemandedBits(&II, 2, APInt::getSignMask(BitWidth), Known))
+      return &II;
 
-    if (Mask->getType()->isIntOrIntVectorTy()) {
-      KnownBits Known(BitWidth);
-      if (IC.SimplifyDemandedBits(&II, 2, APInt::getSignMask(BitWidth), Known))
-        return &II;
-    } else if (auto *BC = dyn_cast<BitCastInst>(Mask)) {
-      if (BC->hasOneUse()) {
-        Value *Src = BC->getOperand(0);
-        if (Src->getType()->isIntOrIntVectorTy()) {
-          unsigned SrcBitWidth = Src->getType()->getScalarSizeInBits();
-          if (SrcBitWidth == BitWidth) {
-            KnownBits KnownSrc(SrcBitWidth);
-            if (IC.SimplifyDemandedBits(BC, 0, APInt::getSignMask(SrcBitWidth),
-                                        KnownSrc))
-              return &II;
-          }
-        }
-      }
-    }
     Mask = InstCombiner::peekThroughBitcast(Mask);
 
     // Bitshift upto the signbit can always be converted to an efficient
@@ -3424,6 +3389,31 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
     simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts);
     simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts);
     // NOTE: madd(undef,undef) != undef.
+    break;
+  }
+
+  case Intrinsic::x86_sse41_dpps:
+  case Intrinsic::x86_sse41_dppd:
+  case Intrinsic::x86_avx_dp_ps_256: {
+    // DPPS/DPPD - demand the imm[7:4] src elements only for lanes where a
+    // demanded dst element is selected by imm[3:0].
+    unsigned NumEltsPerLane = 128 / II.getType()->getScalarSizeInBits();
+    unsigned NumLanes = VWidth / NumEltsPerLane;
+    const APInt &Imm = cast<ConstantInt>(II.getArgOperand(2))->getValue();
+    APInt DstMask = Imm.extractBits(NumEltsPerLane, 0);
+    APInt SrcMask = Imm.extractBits(NumEltsPerLane, 4);
+    APInt OpDemandedElts(VWidth, 0);
+    for (unsigned Lane = 0; Lane != NumLanes; ++Lane) {
+      unsigned LaneStart = Lane * NumEltsPerLane;
+      APInt LaneDemanded = DemandedElts.extractBits(NumEltsPerLane, LaneStart);
+      if (LaneDemanded.intersects(DstMask))
+        OpDemandedElts.insertBits(SrcMask, LaneStart);
+    }
+    APInt Op0UndefElts(VWidth, 0);
+    APInt Op1UndefElts(VWidth, 0);
+    simplifyAndSetOp(&II, 0, OpDemandedElts, Op0UndefElts);
+    simplifyAndSetOp(&II, 1, OpDemandedElts, Op1UndefElts);
+    // NOTE: dp(undef,undef) != undef.
     break;
   }
 

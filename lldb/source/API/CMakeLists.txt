@@ -71,6 +71,7 @@ add_lldb_library(liblldb ${liblldb_library_type} ${option_framework}
   SBFrameList.cpp
   SBFunction.cpp
   SBHostOS.cpp
+  SBInitializationOptions.cpp
   SBInstruction.cpp
   SBInstructionList.cpp
   SBLanguageRuntime.cpp
@@ -96,6 +97,7 @@ add_lldb_library(liblldb ${liblldb_library_type} ${option_framework}
   SBSection.cpp
   SBSourceManager.cpp
   SBStatisticsOptions.cpp
+  SBStopReturnValue.cpp
   SBStream.cpp
   SBStringList.cpp
   SBStructuredData.cpp
@@ -322,8 +324,7 @@ foreach(header
         ${LLDB_SOURCE_DIR}/scripts/version-header-fix.py
         -i ${header} -o ${staged_header}
         -m ${LLDB_VERSION_MAJOR} -n ${LLDB_VERSION_MINOR} -p ${LLDB_VERSION_PATCH})
-  endif()
-  if(unifdef_EXECUTABLE)
+  elseif(unifdef_EXECUTABLE)
     # unifdef returns 0 when the file is unchanged and 1 if something was changed.
     # That means if we successfully remove SWIG code, the build system believes
     # that the command has failed and stops. This is undesirable.

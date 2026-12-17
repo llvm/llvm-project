@@ -25,7 +25,20 @@ namespace LIBC_NAMESPACE_DECL {
 namespace linux_syscalls {
 
 LIBC_INLINE ErrorOr<int> setuid(uid_t uid) {
-  return syscall_checked<int>(SYS_setuid, uid);
+#if defined(SYS_setuid32)
+  LIBC_SANITIZER_SYSCALL_PRE(setuid32, uid);
+  auto syscall_ret = syscall_checked<int>(SYS_setuid32, uid);
+  LIBC_SANITIZER_SYSCALL_POST(setuid32, syscall_result_to_long(syscall_ret),
+                              uid);
+  return syscall_ret;
+#elif defined(SYS_setuid)
+  LIBC_SANITIZER_SYSCALL_PRE(setuid, uid);
+  auto syscall_ret = syscall_checked<int>(SYS_setuid, uid);
+  LIBC_SANITIZER_SYSCALL_POST(setuid, syscall_result_to_long(syscall_ret), uid);
+  return syscall_ret;
+#else
+#error "SYS_setuid and SYS_setuid32 syscalls not available."
+#endif
 }
 
 } // namespace linux_syscalls
