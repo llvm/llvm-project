@@ -555,6 +555,32 @@ for.end:
   ret void
 }
 
+; CHECK-LABEL: replicated_call_used_by_call
+; CHECK: LV: Scalarizing:  %call.0 = call i32 @foo(i32 %l) #2
+; CHECK: LV: Scalarizing:  %call.1 = call i32 @foo(i32 %call.0) #2
+; CHECK: Cost of 28 for VF 2: REPLICATE ir<%call.0> = call @foo(ir<%l>)
+; CHECK: Cost of 24 for VF 2: REPLICATE ir<%call.1> = call @foo(ir<%call.0>)
+
+define void @replicated_call_used_by_call(ptr %a, i64 %n) {
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+  %l = load i32, ptr %gep.a, align 4
+  %call.0 = call i32 @foo(i32 %l) #0
+  %call.1 = call i32 @foo(i32 %call.0) #0
+  %add = add i32 %call.0, %call.1
+  store i32 %add, ptr %gep.a, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp slt i64 %iv.next, %n
+  br i1 %ec, label %loop, label %exit
+
+exit:
+  ret void
+}
+
 declare i32 @foo(i32) speculatable willreturn nounwind memory(none)
 declare <4 x i32> @foo_vec(<4 x i32>)
 
