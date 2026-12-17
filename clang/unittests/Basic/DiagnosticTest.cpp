@@ -14,6 +14,8 @@
 #include "clang/Basic/FileManager.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Basic/SourceManager.h"
+#include "llvm/ADT/APInt.h"
+#include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/ADT/StringRef.h"
@@ -212,6 +214,34 @@ TEST(DiagnosticTest, reportAcceptsStringViewMessage) {
 
   EXPECT_THAT(CaptureConsumer.StoredDiags,
               ElementsAre(WithMessage(HasSubstr("diagnostic"))));
+}
+
+TEST(DiagnosticTest, integerDigitSeparators) {
+  DiagnosticOptions DiagOpts;
+  DiagnosticsEngine Diags(DiagnosticIDs::create(), DiagOpts);
+
+  CaptureDiagnosticConsumer CaptureConsumer;
+  Diags.setClient(&CaptureConsumer, /*ShouldOwnClient=*/false);
+
+  unsigned ID =
+      Diags.getCustomDiagID(DiagnosticsEngine::Error, "s=%0 u=%1 neg=%2");
+  Diags.Report(ID) << 1024 << 1048576u << -1048576;
+
+  unsigned BoundaryID =
+      Diags.getCustomDiagID(DiagnosticsEngine::Error, "lo=%0 hi=%1");
+  Diags.Report(BoundaryID) << 99999 << 100000;
+
+  unsigned APID =
+      Diags.getCustomDiagID(DiagnosticsEngine::Error, "small=%0 big=%1 s=%2");
+  Diags.Report(APID) << llvm::APSInt::get(4096) << llvm::APInt(64, 1048576)
+                     << llvm::APSInt::get(-1048576);
+
+  ASSERT_EQ(CaptureConsumer.StoredDiags.size(), 3u);
+  EXPECT_EQ(CaptureConsumer.StoredDiags[0].getMessage(),
+            "s=1024 u=1'048'576 neg=-1'048'576");
+  EXPECT_EQ(CaptureConsumer.StoredDiags[1].getMessage(), "lo=99999 hi=100'000");
+  EXPECT_EQ(CaptureConsumer.StoredDiags[2].getMessage(),
+            "small=4096 big=1'048'576 s=-1'048'576");
 }
 
 class SuppressionMappingTest : public testing::Test {

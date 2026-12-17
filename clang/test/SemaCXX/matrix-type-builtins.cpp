@@ -71,9 +71,9 @@ void test_column_major_load_constexpr(unsigned *Ptr) {
   (void)__builtin_matrix_column_major_load(Ptr, 2, 2, constexpr1());
   // expected-error@-1 {{stride must be greater or equal to the number of rows}}
   (void)__builtin_matrix_column_major_load(Ptr, constexpr_neg1(), 2, 4);
-  // expected-error@-1 {{row dimension is outside the allowed range [1, 1048575]}}
+  // expected-error@-1 {{row dimension is outside the allowed range [1, 1'048'575]}}
   (void)__builtin_matrix_column_major_load(Ptr, 2, constexpr_neg1(), 4);
-  // expected-error@-1 {{column dimension is outside the allowed range [1, 1048575]}}
+  // expected-error@-1 {{column dimension is outside the allowed range [1, 1'048'575]}}
 }
 
 struct IntWrapper {

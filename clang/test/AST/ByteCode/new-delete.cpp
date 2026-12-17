@@ -146,7 +146,7 @@ namespace ThisPtrInRunRecordDestructor {
 #if 0
 consteval int largeArray1(bool b) {
   if (b) {
-    int *a = new int[1ull<<32]; // both-note {{cannot allocate array; evaluated array bound 4294967296 is too large}}
+    int *a = new int[1ull<<32]; // both-note {{cannot allocate array; evaluated array bound 4'294'967'296 is too large}}
     delete[] a;
   }
   return 1;
@@ -157,7 +157,7 @@ static_assert(largeArray1(true) == 1, ""); // both-error {{not an integral const
 
 consteval int largeArray2(bool b) {
   if (b) {
-    S *a = new S[1ull<<32]; // both-note {{cannot allocate array; evaluated array bound 4294967296 is too large}}
+    S *a = new S[1ull<<32]; // both-note {{cannot allocate array; evaluated array bound 4'294'967'296 is too large}}
     delete[] a;
   }
   return 1;
@@ -316,7 +316,7 @@ namespace NowThrowNew {
   static_assert(!erroneous_array_bound_nothrow2(1LL << 62));
 
   constexpr bool erroneous_array_bound(long long n) {
-    delete[] new int[n]; // both-note {{array bound -1 is negative}} both-note {{array bound 4611686018427387904 is too large}}
+    delete[] new int[n]; // both-note {{array bound -1 is negative}} both-note {{array bound 4'611'686'018'427'387'904 is too large}}
     return true;
   }
   static_assert(erroneous_array_bound(3));
@@ -849,7 +849,7 @@ namespace Limits {
   };
 
   constexpr std::size_t s = S<std::size_t>(~0UL)[42]; // both-error {{constexpr variable 's' must be initialized by a constant expression}} \
-                                                      // both-note@#alloc {{cannot allocate array; evaluated array bound 2305843009213693951 is too large}} \
+                                                      // both-note@#alloc {{cannot allocate array; evaluated array bound 2'305'843'009'213'693'951 is too large}} \
                                                       // both-note {{in call to}}
 #endif
 }

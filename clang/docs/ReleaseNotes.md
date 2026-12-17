@@ -1064,6 +1064,13 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   through a typedef or alias, which made messages show identical types such as
   `'S3<S2<...>>'` and `'S3<S2<...>>'`. (#GH180046)
 
+- Large integer values in diagnostics are now rendered with digit-group
+  separators (e.g. `1'048'576`) to make them easier to read. To avoid
+  distracting separators on small, familiar values (e.g. `1024`), decimal
+  values only receive separators once they reach hundreds of thousands. This is
+  handled centrally by the diagnostics engine, so it applies consistently to
+  every diagnostic. (#GH211770)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping

@@ -2,7 +2,7 @@
 // RUN: %clang_cc1 -triple i586-intel-elfiamcu -fsyntax-only -verify %s
 
 int x __attribute__((aligned(3))); // expected-error {{requested alignment is not a power of 2}}
-int y __attribute__((aligned(1ull << 33))); // expected-error {{requested alignment must be 4294967296 bytes or smaller}}
+int y __attribute__((aligned(1ull << 33))); // expected-error {{requested alignment must be 4'294'967'296 bytes or smaller}}
 int y __attribute__((aligned(1ull << 32)));
 
 // PR26444
@@ -17,7 +17,7 @@ short g0_chk[__alignof__(g0) == 4 ? 1 : -1];
 short g0_chk[__alignof__(g0) == 16 ? 1 : -1];
 
 // GH50534
-int z __attribute__((aligned((__int128_t)0x1234567890abcde0ULL << 64))); // expected-error {{requested alignment must be 4294967296 bytes or smaller}}
+int z __attribute__((aligned((__int128_t)0x1234567890abcde0ULL << 64))); // expected-error {{requested alignment must be 4'294'967'296 bytes or smaller}}
 #endif
 
 typedef char ueber_aligned_char __attribute__((aligned(8)));

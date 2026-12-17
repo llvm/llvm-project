@@ -890,7 +890,7 @@ namespace dynamic_alloc {
   static_assert(run_dtors_on_array_filler());
 
   constexpr bool erroneous_array_bound(long long n) {
-    delete[] new int[n]; // expected-note {{array bound -1 is negative}} expected-note {{array bound 4611686018427387904 is too large}}
+    delete[] new int[n]; // expected-note {{array bound -1 is negative}} expected-note {{array bound 4'611'686'018'427'387'904 is too large}}
     return true;
   }
   static_assert(erroneous_array_bound(3));

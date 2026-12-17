@@ -289,9 +289,9 @@ namespace incdec {
 #endif
 
 #if __cplusplus <= 202002L
-  constexpr int overflow_int_inc_1 = ref(0x7fffffff)++; // expected-error {{constant}} expected-note {{2147483648}}
+  constexpr int overflow_int_inc_1 = ref(0x7fffffff)++; // expected-error {{constant}} expected-note {{2'147'483'648}}
   constexpr int overflow_int_inc_1_ok = ref(0x7ffffffe)++;
-  constexpr int overflow_int_inc_2 = ++ref(0x7fffffff); // expected-error {{constant}} expected-note {{2147483648}}
+  constexpr int overflow_int_inc_2 = ++ref(0x7fffffff); // expected-error {{constant}} expected-note {{2'147'483'648}}
   constexpr int overflow_int_inc_2_ok = ++ref(0x7ffffffe);
 
   // inc/dec on short can't overflow because we promote to int first
@@ -449,7 +449,7 @@ namespace compound_assign {
   constexpr bool test_overflow() {
     T a = 1;
     while (a != a / 2)
-      a *= 2; // expected-note {{value 2147483648 is outside the range}} expected-note {{ 9223372036854775808 }}
+      a *= 2; // expected-note {{value 2'147'483'648 is outside the range}} expected-note {{ 9'223'372'036'854'775'808 }}
     return true;
   }
 
@@ -1047,7 +1047,7 @@ constexpr int S = sum(Cs); // expected-error{{must be initialized by a constant 
 
 constexpr void PR28739(int n) { // cxx14_20-error {{never produces a constant}}
   int *p = &n;                  // expected-note {{array 'p' declared here}}
-  p += (__int128)(unsigned long)-1; // cxx14_20-note {{cannot refer to element 18446744073709551615 of non-array object in a constant expression}}
+  p += (__int128)(unsigned long)-1; // cxx14_20-note {{cannot refer to element 18'446'744'073'709'551'615 of non-array object in a constant expression}}
   // expected-warning@-1 {{the pointer incremented by 18'446'744'073'709'551'615 refers past the last possible element for an array in 64-bit address space containing 32-bit (4-byte) elements (max possible 4'611'686'018'427'387'904 elements)}}
 }
 

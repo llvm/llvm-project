@@ -656,12 +656,12 @@ namespace cwg649 { // cwg649: 3.5
 #if __cplusplus >= 201103L
 // Maximum alignment is 8192 bytes for Windows, and 4 GB for Linux
 alignas(0x200000000) int n;
-// since-cxx11-error-re@-1 {{{{requested alignment must be (8192|4294967296) bytes or smaller}}}}
+// since-cxx11-error-re@-1 {{{{requested alignment must be (8192|4'294'967'296) bytes or smaller}}}}
 struct alignas(0x200000000) X {};
-// since-cxx11-error-re@-1 {{{{requested alignment must be (8192|4294967296) bytes or smaller}}}}
+// since-cxx11-error-re@-1 {{{{requested alignment must be (8192|4'294'967'296) bytes or smaller}}}}
 struct Y {
   int n alignas(0x200000000);
-  // since-cxx11-error-re@-1 {{{{requested alignment must be (8192|4294967296) bytes or smaller}}}}
+  // since-cxx11-error-re@-1 {{{{requested alignment must be (8192|4'294'967'296) bytes or smaller}}}}
 };
   struct alignas(256) Z {};
   // This part is superseded by cwg2130 and eventually by aligned allocation support.

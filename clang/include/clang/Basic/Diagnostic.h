@@ -1486,19 +1486,22 @@ inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
   return DB;
 }
 
+/// Format \p Val in decimal for use in a diagnostic, inserting digit-group
+/// separators if the value is large enough to benefit from them.
+///
+/// This should only be used to implement the streaming of integer arguments
+/// into diagnostics; call sites should pass integers to diagnostics directly.
+SmallString<32> formatDiagnosticInteger(const llvm::APInt &Val, bool Signed);
+
 inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
                                              const llvm::APSInt &Int) {
-  DB.AddString(toString(Int, /*Radix=*/10, Int.isSigned(),
-                        /*formatAsCLiteral=*/false,
-                        /*UpperCase=*/true, /*InsertSeparators=*/true));
+  DB.AddString(formatDiagnosticInteger(Int, Int.isSigned()));
   return DB;
 }
 
 inline const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,
                                              const llvm::APInt &Int) {
-  DB.AddString(toString(Int, /*Radix=*/10, /*Signed=*/false,
-                        /*formatAsCLiteral=*/false,
-                        /*UpperCase=*/true, /*InsertSeparators=*/true));
+  DB.AddString(formatDiagnosticInteger(Int, /*Signed=*/false));
   return DB;
 }
 

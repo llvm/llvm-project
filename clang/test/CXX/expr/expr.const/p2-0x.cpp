@@ -145,12 +145,12 @@ namespace UndefinedBehavior {
   }
 
   constexpr int int_min = ~0x7fffffff;
-  constexpr int minus_int_min = -int_min; // expected-error {{constant expression}} expected-note {{value 2147483648 is outside the range}}
-  constexpr int minus_int_min_from_shift = -(1<<31); // expected-error {{constant expression}} expected-note {{value 2147483648 is outside the range}}
+  constexpr int minus_int_min = -int_min; // expected-error {{constant expression}} expected-note {{value 2'147'483'648 is outside the range}}
+  constexpr int minus_int_min_from_shift = -(1<<31); // expected-error {{constant expression}} expected-note {{value 2'147'483'648 is outside the range}}
   constexpr int div0 = 3 / 0; // expected-error {{constant expression}} expected-note {{division by zero}}
   constexpr int mod0 = 3 % 0; // expected-error {{constant expression}} expected-note {{division by zero}}
-  constexpr int int_min_div_minus_1 = int_min / -1; // expected-error {{constant expression}} expected-note {{value 2147483648 is outside the range}}
-  constexpr int int_min_mod_minus_1 = int_min % -1; // expected-error {{constant expression}} expected-note {{value 2147483648 is outside the range}}
+  constexpr int int_min_div_minus_1 = int_min / -1; // expected-error {{constant expression}} expected-note {{value 2'147'483'648 is outside the range}}
+  constexpr int int_min_mod_minus_1 = int_min % -1; // expected-error {{constant expression}} expected-note {{value 2'147'483'648 is outside the range}}
 
   constexpr int shl_m1 = 0 << -1; // expected-error {{constant expression}} expected-note {{negative shift count -1}}
   constexpr int shl_0 = 0 << 0; // ok
@@ -231,35 +231,35 @@ namespace UndefinedBehavior {
   namespace Overflow {
     // Signed int overflow.
     constexpr int n1 = 2 * 3 * 3 * 7 * 11 * 31 * 151 * 331; // ok
-    constexpr int n2 = 65536 * 32768; // expected-error {{constant expression}} expected-note {{value 2147483648 is outside the range of }}
+    constexpr int n2 = 65536 * 32768; // expected-error {{constant expression}} expected-note {{value 2'147'483'648 is outside the range of }}
     constexpr int n3 = n1 + 1; // ok
-    constexpr int n4 = n3 + 1; // expected-error {{constant expression}} expected-note {{value 2147483648 is outside the range of }}
+    constexpr int n4 = n3 + 1; // expected-error {{constant expression}} expected-note {{value 2'147'483'648 is outside the range of }}
     constexpr int n5 = -65536 * 32768; // ok
-    constexpr int n6 = 3 * -715827883; // expected-error {{constant expression}} expected-note {{value -2147483649 is outside the range of }}
+    constexpr int n6 = 3 * -715827883; // expected-error {{constant expression}} expected-note {{value -2'147'483'649 is outside the range of }}
     constexpr int n7 = -n3 + -1; // ok
-    constexpr int n8 = -1 + n7; // expected-error {{constant expression}} expected-note {{value -2147483649 is outside the range of }}
+    constexpr int n8 = -1 + n7; // expected-error {{constant expression}} expected-note {{value -2'147'483'649 is outside the range of }}
     constexpr int n9 = n3 - 0; // ok
-    constexpr int n10 = n3 - -1; // expected-error {{constant expression}} expected-note {{value 2147483648 is outside the range of }}
+    constexpr int n10 = n3 - -1; // expected-error {{constant expression}} expected-note {{value 2'147'483'648 is outside the range of }}
     constexpr int n11 = -1 - n3; // ok
-    constexpr int n12 = -2 - n3; // expected-error {{constant expression}} expected-note {{value -2147483649 is outside the range of }}
-    constexpr int n13 = n5 + n5; // expected-error {{constant expression}} expected-note {{value -4294967296 is outside the range of }}
-    constexpr int n14 = n3 - n5; // expected-error {{constant expression}} expected-note {{value 4294967295 is outside the range of }}
-    constexpr int n15 = n5 * n5; // expected-error {{constant expression}} expected-note {{value 4611686018427387904 is outside the range of }}
+    constexpr int n12 = -2 - n3; // expected-error {{constant expression}} expected-note {{value -2'147'483'649 is outside the range of }}
+    constexpr int n13 = n5 + n5; // expected-error {{constant expression}} expected-note {{value -4'294'967'296 is outside the range of }}
+    constexpr int n14 = n3 - n5; // expected-error {{constant expression}} expected-note {{value 4'294'967'295 is outside the range of }}
+    constexpr int n15 = n5 * n5; // expected-error {{constant expression}} expected-note {{value 4'611'686'018'427'387'904 is outside the range of }}
     constexpr signed char c1 = 100 * 2; // ok expected-warning{{changes value}}
     constexpr signed char c2 = '\x64' * '\2'; // also ok  expected-warning{{changes value}}
     constexpr long long ll1 = 0x7fffffffffffffff; // ok
-    constexpr long long ll2 = ll1 + 1; // expected-error {{constant}} expected-note {{ 9223372036854775808 }}
+    constexpr long long ll2 = ll1 + 1; // expected-error {{constant}} expected-note {{ 9'223'372'036'854'775'808 }}
     constexpr long long ll3 = -ll1 - 1; // ok
-    constexpr long long ll4 = ll3 - 1; // expected-error {{constant}} expected-note {{ -9223372036854775809 }}
-    constexpr long long ll5 = ll3 * ll3; // expected-error {{constant}} expected-note {{ 85070591730234615865843651857942052864 }}
+    constexpr long long ll4 = ll3 - 1; // expected-error {{constant}} expected-note {{ -9'223'372'036'854'775'809 }}
+    constexpr long long ll5 = ll3 * ll3; // expected-error {{constant}} expected-note {{ 85'070'591'730'234'615'865'843'651'857'942'052'864 }}
 
     // Yikes.
     char melchizedek[2200000000];
     typedef decltype(melchizedek[1] - melchizedek[0]) ptrdiff_t;
     constexpr ptrdiff_t d1 = &melchizedek[0x7fffffff] - &melchizedek[0]; // ok
-    constexpr ptrdiff_t d2 = &melchizedek[0x80000000u] - &melchizedek[0]; // expected-error {{constant expression}} expected-note {{ 2147483648 }}
+    constexpr ptrdiff_t d2 = &melchizedek[0x80000000u] - &melchizedek[0]; // expected-error {{constant expression}} expected-note {{ 2'147'483'648 }}
     constexpr ptrdiff_t d3 = &melchizedek[0] - &melchizedek[0x80000000u]; // ok
-    constexpr ptrdiff_t d4 = &melchizedek[0] - &melchizedek[0x80000001u]; // expected-error {{constant expression}} expected-note {{ -2147483649 }}
+    constexpr ptrdiff_t d4 = &melchizedek[0] - &melchizedek[0x80000001u]; // expected-error {{constant expression}} expected-note {{ -2'147'483'649 }}
 
     // Unsigned int overflow.
     static_assert(65536u * 65536u == 0u, ""); // ok
@@ -305,7 +305,7 @@ constexpr float negpi = -pi; // expect no error on unary operator
 namespace CompoundAssignment {
 constexpr int rem() { // expected-error {{constexpr function never produces a constant expression}}
     int x = ~__INT_MAX__;
-    return x%=-1; // cxx20-note {{value 2147483648 is outside the range of representable values of type 'int'}}
+    return x%=-1; // cxx20-note {{value 2'147'483'648 is outside the range of representable values of type 'int'}}
 }
 }
 #endif

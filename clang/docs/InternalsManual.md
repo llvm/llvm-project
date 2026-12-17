@@ -245,6 +245,14 @@ they should be discussed before they are added. If you are creating a lot of
 repetitive diagnostics and/or have an idea for a useful formatter, please bring
 it up on the cfe-dev mailing list.
 
+Integer arguments without a format specifier are rendered in decimal. Large
+values are automatically formatted with digit-group separators (e.g.
+`1'048'576`) to make them easier to read. To avoid distracting separators on
+small, familiar values (e.g. `1024`), separators are only inserted once a value
+reaches hundreds of thousands. The same rule applies to plain integer arguments
+and to `llvm::APInt`/`llvm::APSInt` arguments, so individual call sites should
+pass integers directly to the diagnostic instead of formatting them themselves.
+
 Here are the different diagnostic argument formats currently supported by
 Clang:
 

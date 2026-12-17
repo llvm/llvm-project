@@ -10,10 +10,10 @@ __global__ void use_huge_lds() {
   huge[0] = 2;
 }
 
-// CHECK: <stdin>:[[@LINE-5]]:17: error: local memory (480000) exceeds limit (65536) in 'void use_huge_lds<int>()'
+// CHECK: <stdin>:[[@LINE-5]]:17: error: local memory (480'000) exceeds limit (65536) in 'void use_huge_lds<int>()'
 template
 __global__ void use_huge_lds<int>();
 
-// CHECK: <stdin>:[[@LINE-9]]:17: error: local memory (960000) exceeds limit (65536) in 'void use_huge_lds<double>()'
+// CHECK: <stdin>:[[@LINE-9]]:17: error: local memory (960'000) exceeds limit (65536) in 'void use_huge_lds<double>()'
 template
 __global__ void use_huge_lds<double>();

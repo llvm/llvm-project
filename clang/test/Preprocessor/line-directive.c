@@ -17,7 +17,7 @@
 #line 'a'            // expected-error {{#line directive requires a positive integer argument}}
 #line 0              // expected-warning {{#line directive with zero argument is a GNU extension}}
 #line 00             // expected-warning {{#line directive with zero argument is a GNU extension}}
-#line 2147483648     // expected-warning {{C requires #line number to be less than 2147483648, allowed as extension}}
+#line 2147483648     // expected-warning {{C requires #line number to be less than 2'147'483'648, allowed as extension}}
 #line 42             // ok
 #line 44 'a'         // expected-error {{invalid filename for #line directive}}
 #line 46 "foo/bar/baz.h"  // ok
@@ -141,7 +141,7 @@ undefined t; // expected-error {{unknown type name 'undefined'}}
 #line 282 <foo> // expected-error {{invalid filename for #line directive}}
 
 // RUN: not %clang_cc1 -E %s -o /dev/null 2>&1 | FileCheck %s --strict-whitespace --check-prefix=CHECK-MAX
-#line 4294967295 "max.c" // expected-warning {{C requires #line number to be less than 2147483648, allowed as extension}}
+#line 4294967295 "max.c" // expected-warning {{C requires #line number to be less than 2'147'483'648, allowed as extension}}
 int line_max_1[__LINE__ == 4294967295U ? 1 : -1];
 int line_max_2[__LINE__ == 4294967295U ? 1 : -1];
 #error MAXLINE

@@ -106,14 +106,14 @@ constexpr bool wrap_is_aligned(T ptr, long align) {
   return __builtin_is_aligned(ptr, align);
   // expected-note@-1{{requested alignment -3 is not a positive power of two}}
   // expected-note@-2{{requested alignment 19 is not a positive power of two}}
-  // expected-note@-3{{requested alignment must be 128 or less for type 'char'; 4194304 is invalid}}
+  // expected-note@-3{{requested alignment must be 128 or less for type 'char'; 4'194'304 is invalid}}
 }
 template <typename T>
 constexpr T wrap_align_up(T ptr, long align) {
   return __builtin_align_up(ptr, align);
   // expected-note@-1{{requested alignment -2 is not a positive power of two}}
   // expected-note@-2{{requested alignment 18 is not a positive power of two}}
-  // expected-note@-3{{requested alignment must be 2147483648 or less for type 'int'; 8589934592 is invalid}}
+  // expected-note@-3{{requested alignment must be 2'147'483'648 or less for type 'int'; 8'589'934'592 is invalid}}
   // expected-error@-4{{operand of type 'bool' where arithmetic or pointer type is required}}
 }
 
@@ -122,7 +122,7 @@ constexpr T wrap_align_down(T ptr, long align) {
   return __builtin_align_down(ptr, align);
   // expected-note@-1{{requested alignment -1 is not a positive power of two}}
   // expected-note@-2{{requested alignment 17 is not a positive power of two}}
-  // expected-note@-3{{requested alignment must be 32768 or less for type 'short'; 1048576 is invalid}}
+  // expected-note@-3{{requested alignment must be 32768 or less for type 'short'; 1'048'576 is invalid}}
 }
 
 constexpr int a1 = wrap_align_up(22, 32);

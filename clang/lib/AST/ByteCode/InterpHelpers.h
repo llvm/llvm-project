@@ -170,7 +170,7 @@ bool CheckArraySize(InterpState &S, CodePtr OpPC, SizeT NumElements,
   if (NumElements.isNegative()) {
     if (!IsNoThrow)
       S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_new_negative)
-          << NumElements.toDiagnosticString(S.getASTContext());
+          << NumElements.toAPSInt();
     return false;
   }
 
@@ -185,7 +185,7 @@ bool CheckArraySize(InterpState &S, CodePtr OpPC, SizeT NumElements,
       NumElements > MaxElements) {
     if (!IsNoThrow)
       S.FFDiag(S.Current->getSource(OpPC), diag::note_constexpr_new_too_large)
-          << NumElements.toDiagnosticString(S.getASTContext());
+          << NumElements.toAPSInt();
     return false;
   }
   return true;

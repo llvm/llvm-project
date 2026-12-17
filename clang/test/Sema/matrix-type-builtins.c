@@ -65,14 +65,14 @@ void column_major_load(float *p1, int *p2, _Bool *p3, struct Foo *p4) {
   // expected-error@-1 {{1st argument must be a pointer to a valid matrix element type}}
 
   sx5x10_t a10 = __builtin_matrix_column_major_load(p1, 1ull << 21, 10, 6);
-  // expected-error@-1 {{row dimension is outside the allowed range [1, 1048575}}
+  // expected-error@-1 {{row dimension is outside the allowed range [1, 1'048'575}}
   sx5x10_t a11 = __builtin_matrix_column_major_load(p1, 10, 1ull << 21, 10);
-  // expected-error@-1 {{column dimension is outside the allowed range [1, 1048575}}
+  // expected-error@-1 {{column dimension is outside the allowed range [1, 1'048'575}}
 
   sx5x10_t a12 = __builtin_matrix_column_major_load(
       10,         // expected-error {{1st argument must be a pointer to a valid matrix element type}}
-      1ull << 21, // expected-error {{row dimension is outside the allowed range [1, 1048575]}}
-      1ull << 21, // expected-error {{column dimension is outside the allowed range [1, 1048575]}}
+      1ull << 21, // expected-error {{row dimension is outside the allowed range [1, 1'048'575]}}
+      1ull << 21, // expected-error {{column dimension is outside the allowed range [1, 1'048'575]}}
       "");        // expected-error {{incompatible pointer to integer conversion casting 'char[1]' to type '__size_t' (aka 'unsigned long')}}
 
   sx5x10_t a13 = __builtin_matrix_column_major_load(

@@ -2492,15 +2492,15 @@ namespace PointerArithmeticOverflow {
   int n;
   int a[1];
   constexpr int *b = &n + 1 + (long)-1;
-  constexpr int *c = &n + 1 + (unsigned long)-1; // expected-error {{constant expression}} expected-note {{cannot refer to element 1844}}
+  constexpr int *c = &n + 1 + (unsigned long)-1; // expected-error {{constant expression}} expected-note {{cannot refer to element 18'446'744'073'709'551'616}}
   constexpr int *d = &n + 1 - (unsigned long)1;
   constexpr int *e = a + 1 + (long)-1;
-  constexpr int *f = a + 1 + (unsigned long)-1; // expected-error {{constant expression}} expected-note {{cannot refer to element 1844}}
+  constexpr int *f = a + 1 + (unsigned long)-1; // expected-error {{constant expression}} expected-note {{cannot refer to element 18'446'744'073'709'551'616}}
   constexpr int *g = a + 1 - (unsigned long)1;
 
-  constexpr int *p = (&n + 1) + (unsigned __int128)-1; // expected-error {{constant expression}} expected-note {{cannot refer to element 3402}}
-  constexpr int *q = (&n + 1) - (unsigned __int128)-1; // expected-error {{constant expression}} expected-note {{cannot refer to element -3402}}
-  constexpr int *r = &(&n + 1)[(unsigned __int128)-1]; // expected-error {{constant expression}} expected-note {{cannot refer to element 3402}}
+  constexpr int *p = (&n + 1) + (unsigned __int128)-1; // expected-error {{constant expression}} expected-note {{cannot refer to element 340'282'366'920'938'463'463'374'607'431'768'211'456}}
+  constexpr int *q = (&n + 1) - (unsigned __int128)-1; // expected-error {{constant expression}} expected-note {{cannot refer to element -340'282'366'920'938'463'463'374'607'431'768'211'454}}
+  constexpr int *r = &(&n + 1)[(unsigned __int128)-1]; // expected-error {{constant expression}} expected-note {{cannot refer to element 340'282'366'920'938'463'463'374'607'431'768'211'456}}
 }
 
 namespace PR40430 {
@@ -2643,7 +2643,7 @@ void testValueInRangeOfEnumerationValues() {
   constexpr EMaxInt x19 = static_cast<EMaxInt>(__INT_MAX__-1);
   constexpr EMaxInt x20 = static_cast<EMaxInt>((long)__INT_MAX__+1);
   // expected-error@-1 {{constexpr variable 'x20' must be initialized by a constant expression}}
-  // expected-note@-2 {{integer value 2147483648 is outside the valid range of values [-2147483648, 2147483647] for the enumeration type 'EMaxInt'}}
+  // expected-note@-2 {{integer value 2147483648 is outside the valid range of values [-2'147'483'648, 2'147'483'647] for the enumeration type 'EMaxInt'}}
 
   const NumberType neg_one = (NumberType) ((NumberType) 0 - (NumberType) 1); // ok, not a constant expression context
   constexpr NumberType neg_one_constexpr = neg_one;

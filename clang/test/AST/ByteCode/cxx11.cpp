@@ -147,7 +147,7 @@ void testValueInRangeOfEnumerationValues() {
   constexpr EMaxInt x19 = static_cast<EMaxInt>(__INT_MAX__-1);
   constexpr EMaxInt x20 = static_cast<EMaxInt>((long)__INT_MAX__+1);
   // both-error@-1 {{constexpr variable 'x20' must be initialized by a constant expression}}
-  // both-note@-2 {{integer value 2147483648 is outside the valid range of values [-2147483648, 2147483647] for the enumeration type 'EMaxInt'}}
+  // both-note@-2 {{integer value 2147483648 is outside the valid range of values [-2'147'483'648, 2'147'483'647] for the enumeration type 'EMaxInt'}}
 
   const NumberType neg_one = (NumberType) ((NumberType) 0 - (NumberType) 1); // ok, not a constant expression context
 }
@@ -523,9 +523,9 @@ namespace OpaqueArrayIndex {
   constexpr int *r4 = &a[-1];  // both-error {{constant expression}} \
                                // both-note {{-1 of array of 1 element}}
   constexpr int *q = (&n + 1) - (unsigned __int128)-1; // both-error {{constant expression}} \
-                                                       // both-note {{cannot refer to element -3402}}
+                                                       // both-note {{cannot refer to element -340'282'366'920'938'463'463'374'607'431'768'211'454}}
   constexpr int *f = &a[0] + 1 + (unsigned long)-1; // both-error {{constant expression}} \
-                                                    // both-note {{cannot refer to element 1844}}
+                                                    // both-note {{cannot refer to element 18'446'744'073'709'551'616}}
 
 }
 

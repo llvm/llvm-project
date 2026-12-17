@@ -22,6 +22,7 @@
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Specifiers.h"
 #include "clang/Basic/TokenKinds.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -928,6 +929,33 @@ static void HandleIntegerHumanModifier(int64_t ValNo,
   Out << ValNo;
 }
 
+SmallString<32> clang::formatDiagnosticInteger(const llvm::APInt &Val,
+                                               bool Signed) {
+  constexpr uint64_t SeparatorThreshold = 100'000;
+
+  bool Small =
+      Signed ? Val.abs().ult(SeparatorThreshold) : Val.ult(SeparatorThreshold);
+
+  SmallString<32> Str;
+  Val.toString(Str, /*Radix=*/10, Signed, /*formatAsCLiteral=*/false,
+               /*UpperCase=*/true, /*InsertSeparators=*/!Small);
+  return Str;
+}
+
+static void HandleIntegerDefaultModifier(int64_t Val,
+                                         SmallVectorImpl<char> &OutStr) {
+  OutStr.append(formatDiagnosticInteger(
+      llvm::APInt(64, static_cast<uint64_t>(Val), /*isSigned=*/true),
+      /*Signed=*/true));
+}
+
+static void
+HandleUnsignedIntegerDefaultModifier(uint64_t Val,
+                                     SmallVectorImpl<char> &OutStr) {
+  OutStr.append(
+      formatDiagnosticInteger(llvm::APInt(64, Val), /*Signed=*/false));
+}
+
 /// PluralNumber - Parse an unsigned integer and advance Start.
 static unsigned PluralNumber(const char *&Start, const char *End) {
   // Programming 101: Parse a decimal number :-)
@@ -1313,7 +1341,7 @@ void Diagnostic::FormatDiagnostic(const char *DiagStr, const char *DiagEnd,
         HandleIntegerHumanModifier(Val, OutStr);
       } else {
         assert(ModifierLen == 0 && "Unknown integer modifier");
-        llvm::raw_svector_ostream(OutStr) << Val;
+        HandleIntegerDefaultModifier(Val, OutStr);
       }
       break;
     }
@@ -1333,7 +1361,7 @@ void Diagnostic::FormatDiagnostic(const char *DiagStr, const char *DiagEnd,
         HandleIntegerHumanModifier(Val, OutStr);
       } else {
         assert(ModifierLen == 0 && "Unknown integer modifier");
-        llvm::raw_svector_ostream(OutStr) << Val;
+        HandleUnsignedIntegerDefaultModifier(Val, OutStr);
       }
       break;
     }

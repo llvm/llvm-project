@@ -38,11 +38,8 @@ public:
   }
 
   OptionalDiagnostic &operator<<(const llvm::APSInt &I) {
-    if (Diag) {
-      SmallVector<char, 32> Buffer;
-      I.toString(Buffer);
-      *Diag << StringRef(Buffer.data(), Buffer.size());
-    }
+    if (Diag)
+      *Diag << I;
     return *this;
   }
 

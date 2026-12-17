@@ -2145,11 +2145,7 @@ bool Sema::checkArrayTooLarge(QualType ElementType,
   if (ActiveSizeBits <= ConstantArrayType::getMaxSizeBits(Context))
     return false;
 
-  Diag(Loc, diag::err_array_too_large)
-      << toString(NumElements, 10, NumElements.isSigned(),
-                  /*formatAsCLiteral=*/false, /*UpperCase=*/false,
-                  /*InsertSeparators=*/true)
-      << Range;
+  Diag(Loc, diag::err_array_too_large) << NumElements << Range;
   return true;
 }
 

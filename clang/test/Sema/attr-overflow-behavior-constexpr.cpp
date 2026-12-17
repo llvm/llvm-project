@@ -12,7 +12,7 @@ constexpr wrap_int add(wrap_int a, wrap_int b) {
 }
 
 constexpr no_trap_int sub(no_trap_int a, no_trap_int b) {
-  return a - b; // expected-note {{value -2147483649 is outside the range of representable values of type 'no_trap_int' (aka '__ob_trap int')}}
+  return a - b; // expected-note {{value -2'147'483'649 is outside the range of representable values of type 'no_trap_int' (aka '__ob_trap int')}}
 }
 
 constexpr wrap_int preinc(wrap_int a) {

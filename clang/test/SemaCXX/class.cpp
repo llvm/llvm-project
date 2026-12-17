@@ -58,7 +58,7 @@ public:
 #endif
   static const E evi = 0;
   static const int overflow = 1000000*1000000; // cxx11-error {{in-class initializer for static data member is not a constant expression}} \
-                                               // cxx11-note {{value 1000000000000 is outside the range of representable values of type 'int'}} \
+                                               // cxx11-note {{value 1'000'000'000'000 is outside the range of representable values of type 'int'}} \
                                                // expected-warning {{overflow in expression}}
   static const int overflow_shift = 1<<32; // cxx11-error {{in-class initializer for static data member is not a constant expression}} \
                                            // cxx11-note {{shift count 32 >= width of type 'int' (32 bits)}}

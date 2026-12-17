@@ -104,7 +104,7 @@ void PR8089() {
 // expressions with UB to be non-constant.
 enum { overflow = 123456 * 234567 };
 // expected-error@-1 {{expression is not an integral constant expression}}
-// expected-note@-2 {{value 28958703552 is outside the range of representable values of type 'int'}}
+// expected-note@-2 {{value 28'958'703'552 is outside the range of representable values of type 'int'}}
 #if __cplusplus < 201103L
 // expected-warning@-4 {{overflow in expression; result is -1'106'067'520 with type 'int'}}
 #endif
@@ -116,12 +116,12 @@ enum { overflow_shift = 1 << 32 };
 enum NoFold : int { overflow2 = 123456 * 234567 };
 #if __cplusplus >= 201103L
 // expected-error@-2 {{enumerator value is not a constant expression}}
-// expected-note@-3 {{value 28958703552 is outside the range of representable values}}
+// expected-note@-3 {{value 28'958'703'552 is outside the range of representable values}}
 #else
 // expected-warning@-5 {{enumeration types with a fixed underlying type are a C++11 extension}}
 // expected-warning@-6 {{overflow in expression; result is -1'106'067'520 with type 'int'}}
 // expected-error@-7 {{expression is not an integral constant expression}}
-// expected-note@-8 {{value 28958703552 is outside the range of representable values of type 'int'}}
+// expected-note@-8 {{value 28'958'703'552 is outside the range of representable values of type 'int'}}
 #endif
 enum : int { overflow2_shift = 1 << 32 };
 #if __cplusplus >= 201103L

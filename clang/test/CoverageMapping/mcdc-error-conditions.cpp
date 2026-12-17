@@ -17,7 +17,7 @@ bool func_conditions(bool a, bool b, bool c, bool d, bool e, bool f, bool g) {
 
 // From clang-tidy/misc/MisleadingIdentifier.cpp
 bool func_isR(unsigned CP) {
-  //   TV: :[[@LINE+2]]:10: warning: unsupported MC/DC boolean expression; number of test vectors (2147483647) exceeds max
+  //   TV: :[[@LINE+2]]:10: warning: unsupported MC/DC boolean expression; number of test vectors (2'147'483'647) exceeds max
   // COND: :[[@LINE+1]]:10: warning: unsupported MC/DC boolean expression; number of conditions (287) exceeds max
   return (CP == 0x0590) || (CP == 0x05BE) || (CP == 0x05C0) || (CP == 0x05C3) ||
          (CP == 0x05C6) || (0x05C8 <= CP && CP <= 0x05CF) ||

@@ -65,9 +65,9 @@ static_assert(RemA % 0 == 1, ""); // both-error {{not an integral constant expre
 constexpr _BitInt(32) bottom = -1;
 constexpr _BitInt(32) top = INT_MIN;
 constexpr _BitInt(32) nope = top / bottom;  // both-error {{must be initialized by a constant expression}} \
-                                            // both-note {{value 2147483648 is outside the range}}
+                                            // both-note {{value 2'147'483'648 is outside the range}}
 constexpr _BitInt(32) noooo = top % bottom; // both-error {{must be initialized by a constant expression}} \
-                                            // both-note {{value 2147483648 is outside the range}}
+                                            // both-note {{value 2'147'483'648 is outside the range}}
 
 struct {
   _BitInt(35) void : 33; // both-error {{cannot combine with previous '_BitInt' declaration specifier}}
@@ -103,14 +103,14 @@ static const __int128_t INT128_MIN = -INT128_MAX - 1;
 namespace PointerArithmeticOverflow {
   int n;
   constexpr int *p = (&n + 1) + (unsigned __int128)-1; // both-error {{constant expression}} \
-                                                       // both-note {{cannot refer to element 3402}}
+                                                       // both-note {{cannot refer to element 340'282'366'920'938'463'463'374'607'431'768'211'456}}
 }
 
 namespace BitfieldWidth {
   struct S {
     __int128 foo : 1234;
 #if !defined(_WIN32)
-    // both-warning@-2 {{width of bit-field 'foo' (1'234 bits) exceeds the width of its type; value will be truncated to 128 bits}}
+    // both-warning@-2 {{width of bit-field 'foo' (1234 bits) exceeds the width of its type; value will be truncated to 128 bits}}
 #else
     // both-error@-4 {{width of bit-field 'foo' (1234 bits) exceeds the size of its type (128 bits)}}
 #endif
@@ -140,11 +140,11 @@ namespace i128 {
                                       // both-note {{evaluates to '170141183460469231731687303715884105727 == 0'}}
 
   constexpr int128_t TooMuch2 = INT128_MAX * INT128_MAX; // both-error {{must be initialized by a constant expression}} \
-                                                         // both-note {{value 28948022309329048855892746252171976962977213799489202546401021394546514198529 is outside the range of representable}}
+                                                         // both-note {{value 28'948'022'309'329'048'855'892'746'252'171'976'962'977'213'799'489'202'546'401'021'394'546'514'198'529 is outside the range of representable}}
 
   static const __int128_t INT128_MIN = -INT128_MAX - 1;
   constexpr __int128 A = INT128_MAX + 1; // both-error {{must be initialized by a constant expression}} \
-                                         // both-note {{value 170141183460469231731687303715884105728 is outside the range}}
+                                         // both-note {{value 170'141'183'460'469'231'731'687'303'715'884'105'728 is outside the range}}
   constexpr int128_t Two = (int128_t)1 << 1ul;
   static_assert(Two == 2, "");
   static_assert(Two, "");
@@ -220,7 +220,7 @@ namespace i128 {
   static_assert(Five - Zero == Five, "");
 
   constexpr int128_t Sub1 = INT128_MIN - 1; // both-error {{must be initialized by a constant expression}} \
-                                            // both-note {{-170141183460469231731687303715884105729 is outside the range}}
+                                            // both-note {{-170'141'183'460'469'231'731'687'303'715'884'105'729 is outside the range}}
 }
 
 namespace AddSubOffset {
@@ -264,9 +264,9 @@ namespace IncDec {
     int128_t a = INT128_MAX;
 
     if (Pre)
-      ++a; // both-note {{value 170141183460469231731687303715884105728 is outside the range}}
+      ++a; // both-note {{value 170'141'183'460'469'231'731'687'303'715'884'105'728 is outside the range}}
     else
-      a++; // both-note {{value 170141183460469231731687303715884105728 is outside the range}}
+      a++; // both-note {{value 170'141'183'460'469'231'731'687'303'715'884'105'728 is outside the range}}
     return a;
   }
   static_assert(maxPlus1(true) == 0, ""); // both-error {{not an integral constant expression}} \
@@ -301,7 +301,7 @@ namespace IncDec {
 namespace NegShift {
   constexpr __int128_t a = ((__int128_t)1 << 127);
   static_assert((2 >> a) == 1, ""); // both-error {{not an integral constant expression}} \
-                                    // both-note {{negative shift count -170141183460469231731687303715884105728}}
+                                    // both-note {{negative shift count -170'141'183'460'469'231'731'687'303'715'884'105'728}}
 }
 
 #if __cplusplus >= 201402L
@@ -309,7 +309,7 @@ const __int128_t a = ( (__int128_t)1 << 64 );
 const _BitInt(72) b = ( 1 << 72 ); // both-warning {{shift count >= width of type}}
 constexpr int shifts() { // both-error {{never produces a constant expression}}
   (void)(2 >> a); // both-warning {{shift count >= width of type}} \
-                  // both-note {{shift count 18446744073709551616 >= width of type 'int' (32 bits)}}
+                  // both-note {{shift count 18'446'744'073'709'551'616 >= width of type 'int' (32 bits)}}
   (void)(2 >> b); // ref-warning {{shift count is negative}}
   (void)(2 << a); // both-warning {{shift count >= width of type}}
   (void)(2 << b); // ref-warning {{shift count is negative}}

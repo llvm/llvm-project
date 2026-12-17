@@ -306,7 +306,7 @@ namespace rem {
   static_assert(true % false == 10, ""); // both-error {{not an integral constant expression}} \
                                          // both-note {{division by zero}}
   constexpr int x = INT_MIN % - 1; // both-error {{must be initialized by a constant expression}} \
-                                   // both-note {{value 2147483648 is outside the range}}
+                                   // both-note {{value 2'147'483'648 is outside the range}}
 };
 
 namespace div {
@@ -323,7 +323,7 @@ namespace div {
   static_assert(LHS / RHS == 4, "");
 
   constexpr int x = INT_MIN / - 1; // both-error {{must be initialized by a constant expression}} \
-                                   // both-note {{value 2147483648 is outside the range}}
+                                   // both-note {{value 2'147'483'648 is outside the range}}
 };
 
 namespace cond {
