@@ -178,11 +178,6 @@ bool OpenMPClauseEmitter::emitSchedule(mlir::omp::ScheduleClauseOps &result,
       result.scheduleMod = mlir::omp::ScheduleModifierAttr::get(ctx, ordering);
 
     if (const Expr *chunk = sc->getChunkSize()) {
-      // On a combined construct a non-constant chunk is captured into a
-      // helper variable.
-      if (const auto *preInit = cast_or_null<DeclStmt>(sc->getPreInitStmt()))
-        for (const Decl *d : preInit->decls())
-          cgf.emitOMPNoLifetimeVarDecl(*cast<VarDecl>(d));
       mlir::Value chunkValue =
           cgf.emitScalarConversion(cgf.emitScalarExpr(chunk), chunk->getType(),
                                    ivType, chunk->getExprLoc());

@@ -298,3 +298,27 @@ void teams_distribute_parallel_for_clause_vars(int n) {
 // LLVM-OGCG-NEXT: br i1 %[[TOBOOL]]
 // LLVM-OGCG:    call void (ptr, i32, ptr, ...) @__kmpc_fork_call(
 // LLVM-OGCG:    call void @__kmpc_serialized_parallel(
+
+// The `schedule` chunk goes through the same pre-init path, emitted once.
+void teams_distribute_parallel_for_schedule_var(int n) {
+  // CIR: cir.func{{.*}}@teams_distribute_parallel_for_schedule_var(
+  // CIR: %[[N_ADDR:.*]] = cir.alloca "n"
+#pragma omp teams distribute parallel for schedule(dynamic, n)
+  for (int i = 0; i < 10; i++) {
+    during(i);
+  }
+
+  // CIR: omp.teams {
+  // CIR-NEXT: %[[CHUNK_CAP:.*]] = cir.alloca ".capture_expr." align(4) init : !cir.ptr<!s32i>
+  // CIR-NEXT: cir.alloca "i"
+  // CIR-NEXT: %[[N:.*]] = cir.load align(4) %[[N_ADDR]]
+  // CIR-NEXT: cir.store align(4) %[[N]], %[[CHUNK_CAP]]
+  // CIR-NEXT: %[[CHUNK_VAL:.*]] = cir.load align(4) %[[CHUNK_CAP]]
+  // CIR-NEXT: %[[CHUNK:.*]] = cir.builtin_int_cast %[[CHUNK_VAL]] : !s32i -> i32
+  // CIR-NEXT: omp.parallel private(
+  // CIR: omp.distribute {
+  // CIR-NEXT: omp.wsloop schedule(dynamic = %[[CHUNK]] : i32) {
+}
+
+// LLVM-LABEL: define {{.*}} void @teams_distribute_parallel_for_schedule_var(
+// LLVM:         call void @__kmpc_dispatch_init_4{{u?}}(ptr {{.*}}, i32 1073741859, {{.*}}, i32 1, i32 %{{.*}})
