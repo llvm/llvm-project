@@ -44,9 +44,8 @@ define void @addr_of_local(ptr %p) {
 ; O32-NEXT:    lw $7, 12($16)
 ; O32-NEXT:    lw $6, 8($16)
 ; O32-NEXT:    lw $5, 4($16)
-; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    jal big
-; O32-NEXT:    nop
+; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    ori $1, $zero, 40008
 ; O32-NEXT:    addu $sp, $sp, $1
 ; O32-NEXT:    move $sp, $fp
@@ -95,9 +94,8 @@ define void @addr_of_local(ptr %p) {
 ; N64-NEXT:    ld $7, 24($16)
 ; N64-NEXT:    ld $6, 16($16)
 ; N64-NEXT:    ld $5, 8($16)
-; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    jal big
-; N64-NEXT:    nop
+; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    ori $1, $zero, 39952
 ; N64-NEXT:    daddu $sp, $sp, $1
 ; N64-NEXT:    move $sp, $fp
@@ -174,9 +172,8 @@ define void @addr_of_local_stack_arg(ptr %p) {
 ; O32-NEXT:    lw $7, 12($16)
 ; O32-NEXT:    lw $6, 8($16)
 ; O32-NEXT:    lw $5, 4($16)
-; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    jal big
-; O32-NEXT:    nop
+; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    ori $1, $zero, 40008
 ; O32-NEXT:    addu $sp, $sp, $1
 ; O32-NEXT:    move $sp, $fp
@@ -236,9 +233,8 @@ define void @addr_of_local_stack_arg(ptr %p) {
 ; N64-NEXT:    ld $7, 24($16)
 ; N64-NEXT:    ld $6, 16($16)
 ; N64-NEXT:    ld $5, 8($16)
-; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    jal big
-; N64-NEXT:    nop
+; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    ori $1, $zero, 39952
 ; N64-NEXT:    daddu $sp, $sp, $1
 ; N64-NEXT:    move $sp, $fp
@@ -282,9 +278,8 @@ define void @reserved_call_frame(ptr %p) {
 ; O32-NEXT:    lw $7, 12($16)
 ; O32-NEXT:    lw $6, 8($16)
 ; O32-NEXT:    lw $5, 4($16)
-; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    jal big2
-; O32-NEXT:    nop
+; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    lw $16, 32012($sp) # 4-byte Folded Reload
 ; O32-NEXT:    lw $17, 32016($sp) # 4-byte Folded Reload
 ; O32-NEXT:    lw $ra, 32020($sp) # 4-byte Folded Reload
@@ -319,9 +314,8 @@ define void @reserved_call_frame(ptr %p) {
 ; N64-NEXT:    ld $7, 24($16)
 ; N64-NEXT:    ld $6, 16($16)
 ; N64-NEXT:    ld $5, 8($16)
-; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    jal big2
-; N64-NEXT:    nop
+; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    ld $16, 31960($sp) # 8-byte Folded Reload
 ; N64-NEXT:    ld $17, 31968($sp) # 8-byte Folded Reload
 ; N64-NEXT:    ld $ra, 31976($sp) # 8-byte Folded Reload
