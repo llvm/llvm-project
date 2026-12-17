@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.0-compute -x hlsl -std=hlsl202x -hlsl-entry entry -fsyntax-only -verify %s
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.0-compute -finclude-default-header -x hlsl -std=hlsl202x -hlsl-entry entry -fsyntax-only -verify %s
 
 typedef float float2 __attribute__((ext_vector_type(2)));
 typedef float float3 __attribute__((ext_vector_type(3)));
@@ -19,7 +19,7 @@ void entry() {
   S s;
   float2 GettingStrange = float2(s, s);
   S2 s2 = {1.0f, 2};
-  float2 AlsoStrange = float2(s2);
+  float2 AlsoStrange = hlsl::elementwise_cast<float2>(s2);
 
   float2 TooManyStruts = float2(s2, s); // expected-error{{too many initializers in list for type 'float2' (vector of 2 'float' values) (expected 2 but found 3)}}
 
