@@ -1165,18 +1165,22 @@ define void @store_undef_mask_factor3(ptr %ptr, <4 x i32> %v0, <4 x i32> %v1, <4
 ; NO_NEON-NEXT:    ldr w8, [sp]
 ; NO_NEON-NEXT:    ldr w9, [sp, #32]
 ; NO_NEON-NEXT:    // kill: def $w4 killed $w4 def $x4
-; NO_NEON-NEXT:    mov w11, w1
+; NO_NEON-NEXT:    mov w11, w3
 ; NO_NEON-NEXT:    ldr w10, [sp, #24]
 ; NO_NEON-NEXT:    // kill: def $w7 killed $w7 def $x7
 ; NO_NEON-NEXT:    // kill: def $w5 killed $w5 def $x5
+; NO_NEON-NEXT:    // kill: def $w2 killed $w2 def $x2
 ; NO_NEON-NEXT:    orr x8, x8, x9, lsl #32
-; NO_NEON-NEXT:    mov w9, w3
+; NO_NEON-NEXT:    ldr w9, [sp, #16]
 ; NO_NEON-NEXT:    orr x10, x10, x4, lsl #32
-; NO_NEON-NEXT:    orr x9, x9, x7, lsl #32
+; NO_NEON-NEXT:    lsl x9, x9, #32
 ; NO_NEON-NEXT:    stp x10, x8, [x0, #32]
-; NO_NEON-NEXT:    orr x8, x11, x5, lsl #32
-; NO_NEON-NEXT:    str x9, [x0, #24]
-; NO_NEON-NEXT:    str x8, [x0]
+; NO_NEON-NEXT:    orr x8, x11, x7, lsl #32
+; NO_NEON-NEXT:    mov w10, w1
+; NO_NEON-NEXT:    lsl x11, x2, #32
+; NO_NEON-NEXT:    stp x9, x8, [x0, #16]
+; NO_NEON-NEXT:    orr x9, x10, x5, lsl #32
+; NO_NEON-NEXT:    stp x9, x11, [x0]
 ; NO_NEON-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: store_undef_mask_factor3:
@@ -1824,13 +1828,19 @@ define void @store_general_mask_factor3_undeflane(ptr %ptr, <32 x i32> %v0, <32 
 ; NO_NEON-NEXT:    ldr w8, [sp, #240]
 ; NO_NEON-NEXT:    ldr w9, [sp, #112]
 ; NO_NEON-NEXT:    ldr w10, [sp, #104]
-; NO_NEON-NEXT:    ldr w11, [sp, #224]
-; NO_NEON-NEXT:    ldr w12, [sp, #96]
+; NO_NEON-NEXT:    ldr w11, [sp, #232]
+; NO_NEON-NEXT:    ldr w12, [sp, #224]
+; NO_NEON-NEXT:    ldr w13, [sp, #96]
 ; NO_NEON-NEXT:    orr x8, x8, x9, lsl #32
-; NO_NEON-NEXT:    ldr w9, [sp, #88]
-; NO_NEON-NEXT:    stp x10, x8, [x0, #32]
-; NO_NEON-NEXT:    orr x10, x11, x12, lsl #32
-; NO_NEON-NEXT:    stp x9, x10, [x0, #8]
+; NO_NEON-NEXT:    str x10, [x0, #32]
+; NO_NEON-NEXT:    ldr w10, [sp, #216]
+; NO_NEON-NEXT:    lsl x9, x11, #32
+; NO_NEON-NEXT:    orr x11, x12, x13, lsl #32
+; NO_NEON-NEXT:    str x8, [x0, #40]
+; NO_NEON-NEXT:    ldr w8, [sp, #88]
+; NO_NEON-NEXT:    stp x11, x9, [x0, #16]
+; NO_NEON-NEXT:    lsl x9, x10, #32
+; NO_NEON-NEXT:    stp x9, x8, [x0]
 ; NO_NEON-NEXT:    ldr x29, [sp], #16 // 8-byte Folded Reload
 ; NO_NEON-NEXT:    ret
 ;
