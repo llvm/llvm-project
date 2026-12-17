@@ -22,8 +22,7 @@
 
 namespace ompx {
 
-/// Static loop scheduling with queries supplied by a runtime object.
-/// The adapter provides thread and block IDs and team dimensions.
+/// Static loop scheduling with explicit thread and block IDs and dimensions.
 template <typename Ty> class StaticLoopChunker {
 
   /// Generic loop nest that handles block and/or thread distribution in the
@@ -103,28 +102,20 @@ template <typename Ty> class StaticLoopChunker {
 
 public:
   /// Worksharing `for`-loop.
-  /// \param[in] Runtime Runtime queries for the current execution context
   /// \param[in] LoopBody Function which corresponds to loop body
   /// \param[in] Arg Pointer to struct which contains loop body args
   /// \param[in] NumIters Number of loop iterations
   /// \param[in] NumThreads Number of GPU threads
+  /// \param[in] TId Thread ID within the OpenMP team
   /// \param[in] ThreadChunk Size of thread chunk
   /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
-  template <typename RuntimeTy>
-  static void For(const RuntimeTy &Runtime, void (*LoopBody)(Ty, void *),
-                  void *Arg, Ty NumIters, Ty NumThreads, Ty ThreadChunk,
+  static void For(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
+                  Ty NumThreads, Ty TId, Ty ThreadChunk,
                   uint8_t OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
-
-    // All threads need to participate but we don't know if we are in a
-    // parallel at all or if the user might have used a `num_threads` clause
-    // on the parallel and reduced the number compared to the block size.
-    // Since nested parallels are possible too we need to get the thread id
-    // from the `omp` getter and not the mapping directly.
-    Ty TId = Runtime.getThreadNum();
 
     // There are no blocks involved here.
     Ty BlockChunk = 0;
@@ -150,17 +141,17 @@ public:
   }
 
   /// Worksharing `distribute`-loop.
-  /// \param[in] Runtime Runtime queries for the current execution context
   /// \param[in] LoopBody Function which corresponds to loop body
   /// \param[in] Arg Pointer to struct which contains loop body args
   /// \param[in] NumIters Number of loop iterations
+  /// \param[in] NumBlocks Number of teams
+  /// \param[in] BId Team ID
   /// \param[in] BlockChunk Size of block chunk
   /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
-  template <typename RuntimeTy>
-  static void Distribute(const RuntimeTy &Runtime, void (*LoopBody)(Ty, void *),
-                         void *Arg, Ty NumIters, Ty BlockChunk,
+  static void Distribute(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
+                         Ty NumBlocks, Ty BId, Ty BlockChunk,
                          uint8_t OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(BlockChunk >= 0, "Bad block count");
@@ -169,10 +160,6 @@ public:
     Ty ThreadChunk = 0;
     Ty NumThreads = 1;
     Ty TId = 0;
-
-    // All teams need to participate.
-    Ty NumBlocks = Runtime.getNumberOfBlocksInKernel();
-    Ty BId = Runtime.getBlockIdInKernel();
 
     // If the block chunk is not specified we pick a default now.
     if (BlockChunk == 0)
@@ -193,38 +180,32 @@ public:
   }
 
   /// Worksharing `distribute parallel for`-loop.
-  /// \param[in] Runtime Runtime queries for the current execution context
   /// \param[in] LoopBody Function which corresponds to loop body
   /// \param[in] Arg Pointer to struct which contains loop body args
   /// \param[in] NumIters Number of loop iterations
-  /// \param[in] NumThreads Number of GPU threads
+  /// \param[in] NumThreads Requested number of GPU threads
+  /// \param[in] TId Thread ID within the GPU block
+  /// \param[in] NumBlocks Number of teams
+  /// \param[in] BId Team ID
+  /// \param[in] TeamThreads Actual block size, used for one iteration per
+  /// thread
   /// \param[in] BlockChunk Size of block chunk
   /// \param[in] ThreadChunk Size of thread chunk
   /// \param[in] OneIterationPerThread If true/nonzero, each thread executes
   /// only one loop iteration or one thread chunk. This avoids an outer loop
   /// over all loop iterations/chunks.
-  template <typename RuntimeTy>
-  static void DistributeFor(const RuntimeTy &Runtime,
-                            void (*LoopBody)(Ty, void *), void *Arg,
-                            Ty NumIters, Ty NumThreads, Ty BlockChunk,
+  static void DistributeFor(void (*LoopBody)(Ty, void *), void *Arg,
+                            Ty NumIters, Ty NumThreads, Ty TId, Ty NumBlocks,
+                            Ty BId, Ty TeamThreads, Ty BlockChunk,
                             Ty ThreadChunk, uint8_t OneIterationPerThread) {
     ASSERT(NumIters >= 0, "Bad iteration count");
     ASSERT(BlockChunk >= 0, "Bad block count");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
 
-    // All threads need to participate but the user might have used a
-    // `num_threads` clause on the parallel and reduced the number compared to
-    // the block size.
-    Ty TId = Runtime.getThreadIdInBlock();
-
-    // All teams need to participate.
-    Ty NumBlocks = Runtime.getNumberOfBlocksInKernel();
-    Ty BId = Runtime.getBlockIdInKernel();
-
     // The index is BId * NumThreads + TId, so NumThreads must be the real
     // block size; a larger value strides past each block and drops iterations.
     if (OneIterationPerThread)
-      NumThreads = static_cast<Ty>(Runtime.getMaxTeamThreads());
+      NumThreads = TeamThreads;
 
     // If the block chunk is not specified we pick a default now.
     if (BlockChunk == 0)

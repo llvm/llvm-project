@@ -684,21 +684,6 @@ void __kmpc_for_static_fini(IdentTy *loc, int32_t global_tid) {}
 void __kmpc_distribute_static_fini(IdentTy *loc, int32_t global_tid) {}
 }
 
-namespace ompx {
-
-/// Device runtime dependencies of the callback-based loop scheduler.
-struct WorkshareLoopRuntime {
-  static int getThreadNum() { return omp_get_thread_num(); }
-  static uint32_t getThreadIdInBlock() { return mapping::getThreadIdInBlock(); }
-  static uint32_t getBlockIdInKernel() { return mapping::getBlockIdInKernel(); }
-  static uint32_t getNumberOfBlocksInKernel() {
-    return mapping::getNumberOfBlocksInKernel();
-  }
-  static uint32_t getMaxTeamThreads() { return mapping::getMaxTeamThreads(); }
-};
-
-} // namespace ompx
-
 #define OMP_LOOP_ENTRY(BW, TY)                                                 \
   [[gnu::flatten, clang::always_inline]] void                                  \
   __kmpc_distribute_for_static_loop##BW(                                       \
@@ -709,8 +694,10 @@ struct WorkshareLoopRuntime {
     ASSERT(icv::ActiveLevel == 1, "Bad distribute");                           \
     ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
     ompx::StaticLoopChunker<TY>::DistributeFor(                                \
-        ompx::WorkshareLoopRuntime{}, fn, arg, num_iters, num_threads,         \
-        block_chunk, thread_chunk, one_iteration_per_thread);                  \
+        fn, arg, num_iters, num_threads, mapping::getThreadIdInBlock(),        \
+        mapping::getNumberOfBlocksInKernel(), mapping::getBlockIdInKernel(),   \
+        mapping::getMaxTeamThreads(), block_chunk, thread_chunk,               \
+        one_iteration_per_thread);                                             \
     ASSERT(icv::Level == 1, "Bad distribute");                                 \
     ASSERT(icv::ActiveLevel == 1, "Bad distribute");                           \
     ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
@@ -723,9 +710,9 @@ struct WorkshareLoopRuntime {
     ASSERT(icv::ActiveLevel == 0, "Bad distribute");                           \
     ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
     ASSERT(state::ParallelTeamSize == 1, "Bad distribute");                    \
-    ompx::StaticLoopChunker<TY>::Distribute(ompx::WorkshareLoopRuntime{}, fn,  \
-                                            arg, num_iters, block_chunk,       \
-                                            one_iteration_per_thread);         \
+    ompx::StaticLoopChunker<TY>::Distribute(                                   \
+        fn, arg, num_iters, mapping::getNumberOfBlocksInKernel(),              \
+        mapping::getBlockIdInKernel(), block_chunk, one_iteration_per_thread); \
     ASSERT(icv::Level == 0, "Bad distribute");                                 \
     ASSERT(icv::ActiveLevel == 0, "Bad distribute");                           \
     ASSERT(state::ParallelRegionFn == nullptr, "Bad distribute");              \
@@ -734,8 +721,9 @@ struct WorkshareLoopRuntime {
   [[gnu::flatten, clang::always_inline]] void __kmpc_for_static_loop##BW(      \
       IdentTy *, void (*fn)(TY, void *), void *arg, TY num_iters,              \
       TY num_threads, TY thread_chunk, uint8_t one_iteration_per_thread) {     \
-    ompx::StaticLoopChunker<TY>::For(ompx::WorkshareLoopRuntime{}, fn, arg,    \
-                                     num_iters, num_threads, thread_chunk,     \
+    /* Use the OpenMP thread ID to support nested parallel regions. */         \
+    ompx::StaticLoopChunker<TY>::For(fn, arg, num_iters, num_threads,          \
+                                     omp_get_thread_num(), thread_chunk,       \
                                      one_iteration_per_thread);                \
   }
 
