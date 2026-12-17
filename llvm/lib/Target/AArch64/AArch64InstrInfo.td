@@ -6000,25 +6000,16 @@ def : Pat<(i64 (strict_llrint f64:$Rn)),
           (FCVTZSUXDr (FRINTXDr f64:$Rn))>;
 
 let Predicates = [HasFullFP16] in {
-  def : Pat<(i32 (lrint f16:$Rn)),
-            (FCVTNSUWHr f16:$Rn)>;
-  def : Pat<(i64 (lrint f16:$Rn)),
-            (FCVTNSUXHr f16:$Rn)>;
-  def : Pat<(i64 (llrint f16:$Rn)),
-            (FCVTNSUXHr f16:$Rn)>;
+  def : Pat<(i32 (lrint f16:$Rn)), (FCVTNSUWHr f16:$Rn)>;
+  def : Pat<(i64 (lrint f16:$Rn)), (FCVTNSUXHr f16:$Rn)>;
+  def : Pat<(i64 (llrint f16:$Rn)), (FCVTNSUXHr f16:$Rn)>;
 }
-def : Pat<(i32 (lrint f32:$Rn)),
-          (FCVTNSUWSr f32:$Rn)>;
-def : Pat<(i32 (lrint f64:$Rn)),
-          (FCVTNSUWDr f64:$Rn)>;
-def : Pat<(i64 (lrint f32:$Rn)),
-          (FCVTNSUXSr f32:$Rn)>;
-def : Pat<(i64 (lrint f64:$Rn)),
-          (FCVTNSUXDr f64:$Rn)>;
-def : Pat<(i64 (llrint f32:$Rn)),
-          (FCVTNSUXSr f32:$Rn)>;
-def : Pat<(i64 (llrint f64:$Rn)),
-          (FCVTNSUXDr f64:$Rn)>;
+def : Pat<(i32 (lrint f32:$Rn)), (FCVTNSUWSr f32:$Rn)>;
+def : Pat<(i32 (lrint f64:$Rn)), (FCVTNSUWDr f64:$Rn)>;
+def : Pat<(i64 (lrint f32:$Rn)), (FCVTNSUXSr f32:$Rn)>;
+def : Pat<(i64 (lrint f64:$Rn)), (FCVTNSUXDr f64:$Rn)>;
+def : Pat<(i64 (llrint f32:$Rn)), (FCVTNSUXSr f32:$Rn)>;
+def : Pat<(i64 (llrint f64:$Rn)), (FCVTNSUXDr f64:$Rn)>;
 
 let Predicates = [HasFullFP16] in {
   def : Pat<(bf16 (fabs (bf16 FPR16:$Rn))),
