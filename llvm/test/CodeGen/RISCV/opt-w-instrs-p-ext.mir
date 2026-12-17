@@ -325,12 +325,11 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $x10
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $x11
-    ; CHECK-NEXT: [[ADDIW:%[0-9]+]]:gpr = ADDIW [[COPY]], 0
-    ; CHECK-NEXT: [[ADDIW1:%[0-9]+]]:gpr = ADDIW [[COPY1]], 0
-    ; CHECK-NEXT: [[PADD_WS:%[0-9]+]]:gpr = PADD_WS [[ADDIW1]], [[ADDIW]]
-    ; CHECK-NEXT: [[SRLI:%[0-9]+]]:gpr = SRLI [[ADDIW]], 16
+    ; CHECK-NEXT: [[ADDIW:%[0-9]+]]:gpr = ADDIW [[COPY1]], 0
+    ; CHECK-NEXT: [[PADD_WS:%[0-9]+]]:gpr = PADD_WS [[ADDIW]], [[COPY]]
+    ; CHECK-NEXT: [[SRLI:%[0-9]+]]:gpr = SRLI [[COPY]], 16
     ; CHECK-NEXT: [[PADD_HS:%[0-9]+]]:gpr = PADD_HS [[PADD_WS]], [[SRLI]]
-    ; CHECK-NEXT: [[SRLI1:%[0-9]+]]:gpr = SRLI [[ADDIW]], 24
+    ; CHECK-NEXT: [[SRLI1:%[0-9]+]]:gpr = SRLI [[COPY]], 24
     ; CHECK-NEXT: [[PADD_BS:%[0-9]+]]:gpr = PADD_BS [[PADD_HS]], [[SRLI1]]
     ; CHECK-NEXT: $x10 = COPY [[PADD_BS]]
     ; CHECK-NEXT: PseudoRET

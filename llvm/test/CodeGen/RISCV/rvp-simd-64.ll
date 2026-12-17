@@ -2213,7 +2213,7 @@ define <2 x i32> @test_pssla_w(<2 x i32> %a, <2 x i32> %b) {
 ; RV64-NEXT:    pack a1, a1, a3
 ; RV64-NEXT:    lui a3, 524288
 ; RV64-NEXT:    pmsltz.w a4, a0
-; RV64-NEXT:    addiw a3, a3, -1
+; RV64-NEXT:    addi a3, a3, -1
 ; RV64-NEXT:    pmv.ws a3, a3
 ; RV64-NEXT:    plui.w a5, -512
 ; RV64-NEXT:    pmseq.w a0, a0, a1
@@ -10366,8 +10366,7 @@ define <8 x i8> @test_padd_bs_ashr(<8 x i8> %a, i32 %b) {
 ;
 ; RV64-LABEL: test_padd_bs_ashr:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    sext.w a1, a1
-; RV64-NEXT:    srli a1, a1, 25
+; RV64-NEXT:    sraiw a1, a1, 25
 ; RV64-NEXT:    padd.bs a0, a0, a1
 ; RV64-NEXT:    ret
   %shift = ashr i32 %b, 25
@@ -10387,8 +10386,7 @@ define <4 x i16> @test_padd_hs_ashr(<4 x i16> %a, i32 %b) {
 ;
 ; RV64-LABEL: test_padd_hs_ashr:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    sext.w a1, a1
-; RV64-NEXT:    srli a1, a1, 17
+; RV64-NEXT:    sraiw a1, a1, 17
 ; RV64-NEXT:    padd.hs a0, a0, a1
 ; RV64-NEXT:    ret
   %shift = ashr i32 %b, 17
@@ -10408,8 +10406,7 @@ define <2 x i32> @test_padd_ws_ashr(<2 x i32> %a, i32 %b) {
 ;
 ; RV64-LABEL: test_padd_ws_ashr:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    sext.w a1, a1
-; RV64-NEXT:    srli a1, a1, 1
+; RV64-NEXT:    sraiw a1, a1, 1
 ; RV64-NEXT:    padd.ws a0, a0, a1
 ; RV64-NEXT:    ret
   %shift = ashr i32 %b, 1
