@@ -454,7 +454,8 @@ inline RT_API_ATTRS bool FormattedLogicalIO(
 // F2023 enumeration type formatted I/O.  The item is edited as its INTEGER(4)
 // ordinal.  Only the I, B, O, and Z edit descriptors are allowed (12.6.3),
 // and an input value must be positive and not greater than the number of
-// enumerators (13.7.2.2 p6).  On an input error the item is left unchanged.
+// enumerators (13.7.2.2 p6), which is in the ordinal's characterLen.  On an
+// input error the item is left unchanged.
 template <Direction DIR>
 static RT_API_ATTRS bool FormattedEnumerationIO(IoStatementState &io,
     const Descriptor &descriptor, const typeInfo::DerivedType &derived) {
@@ -466,8 +467,11 @@ static RT_API_ATTRS bool FormattedEnumerationIO(IoStatementState &io,
   RUNTIME_CHECK(handler,
       ordinal != nullptr &&
           ordinal->genre() == typeInfo::Component::Genre::Data &&
-          ordinal->category() == TypeCategory::Integer && ordinal->kind() == 4);
+          ordinal->category() == TypeCategory::Integer &&
+          ordinal->kind() == 4 &&
+          ordinal->characterLen().genre() == typeInfo::Value::Genre::Explicit);
   std::size_t ordinalOffset{static_cast<std::size_t>(ordinal->offset())};
+  std::int64_t count{*ordinal->characterLen().GetValue(nullptr)};
   std::size_t numElements{descriptor.Elements()};
   SubscriptValue subscripts[maxRank];
   descriptor.GetLowerBounds(subscripts);
@@ -511,7 +515,6 @@ static RT_API_ATTRS bool FormattedEnumerationIO(IoStatementState &io,
       if (!EditIntegerInput(io, *edit, &value, 4, /*isSigned=*/true)) {
         return false;
       }
-      std::int32_t count{derived.enumeratorCount()};
       if (value < 1 || value > count) {
         const Descriptor &name{derived.name()};
         handler.SignalError(IostatEnumerationInputOutOfRange,

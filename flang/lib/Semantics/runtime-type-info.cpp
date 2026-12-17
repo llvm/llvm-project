@@ -393,6 +393,18 @@ static std::optional<std::string> GetSuffixIfTypeKindParameters(
   return std::nullopt;
 }
 
+// Returns the details of an F2023 enumeration type, else nullptr.
+static const DerivedTypeDetails *GetEnumerationTypeDetails(
+    const Scope &dtScope) {
+  if (const Symbol *dtSymbol{dtScope.symbol()}) {
+    if (const auto *details{dtSymbol->detailsIf<DerivedTypeDetails>()};
+        details && details->isEnumerationType()) {
+      return details;
+    }
+  }
+  return nullptr;
+}
+
 const Symbol *RuntimeTableBuilder::DescribeType(
     Scope &dtScope, bool wantUninstantiatedPDT) {
   if (const Symbol * info{dtScope.runtimeDerivedTypeDescription()}) {
@@ -668,18 +680,10 @@ const Symbol *RuntimeTableBuilder::DescribeType(
         IntExpr(
             1, derivedTypeSpec && !MayHaveDefinedAssignment(*derivedTypeSpec)));
     // F2023 enumeration type: lets the runtime range check formatted input
-    // and restrict the edit descriptors (13.7.2.2 p6).
-    const DerivedTypeDetails *enumDetails{nullptr};
-    if (const Symbol *dtSymbol{dtScope.symbol()}) {
-      if (const auto *details{dtSymbol->detailsIf<DerivedTypeDetails>()};
-          details && details->isEnumerationType()) {
-        enumDetails = details;
-      }
-    }
+    // and restrict the edit descriptors (13.7.2.2 p6).  The number of
+    // enumerators is in the ordinal component's characterlen.
     AddValue(dtValues, derivedTypeSchema_, "isenumeration"s,
-        IntExpr(1, enumDetails != nullptr));
-    AddValue(dtValues, derivedTypeSchema_, "enumeratorcount"s,
-        IntExpr(4, enumDetails ? enumDetails->enumeratorCount() : 0));
+        IntExpr(1, GetEnumerationTypeDetails(dtScope) != nullptr));
   }
   dtObject.get<ObjectEntityDetails>().set_init(MaybeExpr{
       StructureExpr(Structure(derivedTypeSchema_, std::move(dtValues)))});
@@ -822,6 +826,12 @@ evaluate::StructureConstructor RuntimeTableBuilder::DescribeComponent(
     }
     AddValue(values, componentSchema_, "characterlen"s,
         evaluate::AsGenericExpr(GetValue(len, parameters)));
+  } else if (const DerivedTypeDetails *enumDetails{
+                 GetEnumerationTypeDetails(dtScope)}) {
+    // The otherwise unused characterlen of an enumeration type's ordinal
+    // component holds the number of enumerators.
+    AddValue(values, componentSchema_, "characterlen"s,
+        PackageIntValueExpr(explicitEnum_, enumDetails->enumeratorCount()));
   } else {
     AddValue(values, componentSchema_, "characterlen"s,
         PackageIntValueExpr(deferredEnum_));

@@ -55,7 +55,6 @@ module __fortran_type_info
     integer(1) :: noDefinedAssignment ! 1 if no defined ASSIGNMENT(=)
     integer(1) :: isEnumeration ! 1 if an F2023 enumeration type
     integer(1) :: __padding0(2)
-    integer(4) :: enumeratorCount ! number of enumerators, else 0
   end type
 
   type :: Binding
@@ -99,7 +98,9 @@ module __fortran_type_info
     integer(1) :: memorySpace ! Component::MemorySpace
     integer(1) :: __padding0(3)
     integer(kind=int64) :: offset
-    type(Value) :: characterLen ! for category == Character
+    ! for category == Character; for the ordinal of an enumeration type,
+    ! the number of enumerators
+    type(Value) :: characterLen
     type(DerivedType), pointer :: derived ! for category == Derived
     ! (SIZE(derived%lenParameterKind))
     type(Value), pointer, contiguous :: lenValue(:)

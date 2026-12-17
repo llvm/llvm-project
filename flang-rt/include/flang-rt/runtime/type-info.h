@@ -116,7 +116,11 @@ private:
   MemorySpace memorySpace_{MemorySpace::Host}; // memory space of the component
   [[maybe_unused]] std::uint8_t padding_[3]; // 3 bytes padding
   std::uint64_t offset_{0};
-  Value characterLen_; // for TypeCategory::Character
+
+  // TypeCategory::Character. Special Case: For the ordinal component of an
+  // F2023 enumeration type, this holds the number of enumerators.
+  Value characterLen_;
+
   StaticDescriptor<0, true> derivedType_; // TYPE(DERIVEDTYPE), POINTER
   StaticDescriptor<1, true>
       lenValue_; // TYPE(VALUE), POINTER, DIMENSION(:), CONTIGUOUS
@@ -259,7 +263,6 @@ public:
   }
   RT_API_ATTRS bool noDefinedAssignment() const { return noDefinedAssignment_; }
   RT_API_ATTRS bool isEnumeration() const { return isEnumeration_; }
-  RT_API_ATTRS std::int32_t enumeratorCount() const { return enumeratorCount_; }
 
   RT_API_ATTRS std::size_t LenParameters() const {
     return lenParameterKind().Elements();
@@ -344,13 +347,8 @@ private:
   bool noFinalizationNeeded_{false};
   bool noDefinedAssignment_{false};
   // F2023 enumeration type: the only data component is the INTEGER(4)
-  // ordinal.  These occupy what was formerly tail padding, which older
-  // compilers emit zero-filled, so their tables read as "not an enumeration
-  // type".  Each object file has its own linkonce_odr copy of a type's table,
-  // so in a program mixing objects from older and newer compilers the range
-  // check depends on which copy the linker keeps.
+  // ordinal, whose characterLen holds the number of enumerators.
   bool isEnumeration_{false};
-  std::int32_t enumeratorCount_{0};
 };
 
 } // namespace Fortran::runtime::typeInfo
