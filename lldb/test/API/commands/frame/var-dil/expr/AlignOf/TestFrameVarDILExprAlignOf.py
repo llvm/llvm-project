@@ -93,3 +93,6 @@ class TestFrameVarDILExprAlignOf(TestBase):
             error=True,
             substrs=["declared as a pointer to a reference"],
         )
+
+        # Check that `alignof` variable is not shadowed
+        self.expect_var_path("alignof + 1", value="7")
