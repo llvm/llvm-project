@@ -1981,8 +1981,8 @@ bool LoopVectorizationLegality::canUncountableExitConditionLoadBeMoved(
 
       // Pseudo-probes are placeholders with no real memory
       // access, so they cannot alias the exit condition load and do not need
-      // to be masked.
-      if (isa<PseudoProbeInst>(I))
+      // to be masked. Assumes are dropped when vectorizing early-exit loops.
+      if (isa<PseudoProbeInst, AssumeInst>(I))
         continue;
 
       if (I.mayReadOrWriteMemory()) {
