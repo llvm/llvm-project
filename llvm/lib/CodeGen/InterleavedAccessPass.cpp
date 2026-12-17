@@ -309,8 +309,16 @@ bool InterleavedAccessImpl::lowerInterleavedLoad(
     }
     if (auto *BI = dyn_cast<BinaryOperator>(User)) {
       using namespace PatternMatch;
+      // Shuffling the operands of an integer division or remainder with a
+      // mask that has poison elements would give the new divisor poison
+      // lanes, which is immediate undefined behavior.
+      auto HasPoisonElt = [](Value *U) {
+        return is_contained(cast<ShuffleVectorInst>(U)->getShuffleMask(),
+                            PoisonMaskElem);
+      };
       if (!BI->user_empty() &&
-          all_of(BI->users(), match_fn(m_Shuffle(m_Value(), m_Undef())))) {
+          all_of(BI->users(), match_fn(m_Shuffle(m_Value(), m_Undef()))) &&
+          !(BI->isIntDivRem() && any_of(BI->users(), HasPoisonElt))) {
         for (auto *SVI : BI->users())
           BinOpShuffles.insert(cast<ShuffleVectorInst>(SVI));
         continue;
