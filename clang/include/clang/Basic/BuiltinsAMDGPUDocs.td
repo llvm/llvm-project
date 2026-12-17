@@ -466,6 +466,8 @@ and adds the 16x16 f32 accumulator ``C``.
   3 = neg(abs)).
 - ``matrix_a_reuse`` / ``matrix_b_reuse``: hints to the hardware that
   matrix A or B data can be reused from a previous WMMA instruction.
+
+Requires target feature ``wmma-n16-insts`` and wave32.
 }];
 }
 

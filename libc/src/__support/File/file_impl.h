@@ -174,8 +174,9 @@ FileIOResult FileImpl<Platform>::write_unlocked_nbf(const uint8_t *data,
     const size_t write_size = pos;
     FileIOResult write_result = platform_write(this, buf, write_size);
     pos = 0; // Buffer is now empty so reset pos to the beginning.
-    // If less bytes were written than expected, then an error occurred.
-    if (write_result < write_size) {
+    // If an error occurred or fewer bytes were written than expected,
+    // stop before writing data.
+    if (write_result.has_error() || write_result.value < write_size) {
       err = true;
       // No bytes from data were written, so return 0.
       return {0, write_result.error};
@@ -183,7 +184,7 @@ FileIOResult FileImpl<Platform>::write_unlocked_nbf(const uint8_t *data,
   }
 
   FileIOResult write_result = platform_write(this, data, len);
-  if (write_result < len)
+  if (write_result.has_error() || write_result.value < len)
     err = true;
   return write_result;
 }
@@ -293,17 +294,20 @@ FileIOResult FileImpl<Platform>::write_unlocked_lbf(const uint8_t *data,
   cpp::span<const uint8_t> remainder(
       static_cast<const uint8_t *>(data) + split_point, len - split_point);
 
-  FileIOResult primary_res = write_unlocked_nbf(primary.data(), primary.size());
-  if (primary_res.has_error() || primary_res.value < primary.size()) {
+  FileIOResult primary_result =
+      write_unlocked_nbf(primary.data(), primary.size());
+  if (primary_result.has_error() || primary_result.value < primary.size()) {
     err = true;
-    return primary_res;
+    return primary_result;
   }
+  size_t written = primary_result.value;
 
-  FileIOResult rem_res = write_unlocked_fbf(remainder.data(), remainder.size());
-  size_t written = primary_res.value + rem_res.value;
-  if (rem_res.has_error() || written < len) {
+  FileIOResult remainder_result =
+      write_unlocked_fbf(remainder.data(), remainder.size());
+  written += remainder_result.value;
+  if (remainder_result.has_error() || written < len) {
     err = true;
-    return {written, rem_res.error};
+    return {written, remainder_result.error};
   }
 
   return len;

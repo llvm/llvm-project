@@ -2366,9 +2366,11 @@ let WaveSizePredicate = isWave32 in {
     } // End SubtargetPredicate = HasSWMMACGfx1250Insts
   } // End is_wmma_xdl = 1.
 
-  let SubtargetPredicate = isGFX125xOnly in {
+  let SubtargetPredicate = HasWMMAN16Insts in {
     defm V_WMMA_F32_16X16X4_F32_w32       : WMMAInstGFX12<"v_wmma_f32_16x16x4_f32",       F32_F32_WMMA_w32, "_w32">;
+  } // End SubtargetPredicate = HasWMMAN16Insts
 
+  let SubtargetPredicate = isGFX125xOnly in {
     let isConvergent = 1 in {
       defm V_WMMA_LD_SCALE_PAIRED_B32   : VOP3PInst<"v_wmma_ld_scale_paired_b32",   VOP_WMMA_LD_SCALE<i32, VCSrc_b32_Lo256>>;
       defm V_WMMA_LD_SCALE16_PAIRED_B64 : VOP3PInst<"v_wmma_ld_scale16_paired_b64", VOP_WMMA_LD_SCALE<i64, VCSrc_b64_Lo256>>;
@@ -2510,11 +2512,8 @@ let WaveSizePredicate = isWave64, SubtargetPredicate = HasSWMMACGfx1200Insts in 
 }
 
 let WaveSizePredicate = isWave32 in {
-let SubtargetPredicate = isGFX125xOnly in {
-  defm : WMMAPat<"V_WMMA_F32_16X16X4_F32_w32",          int_amdgcn_wmma_f32_16x16x4_f32,          F32_F32_WMMA_w32>;
-} // End SubtargetPredicate = isGFX125xOnly
-
 let SubtargetPredicate = HasWMMAN16Insts in {
+  defm : WMMAPat<"V_WMMA_F32_16X16X4_F32_w32",          int_amdgcn_wmma_f32_16x16x4_f32,          F32_F32_WMMA_w32>;
   defm : WMMAPat<"V_WMMA_F32_16X16X32_BF16_w32",        int_amdgcn_wmma_f32_16x16x32_bf16,        F32_BF16X32_WMMA_w32>;
   defm : WMMAPat<"V_WMMA_BF16_16X16X32_BF16_w32",       int_amdgcn_wmma_bf16_16x16x32_bf16,       BF16_BF16X32_WMMA_w32>;
   defm : WMMAPat<"V_WMMA_BF16F32_16X16X32_BF16_w32",    int_amdgcn_wmma_bf16f32_16x16x32_bf16,    BF16F32_BF16_WMMA_w32>;
