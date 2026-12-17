@@ -16,6 +16,7 @@
 #include "SyntheticSections.h"
 #include "Target.h"
 
+#include "lld/Common/Arrays.h"
 #include "lld/Common/ErrorHandler.h"
 #include "lld/Common/Memory.h"
 #include "llvm/ADT/DenseMap.h"
@@ -138,12 +139,14 @@ public:
   void writeTo(uint8_t *buf) const override;
 
 private:
+  void collectSymbols();
   void prepareRelocations(ConcatInputSection *);
   void relocateCompactUnwind(std::vector<CompactUnwindEntry> &);
   void encodePersonalities();
   Symbol *canonicalizePersonality(Symbol *);
 
   uint64_t unwindInfoSize = 0;
+  SmallVector<const Defined *, 0> symbolsVec;
   CompactUnwindLayout cuLayout;
   std::vector<std::pair<compact_unwind_encoding_t, size_t>> commonEncodings;
   EncodingMap commonEncodingIndexes;
@@ -169,37 +172,8 @@ UnwindInfoSection::UnwindInfoSection()
   align = 4;
 }
 
-static bool deduplicateShard(ArrayRef<UnwindInfoSection::ShardedSymbols> chunks,
-                             size_t shard,
-                             SmallVector<const Defined *, 0> &out) {
-  size_t estSize = 0;
-  for (const UnwindInfoSection::ShardedSymbols &chunk : chunks)
-    estSize += chunk[shard].size();
-  if (estSize == 0)
-    return false;
-
-  DenseMap<std::pair<const InputSection *, uint64_t>, size_t> seen;
-  seen.reserve(estSize);
-  out.reserve(estSize);
-  bool hasUnwind = false;
-  for (const UnwindInfoSection::ShardedSymbols &chunk : chunks) {
-    for (const Defined *d : chunk[shard]) {
-      if (d->unwindEntry())
-        hasUnwind = true;
-      auto [it, inserted] = seen.try_emplace({d->isec(), d->value}, out.size());
-      if (inserted) {
-        out.push_back(d);
-      } else if (d->unwindEntry()) {
-        assert(out[it->second] == d || !out[it->second]->unwindEntry());
-        out[it->second] = d;
-      }
-    }
-  }
-  return hasUnwind;
-}
-
-// Record function symbols that may need entries emitted in __unwind_info, which
-// stores unwind data for address ranges.
+// Collect function symbols that may need entries emitted in __unwind_info,
+// which stores unwind data for address ranges.
 //
 // Note that if several adjacent functions have the same unwind encoding and
 // personality function and no LSDA, they share one unwind entry. For this to
@@ -208,33 +182,40 @@ static bool deduplicateShard(ArrayRef<UnwindInfoSection::ShardedSymbols> chunks,
 // closest function with unwind info right before in the image. Thus, we add
 // function symbols for each unique address regardless of whether they have
 // associated unwind info.
-void UnwindInfoSection::addSymbols(ArrayRef<ShardedSymbols> chunks) {
-  std::array<SmallVector<const Defined *, 0>, kNumShards> shardVecs;
-  std::array<bool, kNumShards> shardHasUnwind{};
-
-  parallelFor(0, kNumShards, [&](size_t s) {
-    shardHasUnwind[s] = deduplicateShard(chunks, s, shardVecs[s]);
+void UnwindInfoSectionImpl::collectSymbols() {
+  auto chunks = split(ArrayRef(inputSections), /*chunkSize=*/4096);
+  std::vector<SmallVector<const Defined *, 0>> chunkSymbols(chunks.size());
+  parallelFor(0, chunks.size(), [&](size_t i) {
+    for (const ConcatInputSection *isec : chunks[i]) {
+      if (isec->shouldOmitFromOutput() || !isCodeSection(*isec))
+        continue;
+      // The symbols are sorted by address. If there are several at the same
+      // address, only one of them can have an associated unwind entry.
+      const Defined *prev = nullptr;
+      for (const Defined *d : isec->symbols) {
+        if (!prev || prev->value != d->value) {
+          chunkSymbols[i].push_back(d);
+        } else if (d->unwindEntry()) {
+          assert(!prev->unwindEntry());
+          chunkSymbols[i].back() = d;
+        } else {
+          continue;
+        }
+        prev = d;
+      }
+    }
   });
-
-  if (is_contained(shardHasUnwind, true))
-    allEntriesAreOmitted = false;
-
-  std::array<size_t, kNumShards + 1> offsets;
-  offsets[0] = symbolsVec.size();
-  for (size_t s = 0; s < kNumShards; ++s)
-    offsets[s + 1] = offsets[s] + shardVecs[s].size();
-  symbolsVec.resize(offsets[kNumShards]);
-  parallelFor(0, kNumShards, [&](size_t s) {
-    std::copy(shardVecs[s].begin(), shardVecs[s].end(),
-              symbolsVec.begin() + offsets[s]);
-  });
+  for (ArrayRef<const Defined *> syms : chunkSymbols)
+    symbolsVec.append(syms.begin(), syms.end());
 }
 
 void UnwindInfoSectionImpl::prepare() {
+  collectSymbols();
   // This iteration needs to be deterministic, since prepareRelocations may add
-  // entries to the GOT. symbolsVec is populated in deterministic shard order.
+  // entries to the GOT.
   for (const Defined *d : symbolsVec)
     if (d->unwindEntry()) {
+      allEntriesAreOmitted = false;
       if (d->unwindEntry()->getName() == section_names::compactUnwind) {
         prepareRelocations(d->unwindEntry());
       } else {
