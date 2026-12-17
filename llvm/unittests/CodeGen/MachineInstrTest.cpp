@@ -667,8 +667,9 @@ TEST(MachineInstrTest, SwapOperands) {
 
   // reg_operands and verifyUseList only follow the forward links of a use-def
   // list. Check the backward links too by removing and reinserting each
-  // operand. Defs are reinserted at the front and uses at the back, so this
-  // leaves the list in its original order.
+  // operand. Defs are reinserted at the front and uses at the back, and Ops is
+  // updated the same way, so the expected order is tracked even where it
+  // changes (e.g. two defs end up reversed).
   auto CheckBackLinks = [&](Register Reg) {
     SmallVector<MachineOperand *> Ops = RegOps(Reg);
     for (MachineOperand *MO : RegOps(Reg)) {

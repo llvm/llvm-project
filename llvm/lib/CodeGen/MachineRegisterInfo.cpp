@@ -389,9 +389,7 @@ void MachineRegisterInfo::swapOperands(MachineOperand *A, MachineOperand *B) {
   assert(A != B && "Noop swapOperands");
   assert(A->getParent() == B->getParent() &&
          "Cannot swap operands of different instructions");
-  assert((((!A->isReg() || !A->isTied()) && (!B->isReg() || !B->isTied())) ||
-          (A->isReg() && B->isReg() && A->isDef() == B->isDef())) &&
-         "A tied operand can only be swapped def-for-def or use-for-use");
+  assertSwappableOperands(*A, *B);
 
   unsigned TiedA = A->isReg() ? A->TiedTo : 0;
   unsigned TiedB = B->isReg() ? B->TiedTo : 0;

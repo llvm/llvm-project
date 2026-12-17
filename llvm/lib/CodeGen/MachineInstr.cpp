@@ -327,9 +327,7 @@ void MachineInstr::swapOperands(unsigned OpIdx1, unsigned OpIdx2,
   assert((!A.isReg() || !A.isOnRegUseList()) &&
          (!B.isReg() || !B.isOnRegUseList()) &&
          "Need MachineRegisterInfo to update use-def lists");
-  assert((((!A.isReg() || !A.isTied()) && (!B.isReg() || !B.isTied())) ||
-          (A.isReg() && B.isReg() && A.isDef() == B.isDef())) &&
-         "A tied operand can only be swapped def-for-def or use-for-use");
+  MachineRegisterInfo::assertSwappableOperands(A, B);
   unsigned TiedA = A.isReg() ? A.TiedTo : 0;
   unsigned TiedB = B.isReg() ? B.TiedTo : 0;
 
