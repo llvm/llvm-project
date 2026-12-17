@@ -14,7 +14,6 @@ static_library("Host") {
     #   ${EXTRA_LIBS}
     #   ${LLDBObjCLibs}
   ]
-  public_deps = [ "//llvm/utils/gn/build/libs/xml" ]
   sources = [
     "common/DiagnosticsRendering.cpp",
     "common/DomainSocket.cpp",
@@ -52,6 +51,7 @@ static_library("Host") {
     "common/ThreadLauncher.cpp",
     "common/UDPSocket.cpp",
     "common/XML.cpp",
+    "common/XMLParser.cpp",
     "common/ZipFileResolver.cpp",
   ]
 

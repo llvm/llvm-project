@@ -22,12 +22,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "wasmtti"
 
-TargetTransformInfo::PopcntSupportKind
-WebAssemblyTTIImpl::getPopcntSupport(unsigned TyWidth) const {
-  assert(isPowerOf2_32(TyWidth) && "Ty width must be power of 2");
-  return TargetTransformInfo::PSK_FastHardware;
-}
-
 unsigned WebAssemblyTTIImpl::getNumberOfRegisters(unsigned ClassID) const {
   unsigned Result = BaseT::getNumberOfRegisters(ClassID);
 
@@ -122,7 +116,7 @@ InstructionCost WebAssemblyTTIImpl::getCastInstrCost(
   auto SrcVT = SrcTy.getSimpleVT();
 
   if (I && I->hasOneUser()) {
-    auto *SingleUser = cast<Instruction>(*I->user_begin());
+    auto *SingleUser = *I->user_begin();
     int UserISD = TLI->InstructionOpcodeToISD(SingleUser->getOpcode());
 
     // extmul_low support
