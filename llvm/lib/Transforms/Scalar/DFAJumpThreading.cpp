@@ -71,6 +71,7 @@
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/CFG.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -164,6 +165,15 @@ void DFAJumpThreading::unfold(DomTreeUpdater *DTU, LoopInfo *LI,
   // The select may come indirectly, instead of from where it is defined.
   BasicBlock *StartBlock = SIUse->getIncomingBlock(*SI->use_begin());
 
+  // A select with a poison condition only produces poison, but a branch on
+  // poison is immediate undefined behavior. Freeze the condition unless it is
+  // known not to be undef or poison.
+  Value *Cond = SI->getCondition();
+  if (!isGuaranteedNotToBeUndefOrPoison(Cond, nullptr, SI)) {
+    Cond = new FreezeInst(Cond, Cond->getName() + ".fr", SI->getIterator());
+    cast<FreezeInst>(Cond)->setDebugLoc(DebugLoc::getTemporary());
+  }
+
   if (UncondBrInst *StartBlockTerm =
           dyn_cast<UncondBrInst>(StartBlock->getTerminator())) {
     BasicBlock *EndBlock = StartBlock->getUniqueSuccessor();
@@ -228,8 +238,7 @@ void DFAJumpThreading::unfold(DomTreeUpdater *DTU, LoopInfo *LI,
 
     // Insert the real conditional branch based on the original condition.
     StartBlockTerm->eraseFromParent();
-    auto *BI =
-        CondBrInst::Create(SI->getCondition(), EndBlock, NewBlock, StartBlock);
+    auto *BI = CondBrInst::Create(Cond, EndBlock, NewBlock, StartBlock);
     BI->setDebugLoc(SelectBranchLoc);
     BI->setMetadata(LLVMContext::MD_prof,
                     SI->getMetadata(LLVMContext::MD_prof));
@@ -266,8 +275,7 @@ void DFAJumpThreading::unfold(DomTreeUpdater *DTU, LoopInfo *LI,
     //  (Use)
     Instruction *NewFToEnd = UncondBrInst::Create(EndBlock, NewBlockF);
     // Insert the real conditional branch based on the original condition.
-    auto *BI =
-        CondBrInst::Create(SI->getCondition(), EndBlock, NewBlockF, NewBlockT);
+    auto *BI = CondBrInst::Create(Cond, EndBlock, NewBlockF, NewBlockT);
     // The branches from NewBlockT and NewBlockF are performing the Select
     // logic, and so assume its source location.
     DebugLoc SelectLoc = SI->getDebugLoc();

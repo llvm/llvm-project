@@ -32,7 +32,8 @@ define i32 @test1(i32 %num) {
 ; CHECK:       case2:
 ; CHECK-NEXT:    [[COUNT1:%.*]] = phi i32 [ [[COUNT_JT2]], [[FOR_BODY_JT2:%.*]] ], [ [[COUNT]], [[FOR_BODY]] ]
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i32 [[COUNT1]], 50
-; CHECK-NEXT:    br i1 [[CMP]], label [[FOR_INC_JT1]], label [[SEL_SI_UNFOLD_FALSE_JT2:%.*]]
+; CHECK-NEXT:    [[CMP_FR:%.*]] = freeze i1 [[CMP]]
+; CHECK-NEXT:    br i1 [[CMP_FR]], label [[FOR_INC_JT1]], label [[SEL_SI_UNFOLD_FALSE_JT2:%.*]]
 ; CHECK:       sel.si.unfold.false:
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       sel.si.unfold.false.jt2:
@@ -114,17 +115,21 @@ define i32 @test2(i32 %num) {
 ; CHECK-NEXT:    [[COUNT6:%.*]] = phi i32 [ [[COUNT_JT1]], [[FOR_BODY_JT1:%.*]] ], [ [[COUNT]], [[FOR_BODY]] ]
 ; CHECK-NEXT:    [[CMP_C1:%.*]] = icmp slt i32 [[COUNT6]], 50
 ; CHECK-NEXT:    [[CMP2_C1:%.*]] = icmp slt i32 [[COUNT6]], 100
-; CHECK-NEXT:    br i1 [[CMP2_C1]], label [[STATE1_1_SI_UNFOLD_TRUE_JT1:%.*]], label [[STATE1_2_SI_UNFOLD_FALSE_JT3:%.*]]
+; CHECK-NEXT:    [[CMP_C1_FR:%.*]] = freeze i1 [[CMP_C1]]
+; CHECK-NEXT:    [[CMP2_C1_FR:%.*]] = freeze i1 [[CMP2_C1]]
+; CHECK-NEXT:    br i1 [[CMP2_C1_FR]], label [[STATE1_1_SI_UNFOLD_TRUE_JT1:%.*]], label [[STATE1_2_SI_UNFOLD_FALSE_JT3:%.*]]
 ; CHECK:       case2:
 ; CHECK-NEXT:    [[COUNT5:%.*]] = phi i32 [ [[COUNT_JT2]], [[FOR_BODY_JT2:%.*]] ], [ [[COUNT]], [[FOR_BODY]] ]
 ; CHECK-NEXT:    [[CMP_C2:%.*]] = icmp slt i32 [[COUNT5]], 50
 ; CHECK-NEXT:    [[CMP2_C2:%.*]] = icmp sgt i32 [[COUNT5]], 100
-; CHECK-NEXT:    br i1 [[CMP2_C2]], label [[FOR_INC_JT3]], label [[STATE2_1_SI_UNFOLD_TRUE_JT1:%.*]]
+; CHECK-NEXT:    [[CMP_C2_FR:%.*]] = freeze i1 [[CMP_C2]]
+; CHECK-NEXT:    [[CMP2_C2_FR:%.*]] = freeze i1 [[CMP2_C2]]
+; CHECK-NEXT:    br i1 [[CMP2_C2_FR]], label [[FOR_INC_JT3]], label [[STATE2_1_SI_UNFOLD_TRUE_JT1:%.*]]
 ; CHECK:       state2.1.si.unfold.true:
-; CHECK-NEXT:    br i1 [[CMP_C2]], label [[STATE2_2_SI_UNFOLD_FALSE:%.*]], label [[STATE2_1_SI_UNFOLD_FALSE_JT2:%.*]]
+; CHECK-NEXT:    br i1 [[CMP_C2_FR]], label [[STATE2_2_SI_UNFOLD_FALSE:%.*]], label [[STATE2_1_SI_UNFOLD_FALSE_JT2:%.*]]
 ; CHECK:       state2.1.si.unfold.true.jt1:
 ; CHECK-NEXT:    [[DOTSI_UNFOLD_PHI_JT1:%.*]] = phi i32 [ 1, [[CASE2]] ]
-; CHECK-NEXT:    br i1 [[CMP_C2]], label [[STATE2_2_SI_UNFOLD_FALSE_JT1:%.*]], label [[STATE2_1_SI_UNFOLD_FALSE_JT2]]
+; CHECK-NEXT:    br i1 [[CMP_C2_FR]], label [[STATE2_2_SI_UNFOLD_FALSE_JT1:%.*]], label [[STATE2_1_SI_UNFOLD_FALSE_JT2]]
 ; CHECK:       state2.1.si.unfold.false:
 ; CHECK-NEXT:    br label [[STATE2_2_SI_UNFOLD_FALSE]]
 ; CHECK:       state2.1.si.unfold.false.jt2:
@@ -145,10 +150,10 @@ define i32 @test2(i32 %num) {
 ; CHECK-NEXT:    [[DOTSI_UNFOLD_PHI2_JT3:%.*]] = phi i32 [ 3, [[CASE1]] ]
 ; CHECK-NEXT:    br label [[FOR_INC_JT3]]
 ; CHECK:       state1.1.si.unfold.true:
-; CHECK-NEXT:    br i1 [[CMP_C1]], label [[FOR_INC]], label [[STATE1_1_SI_UNFOLD_FALSE_JT2:%.*]]
+; CHECK-NEXT:    br i1 [[CMP_C1_FR]], label [[FOR_INC]], label [[STATE1_1_SI_UNFOLD_FALSE_JT2:%.*]]
 ; CHECK:       state1.1.si.unfold.true.jt1:
 ; CHECK-NEXT:    [[DOTSI_UNFOLD_PHI3_JT1:%.*]] = phi i32 [ 1, [[CASE1]] ]
-; CHECK-NEXT:    br i1 [[CMP_C1]], label [[FOR_INC_JT1]], label [[STATE1_1_SI_UNFOLD_FALSE_JT2]]
+; CHECK-NEXT:    br i1 [[CMP_C1_FR]], label [[FOR_INC_JT1]], label [[STATE1_1_SI_UNFOLD_FALSE_JT2]]
 ; CHECK:       state1.1.si.unfold.false:
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       state1.1.si.unfold.false.jt2:
@@ -247,12 +252,15 @@ define i32 @test3(i32 %num) {
 ; CHECK-NEXT:    [[CMP_2:%.*]] = icmp slt i32 [[COUNT5]], 100
 ; CHECK-NEXT:    [[TMP0:%.*]] = and i32 [[COUNT5]], 1
 ; CHECK-NEXT:    [[CMP_3:%.*]] = icmp eq i32 [[TMP0]], 0
-; CHECK-NEXT:    br i1 [[CMP_3]], label [[SEL_1_SI_UNFOLD_TRUE_JT1:%.*]], label [[SEL_2_SI_UNFOLD_TRUE_JT3:%.*]]
+; CHECK-NEXT:    [[CMP_1_FR:%.*]] = freeze i1 [[CMP_1]]
+; CHECK-NEXT:    [[CMP_2_FR:%.*]] = freeze i1 [[CMP_2]]
+; CHECK-NEXT:    [[CMP_3_FR:%.*]] = freeze i1 [[CMP_3]]
+; CHECK-NEXT:    br i1 [[CMP_3_FR]], label [[SEL_1_SI_UNFOLD_TRUE_JT1:%.*]], label [[SEL_2_SI_UNFOLD_TRUE_JT3:%.*]]
 ; CHECK:       sel.2.si.unfold.true:
-; CHECK-NEXT:    br i1 [[CMP_2]], label [[SEL_3_SI_UNFOLD_FALSE:%.*]], label [[SEL_2_SI_UNFOLD_FALSE_JT4:%.*]]
+; CHECK-NEXT:    br i1 [[CMP_2_FR]], label [[SEL_3_SI_UNFOLD_FALSE:%.*]], label [[SEL_2_SI_UNFOLD_FALSE_JT4:%.*]]
 ; CHECK:       sel.2.si.unfold.true.jt4:
 ; CHECK-NEXT:    [[DOTSI_UNFOLD_PHI_JT3:%.*]] = phi i32 [ 3, [[CASE2]] ]
-; CHECK-NEXT:    br i1 [[CMP_2]], label [[SEL_3_SI_UNFOLD_FALSE_JT3:%.*]], label [[SEL_2_SI_UNFOLD_FALSE_JT4]]
+; CHECK-NEXT:    br i1 [[CMP_2_FR]], label [[SEL_3_SI_UNFOLD_FALSE_JT3:%.*]], label [[SEL_2_SI_UNFOLD_FALSE_JT4]]
 ; CHECK:       sel.2.si.unfold.false:
 ; CHECK-NEXT:    br label [[SEL_3_SI_UNFOLD_FALSE]]
 ; CHECK:       sel.2.si.unfold.false.jt4:
@@ -265,10 +273,10 @@ define i32 @test3(i32 %num) {
 ; CHECK-NEXT:    [[SEL_2_SI_UNFOLD_PHI_JT3:%.*]] = phi i32 [ [[DOTSI_UNFOLD_PHI1_JT4]], [[SEL_2_SI_UNFOLD_FALSE_JT4]] ], [ [[DOTSI_UNFOLD_PHI_JT3]], [[SEL_2_SI_UNFOLD_TRUE_JT3]] ]
 ; CHECK-NEXT:    br label [[FOR_INC_JT3]]
 ; CHECK:       sel.1.si.unfold.true:
-; CHECK-NEXT:    br i1 [[CMP_1]], label [[FOR_INC]], label [[SEL_1_SI_UNFOLD_FALSE_JT2:%.*]]
+; CHECK-NEXT:    br i1 [[CMP_1_FR]], label [[FOR_INC]], label [[SEL_1_SI_UNFOLD_FALSE_JT2:%.*]]
 ; CHECK:       sel.1.si.unfold.true.jt1:
 ; CHECK-NEXT:    [[DOTSI_UNFOLD_PHI2_JT1:%.*]] = phi i32 [ 1, [[CASE2]] ]
-; CHECK-NEXT:    br i1 [[CMP_1]], label [[FOR_INC_JT1]], label [[SEL_1_SI_UNFOLD_FALSE_JT2]]
+; CHECK-NEXT:    br i1 [[CMP_1_FR]], label [[FOR_INC_JT1]], label [[SEL_1_SI_UNFOLD_FALSE_JT2]]
 ; CHECK:       sel.1.si.unfold.false:
 ; CHECK-NEXT:    br label [[FOR_INC]]
 ; CHECK:       sel.1.si.unfold.false.jt2:
@@ -365,12 +373,15 @@ define void @pr65222(i32 %flags, i1 %cmp, i1 %tobool.not) {
 ; CHECK:       while.cond:
 ; CHECK-NEXT:    br i1 [[CMP:%.*]], label [[THEN:%.*]], label [[IF_END:%.*]]
 ; CHECK:       then:
-; CHECK-NEXT:    br i1 [[TOBOOL_NOT:%.*]], label [[COND1_SI_UNFOLD_TRUE:%.*]], label [[COND_SI_UNFOLD_TRUE:%.*]]
+; CHECK-NEXT:    [[CMP_FR:%.*]] = freeze i1 [[CMP]]
+; CHECK-NEXT:    [[CMP_FR2:%.*]] = freeze i1 [[CMP]]
+; CHECK-NEXT:    [[TOBOOL_NOT:%.*]] = freeze i1 [[TOBOOL_NOT1:%.*]]
+; CHECK-NEXT:    br i1 [[TOBOOL_NOT]], label [[COND1_SI_UNFOLD_TRUE:%.*]], label [[COND_SI_UNFOLD_TRUE:%.*]]
 ; CHECK:       cond.si.unfold.true:
-; CHECK-NEXT:    br i1 [[CMP]], label [[TOUNFOLD_SI_UNFOLD_FALSE1:%.*]], label [[COND_SI_UNFOLD_FALSE_JT0:%.*]]
+; CHECK-NEXT:    br i1 [[CMP_FR]], label [[TOUNFOLD_SI_UNFOLD_FALSE1:%.*]], label [[COND_SI_UNFOLD_FALSE_JT0:%.*]]
 ; CHECK:       cond.si.unfold.true.jt1:
 ; CHECK-NEXT:    [[DOTSI_UNFOLD_PHI:%.*]] = phi i32 [ 2, [[THEN]] ]
-; CHECK-NEXT:    br i1 [[CMP]], label [[TOUNFOLD_SI_UNFOLD_FALSE_JT1:%.*]], label [[COND_SI_UNFOLD_FALSE_JT0]]
+; CHECK-NEXT:    br i1 [[CMP_FR]], label [[TOUNFOLD_SI_UNFOLD_FALSE_JT1:%.*]], label [[COND_SI_UNFOLD_FALSE_JT0]]
 ; CHECK:       cond.si.unfold.false:
 ; CHECK-NEXT:    br label [[TOUNFOLD_SI_UNFOLD_FALSE1]]
 ; CHECK:       cond.si.unfold.false.jt0:
@@ -386,10 +397,10 @@ define void @pr65222(i32 %flags, i1 %cmp, i1 %tobool.not) {
 ; CHECK-NEXT:    [[COND_SI_UNFOLD_PHI_JT0:%.*]] = phi i32 [ [[DOTSI_UNFOLD_PHI1_JT0]], [[COND_SI_UNFOLD_FALSE_JT0]] ]
 ; CHECK-NEXT:    br label [[IF_END_JT2:%.*]]
 ; CHECK:       cond1.si.unfold.true:
-; CHECK-NEXT:    br i1 [[CMP]], label [[IF_END]], label [[COND1_SI_UNFOLD_FALSE_JT1:%.*]]
+; CHECK-NEXT:    br i1 [[CMP_FR2]], label [[IF_END]], label [[COND1_SI_UNFOLD_FALSE_JT1:%.*]]
 ; CHECK:       cond1.si.unfold.true.jt1:
 ; CHECK-NEXT:    [[DOTSI_UNFOLD_PHI2:%.*]] = phi i32 [ 3, [[THEN]] ]
-; CHECK-NEXT:    br i1 [[CMP]], label [[IF_END_JT0]], label [[COND1_SI_UNFOLD_FALSE_JT1]]
+; CHECK-NEXT:    br i1 [[CMP_FR2]], label [[IF_END_JT0]], label [[COND1_SI_UNFOLD_FALSE_JT1]]
 ; CHECK:       cond1.si.unfold.false:
 ; CHECK-NEXT:    br label [[IF_END]]
 ; CHECK:       cond1.si.unfold.false.jt1:

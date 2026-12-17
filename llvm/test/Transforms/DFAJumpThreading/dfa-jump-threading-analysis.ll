@@ -28,7 +28,7 @@ case1:
 case2:
   ; PROFILE-LABEL: @test1
   ; PROFILE-LABEL: case2:
-  ; PROFILE: br i1 %cmp, label %for.inc.jt1, label %sel.si.unfold.false.jt2, !prof !1 ; !1 = !{!"branch_weights", i32 3, i32 5}
+  ; PROFILE: br i1 %cmp.fr, label %for.inc.jt1, label %sel.si.unfold.false.jt2, !prof !1 ; !1 = !{!"branch_weights", i32 3, i32 5}
   %cmp = icmp eq i32 %count, 50
   %sel = select i1 %cmp, i32 1, i32 2, !prof !1
   br label %for.inc
