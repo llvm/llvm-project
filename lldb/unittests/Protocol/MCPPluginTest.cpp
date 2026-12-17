@@ -384,6 +384,56 @@ TEST_F(MCPPluginTest, CommandToolHoldsTargetAPIMutex) {
   EXPECT_FALSE(IsAPIMutexLocked(probe.target_sp));
 }
 
+TEST_F(MCPPluginTest, CommandToolRunsCommandForTarget) {
+  struct Probe {
+    CommandInterpreter &interpreter;
+    TargetSP target_sp;
+    TargetSP selected_target_sp;
+    TargetSP command_target_sp;
+    bool locked_during_call = false;
+    bool selected_locked_during_call = false;
+  };
+  CommandInterpreter &interpreter = m_debugger_sp->GetCommandInterpreter();
+  Probe probe{interpreter, CreateTarget(), CreateTarget()};
+  ASSERT_EQ(interpreter.GetSelectedTarget(), probe.selected_target_sp);
+
+  CommandObject *command = interpreter.GetCommandObject("version");
+  ASSERT_NE(command, nullptr);
+  command->SetOverrideCallback(
+      [](void *baton, const char **) {
+        Probe &probe = *static_cast<Probe *>(baton);
+        probe.command_target_sp =
+            probe.interpreter.GetExecutionContext().GetTargetSP();
+        probe.locked_during_call = IsAPIMutexLocked(probe.target_sp);
+        probe.selected_locked_during_call =
+            IsAPIMutexLocked(probe.selected_target_sp);
+        return true;
+      },
+      &probe);
+
+  CommandTool tool("command", "Run an lldb command.");
+  ToolArguments args = json::Value(
+      json::Object{{"debugger", std::to_string(m_debugger_sp->GetID())},
+                   {"target", 0},
+                   {"command", "version"}});
+  ASSERT_THAT_EXPECTED(tool.Call(args), Succeeded());
+  EXPECT_EQ(probe.command_target_sp, probe.target_sp);
+  EXPECT_TRUE(probe.locked_during_call);
+  EXPECT_FALSE(probe.selected_locked_during_call);
+  EXPECT_EQ(interpreter.GetSelectedTarget(), probe.selected_target_sp);
+}
+
+TEST_F(MCPPluginTest, CommandToolUnknownTarget) {
+  CreateTarget();
+  CommandTool tool("command", "Run an lldb command.");
+  ToolArguments args = json::Value(
+      json::Object{{"debugger", std::to_string(m_debugger_sp->GetID())},
+                   {"target", 1},
+                   {"command", "version"}});
+  EXPECT_THAT_EXPECTED(tool.Call(args),
+                       FailedWithMessage("no target at index 1"));
+}
+
 //===----------------------------------------------------------------------===//
 // DebuggerListTool
 //===----------------------------------------------------------------------===//
