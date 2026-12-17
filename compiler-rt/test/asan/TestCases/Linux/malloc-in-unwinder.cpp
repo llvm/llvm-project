@@ -7,8 +7,9 @@
 // RUN: %clangxx_asan -O0 %s -o %t
 // RUN: %env_asan_opts=fast_unwind_on_malloc=0 %run %t 2>&1 | FileCheck %s
 
-// ARM EHABI has no __register_frame.
-// UNSUPPORTED: target={{(arm|thumb).*}}
+// ARM EHABI has no __register_frame. Bionic's dl_iterate_phdr gives the
+// executable's path in dlpi_name, not an empty string.
+// UNSUPPORTED: android, target={{(arm|thumb).*}}
 
 #include <link.h>
 #include <stdint.h>
