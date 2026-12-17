@@ -933,8 +933,12 @@ cc_binary(
         "tools/driver/*.h",
     ]),
     dynamic_deps = liblldb_dynamic_deps() + llvm_dylib_deps(),
+    # Like CMake, link the Host and Utility code the driver uses beyond the SB
+    # API statically, since liblldb only exports the SB API.
     deps = [
         ":Headers",
+        ":Host",
+        ":Utility",
         ":lldb_options_inc_gen",
         "//llvm:Option",
         "//llvm:Support",
