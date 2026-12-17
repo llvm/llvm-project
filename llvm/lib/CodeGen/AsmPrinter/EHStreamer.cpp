@@ -469,12 +469,22 @@ MCSymbol *EHStreamer::emitExceptionTable() {
     TTypeEncoding = Asm->getObjFileLowering().getTTypeEncoding();
   }
 
+  // Align the type table to the size of its entries, and to at least 4 bytes.
+  // With an LSDA section, the start of the LSDA gets the same alignment, so
+  // the padding before the type table can be worked out from there.
+  Align TTypeAlign(4);
+  if (HaveTTData)
+    TTypeAlign =
+        std::max(TTypeAlign, Align(Asm->GetSizeOfEncodedValue(TTypeEncoding)));
+
   // Begin the exception table.
   // Sometimes we want not to emit the data into separate section (e.g. ARM
   // EHABI). In this case LSDASection will be NULL.
   if (LSDASection)
     Asm->OutStreamer->switchSection(LSDASection);
-  Asm->emitAlignment(Align(4));
+  // Without an LSDA section (ARM EHABI, Windows SEH), the LSDA directly
+  // follows the unwind data, which is only 4-byte aligned.
+  Asm->emitAlignment(LSDASection ? TTypeAlign : Align(4));
 
   // Emit the LSDA.
   MCSymbol *GCCETSym =
@@ -569,8 +579,9 @@ MCSymbol *EHStreamer::emitExceptionTable() {
           2 // LPStartEncoding and TypeTableEncoding.
           + ByteSizeOfLSDAWithoutAlign + LSDASizeBeforeAlign;
 
-      // The type info area starts with 4 byte alignment.
-      const unsigned NeedAlignVal = (4 - DisplacementBeforeAlign % 4) % 4;
+      // The type info area starts aligned to TTypeAlign.
+      const unsigned NeedAlignVal =
+          offsetToAlignment(DisplacementBeforeAlign, TTypeAlign);
       uint64_t LSDASizeWithAlign = LSDASizeWithoutAlign + NeedAlignVal;
       const unsigned ByteSizeOfLSDAWithAlign =
           getULEB128Size(LSDASizeWithAlign);
@@ -803,7 +814,7 @@ MCSymbol *EHStreamer::emitExceptionTable() {
   }
 
   if (HaveTTData) {
-    Asm->emitAlignment(Align(4));
+    Asm->emitAlignment(TTypeAlign);
     emitTypeInfos(TTypeEncoding, TTBaseLabel);
   }
 

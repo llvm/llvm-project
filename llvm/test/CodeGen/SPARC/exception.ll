@@ -56,12 +56,16 @@
 ; V9ABS:        .cfi_window_save
 ; V9ABS:        .cfi_register %o7, %i7
 ; V9ABS:        .section .gcc_except_table
+; V9ABS-NEXT:   .p2align 3
 ; V9ABS-NOT:    .section
-; V9ABS:        .xword _ZTIi
+; V9ABS:        .p2align 3
+; V9ABS-NEXT:   ! >> Catch TypeInfos <<
+; V9ABS-NEXT:   .xword _ZTIi
+; V9ABS-NEXT:   .xword _ZTIf
 
 ; V9ABS-REL:      .rela.gcc_except_table {
-; V9ABS-REL-NEXT:   0x14 R_SPARC_64 _ZTIi 0x0
-; V9ABS-REL-NEXT:   0x1C R_SPARC_64 _ZTIf 0x0
+; V9ABS-REL-NEXT:   0x18 R_SPARC_64 _ZTIi 0x0
+; V9ABS-REL-NEXT:   0x20 R_SPARC_64 _ZTIf 0x0
 ; V9ABS-REL-NEXT: }
 ; V9ABS-REL-NEXT: .rela.eh_frame {
 ; V9ABS-REL-NEXT:   0x13 R_SPARC_UA64 __gxx_personality_v0 0x0

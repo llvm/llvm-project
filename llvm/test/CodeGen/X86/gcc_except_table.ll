@@ -19,8 +19,11 @@ define i32 @main() uwtable optsize ssp personality ptr @__gxx_personality_v0 {
 ; MINGW64: callq _Unwind_Resume
 ; MINGW64: .seh_handlerdata
 ; MINGW64: .seh_endproc
-; MINGW64: GCC_except_table0:
-; MINGW64: Lexception0:
+; MINGW64: .p2align 2
+; MINGW64-NEXT: GCC_except_table0:
+; MINGW64-NEXT: Lexception0:
+; MINGW64: .p2align 3
+; MINGW64-NEXT: # >> Catch TypeInfos <<
 
 ; MINGW32: .cfi_startproc
 ; MINGW32: .cfi_personality 0, ___gxx_personality_v0
