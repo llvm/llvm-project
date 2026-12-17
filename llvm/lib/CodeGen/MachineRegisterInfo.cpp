@@ -744,6 +744,11 @@ void MachineRegisterInfo::updateDbgUsersToReg(
   // each. For DBG_PHIs, only one operand will be present.
   for (MachineInstr *MI : Users) {
     if (MI->isDebugValue()) {
+      // A DW_OP_LLVM_entry_value location refers to the value its register had
+      // on function entry, not to the register's current contents. Copies in
+      // the function body don't change that value.
+      if (MI->isDebugEntryValue())
+        continue;
       for (auto &Op : MI->debug_operands())
         UpdateOp(Op);
     } else if (MI->isDebugPHI()) {
