@@ -1593,14 +1593,15 @@ Currently, only the following parameter attributes are defined:
 
 `nofreeobj`
 :   On arguments, this indicates that the underlying object of the argument
-    cannot be freed during the execution of the function. More precisely, any
-    free of the underlying object must happen-before function entry or function
-    exit must happen-before the free, otherwise the behavior is undefined.
+    is live at function entry and cannot be freed during the execution of the
+    function. More precisely, if the argument is not null, its underlying
+    object must be live at function entry, and function exit must
+    happen-before any free of the object, otherwise the behavior is undefined.
 
     On return values, this indicates that the underlying object of the return
-    value cannot be freed from this point forward. More precisely, any free
-    of the underlying object must happen-before the function returns, otherwise
-    the behavior is undefined.
+    value is live when the function returns and stays live for the rest of the
+    program's execution. If the return value is not null and its underlying
+    object does not satisfy this, the behavior is undefined.
 
     Unlike `nofree`, it is not possible to free the underlying object through
     a different pointer either.
@@ -8100,11 +8101,12 @@ instructions with a pointer-typed result. It must reference a metadata node
 with no entries.
 
 The existence of the `!nofreeobj` metadata on the instruction tells the
-optimizer that the underlying object of the resulting pointer is never freed,
-neither through this pointer nor through any other. If the instruction is
-executed and the underlying object is freed, whether before or after the
-instruction, the behavior is undefined. This is analogous to the `nofreeobj`
-attribute on return values.
+optimizer that the underlying object of the resulting pointer is live when the
+instruction executes and stays live for the rest of the program's execution:
+it is not freed, neither through this pointer nor through any other. If the
+result is not null and its underlying object does not satisfy this, the
+behavior is undefined. This is analogous to the `nofreeobj` attribute on return
+values.
 
 #### '`captures`' Metadata
 
