@@ -28,6 +28,19 @@ using namespace llvm;
 
 namespace {
 
+// Folds that replace the operation drop poison-generating flags; rewrites
+// that only change encoding or addressing keep them.
+void setDescOfDifferentOperation(MachineInstr &MI, const MCInstrDesc &Desc) {
+  MI.clearFlags(MachineInstr::getPoisonGeneratingFlags());
+  MI.setDesc(Desc);
+}
+
+void mutateToDifferentOperation(const SIInstrInfo &TII, MachineInstr &MI,
+                                const MCInstrDesc &Desc) {
+  MI.clearFlags(MachineInstr::getPoisonGeneratingFlags());
+  TII.mutateAndCleanupImplicit(MI, Desc);
+}
+
 /// Track a value we may want to fold into downstream users, applying
 /// subregister extracts along the way.
 struct FoldableDef {
@@ -623,7 +636,7 @@ bool SIFoldOperandsImpl::tryFoldImmWithOpSel(MachineInstr *MI, int OpNo,
       if (tryFoldShuffledHalves(*MI, OpNo, ModIdx, NegImm)) {
         unsigned NegOpcode =
             IsUAdd ? AMDGPU::V_PK_SUB_U16 : AMDGPU::V_PK_ADD_U16;
-        MI->setDesc(TII->get(NegOpcode));
+        setDescOfDifferentOperation(*MI, TII->get(NegOpcode));
         return true;
       }
     }
@@ -693,7 +706,7 @@ bool SIFoldOperandsImpl::updateOperand(FoldCandidate &Fold) const {
     Dst0.setReg(NewReg0);
     for (unsigned I = MI->getNumOperands() - 1; I > 0; --I)
       MI->removeOperand(I);
-    MI->setDesc(TII->get(AMDGPU::IMPLICIT_DEF));
+    setDescOfDifferentOperation(*MI, TII->get(AMDGPU::IMPLICIT_DEF));
 
     if (Fold.Commuted)
       TII->commuteInstruction(*Inst32, false);
@@ -1424,7 +1437,7 @@ bool SIFoldOperandsImpl::foldOperand(
         ImpOpI++;
         UseMI->removeOperand(UseMI->getOperandNo(Tmp));
       }
-      UseMI->setDesc(MovDesc);
+      setDescOfDifferentOperation(*UseMI, MovDesc);
 
       if (MovOp == AMDGPU::V_MOV_B16_t16_e64) {
         const auto &SrcOp = UseMI->getOperand(UseOpIdx);
@@ -1494,7 +1507,7 @@ bool SIFoldOperandsImpl::foldOperand(
                                        *OpToFold.DefMI, *UseMI))
           return Changed;
 
-        UseMI->setDesc(TII->get(AMDGPU::S_MOV_B32));
+        setDescOfDifferentOperation(*UseMI, TII->get(AMDGPU::S_MOV_B32));
         UseMI->clearFlag(MachineInstr::NoConvergent);
 
         if (OpToFold.isImm()) {
@@ -1522,7 +1535,7 @@ bool SIFoldOperandsImpl::foldOperand(
         // %sgpr1 = V_READFIRSTLANE_B32 %vgpr
         // =>
         // %sgpr1 = COPY %sgpr0
-        UseMI->setDesc(TII->get(AMDGPU::COPY));
+        setDescOfDifferentOperation(*UseMI, TII->get(AMDGPU::COPY));
         UseMI->getOperand(1).setReg(OpToFold.getReg());
         UseMI->getOperand(1).setSubReg(OpToFold.getSubReg());
         UseMI->getOperand(1).setIsKill(false);
@@ -1636,6 +1649,10 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
 
   unsigned Opc = MI->getOpcode();
 
+  auto ReplaceOperation = [this, MI](unsigned NewOpc) {
+    mutateToDifferentOperation(*TII, *MI, TII->get(NewOpc));
+  };
+
   // (src0 << src1) + 0 -> src0 << src1
   if (Opc == AMDGPU::V_LSHL_ADD_U32_e64) {
     int DataIdx = AMDGPU::getNamedOperandIdx(Opc, AMDGPU::OpName::src0);
@@ -1648,7 +1665,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
       MI->removeOperand(AddIdx);
       MI->removeOperand(DataIdx);
       MI->addOperand(*MF, Data);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::V_LSHLREV_B32_e64));
+      ReplaceOperation(AMDGPU::V_LSHLREV_B32_e64);
       return true;
     }
   }
@@ -1664,8 +1681,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
        Opc == AMDGPU::S_NOT_B32) &&
       Src0Imm) {
     MI->getOperand(1).ChangeToImmediate(~*Src0Imm);
-    TII->mutateAndCleanupImplicit(
-        *MI, TII->get(getMovOpc(Opc == AMDGPU::S_NOT_B32)));
+    ReplaceOperation(getMovOpc(Opc == AMDGPU::S_NOT_B32));
     return true;
   }
 
@@ -1693,7 +1709,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     // instruction.
     MI->getOperand(Src0Idx).ChangeToImmediate(NewImm);
     MI->removeOperand(Src1Idx);
-    TII->mutateAndCleanupImplicit(*MI, TII->get(getMovOpc(IsSGPR)));
+    ReplaceOperation(getMovOpc(IsSGPR));
     return true;
   }
 
@@ -1703,7 +1719,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (Src1Imm && static_cast<int32_t>(*Src1Imm) == 0) {
       // y = sub x, 0 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      ReplaceOperation(AMDGPU::COPY);
       return true;
     }
     return false;
@@ -1724,7 +1740,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (Src1Val == 0) {
       // y = add x, 0 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      ReplaceOperation(AMDGPU::COPY);
       return true;
     }
     return false;
@@ -1736,12 +1752,11 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (Src1Val == 0) {
       // y = or x, 0 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      ReplaceOperation(AMDGPU::COPY);
     } else if (Src1Val == -1) {
       // y = or x, -1 => y = v_mov_b32 -1
       MI->removeOperand(Src0Idx);
-      TII->mutateAndCleanupImplicit(
-          *MI, TII->get(getMovOpc(Opc == AMDGPU::S_OR_B32)));
+      ReplaceOperation(getMovOpc(Opc == AMDGPU::S_OR_B32));
     } else
       return false;
 
@@ -1754,12 +1769,11 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (C == 0) {
       // y = and x, 0 => y = mov 0
       MI->removeOperand(Src0Idx);
-      TII->mutateAndCleanupImplicit(
-          *MI, TII->get(TII->getMovOpcode(TII->getOpRegClass(*MI, 0))));
+      ReplaceOperation(TII->getMovOpcode(TII->getOpRegClass(*MI, 0)));
     } else if (C == -1) {
       // y = and x, -1 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      ReplaceOperation(AMDGPU::COPY);
     } else
       return false;
 
@@ -1771,7 +1785,7 @@ bool SIFoldOperandsImpl::tryConstantFoldOp(MachineInstr *MI) const {
     if (Src1Val == 0) {
       // y = xor x, 0 => y = copy x
       MI->removeOperand(Src1Idx);
-      TII->mutateAndCleanupImplicit(*MI, TII->get(AMDGPU::COPY));
+      ReplaceOperation(AMDGPU::COPY);
       return true;
     }
   }
@@ -1832,7 +1846,7 @@ bool SIFoldOperandsImpl::tryFoldCndMask(MachineInstr &MI) const {
     MI.removeOperand(Src1ModIdx);
   if (Src0ModIdx != -1)
     MI.removeOperand(Src0ModIdx);
-  TII->mutateAndCleanupImplicit(MI, TII->get(NewOpc));
+  mutateToDifferentOperation(*TII, MI, TII->get(NewOpc));
   LLVM_DEBUG(dbgs() << MI);
   return true;
 }
@@ -2249,7 +2263,7 @@ bool SIFoldOperandsImpl::foldCopyToAGPRRegSequence(MachineInstr *CopyMI) const {
   if (NumFoldable == 0)
     return false;
 
-  CopyMI->setDesc(TII->get(AMDGPU::REG_SEQUENCE));
+  setDescOfDifferentOperation(*CopyMI, TII->get(AMDGPU::REG_SEQUENCE));
   for (unsigned I = CopyMI->getNumOperands() - 1; I > 0; --I)
     CopyMI->removeOperand(I);
 
@@ -2778,6 +2792,9 @@ bool SIFoldOperandsImpl::tryFoldOMod(MachineInstr &MI) {
 
   LLVM_DEBUG(dbgs() << "Folding omod " << MI << " into " << *Def);
 
+  // Doubling/quadrupling can overflow; drop ninf unless both promised it.
+  if (OMod != SIOutMods::DIV2 && !MI.getFlag(MachineInstr::FmNoInfs))
+    Def->clearFlag(MachineInstr::FmNoInfs);
   DefOMod->setImm(OMod);
   MRI->replaceRegWith(MI.getOperand(0).getReg(), OModSrcReg);
   MI.eraseFromParent();
