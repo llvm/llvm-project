@@ -123,6 +123,32 @@ end
 ! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[4]) uniq_name("_QFcommon_block_partnerEpartner") fortran_attrs<target>
 ! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcommon_block_partnerEunrelated") :
 
+subroutine common_block_in_host()
+  integer :: a(10)
+  common /blk/ a
+  call inner()
+contains
+  subroutine inner()
+    integer :: first(4), second(6), unrelated, pointee
+    ! With default underscoring, /blk/ and /inner_blk/ both lower to blk_.
+    common /inner_blk/ first, second
+    bind(c, name="blk_") :: /inner_blk/
+    common /other/ unrelated
+    integer(8) :: ptr
+    pointer(ptr, pointee)
+    ptr = loc(a(5))
+    pointee = 1
+    unrelated = second(1)
+  end subroutine
+end
+
+! CHECK-LABEL: func.func @_QPcommon_block_in_host()
+! CHECK: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcommon_block_in_hostEa") fortran_attrs<target, internal_assoc>
+! CHECK-LABEL: func.func private @_QFcommon_block_in_hostPinner(
+! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcommon_block_in_hostFinnerEfirst") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[16]) uniq_name("_QFcommon_block_in_hostFinnerEsecond") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcommon_block_in_hostFinnerEunrelated") :
+
 subroutine equivalence_into_common_block()
   real :: pointee, member(10), partner(10), associated(5)
   common /extended/ member, partner
@@ -245,3 +271,117 @@ end
 ! CHECK: hlfir.declare %{{.*}} uniq_name("_QMtarget_moduleEglobal_target") fortran_attrs<target>
 ! CHECK-LABEL: func.func private @_QFinternal_procedure_uses_host_pointeePcopy_from_pointee(
 ! CHECK: hlfir.declare %{{.*}} uniq_name("_QMtarget_moduleEglobal_target") fortran_attrs<target>
+
+! The caller evaluates the dummy extent from the imported interface.
+module call_iface
+  interface
+    subroutine consume(x) bind(c)
+      integer :: extent
+      common /blk/ extent
+      character(*) :: x(extent)
+    end subroutine
+  end interface
+end module
+subroutine caller(chars, k)
+  use call_iface, only: consume
+  character(*) :: chars(16)
+  integer :: a, k, pointee
+  common /blk/ a
+  integer(8) :: ptr
+  pointer(ptr, pointee)
+  ptr = loc(a)
+  pointee = k
+  call consume(chars)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPcaller(
+! CHECK: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcallerEa") fortran_attrs<target>
+! CHECK: %[[EXTENT:.*]]:2 = hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QMcall_ifaceFconsumeEextent") fortran_attrs<target>
+! CHECK: fir.load %[[EXTENT]]#0
+
+subroutine loc_of_internal_dummy()
+  integer :: a(10), unrelated, pointee
+  integer(8) :: ptr
+  pointer(ptr, pointee)
+  a = 1
+  call set_ptr(a(5))
+  print *, a, unrelated, pointee
+contains
+  subroutine set_ptr(v)
+    integer :: v
+    ptr = loc(v)
+  end subroutine
+end subroutine
+
+! CHECK-LABEL: func.func @_QPloc_of_internal_dummy()
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_internal_dummyEa") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_internal_dummyEunrelated") :
+! CHECK-LABEL: func.func private @_QFloc_of_internal_dummyPset_ptr(
+! CHECK-SAME: %arg0: !fir.ref<i32> {fir.bindc_name = "v", fir.target}
+
+subroutine loc_of_statement_function_dummy()
+  integer :: a(10), unrelated, v, pointee
+  integer(8) :: ptr, addr
+  pointer(ptr, pointee)
+  addr(v) = loc(v)
+  a = 1
+  ptr = addr(a(5))
+  print *, a, unrelated, pointee
+end subroutine
+
+! CHECK-LABEL: func.func @_QPloc_of_statement_function_dummy()
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_statement_function_dummyEa") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_statement_function_dummyEunrelated") :
+
+subroutine loc_of_forwarded_dummy()
+  integer :: a(10), unrelated, pointee
+  integer(8) :: ptr
+  pointer(ptr, pointee)
+  a = 1
+  unrelated = 0
+  call forward(other=unrelated, v=a(5))
+  print *, a, unrelated, pointee
+contains
+  subroutine forward(v, other)
+    integer :: v, other
+    call set_ptr(v)
+    print *, other
+  end subroutine
+  subroutine set_ptr(v)
+    integer :: v
+    ptr = loc(v)
+  end subroutine
+end subroutine
+
+! CHECK-LABEL: func.func @_QPloc_of_forwarded_dummy()
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_forwarded_dummyEa") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_forwarded_dummyEunrelated") :
+! CHECK-LABEL: func.func private @_QFloc_of_forwarded_dummyPforward(
+! CHECK-SAME: %arg0: !fir.ref<i32> {fir.bindc_name = "v", fir.target}
+! CHECK-SAME: %arg1: !fir.ref<i32> {fir.bindc_name = "other"}
+! CHECK-LABEL: func.func private @_QFloc_of_forwarded_dummyPset_ptr(
+! CHECK-SAME: %arg0: !fir.ref<i32> {fir.bindc_name = "v", fir.target}
+
+subroutine loc_of_vector_subscripted_actuals()
+  integer :: a(10), b(10), pointee
+  integer(8) :: ptr
+  pointer(ptr, pointee)
+  a = 1
+  b = 2
+  call take_array(b([1, 3]))
+  call take_element(a([1, 3]))
+  print *, a, b, pointee
+contains
+  subroutine take_array(v)
+    integer, intent(in) :: v(:)
+    ptr = loc(v(1))
+  end subroutine
+  impure elemental subroutine take_element(v)
+    integer, intent(in) :: v
+    ptr = loc(v)
+  end subroutine
+end subroutine
+
+! CHECK-LABEL: func.func @_QPloc_of_vector_subscripted_actuals()
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_vector_subscripted_actualsEa") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} uniq_name("_QFloc_of_vector_subscripted_actualsEb") :

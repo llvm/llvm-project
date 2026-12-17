@@ -337,7 +337,10 @@ Value *SCEVExpander::InsertBinop(Instruction::BinaryOps Opcode, Value *LHS,
       BO->setHasNoSignedWrap();
     return Builder.Insert(BO);
   }
-  return Builder.CreateNoWrapBinOp(Opcode, LHS, RHS, IsNUW, IsNSW);
+  // The folder may thread the operation over an LCSSA phi and return a value
+  // defined inside another loop, so restore LCSSA form for the result.
+  Value *V = Builder.CreateNoWrapBinOp(Opcode, LHS, RHS, IsNUW, IsNSW);
+  return fixupLCSSAFormFor(V);
 }
 
 /// expandAddToGEP - Expand an addition expression with a pointer type into
@@ -721,6 +724,8 @@ Value *SCEVExpander::visitUDivExpr(SCEVUseT<const SCEVUDivExpr *> S) {
 }
 
 Value *SCEVExpander::expandDivisor(const SCEV *Divisor) {
+  // Use flags may not hold where the divisor is expanded, so drop them.
+  Divisor = Divisor->getCanonical();
   Value *V = expand(Divisor);
   if (!SafeDivisorMode)
     return V;
@@ -2481,8 +2486,9 @@ struct SCEVFindUnsafe {
 
   bool follow(const SCEV *S) {
     if (const SCEVUDivExpr *D = dyn_cast<SCEVUDivExpr>(S)) {
-      if (!SE.isKnownNonZero(D->getRHS()) ||
-          !SE.isGuaranteedNotToBePoison(D->getRHS())) {
+      // Divisors are expanded without use flags, see expandDivisor.
+      const SCEV *RHS = D->getRHS()->getCanonical();
+      if (!SE.isKnownNonZero(RHS) || !SE.isGuaranteedNotToBePoison(RHS)) {
         IsUnsafe = true;
         return false;
       }

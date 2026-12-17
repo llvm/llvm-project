@@ -34,11 +34,10 @@ bool vputils::propagatesFirstLaneUse(const VPUser *U, const VPValue *Op) {
   if (isa<VPBlendRecipe>(U))
     return true;
   auto *VPI = dyn_cast<VPInstruction>(U);
-  if (!VPI)
+  if (!VPI || VPI->doesGenerateSingleScalar())
     return false;
   unsigned Opcode = VPI->getOpcode();
   switch (Opcode) {
-  case Instruction::ExtractValue:
   case Instruction::FCmp:
   case Instruction::ICmp:
   case Instruction::Select:
@@ -46,6 +45,8 @@ bool vputils::propagatesFirstLaneUse(const VPUser *U, const VPValue *Op) {
   case VPInstruction::Not:
     // TODO: Cover additional opcodes.
     return true;
+  case Instruction::ExtractValue:
+    return Op == VPI->getOperand(0);
   case VPInstruction::PtrAdd:
     return Op != VPI->getOperand(0);
   default:
@@ -471,6 +472,7 @@ static bool preservesUniformity(unsigned Opcode) {
   case Instruction::ICmp:
   case Instruction::FCmp:
   case Instruction::Select:
+  case Instruction::ExtractValue:
   case VPInstruction::Not:
   case VPInstruction::Broadcast:
   case VPInstruction::MaskedCond:
@@ -508,6 +510,9 @@ bool vputils::isSingleScalar(const VPValue *VPV) {
   }
   if (isa<VPWidenGEPRecipe, VPBlendRecipe>(VPV))
     return all_of(VPV->getDefiningRecipe()->operands(), isSingleScalar);
+  if (auto *LoadR = dyn_cast<VPWidenLoadRecipe>(VPV))
+    return !LoadR->isMasked() && !LoadR->isConsecutive() &&
+           isSingleScalar(LoadR->getAddr());
   if (auto *WidenR = dyn_cast<VPWidenRecipe>(VPV)) {
     return preservesUniformity(WidenR->getOpcode()) &&
            all_of(WidenR->operands(), isSingleScalar);
@@ -608,12 +613,12 @@ bool vputils::isUniformAcrossVFsAndUFs(const VPValue *V) {
   return true;
 }
 
-bool vputils::doesGeneratePerAllLanes(const VPRecipeBase *R) {
-  if (auto *RepR = dyn_cast<VPReplicateRecipe>(R))
+bool vputils::doesGeneratePerAllLanes(const VPValue *V) {
+  if (auto *RepR = dyn_cast<VPReplicateRecipe>(V))
     return RepR->doesGeneratePerAllLanes();
-  if (auto *VPI = dyn_cast<VPInstruction>(R))
+  if (auto *VPI = dyn_cast<VPInstruction>(V))
     return VPI->doesGeneratePerAllLanes();
-  if (auto *SIVSteps = dyn_cast<VPScalarIVStepsRecipe>(R))
+  if (auto *SIVSteps = dyn_cast<VPScalarIVStepsRecipe>(V))
     return SIVSteps->doesGeneratePerAllLanes();
   return false;
 }

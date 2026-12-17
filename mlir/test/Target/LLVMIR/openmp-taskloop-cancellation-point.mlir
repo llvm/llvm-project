@@ -43,7 +43,7 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:         br label %[[VAL_3:.*]]
 // CHECK:       omp.private.init:                                 ; preds = %[[VAL_1]]
 // CHECK:         %[[VAL_4:.*]] = tail call ptr @malloc(i64 4)
-// CHECK:         %[[VAL_5:.*]] = getelementptr { i32 }, ptr %[[VAL_4]], i32 0, i32 0
+// CHECK:         %[[VAL_5:.*]] = getelementptr i8, ptr %[[VAL_4]], i64 0
 // CHECK:         call void @_init(ptr %[[VAL_6:.*]], ptr %[[VAL_5]])
 // CHECK:         br label %[[VAL_7:.*]]
 // CHECK:       omp.private.copy:                                 ; preds = %[[VAL_3]]
@@ -67,9 +67,9 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:         %[[VAL_16:.*]] = call ptr @__kmpc_omp_task_alloc(ptr @1, i32 %[[VAL_15]], i32 1, i64 40, i64 32, ptr @_QPtest..omp_par)
 // CHECK:         %[[VAL_17:.*]] = load ptr, ptr %[[VAL_16]], align 8
 // CHECK:         call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[VAL_17]], ptr align 1 %[[STRUCTARG]], i64 32, i1 false)
-// CHECK:         %[[VAL_18:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_17]], i32 0, i32 0
-// CHECK:         %[[VAL_19:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_17]], i32 0, i32 1
-// CHECK:         %[[VAL_20:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_17]], i32 0, i32 2
+// CHECK:         %[[VAL_18:.*]] = getelementptr i8, ptr %[[VAL_17]], i64 0
+// CHECK:         %[[VAL_19:.*]] = getelementptr i8, ptr %[[VAL_17]], i64 8
+// CHECK:         %[[VAL_20:.*]] = getelementptr i8, ptr %[[VAL_17]], i64 16
 // CHECK:         %[[VAL_21:.*]] = load i64, ptr %[[VAL_20]], align 4
 // CHECK:         call void @__kmpc_taskloop(ptr @1, i32 %[[VAL_15]], ptr %[[VAL_16]], i32 1, ptr %[[VAL_18]], ptr %[[VAL_19]], i64 %[[VAL_21]], i32 1, i32 0, i64 0, ptr @omp_taskloop_dup)
 // CHECK:         call void @__kmpc_end_taskgroup(ptr @1, i32 %[[VAL_15]])
@@ -91,7 +91,7 @@ llvm.func @_QPtest(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm.
 // CHECK:         %[[VAL_33:.*]] = alloca i32, align 4
 // CHECK:         br label %[[VAL_34:.*]]
 // CHECK:       taskloop.body:                                    ; preds = %[[VAL_35:.*]]
-// CHECK:         %[[VAL_36:.*]] = getelementptr { i32 }, ptr %[[VAL_32]], i32 0, i32 0
+// CHECK:         %[[VAL_36:.*]] = getelementptr i8, ptr %[[VAL_32]], i64 0
 // CHECK:         br label %[[VAL_37:.*]]
 // CHECK:       omp.taskloop.context.region:                      ; preds = %[[VAL_34]]
 // CHECK:         br label %[[VAL_37_1:.*]]
@@ -181,7 +181,7 @@ llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm
 // CHECK:         br label %[[VAL_71:.*]]
 // CHECK:       omp.private.init:                                 ; preds = %[[VAL_70]]
 // CHECK:         %[[VAL_72:.*]] = tail call ptr @malloc(i64 4)
-// CHECK:         %[[VAL_73:.*]] = getelementptr { i32 }, ptr %[[VAL_72]], i32 0, i32 0
+// CHECK:         %[[VAL_73:.*]] = getelementptr i8, ptr %[[VAL_72]], i64 0
 // CHECK:         call void @_init(ptr %[[VAL_74:.*]], ptr %[[VAL_73]])
 // CHECK:         br label %[[VAL_75:.*]]
 // CHECK:       omp.private.copy:                                 ; preds = %[[VAL_71]]
@@ -209,9 +209,9 @@ llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm
 // CHECK:         %[[VAL_87:.*]] = call ptr @__kmpc_omp_task_alloc(ptr @1, i32 %[[VAL_86]], i32 1, i64 40, i64 32, ptr @_QPtest2..omp_par)
 // CHECK:         %[[VAL_88:.*]] = load ptr, ptr %[[VAL_87]], align 8
 // CHECK:         call void @llvm.memcpy.p0.p0.i64(ptr align 1 %[[VAL_88]], ptr align 1 %[[VAL_65]], i64 32, i1 false)
-// CHECK:         %[[VAL_89:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_88]], i32 0, i32 0
-// CHECK:         %[[VAL_90:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_88]], i32 0, i32 1
-// CHECK:         %[[VAL_91:.*]] = getelementptr { i64, i64, i64, ptr }, ptr %[[VAL_88]], i32 0, i32 2
+// CHECK:         %[[VAL_89:.*]] = getelementptr i8, ptr %[[VAL_88]], i64 0
+// CHECK:         %[[VAL_90:.*]] = getelementptr i8, ptr %[[VAL_88]], i64 8
+// CHECK:         %[[VAL_91:.*]] = getelementptr i8, ptr %[[VAL_88]], i64 16
 // CHECK:         %[[VAL_92:.*]] = load i64, ptr %[[VAL_91]], align 4
 // CHECK:         call void @__kmpc_taskloop(ptr @1, i32 %[[VAL_86]], ptr %[[VAL_87]], i32 1, ptr %[[VAL_89]], ptr %[[VAL_90]], i64 %[[VAL_92]], i32 1, i32 0, i64 0, ptr @omp_taskloop_dup.1)
 // CHECK:         br label %[[VAL_78]]
@@ -232,7 +232,7 @@ llvm.func @_QPtest2(%arg0: !llvm.ptr {fir.bindc_name = "arg", llvm.noalias, llvm
 // CHECK:         %[[VAL_103:.*]] = alloca i32, align 4
 // CHECK:         br label %[[VAL_104:.*]]
 // CHECK:       taskloop.body:                                    ; preds = %[[VAL_105:.*]]
-// CHECK:         %[[VAL_106:.*]] = getelementptr { i32 }, ptr %[[VAL_102]], i32 0, i32 0
+// CHECK:         %[[VAL_106:.*]] = getelementptr i8, ptr %[[VAL_102]], i64 0
 // CHECK:         br label %[[VAL_107:.*]]
 // CHECK:       omp.taskloop.context.region:                      ; preds = %[[VAL_104]]
 // CHECK:         br label %[[VAL_107_1:.*]]

@@ -23,10 +23,8 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
 
-namespace mlir::math {
 #define GEN_PASS_DEF_MATHEXTENDTOSUPPORTEDTYPES
 #include "mlir/Dialect/Math/Transforms/Passes.h.inc"
-} // namespace mlir::math
 
 using namespace mlir;
 
