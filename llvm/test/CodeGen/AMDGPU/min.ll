@@ -1794,12 +1794,12 @@ define amdgpu_kernel void @v_test_umin_ule_v3i32(ptr addrspace(1) %out, ptr addr
 ; CI-NEXT:    v_mov_b32_e32 v1, s3
 ; CI-NEXT:    v_add_i32_e32 v0, vcc, s2, v6
 ; CI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; CI-NEXT:    v_mov_b32_e32 v2, s5
-; CI-NEXT:    v_add_i32_e32 v3, vcc, s4, v6
 ; CI-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
-; CI-NEXT:    v_addc_u32_e32 v4, vcc, 0, v2, vcc
+; CI-NEXT:    v_mov_b32_e32 v2, s5
+; CI-NEXT:    v_add_i32_e32 v7, vcc, s4, v6
+; CI-NEXT:    v_addc_u32_e32 v8, vcc, 0, v2, vcc
 ; CI-NEXT:    flat_load_dwordx3 v[0:2], v[0:1]
-; CI-NEXT:    flat_load_dwordx3 v[3:5], v[3:4]
+; CI-NEXT:    flat_load_dwordx3 v[3:5], v[7:8]
 ; CI-NEXT:    v_mov_b32_e32 v7, s1
 ; CI-NEXT:    v_add_i32_e32 v6, vcc, s0, v6
 ; CI-NEXT:    v_addc_u32_e32 v7, vcc, 0, v7, vcc
@@ -1821,12 +1821,12 @@ define amdgpu_kernel void @v_test_umin_ule_v3i32(ptr addrspace(1) %out, ptr addr
 ; VI-NEXT:    v_mov_b32_e32 v1, s3
 ; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v6
 ; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
-; VI-NEXT:    v_mov_b32_e32 v2, s5
-; VI-NEXT:    v_add_u32_e32 v3, vcc, s4, v6
 ; VI-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
-; VI-NEXT:    v_addc_u32_e32 v4, vcc, 0, v2, vcc
+; VI-NEXT:    v_mov_b32_e32 v2, s5
+; VI-NEXT:    v_add_u32_e32 v7, vcc, s4, v6
+; VI-NEXT:    v_addc_u32_e32 v8, vcc, 0, v2, vcc
 ; VI-NEXT:    flat_load_dwordx3 v[0:2], v[0:1]
-; VI-NEXT:    flat_load_dwordx3 v[3:5], v[3:4]
+; VI-NEXT:    flat_load_dwordx3 v[3:5], v[7:8]
 ; VI-NEXT:    v_mov_b32_e32 v7, s1
 ; VI-NEXT:    v_add_u32_e32 v6, vcc, s0, v6
 ; VI-NEXT:    v_addc_u32_e32 v7, vcc, 0, v7, vcc

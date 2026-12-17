@@ -354,7 +354,8 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
                                        KillerIns->getIterator()));
        It != End; ++It)
     for (const MachineOperand &Operand : It->operands())
-      if (Operand.isReg() && TRI->regsOverlap(Operand.getReg(), OldReg) &&
+      if (Operand.isReg() && !(&*It == KillerIns && Operand.isDef()) &&
+          TRI->regsOverlap(Operand.getReg(), OldReg) &&
           anySubregsOutside(getVGPR32Components(Operand.getReg()),
                             OldRegClobbers))
         return false;
