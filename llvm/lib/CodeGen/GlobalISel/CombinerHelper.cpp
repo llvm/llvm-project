@@ -5561,11 +5561,12 @@ static bool hasMixedUDivNPQ(Register RHS, unsigned KnownLeadingZeros,
     if (!CI)
       return false;
     const APInt &Divisor = CI->getValue();
-    bool IsAdd =
-        !Divisor.isOne() &&
-        UnsignedDivisionByConstantInfo::get(
-            Divisor, std::min(KnownLeadingZeros, Divisor.countl_zero()))
-            .IsAdd;
+    // 0 and 1 have no magic value: 0 is rejected later, and 1 is handled with
+    // a select.
+    bool IsAdd = Divisor.ugt(1) && UnsignedDivisionByConstantInfo::get(
+                                       Divisor, std::min(KnownLeadingZeros,
+                                                         Divisor.countl_zero()))
+                                       .IsAdd;
     AnyNPQ |= IsAdd;
     AllNPQ &= IsAdd;
     return true;
