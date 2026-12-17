@@ -16,6 +16,7 @@ using namespace llvm;
 using namespace llvm::orc;
 
 class ReexportsMUTest : public CoreAPIsBasedStandardTest {};
+class ReexportsHelpersTest : public CoreAPIsBasedStandardTest {};
 class ReexportsGeneratorTest : public CoreAPIsBasedStandardTest {};
 
 namespace {
@@ -93,6 +94,58 @@ TEST_F(ReexportsMUTest, UnrequestedAliaseesAreNotMaterialized) {
       << "Re-export Baz for symbol Foo should match FooSym's address";
 
   EXPECT_FALSE(BarMaterialized) << "Bar should not have been materialized";
+}
+
+TEST_F(ReexportsMUTest, ReinstatedAliasesKeepLookupFlags) {
+  // Test that when a ReexportsMaterializationUnit is partially materialized,
+  // the unit that it reinstates for the unrequested aliases uses the original
+  // unit's lookup flags.
+  Error ReportedErr = Error::success();
+  ES.setErrorReporter([&](Error Err) {
+    ReportedErr = joinErrors(std::move(ReportedErr), std::move(Err));
+  });
+
+  cantFail(JD.define(absoluteSymbols(
+      {{Foo, FooSym}, {Bar, {BarAddr, JITSymbolFlags::None}}})));
+  cantFail(JD.define(symbolAliases(
+      {{Baz, {Foo, BazSym.getFlags()}}, {Qux, {Bar, QuxSym.getFlags()}}},
+      JITDylibLookupFlags::MatchExportedSymbolsOnly)));
+
+  // Materialize Baz only, so that Qux is returned to JD.
+  EXPECT_THAT_EXPECTED(ES.lookup(makeJITDylibSearchOrder(&JD), Baz),
+                       Succeeded());
+
+  // Qux's aliasee is hidden, so Qux should still fail to materialize.
+  EXPECT_THAT_EXPECTED(ES.lookup(makeJITDylibSearchOrder(&JD), Qux),
+                       Failed<FailedToMaterialize>())
+      << "Reinstated alias matched a hidden aliasee";
+  EXPECT_THAT_ERROR(std::move(ReportedErr), Failed<SymbolsNotFound>());
+}
+
+TEST_F(ReexportsHelpersTest, SymbolAliasesRespectLookupFlags) {
+  // Test that symbolAliases creates units that match non-exported aliasees by
+  // default, and that it honors an explicit MatchExportedSymbolsOnly.
+  Error ReportedErr = Error::success();
+  ES.setErrorReporter([&](Error Err) {
+    ReportedErr = joinErrors(std::move(ReportedErr), std::move(Err));
+  });
+
+  cantFail(
+      JD.define(absoluteSymbols({{Foo, {FooAddr, JITSymbolFlags::None}}})));
+
+  cantFail(
+      JD.define(symbolAliases({{Bar, {Foo, BarSym.getFlags()}}},
+                              JITDylibLookupFlags::MatchExportedSymbolsOnly)));
+  EXPECT_THAT_EXPECTED(ES.lookup(makeJITDylibSearchOrder(&JD), Bar),
+                       Failed<FailedToMaterialize>())
+      << "Alias with MatchExportedSymbolsOnly matched hidden symbol";
+  EXPECT_THAT_ERROR(std::move(ReportedErr), Failed<SymbolsNotFound>());
+
+  cantFail(JD.define(symbolAliases({{Baz, {Foo, BazSym.getFlags()}}})));
+  auto Result = ES.lookup(makeJITDylibSearchOrder(&JD), Baz);
+  ASSERT_THAT_EXPECTED(Result, Succeeded());
+  EXPECT_EQ(Result->getAddress(), FooAddr)
+      << "Alias with default lookup flags did not match hidden symbol";
 }
 
 TEST_F(ReexportsGeneratorTest, GeneratesFilteredReexports) {

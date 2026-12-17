@@ -113,19 +113,19 @@ cir::StructType getStructFlattenType(cir::StructType structTy) {
                               cir::RecordType::getAllDataKinds(fields));
 }
 
-/// Return the coerced RecordType for a Direct classification that should be
-/// flattened into individual scalar arguments, or a null type if the
-/// classification does not call for flattening.
+/// Return the record type whose members a Direct classification passes as
+/// separate arguments, or a null type if the classification does not flatten a
+/// record.
 ///
-/// Flattening applies when all four conditions hold:
+/// Record flattening applies when all four conditions hold:
 ///   1. The classification is Direct with a non-null coercedType.
 ///   2. canFlatten is set.
 ///   3. The coercedType is a struct or a union, which is flattened as the
 ///      struct getStructFlattenType or getUnionFlattenType returns.
 ///   4. The struct has at least one field.  A struct of one field is passed as
 ///      that field.
-cir::RecordType getFlattenedCoercedType(const ArgClassification &ac,
-                                        const mlir::DataLayout &dl) {
+cir::RecordType getFlattenedRecordType(const ArgClassification &ac,
+                                       const mlir::DataLayout &dl) {
   if (ac.getKind() != ArgKind::Direct || !ac.getCoercedType() ||
       !ac.getCanFlatten())
     return {};
@@ -137,6 +137,16 @@ cir::RecordType getFlattenedCoercedType(const ArgClassification &ac,
   if (!recTy || recTy.getMembers().empty())
     return {};
   return recTy;
+}
+
+/// Return the SVE tuple type for a Direct classification that passes a tuple
+/// as one argument per vector, or a null type if the classification does not
+/// split a tuple.  The classifier marks such an argument as coerced to its own
+/// tuple type with canFlatten set.
+cir::SveTupleType getFlattenedTupleType(const ArgClassification &ac) {
+  if (ac.getKind() != ArgKind::Direct || !ac.getCanFlatten())
+    return {};
+  return dyn_cast_if_present<cir::SveTupleType>(ac.getCoercedType());
 }
 
 /// Whether \p ac is an Extend of a record argument of type \p origTy.  Such an
@@ -166,10 +176,14 @@ mlir::LogicalResult buildNewArgTypes(
     mlir::Type origTy = oldArgTypes[idx];
     switch (ac.getKind()) {
     case ArgKind::Direct:
-      // Direct with canFlatten and a struct coerced type: push one wire type
-      // per field of the coerced struct rather than the struct itself.
-      if (cir::RecordType flatTy = getFlattenedCoercedType(ac, dl)) {
+      if (cir::RecordType flatTy = getFlattenedRecordType(ac, dl)) {
+        // Direct with canFlatten and a struct coerced type: push one wire type
+        // per field of the coerced struct rather than the struct itself.
         llvm::append_range(newArgTypes, flatTy.getMembers());
+      } else if (cir::SveTupleType tupleTy = getFlattenedTupleType(ac)) {
+        // Direct with canFlatten and a tuple coerced type: push one wire type
+        // per vector of the coerced tuple rather than the tuple itself.
+        newArgTypes.append(tupleTy.getNumVectors(), tupleTy.getVectorType());
       } else {
         // Direct with a coerced type: the lowered signature uses the coerced
         // type; the body still expects origTy and insertArgCoercion recovers it
@@ -327,10 +341,12 @@ mlir::ArrayAttr updateArgAttrs(mlir::MLIRContext *ctx, mlir::ModuleOp module,
                 builder.getI64IntegerAttr(ac.getDirectAlign()->value()));
       existing = attrs.getDictionary(ctx);
     }
-    if (cir::RecordType flatTy = getFlattenedCoercedType(ac, dl)) {
-      // Direct + canFlatten: as in classic CodeGen, each flattened field
-      // carries the attributes of the argument it came from.
+    if (cir::RecordType flatTy = getFlattenedRecordType(ac, dl)) {
+      // Each flattened field carries the attributes of the original argument.
       newArgAttrs.append(flatTy.getNumElements(), existing);
+    } else if (cir::SveTupleType tupleTy = getFlattenedTupleType(ac)) {
+      // Each vector of a split SVE tuple carries the tuple's attributes.
+      newArgAttrs.append(tupleTy.getNumVectors(), existing);
     } else if (ac.getKind() == ArgKind::Expand) {
       // An expanded record has no attributes classic CodeGen would copy to its
       // fields, so each field gets an empty dict.
@@ -390,9 +406,12 @@ mlir::ArrayAttr updateArgAttrs(mlir::MLIRContext *ctx, mlir::ModuleOp module,
           attrs.set(mlir::LLVM::LLVMDialect::getDeadOnReturnAttrName(),
                     builder.getI64IntegerAttr(static_cast<int64_t>(
                         llvm::DeadOnReturnInfo().toIntValue())));
-        attrs.set(mlir::LLVM::LLVMDialect::getDereferenceableAttrName(),
-                  builder.getI64IntegerAttr(
-                      dl.getTypeAllocSize(pointeeTy).getFixedValue()));
+        // llvm.dereferenceable takes a fixed byte count, so a scalable
+        // pointee such as an SVE tuple has none.
+        llvm::TypeSize allocSize = dl.getTypeAllocSize(pointeeTy);
+        if (!allocSize.isScalable())
+          attrs.set(mlir::LLVM::LLVMDialect::getDereferenceableAttrName(),
+                    builder.getI64IntegerAttr(allocSize.getFixedValue()));
       }
       newArgAttrs.push_back(attrs.getDictionary(ctx));
     } else if (ac.getKind() == ArgKind::IndirectAliased) {
@@ -1276,6 +1295,10 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
   // rather than 1 after processing an Expand arg.
   unsigned blockArgIdx = hasSRetArg ? 1 : 0;
 
+  // The last op that rebuilds a split SVE tuple, so that the tuples are
+  // rebuilt in argument order.
+  mlir::Operation *lastTupleRebuild = nullptr;
+
   for (const ArgClassification &ac : fc.argInfos) {
     assert(blockArgIdx < entry.getNumArguments() &&
            "classification count must not exceed entry block arguments");
@@ -1354,12 +1377,45 @@ insertArgCoercion(mlir::FunctionOpInterface funcOp,
 
     mlir::BlockArgument blockArg = entry.getArgument(blockArgIdx);
 
-    if (cir::RecordType flatTy = getFlattenedCoercedType(ac, dl)) {
-      // Direct + canFlatten: the coerced type is a struct whose fields are
-      // passed as separate arguments.  As in the Expand path, the single block
-      // arg becomes N scalar block args, and each is stored straight into a
-      // slot sized and aligned for both the coerced struct and the original
-      // argument type, which the body then reads.
+    if (cir::SveTupleType tupleTy = getFlattenedTupleType(ac)) {
+      // A split SVE tuple: the single block arg becomes one block arg per
+      // vector, and the tuple is rebuilt from them at function entry, starting
+      // from poison, for the body uses of the original block arg.
+      assert(blockArg.getType() == tupleTy &&
+             "a split tuple argument must have the tuple's own type");
+      unsigned numVectors = tupleTy.getNumVectors();
+      mlir::Type vecTy = tupleTy.getVectorType();
+      Location loc = funcOp.getLoc();
+      SmallVector<OpOperand *> bodyUses(
+          llvm::make_pointer_range(blockArg.getUses()));
+
+      blockArg.setType(vecTy);
+      for (unsigned v = 1; v < numVectors; ++v)
+        entry.insertArgument(blockArgIdx + v, vecTy, loc);
+
+      if (lastTupleRebuild)
+        builder.setInsertionPointAfter(lastTupleRebuild);
+      else
+        builder.setInsertionPointToStart(&entry);
+      mlir::Value tuple = cir::ConstantOp::create(
+          builder, loc, tupleTy, cir::PoisonAttr::get(tupleTy));
+      for (unsigned v = 0; v < numVectors; ++v)
+        tuple = cir::TupleInsertOp::create(builder, loc, tuple, v,
+                                           entry.getArgument(blockArgIdx + v));
+      lastTupleRebuild = tuple.getDefiningOp();
+      for (OpOperand *use : bodyUses)
+        use->set(tuple);
+
+      blockArgIdx += numVectors;
+      continue;
+    }
+
+    if (cir::RecordType flatTy = getFlattenedRecordType(ac, dl)) {
+      // The coerced type is a struct whose fields are passed as separate
+      // arguments.  As in the Expand path, the single block arg becomes
+      // N scalar block args, and each is stored straight into a slot sized
+      // and aligned for both the coerced struct and the original argument type,
+      // which the body then reads.
       unsigned numFields = flatTy.getNumElements();
       Type origTy = blockArg.getType();
       Location loc = funcOp.getLoc();
@@ -2135,8 +2191,10 @@ mlir::LogicalResult CIRABIRewriteContext::rewriteFunctionDefinition(
           entry.eraseArgument(blockArgIdx);
           continue;
         }
-        if (cir::RecordType flatTy = getFlattenedCoercedType(ac, dl))
+        if (cir::RecordType flatTy = getFlattenedRecordType(ac, dl))
           blockArgIdx += flatTy.getNumElements();
+        else if (cir::SveTupleType tupleTy = getFlattenedTupleType(ac))
+          blockArgIdx += tupleTy.getNumVectors();
         else if (ac.getKind() == ArgKind::Expand)
           blockArgIdx += cast<cir::StructType>(oldArgTypes[i]).getNumElements();
         else
@@ -2300,13 +2358,21 @@ CIRABIRewriteContext::rewriteCallSite(mlir::Operation *callOp,
       deadFreezes.push_back(freeze);
       refreezes.push_back({idx, freeze});
     }
-    if (cir::RecordType flatTy = getFlattenedCoercedType(ac, dl)) {
-      // Direct + canFlatten: pass one scalar call argument per field of the
-      // ABI-coerced struct.  A non-atomic record load is read in place or
-      // through a copy of its storage, as emitCoercedRecordLoad decides, and
-      // any other operand is stored into a coercion slot first.  When the types
-      // already match, the fields come from the struct value directly (reading
-      // from its source alloca when possible).
+    if (cir::SveTupleType tupleTy = getFlattenedTupleType(ac)) {
+      // A split SVE tuple: pass each vector of the tuple value as a separate
+      // call argument.
+      assert(arg.getType() == tupleTy &&
+             "a split tuple operand must have the tuple's own type");
+      for (unsigned v = 0; v < tupleTy.getNumVectors(); ++v)
+        newArgs.push_back(
+            cir::TupleExtractOp::create(builder, call.getLoc(), arg, v));
+    } else if (cir::RecordType flatTy = getFlattenedRecordType(ac, dl)) {
+      // Pass one scalar call argument per field of the ABI-coerced struct.  A
+      // non-atomic record load is read in place or through a copy of its
+      // storage, as emitCoercedRecordLoad decides, and any other operand is
+      // stored into a coercion slot first.  When the types already match, the
+      // fields come from the struct value directly (reading from its source
+      // alloca when possible).
       if (arg.getType() != flatTy) {
         SmallPtrSet<mlir::Operation *, 4> coercionOps;
         assert(!ac.getDirectOffset() &&
