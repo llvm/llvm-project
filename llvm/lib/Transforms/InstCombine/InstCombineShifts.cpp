@@ -471,12 +471,18 @@ Instruction *InstCombinerImpl::commonShiftTransforms(BinaryOperator &I) {
 
     // Try to pre-shift a constant shifted by a variable amount added with a
     // negative number:
-    // C << (X - AddC) --> (C >> AddC) << X
+    // AC << (A - AddC) --> (AC >> AddC) << A
     // and
-    // C >> (X - AddC) --> (C << AddC) >> X
+    // AC >> (A - AddC) --> (AC << AddC) >> A
+    // The amount may also be zext nneg (A - AddC) of a narrower add. nneg
+    // implies A u>= AddC in the narrow type, so it equals (zext A) - AddC. The
+    // zext must be one-use, otherwise the fold would add an instruction.
+    auto m_OneUseNNegZExtOrSelf = [](auto P) {
+      return m_CombineOr(m_OneUse(m_NNegZExt(P)), P);
+    };
     const APInt *AddC;
-    if (match(Op1, m_Add(m_Value(A), m_APInt(AddC))) && AddC->isNegative() &&
-        (-*AddC).ult(BitWidth)) {
+    if (match(Op1, m_OneUseNNegZExtOrSelf(m_Add(m_Value(A), m_APInt(AddC)))) &&
+        AddC->isNegative() && (-*AddC).ult(BitWidth)) {
       unsigned PosOffset = (-*AddC).getZExtValue();
 
       auto isSuitableForPreShift = [PosOffset, &I, AC]() {
@@ -496,8 +502,8 @@ Instruction *InstCombinerImpl::commonShiftTransforms(BinaryOperator &I) {
         Constant *NewC = ConstantInt::get(Ty, I.getOpcode() == Instruction::Shl
                                                   ? AC->lshr(PosOffset)
                                                   : AC->shl(PosOffset));
-        BinaryOperator *NewShiftOp =
-            BinaryOperator::Create(I.getOpcode(), NewC, A);
+        BinaryOperator *NewShiftOp = BinaryOperator::Create(
+            I.getOpcode(), NewC, Builder.CreateZExt(A, Ty));
         if (I.getOpcode() == Instruction::Shl) {
           NewShiftOp->setHasNoUnsignedWrap(I.hasNoUnsignedWrap());
         } else {

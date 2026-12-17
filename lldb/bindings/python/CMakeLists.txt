@@ -219,7 +219,6 @@ function(finish_swig_python swig_target lldb_python_bindings_dir lldb_python_tar
     string(REPLACE ${CMAKE_CFG_INTDIR} "\$\{CMAKE_INSTALL_CONFIG_NAME\}" lldb_python_target_dir ${lldb_python_target_dir})
   endif()
   set(python_scripts_target "${swig_target}-scripts")
-  set(python_scripts_install_target "install-${python_scripts_target}")
   add_custom_target(${python_scripts_target})
   add_dependencies(${python_scripts_target} ${swig_target})
   # Files are installed as 0644 by default. crashlog.py is also run directly
@@ -238,22 +237,7 @@ function(finish_swig_python swig_target lldb_python_bindings_dir lldb_python_tar
             PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
                         GROUP_READ GROUP_EXECUTE
                         WORLD_READ WORLD_EXECUTE)
-  if (NOT LLVM_ENABLE_IDE)
-    add_llvm_install_targets(${python_scripts_install_target}
-                             COMPONENT ${python_scripts_target}
-                             DEPENDS ${python_scripts_target})
-    # Tools that link liblldb need the python scripts installed alongside.
-    # The list is populated by add_lldb_executable.
-    get_property(lldb_liblldb_tools GLOBAL PROPERTY LLDB_TOOLS_LINKING_LIBLLDB)
-    foreach(tool ${lldb_liblldb_tools})
-      if(TARGET install-${tool})
-        add_dependencies(install-${tool} ${python_scripts_install_target})
-      endif()
-      if(TARGET install-${tool}-stripped AND TARGET ${python_scripts_install_target}-stripped)
-        add_dependencies(install-${tool}-stripped ${python_scripts_install_target}-stripped)
-      endif()
-    endforeach()
-  endif()
+  add_swig_install_targets(${swig_target} ${python_scripts_target})
 
   # Add a Post-Build Event to copy the custom Python DLL to the lldb binaries dir so that Windows can find it when launching
   # lldb.exe or any other executables that were linked with liblldb.

@@ -12,7 +12,7 @@
 namespace lld::elf {
 struct Ctx;
 
-template <class ELFT> void doIcf(Ctx &);
+void doIcf(Ctx &);
 }
 
 #endif

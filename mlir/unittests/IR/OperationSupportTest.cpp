@@ -11,6 +11,7 @@
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/ExtensibleDialect.h"
 #include "mlir/IR/OwningOpRef.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/Repeated.h"
@@ -31,6 +32,19 @@ static Operation *createOp(MLIRContext *context, ArrayRef<Value> operands = {},
 }
 
 namespace {
+TEST(DynamicOpDefinitionTest, Lookup) {
+  MLIRContext context;
+  context.getOrLoadDialect<test::TestDialect>();
+
+  EXPECT_NE(DynamicOpDefinition::lookup("test.dynamic_generic", &context),
+            nullptr);
+  EXPECT_EQ(DynamicOpDefinition::lookup("test.missing", &context), nullptr);
+  // An extensible dialect can also contain statically defined operations.
+  EXPECT_EQ(DynamicOpDefinition::lookup(test::OpAttrMatch1::getOperationName(),
+                                        &context),
+            nullptr);
+}
+
 TEST(OperandStorageTest, NonResizable) {
   MLIRContext context;
   Builder builder(&context);

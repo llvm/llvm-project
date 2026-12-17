@@ -687,7 +687,7 @@ public:
     return clang::CodeGenUtils::checkIfLoopMustProgress(
         getLangOpts(), cgm.getCodeGenOpts(), getContext(),
         controllingExpression, hasEmptyBody, [this] {
-          curFn->removeAttr(cir::CIRDialect::getMustProgressAttrName());
+          cir::removeUnitAttr(curFn, cir::UnitAttrKind::MustProgress);
         });
   }
 
@@ -2152,6 +2152,25 @@ public:
     return RValue::get(call->getResult(0));
   }
 
+  /// All of the 'basic' information (translated operands, attributes, etc)
+  /// of a call.
+  struct CallGenInfo {
+    llvm::SmallVector<mlir::Value, 16> operands;
+    mlir::NamedAttrList attrs;
+    std::vector<mlir::NamedAttrList> argAttrs;
+    mlir::NamedAttrList retAttrs;
+    cir::CallingConv callingConv;
+    /// The function that is called, which may be a pointer to one.
+    mlir::Operation *calleePtr = nullptr;
+    /// Whether the call is to be inlined or not, by the statement it is in.
+    std::optional<cir::InlineKind> inlineKind;
+  };
+
+  CallGenInfo getCallGenInfo(SourceRange clangLoc,
+                             const CIRGenFunctionInfo &funcInfo,
+                             const CIRGenCallee &callee,
+                             const CallArgList &args);
+
   RValue emitCall(const CIRGenFunctionInfo &funcInfo,
                   const CIRGenCallee &callee, ReturnValueSlot returnValue,
                   const CallArgList &args, cir::CIRCallOpInterface *callOp,
@@ -2362,6 +2381,10 @@ public:
 
   void emitDeleteCall(const FunctionDecl *deleteFD, mlir::Value ptr,
                       QualType deleteTy);
+
+  /// Push a normal-and-EH cleanup that calls \p operatorDelete on \p ptr.
+  void pushCallObjectDeleteCleanup(const FunctionDecl *operatorDelete,
+                                   mlir::Value ptr, QualType elementType);
 
   mlir::LogicalResult emitDoStmt(const clang::DoStmt &s,
                                  llvm::ArrayRef<const Attr *> attrs = {});
@@ -2885,12 +2908,10 @@ public:
     {
       mlir::OpBuilder::InsertionGuard guard(builder);
       builder.restoreInsertionPoint(outermostConditional->getInsertPoint());
-      cir::StoreOp store = builder.createStore(
-          value.getLoc(), value, addr, /*isVolatile=*/false,
-          /*isNontemporal=*/false,
-          mlir::IntegerAttr::get(
-              mlir::IntegerType::get(value.getContext(), 64),
-              (uint64_t)addr.getAlignment().getAsAlign().value()));
+      cir::StoreOp store =
+          builder.createStore(value.getLoc(), value, addr, /*isVolatile=*/false,
+                              /*isNontemporal=*/false,
+                              builder.getAlignmentAttr(addr.getAlignment()));
       outermostConditional->advanceInsertPoint(store);
     }
   }
@@ -3285,6 +3306,11 @@ public:
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,
                                        int64_t value);
+
+  /// The number of scalar elements in `elementTy`, as a 64-bit signless
+  /// integer. It is the stride of an `acc.bounds` for a dimension whose
+  /// elements have this type.
+  mlir::Value emitOpenACCElementCount(mlir::Location loc, QualType elementTy);
 
   mlir::LogicalResult
   emitOpenACCComputeConstruct(const OpenACCComputeConstruct &s);

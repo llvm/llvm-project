@@ -89,6 +89,7 @@ enum class LegalityResultID {
 /// The reason for vectorizing or not vectorizing.
 enum class ResultReason {
   NotInstructions,
+  UnsupportedOpcodes,
   DiffOpcodes,
   DiffTypes,
   DiffMathFlags,
@@ -125,6 +126,8 @@ struct ToStr {
     switch (Reason) {
     case ResultReason::NotInstructions:
       return "NotInstructions";
+    case ResultReason::UnsupportedOpcodes:
+      return "UnsupportedOpcodes";
     case ResultReason::DiffOpcodes:
       return "DiffOpcodes";
     case ResultReason::DiffTypes:
@@ -349,6 +352,12 @@ public:
     ResultPool.push_back(
         std::unique_ptr<ResultT>(new ResultT(std::move(Args)...)));
     return cast<ResultT>(*ResultPool.back());
+  }
+
+  /// \returns true if \p Values are all instructions.
+  template <typename ValueT>
+  static bool allInstructions(BndlRef<ValueT *> Values) {
+    return all_of(Values, [](auto *V) { return isa<Instruction>(V); });
   }
 
   /// \returns true if \p Instrs are in different blocks.

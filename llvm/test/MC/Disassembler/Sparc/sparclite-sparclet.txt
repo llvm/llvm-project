@@ -1,0 +1,30 @@
+# RUN: llvm-mc --disassemble %s -triple=sparc-unknown-linux -mcpu=sparclite 2>/dev/null \
+# RUN:   | FileCheck %s --check-prefixes=SCAN,LITE --implicit-check-not='{{umacd|smacd|umuld|smuld|shuffle}}'
+# RUN: llvm-mc --disassemble %s -triple=sparc-unknown-linux -mcpu=sparclet 2>/dev/null \
+# RUN:   | FileCheck %s --check-prefixes=SCAN,LET --implicit-check-not=divscc
+# RUN: llvm-mc --disassemble %s -triple=sparc-unknown-linux -mcpu=v8 2>/dev/null \
+# RUN:   | count 0
+
+## divscc is SPARClite only, scan is on both, and the rest is SPARClet only.
+## Without them, these do not decode.
+
+# LITE: divscc %o0, %o1, %o2
+0x94 0xea 0x00 0x09
+
+# SCAN: scan %o0, -1, %o2
+0x95 0x62 0x3f 0xff
+
+# LET: umacd %o0, %o1, %o2
+0x95 0x72 0x00 0x09
+
+# LET: smacd %o0, 5, %o2
+0x95 0x7a 0x20 0x05
+
+# LET: umuld %o0, %o1, %o2
+0x94 0x4a 0x00 0x09
+
+# LET: smuld %o0, 5, %o2
+0x94 0x6a 0x20 0x05
+
+# LET: shuffle %o0, %o1, %o2
+0x95 0x6a 0x00 0x09
