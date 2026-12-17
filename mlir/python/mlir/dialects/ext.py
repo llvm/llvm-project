@@ -434,17 +434,14 @@ class Operation(ir.OpView):
     Return `True` on success. On failure, call `self.location.emit_error(...)`
     and return `False`.
 
-    To provide canonicalization patterns, define a static method
-    `get_canonicalization_patterns(patterns)` or a class method
-    `get_canonicalization_patterns(cls, patterns)`. The hook receives a
-    borrowed `RewritePatternSet` that is only valid during the call.
-    Register patterns with `patterns.add(root, match_and_rewrite, benefit=1)`.
-    Do not use `patterns.add_conversion()` here. The canonicalizer's greedy
-    rewrite driver cannot apply conversion patterns.
-    MLIR may call the hook multiple times, even when the operation does not
-    appear in the IR. Avoid side effects other than adding patterns.
-    The context keeps the hook alive. To avoid a reference cycle, use
-    `Context.current` inside the hook instead of capturing the context.
+    To provide canonicalization patterns, define `get_canonicalization_patterns`
+    as a static or class method taking a `patterns` argument. Use
+    `patterns.add(root, match_and_rewrite, benefit=1)` to register patterns.
+    Conversion patterns are unsupported. The pattern set is only valid
+    during the call.
+    The hook may be called multiple times, even if the operation is absent
+    from the IR. Avoid side effects and use `Context.current` to prevent
+    reference cycles.
     """
 
     def __init__(*args, **kwargs):
