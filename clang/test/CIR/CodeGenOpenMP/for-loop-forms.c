@@ -372,9 +372,7 @@ void collapse_two_loops() {
   // CIR-NEXT: %[[I_ALLOCA:.*]] = cir.alloca "i" align(4) : !cir.ptr<!s32i>
   // CIR-NEXT: %[[J_ALLOCA:.*]] = cir.alloca "j" align(4) : !cir.ptr<!s32i>
   // CIR: %[[PRECOND:.*]] = cir.ternary
-  // CIR: %[[I_TRIPS:.*]] = cir.div {{.*}} : !s32i
-  // CIR: %[[J_TRIPS:.*]] = cir.div {{.*}} : !s32i
-  // CIR-NEXT: %[[TRIPS:.*]] = cir.mul nsw %[[I_TRIPS]], %[[J_TRIPS]] : !s32i
+  // CIR: %[[TRIPS:.*]] = cir.const #cir.int<32> : !s32i
   // CIR: %[[TRIPCOUNT_SEL:.*]] = cir.select if %[[PRECOND]] then %[[TRIPS]] else %{{.*}}
   // CIR: %[[TRIPCOUNT:.*]] = cir.builtin_int_cast %[[TRIPCOUNT_SEL]] : !s32i -> i32
   // CIR: omp.wsloop private(@{{.*}} %[[I_ALLOCA]] -> %[[I_PRIV:.*]], @{{.*}} %[[J_ALLOCA]] -> %[[J_PRIV:.*]] : !cir.ptr<!s32i>, !cir.ptr<!s32i>) {

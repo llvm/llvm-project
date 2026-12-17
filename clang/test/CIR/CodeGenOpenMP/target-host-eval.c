@@ -145,7 +145,7 @@ void variable_lb_composite(int n) {
 // CIR-HOST:         cir.store align(4) %{{.*}}, %[[HOST_LB]]
 // CIR-HOST:         omp.target kernel_type(spmd) host_eval(%{{.*}} -> %[[AZERO:.*]], %{{.*}} -> %[[ATRIPCOUNT:.*]], %{{.*}} -> %[[AONE:.*]] : i32, i32, i32) map_entries(%{{.*}} -> %[[N:.*]] : !cir.ptr<!s32i>) {
 // CIR-HOST-NEXT:      omp.teams {
-// CIR-HOST-NEXT:        %[[LB:.*]] = cir.alloca ".capture_expr." align(4) init : !cir.ptr<!s32i>
+// CIR-HOST:             %[[LB:.*]] = cir.alloca ".capture_expr." align(4) init : !cir.ptr<!s32i>
 // CIR-HOST:             %[[LB_VAL:.*]] = cir.load align(4) %[[N]] : !cir.ptr<!s32i>, !s32i
 // CIR-HOST-NEXT:        cir.store align(4) %[[LB_VAL]], %[[LB]]
 // CIR-HOST:             omp.parallel

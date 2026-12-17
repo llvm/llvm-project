@@ -393,6 +393,21 @@ static mlir::LogicalResult emitLoopPreInit(CIRGenFunction &cgf,
 
 /// Emits the Sema-generated pre-init statements for an OpenMP loop directive.
 static mlir::LogicalResult emitLoopPreInits(CIRGenFunction &cgf,
+                                            const Stmt *preInits) {
+  if (!preInits)
+    return mlir::success();
+
+  if (const auto *compound = dyn_cast<CompoundStmt>(preInits)) {
+    for (const Stmt *stmt : compound->body())
+      if (emitLoopPreInit(cgf, stmt).failed())
+        return mlir::failure();
+    return mlir::success();
+  }
+
+  return emitLoopPreInit(cgf, preInits);
+}
+
+static mlir::LogicalResult emitLoopPreInits(CIRGenFunction &cgf,
                                             const OMPLoopDirective &s) {
   const Stmt *preInits = s.getPreInits();
   if (!preInits)
@@ -410,14 +425,7 @@ static mlir::LogicalResult emitLoopPreInits(CIRGenFunction &cgf,
     cgf.symbolTable.insert(vd, tmp.getPointer());
   }
 
-  if (const auto *compound = dyn_cast<CompoundStmt>(preInits)) {
-    for (const Stmt *stmt : compound->body())
-      if (emitLoopPreInit(cgf, stmt).failed())
-        return mlir::failure();
-    return mlir::success();
-  }
-
-  return emitLoopPreInit(cgf, preInits);
+  return emitLoopPreInits(cgf, preInits);
 }
 
 /// Emits the Sema-generated pre-init statements of \p s's clauses, which
@@ -831,14 +839,11 @@ emitOMPDistributeLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
 /// bare, consuming the same private block argument(s) already bound by the
 /// enclosing omp.parallel.
 static mlir::LogicalResult emitOMPDistributeParallelForLoop(
-    CIRGenFunction &cgf, const OMPLoopDirective &s,
+    CIRGenFunction &cgf, const OMPLoopDirective &s, const ForStmt &forStmt,
     const mlir::omp::DistributeOperands &distributeClauseOps,
     const mlir::omp::WsloopOperands &wsloopClauseOps) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
   mlir::Location loc = cgf.getLoc(s.getBeginLoc());
-
-  const CapturedStmt *capturedStmt = s.getInnermostCapturedStmt();
-  const auto *forStmt = cast<ForStmt>(capturedStmt->getCapturedStmt());
 
   // Allocate storage for Sema's synthetic 0-based loop counter here, inside
   // the composite omp.parallel's region (whose insertion point the caller
@@ -875,8 +880,8 @@ static mlir::LogicalResult emitOMPDistributeParallelForLoop(
   // Composite is only attached once the loop body has been emitted: a body
   // that bailed out leaves an empty region, which omp.composite's verifier
   // rejects with an error that would mask the original diagnostic.
-  mlir::LogicalResult res = emitOMPLoopNest(cgf, *forStmt, zero, tripCount, one,
-                                            ivDecl, s.updates()[0]);
+  mlir::LogicalResult res =
+      emitOMPLoopNest(cgf, s, forStmt.getBody(), zero, tripCount, one, ivDecl);
   if (res.succeeded()) {
     distributeOp.setComposite(/*val=*/true);
     wsloopOp.setComposite(/*val=*/true);
@@ -943,10 +948,11 @@ emitOMPDistributeParallelFor(CIRGenFunction &cgf, const DirectiveTy &s,
           .failed())
     return mlir::failure();
 
-  if (!getSupportedLoopForStmt(cgf, s))
+  const ForStmt *forStmt = getSupportedLoopForStmt(cgf, s);
+  if (!forStmt)
     return mlir::failure();
 
-  if (emitLoopPreInits(cgf, s.getPreInits()).failed())
+  if (emitLoopPreInits(cgf, s).failed())
     return mlir::failure();
 
   // The composite loop's shared counter(s) are privatized on the enclosing
@@ -971,7 +977,7 @@ emitOMPDistributeParallelFor(CIRGenFunction &cgf, const DirectiveTy &s,
   return emitParallelOp(
       cgf, s, queue, parallelItem, begin, end, parallelOps,
       [&]() -> mlir::LogicalResult {
-        return emitOMPDistributeParallelForLoop(cgf, s, distributeOps,
+        return emitOMPDistributeParallelForLoop(cgf, s, *forStmt, distributeOps,
                                                 wsloopOps);
       },
       /*isComposite=*/true, counterMolds);
