@@ -8,16 +8,14 @@
 [shader("pixel")]
 void valid_uint(uint s : SV_SampleIndex) {}
 [shader("pixel")]
-void valid_int(int s : sv_sampleindex0) {}
+void valid_index0(uint s : sv_sampleindex0) {}
 [shader("pixel")]
 void valid_flat(nointerpolation uint s : SV_SampleIndex) {}
 
-// 16-bit integers are allowed. SPIR-V converts them to and from the 32-bit
-// built-in.
+// 16-bit unsigned integers are allowed. SPIR-V converts them to and from the
+// 32-bit built-in.
 [shader("pixel")]
 void uint16(uint16_t s : SV_SampleIndex) {}
-[shader("pixel")]
-void int16(int16_t s : SV_SampleIndex) {}
 
 struct Input {
   uint s : SV_SampleIndex;
@@ -26,20 +24,26 @@ struct Input {
 void valid_struct(Input i) {}
 
 [shader("pixel")]
+void bad_int(int s : SV_SampleIndex) {}
+// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'int')}}
+[shader("pixel")]
+void bad_int16(int16_t s : SV_SampleIndex) {}
+// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'int16_t' (aka 'short'))}}
+[shader("pixel")]
 void bad_float(float s : SV_SampleIndex) {}
-// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit integer type (was 'float')}}
+// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'float')}}
 [shader("pixel")]
 void bad_bool(bool s : SV_SampleIndex) {}
-// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit integer type (was 'bool')}}
+// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'bool')}}
 [shader("pixel")]
 void bad_int64(uint64_t s : SV_SampleIndex) {}
-// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit integer type (was 'uint64_t' (aka 'unsigned long'))}}
+// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint64_t' (aka 'unsigned long'))}}
 [shader("pixel")]
 void bad_vector(uint1 s : SV_SampleIndex) {}
-// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
+// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint1' (aka 'vector<uint, 1>'))}}
 [shader("pixel")]
 void bad_array(uint s[1] : SV_SampleIndex) {}
-// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit integer type (was 'uint[1]'}}
+// expected-error@-1 {{semantic 'SV_SampleIndex' must be a scalar of 16 or 32 bit unsigned integer type (was 'uint[1]'}}
 
 [shader("pixel")]
 void bad_index(uint s : SV_SampleIndex1) {}
