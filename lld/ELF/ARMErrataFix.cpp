@@ -78,7 +78,7 @@ public:
   // Get the virtual address of the branch instruction at patcheeOffset.
   uint64_t getBranchAddr() const;
 
-  static bool classof(const SectionBase *d) {
+  static bool classof(const InputSectionBase *d) {
     return d->kind() == InputSectionBase::Synthetic && d->name ==".text.patch";
   }
 
@@ -340,9 +340,9 @@ void ARMErr657417Patcher::init() {
       if (!isArmMapSymbol(def) && !isThumbMapSymbol(def) &&
           !isDataMapSymbol(def))
         continue;
-      if (auto *sec = dyn_cast_or_null<InputSection>(def->section))
+      if (auto *sec = def->section; sec && sec->isDirectToOS())
         if (sec->flags & SHF_EXECINSTR)
-          sectionMap[sec].push_back(def);
+          sectionMap[cast<InputSection>(sec)].push_back(def);
     }
   }
   // For each InputSection make sure the mapping symbols are in sorted in

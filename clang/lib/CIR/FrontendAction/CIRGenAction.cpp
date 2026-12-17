@@ -104,7 +104,7 @@ static void embedSYCLDeviceBinary(CompilerInstance &CI, llvm::Module &M) {
   std::unique_ptr<llvm::MemoryBuffer> buffer = std::move(bufferOrErr.get());
   if (llvm::Error err = llvm::offloading::wrapSYCLBinaries(
           M, ArrayRef<char>(buffer->getBufferStart(), buffer->getBufferSize()),
-          llvm::offloading::SYCLJITOptions(), /*IsFinalizedImage=*/true)) {
+          /*IsFinalizedImage=*/true)) {
     CI.getDiagnostics().Report(diag::err_fe_error_backend)
         << llvm::toString(std::move(err));
     return;
@@ -483,13 +483,12 @@ public:
 
 void CIRGenConsumer::anchor() {}
 
-CIRGenAction::CIRGenAction(OutputType Act)
-    : Ctx(std::make_unique<llvm::LLVMContext>()), Action(Act) {}
+CIRGenAction::CIRGenAction(OutputType Act) : Action(Act) {}
 
 CIRGenAction::~CIRGenAction() { MLIRMod.release(); }
 
 bool CIRGenAction::BeginSourceFileAction(CompilerInstance &CI) {
-  Ctx->getLibraryOptions().assign(CI.getLibraryOptions());
+  Ctx = std::make_unique<llvm::LLVMContext>(&CI.getLibraryOptions());
   Ctx->setVirtualFileSystem(CI.getVirtualFileSystemPtr());
   if (clang::loadLinkModules(CI, *Ctx, LinkModules,
                              /*OnlyInternalized=*/false))

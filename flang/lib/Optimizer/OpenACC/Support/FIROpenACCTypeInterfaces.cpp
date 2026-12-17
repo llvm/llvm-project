@@ -1281,6 +1281,8 @@ static mlir::Value genScalarCombiner(fir::FirOpBuilder &builder,
   }
 
   if (op == mlir::acc::ReductionOperator::AccMin ||
+      op == mlir::acc::ReductionOperator::AccMinS ||
+      op == mlir::acc::ReductionOperator::AccMinU ||
       op == mlir::acc::ReductionOperator::AccMinimumf ||
       op == mlir::acc::ReductionOperator::AccMinnumf) {
     Fortran::common::FPMaxminBehavior savedMode = builder.getFPMaxminBehavior();
@@ -1296,6 +1298,8 @@ static mlir::Value genScalarCombiner(fir::FirOpBuilder &builder,
   }
 
   if (op == mlir::acc::ReductionOperator::AccMax ||
+      op == mlir::acc::ReductionOperator::AccMaxS ||
+      op == mlir::acc::ReductionOperator::AccMaxU ||
       op == mlir::acc::ReductionOperator::AccMaximumf ||
       op == mlir::acc::ReductionOperator::AccMaxnumf) {
     Fortran::common::FPMaxminBehavior savedMode = builder.getFPMaxminBehavior();

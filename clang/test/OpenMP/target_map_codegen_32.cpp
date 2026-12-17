@@ -57,30 +57,36 @@ struct ST {
 // CK31B: [[J:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS:%.+]], i{{.+}} 4
 // CK31B: [[I:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS]], i{{.+}} 0
 // CK31B-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
-// CK31B-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
+// CK31B-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i{{32|64}} 8
 // CK31B-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
-// CK31B-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
+// CK31B-64-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 16
+// CK31B-32-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 12
 // CK31B-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
-// CK31B-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 4
+// CK31B-64-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i64 24
+// CK31B-32-DAG: [[SARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 16
 // CK31B-DAG: store ptr [[S:%.+]], ptr [[SARG]]
 
 // this
-// CK31B-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
-// CK31B-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
-// CK31B-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0, i{{.+}} 0
+// CK31B-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0
+// CK31B-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0
+// CK31B-DAG: [[S0:%.+]] = getelementptr inbounds {{.+}}[[S]], i{{.+}} 0
 // CK31B-DAG: store ptr [[THIS]], ptr [[BP0]]
 // CK31B-DAG: store ptr [[I]], ptr [[P0]]
 // CK31B-DAG: store i64 %{{.+}}, ptr [[S0]]
 
 // j
-// CK31B-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 1
-// CK31B-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 1
+// CK31B-64-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 8
+// CK31B-32-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 4
+// CK31B-64-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 8
+// CK31B-32-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 4
 // CK31B-DAG: store ptr [[THIS]], ptr [[BP1]]
 // CK31B-DAG: store ptr [[J]], ptr [[P1]]
 
 // i
-// CK31B-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 2
-// CK31B-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 2
+// CK31B-64-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i64 16
+// CK31B-32-DAG: [[BP2:%.+]] = getelementptr inbounds {{.+}}[[BP]], i32 8
+// CK31B-64-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i64 16
+// CK31B-32-DAG: [[P2:%.+]] = getelementptr inbounds {{.+}}[[P]], i32 8
 // CK31B-DAG: store ptr [[THIS]], ptr [[BP2]]
 // CK31B-DAG: store ptr [[I]], ptr [[P2]]
 

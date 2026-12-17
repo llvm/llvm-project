@@ -379,7 +379,7 @@ public:
 
   uint64_t getLDSTAddr() const;
 
-  static bool classof(const SectionBase *d) {
+  static bool classof(const InputSectionBase *d) {
     return d->kind() == InputSectionBase::Synthetic && d->name == ".text.patch";
   }
 
@@ -445,11 +445,11 @@ void AArch64Err843419Patcher::init() {
         continue;
       if (!def->isSection() && !isCodeMapSymbol(def) && !isDataMapSymbol(def))
         continue;
-      if (auto *sec = dyn_cast_or_null<InputSection>(def->section)) {
+      if (auto *sec = def->section; sec && sec->isDirectToOS()) {
         if (def->isSection())
-          sectionMap[sec].first = def;
+          sectionMap[cast<InputSection>(sec)].first = def;
         else if (sec->flags & SHF_EXECINSTR)
-          sectionMap[sec].second.push_back(def);
+          sectionMap[cast<InputSection>(sec)].second.push_back(def);
       }
     }
   }

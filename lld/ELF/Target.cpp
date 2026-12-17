@@ -91,9 +91,11 @@ void elf::setTarget(Ctx &ctx) {
 ErrorPlace elf::getErrorPlace(Ctx &ctx, const uint8_t *loc) {
   assert(loc != nullptr);
   for (InputSectionBase *d : ctx.inputSections) {
-    auto *isec = dyn_cast<InputSection>(d);
-    if (!isec || !isec->getParent() || (isec->type & SHT_NOBITS))
+    // Skip sections without contents in the output, e.g. those folded by ICF.
+    if (!d->isDirectToOS() || !d->isLive() || !d->parent ||
+        (d->type & SHT_NOBITS))
       continue;
+    auto *isec = cast<InputSection>(d);
 
     const uint8_t *isecLoc =
         ctx.bufferStart
@@ -165,8 +167,7 @@ void TargetInfo::relocateAlloc(InputSection &sec, uint8_t *buf) const {
 
 // A variant of relocateAlloc that processes an EhInputSection.
 void TargetInfo::relocateEh(EhInputSection &sec, uint8_t *buf) const {
-  uint64_t secAddr = sec.getOutputSection()->addr + sec.getParent()->outSecOff;
-  relocateImpl(*this, sec, secAddr, buf);
+  relocateImpl(*this, sec, sec.getRelocVA(0), buf);
 }
 
 uint64_t TargetInfo::getImageBase() const {

@@ -119,6 +119,14 @@ __ACC_RTL(tgt_acc_declare, false, Void, Ptr, Int64, Int64, Int32, Ptr, Ptr, Ptr,
 __ACC_RTL(tgt_acc_mirror_alloc, false, Void, Ptr, Int64, Int64, Int32, Ptr, Ptr,
           Ptr, Ptr, Ptr, Ptr, Ptr)
 
+// void *__tgt_acc_alloc(ident_t *, int64_t device_type, int64_t size,
+//                       int64_t async);
+__ACC_RTL(tgt_acc_alloc, false, Ptr, Ptr, Int64, Int64, Int64)
+
+// void __tgt_acc_free(ident_t *, int64_t device_type, void *ptr,
+//                     int64_t async);
+__ACC_RTL(tgt_acc_free, false, Void, Ptr, Int64, Ptr, Int64)
+
 // void __tgt_acc_mirror_dealloc(ident_t *, int64_t flags, int64_t device_type,
 //                               uint32_t arg_num, void **arg_base_ptrs,
 //                               void **arg_ptrs, int64_t *arg_sizes,
