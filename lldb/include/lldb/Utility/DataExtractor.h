@@ -15,6 +15,8 @@
 #include "lldb/lldb-enumerations.h"
 #include "lldb/lldb-forward.h"
 #include "lldb/lldb-types.h"
+#include "llvm/ADT/APInt.h"
+#include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/DebugInfo/DWARF/DWARFDataExtractor.h"
@@ -595,6 +597,114 @@ public:
   int64_t GetMaxS64Bitfield(lldb::offset_t *offset_ptr, size_t size,
                             uint32_t bitfield_bit_size,
                             uint32_t bitfield_bit_offset) const;
+
+  /// Extract an arbitrary-precision integer of size \a byte_size from \a
+  /// *offset_ptr.
+  ///
+  /// Extract a single integer value of arbitrary byte width (such as 128-bit
+  /// integers) as an \c llvm::APInt of bit width \c byte_size * 8, and update
+  /// the offset pointed to by \a offset_ptr.
+  ///
+  /// \param[in,out] offset_ptr
+  ///     A pointer to an offset within the data that will be advanced
+  ///     by \a byte_size bytes if the value is extracted correctly. If
+  ///     extraction fails, the offset will be left unmodified.
+  ///
+  /// \param[in] byte_size
+  ///     The size in bytes of the integer to extract. Must be non-zero.
+  ///
+  /// \return
+  ///     The extracted \c llvm::APInt of width \c byte_size * 8, or
+  ///     \c std::nullopt on failure (e.g. out of bounds, zero size, or invalid
+  ///     byte order).
+  std::optional<llvm::APInt> GetAPInt(lldb::offset_t *offset_ptr,
+                                      size_t byte_size) const;
+
+  /// Extract an arbitrary-precision integer of size \a byte_size from \a
+  /// *offset_ptr, then extract and zero-extend the bitfield from this value if
+  /// \a bitfield_bit_size is non-zero.
+  ///
+  /// \param[in,out] offset_ptr
+  ///     A pointer to an offset within the data that will be advanced
+  ///     by \a byte_size bytes if the value is extracted correctly. If
+  ///     extraction fails, the offset will be left unmodified.
+  ///
+  /// \param[in] byte_size
+  ///     The size in bytes of the integer to extract. Must be non-zero.
+  ///
+  /// \param[in] bitfield_bit_size
+  ///     The size in bits of the bitfield value to extract, or zero
+  ///     to extract the entire integer value.
+  ///
+  /// \param[in] bitfield_bit_offset
+  ///     The bit offset of the bitfield value in the extracted integer.
+  ///     For little-endian data, this is the offset of the LSB of the
+  ///     bitfield from the LSB of the integer. For big-endian data, this is
+  ///     the offset of the MSB of the bitfield from the MSB of the integer.
+  ///
+  /// \return
+  ///     The extracted \c llvm::APInt of width \c byte_size * 8, or
+  ///     \c std::nullopt on failure.
+  std::optional<llvm::APInt>
+  GetAPIntBitfield(lldb::offset_t *offset_ptr, size_t byte_size,
+                   uint32_t bitfield_bit_size,
+                   uint32_t bitfield_bit_offset) const;
+
+  /// Extract an arbitrary-precision signed or unsigned integer of size \a
+  /// byte_size from \a *offset_ptr.
+  ///
+  /// \param[in,out] offset_ptr
+  ///     A pointer to an offset within the data that will be advanced
+  ///     by \a byte_size bytes if the value is extracted correctly. If
+  ///     extraction fails, the offset will be left unmodified.
+  ///
+  /// \param[in] byte_size
+  ///     The size in bytes of the integer to extract. Must be non-zero.
+  ///
+  /// \param[in] is_signed
+  ///     Whether the returned \c llvm::APSInt should be marked as signed.
+  ///
+  /// \return
+  ///     The extracted \c llvm::APSInt of width \c byte_size * 8, or
+  ///     \c std::nullopt on failure.
+  std::optional<llvm::APSInt> GetAPSInt(lldb::offset_t *offset_ptr,
+                                        size_t byte_size, bool is_signed) const;
+
+  /// Extract an arbitrary-precision signed or unsigned integer of size \a
+  /// byte_size from \a *offset_ptr, then extract and sign- or zero-extend the
+  /// bitfield from this value if \a bitfield_bit_size is non-zero.
+  ///
+  /// \param[in,out] offset_ptr
+  ///     A pointer to an offset within the data that will be advanced
+  ///     by \a byte_size bytes if the value is extracted correctly. If
+  ///     extraction fails, the offset will be left unmodified.
+  ///
+  /// \param[in] byte_size
+  ///     The size in bytes of the integer to extract. Must be non-zero.
+  ///
+  /// \param[in] bitfield_bit_size
+  ///     The size in bits of the bitfield value to extract, or zero
+  ///     to extract the entire integer value.
+  ///
+  /// \param[in] bitfield_bit_offset
+  ///     The bit offset of the bitfield value in the extracted integer.
+  ///     For little-endian data, this is the offset of the LSB of the
+  ///     bitfield from the LSB of the integer. For big-endian data, this is
+  ///     the offset of the MSB of the bitfield from the MSB of the integer.
+  ///
+  /// \param[in] is_signed
+  ///     Whether the value is signed. When \a bitfield_bit_size is non-zero,
+  ///     the extracted bitfield is sign-extended to \c byte_size * 8 bits if
+  ///     true, or zero-extended otherwise.
+  ///
+  /// \return
+  ///     The extracted \c llvm::APSInt of width \c byte_size * 8, or
+  ///     \c std::nullopt on failure.
+  std::optional<llvm::APSInt> GetAPSIntBitfield(lldb::offset_t *offset_ptr,
+                                                size_t byte_size,
+                                                uint32_t bitfield_bit_size,
+                                                uint32_t bitfield_bit_offset,
+                                                bool is_signed) const;
 
   /// Get the current byte order value.
   ///
