@@ -18,6 +18,7 @@ namespace __sanitizer {
 
 // Single receiver for now; registration happens once at init.
 static ReportReceiver* g_receiver = nullptr;
+static ScopedSanitizerReport* g_active_report = nullptr;
 
 void RegisterReportReceiver(ReportReceiver* r) {
   if (!r)
@@ -34,6 +35,8 @@ ScopedSanitizerReport::ScopedSanitizerReport(const char* sanitizer,
     : title_with_pid_(title_with_pid) {
   // Reports are serialized by the error report lock; receivers rely on it.
   ScopedErrorReportLock::CheckLocked();
+  CHECK(!g_active_report);
+  g_active_report = this;
   if (g_receiver)
     g_receiver->OnStart(sanitizer, type);
 }
@@ -41,6 +44,11 @@ ScopedSanitizerReport::ScopedSanitizerReport(const char* sanitizer,
 ScopedSanitizerReport::~ScopedSanitizerReport() {
   if (g_receiver)
     g_receiver->OnFinish();
+  g_active_report = nullptr;
+}
+
+ScopedSanitizerReport* ScopedSanitizerReport::Current() {
+  return g_active_report;
 }
 
 static void NotifyTitle(const char* title) {

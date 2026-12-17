@@ -12,11 +12,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "asan_descriptions.h"
-
 #include "asan_mapping.h"
 #include "asan_report.h"
 #include "asan_stack.h"
-#include "sanitizer_common/sanitizer_report_receiver.h"
 #include "sanitizer_common/sanitizer_stackdepot.h"
 
 namespace __asan {
@@ -92,10 +90,10 @@ static bool GetShadowKind(uptr addr, ShadowKind *shadow_kind) {
   return true;
 }
 
-bool DescribeAddressIfShadow(ScopedSanitizerReport* srep, uptr addr) {
+bool DescribeAddressIfShadow(uptr addr) {
   ShadowAddressDescription descr;
   if (!GetShadowAddressInformation(addr, &descr)) return false;
-  descr.Print(srep);
+  descr.Print();
   return true;
 }
 
@@ -177,7 +175,6 @@ bool GetHeapAddressInformation(uptr addr, uptr access_size,
     return false;
   }
   descr->addr = addr;
-  descr->access_size = access_size;
   GetAccessToHeapChunkInformation(&descr->chunk_access, chunk, addr,
                                   access_size);
   CHECK_NE(chunk.AllocTid(), kInvalidTid);
@@ -196,8 +193,7 @@ static StackTrace GetStackTraceFromId(u32 id) {
   return res;
 }
 
-bool DescribeAddressIfHeap(ScopedSanitizerReport* srep, uptr addr,
-                           uptr access_size) {
+bool DescribeAddressIfHeap(uptr addr, uptr access_size) {
   HeapAddressDescription descr;
   if (!GetHeapAddressInformation(addr, access_size, &descr)) {
     Printf(
@@ -205,7 +201,7 @@ bool DescribeAddressIfHeap(ScopedSanitizerReport* srep, uptr addr,
         "(wild memory access suspected).\n");
     return false;
   }
-  descr.Print(srep);
+  descr.Print();
   return true;
 }
 
@@ -217,6 +213,7 @@ bool GetStackAddressInformation(uptr addr, uptr access_size,
 
   descr->addr = addr;
   descr->tid = t->tid();
+  descr->access_size = access_size;
   // Try to fetch precise stack frame for this access.
   AsanThread::StackFrameAccess access;
   if (!t->GetStackFrameAccessByAddr(addr, &access)) {
@@ -225,7 +222,6 @@ bool GetStackAddressInformation(uptr addr, uptr access_size,
   }
 
   descr->offset = access.offset;
-  descr->access_size = access_size;
   descr->frame_pc = access.frame_pc;
   descr->frame_descr = access.frame_descr;
 
@@ -285,11 +281,10 @@ static void PrintAccessAndVarIntersection(const StackVarDescr &var, uptr addr,
   Printf("%s", str.data());
 }
 
-bool DescribeAddressIfStack(ScopedSanitizerReport* srep, uptr addr,
-                            uptr access_size) {
+bool DescribeAddressIfStack(uptr addr, uptr access_size) {
   StackAddressDescription descr;
   if (!GetStackAddressInformation(addr, access_size, &descr)) return false;
-  descr.Print(srep);
+  descr.Print();
   return true;
 }
 
@@ -329,27 +324,21 @@ bool GetGlobalAddressInformation(uptr addr, uptr access_size,
   return globals_num != 0;
 }
 
-bool DescribeAddressIfGlobal(ScopedSanitizerReport* srep, uptr addr,
-                             uptr access_size, const char* bug_type) {
+bool DescribeAddressIfGlobal(uptr addr, uptr access_size,
+                             const char *bug_type) {
   GlobalAddressDescription descr;
   if (!GetGlobalAddressInformation(addr, access_size, &descr)) return false;
 
-  descr.Print(srep, bug_type);
+  descr.Print(bug_type);
   return true;
 }
 
-void ShadowAddressDescription::Print(ScopedSanitizerReport* srep) const {
-  // Shadow addresses have no meaningful access size.
-  if (srep)
-    srep->NotifyAddress(addr, 0, kReportAddressFault, "fault");
+void ShadowAddressDescription::Print() const {
   Printf("Address %p is located in the %s area.\n", (void *)addr,
          ShadowNames[kind]);
 }
 
-void GlobalAddressDescription::Print(ScopedSanitizerReport* srep,
-                                     const char* bug_type) const {
-  if (srep)
-    srep->NotifyAddress(addr, access_size, kReportAddressFault, "fault");
+void GlobalAddressDescription::Print(const char *bug_type) const {
   for (int i = 0; i < size; i++) {
     DescribeAddressRelativeToGlobal(addr, access_size, globals[i]);
     if (bug_type &&
@@ -381,9 +370,7 @@ bool GlobalAddressDescription::PointsInsideTheSameVariable(
   return false;
 }
 
-void StackAddressDescription::Print(ScopedSanitizerReport* srep) const {
-  if (srep)
-    srep->NotifyAddress(addr, access_size, kReportAddressFault, "fault");
+void StackAddressDescription::Print() const {
   Decorator d;
   Printf("%s", d.Location());
   Printf("Address %p is located in stack of thread %s", (void *)addr,
@@ -438,18 +425,12 @@ void StackAddressDescription::Print(ScopedSanitizerReport* srep) const {
   DescribeThread(GetThreadContextByTidLocked(tid));
 }
 
-void HeapAddressDescription::Print(ScopedSanitizerReport* srep) const {
-  if (srep)
-    srep->NotifyAddress(addr, access_size, kReportAddressFault, "fault");
+void HeapAddressDescription::Print() const {
   PrintHeapChunkAccess(addr, chunk_access);
 
   asanThreadRegistry().CheckLocked();
   AsanThreadContext *alloc_thread = GetThreadContextByTidLocked(alloc_tid);
   StackTrace alloc_stack = GetStackTraceFromId(alloc_stack_id);
-
-  if (srep)
-    srep->NotifyAddress(chunk_access.chunk_begin, chunk_access.chunk_size,
-                        kReportAddressAllocation, "allocation");
 
   Decorator d;
   AsanThreadContext *free_thread = nullptr;
@@ -459,9 +440,6 @@ void HeapAddressDescription::Print(ScopedSanitizerReport* srep) const {
            AsanThreadIdAndName(free_thread).c_str(), d.Default());
     StackTrace free_stack = GetStackTraceFromId(free_stack_id);
     free_stack.Print();
-    if (srep)
-      srep->NotifyStack(free_stack, kReportStackDeallocation, "Freed",
-                        free_tid);
     Printf("%spreviously allocated by thread %s here:%s\n", d.Allocation(),
            AsanThreadIdAndName(alloc_thread).c_str(), d.Default());
   } else {
@@ -469,9 +447,6 @@ void HeapAddressDescription::Print(ScopedSanitizerReport* srep) const {
            AsanThreadIdAndName(alloc_thread).c_str(), d.Default());
   }
   alloc_stack.Print();
-  if (srep)
-    srep->NotifyStack(alloc_stack, kReportStackAllocation, "Allocated",
-                      alloc_tid);
   DescribeThread(GetCurrentThread());
   if (free_thread) DescribeThread(free_thread);
   DescribeThread(alloc_thread);
@@ -525,36 +500,34 @@ AddressDescription::AddressDescription(uptr addr, uptr access_size,
   data.wild.access_size = access_size;
 }
 
-void WildAddressDescription::Print(ScopedSanitizerReport* srep) const {
-  if (srep)
-    srep->NotifyAddress(addr, access_size, kReportAddressFault, "fault");
+void WildAddressDescription::Print() const {
   Printf("Address %p is a wild pointer inside of access range of size %p.\n",
          (void *)addr, (void *)access_size);
 }
 
-void PrintAddressDescription(ScopedSanitizerReport* srep, uptr addr,
-                             uptr access_size, const char* bug_type) {
+void PrintAddressDescription(uptr addr, uptr access_size,
+                             const char *bug_type) {
   ShadowAddressDescription shadow_descr;
   if (GetShadowAddressInformation(addr, &shadow_descr)) {
-    shadow_descr.Print(srep);
+    shadow_descr.Print();
     return;
   }
 
   GlobalAddressDescription global_descr;
   if (GetGlobalAddressInformation(addr, access_size, &global_descr)) {
-    global_descr.Print(srep, bug_type);
+    global_descr.Print(bug_type);
     return;
   }
 
   StackAddressDescription stack_descr;
   if (GetStackAddressInformation(addr, access_size, &stack_descr)) {
-    stack_descr.Print(srep);
+    stack_descr.Print();
     return;
   }
 
   HeapAddressDescription heap_descr;
   if (GetHeapAddressInformation(addr, access_size, &heap_descr)) {
-    heap_descr.Print(srep);
+    heap_descr.Print();
     return;
   }
 

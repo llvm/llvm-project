@@ -84,6 +84,10 @@ class ScopedSanitizerReport {
                         bool title_with_pid = true);
   ~ScopedSanitizerReport();
 
+  // Returns the active report for the current thread under ScopedErrorReportLock,
+  // or nullptr if none is active.
+  static ScopedSanitizerReport* Current();
+
   // Format printf-style, print the line wrapped in `color` (e.g.
   // Decorator::Error()), and notify OnTitle. The caller supplies the full text
   // including the "ERROR: ...:" prefix, without a newline. Titles are

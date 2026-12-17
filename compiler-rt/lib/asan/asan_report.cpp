@@ -124,6 +124,119 @@ bool ParseFrameDescription(const char *frame_descr,
 
 // Use ScopedInErrorReport to run common actions just before and
 // immediately after printing error report.
+static void NotifyHeapDescription(ScopedSanitizerReport& srep,
+                                  const HeapAddressDescription& h,
+                                  uptr reported_size) {
+  srep.NotifyAddress(h.addr, reported_size, kReportAddressFault, "fault");
+  srep.NotifyAddress(h.chunk_access.chunk_begin, h.chunk_access.chunk_size,
+                     kReportAddressAllocation, "allocation");
+  if (h.free_tid != kInvalidTid)
+    srep.NotifyStack(StackDepotGet(h.free_stack_id), kReportStackDeallocation,
+                     "Freed", h.free_tid);
+  srep.NotifyStack(StackDepotGet(h.alloc_stack_id), kReportStackAllocation,
+                   "Allocated", h.alloc_tid);
+}
+
+static void NotifyAddressDescription(ScopedSanitizerReport& srep,
+                                     const AddressDescription& d,
+                                     uptr reported_size) {
+  if (const HeapAddressDescription* h = d.AsHeap()) {
+    NotifyHeapDescription(srep, *h, reported_size);
+    return;
+  }
+  srep.NotifyAddress(d.Address(), d.AsShadow() ? 0 : reported_size,
+                     kReportAddressFault, "fault");
+}
+
+static void NotifyFromErrorDescription(ScopedSanitizerReport& srep,
+                                       const ErrorDescription& err) {
+  switch (err.kind) {
+    case kErrorKindGeneric:
+      NotifyAddressDescription(srep, err.Generic.addr_description,
+                               err.Generic.access_size);
+      return;
+    case kErrorKindDeadlySignal:
+      if (err.DeadlySignal.signal.is_true_faulting_addr)
+        srep.NotifyAddress(err.DeadlySignal.signal.addr, 0, kReportAddressFault,
+                           "fault");
+      return;
+    case kErrorKindDoubleFree:
+      NotifyHeapDescription(srep, err.DoubleFree.addr_description, 0);
+      return;
+    case kErrorKindNewDeleteTypeMismatch:
+      NotifyHeapDescription(srep, err.NewDeleteTypeMismatch.addr_description,
+                            err.NewDeleteTypeMismatch.delete_size);
+      return;
+    case kErrorKindFreeSizeMismatch:
+      NotifyHeapDescription(srep, err.FreeSizeMismatch.addr_description,
+                            err.FreeSizeMismatch.delete_size);
+      return;
+    case kErrorKindFreeNotMalloced:
+      NotifyAddressDescription(srep, err.FreeNotMalloced.addr_description, 0);
+      return;
+    case kErrorKindAllocTypeMismatch:
+      NotifyAddressDescription(srep, err.AllocTypeMismatch.addr_description, 0);
+      return;
+    case kErrorKindMallocUsableSizeNotOwned:
+      NotifyAddressDescription(
+          srep, err.MallocUsableSizeNotOwned.addr_description, 0);
+      return;
+    case kErrorKindSanitizerGetAllocatedSizeNotOwned:
+      NotifyAddressDescription(
+          srep, err.SanitizerGetAllocatedSizeNotOwned.addr_description, 0);
+      return;
+    case kErrorKindStringFunctionMemoryRangesOverlap:
+      NotifyAddressDescription(
+          srep, err.StringFunctionMemoryRangesOverlap.addr1_description,
+          err.StringFunctionMemoryRangesOverlap.length1);
+      NotifyAddressDescription(
+          srep, err.StringFunctionMemoryRangesOverlap.addr2_description,
+          err.StringFunctionMemoryRangesOverlap.length2);
+      return;
+    case kErrorKindStringFunctionSizeOverflow:
+      NotifyAddressDescription(
+          srep, err.StringFunctionSizeOverflow.addr_description,
+          err.StringFunctionSizeOverflow.size);
+      return;
+    case kErrorKindInvalidPointerPair:
+      NotifyAddressDescription(srep, err.InvalidPointerPair.addr1_description,
+                               0);
+      NotifyAddressDescription(srep, err.InvalidPointerPair.addr2_description,
+                               0);
+      return;
+    case kErrorKindODRViolation:
+      srep.NotifyAddress(err.ODRViolation.global1.beg,
+                         err.ODRViolation.global1.size, kReportAddressFault,
+                         "fault");
+      srep.NotifyAddress(err.ODRViolation.global2.beg,
+                         err.ODRViolation.global2.size, kReportAddressFault,
+                         "fault");
+      if (err.ODRViolation.stack_id1 && err.ODRViolation.stack_id2) {
+        srep.NotifyStack(StackDepotGet(err.ODRViolation.stack_id1),
+                         kReportStackOther, "global [1] registered at",
+                         kInvalidTid);
+        srep.NotifyStack(StackDepotGet(err.ODRViolation.stack_id2),
+                         kReportStackOther, "global [2] registered at",
+                         kInvalidTid);
+      }
+      return;
+    case kErrorKindCallocOverflow:
+    case kErrorKindReallocArrayOverflow:
+    case kErrorKindPvallocOverflow:
+    case kErrorKindInvalidAllocationAlignment:
+    case kErrorKindInvalidAlignedAllocAlignment:
+    case kErrorKindInvalidPosixMemalignAlignment:
+    case kErrorKindAllocationSizeTooBig:
+    case kErrorKindRssLimitExceeded:
+    case kErrorKindOutOfMemory:
+    case kErrorKindBadParamsToAnnotateContiguousContainer:
+    case kErrorKindBadParamsToAnnotateDoubleEndedContiguousContainer:
+      return;
+    case kErrorKindInvalid:
+      CHECK(0);
+  }
+}
+
 class ScopedInErrorReport {
  public:
   explicit ScopedInErrorReport(bool fatal = false)
@@ -171,15 +284,11 @@ class ScopedInErrorReport {
     }
     ASAN_ON_ERROR();
     if (current_error_.IsValid()) {
-      // Passed by reference (or pointer) through the Error*::Print /
-      // *AddressDescription::Print methods so they can push receiver events.
-      const char* type_str =
-          current_error_.kind == kErrorKindGeneric
-              ? current_error_.Generic.bug_descr
-              : current_error_.Base.scariness.GetDescription();
+      const char* type_str = __asan_get_report_description();
       ScopedSanitizerReport srep("AddressSanitizer",
                                  type_str ? type_str : "unknown");
-      current_error_.Print(srep);
+      NotifyFromErrorDescription(srep, current_error_);
+      current_error_.Print();
     }
 
     // Make sure the current thread is announced.
@@ -504,7 +613,7 @@ void ReportMacMzReallocUnknown(uptr addr, uptr zone_ptr, const char *zone_name,
       (void *)addr);
   PrintZoneForPointer(addr, zone_ptr, zone_name);
   stack->Print();
-  DescribeAddressIfHeap(nullptr, addr);
+  DescribeAddressIfHeap(addr);
 }
 
 // -------------- SuppressErrorReport -------------- {{{1
@@ -581,7 +690,7 @@ void NOINLINE __asan_set_error_report_callback(void (*callback)(const char*)) {
 void __asan_describe_address(uptr addr) {
   // Thread registry must be locked while we're describing an address.
   asanThreadRegistry().Lock();
-  PrintAddressDescription(nullptr, addr, 1, "");
+  PrintAddressDescription(addr, 1, "");
   asanThreadRegistry().Unlock();
 }
 

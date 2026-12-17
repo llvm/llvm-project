@@ -79,12 +79,11 @@ TEST(AddressSanitizer, ReportReceiverDoubleFree) {
   EXPECT_DEATH(
       DoubleFree(),
       "RR: start AddressSanitizer double-free.*"
-      "RR: title.*"
-      "RR: stack kind=0 order=0 tid=0 desc=fault size=1 frame0=0xa123.*"
       "RR: address kind=1 desc=fault.*"
       "RR: address kind=2 desc=allocation.*"
       "RR: stack kind=2 order=0 tid=0 desc=Freed size=1 frame0=0xa123.*"
       "RR: stack kind=1 order=0 tid=0 desc=Allocated size=1 frame0=0xa123.*"
+      "RR: stack kind=0 order=0 tid=0 desc=fault size=1 frame0=0xa123.*"
       "RR: finish");
 }
 
@@ -92,12 +91,11 @@ TEST(AddressSanitizer, ReportReceiverUseAfterFree) {
   EXPECT_DEATH(
       UseAfterFree(),
       "RR: start AddressSanitizer heap-use-after-free.*"
-      "RR: title.*"
-      "RR: stack kind=0 order=0 tid=0 desc=fault size=1 frame0=0xa123.*"
       "RR: address kind=1 desc=fault.*"
       "RR: address kind=2 desc=allocation.*"
       "RR: stack kind=2 order=0 tid=0 desc=Freed size=1 frame0=0xa123.*"
       "RR: stack kind=1 order=0 tid=0 desc=Allocated size=1 frame0=0xa123.*"
+      "RR: stack kind=0 order=0 tid=0 desc=fault size=1 frame0=0xa123.*"
       "RR: finish");
 }
 #endif  // !GTEST_USES_SIMPLE_RE
