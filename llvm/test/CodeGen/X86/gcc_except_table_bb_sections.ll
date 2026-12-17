@@ -115,7 +115,12 @@ declare i32 @__gxx_personality_v0(...)
 ;; Verify that the exception table gets split across the three basic block sections.
 ;
 ; CHECK:                .section .gcc_except_table
-; CHECK-NEXT:           .p2align 2
+; CHECK-NON-PIC-SMALL-NEXT:  .p2align 2
+; CHECK-NON-PIC-MEDIUM-NEXT: .p2align 3
+; CHECK-NON-PIC-LARGE-NEXT:  .p2align 3
+; CHECK-PIC-SMALL-NEXT:      .p2align 2
+; CHECK-PIC-MEDIUM-NEXT:     .p2align 2
+; CHECK-PIC-LARGE-NEXT:      .p2align 3
 ; CHECK-NEXT:         GCC_except_table0:
 ; CHECK-NEXT:         .Lexception0:
 
@@ -210,7 +215,12 @@ declare i32 @__gxx_personality_v0(...)
 ; CHECK-NEXT:           .byte	1                       # >> Action Record 2 <<
 ; CHECK-NEXT:                                           #   Catch TypeInfo 1
 ; CHECK-NEXT:           .byte	125                     #   Continue to action 1
-; CHECK-NEXT:           .p2align 2
+; CHECK-NON-PIC-SMALL-NEXT:  .p2align 2
+; CHECK-NON-PIC-MEDIUM-NEXT: .p2align 3
+; CHECK-NON-PIC-LARGE-NEXT:  .p2align 3
+; CHECK-PIC-SMALL-NEXT:      .p2align 2
+; CHECK-PIC-MEDIUM-NEXT:     .p2align 2
+; CHECK-PIC-LARGE-NEXT:      .p2align 3
 ; CHECK-NEXT:                                           # >> Catch TypeInfos <<
 
 ; CHECK-NON-PIC-SMALL-NEXT:  .long _ZTIi                # TypeInfo 1
