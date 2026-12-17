@@ -54,14 +54,10 @@ public:
   bool inBranchRange(RelType type, uint64_t src, uint64_t dst) const override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                        unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override {
-    if (ctx.arg.ekind == ELF32BEKind)
-      elf::scanSection1<ELF32BE>(*this, sec, shard);
-    else
-      elf::scanSection1<ELF32LE>(*this, sec, shard);
+  void scanSection(InputSection &sec, unsigned shard) override {
+    elf::scanSection1(*this, sec, shard);
   }
 
   DenseMap<InputSection *, SmallVector<const Defined *, 0>> sectionMap;
@@ -169,13 +165,12 @@ RelExpr ARM::getRelExpr(RelType type, const Symbol &s,
   }
 }
 
-template <class RelTy>
-void ARM::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+void ARM::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                           unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const RelTy &rel = *it;
+    const ELF64LE::Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -185,7 +180,7 @@ void ARM::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend(rel, type);
+    int64_t addend = rel.r_addend;
     RelExpr expr;
     switch (type) {
     case R_ARM_V4BX:
@@ -1185,7 +1180,7 @@ void elf::addArmInputSectionMappingSymbols(Ctx &ctx) {
       if (!isArmMapSymbol(def) && !isDataMapSymbol(def) &&
           !isThumbMapSymbol(def))
         continue;
-      if (auto *sec = dyn_cast_if_present<InputSection>(def->section))
+      if (auto *sec = def->section; sec && sec->isDirectToOS())
         if (sec->flags & SHF_EXECINSTR)
           sectionMap[sec].push_back(def);
     }
@@ -1200,7 +1195,7 @@ void elf::addArmInputSectionMappingSymbols(Ctx &ctx) {
 void elf::addArmSyntheticSectionMappingSymbol(Defined *sym) {
   if (!isArmMapSymbol(sym) && !isDataMapSymbol(sym) && !isThumbMapSymbol(sym))
     return;
-  if (auto *sec = cast_if_present<InputSection>(sym->section))
+  if (auto *sec = sym->section)
     if (sec->flags & SHF_EXECINSTR)
       static_cast<ARM &>(*sec->file->ctx.target).sectionMap[sec].push_back(sym);
 }
@@ -1310,8 +1305,8 @@ void elf::convertArmInstructionstoBE8(Ctx &ctx, InputSection *sec,
 
 // Initialize symbols. symbols is a parallel array to the corresponding ELF
 // symbol table.
-template <class ELFT> void ObjFile<ELFT>::importCmseSymbols() {
-  ArrayRef<Elf_Sym> eSyms = getELFSyms<ELFT>();
+void ObjFile::importCmseSymbols() {
+  ArrayRef<Elf_Sym> eSyms = getELFSyms();
   // Error for local symbols. The symbol at index 0 is LOCAL. So skip it.
   for (size_t i = 1, end = firstGlobal; i != end; ++i) {
     Err(ctx) << "CMSE symbol '" << CHECK2(eSyms[i].getName(stringTable), this)
@@ -1560,7 +1555,7 @@ template <typename ELFT> void elf::writeARMCmseImportLib(Ctx &ctx) {
       std::make_unique<StringTableSection>(ctx, ".shstrtab", /*dynamic=*/false);
   auto strtab =
       std::make_unique<StringTableSection>(ctx, ".strtab", /*dynamic=*/false);
-  auto impSymTab = std::make_unique<SymbolTableSection<ELFT>>(ctx, *strtab);
+  auto impSymTab = std::make_unique<SymbolTableSection>(ctx, *strtab);
 
   SmallVector<std::pair<std::unique_ptr<OutputSection>, SyntheticSection *>, 0>
       osIsPairs;
@@ -1659,8 +1654,3 @@ template void elf::writeARMCmseImportLib<ELF32LE>(Ctx &);
 template void elf::writeARMCmseImportLib<ELF32BE>(Ctx &);
 template void elf::writeARMCmseImportLib<ELF64LE>(Ctx &);
 template void elf::writeARMCmseImportLib<ELF64BE>(Ctx &);
-
-template void ObjFile<ELF32LE>::importCmseSymbols();
-template void ObjFile<ELF32BE>::importCmseSymbols();
-template void ObjFile<ELF64LE>::importCmseSymbols();
-template void ObjFile<ELF64BE>::importCmseSymbols();

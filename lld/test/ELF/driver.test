@@ -10,7 +10,7 @@
 # UNKNOWN: error: unable to find library -lnosuchlib
 
 # RUN: llvm-mc -filetype=obj -triple=x86_64-unknown-linux %s -o %t
-# RUN: not ld.lld %t -o /no/such/file 2>&1 | FileCheck -check-prefix=MISSING %s
+# RUN: not ld.lld --mmap-output-file %t -o /no/such/file 2>&1 | FileCheck -check-prefix=MISSING %s
 # MISSING: error: failed to open /no/such/file:
 
 # RUN: ld.lld --help 2>&1 | FileCheck -check-prefix=HELP %s
@@ -39,11 +39,11 @@
 # ERR7: error: -shared and -pie may not be used together
 
 ## "--output=foo" is equivalent to "-o foo".
-# RUN: not ld.lld %t --output=/no/such/file 2>&1 | FileCheck -check-prefix=ERR8 %s
+# RUN: not ld.lld --mmap-output-file %t --output=/no/such/file 2>&1 | FileCheck -check-prefix=ERR8 %s
 # ERR8: error: failed to open /no/such/file:
 
 ## "-output=foo" is equivalent to "-o utput=foo".
-# RUN: not ld.lld %t -output=/no/such/file 2>&1 | FileCheck -check-prefix=ERR9 %s
+# RUN: not ld.lld --mmap-output-file %t -output=/no/such/file 2>&1 | FileCheck -check-prefix=ERR9 %s
 # ERR9: error: failed to open utput=/no/such/file:
 
 # RUN: ld.lld %t -z foo -o /dev/null 2>&1 | FileCheck -check-prefix=ERR10 %s --implicit-check-not=warning:

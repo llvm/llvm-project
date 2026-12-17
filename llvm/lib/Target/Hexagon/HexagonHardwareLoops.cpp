@@ -48,6 +48,7 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/DivisionByConstantInfo.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
@@ -855,11 +856,6 @@ CountValue *HexagonHardwareLoops::computeCount(MachineLoop *Loop,
   // iteration count may not be available.  If it is not, insert
   // a computation of it into the preheader.
 
-  // If the induction variable bump is not a power of 2, quit.
-  // Otherwise we'd need a general integer division.
-  if (!isPowerOf2_64(std::abs(IVBump)))
-    return nullptr;
-
   MachineBasicBlock *PH =
       MLI->findLoopPreheader(Loop, CLOpts->hwloop_spec_preheader);
   assert (PH && "Should have a preheader by now");
@@ -1005,9 +1001,9 @@ CountValue *HexagonHardwareLoops::computeCount(MachineLoop *Loop,
   if (IVBump == 1) {
     CountR = AdjR;
     CountSR = AdjSR;
-  } else {
+  } else if (isPowerOf2_64(std::abs(IVBump))) {
     // The IV bump is a power of two. Log_2(IV bump) is the shift amount.
-    unsigned Shift = Log2_32(IVBump);
+    unsigned Shift = Log2_32(std::abs(IVBump));
 
     // Generate NormR = LSR DistR, Shift.
     Register LsrR = MRI->createVirtualRegister(IntRC);
@@ -1017,6 +1013,69 @@ CountValue *HexagonHardwareLoops::computeCount(MachineLoop *Loop,
         .addImm(Shift);
 
     CountR = LsrR;
+    CountSR = 0;
+  } else {
+    // FIXME: Have some profitability check based on loop structure and
+    // trip counts.
+    // The IV bump is not a power of two. We compute the trip count using
+    // "division by invariant multiplication" (Magic Number Division).
+    // This avoids generating a slow runtime integer division.
+    //
+    // The math is: Count = (AdjR * Magic) >> (32 + PostShift)
+    // When the ideal multiplier exceeds 32 bits (IsAdd = true), we use
+    // the 32-bit multiplier and add a correction to avoid overflow:
+    // Count = (HighReg + ((AdjR - HighReg) >> 1)) >> PostShift
+
+    uint32_t D = std::abs(IVBump);
+    UnsignedDivisionByConstantInfo Mag = UnsignedDivisionByConstantInfo::get(
+        APInt(32, D), /*LeadingZeros=*/0,
+        /*AllowEvenDivisorOptimization=*/false);
+
+    // 1. Load the 32-bit magic multiplier.
+    Register MagicReg = MRI->createVirtualRegister(IntRC);
+    BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::A2_tfrsi), MagicReg)
+        .addImm(Mag.Magic.getZExtValue());
+
+    // 2. Multiply AdjR by the magic number. M2_mpyu_up keeps the upper
+    //    32 bits of the 64-bit unsigned product (effectively >> 32).
+    Register HighReg = MRI->createVirtualRegister(IntRC);
+    BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::M2_mpyu_up), HighReg)
+        .addReg(AdjR, {}, AdjSR)
+        .addReg(MagicReg);
+
+    Register TmpR = HighReg;
+
+    // 3. Apply the overflow correction if the ideal magic number needed
+    //    33 bits (i.e., IsAdd is true).
+    if (Mag.IsAdd) {
+      Register SubR = MRI->createVirtualRegister(IntRC);
+      BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::A2_sub), SubR)
+          .addReg(AdjR, {}, AdjSR)
+          .addReg(HighReg);
+
+      Register LsrR = MRI->createVirtualRegister(IntRC);
+      BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::S2_lsr_i_r), LsrR)
+          .addReg(SubR)
+          .addImm(1);
+
+      Register AddR = MRI->createVirtualRegister(IntRC);
+      BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::A2_add), AddR)
+          .addReg(HighReg)
+          .addReg(LsrR);
+
+      TmpR = AddR;
+    }
+
+    // 4. Apply the final PostShift to get the exact division result.
+    Register ResReg = TmpR;
+    if (Mag.PostShift > 0) {
+      ResReg = MRI->createVirtualRegister(IntRC);
+      BuildMI(*PH, InsertPos, DL, TII->get(Hexagon::S2_lsr_i_r), ResReg)
+          .addReg(TmpR)
+          .addImm(Mag.PostShift);
+    }
+
+    CountR = ResReg;
     CountSR = 0;
   }
 

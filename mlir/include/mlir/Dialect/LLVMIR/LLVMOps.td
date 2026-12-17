@@ -770,6 +770,7 @@ def LLVM_InvokeOp
     : LLVM_Op<"invoke", [AttrSizedOperandSegments,
                          DeclareOpInterfaceMethods<BranchOpInterface>,
                          DeclareOpInterfaceMethods<CallOpInterface>,
+                         LLVM_VerifyCallCaptureAttrs,
                          DeclareOpInterfaceMethods<SymbolUserOpInterface>,
                          DeclareOpInterfaceMethods<WeightedBranchOpInterface>,
                          Terminator]> {
@@ -783,6 +784,9 @@ def LLVM_InvokeOp
                    Variadic<LLVM_Type>:$unwindDestOperands,
                    OptionalAttr<DenseI32ArrayAttr>:$branch_weights,
                    DefaultValuedAttr<CConv, "CConv::C">:$CConv,
+                   OptionalAttr<LLVM_MemoryEffectsAttr>:$memory_effects,
+                   UnitAttr:$no_unwind, UnitAttr:$will_return,
+                   UnitAttr:$noreturn,
                    OptionalAttr<DictionaryAttr>:$default_func_attrs,
                    UnitAttr:$uniform_work_group_size,
                    UnitAttr:$strictfp,
@@ -857,6 +861,7 @@ def LLVM_CallOp
           "call", [AttrSizedOperandSegments,
                    DeclareOpInterfaceMethods<FastmathFlagsInterface>,
                    DeclareOpInterfaceMethods<CallOpInterface>,
+                   LLVM_VerifyCallCaptureAttrs,
                    DeclareOpInterfaceMethods<SymbolUserOpInterface>]> {
   let summary = "Call to an LLVM function.";
   let description = [{
@@ -1492,7 +1497,8 @@ def LLVM_GlobalOp : LLVM_Op<"mlir.global",
     OptionalAttr<DIGlobalVariableExpressionArrayAttr>:$dbg_exprs,
     DefaultValuedAttr<Visibility, "mlir::LLVM::Visibility::Default">:$visibility_,
     OptionalAttr<ArrayAttr>:$target_specific_attrs,
-    OptionalAttr<StrAttr>:$sym_visibility
+    OptionalAttr<StrAttr>:$sym_visibility,
+    OptionalAttr<StrAttr>:$partition
   );
   let summary = "LLVM dialect global.";
   let description = [{
@@ -2226,7 +2232,8 @@ def LLVM_LLVMFuncOp : LLVM_Op<"func", [
     OptionalAttr<UWTableKindAttr>:$uwtable_kind,
     OptionalAttr<BoolAttr>:$use_sample_profile,
     OptionalAttr<BoolAttr>:$disable_tail_calls,
-    OptionalAttr<StrAttr>:$sample_profile_suffix_elision_policy
+    OptionalAttr<StrAttr>:$sample_profile_suffix_elision_policy,
+    OptionalAttr<StrAttr>:$partition
   );
 
   let regions = (region AnyRegion:$body);
@@ -2772,7 +2779,7 @@ def LLVM_MetadataAsValueOp
 
 def LLVM_CallIntrinsicOp
     : LLVM_Op<"call_intrinsic",
-              [ArgAndResultAttrsOpInterface,
+              [ArgAndResultAttrsOpInterface, LLVM_VerifyCallCaptureAttrs,
                AttrSizedOperandSegments,
                DeclareOpInterfaceMethods<FastmathFlagsInterface>]> {
   let summary = "Call to an LLVM intrinsic function.";

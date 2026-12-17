@@ -526,6 +526,22 @@ TEST(KnownBitsTest, BinaryExhaustive) {
         return N1.usub_sat(N2);
       });
   testBinaryOpExhaustive(
+      "sshl_sat", KnownBits::sshl_sat,
+      [](const APInt &N1, const APInt &N2) -> std::optional<APInt> {
+        if (N2.uge(N2.getBitWidth()))
+          return std::nullopt;
+        return N1.sshl_sat(N2);
+      },
+      /*CheckOptimality=*/true, /*RefinePoisonToZero=*/true);
+  testBinaryOpExhaustive(
+      "ushl_sat", KnownBits::ushl_sat,
+      [](const APInt &N1, const APInt &N2) -> std::optional<APInt> {
+        if (N2.uge(N2.getBitWidth()))
+          return std::nullopt;
+        return N1.ushl_sat(N2);
+      },
+      /*CheckOptimality=*/true, /*RefinePoisonToZero=*/true);
+  testBinaryOpExhaustive(
       "shl",
       [](const KnownBits &Known1, const KnownBits &Known2) {
         return KnownBits::shl(Known1, Known2);
@@ -887,6 +903,8 @@ TEST(KnownBitsTest, WideShifts) {
   LShrResult.One.setBit(0);
   EXPECT_EQ(KnownBits::lshr(AllOnes, Unknown), LShrResult);
   EXPECT_EQ(KnownBits::ashr(AllOnes, Unknown), AllOnes);
+  EXPECT_EQ(KnownBits::sshl_sat(AllOnes, Unknown), ShlResult);
+  EXPECT_EQ(KnownBits::ushl_sat(AllOnes, Unknown), AllOnes);
 }
 
 TEST(KnownBitsTest, ICmpExhaustive) {
@@ -1298,6 +1316,63 @@ TEST(KnownBitsTest, TightenDivisionBounds) {
   EXPECT_EQ(Res.Zero, APInt(8, 0xF4)); // 11110100
   EXPECT_EQ(Res.One, APInt(8, 0x08));  // 00001000
   EXPECT_FALSE(Res.hasConflict());
+}
+
+TEST(KnownBitsTest, ExactDivOddQuotient) {
+  // Exact division where tz(LHS) must equal tz(RHS) implies an odd quotient.
+  {
+    // LHS = 0b??????1?, RHS = 0b???????0 => tz(LHS) <= 1, tz(RHS) >= 1.
+    // Exact division forces tz(LHS) == tz(RHS) == 1, so the quotient is odd.
+    KnownBits LHS(8);
+    LHS.One = APInt(8, 0b00000010);
+    KnownBits RHS(8);
+    RHS.Zero = APInt(8, 0b00000001);
+
+    KnownBits UDivExact = KnownBits::udiv(LHS, RHS, /*Exact=*/true);
+    EXPECT_TRUE(UDivExact.One[0]);
+    EXPECT_FALSE(UDivExact.hasConflict());
+
+    KnownBits SDivExact = KnownBits::sdiv(LHS, RHS, /*Exact=*/true);
+    EXPECT_TRUE(SDivExact.One[0]);
+    EXPECT_FALSE(SDivExact.hasConflict());
+
+    // Without exact, bit 0 is not known to be 1.
+    EXPECT_FALSE(KnownBits::udiv(LHS, RHS, /*Exact=*/false).One[0]);
+    EXPECT_FALSE(KnownBits::sdiv(LHS, RHS, /*Exact=*/false).One[0]);
+  }
+
+  {
+    // LHS = 0b?????1??, RHS = 0b??????00 => tz(LHS) <= 2, tz(RHS) >= 2.
+    KnownBits LHS(8);
+    LHS.One = APInt(8, 0b00000100);
+    KnownBits RHS(8);
+    RHS.Zero = APInt(8, 0b00000011);
+
+    EXPECT_TRUE(KnownBits::udiv(LHS, RHS, /*Exact=*/true).One[0]);
+    EXPECT_TRUE(KnownBits::sdiv(LHS, RHS, /*Exact=*/true).One[0]);
+  }
+
+  {
+    // Negative test: LHS = 0b?????1??, RHS = 0b???????0 => MaxTZ = 1.
+    // Quotient may be even (4 / 2 = 2) or odd (4 / 4 = 1).
+    KnownBits LHS(8);
+    LHS.One = APInt(8, 0b00000100);
+    KnownBits RHS(8);
+    RHS.Zero = APInt(8, 0b00000001);
+
+    EXPECT_FALSE(KnownBits::udiv(LHS, RHS, /*Exact=*/true).One[0]);
+    EXPECT_FALSE(KnownBits::sdiv(LHS, RHS, /*Exact=*/true).One[0]);
+  }
+
+  {
+    // Odd LHS with unknown RHS (subsumed special case): quotient must be odd.
+    KnownBits LHS(8);
+    LHS.One = APInt(8, 0b00000001);
+    KnownBits RHS(8);
+
+    EXPECT_TRUE(KnownBits::udiv(LHS, RHS, /*Exact=*/true).One[0]);
+    EXPECT_TRUE(KnownBits::sdiv(LHS, RHS, /*Exact=*/true).One[0]);
+  }
 }
 
 } // end anonymous namespace

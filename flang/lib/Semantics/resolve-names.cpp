@@ -895,7 +895,6 @@ public:
   void CollectUseRenames(const parser::UseStmt &);
   void AddImplicitUseModules();
   void ClearUseRenames() { useRenames_.clear(); }
-  void ClearUseOnly() { useOnly_.clear(); }
   void ClearModuleUses() {
     intrinsicUses_.clear();
     nonIntrinsicUses_.clear();
@@ -912,8 +911,6 @@ private:
   Scope *useModuleScope_{nullptr};
   // Names that have appeared in a rename clause of USE statements
   std::set<std::pair<SourceName, SourceName>> useRenames_;
-  // Names that have appeared in an ONLY clause of a USE statement
-  std::set<std::pair<SourceName, Scope *>> useOnly_;
   // Intrinsic and non-intrinsic (explicit or not) module names that
   // have appeared in USE statements; used for C1406 warnings.
   std::set<SourceName> intrinsicUses_;
@@ -941,13 +938,6 @@ private:
     return useModuleScope_ && useModuleScope_->symbol() &&
         useRenames_.find({name, useModuleScope_->symbol()->name()}) !=
         useRenames_.end();
-  }
-  // Record a name appearing in a USE ONLY clause
-  void AddUseOnly(const SourceName &name) {
-    useOnly_.emplace(std::make_pair(name, useModuleScope_));
-  }
-  bool IsUseOnly(const SourceName &name) const {
-    return useOnly_.find({name, useModuleScope_}) != useOnly_.end();
   }
   Scope *FindModule(const parser::Name &, std::optional<bool> isIntrinsic,
       Scope *ancestor = nullptr);
@@ -1538,6 +1528,10 @@ public:
     return true;
   }
   bool Pre(const parser::OpenACCCacheConstruct &x) {
+    currScope().AddSourceRange(x.source);
+    return true;
+  }
+  bool Pre(const parser::OpenACCPrefetchConstruct &x) {
     currScope().AddSourceRange(x.source);
     return true;
   }
@@ -3964,11 +3958,9 @@ bool ModuleVisitor::Pre(const parser::Only &x) {
   common::visit(common::visitors{
                     [&](const Indirection<parser::GenericSpec> &generic) {
                       GenericSpecInfo genericSpecInfo{generic.value()};
-                      AddUseOnly(genericSpecInfo.symbolName());
                       AddUse(genericSpecInfo);
                     },
                     [&](const parser::Name &name) {
-                      AddUseOnly(name.source);
                       Resolve(name, AddUse(name.source, name.source).use);
                     },
                     [&](const parser::Rename &rename) { Walk(rename); },
@@ -4075,20 +4067,12 @@ void ModuleVisitor::Post(const parser::UseStmt &x) {
 void ModuleVisitor::AddUseForPublicSymbols(
     SourceName location, const std::set<SourceName> &useNames) {
   for (const auto &[name, symbol] : *useModuleScope_) {
-    // Default USE imports public names, excluding intrinsic-only and most
-    // miscellaneous details. Allow OpenMP mapper identifiers represented
-    // as MapperDetails, and also legacy MiscDetails::ConstructName.
-    bool isMapper{symbol->has<MapperDetails>()};
-    if (!isMapper) {
-      if (const auto *misc{symbol->detailsIf<MiscDetails>()}) {
-        isMapper = misc->kind() == MiscDetails::Kind::ConstructName;
-      }
-    }
+    // Default USE imports public names, excluding intrinsic-only and
+    // miscellaneous details.
     if (symbol->attrs().test(Attr::PUBLIC) && !IsUseRenamed(symbol->name()) &&
         (!symbol->implicitAttrs().test(Attr::INTRINSIC) ||
             symbol->has<UseDetails>()) &&
-        (!symbol->has<MiscDetails>() || isMapper) &&
-        useNames.count(name) == 0) {
+        !symbol->has<MiscDetails>() && useNames.count(name) == 0) {
       if (auto *localSymbol{FindInScope(name)}) {
         DoAddUse(location, localSymbol->name(), *localSymbol, *symbol);
       } else {
@@ -10924,7 +10908,6 @@ bool ResolveNamesVisitor::Pre(const parser::SpecificationPart &x) {
   AddImplicitUseModules();
   UseCUDABuiltinNames();
   ClearUseRenames();
-  ClearUseOnly();
   ClearModuleUses();
   Walk(importStmts);
   HandleDerivedTypesInImplicitStmts(implicitPart, decls);
@@ -11653,6 +11636,9 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
       if (SubprogramDetails *
           subp{symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
         subp->set_defaultIgnoreTKR(true);
+        // The directive names no dummy argument; note it on the subprogram.
+        context().NoteSymbolDirective(
+            *symbol, SemanticsContext::SymbolDirective::IgnoreTKR, x.source);
       }
     } else {
       for (const parser::CompilerDirective::IgnoreTKR &item : *tkr) {
@@ -11715,6 +11701,8 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
           ConvertToObjectEntity(*symbol);
           if (auto *object{symbol->detailsIf<ObjectEntityDetails>()}) {
             object->set_ignoreTKR(set);
+            context().NoteSymbolDirective(*symbol,
+                SemanticsContext::SymbolDirective::IgnoreTKR, name.source);
           } else {
             SayWithDecl(name, *symbol, "'%s' must be an object"_err_en_US);
           }

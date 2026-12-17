@@ -1166,3 +1166,57 @@ func.func @affine_parallel_min_max_bounds(%arg0: memref<4090x2040xf32>, %arg1: f
   }
   return
 }
+
+// -----
+
+// Regression test: an uncomposed valid dimension such as affine.linearize_index
+// in a memref access must fail dependence checking gracefully instead of
+// crashing in getAccessRelation.
+
+// CHECK-LABEL: func @uncomposed_linearize_index_access
+func.func @uncomposed_linearize_index_access(%A: memref<12xf32>) {
+  affine.for %i = 0 to 3 {
+    affine.for %j = 0 to 4 {
+      %idx = affine.linearize_index [%i, %j] by (3, 4) : index
+      %v = affine.load %A[%idx] : memref<12xf32>
+      // expected-remark@above {{dependence from 0 to 0 at depth 1 = false}}
+      // expected-remark@above {{dependence from 0 to 0 at depth 2 = false}}
+      // expected-remark@above {{dependence from 0 to 0 at depth 3 = false}}
+      // expected-error@above {{dependence check failed}}
+      // expected-error@above {{dependence check failed}}
+      // expected-error@above {{dependence check failed}}
+      affine.store %v, %A[%i] : memref<12xf32>
+      // expected-error@above {{dependence check failed}}
+      // expected-error@above {{dependence check failed}}
+      // expected-error@above {{dependence check failed}}
+      // expected-remark@above {{dependence from 1 to 1 at depth 1 = false}}
+      // expected-remark@above {{dependence from 1 to 1 at depth 2 = [0, 0][1, 3]}}
+      // expected-remark@above {{dependence from 1 to 1 at depth 3 = false}}
+    }
+  }
+  return
+}
+
+// -----
+
+// Regression test: an uncomposed affine.delinearize_index result in a memref
+// access must fail dependence checking gracefully instead of crashing in
+// getAccessRelation.
+
+// CHECK-LABEL: func @uncomposed_delinearize_index_access
+func.func @uncomposed_delinearize_index_access(%A: memref<12xf32>) {
+  affine.for %i = 0 to 12 {
+    %r, %c = affine.delinearize_index %i into (3, 4) : index, index
+    %v = affine.load %A[%c] : memref<12xf32>
+    // expected-remark@above {{dependence from 0 to 0 at depth 1 = false}}
+    // expected-remark@above {{dependence from 0 to 0 at depth 2 = false}}
+    // expected-error@above {{dependence check failed}}
+    // expected-error@above {{dependence check failed}}
+    affine.store %v, %A[%i] : memref<12xf32>
+    // expected-error@above {{dependence check failed}}
+    // expected-error@above {{dependence check failed}}
+    // expected-remark@above {{dependence from 1 to 1 at depth 1 = false}}
+    // expected-remark@above {{dependence from 1 to 1 at depth 2 = false}}
+  }
+  return
+}

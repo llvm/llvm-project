@@ -13,11 +13,11 @@ int va_int(__builtin_va_list args) {
 }
 
 // LLVM-LABEL: define {{.*}} i32 @va_int(
-// LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 3
+// LLVM:   getelementptr inbounds nuw i8, ptr %{{.*}}, i64 24
 // LLVM:   %[[GR_TOP:.*]] = load ptr, ptr %{{.*}}, align 8
 // LLVM:  %[[SLOT:.*]] = getelementptr inbounds i8, ptr %[[GR_TOP]], i{{32|64}} %{{.*}}
 // LLVM:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[SLOT]], i64 4
-// LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 0
+// LLVM:   %[[STACK_P:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM:   %[[STACK:.*]] = load ptr, ptr %[[STACK_P]], align 8
 // LLVM:   %[[NEW_STACK:.*]] = getelementptr inbounds i8, ptr %[[STACK]], i64 8
 // LLVM:   store ptr %[[NEW_STACK]], ptr %[[STACK_P]], align 8
@@ -35,7 +35,7 @@ V2F va_v2f(__builtin_va_list args) {
 }
 
 // LLVM-LABEL: define {{.*}} <2 x float> @va_v2f(
-// LLVM:   getelementptr inbounds nuw %struct.__va_list, ptr %{{.*}}, i32 0, i32 4
+// LLVM:   getelementptr inbounds nuw i8, ptr %{{.*}}, i64 28
 // LLVM:   %[[VR_TOP:.*]] = load ptr, ptr %{{.*}}, align 8
 // LLVM:  %[[SLOT:.*]] = getelementptr inbounds i8, ptr %[[VR_TOP]], i{{32|64}} %{{.*}}
 // LLVM:  %[[REG_ADDR:.*]] = getelementptr inbounds i8, ptr %[[SLOT]], i64 8

@@ -55,6 +55,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <stack>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -158,6 +159,24 @@ public:
   void setInitialRAState(bool State) { InitialRAState = State; }
   bool getInitialRAState() { return InitialRAState; }
 
+  /// std::stack<bool> allocates heap memory even when it's empty, because it
+  /// uses std::deque as the underlying container type by default. To avoid
+  /// that, we use SmallVector instead as the underlying container.
+  using RAStateStackType = std::stack<bool, SmallVector<bool, 8>>;
+
+  void pushInitialRAStateStack() { InitialRAStateStack.push(InitialRAState); }
+
+  void popInitialRAStateStack() {
+    assert(!InitialRAStateStack.empty() &&
+           "trying to pop empty RA state stack");
+    InitialRAState = InitialRAStateStack.top();
+    InitialRAStateStack.pop();
+  }
+
+  const RAStateStackType &getInitialRAStateStack() {
+    return InitialRAStateStack;
+  }
+
   /// Struct for tracking exception handling ranges.
   struct CallSite {
     const MCSymbol *Start;
@@ -235,6 +254,7 @@ private:
   /// .cfi-negate-ra-state rewriting passes on a function or not.
   bool HadNegateRAState{false};
   bool InitialRAState{false};
+  RAStateStackType InitialRAStateStack;
 
   /// A list of symbols associated with the function entry point.
   ///
@@ -533,6 +553,9 @@ private:
 
   /// Map labels to corresponding basic blocks.
   DenseMap<const MCSymbol *, BinaryBasicBlock *> LabelToBB;
+
+  /// Unconditional branches created by createUncondBranch(), by target.
+  DenseMap<const MCSymbol *, MCInst> UncondBranches;
 
   using BranchListType = SmallVector<std::pair<uint32_t, uint32_t>, 0>;
   BranchListType TakenBranches;   /// All local taken branches.
@@ -839,6 +862,7 @@ private:
     clearList(LSDATypeAddressTable);
 
     clearList(LabelToBB);
+    clearList(UncondBranches);
 
     if (!isMultiEntry())
       clearList(Labels);
@@ -1628,6 +1652,17 @@ public:
     return BB;
   }
 
+  /// Return an unconditional branch to \p Target. Reuses a previously created
+  /// branch to avoid locking the shared MCContext.
+  MCInst createUncondBranch(const MCSymbol *Target) {
+    auto [It, Inserted] = UncondBranches.try_emplace(Target);
+    if (Inserted) {
+      std::unique_lock<llvm::sys::RWMutex> Lock(BC.CtxMutex);
+      BC.MIB->createUncondBranch(It->second, Target, BC.Ctx.get());
+    }
+    return It->second;
+  }
+
   /// Create a new basic block with an optional \p Label and add it to the list
   /// of basic blocks of this function.
   BinaryBasicBlock *addBasicBlock(MCSymbol *Label = nullptr) {
@@ -1837,7 +1872,8 @@ public:
     // We want to ensure RememberState and RestoreState CFIs are in the same
     // list in order to properly populate the StateStack.
     if (I == Instructions.begin() &&
-        Inst.getOperation() != MCCFIInstruction::OpRememberState) {
+        Inst.getOperation() != MCCFIInstruction::OpRememberState &&
+        FrameInstructions.empty()) {
       CIEFrameInstructions.emplace_back(std::forward<MCCFIInstruction>(Inst));
       return;
     }

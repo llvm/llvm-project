@@ -212,7 +212,14 @@ C++2c, informally referred to as C++2d.</p>
 <tr>
   <td><code>break label;</code> and <code>continue label;</code></td>
   <td><a href="https://wg21.link/P3568R4">P3568R4</a></td>
-  <td class="none" align="center">No</td>
+  <td class="partial" align="center">
+    <details>
+      <summary>Clang 24 (Partial)</summary>
+      <code>break label</code> and <code>continue label</code> are supported,
+      but duplicate labels in the same function or labels in expansion
+      statements are not yet allowed.
+    </details>
+  </td>
 </tr>
 </table>
 </details>
