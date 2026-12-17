@@ -256,8 +256,8 @@ define <2 x i64> @uhsub_v2i64(<2 x i64> %a, <2 x i64> %b) {
 }
 
 ; Check (c1-A)-c2 -> (c1-c2)-A fold
-define <8 x i16> @test(<8 x i16> %wide.load) {
-; CHECK-LABEL: test:
+define <8 x i16> @shsub_v8i16_sub_imm_fold(<8 x i16> %wide.load) {
+; CHECK-LABEL: shsub_v8i16_sub_imm_fold:
 ; CHECK:       // %bb.0: // %entry
 ; CHECK-NEXT:    movi v1.2d, #0xffffffffffffffff
 ; CHECK-NEXT:    shsub v0.8h, v1.8h, v0.8h
@@ -269,4 +269,21 @@ entry:
   %3 = lshr <8 x i32> %2, splat (i32 1)
   %4 = trunc <8 x i32> %3 to <8 x i16>
   ret <8 x i16> %4
+}
+
+; Check no regressions with the scalar case
+define i16 @shsub_i16_scalar(i16 %val_1, i16 %val_2) {
+; CHECK-LABEL: shsub_i16_scalar:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    sxth w8, w0
+; CHECK-NEXT:    sub w8, w8, w1, sxth
+; CHECK-NEXT:    lsr w0, w8, #1
+; CHECK-NEXT:    ret
+entry:
+  %0 = sext i16 %val_1 to i32
+  %1 = sext i16 %val_2 to i32
+  %2 = sub i32 %0, %1
+  %3 = lshr i32 %2, 1
+  %4 = trunc i32 %3 to i16
+  ret i16 %4
 }
