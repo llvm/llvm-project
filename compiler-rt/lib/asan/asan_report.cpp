@@ -124,6 +124,15 @@ bool ParseFrameDescription(const char *frame_descr,
 
 // Use ScopedInErrorReport to run common actions just before and
 // immediately after printing error report.
+ThreadID ResolveAsanOsTidLocked(u32 tid) {
+  asanThreadRegistry().CheckLocked();
+  if (tid == kInvalidTid)
+    return 0;
+  if (AsanThreadContext* ctx = GetThreadContextByTidLocked(tid))
+    return ctx->os_id;
+  return 0;
+}
+
 static void NotifyHeapDescription(ScopedSanitizerReport& srep,
                                   const HeapAddressDescription& h,
                                   uptr reported_size) {
@@ -132,9 +141,9 @@ static void NotifyHeapDescription(ScopedSanitizerReport& srep,
                      kReportAddressAllocation, "allocation");
   if (h.free_tid != kInvalidTid)
     srep.NotifyStack(StackDepotGet(h.free_stack_id), kReportStackDeallocation,
-                     "Freed", h.free_tid);
+                     "Freed", ResolveAsanOsTidLocked(h.free_tid));
   srep.NotifyStack(StackDepotGet(h.alloc_stack_id), kReportStackAllocation,
-                   "Allocated", h.alloc_tid);
+                   "Allocated", ResolveAsanOsTidLocked(h.alloc_tid));
 }
 
 static void NotifyAddressDescription(ScopedSanitizerReport& srep,
@@ -213,11 +222,9 @@ static void NotifyFromErrorDescription(ScopedSanitizerReport& srep,
                          "fault");
       if (err.ODRViolation.stack_id1 && err.ODRViolation.stack_id2) {
         srep.NotifyStack(StackDepotGet(err.ODRViolation.stack_id1),
-                         kReportStackOther, "global [1] registered at",
-                         kInvalidTid);
+                         kReportStackOther, "global [1] registered at", 0);
         srep.NotifyStack(StackDepotGet(err.ODRViolation.stack_id2),
-                         kReportStackOther, "global [2] registered at",
-                         kInvalidTid);
+                         kReportStackOther, "global [2] registered at", 0);
       }
       return;
     case kErrorKindCallocOverflow:

@@ -28,18 +28,20 @@ class RecordingReceiver final : public ReportReceiver {
   void OnStart(const char* sanitizer, const char* type) override {
     events.push_back(std::string("start ") + sanitizer + " " + type);
   }
-  void OnTitle(const char* title) override {
-    events.push_back(std::string("title ") + title);
-  }
   void OnAddress(uptr addr, uptr size, ReportAddressKind kind,
                  const char* desc) override {
     events.push_back("address kind=" + std::to_string(kind));
   }
   void OnStack(const StackTrace& stack, ReportStackOrder order,
-               ReportStackKind kind, Tid tid, const char* desc) override {
+               ReportStackKind kind, ThreadID os_tid,
+               const char* desc) override {
     events.push_back("stack kind=" + std::to_string(kind) +
                      " order=" + std::to_string(order) +
+                     " os_tid=" + (os_tid ? "nonzero" : "zero") +
                      " frames=" + (stack.size ? "yes" : "no"));
+  }
+  void OnSummary(const char* summary) override {
+    events.push_back(std::string("summary ") + (summary ? summary : "null"));
   }
   void OnFinish() override { events.push_back("finish"); }
 
@@ -50,7 +52,7 @@ class RecordingReceiver final : public ReportReceiver {
 
 TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
   RecordingReceiver receiver;
-  RegisterReportReceiver(&receiver);
+  ReportReceiver* prev = ReportReceiverTestOnlyReset(&receiver);
   TestPassReportsThrough(true);
   {
     ScopedThread t1, t2;
@@ -59,20 +61,26 @@ TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
     t2.Write1(l, true);
   }
   TestPassReportsThrough(false);
-  ReportReceiverTestOnlyReset();
+  ReportReceiverTestOnlyReset(prev);
 
   const std::vector<std::string>& e = receiver.events;
-  ASSERT_GE(e.size(), 4u);
+  ASSERT_GE(e.size(), 5u);
   EXPECT_EQ(e.front(), "start ThreadSanitizer data-race");
   EXPECT_EQ(e.back(), "finish");
-  int fault_addresses = 0, stacks = 0;
+  int fault_addresses = 0, fault_stacks = 0, other_stacks = 0, summaries = 0;
   for (const std::string& ev : e) {
     if (ev == "address kind=1")
       fault_addresses++;
     // TSan traces are outermost-frame first.
-    if (ev == "stack kind=0 order=1 frames=yes")
-      stacks++;
+    if (ev == "stack kind=1 order=1 os_tid=nonzero frames=yes")
+      fault_stacks++;
+    if (ev == "stack kind=0 order=1 os_tid=nonzero frames=yes")
+      other_stacks++;
+    if (ev.rfind("summary SUMMARY: ThreadSanitizer: data race", 0) == 0)
+      summaries++;
   }
   EXPECT_EQ(fault_addresses, 1);
-  EXPECT_GE(stacks, 2);
+  EXPECT_EQ(fault_stacks, 1);
+  EXPECT_GE(other_stacks, 1);
+  EXPECT_EQ(summaries, 1);
 }

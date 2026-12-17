@@ -26,7 +26,8 @@ namespace __asan {
 void ErrorBase::PrintFaultStack(const StackTrace& stack) const {
   stack.Print();
   if (auto* srep = ScopedSanitizerReport::Current())
-    srep->NotifyStack(stack, kReportStackOther, "fault", tid);
+    srep->NotifyStack(stack, kReportStackFault, "fault",
+                      ResolveAsanOsTidLocked(tid));
 }
 
 static void OnStackUnwind(const SignalContext &sig,
@@ -49,14 +50,7 @@ static void OnStackUnwind(const SignalContext &sig,
 }
 
 void ErrorDeadlySignal::Print() {
-  if (auto* srep = ScopedSanitizerReport::Current()) {
-    ReportDeadlySignal(*srep, signal, tid, &OnStackUnwind, &scariness);
-    return;
-  }
-  ScopedSanitizerReport srep("AddressSanitizer",
-                             signal.IsStackOverflow() ? "stack-overflow"
-                                                      : signal.Describe());
-  ReportDeadlySignal(srep, signal, tid, &OnStackUnwind, &scariness);
+  ReportDeadlySignal(signal, tid, &OnStackUnwind, &scariness);
 }
 
 void ErrorDoubleFree::Print() {

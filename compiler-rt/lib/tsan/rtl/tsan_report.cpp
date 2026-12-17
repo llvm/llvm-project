@@ -421,25 +421,36 @@ void PrintReport(const ReportDesc *rep) {
   Printf("==================\n");
 }
 
+static ThreadID ResolveTsanOsTid(const ReportDesc *rep, Tid tid) {
+  if (tid == kInvalidTid)
+    return 0;
+  for (uptr i = 0; i < rep->threads.Size(); i++) {
+    if (rep->threads[i]->id == tid)
+      return rep->threads[i]->os_id;
+  }
+  return 0;
+}
+
 void NotifyFromReportDesc(ScopedSanitizerReport &srep, const ReportDesc *rep) {
   if (rep->typ == ReportTypeDeadlock) {
     for (uptr i = 0; i < rep->mutexes.Size(); i++) {
+      ThreadID os_tid = ResolveTsanOsTid(rep, rep->unique_tids[i]);
       if (flags()->second_deadlock_stack) {
         srep.NotifyStack(rep->added_stacks[2 * i].stack_trace,
-                         kReportStackOther, nullptr, rep->unique_tids[i],
+                         kReportStackOther, nullptr, os_tid,
                          kReportStackBottomFirst);
         srep.NotifyStack(rep->added_stacks[2 * i + 1].stack_trace,
-                         kReportStackOther, nullptr, rep->unique_tids[i],
+                         kReportStackOther, nullptr, os_tid,
                          kReportStackBottomFirst);
       } else {
         srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
-                         nullptr, rep->unique_tids[i], kReportStackBottomFirst);
+                         nullptr, os_tid, kReportStackBottomFirst);
       }
     }
   } else {
     for (uptr i = 0; i < rep->added_stacks.Size(); i++) {
       srep.NotifyStack(rep->added_stacks[i].stack_trace, kReportStackOther,
-                       nullptr, kInvalidTid, kReportStackBottomFirst);
+                       nullptr, 0, kReportStackBottomFirst);
     }
   }
 
@@ -451,13 +462,15 @@ void NotifyFromReportDesc(ScopedSanitizerReport &srep, const ReportDesc *rep) {
                          "fault");
     desc.clear();
     DescribeMop(mop, i == 0, &desc);
-    srep.NotifyStack(mop->stack_trace, kReportStackOther, desc.data(), mop->tid,
+    srep.NotifyStack(mop->stack_trace,
+                     i == 0 ? kReportStackFault : kReportStackOther,
+                     desc.data(), ResolveTsanOsTid(rep, mop->tid),
                      kReportStackBottomFirst);
   }
 
   if (rep->sleep && rep->sleep_stack_id) {
     srep.NotifyStack(StackDepotGet(rep->sleep_stack_id), kReportStackOther,
-                     "As if synchronized via sleep:", kInvalidTid,
+                     "As if synchronized via sleep:", 0,
                      kReportStackBottomFirst);
   }
 
@@ -474,7 +487,7 @@ void NotifyFromReportDesc(ScopedSanitizerReport &srep, const ReportDesc *rep) {
         StackDepotGet(loc->stack_id),
         loc->type == ReportLocationHeap ? kReportStackAllocation
                                         : kReportStackOther,
-        desc.data(), loc->tid, kReportStackBottomFirst);
+        desc.data(), ResolveTsanOsTid(rep, loc->tid), kReportStackBottomFirst);
   }
 
   if (rep->typ != ReportTypeDeadlock) {
@@ -483,7 +496,7 @@ void NotifyFromReportDesc(ScopedSanitizerReport &srep, const ReportDesc *rep) {
       desc.clear();
       DescribeMutex(rm, &desc);
       srep.NotifyStack(StackDepotGet(rm->stack_id), kReportStackOther,
-                       desc.data(), kInvalidTid, kReportStackBottomFirst);
+                       desc.data(), 0, kReportStackBottomFirst);
     }
   }
 
@@ -494,7 +507,8 @@ void NotifyFromReportDesc(ScopedSanitizerReport &srep, const ReportDesc *rep) {
     desc.clear();
     if (DescribeThread(rt, &desc))
       srep.NotifyStack(StackDepotGet(rt->stack_id), kReportStackOther,
-                       desc.data(), rt->parent_tid, kReportStackBottomFirst);
+                       desc.data(), ResolveTsanOsTid(rep, rt->parent_tid),
+                       kReportStackBottomFirst);
   }
 }
 

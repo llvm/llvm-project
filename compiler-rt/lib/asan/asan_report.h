@@ -41,6 +41,8 @@ void PrintGlobalLocation(InternalScopedString *str, const __asan_global &g,
 void PrintMemoryByte(InternalScopedString *str, const char *before, u8 byte,
                      bool in_shadow, const char *after = "\n");
 
+ThreadID ResolveAsanOsTidLocked(u32 tid);
+
 // The following functions prints address description depending
 // on the memory type (shadow/heap/stack/global).
 bool ParseFrameDescription(const char *frame_descr,

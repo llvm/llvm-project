@@ -111,6 +111,12 @@ const char *StripModuleName(const char *module) {
   return module;
 }
 
+static void (*report_summary_callback)(const char *) = nullptr;
+
+void SetReportSummaryCallback(void (*callback)(const char *)) {
+  report_summary_callback = callback;
+}
+
 void ReportErrorSummary(const char *error_message, const char *alt_tool_name) {
   if (!common_flags()->print_summary)
     return;
@@ -119,6 +125,8 @@ void ReportErrorSummary(const char *error_message, const char *alt_tool_name) {
                alt_tool_name ? alt_tool_name : SanitizerToolName,
                error_message);
   __sanitizer_report_error_summary(buff.data());
+  if (report_summary_callback)
+    report_summary_callback(buff.data());
 }
 
 // Removes the ANSI escape sequences from the input string (in-place).
