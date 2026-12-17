@@ -11,22 +11,17 @@
 
 // REQUIRES: z3
 
-// The SMT conversion of a shift applies the usual arithmetic conversions to
-// both operands, so '(_BitInt(17))b >> (int)a' becomes a 32-bit int bitvector.
-// The unary operator on top of it has type _BitInt(17), and the missing
-// implicit cast back to that type was only added when the storage sizes of
-// the two types differed. _BitInt(17) and int are both stored in 32 bits, so
-// no cast was added and a 32-bit bitvector ended up labelled as a 17-bit
-// _BitInt. Comparing it against a 17-bit constraint value then failed with
-// "AST's must have the same sort!".
+// x >> y becomes a 32-bit int when converting to Z3 since y is of type `int`,
+// and the unary - becomes `_BitInt(17)` which is stored in 32 bits. Since both
+// are stored in 32 bits, no implicit cast was inserted between them, which led
+// to a 17-bit constraint being applied to a 32-bit value, causing a crash.
 
-int a;
-_BitInt(17) b;
-void negate_shift(void) {
-  b = -(b >> a);
-  0 / b / 0; // expected-warning{{Division by zero [core.DivideZero]}}
+void negate_shift(_BitInt(17) x, int y) {
+  x = -(x >> y);
+  0 / x / 0; // expected-warning{{Division by zero [core.DivideZero]}}
 }
 
+// Same case with unary ~
 void complement_shift(_BitInt(17) x, int y) {
   _BitInt(17) r = ~(x >> y);
   0 / r / 0; // expected-warning{{Division by zero [core.DivideZero]}}
