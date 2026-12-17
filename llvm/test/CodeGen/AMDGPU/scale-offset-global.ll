@@ -754,8 +754,8 @@ define amdgpu_ps <4 x float> @global_load_b128_idx32_shl_range_wrap(ptr addrspac
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    global_load_b32 v0, v[0:1], off
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    v_lshlrev_b32_e32 v2, 4, v0
-; GFX1250-NEXT:    global_load_b128 v[0:3], v2, s[0:1]
+; GFX1250-NEXT:    v_lshlrev_b32_e32 v4, 4, v0
+; GFX1250-NEXT:    global_load_b128 v[0:3], v4, s[0:1]
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    ; return to shader part epilog
 ;
@@ -763,8 +763,8 @@ define amdgpu_ps <4 x float> @global_load_b128_idx32_shl_range_wrap(ptr addrspac
 ; GFX13:       ; %bb.0: ; %entry
 ; GFX13-NEXT:    global_load_b32 v0, v[0:1], off
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    v_lshlrev_b32_e32 v2, 4, v0
-; GFX13-NEXT:    global_load_b128 v[0:3], v2, s[0:1]
+; GFX13-NEXT:    v_lshlrev_b32_e32 v4, 4, v0
+; GFX13-NEXT:    global_load_b128 v[0:3], v4, s[0:1]
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
 ; GFX13-NEXT:    ; return to shader part epilog
 entry:

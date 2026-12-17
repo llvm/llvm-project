@@ -15149,9 +15149,9 @@ define <4 x float> @global_load_saddr_f32_natural_addressing_immoffset(ptr addrs
 ; GFX1310-SDAG-NEXT:    s_wait_kmcnt 0x0
 ; GFX1310-SDAG-NEXT:    global_load_b32 v0, v[0:1], off
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-SDAG-NEXT:    v_add_co_u32 v2, s0, s0, v0
-; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v3, null, s1, 0, s0
-; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[2:3], off offset:128 scope:SCOPE_SE
+; GFX1310-SDAG-NEXT:    v_add_co_u32 v4, s0, s0, v0
+; GFX1310-SDAG-NEXT:    v_add_co_ci_u32_e64 v5, null, s1, 0, s0
+; GFX1310-SDAG-NEXT:    global_load_b128 v[0:3], v[4:5], off offset:128 scope:SCOPE_SE
 ; GFX1310-SDAG-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-SDAG-NEXT:    s_set_pc_i64 s[30:31]
 ;
