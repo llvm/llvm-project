@@ -546,8 +546,8 @@ protected:
   SmallVector<ConditionalBounds, 0> conditionalBounds;
   SmallVector<unsigned, 0> pendingConditionalBounds;
 
-  /// Nested population requests may drain the ordinary queue, but must not
-  /// evaluate rules while an outer model callback is still registering them.
+  /// Whether a worklist drain is active. Nested drains skip guard checks to
+  /// avoid repeatedly scanning pending rules.
   bool processingWorklist = false;
 
   /// Constraint system of equalities and inequalities.

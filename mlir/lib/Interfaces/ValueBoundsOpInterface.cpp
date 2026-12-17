@@ -416,6 +416,8 @@ void ValueBoundsConstraintSet::processWorklist() {
   auto restore = llvm::scope_exit([&] { processingWorklist = nested; });
   do {
     processWorklistImpl();
+    // Batch guard checks at the outermost call to avoid rescanning pending
+    // rules on every nested worklist drain.
   } while (!nested && processConditionalBounds());
 }
 
@@ -885,10 +887,21 @@ static bool proveOrder(FlatLinearConstraints &cstr,
 bool ValueBoundsConstraintSet::comparePos(int64_t lhsPos,
                                           ComparisonOperator cmp,
                                           int64_t rhsPos) {
+  // This function returns "true" if "lhs CMP rhs" is proven to hold.
+  //
+  // Example for ComparisonOperator::LE and index-typed values: We would like to
+  // prove that lhs <= rhs. Proof by contradiction: add the inverse
+  // relation (lhs > rhs) to the constraint set and check if the resulting
+  // constraint set is "empty" (i.e. has no solution). In that case,
+  // lhs > rhs must be incorrect and we can deduce that lhs <= rhs holds.
+
+  // We cannot prove anything if the constraint set is already empty.
   if (cstr.isEmpty()) {
     LDBG() << "cannot compare value/dims: constraint system is already empty";
     return false;
   }
+
+  // EQ can be expressed as LE and GE.
   if (cmp == EQ)
     return proveOrder(cstr, lhsPos, LE, rhsPos) &&
            proveOrder(cstr, lhsPos, GE, rhsPos);
@@ -923,14 +936,16 @@ FailureOr<bool> ValueBoundsConstraintSet::strongComparePos(
   case ComparisonOperator::EQ: {
     std::optional<bool> le =
         strongCmp(ComparisonOperator::LE, ComparisonOperator::GT);
-    if (le && !*le)
+    if (!le)
+      return failure();
+    if (!*le)
       return false;
     std::optional<bool> ge =
         strongCmp(ComparisonOperator::GE, ComparisonOperator::LT);
-    if (ge && !*ge)
-      return false;
-    if (!le || !ge)
+    if (!ge)
       return failure();
+    if (!*ge)
+      return false;
     return true;
   }
   }
