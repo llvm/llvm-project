@@ -55,6 +55,44 @@ func.func @mma_sp_sync_i8_16864(%arg0: vector<4x4xi8>,
   return %d : vector<2x2xi32>
 }
 
+// CHECK-LABEL: func @mma_block_scale_mxf8f6f4(
+func.func @mma_block_scale_mxf8f6f4(%a: vector<4x4xf4E2M1FN>, %b: vector<2x4xf8E4M3FN>,
+                                    %c: vector<2x2xf32>, %sa: i32, %sb: i32) -> vector<2x2xf32> {
+  //      CHECK: nvgpu.mma.block_scale(%{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}}) scales(%{{[a-z0-9]+}}, %{{[a-z0-9]+}})
+  // CHECK-SAME: mmaShape = [16, 8, 32] kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+  // CHECK-SAME: byteIdA = 3 threadIdA = 1 byteIdB = 2 threadIdB = 3
+  // CHECK-SAME: (vector<4x4xf4E2M1FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%sa, %sb) mmaShape = [16, 8, 32]
+         kind = <mxf8f6f4> scaleVecSize = <x1> blockScaleFormat = <ue8m0>
+         byteIdA = 3 threadIdA = 1 byteIdB = 2 threadIdB = 3
+       : (vector<4x4xf4E2M1FN>, vector<2x4xf8E4M3FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// CHECK-LABEL: func @mma_block_scale_mxf4(
+func.func @mma_block_scale_mxf4(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>,
+                                %c: vector<2x2xf32>, %sa: i32, %sb: i32) -> vector<2x2xf32> {
+  //      CHECK: nvgpu.mma.block_scale(%{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}}) scales(%{{[a-z0-9]+}}, %{{[a-z0-9]+}})
+  // CHECK-SAME: mmaShape = [16, 8, 64] kind = <mxf4> scaleVecSize = <x2> blockScaleFormat = <ue8m0> :
+  // CHECK-SAME: (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%sa, %sb) mmaShape = [16, 8, 64]
+         kind = <mxf4> scaleVecSize = <x2> blockScaleFormat = <ue8m0>
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
+// CHECK-LABEL: func @mma_block_scale_mxf4nvf4(
+func.func @mma_block_scale_mxf4nvf4(%a: vector<4x8xf4E2M1FN>, %b: vector<2x8xf4E2M1FN>,
+                                    %c: vector<2x2xf32>, %sa: i32, %sb: i32) -> vector<2x2xf32> {
+  //      CHECK: nvgpu.mma.block_scale(%{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}}) scales(%{{[a-z0-9]+}}, %{{[a-z0-9]+}})
+  // CHECK-SAME: mmaShape = [16, 8, 64] kind = <mxf4nvf4> scaleVecSize = <x4> blockScaleFormat = <ue4m3> :
+  // CHECK-SAME: (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%sa, %sb) mmaShape = [16, 8, 64]
+         kind = <mxf4nvf4> scaleVecSize = <x4> blockScaleFormat = <ue4m3>
+       : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>) -> vector<2x2xf32>
+  return %d : vector<2x2xf32>
+}
+
 func.func @async_cp(%dst : memref<2x7x5xf32, 3>, %src : memref<4x5xf32>){
   // CHECK-LABEL: func @async_cp
   %c0 = arith.constant 0 : index

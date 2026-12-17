@@ -62143,6 +62143,10 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
                                       const X86Subtarget &Subtarget,
                                       unsigned Depth) {
   assert(Subtarget.hasAVX() && "AVX assumed for concat_vectors");
+  assert(VT.isVector() && "Expected valid vector type");
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (!TLI.isTypeLegal(VT))
+    return SDValue();
   unsigned EltSizeInBits = VT.getScalarSizeInBits();
 
   if (llvm::all_of(Ops, [](SDValue Op) { return Op.isUndef(); }))
@@ -62159,7 +62163,6 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
   SDValue Op0 = Ops[0];
   bool IsSplat = llvm::all_equal(Ops);
   unsigned NumOps = Ops.size();
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   LLVMContext &Ctx = *DAG.getContext();
 
   // Repeated subvectors.
@@ -62272,10 +62275,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
         EVT ConcatVT = EVT::getVectorVT(
             *DAG.getContext(), SubVT.getSimpleVT().getScalarType(),
             SubVT.getVectorElementCount() * Subs.size());
-        // Don't form an illegal concatenation from legal subvectors, e.g.
-        // v16bf16 from v8bf16 without BWI; this also runs after legalization.
-        if (ConcatVT.isSimple() &&
-            (TLI.isTypeLegal(ConcatVT) || !TLI.isTypeLegal(SubVT))) {
+        if (TLI.isTypeLegal(ConcatVT)) {
           for (SDValue &Sub : Subs)
             Sub = DAG.getBitcast(SubVT, Sub);
           if (SDValue ConcatSrc = combineConcatVectorOps(
@@ -62352,11 +62352,12 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
           llvm::all_of(SubOps, [InnerVT](SDValue Op) {
             return Op.getValueType() == InnerVT;
           })) {
-        MVT ConcatSVT = InnerVT.getScalarType().getSimpleVT();
-        MVT ConcatVT = MVT::getVectorVT(
-            ConcatSVT, VT.getSizeInBits() / ConcatSVT.getSizeInBits());
+        EVT ConcatVT = EVT::getVectorVT(Ctx, InnerVT.getScalarType(),
+                                        VT.getSizeInBits() / InnerSizeInBits);
+        if (!ConcatVT.isSimple())
+          break;
         if (SDValue ConcatSrc = combineConcatVectorOps(
-                DL, ConcatVT, SubOps, DAG, Subtarget, Depth + 1))
+                DL, ConcatVT.getSimpleVT(), SubOps, DAG, Subtarget, Depth + 1))
           return DAG.getBitcast(VT, ConcatSrc);
       }
       break;
@@ -62841,7 +62842,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
       // TODO: AVX512 targets should only use CombineSubOperand like AVX1/2.
       if (!IsSplat && (VT.is256BitVector() ||
                        (VT.is512BitVector() && Subtarget.useAVX512Regs()) ||
-                       (EltSizeInBits == 1 && TLI.isTypeLegal(VT)))) {
+                       EltSizeInBits == 1)) {
         // Don't concatenate root AVX1 NOT patterns.
         // TODO: Allow NOT folding if Concat0 succeeds.
         if (Opcode == ISD::XOR && Depth == 0 && !Subtarget.hasInt256() &&
@@ -62936,7 +62937,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
         EVT NewSrcVT = EVT::getVectorVT(Ctx, SrcVT.getScalarType(),
                                         NumOps * SrcVT.getVectorNumElements());
         unsigned SrcSizeInBits = SrcVT.getScalarSizeInBits();
-        if (TLI.isTypeLegal(VT) && TLI.isTypeLegal(NewSrcVT) &&
+        if (TLI.isTypeLegal(NewSrcVT) &&
             (NewSrcVT.is256BitVector() ||
              (NewSrcVT.is512BitVector() && Subtarget.useAVX512Regs() &&
               (SrcSizeInBits >= 32 || Subtarget.useBWIRegs())))) {

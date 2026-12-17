@@ -348,6 +348,11 @@ class LLVM_MemAccessOpBase<string mnemonic, list<Trait> traits = []> :
                     OptionalAttr<LLVM_TBAATagArrayAttr>:$tbaa);
 }
 
+def LLVM_VerifyCallCaptureAttrs : NativeOpTrait<"VerifyCallCaptureAttrs"> {
+  let cppNamespace = "::mlir::LLVM";
+  let cppIncludes = ["mlir/Dialect/LLVMIR/LLVMInterfaces.h"];
+}
+
 // Base class for LLVM intrinsics operation. It is similar to LLVM_Op, but
 // provides the "llvmBuilder" field for constructing the intrinsic.
 // The builder relies on the contents of "overloadedResults" and
@@ -392,7 +397,8 @@ class LLVM_IntrOpBase<Dialect dialect, string opName, string enumName,
         !if(!gt(requiresFastmath, 0),
             [DeclareOpInterfaceMethods<FastmathFlagsInterface>], []),
         !if(!gt(requiresArgAndResultAttrs, 0),
-            [DeclareOpInterfaceMethods<ArgAndResultAttrsOpInterface>], []),
+            [DeclareOpInterfaceMethods<ArgAndResultAttrsOpInterface>,
+             LLVM_VerifyCallCaptureAttrs], []),
         traits)>,
       LLVM_MemOpPatterns,
       Results<!if(!gt(numResults, 0), (outs LLVM_Type:$res), (outs))> {
