@@ -445,8 +445,7 @@ entry:
 define i32 @rint_to_sint(float %a) {
 ; CHECK-LABEL: rint_to_sint:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frintx s0, s0
-; CHECK-NEXT:    fcvtzs w0, s0
+; CHECK-NEXT:    fcvtns w0, s0
 ; CHECK-NEXT:    ret
 entry:
   %call = call float @llvm.rint.f32(float %a)
@@ -457,8 +456,7 @@ entry:
 define i64 @rint_to_uint(double %a) {
 ; CHECK-LABEL: rint_to_uint:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frintx d0, d0
-; CHECK-NEXT:    fcvtzu x0, d0
+; CHECK-NEXT:    fcvtnu x0, d0
 ; CHECK-NEXT:    ret
 entry:
   %call = call double @llvm.rint.f64(double %a)
@@ -469,8 +467,7 @@ entry:
 define i64 @nearbyint_to_sint(double %a) {
 ; CHECK-LABEL: nearbyint_to_sint:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frinti d0, d0
-; CHECK-NEXT:    fcvtzs x0, d0
+; CHECK-NEXT:    fcvtns x0, d0
 ; CHECK-NEXT:    ret
 entry:
   %call = call double @llvm.nearbyint.f64(double %a)
@@ -481,8 +478,7 @@ entry:
 define i32 @nearbyint_to_uint(float %a) {
 ; CHECK-LABEL: nearbyint_to_uint:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frinti s0, s0
-; CHECK-NEXT:    fcvtzu w0, s0
+; CHECK-NEXT:    fcvtnu w0, s0
 ; CHECK-NEXT:    ret
 entry:
   %call = call float @llvm.nearbyint.f32(float %a)
@@ -493,8 +489,7 @@ entry:
 define <4 x i32> @rint_to_sint_v4f32(<4 x float> %a) {
 ; CHECK-LABEL: rint_to_sint_v4f32:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frintx v0.4s, v0.4s
-; CHECK-NEXT:    fcvtzs v0.4s, v0.4s
+; CHECK-NEXT:    fcvtns v0.4s, v0.4s
 ; CHECK-NEXT:    ret
 entry:
   %call = call <4 x float> @llvm.rint.v4f32(<4 x float> %a)
@@ -505,8 +500,7 @@ entry:
 define <2 x i64> @rint_to_uint_v2f64(<2 x double> %a) {
 ; CHECK-LABEL: rint_to_uint_v2f64:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frintx v0.2d, v0.2d
-; CHECK-NEXT:    fcvtzu v0.2d, v0.2d
+; CHECK-NEXT:    fcvtnu v0.2d, v0.2d
 ; CHECK-NEXT:    ret
 entry:
   %call = call <2 x double> @llvm.rint.v2f64(<2 x double> %a)
@@ -517,8 +511,7 @@ entry:
 define <2 x i64> @nearbyint_to_sint_v2f64(<2 x double> %a) {
 ; CHECK-LABEL: nearbyint_to_sint_v2f64:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frinti v0.2d, v0.2d
-; CHECK-NEXT:    fcvtzs v0.2d, v0.2d
+; CHECK-NEXT:    fcvtns v0.2d, v0.2d
 ; CHECK-NEXT:    ret
 entry:
   %call = call <2 x double> @llvm.nearbyint.v2f64(<2 x double> %a)
@@ -529,8 +522,7 @@ entry:
 define <4 x i32> @nearbyint_to_uint_v4f32(<4 x float> %a) {
 ; CHECK-LABEL: nearbyint_to_uint_v4f32:
 ; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    frinti v0.4s, v0.4s
-; CHECK-NEXT:    fcvtzu v0.4s, v0.4s
+; CHECK-NEXT:    fcvtnu v0.4s, v0.4s
 ; CHECK-NEXT:    ret
 entry:
   %call = call <4 x float> @llvm.nearbyint.v4f32(<4 x float> %a)
