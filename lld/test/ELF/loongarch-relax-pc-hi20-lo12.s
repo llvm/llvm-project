@@ -62,11 +62,11 @@
 # RUN: llvm-objdump --no-print-imm-hex -td --no-show-raw-insn nonzero.64 | FileCheck --check-prefixes=NONZERO64 %s
 
 # NONZERO32-LABEL: <_start>:
-# NONZERO32-NEXT:      10000:  pcalau12i $a0, 4
+# NONZERO32-NEXT:      10000:  pcalau12i $a0, 20
 # NONZERO32-NEXT:              ld.w      $a0, $a0, 8
 
 # NONZERO64-LABEL: <_start>:
-# NONZERO64-NEXT:      10000:  pcalau12i $a0, 4
+# NONZERO64-NEXT:      10000:  pcalau12i $a0, 20
 # NONZERO64-NEXT:              ld.d      $a0, $a0, 12
 
 

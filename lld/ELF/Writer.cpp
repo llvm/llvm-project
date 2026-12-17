@@ -2381,6 +2381,7 @@ SmallVector<std::unique_ptr<PhdrEntry>, 0> Writer<ELFT>::createPhdrs() {
   // each run of contiguous relro sections. No diagnostics even if some loaders
   // only honor one PT_GNU_RELRO.
   SmallVector<std::unique_ptr<PhdrEntry>, 0> relRos;
+  SmallPtrSet<OutputSection *, 1> relroStarts;
   SmallPtrSet<OutputSection *, 1> relroEnds;
   PhdrEntry *activeRelRo = nullptr;
   for (OutputSection *sec : ctx.outputSections) {
@@ -2390,6 +2391,7 @@ SmallVector<std::unique_ptr<PhdrEntry>, 0> Writer<ELFT>::createPhdrs() {
       if (!activeRelRo) {
         relRos.push_back(std::make_unique<PhdrEntry>(ctx, PT_GNU_RELRO, PF_R));
         activeRelRo = relRos.back().get();
+        relroStarts.insert(sec);
       }
       activeRelRo->add(sec);
     } else if (activeRelRo) {
@@ -2434,7 +2436,7 @@ SmallVector<std::unique_ptr<PhdrEntry>, 0> Writer<ELFT>::createPhdrs() {
 
     bool sameLMARegion =
         load && !sec->lmaExpr && sec->lmaRegion == load->firstSec->lmaRegion;
-    if (load && !relroEnds.contains(sec) &&
+    if (load && !relroStarts.contains(sec) && !relroEnds.contains(sec) &&
         sec->memRegion == load->firstSec->memRegion &&
         (sameLMARegion || load->lastSec == ctx.out.programHeaders.get()) &&
         (ctx.script->hasSectionsCommand || sec->type == SHT_NOBITS ||
