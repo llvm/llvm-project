@@ -2708,3 +2708,43 @@ llvm.func @tbaa_struct_decreasing_memcpy_inline(%arg0: !llvm.ptr, %arg1: !llvm.p
   "llvm.intr.memcpy.inline"(%arg0, %arg1, %len) <{isVolatile = false, tbaa_struct = [#llvm.tbaa_struct_field<offset = 8, size = 4, tag = #tbaa_tag>, #llvm.tbaa_struct_field<offset = 0, size = 4, tag = #tbaa_tag>]}> : (!llvm.ptr, !llvm.ptr, i64) -> ()
   llvm.return
 }
+
+// -----
+
+llvm.func @matrix_multiply_invalid_lhs_shape(%lhs: vector<5xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
+  // expected-error@+1 {{op expected LHS to have 6 elements to hold a 2x3 matrix, but got 5}}
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<5xi32>, vector<12xi32>) -> vector<8xi32>
+  llvm.return %0 : vector<8xi32>
+}
+
+// -----
+
+llvm.func @matrix_multiply_invalid_rhs_shape(%lhs: vector<6xi32>, %rhs: vector<11xi32>) -> vector<8xi32> {
+  // expected-error@+1 {{op expected RHS to have 12 elements to hold a 3x4 matrix, but got 11}}
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<6xi32>, vector<11xi32>) -> vector<8xi32>
+  llvm.return %0 : vector<8xi32>
+}
+
+// -----
+
+llvm.func @matrix_multiply_invalid_result_shape(%lhs: vector<6xi32>, %rhs: vector<12xi32>) -> vector<7xi32> {
+  // expected-error@+1 {{op expected result to have 8 elements to hold a 2x4 matrix, but got 7}}
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<6xi32>, vector<12xi32>) -> vector<7xi32>
+  llvm.return %0 : vector<7xi32>
+}
+
+// -----
+
+llvm.func @matrix_multiply_scalable(%lhs: vector<[6]xi32>, %rhs: vector<12xi32>) -> vector<8xi32> {
+  // expected-error@+1 {{op operand #0 must be LLVM dialect-compatible fixed-length vector type, but got 'vector<[6]xi32>'}}
+  %0 = llvm.intr.matrix.multiply %lhs, %rhs,
+    lhs_rows = 2, lhs_columns = 3, rhs_columns = 4 :
+    (vector<[6]xi32>, vector<12xi32>) -> vector<8xi32>
+  llvm.return %0 : vector<8xi32>
+}

@@ -227,6 +227,8 @@ static Function *createMergedFunction(FuncMergeInfo &FI,
   NewFunction->setDLLStorageClass(GlobalValue::DefaultStorageClass);
 
   NewFunction->setLinkage(GlobalValue::InternalLinkage);
+  // Only the thunks reference it, and only as a direct callee.
+  NewFunction->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
   NewFunction->addFnAttr(Attribute::NoInline);
 
   // Add the new function before the root function.
@@ -632,7 +634,7 @@ bool GlobalMergeFuncPassWrapper::runOnModule(Module &M) {
 }
 
 PreservedAnalyses GlobalMergeFuncPass::run(Module &M,
-                                           AnalysisManager<Module> &AM) {
+                                           ModuleAnalysisManager &MAM) {
   bool Changed = GlobalMergeFunc(ImportSummary).run(M);
   return Changed ? PreservedAnalyses::none() : PreservedAnalyses::all();
 }

@@ -281,6 +281,94 @@ define void @ip_nonnull_arg_caller(ptr nonnull %p) {
   ret void
 }
 
+@g = global i32 0
+
+declare void @use(ptr)
+
+; The constant argument must not be weakened to != null by the null check.
+define internal void @ip_ne_null_const_arg_callee(ptr %p) {
+; SCCP-LABEL: define internal void @ip_ne_null_const_arg_callee(
+; SCCP-SAME: ptr [[P:%.*]]) {
+; SCCP-NEXT:    call void @use(ptr [[P]])
+; SCCP-NEXT:    ret void
+;
+; IPSCCP-LABEL: define internal void @ip_ne_null_const_arg_callee(
+; IPSCCP-SAME: ptr [[P:%.*]]) {
+; IPSCCP-NEXT:    call void @use(ptr @g)
+; IPSCCP-NEXT:    ret void
+;
+  call void @use(ptr %p)
+  ret void
+}
+
+define internal void @ip_ne_null_const_arg_check(ptr %p) {
+; SCCP-LABEL: define internal void @ip_ne_null_const_arg_check(
+; SCCP-SAME: ptr [[P:%.*]]) {
+; SCCP-NEXT:    [[CMP:%.*]] = icmp ne ptr [[P]], null
+; SCCP-NEXT:    br i1 [[CMP]], label %[[IF:.*]], label %[[ELSE:.*]]
+; SCCP:       [[IF]]:
+; SCCP-NEXT:    call void @ip_ne_null_const_arg_callee(ptr [[P]])
+; SCCP-NEXT:    ret void
+; SCCP:       [[ELSE]]:
+; SCCP-NEXT:    ret void
+;
+; IPSCCP-LABEL: define internal void @ip_ne_null_const_arg_check(
+; IPSCCP-SAME: ptr [[P:%.*]]) {
+; IPSCCP-NEXT:    br label %[[IF:.*]]
+; IPSCCP:       [[IF]]:
+; IPSCCP-NEXT:    call void @ip_ne_null_const_arg_callee(ptr @g)
+; IPSCCP-NEXT:    ret void
+;
+  %cmp = icmp ne ptr %p, null
+  br i1 %cmp, label %if, label %else
+
+if:
+  call void @ip_ne_null_const_arg_callee(ptr %p)
+  ret void
+
+else:
+  ret void
+}
+
+define void @ip_ne_null_const_arg_caller() {
+; CHECK-LABEL: define void @ip_ne_null_const_arg_caller() {
+; CHECK-NEXT:    call void @ip_ne_null_const_arg_check(ptr @g)
+; CHECK-NEXT:    ret void
+;
+  call void @ip_ne_null_const_arg_check(ptr @g)
+  ret void
+}
+
+; The predicated copy is visited before the call result is resolved to @g.
+define internal ptr @ret_g() {
+; SCCP-LABEL: define internal ptr @ret_g() {
+; SCCP-NEXT:    ret ptr @g
+;
+; IPSCCP-LABEL: define internal ptr @ret_g() {
+; IPSCCP-NEXT:    ret ptr poison
+;
+  ret ptr @g
+}
+
+define i1 @ip_ne_null_assume_tracked_ret() {
+; SCCP-LABEL: define i1 @ip_ne_null_assume_tracked_ret() {
+; SCCP-NEXT:    [[P:%.*]] = call ptr @ret_g()
+; SCCP-NEXT:    [[CMP:%.*]] = icmp ne ptr [[P]], null
+; SCCP-NEXT:    call void @llvm.assume(i1 [[CMP]])
+; SCCP-NEXT:    [[EQ:%.*]] = icmp eq ptr [[P]], @g
+; SCCP-NEXT:    ret i1 [[EQ]]
+;
+; IPSCCP-LABEL: define i1 @ip_ne_null_assume_tracked_ret() {
+; IPSCCP-NEXT:    [[P:%.*]] = call ptr @ret_g()
+; IPSCCP-NEXT:    call void @llvm.assume(i1 true)
+; IPSCCP-NEXT:    ret i1 true
+;
+  %p = call ptr @ret_g()
+  %cmp = icmp ne ptr %p, null
+  call void @llvm.assume(i1 %cmp)
+  %eq = icmp eq ptr %p, @g
+  ret i1 %eq
+}
 ;.
 ; SCCP: [[META0]] = !{}
 ;.
