@@ -16,6 +16,160 @@ uzp1	v16.16b, v0.16b, v0.16b
 ext	v0.16b, v16.16b, v16.16b, #1
 # LLVM-MCA-END
 
+# GPR -> FP/SIMD -> GPR round trips. FMOV reads the GPR two cycles later than INS
+# and DUP, and the FP/SIMD register one cycle later than UMOV and SMOV. Measured
+# cycles per pair: FMOV/FMOV 2, FMOV/UMOV 3, INS/FMOV 4, INS/UMOV 5, for both
+# lanes; DUP is like INS and SMOV like UMOV.
+
+# LLVM-MCA-BEGIN fmov-fmov-d0
+fmov	d0, x5
+fmov	x5, d0
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmov-umov-d0
+fmov	d0, x5
+umov	x5, v0.d[0]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-fmov-d0
+ins	v0.d[0], x5
+fmov	x5, d0
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-umov-d0
+ins	v0.d[0], x5
+umov	x5, v0.d[0]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmov-fmov-d1
+fmov	v4.d[1], x7
+fmov	x7, v4.d[1]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmov-umov-d1
+fmov	v4.d[1], x7
+umov	x7, v4.d[1]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-fmov-d1
+ins	v4.d[1], x7
+fmov	x7, v4.d[1]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-umov-d1
+ins	v4.d[1], x7
+umov	x7, v4.d[1]
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN dup-smov
+dup	v0.4s, w5
+smov	x5, v0.h[0]
+# LLVM-MCA-END
+
+# The same round trip through an integer ALU operation: 6 cycles on the hardware.
+
+# LLVM-MCA-BEGIN ins-umov-add
+ins	v0.d[0], x5
+umov	x5, v0.d[0]
+add	x5, x5, #1
+# LLVM-MCA-END
+
+# Building a vector from two GPRs: INS reads the tied vector late. 4 cycles.
+
+# LLVM-MCA-BEGIN fmov-ins-fmov-add
+fmov	d0, x5
+ins	v0.d[1], x4
+fmov	x5, d0
+add	x5, x5, #1
+# LLVM-MCA-END
+
+# Repeated writes. With a fixed destination the hardware takes 1 cycle per write
+# for FMOV and INS of a doubleword, and 2 for INS of a word, which merges into the
+# doubleword. With independent destinations all of them issue two per cycle. The
+# limit for FMOV is the one of any two FP/SIMD writes of the same register (FADD
+# and EOR have it too). It is not a data dependence and is not modelled:
+# llvm-mca gives 0.5 for FMOV.
+
+# LLVM-MCA-BEGIN fmov-d0-fixed
+fmov	d4, x4
+fmov	d4, x4
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmov-d0-independent
+fmov	d16, x4
+fmov	d17, x4
+fmov	d18, x4
+fmov	d19, x4
+fmov	d20, x4
+fmov	d21, x4
+fmov	d22, x4
+fmov	d23, x4
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmov-d1-fixed
+fmov	v4.d[1], x4
+fmov	v4.d[1], x4
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmov-d1-independent
+fmov	v16.d[1], x4
+fmov	v17.d[1], x4
+fmov	v18.d[1], x4
+fmov	v19.d[1], x4
+fmov	v20.d[1], x4
+fmov	v21.d[1], x4
+fmov	v22.d[1], x4
+fmov	v23.d[1], x4
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-d0-fixed
+ins	v4.d[0], x4
+ins	v4.d[0], x4
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-d0-independent
+ins	v16.d[0], x4
+ins	v17.d[0], x4
+ins	v18.d[0], x4
+ins	v19.d[0], x4
+ins	v20.d[0], x4
+ins	v21.d[0], x4
+ins	v22.d[0], x4
+ins	v23.d[0], x4
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-d1-fixed
+ins	v4.d[1], x4
+ins	v4.d[1], x4
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-d1-independent
+ins	v16.d[1], x4
+ins	v17.d[1], x4
+ins	v18.d[1], x4
+ins	v19.d[1], x4
+ins	v20.d[1], x4
+ins	v21.d[1], x4
+ins	v22.d[1], x4
+ins	v23.d[1], x4
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-s1-fixed
+ins	v4.s[1], w4
+ins	v4.s[1], w4
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ins-s1-independent
+ins	v16.s[1], w4
+ins	v17.s[1], w4
+ins	v18.s[1], w4
+ins	v19.s[1], w4
+ins	v20.s[1], w4
+ins	v21.s[1], w4
+ins	v22.s[1], w4
+ins	v23.s[1], w4
+# LLVM-MCA-END
+
 # CHECK:      [0] Code Region - ext-eor
 
 # CHECK:      Iterations:        100
@@ -63,3 +217,540 @@ ext	v0.16b, v16.16b, v16.16b, #1
 # CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
 # CHECK-NEXT:  1      2     1.00                        uzp1	v16.16b, v0.16b, v0.16b
 # CHECK-NEXT:  1      2     1.00                        ext	v0.16b, v16.16b, v16.16b, #1
+
+# CHECK:      [2] Code Region - fmov-fmov-d0
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      204
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.98
+# CHECK-NEXT: IPC:               0.98
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	d0, x5
+# CHECK-NEXT:  1      4     0.50                        fmov	x5, d0
+
+# CHECK:      [3] Code Region - fmov-umov-d0
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      304
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.66
+# CHECK-NEXT: IPC:               0.66
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	d0, x5
+# CHECK-NEXT:  1      4     0.50                        mov	x5, v0.d[0]
+
+# CHECK:      [4] Code Region - ins-fmov-d0
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      402
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v0.d[0], x5
+# CHECK-NEXT:  1      4     0.50                        fmov	x5, d0
+
+# CHECK:      [5] Code Region - ins-umov-d0
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      502
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.40
+# CHECK-NEXT: IPC:               0.40
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v0.d[0], x5
+# CHECK-NEXT:  1      4     0.50                        mov	x5, v0.d[0]
+
+# CHECK:      [6] Code Region - fmov-fmov-d1
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      204
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.98
+# CHECK-NEXT: IPC:               0.98
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	v4.d[1], x7
+# CHECK-NEXT:  1      4     0.50                        fmov	x7, v4.d[1]
+
+# CHECK:      [7] Code Region - fmov-umov-d1
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      304
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.66
+# CHECK-NEXT: IPC:               0.66
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	v4.d[1], x7
+# CHECK-NEXT:  1      4     0.50                        mov	x7, v4.d[1]
+
+# CHECK:      [8] Code Region - ins-fmov-d1
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      402
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v4.d[1], x7
+# CHECK-NEXT:  1      4     0.50                        fmov	x7, v4.d[1]
+
+# CHECK:      [9] Code Region - ins-umov-d1
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      502
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.40
+# CHECK-NEXT: IPC:               0.40
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v4.d[1], x7
+# CHECK-NEXT:  1      4     0.50                        mov	x7, v4.d[1]
+
+# CHECK:      [10] Code Region - dup-smov
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      502
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.40
+# CHECK-NEXT: IPC:               0.40
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        dup	v0.4s, w5
+# CHECK-NEXT:  1      4     0.50                  U     smov	x5, v0.h[0]
+
+# CHECK:      [11] Code Region - ins-umov-add
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      602
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v0.d[0], x5
+# CHECK-NEXT:  1      4     0.50                        mov	x5, v0.d[0]
+# CHECK-NEXT:  1      3     0.50                        add	x5, x5, #1
+
+# CHECK:      [12] Code Region - fmov-ins-fmov-add
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      400
+# CHECK-NEXT: Total Cycles:      404
+# CHECK-NEXT: Total uOps:        400
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.99
+# CHECK-NEXT: IPC:               0.99
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	d0, x5
+# CHECK-NEXT:  1      2     0.50                        mov	v0.d[1], x4
+# CHECK-NEXT:  1      4     0.50                        fmov	x5, d0
+# CHECK-NEXT:  1      3     0.50                        add	x5, x5, #1
+
+# CHECK:      [13] Code Region - fmov-d0-fixed
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      102
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.96
+# CHECK-NEXT: IPC:               1.96
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	d4, x4
+# CHECK-NEXT:  1      2     0.50                        fmov	d4, x4
+
+# CHECK:      [14] Code Region - fmov-d0-independent
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      800
+# CHECK-NEXT: Total Cycles:      402
+# CHECK-NEXT: Total uOps:        800
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.99
+# CHECK-NEXT: IPC:               1.99
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	d16, x4
+# CHECK-NEXT:  1      2     0.50                        fmov	d17, x4
+# CHECK-NEXT:  1      2     0.50                        fmov	d18, x4
+# CHECK-NEXT:  1      2     0.50                        fmov	d19, x4
+# CHECK-NEXT:  1      2     0.50                        fmov	d20, x4
+# CHECK-NEXT:  1      2     0.50                        fmov	d21, x4
+# CHECK-NEXT:  1      2     0.50                        fmov	d22, x4
+# CHECK-NEXT:  1      2     0.50                        fmov	d23, x4
+
+# CHECK:      [15] Code Region - fmov-d1-fixed
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      102
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.96
+# CHECK-NEXT: IPC:               1.96
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	v4.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        fmov	v4.d[1], x4
+
+# CHECK:      [16] Code Region - fmov-d1-independent
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      800
+# CHECK-NEXT: Total Cycles:      402
+# CHECK-NEXT: Total uOps:        800
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.99
+# CHECK-NEXT: IPC:               1.99
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	v16.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        fmov	v17.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        fmov	v18.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        fmov	v19.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        fmov	v20.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        fmov	v21.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        fmov	v22.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        fmov	v23.d[1], x4
+
+# CHECK:      [17] Code Region - ins-d0-fixed
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      202
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.99
+# CHECK-NEXT: IPC:               0.99
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v4.d[0], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v4.d[0], x4
+
+# CHECK:      [18] Code Region - ins-d0-independent
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      800
+# CHECK-NEXT: Total Cycles:      402
+# CHECK-NEXT: Total uOps:        800
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.99
+# CHECK-NEXT: IPC:               1.99
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v16.d[0], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v17.d[0], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v18.d[0], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v19.d[0], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v20.d[0], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v21.d[0], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v22.d[0], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v23.d[0], x4
+
+# CHECK:      [19] Code Region - ins-d1-fixed
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      202
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.99
+# CHECK-NEXT: IPC:               0.99
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v4.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v4.d[1], x4
+
+# CHECK:      [20] Code Region - ins-d1-independent
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      800
+# CHECK-NEXT: Total Cycles:      402
+# CHECK-NEXT: Total uOps:        800
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.99
+# CHECK-NEXT: IPC:               1.99
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v16.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v17.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v18.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v19.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v20.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v21.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v22.d[1], x4
+# CHECK-NEXT:  1      2     0.50                        mov	v23.d[1], x4
+
+# CHECK:      [21] Code Region - ins-s1-fixed
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      401
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.50
+# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v4.s[1], w4
+# CHECK-NEXT:  1      2     0.50                        mov	v4.s[1], w4
+
+# CHECK:      [22] Code Region - ins-s1-independent
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      800
+# CHECK-NEXT: Total Cycles:      402
+# CHECK-NEXT: Total uOps:        800
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    1.99
+# CHECK-NEXT: IPC:               1.99
+# CHECK-NEXT: Block RThroughput: 4.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        mov	v16.s[1], w4
+# CHECK-NEXT:  1      2     0.50                        mov	v17.s[1], w4
+# CHECK-NEXT:  1      2     0.50                        mov	v18.s[1], w4
+# CHECK-NEXT:  1      2     0.50                        mov	v19.s[1], w4
+# CHECK-NEXT:  1      2     0.50                        mov	v20.s[1], w4
+# CHECK-NEXT:  1      2     0.50                        mov	v21.s[1], w4
+# CHECK-NEXT:  1      2     0.50                        mov	v22.s[1], w4
+# CHECK-NEXT:  1      2     0.50                        mov	v23.s[1], w4

@@ -391,23 +391,25 @@ def A53ReadEarly : SchedReadAdvance<0>;
 // chain through the accumulator alone recurs every 2 cycles.
 def A53ReadAcc2  : SchedReadAdvance<2>;
 
-// GPR <-> FP/SIMD transfers (FMOV). Both read their source late: any FP/ASIMD
-// result (A53ReadLate) reaches an FP-to-GPR transfer one cycle early, and an
-// integer ALU result reaches a GPR-to-FP transfer with no delay. FP-to-GPR
-// reaches an integer ALU in 2 cycles (3 for a MAC or shifted operand), so it is
-// modelled like the ALU writes: a nominal latency of 4 that the integer
-// ReadAdvances reduce. GPR-to-FP reaches an FP consumer in 2 cycles. Both are
-// RetireOOO, so that the in-order write-back check does not undo this
-// forwarding.
+// GPR <-> FP/SIMD transfers. FP-to-GPR (FMOV, UMOV, SMOV) reaches an integer ALU
+// in 2 cycles (3 for a MAC or shifted operand), so it is modelled like the ALU
+// writes: a nominal latency of 4 that the integer ReadAdvances reduce. FMOV
+// reads its FP/ASIMD source late (A53ReadLate), UMOV and SMOV read it early, so
+// they take one cycle more. GPR-to-FP (FMOV, INS, DUP) reaches an FP consumer in
+// 2 cycles. FMOV reads the GPR late: an integer ALU result reaches it with no
+// delay (A53ReadR2F). INS and DUP read it two cycles earlier (A53ReadIns). The
+// transfers are RetireOOO, so that the in-order write-back check does not undo
+// this forwarding.
 let RetireOOO = 1 in {
 def A53WriteF2R : SchedWriteRes<[A53UnitFPALU]> { let Latency = 4; }
 def A53WriteR2F : SchedWriteRes<[A53UnitFPALU]> { let Latency = 2; }
 }
-def A53ReadR2F  : SchedReadAdvance<3, [WriteImm, WriteI,
-                                       WriteISReg, WriteIEReg, WriteIS,
-                                       WriteID32, WriteID64,
-                                       WriteIM32, WriteIM64,
-                                       WriteLD, A53WriteF2R]>;
+defvar A53R2FWrites = [WriteIS, WriteImm, WriteI, WriteISReg, WriteIEReg,
+                       WriteID32, WriteID64, WriteIM32, WriteIM64, WriteLD,
+                       A53WriteF2R];
+def A53ReadR2F  : SchedReadAdvance<3, A53R2FWrites>;
+// The nominal latency of WriteIS is already its latency to INS and DUP.
+def A53ReadIns  : SchedReadAdvance<1, A53R2FWrites, [-1]>;
 
 //===----------------------------------------------------------------------===//
 // Subtarget-specific SchedRead types.
@@ -602,6 +604,16 @@ def : InstRW<[A53WriteF2R, A53ReadLate],
       (instrs FMOVSWr, FMOVDXr, FMOVDXHighr, FMOVHWr, FMOVHXr)>;
 def : InstRW<[A53WriteR2F, A53ReadR2F],
       (instrs FMOVWSr, FMOVXDr, FMOVXDHighr, FMOVWHr, FMOVXHr)>;
+def : InstRW<[A53WriteF2R, A53ReadEarly], (instregex "^[SU]MOVvi.*$")>;
+def : InstRW<[A53WriteIVecD_2, A53ReadIns], (instregex "^DUPv.*gpr$")>;
+// INS reads the tied vector, then the GPR. The GPR is listed twice: the
+// scheduler counts the register operands only (index 1), llvm-mca also counts
+// the lane number (index 2). INS of a doubleword reads the tied vector late; the
+// narrower forms, which merge into a doubleword, read it early.
+def : InstRW<[A53WriteIVecD_2, A53ReadLate, A53ReadIns, A53ReadIns],
+      (instrs INSvi64gpr)>;
+def : InstRW<[A53WriteIVecD_2, A53ReadEarly, A53ReadIns, A53ReadIns],
+      (instregex "^INSvi(8|16|32)gpr$")>;
 
 // Floating-point ASIMD arithmetic, and the integer vector multiply, run at the
 // same 4-cycle latency as the scalar forms.
@@ -646,8 +658,8 @@ def : InstRW<[A53WriteIVecD_2],
                  "^EXTv8i8$",
                  "^REV(16|32|64)v(2i32|4i16|8i8)$",
                  "^(FCM(EQ|GE|GT)|FACG[ET])(16|32|64)$",
-                 "^DUPv.*gpr$", "^DUPv(2i32|4i16|8i8)lane$", "^DUPi(8|16|32|64)$",
-                 "^INSv.*(8|16|32|64)(gpr|lane)$",
+                 "^DUPv(2i32|4i16|8i8)lane$", "^DUPi(8|16|32|64)$",
+                 "^INSv.*(8|16|32|64)lane$",
                  "^(MOVI|MVNI)(D|v8b_ns|v2i32|v2s_msl|v4i16)$",
                  "^FMOVv(2f32|4f16)_ns$",
                  "^[SU](MAX|MIN)P?v(2i32|4i16|8i8)$",
@@ -859,13 +871,12 @@ def : InstRW<[A53WriteVecQ_4, A53ReadLate, A53ReadLate],
       (instregex "^([SU]QADD|[SU]QSUB|SQNEG|SUQADD|USQADD)v(16i8|2i64|4i32|8i16)$")>;
 
 // The operations that were still inheriting the flat 6-cycle WriteVd/WriteVq.
-// CNT/RBIT, the widening shift and the vector-to-GPR moves are two cycles; CLZ
-// (3) and the polynomial multiply (4) read their operands late. The saturating
-// multiply-high, the saturating absolute, the integer min/max reductions and
-// the scalar floating-point pairwise reductions are four.
+// CNT/RBIT and the widening shift are two cycles; CLZ (3) and the polynomial
+// multiply (4) read their operands late. The saturating multiply-high, the
+// saturating absolute, the integer min/max reductions and the scalar
+// floating-point pairwise reductions are four.
 def : InstRW<[A53WriteIVecD_2],
-      (instregex "^(CNT|RBIT)v8i8$",
-                 "^[SU]MOVvi.*$")>;
+      (instregex "^(CNT|RBIT)v8i8$")>;
 def : InstRW<[A53WriteIVecQ_2],
       (instregex "^(CNT|RBIT)v16i8$",
                  "^SHLLv.*$")>;

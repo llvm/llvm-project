@@ -621,8 +621,8 @@
 # CHECK-NEXT:  1      2     0.50                        mov	d6, v0.d[1]
 # CHECK-NEXT:  1      2     0.50                        mov	h2, v0.h[5]
 # CHECK-NEXT:  1      2     0.50                        mov	s17, v0.s[2]
-# CHECK-NEXT:  1      2     0.50                        mov	w8, v8.s[0]
-# CHECK-NEXT:  1      2     0.50                        mov	x30, v18.d[0]
+# CHECK-NEXT:  1      4     0.50                        mov	w8, v8.s[0]
+# CHECK-NEXT:  1      4     0.50                        mov	x30, v18.d[0]
 # CHECK-NEXT:  1      2     0.50                        mov	v2.b[0], v0.b[0]
 # CHECK-NEXT:  1      2     0.50                        mov	v2.h[1], v0.h[1]
 # CHECK-NEXT:  1      2     0.50                        mov	v2.s[2], v0.s[2]
@@ -1371,12 +1371,12 @@
 # CHECK-NEXT:  1      4     1.00                        umlsl2	v0.4s, v0.8h, v0.8h
 # CHECK-NEXT:  1      4     1.00                        umlsl2	v27.4s, v28.8h, v6.h[4]
 # CHECK-NEXT:  1      4     1.00                        umlsl2	v0.8h, v0.16b, v0.16b
-# CHECK-NEXT:  1      2     0.50                        umov	w6, v22.b[0]
-# CHECK-NEXT:  1      2     0.50                        umov	w0, v0.b[1]
-# CHECK-NEXT:  1      2     0.50                        umov	w10, v25.h[0]
-# CHECK-NEXT:  1      2     0.50                        umov	w0, v0.h[1]
-# CHECK-NEXT:  1      2     0.50                        mov	w0, v0.s[1]
-# CHECK-NEXT:  1      2     0.50                        mov	x0, v0.d[1]
+# CHECK-NEXT:  1      4     0.50                        umov	w6, v22.b[0]
+# CHECK-NEXT:  1      4     0.50                        umov	w0, v0.b[1]
+# CHECK-NEXT:  1      4     0.50                        umov	w10, v25.h[0]
+# CHECK-NEXT:  1      4     0.50                        umov	w0, v0.h[1]
+# CHECK-NEXT:  1      4     0.50                        mov	w0, v0.s[1]
+# CHECK-NEXT:  1      4     0.50                        mov	x0, v0.d[1]
 # CHECK-NEXT:  1      4     1.00                        umull	v0.2d, v0.2s, v0.2s
 # CHECK-NEXT:  1      4     1.00                        umull	v22.2d, v28.2s, v6.s[1]
 # CHECK-NEXT:  1      4     1.00                        umull	v0.4s, v0.4h, v0.4h
@@ -1496,16 +1496,16 @@
 # CHECK-NEXT:  1      2     1.00                        ushr	v0.4s, v0.4s, #3
 # CHECK-NEXT:  1      2     0.50                        ushr	v0.8b, v0.8b, #3
 # CHECK-NEXT:  1      2     1.00                        ushr	v0.8h, v0.8h, #3
-# CHECK-NEXT:  1      2     0.50                  U     smov	w15, v22.b[0]
-# CHECK-NEXT:  1      2     0.50                  U     smov	w26, v27.h[0]
-# CHECK-NEXT:  1      2     0.50                  U     smov	x21, v0.b[0]
-# CHECK-NEXT:  1      2     0.50                  U     smov	x9, v27.h[0]
-# CHECK-NEXT:  1      2     0.50                  U     smov	x15, v3.s[0]
-# CHECK-NEXT:  1      2     0.50                        smov	w0, v0.b[1]
-# CHECK-NEXT:  1      2     0.50                        smov	w0, v0.h[1]
-# CHECK-NEXT:  1      2     0.50                        smov	x0, v0.b[1]
-# CHECK-NEXT:  1      2     0.50                        smov	x0, v0.h[1]
-# CHECK-NEXT:  1      2     0.50                        smov	x0, v0.s[1]
+# CHECK-NEXT:  1      4     0.50                  U     smov	w15, v22.b[0]
+# CHECK-NEXT:  1      4     0.50                  U     smov	w26, v27.h[0]
+# CHECK-NEXT:  1      4     0.50                  U     smov	x21, v0.b[0]
+# CHECK-NEXT:  1      4     0.50                  U     smov	x9, v27.h[0]
+# CHECK-NEXT:  1      4     0.50                  U     smov	x15, v3.s[0]
+# CHECK-NEXT:  1      4     0.50                        smov	w0, v0.b[1]
+# CHECK-NEXT:  1      4     0.50                        smov	w0, v0.h[1]
+# CHECK-NEXT:  1      4     0.50                        smov	x0, v0.b[1]
+# CHECK-NEXT:  1      4     0.50                        smov	x0, v0.h[1]
+# CHECK-NEXT:  1      4     0.50                        smov	x0, v0.s[1]
 # CHECK-NEXT:  1      4     1.00                        usqadd	b19, b14
 # CHECK-NEXT:  1      4     0.50                        usqadd	d18, d22
 # CHECK-NEXT:  1      4     0.50                        usqadd	h20, h15
