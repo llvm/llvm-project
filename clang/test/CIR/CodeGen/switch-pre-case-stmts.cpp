@@ -1,9 +1,9 @@
 // RUN: %clang_cc1 -std=c++23 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir %s -o %t.cir
 // RUN: FileCheck --input-file=%t.cir %s --check-prefix=CIR
 // RUN: %clang_cc1 -std=c++23 -triple x86_64-unknown-linux-gnu -fclangir -emit-llvm %s -o %t-cir.ll
-// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefix=LLVM
+// RUN: FileCheck --input-file=%t-cir.ll %s --check-prefixes=LLVM,LLVMCIR
 // RUN: %clang_cc1 -std=c++23 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
-// RUN: FileCheck --input-file=%t.ll %s --check-prefix=OGCG
+// RUN: FileCheck --input-file=%t.ll %s --check-prefixes=LLVM,OGCG
 
 void pre_case_label() {
   switch (1) {
@@ -23,28 +23,20 @@ void pre_case_label() {
 // CIR:    cir.yield
 // CIR:  }
 
-// LLVM-LABEL: define{{.*}} void @_Z14pre_case_labelv
-// LLVM: switch i32 1, label %[[END:.*]] [
-// LLVM:   i32 1, label %[[CASE1:.*]]
-// LLVM: ]
-// LLVM: [[LABEL:.*]]:{{.*}}; No predecessors!
-// LLVM:   br label %[[CASE1]]
 // CIR inserts a bunch of 'empty' blocks all over the place that just jump to
 // the next, so unifying these check blocks/checking more is pretty
 // awful/doesn't result in good checks.
+
+// LLVM-LABEL: define{{.*}} void @_Z14pre_case_labelv
+// LLVM: switch i32 1, label %[[END:.*]] [
+// LLVM:    i32 1, label %[[CASE1:.*]]
+// LLVM:  ]
+// LLVM: [[LABEL:.*]]:{{.*}}; No predecessors!
+// LLVM:   br label %[[CASE1]]
+// LLVM: [[CASE1]]:
+// LLVM:   br label %[[END]]
 // LLVM: [[END]]:
 // LLVM:   ret void
-
-// OGCG-LABEL: define{{.*}} void @_Z14pre_case_labelv
-// OGCG: switch i32 1, label %[[END:.*]] [
-// OGCG:    i32 1, label %[[CASE1:.*]]
-// OGCG:  ]
-// OGCG: [[LABEL:.*]]:{{.*}}; No predecessors!
-// OGCG:   br label %[[CASE1]]
-// OGCG: [[CASE1]]:
-// OGCG:   br label %[[END]]
-// OGCG: [[END]]:
-// OGCG:   ret void
 
 void multiple_pre_case_labels() {
   switch (1) {
@@ -68,16 +60,16 @@ void multiple_pre_case_labels() {
 // CIR:    cir.yield
 // CIR:  }
 
-// LLVM-LABEL: define{{.*}} @_Z24multiple_pre_case_labelsv
-// LLVM:   switch i32 1, label %[[END:.*]] [
-// LLVM:     i32 1, label %[[CASE1:.*]]
-// LLVM:   ]
-// LLVM: [[LABEL1:.*]]:
-// LLVM:   br label %[[CASE1]]
-// LLVM: [[CASE1]]:
-// LLVM:   br label %[[END]]
-// LLVM: [[END]]:
-// LLVM:   ret void
+// LLVMCIR-LABEL: define{{.*}} @_Z24multiple_pre_case_labelsv
+// LLVMCIR:   switch i32 1, label %[[END:.*]] [
+// LLVMCIR:     i32 1, label %[[CASE1:.*]]
+// LLVMCIR:   ]
+// LLVMCIR: [[LABEL1:.*]]:
+// LLVMCIR:   br label %[[CASE1]]
+// LLVMCIR: [[CASE1]]:
+// LLVMCIR:   br label %[[END]]
+// LLVMCIR: [[END]]:
+// LLVMCIR:   ret void
 
 // OGCG-LABEL: define{{.*}} @_Z24multiple_pre_case_labelsv
 // OGCG:   switch i32 1, label %[[END:.*]] [
@@ -133,9 +125,9 @@ void pre_case_goto() {
 
 // Both ways into the switch pass the constant 1, so once the goto is folded
 // the switch goes away, as in classic codegen.
-// LLVM-LABEL: define{{.*}} @_Z13pre_case_gotov
-// LLVM-NOT:  switch
-// LLVM:      ret void
+// LLVMCIR-LABEL: define{{.*}} @_Z13pre_case_gotov
+// LLVMCIR-NOT:  switch
+// LLVMCIR:      ret void
 //
 // OGCG-LABEL: define{{.*}} @_Z13pre_case_gotov
 // OGCG:  br label %[[END:.*]]
@@ -164,20 +156,20 @@ void pre_case_if(int cond) {
 // CIR: }
 
 // Once again, classic-codegen manages to make this a 'noop' and remove it.
-// LLVM-LABEL: define{{.*}} @_Z11pre_case_ifi
-// LLVM:  switch i32 1, label %[[END:.*]] [
-// LLVM:    i32 1, label %[[CASE1:.*]]
-// LLVM:  ]
-// LLVM: [[IF_BLOCK:.*]]:{{.*}}; No predecessors!
-// LLVM: load i32
-// LLVM: icmp ne i32
-// LLVM: br i1 %{{.*}}, label %[[TRUE:.*]], label %[[FALSE:.*]]
-// LLVM: [[TRUE]]:
-// LLVM: br label %[[FALSE]]
-// LLVM: [[FALSE]]:
-// LLVM: br label %[[CASE1]]
-// LLVM: [[CASE1]]:
-// LLVM: [[END]]:
+// LLVMCIR-LABEL: define{{.*}} @_Z11pre_case_ifi
+// LLVMCIR:  switch i32 1, label %[[END:.*]] [
+// LLVMCIR:    i32 1, label %[[CASE1:.*]]
+// LLVMCIR:  ]
+// LLVMCIR: [[IF_BLOCK:.*]]:{{.*}}; No predecessors!
+// LLVMCIR: load i32
+// LLVMCIR: icmp ne i32
+// LLVMCIR: br i1 %{{.*}}, label %[[TRUE:.*]], label %[[FALSE:.*]]
+// LLVMCIR: [[TRUE]]:
+// LLVMCIR: br label %[[FALSE]]
+// LLVMCIR: [[FALSE]]:
+// LLVMCIR: br label %[[CASE1]]
+// LLVMCIR: [[CASE1]]:
+// LLVMCIR: [[END]]:
 
 // OGCG-LABEL: define{{.*}} @_Z11pre_case_ifi
 // OGCG: alloca i32
@@ -202,14 +194,14 @@ void pre_case_return() {
 // CIR: }
 
 // Once again, classic codegen skips this entirely, but CIR doesn't.
-// LLVM-LABEL: define{{.*}} @_Z15pre_case_returnv
-// LLVM: switch i32 1, label %[[END:.*]] [
-// LLVM:   i32 1, label %[[CASE1:.*]]
-// LLVM: ]
-// LLVM: [[ENTRY:.*]]:{{.*}}; No predecessors!
-// LLVM:   ret void
-// LLVM: [[CASE1]]:
-// LLVM: [[END]]:
+// LLVMCIR-LABEL: define{{.*}} @_Z15pre_case_returnv
+// LLVMCIR: switch i32 1, label %[[END:.*]] [
+// LLVMCIR:   i32 1, label %[[CASE1:.*]]
+// LLVMCIR: ]
+// LLVMCIR: [[ENTRY:.*]]:{{.*}}; No predecessors!
+// LLVMCIR:   ret void
+// LLVMCIR: [[CASE1]]:
+// LLVMCIR: [[END]]:
 
 // OGCG-LABEL: define{{.*}} @_Z15pre_case_returnv
 // OGCG: ret void
@@ -231,14 +223,14 @@ void pre_case_break() {
 // CIR:   cir.yield
 // CIR: }
 
-// LLVM-LABEL: define{{.*}} @_Z14pre_case_breakv
-// LLVM: switch i32 1, label %[[END:.*]] [
-// LLVM:   i32 1, label %[[CASE1:.*]]
-// LLVM: ]
-// LLVM: [[ENTRY:.*]]:{{.*}}; No predecessors!
-// LLVM: br label %[[END]]
-// LLVM: [[CASE1]]:
-// LLVM: [[END]]:
+// LLVMCIR-LABEL: define{{.*}} @_Z14pre_case_breakv
+// LLVMCIR: switch i32 1, label %[[END:.*]] [
+// LLVMCIR:   i32 1, label %[[CASE1:.*]]
+// LLVMCIR: ]
+// LLVMCIR: [[ENTRY:.*]]:{{.*}}; No predecessors!
+// LLVMCIR: br label %[[END]]
+// LLVMCIR: [[CASE1]]:
+// LLVMCIR: [[END]]:
 //
 // OGCG-LABEL: define{{.*}} @_Z14pre_case_breakv
 // OGCG: ret void
@@ -263,14 +255,8 @@ void label_only_switch() {
 // LLVM:   ]
 // LLVM: [[LABEL:.*]]:{{.*}}; No predecessors!
 // LLVM:   br label %[[END]]
-
-// OGCG-LABEL: define{{.*}} @_Z17label_only_switchv
-// OGCG:   switch i32 1, label %[[END:.*]] [
-// OGCG:   ]
-// OGCG: [[LABEL:.*]]:{{.*}}; No predecessors!
-// OGCG:   br label %[[END]]
-// OGCG: [[END]]:
-// OGCG:   ret void
+// LLVM: [[END]]:
+// LLVM:   ret void
 
 void external_goto_into_pre_case(int cond) {
   if (cond) goto LABEL;
@@ -279,34 +265,51 @@ void external_goto_into_pre_case(int cond) {
   case 1:;
   }
 }
+// The label's code moves out of the switch, where the goto reaches it; it enters
+// the switch through the case.
 // CIR-LABEL: cir.func{{.*}} @_Z27external_goto_into_pre_casei
+// CIR: %[[SLOT:.*]] = cir.alloca "__goto_dest_slot"
 // CIR: cir.if {{.*}} {
-// CIR:   cir.goto "LABEL"
-// CIR: cir.switch({{.*}} : !s32i) {
-// CIR:   cir.br ^bb1
-// CIR: ^bb1:
-// CIR:   cir.label "LABEL"
-// CIR:   cir.case(equal, [#cir.int<1> : !s32i]) {
+// CIR:   %[[LABEL_ID:.*]] = cir.const #cir.int<[[LABEL:[0-9]+]]> : !s32i
+// CIR:   cir.store %[[LABEL_ID]], %[[SLOT]]
+// CIR: }
+// CIR: cir.scope {
+// CIR:   cir.switch.flat %{{.*}} : !s32i, ^[[NORMAL:bb[0-9]+]] [
+// CIR-NEXT:  [[LABEL]]: ^[[TO_LABEL:bb[0-9]+]]
+// CIR: ^[[TO_LABEL]]:
+// CIR:   cir.br ^[[LABEL_BB:bb[0-9]+]]
+// CIR: ^[[NORMAL]]:
+// CIR:   %[[ONE:.*]] = cir.const #cir.int<1> : !s32i
+// CIR:   cir.br ^[[SWITCH_BB:bb[0-9]+]](%[[ONE]] : !s32i)
+// CIR: ^[[LABEL_BB]]:
+// CIR:   %[[ENTRY_ID:.*]] = cir.const #cir.int<[[CASE_ENTRY:[0-9]+]]> : !s32i
+// CIR:   cir.store %[[ENTRY_ID]], %[[SLOT]]
+// CIR:   %[[CASE_VAL:.*]] = cir.const #cir.int<1> : !s32i
+// CIR:   cir.br ^[[SWITCH_BB]](%[[CASE_VAL]] : !s32i)
+// CIR: ^[[SWITCH_BB]](%[[COND:.*]]: !s32i
+// CIR-NEXT: cir.switch(%[[COND]] : !s32i) {
+// CIR-NEXT:   cir.case(equal, [#cir.int<1> : !s32i]) {
+// CIR:     cir.switch.flat %{{.*}} : !s32i, ^{{bb[0-9]+}} [
+// CIR-NEXT:  [[CASE_ENTRY]]: ^{{bb[0-9]+}}
 // CIR:     cir.yield
 // CIR:   }
 // CIR:   cir.yield
 // CIR: }
 
-// LLVM-LABEL: define{{.*}} @_Z27external_goto_into_pre_casei
-// LLVM: br i1 %{{.*}}, label %[[TRUE:.*]], label %[[FALSE:.*]]
-// LLVM: [[TRUE]]:
-// LLVM:   br label %[[LABEL:.*]]
-// LLVM: [[FALSE]]:
-// Some empty blocks that just do jumps removed here.
-// LLVM: switch i32 1, label %[[END:.*]] [
-// LLVM:   i32 1, label %[[CASE1:.*]]
-// LLVM: ]
-// LLVM: [[ENTRY:.*]]:{{.*}}; No predecessors!
-// LLVM:   br label %[[LABEL]]
-// LLVM: [[LABEL]]:
-// LLVM: br label %[[CASE1]]
-// LLVM: [[CASE1]]:
-// LLVM: [[END]]:
+// Both ways into the switch pass the constant 1, so the switch folds away.
+// LLVMCIR-LABEL: define{{.*}} @_Z27external_goto_into_pre_casei
+// LLVMCIR: br i1 %{{.*}}, label %[[TRUE:.*]], label %[[FALSE:.*]]
+// LLVMCIR-NOT: switch
+// LLVMCIR: [[FALSE]]:
+// LLVMCIR:   br label %[[NORMAL:.*]]
+// LLVMCIR: [[TRUE]]:
+// LLVMCIR:   br label %[[LABEL:.*]]
+// LLVMCIR: [[LABEL]]:
+// LLVMCIR:   br label %[[CASE1:.*]]
+// LLVMCIR: [[NORMAL]]:
+// LLVMCIR:   br label %[[CASE1]]
+// LLVMCIR: [[CASE1]]:
+// LLVMCIR:   ret void
 
 // OGCG-LABEL: define{{.*}} @_Z27external_goto_into_pre_casei
 // OGCG: br i1 %{{.*}}, label %[[TRUE:.*]], label %[[FALSE:.*]]
@@ -329,29 +332,35 @@ void external_goto_into_pre_case_empty(int cond) {
   LABEL:;
   }
 }
+// The label's code moves out of the switch and leaves it through the switch
+// exit; the switch, now empty, folds away.
 // CIR-LABEL: cir.func{{.*}} @_Z33external_goto_into_pre_case_emptyi
+// CIR: %[[SLOT:.*]] = cir.alloca "__goto_dest_slot"
 // CIR: cir.if {{.*}} {
-// CIR:   cir.goto "LABEL"
-// CIR: cir.switch({{.*}} : !s32i) {
-// CIR:   cir.br ^bb1
-// CIR: ^bb1:
-// CIR:   cir.label "LABEL"
-// CIR:   cir.yield
+// CIR:   %[[LABEL_ID:.*]] = cir.const #cir.int<[[LABEL:[0-9]+]]> : !s32i
+// CIR:   cir.store %[[LABEL_ID]], %[[SLOT]]
 // CIR: }
+// CIR: cir.scope {
+// CIR:   cir.switch.flat %{{.*}} : !s32i, ^[[NORMAL:bb[0-9]+]] [
+// CIR-NEXT:  [[LABEL]]: ^[[TO_LABEL:bb[0-9]+]]
+// CIR: ^[[TO_LABEL]]:
+// CIR:   cir.br ^[[LABEL_BB:bb[0-9]+]]
+// CIR: ^[[NORMAL]]:
+// CIR:   cir.br ^[[EXIT:bb[0-9]+]]
+// CIR: ^[[LABEL_BB]]:
+// CIR:   cir.br ^[[EXIT]]
+// CIR: ^[[EXIT]]:
+// CIR:   cir.yield
+// CIR-NOT: cir.switch(
 
-// LLVM-LABEL: define{{.*}} @_Z33external_goto_into_pre_case_emptyi
-// LLVM: br i1 %{{.*}}, label %[[TRUE:.*]], label %[[FALSE:.*]]
-// LLVM: [[TRUE]]:
-// LLVM:   br label %[[LABEL:.*]]
-// LLVM: [[FALSE]]:
-// Some empty blocks that just do jumps removed here.
-// LLVM: switch i32 1, label %[[END:.*]] [
-// LLVM: ]
-// LLVM: [[ENTRY:.*]]:{{.*}}; No predecessors!
-// LLVM:   br label %[[LABEL]]
-// LLVM: [[LABEL]]:
-// LLVM: br label %[[END]]
-// LLVM: [[END]]:
+// LLVMCIR-LABEL: define{{.*}} @_Z33external_goto_into_pre_case_emptyi
+// LLVMCIR: br i1 %{{.*}}, label %[[TRUE:.*]], label %[[FALSE:.*]]
+// LLVMCIR-NOT: switch
+// LLVMCIR: [[FALSE]]:
+// LLVMCIR:   br label %[[END:.*]]
+// LLVMCIR: [[TRUE]]:
+// LLVMCIR:   br label %[[END]]
+// LLVMCIR: [[END]]:
 
 // OGCG-LABEL: define{{.*}} @_Z33external_goto_into_pre_case_emptyi
 // OGCG: br i1 %{{.*}}, label %[[TRUE:.*]], label %[[FALSE:.*]]

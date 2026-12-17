@@ -128,6 +128,15 @@ def GotoElimination : CIRPass<"cir-goto-elimination", "mlir::ModuleOp"> {
     `cir.switch.flat` on the slot routes it onward. Cleanups and catch
     handlers run as they would for the goto.
 
+    Switches are normalized first. A case that is not a direct child of its
+    switch (as in Duff's device) becomes a label where it was, its body a scope,
+    and a direct case with its values jumps to the label. Code before a
+    switch's first case that holds a label a goto names or whose address is
+    taken is reached only through gotos, so it moves out of the switch, off
+    the normal path, and jumps into the first case or past the switch where it
+    would have fallen into or left it. Code that nothing reaches stays in the
+    switch, as classic codegen emits it.
+
     Gotos this cannot route yet are left for `cir-goto-solver`. A label that a
     routed goto named is erased, unless a remaining goto names it or its
     address is taken. A label that nothing names stays, so the code after it is
