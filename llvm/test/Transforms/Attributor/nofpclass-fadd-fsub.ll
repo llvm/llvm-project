@@ -112,7 +112,7 @@ define float @fsub_rhs_no_snan(float %arg0, float nofpclass(snan) %arg1) {
 }
 
 define float @fsub_self_no_nan(float noundef nofpclass(nan) %arg0) {
-; CHECK-LABEL: define noundef nofpclass(snan) float @fsub_self_no_nan(
+; CHECK-LABEL: define noundef nofpclass(snan inf nzero sub norm) float @fsub_self_no_nan(
 ; CHECK-SAME: float noundef nofpclass(nan) [[ARG0:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[ARG0]], [[ARG0]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -122,7 +122,7 @@ define float @fsub_self_no_nan(float noundef nofpclass(nan) %arg0) {
 }
 
 define float @fsub_self_no_snan(float noundef nofpclass(snan) %arg0) {
-; CHECK-LABEL: define noundef nofpclass(snan) float @fsub_self_no_snan(
+; CHECK-LABEL: define noundef nofpclass(snan inf nzero sub norm) float @fsub_self_no_snan(
 ; CHECK-SAME: float noundef nofpclass(snan) [[ARG0:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[ARG0]], [[ARG0]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -132,7 +132,7 @@ define float @fsub_self_no_snan(float noundef nofpclass(snan) %arg0) {
 }
 
 define float @fsub_self_no_qnan(float noundef nofpclass(qnan) %arg0) {
-; CHECK-LABEL: define noundef float @fsub_self_no_qnan(
+; CHECK-LABEL: define noundef nofpclass(inf nzero sub norm) float @fsub_self_no_qnan(
 ; CHECK-SAME: float noundef nofpclass(qnan) [[ARG0:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[ARG0]], [[ARG0]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -1410,7 +1410,7 @@ define float @fadd_self_known_negative_nonsub_dynamic(float noundef nofpclass(pi
 }
 
 define float @fsub_self(float noundef %arg) {
-; CHECK-LABEL: define noundef float @fsub_self(
+; CHECK-LABEL: define noundef nofpclass(inf nzero sub norm) float @fsub_self(
 ; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[ARG]], [[ARG]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -1420,7 +1420,7 @@ define float @fsub_self(float noundef %arg) {
 }
 
 define float @fsub_self_known_positive(float noundef nofpclass(ninf nnorm nsub nzero) %arg) {
-; CHECK-LABEL: define noundef nofpclass(nzero) float @fsub_self_known_positive(
+; CHECK-LABEL: define noundef nofpclass(inf nzero sub norm) float @fsub_self_known_positive(
 ; CHECK-SAME: float noundef nofpclass(ninf nzero nsub nnorm) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[ARG]], [[ARG]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -1430,7 +1430,7 @@ define float @fsub_self_known_positive(float noundef nofpclass(ninf nnorm nsub n
 }
 
 define float @fsub_self_known_negative(float noundef nofpclass(pinf pnorm psub pzero) %arg) {
-; CHECK-LABEL: define noundef nofpclass(nzero) float @fsub_self_known_negative(
+; CHECK-LABEL: define noundef nofpclass(inf nzero sub norm) float @fsub_self_known_negative(
 ; CHECK-SAME: float noundef nofpclass(pinf pzero psub pnorm) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub float [[ARG]], [[ARG]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -2783,7 +2783,7 @@ define float @fadd_self_nsz__qnan_psub__ieee_daz(float noundef nofpclass(snan in
 }
 
 define float @fsub_self_nsz__no_zero(float noundef nofpclass(zero) %arg) {
-; CHECK-LABEL: define noundef nofpclass(nzero) float @fsub_self_nsz__no_zero(
+; CHECK-LABEL: define noundef nofpclass(inf nzero sub norm) float @fsub_self_nsz__no_zero(
 ; CHECK-SAME: float noundef nofpclass(zero) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub nsz float [[ARG]], [[ARG]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -2793,7 +2793,7 @@ define float @fsub_self_nsz__no_zero(float noundef nofpclass(zero) %arg) {
 }
 
 define float @fsub_self_nsz__no_zero_sub__ieee_dynamic(float noundef nofpclass(zero sub) %arg) #9 {
-; CHECK-LABEL: define noundef nofpclass(nzero) float @fsub_self_nsz__no_zero_sub__ieee_dynamic(
+; CHECK-LABEL: define noundef nofpclass(inf nzero sub norm) float @fsub_self_nsz__no_zero_sub__ieee_dynamic(
 ; CHECK-SAME: float noundef nofpclass(zero sub) [[ARG:%.*]]) #[[ATTR8]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub nsz float [[ARG]], [[ARG]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -2823,7 +2823,7 @@ define float @fsub_self_nsz__qnan_nzero(float noundef nofpclass(snan inf pzero s
 }
 
 define float @fsub_self_nsz__qnan_psub__ieee_dynamic(float noundef nofpclass(snan inf zero nsub norm) %arg) #9 {
-; CHECK-LABEL: define noundef nofpclass(snan inf norm) float @fsub_self_nsz__qnan_psub__ieee_dynamic(
+; CHECK-LABEL: define noundef nofpclass(snan inf sub norm) float @fsub_self_nsz__qnan_psub__ieee_dynamic(
 ; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR8]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub nsz float [[ARG]], [[ARG]]
 ; CHECK-NEXT:    ret float [[SUB]]
@@ -2833,7 +2833,7 @@ define float @fsub_self_nsz__qnan_psub__ieee_dynamic(float noundef nofpclass(sna
 }
 
 define float @fsub_self_nsz__qnan_psub__ieee_daz(float noundef nofpclass(snan inf zero nsub norm) %arg) #2 {
-; CHECK-LABEL: define noundef nofpclass(snan inf norm) float @fsub_self_nsz__qnan_psub__ieee_daz(
+; CHECK-LABEL: define noundef nofpclass(snan inf sub norm) float @fsub_self_nsz__qnan_psub__ieee_daz(
 ; CHECK-SAME: float noundef nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR4]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub nsz float [[ARG]], [[ARG]]
 ; CHECK-NEXT:    ret float [[SUB]]
