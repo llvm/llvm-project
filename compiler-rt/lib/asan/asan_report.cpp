@@ -144,8 +144,7 @@ static void NotifyAddressDescription(ReportNotifier& notifier,
     NotifyHeapDescription(notifier, *h, reported_size);
     return;
   }
-  notifier.NotifyAddress(d.Address(), d.AsShadow() ? 0 : reported_size,
-                         kReportAddressFault);
+  notifier.NotifyAddress(d.Address(), reported_size, kReportAddressFault);
 }
 
 // The stack of the offending operation is not sent: it is unwound later, in
