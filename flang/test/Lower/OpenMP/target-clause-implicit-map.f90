@@ -190,6 +190,34 @@ subroutine privatized(a, v, w)
   !$omp end target
 end subroutine
 
+! This holds when the region does not reference the privatized variable either.
+!CHECK-LABEL: func.func @_QPprivatized_unused(
+!CHECK-DAG:     omp.map.info {{.*}}map_clauses(to) capture(ByCopy) {{.*}}name("v")
+!CHECK-DAG:     omp.map.info {{.*}}name("w")
+!CHECK:         omp.target {{.*}}private(@{{.*}}v_firstprivate_i32 {{.*}}, @{{.*}}w_private_
+subroutine privatized_unused(a, n, v, w)
+  integer :: n, v
+  real(8) :: a(8), w(n)
+  !$omp target map(tofrom: a) firstprivate(v) private(w)
+  a(1) = a(1) + 1
+  !$omp end target
+end subroutine
+
+! With no scalar variable to map implicitly, defaultmap(firstprivate) has
+! nothing to act on.
+!CHECK-LABEL: func.func @_QPdefaultmap_firstprivate(
+!CHECK-NOT:     omp.map.info {{.*}}name("c")
+!CHECK-NOT:     omp.map.info {{.*}}name("d")
+!CHECK:         omp.target {{.*}}device({{.*}}) if(
+subroutine defaultmap_firstprivate(a, c, d)
+  real(8) :: a(8)
+  logical :: c
+  integer :: d
+  !$omp target if(c) device(d) defaultmap(firstprivate: scalar) map(tofrom: a)
+  a(1) = a(1) + 1
+  !$omp end target
+end subroutine
+
 ! A clause that a combined construct carries for another leaf construct only
 ! is evaluated in the region.
 !CHECK-LABEL: func.func @_QPother_leaf(
@@ -201,4 +229,22 @@ subroutine other_leaf(a, n)
   !$omp target parallel num_threads(n) map(tofrom: a)
   a(1) = a(1) + 1
   !$omp end target parallel
+end subroutine
+
+! That includes the clauses and loop bounds that are evaluated on the host for
+! the benefit of the other leaf constructs: the region still refers to them.
+!CHECK-LABEL: func.func @_QPhost_evaluated(
+!CHECK-DAG:     omp.map.info {{.*}}capture(ByCopy) {{.*}}name("nt")
+!CHECK-DAG:     omp.map.info {{.*}}capture(ByCopy) {{.*}}name("nth")
+!CHECK-DAG:     omp.map.info {{.*}}capture(ByCopy) {{.*}}name("lb")
+!CHECK-DAG:     omp.map.info {{.*}}capture(ByCopy) {{.*}}name("ub")
+!CHECK-DAG:     omp.map.info {{.*}}capture(ByCopy) {{.*}}name("st")
+!CHECK:         omp.target
+subroutine host_evaluated(a, nt, nth, lb, ub, st)
+  real(8) :: a(100)
+  integer :: nt, nth, lb, ub, st, i
+  !$omp target teams distribute parallel do num_teams(nt) num_threads(nth) map(tofrom: a)
+  do i = lb, ub, st
+    a(i) = a(i) + 1
+  end do
 end subroutine

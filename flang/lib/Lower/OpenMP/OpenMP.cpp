@@ -4515,10 +4515,13 @@ genTargetOp(lower::AbstractConverter &converter, lower::SymMap &symTable,
       captureImplicitMap(*sym, /*forceAddressPreserving=*/true);
 
   // The implicit data-mapping rules apply to the variables referenced in the
-  // region. This does not include variables listed in clauses associated with
-  // the `target` construct: those are evaluated on the host or have their own
-  // handling elsewhere (map, private, firstprivate). They should be skipped
-  // in either case.
+  // region. Clauses that apply to the `target` construct alone are not part of
+  // the region: they are evaluated on the host (if, device, depend, ...) or
+  // create the map entries they need themselves (map, private, firstprivate,
+  // has_device_addr, ...). Clauses that also apply to another leaf of a
+  // combined construct (num_teams, num_threads, schedule, ...) are evaluated
+  // in the region, including those that are host-evaluated, so their variables
+  // are still visited.
   const parser::OmpClauseList *ownClauses = nullptr;
   if (const auto *ompConstruct = eval.getIf<parser::OpenMPConstruct>())
     ownClauses =
