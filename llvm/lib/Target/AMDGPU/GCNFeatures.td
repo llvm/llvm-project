@@ -2831,6 +2831,10 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureWMMA16x16x128FP8Insts,
    ])>;
 
+// Initially identical to gfx12-5-generic.
+def FeatureISAVersion12_60 : FeatureSet<
+  !listremove(FeatureISAVersion12_5_Generic.Features, [FeatureRequiresCOV6])>;
+
 def FeatureISAVersion13 : FeatureSet<
   [FeatureGFX13,
    FeatureGFX1250Insts,

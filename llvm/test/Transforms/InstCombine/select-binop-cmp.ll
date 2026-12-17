@@ -65,6 +65,58 @@ define i32 @select_add_icmp(i32 %x, i32 %y, i32 %z) {
   ret i32 %C
 }
 
+; Folding select into min/max must not propagate poison from
+; unselected lanes of the add. Known issue #251835
+
+define <2 x i8> @select_sgt_add_one_poison(<2 x i8> %x, <2 x i8> %y) {
+; CHECK-LABEL: @select_sgt_add_one_poison(
+; CHECK-NEXT:    [[A:%.*]] = add nsw <2 x i8> [[Y:%.*]], splat (i8 1)
+; CHECK-NEXT:    [[R:%.*]] = call <2 x i8> @llvm.smax.v2i8(<2 x i8> [[X:%.*]], <2 x i8> [[A]])
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %c = icmp sgt <2 x i8> %x, %y
+  %a = add nsw <2 x i8> %y, <i8 1, i8 poison>
+  %r = select <2 x i1> %c, <2 x i8> %x, <2 x i8> %a
+  ret <2 x i8> %r
+}
+
+define <2 x i8> @select_slt_add_negone_poison(<2 x i8> %x, <2 x i8> %y) {
+; CHECK-LABEL: @select_slt_add_negone_poison(
+; CHECK-NEXT:    [[A:%.*]] = add nsw <2 x i8> [[Y:%.*]], splat (i8 -1)
+; CHECK-NEXT:    [[R:%.*]] = call <2 x i8> @llvm.smin.v2i8(<2 x i8> [[X:%.*]], <2 x i8> [[A]])
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %c = icmp slt <2 x i8> %x, %y
+  %a = add nsw <2 x i8> %y, <i8 -1, i8 poison>
+  %r = select <2 x i1> %c, <2 x i8> %x, <2 x i8> %a
+  ret <2 x i8> %r
+}
+
+define <2 x i8> @select_ugt_add_one_poison(<2 x i8> %x, <2 x i8> %y) {
+; CHECK-LABEL: @select_ugt_add_one_poison(
+; CHECK-NEXT:    [[A:%.*]] = add nuw <2 x i8> [[Y:%.*]], splat (i8 1)
+; CHECK-NEXT:    [[R:%.*]] = call <2 x i8> @llvm.umax.v2i8(<2 x i8> [[X:%.*]], <2 x i8> [[A]])
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %c = icmp ugt <2 x i8> %x, %y
+  %a = add nuw <2 x i8> %y, <i8 1, i8 poison>
+  %r = select <2 x i1> %c, <2 x i8> %x, <2 x i8> %a
+  ret <2 x i8> %r
+}
+
+define <2 x i8> @select_ult_add_negone_poison(<2 x i8> %x, <2 x i8> %y) {
+; CHECK-LABEL: @select_ult_add_negone_poison(
+; CHECK-NEXT:    [[A:%.*]] = and <2 x i8> [[Y:%.*]], splat (i8 -2)
+; CHECK-NEXT:    [[R:%.*]] = call <2 x i8> @llvm.umin.v2i8(<2 x i8> [[X:%.*]], <2 x i8> [[A]])
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %nz = or <2 x i8> %y, <i8 1, i8 1>
+  %c = icmp ult <2 x i8> %x, %nz
+  %a = add <2 x i8> %nz, <i8 -1, i8 poison>
+  %r = select <2 x i1> %c, <2 x i8> %x, <2 x i8> %a
+  ret <2 x i8> %r
+}
+
 define i32 @select_or_icmp(i32 %x, i32 %y, i32 %z) {
 ; CHECK-LABEL: @select_or_icmp(
 ; CHECK-NEXT:    [[A:%.*]] = icmp eq i32 [[X:%.*]], 0

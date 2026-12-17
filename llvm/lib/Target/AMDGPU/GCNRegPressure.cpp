@@ -646,6 +646,46 @@ void GCNUpwardRPTracker::recede(const MachineInstr &MI) {
   assert(CurPressure == getRegPressure(*MRI, LiveRegs));
 }
 
+GCNRegPressure
+GCNUpwardRPTracker::bumpUpwardPressure(const MachineInstr &MI) const {
+  assert(MRI && "call reset first");
+
+  if (MI.isDebugInstr())
+    return CurPressure;
+
+  // Live masks of the registers MI defines, as recede() would leave them in
+  // LiveRegs before adding the uses. Registers not in the map keep their mask
+  // from LiveRegs.
+  SmallDenseMap<Register, LaneBitmask, 8> NewMasks;
+  auto GetLiveMask = [&](Register Reg) {
+    auto NI = NewMasks.find(Reg);
+    if (NI != NewMasks.end())
+      return NI->second;
+    auto LI = LiveRegs.find(Reg);
+    return LI != LiveRegs.end() ? LI->second : LaneBitmask::getNone();
+  };
+
+  GCNRegPressure RP = CurPressure;
+  for (const MachineOperand &MO : MI.all_defs()) {
+    if (!MO.getReg().isVirtual())
+      continue;
+    Register Reg = MO.getReg();
+    LaneBitmask PrevMask = GetLiveMask(Reg);
+    LaneBitmask LiveMask = PrevMask & ~getDefRegMask(MO, *MRI);
+    RP.inc(Reg, PrevMask, LiveMask, *MRI);
+    NewMasks[Reg] = LiveMask;
+  }
+
+  SmallVector<VRegMaskOrUnit, 8> RegUses;
+  collectVirtualRegUses(RegUses, MI, LIS, *MRI);
+  for (const VRegMaskOrUnit &U : RegUses) {
+    Register Reg = U.VRegOrUnit.asVirtualReg();
+    LaneBitmask PrevMask = GetLiveMask(Reg);
+    RP.inc(Reg, PrevMask, PrevMask | U.LaneMask, *MRI);
+  }
+  return RP;
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // GCNDownwardRPTracker
 
@@ -909,7 +949,14 @@ GCNRegPressure GCNDownwardRPTrackerBase::bumpDownwardPressure(
 }
 
 bool GCNUpwardRPTracker::isValid() const {
-  const auto &SI = LIS.getInstructionIndex(*LastTrackedMI).getBaseIndex();
+  // Skip debug instructions that were receded over and do not impact the
+  // tracked live set. Query LIS at the same index reset() uses for them.
+  const MachineBasicBlock *MBB = LastTrackedMI->getParent();
+  MachineBasicBlock::const_iterator NonDbgMI =
+      skipDebugInstructionsForward(LastTrackedMI, MBB->end());
+  SlotIndex SI = NonDbgMI == MBB->end()
+                     ? LIS.getSlotIndexes()->getMBBLastIdx(MBB)
+                     : LIS.getInstructionIndex(*NonDbgMI).getBaseIndex();
   const auto LISLR = llvm::getLiveRegs(SI, LIS, *MRI);
   const auto &TrackedLR = LiveRegs;
 

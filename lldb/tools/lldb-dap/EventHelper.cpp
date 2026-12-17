@@ -276,6 +276,8 @@ static void SendStoppedEvent(DAP &dap, lldb::SBThread &thread, bool on_entry,
     thread.GetStopDescription(description);
     body.description = {description.GetData(), description.GetSize()};
   }
+  if (lldb::SBFrame frame = thread.GetSelectedFrame())
+    body.focusedStackFrameId = MakeDAPFrameID(frame);
   lldb::tid_t tid = thread.GetThreadID();
   body.threadId = tid;
   body.allThreadsStopped = all_threads_stopped;
