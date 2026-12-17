@@ -990,9 +990,8 @@ static void AddNodeIDCustom(FoldingSetNodeID &ID, const SDNode *N,
 }
 
 SDNodeKey::SDNodeKey(const SDNode &N)
-    : Opcode(N.getOpcode()), VTs(N.getVTList().VTs),
-      OpStorage(N.op_begin(), N.op_end()) {
-  Ops = OpStorage;
+    : Opcode(N.getOpcode()), OpsAreUses(true), VTs(N.getVTList().VTs),
+      UseOps(N.ops()) {
   AddNodeIDCustom(Tail, &N, N.getOpcode());
 }
 
@@ -1014,10 +1013,12 @@ static void AddNodeIDNode(FoldingSetNodeID &ID, const SDNode *N) {
 static void AddNodeIDNode(FoldingSetNodeID &ID, const SDNodeKey &Key) {
   ID.AddInteger(Key.Opcode);
   ID.AddPointer(Key.VTs);
-  for (const SDValue &Op : Key.Ops) {
-    ID.AddPointer(Op.getNode());
-    ID.AddInteger(Op.getResNo());
-  }
+  Key.visitOps([&](auto Ops) {
+    for (const SDValue &Op : Ops) {
+      ID.AddPointer(Op.getNode());
+      ID.AddInteger(Op.getResNo());
+    }
+  });
   ID.AddNodeID(Key.Tail);
 }
 #endif
@@ -1025,7 +1026,9 @@ static void AddNodeIDNode(FoldingSetNodeID &ID, const SDNodeKey &Key) {
 static bool keyMatches(const SDNodeKey &Key, const SDNode &N) {
   if (N.getOpcode() != Key.Opcode || N.getVTList().VTs != Key.VTs)
     return false;
-  if (!llvm::equal(N.ops(), Key.Ops))
+  if (!Key.visitOps([&](auto Ops) {
+        return llvm::equal(N.ops(), Ops, std::equal_to<SDValue>());
+      }))
     return false;
   // Build only what AddNodeIDCustom would have added, which is nothing for
   // most opcodes, rather than the whole profile.
@@ -2282,7 +2285,7 @@ SDValue SelectionDAG::getVectorShuffle(EVT VT, const SDLoc &dl, SDValue N1,
   }
   if (AllLHS && AllRHS)
     return getPOISON(VT);
-  if (AllLHS && !N2Undef)
+  if (AllLHS && N2.getOpcode() != ISD::POISON)
     N2 = getPOISON(VT);
   if (AllRHS) {
     N1 = getPOISON(VT);
@@ -3536,6 +3539,10 @@ KnownBits SelectionDAG::computeKnownBits(SDValue Op, const APInt &DemandedElts,
     }
     break;
   }
+  case ISD::VECTOR_SHUFFLE_VAR:
+    // Every result element is a source element or poison.
+    Known = computeKnownBits(Op.getOperand(0), Depth + 1);
+    break;
   case ISD::VSCALE: {
     const Function &F = getMachineFunction().getFunction();
     const APInt &Multiplier = Op.getConstantOperandAPInt(0);
@@ -5764,21 +5771,25 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   unsigned Opcode = Op.getOpcode();
   unsigned NumElts = DemandedElts.getBitWidth();
 
-  // Early out for FREEZE / constant.
-  if (Opcode == ISD::FREEZE || isIntOrFPConstant(Op))
-    return true;
-
-  if (Depth >= MaxRecursionDepth)
-    return false; // Limit search depth.
-
+  // Early out for always never undef/poison opcodes + constants.
   switch (Opcode) {
+  case ISD::FREEZE:
   case ISD::CONDCODE:
   case ISD::VALUETYPE:
   case ISD::FrameIndex:
   case ISD::TargetFrameIndex:
   case ISD::CopyFromReg:
     return true;
+  default:
+    if (isIntOrFPConstant(Op))
+      return true;
+    break;
+  }
 
+  if (Depth >= MaxRecursionDepth)
+    return false; // Limit search depth.
+
+  switch (Opcode) {
   case ISD::POISON:
     return !includesPoison(Kind);
 
@@ -5985,6 +5996,8 @@ bool SelectionDAG::isGuaranteedNotToBeUndefOrPoison(SDValue Op,
   case ISD::ADD:
   case ISD::SUB:
   case ISD::MUL:
+  case ISD::MULHS:
+  case ISD::MULHU:
   case ISD::SADDSAT:
   case ISD::UADDSAT:
   case ISD::SSUBSAT:
@@ -6427,7 +6440,7 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
                                 InterestedClasses, Depth + 1);
     FPClassTest AssertedClasses =
         static_cast<FPClassTest>(Op->getConstantOperandVal(1));
-    Known.setKnownFPClasses(Known.getKnownFPClasses() & ~AssertedClasses);
+    Known.knownNot(AssertedClasses);
     break;
   }
   case ISD::EXTRACT_SUBVECTOR: {
@@ -7595,7 +7608,9 @@ SDValue SelectionDAG::getNode(unsigned Opcode, const SDLoc &DL, EVT VT,
     if (VT == N1.getValueType()) return N1;   // noop conversion.
     if (OpOpcode == ISD::BITCAST) // bitconv(bitconv(x)) -> bitconv(x)
       return getNode(ISD::BITCAST, DL, VT, N1.getOperand(0));
-    if (N1.isUndef())
+    if (OpOpcode == ISD::POISON)
+      return getPOISON(VT);
+    if (OpOpcode == ISD::UNDEF)
       return getUNDEF(VT);
     break;
   case ISD::SCALAR_TO_VECTOR:

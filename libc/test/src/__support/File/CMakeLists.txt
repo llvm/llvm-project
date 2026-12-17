@@ -24,6 +24,7 @@ add_libc_test(
     libc.src.__support.CPP.optional
     libc.src.__support.CPP.scope
     libc.src.__support.File.file
+    libc.src.__support.File.file_impl
     libc.src.__support.File.file_io_result
     libc.src.__support.alloc_checker
     libc.src.__support.error_or
