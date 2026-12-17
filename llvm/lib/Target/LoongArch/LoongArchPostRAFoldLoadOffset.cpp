@@ -16,6 +16,7 @@
 #include "LoongArch.h"
 #include "LoongArchInstrInfo.h"
 #include "LoongArchSubtarget.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -44,6 +45,10 @@ struct LoongArchPostRAFoldLoadOffsetLegacy : public MachineFunctionPass {
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.setPreservesCFG();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
   }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
@@ -146,6 +151,8 @@ bool LoongArchPostRAFoldLoadOffsetLegacy::runOnMachineFunction(
 PreservedAnalyses
 LoongArchPostRAFoldLoadOffsetPass::run(MachineFunction &MF,
                                        MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+
   bool Changed = runPostRAFoldLoadOffset(MF);
   if (!Changed)
     return PreservedAnalyses::all();
