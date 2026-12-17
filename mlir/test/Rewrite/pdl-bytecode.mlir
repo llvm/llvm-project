@@ -1847,3 +1847,1238 @@ module @patterns {
 module @ir attributes { test.switch_types_1 } {
   %results:2 = "test.op"() : () -> (i64, i64)
 }
+
+// -----
+
+// Note: These tests exercise the region/block structural matching and rewrite
+// primitives added to the PDL bytecode interpreter.
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::GetRegionOp
+//===----------------------------------------------------------------------===//
+
+// Test that getting an existing region returns a non-null handle.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.op_with_region" -> ^check_regions, ^end
+
+  ^check_regions:
+    %region = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_region_1
+// CHECK-NOT: "test.op_with_region"
+// CHECK: "test.success"
+// CHECK: "test.no_region"
+module @ir attributes { test.get_region_1 } {
+  "test.op_with_region"() ({
+    "test.inner"() : () -> ()
+  }) : () -> ()
+  "test.no_region"() : () -> ()
+}
+
+// -----
+
+// Test that getting a region past the end returns null.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    %region = pdl_interp.get_region 1 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_region_out_of_bounds
+// CHECK: "test.one_region"
+// CHECK-NOT: "test.two_regions"
+// CHECK: "test.success"
+module @ir attributes { test.get_region_out_of_bounds } {
+  "test.one_region"() ({
+    "test.inner"() : () -> ()
+  }) : () -> ()
+  "test.two_regions"() ({
+    "test.inner1"() : () -> ()
+  }, {
+    "test.inner2"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::GetRegionOp + pdl_interp::CheckBlockCountOp
+//===----------------------------------------------------------------------===//
+
+// Test navigating from an operation to its region and checking block count.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.op_with_region" -> ^get_region, ^end
+
+  ^get_region:
+    %region = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^check_blocks, ^end
+
+  ^check_blocks:
+    pdl_interp.check_block_count of %region is 1 -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_region_check_block_count
+// CHECK-NOT: "test.op_with_region"
+// CHECK: "test.success"
+module @ir attributes { test.get_region_check_block_count } {
+  "test.op_with_region"() ({
+    "test.inner"() : () -> ()
+  }) : () -> ()
+}
+
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::CheckBlockArgCountOp
+//===----------------------------------------------------------------------===//
+
+// Test matching based on block argument count.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.op_with_args" -> ^get_region, ^end
+
+  ^get_region:
+    %region = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^get_block, ^end
+
+  ^get_block:
+    %block = pdl_interp.get_block 0 of %region
+    pdl_interp.is_not_null %block : !pdl.block -> ^check_args, ^end
+
+  ^check_args:
+    pdl_interp.check_block_arg_count of %block is 2 -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.check_block_arg_count_1
+// The op with 2 block args should match, the one with 1 should not.
+// CHECK: "test.op_with_args"
+// CHECK-NOT: test.op_with_args
+// CHECK: "test.success"
+module @ir attributes { test.check_block_arg_count_1 } {
+  "test.op_with_args"() ({
+  ^bb0(%arg0: i32):
+    "test.inner"(%arg0) : (i32) -> ()
+  }) : () -> ()
+  "test.op_with_args"() ({
+  ^bb0(%arg0: i32, %arg1: i64):
+    "test.inner"(%arg0) : (i32) -> ()
+  }) : () -> ()
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::GetBlockArgumentOp
+//===----------------------------------------------------------------------===//
+
+// Test getting a block argument and using it in a rewrite.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.with_block_arg" -> ^get_region, ^end
+
+  ^get_region:
+    %region = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^get_block, ^end
+
+  ^get_block:
+    %block = pdl_interp.get_block 0 of %region
+    pdl_interp.is_not_null %block : !pdl.block -> ^check_args, ^end
+
+  ^check_args:
+    pdl_interp.check_block_arg_count of %block is at_least 1 -> ^get_arg, ^end
+
+  ^get_arg:
+    %arg = pdl_interp.get_block_argument 0 of %block
+    pdl_interp.is_not_null %arg : !pdl.value -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root, %arg : !pdl.operation, !pdl.value) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation, %arg : !pdl.value) {
+      %argType = pdl_interp.get_value_type of %arg : !pdl.type
+      %op = pdl_interp.create_operation "test.success" -> (%argType : !pdl.type)
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_block_argument_1
+// CHECK-NOT: "test.with_block_arg"
+// CHECK: "test.success"() : () -> i32
+module @ir attributes { test.get_block_argument_1 } {
+  "test.with_block_arg"() ({
+  ^bb0(%arg0: i32):
+    "test.use"(%arg0) : (i32) -> ()
+  }) : () -> ()
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::MoveBlockOp
+//===----------------------------------------------------------------------===//
+
+// Test moving a block before another block (reversing block order).
+// Uses unregistered op successor syntax [^bb1] to make the second block
+// reachable, preventing the greedy driver from removing it. The matcher
+// requires the entry block to start with "test.first", so that the pattern
+// does not match again after the move.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.two_blocks" -> ^get_region, ^end
+
+  ^get_region:
+    %region = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^check_blocks, ^end
+
+  ^check_blocks:
+    pdl_interp.check_block_count of %region is 2 -> ^get_blocks, ^end
+
+  ^get_blocks:
+    %block0 = pdl_interp.get_block 0 of %region
+    %block1 = pdl_interp.get_block 1 of %region
+    pdl_interp.is_not_null %block0 : !pdl.block -> ^check1, ^end
+
+  ^check1:
+    pdl_interp.is_not_null %block1 : !pdl.block -> ^check_first, ^end
+
+  ^check_first:
+    %ops = pdl_interp.get_block_ops of %block0
+    %first = pdl_interp.extract 0 of %ops : !pdl.operation
+    pdl_interp.check_operation_name of %first is "test.first" -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@move_block(%root, %block0, %block1 : !pdl.operation, !pdl.block, !pdl.block) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @move_block(%root : !pdl.operation, %block0 : !pdl.block, %block1 : !pdl.block) {
+      // Move block1 before block0, making block1 the new entry block.
+      pdl_interp.move_block %block1 before %block0
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.move_block_1
+// After moving block1 before block0, "test.second" should be the entry block.
+// The greedy driver then removes the now-unreachable old block0.
+// CHECK: "test.two_blocks"
+// CHECK:   "test.second"
+// CHECK:   "test.ret"
+// CHECK-NOT: "test.first"
+module @ir attributes { test.move_block_1 } {
+  "test.two_blocks"() ({
+    "test.first"() : () -> ()
+    "test.br"()[^bb1] : () -> ()
+  ^bb1:
+    "test.second"() : () -> ()
+    "test.ret"() : () -> ()
+  }) : () -> ()
+}
+
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::GetBlockArgumentsOp
+//===----------------------------------------------------------------------===//
+
+// Test getting a range of block arguments starting from an index.
+// This matches a block with at least 2 args, captures the first as a scalar
+// and the rest (from index 1) as a range. The rewrite creates a success op
+// whose result type matches the first block arg's type.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.with_varargs" -> ^get_region, ^end
+
+  ^get_region:
+    %region = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^get_block, ^end
+
+  ^get_block:
+    %block = pdl_interp.get_block 0 of %region
+    pdl_interp.is_not_null %block : !pdl.block -> ^check_args, ^end
+
+  ^check_args:
+    pdl_interp.check_block_arg_count of %block is at_least 2 -> ^get_args, ^end
+
+  ^get_args:
+    %first = pdl_interp.get_block_argument 0 of %block
+    %rest = pdl_interp.get_block_arguments 1 of %block : !pdl.range<value>
+    pdl_interp.is_not_null %first : !pdl.value -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root, %first : !pdl.operation, !pdl.value) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation, %first : !pdl.value) {
+      %firstType = pdl_interp.get_value_type of %first : !pdl.type
+      %op = pdl_interp.create_operation "test.success" -> (%firstType : !pdl.type)
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_block_arguments_1
+// The op with 3 block args should match (at_least 2); result type = first arg type.
+// CHECK-NOT: "test.with_varargs"
+// CHECK: "test.success"() : () -> i32
+module @ir attributes { test.get_block_arguments_1 } {
+  "test.with_varargs"() ({
+  ^bb0(%arg0: i32, %arg1: i64, %arg2: f32):
+    "test.use"(%arg0) : (i32) -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test that get_block_arguments with at_least 2 does NOT match a single-arg block.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.with_varargs" -> ^get_region, ^end
+
+  ^get_region:
+    %region = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^get_block, ^end
+
+  ^get_block:
+    %block = pdl_interp.get_block 0 of %region
+    pdl_interp.is_not_null %block : !pdl.block -> ^check_args, ^end
+
+  ^check_args:
+    pdl_interp.check_block_arg_count of %block is at_least 2 -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_block_arguments_no_match
+// The op with only 1 block arg should NOT match (needs at_least 2).
+// CHECK: "test.with_varargs"
+// CHECK-NOT: "test.success"
+module @ir attributes { test.get_block_arguments_no_match } {
+  "test.with_varargs"() ({
+  ^bb0(%arg0: i32):
+    "test.use"(%arg0) : (i32) -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test out-of-bounds get_block call (returns null, which fails is_not_null).
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.one_block" -> ^get_region, ^end
+
+  ^get_region:
+    %region = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^get_block, ^end
+
+  ^get_block:
+    // Out of bounds (only 1 block exists)
+    %block = pdl_interp.get_block 1 of %region
+    pdl_interp.is_not_null %block : !pdl.block -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_block_out_of_bounds
+// CHECK: "test.one_block"
+// CHECK-NOT: "test.success"
+module @ir attributes { test.get_block_out_of_bounds } {
+  "test.one_block"() ({
+  ^bb0:
+    "test.inner"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test extracting an empty block args range (returns empty range).
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.empty_args_range" -> ^get_region, ^end
+
+  ^get_region:
+    %region = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %region : !pdl.region -> ^get_block, ^end
+
+  ^get_block:
+    %block = pdl_interp.get_block 0 of %region
+    pdl_interp.is_not_null %block : !pdl.block -> ^check_args, ^end
+
+  ^check_args:
+    // Exact match for 1 arg
+    pdl_interp.check_block_arg_count of %block is 1 -> ^get_args, ^end
+
+  ^get_args:
+    %first = pdl_interp.get_block_argument 0 of %block
+    // Extract range starting at 1 (which is empty)
+    %rest = pdl_interp.get_block_arguments 1 of %block : !pdl.range<value>
+    pdl_interp.is_not_null %first : !pdl.value -> ^pat, ^end
+
+  ^pat:
+    // Pass empty range to rewriter
+    pdl_interp.record_match @rewriters::@success(%root, %rest : !pdl.operation, !pdl.range<value>) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation, %rest : !pdl.range<value>) {
+      // Create a success operation and pass the empty range as operands
+      %op = pdl_interp.create_operation "test.success"(%rest : !pdl.range<value>)
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.empty_block_args_range
+// CHECK-NOT: "test.empty_args_range"
+// CHECK: "test.success"() : () -> ()
+module @ir attributes { test.empty_block_args_range } {
+  "test.empty_args_range"() ({
+  ^bb0(%arg0: i32):
+    "test.inner"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test take_region: moving blocks from one region to another, leaving the first empty.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.two_regions" -> ^get_src_region, ^end
+
+  ^get_src_region:
+    %srcRegion = pdl_interp.get_region 0 of %root
+    pdl_interp.is_not_null %srcRegion : !pdl.region -> ^get_dest_region, ^end
+
+  ^get_dest_region:
+    %destRegion = pdl_interp.get_region 1 of %root
+    pdl_interp.is_not_null %destRegion : !pdl.region -> ^check_src, ^end
+
+  ^check_src:
+    pdl_interp.check_block_count of %srcRegion is at_least 1 -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@take_region(%root, %srcRegion, %destRegion : !pdl.operation, !pdl.region, !pdl.region) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @take_region(%root : !pdl.operation, %srcRegion : !pdl.region, %destRegion : !pdl.region) {
+      pdl_interp.take_region %srcRegion before %destRegion
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.take_region_leaves_empty
+// CHECK: "test.two_regions"() ({
+// CHECK-NEXT: }, {
+// CHECK-NEXT:   "test.inner_a"() : () -> ()
+// CHECK-NEXT:   "test.inner_b"() : () -> ()
+// CHECK-NEXT: }) : () -> ()
+module @ir attributes { test.take_region_leaves_empty } {
+  "test.two_regions"() ({
+  ^bb0:
+    "test.inner_a"() : () -> ()
+    "test.inner_b"() : () -> ()
+  }, {
+  }) : () -> ()
+}
+
+// -----
+
+// Test that count checks fail (do not match 0) on null region/block handles.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.no_region" -> ^check_null, ^end
+
+  ^check_null:
+    %nullRegion = pdl_interp.get_region 0 of %root
+    pdl_interp.check_block_count of %nullRegion is 0 -> ^pat, ^check_null_block
+
+  ^check_null_block:
+    %nullBlock = pdl_interp.get_block 0 of %nullRegion
+    pdl_interp.check_block_arg_count of %nullBlock is 0 -> ^pat, ^check_null_parent
+
+  ^check_null_parent:
+    pdl_interp.check_parent_block of %root is %nullBlock -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.null_handle_checks_do_not_match
+// CHECK: "test.no_region"
+// CHECK-NOT: "test.success"
+module @ir attributes { test.null_handle_checks_do_not_match } {
+  "test.no_region"() : () -> ()
+}
+
+// -----
+
+// Test get_parent_op navigating upward from an inner operation to its parent.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.inner" -> ^get_parent, ^end
+
+  ^get_parent:
+    %parent = pdl_interp.get_parent_op of %root
+    pdl_interp.is_not_null %parent : !pdl.operation -> ^check_parent, ^end
+
+  ^check_parent:
+    pdl_interp.check_operation_name of %parent is "test.outer" -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_parent_op
+// CHECK: "test.outer"() ({
+// CHECK-NEXT: "test.success"
+// CHECK-NOT: "test.inner"
+module @ir attributes { test.get_parent_op } {
+  "test.outer"() ({
+    "test.inner"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test take_region inserts source blocks BEFORE existing blocks in dest region.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.two_regions_nonempty" -> ^get_src, ^end
+
+  ^get_src:
+    %src = pdl_interp.get_region 0 of %root
+    %dst = pdl_interp.get_region 1 of %root
+    pdl_interp.check_block_count of %src is at_least 1 -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@take_region(%root, %src, %dst : !pdl.operation, !pdl.region, !pdl.region) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @take_region(%root : !pdl.operation, %src : !pdl.region, %dst : !pdl.region) {
+      pdl_interp.take_region %src before %dst
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.take_region_before_nonempty
+// CHECK: "test.two_regions_nonempty"() ({
+// CHECK-NEXT: }, {
+// CHECK-NEXT:   "test.from_src"() : () -> ()
+// CHECK-NEXT:   "test.ret"() : () -> ()
+// CHECK-NOT: "test.from_dst"
+module @ir attributes { test.take_region_before_nonempty } {
+  "test.two_regions_nonempty"() ({
+    "test.from_src"() : () -> ()
+    "test.ret"() : () -> ()
+  }, {
+    "test.from_dst"() : () -> ()
+    "test.ret"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test out-of-range and single value accesses of block arguments: past the
+// end returns null for both forms, and the single value form returns null
+// when more than one argument remains.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.block_args_op" -> ^nav, ^end
+
+  ^nav:
+    %region = pdl_interp.get_region 0 of %root
+    %block = pdl_interp.get_block 0 of %region
+    pdl_interp.is_not_null %block : !pdl.block -> ^arg_oob, ^end
+
+  ^arg_oob:
+    %oob = pdl_interp.get_block_argument 2 of %block
+    pdl_interp.is_not_null %oob : !pdl.value -> ^end, ^range_oob
+
+  ^range_oob:
+    %oobRange = pdl_interp.get_block_arguments 3 of %block : !pdl.range<value>
+    pdl_interp.is_not_null %oobRange : !pdl.range<value> -> ^end, ^scalar_many
+
+  ^scalar_many:
+    %many = pdl_interp.get_block_arguments 0 of %block : !pdl.value
+    pdl_interp.is_not_null %many : !pdl.value -> ^end, ^all
+
+  ^all:
+    %all = pdl_interp.get_block_arguments of %block : !pdl.range<value>
+    %types = pdl_interp.get_value_type of %all : !pdl.range<type>
+    pdl_interp.record_match @rewriters::@success(%root, %types : !pdl.operation, !pdl.range<type>) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation, %types : !pdl.range<type>) {
+      %op = pdl_interp.create_operation "test.success" -> (%types : !pdl.range<type>)
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.block_args_out_of_range
+// CHECK-NOT: "test.block_args_op"
+// CHECK: "test.success"() : () -> (i32, i64)
+module @ir attributes { test.block_args_out_of_range } {
+  "test.block_args_op"() ({
+  ^bb0(%a: i32, %b: i64):
+    "test.x"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test get_parent_op returns null above the top-level operation, and that
+// check_operation_name on a null operation takes the false branch.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.top_level_parent" -> ^nav, ^end
+
+  ^nav:
+    // The parent of %root is `module @ir`, whose parent is the top-level
+    // module, which has no parent.
+    %irModule = pdl_interp.get_parent_op of %root
+    %topModule = pdl_interp.get_parent_op of %irModule
+    %null = pdl_interp.get_parent_op of %topModule
+    pdl_interp.is_not_null %topModule : !pdl.operation -> ^check_null, ^end
+
+  ^check_null:
+    pdl_interp.is_not_null %null : !pdl.operation -> ^end, ^check_name
+
+  ^check_name:
+    pdl_interp.check_operation_name of %null is "builtin.module" -> ^end, ^pat
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_parent_op_top_level
+// CHECK-NOT: "test.top_level_parent"
+// CHECK: "test.success"
+module @ir attributes { test.get_parent_op_top_level } {
+  "test.top_level_parent"() : () -> ()
+}
+
+// -----
+
+// Test check_parent_block with non-null inputs: the op in block 1 matches
+// block 1 but not block 0.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.inner_pb" -> ^nav, ^end
+
+  ^nav:
+    %parent = pdl_interp.get_parent_op of %root
+    %region = pdl_interp.get_region 0 of %parent
+    %block0 = pdl_interp.get_block 0 of %region
+    %block1 = pdl_interp.get_block 1 of %region
+    pdl_interp.is_not_null %block1 : !pdl.block -> ^check0, ^end
+
+  ^check0:
+    pdl_interp.check_parent_block of %root is %block0 -> ^end, ^check1
+
+  ^check1:
+    pdl_interp.check_parent_block of %root is %block1 -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.check_parent_block
+// CHECK: "test.outer"() ({
+// CHECK-NEXT:   "test.inner_pb"
+// CHECK: "test.outer"() ({
+// CHECK-NEXT:   "test.br"
+// CHECK-NEXT: ^bb1:
+// CHECK-NEXT:   "test.success"
+module @ir attributes { test.check_parent_block } {
+  "test.outer"() ({
+    "test.inner_pb"() : () -> ()
+    "test.br"()[^bb1] : () -> ()
+  ^bb1:
+    "test.ret"() : () -> ()
+  }) : () -> ()
+  "test.outer"() ({
+    "test.br"()[^bb1] : () -> ()
+  ^bb1:
+    "test.inner_pb"() : () -> ()
+    "test.ret"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test get_block_ops with foreach, and create_operation with an insertion
+// anchor: the new terminator is created in place of the matched one, inside
+// the region of the root.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.outer_anchor" -> ^nav, ^end
+
+  ^nav:
+    %region = pdl_interp.get_region 0 of %root
+    %block = pdl_interp.get_block 0 of %region
+    %ops = pdl_interp.get_block_ops of %block
+    pdl_interp.foreach %op : !pdl.operation in %ops {
+      pdl_interp.check_operation_name of %op is "test.old_terminator" -> ^found, ^cont
+    ^found:
+      pdl_interp.record_match @rewriters::@replace_terminator(%op : !pdl.operation) : benefit(1), loc([%root]) -> ^cont
+    ^cont:
+      pdl_interp.continue
+    } -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @replace_terminator(%term : !pdl.operation) {
+      %new = pdl_interp.create_operation "test.new_terminator" before %term
+      pdl_interp.erase %term
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.create_before_anchor
+// CHECK: "test.outer_anchor"() ({
+// CHECK-NEXT:   "test.body"
+// CHECK-NEXT:   "test.new_terminator"
+// CHECK-NEXT: })
+module @ir attributes { test.create_before_anchor } {
+  "test.outer_anchor"() ({
+    "test.body"() : () -> ()
+    "test.old_terminator"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test native constraints and rewrites taking `Region *` and `Block *`, and
+// create_operation with empty regions filled by take_region.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.op_with_region" -> ^nav, ^end
+
+  ^nav:
+    %region = pdl_interp.get_region 0 of %root
+    %block = pdl_interp.get_block 0 of %region
+    pdl_interp.is_not_null %block : !pdl.block -> ^constraint, ^end
+
+  ^constraint:
+    pdl_interp.apply_constraint "region_block_constraint"(%region, %block : !pdl.region, !pdl.block) -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@wrap(%root, %region, %block : !pdl.operation, !pdl.region, !pdl.block) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @wrap(%root : !pdl.operation, %region : !pdl.region, %block : !pdl.block) {
+      %numBlocks = pdl_interp.apply_rewrite "block_region_rewriter"(%block, %region : !pdl.block, !pdl.region) : !pdl.attribute
+      %wrapper = pdl_interp.create_operation "test.wrapper" {"num_blocks" = %numBlocks} regions(2)
+      %dest = pdl_interp.get_region 1 of %wrapper
+      pdl_interp.take_region %region before %dest
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.native_region_block
+// CHECK: "test.wrapper"() ({
+// CHECK-NEXT: }, {
+// CHECK-NEXT:   "test.created_in_block"
+// CHECK-NEXT:   "test.inner"
+// CHECK-NEXT: }) {num_blocks = 1 : i64}
+// CHECK: "test.op_with_region"
+module @ir attributes { test.native_region_block } {
+  "test.op_with_region"() ({
+    "test.inner"() : () -> ()
+  }) : () -> ()
+  "test.op_with_region"() ({
+    "test.br"()[^bb1] : () -> ()
+  ^bb1:
+    "test.ret"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test get_block_ops used inside a rewriter function (with extract).
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.rewriter_block_ops" -> ^nav, ^end
+
+  ^nav:
+    %region = pdl_interp.get_region 0 of %root
+    %block = pdl_interp.get_block 0 of %region
+    pdl_interp.is_not_null %block : !pdl.block -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@insert_before_first(%root, %block : !pdl.operation, !pdl.block) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @insert_before_first(%root : !pdl.operation, %block : !pdl.block) {
+      %ops = pdl_interp.get_block_ops of %block
+      %first = pdl_interp.extract 0 of %ops : !pdl.operation
+      %inserted = pdl_interp.create_operation "test.inserted" before %first
+      %done = pdl_interp.create_operation "test.done" regions(1)
+      %srcRegion = pdl_interp.get_region 0 of %root
+      %dstRegion = pdl_interp.get_region 0 of %done
+      pdl_interp.take_region %srcRegion before %dstRegion
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_block_ops_in_rewriter
+// CHECK-NOT: "test.rewriter_block_ops"
+// CHECK: "test.done"() ({
+// CHECK-NEXT:   "test.inserted"
+// CHECK-NEXT:   "test.existing"
+// CHECK-NEXT: })
+module @ir attributes { test.get_block_ops_in_rewriter } {
+  "test.rewriter_block_ops"() ({
+    "test.existing"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test native constraint and native rewrite returning `Region *` and `Block *`.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.native_ret_rb" -> ^constr, ^end
+
+  ^constr:
+    %region, %block = pdl_interp.apply_constraint "op_constr_return_region_block"(%root : !pdl.operation) : !pdl.region, !pdl.block -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@move_into_created(%root, %region, %block : !pdl.operation, !pdl.region, !pdl.block) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @move_into_created(%root : !pdl.operation, %srcRegion : !pdl.region, %srcBlock : !pdl.block) {
+      %dstRegion, %dstBlock = pdl_interp.apply_rewrite "region_block_creator"(%root : !pdl.operation) : !pdl.region, !pdl.block
+      pdl_interp.move_block %srcBlock before %dstBlock
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.native_return_region_block
+// CHECK-NOT: "test.native_ret_rb"
+// CHECK: "test.created_region_op"() ({
+// CHECK-NEXT:   "test.moved_inner"
+// CHECK-NEXT: })
+module @ir attributes { test.native_return_region_block } {
+  "test.native_ret_rb"() ({
+    "test.moved_inner"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test cross-region `move_block`: moving a block from region 0 before a block
+// in region 1.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.cross_region_move" -> ^nav, ^end
+
+  ^nav:
+    %r0 = pdl_interp.get_region 0 of %root
+    %r1 = pdl_interp.get_region 1 of %root
+    %b0 = pdl_interp.get_block 0 of %r0
+    %b1 = pdl_interp.get_block 0 of %r1
+    pdl_interp.is_not_null %b0 : !pdl.block -> ^check_b1, ^end
+
+  ^check_b1:
+    pdl_interp.is_not_null %b1 : !pdl.block -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@move(%root, %b0, %b1 : !pdl.operation, !pdl.block, !pdl.block) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @move(%root : !pdl.operation, %b0 : !pdl.block, %b1 : !pdl.block) {
+      pdl_interp.move_block %b0 before %b1
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.cross_region_move_block
+// CHECK: "test.cross_region_move"() ({
+// CHECK-NEXT: }, {
+// CHECK-NEXT:   "test.from_r0"
+// CHECK-NEXT: })
+// CHECK-NOT: "test.in_r1"
+module @ir attributes { test.cross_region_move_block } {
+  "test.cross_region_move"() ({
+    "test.from_r0"() : () -> ()
+  }, {
+    "test.in_r1"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test self-move_block and self-take_region are no-ops that succeed.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.self_noop" -> ^nav, ^end
+
+  ^nav:
+    %r0 = pdl_interp.get_region 0 of %root
+    %b0 = pdl_interp.get_block 0 of %r0
+    pdl_interp.is_not_null %b0 : !pdl.block -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@self_ops(%root, %r0, %b0 : !pdl.operation, !pdl.region, !pdl.block) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @self_ops(%root : !pdl.operation, %r0 : !pdl.region, %b0 : !pdl.block) {
+      pdl_interp.move_block %b0 before %b0
+      pdl_interp.take_region %r0 before %r0
+      %done = pdl_interp.create_operation "test.self_noop_done" regions(1)
+      %dst = pdl_interp.get_region 0 of %done
+      pdl_interp.take_region %r0 before %dst
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.self_move_and_take_noop
+// CHECK-NOT: "test.self_noop"
+// CHECK: "test.self_noop_done"() ({
+// CHECK-NEXT:   "test.keep"
+// CHECK-NEXT: })
+module @ir attributes { test.self_move_and_take_noop } {
+  "test.self_noop"() ({
+    "test.keep"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test `create_operation ... before %null` falls back to the current insertion
+// point of the rewriter.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.create_before_null" -> ^nav, ^end
+
+  ^nav:
+    %irModule = pdl_interp.get_parent_op of %root
+    %topModule = pdl_interp.get_parent_op of %irModule
+    %nullOp = pdl_interp.get_parent_op of %topModule
+    pdl_interp.is_not_null %nullOp : !pdl.operation -> ^end, ^pat
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@create(%root, %nullOp : !pdl.operation, !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @create(%root : !pdl.operation, %nullOp : !pdl.operation) {
+      %new = pdl_interp.create_operation "test.created_at_default" before %nullOp
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.create_before_null_fallback
+// CHECK-NOT: "test.create_before_null"
+// CHECK: "test.created_at_default"
+module @ir attributes { test.create_before_null_fallback } {
+  "test.create_before_null"() : () -> ()
+}
+
+// -----
+
+// Test scalar `get_block_arguments` succeeds when exactly one argument remains
+// at the given index.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.scalar_block_arg_tail" -> ^nav, ^end
+
+  ^nav:
+    %region = pdl_interp.get_region 0 of %root
+    %block = pdl_interp.get_block 0 of %region
+    %lastArg = pdl_interp.get_block_arguments 1 of %block : !pdl.value
+    pdl_interp.is_not_null %lastArg : !pdl.value -> ^check_type, ^end
+
+  ^check_type:
+    %ty = pdl_interp.get_value_type of %lastArg : !pdl.type
+    pdl_interp.check_type %ty is i64 -> ^pat, ^end
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.scalar_block_arguments_succeeds
+// CHECK-NOT: "test.scalar_block_arg_tail"
+// CHECK: "test.success"
+module @ir attributes { test.scalar_block_arguments_succeeds } {
+  "test.scalar_block_arg_tail"() ({
+  ^bb0(%arg0: i32, %arg1: i64):
+    "test.term"() : () -> ()
+  }) : () -> ()
+}
+
+// -----
+
+// Test `get_block_ops` on a null block produces an empty range.
+module @patterns {
+  pdl_interp.func @matcher(%root : !pdl.operation) {
+    pdl_interp.check_operation_name of %root is "test.null_block_ops" -> ^nav, ^end
+
+  ^nav:
+    %region = pdl_interp.get_region 0 of %root
+    %nullBlock = pdl_interp.get_block 1 of %region
+    %ops = pdl_interp.get_block_ops of %nullBlock
+    pdl_interp.foreach %op : !pdl.operation in %ops {
+      // Body must not execute for a null block.
+      pdl_interp.record_match @rewriters::@unexpected(%root : !pdl.operation) : benefit(2), loc([%root]) -> ^cont
+    ^cont:
+      pdl_interp.continue
+    } -> ^pat
+
+  ^pat:
+    pdl_interp.record_match @rewriters::@success(%root : !pdl.operation) : benefit(1), loc([%root]) -> ^end
+
+  ^end:
+    pdl_interp.finalize
+  }
+
+  module @rewriters {
+    pdl_interp.func @unexpected(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.unexpected"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+    pdl_interp.func @success(%root : !pdl.operation) {
+      %op = pdl_interp.create_operation "test.success"
+      pdl_interp.erase %root
+      pdl_interp.finalize
+    }
+  }
+}
+
+// CHECK-LABEL: test.get_block_ops_null_block
+// CHECK-NOT: "test.null_block_ops"
+// CHECK-NOT: "test.unexpected"
+// CHECK: "test.success"
+module @ir attributes { test.get_block_ops_null_block } {
+  "test.null_block_ops"() ({
+    "test.inner"() : () -> ()
+  }) : () -> ()
+}

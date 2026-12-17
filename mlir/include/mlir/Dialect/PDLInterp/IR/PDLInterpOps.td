@@ -71,6 +71,19 @@ class PDLInterp_PredicateOp<string mnemonic, list<Trait> traits = []> :
   let successors = (successor AnySuccessor:$trueDest, AnySuccessor:$falseDest);
 }
 
+// Base class for predicate operations that compare a count on the input value
+// with a constant, either exactly or as a lower bound (`at_least`). The input
+// operand is named `inputName`.
+class PDLInterp_CheckCountOp<string mnemonic, Type inputType, string inputName>
+    : PDLInterp_PredicateOp<mnemonic, [Pure]> {
+  let arguments = !con(!dag(ins, [inputType], [inputName]),
+                       (ins ConfinedAttr<I32Attr, [IntNonNegative]>:$count,
+                            UnitAttr:$compareAtLeast));
+  let assemblyFormat = "`of` $" # inputName # [{
+    `is` (`at_least` $compareAtLeast^)? $count attr-dict `->` successors
+  }];
+}
+
 //===----------------------------------------------------------------------===//
 // PDLInterp_SwitchOp
 //===----------------------------------------------------------------------===//
@@ -222,11 +235,62 @@ def PDLInterp_CheckAttributeOp
 }
 
 //===----------------------------------------------------------------------===//
+// pdl_interp::CheckBlockArgCountOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_CheckBlockArgCountOp
+    : PDLInterp_CheckCountOp<"check_block_arg_count", PDL_Block, "inputBlock"> {
+  let summary = "Check the number of arguments of a `Block`";
+  let description = [{
+    `pdl_interp.check_block_arg_count` operations compare the number of
+    arguments of a given block with a constant. The comparison is either exact
+    or at_least. On success, this operation branches to the true destination,
+    otherwise the false destination is taken.
+
+    Example:
+
+    ```mlir
+    // Check for exact equality.
+    pdl_interp.check_block_arg_count of %block is 2 -> ^matchDest, ^failureDest
+
+    // Check for at least N arguments.
+    pdl_interp.check_block_arg_count of %block is at_least 1 -> ^matchDest, ^failureDest
+    ```
+  }];
+}
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::CheckBlockCountOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_CheckBlockCountOp
+    : PDLInterp_CheckCountOp<"check_block_count", PDL_Region, "inputRegion"> {
+  let summary = "Check the number of blocks in a `Region`";
+  let description = [{
+    `pdl_interp.check_block_count` operations compare the number of blocks
+    in a given region with a constant. The comparison is either exact or
+    at_least. On success, this operation branches to the true destination,
+    otherwise the false destination is taken. A null region takes the false
+    destination.
+
+    Example:
+
+    ```mlir
+    // Check for exact equality.
+    pdl_interp.check_block_count of %region is 1 -> ^matchDest, ^failureDest
+
+    // Check for at least N blocks.
+    pdl_interp.check_block_count of %region is at_least 2 -> ^matchDest, ^failureDest
+    ```
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // pdl_interp::CheckOperandCountOp
 //===----------------------------------------------------------------------===//
 
 def PDLInterp_CheckOperandCountOp
-    : PDLInterp_PredicateOp<"check_operand_count", [Pure]> {
+    : PDLInterp_CheckCountOp<"check_operand_count", PDL_Operation, "inputOp"> {
   let summary = "Check the number of operands of an `Operation`";
   let description = [{
     `pdl_interp.check_operand_count` operations compare the number of operands
@@ -244,14 +308,6 @@ def PDLInterp_CheckOperandCountOp
     // Check for at least N operands.
     pdl_interp.check_operand_count of %op is at_least 2 -> ^matchDest, ^failureDest
     ```
-  }];
-
-  let arguments = (ins PDL_Operation:$inputOp,
-                       ConfinedAttr<I32Attr, [IntNonNegative]>:$count,
-                       UnitAttr:$compareAtLeast);
-  let assemblyFormat = [{
-    `of` $inputOp `is` (`at_least` $compareAtLeast^)? $count attr-dict
-    `->` successors
   }];
 }
 
@@ -279,11 +335,38 @@ def PDLInterp_CheckOperationNameOp
 }
 
 //===----------------------------------------------------------------------===//
+// pdl_interp::CheckParentBlockOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_CheckParentBlockOp
+    : PDLInterp_PredicateOp<"check_parent_block", [Pure]> {
+  let summary = "Check if an operation is contained within a specific block";
+  let description = [{
+    `pdl_interp.check_parent_block` operations check whether a given operation
+    is contained within (i.e., is a direct child of) a specified block. On
+    success, this operation branches to the true destination, otherwise the
+    false destination is taken.
+
+    Example:
+
+    ```mlir
+    pdl_interp.check_parent_block of %op is %block -> ^matchDest, ^failureDest
+    ```
+  }];
+
+  let arguments = (ins PDL_Operation:$inputOp,
+                       PDL_Block:$inputBlock);
+  let assemblyFormat = [{
+    `of` $inputOp `is` $inputBlock attr-dict `->` successors
+  }];
+}
+
+//===----------------------------------------------------------------------===//
 // pdl_interp::CheckResultCountOp
 //===----------------------------------------------------------------------===//
 
 def PDLInterp_CheckResultCountOp
-    : PDLInterp_PredicateOp<"check_result_count", [Pure]> {
+    : PDLInterp_CheckCountOp<"check_result_count", PDL_Operation, "inputOp"> {
   let summary = "Check the number of results of an `Operation`";
   let description = [{
     `pdl_interp.check_result_count` operations compare the number of results
@@ -301,14 +384,6 @@ def PDLInterp_CheckResultCountOp
     // Check for at least N results.
     pdl_interp.check_result_count of %op is at_least 2 -> ^matchDest, ^failureDest
     ```
-  }];
-
-  let arguments = (ins PDL_Operation:$inputOp,
-                       ConfinedAttr<I32Attr, [IntNonNegative]>:$count,
-                       UnitAttr:$compareAtLeast);
-  let assemblyFormat = [{
-    `of` $inputOp `is` (`at_least` $compareAtLeast^)? $count attr-dict
-    `->` successors
   }];
 }
 
@@ -423,6 +498,12 @@ def PDLInterp_CreateOperationOp
     for a more detailed description on the general interpretation of the arguments
     to this operation.
 
+    The optional `regions(N)` creates the operation with N empty regions. The
+    optional `before %anchor` creates the operation immediately before the
+    operation `%anchor`; without it (or if `%anchor` is null) the operation is
+    created at the current insertion point of the rewriter. If `%anchor` is
+    non-null and has no parent block, the rewrite fails.
+
     Example:
 
     ```mlir
@@ -432,6 +513,10 @@ def PDLInterp_CreateOperationOp
     // Create an instance of a `foo.op` operation that has inferred result types
     // (using the InferTypeOpInterface).
     %op = pdl_interp.create_operation "foo.op"(%arg0 : !pdl.value) {"attrA" = %attr0} -> <inferred>
+
+    // Create an instance of a `foo.op` operation with one empty region,
+    // immediately before `%anchor`.
+    %op = pdl_interp.create_operation "foo.op" regions(1) before %anchor
     ```
   }];
 
@@ -440,22 +525,33 @@ def PDLInterp_CreateOperationOp
                        Variadic<PDL_Attribute>:$inputAttributes,
                        StrArrayAttr:$inputAttributeNames,
                        Variadic<PDL_InstOrRangeOf<PDL_Type>>:$inputResultTypes,
-                       UnitAttr:$inferredResultTypes);
+                       UnitAttr:$inferredResultTypes,
+                       OptionalAttr<ConfinedAttr<I32Attr, [IntNonNegative]>>
+                         :$regionCount,
+                       Optional<PDL_Operation>:$insertBeforeOp);
   let results = (outs PDL_Operation:$resultOp);
 
   let builders = [
     OpBuilder<(ins "StringRef":$name, "ValueRange":$types,
       "bool":$inferredResultTypes, "ValueRange":$operands,
-      "ValueRange":$attributes, "ArrayAttr":$attributeNames), [{
+      "ValueRange":$attributes, "ArrayAttr":$attributeNames,
+      CArg<"std::optional<unsigned>", "std::nullopt">:$regionCount,
+      CArg<"Value", "{}">:$insertBeforeOp), [{
       build($_builder, $_state, $_builder.getType<pdl::OperationType>(), name,
-            operands, attributes, attributeNames, types, inferredResultTypes);
+            operands, attributes, attributeNames, types, inferredResultTypes,
+            regionCount ? $_builder.getI32IntegerAttr(*regionCount)
+                        : IntegerAttr(),
+            insertBeforeOp);
     }]>
   ];
   let assemblyFormat = [{
     $name (`(` $inputOperands^ `:` type($inputOperands) `)`)? ``
     custom<CreateOperationOpAttributes>($inputAttributes, $inputAttributeNames)
-    custom<CreateOperationOpResults>($inputResultTypes, type($inputResultTypes),
-                                     $inferredResultTypes)
+    `` custom<CreateOperationOpResults>($inputResultTypes,
+                                        type($inputResultTypes),
+                                        $inferredResultTypes)
+    (`regions` `(` $regionCount^ `)`)?
+    (`before` $insertBeforeOp^)?
     attr-dict
   }];
   let hasVerifier = 1;
@@ -747,6 +843,138 @@ def PDLInterp_GetAttributeTypeOp
 }
 
 //===----------------------------------------------------------------------===//
+// pdl_interp::GetBlockOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_GetBlockOp : PDLInterp_Op<"get_block", [Pure]> {
+  let summary = "Get a specified block from a `Region`";
+  let description = [{
+    `pdl_interp.get_block` operations try to get a specific block from a
+    region. If the region does not have a block at the given index, a null
+    value is returned.
+
+    Example:
+
+    ```mlir
+    %block = pdl_interp.get_block 0 of %region
+    ```
+  }];
+
+  let arguments = (ins PDL_Region:$inputRegion,
+                       ConfinedAttr<I32Attr, [IntNonNegative]>:$index);
+  let results = (outs PDL_Block:$block);
+  let assemblyFormat = "$index `of` $inputRegion attr-dict";
+}
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::GetBlockArgumentOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_GetBlockArgumentOp
+    : PDLInterp_Op<"get_block_argument", [Pure]> {
+  let summary = "Get a specified argument from a `Block`";
+  let description = [{
+    `pdl_interp.get_block_argument` operations try to get a specific argument
+    from a block. If the block does not have an argument at the given index,
+    a null value is returned.
+
+    Example:
+
+    ```mlir
+    %arg = pdl_interp.get_block_argument 0 of %block
+    ```
+  }];
+
+  let arguments = (ins PDL_Block:$inputBlock,
+                       ConfinedAttr<I32Attr, [IntNonNegative]>:$index);
+  let results = (outs PDL_Value:$value);
+  let assemblyFormat = "$index `of` $inputBlock attr-dict";
+}
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::GetBlockArgumentsOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_GetBlockArgumentsOp
+    : PDLInterp_Op<"get_block_arguments", [Pure]> {
+  let summary = "Get a group of arguments from a `Block`";
+  let description = [{
+    `pdl_interp.get_block_arguments` operations try to get a group of
+    arguments from a block. If an index is provided, this operation extracts
+    arguments starting from that index. The result may be a single
+    `!pdl.value` or a `!pdl.range<value>` depending on whether an index is
+    provided and the expected result type. If no index is provided, all block
+    arguments are returned as a range. A null value is returned if the block
+    is null, if the index is past the end of the arguments, or, for a single
+    `!pdl.value` result, if not exactly one argument remains from the index.
+
+    Example:
+
+    ```mlir
+    // Get all block arguments.
+    %args = pdl_interp.get_block_arguments of %block : !pdl.range<value>
+
+    // Get block arguments starting at index 1.
+    %rest = pdl_interp.get_block_arguments 1 of %block : !pdl.range<value>
+
+    // Get the block argument at index 1, which must be the last one.
+    %last = pdl_interp.get_block_arguments 1 of %block : !pdl.value
+    ```
+  }];
+
+  let arguments = (ins
+    PDL_Block:$inputBlock,
+    OptionalAttr<ConfinedAttr<I32Attr, [IntNonNegative]>>:$index
+  );
+  let results = (outs PDL_InstOrRangeOf<PDL_Value>:$value);
+  let assemblyFormat = "($index^)? `of` $inputBlock `:` type($value) attr-dict";
+  let builders = [
+    OpBuilder<(ins "Type":$resultType, "Value":$inputBlock,
+                   "std::optional<unsigned>":$index), [{
+      build($_builder, $_state, resultType, inputBlock,
+            index ? $_builder.getI32IntegerAttr(*index) : IntegerAttr());
+    }]>,
+  ];
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::GetBlockOpsOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_GetBlockOpsOp : PDLInterp_Op<"get_block_ops", [Pure]> {
+  let summary = "Get all operations within a `Block`";
+  let description = [{
+    `pdl_interp.get_block_ops` operations get all operations contained within
+    a given block as a range. This can be combined with `pdl_interp.foreach`
+    to iterate over the operations in a block. A null block yields an empty
+    range.
+
+    Example:
+
+    ```mlir
+    %ops = pdl_interp.get_block_ops of %block
+    pdl_interp.foreach %op : !pdl.operation in %ops {
+      // match against %op
+      pdl_interp.continue
+    } -> ^next
+    ```
+  }];
+
+  let arguments = (ins PDL_Block:$inputBlock);
+  let results = (outs PDL_RangeOf<PDL_Operation>:$operations);
+  let assemblyFormat = "`of` $inputBlock attr-dict";
+
+  let builders = [
+    OpBuilder<(ins "Value":$inputBlock), [{
+      build($_builder, $_state,
+            pdl::RangeType::get($_builder.getType<pdl::OperationType>()),
+            inputBlock);
+    }]>
+  ];
+}
+
+//===----------------------------------------------------------------------===//
 // pdl_interp::GetDefiningOpOp
 //===----------------------------------------------------------------------===//
 
@@ -836,6 +1064,59 @@ def PDLInterp_GetOperandsOp : PDLInterp_Op<"get_operands", [Pure]> {
             index ? $_builder.getI32IntegerAttr(*index) : IntegerAttr());
     }]>,
   ];
+}
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::GetParentOpOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_GetParentOpOp : PDLInterp_Op<"get_parent_op", [Pure]> {
+  let summary = "Get the parent operation of an `Operation`";
+  let description = [{
+    `pdl_interp.get_parent_op` operations try to get the enclosing parent
+    operation of a given operation. If the operation has no parent operation
+    (e.g., top-level module or detached op), a null value is returned.
+
+    Example:
+
+    ```mlir
+    %parent = pdl_interp.get_parent_op of %op
+    ```
+  }];
+
+  let arguments = (ins PDL_Operation:$inputOp);
+  let results = (outs PDL_Operation:$parentOp);
+  let assemblyFormat = "`of` $inputOp attr-dict";
+  let builders = [
+    OpBuilder<(ins "Value":$inputOp), [{
+      build($_builder, $_state, $_builder.getType<pdl::OperationType>(),
+            inputOp);
+    }]>,
+  ];
+}
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::GetRegionOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_GetRegionOp : PDLInterp_Op<"get_region", [Pure]> {
+  let summary = "Get a specified region from an `Operation`";
+  let description = [{
+    `pdl_interp.get_region` operations try to get a specific region from an
+    operation. If the operation does not have a region for the given index, a
+    null value is returned.
+
+    Example:
+
+    ```mlir
+    %region = pdl_interp.get_region 0 of %op
+    ```
+  }];
+
+  let arguments = (ins PDL_Operation:$inputOp,
+                       ConfinedAttr<I32Attr, [IntNonNegative]>:$index);
+  let results = (outs PDL_Region:$region);
+  let assemblyFormat = "$index `of` $inputOp attr-dict";
 }
 
 //===----------------------------------------------------------------------===//
@@ -1044,6 +1325,29 @@ def PDLInterp_CreateRangeOp : PDLInterp_Op<"create_range", [Pure]> {
     attr-dict
   }];
   let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::MoveBlockOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_MoveBlockOp : PDLInterp_Op<"move_block"> {
+  let summary = "Move a block before a destination block";
+  let description = [{
+    `pdl_interp.move_block` operations move a block before a destination block.
+    This corresponds to `PatternRewriter::moveBlockBefore`. Moving a block
+    before itself does nothing. If either block is null or detached, or the
+    destination block is nested within the source block, the rewrite fails.
+
+    Example:
+
+    ```mlir
+    pdl_interp.move_block %source_block before %dest_block
+    ```
+  }];
+
+  let arguments = (ins PDL_Block:$sourceBlock, PDL_Block:$destBlock);
+  let assemblyFormat = "$sourceBlock `before` $destBlock attr-dict";
 }
 
 //===----------------------------------------------------------------------===//
@@ -1327,6 +1631,31 @@ def PDLInterp_SwitchTypesOp : PDLInterp_SwitchOp<"switch_types",
     auto getCaseTypes() { return getCaseValues().getAsRange<ArrayAttr>(); }
   }];
   let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
+// pdl_interp::TakeRegionOp
+//===----------------------------------------------------------------------===//
+
+def PDLInterp_TakeRegionOp : PDLInterp_Op<"take_region"> {
+  let summary = "Move all blocks of a region to the start of another region";
+  let description = [{
+    `pdl_interp.take_region` operations move all blocks from a source region
+    to the start of a destination region, leaving the source region empty.
+    This corresponds to `PatternRewriter::inlineRegionBefore(*source, *dest,
+    dest->begin())`. Taking a region into itself does nothing. If either
+    region is null, or the destination region is nested within the source
+    region, the rewrite fails.
+
+    Example:
+
+    ```mlir
+    pdl_interp.take_region %source_region before %dest_region
+    ```
+  }];
+
+  let arguments = (ins PDL_Region:$sourceRegion, PDL_Region:$destRegion);
+  let assemblyFormat = "$sourceRegion `before` $destRegion attr-dict";
 }
 
 #endif // MLIR_DIALECT_PDLINTERP_IR_PDLINTERPOPS
