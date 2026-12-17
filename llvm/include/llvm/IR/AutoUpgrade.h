@@ -14,7 +14,9 @@
 #define LLVM_IR_AUTOUPGRADE_H
 
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/IR/Attributes.h"
 #include "llvm/Support/Compiler.h"
 #include <vector>
 
@@ -85,7 +87,12 @@ namespace llvm {
   LLVM_ABI void UpgradeInstructionMetadata(Module &M);
 
   /// Correct any IR that is relying on old function attribute behavior.
-  LLVM_ABI void UpgradeFunctionAttributes(Function &F);
+  /// When \p CleanFnAttrSets is provided, function attribute sets known to
+  /// contain no legacy attributes requiring upgrade are cached for empty
+  /// (e.g. unmaterialized) functions.
+  LLVM_ABI void
+  UpgradeFunctionAttributes(Function &F,
+                            DenseSet<AttributeSet> *CleanFnAttrSets = nullptr);
 
   /// If the given TBAA tag uses the scalar TBAA format, create a new node
   /// corresponding to the upgrade to the struct-path aware TBAA format.
