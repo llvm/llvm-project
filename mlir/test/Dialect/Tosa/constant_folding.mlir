@@ -389,25 +389,53 @@ func.func @no_fold_div_zero_lhs_non_splat_rhs_i32() -> tensor<2xi32> {
 
 // -----
 
-// CHECK-LABEL: @fold_mul_zero_rhs_f32
-func.func @fold_mul_zero_rhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
+// CHECK-LABEL: @no_fold_mul_zero_rhs_f32
+func.func @no_fold_mul_zero_rhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
   %zero = "tosa.const"() <{values = dense<0.0> : tensor<f32>}> : () -> tensor<f32>
-  // CHECK: %[[ZERO:.+]] = tosa.const values(dense<0.000000e+00>
+  // CHECK: %[[MUL:.+]] = tosa.mul
   %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
   %mul = tosa.mul %arg0, %zero, %shift : (tensor<f32>, tensor<f32>, tensor<1xi8>) -> tensor<f32>
-  // CHECK: return %[[ZERO]]
+  // CHECK: return %[[MUL]]
   return %mul : tensor<f32>
 }
 
 // -----
 
-// CHECK-LABEL: @fold_mul_zero_lhs_f32
-func.func @fold_mul_zero_lhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
+// CHECK-LABEL: @no_fold_mul_zero_lhs_f32
+func.func @no_fold_mul_zero_lhs_f32(%arg0: tensor<f32>) -> tensor<f32> {
   %zero = "tosa.const"() <{values = dense<0.0> : tensor<f32>}> : () -> tensor<f32>
-  // CHECK: %[[ZERO:.+]] = tosa.const values(dense<0.000000e+00>
+  // CHECK: %[[MUL:.+]] = tosa.mul
   %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
   %mul = tosa.mul %zero, %arg0, %shift : (tensor<f32>, tensor<f32>, tensor<1xi8>) -> tensor<f32>
-  // CHECK: return %[[ZERO]]
+  // CHECK: return %[[MUL]]
+  return %mul : tensor<f32>
+}
+
+// -----
+
+// CHECK-LABEL: @fold_mul_nan_zero_f32
+func.func @fold_mul_nan_zero_f32() -> tensor<f32> {
+  %nan = "tosa.const"() <{values = dense<0x7FC00000> : tensor<f32>}> : () -> tensor<f32>
+  %zero = "tosa.const"() <{values = dense<0.0> : tensor<f32>}> : () -> tensor<f32>
+  %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  // CHECK: %[[NAN:.+]] = tosa.const values(dense<0x7FC00000>
+  // CHECK-NOT: tosa.mul
+  // CHECK: return %[[NAN]]
+  %mul = tosa.mul %nan, %zero, %shift : (tensor<f32>, tensor<f32>, tensor<1xi8>) -> tensor<f32>
+  return %mul : tensor<f32>
+}
+
+// -----
+
+// CHECK-LABEL: @fold_mul_zero_inf_f32
+func.func @fold_mul_zero_inf_f32() -> tensor<f32> {
+  %inf = "tosa.const"() <{values = dense<0x7F800000> : tensor<f32>}> : () -> tensor<f32>
+  %zero = "tosa.const"() <{values = dense<0.0> : tensor<f32>}> : () -> tensor<f32>
+  %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  // CHECK: %[[NAN:.+]] = tosa.const values(dense<0x7FC00000>
+  // CHECK-NOT: tosa.mul
+  // CHECK: return %[[NAN]]
+  %mul = tosa.mul %zero, %inf, %shift : (tensor<f32>, tensor<f32>, tensor<1xi8>) -> tensor<f32>
   return %mul : tensor<f32>
 }
 
@@ -574,17 +602,15 @@ func.func @fold_mul_one_int_and_shift(%arg0: tensor<2x3xi32>) -> tensor<2x3xi32>
 
 // -----
 
-// CHECK-LABEL: @fold_mul_zero_broadcast
-func.func @fold_mul_zero_broadcast(%arg0: tensor<2x3xf32>) -> (tensor<2x3xf32>, tensor<2x3xf32>) {
-  // CHECK: %[[ZERO:.*]] = tosa.const values(dense<0.000000e+00> : tensor<2x3xf32>)
-  // CHECK-NOT: tosa.mul
+// CHECK-LABEL: @no_fold_mul_zero_broadcast
+func.func @no_fold_mul_zero_broadcast(%arg0: tensor<2x3xf32>) -> (tensor<2x3xf32>, tensor<2x3xf32>) {
   %zeros = "tosa.const"() <{values = dense<0.0> : tensor<1x1xf32>}> : () -> tensor<1x1xf32>
   %shift = "tosa.const"() <{values = dense<0> : tensor<1xi8>}> : () -> tensor<1xi8>
+  // CHECK: %[[MUL0:.+]] = tosa.mul %arg0
   %1 = tosa.mul %arg0, %zeros, %shift : (tensor<2x3xf32>, tensor<1x1xf32>, tensor<1xi8>) -> tensor<2x3xf32>
-
-  // CHECK-NOT: tosa.mul
-  // CHECK: return %[[ZERO]], %[[ZERO]]
+  // CHECK: %[[MUL1:.+]] = tosa.mul
   %2 = tosa.mul %zeros, %arg0, %shift : (tensor<1x1xf32>, tensor<2x3xf32>, tensor<1xi8>) -> tensor<2x3xf32>
+  // CHECK: return %[[MUL0]], %[[MUL1]]
   return %1, %2 : tensor<2x3xf32>, tensor<2x3xf32>
 }
 

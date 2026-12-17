@@ -1933,11 +1933,14 @@ OpFoldResult MulOp::fold(FoldAdaptor adaptor) {
     }
   }
 
-  if (rhsTy == resultTy && isSplatZero(resultETy, lhsAttr) &&
+  // x * 0 -> 0 is only valid for integers: for floats, NaN * 0 and
+  // inf * 0 are NaN.
+  const bool isIntResult = llvm::isa<IntegerType>(resultETy);
+  if (isIntResult && rhsTy == resultTy && isSplatZero(resultETy, lhsAttr) &&
       resultTy.hasStaticShape())
     // constant values can only be resized if resulting type is static
     return lhsAttr.resizeSplat(resultTy);
-  if (lhsTy == resultTy && isSplatZero(resultETy, rhsAttr) &&
+  if (isIntResult && lhsTy == resultTy && isSplatZero(resultETy, rhsAttr) &&
       resultTy.hasStaticShape())
     return rhsAttr.resizeSplat(resultTy);
 
