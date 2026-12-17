@@ -61,9 +61,9 @@ struct LaunchPlanOptions {
   /// Set the width of every dimension that has no given width to 1.
   bool serializeUnsizedDims = false;
 
-  /// Replace a given thread-x width with the default two-dimension width for a
+  /// Replace a given thread width with the default two-dimension width for a
   /// non-seq routine call. When false, a given width stands.
-  bool overrideRoutineThreadX = true;
+  bool overrideRoutineThread = true;
 
   /// Grid width of a loop whose trip count is not known and that has no other
   /// size: a positive width, a negative value to leave the grid size to the
