@@ -204,6 +204,7 @@ add_header_library(
   DEPENDS
     libc.src.__support.CPP.simd
     libc.src.__support.math.log10f
+    libc.src.__support.mathvec.log_range_reduction
 )
 
 add_header_library(
