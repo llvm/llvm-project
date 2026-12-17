@@ -53,11 +53,8 @@ void ReExportsMaterializationUnit::materialize(
   });
 
   if (!Aliases.empty()) {
-    auto Err = SourceJD ? R->replace(reexports(*SourceJD, std::move(Aliases),
-                                               SourceJDLookupFlags))
-                        : R->replace(symbolAliases(std::move(Aliases)));
-
-    if (Err) {
+    if (auto Err = R->replace(std::make_unique<ReExportsMaterializationUnit>(
+            SourceJD, SourceJDLookupFlags, std::move(Aliases)))) {
       // FIXME: Should this be reported / treated as failure to materialize?
       // Or should this be treated as a sanctioned bailing-out?
       ES.reportError(std::move(Err));
