@@ -1537,35 +1537,39 @@ void PerfScriptReader::warnInvalidRange() {
 void PerfScriptReader::warnIfBranchTargetMismatch() {
   // Collect unique branch source and target addresses from LBR samples,
   // then check what percentage don't match known instructions in the binary.
+  // Count the occurrences of each branch first so that each is checked once.
+  DenseMap<std::pair<uint64_t, uint64_t>, uint64_t> Branches;
+  for (const auto &Item : AggregatedSamples) {
+    const PerfSample *Sample = Item.first.getPtr();
+    for (const LBREntry &LBR : Sample->LBRStack) {
+      if (LBR.Source == ExternalAddr || LBR.Target == ExternalAddr)
+        continue;
+      ++Branches[{LBR.Source, LBR.Target}];
+    }
+  }
 
   uint64_t MismatchedBranches = 0;
   uint64_t MismatchedIndirectTargets = 0;
   uint64_t MismatchedTargets = 0;
   uint64_t TotalSamples = 0;
 
-  for (const auto &Item : AggregatedSamples) {
-    const PerfSample *Sample = Item.first.getPtr();
-    for (const LBREntry &LBR : Sample->LBRStack) {
-      uint64_t Source = LBR.Source;
-      uint64_t Target = LBR.Target;
-      if (Source == ExternalAddr || Target == ExternalAddr)
-        continue;
-      TotalSamples++;
+  for (const auto &[Branch, Count] : Branches) {
+    auto [Source, Target] = Branch;
+    TotalSamples += Count;
 
-      // Validate Branch sources are Call/Branch/Indirect Branch
-      if (!Binary->addressIsTransfer(Source))
-        MismatchedBranches++;
+    // Validate Branch sources are Call/Branch/Indirect Branch
+    if (!Binary->addressIsTransfer(Source))
+      MismatchedBranches += Count;
 
-      // Validate Indirect Branch targets landed in code. This may over estimate
-      // the vaid targets only because there's no good way to determine jump
-      // table targets
-      if (Binary->addressIsIndirectBranch(Source)) {
-        if (!Binary->addressIsCode(Target))
-          MismatchedIndirectTargets++;
-      } else if (!Binary->addressIsBranchTarget(Target) &&
-                 !Binary->findFuncRangeForStartAddr(Target))
-        MismatchedTargets++;
-    }
+    // Validate Indirect Branch targets landed in code. This may over estimate
+    // the vaid targets only because there's no good way to determine jump
+    // table targets
+    if (Binary->addressIsIndirectBranch(Source)) {
+      if (!Binary->addressIsCode(Target))
+        MismatchedIndirectTargets += Count;
+    } else if (!Binary->addressIsBranchTarget(Target) &&
+               !Binary->findFuncRangeForStartAddr(Target))
+      MismatchedTargets += Count;
   }
 
   emitWarningSummary(MismatchedBranches, TotalSamples,
