@@ -2174,11 +2174,6 @@ static bool handleFirstArgMinOrMax(
   assert(FindLastIVPhiR->getVFScaleFactor() == 1 &&
          "FindIV reduction must not be scaled");
 
-  // TODO: support for FP in handleFirstArgMinOrMax
-  if (RecurrenceDescriptor::isFloatingPointRecurrenceKind(
-          MinOrMaxPhiR->getRecurrenceKind()))
-    return false;
-
   Type *Ty = Plan.getVectorLoopRegion()->getCanonicalIVType();
   // TODO: Support non (i.e., narrower than) canonical IV types.
   // TODO: Emit remarks for failed transformations.
@@ -2269,8 +2264,13 @@ static bool handleFirstArgMinOrMax(
 
   VPBuilder Builder(FindIVRdxResult);
   VPValue *MinOrMaxExiting = MinOrMaxResult->getOperand(0);
-  auto *FinalMinOrMaxCmp =
-      Builder.createICmp(CmpInst::ICMP_EQ, MinOrMaxExiting, MinOrMaxResult);
+  auto CreateValueEqCmp = [&](VPValue *LHS, VPValue *RHS) {
+    return RecurrenceDescriptor::isFPMinMaxRecurrenceKind(
+               MinOrMaxPhiR->getRecurrenceKind())
+               ? Builder.createFCmp(CmpInst::FCMP_OEQ, LHS, RHS)
+               : Builder.createICmp(CmpInst::ICMP_EQ, LHS, RHS);
+  };
+  auto *FinalMinOrMaxCmp = CreateValueEqCmp(MinOrMaxExiting, MinOrMaxResult);
   VPValue *LastIVExiting = FindIVRdxResult->getOperand(0);
   VPValue *MaxIV =
       Plan.getConstantInt(APInt::getMaxValue(Ty->getIntegerBitWidth()));
@@ -2299,8 +2299,8 @@ static bool handleFirstArgMinOrMax(
   // If the final min/max value matches its start value, the condition in the
   // loop was always false, i.e. no induction value has been selected. If that's
   // the case, set the result of the IV reduction to its start value.
-  VPValue *AlwaysFalse = Builder.createICmp(CmpInst::ICMP_EQ, MinOrMaxResult,
-                                            MinOrMaxPhiR->getStartValue());
+  VPValue *AlwaysFalse =
+      CreateValueEqCmp(MinOrMaxResult, MinOrMaxPhiR->getStartValue());
   VPValue *FinalIV = Builder.createSelect(
       AlwaysFalse, FindIVSelect->getOperand(2), FinalCanIV);
   FindIVSelect->replaceAllUsesWith(FinalIV);
@@ -2334,6 +2334,7 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     // 3) the select operation of the vector.latch block. This select uses the
     // original MinOrMaxPhiR if the mask is zero.
     RecurKind RdxKind = MinOrMaxPhiR->getRecurrenceKind();
+    bool IsFPMinMax = RecurrenceDescriptor::isFPMinMaxRecurrenceKind(RdxKind);
     assert(
         RecurrenceDescriptor::isMinMaxRecurrenceKind(RdxKind) &&
         "only min/max recurrences support users outside the reduction chain");
@@ -2360,10 +2361,14 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
         return false;
     }
 
-    // Check that MinOrMaxOp is a VPWidenIntrinsicRecipe or
-    // VPReplicateRecipe with an intrinsic that matches the reduction kind.
+    // The value update may be an intrinsic or an FP select sharing the compare
+    // that updates the index.
     Intrinsic::ID ExpectedIntrinsicID = getMinMaxReductionIntrinsicOp(RdxKind);
-    if (!match(MinOrMaxOp, m_Intrinsic(ExpectedIntrinsicID)))
+    VPValue *SelectCond;
+    bool IsSelectOp =
+        IsFPMinMax && match(MinOrMaxOp, m_Select(m_VPValue(SelectCond),
+                                                 m_VPValue(), m_VPValue()));
+    if (!IsSelectOp && !match(MinOrMaxOp, m_Intrinsic(ExpectedIntrinsicID)))
       return false;
 
     // Tailfolded MinOrMaxOp should only feed into the predicated
@@ -2377,11 +2382,12 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     // MinOrMaxOp must combine MinOrMaxPhiR directly with the new element;
     // reject multi-step min/max chains (e.g. max(l, max(k, phi))), which
     // this transform does not handle.
+    unsigned FirstValueOp = IsSelectOp ? 1 : 0;
     VPValue *MinOrMaxOpValue;
-    if (MinOrMaxOp->getOperand(0) == MinOrMaxPhiR)
-      MinOrMaxOpValue = MinOrMaxOp->getOperand(1);
-    else if (MinOrMaxOp->getOperand(1) == MinOrMaxPhiR)
-      MinOrMaxOpValue = MinOrMaxOp->getOperand(0);
+    if (MinOrMaxOp->getOperand(FirstValueOp) == MinOrMaxPhiR)
+      MinOrMaxOpValue = MinOrMaxOp->getOperand(FirstValueOp + 1);
+    else if (MinOrMaxOp->getOperand(FirstValueOp + 1) == MinOrMaxPhiR)
+      MinOrMaxOpValue = MinOrMaxOp->getOperand(FirstValueOp);
     else
       return false;
 
@@ -2390,7 +2396,8 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     CmpPredicate Pred;
     auto *Cmp = findSingleUser<VPRecipeWithIRFlags>(
         MinOrMaxPhiR, m_Cmp(Pred, m_VPValue(CmpOpA), m_VPValue(CmpOpB)));
-    if (!Cmp || (CmpOpA != MinOrMaxOpValue && CmpOpB != MinOrMaxOpValue))
+    if (!Cmp || (IsSelectOp && SelectCond != Cmp) ||
+        (CmpOpA != MinOrMaxOpValue && CmpOpB != MinOrMaxOpValue))
       return false;
 
     if (MinOrMaxOpValue != CmpOpB)
@@ -2413,18 +2420,21 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     // Cmp must be used by the select of a FindLastIV chain. If that chain uses
     // the AnyOf lowering, Cmp also feeds the Or tracking whether it was ever
     // true.
-    auto *Sel = findSingleUser<VPSingleDefRecipe>(
-        Cmp, m_Select(m_Specific(Cmp), m_VPValue(), m_VPValue()));
-    if (!Sel || any_of(Cmp->users(), [&](VPUser *U) {
-          return U != Sel &&
-                 !match(U, m_c_BinaryOr(m_Specific(Cmp),
-                                        m_Isa<VPReductionPHIRecipe>()));
-        }))
-      return false;
-    VPValue *IVOp, *FindIV;
-    if ((Sel->getNumUsers() != (HeaderMask ? 1 : 2)) ||
-        !match(Sel,
-               m_Select(m_Specific(Cmp), m_VPValue(IVOp), m_VPValue(FindIV))))
+    VPSingleDefRecipe *Sel = nullptr;
+    VPValue *IVOp = nullptr, *FindIV = nullptr;
+    for (VPUser *U : Cmp->users()) {
+      if (U == MinOrMaxOp ||
+          match(U,
+                m_c_BinaryOr(m_Specific(Cmp), m_Isa<VPReductionPHIRecipe>())))
+        continue;
+      auto *IndexSelect = dyn_cast<VPSingleDefRecipe>(U);
+      if (Sel || !IndexSelect ||
+          !match(IndexSelect,
+                 m_Select(m_Specific(Cmp), m_VPValue(IVOp), m_VPValue(FindIV))))
+        return false;
+      Sel = IndexSelect;
+    }
+    if (!Sel || Sel->getNumUsers() != (HeaderMask ? 1 : 2))
       return false;
 
     if (!isa<VPReductionPHIRecipe>(FindIV)) {
@@ -2450,6 +2460,14 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     RecurKind FindIVKind = FindIVResult->getRecurKind();
     if (!RecurrenceDescriptor::isIntMinMaxRecurrenceKind(FindIVKind))
       return false;
+    bool IsDecreasing =
+        FindIVKind == RecurKind::SMin || FindIVKind == RecurKind::UMin;
+    bool IsStrictPredicate = CmpInst::isStrictPredicate(Pred);
+    // Matching partial extrema by equality requires NaN-free values.
+    if (IsFPMinMax && (IsStrictPredicate || IsSelectOp || IsDecreasing) &&
+        (!IsStrictPredicate || !IsDecreasing ||
+         !Cmp->getFastMathFlagsOrNone().noNaNs()))
+      return false;
 
     VPValue *BaseIndex = IVOp;
     match(BaseIndex, m_TruncOrSelf(m_VPValue(BaseIndex)));
@@ -2459,15 +2477,14 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
       VPValue *IV;
       auto MatchIV = m_VPValue(IV, m_Isa<VPWidenIntOrFpInductionRecipe>());
       if (!match(IVOp, m_c_Add(MatchIV, m_VPValue(IndexOffset))) ||
-          !IndexOffset->isDefinedOutsideLoopRegions() ||
-          (FindIVKind != RecurKind::SMin && FindIVKind != RecurKind::UMin) ||
-          !CmpInst::isStrictPredicate(Pred))
+          !IndexOffset->isDefinedOutsideLoopRegions() || !IsDecreasing ||
+          !IsStrictPredicate)
         return false;
       WideIV = cast<VPWidenIntOrFpInductionRecipe>(IV);
     }
 
     // Check if the predicate is compatible with the reduction kind.
-    bool IsValidKindPred = [RdxKind, Pred]() {
+    bool IsValidKindPred = [RdxKind, Pred, IsDecreasing]() {
       switch (RdxKind) {
       case RecurKind::UMin:
         return Pred == CmpInst::ICMP_UGE || Pred == CmpInst::ICMP_UGT;
@@ -2478,9 +2495,15 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
       case RecurKind::SMin:
         return Pred == CmpInst::ICMP_SGE || Pred == CmpInst::ICMP_SGT;
       case RecurKind::FMax:
+        return Pred == CmpInst::FCMP_OLE || Pred == CmpInst::FCMP_OLT ||
+               (IsDecreasing &&
+                (Pred == CmpInst::FCMP_ULE || Pred == CmpInst::FCMP_ULT));
       case RecurKind::FMaximumNum:
         return Pred == CmpInst::FCMP_OLE || Pred == CmpInst::FCMP_OLT;
       case RecurKind::FMin:
+        return Pred == CmpInst::FCMP_OGE || Pred == CmpInst::FCMP_OGT ||
+               (IsDecreasing &&
+                (Pred == CmpInst::FCMP_UGE || Pred == CmpInst::FCMP_UGT));
       case RecurKind::FMinimumNum:
         return Pred == CmpInst::FCMP_OGE || Pred == CmpInst::FCMP_OGT;
       // minnum and maxnum need special handling due to expected sNaN behaviour
@@ -2534,7 +2557,6 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     // their operands.
     MinOrMaxResult->moveBefore(FindIVRdxResult->getIterator());
 
-    bool IsStrictPredicate = CmpInst::isStrictPredicate(Pred);
     if (IsStrictPredicate) {
       if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR, WideIV, IVOp,
                                   IndexOffset, MinOrMaxResult, FindIVSelect,
