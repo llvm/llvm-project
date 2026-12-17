@@ -1698,7 +1698,7 @@ static bool runImpl(SetVector<Function *> &Functions, bool IsModulePass,
                      AAPointerInfo, AAPotentialConstantValues,
                      AAUnderlyingObjects, AANoAliasAddrSpace, AAAddressSpace,
                      AAIndirectCallInfo, AAAMDGPUClusterDims, AAAMDGPUNoLDSDMA,
-                     AAAlign, AAInstanceInfo>();
+                     AAAlign, AAInstanceInfo, AANoFPClass>();
 
   AttributorConfig AC(CGUpdater);
   AC.IsClosedWorldModule = Options.IsClosedWorld;
@@ -1742,6 +1742,15 @@ static bool runImpl(SetVector<Function *> &Functions, bool IsModulePass,
     if (!AMDGPU::isEntryFunctionCC(CC)) {
       A.getOrCreateAAFor<AAAMDFlatWorkGroupSize>(IRPosition::function(*F));
       A.getOrCreateAAFor<AAAMDWavesPerEU>(IRPosition::function(*F));
+
+      // The backend uses known FP classes, e.g. to skip the denormal handling
+      // in its expansions. Infer them for the arguments and the return value.
+      if (AttributeFuncs::isNoFPClassCompatibleType(F->getReturnType()))
+        A.getOrCreateAAFor<AANoFPClass>(IRPosition::returned(*F));
+      for (Argument &Arg : F->args()) {
+        if (AttributeFuncs::isNoFPClassCompatibleType(Arg.getType()))
+          A.getOrCreateAAFor<AANoFPClass>(IRPosition::argument(Arg));
+      }
     }
 
     const AMDGPU::AMDGPUFeatureBitset &Features = InfoCache.getFeatures();
