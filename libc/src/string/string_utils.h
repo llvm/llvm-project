@@ -57,7 +57,7 @@ LIBC_INLINE size_t complementary_span(const char *src, const char *segment) {
 // calls will use 'context' when a nullptr is passed in for 'src'. Once the null
 // terminating character is reached, returns a nullptr.
 template <bool SkipDelim = true>
-LIBC_INLINE char *string_token(char *__restrict src,
+LIBC_INLINE char *string_token(char *__restrict src LIBC_LIFETIMEBOUND,
                                const char *__restrict delimiter_string,
                                char **__restrict context) {
   // Return nullptr immediately if both src AND context are nullptr
@@ -103,8 +103,8 @@ LIBC_INLINE size_t strlcpy(char *__restrict dst, const char *__restrict src,
 }
 
 template <bool ReturnNull = true>
-LIBC_INLINE constexpr static char *strchr_implementation(const char *src,
-                                                         int c) {
+LIBC_INLINE constexpr static char *
+strchr_implementation(const char *src LIBC_LIFETIMEBOUND, int c) {
   char ch = static_cast<char>(c);
   for (; *src && *src != ch; ++src)
     ;
@@ -112,8 +112,8 @@ LIBC_INLINE constexpr static char *strchr_implementation(const char *src,
   return *src == ch ? const_cast<char *>(src) : ret;
 }
 
-LIBC_INLINE constexpr static char *strrchr_implementation(const char *src,
-                                                          int c) {
+LIBC_INLINE constexpr static char *
+strrchr_implementation(const char *src LIBC_LIFETIMEBOUND, int c) {
   char ch = static_cast<char>(c);
   char *last_occurrence = nullptr;
   while (true) {

@@ -60,7 +60,7 @@ void test(Dtor *ptr) {
 // CIR:     }
 //
 // Call unsized operator delete[] with just the pointer.
-// CIR:     cir.call @_ZdaPv(%[[VOID_PTR]]) nothrow : (!cir.ptr<!void>) -> ()
+// CIR:     cir.call @_ZdaPv(%[[VOID_PTR]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}) -> ()
 // CIR:   }
 
 // LLVM: define {{.*}} void @_Z4testP4Dtor
@@ -70,7 +70,7 @@ void test(Dtor *ptr) {
 // LLVM: [[DELETE_NOTNULL]]:
 // LLVM:   %[[ALLOC_PTR:.*]] = getelementptr inbounds i8, ptr %[[PTR]], i64 -8
 // LLVM:   %[[NUM_ELEM:.*]] = load i64, ptr %[[ALLOC_PTR]], align 4
-// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds %struct.Dtor, ptr %[[PTR]], i64 %[[NUM_ELEM]]
+// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds [4 x i8], ptr %[[PTR]], i64 %[[NUM_ELEM]]
 // LLVM:   %[[NOT_EMPTY:.*]] = icmp ne ptr %[[ARR_END]], %[[PTR]]
 // LLVM:   br i1 %[[NOT_EMPTY]], label %[[DESTROY:.*]], label %[[CALL_DELETE:.*]]
 // LLVM: [[DESTROY]]:
@@ -82,14 +82,14 @@ void test(Dtor *ptr) {
 // LLVM:   br i1 %[[CMP]], label %[[DTOR_LOOP]], label %[[LOOP_END:.*]]
 // LLVM: [[DTOR_LOOP]]:
 // LLVM:   %[[ELEM:.*]] = load ptr, ptr %[[ARR_IDX]]
-// LLVM:   %[[PREV:.*]] = getelementptr inbounds %struct.Dtor, ptr %[[ELEM]], i64 -1
+// LLVM:   %[[PREV:.*]] = getelementptr inbounds i8, ptr %[[ELEM]], i64 -4
 // LLVM:   store ptr %[[PREV]], ptr %[[ARR_IDX]]
 // LLVM:   call void @_ZN4DtorD1Ev(ptr %[[PREV]])
 // LLVM:   br label %[[LOOP_COND]]
 // LLVM: [[LOOP_END]]:
 // LLVM:   br label %[[CALL_DELETE]]
 // LLVM: [[CALL_DELETE]]:
-// LLVM:   call void @_ZdaPv(ptr %[[ALLOC_PTR]])
+// LLVM:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC_PTR]])
 // LLVM:   br label %[[DONE]]
 // LLVM: [[DONE]]:
 // LLVM:   ret void
@@ -101,17 +101,17 @@ void test(Dtor *ptr) {
 // OGCG: [[DELETE_NOT_NULL]]:
 // OGCG:   %[[ALLOC_PTR:.*]] = getelementptr inbounds i8, ptr %[[PTR]], i64 -8
 // OGCG:   %[[NUM_ELEM:.*]] = load i64, ptr %[[ALLOC_PTR]], align 4
-// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds %struct.Dtor, ptr %[[PTR]], i64 %[[NUM_ELEM]]
+// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds [4 x i8], ptr %[[PTR]], i64 %[[NUM_ELEM]]
 // OGCG:   %[[ARR_EMPTY:.*]] = icmp eq ptr %[[PTR]], %[[ARR_END]]
 // OGCG:   br i1 %[[ARR_EMPTY]], label %[[DESTROY_DONE:.*]], label %[[DESTROY_BODY:.*]]
 // OGCG: [[DESTROY_BODY]]:
 // OGCG:   %[[DESTROY_PAST:.*]] = phi ptr [ %[[ARR_END]], %[[DELETE_NOT_NULL]] ], [ %[[DESTROY_ELEM:.*]], %[[DESTROY_BODY]] ]
-// OGCG:   %[[DESTROY_ELEM]] = getelementptr inbounds %struct.Dtor, ptr %[[DESTROY_PAST]], i64 -1
+// OGCG:   %[[DESTROY_ELEM]] = getelementptr inbounds i8, ptr %[[DESTROY_PAST]], i64 -4
 // OGCG:   call void @_ZN4DtorD1Ev(ptr {{.*}} %[[DESTROY_ELEM]])
 // OGCG:   %[[DESTROY_CMP:.*]] = icmp eq ptr %[[DESTROY_ELEM]], %[[PTR]]
 // OGCG:   br i1 %[[DESTROY_CMP]], label %[[DESTROY_DONE]], label %[[DESTROY_BODY]]
 // OGCG: [[DESTROY_DONE]]:
-// OGCG:   call void @_ZdaPv(ptr {{.*}} %[[ALLOC_PTR]])
+// OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC_PTR]])
 // OGCG:   br label %[[DELETE_END]]
 // OGCG: [[DELETE_END]]:
 // OGCG:   ret void

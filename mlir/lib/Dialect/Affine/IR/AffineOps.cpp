@@ -758,9 +758,12 @@ static std::optional<int64_t> getUpperBound(Value iv) {
   // If its lower bound is also known, we can get a more precise bound
   // whenever the step is not one.
   if (forOp.hasConstantLowerBound()) {
+    int64_t step = forOp.getStepAsInt();
+    if (step <= 0)
+      return std::nullopt;
     return forOp.getConstantUpperBound() - 1 -
            (forOp.getConstantUpperBound() - forOp.getConstantLowerBound() - 1) %
-               forOp.getStepAsInt();
+               step;
   }
   return forOp.getConstantUpperBound() - 1;
 }

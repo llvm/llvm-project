@@ -612,6 +612,26 @@ subroutine test_three_dynamic(a, b, c)
 #endif
 end subroutine
 
+! `aimag(z) > 0.0` is a different condition, so it's still tested when
+! `real(z) > 0.0` is false.
+! CHECK-LABEL: func.func @_QPtest_complex_part_else_path(
+! CHECK:         %[[RE:.*]] = fir.extract_value %{{.*}}, [0 : index]
+! CHECK:         %[[RECOND:.*]] = arith.cmpf ogt, %[[RE]]
+! CHECK:         fir.if %[[RECOND]] {
+! CHECK-NEXT:      omp.taskyield
+! CHECK-NEXT:    } else {
+! CHECK:           %[[IM:.*]] = fir.extract_value %{{.*}}, [1 : index]
+! CHECK:           %[[IMCOND:.*]] = arith.cmpf ogt, %[[IM]]
+! CHECK:           fir.if %[[IMCOND]] {
+! CHECK-NEXT:        omp.taskwait
+! CHECK:         return
+subroutine test_complex_part_else_path(z)
+  complex, intent(in) :: z
+  !$omp metadirective &
+  !$omp & when(user={condition(real(z) > 0.0)}: taskyield) &
+  !$omp & when(user={condition(aimag(z) > 0.0)}: taskwait)
+end subroutine
+
 ! CHECK-LABEL: func.func @_QPtest_multi_dynamic_multi_static(
 ! CHECK-SAME:    %[[A:[^,]*]]: !fir.ref<!fir.logical<4>>
 ! CHECK-SAME:    %[[B:.*]]: !fir.ref<!fir.logical<4>>

@@ -28,7 +28,7 @@
 ; CHECK: %[[#FooVarToGen:]] = OpPtrCastToGeneric %[[#StructGenGenPtr]] %[[#FooVar]]
 ; CHECK: OpStore %[[#FooVarToGen]] %[[#FooArg1]]
 ; CHECK: %[[#FooLoad:]] = OpLoad %[[#StructGenPtr]] %[[#FooVarToGen]]
-; CHECK: %[[#]] = OpFunctionCall %[[#Void:]] %[[#Test]] %[[#FooLoad:]]
+; CHECK: %[[#]] = OpFunctionCall %[[#Void]] %[[#Test]] %[[#FooLoad]]
 
 ; CHECK: %[[#Test]] = OpFunction
 ; CHECK: %[[#TestArg1:]] = OpFunctionParameter %[[#StructGenPtr]]
