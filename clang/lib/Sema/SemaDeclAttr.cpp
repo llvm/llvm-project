@@ -49,6 +49,7 @@
 #include "clang/Sema/SemaBPF.h"
 #include "clang/Sema/SemaCUDA.h"
 #include "clang/Sema/SemaHLSL.h"
+#include "clang/Sema/SemaHexagon.h"
 #include "clang/Sema/SemaInternal.h"
 #include "clang/Sema/SemaM68k.h"
 #include "clang/Sema/SemaMIPS.h"
@@ -352,16 +353,27 @@ static void checkAttrArgsAreCapabilityObjs(Sema &S, Decl *D,
   if (Sidx == AL.getNumArgs()) {
     // If we don't have any capability arguments, the attribute implicitly
     // refers to 'this'. So we need to make sure that 'this' exists, i.e. we're
-    // a non-static method, and that the class is a (scoped) capability.
-    const auto *MD = dyn_cast<const CXXMethodDecl>(D);
-    if (MD && !MD->isStatic()) {
-      const CXXRecordDecl *RD = MD->getParent();
+    // a non-static method, and that the class is a (scoped) capability. A
+    // function pointer field is likewise called through an object, which the
+    // attribute then refers to.
+    const RecordDecl *RD = nullptr;
+    if (const auto *MD = dyn_cast<CXXMethodDecl>(D)) {
+      if (!MD->isStatic())
+        RD = MD->getParent();
+    } else if (const auto *FD = dyn_cast<FieldDecl>(D)) {
+      RD = FD->getParent();
+      // Attributes after the record's closing brace aren't applied yet.
+      // ActOnFields checks the field then (CheckFieldCapabilityAttrs).
+      if (RD && !RD->isCompleteDefinition())
+        return;
+    }
+    if (RD) {
       // FIXME -- need to check this again on template instantiation
       if (!checkRecordDeclForAttr<CapabilityAttr>(RD) &&
           !checkRecordDeclForAttr<ScopedLockableAttr>(RD))
         S.Diag(AL.getLoc(),
                diag::warn_thread_attribute_not_on_capability_member)
-            << AL << MD->getParent();
+            << AL << RD << isa<FieldDecl>(D);
     } else {
       S.Diag(AL.getLoc(), diag::warn_thread_attribute_not_on_non_static_member)
           << AL;
@@ -514,6 +526,36 @@ bool Sema::checkInstantiatedThreadSafetyAttrs(const Decl *D, const Attr *A) {
     return true;
 
   return checkThreadSafetyValueDeclIsFunPtr(*this, VD, *A);
+}
+
+template <typename AttrType> static bool isAttrWithoutArgsImpl(const Attr *A) {
+  const auto *TA = dyn_cast<AttrType>(A);
+  return TA && TA->args_size() == 0;
+}
+
+// Note: avoid folding over a lambda that names the pack; GCC 7 rejects it
+// ("parameter packs not expanded with '...'").
+template <typename... AttrTypes> static bool isAttrWithoutArgs(const Attr *A) {
+  return (... || isAttrWithoutArgsImpl<AttrTypes>(A));
+}
+
+void Sema::CheckFieldCapabilityAttrs(const RecordDecl *Record) {
+  std::optional<bool> IsCapability;
+  for (const FieldDecl *FD : Record->fields()) {
+    for (const Attr *A : FD->attrs()) {
+      // The attributes that may have no capability arguments.
+      if (!isAttrWithoutArgs<AcquireCapabilityAttr, ReleaseCapabilityAttr,
+                             TryAcquireCapabilityAttr, AssertCapabilityAttr>(A))
+        continue;
+      if (!IsCapability)
+        IsCapability = checkRecordDeclForAttr<CapabilityAttr>(Record) ||
+                       checkRecordDeclForAttr<ScopedLockableAttr>(Record);
+      if (!*IsCapability)
+        Diag(A->getLocation(),
+             diag::warn_thread_attribute_not_on_capability_member)
+            << A << Record << /*IsField=*/true;
+    }
+  }
 }
 
 //===----------------------------------------------------------------------===//
@@ -7109,41 +7151,35 @@ static void handleNoPFPAttrField(Sema &S, Decl *D, const ParsedAttr &AL) {
   D->addAttr(NoFieldProtectionAttr::Create(S.Context, AL));
 }
 
+// Only reached for a GNU counted_by-family attribute that
+// -fexperimental-late-parse-attributes late-parses as a declaration attribute;
+// every other one is handled by HandleCountedByAttrOnType.
+// FIXME: Remove once late parsing switches over to the type-attribute path.
+// See https://github.com/llvm/llvm-project/issues/166411.
 static void handleCountedByAttrField(Sema &S, Decl *D, const ParsedAttr &AL) {
+  // Already applied, or diagnosed, as a type attribute.
+  if (AL.isUsedAsTypeAttr())
+    return;
+
   auto *CountExpr = AL.getArgAsExpr(0);
   if (!CountExpr)
     return;
 
-  bool CountInBytes;
-  bool OrNull;
-  switch (AL.getKind()) {
-  case ParsedAttr::AT_CountedBy:
-    CountInBytes = false;
-    OrNull = false;
-    break;
-  case ParsedAttr::AT_CountedByOrNull:
-    CountInBytes = false;
-    OrNull = true;
-    break;
-  case ParsedAttr::AT_SizedBy:
-    CountInBytes = true;
-    OrNull = false;
-    break;
-  case ParsedAttr::AT_SizedByOrNull:
-    CountInBytes = true;
-    OrNull = true;
-    break;
-  default:
-    llvm_unreachable("unexpected counted_by family attribute");
-  }
-
-  FieldDecl *FD = cast<FieldDecl>(D);
-  if (S.CheckCountedByAttrOnField(FD, CountExpr, CountInBytes, OrNull))
+  auto *FD = cast<FieldDecl>(D);
+  Sema::BoundsAttrFlags Flags = Sema::BoundsAttrFlags::get(AL.getKind());
+  if (!S.ValidateBoundsAttrTypeShape(FD->getType(), AL.getLoc(), AL.getRange(),
+                                     Flags, /*AttrSpelling=*/{},
+                                     /*AllowRedecl=*/false, /*AttrArg=*/nullptr,
+                                     /*UpdateFlags=*/false))
+    return;
+  if (S.CheckCountedByAttrOnField(FD, CountExpr, Flags.CountInBytes,
+                                  Flags.OrNull))
     return;
 
   QualType CAT = S.BuildCountAttributedArrayOrPointerType(
-      FD->getType(), CountExpr, CountInBytes, OrNull);
-  FD->setType(CAT);
+      FD->getType(), CountExpr, Flags.CountInBytes, Flags.OrNull);
+  if (!CAT.isNull())
+    FD->setType(CAT);
 }
 
 static void handleFunctionReturnThunksAttr(Sema &S, Decl *D,
@@ -7794,6 +7830,9 @@ ProcessDeclAttribute(Sema &S, Decl *D, const ParsedAttr &AL,
   case ParsedAttr::AT_BTFDeclTag:
     handleBTFDeclTagAttr(S, D, AL);
     break;
+  case ParsedAttr::AT_HexagonHLXVectorStackLimit:
+    S.Hexagon().handleHLXVectorStackLimitAttr(D, AL);
+    break;
   case ParsedAttr::AT_WebAssemblyExportName:
     S.Wasm().handleWebAssemblyExportNameAttr(D, AL);
     break;
@@ -7901,7 +7940,7 @@ ProcessDeclAttribute(Sema &S, Decl *D, const ParsedAttr &AL,
     S.SYCL().handleKernelAttr(D, AL);
     break;
   case ParsedAttr::AT_SYCLExternal:
-    handleSimpleAttribute<SYCLExternalAttr>(S, D, AL);
+    S.SYCL().handleSYCLExternalAttr(D, AL);
     break;
   case ParsedAttr::AT_SYCLKernelEntryPoint:
     S.SYCL().handleKernelEntryPointAttr(D, AL);
@@ -8303,6 +8342,9 @@ ProcessDeclAttribute(Sema &S, Decl *D, const ParsedAttr &AL,
     break;
   case ParsedAttr::AT_HLSLVkExtBuiltinOutput:
     S.HLSL().handleVkExtBuiltinOutputAttr(D, AL);
+    break;
+  case ParsedAttr::AT_HLSLVkBuiltIn:
+    S.HLSL().handleVkBuiltInAttr(D, AL);
     break;
   case ParsedAttr::AT_HLSLVkPushConstant:
     S.HLSL().handleVkPushConstantAttr(D, AL);
@@ -8870,7 +8912,7 @@ void Sema::DeclApplyPragmaWeak(Scope *S, NamedDecl *ND, const WeakInfo &W) {
     NewD->addAttr(
         AliasAttr::CreateImplicit(Context, NDId->getName(), W.getLocation()));
     NewD->addAttr(WeakAttr::CreateImplicit(Context, W.getLocation()));
-    WeakTopLevelDecl.push_back(NewD);
+    addSynthesizedTopLevelDecl(NewD);
     // FIXME: "hideous" code from Sema::LazilyCreateBuiltin
     // to insert Decl at TU scope, sorry.
     DeclContext *SavedContext = CurContext;

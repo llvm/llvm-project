@@ -762,6 +762,31 @@ define <4 x i8> @vaadd_reassociate(<4 x i8> %x, <4 x i8> %y, <4 x i8> %z, <4 x i
 ; CHECK-NEXT:    vnsrl.wi v9, v10, 0
 ; CHECK-NEXT:    vmul.vv v8, v8, v9
 ; CHECK-NEXT:    ret
+;
+; NOVXRM-LABEL: vaadd_reassociate:
+; NOVXRM:       # %bb.0:
+; NOVXRM-NEXT:    vsetivli zero, 4, e16, mf2, ta, ma
+; NOVXRM-NEXT:    vsext.vf2 v12, v11
+; NOVXRM-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; NOVXRM-NEXT:    vwsub.vv v11, v8, v10
+; NOVXRM-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
+; NOVXRM-NEXT:    vadd.vi v10, v11, 1
+; NOVXRM-NEXT:    vxor.vv v11, v10, v12
+; NOVXRM-NEXT:    vand.vv v10, v10, v12
+; NOVXRM-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; NOVXRM-NEXT:    vxor.vv v12, v8, v9
+; NOVXRM-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
+; NOVXRM-NEXT:    vsra.vi v11, v11, 1
+; NOVXRM-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; NOVXRM-NEXT:    vor.vv v8, v8, v9
+; NOVXRM-NEXT:    vsra.vi v9, v12, 1
+; NOVXRM-NEXT:    vsetvli zero, zero, e16, mf2, ta, ma
+; NOVXRM-NEXT:    vadd.vv v10, v10, v11
+; NOVXRM-NEXT:    vsetvli zero, zero, e8, mf4, ta, ma
+; NOVXRM-NEXT:    vsub.vv v8, v8, v9
+; NOVXRM-NEXT:    vnsrl.wi v9, v10, 0
+; NOVXRM-NEXT:    vmul.vv v8, v8, v9
+; NOVXRM-NEXT:    ret
   %a = sext <4 x i8> %x to <4 x i16>
   %b = sext <4 x i8> %y to <4 x i16>
   %c = sext <4 x i8> %z to <4 x i16>

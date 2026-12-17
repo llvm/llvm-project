@@ -20,6 +20,7 @@
 #include "clang/Basic/CodeGenOptions.h"
 #include "clang/CodeGen/CGFunctionInfo.h"
 #include "clang/CodeGen/ConstantInitBuilder.h"
+#include "clang/CodeGenUtils/ClassUtils.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 #include <algorithm>
@@ -213,6 +214,18 @@ CodeGenFunction::GenerateVarArgsThunk(llvm::Function *Fn,
   // Ensure that the value mapper does not encounter any of them.
   resolveTopLevelMetadata(BaseFn, VMap);
   llvm::Function *NewFn = llvm::CloneFunction(BaseFn, VMap);
+
+  // The clone inherited the callee's attributes. Keep its function attributes,
+  // which describe the cloned body, but take the return and parameter
+  // attributes from the thunk declaration.
+  llvm::AttributeList ThunkAttrs = Fn->getAttributes();
+  SmallVector<llvm::AttributeSet, 8> ParamAttrs;
+  for (unsigned I = 0, N = NewFn->arg_size(); I != N; ++I)
+    ParamAttrs.push_back(ThunkAttrs.getParamAttrs(I));
+  NewFn->setAttributes(llvm::AttributeList::get(
+      getLLVMContext(), NewFn->getAttributes().getFnAttrs(),
+      ThunkAttrs.getRetAttrs(), ParamAttrs));
+
   Fn->replaceAllUsesWith(NewFn);
   NewFn->takeName(Fn);
   Fn->eraseFromParent();
@@ -226,11 +239,14 @@ CodeGenFunction::GenerateVarArgsThunk(llvm::Function *Fn,
   if (CGM.ReturnTypeUsesSRet(FnInfo))
     ++AI;
 
+  const CXXRecordDecl *ThisValueClass =
+      Thunk.ThisType->getPointeeCXXRecordDecl();
+
   // Find the first store of "this", which will be to the alloca associated
   // with "this".
   Address ThisPtr = makeNaturalAddressForPointer(
-      &*AI, MD->getFunctionObjectParameterType(),
-      CGM.getClassPointerAlignment(MD->getParent()));
+      &*AI, Thunk.ThisType->getPointeeType(),
+      CGM.getClassPointerAlignment(ThisValueClass));
   llvm::BasicBlock *EntryBB = &Fn->front();
   llvm::BasicBlock::iterator ThisStore =
       llvm::find_if(*EntryBB, [&](llvm::Instruction &I) {
@@ -241,7 +257,6 @@ CodeGenFunction::GenerateVarArgsThunk(llvm::Function *Fn,
   // Adjust "this", if necessary.
   Builder.SetInsertPoint(&*ThisStore);
 
-  const CXXRecordDecl *ThisValueClass = Thunk.ThisType->getPointeeCXXRecordDecl();
   llvm::Value *AdjustedThisPtr = CGM.getCXXABI().performThisAdjustment(
       *this, ThisPtr, ThisValueClass, Thunk);
   AdjustedThisPtr = Builder.CreateBitCast(AdjustedThisPtr,
@@ -330,15 +345,19 @@ void CodeGenFunction::EmitCallAndReturnForThunk(llvm::FunctionCallee Callee,
   const CXXMethodDecl *MD = cast<CXXMethodDecl>(CurGD.getDecl());
 
   // Adjust the 'this' pointer if necessary
-  const CXXRecordDecl *ThisValueClass =
-      MD->getThisType()->getPointeeCXXRecordDecl();
-  if (Thunk)
-    ThisValueClass = Thunk->ThisType->getPointeeCXXRecordDecl();
-
-  llvm::Value *AdjustedThisPtr =
-      Thunk ? CGM.getCXXABI().performThisAdjustment(*this, LoadCXXThisAddress(),
-                                                    ThisValueClass, *Thunk)
-            : LoadCXXThis();
+  llvm::Value *AdjustedThisPtr;
+  if (Thunk) {
+    const CXXRecordDecl *ThisValueClass =
+        Thunk->ThisType->getPointeeCXXRecordDecl();
+    Address ThisPtr = makeNaturalAddressForPointer(
+        LoadCXXThis(), Thunk->ThisType->getPointeeType(),
+        CGM.getClassPointerAlignment(ThisValueClass), /*ForPointeeType=*/false,
+        /*BaseInfo=*/nullptr, /*TBAAInfo=*/nullptr, KnownNonNull);
+    AdjustedThisPtr = CGM.getCXXABI().performThisAdjustment(
+        *this, ThisPtr, ThisValueClass, *Thunk);
+  } else {
+    AdjustedThisPtr = LoadCXXThis();
+  }
 
   // If perfect forwarding is required a variadic method, a method using
   // inalloca, or an unprototyped thunk, use musttail. Emit an error if this
@@ -578,7 +597,7 @@ llvm::Constant *CodeGenVTables::maybeEmitThunk(GlobalDecl GD,
     OldThunkFn->setName(StringRef());
     ThunkFn = llvm::Function::Create(ThunkFnTy, llvm::Function::ExternalLinkage,
                                      Name.str(), &CGM.getModule());
-    CGM.SetLLVMFunctionAttributes(MD, FnInfo, ThunkFn, /*IsThunk=*/false);
+    CGM.SetLLVMFunctionAttributes(MD, FnInfo, ThunkFn, /*IsThunk=*/true);
 
     if (!OldThunkFn->use_empty()) {
       OldThunkFn->replaceAllUsesWith(ThunkFn);
@@ -608,7 +627,7 @@ llvm::Constant *CodeGenVTables::maybeEmitThunk(GlobalDecl GD,
   if (IsUnprototyped)
     ThunkFn->addFnAttr("thunk");
 
-  CGM.SetLLVMFunctionAttributesForDefinition(GD.getDecl(), ThunkFn);
+  CGM.SetLLVMFunctionAttributesForDefinition(GD, ThunkFn);
 
   // Thunks for variadic methods are special because in general variadic
   // arguments cannot be perfectly forwarded. In the general case, clang
@@ -1329,73 +1348,26 @@ void CodeGenModule::EmitDeferredVTables() {
 }
 
 bool CodeGenModule::AlwaysHasLTOVisibilityPublic(const CXXRecordDecl *RD) {
-  if (RD->hasAttr<LTOVisibilityPublicAttr>() || RD->hasAttr<UuidAttr>() ||
-      RD->hasAttr<DLLExportAttr>() || RD->hasAttr<DLLImportAttr>())
-    return true;
-
-  if (!getCodeGenOpts().LTOVisibilityPublicStd)
-    return false;
-
-  const DeclContext *DC = RD;
-  while (true) {
-    auto *D = cast<Decl>(DC);
-    DC = DC->getParent();
-    if (isa<TranslationUnitDecl>(DC->getRedeclContext())) {
-      if (auto *ND = dyn_cast<NamespaceDecl>(D))
-        if (const IdentifierInfo *II = ND->getIdentifier())
-          if (II->isStr("std") || II->isStr("stdext"))
-            return true;
-      break;
-    }
-  }
-
-  return false;
+  return CodeGenUtils::alwaysHasLTOVisibilityPublic(RD, getCodeGenOpts());
 }
 
 bool CodeGenModule::HasHiddenLTOVisibility(const CXXRecordDecl *RD) {
-  LinkageInfo LV = RD->getLinkageAndVisibility();
-  if (!isExternallyVisible(LV.getLinkage()))
-    return true;
-
-  if (!getTriple().isOSBinFormatCOFF() &&
-      LV.getVisibility() != HiddenVisibility)
-    return false;
-
-  return !AlwaysHasLTOVisibilityPublic(RD);
+  return CodeGenUtils::hasHiddenLTOVisibility(RD, getCodeGenOpts(),
+                                              getTriple());
 }
 
 llvm::GlobalObject::VCallVisibility CodeGenModule::GetVCallVisibilityLevel(
     const CXXRecordDecl *RD, llvm::DenseSet<const CXXRecordDecl *> &Visited) {
-  // If we have already visited this RD (which means this is a recursive call
-  // since the initial call should have an empty Visited set), return the max
-  // visibility. The recursive calls below compute the min between the result
-  // of the recursive call and the current TypeVis, so returning the max here
-  // ensures that it will have no effect on the current TypeVis.
-  if (!Visited.insert(RD).second)
+  switch (CodeGenUtils::getVCallVisibilityLevel(RD, getCodeGenOpts(),
+                                                getTriple(), Visited)) {
+  case CodeGenUtils::VCallVisibility::Public:
+    return llvm::GlobalObject::VCallVisibilityPublic;
+  case CodeGenUtils::VCallVisibility::LinkageUnit:
+    return llvm::GlobalObject::VCallVisibilityLinkageUnit;
+  case CodeGenUtils::VCallVisibility::TranslationUnit:
     return llvm::GlobalObject::VCallVisibilityTranslationUnit;
-
-  LinkageInfo LV = RD->getLinkageAndVisibility();
-  llvm::GlobalObject::VCallVisibility TypeVis;
-  if (!isExternallyVisible(LV.getLinkage()))
-    TypeVis = llvm::GlobalObject::VCallVisibilityTranslationUnit;
-  else if (HasHiddenLTOVisibility(RD))
-    TypeVis = llvm::GlobalObject::VCallVisibilityLinkageUnit;
-  else
-    TypeVis = llvm::GlobalObject::VCallVisibilityPublic;
-
-  for (const auto &B : RD->bases())
-    if (B.getType()->getAsCXXRecordDecl()->isDynamicClass())
-      TypeVis = std::min(
-          TypeVis,
-          GetVCallVisibilityLevel(B.getType()->getAsCXXRecordDecl(), Visited));
-
-  for (const auto &B : RD->vbases())
-    if (B.getType()->getAsCXXRecordDecl()->isDynamicClass())
-      TypeVis = std::min(
-          TypeVis,
-          GetVCallVisibilityLevel(B.getType()->getAsCXXRecordDecl(), Visited));
-
-  return TypeVis;
+  }
+  llvm_unreachable("unknown vcall visibility");
 }
 
 void CodeGenModule::EmitVTableTypeMetadata(const CXXRecordDecl *RD,

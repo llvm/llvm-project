@@ -279,9 +279,9 @@ public:
         cur = NestedNameSpecifier(asImpl().readCXXRecordDeclRef());
         continue;
       case NestedNameSpecifier::Kind::Null:
-        llvm_unreachable("unexpected null nested name specifier");
+        asImpl().reportFatalError("unexpected null NestedNameSpecifier::Kind");
       }
-      llvm_unreachable("bad nested name specifier kind");
+      asImpl().reportFatalError("invalid serialized NestedNameSpecifier::Kind");
     }
 
     return cur;

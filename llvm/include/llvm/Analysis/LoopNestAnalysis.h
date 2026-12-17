@@ -198,16 +198,11 @@ private:
 
 LLVM_ABI raw_ostream &operator<<(raw_ostream &, const LoopNest &);
 
-/// This analysis provides information for a loop nest. The analysis runs on
-/// demand and can be initiated via AM.getResult<LoopNestAnalysis>.
+/// Provides an analysis key for PreservedAnalyses to track whether a pass
+/// preserves the LoopNest object managed by LoopPassManager.
 class LoopNestAnalysis : public AnalysisInfoMixin<LoopNestAnalysis> {
   friend AnalysisInfoMixin<LoopNestAnalysis>;
   LLVM_ABI static AnalysisKey Key;
-
-public:
-  using Result = LoopNest;
-  LLVM_ABI Result run(Loop &L, LoopAnalysisManager &AM,
-                      LoopStandardAnalysisResults &AR);
 };
 
 /// Printer pass for the \c LoopNest results.

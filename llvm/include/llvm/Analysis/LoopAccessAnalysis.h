@@ -14,6 +14,7 @@
 #ifndef LLVM_ANALYSIS_LOOPACCESSANALYSIS_H
 #define LLVM_ANALYSIS_LOOPACCESSANALYSIS_H
 
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/IR/DiagnosticInfo.h"
@@ -25,6 +26,7 @@
 namespace llvm {
 
 class AAResults;
+struct AnalysisOptions;
 class DataLayout;
 class Loop;
 class raw_ostream;
@@ -194,15 +196,11 @@ public:
                         const SmallVectorImpl<Instruction *> &Instrs) const;
   };
 
-  MemoryDepChecker(PredicatedScalarEvolution &PSE, AssumptionCache *AC,
-                   DominatorTree *DT, const Loop *L,
-                   const SymbolicStrideMap &SymbolicStrides,
-                   unsigned MaxTargetVectorWidthInBits,
-                   ScalarEvolution::LoopGuards &LoopGuards)
-      : PSE(PSE), AC(AC), DT(DT), InnermostLoop(L),
-        SymbolicStrides(SymbolicStrides),
-        MaxTargetVectorWidthInBits(MaxTargetVectorWidthInBits),
-        LoopGuards(LoopGuards) {}
+  LLVM_ABI MemoryDepChecker(PredicatedScalarEvolution &PSE, AssumptionCache *AC,
+                            DominatorTree *DT, const Loop *L,
+                            const SymbolicStrideMap &SymbolicStrides,
+                            unsigned MaxTargetVectorWidthInBits,
+                            ScalarEvolution::LoopGuards &LoopGuards);
 
   /// Register the location (instructions are given increasing numbers)
   /// of a write access.
@@ -297,7 +295,10 @@ public:
     return RecordDependences ? &Dependences : nullptr;
   }
 
-  void clearDependences() { Dependences.clear(); }
+  void removeUnknownDependences() {
+    erase_if(Dependences,
+             [](const Dependence &D) { return D.Type == Dependence::Unknown; });
+  }
 
   /// The vector of memory access instructions.  The indices are used as
   /// instruction identifiers in the Dependence class.
@@ -329,6 +330,9 @@ public:
     return {};
   }
 
+  /// Return the access location with program order index \p Idx.
+  MemAccessInfo getAccess(unsigned Idx) const { return AccessLocs[Idx]; }
+
   const Loop *getInnermostLoop() const { return InnermostLoop; }
 
   PredicatedScalarEvolution &getPSE() const { return PSE; }
@@ -349,6 +353,8 @@ public:
   }
 
 private:
+  const AnalysisOptions &Opts;
+
   /// A wrapper around ScalarEvolution, used to add runtime SCEV checks, and
   /// applies dynamic knowledge to simplify SCEV expressions and convert them
   /// to a more usable form. We need this in case assumptions about SCEV
@@ -371,6 +377,9 @@ private:
 
   /// Memory access instructions in program order.
   SmallVector<Instruction *, 16> InstMap;
+
+  /// Access locations in program order.
+  SmallVector<MemAccessInfo> AccessLocs;
 
   /// The program order index to be used for the next instruction.
   unsigned AccessIdx = 0;
@@ -582,9 +591,8 @@ public:
           IsForked(IsForked) {}
   };
 
-  RuntimePointerChecking(MemoryDepChecker &DC, ScalarEvolution *SE,
-                         ScalarEvolution::LoopGuards &LoopGuards)
-      : DC(DC), SE(SE), LoopGuards(LoopGuards) {}
+  LLVM_ABI RuntimePointerChecking(MemoryDepChecker &DC, ScalarEvolution *SE,
+                                  ScalarEvolution::LoopGuards &LoopGuards);
 
   /// Reset the state of the pointer runtime information.
   void reset() {
@@ -594,6 +602,8 @@ public:
     Checks.clear();
     DiffChecks.clear();
     CheckingGroups.clear();
+    UnknownDepPtrPairs.clear();
+    UnknownDepCands = {};
   }
 
   /// Insert a pointer and calculate the start and end SCEVs.
@@ -651,6 +661,13 @@ public:
   /// Information about the pointers that may require checking.
   SmallVector<PointerInfo, 2> Pointers;
 
+  /// DepCands classes erased on retry due to unknown dependences. Pointers in
+  /// the same class only need checking if they are in UnknownDepPtrPairs.
+  MemoryDepChecker::DepCandidates UnknownDepCands;
+
+  /// Pointer pairs with unknown dependences, in both orders.
+  DenseSet<std::pair<const Value *, const Value *>> UnknownDepPtrPairs;
+
   /// Holds a partitioning of pointers into "check groups".
   SmallVector<RuntimeCheckingPtrGroup, 2> CheckingGroups;
 
@@ -692,6 +709,8 @@ private:
   /// checks cannot be used for the groups, set CanUseDiffCheck to false.
   bool tryToCreateDiffCheck(const RuntimeCheckingPtrGroup &CGI,
                             const RuntimeCheckingPtrGroup &CGJ);
+
+  const AnalysisOptions &Opts;
 
   MemoryDepChecker &DC;
 
@@ -833,7 +852,8 @@ private:
   /// Analyze the loop. Returns true if all memory access in the loop can be
   /// vectorized.
   bool analyzeLoop(AAResults *AA, const LoopInfo *LI,
-                   const TargetLibraryInfo *TLI, DominatorTree *DT);
+                   const TargetTransformInfo *TTI, const TargetLibraryInfo *TLI,
+                   DominatorTree *DT);
 
   /// Check if the structure of the loop allows it to be analyzed by this
   /// pass.
@@ -857,6 +877,8 @@ private:
   // Emits nothing if there are no unsafe dependences
   // or if the dependences were not recorded.
   void emitUnsafeDependenceRemark();
+
+  const AnalysisOptions &Opts;
 
   std::unique_ptr<PredicatedScalarEvolution> PSE;
 
@@ -924,8 +946,8 @@ LLVM_ABI const SCEV *replaceSymbolicStrideSCEV(
 
 /// If \p AR is an affine AddRec for \p Lp with a constant step, return the
 /// step in units of \p AccessTy's allocation size. Returns std::nullopt if the
-/// step is not constant, does not divide the access size, or \p AccessTy is a
-/// scalable vector. \p Ptr is only used for debug output and may be null.
+/// step is not constant, does not divide the access size, or \p AccessTy has a
+/// scalable size. \p Ptr is only used for debug output and may be null.
 LLVM_ABI std::optional<int64_t>
 getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp, Type *AccessTy,
                     Value *Ptr, PredicatedScalarEvolution &PSE);

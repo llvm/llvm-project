@@ -89,6 +89,23 @@ extern char ***_NSGetArgv(void);
 #  include <unistd.h>
 #  include <util.h>
 
+// struct mach_vm_range is available in the macOS 13, iOS 16, tvOS 16,
+// watchOS 9 and visionOS 1 SDKs and later. Provide the definition for older
+// SDKs.
+#  if !defined(__MAC_13_0) && !defined(__IPHONE_16_0) &&  \
+      !defined(__TVOS_16_0) && !defined(__WATCHOS_9_0) && \
+      !defined(__VISIONOS_1_0)
+typedef struct mach_vm_range {
+  mach_vm_offset_t min_address;
+  mach_vm_offset_t max_address;
+}* mach_vm_range_t;
+#  endif
+
+// KERN_DENIED is not declared by older SDKs (e.g. macOS 10.13).
+#  ifndef KERN_DENIED
+#    define KERN_DENIED 53
+#  endif
+
 // From <crt_externs.h>, but we don't have that file on iOS.
 extern "C" {
   extern char ***_NSGetArgv(void);
@@ -137,7 +154,7 @@ extern "C" int __munmap(void *, size_t) SANITIZER_WEAK_ATTRIBUTE;
 #define kXnuFastMmapFd 0x4
 static size_t kXnuFastMmapThreshold = 2 << 30; // 2 GB
 static bool use_xnu_fast_mmap = false;
-bool debug_region_activated = false;
+static bool debug_region_activated = false;
 
 uptr internal_mmap(void* addr_hint, size_t length, int prot, int flags, int fd,
                    u64 offset) {
@@ -585,7 +602,7 @@ uptr TlsBaseAddr() {
   asm("movl %%gs:0,%0" : "=r"(segbase));
 #elif defined(__aarch64__)
   asm("mrs %x0, tpidrro_el0" : "=r"(segbase));
-  segbase &= 0x07ul;  // clearing lower bits, cpu id stored there
+  segbase &= ~0x07ul;  // macOS < 12 keeps the cpu id in the low 3 bits
 #endif
   return segbase;
 }
@@ -593,12 +610,17 @@ uptr TlsBaseAddr() {
 // The size of the tls on darwin does not appear to be well documented,
 // however the vm memory map suggests that it is 1024 uptrs in size,
 // with a size of 0x2000 bytes on x86_64 and 0x1000 bytes on i386.
+// On arm64 it is the size of the TSD array, from libpthread headers.
 uptr TlsSize() {
-#if defined(__x86_64__) || defined(__i386__)
+#  if defined(__x86_64__) || defined(__i386__)
   return 1024 * sizeof(uptr);
-#else
+#  elif defined(__aarch64__) && SANITIZER_IOSDEVICE
+  return 512 * sizeof(uptr);
+#  elif defined(__aarch64__)
+  return 768 * sizeof(uptr);
+#  else
   return 0;
-#endif
+#  endif
 }
 
 void GetThreadStackAndTls(bool main, uptr *stk_begin, uptr *stk_end,
@@ -654,9 +676,14 @@ HandleSignalMode GetHandleSignalMode(int signum) {
 // Offset example:
 // XNU 17 -- macOS 10.13 -- iOS 11 -- tvOS 11 -- watchOS 4
 constexpr u16 GetOSMajorKernelOffset() {
-  if (TARGET_OS_OSX) return 4;
-  if (TARGET_OS_IOS || TARGET_OS_TV) return 6;
-  if (TARGET_OS_WATCH) return 13;
+  if (SANITIZER_OSX)
+    return 4;
+  if (SANITIZER_IPHONEOS || SANITIZER_TVOS)
+    return 6;
+  if (SANITIZER_WATCHOS)
+    return 13;
+  if (SANITIZER_VISIONOS)
+    return 22;
 }
 
 using VersStr = char[64];
@@ -674,7 +701,7 @@ static uptr ApproximateOSVersionViaKernelVersion(VersStr vers) {
   } else if (kernel_major >= 25) {
     // with kernel_major 25 <=> OSes 26.0, OS versions are aligned
     os_major = kernel_major + 1;
-  } else if (TARGET_OS_OSX) {
+  } else if (SANITIZER_OSX) {
     if (os_major >= 16) {  // macOS 11+
       os_major -= 5;
     } else {  // macOS 10.15 and below
@@ -728,7 +755,7 @@ void ParseVersion(const char *vers, u16 *major, u16 *minor) {
 // Aligned versions example:
 // macOS 10.15 -- iOS 13 -- tvOS 13 -- watchOS 6
 static void MapToMacos(u16 *major, u16 *minor) {
-  if (TARGET_OS_OSX)
+  if (SANITIZER_OSX)
     return;
 
   // All supported platforms (including DriverKit) have
@@ -736,7 +763,7 @@ static void MapToMacos(u16 *major, u16 *minor) {
   if (*major >= 27)
     return;
 
-#  if TARGET_OS_DRIVERKIT
+#  if SANITIZER_DRIVERKIT
   // Driverkit 25.0+ aligns with macOS 26+
   if (*major >= 25) {
     *major += 1;
@@ -749,10 +776,12 @@ static void MapToMacos(u16 *major, u16 *minor) {
 #  endif
 
   // Below are mappings for pre-macOS-25-aligned releases
-  if (TARGET_OS_IOS || TARGET_OS_TV)
+  if (SANITIZER_IPHONEOS || SANITIZER_TVOS)
     *major += 2;
-  else if (TARGET_OS_WATCH)
+  else if (SANITIZER_WATCHOS)
     *major += 9;
+  else if (SANITIZER_VISIONOS)
+    *major += 18;
   else
     UNREACHABLE("unsupported platform");
 
@@ -1341,7 +1370,7 @@ bool ActivateDebugMemory() {
   if (cur_max > DARWIN_DEBUG_MEMORY_START) {
     Report(
         "FATAL: Unexpected VM layout. max addr = %p, expected <= %p. Is "
-        "another tool using debug memory?",
+        "another tool using debug memory?\n",
         (void*)cur_max, DARWIN_DEBUG_MEMORY_START);
     Die();
   }
@@ -1455,6 +1484,8 @@ uptr MapDynamicShadow(uptr shadow_size_bytes, uptr shadow_scale,
 // This list may be empty on macOS < 27.0, which implies no additional
 // restriction on the placement of shadow.
 void GetAppRanges(InternalMmapVector<ReservedRange>& ranges) {
+  ranges.clear();
+
   if (GetMacosAlignedVersion() < DARWIN_DEBUG_MEMORY_VERSION_FLOOR)
     return;
 

@@ -49,8 +49,6 @@ defm : EnumField<"riscv-force-machine-combiner-strategy", "std::optional<Machine
   "std::nullopt", "local,min-instr",
   ["MachineTraceStrategy::TS_Local", "MachineTraceStrategy::TS_MinInstrCount"],
   "Force machine combiner to use a specific strategy for machine trace metrics evaluation">;
-defm : BoolField<"riscv-outliner-regsave", "true",
-  "Enable RegSave strategy in machine outliner (save X5 to a temporary register when X5 is live across outlined calls)">;
 defm : BoolField<"riscv-prefer-whole-register-move", "false",
   "Prefer whole register move for vector registers">;
 
@@ -72,7 +70,7 @@ defm : BoolField<"riscv-regalloc-hints", "true",
 // RISCVSubtarget.cpp
 defm : BoolField<"riscv-constant-pool-for-large-ints", "true",
   "Enable using constant pool for large integers">;
-defm : ValueField<"riscv-max-build-ints-cost", "unsigned", "0",
+defm : ValueField<"riscv-max-build-ints-cost", "std::optional<unsigned>", "std::nullopt",
   "The maximum cost used for building integers">;
 defm : ValueField<"riscv-min-jump-table-entries", "std::optional<unsigned>", "std::nullopt",
   "Set minimum number of entries to use a jump table on RISCV">;
@@ -103,8 +101,6 @@ defm : BoolField<"riscv-enable-loop-data-prefetch", "true",
   "Enable the loop data prefetch pass">;
 defm : BoolField<"riscv-enable-machine-combiner", "true",
   "Enable the machine combiner pass">;
-defm : BoolField<"riscv-enable-pipeliner", "false",
-  "Enable Machine Pipeliner for RISC-V">;
 defm : BoolField<"riscv-enable-sink-fold", "true",
   "Enable sinking and folding of instruction copies">;
 defm : BoolField<"riscv-select-opt", "true",

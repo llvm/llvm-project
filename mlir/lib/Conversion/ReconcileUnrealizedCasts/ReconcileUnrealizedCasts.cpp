@@ -12,10 +12,8 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/DialectConversion.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_RECONCILEUNREALIZEDCASTSPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -43,6 +41,8 @@ struct ReconcileUnrealizedCasts
     SmallVector<UnrealizedConversionCastOp> ops;
     getOperation()->walk(
         [&](UnrealizedConversionCastOp castOp) { ops.push_back(castOp); });
+    if (ops.empty())
+      return markAllAnalysesPreserved();
     reconcileUnrealizedCasts(ops);
   }
 };

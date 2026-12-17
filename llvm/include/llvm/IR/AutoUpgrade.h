@@ -13,6 +13,7 @@
 #ifndef LLVM_IR_AUTOUPGRADE_H
 #define LLVM_IR_AUTOUPGRADE_H
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Compiler.h"
 #include <vector>
@@ -77,8 +78,18 @@ namespace llvm {
 
   LLVM_ABI void UpgradeSectionAttributes(Module &M);
 
+  /// Discover metadata used by instructions in this module, and apply the
+  /// suitable upgrade. Alias scope lists used by !alias.scope or !noalias
+  /// annotations, or by llvm.experimental.noalias.scope.decl intrinsics, are
+  /// upgraded using \ref UpgradeAliasScopeList.
+  LLVM_ABI void UpgradeInstructionMetadata(Module &M);
+
   /// Correct any IR that is relying on old function attribute behavior.
   LLVM_ABI void UpgradeFunctionAttributes(Function &F);
+
+  /// Drop `captures` from the arguments of \p CB if it has return-only
+  /// components but \p CB does not return a pointer.
+  LLVM_ABI void UpgradeRetOnlyCaptures(CallBase &CB);
 
   /// If the given TBAA tag uses the scalar TBAA format, create a new node
   /// corresponding to the upgrade to the struct-path aware TBAA format.
@@ -89,6 +100,13 @@ namespace llvm {
   /// equivalent node with each field tag upgraded to the struct-path aware
   /// format. Otherwise return the node itself.
   LLVM_ABI MDNode *UpgradeTBAAStructNode(MDNode &TBAAStructNode);
+
+  /// Mark any domains from scopes in \p ScopeList that don't have a
+  /// disjointness flag as non-disjoint. Returns the original list if there are
+  /// no changes.
+  LLVM_ABI MDNode *
+  UpgradeAliasScopeList(MDNode &ScopeList,
+                        DenseMap<MDNode *, MDNode *> &UpgradedAliasScopes);
 
   /// This is an auto-upgrade for bitcast between pointers with different
   /// address spaces: the instruction is replaced by a pair ptrtoint+inttoptr.

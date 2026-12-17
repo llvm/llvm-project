@@ -10,8 +10,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include <numeric>
-
 #include "CIRGenOpenACCRecipe.h"
 
 namespace clang::CIRGen {
@@ -47,7 +45,7 @@ void OpenACCRecipeBuilderBase::makeAllocaCopy(mlir::Location loc,
   mlir::Type itrTy = cgf.cgm.convertType(cgf.getContext().UnsignedLongLongTy);
   auto itrPtrTy = cir::PointerType::get(itrTy);
   mlir::IntegerAttr itrAlign =
-      cgf.cgm.getSize(cgf.getContext().getTypeAlignInChars(
+      builder.getAlignmentAttr(cgf.getContext().getTypeAlignInChars(
           cgf.getContext().UnsignedLongLongTy));
 
   auto loopBuilder = [&]() {
@@ -226,7 +224,7 @@ std::pair<mlir::Value, mlir::Value> OpenACCRecipeBuilderBase::createBoundsLoop(
   mlir::Type itrTy = cgf.cgm.convertType(cgf.getContext().UnsignedLongLongTy);
   auto itrPtrTy = cir::PointerType::get(itrTy);
   mlir::IntegerAttr itrAlign =
-      cgf.cgm.getSize(cgf.getContext().getTypeAlignInChars(
+      builder.getAlignmentAttr(cgf.getContext().getTypeAlignInChars(
           cgf.getContext().UnsignedLongLongTy));
   auto idxType = mlir::IndexType::get(&cgf.getMLIRContext());
 
@@ -322,16 +320,29 @@ std::pair<mlir::Value, mlir::Value> OpenACCRecipeBuilderBase::createBoundsLoop(
 }
 
 mlir::acc::ReductionOperator
-OpenACCRecipeBuilderBase::convertReductionOp(OpenACCReductionOperator op) {
+OpenACCRecipeBuilderBase::convertReductionOp(OpenACCReductionOperator op,
+                                             QualType baseType) {
   switch (op) {
   case OpenACCReductionOperator::Addition:
     return mlir::acc::ReductionOperator::AccAdd;
   case OpenACCReductionOperator::Multiplication:
     return mlir::acc::ReductionOperator::AccMul;
-  case OpenACCReductionOperator::Max:
+  case OpenACCReductionOperator::Max: {
+    QualType elemTy = cgf.getContext().getBaseElementType(baseType);
+    if (elemTy->isUnsignedIntegerOrEnumerationType())
+      return mlir::acc::ReductionOperator::AccMaxU;
+    if (elemTy->isSignedIntegerOrEnumerationType())
+      return mlir::acc::ReductionOperator::AccMaxS;
     return mlir::acc::ReductionOperator::AccMax;
-  case OpenACCReductionOperator::Min:
+  }
+  case OpenACCReductionOperator::Min: {
+    QualType elemTy = cgf.getContext().getBaseElementType(baseType);
+    if (elemTy->isUnsignedIntegerOrEnumerationType())
+      return mlir::acc::ReductionOperator::AccMinU;
+    if (elemTy->isSignedIntegerOrEnumerationType())
+      return mlir::acc::ReductionOperator::AccMinS;
     return mlir::acc::ReductionOperator::AccMin;
+  }
   case OpenACCReductionOperator::BitwiseAnd:
     return mlir::acc::ReductionOperator::AccIand;
   case OpenACCReductionOperator::BitwiseOr:
@@ -453,15 +464,17 @@ void OpenACCRecipeBuilderBase::createInitRecipe(
     cgf.cgm.errorNYI(exprRange, "private/reduction default-init recipe");
   }
 
+  mlir::Value yieldedValue;
   if (!numBounds) {
     // This is an 'easy' case, we just have to use the builtin init stuff to
     // initialize this variable correctly.
     CIRGenFunction::AutoVarEmission tempDeclEmission =
         cgf.emitAutoVarAlloca(*allocaDecl, builder.saveInsertionPoint());
+    yieldedValue = tempDeclEmission.getAllocatedAddress().getPointer();
     if (emitInitExpr)
       cgf.emitAutoVarInit(tempDeclEmission);
   } else {
-    mlir::Value alloca = makeBoundsAlloca(
+    yieldedValue = makeBoundsAlloca(
         block, exprRange, loc, allocaDecl->getName(), numBounds, boundTypes);
 
     // If the initializer is trivial, there is nothing to do here, so save
@@ -470,12 +483,12 @@ void OpenACCRecipeBuilderBase::createInitRecipe(
         (!cgf.isTrivialInitializer(allocaDecl->getInit()) ||
          cgf.getContext().getLangOpts().getTrivialAutoVarInit() !=
              LangOptions::TrivialAutoVarInitKind::Uninitialized))
-      makeBoundsInit(alloca, loc, block, allocaDecl, origType,
+      makeBoundsInit(yieldedValue, loc, block, allocaDecl, origType,
                      /*isInitSection=*/true);
   }
 
   ls.forceCleanup();
-  mlir::acc::YieldOp::create(builder, locEnd);
+  mlir::acc::YieldOp::create(builder, locEnd, yieldedValue);
 }
 
 void OpenACCRecipeBuilderBase::createFirstprivateRecipeCopy(
@@ -615,8 +628,9 @@ void OpenACCRecipeBuilderBase::createReductionRecipeCombiner(
 
     mlir::Value zero =
         builder.getConstInt(loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), 0);
-    mlir::Value itr = cir::AllocaOp::create(
-        builder, loc, itrPtrTy, "itr", cgf.cgm.getSize(cgf.getPointerAlign()));
+    mlir::Value itr =
+        cir::AllocaOp::create(builder, loc, itrPtrTy, "itr",
+                              builder.getAlignmentAttr(cgf.getPointerAlign()));
     builder.CIRBaseBuilderTy::createStore(loc, zero, itr);
 
     builder.setInsertionPointAfter(builder.createFor(
