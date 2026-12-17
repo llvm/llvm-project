@@ -653,16 +653,8 @@ MCRegister SPIRVNonSemanticDebugHandler::getOrEmitOpTypeInt32Reg(
 
 MCRegister SPIRVNonSemanticDebugHandler::findOrEmitOpTypeVoid(
     SPIRV::ModuleAnalysisInfo &MAI) {
-  for (const MachineInstr *MI : MAI.getMSInstrs(SPIRV::MB_TypeConstVars)) {
-    if (MI->getOpcode() == SPIRV::OpTypeVoid)
-      return MAI.getRegisterAlias(MI->getMF(), MI->getOperand(0).getReg());
-  }
-  MCRegister Reg = MAI.getNextIDRegister();
-  MCInst Inst;
-  Inst.setOpcode(SPIRV::OpTypeVoid);
-  Inst.addOperand(MCOperand::createReg(Reg));
-  emitMCInst(Inst);
-  return Reg;
+  return MAI.findOrEmitType(SPIRV::OpTypeVoid, {},
+                            [this](MCInst &Inst) { emitMCInst(Inst); });
 }
 
 // Whether declaring \p BT's SPIR-V type would require a capability. The type
@@ -697,18 +689,17 @@ MCRegister SPIRVNonSemanticDebugHandler::findOrEmitScalarType(
   if (!Inserted)
     return CacheIt->second;
 
-  // The backend writes every integer type with signedness 0, so a signed and
-  // an unsigned DIBasicType of the same width share one OpTypeInt.
-  for (const MachineInstr *MI : MAI.getMSInstrs(SPIRV::MB_TypeConstVars)) {
-    if (MI->getOpcode() != Opcode)
-      continue;
-    if (IsBool || (MI->getOperand(1).getImm() == Width &&
-                   (IsFloat || MI->getOperand(2).getImm() == 0))) {
-      CacheIt->second =
-          MAI.getRegisterAlias(MI->getMF(), MI->getOperand(0).getReg());
-      return CacheIt->second;
-    }
+  SmallVector<MCOperand> Operands;
+  if (!IsBool) {
+    Operands.push_back(MCOperand::createImm(Width));
+    // The backend writes every integer type with signedness 0, so a signed and
+    // an unsigned DIBasicType of the same width share one OpTypeInt.
+    if (!IsFloat)
+      Operands.push_back(MCOperand::createImm(0));
   }
+  CacheIt->second = MAI.findType(Opcode, Operands);
+  if (CacheIt->second.isValid())
+    return CacheIt->second;
 
   // A non-semantic instruction "has no semantic impact, and can be safely
   // removed from the module", so debug info must leave the module's
@@ -718,18 +709,9 @@ MCRegister SPIRVNonSemanticDebugHandler::findOrEmitScalarType(
   if (scalarTypeNeedsCapability(BT))
     return MCRegister();
 
-  MCRegister Reg = MAI.getNextIDRegister();
-  MCInst Inst;
-  Inst.setOpcode(Opcode);
-  Inst.addOperand(MCOperand::createReg(Reg));
-  if (!IsBool) {
-    Inst.addOperand(MCOperand::createImm(Width));
-    if (!IsFloat)
-      Inst.addOperand(MCOperand::createImm(0));
-  }
-  emitMCInst(Inst);
-  CacheIt->second = Reg;
-  return Reg;
+  CacheIt->second = MAI.findOrEmitType(
+      Opcode, Operands, [this](MCInst &Inst) { emitMCInst(Inst); });
+  return CacheIt->second;
 }
 
 // Whether the constant \p MI holds \p Value, read as two words when \p IsWide.
@@ -826,19 +808,10 @@ MCRegister SPIRVNonSemanticDebugHandler::findOrEmitScalarConstant(
 
 MCRegister SPIRVNonSemanticDebugHandler::findOrEmitOpTypeInt32(
     SPIRV::ModuleAnalysisInfo &MAI) {
-  for (const MachineInstr *MI : MAI.getMSInstrs(SPIRV::MB_TypeConstVars)) {
-    if (MI->getOpcode() == SPIRV::OpTypeInt &&
-        MI->getOperand(1).getImm() == 32 && MI->getOperand(2).getImm() == 0)
-      return MAI.getRegisterAlias(MI->getMF(), MI->getOperand(0).getReg());
-  }
-  MCRegister Reg = MAI.getNextIDRegister();
-  MCInst Inst;
-  Inst.setOpcode(SPIRV::OpTypeInt);
-  Inst.addOperand(MCOperand::createReg(Reg));
-  Inst.addOperand(MCOperand::createImm(32)); // width
-  Inst.addOperand(MCOperand::createImm(0));  // signedness (unsigned)
-  emitMCInst(Inst);
-  return Reg;
+  // Width 32, signedness 0 (unsigned).
+  return MAI.findOrEmitType(SPIRV::OpTypeInt,
+                            {MCOperand::createImm(32), MCOperand::createImm(0)},
+                            [this](MCInst &Inst) { emitMCInst(Inst); });
 }
 
 // Each node emits its dependencies first. E.g. for `void f() { struct L; }`,
