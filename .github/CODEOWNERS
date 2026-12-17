@@ -138,7 +138,7 @@
 /mlir/lib/Dialect/Linalg/Transforms/DecomposeLinalgOps.cpp @MaheshRavishankar
 /mlir/lib/Dialect/Linalg/Transforms/DropUnitDims.cpp @MaheshRavishankar
 /mlir/lib/Dialect/Linalg/Transforms/ElementwiseOpFusion.cpp @MaheshRavishankar
-/mlir/lib/Dialect/Linalg/Transforms/Vectorization.cpp @banach-spacee @FedericoBruzzone @Groverkss
+/mlir/lib/Dialect/Linalg/Transforms/Vectorization.cpp @banach-spacee @FedericoBruzzone
 
 # SCF parallel loop fusion in MLIR.
 /mlir/lib/Dialect/SCF/Transforms/ParallelLoopFusion.cpp @Hardcode84
@@ -155,14 +155,14 @@
 /mlir/**/*VectorToSCF* @banach-space @dcaballe @FedericoBruzzone
 /mlir/**/*VectorToLLVM* @banach-space @dcaballe @FedericoBruzzone
 /mlir/**/*X86* @aartbik @dcaballe @adam-smnk
-/mlir/include/mlir/Dialect/Vector @banach-space @dcaballe @FedericoBruzzone @Groverkss
+/mlir/include/mlir/Dialect/Vector @banach-space @dcaballe @FedericoBruzzone
 /mlir/include/mlir/Dialect/Vector/IR @kuhar
-/mlir/lib/Dialect/Vector @banach-space @dcaballe @FedericoBruzzone @Groverkss
+/mlir/lib/Dialect/Vector @banach-space @dcaballe @FedericoBruzzone
 /mlir/lib/Dialect/Vector/Transforms/* @banach-space @dcaballe @FedericoBruzzone
 /mlir/**/*EmulateNarrowType* @dcaballe
 
 # Presburger library in MLIR
-/mlir/**/*Presburger* @Groverkss @Superty
+/mlir/**/*Presburger* @Superty
 
 # Transform Dialect in MLIR.
 /mlir/include/mlir/Dialect/Transform/* @ftynse @nicolasvasilache @rolfmorel
