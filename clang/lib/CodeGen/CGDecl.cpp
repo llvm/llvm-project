@@ -369,6 +369,19 @@ CodeGenFunction::AddInitializerToStaticVarDecl(const VarDecl &D,
   const bool SkipCUDADeviceInit =
       getLangOpts().CUDAIsDevice && !getLangOpts().GPUAllowDeviceInit;
 
+  bool NeedsDtor =
+      D.needsDestruction(getContext()) == QualType::DK_cxx_destructor;
+
+  if (SkipCUDADeviceInit && NeedsDtor) {
+    const auto *RD =
+        D.getType()->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();
+    [[maybe_unused]] const CXXDestructorDecl *Dtor =
+        RD ? RD->getDestructor() : nullptr;
+    assert(Dtor && Dtor->hasTrivialBody() &&
+           "non-empty destructor for a device-side static should have been "
+           "diagnosed by Sema");
+  }
+
   // If constant emission failed, then this should be a C++ static
   // initializer.
   if (!Init) {
@@ -408,24 +421,11 @@ CodeGenFunction::AddInitializerToStaticVarDecl(const VarDecl &D,
   assert(VarSize == CstSize && "Emitted constant has unexpected size");
 #endif
 
-  bool NeedsDtor =
-      D.needsDestruction(getContext()) == QualType::DK_cxx_destructor;
-
   GV->setConstant(
       D.getType().isConstantStorage(getContext(), true, !NeedsDtor));
   GV->replaceInitializer(Init);
 
   emitter.finalize(GV);
-
-  if (SkipCUDADeviceInit && NeedsDtor) {
-    const auto *RD =
-        D.getType()->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();
-    [[maybe_unused]] const CXXDestructorDecl *Dtor =
-        RD ? RD->getDestructor() : nullptr;
-    assert(Dtor && Dtor->hasTrivialBody() &&
-           "non-empty destructor for a device-side static should have been "
-           "diagnosed by Sema");
-  }
 
   // We have a constant initializer, but a nontrivial destructor. We still need
   // to perform a guarded "initialization" in order to register the destructor.
