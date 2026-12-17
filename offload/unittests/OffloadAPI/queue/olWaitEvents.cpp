@@ -135,6 +135,78 @@ TEST_P(olWaitEventsTest, SuccessMultipleEvents) {
   }
 }
 
+TEST_P(olWaitEventsTest, SuccessPendingEvents) {
+  SKIP_IF_FORCE_SYNC_OPS();
+
+  // One queue waits for a set of events that are all still pending when it is
+  // told to: each producer is held behind a host task until the wait has been
+  // issued.  The set is large enough that a device which waits for several
+  // events at a time needs more than one step.
+  constexpr size_t NUM_PRODUCERS = 9;
+  constexpr uint32_t SEED = 0x100;
+
+  // Three words for each producer: a seed, the word the producer writes, and
+  // their sum, written by the waiting queue.
+  void *Mem;
+  ASSERT_SUCCESS(olMemAlloc(Context, Device, OL_ALLOC_TYPE_MANAGED,
+                            NUM_PRODUCERS * 3 * sizeof(uint32_t), &Mem));
+  uint32_t *Data = (uint32_t *)Mem;
+  for (size_t I = 0; I < NUM_PRODUCERS; I++) {
+    Data[3 * I] = SEED;
+    Data[3 * I + 1] = 0;
+    Data[3 * I + 2] = 0;
+  }
+
+  ol_queue_handle_t GateQueue;
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &GateQueue));
+  ManuallyTriggeredTask Gate;
+  ASSERT_SUCCESS(Gate.enqueue(GateQueue));
+
+  uint32_t Idx = 0;
+  void *Base = nullptr;
+  void *ArgPtrs[] = {&Idx, &Base};
+  size_t ArgSizes[] = {sizeof(Idx), sizeof(Base)};
+
+  ol_queue_handle_t Queues[NUM_PRODUCERS];
+  ol_event_handle_t Events[NUM_PRODUCERS];
+  for (size_t I = 0; I < NUM_PRODUCERS; I++) {
+    ASSERT_SUCCESS(olCreateQueue(Context, Device, &Queues[I]));
+    ASSERT_SUCCESS(olWaitEvents(Queues[I], &Gate.CompleteEvent, 1));
+    // sequence(1, Base) stores 1 to Base[1].
+    Idx = 1;
+    Base = &Data[3 * I];
+    ASSERT_SUCCESS(olLaunchKernel(Queues[I], Device, Kernel, &LaunchArgs,
+                                  nullptr, 2, ArgPtrs, ArgSizes));
+    ASSERT_SUCCESS(olCreateEvent(Queues[I], OL_EVENT_FLAGS_NONE, &Events[I]));
+  }
+
+  ol_queue_handle_t Waiter;
+  ASSERT_SUCCESS(olCreateQueue(Context, Device, &Waiter));
+  ASSERT_SUCCESS(olWaitEvents(Waiter, Events, NUM_PRODUCERS));
+  for (size_t I = 0; I < NUM_PRODUCERS; I++) {
+    // sequence(2, Base) stores Base[0] + Base[1] to Base[2].
+    Idx = 2;
+    Base = &Data[3 * I];
+    ASSERT_SUCCESS(olLaunchKernel(Waiter, Device, Kernel, &LaunchArgs, nullptr,
+                                  2, ArgPtrs, ArgSizes));
+  }
+
+  ASSERT_SUCCESS(Gate.trigger());
+  ASSERT_SUCCESS(olSyncQueue(Waiter));
+
+  // A sum taken before its producer ran would be the seed alone.
+  for (size_t I = 0; I < NUM_PRODUCERS; I++)
+    ASSERT_EQ(Data[3 * I + 2], SEED + 1);
+
+  ASSERT_SUCCESS(olDestroyQueue(Waiter));
+  for (size_t I = 0; I < NUM_PRODUCERS; I++) {
+    ASSERT_SUCCESS(olSyncQueue(Queues[I]));
+    ASSERT_SUCCESS(olDestroyQueue(Queues[I]));
+  }
+  ASSERT_SUCCESS(olDestroyQueue(GateQueue));
+  ASSERT_SUCCESS(olMemFree(Context, Mem));
+}
+
 TEST_P(olWaitEventsTest, InvalidNullQueue) {
   ol_event_handle_t Event;
   ASSERT_ERROR(OL_ERRC_INVALID_NULL_HANDLE, olWaitEvents(nullptr, &Event, 1));
