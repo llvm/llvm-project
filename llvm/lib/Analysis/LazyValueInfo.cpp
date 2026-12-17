@@ -375,6 +375,7 @@ public:
 // The actual implementation of the lazy analysis and update.
 class LazyValueInfoImpl {
   const bool PerPredRanges;
+  const unsigned MaxUsesToInspect;
 
   /// Cached results from previous queries
   LazyValueInfoCache TheCache;
@@ -522,6 +523,7 @@ public:
   LazyValueInfoImpl(Function *F, AssumptionCache *AC, const DataLayout &DL,
                     Function *GuardDecl)
       : PerPredRanges(getAnalysisOptions(*F).lvi_per_pred_ranges),
+        MaxUsesToInspect(getAnalysisOptions(*F).lvi_max_uses_to_inspect),
         TheCache(F, PerPredRanges), AC(AC), DL(DL), GuardDecl(GuardDecl) {}
 };
 } // namespace llvm
@@ -1481,12 +1483,20 @@ std::optional<ValueLatticeElement> LazyValueInfoImpl::getValueFromICmpCondition(
       return ValueLatticeElement::getRange(*CR);
   }
 
-  // a - b or ptrtoint(a) - ptrtoint(b) ==/!= 0 if a ==/!= b
+  // a - b or ptrtoaddr(a) - ptrtoaddr(b) ==/!= 0 if a ==/!= b
   Value *X, *Y;
   if (ICI->isEquality() && match(Val, m_Sub(m_Value(X), m_Value(Y)))) {
-    // Peek through ptrtoints
-    match(X, m_PtrToIntSameSize(DL, m_Value(X)));
-    match(Y, m_PtrToIntSameSize(DL, m_Value(Y)));
+    // Pointer icmp only compares address bits, so equality implies equality
+    // for <= address size and inequality implies inequality for >= address
+    // size.
+    if (LHS->getType()->isPtrOrPtrVectorTy()) {
+      unsigned AddrBits = DL.getAddressSizeInBits(LHS->getType());
+      if (EdgePred == ICmpInst::ICMP_EQ ? BitWidth <= AddrBits
+                                        : BitWidth >= AddrBits) {
+        match(X, m_PtrToIntOrAddr(m_Value(X)));
+        match(Y, m_PtrToIntOrAddr(m_Value(Y)));
+      }
+    }
     if ((X == LHS && Y == RHS) || (X == RHS && Y == LHS)) {
       Constant *NullVal = Constant::getNullValue(Val->getType());
       if (EdgePred == ICmpInst::ICMP_EQ)
@@ -1895,7 +1905,6 @@ ValueLatticeElement LazyValueInfoImpl::getValueAtUse(const Use &U,
   // Check whether the only (possibly transitive) use of the value is in a
   // position where V can be constrained by a select or branch condition.
   const Use *CurrU = &U;
-  const unsigned MaxUsesToInspect = 6;
   for (unsigned I = 0; I < MaxUsesToInspect; ++I) {
     std::optional<ValueLatticeElement> CondVal;
     auto *CurrI = cast<Instruction>(CurrU->getUser());

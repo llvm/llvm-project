@@ -275,13 +275,13 @@ Type *SymbolFileType::GetType() {
   return m_type_sp.get();
 }
 
-Type::Type(lldb::user_id_t uid, SymbolFile *symbol_file, ConstString name,
+Type::Type(lldb::user_id_t uid, SymbolFile *symbol_file, std::string name,
            std::optional<uint64_t> byte_size, SymbolContextScope *context,
            user_id_t encoding_uid, EncodingDataType encoding_uid_type,
            const Declaration &decl, const CompilerType &compiler_type,
            ResolveState compiler_type_resolve_state, uint32_t opaque_payload)
-    : std::enable_shared_from_this<Type>(), UserID(uid), m_name(name),
-      m_symbol_file(symbol_file), m_context(context),
+    : std::enable_shared_from_this<Type>(), UserID(uid),
+      m_name(std::move(name)), m_symbol_file(symbol_file), m_context(context),
       m_encoding_uid(encoding_uid), m_encoding_uid_type(encoding_uid_type),
       m_decl(decl), m_compiler_type(compiler_type),
       m_compiler_type_resolve_state(compiler_type ? compiler_type_resolve_state
@@ -309,10 +309,10 @@ void Type::GetDescription(Stream *s, lldb::DescriptionLevel level,
 
   // Call the name accessor to make sure we resolve the type name
   if (show_name) {
-    ConstString type_name = GetName();
-    if (type_name) {
+    std::string type_name = GetName();
+    if (!type_name.empty()) {
       *s << ", name = \"" << type_name << '"';
-      ConstString qualified_type_name(GetQualifiedName());
+      std::string qualified_type_name = GetQualifiedName();
       if (qualified_type_name != type_name) {
         *s << ", qualified = \"" << qualified_type_name << '"';
       }
@@ -375,7 +375,7 @@ void Type::Dump(Stream *s, bool show_context, lldb::DescriptionLevel level) {
   s->Printf("%p: ", static_cast<void *>(this));
   s->Indent();
   *s << "Type" << static_cast<const UserID &>(*this) << ' ';
-  if (m_name)
+  if (!m_name.empty())
     *s << ", name = \"" << m_name << "\"";
 
   if (m_byte_size_has_value)
@@ -439,17 +439,16 @@ void Type::Dump(Stream *s, bool show_context, lldb::DescriptionLevel level) {
   s->EOL();
 }
 
-ConstString Type::GetName() {
-  if (!m_name)
+std::string Type::GetName() {
+  if (m_name.empty())
     m_name = GetForwardCompilerType().GetTypeName();
   return m_name;
 }
 
-ConstString Type::GetBaseName() {
-  return GetForwardCompilerType().GetTypeName(/*BaseOnly*/ true);
+void Type::DumpTypeName(Stream *s) {
+  std::string name = GetName();
+  s->PutCString(name.empty() ? "<invalid-type-name>" : name);
 }
-
-void Type::DumpTypeName(Stream *s) { GetName().Dump(s, "<invalid-type-name>"); }
 
 Type *Type::GetEncodingType() {
   if (m_encoding_type == nullptr && m_encoding_uid != LLDB_INVALID_UID)
@@ -588,7 +587,7 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
   if (m_resolving_compiler_type) {
     LLDB_LOG(GetLog(LLDBLog::Symbols),
              "Cycle detected while resolving type {0:x} ({1})", GetID(),
-             m_name.AsCString("<anonymous>"));
+             m_name.empty() ? "<anonymous>" : m_name.c_str());
     return false;
   }
   llvm::SaveAndRestore<bool> guard(m_resolving_compiler_type, true);
@@ -597,6 +596,19 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
   Type *encoding_type = nullptr;
   if (!m_compiler_type.IsValid()) {
     encoding_type = GetEncodingType();
+    auto make_pointer_type = [this](CompilerType pointee_type) {
+      if (m_payload != LLDB_DEFAULT_ADDRESS_SPACE_ID) {
+        if (llvm::Expected<CompilerType> qualified_or_err =
+                pointee_type.AddAddressSpaceModifier(m_payload)) {
+          pointee_type = *qualified_or_err;
+        } else {
+          LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), qualified_or_err.takeError(),
+                         "Unable to add address space modifier: {0}");
+        }
+      }
+      return pointee_type.GetPointerType();
+    };
+
     if (encoding_type) {
       switch (m_encoding_uid_type) {
       case eEncodingIsUID: {
@@ -631,15 +643,14 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
 
       case eEncodingIsTypedefUID:
         m_compiler_type = encoding_type->GetForwardCompilerType().CreateTypedef(
-            m_name.AsCString("__lldb_invalid_typedef_name"),
+            m_name.empty() ? "__lldb_invalid_typedef_name" : m_name.c_str(),
             GetSymbolFile()->GetDeclContextContainingUID(GetID()), m_payload);
-        m_name.Clear();
+        m_name.clear();
         break;
 
       case eEncodingIsPointerUID:
-        m_compiler_type = encoding_type->GetForwardCompilerType()
-                              .AddAddressSpaceModifier(m_payload)
-                              .GetPointerType();
+        m_compiler_type =
+            make_pointer_type(encoding_type->GetForwardCompilerType());
         break;
 
       case eEncodingIsLValueReferenceUID:
@@ -697,14 +708,12 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
 
         case eEncodingIsTypedefUID:
           m_compiler_type = void_compiler_type.CreateTypedef(
-              m_name.AsCString("__lldb_invalid_typedef_name"),
+              m_name.empty() ? "__lldb_invalid_typedef_name" : m_name.c_str(),
               GetSymbolFile()->GetDeclContextContainingUID(GetID()), m_payload);
           break;
 
         case eEncodingIsPointerUID:
-          m_compiler_type =
-              void_compiler_type.AddAddressSpaceModifier(m_payload)
-                  .GetPointerType();
+          m_compiler_type = make_pointer_type(void_compiler_type);
           break;
 
         case eEncodingIsLValueReferenceUID:
@@ -796,7 +805,7 @@ CompilerType Type::GetForwardCompilerType() {
   return m_compiler_type;
 }
 
-ConstString Type::GetQualifiedName() {
+std::string Type::GetQualifiedName() {
   return GetForwardCompilerType().GetTypeName();
 }
 
@@ -885,12 +894,6 @@ TypeAndOrName::TypeAndOrName(TypeSP &in_type_sp) {
   }
 }
 
-TypeAndOrName::TypeAndOrName(const char *in_type_str)
-    : m_type_name(in_type_str) {}
-
-TypeAndOrName::TypeAndOrName(ConstString &in_type_const_string)
-    : m_type_name(in_type_const_string) {}
-
 bool TypeAndOrName::operator==(const TypeAndOrName &other) const {
   if (m_compiler_type != other.m_compiler_type)
     return false;
@@ -903,24 +906,16 @@ bool TypeAndOrName::operator!=(const TypeAndOrName &other) const {
   return !(*this == other);
 }
 
-ConstString TypeAndOrName::GetName() const {
-  if (m_type_name)
+std::string TypeAndOrName::GetName() const {
+  if (!m_type_name.empty())
     return m_type_name;
   if (m_compiler_type)
     return m_compiler_type.GetTypeName();
-  return ConstString("<invalid>");
+  return "<invalid>";
 }
 
-void TypeAndOrName::SetName(ConstString type_name) {
-  m_type_name = type_name;
-}
-
-void TypeAndOrName::SetName(const char *type_name_cstr) {
-  m_type_name.SetCString(type_name_cstr);
-}
-
-void TypeAndOrName::SetName(llvm::StringRef type_name) {
-  m_type_name.SetString(type_name);
+void TypeAndOrName::SetName(std::string type_name) {
+  m_type_name = std::move(type_name);
 }
 
 void TypeAndOrName::SetTypeSP(lldb::TypeSP type_sp) {
@@ -938,15 +933,15 @@ void TypeAndOrName::SetCompilerType(CompilerType compiler_type) {
 }
 
 bool TypeAndOrName::IsEmpty() const {
-  return !((bool)m_type_name || (bool)m_compiler_type);
+  return m_type_name.empty() && !m_compiler_type;
 }
 
 void TypeAndOrName::Clear() {
-  m_type_name.Clear();
+  m_type_name.clear();
   m_compiler_type.Clear();
 }
 
-bool TypeAndOrName::HasName() const { return (bool)m_type_name; }
+bool TypeAndOrName::HasName() const { return !m_type_name.empty(); }
 
 bool TypeAndOrName::HasCompilerType() const {
   return m_compiler_type.IsValid();
@@ -1071,24 +1066,24 @@ ModuleSP TypeImpl::GetModule() const {
   return nullptr;
 }
 
-ConstString TypeImpl::GetName() const {
+std::string TypeImpl::GetName() const {
   ModuleSP module_sp;
   if (CheckModule(module_sp)) {
     if (m_dynamic_type)
       return m_dynamic_type.GetTypeName();
     return m_static_type.GetTypeName();
   }
-  return ConstString();
+  return {};
 }
 
-ConstString TypeImpl::GetDisplayTypeName() const {
+std::string TypeImpl::GetDisplayTypeName() const {
   ModuleSP module_sp;
   if (CheckModule(module_sp)) {
     if (m_dynamic_type)
       return m_dynamic_type.GetDisplayTypeName();
     return m_static_type.GetDisplayTypeName();
   }
-  return ConstString();
+  return {};
 }
 
 TypeImpl TypeImpl::GetPointerType() const {
@@ -1226,9 +1221,9 @@ bool TypeMemberFunctionImpl::IsValid() {
   return m_type.IsValid() && m_kind != lldb::eMemberFunctionKindUnknown;
 }
 
-ConstString TypeMemberFunctionImpl::GetName() const { return m_name; }
+llvm::StringRef TypeMemberFunctionImpl::GetName() const { return m_name; }
 
-ConstString TypeMemberFunctionImpl::GetMangledName() const {
+std::string TypeMemberFunctionImpl::GetMangledName() const {
   return m_decl.GetMangledName();
 }
 
@@ -1242,14 +1237,18 @@ bool TypeMemberFunctionImpl::GetDescription(Stream &stream) {
   switch (m_kind) {
   case lldb::eMemberFunctionKindUnknown:
     return false;
-  case lldb::eMemberFunctionKindConstructor:
-    stream.Printf("constructor for %s",
-                  m_type.GetTypeName().AsCString("<unknown>"));
+  case lldb::eMemberFunctionKindConstructor: {
+    std::string type_name = m_type.GetTypeName();
+    stream.Format("constructor for {0}",
+                  type_name.empty() ? "<unknown>" : type_name);
     break;
-  case lldb::eMemberFunctionKindDestructor:
-    stream.Printf("destructor for %s",
-                  m_type.GetTypeName().AsCString("<unknown>"));
+  }
+  case lldb::eMemberFunctionKindDestructor: {
+    std::string type_name = m_type.GetTypeName();
+    stream.Format("destructor for {0}",
+                  type_name.empty() ? "<unknown>" : type_name);
     break;
+  }
   case lldb::eMemberFunctionKindInstanceMethod:
     stream.Format("instance method {0} of type {1}", m_name,
                   m_decl.GetDeclContext().GetName());
@@ -1283,9 +1282,9 @@ CompilerType TypeMemberFunctionImpl::GetArgumentAtIndex(size_t idx) const {
 }
 
 TypeEnumMemberImpl::TypeEnumMemberImpl(const lldb::TypeImplSP &integer_type_sp,
-                                       ConstString name,
+                                       std::string name,
                                        const llvm::APSInt &value)
-    : m_integer_type_sp(integer_type_sp), m_name(name), m_value(value),
-      m_valid((bool)name && (bool)integer_type_sp)
+    : m_integer_type_sp(integer_type_sp), m_name(std::move(name)),
+      m_value(value), m_valid(!m_name.empty() && (bool)integer_type_sp)
 
 {}
