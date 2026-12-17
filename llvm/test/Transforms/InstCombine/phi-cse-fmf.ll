@@ -57,3 +57,32 @@ merge:
   call void @use(float %p2)
   ret float %p1
 }
+
+; PHIs can carry metadata such as !annotation. The surviving PHI must not keep metadata
+; that the replaced PHI did not have.
+define float @phi_cse_drops_annotation(float %x, i1 %c) {
+; CHECK-LABEL: define float @phi_cse_drops_annotation(
+; CHECK-SAME: float [[X:%.*]], i1 [[C:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br i1 [[C]], label %[[B:.*]], label %[[MERGE:.*]]
+; CHECK:       [[B]]:
+; CHECK-NEXT:    [[XB:%.*]] = fadd float [[X]], 1.000000e+00
+; CHECK-NEXT:    br label %[[MERGE]]
+; CHECK:       [[MERGE]]:
+; CHECK-NEXT:    [[P2:%.*]] = phi float [ [[XB]], %[[B]] ], [ 0.000000e+00, %[[ENTRY]] ]{{$}}
+; CHECK-NEXT:    call void @use(float [[P2]])
+; CHECK-NEXT:    ret float [[P2]]
+;
+entry:
+  br i1 %c, label %b, label %merge
+b:
+  %xb = fadd float %x, 1.0
+  br label %merge
+merge:
+  %p1 = phi float [ %xb, %b ], [ 0.0, %entry ]
+  %p2 = phi float [ %xb, %b ], [ 0.0, %entry ], !annotation !0
+  call void @use(float %p2)
+  ret float %p1
+}
+
+!0 = !{!"section"}
