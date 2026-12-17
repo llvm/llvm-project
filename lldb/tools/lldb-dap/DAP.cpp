@@ -668,10 +668,13 @@ llvm::Error DAP::RunPreRunCommands() {
 }
 
 void DAP::RunPostRunCommands() {
-  llvm::consumeError(RunLLDBCommands("postRunCommands",
-                                     configuration.postRunCommands,
-                                     GetTargetContext(target),
-                                     /*stop_on_error=*/false));
+  if (auto error =
+          RunLLDBCommands("postRunCommands", configuration.postRunCommands,
+                          GetTargetContext(target),
+                          /*stop_on_error=*/false)) {
+    std::string message = llvm::toString(std::move(error));
+    SendOutput(OutputType::Important, message);
+  }
 }
 
 void DAP::RunStopCommands(const lldb::SBThread &thread) {
