@@ -479,6 +479,89 @@ define i64 @test4(i64 %a) {
   ret i64 %2
 }
 
+define i32 @insert_imm16_i32_0(i32 %w) {
+; CHECK-LABEL: insert_imm16_i32_0:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movk w0, #43981
+; CHECK-NEXT:    ret
+  %masked = and i32 %w, -65536
+  %result = or i32 %masked, 43981
+  ret i32 %result
+}
+
+define i32 @insert_imm16_i32_16(i32 %w) {
+; CHECK-LABEL: insert_imm16_i32_16:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movk w0, #43981, lsl #16
+; CHECK-NEXT:    ret
+  %masked = and i32 %w, 65535
+  %result = or i32 %masked, -1412628480
+  ret i32 %result
+}
+
+define i64 @insert_imm16_i64_0(i64 %w) {
+; CHECK-LABEL: insert_imm16_i64_0:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movk x0, #43981
+; CHECK-NEXT:    ret
+  %masked = and i64 %w, -65536
+  %result = or i64 %masked, 43981
+  ret i64 %result
+}
+
+define i64 @insert_imm16_i64_16(i64 %w) {
+; CHECK-LABEL: insert_imm16_i64_16:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movk x0, #43981, lsl #16
+; CHECK-NEXT:    ret
+  %masked = and i64 %w, -4294901761
+  %result = or i64 %masked, 2882338816
+  ret i64 %result
+}
+
+define i64 @insert_imm16_i64_32(i64 %w) {
+; CHECK-LABEL: insert_imm16_i64_32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movk x0, #43981, lsl #32
+; CHECK-NEXT:    ret
+  %masked = and i64 %w, -281470681743361
+  %result = or i64 %masked, 188896956645376
+  ret i64 %result
+}
+
+define i64 @insert_imm16_i64_48(i64 %w) {
+; CHECK-LABEL: insert_imm16_i64_48:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    movk x0, #43981, lsl #48
+; CHECK-NEXT:    ret
+  %masked = and i64 %w, 281474976710655
+  %result = or i64 %masked, -6067193122998190080
+  ret i64 %result
+}
+
+define i32 @insert_imm16_unaligned(i32 %w) {
+; CHECK-LABEL: insert_imm16_unaligned:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov w8, #43981 // =0xabcd
+; CHECK-NEXT:    bfi w0, w8, #8, #16
+; CHECK-NEXT:    ret
+  %masked = and i32 %w, 4278190335
+  %result = or i32 %masked, 11259136
+  ret i32 %result
+}
+
+define i32 @insert_imm16_with_extra_bit(i32 %w) {
+; CHECK-LABEL: insert_imm16_with_extra_bit:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov w8, #-21555 // =0xffffabcd
+; CHECK-NEXT:    orr w9, w0, #0x1ffff
+; CHECK-NEXT:    and w0, w9, w8
+; CHECK-NEXT:    ret
+  %masked = and i32 %w, -65536
+  %result = or i32 %masked, 109517
+  ret i32 %result
+}
+
 ; Don't generate BFI/BFXIL if the immediate can be encoded in the ORR.
 define i32 @test5(i32 %a) {
 ; CHECK-LABEL: test5:
