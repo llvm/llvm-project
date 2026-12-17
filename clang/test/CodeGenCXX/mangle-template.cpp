@@ -452,3 +452,19 @@ namespace GH88592 {
   // ill-formed symbol.
   // ABICOMPAT23: @_ZN7GH885921fIiTnPNS_1AIXsrIT_EE5valueEEELPNS1_ILb0EEE0EEEvv
 } // namespace GH88592
+
+#if __cplusplus >= 202002L
+namespace substituted_subobject {
+  struct T { int x[2]; } t;
+  int g(const int *, int);
+  template <const int *P> struct S {
+    template <class U> static auto f(U u) -> decltype(g(P, u)) { return 0; }
+  };
+  void use() {
+    // CXX20: call {{.*}} @_ZN21substituted_subobject1SIXadsoKiL_ZNS_1tEEEEE1fIiEEDTcl1gadsoS1_L_ZNS_1tEEEfp_EET_(
+    S<&t.x[0]>::f(1);
+    // CXX20: call {{.*}} @_ZN21substituted_subobject1SIXadsoKiL_ZNS_1tEE4EEE1fIiEEDTcl1gadsoS1_L_ZNS_1tEE4Efp_EET_(
+    S<&t.x[1]>::f(1);
+  }
+} // namespace substituted_subobject
+#endif
