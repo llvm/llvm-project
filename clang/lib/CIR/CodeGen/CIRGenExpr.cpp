@@ -2456,8 +2456,11 @@ CIRGenFunction::getOrCreateOpaqueRValueMapping(const OpaqueValueExpr *e) {
 
 LValue CIRGenFunction::emitCompoundLiteralLValue(const CompoundLiteralExpr *e) {
   if (e->isFileScope()) {
-    cgm.errorNYI(e->getSourceRange(), "emitCompoundLiteralLValue: FileScope");
-    return {};
+    cir::GlobalOp globalOp = cgm.getAddrOfConstantCompoundLiteral(e);
+    mlir::Value addr = builder.createGetGlobal(globalOp);
+    CharUnits align = CharUnits::fromQuantity(globalOp.getAlignment().value());
+    return makeAddrLValue(Address(addr, align), e->getType(),
+                          AlignmentSource::Decl);
   }
 
   if (e->getType()->isVariablyModifiedType())
@@ -3106,7 +3109,7 @@ mlir::Value CIRGenFunction::emitAlloca(StringRef name, mlir::Type ty,
   // the lowering pass instead.
   cir::PointerType localVarPtrTy =
       builder.getPointerTo(ty, getCIRAllocaAddressSpace());
-  mlir::IntegerAttr alignIntAttr = cgm.getSize(alignment);
+  mlir::IntegerAttr alignIntAttr = builder.getAlignmentAttr(alignment);
 
   mlir::Value addr;
   {
@@ -3244,7 +3247,7 @@ Address CIRGenFunction::createTempAllocaWithoutCast(
   cir::AllocaOp alloca = ip.isSet()
                              ? createTempAlloca(ty, loc, name, ip, arraySize)
                              : createTempAlloca(ty, loc, name, arraySize);
-  alloca.setAlignmentAttr(cgm.getSize(align));
+  alloca.setAlignment(align.getQuantity());
   return Address(alloca, ty, align);
 }
 

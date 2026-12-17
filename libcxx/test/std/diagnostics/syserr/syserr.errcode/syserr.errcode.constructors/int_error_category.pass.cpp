@@ -10,12 +10,19 @@
 
 // class error_code
 
-// error_code(int val, const error_category& cat);
+//   error_code(int val, const error_category& cat);
+//   error_condition(int, const error_category&&) = delete;
 
 #include <system_error>
 #include <cassert>
 
+#include "../../syserr_helpers.h"
 #include "test_macros.h"
+
+static_assert(std::is_constructible<std::error_code, int, const std::error_category&>::value, "");
+static_assert(std::is_constructible<std::error_code, int, const custom_category&>::value, "");
+LIBCPP_NON_FROZEN_STATIC_ASSERT(!std::is_constructible<std::error_code, int, std::error_category>::value, "");
+LIBCPP_NON_FROZEN_STATIC_ASSERT(!std::is_constructible<std::error_code, int, custom_category>::value, "");
 
 int main(int, char**)
 {

@@ -505,11 +505,12 @@ void FactsGenerator::handleAssignment(const Expr *TargetExpr,
     return;
   }
   // Kill the old loans of the destination origin and flow the new loans
-  // from the source origin.
+  // from the source origin. The LHS may have no value origins, e.g. a derived
+  // class that is not a GSL pointer calling its GSL pointer base's operator=.
   OriginList *Dst = LHSList->peelOuterOrigin();
-  if (Dst->getLength() == RHSList->getLength())
+  if (Dst && Dst->getLength() == RHSList->getLength())
     flow(Dst, RHSList, /*Kill=*/true);
-  else
+  else if (Dst)
     // A user-defined operator= may take another type, e.g. a GSL pointer
     // assigned from `int **`. Like construction from a raw pointer, flow only
     // the outermost origin.
@@ -522,7 +523,7 @@ void FactsGenerator::handleAssignment(const Expr *TargetExpr,
   if (!TargetExpr->isGLValue())
     LHSList = Dst;
   if (OriginList *Result = getOriginsList(*TargetExpr);
-      Result && Result->getLength() == LHSList->getLength())
+      Result && LHSList && Result->getLength() == LHSList->getLength())
     flow(Result, LHSList, /*Kill=*/true);
 }
 

@@ -245,6 +245,7 @@ add_unittest_framework_library(
     .LibcTest
     .ErrnoCheckingTest
     .string_utils
+    libc.hdr.fenv_macros
     libc.src.__support.CPP.array
     libc.src.__support.FPUtil.fp_bits
     libc.src.__support.FPUtil.fpbits_str

@@ -196,7 +196,7 @@ static StringRef getOutputSectionName(const ModuleSummaryIndex &Index,
 /// found, the Reason will give the last reason for the failure (last, in the
 /// order of CalleeSummaryList entries). If no definition can be imported,
 /// sets \p SummaryForDeclImport to the last legal candidate whose declaration
-/// may still be needed.
+/// may still be needed. \p AllowNoInline accepts noinline candidates.
 ///
 /// FIXME: select "best" instead of first that fits. But what is "best"?
 /// - The smallest: more likely to be inlined.
@@ -212,6 +212,7 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
              StringRef CallerOutputSection, GlobalValue::GUID CalleeGUID,
              const GlobalValueSummary *&SummaryForDeclImport,
              FunctionImporter::ImportFailureReason &Reason,
+             bool AllowNoInline,
              bool &RejectedDueToDifferentOutputSections) {
   // Records the last summary that is eligible for a declaration import.
   SummaryForDeclImport = nullptr;
@@ -234,8 +235,10 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
       continue;
     }
 
-    // Don't bother importing the definition if we can't inline it anyway.
-    if (Summary->fflags().NoInline && !Opts.force_import_all) {
+    // Don't bother importing the definition if we can't inline it anyway,
+    // unless the caller requested it for another reason.
+    if (Summary->fflags().NoInline && !Opts.force_import_all &&
+        !AllowNoInline) {
       SummaryForDeclImport = Summary;
       Reason = FunctionImporter::ImportFailureReason::NoInline;
       continue;
@@ -940,6 +943,9 @@ void ModuleImportsManager::computeImportForFunction(
         Edge.second.getHotness() == CalleeInfo::HotnessType::Hot;
     bool IsCriticalCallsite =
         Edge.second.getHotness() == CalleeInfo::HotnessType::Critical;
+    // A critical edge requests the import explicitly, so it may import a
+    // noinline callee that a non-critical edge rejected at a higher threshold.
+    bool AllowNoInline = IsCriticalCallsite && Opts.import_critical_noinline;
 
     const FunctionSummary *ResolvedCalleeSummary = nullptr;
     if (CalleeSummary) {
@@ -960,7 +966,8 @@ void ModuleImportsManager::computeImportForFunction(
     } else {
       // If we already rejected importing a callee at the same or higher
       // threshold, don't waste time calling selectCallee.
-      if (PreviouslyVisited && NewThreshold <= ProcessedThreshold) {
+      if (PreviouslyVisited && NewThreshold <= ProcessedThreshold &&
+          !AllowNoInline) {
         LLVM_DEBUG(
             dbgs() << "ignored! Target was already rejected with Threshold "
             << ProcessedThreshold << "\n");
@@ -986,7 +993,7 @@ void ModuleImportsManager::computeImportForFunction(
       CalleeSummary = selectCallee(
           Opts, Index, VI.getSummaryList(), NewThreshold, Summary.modulePath(),
           CallerOutputSection, VI.getGUID(), SummaryForDeclImport, Reason,
-          RejectedDueToDifferentOutputSections);
+          AllowNoInline, RejectedDueToDifferentOutputSections);
       if (!CalleeSummary) {
         // There isn't a callee for definition import but one for declaration
         // import.
@@ -1003,7 +1010,8 @@ void ModuleImportsManager::computeImportForFunction(
         // we would have already inserted with NewThreshold above). Also
         // update failure info if requested.
         if (PreviouslyVisited) {
-          ProcessedThreshold = NewThreshold;
+          ProcessedThreshold =
+              std::max<float>(ProcessedThreshold, NewThreshold);
           if (Opts.print_import_failures) {
             assert(FailureInfo &&
                    "Expected FailureInfo for previously rejected candidate");
@@ -1037,6 +1045,8 @@ void ModuleImportsManager::computeImportForFunction(
           continue;
         }
       }
+
+      ProcessedThreshold = std::max<float>(ProcessedThreshold, NewThreshold);
 
       // "Resolve" the summary
       CalleeSummary = CalleeSummary->getBaseObject();

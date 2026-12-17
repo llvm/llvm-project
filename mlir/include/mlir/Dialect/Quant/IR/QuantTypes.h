@@ -648,9 +648,6 @@ public:
   /// Methods for support type inquiry through isa, cast, and dyn_cast.
   static bool classof(mlir::Type type);
 
-  // Printer
-  void print(mlir::AsmPrinter &printer) const;
-
   static constexpr llvm::StringLiteral getMnemonic() { return {"quantile"}; }
 
   static constexpr llvm::StringLiteral name = "quantile";
