@@ -441,7 +441,6 @@ class Operation(ir.OpView):
     Register patterns with `patterns.add(root, match_and_rewrite, benefit=1)`.
     Do not use `patterns.add_conversion()` here. The canonicalizer's greedy
     rewrite driver cannot apply conversion patterns.
-
     MLIR may call the hook multiple times, even when the operation does not
     appear in the IR. Avoid side effects other than adding patterns.
     The context keeps the hook alive. To avoid a reference cycle, use
