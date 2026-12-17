@@ -8,6 +8,7 @@
 // DEFINE:    -shared-libs=%native_mlir_runner_utils,%native_mlir_c_runner_utils
 
 // RUN: %{compile}
+// RUN: FileCheck %s --input-file=%t --check-prefix=CHECK-IR
 
 // RUN: %{run} | FileCheck %s --check-prefix=F32
 
@@ -23,9 +24,14 @@
 /// nonzero initial accumulator.
 ///
 /// The matrix creation helpers cast the inputs to dynamic shapes. The tile
-/// sizes (2, [4], 1) don't evenly divide the matrix dimensions (5, 15, 3), so
+/// sizes (8, [8], 4) don't evenly divide the matrix dimensions (5, 15, 3), so
 /// the test exercises masked vectorization with masks computed from runtime
 /// dimensions and the SVE vector length.
+///
+/// The f32 contractions lower to indexed FMLAs; integer contractions use
+/// outer products because indexed MLAs [1] are not supported yet.
+///
+/// [1] https://support.arm.com/documentation/111181/2025-09_ASL1/SVE-Instructions/MLA--indexed---Multiply-add-by-indexed-element-
 //===----------------------------------------------------------------------===//
 
 //===----------------------------------------------------------------------===//
@@ -33,6 +39,8 @@
 //
 // Computes matrix multiplication with f32 inputs and an f32 accumulator.
 //===----------------------------------------------------------------------===//
+// CHECK-IR-LABEL: llvm.func @matmul_f32
+// CHECK-IR-COUNT-64: arm_sve.intr.fmla.lane
 func.func @matmul_f32() {
   %A, %B, %C_in = func.call @create_matrices_f32()
     : () -> (tensor<?x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>)
@@ -169,21 +177,29 @@ module attributes {transform.with_named_sequence} {
       : (!transform.op<"func.func">) -> !transform.any_op
 
     // Step 1: Tile
-    %tiled_matmul, %loops:3 = transform.structured.tile_using_for %matmul tile_sizes [2, [4], 1]
+    %tiled_matmul, %loops:3 = transform.structured.tile_using_for %matmul tile_sizes [8, [8], 4]
       : (!transform.any_op) -> (!transform.any_op, !transform.any_op, !transform.any_op, !transform.any_op)
 
     // Step 2: Vectorize
-    transform.structured.vectorize %tiled_matmul vector_sizes [2, [4], 1] : !transform.any_op
+    transform.structured.vectorize %tiled_matmul vector_sizes [8, [8], 4] create_named_contraction : !transform.any_op
 
-    // Step 3: Lower vector.multi_reduction to vector.contract (+ some helpful patterns)
+    // Step 3: Simplify transfers and remove compute masks. Masked reads pad
+    // with zeros, and masked writes discard results outside the output shape.
     transform.apply_patterns to %func {
-      transform.apply_patterns.vector.reduction_to_contract
       transform.apply_patterns.vector.transfer_permutation_patterns
       transform.apply_patterns.vector.lower_masked_transfers
       transform.apply_patterns.vector.sink_ops
+      transform.apply_patterns.vector.remove_masks_from_compute_ops
     } : !transform.op<"func.func">
 
-    // Step 4: Lower vector.contract to vector.fma
+    // Step 4: Unroll to one row and lower f32 contractions to indexed FMLAs.
+    // Note: Integer indexed MLAs [1] are left as TODO.
+    transform.apply_patterns to %func {
+      transform.apply_patterns.vector.unroll_contract [1, 8, 4]
+      transform.apply_patterns.arm_sve.vector_contract_to_indexed_fmla
+    } : !transform.op<"func.func">
+
+    // Step 5: Lower the remaining integer contractions via outer products.
     transform.apply_patterns to %func {
       transform.apply_patterns.vector.lower_contraction lowering_strategy = "outerproduct"
       transform.apply_patterns.vector.lower_outerproduct

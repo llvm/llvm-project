@@ -42,8 +42,8 @@ def escape_binary(message):
     Escape the binary message using the process described in the GDB server
     protocol documentation.
 
-    Most bytes are sent through as-is, but $, #, and { are escaped by writing
-    a { followed by the original byte mod 0x20.
+    Most bytes are sent through as-is, but $, #, and } are escaped by writing
+    a } followed by the original byte XOR 0x20.
     """
     out = ""
     for c in message:

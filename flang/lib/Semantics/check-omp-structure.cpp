@@ -4339,12 +4339,9 @@ bool OmpStructureChecker::CheckReductionOperator(
     const parser::Name *name{std::get_if<parser::Name>(&procD.u)};
     bool valid{false};
     if (name && name->symbol) {
-      const SourceName &realName{name->symbol->GetUltimate().name()};
-      valid =
-          llvm::is_contained({"max", "min", "iand", "ior", "ieor"}, realName);
-      if (!valid) {
-        valid = name->symbol->GetUltimate().detailsIf<UserReductionDetails>();
-      }
+      const Symbol &ultimate{name->symbol->GetUltimate()};
+      valid = IsAllowedReductionFunction(ultimate.name()) ||
+          ultimate.detailsIf<UserReductionDetails>();
     }
     if (!valid) {
       context_.Say(source,
