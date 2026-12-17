@@ -677,6 +677,8 @@ struct WarpOpTransferWrite : public WarpDistributionPattern {
     if (maskOp)
       lastNode = maskOp.getMaskableOp();
     auto writeOp = dyn_cast_or_null<vector::TransferWriteOp>(lastNode);
+    // A write to a tensor has a result, which may be yielded by the warp op.
+    // Moving it out of the warp op would leave the yield with a dangling use.
     if (!writeOp || writeOp->getNumResults() != 0)
       return failure();
 
