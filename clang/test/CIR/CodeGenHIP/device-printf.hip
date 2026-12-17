@@ -299,12 +299,12 @@ __device__ void bf() { printf(brace_fmt, "x"); }
 // BUFFERED-LABEL: @_Z2cxv(
 // BUFFERED: [[BUF:%.*]] = call{{.*}} ptr addrspace(1) @__printf_alloc(i32 20)
 // BUFFERED: store i32 82, ptr addrspace(1) [[BUF]], align 4
-// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i32 4
+// BUFFERED: [[P0:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[BUF]], i64 4
 // BUFFERED: store i64 748964781523690102, ptr addrspace(1) [[P0]], align 8
-// BUFFERED: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], i32 8
+// BUFFERED: [[P1:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P0]], i64 8
 // "cx\0" as a little-endian i32 chunk, then padding.
 // BUFFERED: store i32 30819, ptr addrspace(1) [[P1]], align 4
-// BUFFERED: [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P1]], i32 4
+// BUFFERED: [[P2:%.*]] = getelementptr inbounds i8, ptr addrspace(1) [[P1]], i64 4
 // BUFFERED: store i32 0, ptr addrspace(1) [[P2]], align 4
 constexpr const char *cx_fmt = &"yy%s|\n"[2];
 constexpr const char *cx_str = "cx";
