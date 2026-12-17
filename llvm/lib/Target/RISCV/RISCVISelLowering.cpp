@@ -7922,9 +7922,6 @@ static SDValue scaleRVVVLInBytes(SelectionDAG &DAG, const SDLoc &DL, SDValue VL,
       isAllOnesConstant(VL))
     return VL;
   unsigned Scale = VT.getScalarSizeInBits() / 8;
-  if (Scale == 1)
-    return VL;
-
   EVT VLVT = VL.getValueType();
   return DAG.getNode(ISD::MUL, DL, VLVT, VL, DAG.getConstant(Scale, DL, VLVT));
 }

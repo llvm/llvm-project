@@ -1329,8 +1329,7 @@ RISCVTTIImpl::getMaskedMemoryOpCost(const MemIntrinsicCostAttributes &MICA,
   Align Alignment = MICA.getAlignment();
   unsigned AddressSpace = MICA.getAddressSpace();
 
-  if (!isLegalMaskedLoadStore(Src, Alignment) ||
-      CostKind != TTI::TCK_RecipThroughput)
+  if (!isLegalMaskedLoadStore(Src) || CostKind != TTI::TCK_RecipThroughput)
     return BaseT::getMemIntrinsicInstrCost(MICA, CostKind);
 
   // Splitting involves additional evl arithmetic and vl toggles.
@@ -1706,7 +1705,7 @@ RISCVTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     bool IsLoad = ICA.getID() == Intrinsic::vp_load;
     Type *DataTy = IsLoad ? RetTy : ICA.getArgTypes()[0];
     auto Alignment = VP->getPointerAlignment();
-    if (!Alignment || !isLegalMaskedLoadStore(DataTy, *Alignment) ||
+    if (!Alignment || !isLegalMaskedLoadStore(DataTy) ||
         *Alignment >=
             TLI->getValueType(DL, DataTy).getScalarType().getStoreSize())
       break;
@@ -3821,12 +3820,12 @@ bool RISCVTTIImpl::isLSRCostLess(const TargetTransformInfo::LSRCost &C1,
 }
 
 bool RISCVTTIImpl::isLegalMaskedExpandLoad(Type *DataTy,
-                                           Align Alignment) const {
+                                           Align /*Alignment*/) const {
   auto *VTy = dyn_cast<VectorType>(DataTy);
   if (!VTy)
     return false;
 
-  if (!isLegalMaskedLoadStore(DataTy, Alignment))
+  if (!isLegalMaskedLoadStore(DataTy))
     return false;
 
   // FIXME: If it is an i8 vector and the element count exceeds 256, we should
@@ -3845,8 +3844,8 @@ bool RISCVTTIImpl::isLegalMaskedExpandLoad(Type *DataTy,
 }
 
 bool RISCVTTIImpl::isLegalMaskedCompressStore(Type *DataTy,
-                                              Align Alignment) const {
-  return isLegalMaskedLoadStore(DataTy, Alignment);
+                                              Align /*Alignment*/) const {
+  return isLegalMaskedLoadStore(DataTy);
 }
 
 bool RISCVTTIImpl::isLegalBroadcastLoad(Type *ElementTy,
