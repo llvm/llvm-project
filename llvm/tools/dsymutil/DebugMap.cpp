@@ -8,6 +8,7 @@
 
 #include "DebugMap.h"
 #include "BinaryHolder.h"
+#include "LinkDiagnostics.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -18,7 +19,6 @@
 #include "llvm/Support/Format.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
-#include "llvm/Support/WithColor.h"
 #include "llvm/Support/YAMLTraits.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
@@ -324,14 +324,14 @@ MappingTraits<dsymutil::DebugMapObject>::YamlDMO::denormalize(IO &IO) {
   auto ObjectEntry = Ctxt.BinHolder.getObjectEntry(Path);
   if (!ObjectEntry) {
     auto Err = ObjectEntry.takeError();
-    WithColor::warning() << "Unable to open " << Path << " "
-                         << toString(std::move(Err)) << '\n';
+    Ctxt.BinHolder.diagnostics().warning("Unable to open " + Path + " " +
+                                         toString(std::move(Err)));
   } else {
     auto Object = ObjectEntry->getObject(Ctxt.BinaryTriple);
     if (!Object) {
       auto Err = Object.takeError();
-      WithColor::warning() << "Unable to open " << Path << " "
-                           << toString(std::move(Err)) << '\n';
+      Ctxt.BinHolder.diagnostics().warning("Unable to open " + Path + " " +
+                                           toString(std::move(Err)));
     } else {
       for (const auto &Sym : Object->symbols()) {
         Expected<uint64_t> AddressOrErr = Sym.getValue();
@@ -384,8 +384,9 @@ MappingTraits<dsymutil::DebugMapObject>::YamlDMO::denormalize(IO &IO) {
       Res.setInstallName(InstallName);
       Res.setRelocationMap(**RelocMapOrErr);
     } else {
-      WithColor::warning() << RMPath << " cannot parse relocation map file: "
-                           << RelocMapOrErr.getError().message() << '\n';
+      Ctxt.BinHolder.diagnostics().warning(
+          RMPath + " cannot parse relocation map file: " +
+          RelocMapOrErr.getError().message());
     }
   }
 

@@ -20,6 +20,7 @@ add_flang_library(flangPasses
   MLIRLLVMIRTransforms
   MLIRMathToFuncs
   MLIRMathToLLVM
+  MLIROpenACCToLLVM
   MLIROpenMPTransforms
   MLIRPass
   MLIRReconcileUnrealizedCasts

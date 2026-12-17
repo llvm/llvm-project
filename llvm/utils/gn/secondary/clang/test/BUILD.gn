@@ -2,6 +2,7 @@ import("//clang/lib/StaticAnalyzer/Frontend/enable.gni")
 import("//llvm/include/llvm/Config/config.gni")
 import("//llvm/lib/Target/targets.gni")
 import("//llvm/triples.gni")
+import("//llvm/utils/gn/build/libs/edit/enable.gni")
 import("//llvm/utils/gn/build/libs/pthread/enable.gni")
 import("//llvm/utils/gn/build/libs/zlib/enable.gni")
 import("//llvm/utils/gn/build/libs/zstd/enable.gni")
@@ -79,6 +80,12 @@ write_lit_config("lit_site_cfg") {
     extra_values += [ "CLANG_ENABLE_STATIC_ANALYZER=1" ]
   } else {
     extra_values += [ "CLANG_ENABLE_STATIC_ANALYZER=0" ]
+  }
+
+  if (llvm_enable_libedit) {
+    extra_values += [ "HAVE_LIBEDIT=1" ]
+  } else {
+    extra_values += [ "HAVE_LIBEDIT=" ]
   }
 
   if (llvm_enable_zlib) {
