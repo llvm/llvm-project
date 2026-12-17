@@ -3560,7 +3560,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     ctx.inputSections.push_back(createCommentSection(ctx));
 
   // Split SHF_MERGE and .eh_frame sections into pieces in preparation for garbage collection.
-  splitSections<ELFT>(ctx);
+  splitSections(ctx);
 
   // Garbage collection and removal of shared symbols from unused shared objects.
   markLive(ctx);

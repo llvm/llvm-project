@@ -3898,18 +3898,23 @@ void MergeNoTailSection::finalizeContents() {
   });
 }
 
-template <class ELFT> void elf::splitSections(Ctx &ctx) {
+void elf::splitSections(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Split sections");
   // splitIntoPieces needs to be called on each MergeInputSection
   // before calling finalizeContents().
-  parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
+  const bool isLE = ctx.arg.isLE;
+  parallelForEachFineGrained(ctx.objectFiles, [isLE](ELFFileBase *file) {
     for (InputSectionBase *sec : file->getSections()) {
       if (!sec)
         continue;
-      if (auto *s = dyn_cast<MergeInputSection>(sec))
+      if (auto *s = dyn_cast<MergeInputSection>(sec)) {
         s->splitIntoPieces();
-      else if (auto *eh = dyn_cast<EhInputSection>(sec))
-        eh->split<ELFT>();
+      } else if (auto *eh = dyn_cast<EhInputSection>(sec)) {
+        if (isLE)
+          eh->split<llvm::endianness::little>();
+        else
+          eh->split<llvm::endianness::big>();
+      }
     }
 
     // For non-section Defined symbols in merge sections, pre-resolve the piece
@@ -4778,10 +4783,6 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
   }
 }
 
-template void elf::splitSections<ELF32LE>(Ctx &);
-template void elf::splitSections<ELF32BE>(Ctx &);
-template void elf::splitSections<ELF64LE>(Ctx &);
-template void elf::splitSections<ELF64BE>(Ctx &);
 
 template void elf::writeEhdr<ELF32LE>(Ctx &, uint8_t *Buf);
 template void elf::writeEhdr<ELF32BE>(Ctx &, uint8_t *Buf);

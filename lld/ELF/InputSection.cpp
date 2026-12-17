@@ -1387,7 +1387,7 @@ EhInputSection::EhInputSection(ObjFile &f, const ELF64LE::Shdr &header,
 // This function splits an input section into records and returns them.
 // In rare cases (.eh_frame pieces are reordered by a linker script), the
 // relocations may be unordered.
-template <class ELFT> void EhInputSection::split() {
+template <llvm::endianness E> void EhInputSection::split() {
   preprocessRelocs();
 
   // The loop below expects the relocations to be sorted by offset.
@@ -1405,10 +1405,10 @@ template <class ELFT> void EhInputSection::split() {
       msg = "CIE/FDE too small";
       break;
     }
-    uint64_t size = endian::read32<ELFT::Endianness>(d.data());
+    uint64_t size = endian::read32<E>(d.data());
     if (size == 0) // ZERO terminator
       break;
-    uint32_t id = endian::read32<ELFT::Endianness>(d.data() + 4);
+    uint32_t id = endian::read32<E>(d.data() + 4);
     size += 4;
     if (LLVM_UNLIKELY(size > d.size())) {
       // If it is 0xFFFFFFFF, the next 8 bytes contain the size instead,
@@ -1591,7 +1591,5 @@ template RelsOrRelas<ELF32BE> InputSectionBase::relsOrRelas<ELF32BE>() const;
 template RelsOrRelas<ELF64LE> InputSectionBase::relsOrRelas<ELF64LE>() const;
 template RelsOrRelas<ELF64BE> InputSectionBase::relsOrRelas<ELF64BE>() const;
 
-template void EhInputSection::split<ELF32LE>();
-template void EhInputSection::split<ELF32BE>();
-template void EhInputSection::split<ELF64LE>();
-template void EhInputSection::split<ELF64BE>();
+template void EhInputSection::split<llvm::endianness::little>();
+template void EhInputSection::split<llvm::endianness::big>();
