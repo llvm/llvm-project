@@ -283,11 +283,19 @@ define amdgpu_kernel void @single_exit_copy(
 ; CHECK-NEXT:    v_mov_b32_e32 v249, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v250, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v251, 0
+; CHECK-NEXT:    v_accvgpr_write_b32 a0, 0
+; CHECK-NEXT:    v_accvgpr_write_b32 a1, 0
+; CHECK-NEXT:    v_accvgpr_write_b32 a2, 0
+; CHECK-NEXT:    v_accvgpr_write_b32 a3, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v252, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v253, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v254, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v255, 0
-; CHECK-NEXT:    .loc 1 1 0 prologue_end ; test:1:0
+; CHECK-NEXT:    .loc 1 0 0 is_stmt 0 ; :0:0
+; CHECK-NEXT:  .Ltmp0:
+; CHECK-NEXT:    .p2align 5, , 4
+; CHECK-NEXT:  .LBB0_1: ; %loop
+; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    s_waitcnt lgkmcnt(0)
 ; CHECK-NEXT:    v_accvgpr_write_b32 a4, s8
 ; CHECK-NEXT:    v_accvgpr_write_b32 a5, s9
@@ -297,33 +305,24 @@ define amdgpu_kernel void @single_exit_copy(
 ; CHECK-NEXT:    v_accvgpr_write_b32 a9, s13
 ; CHECK-NEXT:    v_accvgpr_write_b32 a10, s14
 ; CHECK-NEXT:    v_accvgpr_write_b32 a11, s15
-; CHECK-NEXT:    v_accvgpr_write_b32 a0, 0
-; CHECK-NEXT:    v_accvgpr_write_b32 a1, 0
-; CHECK-NEXT:    v_accvgpr_write_b32 a2, 0
-; CHECK-NEXT:    v_accvgpr_write_b32 a3, 0
-; CHECK-NEXT:    .loc 1 0 0 is_stmt 0 ; :0:0
-; CHECK-NEXT:  .Ltmp0:
-; CHECK-NEXT:    .p2align 5, , 4
-; CHECK-NEXT:  .LBB0_1: ; %loop
-; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    s_nop 1
-; CHECK-NEXT:    v_mfma_f32_16x16x32_f16 a[0:3], a[4:7], a[8:11], a[0:3]
 ; CHECK-NEXT:    s_add_i32 s1, s1, 1
 ; CHECK-NEXT:    v_pk_add_f32 v[254:255], v[254:255], v[254:255]
-; CHECK-NEXT:    v_pk_add_f32 v[252:253], v[252:253], v[252:253]
 ; CHECK-NEXT:    v_mfma_f32_16x16x32_f16 a[0:3], a[4:7], a[8:11], a[0:3]
-; CHECK-NEXT:    v_add_f32_e64 v250, v250, v250
-; CHECK-NEXT:    v_add_f32_e64 v251, v251, v251
+; CHECK-NEXT:    v_add_f32_e64 v252, v252, v252
+; CHECK-NEXT:    v_add_f32_e64 v253, v253, v253
+; CHECK-NEXT:    v_pk_add_f32 v[250:251], v[250:251], v[250:251]
 ; CHECK-NEXT:    v_pk_add_f32 v[248:249], v[248:249], v[248:249]
-; CHECK-NEXT:    v_pk_add_f32 v[246:247], v[246:247], v[246:247]
+; CHECK-NEXT:    v_mfma_f32_16x16x32_f16 a[0:3], a[4:7], a[8:11], a[0:3]
+; CHECK-NEXT:    v_add_f32_e64 v246, v246, v246
+; CHECK-NEXT:    v_add_f32_e64 v247, v247, v247
+; CHECK-NEXT:    v_pk_add_f32 v[244:245], v[244:245], v[244:245]
+; CHECK-NEXT:    v_pk_add_f32 v[242:243], v[242:243], v[242:243]
 ; CHECK-NEXT:    v_mfma_f32_16x16x32_f16 a[0:3], a[4:7], a[8:11], a[0:3]
 ; CHECK-NEXT:    .p2align 3
 ; CHECK-NEXT:  ; %bb.2: ; %loop
 ; CHECK-NEXT:    ; in Loop: Header=BB0_1 Depth=1
-; CHECK-NEXT:    v_add_f32_e64 v244, v244, v244
-; CHECK-NEXT:    v_add_f32_e64 v245, v245, v245
-; CHECK-NEXT:    v_pk_add_f32 v[242:243], v[242:243], v[242:243]
-; CHECK-NEXT:    v_pk_add_f32 v[240:241], v[240:241], v[240:241]
+; CHECK-NEXT:    v_add_f32_e64 v240, v240, v240
+; CHECK-NEXT:    v_add_f32_e64 v241, v241, v241
 ; CHECK-NEXT:    v_pk_add_f32 v[238:239], v[238:239], v[238:239]
 ; CHECK-NEXT:    v_pk_add_f32 v[236:237], v[236:237], v[236:237]
 ; CHECK-NEXT:    v_pk_add_f32 v[234:235], v[234:235], v[234:235]
