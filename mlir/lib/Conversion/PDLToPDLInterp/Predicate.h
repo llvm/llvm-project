@@ -50,6 +50,11 @@ enum Kind : unsigned {
   ConstraintResultPos,
   ResultPos,
   ResultGroupPos,
+  RegionPos,
+  BlockPos,
+  BlockArgPos,
+  BlockArgRangePos,
+  BlockOpsPos,
   TypePos,
   AttributeLiteralPos,
   TypeLiteralPos,
@@ -65,6 +70,10 @@ enum Kind : unsigned {
   OperandCountQuestion,
   ResultCountAtLeastQuestion,
   ResultCountQuestion,
+  BlockCountQuestion,
+  BlockArgCountAtLeastQuestion,
+  BlockArgCountQuestion,
+  ParentBlockQuestion,
   EqualToQuestion,
   ConstraintQuestion,
 
@@ -284,6 +293,14 @@ struct OperationPosition : public PredicateBase<OperationPosition, Position,
 
   /// Returns if this operation represents an operand defining op.
   bool isOperandDefiningOp() const;
+
+  /// Returns if this operation represents the enclosing parent op of another
+  /// operation.
+  bool isParentOp() const;
+
+  /// Returns if this operation was reached by iterating over the users of a
+  /// value, i.e. during an upward traversal.
+  bool isOperandUser() const;
 };
 
 //===----------------------------------------------------------------------===//
@@ -355,6 +372,105 @@ struct ResultGroupPosition
 };
 
 //===----------------------------------------------------------------------===//
+// RegionPosition
+//===----------------------------------------------------------------------===//
+
+/// A position describing a region of an operation.
+struct RegionPosition
+    : public PredicateBase<RegionPosition, Position,
+                           std::pair<OperationPosition *, unsigned>,
+                           Predicates::RegionPos> {
+  explicit RegionPosition(const KeyTy &key) : Base(key) { parent = key.first; }
+
+  /// Returns the region number of this position.
+  unsigned getRegionNumber() const { return key.second; }
+};
+
+//===----------------------------------------------------------------------===//
+// BlockPosition
+//===----------------------------------------------------------------------===//
+
+/// A position describing a block within a region.
+struct BlockPosition : public PredicateBase<BlockPosition, Position,
+                                            std::pair<Position *, unsigned>,
+                                            Predicates::BlockPos> {
+  explicit BlockPosition(const KeyTy &key) : Base(key) {
+    assert((isa<RegionPosition, ConstraintPosition>(key.first)) &&
+           "expected parent to be a region or constraint position");
+    parent = key.first;
+  }
+
+  /// Returns the block number of this position.
+  unsigned getBlockNumber() const { return key.second; }
+};
+
+//===----------------------------------------------------------------------===//
+// BlockArgPosition
+//===----------------------------------------------------------------------===//
+
+/// A position describing a block argument.
+struct BlockArgPosition : public PredicateBase<BlockArgPosition, Position,
+                                               std::pair<Position *, unsigned>,
+                                               Predicates::BlockArgPos> {
+  explicit BlockArgPosition(const KeyTy &key) : Base(key) {
+    assert((isa<BlockPosition, ConstraintPosition>(key.first)) &&
+           "expected parent to be a block or constraint position");
+    parent = key.first;
+  }
+
+  /// Returns the argument number of this position.
+  unsigned getArgNumber() const { return key.second; }
+};
+
+//===----------------------------------------------------------------------===//
+// BlockArgRangePosition
+//===----------------------------------------------------------------------===//
+
+/// A position describing a range of block arguments starting from a given
+/// index. This is used for variadic block argument capture (e.g.,
+/// `^(iv: Value, rest: ValueRange):` where `rest` starts at index 1).
+struct BlockArgRangePosition
+    : public PredicateBase<
+          BlockArgRangePosition, Position,
+          std::tuple<Position *, std::optional<unsigned>, bool>,
+          Predicates::BlockArgRangePos> {
+  explicit BlockArgRangePosition(const KeyTy &key) : Base(key) {
+    assert((isa<BlockPosition, ConstraintPosition>(std::get<0>(key))) &&
+           "expected parent to be a block or constraint position");
+    parent = std::get<0>(key);
+  }
+
+  /// Returns a hash suitable for the given keytype.
+  static llvm::hash_code hashKey(const KeyTy &key) {
+    return llvm::hash_value(key);
+  }
+
+  /// Returns the starting argument index for this group, or std::nullopt if
+  /// referencing all arguments.
+  std::optional<unsigned> getStartIndex() const { return std::get<1>(key); }
+
+  /// Returns whether this position represents a range of values rather than a
+  /// single scalar value.
+  bool isVariadic() const { return std::get<2>(key); }
+};
+
+//===----------------------------------------------------------------------===//
+// BlockOpsPosition
+//===----------------------------------------------------------------------===//
+
+/// A position describing the range of all operations within a block.
+/// Used for inner operation matching: get_block_ops -> foreach.
+struct BlockOpsPosition
+    : public PredicateBase<BlockOpsPosition, Position, Position *,
+                           Predicates::BlockOpsPos> {
+  explicit BlockOpsPosition(const KeyTy &key) : Base(key) {
+    assert((isa<BlockPosition, ConstraintPosition>(key)) &&
+           "expected parent to be a block or constraint position");
+    parent = key;
+  }
+};
+
+//===----------------------------------------------------------------------===//
 // TypePosition
 //===----------------------------------------------------------------------===//
 
@@ -364,8 +480,9 @@ struct TypePosition : public PredicateBase<TypePosition, Position, Position *,
                                            Predicates::TypePos> {
   explicit TypePosition(const KeyTy &key) : Base(key) {
     assert((isa<AttributePosition, OperandPosition, OperandGroupPosition,
-                ResultPosition, ResultGroupPosition>(key)) &&
-           "expected parent to be an attribute, operand, or result");
+                ResultPosition, ResultGroupPosition, BlockArgPosition,
+                BlockArgRangePosition>(key)) &&
+           "expected parent to be an attribute, operand, result, or block arg");
     parent = key;
   }
 };
@@ -545,6 +662,32 @@ struct OperationNameQuestion
     : public PredicateBase<OperationNameQuestion, Qualifier, void,
                            Predicates::OperationNameQuestion> {};
 
+/// Compare the number of blocks of a region with a known value.
+struct BlockCountQuestion
+    : public PredicateBase<BlockCountQuestion, Qualifier, void,
+                           Predicates::BlockCountQuestion> {};
+
+/// Compare the number of block arguments with a known value.
+struct BlockArgCountAtLeastQuestion
+    : public PredicateBase<BlockArgCountAtLeastQuestion, Qualifier, void,
+                           Predicates::BlockArgCountAtLeastQuestion> {};
+struct BlockArgCountQuestion
+    : public PredicateBase<BlockArgCountQuestion, Qualifier, void,
+                           Predicates::BlockArgCountQuestion> {};
+
+/// Check that an operation's parent block matches a known block. The question
+/// is anchored at whichever of the operation and block positions is deeper (the
+/// block on a tie), with `key` storing the other position.
+struct ParentBlockQuestion
+    : public PredicateBase<ParentBlockQuestion, Qualifier, Position *,
+                           Predicates::ParentBlockQuestion> {
+  using Base::Base;
+
+  /// Return the paired position (block position if anchored on an operation,
+  /// or operation position if anchored on a block).
+  Position *getOtherPosition() const { return key; }
+};
+
 /// Compare the number of results of an operation with a known value.
 struct ResultCountQuestion
     : public PredicateBase<ResultCountQuestion, Qualifier, void,
@@ -569,11 +712,16 @@ public:
     // Register the types of Positions with the uniquer.
     registerParametricStorageType<AttributePosition>();
     registerParametricStorageType<AttributeLiteralPosition>();
+    registerParametricStorageType<BlockArgPosition>();
+    registerParametricStorageType<BlockArgRangePosition>();
+    registerParametricStorageType<BlockOpsPosition>();
+    registerParametricStorageType<BlockPosition>();
     registerParametricStorageType<ConstraintPosition>();
     registerParametricStorageType<ForEachPosition>();
     registerParametricStorageType<OperandPosition>();
     registerParametricStorageType<OperandGroupPosition>();
     registerParametricStorageType<OperationPosition>();
+    registerParametricStorageType<RegionPosition>();
     registerParametricStorageType<ResultPosition>();
     registerParametricStorageType<ResultGroupPosition>();
     registerParametricStorageType<TypePosition>();
@@ -591,7 +739,11 @@ public:
     // Register the types of Answers with the uniquer.
     registerParametricStorageType<ConstraintQuestion>();
     registerParametricStorageType<EqualToQuestion>();
+    registerParametricStorageType<ParentBlockQuestion>();
     registerSingletonStorageType<AttributeQuestion>();
+    registerSingletonStorageType<BlockArgCountAtLeastQuestion>();
+    registerSingletonStorageType<BlockArgCountQuestion>();
+    registerSingletonStorageType<BlockCountQuestion>();
     registerSingletonStorageType<IsNotNullQuestion>();
     registerSingletonStorageType<OperandCountQuestion>();
     registerSingletonStorageType<OperandCountAtLeastQuestion>();
@@ -628,7 +780,12 @@ public:
 
   /// Returns the operation position equivalent to the given position.
   OperationPosition *getPassthroughOp(Position *p) {
-    assert((isa<ForEachPosition>(p)) && "expected users position");
+    assert((isa<ForEachPosition>(p)) && "expected foreach position");
+    return OperationPosition::get(uniquer, p);
+  }
+
+  /// Returns the parent operation position of the given operation position.
+  OperationPosition *getParentOp(OperationPosition *p) {
     return OperationPosition::get(uniquer, p);
   }
 
@@ -689,11 +846,40 @@ public:
     return TypeLiteralPosition::get(uniquer, attr);
   }
 
+  /// Returns a region position for a region of the given operation.
+  RegionPosition *getRegion(OperationPosition *p, unsigned region) {
+    return RegionPosition::get(uniquer, p, region);
+  }
+
+  /// Returns a block position for a block of the given region.
+  BlockPosition *getBlock(Position *p, unsigned block) {
+    return BlockPosition::get(uniquer, p, block);
+  }
+
+  /// Returns a block argument position for an argument of the given block.
+  BlockArgPosition *getBlockArg(Position *p, unsigned arg) {
+    return BlockArgPosition::get(uniquer, p, arg);
+  }
+
+  /// Returns a position for a range of block arguments starting at the given
+  /// index.
+  BlockArgRangePosition *getBlockArgRange(Position *p,
+                                          std::optional<unsigned> startIndex,
+                                          bool isVariadic) {
+    return BlockArgRangePosition::get(uniquer, p, startIndex, isVariadic);
+  }
+
+  /// Returns a position for the range of all operations in the given block.
+  BlockOpsPosition *getBlockOps(Position *p) {
+    return BlockOpsPosition::get(uniquer, p);
+  }
+
   /// Returns the users of a position using the value at the given operand.
   UsersPosition *getUsers(Position *p, bool useRepresentative) {
     assert((isa<OperandPosition, OperandGroupPosition, ResultPosition,
-                ResultGroupPosition>(p)) &&
-           "expected result position");
+                ResultGroupPosition, BlockArgPosition, BlockArgRangePosition>(
+               p)) &&
+           "expected value position");
     return UsersPosition::get(uniquer, p, useRepresentative);
   }
 
@@ -750,6 +936,31 @@ public:
   Predicate getOperationName(StringRef name) {
     return {OperationNameQuestion::get(uniquer),
             OperationNameAnswer::get(uniquer, OperationName(name, ctx))};
+  }
+
+  /// Create a predicate comparing the number of blocks of a region to a known
+  /// value.
+  Predicate getBlockCount(unsigned count) {
+    return {BlockCountQuestion::get(uniquer),
+            UnsignedAnswer::get(uniquer, count)};
+  }
+
+  /// Create a predicate comparing the number of block arguments to a known
+  /// value.
+  Predicate getBlockArgCount(unsigned count) {
+    return {BlockArgCountQuestion::get(uniquer),
+            UnsignedAnswer::get(uniquer, count)};
+  }
+  Predicate getBlockArgCountAtLeast(unsigned count) {
+    return {BlockArgCountAtLeastQuestion::get(uniquer),
+            UnsignedAnswer::get(uniquer, count)};
+  }
+
+  /// Create a predicate checking that an operation's parent block matches
+  /// the paired position.
+  Predicate getParentBlockIs(Position *otherPos) {
+    return {ParentBlockQuestion::get(uniquer, otherPos),
+            TrueAnswer::get(uniquer)};
   }
 
   /// Create a predicate comparing the number of results of an operation to a
