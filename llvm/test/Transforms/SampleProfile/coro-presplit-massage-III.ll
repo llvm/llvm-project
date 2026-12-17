@@ -5,9 +5,8 @@
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%t.md5.afdo -sample-profile-coro-massage -S | FileCheck %s
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/coro-presplit-massage-III.prof -S | FileCheck %s --check-prefix=OFF
 
-; Test 3: End-to-end loop coroutine with .__uniq. suffix and only .resume
-; samples in the profile.
-; CHECK-LABEL: define internal ptr @_Z9coro_loopv.__uniq.12345()
+; Test 3: End-to-end loop coroutine with only .resume samples in the profile.
+; CHECK-LABEL: define internal ptr @_Z9coro_loopv()
 ; CHECK-SAME: !prof ![[ENTRY_PROF:[0-9]+]]
 ; CHECK: br i1 %r1, label %sync1.ready, label %sync1.suspend, !dbg !{{[0-9]+$}}
 ; CHECK: br i1 %cmp, label %for.body, label %loop.exit, {{.*}}!prof ![[LOOP_BR:[0-9]+]]
@@ -26,7 +25,7 @@
 ; CHECK-DAG: ![[INNER_BR]] = !{!"branch_weights", i32 5031, i32 504}
 ; CHECK-DAG: ![[FINAL_SW]] = !{!"branch_weights", i32 1, i32 6, i32 1}
 
-; OFF-LABEL: define internal ptr @_Z9coro_loopv.__uniq.12345()
+; OFF-LABEL: define internal ptr @_Z9coro_loopv()
 ; OFF-SAME: !prof ![[OFF_ENTRY_PROF:[0-9]+]]
 ; OFF-NOT: !prof
 ; OFF: ![[OFF_ENTRY_PROF]] = !{!"function_entry_count", i64 -1}
@@ -44,13 +43,13 @@ declare i1 @_Z17async_await_readyP9awaitable(ptr)
 declare i32 @_Z18async_await_resumeP9awaitable(ptr)
 declare void @_Z4workPi(ptr)
 
-declare void @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__init(ptr, ptr) #1
-declare void @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__sync1(ptr, ptr) #1
-declare void @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__async_loop(ptr, ptr) #1
-declare void @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__sync2(ptr, ptr) #1
-declare ptr @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__final(ptr, ptr) #1
+declare void @_Z9coro_loopv.__await_suspend_wrapper__init(ptr, ptr) #1
+declare void @_Z9coro_loopv.__await_suspend_wrapper__sync1(ptr, ptr) #1
+declare void @_Z9coro_loopv.__await_suspend_wrapper__async_loop(ptr, ptr) #1
+declare void @_Z9coro_loopv.__await_suspend_wrapper__sync2(ptr, ptr) #1
+declare ptr @_Z9coro_loopv.__await_suspend_wrapper__final(ptr, ptr) #1
 
-define internal ptr @_Z9coro_loopv.__uniq.12345() #0 !dbg !6 {
+define internal ptr @_Z9coro_loopv() #0 !dbg !6 {
 entry:
   %promise = alloca %struct.promise, align 8
   %aw_init = alloca %struct.awaitable, align 8
@@ -59,7 +58,7 @@ entry:
   %aw_sync2 = alloca %struct.awaitable, align 8
   %aw_final = alloca %struct.awaitable, align 8
   %slot = alloca i32, align 4
-  %id = call token @llvm.coro.id(i32 8, ptr %promise, ptr @_Z9coro_loopv.__uniq.12345, ptr null), !dbg !10
+  %id = call token @llvm.coro.id(i32 8, ptr %promise, ptr @_Z9coro_loopv, ptr null), !dbg !10
   %need_alloc = call i1 @llvm.coro.alloc(token %id), !dbg !10
   br i1 %need_alloc, label %coro.alloc, label %coro.init, !dbg !10
 
@@ -76,7 +75,7 @@ coro.init:
 
 init.suspend:
   %s0 = call token @llvm.coro.save(ptr null), !dbg !10
-  call void @llvm.coro.await.suspend.void(ptr %aw_init, ptr %hdl, ptr @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__init), !dbg !10
+  call void @llvm.coro.await.suspend.void(ptr %aw_init, ptr %hdl, ptr @_Z9coro_loopv.__await_suspend_wrapper__init), !dbg !10
   %sp0 = call i8 @llvm.coro.suspend(token %s0, i1 false), !dbg !10
   switch i8 %sp0, label %coro.ret [
     i8 0, label %init.ready
@@ -100,7 +99,7 @@ pre.sync1:
 
 sync1.suspend:
   %s1 = call token @llvm.coro.save(ptr null), !dbg !15
-  call void @llvm.coro.await.suspend.void(ptr %aw_sync1, ptr %hdl, ptr @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__sync1), !dbg !15
+  call void @llvm.coro.await.suspend.void(ptr %aw_sync1, ptr %hdl, ptr @_Z9coro_loopv.__await_suspend_wrapper__sync1), !dbg !15
   %sp1 = call i8 @llvm.coro.suspend(token %s1, i1 false), !dbg !15
   switch i8 %sp1, label %coro.ret [
     i8 0, label %sync1.ready
@@ -130,7 +129,7 @@ for.body:
 
 await2.suspend:
   %s2 = call token @llvm.coro.save(ptr null), !dbg !20
-  call void @llvm.coro.await.suspend.void(ptr %aw_async, ptr %hdl, ptr @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__async_loop), !dbg !20
+  call void @llvm.coro.await.suspend.void(ptr %aw_async, ptr %hdl, ptr @_Z9coro_loopv.__await_suspend_wrapper__async_loop), !dbg !20
   %sp2 = call i8 @llvm.coro.suspend(token %s2, i1 false), !dbg !20
   switch i8 %sp2, label %coro.ret [
     i8 0, label %await2.ready
@@ -184,7 +183,7 @@ post.loop:
 
 sync2.suspend:
   %s3 = call token @llvm.coro.save(ptr null), !dbg !28
-  call void @llvm.coro.await.suspend.void(ptr %aw_sync2, ptr %hdl, ptr @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__sync2), !dbg !28
+  call void @llvm.coro.await.suspend.void(ptr %aw_sync2, ptr %hdl, ptr @_Z9coro_loopv.__await_suspend_wrapper__sync2), !dbg !28
   %sp3 = call i8 @llvm.coro.suspend(token %s3, i1 false), !dbg !28
   switch i8 %sp3, label %coro.ret [
     i8 0, label %sync2.ready
@@ -212,7 +211,7 @@ cleanup.dispatch:
 
 coro.final:
   %sf = call token @llvm.coro.save(ptr null), !dbg !10
-  call void @llvm.coro.await.suspend.handle(ptr %aw_final, ptr %hdl, ptr @_Z9coro_loopv.__uniq.12345.__await_suspend_wrapper__final), !dbg !10
+  call void @llvm.coro.await.suspend.handle(ptr %aw_final, ptr %hdl, ptr @_Z9coro_loopv.__await_suspend_wrapper__final), !dbg !10
   %spf = call i8 @llvm.coro.suspend(token %sf, i1 true), !dbg !10
   switch i8 %spf, label %coro.ret [
     i8 0, label %final.ready
@@ -259,7 +258,7 @@ attributes #1 = { "sample-profile-suffix-elision-policy"="selected" }
 !3 = !{i32 7, !"Dwarf Version", i32 5}
 !4 = !{i32 2, !"Debug Info Version", i32 3}
 !5 = !DISubroutineType(types: !2)
-!6 = distinct !DISubprogram(name: "coro_loop", linkageName: "_Z9coro_loopv.__uniq.12345", scope: !1, file: !1, line: 100, type: !5, scopeLine: 100, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+!6 = distinct !DISubprogram(name: "coro_loop", linkageName: "_Z9coro_loopv", scope: !1, file: !1, line: 100, type: !5, scopeLine: 100, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition | DISPFlagOptimized, unit: !0)
 !7 = !DILexicalBlockFile(scope: !6, file: !1, discriminator: 2)
 !8 = !DILexicalBlockFile(scope: !6, file: !1, discriminator: 4)
 !9 = !DILexicalBlockFile(scope: !6, file: !1, discriminator: 6)
