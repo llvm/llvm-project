@@ -541,16 +541,37 @@ static omp::PrivateClauseOp findPrivatizer(Operation *from,
   return privatizer;
 }
 
-/// Whether an iterated `declare_mapper.info` entry maps only the pointee of a
-/// descriptor: a ref_ptee map with the descriptor in var_ptr and its base
-/// address in var_ptr_ptr, the descriptor itself being mapped (with ref_ptr)
-/// by a statically-known member of the mapper variable.
-static bool isIteratedPointeeEntry(omp::MapInfoOp mapInfoOp) {
-  return mapInfoOp.getVarPtrPtr() &&
-         bitEnumContainsAll(mapInfoOp.getMapType(),
-                            omp::ClauseMapFlags::ref_ptee) &&
-         !bitEnumContainsAll(mapInfoOp.getMapType(),
-                             omp::ClauseMapFlags::ref_ptr);
+namespace {
+/// The kinds of map an iterator of a `declare_mapper.info` may yield.
+enum class IteratedMapKind {
+  Unsupported,
+  /// Storage of the mapper variable, described by var_ptr + bounds.
+  InVariable,
+  /// The pointee of a descriptor: a ref_ptee map with the descriptor in
+  /// var_ptr and its base address in var_ptr_ptr + bounds.
+  Pointee,
+  /// The attach map of such a pointee, with the same var_ptr, var_ptr_ptr and
+  /// bounds.
+  Attach,
+};
+} // namespace
+
+static IteratedMapKind getIteratedMapKind(omp::MapInfoOp mapInfoOp) {
+  omp::ClauseMapFlags mapType = mapInfoOp.getMapType();
+  bool isAttach = bitEnumContainsAll(mapType, omp::ClauseMapFlags::attach);
+  if (!mapInfoOp.getVarPtrPtr())
+    return isAttach || bitEnumContainsAny(mapType,
+                                          omp::ClauseMapFlags::ref_ptr |
+                                              omp::ClauseMapFlags::ref_ptee)
+               ? IteratedMapKind::Unsupported
+               : IteratedMapKind::InVariable;
+  if (!bitEnumContainsAll(mapType, omp::ClauseMapFlags::ref_ptee) ||
+      bitEnumContainsAll(mapType, omp::ClauseMapFlags::ref_ptr))
+    return IteratedMapKind::Unsupported;
+  if (!isAttach)
+    return IteratedMapKind::Pointee;
+  return mapInfoOp.getMapperId() ? IteratedMapKind::Unsupported
+                                 : IteratedMapKind::Attach;
 }
 
 /// Check whether translation to LLVM IR for the given operation is currently
@@ -734,16 +755,10 @@ static LogicalResult checkImplementationStatus(Operation &op) {
 
   // `declare_mapper.info` supports a single-dimension iterator whose region
   // (which may itself span several blocks) yields one member-free omp.map.info
-  // for a locator described by var_ptr + bounds, or a ref_ptee map of the
-  // pointee of a descriptor, with the descriptor in var_ptr and its base
-  // address in var_ptr_ptr + bounds, a descriptor being attached to the
-  // elements of one such entry only. Entries of the first kind with a mapper
-  // of their own are not supported beside one of the second. Anything else
-  // falls back to the generic (not yet implemented) diagnostic above.
+  // of a kind getIteratedMapKind recognizes. Anything else falls back to the
+  // generic (not yet implemented) diagnostic above.
   auto checkDeclareMapperMap = [&todo](omp::DeclareMapperInfoOp op,
                                        LogicalResult &result) {
-    llvm::DenseSet<Value> descriptors;
-    bool hasInVariableChildMapper = false;
     for (Value iterVal : op.getMapIterated()) {
       auto itersOp = iterVal.getDefiningOp<omp::IteratorOp>();
       bool supported = itersOp && itersOp.getLoopLowerBounds().size() == 1;
@@ -755,19 +770,9 @@ static LogicalResult checkImplementationStatus(Operation &op) {
               yieldOp.getResults()[0].getDefiningOp<omp::MapInfoOp>();
           supported =
               mapInfoOp && mapInfoOp.getMembers().empty() &&
-              mapInfoOp.getMapCaptureType() == omp::VariableCaptureKind::ByRef;
-          if (supported) {
-            bool isInVariable =
-                !mapInfoOp.getVarPtrPtr() &&
-                !bitEnumContainsAny(mapInfoOp.getMapType(),
-                                    omp::ClauseMapFlags::ref_ptr |
-                                        omp::ClauseMapFlags::ref_ptee);
-            supported = isInVariable ||
-                        (isIteratedPointeeEntry(mapInfoOp) &&
-                         descriptors.insert(mapInfoOp.getVarPtr()).second);
-            if (isInVariable && mapInfoOp.getMapperId())
-              hasInVariableChildMapper = true;
-          }
+              mapInfoOp.getMapCaptureType() ==
+                  omp::VariableCaptureKind::ByRef &&
+              getIteratedMapKind(mapInfoOp) != IteratedMapKind::Unsupported;
         }
       }
       if (!supported) {
@@ -775,12 +780,6 @@ static LogicalResult checkImplementationStatus(Operation &op) {
         return;
       }
     }
-    // A pointee entry adds its descriptor to the variable's members, and
-    // elements of the variable that a mapper of their own maps are then not
-    // copied to the device unless a map of the whole variable copies them
-    // (not looked for here).
-    if (hasInVariableChildMapper && !descriptors.empty())
-      result = todo("map/motion clause with iterator modifier");
   };
 
   LogicalResult result = success();
@@ -9092,8 +9091,7 @@ static void processMapWithMembersOf(LLVM::ModuleTranslation &moduleTranslation,
                                     llvm::OpenMPIRBuilder &ompBuilder,
                                     DataLayout &dl, MapInfosTy &combinedInfo,
                                     MapInfoData &mapData, uint64_t mapDataIndex,
-                                    TargetDirectiveEnumTy targetDirective,
-                                    bool parentForSingleMember) {
+                                    TargetDirectiveEnumTy targetDirective) {
   assert(!ompBuilder.Config.isTargetDevice() &&
          "function only supported for host device codegen");
 
@@ -9102,10 +9100,8 @@ static void processMapWithMembersOf(LLVM::ModuleTranslation &moduleTranslation,
 
   // If we have a partial map (no parent referenced in the map clauses of the
   // directive, only members) and only a single member, we do not need to bind
-  // the map of the member to the parent, we can pass the member separately,
-  // unless the caller groups other entries under that parent.
-  if (parentClause.getMembers().size() == 1 && parentClause.getPartialMap() &&
-      !parentForSingleMember) {
+  // the map of the member to the parent, we can pass the member separately.
+  if (parentClause.getMembers().size() == 1 && parentClause.getPartialMap()) {
     auto memberClause = llvm::cast<omp::MapInfoOp>(
         parentClause.getMembers()[0].getDefiningOp());
     int memberDataIdx = getMapDataMemberIdx(mapData, memberClause);
@@ -9252,15 +9248,12 @@ createAlteredByCaptureMap(MapInfoData &mapData,
   }
 }
 
-// Generate all map related information and fill the combinedInfo. With
-// \p parentForSingleMember, a partial map with a single member still gets a
-// parent entry, for a caller that groups other entries under it.
+// Generate all map related information and fill the combinedInfo.
 static void genMapInfos(llvm::IRBuilderBase &builder,
                         LLVM::ModuleTranslation &moduleTranslation,
                         DataLayout &dl, MapInfosTy &combinedInfo,
                         MapInfoData &mapData,
-                        TargetDirectiveEnumTy targetDirective,
-                        bool parentForSingleMember = false) {
+                        TargetDirectiveEnumTy targetDirective) {
   assert(!getOpenMPBuilder(moduleTranslation)->Config.isTargetDevice() &&
          "function only supported for host device codegen");
   // We wish to modify some of the methods in which arguments are
@@ -9290,8 +9283,7 @@ static void genMapInfos(llvm::IRBuilderBase &builder,
     auto mapInfoOp = dyn_cast<omp::MapInfoOp>(mapData.MapClause[i]);
     if (!mapInfoOp.getMembers().empty()) {
       processMapWithMembersOf(moduleTranslation, builder, *ompBuilder, dl,
-                              combinedInfo, mapData, i, targetDirective,
-                              parentForSingleMember);
+                              combinedInfo, mapData, i, targetDirective);
       continue;
     }
 
@@ -9415,30 +9407,25 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
     // other component: the runtime maps components in order and rejects a
     // later one that extends an earlier mapping.
     //
-    // Elements of an ALLOCATABLE or POINTER array component live in storage
-    // of their own, reached through the component's descriptor. Lowering
-    // gives such an entry ref_ptee, the descriptor as var_ptr and its base
-    // address as var_ptr_ptr (the shape of a ref_ptee descriptor map), and
-    // maps the descriptor itself (ref_ptr) as a static member with the same
-    // var_ptr.
-    // Here the elements get a storage-only parent of their own spanning them,
-    // and an ATTACH entry making the device descriptor point at them. The
-    // parent, the ATTACH entry and (unless something else maps it too) the
-    // descriptor are pushed only when the iterator has elements (see
-    // DynamicSegment::PointeeParentBegin and MapInfosTy::ComponentConds).
+    // The pointee of a descriptor selected by the iterator (e.g. the elements
+    // of v%s(i)%a(1:m), with a an ALLOCATABLE or POINTER component) lives in
+    // storage of its own, and each iteration selects a different descriptor,
+    // as OpenMP requires of list items that use an iterator. Such entries are
+    // pushed like the pointee and attach entries of a statically-known map
+    // (see processIndividualMap): pointee storage with HasAttachPtr and no
+    // MEMBER_OF, and an ATTACH entry pointing the descriptor at it, both
+    // mapping nothing when the descriptor's base address is null.
     struct IteratedEntryInfo {
       mlir::omp::IteratorOp itersOp;
       mlir::omp::MapInfoOp mapInfoOp;
+      IteratedMapKind kind;
       llvm::Type *baseLLVMTy;
       llvm::Value *elemSizeVal;
-      IteratorInfo iterInfo;
-      /// The entry maps only the pointee of a descriptor (ref_ptee).
-      bool isPointee;
-      /// Size of the descriptor (the attach pointer) for pointee entries.
+      /// Size of the descriptor, for attach entries.
       llvm::Value *descriptorSizeVal;
+      IteratorInfo iterInfo;
     };
     llvm::SmallVector<IteratedEntryInfo, 2> iteratedEntries;
-    bool hasInVariableEntries = false;
     for (mlir::Value iterVal : declMapperInfoOp.getMapIterated()) {
       auto itersOp = iterVal.getDefiningOp<mlir::omp::IteratorOp>();
       assert(itersOp && "map_iterated value must be defined by omp.iterator");
@@ -9451,26 +9438,25 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
           yieldOp.getResults()[0].getDefiningOp<mlir::omp::MapInfoOp>();
       assert(mapInfoOp && "expected an omp.map.info in the map_iterated body");
 
-      bool isPointee = isIteratedPointeeEntry(mapInfoOp);
-      // For pointee storage the data type is the base address's pointee type;
-      // the descriptor is var_ptr.
-      mlir::Type dataMlirTy = isPointee ? mapInfoOp.getVarPtrPtrType().value()
-                                        : mapInfoOp.getVarPtrType();
+      IteratedMapKind kind = getIteratedMapKind(mapInfoOp);
+      // The data of a pointee or attach entry is the pointee of the
+      // descriptor in var_ptr, typed by var_ptr_ptr.
+      mlir::Type dataMlirTy = kind == IteratedMapKind::InVariable
+                                  ? mapInfoOp.getVarPtrType()
+                                  : *mapInfoOp.getVarPtrPtrType();
       // Byte size of one element of the locator's innermost dimension; the
       // bounds supply the (runtime) element count per iteration.
       uint64_t elemSizeInBits = dl.getTypeSizeInBits(dataMlirTy);
       if (auto arrTy = mlir::dyn_cast<mlir::LLVM::LLVMArrayType>(dataMlirTy))
         elemSizeInBits = getArrayElementSizeInBits(arrTy, dl);
       llvm::Value *descriptorSizeVal =
-          isPointee
+          kind == IteratedMapKind::Attach
               ? builder.getInt64(dl.getTypeSize(mapInfoOp.getVarPtrType()))
               : nullptr;
-      hasInVariableEntries |= !isPointee;
       iteratedEntries.push_back(
-          {itersOp, mapInfoOp, moduleTranslation.convertType(dataMlirTy),
-           builder.getInt64(elemSizeInBits / 8),
-           IteratorInfo(itersOp, moduleTranslation, builder), isPointee,
-           descriptorSizeVal});
+          {itersOp, mapInfoOp, kind, moduleTranslation.convertType(dataMlirTy),
+           builder.getInt64(elemSizeInBits / 8), descriptorSizeVal,
+           IteratorInfo(itersOp, moduleTranslation, builder)});
     }
 
     // Emits the (base, begin, size) of the entry for one iteration, given the
@@ -9487,17 +9473,18 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
                                        info.itersOp.getRegion(), b,
                                        moduleTranslation)))
         return llvm::make_error<PreviouslyReportedError>();
-      // As for a statically-known member, the component's base pointer is the
-      // array base: the descriptor's base address field for pointee storage
-      // (the same address as the descriptor), the array itself otherwise.
-      llvm::Value *base;
-      llvm::Value *data;
-      if (info.isPointee) {
-        base = moduleTranslation.lookupValue(info.mapInfoOp.getVarPtrPtr());
-        data = b.CreateLoad(b.getPtrTy(), base);
-      } else {
-        base = moduleTranslation.lookupValue(info.mapInfoOp.getVarPtr());
-        data = base;
+      // The base pointer is that of a statically-known map of the same kind:
+      // the array base of storage in the variable, the descriptor's base
+      // address field for its pointee, and the descriptor for its attachment.
+      llvm::Value *base =
+          moduleTranslation.lookupValue(info.mapInfoOp.getVarPtr());
+      llvm::Value *data = base;
+      if (info.kind != IteratedMapKind::InVariable) {
+        llvm::Value *baseAddrField =
+            moduleTranslation.lookupValue(info.mapInfoOp.getVarPtrPtr());
+        data = b.CreateLoad(b.getPtrTy(), baseAddrField);
+        if (info.kind == IteratedMapKind::Pointee)
+          base = baseAddrField;
       }
       bool isByteOffset = false;
       std::vector<llvm::Value *> offsetIdx = calculateBoundsOffset(
@@ -9522,111 +9509,95 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
             elementCount, b.CreateAdd(b.CreateSub(ub, lb), b.getInt64(1)));
       }
       llvm::Value *size = b.CreateMul(elementCount, info.elemSizeVal);
+      if (info.kind == IteratedMapKind::Attach)
+        size = info.descriptorSizeVal;
+      // A descriptor that is not associated has no pointee to map or attach.
+      if (info.kind != IteratedMapKind::InVariable)
+        size = b.CreateSelect(b.CreateIsNull(data), b.getInt64(0), size);
       moduleTranslation.forgetMapping(info.itersOp.getRegion());
       return llvm::SmallVector<llvm::Value *, 3>{base, addr, size};
     };
 
+    // Only storage in the variable is grouped under a component for it.
+    bool hasIterated =
+        llvm::any_of(iteratedEntries, [](const IteratedEntryInfo &info) {
+          return info.kind == IteratedMapKind::InVariable;
+        });
     std::optional<unsigned> iteratedParentIdx;
-    // Span of the iterated elements within the variable, computed when the
-    // mapper does not map the variable whole; null otherwise.
+    // Span of the iterated elements, computed when the mapper does not map
+    // the variable whole; null otherwise.
     llvm::Value *anyTrips = nullptr;
     llvm::Value *spanBegin = nullptr;
     llvm::Value *spanEnd = nullptr;
     bool hasStaticParent = false;
-    // Slots for the pre-pass loops below: the min begin / max end over one
-    // iterator's elements and their (loop-invariant) base. createIteratorLoop
-    // carries no loop state, so memory is used rather than PHIs; the allocas
-    // end up in the entry block via hoistMapperAllocasToEntry.
-    llvm::Type *i64Ty = builder.getInt64Ty();
-    llvm::Value *beginSlot = nullptr;
-    llvm::Value *endSlot = nullptr;
-    llvm::Value *baseSlot = nullptr;
-    // Runs a pre-pass over `info`'s iterations (the same ones the mapper
-    // pushes later) and returns {hasTrips, begin, end, base} of their span;
-    // base (loop-invariant) is only captured when \p captureBase.
-    auto computeSpan =
-        [&](IteratedEntryInfo &info,
-            bool captureBase) -> llvm::Expected<std::array<llvm::Value *, 4>> {
-      if (!beginSlot) {
-        beginSlot =
-            builder.CreateAlloca(i64Ty, nullptr, "omp.iterparent.begin");
-        endSlot = builder.CreateAlloca(i64Ty, nullptr, "omp.iterparent.end");
+    if (hasIterated) {
+      bool mapsWholeVariable = false;
+      for (Value mapVar : mapVars) {
+        auto mapOp = cast<omp::MapInfoOp>(mapVar.getDefiningOp());
+        if (mapOp.getVarPtr() != declMapperOp.getSymVal())
+          continue;
+        // A partial map with a single member is emitted as an individual map
+        // of that member (see processMapWithMembersOf), so there is no parent
+        // component to attach the iterated elements to.
+        if (mapOp.getPartialMap() && mapOp.getMembers().size() == 1)
+          continue;
+        hasStaticParent = true;
+        if (!mapOp.getPartialMap() && mapOp.getBounds().empty())
+          mapsWholeVariable = true;
       }
-      if (captureBase && !baseSlot)
-        baseSlot = builder.CreateAlloca(builder.getPtrTy(), nullptr,
-                                        "omp.iterparent.base");
-      llvm::Value *trips = info.iterInfo.getTotalTrips();
-      llvm::Value *hasTrips = builder.CreateICmpNE(trips, builder.getInt64(0));
-      builder.CreateStore(builder.getInt64(~0ULL), beginSlot);
-      builder.CreateStore(builder.getInt64(0), endSlot);
-      auto spanBodyGen = [&](InsertPointTy bodyIP,
-                             llvm::Value *linearIV) -> llvm::Error {
-        builder.restoreIP(bodyIP);
-        llvm::Expected<llvm::SmallVector<llvm::Value *, 3>> entryOrErr =
-            genIteratedEntry(info, builder, linearIV);
-        if (!entryOrErr)
-          return entryOrErr.takeError();
-        llvm::Value *begin = builder.CreatePtrToInt((*entryOrErr)[1], i64Ty);
-        llvm::Value *end = builder.CreateAdd(begin, (*entryOrErr)[2]);
-        builder.CreateStore(builder.CreateBinaryIntrinsic(
-                                llvm::Intrinsic::umin,
-                                builder.CreateLoad(i64Ty, beginSlot), begin),
-                            beginSlot);
-        builder.CreateStore(
-            builder.CreateBinaryIntrinsic(
-                llvm::Intrinsic::umax, builder.CreateLoad(i64Ty, endSlot), end),
-            endSlot);
-        if (captureBase)
-          builder.CreateStore((*entryOrErr)[0], baseSlot);
-        return llvm::Error::success();
-      };
-      llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterIP =
-          ompBuilder->createIteratorLoop(
-              llvm::OpenMPIRBuilder::LocationDescription(builder), trips,
-              spanBodyGen, "mapper.iterspan");
-      if (!afterIP)
-        return afterIP.takeError();
-      builder.restoreIP(*afterIP);
-      return std::array<llvm::Value *, 4>{
-          hasTrips, builder.CreateLoad(i64Ty, beginSlot),
-          builder.CreateLoad(i64Ty, endSlot),
-          captureBase ? builder.CreateLoad(builder.getPtrTy(), baseSlot)
-                      : nullptr};
-    };
-    bool mapsWholeVariable = false;
-    for (Value mapVar : mapVars) {
-      auto mapOp = cast<omp::MapInfoOp>(mapVar.getDefiningOp());
-      if (mapOp.getVarPtr() != declMapperOp.getSymVal())
-        continue;
-      // A partial map with a single member is emitted as an individual map
-      // of that member (see processMapWithMembersOf), with no parent
-      // component, unless iterated elements of the variable need one. Their
-      // parent must then also span that member, or the member and the
-      // elements would be separate mappings within the variable.
-      if (mapOp.getPartialMap() && mapOp.getMembers().size() == 1 &&
-          !hasInVariableEntries)
-        continue;
-      hasStaticParent = true;
-      if (!mapOp.getPartialMap() && mapOp.getBounds().empty())
-        mapsWholeVariable = true;
-    }
-    if (hasInVariableEntries) {
       if (!mapsWholeVariable) {
-        // Span of all in-variable iterated elements as [spanBegin, spanEnd)
-        // integers, meaningful only when anyTrips.
+        // Span of all iterated elements as [spanBegin, spanEnd) integers,
+        // meaningful only when anyTrips. A pre-pass loop over each segment's
+        // iterations (the same ones the mapper pushes later) accumulates the
+        // min begin / max end in two slots; createIteratorLoop carries no
+        // loop state, so memory is used rather than PHIs. The allocas end
+        // up in the entry block via hoistMapperAllocasToEntry.
+        llvm::Type *i64Ty = builder.getInt64Ty();
         anyTrips = builder.getFalse();
         spanBegin = builder.getInt64(0);
         spanEnd = builder.getInt64(0);
+        llvm::Value *beginSlot =
+            builder.CreateAlloca(i64Ty, nullptr, "omp.iterparent.begin");
+        llvm::Value *endSlot =
+            builder.CreateAlloca(i64Ty, nullptr, "omp.iterparent.end");
         for (IteratedEntryInfo &info : iteratedEntries) {
-          if (info.isPointee)
+          if (info.kind != IteratedMapKind::InVariable)
             continue;
-          llvm::Expected<std::array<llvm::Value *, 4>> spanOrErr =
-              computeSpan(info, /*captureBase=*/false);
-          if (!spanOrErr)
-            return spanOrErr.takeError();
-          llvm::Value *hasTrips = (*spanOrErr)[0];
-          llvm::Value *segBegin = (*spanOrErr)[1];
-          llvm::Value *segEnd = (*spanOrErr)[2];
+          llvm::Value *trips = info.iterInfo.getTotalTrips();
+          llvm::Value *hasTrips =
+              builder.CreateICmpNE(trips, builder.getInt64(0));
+          builder.CreateStore(builder.getInt64(~0ULL), beginSlot);
+          builder.CreateStore(builder.getInt64(0), endSlot);
+          auto spanBodyGen = [&](InsertPointTy bodyIP,
+                                 llvm::Value *linearIV) -> llvm::Error {
+            builder.restoreIP(bodyIP);
+            llvm::Expected<llvm::SmallVector<llvm::Value *, 3>> entryOrErr =
+                genIteratedEntry(info, builder, linearIV);
+            if (!entryOrErr)
+              return entryOrErr.takeError();
+            llvm::Value *begin =
+                builder.CreatePtrToInt((*entryOrErr)[1], i64Ty);
+            llvm::Value *end = builder.CreateAdd(begin, (*entryOrErr)[2]);
+            builder.CreateStore(builder.CreateBinaryIntrinsic(
+                                    llvm::Intrinsic::umin,
+                                    builder.CreateLoad(i64Ty, beginSlot),
+                                    begin),
+                                beginSlot);
+            builder.CreateStore(builder.CreateBinaryIntrinsic(
+                                    llvm::Intrinsic::umax,
+                                    builder.CreateLoad(i64Ty, endSlot), end),
+                                endSlot);
+            return llvm::Error::success();
+          };
+          llvm::OpenMPIRBuilder::InsertPointOrErrorTy afterIP =
+              ompBuilder->createIteratorLoop(
+                  llvm::OpenMPIRBuilder::LocationDescription(builder), trips,
+                  spanBodyGen, "mapper.iterspan");
+          if (!afterIP)
+            return afterIP.takeError();
+          builder.restoreIP(*afterIP);
+          llvm::Value *segBegin = builder.CreateLoad(i64Ty, beginSlot);
+          llvm::Value *segEnd = builder.CreateLoad(i64Ty, endSlot);
           // Fold this segment into the overall span unless it is empty.
           llvm::Value *mergedBegin = builder.CreateSelect(
               anyTrips,
@@ -9667,90 +9638,12 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
       }
     }
 
-    // Pointee storage: one span, parent and attach entry per pointee entry.
-    // Different entries belong to different descriptors: lowering gives a
-    // descriptor at most one (see checkImplementationStatus).
-    struct PointeeSpan {
-      llvm::Value *hasTrips, *begin, *end, *base;
-    };
-    llvm::SmallVector<PointeeSpan, 2> pointeeSpans(iteratedEntries.size());
-    for (auto [i, info] : llvm::enumerate(iteratedEntries)) {
-      if (!info.isPointee)
-        continue;
-      llvm::Expected<std::array<llvm::Value *, 4>> spanOrErr =
-          computeSpan(info, /*captureBase=*/true);
-      if (!spanOrErr)
-        return spanOrErr.takeError();
-      pointeeSpans[i] = {(*spanOrErr)[0], (*spanOrErr)[1], (*spanOrErr)[2],
-                         (*spanOrErr)[3]};
-      ompBuilder->Builder.restoreIP(builder.saveIP());
-    }
-
     genMapInfos(builder, moduleTranslation, dl, combinedInfo, mapData,
-                targetDirective,
-                /*parentForSingleMember=*/hasInVariableEntries);
-
-    // The descriptor of a pointee entry is a static member that lowering maps
-    // with the value the entry keeps in var_ptr. Like the parent and the
-    // ATTACH entry, it is pushed only when the iterator has elements, so the
-    // list item maps nothing for an empty iterator. It is pushed regardless
-    // when something else maps it too: the whole variable, or another
-    // component with the same base and begin, such as the descriptor map of an
-    // ordinary locator of the same array once both share the descriptor value.
-    if (!mapsWholeVariable) {
-      for (auto [i, info] : llvm::enumerate(iteratedEntries)) {
-        if (!info.isPointee)
-          continue;
-        llvm::Value *descriptor =
-            moduleTranslation.lookupValue(info.mapInfoOp.getVarPtr());
-        llvm::SmallVector<unsigned, 1> descriptorIdxs;
-        for (unsigned k = 0, e = combinedInfo.BasePointers.size(); k != e; ++k)
-          if (combinedInfo.BasePointers[k] == descriptor &&
-              combinedInfo.Pointers[k] == descriptor)
-            descriptorIdxs.push_back(k);
-        if (descriptorIdxs.size() == 1)
-          combinedInfo.ComponentConds[descriptorIdxs.front()] =
-              pointeeSpans[i].hasTrips;
-      }
-
-      // A partial parent of the variable whose members are all such
-      // descriptors is needed only when one of them is pushed, or when it also
-      // groups iterated elements of the variable (see below).
-      if (!combinedInfo.ComponentConds.empty() &&
-          !combinedInfo.LeadingParentCond &&
-          !combinedInfo.ComponentConds.count(0) &&
-          combinedInfo.BasePointers[0] == ptrPHI &&
-          (combinedInfo.Types[0] &
-           llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_MEMBER_OF) ==
-              llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE) {
-        llvm::omp::OpenMPOffloadMappingFlags parentMemberOf =
-            ompBuilder->getMemberOfFlag(0);
-        llvm::SmallVector<llvm::Value *, 2> memberConds;
-        bool allConditional = true;
-        for (unsigned k = 1, e = combinedInfo.Types.size(); k != e; ++k) {
-          if ((combinedInfo.Types[k] &
-               llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_MEMBER_OF) !=
-              parentMemberOf)
-            continue;
-          llvm::Value *cond = combinedInfo.ComponentConds.lookup(k);
-          if (!cond) {
-            allConditional = false;
-            break;
-          }
-          memberConds.push_back(cond);
-        }
-        if (allConditional && !memberConds.empty()) {
-          llvm::Value *parentCond = anyTrips ? anyTrips : builder.getFalse();
-          for (llvm::Value *cond : memberConds)
-            parentCond = builder.CreateOr(parentCond, cond);
-          combinedInfo.LeadingParentCond = parentCond;
-        }
-      }
-    }
+                targetDirective);
 
     llvm::omp::OpenMPOffloadMappingFlags iteratedMemberOf =
         llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_NONE;
-    if (hasInVariableEntries) {
+    if (hasIterated) {
       if (!iteratedParentIdx) {
         // The component genMapInfos emitted for the variable: the whole
         // variable, or the partial parent of its statically mapped members.
@@ -9772,6 +9665,7 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
         // adding a second parent, widen this one to also cover the iterated
         // elements (when there are any).
         unsigned idx = *iteratedParentIdx;
+        llvm::Type *i64Ty = builder.getInt64Ty();
         llvm::Value *parentBegin =
             builder.CreatePtrToInt(combinedInfo.Pointers[idx], i64Ty);
         llvm::Value *parentEnd =
@@ -9794,21 +9688,14 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
         iteratedMemberOf = ompBuilder->getMemberOfFlag(*iteratedParentIdx);
     }
 
-    // Indexed rather than via llvm::enumerate: `info` is captured by the
-    // GenEntry lambda below, and structured bindings cannot be captured
-    // before C++20.
-    for (size_t i = 0, e = iteratedEntries.size(); i != e; ++i) {
-      IteratedEntryInfo &info = iteratedEntries[i];
+    for (IteratedEntryInfo &info : iteratedEntries) {
       llvm::omp::OpenMPOffloadMappingFlags mapType =
           convertClauseMapFlags(info.mapInfoOp.getMapType());
-      // Pointee elements are MEMBER_OF a parent of their own whose index is
-      // only known at runtime (see below); in-variable elements are MEMBER_OF
-      // the variable's component.
-      if (!info.isPointee)
+      if (info.kind == IteratedMapKind::InVariable)
         ompBuilder->setCorrectMemberOfFlag(mapType, iteratedMemberOf);
-      // HasAttachPtr marks storage reached through an attach pointer: the
-      // pointee elements, attached to their descriptor below.
-      bool hasAttachPtr = info.isPointee;
+      // HasAttachPtr marks storage reached through an attach pointer, not the
+      // ATTACH entry itself.
+      bool hasAttachPtr = info.kind == IteratedMapKind::Pointee;
 
       combinedInfo.DynamicSegments.push_back(MapInfosTy::DynamicSegment{
           info.iterInfo.getTotalTrips(), {}, mapType, hasAttachPtr});
@@ -9817,19 +9704,6 @@ emitUserDefinedMapper(Operation *op, llvm::IRBuilderBase &builder,
                                               llvm::Value *linearIV) {
         return genIteratedEntry(info, b, linearIV);
       };
-      if (info.isPointee) {
-        // Storage-only parent spanning the elements, and the descriptor's
-        // attachment to it. The descriptor address is the elements' base
-        // (the address of its base address field).
-        const PointeeSpan &span = pointeeSpans[i];
-        seg.PointeeParentCond = span.hasTrips;
-        seg.PointeeParentBase = span.base;
-        seg.PointeeParentBegin =
-            builder.CreateIntToPtr(span.begin, builder.getPtrTy());
-        seg.PointeeParentSize = builder.CreateSub(span.end, span.begin);
-        seg.AttachPtr = span.base;
-        seg.AttachPtrSize = info.descriptorSizeVal;
-      }
 
       if (info.mapInfoOp.getMapperId()) {
         auto childMapperOp =

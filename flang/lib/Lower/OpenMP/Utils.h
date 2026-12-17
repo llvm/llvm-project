@@ -287,6 +287,9 @@ std::optional<llvm::SmallVector<mlir::Value>> getIteratorElementIndices(
 struct IteratorMapInfo {
   hlfir::Entity entity;
   llvm::SmallVector<mlir::Value> bounds;
+  /// The address of the array base: for an ALLOCATABLE or POINTER base, the
+  /// address of its descriptor, which entity holds loaded.
+  mlir::Value baseAddr;
 };
 
 /// Properties needed to validate an iterator map locator without lowering it.
@@ -301,16 +304,6 @@ struct IteratorMapObjectAnalysis {
 
 /// Classify a locator and retain its array reference if supported.
 IteratorMapObjectAnalysis analyzeIteratorMapObject(const omp::Object &object);
-
-/// Lower a locator's array base (v%a for v%a(i)) to its address: the
-/// descriptor address (!fir.ref<!fir.box<...>>) for an ALLOCATABLE or POINTER
-/// base, the data address otherwise. \p arrayRef must be the supported
-/// reference returned by locator analysis.
-mlir::Value genIteratorMapBaseAddr(
-    Fortran::lower::AbstractConverter &converter, fir::FirOpBuilder &builder,
-    Fortran::semantics::SemanticsContext &semaCtx,
-    Fortran::lower::StatementContext &stmtCtx, const omp::Object &object,
-    const evaluate::ArrayRef &arrayRef, mlir::Location loc);
 
 /// Lower a locator to its array base and iterator-dependent map bounds.
 /// \p arrayRef must be the supported reference returned by locator analysis.

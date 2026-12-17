@@ -1704,7 +1704,9 @@ IteratorMapObjectAnalysis analyzeIteratorMapObject(const omp::Object &object) {
   return analysis;
 }
 
-mlir::Value genIteratorMapBaseAddr(
+// Lower the address of the array base (v%a for v%a(i)): the descriptor's
+// address for an ALLOCATABLE or POINTER base.
+static mlir::Value getIteratorMapBaseAddr(
     Fortran::lower::AbstractConverter &converter, fir::FirOpBuilder &builder,
     Fortran::semantics::SemanticsContext &semaCtx,
     Fortran::lower::StatementContext &stmtCtx, const omp::Object &object,
@@ -1712,54 +1714,39 @@ mlir::Value genIteratorMapBaseAddr(
   const semantics::Symbol *sym = object.sym();
   assert(sym && "expected symbol for iterator object");
 
+  mlir::Value addr;
   if (!sym->owner().IsDerivedType()) {
     // Keep the same base address as ordinary map lowering for non-component
     // objects.
     fir::factory::AddrAndBoundsInfo info =
         Fortran::lower::getDataOperandBaseAddr(converter, builder, *sym, loc,
                                                /*unwrapFirBox=*/false);
-    return info.addr;
+    addr = info.addr;
+  } else {
+    evaluate::ExpressionAnalyzer ea{semaCtx};
+    std::optional<ExprTy> arrayBase;
+    const evaluate::NamedEntity &base = arrayRef.base();
+    // The ordinary base-address helper takes a symbol, which does not identify
+    // the containing object of a component. Lower the component base reference
+    // here, leaving its subscripts for iterator-local map bounds.
+    if (const semantics::SymbolRef *symRef = base.UnwrapSymbolRef())
+      arrayBase = ea.Designate(evaluate::DataRef{*symRef});
+    else if (const evaluate::Component *component = base.UnwrapComponent())
+      arrayBase = ea.Designate(evaluate::DataRef{*component});
+    else
+      llvm_unreachable("unexpected NamedEntity");
+
+    assert(arrayBase);
+    // Mutable-box lowering preserves allocatable and pointer descriptors.
+    fir::ExtendedValue dataExv;
+    if (semantics::IsAllocatableOrPointer(base.GetLastSymbol()))
+      dataExv = converter.genExprMutableBox(loc, *arrayBase);
+    else
+      dataExv = converter.genExprAddr(loc, *arrayBase, stmtCtx);
+    addr = fir::getBase(dataExv);
   }
 
-  evaluate::ExpressionAnalyzer ea{semaCtx};
-  std::optional<ExprTy> arrayBase;
-  const evaluate::NamedEntity &base = arrayRef.base();
-  // The ordinary base-address helper takes a symbol, which does not identify
-  // the containing object of a component. Lower the component base reference
-  // here, leaving its subscripts for iterator-local map bounds.
-  if (const semantics::SymbolRef *symRef = base.UnwrapSymbolRef())
-    arrayBase = ea.Designate(evaluate::DataRef{*symRef});
-  else if (const evaluate::Component *component = base.UnwrapComponent())
-    arrayBase = ea.Designate(evaluate::DataRef{*component});
-  else
-    llvm_unreachable("unexpected NamedEntity");
-
-  assert(arrayBase);
-  // Mutable-box lowering preserves allocatable and pointer descriptors.
-  fir::ExtendedValue dataExv;
-  if (semantics::IsAllocatableOrPointer(base.GetLastSymbol()))
-    dataExv = converter.genExprMutableBox(loc, *arrayBase);
-  else
-    dataExv = converter.genExprAddr(loc, *arrayBase, stmtCtx);
-  return fir::getBase(dataExv);
-}
-
-// Lower the array base (v%a for v%a(i)) with shape information for bounds.
-static hlfir::Entity getIteratorMapEntity(
-    Fortran::lower::AbstractConverter &converter, fir::FirOpBuilder &builder,
-    Fortran::semantics::SemanticsContext &semaCtx,
-    Fortran::lower::StatementContext &stmtCtx, const omp::Object &object,
-    const evaluate::ArrayRef &arrayRef, mlir::Location loc) {
-  mlir::Value addr = genIteratorMapBaseAddr(converter, builder, semaCtx,
-                                            stmtCtx, object, arrayRef, loc);
-
-  // Load allocatable and pointer descriptors to access data and shape. Keep
-  // the box value until bounds are built; map construction extracts its data
-  // address with fir.box_addr, unless the entry keeps the descriptor itself
-  // (see buildIteratedMapEntry).
-  if (fir::isBoxAddress(addr.getType()))
-    addr = fir::LoadOp::create(builder, loc, addr);
-  return hlfir::Entity{addr};
+  return addr;
 }
 
 // Ordinary map lowering derives bounds from a fully lowered locator. Iterator
@@ -1860,10 +1847,17 @@ IteratorMapInfo genIteratorMapInfo(
     Fortran::semantics::SemanticsContext &semaCtx,
     Fortran::lower::StatementContext &stmtCtx, const omp::Object &object,
     const evaluate::ArrayRef &arrayRef, mlir::Location loc) {
-  hlfir::Entity entity = getIteratorMapEntity(converter, builder, semaCtx,
-                                              stmtCtx, object, arrayRef, loc);
+  mlir::Value baseAddr = getIteratorMapBaseAddr(converter, builder, semaCtx,
+                                                stmtCtx, object, arrayRef, loc);
+  // Load allocatable and pointer descriptors to access data and shape. Keep
+  // the box value until bounds are built; map construction extracts its data
+  // address with fir.box_addr.
+  hlfir::Entity entity{fir::isBoxAddress(baseAddr.getType())
+                           ? fir::LoadOp::create(builder, loc, baseAddr)
+                           : baseAddr};
   return IteratorMapInfo{
-      entity, genIteratorMapBounds(converter, entity, arrayRef, stmtCtx, loc)};
+      entity, genIteratorMapBounds(converter, entity, arrayRef, stmtCtx, loc),
+      baseAddr};
 }
 
 } // namespace omp

@@ -36,6 +36,7 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Pass/Pass.h"
@@ -768,6 +769,25 @@ class MapInfoFinalizationPass
       mlir::Operation *target, fir::FirOpBuilder &builder,
       mlir::omp::ClauseMapFlags refFlagType, bool isAttachAlways = false,
       mlir::Value reuseBaseAddr = mlir::Value{}) {
+    mlir::omp::MapInfoOp implicitAttachMap =
+        createAttachMap(descMapOp, descriptor, builder, refFlagType,
+                        isAttachAlways, reuseBaseAddr);
+
+    // Has to be added to the target immediately, as we expect all maps
+    // processed by this pass to have a user that is a target.
+    addAttachMemberToTarget(descMapOp, implicitAttachMap, mapMemberUsers,
+                            builder, target);
+    return implicitAttachMap;
+  }
+
+  /// Creates the attach map of genImplicitAttachMap, without adding it to a
+  /// target.
+  mlir::omp::MapInfoOp createAttachMap(mlir::omp::MapInfoOp descMapOp,
+                                       mlir::Value descriptor,
+                                       fir::FirOpBuilder &builder,
+                                       mlir::omp::ClauseMapFlags refFlagType,
+                                       bool isAttachAlways,
+                                       mlir::Value reuseBaseAddr) {
     auto baseAddr =
         reuseBaseAddr
             ? reuseBaseAddr
@@ -791,11 +811,6 @@ class MapInfoFinalizationPass
         /*bounds=*/descMapOp.getBounds(),
         /*mapperId*/ mlir::FlatSymbolRefAttr(), descMapOp.getNameAttr(),
         /*partial_map=*/builder.getBoolAttr(false));
-
-    // Has to be added to the target immediately, as we expect all maps
-    // processed by this pass to have a user that is a target.
-    addAttachMemberToTarget(descMapOp, implicitAttachMap, mapMemberUsers,
-                            builder, target);
     return implicitAttachMap;
   }
 
@@ -1500,6 +1515,44 @@ class MapInfoFinalizationPass
            fir::isBoxAddress(op.getVarPtr().getType());
   }
 
+  /// Expands the iterated ref_ptee map \p op of a declare mapper (see
+  /// runOnOperation) and generates its attach map unless attach(never)
+  /// applies.
+  void genIteratedRefPteeMaps(mlir::omp::MapInfoOp op,
+                              fir::FirOpBuilder &builder) {
+    bool isAttachNever = bitEnumContainsAll(
+        op.getMapType(), mlir::omp::ClauseMapFlags::attach_never);
+    bool isAttachAlways = bitEnumContainsAll(
+        op.getMapType(), mlir::omp::ClauseMapFlags::attach_always);
+    builder.setInsertionPoint(op);
+    llvm::SmallVector<ParentAndPlacement> noMemberUsers;
+    // The target is only needed for the attach map, generated below instead.
+    mlir::omp::MapInfoOp pteeMap = genRefPteeMap(
+        op, builder, /*target=*/nullptr, op.getVarPtr(), noMemberUsers,
+        /*isAttachNever=*/true, /*isAttachAlways=*/false, op.getMapperIdAttr());
+    if (isAttachNever)
+      return;
+
+    auto iterOp = mlir::cast<mlir::omp::IteratorOp>(pteeMap->getParentOp());
+    assert(iterOp->hasOneUse() && "expected a single user of the iterator");
+    auto mapperInfo =
+        mlir::cast<mlir::omp::DeclareMapperInfoOp>(*iterOp->getUsers().begin());
+    builder.setInsertionPointAfter(iterOp);
+    mlir::IRMapping mapping;
+    auto attachIterOp =
+        mlir::cast<mlir::omp::IteratorOp>(builder.clone(*iterOp, mapping));
+    auto clonedPteeMap = mlir::cast<mlir::omp::MapInfoOp>(
+        mapping.lookup(pteeMap.getResult()).getDefiningOp());
+    builder.setInsertionPoint(clonedPteeMap);
+    mlir::omp::MapInfoOp attachMap =
+        createAttachMap(clonedPteeMap, clonedPteeMap.getVarPtr(), builder,
+                        mlir::omp::ClauseMapFlags::ref_ptee, isAttachAlways,
+                        clonedPteeMap.getVarPtrPtr());
+    clonedPteeMap.replaceAllUsesWith(attachMap.getResult());
+    clonedPteeMap->erase();
+    mapperInfo.getMapIteratedMutable().append(attachIterOp.getResult());
+  }
+
   // This pass executes on omp::MapInfoOp's containing descriptor based types
   // (allocatables, pointers, assumed shape etc.) and expanding them into
   // multiple omp::MapInfoOp's for each pointer member contained within the
@@ -1540,26 +1593,21 @@ class MapInfoFinalizationPass
         });
       };
 
-      // A declare mapper's iterated map of the elements of an ALLOCATABLE or
-      // POINTER component is a ref_ptee map of the component's descriptor,
-      // which the mapper maps on its own as a ref_ptr member. Expand it into
-      // the map of the descriptor's base address in place, inside the
-      // iterator region. No attach map is generated: the attachment depends on
-      // the span of all iterations, so translation emits it.
+      // In a declare mapper, an iterated map of the elements of an ALLOCATABLE
+      // or POINTER component, e.g. v%s(i)%a(1:m), is a ref_ptee map of the
+      // descriptor each iteration selects. Expand it in place, inside the
+      // iterator region, into a map of the descriptor's base address. An
+      // iterator yields a single map, so the attach map of each iteration's
+      // pointee is yielded by a copy of the iterator, appended to the mapper's
+      // iterated maps.
       llvm::SmallVector<mlir::omp::MapInfoOp> iteratedPteeMaps;
       if (mlir::isa<mlir::omp::DeclareMapperOp>(func))
         func->walk([&](mlir::omp::MapInfoOp op) {
           if (isNestedInIterator(op) && isUnexpandedRefPteeMap(op))
             iteratedPteeMaps.push_back(op);
         });
-      for (mlir::omp::MapInfoOp op : iteratedPteeMaps) {
-        builder.setInsertionPoint(op);
-        llvm::SmallVector<ParentAndPlacement> noMemberUsers;
-        // The target is only needed for the attach map.
-        genRefPteeMap(op, builder, /*target=*/nullptr, op.getVarPtr(),
-                      noMemberUsers, /*isAttachNever=*/true,
-                      /*isAttachAlways=*/false, op.getMapperIdAttr());
-      }
+      for (mlir::omp::MapInfoOp op : iteratedPteeMaps)
+        genIteratedRefPteeMaps(op, builder);
 
       // Bind existing member maps to their parent's target region. Repeat after
       // descriptor expansion to keep map operands and block arguments

@@ -46,27 +46,23 @@
 ! RUN:   FileCheck %t/later-clause-external.f90
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
 ! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
+! RUN:   -o - %t/allocatable-member.f90 2>&1 | \
+! RUN:   FileCheck %t/allocatable-member.f90
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
+! RUN:   -fopenmp-version=52 -o - %t/allocatable-member.f90 2>&1 | \
+! RUN:   FileCheck %t/allocatable-member.f90
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
+! RUN:   -fopenmp-version=52 -fopenmp-is-target-device \
+! RUN:   -o - %t/allocatable-member.f90 2>&1 | \
+! RUN:   FileCheck %t/allocatable-member.f90
+! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
+! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
 ! RUN:   -o - %t/pointer-parent.f90 2>&1 | \
 ! RUN:   FileCheck %t/pointer-parent.f90
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
 ! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
 ! RUN:   -o - %t/character-member.f90 2>&1 | \
 ! RUN:   FileCheck %t/character-member.f90
-! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
-! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
-! RUN:   -o - %t/iterated-element-allocatable.f90 2>&1 | \
-! RUN:   FileCheck %t/iterated-element-allocatable.f90
-! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
-! RUN:   -fopenmp-version=52 -o - %t/iterated-element-allocatable.f90 2>&1 | \
-! RUN:   FileCheck %t/iterated-element-allocatable.f90
-! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
-! RUN:   -fopenmp-version=52 -fopenmp-is-target-device \
-! RUN:   -o - %t/iterated-element-allocatable.f90 2>&1 | \
-! RUN:   FileCheck %t/iterated-element-allocatable.f90
-! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
-! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
-! RUN:   -o - %t/two-locators.f90 2>&1 | \
-! RUN:   FileCheck %t/two-locators.f90
 ! RUN: %not_todo_cmd %flang_fc1 -emit-hlfir -fopenmp \
 ! RUN:   -fopenmp-version=52 -fopenmp-targets=amdgcn-amd-amdhsa \
 ! RUN:   -o - %t/polymorphic-component.f90 2>&1 | \
@@ -282,9 +278,23 @@ module declare_mapper_iterator_later_clause_external
   !$omp& map(iterator(i=1:1), to: v%a(i)) map(to: tbl(1))
 end module
 
+!--- allocatable-member.f90
+! Every iteration maps elements of the same array v%b, which OpenMP does not
+! allow for more than one iteration (the list item instances would have the
+! same containing array). In any compilation mode.
+! CHECK: not yet implemented: iterator modifier with ALLOCATABLE or POINTER
+! CHECK-SAME: component not selected by the iterator in declare mapper
+
+subroutine declare_mapper_iterator_allocatable_member
+  type :: t
+    integer, allocatable :: b(:)
+  end type
+
+  !$omp declare mapper(m: t :: v) map(iterator(i=1:2), tofrom: v%b(i))
+end subroutine
+
 !--- pointer-parent.f90
-! A POINTER higher up the component path needs its own descriptor map and
-! attach entry, with the elements attached through it.
+! A POINTER higher up the component path also needs an attach entry.
 ! CHECK: not yet implemented: iterator modifier with ALLOCATABLE or POINTER
 ! CHECK-SAME: parent component in declare mapper
 
@@ -313,39 +323,6 @@ subroutine declare_mapper_iterator_character_member
   !$omp declare mapper(m: t :: v) map(iterator(i=1:4), tofrom: v%c(i))
 end subroutine
 
-!--- iterated-element-allocatable.f90
-! Each iteration selects another element of v%s, and so another descriptor
-! of a; the descriptor map and its attachment are made once for all
-! iterations.
-! CHECK: not yet implemented: iterator modifier with ALLOCATABLE or POINTER
-! CHECK-SAME: component of an iterated array element in declare mapper
-
-subroutine declare_mapper_iterator_iterated_element_allocatable
-  type :: inner
-    integer, allocatable :: a(:)
-  end type
-  type :: t
-    type(inner) :: s(4)
-  end type
-
-  !$omp declare mapper(m: t :: v) map(iterator(i=1:4), tofrom: v%s(i)%a(1:2))
-end subroutine
-
-!--- two-locators.f90
-! The elements of each iterated locator get a parent and an attachment of
-! their own, and the descriptor can point at one of them only.
-! CHECK: not yet implemented: iterator modifier with more than one iterated
-! CHECK-SAME: locator of an ALLOCATABLE or POINTER component in declare mapper
-
-subroutine declare_mapper_iterator_two_locators
-  type :: t
-    integer, allocatable :: a(:)
-  end type
-
-  !$omp declare mapper(m: t :: v) &
-  !$omp& map(iterator(i=1:2), tofrom: v%a(i)) map(iterator(j=5:6), to: v%a(j))
-end subroutine
-
 !--- polymorphic-component.f90
 ! The elements would be mapped with the size of the declared type, leaving out
 ! the components an extension of it adds.
@@ -356,9 +333,12 @@ subroutine declare_mapper_iterator_polymorphic_component
   type :: e
     integer :: k
   end type
-  type :: t
+  type :: inner
     class(e), allocatable :: c(:)
   end type
+  type :: t
+    type(inner) :: s(4)
+  end type
 
-  !$omp declare mapper(m: t :: v) map(iterator(i=1:4), tofrom: v%c(i))
+  !$omp declare mapper(m: t :: v) map(iterator(i=1:4), tofrom: v%s(i)%c(1:2))
 end subroutine
