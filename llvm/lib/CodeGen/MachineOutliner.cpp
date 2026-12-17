@@ -68,7 +68,6 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CGData/CodeGenDataReader.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
-#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/MachineOptimizationRemarkEmitter.h"
@@ -1375,8 +1374,8 @@ bool MachineOutliner::outline(
           if (MI->isDebugInstr())
             continue;
           LiveRegs.stepBackward(*MI);
-          for (const MachineOperand &MO : phys_regs_and_masks(*MI))
-            if (MO.isReg() && MO.isDef())
+          for (const MachineOperand &MO : const_mi_bundle_ops(*MI))
+            if (MO.isReg() && MO.getReg().isPhysical() && MO.isDef())
               DefRegs.insert(MO.getReg());
           if (MI->isCandidateForAdditionalCallInfo())
             MI->getMF()->eraseAdditionalCallInfo(MI);
