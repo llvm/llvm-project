@@ -15,7 +15,6 @@ add_clang_library(MLIRCIRTransforms
   HoistAllocas.cpp
   LoweringPrepare.cpp
   GotoElimination.cpp
-  GotoSolver.cpp
   IdiomRecognizer.cpp
   LibOpt.cpp
   RecordTypeConverter.cpp

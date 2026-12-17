@@ -274,3 +274,19 @@ cir.func @omp_region_leading_alloca() {
 // CHECK-NEXT: cir.alloca{{.*}}"first"
 // CHECK-NEXT: cir.alloca{{.*}}"inner"
 // CHECK-NEXT: cir.scope
+
+// An OpenACC compute region keeps its allocas, which are device locals.
+cir.func @acc_parallel_alloca() {
+  acc.parallel {
+    cir.scope {
+      %0 = cir.alloca "inner" align(4) init : !cir.ptr<!s32i>
+    }
+    acc.yield
+  }
+  cir.return
+}
+
+// CHECK: cir.func{{.*}} @acc_parallel_alloca()
+// CHECK-NEXT: acc.parallel {
+// CHECK-NEXT: cir.alloca{{.*}}"inner"
+// CHECK-NEXT: cir.scope

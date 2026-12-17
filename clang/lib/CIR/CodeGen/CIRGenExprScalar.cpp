@@ -212,8 +212,8 @@ public:
     auto func = cast<cir::FuncOp>(cgf.curFn);
     cir::BlockAddrInfoAttr blockInfoAttr = cir::BlockAddrInfoAttr::get(
         &cgf.getMLIRContext(), func.getSymName(), e->getLabel()->getName());
-    // GotoSolver collects this cir.block_address op after FlattenCFG to keep
-    // the label and wire it as an indirect-branch successor.
+    // cir-goto-elimination keeps the label this names and makes it a successor
+    // of the function's indirect branch.
     return cir::BlockAddressOp::create(builder, cgf.getLoc(e->getSourceRange()),
                                        cgf.convertType(e->getType()),
                                        blockInfoAttr);

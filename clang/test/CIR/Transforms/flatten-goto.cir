@@ -1,0 +1,24 @@
+// RUN: cir-opt %s -cir-flatten-cfg -verify-diagnostics -split-input-file
+
+// cir-goto-elimination turns every goto into structured control flow before
+// flattening; FlattenCFG rejects any that is left.
+
+cir.func @goto_left() {
+  // expected-error@+1 {{'cir.goto' op must be removed by cir-goto-elimination before cir-flatten-cfg}}
+  cir.goto "out"
+^bb1:
+  cir.label "out"
+  cir.return
+}
+
+// -----
+
+!void = !cir.void
+cir.func @indirect_goto_left(%arg0: !cir.ptr<!void>) {
+  %0 = cir.block_address <@indirect_goto_left, "out"> : !cir.ptr<!void>
+  // expected-error@+1 {{'cir.indirect_goto' op must be removed by cir-goto-elimination before cir-flatten-cfg}}
+  cir.indirect_goto %arg0 : !cir.ptr<!void>
+^bb1:
+  cir.label "out"
+  cir.return
+}

@@ -1,0 +1,43 @@
+// RUN: cir-opt %s -cir-goto-elimination -verify-diagnostics -split-input-file
+
+// Jumps that Sema rejects in C and C++. Nothing after cir-goto-elimination
+// handles a symbolic jump, so each one is an error.
+
+!s32i = !cir.int<s, 32>
+cir.func private @g()
+
+// A goto out of an OpenMP region that holds its own allocas.
+cir.func @out_of_omp_parallel(%arg0: !cir.bool) {
+  omp.parallel {
+    cir.if %arg0 {
+      // expected-error@+1 {{'cir.goto' op cannot be routed to its label}}
+      cir.goto "out"
+    }
+    omp.terminator
+  }
+  cir.br ^bb1
+^bb1:
+  cir.label "out"
+  cir.return
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+cir.func private @g()
+
+// A goto into a statement expression.
+cir.func @into_stmt_expr(%arg0: !cir.bool) -> !s32i {
+  cir.if %arg0 {
+    // expected-error@+1 {{'cir.goto' op cannot be routed to its label}}
+    cir.goto "in"
+  }
+  %0 = cir.scope {
+    cir.br ^bb1
+  ^bb1:
+    cir.label "in"
+    %1 = cir.const #cir.int<1> : !s32i
+    cir.yield %1 : !s32i
+  } : !s32i
+  cir.return %0 : !s32i
+}

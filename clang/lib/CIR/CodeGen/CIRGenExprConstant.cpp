@@ -1108,10 +1108,10 @@ ConstantLValueEmitter::VisitPredefinedExpr(const PredefinedExpr *e) {
 ConstantLValue
 ConstantLValueEmitter::VisitAddrLabelExpr(const AddrLabelExpr *e) {
   // A label address taken in a constant context, e.g. a static computed-goto
-  // dispatch table `static const void *tbl[] = {&&L1, &&L2}`.  GotoSolver later
-  // collects this block-address attribute (here, from a global initializer) so
-  // the label survives and joins the indirect branch's successors.  A label is
-  // always function-local, so cgf is set here.
+  // dispatch table `static const void *tbl[] = {&&L1, &&L2}`.
+  // cir-goto-elimination collects this block-address attribute (here, from a
+  // global initializer) so the label survives and joins the indirect branch's
+  // successors.  A label is always function-local, so cgf is set here.
   assert(emitter.cgf && "label address in a constant requires a function");
   CIRGenFunction &cgf = *const_cast<CIRGenFunction *>(emitter.cgf);
   auto func = cast<cir::FuncOp>(cgf.curFn);

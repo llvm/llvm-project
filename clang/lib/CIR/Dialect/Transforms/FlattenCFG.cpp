@@ -994,40 +994,16 @@ public:
     CleanupExit(mlir::Operation *op, int id) : exitOp(op), destinationId(id) {}
   };
 
-  // Determine whether a goto operation transfers control to a label that
-  // exists somewhere inside the given region (or any of its nested regions).
-  // Label names are unique within a function, so finding a matching cir.label
-  // inside the region implies that the goto definitely targets that label and
-  // therefore stays within the region. If no match is found, the goto either
-  // exits the region or its target is unknown; in either case the caller must
-  // treat it as exiting the region.
-  static bool gotoTargetsLabelInRegion(cir::GotoOp gotoOp,
-                                       mlir::Region &region) {
-    llvm::StringRef targetLabel = gotoOp.getLabel();
-    return region
-        .walk([&](cir::LabelOp labelOp) {
-          if (labelOp.getLabel() == targetLabel)
-            return mlir::WalkResult::interrupt();
-          return mlir::WalkResult::advance();
-        })
-        .wasInterrupted();
-  }
-
-  // Collect all operations that exit a cleanup scope body. Return, goto, break,
-  // and continue can all require branches through the cleanup region. When a
-  // loop is encountered, only return and goto are collected because break and
-  // continue are handled by the loop and stay within the cleanup scope. When a
-  // switch is encountered, return, goto and continue are collected because they
-  // may all branch through the cleanup, but break is local to the switch. When
-  // a nested cleanup scope is encountered, we recursively collect exits since
-  // any return, goto, break, or continue from the nested cleanup will also
-  // branch through the outer cleanup.
-  //
-  // A goto is only treated as an exit if its target label is not somewhere
-  // inside the cleanup body region. Gotos whose target label is within the
-  // cleanup body stay inside the cleanup scope and need no special handling
-  // during flattening; they are simply inlined along with the rest of the
-  // body region.
+  // Collect all operations that exit a cleanup scope body. Return, break, and
+  // continue can all require branches through the cleanup region. When a loop
+  // is encountered, only returns are collected because break and continue are
+  // handled by the loop and stay within the cleanup scope. When a switch is
+  // encountered, return and continue are collected because they may both
+  // branch through the cleanup, but break is local to the switch. When a
+  // nested cleanup scope is encountered, we recursively collect exits since
+  // any return, break, or continue from the nested cleanup will also branch
+  // through the outer cleanup. cir-goto-elimination has already turned gotos
+  // into these exits.
   //
   // A musttail return is likewise not an exit. It leaves the function
   // directly without running any cleanup, which is what the tail call means:
@@ -1048,15 +1024,6 @@ public:
         exits.emplace_back(terminator, nextId++);
     }
 
-    // Helper to decide whether an op is a goto that needs to be treated as an
-    // exit from the cleanup scope being flattened. If op is a goto and targets
-    // a label inside the cleanup body region, control stays within the cleanup
-    // and we leave the goto in place.
-    auto isGotoThatExitsCleanup = [&](mlir::Operation *op) {
-      auto gotoOp = dyn_cast<cir::GotoOp>(op);
-      return gotoOp && !gotoTargetsLabelInRegion(gotoOp, cleanupBodyRegion);
-    };
-
     // Helper to decide whether a return branches through the cleanup. The
     // return that completes a musttail call does not. LLVM requires the two
     // to stay adjacent, so it cannot be rewritten into a store and a branch
@@ -1070,15 +1037,14 @@ public:
       return !callOp || callOp.getTailCallKind() != cir::TailCallKind::MustTail;
     };
 
-    // Lambda to walk a loop and collect only returns and gotos.
+    // Lambda to walk a loop and collect only returns.
     // Break and continue inside loops are handled by the loop itself.
     // Loops don't require special handling for nested switch or cleanup scopes
     // because break and continue never branch out of the loop.
     auto collectExitsInLoop = [&](mlir::Operation *loopOp) {
       loopOp->walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation *nestedOp) {
         if (isa<cir::CoroCleanupOp>(nestedOp) ||
-            isReturnThatExitsCleanup(nestedOp) ||
-            isGotoThatExitsCleanup(nestedOp)) {
+            isReturnThatExitsCleanup(nestedOp)) {
           exits.emplace_back(nestedOp, nextId++);
         }
         return mlir::WalkResult::advance();
@@ -1089,7 +1055,7 @@ public:
     std::function<void(mlir::Region &, bool)> collectExitsInCleanup;
     std::function<void(mlir::Operation *)> collectExitsInSwitch;
 
-    // Lambda to collect exits from a switch. Collects return/goto/continue but
+    // Lambda to collect exits from a switch. Collects return/continue but
     // not break (handled by switch). For nested loops/cleanups, recurses.
     collectExitsInSwitch = [&](mlir::Operation *switchOp) {
       switchOp->walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation *nestedOp) {
@@ -1105,8 +1071,7 @@ public:
           return mlir::WalkResult::skip();
         } else if (isa<cir::ContinueOp, cir::CoReturnOp, cir::CoroCleanupOp>(
                        nestedOp) ||
-                   isReturnThatExitsCleanup(nestedOp) ||
-                   isGotoThatExitsCleanup(nestedOp)) {
+                   isReturnThatExitsCleanup(nestedOp)) {
           exits.emplace_back(nestedOp, nextId++);
         }
         return mlir::WalkResult::advance();
@@ -1114,7 +1079,7 @@ public:
     };
 
     // Lambda to collect exits from a cleanup scope body region. This collects
-    // break (optionally), continue, return, and goto, handling nested loops,
+    // break (optionally), continue, and return, handling nested loops,
     // switches, and cleanups appropriately.
     collectExitsInCleanup = [&](mlir::Region &region, bool ignoreBreak) {
       region.walk<mlir::WalkOrder::PreOrder>([&](mlir::Operation *op) {
@@ -1128,7 +1093,7 @@ public:
           exits.emplace_back(op, nextId++);
         } else if (isa<cir::ContinueOp, cir::CoReturnOp, cir::CoroCleanupOp>(
                        op) ||
-                   isReturnThatExitsCleanup(op) || isGotoThatExitsCleanup(op)) {
+                   isReturnThatExitsCleanup(op)) {
           exits.emplace_back(op, nextId++);
         } else if (isa<cir::CleanupScopeOp>(op)) {
           // Recurse into nested cleanup's body region.
@@ -1338,14 +1303,6 @@ public:
           }
           return mlir::success();
         })
-        .Case<cir::GotoOp>([&](auto gotoOp) {
-          // Gotos that target a label within the cleanup body region are
-          // filtered out by collectExits and never reach this code, so any
-          // goto that does reach here transfers control out of the cleanup
-          // scope. The goto is just moved to the exit block.
-          cir::GotoOp::create(rewriter, loc, gotoOp.getLabel());
-          return mlir::success();
-        })
         .Default([&](mlir::Operation *op) {
           cir::UnreachableOp::create(rewriter, loc);
           return op->emitError(
@@ -1368,8 +1325,7 @@ public:
               // If we ever need to handle this case, the code will need to
               // be updated to handle it.
               .Case<cir::YieldOp, cir::ReturnOp, cir::ResumeFlatOp,
-                    cir::ContinueOp, cir::BreakOp, cir::GotoOp>(
-                  [](auto) { return false; })
+                    cir::ContinueOp, cir::BreakOp>([](auto) { return false; })
               // We expect that call operations have not yet been rewritten
               // as try_call operations. A call can unwind out of the cleanup
               // scope, but we will be handling that during flattening. The
@@ -2631,6 +2587,19 @@ public:
 } // namespace
 
 void CIRFlattenCFGPass::runOnOperation() {
+  // Flattening routes only structured exits through cleanups; every goto must
+  // have become one in cir-goto-elimination.
+  mlir::WalkResult gotos =
+      getOperation()->walk([](mlir::Operation *op) -> mlir::WalkResult {
+        if (!isa<cir::GotoOp, cir::IndirectGotoOp>(op))
+          return mlir::WalkResult::advance();
+        op->emitOpError("must be removed by cir-goto-elimination before "
+                        "cir-flatten-cfg");
+        return mlir::WalkResult::interrupt();
+      });
+  if (gotos.wasInterrupted())
+    return signalPassFailure();
+
   RewritePatternSet patternList(&getContext());
   populateFlattenCFGPatterns(patternList);
   FrozenRewritePatternSet patterns(std::move(patternList));
