@@ -98,6 +98,7 @@ class CompilerInvocation : public CompilerInvocationBase {
 
   bool debugModuleDir = false;
   bool hermeticModuleFileOutput = false;
+  bool buildingIntrinsicModules = false;
 
   // Executable name
   const char *argv0;
@@ -187,6 +188,12 @@ public:
   const bool &getHermeticModuleFileOutput() const {
     return hermeticModuleFileOutput;
   }
+
+  bool &getBuildingIntrinsicModules() { return buildingIntrinsicModules; }
+  const bool &getBuildingIntrinsicModules() const {
+    return buildingIntrinsicModules;
+  }
+
   size_t &getMaxErrors() { return maxErrors; }
   const size_t &getMaxErrors() const { return maxErrors; }
 
@@ -259,6 +266,9 @@ public:
   void setDebugModuleDir(bool flag) { debugModuleDir = flag; }
   void setHermeticModuleFileOutput(bool flag) {
     hermeticModuleFileOutput = flag;
+  }
+  void setBuildingIntrinsicModules(bool flag) {
+    buildingIntrinsicModules = flag;
   }
 
   void setMaxErrors(size_t maxErrors) { this->maxErrors = maxErrors; }

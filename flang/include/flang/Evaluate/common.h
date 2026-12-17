@@ -250,6 +250,7 @@ public:
             that.analyzingPDTComponentKindSelector_},
         inConstantContext_{that.inConstantContext_},
         impliedDos_{that.impliedDos_},
+        buildingIntrinsicModules_{that.buildingIntrinsicModules_},
         languageFeatures_{that.languageFeatures_}, tempNames_{that.tempNames_},
         fpMaxminBehavior_{that.fpMaxminBehavior_} {}
   FoldingContext(
@@ -261,6 +262,7 @@ public:
             that.analyzingPDTComponentKindSelector_},
         inConstantContext_{that.inConstantContext_},
         impliedDos_{that.impliedDos_},
+        buildingIntrinsicModules_{that.buildingIntrinsicModules_},
         languageFeatures_{that.languageFeatures_}, tempNames_{that.tempNames_},
         fpMaxminBehavior_{that.fpMaxminBehavior_} {}
 
@@ -301,6 +303,11 @@ public:
     return *this;
   }
   bool IsInModuleFile() const { return moduleFileName_.has_value(); }
+  bool buildingIntrinsicModules() const { return buildingIntrinsicModules_; }
+  FoldingContext &set_buildingIntrinsicModules(bool x) {
+    buildingIntrinsicModules_ = x;
+    return *this;
+  }
 
   ConstantSubscript &StartImpliedDo(parser::CharBlock, ConstantSubscript = 1);
   std::optional<ConstantSubscript> GetImpliedDo(parser::CharBlock) const;
@@ -350,6 +357,7 @@ private:
   bool inConstantContext_{false};
   std::optional<parser::CharBlock> moduleFileName_;
   std::map<parser::CharBlock, ConstantSubscript> impliedDos_;
+  bool buildingIntrinsicModules_{false};
   const common::LanguageFeatureControl &languageFeatures_;
   std::set<std::string> &tempNames_;
   std::string realFlagWarningContext_;

@@ -1141,6 +1141,10 @@ static bool parseSemaArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
     res.setHermeticModuleFileOutput(true);
   }
 
+  // -fbuilding-intrinsic-modules
+  if (args.hasArg(clang::options::OPT_fbuilding_intrinsic_modules))
+    res.setBuildingIntrinsicModules(true);
+
   // -module-suffix
   if (const auto *moduleSuffix =
           args.getLastArg(clang::options::OPT_module_suffix)) {
@@ -2182,6 +2186,7 @@ CompilerInvocation::getSemanticsCtx(
       .set_maxErrors(getMaxErrors())
       .set_warningsAreErrors(getWarnAsErr())
       .set_moduleFileSuffix(getModuleFileSuffix())
+      .set_buildingIntrinsicModules(getBuildingIntrinsicModules())
       .set_underscoring(getCodeGenOpts().Underscoring)
       .set_openAccDefaultNoneScalarsStrictDisableOption(
           clang::getDriverOptTable()
