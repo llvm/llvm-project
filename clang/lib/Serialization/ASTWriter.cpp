@@ -7202,7 +7202,7 @@ void ASTRecordWriter::AddTemplateArgumentLoc(const TemplateArgumentLoc &Arg) {
   AddTemplateArgumentLocInfo(Arg);
 }
 
-void ASTRecordWriter::AddTypeSourceInfo(const TypeSourceInfo *TInfo) {
+void ASTRecordWriter::AddTypeSourceInfo(TypeSourceInfo *TInfo) {
   if (!TInfo) {
     AddTypeRef(QualType());
     return;

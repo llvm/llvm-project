@@ -153,7 +153,6 @@ def TemplateArgumentKind : EnumPropertyType<"TemplateArgument::ArgKind">;
 def TemplateName : PropertyType;
 def TemplateNameKind : EnumPropertyType<"TemplateName::NameKind">;
 def TypeOfKind : EnumPropertyType<"TypeOfKind">;
-def TypeSourceInfo : PropertyType<"const TypeSourceInfo *">;
 def UInt32 : CountPropertyType<"uint32_t">;
 def UInt64 : CountPropertyType<"uint64_t">;
 def UnsignedOrNone : PropertyType;
@@ -622,10 +621,11 @@ let Class = PropertyTypeCase<APValue, "Reflection"> in {
   def : Property<"reflectionKind", ReflectionKind> {
     let Read = [{ node.getReflectionOperandKind() }];
   }
-  def : Property<"reflectionType", TypeSourceInfo> {
+  def : Property<"reflectionType", QualType> {
     let Conditional = [{ reflectionKind == ReflectionKind::Type }];
     let Read = [{
       static_cast<const TypeSourceInfo *>(node.getReflectionOpaqueOperand())
+          ->getType()
     }];
   }
   def : Creator<[{
@@ -635,7 +635,8 @@ let Class = PropertyTypeCase<APValue, "Reflection"> in {
     case ReflectionKind::Null:
       return APValue(reflectionKind, nullptr);
     case ReflectionKind::Type:
-      return APValue(reflectionKind, *reflectionType);
+      return APValue(reflectionKind,
+                     ctx.getTrivialTypeSourceInfo(*reflectionType));
     }
     llvm_unreachable("unimplemented or unknow reflection entities");
   }]>;
