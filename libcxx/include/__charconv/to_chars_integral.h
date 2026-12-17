@@ -251,21 +251,9 @@ _LIBCPP_CONSTEXPR_SINCE_CXX23 int __to_chars_integral_width(_Tp __value, unsigne
   __libcpp_unreachable();
 }
 
-template <class _Tp, __enable_if_t<!is_signed<_Tp>::value, int> >
+template <class _Tp>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 __to_chars_result
-__to_chars_integral(char* __first, char* __last, _Tp __value, int __base) {
-  if (__base == 10) [[likely]]
-    return std::__to_chars_itoa(__first, __last, __value, false_type());
-
-  switch (__base) {
-  case 2:
-    return std::__to_chars_integral<2>(__first, __last, __value);
-  case 8:
-    return std::__to_chars_integral<8>(__first, __last, __value);
-  case 16:
-    return std::__to_chars_integral<16>(__first, __last, __value);
-  }
-
+__to_chars_integral_generic(char* __first, char* __last, _Tp __value, int __base) {
   ptrdiff_t __cap = __last - __first;
   int __n         = std::__to_chars_integral_width(__value, __base);
   if (__n > __cap)
@@ -279,6 +267,36 @@ __to_chars_integral(char* __first, char* __last, _Tp __value, int __base) {
     *--__p = "0123456789abcdefghijklmnopqrstuvwxyz"[__c];
   } while (__value != 0);
   return {__last, errc(0)};
+}
+
+template <class _Tp>
+inline _LIBCPP_CONSTEXPR_SINCE_CXX23 __to_chars_result
+__to_chars_integral_base_10(char* __first, char* __last, _Tp __value, true_type) {
+  return std::__to_chars_itoa(__first, __last, __value, false_type());
+}
+
+template <class _Tp>
+inline _LIBCPP_CONSTEXPR_SINCE_CXX23 __to_chars_result
+__to_chars_integral_base_10(char* __first, char* __last, _Tp __value, false_type) {
+  return std::__to_chars_integral_generic(__first, __last, __value, 10);
+}
+
+template <class _Tp, __enable_if_t<!is_signed<_Tp>::value, int> >
+inline _LIBCPP_CONSTEXPR_SINCE_CXX23 __to_chars_result
+__to_chars_integral(char* __first, char* __last, _Tp __value, int __base) {
+  if (__base == 10) [[likely]]
+    return std::__to_chars_integral_base_10(__first, __last, __value, __has_native_charconv_conversion<_Tp>());
+
+  switch (__base) {
+  case 2:
+    return std::__to_chars_integral<2>(__first, __last, __value);
+  case 8:
+    return std::__to_chars_integral<8>(__first, __last, __value);
+  case 16:
+    return std::__to_chars_integral<16>(__first, __last, __value);
+  }
+
+  return std::__to_chars_integral_generic(__first, __last, __value, __base);
 }
 
 inline _LIBCPP_CONSTEXPR_SINCE_CXX14 char __hex_to_upper(char __c) {
@@ -305,17 +323,24 @@ to_chars_result to_chars(char*, char*, bool, int = 10) = delete;
 
 template <typename _Tp, __enable_if_t<is_integral<_Tp>::value, int> = 0>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 to_chars_result to_chars(char* __first, char* __last, _Tp __value) {
-  using _Type = __make_32_64_or_128_bit_t<_Tp>;
-  static_assert(!is_same<_Type, void>::value, "unsupported integral type used in to_chars");
-  return std::__to_chars_itoa(__first, __last, static_cast<_Type>(__value), is_signed<_Tp>());
+  if constexpr (!__has_native_charconv_conversion<_Tp>::value) {
+    return std::__to_chars_integral(__first, __last, __value, 10);
+  } else {
+    using _Type = __make_32_64_or_128_bit_t<_Tp>;
+    return std::__to_chars_itoa(__first, __last, static_cast<_Type>(__value), is_signed<_Tp>());
+  }
 }
 
 template <typename _Tp, __enable_if_t<is_integral<_Tp>::value, int> = 0>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 to_chars_result to_chars(char* __first, char* __last, _Tp __value, int __base) {
   _LIBCPP_ASSERT_UNCATEGORIZED(2 <= __base && __base <= 36, "base not in [2, 36]");
 
-  using _Type = __make_32_64_or_128_bit_t<_Tp>;
-  return std::__to_chars_integral(__first, __last, static_cast<_Type>(__value), __base);
+  if constexpr (!__has_native_charconv_conversion<_Tp>::value) {
+    return std::__to_chars_integral(__first, __last, __value, __base);
+  } else {
+    using _Type = __make_32_64_or_128_bit_t<_Tp>;
+    return std::__to_chars_integral(__first, __last, static_cast<_Type>(__value), __base);
+  }
 }
 
 #endif // _LIBCPP_STD_VER >= 17

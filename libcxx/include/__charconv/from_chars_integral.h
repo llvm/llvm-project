@@ -19,6 +19,7 @@
 #include <__type_traits/is_integral.h>
 #include <__type_traits/is_signed.h>
 #include <__type_traits/is_unsigned.h>
+#include <__type_traits/make_32_64_or_128_bit.h>
 #include <__type_traits/make_unsigned.h>
 #include <__utility/checked_int.h>
 #include <limits>
@@ -172,42 +173,61 @@ inline constexpr float __from_chars_log2f_lut[35] = {
 template <typename _Tp, __enable_if_t<is_unsigned<_Tp>::value, int> = 0>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 from_chars_result
 __from_chars_integral(const char* __first, const char* __last, _Tp& __value, int __base) {
-  if (__base == 10)
-    return std::__from_chars_atoi(__first, __last, __value);
+  if (__base == 10) {
+    // Wide integers have no decimal fast path, so they use the generic accumulator.
+    if constexpr (__has_native_charconv_conversion<_Tp>::value)
+      return std::__from_chars_atoi(__first, __last, __value);
+  }
 
   return std::__subject_seq_combinator(
       __first,
       __last,
       __value,
       [](const char* __p, const char* __lastp, _Tp& __val, int __b) -> from_chars_result {
-        using __tl = numeric_limits<_Tp>;
-        // __base is always between 2 and 36 inclusive.
-        auto __digits = __tl::digits / __from_chars_log2f_lut[__b - 2];
-        _Tp __x = __in_pattern(*__p++, __b).__val, __y = 0;
-
-        for (int __i = 1; __p != __lastp; ++__i, ++__p) {
-          if (auto __c = __in_pattern(*__p, __b)) {
-            if (__i < __digits - 1)
-              __x = __x * __b + __c.__val;
-            else {
-              auto __res = __checked_int<_Tp>(__x) * static_cast<unsigned char>(__b);
-              __x        = __res.__value();
-              if (!__res.__overflowed())
-                ++__p;
-              __y = __c.__val;
+        if constexpr (!__has_native_charconv_conversion<_Tp>::value) {
+          // A floating-point digit estimate is not precise enough for arbitrarily wide integers.
+          auto __x = __checked_int<_Tp>(0);
+          for (; __p != __lastp; ++__p) {
+            auto __c = std::__in_pattern(*__p, __b);
+            if (!__c)
               break;
-            }
-          } else
-            break;
-        }
-
-        if (__p == __lastp || !__in_pattern(*__p, __b)) {
-          if (__tl::max() - __x >= __y) {
-            __val = __x + __y;
-            return {__p, {}};
+            __x *= static_cast<unsigned char>(__b);
+            __x += static_cast<unsigned char>(__c.__val);
+            if (__x.__overflowed())
+              return {__p, errc::result_out_of_range};
           }
+          __val = __x.__value();
+          return {__p, {}};
+        } else {
+          using __tl = numeric_limits<_Tp>;
+          // __base is always between 2 and 36 inclusive.
+          auto __digits = __tl::digits / __from_chars_log2f_lut[__b - 2];
+          _Tp __x = __in_pattern(*__p++, __b).__val, __y = 0;
+
+          for (int __i = 1; __p != __lastp; ++__i, ++__p) {
+            if (auto __c = __in_pattern(*__p, __b)) {
+              if (__i < __digits - 1)
+                __x = __x * __b + __c.__val;
+              else {
+                auto __res = __checked_int<_Tp>(__x) * static_cast<unsigned char>(__b);
+                __x        = __res.__value();
+                if (!__res.__overflowed())
+                  ++__p;
+                __y = __c.__val;
+                break;
+              }
+            } else
+              break;
+          }
+
+          if (__p == __lastp || !__in_pattern(*__p, __b)) {
+            if (__tl::max() - __x >= __y) {
+              __val = __x + __y;
+              return {__p, {}};
+            }
+          }
+          return {__p, errc::result_out_of_range};
         }
-        return {__p, errc::result_out_of_range};
       },
       __base);
 }
@@ -222,7 +242,10 @@ __from_chars_integral(const char* __first, const char* __last, _Tp& __value, int
 template <typename _Tp, __enable_if_t<is_integral<_Tp>::value, int> = 0>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX23 from_chars_result
 from_chars(const char* __first, const char* __last, _Tp& __value) {
-  return std::__from_chars_atoi(__first, __last, __value);
+  if constexpr (!__has_native_charconv_conversion<_Tp>::value)
+    return std::__from_chars_integral(__first, __last, __value, 10);
+  else
+    return std::__from_chars_atoi(__first, __last, __value);
 }
 
 template <typename _Tp, __enable_if_t<is_integral<_Tp>::value, int> = 0>

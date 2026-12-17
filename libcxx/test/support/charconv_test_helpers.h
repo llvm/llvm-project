@@ -27,6 +27,15 @@
 #error This file requires C++11
 #endif
 
+#if TEST_STD_VER >= 17 && TEST_HAS_BITINT && __BITINT_MAXWIDTH__ >= 129
+// Probe llvm.org/PR204085 because vendor Clang versions do not reliably identify the fix.
+constexpr bool has_constexpr_bitint_mul_overflow = [] {
+  using U  = unsigned _BitInt(129);
+  U result = 0;
+  return __builtin_mul_overflow(U(1) << 128, U(2), &result) && result == 0;
+}();
+#endif
+
 using std::false_type;
 using std::true_type;
 
