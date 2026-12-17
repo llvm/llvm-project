@@ -1697,6 +1697,39 @@ static unsigned getSGPRSpillSaveOpcode(unsigned Size, bool NeedsCFI) {
   }
 }
 
+static unsigned getSGPRSpillSaveOffsetOpcode(unsigned Size) {
+  switch (Size) {
+  case 8:
+    return AMDGPU::SI_SPILL_S64_SAVE_OFFSET;
+  case 12:
+    return AMDGPU::SI_SPILL_S96_SAVE_OFFSET;
+  case 16:
+    return AMDGPU::SI_SPILL_S128_SAVE_OFFSET;
+  case 20:
+    return AMDGPU::SI_SPILL_S160_SAVE_OFFSET;
+  case 24:
+    return AMDGPU::SI_SPILL_S192_SAVE_OFFSET;
+  case 28:
+    return AMDGPU::SI_SPILL_S224_SAVE_OFFSET;
+  case 32:
+    return AMDGPU::SI_SPILL_S256_SAVE_OFFSET;
+  case 36:
+    return AMDGPU::SI_SPILL_S288_SAVE_OFFSET;
+  case 40:
+    return AMDGPU::SI_SPILL_S320_SAVE_OFFSET;
+  case 44:
+    return AMDGPU::SI_SPILL_S352_SAVE_OFFSET;
+  case 48:
+    return AMDGPU::SI_SPILL_S384_SAVE_OFFSET;
+  case 64:
+    return AMDGPU::SI_SPILL_S512_SAVE_OFFSET;
+  case 128:
+    return AMDGPU::SI_SPILL_S1024_SAVE_OFFSET;
+  default:
+    return 0;
+  }
+}
+
 static unsigned getVGPRSpillSaveOpcode(unsigned Size, bool NeedsCFI) {
   switch (Size) {
   case 2:
@@ -1880,6 +1913,80 @@ void SIInstrInfo::storeRegToStackSlot(
     MachineInstr::MIFlag Flags) const {
   storeRegToStackSlotImpl(MBB, MI, SrcReg, isKill, FrameIndex, RC, VReg, Flags,
                           false);
+}
+
+void SIInstrInfo::storeRegToStackSlot(
+    MachineBasicBlock &MBB, MachineBasicBlock::iterator MI, Register SrcReg,
+    bool isKill, int FrameIndex, const TargetRegisterClass *RC, Register VReg,
+    MachineInstr::MIFlag Flags, LaneBitmask Lanes) const {
+  if ((Lanes & RC->getLaneMask()) == RC->getLaneMask()) {
+    storeRegToStackSlot(MBB, MI, SrcReg, isKill, FrameIndex, RC, VReg, Flags);
+    return;
+  }
+  auto Parts = getPartialSpillParts(RC, Lanes);
+  unsigned Opcode = getSGPRSpillSaveOffsetOpcode(RI.getSpillSize(*RC));
+  if (!Opcode || Parts.SubRegs.empty() || Parts.StoreMask != Lanes) {
+    storeRegToStackSlot(MBB, MI, SrcReg, isKill, FrameIndex, RC, VReg, Flags);
+    return;
+  }
+  MachineFunction &MF = *MBB.getParent();
+  auto *MFI = MF.getInfo<SIMachineFunctionInfo>();
+  const auto &Frame = MF.getFrameInfo();
+  if (Frame.getStackID(FrameIndex) == TargetStackID::SGPRSpill)
+    MFI->setHasSpilledSGPRs();
+
+  // Prefer the largest legal subregister indexes that exactly cover a partial
+  // request. The opcode always describes the entire register class.
+  SmallVector<unsigned, 8> SpillParts;
+  if (RI.getCoveringSubRegIndexes(RC, Lanes, SpillParts) &&
+      llvm::all_of(SpillParts, [&](unsigned Sub) {
+        unsigned Size = RI.getSubRegIdxSize(Sub);
+        return Size >= 32 && Size % 32 == 0 &&
+               RI.getSubRegIdxOffset(Sub) % 32 == 0;
+      })) {
+    llvm::sort(SpillParts, [&](unsigned A, unsigned B) {
+      return RI.getSubRegIdxOffset(A) < RI.getSubRegIdxOffset(B);
+    });
+  } else {
+    SpillParts.clear();
+    for (unsigned Sub : Parts.SubRegs)
+      if ((Lanes & RI.getSubRegIndexLaneMask(Sub)).any())
+        SpillParts.push_back(Sub);
+  }
+
+  const DebugLoc &DL = MBB.findDebugLoc(MI);
+  for (auto [I, Sub] : enumerate(SpillParts)) {
+    unsigned Size = RI.getSubRegIdxSize(Sub) / 8;
+    unsigned Offset = RI.getSubRegIdxOffset(Sub) / 8;
+    auto *MMO = MF.getMachineMemOperand(
+        MachinePointerInfo::getFixedStack(MF, FrameIndex, Offset),
+        MachineMemOperand::MOStore, Size,
+        commonAlignment(Frame.getObjectAlign(FrameIndex), Offset));
+    BuildMI(MBB, MI, DL, get(Opcode))
+        .addReg(SrcReg, getKillRegState(isKill && I + 1 == SpillParts.size()),
+                Sub)
+        .addFrameIndex(FrameIndex)
+        .addImm(Offset)
+        .addMemOperand(MMO)
+        .addReg(MFI->getStackPtrOffsetReg(), RegState::Implicit);
+  }
+}
+
+TargetInstrInfo::PartialSpillParts
+SIInstrInfo::getPartialSpillParts(const TargetRegisterClass *RC,
+                                  LaneBitmask Lanes) const {
+  if (!RI.isSGPRClass(RC) || RI.getSpillSize(*RC) <= 4)
+    return {};
+  auto Parts = RI.getRegSplitParts(RC, 4);
+  if (Lanes.all())
+    return {Parts, Lanes};
+  LaneBitmask Covered;
+  for (unsigned Sub : Parts) {
+    LaneBitmask Part = RI.getSubRegIndexLaneMask(Sub);
+    if ((Lanes & Part).any())
+      Covered |= Part;
+  }
+  return {Parts, (Lanes & ~Covered).any() ? LaneBitmask::getAll() : Covered};
 }
 
 void SIInstrInfo::storeRegToStackSlotCFI(MachineBasicBlock &MBB,
@@ -10826,8 +10933,19 @@ Register SIInstrInfo::isSGPRStackAccess(const MachineInstr &MI, int &FrameIndex,
 
   int DataIdx =
       AMDGPU::getNamedOperandIdx(MI.getOpcode(), AMDGPU::OpName::data);
-  MemBytes = TypeSize::getFixed(getOpSize(MI.getOpcode(), DataIdx));
-  return MI.getOperand(DataIdx).getReg();
+  const MachineOperand &Data = MI.getOperand(DataIdx);
+  Register Reg = Data.getReg();
+  if (MI.getOpcode() != AMDGPU::SI_SPILL_S32_SAVE_PARTIAL &&
+      getSGPRSpillStoreOffset(MI)) {
+    const auto &MRI = MI.getMF()->getRegInfo();
+    unsigned Bytes = Data.getSubReg()
+                         ? RI.getSubRegIdxSize(Data.getSubReg()) / 8
+                         : RI.getSpillSize(*RI.getRegClassForReg(MRI, Reg));
+    MemBytes = TypeSize::getFixed(Bytes);
+  } else {
+    MemBytes = TypeSize::getFixed(getOpSize(MI.getOpcode(), DataIdx));
+  }
+  return Reg;
 }
 
 Register SIInstrInfo::isLoadFromStackSlot(const MachineInstr &MI,
@@ -10858,6 +10976,36 @@ Register SIInstrInfo::isStoreToStackSlot(const MachineInstr &MI,
     return isSGPRStackAccess(MI, FrameIndex, MemBytes);
 
   return Register();
+}
+
+std::optional<int64_t>
+SIInstrInfo::getSGPRSpillStoreOffset(const MachineInstr &MI) const {
+  if (!MI.mayStore() || !isSGPRSpill(MI))
+    return std::nullopt;
+  const MachineOperand *Offset = getNamedOperand(MI, AMDGPU::OpName::offset);
+  if (!Offset)
+    return std::nullopt;
+
+  int64_t Value = Offset->getImm();
+  // The original one-word partial uses a dword index. SAVE_OFFSET uses bytes.
+  if (MI.getOpcode() == AMDGPU::SI_SPILL_S32_SAVE_PARTIAL) {
+    if (Value < 0 || Value > INT64_MAX / 4)
+      return -1;
+    Value *= 4;
+  }
+  return Value;
+}
+
+Register SIInstrInfo::isStoreToStackSlot(const MachineInstr &MI,
+                                         int &FrameIndex, TypeSize &MemBytes,
+                                         StackOffset &Offset) const {
+  if (!MI.mayStore() || !isSGPRSpill(MI) || isPredicated(MI))
+    return Register();
+  int64_t Start = getSGPRSpillStoreOffset(MI).value_or(0);
+  if (Start < 0 || Start % 4)
+    return Register();
+  Offset = StackOffset::getFixed(Start);
+  return isSGPRStackAccess(MI, FrameIndex, MemBytes);
 }
 
 unsigned SIInstrInfo::getInstSizeInBytes(const MachineInstr &MI) const {

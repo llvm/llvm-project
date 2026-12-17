@@ -390,6 +390,14 @@ public:
     return isStoreToStackSlot(MI, FrameIndex);
   }
 
+  /// Recognize a direct store with a known byte offset within FrameIndex.
+  /// Targets that cannot report the offset leave the access unidentified.
+  virtual Register isStoreToStackSlot(const MachineInstr &MI, int &FrameIndex,
+                                      TypeSize &MemBytes,
+                                      StackOffset &Offset) const {
+    return Register();
+  }
+
   /// Check for post-frame ptr elimination stack locations as well.
   /// This uses a heuristic, so it isn't reliable for correctness.
   virtual Register isStoreToStackSlotPostFE(const MachineInstr &MI,
@@ -1240,6 +1248,30 @@ public:
       MachineInstr::MIFlag Flags = MachineInstr::NoFlags) const {
     llvm_unreachable("Target didn't implement "
                      "TargetInstrInfo::storeRegToStackSlot!");
+  }
+
+  /// Spill the requested lanes. Targets without partial stores use the
+  /// ordinary full-width spill.
+  virtual void storeRegToStackSlot(MachineBasicBlock &MBB,
+                                   MachineBasicBlock::iterator MI,
+                                   Register SrcReg, bool isKill, int FrameIndex,
+                                   const TargetRegisterClass *RC, Register VReg,
+                                   MachineInstr::MIFlag Flags,
+                                   LaneBitmask Lanes) const {
+    storeRegToStackSlot(MBB, MI, SrcReg, isKill, FrameIndex, RC, VReg, Flags);
+  }
+
+  struct PartialSpillParts {
+    ArrayRef<int16_t> SubRegs; // Independently writable parts in memory order.
+    LaneBitmask StoreMask = LaneBitmask::getAll();
+  };
+
+  /// Round Lanes to native spill parts. An unsupported request uses a full
+  /// store. An empty part list identifies a class without partial stores.
+  virtual PartialSpillParts
+  getPartialSpillParts(const TargetRegisterClass *RC,
+                       LaneBitmask Lanes = LaneBitmask::getAll()) const {
+    return {};
   }
 
   /// Load the specified register of the given register class from the specified
