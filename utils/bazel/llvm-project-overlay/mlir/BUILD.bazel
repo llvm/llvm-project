@@ -12934,6 +12934,7 @@ cc_library(
         ":MemRefDialect",
         ":Pass",
         ":TransformUtils",
+        ":VectorUtils",
         "//llvm:Support",
     ],
 )
@@ -14671,9 +14672,11 @@ cc_library(
     includes = ["include"],
     deps = [
         ":AllocationOpInterface",
+        ":ArithDialect",
         ":BufferizationDialect",
         ":IR",
         ":MemRefDialect",
+        ":SCFDialect",
     ],
 )
 

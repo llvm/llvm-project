@@ -50,6 +50,7 @@ class PHINode;
 class StoreInst;
 class TargetLibraryInfo;
 class TargetTransformInfo;
+class Type;
 
 //===----------------------------------------------------------------------===//
 //  Local constant propagation.
@@ -539,6 +540,11 @@ LLVM_ABI Value *invertCondition(Value *Condition);
 /// not the case if there is no position to move \p FI to.
 LLVM_ABI bool freezeUsesAfterDef(FreezeInst &FI, DominatorTree &DT,
                                  SmallVectorImpl<User *> *Users = nullptr);
+
+/// Return a type to which both values can be safely cast without dropping
+/// provenance or spreading poison across lanes. If both directions are
+/// lossless, \p A is preferred.
+LLVM_ABI Type *getLosslessMergedType(Type *A, Type *B, const DataLayout &DL);
 
 //===----------------------------------------------------------------------===//
 //  Assorted
