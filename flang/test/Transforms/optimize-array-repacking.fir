@@ -39,6 +39,10 @@
 //     !dir$ ignore_tkr(t) x
 //     type(t) :: x(:)
 //   end subroutine repack_t
+//   subroutine repack_char(x)
+//     !dir$ ignore_tkr(k) x
+//     character(*) :: x(:)
+//   end subroutine repack_char
 // end module inner_ignore_tkr
 
 // subroutine test_explicit_shape_cst(x)
@@ -1093,6 +1097,63 @@ func.func @_QPtest_assumed_length_dummy(%arg0: !fir.box<!fir.array<?x!fir.char<1
   return
 }
 
+// The same as test_assumed_length_dummy, but lowering passes
+// the actual argument with fir.rebox, which computes the element size
+// of the CHARACTER(*) dummy argument from the length and the kind
+// of the characters of the actual argument.
+// subroutine test_assumed_length_allocatable(x)
+//   character(3), allocatable :: x(:)
+//   call repack(x)
+// contains
+//   subroutine repack(x)
+//     character(*) :: x(:)
+//   end subroutine repack
+// end subroutine test_assumed_length_allocatable
+//
+// CHECK-LABEL:   func.func @_QPtest_assumed_length_allocatable(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_assumed_length_allocatable(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,3>>>>> {fir.bindc_name = "x"}) {
+  %c3 = arith.constant 3 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 typeparams %c3 dummy_scope %0 arg 1 uniq_name("_QFtest_assumed_length_allocatableEx") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,3>>>>>, index, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,3>>>>>
+  %2 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<1,3>>>>>
+  %3 = fir.rebox %2 : (!fir.box<!fir.heap<!fir.array<?x!fir.char<1,3>>>>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  %4 = fir.dummy_scope : !fir.dscope
+  %5 = fir.pack_array %3 heap whole : (!fir.box<!fir.array<?x!fir.char<1,?>>>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  %6 = fir.declare %5 dummy_scope %4 arg 1 uniq_name("_QFtest_assumed_length_allocatableFrepackEx") : (!fir.box<!fir.array<?x!fir.char<1,?>>>, !fir.dscope) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  fir.unpack_array %5 to %3 heap : !fir.box<!fir.array<?x!fir.char<1,?>>>
+  return
+}
+
+// fir.convert keeps the element size of the actual argument, so
+// the CHARACTER(*) dummy argument is contiguous, although its characters
+// have another kind.
+// subroutine test_ignore_tkr_char_actual(x)
+//   use inner_ignore_tkr
+//   character(kind=4, len=3), contiguous :: x(:)
+//   call repack_char(x)
+// end subroutine test_ignore_tkr_char_actual
+//
+// CHECK-LABEL:   func.func @_QPtest_ignore_tkr_char_actual(
+// CHECK-NOT: fir.{{.*}}pack_array
+func.func @_QPtest_ignore_tkr_char_actual(%arg0: !fir.box<!fir.array<?x!fir.char<4,3>>> {fir.bindc_name = "x", fir.contiguous}) {
+  %c1 = arith.constant 1 : index
+  %c0 = arith.constant 0 : index
+  %c3 = arith.constant 3 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.box_addr %arg0 : (!fir.box<!fir.array<?x!fir.char<4,3>>>) -> !fir.ref<!fir.array<?x!fir.char<4,3>>>
+  %2:3 = fir.box_dims %arg0, %c0 : (!fir.box<!fir.array<?x!fir.char<4,3>>>, index) -> (index, index, index)
+  %3 = fir.shape_shift %c1, %2#1 : (index, index) -> !fir.shapeshift<1>
+  %4 = fir.declare %1(%3) typeparams %c3 dummy_scope %0 arg 1 uniq_name("_QFtest_ignore_tkr_char_actualEx") fortran_attrs<contiguous> : (!fir.ref<!fir.array<?x!fir.char<4,3>>>, !fir.shapeshift<1>, index, !fir.dscope) -> !fir.ref<!fir.array<?x!fir.char<4,3>>>
+  %5 = fir.embox %4(%3) : (!fir.ref<!fir.array<?x!fir.char<4,3>>>, !fir.shapeshift<1>) -> !fir.box<!fir.array<?x!fir.char<4,3>>>
+  %6 = fir.convert %5 : (!fir.box<!fir.array<?x!fir.char<4,3>>>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  %7 = fir.dummy_scope : !fir.dscope
+  %8 = fir.pack_array %6 heap whole : (!fir.box<!fir.array<?x!fir.char<1,?>>>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  %9 = fir.declare %8 dummy_scope %7 arg 1 uniq_name("_QMinner_ignore_tkrFrepack_charEx") : (!fir.box<!fir.array<?x!fir.char<1,?>>>, !fir.dscope) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  fir.unpack_array %8 to %6 heap : !fir.box<!fir.array<?x!fir.char<1,?>>>
+  return
+}
+
 // TODO: if both fir.pack_array have the same property,
 // then the second one is redundant, because the first
 // repack makes 'x' contiguous.
@@ -1596,6 +1657,31 @@ func.func @_QPneg_test_ignore_tkr_actual(%arg0: !fir.box<!fir.array<?xf64>> {fir
   %8 = fir.pack_array %6 heap whole : (!fir.box<!fir.array<?xf32>>) -> !fir.box<!fir.array<?xf32>>
   %9 = fir.declare %8 dummy_scope %7 arg 1 uniq_name("_QMinner_ignore_tkrFrepack_realEx") : (!fir.box<!fir.array<?xf32>>, !fir.dscope) -> !fir.box<!fir.array<?xf32>>
   fir.unpack_array %8 to %6 heap : !fir.box<!fir.array<?xf32>>
+  return
+}
+
+// fir.rebox computes the element size of the CHARACTER(*) dummy
+// argument from the length of the characters of the actual argument
+// and kind 1, so its elements are 3 bytes long and 12 bytes apart.
+// subroutine neg_test_ignore_tkr_char_allocatable(x)
+//   use inner_ignore_tkr
+//   character(kind=4, len=3), allocatable :: x(:)
+//   call repack_char(x)
+// end subroutine neg_test_ignore_tkr_char_allocatable
+//
+// CHECK-LABEL:   func.func @_QPneg_test_ignore_tkr_char_allocatable(
+// CHECK: fir.pack_array
+// CHECK: fir.unpack_array
+func.func @_QPneg_test_ignore_tkr_char_allocatable(%arg0: !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<4,3>>>>> {fir.bindc_name = "x"}) {
+  %c3 = arith.constant 3 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.declare %arg0 typeparams %c3 dummy_scope %0 arg 1 uniq_name("_QFneg_test_ignore_tkr_char_allocatableEx") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<4,3>>>>>, index, !fir.dscope) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<4,3>>>>>
+  %2 = fir.load %1 : !fir.ref<!fir.box<!fir.heap<!fir.array<?x!fir.char<4,3>>>>>
+  %3 = fir.rebox %2 : (!fir.box<!fir.heap<!fir.array<?x!fir.char<4,3>>>>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  %4 = fir.dummy_scope : !fir.dscope
+  %5 = fir.pack_array %3 heap whole : (!fir.box<!fir.array<?x!fir.char<1,?>>>) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  %6 = fir.declare %5 dummy_scope %4 arg 1 uniq_name("_QMinner_ignore_tkrFrepack_charEx") : (!fir.box<!fir.array<?x!fir.char<1,?>>>, !fir.dscope) -> !fir.box<!fir.array<?x!fir.char<1,?>>>
+  fir.unpack_array %5 to %3 heap : !fir.box<!fir.array<?x!fir.char<1,?>>>
   return
 }
 

@@ -338,3 +338,50 @@ func.func @_QPtest8(%arg0: !fir.class<!fir.array<?x!fir.type<_QMtypesTt{i:i32}>>
 ^bb3:  // 3 preds: ^bb0, ^bb1, ^bb2
   return
 }
+
+// -----
+
+// The fir.embox makes a non-contiguous section, so the CONTIGUOUS
+// attribute is propagated neither to the dummy argument of inner()
+// nor to the dummy argument of inner2(), which is a section of it.
+//subroutine test9()
+//  real :: x(4,4)
+//  call inner(x(1:4:2,:))
+//contains
+//  subroutine inner(x) ! manually inlined
+//    real :: x(:,:)
+//    call inner2(x(1:2,1))
+//  end subroutine inner
+//  subroutine inner2(x) ! manually inlined
+//    real :: x(:)
+//  end subroutine inner2
+//end subroutine test9
+
+// CHECK-LABEL:   func.func @_QPtest9() {
+func.func @_QPtest9() {
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %c4 = arith.constant 4 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.alloca !fir.array<4x4xf32> {bindc_name = "x", uniq_name = "_QFtest9Ex"}
+  %2 = fir.shape %c4, %c4 : (index, index) -> !fir.shape<2>
+  %3:2 = hlfir.declare %1(%2) uniq_name("_QFtest9Ex") : (!fir.ref<!fir.array<4x4xf32>>, !fir.shape<2>) -> (!fir.ref<!fir.array<4x4xf32>>, !fir.ref<!fir.array<4x4xf32>>)
+  // hlfir.designate manually replaced with fir.embox:
+  %4 = fir.slice %c1, %c4, %c2, %c1, %c4, %c1 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %5 = fir.embox %3#0(%2) [%4] : (!fir.ref<!fir.array<4x4xf32>>, !fir.shape<2>, !fir.slice<2>) -> !fir.box<!fir.array<2x4xf32>>
+  %6 = fir.convert %5 : (!fir.box<!fir.array<2x4xf32>>) -> !fir.box<!fir.array<?x?xf32>>
+  // inner() code:
+  %100 = fir.dummy_scope : !fir.dscope
+// CHECK: hlfir.declare{{.*}}uniq_name("_QFtest9FinnerEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> (!fir.box<!fir.array<?x?xf32>>, !fir.box<!fir.array<?x?xf32>>)
+  %101:2 = hlfir.declare %6 dummy_scope %100 uniq_name("_QFtest9FinnerEx") : (!fir.box<!fir.array<?x?xf32>>, !fir.dscope) -> (!fir.box<!fir.array<?x?xf32>>, !fir.box<!fir.array<?x?xf32>>)
+  // hlfir.designate manually replaced with fir.rebox:
+  %102 = fir.undefined index
+  %103 = fir.slice %c1, %c2, %c1, %c1, %102, %102 : (index, index, index, index, index, index) -> !fir.slice<2>
+  %104 = fir.rebox %101#0 [%103] : (!fir.box<!fir.array<?x?xf32>>, !fir.slice<2>) -> !fir.box<!fir.array<2xf32>>
+  %105 = fir.convert %104 : (!fir.box<!fir.array<2xf32>>) -> !fir.box<!fir.array<?xf32>>
+  // inner2() code:
+  %200 = fir.dummy_scope : !fir.dscope
+// CHECK: hlfir.declare{{.*}}uniq_name("_QFtest9Finner2Ex") : (!fir.box<!fir.array<?xf32>>, !fir.dscope) -> (!fir.box<!fir.array<?xf32>>, !fir.box<!fir.array<?xf32>>)
+  %201:2 = hlfir.declare %105 dummy_scope %200 uniq_name("_QFtest9Finner2Ex") : (!fir.box<!fir.array<?xf32>>, !fir.dscope) -> (!fir.box<!fir.array<?xf32>>, !fir.box<!fir.array<?xf32>>)
+  return
+}

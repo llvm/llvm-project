@@ -6471,28 +6471,53 @@ mlir::Type fir::applyPathToType(mlir::Type eleTy, mlir::ValueRange path) {
   return eleTy;
 }
 
-/// Return true if a box of type \p to, made from a box of type \p from by
-/// fir.rebox or fir.convert, has the element size of the input box, so that
-/// a contiguous array stays contiguous. The element size is taken from the
-/// input box if the result is polymorphic or its element type has a dynamic
-/// size, like CHARACTER(*). Otherwise, it is the size of the element type of
-/// the result, which is the element size of the input box only if the input
-/// is not polymorphic and has the same element type: the elements of
-/// a polymorphic array are apart by the size of their dynamic type, and
-/// lowering changes the element type when it passes an actual argument to
-/// a dummy argument of another type or kind with !dir$ ignore_tkr.
-static bool preservesElementSize(mlir::Type from, mlir::Type to) {
-  mlir::Type toEleTy = fir::getFortranElementType(to);
-  if (fir::isPolymorphicType(to) || fir::hasDynamicSize(toEleTy))
-    return true;
+/// Return true if the elements of a box of type \p from have the size of the
+/// element type of \p to. The elements of a polymorphic array have the size
+/// of their dynamic type, and lowering changes the element type when it
+/// passes an actual argument to a dummy argument of another type or kind
+/// with !dir$ ignore_tkr.
+static bool hasElementSizeOf(mlir::Type from, mlir::Type to) {
   return !fir::isPolymorphicType(from) &&
-         fir::getFortranElementType(from) == toEleTy;
+         fir::getFortranElementType(from) == fir::getFortranElementType(to);
+}
+
+/// Return true if fir.rebox of a box of type \p from to type \p to keeps the
+/// element size, so that a contiguous array stays contiguous. fir.rebox
+/// computes the strides of the result from those of the input box. It takes
+/// the element size from the input box if the result is polymorphic. The
+/// element size of a CHARACTER(*) result is the length of the input
+/// characters times the kind of the result. Otherwise, it is the size of the
+/// element type of the result.
+static bool reboxPreservesElementSize(mlir::Type from, mlir::Type to) {
+  if (fir::isPolymorphicType(to))
+    return true;
+  auto toCharTy =
+      mlir::dyn_cast<fir::CharacterType>(fir::getFortranElementType(to));
+  if (toCharTy && toCharTy.hasDynamicLen()) {
+    auto fromCharTy =
+        mlir::dyn_cast<fir::CharacterType>(fir::getFortranElementType(from));
+    return fromCharTy && fromCharTy.getFKind() == toCharTy.getFKind();
+  }
+  return hasElementSizeOf(from, to);
+}
+
+/// Return true if fir.convert of a box of type \p from to type \p to keeps
+/// a contiguous array contiguous. fir.convert keeps the descriptor, but code
+/// that uses the result, like fir.rebox, takes the element size from the
+/// descriptor only if the result is polymorphic or its element type has
+/// a dynamic size, like CHARACTER(*). Otherwise, it uses the size of the
+/// element type of the result.
+static bool convertPreservesElementSize(mlir::Type from, mlir::Type to) {
+  if (fir::isPolymorphicType(to) ||
+      fir::hasDynamicSize(fir::getFortranElementType(to)))
+    return true;
+  return hasElementSizeOf(from, to);
 }
 
 bool fir::reboxPreservesContinuity(fir::ReboxOp rebox,
                                    bool mayHaveNonDefaultLowerBounds,
                                    bool checkWhole) {
-  if (!preservesElementSize(rebox.getBox().getType(), rebox.getType()))
+  if (!reboxPreservesElementSize(rebox.getBox().getType(), rebox.getType()))
     return false;
 
   // If slicing is not involved, then the rebox does not affect
@@ -6518,7 +6543,7 @@ bool fir::convertPreservesContinuity(fir::ConvertOp convert) {
   mlir::Type to = convert.getType();
   if (!fir::isBoxAddressOrValue(to))
     return true;
-  return preservesElementSize(convert.getValue().getType(), to);
+  return convertPreservesElementSize(convert.getValue().getType(), to);
 }
 
 std::optional<int64_t> fir::getAllocaByteSize(fir::AllocaOp alloca,
