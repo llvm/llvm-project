@@ -325,8 +325,14 @@ public:
                                        MAP_NOACCESS);
       Entry.Flags |= CachedBlock::NoAccess;
     } else if (Zero) {
-      // Make sure to zero outside of the lock.
-      memset(reinterpret_cast<void *>(Entry.CommitBase), 0, Entry.CommitSize);
+      // The memset could take time, so zero the entry outside of the lock.
+      // Only zero from the header to the end of the entry. The rest of the
+      // memory should already be zero or may not have been paged in.
+      uptr HeaderBegin = Entry.BlockBegin - LargeBlock::getHeaderSize();
+      if (allocatorSupportsMemoryTagging<Config>())
+        HeaderBegin = untagPointer(HeaderBegin);
+      memset(reinterpret_cast<void *>(HeaderBegin), 0,
+             Entry.CommitSize - (HeaderBegin - Entry.CommitBase));
       Entry.Flags |= CachedBlock::Zeroed;
     }
 

@@ -286,7 +286,7 @@ DataAccessProfData::fromYaml(const YamlDataAccessProfData &YamlData) {
     if (Error E = Data->addKnownSymbolWithoutSamples(Sym))
       return std::move(E);
 
-  return Data;
+  return std::move(Data);
 }
 
 Error DataAccessProfData::deserializeSymbolsAndFilenames(

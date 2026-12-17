@@ -224,6 +224,13 @@ struct ReproducerStream {
 using ReproducerStreamFactory =
     std::function<std::unique_ptr<ReproducerStream>(std::string &error)>;
 
+/// Create a factory whose streams all write to `os`, with a split marker
+/// between successive reproducers. Copies of the factory share their state.
+/// Each stream holds a lock until it is destroyed, so writes are serialized
+/// and at most one stream may be alive per thread. `os` must outlive the
+/// factory and the streams it creates.
+ReproducerStreamFactory makeReproducerStreamFactory(raw_ostream &os);
+
 std::string
 makeReproducer(StringRef anchorName,
                const llvm::iterator_range<OpPassManager::pass_iterator> &passes,
@@ -284,15 +291,20 @@ public:
   /// Add the provided instrumentation to the pass manager.
   void addInstrumentation(std::unique_ptr<PassInstrumentation> pi);
 
-  /// Write a reproducer before each run. The first capture at a given filename
-  /// in this process refreshes that file. Later captures use numbered siblings.
-  /// Use "-" to write to stdout, with a split marker between captures.
+  /// Write a reproducer (the input IR and the pipeline) to `outputFile` before
+  /// each run. The run fails if the reproducer can't be written. The first
+  /// reproducer written to a given filename in this process overwrites that
+  /// file, the following ones are written to `<outputFile>.<N>`, skipping the
+  /// files that already exist. Use "-" to write to stdout, with a split marker
+  /// between the reproducers from this manager. Share a stream factory through
+  /// the overload below to write the reproducers from multiple managers to the
+  /// same stream.
   void enableReproducerGeneration(StringRef outputFile);
 
-  /// Use a fresh stream from the factory for each run. An empty factory
-  /// disables reproducer generation.
+  /// Same as above, but write each reproducer to a fresh stream obtained from
+  /// `factory`. An empty factory disables reproducer generation.
   void enableReproducerGeneration(ReproducerStreamFactory factory) {
-    forceGenerateReproducer = std::move(factory);
+    reproducerStreamFactory = std::move(factory);
   }
 
   //===--------------------------------------------------------------------===//
@@ -507,8 +519,8 @@ private:
   llvm::hash_code pipelineInitializationKey =
       llvm::hash_code(static_cast<size_t>(-1));
 
-  /// Creates the output stream for crashless reproducer generation.
-  ReproducerStreamFactory forceGenerateReproducer;
+  /// If set, creates the stream used to write a reproducer before each run.
+  ReproducerStreamFactory reproducerStreamFactory;
 
   /// Flag that specifies if pass timing is enabled.
   bool passTiming : 1;

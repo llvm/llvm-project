@@ -289,6 +289,30 @@ HexagonTargetLowering::initializeHVXLowering() {
       setOperationAction(ISD::UMAX,         T, Legal);
     }
 
+    // Absolute difference (V6_vabsdiff*). Only enable the (op, type)
+    // combinations that have a dedicated instruction so that the generic
+    // DAGCombiner folds abs(sub x, y) to ABDS/ABDU (it checks hasOperation);
+    // the rest keep the vsub+vabs expansion.
+    //   i8 : vabsdiffub (unsigned only)
+    //   i16: vabsdiffh (signed) + vabsdiffuh (unsigned)
+    //   i32: vabsdiffw (signed); vabsdiffuw (unsigned) is v83+ only.
+    switch (T.getScalarType().SimpleTy) {
+    case MVT::i8:
+      setOperationAction(ISD::ABDU, T, Legal);
+      break;
+    case MVT::i16:
+      setOperationAction(ISD::ABDS, T, Legal);
+      setOperationAction(ISD::ABDU, T, Legal);
+      break;
+    case MVT::i32:
+      setOperationAction(ISD::ABDS, T, Legal);
+      if (Subtarget.useHVXV83Ops())
+        setOperationAction(ISD::ABDU, T, Legal);
+      break;
+    default:
+      break;
+    }
+
     setOperationAction(ISD::CTTZ,               T, Custom);
     setOperationAction(ISD::LOAD,               T, Custom);
     setOperationAction(ISD::MLOAD,              T, Custom);
@@ -4372,8 +4396,8 @@ HexagonTargetLowering::combineConcatOfScalarPreds(SDValue Op, unsigned BitBytes,
 
 SDValue HexagonTargetLowering::combineConcatVectorsBeforeLegal(
     SDValue Op, DAGCombinerInfo &DCI) const {
-  MVT ResTy = ty(Op);
-  MVT ElemTy = ResTy.getVectorElementType();
+  EVT ResTy = Op.getValueType();
+  EVT ElemTy = ResTy.getVectorElementType();
 
   if (ElemTy != MVT::i1) {
     return combineConcatOfShuffles(Op, DCI.DAG);

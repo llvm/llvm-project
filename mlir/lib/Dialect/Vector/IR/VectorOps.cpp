@@ -697,15 +697,11 @@ struct ElideUnitDimsInMultiDimReduction
 
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    Operation *rootOp;
+    Operation *rootOp = getMaskingOpOrSelf(reductionOp);
+    rewriter.setInsertionPoint(rootOp);
     Value mask;
-    if (reductionOp.isMasked()) {
-      rewriter.setInsertionPoint(reductionOp.getMaskingOp());
-      rootOp = reductionOp.getMaskingOp();
+    if (reductionOp.isMasked())
       mask = reductionOp.getMaskingOp().getMask();
-    } else {
-      rootOp = reductionOp;
-    }
 
     Location loc = reductionOp.getLoc();
     Value acc = reductionOp.getAcc();
@@ -856,17 +852,11 @@ struct ElideSingleElementReduction : public OpRewritePattern<ReductionOp> {
                                 PatternRewriter &rewriter) const override {
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    auto maskableOp =
-        cast<vector::MaskableOpInterface>(reductionOp.getOperation());
-    Operation *rootOp;
+    Operation *rootOp = getMaskingOpOrSelf(reductionOp);
+    rewriter.setInsertionPoint(rootOp);
     Value mask;
-    if (maskableOp.isMasked()) {
-      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
-      rootOp = maskableOp.getMaskingOp();
-      mask = maskableOp.getMaskingOp().getMask();
-    } else {
-      rootOp = reductionOp;
-    }
+    if (reductionOp.isMasked())
+      mask = reductionOp.getMaskingOp().getMask();
 
     auto vectorType = reductionOp.getSourceVectorType();
     if (vectorType.getRank() != 0 && vectorType.getDimSize(0) != 1)
@@ -1125,14 +1115,18 @@ static LogicalResult verifyOutputShape(
       return op.emitOpError(
           "expected all dimensions to be either a LHS or a RHS dimension");
     SmallVector<AffineExpr, 4> extents(lhsMap.getNumInputs());
+    SmallVector<AffineExpr, 4> extentsScalable(lhsMap.getNumInputs());
     for (auto pair :
          {std::make_pair(lhsType, lhsMap), std::make_pair(rhsType, rhsMap)}) {
       VectorType v = pair.first;
       auto map = pair.second;
       for (unsigned idx = 0, e = v.getRank(); idx < e; ++idx) {
         unsigned pos = map.getDimPosition(idx);
-        if (!extents[pos])
+        if (!extents[pos]) {
           extents[pos] = getAffineConstantExpr(v.getShape()[idx], ctx);
+          extentsScalable[pos] =
+              getAffineConstantExpr(v.getScalableDims()[idx], ctx);
+        }
       }
     }
     if (!llvm::all_of(extents, [](AffineExpr e) { return e; }))
@@ -1142,8 +1136,13 @@ static LogicalResult verifyOutputShape(
     AffineMap resMap = op.getIndexingMapsArray()[2];
     auto extentsMap = AffineMap::get(/*dimCount=*/extents.size(),
                                      /*symbolCount=*/0, extents, ctx);
+    auto extentsMapScalable =
+        AffineMap::get(/*dimCount=*/extentsScalable.size(),
+                       /*symbolCount=*/0, extentsScalable, ctx);
     // Compose the resMap with the extentsMap, which is a constant map.
     AffineMap expectedMap = simplifyAffineMap(resMap.compose(extentsMap));
+    AffineMap expectedMapScalable =
+        simplifyAffineMap(resMap.compose(extentsMapScalable));
     assert(llvm::all_of(expectedMap.getResults(),
                         llvm::IsaPred<AffineConstantExpr>) &&
            "expected constant extent along all dimensions.");
@@ -1152,13 +1151,16 @@ static LogicalResult verifyOutputShape(
         llvm::map_to_vector<4>(expectedMap.getResults(), [](AffineExpr e) {
           return cast<AffineConstantExpr>(e).getValue();
         });
-    auto expected =
-        VectorType::get(expectedShape, resVectorType.getElementType(),
-                        resVectorType.getScalableDims());
-    if (resVectorType != expected || accVectorType != expected)
+    auto expectedScalableDims = llvm::map_to_vector<4>(
+        expectedMapScalable.getResults(), [](AffineExpr e) {
+          return cast<AffineConstantExpr>(e).getValue() != 0;
+        });
+    auto expectedType = VectorType::get(
+        expectedShape, resVectorType.getElementType(), expectedScalableDims);
+    if (resVectorType != expectedType || accVectorType != expectedType)
       return op.emitOpError(
                  "invalid accumulator/result vector shape, expected: ")
-             << expected;
+             << expectedType;
   }
   return success();
 }

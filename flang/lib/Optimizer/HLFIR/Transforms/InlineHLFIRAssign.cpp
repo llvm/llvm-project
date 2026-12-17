@@ -26,10 +26,8 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 
-namespace hlfir {
 #define GEN_PASS_DEF_INLINEHLFIRASSIGN
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #define DEBUG_TYPE "inline-hlfir-assign"
 
