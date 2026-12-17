@@ -160,14 +160,12 @@ define amdgpu_ps i64 @scalar_xnor_v4i16_one_use(<4 x i16> inreg %a, <4 x i16> in
 define amdgpu_ps <2 x i32> @scalar_xnor_v2i32_one_use(<2 x i32> inreg %a, <2 x i32> inreg %b) {
 ; GCN-LABEL: scalar_xnor_v2i32_one_use:
 ; GCN:       ; %bb.0:
-; GCN-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
-; GCN-NEXT:    s_xor_b64 s[0:1], s[0:1], -1
+; GCN-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
 ; GCN-NEXT:    ; return to shader part epilog
 ;
 ; GFX10-LABEL: scalar_xnor_v2i32_one_use:
 ; GFX10:       ; %bb.0:
-; GFX10-NEXT:    s_xor_b64 s[0:1], s[0:1], s[2:3]
-; GFX10-NEXT:    s_xor_b64 s[0:1], s[0:1], -1
+; GFX10-NEXT:    s_xnor_b64 s[0:1], s[0:1], s[2:3]
 ; GFX10-NEXT:    ; return to shader part epilog
   %xor = xor <2 x i32> %a, %b
   %ret = xor <2 x i32> %xor, splat (i32 -1)
