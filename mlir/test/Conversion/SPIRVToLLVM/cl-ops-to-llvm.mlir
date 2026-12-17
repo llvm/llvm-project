@@ -80,6 +80,10 @@ spirv.func @cl_binary_float(%arg0: f32, %arg1: f32) "None" {
   %4 = spirv.CL.copysign %arg0, %arg1 : f32
   // CHECK: llvm.frem %{{.*}}, %{{.*}} : f32
   %5 = spirv.CL.fmod %arg0, %arg1 : f32
+  // CHECK: llvm.intr.maxnum(%{{.*}}, %{{.*}}) : (f32, f32) -> f32
+  %6 = spirv.CL.fmax_common %arg0, %arg1 : f32
+  // CHECK: llvm.intr.minnum(%{{.*}}, %{{.*}}) : (f32, f32) -> f32
+  %7 = spirv.CL.fmin_common %arg0, %arg1 : f32
   spirv.Return
 }
 
