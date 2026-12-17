@@ -145,6 +145,16 @@ LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Value *> Loads) {
   return VecL;
 }
 
+StoreInst *LoadStoreVec::createVectorStore(BndlRef<Value *> Stores,
+                                           Value *VecOp) {
+  Value *StPtr = cast<StoreInst>(Stores[0])->getPointerOperand();
+  Align StAlign = VecUtils::getVecAlignment(Stores);
+  auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
+  auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
+  VecUtils::propagateMetadataForVectorization(VecS, Stores);
+  return VecS;
+}
+
 bool SameSizeReinterpret::canReinterpret(Type *SrcTy, Type *DestTy,
                                          const DataLayout &DL) {
   return !isNonIntegralPtr(SrcTy, DL) && !isNonIntegralPtr(DestTy, DL);
@@ -381,12 +391,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Value *> Stores, Region &Rgn) {
     VecOp = VecUtils::createPack(Operands, BB, *IMaps);
   }
 
-  // Generate vector store.
-  Value *StPtr = cast<StoreInst>(Stores[0])->getPointerOperand();
-  Align StAlign = VecUtils::getVecAlignment(Stores);
-  auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
-  auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
-  VecUtils::propagateMetadataForVectorization(VecS, Stores);
+  createVectorStore(Stores, VecOp);
 
   if (VecOp) {
     // The scalar stores are about to be erased, so only unpack the loads for
