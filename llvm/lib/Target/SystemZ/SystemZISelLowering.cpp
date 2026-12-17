@@ -325,13 +325,13 @@ SystemZTargetLowering::SystemZTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::ATOMIC_LOAD, MVT::f128, Custom);
   setOperationAction(ISD::ATOMIC_STORE, MVT::f128, Custom);
 
-  // Mark sign/zero extending atomic loads as legal, which will make
+  // Mark extending atomic loads as legal, which will make
   // DAGCombiner fold extensions into atomic loads if possible.
-  setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i64,
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i64,
                          {MVT::i8, MVT::i16, MVT::i32}, Legal);
-  setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i32,
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i32,
                          {MVT::i8, MVT::i16}, Legal);
-  setAtomicLoadExtAction({ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i16,
+  setAtomicLoadExtAction({ISD::EXTLOAD, ISD::SEXTLOAD, ISD::ZEXTLOAD}, MVT::i16,
                          MVT::i8, Legal);
 
   // We can use the CC result of compare-and-swap to implement
@@ -863,11 +863,16 @@ SystemZTargetLowering::getPreferredVectorAction(MVT VT) const {
   //     type (v2i64).
 
   // Expand (narrow) f16 vectors during type legalization to avoid
-  // operations for all elements as with expansion after widening. Without
-  // vector support, v2i64 is only legal as a GR128 pair, so do not widen or
-  // promote to it.
+  // operations for all elements as with expansion after widening.
+  // However, common code does not fully handle splitting vector
+  // types with a non-power-of-type number of elements, so keep
+  // widening in those cases.
+  //
+  // Without vector support, v2i64 is only legal as a GR128 pair,
+  // so do not widen or promote to it.
   if (!Subtarget.hasVector() || VT.getScalarType() == MVT::f16)
     return VT.getVectorElementCount().isScalar() ? TypeScalarizeVector
+           : !VT.isPow2VectorType()              ? TypeWidenVector
                                                  : TypeSplitVector;
   if (VT.getScalarSizeInBits() % 8 == 0)
     return TypeWidenVector;

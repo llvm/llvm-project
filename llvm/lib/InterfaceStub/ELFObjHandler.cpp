@@ -36,9 +36,6 @@ struct DynamicEntries {
   std::vector<uint64_t> NeededLibNames;
   // Symbol table:
   uint64_t DynSymAddr = 0;
-  // Hash tables:
-  std::optional<uint64_t> ElfHash;
-  std::optional<uint64_t> GnuHash;
 };
 
 /// This initializes an ELF file header with information specific to a binary
@@ -83,13 +80,11 @@ template <class ELFT> struct OutputSection {
   uint64_t Size;
   uint64_t Align;
   uint32_t Index;
-  bool NoBits = true;
 };
 
 template <class T, class ELFT>
 struct ContentSection : public OutputSection<ELFT> {
   T Content;
-  ContentSection() { this->NoBits = false; }
 };
 
 // This class just wraps StringTableBuilder for the purpose of adding a
@@ -486,11 +481,6 @@ static Error populateDynamic(DynamicEntries &Dyn,
       Dyn.DynSymAddr = Entry.d_un.d_ptr;
       FoundDynSym = true;
       break;
-    case DT_HASH:
-      Dyn.ElfHash = Entry.d_un.d_ptr;
-      break;
-    case DT_GNU_HASH:
-      Dyn.GnuHash = Entry.d_un.d_ptr;
     }
   }
 
