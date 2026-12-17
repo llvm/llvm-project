@@ -34,13 +34,12 @@ class RecordingReceiver final : public ReportReceiver {
     events.push_back("address " + std::to_string(addr) + " " +
                      std::to_string(size) + " " + std::to_string(kind));
   }
-  void OnStack(const StackTrace& stack, ReportStackKind kind, ThreadID os_tid,
+  void OnStack(const StackTrace& stack, ReportStackKind kind,
                const char* desc) override {
     std::string e = "stack";
     for (uptr i = 0; i < stack.size; i++)
       e += " " + std::to_string(stack.trace[i]);
-    e += " " + std::to_string(kind) + " t" + std::to_string(os_tid) + " " +
-         Str(desc);
+    e += " " + std::to_string(kind) + " " + Str(desc);
     events.push_back(e);
   }
   void OnFinish() override { events.push_back("finish"); }
@@ -68,17 +67,17 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
     notifier.NotifyAddress(0x1000, 16, kReportAddressAllocation);
     notifier.NotifyAddress(0, 4, kReportAddressFault);
     const uptr frames[] = {1, 2, 3};
-    notifier.NotifyStack(StackTrace(frames, 3), kReportStackAllocation, "alloc",
-                         77);
-    notifier.NotifyStack(StackTrace(frames, 1), kReportStackOther, nullptr, 5);
+    notifier.NotifyStack(StackTrace(frames, 3), kReportStackAllocation,
+                         "alloc");
+    notifier.NotifyStack(StackTrace(frames, 1), kReportStackOther, nullptr);
   }
 
   ASSERT_EQ(r->events.size(), 6u);
   EXPECT_EQ(r->events[0], "start TestSanitizer test-error");
   EXPECT_EQ(r->events[1], "address 4096 16 1");
   EXPECT_EQ(r->events[2], "address 0 4 0");
-  EXPECT_EQ(r->events[3], "stack 1 2 3 1 t77 alloc");
-  EXPECT_EQ(r->events[4], "stack 1 0 t5 <null>");
+  EXPECT_EQ(r->events[3], "stack 1 2 3 1 alloc");
+  EXPECT_EQ(r->events[4], "stack 1 0 <null>");
   EXPECT_EQ(r->events[5], "finish");
 }
 
@@ -87,7 +86,7 @@ TEST_F(ReportReceiverTest, EmptyStackIsIgnored) {
   {
     ScopedErrorReportLock lock;
     ReportNotifier notifier("TestSanitizer", "test-error");
-    notifier.NotifyStack(StackTrace(), kReportStackOther, nullptr, 0);
+    notifier.NotifyStack(StackTrace(), kReportStackOther, nullptr);
   }
   ASSERT_EQ(r->events.size(), 2u);
   EXPECT_EQ(r->events[0], "start TestSanitizer test-error");

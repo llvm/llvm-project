@@ -31,10 +31,9 @@ class RecordingReceiver final : public ReportReceiver {
   void OnAddress(uptr addr, uptr size, ReportAddressKind kind) override {
     events.push_back("address kind=" + std::to_string(kind));
   }
-  void OnStack(const StackTrace& stack, ReportStackKind kind, ThreadID os_tid,
+  void OnStack(const StackTrace& stack, ReportStackKind kind,
                const char* desc) override {
     events.push_back("stack kind=" + std::to_string(kind) +
-                     " os_tid=" + (os_tid ? "nonzero" : "zero") +
                      " frames=" + (stack.size ? "yes" : "no"));
   }
   void OnFinish() override { events.push_back("finish"); }
@@ -65,7 +64,7 @@ TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
   for (const std::string& ev : e) {
     if (ev == "address kind=0")
       fault_addresses++;
-    if (ev == "stack kind=0 os_tid=nonzero frames=yes")
+    if (ev == "stack kind=0 frames=yes")
       stacks++;
   }
   EXPECT_EQ(fault_addresses, 1);

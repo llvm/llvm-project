@@ -43,10 +43,9 @@ class ReportReceiver {
   // A memory address involved in the report. `size` may be 0.
   virtual void OnAddress(uptr addr, uptr size, ReportAddressKind kind) {}
   // A backtrace involved in the report, ordered innermost-frame first
-  // (trace[0] is top-of-stack). `os_tid` is the OS ThreadID (0 if unknown),
-  // resolved by each sanitizer under its own locking rules.
+  // (trace[0] is top-of-stack).
   virtual void OnStack(const StackTrace& stack, ReportStackKind kind,
-                       ThreadID os_tid, const char* desc) {}
+                       const char* desc) {}
   virtual void OnFinish() {}
 
  protected:
@@ -73,7 +72,7 @@ class ReportNotifier {
   // Notify OnStack. Does not print. Frames must be ordered innermost-first.
   // Empty stack is treated as a no-op.
   void NotifyStack(const StackTrace& stack, ReportStackKind kind,
-                   const char* desc, ThreadID os_tid);
+                   const char* desc);
 
  private:
   ReportReceiver* receiver_;
