@@ -103,7 +103,7 @@ InputSection *elf::createInterpSection(Ctx &ctx) {
 
 Defined *elf::addSyntheticLocal(Ctx &ctx, StringRef name, uint8_t type,
                                 uint64_t value, uint64_t size,
-                                SectionBase &section) {
+                                InputSectionBase &section) {
   Defined *s = makeDefined(section.file, name, STB_LOCAL, STV_DEFAULT, type,
                            value, size, &section);
   if (ctx.in.symTab)
@@ -810,7 +810,7 @@ void MipsGotSection::build() {
       for (SectionCommand *cmd : os->commands) {
         if (auto *isd = dyn_cast<InputSectionDescription>(cmd))
           for (InputSection *isec : isd->sections) {
-            uint64_t off = alignToPowerOf2(secSize, isec->addralign);
+            uint64_t off = alignToPowerOf2(secSize, isec->addralign());
             secSize = off + isec->getSize();
           }
       }
@@ -2166,7 +2166,7 @@ template <class ELFT> void SymbolTableSection::writeToImpl(uint8_t *buf) {
       // When -r is specified, a COMMON symbol is not allocated. Its st_shndx
       // holds SHN_COMMON and st_value holds the alignment.
       eSym->st_shndx = SHN_COMMON;
-      eSym->st_value = commonSec->addralign;
+      eSym->st_value = commonSec->addralign();
       eSym->st_size = cast<Defined>(sym)->size;
     } else {
       const uint32_t shndx = getSymSectionIndex(sym);
@@ -2211,7 +2211,7 @@ template <class ELFT> void SymbolTableSection::writeToImpl(uint8_t *buf) {
       }
       if (ctx.arg.relocatable)
         if (auto *d = dyn_cast<Defined>(sym))
-          if (isMipsPIC<ELFT>(d))
+          if (isMipsPIC(d))
             eSym->st_other |= STO_MIPS_PIC;
       ++eSym;
     }
@@ -2452,7 +2452,7 @@ PltSection::PltSection(Ctx &ctx)
   // On PowerPC, this section contains lazy symbol resolvers.
   if (ctx.arg.emachine == EM_PPC64) {
     name = ".glink";
-    addralign = 4;
+    setAddralign(4);
   }
 
   // On x86 when IBT is enabled, this section contains the second PLT (lazy
@@ -2516,7 +2516,7 @@ IpltSection::IpltSection(Ctx &ctx)
 
   if (ctx.arg.emachine == EM_PPC || ctx.arg.emachine == EM_PPC64) {
     name = ".glink";
-    addralign = 4;
+    setAddralign(4);
   }
 }
 
@@ -2549,7 +2549,7 @@ void IpltSection::addSymbols() {
 
 PPC32GlinkSection::PPC32GlinkSection(Ctx &ctx) : PltSection(ctx) {
   name = ".glink";
-  addralign = 4;
+  setAddralign(4);
 }
 
 void PPC32GlinkSection::writeTo(uint8_t *buf) {
@@ -2681,8 +2681,7 @@ static uint32_t getDebugNamesHeaderSize(uint32_t augmentationStringSize) {
 
 static Expected<DebugNamesBaseSection::IndexEntry *>
 readEntry(uint64_t &offset, const DWARFDebugNames::NameIndex &ni,
-          uint64_t entriesBase, DWARFDataExtractor &namesExtractor,
-          const LLDDWARFSection &namesSec) {
+          uint64_t entriesBase, DWARFDataExtractor &namesExtractor) {
   auto ie = makeThreadLocal<DebugNamesBaseSection::IndexEntry>();
   ie->poolOffset = offset;
   Error err = Error::success();
@@ -2759,7 +2758,7 @@ void DebugNamesBaseSection::parseDebugNames(
         uint32_t numCus, const DWARFDebugNames::Header &,
         const DWARFDebugNames::DWARFDebugNamesOffsets &)>
         readOffsets) {
-  const LLDDWARFSection &namesSec = inputChunk.section;
+  const InputSectionBase *namesSec = inputChunk.sec;
   DenseMap<uint32_t, IndexEntry *> offsetMap;
   // Number of CUs seen in previous NameIndex sections within current chunk.
   uint32_t numCus = 0;
@@ -2767,18 +2766,17 @@ void DebugNamesBaseSection::parseDebugNames(
     NameData &nd = inputChunk.nameData.emplace_back();
     nd.hdr = ni.getHeader();
     if (nd.hdr.Format != DwarfFormat::DWARF32) {
-      Err(ctx) << namesSec.sec
-               << ": found DWARF64, which is currently unsupported";
+      Err(ctx) << namesSec << ": found DWARF64, which is currently unsupported";
       return;
     }
     if (nd.hdr.Version != 5) {
-      Err(ctx) << namesSec.sec << ": unsupported version: " << nd.hdr.Version;
+      Err(ctx) << namesSec << ": unsupported version: " << nd.hdr.Version;
       return;
     }
     uint32_t dwarfSize = dwarf::getDwarfOffsetByteSize(DwarfFormat::DWARF32);
     DWARFDebugNames::DWARFDebugNamesOffsets locs = ni.getOffsets();
     if (locs.EntriesBase > namesExtractor.getData().size()) {
-      Err(ctx) << namesSec.sec << ": entry pool start is beyond end of section";
+      Err(ctx) << namesSec << ": entry pool start is beyond end of section";
       return;
     }
 
@@ -2798,18 +2796,19 @@ void DebugNamesBaseSection::parseDebugNames(
 
       // Read a series of index entries that end with abbreviation code 0.
       uint64_t offset = locs.EntriesBase + entryOffsets[i];
-      while (offset < namesSec.Data.size() && namesSec.Data[offset] != 0) {
+      while (offset < namesExtractor.size() &&
+             namesExtractor.getData()[offset] != 0) {
         // Read & store all entries (for the same string).
         Expected<IndexEntry *> ieOrErr =
-            readEntry(offset, ni, locs.EntriesBase, namesExtractor, namesSec);
+            readEntry(offset, ni, locs.EntriesBase, namesExtractor);
         if (!ieOrErr) {
-          Err(ctx) << namesSec.sec << ": " << ieOrErr.takeError();
+          Err(ctx) << namesSec << ": " << ieOrErr.takeError();
           return;
         }
         ne.indexEntries.push_back(std::move(*ieOrErr));
       }
-      if (offset >= namesSec.Data.size())
-        Err(ctx) << namesSec.sec << ": index entry is out of bounds";
+      if (offset >= namesExtractor.size())
+        Err(ctx) << namesSec << ": index entry is out of bounds";
 
       for (IndexEntry &ie : ne.entries())
         offsetMap[ie.poolOffset] = &ie;
@@ -2858,8 +2857,7 @@ void DebugNamesBaseSection::computeHdrAndAbbrevTable(
       // TODO: We don't handle type units yet, so LocalTypeUnitCount &
       // ForeignTypeUnitCount are left as 0.
       if (nd.hdr.LocalTypeUnitCount || nd.hdr.ForeignTypeUnitCount)
-        Warn(ctx) << inputChunk.section.sec
-                  << ": type units are not implemented";
+        Warn(ctx) << inputChunk.sec << ": type units are not implemented";
       // If augmentation strings are not identical, use an empty string.
       if (i == 0) {
         hdr.AugmentationStringSize = nd.hdr.AugmentationStringSize;
@@ -3088,21 +3086,17 @@ void DebugNamesBaseSection::init(
   hdr.UnitLength = size - 4;
 }
 
-template <class ELFT>
-DebugNamesSection<ELFT>::DebugNamesSection(Ctx &ctx)
-    : DebugNamesBaseSection(ctx) {
+DebugNamesSection::DebugNamesSection(Ctx &ctx) : DebugNamesBaseSection(ctx) {
   init([&](InputFile *f, InputChunk &inputChunk, OutputChunk &chunk) {
-    auto *file = cast<ObjFile<ELFT>>(f);
-    DWARFContext dwarf(std::make_unique<LLDDwarfObj<ELFT>>(file));
-    auto &dobj = static_cast<const LLDDwarfObj<ELFT> &>(dwarf.getDWARFObj());
+    auto *file = cast<ObjFile>(f);
+    DWARFContext dwarf(std::make_unique<LLDDwarfObj>(file));
+    auto &dobj = static_cast<const LLDDwarfObj &>(dwarf.getDWARFObj());
     chunk.infoSec = dobj.getInfoSection();
     DWARFDataExtractor namesExtractor(dobj, dobj.getNamesSection(),
-                                      ELFT::Endianness == endianness::little,
-                                      ELFT::Is64Bits ? 8 : 4);
+                                      dobj.isLittleEndian(), ctx.arg.wordsize);
     // .debug_str is needed to get symbol names from string offsets.
-    DataExtractor strExtractor(dobj.getStrSection(),
-                               ELFT::Endianness == endianness::little);
-    inputChunk.section = dobj.getNamesSection();
+    DataExtractor strExtractor(dobj.getStrSection(), dobj.isLittleEndian());
+    inputChunk.sec = dobj.getNamesSection().sec;
 
     inputChunk.llvmDebugNames.emplace(namesExtractor, strExtractor);
     if (Error e = inputChunk.llvmDebugNames->extract()) {
@@ -3110,7 +3104,7 @@ DebugNamesSection<ELFT>::DebugNamesSection(Ctx &ctx)
     }
     parseDebugNames(
         ctx, inputChunk, chunk, namesExtractor, strExtractor,
-        [&chunk, namesData = dobj.getNamesSection().Data.data()](
+        [&ctx, &chunk, namesData = dobj.getNamesSection().Data.data()](
             uint32_t numCus, const DWARFDebugNames::Header &hdr,
             const DWARFDebugNames::DWARFDebugNamesOffsets &locs) {
           // Read CU offsets, which are relocated by .debug_info + X
@@ -3124,16 +3118,15 @@ DebugNamesSection<ELFT>::DebugNamesSection(Ctx &ctx)
           const char *p = namesData + locs.EntryOffsetsBase;
           SmallVector<uint32_t, 0> entryOffsets;
           entryOffsets.resize_for_overwrite(hdr.NameCount);
-          for (uint32_t &offset : entryOffsets)
-            offset = endian::readNext<uint32_t, ELFT::Endianness, unaligned>(p);
+          for (auto [i, offset] : enumerate(entryOffsets))
+            offset = read32(ctx, p + i * 4);
           return entryOffsets;
         });
   });
 }
 
-template <class ELFT>
-void DebugNamesSection<ELFT>::getNameRelocs(
-    const InputSection &sec, DenseMap<uint32_t, uint32_t> &relocs) {
+void DebugNamesSection::getNameRelocs(const InputSection &sec,
+                                      DenseMap<uint32_t, uint32_t> &relocs) {
   SmallVector<ELF64LE::Rela, 0> storage;
   for (const ELF64LE::Rela &rel : sec.relas(storage)) {
     Symbol &sym = sec.file->getRelocTargetSym(rel);
@@ -3141,7 +3134,7 @@ void DebugNamesSection<ELFT>::getNameRelocs(
   }
 }
 
-template <class ELFT> void DebugNamesSection<ELFT>::finalizeContents() {
+void DebugNamesSection::finalizeContents() {
   // Get relocations of .debug_names sections.
   auto relocs = std::make_unique<DenseMap<uint32_t, uint32_t>[]>(numChunks);
   parallelFor(0, numChunks, [&](size_t i) {
@@ -3161,7 +3154,9 @@ template <class ELFT> void DebugNamesSection<ELFT>::finalizeContents() {
   });
 }
 
-template <class ELFT> void DebugNamesSection<ELFT>::writeTo(uint8_t *buf) {
+void DebugNamesSection::writeTo(uint8_t *buf) { invokeELFT(writeToImpl, buf); }
+
+template <class ELFT> void DebugNamesSection::writeToImpl(uint8_t *buf) {
   [[maybe_unused]] const uint8_t *const beginBuf = buf;
   // Write the header.
   endian::writeNext<uint32_t, ELFT::Endianness>(buf, hdr.UnitLength);
@@ -3250,9 +3245,6 @@ template <class ELFT> void DebugNamesSection<ELFT>::writeTo(uint8_t *buf) {
   assert(uint64_t(buf - beginBuf) == size);
 }
 
-GdbIndexSection::GdbIndexSection(Ctx &ctx)
-    : SyntheticSection(ctx, ".gdb_index", SHT_PROGBITS, 0, 1) {}
-
 // Returns the desired size of an on-disk hash table for a .gdb_index section.
 // There's a tradeoff between size and collision rate. We aim 75% utilization.
 size_t GdbIndexSection::computeSymtabSize() const {
@@ -3299,17 +3291,15 @@ readAddressAreas(Ctx &ctx, DWARFContext &dwarf, InputSection *sec) {
   return ret;
 }
 
-template <class ELFT>
 static SmallVector<GdbIndexSection::NameAttrEntry, 0>
-readPubNamesAndTypes(Ctx &ctx, const LLDDwarfObj<ELFT> &obj,
+readPubNamesAndTypes(Ctx &ctx, const LLDDwarfObj &obj,
                      const SmallVectorImpl<GdbIndexSection::CuEntry> &cus) {
   const LLDDWARFSection &pubNames = obj.getGnuPubnamesSection();
   const LLDDWARFSection &pubTypes = obj.getGnuPubtypesSection();
 
   SmallVector<GdbIndexSection::NameAttrEntry, 0> ret;
   for (const LLDDWARFSection *pub : {&pubNames, &pubTypes}) {
-    DWARFDataExtractor data(obj, *pub, ELFT::Endianness == endianness::little,
-                            ELFT::Is64Bits ? 8 : 4);
+    DWARFDataExtractor data(obj, *pub, obj.isLittleEndian(), ctx.arg.wordsize);
     // The value written into the constant pool is kind << 24 | cuIndex. As we
     // don't know how many compilation units precede this object to compute
     // cuIndex, we compute (kind << 24 | cuIndexInThisObject) instead, and add
@@ -3413,13 +3403,12 @@ createSymbols(
   return {ret, off};
 }
 
-// Returns a newly-created .gdb_index section.
-template <class ELFT>
-std::unique_ptr<GdbIndexSection> GdbIndexSection::create(Ctx &ctx) {
+GdbIndexSection::GdbIndexSection(Ctx &ctx)
+    : SyntheticSection(ctx, ".gdb_index", SHT_PROGBITS, 0, 1) {
   llvm::TimeTraceScope timeScope("Create gdb index");
 
   // Collect InputFiles with .debug_info. See the comment in
-  // LLDDwarfObj<ELFT>::LLDDwarfObj. If we do lightweight parsing in the future,
+  // LLDDwarfObj::LLDDwarfObj. If we do lightweight parsing in the future,
   // note that isec->data() may uncompress the full content, which should be
   // parallelized.
   SetVector<InputFile *> files;
@@ -3443,37 +3432,30 @@ std::unique_ptr<GdbIndexSection> GdbIndexSection::create(Ctx &ctx) {
     return !s->isLive();
   });
 
-  SmallVector<GdbChunk, 0> chunks(files.size());
+  chunks.resize(files.size());
   SmallVector<SmallVector<NameAttrEntry, 0>, 0> nameAttrs(files.size());
 
   parallelForFineGrained(files.size(), [&](size_t i) {
     // To keep memory usage low, we don't want to keep cached DWARFContext, so
     // avoid getDwarf() here.
-    ObjFile<ELFT> *file = cast<ObjFile<ELFT>>(files[i]);
-    DWARFContext dwarf(std::make_unique<LLDDwarfObj<ELFT>>(file));
-    auto &dobj = static_cast<const LLDDwarfObj<ELFT> &>(dwarf.getDWARFObj());
+    ObjFile *file = cast<ObjFile>(files[i]);
+    DWARFContext dwarf(std::make_unique<LLDDwarfObj>(file));
+    auto &dobj = static_cast<const LLDDwarfObj &>(dwarf.getDWARFObj());
 
     // If the are multiple compile units .debug_info (very rare ld -r --unique),
     // this only picks the last one. Other address ranges are lost.
     chunks[i].sec = dobj.getInfoSection();
     chunks[i].compilationUnits = readCuList(dwarf);
     chunks[i].addressAreas = readAddressAreas(ctx, dwarf, chunks[i].sec);
-    nameAttrs[i] =
-        readPubNamesAndTypes<ELFT>(ctx, dobj, chunks[i].compilationUnits);
+    nameAttrs[i] = readPubNamesAndTypes(ctx, dobj, chunks[i].compilationUnits);
   });
 
-  auto ret = std::make_unique<GdbIndexSection>(ctx);
-  ret->chunks = std::move(chunks);
-  std::tie(ret->symbols, ret->size) =
-      createSymbols(ctx, nameAttrs, ret->chunks);
+  std::tie(symbols, size) = createSymbols(ctx, nameAttrs, chunks);
 
   // Count the areas other than the constant pool.
-  ret->size += sizeof(GdbIndexHeader) + ret->computeSymtabSize() * 8;
-  for (GdbChunk &chunk : ret->chunks)
-    ret->size +=
-        chunk.compilationUnits.size() * 16 + chunk.addressAreas.size() * 20;
-
-  return ret;
+  size += sizeof(GdbIndexHeader) + computeSymtabSize() * 8;
+  for (GdbChunk &chunk : chunks)
+    size += chunk.compilationUnits.size() * 16 + chunk.addressAreas.size() * 20;
 }
 
 void GdbIndexSection::writeTo(uint8_t *buf) {
@@ -3657,12 +3639,11 @@ void elf::addVerneed(Ctx &ctx, Symbol &ss) {
   ss.versionId = file.verneedInfo[ss.versionId].id;
 }
 
-template <class ELFT>
-VersionNeedSection<ELFT>::VersionNeedSection(Ctx &ctx)
+VersionNeedSection::VersionNeedSection(Ctx &ctx)
     : SyntheticSection(ctx, ".gnu.version_r", SHT_GNU_verneed, SHF_ALLOC,
                        sizeof(uint32_t)) {}
 
-template <class ELFT> void VersionNeedSection<ELFT>::finalizeContents() {
+void VersionNeedSection::finalizeContents() {
   for (SharedFile *f : ctx.sharedFiles) {
     if (f->verneedInfo.empty())
       continue;
@@ -3678,13 +3659,12 @@ template <class ELFT> void VersionNeedSection<ELFT>::finalizeContents() {
       // the version name; subsequent entries (if any) are parent versions
       // (e.g., v2 {} v1;). We only use the first one, as parent versions have
       // no rtld behavior difference in practice.
-      auto *verdef =
-          reinterpret_cast<const typename ELFT::Verdef *>(f->verdefs[i]);
-      StringRef ver(f->getStringTable().data() + verdef->getAux()->vda_name);
+      const SharedFile::Verdef &verdef = f->verdefs[i];
+      StringRef ver(f->getStringTable().data() + verdef.name);
       if (isLibc && ver.starts_with("GLIBC_2."))
         isGlibc2 = true;
-      vn.vernauxs.push_back({verdef->vd_hash, f->verneedInfo[i],
-                             ctx.in.dynStrTab->addString(ver)});
+      vn.vernauxs.push_back(
+          {verdef.hash, f->verneedInfo[i], ctx.in.dynStrTab->addString(ver)});
     }
     if (isGlibc2) {
       const char *ver = "GLIBC_ABI_DT_RELR";
@@ -3700,10 +3680,13 @@ template <class ELFT> void VersionNeedSection<ELFT>::finalizeContents() {
   getParent()->info = verneeds.size();
 }
 
-template <class ELFT> void VersionNeedSection<ELFT>::writeTo(uint8_t *buf) {
+void VersionNeedSection::writeTo(uint8_t *buf) { invokeELFT(writeToImpl, buf); }
+
+template <class ELFT> void VersionNeedSection::writeToImpl(uint8_t *buf) {
   // The Elf_Verneeds need to appear first, followed by the Elf_Vernauxs.
-  auto *verneed = reinterpret_cast<Elf_Verneed *>(buf);
-  auto *vernaux = reinterpret_cast<Elf_Vernaux *>(verneed + verneeds.size());
+  auto *verneed = reinterpret_cast<typename ELFT::Verneed *>(buf);
+  auto *vernaux =
+      reinterpret_cast<typename ELFT::Vernaux *>(verneed + verneeds.size());
 
   for (auto &vn : verneeds) {
     // Create an Elf_Verneed for this DSO.
@@ -3712,7 +3695,7 @@ template <class ELFT> void VersionNeedSection<ELFT>::writeTo(uint8_t *buf) {
     verneed->vn_file = vn.nameStrTab;
     verneed->vn_aux =
         reinterpret_cast<char *>(vernaux) - reinterpret_cast<char *>(verneed);
-    verneed->vn_next = sizeof(Elf_Verneed);
+    verneed->vn_next = sizeof(*verneed);
     ++verneed;
 
     // Create the Elf_Vernauxs for this Elf_Verneed.
@@ -3721,7 +3704,7 @@ template <class ELFT> void VersionNeedSection<ELFT>::writeTo(uint8_t *buf) {
       vernaux->vna_flags = vna.verneedInfo.weak ? VER_FLG_WEAK : 0;
       vernaux->vna_other = vna.verneedInfo.id;
       vernaux->vna_name = vna.nameStrTab;
-      vernaux->vna_next = sizeof(Elf_Vernaux);
+      vernaux->vna_next = sizeof(*vernaux);
       ++vernaux;
     }
 
@@ -3730,20 +3713,21 @@ template <class ELFT> void VersionNeedSection<ELFT>::writeTo(uint8_t *buf) {
   verneed[-1].vn_next = 0;
 }
 
-template <class ELFT> size_t VersionNeedSection<ELFT>::getSize() const {
-  return verneeds.size() * sizeof(Elf_Verneed) +
-         ctx.vernauxNum * sizeof(Elf_Vernaux);
+size_t VersionNeedSection::getSize() const {
+  // Verneed and Vernaux have the same size in ELF32 and ELF64.
+  return verneeds.size() * sizeof(ELF64LE::Verneed) +
+         ctx.vernauxNum * sizeof(ELF64LE::Vernaux);
 }
 
-template <class ELFT> bool VersionNeedSection<ELFT>::isNeeded() const {
+bool VersionNeedSection::isNeeded() const {
   return isLive() && ctx.vernauxNum != 0;
 }
 
 void MergeSyntheticSection::addSection(MergeInputSection *ms) {
-  ms->parent = this;
+  ms->mergedSec = this;
   sections.push_back(ms);
-  assert(addralign == ms->addralign || !(ms->flags & SHF_STRINGS));
-  addralign = std::max(addralign, ms->addralign);
+  assert(p2align == ms->p2align || !(ms->flags & SHF_STRINGS));
+  p2align = std::max(p2align, ms->p2align);
 }
 
 MergeTailSection::MergeTailSection(Ctx &ctx, StringRef name, uint32_t type,
@@ -3796,7 +3780,7 @@ struct MergeRefs {
 void MergeNoTailSection::finalizeContents() {
   // Initializes string table builders.
   for (size_t i = 0; i < numShards; ++i)
-    shards.emplace_back(StringTableBuilder::RAW, llvm::Align(addralign));
+    shards.emplace_back(StringTableBuilder::RAW, llvm::Align(addralign()));
 
   // Process the sections in waves of about waveSize pieces to bound the memory
   // used by MergeRefs (24 bytes per piece, ~100 MiB per wave). Cut each wave
@@ -3886,7 +3870,7 @@ void MergeNoTailSection::finalizeContents() {
   for (size_t i = 0; i < numShards; ++i) {
     shards[i].finalizeInOrder();
     if (shards[i].getSize() > 0)
-      off = alignToPowerOf2(off, addralign);
+      off = alignToPowerOf2(off, addralign());
     shardOffsets[i] = off;
     off += shards[i].getSize();
   }
@@ -3901,18 +3885,23 @@ void MergeNoTailSection::finalizeContents() {
   });
 }
 
-template <class ELFT> void elf::splitSections(Ctx &ctx) {
+void elf::splitSections(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Split sections");
   // splitIntoPieces needs to be called on each MergeInputSection
   // before calling finalizeContents().
-  parallelForEachFineGrained(ctx.objectFiles, [](ELFFileBase *file) {
+  const bool isLE = ctx.arg.isLE;
+  parallelForEachFineGrained(ctx.objectFiles, [isLE](ELFFileBase *file) {
     for (InputSectionBase *sec : file->getSections()) {
       if (!sec)
         continue;
-      if (auto *s = dyn_cast<MergeInputSection>(sec))
+      if (auto *s = dyn_cast<MergeInputSection>(sec)) {
         s->splitIntoPieces();
-      else if (auto *eh = dyn_cast<EhInputSection>(sec))
-        eh->split<ELFT>();
+      } else if (auto *eh = dyn_cast<EhInputSection>(sec)) {
+        if (isLE)
+          eh->split<llvm::endianness::little>();
+        else
+          eh->split<llvm::endianness::big>();
+      }
     }
 
     // For non-section Defined symbols in merge sections, pre-resolve the piece
@@ -3944,8 +3933,7 @@ void elf::combineEhSections(Ctx &ctx) {
   llvm::TimeTraceScope timeScope("Combine EH sections");
   for (EhInputSection *sec : ctx.ehInputSections) {
     EhFrameSection &eh = *ctx.in.ehFrame;
-    sec->parent = &eh;
-    eh.addralign = std::max(eh.addralign, sec->addralign);
+    eh.p2align = std::max(eh.p2align, sec->p2align);
     eh.sections.push_back(sec);
     llvm::append_range(eh.dependentSections, sec->dependentSections);
   }
@@ -3955,7 +3943,7 @@ void elf::combineEhSections(Ctx &ctx) {
   llvm::erase_if(ctx.inputSections, [&](InputSectionBase *s) {
     if (!s->isLive())
       return false;
-    return s->kind() == SectionBase::Regular &&
+    return s->kind() == InputSectionBase::Regular &&
            ctx.in.armExidx->addSection(cast<InputSection>(s));
   });
 }
@@ -4247,8 +4235,8 @@ bool ThunkSection::assignOffsets() {
   uint64_t off = 0;
   bool changed = false;
   for (Thunk *t : thunks) {
-    if (t->alignment > addralign) {
-      addralign = t->alignment;
+    if (t->alignment > addralign()) {
+      setAddralign(t->alignment);
       changed = true;
     }
     off = alignToPowerOf2(off, t->alignment);
@@ -4556,7 +4544,7 @@ static OutputSection *findSection(Ctx &ctx, StringRef name) {
   return nullptr;
 }
 
-template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
+void elf::createSyntheticSections(Ctx &ctx) {
   // Add the .interp section first because it is not a SyntheticSection.
   // The removeUnusedSyntheticSections() function relies on the
   // SyntheticSections coming last.
@@ -4646,7 +4634,7 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
         add(*ctx.in.verDef);
       }
 
-      ctx.in.verNeed = std::make_unique<VersionNeedSection<ELFT>>(ctx);
+      ctx.in.verNeed = std::make_unique<VersionNeedSection>(ctx);
       add(*ctx.in.verNeed);
 
       if (ctx.arg.gnuHash) {
@@ -4744,12 +4732,12 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
   }
 
   if (ctx.arg.debugNames) {
-    ctx.in.debugNames = std::make_unique<DebugNamesSection<ELFT>>(ctx);
+    ctx.in.debugNames = std::make_unique<DebugNamesSection>(ctx);
     add(*ctx.in.debugNames);
   }
 
   if (ctx.arg.gdbIndex) {
-    ctx.in.gdbIndex = GdbIndexSection::create<ELFT>(ctx);
+    ctx.in.gdbIndex = std::make_unique<GdbIndexSection>(ctx);
     add(*ctx.in.gdbIndex);
   }
 
@@ -4782,11 +4770,6 @@ template <class ELFT> void elf::createSyntheticSections(Ctx &ctx) {
   }
 }
 
-template void elf::splitSections<ELF32LE>(Ctx &);
-template void elf::splitSections<ELF32BE>(Ctx &);
-template void elf::splitSections<ELF64LE>(Ctx &);
-template void elf::splitSections<ELF64BE>(Ctx &);
-
 template void elf::writeEhdr<ELF32LE>(Ctx &, uint8_t *Buf);
 template void elf::writeEhdr<ELF32BE>(Ctx &, uint8_t *Buf);
 template void elf::writeEhdr<ELF64LE>(Ctx &, uint8_t *Buf);
@@ -4796,8 +4779,3 @@ template void elf::writePhdrs<ELF32LE>(Ctx &, uint8_t *Buf);
 template void elf::writePhdrs<ELF32BE>(Ctx &, uint8_t *Buf);
 template void elf::writePhdrs<ELF64LE>(Ctx &, uint8_t *Buf);
 template void elf::writePhdrs<ELF64BE>(Ctx &, uint8_t *Buf);
-
-template void elf::createSyntheticSections<ELF32LE>(Ctx &);
-template void elf::createSyntheticSections<ELF32BE>(Ctx &);
-template void elf::createSyntheticSections<ELF64LE>(Ctx &);
-template void elf::createSyntheticSections<ELF64BE>(Ctx &);

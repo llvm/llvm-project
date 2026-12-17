@@ -8685,1495 +8685,638 @@ entry:
 define <2 x i128> @pext_v2i128(<2 x i128> %d, <2 x i128> %e) nounwind {
 ; CHECK-BASE-LABEL: pext_v2i128:
 ; CHECK-BASE:       // %bb.0: // %entry
-; CHECK-BASE-NEXT:    str x27, [sp, #-80]! // 8-byte Folded Spill
+; CHECK-BASE-NEXT:    stp x20, x19, [sp, #-16]! // 16-byte Folded Spill
 ; CHECK-BASE-NEXT:    mvn x8, x4
 ; CHECK-BASE-NEXT:    mvn x10, x5
-; CHECK-BASE-NEXT:    mvn x13, x6
+; CHECK-BASE-NEXT:    mvn x12, x6
 ; CHECK-BASE-NEXT:    lsl x9, x8, #1
-; CHECK-BASE-NEXT:    extr x12, x10, x8, #63
+; CHECK-BASE-NEXT:    lsl x11, x10, #1
+; CHECK-BASE-NEXT:    mvn x13, x7
+; CHECK-BASE-NEXT:    lsl x14, x12, #1
 ; CHECK-BASE-NEXT:    lsl x15, x13, #1
 ; CHECK-BASE-NEXT:    and x16, x0, x4
-; CHECK-BASE-NEXT:    stp x20, x19, [sp, #64] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    and x3, x3, x7
-; CHECK-BASE-NEXT:    rbit x11, x9
 ; CHECK-BASE-NEXT:    eor x8, x9, x8, lsl #2
-; CHECK-BASE-NEXT:    rbit x18, x15
-; CHECK-BASE-NEXT:    stp x24, x23, [sp, #32] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    eor x10, x11, x11, lsl #1
-; CHECK-BASE-NEXT:    eor x11, x12, x12, lsl #1
-; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #2
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #1
-; CHECK-BASE-NEXT:    stp x22, x21, [sp, #48] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #2
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #2
-; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #4
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BASE-NEXT:    stp x26, x25, [sp, #16] // 16-byte Folded Spill
-; CHECK-BASE-NEXT:    eor x14, x10, x10, lsl #4
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #4
-; CHECK-BASE-NEXT:    mvn x10, x7
-; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #8
-; CHECK-BASE-NEXT:    extr x10, x10, x13, #63
+; CHECK-BASE-NEXT:    eor x10, x11, x10, lsl #2
+; CHECK-BASE-NEXT:    and x18, x2, x6
+; CHECK-BASE-NEXT:    eor x12, x14, x12, lsl #2
 ; CHECK-BASE-NEXT:    eor x13, x15, x13, lsl #2
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #8
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #8
-; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #16
-; CHECK-BASE-NEXT:    eor x17, x10, x10, lsl #1
-; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #2
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #16
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #16
-; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #32
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #2
-; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #4
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #32
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #32
-; CHECK-BASE-NEXT:    bic x0, x9, x8
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #4
-; CHECK-BASE-NEXT:    eor x9, x13, x13, lsl #8
-; CHECK-BASE-NEXT:    rbit x14, x14
-; CHECK-BASE-NEXT:    eor x11, x8, x11
-; CHECK-BASE-NEXT:    rbit x19, x0
-; CHECK-BASE-NEXT:    and x13, x1, x5
-; CHECK-BASE-NEXT:    and x20, x8, x4
-; CHECK-BASE-NEXT:    eor x9, x9, x9, lsl #16
-; CHECK-BASE-NEXT:    eor x14, x11, x14, lsr #1
-; CHECK-BASE-NEXT:    eor x11, x17, x17, lsl #8
-; CHECK-BASE-NEXT:    eor x17, x18, x18, lsl #4
-; CHECK-BASE-NEXT:    eor x18, x19, x19, lsl #1
-; CHECK-BASE-NEXT:    eor x9, x9, x9, lsl #32
-; CHECK-BASE-NEXT:    eor x4, x4, x20
-; CHECK-BASE-NEXT:    bic x1, x12, x14
-; CHECK-BASE-NEXT:    eor x12, x0, x0, lsl #1
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #8
-; CHECK-BASE-NEXT:    eor x19, x1, x1, lsl #1
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #16
+; CHECK-BASE-NEXT:    and x17, x1, x5
+; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #2
+; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #2
+; CHECK-BASE-NEXT:    and x1, x3, x7
 ; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #2
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #16
-; CHECK-BASE-NEXT:    and x14, x14, x5
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #2
-; CHECK-BASE-NEXT:    eor x8, x18, x18, lsl #4
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #32
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #2
+; CHECK-BASE-NEXT:    fmov d0, x4
+; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #4
+; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #4
 ; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #4
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #32
-; CHECK-BASE-NEXT:    eor x5, x5, x14
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #4
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #4
 ; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #8
-; CHECK-BASE-NEXT:    eor x18, x9, x11
+; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #8
+; CHECK-BASE-NEXT:    cnt v0.8b, v0.8b
 ; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #8
-; CHECK-BASE-NEXT:    bic x11, x15, x9
-; CHECK-BASE-NEXT:    and x15, x16, x20
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #8
-; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #16
-; CHECK-BASE-NEXT:    eor x23, x16, x15
-; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #16
-; CHECK-BASE-NEXT:    rbit x16, x17
-; CHECK-BASE-NEXT:    eor x21, x11, x11, lsl #1
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #16
-; CHECK-BASE-NEXT:    eor x17, x8, x8, lsl #32
-; CHECK-BASE-NEXT:    rbit x22, x11
-; CHECK-BASE-NEXT:    eor x24, x12, x12, lsl #32
-; CHECK-BASE-NEXT:    eor x8, x18, x16, lsr #1
-; CHECK-BASE-NEXT:    eor x21, x21, x21, lsl #2
-; CHECK-BASE-NEXT:    eor x12, x19, x19, lsl #32
-; CHECK-BASE-NEXT:    rbit x16, x17
-; CHECK-BASE-NEXT:    eor x19, x22, x22, lsl #1
-; CHECK-BASE-NEXT:    bic x18, x0, x24
-; CHECK-BASE-NEXT:    eor x17, x21, x21, lsl #4
-; CHECK-BASE-NEXT:    extr x20, x14, x20, #1
-; CHECK-BASE-NEXT:    eor x12, x24, x12
-; CHECK-BASE-NEXT:    rbit x0, x18
-; CHECK-BASE-NEXT:    eor x21, x18, x18, lsl #1
-; CHECK-BASE-NEXT:    eor x16, x12, x16, lsr #1
-; CHECK-BASE-NEXT:    eor x25, x17, x17, lsl #8
-; CHECK-BASE-NEXT:    bic x12, x10, x8
-; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #1
-; CHECK-BASE-NEXT:    eor x21, x21, x21, lsl #2
-; CHECK-BASE-NEXT:    and x10, x13, x14
-; CHECK-BASE-NEXT:    bic x1, x1, x16
-; CHECK-BASE-NEXT:    eor x13, x13, x10
-; CHECK-BASE-NEXT:    extr x15, x10, x15, #1
-; CHECK-BASE-NEXT:    eor x22, x1, x1, lsl #1
-; CHECK-BASE-NEXT:    eor x17, x0, x0, lsl #2
-; CHECK-BASE-NEXT:    orr x0, x5, x14, lsr #1
-; CHECK-BASE-NEXT:    eor x14, x21, x21, lsl #4
-; CHECK-BASE-NEXT:    eor x26, x12, x12, lsl #1
-; CHECK-BASE-NEXT:    orr x4, x4, x20
-; CHECK-BASE-NEXT:    eor x22, x22, x22, lsl #2
-; CHECK-BASE-NEXT:    eor x27, x17, x17, lsl #4
-; CHECK-BASE-NEXT:    orr x17, x13, x10, lsr #1
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #8
-; CHECK-BASE-NEXT:    eor x13, x25, x25, lsl #16
-; CHECK-BASE-NEXT:    eor x20, x26, x26, lsl #2
-; CHECK-BASE-NEXT:    eor x5, x22, x22, lsl #4
-; CHECK-BASE-NEXT:    eor x10, x27, x27, lsl #8
-; CHECK-BASE-NEXT:    orr x22, x23, x15
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #16
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #2
-; CHECK-BASE-NEXT:    and x8, x8, x7
-; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #8
-; CHECK-BASE-NEXT:    eor x21, x10, x10, lsl #16
-; CHECK-BASE-NEXT:    eor x10, x13, x13, lsl #32
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #32
-; CHECK-BASE-NEXT:    eor x13, x20, x20, lsl #4
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #4
-; CHECK-BASE-NEXT:    eor x15, x5, x5, lsl #16
-; CHECK-BASE-NEXT:    eor x5, x21, x21, lsl #32
-; CHECK-BASE-NEXT:    and x20, x24, x4
-; CHECK-BASE-NEXT:    bic x23, x18, x14
-; CHECK-BASE-NEXT:    eor x21, x13, x13, lsl #8
-; CHECK-BASE-NEXT:    bic x13, x11, x10
-; CHECK-BASE-NEXT:    eor x15, x15, x15, lsl #32
-; CHECK-BASE-NEXT:    rbit x5, x5
-; CHECK-BASE-NEXT:    rbit x11, x23
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #8
-; CHECK-BASE-NEXT:    eor x25, x23, x23, lsl #1
-; CHECK-BASE-NEXT:    eor x21, x21, x21, lsl #16
-; CHECK-BASE-NEXT:    eor x15, x14, x15
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #1
-; CHECK-BASE-NEXT:    eor x18, x13, x13, lsl #1
-; CHECK-BASE-NEXT:    eor x15, x15, x5, lsr #1
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #16
-; CHECK-BASE-NEXT:    eor x25, x25, x25, lsl #2
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #2
-; CHECK-BASE-NEXT:    eor x21, x21, x21, lsl #32
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BASE-NEXT:    bic x1, x1, x15
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #32
-; CHECK-BASE-NEXT:    eor x25, x25, x25, lsl #4
-; CHECK-BASE-NEXT:    eor x26, x1, x1, lsl #1
-; CHECK-BASE-NEXT:    eor x11, x11, x11, lsl #4
-; CHECK-BASE-NEXT:    eor x21, x10, x21
-; CHECK-BASE-NEXT:    rbit x19, x19
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #4
-; CHECK-BASE-NEXT:    rbit x24, x13
-; CHECK-BASE-NEXT:    eor x26, x26, x26, lsl #2
-; CHECK-BASE-NEXT:    eor x27, x11, x11, lsl #8
-; CHECK-BASE-NEXT:    and x5, x22, x20
-; CHECK-BASE-NEXT:    eor x11, x21, x19, lsr #1
-; CHECK-BASE-NEXT:    eor x19, x25, x25, lsl #8
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #8
-; CHECK-BASE-NEXT:    eor x26, x26, x26, lsl #4
-; CHECK-BASE-NEXT:    eor x25, x27, x27, lsl #16
-; CHECK-BASE-NEXT:    eor x24, x24, x24, lsl #1
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #16
-; CHECK-BASE-NEXT:    eor x27, x18, x18, lsl #16
-; CHECK-BASE-NEXT:    eor x4, x4, x20
-; CHECK-BASE-NEXT:    eor x21, x26, x26, lsl #8
-; CHECK-BASE-NEXT:    and x26, x16, x0
-; CHECK-BASE-NEXT:    bic x16, x12, x11
-; CHECK-BASE-NEXT:    eor x12, x25, x25, lsl #32
-; CHECK-BASE-NEXT:    eor x18, x19, x19, lsl #32
-; CHECK-BASE-NEXT:    eor x0, x0, x26
-; CHECK-BASE-NEXT:    eor x21, x21, x21, lsl #16
-; CHECK-BASE-NEXT:    extr x20, x26, x20, #2
-; CHECK-BASE-NEXT:    eor x24, x24, x24, lsl #2
-; CHECK-BASE-NEXT:    rbit x12, x12
-; CHECK-BASE-NEXT:    bic x23, x23, x18
-; CHECK-BASE-NEXT:    and x25, x17, x26
-; CHECK-BASE-NEXT:    eor x19, x21, x21, lsl #32
-; CHECK-BASE-NEXT:    orr x21, x0, x26, lsr #2
-; CHECK-BASE-NEXT:    eor x17, x17, x25
-; CHECK-BASE-NEXT:    orr x4, x4, x20
-; CHECK-BASE-NEXT:    eor x22, x22, x5
-; CHECK-BASE-NEXT:    eor x24, x24, x24, lsl #4
-; CHECK-BASE-NEXT:    eor x0, x18, x19
-; CHECK-BASE-NEXT:    eor x19, x16, x16, lsl #1
-; CHECK-BASE-NEXT:    extr x5, x25, x5, #2
-; CHECK-BASE-NEXT:    eor x0, x0, x12, lsr #1
-; CHECK-BASE-NEXT:    rbit x12, x23
-; CHECK-BASE-NEXT:    orr x17, x17, x25, lsr #2
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #2
-; CHECK-BASE-NEXT:    eor x25, x23, x23, lsl #1
-; CHECK-BASE-NEXT:    eor x24, x24, x24, lsl #8
-; CHECK-BASE-NEXT:    eor x20, x12, x12, lsl #1
-; CHECK-BASE-NEXT:    bic x1, x1, x0
-; CHECK-BASE-NEXT:    orr x5, x22, x5
-; CHECK-BASE-NEXT:    eor x26, x1, x1, lsl #1
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #4
-; CHECK-BASE-NEXT:    eor x25, x25, x25, lsl #2
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #2
-; CHECK-BASE-NEXT:    eor x24, x24, x24, lsl #16
-; CHECK-BASE-NEXT:    eor x12, x27, x27, lsl #32
-; CHECK-BASE-NEXT:    eor x26, x26, x26, lsl #2
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #8
-; CHECK-BASE-NEXT:    eor x22, x25, x25, lsl #4
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #4
-; CHECK-BASE-NEXT:    and x15, x15, x21
-; CHECK-BASE-NEXT:    eor x7, x7, x8
-; CHECK-BASE-NEXT:    eor x25, x26, x26, lsl #4
-; CHECK-BASE-NEXT:    and x26, x14, x4
-; CHECK-BASE-NEXT:    eor x14, x24, x24, lsl #32
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #8
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #16
-; CHECK-BASE-NEXT:    eor x22, x22, x22, lsl #8
-; CHECK-BASE-NEXT:    eor x24, x25, x25, lsl #8
-; CHECK-BASE-NEXT:    rbit x14, x14
-; CHECK-BASE-NEXT:    and x25, x5, x26
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #16
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #32
-; CHECK-BASE-NEXT:    eor x22, x22, x22, lsl #16
-; CHECK-BASE-NEXT:    eor x24, x24, x24, lsl #16
-; CHECK-BASE-NEXT:    eor x4, x4, x26
-; CHECK-BASE-NEXT:    extr x26, x15, x26, #4
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #32
-; CHECK-BASE-NEXT:    eor x19, x12, x19
-; CHECK-BASE-NEXT:    eor x22, x22, x22, lsl #32
-; CHECK-BASE-NEXT:    eor x24, x24, x24, lsl #32
-; CHECK-BASE-NEXT:    eor x14, x19, x14, lsr #1
-; CHECK-BASE-NEXT:    eor x21, x21, x15
-; CHECK-BASE-NEXT:    rbit x19, x20
-; CHECK-BASE-NEXT:    bic x23, x23, x22
-; CHECK-BASE-NEXT:    and x20, x17, x15
-; CHECK-BASE-NEXT:    eor x24, x22, x24
-; CHECK-BASE-NEXT:    orr x15, x21, x15, lsr #4
-; CHECK-BASE-NEXT:    eor x17, x17, x20
-; CHECK-BASE-NEXT:    eor x19, x24, x19, lsr #1
-; CHECK-BASE-NEXT:    rbit x24, x23
-; CHECK-BASE-NEXT:    orr x4, x4, x26
-; CHECK-BASE-NEXT:    eor x5, x5, x25
-; CHECK-BASE-NEXT:    extr x25, x20, x25, #4
-; CHECK-BASE-NEXT:    orr x17, x17, x20, lsr #4
-; CHECK-BASE-NEXT:    eor x21, x24, x24, lsl #1
-; CHECK-BASE-NEXT:    bic x1, x1, x19
-; CHECK-BASE-NEXT:    eor x24, x23, x23, lsl #1
-; CHECK-BASE-NEXT:    eor x26, x1, x1, lsl #1
-; CHECK-BASE-NEXT:    orr x5, x5, x25
-; CHECK-BASE-NEXT:    and x18, x18, x4
-; CHECK-BASE-NEXT:    eor x20, x21, x21, lsl #2
-; CHECK-BASE-NEXT:    eor x21, x24, x24, lsl #2
-; CHECK-BASE-NEXT:    and x0, x0, x15
-; CHECK-BASE-NEXT:    eor x24, x26, x26, lsl #2
-; CHECK-BASE-NEXT:    and x25, x5, x18
-; CHECK-BASE-NEXT:    eor x4, x4, x18
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #4
-; CHECK-BASE-NEXT:    eor x21, x21, x21, lsl #4
-; CHECK-BASE-NEXT:    extr x18, x0, x18, #8
-; CHECK-BASE-NEXT:    eor x24, x24, x24, lsl #4
-; CHECK-BASE-NEXT:    eor x15, x15, x0
-; CHECK-BASE-NEXT:    eor x5, x5, x25
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #8
-; CHECK-BASE-NEXT:    eor x21, x21, x21, lsl #8
-; CHECK-BASE-NEXT:    orr x15, x15, x0, lsr #8
-; CHECK-BASE-NEXT:    eor x24, x24, x24, lsl #8
-; CHECK-BASE-NEXT:    and x0, x17, x0
-; CHECK-BASE-NEXT:    orr x18, x4, x18
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #16
-; CHECK-BASE-NEXT:    eor x4, x21, x21, lsl #16
-; CHECK-BASE-NEXT:    and x22, x22, x18
-; CHECK-BASE-NEXT:    eor x21, x24, x24, lsl #16
-; CHECK-BASE-NEXT:    extr x24, x0, x25, #8
-; CHECK-BASE-NEXT:    and x19, x19, x15
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #32
-; CHECK-BASE-NEXT:    eor x17, x17, x0
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #32
-; CHECK-BASE-NEXT:    eor x21, x21, x21, lsl #32
-; CHECK-BASE-NEXT:    extr x25, x19, x22, #16
-; CHECK-BASE-NEXT:    orr x0, x17, x0, lsr #8
-; CHECK-BASE-NEXT:    rbit x20, x20
-; CHECK-BASE-NEXT:    eor x17, x18, x22
-; CHECK-BASE-NEXT:    orr x5, x5, x24
-; CHECK-BASE-NEXT:    eor x15, x15, x19
-; CHECK-BASE-NEXT:    eor x18, x4, x21
-; CHECK-BASE-NEXT:    orr x21, x17, x25
-; CHECK-BASE-NEXT:    and x17, x2, x6
-; CHECK-BASE-NEXT:    and x2, x5, x22
-; CHECK-BASE-NEXT:    orr x15, x15, x19, lsr #16
-; CHECK-BASE-NEXT:    and x19, x0, x19
-; CHECK-BASE-NEXT:    eor x18, x18, x20, lsr #1
-; CHECK-BASE-NEXT:    eor x5, x5, x2
-; CHECK-BASE-NEXT:    bic x20, x23, x4
-; CHECK-BASE-NEXT:    extr x2, x19, x2, #16
-; CHECK-BASE-NEXT:    eor x0, x0, x19
-; CHECK-BASE-NEXT:    and x22, x9, x6
-; CHECK-BASE-NEXT:    orr x9, x0, x19, lsr #16
-; CHECK-BASE-NEXT:    eor x0, x20, x20, lsl #1
-; CHECK-BASE-NEXT:    orr x2, x5, x2
-; CHECK-BASE-NEXT:    and x4, x4, x21
-; CHECK-BASE-NEXT:    and x5, x18, x15
-; CHECK-BASE-NEXT:    bic x18, x1, x18
-; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #2
-; CHECK-BASE-NEXT:    extr x1, x5, x4, #32
-; CHECK-BASE-NEXT:    rbit x19, x20
-; CHECK-BASE-NEXT:    eor x20, x21, x4
-; CHECK-BASE-NEXT:    eor x21, x18, x18, lsl #1
-; CHECK-BASE-NEXT:    bic x18, x13, x12
-; CHECK-BASE-NEXT:    eor x13, x0, x0, lsl #4
-; CHECK-BASE-NEXT:    orr x0, x20, x1
-; CHECK-BASE-NEXT:    eor x20, x21, x21, lsl #2
-; CHECK-BASE-NEXT:    eor x15, x15, x5
-; CHECK-BASE-NEXT:    and x4, x2, x4
 ; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #8
-; CHECK-BASE-NEXT:    orr x15, x15, x5, lsr #32
-; CHECK-BASE-NEXT:    and x5, x9, x5
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #4
-; CHECK-BASE-NEXT:    eor x9, x9, x5
-; CHECK-BASE-NEXT:    eor x19, x19, x19, lsl #1
-; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #16
-; CHECK-BASE-NEXT:    eor x2, x2, x4
-; CHECK-BASE-NEXT:    extr x4, x5, x4, #32
-; CHECK-BASE-NEXT:    orr x9, x9, x5, lsr #32
-; CHECK-BASE-NEXT:    eor x5, x20, x20, lsl #8
-; CHECK-BASE-NEXT:    rbit x20, x18
-; CHECK-BASE-NEXT:    bic x21, x16, x14
-; CHECK-BASE-NEXT:    eor x16, x19, x19, lsl #2
-; CHECK-BASE-NEXT:    eor x19, x13, x13, lsl #32
-; CHECK-BASE-NEXT:    eor x13, x5, x5, lsl #16
-; CHECK-BASE-NEXT:    eor x5, x20, x20, lsl #1
-; CHECK-BASE-NEXT:    eor x1, x18, x18, lsl #1
-; CHECK-BASE-NEXT:    orr x2, x2, x4
-; CHECK-BASE-NEXT:    eor x4, x21, x21, lsl #1
-; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #4
-; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #2
-; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #2
-; CHECK-BASE-NEXT:    and x0, x19, x0
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #2
-; CHECK-BASE-NEXT:    eor x20, x13, x13, lsl #32
-; CHECK-BASE-NEXT:    and x13, x2, x0
-; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #4
-; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #4
-; CHECK-BASE-NEXT:    eor x0, x16, x16, lsl #8
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #4
-; CHECK-BASE-NEXT:    eor x13, x2, x13
-; CHECK-BASE-NEXT:    eor x16, x19, x20
-; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #8
-; CHECK-BASE-NEXT:    and x2, x17, x22
-; CHECK-BASE-NEXT:    and x19, x3, x8
-; CHECK-BASE-NEXT:    extr x20, x8, x22, #1
-; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #8
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #8
-; CHECK-BASE-NEXT:    eor x6, x6, x22
-; CHECK-BASE-NEXT:    eor x17, x17, x2
-; CHECK-BASE-NEXT:    extr x2, x19, x2, #1
-; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #16
-; CHECK-BASE-NEXT:    orr x6, x6, x20
-; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #16
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #16
-; CHECK-BASE-NEXT:    orr x17, x17, x2
-; CHECK-BASE-NEXT:    and x2, x10, x6
-; CHECK-BASE-NEXT:    eor x10, x5, x5, lsl #32
-; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #32
-; CHECK-BASE-NEXT:    eor x3, x3, x19
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #32
-; CHECK-BASE-NEXT:    orr x8, x7, x8, lsr #1
-; CHECK-BASE-NEXT:    orr x3, x3, x19, lsr #1
-; CHECK-BASE-NEXT:    rbit x10, x10
-; CHECK-BASE-NEXT:    bic x18, x18, x1
-; CHECK-BASE-NEXT:    and x5, x17, x2
-; CHECK-BASE-NEXT:    eor x4, x1, x4
-; CHECK-BASE-NEXT:    and x11, x11, x8
-; CHECK-BASE-NEXT:    eor x20, x18, x18, lsl #1
-; CHECK-BASE-NEXT:    eor x10, x4, x10, lsr #1
-; CHECK-BASE-NEXT:    rbit x4, x18
-; CHECK-BASE-NEXT:    and x7, x3, x11
-; CHECK-BASE-NEXT:    eor x17, x17, x5
-; CHECK-BASE-NEXT:    extr x5, x7, x5, #2
-; CHECK-BASE-NEXT:    eor x6, x6, x2
-; CHECK-BASE-NEXT:    bic x19, x21, x10
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #1
-; CHECK-BASE-NEXT:    extr x2, x11, x2, #2
-; CHECK-BASE-NEXT:    eor x21, x19, x19, lsl #1
-; CHECK-BASE-NEXT:    eor x20, x20, x20, lsl #2
-; CHECK-BASE-NEXT:    orr x17, x17, x5
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #2
-; CHECK-BASE-NEXT:    orr x2, x6, x2
-; CHECK-BASE-NEXT:    eor x8, x8, x11
-; CHECK-BASE-NEXT:    eor x21, x21, x21, lsl #2
-; CHECK-BASE-NEXT:    eor x5, x20, x20, lsl #4
-; CHECK-BASE-NEXT:    orr x11, x8, x11, lsr #2
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #4
-; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #16
-; CHECK-BASE-NEXT:    eor x3, x3, x7
-; CHECK-BASE-NEXT:    eor x6, x21, x21, lsl #4
-; CHECK-BASE-NEXT:    eor x8, x5, x5, lsl #8
-; CHECK-BASE-NEXT:    and x12, x12, x2
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #8
-; CHECK-BASE-NEXT:    orr x3, x3, x7, lsr #2
-; CHECK-BASE-NEXT:    and x14, x14, x11
-; CHECK-BASE-NEXT:    eor x5, x6, x6, lsl #8
 ; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #16
-; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #32
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #16
-; CHECK-BASE-NEXT:    and x6, x17, x12
-; CHECK-BASE-NEXT:    eor x2, x2, x12
-; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #16
-; CHECK-BASE-NEXT:    eor x20, x8, x8, lsl #32
-; CHECK-BASE-NEXT:    extr x12, x14, x12, #4
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #32
-; CHECK-BASE-NEXT:    and x7, x3, x14
-; CHECK-BASE-NEXT:    rbit x0, x0
-; CHECK-BASE-NEXT:    eor x8, x5, x5, lsl #32
-; CHECK-BASE-NEXT:    bic x18, x18, x20
-; CHECK-BASE-NEXT:    extr x5, x7, x6, #4
-; CHECK-BASE-NEXT:    rbit x4, x4
-; CHECK-BASE-NEXT:    orr x12, x2, x12
-; CHECK-BASE-NEXT:    eor x17, x17, x6
-; CHECK-BASE-NEXT:    eor x8, x20, x8
-; CHECK-BASE-NEXT:    eor x11, x11, x14
-; CHECK-BASE-NEXT:    eor x3, x3, x7
-; CHECK-BASE-NEXT:    eor x2, x8, x4, lsr #1
-; CHECK-BASE-NEXT:    rbit x4, x18
-; CHECK-BASE-NEXT:    eor x8, x16, x0, lsr #1
-; CHECK-BASE-NEXT:    orr x16, x17, x5
-; CHECK-BASE-NEXT:    and x17, x1, x12
-; CHECK-BASE-NEXT:    eor x5, x18, x18, lsl #1
-; CHECK-BASE-NEXT:    bic x1, x19, x2
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #1
-; CHECK-BASE-NEXT:    orr x11, x11, x14, lsr #4
-; CHECK-BASE-NEXT:    eor x6, x1, x1, lsl #1
-; CHECK-BASE-NEXT:    and x0, x16, x17
-; CHECK-BASE-NEXT:    orr x3, x3, x7, lsr #4
-; CHECK-BASE-NEXT:    eor x14, x4, x4, lsl #2
-; CHECK-BASE-NEXT:    eor x4, x5, x5, lsl #2
-; CHECK-BASE-NEXT:    and x10, x10, x11
-; CHECK-BASE-NEXT:    eor x5, x6, x6, lsl #2
-; CHECK-BASE-NEXT:    extr x7, x10, x17, #8
-; CHECK-BASE-NEXT:    eor x12, x12, x17
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #4
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #4
-; CHECK-BASE-NEXT:    eor x11, x11, x10
-; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #4
-; CHECK-BASE-NEXT:    and x6, x3, x10
-; CHECK-BASE-NEXT:    orr x10, x11, x10, lsr #8
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #8
-; CHECK-BASE-NEXT:    eor x17, x4, x4, lsl #8
-; CHECK-BASE-NEXT:    eor x16, x16, x0
-; CHECK-BASE-NEXT:    eor x4, x5, x5, lsl #8
-; CHECK-BASE-NEXT:    extr x0, x6, x0, #8
-; CHECK-BASE-NEXT:    orr x12, x12, x7
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #16
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #16
-; CHECK-BASE-NEXT:    and x2, x2, x10
-; CHECK-BASE-NEXT:    eor x4, x4, x4, lsl #16
-; CHECK-BASE-NEXT:    orr x16, x16, x0
-; CHECK-BASE-NEXT:    and x0, x20, x12
-; CHECK-BASE-NEXT:    eor x14, x14, x14, lsl #32
-; CHECK-BASE-NEXT:    eor x11, x17, x17, lsl #32
-; CHECK-BASE-NEXT:    eor x12, x12, x0
-; CHECK-BASE-NEXT:    eor x17, x4, x4, lsl #32
-; CHECK-BASE-NEXT:    and x4, x16, x0
-; CHECK-BASE-NEXT:    extr x0, x2, x0, #16
-; CHECK-BASE-NEXT:    rbit x14, x14
-; CHECK-BASE-NEXT:    bic x18, x18, x11
-; CHECK-BASE-NEXT:    eor x3, x3, x6
-; CHECK-BASE-NEXT:    eor x17, x11, x17
-; CHECK-BASE-NEXT:    orr x12, x12, x0
-; CHECK-BASE-NEXT:    orr x3, x3, x6, lsr #8
-; CHECK-BASE-NEXT:    eor x14, x17, x14, lsr #1
-; CHECK-BASE-NEXT:    rbit x17, x18
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #1
-; CHECK-BASE-NEXT:    and x5, x3, x2
-; CHECK-BASE-NEXT:    eor x10, x10, x2
-; CHECK-BASE-NEXT:    eor x16, x16, x4
-; CHECK-BASE-NEXT:    bic x1, x1, x14
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #1
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #1
-; CHECK-BASE-NEXT:    extr x4, x5, x4, #16
-; CHECK-BASE-NEXT:    orr x10, x10, x2, lsr #16
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #2
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #4
-; CHECK-BASE-NEXT:    and x11, x11, x12
-; CHECK-BASE-NEXT:    eor x0, x1, x1, lsl #2
-; CHECK-BASE-NEXT:    eor x1, x3, x5
-; CHECK-BASE-NEXT:    orr x16, x16, x4
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #4
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #8
-; CHECK-BASE-NEXT:    orr x1, x1, x5, lsr #16
+; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #16
+; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #16
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #16
+; CHECK-BASE-NEXT:    eor x8, x8, x8, lsl #32
+; CHECK-BASE-NEXT:    eor x10, x10, x10, lsl #32
+; CHECK-BASE-NEXT:    addv b0, v0.8b
+; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #32
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #32
+; CHECK-BASE-NEXT:    bic x9, x9, x8
+; CHECK-BASE-NEXT:    bic x11, x11, x10
+; CHECK-BASE-NEXT:    and x8, x8, x4
+; CHECK-BASE-NEXT:    eor x0, x9, x9, lsl #1
+; CHECK-BASE-NEXT:    eor x2, x11, x11, lsl #1
+; CHECK-BASE-NEXT:    and x3, x10, x5
+; CHECK-BASE-NEXT:    and x19, x12, x6
+; CHECK-BASE-NEXT:    bic x10, x15, x13
+; CHECK-BASE-NEXT:    eor x15, x4, x8
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #2
+; CHECK-BASE-NEXT:    eor x2, x2, x2, lsl #2
+; CHECK-BASE-NEXT:    eor x5, x5, x3
+; CHECK-BASE-NEXT:    bic x14, x14, x12
+; CHECK-BASE-NEXT:    and x12, x16, x8
+; CHECK-BASE-NEXT:    and x4, x17, x3
 ; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #4
-; CHECK-BASE-NEXT:    and x14, x14, x10
-; CHECK-BASE-NEXT:    and x2, x16, x11
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #8
-; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #16
-; CHECK-BASE-NEXT:    extr x4, x14, x11, #32
+; CHECK-BASE-NEXT:    eor x2, x2, x2, lsl #4
+; CHECK-BASE-NEXT:    orr x15, x15, x8, lsr #1
+; CHECK-BASE-NEXT:    and x8, x18, x19
+; CHECK-BASE-NEXT:    orr x3, x5, x3, lsr #1
+; CHECK-BASE-NEXT:    eor x5, x6, x19
 ; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #8
-; CHECK-BASE-NEXT:    eor x11, x12, x11
-; CHECK-BASE-NEXT:    and x3, x1, x14
-; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #16
-; CHECK-BASE-NEXT:    eor x16, x16, x2
-; CHECK-BASE-NEXT:    extr x2, x3, x2, #32
+; CHECK-BASE-NEXT:    eor x2, x2, x2, lsl #8
+; CHECK-BASE-NEXT:    orr x5, x5, x19, lsr #1
+; CHECK-BASE-NEXT:    eor x19, x14, x14, lsl #1
+; CHECK-BASE-NEXT:    eor x17, x17, x4
+; CHECK-BASE-NEXT:    and x13, x13, x7
 ; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #16
-; CHECK-BASE-NEXT:    eor x10, x10, x14
-; CHECK-BASE-NEXT:    orr x11, x11, x4
-; CHECK-BASE-NEXT:    eor x12, x17, x17, lsl #32
-; CHECK-BASE-NEXT:    eor x17, x18, x18, lsl #32
-; CHECK-BASE-NEXT:    orr x10, x10, x14, lsr #32
-; CHECK-BASE-NEXT:    eor x18, x0, x0, lsl #32
-; CHECK-BASE-NEXT:    eor x0, x1, x3
-; CHECK-BASE-NEXT:    orr x16, x16, x2
-; CHECK-BASE-NEXT:    rbit x12, x12
-; CHECK-BASE-NEXT:    orr x3, x0, x3, lsr #32
-; CHECK-BASE-NEXT:    and x11, x17, x11
-; CHECK-BASE-NEXT:    eor x14, x17, x18
-; CHECK-BASE-NEXT:    and x15, x9, x15
-; CHECK-BASE-NEXT:    and x11, x16, x11
-; CHECK-BASE-NEXT:    eor x12, x14, x12, lsr #1
-; CHECK-BASE-NEXT:    and x10, x3, x10
-; CHECK-BASE-NEXT:    and x8, x15, x8
-; CHECK-BASE-NEXT:    ldp x20, x19, [sp, #64] // 16-byte Folded Reload
-; CHECK-BASE-NEXT:    eor x11, x16, x11
-; CHECK-BASE-NEXT:    ldp x22, x21, [sp, #48] // 16-byte Folded Reload
-; CHECK-BASE-NEXT:    and x10, x10, x12
-; CHECK-BASE-NEXT:    ldp x24, x23, [sp, #32] // 16-byte Folded Reload
-; CHECK-BASE-NEXT:    orr x0, x13, x8
-; CHECK-BASE-NEXT:    ldp x26, x25, [sp, #16] // 16-byte Folded Reload
-; CHECK-BASE-NEXT:    eor x1, x9, x8
-; CHECK-BASE-NEXT:    orr x2, x11, x10
-; CHECK-BASE-NEXT:    eor x3, x3, x10
-; CHECK-BASE-NEXT:    ldr x27, [sp], #80 // 8-byte Folded Reload
+; CHECK-BASE-NEXT:    eor x2, x2, x2, lsl #16
+; CHECK-BASE-NEXT:    orr x17, x17, x4, lsr #1
+; CHECK-BASE-NEXT:    eor x4, x19, x19, lsl #2
+; CHECK-BASE-NEXT:    eor x16, x16, x12
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #32
+; CHECK-BASE-NEXT:    eor x2, x2, x2, lsl #32
+; CHECK-BASE-NEXT:    orr x16, x16, x12, lsr #1
+; CHECK-BASE-NEXT:    eor x12, x10, x10, lsl #1
+; CHECK-BASE-NEXT:    bic x20, x9, x0
+; CHECK-BASE-NEXT:    eor x9, x18, x8
+; CHECK-BASE-NEXT:    bic x11, x11, x2
+; CHECK-BASE-NEXT:    eor x18, x20, x20, lsl #1
+; CHECK-BASE-NEXT:    orr x19, x9, x8, lsr #1
+; CHECK-BASE-NEXT:    eor x8, x11, x11, lsl #1
+; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #2
+; CHECK-BASE-NEXT:    and x0, x0, x15
+; CHECK-BASE-NEXT:    and x2, x2, x3
+; CHECK-BASE-NEXT:    eor x9, x18, x18, lsl #2
+; CHECK-BASE-NEXT:    eor x18, x4, x4, lsl #4
+; CHECK-BASE-NEXT:    eor x4, x7, x13
+; CHECK-BASE-NEXT:    eor x7, x8, x8, lsl #2
+; CHECK-BASE-NEXT:    orr x8, x4, x13, lsr #1
+; CHECK-BASE-NEXT:    and x13, x1, x13
+; CHECK-BASE-NEXT:    eor x9, x9, x9, lsl #4
+; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #8
+; CHECK-BASE-NEXT:    eor x15, x15, x0
+; CHECK-BASE-NEXT:    eor x4, x7, x7, lsl #4
+; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #4
+; CHECK-BASE-NEXT:    orr x15, x15, x0, lsr #2
+; CHECK-BASE-NEXT:    eor x7, x9, x9, lsl #8
+; CHECK-BASE-NEXT:    eor x9, x1, x13
+; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #16
+; CHECK-BASE-NEXT:    orr x9, x9, x13, lsr #1
+; CHECK-BASE-NEXT:    eor x13, x4, x4, lsl #8
+; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #8
+; CHECK-BASE-NEXT:    eor x1, x7, x7, lsl #16
+; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #32
+; CHECK-BASE-NEXT:    eor x3, x3, x2
+; CHECK-BASE-NEXT:    eor x4, x13, x13, lsl #16
+; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #16
+; CHECK-BASE-NEXT:    orr x3, x3, x2, lsr #2
+; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #32
+; CHECK-BASE-NEXT:    and x7, x18, x5
+; CHECK-BASE-NEXT:    bic x13, x14, x18
+; CHECK-BASE-NEXT:    eor x18, x4, x4, lsl #32
+; CHECK-BASE-NEXT:    and x14, x16, x0
+; CHECK-BASE-NEXT:    eor x12, x12, x12, lsl #32
+; CHECK-BASE-NEXT:    bic x4, x20, x1
+; CHECK-BASE-NEXT:    eor x16, x16, x14
+; CHECK-BASE-NEXT:    eor x5, x5, x7
+; CHECK-BASE-NEXT:    eor x0, x4, x4, lsl #1
+; CHECK-BASE-NEXT:    bic x20, x11, x18
+; CHECK-BASE-NEXT:    orr x14, x16, x14, lsr #2
+; CHECK-BASE-NEXT:    eor x16, x20, x20, lsl #1
+; CHECK-BASE-NEXT:    and x2, x17, x2
+; CHECK-BASE-NEXT:    orr x11, x5, x7, lsr #2
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #2
+; CHECK-BASE-NEXT:    and x5, x19, x7
+; CHECK-BASE-NEXT:    bic x7, x10, x12
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #2
+; CHECK-BASE-NEXT:    eor x10, x17, x2
+; CHECK-BASE-NEXT:    eor x17, x19, x5
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #4
+; CHECK-BASE-NEXT:    orr x2, x10, x2, lsr #2
+; CHECK-BASE-NEXT:    orr x10, x17, x5, lsr #2
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #4
+; CHECK-BASE-NEXT:    and x17, x1, x15
+; CHECK-BASE-NEXT:    and x18, x18, x3
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #8
+; CHECK-BASE-NEXT:    eor x15, x15, x17
+; CHECK-BASE-NEXT:    eor x19, x13, x13, lsl #1
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #8
+; CHECK-BASE-NEXT:    orr x15, x15, x17, lsr #4
+; CHECK-BASE-NEXT:    and x17, x14, x17
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #16
+; CHECK-BASE-NEXT:    eor x14, x14, x17
+; CHECK-BASE-NEXT:    eor x3, x3, x18
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #16
+; CHECK-BASE-NEXT:    orr x14, x14, x17, lsr #4
+; CHECK-BASE-NEXT:    eor x1, x7, x7, lsl #1
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #32
+; CHECK-BASE-NEXT:    orr x3, x3, x18, lsr #4
+; CHECK-BASE-NEXT:    and x18, x2, x18
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #32
+; CHECK-BASE-NEXT:    eor x5, x19, x19, lsl #2
+; CHECK-BASE-NEXT:    eor x2, x2, x18
+; CHECK-BASE-NEXT:    bic x4, x4, x0
+; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #2
+; CHECK-BASE-NEXT:    orr x18, x2, x18, lsr #4
+; CHECK-BASE-NEXT:    eor x17, x4, x4, lsl #1
+; CHECK-BASE-NEXT:    bic x19, x20, x16
+; CHECK-BASE-NEXT:    and x0, x0, x15
+; CHECK-BASE-NEXT:    eor x2, x19, x19, lsl #1
+; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #4
+; CHECK-BASE-NEXT:    eor x15, x15, x0
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #2
+; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #4
+; CHECK-BASE-NEXT:    orr x20, x15, x0, lsr #8
+; CHECK-BASE-NEXT:    eor x2, x2, x2, lsl #2
+; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #8
+; CHECK-BASE-NEXT:    and x15, x14, x0
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #4
+; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #8
+; CHECK-BASE-NEXT:    eor x14, x14, x15
+; CHECK-BASE-NEXT:    eor x0, x2, x2, lsl #4
+; CHECK-BASE-NEXT:    eor x1, x1, x1, lsl #16
+; CHECK-BASE-NEXT:    and x16, x16, x3
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #8
+; CHECK-BASE-NEXT:    eor x2, x5, x5, lsl #16
+; CHECK-BASE-NEXT:    orr x5, x14, x15, lsr #8
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #8
+; CHECK-BASE-NEXT:    eor x14, x1, x1, lsl #32
+; CHECK-BASE-NEXT:    eor x1, x3, x16
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #16
+; CHECK-BASE-NEXT:    eor x15, x2, x2, lsl #32
+; CHECK-BASE-NEXT:    orr x1, x1, x16, lsr #8
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #16
+; CHECK-BASE-NEXT:    bic x2, x7, x14
+; CHECK-BASE-NEXT:    and x16, x18, x16
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #32
+; CHECK-BASE-NEXT:    eor x18, x18, x16
+; CHECK-BASE-NEXT:    bic x13, x13, x15
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #32
+; CHECK-BASE-NEXT:    orr x16, x18, x16, lsr #8
+; CHECK-BASE-NEXT:    and x12, x12, x8
+; CHECK-BASE-NEXT:    bic x3, x4, x17
+; CHECK-BASE-NEXT:    and x17, x17, x20
+; CHECK-BASE-NEXT:    and x15, x15, x11
+; CHECK-BASE-NEXT:    eor x3, x3, x3, lsl #1
+; CHECK-BASE-NEXT:    eor x7, x20, x17
+; CHECK-BASE-NEXT:    and x4, x5, x17
+; CHECK-BASE-NEXT:    orr x17, x7, x17, lsr #16
+; CHECK-BASE-NEXT:    eor x7, x2, x2, lsl #1
+; CHECK-BASE-NEXT:    bic x18, x19, x0
+; CHECK-BASE-NEXT:    eor x3, x3, x3, lsl #2
+; CHECK-BASE-NEXT:    eor x5, x5, x4
+; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #1
+; CHECK-BASE-NEXT:    orr x4, x5, x4, lsr #16
+; CHECK-BASE-NEXT:    eor x5, x13, x13, lsl #1
+; CHECK-BASE-NEXT:    eor x7, x7, x7, lsl #2
+; CHECK-BASE-NEXT:    eor x3, x3, x3, lsl #4
+; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #2
+; CHECK-BASE-NEXT:    and x0, x0, x1
+; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #2
+; CHECK-BASE-NEXT:    eor x7, x7, x7, lsl #4
+; CHECK-BASE-NEXT:    eor x1, x1, x0
+; CHECK-BASE-NEXT:    eor x3, x3, x3, lsl #8
+; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #4
+; CHECK-BASE-NEXT:    orr x1, x1, x0, lsr #16
+; CHECK-BASE-NEXT:    and x0, x16, x0
+; CHECK-BASE-NEXT:    eor x5, x5, x5, lsl #4
+; CHECK-BASE-NEXT:    eor x7, x7, x7, lsl #8
+; CHECK-BASE-NEXT:    eor x3, x3, x3, lsl #16
+; CHECK-BASE-NEXT:    eor x16, x16, x0
+; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #8
+; CHECK-BASE-NEXT:    orr x16, x16, x0, lsr #16
+; CHECK-BASE-NEXT:    and x17, x4, x17
+; CHECK-BASE-NEXT:    eor x11, x11, x15
+; CHECK-BASE-NEXT:    eor x0, x3, x3, lsl #32
+; CHECK-BASE-NEXT:    eor x3, x5, x5, lsl #8
+; CHECK-BASE-NEXT:    eor x5, x7, x7, lsl #16
+; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #16
+; CHECK-BASE-NEXT:    and x1, x16, x1
+; CHECK-BASE-NEXT:    orr x11, x11, x15, lsr #4
+; CHECK-BASE-NEXT:    and x17, x17, x0
+; CHECK-BASE-NEXT:    eor x0, x3, x3, lsl #16
+; CHECK-BASE-NEXT:    eor x3, x5, x5, lsl #32
+; CHECK-BASE-NEXT:    eor x18, x18, x18, lsl #32
+; CHECK-BASE-NEXT:    eor x4, x4, x17
+; CHECK-BASE-NEXT:    eor x5, x8, x12
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #32
+; CHECK-BASE-NEXT:    bic x2, x2, x3
+; CHECK-BASE-NEXT:    orr x8, x4, x17, lsr #32
+; CHECK-BASE-NEXT:    eor x17, x2, x2, lsl #1
+; CHECK-BASE-NEXT:    and x18, x1, x18
+; CHECK-BASE-NEXT:    and x1, x9, x12
+; CHECK-BASE-NEXT:    bic x13, x13, x0
+; CHECK-BASE-NEXT:    eor x4, x9, x1
+; CHECK-BASE-NEXT:    eor x9, x16, x18
+; CHECK-BASE-NEXT:    eor x16, x13, x13, lsl #1
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #2
+; CHECK-BASE-NEXT:    orr x12, x5, x12, lsr #2
+; CHECK-BASE-NEXT:    orr x9, x9, x18, lsr #32
+; CHECK-BASE-NEXT:    orr x18, x4, x1, lsr #2
+; CHECK-BASE-NEXT:    and x15, x10, x15
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #2
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #4
+; CHECK-BASE-NEXT:    and x14, x14, x12
+; CHECK-BASE-NEXT:    eor x12, x12, x14
+; CHECK-BASE-NEXT:    eor x10, x10, x15
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #4
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #8
+; CHECK-BASE-NEXT:    orr x12, x12, x14, lsr #4
+; CHECK-BASE-NEXT:    and x14, x18, x14
+; CHECK-BASE-NEXT:    orr x10, x10, x15, lsr #4
+; CHECK-BASE-NEXT:    and x15, x0, x11
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #8
+; CHECK-BASE-NEXT:    eor x18, x18, x14
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #16
+; CHECK-BASE-NEXT:    orr x14, x18, x14, lsr #4
+; CHECK-BASE-NEXT:    and x1, x3, x12
+; CHECK-BASE-NEXT:    fmov x18, d0
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #16
+; CHECK-BASE-NEXT:    eor x17, x17, x17, lsl #32
+; CHECK-BASE-NEXT:    eor x12, x12, x1
+; CHECK-BASE-NEXT:    and x0, x14, x1
+; CHECK-BASE-NEXT:    orr x12, x12, x1, lsr #8
+; CHECK-BASE-NEXT:    fmov d0, x6
+; CHECK-BASE-NEXT:    eor x16, x16, x16, lsl #32
+; CHECK-BASE-NEXT:    eor x14, x14, x0
+; CHECK-BASE-NEXT:    bic x2, x2, x17
+; CHECK-BASE-NEXT:    orr x14, x14, x0, lsr #8
+; CHECK-BASE-NEXT:    eor x0, x2, x2, lsl #1
+; CHECK-BASE-NEXT:    and x1, x10, x15
+; CHECK-BASE-NEXT:    bic x13, x13, x16
+; CHECK-BASE-NEXT:    eor x11, x11, x15
+; CHECK-BASE-NEXT:    eor x10, x10, x1
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #2
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #1
+; CHECK-BASE-NEXT:    and x17, x17, x12
+; CHECK-BASE-NEXT:    orr x11, x11, x15, lsr #8
+; CHECK-BASE-NEXT:    orr x10, x10, x1, lsr #8
+; CHECK-BASE-NEXT:    and x1, x14, x17
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #4
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #2
+; CHECK-BASE-NEXT:    cnt v0.8b, v0.8b
+; CHECK-BASE-NEXT:    eor x14, x14, x1
+; CHECK-BASE-NEXT:    and x16, x16, x11
+; CHECK-BASE-NEXT:    eor x12, x12, x17
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #8
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #4
+; CHECK-BASE-NEXT:    orr x14, x14, x1, lsr #16
+; CHECK-BASE-NEXT:    and x1, x10, x16
+; CHECK-BASE-NEXT:    orr x12, x12, x17, lsr #16
+; CHECK-BASE-NEXT:    eor x11, x11, x16
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #16
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #8
+; CHECK-BASE-NEXT:    eor x10, x10, x1
+; CHECK-BASE-NEXT:    and x12, x14, x12
+; CHECK-BASE-NEXT:    orr x10, x10, x1, lsr #16
+; CHECK-BASE-NEXT:    orr x11, x11, x16, lsr #16
+; CHECK-BASE-NEXT:    eor x0, x0, x0, lsl #32
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #16
+; CHECK-BASE-NEXT:    addv b0, v0.8b
+; CHECK-BASE-NEXT:    and x11, x10, x11
+; CHECK-BASE-NEXT:    lsr x17, x9, #1
+; CHECK-BASE-NEXT:    lsl x2, x9, x18
+; CHECK-BASE-NEXT:    and x12, x12, x0
+; CHECK-BASE-NEXT:    eor x13, x13, x13, lsl #32
+; CHECK-BASE-NEXT:    mvn w16, w18
+; CHECK-BASE-NEXT:    eor x14, x14, x12
+; CHECK-BASE-NEXT:    orr x15, x2, x8
+; CHECK-BASE-NEXT:    cmp x18, #64
+; CHECK-BASE-NEXT:    orr x12, x14, x12, lsr #32
+; CHECK-BASE-NEXT:    and x11, x11, x13
+; CHECK-BASE-NEXT:    fmov x13, d0
+; CHECK-BASE-NEXT:    lsr x14, x17, x16
+; CHECK-BASE-NEXT:    eor x10, x10, x11
+; CHECK-BASE-NEXT:    csel x0, x8, x15, eq
+; CHECK-BASE-NEXT:    lsr x16, x12, #1
+; CHECK-BASE-NEXT:    orr x10, x10, x11, lsr #32
+; CHECK-BASE-NEXT:    lsl x11, x12, x13
+; CHECK-BASE-NEXT:    mvn w17, w13
+; CHECK-BASE-NEXT:    csel x1, x9, x14, eq
+; CHECK-BASE-NEXT:    lsr x8, x16, x17
+; CHECK-BASE-NEXT:    cmp x13, #64
+; CHECK-BASE-NEXT:    orr x9, x11, x10
+; CHECK-BASE-NEXT:    csel x2, x10, x9, eq
+; CHECK-BASE-NEXT:    csel x3, x12, x8, eq
+; CHECK-BASE-NEXT:    ldp x20, x19, [sp], #16 // 16-byte Folded Reload
 ; CHECK-BASE-NEXT:    ret
 ;
 ; CHECK-PMUL-LABEL: pext_v2i128:
 ; CHECK-PMUL:       // %bb.0: // %entry
-; CHECK-PMUL-NEXT:    stp x26, x25, [sp, #-64]! // 16-byte Folded Spill
+; CHECK-PMUL-NEXT:    stp x22, x21, [sp, #-32]! // 16-byte Folded Spill
 ; CHECK-PMUL-NEXT:    mvn x8, x4
-; CHECK-PMUL-NEXT:    mvn x9, x5
 ; CHECK-PMUL-NEXT:    movi d0, #0xffffffffffffffff
-; CHECK-PMUL-NEXT:    lsl x10, x8, #1
-; CHECK-PMUL-NEXT:    extr x9, x9, x8, #63
-; CHECK-PMUL-NEXT:    stp x20, x19, [sp, #48] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    stp x22, x21, [sp, #32] // 16-byte Folded Spill
-; CHECK-PMUL-NEXT:    and x0, x0, x4
-; CHECK-PMUL-NEXT:    and x1, x1, x5
-; CHECK-PMUL-NEXT:    rbit x8, x10
-; CHECK-PMUL-NEXT:    fmov d1, x10
-; CHECK-PMUL-NEXT:    fmov d2, x9
-; CHECK-PMUL-NEXT:    stp x24, x23, [sp, #16] // 16-byte Folded Spill
+; CHECK-PMUL-NEXT:    mvn x9, x5
+; CHECK-PMUL-NEXT:    lsl x8, x8, #1
+; CHECK-PMUL-NEXT:    lsl x9, x9, #1
+; CHECK-PMUL-NEXT:    fmov d1, x4
+; CHECK-PMUL-NEXT:    mvn x10, x7
+; CHECK-PMUL-NEXT:    stp x20, x19, [sp, #16] // 16-byte Folded Spill
+; CHECK-PMUL-NEXT:    and x14, x0, x4
+; CHECK-PMUL-NEXT:    fmov d2, x8
+; CHECK-PMUL-NEXT:    mvn x8, x6
+; CHECK-PMUL-NEXT:    fmov d4, x9
+; CHECK-PMUL-NEXT:    lsl x8, x8, #1
+; CHECK-PMUL-NEXT:    cnt v1.8b, v1.8b
+; CHECK-PMUL-NEXT:    lsl x9, x10, #1
+; CHECK-PMUL-NEXT:    and x15, x1, x5
 ; CHECK-PMUL-NEXT:    and x2, x2, x6
 ; CHECK-PMUL-NEXT:    and x3, x3, x7
-; CHECK-PMUL-NEXT:    fmov d4, x8
-; CHECK-PMUL-NEXT:    pmull v3.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    pmull v2.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
-; CHECK-PMUL-NEXT:    fmov x8, d3
-; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v3.8b
-; CHECK-PMUL-NEXT:    fmov x11, d2
-; CHECK-PMUL-NEXT:    fmov x12, d4
-; CHECK-PMUL-NEXT:    bic x13, x10, x8
-; CHECK-PMUL-NEXT:    and x25, x8, x4
-; CHECK-PMUL-NEXT:    eor x11, x8, x11
-; CHECK-PMUL-NEXT:    rbit x15, x13
-; CHECK-PMUL-NEXT:    eor x4, x4, x25
-; CHECK-PMUL-NEXT:    rbit x10, x12
-; CHECK-PMUL-NEXT:    mvn x12, x6
-; CHECK-PMUL-NEXT:    fmov d3, x15
-; CHECK-PMUL-NEXT:    eor x18, x11, x10, lsr #1
-; CHECK-PMUL-NEXT:    mvn x11, x7
-; CHECK-PMUL-NEXT:    lsl x10, x12, #1
-; CHECK-PMUL-NEXT:    pmull v2.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    extr x14, x11, x12, #63
-; CHECK-PMUL-NEXT:    bic x9, x9, x18
-; CHECK-PMUL-NEXT:    rbit x11, x10
-; CHECK-PMUL-NEXT:    and x18, x18, x5
-; CHECK-PMUL-NEXT:    fmov d4, x9
-; CHECK-PMUL-NEXT:    fmov d5, x14
-; CHECK-PMUL-NEXT:    eor x5, x5, x18
-; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
-; CHECK-PMUL-NEXT:    orr x5, x5, x18, lsr #1
-; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v2.8b
-; CHECK-PMUL-NEXT:    fmov x17, d2
-; CHECK-PMUL-NEXT:    fmov d2, x11
-; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
-; CHECK-PMUL-NEXT:    pmull v5.1q, v5.1d, v0.1d
-; CHECK-PMUL-NEXT:    fmov x12, d3
-; CHECK-PMUL-NEXT:    bic x11, x13, x17
-; CHECK-PMUL-NEXT:    pmull v6.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    rbit x16, x11
-; CHECK-PMUL-NEXT:    fmov x15, d4
-; CHECK-PMUL-NEXT:    rbit x12, x12
-; CHECK-PMUL-NEXT:    fmov d3, x16
-; CHECK-PMUL-NEXT:    fmov x20, d5
-; CHECK-PMUL-NEXT:    pmull v2.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x13, x17, x15
-; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v6.8b
-; CHECK-PMUL-NEXT:    fmov x15, d6
-; CHECK-PMUL-NEXT:    eor x19, x13, x12, lsr #1
-; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
-; CHECK-PMUL-NEXT:    bic x9, x9, x19
-; CHECK-PMUL-NEXT:    bic x11, x11, x15
-; CHECK-PMUL-NEXT:    fmov x21, d2
-; CHECK-PMUL-NEXT:    pmull v4.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    fmov d6, x9
-; CHECK-PMUL-NEXT:    rbit x13, x11
-; CHECK-PMUL-NEXT:    fmov d2, x10
-; CHECK-PMUL-NEXT:    and x19, x19, x5
-; CHECK-PMUL-NEXT:    rbit x21, x21
-; CHECK-PMUL-NEXT:    eor x5, x5, x19
-; CHECK-PMUL-NEXT:    pmull v6.1q, v6.1d, v0.1d
-; CHECK-PMUL-NEXT:    orr x5, x5, x19, lsr #2
-; CHECK-PMUL-NEXT:    fmov x12, d4
-; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v4.8b
-; CHECK-PMUL-NEXT:    fmov d4, x13
-; CHECK-PMUL-NEXT:    fmov x13, d3
-; CHECK-PMUL-NEXT:    bic x11, x11, x12
-; CHECK-PMUL-NEXT:    fmov x16, d6
-; CHECK-PMUL-NEXT:    rbit x22, x11
-; CHECK-PMUL-NEXT:    rbit x13, x13
-; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x16, x15, x16
-; CHECK-PMUL-NEXT:    fmov d3, x22
-; CHECK-PMUL-NEXT:    pmull v5.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x24, x16, x13, lsr #1
-; CHECK-PMUL-NEXT:    fmov x23, d4
-; CHECK-PMUL-NEXT:    bic x22, x9, x24
-; CHECK-PMUL-NEXT:    pmull v4.1q, v3.1d, v0.1d
 ; CHECK-PMUL-NEXT:    pmull v3.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    fmov d6, x8
+; CHECK-PMUL-NEXT:    fmov d16, x9
+; CHECK-PMUL-NEXT:    pmull v5.1q, v4.1d, v0.1d
+; CHECK-PMUL-NEXT:    addv b1, v1.8b
+; CHECK-PMUL-NEXT:    pmull v7.1q, v6.1d, v0.1d
+; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v3.8b
+; CHECK-PMUL-NEXT:    fmov x10, d3
+; CHECK-PMUL-NEXT:    pmull v17.1q, v16.1d, v0.1d
+; CHECK-PMUL-NEXT:    bic v3.8b, v4.8b, v5.8b
+; CHECK-PMUL-NEXT:    fmov x8, d1
+; CHECK-PMUL-NEXT:    fmov x11, d5
+; CHECK-PMUL-NEXT:    pmull v4.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    bic v1.8b, v6.8b, v7.8b
+; CHECK-PMUL-NEXT:    fmov x12, d7
+; CHECK-PMUL-NEXT:    pmull v5.1q, v3.1d, v0.1d
+; CHECK-PMUL-NEXT:    and x16, x10, x4
+; CHECK-PMUL-NEXT:    cmp x8, #64
+; CHECK-PMUL-NEXT:    bic v6.8b, v16.8b, v17.8b
+; CHECK-PMUL-NEXT:    and x18, x11, x5
+; CHECK-PMUL-NEXT:    eor x1, x4, x16
+; CHECK-PMUL-NEXT:    pmull v7.1q, v1.1d, v0.1d
+; CHECK-PMUL-NEXT:    and x0, x14, x16
+; CHECK-PMUL-NEXT:    orr x16, x1, x16, lsr #1
+; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v4.8b
+; CHECK-PMUL-NEXT:    fmov x13, d4
+; CHECK-PMUL-NEXT:    eor x5, x5, x18
+; CHECK-PMUL-NEXT:    pmull v4.1q, v6.1d, v0.1d
+; CHECK-PMUL-NEXT:    fmov x17, d5
+; CHECK-PMUL-NEXT:    bic v3.8b, v3.8b, v5.8b
+; CHECK-PMUL-NEXT:    and x4, x15, x18
+; CHECK-PMUL-NEXT:    orr x18, x5, x18, lsr #1
+; CHECK-PMUL-NEXT:    eor x14, x14, x0
+; CHECK-PMUL-NEXT:    pmull v5.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v7.8b
+; CHECK-PMUL-NEXT:    and x5, x13, x16
+; CHECK-PMUL-NEXT:    orr x0, x14, x0, lsr #1
+; CHECK-PMUL-NEXT:    eor x15, x15, x4
+; CHECK-PMUL-NEXT:    eor x16, x16, x5
+; CHECK-PMUL-NEXT:    fmov x11, d4
+; CHECK-PMUL-NEXT:    bic v4.8b, v6.8b, v4.8b
+; CHECK-PMUL-NEXT:    orr x15, x15, x4, lsr #1
+; CHECK-PMUL-NEXT:    pmull v6.1q, v3.1d, v0.1d
+; CHECK-PMUL-NEXT:    and x17, x17, x18
+; CHECK-PMUL-NEXT:    and x4, x0, x5
+; CHECK-PMUL-NEXT:    fmov x19, d5
+; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v5.8b
+; CHECK-PMUL-NEXT:    orr x16, x16, x5, lsr #2
+; CHECK-PMUL-NEXT:    pmull v5.1q, v1.1d, v0.1d
+; CHECK-PMUL-NEXT:    eor x18, x18, x17
+; CHECK-PMUL-NEXT:    eor x0, x0, x4
+; CHECK-PMUL-NEXT:    and x20, x15, x17
+; CHECK-PMUL-NEXT:    orr x17, x18, x17, lsr #2
+; CHECK-PMUL-NEXT:    orr x18, x0, x4, lsr #2
+; CHECK-PMUL-NEXT:    fmov x1, d6
+; CHECK-PMUL-NEXT:    bic v3.8b, v3.8b, v6.8b
+; CHECK-PMUL-NEXT:    and x4, x19, x16
+; CHECK-PMUL-NEXT:    pmull v6.1q, v4.1d, v0.1d
+; CHECK-PMUL-NEXT:    eor x16, x16, x4
+; CHECK-PMUL-NEXT:    and x19, x18, x4
 ; CHECK-PMUL-NEXT:    fmov x13, d5
 ; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v5.8b
-; CHECK-PMUL-NEXT:    fmov d5, x22
-; CHECK-PMUL-NEXT:    rbit x23, x23
-; CHECK-PMUL-NEXT:    bic x11, x11, x13
-; CHECK-PMUL-NEXT:    fmov x16, d4
-; CHECK-PMUL-NEXT:    pmull v5.1q, v5.1d, v0.1d
-; CHECK-PMUL-NEXT:    fmov x9, d3
-; CHECK-PMUL-NEXT:    rbit x26, x11
-; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v3.8b
-; CHECK-PMUL-NEXT:    fmov d4, x26
-; CHECK-PMUL-NEXT:    rbit x16, x16
-; CHECK-PMUL-NEXT:    eor x20, x9, x20
-; CHECK-PMUL-NEXT:    bic x8, x10, x9
-; CHECK-PMUL-NEXT:    and x9, x9, x6
-; CHECK-PMUL-NEXT:    eor x10, x20, x21, lsr #1
-; CHECK-PMUL-NEXT:    fmov x20, d5
-; CHECK-PMUL-NEXT:    and x21, x0, x25
-; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
-; CHECK-PMUL-NEXT:    extr x25, x18, x25, #1
-; CHECK-PMUL-NEXT:    and x18, x1, x18
-; CHECK-PMUL-NEXT:    eor x1, x1, x18
-; CHECK-PMUL-NEXT:    eor x0, x0, x21
-; CHECK-PMUL-NEXT:    extr x21, x18, x21, #1
-; CHECK-PMUL-NEXT:    eor x20, x12, x20
-; CHECK-PMUL-NEXT:    orr x1, x1, x18, lsr #1
-; CHECK-PMUL-NEXT:    orr x4, x4, x25
-; CHECK-PMUL-NEXT:    eor x20, x20, x23, lsr #1
-; CHECK-PMUL-NEXT:    orr x0, x0, x21
-; CHECK-PMUL-NEXT:    and x17, x17, x4
-; CHECK-PMUL-NEXT:    fmov x18, d4
-; CHECK-PMUL-NEXT:    and x21, x0, x17
-; CHECK-PMUL-NEXT:    and x23, x1, x19
-; CHECK-PMUL-NEXT:    bic x22, x22, x20
-; CHECK-PMUL-NEXT:    eor x4, x4, x17
-; CHECK-PMUL-NEXT:    eor x0, x0, x21
-; CHECK-PMUL-NEXT:    fmov d4, x22
-; CHECK-PMUL-NEXT:    extr x17, x19, x17, #2
-; CHECK-PMUL-NEXT:    extr x21, x23, x21, #2
-; CHECK-PMUL-NEXT:    eor x1, x1, x23
-; CHECK-PMUL-NEXT:    bic x14, x14, x10
-; CHECK-PMUL-NEXT:    and x10, x10, x7
-; CHECK-PMUL-NEXT:    orr x17, x4, x17
-; CHECK-PMUL-NEXT:    orr x1, x1, x23, lsr #2
-; CHECK-PMUL-NEXT:    orr x0, x0, x21
-; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x21, x24, x5
-; CHECK-PMUL-NEXT:    and x15, x15, x17
-; CHECK-PMUL-NEXT:    eor x5, x5, x21
-; CHECK-PMUL-NEXT:    and x19, x0, x15
-; CHECK-PMUL-NEXT:    eor x17, x17, x15
-; CHECK-PMUL-NEXT:    and x23, x1, x21
-; CHECK-PMUL-NEXT:    extr x15, x21, x15, #4
-; CHECK-PMUL-NEXT:    orr x5, x5, x21, lsr #4
-; CHECK-PMUL-NEXT:    rbit x21, x8
-; CHECK-PMUL-NEXT:    eor x0, x0, x19
-; CHECK-PMUL-NEXT:    extr x19, x23, x19, #4
-; CHECK-PMUL-NEXT:    fmov x4, d4
-; CHECK-PMUL-NEXT:    fmov d4, x14
-; CHECK-PMUL-NEXT:    eor x1, x1, x23
-; CHECK-PMUL-NEXT:    fmov d3, x21
-; CHECK-PMUL-NEXT:    orr x15, x17, x15
-; CHECK-PMUL-NEXT:    orr x17, x1, x23, lsr #4
-; CHECK-PMUL-NEXT:    orr x0, x0, x19
-; CHECK-PMUL-NEXT:    and x19, x20, x5
-; CHECK-PMUL-NEXT:    and x12, x12, x15
-; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x4, x13, x4
-; CHECK-PMUL-NEXT:    and x20, x17, x19
-; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x4, x4, x16, lsr #1
-; CHECK-PMUL-NEXT:    and x1, x0, x12
-; CHECK-PMUL-NEXT:    eor x15, x15, x12
-; CHECK-PMUL-NEXT:    extr x21, x19, x12, #8
-; CHECK-PMUL-NEXT:    eor x16, x17, x20
-; CHECK-PMUL-NEXT:    eor x17, x5, x19
-; CHECK-PMUL-NEXT:    bic x12, x22, x4
-; CHECK-PMUL-NEXT:    eor x0, x0, x1
-; CHECK-PMUL-NEXT:    fmov x23, d4
-; CHECK-PMUL-NEXT:    orr x5, x17, x19, lsr #8
-; CHECK-PMUL-NEXT:    orr x19, x16, x20, lsr #8
-; CHECK-PMUL-NEXT:    pmull v4.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    fmov x17, d3
-; CHECK-PMUL-NEXT:    fmov d3, x12
-; CHECK-PMUL-NEXT:    extr x1, x20, x1, #8
-; CHECK-PMUL-NEXT:    and x4, x4, x5
-; CHECK-PMUL-NEXT:    orr x15, x15, x21
-; CHECK-PMUL-NEXT:    and x13, x13, x15
-; CHECK-PMUL-NEXT:    and x21, x19, x4
-; CHECK-PMUL-NEXT:    eor x7, x7, x10
-; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
-; CHECK-PMUL-NEXT:    rbit x17, x17
-; CHECK-PMUL-NEXT:    orr x0, x0, x1
-; CHECK-PMUL-NEXT:    fmov x16, d4
-; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v4.8b
-; CHECK-PMUL-NEXT:    and x1, x0, x13
-; CHECK-PMUL-NEXT:    eor x19, x19, x21
-; CHECK-PMUL-NEXT:    eor x20, x16, x23
-; CHECK-PMUL-NEXT:    fmov x22, d3
-; CHECK-PMUL-NEXT:    bic x25, x8, x16
-; CHECK-PMUL-NEXT:    eor x17, x20, x17, lsr #1
-; CHECK-PMUL-NEXT:    eor x8, x5, x4
-; CHECK-PMUL-NEXT:    rbit x5, x25
-; CHECK-PMUL-NEXT:    pmull v3.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x23, x15, x13
-; CHECK-PMUL-NEXT:    extr x13, x4, x13, #16
-; CHECK-PMUL-NEXT:    bic x14, x14, x17
-; CHECK-PMUL-NEXT:    orr x4, x8, x4, lsr #16
-; CHECK-PMUL-NEXT:    rbit x15, x18
-; CHECK-PMUL-NEXT:    fmov d4, x14
-; CHECK-PMUL-NEXT:    extr x20, x21, x1, #16
-; CHECK-PMUL-NEXT:    fmov x24, d3
-; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v3.8b
-; CHECK-PMUL-NEXT:    fmov d3, x5
-; CHECK-PMUL-NEXT:    pmull v4.1q, v4.1d, v0.1d
-; CHECK-PMUL-NEXT:    orr x5, x19, x21, lsr #16
-; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x18, x24, x22
-; CHECK-PMUL-NEXT:    bic x11, x11, x24
-; CHECK-PMUL-NEXT:    eor x15, x18, x15, lsr #1
-; CHECK-PMUL-NEXT:    eor x18, x0, x1
-; CHECK-PMUL-NEXT:    orr x1, x23, x13
-; CHECK-PMUL-NEXT:    fmov x8, d4
-; CHECK-PMUL-NEXT:    orr x13, x18, x20
-; CHECK-PMUL-NEXT:    and x18, x24, x1
-; CHECK-PMUL-NEXT:    pmull v4.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x19, x15, x4
-; CHECK-PMUL-NEXT:    and x20, x13, x18
-; CHECK-PMUL-NEXT:    fmov x0, d3
-; CHECK-PMUL-NEXT:    and x21, x5, x19
-; CHECK-PMUL-NEXT:    eor x13, x13, x20
-; CHECK-PMUL-NEXT:    pmull v1.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    extr x22, x21, x20, #32
-; CHECK-PMUL-NEXT:    eor x4, x4, x19
-; CHECK-PMUL-NEXT:    bic x12, x12, x15
-; CHECK-PMUL-NEXT:    fmov x23, d4
-; CHECK-PMUL-NEXT:    rbit x0, x0
-; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v4.8b
-; CHECK-PMUL-NEXT:    orr x13, x13, x22
-; CHECK-PMUL-NEXT:    eor x8, x23, x8
-; CHECK-PMUL-NEXT:    bic x20, x25, x23
-; CHECK-PMUL-NEXT:    eor x0, x8, x0, lsr #1
-; CHECK-PMUL-NEXT:    extr x8, x19, x18, #32
-; CHECK-PMUL-NEXT:    eor x18, x1, x18
-; CHECK-PMUL-NEXT:    eor x1, x5, x21
-; CHECK-PMUL-NEXT:    rbit x5, x11
-; CHECK-PMUL-NEXT:    orr x11, x4, x19, lsr #32
-; CHECK-PMUL-NEXT:    orr x18, x18, x8
-; CHECK-PMUL-NEXT:    orr x8, x1, x21, lsr #32
-; CHECK-PMUL-NEXT:    bic x1, x14, x0
-; CHECK-PMUL-NEXT:    fmov x14, d1
-; CHECK-PMUL-NEXT:    fmov d1, x1
-; CHECK-PMUL-NEXT:    rbit x4, x20
-; CHECK-PMUL-NEXT:    fmov d3, x5
-; CHECK-PMUL-NEXT:    extr x19, x10, x9, #1
-; CHECK-PMUL-NEXT:    and x11, x8, x11
-; CHECK-PMUL-NEXT:    pmull v1.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x18, x14, x18
-; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x18, x13, x18
-; CHECK-PMUL-NEXT:    eor x13, x13, x18
-; CHECK-PMUL-NEXT:    fmov x5, d1
-; CHECK-PMUL-NEXT:    fmov d1, x4
-; CHECK-PMUL-NEXT:    and x4, x2, x9
-; CHECK-PMUL-NEXT:    eor x9, x6, x9
-; CHECK-PMUL-NEXT:    and x6, x3, x10
-; CHECK-PMUL-NEXT:    orr x10, x7, x10, lsr #1
-; CHECK-PMUL-NEXT:    eor x2, x2, x4
-; CHECK-PMUL-NEXT:    extr x4, x6, x4, #1
-; CHECK-PMUL-NEXT:    orr x9, x9, x19
-; CHECK-PMUL-NEXT:    pmull v1.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x16, x16, x9
-; CHECK-PMUL-NEXT:    and x17, x17, x10
-; CHECK-PMUL-NEXT:    orr x2, x2, x4
-; CHECK-PMUL-NEXT:    extr x19, x17, x16, #2
-; CHECK-PMUL-NEXT:    eor x9, x9, x16
-; CHECK-PMUL-NEXT:    and x4, x2, x16
-; CHECK-PMUL-NEXT:    eor x3, x3, x6
-; CHECK-PMUL-NEXT:    eor x10, x10, x17
-; CHECK-PMUL-NEXT:    orr x3, x3, x6, lsr #1
-; CHECK-PMUL-NEXT:    eor x2, x2, x4
-; CHECK-PMUL-NEXT:    orr x9, x9, x19
-; CHECK-PMUL-NEXT:    fmov x7, d1
-; CHECK-PMUL-NEXT:    fmov x19, d3
-; CHECK-PMUL-NEXT:    orr x10, x10, x17, lsr #2
-; CHECK-PMUL-NEXT:    pmull v1.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x6, x3, x17
-; CHECK-PMUL-NEXT:    eor x3, x3, x6
-; CHECK-PMUL-NEXT:    extr x4, x6, x4, #2
-; CHECK-PMUL-NEXT:    and x0, x0, x10
-; CHECK-PMUL-NEXT:    rbit x7, x7
-; CHECK-PMUL-NEXT:    orr x3, x3, x6, lsr #2
-; CHECK-PMUL-NEXT:    eor x10, x10, x0
-; CHECK-PMUL-NEXT:    orr x2, x2, x4
-; CHECK-PMUL-NEXT:    and x4, x23, x9
-; CHECK-PMUL-NEXT:    orr x10, x10, x0, lsr #4
-; CHECK-PMUL-NEXT:    fmov x16, d1
-; CHECK-PMUL-NEXT:    bic v1.8b, v2.8b, v1.8b
-; CHECK-PMUL-NEXT:    and x15, x2, x4
-; CHECK-PMUL-NEXT:    eor x9, x9, x4
-; CHECK-PMUL-NEXT:    ldp x24, x23, [sp, #16] // 16-byte Folded Reload
-; CHECK-PMUL-NEXT:    eor x5, x16, x5
-; CHECK-PMUL-NEXT:    bic x6, x20, x16
-; CHECK-PMUL-NEXT:    extr x20, x0, x4, #4
-; CHECK-PMUL-NEXT:    eor x5, x5, x7, lsr #1
-; CHECK-PMUL-NEXT:    rbit x17, x6
-; CHECK-PMUL-NEXT:    orr x9, x9, x20
-; CHECK-PMUL-NEXT:    bic x1, x1, x5
-; CHECK-PMUL-NEXT:    fmov d2, x17
-; CHECK-PMUL-NEXT:    and x17, x3, x0
-; CHECK-PMUL-NEXT:    fmov d3, x1
-; CHECK-PMUL-NEXT:    extr x7, x17, x15, #4
-; CHECK-PMUL-NEXT:    eor x15, x2, x15
-; CHECK-PMUL-NEXT:    and x16, x16, x9
-; CHECK-PMUL-NEXT:    and x5, x5, x10
+; CHECK-PMUL-NEXT:    orr x16, x16, x4, lsr #4
+; CHECK-PMUL-NEXT:    pmull v5.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    eor x18, x18, x19
+; CHECK-PMUL-NEXT:    eor x5, x15, x20
+; CHECK-PMUL-NEXT:    orr x18, x18, x19, lsr #4
+; CHECK-PMUL-NEXT:    orr x0, x5, x20, lsr #2
+; CHECK-PMUL-NEXT:    and x1, x1, x17
+; CHECK-PMUL-NEXT:    fmov x14, d6
+; CHECK-PMUL-NEXT:    bic v4.8b, v4.8b, v6.8b
+; CHECK-PMUL-NEXT:    eor x17, x17, x1
+; CHECK-PMUL-NEXT:    pmull v6.1q, v3.1d, v0.1d
+; CHECK-PMUL-NEXT:    and x20, x0, x1
+; CHECK-PMUL-NEXT:    orr x17, x17, x1, lsr #4
+; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v5.8b
+; CHECK-PMUL-NEXT:    fmov x21, d5
+; CHECK-PMUL-NEXT:    eor x0, x0, x20
+; CHECK-PMUL-NEXT:    pmull v5.1q, v1.1d, v0.1d
+; CHECK-PMUL-NEXT:    orr x0, x0, x20, lsr #4
+; CHECK-PMUL-NEXT:    fmov x9, d17
+; CHECK-PMUL-NEXT:    and x12, x12, x6
+; CHECK-PMUL-NEXT:    fmov x10, d7
+; CHECK-PMUL-NEXT:    fmov x22, d6
+; CHECK-PMUL-NEXT:    bic v3.8b, v3.8b, v6.8b
+; CHECK-PMUL-NEXT:    and x19, x21, x16
+; CHECK-PMUL-NEXT:    pmull v6.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    eor x21, x16, x19
+; CHECK-PMUL-NEXT:    and x9, x9, x7
+; CHECK-PMUL-NEXT:    orr x21, x21, x19, lsr #8
+; CHECK-PMUL-NEXT:    and x19, x18, x19
+; CHECK-PMUL-NEXT:    fmov x15, d5
+; CHECK-PMUL-NEXT:    eor x18, x18, x19
+; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v5.8b
+; CHECK-PMUL-NEXT:    eor x7, x7, x9
+; CHECK-PMUL-NEXT:    orr x18, x18, x19, lsr #8
+; CHECK-PMUL-NEXT:    and x19, x22, x17
+; CHECK-PMUL-NEXT:    bic v2.8b, v2.8b, v6.8b
+; CHECK-PMUL-NEXT:    fmov x5, d6
+; CHECK-PMUL-NEXT:    eor x17, x17, x19
+; CHECK-PMUL-NEXT:    pmull v5.1q, v3.1d, v0.1d
+; CHECK-PMUL-NEXT:    pmull v6.1q, v1.1d, v0.1d
 ; CHECK-PMUL-NEXT:    pmull v2.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x9, x9, x16
-; CHECK-PMUL-NEXT:    eor x10, x10, x5
-; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
-; CHECK-PMUL-NEXT:    orr x10, x10, x5, lsr #8
-; CHECK-PMUL-NEXT:    fmov x2, d2
-; CHECK-PMUL-NEXT:    fmov d2, x12
-; CHECK-PMUL-NEXT:    orr x12, x15, x7
-; CHECK-PMUL-NEXT:    fmov x21, d3
-; CHECK-PMUL-NEXT:    eor x15, x3, x17
-; CHECK-PMUL-NEXT:    pmull v3.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    orr x15, x15, x17, lsr #4
-; CHECK-PMUL-NEXT:    pmull v2.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    rbit x2, x2
-; CHECK-PMUL-NEXT:    fmov x17, d3
-; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v3.8b
-; CHECK-PMUL-NEXT:    bic x3, x6, x17
-; CHECK-PMUL-NEXT:    eor x0, x17, x21
-; CHECK-PMUL-NEXT:    rbit x6, x19
-; CHECK-PMUL-NEXT:    rbit x4, x3
-; CHECK-PMUL-NEXT:    eor x0, x0, x2, lsr #1
-; CHECK-PMUL-NEXT:    fmov x2, d2
-; CHECK-PMUL-NEXT:    pmull v3.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    ldp x20, x19, [sp, #48] // 16-byte Folded Reload
-; CHECK-PMUL-NEXT:    fmov d2, x4
-; CHECK-PMUL-NEXT:    and x4, x12, x16
-; CHECK-PMUL-NEXT:    extr x16, x5, x16, #8
-; CHECK-PMUL-NEXT:    and x5, x15, x5
-; CHECK-PMUL-NEXT:    eor x12, x12, x4
-; CHECK-PMUL-NEXT:    eor x14, x14, x2
-; CHECK-PMUL-NEXT:    orr x9, x9, x16
-; CHECK-PMUL-NEXT:    extr x4, x5, x4, #8
-; CHECK-PMUL-NEXT:    eor x15, x15, x5
-; CHECK-PMUL-NEXT:    pmull v2.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x16, x17, x9
-; CHECK-PMUL-NEXT:    and x17, x0, x10
-; CHECK-PMUL-NEXT:    bic x0, x1, x0
-; CHECK-PMUL-NEXT:    orr x15, x15, x5, lsr #8
-; CHECK-PMUL-NEXT:    orr x12, x12, x4
-; CHECK-PMUL-NEXT:    and x4, x12, x16
-; CHECK-PMUL-NEXT:    extr x18, x17, x16, #16
-; CHECK-PMUL-NEXT:    eor x9, x9, x16
-; CHECK-PMUL-NEXT:    and x5, x15, x17
-; CHECK-PMUL-NEXT:    eor x12, x12, x4
-; CHECK-PMUL-NEXT:    eor x10, x10, x17
+; CHECK-PMUL-NEXT:    and x5, x5, x21
+; CHECK-PMUL-NEXT:    and x20, x18, x5
+; CHECK-PMUL-NEXT:    eor x21, x21, x5
+; CHECK-PMUL-NEXT:    eor x18, x18, x20
+; CHECK-PMUL-NEXT:    orr x5, x21, x5, lsr #16
+; CHECK-PMUL-NEXT:    and x21, x0, x19
+; CHECK-PMUL-NEXT:    orr x20, x18, x20, lsr #16
+; CHECK-PMUL-NEXT:    eor x18, x0, x21
+; CHECK-PMUL-NEXT:    orr x0, x17, x19, lsr #8
 ; CHECK-PMUL-NEXT:    fmov x1, d2
-; CHECK-PMUL-NEXT:    fmov d2, x0
-; CHECK-PMUL-NEXT:    extr x2, x5, x4, #16
-; CHECK-PMUL-NEXT:    orr x9, x9, x18
-; CHECK-PMUL-NEXT:    orr x10, x10, x17, lsr #16
-; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v3.8b
-; CHECK-PMUL-NEXT:    orr x12, x12, x2
-; CHECK-PMUL-NEXT:    fmov x2, d3
-; CHECK-PMUL-NEXT:    eor x15, x15, x5
-; CHECK-PMUL-NEXT:    pmull v2.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    rbit x1, x1
-; CHECK-PMUL-NEXT:    orr x15, x15, x5, lsr #16
-; CHECK-PMUL-NEXT:    pmull v1.1q, v1.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x14, x14, x6, lsr #1
-; CHECK-PMUL-NEXT:    bic x18, x3, x2
-; CHECK-PMUL-NEXT:    and x17, x2, x9
-; CHECK-PMUL-NEXT:    rbit x18, x18
-; CHECK-PMUL-NEXT:    eor x9, x9, x17
-; CHECK-PMUL-NEXT:    and x11, x11, x14
-; CHECK-PMUL-NEXT:    fmov x4, d2
-; CHECK-PMUL-NEXT:    ldp x22, x21, [sp, #32] // 16-byte Folded Reload
-; CHECK-PMUL-NEXT:    fmov d3, x18
-; CHECK-PMUL-NEXT:    eor x16, x2, x4
-; CHECK-PMUL-NEXT:    eor x16, x16, x1, lsr #1
+; CHECK-PMUL-NEXT:    fmov x4, d5
+; CHECK-PMUL-NEXT:    bic v3.8b, v3.8b, v5.8b
+; CHECK-PMUL-NEXT:    pmull v5.1q, v4.1d, v0.1d
+; CHECK-PMUL-NEXT:    bic v1.8b, v1.8b, v6.8b
+; CHECK-PMUL-NEXT:    fmov x16, d6
+; CHECK-PMUL-NEXT:    and x17, x1, x5
+; CHECK-PMUL-NEXT:    orr x1, x18, x21, lsr #8
+; CHECK-PMUL-NEXT:    and x4, x4, x0
+; CHECK-PMUL-NEXT:    and x17, x20, x17
+; CHECK-PMUL-NEXT:    eor x0, x0, x4
+; CHECK-PMUL-NEXT:    eor x5, x20, x17
+; CHECK-PMUL-NEXT:    and x20, x1, x4
+; CHECK-PMUL-NEXT:    orr x0, x0, x4, lsr #16
+; CHECK-PMUL-NEXT:    orr x17, x5, x17, lsr #32
+; CHECK-PMUL-NEXT:    eor x5, x6, x12
+; CHECK-PMUL-NEXT:    bic v4.8b, v4.8b, v5.8b
+; CHECK-PMUL-NEXT:    orr x5, x5, x12, lsr #1
+; CHECK-PMUL-NEXT:    and x12, x2, x12
+; CHECK-PMUL-NEXT:    eor x1, x1, x20
+; CHECK-PMUL-NEXT:    eor x2, x2, x12
+; CHECK-PMUL-NEXT:    orr x1, x1, x20, lsr #16
+; CHECK-PMUL-NEXT:    fmov x19, d5
 ; CHECK-PMUL-NEXT:    pmull v3.1q, v3.1d, v0.1d
-; CHECK-PMUL-NEXT:    and x1, x16, x10
-; CHECK-PMUL-NEXT:    bic x16, x0, x16
-; CHECK-PMUL-NEXT:    fmov d2, x16
-; CHECK-PMUL-NEXT:    extr x2, x1, x17, #32
-; CHECK-PMUL-NEXT:    and x16, x12, x17
-; CHECK-PMUL-NEXT:    fmov x17, d1
-; CHECK-PMUL-NEXT:    and x18, x15, x1
+; CHECK-PMUL-NEXT:    orr x12, x2, x12, lsr #1
+; CHECK-PMUL-NEXT:    orr x2, x7, x9, lsr #1
+; CHECK-PMUL-NEXT:    and x9, x3, x9
+; CHECK-PMUL-NEXT:    and x10, x10, x5
+; CHECK-PMUL-NEXT:    eor x3, x3, x9
+; CHECK-PMUL-NEXT:    eor x4, x5, x10
+; CHECK-PMUL-NEXT:    and x11, x11, x2
+; CHECK-PMUL-NEXT:    orr x9, x3, x9, lsr #1
+; CHECK-PMUL-NEXT:    and x3, x12, x10
+; CHECK-PMUL-NEXT:    orr x10, x4, x10, lsr #2
+; CHECK-PMUL-NEXT:    eor x12, x12, x3
+; CHECK-PMUL-NEXT:    eor x2, x2, x11
+; CHECK-PMUL-NEXT:    fmov x22, d3
+; CHECK-PMUL-NEXT:    and x4, x9, x11
+; CHECK-PMUL-NEXT:    orr x12, x12, x3, lsr #2
+; CHECK-PMUL-NEXT:    orr x11, x2, x11, lsr #2
+; CHECK-PMUL-NEXT:    eor x9, x9, x4
+; CHECK-PMUL-NEXT:    and x13, x13, x10
+; CHECK-PMUL-NEXT:    pmull v2.1q, v4.1d, v0.1d
+; CHECK-PMUL-NEXT:    orr x9, x9, x4, lsr #2
+; CHECK-PMUL-NEXT:    and x2, x12, x13
+; CHECK-PMUL-NEXT:    eor x10, x10, x13
+; CHECK-PMUL-NEXT:    and x14, x14, x11
+; CHECK-PMUL-NEXT:    and x0, x22, x0
+; CHECK-PMUL-NEXT:    orr x10, x10, x13, lsr #4
+; CHECK-PMUL-NEXT:    eor x12, x12, x2
+; CHECK-PMUL-NEXT:    eor x11, x11, x14
+; CHECK-PMUL-NEXT:    orr x12, x12, x2, lsr #4
+; CHECK-PMUL-NEXT:    orr x11, x11, x14, lsr #4
+; CHECK-PMUL-NEXT:    and x13, x9, x14
+; CHECK-PMUL-NEXT:    and x14, x1, x0
+; CHECK-PMUL-NEXT:    and x15, x15, x10
+; CHECK-PMUL-NEXT:    eor x9, x9, x13
+; CHECK-PMUL-NEXT:    eor x0, x1, x14
+; CHECK-PMUL-NEXT:    fmov x18, d2
+; CHECK-PMUL-NEXT:    bic v2.8b, v4.8b, v2.8b
+; CHECK-PMUL-NEXT:    orr x9, x9, x13, lsr #4
+; CHECK-PMUL-NEXT:    and x13, x12, x15
+; CHECK-PMUL-NEXT:    orr x14, x0, x14, lsr #32
+; CHECK-PMUL-NEXT:    and x0, x19, x11
+; CHECK-PMUL-NEXT:    eor x12, x12, x13
+; CHECK-PMUL-NEXT:    eor x10, x10, x15
+; CHECK-PMUL-NEXT:    eor x11, x11, x0
+; CHECK-PMUL-NEXT:    orr x12, x12, x13, lsr #8
+; CHECK-PMUL-NEXT:    and x13, x9, x0
+; CHECK-PMUL-NEXT:    orr x10, x10, x15, lsr #8
+; CHECK-PMUL-NEXT:    orr x11, x11, x0, lsr #8
+; CHECK-PMUL-NEXT:    eor x9, x9, x13
+; CHECK-PMUL-NEXT:    pmull v2.1q, v2.1d, v0.1d
+; CHECK-PMUL-NEXT:    orr x9, x9, x13, lsr #8
+; CHECK-PMUL-NEXT:    lsl x13, x14, x8
+; CHECK-PMUL-NEXT:    pmull v0.1q, v1.1d, v0.1d
+; CHECK-PMUL-NEXT:    fmov d1, x6
+; CHECK-PMUL-NEXT:    and x15, x16, x10
+; CHECK-PMUL-NEXT:    and x16, x18, x11
+; CHECK-PMUL-NEXT:    eor x10, x10, x15
+; CHECK-PMUL-NEXT:    orr x13, x13, x17
+; CHECK-PMUL-NEXT:    eor x11, x11, x16
+; CHECK-PMUL-NEXT:    orr x10, x10, x15, lsr #16
+; CHECK-PMUL-NEXT:    csel x0, x17, x13, eq
+; CHECK-PMUL-NEXT:    orr x11, x11, x16, lsr #16
+; CHECK-PMUL-NEXT:    and x16, x9, x16
+; CHECK-PMUL-NEXT:    cnt v1.8b, v1.8b
+; CHECK-PMUL-NEXT:    eor x9, x9, x16
+; CHECK-PMUL-NEXT:    fmov x18, d2
+; CHECK-PMUL-NEXT:    orr x9, x9, x16, lsr #16
+; CHECK-PMUL-NEXT:    and x16, x12, x15
+; CHECK-PMUL-NEXT:    fmov x15, d0
 ; CHECK-PMUL-NEXT:    eor x12, x12, x16
-; CHECK-PMUL-NEXT:    fmov x0, d3
-; CHECK-PMUL-NEXT:    orr x9, x9, x2
-; CHECK-PMUL-NEXT:    extr x16, x18, x16, #32
-; CHECK-PMUL-NEXT:    pmull v0.1q, v2.1d, v0.1d
-; CHECK-PMUL-NEXT:    eor x15, x15, x18
-; CHECK-PMUL-NEXT:    eor x10, x10, x1
-; CHECK-PMUL-NEXT:    orr x15, x15, x18, lsr #32
-; CHECK-PMUL-NEXT:    orr x10, x10, x1, lsr #32
-; CHECK-PMUL-NEXT:    orr x12, x12, x16
-; CHECK-PMUL-NEXT:    rbit x0, x0
-; CHECK-PMUL-NEXT:    and x9, x17, x9
-; CHECK-PMUL-NEXT:    eor x1, x8, x11
-; CHECK-PMUL-NEXT:    and x9, x12, x9
+; CHECK-PMUL-NEXT:    ldp x20, x19, [sp, #16] // 16-byte Folded Reload
+; CHECK-PMUL-NEXT:    and x11, x18, x11
+; CHECK-PMUL-NEXT:    orr x12, x12, x16, lsr #16
+; CHECK-PMUL-NEXT:    addv b0, v1.8b
+; CHECK-PMUL-NEXT:    and x11, x9, x11
 ; CHECK-PMUL-NEXT:    and x10, x15, x10
-; CHECK-PMUL-NEXT:    fmov x2, d0
-; CHECK-PMUL-NEXT:    eor x9, x12, x9
-; CHECK-PMUL-NEXT:    eor x18, x17, x2
-; CHECK-PMUL-NEXT:    eor x16, x18, x0, lsr #1
-; CHECK-PMUL-NEXT:    orr x0, x13, x11
-; CHECK-PMUL-NEXT:    and x10, x10, x16
-; CHECK-PMUL-NEXT:    orr x2, x9, x10
-; CHECK-PMUL-NEXT:    eor x3, x15, x10
-; CHECK-PMUL-NEXT:    ldp x26, x25, [sp], #64 // 16-byte Folded Reload
+; CHECK-PMUL-NEXT:    lsr x18, x14, #1
+; CHECK-PMUL-NEXT:    eor x9, x9, x11
+; CHECK-PMUL-NEXT:    and x10, x12, x10
+; CHECK-PMUL-NEXT:    mvn w16, w8
+; CHECK-PMUL-NEXT:    orr x9, x9, x11, lsr #32
+; CHECK-PMUL-NEXT:    eor x11, x12, x10
+; CHECK-PMUL-NEXT:    fmov x12, d0
+; CHECK-PMUL-NEXT:    lsr x8, x18, x16
+; CHECK-PMUL-NEXT:    orr x10, x11, x10, lsr #32
+; CHECK-PMUL-NEXT:    lsr x15, x9, #1
+; CHECK-PMUL-NEXT:    lsl x11, x9, x12
+; CHECK-PMUL-NEXT:    mvn w16, w12
+; CHECK-PMUL-NEXT:    csel x1, x14, x8, eq
+; CHECK-PMUL-NEXT:    lsr x13, x15, x16
+; CHECK-PMUL-NEXT:    cmp x12, #64
+; CHECK-PMUL-NEXT:    orr x8, x11, x10
+; CHECK-PMUL-NEXT:    csel x2, x10, x8, eq
+; CHECK-PMUL-NEXT:    csel x3, x9, x13, eq
+; CHECK-PMUL-NEXT:    ldp x22, x21, [sp], #32 // 16-byte Folded Reload
 ; CHECK-PMUL-NEXT:    ret
 ;
 ; CHECK-BITPERM-LABEL: pext_v2i128:
 ; CHECK-BITPERM:       // %bb.0: // %entry
-; CHECK-BITPERM-NEXT:    str x27, [sp, #-80]! // 8-byte Folded Spill
-; CHECK-BITPERM-NEXT:    mvn x8, x4
-; CHECK-BITPERM-NEXT:    mvn x10, x5
-; CHECK-BITPERM-NEXT:    mvn x13, x6
-; CHECK-BITPERM-NEXT:    lsl x9, x8, #1
-; CHECK-BITPERM-NEXT:    extr x12, x10, x8, #63
-; CHECK-BITPERM-NEXT:    lsl x15, x13, #1
-; CHECK-BITPERM-NEXT:    and x16, x0, x4
-; CHECK-BITPERM-NEXT:    stp x20, x19, [sp, #64] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    and x3, x3, x7
-; CHECK-BITPERM-NEXT:    rbit x11, x9
-; CHECK-BITPERM-NEXT:    eor x8, x9, x8, lsl #2
-; CHECK-BITPERM-NEXT:    rbit x18, x15
-; CHECK-BITPERM-NEXT:    stp x24, x23, [sp, #32] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    eor x10, x11, x11, lsl #1
-; CHECK-BITPERM-NEXT:    eor x11, x12, x12, lsl #1
-; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #2
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #1
-; CHECK-BITPERM-NEXT:    stp x22, x21, [sp, #48] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    eor x10, x10, x10, lsl #2
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #2
-; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #4
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BITPERM-NEXT:    stp x26, x25, [sp, #16] // 16-byte Folded Spill
-; CHECK-BITPERM-NEXT:    eor x14, x10, x10, lsl #4
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #4
-; CHECK-BITPERM-NEXT:    mvn x10, x7
-; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #8
-; CHECK-BITPERM-NEXT:    extr x10, x10, x13, #63
-; CHECK-BITPERM-NEXT:    eor x13, x15, x13, lsl #2
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #8
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #8
-; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #16
-; CHECK-BITPERM-NEXT:    eor x17, x10, x10, lsl #1
-; CHECK-BITPERM-NEXT:    eor x13, x13, x13, lsl #2
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #16
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #16
-; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #32
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #2
-; CHECK-BITPERM-NEXT:    eor x13, x13, x13, lsl #4
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #32
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #32
-; CHECK-BITPERM-NEXT:    bic x0, x9, x8
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #4
-; CHECK-BITPERM-NEXT:    eor x9, x13, x13, lsl #8
-; CHECK-BITPERM-NEXT:    rbit x14, x14
-; CHECK-BITPERM-NEXT:    eor x11, x8, x11
-; CHECK-BITPERM-NEXT:    rbit x19, x0
-; CHECK-BITPERM-NEXT:    and x13, x1, x5
-; CHECK-BITPERM-NEXT:    and x20, x8, x4
-; CHECK-BITPERM-NEXT:    eor x9, x9, x9, lsl #16
-; CHECK-BITPERM-NEXT:    eor x14, x11, x14, lsr #1
-; CHECK-BITPERM-NEXT:    eor x11, x17, x17, lsl #8
-; CHECK-BITPERM-NEXT:    eor x17, x18, x18, lsl #4
-; CHECK-BITPERM-NEXT:    eor x18, x19, x19, lsl #1
-; CHECK-BITPERM-NEXT:    eor x9, x9, x9, lsl #32
-; CHECK-BITPERM-NEXT:    eor x4, x4, x20
-; CHECK-BITPERM-NEXT:    bic x1, x12, x14
-; CHECK-BITPERM-NEXT:    eor x12, x0, x0, lsl #1
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #8
-; CHECK-BITPERM-NEXT:    eor x19, x1, x1, lsl #1
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #16
-; CHECK-BITPERM-NEXT:    eor x12, x12, x12, lsl #2
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #16
-; CHECK-BITPERM-NEXT:    and x14, x14, x5
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #2
-; CHECK-BITPERM-NEXT:    eor x8, x18, x18, lsl #4
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #32
-; CHECK-BITPERM-NEXT:    eor x12, x12, x12, lsl #4
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #32
-; CHECK-BITPERM-NEXT:    eor x5, x5, x14
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #4
-; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #8
-; CHECK-BITPERM-NEXT:    eor x18, x9, x11
-; CHECK-BITPERM-NEXT:    eor x12, x12, x12, lsl #8
-; CHECK-BITPERM-NEXT:    bic x11, x15, x9
-; CHECK-BITPERM-NEXT:    and x15, x16, x20
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #8
-; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #16
-; CHECK-BITPERM-NEXT:    eor x23, x16, x15
-; CHECK-BITPERM-NEXT:    eor x12, x12, x12, lsl #16
-; CHECK-BITPERM-NEXT:    rbit x16, x17
-; CHECK-BITPERM-NEXT:    eor x21, x11, x11, lsl #1
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #16
-; CHECK-BITPERM-NEXT:    eor x17, x8, x8, lsl #32
-; CHECK-BITPERM-NEXT:    rbit x22, x11
-; CHECK-BITPERM-NEXT:    eor x24, x12, x12, lsl #32
-; CHECK-BITPERM-NEXT:    eor x8, x18, x16, lsr #1
-; CHECK-BITPERM-NEXT:    eor x21, x21, x21, lsl #2
-; CHECK-BITPERM-NEXT:    eor x12, x19, x19, lsl #32
-; CHECK-BITPERM-NEXT:    rbit x16, x17
-; CHECK-BITPERM-NEXT:    eor x19, x22, x22, lsl #1
-; CHECK-BITPERM-NEXT:    bic x18, x0, x24
-; CHECK-BITPERM-NEXT:    eor x17, x21, x21, lsl #4
-; CHECK-BITPERM-NEXT:    extr x20, x14, x20, #1
-; CHECK-BITPERM-NEXT:    eor x12, x24, x12
-; CHECK-BITPERM-NEXT:    rbit x0, x18
-; CHECK-BITPERM-NEXT:    eor x21, x18, x18, lsl #1
-; CHECK-BITPERM-NEXT:    eor x16, x12, x16, lsr #1
-; CHECK-BITPERM-NEXT:    eor x25, x17, x17, lsl #8
-; CHECK-BITPERM-NEXT:    bic x12, x10, x8
-; CHECK-BITPERM-NEXT:    eor x0, x0, x0, lsl #1
-; CHECK-BITPERM-NEXT:    eor x21, x21, x21, lsl #2
-; CHECK-BITPERM-NEXT:    and x10, x13, x14
-; CHECK-BITPERM-NEXT:    bic x1, x1, x16
-; CHECK-BITPERM-NEXT:    eor x13, x13, x10
-; CHECK-BITPERM-NEXT:    extr x15, x10, x15, #1
-; CHECK-BITPERM-NEXT:    eor x22, x1, x1, lsl #1
-; CHECK-BITPERM-NEXT:    eor x17, x0, x0, lsl #2
-; CHECK-BITPERM-NEXT:    orr x0, x5, x14, lsr #1
-; CHECK-BITPERM-NEXT:    eor x14, x21, x21, lsl #4
-; CHECK-BITPERM-NEXT:    eor x26, x12, x12, lsl #1
-; CHECK-BITPERM-NEXT:    orr x4, x4, x20
-; CHECK-BITPERM-NEXT:    eor x22, x22, x22, lsl #2
-; CHECK-BITPERM-NEXT:    eor x27, x17, x17, lsl #4
-; CHECK-BITPERM-NEXT:    orr x17, x13, x10, lsr #1
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #8
-; CHECK-BITPERM-NEXT:    eor x13, x25, x25, lsl #16
-; CHECK-BITPERM-NEXT:    eor x20, x26, x26, lsl #2
-; CHECK-BITPERM-NEXT:    eor x5, x22, x22, lsl #4
-; CHECK-BITPERM-NEXT:    eor x10, x27, x27, lsl #8
-; CHECK-BITPERM-NEXT:    orr x22, x23, x15
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #16
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #2
-; CHECK-BITPERM-NEXT:    and x8, x8, x7
-; CHECK-BITPERM-NEXT:    eor x5, x5, x5, lsl #8
-; CHECK-BITPERM-NEXT:    eor x21, x10, x10, lsl #16
-; CHECK-BITPERM-NEXT:    eor x10, x13, x13, lsl #32
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #32
-; CHECK-BITPERM-NEXT:    eor x13, x20, x20, lsl #4
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #4
-; CHECK-BITPERM-NEXT:    eor x15, x5, x5, lsl #16
-; CHECK-BITPERM-NEXT:    eor x5, x21, x21, lsl #32
-; CHECK-BITPERM-NEXT:    and x20, x24, x4
-; CHECK-BITPERM-NEXT:    bic x23, x18, x14
-; CHECK-BITPERM-NEXT:    eor x21, x13, x13, lsl #8
-; CHECK-BITPERM-NEXT:    bic x13, x11, x10
-; CHECK-BITPERM-NEXT:    eor x15, x15, x15, lsl #32
-; CHECK-BITPERM-NEXT:    rbit x5, x5
-; CHECK-BITPERM-NEXT:    rbit x11, x23
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #8
-; CHECK-BITPERM-NEXT:    eor x25, x23, x23, lsl #1
-; CHECK-BITPERM-NEXT:    eor x21, x21, x21, lsl #16
-; CHECK-BITPERM-NEXT:    eor x15, x14, x15
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #1
-; CHECK-BITPERM-NEXT:    eor x18, x13, x13, lsl #1
-; CHECK-BITPERM-NEXT:    eor x15, x15, x5, lsr #1
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #16
-; CHECK-BITPERM-NEXT:    eor x25, x25, x25, lsl #2
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #2
-; CHECK-BITPERM-NEXT:    eor x21, x21, x21, lsl #32
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BITPERM-NEXT:    bic x1, x1, x15
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #32
-; CHECK-BITPERM-NEXT:    eor x25, x25, x25, lsl #4
-; CHECK-BITPERM-NEXT:    eor x26, x1, x1, lsl #1
-; CHECK-BITPERM-NEXT:    eor x11, x11, x11, lsl #4
-; CHECK-BITPERM-NEXT:    eor x21, x10, x21
-; CHECK-BITPERM-NEXT:    rbit x19, x19
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #4
-; CHECK-BITPERM-NEXT:    rbit x24, x13
-; CHECK-BITPERM-NEXT:    eor x26, x26, x26, lsl #2
-; CHECK-BITPERM-NEXT:    eor x27, x11, x11, lsl #8
-; CHECK-BITPERM-NEXT:    and x5, x22, x20
-; CHECK-BITPERM-NEXT:    eor x11, x21, x19, lsr #1
-; CHECK-BITPERM-NEXT:    eor x19, x25, x25, lsl #8
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #8
-; CHECK-BITPERM-NEXT:    eor x26, x26, x26, lsl #4
-; CHECK-BITPERM-NEXT:    eor x25, x27, x27, lsl #16
-; CHECK-BITPERM-NEXT:    eor x24, x24, x24, lsl #1
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #16
-; CHECK-BITPERM-NEXT:    eor x27, x18, x18, lsl #16
-; CHECK-BITPERM-NEXT:    eor x4, x4, x20
-; CHECK-BITPERM-NEXT:    eor x21, x26, x26, lsl #8
-; CHECK-BITPERM-NEXT:    and x26, x16, x0
-; CHECK-BITPERM-NEXT:    bic x16, x12, x11
-; CHECK-BITPERM-NEXT:    eor x12, x25, x25, lsl #32
-; CHECK-BITPERM-NEXT:    eor x18, x19, x19, lsl #32
-; CHECK-BITPERM-NEXT:    eor x0, x0, x26
-; CHECK-BITPERM-NEXT:    eor x21, x21, x21, lsl #16
-; CHECK-BITPERM-NEXT:    extr x20, x26, x20, #2
-; CHECK-BITPERM-NEXT:    eor x24, x24, x24, lsl #2
-; CHECK-BITPERM-NEXT:    rbit x12, x12
-; CHECK-BITPERM-NEXT:    bic x23, x23, x18
-; CHECK-BITPERM-NEXT:    and x25, x17, x26
-; CHECK-BITPERM-NEXT:    eor x19, x21, x21, lsl #32
-; CHECK-BITPERM-NEXT:    orr x21, x0, x26, lsr #2
-; CHECK-BITPERM-NEXT:    eor x17, x17, x25
-; CHECK-BITPERM-NEXT:    orr x4, x4, x20
-; CHECK-BITPERM-NEXT:    eor x22, x22, x5
-; CHECK-BITPERM-NEXT:    eor x24, x24, x24, lsl #4
-; CHECK-BITPERM-NEXT:    eor x0, x18, x19
-; CHECK-BITPERM-NEXT:    eor x19, x16, x16, lsl #1
-; CHECK-BITPERM-NEXT:    extr x5, x25, x5, #2
-; CHECK-BITPERM-NEXT:    eor x0, x0, x12, lsr #1
-; CHECK-BITPERM-NEXT:    rbit x12, x23
-; CHECK-BITPERM-NEXT:    orr x17, x17, x25, lsr #2
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #2
-; CHECK-BITPERM-NEXT:    eor x25, x23, x23, lsl #1
-; CHECK-BITPERM-NEXT:    eor x24, x24, x24, lsl #8
-; CHECK-BITPERM-NEXT:    eor x20, x12, x12, lsl #1
-; CHECK-BITPERM-NEXT:    bic x1, x1, x0
-; CHECK-BITPERM-NEXT:    orr x5, x22, x5
-; CHECK-BITPERM-NEXT:    eor x26, x1, x1, lsl #1
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #4
-; CHECK-BITPERM-NEXT:    eor x25, x25, x25, lsl #2
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #2
-; CHECK-BITPERM-NEXT:    eor x24, x24, x24, lsl #16
-; CHECK-BITPERM-NEXT:    eor x12, x27, x27, lsl #32
-; CHECK-BITPERM-NEXT:    eor x26, x26, x26, lsl #2
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #8
-; CHECK-BITPERM-NEXT:    eor x22, x25, x25, lsl #4
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #4
-; CHECK-BITPERM-NEXT:    and x15, x15, x21
-; CHECK-BITPERM-NEXT:    eor x7, x7, x8
-; CHECK-BITPERM-NEXT:    eor x25, x26, x26, lsl #4
-; CHECK-BITPERM-NEXT:    and x26, x14, x4
-; CHECK-BITPERM-NEXT:    eor x14, x24, x24, lsl #32
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #8
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #16
-; CHECK-BITPERM-NEXT:    eor x22, x22, x22, lsl #8
-; CHECK-BITPERM-NEXT:    eor x24, x25, x25, lsl #8
-; CHECK-BITPERM-NEXT:    rbit x14, x14
-; CHECK-BITPERM-NEXT:    and x25, x5, x26
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #16
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #32
-; CHECK-BITPERM-NEXT:    eor x22, x22, x22, lsl #16
-; CHECK-BITPERM-NEXT:    eor x24, x24, x24, lsl #16
-; CHECK-BITPERM-NEXT:    eor x4, x4, x26
-; CHECK-BITPERM-NEXT:    extr x26, x15, x26, #4
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #32
-; CHECK-BITPERM-NEXT:    eor x19, x12, x19
-; CHECK-BITPERM-NEXT:    eor x22, x22, x22, lsl #32
-; CHECK-BITPERM-NEXT:    eor x24, x24, x24, lsl #32
-; CHECK-BITPERM-NEXT:    eor x14, x19, x14, lsr #1
-; CHECK-BITPERM-NEXT:    eor x21, x21, x15
-; CHECK-BITPERM-NEXT:    rbit x19, x20
-; CHECK-BITPERM-NEXT:    bic x23, x23, x22
-; CHECK-BITPERM-NEXT:    and x20, x17, x15
-; CHECK-BITPERM-NEXT:    eor x24, x22, x24
-; CHECK-BITPERM-NEXT:    orr x15, x21, x15, lsr #4
-; CHECK-BITPERM-NEXT:    eor x17, x17, x20
-; CHECK-BITPERM-NEXT:    eor x19, x24, x19, lsr #1
-; CHECK-BITPERM-NEXT:    rbit x24, x23
-; CHECK-BITPERM-NEXT:    orr x4, x4, x26
-; CHECK-BITPERM-NEXT:    eor x5, x5, x25
-; CHECK-BITPERM-NEXT:    extr x25, x20, x25, #4
-; CHECK-BITPERM-NEXT:    orr x17, x17, x20, lsr #4
-; CHECK-BITPERM-NEXT:    eor x21, x24, x24, lsl #1
-; CHECK-BITPERM-NEXT:    bic x1, x1, x19
-; CHECK-BITPERM-NEXT:    eor x24, x23, x23, lsl #1
-; CHECK-BITPERM-NEXT:    eor x26, x1, x1, lsl #1
-; CHECK-BITPERM-NEXT:    orr x5, x5, x25
-; CHECK-BITPERM-NEXT:    and x18, x18, x4
-; CHECK-BITPERM-NEXT:    eor x20, x21, x21, lsl #2
-; CHECK-BITPERM-NEXT:    eor x21, x24, x24, lsl #2
-; CHECK-BITPERM-NEXT:    and x0, x0, x15
-; CHECK-BITPERM-NEXT:    eor x24, x26, x26, lsl #2
-; CHECK-BITPERM-NEXT:    and x25, x5, x18
-; CHECK-BITPERM-NEXT:    eor x4, x4, x18
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #4
-; CHECK-BITPERM-NEXT:    eor x21, x21, x21, lsl #4
-; CHECK-BITPERM-NEXT:    extr x18, x0, x18, #8
-; CHECK-BITPERM-NEXT:    eor x24, x24, x24, lsl #4
-; CHECK-BITPERM-NEXT:    eor x15, x15, x0
-; CHECK-BITPERM-NEXT:    eor x5, x5, x25
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #8
-; CHECK-BITPERM-NEXT:    eor x21, x21, x21, lsl #8
-; CHECK-BITPERM-NEXT:    orr x15, x15, x0, lsr #8
-; CHECK-BITPERM-NEXT:    eor x24, x24, x24, lsl #8
-; CHECK-BITPERM-NEXT:    and x0, x17, x0
-; CHECK-BITPERM-NEXT:    orr x18, x4, x18
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #16
-; CHECK-BITPERM-NEXT:    eor x4, x21, x21, lsl #16
-; CHECK-BITPERM-NEXT:    and x22, x22, x18
-; CHECK-BITPERM-NEXT:    eor x21, x24, x24, lsl #16
-; CHECK-BITPERM-NEXT:    extr x24, x0, x25, #8
-; CHECK-BITPERM-NEXT:    and x19, x19, x15
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #32
-; CHECK-BITPERM-NEXT:    eor x17, x17, x0
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #32
-; CHECK-BITPERM-NEXT:    eor x21, x21, x21, lsl #32
-; CHECK-BITPERM-NEXT:    extr x25, x19, x22, #16
-; CHECK-BITPERM-NEXT:    orr x0, x17, x0, lsr #8
-; CHECK-BITPERM-NEXT:    rbit x20, x20
-; CHECK-BITPERM-NEXT:    eor x17, x18, x22
-; CHECK-BITPERM-NEXT:    orr x5, x5, x24
-; CHECK-BITPERM-NEXT:    eor x15, x15, x19
-; CHECK-BITPERM-NEXT:    eor x18, x4, x21
-; CHECK-BITPERM-NEXT:    orr x21, x17, x25
-; CHECK-BITPERM-NEXT:    and x17, x2, x6
-; CHECK-BITPERM-NEXT:    and x2, x5, x22
-; CHECK-BITPERM-NEXT:    orr x15, x15, x19, lsr #16
-; CHECK-BITPERM-NEXT:    and x19, x0, x19
-; CHECK-BITPERM-NEXT:    eor x18, x18, x20, lsr #1
-; CHECK-BITPERM-NEXT:    eor x5, x5, x2
-; CHECK-BITPERM-NEXT:    bic x20, x23, x4
-; CHECK-BITPERM-NEXT:    extr x2, x19, x2, #16
-; CHECK-BITPERM-NEXT:    eor x0, x0, x19
-; CHECK-BITPERM-NEXT:    and x22, x9, x6
-; CHECK-BITPERM-NEXT:    orr x9, x0, x19, lsr #16
-; CHECK-BITPERM-NEXT:    eor x0, x20, x20, lsl #1
-; CHECK-BITPERM-NEXT:    orr x2, x5, x2
-; CHECK-BITPERM-NEXT:    and x4, x4, x21
-; CHECK-BITPERM-NEXT:    and x5, x18, x15
-; CHECK-BITPERM-NEXT:    bic x18, x1, x18
-; CHECK-BITPERM-NEXT:    eor x0, x0, x0, lsl #2
-; CHECK-BITPERM-NEXT:    extr x1, x5, x4, #32
-; CHECK-BITPERM-NEXT:    rbit x19, x20
-; CHECK-BITPERM-NEXT:    eor x20, x21, x4
-; CHECK-BITPERM-NEXT:    eor x21, x18, x18, lsl #1
-; CHECK-BITPERM-NEXT:    bic x18, x13, x12
-; CHECK-BITPERM-NEXT:    eor x13, x0, x0, lsl #4
-; CHECK-BITPERM-NEXT:    orr x0, x20, x1
-; CHECK-BITPERM-NEXT:    eor x20, x21, x21, lsl #2
-; CHECK-BITPERM-NEXT:    eor x15, x15, x5
-; CHECK-BITPERM-NEXT:    and x4, x2, x4
-; CHECK-BITPERM-NEXT:    eor x13, x13, x13, lsl #8
-; CHECK-BITPERM-NEXT:    orr x15, x15, x5, lsr #32
-; CHECK-BITPERM-NEXT:    and x5, x9, x5
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #4
-; CHECK-BITPERM-NEXT:    eor x9, x9, x5
-; CHECK-BITPERM-NEXT:    eor x19, x19, x19, lsl #1
-; CHECK-BITPERM-NEXT:    eor x13, x13, x13, lsl #16
-; CHECK-BITPERM-NEXT:    eor x2, x2, x4
-; CHECK-BITPERM-NEXT:    extr x4, x5, x4, #32
-; CHECK-BITPERM-NEXT:    orr x9, x9, x5, lsr #32
-; CHECK-BITPERM-NEXT:    eor x5, x20, x20, lsl #8
-; CHECK-BITPERM-NEXT:    rbit x20, x18
-; CHECK-BITPERM-NEXT:    bic x21, x16, x14
-; CHECK-BITPERM-NEXT:    eor x16, x19, x19, lsl #2
-; CHECK-BITPERM-NEXT:    eor x19, x13, x13, lsl #32
-; CHECK-BITPERM-NEXT:    eor x13, x5, x5, lsl #16
-; CHECK-BITPERM-NEXT:    eor x5, x20, x20, lsl #1
-; CHECK-BITPERM-NEXT:    eor x1, x18, x18, lsl #1
-; CHECK-BITPERM-NEXT:    orr x2, x2, x4
-; CHECK-BITPERM-NEXT:    eor x4, x21, x21, lsl #1
-; CHECK-BITPERM-NEXT:    eor x16, x16, x16, lsl #4
-; CHECK-BITPERM-NEXT:    eor x5, x5, x5, lsl #2
-; CHECK-BITPERM-NEXT:    eor x1, x1, x1, lsl #2
-; CHECK-BITPERM-NEXT:    and x0, x19, x0
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #2
-; CHECK-BITPERM-NEXT:    eor x20, x13, x13, lsl #32
-; CHECK-BITPERM-NEXT:    and x13, x2, x0
-; CHECK-BITPERM-NEXT:    eor x5, x5, x5, lsl #4
-; CHECK-BITPERM-NEXT:    eor x1, x1, x1, lsl #4
-; CHECK-BITPERM-NEXT:    eor x0, x16, x16, lsl #8
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #4
-; CHECK-BITPERM-NEXT:    eor x13, x2, x13
-; CHECK-BITPERM-NEXT:    eor x16, x19, x20
-; CHECK-BITPERM-NEXT:    eor x5, x5, x5, lsl #8
-; CHECK-BITPERM-NEXT:    and x2, x17, x22
-; CHECK-BITPERM-NEXT:    and x19, x3, x8
-; CHECK-BITPERM-NEXT:    extr x20, x8, x22, #1
-; CHECK-BITPERM-NEXT:    eor x1, x1, x1, lsl #8
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #8
-; CHECK-BITPERM-NEXT:    eor x6, x6, x22
-; CHECK-BITPERM-NEXT:    eor x17, x17, x2
-; CHECK-BITPERM-NEXT:    extr x2, x19, x2, #1
-; CHECK-BITPERM-NEXT:    eor x5, x5, x5, lsl #16
-; CHECK-BITPERM-NEXT:    orr x6, x6, x20
-; CHECK-BITPERM-NEXT:    eor x1, x1, x1, lsl #16
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #16
-; CHECK-BITPERM-NEXT:    orr x17, x17, x2
-; CHECK-BITPERM-NEXT:    and x2, x10, x6
-; CHECK-BITPERM-NEXT:    eor x10, x5, x5, lsl #32
-; CHECK-BITPERM-NEXT:    eor x1, x1, x1, lsl #32
-; CHECK-BITPERM-NEXT:    eor x3, x3, x19
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #32
-; CHECK-BITPERM-NEXT:    orr x8, x7, x8, lsr #1
-; CHECK-BITPERM-NEXT:    orr x3, x3, x19, lsr #1
-; CHECK-BITPERM-NEXT:    rbit x10, x10
-; CHECK-BITPERM-NEXT:    bic x18, x18, x1
-; CHECK-BITPERM-NEXT:    and x5, x17, x2
-; CHECK-BITPERM-NEXT:    eor x4, x1, x4
-; CHECK-BITPERM-NEXT:    and x11, x11, x8
-; CHECK-BITPERM-NEXT:    eor x20, x18, x18, lsl #1
-; CHECK-BITPERM-NEXT:    eor x10, x4, x10, lsr #1
-; CHECK-BITPERM-NEXT:    rbit x4, x18
-; CHECK-BITPERM-NEXT:    and x7, x3, x11
-; CHECK-BITPERM-NEXT:    eor x17, x17, x5
-; CHECK-BITPERM-NEXT:    extr x5, x7, x5, #2
-; CHECK-BITPERM-NEXT:    eor x6, x6, x2
-; CHECK-BITPERM-NEXT:    bic x19, x21, x10
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #1
-; CHECK-BITPERM-NEXT:    extr x2, x11, x2, #2
-; CHECK-BITPERM-NEXT:    eor x21, x19, x19, lsl #1
-; CHECK-BITPERM-NEXT:    eor x20, x20, x20, lsl #2
-; CHECK-BITPERM-NEXT:    orr x17, x17, x5
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #2
-; CHECK-BITPERM-NEXT:    orr x2, x6, x2
-; CHECK-BITPERM-NEXT:    eor x8, x8, x11
-; CHECK-BITPERM-NEXT:    eor x21, x21, x21, lsl #2
-; CHECK-BITPERM-NEXT:    eor x5, x20, x20, lsl #4
-; CHECK-BITPERM-NEXT:    orr x11, x8, x11, lsr #2
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #4
-; CHECK-BITPERM-NEXT:    eor x0, x0, x0, lsl #16
-; CHECK-BITPERM-NEXT:    eor x3, x3, x7
-; CHECK-BITPERM-NEXT:    eor x6, x21, x21, lsl #4
-; CHECK-BITPERM-NEXT:    eor x8, x5, x5, lsl #8
-; CHECK-BITPERM-NEXT:    and x12, x12, x2
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #8
-; CHECK-BITPERM-NEXT:    orr x3, x3, x7, lsr #2
-; CHECK-BITPERM-NEXT:    and x14, x14, x11
-; CHECK-BITPERM-NEXT:    eor x5, x6, x6, lsl #8
-; CHECK-BITPERM-NEXT:    eor x8, x8, x8, lsl #16
-; CHECK-BITPERM-NEXT:    eor x0, x0, x0, lsl #32
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #16
-; CHECK-BITPERM-NEXT:    and x6, x17, x12
-; CHECK-BITPERM-NEXT:    eor x2, x2, x12
-; CHECK-BITPERM-NEXT:    eor x5, x5, x5, lsl #16
-; CHECK-BITPERM-NEXT:    eor x20, x8, x8, lsl #32
-; CHECK-BITPERM-NEXT:    extr x12, x14, x12, #4
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #32
-; CHECK-BITPERM-NEXT:    and x7, x3, x14
-; CHECK-BITPERM-NEXT:    rbit x0, x0
-; CHECK-BITPERM-NEXT:    eor x8, x5, x5, lsl #32
-; CHECK-BITPERM-NEXT:    bic x18, x18, x20
-; CHECK-BITPERM-NEXT:    extr x5, x7, x6, #4
-; CHECK-BITPERM-NEXT:    rbit x4, x4
-; CHECK-BITPERM-NEXT:    orr x12, x2, x12
-; CHECK-BITPERM-NEXT:    eor x17, x17, x6
-; CHECK-BITPERM-NEXT:    eor x8, x20, x8
-; CHECK-BITPERM-NEXT:    eor x11, x11, x14
-; CHECK-BITPERM-NEXT:    eor x3, x3, x7
-; CHECK-BITPERM-NEXT:    eor x2, x8, x4, lsr #1
-; CHECK-BITPERM-NEXT:    rbit x4, x18
-; CHECK-BITPERM-NEXT:    eor x8, x16, x0, lsr #1
-; CHECK-BITPERM-NEXT:    orr x16, x17, x5
-; CHECK-BITPERM-NEXT:    and x17, x1, x12
-; CHECK-BITPERM-NEXT:    eor x5, x18, x18, lsl #1
-; CHECK-BITPERM-NEXT:    bic x1, x19, x2
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #1
-; CHECK-BITPERM-NEXT:    orr x11, x11, x14, lsr #4
-; CHECK-BITPERM-NEXT:    eor x6, x1, x1, lsl #1
-; CHECK-BITPERM-NEXT:    and x0, x16, x17
-; CHECK-BITPERM-NEXT:    orr x3, x3, x7, lsr #4
-; CHECK-BITPERM-NEXT:    eor x14, x4, x4, lsl #2
-; CHECK-BITPERM-NEXT:    eor x4, x5, x5, lsl #2
-; CHECK-BITPERM-NEXT:    and x10, x10, x11
-; CHECK-BITPERM-NEXT:    eor x5, x6, x6, lsl #2
-; CHECK-BITPERM-NEXT:    extr x7, x10, x17, #8
-; CHECK-BITPERM-NEXT:    eor x12, x12, x17
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #4
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #4
-; CHECK-BITPERM-NEXT:    eor x11, x11, x10
-; CHECK-BITPERM-NEXT:    eor x5, x5, x5, lsl #4
-; CHECK-BITPERM-NEXT:    and x6, x3, x10
-; CHECK-BITPERM-NEXT:    orr x10, x11, x10, lsr #8
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #8
-; CHECK-BITPERM-NEXT:    eor x17, x4, x4, lsl #8
-; CHECK-BITPERM-NEXT:    eor x16, x16, x0
-; CHECK-BITPERM-NEXT:    eor x4, x5, x5, lsl #8
-; CHECK-BITPERM-NEXT:    extr x0, x6, x0, #8
-; CHECK-BITPERM-NEXT:    orr x12, x12, x7
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #16
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #16
-; CHECK-BITPERM-NEXT:    and x2, x2, x10
-; CHECK-BITPERM-NEXT:    eor x4, x4, x4, lsl #16
-; CHECK-BITPERM-NEXT:    orr x16, x16, x0
-; CHECK-BITPERM-NEXT:    and x0, x20, x12
-; CHECK-BITPERM-NEXT:    eor x14, x14, x14, lsl #32
-; CHECK-BITPERM-NEXT:    eor x11, x17, x17, lsl #32
-; CHECK-BITPERM-NEXT:    eor x12, x12, x0
-; CHECK-BITPERM-NEXT:    eor x17, x4, x4, lsl #32
-; CHECK-BITPERM-NEXT:    and x4, x16, x0
-; CHECK-BITPERM-NEXT:    extr x0, x2, x0, #16
-; CHECK-BITPERM-NEXT:    rbit x14, x14
-; CHECK-BITPERM-NEXT:    bic x18, x18, x11
-; CHECK-BITPERM-NEXT:    eor x3, x3, x6
-; CHECK-BITPERM-NEXT:    eor x17, x11, x17
-; CHECK-BITPERM-NEXT:    orr x12, x12, x0
-; CHECK-BITPERM-NEXT:    orr x3, x3, x6, lsr #8
-; CHECK-BITPERM-NEXT:    eor x14, x17, x14, lsr #1
-; CHECK-BITPERM-NEXT:    rbit x17, x18
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #1
-; CHECK-BITPERM-NEXT:    and x5, x3, x2
-; CHECK-BITPERM-NEXT:    eor x10, x10, x2
-; CHECK-BITPERM-NEXT:    eor x16, x16, x4
-; CHECK-BITPERM-NEXT:    bic x1, x1, x14
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #1
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #2
-; CHECK-BITPERM-NEXT:    eor x1, x1, x1, lsl #1
-; CHECK-BITPERM-NEXT:    extr x4, x5, x4, #16
-; CHECK-BITPERM-NEXT:    orr x10, x10, x2, lsr #16
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #2
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #4
-; CHECK-BITPERM-NEXT:    and x11, x11, x12
-; CHECK-BITPERM-NEXT:    eor x0, x1, x1, lsl #2
-; CHECK-BITPERM-NEXT:    eor x1, x3, x5
-; CHECK-BITPERM-NEXT:    orr x16, x16, x4
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #4
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #8
-; CHECK-BITPERM-NEXT:    orr x1, x1, x5, lsr #16
-; CHECK-BITPERM-NEXT:    eor x0, x0, x0, lsl #4
-; CHECK-BITPERM-NEXT:    and x14, x14, x10
-; CHECK-BITPERM-NEXT:    and x2, x16, x11
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #8
-; CHECK-BITPERM-NEXT:    eor x18, x18, x18, lsl #16
-; CHECK-BITPERM-NEXT:    extr x4, x14, x11, #32
-; CHECK-BITPERM-NEXT:    eor x0, x0, x0, lsl #8
-; CHECK-BITPERM-NEXT:    eor x11, x12, x11
-; CHECK-BITPERM-NEXT:    and x3, x1, x14
-; CHECK-BITPERM-NEXT:    eor x17, x17, x17, lsl #16
-; CHECK-BITPERM-NEXT:    eor x16, x16, x2
-; CHECK-BITPERM-NEXT:    extr x2, x3, x2, #32
-; CHECK-BITPERM-NEXT:    eor x0, x0, x0, lsl #16
-; CHECK-BITPERM-NEXT:    eor x10, x10, x14
-; CHECK-BITPERM-NEXT:    orr x11, x11, x4
-; CHECK-BITPERM-NEXT:    eor x12, x17, x17, lsl #32
-; CHECK-BITPERM-NEXT:    eor x17, x18, x18, lsl #32
-; CHECK-BITPERM-NEXT:    orr x10, x10, x14, lsr #32
-; CHECK-BITPERM-NEXT:    eor x18, x0, x0, lsl #32
-; CHECK-BITPERM-NEXT:    eor x0, x1, x3
-; CHECK-BITPERM-NEXT:    orr x16, x16, x2
-; CHECK-BITPERM-NEXT:    rbit x12, x12
-; CHECK-BITPERM-NEXT:    orr x3, x0, x3, lsr #32
-; CHECK-BITPERM-NEXT:    and x11, x17, x11
-; CHECK-BITPERM-NEXT:    eor x14, x17, x18
-; CHECK-BITPERM-NEXT:    and x15, x9, x15
-; CHECK-BITPERM-NEXT:    and x11, x16, x11
-; CHECK-BITPERM-NEXT:    eor x12, x14, x12, lsr #1
-; CHECK-BITPERM-NEXT:    and x10, x3, x10
-; CHECK-BITPERM-NEXT:    and x8, x15, x8
-; CHECK-BITPERM-NEXT:    ldp x20, x19, [sp, #64] // 16-byte Folded Reload
-; CHECK-BITPERM-NEXT:    eor x11, x16, x11
-; CHECK-BITPERM-NEXT:    ldp x22, x21, [sp, #48] // 16-byte Folded Reload
-; CHECK-BITPERM-NEXT:    and x10, x10, x12
-; CHECK-BITPERM-NEXT:    ldp x24, x23, [sp, #32] // 16-byte Folded Reload
-; CHECK-BITPERM-NEXT:    orr x0, x13, x8
-; CHECK-BITPERM-NEXT:    ldp x26, x25, [sp, #16] // 16-byte Folded Reload
-; CHECK-BITPERM-NEXT:    eor x1, x9, x8
-; CHECK-BITPERM-NEXT:    orr x2, x11, x10
-; CHECK-BITPERM-NEXT:    eor x3, x3, x10
-; CHECK-BITPERM-NEXT:    ldr x27, [sp], #80 // 8-byte Folded Reload
+; CHECK-BITPERM-NEXT:    fmov d0, x5
+; CHECK-BITPERM-NEXT:    fmov d1, x1
+; CHECK-BITPERM-NEXT:    fmov d2, x0
+; CHECK-BITPERM-NEXT:    fmov d3, x7
+; CHECK-BITPERM-NEXT:    fmov d4, x3
+; CHECK-BITPERM-NEXT:    fmov d5, x2
+; CHECK-BITPERM-NEXT:    ptrue p0.d
+; CHECK-BITPERM-NEXT:    bext z0.d, z1.d, z0.d
+; CHECK-BITPERM-NEXT:    fmov d1, x4
+; CHECK-BITPERM-NEXT:    bext z2.d, z2.d, z1.d
+; CHECK-BITPERM-NEXT:    cnt z1.d, p0/m, z1.d
+; CHECK-BITPERM-NEXT:    fmov x8, d0
+; CHECK-BITPERM-NEXT:    lsr x13, x8, #1
+; CHECK-BITPERM-NEXT:    fmov x9, d1
+; CHECK-BITPERM-NEXT:    lsl x10, x8, x9
+; CHECK-BITPERM-NEXT:    cmp x9, #64
+; CHECK-BITPERM-NEXT:    mvn w9, w9
+; CHECK-BITPERM-NEXT:    lsr x9, x13, x9
+; CHECK-BITPERM-NEXT:    csel x1, x8, x9, eq
+; CHECK-BITPERM-NEXT:    bext z3.d, z4.d, z3.d
+; CHECK-BITPERM-NEXT:    fmov d4, x6
+; CHECK-BITPERM-NEXT:    fmov x11, d2
+; CHECK-BITPERM-NEXT:    orr x10, x10, x11
+; CHECK-BITPERM-NEXT:    csel x0, x11, x10, eq
+; CHECK-BITPERM-NEXT:    bext z5.d, z5.d, z4.d
+; CHECK-BITPERM-NEXT:    cnt z4.d, p0/m, z4.d
+; CHECK-BITPERM-NEXT:    fmov x12, d3
+; CHECK-BITPERM-NEXT:    lsr x15, x12, #1
+; CHECK-BITPERM-NEXT:    fmov x14, d4
+; CHECK-BITPERM-NEXT:    lsl x13, x12, x14
+; CHECK-BITPERM-NEXT:    mvn w16, w14
+; CHECK-BITPERM-NEXT:    cmp x14, #64
+; CHECK-BITPERM-NEXT:    lsr x10, x15, x16
+; CHECK-BITPERM-NEXT:    csel x3, x12, x10, eq
+; CHECK-BITPERM-NEXT:    fmov x11, d5
+; CHECK-BITPERM-NEXT:    orr x8, x13, x11
+; CHECK-BITPERM-NEXT:    csel x2, x11, x8, eq
 ; CHECK-BITPERM-NEXT:    ret
 entry:
   %s = call <2 x i128> @llvm.pext.v2i128(<2 x i128> %d, <2 x i128> %e)
