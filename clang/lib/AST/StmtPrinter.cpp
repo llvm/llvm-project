@@ -123,7 +123,7 @@ namespace {
     void PrintRawDeclStmt(const DeclStmt *S);
     void PrintRawIfStmt(IfStmt *If);
     void PrintRawCXXCatchStmt(CXXCatchStmt *Catch);
-    void PrintCallArgs(CallExpr *E);
+    void PrintCallArgs(CallExpr *E, unsigned FirstArg = 0);
     void PrintRawSEHExceptHandler(SEHExceptStmt *S);
     void PrintRawSEHFinallyStmt(SEHFinallyStmt *S);
     void PrintOMPExecutableDirective(OMPExecutableDirective *S,
@@ -1883,14 +1883,15 @@ void StmtPrinter::VisitOMPIteratorExpr(OMPIteratorExpr *Node) {
   OS << ")";
 }
 
-void StmtPrinter::PrintCallArgs(CallExpr *Call) {
-  for (unsigned i = 0, e = Call->getNumArgs(); i != e; ++i) {
+void StmtPrinter::PrintCallArgs(CallExpr *Call, unsigned FirstArg) {
+  llvm::ListSeparator Sep;
+  for (unsigned i = FirstArg, e = Call->getNumArgs(); i != e; ++i) {
     if (isa<CXXDefaultArgExpr>(Call->getArg(i))) {
       // Don't print any defaulted arguments
       break;
     }
 
-    if (i) OS << ", ";
+    OS << Sep;
     PrintExpr(Call->getArg(i));
   }
 }
@@ -2240,12 +2241,7 @@ void StmtPrinter::VisitCXXOperatorCallExpr(CXXOperatorCallExpr *Node) {
   } else if (Kind == OO_Call || Kind == OO_Subscript) {
     PrintExpr(Node->getArg(0));
     OS << (Kind == OO_Call ? '(' : '[');
-    for (unsigned ArgIdx = 1; ArgIdx < Node->getNumArgs(); ++ArgIdx) {
-      if (ArgIdx > 1)
-        OS << ", ";
-      if (!isa<CXXDefaultArgExpr>(Node->getArg(ArgIdx)))
-        PrintExpr(Node->getArg(ArgIdx));
-    }
+    PrintCallArgs(Node, /*FirstArg=*/1);
     OS << (Kind == OO_Call ? ')' : ']');
   } else if (Node->getNumArgs() == 1) {
     OS << getOperatorSpelling(Kind) << ' ';
@@ -2833,6 +2829,14 @@ void StmtPrinter::VisitSubstNonTypeTemplateParmPackExpr(
 
 void StmtPrinter::VisitSubstNonTypeTemplateParmExpr(
                                        SubstNonTypeTemplateParmExpr *Node) {
+  // A template argument value with no source spelling is printed as a
+  // template argument value
+  if (auto *CE = dyn_cast<ConstantExpr>(Node->getReplacement());
+      CE && isa<OpaqueValueExpr>(CE->getSubExpr()) && CE->hasAPValueResult()) {
+    CE->getAPValueResult().printPretty(OS, Policy, Node->getParameterType(),
+                                       Context);
+    return;
+  }
   Visit(Node->getReplacement());
 }
 

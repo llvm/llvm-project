@@ -11618,6 +11618,12 @@ SDValue SITargetLowering::LowerINTRINSIC_WO_CHAIN(SDValue Op,
   case Intrinsic::amdgcn_mul_i24:
     return DAG.getNode(AMDGPUISD::MUL_I24, DL, VT, Op.getOperand(1),
                        Op.getOperand(2));
+  case Intrinsic::amdgcn_mulhi_u24:
+    return DAG.getNode(AMDGPUISD::MULHI_U24, DL, VT, Op.getOperand(1),
+                       Op.getOperand(2));
+  case Intrinsic::amdgcn_mulhi_i24:
+    return DAG.getNode(AMDGPUISD::MULHI_I24, DL, VT, Op.getOperand(1),
+                       Op.getOperand(2));
 
   case Intrinsic::amdgcn_log_clamp: {
     if (Subtarget->getGeneration() < AMDGPUSubtarget::VOLCANIC_ISLANDS)

@@ -11,6 +11,7 @@ add_flangrt_unittest(FlangCufRuntimeTests
   AllocatorCUF.cpp
   DefaultStream.cpp
   Memory.cpp
+  StreamCapture.cpp
 )
 
 target_link_libraries(FlangCufRuntimeTests

@@ -9,7 +9,7 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.3, [Shader, Linkage, GroupNo
   // CHECK-LABEL: @group_non_uniform_ballot
   spirv.func @group_non_uniform_ballot(%predicate: i1) -> vector<4xi32> "None" {
     // CHECK: %{{.*}} = spirv.GroupNonUniformBallot <Subgroup> %{{.*}}: vector<4xi32>
-  %0 = spirv.GroupNonUniformBallot <Subgroup> %predicate : vector<4xi32>
+    %0 = spirv.GroupNonUniformBallot <Subgroup> %predicate : vector<4xi32>
     spirv.ReturnValue %0: vector<4xi32>
   }
 
@@ -113,54 +113,63 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.3, [Shader, Linkage, GroupNo
     spirv.ReturnValue %0: i32
   }
 
+  // CHECK-LABEL: @group_non_uniform_shuffle
   spirv.func @group_non_uniform_shuffle(%val: f32, %id: i32) -> f32 "None" {
     // CHECK: %{{.+}} = spirv.GroupNonUniformShuffle <Subgroup> %{{.+}}, %{{.+}} : f32, i32
     %0 = spirv.GroupNonUniformShuffle <Subgroup> %val, %id : f32, i32
     spirv.ReturnValue %0: f32
   }
 
+  // CHECK-LABEL: @group_non_uniform_shuffle_up
   spirv.func @group_non_uniform_shuffle_up(%val: f32, %id: i32) -> f32 "None" {
     // CHECK: %{{.+}} = spirv.GroupNonUniformShuffleUp <Subgroup> %{{.+}}, %{{.+}} : f32, i32
     %0 = spirv.GroupNonUniformShuffleUp <Subgroup> %val, %id : f32, i32
     spirv.ReturnValue %0: f32
   }
 
+  // CHECK-LABEL: @group_non_uniform_shuffle_down
   spirv.func @group_non_uniform_shuffle_down(%val: f32, %id: i32) -> f32 "None" {
     // CHECK: %{{.+}} = spirv.GroupNonUniformShuffleDown <Subgroup> %{{.+}}, %{{.+}} : f32, i32
     %0 = spirv.GroupNonUniformShuffleDown <Subgroup> %val, %id : f32, i32
     spirv.ReturnValue %0: f32
   }
 
+  // CHECK-LABEL: @group_non_uniform_shuffle_xor
   spirv.func @group_non_uniform_shuffle_xor(%val: f32, %id: i32) -> f32 "None" {
     // CHECK: %{{.+}} = spirv.GroupNonUniformShuffleXor <Subgroup> %{{.+}}, %{{.+}} : f32, i32
     %0 = spirv.GroupNonUniformShuffleXor <Subgroup> %val, %id : f32, i32
     spirv.ReturnValue %0: f32
   }
 
+  // CHECK-LABEL: @group_non_uniform_all
   spirv.func @group_non_uniform_all(%pred: i1) -> i1 "None" {
     // CHECK: %{{.+}} = spirv.GroupNonUniformAll <Subgroup> %{{.+}} : i1
     %0 = spirv.GroupNonUniformAll <Subgroup> %pred : i1
     spirv.ReturnValue %0: i1
   }
 
+  // CHECK-LABEL: @group_non_uniform_any
   spirv.func @group_non_uniform_any(%pred: i1) -> i1 "None" {
     // CHECK: %{{.+}} = spirv.GroupNonUniformAny <Subgroup> %{{.+}} : i1
     %0 = spirv.GroupNonUniformAny <Subgroup> %pred : i1
     spirv.ReturnValue %0: i1
   }
 
+  // CHECK-LABEL: @group_non_uniform_all_equal
   spirv.func @group_non_uniform_all_equal(%val: vector<4xi32>) -> i1 "None" {
     // CHECK: %{{.+}} = spirv.GroupNonUniformAllEqual <Subgroup> %{{.+}} : vector<4xi32>, i1
     %0 = spirv.GroupNonUniformAllEqual <Subgroup> %val : vector<4xi32>, i1
     spirv.ReturnValue %0: i1
   }
 
+  // CHECK-LABEL: @group_non_uniform_quad_swap_vec
   spirv.func @group_non_uniform_quad_swap_vec(%val: vector<4xf32>) -> vector<4xf32> "None" {
     // CHECK: %{{.+}} = spirv.GroupNonUniformQuadSwap <Subgroup> <Vertical> %{{.+}} : vector<4xf32>
     %0 = spirv.GroupNonUniformQuadSwap <Subgroup> <Vertical> %val : vector<4xf32>
     spirv.ReturnValue %0: vector<4xf32>
   }
 
+  // CHECK-LABEL: @group_non_uniform_quad_swap_scalar
   spirv.func @group_non_uniform_quad_swap_scalar(%val: f32) -> f32 "None" {
     // CHECK: %{{.+}} = spirv.GroupNonUniformQuadSwap <Subgroup> <Horizontal> %{{.+}} : f32
     %0 = spirv.GroupNonUniformQuadSwap <Subgroup> <Horizontal> %val : f32
@@ -169,8 +178,15 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.3, [Shader, Linkage, GroupNo
 
   // CHECK-LABEL: @group_non_uniform_ballot_bit_count
   spirv.func @group_non_uniform_ballot_bit_count(%value: vector<4xi32>) -> i32 "None" {
-    // CHECK: spirv.GroupNonUniformBallotBitCount <Subgroup> <Reduce> {{%.*}} : vector<4xi32> -> i32
+    // CHECK: spirv.GroupNonUniformBallotBitCount <Subgroup> <Reduce> {{%.+}} : vector<4xi32> -> i32
     %0 = spirv.GroupNonUniformBallotBitCount <Subgroup> <Reduce> %value : vector<4xi32> -> i32
     spirv.ReturnValue %0 : i32
+  }
+
+  // CHECK-LABEL: @group_non_uniform_ballot_bit_extract
+  spirv.func @group_non_uniform_ballot_bit_extract(%value : vector<4xi32>, %index : i32) -> i1 "None" {
+    // CHECK: {{%.*}} = spirv.GroupNonUniformBallotBitExtract <Subgroup> {{%.+}}, {{%.+}} : vector<4xi32>, i32 -> i1
+    %0 = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, i32 -> i1
+    spirv.ReturnValue %0 : i1
   }
 }
