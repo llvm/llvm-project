@@ -1690,7 +1690,7 @@ define amdgpu_cs_chain void @chain_to_chain_many_sgprs(<36 x i32> inreg %a, <3 x
 
 ; The amdgpu_cs caller receives its own inreg args in s0-s34, but the callee
 ; skips s[32:34], so the last three have to be moved to s35-s37. The caller also
-; uses a stack pointer (s32) and a frame pointer (s33), which we should make sure
+; uses a stack pointer and a frame pointer, which we should make sure
 ; don't conflict with the incoming arguments.
 define amdgpu_cs void @cs_to_chain_many_sgprs(<35 x i32> inreg %a, <3 x i32> %b) #1 {
 ; GISEL-GFX11-LABEL: cs_to_chain_many_sgprs:
