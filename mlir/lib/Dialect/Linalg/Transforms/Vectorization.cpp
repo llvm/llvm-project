@@ -2777,6 +2777,13 @@ struct PadOpVectorizationWithTransferReadPattern
     if (xferOp.hasOutOfBoundsDim() || xferOp.getMask() || xferOp.isMasked())
       return failure();
 
+    // This pattern matches tensor.pad rather than vector.transfer_read, so the
+    // insertion point is before tensor.pad (i.e. _possibly_ before indices for
+    // xfer_read are defined). Update it to just before xfer_read that's about
+    // the be replaced.
+    OpBuilder::InsertionGuard guard(rewriter);
+    rewriter.setInsertionPoint(xferOp);
+
     Value newRead = mlir::vector::createReadOrMaskedRead(
         rewriter, xferOp.getLoc(), padOp.getSource(), xferOp.getVectorType(),
         padValue,
