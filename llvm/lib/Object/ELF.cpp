@@ -785,7 +785,8 @@ public:
       assert(RelaSec &&
              "Can't read a SHT_LLVM_BB_ADDR_MAP section in a relocatable "
              "object file without providing a relocation section.");
-      if (RelaSec->sh_type == ELF::SHT_CREL) {
+      switch (RelaSec->sh_type) {
+      case ELF::SHT_CREL: {
         Expected<typename ELFFile<ELFT>::RelsOrRelas> Relas =
             EF.crels(*RelaSec);
         if (!Relas)
@@ -794,7 +795,9 @@ public:
                              toString(Relas.takeError()));
         for (typename ELFFile<ELFT>::Elf_Rela Rela : std::get<1>(*Relas))
           FunctionOffsetTranslations[Rela.r_offset] = Rela.r_addend;
-      } else if (RelaSec->sh_type == ELF::SHT_REL) {
+        break;
+      }
+      case ELF::SHT_REL: {
         Expected<typename ELFFile<ELFT>::Elf_Rel_Range> Rels =
             EF.rels(*RelaSec);
         if (!Rels)
@@ -803,7 +806,9 @@ public:
                              toString(Rels.takeError()));
         for (typename ELFFile<ELFT>::Elf_Rel Rel : *Rels)
           FunctionOffsetTranslations[Rel.r_offset] = std::nullopt;
-      } else {
+        break;
+      }
+      default: {
         Expected<typename ELFFile<ELFT>::Elf_Rela_Range> Relas =
             EF.relas(*RelaSec);
         if (!Relas)
@@ -812,6 +817,8 @@ public:
                              toString(Relas.takeError()));
         for (typename ELFFile<ELFT>::Elf_Rela Rela : *Relas)
           FunctionOffsetTranslations[Rela.r_offset] = Rela.r_addend;
+        break;
+      }
       }
     }
 
