@@ -1727,8 +1727,10 @@ public:
 
     // If we are running an RPC server we want to wake up the server thread
     // whenever there is a kernel running and let it sleep otherwise.
-    if (Device.getRPCServer())
-      Device.Plugin.getRPCServer().Thread->notify();
+    // Read once: an image loaded during the launch may set the server.
+    RPCServerTy *RPCServer = Device.getRPCServer();
+    if (RPCServer)
+      RPCServer->Thread->notify();
 
     // Push the kernel with the output signal and an input signal (optional)
     if (auto Err = Queue->pushKernelLaunch(Kernel, KernelArgs, NumThreads,
@@ -1737,7 +1739,7 @@ public:
       return Err;
 
     // Register a callback to indicate when the kernel is complete.
-    if (Device.getRPCServer()) {
+    if (RPCServer) {
       if (auto Err = Slots[Curr].schedCallback(
               [](void *Data) -> llvm::Error {
                 GenericPluginTy &Plugin =
@@ -3115,6 +3117,7 @@ struct AMDGPUDeviceTy : public GenericDeviceTy, AMDGenericDeviceTy {
 
   /// In cases of mixed wave32 and wave64 code we need to over-alloacte memory.
   uint32_t getRPCNumLanes() const override {
+    std::lock_guard<std::mutex> Lock(MaxWavefrontSizeMutex);
     return MaxWavefrontSize ? MaxWavefrontSize : getWarpSize();
   }
 
@@ -3141,8 +3144,10 @@ struct AMDGPUDeviceTy : public GenericDeviceTy, AMDGenericDeviceTy {
     if (Error Err = AMDImage->loadExecutable(*this))
       return std::move(Err);
 
-    if (uint32_t WFS = AMDImage->getMaxWavefrontSize())
+    if (uint32_t WFS = AMDImage->getMaxWavefrontSize()) {
+      std::lock_guard<std::mutex> Lock(MaxWavefrontSizeMutex);
       MaxWavefrontSize = std::max(MaxWavefrontSize, WFS);
+    }
 
     return AMDImage;
   }
@@ -4274,6 +4279,9 @@ private:
 
   /// The largest wavefront size across all loaded images, used for RPC.
   uint32_t MaxWavefrontSize = 0;
+
+  /// Protects MaxWavefrontSize.
+  mutable std::mutex MaxWavefrontSizeMutex;
 
   /// Reference to the host device.
   AMDHostDeviceTy &HostDevice;
