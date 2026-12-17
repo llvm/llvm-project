@@ -146,6 +146,49 @@ define void @foo(ptr %ptr, i64 %val, ptr %ptrY) {
   EXPECT_FALSE(*sandboxir::Utils::atLowerAddress(L3, V3L3, SE));
 }
 
+TEST_F(UtilsTest, GetPointerDiffInBytesLargeDistance) {
+  parseIR(C, R"IR(
+define void @foo(ptr %ptr) {
+  %gepFar = getelementptr i8, ptr %ptr, i64 4294967297
+  %gepNear = getelementptr i8, ptr %ptr, i64 1
+
+  store i8 0, ptr %ptr
+  store i8 0, ptr %gepFar
+  store i8 0, ptr %gepNear
+  ret void
+}
+)IR");
+  llvm::Function &LLVMF = *M->getFunction("foo");
+  DominatorTree DT(LLVMF);
+  TargetLibraryInfoImpl TLII(M->getTargetTriple());
+  TargetLibraryInfo TLI(TLII);
+  DataLayout DL(M->getDataLayout());
+  AssumptionCache AC(LLVMF);
+  BasicAAResult BAA(DL, LLVMF, TLI, AC, &DT);
+  AAResults AA(TLI);
+  AA.addAAResult(BAA);
+  LoopInfo LI(DT);
+  ScalarEvolution SE(LLVMF, TLI, AC, DT, LI);
+  sandboxir::Context Ctx(C);
+
+  auto &F = *Ctx.createFunction(&LLVMF);
+  auto &BB = *F.begin();
+  auto It = std::next(BB.begin(), 2);
+  auto *St0 = cast<sandboxir::StoreInst>(&*It++);
+  auto *StFar = cast<sandboxir::StoreInst>(&*It++);
+  auto *StNear = cast<sandboxir::StoreInst>(&*It++);
+
+  // A distance that does not fit in 32 bits must not be truncated.
+  // The result is the distance from the first access to the second.
+  EXPECT_EQ(*sandboxir::Utils::getPointerDiffInBytes(St0, StFar, SE),
+            4294967297LL);
+  EXPECT_EQ(*sandboxir::Utils::getPointerDiffInBytes(StFar, St0, SE),
+            -4294967297LL);
+  EXPECT_EQ(*sandboxir::Utils::getPointerDiffInBytes(St0, StNear, SE), 1);
+  EXPECT_TRUE(*sandboxir::Utils::atLowerAddress(St0, StFar, SE));
+  EXPECT_FALSE(*sandboxir::Utils::atLowerAddress(StFar, St0, SE));
+}
+
 TEST_F(UtilsTest, GetExpected) {
   parseIR(C, R"IR(
 define float @foo(float %v, ptr %ptr) {
