@@ -8616,8 +8616,7 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
     }
     return true;
   case Intrinsic::amdgcn_endpgm:
-    // s_endpgm is a terminator, but the call need not end its block (see
-    // SITargetLowering::LowerINTRINSIC_VOID).
+    // In divergent control flow, the call can be followed by a branch.
     return legalizeTrapEndpgm(Helper, MI);
   case Intrinsic::amdgcn_if:
   case Intrinsic::amdgcn_else: {
