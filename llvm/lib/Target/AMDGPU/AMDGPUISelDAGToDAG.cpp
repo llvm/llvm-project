@@ -4679,7 +4679,7 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     //                          1     0     1
     //                          1     1     0
     //                          1     1     1
-    const uint8_t *SrcBits = AMDGPU::BitOp3SrcBits;
+    ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
     if (auto *C = dyn_cast<ConstantSDNode>(Op)) {
       if (C->isAllOnes()) {
@@ -4798,7 +4798,7 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(SDValue In,
     // findSlot: locate the Src slot a getOperandBits result depends on,
     // including negated (XOR with -1) patterns that getOperandBits
     // resolves via the NOT shortcut (~SrcBits[I]).
-    const uint8_t *SrcBitsConst = AMDGPU::BitOp3SrcBits;
+    ArrayRef<uint8_t> SrcBitsConst = AMDGPU::BitOp3SrcBits;
     auto findSlot = [&](uint8_t Bits, SDValue Op,
                         const SmallVectorImpl<SDValue> &S) -> int {
       SDValue NegatedInner;

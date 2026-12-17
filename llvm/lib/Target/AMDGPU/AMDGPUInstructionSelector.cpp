@@ -4234,7 +4234,7 @@ static std::pair<unsigned, uint8_t> BitOp3_Op(Register R,
     //                          1     0     1
     //                          1     1     0
     //                          1     1     1
-    const uint8_t *SrcBits = AMDGPU::BitOp3SrcBits;
+    ArrayRef<uint8_t> SrcBits = AMDGPU::BitOp3SrcBits;
 
     if (mi_match(Op, MRI, m_AllOnesInt())) {
       Bits = 0xff;
