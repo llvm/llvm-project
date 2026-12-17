@@ -111,8 +111,8 @@ TEST(AddressSanitizer, ReportReceiverDoubleFree) {
       "RR: start AddressSanitizer double-free"
       " \\| address addr=0x.* size=0 kind=0"
       " \\| address addr=0x.* size=16 kind=1"
-      " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
-      " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
+      " \\| stack kind=2 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
+      " \\| stack kind=1 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
       " \\| finish");
 }
 
@@ -122,8 +122,8 @@ TEST(AddressSanitizer, ReportReceiverUseAfterFree) {
       "RR: start AddressSanitizer heap-use-after-free"
       " \\| address addr=0x.* size=1 kind=0"
       " \\| address addr=0x.* size=16 kind=1"
-      " \\| stack kind=3 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
-      " \\| stack kind=2 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
+      " \\| stack kind=2 os_tid!=0:1 desc=Freed size=1 frame0=0xa123"
+      " \\| stack kind=1 os_tid!=0:1 desc=Allocated size=1 frame0=0xa123"
       " \\| finish");
 }
 

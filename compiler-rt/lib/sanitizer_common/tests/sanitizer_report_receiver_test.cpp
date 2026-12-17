@@ -69,15 +69,15 @@ TEST_F(ReportReceiverTest, EventsInOrder) {
     const uptr frames[] = {1, 2, 3};
     notifier.NotifyStack(StackTrace(frames, 3), kReportStackAllocation, "alloc",
                          77);
-    notifier.NotifyStack(StackTrace(frames, 1), kReportStackFault, nullptr, 5);
+    notifier.NotifyStack(StackTrace(frames, 1), kReportStackOther, nullptr, 5);
   }
 
   ASSERT_EQ(r->events.size(), 6u);
   EXPECT_EQ(r->events[0], "start TestSanitizer test-error");
   EXPECT_EQ(r->events[1], "address 4096 16 1");
   EXPECT_EQ(r->events[2], "address 0 4 0");
-  EXPECT_EQ(r->events[3], "stack 1 2 3 2 t77 alloc");
-  EXPECT_EQ(r->events[4], "stack 1 1 t5 <null>");
+  EXPECT_EQ(r->events[3], "stack 1 2 3 1 t77 alloc");
+  EXPECT_EQ(r->events[4], "stack 1 0 t5 <null>");
   EXPECT_EQ(r->events[5], "finish");
 }
 

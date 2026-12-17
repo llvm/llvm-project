@@ -22,12 +22,9 @@ struct StackTrace;
 
 // Role of a stack within a report.
 enum ReportStackKind {
-  // Anything that is not an allocation, deallocation, or fault stack.
   kReportStackOther = 0,
-  // Stack of the offending operation itself.
-  kReportStackFault = 1,
-  kReportStackAllocation = 2,
-  kReportStackDeallocation = 3,
+  kReportStackAllocation = 1,
+  kReportStackDeallocation = 2,
 };
 
 // Role of an address passed to OnAddress.

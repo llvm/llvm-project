@@ -61,16 +61,13 @@ TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
   ASSERT_GE(e.size(), 4u);
   EXPECT_EQ(e.front(), "start ThreadSanitizer data-race");
   EXPECT_EQ(e.back(), "finish");
-  int fault_addresses = 0, fault_stacks = 0, other_stacks = 0;
+  int fault_addresses = 0, stacks = 0;
   for (const std::string& ev : e) {
     if (ev == "address kind=0")
       fault_addresses++;
-    if (ev == "stack kind=1 os_tid=nonzero frames=yes")
-      fault_stacks++;
     if (ev == "stack kind=0 os_tid=nonzero frames=yes")
-      other_stacks++;
+      stacks++;
   }
   EXPECT_EQ(fault_addresses, 1);
-  EXPECT_EQ(fault_stacks, 1);
-  EXPECT_GE(other_stacks, 1);
+  EXPECT_GE(stacks, 2);
 }

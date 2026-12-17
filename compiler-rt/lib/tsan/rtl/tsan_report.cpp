@@ -315,8 +315,7 @@ static void NotifyFromReportDesc(ReportNotifier& notifier,
     const bool first = i == 0;
     if (first)
       notifier.NotifyAddress(mop->addr, mop->size, kReportAddressFault);
-    NotifyStack(notifier, mop->stack_trace,
-                first ? kReportStackFault : kReportStackOther,
+    NotifyStack(notifier, mop->stack_trace, kReportStackOther,
                 mop->external_tag == kExternalTagNone
                     ? MopDesc(first, mop->write, mop->atomic)
                     : ExternalMopDesc(first, mop->write),
