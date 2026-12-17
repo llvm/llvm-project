@@ -235,11 +235,14 @@ std::string NVVM::MBarrierTryWaitParityOp::getPtx() {
   bool isShared = isPtrInSharedCTASpace(getAddr());
   llvm::StringRef space = isShared ? ".shared" : "";
 
+  // P1 is each thread's own try_wait result, and a thread can time out before
+  // the phase completes, so the exit branch may diverge and must not be marked
+  // `.uni`. The unconditional back edge is taken by every active thread.
   return llvm::formatv("{\n\t"
                        ".reg .pred       P1; \n\t"
                        "LAB_WAIT: \n\t"
                        "mbarrier.try_wait.parity{0}.b64 P1, [%0], %1, %2; \n\t"
-                       "@P1 bra.uni DONE; \n\t"
+                       "@P1 bra DONE; \n\t"
                        "bra.uni     LAB_WAIT; \n\t"
                        "DONE: \n\t"
                        "}",
