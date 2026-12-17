@@ -10,8 +10,6 @@ define hidden { i32, i32, i32, i32 } @bb2053_inner_loop(ptr nocapture %base0, pt
 ; CHECK:         .functype bb2053_inner_loop (i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32) -> ()
 ; CHECK-NEXT:    .local i32, i32, v128, v128, v128, v128, v128, i32, i32, i32, i32, i32, i32, v128, v128, v128, v128, v128
 ; CHECK-NEXT:  # %bb.0: # %entry
-; CHECK-NEXT:    i32.const 0
-; CHECK-NEXT:    local.set 11
 ; CHECK-NEXT:    block
 ; CHECK-NEXT:    block
 ; CHECK-NEXT:    block
@@ -26,7 +24,6 @@ define hidden { i32, i32, i32, i32 } @bb2053_inner_loop(ptr nocapture %base0, pt
 ; CHECK-NEXT:  .LBB0_2: # %vector.ph
 ; CHECK-NEXT:    end_block # label2:
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 13
 ; CHECK-NEXT:    local.get 10
 ; CHECK-NEXT:    i32x4.replace_lane 0
 ; CHECK-NEXT:    local.set 14
@@ -392,8 +389,6 @@ define hidden { i32, i32, i32, i32 } @bb2053_inner_loop(ptr nocapture %base0, pt
 ; MAX-BANDWIDTH:         .functype bb2053_inner_loop (i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32) -> ()
 ; MAX-BANDWIDTH-NEXT:    .local i32, i32, v128, v128, v128, v128, v128, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128
 ; MAX-BANDWIDTH-NEXT:  # %bb.0: # %entry
-; MAX-BANDWIDTH-NEXT:    i32.const 0
-; MAX-BANDWIDTH-NEXT:    local.set 11
 ; MAX-BANDWIDTH-NEXT:    block
 ; MAX-BANDWIDTH-NEXT:    block
 ; MAX-BANDWIDTH-NEXT:    block
@@ -408,7 +403,6 @@ define hidden { i32, i32, i32, i32 } @bb2053_inner_loop(ptr nocapture %base0, pt
 ; MAX-BANDWIDTH-NEXT:  .LBB0_2: # %vector.ph
 ; MAX-BANDWIDTH-NEXT:    end_block # label2:
 ; MAX-BANDWIDTH-NEXT:    v128.const 0, 0, 0, 0
-; MAX-BANDWIDTH-NEXT:    local.tee 13
 ; MAX-BANDWIDTH-NEXT:    local.get 10
 ; MAX-BANDWIDTH-NEXT:    i32x4.replace_lane 0
 ; MAX-BANDWIDTH-NEXT:    local.set 14
@@ -1082,8 +1076,6 @@ define hidden { i32, i32, i32, i32 } @bb2053_inner_loop(ptr nocapture %base0, pt
 ; RELAXED-MAX-BANDWIDTH:         .functype bb2053_inner_loop (i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32) -> ()
 ; RELAXED-MAX-BANDWIDTH-NEXT:    .local i32, i32, v128, v128, v128, v128, v128, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128
 ; RELAXED-MAX-BANDWIDTH-NEXT:  # %bb.0: # %entry
-; RELAXED-MAX-BANDWIDTH-NEXT:    i32.const 0
-; RELAXED-MAX-BANDWIDTH-NEXT:    local.set 11
 ; RELAXED-MAX-BANDWIDTH-NEXT:    block
 ; RELAXED-MAX-BANDWIDTH-NEXT:    block
 ; RELAXED-MAX-BANDWIDTH-NEXT:    block
@@ -1098,7 +1090,6 @@ define hidden { i32, i32, i32, i32 } @bb2053_inner_loop(ptr nocapture %base0, pt
 ; RELAXED-MAX-BANDWIDTH-NEXT:  .LBB0_2: # %vector.ph
 ; RELAXED-MAX-BANDWIDTH-NEXT:    end_block # label2:
 ; RELAXED-MAX-BANDWIDTH-NEXT:    v128.const 0, 0, 0, 0
-; RELAXED-MAX-BANDWIDTH-NEXT:    local.tee 13
 ; RELAXED-MAX-BANDWIDTH-NEXT:    local.get 10
 ; RELAXED-MAX-BANDWIDTH-NEXT:    i32x4.replace_lane 0
 ; RELAXED-MAX-BANDWIDTH-NEXT:    local.set 14
@@ -1780,8 +1771,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop(ptr nocapture %lhs, ptr no
 ; CHECK:         .functype bb41_inner_loop (i32, i32, i32, i32, i32, i32, i32, i32) -> ()
 ; CHECK-NEXT:    .local i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128, i32
 ; CHECK-NEXT:  # %bb.0: # %entry
-; CHECK-NEXT:    i32.const 0
-; CHECK-NEXT:    local.set 8
 ; CHECK-NEXT:    block
 ; CHECK-NEXT:    block
 ; CHECK-NEXT:    block
@@ -1798,7 +1787,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop(ptr nocapture %lhs, ptr no
 ; CHECK-NEXT:  .LBB1_2: # %vector.ph
 ; CHECK-NEXT:    end_block # label7:
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 11
 ; CHECK-NEXT:    local.get 7
 ; CHECK-NEXT:    i32x4.replace_lane 0
 ; CHECK-NEXT:    local.set 12
@@ -2023,8 +2011,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop(ptr nocapture %lhs, ptr no
 ; MAX-BANDWIDTH:         .functype bb41_inner_loop (i32, i32, i32, i32, i32, i32, i32, i32) -> ()
 ; MAX-BANDWIDTH-NEXT:    .local i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, i32
 ; MAX-BANDWIDTH-NEXT:  # %bb.0: # %entry
-; MAX-BANDWIDTH-NEXT:    i32.const 0
-; MAX-BANDWIDTH-NEXT:    local.set 8
 ; MAX-BANDWIDTH-NEXT:    block
 ; MAX-BANDWIDTH-NEXT:    block
 ; MAX-BANDWIDTH-NEXT:    block
@@ -2041,7 +2027,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop(ptr nocapture %lhs, ptr no
 ; MAX-BANDWIDTH-NEXT:  .LBB1_2: # %vector.ph
 ; MAX-BANDWIDTH-NEXT:    end_block # label7:
 ; MAX-BANDWIDTH-NEXT:    v128.const 0, 0, 0, 0
-; MAX-BANDWIDTH-NEXT:    local.tee 11
 ; MAX-BANDWIDTH-NEXT:    local.get 7
 ; MAX-BANDWIDTH-NEXT:    i32x4.replace_lane 0
 ; MAX-BANDWIDTH-NEXT:    local.set 12
@@ -2290,8 +2275,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop(ptr nocapture %lhs, ptr no
 ; RELAXED-MAX-BANDWIDTH:         .functype bb41_inner_loop (i32, i32, i32, i32, i32, i32, i32, i32) -> ()
 ; RELAXED-MAX-BANDWIDTH-NEXT:    .local i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, i32
 ; RELAXED-MAX-BANDWIDTH-NEXT:  # %bb.0: # %entry
-; RELAXED-MAX-BANDWIDTH-NEXT:    i32.const 0
-; RELAXED-MAX-BANDWIDTH-NEXT:    local.set 8
 ; RELAXED-MAX-BANDWIDTH-NEXT:    block
 ; RELAXED-MAX-BANDWIDTH-NEXT:    block
 ; RELAXED-MAX-BANDWIDTH-NEXT:    block
@@ -2308,7 +2291,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop(ptr nocapture %lhs, ptr no
 ; RELAXED-MAX-BANDWIDTH-NEXT:  .LBB1_2: # %vector.ph
 ; RELAXED-MAX-BANDWIDTH-NEXT:    end_block # label7:
 ; RELAXED-MAX-BANDWIDTH-NEXT:    v128.const 0, 0, 0, 0
-; RELAXED-MAX-BANDWIDTH-NEXT:    local.tee 11
 ; RELAXED-MAX-BANDWIDTH-NEXT:    local.get 7
 ; RELAXED-MAX-BANDWIDTH-NEXT:    i32x4.replace_lane 0
 ; RELAXED-MAX-BANDWIDTH-NEXT:    local.set 12
@@ -2572,8 +2554,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop_i16(ptr nocapture %lhs, pt
 ; CHECK:         .functype bb41_inner_loop_i16 (i32, i32, i32, i32, i32, i32, i32, i32) -> ()
 ; CHECK-NEXT:    .local i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, i32
 ; CHECK-NEXT:  # %bb.0: # %entry
-; CHECK-NEXT:    i32.const 0
-; CHECK-NEXT:    local.set 8
 ; CHECK-NEXT:    block
 ; CHECK-NEXT:    block
 ; CHECK-NEXT:    local.get 3
@@ -2589,7 +2569,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop_i16(ptr nocapture %lhs, pt
 ; CHECK-NEXT:  .LBB2_2: # %vector.ph
 ; CHECK-NEXT:    end_block # label11:
 ; CHECK-NEXT:    v128.const 0, 0, 0, 0
-; CHECK-NEXT:    local.tee 11
 ; CHECK-NEXT:    local.get 7
 ; CHECK-NEXT:    i32x4.replace_lane 0
 ; CHECK-NEXT:    local.set 12
@@ -2815,8 +2794,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop_i16(ptr nocapture %lhs, pt
 ; MAX-BANDWIDTH:         .functype bb41_inner_loop_i16 (i32, i32, i32, i32, i32, i32, i32, i32) -> ()
 ; MAX-BANDWIDTH-NEXT:    .local i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, i32
 ; MAX-BANDWIDTH-NEXT:  # %bb.0: # %entry
-; MAX-BANDWIDTH-NEXT:    i32.const 0
-; MAX-BANDWIDTH-NEXT:    local.set 8
 ; MAX-BANDWIDTH-NEXT:    block
 ; MAX-BANDWIDTH-NEXT:    block
 ; MAX-BANDWIDTH-NEXT:    local.get 3
@@ -2832,7 +2809,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop_i16(ptr nocapture %lhs, pt
 ; MAX-BANDWIDTH-NEXT:  .LBB2_2: # %vector.ph
 ; MAX-BANDWIDTH-NEXT:    end_block # label11:
 ; MAX-BANDWIDTH-NEXT:    v128.const 0, 0, 0, 0
-; MAX-BANDWIDTH-NEXT:    local.tee 11
 ; MAX-BANDWIDTH-NEXT:    local.get 7
 ; MAX-BANDWIDTH-NEXT:    i32x4.replace_lane 0
 ; MAX-BANDWIDTH-NEXT:    local.set 12
@@ -3082,8 +3058,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop_i16(ptr nocapture %lhs, pt
 ; RELAXED-MAX-BANDWIDTH:         .functype bb41_inner_loop_i16 (i32, i32, i32, i32, i32, i32, i32, i32) -> ()
 ; RELAXED-MAX-BANDWIDTH-NEXT:    .local i32, i32, i32, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, v128, i32
 ; RELAXED-MAX-BANDWIDTH-NEXT:  # %bb.0: # %entry
-; RELAXED-MAX-BANDWIDTH-NEXT:    i32.const 0
-; RELAXED-MAX-BANDWIDTH-NEXT:    local.set 8
 ; RELAXED-MAX-BANDWIDTH-NEXT:    block
 ; RELAXED-MAX-BANDWIDTH-NEXT:    block
 ; RELAXED-MAX-BANDWIDTH-NEXT:    local.get 3
@@ -3099,7 +3073,6 @@ define hidden { i32, i32, i32, i32 } @bb41_inner_loop_i16(ptr nocapture %lhs, pt
 ; RELAXED-MAX-BANDWIDTH-NEXT:  .LBB2_2: # %vector.ph
 ; RELAXED-MAX-BANDWIDTH-NEXT:    end_block # label11:
 ; RELAXED-MAX-BANDWIDTH-NEXT:    v128.const 0, 0, 0, 0
-; RELAXED-MAX-BANDWIDTH-NEXT:    local.tee 11
 ; RELAXED-MAX-BANDWIDTH-NEXT:    local.get 7
 ; RELAXED-MAX-BANDWIDTH-NEXT:    i32x4.replace_lane 0
 ; RELAXED-MAX-BANDWIDTH-NEXT:    local.set 12

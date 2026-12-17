@@ -277,6 +277,15 @@ public:
 
 FunctionPass *createWebAssemblyExplicitLocalsLegacyPass();
 
+class WebAssemblyRemoveZeroLocalSetsPass
+    : public OptionalPassInfoMixin<WebAssemblyRemoveZeroLocalSetsPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createWebAssemblyRemoveZeroLocalSetsLegacyPass();
+
 class WebAssemblyLowerBrUnlessPass
     : public RequiredPassInfoMixin<WebAssemblyLowerBrUnlessPass> {
 public:
@@ -350,6 +359,7 @@ void initializeWebAssemblyPreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializeWebAssemblyRegColoringLegacyPass(PassRegistry &);
 void initializeWebAssemblyRegNumberingLegacyPass(PassRegistry &);
 void initializeWebAssemblyRegStackifyLegacyPass(PassRegistry &);
+void initializeWebAssemblyRemoveZeroLocalSetsLegacyPass(PassRegistry &);
 void initializeWebAssemblyReplacePhysRegsLegacyPass(PassRegistry &);
 void initializeWebAssemblySetP2AlignOperandsLegacyPass(PassRegistry &);
 void initializeWebAssemblyCoalesceFeaturesAndStripAtomicsLegacyPass(
