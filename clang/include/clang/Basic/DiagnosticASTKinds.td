@@ -453,7 +453,8 @@ def warn_is_constant_evaluated_always_true_constexpr : Warning<
 
 def note_constexpr_invalid_start_lifetime : Note<
   "'%0' cannot be called with "
-  "%select{a null pointer|a one-past-the-end pointer}1">;
+  "%enum_select<InvalidStartLifetimePointer>{%Null{a null pointer}|"
+  "%OnePastTheEnd{a one-past-the-end pointer}}1">;
 def err_invalid_is_within_lifetime : Note<
   "'%0' cannot be called with "
   "%select{a null pointer|a one-past-the-end pointer|"

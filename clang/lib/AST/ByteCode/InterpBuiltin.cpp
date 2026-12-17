@@ -2675,7 +2675,7 @@ static bool interp__builtin_start_lifetime(InterpState &S, CodePtr OpPC,
                                            const CallExpr *Call) {
   const Pointer Ptr = S.Stk.pop<Pointer>();
 
-  auto Invalid = [&](int Reason) {
+  auto ReportInvalid = [&](unsigned Reason) {
     bool CalledFromStd = false;
     const auto *Callee = S.Current->getCallee();
     if (Callee && Callee->isInStdNamespace()) {
@@ -2690,9 +2690,9 @@ static bool interp__builtin_start_lifetime(InterpState &S, CodePtr OpPC,
     return false;
   };
   if (Ptr.isZero())
-    return Invalid(0);
+    return ReportInvalid(diag::InvalidStartLifetimePointer::Null);
   if (Ptr.isOnePastEnd())
-    return Invalid(1);
+    return ReportInvalid(diag::InvalidStartLifetimePointer::OnePastTheEnd);
   if (!CheckLive(S, OpPC, Ptr, AK_Construct) ||
       !CheckDummy(S, OpPC, Ptr, AK_Construct) || !Ptr.isBlockPointer())
     return false;

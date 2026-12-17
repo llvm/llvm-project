@@ -22183,7 +22183,7 @@ static bool EvaluateBuiltinStartLifetime(EvalInfo &Info, const CallExpr *E) {
   if (!EvaluatePointer(E->getArg(0), Ptr, Info))
     return false;
 
-  auto Invalid = [&](int Reason) {
+  auto ReportInvalid = [&](unsigned Reason) {
     // Called through std::start_lifetime: point at that call instead.
     bool CalledFromStd = false;
     const auto *Callee = Info.CurrentCall->getCallee();
@@ -22199,9 +22199,9 @@ static bool EvaluateBuiltinStartLifetime(EvalInfo &Info, const CallExpr *E) {
     return false;
   };
   if (Ptr.isNullPointer() || Ptr.getLValueBase().isNull())
-    return Invalid(0);
+    return ReportInvalid(diag::InvalidStartLifetimePointer::Null);
   if (Ptr.getLValueDesignator().isOnePastTheEnd())
-    return Invalid(1);
+    return ReportInvalid(diag::InvalidStartLifetimePointer::OnePastTheEnd);
 
   QualType T = E->getArg(0)->getType()->getPointeeType();
   CompleteObject Obj = findCompleteObject(Info, E, AK_Construct, Ptr, T);

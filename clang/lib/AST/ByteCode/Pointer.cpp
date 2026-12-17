@@ -953,18 +953,23 @@ void PtrView::activate() const {
   }
 }
 
+/// Marks \p P inactive, along with its active members (recursively).
+static void deactivateRecurse(PtrView P) {
+  P.getInlineDesc()->IsActive = false;
+  const Record *R = P.getRecord();
+  if (!R)
+    return;
+  for (const Record::Field &F : R->fields()) {
+    PtrView FP = P.atField(F.Offset);
+    if (FP.getInlineDesc()->IsActive)
+      deactivateRecurse(FP);
+  }
+}
+
 void PtrView::deactivate() const {
   if (isRoot() || !getInlineDesc()->InUnion)
     return;
-  std::function<void(PtrView)> Deactivate;
-  Deactivate = [&Deactivate](PtrView P) {
-    P.getInlineDesc()->IsActive = false;
-    if (const Record *R = P.getRecord())
-      for (const Record::Field &F : R->fields())
-        if (PtrView FP = P.atField(F.Offset); FP.getInlineDesc()->IsActive)
-          Deactivate(FP);
-  };
-  Deactivate(*this);
+  deactivateRecurse(*this);
 }
 
 /// Puts \p P outside its lifetime and uninitialized, along with all of its
@@ -983,20 +988,21 @@ void PtrView::resetSubobjectLifetimes() const {
       resetSubobjectLifetime(atField(B.Offset));
     return;
   }
-  if (Desc->isPrimitiveArray()) {
-    unsigned N = Desc->getNumElems();
-    if (N == 0)
-      return;
-    InitMapPtr &IM = getInitMap();
-    IM.deleteInitMap();
-    IM.setInitMap(new InitMap(N));
-    for (unsigned I = 0; I != N; ++I)
-      IM->endElementLifetime(I);
-    return;
-  }
-  if (Desc->isCompositeArray())
+  if (Desc->isCompositeArray()) {
     for (unsigned I = 0; I != Desc->getNumElems(); ++I)
       resetSubobjectLifetime(atIndex(I).narrow());
+    return;
+  }
+  if (!Desc->isPrimitiveArray())
+    return;
+  unsigned N = Desc->getNumElems();
+  if (N == 0)
+    return;
+  InitMapPtr &IM = getInitMap();
+  IM.deleteInitMap();
+  IM.setInitMap(new InitMap(N));
+  for (unsigned I = 0; I != N; ++I)
+    IM->endElementLifetime(I);
 }
 
 void PtrView::resetLifetime() const {
