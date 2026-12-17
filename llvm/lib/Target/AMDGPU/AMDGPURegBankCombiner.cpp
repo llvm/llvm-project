@@ -244,13 +244,12 @@ bool AMDGPURegBankCombinerImpl::matchIntMinMaxToMed3(
 bool AMDGPURegBankCombinerImpl::isValNeverNaN(const MachineInstr &MI,
                                               MinMaxMedOpc Opc,
                                               Register Val) const {
-  // matchMed guarantees the other operand of MI is a constant, so the first
-  // hit is the inner min/max it matched.
+  // matchMed guarantees one operand of MI is the inner min/max.
   unsigned InnerOpc = MI.getOpcode() == Opc.Min ? Opc.Max : Opc.Min;
   MachineInstr *Inner = MRI.getVRegDef(MI.getOperand(1).getReg());
   if (Inner->getOpcode() != InnerOpc)
     Inner = MRI.getVRegDef(MI.getOperand(2).getReg());
-  return VT->computeKnownFPClass(Val, InnerFlags, fcNan, /*Depth=*/0)
+  return VT->computeKnownFPClass(Val, Inner->getFlags(), fcNan, /*Depth=*/0)
       .isKnownNeverNaN();
 }
 
