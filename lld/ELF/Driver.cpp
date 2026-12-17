@@ -722,7 +722,7 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
     if (errCount(ctx))
       return;
 
-    invokeELFT(link, args);
+    link(args);
   }
 
   // LTO cleanup may create time trace events. Wait for it to complete before
@@ -3261,7 +3261,7 @@ static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
 
 // Do actual linking. Note that when this function is called,
 // all linker scripts have already been parsed.
-template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
+void LinkerDriver::link(opt::InputArgList &args) {
   llvm::TimeTraceScope timeScope("Link", StringRef("LinkerDriver::Link"));
 
   // Handle --trace-symbol.
@@ -3579,7 +3579,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   // Create synthesized sections such as .got and .plt. This is called before
   // processSectionCommands() so that they can be placed by SECTIONS commands.
-  createSyntheticSections<ELFT>(ctx);
+  createSyntheticSections(ctx);
 
   // Some input sections that are used for exception handling need to be moved
   // into synthetic sections. Do that now so that they aren't assigned to
@@ -3634,7 +3634,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
               readFile(ctx, arg->getValue()))
         readCallGraph(ctx, *buffer);
     } else
-      readCallGraphsFromObjectFiles<ELFT>(ctx);
+      invokeELFT(readCallGraphsFromObjectFiles, ctx);
   }
 
   // Write the result to the file.

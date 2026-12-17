@@ -308,8 +308,6 @@ public:
   // but had one or more functions with the no_split_stack attribute.
   bool someNoSplitStack = false;
 
-  template <class ELFT> void initDwarf();
-
   void initSectionsAndLocalSyms();
   void postParse();
   void importCmseSymbols();

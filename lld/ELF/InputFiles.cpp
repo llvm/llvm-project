@@ -461,20 +461,15 @@ static decltype(auto) invokeOnKind(const ELFFileBase &f, F &&fn) {
   }
 }
 
-template <class ELFT> void ObjFile::initDwarf() {
-  dwarf = std::make_unique<DWARFCache>(std::make_unique<DWARFContext>(
-      std::make_unique<LLDDwarfObj<ELFT>>(this), "",
-      [&](Error err) { Warn(ctx) << getName() + ": " << std::move(err); },
-      [&](Error warning) {
-        Warn(ctx) << getName() << ": " << std::move(warning);
-      }));
-}
-
 DWARFCache *ELFFileBase::getDwarf() {
   assert(fileKind == ObjKind);
   llvm::call_once(initDwarf, [this]() {
-    invokeOnKind(
-        *this, [&](auto e) { cast<ObjFile>(this)->initDwarf<decltype(e)>(); });
+    dwarf = std::make_unique<DWARFCache>(std::make_unique<DWARFContext>(
+        std::make_unique<LLDDwarfObj>(cast<ObjFile>(this)), "",
+        [&](Error err) { Warn(ctx) << getName() + ": " << std::move(err); },
+        [&](Error warning) {
+          Warn(ctx) << getName() << ": " << std::move(warning);
+        }));
   });
   return dwarf.get();
 }
