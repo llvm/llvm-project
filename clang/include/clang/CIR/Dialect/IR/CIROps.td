@@ -4121,6 +4121,51 @@ def CIR_VTableGetVirtualFnByOffsetOp : CIR_Op<"vtable.get_virtual_fn_by_offset",
 }
 
 //===----------------------------------------------------------------------===//
+// VTableTypeTestOp
+//===----------------------------------------------------------------------===//
+
+def CIR_VTableTypeTestOp : CIR_Op<"vtable.type_test", [Pure]> {
+  let summary = "Test whether a vtable belongs to a type";
+  let description = [{
+    The `vtable.type_test` operation returns whether the vtable pointed to by
+    `vptr` has the type id `type_id` in its type metadata, that is, whether it
+    belongs to the class hierarchy that `type_id` identifies. It is lowered to
+    `llvm.type.test`.
+
+    `public` marks a type that is not known to have hidden LTO visibility. The
+    operation is then lowered to `llvm.public.type.test`, which LTO turns into
+    `llvm.type.test` only if the whole program is visible to it.
+
+    `internal` marks a type id of a type with internal linkage, which is
+    lowered to the same distinct node as the matching `internal` entry of the
+    `type_metadata` of a global. Such a type has hidden LTO visibility, so
+    `public` and `internal` are mutually exclusive.
+
+    Example:
+    ```
+    %1 = cir.vtable.type_test %0, "_ZTS1A" public : !cir.vptr
+    cir.assume %1 : !cir.bool
+    %2 = cir.vtable.type_test %0, "_ZTSN12_GLOBAL__N_11BE" internal : !cir.vptr
+    ```
+  }];
+
+  let arguments = (ins
+    CIR_VPtrType:$vptr,
+    StrAttr:$type_id,
+    UnitAttr:$public_visibility,
+    UnitAttr:$internal);
+
+  let results = (outs CIR_BoolType:$result);
+
+  let assemblyFormat = [{
+    $vptr `,` $type_id (`public` $public_visibility^)? (`internal` $internal^)?
+    attr-dict `:` qualified(type($vptr))
+  }];
+
+  let hasVerifier = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // VTableGetOffsetOp
 //===----------------------------------------------------------------------===//
 

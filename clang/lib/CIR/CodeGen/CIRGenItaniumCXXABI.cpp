@@ -98,8 +98,8 @@ public:
                                 CharUnits vptrOffset) override;
   CIRGenCallee getVirtualFunctionPointer(CIRGenFunction &cgf,
                                          clang::GlobalDecl gd, Address thisAddr,
-                                         mlir::Type ty,
-                                         SourceLocation loc) override;
+                                         mlir::Type ty, SourceLocation loc,
+                                         const CallExpr *ce) override;
   mlir::Value emitVirtualDestructorCall(CIRGenFunction &cgf,
                                         const CXXDestructorDecl *dtor,
                                         CXXDtorType dtorType, Address thisAddr,
@@ -1733,7 +1733,7 @@ cir::GlobalOp CIRGenItaniumCXXABI::getAddrOfVTable(const CXXRecordDecl *rd,
 
 CIRGenCallee CIRGenItaniumCXXABI::getVirtualFunctionPointer(
     CIRGenFunction &cgf, clang::GlobalDecl gd, Address thisAddr, mlir::Type ty,
-    SourceLocation srcLoc) {
+    SourceLocation srcLoc, const CallExpr *ce) {
   CIRGenBuilderTy &builder = cgm.getBuilder();
   mlir::Location loc = cgf.getLoc(srcLoc);
   cir::PointerType tyPtr = builder.getPointerTo(ty);
@@ -1742,10 +1742,13 @@ CIRGenCallee CIRGenItaniumCXXABI::getVirtualFunctionPointer(
 
   uint64_t vtableIndex = cgm.getItaniumVTableContext().getMethodVTableIndex(gd);
   mlir::Value vfunc{};
-  if (cgf.shouldEmitVTableTypeCheckedLoad(methodDecl->getParent())) {
+  const CXXRecordDecl *typeTestClass = CodeGenUtils::getVCallTypeTestClass(
+      cgm.getASTContext(), methodDecl, ce, cgf.sanOpts, cgm.getCodeGenOpts(),
+      cgm.getTriple());
+  if (cgf.shouldEmitVTableTypeCheckedLoad(typeTestClass)) {
     cgm.errorNYI(loc, "getVirtualFunctionPointer: emitVTableTypeCheckedLoad");
   } else {
-    assert(!cir::MissingFeatures::emitTypeMetadataCodeForVCall());
+    cgf.emitTypeMetadataCodeForVCall(typeTestClass, vtable, loc);
 
     auto vfuncOp = cir::VTableGetVirtualFnOp::create(builder, loc, tyPtr,
                                                      vtable, vtableIndex);

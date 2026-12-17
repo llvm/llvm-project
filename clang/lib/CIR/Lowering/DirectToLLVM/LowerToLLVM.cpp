@@ -6860,6 +6860,28 @@ CIRToLLVMVTableGetVirtualFnByOffsetOpLowering::matchAndRewrite(
   return mlir::success();
 }
 
+mlir::LogicalResult CIRToLLVMVTableTypeTestOpLowering::matchAndRewrite(
+    cir::VTableTypeTestOp op, OpAdaptor adaptor,
+    mlir::ConversionPatternRewriter &rewriter) const {
+  mlir::Type resultType = getTypeConverter()->convertType(op.getType());
+  if (!resultType)
+    return emitTypeConversionError(op, op.getType());
+
+  mlir::MLIRContext *ctx = rewriter.getContext();
+  auto typeId = mlir::LLVM::MetadataAsValueOp::create(
+      rewriter, op.getLoc(),
+      mlir::LLVM::MDStringAttr::get(ctx, op.getTypeIdAttr()));
+  mlir::LLVM::CallIntrinsicOp call = replaceOpWithCallLLVMIntrinsicOp(
+      rewriter, op,
+      op.getPublicVisibility() ? "llvm.public.type.test" : "llvm.type.test",
+      resultType, {adaptor.getVptr(), typeId});
+  // The distinct type id node is created when translating to LLVM IR.
+  if (op.getInternal())
+    call->setAttr(cir::CIRDialect::getInternalTypeIdAttrName(),
+                  op.getTypeIdAttr());
+  return mlir::success();
+}
+
 mlir::LogicalResult CIRToLLVMVTableGetOffsetOpLowering::matchAndRewrite(
     cir::VTableGetOffsetOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
