@@ -44,9 +44,11 @@ void default_none_inst(int *p) {
   default_none_tmpl(p, 1); // omp60-note {{in instantiation of function template specialization 'default_none_tmpl<int>' requested here}}
 }
 
-// default(private) and default(firstprivate): a local variable is fine. A
-// namespace-scope variable needs an explicit attribute, and a variable-length
-// array can't be made private or firstprivate.
+// default(private) and default(firstprivate): a local variable is fine, and so
+// is a variable-length array: without 'nowait', the block's task is a merged
+// task, which uses the data environment of the code around it, so these
+// defaults make no copy. A namespace-scope variable needs an explicit
+// attribute.
 void default_private(int *p, int x, int n) {
   // omp52-error@+1 {{unexpected OpenMP clause 'default' in directive '#pragma omp target data'}}
 #pragma omp target data map(tofrom : p[0:1]) default(private)
@@ -55,10 +57,10 @@ void default_private(int *p, int x, int n) {
   // omp60-note@+1 2 {{explicit data sharing attribute requested here}}
 #pragma omp target data map(tofrom : p[0:1]) default(private)
   foo(g + N::h); // omp60-error {{variable 'g' must have explicitly specified data sharing attributes}} omp60-error {{variable 'h' must have explicitly specified data sharing attributes}}
-  int v[n]; // omp60-note {{'v' defined here}}
+  int v[n];
   // omp52-error@+1 {{unexpected OpenMP clause 'default' in directive '#pragma omp target data'}}
 #pragma omp target data map(tofrom : p[0:1]) default(private)
-  foo(v); // omp60-error {{arguments of OpenMP clause 'private' in '#pragma omp target_data' directive cannot be of variably-modified type 'int[n]'}}
+  foo(v);
 }
 
 void default_firstprivate(int *p, int x, int n) {
@@ -69,9 +71,8 @@ void default_firstprivate(int *p, int x, int n) {
   // omp60-note@+1 2 {{explicit data sharing attribute requested here}}
 #pragma omp target data map(tofrom : p[0:1]) default(firstprivate)
   foo(g + N::h); // omp60-error {{variable 'g' must have explicitly specified data sharing attributes}} omp60-error {{variable 'h' must have explicitly specified data sharing attributes}}
-  int v[n]; // omp60-note {{'v' defined here}}
-  // omp52-error@+2 {{unexpected OpenMP clause 'default' in directive '#pragma omp target data'}}
-  // omp60-error@+1 {{arguments of OpenMP clause 'firstprivate' in '#pragma omp target_data' directive cannot be of variably-modified type 'int[n]'}}
+  int v[n];
+  // omp52-error@+1 {{unexpected OpenMP clause 'default' in directive '#pragma omp target data'}}
 #pragma omp target data map(tofrom : p[0:1]) default(firstprivate)
   foo(v);
 }
@@ -90,4 +91,29 @@ void binding(int *p) {
   // omp52-error@+1 {{unexpected OpenMP clause 'default' in directive '#pragma omp target data'}}
 #pragma omp target data map(tofrom : p[0:1]) default(private)
   foo(b);
+}
+
+struct A {
+  static int s;
+  void use_static(int *p) {
+    // Static members are shared (7.1.1): no error.
+    // omp52-error@+1 {{unexpected OpenMP clause 'default' in directive '#pragma omp target data'}}
+#pragma omp target data map(tofrom : p[0:1]) default(private)
+    foo(s);
+  }
+};
+
+void map_only(int x) {
+  // map does not set data sharing.
+  // omp52-error@+2 {{unexpected OpenMP clause 'default' in directive '#pragma omp target data'}}
+  // omp60-note@+1 {{explicit data sharing attribute requested here}}
+#pragma omp target data map(tofrom : x) default(none)
+  foo(x); // omp60-error {{variable 'x' must have explicitly specified data sharing attributes}}
+}
+
+void addr_only(int x) {
+  // use_device_addr sets data sharing: no error.
+  // omp52-error@+1 {{unexpected OpenMP clause 'default' in directive '#pragma omp target data'}}
+#pragma omp target data use_device_addr(x) default(none)
+  foo(x);
 }

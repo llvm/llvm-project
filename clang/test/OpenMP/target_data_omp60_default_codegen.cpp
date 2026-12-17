@@ -1,14 +1,15 @@
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fopenmp-version=60 -std=c++20 -verify -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,NOTGT
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fopenmp-version=60 -fopenmp-targets=x86_64-unknown-linux-gnu -std=c++20 -verify -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,TGT
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fopenmp-version=60 -fopenmp-targets=x86_64-unknown-linux-gnu -std=c++20 -x c++ -emit-pch -o %t %s
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fopenmp-version=60 -fopenmp-targets=x86_64-unknown-linux-gnu -std=c++20 -include-pch %t -verify -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,TGT
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fopenmp-version=60 -std=c++20 -Wno-vla-cxx-extension -verify -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,NOTGT
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fopenmp-version=60 -fopenmp-targets=x86_64-unknown-linux-gnu -std=c++20 -Wno-vla-cxx-extension -verify -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,TGT
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fopenmp-version=60 -fopenmp-targets=x86_64-unknown-linux-gnu -std=c++20 -Wno-vla-cxx-extension -x c++ -emit-pch -o %t %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenmp -fopenmp-version=60 -fopenmp-targets=x86_64-unknown-linux-gnu -std=c++20 -Wno-vla-cxx-extension -include-pch %t -verify -emit-llvm %s -o - | FileCheck %s --check-prefixes=CHECK,TGT
 
 // expected-no-diagnostics
 
-// From OpenMP 6.0, the block of a 'target data' runs in a task, but codegen
-// still emits the block inline. So with default(private) or
-// default(firstprivate), the implicit clauses that Sema builds make no copy:
-// the block uses the original variables.
+// From OpenMP 6.0, the block of a 'target data' runs in a task. Without
+// 'nowait', that task is a merged task, which uses the data environment of the
+// code around it. So with default(private) or default(firstprivate), the
+// implicit clauses that Sema builds make no copy: the block uses the original
+// variables, variable-length arrays included.
 
 #ifndef HEADER
 #define HEADER
@@ -74,5 +75,20 @@ template <typename T> void tmpl_fp(T *p, T x) {
 }
 
 void inst(int *p) { tmpl_fp(p, 1); }
+
+// A variable-length array: the block stores into the original array.
+// CHECK-LABEL: define {{.*}}void @_Z3vlaPii(
+// CHECK:       [[VLA:%vla]] = alloca i32, i64
+// CHECK-NOT:   alloca i32
+// TGT:         call void @__tgt_target_data_begin_mapper(
+// CHECK:       [[E:%.+]] = getelementptr {{.*}}ptr [[VLA]]
+// CHECK-NEXT:  store i32 26, ptr [[E]]
+// TGT:         call void @__tgt_target_data_end_mapper(
+// CHECK:       ret void
+void vla(int *p, int n) {
+  int v[n];
+#pragma omp target data map(tofrom : p[0:1]) default(private)
+  v[0] = 26;
+}
 
 #endif // HEADER
