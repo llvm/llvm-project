@@ -26,10 +26,14 @@ class FuncOp;
 namespace acc {
 
 class OpenACCSupport;
+} // namespace acc
+} // namespace mlir
 
 #define GEN_PASS_DECL
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace acc {
 /// Holds information for which integers represent a device type in the runtime.
 using TypesForDevice = llvm::SmallSetVector<int64_t, 3>;
 
@@ -64,12 +68,11 @@ void populateACCOrphanToHostPatterns(RewritePatternSet &patterns,
 void populateACCHostFallbackPatterns(RewritePatternSet &patterns,
                                      OpenACCSupport &accSupport,
                                      bool enableLoopConversion = true);
+} // namespace acc
+} // namespace mlir
 
 /// Generate the code for registering conversion passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-
-} // namespace acc
-} // namespace mlir
 
 #endif // MLIR_DIALECT_OPENACC_TRANSFORMS_PASSES_H

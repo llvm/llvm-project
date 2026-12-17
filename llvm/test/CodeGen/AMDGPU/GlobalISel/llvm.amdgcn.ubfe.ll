@@ -1958,6 +1958,137 @@ define amdgpu_ps i32 @s_bfe_i32_arg_imm_offset_40_arg(i32 inreg %src0, i32 inreg
   ret i32 %bfe
 }
 
+; Only the low 5 bits of the offset are used.
+define i32 @v_bfe_u32_offset_72_width_8(i32 %src) {
+; GFX6-LABEL: v_bfe_u32_offset_72_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_bfe_u32 v0, v0, 8, 8
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: v_bfe_u32_offset_72_width_8:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_bfe_u32 v0, v0, 8, 8
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %bfe = call i32 @llvm.amdgcn.ubfe.i32(i32 %src, i32 72, i32 8)
+  ret i32 %bfe
+}
+
+define i32 @v_bfe_u32_offset_32_width_8(i32 %src) {
+; GFX6-LABEL: v_bfe_u32_offset_32_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_bfe_u32 v0, v0, 0, 8
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: v_bfe_u32_offset_32_width_8:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_bfe_u32 v0, v0, 0, 8
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %bfe = call i32 @llvm.amdgcn.ubfe.i32(i32 %src, i32 32, i32 8)
+  ret i32 %bfe
+}
+
+define amdgpu_kernel void @s_bfe_u32_offset_72_width_8(ptr addrspace(1) %out, i32 %src) {
+; GFX6-LABEL: s_bfe_u32_offset_72_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_load_dword s3, s[4:5], 0x2
+; GFX6-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GFX6-NEXT:    s_mov_b32 s2, -1
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    s_bfe_u32 s3, s3, 0x80008
+; GFX6-NEXT:    v_mov_b32_e32 v0, s3
+; GFX6-NEXT:    s_mov_b32 s3, 0xf000
+; GFX6-NEXT:    buffer_store_dword v0, off, s[0:3], 0
+; GFX6-NEXT:    s_endpgm
+;
+; GFX11-LABEL: s_bfe_u32_offset_72_width_8:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_clause 0x1
+; GFX11-NEXT:    s_load_b32 s2, s[4:5], 0x8
+; GFX11-NEXT:    s_load_b64 s[0:1], s[4:5], 0x0
+; GFX11-NEXT:    v_mov_b32_e32 v1, 0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    s_bfe_u32 s2, s2, 0x80008
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-NEXT:    v_mov_b32_e32 v0, s2
+; GFX11-NEXT:    global_store_b32 v1, v0, s[0:1]
+; GFX11-NEXT:    s_endpgm
+  %bfe = call i32 @llvm.amdgcn.ubfe.i32(i32 %src, i32 72, i32 8)
+  store i32 %bfe, ptr addrspace(1) %out, align 4
+  ret void
+}
+
+; Only the low 6 bits of the offset are used.
+define i64 @v_bfe_u64_offset_72_width_8(i64 %src) {
+; GFX6-LABEL: v_bfe_u64_offset_72_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_lshr_b64 v[0:1], v[0:1], 8
+; GFX6-NEXT:    v_mov_b32_e32 v1, 0
+; GFX6-NEXT:    v_bfe_u32 v0, v0, 0, 8
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: v_bfe_u64_offset_72_width_8:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_lshrrev_b64 v[0:1], 8, v[0:1]
+; GFX11-NEXT:    v_mov_b32_e32 v1, 0
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2)
+; GFX11-NEXT:    v_bfe_u32 v0, v0, 0, 8
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %bfe = call i64 @llvm.amdgcn.ubfe.i64(i64 %src, i32 72, i32 8)
+  ret i64 %bfe
+}
+
+define i64 @v_bfe_u64_offset_64_width_8(i64 %src) {
+; GFX6-LABEL: v_bfe_u64_offset_64_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX6-NEXT:    v_bfe_u32 v0, v0, 0, 8
+; GFX6-NEXT:    v_mov_b32_e32 v1, 0
+; GFX6-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-LABEL: v_bfe_u64_offset_64_width_8:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-NEXT:    v_bfe_u32 v0, v0, 0, 8
+; GFX11-NEXT:    v_mov_b32_e32 v1, 0
+; GFX11-NEXT:    s_setpc_b64 s[30:31]
+  %bfe = call i64 @llvm.amdgcn.ubfe.i64(i64 %src, i32 64, i32 8)
+  ret i64 %bfe
+}
+
+define amdgpu_kernel void @s_bfe_u64_offset_72_width_8(ptr addrspace(1) %out, i64 %src) {
+; GFX6-LABEL: s_bfe_u64_offset_72_width_8:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    s_load_dwordx4 s[0:3], s[4:5], 0x0
+; GFX6-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX6-NEXT:    s_bfe_u64 s[4:5], s[2:3], 0x80008
+; GFX6-NEXT:    s_mov_b32 s2, -1
+; GFX6-NEXT:    v_mov_b32_e32 v0, s4
+; GFX6-NEXT:    v_mov_b32_e32 v1, s5
+; GFX6-NEXT:    s_mov_b32 s3, 0xf000
+; GFX6-NEXT:    buffer_store_dwordx2 v[0:1], off, s[0:3], 0
+; GFX6-NEXT:    s_endpgm
+;
+; GFX11-LABEL: s_bfe_u64_offset_72_width_8:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0
+; GFX11-NEXT:    v_mov_b32_e32 v2, 0
+; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX11-NEXT:    s_bfe_u64 s[2:3], s[2:3], 0x80008
+; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX11-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX11-NEXT:    global_store_b64 v2, v[0:1], s[0:1]
+; GFX11-NEXT:    s_endpgm
+  %bfe = call i64 @llvm.amdgcn.ubfe.i64(i64 %src, i32 72, i32 8)
+  store i64 %bfe, ptr addrspace(1) %out, align 8
+  ret void
+}
+
 declare i32 @llvm.amdgcn.ubfe.i32(i32, i32, i32) #1
 declare i64 @llvm.amdgcn.ubfe.i64(i64, i32, i32) #1
 

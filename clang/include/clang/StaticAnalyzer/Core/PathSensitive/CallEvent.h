@@ -27,7 +27,6 @@
 #include "clang/Basic/IdentifierTable.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
-#include "clang/Basic/SourceManager.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
@@ -270,25 +269,7 @@ public:
   virtual unsigned getNumArgs() const = 0;
 
   /// Returns true if the callee is known to be from a system header.
-  bool isInSystemHeader() const {
-    const Decl *D = getDecl();
-    if (!D)
-      return false;
-
-    SourceLocation Loc = D->getLocation();
-    if (Loc.isValid()) {
-      const SourceManager &SM =
-          getState()->getStateManager().getContext().getSourceManager();
-      return SM.isInSystemHeader(D->getLocation());
-    }
-
-    // Special case for implicitly-declared global operator new/delete.
-    // These should be considered system functions.
-    if (const auto *FD = dyn_cast<FunctionDecl>(D))
-      return FD->isOverloadedOperator() && FD->isImplicit() && FD->isGlobal();
-
-    return false;
-  }
+  bool isInSystemHeader() const;
 
   /// Returns a source range for the entire call, suitable for
   /// outputting in diagnostics.

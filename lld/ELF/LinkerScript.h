@@ -32,15 +32,13 @@ class InputFile;
 class InputSection;
 class InputSectionBase;
 class OutputSection;
-class SectionBase;
 class ThunkSection;
 struct OutputDesc;
-struct SectionClass;
 struct SectionClassDesc;
 
 // This represents an r-value in the linker script.
 struct ExprValue {
-  ExprValue(SectionBase *sec, bool forceAbsolute, uint64_t val,
+  ExprValue(InputSectionBase *sec, bool forceAbsolute, uint64_t val,
             const Twine &loc)
       : sec(sec), val(val), forceAbsolute(forceAbsolute), loc(loc.str()) {}
 
@@ -52,7 +50,7 @@ struct ExprValue {
   uint64_t getSectionOffset() const;
 
   // If a value is relative to a section, it has a non-null Sec.
-  SectionBase *sec;
+  InputSectionBase *sec;
 
   uint64_t val;
   uint64_t alignment = 1;
@@ -317,6 +315,9 @@ class LinkerScript final {
   Ctx &ctx;
   SmallVector<std::unique_ptr<OutputDesc>, 0> descPool;
   llvm::DenseMap<llvm::CachedHashStringRef, OutputDesc *> nameToOutputSection;
+  // Indexes into ctx.inputSections of the live sections whose names match a
+  // pattern, in input order. Valid during processSectionCommands.
+  llvm::DenseMap<const SectionPattern *, SmallVector<uint32_t, 0>> candidates;
 
   StringRef getOutputSectionName(const InputSectionBase *s) const;
   void addSymbol(SymbolAssignment *cmd);
@@ -326,9 +327,11 @@ class LinkerScript final {
   void expandOutputSection(uint64_t size);
   void expandMemoryRegions(uint64_t size);
 
+  void collectSectionCandidates();
   SmallVector<InputSectionBase *, 0>
   computeInputSections(const InputSectionDescription *,
-                       ArrayRef<InputSectionBase *>, const SectionBase &outCmd);
+                       ArrayRef<InputSectionBase *>,
+                       const OutputSection &outCmd);
 
   SmallVector<InputSectionBase *, 0> createInputSectionList(OutputSection &cmd);
 
