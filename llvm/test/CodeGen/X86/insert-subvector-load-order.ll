@@ -6,13 +6,11 @@
 ; It must observe the old value. When the narrow load is folded into an
 ; overlapping wide load, its outgoing memory dependencies must be preserved.
 ;
-; FIXME: The store at byte offset 72 is currently scheduled before the
-; overlapping compare load at byte offset 16.
-;
 ; CHECK-LABEL: changed:
 ; CHECK:       movq 80(%rdi), [[VALUE:%[a-z0-9]+]]
-; CHECK:       movq [[VALUE]], 72(%rdi)
+; CHECK-NOT:   movq {{.*}}, 72(%rdi)
 ; CHECK:       vpcmpneqd 16(%rdi), {{%zmm[0-9]+}}, {{%k[0-9]+}}
+; CHECK:       movq [[VALUE]], 72(%rdi)
 ; CHECK:       retq
 
 target triple = "x86_64-unknown-linux-gnu"
