@@ -10,9 +10,8 @@ define void @foo(<3 x float> %in, ptr nocapture %out) nounwind {
 ; SSE2-NEXT:    cvttps2dq %xmm0, %xmm0
 ; SSE2-NEXT:    packuswb %xmm0, %xmm0
 ; SSE2-NEXT:    packuswb %xmm0, %xmm0
-; SSE2-NEXT:    movd %xmm0, %eax
-; SSE2-NEXT:    orl $-16777216, %eax # imm = 0xFF000000
-; SSE2-NEXT:    movl %eax, (%rdi)
+; SSE2-NEXT:    por {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE2-NEXT:    movd %xmm0, (%rdi)
 ; SSE2-NEXT:    retq
 ;
 ; SSE41-LABEL: foo:
@@ -839,4 +838,63 @@ define void @pr59781(ptr %in, ptr %out) {
   %splat.splatinsert = insertelement <1 x i64> zeroinitializer, i64 %conv, i64 0
   store <1 x i64> %splat.splatinsert, ptr %out, align 8
   ret void
+}
+
+define <8 x i16> @test_buildvector_v8i16_load_v7i16(ptr %p) {
+; SSE2-LABEL: test_buildvector_v8i16_load_v7i16:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movss {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SSE2-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
+; SSE2-NEXT:    shufps {{.*#+}} xmm0 = xmm0[0,1],xmm1[0,2]
+; SSE2-NEXT:    pinsrw $6, 12(%rdi), %xmm0
+; SSE2-NEXT:    retq
+;
+; SSE41-LABEL: test_buildvector_v8i16_load_v7i16:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SSE41-NEXT:    pinsrd $2, 8(%rdi), %xmm0
+; SSE41-NEXT:    pinsrw $6, 12(%rdi), %xmm0
+; SSE41-NEXT:    retq
+;
+; AVX-LABEL: test_buildvector_v8i16_load_v7i16:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX-NEXT:    vpinsrd $2, 8(%rdi), %xmm0, %xmm0
+; AVX-NEXT:    vpinsrw $6, 12(%rdi), %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %v = load <7 x i16>, ptr %p, align 2
+  %r = shufflevector <7 x i16> %v, <7 x i16> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 poison>
+  ret <8 x i16> %r
+}
+
+define <16 x i8> @test_buildvector_v16i8_load_v7i8(ptr %p) {
+; SSE2-LABEL: test_buildvector_v16i8_load_v7i8:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    movd {{.*#+}} xmm1 = mem[0],zero,zero,zero
+; SSE2-NEXT:    pinsrw $2, 4(%rdi), %xmm1
+; SSE2-NEXT:    movdqa {{.*#+}} xmm0 = [255,255,255,255,255,255,0,255,255,255,255,255,255,255,255,255]
+; SSE2-NEXT:    pand %xmm0, %xmm1
+; SSE2-NEXT:    movzbl 6(%rdi), %eax
+; SSE2-NEXT:    movd %eax, %xmm2
+; SSE2-NEXT:    psllq $48, %xmm2
+; SSE2-NEXT:    pandn %xmm2, %xmm0
+; SSE2-NEXT:    por %xmm1, %xmm0
+; SSE2-NEXT:    retq
+;
+; SSE41-LABEL: test_buildvector_v16i8_load_v7i8:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    movd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; SSE41-NEXT:    pinsrw $2, 4(%rdi), %xmm0
+; SSE41-NEXT:    pinsrb $6, 6(%rdi), %xmm0
+; SSE41-NEXT:    retq
+;
+; AVX-LABEL: test_buildvector_v16i8_load_v7i8:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovd {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; AVX-NEXT:    vpinsrw $2, 4(%rdi), %xmm0, %xmm0
+; AVX-NEXT:    vpinsrb $6, 6(%rdi), %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %v = load <7 x i8>, ptr %p, align 1
+  %r = shufflevector <7 x i8> %v, <7 x i8> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison, i32 poison>
+  ret <16 x i8> %r
 }

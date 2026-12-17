@@ -31,8 +31,8 @@ define void @test(ptr noalias %d, ptr noalias %dct) {
 ; CHECK-NEXT:    [[TMP29:%.*]] = freeze <8 x i32> [[TMP14]]
 ; CHECK-NEXT:    [[TMP30:%.*]] = shufflevector <8 x i32> [[TMP16]], <8 x i32> [[TMP29]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
 ; CHECK-NEXT:    [[TMP17:%.*]] = add nsw <8 x i32> [[TMP29]], [[TMP30]]
-; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
-; CHECK-NEXT:    [[TMP19:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP18:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP10]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
+; CHECK-NEXT:    [[TMP19:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP10]], <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
 ; CHECK-NEXT:    [[TMP31:%.*]] = freeze <8 x i32> [[TMP18]]
 ; CHECK-NEXT:    [[TMP32:%.*]] = shufflevector <8 x i32> [[TMP19]], <8 x i32> [[TMP31]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
 ; CHECK-NEXT:    [[TMP20:%.*]] = add nsw <8 x i32> [[TMP31]], [[TMP32]]
@@ -70,8 +70,8 @@ define void @test(ptr noalias %d, ptr noalias %dct) {
 ; SPLIT-NEXT:    [[TMP17:%.*]] = freeze <8 x i32> [[TMP14]]
 ; SPLIT-NEXT:    [[TMP18:%.*]] = shufflevector <8 x i32> [[TMP16]], <8 x i32> [[TMP17]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
 ; SPLIT-NEXT:    [[TMP19:%.*]] = add nsw <8 x i32> [[TMP17]], [[TMP18]]
-; SPLIT-NEXT:    [[TMP20:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
-; SPLIT-NEXT:    [[TMP21:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP11]], <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
+; SPLIT-NEXT:    [[TMP20:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP10]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
+; SPLIT-NEXT:    [[TMP21:%.*]] = shufflevector <8 x i32> [[TMP6]], <8 x i32> [[TMP10]], <8 x i32> <i32 4, i32 5, i32 6, i32 7, i32 12, i32 13, i32 14, i32 15>
 ; SPLIT-NEXT:    [[TMP22:%.*]] = freeze <8 x i32> [[TMP20]]
 ; SPLIT-NEXT:    [[TMP23:%.*]] = shufflevector <8 x i32> [[TMP21]], <8 x i32> [[TMP22]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 12, i32 13, i32 14, i32 15>
 ; SPLIT-NEXT:    [[TMP24:%.*]] = add nsw <8 x i32> [[TMP22]], [[TMP23]]
@@ -221,6 +221,85 @@ entry:
   %conv57.3 = trunc i32 %sub56.3 to i16
   %arrayidx60.3 = getelementptr inbounds nuw i8, ptr %dct, i64 30
   store i16 %conv57.3, ptr %arrayidx60.3, align 2
+  ret void
+}
+
+; Both trees are profitable, the split one is cheaper.
+
+define void @split_cheaper(ptr noalias %a, ptr noalias %b, ptr noalias %out) {
+; CHECK-LABEL: define void @split_cheaper(
+; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
+; CHECK-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
+; CHECK-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP3:%.*]] = sub <4 x i32> [[TMP0]], [[TMP1]]
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; CHECK-NEXT:    store <8 x i32> [[TMP6]], ptr [[PO0]], align 4
+; CHECK-NEXT:    ret void
+;
+; SPLIT-LABEL: define void @split_cheaper(
+; SPLIT-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[OUT:%.*]]) {
+; SPLIT-NEXT:  [[ENTRY:.*:]]
+; SPLIT-NEXT:    [[PA0:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 0
+; SPLIT-NEXT:    [[PB0:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 0
+; SPLIT-NEXT:    [[PO0:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 0
+; SPLIT-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PA0]], align 4
+; SPLIT-NEXT:    [[TMP1:%.*]] = load <4 x i32>, ptr [[PB0]], align 4
+; SPLIT-NEXT:    [[TMP2:%.*]] = add <4 x i32> [[TMP0]], [[TMP1]]
+; SPLIT-NEXT:    [[TMP3:%.*]] = sub <4 x i32> [[TMP0]], [[TMP1]]
+; SPLIT-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i32> [[TMP2]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SPLIT-NEXT:    [[TMP5:%.*]] = shufflevector <4 x i32> [[TMP3]], <4 x i32> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+; SPLIT-NEXT:    [[TMP6:%.*]] = shufflevector <8 x i32> [[TMP4]], <8 x i32> [[TMP5]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+; SPLIT-NEXT:    store <8 x i32> [[TMP6]], ptr [[PO0]], align 4
+; SPLIT-NEXT:    ret void
+;
+entry:
+  %pa0 = getelementptr inbounds i32, ptr %a, i64 0
+  %a0 = load i32, ptr %pa0, align 4
+  %pb0 = getelementptr inbounds i32, ptr %b, i64 0
+  %b0 = load i32, ptr %pb0, align 4
+  %pa1 = getelementptr inbounds i32, ptr %a, i64 1
+  %a1 = load i32, ptr %pa1, align 4
+  %pb1 = getelementptr inbounds i32, ptr %b, i64 1
+  %b1 = load i32, ptr %pb1, align 4
+  %pa2 = getelementptr inbounds i32, ptr %a, i64 2
+  %a2 = load i32, ptr %pa2, align 4
+  %pb2 = getelementptr inbounds i32, ptr %b, i64 2
+  %b2 = load i32, ptr %pb2, align 4
+  %pa3 = getelementptr inbounds i32, ptr %a, i64 3
+  %a3 = load i32, ptr %pa3, align 4
+  %pb3 = getelementptr inbounds i32, ptr %b, i64 3
+  %b3 = load i32, ptr %pb3, align 4
+  %s0 = add i32 %a0, %b0
+  %s1 = add i32 %a1, %b1
+  %s2 = add i32 %a2, %b2
+  %s3 = add i32 %a3, %b3
+  %d0 = sub i32 %a0, %b0
+  %d1 = sub i32 %a1, %b1
+  %d2 = sub i32 %a2, %b2
+  %d3 = sub i32 %a3, %b3
+  %po0 = getelementptr inbounds i32, ptr %out, i64 0
+  store i32 %s0, ptr %po0, align 4
+  %po1 = getelementptr inbounds i32, ptr %out, i64 1
+  store i32 %s1, ptr %po1, align 4
+  %po2 = getelementptr inbounds i32, ptr %out, i64 2
+  store i32 %s2, ptr %po2, align 4
+  %po3 = getelementptr inbounds i32, ptr %out, i64 3
+  store i32 %s3, ptr %po3, align 4
+  %po4 = getelementptr inbounds i32, ptr %out, i64 4
+  store i32 %d0, ptr %po4, align 4
+  %po5 = getelementptr inbounds i32, ptr %out, i64 5
+  store i32 %d1, ptr %po5, align 4
+  %po6 = getelementptr inbounds i32, ptr %out, i64 6
+  store i32 %d2, ptr %po6, align 4
+  %po7 = getelementptr inbounds i32, ptr %out, i64 7
+  store i32 %d3, ptr %po7, align 4
   ret void
 }
 

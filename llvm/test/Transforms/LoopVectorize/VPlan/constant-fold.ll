@@ -71,7 +71,6 @@ define void @redundant_or_1(ptr %dst, i1 %c.0, i1 %c.1) {
 ; CHECK-NEXT:  Successor(s): loop.latch, then.1
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  then.1:
-; CHECK-NEXT:    EMIT ir<%cmp> = icmp eq ir<%iv>, ir<2>
 ; CHECK-NEXT:    EMIT branch-on-cond ir<%c.1>
 ; CHECK-NEXT:  Successor(s): then.2, loop.latch
 ; CHECK-EMPTY:
@@ -131,7 +130,6 @@ define void @redundant_or_2(ptr %dst, i1 %c.0, i1 %c.1) {
 ; CHECK-NEXT:  Successor(s): loop.latch, then.1
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  then.1:
-; CHECK-NEXT:    EMIT ir<%cmp> = icmp eq ir<%iv>, ir<2>
 ; CHECK-NEXT:    EMIT branch-on-cond ir<%c.1>
 ; CHECK-NEXT:  Successor(s): then.2, loop.latch
 ; CHECK-EMPTY:
@@ -253,7 +251,6 @@ define void @redundant_and_2(ptr %dst, i1 %c.0, i1 %c.1) {
 ; CHECK-NEXT:  Successor(s): loop.latch, then.1
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  then.1:
-; CHECK-NEXT:    EMIT ir<%cmp> = icmp eq ir<%iv>, ir<2>
 ; CHECK-NEXT:    EMIT branch-on-cond ir<false>
 ; CHECK-NEXT:  Successor(s): then.2, loop.latch
 ; CHECK-EMPTY:

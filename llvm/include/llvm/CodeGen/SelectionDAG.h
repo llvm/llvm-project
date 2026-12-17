@@ -96,24 +96,30 @@ using SSAContext = GenericSSAContext<Function>;
 template <typename T> class GenericUniformityInfo;
 using UniformityInfo = GenericUniformityInfo<SSAContext>;
 
-/// The key SelectionDAG uniques SDNodes by.  \p Tail carries the opcode
-/// specific data, which most opcodes do not have, still serialized; a lookup
-/// site appends it through the FoldingSetNodeID-shaped forwarders below.
+/// Key SelectionDAG uniques SDNodes by.  Aliases caller or node operand
+/// storage; \p Tail holds serialized opcode-specific data (empty for most
+/// opcodes).
 struct SDNodeKey {
   unsigned Opcode;
+  bool OpsAreUses;
   const EVT *VTs;
-  ArrayRef<SDValue> Ops;
+  union {
+    ArrayRef<SDValue> ValueOps;
+    ArrayRef<SDUse> UseOps;
+  };
   FoldingSetNodeID Tail;
-  /// Backs \p Ops when the key is built from a node; empty otherwise.  No
-  /// inline capacity: only that one path pays for the storage.
-  SmallVector<SDValue, 0> OpStorage;
 
-  SDNodeKey(unsigned Opcode, SDVTList VTList, ArrayRef<SDValue> Ops)
-      : Opcode(Opcode), VTs(VTList.VTs), Ops(Ops) {}
-  LLVM_ABI explicit SDNodeKey(const SDNode &N);
+  SDNodeKey(unsigned Opcode, SDVTList VTList,
+            ArrayRef<SDValue> Ops LLVM_LIFETIME_BOUND)
+      : Opcode(Opcode), OpsAreUses(false), VTs(VTList.VTs), ValueOps(Ops) {}
+  LLVM_ABI explicit SDNodeKey(const SDNode &N LLVM_LIFETIME_BOUND);
 
   SDNodeKey(const SDNodeKey &) = delete;
   SDNodeKey &operator=(const SDNodeKey &) = delete;
+
+  template <typename Fn> auto visitOps(Fn &&F) const {
+    return OpsAreUses ? F(UseOps) : F(ValueOps);
+  }
 
   // Forward to FoldingSetNodeID's own overload set, so a lookup site resolves
   // the same way it did when profiling into one.
@@ -125,13 +131,18 @@ struct SDNodeKey {
 struct SDNodeKeyInfo {
   using KeyTy = SDNodeKey;
 
-  static KeyTy getKey(const SDNode &N) { return SDNodeKey(N); }
+  static KeyTy getKey(const SDNode &N LLVM_LIFETIME_BOUND) {
+    return SDNodeKey(N);
+  }
 
   static unsigned getHashValue(const KeyTy &Key) {
     unsigned H = detail::combineHashValue(
         Key.Opcode, DenseMapInfo<const EVT *>::getHashValue(Key.VTs));
-    for (const SDValue &Op : Key.Ops)
-      H = detail::combineHashValue(H, DenseMapInfo<SDValue>::getHashValue(Op));
+    Key.visitOps([&](auto Ops) {
+      for (const SDValue &Op : Ops)
+        H = detail::combineHashValue(H,
+                                     DenseMapInfo<SDValue>::getHashValue(Op));
+    });
     for (unsigned Word : Key.Tail.getRef())
       H = detail::combineHashValue(H, Word);
     return H;
@@ -1969,6 +1980,10 @@ public:
   /// Replace any uses of From with To, leaving
   /// uses of other values produced by From.getNode() alone.
   LLVM_ABI void ReplaceAllUsesOfValueWith(SDValue From, SDValue To);
+
+  /// Like ReplaceAllUsesOfValueWith, but leave uses in SkipUser unchanged.
+  LLVM_ABI void ReplaceAllOtherUsesOfValueWith(SDValue From, SDValue To,
+                                               SDNode *SkipUser);
 
   /// Like ReplaceAllUsesOfValueWith, but for multiple values at once.
   /// This correctly handles the case where
