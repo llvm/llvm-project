@@ -167,7 +167,6 @@ void test(SBDebugger &dbg, std::vector<std::string> args) {
     throw Exception("invalid breakpoint");
 
   SBCommandInterpreter interp = dbg.GetCommandInterpreter();
-  SBCommandReturnObject result;
 
   SBProcess process = target.LaunchSimple(nullptr, nullptr, nullptr);
 
@@ -207,7 +206,7 @@ void test(SBDebugger &dbg, std::vector<std::string> args) {
 
   std::string err_str;
   std::thread test_running_thread(
-      [&interp, &err_str, &num_tries, &baton, &process]() {
+      [&interp, &err_str, &baton, &process]() {
         // Wait for the breakpoint callback to start running:
         while (!baton.ready_to_go) {
           // printf("TEST THREAD: waiting...\n");
