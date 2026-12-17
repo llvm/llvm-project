@@ -1,6 +1,6 @@
 // RUN: %clang_cc1 -verify -fopenmp -std=c++20 -fsyntax-only %s
 // RUN: %clang_cc1 -verify -fopenmp-simd -std=c++20 -fsyntax-only %s
-// RUN: %clang_cc1 -verify=sme -fopenmp -std=c++20 -fsyntax-only -triple aarch64-none-linux-gnu -target-feature +sme %s
+// RUN: %clang_cc1 -verify=sme -DSME -fopenmp -std=c++20 -fsyntax-only -triple aarch64-none-linux-gnu -target-feature +sme -target-feature +sme2 %s
 
 // expected-no-diagnostics
 
@@ -65,7 +65,7 @@ void instantiate() {
   variadic(1, 2.0);
 }
 
-#ifdef __ARM_FEATURE_SME
+#ifdef SME
 void streaming_lambda() {
   auto c = []() __arm_streaming -> decltype(({
 #pragma omp parallel for
@@ -73,6 +73,26 @@ void streaming_lambda() {
       ;
   })) {
     // sme-error@+1 {{OpenMP captured regions are not yet supported in streaming functions}}
+#pragma omp parallel for
+    for (int i = 0; i < 2; i++)
+      ;
+  };
+  auto za = []() __arm_inout("za") -> decltype(({
+#pragma omp parallel for
+    for (int i = 0; i < 2; i++)
+      ;
+  })) {
+    // sme-error@+1 {{OpenMP captured regions are not yet supported in functions with ZA state}}
+#pragma omp parallel for
+    for (int i = 0; i < 2; i++)
+      ;
+  };
+  auto zt0 = []() __arm_inout("zt0") -> decltype(({
+#pragma omp parallel for
+    for (int i = 0; i < 2; i++)
+      ;
+  })) {
+    // sme-error@+1 {{OpenMP captured regions are not yet supported in functions with ZT0 state}}
 #pragma omp parallel for
     for (int i = 0; i < 2; i++)
       ;
