@@ -224,18 +224,16 @@ static void MaybeDumpRegisters(void *context) {
   SignalContext::DumpAllRegisters(context);
 }
 
-static void ReportStackOverflowImpl(ScopedSanitizerReport& srep,
-                                    const SignalContext& sig, u32 tid,
+static void ReportStackOverflowImpl(const SignalContext &sig, u32 tid,
                                     UnwindSignalStackCallbackType unwind,
-                                    const void* unwind_context) {
-  static const char kDescription[] = "stack-overflow";
+                                    const void *unwind_context) {
   SanitizerCommonDecorator d;
-  srep.PrintTitleF(d.Warning(),
-                   "ERROR: %s: %s on address %p (pc %p bp %p sp %p T%d)",
-                   SanitizerToolName, kDescription, (void*)sig.addr,
-                   (void*)sig.pc, (void*)sig.bp, (void*)sig.sp, tid);
-  if (sig.is_true_faulting_addr)
-    srep.NotifyAddress(sig.addr, 0, kReportAddressFault, "fault");
+  Printf("%s", d.Warning());
+  static const char kDescription[] = "stack-overflow";
+  Report("ERROR: %s: %s on address %p (pc %p bp %p sp %p T%d)\n",
+         SanitizerToolName, kDescription, (void *)sig.addr, (void *)sig.pc,
+         (void *)sig.bp, (void *)sig.sp, tid);
+  Printf("%s", d.Default());
   // Avoid SEGVs in the unwinder when bp couldn't be determined.
   if (sig.bp) {
     InternalMmapVector<BufferedStackTrace> stack_buffer(1);
@@ -243,30 +241,25 @@ static void ReportStackOverflowImpl(ScopedSanitizerReport& srep,
     stack->Reset();
     unwind(sig, unwind_context, stack);
     stack->Print();
-    srep.NotifyStack(*stack, kReportStackOther, "fault", tid);
     ReportErrorSummary(kDescription, stack);
   }
 }
 
-static void ReportDeadlySignalImpl(ScopedSanitizerReport& srep,
-                                   const SignalContext& sig, u32 tid,
+static void ReportDeadlySignalImpl(const SignalContext &sig, u32 tid,
                                    UnwindSignalStackCallbackType unwind,
-                                   const void* unwind_context) {
+                                   const void *unwind_context) {
   SanitizerCommonDecorator d;
+  Printf("%s", d.Warning());
   const char *description = sig.Describe();
   if (sig.is_memory_access && !sig.is_true_faulting_addr)
-    srep.PrintTitleF(d.Warning(),
-                     "ERROR: %s: %s on unknown address (pc %p bp %p sp %p T%d)",
-                     SanitizerToolName, description, (void*)sig.pc,
-                     (void*)sig.bp, (void*)sig.sp, tid);
+    Report("ERROR: %s: %s on unknown address (pc %p bp %p sp %p T%d)\n",
+           SanitizerToolName, description, (void *)sig.pc, (void *)sig.bp,
+           (void *)sig.sp, tid);
   else
-    srep.PrintTitleF(
-        d.Warning(),
-        "ERROR: %s: %s on unknown address %p (pc %p bp %p sp %p T%d)",
-        SanitizerToolName, description, (void*)sig.addr, (void*)sig.pc,
-        (void*)sig.bp, (void*)sig.sp, tid);
-  if (sig.is_true_faulting_addr)
-    srep.NotifyAddress(sig.addr, 0, kReportAddressFault, "fault");
+    Report("ERROR: %s: %s on unknown address %p (pc %p bp %p sp %p T%d)\n",
+           SanitizerToolName, description, (void *)sig.addr, (void *)sig.pc,
+           (void *)sig.bp, (void *)sig.sp, tid);
+  Printf("%s", d.Default());
   if (sig.pc < GetPageSizeCached())
     Report("HINT: pc points to the zero page.\n");
   if (sig.is_memory_access) {
@@ -289,20 +282,19 @@ static void ReportDeadlySignalImpl(ScopedSanitizerReport& srep,
   stack->Reset();
   unwind(sig, unwind_context, stack);
   stack->Print();
-  srep.NotifyStack(*stack, kReportStackOther, "fault", tid);
   MaybeDumpInstructionBytes(sig.pc);
   MaybeDumpRegisters(sig.context);
   Printf("%s can not provide additional info.\n", SanitizerToolName);
   ReportErrorSummary(description, stack);
 }
 
-void ReportDeadlySignal(ScopedSanitizerReport& srep, const SignalContext& sig,
-                        u32 tid, UnwindSignalStackCallbackType unwind,
-                        const void* unwind_context) {
+void ReportDeadlySignal(const SignalContext &sig, u32 tid,
+                        UnwindSignalStackCallbackType unwind,
+                        const void *unwind_context) {
   if (sig.IsStackOverflow())
-    ReportStackOverflowImpl(srep, sig, tid, unwind, unwind_context);
+    ReportStackOverflowImpl(sig, tid, unwind, unwind_context);
   else
-    ReportDeadlySignalImpl(srep, sig, tid, unwind, unwind_context);
+    ReportDeadlySignalImpl(sig, tid, unwind, unwind_context);
 }
 
 void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
@@ -312,12 +304,13 @@ void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
   ScopedErrorReportLock rl;
   SignalContext sig(siginfo, context);
   {
-    // Scoped so OnFinish fires before Die().
-    ScopedSanitizerReport srep(SanitizerToolName, sig.IsStackOverflow()
-                                                      ? "stack-overflow"
-                                                      : sig.Describe());
-    ReportDeadlySignal(srep, sig, tid, unwind, unwind_context);
+    ReportNotifier notifier(SanitizerToolName, sig.IsStackOverflow()
+                                                   ? "stack-overflow"
+                                                   : sig.Describe());
+    if (sig.is_memory_access && sig.is_true_faulting_addr)
+      notifier.NotifyAddress(sig.addr, 0, kReportAddressFault);
   }
+  ReportDeadlySignal(sig, tid, unwind, unwind_context);
   Report("ABORTING\n");
   Die();
 }

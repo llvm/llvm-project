@@ -15,8 +15,6 @@
 #ifndef SANITIZER_COMMON_H
 #define SANITIZER_COMMON_H
 
-#include <stdarg.h>
-
 #include "sanitizer_flags.h"
 #include "sanitizer_internal_defs.h"
 #include "sanitizer_libc.h"
@@ -32,7 +30,6 @@ namespace __sanitizer {
 
 struct AddressInfo;
 struct BufferedStackTrace;
-class ScopedSanitizerReport;
 struct SignalContext;
 struct StackTrace;
 struct SymbolizedStack;
@@ -237,9 +234,6 @@ bool ColorizeReports();
 void RemoveANSIEscapeSequencesFromString(char *buffer);
 void Printf(const char *format, ...) FORMAT(1, 2);
 void Report(const char *format, ...) FORMAT(1, 2);
-// Formats into `buff` (at most `buff_length` bytes including the NUL). Returns
-// the length the output would have had without truncation.
-int VSNPrintf(char* buff, int buff_length, const char* format, va_list args);
 void SetPrintfAndReportCallback(void (*callback)(const char *));
 #define VReport(level, ...)                     \
   do {                                          \
@@ -348,9 +342,8 @@ bool ErrorIsOOM(error_t err);
 //
 // Downstream tools that read sanitizer output will know that errors starting
 // in this format are specifically OOM errors.
-#define ERROR_OOM_PREFIX_FMT "ERROR: %s: out of memory: "
 #define ERROR_OOM(err_msg, ...) \
-  Report(ERROR_OOM_PREFIX_FMT err_msg, SanitizerToolName, __VA_ARGS__)
+  Report("ERROR: %s: out of memory: " err_msg, SanitizerToolName, __VA_ARGS__)
 
 // Specific tools may override behavior of "Die" function to do tool-specific
 // job.
@@ -384,11 +377,10 @@ void HandleDeadlySignal(void *siginfo, void *context, u32 tid,
 
 // Part of HandleDeadlySignal, exposed for asan.
 void StartReportDeadlySignal();
-// Part of HandleDeadlySignal, exposed for asan. Prints the report and mirrors
-// the header, fault address and stack to `srep`.
-void ReportDeadlySignal(ScopedSanitizerReport& srep, const SignalContext& sig,
-                        u32 tid, UnwindSignalStackCallbackType unwind,
-                        const void* unwind_context);
+// Part of HandleDeadlySignal, exposed for asan.
+void ReportDeadlySignal(const SignalContext &sig, u32 tid,
+                        UnwindSignalStackCallbackType unwind,
+                        const void *unwind_context);
 
 // Alternative signal stack (POSIX-only).
 void* SetAlternateSignalStack();

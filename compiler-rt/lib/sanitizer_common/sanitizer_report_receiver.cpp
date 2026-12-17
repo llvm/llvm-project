@@ -8,87 +8,51 @@
 
 #include "sanitizer_report_receiver.h"
 
-#include <stdarg.h>
-
+#include "sanitizer_atomic.h"
 #include "sanitizer_common.h"
-#include "sanitizer_report_decorator.h"
 #include "sanitizer_stacktrace.h"
 
 namespace __sanitizer {
 
-// Single receiver for now; registration happens once at init.
-static ReportReceiver* g_receiver = nullptr;
+static atomic_uintptr_t g_receiver;
 
-void RegisterReportReceiver(ReportReceiver* r) {
-  if (!r)
-    return;
-  CHECK(!g_receiver && "only one ReportReceiver is supported");
-  g_receiver = r;
+ReportReceiver* SetReportReceiver(ReportReceiver* receiver) {
+  uptr prev = atomic_load(&g_receiver, memory_order_acquire);
+  while (!atomic_compare_exchange_weak(&g_receiver, &prev,
+                                       reinterpret_cast<uptr>(receiver),
+                                       memory_order_acq_rel)) {
+  }
+  return reinterpret_cast<ReportReceiver*>(prev);
 }
 
-void ReportReceiverTestOnlyReset() { g_receiver = nullptr; }
-
-ScopedSanitizerReport::ScopedSanitizerReport(const char* sanitizer,
-                                             const char* type,
-                                             bool title_with_pid)
-    : title_with_pid_(title_with_pid) {
+ReportNotifier::ReportNotifier(const char* sanitizer, const char* type)
+    : receiver_(reinterpret_cast<ReportReceiver*>(
+          atomic_load(&g_receiver, memory_order_acquire))) {
   // Reports are serialized by the error report lock; receivers rely on it.
   ScopedErrorReportLock::CheckLocked();
-  if (g_receiver)
-    g_receiver->OnStart(sanitizer, type);
+  if (receiver_)
+    receiver_->OnStart(sanitizer, type);
 }
 
-ScopedSanitizerReport::~ScopedSanitizerReport() {
-  if (g_receiver)
-    g_receiver->OnFinish();
+ReportNotifier::~ReportNotifier() {
+  if (receiver_)
+    receiver_->OnFinish();
 }
 
-static void NotifyTitle(const char* title) {
-  if (g_receiver)
-    g_receiver->OnTitle(title);
+void ReportNotifier::NotifyAddress(uptr addr, uptr size,
+                                   ReportAddressKind kind) {
+  // Do not filter addr == 0: callers omit the call when unknown, so 0x0
+  // represents a genuine null-pointer dereference.
+  if (receiver_)
+    receiver_->OnAddress(addr, size, kind);
 }
 
-// Stack buffer, like Report(): this can run when the allocator has failed.
-static const uptr kTitleBufSize = 320;
-
-void ScopedSanitizerReport::PrintTitleF(const char* color, const char* fmt,
-                                        ...) {
-  char buf[kTitleBufSize];
-  va_list ap;
-  va_start(ap, fmt);
-  int len = VSNPrintf(buf, sizeof(buf), fmt, ap);
-  va_end(ap);
-  if (len < 0)
-    return;
-  // A truncated title is a bug at the call site.
-  DCHECK_LT((uptr)len, sizeof(buf));
-
-  SanitizerCommonDecorator d;
-  Printf("%s", color);
-  if (title_with_pid_)
-    Report("%s\n", buf);
-  else
-    Printf("%s\n", buf);
-  Printf("%s", d.Default());
-  NotifyTitle(buf);
-}
-
-void ScopedSanitizerReport::NotifyAddress(uptr addr, uptr size,
-                                          ReportAddressKind kind,
-                                          const char* desc) {
-  if (!addr)
-    return;
-  if (g_receiver)
-    g_receiver->OnAddress(addr, size, kind, desc);
-}
-
-void ScopedSanitizerReport::NotifyStack(const StackTrace& stack,
-                                        ReportStackKind kind, const char* desc,
-                                        Tid tid, ReportStackOrder order) {
+void ReportNotifier::NotifyStack(const StackTrace& stack, ReportStackKind kind,
+                                 const char* desc) {
   if (!stack.trace || !stack.size)
     return;
-  if (g_receiver)
-    g_receiver->OnStack(stack, order, kind, tid, desc);
+  if (receiver_)
+    receiver_->OnStack(stack, kind, desc);
 }
 
 }  // namespace __sanitizer
