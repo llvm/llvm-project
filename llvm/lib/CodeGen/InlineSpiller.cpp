@@ -2308,8 +2308,15 @@ static bool mayWriteSlot(const MachineInstr &MI, int FI) {
 /// Replace reloads of a slot whose value is still held in the same register by
 /// an earlier reload of the slot in the same block.
 void HoistSpillHelper::reuseReloads() {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  unsigned SpillSlotCount = 0;
+  for (int FI = MFI.getObjectIndexBegin(), E = MFI.getObjectIndexEnd(); FI != E;
+       ++FI)
+    if (MFI.isSpillSlotObjectIndex(FI) && !MFI.isDeadObjectIndex(FI))
+      SpillSlotCount++;
+
   if (!Matrix || MF.getProperties().hasFailedRegAlloc() ||
-      MF.exposesReturnsTwice())
+      MF.exposesReturnsTwice() || !SpillSlotCount)
     return;
 
   const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
