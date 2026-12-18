@@ -1919,6 +1919,7 @@ func.func @warp_propagate_read_with_mask(%laneid: index, %src: memref<4096x4096x
 
 // -----
 
+// TODO: Remove once the mask operand of Xfers is removed, see #239511.
 func.func @warp_propagate_nontrivial_map_read_with_mask(%laneid: index, %src: memref<4096x4096xf32>, %index: index) -> vector<2xf32> {
   %f0 = arith.constant 0.000000e+00 : f32
   %c0 = arith.constant 0 : index
@@ -1945,6 +1946,7 @@ func.func @warp_propagate_nontrivial_map_read_with_mask(%laneid: index, %src: me
 
 // -----
 
+// TODO: Remove once the mask operand of Xfers is removed, see #239511.
 func.func @warp_propagate_read_with_shared_mask(%laneid: index, %src: memref<4096x4096xf32>, %index: index, %index2: index, %mask_ub: index) -> (vector<2xf32>, vector<2xf32>) {
   %f0 = arith.constant 0.000000e+00 : f32
   %c0 = arith.constant 0 : index
