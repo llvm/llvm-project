@@ -134,10 +134,8 @@ define <2 x i16> @load_local_lo_v2i16_zerolo(ptr addrspace(3) %in) #0 {
 ; GFX900-LABEL: load_local_lo_v2i16_zerolo:
 ; GFX900:       ; %bb.0: ; %entry
 ; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX900-NEXT:    v_mov_b32_e32 v1, 0
-; GFX900-NEXT:    ds_read_u16_d16 v1, v0
+; GFX900-NEXT:    ds_read_u16 v0, v0
 ; GFX900-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX900-NEXT:    v_mov_b32_e32 v0, v1
 ; GFX900-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX906-LABEL: load_local_lo_v2i16_zerolo:
@@ -145,7 +143,6 @@ define <2 x i16> @load_local_lo_v2i16_zerolo(ptr addrspace(3) %in) #0 {
 ; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX906-NEXT:    ds_read_u16 v0, v0
 ; GFX906-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX906-NEXT:    v_and_b32_e32 v0, 0xffff, v0
 ; GFX906-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX803-LABEL: load_local_lo_v2i16_zerolo:
@@ -159,6 +156,88 @@ entry:
   %load = load i16, ptr addrspace(3) %in
   %build = insertelement <2 x i16> zeroinitializer, i16 %load, i32 0
   ret <2 x i16> %build
+}
+
+define <2 x bfloat> @load_local_lo_v2bf16_zerolo(ptr addrspace(3) %in) #0 {
+; GFX900-LABEL: load_local_lo_v2bf16_zerolo:
+; GFX900:       ; %bb.0: ; %entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    ds_read_u16 v0, v0
+; GFX900-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: load_local_lo_v2bf16_zerolo:
+; GFX906:       ; %bb.0: ; %entry
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    ds_read_u16 v0, v0
+; GFX906-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX803-LABEL: load_local_lo_v2bf16_zerolo:
+; GFX803:       ; %bb.0: ; %entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    s_mov_b32 m0, -1
+; GFX803-NEXT:    ds_read_u16 v0, v0
+; GFX803-NEXT:    s_waitcnt lgkmcnt(0)
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %load = load bfloat, ptr addrspace(3) %in
+  %build = insertelement <2 x bfloat> zeroinitializer, bfloat %load, i32 0
+  ret <2 x bfloat> %build
+}
+
+define <2 x bfloat> @load_global_lo_v2bf16_zerolo(ptr addrspace(1) %in) #0 {
+; GFX900-LABEL: load_global_lo_v2bf16_zerolo:
+; GFX900:       ; %bb.0: ; %entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    global_load_ushort v0, v[0:1], off
+; GFX900-NEXT:    s_waitcnt vmcnt(0)
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: load_global_lo_v2bf16_zerolo:
+; GFX906:       ; %bb.0: ; %entry
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    global_load_ushort v0, v[0:1], off
+; GFX906-NEXT:    s_waitcnt vmcnt(0)
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX803-LABEL: load_global_lo_v2bf16_zerolo:
+; GFX803:       ; %bb.0: ; %entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    flat_load_ushort v0, v[0:1]
+; GFX803-NEXT:    s_waitcnt vmcnt(0)
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %load = load bfloat, ptr addrspace(1) %in
+  %build = insertelement <2 x bfloat> zeroinitializer, bfloat %load, i32 0
+  ret <2 x bfloat> %build
+}
+
+define <2 x bfloat> @load_flat_lo_v2bf16_zerolo(ptr %in) #0 {
+; GFX900-LABEL: load_flat_lo_v2bf16_zerolo:
+; GFX900:       ; %bb.0: ; %entry
+; GFX900-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    flat_load_ushort v0, v[0:1]
+; GFX900-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX900-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX906-LABEL: load_flat_lo_v2bf16_zerolo:
+; GFX906:       ; %bb.0: ; %entry
+; GFX906-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    flat_load_ushort v0, v[0:1]
+; GFX906-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX906-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX803-LABEL: load_flat_lo_v2bf16_zerolo:
+; GFX803:       ; %bb.0: ; %entry
+; GFX803-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    flat_load_ushort v0, v[0:1]
+; GFX803-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
+; GFX803-NEXT:    s_setpc_b64 s[30:31]
+entry:
+  %load = load bfloat, ptr %in
+  %build = insertelement <2 x bfloat> zeroinitializer, bfloat %load, i32 0
+  ret <2 x bfloat> %build
 }
 
 define <2 x half> @load_local_lo_v2f16_fpimm(ptr addrspace(3) %in) #0 {
