@@ -99,6 +99,40 @@ end subroutine
 ! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} : (!fir.box<!fir.array<?xf32>>
 ! CHECK: fir.call @_QPf(
 
+! A section that ends in a substring range or in a complex part is a section
+! of the aligned array too.
+subroutine test_copy_in_substring(n)
+  integer :: n
+  !dir$ align(64) :: c
+  character(8) :: c(100)
+  interface
+    subroutine fc(x, m)
+      integer :: m
+      character(4) :: x(m)
+    end subroutine
+  end interface
+  call fc(c(1:n:2)(1:4), n / 2)
+end subroutine
+! CHECK-LABEL: func.func @_QPtest_copy_in_substring
+! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?x!fir.char<1,4>>>
+! CHECK: fir.call @_QPfc(
+
+subroutine test_copy_in_complex_part(n)
+  integer :: n
+  !dir$ align(64) :: z
+  complex :: z(100)
+  interface
+    subroutine f(x, m)
+      integer :: m
+      real :: x(m)
+    end subroutine
+  end interface
+  call f(z(1:n:2)%re, n / 2)
+end subroutine
+! CHECK-LABEL: func.func @_QPtest_copy_in_complex_part
+! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
+! CHECK: fir.call @_QPf(
+
 ! A variable in COMMON storage keeps no alignment request: its copy-in buffer
 ! carries none either.
 subroutine test_common(n)
