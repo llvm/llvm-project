@@ -1113,37 +1113,46 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
     return sectionOrder;
 
   struct SymbolOrderEntry {
-    int priority;
+    int nextFallback;
     bool present;
     bool exact;
+  };
+  struct SymbolOrderSlot {
+    int exactIdx = -1;
+    int fallbackHead = -1;
   };
 
   // Build a map from symbols to their priorities. Symbols that didn't
   // appear in the symbol ordering file have the lowest priority 0.
   // All explicitly mentioned symbols have negative (higher) priorities.
-  DenseMap<CachedHashStringRef, SymbolOrderEntry> symbolOrder;
-  int priority = -sectionOrder.size() - ctx.arg.symbolOrderingFile.size();
-  for (StringRef s : ctx.arg.symbolOrderingFile)
-    symbolOrder.insert({CachedHashStringRef(s), {priority++, false, false}});
-
-  // Fallback map keyed by root symbol name for orderfile entries carrying LLVM
-  // compiler/LTO suffixes (such as ".__uniq.<hash>", ".llvm.<hash>", and
-  // ".Tgm"). Built after symbolOrder is finalized so pointers remain stable.
-  DenseMap<CachedHashStringRef, SymbolOrderEntry *> canonicalOrder;
+  // Also link each entry into a per-root fallback chain (stripping LLVM
+  // compiler/LTO suffixes such as ".__uniq.<hash>", ".llvm.<hash>", and
+  // ".Tgm") inside the same map so lookups avoid probing a second hash table.
+  SmallVector<SymbolOrderEntry, 0> entries;
+  entries.reserve(ctx.arg.symbolOrderingFile.size());
+  DenseMap<CachedHashStringRef, SymbolOrderSlot> symbolOrder;
+  symbolOrder.reserve(ctx.arg.symbolOrderingFile.size());
   for (StringRef s : ctx.arg.symbolOrderingFile) {
+    int idx = entries.size();
+    SymbolOrderSlot &slot = symbolOrder[CachedHashStringRef(s)];
+    assert(slot.exactIdx == -1);
+    slot.exactIdx = idx;
     StringRef root = utils::getRootSymbol(s);
-    if (root == s || root.empty())
-      continue;
-    if (auto it = symbolOrder.find(CachedHashStringRef(s));
-        it != symbolOrder.end())
-      canonicalOrder.try_emplace(CachedHashStringRef(root), &it->second);
+    int nextFallback = -1;
+    if (!root.empty()) {
+      SymbolOrderSlot &rootSlot =
+          root == s ? slot : symbolOrder[CachedHashStringRef(root)];
+      nextFallback = rootSlot.fallbackHead;
+      rootSlot.fallbackHead = idx;
+    }
+    entries.push_back({nextFallback, false, false});
   }
 
   // We want both global and local symbols. We get the global ones from the
   // symbol table (in chunks) and iterate the object files for the local ones.
   // Looking up every symbol in symbolOrder is expensive, so do lookups in
   // parallel and then process the matches serially.
-  using Matches = SmallVector<std::pair<Symbol *, SymbolOrderEntry *>, 0>;
+  using Matches = SmallVector<std::pair<Symbol *, int>, 0>;
   struct WorkItem {
     ArrayRef<Symbol *> syms;
     Matches exactMatches;
@@ -1163,68 +1172,63 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
   parallelForEachFineGrained(work, [&](WorkItem &item) {
     for (Symbol *sym : item.syms) {
       StringRef name = sym->getName();
-      CachedHashStringRef nameKey(name);
-      if (auto it = symbolOrder.find(nameKey); it != symbolOrder.end()) {
-        item.exactMatches.emplace_back(sym, &it->second);
+      if (name.empty())
+        continue;
+      if (auto it = symbolOrder.find(CachedHashStringRef(name));
+          it != symbolOrder.end()) {
+        if (it->second.exactIdx != -1)
+          item.exactMatches.emplace_back(sym, it->second.exactIdx);
+        else
+          item.fallbackMatches.emplace_back(sym, it->second.fallbackHead);
         continue;
       }
       StringRef root = utils::getRootSymbol(name);
-      if (root.empty())
+      if (root == name || root.empty())
         continue;
-      if (root == name) {
-        if (!canonicalOrder.empty())
-          if (auto it = canonicalOrder.find(nameKey);
-              it != canonicalOrder.end())
-            item.fallbackMatches.emplace_back(sym, it->second);
-        continue;
-      }
-      CachedHashStringRef rootKey(root);
-      SymbolOrderEntry *ent = nullptr;
-      if (auto it = symbolOrder.find(rootKey); it != symbolOrder.end())
-        ent = &it->second;
-      if (!canonicalOrder.empty()) {
-        if (auto it = canonicalOrder.find(rootKey);
-            it != canonicalOrder.end() &&
-            (!ent || it->second->priority < ent->priority))
-          ent = it->second;
-      }
-      if (ent)
-        item.fallbackMatches.emplace_back(sym, ent);
+      if (auto it = symbolOrder.find(CachedHashStringRef(root));
+          it != symbolOrder.end() && it->second.fallbackHead != -1)
+        item.fallbackMatches.emplace_back(sym, it->second.fallbackHead);
     }
   });
 
-  auto recordMatch = [&](Symbol *sym, SymbolOrderEntry *ent) {
-    ent->present = true;
+  int basePriority = -sectionOrder.size() - ctx.arg.symbolOrderingFile.size();
+  auto recordMatch = [&](Symbol *sym, int idx) {
+    entries[idx].present = true;
 
     maybeWarnUnorderableSymbol(ctx, sym);
 
     if (auto *d = dyn_cast<Defined>(sym)) {
       if (auto *sec = d->section) {
         int &priority = sectionOrder[sec];
-        priority = std::min(priority, ent->priority);
+        priority = std::min(priority, basePriority + idx);
       }
     }
   };
 
   for (const WorkItem &item : work) {
-    for (auto [sym, ent] : item.exactMatches) {
-      ent->exact = true;
-      recordMatch(sym, ent);
+    for (auto [sym, idx] : item.exactMatches) {
+      entries[idx].exact = true;
+      recordMatch(sym, idx);
     }
   }
   for (const WorkItem &item : work) {
-    for (auto [sym, ent] : item.fallbackMatches) {
-      if (ent->exact)
-        continue;
-      recordMatch(sym, ent);
+    for (auto [sym, head] : item.fallbackMatches) {
+      // The fallback chain is linked newest-first, so the last non-exact entry
+      // has the smallest index (highest priority).
+      int bestIdx = -1;
+      for (int idx = head; idx != -1; idx = entries[idx].nextFallback)
+        if (!entries[idx].exact)
+          bestIdx = idx;
+      if (bestIdx != -1)
+        recordMatch(sym, bestIdx);
     }
   }
 
   if (ctx.arg.warnSymbolOrdering)
-    for (auto orderEntry : symbolOrder)
-      if (!orderEntry.second.present)
+    for (auto [idx, ent] : llvm::enumerate(entries))
+      if (!ent.present)
         Warn(ctx) << "symbol ordering file: no such symbol: "
-                  << orderEntry.first.val();
+                  << ctx.arg.symbolOrderingFile[idx];
 
   return sectionOrder;
 }
