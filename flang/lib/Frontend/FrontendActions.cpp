@@ -833,11 +833,7 @@ void CodeGenAction::generateLLVMIR() {
   // Translate to LLVM IR
   mlir::TimingScope timingScopeLLVMIRGen = timingScopeRoot.nest(
       mlir::TimingIdentifier::get(timingIdLLVMIRGen, timingMgr));
-  llvm::StringRef moduleName = "FIRModule";
-  if (std::optional<llvm::StringRef> name = mlirModule->getName())
-    moduleName = *name;
-  else if (!getCurrentInput().isEmpty())
-    moduleName = getCurrentFile();
+  llvm::StringRef moduleName = mlirModule->getName().value_or(getCurrentFile());
   llvmModule = mlir::translateModuleToLLVMIR(*mlirModule, *llvmCtx, moduleName);
 
   if (!llvmModule) {
