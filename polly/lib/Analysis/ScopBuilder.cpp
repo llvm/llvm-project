@@ -783,21 +783,6 @@ bool ScopBuilder::addLoopBoundsToHeaderDomain(
     UnionBackedgeCondition = UnionBackedgeCondition.unite(BackedgeCondition);
   }
 
-  // Collect the parameter values under which the assumptions made for modeling
-  // the branch conditions in the loop do not hold. Each of these conditions can
-  // affect the domains of the latches that the loop bounds are derived from,
-  // e.g. an exit condition in the header. The header's domain is used before it
-  // is restricted below to the part in which the loop is bounded.
-  isl::set InvalidLoopCtx = isl::set::empty(HeaderBBDom.get_space().params());
-  for (BasicBlock *BB : L->blocks()) {
-    isl::set InvalidDomain = InvalidDomainMap.lookup(BB);
-    if (InvalidDomain.is_null() || InvalidDomain.is_empty() ||
-        !scop->isDomainDefined(BB))
-      continue;
-    InvalidLoopCtx = InvalidLoopCtx.unite(
-        InvalidDomain.intersect(scop->getDomainConditions(BB)).params());
-  }
-
   isl::map ForwardMap = ForwardMap.lex_le(HeaderBBDom.get_space());
   for (int i = 0; i < LoopDepth; i++)
     ForwardMap = ForwardMap.equate(isl::dim::in, i, isl::dim::out, i);
@@ -809,26 +794,32 @@ bool ScopBuilder::addLoopBoundsToHeaderDomain(
                                                       0);
   UnionBackedgeConditionComplement =
       UnionBackedgeConditionComplement.apply(ForwardMap);
-  HeaderBBDom = HeaderBBDom.subtract(UnionBackedgeConditionComplement);
-  HeaderBBDom = HeaderBBDom.apply(NextIterationMap);
-
-  auto Parts = partitionSetParts(HeaderBBDom, LoopDepth);
-  HeaderBBDom = Parts.second;
-
-  // Check if there is a <nsw> tagged AddRec for this loop and if so do not
-  // require a runtime check. The assumption is already implied by the <nsw>
-  // tag.
-  bool RequiresRTC = !scop->hasNSWAddRecForLoop(L);
-
+  isl::set IterationDomain =
+      HeaderBBDom.subtract(UnionBackedgeConditionComplement)
+          .apply(NextIterationMap);
+  auto Parts = partitionSetParts(IterationDomain, LoopDepth);
   isl::set UnboundedCtx = Parts.first.params();
 
-  // An unbounded loop only implies undefined behavior if the conditions in the
-  // loop are modeled correctly. Otherwise, e.g. if a zero-extended loop bound
-  // is assumed to be non-negative, the loop may just appear to be unbounded and
-  // the parameter values must be excluded by a runtime check. Assuming them
-  // to not occur would make the loop's domain empty, which also drops the
-  // restrictions that would have caught the invalid model.
-  if (!RequiresRTC) {
+  // An unbounded loop with an nsw recurrence would have undefined behavior.
+  // If a branch condition relies on an assumption, the loop may only appear
+  // unbounded for parameters that violate it. Keep a runtime check for those
+  // parameters.
+  bool RequiresRTC = !scop->hasNSWAddRecForLoop(L);
+  if (!RequiresRTC && !UnboundedCtx.is_empty()) {
+    // Any branch in the loop can affect whether a latch is reached, even
+    // one that only guards an exit test. Collect the parameters for which
+    // the modeling assumptions fail before restricting the header domain
+    // to bounded iterations.
+    isl::set InvalidLoopCtx = isl::set::empty(HeaderBBDom.get_space().params());
+    for (BasicBlock *BB : L->blocks()) {
+      isl::set InvalidDomain = InvalidDomainMap.lookup(BB);
+      if (InvalidDomain.is_null() || InvalidDomain.is_empty() ||
+          !scop->isDomainDefined(BB))
+        continue;
+      InvalidLoopCtx = InvalidLoopCtx.unite(
+          InvalidDomain.intersect(scop->getDomainConditions(BB)).params());
+    }
+
     isl::set InvalidUnboundedCtx = UnboundedCtx.intersect(InvalidLoopCtx);
     if (!InvalidUnboundedCtx.is_empty()) {
       recordAssumption(&RecordedAssumptions, INFINITELOOP, InvalidUnboundedCtx,
@@ -838,6 +829,7 @@ bool ScopBuilder::addLoopBoundsToHeaderDomain(
     }
   }
 
+  HeaderBBDom = Parts.second;
   recordAssumption(&RecordedAssumptions, INFINITELOOP, UnboundedCtx,
                    HeaderBB->getTerminator()->getDebugLoc(), AS_RESTRICTION,
                    nullptr, RequiresRTC);

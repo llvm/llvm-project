@@ -13,12 +13,10 @@
 ; executes 65536 + n iterations, i.e. the non-negativity assumption must be
 ; checked at runtime.
 ;
-; The same applies if the exit condition is not in the latch, but in another
-; block of the loop, and the latch is unconditional (split_latch and
-; exiting_body): the latch's domain is derived from that condition. It also
-; applies if the invalid condition does not exit the loop, but decides whether
-; the exit condition is evaluated (guarded_exit): for n < 0, 'i <u n' is never
-; satisfied in the model, but in reality the loop exits after 100 iterations.
+; In split_latch and exiting_body, the exit test determines whether the
+; unconditional latch is reached. In guarded_exit, the unsigned comparison
+; controls whether the exit test runs at all. For n < 0, the model skips
+; the test on every iteration, but the actual loop exits after 100 iterations.
 ;
 ; void f(char *A, unsigned short *N) {
 ;   unsigned short n = *N;
@@ -69,6 +67,13 @@
 ; AST-EMPTY:
 ; AST-NEXT:     for (int c0 = 0; c0 < n; c0 += 1)
 ; AST-NEXT:       Stmt_for(c0);
+
+; AST-LABEL: :: isl ast :: guarded_exit ::
+; AST:      if (1 && 0 == n <= -1)
+; AST-EMPTY:
+; AST-NEXT:     if (n >= 100)
+; AST-NEXT:       for (int c0 = 0; c0 <= 99; c0 += 1)
+; AST-NEXT:         Stmt_for(c0);
 
 define void @f(ptr %A, ptr %N) {
 entry:
