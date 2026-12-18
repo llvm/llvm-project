@@ -483,6 +483,30 @@ void InitChecker::apply(State &S, const Statement &St) {
         use(S, RV.P, Loc);
       }
     }
+    // An assignment to a member with a destructor destroys the member's old
+    // value. In an object that holds no value (it was relocated as a whole,
+    // or never initialized) there is none, and the object's drop flag is
+    // for the whole object: the assignment is a use of the uninitialized
+    // object, as in Rust. A member that was itself relocated out of an
+    // object that still has other initialized members has a drop flag of its
+    // own, and assigning to it puts a value back. Members without a
+    // destructor can be assigned one at a time, which is how a trivially
+    // default-constructed object is filled in.
+    if (const auto *BO = dyn_cast_or_null<BinaryOperator>(St.Origin);
+        BO && BO->isAssignmentOp() && BO->getLHS()->getType().isDestructedType()) {
+      bool Owned;
+      int OuterArray;
+      unsigned Path = Paths.lookup(*St.Dest, Owned, nullptr, &OuterArray);
+      if (Owned && OuterArray < 0 && Paths[Path].Parent >= 0) {
+        unsigned Parent = Paths[Path].Parent;
+        bool AnyInit = false;
+        for (unsigned Leaf : Paths.leaves(Parent))
+          if (!Paths[Leaf].EmptyRest && !S.MaybeUninit.test(Leaf))
+            AnyInit = true;
+        if (!AnyInit)
+          usePath(S, Parent, Loc);
+      }
+    }
     write(S, *St.Dest, Loc);
     return;
   }
