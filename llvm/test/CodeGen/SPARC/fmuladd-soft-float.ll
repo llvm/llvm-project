@@ -251,21 +251,21 @@ define <4 x double> @fmuladd_contract_v4f64(<4 x double> %a, <4 x double> %b, <4
 ; SOFT-FLOAT-32-NEXT:    .cfi_window_save
 ; SOFT-FLOAT-32-NEXT:    .cfi_register %o7, %i7
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+64], %l0
-; SOFT-FLOAT-32-NEXT:    ld [%fp+156], %g2
-; SOFT-FLOAT-32-NEXT:    st %g2, [%fp+-4] ! 4-byte Folded Spill
-; SOFT-FLOAT-32-NEXT:    ld [%fp+160], %g2
-; SOFT-FLOAT-32-NEXT:    st %g2, [%fp+-8] ! 4-byte Folded Spill
-; SOFT-FLOAT-32-NEXT:    ld [%fp+148], %g2
-; SOFT-FLOAT-32-NEXT:    st %g2, [%fp+-12] ! 4-byte Folded Spill
-; SOFT-FLOAT-32-NEXT:    ld [%fp+152], %g2
-; SOFT-FLOAT-32-NEXT:    st %g2, [%fp+-16] ! 4-byte Folded Spill
-; SOFT-FLOAT-32-NEXT:    ld [%fp+140], %g2
-; SOFT-FLOAT-32-NEXT:    st %g2, [%fp+-20] ! 4-byte Folded Spill
-; SOFT-FLOAT-32-NEXT:    ld [%fp+144], %g2
-; SOFT-FLOAT-32-NEXT:    st %g2, [%fp+-24] ! 4-byte Folded Spill
+; SOFT-FLOAT-32-NEXT:    ld [%fp+156], %g1
+; SOFT-FLOAT-32-NEXT:    st %g1, [%fp+-4] ! 4-byte Folded Spill
+; SOFT-FLOAT-32-NEXT:    ld [%fp+160], %g1
+; SOFT-FLOAT-32-NEXT:    st %g1, [%fp+-8] ! 4-byte Folded Spill
+; SOFT-FLOAT-32-NEXT:    ld [%fp+148], %g1
+; SOFT-FLOAT-32-NEXT:    st %g1, [%fp+-12] ! 4-byte Folded Spill
+; SOFT-FLOAT-32-NEXT:    ld [%fp+152], %g1
+; SOFT-FLOAT-32-NEXT:    st %g1, [%fp+-16] ! 4-byte Folded Spill
+; SOFT-FLOAT-32-NEXT:    ld [%fp+140], %g1
+; SOFT-FLOAT-32-NEXT:    st %g1, [%fp+-20] ! 4-byte Folded Spill
+; SOFT-FLOAT-32-NEXT:    ld [%fp+144], %g1
+; SOFT-FLOAT-32-NEXT:    st %g1, [%fp+-24] ! 4-byte Folded Spill
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+132], %l7
-; SOFT-FLOAT-32-NEXT:    ld [%fp+136], %g2
-; SOFT-FLOAT-32-NEXT:    st %g2, [%fp+-28] ! 4-byte Folded Spill
+; SOFT-FLOAT-32-NEXT:    ld [%fp+136], %g1
+; SOFT-FLOAT-32-NEXT:    st %g1, [%fp+-28] ! 4-byte Folded Spill
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+100], %l2
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+104], %l3
 ; SOFT-FLOAT-32-NEXT:    ld [%fp+108], %l4
