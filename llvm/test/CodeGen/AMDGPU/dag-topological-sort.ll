@@ -108,8 +108,7 @@ define float @fadd_of_two_fmas(float %a, float %b, float %c, float %d, float %e)
   ret float %add2
 }
 
-; Here %mul1 can only be fused by reassociating the last fadd. Without
-; topological sorting that happens before %add0 is combined into an fma.
+; %mul1 lacks contract, so it must stay separate with either visit order.
 define float @fadd_of_two_fmas_mul1_not_contract(float %a, float %b, float %c, float %d, float %e) {
 ; CHECK-LABEL: fadd_of_two_fmas_mul1_not_contract:
 ; CHECK:       ; %bb.0:
@@ -118,12 +117,11 @@ define float @fadd_of_two_fmas_mul1_not_contract(float %a, float %b, float %c, f
 ; CHECK-NEXT:    s_wait_samplecnt 0x0
 ; CHECK-NEXT:    s_wait_bvhcnt 0x0
 ; CHECK-NEXT:    s_wait_kmcnt 0x0
-; CHECK-NEXT:    v_fma_f32 v4, v0, v1, v4
-; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; CHECK-NEXT:    v_fmac_f32_e32 v4, v2, v3
+; CHECK-NEXT:    v_mul_f32_e32 v2, v2, v3
 ; CHECK-NEXT:    v_fmac_f32_e32 v4, v0, v1
-; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; CHECK-NEXT:    v_mov_b32_e32 v0, v4
+; CHECK-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; CHECK-NEXT:    v_fmac_f32_e32 v2, v0, v1
+; CHECK-NEXT:    v_add_f32_e32 v0, v4, v2
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %mul0 = fmul contract float %a, %b
   %add0 = fadd contract float %mul0, %e
