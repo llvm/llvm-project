@@ -114,6 +114,79 @@ void cleanup_const_exact() { new Throws[3]{1, 2, 3}; }
 // OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
 // OGCG:   resume { ptr, i32 }
 
+// Each explicit row has its own cleanup. The outer cleanup covers completed
+// rows, then advances one object at a time during default construction.
+void cleanup_rows() { new Throws[3][2]{{1, 2}, {3, 4}}; }
+
+// CIR-LABEL: cir.func{{.*}} @_Z12cleanup_rowsv(
+// CIR: %[[LIMIT:.*]] = cir.alloca "arrayinit.endOfInit" {{.*}} : !cir.ptr<!cir.ptr<!rec_Throws>>
+// CIR: %[[ALLOC:.*]] = cir.call @_Znam(
+// CIR: %[[ROWS:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!void> -> !cir.ptr<!cir.array<!rec_Throws x 2>>
+// CIR: %[[BASE:.*]] = cir.cast bitcast %[[ROWS]] : {{.*}} -> !cir.ptr<!rec_Throws>
+// CIR: %[[FIRST0:.*]] = cir.cast bitcast %[[ROWS]] : {{.*}} -> !cir.ptr<!rec_Throws>
+// CIR: cir.store align(8) %[[FIRST0]], %[[LIMIT]]
+// CIR: %[[ROW1:.*]] = cir.ptr_stride inbounds %[[ROWS]],
+// CIR: %[[FIRST1:.*]] = cir.cast bitcast %[[ROW1]] : {{.*}} -> !cir.ptr<!rec_Throws>
+// CIR: cir.store align(8) %[[FIRST1]], %[[LIMIT]]
+// CIR: %[[ROW2:.*]] = cir.ptr_stride inbounds %[[ROW1]],
+// CIR: %[[TAIL:.*]] = cir.cast bitcast %[[ROW2]] : {{.*}} -> !cir.ptr<!rec_Throws>
+// CIR: cir.store align(8) %[[TAIL]], %[[LIMIT]]
+// CIR: cir.do {
+// CIR:   cir.store align(8) %[[CUR:.*]], %[[LIMIT]]
+// CIR:   cir.call @_ZN6ThrowsC1Ev(%[[CUR]])
+// CIR: } cleanup eh {
+// CIR:   %[[END:.*]] = cir.load align(8) %[[LIMIT]]
+// CIR:   cir.cmp ne %[[END]], %[[BASE]] : !cir.ptr<!rec_Throws>
+// CIR:   %[[STEP:.*]] = cir.const #cir.int<-1>
+// CIR:   %[[PREV:.*]] = cir.ptr_stride inbounds %{{.*}}, %[[STEP]] : (!cir.ptr<!rec_Throws>, !s64i)
+// CIR:   cir.call @_ZN6ThrowsD1Ev(%[[PREV]])
+// CIR:   cir.cmp ne %{{.*}}, %[[BASE]]
+// CIR: cir.call @_ZdaPv(%[[ALLOC]])
+
+// The outer cleanup advances by two bytes per explicit row, then by one
+// byte per default-constructed element. Destruction always steps back by one.
+// LLVM-LABEL: define{{.*}} void @_Z12cleanup_rowsv(
+// LLVM:   %[[ALLOC:.*]] = call{{.*}}ptr @_Znam(i64 noundef 14)
+// LLVM:   %[[BASE:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 8
+// LLVM:   %[[ROW1:.*]] = getelementptr inbounds i8, ptr %[[BASE]], i64 2
+// LLVM:   store ptr %[[ROW1]], ptr %[[LIMIT:[^,]+]],
+// LLVM:   %[[TAIL:.*]] = getelementptr inbounds i8, ptr %[[ROW1]], i64 2
+// LLVM:   store ptr %[[TAIL]], ptr %[[LIMIT]]
+// LLVM:   store ptr %[[CUR:[^,]+]], ptr %[[LIMIT]]
+// LLVM:   invoke void @_ZN6ThrowsC1Ev(ptr {{[^,]*}} %[[CUR]])
+// LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD:.*]]
+// LLVM:   getelementptr inbounds i8, ptr %[[CUR]], i64 1
+// LLVM: [[LPAD]]:
+// LLVM:   %[[END:.*]] = load ptr, ptr %[[LIMIT]]
+// LLVM:   icmp ne ptr %[[END]], %[[BASE]]
+// LLVM:   %[[PREV:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -1
+// LLVM:   call void @_ZN6ThrowsD1Ev(ptr {{[^,]*}} %[[PREV]])
+// LLVM:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
+// LLVM:   resume { ptr, i32 }
+
+// Classic CodeGen has a separate cleanup for the default-constructed tail.
+// OGCG-LABEL: define{{.*}} void @_Z12cleanup_rowsv(
+// OGCG:   %[[ALLOC:.*]] = call{{.*}}ptr @_Znam(i64 noundef 14)
+// OGCG:   %[[BASE:.*]] = getelementptr inbounds i8, ptr %[[ALLOC]], i64 8
+// OGCG:   %[[ROW1:.*]] = getelementptr inbounds i8, ptr %[[BASE]], i64 2
+// OGCG:   store ptr %[[ROW1]], ptr %[[LIMIT:[^,]+]],
+// OGCG:   %[[TAIL:.*]] = getelementptr inbounds i8, ptr %[[ROW1]], i64 2
+// OGCG:   store ptr %[[TAIL]], ptr %[[LIMIT]]
+// OGCG:   %[[CUR:.*]] = phi ptr [ %[[TAIL]],
+// OGCG:   invoke void @_ZN6ThrowsC1Ev(ptr {{[^,]*}} %[[CUR]])
+// OGCG-NEXT: to label %{{.*}} unwind label %[[LPAD:.*]]
+// OGCG:   getelementptr inbounds i8, ptr %[[CUR]], i64 1
+// OGCG: [[LPAD]]:
+// OGCG:   icmp eq ptr %[[TAIL]], %[[CUR]]
+// OGCG:   %[[LAST:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -1
+// OGCG:   call void @_ZN6ThrowsD1Ev(ptr {{[^,]*}} %[[LAST]])
+// OGCG:   %[[END:.*]] = load ptr, ptr %[[LIMIT]]
+// OGCG:   icmp eq ptr %[[BASE]], %[[END]]
+// OGCG:   %[[PREV:.*]] = getelementptr inbounds i8, ptr %{{.*}}, i64 -1
+// OGCG:   call void @_ZN6ThrowsD1Ev(ptr {{[^,]*}} %[[PREV]])
+// OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
+// OGCG:   resume { ptr, i32 }
+
 // Constant-bound array new where the bound (5) is larger than the number of
 // initialisers (3). The first three elements are initialised from the
 // init-list and the remaining two are default-constructed in a fixed-trip

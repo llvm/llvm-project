@@ -1197,6 +1197,10 @@ void CIRGenFunction::emitNewArrayInitializer(
             allocType->getAsArrayTypeUnsafe())) {
       elementTy = convertTypeForMem(allocType);
       curPtr = curPtr.withElementType(builder, elementTy);
+      // Explicit initializers step by row, but the cleanup and the trailing
+      // constructor loop both step by base element.
+      beginPtr =
+          beginPtr.withElementType(builder, convertTypeForMem(elementType));
       initListElements *= getContext().getConstantArrayElementCount(cat);
     }
 
@@ -1220,8 +1224,12 @@ void CIRGenFunction::emitNewArrayInitializer(
       // Tell the cleanup that it needs to destroy up to this
       // element.  TODO: some of these stores can be trivially
       // observed to be unnecessary.
-      if (endOfInit.isValid())
-        builder.createStore(loc, curPtr.getPointer(), endOfInit);
+      if (endOfInit.isValid()) {
+        mlir::Value end =
+            curPtr.withElementType(builder, beginPtr.getElementType())
+                .getPointer();
+        builder.createStore(loc, end, endOfInit);
+      }
 
       // FIXME: If the last initializer is an incomplete initializer list for
       // an array, and we have an array filler, we can fold together the two
