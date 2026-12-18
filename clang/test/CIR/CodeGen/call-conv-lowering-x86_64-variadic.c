@@ -205,29 +205,23 @@ int ell_bitint17(Pair2 p, _BitInt(17) b) { return vf(p, b); }
 // LLVM:         %[[PV:[0-9a-zA-Z._]+]] = load i64, ptr %{{[0-9a-zA-Z._]+}}, align
 // LLVM:         call i32 (i64, ...) @vf(i64 %[[PV]], i17 noundef signext %[[TR]])
 
-// A width between 33 and 63 widens to one register.
+// A width between 33 and 63 is passed directly in its natural type.
 int ell_bitint48(Pair2 p, _BitInt(48) b) { return vf(p, b); }
 
-// CIR-LABEL: cir.func {{.*}}@ell_bitint48(%arg0: !u64i loc({{.+}}), %arg1: !u64i {llvm.noundef} loc({{.+}})) -> !s32i
-// CIR:         %[[BV:[0-9]+]] = cir.load align(8) %{{[0-9]+}} : !cir.ptr<!cir.int<s, 48, bitint>>, !cir.int<s, 48, bitint>
+// CIR-LABEL: cir.func {{.*}}@ell_bitint48(%arg0: !u64i loc({{.+}}), %arg1: !cir.int<s, 48, bitint> {llvm.noundef} loc({{.+}})) -> !s32i
+// CIR:         cir.store %arg1, %[[BSLOT:[0-9]+]] : !cir.int<s, 48, bitint>, !cir.ptr<!cir.int<s, 48, bitint>>
+// CIR:         %[[BV:[0-9]+]] = cir.load align(8) %[[BSLOT]] : !cir.ptr<!cir.int<s, 48, bitint>>, !cir.int<s, 48, bitint>
 // CIR:         %[[PV:[0-9]+]] = cir.load align(4) %{{[0-9]+}} : !cir.ptr<!u64i>, !u64i
-// CIR:         %[[OUTCAST:[0-9]+]] = cir.cast bitcast %[[OUT:[0-9]+]] : !cir.ptr<!u64i> -> !cir.ptr<!cir.int<s, 48, bitint>>
-// CIR-NEXT:    cir.store %[[BV]], %[[OUTCAST]] : !cir.int<s, 48, bitint>, !cir.ptr<!cir.int<s, 48, bitint>>
-// CIR-NEXT:    %[[ARG:[0-9]+]] = cir.load %[[OUT]] : !cir.ptr<!u64i>, !u64i
-// CIR-NEXT:    %{{[0-9]+}} = cir.call @vf(%[[PV]], %[[ARG]]) : (!u64i, !u64i {llvm.noundef}) -> !s32i
+// CIR:         cir.call @vf(%[[PV]], %[[BV]]) : (!u64i, !cir.int<s, 48, bitint> {llvm.noundef}) -> !s32i
 
 // LLVM-LABEL: define dso_local i32 @ell_bitint48(
-// LLVM-SAME:    i64 %[[P:[0-9a-zA-Z._]+]], i64 noundef %[[B:[0-9a-zA-Z._]+]])
-// LLVM:         %[[TR:[0-9a-zA-Z._]+]] = trunc i64 %{{[0-9a-zA-Z._]+}} to i48
-// LLVM:         %[[EXT:[0-9a-zA-Z._]+]] = sext i48 %[[TR]] to i64
+// LLVM-SAME:    i64 %[[P:[0-9a-zA-Z._]+]], i48 noundef %[[B:[0-9a-zA-Z._]+]])
+// LLVM:         %[[EXT:[0-9a-zA-Z._]+]] = sext i48 %[[B]] to i64
 // LLVM:         store i64 %[[EXT]], ptr %[[BSLOT:[0-9a-zA-Z._]+]], align 8
 // LLVM:         %[[RE:[0-9a-zA-Z._]+]] = load i64, ptr %[[BSLOT]], align 8
-// LLVM:         %[[TR2:[0-9a-zA-Z._]+]] = trunc i64 %[[RE]] to i48
+// LLVM:         %[[TR:[0-9a-zA-Z._]+]] = trunc i64 %[[RE]] to i48
 // LLVM:         %[[PV:[0-9a-zA-Z._]+]] = load i64, ptr %{{[0-9a-zA-Z._]+}}, align
-// LLVM:         %[[EXT2:[0-9a-zA-Z._]+]] = sext i48 %[[TR2]] to i64
-// LLVM:         store i64 %[[EXT2]], ptr %[[CSLOT:[0-9a-zA-Z._]+]], align 8
-// LLVM:         %[[ARG:[0-9a-zA-Z._]+]] = load i64, ptr %[[CSLOT]], align 8
-// LLVM:         call i32 (i64, ...) @vf(i64 %[[PV]], i64 noundef %[[ARG]])
+// LLVM:         call i32 (i64, ...) @vf(i64 %[[PV]], i48 noundef %[[TR]])
 
 // A width between 65 and 127 coerces to a register pair, and both halves are
 // passed through the ellipsis.

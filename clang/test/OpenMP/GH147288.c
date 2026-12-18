@@ -66,11 +66,11 @@ void complex_fd(void) {
 
 // CHECK-LABEL: define internal void @bitint.omp_outlined_debug__(
 // PPC64-SAME:    ptr noalias noundef %{{[^,]+}}, ptr noalias noundef %{{[^,]+}}, i33 noundef signext %{{[^,)]+}})
-// X86_64-SAME:   ptr noalias noundef %{{[^,]+}}, ptr noalias noundef %{{[^,]+}}, i64 noundef %{{[^,)]+}})
+// X86_64-SAME:   ptr noalias noundef %{{[^,]+}}, ptr noalias noundef %{{[^,]+}}, i33 noundef %{{[^,)]+}})
 //
 // CHECK-LABEL: define internal void @bitint.omp_outlined(
 // PPC64:         call void @bitint.omp_outlined_debug__(ptr noundef %{{[^,]+}}, ptr noundef %{{[^,]+}}, i33 noundef signext %{{[^,)]+}})
-// X86_64:        call void @bitint.omp_outlined_debug__(ptr noundef %{{[^,]+}}, ptr noundef %{{[^,]+}}, i64 noundef %{{[^,)]+}})
+// X86_64:        call void @bitint.omp_outlined_debug__(ptr noundef %{{[^,]+}}, ptr noundef %{{[^,]+}}, i33 noundef %{{[^,)]+}})
 void bitint(void) {
   _BitInt(33) b = 5;
 #pragma omp parallel default(firstprivate)
