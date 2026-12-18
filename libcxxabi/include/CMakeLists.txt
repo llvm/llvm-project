@@ -3,6 +3,8 @@ set(files
   cxxabi.h
   )
 
+configure_file("__cxxabi_config_site.in" "${LIBCXXABI_GENERATED_INCLUDE_TARGET_DIR}/__cxxabi_config_site" @ONLY)
+
 foreach(f ${files})
   set(src "${CMAKE_CURRENT_SOURCE_DIR}/${f}")
   set(dst "${LIBCXXABI_GENERATED_INCLUDE_DIR}/${f}")
@@ -28,6 +30,12 @@ if (LIBCXXABI_INSTALL_HEADERS)
       PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
     )
   endforeach()
+
+  # Install the generated __cxxabi_config_site file to the per-target include dir
+  install(FILES "${LIBCXXABI_GENERATED_INCLUDE_TARGET_DIR}/__cxxabi_config_site"
+          DESTINATION "${LIBCXXABI_INSTALL_INCLUDE_TARGET_DIR}"
+          PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
+          COMPONENT cxxabi-headers)
 
   add_custom_target(install-cxxabi-headers
     DEPENDS cxxabi-headers
