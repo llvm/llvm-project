@@ -22,6 +22,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Value.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Interfaces/FunctionImplementation.h"
@@ -480,10 +481,10 @@ cir::CIRDialect::verifyOperationAttribute(mlir::Operation *op,
   }
 
   if (attrName == getTripleAttrName()) {
-    if (!mlir::isa<mlir::ModuleOp>(op))
+    if (!op->hasTrait<mlir::OpTrait::SymbolTable>())
       return op->emitOpError()
              << "expects '" << getTripleAttrName() << "' attribute to be "
-             << "attached to '" << mlir::ModuleOp::getOperationName() << "'";
+             << "attached to a module";
 
     auto tripleStr = mlir::dyn_cast<mlir::StringAttr>(attr.getValue());
     if (!tripleStr)
