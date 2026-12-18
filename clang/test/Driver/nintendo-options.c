@@ -41,6 +41,17 @@
 // CHECK-SAME: "-plugin-opt=-enable-tlsdesc"
 // CHECK-SAME: "--no-demangle"
 
+/// Check -shared passed to linker.
+// RUN: %clang -### --target=aarch64-nintendo-nn -shared %s 2>&1 | FileCheck -check-prefixes=SHARED %s
+// SHARED: "{{.*}}ld.lld"
+// SHARED-SAME: "-shared"
+
+/// Check -static passed to linker; takes precedence.
+// RUN: %clang -### --target=aarch64-nintendo-nn -static -shared %s 2>&1 | FileCheck -check-prefixes=STATIC %s
+// STATIC: "{{.*}}ld.lld"
+// STATIC-NOT: "-shared"
+// STATIC-SAME: "-static"
+
 /// Check assemble options not using integrated-as.
 // RUN: %clang -### -c -x assembler --target=aarch64-nintendo-nn -gsplit-dwarf -fno-integrated-as %s 2>&1 \
 // RUN:   | FileCheck -check-prefixes=AS %s
