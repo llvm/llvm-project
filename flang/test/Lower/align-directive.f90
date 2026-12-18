@@ -72,8 +72,9 @@ subroutine test_copy_in(n)
   call f(a(1:n:2), n / 2)
 end subroutine
 ! CHECK-LABEL: func.func @_QPtest_copy_in
-! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
-! CHECK: fir.call @_QPf(
+! CHECK: %[[COPY:.*]]:3 = hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
+! CHECK: %[[ADDR:.*]] = fir.box_addr %[[COPY]]#0
+! CHECK: fir.call @_QPf(%[[ADDR]],
 
 ! An ASSOCIATE name for the whole array designates the array: the copy-in
 ! buffer of a section of it is aligned. An association with a section of the
@@ -94,10 +95,12 @@ subroutine test_copy_in_associate(n)
   end associate
 end subroutine
 ! CHECK-LABEL: func.func @_QPtest_copy_in_associate
-! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
-! CHECK: fir.call @_QPf(
-! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} : (!fir.box<!fir.array<?xf32>>
-! CHECK: fir.call @_QPf(
+! CHECK: %[[WHOLE:.*]]:3 = hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
+! CHECK: %[[WHOLE_ADDR:.*]] = fir.box_addr %[[WHOLE]]#0
+! CHECK: fir.call @_QPf(%[[WHOLE_ADDR]],
+! CHECK: %[[PART:.*]]:3 = hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} : (!fir.box<!fir.array<?xf32>>
+! CHECK: %[[PART_ADDR:.*]] = fir.box_addr %[[PART]]#0
+! CHECK: fir.call @_QPf(%[[PART_ADDR]],
 
 ! A section that ends in a substring range or in a complex part is a section
 ! of the aligned array too.
@@ -114,8 +117,11 @@ subroutine test_copy_in_substring(n)
   call fc(c(1:n:2)(1:4), n / 2)
 end subroutine
 ! CHECK-LABEL: func.func @_QPtest_copy_in_substring
-! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?x!fir.char<1,4>>>
-! CHECK: fir.call @_QPfc(
+! CHECK: %[[COPY:.*]]:3 = hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?x!fir.char<1,4>>>
+! CHECK: %[[ADDR:.*]] = fir.box_addr %[[COPY]]#0
+! CHECK: %[[CAST:.*]] = fir.convert %[[ADDR]]
+! CHECK: %[[CHAR:.*]] = fir.emboxchar %[[CAST]],
+! CHECK: fir.call @_QPfc(%[[CHAR]],
 
 subroutine test_copy_in_complex_part(n)
   integer :: n
@@ -130,8 +136,9 @@ subroutine test_copy_in_complex_part(n)
   call f(z(1:n:2)%re, n / 2)
 end subroutine
 ! CHECK-LABEL: func.func @_QPtest_copy_in_complex_part
-! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
-! CHECK: fir.call @_QPf(
+! CHECK: %[[COPY:.*]]:3 = hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
+! CHECK: %[[ADDR:.*]] = fir.box_addr %[[COPY]]#0
+! CHECK: fir.call @_QPf(%[[ADDR]],
 
 ! A variable in COMMON storage keeps no alignment request: its copy-in buffer
 ! carries none either.
@@ -149,9 +156,11 @@ subroutine test_common(n)
   call f(c(1:n:2), n / 2)
 end subroutine
 ! CHECK-LABEL: func.func @_QPtest_common
-! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} : (!fir.box<!fir.array<?xf32>>
+! CHECK: %[[COPY:.*]]:3 = hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} : (!fir.box<!fir.array<?xf32>>
 ! CHECK-NOT: alignment
-! CHECK: fir.call @_QPf(
+! CHECK: %[[ADDR:.*]] = fir.box_addr %[[COPY]]#0
+! CHECK-NOT: alignment
+! CHECK: fir.call @_QPf(%[[ADDR]],
 
 subroutine test_use()
   use align_mod
