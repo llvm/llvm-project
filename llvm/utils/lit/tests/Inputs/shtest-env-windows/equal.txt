@@ -1,0 +1,8 @@
+## After an exact reassignment the unset no longer applies.
+# RUN: export Foo=one
+# RUN: env -u FOO env FOO=one cmd /d /c set Foo | FileCheck %s
+## Clearing the environment also clears earlier unsets.
+# RUN: env -u FOO env -i Foo=one cmd /d /c set Foo | FileCheck %s
+# CHECK-NOT: FOO=one
+# CHECK: Foo=one
+# CHECK-NOT: FOO=one
