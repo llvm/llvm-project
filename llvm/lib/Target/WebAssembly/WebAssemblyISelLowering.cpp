@@ -1051,7 +1051,7 @@ bool WebAssemblyTargetLowering::allowsMisalignedMemoryAccesses(
 
 TargetLowering::LegalizeAction WebAssemblyTargetLowering::getCustomLoadAction(
     EVT /*ValVT*/, EVT /*MemVT*/, Align /*Alignment*/, unsigned AddrSpace,
-    unsigned /*ExtType*/, bool /*Atomic*/) const {
+    unsigned /*ExtType*/) const {
   return WebAssembly::isWasmVarAddressSpace(AddrSpace) ? Custom : Legal;
 }
 

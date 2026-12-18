@@ -54,8 +54,8 @@ private:
                                       MachineMemOperand::Flags Flags,
                                       unsigned *Fast) const override;
   LegalizeAction getCustomLoadAction(EVT ValVT, EVT MemVT, Align Alignment,
-                                     unsigned AddrSpace, unsigned ExtType,
-                                     bool Atomic) const override;
+                                     unsigned AddrSpace,
+                                     unsigned ExtType) const override;
   LegalizeAction getCustomTruncStoreAction(EVT ValVT, EVT MemVT,
                                            Align Alignment,
                                            unsigned AddrSpace) const override;
