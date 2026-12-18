@@ -2457,51 +2457,22 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd(<8 x i32
 ; SDAG-LABEL: test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd:
 ; SDAG:       ; %bb.0:
 ; SDAG-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x0
-<<<<<<< HEAD
-; SDAG-NEXT:    v_mov_b32_e32 v4, 0
-; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; SDAG-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x40
-; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
+; SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
 ; SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
-; SDAG-NEXT:    v_mov_b32_e32 v5, s12
-; SDAG-NEXT:    v_mov_b32_e32 v6, s13
-=======
-; SDAG-NEXT:    v_mov_b32_e32 v20, 0
-; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; SDAG-NEXT:    v_mov_b32_e32 v7, s15
+; SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
 ; SDAG-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x40
-; SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; SDAG-NEXT:    v_mov_b32_e32 v16, s8
-; SDAG-NEXT:    v_mov_b32_e32 v17, s9
-; SDAG-NEXT:    v_mov_b32_e32 v18, s10
-; SDAG-NEXT:    v_mov_b32_e32 v19, s11
+; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[8:9]
+; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[10:11]
 ; SDAG-NEXT:    v_mov_b32_e32 v21, s12
 ; SDAG-NEXT:    v_mov_b32_e32 v22, s13
->>>>>>> origin/main
 ; SDAG-NEXT:    s_nop 1
 ; SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v21, v22 op_sel:[1,1,0] op_sel_hi:[1,0,0] blgp:2
 ; SDAG-NEXT:    s_nop 11
@@ -2534,51 +2505,22 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd(<8 x i32
 ; AGPR-SDAG-LABEL: test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd:
 ; AGPR-SDAG:       ; %bb.0:
 ; AGPR-SDAG-NEXT:    s_load_dwordx16 s[8:23], s[4:5], 0x0
-<<<<<<< HEAD
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, 0
-; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; AGPR-SDAG-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x40
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
+; AGPR-SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s12
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s13
-=======
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v20, 0
-; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v7, s15
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
 ; AGPR-SDAG-NEXT:    s_load_dwordx8 s[8:15], s[4:5], 0x40
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v16, s8
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v17, s9
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v18, s10
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v19, s11
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[8:9]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[10:11]
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v21, s12
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v22, s13
->>>>>>> origin/main
 ; AGPR-SDAG-NEXT:    s_nop 1
 ; AGPR-SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v21, v22 op_sel:[1,1,0] op_sel_hi:[1,0,0] blgp:2
 ; AGPR-SDAG-NEXT:    s_nop 11
@@ -2622,37 +2564,16 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd___scaleA
 ; SDAG-NEXT:    v_mov_b32_e32 v22, 0x41
 ; SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-<<<<<<< HEAD
-; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
-; SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-=======
-; SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; SDAG-NEXT:    v_mov_b32_e32 v7, s15
-; SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
+; SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
+; SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
+; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[2:3]
 ; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[0:1]
->>>>>>> origin/main
 ; SDAG-NEXT:    s_nop 1
 ; SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v22, v21 op_sel:[1,1,0] op_sel_hi:[1,0,0]
 ; SDAG-NEXT:    s_nop 11
@@ -2693,37 +2614,16 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd___scaleA
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v22, 0x41
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-<<<<<<< HEAD
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-=======
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v7, s15
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[2:3]
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[0:1]
->>>>>>> origin/main
 ; AGPR-SDAG-NEXT:    s_nop 1
 ; AGPR-SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v22, v21 op_sel:[1,1,0] op_sel_hi:[1,0,0]
 ; AGPR-SDAG-NEXT:    s_nop 11
@@ -2769,37 +2669,16 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd___scaleA
 ; SDAG-NEXT:    v_mov_b32_e32 v22, 0x41
 ; SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-<<<<<<< HEAD
-; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
-; SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-=======
-; SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; SDAG-NEXT:    v_mov_b32_e32 v7, s15
-; SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
+; SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
+; SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
+; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[2:3]
 ; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[0:1]
->>>>>>> origin/main
 ; SDAG-NEXT:    s_nop 1
 ; SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v22, v21 op_sel:[1,1,0] op_sel_hi:[1,0,0]
 ; SDAG-NEXT:    s_nop 11
@@ -2840,37 +2719,16 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd___scaleA
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v22, 0x41
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-<<<<<<< HEAD
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-=======
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v7, s15
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[2:3]
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[0:1]
->>>>>>> origin/main
 ; AGPR-SDAG-NEXT:    s_nop 1
 ; AGPR-SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v22, v21 op_sel:[1,1,0] op_sel_hi:[1,0,0]
 ; AGPR-SDAG-NEXT:    s_nop 11
@@ -2916,37 +2774,16 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd___scaleA
 ; SDAG-NEXT:    v_mov_b32_e32 v22, 1.0
 ; SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-<<<<<<< HEAD
-; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
-; SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-=======
-; SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; SDAG-NEXT:    v_mov_b32_e32 v7, s15
-; SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
+; SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
+; SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
+; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[2:3]
 ; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[0:1]
->>>>>>> origin/main
 ; SDAG-NEXT:    s_nop 1
 ; SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v22, v21 op_sel:[1,1,0] op_sel_hi:[1,0,0]
 ; SDAG-NEXT:    s_nop 11
@@ -2987,37 +2824,16 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd___scaleA
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v22, 1.0
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-<<<<<<< HEAD
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-=======
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v7, s15
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[2:3]
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[0:1]
->>>>>>> origin/main
 ; AGPR-SDAG-NEXT:    s_nop 1
 ; AGPR-SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v22, v21 op_sel:[1,1,0] op_sel_hi:[1,0,0]
 ; AGPR-SDAG-NEXT:    s_nop 11
@@ -3063,37 +2879,16 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd___scaleA
 ; SDAG-NEXT:    v_mov_b32_e32 v22, 1.0
 ; SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-<<<<<<< HEAD
-; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
-; SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-=======
-; SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; SDAG-NEXT:    v_mov_b32_e32 v7, s15
-; SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
+; SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
+; SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
+; SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[2:3]
 ; SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[0:1]
->>>>>>> origin/main
 ; SDAG-NEXT:    s_nop 1
 ; SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v22, v21 op_sel:[1,1,0] op_sel_hi:[1,0,0]
 ; SDAG-NEXT:    s_nop 11
@@ -3134,37 +2929,16 @@ define amdgpu_kernel void @test_mfma_scale_f32_16x16x128_f8f6f4__vgprcd___scaleA
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v22, 1.0
 ; AGPR-SDAG-NEXT:    v_mov_b32_e32 v20, 0
 ; AGPR-SDAG-NEXT:    s_waitcnt lgkmcnt(0)
-<<<<<<< HEAD
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[8:9]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[10:11]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[12:13]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[14:15]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[16:17]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[18:19]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[20:21], s[20:21]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[22:23], s[22:23]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
-; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[2:3]
-=======
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v0, s8
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v1, s9
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v2, s10
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v3, s11
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v4, s12
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v5, s13
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v6, s14
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v7, s15
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v8, s16
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v9, s17
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v10, s18
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v11, s19
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v12, s20
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v13, s21
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v14, s22
-; AGPR-SDAG-NEXT:    v_mov_b32_e32 v15, s23
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[0:1], s[8:9]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[2:3], s[10:11]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[4:5], s[12:13]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[6:7], s[14:15]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[8:9], s[16:17]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[10:11], s[18:19]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[12:13], s[20:21]
+; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[14:15], s[22:23]
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[18:19], s[2:3]
 ; AGPR-SDAG-NEXT:    v_mov_b64_e32 v[16:17], s[0:1]
->>>>>>> origin/main
 ; AGPR-SDAG-NEXT:    s_nop 1
 ; AGPR-SDAG-NEXT:    v_mfma_scale_f32_16x16x128_f8f6f4 v[0:3], v[0:7], v[8:15], v[16:19], v22, v21 op_sel:[1,1,0] op_sel_hi:[1,0,0]
 ; AGPR-SDAG-NEXT:    s_nop 11
