@@ -84,9 +84,23 @@ static __inline__ void __tile_ace_top1ps(__acetile *dst, __m512 src1,
 /// \headerfile <immintrin.h>
 ///
 /// This intrinsic corresponds to the <c> TOP1PS </c> instruction.
+///
+/// \param dst
+///    Pointer to destination/accumulator __acetile.
+/// \param src1
+///    The A input: ZMM vector (__m512) of 16 FP32 values.
+/// \param src2
+///    The B input: ZMM vector (__m512) of 16 FP32 values.
+/// \param r
+///    Rounding control combined with \c _MM_FROUND_NO_EXC, or
+///    \c _MM_FROUND_CUR_DIRECTION.
 #define __tile_ace_top1ps_round(dst, src1, src2, r)                            \
-  (*(dst) = __builtin_ia32_top1ps_internal(                                    \
-       16, 64, *(dst), (__v16sf)(src1), (__v16sf)(src2), (int)(r)))
+  __extension__({                                                              \
+    __acetile *__tile_ace_dst = (dst);                                         \
+    (void)(*__tile_ace_dst = __builtin_ia32_top1ps_internal(                   \
+               16, 64, *__tile_ace_dst, (__v16sf)(src1), (__v16sf)(src2),      \
+               (int)(r)));                                                     \
+  })
 
 // clang-format on
 
