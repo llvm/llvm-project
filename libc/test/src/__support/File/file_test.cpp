@@ -1152,7 +1152,8 @@ struct FailingWriteFile : public TestCustomFile {
     auto *ff = static_cast<FailingWriteFile *>(f);
     if (ff->unlinked_before_close != nullptr)
       *ff->unlinked_before_close = (TestFile::get_first_file() == nullptr);
-    ++(*ff->close_calls);
+    if (ff->close_calls != nullptr)
+      ++(*ff->close_calls);
     return ff->close_ret;
   }
   static void destroy_file(TestFile *f) {
@@ -1168,12 +1169,18 @@ struct FailingWriteFile : public TestCustomFile {
   FailingWriteFile(uint8_t *buf, size_t size, bool owned, int err_code,
                    size_t partial, int close_err, size_t *closes,
                    bool *unlinked = nullptr, bool owned_file = true,
-                   size_t *destroys = nullptr)
-      : TestCustomFile(&OPS, buf, size, _IOFBF, owned, FileMode("w"),
+                   size_t *destroys = nullptr, int buf_mode = _IOFBF)
+      : TestCustomFile(&OPS, buf, size, buf_mode, owned, FileMode("w"),
                        owned_file),
         write_err(err_code), partial_written(partial), close_ret(close_err),
         close_calls(closes), unlinked_before_close(unlinked),
         destroy_calls(destroys) {}
+
+  FailingWriteFile(uint8_t *buf, size_t size, int buf_mode, int err_code)
+      : FailingWriteFile(buf, size, /*owned=*/false, err_code, /*partial=*/0,
+                         /*close_err=*/0, /*closes=*/nullptr,
+                         /*unlinked=*/nullptr, /*owned_file=*/false,
+                         /*destroys=*/nullptr, buf_mode) {}
 };
 
 } // namespace
@@ -1997,3 +2004,171 @@ TEST(LlvmLibcFileTest, InvalidConstructorBufModeFallsBackToUnbuffered) {
   EXPECT_EQ(f->get_pos(), size_t(2));
 }
 #endif
+
+TEST(LlvmLibcFileTest, UnbufferedWritePropagatesError) {
+  FailingWriteFile f(/*buf=*/nullptr, /*size=*/0, /*buf_mode=*/_IONBF,
+                     /*err_code=*/EPIPE);
+  scope_exit close_f([&] { EXPECT_EQ(f.close(), 0); });
+  FileIOResult res = f.write("hello", 5);
+  EXPECT_EQ(res.error, EPIPE);
+  EXPECT_EQ(res.value, size_t(0));
+  EXPECT_TRUE(f.error());
+}
+
+TEST(LlvmLibcFileTest, LineBufferedWritePropagatesError) {
+  uint8_t buf[8] = {};
+  FailingWriteFile f(buf, sizeof(buf), /*buf_mode=*/_IOLBF,
+                     /*err_code=*/EPIPE);
+  scope_exit close_f([&] { EXPECT_EQ(f.close(), 0); });
+  FileIOResult res = f.write("abc\ndef", 7);
+  EXPECT_EQ(res.error, EPIPE);
+  EXPECT_EQ(res.value, size_t(0));
+  EXPECT_TRUE(f.error());
+}
+
+namespace {
+
+struct ExhaustibleCapacityWriteFile : public TestCustomFile {
+  size_t remaining;
+  int write_err;
+
+  static FileIOResult limited_write(TestFile *f, const void *, size_t len) {
+    auto *wf = static_cast<ExhaustibleCapacityWriteFile *>(f);
+    if (len <= wf->remaining) {
+      wf->remaining -= len;
+      return len;
+    }
+    const size_t n = wf->remaining;
+    wf->remaining = 0;
+    return {n, wf->write_err};
+  }
+
+  static constexpr TestFile::Ops OPS{&limited_write, nullptr, nullptr, nullptr};
+
+  ExhaustibleCapacityWriteFile(uint8_t *buf, size_t size, int buf_mode,
+                               size_t capacity, int err_code)
+      : TestCustomFile(&OPS, buf, size, buf_mode, /*owned=*/false,
+                       FileMode::WRITE_MODE, /*owned_file=*/false),
+        remaining(capacity), write_err(err_code) {}
+};
+
+struct ErrorWriteFile : public TestCustomFile {
+  size_t partial_written;
+  int write_err;
+  size_t read_calls = 0;
+
+  static FileIOResult fail_write(TestFile *f, const void *, size_t) {
+    auto *ef = static_cast<ErrorWriteFile *>(f);
+    return {ef->partial_written, ef->write_err};
+  }
+  static FileIOResult count_read(TestFile *f, void *, size_t) {
+    ++static_cast<ErrorWriteFile *>(f)->read_calls;
+    return 0;
+  }
+
+  static constexpr TestFile::Ops OPS{&fail_write, &count_read, nullptr,
+                                     nullptr};
+
+  ErrorWriteFile(uint8_t *buf, size_t size, int bufmode, FileMode mode,
+                 size_t partial, int err_code)
+      : TestCustomFile(&OPS, buf, size, bufmode, /*owned=*/false, mode,
+                       /*owned_file=*/false),
+        partial_written(partial), write_err(err_code) {}
+};
+
+} // namespace
+
+TEST(LlvmLibcFileTest, LineBufferedWriteOfRemainderPropagatesError) {
+  uint8_t buf[4] = {};
+  ExhaustibleCapacityWriteFile f(buf, sizeof(buf), _IOLBF, /*capacity=*/4,
+                                 /*err_code=*/EPIPE);
+  scope_exit close_f([&] { EXPECT_EQ(f.close(), 0); });
+  // When the write fails during `12345`, the error should be propagated.
+  FileIOResult res = f.write("ab\n12345", 8);
+  EXPECT_EQ(res.error, EPIPE);
+  EXPECT_EQ(res.value, size_t(4));
+  EXPECT_TRUE(f.error());
+}
+
+TEST(LlvmLibcFileTest, UnbufferedAndLineBufferedWritePropagateError) {
+  auto check_write = [](uint8_t *buf, size_t bufsize, int bufmode,
+                        const char *data, size_t len, size_t partial,
+                        int err_code) {
+    ErrorWriteFile f(buf, bufsize, bufmode, FileMode("w"), partial, err_code);
+    scope_exit close_f([&] { EXPECT_EQ(f.close(), 0); });
+    auto res = f.write(data, len);
+    EXPECT_EQ(res.value, partial);
+    EXPECT_TRUE(res.has_error());
+    EXPECT_EQ(res.error, err_code);
+    EXPECT_TRUE(f.error());
+  };
+
+  check_write(nullptr, 0, _IONBF, "abc", 3, /*partial=*/0, EIO);
+  // Partial failing unbuffered write preserves both byte count and error.
+  check_write(nullptr, 0, _IONBF, "abc", 3, /*partial=*/1, ENOSPC);
+  // Line-buffered newline flush preserves both partial count and error.
+  uint8_t buf[16] = {};
+  check_write(buf, sizeof(buf), _IOLBF, "ab\ncd", 5, /*partial=*/2, ENOSPC);
+}
+
+TEST(LlvmLibcFileTest, ReadAfterWriteResetsBufferState) {
+  char file_buf[16];
+  StringFile *f =
+      new_string_file(file_buf, sizeof(file_buf), _IOFBF, false, "w+");
+  ASSERT_NE(f, nullptr);
+  scope_exit close_file([&] { EXPECT_EQ(f->close(), 0); });
+  f->reset_and_fill("hello", 5);
+
+  // Buffer a write so prev_op == WRITE and pos > 0 while read_limit == 0.
+  ASSERT_EQ(f->write("abc", 3).value, size_t(3));
+
+  // Transitioning directly to read must flush pending output and reset buffer
+  // indices instead of underflowing (read_limit - pos) or discarding writes.
+  char out[3] = {0};
+  auto res = f->read(out, 2);
+  EXPECT_FALSE(res.has_error());
+  EXPECT_EQ(res.value, size_t(2));
+  EXPECT_STREQ(out, "lo");
+  EXPECT_STREQ(f->get_str(), "abclo");
+}
+
+TEST(LlvmLibcFileTest, ReadAfterWritePropagatesFlushError) {
+  // Explicit write error during WRITE -> READ flush aborts read without
+  // invoking the underlying read op.
+  {
+    uint8_t buf[16] = {};
+    ErrorWriteFile f(buf, sizeof(buf), _IOFBF, FileMode("w+"), /*partial=*/0,
+                     ENOSPC);
+    scope_exit close_f([&] { EXPECT_EQ(f.close(), ENOSPC); });
+    ASSERT_EQ(f.write("abc", 3).value, size_t(3));
+
+    char out[4] = {};
+    auto res = f.read(out, sizeof(out));
+    EXPECT_EQ(res.value, size_t(0));
+    EXPECT_TRUE(res.has_error());
+    EXPECT_EQ(res.error, ENOSPC);
+    EXPECT_TRUE(f.error());
+    EXPECT_EQ(f.read_calls, size_t(0));
+  }
+
+  // Short write with error == 0 must fail both flush() and WRITE -> READ with
+  // EIO rather than silently succeeding.
+  {
+    uint8_t buf[16] = {};
+    ErrorWriteFile f(buf, sizeof(buf), _IOFBF, FileMode("w+"), /*partial=*/1,
+                     0);
+    scope_exit close_f([&] { EXPECT_EQ(f.close(), EIO); });
+    ASSERT_EQ(f.write("abc", 3).value, size_t(3));
+
+    EXPECT_EQ(f.flush(), EIO);
+    EXPECT_TRUE(f.error());
+
+    char out[4] = {};
+    auto res = f.read(out, sizeof(out));
+    EXPECT_EQ(res.value, size_t(0));
+    EXPECT_TRUE(res.has_error());
+    EXPECT_EQ(res.error, EIO);
+    EXPECT_TRUE(f.error());
+    EXPECT_EQ(f.read_calls, size_t(0));
+  }
+}

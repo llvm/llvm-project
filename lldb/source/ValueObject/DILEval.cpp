@@ -346,17 +346,17 @@ Interpreter::ArithmeticConversion(lldb::ValueObjectSP &lhs,
   return lhs_type;
 }
 
-static lldb::VariableSP DILFindVariable(ConstString name,
+static lldb::VariableSP DILFindVariable(llvm::StringRef name,
                                         VariableList &variable_list) {
   lldb::VariableSP exact_match;
   std::vector<lldb::VariableSP> possible_matches;
 
   for (lldb::VariableSP var_sp : variable_list) {
-    llvm::StringRef str_ref_name = var_sp->GetName().GetStringRef();
+    llvm::StringRef str_ref_name = var_sp->GetName();
 
     str_ref_name.consume_front("::");
     // Check for the exact same match
-    if (str_ref_name == name.GetStringRef())
+    if (str_ref_name == name)
       return var_sp;
 
     // Check for possible matches by base name
@@ -387,8 +387,7 @@ lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
   name_ref.consume_front("::");
   lldb::ValueObjectSP value_sp;
   if (variable_list) {
-    lldb::VariableSP var_sp =
-        DILFindVariable(ConstString(name_ref), *variable_list);
+    lldb::VariableSP var_sp = DILFindVariable(name_ref, *variable_list);
     if (var_sp)
       value_sp = frame_sp->GetValueObjectForFrameVariable(var_sp, use_dynamic);
   }
@@ -406,8 +405,7 @@ lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
       modules_var_list);
 
   if (!modules_var_list.Empty()) {
-    lldb::VariableSP var_sp =
-        DILFindVariable(ConstString(name_ref), modules_var_list);
+    lldb::VariableSP var_sp = DILFindVariable(name_ref, modules_var_list);
     if (var_sp)
       value_sp = ValueObjectVariable::Create(
           exe_ctx.GetBestExecutionContextScope(), var_sp);
@@ -798,6 +796,12 @@ Interpreter::PointerOffset(lldb::ValueObjectSP ptr, lldb::ValueObjectSP offset,
   if (ptr->GetCompilerType().IsPointerToVoid())
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "arithmetic on a pointer to void", location);
+  if (ptr->GetCompilerType().IsFunctionPointerType())
+    return llvm::make_error<DILDiagnosticError>(
+        m_expr,
+        llvm::formatv("arithmetic on a pointer to the function type '{0}'",
+                      ptr->GetCompilerType().GetPointeeType().GetTypeName()),
+        location);
   if (ptr->GetValueAsUnsigned(0) == 0 && offset != 0)
     return llvm::make_error<DILDiagnosticError>(
         m_expr, "arithmetic on a nullptr is undefined", location);
@@ -956,6 +960,13 @@ llvm::Expected<lldb::ValueObjectSP> Interpreter::EvaluateBinarySubtraction(
     if (lhs_type.IsPointerToVoid() && rhs_type.IsPointerToVoid()) {
       return llvm::make_error<DILDiagnosticError>(
           m_expr, "arithmetic on pointers to void", location);
+    }
+    if (lhs_type.IsFunctionPointerType() && rhs_type.IsFunctionPointerType()) {
+      return llvm::make_error<DILDiagnosticError>(
+          m_expr,
+          llvm::formatv("arithmetic on pointers to the function type '{0}'",
+                        lhs_type.GetPointeeType().GetTypeName()),
+          location);
     }
     // Compare canonical unqualified pointer types.
     CompilerType lhs_unqualified_type = lhs_type.GetCanonicalType();
@@ -1761,6 +1772,12 @@ Interpreter::Visit(const ArraySubscriptNode &node) {
       return child_valobj_sp;
     }
 
+    if (base_type.IsFunctionPointerType())
+      return llvm::make_error<DILDiagnosticError>(
+          m_expr,
+          llvm::formatv("subscript of pointer to function type '{0}'",
+                        base_type.GetPointeeType().GetTypeName()),
+          node.GetLocation());
     child_valobj_sp = base->GetSyntheticArrayMember(child_idx, true);
     if (!child_valobj_sp) {
       std::string err_msg = llvm::formatv(

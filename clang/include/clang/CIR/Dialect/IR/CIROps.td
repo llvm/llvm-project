@@ -2103,7 +2103,7 @@ def CIR_GotoOp : CIR_Op<"goto", [Terminator]> {
       cir.unreachable
   ```
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
 
   let hasLLVMLowering = false;
@@ -2148,7 +2148,7 @@ def CIR_LabelOp : CIR_Op<"label", [AlwaysSpeculatable]> {
   let description = [{
     An identifier which may be referred by cir.goto operation
   }];
-  let arguments = (ins StrAttr:$label);
+  let arguments = (ins CIR_LabelAttr:$label);
   let assemblyFormat = [{ $label attr-dict }];
   let hasVerifier = 1;
 
@@ -3736,6 +3736,7 @@ def CIR_TLSModelAttr: CIR_EnumAttr<CIR_TLSModel, "tls_model"> {
 def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
   SymbolName, SymbolVisibility,
   DeclareOpInterfaceMethods<CIRGlobalValueInterface>,
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>,
   NoRegionArguments
 ]> {
   let summary = "Declare or define a global variable";
@@ -3811,7 +3812,8 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        UnitAttr:$strictfp,
                        OptionalAttr<I32Attr>:$init_priority,
                        OptionalAttr<CIR_SanitizerMetadataAttr>:$sanitizer_metadata,
-                       OptionalAttr<StrAttr>:$partition
+                       OptionalAttr<StrAttr>:$partition,
+                       OptionalAttr<CIR_VCallVisibilityAttr>:$vcall_visibility
                        );
 
   let regions = (region MaxSizedRegion<1>:$ctorRegion,
@@ -3841,6 +3843,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`strictfp` $strictfp^)?
     (`init_priority` `(` $init_priority^ `)`)?
     (`type_metadata` `(` $type_metadata^ `)`)?
+    (`vcall_visibility` `` $vcall_visibility^)?
     (`sanitizer_metadata` `` $sanitizer_metadata^)?
     (`partition` `(` $partition^ `)`)?
     attr-dict
@@ -5215,6 +5218,58 @@ def CIR_LLVMIntrinsicCallOp : CIR_Op<"call_llvm_intrinsic"> {
         $_state.addTypes(resType);
     }]>,
   ];
+}
+
+//===----------------------------------------------------------------------===//
+// NewArrayOp
+//===----------------------------------------------------------------------===//
+
+def CIR_NewArrayOp : CIR_Op<"new_array", [
+  DeclareOpInterfaceMethods<SymbolUserOpInterface>
+]> {
+  let summary = "Allocate memory for an array";
+  let description = [{
+    The `cir.new_array` operation allocates memory for an array. This represents
+    a `new T[n]` expression.
+
+    The `callee` attribute specifies the operator `new` function to call. The
+    `args` are passed onto this function to perform the allocation.
+
+    The result of this operation is a pointer to the allocation.
+
+    The other attributes of this are passed directly onto the call to the
+    callee function.
+
+    Example:
+
+    ```
+    %0 = cir.new_array @_Znam(%size) : (!u64i) -> !cir.ptr<!void>
+    ```
+  }];
+
+  let arguments = (ins
+    FlatSymbolRefAttr:$callee,
+    Variadic<CIR_AnyType>:$args,
+    UnitAttr:$nothrow,
+    UnitAttr:$nounwind,
+    UnitAttr:$willreturn,
+    OptionalAttr<CIR_InlineKindAttr>:$inline_kind,
+    OptionalAttr<CIR_MemoryEffectsAttr>:$memory_effects,
+    OptionalAttr<DictArrayAttr>:$arg_attrs,
+    OptionalAttr<DictArrayAttr>:$res_attrs,
+    DefaultValuedAttr<CIR_CallingConvAttr, "cir::CallingConv::C">
+      :$calling_conv
+  );
+
+  let results = (outs CIR_PointerType:$allocation);
+
+  let assemblyFormat = [{
+    $callee `(` $args `)` `:` functional-type($args, $allocation)
+    prop-dict attr-dict
+  }];
+
+  let hasLLVMLowering = false;
+  let hasCXXABILowering = true;
 }
 
 //===----------------------------------------------------------------------===//

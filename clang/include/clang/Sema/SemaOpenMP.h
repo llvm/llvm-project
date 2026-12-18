@@ -1180,7 +1180,9 @@ public:
                                    SourceLocation EndLoc);
   /// Called on well-formed 'nogroup' clause.
   OMPClause *ActOnOpenMPNogroupClause(SourceLocation StartLoc,
-                                      SourceLocation EndLoc);
+                                      SourceLocation EndLoc,
+                                      SourceLocation LParenLoc,
+                                      Expr *Condition);
   /// Called on well-formed 'unified_address' clause.
   OMPClause *ActOnOpenMPUnifiedAddressClause(SourceLocation StartLoc,
                                              SourceLocation EndLoc);
@@ -1558,8 +1560,6 @@ public:
   /// Return the OpenMP constructs enclosing the current location.
   ArrayRef<llvm::omp::TraitProperty> getConstructTraits();
 
-  void setOpenMPDeviceNumID(StringRef ID);
-
   enum class OpenMPImpexType {
     OMP_NotImpex = 0,
     OMP_Impex = 1,
@@ -1729,9 +1729,6 @@ private:
 
   /// Device number specified by the context selector.
   int DeviceNum = -1;
-
-  /// Device number identifier specified by the context selector.
-  StringRef DeviceNumID;
 };
 
 } // namespace clang

@@ -2583,6 +2583,37 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVFloatType(
   return getOrCreateSPIRVType(BitWidth, I, TII, SPIRV::OpTypeFloat, LLVMTy);
 }
 
+SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVEncodedFloatType(
+    SPIRVTypeInst IntType, SPIRV::FPEncoding::FPEncoding Encoding,
+    MachineInstr &I, const SPIRVInstrInfo &TII) {
+  SPIRVTypeInst IntScalarType = getScalarOrVectorComponentType(IntType);
+  assert(IntScalarType && IntScalarType->getOpcode() == SPIRV::OpTypeInt &&
+         "Expected an integer scalar or vector type");
+  unsigned BitWidth = IntScalarType->getOperand(1).getImm();
+  MachineBasicBlock &DepMBB = I.getMF()->front();
+  MachineIRBuilder MIRBuilder(DepMBB, DepMBB.getFirstNonPHI());
+
+  auto ScalarKey = SPIRV::irhandle_encoded_float(BitWidth, Encoding);
+  const MachineInstr *ScalarMI = findMI(ScalarKey, CurMF);
+  if (!ScalarMI) {
+    ScalarMI = getOpTypeFloat(BitWidth, MIRBuilder, Encoding);
+    add(ScalarKey, ScalarMI);
+    finishCreatingSPIRVType(getTypeForSPIRVType(IntScalarType), ScalarMI);
+  }
+  if (IntType == IntScalarType)
+    return ScalarMI;
+
+  unsigned NumElements = getScalarOrVectorComponentCount(IntType);
+  auto VectorKey = SPIRV::irhandle_encoded_float_vector(ScalarMI, NumElements);
+  if (const MachineInstr *MI = findMI(VectorKey, CurMF))
+    return MI;
+  SPIRVTypeInst VectorType =
+      getOpTypeVectorImpl(NumElements, ScalarMI, MIRBuilder,
+                          IntType->getOpcode() == SPIRV::OpTypeVectorIdEXT);
+  add(VectorKey, VectorType);
+  return finishCreatingSPIRVType(getTypeForSPIRVType(IntType), VectorType);
+}
+
 SPIRVTypeInst
 SPIRVGlobalRegistry::getOrCreateSPIRVBoolType(MachineIRBuilder &MIRBuilder,
                                               bool EmitIR) {
@@ -2656,9 +2687,10 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
 SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
     const Type *BaseType, MachineIRBuilder &MIRBuilder,
     SPIRV::StorageClass::StorageClass SC, bool ForceTyped, bool EmitIR) {
+  const SPIRVSubtarget &ST =
+      cast<SPIRVSubtarget>(MIRBuilder.getMF().getSubtarget());
   if (BaseType->isFunctionTy() &&
-      !cast<SPIRVSubtarget>(MIRBuilder.getMF().getSubtarget())
-           .canUseExtension(SPIRV::Extension::SPV_INTEL_function_pointers)) {
+      !ST.canUseExtension(SPIRV::Extension::SPV_INTEL_function_pointers)) {
     const Function &F = MIRBuilder.getMF().getFunction();
     F.getContext().diagnose(
         DiagnosticInfoUnsupported(F,
@@ -2666,6 +2698,9 @@ SPIRVTypeInst SPIRVGlobalRegistry::getOrCreateSPIRVPointerType(
                                   "SPV_INTEL_function_pointers extension",
                                   DebugLoc(), DS_Error));
   }
+  if (Type *ArrTy = getLegalizedVectorPointeeType(
+          BaseType, MIRBuilder.getMF().getDataLayout(), ST))
+    BaseType = ArrTy;
   SPIRVTypeInst SpirvBaseType = getOrCreateSPIRVType(
       BaseType, MIRBuilder, SPIRV::AccessQualifier::ReadWrite,
       storageClassRequiresExplictLayout(SC), EmitIR);
@@ -2809,9 +2844,16 @@ SPIRVGlobalRegistry::getRegClass(SPIRVTypeInst SpvType) const {
 }
 
 static LLT getFloatRegType(SPIRVTypeInst FloatType) {
-  if (FloatType->getNumOperands() == 3 &&
-      FloatType->getOperand(2).getImm() == SPIRV::FPEncoding::BFloat16KHR)
-    return LLT::bfloat16();
+  if (FloatType->getNumOperands() == 3) {
+    switch (FloatType->getOperand(2).getImm()) {
+    case SPIRV::FPEncoding::BFloat16KHR:
+      return LLT::bfloat16();
+    case SPIRV::FPEncoding::Float8E4M3EXT:
+      return LLT::floatingPoint(APFloat::S_Float8E4M3FN);
+    case SPIRV::FPEncoding::Float8E5M2EXT:
+      return LLT::floatingPoint(APFloat::S_Float8E5M2);
+    }
+  }
   return LLT::floatIEEE(FloatType->getOperand(1).getImm());
 }
 
