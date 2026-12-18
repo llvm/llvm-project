@@ -823,6 +823,35 @@ void RegionInference::createUniversalRegions() {
   llvm::ArrayRef<LifetimeArg> ResultArgs;
   bool HaveSlices =
       Info && sliceFingerprint(Ctx, FPT, Info, ParamArgs, ResultArgs);
+  // A lifetime that a template argument brings into the class is a class
+  // lifetime where it appears through the type of self, and a lifetime
+  // parameter of the function in the signature's own arguments. They are
+  // one lifetime: where a parameter's type shows both for a position, the
+  // function parameter stands for the class lifetime everywhere in the
+  // signature (the item type of an iterator held in self).
+  llvm::SmallDenseMap<unsigned, unsigned, 4> ClassLifetimeOfParam;
+  if (HaveSlices && FD)
+    for (const Local &L : B.Locals) {
+      const auto *PVD = dyn_cast_or_null<ParmVarDecl>(L.Decl);
+      if (L.K != Local::Param || !PVD || L.Regions.empty())
+        continue;
+      unsigned Index = PVD->getFunctionScopeIndex();
+      if (Index >= ParamArgs.size() ||
+          ParamArgs[Index].size() != L.Regions.size())
+        continue;
+      llvm::SmallVector<std::optional<unsigned>, 4> Positions;
+      collectClassPositions(Ctx, FD, PVD->getType(),
+                            PVD->isExplicitObjectParameter(), L.Regions.size(),
+                            Positions);
+      for (size_t K = 0; K < L.Regions.size() && K < Positions.size(); ++K) {
+        const LifetimeArg &A = ParamArgs[Index][K];
+        if (Positions[K] && FirstClassParam + *Positions[K] < EndClassParam &&
+            A.getKind() == LifetimeArg::FunctionParam && A.getDepth() == 0)
+          ClassLifetimeOfParam.try_emplace(A.getIndex(),
+                                           FirstClassParam + *Positions[K]);
+      }
+    }
+
   struct Binding {
     RegionId Local;
     unsigned Universal;
@@ -873,6 +902,10 @@ void RegionInference::createUniversalRegions() {
         const LifetimeArg &A = Args[K];
         if (A.getKind() == LifetimeArg::Static)
           U = 0;
+        else if (auto It = ClassLifetimeOfParam.find(A.getIndex());
+                 A.getKind() == LifetimeArg::FunctionParam &&
+                 A.getDepth() == 0 && It != ClassLifetimeOfParam.end())
+          U = It->second;
         else if (A.getKind() == LifetimeArg::FunctionParam)
           U = paramUniversal(findLifetimeBinder(FD, A), A.getIndex());
         else if (A.getKind() == LifetimeArg::ClassParam && Class &&

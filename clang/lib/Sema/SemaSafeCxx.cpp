@@ -3902,7 +3902,8 @@ Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
   bool ReturnElisionFailed;
   const FunctionLifetimeInfo *Info = Context.normalizeFunctionLifetimeInfo(
       Declared, QualType(), {}, ResultType, ParamTypes, ReturnElisionFailed,
-      FirstParamIsSelf);
+      FirstParamIsSelf,
+      /*SelfIsImplSubject=*/isSafeCxxImplRecord(dyn_cast<Decl>(CurContext)));
   if (ReturnElisionFailed)
     DiagnoseReturnLifetimeElision(Info, Loc, ElisionFixes);
   return Info;

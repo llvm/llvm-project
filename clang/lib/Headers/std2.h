@@ -4862,6 +4862,90 @@ struct map_entry
   }
 };
 
+// What map::keys and map::values return: the keys, or the values, in key
+// order, from next() or in a ranged-for.
+template<class K, class V>
+class map_keys_iterator/(a)
+{
+  slice_iterator<const map_entry<K, V>>/a entries_;
+
+public:
+  explicit map_keys_iterator(slice_iterator<const map_entry<K, V>>/a entries) noexcept safe
+    : entries_(entries)
+  {
+  }
+
+  optional<const K^/a> next(self^) noexcept safe {
+    optional<const map_entry<K, V>^/a> e = mut self->entries_.next();
+    return match(rel e) -> optional<const K^/a> {
+      .some(entry) => .some(^entry->key);
+      .none => .none;
+    };
+  }
+};
+
+template<class K, class V>
+class map_values_iterator/(a)
+{
+  slice_iterator<const map_entry<K, V>>/a entries_;
+
+public:
+  explicit map_values_iterator(slice_iterator<const map_entry<K, V>>/a entries) noexcept safe
+    : entries_(entries)
+  {
+  }
+
+  optional<const V^/a> next(self^) noexcept safe {
+    optional<const map_entry<K, V>^/a> e = mut self->entries_.next();
+    return match(rel e) -> optional<const V^/a> {
+      .some(entry) => .some(^entry->value);
+      .none => .none;
+    };
+  }
+};
+
+template<class K, class V>
+impl map_keys_iterator<K, V>: iterator
+{
+  using item_type = const K^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K, class V>
+impl map_keys_iterator<K, V>: make_iter {
+  using iter_type = map_keys_iterator<K, V>;
+  using iter_mut_type = map_keys_iterator<K, V>;
+  using into_iter_type = map_keys_iterator<K, V>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class K, class V>
+impl map_values_iterator<K, V>: iterator
+{
+  using item_type = const V^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K, class V>
+impl map_values_iterator<K, V>: make_iter {
+  using iter_type = map_values_iterator<K, V>;
+  using iter_mut_type = map_values_iterator<K, V>;
+  using into_iter_type = map_values_iterator<K, V>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
 // An ordered map from keys to values, Rust's BTreeMap: keys are unique and
 // ordered by `<`, and iteration visits the entries in key order. The entries
 // are kept sorted in one vector, so lookup is a binary search and insertion
@@ -4941,6 +5025,15 @@ public:
 
   slice_iterator<const entry_type> iter(const self^) noexcept safe {
     return slice_iterator<const entry_type>(self->entries_.slice());
+  }
+
+  // The keys in order, and the values in the order of their keys.
+  map_keys_iterator<K, V> keys(const self^) noexcept safe {
+    return map_keys_iterator<K, V>(self.iter());
+  }
+
+  map_values_iterator<K, V> values(const self^) noexcept safe {
+    return map_values_iterator<K, V>(self.iter());
   }
 
   // The entries with the smallest and the largest key, if the map isn't
@@ -5130,6 +5223,9 @@ impl unordered_map_iterator<K, V>: make_iter {
   into_iter_type iter(self) safe override { return self; }
 };
 
+template<class K, class V>
+class unordered_keys_iterator/(a);
+
 // A hash map from keys to values, Rust's HashMap: keys are unique, compared
 // with `==` and placed by hash<K>. Lookup, insertion and removal take
 // constant time on average. The entries with one hash position share a
@@ -5229,6 +5325,11 @@ public:
   // The entries, in an unspecified order.
   unordered_map_iterator<K, V> iter(const self^) noexcept safe {
     return unordered_map_iterator<K, V>(self->buckets_.slice());
+  }
+
+  // The keys, in an unspecified order.
+  unordered_keys_iterator<K, V> keys(const self^) noexcept safe {
+    return unordered_keys_iterator<K, V>(self.iter());
   }
 
   // Makes at least n buckets, so that n entries fit without rehashing.
@@ -5472,6 +5573,9 @@ private:
 ////////////////////////////////////////////////////////////////////////////////
 // deque.h
 
+template<class T>
+class deque_iterator/(a);
+
 // A double-ended queue, Rust's VecDeque: elements are added and removed at
 // both ends in amortized constant time and indexed from the front. They are
 // held in one ring buffer. Like vector, it is send and sync when T is.
@@ -5580,6 +5684,11 @@ public:
   }
 
   // The element i places from the front; panics if i is out of bounds.
+  // The elements from front to back.
+  deque_iterator<T> iter(const self^) noexcept safe {
+    return deque_iterator<T>(self);
+  }
+
   const value_type^ operator[](const self^, size_type i) noexcept safe {
     if (i >= self.size()) panic_bounds("deque subscript is out-of-bounds");
     unsafe { return ^self->p_[self.slot(i)]; }
@@ -5628,6 +5737,50 @@ private:
   size_type capacity_;
   size_type head_;
   size_type size_;
+};
+
+// What deque::iter returns: the elements from front to back, from next() or
+// in a ranged-for.
+template<class T>
+class deque_iterator/(a)
+{
+  const deque<T>^/a deque_;
+  std::size_t index_;
+
+public:
+  explicit deque_iterator(const deque<T>^/a d) noexcept safe
+    : deque_(d), index_(0)
+  {
+  }
+
+  optional<const T^/a> next(self^) noexcept safe {
+    const deque<T>^/a d = self->deque_;
+    if (self->index_ >= d.size()) return .none;
+    std::size_t i = self->index_;
+    ++self->index_;
+    return .some(^d[i]);
+  }
+};
+
+template<class T>
+impl deque_iterator<T>: iterator
+{
+  using item_type = const T^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class T>
+impl deque_iterator<T>: make_iter {
+  using iter_type = deque_iterator<T>;
+  using iter_mut_type = deque_iterator<T>;
+  using into_iter_type = deque_iterator<T>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
 };
 
 // A first-in, first-out queue over a deque. pop returns the element it
@@ -6632,6 +6785,336 @@ template<class T>
 impl arc<T> : from<T>::conv {
   static arc<T> from(T value) safe override { return arc<T>(rel value); }
 };
+
+////////////////////////////////////////////////////////////////////////////////
+// views.h
+//
+// Iterator adaptors and the functions that consume an iterator, with the
+// names of std's ranges (transform, filter, enumerate, take, drop). An adaptor takes an iterator by value and is one
+// itself, so they chain, and a ranged-for takes the result:
+//
+//   for (int x : views::transform(views::filter(v.iter(), is_even), twice))
+//
+// Nothing is computed until the result is stepped.
+
+namespace views {
+
+// f applied to each item.
+template<class I, class F>
+class transform_iterator
+{
+  I it_;
+  F f_;
+
+public:
+  using source_type = typename impl<I, iterator>::item_type;
+  using item_type = decltype(std::declval<F&>()(std::declval<source_type>()));
+
+  transform_iterator(I it, F f) safe
+    : it_(rel it), f_(rel f)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    return match(impl<I, iterator>::next(^self->it_)) -> optional<item_type> {
+      .some(x) => .some(mut self->f_(rel x));
+      .none => .none;
+    };
+  }
+};
+
+template<iterator I, class F>
+transform_iterator<I, F> transform(I it, F f) safe {
+  return transform_iterator<I, F>(rel it, rel f);
+}
+
+// The items for which pred, given a shared borrow of the item, is true.
+template<class I, class P>
+class filter_iterator
+{
+  I it_;
+  P pred_;
+
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+  filter_iterator(I it, P pred) safe
+    : it_(rel it), pred_(rel pred)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    while (true) {
+      optional<item_type> x = impl<I, iterator>::next(^self->it_);
+      if (x.is_none()) return .none;
+      bool keep = match(x) -> bool {
+        .some(^const item) => mut self->pred_(item);
+        .none => false;
+      };
+      if (keep) return rel x;
+    }
+  }
+};
+
+template<iterator I, class P>
+filter_iterator<I, P> filter(I it, P pred) safe {
+  return filter_iterator<I, P>(rel it, rel pred);
+}
+
+// Each item paired with its position, counted from zero.
+template<class I>
+class enumerate_iterator
+{
+  I it_;
+  std::size_t index_;
+
+public:
+  using item_type = pair<std::size_t, typename impl<I, iterator>::item_type>;
+
+  explicit enumerate_iterator(I it) safe
+    : it_(rel it), index_(0)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^self->it_);
+    if (x.is_none()) return .none;
+    std::size_t i = self->index_;
+    ++self->index_;
+    return .some(item_type(i, (rel x).unwrap()));
+  }
+};
+
+template<iterator I>
+enumerate_iterator<I> enumerate(I it) safe {
+  return enumerate_iterator<I>(rel it);
+}
+
+// At most the first n items.
+template<class I>
+class take_iterator
+{
+  I it_;
+  std::size_t left_;
+
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+  take_iterator(I it, std::size_t n) safe
+    : it_(rel it), left_(n)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    if (self->left_ == 0) return .none;
+    --self->left_;
+    return impl<I, iterator>::next(^self->it_);
+  }
+};
+
+template<iterator I>
+take_iterator<I> take(I it, std::size_t n) safe {
+  return take_iterator<I>(rel it, n);
+}
+
+// The items after the first n.
+template<class I>
+class drop_iterator
+{
+  I it_;
+  std::size_t skip_;
+
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+  drop_iterator(I it, std::size_t n) safe
+    : it_(rel it), skip_(n)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    while (self->skip_ != 0) {
+      --self->skip_;
+      if (impl<I, iterator>::next(^self->it_).is_none()) {
+        self->skip_ = 0;
+        return .none;
+      }
+    }
+    return impl<I, iterator>::next(^self->it_);
+  }
+};
+
+template<iterator I>
+drop_iterator<I> drop(I it, std::size_t n) safe {
+  return drop_iterator<I>(rel it, n);
+}
+
+} // namespace views
+
+template<class I, class F>
+impl views::transform_iterator<I, F>: iterator
+{
+  using item_type = typename views::transform_iterator<I, F>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I, class F>
+impl views::transform_iterator<I, F>: make_iter {
+  using iter_type = views::transform_iterator<I, F>;
+  using iter_mut_type = views::transform_iterator<I, F>;
+  using into_iter_type = views::transform_iterator<I, F>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I, class P>
+impl views::filter_iterator<I, P>: iterator
+{
+  using item_type = typename views::filter_iterator<I, P>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I, class P>
+impl views::filter_iterator<I, P>: make_iter {
+  using iter_type = views::filter_iterator<I, P>;
+  using iter_mut_type = views::filter_iterator<I, P>;
+  using into_iter_type = views::filter_iterator<I, P>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I>
+impl views::enumerate_iterator<I>: iterator
+{
+  using item_type = typename views::enumerate_iterator<I>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::enumerate_iterator<I>: make_iter {
+  using iter_type = views::enumerate_iterator<I>;
+  using iter_mut_type = views::enumerate_iterator<I>;
+  using into_iter_type = views::enumerate_iterator<I>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I>
+impl views::take_iterator<I>: iterator
+{
+  using item_type = typename views::take_iterator<I>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::take_iterator<I>: make_iter {
+  using iter_type = views::take_iterator<I>;
+  using iter_mut_type = views::take_iterator<I>;
+  using into_iter_type = views::take_iterator<I>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I>
+impl views::drop_iterator<I>: iterator
+{
+  using item_type = typename views::drop_iterator<I>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::drop_iterator<I>: make_iter {
+  using iter_type = views::drop_iterator<I>;
+  using iter_mut_type = views::drop_iterator<I>;
+  using into_iter_type = views::drop_iterator<I>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+// init combined with each item in turn by f(accumulated, item)
+// (std::ranges::fold_left).
+template<iterator I, class T, class F>
+T fold_left(I it, T init, F f) safe {
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return rel init;
+    init = mut f(rel init, (rel x).unwrap());
+  }
+}
+
+// How many items the iterator gives.
+template<iterator I>
+std::size_t count(I it) safe {
+  std::size_t n = 0;
+  while (impl<I, iterator>::next(^it).is_some()) ++n;
+  return n;
+}
+
+// Whether pred is true of some item, of every item, or of none. Each stops
+// at the first item that decides it.
+template<iterator I, class P>
+bool any_of(I it, P pred) safe {
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return false;
+    if (mut pred((rel x).unwrap())) return true;
+  }
+}
+
+template<iterator I, class P>
+bool all_of(I it, P pred) safe {
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return true;
+    if (!mut pred((rel x).unwrap())) return false;
+  }
+}
+
+template<iterator I, class P>
+bool none_of(I it, P pred) safe {
+  return !any_of<I, P>(rel it, rel pred);
+}
+
+// The items collected into a vector (std::ranges::to<std::vector>).
+template<iterator I>
+vector<typename impl<I, iterator>::item_type> to_vector(I it) safe {
+  vector<typename impl<I, iterator>::item_type> out{};
+  while (true) {
+    optional<typename impl<I, iterator>::item_type> x =
+        impl<I, iterator>::next(^it);
+    if (x.is_none()) return rel out;
+    mut out.push_back((rel x).unwrap());
+  }
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // format.h

@@ -4446,6 +4446,74 @@ static bool mentionsTemplateTypeParm(QualType T) {
   return false;
 }
 
+/// Collects into \p Params the template type parameters (canonical) that the
+/// dependent type \p T names, looking through the qualifier of a dependent
+/// name (`typename impl<I, iterator>::item_type` names I). Returns false if
+/// some part of the type can't be looked into.
+static bool collectTemplateTypeParms(const ASTContext &Ctx, QualType T,
+                                     llvm::SmallPtrSetImpl<const Type *> &Params) {
+  if (T.isNull())
+    return true;
+  const Type *Ty = T.getCanonicalType().getTypePtr();
+  if (isa<TemplateTypeParmType>(Ty)) {
+    Params.insert(Ty);
+    return true;
+  }
+  if (const auto *DNT = dyn_cast<DependentNameType>(Ty)) {
+    NestedNameSpecifier Qualifier = DNT->getQualifier();
+    if (Qualifier.getKind() != NestedNameSpecifier::Kind::Type)
+      return false;
+    return collectTemplateTypeParms(Ctx, QualType(Qualifier.getAsType(), 0),
+                                    Params);
+  }
+  if (const auto *PE = dyn_cast<PackExpansionType>(Ty))
+    return collectTemplateTypeParms(Ctx, PE->getPattern(), Params);
+  if (const auto *BT = dyn_cast<BorrowType>(Ty))
+    return collectTemplateTypeParms(Ctx, BT->getPointeeType(), Params);
+  if (Ty->isPointerType() || Ty->isReferenceType())
+    return collectTemplateTypeParms(Ctx, Ty->getPointeeType(), Params);
+  if (const auto *AT = dyn_cast<ArrayType>(Ty))
+    return collectTemplateTypeParms(Ctx, AT->getElementType(), Params);
+  if (const auto *ST = dyn_cast<SafeCxxSliceType>(Ty))
+    return collectTemplateTypeParms(Ctx, ST->getElementType(), Params);
+  if (const auto *TST = dyn_cast<TemplateSpecializationType>(Ty)) {
+    for (const TemplateArgument &Arg : TST->template_arguments()) {
+      if (Arg.getKind() == TemplateArgument::Type) {
+        if (!collectTemplateTypeParms(Ctx, Arg.getAsType(), Params))
+          return false;
+      } else if (Arg.getKind() == TemplateArgument::Pack ||
+                 Arg.getKind() == TemplateArgument::Template ||
+                 Arg.getKind() == TemplateArgument::TemplateExpansion) {
+        if (Arg.getKind() == TemplateArgument::Pack)
+          for (const TemplateArgument &P : Arg.pack_elements())
+            if (P.getKind() == TemplateArgument::Type &&
+                !collectTemplateTypeParms(Ctx, P.getAsType(), Params))
+              return false;
+      }
+    }
+    return true;
+  }
+  return !Ty->isDependentType();
+}
+
+/// The one template type parameter (canonical) that the dependent type
+/// \p T names, if it names exactly one and nothing in it is opaque. The
+/// lifetimes that substitution brings into such a type are that
+/// parameter's: the item type of an iterator I has I's lifetimes.
+static const Type *getSoleTemplateTypeParm(const ASTContext &Ctx, QualType T) {
+  llvm::SmallPtrSet<const Type *, 4> Params;
+  if (!collectTemplateTypeParms(Ctx, T, Params) || Params.size() != 1)
+    return nullptr;
+  return *Params.begin();
+}
+
+/// The canonical form of a template type parameter used as the key of the
+/// lifetimes it brings, so that every spelling of it shares them.
+static const Type *canonicalLifetimeKey(const ASTContext &Ctx,
+                                        const Type *Leaf) {
+  return Leaf ? Ctx.getCanonicalType(QualType(Leaf, 0)).getTypePtr() : nullptr;
+}
+
 namespace {
 /// Where a lifetime that a template argument contributes came from.
 struct TemplateArgLifetimeOrigin {
@@ -4466,22 +4534,35 @@ static void collectTemplateArgsLifetimeOrigins(
     ArrayRef<TemplateArgument> NewArgs,
     SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed);
 
-/// The class template a dependent specialization type names, and in
-/// \p NumOwn how many named lifetime parameters that class declares; null
-/// if \p Leaf is not such a type.
-static const TemplateSpecializationType *
-getDependentSpecializationLeaf(const ASTContext &Ctx, const Type *Leaf,
-                               unsigned &NumOwn) {
+/// The template arguments of the dependent class type \p Leaf, which is a
+/// specialization written with arguments or, inside the class template
+/// itself, the template's own name (the type of self); in \p NumOwn how
+/// many named lifetime parameters that class declares. Returns false if
+/// \p Leaf is neither.
+static bool getDependentSpecializationArgs(const ASTContext &Ctx,
+                                           const Type *Leaf,
+                                           ArrayRef<TemplateArgument> &Args,
+                                           unsigned &NumOwn) {
   NumOwn = 0;
-  const auto *TST =
-      Leaf ? Leaf->getAs<TemplateSpecializationType>() : nullptr;
-  if (!TST || !Leaf->isDependentType())
-    return nullptr;
-  if (const auto *CTD = dyn_cast_or_null<ClassTemplateDecl>(
-          TST->getTemplateName().getAsTemplateDecl()))
+  if (!Leaf || !Leaf->isDependentType())
+    return false;
+  const ClassTemplateDecl *CTD = nullptr;
+  if (const auto *TST = Leaf->getAs<TemplateSpecializationType>()) {
+    Args = TST->template_arguments();
+    CTD = dyn_cast_or_null<ClassTemplateDecl>(
+        TST->getTemplateName().getAsTemplateDecl());
+  } else if (const CXXRecordDecl *RD = Leaf->getAsCXXRecordDecl()) {
+    CTD = RD->getDescribedClassTemplate();
+    if (!CTD)
+      return false;
+    Args = const_cast<ClassTemplateDecl *>(CTD)->getInjectedTemplateArgs(Ctx);
+  } else {
+    return false;
+  }
+  if (CTD)
     if (auto Named = Ctx.getClassLifetimeParams(CTD->getTemplatedDecl()))
       NumOwn = Named->size();
-  return TST;
+  return true;
 }
 
 /// Appends, for each lifetime the type \p New contributes, where it comes
@@ -4520,8 +4601,8 @@ static void collectTypeLifetimeOrigins(
   // outside any template argument list; its arguments are looked at in
   // turn.
   unsigned NumOwn = 0;
-  if (const TemplateSpecializationType *OldTST =
-          getDependentSpecializationLeaf(Ctx, Leaf, NumOwn)) {
+  ArrayRef<TemplateArgument> OldArgs;
+  if (getDependentSpecializationArgs(Ctx, Leaf, OldArgs, NumOwn)) {
     const Type *NewLeaf = getLifetimeLeaf(Ctx, New);
     const auto *NewSpec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
         NewLeaf ? NewLeaf->getAsCXXRecordDecl() : nullptr);
@@ -4530,7 +4611,7 @@ static void collectTypeLifetimeOrigins(
       for (unsigned K = 0; K != NumOwn && Origins.size() != End; ++K)
         Origins.push_back({false, nullptr, 0});
       bool NestedFailed = false;
-      collectTemplateArgsLifetimeOrigins(Ctx, OldTST->template_arguments(),
+      collectTemplateArgsLifetimeOrigins(Ctx, OldArgs,
                                          NewSpec->getTemplateArgs().asArray(),
                                          Origins, NestedFailed);
       if (!NestedFailed && Origins.size() == End)
@@ -4540,10 +4621,12 @@ static void collectTypeLifetimeOrigins(
   }
 
   // Otherwise every remaining lifetime came with the substitution if the
-  // old type mentions a template parameter at all.
+  // old type mentions a template parameter at all; when it mentions just
+  // one, they are that parameter's.
   bool FromParam = mentionsTemplateTypeParm(Old);
+  const Type *Sole = FromParam ? getSoleTemplateTypeParm(Ctx, Old) : nullptr;
   for (unsigned Sub = 0; Origins.size() < End; ++Sub)
-    Origins.push_back({FromParam, nullptr, Sub});
+    Origins.push_back({FromParam, Sole, Sub});
   if (Origins.size() != End)
     Failed = true;
 }
@@ -4579,33 +4662,11 @@ static void collectTemplateArgsLifetimeOrigins(
   }
 }
 
-/// For the lifetimes that the template arguments of \p NewSlot's leaf class
-/// (a specialization) contribute, in order, where each comes from in the
-/// template arguments of \p OldLeaf (the dependent specialization it was
-/// instantiated from). Empty when the arguments can't be matched up, in which
-/// case all of them count as brought in by substitution.
-static void collectTemplateArgLifetimeOrigins(
-    const ASTContext &Ctx, const Type *OldLeaf, QualType NewSlot,
-    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins) {
-  const auto *OldTST = OldLeaf->getAs<TemplateSpecializationType>();
-  const Type *NewLeaf = getLifetimeLeaf(Ctx, NewSlot);
-  const auto *NewSpec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
-      NewLeaf ? NewLeaf->getAsCXXRecordDecl() : nullptr);
-  if (!OldTST || !NewSpec)
-    return;
-  bool Failed = false;
-  collectTemplateArgsLifetimeOrigins(Ctx, OldTST->template_arguments(),
-                                     NewSpec->getTemplateArgs().asArray(),
-                                     Origins, Failed);
-  if (Failed)
-    Origins.clear();
-}
-
 const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
     const FunctionLifetimeInfo *Info, QualType OldResultTy,
     ArrayRef<QualType> OldParamTys, QualType ResultTy,
     ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed,
-    bool FirstParamIsSelf) const {
+    bool FirstParamIsSelf, bool SelfIsImplSubject) const {
   ReturnElisionFailed = false;
 
   // Collect the arguments of each parameter type, then of the return type.
@@ -4716,25 +4777,39 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
         // member of ref's enclosing template) has its lifetimes elided. An
         // argument that is exactly a template parameter (opt<T>) shares its
         // lifetimes with the other positions T fills.
+        // Where each lifetime of the new slot came from: written in the
+        // signature (and so elided), or brought in by a template argument,
+        // in which case it is shared with the parameter's other positions.
         SmallVector<TemplateArgLifetimeOrigin, 4> Origins;
-        collectTemplateArgLifetimeOrigins(*this, Leaf, Slot == NumSlots - 1
-                                                           ? ResultTy
-                                                           : ParamTys[Slot],
-                                          Origins);
-        if (Origins.size() != NewLen - std::min(NewLen, NumOwn))
+        bool Failed = false;
+        collectTypeLifetimeOrigins(*this, OldSlotType(OldSlot),
+                                   Slot == NumSlots - 1 ? ResultTy
+                                                        : ParamTys[Slot],
+                                   Origins, Failed);
+        if (Failed || Origins.size() != NewLen)
           Origins.clear();
         for (unsigned J = std::max(OldLen, NumOwn); J < NewLen; ++J) {
           if (Origins.empty()) {
+            // A slot that is a dependent name of one template parameter
+            // (item_type of I) has that parameter's lifetimes.
+            const Type *Sole =
+                isa<TemplateTypeParmType>(Leaf)
+                    ? nullptr
+                    : getSoleTemplateTypeParm(*this, QualType(Leaf, 0));
             Shared[NewBegin + J] =
-                SharedKey{Leaf, PackIndexOf[Slot], J - OldLen};
+                Sole ? SharedKey{Sole, PackIndexOf[Slot], J - OldLen}
+                     : SharedKey{canonicalLifetimeKey(*this, Leaf),
+                                 PackIndexOf[Slot], J - OldLen};
             continue;
           }
-          const TemplateArgLifetimeOrigin &O = Origins[J - NumOwn];
+          const TemplateArgLifetimeOrigin &O = Origins[J];
           if (!O.FromParam)
             continue;
           Shared[NewBegin + J] =
-              O.Param ? SharedKey{O.Param, PackIndexOf[Slot], O.Sub}
-                      : SharedKey{Leaf, PackIndexOf[Slot], J - OldLen};
+              O.Param ? SharedKey{canonicalLifetimeKey(*this, O.Param),
+                                  PackIndexOf[Slot], O.Sub}
+                      : SharedKey{canonicalLifetimeKey(*this, Leaf),
+                                  PackIndexOf[Slot], J - OldLen};
         }
       }
     }
@@ -4809,7 +4884,11 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
   auto SlotSize = [&](unsigned Slot) {
     return SlotBegins[Slot + 1] - SlotBegins[Slot];
   };
-  if (FirstParamIsSelf && !ParamTys.empty() &&
+  if (FirstParamIsSelf && SelfIsImplSubject && !ParamTys.empty() &&
+      ParamTys.front()->isBorrowType() && SlotSize(0) == 2) {
+    // The borrow of self comes first, then the lifetime of its class.
+    ElideFrom = SlotBegins[0] + 1;
+  } else if (FirstParamIsSelf && !ParamTys.empty() &&
       ParamTys.front()->isBorrowType() && SlotSize(0) != 0) {
     ElideFrom = SlotBegins[0];
   } else if (NumParamsBeforeReturn != 1) {

@@ -1633,6 +1633,10 @@ public:
   /// in Circle:
   ///  - the borrow lifetime of the first parameter, if \p FirstParamIsSelf
   ///    and that parameter is a borrow ('self^', 'const self^');
+  ///  - in a method of an impl (\p SelfIsImplSubject) whose self is a borrow
+  ///    of a class with exactly one lifetime parameter, that class lifetime:
+  ///    an impl has no way to name it, and it is what an iterator's items
+  ///    are borrowed for (Rust's `type Item = &'a T`);
   ///  - otherwise the function's lifetime parameter, if it has exactly one;
   ///  - otherwise, if exactly one parameter has lifetimes, that parameter's
   ///    borrow lifetime when it is a borrow, or its only lifetime.
@@ -1641,7 +1645,7 @@ public:
       const FunctionLifetimeInfo *Info, QualType OldResultTy,
       ArrayRef<QualType> OldParamTys, QualType ResultTy,
       ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed,
-      bool FirstParamIsSelf = false) const;
+      bool FirstParamIsSelf = false, bool SelfIsImplSubject = false) const;
 
   /// Safe C++: the uniqued lifetime parameterization of a function type.
   /// \p Names is empty or has \p NumParams entries.
