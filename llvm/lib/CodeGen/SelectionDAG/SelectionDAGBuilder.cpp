@@ -161,6 +161,87 @@ static SDValue getCopyFromPartsVector(SelectionDAG &DAG, const SDLoc &DL,
                                       SDValue InChain,
                                       std::optional<CallingConv::ID> CC);
 
+/// Whether a floating-point value held in integer parts can only be converted
+/// through memory: once types are legal, the integer of the value's width,
+/// through which it would otherwise be bitcast, may not be. This happens for a
+/// libcall made while legalizing an operation on a legal floating-point type
+/// that the target passes as integers, such as fp128 split into two i64, or
+/// double into two i32 on a 32-bit target.
+static bool needsFPPartsViaMemory(SelectionDAG &DAG, EVT ValueVT, MVT PartVT) {
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (!DAG.NewNodesMustHaveLegalTypes || !ValueVT.isFloatingPoint() ||
+      !PartVT.isInteger() || !TLI.isTypeLegal(ValueVT))
+    return false;
+  EVT IntVT = EVT::getIntegerVT(*DAG.getContext(), ValueVT.getSizeInBits());
+  return !TLI.isTypeLegal(IntVT);
+}
+
+/// Create a stack slot that holds both \p ValueVT and \p PartVT. The parts
+/// either tile the value exactly or are a single part wider than it, so this
+/// also fits every part. In memory the parts are in the order getCopyToParts
+/// produces them, for either endianness.
+static SDValue createPartsSlot(SelectionDAG &DAG, EVT ValueVT, MVT PartVT,
+                               MachinePointerInfo &PtrInfo) {
+  SDValue Ptr = DAG.CreateStackTemporary(ValueVT, PartVT);
+  PtrInfo = MachinePointerInfo::getFixedStack(
+      DAG.getMachineFunction(), cast<FrameIndexSDNode>(Ptr)->getIndex());
+  return Ptr;
+}
+
+/// Assemble a floating-point value from integer parts through memory. A
+/// single part wider than the value holds it in its low bits.
+static SDValue getCopyFromFPPartsViaMemory(SelectionDAG &DAG, const SDLoc &DL,
+                                           const SDValue *Parts,
+                                           unsigned NumParts, MVT PartVT,
+                                           EVT ValueVT) {
+  MachinePointerInfo PtrInfo;
+  SDValue Ptr = createPartsSlot(DAG, ValueVT, PartVT, PtrInfo);
+  SmallVector<SDValue, 4> Stores;
+  if (NumParts == 1 && EVT(PartVT).bitsGT(ValueVT)) {
+    EVT MemVT = EVT::getIntegerVT(*DAG.getContext(), ValueVT.getSizeInBits());
+    Stores.push_back(DAG.getTruncStore(DAG.getEntryNode(), DL, Parts[0], Ptr,
+                                       PtrInfo, MemVT));
+  } else {
+    assert(NumParts * PartVT.getSizeInBits() == ValueVT.getSizeInBits() &&
+           "Parts must tile the value");
+    TypeSize PartBytes = PartVT.getStoreSize();
+    for (unsigned I = 0; I != NumParts; ++I)
+      Stores.push_back(
+          DAG.getStore(DAG.getEntryNode(), DL, Parts[I],
+                       DAG.getObjectPtrOffset(DL, Ptr, PartBytes * I),
+                       PtrInfo.getWithOffset(PartBytes * I)));
+  }
+  return DAG.getLoad(ValueVT, DL, DAG.getTokenFactor(DL, Stores), Ptr, PtrInfo);
+}
+
+/// Split a floating-point value into integer parts through memory. A single
+/// part wider than the value holds it in its low bits, with the high bits
+/// filled as \p ExtendKind asks.
+static void getCopyToFPPartsViaMemory(SelectionDAG &DAG, const SDLoc &DL,
+                                      SDValue Val, SDValue *Parts,
+                                      unsigned NumParts, MVT PartVT,
+                                      ISD::NodeType ExtendKind) {
+  EVT ValueVT = Val.getValueType();
+  MachinePointerInfo PtrInfo;
+  SDValue Ptr = createPartsSlot(DAG, ValueVT, PartVT, PtrInfo);
+  SDValue Store = DAG.getStore(DAG.getEntryNode(), DL, Val, Ptr, PtrInfo);
+  if (NumParts == 1 && EVT(PartVT).bitsGT(ValueVT)) {
+    EVT MemVT = EVT::getIntegerVT(*DAG.getContext(), ValueVT.getSizeInBits());
+    ISD::LoadExtType ExtType = ExtendKind == ISD::SIGN_EXTEND   ? ISD::SEXTLOAD
+                               : ExtendKind == ISD::ZERO_EXTEND ? ISD::ZEXTLOAD
+                                                                : ISD::EXTLOAD;
+    Parts[0] = DAG.getExtLoad(ExtType, DL, PartVT, Store, Ptr, PtrInfo, MemVT);
+    return;
+  }
+  assert(NumParts * PartVT.getSizeInBits() == ValueVT.getSizeInBits() &&
+         "Parts must tile the value");
+  TypeSize PartBytes = PartVT.getStoreSize();
+  for (unsigned I = 0; I != NumParts; ++I)
+    Parts[I] = DAG.getLoad(PartVT, DL, Store,
+                           DAG.getObjectPtrOffset(DL, Ptr, PartBytes * I),
+                           PtrInfo.getWithOffset(PartBytes * I));
+}
+
 /// getCopyFromParts - Create a value that contains the specified legal parts
 /// combined into the value they represent.  If the parts combine to a type
 /// larger than ValueVT then AssertOp can be used to specify whether the extra
@@ -183,6 +264,10 @@ getCopyFromParts(SelectionDAG &DAG, const SDLoc &DL, const SDValue *Parts,
                                   InChain, CC);
 
   assert(NumParts > 0 && "No parts to assemble!");
+  if (needsFPPartsViaMemory(DAG, ValueVT, PartVT) &&
+      (NumParts > 1 || EVT(PartVT).bitsGT(ValueVT)))
+    return getCopyFromFPPartsViaMemory(DAG, DL, Parts, NumParts, PartVT,
+                                       ValueVT);
   SDValue Val = Parts[0];
 
   if (NumParts > 1) {
@@ -540,6 +625,11 @@ getCopyToParts(SelectionDAG &DAG, const SDLoc &DL, SDValue Val, SDValue *Parts,
   if (ValueVT.isVector())
     return getCopyToPartsVector(DAG, DL, Val, Parts, NumParts, PartVT, V,
                                 CallConv);
+
+  if (NumParts != 0 && needsFPPartsViaMemory(DAG, ValueVT, PartVT) &&
+      (NumParts > 1 || EVT(PartVT).bitsGT(ValueVT)))
+    return getCopyToFPPartsViaMemory(DAG, DL, Val, Parts, NumParts, PartVT,
+                                     ExtendKind);
 
   unsigned OrigNumParts = NumParts;
   assert(DAG.getTargetLoweringInfo().isTypeLegal(PartVT) &&
@@ -12301,6 +12391,9 @@ static void tryToElideArgumentCopy(
 
 void SelectionDAGISel::LowerArguments(const Function &F, bool FastISel) {
   SelectionDAG &DAG = SDB->DAG;
+  // Arguments are lowered before type legalization, like the rest of the
+  // entry block, whatever the previous function left this set to.
+  DAG.NewNodesMustHaveLegalTypes = false;
   SDLoc dl = SDB->getCurSDLoc();
   const DataLayout &DL = DAG.getDataLayout();
   SmallVector<ISD::InputArg, 16> Ins;
