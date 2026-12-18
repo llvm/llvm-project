@@ -97,3 +97,34 @@ module {
   cir.func comdat preferred_alignment 0 @f() { // expected-error {{expected '('}}
     cir.return
 }
+
+// -----
+
+module {
+  cir.func @indirect_func() ifunc(@resolver) { // expected-error {{indirect function shall not have a body}}
+    cir.return
+  }
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{failed to verify that has only one of the optional attributes: aliasee, resolver}}
+  cir.func @indirect_func() alias(@target) ifunc(@resolver)
+}
+
+// -----
+
+module {
+  // expected-error@+1 {{indirect function shall not have a body}}
+  "cir.func"() <{
+    calling_conv = #cir.calling_conv<c>,
+    function_type = !cir.func<()>,
+    global_visibility = 0 : i32,
+    linkage = #cir.linkage<external>,
+    resolver = @resolver,
+    sym_name = "indirect_func"
+  }> ({
+    "cir.return"() : () -> ()
+  }) : () -> ()
+}

@@ -721,6 +721,12 @@ void CIRGenModule::emitGlobal(clang::GlobalDecl gd) {
     return;
   }
 
+  // An indirect function is a definition even though it has no body.
+  if (global->hasAttr<IFuncAttr>()) {
+    emitIFuncDefinition(gd);
+    return;
+  }
+
   // If this is CUDA, be selective about which declarations we emit.
   if (langOpts.CUDA && !getASTContext().shouldEmitCUDADecl(global))
     return;
@@ -797,7 +803,8 @@ void CIRGenModule::emitGlobal(clang::GlobalDecl gd) {
   assert(!cir::MissingFeatures::deferredCXXGlobalInit());
 
   llvm::StringRef mangledName = getMangledName(gd);
-  if (getGlobalValue(mangledName) != nullptr) {
+  if (getGlobalValue(mangledName) != nullptr ||
+      referencedIFuncResolvers.contains(mangledName)) {
     // The value has already been used and should therefore be emitted.
     addDeferredDeclToEmit(gd);
   } else if (mustBeEmitted(global)) {
@@ -3338,7 +3345,8 @@ static bool shouldAssumeDSOLocal(const CIRGenModule &cgm,
     // dso_local on the function if using a local alias is preferable (can avoid
     // PLT indirection).
     auto func = dyn_cast<cir::FuncOp>(gv.getOperation());
-    if (!func || func.getAliasee() || !gv.canBenefitFromLocalAlias())
+    if (!func || func.getAliasee() || func.getResolver() ||
+        !gv.canBenefitFromLocalAlias())
       return false;
     return !(lOpts.SemanticInterposition || lOpts.HalfNoSemanticInterposition);
   }
@@ -4521,6 +4529,71 @@ void CIRGenModule::emitAliasDefinition(GlobalDecl gd) {
   assert(!cir::MissingFeatures::opGlobalThreadLocal());
   setCommonAttributes(gd, alias);
   assert(!cir::MissingFeatures::generateDebugInfo());
+}
+
+void CIRGenModule::emitIFuncDefinition(GlobalDecl gd) {
+  const auto *d = cast<FunctionDecl>(gd.getDecl());
+  const IFuncAttr *ifa = d->getAttr<IFuncAttr>();
+  assert(ifa && "Not an ifunc?");
+
+  StringRef mangledName = getMangledName(gd);
+  StringRef resolverName = ifa->getResolver();
+
+  // An indirect function cannot resolve to itself.
+  if (resolverName == mangledName) {
+    diags.Report(ifa->getLocation(), diag::err_cyclic_alias) << 1;
+    return;
+  }
+
+  // Diagnose conflicting definitions.
+  mlir::Operation *entry = getGlobalValue(mangledName);
+  if (entry) {
+    auto entryGV = mlir::cast<cir::CIRGlobalValueInterface>(entry);
+    if (entryGV.isDefinition()) {
+      GlobalDecl otherGd;
+      if (lookupRepresentativeDecl(mangledName, otherGd) &&
+          diagnosedConflictingDefinitions.insert(gd).second) {
+        diags.Report(d->getLocation(), diag::err_duplicate_mangled_name)
+            << mangledName;
+        diags.Report(otherGd.getDecl()->getLocation(),
+                     diag::note_previous_definition);
+      }
+      return;
+    }
+  }
+
+  cir::FuncType declTy = getTypes().getFunctionType(gd);
+
+  cir::FuncOp ifunc =
+      createCIRFunction(getLoc(d->getSourceRange()), mangledName, declTy, d);
+
+  // Replace an existing declaration of the indirect function.
+  if (entry) {
+    replaceUsesOfNonProtoTypeWithRealFunction(entry, ifunc);
+    eraseGlobalSymbol(entry);
+    entry->erase();
+  }
+
+  ifunc.setResolverAttr(
+      mlir::FlatSymbolRefAttr::get(ifunc.getContext(), resolverName));
+
+  // The resolver is referenced by the indirect function and must be emitted.
+  referencedIFuncResolvers.insert(resolverName);
+
+  auto ddi = deferredDecls.find(resolverName);
+  if (ddi != deferredDecls.end()) {
+    addDeferredDeclToEmit(ddi->second);
+    deferredDecls.erase(ddi);
+  }
+
+  cir::GlobalLinkageKind linkage = cir::GlobalLinkageKind::ExternalLinkage;
+
+  ifunc.setLinkage(linkage);
+
+  mlir::SymbolTable::setSymbolVisibility(
+      ifunc, getMLIRVisibilityFromCIRLinkage(linkage));
+
+  setCommonAttributes(gd, ifunc);
 }
 
 cir::FuncOp CIRGenModule::emitAliasForGlobal(StringRef mangledName,

@@ -38,7 +38,6 @@ struct MissingFeatures {
   static bool opGlobalCtorPriority() { return false; }
   static bool emitNVVMMetadata() { return false; }
 
-  static bool supportIFuncAttr() { return false; }
   static bool defaultVisibility() { return false; }
 
   // Load/store attributes

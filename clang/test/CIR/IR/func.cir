@@ -44,6 +44,17 @@ cir.func @intfunc() -> !s32i {
 cir.func @a_empty() alias(@empty)
 // CHECK: cir.func @a_empty() alias(@empty)
 
+// Should print/parse indirect functions.
+cir.func @indirect_func() -> !s32i ifunc(@resolver)
+// CHECK: cir.func @indirect_func() -> !s32i ifunc(@resolver)
+
+cir.func internal @resolver() -> !cir.ptr<!cir.func<() -> !s32i>> {
+  %0 = cir.get_global @intfunc : !cir.ptr<!cir.func<() -> !s32i>>
+  cir.return %0 : !cir.ptr<!cir.func<() -> !s32i>>
+}
+// CHECK: cir.func internal @resolver()
+// CHECK: cir.get_global @intfunc
+// CHECK: cir.return
 // Should print/parse function personality.
 cir.func @personality_func() personality(@__gxx_personality_v0) {
   cir.return
