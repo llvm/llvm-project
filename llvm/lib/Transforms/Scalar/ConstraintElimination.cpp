@@ -2251,9 +2251,10 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
     // is the one that helps prove the relation, then that one operand suffices.
     // Otherwise the result cold be any operand, thus every operand must satisfy
     // the relation.
-    if ((MM->isSigned() != IsSigned || MM->isMax() == (Coefficient > 0))
-            ? all_of(MM->args(), IsKnown)
-            : any_of(MM->args(), IsKnown))
+    bool AnyOperandSuffices =
+        MM->isSigned() == IsSigned && MM->isMax() != (Coefficient > 0);
+    if (AnyOperandSuffices ? any_of(MM->args(), IsKnown)
+                           : all_of(MM->args(), IsKnown))
       return true;
   }
 
