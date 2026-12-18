@@ -190,8 +190,10 @@ Value *PHITransAddr::translateSubExpr(Value *V, BasicBlock *CurBB,
     // Find an available version of this cast.
 
     // Try to simplify cast first.
-    if (Value *V = simplifyCastInst(Cast->getOpcode(), PHIIn, Cast->getType(),
-                                    {DL, TLI, DT, AC})) {
+    if (Value *V =
+            simplifyCastInst(Cast->getOpcode(), PHIIn, Cast->getType(),
+                             isa<PossiblyNonNegInst>(Cast) && Cast->hasNonNeg(),
+                             {DL, TLI, DT, AC})) {
       RemoveInstInputs(PHIIn, InstInputs);
       return addAsInput(V);
     }
