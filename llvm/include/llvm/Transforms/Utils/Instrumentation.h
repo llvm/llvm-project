@@ -20,6 +20,7 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Path.h"
 #include <cassert>
 #include <cstdint>
 #include <limits>
@@ -48,6 +49,14 @@ LLVM_ABI BasicBlock::iterator PrepareToSplitEntryBlock(BasicBlock &BB,
 LLVM_ABI GlobalVariable *createPrivateGlobalForString(Module &M, StringRef Str,
                                                       bool AllowMerging,
                                                       Twine NamePrefix = "");
+
+// Returns Path relative to CompilationDir if both are absolute and Path is
+// strictly below CompilationDir, otherwise returns Path unchanged. Components
+// are compared after lexically removing '.' and '..', case-insensitively for
+// Windows styles. The relative result uses the preferred separator of Style.
+LLVM_ABI std::string getPathRelativeToCompilationDir(
+    StringRef Path, StringRef CompilationDir,
+    sys::path::Style Style = sys::path::Style::native);
 
 // Returns F.getComdat() if it exists.
 // Otherwise creates a new comdat, sets F's comdat, and returns it.
