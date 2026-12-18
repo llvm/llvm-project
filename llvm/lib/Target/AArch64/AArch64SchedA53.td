@@ -426,9 +426,9 @@ def A53ReadAcc2  : SchedReadAdvance<2>;
 // and never alongside another FP/ASIMD op. The 64-bit PMULL/PMULL2 need
 // FEAT_PMULL; the byte forms need only Advanced SIMD. They read their operands
 // late (see A53ReadLate), except the two non-tied sources of SHA1C/M/P,
-// SHA256H/H2 and SHA256SU1, which are read early. Latencies to an early
-// reader: AES, SHA1H, SHA1SU0/1 and the 64-bit PMULL/PMULL2 3; the byte
-// PMULL/PMULL2 and SHA256SU0 4; SHA1C/M/P, SHA256H/H2 and SHA256SU1 6.
+// SHA256H/H2 and SHA256SU1 and both sources of the byte PMULL/PMULL2, which
+// are read early. Latencies to an early reader: AES, SHA1H, SHA1SU0/1 and all
+// PMULL/PMULL2 3; SHA256SU0 4; SHA1C/M/P, SHA256H/H2 and SHA256SU1 6.
 // AESMC/AESIMC fuse with the AESE/AESD that feeds them (FeatureFuseAES keeps
 // the pair together): a chain of fused pairs recurs every 2 cycles, no more
 // than AESE alone, so AESMC/AESIMC read an AESE/AESD result with no delay.
@@ -1006,7 +1006,9 @@ def : InstRW<[A53WriteAESMC, A53ReadAESMC],
 def : InstRW<[A53WriteIVecQ_3, A53ReadLate, A53ReadLate, A53ReadLate],
       (instrs SHA1Hrr, SHA1SU0rrr, SHA1SU1rr, PMULLv1i64, PMULLv2i64)>;
 def : InstRW<[A53WriteVecQ_4, A53ReadLate, A53ReadLate, A53ReadLate],
-      (instrs SHA256SU0rr, PMULLv8i8, PMULLv16i8)>;
+      (instrs SHA256SU0rr)>;
+def : InstRW<[A53WriteIVecQ_3, A53ReadEarly, A53ReadEarly],
+      (instrs PMULLv8i8, PMULLv16i8)>;
 def : InstRW<[A53WriteVecQ_6, A53ReadLate, A53ReadEarly, A53ReadEarly],
       (instrs SHA1Crrr, SHA1Mrrr, SHA1Prrr, SHA256Hrrr, SHA256H2rrr,
               SHA256SU1rrr)>;
