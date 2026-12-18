@@ -57,6 +57,7 @@ static_library("LLVMLoongArchCodeGen") {
     "LoongArchDeadRegisterDefinitions.cpp",
     "LoongArchExpandAtomicPseudoInsts.cpp",
     "LoongArchExpandPseudoInsts.cpp",
+    "LoongArchFoldMemOffset.cpp",
     "LoongArchFrameLowering.cpp",
     "LoongArchISelDAGToDAG.cpp",
     "LoongArchISelLowering.cpp",
