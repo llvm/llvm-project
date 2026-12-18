@@ -11383,7 +11383,9 @@ static unsigned subtargetEncodingFamily(const GCNSubtarget &ST) {
     return ST.hasGFX11_7Insts() ? SIEncodingFamily::GFX1170
                                 : SIEncodingFamily::GFX11;
   case AMDGPUSubtarget::GFX12:
-    return ST.hasGFX1250Insts() ? SIEncodingFamily::GFX1250
+    return ST.hasGFX1250Insts() ? ST.hasGFX1260Insts()
+                                      ? SIEncodingFamily::GFX1260
+                                      : SIEncodingFamily::GFX1250
                                 : SIEncodingFamily::GFX12;
   case AMDGPUSubtarget::GFX13:
     return SIEncodingFamily::GFX13;
@@ -11486,8 +11488,11 @@ int SIInstrInfo::pseudoToMCOpcode(int Opcode) const {
   if (MCOp == AMDGPU::INSTRUCTION_LIST_END && ST.hasGFX11_7Insts())
     MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX11);
 
-  if (MCOp == AMDGPU::INSTRUCTION_LIST_END && ST.hasGFX1250Insts())
-    MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX12);
+  if (MCOp == AMDGPU::INSTRUCTION_LIST_END && ST.hasGFX1250Insts()) {
+    MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX1250);
+    if (MCOp == AMDGPU::INSTRUCTION_LIST_END)
+      MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX12);
+  }
 
   // -1 means that Opcode is already a native instruction.
   if (MCOp == -1)
