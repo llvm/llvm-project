@@ -1397,8 +1397,10 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
   auto *Inst1 = dyn_cast<Instruction>(PN.getIncomingValue(1));
   if (Inst0 && Inst1 && Inst0->getOpcode() == Inst1->getOpcode() &&
       Inst0->hasOneUser())
-    if (Instruction *Result = foldPHIArgOpIntoPHI(PN))
+    if (Instruction *Result = foldPHIArgOpIntoPHI(PN)) {
+      Result->setDebugLoc(PN.getDebugLoc());
       return Result;
+    }
 
   // If the incoming values are pointer casts of the same original value,
   // replace the phi with a single cast iff we can insert a non-PHI instruction.
