@@ -1422,10 +1422,10 @@ define amdgpu_kernel void @add_bb_v2i16(ptr addrspace(1) %out, ptr addrspace(1) 
 ; NOSDWA-NEXT:    v_add_u32_e32 v4, vcc, s2, v2
 ; NOSDWA-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; NOSDWA-NEXT:    v_mov_b32_e32 v3, s5
-; NOSDWA-NEXT:    v_add_u32_e32 v1, vcc, s4, v2
-; NOSDWA-NEXT:    v_addc_u32_e32 v2, vcc, 0, v3, vcc
+; NOSDWA-NEXT:    v_add_u32_e32 v6, vcc, s4, v2
+; NOSDWA-NEXT:    v_addc_u32_e32 v7, vcc, 0, v3, vcc
 ; NOSDWA-NEXT:    flat_load_dword v0, v[4:5]
-; NOSDWA-NEXT:    flat_load_dword v1, v[1:2]
+; NOSDWA-NEXT:    flat_load_dword v1, v[6:7]
 ; NOSDWA-NEXT:    s_waitcnt vmcnt(1)
 ; NOSDWA-NEXT:    v_lshrrev_b32_e32 v3, 16, v0
 ; NOSDWA-NEXT:    s_waitcnt vmcnt(0)
@@ -1449,10 +1449,10 @@ define amdgpu_kernel void @add_bb_v2i16(ptr addrspace(1) %out, ptr addrspace(1) 
 ; GFX89-NEXT:    v_add_u32_e32 v4, vcc, s2, v2
 ; GFX89-NEXT:    v_addc_u32_e32 v5, vcc, 0, v1, vcc
 ; GFX89-NEXT:    v_mov_b32_e32 v3, s5
-; GFX89-NEXT:    v_add_u32_e32 v1, vcc, s4, v2
-; GFX89-NEXT:    v_addc_u32_e32 v2, vcc, 0, v3, vcc
+; GFX89-NEXT:    v_add_u32_e32 v6, vcc, s4, v2
+; GFX89-NEXT:    v_addc_u32_e32 v7, vcc, 0, v3, vcc
 ; GFX89-NEXT:    flat_load_dword v0, v[4:5]
-; GFX89-NEXT:    flat_load_dword v1, v[1:2]
+; GFX89-NEXT:    flat_load_dword v1, v[6:7]
 ; GFX89-NEXT:    s_waitcnt vmcnt(0)
 ; GFX89-NEXT:    v_add_u16_sdwa v2, v0, v1 dst_sel:WORD_1 dst_unused:UNUSED_PAD src0_sel:WORD_1 src1_sel:WORD_1
 ; GFX89-NEXT:    v_add_u16_e32 v0, v0, v1
