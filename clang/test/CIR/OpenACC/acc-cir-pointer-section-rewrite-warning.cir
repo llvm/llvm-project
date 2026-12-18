@@ -1,0 +1,16 @@
+// RUN: cir-opt %s -acc-cir-pointer-section-rewrite -verify-diagnostics -split-input-file
+
+// A data clause on a pointer variable without a section, such as copy(p), maps
+// only the pointer variable itself. The pass leaves it alone and warns.
+
+cir.func @pointer_without_section(%arg0: !cir.ptr<!cir.float>) {
+  %p = cir.alloca "p" align(8) : !cir.ptr<!cir.ptr<!cir.float>>
+  cir.store %arg0, %p : !cir.ptr<!cir.float>, !cir.ptr<!cir.ptr<!cir.float>>
+  // expected-warning @below {{data clause on a pointer without a section maps only the pointer itself}}
+  %e = acc.copyin varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) dataClause(acc_copy) name("p") -> !cir.ptr<!cir.ptr<!cir.float>>
+  acc.parallel dataOperands(%e : !cir.ptr<!cir.ptr<!cir.float>>) {
+    acc.yield
+  }
+  acc.copyout accPtr(%e : !cir.ptr<!cir.ptr<!cir.float>>) to varPtr(%p : !cir.ptr<!cir.ptr<!cir.float>>) dataClause(acc_copy) name("p")
+  cir.return
+}

@@ -1787,24 +1787,6 @@ class AsmParser {
   // Only effective when ReportMultipleNearMisses is also 1.
   bit PrioritizeFeatureInMultiMismatchFallback = false;
 
-  // OperandParserMethod - If non-empty, this is the name of a custom
-  // member function of the AsmParser class to call for every custom instruction
-  // operand to be parsed. If unset, this defaults to calling the generated
-  // `tryCustomParseOperand` implementation.
-  //
-  // This will be invoked with the following signature, on the target's
-  // `AsmParser` subclass. The `MCK` operand represents the generated
-  // Match Class Kind.
-  // ```
-  //   ParseStatus OperandParserMethod(OperandVector &Operands, unsigned MCK);
-  // ```
-  string OperandParserMethod = "";
-
-  // CallCustomParserForAllOperands - Set to true if the custom parser
-  // method shall be called for all operands as opposed to only those
-  // that have their own specified custom parsers.
-  bit CallCustomParserForAllOperands = false;
-
   // PreferSmallerInstructions - Should the assembly matcher prefer the smaller
   // instructions.
   //

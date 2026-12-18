@@ -50,7 +50,8 @@ enum {
   GFX1170 = 11,
   GFX12 = 12,
   GFX1250 = 13,
-  GFX13 = 14,
+  GFX1260 = 14,
+  GFX13 = 15,
 };
 }
 
@@ -425,6 +426,8 @@ enum ClassFlags : unsigned {
 }
 
 namespace AMDGPU {
+
+inline constexpr uint8_t BitOp3SrcBits[3] = {0xf0, 0xcc, 0xaa};
 
 enum OperandType : unsigned {
   /// Operands with register, 32-bit, or 64-bit immediate
@@ -1398,6 +1401,8 @@ namespace VirtRegFlag {
 enum Register_Flag : uint8_t {
   // Register operand in a whole-wave mode operation.
   WWM_REG = 1 << 0,
+  // Scratch register written under a widened EXEC mask for an LDS flush.
+  LDS_FLUSH_SCRATCH = 1 << 1,
 };
 
 } // namespace VirtRegFlag

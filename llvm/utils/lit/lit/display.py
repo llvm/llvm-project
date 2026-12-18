@@ -1,4 +1,5 @@
 from __future__ import annotations
+import abc
 import sys
 
 from argparse import Namespace
@@ -7,7 +8,7 @@ from lit.Test import Test
 
 def create_display(
     opts: Namespace, tests: list[Test], total_tests: int, workers: int
-) -> NopDisplay | Display:
+) -> BaseDisplay:
     if opts.print_result_after == "off" and not opts.useProgressBar:
         return NopDisplay()
 
@@ -73,7 +74,23 @@ class ProgressPredictor:
         return 0
 
 
-class NopDisplay:
+class BaseDisplay(abc.ABC):
+    """Reports test progress and results to the user."""
+
+    @abc.abstractmethod
+    def print_header(self) -> None:
+        """Print the header before the first test result."""
+
+    @abc.abstractmethod
+    def update(self, test: Test) -> None:
+        """Report that a test has finished."""
+
+    @abc.abstractmethod
+    def clear(self, interrupted: bool) -> None:
+        """Remove the progress bar, if there is one."""
+
+
+class NopDisplay(BaseDisplay):
     def print_header(self) -> None:
         pass
 
@@ -94,7 +111,7 @@ def shouldPrintInfo(infoOption: str, test: Test) -> bool:
     return False
 
 
-class Display:
+class Display(BaseDisplay):
     def __init__(
         self,
         opts: Namespace,

@@ -18,12 +18,12 @@ def : Proc<"generic",         [FeatureV8]>;
 def : Proc<"v7",              []>;
 def : Proc<"v8",              [FeatureV8]>;
 def : Proc<"supersparc",      [FeatureV8]>;
-def : Proc<"sparclite",       [FeatureMul]>;
-def : Proc<"f934",            [FeatureMul]>;
+def : Proc<"sparclite",       [FeatureSPARClite]>;
+def : Proc<"f934",            [FeatureSPARClite]>;
 def : Proc<"hypersparc",      [FeatureV8]>;
-def : Proc<"sparclite86x",    [FeatureMul]>;
-def : Proc<"sparclet",        [FeatureMul]>;
-def : Proc<"tsc701",          [FeatureMul]>;
+def : Proc<"sparclite86x",    [FeatureSPARClite]>;
+def : Proc<"sparclet",        [FeatureSPARClet]>;
+def : Proc<"tsc701",          [FeatureSPARClet]>;
 def : Proc<"myriad2",         [FeatureV8, FeatureLeon, LeonCASA]>;
 def : Proc<"myriad2.1",       [FeatureV8, FeatureLeon, LeonCASA]>;
 def : Proc<"myriad2.2",       [FeatureV8, FeatureLeon, LeonCASA]>;
@@ -102,4 +102,5 @@ def : Processor<"gr740", LEON4Itineraries,
 // LEON 5 generic
 def : ProcessorModel<"leon5", LEON5Model,
                      [FeatureV8, FeatureLeon, LeonCASA, LeonCycleCounter,
-                      FeaturePWRPSR, LeonStbarOptions]>;
+                      FeaturePWRPSR, LeonStbarOptions],
+                     [TuneLeon5LoopAlign]>;
