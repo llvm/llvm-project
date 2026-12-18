@@ -2198,6 +2198,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 - On a target device, a `declare variant` with `adjust_args` using
   `need_device_ptr` or `need_device_addr` is no longer used to replace a call,
   as required by OpenMP 6.0.
+- Added parsing and semantic analysis support for the optional
+  `do_not_synchronize` argument of the OpenMP 6.0 `nogroup` clause. Code
+  generation does not support the argument yet and reports an error.
 
 ### SYCL Support
 
