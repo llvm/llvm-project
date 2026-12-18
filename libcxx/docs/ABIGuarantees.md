@@ -193,6 +193,16 @@ This flag adds `[[clang::trivial_abi]]` to `shared_ptr`, which makes it trivial 
 This flag makes `__bit_iterator` (a.k.a. `vector<bool>::iterator`) trivially copyable as well as trivial for the
 purpose of calls, since the copy constructor is made trivial.
 
+### `_LIBCPP_ABI_TRIVIALLY_COPYABLE_PAIR`
+
+In C++20 and later (excluding the frozen `__cxx03` headers, which retain their prior configuration for C++03), this
+flag makes `std::pair` of trivially copyable types trivially copyable by defaulting its copy and move assignment
+operators when both members are non-references and trivially copy/move assignable. It also changes
+`std::is_trivially_copy_assignable` and/or `std::is_trivially_move_assignable` to `true` even for pairs that remain
+non-trivially copyable (for example, pairs with a non-trivially destructible member). While this does not change the
+layout of `std::pair` itself (nor register-passing ABI on Itanium, since copy/move constructors are already defaulted),
+templates or containers may change their representation based on those traits.
+
 ### `_LIBCPP_ABI_USE_SMALL_DEQUE_BLOCK_SIZE`
 
 This flag sets the default block size of `deque` to 512 bytes and the minimum number of elements per block to 4.

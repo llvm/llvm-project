@@ -31,8 +31,10 @@
 #include <__type_traits/is_implicitly_default_constructible.h>
 #include <__type_traits/is_nothrow_assignable.h>
 #include <__type_traits/is_nothrow_constructible.h>
+#include <__type_traits/is_reference.h>
 #include <__type_traits/is_relocatable.h>
 #include <__type_traits/is_swappable.h>
+#include <__type_traits/is_trivially_assignable.h>
 #include <__type_traits/nat.h>
 #include <__type_traits/unwrap_ref.h>
 #include <__utility/declval.h>
@@ -100,6 +102,43 @@ struct pair
 
   pair(pair const&) = default;
   pair(pair&&)      = default;
+
+  // When requested by `_LIBCPP_ABI_TRIVIALLY_COPYABLE_PAIR` in C++20+, default
+  // copy/move assignment when both members are non-references and trivially
+  // copy/move assignable. The explicitly deleted copy assignment satisfies
+  // [pairs.pair] and keeps `pair<int, const T>` trivially copyable on Clang
+  // (where an unsatisfied constrained `= default` alone flips it to false).
+  // Move assignment is intentionally constrained rather than deleted per
+  // [pairs.pair] so fallback to copy assignment continues to work.
+  //
+  // FIXME: These could be static constexpr variables directly; they are wrapped
+  // in a struct so gdb does not print them when inspecting a pair.
+#if defined(_LIBCPP_ABI_TRIVIALLY_COPYABLE_PAIR) && _LIBCPP_STD_VER >= 20
+  struct __has_defaulted_members {
+    static constexpr bool __no_refs = !is_reference_v<first_type> && !is_reference_v<second_type>;
+    static constexpr bool __copy =
+        __no_refs && is_trivially_copy_assignable_v<first_type> && is_trivially_copy_assignable_v<second_type>;
+    static constexpr bool __move =
+        __no_refs && is_trivially_move_assignable_v<first_type> && is_trivially_move_assignable_v<second_type>;
+  };
+
+  constexpr pair& operator=(const pair&)
+    requires __has_defaulted_members::__copy
+  = default;
+
+  pair& operator=(const pair&)
+    requires(!(is_copy_assignable_v<first_type> && is_copy_assignable_v<second_type>))
+  = delete;
+
+  constexpr pair& operator=(pair&&)
+    requires __has_defaulted_members::__move
+  = default;
+#else
+  struct __has_defaulted_members {
+    static const bool __copy = false;
+    static const bool __move = false;
+  };
+#endif
 
 #ifdef _LIBCPP_CXX03_LANG
   pair() : first(), second() {}
@@ -214,20 +253,34 @@ struct pair
       is_nothrow_constructible<first_type, _Args1...>::value && is_nothrow_constructible<second_type, _Args2...>::value)
       : pair(__pc, __first_args, __second_args, __index_sequence_for<_Args1...>(), __index_sequence_for<_Args2...>()) {}
 
+  // Keep `__conditional_t<..., pair, __nat>` to avoid duplicating these bodies
+  // between C++11-17 and C++20+; the `requires` clause in C++20+ prevents
+  // braced-assignment ambiguity (e.g. `p = {}`) with `__nat`'s deleted ctor.
   _LIBCPP_CONSTEXPR_SINCE_CXX20 pair&
-  operator=(__conditional_t<is_copy_assignable<first_type>::value && is_copy_assignable<second_type>::value,
+  operator=(__conditional_t<!__has_defaulted_members::__copy && is_copy_assignable<first_type>::value &&
+                                is_copy_assignable<second_type>::value,
                             pair,
                             __nat> const& __p) noexcept(is_nothrow_copy_assignable<first_type>::value &&
-                                                        is_nothrow_copy_assignable<second_type>::value) {
+                                                        is_nothrow_copy_assignable<second_type>::value)
+#  if defined(_LIBCPP_ABI_TRIVIALLY_COPYABLE_PAIR) && _LIBCPP_STD_VER >= 20
+    requires(!__has_defaulted_members::__copy && is_copy_assignable_v<first_type> && is_copy_assignable_v<second_type>)
+#  endif
+  {
     first  = __p.first;
     second = __p.second;
     return *this;
   }
 
-  _LIBCPP_CONSTEXPR_SINCE_CXX20 pair& operator=(
-      __conditional_t<is_move_assignable<first_type>::value && is_move_assignable<second_type>::value, pair, __nat>&&
-          __p) noexcept(is_nothrow_move_assignable<first_type>::value &&
-                        is_nothrow_move_assignable<second_type>::value) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX20 pair&
+  operator=(__conditional_t<!__has_defaulted_members::__move && is_move_assignable<first_type>::value &&
+                                is_move_assignable<second_type>::value,
+                            pair,
+                            __nat>&& __p) noexcept(is_nothrow_move_assignable<first_type>::value &&
+                                                   is_nothrow_move_assignable<second_type>::value)
+#  if defined(_LIBCPP_ABI_TRIVIALLY_COPYABLE_PAIR) && _LIBCPP_STD_VER >= 20
+    requires(!__has_defaulted_members::__move && is_move_assignable_v<first_type> && is_move_assignable_v<second_type>)
+#  endif
+  {
     first  = std::forward<first_type>(__p.first);
     second = std::forward<second_type>(__p.second);
     return *this;
