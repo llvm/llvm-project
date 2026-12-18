@@ -127,9 +127,9 @@ Defined *SymbolTable::addDefined(CachedHashStringRef hashedName,
           concatIsec->wasCoalesced = true;
           // Any local symbols that alias the coalesced symbol should be moved
           // into the prevailing section. Note that we have sorted the symbols
-          // in ObjFile::parseSymbols() such that extern weak symbols appear
-          // last, so we don't need to worry about subsequent symbols being
-          // added to an already-coalesced section.
+          // in ObjFile::parseSymbolsPrepare() such that extern weak symbols
+          // appear last, so we don't need to worry about subsequent symbols
+          // being added to an already-coalesced section.
           if (defined->isec())
             transplantSymbolsAtOffset(concatIsec, defined->isec(),
                                       /*skip=*/nullptr, value, defined->value);

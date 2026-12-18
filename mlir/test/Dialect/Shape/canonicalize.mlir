@@ -1827,3 +1827,26 @@ func.func @cstr_broadcastable_poison_after_non_scalars() {
   "use"(%3) : (!shape.witness) -> ()
   return
 }
+
+// -----
+
+// CHECK-LABEL: @fold_div_quotient_between_minus_one_and_zero
+func.func @fold_div_quotient_between_minus_one_and_zero() -> index {
+  // CHECK: %[[RESULT:.*]] = arith.constant -1 : index
+  // CHECK: return %[[RESULT]] : index
+  %c2 = arith.constant 2 : index
+  %cm7 = arith.constant -7 : index
+  %result = shape.div %c2, %cm7 : index, index -> index
+  return %result : index
+}
+
+// -----
+
+// CHECK-LABEL: @dont_fold_div_overflow
+func.func @dont_fold_div_overflow() -> index {
+  // CHECK: shape.div
+  %min = arith.constant -9223372036854775808 : index
+  %cm1 = arith.constant -1 : index
+  %result = shape.div %min, %cm1 : index, index -> index
+  return %result : index
+}
