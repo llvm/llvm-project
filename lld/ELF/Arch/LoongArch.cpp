@@ -1091,6 +1091,7 @@ static bool isPairRelaxable(ArrayRef<Relocation> relocs, size_t i) {
 static void relaxPCHi20Lo12(Ctx &ctx, const InputSection &sec, size_t i,
                             uint64_t loc, Relocation &rHi20, Relocation &rLo12,
                             uint32_t &remove, uint32_t prevRemove) {
+  RelaxAux &aux = *sec.relaxAux();
   // check if the relocations are relaxable sequences.
   if (!((rHi20.type == R_LARCH_PCALA_HI20 &&
          rLo12.type == R_LARCH_PCALA_LO12) ||
@@ -1161,16 +1162,16 @@ static void relaxPCHi20Lo12(Ctx &ctx, const InputSection &sec, size_t i,
   if (prevRemove < 4)
     return;
 
-  sec.relaxAux->relocTypes[i] = R_LARCH_RELAX;
+  aux.relocTypes[i] = R_LARCH_RELAX;
   if (rHi20.type == R_LARCH_TLS_GD_PC_HI20)
-    sec.relaxAux->relocTypes[i + 2] = R_LARCH_TLS_GD_PCREL20_S2;
+    aux.relocTypes[i + 2] = R_LARCH_TLS_GD_PCREL20_S2;
   else if (rHi20.type == R_LARCH_TLS_LD_PC_HI20)
-    sec.relaxAux->relocTypes[i + 2] = R_LARCH_TLS_LD_PCREL20_S2;
+    aux.relocTypes[i + 2] = R_LARCH_TLS_LD_PCREL20_S2;
   else if (rHi20.type == R_LARCH_TLS_DESC_PC_HI20)
-    sec.relaxAux->relocTypes[i + 2] = R_LARCH_TLS_DESC_PCREL20_S2;
+    aux.relocTypes[i + 2] = R_LARCH_TLS_DESC_PCREL20_S2;
   else
-    sec.relaxAux->relocTypes[i + 2] = R_LARCH_PCREL20_S2;
-  sec.relaxAux->writes.push_back(insn(PCADDI, getD5(nextInsn), 0, 0));
+    aux.relocTypes[i + 2] = R_LARCH_PCREL20_S2;
+  aux.writes.push_back(insn(PCADDI, getD5(nextInsn), 0, 0));
   remove = 4;
 }
 
@@ -1187,6 +1188,7 @@ static void relaxPCHi20Lo12(Ctx &ctx, const InputSection &sec, size_t i,
 static void relaxMediumCall(Ctx &ctx, const InputSection &sec, size_t i,
                             uint64_t loc, Relocation &r, uint32_t &remove,
                             uint32_t prevRemove) {
+  RelaxAux &aux = *sec.relaxAux();
   const uint64_t dest =
       (r.expr == R_PLT_PC ? r.sym->getPltVA(ctx) : r.sym->getVA(ctx)) +
       r.addend;
@@ -1204,13 +1206,13 @@ static void relaxMediumCall(Ctx &ctx, const InputSection &sec, size_t i,
   const uint32_t nextInsn = read32le(sec.content().data() + r.offset + 4);
   if (getD5(nextInsn) == R_RA) {
     // convert jirl to bl
-    sec.relaxAux->relocTypes[i] = R_LARCH_B26;
-    sec.relaxAux->writes.push_back(insn(BL, 0, 0, 0));
+    aux.relocTypes[i] = R_LARCH_B26;
+    aux.writes.push_back(insn(BL, 0, 0, 0));
     remove = 4;
   } else if (getD5(nextInsn) == R_ZERO) {
     // convert jirl to b
-    sec.relaxAux->relocTypes[i] = R_LARCH_B26;
-    sec.relaxAux->writes.push_back(insn(B, 0, 0, 0));
+    aux.relocTypes[i] = R_LARCH_B26;
+    aux.writes.push_back(insn(B, 0, 0, 0));
     remove = 4;
   }
 }
@@ -1224,6 +1226,7 @@ static void relaxMediumCall(Ctx &ctx, const InputSection &sec, size_t i,
 //   addi/ld/st.w/d $rd, $tp, %le_lo12_r(sym)
 static void relaxTlsLe(Ctx &ctx, const InputSection &sec, size_t i,
                        uint64_t loc, Relocation &r, uint32_t &remove) {
+  RelaxAux &aux = *sec.relaxAux();
   uint64_t val = r.sym->getVA(ctx, r.addend);
   // Check if the val exceeds the range of addi/ld/st.
   if (!isInt<12>(val))
@@ -1232,12 +1235,12 @@ static void relaxTlsLe(Ctx &ctx, const InputSection &sec, size_t i,
   switch (r.type) {
   case R_LARCH_TLS_LE_HI20_R:
   case R_LARCH_TLS_LE_ADD_R:
-    sec.relaxAux->relocTypes[i] = R_LARCH_RELAX;
+    aux.relocTypes[i] = R_LARCH_RELAX;
     remove = 4;
     break;
   case R_LARCH_TLS_LE_LO12_R:
-    sec.relaxAux->writes.push_back(setJ5(currInsn, R_TP));
-    sec.relaxAux->relocTypes[i] = R_LARCH_TLS_LE_LO12_R;
+    aux.writes.push_back(setJ5(currInsn, R_TP));
+    aux.relocTypes[i] = R_LARCH_TLS_LE_LO12_R;
     break;
   }
 }
@@ -1245,7 +1248,7 @@ static void relaxTlsLe(Ctx &ctx, const InputSection &sec, size_t i,
 static bool relax(Ctx &ctx, int pass, InputSection &sec) {
   const uint64_t secAddr = sec.getVA();
   const MutableArrayRef<Relocation> relocs = sec.relocs();
-  auto &aux = *sec.relaxAux;
+  RelaxAux &aux = *sec.relaxAux();
   bool changed = false;
   ArrayRef<SymbolAnchor> sa = ArrayRef(aux.anchors);
   uint64_t delta = 0;
@@ -1689,7 +1692,7 @@ bool LoongArch::relaxOnce(int pass) const {
     if (!(osec->flags & SHF_EXECINSTR))
       continue;
     for (InputSection *sec : getInputSections(*osec, storage))
-      if (sec->relaxAux)
+      if (sec->relaxAux())
         changed |= relax(ctx, pass, *sec);
   }
   return changed;
@@ -1702,9 +1705,9 @@ void LoongArch::finalizeRelax(int passes) const {
     if (!(osec->flags & SHF_EXECINSTR))
       continue;
     for (InputSection *sec : getInputSections(*osec, storage)) {
-      if (!sec->relaxAux)
+      if (!sec->relaxAux())
         continue;
-      RelaxAux &aux = *sec->relaxAux;
+      RelaxAux &aux = *sec->relaxAux();
       if (!aux.relocDeltas)
         continue;
 
