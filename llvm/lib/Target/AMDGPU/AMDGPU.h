@@ -122,6 +122,7 @@ ModulePass *createAMDGPULowerIntrinsicsLegacyPass();
 FunctionPass *createSIModeRegisterPass();
 FunctionPass *createAMDGPUPreloadKernArgPrologLegacyPass();
 ModulePass *createAMDGPUPreloadKernelArgumentsLegacyPass(const TargetMachine *);
+FunctionPass *createAMDGPUPreRAHazardRecognizerLegacyPass();
 
 struct AMDGPUSimplifyLibCallsPass
     : OptionalPassInfoMixin<AMDGPUSimplifyLibCallsPass> {
@@ -575,6 +576,9 @@ extern char &AMDGPURemoveIncompatibleFunctionsID;
 void initializeAMDGPULateCodeGenPrepareLegacyPass(PassRegistry &);
 extern char &AMDGPULateCodeGenPrepareLegacyID;
 
+void initializeAMDGPUPreRAHazardRecognizerLegacyPass(PassRegistry &);
+extern char &AMDGPUPreRAHazardRecognizerLegacyID;
+
 FunctionPass *createAMDGPURewriteUndefForPHILegacyPass();
 void initializeAMDGPURewriteUndefForPHILegacyPass(PassRegistry &);
 extern char &AMDGPURewriteUndefForPHILegacyPassID;
@@ -621,6 +625,10 @@ void initializeSIInsertAsyncBarrierArriveWorkaroundLegacyPass(PassRegistry &);
 
 void initializeSIInsertWaitcntsLegacyPass(PassRegistry &);
 extern char &SIInsertWaitcntsID;
+
+void initializeAMDGPUStaticSimulatorLegacyPass(PassRegistry &);
+FunctionPass *createAMDGPUStaticSimulatorPass();
+extern char &AMDGPUStaticSimulatorLegacyID;
 
 void initializeSIFormMemoryClausesLegacyPass(PassRegistry &);
 extern char &SIFormMemoryClausesID;

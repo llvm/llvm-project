@@ -357,10 +357,13 @@ Error object::writeUniversalBinary(ArrayRef<Slice> Slices,
   if (!Temp)
     return Temp.takeError();
   raw_fd_ostream Out(Temp->FD, false);
-  if (Error E = writeUniversalBinaryToStream(Slices, Out, HeaderType)) {
-    if (Error DiscardError = Temp->discard())
-      return joinErrors(std::move(E), std::move(DiscardError));
-    return E;
+  Error E = writeUniversalBinaryToStream(Slices, Out, HeaderType);
+  Out.flush();
+  if (std::error_code EC = Out.error()) {
+    Out.clear_error();
+    E = joinErrors(std::move(E), createFileError(OutputFileName, EC));
   }
+  if (E)
+    return joinErrors(std::move(E), Temp->discard());
   return Temp->keep(OutputFileName);
 }

@@ -1,14 +1,14 @@
 # REQUIRES: asserts
 
-# RUN: llc -mtriple=aarch64 -mcpu=apple-m5 -run-pass=postmisched \
+# RUN: llc -mtriple=aarch64 -mcpu=apple-m5 -run-pass=post-mi-sched \
 # RUN:   -enable-post-misched -debug-only=machine-scheduler \
 # RUN:   -misched-postra-direction=topdown \
 # RUN:   -o - %s 2>&1 | FileCheck --check-prefix=TOPDOWN %s
-# RUN: llc -mtriple=aarch64 -mcpu=apple-m5 -run-pass=postmisched \
+# RUN: llc -mtriple=aarch64 -mcpu=apple-m5 -run-pass=post-mi-sched \
 # RUN:   -enable-post-misched -debug-only=machine-scheduler \
 # RUN:   -misched-postra-direction=bottomup \
 # RUN:   -o - %s 2>&1 | FileCheck --check-prefix=BOTTOMUP %s
-# RUN: llc -mtriple=aarch64 -mcpu=apple-m5 -run-pass=postmisched \
+# RUN: llc -mtriple=aarch64 -mcpu=apple-m5 -run-pass=post-mi-sched \
 # RUN:   -enable-post-misched -debug-only=machine-scheduler \
 # RUN:   -misched-postra-direction=bidirectional \
 # RUN:   -o - %s 2>&1 | FileCheck --check-prefix=BIDIR %s
