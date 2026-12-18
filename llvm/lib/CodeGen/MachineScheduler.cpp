@@ -4104,6 +4104,11 @@ bool llvm::tryPressure(const PressureChange &TryP, const PressureChange &CandP,
   int CandRank = CandP.isValid() ? TRI->getRegPressureSetScore(MF, CandPSet) :
                                    std::numeric_limits<int>::max();
 
+  // If the target ranks both sets equally, compare the size of the changes.
+  if (TryRank == CandRank)
+    return tryLess(TryP.getUnitInc(), CandP.getUnitInc(), TryCand, Cand,
+                   Reason);
+
   // If the candidates are decreasing pressure, reverse priority.
   if (TryP.getUnitInc() < 0)
     std::swap(TryRank, CandRank);
