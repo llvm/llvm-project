@@ -1332,9 +1332,8 @@ OneShotAnalysisState::analyzeSingleOp(Operation *op,
   return success();
 }
 
-/// Analyze equivalence of tied OpResult/OpOperand pairs of the given ops.
-static void equivalenceAnalysis(SmallVector<Operation *> &ops,
-                                OneShotAnalysisState &state) {
+void bufferization::equivalenceAnalysis(ArrayRef<Operation *> ops,
+                                        OneShotAnalysisState &state) {
   for (Operation *op : ops) {
     if (auto bufferizableOp = state.getOptions().dynCastBufferizableOp(op)) {
       for (OpResult opResult : op->getOpResults()) {
@@ -1381,9 +1380,8 @@ static void equivalenceAnalysis(SmallVector<Operation *> &ops,
   }
 }
 
-/// Analyze equivalence of tied OpResult/OpOperand pairs of all ops contained
-/// in `op`.
-static void equivalenceAnalysis(Operation *op, OneShotAnalysisState &state) {
+void bufferization::equivalenceAnalysis(Operation *op,
+                                        OneShotAnalysisState &state) {
   // Traverse ops in PostOrder: Nested ops first, then enclosing ops.
   SmallVector<Operation *> ops;
   op->walk<WalkOrder::PostOrder>([&](Operation *op) {

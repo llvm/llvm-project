@@ -4311,7 +4311,7 @@ SDValue DAGTypeLegalizer::SplitVecOp_VECTOR_SHUFFLE_VAR(SDNode *N,
       TLI.getBitWidthForCttzElements(MaskVT, VT.getVectorElementCount(),
                                      /*ZeroIsPoison=*/true, &VScaleRange));
   if (IdxBits >= MaskVT.getScalarSizeInBits() ||
-      !TLI.isOperationLegalOrCustom(ISD::VECTOR_SHUFFLE_VAR, VT))
+      !TLI.isOperationLegalOrCustomOrPromote(ISD::VECTOR_SHUFFLE_VAR, VT))
     return TLI.expandVECTOR_SHUFFLE_VAR(N, DAG);
 
   EVT NewMaskVT = MaskVT.changeVectorElementType(
@@ -4826,6 +4826,7 @@ SDValue DAGTypeLegalizer::SplitVecOp_MSTORE(MaskedStoreSDNode *N,
   SDValue Data = N->getValue();
   Align Alignment = N->getBaseAlign();
   SDLoc DL(N);
+  MachineMemOperand::Flags MMOFlags = N->getMemOperand()->getFlags();
 
   SDValue DataLo, DataHi;
   if (getTypeAction(Data.getValueType()) == TargetLowering::TypeSplitVector)
@@ -4853,8 +4854,8 @@ SDValue DAGTypeLegalizer::SplitVecOp_MSTORE(MaskedStoreSDNode *N,
 
   SDValue Lo, Hi, Res;
   MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
-      N->getPointerInfo(), MachineMemOperand::MOStore,
-      LocationSize::beforeOrAfterPointer(), Alignment,
+      N->getPointerInfo(), MMOFlags, LocationSize::beforeOrAfterPointer(),
+      Alignment,
       MMOMetadata(N->getAAInfo(), N->getRanges(), N->getMemCacheHint()));
 
   Lo = DAG.getMaskedStore(Ch, DL, DataLo, Ptr, Offset, MaskLo, LoMemVT, MMO,
@@ -4880,8 +4881,7 @@ SDValue DAGTypeLegalizer::SplitVecOp_MSTORE(MaskedStoreSDNode *N,
           LoMemVT.getStoreSize().getFixedValue());
 
     MMO = DAG.getMachineFunction().getMachineMemOperand(
-        MPI, MachineMemOperand::MOStore, LocationSize::beforeOrAfterPointer(),
-        Alignment,
+        MPI, MMOFlags, LocationSize::beforeOrAfterPointer(), Alignment,
         MMOMetadata(N->getAAInfo(), N->getRanges(), N->getMemCacheHint()));
 
     Hi = DAG.getMaskedStore(Ch, DL, DataHi, Ptr, Offset, MaskHi, HiMemVT, MMO,

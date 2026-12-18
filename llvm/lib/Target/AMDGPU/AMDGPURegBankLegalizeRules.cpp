@@ -1830,6 +1830,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
                     amdgcn_s_barrier_leave,
                     amdgcn_s_barrier_signal,
                     amdgcn_s_barrier_wait,
+                    amdgcn_s_dcache_inv,
+                    amdgcn_s_dcache_inv_vol,
+                    amdgcn_s_dcache_wb,
+                    amdgcn_s_dcache_wb_vol,
                     amdgcn_s_decperflevel,
                     amdgcn_s_incperflevel,
                     amdgcn_s_monitor_sleep,
@@ -2545,6 +2549,10 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{DivB512}, {{VgprB512}, {IntrId, VgprB512}}});
 
   addRulesForIOpcs({amdgcn_init_whole_wave}).Any({{DivS1}, {{Vcc}, {IntrId}}});
+
+  addRulesForIOpcs({amdgcn_wqm_vote})
+      .Any({{DivS1}, {{Vcc}, {IntrId, Vcc}}})
+      .Any({{UniS1}, {{UniInVcc}, {IntrId, Vcc}}});
 
   addRulesForIOpcs({amdgcn_kill, amdgcn_wqm_demote})
       .Any({{}, {{}, {IntrId, Vcc}}});

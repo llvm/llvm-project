@@ -1,6 +1,6 @@
 # REQUIRES: asserts
 # RUN: llc -mtriple=powerpc64le-unknown-linux-gnu -mcpu=pwr10 -x=mir < %s \
-# RUN:   -debug-only=machine-scheduler -start-before=postmisched 2>&1 \
+# RUN:   -debug-only=machine-scheduler -start-before=post-mi-sched 2>&1 \
 # RUN:   -mattr=+fuse-zeromove,+fuse-cmp,+fuse-wideimm,+fuse-back2back \
 # RUN:   | FileCheck %s
 

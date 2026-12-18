@@ -142,6 +142,15 @@ KMP_PREFIX_UNDERSCORE(\proc):
 	.globl KMP_PREFIX_UNDERSCORE($0)
 KMP_PREFIX_UNDERSCORE($0):
 .endmacro
+
+.macro KMP_CFI_DEF_OFFSET sz
+.endmacro
+.macro KMP_CFI_OFFSET reg, sz
+.endmacro
+.macro KMP_CFI_RESTORE reg
+.endmacro
+.macro KMP_CFI_DEF reg, sz
+.endmacro
 # elif KMP_OS_WINDOWS
 #  define KMP_PREFIX_UNDERSCORE(x) x  // no extra underscore for Windows/ARM64 symbols
 // Format labels so that they don't override function names in gdb's backtraces
@@ -159,6 +168,15 @@ KMP_PREFIX_UNDERSCORE($0):
 	ALIGN 2
 	.globl KMP_PREFIX_UNDERSCORE(\proc)
 KMP_PREFIX_UNDERSCORE(\proc):
+.endm
+
+.macro KMP_CFI_DEF_OFFSET sz
+.endm
+.macro KMP_CFI_OFFSET reg, sz
+.endm
+.macro KMP_CFI_RESTORE reg
+.endm
+.macro KMP_CFI_DEF reg, sz
 .endm
 # else // KMP_OS_DARWIN || KMP_OS_WINDOWS
 #  define KMP_PREFIX_UNDERSCORE(x) x  // no extra underscore for Linux* OS symbols
@@ -186,6 +204,19 @@ KMP_PREFIX_UNDERSCORE(\proc):
 	.globl KMP_PREFIX_UNDERSCORE(\proc)
 KMP_PREFIX_UNDERSCORE(\proc):
 	.cfi_startproc
+.endm
+
+.macro KMP_CFI_DEF_OFFSET sz
+	.cfi_def_cfa_offset	\sz
+.endm
+.macro KMP_CFI_OFFSET reg, sz
+	.cfi_offset	\reg,\sz
+.endm
+.macro KMP_CFI_RESTORE reg
+	.cfi_restore	\reg
+.endm
+.macro KMP_CFI_DEF reg, sz
+	.cfi_def_cfa	\reg,\sz
 .endm
 # endif // KMP_OS_DARWIN
 
@@ -219,6 +250,12 @@ KMP_PREFIX_UNDERSCORE(\proc):
 #  define PAC_FLAG GNU_PROPERTY_AARCH64_FEATURE_1_PAC
 # else
 #  define PAC_FLAG 0
+# endif
+
+# if PAC_FLAG != 0 && !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+#  define KMP_CFI_NEGATE_RA_STATE .cfi_negate_ra_state
+# else
+#  define KMP_CFI_NEGATE_RA_STATE
 # endif
 
 # if (BTI_FLAG | PAC_FLAG) != 0
@@ -1153,6 +1190,7 @@ __tid = -24
 	pushq	%rsi		// Put gtid on stack so can pass &tgid to pkfn
 	pushq	%rdx		// Put tid on stack so can pass &tid to pkfn
 
+	movslq	%ecx, %rcx	// argc is an int, upper 32 bits of %rcx are undefined
 	movq	%rcx, %rax	// Stack alignment calculation begins; argc -> %rax
 	movq	$0, %rbx	// constant for cmovs later
 	subq	$4, %rax	// subtract four args passed in registers to pkfn
@@ -1216,47 +1254,20 @@ KMP_LABEL(kmp_invoke_pass_parms):	// put 1st - 6th parms to pkfn in registers.
 
 	movq	%r8, %r11	// p_argv -> %r11
 
-#if KMP_MIC
-	cmpq	$4, %rax	// argc >= 4?
-	jns	KMP_LABEL(kmp_4)	// jump to movq
-	jmp	KMP_LABEL(kmp_4_exit)	// jump ahead
-KMP_LABEL(kmp_4):
-	movq	24(%r11), %r9	// p_argv[3] -> %r9 (store 6th parm to pkfn)
-KMP_LABEL(kmp_4_exit):
-
-	cmpq	$3, %rax	// argc >= 3?
-	jns	KMP_LABEL(kmp_3)	// jump to movq
-	jmp	KMP_LABEL(kmp_3_exit)	// jump ahead
-KMP_LABEL(kmp_3):
-	movq	16(%r11), %r8	// p_argv[2] -> %r8 (store 5th parm to pkfn)
-KMP_LABEL(kmp_3_exit):
-
-	cmpq	$2, %rax	// argc >= 2?
-	jns	KMP_LABEL(kmp_2)	// jump to movq
-	jmp	KMP_LABEL(kmp_2_exit)	// jump ahead
-KMP_LABEL(kmp_2):
-	movq	8(%r11), %rcx	// p_argv[1] -> %rcx (store 4th parm to pkfn)
-KMP_LABEL(kmp_2_exit):
-
-	cmpq	$1, %rax	// argc >= 1?
-	jns	KMP_LABEL(kmp_1)	// jump to movq
-	jmp	KMP_LABEL(kmp_1_exit)	// jump ahead
-KMP_LABEL(kmp_1):
+	// A cmov from memory loads even when the condition is false.
 	movq	(%r11), %rdx	// p_argv[0] -> %rdx (store 3rd parm to pkfn)
-KMP_LABEL(kmp_1_exit):
-#else
-	cmpq	$4, %rax	// argc >= 4?
-	cmovnsq	24(%r11), %r9	// p_argv[3] -> %r9 (store 6th parm to pkfn)
-
-	cmpq	$3, %rax	// argc >= 3?
-	cmovnsq	16(%r11), %r8	// p_argv[2] -> %r8 (store 5th parm to pkfn)
 
 	cmpq	$2, %rax	// argc >= 2?
-	cmovnsq	8(%r11), %rcx	// p_argv[1] -> %rcx (store 4th parm to pkfn)
+	jl	KMP_LABEL(kmp_no_args)
+	movq	8(%r11), %rcx	// p_argv[1] -> %rcx (store 4th parm to pkfn)
 
-	cmpq	$1, %rax	// argc >= 1?
-	cmovnsq	(%r11), %rdx	// p_argv[0] -> %rdx (store 3rd parm to pkfn)
-#endif // KMP_MIC
+	cmpq	$3, %rax	// argc >= 3?
+	jl	KMP_LABEL(kmp_no_args)
+	movq	16(%r11), %r8	// p_argv[2] -> %r8 (store 5th parm to pkfn)
+
+	cmpq	$4, %rax	// argc >= 4?
+	jl	KMP_LABEL(kmp_no_args)
+	movq	24(%r11), %r9	// p_argv[3] -> %r9 (store 6th parm to pkfn)
 
 KMP_LABEL(kmp_no_args):
 	call	*%rbx		// call (*pkfn)();
@@ -1367,12 +1378,23 @@ __tid = 8
 	.text
 	PROC __kmp_invoke_microtask
 	PACBTI_C
+	KMP_CFI_NEGATE_RA_STATE
 
 # if OMPT_SUPPORT
 	stp	x19, x20, [sp, #-16]!
+	KMP_CFI_DEF_OFFSET 16
+	KMP_CFI_OFFSET x19, -16
+	KMP_CFI_OFFSET x20, -8
+#  define KMP_FRAME_SIZE 32
+# else
+#  define KMP_FRAME_SIZE 16
 # endif
 	stp	x29, x30, [sp, #-16]!
+	KMP_CFI_DEF_OFFSET KMP_FRAME_SIZE
+	KMP_CFI_OFFSET x29, -KMP_FRAME_SIZE
+	KMP_CFI_OFFSET x30, -KMP_FRAME_SIZE+8
 	mov	x29, sp
+	KMP_CFI_DEF x29, KMP_FRAME_SIZE
 
 	orr	w9, wzr, #1
 	add	w9, w9, w3, lsr #1
@@ -1426,11 +1448,19 @@ KMP_LABEL(kmp_1):
 	orr	w0, wzr, #1
 	mov	sp, x29
 	ldp	x29, x30, [sp], #16
+	KMP_CFI_DEF sp, KMP_FRAME_SIZE-16
+	KMP_CFI_RESTORE x29
+	KMP_CFI_RESTORE x30
 # if OMPT_SUPPORT
 	str	KMP_PTR_REG(zr), [x19]
 	ldp	x19, x20, [sp], #16
+	KMP_CFI_DEF_OFFSET 0
+	KMP_CFI_RESTORE x19
+	KMP_CFI_RESTORE x20
 # endif
+# undef KMP_FRAME_SIZE
 	PACBTI_RET
+	KMP_CFI_NEGATE_RA_STATE
 	ret
 
 	DEBUG_INFO __kmp_invoke_microtask
@@ -1498,12 +1528,32 @@ __tid = 8
 
 // -- Begin __kmp_invoke_microtask
 // mark_begin;
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	// EHABI is used for unwinding, so like the compilers do, only put the
+	// CFI in .debug_frame for debuggers.
+	.cfi_sections	.debug_frame
+# endif
 	.text
 	PROC __kmp_invoke_microtask
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	.fnstart
+	.save	{r4-r11,lr}
+	.pad	#4
+# endif
 
 	// Pushing one extra register (r3) to keep the stack aligned
 	// for when we call pkfn below
 	push	{r3-r11,lr}
+	KMP_CFI_DEF_OFFSET 10*4
+	KMP_CFI_OFFSET lr, -4
+	KMP_CFI_OFFSET r11, -8
+	KMP_CFI_OFFSET r10, -12
+	KMP_CFI_OFFSET r9, -16
+	KMP_CFI_OFFSET r8, -20
+	KMP_CFI_OFFSET r7, -24
+	KMP_CFI_OFFSET r6, -28
+	KMP_CFI_OFFSET r5, -32
+	KMP_CFI_OFFSET r4, -36
 	// Load p_argv and &exit_frame
 	ldr	r4, [sp, #10*4]
 # if OMPT_SUPPORT
@@ -1517,7 +1567,11 @@ __tid = 8
 # define FP r11
 # define FPOFF 8*4
 #endif
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	.setfp	FP, sp, #FPOFF
+# endif
 	add	FP, sp, #FPOFF
+	KMP_CFI_DEF FP, 10*4-FPOFF
 # if OMPT_SUPPORT
 	mov	r10, r5
 	str	FP, [r10]
@@ -1572,6 +1626,7 @@ KMP_LABEL(kmp_1):
 
 	sub	r4, FP, #FPOFF
 	mov	sp, r4
+	KMP_CFI_DEF sp, 10*4
 # undef FP
 # undef FPOFF
 
@@ -1580,6 +1635,9 @@ KMP_LABEL(kmp_1):
 	str	r1, [r10]
 # endif
 	pop	{r3-r11,pc}
+# if !KMP_OS_DARWIN && !KMP_OS_WINDOWS
+	.fnend
+# endif
 
 	DEBUG_INFO __kmp_invoke_microtask
 // -- End  __kmp_invoke_microtask
@@ -1988,12 +2046,13 @@ __kmp_invoke_microtask:
 
 	// First, save ra and fp
 	addi	sp, sp, -16
+	.cfi_def_cfa_offset	16
 	sd	ra, 8(sp)
 	sd	fp, 0(sp)
-	addi	fp, sp, 16
-	.cfi_def_cfa	fp, 0
 	.cfi_offset	ra, -8
 	.cfi_offset	fp, -16
+	addi	fp, sp, 16
+	.cfi_def_cfa	fp, 0
 
 	// Compute the dynamic stack size:
 	//
@@ -2084,9 +2143,13 @@ __kmp_invoke_microtask:
 	addi	a0, zero, 1
 
 	addi	sp, fp, -16
+	.cfi_def_cfa	sp, 16
 	ld	fp, 0(sp)
 	ld	ra, 8(sp)
+	.cfi_restore	fp
+	.cfi_restore	ra
 	addi	sp, sp, 16
+	.cfi_def_cfa_offset	0
 	ret
 .Lfunc_end0:
 	.size	__kmp_invoke_microtask, .Lfunc_end0-__kmp_invoke_microtask
@@ -2152,12 +2215,13 @@ __kmp_invoke_microtask:
 
 	// First, save ra and fp
 	addi.d	$sp, $sp, -16
+	.cfi_def_cfa_offset	16
 	st.d	$ra, $sp, 8
 	st.d	$fp, $sp, 0
-	addi.d	$fp, $sp, 16
-	.cfi_def_cfa	22, 0
 	.cfi_offset	1, -8
 	.cfi_offset	22, -16
+	addi.d	$fp, $sp, 16
+	.cfi_def_cfa	22, 0
 
 	// Compute the dynamic stack size:
 	//
@@ -2242,9 +2306,13 @@ __kmp_invoke_microtask:
 	addi.d	$a0, $zero, 1
 
 	addi.d	$sp, $fp, -16
+	.cfi_def_cfa	3, 16
 	ld.d	$fp, $sp, 0
 	ld.d	$ra, $sp, 8
+	.cfi_restore	22
+	.cfi_restore	1
 	addi.d	$sp, $sp, 16
+	.cfi_def_cfa_offset	0
 	jr $ra
 .Lfunc_end0:
 	.size	__kmp_invoke_microtask, .Lfunc_end0-__kmp_invoke_microtask
