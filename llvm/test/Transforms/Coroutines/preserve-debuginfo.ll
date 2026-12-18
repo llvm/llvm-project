@@ -4,7 +4,7 @@ define void @test() {
 ; CHECK-LABEL: define void @test() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TMP0:%.*]] = call ptr @llvm.coro.subfn.addr(ptr null, i8 0), !dbg [[DBG4:![0-9]+]]
-; CHECK-NEXT:    call void [[TMP0]](ptr null), !dbg [[DBG4:![0-9]+]]
+; CHECK-NEXT:    call void [[TMP0]](ptr null), !dbg [[DBG4]]
 ; CHECK-NEXT:    ret void
 ;
 entry:
