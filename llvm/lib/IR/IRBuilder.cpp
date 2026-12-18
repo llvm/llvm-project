@@ -1504,22 +1504,21 @@ Value *IRBuilderBase::CreateGEP(Type *Ty, Value *OrigPtr,
       auto CastOpToIdxTy = [&](Value *Op) -> Value * {
         // Explicitly constant fold cast so that we don't create sext/trunc
         // of constants even if NoFolder is used.
+        unsigned OpSize = Op->getType()->getScalarSizeInBits();
         if (auto *OpC = dyn_cast<Constant>(Op)) {
-          unsigned Opcode = Op->getType()->getScalarSizeInBits() > IdxSize
-                                ? Instruction::Trunc
-                                : Instruction::SExt;
+          unsigned Opcode =
+              OpSize > IdxSize ? Instruction::Trunc : Instruction::SExt;
           if (Constant *Folded =
                   ConstantFoldCastInstruction(Opcode, OpC, IdxTy))
             return Folded;
         }
 
-        if (Op->getType()->getScalarSizeInBits() > IdxSize)
+        if (OpSize > IdxSize)
           return CreateTrunc(Op, IdxTy, "", NW.hasNoUnsignedWrap(),
                              NW.hasNoUnsignedSignedWrap());
-        else if (NW.hasNoUnsignedWrap() && NW.hasNoUnsignedSignedWrap())
+        if (NW.hasNoUnsignedWrap() && NW.hasNoUnsignedSignedWrap())
           return CreateZExt(Op, IdxTy, "", /*IsNonNeg=*/true);
-        else
-          return CreateSExt(Op, IdxTy);
+        return CreateSExt(Op, IdxTy);
       };
       Op = CastOpToIdxTy(Op);
     }
