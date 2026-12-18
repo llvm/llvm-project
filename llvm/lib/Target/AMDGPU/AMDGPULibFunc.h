@@ -300,16 +300,10 @@ public:
     unsigned char VectorSize = 1;
     unsigned char PtrKind = 0;
 
-    unsigned char Reserved = 0;
-
     void reset() {
       ArgType = 0;
       VectorSize = 1;
       PtrKind = 0;
-    }
-
-    static Param getIntN(unsigned char NumElts) {
-      return Param{I32, NumElts, 0, 0};
     }
 
     static Param getFromTy(Type *Ty, bool Signed);

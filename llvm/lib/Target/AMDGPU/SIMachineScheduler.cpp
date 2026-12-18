@@ -1327,12 +1327,12 @@ void SIScheduleBlockCreator::fillStats() {
 
 // SIScheduleBlockScheduler //
 
-SIScheduleBlockScheduler::SIScheduleBlockScheduler(SIScheduleDAGMI *DAG,
-                                                   SISchedulerBlockSchedulerVariant Variant,
-                                                   SIScheduleBlocks  BlocksStruct) :
-  DAG(DAG), Variant(Variant), Blocks(BlocksStruct.Blocks),
-  LastPosWaitedHighLatency(0), NumBlockScheduled(0), VregCurrentUsage(0),
-  SregCurrentUsage(0), maxVregUsage(0), maxSregUsage(0) {
+SIScheduleBlockScheduler::SIScheduleBlockScheduler(
+    SIScheduleDAGMI *DAG, SISchedulerBlockSchedulerVariant Variant,
+    SIScheduleBlocks BlocksStruct)
+    : DAG(DAG), Variant(Variant), Blocks(BlocksStruct.Blocks),
+      LastPosWaitedHighLatency(0), NumBlockScheduled(0), VregCurrentUsage(0),
+      SregCurrentUsage(0), maxVregUsage(0) {
 
   // Fill the usage of every output
   // Warning: while by construction we always have a link between two blocks
@@ -1504,8 +1504,6 @@ SIScheduleBlock *SIScheduleBlockScheduler::pickBlock() {
                         VregCurrentUsage, SregCurrentUsage);
   if (VregCurrentUsage > maxVregUsage)
     maxVregUsage = VregCurrentUsage;
-  if (SregCurrentUsage > maxSregUsage)
-    maxSregUsage = SregCurrentUsage;
   LLVM_DEBUG({
     dbgs() << "Picking New Blocks\n";
     dbgs() << "Available: ";
@@ -1671,7 +1669,6 @@ SIScheduler::scheduleVariant(SISchedulerBlockCreatorVariant BlockVariant,
       Res.SUs.push_back(SU->NodeNum);
   }
 
-  Res.MaxSGPRUsage = Scheduler.getSGPRUsage();
   Res.MaxVGPRUsage = Scheduler.getVGPRUsage();
   return Res;
 }
