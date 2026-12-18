@@ -172,11 +172,20 @@ TEST(AddressSanitizer, ReportReceiverODRViolation) {
 }
 
 #if ASAN_NEEDS_SEGV
+// s390x delivers only a page-granular fault address in si_addr (the byte
+// offset within the page is not recoverable from the hardware), so a fault
+// at 0x123 (page 0) is reported as 0x0 there.
+#  if defined(__s390x__)
+#    define DEADLY_SIGNAL_FAULT_ADDR "0x0"
+#  else
+#    define DEADLY_SIGNAL_FAULT_ADDR "0x123"
+#  endif
 // OnFinish must run before the process dies.
 TEST(AddressSanitizer, ReportReceiverDeadlySignalMemoryAccess) {
   EXPECT_DEATH(DeadlySignalMemoryAccess(),
                "RR: start AddressSanitizer null-deref"
-               " \\| address addr=0x123 size=0 kind=0"
+               " \\| address addr=" DEADLY_SIGNAL_FAULT_ADDR
+               " size=0 kind=0"
                " \\| finish");
 }
 
