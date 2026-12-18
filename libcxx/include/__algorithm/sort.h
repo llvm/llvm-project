@@ -15,6 +15,7 @@
 #include <__algorithm/iterator_operations.h>
 #include <__algorithm/min_element.h>
 #include <__algorithm/partial_sort.h>
+#include <__algorithm/simd_sort.h>
 #include <__algorithm/unwrap_iter.h>
 #include <__assert>
 #include <__bit/bit_log2.h>
@@ -22,6 +23,7 @@
 #include <__bit/countl.h>
 #include <__bit/countr.h>
 #include <__config>
+#include <__cstddef/size_t.h>
 #include <__debug_utils/randomize_range.h>
 #include <__debug_utils/strict_weak_ordering_check.h>
 #include <__functional/operations.h>
@@ -720,8 +722,15 @@ void __introsort(_RandomAccessIterator __first,
   using _Ops = _IterOps<_AlgPolicy>;
   typedef typename iterator_traits<_RandomAccessIterator>::difference_type difference_type;
   using _Comp_ref = __comp_ref_type<_Compare>;
-  // Upper bound for using insertion sort for sorting.
-  _LIBCPP_CONSTEXPR difference_type __limit = 24;
+#if _LIBCPP_VECTORIZE_ALGORITHMS
+  _LIBCPP_CONSTEXPR size_t __simd_max_len =
+      _UseBitSetPartition ? std::__simd_sort_max_len<_Compare, _RandomAccessIterator> : 0;
+#else
+  _LIBCPP_CONSTEXPR size_t __simd_max_len = 0;
+#endif
+  // Upper bound for using insertion sort (or SIMD sorting networks) for sorting.
+  _LIBCPP_CONSTEXPR difference_type __limit =
+      __simd_max_len > 0 ? static_cast<difference_type>(__simd_max_len + 1) : difference_type(24);
   // Lower bound for using Tuckey's ninther technique for median computation.
   _LIBCPP_CONSTEXPR difference_type __ninther_threshold = 128;
   while (true) {
@@ -751,8 +760,18 @@ void __introsort(_RandomAccessIterator __first,
           __comp);
       return;
     }
-    // Use insertion sort if the length of the range is below the specified limit.
+    // Use SIMD sorting networks or insertion sort if the length of the range is below the specified limit.
     if (__len < __limit) {
+#if _LIBCPP_VECTORIZE_ALGORITHMS
+      if constexpr (__simd_max_len > 0) {
+        if (!__libcpp_is_constant_evaluated()) {
+          using _ValueType = typename iterator_traits<_RandomAccessIterator>::value_type;
+          std::__simd_sort_small<__desugars_to_v<__greater_tag, _Compare, _ValueType, _ValueType> >(
+              __first, static_cast<size_t>(__len));
+          return;
+        }
+      }
+#endif
       if (__leftmost) {
         std::__insertion_sort<_AlgPolicy, _Compare>(__first, __last, __comp);
       } else {
