@@ -7,9 +7,9 @@ declare void @llvm.amdgcn.s.monitor.sleep(i16)
 
 define void @poll(ptr addrspace(1) %ptr, ptr addrspace(1) %out) mustprogress {
 ; LOOP-LABEL: define void @poll(
-; LOOP: br label %exit
-; LOOP: store i32 1, ptr addrspace(1) %out
-; LOOP-NEXT: ret void
+; LOOP: poll.loop:
+; LOOP: call i32 @llvm.amdgcn.global.load.monitor.b32.i32(
+; LOOP: br i1 {{.*}}label %poll.loop
 entry:
   br label %poll.loop
 
@@ -25,8 +25,7 @@ exit:
 
 define i32 @repeated_acquire(ptr addrspace(1) %ptr) {
 ; CSE-LABEL: define i32 @repeated_acquire(
-; CSE: [[FIRST:%.*]] = call i32 @llvm.amdgcn.global.load.monitor.b32.i32(
-; CSE-NEXT: %sum = add i32 [[FIRST]], [[FIRST]]
+; CSE-COUNT-2: call i32 @llvm.amdgcn.global.load.monitor.b32.i32(
   %first = call i32 @llvm.amdgcn.global.load.monitor.b32.i32(ptr addrspace(1) %ptr, i32 2, metadata !0)
   %second = call i32 @llvm.amdgcn.global.load.monitor.b32.i32(ptr addrspace(1) %ptr, i32 2, metadata !0)
   %sum = add i32 %first, %second
@@ -35,8 +34,8 @@ define i32 @repeated_acquire(ptr addrspace(1) %ptr) {
 
 define void @monitor_then_sleep(ptr %ptr) {
 ; CSE-LABEL: define void @monitor_then_sleep(
-; CSE-NOT: call i32 @llvm.amdgcn.flat.load.monitor.b32.i32(
-; CSE: call void @llvm.amdgcn.s.monitor.sleep(
+; CSE: call i32 @llvm.amdgcn.flat.load.monitor.b32.i32(
+; CSE-NEXT: call void @llvm.amdgcn.s.monitor.sleep(
   call i32 @llvm.amdgcn.flat.load.monitor.b32.i32(ptr %ptr, i32 0, metadata !0)
   call void @llvm.amdgcn.s.monitor.sleep(i16 10)
   ret void

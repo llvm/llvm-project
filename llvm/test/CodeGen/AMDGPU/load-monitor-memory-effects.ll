@@ -13,7 +13,7 @@ define amdgpu_kernel void @guarded_read(ptr addrspace(1) %out) {
 ; GCN-LABEL: guarded_read:
 ; GCN: global_load_monitor_b32
 ; GCN: global_inv
-; GCN: s_load_b64 {{.*}} 0x0{{$}}
+; GCN: global_load_b64
 ; GCN: global_store_b64
 entry:
   %value = call i32 @llvm.amdgcn.global.load.monitor.b32.i32(ptr addrspace(1) @flag, i32 2, metadata !0)
@@ -31,7 +31,7 @@ exit:
 
 define amdgpu_kernel void @monitor_then_sleep(ptr %ptr) {
 ; GCN-LABEL: monitor_then_sleep:
-; GCN-NOT: flat_load_monitor_b32
+; GCN: flat_load_monitor_b32
 ; GCN: s_monitor_sleep
   call i32 @llvm.amdgcn.flat.load.monitor.b32.i32(ptr %ptr, i32 0, metadata !0)
   call void @llvm.amdgcn.s.monitor.sleep(i16 10)
