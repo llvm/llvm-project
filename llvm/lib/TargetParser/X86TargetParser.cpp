@@ -645,7 +645,6 @@ constexpr FeatureBitset ImpliedFeaturesHRESET = {};
 
 // ACE v1 Features
 constexpr FeatureBitset ImpliedFeaturesACEV1 = FeatureAVX10_1;
-// TODO: Update to imply FeatureACEV2 once ACE v2 lands.
 constexpr FeatureBitset ImpliedFeaturesACE_OP_FP16 = FeatureACEV1;
 constexpr FeatureBitset ImpliedFeaturesACE_OP_FP32 = FeatureACEV1;
 
