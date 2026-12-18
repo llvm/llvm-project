@@ -4370,6 +4370,7 @@ struct StoreOpConversion : public fir::FIROpConversion<fir::StoreOp> {
     } else {
       mlir::LLVM::StoreOp storeOp =
           mlir::LLVM::StoreOp::create(rewriter, loc, llvmValue, llvmMemref);
+      storeOp->setDiscardableAttrs(store->getDiscardableAttrDictionary());
 
       if (isVolatile)
         storeOp.setVolatile_(true);
