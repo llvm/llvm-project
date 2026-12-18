@@ -132,13 +132,12 @@ struct __stable_partition<__statpart_backend_tag, _ExecutionPolicy> {
 
 template <class _ExecutionPolicy>
 struct __partition<__statpart_backend_tag, _ExecutionPolicy> {
-  template <class _Policy, class _BidirectionalIterator, class _Predicate>
-  optional<_BidirectionalIterator>
-  operator()(_Policy&& __policy, _BidirectionalIterator __first, _BidirectionalIterator __last, _Predicate __pred)
-      const noexcept {
-    using _Value = __iterator_value_type<_BidirectionalIterator>;
+  template <class _Policy, class _ForwardIterator, class _Predicate>
+  optional<_ForwardIterator>
+  operator()(_Policy&& __policy, _ForwardIterator __first, _ForwardIterator __last, _Predicate __pred) const noexcept {
+    using _Value = __iterator_value_type<_ForwardIterator>;
     if constexpr (__is_parallel_execution_policy_v<_ExecutionPolicy> &&
-                  __has_random_access_iterator_category_or_concept<_BidirectionalIterator>::value &&
+                  __has_random_access_iterator_category_or_concept<_ForwardIterator>::value &&
                   is_move_constructible_v<_Value> && is_move_assignable_v<_Value>) {
       // If the the iterator and the value are eligible for parallel processing - forward the call to the parallel
       // std::stable_partition.
