@@ -90,8 +90,7 @@ private:
   // emittable, and so have no RTLIB::LibcallImpl.
   void emitRuntimeSymbols(raw_ostream &OS) const;
 
-  void emitNameMatchHashTable(raw_ostream &OS,
-                              StringToOffsetTable &OffsetTable) const;
+  void emitNameMatchHashTable(raw_ostream &OS) const;
 
   void emitGetInitRuntimeLibcallNames(raw_ostream &OS) const;
   void emitGetInitRuntimeLibcallSignatures(raw_ostream &OS) const;
@@ -340,8 +339,7 @@ void RuntimeLibcallEmitter::emitRuntimeSymbols(raw_ostream &OS) const {
 }
 
 /// Generate hash table based lookup by name.
-void RuntimeLibcallEmitter::emitNameMatchHashTable(
-    raw_ostream &OS, StringToOffsetTable &OffsetTable) const {
+void RuntimeLibcallEmitter::emitNameMatchHashTable(raw_ostream &OS) const {
   ArrayRef<RuntimeLibcallImpl> RuntimeLibcallImplDefList =
       Libcalls.getRuntimeLibcallImplDefList();
   std::vector<uint64_t> Hashes;
@@ -539,7 +537,7 @@ const uint8_t RTLIB::RuntimeLibcallsInfo::RuntimeLibcallNameSizeTable[] = {
           "}\n\n";
   }
 
-  emitNameMatchHashTable(OS, Table);
+  emitNameMatchHashTable(OS);
 }
 
 using Signature = std::vector<StringRef>;
