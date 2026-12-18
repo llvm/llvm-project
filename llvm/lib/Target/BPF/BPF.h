@@ -104,6 +104,15 @@ public:
 
 FunctionPass *createBPFMIPreEmitCheckingLegacyPass();
 
+class BPFMIForwardReloadsPass
+    : public OptionalPassInfoMixin<BPFMIForwardReloadsPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createBPFMIForwardReloadsLegacyPass();
+
 InstructionSelector *createBPFInstructionSelector(const BPFTargetMachine &,
                                                   const BPFSubtarget &,
                                                   const BPFRegisterBankInfo &);
@@ -112,6 +121,7 @@ void initializeBPFAsmPrinterPass(PassRegistry &);
 void initializeBPFCheckAndAdjustIRLegacyPass(PassRegistry &);
 void initializeBPFDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeBPFFuncTableLegacyPass(PassRegistry &);
+void initializeBPFMIForwardReloadsLegacyPass(PassRegistry &);
 void initializeBPFMIPeepholeLegacyPass(PassRegistry &);
 void initializeBPFMIPreEmitCheckingLegacyPass(PassRegistry &);
 void initializeBPFMIExpandStackArgPseudosLegacyPass(PassRegistry &);
