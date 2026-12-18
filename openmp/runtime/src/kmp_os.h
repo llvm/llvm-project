@@ -466,7 +466,7 @@ enum kmp_mem_fence_type {
 
 // Synchronization primitives
 
-#if KMP_ASM_INTRINS && KMP_OS_WINDOWS &&                                       \
+#if KMP_OS_WINDOWS &&                                                          \
     !((KMP_ARCH_AARCH64 || KMP_ARCH_ARM || KMP_ARCH_ARM64EC) &&                \
       (KMP_COMPILER_CLANG || KMP_COMPILER_GCC))
 
@@ -707,7 +707,7 @@ extern kmp_real64 __kmp_xchg_real64(volatile kmp_real64 *p, kmp_real64 v);
 #define KMP_XCHG_REAL64(p, v) __kmp_xchg_real64((p), (v));
 #endif
 
-#elif (KMP_ASM_INTRINS && KMP_OS_UNIX) || !(KMP_ARCH_X86 || KMP_ARCH_X86_64)
+#else
 
 /* cast p to correct type so that proper intrinsic will be used */
 #define KMP_TEST_THEN_INC32(p)                                                 \
@@ -890,141 +890,7 @@ inline kmp_real64 KMP_XCHG_REAL64(volatile kmp_real64 *p, kmp_real64 v) {
   return dtmp;
 }
 
-#else
-
-extern kmp_int8 __kmp_test_then_add8(volatile kmp_int8 *p, kmp_int8 v);
-extern kmp_int8 __kmp_test_then_or8(volatile kmp_int8 *p, kmp_int8 v);
-extern kmp_int8 __kmp_test_then_and8(volatile kmp_int8 *p, kmp_int8 v);
-extern kmp_int32 __kmp_test_then_add32(volatile kmp_int32 *p, kmp_int32 v);
-extern kmp_uint32 __kmp_test_then_or32(volatile kmp_uint32 *p, kmp_uint32 v);
-extern kmp_uint32 __kmp_test_then_and32(volatile kmp_uint32 *p, kmp_uint32 v);
-extern kmp_int64 __kmp_test_then_add64(volatile kmp_int64 *p, kmp_int64 v);
-extern kmp_uint64 __kmp_test_then_or64(volatile kmp_uint64 *p, kmp_uint64 v);
-extern kmp_uint64 __kmp_test_then_and64(volatile kmp_uint64 *p, kmp_uint64 v);
-
-extern kmp_int8 __kmp_compare_and_store8(volatile kmp_int8 *p, kmp_int8 cv,
-                                         kmp_int8 sv);
-extern kmp_int16 __kmp_compare_and_store16(volatile kmp_int16 *p, kmp_int16 cv,
-                                           kmp_int16 sv);
-extern kmp_int32 __kmp_compare_and_store32(volatile kmp_int32 *p, kmp_int32 cv,
-                                           kmp_int32 sv);
-extern kmp_int32 __kmp_compare_and_store64(volatile kmp_int64 *p, kmp_int64 cv,
-                                           kmp_int64 sv);
-extern kmp_int8 __kmp_compare_and_store_ret8(volatile kmp_int8 *p, kmp_int8 cv,
-                                             kmp_int8 sv);
-extern kmp_int16 __kmp_compare_and_store_ret16(volatile kmp_int16 *p,
-                                               kmp_int16 cv, kmp_int16 sv);
-extern kmp_int32 __kmp_compare_and_store_ret32(volatile kmp_int32 *p,
-                                               kmp_int32 cv, kmp_int32 sv);
-extern kmp_int64 __kmp_compare_and_store_ret64(volatile kmp_int64 *p,
-                                               kmp_int64 cv, kmp_int64 sv);
-
-extern kmp_int8 __kmp_xchg_fixed8(volatile kmp_int8 *p, kmp_int8 v);
-extern kmp_int16 __kmp_xchg_fixed16(volatile kmp_int16 *p, kmp_int16 v);
-extern kmp_int32 __kmp_xchg_fixed32(volatile kmp_int32 *p, kmp_int32 v);
-extern kmp_int64 __kmp_xchg_fixed64(volatile kmp_int64 *p, kmp_int64 v);
-extern kmp_real32 __kmp_xchg_real32(volatile kmp_real32 *p, kmp_real32 v);
-extern kmp_real64 __kmp_xchg_real64(volatile kmp_real64 *p, kmp_real64 v);
-
-#define KMP_TEST_THEN_INC32(p)                                                 \
-  __kmp_test_then_add32((volatile kmp_int32 *)(p), 1)
-#define KMP_TEST_THEN_INC_ACQ32(p)                                             \
-  __kmp_test_then_add32((volatile kmp_int32 *)(p), 1)
-#define KMP_TEST_THEN_INC64(p)                                                 \
-  __kmp_test_then_add64((volatile kmp_int64 *)(p), 1LL)
-#define KMP_TEST_THEN_INC_ACQ64(p)                                             \
-  __kmp_test_then_add64((volatile kmp_int64 *)(p), 1LL)
-#define KMP_TEST_THEN_ADD4_32(p)                                               \
-  __kmp_test_then_add32((volatile kmp_int32 *)(p), 4)
-#define KMP_TEST_THEN_ADD4_ACQ32(p)                                            \
-  __kmp_test_then_add32((volatile kmp_int32 *)(p), 4)
-#define KMP_TEST_THEN_ADD4_64(p)                                               \
-  __kmp_test_then_add64((volatile kmp_int64 *)(p), 4LL)
-#define KMP_TEST_THEN_ADD4_ACQ64(p)                                            \
-  __kmp_test_then_add64((volatile kmp_int64 *)(p), 4LL)
-#define KMP_TEST_THEN_DEC32(p)                                                 \
-  __kmp_test_then_add32((volatile kmp_int32 *)(p), -1)
-#define KMP_TEST_THEN_DEC_ACQ32(p)                                             \
-  __kmp_test_then_add32((volatile kmp_int32 *)(p), -1)
-#define KMP_TEST_THEN_DEC64(p)                                                 \
-  __kmp_test_then_add64((volatile kmp_int64 *)(p), -1LL)
-#define KMP_TEST_THEN_DEC_ACQ64(p)                                             \
-  __kmp_test_then_add64((volatile kmp_int64 *)(p), -1LL)
-#define KMP_TEST_THEN_ADD8(p, v)                                               \
-  __kmp_test_then_add8((volatile kmp_int8 *)(p), (kmp_int8)(v))
-#define KMP_TEST_THEN_ADD32(p, v)                                              \
-  __kmp_test_then_add32((volatile kmp_int32 *)(p), (kmp_int32)(v))
-#define KMP_TEST_THEN_ADD64(p, v)                                              \
-  __kmp_test_then_add64((volatile kmp_int64 *)(p), (kmp_int64)(v))
-
-#define KMP_TEST_THEN_OR8(p, v)                                                \
-  __kmp_test_then_or8((volatile kmp_int8 *)(p), (kmp_int8)(v))
-#define KMP_TEST_THEN_AND8(p, v)                                               \
-  __kmp_test_then_and8((volatile kmp_int8 *)(p), (kmp_int8)(v))
-#define KMP_TEST_THEN_OR32(p, v)                                               \
-  __kmp_test_then_or32((volatile kmp_uint32 *)(p), (kmp_uint32)(v))
-#define KMP_TEST_THEN_AND32(p, v)                                              \
-  __kmp_test_then_and32((volatile kmp_uint32 *)(p), (kmp_uint32)(v))
-#define KMP_TEST_THEN_OR64(p, v)                                               \
-  __kmp_test_then_or64((volatile kmp_uint64 *)(p), (kmp_uint64)(v))
-#define KMP_TEST_THEN_AND64(p, v)                                              \
-  __kmp_test_then_and64((volatile kmp_uint64 *)(p), (kmp_uint64)(v))
-
-#define KMP_COMPARE_AND_STORE_ACQ8(p, cv, sv)                                  \
-  __kmp_compare_and_store8((volatile kmp_int8 *)(p), (kmp_int8)(cv),           \
-                           (kmp_int8)(sv))
-#define KMP_COMPARE_AND_STORE_REL8(p, cv, sv)                                  \
-  __kmp_compare_and_store8((volatile kmp_int8 *)(p), (kmp_int8)(cv),           \
-                           (kmp_int8)(sv))
-#define KMP_COMPARE_AND_STORE_ACQ16(p, cv, sv)                                 \
-  __kmp_compare_and_store16((volatile kmp_int16 *)(p), (kmp_int16)(cv),        \
-                            (kmp_int16)(sv))
-#define KMP_COMPARE_AND_STORE_REL16(p, cv, sv)                                 \
-  __kmp_compare_and_store16((volatile kmp_int16 *)(p), (kmp_int16)(cv),        \
-                            (kmp_int16)(sv))
-#define KMP_COMPARE_AND_STORE_ACQ32(p, cv, sv)                                 \
-  __kmp_compare_and_store32((volatile kmp_int32 *)(p), (kmp_int32)(cv),        \
-                            (kmp_int32)(sv))
-#define KMP_COMPARE_AND_STORE_REL32(p, cv, sv)                                 \
-  __kmp_compare_and_store32((volatile kmp_int32 *)(p), (kmp_int32)(cv),        \
-                            (kmp_int32)(sv))
-#define KMP_COMPARE_AND_STORE_ACQ64(p, cv, sv)                                 \
-  __kmp_compare_and_store64((volatile kmp_int64 *)(p), (kmp_int64)(cv),        \
-                            (kmp_int64)(sv))
-#define KMP_COMPARE_AND_STORE_REL64(p, cv, sv)                                 \
-  __kmp_compare_and_store64((volatile kmp_int64 *)(p), (kmp_int64)(cv),        \
-                            (kmp_int64)(sv))
-
-#if KMP_ARCH_X86
-#define KMP_COMPARE_AND_STORE_PTR(p, cv, sv)                                   \
-  __kmp_compare_and_store32((volatile kmp_int32 *)(p), (kmp_int32)(cv),        \
-                            (kmp_int32)(sv))
-#else /* 64 bit pointers */
-#define KMP_COMPARE_AND_STORE_PTR(p, cv, sv)                                   \
-  __kmp_compare_and_store64((volatile kmp_int64 *)(p), (kmp_int64)(cv),        \
-                            (kmp_int64)(sv))
-#endif /* KMP_ARCH_X86 */
-
-#define KMP_COMPARE_AND_STORE_RET8(p, cv, sv)                                  \
-  __kmp_compare_and_store_ret8((p), (cv), (sv))
-#define KMP_COMPARE_AND_STORE_RET16(p, cv, sv)                                 \
-  __kmp_compare_and_store_ret16((p), (cv), (sv))
-#define KMP_COMPARE_AND_STORE_RET32(p, cv, sv)                                 \
-  __kmp_compare_and_store_ret32((volatile kmp_int32 *)(p), (kmp_int32)(cv),    \
-                                (kmp_int32)(sv))
-#define KMP_COMPARE_AND_STORE_RET64(p, cv, sv)                                 \
-  __kmp_compare_and_store_ret64((volatile kmp_int64 *)(p), (kmp_int64)(cv),    \
-                                (kmp_int64)(sv))
-
-#define KMP_XCHG_FIXED8(p, v)                                                  \
-  __kmp_xchg_fixed8((volatile kmp_int8 *)(p), (kmp_int8)(v));
-#define KMP_XCHG_FIXED16(p, v) __kmp_xchg_fixed16((p), (v));
-#define KMP_XCHG_FIXED32(p, v) __kmp_xchg_fixed32((p), (v));
-#define KMP_XCHG_FIXED64(p, v) __kmp_xchg_fixed64((p), (v));
-#define KMP_XCHG_REAL32(p, v) __kmp_xchg_real32((p), (v));
-#define KMP_XCHG_REAL64(p, v) __kmp_xchg_real64((p), (v));
-
-#endif /* KMP_ASM_INTRINS */
+#endif // KMP_OS_WINDOWS
 
 /* ------------- relaxed consistency memory model stuff ------------------ */
 
