@@ -668,6 +668,11 @@ defm GFX1250Insts : AMDGPUSubtargetFeature<"gfx1250-insts",
   /*GenPredicate=*/0
 >;
 
+defm GFX1260Insts : AMDGPUSubtargetFeature<"gfx1260-insts",
+  "Additional instructions for GFX1260+",
+  /*GenPredicate=*/0
+>;
+
 defm GFX13Insts : AMDGPUSubtargetFeature<"gfx13-insts",
   "Additional instructions for GFX13+",
   /*GenPredicate=*/0,
@@ -2833,7 +2838,9 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
 
 // Initially identical to gfx12-5-generic.
 def FeatureISAVersion12_60 : FeatureSet<
-  !listremove(FeatureISAVersion12_5_Generic.Features, [FeatureRequiresCOV6])>;
+  !listconcat(
+    !listremove(FeatureISAVersion12_5_Generic.Features, [FeatureRequiresCOV6]),
+    [FeatureGFX1260Insts])>;
 
 def FeatureISAVersion13 : FeatureSet<
   [FeatureGFX13,
