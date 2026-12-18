@@ -603,6 +603,88 @@ define <2 x float> @fabs_select_negnan_zero_vector(i32 %c) {
   ret <2 x float> %fabs
 }
 
+; The fabs can't be eliminated: the third incoming value is a negative NaN,
+; which must not be dropped once the first two cover every class but -NaN.
+define half @fabs_phi_negnan_after_all_classes(i32 %s, half %a, half nofpclass(nan) %b) {
+; CHECK-LABEL: @fabs_phi_negnan_after_all_classes(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[FA:%.*]] = call half @llvm.fabs.f16(half [[A:%.*]])
+; CHECK-NEXT:    switch i32 [[S:%.*]], label [[M:%.*]] [
+; CHECK-NEXT:      i32 0, label [[Y:%.*]]
+; CHECK-NEXT:      i32 1, label [[Z:%.*]]
+; CHECK-NEXT:    ]
+; CHECK:       y:
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       z:
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       m:
+; CHECK-NEXT:    [[P:%.*]] = phi half [ [[FA]], [[Z]] ], [ [[B:%.*]], [[Y]] ], [ -qnan, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[ISNAN:%.*]] = fcmp uno half [[P]], 0.000000e+00
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ISNAN]])
+; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fabs.f16(half [[P]])
+; CHECK-NEXT:    ret half [[R]]
+;
+entry:
+  %fa = call half @llvm.fabs.f16(half %a)
+  switch i32 %s, label %m [
+  i32 0, label %y
+  i32 1, label %z
+  ]
+
+y:
+  br label %m
+
+z:
+  br label %m
+
+m:
+  %p = phi half [ %fa, %z ], [ %b, %y ], [ -qnan, %entry ]
+  %isnan = fcmp uno half %p, 0.0
+  call void @llvm.assume(i1 %isnan)
+  %r = call half @llvm.fabs.f16(half %p)
+  ret half %r
+}
+
+; Same as above, but every incoming NaN is positive, so the fabs is removed.
+define half @fabs_phi_posnan_after_all_classes(i32 %s, half %a, half nofpclass(nan) %b) {
+; CHECK-LABEL: @fabs_phi_posnan_after_all_classes(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[FA:%.*]] = call half @llvm.fabs.f16(half [[A:%.*]])
+; CHECK-NEXT:    switch i32 [[S:%.*]], label [[M:%.*]] [
+; CHECK-NEXT:      i32 0, label [[Y:%.*]]
+; CHECK-NEXT:      i32 1, label [[Z:%.*]]
+; CHECK-NEXT:    ]
+; CHECK:       y:
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       z:
+; CHECK-NEXT:    br label [[M]]
+; CHECK:       m:
+; CHECK-NEXT:    [[P:%.*]] = phi half [ [[FA]], [[Z]] ], [ [[B:%.*]], [[Y]] ], [ +qnan, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[ISNAN:%.*]] = fcmp uno half [[P]], 0.000000e+00
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ISNAN]])
+; CHECK-NEXT:    ret half [[P]]
+;
+entry:
+  %fa = call half @llvm.fabs.f16(half %a)
+  switch i32 %s, label %m [
+  i32 0, label %y
+  i32 1, label %z
+  ]
+
+y:
+  br label %m
+
+z:
+  br label %m
+
+m:
+  %p = phi half [ %fa, %z ], [ %b, %y ], [ +qnan, %entry ]
+  %isnan = fcmp uno half %p, 0.0
+  call void @llvm.assume(i1 %isnan)
+  %r = call half @llvm.fabs.f16(half %p)
+  ret half %r
+}
+
 ; The fabs can't be eliminated because llvm.sqrt.f32 may return -0 or NaN with
 ; an arbitrary sign bit.
 define float @fabs_sqrt(float %a) {
@@ -640,13 +722,117 @@ define float @fabs_sqrt_nsz(float %a) {
   ret float %fabs
 }
 
-; The fabs can be eliminated because we're nsz and nnan.
 define float @fabs_sqrt_nnan_nsz(float %a) {
 ; CHECK-LABEL: @fabs_sqrt_nnan_nsz(
 ; CHECK-NEXT:    [[SQRT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[A:%.*]])
-; CHECK-NEXT:    ret float [[SQRT]]
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SQRT]])
+; CHECK-NEXT:    ret float [[FABS]]
 ;
   %sqrt = call nnan nsz float @llvm.sqrt.f32(float %a)
+  %fabs = call float @llvm.fabs.f32(float %sqrt)
+  ret float %fabs
+}
+
+define float @fabs_sqrt_nnan_nsz__no_pzero(float nofpclass(pzero) %a) {
+; CHECK-LABEL: @fabs_sqrt_nnan_nsz__no_pzero(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SQRT]])
+; CHECK-NEXT:    ret float [[FABS]]
+;
+  %sqrt = call nnan nsz float @llvm.sqrt.f32(float %a)
+  %fabs = call float @llvm.fabs.f32(float %sqrt)
+  ret float %fabs
+}
+
+; TODO: The fabs could be folded if the sqrt dropped nsz, but it is unclear
+; whether that is profitable.
+define float @fabs_sqrt_nnan_nsz__no_nzero(float nofpclass(nzero) %a) {
+; CHECK-LABEL: @fabs_sqrt_nnan_nsz__no_nzero(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan nsz float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SQRT]])
+; CHECK-NEXT:    ret float [[FABS]]
+;
+  %sqrt = call nnan nsz float @llvm.sqrt.f32(float %a)
+  %fabs = call float @llvm.fabs.f32(float %sqrt)
+  ret float %fabs
+}
+
+; The input denormal mode decides the sign of the zero a flushed subnormal
+; produces, and so whether the fabs can be eliminated. sqrt never returns a
+; subnormal, so the output denormal mode does not matter. The nnan is needed
+; because sqrt of a negative subnormal is a nan absent flushing. That makes the
+; nnan a false promise in the ieee nsub and sub rows, so those two only fold by
+; way of poison.
+
+define float @fabs_sqrt_nnan__psub__ieee_ieee(float nofpclass(nan inf zero nsub norm) %a) #0 {
+; CHECK-LABEL: @fabs_sqrt_nnan__psub__ieee_ieee(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    ret float [[SQRT]]
+;
+  %sqrt = call nnan float @llvm.sqrt.f32(float %a)
+  %fabs = call float @llvm.fabs.f32(float %sqrt)
+  ret float %fabs
+}
+
+define float @fabs_sqrt_nnan__nsub__ieee_ieee(float nofpclass(nan inf zero psub norm) %a) #0 {
+; CHECK-LABEL: @fabs_sqrt_nnan__nsub__ieee_ieee(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    ret float [[SQRT]]
+;
+  %sqrt = call nnan float @llvm.sqrt.f32(float %a)
+  %fabs = call float @llvm.fabs.f32(float %sqrt)
+  ret float %fabs
+}
+
+define float @fabs_sqrt_nnan__nsub__ieee_daz(float nofpclass(nan inf zero psub norm) %a) #1 {
+; CHECK-LABEL: @fabs_sqrt_nnan__nsub__ieee_daz(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SQRT]])
+; CHECK-NEXT:    ret float [[FABS]]
+;
+  %sqrt = call nnan float @llvm.sqrt.f32(float %a)
+  %fabs = call float @llvm.fabs.f32(float %sqrt)
+  ret float %fabs
+}
+
+define float @fabs_sqrt_nnan__sub__ieee_daz(float nofpclass(nan inf zero norm) %a) #1 {
+; CHECK-LABEL: @fabs_sqrt_nnan__sub__ieee_daz(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SQRT]])
+; CHECK-NEXT:    ret float [[FABS]]
+;
+  %sqrt = call nnan float @llvm.sqrt.f32(float %a)
+  %fabs = call float @llvm.fabs.f32(float %sqrt)
+  ret float %fabs
+}
+
+define float @fabs_sqrt_nnan__nsub__ieee_dapz(float nofpclass(nan inf zero psub norm) %a) #2 {
+; CHECK-LABEL: @fabs_sqrt_nnan__nsub__ieee_dapz(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    ret float [[SQRT]]
+;
+  %sqrt = call nnan float @llvm.sqrt.f32(float %a)
+  %fabs = call float @llvm.fabs.f32(float %sqrt)
+  ret float %fabs
+}
+
+define float @fabs_sqrt_nnan__sub__ieee_dapz(float nofpclass(nan inf zero norm) %a) #2 {
+; CHECK-LABEL: @fabs_sqrt_nnan__sub__ieee_dapz(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    ret float [[SQRT]]
+;
+  %sqrt = call nnan float @llvm.sqrt.f32(float %a)
+  %fabs = call float @llvm.fabs.f32(float %sqrt)
+  ret float %fabs
+}
+
+define float @fabs_sqrt_nnan__nsub__ieee_dynamic(float nofpclass(nan inf zero psub norm) %a) #3 {
+; CHECK-LABEL: @fabs_sqrt_nnan__nsub__ieee_dynamic(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan float @llvm.sqrt.f32(float [[A:%.*]])
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[SQRT]])
+; CHECK-NEXT:    ret float [[FABS]]
+;
+  %sqrt = call nnan float @llvm.sqrt.f32(float %a)
   %fabs = call float @llvm.fabs.f32(float %sqrt)
   ret float %fabs
 }
@@ -1070,9 +1256,39 @@ define i1 @copysign_known_positive_maybe_neg0(float %unknown, float %sign) {
   ret i1 %cmp
 }
 
+; TODO: The sqrt is nsz, so the sign of a zero result could be ignored here.
 define i1 @copysign_known_positive(float %unknown, float %sign) {
 ; CHECK-LABEL: @copysign_known_positive(
-; CHECK-NEXT:    ret i1 true
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan ninf nsz float @llvm.sqrt.f32(float [[SIGN:%.*]])
+; CHECK-NEXT:    [[COPYSIGN:%.*]] = call float @llvm.copysign.f32(float [[UNKNOWN:%.*]], float [[SQRT]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan oge float [[COPYSIGN]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sqrt = call ninf nnan nsz float @llvm.sqrt.f32(float %sign)
+  %copysign = call float @llvm.copysign.f32(float %unknown, float %sqrt)
+  %cmp = fcmp nnan oge float %copysign, 0.0
+  ret i1 %cmp
+}
+
+define i1 @copysign_known_positive__no_pzero(float %unknown, float nofpclass(pzero) %sign) {
+; CHECK-LABEL: @copysign_known_positive__no_pzero(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan ninf nsz float @llvm.sqrt.f32(float [[SIGN:%.*]])
+; CHECK-NEXT:    [[COPYSIGN:%.*]] = call float @llvm.copysign.f32(float [[UNKNOWN:%.*]], float [[SQRT]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan oge float [[COPYSIGN]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %sqrt = call ninf nnan nsz float @llvm.sqrt.f32(float %sign)
+  %copysign = call float @llvm.copysign.f32(float %unknown, float %sqrt)
+  %cmp = fcmp nnan oge float %copysign, 0.0
+  ret i1 %cmp
+}
+
+define i1 @copysign_known_positive__no_nzero(float %unknown, float nofpclass(nzero) %sign) {
+; CHECK-LABEL: @copysign_known_positive__no_nzero(
+; CHECK-NEXT:    [[SQRT:%.*]] = call nnan ninf nsz float @llvm.sqrt.f32(float [[SIGN:%.*]])
+; CHECK-NEXT:    [[COPYSIGN:%.*]] = call float @llvm.copysign.f32(float [[UNKNOWN:%.*]], float [[SQRT]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan oge float [[COPYSIGN]], 0.000000e+00
+; CHECK-NEXT:    ret i1 [[CMP]]
 ;
   %sqrt = call ninf nnan nsz float @llvm.sqrt.f32(float %sign)
   %copysign = call float @llvm.copysign.f32(float %unknown, float %sqrt)
@@ -1310,3 +1526,111 @@ define <2 x float> @fabs_fmul_nan_vector(<2 x float> %x) {
   %abs2 = call <2 x float> @llvm.fabs.v2f32(<2 x float> %mul)
   ret <2 x float> %abs2
 }
+
+; fptrunc_round (fpext X) --> X, like fptrunc (fpext X).
+
+define half @fpext_fptrunc_round_towardzero(half %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_towardzero(
+; CHECK-NEXT:    ret half [[X:%.*]]
+;
+  %ext = fpext half %x to float
+  %r = call half @llvm.fptrunc.round.f16.f32(float %ext, metadata !"round.towardzero")
+  ret half %r
+}
+
+define half @fpext_fptrunc_round_upward(half %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_upward(
+; CHECK-NEXT:    ret half [[X:%.*]]
+;
+  %ext = fpext half %x to float
+  %r = call half @llvm.fptrunc.round.f16.f32(float %ext, metadata !"round.upward")
+  ret half %r
+}
+
+define <2 x half> @fpext_fptrunc_round_vec(<2 x half> %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_vec(
+; CHECK-NEXT:    ret <2 x half> [[X:%.*]]
+;
+  %ext = fpext <2 x half> %x to <2 x float>
+  %r = call <2 x half> @llvm.fptrunc.round.v2f16.v2f32(<2 x float> %ext, metadata !"round.towardzero")
+  ret <2 x half> %r
+}
+
+define <vscale x 2 x half> @fpext_fptrunc_round_scalable_vec(<vscale x 2 x half> %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_scalable_vec(
+; CHECK-NEXT:    ret <vscale x 2 x half> [[X:%.*]]
+;
+  %ext = fpext <vscale x 2 x half> %x to <vscale x 2 x float>
+  %r = call <vscale x 2 x half> @llvm.fptrunc.round.nxv2f16.nxv2f32(<vscale x 2 x float> %ext, metadata !"round.towardzero")
+  ret <vscale x 2 x half> %r
+}
+
+define bfloat @fpext_fptrunc_round_bf16(bfloat %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_bf16(
+; CHECK-NEXT:    ret bfloat [[X:%.*]]
+;
+  %ext = fpext bfloat %x to float
+  %r = call bfloat @llvm.fptrunc.round.bf16.f32(float %ext, metadata !"round.towardzero")
+  ret bfloat %r
+}
+
+; Denormal modes are ignored, as for fptrunc (fpext X).
+define half @fpext_fptrunc_round_denormal_mode(half %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: @fpext_fptrunc_round_denormal_mode(
+; CHECK-NEXT:    ret half [[X:%.*]]
+;
+  %ext = fpext half %x to float
+  %r = call half @llvm.fptrunc.round.f16.f32(float %ext, metadata !"round.towardzero")
+  ret half %r
+}
+
+; Negative test: the result type differs from the original type.
+define float @fpext_fptrunc_round_different_type(half %x) {
+; CHECK-LABEL: @fpext_fptrunc_round_different_type(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext half [[X:%.*]] to double
+; CHECK-NEXT:    [[R:%.*]] = call float @llvm.fptrunc.round.f32.f64(double [[EXT]], metadata !"round.towardzero")
+; CHECK-NEXT:    ret float [[R]]
+;
+  %ext = fpext half %x to double
+  %r = call float @llvm.fptrunc.round.f32.f64(double %ext, metadata !"round.towardzero")
+  ret float %r
+}
+
+; Negative test: the operand is not an fpext.
+define half @fptrunc_round_not_fpext(float %x) {
+; CHECK-LABEL: @fptrunc_round_not_fpext(
+; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fptrunc.round.f16.f32(float [[X:%.*]], metadata !"round.towardzero")
+; CHECK-NEXT:    ret half [[R]]
+;
+  %r = call half @llvm.fptrunc.round.f16.f32(float %x, metadata !"round.towardzero")
+  ret half %r
+}
+
+; Negative test: the extended value is modified before truncation.
+define half @fpext_fadd_fptrunc_round(half %x) {
+; CHECK-LABEL: @fpext_fadd_fptrunc_round(
+; CHECK-NEXT:    [[EXT:%.*]] = fpext half [[X:%.*]] to float
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[EXT]], 1.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fptrunc.round.f16.f32(float [[ADD]], metadata !"round.towardzero")
+; CHECK-NEXT:    ret half [[R]]
+;
+  %ext = fpext half %x to float
+  %add = fadd float %ext, 1.0
+  %r = call half @llvm.fptrunc.round.f16.f32(float %add, metadata !"round.towardzero")
+  ret half %r
+}
+
+; Negative test: don't fold a constant with the default rounding mode.
+define half @fptrunc_round_constant() {
+; CHECK-LABEL: @fptrunc_round_constant(
+; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fptrunc.round.f16.f32(float 1.000700e+00, metadata !"round.towardzero")
+; CHECK-NEXT:    ret half [[R]]
+;
+  %r = call half @llvm.fptrunc.round.f16.f32(float 0x3FF002DE00000000, metadata !"round.towardzero")
+  ret half %r
+}
+
+attributes #0 = { denormal_fpenv(ieee|ieee) }
+attributes #1 = { denormal_fpenv(ieee|preservesign) }
+attributes #2 = { denormal_fpenv(ieee|positivezero) }
+attributes #3 = { denormal_fpenv(ieee|dynamic) }

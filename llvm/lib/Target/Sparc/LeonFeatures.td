@@ -47,6 +47,11 @@ def LeonCycleCounter
   : SubtargetFeature<"leoncyclecounter", "HasLeonCycleCounter", "true",
                      "Use the Leon cycle counter register">;
 
+def LeonStbarOptions
+  : SubtargetFeature<"leonstbar", "HasLeonStbarOptions", "true",
+                     "Enable the LEON5 STBAR barrier and write-combining "
+                     "options">;
+
 def FixTN0009 : SubtargetFeature<
   "fix-tn0009",
   "FixTN0009",
@@ -80,4 +85,13 @@ def FixTN0013 : SubtargetFeature<
   "FixTN0013",
   "true",
   "Enable workaround for errata described in GRLIB-TN-0013"
+>;
+
+// The estimate behind this follows the LEON5 pairing rules and scheduling
+// model, so it is only valid for LEON5.
+def TuneLeon5LoopAlign : SubtargetFeature<
+  "leon5-loop-align",
+  "UseLeon5LoopAlign",
+  "true",
+  "Align loops so that their instructions pair best on LEON5"
 >;

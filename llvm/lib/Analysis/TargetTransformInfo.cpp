@@ -778,8 +778,8 @@ bool TargetTransformInfo::enableSelectOptimize() const {
 }
 
 bool TargetTransformInfo::shouldTreatInstructionLikeSelect(
-    const Instruction *I) const {
-  return TTIImpl->shouldTreatInstructionLikeSelect(I);
+    const Instruction *I, bool IsLeader) const {
+  return TTIImpl->shouldTreatInstructionLikeSelect(I, IsLeader);
 }
 
 bool TargetTransformInfo::enableInterleavedAccessVectorization() const {
@@ -802,11 +802,6 @@ TargetTransformInfo::allowsMisalignedMemoryAccesses(LLVMContext &Context,
                                                     unsigned *Fast) const {
   return TTIImpl->allowsMisalignedMemoryAccesses(Context, BitWidth,
                                                  AddressSpace, Alignment, Fast);
-}
-
-TargetTransformInfo::PopcntSupportKind
-TargetTransformInfo::getPopcntSupport(unsigned IntTyWidthInBit) const {
-  return TTIImpl->getPopcntSupport(IntTyWidthInBit);
 }
 
 bool TargetTransformInfo::haveFastSqrt(Type *Ty) const {
@@ -1306,7 +1301,8 @@ InstructionCost TargetTransformInfo::getVectorInstrCost(
 
 InstructionCost TargetTransformInfo::getVectorInstrCost(
     unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
-    Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   assert((Opcode == Instruction::InsertElement ||
           Opcode == Instruction::ExtractElement) &&

@@ -11,7 +11,6 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/CSKYAttributes.h"
 #include "llvm/Support/FormatVariadic.h"
-#include "llvm/TargetParser/TargetParser.h"
 #include "gtest/gtest.h"
 #include <string>
 

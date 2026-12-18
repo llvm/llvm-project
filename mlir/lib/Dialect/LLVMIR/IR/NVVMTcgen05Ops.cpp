@@ -296,6 +296,7 @@ getNVVMTcgen05MMAKind(NVVM::Tcgen05MMAKind kind) {
     // lowering paths and are not valid for plain tcgen05.mma.
     llvm_unreachable("Unsupported tcgen05.mma kind");
   }
+  llvm_unreachable("Invalid tcgen05.mma kind");
 }
 
 mlir::NVVM::IDArgPair

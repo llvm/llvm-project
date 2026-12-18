@@ -10,7 +10,6 @@
 #define LLDB_SYMBOL_COMPILERDECL_H
 
 #include "lldb/Symbol/CompilerType.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/lldb-private.h"
 
 namespace lldb_private {
@@ -67,9 +66,9 @@ public:
     m_opaque_decl = nullptr;
   }
 
-  ConstString GetName() const;
+  std::string GetName() const;
 
-  ConstString GetMangledName() const;
+  std::string GetMangledName() const;
 
   CompilerDeclContext GetDeclContext() const;
 

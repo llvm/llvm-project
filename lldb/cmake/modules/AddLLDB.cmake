@@ -551,6 +551,8 @@ function(lldb_add_to_buildtree_lldb_framework name subdir)
   add_custom_target(${name}-cleanup
     COMMAND ${CMAKE_COMMAND} -E remove ${copy_dest}
     COMMENT "Removing ${name} from LLDB.framework")
+  # Order the cleanup after the copy it removes.
+  add_dependencies(${name}-cleanup ${name})
   add_dependencies(lldb-framework-cleanup
     ${name}-cleanup)
 endfunction()
@@ -583,6 +585,8 @@ function(lldb_add_scriptinterpreter_plugin_to_buildtree_framework name)
   add_custom_target(${name}-framework-cleanup
     COMMAND ${CMAKE_COMMAND} -E remove "${plugin_in_framework}"
     COMMENT "Removing ${name} from LLDB.framework")
+  # Order the cleanup after the copy it removes.
+  add_dependencies(${name}-framework-cleanup ${name})
   add_dependencies(lldb-framework-cleanup ${name}-framework-cleanup)
 endfunction()
 

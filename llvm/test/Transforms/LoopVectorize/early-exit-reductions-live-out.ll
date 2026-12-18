@@ -1023,3 +1023,168 @@ exit:
   %min.idx.trunc = trunc i64 %min.idx.next to i32
   ret i32 %min.idx.trunc
 }
+
+; The i32 canonical IV is narrower than the i64 first active lane.
+define i32 @add_reduction_used_on_early_exit_i32_iv(ptr align 4 dereferenceable(4096) %src) {
+; VF4-LABEL: define i32 @add_reduction_used_on_early_exit_i32_iv(
+; VF4-SAME: ptr align 4 dereferenceable(4096) [[SRC:%.*]]) {
+; VF4-NEXT:  [[ENTRY:.*:]]
+; VF4-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF4:       [[VECTOR_PH]]:
+; VF4-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF4:       [[VECTOR_BODY]]:
+; VF4-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
+; VF4-NEXT:    [[VEC_PHI:%.*]] = phi <4 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP1:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; VF4-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[SRC]], i32 [[INDEX]]
+; VF4-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP0]], align 4
+; VF4-NEXT:    [[TMP1]] = add <4 x i32> [[VEC_PHI]], [[WIDE_LOAD]]
+; VF4-NEXT:    [[TMP2:%.*]] = icmp eq <4 x i32> [[WIDE_LOAD]], zeroinitializer
+; VF4-NEXT:    [[TMP3:%.*]] = freeze <4 x i1> [[TMP2]]
+; VF4-NEXT:    [[TMP4:%.*]] = call i1 @llvm.vector.reduce.or.v4i1(<4 x i1> [[TMP3]])
+; VF4-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 4
+; VF4-NEXT:    [[TMP5:%.*]] = icmp eq i32 [[INDEX_NEXT]], 1024
+; VF4-NEXT:    br i1 [[TMP4]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; VF4:       [[VECTOR_BODY_INTERIM]]:
+; VF4-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; VF4:       [[MIDDLE_BLOCK]]:
+; VF4-NEXT:    [[TMP6:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[TMP1]])
+; VF4-NEXT:    br label %[[EXIT:.*]]
+; VF4:       [[VECTOR_EARLY_EXIT]]:
+; VF4-NEXT:    [[FIRST_ACTIVE_LANE:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP3]], i1 false)
+; VF4-NEXT:    [[TMP7:%.*]] = add i64 [[FIRST_ACTIVE_LANE]], 1
+; VF4-NEXT:    [[TMP8:%.*]] = call <4 x i1> @llvm.get.active.lane.mask.v4i1.i64(i64 0, i64 [[TMP7]])
+; VF4-NEXT:    [[TMP9:%.*]] = select <4 x i1> [[TMP8]], <4 x i32> [[TMP1]], <4 x i32> [[VEC_PHI]]
+; VF4-NEXT:    [[TMP10:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[TMP9]])
+; VF4-NEXT:    br label %[[EARLY_EXIT:.*]]
+; VF4:       [[EARLY_EXIT]]:
+; VF4-NEXT:    ret i32 [[TMP10]]
+; VF4:       [[EXIT]]:
+; VF4-NEXT:    ret i32 [[TMP6]]
+;
+; VF4IC2-LABEL: define i32 @add_reduction_used_on_early_exit_i32_iv(
+; VF4IC2-SAME: ptr align 4 dereferenceable(4096) [[SRC:%.*]]) {
+; VF4IC2-NEXT:  [[ENTRY:.*:]]
+; VF4IC2-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF4IC2:       [[VECTOR_PH]]:
+; VF4IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF4IC2:       [[VECTOR_BODY]]:
+; VF4IC2-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
+; VF4IC2-NEXT:    [[VEC_PHI:%.*]] = phi <4 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP2:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; VF4IC2-NEXT:    [[VEC_PHI2:%.*]] = phi <4 x i32> [ zeroinitializer, %[[VECTOR_PH]] ], [ [[TMP3:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; VF4IC2-NEXT:    [[TMP0:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[SRC]], i32 [[INDEX]]
+; VF4IC2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP0]], i64 16
+; VF4IC2-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP0]], align 4
+; VF4IC2-NEXT:    [[WIDE_LOAD3:%.*]] = load <4 x i32>, ptr [[TMP1]], align 4
+; VF4IC2-NEXT:    [[TMP2]] = add <4 x i32> [[VEC_PHI]], [[WIDE_LOAD]]
+; VF4IC2-NEXT:    [[TMP3]] = add <4 x i32> [[VEC_PHI2]], [[WIDE_LOAD3]]
+; VF4IC2-NEXT:    [[TMP4:%.*]] = icmp eq <4 x i32> [[WIDE_LOAD]], zeroinitializer
+; VF4IC2-NEXT:    [[TMP5:%.*]] = icmp eq <4 x i32> [[WIDE_LOAD3]], zeroinitializer
+; VF4IC2-NEXT:    [[TMP6:%.*]] = freeze <4 x i1> [[TMP4]]
+; VF4IC2-NEXT:    [[TMP7:%.*]] = freeze <4 x i1> [[TMP5]]
+; VF4IC2-NEXT:    [[TMP8:%.*]] = or <4 x i1> [[TMP6]], [[TMP7]]
+; VF4IC2-NEXT:    [[TMP9:%.*]] = call i1 @llvm.vector.reduce.or.v4i1(<4 x i1> [[TMP8]])
+; VF4IC2-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 8
+; VF4IC2-NEXT:    [[TMP10:%.*]] = icmp eq i32 [[INDEX_NEXT]], 1024
+; VF4IC2-NEXT:    br i1 [[TMP9]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; VF4IC2:       [[VECTOR_BODY_INTERIM]]:
+; VF4IC2-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
+; VF4IC2:       [[MIDDLE_BLOCK]]:
+; VF4IC2-NEXT:    [[BIN_RDX:%.*]] = add <4 x i32> [[TMP3]], [[TMP2]]
+; VF4IC2-NEXT:    [[TMP11:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BIN_RDX]])
+; VF4IC2-NEXT:    br label %[[EXIT:.*]]
+; VF4IC2:       [[VECTOR_EARLY_EXIT]]:
+; VF4IC2-NEXT:    [[FIRST_ACTIVE_LANE:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP7]], i1 false)
+; VF4IC2-NEXT:    [[TMP12:%.*]] = add i64 4, [[FIRST_ACTIVE_LANE]]
+; VF4IC2-NEXT:    [[FIRST_ACTIVE_LANE4:%.*]] = call i64 @llvm.experimental.cttz.elts.i64.v4i1(<4 x i1> [[TMP6]], i1 false)
+; VF4IC2-NEXT:    [[TMP13:%.*]] = add i64 0, [[FIRST_ACTIVE_LANE4]]
+; VF4IC2-NEXT:    [[TMP14:%.*]] = icmp ne i64 [[FIRST_ACTIVE_LANE4]], 4
+; VF4IC2-NEXT:    [[TMP15:%.*]] = select i1 [[TMP14]], i64 [[TMP13]], i64 [[TMP12]]
+; VF4IC2-NEXT:    [[TMP16:%.*]] = add i64 [[TMP15]], 1
+; VF4IC2-NEXT:    [[TMP17:%.*]] = call <8 x i1> @llvm.get.active.lane.mask.v8i1.i64(i64 0, i64 [[TMP16]])
+; VF4IC2-NEXT:    [[TMP18:%.*]] = call <4 x i1> @llvm.vector.extract.v4i1.v8i1(<8 x i1> [[TMP17]], i64 0)
+; VF4IC2-NEXT:    [[TMP19:%.*]] = call <4 x i1> @llvm.vector.extract.v4i1.v8i1(<8 x i1> [[TMP17]], i64 4)
+; VF4IC2-NEXT:    [[TMP20:%.*]] = select <4 x i1> [[TMP18]], <4 x i32> [[TMP2]], <4 x i32> [[VEC_PHI]]
+; VF4IC2-NEXT:    [[TMP21:%.*]] = select <4 x i1> [[TMP19]], <4 x i32> [[TMP3]], <4 x i32> [[VEC_PHI2]]
+; VF4IC2-NEXT:    [[BIN_RDX5:%.*]] = add <4 x i32> [[TMP21]], [[TMP20]]
+; VF4IC2-NEXT:    [[TMP22:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[BIN_RDX5]])
+; VF4IC2-NEXT:    br label %[[EARLY_EXIT:.*]]
+; VF4IC2:       [[EARLY_EXIT]]:
+; VF4IC2-NEXT:    ret i32 [[TMP22]]
+; VF4IC2:       [[EXIT]]:
+; VF4IC2-NEXT:    ret i32 [[TMP11]]
+;
+; VF1IC2-LABEL: define i32 @add_reduction_used_on_early_exit_i32_iv(
+; VF1IC2-SAME: ptr align 4 dereferenceable(4096) [[SRC:%.*]]) {
+; VF1IC2-NEXT:  [[ENTRY:.*:]]
+; VF1IC2-NEXT:    br label %[[VECTOR_PH:.*]]
+; VF1IC2:       [[VECTOR_PH]]:
+; VF1IC2-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VF1IC2:       [[VECTOR_BODY]]:
+; VF1IC2-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY_INTERIM:.*]] ]
+; VF1IC2-NEXT:    [[VEC_PHI:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[TMP5:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; VF1IC2-NEXT:    [[VEC_PHI2:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[TMP6:%.*]], %[[VECTOR_BODY_INTERIM]] ]
+; VF1IC2-NEXT:    [[TMP0:%.*]] = add i32 [[INDEX]], 1
+; VF1IC2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[SRC]], i32 [[INDEX]]
+; VF1IC2-NEXT:    [[TMP2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[SRC]], i32 [[TMP0]]
+; VF1IC2-NEXT:    [[TMP3:%.*]] = load i32, ptr [[TMP1]], align 4
+; VF1IC2-NEXT:    [[TMP4:%.*]] = load i32, ptr [[TMP2]], align 4
+; VF1IC2-NEXT:    [[TMP5]] = add i32 [[VEC_PHI]], [[TMP3]]
+; VF1IC2-NEXT:    [[TMP6]] = add i32 [[VEC_PHI2]], [[TMP4]]
+; VF1IC2-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[TMP3]], 0
+; VF1IC2-NEXT:    [[TMP8:%.*]] = icmp eq i32 [[TMP4]], 0
+; VF1IC2-NEXT:    [[TMP9:%.*]] = freeze i1 [[TMP7]]
+; VF1IC2-NEXT:    [[TMP10:%.*]] = freeze i1 [[TMP8]]
+; VF1IC2-NEXT:    [[TMP11:%.*]] = or i1 [[TMP9]], [[TMP10]]
+; VF1IC2-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 2
+; VF1IC2-NEXT:    [[TMP12:%.*]] = icmp eq i32 [[INDEX_NEXT]], 1024
+; VF1IC2-NEXT:    br i1 [[TMP11]], label %[[VECTOR_EARLY_EXIT:.*]], label %[[VECTOR_BODY_INTERIM]]
+; VF1IC2:       [[VECTOR_BODY_INTERIM]]:
+; VF1IC2-NEXT:    br i1 [[TMP12]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; VF1IC2:       [[MIDDLE_BLOCK]]:
+; VF1IC2-NEXT:    [[BIN_RDX:%.*]] = add i32 [[TMP6]], [[TMP5]]
+; VF1IC2-NEXT:    br label %[[EXIT:.*]]
+; VF1IC2:       [[VECTOR_EARLY_EXIT]]:
+; VF1IC2-NEXT:    [[TMP13:%.*]] = icmp eq i1 [[TMP10]], false
+; VF1IC2-NEXT:    [[TMP14:%.*]] = zext i1 [[TMP13]] to i64
+; VF1IC2-NEXT:    [[TMP15:%.*]] = add i64 1, [[TMP14]]
+; VF1IC2-NEXT:    [[TMP16:%.*]] = icmp eq i1 [[TMP9]], false
+; VF1IC2-NEXT:    [[TMP17:%.*]] = zext i1 [[TMP16]] to i64
+; VF1IC2-NEXT:    [[TMP18:%.*]] = add i64 0, [[TMP17]]
+; VF1IC2-NEXT:    [[TMP19:%.*]] = icmp ne i64 [[TMP17]], 1
+; VF1IC2-NEXT:    [[TMP20:%.*]] = select i1 [[TMP19]], i64 [[TMP18]], i64 [[TMP15]]
+; VF1IC2-NEXT:    [[TMP21:%.*]] = add i64 [[TMP20]], 1
+; VF1IC2-NEXT:    [[TMP22:%.*]] = icmp ult i64 0, [[TMP21]]
+; VF1IC2-NEXT:    [[TMP23:%.*]] = icmp ult i64 1, [[TMP21]]
+; VF1IC2-NEXT:    [[TMP24:%.*]] = select i1 [[TMP22]], i32 [[TMP5]], i32 [[VEC_PHI]]
+; VF1IC2-NEXT:    [[TMP25:%.*]] = select i1 [[TMP23]], i32 [[TMP6]], i32 [[VEC_PHI2]]
+; VF1IC2-NEXT:    [[BIN_RDX3:%.*]] = add i32 [[TMP25]], [[TMP24]]
+; VF1IC2-NEXT:    br label %[[EARLY_EXIT:.*]]
+; VF1IC2:       [[EARLY_EXIT]]:
+; VF1IC2-NEXT:    ret i32 [[BIN_RDX3]]
+; VF1IC2:       [[EXIT]]:
+; VF1IC2-NEXT:    ret i32 [[BIN_RDX]]
+;
+entry:
+  br label %loop.header
+
+loop.header:
+  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %red = phi i32 [ 0, %entry ], [ %red.next, %loop.latch ]
+  %gep = getelementptr inbounds nuw [4 x i8], ptr %src, i32 %iv
+  %l = load i32, ptr %gep, align 4
+  %red.next = add i32 %red, %l
+  %cmp = icmp eq i32 %l, 0
+  br i1 %cmp, label %early.exit, label %loop.latch
+
+loop.latch:
+  %iv.next = add nuw nsw i32 %iv, 1
+  %ec = icmp eq i32 %iv.next, 1024
+  br i1 %ec, label %exit, label %loop.header
+
+early.exit:
+  %red.early = phi i32 [ %red.next, %loop.header ]
+  ret i32 %red.early
+
+exit:
+  ret i32 %red.next
+}
