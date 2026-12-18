@@ -1,7 +1,13 @@
-; RUN: opt %loadNPMPolly '-passes=polly-custom<optree;opt-isl>' -plugin-arg=Polly,-polly-print-opt-isl -disable-output < %s | FileCheck %s
+; DEFINE: %{sched} = opt %loadNPMPolly '-passes=polly-custom<optree;opt-isl>' \
+; DEFINE:     -plugin-arg=Polly,-polly-print-opt-isl -disable-output < %s
+; RUN: %{sched} > %t
+; RUN: FileCheck %s < %t
+; RUN: %{sched} -plugin-arg=Polly,-polly-opt-simplify-deps=no | diff %t -
 ;
-; Compute the schedule from the exact dependences if the scheduler finds no
-; schedule for the simplified ones.
+; Without the domain constraints, Stmt_for_body25[0, -1] and
+; Stmt_for_cond_cleanup24[0] depend on each other. The first instance lies
+; outside the iteration domain. Retrying with the exact dependences should
+; give the same schedule as disabling simplification.
 ;
 ;    void update_solve(int n, double A[restrict n][n], double x[restrict n],
 ;                      double y[restrict n]) {
@@ -15,9 +21,6 @@
 ;        x[i] = w / A[i][i];
 ;      }
 ;    }
-;
-; The scheduler finds no schedule for the simplified dependences of this
-; function.
 
 ; CHECK:      Calculated schedule:
 ; CHECK-NEXT: domain:
