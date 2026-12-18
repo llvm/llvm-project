@@ -1667,6 +1667,11 @@ def LLVM_GlobalOp : LLVM_Op<"mlir.global",
       return getInitializerRegion().empty() ?
         nullptr : &getInitializerRegion().front();
     }
+    /// Return true if the global has an initializer attribute or a non-empty
+    /// initializer region. A global without an initializer is a declaration.
+    bool hasInitializer() {
+      return getValueOrNull() || !getInitializerRegion().empty();
+    }
   }];
 
   let hasCustomAssemblyFormat = 1;

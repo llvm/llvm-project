@@ -411,9 +411,8 @@ static LogicalResult verifyDLLStorageClass(Operation *op, Linkage linkage,
   if (storageClass == DLLStorageClass::Default)
     return success();
   if (linkage == Linkage::Private || linkage == Linkage::Internal)
-    return op->emitOpError()
-           << "local linkage cannot have '"
-           << stringifyDLLStorageClass(storageClass) << "' storage class";
+    return op->emitOpError() << "local linkage cannot have '" << storageClass
+                             << "' storage class";
   if (storageClass == DLLStorageClass::DLLExport &&
       visibility == Visibility::Hidden)
     return op->emitOpError("'dllexport' symbol cannot have hidden visibility");
@@ -422,9 +421,9 @@ static LogicalResult verifyDLLStorageClass(Operation *op, Linkage linkage,
       return op->emitOpError("'dllimport' symbol must have default visibility");
     if (dsoLocal)
       return op->emitOpError("'dllimport' symbol cannot be dso_local");
-    if (!((isDeclaration &&
-           (linkage == Linkage::External || linkage == Linkage::ExternWeak)) ||
-          linkage == Linkage::AvailableExternally))
+    if (!(isDeclaration &&
+          (linkage == Linkage::External || linkage == Linkage::ExternWeak)) &&
+        linkage != Linkage::AvailableExternally)
       return op->emitOpError(
           "'dllimport' symbol must be an external declaration or have "
           "'available_externally' linkage");
@@ -510,10 +509,9 @@ LogicalResult GlobalOp::verify() {
     }
   }
 
-  if (failed(verifyDLLStorageClass(
-          *this, getLinkage(), getVisibility_(), getDsoLocal(),
-          !getValueOrNull() && getInitializerRegion().empty(),
-          getDllStorageClass())))
+  if (failed(verifyDLLStorageClass(*this, getLinkage(), getVisibility_(),
+                                   getDsoLocal(), !hasInitializer(),
+                                   getDllStorageClass())))
     return failure();
 
   return success();
