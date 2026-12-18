@@ -16,6 +16,7 @@
 #include "AArch64MachineFunctionInfo.h"
 #include "AArch64InstrInfo.h"
 #include "AArch64Subtarget.h"
+#include "AArch64TargetMachine.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DiagnosticInfo.h"
@@ -86,7 +87,8 @@ static SignReturnAddress GetSignReturnAddress(const Function &F) {
 
 static bool ShouldSignWithBKey(const Function &F, const AArch64Subtarget &STI) {
   if (F.hasFnAttribute("ptrauth-returns"))
-    return true;
+    return AArch64PAuth::getLocalCodeKey(
+               *F.getParent(), STI.getTargetTriple()) == AArch64PACKey::IB;
   if (!F.hasFnAttribute("sign-return-address-key")) {
     if (STI.getTargetTriple().isOSWindowsOrUEFI())
       return true;
@@ -126,6 +128,10 @@ AArch64FunctionInfo::AArch64FunctionInfo(const Function &F,
   SignCondition = GetSignReturnAddress(F);
   SignWithBKey = ShouldSignWithBKey(F, *STI);
   HasELFSignedGOT = hasELFSignedGOTHelper(F, STI);
+  GlobalCodeKey =
+      AArch64PAuth::getGlobalCodeKey(*F.getParent(), STI->getTargetTriple());
+  GlobalDataKey =
+      AArch64PAuth::getGlobalDataKey(*F.getParent(), STI->getTargetTriple());
   // TODO: skip functions that have no instrumented allocas for optimization
   IsMTETagged = F.hasFnAttribute(Attribute::SanitizeMemTag);
 

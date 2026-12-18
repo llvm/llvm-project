@@ -51,10 +51,12 @@ void AArch64_ELFTargetObjectFile::emitPersonalityValueImpl(
     return;
   }
   auto *TS = static_cast<AArch64TargetStreamer *>(Streamer.getTargetStreamer());
+  AArch64PACKey::ID Key = AArch64PAuth::getGlobalCodeKey(
+      *MMI->getModule(), MMI->getTarget().getTargetTriple());
   // The value is ptrauth_string_discriminator("personality")
   constexpr uint16_t Discriminator = 0x7EAD;
   TS->emitAuthValue(MCSymbolRefExpr::create(Sym, getContext()), Discriminator,
-                    AArch64PACKey::IA, /*HasAddressDiversity=*/true);
+                    Key, /*HasAddressDiversity=*/true);
 }
 
 const MCExpr *AArch64_ELFTargetObjectFile::getIndirectSymViaGOTPCRel(
