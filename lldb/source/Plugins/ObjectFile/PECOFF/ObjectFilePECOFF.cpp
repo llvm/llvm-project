@@ -1062,12 +1062,17 @@ size_t ObjectFilePECOFF::ReadSectionData(Section *section,
   // of the section with zeros. Those bytes are not in the file.
   const uint64_t file_size = section->GetFileSize();
   const uint64_t vm_size = section->GetByteSize();
-  const uint64_t end = section_offset + bytes_read;
-  if (end < file_size || end >= vm_size)
+  const uint64_t end_of_read = section_offset + bytes_read;
+  if (
+      // The read of the raw data failed. The missing bytes are file data, not
+      // zero-fill.
+      end_of_read < file_size ||
+      // The read reached the end of the section. No bytes are left to fill.
+      end_of_read >= vm_size)
     return bytes_read;
 
   const size_t bytes_to_zero =
-      std::min<uint64_t>(dst_len - bytes_read, vm_size - end);
+      std::min<uint64_t>(dst_len - bytes_read, vm_size - end_of_read);
   std::memset(static_cast<uint8_t *>(dst) + bytes_read, 0, bytes_to_zero);
   return bytes_read + bytes_to_zero;
 }
