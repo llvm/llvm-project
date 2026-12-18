@@ -251,3 +251,15 @@ body: |
     %bfe:sgpr_64(s64) = S_BFE_I64 %cst, 1048608, implicit-def $scc
     $sgpr0_sgpr1 = COPY %bfe
 ...
+---
+name: test_s_bfe_u64_width_64
+body: |
+  bb.0:
+  ; The width is in bits [22:16], so it is 64 here, not 0.
+  ; CHECK-LABEL: name: @test_s_bfe_u64_width_64
+  ; CHECK-NEXT: %cst:sgpr_64 KnownBits:0000000000000000000000000000000000000000000000001111111111111111 SignBits:48 IsKnownNeverZero:1
+  ; CHECK-NEXT: %bfe:sgpr_64 KnownBits:0000000000000000000000000000000000000000000000000000000000000000 SignBits:64 IsKnownNeverZero:0
+    %cst:sgpr_64(s64) = G_CONSTANT i64 65535
+    %bfe:sgpr_64(s64) = S_BFE_U64 %cst, 4194304, implicit-def $scc
+    $sgpr0_sgpr1 = COPY %bfe
+...
