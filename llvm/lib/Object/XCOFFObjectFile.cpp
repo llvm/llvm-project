@@ -103,6 +103,8 @@ Expected<StringRef> getLoaderSecSymNameInStrTbl(const T *LoaderSecHeader,
   // The string table's offset and length are read from the file, so check that
   // the whole table lies within the file before reading a name from it.
   const char *LoaderSecStart = reinterpret_cast<const char *>(LoaderSecHeader);
+  assert(BufferEnd >= LoaderSecStart &&
+         "the loader section header must be within the buffer");
   uint64_t BytesAfterLoaderSecStart = BufferEnd - LoaderSecStart;
   uint64_t OffsetToStrTbl = LoaderSecHeader->OffsetToStrTbl;
   uint64_t LengthOfStrTbl = LoaderSecHeader->LengthOfStrTbl;
