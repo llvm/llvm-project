@@ -2635,7 +2635,7 @@ public:
 BugPathGetter::BugPathGetter(const ExplodedGraph *OriginalGraph,
                              ArrayRef<PathSensitiveBugReport *> &bugReports) {
   SmallVector<const ExplodedNode *, 32> Nodes;
-  // Keep reports that trackers have already invalidated.
+  // This includes reports that trackers have already invalidated.
   // findValidReport skips them; dropping them could change the path order.
   for (const auto I : bugReports)
     Nodes.emplace_back(I->getErrorNode());
