@@ -743,6 +743,12 @@ BitVector SIRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   for (Register Reg : MFI->getWWMReservedRegs())
     reserveRegisterTuples(Reserved, Reg);
 
+  if (MFI->isKernargSegmentPtrReserved()) {
+    if (MCRegister KernargPtr =
+            MFI->getPreloadedReg(AMDGPUFunctionArgInfo::KERNARG_SEGMENT_PTR))
+      reserveRegisterTuples(Reserved, KernargPtr);
+  }
+
   // FIXME: Stop using reserved registers for this.
   for (MCPhysReg Reg : MFI->getAGPRSpillVGPRs())
     reserveRegisterTuples(Reserved, Reg);
