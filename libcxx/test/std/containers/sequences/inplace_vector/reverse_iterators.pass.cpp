@@ -35,8 +35,50 @@ constexpr bool test() {
     ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(cc.rend()));
     ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(c.crbegin()));
     ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(c.crend()));
+    ASSERT_NOEXCEPT(c.rbegin());
+    ASSERT_NOEXCEPT(c.rend());
+    ASSERT_NOEXCEPT(cc.rbegin());
+    ASSERT_NOEXCEPT(cc.rend());
+    ASSERT_NOEXCEPT(c.crbegin());
+    ASSERT_NOEXCEPT(c.crend());
     assert(c.rbegin() == c.rend());
     assert(c.crbegin() == c.crend());
+  }
+  { // N == 0
+    using C = std::inplace_vector<int, 0>;
+    C c;
+    const C& cc = c;
+    ASSERT_SAME_TYPE(C::reverse_iterator, decltype(c.rbegin()));
+    ASSERT_SAME_TYPE(C::reverse_iterator, decltype(c.rend()));
+    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(cc.rbegin()));
+    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(cc.rend()));
+    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(c.crbegin()));
+    ASSERT_SAME_TYPE(C::const_reverse_iterator, decltype(c.crend()));
+    ASSERT_NOEXCEPT(c.rbegin());
+    ASSERT_NOEXCEPT(c.rend());
+    ASSERT_NOEXCEPT(cc.rbegin());
+    ASSERT_NOEXCEPT(cc.rend());
+    ASSERT_NOEXCEPT(c.crbegin());
+    ASSERT_NOEXCEPT(c.crend());
+    assert(c.rbegin() == c.rend());
+    assert(cc.rbegin() == cc.rend());
+    assert(c.crbegin() == c.crend());
+  }
+  {
+    using C = std::inplace_vector<int, 8>;
+    C c{1, 2, 3, 4};
+    const C& cc = c;
+    assert(c.rbegin() == C::reverse_iterator(c.end()));
+    assert(c.rend() == C::reverse_iterator(c.begin()));
+    assert(cc.rbegin() == C::const_reverse_iterator(cc.end()));
+    assert(cc.rend() == C::const_reverse_iterator(cc.begin()));
+    assert(c.crbegin() == C::const_reverse_iterator(c.cend()));
+    assert(c.crend() == C::const_reverse_iterator(c.cbegin()));
+
+    int expected = 4;
+    for (auto it = c.crbegin(); it != c.crend(); ++it)
+      assert(*it == expected--);
+    assert(expected == 0);
   }
   {
     using C = std::inplace_vector<int, 8>;

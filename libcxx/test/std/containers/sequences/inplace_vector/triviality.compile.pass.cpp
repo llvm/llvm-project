@@ -104,11 +104,13 @@ constexpr bool check() {
   return true;
 }
 
-// N == 0 always trivial
+// [inplace.vector.overview]/5: If N is zero, then IV is trivially copyable and empty, and
+// std::is_trivially_default_constructible_v<IV> is true.
 template <class T>
 constexpr bool zero_capacity() {
   using V = std::inplace_vector<T, 0>;
 
+  static_assert(std::is_empty_v<V>);
   static_assert(std::is_trivially_copyable_v<V>);
   static_assert(std::is_trivially_default_constructible_v<V>);
   static_assert(std::is_trivially_copy_constructible_v<V>);

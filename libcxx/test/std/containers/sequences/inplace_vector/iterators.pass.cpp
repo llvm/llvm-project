@@ -42,6 +42,12 @@ constexpr bool test() {
     ASSERT_SAME_TYPE(C::const_iterator, decltype(cc.end()));
     ASSERT_SAME_TYPE(C::const_iterator, decltype(c.cbegin()));
     ASSERT_SAME_TYPE(C::const_iterator, decltype(c.cend()));
+    ASSERT_NOEXCEPT(c.begin());
+    ASSERT_NOEXCEPT(c.end());
+    ASSERT_NOEXCEPT(cc.begin());
+    ASSERT_NOEXCEPT(cc.end());
+    ASSERT_NOEXCEPT(c.cbegin());
+    ASSERT_NOEXCEPT(c.cend());
     C::iterator i = c.begin();
     C::iterator j = c.end();
     assert(std::distance(i, j) == 0);
@@ -116,6 +122,58 @@ constexpr bool test() {
     assert(r1 == std::strong_ordering::equal);
     std::same_as<std::strong_ordering> decltype(auto) r2 = ci <=> j;
     assert(r2 == std::strong_ordering::equal);
+  }
+  { // N == 0
+    using C = std::inplace_vector<int, 0>;
+    C c;
+    const C& cc = c;
+    ASSERT_SAME_TYPE(C::iterator, decltype(c.begin()));
+    ASSERT_SAME_TYPE(C::iterator, decltype(c.end()));
+    ASSERT_SAME_TYPE(C::const_iterator, decltype(cc.begin()));
+    ASSERT_SAME_TYPE(C::const_iterator, decltype(cc.end()));
+    ASSERT_SAME_TYPE(C::const_iterator, decltype(c.cbegin()));
+    ASSERT_SAME_TYPE(C::const_iterator, decltype(c.cend()));
+    ASSERT_NOEXCEPT(c.begin());
+    ASSERT_NOEXCEPT(c.end());
+    ASSERT_NOEXCEPT(cc.begin());
+    ASSERT_NOEXCEPT(cc.end());
+    ASSERT_NOEXCEPT(c.cbegin());
+    ASSERT_NOEXCEPT(c.cend());
+    assert(c.begin() == c.end());
+    assert(cc.begin() == cc.end());
+    assert(c.cbegin() == c.cend());
+    assert(c.end() - c.begin() == 0);
+  }
+  { // iterator arithmetic and traversal over the whole sequence, through mutable and const iterators
+    using C = std::inplace_vector<int, 8>;
+    C c{1, 2, 3, 4, 5};
+    const C& cc = c;
+
+    int expected = 1;
+    for (C::iterator it = c.begin(); it != c.end(); ++it)
+      assert(*it == expected++);
+    expected = 1;
+    for (C::const_iterator it = cc.begin(); it != cc.end(); ++it)
+      assert(*it == expected++);
+
+    C::iterator it = c.begin();
+    assert(it[4] == 5);
+    assert(*(it + 2) == 3);
+    assert(*(2 + it) == 3);
+    it += 4;
+    assert(*it == 5);
+    it -= 3;
+    assert(*it == 2);
+    assert(*it-- == 2);
+    assert(*it == 1);
+    assert(c.end() - c.begin() == 5);
+    assert(c.begin() < c.end());
+    assert(c.cend() - c.begin() == static_cast<C::difference_type>(c.size()));
+
+    // [container.reqmts]: a non-const iterator is usable wherever a const_iterator is expected.
+    C::const_iterator ci = c.begin() + 1;
+    assert(ci == cc.begin() + 1);
+    assert(*ci == 2);
   }
 
   return true;

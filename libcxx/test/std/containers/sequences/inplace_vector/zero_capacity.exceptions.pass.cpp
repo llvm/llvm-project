@@ -19,9 +19,10 @@
 #include <cassert>
 #include <inplace_vector>
 #include <new>
+#include <ranges>
+#include <span>
 #include <stdexcept>
 #include <utility>
-#include <vector>
 
 #include "common.h"
 #include "test_macros.h"
@@ -31,12 +32,10 @@ using C = std::inplace_vector<int, 0>;
 void test_throwing_members() {
   int a[] = {1, 2};
 
-  std::vector<int> b{1, 2, 3};
-
   assert_throws_bad_alloc([] { C c(1); });
   assert_throws_bad_alloc([] { C c(1, 42); });
   assert_throws_bad_alloc([&] { C c(a, a + 2); });
-  assert_throws_bad_alloc([&] { C c(std::from_range, b); });
+  assert_throws_bad_alloc([&] { C c(std::from_range, std::span<int>(a)); });
   assert_throws_bad_alloc([] { C c{1, 2}; });
 
   C c;
@@ -106,6 +105,24 @@ constexpr bool test_non_throwing_members() {
   assert(c.insert(c.begin(), a, a) == c.begin());
   assert(c.insert(c.begin(), std::initializer_list<int>{}) == c.begin());
   assert(c.erase(c.begin(), c.begin()) == c.begin());
+
+  // Empty ranges.
+  std::ranges::subrange<int*> empty(a, a);
+  C c5(std::from_range, empty);
+  assert(c5.empty());
+  c.assign_range(empty);
+  c.append_range(empty);
+  assert(c.insert_range(c.begin(), empty) == c.begin());
+  assert(c.insert(c.begin(), 0, 42) == c.end());
+
+  // Erasure, swap and clear.
+  assert(std::erase(c, 1) == 0);
+  assert(std::erase_if(c, [](int) { return true; }) == 0);
+  C other;
+  c.swap(other);
+  swap(c, other);
+  c.clear();
+  assert(c.size() == 0 && c.begin() == c.end() && c.data() == nullptr);
 
   // The try_* forms report a full container instead of throwing.
   int value = 42;
