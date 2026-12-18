@@ -3607,8 +3607,11 @@ static SubDwordPosition getSubDwordPosition(LegalizerHelper &Helper,
   // The bits start at (Ptr & 3) * 8. A known byte offset is taken off the
   // address of the index, so that the parts of a split access share the index
   // of their dword. Otherwise the offset is (Ptr << 3) & 31.
-  std::optional<unsigned> Byte = AMDGPU::getVGPRDwordByteOffset(
-      LdSt.getMMO(), Helper.getValueTracking()->getKnownBits(Ptr).trunc(2));
+  KnownBits PtrLowBits(2);
+  if (GISelValueTracking *VT = Helper.getValueTracking())
+    PtrLowBits = VT->getKnownBits(Ptr).trunc(2);
+  std::optional<unsigned> Byte =
+      AMDGPU::getVGPRDwordByteOffset(LdSt.getMMO(), PtrLowBits);
   Register DwordAddress = PtrAsInt.getReg(0);
   if (Byte.value_or(0) != 0) {
     DwordAddress =
@@ -3650,9 +3653,11 @@ static void lowerSubDwordLoadVGPR(LegalizerHelper &Helper, GAnyLoad &Ld) {
   // as for an extending load of a whole dword; otherwise they are extracted.
   const bool IsSigned = isa<GSExtLoad>(Ld);
   const bool IsZExt = isa<GZExtLoad>(Ld);
-  if (std::optional<APInt> Known = getIConstantVRegVal(Pos.BitOffset, MRI)) {
-    if (!Known->isZero())
+  int64_t BitOffset;
+  if (mi_match(Pos.BitOffset, MRI, m_ICst(BitOffset))) {
+    if (BitOffset != 0)
       Bits = B.buildLShr(I32, Bits, Pos.BitOffset).getReg(0);
+
     if (IsSigned)
       Bits = B.buildSExtInReg(I32, Bits, MemSize).getReg(0);
     else if (IsZExt)
@@ -3738,6 +3743,7 @@ static bool splitLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
                            : LLT::integer(ValTy.getSizeInBits());
     return Helper.bitcast(LdSt, 0, CastTy) == LegalizerHelper::Legalized;
   }
+
   const unsigned PartSize =
       AMDGPU::getVGPRSplitPartSize(ValTy.getSizeInBits(), LdSt.getAlign());
   return Helper.reduceLoadStoreWidth(LdSt, 0, LLT::integer(PartSize)) ==
