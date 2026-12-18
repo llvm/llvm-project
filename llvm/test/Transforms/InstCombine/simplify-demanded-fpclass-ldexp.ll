@@ -749,7 +749,7 @@ define nofpclass(inf norm nsub nzero) float @demand_pzero_select_nnorm_source__l
 define <2 x float> @ldexp_v2f32_v2i32_fmul_crash(<2 x i32> %exp) {
 ; CHECK-LABEL: define <2 x float> @ldexp_v2f32_v2i32_fmul_crash(
 ; CHECK-SAME: <2 x i32> [[EXP:%.*]]) {
-; CHECK-NEXT:    [[LDEXP:%.*]] = call nnan <2 x float> @llvm.ldexp.v2f32.v2i32(<2 x float> splat (float 1.000000e+00), <2 x i32> [[EXP]])
+; CHECK-NEXT:    [[LDEXP:%.*]] = call <2 x float> @llvm.ldexp.v2f32.v2i32(<2 x float> splat (float 1.000000e+00), <2 x i32> [[EXP]])
 ; CHECK-NEXT:    [[MUL:%.*]] = fmul <2 x float> [[LDEXP]], zeroinitializer
 ; CHECK-NEXT:    ret <2 x float> [[MUL]]
 ;

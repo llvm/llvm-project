@@ -24,19 +24,6 @@ using namespace llvm::PatternMatch;
 
 #define DEBUG_TYPE "instcombine"
 
-bool InstCombinerImpl::SimplifyDemandedInstructionFPClass(Instruction &Inst) {
-  KnownFPClass Known;
-
-  Value *V = SimplifyDemandedUseFPClass(&Inst, fcAllFlags, Known,
-                                        SQ.getWithInstruction(&Inst));
-  if (!V)
-    return false;
-  if (V == &Inst)
-    return true;
-  replaceInstUsesWith(Inst, V);
-  return true;
-}
-
 /// For floating-point classes that resolve to a single bit pattern, return that
 /// value.
 static Constant *getFPClassConstant(Type *Ty, FPClassTest Mask,

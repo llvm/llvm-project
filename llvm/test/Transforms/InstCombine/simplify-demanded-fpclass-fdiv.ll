@@ -2454,8 +2454,7 @@ define float @fdiv_replacement_insert_point_regression(i1 %cmp, float %x, float 
 ; CHECK-LABEL: define float @fdiv_replacement_insert_point_regression(
 ; CHECK-SAME: i1 [[CMP:%.*]], float [[X:%.*]], float noundef [[Y:%.*]], float noundef [[Z:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[TMP0:%.*]] = call i1 @llvm.is.fpclass.f32(float [[Y]], /* (nan inf zero) */ i32 615)
-; CHECK-NEXT:    [[TMP1:%.*]] = select i1 [[TMP0]], float +qnan, float 1.000000e+00
+; CHECK-NEXT:    [[TMP1:%.*]] = fdiv float [[Y]], [[Y]]
 ; CHECK-NEXT:    [[SCALE_0:%.*]] = select i1 [[CMP]], float [[TMP1]], float [[Y]]
 ; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[SCALE_0]], [[X]]
 ; CHECK-NEXT:    ret float [[MUL]]

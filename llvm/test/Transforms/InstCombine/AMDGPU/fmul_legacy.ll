@@ -73,7 +73,7 @@ define float @test_finite_assumed_nsz(float %x, float %y) {
 ; CHECK-NEXT:    [[IS_FINITE_Y:%.*]] = fcmp one float [[FABS_Y]], +inf
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_FINITE_X]])
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_FINITE_Y]])
-; CHECK-NEXT:    [[CALL:%.*]] = fmul nnan nsz float [[X]], [[Y]]
+; CHECK-NEXT:    [[CALL:%.*]] = fmul nsz float [[X]], [[Y]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %fabs.x = call float @llvm.fabs.f32(float %x)
@@ -117,7 +117,7 @@ define float @test_subnormal_ieee_allows_fold(float %x, float %y) {
 ; CHECK-NEXT:    [[IS_POS_Y:%.*]] = fcmp ogt float [[Y:%.*]], 0.000000e+00
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_POS_X]])
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[IS_POS_Y]])
-; CHECK-NEXT:    [[CALL:%.*]] = fmul nnan float [[X]], [[Y]]
+; CHECK-NEXT:    [[CALL:%.*]] = fmul float [[X]], [[Y]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %is.pos.x = fcmp ogt float %x, 0.0
