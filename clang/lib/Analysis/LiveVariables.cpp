@@ -269,12 +269,8 @@ void TransferFunctions::Visit(Stmt *S) {
     case Stmt::PseudoObjectExprClass: {
       // A pseudo-object operation only directly consumes its result
       // expression.
-      Expr *child = cast<PseudoObjectExpr>(S)->getResultExpr();
-      if (!child) return;
-      if (OpaqueValueExpr *OV = dyn_cast<OpaqueValueExpr>(child))
-        child = OV->getSourceExpr();
-      child = child->IgnoreParens();
-      val.liveExprs = LV.ESetFact.add(val.liveExprs, child);
+      AddLiveExpr(val.liveExprs, LV.ESetFact,
+                  cast<PseudoObjectExpr>(S)->getResultExpr());
       return;
     }
 
