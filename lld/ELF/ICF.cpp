@@ -159,8 +159,8 @@ static bool isEligible(InputSection *s) {
 
   // Don't merge writable sections. .data.rel.ro sections are marked as writable
   // but are semantically read-only.
-  if ((s->flags & SHF_WRITE) && s->name != ".data.rel.ro" &&
-      !s->name.starts_with(".data.rel.ro."))
+  if ((s->flags & SHF_WRITE) && s->name() != ".data.rel.ro" &&
+      !s->name().starts_with(".data.rel.ro."))
     return false;
 
   // SHF_LINK_ORDER sections are ICF'd as a unit with their dependent sections,
@@ -176,13 +176,13 @@ static bool isEligible(InputSection *s) {
 
   // .init and .fini contains instructions that must be executed to initialize
   // and finalize the process. They cannot and should not be merged.
-  if (s->name == ".init" || s->name == ".fini")
+  if (s->name() == ".init" || s->name() == ".fini")
     return false;
 
   // A user program may enumerate sections named with a C identifier using
   // __start_* and __stop_* symbols. We cannot ICF any such sections because
   // that could change program semantics.
-  if (isValidCIdentifier(s->name))
+  if (isValidCIdentifier(s->name()))
     return false;
 
   return true;
@@ -615,17 +615,23 @@ void ICF::run() {
       // At this point we know sections merged are fully identical and hence
       // we want to remove duplicate implicit dependencies such as link order
       // and relocation sections.
-      for (InputSection *isec : sections[i]->dependentSections)
+      for (InputSection *isec : sections[i]->dependentSections())
         isec->markDead();
     }
+  });
+
+  // Switch the active member from eqClass to outSecOff.
+  parallelForEach(ctx.inputSections, [](InputSection *sec) {
+    if (!sec->folded)
+      sec->outSecOff = 0;
   });
 
   // Print classes in input order, independent of the hash.
   if (ctx.arg.printIcfSections) {
     DenseMap<InputSection *, SmallVector<InputSection *, 0>> folded;
     for (InputSection *sec : ctx.inputSections)
-      if (sec->repl != sec)
-        folded[sec->repl].push_back(sec);
+      if (sec->folded)
+        folded[sec->keptSec].push_back(sec);
     for (InputSection *sec : ctx.inputSections) {
       auto it = folded.find(sec);
       if (it == folded.end())
@@ -639,8 +645,8 @@ void ICF::run() {
   // Change Defined symbol's section field to the canonical one.
   auto fold = [](Symbol *sym) {
     if (auto *d = dyn_cast<Defined>(sym))
-      if (d->section && d->section->repl != d->section) {
-        d->section = d->section->repl;
+      if (d->section && d->section->folded) {
+        d->section = d->section->keptSec;
         d->folded = true;
       }
   };

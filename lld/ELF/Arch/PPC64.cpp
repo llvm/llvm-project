@@ -385,7 +385,7 @@ static bool tryRelaxPPC64TocIndirection(Ctx &ctx, const Relocation &rel,
 
   // If the symbol is not the .toc section, this isn't a toc-indirection.
   Defined *defSym = dyn_cast<Defined>(rel.sym);
-  if (!defSym || !defSym->isSection() || defSym->section->name != ".toc")
+  if (!defSym || !defSym->isSection() || defSym->section->name() != ".toc")
     return false;
 
   Defined *d;
@@ -1188,7 +1188,7 @@ void PPC64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
     case R_PPC64_TOC16_LO:
       // Record the TOC entry (.toc + addend) as not relaxable.
       if (sym.isSection() && isa<Defined>(sym) &&
-          cast<Defined>(sym).section->name == ".toc") {
+          cast<Defined>(sym).section->name() == ".toc") {
         std::lock_guard<std::mutex> lock(ctx.relocMutex);
         ctx.ppc64noTocRelax.insert({&sym, addend});
       }
@@ -1349,7 +1349,7 @@ void PPC64::scanSection(InputSection &sec, unsigned shard) {
 
   // Sort relocations by offset for .toc sections. This is needed so that
   // sections addressed with small code model relocations come first.
-  if (sec.name == ".toc")
+  if (sec.name() == ".toc")
     llvm::stable_sort(sec.relocs(),
                       [](const Relocation &lhs, const Relocation &rhs) {
                         return lhs.offset < rhs.offset;
