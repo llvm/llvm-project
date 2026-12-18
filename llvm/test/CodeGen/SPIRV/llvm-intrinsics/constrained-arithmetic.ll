@@ -1,23 +1,17 @@
-; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s
-; TODO: re-enable validator FPRoundingMode is placed correctly
-; RUNx: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
+; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --implicit-check-not=FPRoundingMode
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_INTEL_rounded_divide_sqrt %s -o - | FileCheck %s --check-prefixes=CHECK,EXT
 
-; CHECK-DAG: %[[#r1:]] = OpFAdd %[[#]] %[[#]]
+; CHECK-DAG: %[[#]] = OpFAdd %[[#]] %[[#]]
 ; CHECK-DAG: %[[#r2:]] = OpFDiv %[[#]] %[[#]]
-; CHECK-DAG: %[[#r3:]] = OpFSub %[[#]] %[[#]]
-; CHECK-DAG: %[[#r4:]] = OpFMul %[[#]] %[[#]]
-; CHECK-DAG: %[[#r5:]] = OpExtInst %[[#]] %[[#]] fma %[[#]] %[[#]] %[[#]]
-; CHECK-DAG: %[[#r6:]] = OpFRem
+; CHECK-DAG: %[[#]] = OpFSub %[[#]] %[[#]]
+; CHECK-DAG: %[[#]] = OpFMul %[[#]] %[[#]]
+; CHECK-DAG: %[[#]] = OpExtInst %[[#]] %[[#]] fma %[[#]] %[[#]] %[[#]]
+; CHECK-DAG: %[[#]] = OpFRem
 ; CHECK-DAG: %[[#r7:]] = OpExtInst %[[#]] %[[#]] sqrt
 
-; CHECK-DAG: OpDecorate %[[#r1]] FPRoundingMode RTE
-; CHECK-DAG: OpDecorate %[[#r4]] FPRoundingMode RTN
-; CHECK-DAG: OpDecorate %[[#r3]] FPRoundingMode RTP
-
-; RUN: llc -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-NOEXT --implicit-check-not=FPRoundingMode
-; TODO: update once FPRoundingMode is no longer emitted on fadd/fsub/fmul.
-; CHECK-NOEXT-COUNT-3: FPRoundingMode
-
+; EXT-DAG: OpDecorate %[[#r2]] FPRoundingMode RTZ
+; EXT-DAG: OpDecorate %[[#r7]] FPRoundingMode RTN
 
 @G_r1 = global float 0.0
 @G_r2 = global float 0.0
