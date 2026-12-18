@@ -5281,7 +5281,9 @@ add_fp_unittest(
     asinpi_test.cpp
   DEPENDS
     libc.hdr.fenv_macros
+    libc.hdr.math_macros
     libc.src.math.asinpi
+    libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.FPUtil.fp_bits
 )
 
