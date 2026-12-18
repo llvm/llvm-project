@@ -81,9 +81,15 @@ void nogroup_directives() {
   for (int I = 0; I < 10; ++I) {
   }
 
+  // On the four parallel forms, Sema captures the argument, as for 'final'.
+  // The clause refers to the helper, and the parallel region captures the
+  // helper: it is the last child of the CapturedStmt.
   // DUMP: OMPParallelMasterTaskLoopDirective
   // DUMP-NEXT: OMPNogroupClause
-  // DUMP-NEXT: BinaryOperator {{.*}} 'bool' '>'
+  // DUMP-NEXT: ImplicitCastExpr {{.*}} 'bool' <LValueToRValue>
+  // DUMP-NEXT: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
+  // DUMP: CapturedStmt
+  // DUMP: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
   // PRINT: #pragma omp parallel master taskloop nogroup(A > 5)
   #pragma omp parallel master taskloop nogroup(A > 5)
   for (int I = 0; I < 10; ++I) {
@@ -91,7 +97,10 @@ void nogroup_directives() {
 
   // DUMP: OMPParallelMasterTaskLoopSimdDirective
   // DUMP-NEXT: OMPNogroupClause
-  // DUMP-NEXT: BinaryOperator {{.*}} 'bool' '>'
+  // DUMP-NEXT: ImplicitCastExpr {{.*}} 'bool' <LValueToRValue>
+  // DUMP-NEXT: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
+  // DUMP: CapturedStmt
+  // DUMP: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
   // PRINT: #pragma omp parallel master taskloop simd nogroup(A > 5)
   #pragma omp parallel master taskloop simd nogroup(A > 5)
   for (int I = 0; I < 10; ++I) {
@@ -115,7 +124,10 @@ void nogroup_directives() {
 
   // DUMP: OMPParallelMaskedTaskLoopDirective
   // DUMP-NEXT: OMPNogroupClause
-  // DUMP-NEXT: BinaryOperator {{.*}} 'bool' '>'
+  // DUMP-NEXT: ImplicitCastExpr {{.*}} 'bool' <LValueToRValue>
+  // DUMP-NEXT: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
+  // DUMP: CapturedStmt
+  // DUMP: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
   // PRINT: #pragma omp parallel masked taskloop nogroup(A > 5)
   #pragma omp parallel masked taskloop nogroup(A > 5)
   for (int I = 0; I < 10; ++I) {
@@ -123,7 +135,10 @@ void nogroup_directives() {
 
   // DUMP: OMPParallelMaskedTaskLoopSimdDirective
   // DUMP-NEXT: OMPNogroupClause
-  // DUMP-NEXT: BinaryOperator {{.*}} 'bool' '>'
+  // DUMP-NEXT: ImplicitCastExpr {{.*}} 'bool' <LValueToRValue>
+  // DUMP-NEXT: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
+  // DUMP: CapturedStmt
+  // DUMP: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
   // PRINT: #pragma omp parallel masked taskloop simd nogroup(A > 5)
   #pragma omp parallel masked taskloop simd nogroup(A > 5)
   for (int I = 0; I < 10; ++I) {
@@ -151,5 +166,29 @@ template <class T> void nogroup_template(T V) {
 // PRINT: template<> void nogroup_template<int>(int V) {
 // PRINT-NEXT: #pragma omp taskloop nogroup(V)
 void call_nogroup_template() { nogroup_template(1); }
+
+// On a parallel form, the template keeps the dependent argument and has no
+// capture. The instantiation captures the argument.
+template <class T> void nogroup_parallel_template(T V) {
+  // DUMP: OMPParallelMaskedTaskLoopDirective
+  // DUMP-NEXT: OMPNogroupClause
+  // DUMP-NEXT: DeclRefExpr {{.*}} 'T' lvalue ParmVar {{.*}} 'V' 'T'
+  // DUMP-NOT: '.capture_expr.'
+  // PRINT: #pragma omp parallel masked taskloop nogroup(V)
+  #pragma omp parallel masked taskloop nogroup(V)
+  for (int I = 0; I < 10; ++I) {
+  }
+}
+
+// DUMP: FunctionDecl {{.*}} nogroup_parallel_template 'void (int)' implicit_instantiation
+// DUMP: OMPParallelMaskedTaskLoopDirective
+// DUMP-NEXT: OMPNogroupClause
+// DUMP-NEXT: ImplicitCastExpr {{.*}} 'bool' <LValueToRValue>
+// DUMP-NEXT: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
+// DUMP: CapturedStmt
+// DUMP: DeclRefExpr {{.*}} 'bool' lvalue OMPCapturedExpr {{.*}} '.capture_expr.' 'bool'
+// PRINT: template<> void nogroup_parallel_template<int>(int V) {
+// PRINT-NEXT: #pragma omp parallel masked taskloop nogroup(V)
+void call_nogroup_parallel_template() { nogroup_parallel_template(1); }
 
 #endif

@@ -33,6 +33,16 @@ template <class T> void tmain() {
     foo();
 }
 
+// On a parallel taskloop the argument is captured, but an uninitialized
+// variable in it is still diagnosed, as for 'final'. Keep this case above the
+// first error in the file: clang skips -Wuninitialized after an error.
+void uninit_parallel() {
+  int x; // omp-60-and-later-note {{initialize the variable 'x' to silence this warning}}
+  #pragma omp parallel master taskloop nogroup(x) // omp-52-and-earlier-warning {{extra tokens at the end of '#pragma omp parallel master taskloop' are ignored}} omp-60-and-later-warning {{variable 'x' is uninitialized when used here}}
+  for (int i = 0; i < 10; ++i)
+    foo();
+}
+
 // On a parallel taskloop, the argument is checked against default(none), as
 // for 'final'.
 void missing_dsa(int x) {

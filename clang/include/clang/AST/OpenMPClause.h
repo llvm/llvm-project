@@ -191,6 +191,7 @@ struct OMPNoChildClause : public OMPClause {
 
 template <OpenMPClauseKind ClauseKind, class Base>
 class OMPOneStmtClause : public Base {
+  friend class OMPClauseReader;
 
   /// Location of '('.
   SourceLocation LParenLoc;
@@ -201,6 +202,9 @@ class OMPOneStmtClause : public Base {
 protected:
   void setStmt(Stmt *S) { this->S = S; }
 
+  /// Sets the location of '('.
+  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
+
 public:
   OMPOneStmtClause(Stmt *S, SourceLocation StartLoc, SourceLocation LParenLoc,
                    SourceLocation EndLoc)
@@ -210,9 +214,6 @@ public:
 
   /// Return the associated statement, potentially casted to \p T.
   template <typename T> T *getStmtAs() const { return cast_or_null<T>(S); }
-
-  /// Sets the location of '('.
-  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
 
   /// Returns the location of '('.
   SourceLocation getLParenLoc() const { return LParenLoc; }
@@ -7692,28 +7693,33 @@ public:
 /// In this example directive '#pragma omp taskloop' has 'nogroup' clause with
 /// condition 'cond'.
 class OMPNogroupClause final
-    : public OMPOneStmtClause<llvm::omp::OMPC_nogroup, OMPClause> {
+    : public OMPOneStmtClause<llvm::omp::OMPC_nogroup, OMPClause>,
+      public OMPClauseWithPreInit {
   friend class OMPClauseReader;
 
   /// Set condition.
   void setCondition(Expr *Cond) { setStmt(Cond); }
 
-  /// Sets the location of '('.
-  void setLParenLoc(SourceLocation Loc) { OMPOneStmtClause::setLParenLoc(Loc); }
-
 public:
   /// Build 'nogroup' clause with condition \a Cond.
   ///
   /// \param Cond Condition of the clause.
+  /// \param HelperCond Helper condition for the construct.
+  /// \param CaptureRegion Innermost OpenMP region where expressions in this
+  /// clause must be captured.
   /// \param StartLoc Starting location of the clause.
   /// \param LParenLoc Location of '('.
   /// \param EndLoc Ending location of the clause.
-  OMPNogroupClause(Expr *Cond, SourceLocation StartLoc,
+  OMPNogroupClause(Expr *Cond, Stmt *HelperCond,
+                   OpenMPDirectiveKind CaptureRegion, SourceLocation StartLoc,
                    SourceLocation LParenLoc, SourceLocation EndLoc)
-      : OMPOneStmtClause(Cond, StartLoc, LParenLoc, EndLoc) {}
+      : OMPOneStmtClause(Cond, StartLoc, LParenLoc, EndLoc),
+        OMPClauseWithPreInit(this) {
+    setPreInitStmt(HelperCond, CaptureRegion);
+  }
 
   /// Build an empty clause.
-  OMPNogroupClause() : OMPOneStmtClause() {}
+  OMPNogroupClause() : OMPOneStmtClause(), OMPClauseWithPreInit(this) {}
 
   /// Returns condition.
   Expr *getCondition() const { return getStmtAs<Expr>(); }
@@ -7730,8 +7736,10 @@ public:
     return const_child_range(const_child_iterator(), const_child_iterator());
   }
 
-  child_range used_children() { return children(); }
-  const_child_range used_children() const { return children(); }
+  child_range used_children();
+  const_child_range used_children() const {
+    return const_cast<OMPNogroupClause *>(this)->used_children();
+  }
 };
 
 /// This represents 'num_tasks' clause in the '#pragma omp ...'

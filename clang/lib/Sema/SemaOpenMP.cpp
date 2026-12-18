@@ -20836,7 +20836,9 @@ OMPClause *SemaOpenMP::ActOnOpenMPNogroupClause(SourceLocation StartLoc,
                                                 SourceLocation LParenLoc,
                                                 Expr *Condition) {
   Expr *ValExpr = Condition;
-  if (Condition && LParenLoc.isValid()) {
+  Stmt *HelperValStmt = nullptr;
+  OpenMPDirectiveKind CaptureRegion = OMPD_unknown;
+  if (Condition) {
     if (!Condition->isValueDependent() && !Condition->isTypeDependent() &&
         !Condition->isInstantiationDependent() &&
         !Condition->containsUnexpandedParameterPack()) {
@@ -20845,10 +20847,25 @@ OMPClause *SemaOpenMP::ActOnOpenMPNogroupClause(SourceLocation StartLoc,
         return nullptr;
 
       ValExpr = SemaRef.MakeFullExpr(Val.get()).get();
+      if (!ValExpr)
+        return nullptr;
+
+      OpenMPDirectiveKind DKind = DSAStack->getCurrentDirective();
+      CaptureRegion = getOpenMPCaptureRegionForClause(
+          DKind, OMPC_nogroup, getLangOpts().getOpenMPVersion());
+      if (CaptureRegion != OMPD_unknown &&
+          !SemaRef.CurContext->isDependentContext()) {
+        llvm::MapVector<const Expr *, DeclRefExpr *> Captures;
+        ExprResult Cap = tryBuildCapture(SemaRef, ValExpr, Captures);
+        if (Cap.isInvalid())
+          return nullptr;
+        ValExpr = Cap.get();
+        HelperValStmt = buildPreInits(getASTContext(), Captures);
+      }
     }
   }
-  return new (getASTContext())
-      OMPNogroupClause(ValExpr, StartLoc, LParenLoc, EndLoc);
+  return new (getASTContext()) OMPNogroupClause(
+      ValExpr, HelperValStmt, CaptureRegion, StartLoc, LParenLoc, EndLoc);
 }
 
 OMPClause *SemaOpenMP::ActOnOpenMPUnifiedAddressClause(SourceLocation StartLoc,
