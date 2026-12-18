@@ -28,3 +28,28 @@ contains
     end block
   end subroutine
 end module
+
+! A host variable whose type has a DEVICE ALLOCATABLE component is allocated
+! like a CUDA Fortran variable, so the directive is ignored for it too.
+module m2
+  type t
+    real, device, allocatable :: d(:)
+  end type
+  type t2
+    type(t) :: nested
+  end type
+  !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'gx' and was ignored [-Wignored-directive]
+  !dir$ align(64) :: gx
+  type(t) :: gx
+contains
+  subroutine host()
+    !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'x' and was ignored [-Wignored-directive]
+    !WARNING: !DIR$ ALIGN is not yet implemented for CUDA Fortran variable 'x2' and was ignored [-Wignored-directive]
+    !dir$ align(64) :: x, x2
+    type(t) :: x
+    type(t2) :: x2
+    ! An ordinary host variable is aligned.
+    !dir$ align(64) :: y
+    real :: y(10)
+  end subroutine
+end module

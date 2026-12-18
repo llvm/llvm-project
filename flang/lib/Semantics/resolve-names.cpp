@@ -11316,10 +11316,12 @@ void ResolveNamesVisitor::ApplyAlignDirective(
     // by storage association.
     ignore(
         "!DIR$ ALIGN is ignored for '%s' because it is in COMMON or EQUIVALENCE storage"_warn_en_US);
-  } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
+  } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope()) ||
+      (!symbol.owner().IsDerivedType() && HasCUDAComponent(symbol))) {
     // The storage of a CUDA Fortran variable is not aligned yet. A local
     // variable of a device subprogram gets the DEVICE attribute implicitly,
-    // after the specification part.
+    // after the specification part. A host variable whose type has a DEVICE
+    // ALLOCATABLE component is allocated like a CUDA Fortran variable.
     ignore(
         "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US);
   } else if (symbol.attrs().test(Attr::BIND_C)) {
