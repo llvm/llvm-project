@@ -501,8 +501,8 @@ static void processBranchOp(BranchOpInterface branchOp, RunLivenessAnalysis &la,
 
     SuccessorOperands successorOperands =
         branchOp.getSuccessorOperands(succIdx);
-    if (successorOperands.size() != successorBlock->getNumArguments())
-      continue;
+    assert(successorOperands.size() == successorBlock->getNumArguments() &&
+           "expected matching successor operand and block argument counts");
     if (!llvm::all_of(successorBlock->getPredecessors(), [](Block *pred) {
           return isa<BranchOpInterface>(pred->getTerminator());
         }))
@@ -520,8 +520,11 @@ static void processBranchOp(BranchOpInterface branchOp, RunLivenessAnalysis &la,
     // Arguments produced internally by the branch operation cannot be erased
     // from successor operands, so keep them across all predecessors.
     unsigned producedCount = successorOperands.getProducedOperandCount();
-    if (producedCount > 0)
-      it->second.reset(0, std::min<unsigned>(producedCount, it->second.size()));
+    if (producedCount > 0) {
+      assert(producedCount <= it->second.size() &&
+             "produced operand count exceeds block argument count");
+      it->second.reset(0, producedCount);
+    }
 
     cl.successorOperands.push_back({branchOp, succIdx, successorBlock});
   }
@@ -594,8 +597,10 @@ static void cleanUpDeadVals(MLIRContext *ctx, RDVFinalCleanupList &list) {
     const BitVector &nonLiveArgs = entry.second;
     if (!nonLiveArgs.any())
       continue;
-    if (block->getNumArguments() != nonLiveArgs.size())
-      continue;
+    // Each block appears once in `branchBlockArgs` and no earlier cleanup phase
+    // modifies block arguments, so the argument count matches.
+    assert(block->getNumArguments() == nonLiveArgs.size() &&
+           "expected matching block argument count");
     LDBG_OS([&](raw_ostream &os) {
       os << "Erasing non-live arguments [";
       llvm::interleaveComma(nonLiveArgs.set_bits(), os);
@@ -636,8 +641,10 @@ static void cleanUpDeadVals(MLIRContext *ctx, RDVFinalCleanupList &list) {
       continue;
     SuccessorOperands successorOperands =
         op.branch.getSuccessorOperands(op.successorIndex);
-    if (successorOperands.size() != nonLiveOperands.size())
-      continue;
+    // Each (branch, successorIndex) edge is queued once and earlier cleanup
+    // phases do not erase branch operands, so the operand count matches.
+    assert(successorOperands.size() == nonLiveOperands.size() &&
+           "expected matching successor operand and non-live mask sizes");
     LDBG_OS([&](raw_ostream &os) {
       os << "Erasing non-live successor operands [";
       llvm::interleaveComma(nonLiveOperands.set_bits(), os);
