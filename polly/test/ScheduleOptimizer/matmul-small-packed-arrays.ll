@@ -1,12 +1,20 @@
-; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-process-unprofitable -plugin-arg=Polly,-polly-use-llvm-names -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 -plugin-arg=Polly,-polly-target-latency-vector-fma=8 -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256 -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 '-passes=polly<no-default-opts;opt-isl>' -S < %s | FileCheck %s
+; DEFINE: %{matmul} = opt %loadNPMPolly '-passes=polly<no-default-opts;opt-isl>' \
+; DEFINE:     -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-latency-vector-fma=8 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 -S
+; RUN: %{matmul} < %s | FileCheck %s --implicit-check-not=@malloc
 ;
-; Packed_A and Packed_B contain the 3x7 and 7x5 accessed elements, respectively.
-; Both allocations fit below the stack allocation threshold.
+; The 3x7 and 7x5 operands fit on the stack when their packing buffers
+; are sized for this product.
+;
 ; CHECK-LABEL: define void @matmul(
-; CHECK: %Packed_B = alloca [1 x [7 x [5 x double]]]
-; CHECK-NEXT: %Packed_A = alloca [1 x [7 x [3 x double]]]
-; CHECK-NOT: call ptr @malloc
-; CHECK: ret void
+; CHECK-DAG: %Packed_B = alloca [1 x [7 x [5 x double]]]
+; CHECK-DAG: %Packed_A = alloca [1 x [7 x [3 x double]]]
+; CHECK: br i1 true, label %polly.start
 ;
 target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"

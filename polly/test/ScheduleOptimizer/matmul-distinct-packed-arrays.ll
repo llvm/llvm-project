@@ -1,26 +1,38 @@
-; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-process-unprofitable -plugin-arg=Polly,-polly-use-llvm-names -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 -plugin-arg=Polly,-polly-target-latency-vector-fma=8 -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256 -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 '-passes=polly<no-default-opts;opt-isl>' -S < %s | FileCheck %s --check-prefix=STACK
-; RUN: opt %loadNPMPolly -plugin-arg=Polly,-polly-process-unprofitable -plugin-arg=Polly,-polly-use-llvm-names -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 -plugin-arg=Polly,-polly-target-latency-vector-fma=8 -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256 -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 -plugin-arg=Polly,-polly-pattern-matching-max-stack-array-size=512 '-passes=polly<no-default-opts;opt-isl>' -S < %s | FileCheck %s --check-prefix=HEAP
+; DEFINE: %{matmul} = opt %loadNPMPolly '-passes=polly<no-default-opts;opt-isl>' \
+; DEFINE:     -plugin-arg=Polly,-polly-target-throughput-vector-fma=1 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-latency-vector-fma=8 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-vector-register-bitwidth=256 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-1st-cache-level-size=32768 \
+; DEFINE:     -plugin-arg=Polly,-polly-target-2nd-cache-level-size=262144 -S
+; RUN: %{matmul} < %s | FileCheck %s --check-prefix=STACK --implicit-check-not=@malloc
+; RUN: %{matmul} -plugin-arg=Polly,-polly-pattern-matching-max-stack-array-size=512 \
+; RUN:     < %s | FileCheck %s --check-prefix=HEAP
 ;
-; Both products use the same Packed_A and Packed_B buffers. Their final shapes
-; contain the elementwise maximum of the two products' packing bounds.
+; Tmp += A * B is a 3x7 by 7x5 product. E += Tmp * D is a 3x5 by 5x9
+; product. Each needs its own packing buffers, even when the input pointers
+; are named Packed_A and Packed_B.
+;
 ; STACK-LABEL: define void @two_matmuls(
-; STACK: %Packed_B = alloca [2 x [7 x [8 x double]]]
-; STACK-NEXT: %Packed_A = alloca [1 x [7 x [3 x double]]]
+; STACK-DAG: alloca [1 x [7 x [5 x double]]]
+; STACK-DAG: alloca [1 x [7 x [3 x double]]]
+; STACK-DAG: alloca [2 x [5 x [8 x double]]]
+; STACK-DAG: alloca [1 x [5 x [3 x double]]]
 ; STACK: br i1 true, label %polly.start
-; STACK-NOT: call ptr @malloc
-; STACK: ret void
 ;
-; The enlarged Packed_B crosses the 512-byte stack allocation threshold.
+; Only the second product's Packed_B exceeds 512 bytes.
 ; HEAP-LABEL: define void @two_matmuls(
-; HEAP: %Packed_A = alloca [1 x [7 x [3 x double]]]
+; HEAP-DAG: alloca [1 x [7 x [5 x double]]]
+; HEAP-DAG: alloca [1 x [7 x [3 x double]]]
+; HEAP-DAG: alloca [1 x [5 x [3 x double]]]
 ; HEAP: br i1 true, label %polly.start
-; HEAP: %Packed_B = tail call ptr @malloc(i64 896)
-; HEAP: tail call void @free(ptr %Packed_B)
-; HEAP: }
+; HEAP: [[BUFFER:%.*]] = tail call ptr @malloc(i64 640)
+; HEAP: tail call void @free(ptr [[BUFFER]])
 ;
 target datalayout = "e-m:e-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
-define void @two_matmuls(ptr noalias %A, ptr noalias %B, ptr noalias %Tmp, ptr noalias %D, ptr noalias %E) {
+define void @two_matmuls(ptr noalias %Packed_A, ptr noalias %Packed_B, ptr noalias %Tmp, ptr noalias %D, ptr noalias %E) {
 entry:
   br label %outer0
 outer0:
@@ -32,8 +44,8 @@ middle0:
   br label %inner0
 inner0:
   %k0 = phi i64 [ 0, %middle0 ], [ %knext0, %inner0 ]
-  %ap0 = getelementptr inbounds [7 x double], ptr %A, i64 %i0, i64 %k0
-  %bp0 = getelementptr inbounds [5 x double], ptr %B, i64 %k0, i64 %j0
+  %ap0 = getelementptr inbounds [7 x double], ptr %Packed_A, i64 %i0, i64 %k0
+  %bp0 = getelementptr inbounds [5 x double], ptr %Packed_B, i64 %k0, i64 %j0
   %a0 = load double, ptr %ap0, align 8
   %b0 = load double, ptr %bp0, align 8
   %c0 = load double, ptr %cp0, align 8
