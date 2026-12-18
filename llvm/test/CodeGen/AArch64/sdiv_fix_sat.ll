@@ -41,11 +41,17 @@ define i32 @func(i32 %x, i32 %y) nounwind {
 ; CHECK-GI-NEXT:    mov w8, #2147483647 // =0x7fffffff
 ; CHECK-GI-NEXT:    lsl x9, x9, #2
 ; CHECK-GI-NEXT:    sdiv x11, x9, x10
-; CHECK-GI-NEXT:    msub x9, x11, x10, x9
-; CHECK-GI-NEXT:    eor x10, x9, x10
+; CHECK-GI-NEXT:    msub x12, x11, x10, x9
+; CHECK-GI-NEXT:    cmp x12, #0
+; CHECK-GI-NEXT:    cset w12, ne
+; CHECK-GI-NEXT:    cmp x9, #0
+; CHECK-GI-NEXT:    cset w9, mi
 ; CHECK-GI-NEXT:    cmp x10, #0
+; CHECK-GI-NEXT:    cset w10, mi
+; CHECK-GI-NEXT:    eor w9, w9, w10
 ; CHECK-GI-NEXT:    sub x10, x11, #1
-; CHECK-GI-NEXT:    ccmp x9, #0, #4, mi
+; CHECK-GI-NEXT:    and w9, w12, w9
+; CHECK-GI-NEXT:    tst w9, #0x1
 ; CHECK-GI-NEXT:    csel x9, x10, x11, ne
 ; CHECK-GI-NEXT:    cmp x9, x8
 ; CHECK-GI-NEXT:    csel x8, x9, x8, lt
@@ -137,19 +143,22 @@ define i64 @func2(i64 %x, i64 %y) nounwind {
 ; CHECK-GI-NEXT:    orr x9, x0, x1
 ; CHECK-GI-NEXT:    mov x8, #9223372036854775807 // =0x7fffffffffffffff
 ; CHECK-GI-NEXT:    cmp x9, #0
-; CHECK-GI-NEXT:    eor x9, x1, x20
-; CHECK-GI-NEXT:    cset w10, ne
-; CHECK-GI-NEXT:    cmp x9, #0
-; CHECK-GI-NEXT:    cset w9, mi
-; CHECK-GI-NEXT:    ldp x20, x19, [sp, #48] // 16-byte Folded Reload
-; CHECK-GI-NEXT:    csel w9, wzr, w9, eq
+; CHECK-GI-NEXT:    cset w9, ne
+; CHECK-GI-NEXT:    cmp x22, #0
+; CHECK-GI-NEXT:    cset w10, mi
 ; CHECK-GI-NEXT:    ldp x22, x21, [sp, #32] // 16-byte Folded Reload
-; CHECK-GI-NEXT:    and w9, w10, w9
-; CHECK-GI-NEXT:    subs x10, x23, #1
-; CHECK-GI-NEXT:    sbc x11, x24, xzr
+; CHECK-GI-NEXT:    csel w10, wzr, w10, eq
+; CHECK-GI-NEXT:    cmp x20, #0
+; CHECK-GI-NEXT:    cset w11, mi
+; CHECK-GI-NEXT:    ldp x20, x19, [sp, #48] // 16-byte Folded Reload
+; CHECK-GI-NEXT:    csel w11, wzr, w11, eq
+; CHECK-GI-NEXT:    subs x12, x23, #1
+; CHECK-GI-NEXT:    eor w10, w10, w11
+; CHECK-GI-NEXT:    and w9, w9, w10
+; CHECK-GI-NEXT:    sbc x10, x24, xzr
 ; CHECK-GI-NEXT:    tst w9, #0x1
-; CHECK-GI-NEXT:    csel x9, x10, x23, ne
-; CHECK-GI-NEXT:    csel x10, x11, x24, ne
+; CHECK-GI-NEXT:    csel x9, x12, x23, ne
+; CHECK-GI-NEXT:    csel x10, x10, x24, ne
 ; CHECK-GI-NEXT:    cmp x9, x8
 ; CHECK-GI-NEXT:    ldp x24, x23, [sp, #16] // 16-byte Folded Reload
 ; CHECK-GI-NEXT:    cset w11, lo
@@ -206,13 +215,17 @@ define i4 @func3(i4 %x, i4 %y) nounwind {
 ; CHECK-GI-NEXT:    mov w8, #7 // =0x7
 ; CHECK-GI-NEXT:    lsl w9, w9, #2
 ; CHECK-GI-NEXT:    sdiv w11, w9, w10
-; CHECK-GI-NEXT:    msub w9, w11, w10, w9
-; CHECK-GI-NEXT:    eor w10, w9, w10
-; CHECK-GI-NEXT:    and w9, w9, #0xff
-; CHECK-GI-NEXT:    sxtb w10, w10
+; CHECK-GI-NEXT:    msub w12, w11, w10, w9
+; CHECK-GI-NEXT:    tst w12, #0xff
+; CHECK-GI-NEXT:    cset w12, ne
+; CHECK-GI-NEXT:    cmp w9, #0
+; CHECK-GI-NEXT:    cset w9, mi
 ; CHECK-GI-NEXT:    cmp w10, #0
+; CHECK-GI-NEXT:    cset w10, mi
+; CHECK-GI-NEXT:    eor w9, w9, w10
 ; CHECK-GI-NEXT:    sub w10, w11, #1
-; CHECK-GI-NEXT:    ccmp w9, #0, #4, mi
+; CHECK-GI-NEXT:    and w9, w12, w9
+; CHECK-GI-NEXT:    tst w9, #0x1
 ; CHECK-GI-NEXT:    csel w9, w10, w11, ne
 ; CHECK-GI-NEXT:    sxtb w10, w9
 ; CHECK-GI-NEXT:    cmp w10, #7
@@ -263,11 +276,17 @@ define i32 @func4(i32 %x, i32 %y) nounwind {
 ; CHECK-GI-NEXT:    sxtw x10, w1
 ; CHECK-GI-NEXT:    mov w8, #2147483647 // =0x7fffffff
 ; CHECK-GI-NEXT:    sdiv x11, x9, x10
-; CHECK-GI-NEXT:    msub x9, x11, x10, x9
-; CHECK-GI-NEXT:    eor x10, x9, x10
+; CHECK-GI-NEXT:    msub x12, x11, x10, x9
+; CHECK-GI-NEXT:    cmp x12, #0
+; CHECK-GI-NEXT:    cset w12, ne
+; CHECK-GI-NEXT:    cmp x9, #0
+; CHECK-GI-NEXT:    cset w9, mi
 ; CHECK-GI-NEXT:    cmp x10, #0
+; CHECK-GI-NEXT:    cset w10, mi
+; CHECK-GI-NEXT:    eor w9, w9, w10
 ; CHECK-GI-NEXT:    sub x10, x11, #1
-; CHECK-GI-NEXT:    ccmp x9, #0, #4, mi
+; CHECK-GI-NEXT:    and w9, w12, w9
+; CHECK-GI-NEXT:    tst w9, #0x1
 ; CHECK-GI-NEXT:    csel x9, x10, x11, ne
 ; CHECK-GI-NEXT:    cmp x9, x8
 ; CHECK-GI-NEXT:    csel x8, x9, x8, lt
@@ -349,11 +368,17 @@ define i32 @func5(i32 %x, i32 %y) nounwind {
 ; CHECK-GI-NEXT:    mov w8, #2147483647 // =0x7fffffff
 ; CHECK-GI-NEXT:    lsl x9, x9, #31
 ; CHECK-GI-NEXT:    sdiv x11, x9, x10
-; CHECK-GI-NEXT:    msub x9, x11, x10, x9
-; CHECK-GI-NEXT:    eor x10, x9, x10
+; CHECK-GI-NEXT:    msub x12, x11, x10, x9
+; CHECK-GI-NEXT:    cmp x12, #0
+; CHECK-GI-NEXT:    cset w12, ne
+; CHECK-GI-NEXT:    cmp x9, #0
+; CHECK-GI-NEXT:    cset w9, mi
 ; CHECK-GI-NEXT:    cmp x10, #0
+; CHECK-GI-NEXT:    cset w10, mi
+; CHECK-GI-NEXT:    eor w9, w9, w10
 ; CHECK-GI-NEXT:    sub x10, x11, #1
-; CHECK-GI-NEXT:    ccmp x9, #0, #4, mi
+; CHECK-GI-NEXT:    and w9, w12, w9
+; CHECK-GI-NEXT:    tst w9, #0x1
 ; CHECK-GI-NEXT:    csel x9, x10, x11, ne
 ; CHECK-GI-NEXT:    cmp x9, x8
 ; CHECK-GI-NEXT:    csel x8, x9, x8, lt

@@ -11314,25 +11314,24 @@ Register LegalizerHelper::buildFloorSDiv(const DstOp &Dst, Register LHS,
 
   Register Quot, Rem;
   if (LI.isLegalOrCustom({TargetOpcode::G_SDIVREM, {Ty}})) {
-    auto DivRem =
-        MIRBuilder.buildInstr(TargetOpcode::G_SDIVREM, {Ty, Ty}, {LHS, RHS});
+    auto DivRem = MIRBuilder.buildSDivRem(Ty, Ty, LHS, RHS);
     Quot = DivRem.getReg(0);
     Rem = DivRem.getReg(1);
   } else {
-    Quot =
-        MIRBuilder.buildInstr(TargetOpcode::G_SDIV, {Ty}, {LHS, RHS}).getReg(0);
-    Rem =
-        MIRBuilder.buildInstr(TargetOpcode::G_SREM, {Ty}, {LHS, RHS}).getReg(0);
+    Quot = MIRBuilder.buildSDiv(Ty, LHS, RHS).getReg(0);
+    Rem = MIRBuilder.buildSRem(Ty, LHS, RHS).getReg(0);
   }
 
-  // floor(LHS / RHS) = Quot - (Rem != 0 && (Rem ^ RHS) < 0)
+  // If the quotient is negative and the remainder is nonzero, subtract 1 to
+  // round towards negative infinity.
   auto Zero = MIRBuilder.buildConstant(Ty, 0);
-  auto Inexact = MIRBuilder.buildICmp(CmpInst::ICMP_NE, BoolTy, Rem, Zero);
-  auto SignsDiffer = MIRBuilder.buildICmp(
-      CmpInst::ICMP_SLT, BoolTy, MIRBuilder.buildXor(Ty, Rem, RHS), Zero);
-  auto NeedsAdjust = MIRBuilder.buildAnd(BoolTy, Inexact, SignsDiffer);
-  auto QuotMinusOne =
-      MIRBuilder.buildSub(Ty, Quot, MIRBuilder.buildConstant(Ty, 1));
+  auto RemNonZero = MIRBuilder.buildICmp(CmpInst::ICMP_NE, BoolTy, Rem, Zero);
+  auto LHSNeg = MIRBuilder.buildICmp(CmpInst::ICMP_SLT, BoolTy, LHS, Zero);
+  auto RHSNeg = MIRBuilder.buildICmp(CmpInst::ICMP_SLT, BoolTy, RHS, Zero);
+  auto QuotNeg = MIRBuilder.buildXor(BoolTy, LHSNeg, RHSNeg);
+  auto NeedsAdjust = MIRBuilder.buildAnd(BoolTy, RemNonZero, QuotNeg);
+  auto One = MIRBuilder.buildConstant(Ty, 1);
+  auto QuotMinusOne = MIRBuilder.buildSub(Ty, Quot, One);
   return MIRBuilder.buildSelect(Dst, NeedsAdjust, QuotMinusOne, Quot).getReg(0);
 }
 
@@ -11354,10 +11353,10 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerDivfix(MachineInstr &MI) {
 
   unsigned LHSLead = 0, RHSTrail = 0;
   if (VT) {
+    LHSLead = IsSigned ? VT->computeNumSignBits(LHS) - 1
+                       : VT->getKnownBits(LHS).countMinLeadingZeros();
     // LHS must be shifted by less than the bit width.
-    LHSLead = std::min(IsSigned ? VT->computeNumSignBits(LHS) - 1
-                                : VT->getKnownBits(LHS).countMinLeadingZeros(),
-                       Ty.getScalarSizeInBits() - 1);
+    LHSLead = std::min(LHSLead, Ty.getScalarSizeInBits() - 1);
     RHSTrail = VT->getKnownBits(RHS).countMinTrailingZeros();
   }
 
@@ -11368,9 +11367,10 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerDivfix(MachineInstr &MI) {
     unsigned RHSShift = Scale - LHSShift;
 
     Register L = LHS, R = RHS;
-    if (LHSShift)
-      L = MIRBuilder.buildShl(Ty, LHS, MIRBuilder.buildConstant(Ty, LHSShift))
-              .getReg(0);
+    if (LHSShift) {
+      auto ShiftAmt = MIRBuilder.buildConstant(Ty, LHSShift);
+      L = MIRBuilder.buildShl(Ty, LHS, ShiftAmt).getReg(0);
+    }
     if (RHSShift) {
       auto ShiftAmt = MIRBuilder.buildConstant(Ty, RHSShift);
       R = IsSigned ? MIRBuilder.buildAShr(Ty, RHS, ShiftAmt).getReg(0)
@@ -11380,7 +11380,7 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerDivfix(MachineInstr &MI) {
     if (IsSigned)
       buildFloorSDiv(Dst, L, R);
     else
-      MIRBuilder.buildInstr(TargetOpcode::G_UDIV, {Dst}, {L, R});
+      MIRBuilder.buildUDiv(Dst, L, R);
 
     MI.eraseFromParent();
     return Legalized;
@@ -11397,17 +11397,16 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerDivfix(MachineInstr &MI) {
     WideRHS = MIRBuilder.buildZExt(WideTy, RHS).getReg(0);
   }
 
-  if (Scale)
-    WideLHS =
-        MIRBuilder
-            .buildShl(WideTy, WideLHS, MIRBuilder.buildConstant(WideTy, Scale))
-            .getReg(0);
+  if (Scale) {
+    auto ShiftAmt = MIRBuilder.buildConstant(WideTy, Scale);
+    WideLHS = MIRBuilder.buildShl(WideTy, WideLHS, ShiftAmt).getReg(0);
+  }
 
-  Register Quot = IsSigned ? buildFloorSDiv(WideTy, WideLHS, WideRHS)
-                           : MIRBuilder
-                                 .buildInstr(TargetOpcode::G_UDIV, {WideTy},
-                                             {WideLHS, WideRHS})
-                                 .getReg(0);
+  Register Quot;
+  if (IsSigned)
+    Quot = buildFloorSDiv(WideTy, WideLHS, WideRHS);
+  else
+    Quot = MIRBuilder.buildUDiv(WideTy, WideLHS, WideRHS).getReg(0);
 
   if (!Saturating)
     MIRBuilder.buildTrunc(Dst, Quot);
