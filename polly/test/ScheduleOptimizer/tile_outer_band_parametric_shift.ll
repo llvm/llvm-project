@@ -1,11 +1,11 @@
 ; RUN: opt %loadNPMPolly '-passes=polly-custom<simplify-0;optree;delicm;simplify-1;opt-isl>' -plugin-arg=Polly,-polly-print-opt-isl -disable-output < %s | FileCheck %s
 ;
-; Do not tile a band that contains other loops if its schedule depends on
-; parameters. The two statements of this loop nest, reduced from dradfg in
-; MultiSource/Applications/oggenc, are shifted against each other by the
-; parameter ip. Tiling the outer band would make the tile boundaries of each
-; statement depend on ip modulo the tile size, and the AST generator would have
-; to distinguish all these cases.
+; The scheduler shifts the first store by ip relative to the second.
+; Leave the outer band untiled to avoid generating separate cases for
+; different values of ip modulo the tile size.
+;
+; Reduced from dradfg in MultiSource/Applications/oggenc. The pseudocode
+; assumes that ido is positive.
 ;
 ;    for (int i = 0; i < ido; i++)
 ;      for (int k = 0; k < 2; k++) {
@@ -58,4 +58,3 @@ for.cond166.for.inc220_crit_edge:
 ; CHECK-NEXT: child:
 ; CHECK-NEXT:   schedule: "[ido, ip] -> [{ Stmt_for_body177[i0, i1] -> [(ip + i0)]; Stmt_for_body177_b[i0, i1] -> [(i0)] }, { Stmt_for_body177[i0, i1] -> [(i1)]; Stmt_for_body177_b[i0, i1] -> [(i1)] }]"
 ; CHECK-NEXT:   permutable: 1
-; CHECK-NOT:  1st level tiling

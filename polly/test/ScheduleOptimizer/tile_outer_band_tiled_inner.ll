@@ -1,14 +1,25 @@
-; RUN: opt %loadNPMPolly '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output < %s | FileCheck %s --check-prefix=CHECK
-; RUN: opt %loadNPMPolly '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output -plugin-arg=Polly,-polly-tile-outer-bands=false < %s | FileCheck %s --check-prefix=OFF
-; RUN: opt %loadNPMPolly '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output -plugin-arg=Polly,-polly-tiling=false -plugin-arg=Polly,-polly-2nd-level-tiling < %s | FileCheck %s --check-prefix=SECOND
-; RUN: opt %loadNPMPolly '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output -plugin-arg=Polly,-polly-2nd-level-tiling < %s | FileCheck %s --check-prefix=TWO
-; RUN: opt %loadNPMPolly '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output -plugin-arg=Polly,-polly-register-tiling < %s | FileCheck %s --check-prefix=OUTER
-; RUN: opt %loadNPMPolly '-passes=polly-custom<opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -disable-output -plugin-arg=Polly,-polly-vectorizer=stripmine < %s | FileCheck %s --check-prefix=OUTER
+; DEFINE: %{ast} = opt %loadNPMPolly '-passes=polly-custom<opt-isl;ast>' \
+; DEFINE:     -plugin-arg=Polly,-polly-print-ast -disable-output < %s
+; DEFINE: %{check} = FileCheck %s --implicit-check-not='level tiling'
 ;
-; Tile the outer (i,j) band after the inner (k,l) band has been tiled. The
-; bottom-up traversal reaches the outer band with a tiling mark as its child.
-; Each original band is tiled once; the generated tile bands are not retiled.
-; The one-dimensional inner band in inner1 also leaves the outer band tileable.
+; RUN: %{ast} | %{check}
+; RUN: %{ast} -plugin-arg=Polly,-polly-tile-outer-bands=false | \
+; RUN:     %{check} --check-prefix=OFF
+; RUN: %{ast} -plugin-arg=Polly,-polly-tiling=false \
+; RUN:     -plugin-arg=Polly,-polly-2nd-level-tiling | \
+; RUN:     %{check} --check-prefix=SECOND
+; RUN: %{ast} -plugin-arg=Polly,-polly-2nd-level-tiling | \
+; RUN:     %{check} --check-prefix=TWO
+; RUN: %{ast} -plugin-arg=Polly,-polly-register-tiling | \
+; RUN:     FileCheck %s --check-prefix=OUTER
+; RUN: %{ast} -plugin-arg=Polly,-polly-vectorizer=stripmine | \
+; RUN:     FileCheck %s --check-prefix=OUTER
+;
+; Tile the i and j loops in both functions. In inner2, the bottom-up traversal
+; must look through the mark left by tiling the k and l loops. In inner1, the
+; single inner loop remains untiled.
+;
+; Each enabled level of tiling should apply only once per eligible band.
 ;
 ; inner2: T[i][j][k][l] = T[i-1][j][63-k][63-l] + T[i][j][k-1][l]
 ;                       + T[i][j][k][l-1];
@@ -28,23 +39,19 @@
 ; CHECK-NEXT:             for (int c6 = 0; c6 <= min(31, -32 * c4 + 62); c6 += 1)
 ; CHECK-NEXT:               for (int c7 = 0; c7 <= min(31, -32 * c5 + 62); c7 += 1)
 ; CHECK-NEXT:                 Stmt_lloop(32 * c1 + c3, 32 * c0 + c2, 32 * c4 + c6, 32 * c5 + c7);
-; CHECK-NOT:  // 1st level tiling
 ; CHECK-LABEL: :: isl ast :: inner1 ::
 ; CHECK:      // 1st level tiling - Tiles
 ; CHECK:      // 1st level tiling - Points
 ; CHECK:      Stmt_kloop(32 * c1 + c3, 32 * c0 + c2, c4);
-; CHECK-NOT:  // 1st level tiling
 ;
 ; OFF-LABEL: :: isl ast :: inner2 ::
 ; OFF:      for (int c0 = 0; c0 <= 99; c0 += 1)
 ; OFF-NEXT:   for (int c1 = 0; c1 <= 98; c1 += 1) {
 ; OFF-NEXT:     // 1st level tiling - Tiles
+; OFF:          // 1st level tiling - Points
 ; OFF:          Stmt_lloop(c1, c0, 32 * c2 + c4, 32 * c3 + c5);
-; OFF-NOT:  // 1st level tiling
 ; OFF-LABEL: :: isl ast :: inner1 ::
-; OFF-NOT:  // 1st level tiling
 ; OFF:      Stmt_kloop(c1, c0, c2);
-; OFF-NOT:  // 1st level tiling
 ;
 ; SECOND-LABEL: :: isl ast :: inner2 ::
 ; SECOND:      // 2nd level tiling - Tiles
@@ -54,12 +61,10 @@
 ; SECOND:      // 2nd level tiling - Tiles
 ; SECOND:      // 2nd level tiling - Points
 ; SECOND:      Stmt_lloop(16 * c1 + c3, 16 * c0 + c2, 16 * c4 + c6, 16 * c5 + c7);
-; SECOND-NOT:  // 2nd level tiling
 ; SECOND-LABEL: :: isl ast :: inner1 ::
 ; SECOND:      // 2nd level tiling - Tiles
 ; SECOND:      // 2nd level tiling - Points
 ; SECOND:      Stmt_kloop(16 * c1 + c3, 16 * c0 + c2, c4);
-; SECOND-NOT:  // 2nd level tiling
 ;
 ; TWO-LABEL: :: isl ast :: inner2 ::
 ; TWO:      // 1st level tiling - Tiles
@@ -71,14 +76,12 @@
 ; TWO:      // 2nd level tiling - Tiles
 ; TWO:      // 2nd level tiling - Points
 ; TWO:      Stmt_lloop(
-; TWO-NOT:  // {{1st|2nd}} level tiling
 ; TWO-LABEL: :: isl ast :: inner1 ::
 ; TWO:      // 1st level tiling - Tiles
 ; TWO:      // 1st level tiling - Points
 ; TWO:      // 2nd level tiling - Tiles
 ; TWO:      // 2nd level tiling - Points
 ; TWO:      Stmt_kloop(
-; TWO-NOT:  // {{1st|2nd}} level tiling
 ;
 ; OUTER-LABEL: :: isl ast :: inner2 ::
 ; OUTER:      // 1st level tiling - Tiles

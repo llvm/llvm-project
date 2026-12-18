@@ -24,7 +24,7 @@
 //
 // These optimizations include:
 //
-//  - Tiling of the innermost tilable bands
+//  - Tiling of permutable bands, including those that contain other loops
 //  - Prevectorization - The choice of a possible outer loop that is strip-mined
 //                       to the innermost level to enable inner-loop
 //                       vectorization.
@@ -127,7 +127,7 @@ static cl::opt<bool> FirstLevelTiling("polly-tiling",
 
 static cl::opt<bool> TileOuterBands(
     "polly-tile-outer-bands",
-    cl::desc("Also tile permutable bands that contain other loops"),
+    cl::desc("Tile permutable bands that contain other loops"),
     cl::init(true), cl::cat(PollyCategory));
 
 static cl::opt<int> FirstLevelDefaultTileSize(
@@ -342,22 +342,17 @@ public:
                                                     int VectorWidth);
 
 private:
-  /// Check if this node is a band node we want to tile.
+  /// Check whether @p Node is eligible for tiling.
   ///
-  /// We look for innermost band nodes where individual dimensions are marked as
-  /// permutable.
-  ///
-  /// @param Node The node to check.
+  /// The band must be permutable and have at least two dimensions. It can be
+  /// a simple innermost band or, when TileOuterBands is enabled, an outer
+  /// band that passes isTileableOuterBand().
   static bool isTileableBandNode(isl::schedule_node Node);
 
-  /// Check if this node is a band node we want to transform using pattern
-  /// matching.
+  /// Check whether @p Node is a candidate for pattern matching.
   ///
-  /// We look for innermost band nodes where individual dimensions are marked as
-  /// permutable. There is no restriction on the number of individual
-  /// dimensions.
-  ///
-  /// @param Node The node to check.
+  /// Any band whose only child is a leaf qualifies, regardless of its
+  /// dimensionality or permutability.
   static bool isPMOptimizableBandNode(isl::schedule_node Node);
 
   /// Pre-vectorizes one scheduling dimension of a schedule band.
@@ -395,28 +390,20 @@ private:
                                              unsigned DimToVectorize,
                                              int VectorWidth);
 
-  /// Apply additional optimizations on the bands in the schedule tree.
+  /// Optimize a band during a bottom-up traversal of the schedule tree.
   ///
-  /// We are looking for an innermost band node and apply the following
-  /// transformations:
+  /// If pattern matching does not transform the band, try tiling it.
+  /// Only simple innermost bands qualify for register tiling and
+  /// prevectorization.
   ///
-  ///  - Tile the band
-  ///      - if the band is tileable
-  ///      - if the band has more than one loop dimension
-  ///
-  ///  - Prevectorize the schedule of the band (or the point loop in case of
-  ///    tiling).
-  ///      - if vectorization is enabled
-  ///
-  /// @param Node The schedule node to (possibly) optimize.
-  /// @param User A pointer to forward some use information
-  ///        (currently unused).
+  /// @param Node The current schedule node.
+  /// @param User A pointer to the OptimizerAdditionalInfoTy for this traversal.
   static isl_schedule_node *optimizeBand(isl_schedule_node *Node, void *User);
 
-  /// Apply tiling optimizations on the bands in the schedule tree.
+  /// Apply the enabled levels of tiling to a band.
   ///
-  /// @param Node        The schedule node to (possibly) optimize.
-  /// @param IsInnermost Whether @p Node contains no other loops.
+  /// @param Node        The band to tile.
+  /// @param IsInnermost Whether @p Node is a simple innermost band.
   static isl::schedule_node applyTileBandOpt(isl::schedule_node Node,
                                              bool IsInnermost);
 
@@ -619,9 +606,9 @@ static bool isOneTimeParentBandNode(isl::schedule_node Node) {
   return true;
 }
 
-/// Check whether an outer band has a tileable child and a parameter-independent
-/// schedule over a subtree without anchored nodes.
+/// Check the additional requirements for tiling an outer band.
 static bool isTileableOuterBand(isl::schedule_node Node) {
+  // Tiling an inner band inserts a mark between it and its parent.
   isl::schedule_node Child = Node.child(0);
   while (Child.isa<isl::schedule_node_mark>())
     Child = Child.child(0);
@@ -630,16 +617,14 @@ static bool isTileableOuterBand(isl::schedule_node Node) {
       !Child.isa<isl::schedule_node_band>())
     return false;
 
-  // isl cannot tile a band above an extension node, as inserted by the
-  // optimization of matrix multiplications.
+  // isl cannot tile a band with an anchored subtree. For example, matrix
+  // packing introduces extension nodes for the copy statements.
   if (!Node.is_subtree_anchored().is_false())
     return false;
 
-  // If the schedule of the band depends on parameters, the statements in it are
-  // typically shifted against each other by parametric offsets. The tile
-  // boundaries of each statement then depend on the parameters modulo the tile
-  // size, and the AST generator has to distinguish all these cases for every
-  // loop nested in the band, which blows up the generated code.
+  // If a parameter shifts one statement relative to another, the AST generator
+  // may need a copy of the inner loops for each possible value of the shift
+  // modulo the tile size.
   isl::union_map Partial = isl::union_map::from(
       Node.as<isl::schedule_node_band>().get_partial_schedule());
   isl::map_list Maps = Partial.get_map_list();
@@ -722,8 +707,7 @@ ScheduleTreeOptimizer::applyTileBandOpt(isl::schedule_node Node,
       Node = isolateCompleteTiles(Node, Sizes);
   }
 
-  // Register tiling unrolls the point loops, which would duplicate the loops
-  // nested in them.
+  // Unrolling an outer band's point loops would duplicate the inner loop nest.
   if (RegisterTiling && IsInnermost) {
     SmallVector<int, 4> Sizes;
     if (IsolateCompleteRegisterTiles)
@@ -961,8 +945,8 @@ ScheduleTreeOptimizer::optimizeBand(__isl_take isl_schedule_node *NodeArg,
       return (isl::schedule_node()).release();
   }
 
-  // Resume the bottom-up traversal at the root of the transformed subtree so
-  // it visits the original parent after processing this band.
+  // Return the root of the transformed subtree so the bottom-up traversal
+  // skips the newly created bands.
   isl::size NewDepth = Node.get_tree_depth();
   if (Depth.is_error() || NewDepth.is_error())
     return nullptr;

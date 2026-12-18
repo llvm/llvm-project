@@ -3,8 +3,6 @@
 ; RUN: opt %loadNPMPolly '-passes=polly-custom<simplify-0;optree;delicm;simplify-1;opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -plugin-arg=Polly,-polly-register-tiling -disable-output < %s | FileCheck %s
 ; RUN: opt %loadNPMPolly '-passes=polly-custom<simplify-0;optree;delicm;simplify-1;opt-isl;ast>' -plugin-arg=Polly,-polly-print-ast -plugin-arg=Polly,-polly-vectorizer=stripmine -disable-output < %s | FileCheck %s --check-prefix=VECT
 ;
-; Tile a permutable band even though it contains another loop.
-;
 ;    void trmm(int m, int n, float alpha, float A[restrict m][m],
 ;              float B[restrict m][n]) {
 ;      for (int i = 0; i < m; i++)
@@ -15,12 +13,11 @@
 ;        }
 ;    }
 ;
-; After DeLICM has mapped the accumulator to B[i][j], the scheduler puts the
-; loops over j and i + k into a permutable band whose child is the band of the
-; triangular loop over i. Only innermost bands used to be tiled, which left the
-; main loop nest untiled.
+; After DeLICM maps the accumulator to B[i][j], the scheduler forms a
+; permutable band (j, k - 1) around the loop over i. Tile this band, but
+; leave its point loops intact when register tiling or prevectorization
+; is enabled.
 ;
-; Register tiling and prevectorization must leave the outer point loops intact.
 ; VECT: // 1st level tiling - Tiles
 ; VECT: for (int c0 = 0; c0 <= floord(n - 1, 32); c0 += 1)
 ; VECT: for (int c1 = 0; c1 <= floord(m - 2, 32); c1 += 1) {
