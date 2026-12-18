@@ -72,6 +72,30 @@ func.func @avx512_mask_scalef_2d(%a: vector<2x8xf32>, %k: i16) -> vector<2x8xf32
 
 // -----
 
+func.func @avx512_mask_rndscale_imm_range(%a: vector<16xf32>, %m: i16) -> vector<16xf32> {
+  // expected-error@+1 {{'x86.avx512.mask.rndscale' op attribute 'k' failed to satisfy constraint: 32-bit signless integer attribute whose value is non-negative whose maximum value is 255}}
+  %0 = x86.avx512.mask.rndscale %a, 256, %a, %m : vector<16xf32>
+  return %0 : vector<16xf32>
+}
+
+// -----
+
+func.func @avx512_mask_rndscale_rounding(%a: vector<16xf32>, %m: i16) -> vector<16xf32> {
+  // expected-error@+1 {{'x86.avx512.mask.rndscale' op attribute 'rounding' failed to satisfy constraint}}
+  %0 = x86.avx512.mask.rndscale %a, 15, %a, %m, 9 : vector<16xf32>
+  return %0 : vector<16xf32>
+}
+
+// -----
+
+func.func @avx512_mask_scalef_rounding(%a: vector<8xf64>, %k: i8) -> vector<8xf64> {
+  // expected-error@+1 {{'x86.avx512.mask.scalef' op attribute 'rounding' failed to satisfy constraint}}
+  %0 = x86.avx512.mask.scalef %a, %a, %a, %k, 12 : vector<8xf64>
+  return %0 : vector<8xf64>
+}
+
+// -----
+
 func.func @avx512_vp2intersect_scalable(%a: vector<[16]xi32>) -> (vector<[16]xi1>, vector<[16]xi1>) {
   // expected-error@+1 {{custom op 'x86.avx512.vp2intersect' 'a' must be fixed-length vector of 32-bit signless integer or 64-bit signless integer values of length 16/8 of ranks 1, but got 'vector<[16]xi32>'}}
   %0, %1 = x86.avx512.vp2intersect %a, %a : vector<[16]xi32>

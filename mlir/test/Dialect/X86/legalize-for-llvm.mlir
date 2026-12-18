@@ -9,11 +9,12 @@ func.func @avx512_mask_rndscale(
   -> (vector<16xf32>, vector<8xf64>)
 {
   // CHECK: %[[K:.+]] = llvm.mlir.constant(15 : i32) : i32
-  // CHECK: %[[RND:.+]] = llvm.mlir.constant(42 : i32) : i32
-  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.rndscale.ps.512"(%[[SRC]], %[[K]], %[[A]], %[[MASK16]], %[[RND]])
-  %0 = x86.avx512.mask.rndscale %src, 15, %a, %imm_i16, 42 : vector<16xf32>
-  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.rndscale.pd.512"
-  %1 = x86.avx512.mask.rndscale %b, 15, %b, %imm_i8, 42 : vector<8xf64>
+  // CHECK: %[[RND:.+]] = llvm.mlir.constant(8 : i32) : i32
+  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.rndscale.ps.512"(%[[A]], %[[K]], %[[SRC]], %[[MASK16]], %[[RND]])
+  %0 = x86.avx512.mask.rndscale %src, 15, %a, %imm_i16, 8 : vector<16xf32>
+  // CHECK: %[[DEF:.+]] = llvm.mlir.constant(4 : i32) : i32
+  // CHECK: llvm.call_intrinsic "llvm.x86.avx512.mask.rndscale.pd.512"({{.*}}, %[[DEF]])
+  %1 = x86.avx512.mask.rndscale %b, 15, %b, %imm_i8 : vector<8xf64>
 
   return %0, %1 : vector<16xf32>, vector<8xf64>
 }
