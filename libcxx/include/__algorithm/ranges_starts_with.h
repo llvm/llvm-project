@@ -9,8 +9,7 @@
 #ifndef _LIBCPP___ALGORITHM_RANGES_STARTS_WITH_H
 #define _LIBCPP___ALGORITHM_RANGES_STARTS_WITH_H
 
-#include <__algorithm/in_in_result.h>
-#include <__algorithm/ranges_mismatch.h>
+#include <__algorithm/mismatch.h>
 #include <__config>
 #include <__functional/identity.h>
 #include <__functional/ranges_operations.h>
@@ -49,15 +48,9 @@ struct __starts_with {
       _Pred __pred   = {},
       _Proj1 __proj1 = {},
       _Proj2 __proj2 = {}) {
-    return __mismatch::__go(
-               std::move(__first1),
-               std::move(__last1),
-               std::move(__first2),
-               std::move(__last2),
-               __pred,
-               __proj1,
-               __proj2)
-               .in2 == __last2;
+    return std::__mismatch4(
+               std::move(__first1), std::move(__last1), std::move(__first2), __last2, __pred, __proj1, __proj2)
+               .second == __last2;
   }
 
   template <input_range _Range1,
@@ -68,7 +61,7 @@ struct __starts_with {
     requires indirectly_comparable<iterator_t<_Range1>, iterator_t<_Range2>, _Pred, _Proj1, _Proj2>
   [[nodiscard]] static constexpr bool
   operator()(_Range1&& __range1, _Range2&& __range2, _Pred __pred = {}, _Proj1 __proj1 = {}, _Proj2 __proj2 = {}) {
-    return __mismatch::__go(
+    return std::__mismatch4(
                ranges::begin(__range1),
                ranges::end(__range1),
                ranges::begin(__range2),
@@ -76,7 +69,7 @@ struct __starts_with {
                __pred,
                __proj1,
                __proj2)
-               .in2 == ranges::end(__range2);
+               .second == ranges::end(__range2);
   }
 };
 inline namespace __cpo {
