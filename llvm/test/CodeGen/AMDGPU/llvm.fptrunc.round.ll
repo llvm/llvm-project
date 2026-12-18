@@ -435,7 +435,7 @@ define amdgpu_gs void @v_fptrunc_round_f32_to_f16_towardzero_multiple_calls(floa
 ; SDAG-NEXT:    v_cvt_pkrtz_f16_f32_e32 v4, v1, v0
 ; SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
 ; SDAG-NEXT:    v_cvt_f16_f32_e32 v1, v1
-; SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
+; SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
 ; SDAG-NEXT:    v_add_f16_e32 v0, v0, v4
 ; SDAG-NEXT:    v_add_f16_e32 v0, v1, v0
 ; SDAG-NEXT:    global_store_short v[2:3], v0, off
@@ -447,7 +447,7 @@ define amdgpu_gs void @v_fptrunc_round_f32_to_f16_towardzero_multiple_calls(floa
 ; GFX11-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v5, v1, s0
 ; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
 ; GFX11-SDAG-NEXT:    v_cvt_f16_f32_e64 v0.l, v1
-; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
+; GFX11-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
 ; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_add_f16_e32 v0.h, v4.l, v5.l
 ; GFX11-SDAG-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.h
@@ -460,7 +460,7 @@ define amdgpu_gs void @v_fptrunc_round_f32_to_f16_towardzero_multiple_calls(floa
 ; GFX11-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v5, v1, v0
 ; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
 ; GFX11-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.l, v1
-; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
+; GFX11-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
 ; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_add_f16_e32 v0.h, v4.l, v5.l
 ; GFX11-GISEL-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.h
@@ -473,7 +473,7 @@ define amdgpu_gs void @v_fptrunc_round_f32_to_f16_towardzero_multiple_calls(floa
 ; GISEL-NEXT:    v_cvt_pkrtz_f16_f32_e32 v4, v1, v0
 ; GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 1
 ; GISEL-NEXT:    v_cvt_f16_f32_e32 v1, v1
-; GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 2), 0
+; GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_MODE, 2, 1), 0
 ; GISEL-NEXT:    v_add_f16_e32 v0, v0, v4
 ; GISEL-NEXT:    v_add_f16_e32 v0, v1, v0
 ; GISEL-NEXT:    global_store_short v[2:3], v0, off
@@ -485,7 +485,7 @@ define amdgpu_gs void @v_fptrunc_round_f32_to_f16_towardzero_multiple_calls(floa
 ; GFX12-SDAG-NEXT:    v_cvt_pk_rtz_f16_f32_e64 v5, v1, s0
 ; GFX12-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 2, 1), 1
 ; GFX12-SDAG-NEXT:    v_cvt_f16_f32_e64 v0.l, v1
-; GFX12-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 2, 2), 0
+; GFX12-SDAG-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 2, 1), 0
 ; GFX12-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-SDAG-NEXT:    v_add_f16_e32 v0.h, v4.l, v5.l
 ; GFX12-SDAG-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.h
@@ -498,7 +498,7 @@ define amdgpu_gs void @v_fptrunc_round_f32_to_f16_towardzero_multiple_calls(floa
 ; GFX12-GISEL-NEXT:    v_cvt_pk_rtz_f16_f32_e32 v5, v1, v0
 ; GFX12-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 2, 1), 1
 ; GFX12-GISEL-NEXT:    v_cvt_f16_f32_e64 v0.l, v1
-; GFX12-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 2, 2), 0
+; GFX12-GISEL-NEXT:    s_setreg_imm32_b32 hwreg(HW_REG_WAVE_MODE, 2, 1), 0
 ; GFX12-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
 ; GFX12-GISEL-NEXT:    v_add_f16_e32 v0.h, v4.l, v5.l
 ; GFX12-GISEL-NEXT:    v_add_f16_e32 v0.l, v0.l, v0.h
