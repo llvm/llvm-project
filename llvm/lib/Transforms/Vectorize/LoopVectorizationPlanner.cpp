@@ -662,9 +662,11 @@ void VFSelectionContext::collectInLoopReductions() {
       continue;
 
     if (RecurrenceDescriptor::isFindLastRecurrenceKind(Kind)) {
-      InLoopReductions.insert(Phi);
+      if (Opts.prefer_inloop_reductions)
+        InLoopReductions.insert(Phi);
       continue;
     }
+
     // If the target would prefer this reduction to happen "in-loop", then we
     // want to record it as such.
     if (!Opts.prefer_inloop_reductions && !useOrderedReductions(RdxDesc) &&

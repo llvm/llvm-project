@@ -2127,10 +2127,9 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
 
     Cond = Builder.createFreeze(Cond);
 
-    // Extract last out of vector loop by preserving last active mask and data
-    if (0) {
-      // Add mask phi.
-      auto *MaskPHI = Builder.createWidenPhi(Plan.getFalse());
+    if (!PhiR->isInLoop()) {
+      VPBuilder HeaderBuilder = VPBuilder::getToInsertAfter(PhiR);
+      auto *MaskPHI = HeaderBuilder.createWidenPhi(Plan.getFalse());
 
       VPValue *AnyOf = Builder.createNaryOp(VPInstruction::AnyOf, Cond);
       VPValue *MaskSelect = Builder.createSelect(AnyOf, Cond, MaskPHI);
@@ -2150,13 +2149,13 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
                                RdxResult->getDebugLoc());
       RdxResult->replaceAllUsesWith(ExtractLastActive);
       RdxResult->eraseFromParent();
-    } else {
+    } // Extract last match IN-LOOP
+    else {
       VPValue *Extract =
           Builder.createNaryOp(VPInstruction::ExtractLastActive,
                                {PhiR, Op1, Cond}, SelectR->getDebugLoc());
       SelectR->replaceAllUsesWith(Extract);
       SelectR->eraseFromParent();
-      continue;
     }
   }
 
