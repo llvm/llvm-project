@@ -182,13 +182,13 @@ multiclass ACE_TOP_RND<bits<8> Opc, string Opstr, DAGOperand Src2RC> {
     def trr : I<Opc, MRMSrcReg4VOp3, (outs TILE:$dst),
                 (ins TILE:$src1, Src2RC:$src2, VR512:$src3),
                 !strconcat(Opstr, "\t{$src3, $src2, $dst|$dst, $src2, $src3}"),
-                []>, T8, PS, EVEX, VVVV, EVEX_V512;
+                []>, EVEX, VVVV, T8, PS, EVEX_V512;
     let Uses = [MXCSR] in
     def trrb : I<Opc, MRMSrcReg4VOp3, (outs TILE:$dst),
                  (ins TILE:$src1, Src2RC:$src2, VR512:$src3, AVX512RC:$rc),
                  !strconcat(Opstr,
                      "\t{$rc, $src3, $src2, $dst|$dst, $src2, $src3, $rc}"),
-                 []>, T8, PS, EVEX, VVVV, EVEX_V512, EVEX_B, EVEX_RC;
+                 []>, EVEX, VVVV, T8, PS, EVEX_V512, EVEX_B, EVEX_RC;
   }
 }
 
