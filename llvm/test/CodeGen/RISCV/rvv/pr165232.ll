@@ -13,16 +13,15 @@ define i1 @main(ptr %var_117, ptr %arrayinit.element3045, ptr %arrayinit.element
 ; CHECK-NEXT:    slli t0, t0, 4
 ; CHECK-NEXT:    sub sp, sp, t0
 ; CHECK-NEXT:    .cfi_escape 0x0f, 0x0d, 0x72, 0x00, 0x11, 0x10, 0x22, 0x11, 0x10, 0x92, 0xa2, 0x38, 0x00, 0x1e, 0x22 # sp + 16 + 16 * vlenb
-; CHECK-NEXT:    sd a0, 8(sp) # 8-byte Folded Spill
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 3
-; CHECK-NEXT:    add a0, sp, a0
-; CHECK-NEXT:    addi a0, a0, 16
-; CHECK-NEXT:    vs4r.v v12, (a0) # vscale x 32-byte Folded Spill
 ; CHECK-NEXT:    csrr t0, vlenb
-; CHECK-NEXT:    slli t0, t0, 2
-; CHECK-NEXT:    add a0, a0, t0
-; CHECK-NEXT:    vs4r.v v16, (a0) # vscale x 32-byte Folded Spill
+; CHECK-NEXT:    slli t0, t0, 3
+; CHECK-NEXT:    add t0, sp, t0
+; CHECK-NEXT:    addi t0, t0, 16
+; CHECK-NEXT:    vs4r.v v12, (t0) # vscale x 32-byte Folded Spill
+; CHECK-NEXT:    csrr t1, vlenb
+; CHECK-NEXT:    slli t1, t1, 2
+; CHECK-NEXT:    add t0, t0, t1
+; CHECK-NEXT:    vs4r.v v16, (t0) # vscale x 32-byte Folded Spill
 ; CHECK-NEXT:    vsetvli t0, zero, e8, m1, ta, ma
 ; CHECK-NEXT:    vmv4r.v v16, v8
 ; CHECK-NEXT:    vmv.v.i v9, 0
@@ -34,54 +33,37 @@ define i1 @main(ptr %var_117, ptr %arrayinit.element3045, ptr %arrayinit.element
 ; CHECK-NEXT:    vmv.v.i v15, 0
 ; CHECK-NEXT:    vsetivli zero, 0, e64, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v30, 0
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add a0, sp, a0
-; CHECK-NEXT:    ld t0, 56(a0)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add a0, sp, a0
-; CHECK-NEXT:    ld t1, 48(a0)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add a0, sp, a0
-; CHECK-NEXT:    ld t2, 40(a0)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add a0, sp, a0
-; CHECK-NEXT:    ld t3, 32(a0)
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add a0, sp, a0
-; CHECK-NEXT:    ld t4, 16(a0)
+; CHECK-NEXT:    csrr t0, vlenb
+; CHECK-NEXT:    slli t0, t0, 4
+; CHECK-NEXT:    add t0, sp, t0
+; CHECK-NEXT:    ld t0, 56(t0)
+; CHECK-NEXT:    csrr t1, vlenb
+; CHECK-NEXT:    slli t1, t1, 4
+; CHECK-NEXT:    add t1, sp, t1
+; CHECK-NEXT:    ld t1, 48(t1)
+; CHECK-NEXT:    csrr t2, vlenb
+; CHECK-NEXT:    slli t2, t2, 4
+; CHECK-NEXT:    add t2, sp, t2
+; CHECK-NEXT:    ld t2, 40(t2)
+; CHECK-NEXT:    csrr t3, vlenb
+; CHECK-NEXT:    slli t3, t3, 4
+; CHECK-NEXT:    add t3, sp, t3
+; CHECK-NEXT:    ld t3, 32(t3)
+; CHECK-NEXT:    csrr t4, vlenb
+; CHECK-NEXT:    slli t4, t4, 4
+; CHECK-NEXT:    add t4, sp, t4
+; CHECK-NEXT:    ld t4, 16(t4)
 ; CHECK-NEXT:    vmv1r.v v1, v9
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
 ; CHECK-NEXT:    vmv.v.i v29, 0
 ; CHECK-NEXT:    vmv1r.v v2, v9
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    slli a0, a0, 4
-; CHECK-NEXT:    add a0, sp, a0
-; CHECK-NEXT:    ld t5, 24(a0)
+; CHECK-NEXT:    csrr t5, vlenb
+; CHECK-NEXT:    slli t5, t5, 4
+; CHECK-NEXT:    add t5, sp, t5
+; CHECK-NEXT:    ld t5, 24(t5)
 ; CHECK-NEXT:    vmv1r.v v3, v9
-; CHECK-NEXT:    vmv1r.v v20, v9
-; CHECK-NEXT:    vmv1r.v v21, v10
-; CHECK-NEXT:    vmv1r.v v22, v11
-; CHECK-NEXT:    vmv1r.v v23, v12
-; CHECK-NEXT:    vmv1r.v v24, v13
-; CHECK-NEXT:    vmv1r.v v25, v14
-; CHECK-NEXT:    vmv1r.v v26, v15
 ; CHECK-NEXT:    addi t6, sp, 16
-; CHECK-NEXT:    vs1r.v v19, (t6) # vscale x 8-byte Folded Spill
-; CHECK-NEXT:    csrr a0, vlenb
-; CHECK-NEXT:    add t6, t6, a0
-; CHECK-NEXT:    vs4r.v v20, (t6) # vscale x 32-byte Folded Spill
-; CHECK-NEXT:    slli a0, a0, 2
-; CHECK-NEXT:    add t6, t6, a0
-; CHECK-NEXT:    vs2r.v v24, (t6) # vscale x 16-byte Folded Spill
-; CHECK-NEXT:    srli a0, a0, 1
-; CHECK-NEXT:    add t6, t6, a0
-; CHECK-NEXT:    ld a0, 8(sp) # 8-byte Folded Reload
-; CHECK-NEXT:    vs1r.v v26, (t6) # vscale x 8-byte Folded Spill
+; CHECK-NEXT:    vs8r.v v8, (t6) # vscale x 64-byte Folded Spill
 ; CHECK-NEXT:    vmv1r.v v4, v9
 ; CHECK-NEXT:    vmclr.m v28
 ; CHECK-NEXT:    li t6, 1023
