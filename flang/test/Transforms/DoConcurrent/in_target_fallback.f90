@@ -5,7 +5,8 @@
 ! the conditions and the reasons for them.
 !
 ! OpenMP requires a teams construct nested in a target to be the only thing
-! in it, and code outside the teams region would run once per team. So
+! in it, and code outside the teams region would run on every thread of every
+! team (the pass emits an SPMD kernel). So
 ! whenever the loop is not directly in the target's body, or the target
 ! contains other code that must not be repeated (a store, another loop), or
 ! the loop's bounds read memory (e.g. a mapped `n`: re-reading it in every
@@ -35,7 +36,7 @@
 ! RUN:   -fopenmp-is-target-device -fdo-concurrent-to-openmp=device %s -o - \
 ! RUN: | FileCheck %s
 
-! A store (`x = 2.0`) precedes the loop: it must not run once per team.
+! A store (`x = 2.0`) precedes the loop: it must not run on every thread.
 subroutine stmt_before_loop(a, x)
   implicit none
   integer :: i

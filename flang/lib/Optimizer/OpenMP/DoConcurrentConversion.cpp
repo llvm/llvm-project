@@ -568,8 +568,9 @@ enum class EmissionContext {
   /// Offload requested and the loop is inside a target region written by the
   /// user, but a teams nest is not possible there: the loop is not directly in
   /// the target's body (e.g. it is inside an `if` or a sequential loop in the
-  /// target), or the target also contains other code that must not run once
-  /// per team (stores, calls, allocations, another loop). OpenMP requires a
+  /// target), or the target also contains other code that must not be run
+  /// repeatedly, as code outside the teams region would be (stores, calls,
+  /// allocations, another loop). OpenMP requires a
   /// `teams` construct nested in a `target` to be the only thing in it.
   ///
   /// Falls back to the same nest as `Host`, placed inside the target region:
@@ -622,17 +623,24 @@ static bool privatizesOnParallel(EmissionContext ctx) {
   return distributesAcrossTeams(ctx);
 }
 
-/// Returns true if \p op can be executed once per team instead of once
-/// without changing the program's results: \p op (including any ops nested
-/// in its regions) either has no memory effects, only reads memory, or only
-/// touches flang's `fir::DebuggingResource` (which is how `hlfir.declare` /
+/// Returns true if \p op can be executed many times instead of once without
+/// changing the program's results: \p op (including any ops nested in its
+/// regions) either has no memory effects, only reads memory, or only touches
+/// flang's `fir::DebuggingResource` (which is how `hlfir.declare` /
 /// `fir.declare` model their effect; declaring a variable allocates nothing
 /// at run time).
+///
+/// Used for the code left in a user's target region before the teams region
+/// the pass creates. In the SPMD kernel the pass emits, every thread of every
+/// team runs that code. (In a generic kernel, each team's main thread would
+/// run it, once per team.) Whether a read is also safe when the loop may
+/// write the location concurrently is a separate question, answered by
+/// condition 4 of canEmitTeamsInTarget.
 ///
 /// Anything that writes, allocates or frees real memory (e.g. `fir.store`,
 /// `fir.alloca`, `hlfir.assign`), and any op whose effects are unknown (e.g. a
 /// `fir.call`), is rejected.
-static bool isSafeToRunPerTeam(mlir::Operation *op) {
+static bool isSafeToRunRepeatedly(mlir::Operation *op) {
   std::optional<llvm::SmallVector<mlir::MemoryEffects::EffectInstance>>
       effects = mlir::getEffectsRecursively(op);
   // No memory effect interface somewhere in `op`: effects are unknown.
@@ -906,10 +914,14 @@ collectHostEvaluableBoundComputations(fir::DoConcurrentOp loop,
 /// the target region contains, besides the loop, the `hlfir.declare` ops of
 /// the mapped variables and a `fir.load` of `n` computing the upper bound.
 /// What actually matters is the consequence of the rule: code that is inside
-/// the target but outside the teams region is executed once per team. Reads
-/// and pure computation are harmless when repeated, writes and calls are not
-/// (`x = x + 1` would run once per team). Therefore a teams nest is emitted
-/// only if:
+/// the target but outside the teams region is executed many times. In the
+/// SPMD kernel the pass emits (see TeamsInUserTarget), every thread of every
+/// team runs it, at different times; in a generic kernel, each team's main
+/// thread would. Pure computation is harmless when repeated, writes and
+/// calls are not (`x = x + 1` would run once per thread). Reads are harmless
+/// when repeated only if the loop cannot write what they read, since a
+/// thread may run them after other threads have started iterating (see
+/// condition 4). Therefore a teams nest is emitted only if:
 ///
 ///   1. \p loop is directly in the body of \p targetOp (not inside an
 ///      `fir.if`, a sequential loop, or another OpenMP construct within the
@@ -919,8 +931,8 @@ collectHostEvaluableBoundComputations(fir::DoConcurrentOp loop,
 ///   3. every other op in the target's body exists only to serve the loop or
 ///      to declare a mapped variable: it is a declaration, or each of its
 ///      users is the loop, a declaration, or another such op (unused ops must
-///      be constants). In addition, each such op must be safe to run once per
-///      team (`isSafeToRunPerTeam`);
+///      be constants). In addition, each such op must be safe to run
+///      repeatedly, by every thread (`isSafeToRunRepeatedly`);
 ///   4. the computations the loop depends on do not read memory the loop may
 ///      write: (a) the loop's own computations (typically its bounds) read
 ///      memory only through by-copy snapshots (isByCopySnapshotLoad), e.g.
@@ -974,9 +986,9 @@ static bool canEmitTeamsInTarget(fir::DoConcurrentOp loop,
     if (&op == loop.getOperation() || mlir::isa<mlir::omp::TerminatorOp>(op))
       continue;
 
-    // Even code that only serves the loop is executed once per team, so it
-    // must not write, allocate or call anything.
-    if (!isSafeToRunPerTeam(&op))
+    // Even code that only serves the loop is executed by every thread of
+    // every team, so it must not write, allocate or call anything.
+    if (!isSafeToRunRepeatedly(&op))
       return false;
 
     // Declarations of variables (typically the mapped variables) are allowed

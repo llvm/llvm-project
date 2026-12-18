@@ -6,8 +6,9 @@
 // Besides the loop, the target body may only contain ops that serve the loop
 // (its bounds or values used in its body) or declare variables, plus
 // constants. Anything else, even a side-effect-free read, makes the pass fall
-// back: code outside the teams region is executed once per team on the GPU,
-// and OpenMP does not allow code between `target` and a nested `teams`.
+// back: code outside the teams region is executed by every thread of every
+// team in the SPMD kernel the pass emits, and OpenMP does not allow code
+// between `target` and a nested `teams`.
 //
 // The inputs are derived from the IR that flang produces for
 //
