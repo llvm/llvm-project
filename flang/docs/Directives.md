@@ -158,8 +158,9 @@ contains
   Two different alignments for one name are an error. The directive applies to
   the variable itself, not yet to the private copies of it that OpenMP and
   OpenACC data-sharing and reduction clauses, OpenMP `THREADPRIVATE` and
-  `DO CONCURRENT` locality and `REDUCE` specifiers create. Lowering warns
-  (`-Wignored-directive`) about the copies made for OpenMP privatization and
+  `DO CONCURRENT` locality and `REDUCE` specifiers create. The compiler warns
+  (`-Wignored-directive`) about the copies that the threads get of an OpenMP
+  `THREADPRIVATE` variable, about the copies made for OpenMP privatization and
   for OpenMP `REDUCTION` and `TASK_REDUCTION` clauses, for OpenACC `PRIVATE`,
   `FIRSTPRIVATE` and `REDUCTION` clauses, and for `DO CONCURRENT` `LOCAL` and
   `LOCAL_INIT` specifiers; the other copies are not diagnosed. A COFF object
