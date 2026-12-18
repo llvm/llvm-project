@@ -677,6 +677,12 @@ public:
                                     Context.getPointerType(OriginalTy)))
           return V;
     }
+
+    // Reading a nullptr_t always yields null, whatever bits it was cast from.
+    // Keep undefined values, so uninitialized uses are still reported.
+    if (CastTy->isNullPtrType() && !V.isUndef())
+      return VB.makeNullWithType(CastTy);
+
     return SValVisitor::Visit(V);
   }
   SVal VisitUndefinedVal(UndefinedVal V) { return V; }
