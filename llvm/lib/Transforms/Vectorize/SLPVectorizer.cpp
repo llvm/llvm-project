@@ -23193,7 +23193,9 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         }
         return CachedVFTy;
       };
-      SmallVector<GatherCandidate> Choices;
+      SmallVector<
+          std::tuple<InstructionCost, const TreeEntry *, const TreeEntry *>>
+          Choices;
       // The shuffle of the values from the nodes and the inserts of the others.
       auto AddChoice = [&](unsigned I1, std::optional<unsigned> I2) {
         const TreeEntry *TE1 = Nodes[I1];
@@ -23246,7 +23248,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
           if (!Cost.isValid() || Cost > BuildVectorCost)
             return;
         }
-        Choices.emplace_back(Cost, GatherChoice(Choice));
+        Choices.emplace_back(Cost, TE1, TE2);
       };
       // Only the nodes with the most lanes are paired to limit the compile
       // time.
@@ -23274,9 +23276,12 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       // Only a few cheapest candidates are priced for the whole node to limit
       // the compile time.
       constexpr unsigned MaxCandidates = 4;
-      Choices.truncate(std::min<size_t>(Choices.size(), MaxCandidates));
-      Candidates.append(std::make_move_iterator(Choices.begin()),
-                        std::make_move_iterator(Choices.end()));
+      for (const auto &[Cost, TE1, TE2] :
+           ArrayRef(Choices).take_front(MaxCandidates)) {
+        Candidates.emplace_back(Cost, GatherChoice(1, TE1));
+        if (TE2)
+          Candidates.back().second.push_back(TE2);
+      }
     }
     if (!Entries.empty() && MustCover.isZero())
       Candidates.emplace_back(BuildVectorCost, GatherChoice());
