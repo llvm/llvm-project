@@ -1385,6 +1385,12 @@ public:
   /// the same callee.
   void moveAdditionalCallInfo(const MachineInstr *Old, const MachineInstr *New);
 
+  /// Merge the call site info of \p Other into that of \p MI. This function is
+  /// used when \p Other is merged into the identical call instruction \p MI,
+  /// for example by tail merging. The merged call can call the callees of both
+  /// calls, so they stay known only if they are known for both.
+  void mergeCallSiteInfo(const MachineInstr *MI, const MachineInstr *Other);
+
   unsigned getNewDebugInstrNum() {
     return ++DebugInstrNumberingCount;
   }

@@ -885,6 +885,10 @@ mergeOperations(MachineBasicBlock::iterator MBBIStartPos,
     // Drop undef flags if they aren't present in all merged instructions.
     mergeUndefFlag(*MBBICommon, *MBBI);
 
+    // The merged call can call the callees of both calls.
+    if (MBBICommon->shouldUpdateAdditionalCallInfo())
+      MBB->getParent()->mergeCallSiteInfo(&*MBBICommon, &*MBBI);
+
     ++MBBI;
     ++MBBICommon;
   }
