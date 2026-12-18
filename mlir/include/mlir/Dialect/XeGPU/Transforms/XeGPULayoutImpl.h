@@ -471,8 +471,9 @@ DistributeLayoutAttr setupPrefetchNdAnchorLayout(LayoutKind layoutKind,
 /// `lowLevelAnchorLayout` carries only levels below `layoutKind` (e.g.
 /// inst_data for LayoutKind::Subgroup); an anchor that already has the
 /// `layoutKind` level is used as is by propagation and never reaches here.
-/// For LayoutKind::Subgroup, the user's inst_data is kept on the chosen
-/// sg_data; returns null if sg_data is not a multiple of it.
+/// For LayoutKind::Subgroup, the user's inst_data is kept on the consumer's
+/// sg_data, or on a grid chosen to fit it if there is no consumer; returns
+/// null if sg_data is not a multiple of it.
 DistributeLayoutAttr
 setupLoadNdAnchorLayout(LayoutKind layoutKind, VectorType vectorTy,
                         DistributeLayoutAttr consumerLayout, int numSg,
@@ -493,7 +494,8 @@ setupDpasLayout(LayoutKind layoutKind, VectorType aTy, VectorType bTy,
 ///     K dim broadcast (each subgroup holds the full K extent).
 ///   - InstData: A / B take the C/D M / N inst_data and the uArch K; the
 ///     result carries only inst_data (see completeDpasLaneLayoutFromInstData).
-///   - Lane: A / B use the default DPAS lane layouts.
+///   - Lane: A / B use the default DPAS lane layouts; the C/D lane layout
+///     must be the native one.
 /// Returns nullopt if the C/D layout cannot be realized by DPAS.
 std::optional<std::pair<DistributeLayoutAttr, DistributeLayoutAttr>>
 inferDpasABLayoutsFromCD(LayoutKind layoutKind, DistributeLayoutAttr cdLayout,

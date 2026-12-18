@@ -1860,13 +1860,20 @@ xegpu::inferDpasABLayoutsFromCD(xegpu::LayoutKind layoutKind,
   }
 
   if (layoutKind == xegpu::LayoutKind::Lane) {
-    // The DPAS lane layouts depend only on the operand types.
+    // The DPAS lane layouts depend only on the operand types, so the default
+    // A / B layouts pair only with the native C/D lane layout.
     auto layouts =
         setupDpasLayout(layoutKind, aTy, bTy, cdTy, /*consumerLayout=*/nullptr,
                         /*numSg=*/0, uArch);
     if (!layouts)
       return std::nullopt;
-    return std::make_pair(std::get<0>(*layouts), std::get<1>(*layouts));
+    auto [aLayout, bLayout, nativeCDLayout] = *layouts;
+    if (cdLayout.getEffectiveLaneLayoutAsInt() !=
+            nativeCDLayout.getEffectiveLaneLayoutAsInt() ||
+        cdLayout.getEffectiveLaneDataAsInt() !=
+            nativeCDLayout.getEffectiveLaneDataAsInt())
+      return std::nullopt;
+    return std::make_pair(aLayout, bLayout);
   }
   return std::nullopt;
 }
@@ -2157,12 +2164,26 @@ xegpu::DistributeLayoutAttr xegpu::setupLoadNdAnchorLayout(
                 xegpu::uArch::InstructionKind::Subgroup2DBlockLoad));
     if (!uArchInstruction)
       return nullptr;
-    auto layout = setupDefault2DBlockIOLayout(layoutKind, resVecTy.getShape(),
-                                              resVecTy.getElementType(), numSg,
-                                              uArchInstruction, uArch);
-    if (layoutKind == xegpu::LayoutKind::Subgroup)
-      return keepUserInstData(layout);
-    return layout;
+    // Without a consumer to follow, pick the grid that fits the user's
+    // instruction tile.
+    if (layoutKind == xegpu::LayoutKind::Subgroup && lowLevelAnchorLayout) {
+      SmallVector<int64_t> userSpecifiedInstData =
+          lowLevelAnchorLayout.getEffectiveInstDataAsInt();
+      if (!userSpecifiedInstData.empty()) {
+        ArrayRef<int64_t> dataShape = resVecTy.getShape();
+        if (userSpecifiedInstData.size() != dataShape.size())
+          return nullptr;
+        auto sgLayouts =
+            getSgLayoutCandidates(dataShape, userSpecifiedInstData, numSg);
+        if (sgLayouts.empty())
+          return nullptr;
+        return keepUserInstData(
+            buildSgLayout(resVecTy.getContext(), dataShape, sgLayouts.front()));
+      }
+    }
+    return setupDefault2DBlockIOLayout(layoutKind, resVecTy.getShape(),
+                                       resVecTy.getElementType(), numSg,
+                                       uArchInstruction, uArch);
   }
   if (layoutKind == xegpu::LayoutKind::Subgroup) {
     assert(consumerLayout.isForWorkgroup() &&

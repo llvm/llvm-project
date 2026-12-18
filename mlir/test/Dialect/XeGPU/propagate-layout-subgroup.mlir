@@ -933,7 +933,7 @@ gpu.module @test {
 // -----
 
 // A load_nd that specifies only inst_data keeps it on the consumer's subgroup
-// layout, or on the default block load layout if there is no consumer.
+// layout, or on a grid chosen to fit it if there is no consumer.
 gpu.module @test {
   // CHECK-LABEL: gpu.func @load_inst_data_reuses_consumer_grid
   // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [8, 64], inst_data = [8, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
@@ -944,6 +944,17 @@ gpu.module @test {
       : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
     xegpu.store_nd %v, %dstd[0, 0] <{layout = #xegpu.layout<sg_layout = [8, 1], sg_data = [8, 64]>}>
       : vector<64x64xf16>, !xegpu.tensor_desc<64x64xf16>
+    gpu.return
+  }
+
+  // The default [2, 4] grid gives sg_data [32, 16], which [8, 32] does not
+  // divide, so the [4, 2] grid is chosen instead.
+  // CHECK-LABEL: gpu.func @load_wide_inst_data_no_consumer
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<sg_layout = [4, 2], sg_data = [16, 32], inst_data = [8, 32]>}>
+  gpu.func @load_wide_inst_data_no_consumer(%src: memref<64x64xf16>) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    %srcd = xegpu.create_nd_tdesc %src : memref<64x64xf16> -> !xegpu.tensor_desc<64x64xf16>
+    %v = xegpu.load_nd %srcd[0, 0] <{layout = #xegpu.layout<inst_data = [8, 32]>}>
+      : !xegpu.tensor_desc<64x64xf16> -> vector<64x64xf16>
     gpu.return
   }
 
