@@ -112,10 +112,12 @@ public:
   /// Sema::FunctionScopeInfo for later use in synthesized calls to the
   /// SYCL runtime library after the function body has been parsed.
   ///
-  /// KernelLaunchIdExpr stores an expression for the (probably unresolved)
-  /// lookup of 'sycl_kernel_launch'.
+  /// KernelLaunchIdExpr and ReifyKernelParamsIdExpr store an expression for
+  /// the (probably unresolved) lookup of 'sycl_kernel_launch' and
+  /// 'sycl_reify_kernel_parameters'.
   struct SYCLKernelCallStmtASTFragments {
-    Expr *KernelLaunchIdExpr;
+    Expr *KernelLaunchIdExpr = nullptr;
+    Expr *ReifyKernelParamsIdExpr = nullptr;
   };
 
   /// BuildSYCLKernelCallStmtASTFragments builds portions of the AST needed

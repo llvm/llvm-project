@@ -14,6 +14,7 @@
 
 #include "clang/AST/ODRHash.h"
 
+#include "clang/AST/Attr.h"
 #include "clang/AST/DeclVisitor.h"
 #include "clang/AST/NestedNameSpecifier.h"
 #include "clang/AST/TypeVisitor.h"
@@ -628,6 +629,10 @@ void ODRHash::AddCXXRecordDecl(const CXXRecordDecl *Record) {
       }
     }
   }
+
+  // Require matching SYCL attributes.
+  AddBoolean(
+      Record->getMostRecentDecl()->hasAttr<SYCLReifiedKernelParameterAttr>());
 
   ID.AddInteger(Decls.size());
   for (auto SubDecl : Decls) {
