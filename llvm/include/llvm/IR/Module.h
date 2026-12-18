@@ -15,6 +15,7 @@
 #define LLVM_IR_MODULE_H
 
 #include "llvm-c/Types.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -692,16 +693,38 @@ public:
 #endif
   }
 
+  /// Reserve space for at least \p NumGUIDs insertGUID() calls.
+  void reserveGUIDs(unsigned NumGUIDs) { ValueToGUIDMap.reserve(NumGUIDs); }
+
 private:
-  /// Do not transfer GUID of a value to the value it is being RAUWed with.
-  struct GUIDMapConfig : ValueMapConfig<const Value *> {
-    enum { FollowRAUW = false };
-  };
+  /// Forget the GUID recorded for \p V, if any. Called when a global value is
+  /// removed from this module's lists so the map never holds a dangling key.
+  void eraseGUID(const Value *V) {
+    if (!ValueToGUIDMap.empty())
+      ValueToGUIDMap.erase(V);
+  }
+
+  /// Move the GUID recorded for \p V in \p From, if any, into this module.
+  /// Called when a global is spliced from one module's list into another's.
+  void transferGUID(Module &From, const Value *V) {
+    if (From.ValueToGUIDMap.empty())
+      return;
+    auto It = From.ValueToGUIDMap.find(V);
+    if (It == From.ValueToGUIDMap.end())
+      return;
+    ValueToGUIDMap[V] = It->second;
+    From.ValueToGUIDMap.erase(It);
+  }
 
   /// A mapping directly from Value to GUID. Populated from bitcode
   /// (MODULE_CODE_GUIDLIST). Necessary for lazy-loading modules, where we
   /// don't load metadata.
-  ValueMap<const Value *, GlobalValue::GUID, GUIDMapConfig> ValueToGUIDMap;
+  ///
+  /// This is a plain DenseMap rather than a ValueMap: the GUID must not follow
+  /// RAUW, and entries are erased explicitly when a global leaves the module
+  /// (see SymbolTableListTraits::removeNodeFromList), which avoids a
+  /// CallbackVH per global on insertion and on module teardown.
+  DenseMap<const Value *, GlobalValue::GUID> ValueToGUIDMap;
 
   /// @}
   /// @name Direct access to the globals list, functions list, and symbol table

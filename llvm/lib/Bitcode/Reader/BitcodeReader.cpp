@@ -4123,6 +4123,10 @@ Error BitcodeReader::globalCleanup() {
     TheModule->insertGlobalVariable(Pair.second);
   }
 
+  unsigned NumGUIDs = llvm::count_if(
+      GUIDList, [](GlobalValue::GUID GUID) { return GUID != 0; });
+  if (NumGUIDs)
+    TheModule->reserveGUIDs(NumGUIDs);
   for (size_t ValueID = 0; ValueID < GUIDList.size(); ValueID++) {
     const auto GUID = GUIDList[ValueID];
     if (GUID == 0)
