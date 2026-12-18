@@ -81,8 +81,9 @@ define <2 x bfloat> @sitofp_v2i64_to_v2bf16(<2 x i64> %a) {
 ; BF16-NEXT:    vmovq %xmm0, %rcx
 ; BF16-NEXT:    vcvtsi2ss %rcx, %xmm15, %xmm0
 ; BF16-NEXT:    vcvtneps2bf16 %xmm0, %xmm0
-; BF16-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; BF16-NEXT:    vpblendw {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3,4,5,6,7]
+; BF16-NEXT:    vmovd %xmm0, %ecx
+; BF16-NEXT:    movzwl %cx, %ecx
+; BF16-NEXT:    vmovd %ecx, %xmm0
 ; BF16-NEXT:    vpinsrw $1, %eax, %xmm0, %xmm0
 ; BF16-NEXT:    retq
 ;
@@ -116,8 +117,9 @@ define <4 x bfloat> @sitofp_v4i64_to_v4bf16(<4 x i64> %a) {
 ; BF16-NEXT:    vmovq %xmm0, %rsi
 ; BF16-NEXT:    vcvtsi2ss %rsi, %xmm15, %xmm0
 ; BF16-NEXT:    vcvtneps2bf16 %xmm0, %xmm0
-; BF16-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; BF16-NEXT:    vpblendw {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3,4,5,6,7]
+; BF16-NEXT:    vmovd %xmm0, %esi
+; BF16-NEXT:    movzwl %si, %esi
+; BF16-NEXT:    vmovd %esi, %xmm0
 ; BF16-NEXT:    vpinsrw $1, %edx, %xmm0, %xmm0
 ; BF16-NEXT:    vpinsrw $2, %ecx, %xmm0, %xmm0
 ; BF16-NEXT:    vpinsrw $3, %eax, %xmm0, %xmm0
@@ -270,8 +272,9 @@ define <2 x bfloat> @uitofp_v2i64_to_v2bf16(<2 x i64> %a) {
 ; BF16-NEXT:    vmovq %xmm0, %rcx
 ; BF16-NEXT:    vcvtusi2ss %rcx, %xmm15, %xmm0
 ; BF16-NEXT:    vcvtneps2bf16 %xmm0, %xmm0
-; BF16-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; BF16-NEXT:    vpblendw {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3,4,5,6,7]
+; BF16-NEXT:    vmovd %xmm0, %ecx
+; BF16-NEXT:    movzwl %cx, %ecx
+; BF16-NEXT:    vmovd %ecx, %xmm0
 ; BF16-NEXT:    vpinsrw $1, %eax, %xmm0, %xmm0
 ; BF16-NEXT:    retq
 ;
@@ -305,8 +308,9 @@ define <4 x bfloat> @uitofp_v4i64_to_v4bf16(<4 x i64> %a) {
 ; BF16-NEXT:    vmovq %xmm0, %rsi
 ; BF16-NEXT:    vcvtusi2ss %rsi, %xmm15, %xmm0
 ; BF16-NEXT:    vcvtneps2bf16 %xmm0, %xmm0
-; BF16-NEXT:    vpxor %xmm1, %xmm1, %xmm1
-; BF16-NEXT:    vpblendw {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3,4,5,6,7]
+; BF16-NEXT:    vmovd %xmm0, %esi
+; BF16-NEXT:    movzwl %si, %esi
+; BF16-NEXT:    vmovd %esi, %xmm0
 ; BF16-NEXT:    vpinsrw $1, %edx, %xmm0, %xmm0
 ; BF16-NEXT:    vpinsrw $2, %ecx, %xmm0, %xmm0
 ; BF16-NEXT:    vpinsrw $3, %eax, %xmm0, %xmm0

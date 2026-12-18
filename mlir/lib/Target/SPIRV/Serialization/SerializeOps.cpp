@@ -109,12 +109,9 @@ LogicalResult Serializer::processConstantCompositeReplicateOp(
 LogicalResult Serializer::processSpecConstantOp(spirv::SpecConstantOp op) {
   if (auto resultID = prepareConstantScalar(op.getLoc(), op.getDefaultValue(),
                                             /*isSpec=*/true)) {
-    // Emit the OpDecorate instruction for SpecId.
-    if (auto specID = op->getDiscardableAttrOfType<IntegerAttr>("spec_id")) {
-      auto val = static_cast<uint32_t>(specID.getInt());
-      if (failed(emitDecoration(resultID, spirv::Decoration::SpecId, {val})))
+    for (NamedAttribute attr : op->getDiscardableAttrs())
+      if (failed(processDecoration(op.getLoc(), resultID, attr)))
         return failure();
-    }
 
     specConstIDMap[op.getSymName()] = resultID;
     return processName(resultID, op.getSymName());
@@ -799,6 +796,9 @@ Serializer::processGlobalVariableOp(spirv::GlobalVariableOp varOp) {
 }
 
 LogicalResult Serializer::processSelectionOp(spirv::SelectionOp selectionOp) {
+  if (selectionOp.getBody().empty())
+    return success();
+
   // Assign <id>s to all blocks so that branches inside the SelectionOp can
   // resolve properly.
   auto &body = selectionOp.getBody();
@@ -869,6 +869,9 @@ LogicalResult Serializer::processSelectionOp(spirv::SelectionOp selectionOp) {
 }
 
 LogicalResult Serializer::processLoopOp(spirv::LoopOp loopOp) {
+  if (loopOp.getBody().empty())
+    return success();
+
   // Assign <id>s to all blocks so that branches inside the LoopOp can resolve
   // properly. We don't need to assign for the entry block, which is just for
   // satisfying MLIR region's structural requirement.
@@ -1105,16 +1108,42 @@ Serializer::processOp<spirv::ExecutionModeIdOp>(spirv::ExecutionModeIdOp op) {
   operands.push_back(funcID);
   operands.push_back(static_cast<uint32_t>(op.getExecutionMode()));
 
-  for (Attribute refVal : op.getValues().getValue()) {
-    uint32_t id = getSpecConstID(cast<FlatSymbolRefAttr>(refVal).getValue());
-    if (!id)
-      return op.emitError("unknown <id> for specialization constant ")
-             << cast<FlatSymbolRefAttr>(refVal).getValue();
-
+  for (Attribute value : op.getValues().getValue()) {
+    uint32_t id = 0;
+    if (auto typeAttr = dyn_cast<TypeAttr>(value)) {
+      if (failed(processType(op.getLoc(), typeAttr.getValue(), id)))
+        return failure();
+    } else if (auto refVal = dyn_cast<FlatSymbolRefAttr>(value)) {
+      id = getSpecConstID(refVal.getValue());
+      if (!id)
+        return op.emitError("unknown <id> for specialization constant ")
+               << refVal.getValue();
+    } else {
+      id = prepareConstantScalar(op.getLoc(), value);
+      if (!id)
+        return op.emitError("unsupported value operand: ") << value;
+    }
     operands.push_back(id);
   }
   encodeInstructionInto(executionModes, spirv::Opcode::OpExecutionModeId,
                         operands);
+  return success();
+}
+
+template <>
+LogicalResult Serializer::processOp<spirv::INTELConstantFunctionPointerOp>(
+    spirv::INTELConstantFunctionPointerOp op) {
+  uint32_t &id = functionPointerIDMap[op.getFunction()];
+  if (!id) {
+    id = getNextID();
+    uint32_t typeID = 0;
+    if (failed(processType(op.getLoc(), op.getType(), typeID)))
+      return failure();
+    encodeInstructionInto(
+        typesGlobalValues, spirv::Opcode::OpConstantFunctionPointerINTEL,
+        {typeID, id, getOrCreateFunctionID(op.getFunction())});
+  }
+  valueIDMap[op.getResult()] = id;
   return success();
 }
 

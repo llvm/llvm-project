@@ -3,11 +3,11 @@
 
 ; An array of a composite. 
 
-; CHECK-SPIRV: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[str_S:%[0-9]+]] = OpString "S"
-; CHECK-SPIRV: [[comp:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeComposite [[str_S]]
-; CHECK-SPIRV: OpExtInst [[void]] [[ext]] DebugTypeArray [[comp]]
+; CHECK-SPIRV: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#str_S:]] = OpString "S"
+; CHECK-SPIRV: %[[#comp:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeComposite %[[#str_S]]
+; CHECK-SPIRV: OpExtInst %[[#void]] %[[#ext]] DebugTypeArray %[[#comp]]
 
 define spir_func void @test() !dbg !11 {
 entry:

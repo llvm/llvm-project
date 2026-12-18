@@ -77,6 +77,21 @@ define <vscale x 2 x i64> @masked_zload_passthru(ptr %src, <vscale x 2 x i1> %ma
   ret <vscale x 2 x i64> %ext
 }
 
+; The zero extension in register must also apply to the pass-through lanes.
+define <vscale x 2 x double> @masked_zload_passthru_uitofp(ptr %src, <vscale x 2 x i1> %mask, <vscale x 2 x i32> %passthru) {
+; CHECK-LABEL: masked_zload_passthru_uitofp:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ld1w { z1.d }, p0/z, [x0]
+; CHECK-NEXT:    and z0.d, z0.d, #0xffffffff
+; CHECK-NEXT:    mov z0.d, p0/m, z1.d
+; CHECK-NEXT:    ptrue p0.d
+; CHECK-NEXT:    ucvtf z0.d, p0/m, z0.d
+; CHECK-NEXT:    ret
+  %load = call <vscale x 2 x i32> @llvm.masked.load.nxv2i32(ptr %src, i32 4, <vscale x 2 x i1> %mask, <vscale x 2 x i32> %passthru)
+  %res = uitofp <vscale x 2 x i32> %load to <vscale x 2 x double>
+  ret <vscale x 2 x double> %res
+}
+
 ; Return type requires splitting
 define <vscale x 8 x i64> @masked_zload_nxv8i16(ptr %a, <vscale x 8 x i1> %mask) {
 ; CHECK-LABEL: masked_zload_nxv8i16:
@@ -258,6 +273,19 @@ define <vscale x 2 x i64> @masked_load_frozen_before_zext(ptr %src, <vscale x 2 
 ; CHECK-NEXT:    ld1b { z0.d }, p0/z, [x0]
 ; CHECK-NEXT:    ret
   %load = call <vscale x 2 x i8> @llvm.masked.load.nxv2i8(ptr %src, i32 1, <vscale x 2 x i1> %mask, <vscale x 2 x i8> poison)
+  %load.frozen = freeze <vscale x 2 x i8> %load
+  %ext = zext <vscale x 2 x i8> %load.frozen to <vscale x 2 x i64>
+  ret <vscale x 2 x i64> %ext
+}
+
+define <vscale x 2 x i64> @masked_load_frozen_before_zext_passthru(ptr %src, <vscale x 2 x i1> %mask, <vscale x 2 x i8> %passthru) {
+; CHECK-LABEL: masked_load_frozen_before_zext_passthru:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ld1b { z1.d }, p0/z, [x0]
+; CHECK-NEXT:    and z0.d, z0.d, #0xff
+; CHECK-NEXT:    mov z0.d, p0/m, z1.d
+; CHECK-NEXT:    ret
+  %load = call <vscale x 2 x i8> @llvm.masked.load.nxv2i8(ptr %src, i32 1, <vscale x 2 x i1> %mask, <vscale x 2 x i8> %passthru)
   %load.frozen = freeze <vscale x 2 x i8> %load
   %ext = zext <vscale x 2 x i8> %load.frozen to <vscale x 2 x i64>
   ret <vscale x 2 x i64> %ext

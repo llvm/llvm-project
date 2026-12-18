@@ -53,10 +53,9 @@ public:
   bool relaxOnce(int pass) const override;
   void relaxCFIJumpTables() const override;
   void applyBranchToBranchOpt() const override;
-  template <class RelTy>
-  void scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                        unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override;
+  void scanSection(InputSection &sec, unsigned shard) override;
 
 private:
   void relaxTlsGdToLe(uint8_t *loc, const Relocation &rel, uint64_t val) const;
@@ -65,20 +64,6 @@ private:
   void relaxTlsIeToLe(uint8_t *loc, const Relocation &rel, uint64_t val) const;
 };
 } // namespace
-
-// This is vector of NOP instructions of sizes from 1 to 8 bytes.  The
-// appropriately sized instructions are used to fill the gaps between sections
-// which are executed during fall through.
-static const std::vector<std::vector<uint8_t>> nopInstructions = {
-    {0x90},
-    {0x66, 0x90},
-    {0x0f, 0x1f, 0x00},
-    {0x0f, 0x1f, 0x40, 0x00},
-    {0x0f, 0x1f, 0x44, 0x00, 0x00},
-    {0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00},
-    {0x0F, 0x1F, 0x80, 0x00, 0x00, 0x00, 0x00},
-    {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
-    {0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00}};
 
 X86_64::X86_64(Ctx &ctx) : TargetInfo(ctx) {
   copyRel = R_X86_64_COPY;
@@ -97,7 +82,18 @@ X86_64::X86_64(Ctx &ctx) : TargetInfo(ctx) {
   pltEntrySize = 16;
   ipltEntrySize = 16;
   trapInstr = {0xcc, 0xcc, 0xcc, 0xcc}; // 0xcc = INT3
-  nopInstrs = nopInstructions;
+  // This is vector of NOP instructions of sizes from 1 to 8 bytes.  The
+  // appropriately sized instructions are used to fill the gaps between
+  // sections which are executed during fall through.
+  nopInstrs = {{0x90},
+               {0x66, 0x90},
+               {0x0f, 0x1f, 0x00},
+               {0x0f, 0x1f, 0x40, 0x00},
+               {0x0f, 0x1f, 0x44, 0x00, 0x00},
+               {0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00},
+               {0x0F, 0x1F, 0x80, 0x00, 0x00, 0x00, 0x00},
+               {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
+               {0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00}};
 
   // Align to the large page size (known as a superpage or huge page).
   // FreeBSD automatically promotes large, superpage-aligned allocations.
@@ -346,10 +342,10 @@ void X86_64::relaxCFIJumpTables() const {
         if (!sym || sym->isPreemptible || sym->isGnuIFunc() ||
             sym->value + r.addend != -4ull) // Usual addend for branch targets.
           return nullptr;
-        auto *target = dyn_cast_or_null<InputSection>(sym->section);
-        if (!target || sectionReplacements.count(target))
+        if (!sym->section || !sym->section->isDirectToOS())
           return nullptr;
-        return target;
+        auto *target = sym->section;
+        return sectionReplacements.count(target) ? nullptr : target;
       };
 
       // Figure out the movable section for the last entry. We do this first
@@ -360,7 +356,7 @@ void X86_64::relaxCFIJumpTables() const {
         // this because there's no guarantee that we'll be able to emit a
         // padding section that places the last entry at a correctly aligned
         // address.
-        if (sec->addralign > sec->entsize)
+        if (sec->addralign() > sec->entsize)
           return nullptr;
 
         auto rels = sec->relocs();
@@ -376,16 +372,16 @@ void X86_64::relaxCFIJumpTables() const {
         // If the last section is more aligned than the jump table, we need
         // to emit a padding section before the jump table to ensure that the
         // last section ends up at the correct alignment.
-        if (lastSec->addralign > sec->addralign) {
+        if (lastSec->addralign() > sec->addralign()) {
           // We need to add enough padding to make this equal to zero.
-          size_t mod = (sec->size - sec->entsize) % lastSec->addralign;
+          size_t mod = (sec->size - sec->entsize) % lastSec->addralign();
           if (mod != 0) {
-            auto *pad = make<PaddingSection>(ctx, lastSec->addralign - mod,
+            auto *pad = make<PaddingSection>(ctx, lastSec->addralign() - mod,
                                              lastSec->getParent());
-            pad->addralign = lastSec->addralign;
+            pad->p2align = lastSec->p2align;
             replacements.push_back(pad);
           } else {
-            sec->addralign = lastSec->addralign;
+            sec->p2align = lastSec->p2align;
           }
         }
 
@@ -432,7 +428,7 @@ void X86_64::relaxCFIJumpTables() const {
         if (rcur + 1 == rnext) {
           if (InputSection *target = getMovableSection(*rcur);
               target && target->size != 0 && target->size <= sec->entsize &&
-              target->addralign <= sec->entsize &&
+              target->addralign() <= sec->entsize &&
               target->getParent() == targetOutputSec) {
             // Okay, we found a small enough section. Move it into the jump
             // table. First add a slice for the unmodified jump table entries
@@ -642,14 +638,13 @@ RelType X86_64::getDynRel(RelType type) const {
   return R_X86_64_NONE;
 }
 
-template <class RelTy>
-void X86_64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                              unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const RelTy &rel = *it;
+    const ELF64LE::Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
     Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
@@ -657,7 +652,7 @@ void X86_64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend(rel, type);
+    int64_t addend = rel.r_addend;
     RelExpr expr;
     // Relocation types that only need a RelExpr set `expr` and break out of
     // the switch to reach rs.process(). Types that need special handling
@@ -771,11 +766,8 @@ void X86_64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
                       [](auto &l, auto &r) { return l.offset < r.offset; });
 }
 
-void X86_64::scanSection(InputSectionBase &sec, unsigned shard) {
-  if (ctx.arg.is64)
-    elf::scanSection1<ELF64LE>(*this, sec, shard);
-  else // ilp32
-    elf::scanSection1<ELF32LE>(*this, sec, shard);
+void X86_64::scanSection(InputSection &sec, unsigned shard) {
+  elf::scanSection1(*this, sec, shard);
 }
 
 static bool isPltOff64Tls(const uint8_t *loc) {
