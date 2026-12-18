@@ -5972,8 +5972,15 @@ const char *Driver::GetNamedOutputPath(Compilation &C, const JobAction &JA,
                          (C.getArgs().hasArg(options::OPT_emit_llvm) ||
                           IsAMDRDCInCompilePhase(JA, C.getArgs()));
 
-    if (!AtTopLevel && (IsLinkerWrapper || IsEmitBitcode))
-      Suffixed += ".tmp";
+    if (!AtTopLevel) {
+      // The SYCL backend also emits bitcode and may use the ".tmp" suffix.
+      // Give the saved frontend bitcode a name of its own.
+      if (JA.getType() == types::TY_LLVM_BC && isa<CompileJobAction>(JA) &&
+          JA.getOffloadingDeviceKind() == Action::OFK_SYCL)
+        Suffixed += ".frontend";
+      else if (IsLinkerWrapper || IsEmitBitcode)
+        Suffixed += ".tmp";
+    }
     Suffixed += '.';
     Suffixed += Suffix;
     NamedOutput = C.getArgs().MakeArgString(Suffixed.c_str());
