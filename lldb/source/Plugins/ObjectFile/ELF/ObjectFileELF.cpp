@@ -2099,9 +2099,10 @@ public:
 };
 }
 
-/// Sections by name, each name's sections in the order that a search of a
-/// section list visits them: each section before its children, and its
-/// children before the next section.
+/// Maps a section name to every section with that name in a section list,
+/// child sections included. Each name's sections are in depth-first order, so
+/// that when several of them match, FindMatchingSection returns the one that
+/// is found first in the list.
 using SectionsByName =
     llvm::DenseMap<llvm::StringRef, llvm::SmallVector<SectionSP, 1>>;
 
@@ -2133,9 +2134,10 @@ static SectionSP FindMatchingSection(const SectionsByName &sections_by_name,
   return nullptr;
 }
 
-/// Stores each section of \p section_list and of their children at its ID in
-/// \p sections_by_id, for the IDs that a symbol's 16-bit section index can
-/// name. Where several sections have the same ID, keeps the one that
+/// Adds every section of \p section_list, child sections included, to
+/// \p sections_by_id, so that sections_by_id[id] is the section with that ID.
+/// Skips IDs above 0xffff, which a symbol's 16-bit section index cannot name.
+/// Where several sections have the same ID, keeps the one that
 /// SectionList::FindSectionByID finds.
 static void AddSectionsByID(const SectionList &section_list,
                             std::vector<SectionSP> &sections_by_id) {
@@ -2386,8 +2388,8 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
   // for every single symbol, that would be expensive, so this map is
   // used to accelerate the process.
   std::unordered_map<lldb::SectionSP, lldb::SectionSP> section_map;
-  // The sections of module_section_list by name, so that mapping a section
-  // does not search the whole list. Filled in on first use.
+  // module_section_list's sections by name, so that FindMatchingSection does
+  // not search the whole list for each section. Filled in on first use.
   SectionsByName module_sections_by_name;
 
   unsigned i;
