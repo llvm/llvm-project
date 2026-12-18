@@ -1,0 +1,33 @@
+## All three PT_LOAD segments have the same base, with the longest first.
+## Prefer the shorter range and keep the first header's permissions when
+## two ranges are identical.
+# RUN: yaml2obj %s -o %t
+# RUN: %lldb -b -c %t -o "memory region 0x1000" -o "memory region 0x2000" \
+# RUN:   | FileCheck %s
+
+# CHECK: [0x0000000000001000-0x0000000000002000) r-x
+# CHECK: [0x0000000000001000-0x0000000000005000) r--
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_CORE
+  Machine: EM_X86_64
+  OSABI:   ELFOSABI_LINUX
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_R ]
+    VAddr:    0x1000
+    FileSize: 0
+    MemSize:  0x4000
+  - Type:     PT_LOAD
+    Flags:    [ PF_R, PF_X ]
+    VAddr:    0x1000
+    FileSize: 0
+    MemSize:  0x1000
+  - Type:     PT_LOAD
+    Flags:    [ PF_R, PF_W ]
+    VAddr:    0x1000
+    FileSize: 0
+    MemSize:  0x1000
