@@ -935,21 +935,15 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
     LLT EltTy = Query.Types[1];
     return VecTy.getElementType() == EltTy;
   };
-  // Elements that fit in a GPR or an FPR are inserted with vmv.s.x or vfmv.s.f
-  // and vslideup. On RV32, other 64-bit elements are split into two halves.
-  LegalityPredicate InsertVectorEltScalarPred =
-      [=](const LegalityQuery &Query) {
-        LLT EltTy = Query.Types[1];
-        return Query.Types[0].isScalableVector() &&
-               (EltTy.isInteger() || EltTy.isFloat());
-      };
-
+  // The element has the element type of the vector or is XLen wide, as for
+  // G_SPLAT_VECTOR. Elements that fit in a GPR or an FPR are inserted with
+  // vmv.s.x or vfmv.s.f and vslideup. On RV32, other 64-bit elements are split
+  // into two halves.
   getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
-      .customIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                    InsertVectorEltPred, InsertVectorEltScalarPred,
-                    typeIs(2, sXLen)))
-      .legalIf(all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                   InsertVectorEltPred, typeIs(2, sXLen)))
+      .customIf(
+          all(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+              LegalityPredicates::any(InsertVectorEltPred, typeIs(1, sXLen)),
+              typeIs(2, sXLen)))
       .customIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST), InsertVectorEltPred,
                     typeIs(2, sXLen)));
 
