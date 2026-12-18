@@ -165,6 +165,56 @@ void BPFInstrInfo::loadRegFromStackSlot(MachineBasicBlock &MBB,
     llvm_unreachable("Can't load this register from stack slot");
 }
 
+Register BPFInstrInfo::isLoadFromStackSlot(const MachineInstr &MI,
+                                           int &FrameIndex) const {
+  TypeSize Dummy = TypeSize::getZero();
+  return isLoadFromStackSlot(MI, FrameIndex, Dummy);
+}
+
+Register BPFInstrInfo::isLoadFromStackSlot(const MachineInstr &MI,
+                                           int &FrameIndex,
+                                           TypeSize &MemBytes) const {
+  switch (MI.getOpcode()) {
+  default:
+    return Register();
+  case BPF::LDD:
+    MemBytes = TypeSize::getFixed(8);
+    break;
+  case BPF::LDW32:
+    MemBytes = TypeSize::getFixed(4);
+    break;
+  }
+  if (!MI.getOperand(1).isFI() || MI.getOperand(2).getImm() != 0)
+    return Register();
+  FrameIndex = MI.getOperand(1).getIndex();
+  return MI.getOperand(0).getReg();
+}
+
+Register BPFInstrInfo::isStoreToStackSlot(const MachineInstr &MI,
+                                          int &FrameIndex) const {
+  TypeSize Dummy = TypeSize::getZero();
+  return isStoreToStackSlot(MI, FrameIndex, Dummy);
+}
+
+Register BPFInstrInfo::isStoreToStackSlot(const MachineInstr &MI,
+                                          int &FrameIndex,
+                                          TypeSize &MemBytes) const {
+  switch (MI.getOpcode()) {
+  default:
+    return Register();
+  case BPF::STD:
+    MemBytes = TypeSize::getFixed(8);
+    break;
+  case BPF::STW32:
+    MemBytes = TypeSize::getFixed(4);
+    break;
+  }
+  if (!MI.getOperand(1).isFI() || MI.getOperand(2).getImm() != 0)
+    return Register();
+  FrameIndex = MI.getOperand(1).getIndex();
+  return MI.getOperand(0).getReg();
+}
+
 bool BPFInstrInfo::analyzeBranch(MachineBasicBlock &MBB,
                                  MachineBasicBlock *&TBB,
                                  MachineBasicBlock *&FBB,
