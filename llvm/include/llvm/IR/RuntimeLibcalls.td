@@ -21,11 +21,14 @@ def IsOSWindows : LibcallPredicate<[{TT.isOSWindows()}]>;
 def IsOSLinux : LibcallPredicate<[{TT.isOSLinux()}]>;
 def IsOSFreeBSD : LibcallPredicate<[{TT.isOSFreeBSD()}]>;
 def IsOSNetBSD : LibcallPredicate<[{TT.isOSNetBSD()}]>;
+def IsOSDragonFly : LibcallPredicate<[{TT.isOSDragonFly()}]>;
 def IsOSSolaris : LibcallPredicate<[{TT.isOSSolaris()}]>;
 def IsOSHaiku : LibcallPredicate<[{TT.isOSHaiku()}]>;
 def IsOSMSVCRT : LibcallPredicate<[{TT.isOSMSVCRT()}]>;
 def IsPS : LibcallPredicate<[{TT.isPS()}]>;
 def IsMacOSX : LibcallPredicate<[{TT.isMacOSX()}]>;
+
+defvar IsOSBSD = (any_of IsOSFreeBSD, IsOSNetBSD, IsOSOpenBSD, IsOSDragonFly);
 
 def IsWindowsMSVCEnv : LibcallPredicate<[{TT.isWindowsMSVCEnvironment()}]>;
 def IsWindowsItaniumEnv
@@ -35,6 +38,7 @@ def IsWindowsCygwinEnv
   : LibcallPredicate<[{TT.isWindowsCygwinEnvironment()}]>;
 
 def IsAndroid : LibcallPredicate<[{TT.isAndroid()}]>;
+def IsMusl : LibcallPredicate<[{TT.isMusl()}]>;
 def IsGNUEnv : LibcallPredicate<[{TT.isGNUEnvironment()}]>;
 def IsGlibc
   : LibcallPredicate<[{TT.isOSLinux() && TT.isGNUEnvironment()}]>;
@@ -3766,15 +3770,25 @@ defvar LibmFiniteLDbl =
     !filter(entry, LibmFiniteImpls, !isa<LongDoubleLibcallImpl>(entry));
 defvar LibmFiniteF32F64 = !listremove(LibmFiniteImpls, LibmFiniteLDbl);
 
+// The math functions added in C23 are missing from many math runtimes.
+defvar LibmC23RoundEvenF32F64 = [roundevenf, roundeven];
+defvar LibmC23RoundEvenLDbl = [roundevenl];
+defvar LibmC23MinMaxF32F64 = [fmaximumf, fmaximum, fminimumf, fminimum,
+                              fmaximum_numf, fmaximum_num,
+                              fminimum_numf, fminimum_num];
+defvar LibmC23MinMaxLDbl = [fmaximuml, fminimuml, fmaximum_numl, fminimum_numl];
+
 // The functions with no restrictions beyond the long double format. Everything
 // removed here is re-added in LibmImpls under its own availability predicate.
 defvar LibmCommonImpls_core =
     !listremove(LibmCoreImpls_core,
                 !listconcat(LibmFrexpLdexpF32, LibmExp10F32F64,
-                            LibmC89F32));
+                            LibmC89F32,
+                            LibmC23RoundEvenF32F64, LibmC23MinMaxF32F64));
 defvar LibmCommonImpls_ldbl =
-    !listremove(!listremove(LibmCoreImpls_ldbl, LibmFrexpLdexpLDbl),
-                LibmExp10LDbl);
+    !listremove(LibmCoreImpls_ldbl,
+                !listconcat(LibmFrexpLdexpLDbl, LibmExp10LDbl,
+                            LibmC23RoundEvenLDbl, LibmC23MinMaxLDbl));
 
 def isLongDoubleWideNotWinMath : RuntimeLibcallAvailability<
   (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
@@ -3788,6 +3802,24 @@ def isGlibc : RuntimeLibcallAvailability<(all_of IsGlibc)>;
 def isLongDoubleWideAndGlibc : RuntimeLibcallAvailability<
   (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
           IsGlibc)>;
+
+defvar LibmLacksC23 =
+    (any_of IsOSBSD, IsPS, IsMusl, IsAndroid,
+            (all_of IsOSWindows, (not IsWindowsCygwinEnv)));
+defvar HasC23RoundEven = (not LibmLacksC23);
+
+// FreeBSD 15.2 added the fmaximum and fminimum families, but not roundeven.
+defvar HasC23MinMax =
+    (any_of HasC23RoundEven, (all_of IsOSFreeBSD, OSVersionAtLeast<15, 2>));
+defvar IsLongDoubleWide =
+    (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128);
+
+def hasC23RoundEven : RuntimeLibcallAvailability<HasC23RoundEven>;
+def hasC23MinMax : RuntimeLibcallAvailability<HasC23MinMax>;
+def isLongDoubleWideAndHasC23RoundEven
+  : RuntimeLibcallAvailability<(all_of IsLongDoubleWide, HasC23RoundEven)>;
+def isLongDoubleWideAndHasC23MinMax
+  : RuntimeLibcallAvailability<(all_of IsLongDoubleWide, HasC23MinMax)>;
 
 def isLongDoubleWideNotDarwin : RuntimeLibcallAvailability<
   (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
@@ -3807,6 +3839,11 @@ defvar LibmImpls =
        LibcallImpls<(add LibmC89F32), isNotX86_32WindowsMSVCOrItanium>,
        LibcallImpls<(add LibmFiniteF32F64), isGlibc>,
        LibcallImpls<(add LibmFiniteLDbl), isLongDoubleWideAndGlibc>,
+       LibcallImpls<(add LibmC23RoundEvenF32F64), hasC23RoundEven>,
+       LibcallImpls<(add LibmC23RoundEvenLDbl),
+                    isLongDoubleWideAndHasC23RoundEven>,
+       LibcallImpls<(add LibmC23MinMaxF32F64), hasC23MinMax>,
+       LibcallImpls<(add LibmC23MinMaxLDbl), isLongDoubleWideAndHasC23MinMax>,
        LibcallImpls<(add sincosf, sincos), hasSinCos>,
        LibcallImpls<(add sincosl), isLongDoubleWideAndHasSinCos>);
 
@@ -3958,7 +3995,9 @@ def isWindowsArm64EC : RuntimeLibcallAvailability<(all_of IsWindowsArm64EC)>;
 
 // frexpl/ldexpl/exp10l are added separately based on the Target Triple.
 defvar AArch64LongDoubleF128Body =
-    !listremove(LibmCoreImpls_ldbl, [frexpl, ldexpl, exp10l]);
+    !listremove(LibmCoreImpls_ldbl,
+                !listconcat([frexpl, ldexpl, exp10l],
+                            LibmC23RoundEvenLDbl, LibmC23MinMaxLDbl));
 
 // AArch64 libm extras.
 def AArch64Libm : LibcallLibrary<"libm",
@@ -3984,7 +4023,10 @@ def AArch64SystemLibrary : SystemRuntimeLibrary<isAArch64_ExceptArm64EC,
 defvar Arm64ECCompilerRtImpls =
     !listremove(CompilerRtLibgccImpls_core,
                 !listremove(PowiLibcallImpls, [__powitf2_f128, __powitf2_ppc128]));
-defvar Arm64ECLibmImpls = !listremove(LibmCoreImpls_core, LibmFrexpLdexpF32);
+defvar Arm64ECLibmImpls =
+    !listremove(LibmCoreImpls_core,
+                !listconcat(LibmFrexpLdexpF32,
+                            LibmC23RoundEvenF32F64, LibmC23MinMaxF32F64));
 
 // Prepend a # to every name
 defset list<RuntimeLibcallImpl> WinArm64ECDefaultRuntimeLibcallImpls = {
@@ -5081,7 +5123,12 @@ def PPCLibc : LibcallLibrary<"libc",
 
 // PPC's f128 and ppcf128 math.
 def PPCLibm : LibcallLibrary<"libm",
-  (add LibmF128Libcalls, LibmCoreImpls_ldbl), isPPC>;
+  (add LibmF128Libcalls,
+       !listremove(LibmCoreImpls_ldbl,
+                   !listconcat(LibmC23RoundEvenLDbl, LibmC23MinMaxLDbl)),
+       LibcallImpls<(add LibmC23RoundEvenLDbl), hasC23RoundEven>,
+       LibcallImpls<(add LibmC23MinMaxLDbl), hasC23MinMax>),
+  isPPC>;
 
 // PPC's stack protector, which uses __ssp_canary_word on AIX.
 def PPCStackProtectorLibc : LibcallLibrary<"libc",
