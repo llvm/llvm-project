@@ -1439,6 +1439,19 @@ class PrefetchToXeVMPattern : public OpConversionPattern<xegpu::PrefetchOp> {
   }
 };
 
+template <typename XeGPUOp, typename XeVMOp>
+struct SplitBarrierToXeVMPattern : OpConversionPattern<XeGPUOp> {
+  using OpConversionPattern<XeGPUOp>::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(XeGPUOp op, typename XeGPUOp::Adaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOpWithNewOp<XeVMOp>(op, op.getLocalAttr(),
+                                        op.getGlobalAttr());
+    return success();
+  }
+};
+
 class FenceToXeVMPattern : public OpConversionPattern<xegpu::FenceOp> {
   using Base::Base;
   LogicalResult
@@ -2640,8 +2653,11 @@ void mlir::populateXeGPUToXeVMConversionPatterns(
   patterns.add<LoadStoreMatrixToXeVMPattern<xegpu::LoadMatrixOp>,
                LoadStoreMatrixToXeVMPattern<xegpu::StoreMatrixOp>,
                CreateMemDescOpPattern>(typeConverter, patterns.getContext());
-  patterns.add<FenceToXeVMPattern, DpasToXeVMPattern>(typeConverter,
-                                                      patterns.getContext());
+  patterns.add<
+      FenceToXeVMPattern, DpasToXeVMPattern,
+      SplitBarrierToXeVMPattern<xegpu::BarrierArriveOp, xevm::BarrierArriveOp>,
+      SplitBarrierToXeVMPattern<xegpu::BarrierWaitOp, xevm::BarrierWaitOp>>(
+      typeConverter, patterns.getContext());
   patterns.add<DpasMxToXeVMPattern>(typeConverter, patterns.getContext());
   patterns.add<ExtfToXeVMPattern, TruncfToXeVMPattern>(typeConverter,
                                                        patterns.getContext());
