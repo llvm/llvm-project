@@ -57,6 +57,9 @@ private:
 
   MCCodeEmitter *DumpCodeInstEmitter = nullptr;
 
+  /// Section of the most recently emitted function.
+  MCSection *LastFuncSection = nullptr;
+
   // When appropriate, add a _dvgpr$ symbol.
   void emitDVgprSymbol(MachineFunction &MF);
 

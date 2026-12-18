@@ -66,11 +66,12 @@ define amdgpu_kernel void @a_kernel2() #0 {
 
 ; FUNCSECT-ASM:           .section .text.a_function,"ax",@progbits
 ; FUNCSECT-ASM:           .size a_function, .Lfunc_end2-a_function
-; FUNCSECT-ASM-NOT:       .fill
+; FUNCSECT-ASM:           .p2alignl 7, 3214868480
+; FUNCSECT-ASM-NEXT:      .fill 96, 4, 3214868480
 
 ; FUNCSECT-OBJ:           Disassembly of section .text.a_function:
 ; FUNCSECT-OBJ:           s_setpc_b64
-; FUNCSECT-OBJ-NOT:       s_code_end
+; FUNCSECT-OBJ-NEXT:      s_code_end
 
 define void @a_function() #0 {
   ret void
