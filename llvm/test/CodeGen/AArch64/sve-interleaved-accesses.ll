@@ -144,49 +144,29 @@ define void @load_factor4(ptr %ptr) #0 {
 ; CHECK-IADISABLED-NEXT:    ldr z0, [x0, #2, mul vl]
 ; CHECK-IADISABLED-NEXT:    ldr z1, [x0, #3, mul vl]
 ; CHECK-IADISABLED-NEXT:    ptrue p0.d, vl2
-; CHECK-IADISABLED-NEXT:    ldr z3, [x0, #1, mul vl]
-; CHECK-IADISABLED-NEXT:    ldr z4, [x0]
-; CHECK-IADISABLED-NEXT:    mov v2.16b, v0.16b
-; CHECK-IADISABLED-NEXT:    zip1 z5.d, z0.d, z1.d
-; CHECK-IADISABLED-NEXT:    trn1 z6.d, z0.d, z1.d
-; CHECK-IADISABLED-NEXT:    mov z7.d, z3.d[3]
+; CHECK-IADISABLED-NEXT:    ldr z2, [x0, #1, mul vl]
+; CHECK-IADISABLED-NEXT:    ldr z3, [x0]
+; CHECK-IADISABLED-NEXT:    mov v4.16b, v0.16b
+; CHECK-IADISABLED-NEXT:    zip1 z7.d, z0.d, z1.d
+; CHECK-IADISABLED-NEXT:    mov z5.d, z2.d[3]
+; CHECK-IADISABLED-NEXT:    mov z6.d, z3.d[3]
+; CHECK-IADISABLED-NEXT:    zip1 z16.d, z3.d, z2.d
+; CHECK-IADISABLED-NEXT:    mov v4.d[1], v1.d[0]
+; CHECK-IADISABLED-NEXT:    fmov x8, d5
+; CHECK-IADISABLED-NEXT:    trn1 z5.d, z0.d, z1.d
 ; CHECK-IADISABLED-NEXT:    trn2 z0.d, z0.d, z1.d
-; CHECK-IADISABLED-NEXT:    trn2 z16.d, z4.d, z3.d
-; CHECK-IADISABLED-NEXT:    mov v2.d[1], v1.d[0]
-; CHECK-IADISABLED-NEXT:    zip1 z1.d, z4.d, z3.d
-; CHECK-IADISABLED-NEXT:    zip2 z3.d, z4.d, z3.d
-; CHECK-IADISABLED-NEXT:    fmov x8, d7
-; CHECK-IADISABLED-NEXT:    mov z4.d, z4.d[3]
-; CHECK-IADISABLED-NEXT:    mov z17.d, z5.d[3]
-; CHECK-IADISABLED-NEXT:    mov z18.d, z6.d[3]
-; CHECK-IADISABLED-NEXT:    mov z6.d, z6.d[2]
-; CHECK-IADISABLED-NEXT:    mov z5.d, z5.d[2]
-; CHECK-IADISABLED-NEXT:    mov v1.d[1], v1.d[1]
-; CHECK-IADISABLED-NEXT:    mov v16.d[1], v16.d[1]
-; CHECK-IADISABLED-NEXT:    mov v3.d[1], v3.d[1]
-; CHECK-IADISABLED-NEXT:    splice z2.d, p0, z2.d, z2.d
-; CHECK-IADISABLED-NEXT:    fmov x9, d17
-; CHECK-IADISABLED-NEXT:    mov z17.d, z0.d[3]
-; CHECK-IADISABLED-NEXT:    mov v4.d[1], x8
-; CHECK-IADISABLED-NEXT:    fmov x8, d18
-; CHECK-IADISABLED-NEXT:    mov z0.d, z0.d[2]
-; CHECK-IADISABLED-NEXT:    mov v5.d[1], x9
-; CHECK-IADISABLED-NEXT:    mov z7.d, z2.d[3]
-; CHECK-IADISABLED-NEXT:    mov z2.d, z2.d[2]
+; CHECK-IADISABLED-NEXT:    trn2 z1.d, z3.d, z2.d
+; CHECK-IADISABLED-NEXT:    zip2 z2.d, z3.d, z2.d
+; CHECK-IADISABLED-NEXT:    splice z4.d, p0, z4.d, z4.d
 ; CHECK-IADISABLED-NEXT:    mov v6.d[1], x8
-; CHECK-IADISABLED-NEXT:    fmov x8, d17
-; CHECK-IADISABLED-NEXT:    mov v4.d[1], v4.d[1]
-; CHECK-IADISABLED-NEXT:    fmov x10, d7
-; CHECK-IADISABLED-NEXT:    splice z16.d, p0, z16.d, z5.d
-; CHECK-IADISABLED-NEXT:    mov v0.d[1], x8
-; CHECK-IADISABLED-NEXT:    splice z3.d, p0, z3.d, z6.d
-; CHECK-IADISABLED-NEXT:    mov v2.d[1], x10
-; CHECK-IADISABLED-NEXT:    splice z4.d, p0, z4.d, z0.d
-; CHECK-IADISABLED-NEXT:    splice z1.d, p0, z1.d, z2.d
-; CHECK-IADISABLED-NEXT:    // fake_use: $z1
-; CHECK-IADISABLED-NEXT:    // fake_use: $z16
+; CHECK-IADISABLED-NEXT:    sel z1.d, p0, z1.d, z7.d
+; CHECK-IADISABLED-NEXT:    sel z2.d, p0, z2.d, z5.d
+; CHECK-IADISABLED-NEXT:    sel z3.d, p0, z16.d, z4.d
+; CHECK-IADISABLED-NEXT:    mov z0.d, p0/m, z6.d
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z3
-; CHECK-IADISABLED-NEXT:    // fake_use: $z4
+; CHECK-IADISABLED-NEXT:    // fake_use: $z1
+; CHECK-IADISABLED-NEXT:    // fake_use: $z2
+; CHECK-IADISABLED-NEXT:    // fake_use: $z0
 ; CHECK-IADISABLED-NEXT:    ret
   %interleaved.vec = load <16 x i64>, ptr %ptr, align 4
   %v0 = shufflevector <16 x i64> %interleaved.vec, <16 x i64> poison, <4 x i32> <i32 0, i32 4, i32 8, i32 12>
@@ -223,11 +203,11 @@ define void @store_factor2(ptr %ptr, <16 x i16> %v0, <16 x i16> %v1) #0 {
 ; CHECK-IADISABLED-NEXT:    // kill: def $q2 killed $q2 def $z2
 ; CHECK-IADISABLED-NEXT:    adrp x8, .LCPI3_0
 ; CHECK-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI3_0
+; CHECK-IADISABLED-NEXT:    ldr z4, [x8]
 ; CHECK-IADISABLED-NEXT:    splice z1.h, p0, z1.h, z3.h
 ; CHECK-IADISABLED-NEXT:    splice z0.h, p0, z0.h, z2.h
-; CHECK-IADISABLED-NEXT:    ldr z3, [x8]
-; CHECK-IADISABLED-NEXT:    tbl z1.h, { z1.h }, z3.h
-; CHECK-IADISABLED-NEXT:    tbl z0.h, { z0.h }, z3.h
+; CHECK-IADISABLED-NEXT:    tbl z1.h, { z1.h }, z4.h
+; CHECK-IADISABLED-NEXT:    tbl z0.h, { z0.h }, z4.h
 ; CHECK-IADISABLED-NEXT:    str z1, [x0, #1, mul vl]
 ; CHECK-IADISABLED-NEXT:    str z0, [x0]
 ; CHECK-IADISABLED-NEXT:    ret
@@ -461,49 +441,29 @@ define void @load_ptrvec_factor4(ptr %ptr) #0 {
 ; CHECK-IADISABLED-NEXT:    ldr z0, [x0, #2, mul vl]
 ; CHECK-IADISABLED-NEXT:    ldr z1, [x0, #3, mul vl]
 ; CHECK-IADISABLED-NEXT:    ptrue p0.d, vl2
-; CHECK-IADISABLED-NEXT:    ldr z3, [x0, #1, mul vl]
-; CHECK-IADISABLED-NEXT:    ldr z4, [x0]
-; CHECK-IADISABLED-NEXT:    mov v2.16b, v0.16b
-; CHECK-IADISABLED-NEXT:    zip1 z5.d, z0.d, z1.d
-; CHECK-IADISABLED-NEXT:    trn1 z6.d, z0.d, z1.d
-; CHECK-IADISABLED-NEXT:    mov z7.d, z3.d[3]
+; CHECK-IADISABLED-NEXT:    ldr z2, [x0, #1, mul vl]
+; CHECK-IADISABLED-NEXT:    ldr z3, [x0]
+; CHECK-IADISABLED-NEXT:    mov v4.16b, v0.16b
+; CHECK-IADISABLED-NEXT:    zip1 z7.d, z0.d, z1.d
+; CHECK-IADISABLED-NEXT:    mov z5.d, z2.d[3]
+; CHECK-IADISABLED-NEXT:    mov z6.d, z3.d[3]
+; CHECK-IADISABLED-NEXT:    zip1 z16.d, z3.d, z2.d
+; CHECK-IADISABLED-NEXT:    mov v4.d[1], v1.d[0]
+; CHECK-IADISABLED-NEXT:    fmov x8, d5
+; CHECK-IADISABLED-NEXT:    trn1 z5.d, z0.d, z1.d
 ; CHECK-IADISABLED-NEXT:    trn2 z0.d, z0.d, z1.d
-; CHECK-IADISABLED-NEXT:    trn2 z16.d, z4.d, z3.d
-; CHECK-IADISABLED-NEXT:    mov v2.d[1], v1.d[0]
-; CHECK-IADISABLED-NEXT:    zip1 z1.d, z4.d, z3.d
-; CHECK-IADISABLED-NEXT:    zip2 z3.d, z4.d, z3.d
-; CHECK-IADISABLED-NEXT:    fmov x8, d7
-; CHECK-IADISABLED-NEXT:    mov z4.d, z4.d[3]
-; CHECK-IADISABLED-NEXT:    mov z17.d, z5.d[3]
-; CHECK-IADISABLED-NEXT:    mov z18.d, z6.d[3]
-; CHECK-IADISABLED-NEXT:    mov z6.d, z6.d[2]
-; CHECK-IADISABLED-NEXT:    mov z5.d, z5.d[2]
-; CHECK-IADISABLED-NEXT:    mov v1.d[1], v1.d[1]
-; CHECK-IADISABLED-NEXT:    mov v16.d[1], v16.d[1]
-; CHECK-IADISABLED-NEXT:    mov v3.d[1], v3.d[1]
-; CHECK-IADISABLED-NEXT:    splice z2.d, p0, z2.d, z2.d
-; CHECK-IADISABLED-NEXT:    fmov x9, d17
-; CHECK-IADISABLED-NEXT:    mov z17.d, z0.d[3]
-; CHECK-IADISABLED-NEXT:    mov v4.d[1], x8
-; CHECK-IADISABLED-NEXT:    fmov x8, d18
-; CHECK-IADISABLED-NEXT:    mov z0.d, z0.d[2]
-; CHECK-IADISABLED-NEXT:    mov v5.d[1], x9
-; CHECK-IADISABLED-NEXT:    mov z7.d, z2.d[3]
-; CHECK-IADISABLED-NEXT:    mov z2.d, z2.d[2]
+; CHECK-IADISABLED-NEXT:    trn2 z1.d, z3.d, z2.d
+; CHECK-IADISABLED-NEXT:    zip2 z2.d, z3.d, z2.d
+; CHECK-IADISABLED-NEXT:    splice z4.d, p0, z4.d, z4.d
 ; CHECK-IADISABLED-NEXT:    mov v6.d[1], x8
-; CHECK-IADISABLED-NEXT:    fmov x8, d17
-; CHECK-IADISABLED-NEXT:    mov v4.d[1], v4.d[1]
-; CHECK-IADISABLED-NEXT:    fmov x10, d7
-; CHECK-IADISABLED-NEXT:    splice z16.d, p0, z16.d, z5.d
-; CHECK-IADISABLED-NEXT:    mov v0.d[1], x8
-; CHECK-IADISABLED-NEXT:    splice z3.d, p0, z3.d, z6.d
-; CHECK-IADISABLED-NEXT:    mov v2.d[1], x10
-; CHECK-IADISABLED-NEXT:    splice z4.d, p0, z4.d, z0.d
-; CHECK-IADISABLED-NEXT:    splice z1.d, p0, z1.d, z2.d
-; CHECK-IADISABLED-NEXT:    // fake_use: $z1
-; CHECK-IADISABLED-NEXT:    // fake_use: $z16
+; CHECK-IADISABLED-NEXT:    sel z1.d, p0, z1.d, z7.d
+; CHECK-IADISABLED-NEXT:    sel z2.d, p0, z2.d, z5.d
+; CHECK-IADISABLED-NEXT:    sel z3.d, p0, z16.d, z4.d
+; CHECK-IADISABLED-NEXT:    mov z0.d, p0/m, z6.d
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z3
-; CHECK-IADISABLED-NEXT:    // fake_use: $z4
+; CHECK-IADISABLED-NEXT:    // fake_use: $z1
+; CHECK-IADISABLED-NEXT:    // fake_use: $z2
+; CHECK-IADISABLED-NEXT:    // fake_use: $z0
 ; CHECK-IADISABLED-NEXT:    ret
   %interleaved.vec = load <16 x ptr>, ptr %ptr, align 4
   %v0 = shufflevector <16 x ptr> %interleaved.vec, <16 x ptr> poison, <4 x i32> <i32 0, i32 4, i32 8, i32 12>
@@ -540,11 +500,11 @@ define void @store_ptrvec_factor2(ptr %ptr, <4 x ptr> %v0, <4 x ptr> %v1) #0 {
 ; CHECK-IADISABLED-NEXT:    // kill: def $q2 killed $q2 def $z2
 ; CHECK-IADISABLED-NEXT:    adrp x8, .LCPI9_0
 ; CHECK-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI9_0
+; CHECK-IADISABLED-NEXT:    ldr z4, [x8]
 ; CHECK-IADISABLED-NEXT:    splice z1.d, p0, z1.d, z3.d
 ; CHECK-IADISABLED-NEXT:    splice z0.d, p0, z0.d, z2.d
-; CHECK-IADISABLED-NEXT:    ldr z3, [x8]
-; CHECK-IADISABLED-NEXT:    tbl z1.d, { z1.d }, z3.d
-; CHECK-IADISABLED-NEXT:    tbl z0.d, { z0.d }, z3.d
+; CHECK-IADISABLED-NEXT:    tbl z1.d, { z1.d }, z4.d
+; CHECK-IADISABLED-NEXT:    tbl z0.d, { z0.d }, z4.d
 ; CHECK-IADISABLED-NEXT:    str z1, [x0, #1, mul vl]
 ; CHECK-IADISABLED-NEXT:    str z0, [x0]
 ; CHECK-IADISABLED-NEXT:    ret
@@ -689,22 +649,22 @@ define void @load_factor2_wide(ptr %ptr) #0 {
 define void @store_factor2_wide(ptr %ptr, <8 x i64> %v0, <8 x i64> %v1) #0 {
 ; CHECK-IAENABLED-LABEL: store_factor2_wide:
 ; CHECK-IAENABLED:       // %bb.0:
-; CHECK-IAENABLED-NEXT:    mov v17.16b, v4.16b
-; CHECK-IAENABLED-NEXT:    ptrue p0.d, vl2
-; CHECK-IAENABLED-NEXT:    // kill: def $q1 killed $q1 def $z1
-; CHECK-IAENABLED-NEXT:    // kill: def $q5 killed $q5 def $z5
+; CHECK-IAENABLED-NEXT:    mov v17.16b, v6.16b
+; CHECK-IAENABLED-NEXT:    mov v19.16b, v4.16b
 ; CHECK-IAENABLED-NEXT:    // kill: def $q3 killed $q3 def $z3
+; CHECK-IAENABLED-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; CHECK-IAENABLED-NEXT:    // kill: def $q7 killed $q7 def $z7
-; CHECK-IAENABLED-NEXT:    mov v16.16b, v0.16b
+; CHECK-IAENABLED-NEXT:    // kill: def $q5 killed $q5 def $z5
+; CHECK-IAENABLED-NEXT:    ptrue p0.d, vl2
+; CHECK-IAENABLED-NEXT:    mov v16.16b, v2.16b
+; CHECK-IAENABLED-NEXT:    mov v18.16b, v0.16b
 ; CHECK-IAENABLED-NEXT:    ptrue p1.d
-; CHECK-IAENABLED-NEXT:    splice z16.d, p0, z16.d, z1.d
-; CHECK-IAENABLED-NEXT:    splice z17.d, p0, z17.d, z5.d
-; CHECK-IAENABLED-NEXT:    // kill: def $q6 killed $q6 def $z5_z6
-; CHECK-IAENABLED-NEXT:    mov v5.16b, v2.16b
-; CHECK-IAENABLED-NEXT:    splice z5.d, p0, z5.d, z3.d
-; CHECK-IAENABLED-NEXT:    st2d { z16.d, z17.d }, p1, [x0]
-; CHECK-IAENABLED-NEXT:    splice z6.d, p0, z6.d, z7.d
-; CHECK-IAENABLED-NEXT:    st2d { z5.d, z6.d }, p1, [x0, #2, mul vl]
+; CHECK-IAENABLED-NEXT:    splice z18.d, p0, z18.d, z1.d
+; CHECK-IAENABLED-NEXT:    splice z16.d, p0, z16.d, z3.d
+; CHECK-IAENABLED-NEXT:    splice z19.d, p0, z19.d, z5.d
+; CHECK-IAENABLED-NEXT:    splice z17.d, p0, z17.d, z7.d
+; CHECK-IAENABLED-NEXT:    st2d { z18.d, z19.d }, p1, [x0]
+; CHECK-IAENABLED-NEXT:    st2d { z16.d, z17.d }, p1, [x0, #2, mul vl]
 ; CHECK-IAENABLED-NEXT:    ret
 ;
 ; CHECK-IADISABLED-LABEL: store_factor2_wide:
@@ -965,44 +925,28 @@ define void @load_double_factor4(ptr %ptr) #0 {
 ; CHECK-IADISABLED-NEXT:    ldr z0, [x0, #2, mul vl]
 ; CHECK-IADISABLED-NEXT:    ldr z1, [x0, #3, mul vl]
 ; CHECK-IADISABLED-NEXT:    ptrue p0.d, vl2
-; CHECK-IADISABLED-NEXT:    ldr z3, [x0, #1, mul vl]
-; CHECK-IADISABLED-NEXT:    ldr z4, [x0]
-; CHECK-IADISABLED-NEXT:    mov v2.16b, v0.16b
-; CHECK-IADISABLED-NEXT:    zip1 z5.d, z0.d, z1.d
-; CHECK-IADISABLED-NEXT:    trn1 z6.d, z0.d, z1.d
+; CHECK-IADISABLED-NEXT:    ldr z2, [x0, #1, mul vl]
+; CHECK-IADISABLED-NEXT:    ldr z3, [x0]
+; CHECK-IADISABLED-NEXT:    mov v4.16b, v0.16b
+; CHECK-IADISABLED-NEXT:    zip1 z7.d, z0.d, z1.d
+; CHECK-IADISABLED-NEXT:    trn1 z16.d, z0.d, z1.d
+; CHECK-IADISABLED-NEXT:    mov z5.d, z2.d[3]
+; CHECK-IADISABLED-NEXT:    mov z6.d, z3.d[3]
 ; CHECK-IADISABLED-NEXT:    trn2 z0.d, z0.d, z1.d
-; CHECK-IADISABLED-NEXT:    mov z7.d, z4.d[3]
-; CHECK-IADISABLED-NEXT:    zip1 z16.d, z4.d, z3.d
-; CHECK-IADISABLED-NEXT:    trn2 z17.d, z4.d, z3.d
-; CHECK-IADISABLED-NEXT:    mov v2.d[1], v1.d[0]
-; CHECK-IADISABLED-NEXT:    mov z1.d, z3.d[3]
-; CHECK-IADISABLED-NEXT:    mov z18.d, z5.d[3]
-; CHECK-IADISABLED-NEXT:    mov v16.d[1], v16.d[1]
-; CHECK-IADISABLED-NEXT:    mov z5.d, z5.d[2]
-; CHECK-IADISABLED-NEXT:    zip2 z3.d, z4.d, z3.d
-; CHECK-IADISABLED-NEXT:    mov z4.d, z0.d[3]
-; CHECK-IADISABLED-NEXT:    mov z0.d, z0.d[2]
-; CHECK-IADISABLED-NEXT:    mov v17.d[1], v17.d[1]
-; CHECK-IADISABLED-NEXT:    mov v7.d[1], v1.d[0]
-; CHECK-IADISABLED-NEXT:    mov z1.d, z6.d[3]
-; CHECK-IADISABLED-NEXT:    mov z6.d, z6.d[2]
-; CHECK-IADISABLED-NEXT:    splice z2.d, p0, z2.d, z2.d
-; CHECK-IADISABLED-NEXT:    mov v5.d[1], v18.d[0]
-; CHECK-IADISABLED-NEXT:    mov v3.d[1], v3.d[1]
-; CHECK-IADISABLED-NEXT:    mov v0.d[1], v4.d[0]
-; CHECK-IADISABLED-NEXT:    mov v6.d[1], v1.d[0]
-; CHECK-IADISABLED-NEXT:    mov v7.d[1], v7.d[1]
-; CHECK-IADISABLED-NEXT:    mov z19.d, z2.d[3]
-; CHECK-IADISABLED-NEXT:    mov z2.d, z2.d[2]
-; CHECK-IADISABLED-NEXT:    splice z17.d, p0, z17.d, z5.d
-; CHECK-IADISABLED-NEXT:    splice z3.d, p0, z3.d, z6.d
-; CHECK-IADISABLED-NEXT:    mov v2.d[1], v19.d[0]
-; CHECK-IADISABLED-NEXT:    splice z7.d, p0, z7.d, z0.d
-; CHECK-IADISABLED-NEXT:    splice z16.d, p0, z16.d, z2.d
-; CHECK-IADISABLED-NEXT:    // fake_use: $z16
-; CHECK-IADISABLED-NEXT:    // fake_use: $z17
+; CHECK-IADISABLED-NEXT:    mov v4.d[1], v1.d[0]
+; CHECK-IADISABLED-NEXT:    trn2 z1.d, z3.d, z2.d
+; CHECK-IADISABLED-NEXT:    mov v6.d[1], v5.d[0]
+; CHECK-IADISABLED-NEXT:    zip1 z5.d, z3.d, z2.d
+; CHECK-IADISABLED-NEXT:    zip2 z2.d, z3.d, z2.d
+; CHECK-IADISABLED-NEXT:    sel z1.d, p0, z1.d, z7.d
+; CHECK-IADISABLED-NEXT:    splice z4.d, p0, z4.d, z4.d
+; CHECK-IADISABLED-NEXT:    sel z2.d, p0, z2.d, z16.d
+; CHECK-IADISABLED-NEXT:    mov z0.d, p0/m, z6.d
+; CHECK-IADISABLED-NEXT:    sel z3.d, p0, z5.d, z4.d
 ; CHECK-IADISABLED-NEXT:    // fake_use: $z3
-; CHECK-IADISABLED-NEXT:    // fake_use: $z7
+; CHECK-IADISABLED-NEXT:    // fake_use: $z1
+; CHECK-IADISABLED-NEXT:    // fake_use: $z2
+; CHECK-IADISABLED-NEXT:    // fake_use: $z0
 ; CHECK-IADISABLED-NEXT:    ret
   %interleaved.vec = load <16 x double>, ptr %ptr, align 4
   %v0 = shufflevector <16 x double> %interleaved.vec, <16 x double> poison, <4 x i32> <i32 0, i32 4, i32 8, i32 12>
@@ -1307,11 +1251,11 @@ define void @store_half_factor2(ptr %ptr, <16 x half> %v0, <16 x half> %v1) #0 {
 ; CHECK-IADISABLED-NEXT:    // kill: def $q2 killed $q2 def $z2
 ; CHECK-IADISABLED-NEXT:    adrp x8, .LCPI26_0
 ; CHECK-IADISABLED-NEXT:    add x8, x8, :lo12:.LCPI26_0
+; CHECK-IADISABLED-NEXT:    ldr z4, [x8]
 ; CHECK-IADISABLED-NEXT:    splice z1.h, p0, z1.h, z3.h
 ; CHECK-IADISABLED-NEXT:    splice z0.h, p0, z0.h, z2.h
-; CHECK-IADISABLED-NEXT:    ldr z3, [x8]
-; CHECK-IADISABLED-NEXT:    tbl z1.h, { z1.h }, z3.h
-; CHECK-IADISABLED-NEXT:    tbl z0.h, { z0.h }, z3.h
+; CHECK-IADISABLED-NEXT:    tbl z1.h, { z1.h }, z4.h
+; CHECK-IADISABLED-NEXT:    tbl z0.h, { z0.h }, z4.h
 ; CHECK-IADISABLED-NEXT:    str z1, [x0, #1, mul vl]
 ; CHECK-IADISABLED-NEXT:    str z0, [x0]
 ; CHECK-IADISABLED-NEXT:    ret
@@ -1515,22 +1459,22 @@ define void @store_factor2_wide_intrinsic(ptr %ptr, <8 x i64> %v0, <8 x i64> %v1
 ; CHECK-LABEL: store_factor2_wide_intrinsic:
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    mov v17.16b, v6.16b
-; CHECK-NEXT:    ptrue p0.d, vl2
+; CHECK-NEXT:    mov v19.16b, v4.16b
 ; CHECK-NEXT:    // kill: def $q7 killed $q7 def $z7
-; CHECK-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; CHECK-NEXT:    // kill: def $q5 killed $q5 def $z5
+; CHECK-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; CHECK-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; CHECK-NEXT:    mov x8, #8 // =0x8
+; CHECK-NEXT:    ptrue p0.d, vl2
 ; CHECK-NEXT:    mov v16.16b, v2.16b
+; CHECK-NEXT:    mov v18.16b, v0.16b
 ; CHECK-NEXT:    ptrue p1.d
 ; CHECK-NEXT:    splice z17.d, p0, z17.d, z7.d
+; CHECK-NEXT:    splice z19.d, p0, z19.d, z5.d
 ; CHECK-NEXT:    splice z16.d, p0, z16.d, z3.d
-; CHECK-NEXT:    // kill: def $q4 killed $q4 def $z3_z4
-; CHECK-NEXT:    mov v3.16b, v0.16b
-; CHECK-NEXT:    splice z4.d, p0, z4.d, z5.d
-; CHECK-NEXT:    splice z3.d, p0, z3.d, z1.d
+; CHECK-NEXT:    splice z18.d, p0, z18.d, z1.d
 ; CHECK-NEXT:    st2d { z16.d, z17.d }, p1, [x0, x8, lsl #3]
-; CHECK-NEXT:    st2d { z3.d, z4.d }, p1, [x0]
+; CHECK-NEXT:    st2d { z18.d, z19.d }, p1, [x0]
 ; CHECK-NEXT:    ret
   %interleaved.vec = call <16 x i64> @llvm.vector.interleave2.v16i64(<8 x i64> %v0, <8 x i64> %v1)
   store <16 x i64> %interleaved.vec, ptr %ptr, align 4

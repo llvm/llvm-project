@@ -48,11 +48,9 @@ public:
     return *num_or_err;
   }
 
-  ConstString GetTypeName() override {
-    return ConstString(m_type.GetTypeName());
-  }
+  std::string GetTypeName() override { return m_type.GetTypeName(); }
 
-  ConstString GetDisplayTypeName() override { return GetTypeName(); }
+  std::string GetDisplayTypeName() override { return GetTypeName(); }
 
   bool IsInScope() override { return true; }
 
