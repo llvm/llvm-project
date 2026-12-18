@@ -1,4 +1,4 @@
-! RUN: bbc -emit-hlfir -o - %s | FileCheck %s
+! RUN: %flang_fc1 -emit-hlfir -o - %s | FileCheck %s
 ! The copy that a VALUE dummy argument receives of an array with a !DIR$ ALIGN
 ! directive, or of a section of it, is aligned the same way. The copy is a
 ! temporary declared with hlfir.declare (its shape and length may be
