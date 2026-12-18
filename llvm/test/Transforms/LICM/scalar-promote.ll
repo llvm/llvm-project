@@ -1116,6 +1116,83 @@ exit:
   ret i8 %r
 }
 
+; Must not promote %buf when zext(sext(or %v, 1)) * 4294967297 + 1 can wrap to 0.
+define i32 @zext_sext_scale_may_wrap_no_promote(ptr noalias %buf, ptr noalias %a, ptr noalias %v_arr, i32 %n) {
+; CHECK-LABEL: define i32 @zext_sext_scale_may_wrap_no_promote(
+; CHECK-SAME: ptr noalias [[BUF:%.*]], ptr noalias [[A:%.*]], ptr noalias [[V_ARR:%.*]], i32 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[BUF_PROMOTED:%.*]] = load i32, ptr [[BUF]], align 4
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[ADD1:%.*]] = phi i32 [ [[BUF_PROMOTED]], %[[ENTRY]] ], [ [[ADD:%.*]], %[[LATCH:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[LATCH]] ]
+; CHECK-NEXT:    [[OBS:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[OBS_NEXT:%.*]], %[[LATCH]] ]
+; CHECK-NEXT:    [[I_EXT:%.*]] = zext nneg i32 [[I]] to i64
+; CHECK-NEXT:    [[A_GEP:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_EXT]]
+; CHECK-NEXT:    [[A_VAL:%.*]] = load i32, ptr [[A_GEP]], align 4
+; CHECK-NEXT:    [[ADD]] = add i32 [[ADD1]], [[A_VAL]]
+; CHECK-NEXT:    store i32 [[ADD]], ptr [[BUF]], align 4
+; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[I]], 4
+; CHECK-NEXT:    br i1 [[COND]], label %[[IF_THEN:.*]], label %[[LATCH]]
+; CHECK:       [[IF_THEN]]:
+; CHECK-NEXT:    [[V_GEP:%.*]] = getelementptr inbounds i8, ptr [[V_ARR]], i64 [[I_EXT]]
+; CHECK-NEXT:    [[V:%.*]] = load i8, ptr [[V_GEP]], align 1
+; CHECK-NEXT:    [[SV:%.*]] = or i8 [[V]], 1
+; CHECK-NEXT:    [[S32:%.*]] = sext i8 [[SV]] to i32
+; CHECK-NEXT:    [[Z64:%.*]] = zext i32 [[S32]] to i64
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[Z64]], 4294967297
+; CHECK-NEXT:    [[IDX:%.*]] = add i64 [[MUL]], 1
+; CHECK-NEXT:    [[BUF_IDX:%.*]] = getelementptr i32, ptr [[BUF]], i64 [[IDX]]
+; CHECK-NEXT:    [[READ:%.*]] = load i32, ptr [[BUF_IDX]], align 4
+; CHECK-NEXT:    [[XOR:%.*]] = xor i32 [[READ]], [[S32]]
+; CHECK-NEXT:    br label %[[LATCH]]
+; CHECK:       [[LATCH]]:
+; CHECK-NEXT:    [[OBS_NEXT]] = phi i32 [ [[OBS]], %[[LOOP]] ], [ [[XOR]], %[[IF_THEN]] ]
+; CHECK-NEXT:    [[INC]] = add nuw nsw i32 [[I]], 1
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp eq i32 [[INC]], [[N]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[OBS_NEXT_LCSSA:%.*]] = phi i32 [ [[OBS_NEXT]], %[[LATCH]] ]
+; CHECK-NEXT:    ret i32 [[OBS_NEXT_LCSSA]]
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi i32 [ 0, %entry ], [ %inc, %latch ]
+  %obs = phi i32 [ 0, %entry ], [ %obs.next, %latch ]
+  %i.ext = zext nneg i32 %i to i64
+  %a.gep = getelementptr inbounds i32, ptr %a, i64 %i.ext
+  %a.val = load i32, ptr %a.gep, align 4
+  %buf.val = load i32, ptr %buf, align 4
+  %add = add i32 %buf.val, %a.val
+  store i32 %add, ptr %buf, align 4
+  %cond = icmp eq i32 %i, 4
+  br i1 %cond, label %if.then, label %latch
+
+if.then:
+  %v.gep = getelementptr inbounds i8, ptr %v_arr, i64 %i.ext
+  %v = load i8, ptr %v.gep, align 1
+  %sv = or i8 %v, 1
+  %s32 = sext i8 %sv to i32
+  %z64 = zext i32 %s32 to i64
+  %mul = mul i64 %z64, 4294967297
+  %idx = add i64 %mul, 1
+  %buf.idx = getelementptr i32, ptr %buf, i64 %idx
+  %read = load i32, ptr %buf.idx, align 4
+  %xor = xor i32 %read, %s32
+  br label %latch
+
+latch:
+  %obs.next = phi i32 [ %obs, %loop ], [ %xor, %if.then ]
+  %inc = add nuw nsw i32 %i, 1
+  %exitcond = icmp eq i32 %inc, %n
+  br i1 %exitcond, label %exit, label %loop
+
+exit:
+  ret i32 %obs.next
+}
+
 !0 = !{!4, !4, i64 0}
 !1 = !{!"omnipotent char", !2}
 !2 = !{!"Simple C/C++ TBAA"}
