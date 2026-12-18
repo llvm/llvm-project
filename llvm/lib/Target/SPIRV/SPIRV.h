@@ -11,6 +11,7 @@
 
 #include "MCTargetDesc/SPIRVMCTargetDesc.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/PassManager.h"
@@ -42,6 +43,14 @@ public:
 };
 
 FunctionPass *createSPIRVStructurizerPass();
+
+class SPIRVLowerResourceNamesPass
+    : public RequiredPassInfoMixin<SPIRVLowerResourceNamesPass> {
+public:
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
+};
+
+ModulePass *createSPIRVLowerResourceNamesLegacyPass();
 
 class SPIRVRemoveUnusedResourcesPass
     : public RequiredPassInfoMixin<SPIRVRemoveUnusedResourcesPass> {
@@ -96,6 +105,19 @@ public:
 };
 
 ModulePass *createSPIRVLegalizeZeroSizeArraysPass(const SPIRVTargetMachine &TM);
+
+/// Lower dynamic local memory to a kernel argument.
+class SPIRVLowerDynamicLocalMemoryPass
+    : public RequiredPassInfoMixin<SPIRVLowerDynamicLocalMemoryPass> {
+  const SPIRVTargetMachine &TM;
+
+public:
+  SPIRVLowerDynamicLocalMemoryPass(const SPIRVTargetMachine &TM) : TM(TM) {}
+  PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
+};
+
+ModulePass *
+createSPIRVLowerDynamicLocalMemoryPass(const SPIRVTargetMachine &TM);
 
 class SPIRVFinalizeShaderLinkagePass
     : public RequiredPassInfoMixin<SPIRVFinalizeShaderLinkagePass> {
@@ -159,14 +181,6 @@ public:
 
 FunctionPass *createSPIRVPostLegalizerLegacyPass();
 
-/// Rewrites MIR into the form SPIRVModuleAnalysis expects.
-class SPIRVPrepareModuleAnalysisPass
-    : public RequiredPassInfoMixin<SPIRVPrepareModuleAnalysisPass> {
-public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
-};
-
 FunctionPass *createSPIRVPrepareModuleAnalysisLegacyPass();
 
 class SPIRVEmitIntrinsicsPass
@@ -211,6 +225,7 @@ void initializeSPIRVPrepareModuleAnalysisLegacyPass(PassRegistry &);
 void initializeSPIRVStructurizerPass(PassRegistry &);
 void initializeSPIRVCBufferAccessLegacyPass(PassRegistry &);
 void initializeSPIRVRemoveUnusedResourcesLegacyPass(PassRegistry &);
+void initializeSPIRVLowerResourceNamesLegacyPass(PassRegistry &);
 void initializeSPIRVPushConstantAccessLegacyPass(PassRegistry &);
 void initializeSPIRVEmitIntrinsicsLegacyPass(PassRegistry &);
 void initializeSPIRVLegalizePointerCastLegacyPass(PassRegistry &);
@@ -220,6 +235,7 @@ void initializeSPIRVPrepareFunctionsLegacyPass(PassRegistry &);
 void initializeSPIRVPrepareGlobalsLegacyPass(PassRegistry &);
 void initializeSPIRVLegalizeResourceBindingLegacyPass(PassRegistry &);
 void initializeSPIRVLegalizeZeroSizeArraysLegacyPass(PassRegistry &);
+void initializeSPIRVLowerDynamicLocalMemoryLegacyPass(PassRegistry &);
 void initializeSPIRVFinalizeShaderLinkageLegacyPass(PassRegistry &);
 void initializeSPIRVCtorDtorLoweringLegacyPass(PassRegistry &);
 } // namespace llvm

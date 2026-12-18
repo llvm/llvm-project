@@ -2,6 +2,7 @@
 ; RUN: opt -p constraint-elimination -S %s | FileCheck %s
 
 declare void @llvm.assume(i1)
+declare void @use(i1)
 
 define i1 @multi_exiting_loop_eq_same_unique_exit_const_compare_known(ptr %s) {
 ; CHECK-LABEL: define i1 @multi_exiting_loop_eq_same_unique_exit_const_compare_known(
@@ -245,13 +246,13 @@ exit:
   ret i1 %u
 }
 
-define i1 @multi_exiting_loop_eq_same_unique_exit_successors_swapped(ptr %s) {
+define i1 @multi_exiting_loop_eq_same_unique_exit_successors_swapped(ptr %s, i32 %start) {
 ; CHECK-LABEL: define i1 @multi_exiting_loop_eq_same_unique_exit_successors_swapped(
-; CHECK-SAME: ptr [[S:%.*]]) {
+; CHECK-SAME: ptr [[S:%.*]], i32 [[START:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i32 [[IV]], 1234
 ; CHECK-NEXT:    br i1 [[EXITCOND_NOT]], label %[[LOOP_LATCH]], label %[[EXIT:.*]]
 ; CHECK:       [[LOOP_LATCH]]:
@@ -268,7 +269,7 @@ entry:
   br label %loop.header
 
 loop.header:
-  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop.latch ]
   %exitcond.not = icmp eq i32 %iv, 1234
   br i1 %exitcond.not, label %loop.latch, label %exit
 
@@ -438,13 +439,13 @@ exit:
   ret i1 %t
 }
 
-define i1 @multi_exiting_loop_ne_same_unique_exit_successors_swapped(ptr %s) {
+define i1 @multi_exiting_loop_ne_same_unique_exit_successors_swapped(ptr %s, i32 %start) {
 ; CHECK-LABEL: define i1 @multi_exiting_loop_ne_same_unique_exit_successors_swapped(
-; CHECK-SAME: ptr [[S:%.*]]) {
+; CHECK-SAME: ptr [[S:%.*]], i32 [[START:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; CHECK:       [[LOOP_HEADER]]:
-; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ [[START]], %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp ne i32 [[IV]], 1234
 ; CHECK-NEXT:    br i1 [[EXITCOND_NOT]], label %[[EXIT:.*]], label %[[LOOP_LATCH]]
 ; CHECK:       [[LOOP_LATCH]]:
@@ -461,7 +462,7 @@ entry:
   br label %loop.header
 
 loop.header:
-  %iv = phi i32 [ 0, %entry ], [ %iv.next, %loop.latch ]
+  %iv = phi i32 [ %start, %entry ], [ %iv.next, %loop.latch ]
   %exitcond.not = icmp ne i32 %iv, 1234
   br i1 %exitcond.not, label %exit, label %loop.latch
 
@@ -875,4 +876,91 @@ loop.latch:
 
 exit:
   ret i1 %exitcond.not
+}
+
+define void @latch_cmp_outer_phi_first_operand(i64 %n) {
+; CHECK-LABEL: define void @latch_cmp_outer_phi_first_operand(
+; CHECK-SAME: i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[OUTER:.*]]
+; CHECK:       [[OUTER]]:
+; CHECK-NEXT:    [[O:%.*]] = phi i64 [ [[N]], %[[ENTRY]] ], [ [[O_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; CHECK-NEXT:    [[O_POS:%.*]] = icmp ugt i64 [[O]], 1
+; CHECK-NEXT:    br i1 [[O_POS]], label %[[INNER:.*]], label %[[EXIT:.*]]
+; CHECK:       [[INNER]]:
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[I_NEXT:%.*]], %[[INNER]] ]
+; CHECK-NEXT:    call void @use(i1 true)
+; CHECK-NEXT:    [[I_NEXT]] = add nuw i64 [[I]], 1
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt i64 [[O]], [[I_NEXT]]
+; CHECK-NEXT:    br i1 [[C]], label %[[INNER]], label %[[OUTER_LATCH]]
+; CHECK:       [[OUTER_LATCH]]:
+; CHECK-NEXT:    [[O_NEXT]] = lshr i64 [[O]], 1
+; CHECK-NEXT:    br label %[[OUTER]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %outer
+
+outer:
+  %o = phi i64 [ %n, %entry ], [ %o.next, %outer.latch ]
+  %o.pos = icmp ugt i64 %o, 1
+  br i1 %o.pos, label %inner, label %exit
+
+inner:
+  %i = phi i64 [ 0, %outer ], [ %i.next, %inner ]
+  %t = icmp ult i64 %i, %o
+  call void @use(i1 %t)
+  %i.next = add nuw i64 %i, 1
+  %c = icmp ugt i64 %o, %i.next
+  br i1 %c, label %inner, label %outer.latch
+
+outer.latch:
+  %o.next = lshr i64 %o, 1
+  br label %outer
+
+exit:
+  ret void
+}
+
+define void @latch_cmp_non_header_phi_first_operand(i64 %n, i1 %b) {
+; CHECK-LABEL: define void @latch_cmp_non_header_phi_first_operand(
+; CHECK-SAME: i64 [[N:%.*]], i1 [[B:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LATCH:.*]] ]
+; CHECK-NEXT:    [[T:%.*]] = icmp ult i64 [[I]], [[N]]
+; CHECK-NEXT:    call void @use(i1 [[T]])
+; CHECK-NEXT:    br i1 [[B]], label %[[THEN:.*]], label %[[LATCH]]
+; CHECK:       [[THEN]]:
+; CHECK-NEXT:    br label %[[LATCH]]
+; CHECK:       [[LATCH]]:
+; CHECK-NEXT:    [[M:%.*]] = phi i64 [ [[N]], %[[LOOP]] ], [ [[I]], %[[THEN]] ]
+; CHECK-NEXT:    [[I_NEXT]] = add nuw i64 [[I]], 1
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt i64 [[M]], [[I_NEXT]]
+; CHECK-NEXT:    br i1 [[C]], label %[[LOOP]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %latch ]
+  %t = icmp ult i64 %i, %n
+  call void @use(i1 %t)
+  br i1 %b, label %then, label %latch
+
+then:
+  br label %latch
+
+latch:
+  %m = phi i64 [ %n, %loop ], [ %i, %then ]
+  %i.next = add nuw i64 %i, 1
+  %c = icmp ugt i64 %m, %i.next
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret void
 }

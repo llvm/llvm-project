@@ -166,6 +166,11 @@ static void diagnoseBadTypeAttribute(Sema &S, const ParsedAttr &attr,
   case ParsedAttr::AT_ArmAgnostic:                                             \
   case ParsedAttr::AT_AnyX86NoCallerSavedRegisters:                            \
   case ParsedAttr::AT_AnyX86NoCfCheck:                                         \
+  case ParsedAttr::AT_RISCVIn:                                                 \
+  case ParsedAttr::AT_RISCVOut:                                                \
+  case ParsedAttr::AT_RISCVInOut:                                              \
+  case ParsedAttr::AT_RISCVPreserves:                                          \
+  case ParsedAttr::AT_RISCVNew:                                                \
     CALLING_CONV_ATTRS_CASELIST
 
 // Microsoft-specific type qualifiers.
@@ -1845,6 +1850,12 @@ static QualType deduceOpenCLPointeeAddrSpace(Sema &S, QualType PointeeType) {
 
 QualType Sema::BuildPointerType(QualType T,
                                 SourceLocation Loc, DeclarationName Entity) {
+  if (getLangOpts().OpenCL && T->getAs<CooperativeMatrixType>()) {
+    Diag(Loc, diag::err_invalid_coopmat_element_type)
+        << T->getAs<CooperativeMatrixType>()->getElementType();
+    return QualType();
+  }
+
   if (T->isReferenceType()) {
     // C++ 8.3.2p4: There shall be no ... pointers to references ...
     Diag(Loc, diag::err_illegal_decl_pointer_to_reference)
@@ -2055,8 +2066,19 @@ static ExprResult checkArraySize(Sema &S, Expr *&ArraySize,
     // allow non-constant expressions and constant-folding. We only need to use
     // the converted constant expression rules (to properly convert the source)
     // when the source expression is of class type.
-    return S.CheckConvertedConstantExpression(
-        ArraySize, S.Context.getSizeType(), SizeVal, CCEKind::ArrayBound);
+    //
+    // Convert the bound itself. Hand the cleanups ActOnArrayBound wrapped it in
+    // back first, so that the full-expression the conversion finishes collects
+    // them together with any cleanups the conversion adds.
+    Expr *Bound = ArraySize;
+    if (auto *Cleanups = dyn_cast<ExprWithCleanups>(Bound)) {
+      Bound = Cleanups->getSubExpr();
+      S.Cleanup.setExprNeedsCleanups(Cleanups->cleanupsHaveSideEffects());
+      S.ExprCleanupObjects.append(Cleanups->getObjects().begin(),
+                                  Cleanups->getObjects().end());
+    }
+    return S.CheckConvertedConstantExpression(Bound, S.Context.getSizeType(),
+                                              SizeVal, CCEKind::ArrayBound);
   }
 
   // If the size is an ICE, it certainly isn't a VLA. If we're in a GNU mode
@@ -2400,6 +2422,15 @@ QualType Sema::BuildArrayType(QualType T, ArraySizeModifier ASM,
     }
   }
 
+  // Remember where the bound of a VLA is evaluated. Bounds in a function
+  // prototype are evaluated in that function, which doesn't exist yet, so they
+  // are not recorded and their uses are not diagnosed.
+  if (const VariableArrayType *VAT = Context.getAsVariableArrayType(T))
+    if (CurContext->isFunctionOrMethod() &&
+        !(getCurScope() && getCurScope()->isFunctionPrototypeScope()))
+      if (const Expr *Size = VAT->getSizeExpr())
+        VLASizeExprOwners.try_emplace(Size, CurContext);
+
   return T;
 }
 
@@ -2641,6 +2672,102 @@ QualType Sema::BuildMatrixType(QualType ElementTy, Expr *NumRows, Expr *NumCols,
     return QualType();
   }
   return Context.getConstantMatrixType(ElementTy, MatrixRows, MatrixColumns);
+}
+
+QualType Sema::BuildCoopMatrixType(QualType ElementTy, Expr *ScopeExpr,
+                                   Expr *NumRows, Expr *NumCols, Expr *UseExpr,
+                                   SourceLocation AttrLoc) {
+  std::optional<llvm::APSInt> ValueRows =
+      NumRows->getIntegerConstantExpr(Context);
+  std::optional<llvm::APSInt> ValueColumns =
+      NumCols->getIntegerConstantExpr(Context);
+
+  auto const RowRange = NumRows->getSourceRange();
+  auto const ColRange = NumCols->getSourceRange();
+
+  // Both are row and column expressions are invalid.
+  if (!ValueRows && !ValueColumns) {
+    Diag(AttrLoc, diag::err_attribute_argument_type)
+        << "coop_mat" << AANT_ArgumentIntegerConstant << RowRange << ColRange;
+    return QualType();
+  }
+
+  // Only the row expression is invalid.
+  if (!ValueRows) {
+    Diag(AttrLoc, diag::err_attribute_argument_type)
+        << "coop_mat" << AANT_ArgumentIntegerConstant << RowRange;
+    return QualType();
+  }
+
+  // Only the column expression is invalid.
+  if (!ValueColumns) {
+    Diag(AttrLoc, diag::err_attribute_argument_type)
+        << "coop_mat" << AANT_ArgumentIntegerConstant << ColRange;
+    return QualType();
+  }
+
+  // Check the matrix dimensions.
+  unsigned MatrixRows = static_cast<unsigned>(ValueRows->getZExtValue());
+  unsigned MatrixColumns = static_cast<unsigned>(ValueColumns->getZExtValue());
+  if (MatrixRows == 0 && MatrixColumns == 0) {
+    Diag(AttrLoc, diag::err_attribute_zero_size)
+        << "matrix" << RowRange << ColRange;
+    return QualType();
+  }
+  if (MatrixRows == 0) {
+    Diag(AttrLoc, diag::err_attribute_zero_size) << "coop_mat" << RowRange;
+    return QualType();
+  }
+  if (MatrixColumns == 0) {
+    Diag(AttrLoc, diag::err_attribute_zero_size) << "coop_mat" << ColRange;
+    return QualType();
+  }
+  std::optional<llvm::APSInt> ValueScope =
+      ScopeExpr->getIntegerConstantExpr(Context);
+  // Only the scope expression is invalid.
+  if (!ValueScope) {
+    Diag(AttrLoc, diag::err_attribute_argument_type)
+        << "coop_mat" << AANT_ArgumentIntegerConstant
+        << ScopeExpr->getSourceRange();
+    return QualType();
+  }
+  unsigned Scope = static_cast<unsigned>(ValueScope->getZExtValue());
+  std::optional<llvm::APSInt> ValueUse =
+      UseExpr->getIntegerConstantExpr(Context);
+  // Only the use expression is invalid.
+  if (!ValueUse) {
+    Diag(AttrLoc, diag::err_attribute_argument_type)
+        << "coop_mat" << AANT_ArgumentIntegerConstant
+        << UseExpr->getSourceRange();
+    return QualType();
+  }
+  unsigned Use = static_cast<unsigned>(ValueUse->getZExtValue());
+
+  if (!CooperativeMatrixType::isScopeValid(Scope)) {
+    Diag(AttrLoc, diag::err_invalid_coopmat_attr) << "scope";
+    return QualType();
+  }
+  if (!CooperativeMatrixType::isUseValid(Use)) {
+    Diag(AttrLoc, diag::err_invalid_coopmat_attr) << "use";
+    return QualType();
+  }
+  if (!CooperativeMatrixType::isValidOpenCLScalarType(ElementTy)) {
+    Diag(AttrLoc, diag::err_invalid_coopmat_element_type) << ElementTy;
+    return QualType();
+  }
+  auto Result = Context.getCooperativeMatrixType(ElementTy, Scope, MatrixRows,
+                                                 MatrixColumns, Use);
+  if (getLangOpts().OpenCL) {
+    if (!getOpenCLOptions().isSupported("cl_khr_cooperative_matrix",
+                                        getLangOpts()))
+      Diag(AttrLoc, diag::err_opencl_requires_extension)
+          << 0 << Result << "cl_khr_cooperative_matrix";
+    else if (!getOpenCLOptions().isAvailableOption("cl_khr_cooperative_matrix",
+                                                   getLangOpts()))
+      Diag(AttrLoc, diag::err_coopmat_without_pragma)
+          << "cl_khr_cooperative_matrix";
+  }
+  return Result;
 }
 
 bool Sema::CheckFunctionReturnType(QualType T, SourceLocation Loc) {
@@ -3156,6 +3283,9 @@ InventTemplateParameter(TypeProcessingState &state, QualType T,
       /*HasTypeConstraint=*/Auto->isConstrained());
   InventedTemplateParam->setImplicit();
   Info.TemplateParams.push_back(InventedTemplateParam);
+
+  if (AutoParameterPosition == 0)
+    S.getCurScope()->EnterTemplateParameterScope();
 
   // Attach type constraints to the new parameter.
   if (Auto->isConstrained()) {
@@ -3884,22 +4014,6 @@ static CallingConv getCCForDeclaratorChunk(
 
   CallingConv CC = S.Context.getDefaultCallingConvention(FTI.isVariadic,
                                                          IsCXXInstanceMethod);
-
-  if (S.getLangOpts().CUDA) {
-    // If we're compiling CUDA/HIP code and targeting HIPSPV we need to make
-    // sure the kernels will be marked with the right calling convention so that
-    // they will be visible by the APIs that ingest SPIR-V. We do not do this
-    // when targeting AMDGCNSPIRV, as it does not rely on OpenCL.
-    llvm::Triple Triple = S.Context.getTargetInfo().getTriple();
-    if (Triple.isSPIRV() && Triple.getVendor() != llvm::Triple::AMD) {
-      for (const ParsedAttr &AL : D.getDeclSpec().getAttributes()) {
-        if (AL.getKind() == ParsedAttr::AT_CUDAGlobal) {
-          CC = CC_DeviceKernel;
-          break;
-        }
-      }
-    }
-  }
 
   for (const ParsedAttr &AL : llvm::concat<ParsedAttr>(
            D.getDeclSpec().getAttributes(), D.getAttributes(),
@@ -5777,6 +5891,8 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
       // Note: core issue 778 clarifies that, if there are any unexpanded
       // parameter packs in the type of the non-type template parameter, then
       // it expands those parameter packs.
+      if (LangOpts.HLSL && LangOpts.getHLSLVersion() < LangOptions::HLSL_202x)
+        S.Diag(D.getEllipsisLoc(), diag::ext_hlsl_variadic_templates);
       if (T->containsUnexpandedParameterPack())
         T = Context.getPackExpansionType(T, std::nullopt);
       else
@@ -6022,6 +6138,23 @@ static void fillAtomicQualLoc(AtomicTypeLoc ATL, const DeclaratorChunk &Chunk) {
 
   ATL.setKWLoc(Loc);
   ATL.setParensRange(SourceRange());
+}
+
+static void fillCooperativeMatrixTypeLoc(CooperativeMatrixTypeLoc MTL,
+                                         const ParsedAttributesView &Attrs) {
+  for (const ParsedAttr &AL : Attrs) {
+    if (AL.getKind() == ParsedAttr::AT_CoopMatrixType) {
+      MTL.setAttrNameLoc(AL.getLoc());
+      MTL.setAttrScopeOperand(AL.getArgAsExpr(0));
+      MTL.setAttrRowOperand(AL.getArgAsExpr(1));
+      MTL.setAttrColumnOperand(AL.getArgAsExpr(2));
+      MTL.setAttrUseOperand(AL.getArgAsExpr(3));
+      MTL.setAttrOperandParensRange(SourceRange());
+      return;
+    }
+  }
+
+  llvm_unreachable("no coop_mat attribute found at the expected location!");
 }
 
 namespace {
@@ -6419,6 +6552,9 @@ namespace {
     void VisitMatrixTypeLoc(MatrixTypeLoc TL) {
       fillMatrixTypeLoc(TL, Chunk.getAttrs());
     }
+    void VisitCooperativeMatrixTypeLoc(CooperativeMatrixTypeLoc TL) {
+      fillCooperativeMatrixTypeLoc(TL, Chunk.getAttrs());
+    }
 
     void VisitTypeLoc(TypeLoc TL) {
       llvm_unreachable("unsupported TypeLoc kind in declarator!");
@@ -6501,6 +6637,7 @@ GetTypeSourceInfoForDeclarator(TypeProcessingState &State,
         break;
       }
 
+      case TypeLoc::CountAttributed:
       case TypeLoc::Adjusted:
       case TypeLoc::BTFTagAttributed: {
         CurrTL = CurrTL.getNextTypeLoc().getUnqualifiedLoc();
@@ -8122,6 +8259,51 @@ static bool handleArmStateAttribute(Sema &S,
   return false;
 }
 
+static bool handleRISCVStateAttribute(Sema &S,
+                                      FunctionProtoType::ExtProtoInfo &EPI,
+                                      ParsedAttr &Attr,
+                                      FunctionType::RISCVStateValue State) {
+  if (!Attr.getNumArgs()) {
+    S.Diag(Attr.getLoc(), diag::err_missing_riscv_state) << Attr;
+    Attr.setInvalid();
+    return true;
+  }
+
+  for (unsigned I = 0; I < Attr.getNumArgs(); ++I) {
+    StringRef StateName;
+    SourceLocation LiteralLoc;
+    if (!S.checkStringLiteralArgumentAttr(Attr, I, StateName, &LiteralLoc))
+      return true;
+
+    unsigned Shift;
+    FunctionType::RISCVStateValue ExistingState;
+
+    // Determine which tile state this is and get its shift/mask
+    if (StateName == "xsfmm") {
+      Shift = FunctionType::RISCVXsfmmShift;
+      ExistingState = FunctionType::getRISCVXsfmmState(EPI.RISCVAttributes);
+    } else {
+      S.Diag(LiteralLoc, diag::err_unknown_riscv_state) << StateName;
+      Attr.setInvalid();
+      return true;
+    }
+
+    // __riscv_in, __riscv_out, __riscv_inout, __riscv_preserves, and
+    // __riscv_new are all mutually exclusive for the same state,
+    // so check if there are conflicting attributes.
+    if (ExistingState != FunctionType::RISCVNone && ExistingState != State) {
+      S.Diag(LiteralLoc, diag::err_mutually_exclusive_attributes_riscv_state)
+          << StateName;
+      Attr.setInvalid();
+      return true;
+    }
+
+    EPI.setRISCVAttribute(
+        (FunctionType::RISCVTypeAttributes)((State << Shift)));
+  }
+  return false;
+}
+
 /// Process an individual function attribute.  Returns true to
 /// indicate that the attribute was handled, false if it wasn't.
 static bool handleFunctionTypeAttr(TypeProcessingState &state, ParsedAttr &attr,
@@ -8362,6 +8544,58 @@ static bool handleFunctionTypeAttr(TypeProcessingState &state, ParsedAttr &attr,
       break;
     case ParsedAttr::AT_ArmAgnostic:
       if (handleArmAgnosticAttribute(S, EPI, attr))
+        return true;
+      break;
+    default:
+      llvm_unreachable("Unsupported attribute");
+    }
+
+    QualType newtype = S.Context.getFunctionType(FnTy->getReturnType(),
+                                                 FnTy->getParamTypes(), EPI);
+    type = unwrapped.wrap(S, newtype->getAs<FunctionType>());
+    return true;
+  }
+
+  if (attr.getKind() == ParsedAttr::AT_RISCVIn ||
+      attr.getKind() == ParsedAttr::AT_RISCVOut ||
+      attr.getKind() == ParsedAttr::AT_RISCVInOut ||
+      attr.getKind() == ParsedAttr::AT_RISCVPreserves ||
+      attr.getKind() == ParsedAttr::AT_RISCVNew) {
+    if (S.CheckAttrTarget(attr))
+      return true;
+
+    if (!unwrapped.isFunctionType())
+      return false;
+
+    const auto *FnTy = unwrapped.get()->getAs<FunctionProtoType>();
+    if (!FnTy) {
+      S.Diag(attr.getLoc(), diag::warn_attribute_wrong_decl_type)
+          << attr << attr.isRegularKeywordAttribute()
+          << ExpectedFunctionWithProtoType;
+      attr.setInvalid();
+      return false;
+    }
+
+    FunctionProtoType::ExtProtoInfo EPI = FnTy->getExtProtoInfo();
+    switch (attr.getKind()) {
+    case ParsedAttr::AT_RISCVIn:
+      if (handleRISCVStateAttribute(S, EPI, attr, FunctionType::RISCVIn))
+        return true;
+      break;
+    case ParsedAttr::AT_RISCVOut:
+      if (handleRISCVStateAttribute(S, EPI, attr, FunctionType::RISCVOut))
+        return true;
+      break;
+    case ParsedAttr::AT_RISCVInOut:
+      if (handleRISCVStateAttribute(S, EPI, attr, FunctionType::RISCVInOut))
+        return true;
+      break;
+    case ParsedAttr::AT_RISCVPreserves:
+      if (handleRISCVStateAttribute(S, EPI, attr, FunctionType::RISCVPreserves))
+        return true;
+      break;
+    case ParsedAttr::AT_RISCVNew:
+      if (handleRISCVStateAttribute(S, EPI, attr, FunctionType::RISCVNew))
         return true;
       break;
     default:
@@ -8998,9 +9232,33 @@ static void HandleMatrixTypeAttr(QualType &CurType, const ParsedAttr &Attr,
     return;
   }
 
+  if (Attr.getNumArgs() != 2) {
+    S.Diag(Attr.getLoc(), diag::err_attribute_wrong_number_arguments)
+        << Attr << 2;
+    return;
+  }
+
   Expr *RowsExpr = Attr.getArgAsExpr(0);
   Expr *ColsExpr = Attr.getArgAsExpr(1);
   QualType T = S.BuildMatrixType(CurType, RowsExpr, ColsExpr, Attr.getLoc());
+  if (!T.isNull())
+    CurType = T;
+}
+
+/// "coop_mat" attribute, like ext_vector_type
+static void HandleCoopMatrixTypeAttr(QualType &CurType, const ParsedAttr &Attr,
+                                     Sema &S) {
+  if (Attr.getNumArgs() != 4) {
+    S.Diag(Attr.getLoc(), diag::err_attribute_wrong_number_arguments)
+        << Attr << 4;
+    return;
+  }
+  Expr *Scope = Attr.getArgAsExpr(0);
+  Expr *RowsExpr = Attr.getArgAsExpr(1);
+  Expr *ColsExpr = Attr.getArgAsExpr(2);
+  Expr *Use = Attr.getArgAsExpr(3);
+  QualType T = S.BuildCoopMatrixType(CurType, Scope, RowsExpr, ColsExpr, Use,
+                                     Attr.getLoc());
   if (!T.isNull())
     CurType = T;
 }
@@ -9070,20 +9328,142 @@ static void HandleHLSLParamModifierAttr(TypeProcessingState &State,
   }
 }
 
+/// Return true if the type built at \p chunkIndex is part of a function's
+/// return type, i.e. a function chunk wraps it at any level. In both
+/// `int *__counted_by(n) (*fp)(void)` and `int *__counted_by(n) *(*fp)(void)`,
+/// the attributed pointer is in the return type of the function `fp` points to.
+///
+/// Chunk 0 is the one closest to the identifier, which is the outermost part of
+/// the type, so the type built by chunk i is wrapped by chunk i - 1. A
+/// parameter has its own declarator, so it is never part of \p D's chunks.
+static bool isOnFunctionReturnType(const Declarator &D, unsigned chunkIndex) {
+  assert(chunkIndex <= D.getNumTypeObjects());
+  for (unsigned i = chunkIndex; i != 0; --i)
+    if (D.getTypeObject(i - 1).Kind == DeclaratorChunk::Function)
+      return true;
+  return false;
+}
+
+/// Return the number of pointer and array chunks that wrap the type built at
+/// \p chunkIndex, up to the nearest function chunk. The level is relative to
+/// the type the attribute belongs to: the declared type, or the return type of
+/// the nearest enclosing function.
+///
+/// In `int *__counted_by(n) *pp`, the attributed pointer is chunk 1, wrapped by
+/// the pointer at chunk 0, so its level is 1. In
+/// `int *__counted_by(n) *(*fp)(void)`, the attributed pointer is chunk 4,
+/// wrapped by the pointer at chunk 3 and then the function at chunk 2, so its
+/// level is 1, relative to the return type.
+static unsigned getPointerNestLevel(const Declarator &D, unsigned chunkIndex) {
+  assert(chunkIndex <= D.getNumTypeObjects());
+  unsigned Level = 0;
+  for (unsigned i = chunkIndex; i != 0; --i) {
+    switch (D.getTypeObject(i - 1).Kind) {
+    case DeclaratorChunk::Function:
+      return Level;
+    case DeclaratorChunk::Pointer:
+    case DeclaratorChunk::Array:
+      ++Level;
+      break;
+    default:
+      break;
+    }
+  }
+  return Level;
+}
+
+/// A counted_by-family attribute written in the decl-spec applies to the
+/// top-level type of each declarator. Move it to the top-level declarator
+/// chunk, skipping parentheses, so that `__counted_by(n) int *p` is handled
+/// like `int *__counted_by(n) p`. Return false if there is no such chunk, in
+/// which case the decl-spec type is the top-level type.
+///
+/// FIXME: One written after the type specifier, as in
+/// `int __counted_by(n) *p`, should apply to the adjacent type and be
+/// rejected. Moving it to the top-level type is an existing bug, kept for now.
+/// See https://github.com/llvm/llvm-project/issues/241454.
+static bool distributeBoundsAttrFromDeclSpec(TypeProcessingState &State,
+                                             ParsedAttr &Attr) {
+  Declarator &D = State.getDeclarator();
+  for (unsigned i = 0, e = D.getNumTypeObjects(); i != e; ++i) {
+    DeclaratorChunk &Chunk = D.getTypeObject(i);
+    if (Chunk.Kind == DeclaratorChunk::Paren)
+      continue;
+    // The DeclSpec attributes are shared by every declarator of the
+    // declaration, as `a` and `b` in `__counted_by(n) int *a, *b;`. Save them
+    // so ~TypeProcessingState puts this attribute back on the DeclSpec once
+    // this declarator is done, for the next declarator to see.
+    State.saveDeclSpecAttrs();
+    moveAttrFromListToList(Attr, State.getCurrentAttributes(),
+                           Chunk.getAttrs());
+    return true;
+  }
+  return false;
+}
+
+static void HandleCountedByAttrOnType(TypeProcessingState &State,
+                                      QualType &CurType, ParsedAttr &Attr) {
+  Sema &S = State.getSema();
+
+  // This attribute is only supported in C.
+  if (!Attr.diagnoseLangOpts(S)) {
+    Attr.setInvalid();
+    return;
+  }
+
+  auto *CountExpr = Attr.getArgAsExpr(0);
+  if (!CountExpr)
+    return;
+
+  const Declarator &D = State.getDeclarator();
+  unsigned chunkIndex = State.getCurrentChunkIndex();
+
+  Sema::BoundsAttrFlags Flags;
+  if (!S.ValidateBoundsAttrTypeForTypePosition(
+          CurType, Attr.getKind(), Attr.getLoc(), Attr.getRange(),
+          getPointerNestLevel(D, chunkIndex),
+          isOnFunctionReturnType(D, chunkIndex), Flags)) {
+    Attr.setInvalid();
+    return;
+  }
+
+  // For a field, check the record and the count before building the type, so
+  // a rejected attribute never produces a CountAttributedType. The record, or
+  // the Objective-C container of an instance variable, being defined is the
+  // current context.
+  if (D.getContext() == DeclaratorContext::Member) {
+    if (S.CheckCountedByAttrInRecord(S.CurContext, CurType, CountExpr,
+                                     Attr.getLoc(), Attr.getRange(),
+                                     Flags.CountInBytes, Flags.OrNull)) {
+      Attr.setInvalid();
+      return;
+    }
+  }
+
+  QualType NewType = S.BuildCountAttributedArrayOrPointerType(
+      CurType, CountExpr, Flags.CountInBytes, Flags.OrNull);
+  if (NewType.isNull()) {
+    Attr.setInvalid();
+    return;
+  }
+  CurType = NewType;
+}
+
 bool Sema::ProcessLateParsedTypeAttr(LateParsedTypeAttrInfo &LA, QualType &QT) {
   // A DeclSpec attribute runs this once per declarator, as in
-  // `IP __counted_by(n) a, b;`. Reuse one node, as the eager path does, so no
-  // node is left without a count.
+  // `typedef int *int_ptr; int_ptr __counted_by(n) a, b;`. Reuse one node, as
+  // the eager path does, so no node is left without a count.
   if (LA.TypeToComplete) {
     QT = QualType(LA.TypeToComplete, 0);
     return true;
   }
 
   // Nesting is checked once the enclosing declarator chunks wrap the node.
-  BoundsAttrFlags Flags;
-  if (!ValidateBoundsAttrTypeForTypePosition(QT, LA.Kind, LA.NameLoc,
-                                             SourceRange(LA.NameLoc),
-                                             /*PointerNestLevel=*/0, Flags))
+  BoundsAttrFlags Flags = BoundsAttrFlags::get(LA.Kind);
+  if (!ValidateBoundsAttrTypeShape(QT, LA.NameLoc, SourceRange(LA.NameLoc),
+                                   Flags, /*AttrSpelling=*/{},
+                                   /*AllowRedecl=*/false, /*AttrArg=*/nullptr,
+                                   /*UpdateFlags=*/false))
     return false;
 
   // The argument isn't parsed yet, so build the type without a count.
@@ -9213,7 +9593,7 @@ static void processTypeAttrs(TypeProcessingState &state, QualType &type,
       if (state.getDeclarator().getContext() == DeclaratorContext::Prototype) {
         if (state.getSema().getLangOpts().getHLSLVersion() <
             LangOptions::HLSL_202x)
-          state.getSema().Diag(attr.getLoc(), diag::warn_hlsl_groupshared_202x);
+          state.getSema().Diag(attr.getLoc(), diag::ext_hlsl_groupshared_202x);
 
         // Note: we don't check for the usage of HLSLParamModifiers in/out/inout
         // here because the check in the AT_HLSLParamModifier case is sufficient
@@ -9316,6 +9696,11 @@ static void processTypeAttrs(TypeProcessingState &state, QualType &type,
       attr.setUsedAsTypeAttr();
       break;
 
+    case ParsedAttr::AT_CoopMatrixType:
+      HandleCoopMatrixTypeAttr(type, attr, state.getSema());
+      attr.setUsedAsTypeAttr();
+      break;
+
     case ParsedAttr::AT_WebAssemblyFuncref: {
       if (!HandleWebAssemblyFuncrefAttr(state, type, attr))
         attr.setUsedAsTypeAttr();
@@ -9336,6 +9721,41 @@ static void processTypeAttrs(TypeProcessingState &state, QualType &type,
 
     case ParsedAttr::AT_SwiftAttr: {
       HandleSwiftAttr(state, TAL, type, attr);
+      break;
+    }
+
+    case ParsedAttr::AT_CountedBy:
+    case ParsedAttr::AT_CountedByOrNull:
+    case ParsedAttr::AT_SizedBy:
+    case ParsedAttr::AT_SizedByOrNull: {
+      // FIXME: Only the GNU spelling is late-parsed, and the late-parsing path
+      // hasn't been switched to the new mechanism to support type-position
+      // attributes yet. Leave a late-parsed one to declaration attribute
+      // processing. See https://github.com/llvm/llvm-project/issues/166411.
+      if (state.getSema().getLangOpts().ExperimentalLateParseAttributes &&
+          attr.isGNUAttribute())
+        break;
+      // The attribute only applies to fields for now. If it's not on a field,
+      // diagnose the [[]] spelling here when it's on a type: after the type
+      // specifiers or on a declarator chunk. The GNU spelling, and the [[]]
+      // spelling at the start of the declaration or after the name, are
+      // diagnosed by the subject check in declaration attribute processing.
+      if (state.getDeclarator().getContext() != DeclaratorContext::Member) {
+        if (!attr.isGNUAttribute() && TAL != TAL_DeclName) {
+          state.getSema().Diag(attr.getLoc(), diag::err_attribute_not_type_attr)
+              << attr << attr.isRegularKeywordAttribute();
+          // Invalidate it so the DeclSpec attribute, which every declarator
+          // shares, is diagnosed once.
+          attr.setUsedAsTypeAttr();
+          attr.setInvalid();
+        }
+        break;
+      }
+      if (TAL == TAL_DeclSpec && attr.isGNUAttribute() &&
+          distributeBoundsAttrFromDeclSpec(state, attr))
+        break;
+      HandleCountedByAttrOnType(state, type, attr);
+      attr.setUsedAsTypeAttr();
       break;
     }
 
@@ -10080,8 +10500,8 @@ bool Sema::ActOnLateParsedTypeAttrArgument(BoundsAttributedType *BATy,
   auto *CATy = cast<CountAttributedType>(BATy);
 
   auto Reject = [&]() -> bool {
-    // Guarded so shared declarators (`IP __counted_by(n) a, b;`) only complete
-    // the node once.
+    // Guarded so shared declarators (`int_ptr __counted_by(n) a, b;`) only
+    // complete the node once.
     if (!CATy->getCountExpr())
       Context.completeCountAttributedType(CATy, Arg, {});
     FD->setInvalidDecl();
@@ -10098,8 +10518,8 @@ bool Sema::ActOnLateParsedTypeAttrArgument(BoundsAttributedType *BATy,
   llvm::SmallVector<TypeCoupledDeclRefInfo, 1> Decls;
   BuildTypeCoupledDecls(Arg, Decls);
   // Several declarators can share one node when the attribute was written in
-  // declaration-specifier position (`IP __counted_by(n) a, b;`), so this runs
-  // once per field
+  // declaration-specifier position (`int_ptr __counted_by(n) a, b;`), so this
+  // runs once per field
   if (!CATy->getCountExpr())
     Context.completeCountAttributedType(CATy, Arg, Decls);
 
@@ -10110,7 +10530,11 @@ QualType Sema::BuildCountAttributedArrayOrPointerType(QualType WrappedTy,
                                                       Expr *CountExpr,
                                                       bool CountInBytes,
                                                       bool OrNull) {
+  // The caller has checked the field and its count (see
+  // CheckCountedByAttrInRecord), so an array is a flexible array member and
+  // the count is a DeclRefExpr.
   assert(WrappedTy->isIncompleteArrayType() || WrappedTy->isPointerType());
+  assert(isa<DeclRefExpr>(CountExpr) && "count must be checked by the caller");
 
   llvm::SmallVector<TypeCoupledDeclRefInfo, 1> Decls;
   BuildTypeCoupledDecls(CountExpr, Decls);
@@ -10149,7 +10573,7 @@ QualType Sema::getDecltypeForExpr(Expr *E) {
   // Note that this does not pick up the implicit 'const' for a template
   // parameter object. This rule makes no difference before C++20 so we apply
   // it unconditionally.
-  if (const auto *SNTTPE = dyn_cast<SubstNonTypeTemplateParmExpr>(IDExpr))
+  while (const auto *SNTTPE = dyn_cast<SubstNonTypeTemplateParmExpr>(IDExpr))
     IDExpr = SNTTPE->getReplacement();
 
   //     - if e is an unparenthesized id-expression or an unparenthesized class
@@ -10183,7 +10607,10 @@ QualType Sema::getDecltypeForExpr(Expr *E) {
   //   access to a corresponding data member of the closure type that
   //   would have been declared if x were an odr-use of the denoted
   //   entity.
-  if (getCurLambda() && isa<ParenExpr>(IDExpr)) {
+
+  // decltype result for blocks should be the same as decltype result in
+  // lambdas because blocks capture variables the same as lambdas do
+  if (isa<ParenExpr>(IDExpr)) {
     if (auto *DRE = dyn_cast<DeclRefExpr>(IDExpr->IgnoreParens())) {
       if (auto *Var = dyn_cast<VarDecl>(DRE->getDecl())) {
         QualType T = getCapturedDeclRefType(Var, DRE->getLocation());
@@ -10384,7 +10811,7 @@ static QualType ChangeIntegralSignedness(Sema &S, QualType BaseType,
     QualType Underlying = GetEnumUnderlyingType(S, BaseType, Loc);
     if (auto *BitInt = dyn_cast<BitIntType>(Underlying)) {
       unsigned int Bits = BitInt->getNumBits();
-      if (Bits > 1)
+      if (!IsMakeSigned || Bits > 1)
         return S.Context.getBitIntType(!IsMakeSigned, Bits);
 
       S.Diag(Loc, diag::err_make_signed_integral_only)
@@ -10430,7 +10857,7 @@ QualType Sema::BuiltinChangeSignedness(QualType BaseType, UTTKind UKind,
   bool IsMakeSigned = UKind == UnaryTransformType::MakeSigned;
   if ((!BaseType->isIntegerType() && !BaseType->isEnumeralType()) ||
       BaseType->isBooleanType() ||
-      (BaseType->isBitIntType() &&
+      (IsMakeSigned && BaseType->isBitIntType() &&
        BaseType->getAs<BitIntType>()->getNumBits() < 2)) {
     Diag(Loc, diag::err_make_signed_integral_only)
         << IsMakeSigned << BaseType->isBitIntType() << BaseType << 0;

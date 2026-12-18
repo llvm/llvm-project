@@ -13,7 +13,7 @@ static_library("Clang") {
     "//lldb/source/Plugins/ExpressionParser/Clang",
     "//lldb/source/Plugins/LanguageRuntime/ObjC",
     "//lldb/source/Plugins/SymbolFile/DWARF",
-    "//lldb/source/Plugins/SymbolFile/PDB",
+    "//lldb/source/Plugins/SymbolFile/NativePDB",
     "//lldb/source/Symbol",
     "//lldb/source/Target",
     "//lldb/source/Utility",

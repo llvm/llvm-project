@@ -1640,9 +1640,9 @@ static ExprResult LookupMemberExpr(Sema &S, LookupResult &R,
                                            Member, MemberLoc);
     if (ret.isNull())
       return ExprError();
-    Qualifiers BaseQ =
-        S.Context.getCanonicalType(BaseExpr.get()->getType()).getQualifiers();
-    ret = S.Context.getQualifiedType(ret, BaseQ);
+
+    if (VK != VK_PRValue)
+      ret = S.Context.getQualifiedType(ret, BaseType.getQualifiers());
 
     return new (S.Context)
         ExtVectorElementExpr(ret, VK, BaseExpr.get(), *Member, MemberLoc);
@@ -1773,7 +1773,7 @@ ExprResult Sema::ActOnMemberAccessExpr(Scope *S, Expr *Base,
       if (getLangOpts().HLSL) {
         QualType Ty = Res.get()->getType();
         if (Ty->isHLSLResourceRecord() || Ty->isHLSLResourceRecordArray())
-          if (!HLSL().ActOnResourceMemberAccessExpr(ME))
+          if (!HLSL().CheckResourceArrayAccess(ME->getBase()))
             Res = ExprError();
       }
     }

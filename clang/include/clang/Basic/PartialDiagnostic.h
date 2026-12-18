@@ -181,13 +181,19 @@ public:
 
   bool hasStorage() const { return DiagStorage != nullptr; }
 
-  /// Retrieve the string argument at the given index.
-  StringRef getStringArg(unsigned I) {
+  /// Retrieve the kind of the argument at the given index.
+  DiagnosticsEngine::ArgumentKind getArgKind(unsigned I) const {
     assert(DiagStorage && "No diagnostic storage?");
     assert(I < DiagStorage->NumDiagArgs && "Not enough diagnostic args");
-    assert(DiagStorage->DiagArgumentsKind[I]
-             == DiagnosticsEngine::ak_std_string && "Not a string arg");
-    return DiagStorage->DiagArgumentsStr[I];
+    return static_cast<DiagnosticsEngine::ArgumentKind>(
+        DiagStorage->DiagArgumentsKind[I]);
+  }
+
+  /// Retrieve the non-string argument at the given index in an opaque form.
+  uint64_t getRawArg(unsigned I) const {
+    assert(getArgKind(I) != DiagnosticsEngine::ak_std_string &&
+           "Not a raw arg");
+    return DiagStorage->DiagArgumentsVal[I];
   }
 };
 

@@ -81,6 +81,9 @@ namespace {
 
     /// Visit a single template argument.
     void VisitTemplateArgument(const TemplateArgument &Arg);
+
+    /// Visit a reflection designated by an expression.
+    void VisitReflection(const APValue &R);
   };
 
   class StmtProfilerWithPointers : public StmtProfiler {
@@ -606,6 +609,8 @@ void OMPClauseProfiler::VisitOMPSelfMapsClause(const OMPSelfMapsClause *C) {}
 void OMPClauseProfiler::VisitOMPAtClause(const OMPAtClause *C) {}
 
 void OMPClauseProfiler::VisitOMPSeverityClause(const OMPSeverityClause *C) {}
+
+void OMPClauseProfiler::VisitOMPMemscopeClause(const OMPMemscopeClause *C) {}
 
 void OMPClauseProfiler::VisitOMPMessageClause(const OMPMessageClause *C) {
   if (C->getMessageString())
@@ -1455,8 +1460,12 @@ void StmtProfiler::VisitExpr(const Expr *S) {
 }
 
 void StmtProfiler::VisitConstantExpr(const ConstantExpr *S) {
-  // Profile exactly as the sub-expression.
   Visit(S->getSubExpr());
+  // A substituted template argument value with no source spelling.
+  if (isa<OpaqueValueExpr>(S->getSubExpr()) && S->hasAPValueResult()) {
+    VisitType(S->getType());
+    S->getAPValueResult().Profile(ID);
+  }
 }
 
 void StmtProfiler::VisitDeclRefExpr(const DeclRefExpr *S) {
@@ -2273,17 +2282,20 @@ StmtProfiler::VisitLambdaExpr(const LambdaExpr *S) {
 }
 
 void StmtProfiler::VisitCXXReflectExpr(const CXXReflectExpr *E) {
-  // TODO(Reflection): Add support for Null, TypeSourceInfo,
-  // TemplateReference and DeclRefExpr
   VisitExpr(E);
-  ID.AddInteger(static_cast<int>(E->getKind()));
-  switch (E->getKind()) {
+  VisitReflection(*E->getReflection());
+}
+
+void StmtProfiler::VisitReflection(const APValue &R) {
+  // TODO(Reflection): Add support for TemplateReference and DeclRefExpr
+  ID.AddInteger(static_cast<int>(R.getReflectionOperandKind()));
+  switch (R.getReflectionOperandKind()) {
   case ReflectionKind::Null:
-    assert(false && "null reflection can't be constructed from parsing a "
-                    "reflection operand");
     return;
   case ReflectionKind::Type: {
-    QualType QT = E->getTypeSourceInfo()->getType();
+    QualType QT =
+        static_cast<const TypeSourceInfo *>(R.getReflectionOpaqueOperand())
+            ->getType();
     if (isTypeAliasAsReflectionName(QT)) {
       if (const auto *TDT = QT->getAs<TypedefType>()) {
         ID.AddBoolean(true);
@@ -2340,10 +2352,13 @@ StmtProfiler::VisitCXXPseudoDestructorExpr(const CXXPseudoDestructorExpr *S) {
 
 void StmtProfiler::VisitOverloadExpr(const OverloadExpr *S) {
   VisitExpr(S);
-  bool DescribingDependentVarTemplate =
-      S->getNumDecls() == 1 && isa<VarTemplateDecl>(*S->decls_begin());
-  if (DescribingDependentVarTemplate) {
-    VisitDecl(*S->decls_begin());
+  // When this models a dependent variable template, also look through
+  // using-declarations.
+  const NamedDecl *Single = S->getAsSingleDecl();
+  const auto *VTD =
+      Single ? dyn_cast<VarTemplateDecl>(Single->getUnderlyingDecl()) : nullptr;
+  if (VTD) {
+    VisitDecl(VTD);
   } else {
     VisitNestedNameSpecifier(S->getQualifier());
     VisitName(S->getName(), /*TreatAsDecl*/ true);

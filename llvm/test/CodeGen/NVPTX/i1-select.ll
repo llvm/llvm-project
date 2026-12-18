@@ -110,11 +110,11 @@ define i32 @test_select_i1_basic_folding(i32 %v1, i32 %v2, i32 %v3, i32 %true, i
 ; CHECK-NEXT:    ld.param.b32 %r3, [test_select_i1_basic_folding_param_2];
 ; CHECK-NEXT:    setp.eq.b32 %p2, %r3, 0;
 ; CHECK-NEXT:    setp.eq.xor.b32 %p3, %r1, 0, %p1;
-; CHECK-NEXT:    setp.eq.and.b32 %p4, %r3, 0, %p3;
+; CHECK-NEXT:    and.pred %p4, %p3, %p2;
 ; CHECK-NEXT:    setp.ne.and.b32 %p5, %r2, 0, %p2;
-; CHECK-NEXT:    setp.eq.and.b32 %p6, %r2, 0, %p4;
+; CHECK-NEXT:    and.pred %p6, %p1, %p4;
 ; CHECK-NEXT:    or.pred %p7, %p6, %p5;
-; CHECK-NEXT:    setp.eq.xor.b32 %p8, %r2, 0, %p7;
+; CHECK-NEXT:    xor.pred %p8, %p7, %p1;
 ; CHECK-NEXT:    mov.b64 %rd1, test_select_i1_basic_folding_param_4;
 ; CHECK-NEXT:    mov.b64 %rd2, test_select_i1_basic_folding_param_3;
 ; CHECK-NEXT:    selp.b64 %rd3, %rd2, %rd1, %p8;

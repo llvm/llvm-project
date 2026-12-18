@@ -52,7 +52,8 @@ template bool ReductionProcessor::processReductionArguments<
     llvm::SmallVectorImpl<mlir::Attribute> &reductionDeclSymbols,
     const llvm::SmallVectorImpl<const semantics::Symbol *> &reductionSymbols,
     semantics::SemanticsContext *semaCtx,
-    llvm::DenseMap<const semantics::Symbol *, mlir::Value> *reductionVarCache);
+    llvm::DenseMap<const semantics::Symbol *, mlir::Value> *reductionVarCache,
+    bool *hasUserDefinedReduction);
 
 template bool ReductionProcessor::processReductionArguments<
     fir::DeclareReductionOp, llvm::SmallVector<fir::ReduceOperationEnum>>(
@@ -63,7 +64,8 @@ template bool ReductionProcessor::processReductionArguments<
     llvm::SmallVectorImpl<mlir::Attribute> &reductionDeclSymbols,
     const llvm::SmallVectorImpl<const semantics::Symbol *> &reductionSymbols,
     semantics::SemanticsContext *semaCtx,
-    llvm::DenseMap<const semantics::Symbol *, mlir::Value> *reductionVarCache);
+    llvm::DenseMap<const semantics::Symbol *, mlir::Value> *reductionVarCache,
+    bool *hasUserDefinedReduction);
 
 template mlir::omp::DeclareReductionOp
 ReductionProcessor::createDeclareReduction<mlir::omp::DeclareReductionOp>(
@@ -86,16 +88,16 @@ ReductionProcessor::createDeclareReductionHelper<mlir::omp::DeclareReductionOp>(
 
 ReductionProcessor::ReductionIdentifier ReductionProcessor::getReductionType(
     const omp::clause::ProcedureDesignator &pd) {
-  auto redType = llvm::StringSwitch<std::optional<ReductionIdentifier>>(
-                     getRealName(pd.v.sym()).ToString())
-                     .Case("max", ReductionIdentifier::MAX)
-                     .Case("min", ReductionIdentifier::MIN)
-                     .Case("iand", ReductionIdentifier::IAND)
-                     .Case("ior", ReductionIdentifier::IOR)
-                     .Case("ieor", ReductionIdentifier::IEOR)
-                     .Default(std::nullopt);
-  assert(redType && "Invalid Reduction");
-  return *redType;
+  parser::CharBlock realName{getRealName(pd.v.sym())};
+  assert(semantics::omp::IsAllowedReductionFunction(realName) &&
+         "Invalid reduction");
+  return llvm::StringSwitch<ReductionIdentifier>(realName)
+      .Case("max", ReductionIdentifier::MAX)
+      .Case("min", ReductionIdentifier::MIN)
+      .Case("iand", ReductionIdentifier::IAND)
+      .Case("ior", ReductionIdentifier::IOR)
+      .Case("ieor", ReductionIdentifier::IEOR)
+      .DefaultUnreachable("Invalid reduction");
 }
 
 ReductionProcessor::ReductionIdentifier ReductionProcessor::getReductionType(
@@ -185,14 +187,7 @@ bool ReductionProcessor::supportedIntrinsicProcReduction(
   semantics::Symbol *sym = pd.v.sym();
   if (!sym->GetUltimate().attrs().test(semantics::Attr::INTRINSIC))
     return false;
-  auto redType = llvm::StringSwitch<bool>(getRealName(sym).ToString())
-                     .Case("max", true)
-                     .Case("min", true)
-                     .Case("iand", true)
-                     .Case("ior", true)
-                     .Case("ieor", true)
-                     .Default(false);
-  return redType;
+  return semantics::omp::IsAllowedReductionFunction(getRealName(sym));
 }
 
 const semantics::Symbol *
@@ -953,6 +948,7 @@ struct OpenMPReductionBinder {
   bool isBoxedTrivialElemReduction;
   std::string &reductionName;
   ReductionIdentifier &redId;
+  bool *hasUserDefinedReduction;
 };
 } // namespace
 
@@ -992,6 +988,8 @@ bool OpenMPReductionBinder<OpType>::bindUserReductionDecl(
             converter, semaCtx, ultimate, redType, currentLocation)) {
       reductionDeclSymbols.push_back(mlir::SymbolRefAttr::get(
           builder.getContext(), boxedDecl.getSymName()));
+      if (hasUserDefinedReduction)
+        *hasUserDefinedReduction = true;
       return true;
     }
   }
@@ -1017,6 +1015,8 @@ bool OpenMPReductionBinder<OpType>::bindUserReductionDecl(
   }
   reductionDeclSymbols.push_back(mlir::SymbolRefAttr::get(
       builder.getContext(), existingDecl.getSymName()));
+  if (hasUserDefinedReduction)
+    *hasUserDefinedReduction = true;
   return true;
 }
 
@@ -1237,7 +1237,7 @@ bool ReductionProcessor::processOpenMPReductionOperator(
     const semantics::Symbol &reductionSymbol,
     semantics::SemanticsContext *semaCtx, fir::ReferenceType redType,
     bool isByRef, const fir::KindMapping &kindMap, std::string &reductionName,
-    ReductionIdentifier &redId) {
+    ReductionIdentifier &redId, bool *hasUserDefinedReduction) {
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
 
   const Fortran::lower::omp::clause::ReductionOperator &redOperator =
@@ -1294,7 +1294,8 @@ bool ReductionProcessor::processOpenMPReductionOperator(
                                        isBoxedTrivialReduction,
                                        isBoxedTrivialElemReduction,
                                        reductionName,
-                                       redId};
+                                       redId,
+                                       hasUserDefinedReduction};
 
   if (const auto *redDefinedOp =
           std::get_if<omp::clause::DefinedOperator>(&redOperator.u)) {
@@ -1319,7 +1320,8 @@ bool ReductionProcessor::processReductionArguments(
     llvm::SmallVectorImpl<mlir::Attribute> &reductionDeclSymbols,
     const llvm::SmallVectorImpl<const semantics::Symbol *> &reductionSymbols,
     semantics::SemanticsContext *semaCtx,
-    llvm::DenseMap<const semantics::Symbol *, mlir::Value> *reductionVarCache) {
+    llvm::DenseMap<const semantics::Symbol *, mlir::Value> *reductionVarCache,
+    bool *hasUserDefinedReduction) {
   fir::FirOpBuilder &builder = converter.getFirOpBuilder();
 
   if constexpr (std::is_same_v<RedOperatorListTy,
@@ -1445,7 +1447,7 @@ bool ReductionProcessor::processReductionArguments(
       if (processOpenMPReductionOperator<OpType>(
               currentLocation, converter, redOperatorList, reductionDeclSymbols,
               *reductionSymbols[idx], semaCtx, redType, isByRef, kindMap,
-              reductionName, redId)) {
+              reductionName, redId, hasUserDefinedReduction)) {
         ++idx;
         continue;
       }

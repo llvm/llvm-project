@@ -214,7 +214,6 @@ static void scalarizeMaskedLoad(const DataLayout &DL, bool HasBranchDivergence,
 
   Instruction *InsertPt = CI;
   IRBuilder<> Builder(InsertPt);
-  Builder.disableGEPCanonicalization();
   BasicBlock *IfBlock = CI->getParent();
 
   // Short-cut if the mask is all-true.
@@ -230,7 +229,7 @@ static void scalarizeMaskedLoad(const DataLayout &DL, bool HasBranchDivergence,
 
   // Adjust alignment for the scalar instruction.
   const Align AdjustedAlignVal =
-      commonAlignment(AlignVal, EltTy->getPrimitiveSizeInBits() / 8);
+      commonAlignment(AlignVal, DL.getTypeStoreSize(EltTy).getFixedValue());
   unsigned VectorWidth = cast<FixedVectorType>(VecType)->getNumElements();
 
   // The result vector
@@ -400,7 +399,6 @@ static void scalarizeMaskedStore(const DataLayout &DL, bool HasBranchDivergence,
 
   Instruction *InsertPt = CI;
   IRBuilder<> Builder(InsertPt);
-  Builder.disableGEPCanonicalization();
 
   // Short-cut if the mask is all-true.
   if (isa<Constant>(Mask) && cast<Constant>(Mask)->isAllOnesValue()) {
@@ -416,7 +414,7 @@ static void scalarizeMaskedStore(const DataLayout &DL, bool HasBranchDivergence,
 
   // Adjust alignment for the scalar instruction.
   const Align AdjustedAlignVal =
-      commonAlignment(AlignVal, EltTy->getPrimitiveSizeInBits() / 8);
+      commonAlignment(AlignVal, DL.getTypeStoreSize(EltTy).getFixedValue());
   unsigned VectorWidth = cast<FixedVectorType>(VecType)->getNumElements();
 
   if (isConstantIntVector(Mask)) {
@@ -813,7 +811,6 @@ static void scalarizeMaskedExpandLoad(const DataLayout &DL,
 
   Instruction *InsertPt = CI;
   IRBuilder<> Builder(InsertPt);
-  Builder.disableGEPCanonicalization();
   BasicBlock *IfBlock = CI->getParent();
 
   unsigned VectorWidth = VecType->getNumElements();
@@ -823,7 +820,7 @@ static void scalarizeMaskedExpandLoad(const DataLayout &DL,
 
   // Adjust alignment for the scalar instruction.
   const Align AdjustedAlignment =
-      commonAlignment(Alignment, EltTy->getPrimitiveSizeInBits() / 8);
+      commonAlignment(Alignment, DL.getTypeStoreSize(EltTy).getFixedValue());
 
   // Shorten the way if the mask is a vector of constants.
   // Create a build_vector pattern, with loads/poisons as necessary and then
@@ -957,14 +954,13 @@ static void scalarizeMaskedCompressStore(const DataLayout &DL,
 
   Instruction *InsertPt = CI;
   IRBuilder<> Builder(InsertPt);
-  Builder.disableGEPCanonicalization();
   BasicBlock *IfBlock = CI->getParent();
 
   Type *EltTy = VecType->getElementType();
 
   // Adjust alignment for the scalar instruction.
   const Align AdjustedAlignment =
-      commonAlignment(Alignment, EltTy->getPrimitiveSizeInBits() / 8);
+      commonAlignment(Alignment, DL.getTypeStoreSize(EltTy).getFixedValue());
 
   unsigned VectorWidth = VecType->getNumElements();
 

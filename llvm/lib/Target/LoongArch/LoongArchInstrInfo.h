@@ -129,7 +129,21 @@ public:
 
   std::optional<unsigned> getInverseOpcode(unsigned Opcode) const override;
 
+  std::optional<int64_t> getDefinedConstant(const MachineInstr &MI) const;
+  bool foldZeroIntoR0(MachineInstr &MI, Register Reg) const;
+  bool foldConstantIntoImm(MachineInstr &MI, Register Reg, int64_t C) const;
+
+  bool getConstValDefinedInReg(const MachineInstr &MI, const Register Reg,
+                               int64_t &ImmVal) const override;
+  bool foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI, Register Reg,
+                     MachineRegisterInfo *MRI) const override;
+
+  bool optimizeCondBranch(MachineInstr &MI) const override;
+
 protected:
+  std::optional<DestSourcePair>
+  isCopyInstrImpl(const MachineInstr &MI) const override;
+
   const LoongArchSubtarget &STI;
 };
 
