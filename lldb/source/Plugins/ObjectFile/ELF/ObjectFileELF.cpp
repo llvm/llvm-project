@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <limits>
 #include <optional>
 #include <unordered_map>
 
@@ -36,8 +37,10 @@
 #include "lldb/Utility/Stream.h"
 #include "lldb/Utility/StreamString.h"
 #include "lldb/Utility/Timer.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/IntervalMap.h"
 #include "llvm/ADT/PointerUnion.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Object/Decompressor.h"
@@ -2096,37 +2099,56 @@ public:
 };
 }
 
+/// Sections by name, each name's sections in the order that a search of a
+/// section list visits them: each section before its children, and its
+/// children before the next section.
+using SectionsByName =
+    llvm::DenseMap<llvm::StringRef, llvm::SmallVector<SectionSP, 1>>;
+
+static void AddSectionsByName(const SectionList &section_list,
+                              SectionsByName &sections_by_name) {
+  for (const SectionSP &section_sp : section_list) {
+    sections_by_name[section_sp->GetName()].push_back(section_sp);
+    AddSectionsByName(section_sp->GetChildren(), sections_by_name);
+  }
+}
+
 // We have to do this because ELF doesn't have section IDs, and also
 // doesn't require section names to be unique.  (We use the section index
 // for section IDs, but that isn't guaranteed to be the same in separate
 // debug images.)
-static SectionSP FindMatchingSection(const SectionList &section_list,
-                                     SectionSP section) {
-  SectionSP sect_sp;
-
-  addr_t vm_addr = section->GetFileAddress();
-  llvm::StringRef name = section->GetName();
-  offset_t byte_size = section->GetByteSize();
-  bool thread_specific = section->IsThreadSpecific();
-  uint32_t permissions = section->GetPermissions();
-  uint32_t alignment = section->GetLog2Align();
-
-  for (auto sect : section_list) {
-    if (sect->GetName() == name &&
-        sect->IsThreadSpecific() == thread_specific &&
-        sect->GetPermissions() == permissions &&
-        sect->GetByteSize() == byte_size && sect->GetFileAddress() == vm_addr &&
-        sect->GetLog2Align() == alignment) {
-      sect_sp = sect;
-      break;
-    } else {
-      sect_sp = FindMatchingSection(sect->GetChildren(), section);
-      if (sect_sp)
-        break;
-    }
+static SectionSP FindMatchingSection(const SectionsByName &sections_by_name,
+                                     const SectionSP &section) {
+  auto it = sections_by_name.find(section->GetName());
+  if (it == sections_by_name.end())
+    return nullptr;
+  for (const SectionSP &sect : it->second) {
+    if (sect->IsThreadSpecific() == section->IsThreadSpecific() &&
+        sect->GetPermissions() == section->GetPermissions() &&
+        sect->GetByteSize() == section->GetByteSize() &&
+        sect->GetFileAddress() == section->GetFileAddress() &&
+        sect->GetLog2Align() == section->GetLog2Align())
+      return sect;
   }
+  return nullptr;
+}
 
-  return sect_sp;
+/// Stores each section of \p section_list and of their children at its ID in
+/// \p sections_by_id, for the IDs that a symbol's 16-bit section index can
+/// name. Where several sections have the same ID, keeps the one that
+/// SectionList::FindSectionByID finds.
+static void AddSectionsByID(const SectionList &section_list,
+                            std::vector<SectionSP> &sections_by_id) {
+  for (const SectionSP &section_sp : section_list) {
+    user_id_t id = section_sp->GetID();
+    if (id <= std::numeric_limits<Elf64_Half>::max()) {
+      if (id >= sections_by_id.size())
+        sections_by_id.resize(id + 1);
+      if (!sections_by_id[id])
+        sections_by_id[id] = section_sp;
+    }
+    AddSectionsByID(section_sp->GetChildren(), sections_by_id);
+  }
 }
 
 void ObjectFileELF::CreateSections(SectionList &unified_section_list) {
@@ -2351,12 +2373,22 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
   SectionList *module_section_list =
       module_sp ? module_sp->GetSectionList() : nullptr;
 
+  // A symbol names its section by the section's index in the section header
+  // table, which is also the section's ID. Map the IDs to sections once
+  // instead of searching the section list for each symbol, because a file can
+  // have many thousands of sections.
+  std::vector<SectionSP> sections_by_id;
+  AddSectionsByID(*section_list, sections_by_id);
+
   // We might have debug information in a separate object, in which case
   // we need to map the sections from that object to the sections in the
   // main object during symbol lookup.  If we had to compare the sections
   // for every single symbol, that would be expensive, so this map is
   // used to accelerate the process.
   std::unordered_map<lldb::SectionSP, lldb::SectionSP> section_map;
+  // The sections of module_section_list by name, so that mapping a section
+  // does not search the whole list. Filled in on first use.
+  SectionsByName module_sections_by_name;
 
   unsigned i;
   for (i = 0; i < num_symbols; ++i) {
@@ -2404,7 +2436,8 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
       symbol_type = eSymbolTypeUndefined;
       break;
     default:
-      symbol_section_sp = section_list->FindSectionByID(shndx);
+      if (shndx < sections_by_id.size())
+        symbol_section_sp = sections_by_id[shndx];
       break;
     }
 
@@ -2607,9 +2640,11 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
         module_section_list != section_list) {
       auto section_it = section_map.find(symbol_section_sp);
       if (section_it == section_map.end()) {
+        if (module_sections_by_name.empty())
+          AddSectionsByName(*module_section_list, module_sections_by_name);
         section_it = section_map
                          .emplace(symbol_section_sp,
-                                  FindMatchingSection(*module_section_list,
+                                  FindMatchingSection(module_sections_by_name,
                                                       symbol_section_sp))
                          .first;
       }
