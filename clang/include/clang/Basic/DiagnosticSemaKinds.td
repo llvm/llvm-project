@@ -3064,6 +3064,9 @@ def err_objc_for_range_init_stmt : Error<
 def warn_cxx98_compat_constexpr : Warning<
   "'constexpr' specifier is incompatible with C++98">,
   InGroup<CXX98Compat>, DefaultIgnore;
+def ext_hlsl_constexpr : ExtWarn<
+  "'constexpr' specifier is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 // FIXME: Maybe this should also go in -Wc++14-compat?
 def warn_cxx14_compat_constexpr_not_const : Warning<
   "'constexpr' non-static member function will not be implicitly 'const' "
@@ -3240,7 +3243,7 @@ def err_template_arg_list_constraints_not_satisfied : Error<
   "constraints not satisfied for %select{class template|function template|variable template|alias template|"
   "template template parameter|template}0 %1 %2">;
 def note_substituted_constraint_expr_is_ill_formed : Note<
-  "because substituted constraint expression is ill-formed%0">;
+  "because substituted constraint expression is ill-formed: %0">;
 def note_constraint_references_error
     : Note<"constraint depends on a previously diagnosed expression">;
 def note_atomic_constraint_evaluated_to_false
@@ -3283,7 +3286,7 @@ def note_type_requirement_substitution_error : Note<
 def note_type_requirement_unknown_substitution_error : Note<
   "%select{and|because}0 '%1' would be invalid">;
 def note_nested_requirement_substitution_error : Note<
-  "%select{and|because}0 '%1' would be invalid%2">;
+  "%select{and|because}0 '%1' would be invalid: %2">;
 def note_nested_requirement_unknown_substitution_error : Note<
   "%select{and|because}0 '%1' would be invalid">;
 def note_ambiguous_atomic_constraints : Note<
@@ -14061,8 +14064,17 @@ def err_hlsl_rootsignature_entry: Error<
 def err_hlsl_operator_unsupported : Error<
   "the '%select{&|*|->}0' operator is unsupported in HLSL">;
 
+def ext_hlsl_non_member_operator : ExtWarn<
+  "non-member operator overloading is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def ext_hlsl_groupshared_202x : ExtWarn<
   "'groupshared' parameter annotation is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
+def ext_hlsl_user_defined_conversion : ExtWarn<
+  "user-defined conversions are an HLSL 202x extension">,
+  InGroup<HLSL202x>;
+def ext_hlsl_const_member_function : ExtWarn<
+  "const-qualified non-static member functions are an HLSL 202x extension">,
   InGroup<HLSL202x>;
 def warn_hlsl_groupshared_inout : Warning<
   "passing groupshared variable to a parameter annotated with inout. "
