@@ -22,6 +22,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include <cstdint>
 #include <optional>
 #include <utility>
 
@@ -72,8 +73,9 @@ private:
   using CallKey = std::pair<Operation *, SymbolRefAttr>;
   struct Callee {
     int64_t slotBytes = 0;
-    /// Null for a function defined in another file. Only a key of `calls`:
-    /// the function may be lowered while this is read.
+    /// The device copy of a routine if there is one, or null for a function
+    /// defined in another file. Only a key of `calls`: the function may be
+    /// lowered while this is read.
     Operation *definition = nullptr;
   };
   DenseMap<CallKey, Callee> callees;

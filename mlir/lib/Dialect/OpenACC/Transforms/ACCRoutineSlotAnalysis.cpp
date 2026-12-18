@@ -95,9 +95,19 @@ mlir::acc::getWorkgroupAttributionBytes(gpu::GPUFuncOp gpuFuncOp,
   return used.bytesUsed();
 }
 
-/// Slot bytes of a called routine: what its device copy uses when that is in
-/// this module, the cap otherwise.
-static int64_t getRoutineSlotBytes(StringAttr callee,
+/// The device copy of the routine \p callee, if it is in this module.
+static gpu::GPUFuncOp getDeviceRoutine(StringAttr callee, ModuleOp module) {
+  for (gpu::GPUModuleOp gpuModule : module.getOps<gpu::GPUModuleOp>())
+    if (auto routine = dyn_cast_if_present<gpu::GPUFuncOp>(
+            SymbolTable::lookupSymbolIn(gpuModule, callee));
+        routine && isSpecializedAccRoutine(routine))
+      return routine;
+  return {};
+}
+
+/// Slot bytes of a called routine: what its device copy \p routine uses when
+/// that is in this module, the cap otherwise.
+static int64_t getRoutineSlotBytes(gpu::GPUFuncOp routine,
                                    GPUParallelDimAttr routineDim,
                                    ModuleOp module,
                                    acc::OpenACCSupport &accSupport,
@@ -105,18 +115,17 @@ static int64_t getRoutineSlotBytes(StringAttr callee,
   int64_t cap = getRoutineSlotCapBytes(routineDim);
   if (cap == 0)
     return 0;
-  gpu::GPUFuncOp routine;
-  for (gpu::GPUModuleOp gpuModule : module.getOps<gpu::GPUModuleOp>())
-    if ((routine = dyn_cast_if_present<gpu::GPUFuncOp>(
-             SymbolTable::lookupSymbolIn(gpuModule, callee))))
-      break;
   std::optional<int64_t> used;
-  if (!routine || !isSpecializedAccRoutine(routine) ||
+  if (!routine ||
       !(used = getWorkgroupAttributionBytes(routine, accSupport, module)))
     return cap;
   // Slots it has, and those its privates not lowered yet can take.
   routineDim = getSpecializedRoutineDim(routine, policy);
-  SharedMemoryBudget slots(getRoutineSlotCapBytes(routineDim), *used);
+  cap = getRoutineSlotCapBytes(routineDim);
+  SharedMemoryBudget slots(cap, *used);
+  // Lowering may skip a private counted here and place a later one that
+  // did not fit here, so count the cap once a private does not fit.
+  bool allFit = true;
   routine.walk([&](acc::PrivatizeOp privatize) {
     // A ThreadX private lives on the stack.
     if (GPUParallelDimsAttr parDims = privatize.getParDimsAttr())
@@ -127,9 +136,10 @@ static int64_t getRoutineSlotBytes(StringAttr callee,
         cast<acc::PrivateType>(privatize.getType()).getBaseTy(), module);
     if (auto sizeAndAlignment = getRoutineSlotSizeAndAlignment(
             baseTy, routineDim, accSupport, module))
-      slots.tryAllocate(sizeAndAlignment->first, sizeAndAlignment->second);
+      allFit &=
+          slots.tryAllocate(sizeAndAlignment->first, sizeAndAlignment->second);
   });
-  return slots.bytesUsed();
+  return allFit ? slots.bytesUsed() : std::max(cap, *used);
 }
 
 RoutineSlotInfo::RoutineSlotInfo(Operation *op, AnalysisManager &am) {
@@ -142,11 +152,16 @@ RoutineSlotInfo::RoutineSlotInfo(Operation *op, AnalysisManager &am) {
     auto func = call->getParentOfType<FunctionOpInterface>();
     auto callee =
         dyn_cast_if_present<SymbolRefAttr>(call.getCallableForCallee());
-    if (!func || !callee)
+    if (!func)
       return;
-    StringAttr name = callee.getLeafReference();
     CallKey key{SymbolTable::getNearestSymbolTable(call), callee};
     calls[func].push_back(key);
+    // An indirect call may reach anything; it gets no entry in `callees`.
+    if (!callee) {
+      callsUnknownRoutine.insert(func);
+      return;
+    }
+    StringAttr name = callee.getLeafReference();
     auto calleeFunc =
         SymbolTable::lookupNearestSymbolFrom<FunctionOpInterface>(call, callee);
     if (calleeFunc && calleeFunc.isExternal())
@@ -156,10 +171,14 @@ RoutineSlotInfo::RoutineSlotInfo(Operation *op, AnalysisManager &am) {
     if (!calleeFunc && calleeDim && !calleeDim.isSeq())
       callsUnknownRoutine.insert(func);
     auto [it, inserted] = callees.try_emplace(key);
-    if (inserted)
-      it->second = {
-          getRoutineSlotBytes(name, calleeDim, module, accSupport, policy),
-          calleeFunc ? calleeFunc.getOperation() : nullptr};
+    if (!inserted)
+      return;
+    // The device copy is what a kernel runs: count the calls it makes.
+    gpu::GPUFuncOp device = getDeviceRoutine(name, module);
+    Operation *definition = calleeFunc ? calleeFunc.getOperation() : nullptr;
+    it->second = {
+        getRoutineSlotBytes(device, calleeDim, module, accSupport, policy),
+        device ? device.getOperation() : definition};
   });
 
   // Callees come first: a routine may be called back when it is in a cycle
@@ -194,11 +213,11 @@ RoutineSlotInfo::getSlotBytes(acc::ComputeRegionOp region) const {
   SmallVector<Operation *> worklist;
   int64_t bytes = 0;
   auto visit = [&](const CallKey &key) {
-    if (!seen.insert(key.second.getLeafReference()).second)
-      return true;
     auto it = callees.find(key);
     if (it == callees.end())
       return false;
+    if (!seen.insert(key.second.getLeafReference()).second)
+      return true;
     bytes += it->second.slotBytes;
     // Count the slots of routines the callee calls when it is defined here.
     if (it->second.definition)
@@ -208,7 +227,7 @@ RoutineSlotInfo::getSlotBytes(acc::ComputeRegionOp region) const {
   WalkResult result = region->walk([&](CallOpInterface call) {
     auto callee =
         dyn_cast_if_present<SymbolRefAttr>(call.getCallableForCallee());
-    if (callee && !visit({SymbolTable::getNearestSymbolTable(call), callee}))
+    if (!visit({SymbolTable::getNearestSymbolTable(call), callee}))
       return WalkResult::interrupt();
     return WalkResult::advance();
   });

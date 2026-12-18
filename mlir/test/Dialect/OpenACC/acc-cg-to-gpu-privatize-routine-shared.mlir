@@ -752,3 +752,45 @@ module attributes {gpu.container_module} {
     }
   }
 }
+
+// -----
+
+// An indirect call may lead back into the routine: the heap allocation stays.
+
+module attributes {gpu.container_module} {
+  acc.routine @routine_gang func(@gang_indirect) gang
+
+  gpu.module @cuda_device_mod {
+    func.func private @use(memref<f64>)
+
+    // CHECK-LABEL: gpu.func @gang_indirect
+    // CHECK-NOT:     memref<f64, #gpu.address_space<workgroup>>
+    // CHECK:         memref.alloc() : memref<f64>
+    // CHECK:         gpu.return
+
+    // NOINFO-LABEL: gpu.func @gang_indirect
+    // NOINFO-NOT:     memref<f64, #gpu.address_space<workgroup>>
+    // NOINFO:         memref.alloc() : memref<f64>
+    // NOINFO:         gpu.return
+    gpu.func @gang_indirect(%f: () -> ())
+        attributes {acc.specialized_routine = #acc.specialized_routine<@routine_gang, <gang_dim1>, "gang_indirect">} {
+      %c1 = arith.constant 1 : index
+      %bx = acc.par_width %c1 par_dim(#acc.par_dim<block_x>)
+      %tx = acc.par_width %c1 par_dim(#acc.par_dim<thread_x>)
+      %priv = acc.privatize {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+          : () -> !acc.private_type<memref<f64>>
+      acc.compute_region launch(%arg0 = %bx, %arg1 = %tx) ins(%arg2 = %priv, %arg3 = %f)
+          : (!acc.private_type<memref<f64>>, () -> ()) {
+        %local = acc.private_local %arg2
+            {acc.active_par_dims = #acc<active_par_dims[block_x]>}
+            : (!acc.private_type<memref<f64>>) -> memref<f64>
+        func.call_indirect %arg3() : () -> ()
+        acc.predicate_region {
+          func.call @use(%local) : (memref<f64>) -> ()
+        }
+        acc.yield
+      } <{origin = "acc.routine"}>
+      gpu.return
+    }
+  }
+}

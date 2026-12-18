@@ -3121,12 +3121,8 @@ void ACCCGToGPULowering::reserveRoutineSlots() {
   if (routineSlotInfo) {
     slotBytes = routineSlotInfo->getSlotBytes(computeRegion);
   } else if (!computeRegion
-                  ->walk([](CallOpInterface call) {
-                    return dyn_cast_if_present<SymbolRefAttr>(
-                               call.getCallableForCallee())
-                               ? WalkResult::interrupt()
-                               : WalkResult::advance();
-                  })
+                  ->walk(
+                      [](CallOpInterface) { return WalkResult::interrupt(); })
                   .wasInterrupted()) {
     return;
   }
@@ -3164,14 +3160,10 @@ Value ACCCGToGPULowering::allocateRoutineSharedSlot(
     } else {
       // Not analyzed: other routines may be lowered concurrently, so any
       // function it calls is taken to call back.
-      routineCallsItself = gpuFuncOp
-                               .walk([](CallOpInterface call) {
-                                 return dyn_cast_if_present<SymbolRefAttr>(
-                                            call.getCallableForCallee())
-                                            ? WalkResult::interrupt()
-                                            : WalkResult::advance();
-                               })
-                               .wasInterrupted();
+      routineCallsItself =
+          gpuFuncOp
+              .walk([](CallOpInterface) { return WalkResult::interrupt(); })
+              .wasInterrupted();
     }
   }
   if (*routineCallsItself)
