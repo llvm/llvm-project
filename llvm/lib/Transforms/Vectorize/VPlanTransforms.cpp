@@ -1928,9 +1928,11 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
       };
 
       // Skip narrowing if it adds a broadcast of the result without removing a
-      // broadcast of an operand. Always narrow loads, as a scalar load plus a
-      // broadcast is cheaper than a gather.
+      // broadcast of an operand. Always narrow loads and freezes. A scalar load
+      // plus a broadcast is cheaper than a gather. Narrow freezes so that all
+      // users see the same value.
       if (!isa<VPWidenLoadRecipe>(RepOrWidenR) &&
+          vputils::getOpcode(RepOrWidenR) != Instruction::Freeze &&
           any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
           none_of(RepOrWidenR->operands(), [&](VPValue *Op) {
             if (any_of(
