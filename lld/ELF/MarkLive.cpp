@@ -142,7 +142,7 @@ void MarkLive<TrackWhyLive>::resolveReloc(InputSection &sec, const RelTy &rel,
     // discarded, marking the LSDA will unnecessarily retain the text section.
     if (!(fromFDE && std::is_same_v<RelTy, Relocation> &&
           ((relSec->flags & (SHF_EXECINSTR | SHF_LINK_ORDER)) ||
-           relSec->nextInSectionGroup))) {
+           relSec->nextInSectionGroup()))) {
       Symbol *canonicalSym = d;
       if (TrackWhyLive && d->isSection()) {
         // This is expensive, so ideally this would be deferred until it's known
@@ -212,7 +212,7 @@ static bool isReserved(InputSection *sec) {
     return true;
   case SHT_NOTE:
     // SHT_NOTE sections in a group are subject to garbage collection.
-    return !sec->nextInSectionGroup;
+    return !sec->nextInSectionGroup();
   default:
     // Support SHT_PROGBITS .init_array (https://golang.org/issue/50295) and
     // .init_array.N (https://github.com/rust-lang/rust/issues/92181) for a
@@ -407,11 +407,11 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
     // Note on nextInSectionGroup: The ELF spec says that group sections are
     // included or omitted as a unit. We take the interpretation that:
     //
-    // - Group members (nextInSectionGroup != 0) are subject to garbage
+    // - Group members (non-null nextInSectionGroup()) are subject to garbage
     //   collection.
     // - Groups members are retained or discarded as a unit.
     if (!(sec->flags & SHF_ALLOC)) {
-      if (!isStaticRelSecType(sec->type) && !sec->nextInSectionGroup) {
+      if (!isStaticRelSecType(sec->type) && !sec->nextInSectionGroup()) {
         sec->markLive();
         for (InputSection *isec : sec->dependentSections())
           isec->markLive();
@@ -476,9 +476,9 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::mark() {
               {&sec, "depended on by section"});
 
     // Mark the next group member.
-    if (sec.nextInSectionGroup)
-      enqueue(sec.file->getSections()[sec.nextInSectionGroup], /*offset=*/0,
-              /*sym=*/nullptr, {&sec, "in section group with"});
+    if (InputSection *next = sec.nextInSectionGroup())
+      enqueue(next, /*offset=*/0, /*sym=*/nullptr,
+              {&sec, "in section group with"});
   }
 }
 
@@ -529,8 +529,8 @@ void MarkLive<TrackWhyLive>::visit(InputSection &sec,
     resolveEdge(rel);
   for (InputSection *isec : sec.dependentSections())
     mark(isec);
-  if (sec.nextInSectionGroup)
-    mark(sec.file->getSections()[sec.nextInSectionGroup]);
+  if (InputSection *next = sec.nextInSectionGroup())
+    mark(next);
 }
 
 // Level-synchronous marking with depth-first workers. Each level is a

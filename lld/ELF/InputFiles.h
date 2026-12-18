@@ -314,6 +314,8 @@ public:
   SmallVector<RelaxAux *, 0> relaxAux;
   // Indexed by section index. Empty if no section has dependents.
   SmallVector<llvm::TinyPtrVector<InputSection *>, 0> dependents;
+  // Indexed by section index. Empty if no group is subject to --gc-sections.
+  SmallVector<uint32_t, 0> nextInSectionGroup;
 
   void initSectionsAndLocalSyms();
   void postParse();

@@ -207,10 +207,6 @@ public:
     return content();
   }
 
-  // The section index of the next member if this section is in a group, or 0.
-  // This is used by --gc-sections.
-  uint32_t nextInSectionGroup = 0;
-
   template <class ELFT> RelsOrRelas<ELFT> relsOrRelas() const;
 
   // Return the relocations of this section in the ELF64LE RELA layout: in
@@ -230,6 +226,10 @@ public:
 
   // InputSections that are dependent on us (reverse dependency for GC)
   ArrayRef<InputSection *> dependentSections() const;
+
+  // The next member if this section is in a group, or null. This is used by
+  // --gc-sections.
+  InputSection *nextInSectionGroup() const;
 
   InputSection *getLinkOrderDep() const;
 
