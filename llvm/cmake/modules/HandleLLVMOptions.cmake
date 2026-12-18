@@ -18,7 +18,15 @@ include(CheckSymbolExists)
 include(CMakeDependentOption)
 include(LLVMProcessSources)
 
-if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD" OR (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD))
+# CMake's CMAKE_C_COMPILER_LINKER_* variables are only populated when compiler
+# ABI detection succeeds, which can fail during cross-compilation (e.g. when
+# cross-compiling for Windows with LLVM_WINSYSROOT, since /winsysroot is only
+# added later in this file). Fall back to CMAKE_LINKER in that case.
+get_filename_component(_linker_name "${CMAKE_LINKER}" NAME)
+
+if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD"
+  OR (NOT CMAKE_C_COMPILER_LINKER_ID AND _linker_name MATCHES "lld")
+  OR (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD))
   set(LINKER_IS_LLD TRUE)
 else()
   set(LINKER_IS_LLD FALSE)
@@ -26,11 +34,14 @@ endif()
 
 if((CMAKE_C_COMPILER_LINKER_FRONTEND_VARIANT STREQUAL "MSVC" AND
     CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD")
+  OR (NOT CMAKE_C_COMPILER_LINKER_ID AND _linker_name MATCHES "lld-link")
   OR (MSVC AND (LLVM_USE_LINKER STREQUAL "lld" OR LLVM_ENABLE_LLD)))
   set(LINKER_IS_LLD_LINK TRUE)
 else()
   set(LINKER_IS_LLD_LINK FALSE)
 endif()
+
+unset(_linker_name)
 
 set(LLVM_ENABLE_LTO OFF CACHE STRING "Build LLVM with LTO. May be specified as Thin or Full to use a particular kind of LTO")
 string(TOUPPER "${LLVM_ENABLE_LTO}" uppercase_LLVM_ENABLE_LTO)
@@ -653,19 +664,15 @@ if( MSVC )
   # (/Ob1 vs /Ob2 or -O2 vs -O3). LLVM provides this flag so that users can get
   # PDBs without changing codegen.
   option(LLVM_ENABLE_PDB OFF)
-  if (LLVM_ENABLE_PDB AND uppercase_CMAKE_BUILD_TYPE STREQUAL "RELEASE")
-    # Add /Zi to CMAKE_*_FLAGS_RELEASE instead of CMAKE_*_FLAGS, because CMake
-    # runs additional logic when PCH are enabled, but only extracts flags from
-    # these variables. See:
-    # https://gitlab.kitware.com/cmake/cmake/-/blob/315042dfd0d/Source/cmLocalGenerator.cxx#L2811-2813
-    #
-    # For CMake 3.25+, this should change according to:
-    # https://cmake.org/cmake/help/latest/policy/CMP0141.html
-    append("/Zi" CMAKE_C_FLAGS_RELEASE CMAKE_CXX_FLAGS_RELEASE)
-    # /DEBUG disables linker GC and ICF, but we want those in Release mode.
-    append("/DEBUG /OPT:REF /OPT:ICF"
-          CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS
-          CMAKE_SHARED_LINKER_FLAGS)
+  if (LLVM_ENABLE_PDB)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Release>:ProgramDatabase>")
+
+    if(uppercase_CMAKE_BUILD_TYPE STREQUAL "RELEASE")
+      # /DEBUG disables linker GC and ICF, but we want those in Release mode.
+      append("/DEBUG /OPT:REF /OPT:ICF"
+            CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS
+            CMAKE_SHARED_LINKER_FLAGS)
+    endif()
   endif()
 
   # Get all linker flags in upper case form so we can search them.
