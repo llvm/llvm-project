@@ -3,6 +3,8 @@ Test thread creation after process attach.
 """
 
 
+import os
+import uuid
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -19,6 +21,19 @@ class CreateAfterAttachTestCase(TestBase):
         self.break_2 = line_number("main.cpp", "// Set second breakpoint here")
         self.break_3 = line_number("main.cpp", "// Set third breakpoint here")
 
+    def spawn_and_wait_for_attach(self, exe):
+        """Spawn the inferior and block until lldb_enable_attach() has run."""
+        sync_file_path = lldbutil.append_to_process_working_directory(
+            self, f"sync_{uuid.uuid4().hex}"
+        )
+        if not lldb.remote_platform:
+            self.addTearDownHook(
+                lambda: os.path.exists(sync_file_path) and os.remove(sync_file_path)
+            )
+        popen = self.spawnSubprocess(exe, [sync_file_path])
+        lldbutil.wait_for_file_on_target(self, sync_file_path)
+        return popen
+
     @skipIfiOSSimulator
     @expectedFailureNetBSD
     def test_create_after_attach(self):
@@ -28,7 +43,7 @@ class CreateAfterAttachTestCase(TestBase):
 
         # Spawn a new process
         # use realpath to workaround llvm.org/pr48376
-        popen = self.spawnSubprocess(os.path.realpath(exe))
+        popen = self.spawn_and_wait_for_attach(os.path.realpath(exe))
         pid = popen.pid
 
         # Attach to the spawned process
