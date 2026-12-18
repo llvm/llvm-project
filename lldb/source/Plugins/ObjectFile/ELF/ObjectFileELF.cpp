@@ -2644,8 +2644,11 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
         module_section_list != section_list) {
       auto section_it = section_map.find(symbol_section_sp);
       if (section_it == section_map.end()) {
-        if (module_sections_by_key.empty())
+        if (module_sections_by_key.empty()) {
+          module_sections_by_key.reserve(
+              module_section_list->GetNumSections(UINT32_MAX));
           AddSectionsByKey(*module_section_list, module_sections_by_key);
+        }
         section_it = section_map
                          .emplace(symbol_section_sp,
                                   FindMatchingSection(module_sections_by_key,
