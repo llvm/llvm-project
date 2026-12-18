@@ -752,14 +752,13 @@ let TargetPrefix = "aarch64" in {
 // (-reserve-regs-for-regalloc=X20,X21). They are modelled as inaccessible memory, so that reads fold
 // and dead writes go away, while ordinary memory is not affected.
 let TargetPrefix = "aarch64" in {
-  def int_aarch64_effekt_get_stack
-    : DefaultAttrsIntrinsic<[llvm_ptr_ty], [], [IntrInaccessibleMemOnly, IntrReadMem]>;
-  def int_aarch64_effekt_set_stack
-    : DefaultAttrsIntrinsic<[], [llvm_ptr_ty], [IntrInaccessibleMemOnly, IntrWriteMem]>;
-  def int_aarch64_effekt_get_sp
-    : DefaultAttrsIntrinsic<[llvm_ptr_ty], [], [IntrInaccessibleMemOnly, IntrReadMem]>;
-  def int_aarch64_effekt_set_sp
-    : DefaultAttrsIntrinsic<[], [llvm_ptr_ty], [IntrInaccessibleMemOnly, IntrWriteMem]>;
+  // An effektcc function may grow and move Effekt's stack in its prologue, which
+// LLVM does not see: reading or writing the stack registers has side effects,
+// so that no function that reads them looks free of side effects.
+  def int_aarch64_effekt_get_stack : Intrinsic<[llvm_ptr_ty], [], [IntrHasSideEffects]>;
+  def int_aarch64_effekt_set_stack : Intrinsic<[], [llvm_ptr_ty], [IntrHasSideEffects]>;
+  def int_aarch64_effekt_get_sp : Intrinsic<[llvm_ptr_ty], [], [IntrHasSideEffects]>;
+  def int_aarch64_effekt_set_sp : Intrinsic<[], [llvm_ptr_ty], [IntrHasSideEffects]>;
 }
 
 // FP environment registers.

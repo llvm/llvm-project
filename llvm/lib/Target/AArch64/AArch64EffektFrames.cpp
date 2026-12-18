@@ -1,0 +1,190 @@
+//===- AArch64EffektFrames.cpp - Frames of effektcc functions on x21 ------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+//
+// The frames of effektcc functions live on Effekt's stack: x21 is their stack
+// pointer and x20 the current stack, whose limit (the lowest address its frames
+// may use) is at offset 16. The native stack pointer is left alone, for the C
+// functions they call.
+//
+// This pass runs after prologue and epilogue insertion. In an effektcc function
+// it
+//  - replaces sp by x21 in every explicit operand,
+//  - removes CFI, which would describe the native stack,
+//  - checks the limit before each prologue. If the frame does not fit, it calls
+//    effekt_grow_stack with the frame size in x16 and the return address saved
+//    in x17; effekt_grow_stack moves the stack (x20, x21) and preserves every
+//    other register but the flags.
+//
+//===----------------------------------------------------------------------===//
+
+#include "AArch64.h"
+#include "AArch64InstrInfo.h"
+#include "AArch64Subtarget.h"
+#include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachineInstrBuilder.h"
+#include "llvm/IR/CallingConv.h"
+
+using namespace llvm;
+
+#define DEBUG_TYPE "aarch64-effekt-frames"
+
+namespace {
+
+class AArch64EffektFrames : public MachineFunctionPass {
+public:
+  static char ID;
+  AArch64EffektFrames() : MachineFunctionPass(ID) {}
+
+  StringRef getPassName() const override {
+    return "AArch64 frames of effektcc functions on Effekt's stack";
+  }
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+char AArch64EffektFrames::ID = 0;
+
+// The offset of the limit in a StackValue {rc, sp, limit, prompt, rest}.
+constexpr unsigned LimitOffset = 16;
+
+void materialize(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
+                 const TargetInstrInfo &TII, Register Reg, uint64_t Value) {
+  DebugLoc DL;
+  BuildMI(MBB, I, DL, TII.get(AArch64::MOVZXi), Reg)
+      .addImm(Value & 0xffff)
+      .addImm(0);
+  for (unsigned Shift = 16; Shift < 64; Shift += 16)
+    if ((Value >> Shift) & 0xffff)
+      BuildMI(MBB, I, DL, TII.get(AArch64::MOVKXi), Reg)
+          .addReg(Reg)
+          .addImm((Value >> Shift) & 0xffff)
+          .addImm(Shift);
+}
+
+// What effekt_grow_stack preserves: everything but the link register, the flags
+// and the stack registers x20 and x21.
+const uint32_t *growStackMask(MachineFunction &MF,
+                              const TargetRegisterInfo &TRI) {
+  uint32_t *Mask = MF.allocateRegMask();
+  for (unsigned Reg = 1, E = TRI.getNumRegs(); Reg < E; ++Reg)
+    Mask[Reg / 32] |= 1u << (Reg % 32);
+  for (MCRegister Clobbered :
+       {AArch64::LR, AArch64::NZCV, AArch64::X20, AArch64::X21})
+    for (MCRegAliasIterator A(Clobbered, &TRI, true); A.isValid(); ++A)
+      Mask[(*A).id() / 32] &= ~(1u << ((*A).id() % 32));
+  return Mask;
+}
+
+// Splits MBB before Start: MBB checks the limit and falls through to the rest,
+// or goes to a block at the end of the function that grows the stack first.
+void insertLimitCheck(MachineFunction &MF, MachineBasicBlock &MBB,
+                      MachineInstr &Start, uint64_t FrameSize,
+                      const TargetInstrInfo &TII,
+                      const TargetRegisterInfo &TRI) {
+  DebugLoc DL;
+  MachineBasicBlock *Rest = MF.CreateMachineBasicBlock(MBB.getBasicBlock());
+  MF.insert(std::next(MBB.getIterator()), Rest);
+  Rest->splice(Rest->end(), &MBB, Start.getIterator(), MBB.end());
+  Rest->transferSuccessorsAndUpdatePHIs(&MBB);
+
+  MachineBasicBlock *Grow = MF.CreateMachineBasicBlock(MBB.getBasicBlock());
+  MF.push_back(Grow);
+
+  // ldr x16, [x20, #16]; sub x17, x21, #FrameSize; cmp x17, x16; b.lo Grow
+  BuildMI(&MBB, DL, TII.get(AArch64::LDRXui), AArch64::X16)
+      .addReg(AArch64::X20)
+      .addImm(LimitOffset / 8);
+  if (FrameSize < 4096) {
+    BuildMI(&MBB, DL, TII.get(AArch64::SUBXri), AArch64::X17)
+        .addReg(AArch64::X21)
+        .addImm(FrameSize)
+        .addImm(0);
+  } else {
+    materialize(MBB, MBB.end(), TII, AArch64::X17, FrameSize);
+    BuildMI(&MBB, DL, TII.get(AArch64::SUBXrs), AArch64::X17)
+        .addReg(AArch64::X21)
+        .addReg(AArch64::X17)
+        .addImm(0);
+  }
+  BuildMI(&MBB, DL, TII.get(AArch64::SUBSXrs), AArch64::XZR)
+      .addReg(AArch64::X17)
+      .addReg(AArch64::X16)
+      .addImm(0);
+  BuildMI(&MBB, DL, TII.get(AArch64::Bcc)).addImm(AArch64CC::LO).addMBB(Grow);
+  MBB.addSuccessor(Rest);
+  MBB.addSuccessor(Grow);
+
+  // mov x16, #FrameSize; mov x17, lr; bl effekt_grow_stack; mov lr, x17; b Rest
+  materialize(*Grow, Grow->end(), TII, AArch64::X16, FrameSize);
+  BuildMI(Grow, DL, TII.get(AArch64::ORRXrs), AArch64::X17)
+      .addReg(AArch64::XZR)
+      .addReg(AArch64::LR)
+      .addImm(0);
+  BuildMI(Grow, DL, TII.get(AArch64::BL))
+      .addExternalSymbol("effekt_grow_stack")
+      .addRegMask(growStackMask(MF, TRI));
+  BuildMI(Grow, DL, TII.get(AArch64::ORRXrs), AArch64::LR)
+      .addReg(AArch64::XZR)
+      .addReg(AArch64::X17)
+      .addImm(0);
+  BuildMI(Grow, DL, TII.get(AArch64::B)).addMBB(Rest);
+  Grow->addSuccessor(Rest);
+
+  fullyRecomputeLiveIns({Grow, Rest});
+}
+
+} // namespace
+
+INITIALIZE_PASS(AArch64EffektFrames, DEBUG_TYPE,
+                "AArch64 frames of effektcc functions on Effekt's stack", false,
+                false)
+
+bool AArch64EffektFrames::runOnMachineFunction(MachineFunction &MF) {
+  if (MF.getFunction().getCallingConv() != CallingConv::Effekt)
+    return false;
+
+  const TargetInstrInfo &TII = *MF.getSubtarget().getInstrInfo();
+  const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+
+  // the first instruction of each prologue
+  SmallVector<MachineInstr *, 2> Prologues;
+  for (MachineBasicBlock &MBB : MF)
+    for (MachineInstr &MI : MBB)
+      if (MI.getFlag(MachineInstr::FrameSetup) && !MI.isCFIInstruction()) {
+        Prologues.push_back(&MI);
+        break;
+      }
+
+  for (MachineBasicBlock &MBB : MF)
+    for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
+      if (MI.isCFIInstruction()) {
+        MI.eraseFromParent();
+        continue;
+      }
+      for (MachineOperand &MO : MI.operands())
+        if (MO.isReg() && !MO.isImplicit() && MO.getReg() == AArch64::SP)
+          MO.setReg(AArch64::X21);
+    }
+
+  uint64_t FrameSize = MFI.getStackSize();
+  if (FrameSize > 0)
+    for (MachineInstr *Start : Prologues)
+      insertLimitCheck(MF, *Start->getParent(), *Start, FrameSize, TII, TRI);
+
+  return true;
+}
+
+FunctionPass *llvm::createAArch64EffektFramesPass() {
+  return new AArch64EffektFrames();
+}
