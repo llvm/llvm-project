@@ -3086,14 +3086,41 @@ LegalizerHelper::widenScalar(MachineInstr &MI, unsigned TypeIdx, LLT WideTy) {
     return Legalized;
 
   case TargetOpcode::G_ROTR:
-  case TargetOpcode::G_ROTL:
-    if (TypeIdx != 1)
+  case TargetOpcode::G_ROTL: {
+    if (TypeIdx == 1) {
+      Observer.changingInstr(MI);
+      widenScalarSrc(MI, WideTy, 2, TargetOpcode::G_ZEXT);
+      Observer.changedInstr(MI);
+      return Legalized;
+    }
+
+    // A value that repeats every NarrowBits bits rotates like the narrow value,
+    // whatever the amount, so fill the wide value with copies of the source and
+    // use the low bits of the wide rotate.
+    LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+    unsigned NarrowBits = Ty.getSizeInBits();
+    unsigned WideBits = WideTy.getSizeInBits();
+    if (!Ty.isScalar() || WideBits % NarrowBits != 0 ||
+        !isPowerOf2_32(WideBits / NarrowBits))
       return UnableToLegalize;
 
+    // Each step keeps the low Bits bits and copies them above, so the garbage
+    // bits of the any-extended source are shifted out.
+    Register Rep =
+        MIRBuilder.buildAnyExt(WideTy, MI.getOperand(1).getReg()).getReg(0);
+    for (unsigned Bits = NarrowBits; Bits < WideBits; Bits *= 2) {
+      auto Lo = MIRBuilder.buildZExtInReg(WideTy, Rep, Bits);
+      auto ShAmt = MIRBuilder.buildConstant(WideTy, Bits);
+      auto Shl = MIRBuilder.buildShl(WideTy, Rep, ShAmt);
+      Rep = MIRBuilder.buildOr(WideTy, Lo, Shl).getReg(0);
+    }
+
     Observer.changingInstr(MI);
-    widenScalarSrc(MI, WideTy, 2, TargetOpcode::G_ZEXT);
+    MI.getOperand(1).setReg(Rep);
+    widenScalarDst(MI, WideTy);
     Observer.changedInstr(MI);
     return Legalized;
+  }
 
   case TargetOpcode::G_SDIV:
   case TargetOpcode::G_SREM:
