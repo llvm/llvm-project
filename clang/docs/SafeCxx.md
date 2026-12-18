@@ -94,6 +94,17 @@ bool before(const T^ a, const T^ b) safe {
 }
 ```
 
+`<std2.h>` includes all of it. Most of what including it costs is the
+standard headers behind each part, so the parts can be included separately
+where build time matters:
+
+| Header | Contents | Relative cost |
+|---|---|---|
+| `<std2/core.h>` | strings, `optional`, `expected`, `box`, `rc`, the containers, algorithms, interfaces, views, time, files | 1 |
+| `<std2/sync.h>` | `atomic`, `arc`, `mutex`, `condition_variable`, `thread` | about 2.4 |
+| `<std2/format.h>` | `format`, and `print` with a format string | about 2.4 |
+| `<std2.h>` | everything | about 3.3 |
+
 `std2::format`, and `std2::print` and `std2::println` given a format string,
 use `std::format`'s syntax. The format string is a literal that is checked
 against the argument types when the call is compiled:

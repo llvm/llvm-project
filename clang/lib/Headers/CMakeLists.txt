@@ -15,6 +15,10 @@ set(core_files
   module.modulemap
   safecxx_compat.h
   std2.h
+  std2/core.h
+  std2/format.h
+  std2/interop.h
+  std2/sync.h
   stdalign.h
   stdarg.h
   __stdarg___gnuc_va_list.h
