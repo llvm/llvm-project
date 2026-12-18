@@ -4442,6 +4442,118 @@ func.func @test_cmpf(%arg0 : f32) -> (i1, i1, i1, i1) {
 
 // -----
 
+// CHECK-LABEL: @cmpf_ord_nnan(
+//       CHECK:   %[[T:.*]] = arith.constant true
+//       CHECK:   return %[[T]]
+func.func @cmpf_ord_nnan(%arg0 : f32, %arg1 : f32) -> i1 {
+  %0 = arith.cmpf ord, %arg0, %arg1 fastmath<nnan> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_uno_nnan(
+//       CHECK:   %[[F:.*]] = arith.constant false
+//       CHECK:   return %[[F]]
+func.func @cmpf_uno_nnan(%arg0 : f32) -> i1 {
+  %0 = arith.cmpf uno, %arg0, %arg0 fastmath<nnan> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_uno_ninf(
+//       CHECK:   %[[R:.*]] = arith.cmpf uno, %arg0, %arg0 fastmath<ninf> : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_uno_ninf(%arg0 : f32) -> i1 {
+  %0 = arith.cmpf uno, %arg0, %arg0 fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_oeq_inf_ninf(
+//       CHECK:   %[[F:.*]] = arith.constant false
+//       CHECK:   return %[[F]]
+func.func @cmpf_oeq_inf_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf oeq, %arg0, %inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_oeq_neg_inf_ninf(
+//       CHECK:   %[[F:.*]] = arith.constant false
+//       CHECK:   return %[[F]]
+func.func @cmpf_oeq_neg_inf_ninf(%arg0 : f32) -> i1 {
+  %neg_inf = arith.constant 0xFF800000 : f32
+  %0 = arith.cmpf oeq, %arg0, %neg_inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_une_inf_ninf(
+//       CHECK:   %[[T:.*]] = arith.constant true
+//       CHECK:   return %[[T]]
+func.func @cmpf_une_inf_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf une, %arg0, %inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_inf_olt_ninf(
+//       CHECK:   %[[F:.*]] = arith.constant false
+//       CHECK:   return %[[F]]
+func.func @cmpf_inf_olt_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf olt, %inf, %arg0 fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// A NaN operand would make the comparison false, so ninf alone is not enough.
+// CHECK-LABEL: @cmpf_olt_inf_ninf(
+//       CHECK:   %[[INF:.*]] = arith.constant 0x7F800000 : f32
+//       CHECK:   %[[R:.*]] = arith.cmpf olt, %arg0, %[[INF]] fastmath<ninf> : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_olt_inf_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf olt, %arg0, %inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_olt_inf_nnan_ninf(
+//       CHECK:   %[[T:.*]] = arith.constant true
+//       CHECK:   return %[[T]]
+func.func @cmpf_olt_inf_nnan_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf olt, %arg0, %inf fastmath<nnan,ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_uge_inf_ninf(
+//       CHECK:   %[[INF:.*]] = arith.constant 0x7F800000 : f32
+//       CHECK:   %[[R:.*]] = arith.cmpf uge, %arg0, %[[INF]] fastmath<ninf> : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_uge_inf_ninf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf uge, %arg0, %inf fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_oeq_finite_ninf(
+//       CHECK:   %[[CST:.*]] = arith.constant 1.000000e+00 : f32
+//       CHECK:   %[[R:.*]] = arith.cmpf oeq, %arg0, %[[CST]] fastmath<ninf> : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_oeq_finite_ninf(%arg0 : f32) -> i1 {
+  %cst = arith.constant 1.0 : f32
+  %0 = arith.cmpf oeq, %arg0, %cst fastmath<ninf> : f32
+  return %0 : i1
+}
+
+// CHECK-LABEL: @cmpf_oeq_inf_no_fmf(
+//       CHECK:   %[[INF:.*]] = arith.constant 0x7F800000 : f32
+//       CHECK:   %[[R:.*]] = arith.cmpf oeq, %arg0, %[[INF]] : f32
+//       CHECK:   return %[[R]]
+func.func @cmpf_oeq_inf_no_fmf(%arg0 : f32) -> i1 {
+  %inf = arith.constant 0x7F800000 : f32
+  %0 = arith.cmpf oeq, %arg0, %inf : f32
+  return %0 : i1
+}
+
+// -----
+
 // CHECK-LABEL: @constant_FPtoUI(
 func.func @constant_FPtoUI() -> i32 {
   // CHECK: %[[C0:.+]] = arith.constant 2 : i32

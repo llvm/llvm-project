@@ -915,6 +915,22 @@ HexagonTargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op,
   return AA;
 }
 
+// Reduce a two-element floating-point vector with one scalar operation on
+// its two elements.
+SDValue HexagonTargetLowering::LowerFPVecReduce(SDValue Op,
+                                                SelectionDAG &DAG) const {
+  SDValue Vec = Op.getOperand(0);
+  MVT VecTy = ty(Vec);
+  if (VecTy.getVectorNumElements() != 2)
+    return SDValue();
+  const SDLoc &dl(Op);
+  MVT ElemTy = VecTy.getVectorElementType();
+  SDValue E0 = DAG.getExtractVectorElt(dl, ElemTy, Vec, 0);
+  SDValue E1 = DAG.getExtractVectorElt(dl, ElemTy, Vec, 1);
+  unsigned BaseOpc = ISD::getVecReduceBaseOpcode(Op.getOpcode());
+  return DAG.getNode(BaseOpc, dl, ty(Op), E0, E1, Op->getFlags());
+}
+
 SDValue HexagonTargetLowering::LowerFMINFMAX(SDValue Op,
                                              SelectionDAG &DAG) const {
   EVT OpVT = Op.getValueType();
@@ -2020,7 +2036,8 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
 
   // v2f32 lives in a register pair. Element accesses are subregister
   // operations, and the arithmetic is expanded (unrolled into scalar f32
-  // operations).
+  // operations), except where V83 audio provides vector instructions (see
+  // below).
   setOperationAction(ISD::BUILD_VECTOR, MVT::v2f32, Custom);
   setOperationAction(ISD::EXTRACT_VECTOR_ELT, MVT::v2f32, Custom);
   setOperationAction(ISD::INSERT_VECTOR_ELT, MVT::v2f32, Custom);
@@ -2029,7 +2046,8 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::FMINIMUM, MVT::v2f32, Custom);
   setOperationAction(ISD::FMAXIMUM, MVT::v2f32, Custom);
   // FNEG and FABS only change the sign bits, which can be done with integer
-  // bit operations on both halves.
+  // bit operations on both halves. Keeping them legal also lets them fold
+  // into the V83 audio multiply-subtract.
   setOperationAction(ISD::FNEG, MVT::v2f32, Legal);
   setOperationAction(ISD::FABS, MVT::v2f32, Legal);
   // There are no vector conversions between float and int. The action for
@@ -2164,6 +2182,8 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v4i8,  Custom);
   setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v4i16, Custom);
   setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v8i8,  Custom);
+  setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v2i32, Custom);
+  setOperationAction(ISD::VECTOR_SHUFFLE, MVT::v2f32, Custom);
 
   // V5+.
   setOperationAction(ISD::FMA,  MVT::f64, Expand);
@@ -2211,6 +2231,17 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
 
   setTruncStoreAction(MVT::f32, MVT::f16, Expand);
   setTruncStoreAction(MVT::f64, MVT::f16, Expand);
+
+  if (Subtarget.hasV83WithAudioOps()) {
+    setOperationAction(ISD::FADD, MVT::v2f32, Legal);
+    setOperationAction(ISD::FSUB, MVT::v2f32, Legal);
+    setOperationAction(ISD::FMUL, MVT::v2f32, Legal);
+    setOperationAction(ISD::FMA, MVT::v2f32, Legal);
+    // With the vector operation legal, the generic expansion would reduce
+    // through a shuffle. Combining the two halves directly is cheaper.
+    setOperationAction(ISD::VECREDUCE_FADD, MVT::v2f32, Custom);
+    setOperationAction(ISD::VECREDUCE_FMUL, MVT::v2f32, Custom);
+  }
 
   // Handling of indexed loads/stores: default is "expand".
   //
@@ -2754,6 +2785,16 @@ HexagonTargetLowering::LowerVECTOR_SHUFFLE(SDValue Op, SelectionDAG &DAG)
       return getInstr(Hexagon::S2_shuffeb, dl, VecTy, {Op1, Op0}, DAG);
     if (MaskIdx == (0x0f070d050b030901ull | MaskUnd))
       return getInstr(Hexagon::S2_shuffob, dl, VecTy, {Op1, Op0}, DAG);
+
+    // Swap the two words of a v2i32/v2f32: rotate the register pair by 32.
+    if ((VecTy == MVT::v2f32 || VecTy == MVT::v2i32) &&
+        MaskIdx == (0x0302010007060504ull | MaskUnd) &&
+        isOperationLegal(ISD::ROTL, MVT::i64)) {
+      SDValue T0 = DAG.getBitcast(MVT::i64, Op0);
+      SDValue T1 = DAG.getNode(ISD::ROTL, dl, MVT::i64, T0,
+                               DAG.getConstant(32, dl, MVT::i32));
+      return DAG.getBitcast(VecTy, T1);
+    }
   }
 
   return SDValue();
@@ -3778,6 +3819,21 @@ HexagonTargetLowering::LowerEH_RETURN(SDValue Op, SelectionDAG &DAG) const {
   return DAG.getNode(HexagonISD::EH_RETURN, dl, MVT::Other, Chain);
 }
 
+Value *HexagonTargetLowering::getIRStackGuard(
+    IRBuilderBase &IRB, const LibcallLoweringInfo &Libcalls) const {
+  Module *M = IRB.getModule();
+
+  if (M->getStackProtectorGuard() == "tls") {
+    Function *ThreadPointerFunc = Intrinsic::getOrInsertDeclaration(
+        M, Intrinsic::thread_pointer, IRB.getPtrTy());
+    return IRB.CreateConstGEP1_32(IRB.getInt8Ty(),
+                                  IRB.CreateCall(ThreadPointerFunc),
+                                  M->getStackProtectorGuardOffset());
+  }
+
+  return TargetLowering::getIRStackGuard(IRB, Libcalls);
+}
+
 SDValue
 HexagonTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   unsigned Opc = Op.getOpcode();
@@ -3854,6 +3910,9 @@ HexagonTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
       return LowerGET_ROUNDING(Op, DAG);
     case ISD::SET_ROUNDING:
       return LowerSET_ROUNDING(Op, DAG);
+    case ISD::VECREDUCE_FADD:
+    case ISD::VECREDUCE_FMUL:
+      return LowerFPVecReduce(Op, DAG);
     case ISD::FMAXIMUM:
     case ISD::FMINIMUM:
       return LowerFMINFMAX(Op, DAG);

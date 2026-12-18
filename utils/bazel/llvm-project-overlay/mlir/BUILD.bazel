@@ -12934,6 +12934,7 @@ cc_library(
         ":MemRefDialect",
         ":Pass",
         ":TransformUtils",
+        ":VectorUtils",
         "//llvm:Support",
     ],
 )

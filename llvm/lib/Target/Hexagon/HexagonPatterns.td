@@ -1799,6 +1799,11 @@ def: OpR_RR_pat<F2_sfmax,     pf2<fmaximumnum>, f32, F32>;
 def: OpR_RR_pat<F2_sfmin,     pf2<fminnum>, f32, F32>;
 def: OpR_RR_pat<F2_sfmax,     pf2<fmaxnum>, f32, F32>;
 
+let Predicates = [HasV83, UseAudio] in {
+  def: OpR_RR_pat<F7_vsfadd,  pf2<fadd>,    v2f32, V2F32>;
+  def: OpR_RR_pat<F7_vsfsub,  pf2<fsub>,    v2f32, V2F32>;
+  def: OpR_RR_pat<F7_vsfmpy,  pf2<fmul>,    v2f32, V2F32>;
+}
 def: Pat<(fabs V2F32:$Rs),
          (Combinew (S2_clrbit_i (HiReg $Rs), 31),
                    (S2_clrbit_i (LoReg $Rs), 31))>;
@@ -2320,6 +2325,13 @@ def: Pat<(fma F32:$Rs, F32:$Rt, F32:$Rx),
          (F2_sffma F32:$Rx, F32:$Rs, F32:$Rt)>;
 def: Pat<(fma (fneg F32:$Rs), F32:$Rt, F32:$Rx),
          (F2_sffms F32:$Rx, F32:$Rs, F32:$Rt)>;
+
+let Predicates = [HasV83, UseAudio] in {
+  def: Pat<(fma V2F32:$Rs, V2F32:$Rt, V2F32:$Rx),
+           (F7_vsffma V2F32:$Rx, V2F32:$Rs, V2F32:$Rt)>;
+  def: Pat<(fma (fneg V2F32:$Rs), V2F32:$Rt, V2F32:$Rx),
+           (F7_vsffms V2F32:$Rx, V2F32:$Rs, V2F32:$Rt)>;
+}
 
 // v2i32 mul: Hexagon has no single-instruction v2i32 multiply, so lower a
 // v2i32 mul that did not match one of the halfword patterns (vmpyh / vmac2)
