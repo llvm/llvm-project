@@ -1515,6 +1515,13 @@ Error GlobalISelEmitter::importXFormNodeRenderer(
   const TreePatternNode &Node = N.getChild(0);
   StringRef NodeName = Node.getName();
 
+  // The renderers below look up NodeName as an instruction or as an operand
+  // of the matched instruction. An operand bound by a ComplexPattern is
+  // neither, so the transformation can't be applied to it.
+  if (M.getComplexSubOperand(NodeName))
+    return failedImport("SDNodeXForm " + XFormRec->getName() +
+                        " of a ComplexPattern operand is not supported");
+
   const Record *XFormOpc = CGP.getSDNodeTransform(XFormRec).first;
   if (XFormOpc->getName() == "timm") {
     // If this is a TargetConstant, there won't be a corresponding

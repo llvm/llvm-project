@@ -40,3 +40,22 @@ def : Pat<(add (complex_rr GPR32:$x, GPR32:$y),
 // CHECK: warning: Skipped pattern: Saturation width must match the result width
 def : Pat<(i32 (fp_to_sint_sat (f32 FPR32:$src), i8)),
           (FCVT FPR32:$src)>;
+
+//===- Bail out when an SDNodeXForm is applied to a ComplexPattern operand. -===//
+
+def complex_imm : ComplexPattern<i32, 1, "SelectComplexPatternImm", []>;
+def gi_complex_imm :
+    GIComplexOperandMatcher<s32, "selectComplexPatternImm">,
+    GIComplexPatternEquiv<complex_imm>;
+
+def negimm : SDNodeXForm<imm, [{
+  return CurDAG->getTargetConstant(-N->getSExtValue(), SDLoc(N), MVT::i32);
+}]>;
+def gi_negimm : GICustomOperandRenderer<"renderNegImm">,
+  GISDNodeXFormEquiv<negimm>;
+
+def ADDI : I<(outs GPR32:$dst), (ins GPR32:$src1, i32imm:$src2), []>;
+
+// CHECK: warning: Skipped pattern: SDNodeXForm negimm of a ComplexPattern operand is not supported
+def : Pat<(sub GPR32:$src1, (complex_imm i32:$src2)),
+          (ADDI GPR32:$src1, (negimm $src2))>;
