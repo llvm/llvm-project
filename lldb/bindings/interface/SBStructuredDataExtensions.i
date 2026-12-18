@@ -11,9 +11,7 @@ STRING_EXTENSION_OUTSIDE(SBStructuredData)
         '''Iterate over all the elements in a lldb.SBStructuredData object.'''
         data_type = self.GetType()
         if data_type == eStructuredDataTypeArray:
-            for i in range(self.GetSize()):
-                yield self.GetItemAtIndex(i).dynamic
-            return
+            return (self.GetItemAtIndex(i).dynamic for i in range(self.GetSize()))
         elif data_type == eStructuredDataTypeDictionary:
             keys = SBStringList()
             self.GetKeys(keys)
