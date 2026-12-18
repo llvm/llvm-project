@@ -233,6 +233,10 @@ public:
       const Instruction *I = nullptr) const override;
 
   InstructionCost
+  getAtomicRMWInstrCost(const AtomicRMWInst *RMW,
+                        TTI::TargetCostKind CostKind) const override;
+
+  InstructionCost
   getMemIntrinsicInstrCost(const MemIntrinsicCostAttributes &MICA,
                            TTI::TargetCostKind CostKind) const override;
 
