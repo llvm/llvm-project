@@ -33,7 +33,7 @@ class DarwinCrashReportTest : public ::testing::Test {
   void TearDown() override { SetReportReceiver(prev_); }
 
   DarwinCrashReportReceiver receiver_;
-  ReportReceiver *prev_ = nullptr;
+  ReportReceiver* prev_ = nullptr;
 };
 
 }  // namespace
@@ -52,7 +52,7 @@ TEST_F(DarwinCrashReportTest, PublishesReport) {
                          "Allocated");
   }
 
-  const darwin_sanitizer_report_payload &p = darwin_sanitizer_report;
+  const darwin_sanitizer_report_payload& p = darwin_sanitizer_report;
   EXPECT_EQ(p.vers, 1u);
   EXPECT_STREQ(p.v1.category, SanitizerToolName);
   EXPECT_STREQ(p.v1.type, "heap-use-after-free");
@@ -61,7 +61,7 @@ TEST_F(DarwinCrashReportTest, PublishesReport) {
   EXPECT_EQ(p.v1.allocation_size, 16u);
   ASSERT_EQ(p.v1.nstacks, 2u);
 
-  const darwin_sanitizer_report_payload_stack_v1 &freed = p.v1.stacks[0];
+  const darwin_sanitizer_report_payload_stack_v1& freed = p.v1.stacks[0];
   EXPECT_EQ(freed.type, DARWIN_SANITIZER_V1_STACK_TYPE_DEALLOCATION);
   EXPECT_STREQ(freed.description, "Freed");
   ASSERT_EQ(freed.stack.num_frames, 3u);
@@ -70,7 +70,7 @@ TEST_F(DarwinCrashReportTest, PublishesReport) {
   EXPECT_EQ(freed.stack.frames[1], 0xa2u);
   EXPECT_EQ(freed.stack.frames[2], 0xa1u);
 
-  const darwin_sanitizer_report_payload_stack_v1 &alloc = p.v1.stacks[1];
+  const darwin_sanitizer_report_payload_stack_v1& alloc = p.v1.stacks[1];
   EXPECT_EQ(alloc.type, DARWIN_SANITIZER_V1_STACK_TYPE_ALLOCATION);
   EXPECT_STREQ(alloc.description, "Allocated");
   ASSERT_EQ(alloc.stack.num_frames, 2u);
@@ -90,7 +90,7 @@ TEST_F(DarwinCrashReportTest, SecondReportReplacesFirst) {
     ScopedErrorReportLock lock;
     ReportNotifier notifier("TestSanitizer", "second");
   }
-  const darwin_sanitizer_report_payload &p = darwin_sanitizer_report;
+  const darwin_sanitizer_report_payload& p = darwin_sanitizer_report;
   EXPECT_STREQ(p.v1.type, "second");
   EXPECT_EQ(p.v1.fault_address, 0u);
   EXPECT_EQ(p.v1.nstacks, 0u);
@@ -106,7 +106,7 @@ TEST_F(DarwinCrashReportTest, TruncatesLongStacksAndStackCount) {
       notifier.NotifyStack(StackTrace(frames, ARRAY_SIZE(frames)),
                            kReportStackOther, "s");
   }
-  const darwin_sanitizer_report_payload &p = darwin_sanitizer_report;
+  const darwin_sanitizer_report_payload& p = darwin_sanitizer_report;
   EXPECT_EQ(p.v1.nstacks, (uint32_t)DARWIN_SANITIZER_V1_MAXSTACKS);
   EXPECT_EQ(p.v1.stacks[0].stack.num_frames,
             (uint32_t)DARWIN_SANITIZER_V1_FRAMES_PER_STACK);

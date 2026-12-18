@@ -8,8 +8,8 @@
 //
 // Publishes a structured summary of the current sanitizer report in the global
 // `darwin_sanitizer_report`, where the Darwin crash reporter can find it
-// in a crashing process. The payload is filled in by a DarwinCrashReportReceiver
-// as the report is emitted.
+// in a crashing process. The payload is filled in by a
+// DarwinCrashReportReceiver as the report is emitted.
 //
 // FIXME: the field widths below (other than the limits above) are a guess at
 // the layout the crash reporter reads; confirm them against it.
@@ -77,10 +77,10 @@ namespace __sanitizer {
 // darwin_sanitizer_report when the report finishes.
 class DarwinCrashReportReceiver final : public ReportReceiver {
  public:
-  void OnStart(const char *sanitizer, const char *type) override;
+  void OnStart(const char* sanitizer, const char* type) override;
   void OnAddress(uptr addr, uptr size, ReportAddressKind kind) override;
-  void OnStack(const StackTrace &stack, ReportStackKind kind,
-               const char *desc) override;
+  void OnStack(const StackTrace& stack, ReportStackKind kind,
+               const char* desc) override;
   void OnFinish() override;
 
  private:

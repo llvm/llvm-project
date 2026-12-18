@@ -18,8 +18,8 @@ darwin_sanitizer_report_payload darwin_sanitizer_report;
 
 namespace __sanitizer {
 
-void DarwinCrashReportReceiver::OnStart(const char *sanitizer,
-                                        const char *type) {
+void DarwinCrashReportReceiver::OnStart(const char* sanitizer,
+                                        const char* type) {
   internal_memset(&report_, 0, sizeof(report_));
   report_.vers = 1;
   internal_strncpy(report_.v1.category, SanitizerToolName,
@@ -39,12 +39,12 @@ void DarwinCrashReportReceiver::OnAddress(uptr addr, uptr size,
   }
 }
 
-void DarwinCrashReportReceiver::OnStack(const StackTrace &stack,
+void DarwinCrashReportReceiver::OnStack(const StackTrace& stack,
                                         ReportStackKind kind,
-                                        const char *desc) {
+                                        const char* desc) {
   if (report_.v1.nstacks >= DARWIN_SANITIZER_V1_MAXSTACKS)
     return;
-  darwin_sanitizer_report_payload_stack_v1 &res =
+  darwin_sanitizer_report_payload_stack_v1& res =
       report_.v1.stacks[report_.v1.nstacks++];
   switch (kind) {
     case kReportStackAllocation:
