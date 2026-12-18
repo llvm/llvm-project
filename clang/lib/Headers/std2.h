@@ -1049,12 +1049,8 @@ impl slice_iterator<T>: make_iter {
   into_iter_type iter(self) safe override { return self; }
 };
 
-// What basic_string_view::split returns: call next() until it gives none.
-// It doesn't implement the iterator interface, so a ranged-for can't take
-// it: the template impl's next() would return optional<item_type>, and in a
-// template the lifetime nested in that type is not elided to self's
-// (compiler limitation recorded in TASKS.md). next() below names the
-// lifetime explicitly, which is what makes it work.
+// What basic_string_view::split returns: the pieces in turn, from next() or
+// in a ranged-for.
 template<class CharT>
 class basic_string_split/(a)
 {
@@ -1082,7 +1078,29 @@ public:
   }
 };
 
-// What basic_string_view::lines returns: call next() until it gives none.
+template<class CharT>
+impl basic_string_split<CharT>: iterator
+{
+  using item_type = basic_string_view<CharT>;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class CharT>
+impl basic_string_split<CharT>: make_iter {
+  using iter_type = basic_string_split<CharT>;
+  using iter_mut_type = basic_string_split<CharT>;
+  using into_iter_type = basic_string_split<CharT>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+// What basic_string_view::lines returns: the lines in turn, from next() or
+// in a ranged-for.
 template<class CharT>
 class basic_string_lines/(a)
 {
@@ -1117,7 +1135,29 @@ public:
   }
 };
 
-// What basic_string_view::chars returns: call next() until it gives none.
+template<class CharT>
+impl basic_string_lines<CharT>: iterator
+{
+  using item_type = basic_string_view<CharT>;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class CharT>
+impl basic_string_lines<CharT>: make_iter {
+  using iter_type = basic_string_lines<CharT>;
+  using iter_mut_type = basic_string_lines<CharT>;
+  using into_iter_type = basic_string_lines<CharT>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+// What basic_string_view::chars returns: the characters in turn, from
+// next() or in a ranged-for.
 template<class CharT>
 class basic_string_chars/(a)
 {
@@ -1169,6 +1209,27 @@ public:
       return .some(static_cast<char32_t>(u[i]));
     }
   }
+};
+
+template<class CharT>
+impl basic_string_chars<CharT>: iterator
+{
+  using item_type = char32_t;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class CharT>
+impl basic_string_chars<CharT>: make_iter {
+  using iter_type = basic_string_chars<CharT>;
+  using iter_mut_type = basic_string_chars<CharT>;
+  using into_iter_type = basic_string_chars<CharT>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
 };
 
 // A view of the code units if they are well-formed UTF, which the
@@ -4929,7 +4990,8 @@ struct hash<basic_string_view<CharT>>
 template<class K+, class V+>
 class unordered_map;
 
-// What unordered_map::iter returns: call next() until it gives none. The
+// What unordered_map::iter returns: the entries in turn, from next() or in
+// a ranged-for. The
 // order of the entries is unspecified.
 template<class K, class V>
 class unordered_map_iterator/(a)
@@ -4958,6 +5020,27 @@ public:
     }
     return .none;
   }
+};
+
+template<class K, class V>
+impl unordered_map_iterator<K, V>: iterator
+{
+  using item_type = const map_entry<K, V>^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K, class V>
+impl unordered_map_iterator<K, V>: make_iter {
+  using iter_type = unordered_map_iterator<K, V>;
+  using iter_mut_type = unordered_map_iterator<K, V>;
+  using into_iter_type = unordered_map_iterator<K, V>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
 };
 
 // A hash map from keys to values, Rust's HashMap: keys are unique, compared
@@ -5103,7 +5186,8 @@ private:
   size_type size_;
 };
 
-// What unordered_set::iter returns: call next() until it gives none. The
+// What unordered_set::iter returns: the keys in turn, from next() or in a
+// ranged-for. The
 // order of the keys is unspecified.
 template<class K, class V>
 class unordered_keys_iterator/(a)
@@ -5123,6 +5207,27 @@ public:
       .none => .none;
     };
   }
+};
+
+template<class K, class V>
+impl unordered_keys_iterator<K, V>: iterator
+{
+  using item_type = const K^;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class K, class V>
+impl unordered_keys_iterator<K, V>: make_iter {
+  using iter_type = unordered_keys_iterator<K, V>;
+  using iter_mut_type = unordered_keys_iterator<K, V>;
+  using into_iter_type = unordered_keys_iterator<K, V>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
 };
 
 // A hash set, Rust's HashSet: unique keys compared with `==` and placed by
