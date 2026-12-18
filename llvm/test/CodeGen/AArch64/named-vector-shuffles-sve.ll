@@ -514,16 +514,12 @@ define <vscale x 32 x i8> @splice_nxv32i8_8(<vscale x 32 x i8> %a, <vscale x 32 
 ; CHECK:       // %bb.0:
 ; CHECK-NEXT:    str x29, [sp, #-16]! // 8-byte Folded Spill
 ; CHECK-NEXT:    addvl sp, sp, #-4
-; CHECK-NEXT:    rdvl x8, #2
-; CHECK-NEXT:    mov w9, #8 // =0x8
+; CHECK-NEXT:    mov x8, sp
 ; CHECK-NEXT:    str z1, [sp, #1, mul vl]
-; CHECK-NEXT:    cmp x8, #8
 ; CHECK-NEXT:    str z0, [sp]
-; CHECK-NEXT:    csel x8, x8, x9, lo
-; CHECK-NEXT:    mov x9, sp
+; CHECK-NEXT:    orr x8, x8, #0x8
 ; CHECK-NEXT:    str z3, [sp, #3, mul vl]
 ; CHECK-NEXT:    str z2, [sp, #2, mul vl]
-; CHECK-NEXT:    orr x8, x9, x8
 ; CHECK-NEXT:    ldr z0, [x8]
 ; CHECK-NEXT:    ldr z1, [x8, #1, mul vl]
 ; CHECK-NEXT:    addvl sp, sp, #4
@@ -541,16 +537,12 @@ define <vscale x 32 x i1> @splice_nxv32i1_8(<vscale x 32 x i1> %a, <vscale x 32 
 ; CHECK-NEXT:    addvl sp, sp, #-4
 ; CHECK-NEXT:    mov z0.b, p1/z, #1 // =0x1
 ; CHECK-NEXT:    mov z1.b, p0/z, #1 // =0x1
-; CHECK-NEXT:    rdvl x8, #2
+; CHECK-NEXT:    mov x8, sp
 ; CHECK-NEXT:    mov z2.b, p3/z, #1 // =0x1
-; CHECK-NEXT:    mov w9, #8 // =0x8
-; CHECK-NEXT:    cmp x8, #8
-; CHECK-NEXT:    csel x8, x8, x9, lo
-; CHECK-NEXT:    mov x9, sp
+; CHECK-NEXT:    orr x8, x8, #0x8
 ; CHECK-NEXT:    ptrue p1.b
 ; CHECK-NEXT:    str z0, [sp, #1, mul vl]
 ; CHECK-NEXT:    mov z0.b, p2/z, #1 // =0x1
-; CHECK-NEXT:    orr x8, x9, x8
 ; CHECK-NEXT:    str z1, [sp]
 ; CHECK-NEXT:    str z2, [sp, #3, mul vl]
 ; CHECK-NEXT:    str z0, [sp, #2, mul vl]

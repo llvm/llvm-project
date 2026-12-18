@@ -32,22 +32,20 @@ define <vscale x 32 x i16> @splice_nxv32i16(<vscale x 32 x i16> %a, <vscale x 32
 ; CHECK-NEXT:   STR_ZXI [[COPY3]], %stack.0, 4 :: (store (<vscale x 1 x s128>))
 ; CHECK-NEXT:   STR_ZXI [[COPY2]], %stack.0, 5 :: (store (<vscale x 1 x s128>))
 ; CHECK-NEXT:   STR_ZXI [[COPY1]], %stack.0, 6 :: (store (<vscale x 1 x s128>))
-; CHECK-NEXT:   [[RDVLI_XI:%[0-9]+]]:gpr64common = RDVLI_XI 4, implicit $vg
-; CHECK-NEXT:   [[SUBSXri:%[0-9]+]]:gpr64 = SUBSXri [[RDVLI_XI]], 2, 0, implicit-def $nzcv
-; CHECK-NEXT:   [[MOVi32imm:%[0-9]+]]:gpr32 = MOVi32imm 2
-; CHECK-NEXT:   [[SUBREG_TO_REG:%[0-9]+]]:gpr64 = SUBREG_TO_REG [[MOVi32imm]], %subreg.sub_32
-; CHECK-NEXT:   [[CSELXr:%[0-9]+]]:gpr64 = CSELXr [[RDVLI_XI]], [[SUBREG_TO_REG]], 3, implicit $nzcv
+; CHECK-NEXT:   [[RDVLI_XI:%[0-9]+]]:gpr64 = RDVLI_XI 4, implicit $vg
 ; CHECK-NEXT:   [[ADDXri:%[0-9]+]]:gpr64common = ADDXri %stack.0, 0, 0
-; CHECK-NEXT:   [[ADDXrr:%[0-9]+]]:gpr64 = ADDXrr [[ADDXri]], [[RDVLI_XI]]
-; CHECK-NEXT:   [[SUBSXrr:%[0-9]+]]:gpr64common = SUBSXrr [[ADDXrr]], [[CSELXr]], implicit-def dead $nzcv
-; CHECK-NEXT:   [[LDR_ZXI:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 0 :: (load (<vscale x 1 x s128>), align 2)
-; CHECK-NEXT:   [[LDR_ZXI1:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 1 :: (load (<vscale x 1 x s128>), align 2)
-; CHECK-NEXT:   [[LDR_ZXI2:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 2 :: (load (<vscale x 1 x s128>), align 2)
-; CHECK-NEXT:   [[LDR_ZXI3:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXrr]], 3 :: (load (<vscale x 1 x s128>), align 2)
-; CHECK-NEXT:   $z0 = COPY [[LDR_ZXI]]
-; CHECK-NEXT:   $z1 = COPY [[LDR_ZXI1]]
-; CHECK-NEXT:   $z2 = COPY [[LDR_ZXI2]]
-; CHECK-NEXT:   $z3 = COPY [[LDR_ZXI3]]
+; CHECK-NEXT:   [[ADDXrr:%[0-9]+]]:gpr64common = ADDXrr [[ADDXri]], [[RDVLI_XI]]
+; CHECK-NEXT:   [[MOVi64imm:%[0-9]+]]:gpr64common = MOVi64imm -1
+; CHECK-NEXT:   [[PTRUE_H:%[0-9]+]]:ppr_3b = PTRUE_H 31, implicit $vg
+; CHECK-NEXT:   [[LD1H:%[0-9]+]]:zpr = LD1H [[PTRUE_H]], [[ADDXrr]], [[MOVi64imm]] :: (load (<vscale x 1 x s128>), align 2)
+; CHECK-NEXT:   [[SUBSXri:%[0-9]+]]:gpr64common = SUBSXri [[ADDXrr]], 2, 0, implicit-def dead $nzcv
+; CHECK-NEXT:   [[LDR_ZXI:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXri]], 1 :: (load (<vscale x 1 x s128>), align 2)
+; CHECK-NEXT:   [[LDR_ZXI1:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXri]], 2 :: (load (<vscale x 1 x s128>), align 2)
+; CHECK-NEXT:   [[LDR_ZXI2:%[0-9]+]]:zpr = LDR_ZXI [[SUBSXri]], 3 :: (load (<vscale x 1 x s128>), align 2)
+; CHECK-NEXT:   $z0 = COPY [[LD1H]]
+; CHECK-NEXT:   $z1 = COPY [[LDR_ZXI]]
+; CHECK-NEXT:   $z2 = COPY [[LDR_ZXI1]]
+; CHECK-NEXT:   $z3 = COPY [[LDR_ZXI2]]
 ; CHECK-NEXT:   RET_ReallyLR implicit $z0, implicit $z1, implicit $z2, implicit $z3
   %res = call <vscale x 32 x i16> @llvm.vector.splice.nxv32i16(<vscale x 32 x i16> %a, <vscale x 32 x i16> %b, i32 -1)
   ret <vscale x 32 x i16> %res
