@@ -2422,20 +2422,16 @@ define amdgpu_ps <4 x i32> @s_buffer_load_split_offset_x4(<4 x i32> inreg %desc,
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-GISEL-NEXT:    s_lshl_b32 s4, s4, 8
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-GISEL-NEXT:    s_add_co_i32 s8, s4, 0x8000
-; GFX1250-GISEL-NEXT:    s_add_co_i32 s9, s4, 0x8004
-; GFX1250-GISEL-NEXT:    s_add_co_i32 s10, s4, 0x8008
-; GFX1250-GISEL-NEXT:    s_add_co_i32 s11, s4, 0x800c
-; GFX1250-GISEL-NEXT:    s_clause 0x3
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s4, s[0:3], s8 offset:0x0 nv
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s9 offset:0x0 nv
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s6, s[0:3], s10 offset:0x0 nv
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s7, s[0:3], s11 offset:0x0 nv
+; GFX1250-GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8000
+; GFX1250-GISEL-NEXT:    s_add_co_u32 s6, s4, 0x8000
+; GFX1250-GISEL-NEXT:    s_clause 0x1
+; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s4, s[0:3], s5 offset:0x0 nv
+; GFX1250-GISEL-NEXT:    s_buffer_load_b96 s[8:10], s[0:3], s6 offset:0x4 nv
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s0, s4
-; GFX1250-GISEL-NEXT:    s_mov_b32 s1, s5
-; GFX1250-GISEL-NEXT:    s_mov_b32 s2, s6
-; GFX1250-GISEL-NEXT:    s_mov_b32 s3, s7
+; GFX1250-GISEL-NEXT:    s_mov_b32 s1, s8
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, s9
+; GFX1250-GISEL-NEXT:    s_mov_b32 s3, s10
 ; GFX1250-GISEL-NEXT:    ; return to shader part epilog
   %base = shl i32 %index, 8
   %off0 = add i32 %base, 32768
@@ -2674,21 +2670,20 @@ define amdgpu_ps <4 x i32> @s_buffer_load_split_offset_two_windows(<4 x i32> inr
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    s_lshl_b32 s4, s4, 8
+; GFX1250-GISEL-NEXT:    s_lshl_b32 s6, s4, 8
 ; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-GISEL-NEXT:    s_add_co_i32 s8, s4, 0x7ff8
-; GFX1250-GISEL-NEXT:    s_add_co_i32 s9, s4, 0x7ffc
-; GFX1250-GISEL-NEXT:    s_add_co_i32 s10, s4, 0x8000
-; GFX1250-GISEL-NEXT:    s_add_co_i32 s11, s4, 0x8004
-; GFX1250-GISEL-NEXT:    s_clause 0x3
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s4, s[0:3], s8 offset:0x0 nv
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s9 offset:0x0 nv
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s6, s[0:3], s10 offset:0x0 nv
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s7, s[0:3], s11 offset:0x0 nv
+; GFX1250-GISEL-NEXT:    s_add_co_u32 s7, s6, 0x7f00
+; GFX1250-GISEL-NEXT:    s_add_co_i32 s8, s6, 0x8000
+; GFX1250-GISEL-NEXT:    s_add_co_u32 s9, s6, 0x8000
+; GFX1250-GISEL-NEXT:    s_clause 0x2
+; GFX1250-GISEL-NEXT:    s_buffer_load_b64 s[4:5], s[0:3], s7 offset:0xf8 nv
+; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s6, s[0:3], s8 offset:0x0 nv
+; GFX1250-GISEL-NEXT:    s_nop 0
+; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s7, s[0:3], s9 offset:0x4 nv
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-GISEL-NEXT:    s_mov_b32 s2, s6
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s0, s4
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s1, s5
-; GFX1250-GISEL-NEXT:    s_mov_b32 s2, s6
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s3, s7
 ; GFX1250-GISEL-NEXT:    ; return to shader part epilog
   %base = shl i32 %index, 8
@@ -2762,8 +2757,10 @@ define amdgpu_ps i32 @s_buffer_load_split_offset_neg(<4 x i32> inreg %desc, i32 
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    s_lshl4_add_u32 s4, s4, -4
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0 nv
+; GFX1250-GISEL-NEXT:    s_lshl_b32 s4, s4, 4
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_add_co_u32 s4, s4, -16
+; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0xc nv
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    ; return to shader part epilog
   %base = shl i32 %index, 4
@@ -2828,8 +2825,10 @@ define amdgpu_ps i32 @s_buffer_load_split_offset_neg_nsw(<4 x i32> inreg %desc, 
 ; GFX1250-GISEL-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-GISEL-NEXT:    v_nop
 ; GFX1250-GISEL-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GFX1250-GISEL-NEXT:    s_lshl4_add_u32 s4, s4, -4
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0x0 nv
+; GFX1250-GISEL-NEXT:    s_lshl_b32 s4, s4, 4
+; GFX1250-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
+; GFX1250-GISEL-NEXT:    s_add_co_u32 s4, s4, -16
+; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s0, s[0:3], s4 offset:0xc nv
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    ; return to shader part epilog
   %base = shl i32 %index, 4
@@ -3296,10 +3295,10 @@ define amdgpu_ps <2 x i32> @s_buffer_load_no_split_offset_across_bb(<4 x i32> in
 ; GFX1250-GISEL-NEXT:    s_cbranch_scc1 .LBB47_2
 ; GFX1250-GISEL-NEXT:  ; %bb.1: ; %bb1
 ; GFX1250-GISEL-NEXT:    s_add_co_i32 s7, s6, 0x8000
-; GFX1250-GISEL-NEXT:    s_add_co_i32 s6, s6, 0x8004
+; GFX1250-GISEL-NEXT:    s_add_co_u32 s6, s6, 0x8000
 ; GFX1250-GISEL-NEXT:    s_clause 0x1
 ; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s4, s[0:3], s7 offset:0x0 nv
-; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x0 nv
+; GFX1250-GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x4 nv
 ; GFX1250-GISEL-NEXT:  .LBB47_2: ; %exit
 ; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-GISEL-NEXT:    s_mov_b32 s0, s4
