@@ -1970,11 +1970,11 @@ static void genCUFFreeDescriptorAfterLastUse(
     auto decl = mlir::LLVM::LLVMFuncOp::create(builder, loc, name, fctTy);
     fir::registerSymbol(symbolTables, mod, decl);
   };
-  auto syncTy = mlir::LLVM::LLVMFunctionType::get(llvmInt32Type, {});
+  mlir::Type llvmVoidType = mlir::LLVM::LLVMVoidType::get(ctx);
+  auto syncTy = mlir::LLVM::LLVMFunctionType::get(llvmVoidType, {});
   auto freeTy = mlir::LLVM::LLVMFunctionType::get(
-      mlir::LLVM::LLVMVoidType::get(ctx),
-      {llvmPointerType, llvmPointerType, llvmInt32Type});
-  llvm::StringRef syncName = "cudadevicesynchronize_";
+      llvmVoidType, {llvmPointerType, llvmPointerType, llvmInt32Type});
+  llvm::StringRef syncName = RTNAME_STRING(CUFCleanupSynchronize);
   llvm::StringRef freeName = cudaDescriptorFreeFunction.empty()
                                  ? RTNAME_STRING(CUFFreeDescriptor)
                                  : cudaDescriptorFreeFunction;

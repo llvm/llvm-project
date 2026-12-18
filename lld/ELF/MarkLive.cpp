@@ -11,7 +11,7 @@
 // from known GC-root symbols or sections. Naturally the feature is
 // implemented as a mark-sweep garbage collector.
 //
-// Here's how it works. Each InputSectionBase has a "Live" bit. The bit is off
+// Here's how it works. Each InputSection has a "Live" bit. The bit is off
 // by default. Starting with GC-root symbols or sections, markLive function
 // defined in this file visits all reachable sections to set their Live
 // bits. Writer will then ignore sections whose Live bits are off, so that
@@ -44,10 +44,10 @@ using namespace lld;
 using namespace lld::elf;
 
 namespace {
-using SecOffset = std::pair<InputSectionBase *, unsigned>;
+using SecOffset = std::pair<InputSection *, unsigned>;
 
 // Something that can have an independent reason for being live.
-using LiveItem = std::variant<InputSectionBase *, Symbol *, SecOffset>;
+using LiveItem = std::variant<InputSection *, Symbol *, SecOffset>;
 
 // The most proximate reason that something is live.
 struct LiveReason {
@@ -63,7 +63,7 @@ public:
   void printWhyLive(Symbol *s) const;
 
 private:
-  void enqueue(InputSectionBase *sec, uint64_t offset, Symbol *sym,
+  void enqueue(InputSection *sec, uint64_t offset, Symbol *sym,
                LiveReason reason);
   void markSymbol(Symbol *sym, StringRef reason);
   void mark();
@@ -71,7 +71,7 @@ private:
   void markParallel();
 
   template <class RelTy>
-  void resolveReloc(InputSectionBase &sec, const RelTy &rel, bool fromFDE);
+  void resolveReloc(InputSection &sec, const RelTy &rel, bool fromFDE);
 
   void scanEhFrameSection(EhInputSection &eh);
 
@@ -82,7 +82,7 @@ private:
 
   // There are normally few input sections whose names are valid C
   // identifiers, so we just store a SmallVector instead of a multimap.
-  DenseMap<StringRef, SmallVector<InputSectionBase *, 0>> cNamedSections;
+  DenseMap<StringRef, SmallVector<InputSection *, 0>> cNamedSections;
 
   // The most proximate reason that something is live. This forms a DAG between
   // LiveItems. Acyclicality is maintained by only admitting the first
@@ -94,8 +94,8 @@ private:
 
 template <bool TrackWhyLive>
 template <class RelTy>
-void MarkLive<TrackWhyLive>::resolveReloc(InputSectionBase &sec,
-                                          const RelTy &rel, bool fromFDE) {
+void MarkLive<TrackWhyLive>::resolveReloc(InputSection &sec, const RelTy &rel,
+                                          bool fromFDE) {
   // If a symbol is referenced in a live section, it is used.
   Symbol *sym;
   if constexpr (std::is_same_v<RelTy, Relocation>) {
@@ -142,7 +142,7 @@ void MarkLive<TrackWhyLive>::resolveReloc(InputSectionBase &sec,
     // discarded, marking the LSDA will unnecessarily retain the text section.
     if (!(fromFDE && std::is_same_v<RelTy, Relocation> &&
           ((relSec->flags & (SHF_EXECINSTR | SHF_LINK_ORDER)) ||
-           relSec->nextInSectionGroup))) {
+           relSec->nextInSectionGroup()))) {
       Symbol *canonicalSym = d;
       if (TrackWhyLive && d->isSection()) {
         // This is expensive, so ideally this would be deferred until it's known
@@ -163,7 +163,7 @@ void MarkLive<TrackWhyLive>::resolveReloc(InputSectionBase &sec,
     if (!ss->isWeak() && TrackWhyLive)
       whyLive.try_emplace(sym, reason);
 
-  for (InputSectionBase *sec : cNamedSections.lookup(sym->getName()))
+  for (InputSection *sec : cNamedSections.lookup(sym->getName()))
     enqueue(sec, /*offset=*/0, /*sym=*/nullptr, reason);
 }
 
@@ -204,7 +204,7 @@ void MarkLive<TrackWhyLive>::scanEhFrameSection(EhInputSection &eh) {
 // Some sections are used directly by the loader, so they should never be
 // garbage-collected. This function returns true if a given section is such
 // section.
-static bool isReserved(InputSectionBase *sec) {
+static bool isReserved(InputSection *sec) {
   switch (sec->type) {
   case SHT_FINI_ARRAY:
   case SHT_INIT_ARRAY:
@@ -212,19 +212,19 @@ static bool isReserved(InputSectionBase *sec) {
     return true;
   case SHT_NOTE:
     // SHT_NOTE sections in a group are subject to garbage collection.
-    return !sec->nextInSectionGroup;
+    return !sec->nextInSectionGroup();
   default:
     // Support SHT_PROGBITS .init_array (https://golang.org/issue/50295) and
     // .init_array.N (https://github.com/rust-lang/rust/issues/92181) for a
     // while.
-    StringRef s = sec->name;
+    StringRef s = sec->name();
     return s == ".init" || s == ".fini" || s.starts_with(".init_array") ||
            s == ".jcr" || s.starts_with(".ctors") || s.starts_with(".dtors");
   }
 }
 
 template <bool TrackWhyLive>
-void MarkLive<TrackWhyLive>::enqueue(InputSectionBase *sec, uint64_t offset,
+void MarkLive<TrackWhyLive>::enqueue(InputSection *sec, uint64_t offset,
                                      Symbol *sym, LiveReason reason) {
   // Usually, a whole section is marked as live or dead, but in mergeable
   // (splittable) sections, each piece of data has independent liveness bit.
@@ -249,8 +249,8 @@ void MarkLive<TrackWhyLive>::enqueue(InputSectionBase *sec, uint64_t offset,
   }
 
   // Add input section to the queue.
-  if (InputSection *s = dyn_cast<InputSection>(sec))
-    queue.push_back(s);
+  if (sec->isDirectToOS())
+    queue.push_back(sec);
 }
 
 // Print the stack of reasons that the given symbol is live.
@@ -289,9 +289,9 @@ void MarkLive<TrackWhyLive>::printWhyLive(Symbol *s) const {
     } else {
       // This item is live, but it has no tracked reason. It must be an
       // unreferenced symbol in a live section or a symbol with no section.
-      InputSectionBase *sec = nullptr;
+      InputSection *sec = nullptr;
       if (auto *d = dyn_cast<Defined>(std::get<Symbol *>(cur)))
-        if (d->section && d->section->kind() != InputSectionBase::Anchor)
+        if (d->section && d->section->kind() != InputSection::Anchor)
           sec = d->section;
       reason = sec ? LiveReason{sec, "in live section"}
                    : LiveReason{std::nullopt, "no section"};
@@ -306,7 +306,7 @@ void MarkLive<TrackWhyLive>::printWhyLive(Symbol *s) const {
     // The reason may not yet have been resolved to a symbol; do so now.
     if (std::holds_alternative<SecOffset>(*reason.item)) {
       const auto &so = std::get<SecOffset>(*reason.item);
-      InputSectionBase *sec = so.first;
+      InputSection *sec = so.first;
       Defined *sym = sec->getEnclosingSymbol(so.second);
       cur = sym ? LiveItem(sym) : LiveItem(sec);
     } else {
@@ -316,7 +316,7 @@ void MarkLive<TrackWhyLive>::printWhyLive(Symbol *s) const {
     if (std::holds_alternative<Symbol *>(cur))
       printSymbol(std::get<Symbol *>(cur));
     else
-      msg << std::get<InputSectionBase *>(cur);
+      msg << std::get<InputSection *>(cur);
   }
 }
 
@@ -331,7 +331,7 @@ void MarkLive<TrackWhyLive>::markSymbol(Symbol *sym, StringRef reason) {
 // .symtab retains them and the relocations keep valid symbol indices. Callers
 // invoke this only when .symtab filtering is active (--discard-* or
 // --retain-symbols-file); otherwise .symtab keeps every symbol anyway.
-static void markUsedSymbols(InputSectionBase &sec) {
+static void markUsedSymbols(InputSection &sec) {
   SmallVector<ELF64LE::Rela, 0> storage;
   for (const ELF64LE::Rela &rel : sec.relas(storage))
     sec.file->getRelocTargetSym(rel).setFlags(USED);
@@ -380,7 +380,7 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
   bool markUsed =
       ctx.arg.copyRelocs &&
       (ctx.arg.discard != DiscardPolicy::None || ctx.arg.retainSymbols);
-  for (InputSectionBase *sec : ctx.inputSections) {
+  for (InputSection *sec : ctx.inputSections) {
     if (sec->flags & SHF_GNU_RETAIN) {
       enqueue(sec, /*offset=*/0, /*sym=*/nullptr, {std::nullopt, "retained"});
       continue;
@@ -407,13 +407,13 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
     // Note on nextInSectionGroup: The ELF spec says that group sections are
     // included or omitted as a unit. We take the interpretation that:
     //
-    // - Group members (nextInSectionGroup != nullptr) are subject to garbage
+    // - Group members (non-null nextInSectionGroup()) are subject to garbage
     //   collection.
     // - Groups members are retained or discarded as a unit.
     if (!(sec->flags & SHF_ALLOC)) {
-      if (!isStaticRelSecType(sec->type) && !sec->nextInSectionGroup) {
+      if (!isStaticRelSecType(sec->type) && !sec->nextInSectionGroup()) {
         sec->markLive();
-        for (InputSection *isec : sec->dependentSections)
+        for (InputSection *isec : sec->dependentSections())
           isec->markLive();
         if (markUsed)
           markUsedSymbols(*sec);
@@ -427,13 +427,13 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
     } else if (ctx.script->shouldKeep(sec)) {
       enqueue(sec, /*offset=*/0, /*sym=*/nullptr,
               {std::nullopt, "KEEP in linker script"});
-    } else if ((!ctx.arg.zStartStopGC || sec->name.starts_with("__libc_")) &&
-               isValidCIdentifier(sec->name)) {
+    } else if ((!ctx.arg.zStartStopGC || sec->name().starts_with("__libc_")) &&
+               isValidCIdentifier(sec->name())) {
       // As a workaround for glibc libc.a before 2.34
       // (https://sourceware.org/PR27492), retain __libc_atexit and similar
       // sections regardless of zStartStopGC.
-      cNamedSections[ctx.saver.save("__start_" + sec->name)].push_back(sec);
-      cNamedSections[ctx.saver.save("__stop_" + sec->name)].push_back(sec);
+      cNamedSections[ctx.saver.save("__start_" + sec->name())].push_back(sec);
+      cNamedSections[ctx.saver.save("__stop_" + sec->name())].push_back(sec);
     }
   }
 
@@ -465,19 +465,19 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
 
 template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::mark() {
   while (!queue.empty()) {
-    InputSectionBase &sec = *queue.pop_back_val();
+    InputSection &sec = *queue.pop_back_val();
 
     SmallVector<ELF64LE::Rela, 0> storage;
     for (const ELF64LE::Rela &rel : sec.relas(storage))
       resolveReloc(sec, rel, false);
 
-    for (InputSectionBase *isec : sec.dependentSections)
+    for (InputSection *isec : sec.dependentSections())
       enqueue(isec, /*offset=*/0, /*sym=*/nullptr,
               {&sec, "depended on by section"});
 
     // Mark the next group member.
-    if (sec.nextInSectionGroup)
-      enqueue(sec.nextInSectionGroup, /*offset=*/0, /*sym=*/nullptr,
+    if (InputSection *next = sec.nextInSectionGroup())
+      enqueue(next, /*offset=*/0, /*sym=*/nullptr,
               {&sec, "in section group with"});
   }
 }
@@ -487,15 +487,15 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::mark() {
 template <bool TrackWhyLive>
 void MarkLive<TrackWhyLive>::visit(InputSection &sec,
                                    SmallVector<InputSection *, 0> &stack) {
-  auto mark = [&](InputSectionBase *target) {
+  auto mark = [&](InputSection *target) {
     auto &part = utils::atomicRef(target->partition);
     // Optimistic load-then-exchange avoids expensive atomic RMW on
     // already-visited sections.
     if (part.load(std::memory_order_relaxed) != 0 ||
         part.exchange(1, std::memory_order_relaxed) != 0)
       return;
-    if (auto *s = dyn_cast<InputSection>(target))
-      stack.push_back(s);
+    if (target->isDirectToOS())
+      stack.push_back(target);
   };
   auto resolveEdge = [&](const ELF64LE::Rela &rel) {
     Symbol &sym = sec.file->getRelocTargetSym(rel);
@@ -520,17 +520,17 @@ void MarkLive<TrackWhyLive>::visit(InputSection &sec,
       mark(relSec);
       return;
     }
-    for (InputSectionBase *csec : cNamedSections.lookup(sym.getName()))
+    for (InputSection *csec : cNamedSections.lookup(sym.getName()))
       mark(csec);
   };
   // Reused across sections to avoid an allocation per section.
   static thread_local SmallVector<ELF64LE::Rela, 0> storage;
   for (const ELF64LE::Rela &rel : sec.relas(storage))
     resolveEdge(rel);
-  for (InputSectionBase *isec : sec.dependentSections)
+  for (InputSection *isec : sec.dependentSections())
     mark(isec);
-  if (sec.nextInSectionGroup)
-    mark(sec.nextInSectionGroup);
+  if (InputSection *next = sec.nextInSectionGroup())
+    mark(next);
 }
 
 // Level-synchronous marking with depth-first workers. Each level is a
@@ -591,7 +591,7 @@ void elf::markLive(Ctx &ctx) {
     if (ctx.arg.copyRelocs &&
         (ctx.arg.discard != DiscardPolicy::None || ctx.arg.retainSymbols))
       parallelForEach(ctx.objectFiles, [](ELFFileBase *file) {
-        for (InputSectionBase *sec : file->getSections())
+        for (InputSection *sec : file->getSections())
           if (sec)
             markUsedSymbols(*sec);
       });
@@ -599,7 +599,7 @@ void elf::markLive(Ctx &ctx) {
   }
 
   parallelForEach(ctx.inputSections,
-                  [](InputSectionBase *sec) { sec->markDead(); });
+                  [](InputSection *sec) { sec->markDead(); });
 
   // Follow the graph to mark all live sections.
   if (ctx.arg.whyLive.empty())
@@ -625,7 +625,7 @@ void elf::markLive(Ctx &ctx) {
              << ctx.arg.printGcSections << ": " << ec.message();
     return;
   }
-  for (InputSectionBase *sec : ctx.inputSections)
+  for (InputSection *sec : ctx.inputSections)
     if (!sec->isLive())
       os << "removing unused section " << toStr(ctx, sec) << '\n';
 }
