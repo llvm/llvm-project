@@ -4191,8 +4191,6 @@ bool MipsAsmParser::expandBranchImm(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
   if (checkBranchOffset(MemOffsetOp, IDLoc))
     return true;
 
-  bool IsLikely = false;
-
   unsigned OpCode = 0;
   switch(Inst.getOpcode()) {
     case Mips::BneImm:
@@ -4203,44 +4201,30 @@ bool MipsAsmParser::expandBranchImm(MCInst &Inst, SMLoc IDLoc, MCStreamer &Out,
       break;
     case Mips::BEQLImmMacro:
       OpCode = Mips::BEQL;
-      IsLikely = true;
       break;
     case Mips::BNELImmMacro:
       OpCode = Mips::BNEL;
-      IsLikely = true;
       break;
     default:
       llvm_unreachable("Unknown immediate branch pseudo-instruction.");
       break;
   }
 
+  MCRegister TrgReg = Mips::R0;
   int64_t ImmValue = ImmOp.getImm();
-  if (ImmValue == 0) {
-    if (IsLikely && MemOffsetOp.isExpr()) {
-      TOut.emitRRX(OpCode, DstRegOp.getReg(), Mips::R0,
-                   MCOperand::createExpr(MemOffsetOp.getExpr()), IDLoc, STI);
-      TOut.emitRRI(Mips::SLL, Mips::R0, Mips::R0, 0, IDLoc, STI);
-    } else
-      TOut.emitRRX(OpCode, DstRegOp.getReg(), Mips::R0, MemOffsetOp, IDLoc,
-                   STI);
-  } else {
+  if (ImmValue != 0) {
     warnIfNoMacro(IDLoc);
 
-    MCRegister ATReg = getATReg(IDLoc);
-    if (!ATReg)
+    TrgReg = getATReg(IDLoc);
+    if (!TrgReg)
       return true;
 
-    if (loadImmediate(ImmValue, ATReg, MCRegister(), !isGP64bit(), true, IDLoc,
+    if (loadImmediate(ImmValue, TrgReg, MCRegister(), !isGP64bit(), true, IDLoc,
                       Out, STI))
       return true;
-
-    if (IsLikely && MemOffsetOp.isExpr()) {
-      TOut.emitRRX(OpCode, DstRegOp.getReg(), ATReg,
-              MCOperand::createExpr(MemOffsetOp.getExpr()), IDLoc, STI);
-      TOut.emitRRI(Mips::SLL, Mips::R0, Mips::R0, 0, IDLoc, STI);
-    } else
-      TOut.emitRRX(OpCode, DstRegOp.getReg(), ATReg, MemOffsetOp, IDLoc, STI);
   }
+
+  TOut.emitRRX(OpCode, DstRegOp.getReg(), TrgReg, MemOffsetOp, IDLoc, STI);
   return false;
 }
 
