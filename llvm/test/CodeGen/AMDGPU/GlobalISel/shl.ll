@@ -1639,6 +1639,29 @@ define amdgpu_ps i32 @s_shl_i64_or40_hi(i64 inreg %value, i32 inreg %amount) {
   ret i32 %hi.trunc
 }
 
+define amdgpu_ps <2 x i32> @s_shl_i64_or40_lo_and_hi(i64 inreg %value, i32 inreg %amount) {
+; GCN-LABEL: s_shl_i64_or40_lo_and_hi:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_or_b32 s2, s2, 40
+; GCN-NEXT:    s_lshl_b64 s[0:1], s[0:1], s2
+; GCN-NEXT:    ; return to shader part epilog
+;
+; GFX10PLUS-LABEL: s_shl_i64_or40_lo_and_hi:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_or_b32 s2, s2, 40
+; GFX10PLUS-NEXT:    s_lshl_b64 s[0:1], s[0:1], s2
+; GFX10PLUS-NEXT:    ; return to shader part epilog
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = shl i64 %value, %amount.ext
+  %lo = trunc i64 %result to i32
+  %hi = lshr i64 %result, 32
+  %hi.trunc = trunc i64 %hi to i32
+  %vec0 = insertelement <2 x i32> poison, i32 %lo, i32 0
+  %vec1 = insertelement <2 x i32> %vec0, i32 %hi.trunc, i32 1
+  ret <2 x i32> %vec1
+}
+
 define amdgpu_ps <2 x i64> @s_shl_i64_or32_two_uses(i64 inreg %value0, i64 inreg %value1, i32 inreg %amount) {
 ; GCN-LABEL: s_shl_i64_or32_two_uses:
 ; GCN:       ; %bb.0:
