@@ -2203,6 +2203,33 @@ TEST_F(ComputeKnownFPClassTest, SelfPhiSecondArg) {
   expectKnownFPClass(~fcInf, std::nullopt);
 }
 
+TEST_F(ComputeKnownFPClassTest, PhiSingleIncoming) {
+  parseAssembly(R"(
+    declare float @llvm.fabs.f32(float)
+    define float @test(float %arg, i1 %skip, i1 %done) {
+    entry:
+      br i1 %skip, label %ret, label %loop
+    loop:
+      %abs = call float @llvm.fabs.f32(float %arg)
+      %neg = fneg float %abs
+      %pos = fneg float %neg
+      br i1 %done, label %exit, label %loop
+    exit:
+      %A = phi float [ %pos, %loop ]
+      %abs.lcssa = phi float [ %abs, %loop ]
+      br label %ret
+    ret:
+      %A2 = phi float [ 0.0, %entry ], [ %abs.lcssa, %exit ]
+      ret float %A2
+    }
+  )");
+  // The single-input PHI leaves enough depth to look through both negations.
+  expectKnownFPClass(fcPositive | fcNan, false);
+  // The outer PHI already limits the search to two levels. They suffice for
+  // the LCSSA PHI and `llvm.fabs`.
+  expectKnownFPClass(fcPositive | fcNan, false, A2);
+}
+
 TEST_F(ComputeKnownFPClassTest, CannotBeOrderedLessThanZero) {
   parseAssembly("define float @test(float %arg) {\n"
                 "  %A = fmul float %arg, %arg"
@@ -2849,6 +2876,55 @@ TEST_F(ValueTrackingTest, IsImpliedConditionBitMaskSigned) {
   )");
   const DataLayout &DL = M->getDataLayout();
   EXPECT_EQ(isImpliedCondition(A, A2, DL, true), true);
+}
+
+// A phi with a single incoming value, as created by LCSSA, doesn't limit the
+// recursion depth.
+TEST_F(ComputeKnownBitsTest, ComputeKnownBitsPhiSingleIncoming) {
+  parseAssembly("define i32 @test(i32 %x, i1 %c) {\n"
+                "entry:\n"
+                "  br label %loop\n"
+                "loop:\n"
+                "  %a = or i32 %x, 1\n"
+                "  %b = shl i32 %a, 2\n"
+                "  br i1 %c, label %loop, label %exit\n"
+                "exit:\n"
+                "  %A = phi i32 [ %b, %loop ]\n"
+                "  ret i32 %A\n"
+                "}\n");
+  expectKnownBits(/*Zero*/ 3u, /*One*/ 4u);
+}
+
+TEST_F(ComputeKnownBitsTest, KnownNonZeroPhiSingleIncoming) {
+  parseAssembly("define i32 @test(i32 %x, i1 %c) {\n"
+                "entry:\n"
+                "  br label %loop\n"
+                "loop:\n"
+                "  %a = or i32 %x, 1\n"
+                "  %b = shl nuw i32 %a, 2\n"
+                "  br i1 %c, label %loop, label %exit\n"
+                "exit:\n"
+                "  %A = phi i32 [ %b, %loop ]\n"
+                "  ret i32 %A\n"
+                "}\n");
+  EXPECT_TRUE(isKnownNonZero(A, SimplifyQuery(M->getDataLayout())));
+}
+
+TEST_F(ComputeKnownBitsTest, KnownPowerOfTwoPhiSingleIncoming) {
+  parseAssembly("define i32 @test(i32 %x, i1 %c) {\n"
+                "entry:\n"
+                "  br label %loop\n"
+                "loop:\n"
+                "  %a = shl i32 1, %x\n"
+                "  %b = shl nuw i32 %a, 1\n"
+                "  %d = shl nuw i32 %b, 1\n"
+                "  br i1 %c, label %loop, label %exit\n"
+                "exit:\n"
+                "  %A = phi i32 [ %d, %loop ]\n"
+                "  ret i32 %A\n"
+                "}\n");
+  EXPECT_TRUE(isKnownToBeAPowerOfTwo(A, /*OrZero=*/false,
+                                     SimplifyQuery(M->getDataLayout())));
 }
 
 TEST_F(ComputeKnownBitsTest, KnownNonZeroShift) {
