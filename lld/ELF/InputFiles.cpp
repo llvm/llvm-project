@@ -409,8 +409,9 @@ static void addDependentLibrary(Ctx &ctx, StringRef specifier,
 
 // Record the membership of a section group so that in the garbage collection
 // pass, section group members are kept or discarded as a unit.
-static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSection *> sections,
+static void handleSectionGroup(Ctx &ctx, ObjFile &file,
                                ArrayRef<ELF64LE::Word> entries) {
+  ArrayRef<InputSection *> sections = file.getSections();
   bool hasAlloc = false;
   for (uint32_t index : entries.slice(1)) {
     if (index >= sections.size())
@@ -426,22 +427,22 @@ static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSection *> sections,
   if (!hasAlloc)
     return;
 
-  // Connect the members in a circular doubly-linked list via
-  // nextInSectionGroup.
-  uint32_t head = 0;
-  InputSection *prev = nullptr;
+  // Connect the members in a circular linked list via nextInSectionGroup.
+  if (file.nextInSectionGroup.empty())
+    file.nextInSectionGroup.resize(sections.size());
+  uint32_t head = 0, prev = 0;
   for (uint32_t index : entries.slice(1)) {
     InputSection *s = sections[index];
     if (!s || s == ctx.discardedSec)
       continue;
     if (prev)
-      prev->nextInSectionGroup = index;
+      file.nextInSectionGroup[prev] = index;
     else
       head = index;
-    prev = s;
+    prev = index;
   }
   if (prev)
-    prev->nextInSectionGroup = head;
+    file.nextInSectionGroup[prev] = head;
 }
 
 // Call fn with the ELFType of the file's kind.
@@ -1096,7 +1097,7 @@ void ObjFile::initializeSections() {
     handleAArch64BAAndGnuProperties(this, ctx, aarch64BAsubSections);
 
   for (ArrayRef<Elf_Word> entries : selectedGroups)
-    handleSectionGroup(ctx, this->sections, entries);
+    handleSectionGroup(ctx, *this, entries);
 }
 
 template <typename ELFT>

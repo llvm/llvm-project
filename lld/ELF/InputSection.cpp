@@ -348,6 +348,13 @@ ArrayRef<InputSection *> InputSection::dependentSections() const {
   return getFile()->dependents[shndx];
 }
 
+InputSection *InputSection::nextInSectionGroup() const {
+  if (!shndx || getFile()->nextInSectionGroup.empty())
+    return nullptr;
+  uint32_t next = getFile()->nextInSectionGroup[shndx];
+  return next ? getFile()->getSections()[next] : nullptr;
+}
+
 InputSection *InputSection::getLinkOrderDep() const {
   assert(flags & SHF_LINK_ORDER);
   uint32_t i = link();
