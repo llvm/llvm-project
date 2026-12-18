@@ -14,6 +14,7 @@
 #include "AMDGPUISelDAGToDAG.h"
 #include "AMDGPU.h"
 #include "AMDGPUInstrInfo.h"
+#include "AMDGPULaneMaskUtils.h"
 #include "AMDGPUMachineInstrs.h"
 #include "AMDGPUSubtarget.h"
 #include "MCTargetDesc/R600MCTargetDesc.h"
@@ -3441,6 +3442,32 @@ void AMDGPUDAGToDAGISel::SelectINTRINSIC_W_CHAIN(SDNode *N) {
   SelectCode(N);
 }
 
+void AMDGPUDAGToDAGISel::SelectWQMVote(SDNode *N) {
+  SDLoc SL(N);
+  SDValue Src = N->getOperand(1);
+  const AMDGPU::LaneMaskConstants &LMC =
+      AMDGPU::LaneMaskConstants::get(*Subtarget);
+
+  if (auto *C = dyn_cast<ConstantSDNode>(Src)) {
+    // Constant false can be simplified to 0
+    if (C->isZero()) {
+      // (wqm_vote 0) -> (S_MOV 0)
+      CurDAG->SelectNodeTo(N, LMC.MovOpc, N->getVTList(), Src);
+      return;
+    }
+
+    // (wqm_vote 1) -> (S_WQM EXEC)
+    Src = CurDAG->getRegister(LMC.ExecReg, MVT::i1);
+  } else {
+    // (wqm_vote src) -> (S_WQM (S_AND src, EXEC))
+    SDValue Exec = CurDAG->getRegister(LMC.ExecReg, MVT::i1);
+    Src = SDValue(CurDAG->getMachineNode(LMC.AndOpc, SL, MVT::i1, {Src, Exec}),
+                  0);
+  }
+
+  CurDAG->SelectNodeTo(N, LMC.WQMOpc, N->getVTList(), Src);
+}
+
 void AMDGPUDAGToDAGISel::SelectINTRINSIC_WO_CHAIN(SDNode *N) {
   unsigned IntrID = N->getConstantOperandVal(0);
   unsigned Opcode = AMDGPU::INSTRUCTION_LIST_END;
@@ -3471,6 +3498,9 @@ void AMDGPUDAGToDAGISel::SelectINTRINSIC_WO_CHAIN(SDNode *N) {
     break;
   case Intrinsic::amdgcn_interp_p1_f16:
     SelectInterpP1F16(N);
+    return;
+  case Intrinsic::amdgcn_wqm_vote:
+    SelectWQMVote(N);
     return;
   case Intrinsic::amdgcn_permlane16_swap:
   case Intrinsic::amdgcn_permlane32_swap: {

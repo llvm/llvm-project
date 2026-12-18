@@ -156,11 +156,8 @@ FileIOResult FileImpl<Platform>::write_unlocked_impl(const void *data,
 
   const auto *bytes = static_cast<const uint8_t *>(data);
   switch (bufmode) {
-  case BufMode::NONE: {
-    FileIOResult ret_val = write_unlocked_nbf(bytes, len);
-    flush_unlocked();
-    return ret_val;
-  }
+  case BufMode::NONE:
+    return write_unlocked_nbf(bytes, len);
   case BufMode::FULL:
     return write_unlocked_fbf(bytes, len);
   case BufMode::LINE:
@@ -305,8 +302,6 @@ FileIOResult FileImpl<Platform>::write_unlocked_lbf(const uint8_t *data,
   }
   size_t written = primary_result.value;
 
-  flush_unlocked();
-
   FileIOResult remainder_result =
       write_unlocked_fbf(remainder.data(), remainder.size());
   written += remainder_result.value;
@@ -340,7 +335,16 @@ FileIOResult FileImpl<Platform>::read_unlocked_impl(void *data, size_t len) {
     return {0, EBADF};
   }
 
-  prev_op = FileOp::READ;
+  if (prev_op != FileOp::READ) {
+    if (prev_op == FileOp::WRITE && pos > 0) {
+      int flush_err = flush_unlocked();
+      if (flush_err != 0)
+        return {0, flush_err};
+    }
+    pos = 0;
+    read_limit = 0;
+    prev_op = FileOp::READ;
+  }
 
   auto *bytes = static_cast<uint8_t *>(data);
   switch (bufmode) {
@@ -563,7 +567,7 @@ template <typename Platform> int FileImpl<Platform>::flush_unlocked() {
     FileIOResult buf_result = platform_write(this, buf, pos);
     if (buf_result.has_error() || buf_result.value < pos) {
       err = true;
-      return buf_result.error;
+      return buf_result.has_error() ? buf_result.error : EIO;
     }
     pos = 0;
   } else if (prev_op == FileOp::READ) {

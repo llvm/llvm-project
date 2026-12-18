@@ -1,0 +1,557 @@
+# REQUIRES: asserts
+# RUN: llc -mtriple=sparc -mcpu=leon5 -run-pass=sparc-leon5-loop-align \
+# RUN:   -debug-only=sparc-leon5-loop-align %s -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s --implicit-check-not='loop at' \
+# RUN:       --implicit-check-not='aligned %bb.'
+# The estimate is only valid for LEON5.
+# RUN: llc -mtriple=sparc -mcpu=gr740 -mattr=+leon5-loop-align \
+# RUN:   -run-pass=sparc-leon5-loop-align \
+# RUN:   -debug-only=sparc-leon5-loop-align %s -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=NONE --allow-empty
+# The errata workarounds depend on which instructions follow each other.
+# RUN: llc -mtriple=sparc -mcpu=leon5 -mattr=+fix-tn0009 \
+# RUN:   -run-pass=sparc-leon5-loop-align \
+# RUN:   -debug-only=sparc-leon5-loop-align %s -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=NONE --allow-empty
+# Basic block sections and function splitting move blocks after the pass.
+# RUN: llc -mtriple=sparc -mcpu=leon5 -basic-block-sections=all \
+# RUN:   -run-pass=sparc-leon5-loop-align \
+# RUN:   -debug-only=sparc-leon5-loop-align %s -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=NONE --allow-empty
+# RUN: llc -mtriple=sparc -mcpu=leon5 -function-splitting=all \
+# RUN:   -run-pass=sparc-leon5-loop-align \
+# RUN:   -debug-only=sparc-leon5-loop-align %s -o /dev/null 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=NONE --allow-empty
+#
+# Estimated cycles per iteration of loops on LEON5 at both offsets in a fetch
+# word, and which block is aligned. The loops up to mul_pair and
+# carry, late_store and store_load were measured on the GR765 at both offsets,
+# and the estimates match the measurements.
+
+# CHECK:      adds loop at %bb.1: 2 cycles at offset 0, 3 at offset 4
+# CHECK-NEXT:   aligned %bb.1
+# CHECK:      load_use loop at %bb.1: 3 cycles at offset 0, 5 at offset 4
+# CHECK-NEXT:   aligned %bb.1
+# CHECK:      list loop at %bb.1: 8 cycles at offset 0, 6 at offset 4
+# CHECK-NEXT:   not aligned, no block where padding costs less than it saves
+# CHECK:      list_held loop at %bb.1: 8 cycles at offset 0, 9 at offset 4
+# CHECK-NEXT:   aligned %bb.0, padding never executed
+# CHECK:      store_rr loop at %bb.1: 8 cycles at offset 0, 9 at offset 4
+# CHECK-NEXT:   aligned %bb.0, padding never executed
+# CHECK:      cc_cascade loop at %bb.1: 3 cycles at offset 0, 3 at offset 4
+# CHECK:      mul_pair loop at %bb.1: 10 cycles at offset 0, 16 at offset 4
+# CHECK-NEXT:   aligned %bb.1
+# CHECK:      store_data loop at %bb.1: 3 cycles at offset 0, 3 at offset 4
+# CHECK:      carry loop at %bb.1: 6 cycles at offset 0, 6 at offset 4
+# CHECK:      late_store loop at %bb.1: 4 cycles at offset 0, 5 at offset 4
+# CHECK-NEXT:   aligned %bb.1
+# CHECK:      store_load loop at %bb.1: 3 cycles at offset 0, 4 at offset 4
+# CHECK-NEXT:   aligned %bb.1
+# CHECK:      annulled loop at %bb.1: 4 cycles at offset 0, 5 at offset 4
+# CHECK-NEXT:   not aligned, no block where padding costs less than it saves
+# CHECK:      annulled_load loop at %bb.1: 6 cycles at offset 0, 5 at offset 4
+# CHECK-NEXT:   aligned %bb.0, padding never executed
+# CHECK:      shortcut loop at %bb.1: skipped, a block does not fall through to the next one
+# CHECK:      rotated loop at %bb.1: 2 cycles at offset 0, 3 at offset 4
+# CHECK-NEXT:   aligned %bb.1, padding never executed
+# CHECK:      outer_first loop at %bb.4: 2 cycles at offset 0, 3 at offset 4
+# CHECK-NEXT:   aligned %bb.4, padding never executed
+# CHECK:      list_aligned loop at %bb.1: 8 cycles at offset 0, 6 at offset 4
+# CHECK-NEXT:   not aligned, no block where padding costs less than it saves
+# CHECK:      adds_aligned loop at %bb.1: 2 cycles at offset 0, 3 at offset 4
+# CHECK-NEXT:   already at that offset by the alignment of %bb.1
+
+# NONE-NOT:   loop at
+
+# One ALU operation: 2 cycles from a fetch-word boundary, 3 from +4.
+---
+name: adds
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1:
+    successors: %bb.1, %bb.2
+    $o0 = ADDri $o0, 1
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...
+# A load feeding the late ALU: 3 cycles from a boundary, 5 from +4, where
+# the dependent add/sub pair splits and the load issues alone.
+---
+name: load_use
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1:
+    successors: %bb.1, %bb.2
+    $o0 = LDri $l0, 0
+    $o1 = ADDri $o0, 1
+    $o1 = SUBrr $o1, $o0
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...
+# List search: the compare after the held byte load does not pair with
+# its branch from a boundary (8 cycles); from +4 it takes 6.
+---
+name: list
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+    NOP
+  bb.1:
+    successors: %bb.2, %bb.3
+    $o1 = LDri $l0, 4
+    $o1 = LDUBri $o1, 1
+    $g0 = SUBCCrr $o1, $l1, implicit-def $icc
+    BCOND %bb.3, 1, implicit $icc {
+      NOP
+    }
+  bb.2:
+    successors: %bb.1, %bb.3
+    $l0 = LDri $l0, 0
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.3:
+    RETL 8 {
+      NOP
+    }
+...
+# Pointer chase: 8 cycles from a boundary, 9 from +4.
+---
+name: list_held
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+    NOP
+  bb.1:
+    successors: %bb.2, %bb.3
+    $l0 = LDri $l0, 0
+    $o1 = LDri $l0, 4
+    $o1 = LDUBri $o1, 1
+    $g0 = SUBCCrr $o1, $l1, implicit-def $icc
+    BCOND %bb.3, 1, implicit $icc {
+      NOP
+    }
+  bb.2:
+    successors: %bb.1, %bb.3
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.3:
+    RETL 8 {
+      NOP
+    }
+...
+# A register-register store does not pair with a
+# register-register operation (8 cycles from a boundary, 9 from +4).
+---
+name: store_rr
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+    NOP
+  bb.1:
+    successors: %bb.1, %bb.2
+    $g3 = LDrr $i4, $i2
+    $i0 = ADDrr $i0, $g3
+    $g4 = SMULri $g3, 13, implicit-def $y
+    $i0 = ADDri $i0, 5
+    $g3 = SMULri $g3, 14, implicit-def $y
+    $l0 = ANDrr $g4, $g2
+    STrr $i5, $i2, $g3
+    $i2 = ADDri $i2, 4
+    $g3 = SRLri $g4, 7
+    $g0 = SUBCCri $i2, 256, implicit-def $icc
+    $i1 = XORrr $l0, $i1
+    BCOND %bb.1, 9, implicit $icc {
+      $i3 = ADDrr $g3, $i3
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...
+# An add pairs with the compare that reads it
+# (3 cycles at either position).
+---
+name: cc_cascade
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+    NOP
+  bb.1:
+    successors: %bb.1, %bb.2
+    STri $i0, 0, $i1
+    $i1 = ADDri $i1, 37
+    $g0 = SUBCCri $i1, 2379, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      $i0 = ADDri $i0, 4
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...
+# A multiply does not pair with an instruction that reads its result: 16
+# cycles from +4, 10 from a boundary.
+---
+name: mul_pair
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1:
+    successors: %bb.1, %bb.2
+    $o3 = LDrr $o0, $o1
+    $o1 = ADDri $o1, 4
+    $g0 = SUBCCri $o1, 128, implicit-def $icc
+    $o4 = SMULri $o3, 3, implicit-def $y
+    $o2 = ADDrr $o2, $o4
+    $o4 = SMULri $o3, 5, implicit-def $y
+    $o2 = XORrr $o2, $o4
+    $o4 = SMULri $o3, 9, implicit-def $y
+    $o2 = ADDrr $o2, $o4
+    $o4 = SMULri $o3, 17, implicit-def $y
+    $o2 = XORrr $o2, $o4
+    $o4 = SMULri $o3, 23, implicit-def $y
+    $o2 = ADDrr $o2, $o4
+    $o4 = SMULri $o3, -3, implicit-def $y
+    $o2 = XORrr $o2, $o4
+    $o3 = SMULri $o3, -7, implicit-def $y
+    BCOND %bb.1, 9, implicit $icc {
+      $o2 = ADDrr $o2, $o3
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...
+# An ALU operation that does not run late pairs with a store of its result
+# (3 cycles at either position, 4 from a boundary without the pair).
+---
+name: store_data
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+    NOP
+  bb.1:
+    successors: %bb.1, %bb.2
+    $o1 = ADDri $o1, 1
+    STri $l2, 0, $o1
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...
+# The add with carry reads the condition codes of an add that executes in the
+# late ALU after the load. Both positions take the same time.
+---
+name: carry
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1:
+    successors: %bb.1, %bb.2
+    $g4 = LDri $l2, 0
+    $i3 = ADDCCrr $i3, $g4, implicit-def $icc
+    $i2 = ADDEri $i2, 0, implicit-def $icc, implicit $icc
+    $i4 = SUBCCri $i4, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...
+# An add after the load in the delay slot would run in the late ALU. From a
+# boundary it instead waits a cycle and pairs with the store of its result
+# (4 cycles, 5 from +4).
+---
+name: late_store
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    $o3 = LDrr $o2, $o1
+  bb.1:
+    successors: %bb.1, %bb.2
+    $o3 = ADDri $o3, 291
+    STrr $o0, $o1, $o3
+    $o1 = ADDri $o1, 4
+    $g0 = SUBCCri $o1, 256, implicit-def $icc
+    BCONDA %bb.1, 9, implicit $icc {
+      $o3 = LDrr $o2, $o1
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...
+# A store keeps the memory port for two cycles. From +4 the load in the delay
+# slot follows the store directly and waits a cycle (3 cycles from a
+# boundary, 4 from +4).
+---
+name: store_load
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1:
+    successors: %bb.1, %bb.2
+    $o3 = ADDri $o3, 1
+    STri $o6, 84, $o4
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      $o3 = LDri $l2, 0
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...
+# The multiply in the annulled delay slot of the forward branch does not
+# execute, so the add after it does not wait for it.
+---
+name: annulled
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1:
+    successors: %bb.3, %bb.2
+    $o0 = ADDri $o0, 1
+    $i3 = SUBCCri $i3, 1, implicit-def $icc
+    BCONDA %bb.3, 1, implicit $icc {
+      $o0 = UMULrr $o0, $o1, implicit-def $y
+    }
+  bb.2:
+    successors: %bb.1, %bb.3
+    $o1 = ADDrr $o1, $o0
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.3:
+    RETL 8 {
+      NOP
+    }
+...
+# The load in the annulled delay slot writes the register that the add reads
+# and shares a fetch word with the add from +4. It does not execute, so the
+# add does not run late after it.
+---
+name: annulled_load
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1:
+    successors: %bb.3, %bb.2
+    $o0 = ADDri $o0, 1
+    $i3 = SUBCCri $i3, 1, implicit-def $icc
+    BCONDA %bb.3, 1, implicit $icc {
+      $o0 = LDri $l1, 0
+    }
+  bb.2:
+    successors: %bb.1, %bb.3
+    $o1 = ADDrr $o1, $o0
+    $o4 = LDri $o1, 0
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.3:
+    RETL 8 {
+      NOP
+    }
+...
+# A loop with an unconditional branch over one of its blocks is not estimated,
+# since an iteration is not the straight-line code of its blocks.
+---
+name: shortcut
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1:
+    successors: %bb.3, %bb.2
+    $i3 = SUBCCri $i3, 1, implicit-def $icc
+    BCOND %bb.3, 1, implicit $icc {
+      NOP
+    }
+  bb.2:
+    successors: %bb.4
+    $o0 = ADDri $o0, 1
+    BA %bb.4 {
+      NOP
+    }
+  bb.3:
+    successors: %bb.4
+    $o1 = ADDri $o1, 1
+  bb.4:
+    successors: %bb.1, %bb.5
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.5:
+    RETL 8 {
+      NOP
+    }
+...
+# A rotated loop: entered at its header (bb.2), which is laid out after the
+# first block of the loop (bb.1). The alignment goes on bb.1.
+---
+name: rotated
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.2
+    NOP
+    BA %bb.2 {
+      NOP
+    }
+  bb.1:
+    successors: %bb.2
+    $o0 = ADDri $o0, 1
+  bb.2:
+    successors: %bb.1, %bb.3
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.3:
+    RETL 8 {
+      NOP
+    }
+...
+# The outer loop's back edge is laid out before the inner loop. Only the
+# inner loop (bb.4) is estimated.
+---
+name: outer_first
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1:
+    successors: %bb.4, %bb.2
+    $o0 = ADDri $o0, 1
+    BCOND %bb.4, 1, implicit $icc {
+      NOP
+    }
+  bb.2:
+    successors: %bb.1, %bb.3
+    $i3 = SUBCCri $i3, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.3:
+    RETL 8 {
+      NOP
+    }
+  bb.4:
+    successors: %bb.4, %bb.5
+    $o1 = ADDri $o1, 1
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.4, 9, implicit $icc {
+      NOP
+    }
+  bb.5:
+    successors: %bb.2
+    BA %bb.2 {
+      NOP
+    }
+...
+# The list loop with an aligned first block, which fixes it at the more
+# expensive offset.
+---
+name: list_aligned
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+    NOP
+  bb.1 (align 8):
+    successors: %bb.2, %bb.3
+    $o1 = LDri $l0, 4
+    $o1 = LDUBri $o1, 1
+    $g0 = SUBCCrr $o1, $l1, implicit-def $icc
+    BCOND %bb.3, 1, implicit $icc {
+      NOP
+    }
+  bb.2:
+    successors: %bb.1, %bb.3
+    $l0 = LDri $l0, 0
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.3:
+    RETL 8 {
+      NOP
+    }
+...
+# The adds loop with an aligned first block, which is already at the cheaper
+# offset.
+---
+name: adds_aligned
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    NOP
+  bb.1 (align 8):
+    successors: %bb.1, %bb.2
+    $o0 = ADDri $o0, 1
+    $i2 = SUBCCri $i2, 1, implicit-def $icc
+    BCOND %bb.1, 9, implicit $icc {
+      NOP
+    }
+  bb.2:
+    RETL 8 {
+      NOP
+    }
+...

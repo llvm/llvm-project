@@ -90,10 +90,9 @@ void elf::setTarget(Ctx &ctx) {
 
 ErrorPlace elf::getErrorPlace(Ctx &ctx, const uint8_t *loc) {
   assert(loc != nullptr);
-  for (InputSectionBase *d : ctx.inputSections) {
-    auto *isec = dyn_cast<InputSection>(d);
+  for (InputSection *isec : ctx.inputSections) {
     // Skip sections without contents in the output, e.g. those folded by ICF.
-    if (!isec || !isec->isLive() || !isec->getParent() ||
+    if (!isec->isDirectToOS() || !isec->isLive() || !isec->parent ||
         (isec->type & SHT_NOBITS))
       continue;
 
@@ -147,7 +146,7 @@ RelExpr TargetInfo::adjustGotPcExpr(RelType type, int64_t addend,
   return R_GOT_PC;
 }
 
-static void relocateImpl(const TargetInfo &target, InputSectionBase &sec,
+static void relocateImpl(const TargetInfo &target, InputSection &sec,
                          uint64_t secAddr, uint8_t *buf) {
   auto &ctx = target.ctx;
   const unsigned bits = ctx.arg.is64 ? 64 : 32;
