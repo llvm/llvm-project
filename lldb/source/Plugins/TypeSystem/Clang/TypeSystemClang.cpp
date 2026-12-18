@@ -94,6 +94,9 @@
 #include "Plugins/LanguageRuntime/ObjC/ObjCLanguageRuntime.h"
 #include "Plugins/SymbolFile/DWARF/DWARFASTParserClang.h"
 #include "Plugins/SymbolFile/NativePDB/PdbAstBuilderClang.h"
+#include "Plugins/TypeSystem/Clike/ScratchTypeSystemClike.h"
+#include "Plugins/TypeSystem/Clike/TypeSystemClike.h"
+#include "lldb/Core/ModuleList.h"
 
 #include <cstdio>
 
@@ -574,17 +577,31 @@ lldb::TypeSystemSP TypeSystemClang::CreateInstance(lldb::LanguageType language,
     }
   }
 
+  // Either returns the TypeSystem or logs and error and returns null.
+  auto take_clike = [](llvm::Expected<lldb::TypeSystemSP> ts_or_err) {
+    if (ts_or_err)
+      return *ts_or_err;
+    LLDB_LOG_ERROR(GetLog(LLDBLog::Types), ts_or_err.takeError(),
+                   "Cannot create TypeSystemClike: {0}");
+    return lldb::TypeSystemSP();
+  };
+
   if (module) {
     std::string ast_name =
         "ASTContext for '" + module->GetFileSpec().GetPath() + "'";
+    if (ModuleList::GetGlobalModuleListProperties().GetEnableTypeSystemClike())
+      return take_clike(TypeSystemClike::Create(triple));
     // This ASTContext is filled in by the Module's SymbolFile, which does that
     // while holding the Module's lock. Guard the ASTContext with that same lock
     // so that parsing types into it and completing types from it can't deadlock
     // each other. See TypeSystemClang::GetMutex().
     return std::make_shared<TypeSystemClang>(ast_name, triple,
                                              &module->GetMutex());
-  } else if (target && target->IsValid())
+  } else if (target && target->IsValid()) {
+    if (ModuleList::GetGlobalModuleListProperties().GetEnableTypeSystemClike())
+      return take_clike(ScratchTypeSystemClike::Create(*target, triple));
     return std::make_shared<ScratchTypeSystemClang>(*target, triple);
+  }
   return lldb::TypeSystemSP();
 }
 
