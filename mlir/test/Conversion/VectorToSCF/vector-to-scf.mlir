@@ -5,12 +5,11 @@
 // Allocations for transfers in serial loops belong to the enclosing
 // automatic-allocation scope, not to the loop that contains the transfer.
 // CHECK-LABEL: func.func @serial_loop(
-// CHECK-NOT: scf.for
-// CHECK: memref.alloca() : memref<vector<2x2xf32>>
-// CHECK-NEXT: {{.*}}memref.alloca() : memref<vector<2x2xi1>>
-// CHECK-NEXT: {{.*}}memref.alloca() : memref<vector<2x2xf32>>
-// CHECK-NEXT: {{.*}}memref.alloca() : memref<vector<2x2xi1>>
-// CHECK: scf.for
+// CHECK: {{^    }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: {{^    }}%{{.*}} = memref.alloca() : memref<vector<2x2xi1>>
+// CHECK-NEXT: {{^    }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: {{^    }}%{{.*}} = memref.alloca() : memref<vector<2x2xi1>>
+// CHECK: {{^    }}scf.for
 // CHECK: vector.create_mask
 // CHECK: memref.store {{.*}} : memref<vector<2x2xi1>>
 // CHECK: vector.transfer_read
@@ -31,11 +30,9 @@ func.func @serial_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
 // The scope search also skips non-allocation-scope operations between serial
 // loops. Both allocations must precede the outer loop.
 // CHECK-LABEL: func.func @mixed_loop(
-// CHECK-NOT: scf.for
-// CHECK-NOT: affine.for
-// CHECK: memref.alloca() : memref<vector<2x2xf32>>
-// CHECK-NEXT: {{.*}}memref.alloca() : memref<vector<2x2xf32>>
-// CHECK: scf.for
+// CHECK: {{^    }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: {{^    }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK: {{^    }}scf.for
 // CHECK: scf.if
 // CHECK: affine.for
 // CHECK: vector.transfer_read
@@ -62,11 +59,10 @@ func.func @mixed_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
 // loop.
 // CHECK-LABEL: func.func @parallel_loop(
 // CHECK-NOT: memref.alloca
-// CHECK: scf.parallel
-// CHECK-NOT: scf.for
-// CHECK: memref.alloca() : memref<vector<2x2xf32>>
-// CHECK-NEXT: {{.*}}memref.alloca() : memref<vector<2x2xf32>>
-// CHECK: scf.for
+// CHECK: {{^    }}scf.parallel
+// CHECK-NEXT: {{^      }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: {{^      }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK: {{^      }}scf.for
 // CHECK: vector.transfer_read
 // CHECK: vector.transfer_write
 func.func @parallel_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
@@ -91,11 +87,10 @@ func.func @parallel_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
 // a serial loop merely because it implements LoopLikeOpInterface.
 // CHECK-LABEL: func.func @forall_loop(
 // CHECK-NOT: memref.alloca
-// CHECK: scf.forall
-// CHECK-NOT: affine.for
-// CHECK: memref.alloca() : memref<vector<2x2xf32>>
-// CHECK-NEXT: {{.*}}memref.alloca() : memref<vector<2x2xf32>>
-// CHECK: affine.for
+// CHECK: {{^    }}scf.forall
+// CHECK-NEXT: {{^      }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: {{^      }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK: {{^      }}affine.for
 // CHECK: vector.transfer_read
 // CHECK: vector.transfer_write
 func.func @forall_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
@@ -117,12 +112,11 @@ func.func @forall_loop(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
 // nested in a serial loop.
 // CHECK-LABEL: func.func @explicit_scope(
 // CHECK-NOT: memref.alloca
-// CHECK: scf.for
-// CHECK: memref.alloca_scope
-// CHECK-NOT: scf.for
-// CHECK: memref.alloca() : memref<vector<2x2xf32>>
-// CHECK-NEXT: {{.*}}memref.alloca() : memref<vector<2x2xf32>>
-// CHECK: scf.for
+// CHECK: {{^    }}scf.for
+// CHECK-NEXT: {{^      }}memref.alloca_scope
+// CHECK-NEXT: {{^        }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK-NEXT: {{^        }}%{{.*}} = memref.alloca() : memref<vector<2x2xf32>>
+// CHECK: {{^        }}scf.for
 // CHECK: vector.transfer_read
 // CHECK: vector.transfer_write
 func.func @explicit_scope(%source: memref<?x?xf32>, %dest: memref<?x?xf32>,
