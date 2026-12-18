@@ -256,6 +256,10 @@ protected:
   std::unique_ptr<DWARFCache> dwarf;
 
 public:
+  // With --gc-sections, the parsed embedded dynamic debugging object. Its
+  // sections are GC nodes of the outer link but are never output.
+  std::unique_ptr<ELFFileBase> dynDbgObj;
+
   // Name of source file obtained from STT_FILE, if present.
   StringRef sourceFile;
   uint32_t andFeatures = 0;
@@ -326,6 +330,8 @@ private:
   Symbol *insertGlobal(size_t i);
   void initializeSymbols();
   template <class ELFT> void initDynDbgSymbols();
+  void initDynDbgSections();
+  void initLocalSymbols();
   void initializeJustSymbols();
 
   InputSection *getRelocTarget(uint32_t idx, uint32_t info);
