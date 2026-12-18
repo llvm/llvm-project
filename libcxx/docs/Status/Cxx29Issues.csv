@@ -57,7 +57,7 @@
 "[LWG4421](https://wg21.link/LWG4421)","Clarify the output encoding of `to_chars` for integers","2026-11 (Búzios)","","","[#247529](https://github.com/llvm/llvm-project/issues/247529)",""
 "[LWG4546](https://wg21.link/LWG4546)","Integer-class type should be structural type","2026-11 (Búzios)","","","[#247530](https://github.com/llvm/llvm-project/issues/247530)",""
 "[LWG4547](https://wg21.link/LWG4547)","_`sender-awaitable`_ needs a deduction guide","2026-11 (Búzios)","","","[#247531](https://github.com/llvm/llvm-project/issues/247531)",""
-"[LWG4562](https://wg21.link/LWG4562)","`layout_stride::is_exhaustive` specification is problematic when there's an extent equal to 1","2026-11 (Búzios)","","","[#247532](https://github.com/llvm/llvm-project/issues/247532)",""
+"[LWG4562](https://wg21.link/LWG4562)","`layout_stride::is_exhaustive` specification is problematic when there's an extent equal to 1","2026-11 (Búzios)","{{Complete}}","23","[#247532](https://github.com/llvm/llvm-project/issues/247532)",""
 "[LWG4576](https://wg21.link/LWG4576)","`{can_}substitute` specification is (still) ill-formed","2026-11 (Búzios)","","","[#247533](https://github.com/llvm/llvm-project/issues/247533)",""
 "[LWG4586](https://wg21.link/LWG4586)","Partial specialization of `std::format_kind` for `std::optional` is not marked hosted","2026-11 (Búzios)","","","[#247534](https://github.com/llvm/llvm-project/issues/247534)",""
 "[LWG4587](https://wg21.link/LWG4587)","Missing complexity for `unordered_map::at`","2026-11 (Búzios)","","","[#247536](https://github.com/llvm/llvm-project/issues/247536)",""
