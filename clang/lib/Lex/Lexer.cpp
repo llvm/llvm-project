@@ -2279,11 +2279,13 @@ bool Lexer::LexStringLiteral(Token &Result, const char *CurPtr,
     Diag(BufferPtr, LangOpts.CPlusPlus ? diag::warn_cxx98_compat_unicode_literal
                                        : diag::warn_c99_compat_unicode_literal);
 
+  bool HasEscape = false;
   char C = getAndAdvanceChar(CurPtr, Result);
   while (C != '"') {
     // Skip escaped characters.  Escaped newlines will already be processed by
     // getAndAdvanceChar.
     if (C == '\\') {
+      HasEscape = true;
       const char *SavedCurPtr = CurPtr;
       C = getAndAdvanceChar(CurPtr, Result);
 
@@ -2342,6 +2344,8 @@ bool Lexer::LexStringLiteral(Token &Result, const char *CurPtr,
   const char *TokStart = BufferPtr;
   FormTokenWithChars(Result, CurPtr, Kind);
   Result.setLiteralData(TokStart);
+  if (HasEscape)
+    ValidateLiteralEscapes(Result);
   return true;
 }
 
@@ -2537,10 +2541,13 @@ bool Lexer::LexCharConstant(Token &Result, const char *CurPtr,
     return true;
   }
 
+  bool HasEscape = false;
   while (C != '\'') {
     // Skip escaped characters.
-    if (C == '\\')
+    if (C == '\\') {
+      HasEscape = true;
       C = getAndAdvanceChar(CurPtr, Result);
+    }
 
     if (C == '\n' || C == '\r' ||             // Newline.
         (C == 0 && CurPtr-1 == BufferEnd)) {  // End of file.
@@ -2575,7 +2582,172 @@ bool Lexer::LexCharConstant(Token &Result, const char *CurPtr,
   const char *TokStart = BufferPtr;
   FormTokenWithChars(Result, CurPtr, Kind);
   Result.setLiteralData(TokStart);
+  if (HasEscape)
+    ValidateLiteralEscapes(Result);
   return true;
+}
+
+namespace {
+
+/// Map successive positions in a literal's spelling to source locations,
+/// accounting for escaped newlines and trigraphs.
+class LiteralSpellingCursor {
+  const Preprocessor &PP;
+  const char *Ptr;
+  SourceLocation Loc;
+  bool NeedsCleaning;
+
+public:
+  LiteralSpellingCursor(const Preprocessor &PP, const Token &Tok,
+                        StringRef Spelling)
+      : PP(PP), Ptr(Spelling.begin()), Loc(Tok.getLocation()),
+        NeedsCleaning(Tok.needsCleaning()) {}
+
+  SourceLocation advanceTo(const char *Pos) {
+    assert(Pos >= Ptr && "Diagnostic locations must be in source order");
+    if (NeedsCleaning)
+      Loc = PP.AdvanceToTokenCharacter(Loc, Pos - Ptr);
+    else
+      Loc = Loc.getLocWithOffset(Pos - Ptr);
+    Ptr = Pos;
+    return Loc;
+  }
+};
+
+} // namespace
+
+/// Diagnose malformed escape sequences and universal character names during
+/// translation phase 3.
+///
+/// Under P2621R2, even a literal in an unused macro definition must form a
+/// valid preprocessing token.
+///
+/// Leave semantic checks, such as whether an escape value is representable or
+/// a Unicode character name is valid, to the literal parsers.
+void Lexer::ValidateLiteralEscapes(Token &Result) {
+  if (!LangOpts.CPlusPlus || isLexingRawMode() || ParsingFilename ||
+      LangOpts.AsmPreprocessor)
+    return;
+
+  // An escaped newline can split an escape sequence across physical lines.
+  SmallString<64> SpellingBuf;
+  StringRef Spelling = PP->getSpelling(Result, SpellingBuf);
+
+  // The lexer has already found the closing quote. Use the outermost quotes
+  // to skip any encoding prefix and ud-suffix.
+  char Quote = tok::isStringLiteral(Result.getKind()) ? '"' : '\'';
+  size_t Open = Spelling.find(Quote);
+  size_t Close = Spelling.rfind(Quote);
+  assert(Open < Close && "Expected a complete literal");
+
+  // Use the closing quote as the exclusive end of the literal's contents.
+  const char *Buf = Spelling.begin() + Open + 1;
+  const char *End = Spelling.begin() + Close;
+
+  // Both endpoints advance monotonically, but multiple invalid digits in
+  // one escape share a start. Track them independently to avoid rescanning
+  // the token prefix for each diagnostic.
+  LiteralSpellingCursor BeginCursor(*PP, Result, Spelling);
+  LiteralSpellingCursor EndCursor(*PP, Result, Spelling);
+
+  auto EmitDiag = [&](const char *RangeBegin, const char *RangeEnd,
+                      unsigned DiagID) {
+    // The literal parsers still process these escapes for error recovery.
+    // Avoid reporting the same syntax errors twice.
+    Result.setFlag(Token::HasInvalidEscape);
+
+    SourceLocation Begin = BeginCursor.advanceTo(RangeBegin);
+    SourceLocation EndLoc = EndCursor.advanceTo(RangeEnd);
+    return PP->Diag(Begin, DiagID)
+           << CharSourceRange::getCharRange(Begin, EndLoc);
+  };
+
+  auto ValidateDelimitedDigits = [&](const char *EscapeBegin, auto IsDigit) {
+    ++Buf;
+    if (Buf != End && *Buf == '}') {
+      // Consume the closing brace in "\x{}" to highlight the entire escape.
+      ++Buf;
+      EmitDiag(EscapeBegin, Buf, diag::err_delimited_escape_empty);
+      return;
+    }
+    for (; Buf != End; ++Buf) {
+      if (*Buf == '}') {
+        ++Buf;
+        return;
+      }
+      // Continue scanning after an invalid digit to diagnose subsequent errors.
+      if (!IsDigit(*Buf))
+        EmitDiag(EscapeBegin, Buf + 1, diag::err_delimited_escape_invalid)
+            << StringRef(Buf, 1);
+    }
+    EmitDiag(EscapeBegin, Buf, diag::err_expected) << tok::r_brace;
+  };
+
+  while ((Buf = std::find(Buf, End, '\\')) != End) {
+    const char *EscapeBegin = Buf++;
+    assert(Buf != End && "Expected a character after backslash");
+
+    char EscapeChar = *Buf++;
+    switch (EscapeChar) {
+    case 'x':
+      if (Buf != End && *Buf == '{')
+        ValidateDelimitedDigits(EscapeBegin, isHexDigit);
+      else if (Buf == End || !isHexDigit(*Buf))
+        EmitDiag(EscapeBegin, Buf, diag::err_hex_escape_no_digits) << "x";
+      break;
+    case 'o':
+      if (Buf == End || *Buf != '{')
+        EmitDiag(EscapeBegin, Buf, diag::err_delimited_escape_missing_brace)
+            << "o";
+      else
+        ValidateDelimitedDigits(EscapeBegin,
+                                [](char C) { return C >= '0' && C <= '7'; });
+      break;
+    case 'u':
+    case 'U': {
+      if (EscapeChar == 'u' && Buf != End && *Buf == '{') {
+        ValidateDelimitedDigits(EscapeBegin, isHexDigit);
+        break;
+      }
+      unsigned Length = EscapeChar == 'u' ? 4 : 8;
+      StringRef Digits =
+          StringRef(Buf, End - Buf).take_front(Length).take_while(isHexDigit);
+      Buf = Digits.end();
+      if (Digits.empty())
+        EmitDiag(EscapeBegin, Buf, diag::err_hex_escape_no_digits)
+            << StringRef(EscapeBegin + 1, 1);
+      else if (Digits.size() != Length)
+        EmitDiag(EscapeBegin, Buf, diag::err_ucn_escape_incomplete);
+      break;
+    }
+    case 'N': {
+      if (Buf == End || *Buf != '{') {
+        EmitDiag(EscapeBegin, Buf, diag::err_delimited_escape_missing_brace)
+            << "N";
+        break;
+      }
+      ++Buf;
+      const char *ClosingBrace = std::find(Buf, End, '}');
+      const char *EscapeEnd = ClosingBrace == End ? End : ClosingBrace + 1;
+      if (ClosingBrace == End || ClosingBrace == Buf)
+        EmitDiag(EscapeBegin, EscapeEnd,
+                 ClosingBrace == End ? diag::err_ucn_escape_incomplete
+                                     : diag::err_delimited_escape_empty);
+      Buf = EscapeEnd;
+      break;
+    }
+    default: {
+      // C++23 [lex.ccon]
+      // Other basic characters can form conditional escape sequences.
+      // Leave diagnostics for unsupported ones to the literal parsers.
+      unsigned char UC = static_cast<unsigned char>(EscapeChar);
+      if (!isBasicCharacterForEscape(UC))
+        EmitDiag(EscapeBegin, Buf, diag::ext_unknown_escape)
+            << "x" + llvm::utohexstr(UC);
+      break;
+    }
+    }
+  }
 }
 
 /// SkipWhitespace - Efficiently skip over a series of whitespace characters.

@@ -916,6 +916,11 @@ bool TokenLexer::pasteTokens(Token &LHSTok, ArrayRef<Token> TokenStream,
     Result.setFlagValue(Token::StartOfLine , LHSTok.isAtStartOfLine());
     Result.setFlagValue(Token::LeadingSpace, LHSTok.hasLeadingSpace());
 
+    // Preserve HasInvalidEscape from either operand across successive pastes
+    // to avoid duplicate diagnostics.
+    Result.setFlagValue(Token::HasInvalidEscape,
+                        LHSTok.hasInvalidEscape() || RHS.hasInvalidEscape());
+
     // Finally, replace LHS with the result, consume the RHS, and iterate.
     ++CurIdx;
 

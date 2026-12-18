@@ -35,6 +35,12 @@ class TargetInfo;
 class SourceManager;
 class LangOptions;
 
+/// Return whether C can follow a backslash in a C++ escape sequence.
+inline bool isBasicCharacterForEscape(unsigned char C) {
+  // Treat $, @, and ` as basic characters in all C++ modes (P2558R2).
+  return isPrintable(C) || isHorizontalWhitespace(C);
+}
+
 /// Copy characters from Input to Buf, expanding any UCNs.
 void expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input);
 
@@ -203,9 +209,9 @@ class CharLiteralParser {
   SmallString<32> UDSuffixBuf;
   unsigned UDSuffixOffset;
 public:
-  CharLiteralParser(const char *begin, const char *end,
-                    SourceLocation Loc, Preprocessor &PP,
-                    tok::TokenKind kind);
+  CharLiteralParser(const char *begin, const char *end, SourceLocation Loc,
+                    Preprocessor &PP, tok::TokenKind kind,
+                    bool SuppressSyntaxDiags = false);
 
   bool hadError() const { return HadError; }
   bool isOrdinary() const { return Kind == tok::char_constant; }

@@ -1,11 +1,12 @@
 // RUN: not %clang_cc1 -fsyntax-only -fno-diagnostics-show-line-numbers %s 2>&1 | FileCheck -strict-whitespace %s
 
 void foo() {
+  // The lexer diagnoses both adjacent string literals in phase 3 before
+  // the literal parser diagnoses \q, \777, and \z.
   (void)"\q \u123z \x \U \U123 \U12345 \u123 \xyzzy \777 \U"
   // CHECK: {{^  \(void\)"\\q \\u123z \\x \\U \\U123 \\U12345 \\u123 \\xyzzy \\777 \\U"$}}
   //
   //              (void)"\q \u123z \x \U \U123 \U12345 \u123 \xyzzy \777 \U"
-  // CHECK: {{^         \^~$}}
   // CHECK: {{^            \^~~~~$}}
   // CHECK: {{^                   \^~$}}
   // CHECK: {{^                      \^~$}}
@@ -13,7 +14,6 @@ void foo() {
   // CHECK: {{^                               \^~~~~~~$}}
   // CHECK: {{^                                       \^~~~~$}}
   // CHECK: {{^                                             \^~$}}
-  // CHECK: {{^                                                    \^~~~$}}
   // CHECK: {{^                                                         \^~$}}
 
   "123 \x \z";
@@ -21,6 +21,12 @@ void foo() {
   //
   //              "123 \x \z";
   // CHECK: {{^       \^~$}}
+
+  // Diagnostics from the literal parser:
+  // CHECK: {{^  \(void\)"\\q \\u123z \\x \\U \\U123 \\U12345 \\u123 \\xyzzy \\777 \\U"$}}
+  // CHECK: {{^         \^~$}}
+  // CHECK: {{^                                                    \^~~~$}}
+  // CHECK: {{^  "123 \\x \\z";$}}
   // CHECK: {{^          \^~$}}
 }
 

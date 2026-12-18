@@ -93,7 +93,9 @@ public:
         0x1000, // Whether we've seen any 'no-trivial' pp-directives before
                 // current position.
     PhysicalStartOfLine =
-        0x2000, // This token is at the start of a physical line.
+        0x2000,                // This token is at the start of a physical line.
+    HasInvalidEscape = 0x4000, // This string or character literal had a phase-3
+                               // escape syntax error diagnosed during lexing.
   };
 
   tok::TokenKind getKind() const { return Kind; }
@@ -377,6 +379,10 @@ public:
   bool hasSeenNoTrivialPPDirective() const {
     return getFlag(HasSeenNoTrivialPPDirective);
   }
+
+  /// Returns true if this string or character literal already had a phase-3
+  /// escape syntax error diagnosed during lexing.
+  bool hasInvalidEscape() const { return getFlag(HasInvalidEscape); }
 };
 
 /// Information about the conditional stack (\#if directives)
