@@ -213,6 +213,16 @@ define <vscale x 4 x i1> @fcmp_uno_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 
   ret <vscale x 4 x i1> %r
 }
 
+define <vscale x 4 x i1> @mask_result_of_fcmp_oeq_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b, <vscale x 4 x i1> %c) {
+; CHECK-LABEL: mask_result_of_fcmp_oeq_nxv4f32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fcmeq p0.s, p0/z, z0.s, z1.s
+; CHECK-NEXT:    ret
+  %cond = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmp(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"oeq", metadata !"fpexcept.ignore")
+  %r = and <vscale x 4 x i1> %cond, %c
+  ret <vscale x 4 x i1> %r
+}
+
 ;
 ; constrained.fcmps
 ;
@@ -416,5 +426,15 @@ define <vscale x 4 x i1> @fcmps_uno_nxv4f32(<vscale x 4 x float> %a, <vscale x 4
 ; CHECK-NEXT:    fcmuo p0.s, p0/z, z0.s, z1.s
 ; CHECK-NEXT:    ret
   %r = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"uno", metadata !"fpexcept.ignore")
+  ret <vscale x 4 x i1> %r
+}
+
+define <vscale x 4 x i1> @mask_result_of_fcmps_oge_nxv4f32(<vscale x 4 x float> %a, <vscale x 4 x float> %b, <vscale x 4 x i1> %c) {
+; CHECK-LABEL: mask_result_of_fcmps_oge_nxv4f32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    fcmge p0.s, p0/z, z0.s, z1.s
+; CHECK-NEXT:    ret
+  %cond = call <vscale x 4 x i1> @llvm.experimental.constrained.fcmps(<vscale x 4 x float> %a, <vscale x 4 x float> %b, metadata !"oge", metadata !"fpexcept.ignore")
+  %r = and <vscale x 4 x i1> %cond, %c
   ret <vscale x 4 x i1> %r
 }
