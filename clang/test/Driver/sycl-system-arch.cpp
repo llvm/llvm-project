@@ -33,9 +33,7 @@
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=native \
 // RUN:   --offload-arch-tool=%t/offload_arch_sm_70_gfx906_gfx90a_xe_pvc \
-// RUN:   -c %s 2>&1 | FileCheck -check-prefix=TARGET %s \
-// RUN:   --implicit-check-not=sm_70 --implicit-check-not=gfx
-// TARGET: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)"
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=TARGET %s
 
 /// For SYCL with an explicit SPIR-V target, -foffload-via-llvm still lists
 /// only Intel GPUs.
@@ -43,8 +41,21 @@
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=native \
 // RUN:   -foffload-via-llvm \
 // RUN:   --offload-arch-tool=%t/offload_arch_sm_70_gfx906_gfx90a_xe_pvc \
-// RUN:   -c %s 2>&1 | FileCheck -check-prefix=TARGET %s \
-// RUN:   --implicit-check-not=sm_70 --implicit-check-not=gfx
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=TARGET %s
+
+/// Only the Intel GPU (igca_20ca) gets a device compilation.
+// TARGET:      +- 0: input, "{{.*}}sycl-system-arch.cpp", c++, (host-sycl)
+// TARGET-NEXT: +- 1: preprocessor, {0}, c++-cpp-output, (host-sycl)
+// TARGET-NEXT: +- 2: compiler, {1}, ir, (host-sycl)
+// TARGET-NEXT: |              +- 3: input, "{{.*}}sycl-system-arch.cpp", c++, (device-sycl, igca_20ca)
+// TARGET-NEXT: |           +- 4: preprocessor, {3}, c++-cpp-output, (device-sycl, igca_20ca)
+// TARGET-NEXT: |        +- 5: compiler, {4}, ir, (device-sycl, igca_20ca)
+// TARGET-NEXT: |     +- 6: backend, {5}, ir, (device-sycl, igca_20ca)
+// TARGET-NEXT: |  +- 7: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)" {6}, ir
+// TARGET-NEXT: |- 8: llvm-offload-binary, {7}, image, (device-sycl)
+// TARGET-NEXT: +- 9: offload, "host-sycl (x86_64-unknown-linux-gnu)" {2}, "device-sycl (x86_64-unknown-linux-gnu)" {8}, ir
+// TARGET-NEXT: +- 10: backend, {9}, assembler, (host-sycl)
+// TARGET-NEXT: 11: assembler, {10}, object, (host-sycl)
 
 /// Without an Intel GPU, the error names the SPIR-V target, as the errors for
 /// NVPTX and AMDGPU targets name theirs.
