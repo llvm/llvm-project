@@ -4047,10 +4047,10 @@ bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
       if (OptPrimType T = classify(CatchType)) {
         unsigned LocalOffset = allocateLocalPrimitive(
             ExceptionDecl, *T, CatchType.isConstQualified());
-        QualType Pointee = CatchType->getPointeeType();
+        QualType PointeeTy = CatchType->getPointeeType();
         bool BindsConvertedPointer =
             CatchType->isReferenceType() &&
-            (Pointee->isPointerType() || Pointee->isMemberPointerType());
+            (PointeeTy->isPointerType() || PointeeTy->isMemberPointerType());
 
         if (BindsConvertedPointer) {
           // A T& handler, T a pointer, binds to the converted pointer, not to
@@ -4058,10 +4058,10 @@ bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
           // for non-const T; see canCatch():
           //   throw &d;
           //   catch (B *&bp)  // bp refers to a B* copy of the D*.
-          PrimType PointeeT = classifyPrim(Pointee);
+          PrimType PointeeT = classifyPrim(PointeeTy);
           unsigned TmpOffset = allocateLocalPrimitive(
               /*Source=*/nullptr, PointeeT, /*IsConst=*/true,
-              /*IsVolatile=*/false, ScopeKind::Block, Pointee.getTypePtr());
+              /*IsVolatile=*/false, ScopeKind::Block, PointeeTy.getTypePtr());
           if (!this->emitGetExceptionValue(PointeeT, S))
             return false;
           if (!this->emitSetLocal(PointeeT, TmpOffset, S))
