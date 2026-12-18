@@ -16,7 +16,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def FIRToLLVMLowering : Pass<"fir-to-llvm-ir", "mlir::ModuleOp"> {
+class OptCodeGenPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::fir";
+}
+
+def FIRToLLVMLowering : OptCodeGenPass<"fir-to-llvm-ir", "mlir::ModuleOp"> {
   let summary = "Convert FIR dialect to LLVM-IR dialect";
   let description = [{
     Convert the FIR dialect to the LLVM-IR dialect of MLIR. This conversion
@@ -63,7 +68,7 @@ def FIRToLLVMLowering : Pass<"fir-to-llvm-ir", "mlir::ModuleOp"> {
   ];
 }
 
-def CodeGenRewrite : Pass<"cg-rewrite", "mlir::ModuleOp"> {
+def CodeGenRewrite : OptCodeGenPass<"cg-rewrite", "mlir::ModuleOp"> {
   let summary = "Rewrite some FIR ops into their code-gen forms.";
   let description = [{
     Fuse specific subgraphs into single Ops for code generation.
@@ -82,7 +87,7 @@ def CodeGenRewrite : Pass<"cg-rewrite", "mlir::ModuleOp"> {
 }
 
 def RematerializeFIRBoxOpsPass
-    : Pass<"fir-rematerialize-box-ops", "mlir::func::FuncOp"> {
+    : OptCodeGenPass<"fir-rematerialize-box-ops", "mlir::func::FuncOp"> {
   let summary = "Rematerialize FIR box operations before selected uses.";
   let description = [{
     Clone selected FIR box operations to preserve region-local descriptor
@@ -93,7 +98,7 @@ def RematerializeFIRBoxOpsPass
   ];
 }
 
-def TargetRewritePass : Pass<"target-rewrite", "mlir::ModuleOp"> {
+def TargetRewritePass : OptCodeGenPass<"target-rewrite", "mlir::ModuleOp"> {
   let summary = "Rewrite some FIR dialect into target specific forms.";
   let description = [{
       Certain abstractions in the FIR dialect need to be rewritten to reflect
@@ -124,7 +129,7 @@ def TargetRewritePass : Pass<"target-rewrite", "mlir::ModuleOp"> {
   ];
 }
 
-def BoxedProcedurePass : Pass<"boxed-procedure", "mlir::ModuleOp"> {
+def BoxedProcedurePass : OptCodeGenPass<"boxed-procedure", "mlir::ModuleOp"> {
   let options =
       [Option<
            "useThunks", "use-thunks", "bool", /*default=*/"true",
@@ -139,7 +144,7 @@ def BoxedProcedurePass : Pass<"boxed-procedure", "mlir::ModuleOp"> {
            "separate data region, avoiding the need for an executable stack.">];
 }
 
-def LowerRepackArraysPass : Pass<"lower-repack-arrays", "mlir::ModuleOp"> {
+def LowerRepackArraysPass : OptCodeGenPass<"lower-repack-arrays", "mlir::ModuleOp"> {
   let summary = "Convert fir.pack/unpack_array to other FIR operations";
   let description = [{
     Convert fir.pack/unpack_array operations to other FIR operations

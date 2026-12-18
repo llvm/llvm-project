@@ -2013,6 +2013,19 @@ static void simplifyBlends(VPlan &Plan) {
       if (Blend.isNormalized())
         continue;
 
+      // BLEND X/M, false, ..., false -> M && X
+      auto NonFalse =
+          make_filter_range(Blend.incoming_values_and_masks(), [](auto X) {
+            return !match(std::get<0>(X), m_False());
+          });
+      if (hasSingleElement(NonFalse)) {
+        auto [X, M] = *NonFalse.begin();
+        Blend.replaceAllUsesWith(VPBuilder(&Blend).createSelect(
+            M, X, Plan.getFalse(), Blend.getDebugLoc()));
+        Blend.eraseFromParent();
+        continue;
+      }
+
       // Normalize the blend so its first incoming value is used as the initial
       // value with the others blended into it.
 

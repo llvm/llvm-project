@@ -224,12 +224,8 @@ struct SimplifyAffineApplyOp : public OpRewritePattern<AffineApplyOp> {
 
 } // namespace
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_SIMPLIFYAFFINEMINMAXPASS
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
 
 /// Creates a simplification pass for affine min/max/apply.
 struct SimplifyAffineMinMaxPass

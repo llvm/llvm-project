@@ -236,25 +236,19 @@ Expected<Slice> Slice::create(const IRObjectFile &IRO, uint32_t Align) {
   return Slice{IRO, CPUType, CPUSubType, std::move(ArchName), Align};
 }
 
-template <typename FatArchTy> struct FatArchTraits {
-  static const uint64_t OffsetLimit;
-  static const std::string StructName;
-  static const uint8_t BitCount;
-};
+template <typename FatArchTy> struct FatArchTraits {};
 
 template <> struct FatArchTraits<MachO::fat_arch> {
-  static const uint64_t OffsetLimit = UINT32_MAX;
-  static const std::string StructName;
-  static const uint8_t BitCount = 32;
+  static constexpr uint64_t OffsetLimit = UINT32_MAX;
+  static constexpr StringLiteral StructName = "fat_arch";
+  static constexpr uint8_t BitCount = 32;
 };
-const std::string FatArchTraits<MachO::fat_arch>::StructName = "fat_arch";
 
 template <> struct FatArchTraits<MachO::fat_arch_64> {
-  static const uint64_t OffsetLimit = UINT64_MAX;
-  static const std::string StructName;
-  static const uint8_t BitCount = 64;
+  static constexpr uint64_t OffsetLimit = UINT64_MAX;
+  static constexpr StringLiteral StructName = "fat_arch_64";
+  static constexpr uint8_t BitCount = 64;
 };
-const std::string FatArchTraits<MachO::fat_arch_64>::StructName = "fat_arch_64";
 
 template <typename FatArchTy>
 static Expected<SmallVector<FatArchTy, 2>>
@@ -363,10 +357,13 @@ Error object::writeUniversalBinary(ArrayRef<Slice> Slices,
   if (!Temp)
     return Temp.takeError();
   raw_fd_ostream Out(Temp->FD, false);
-  if (Error E = writeUniversalBinaryToStream(Slices, Out, HeaderType)) {
-    if (Error DiscardError = Temp->discard())
-      return joinErrors(std::move(E), std::move(DiscardError));
-    return E;
+  Error E = writeUniversalBinaryToStream(Slices, Out, HeaderType);
+  Out.flush();
+  if (std::error_code EC = Out.error()) {
+    Out.clear_error();
+    E = joinErrors(std::move(E), createFileError(OutputFileName, EC));
   }
+  if (E)
+    return joinErrors(std::move(E), Temp->discard());
   return Temp->keep(OutputFileName);
 }
