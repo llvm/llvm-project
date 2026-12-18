@@ -18,9 +18,10 @@
 // CHECK-NEXT:   br label %omp_loop.header, !llvm.loop ![[LOOP_ATTR:.*]]
 // CHECK: omp.par.exit.exitStub:
 
-// CHECK: ![[LOOP_ATTR]] = distinct !{![[LOOP_ATTR]], ![[LPAR:.*]], ![[LVEC:.*]]}
+// CHECK: ![[LOOP_ATTR]] = distinct !{![[LOOP_ATTR]], ![[LPAR:.*]], ![[LVEC:.*]], ![[LFPU:.*]]}
 // CHECK: ![[LPAR]] = !{!"llvm.loop.parallel_accesses", ![[PAR_ACC:.*]]}
 // CHECK: ![[LVEC]] = !{!"llvm.loop.vectorize.enable"}
+// CHECK: ![[LFPU]] = !{!"llvm.loop.vectorize.fp_unsafe.enable"}
 
 omp.private {type = private} @_QFEi_private_i32 : i32
 llvm.func @test_teams_distribute_parallel_do_simd() {

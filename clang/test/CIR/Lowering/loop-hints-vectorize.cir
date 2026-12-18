@@ -108,8 +108,9 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
   }
 }
 
-// CHECK: ![[ON]] = distinct !{![[ON]], ![[VECTORIZE_ENABLE:[0-9]+]]}
+// CHECK: ![[ON]] = distinct !{![[ON]], ![[VECTORIZE_ENABLE:[0-9]+]], ![[FP_UNSAFE_ENABLE:[0-9]+]]}
 // CHECK: ![[VECTORIZE_ENABLE]] = !{!"llvm.loop.vectorize.enable"}
+// CHECK: ![[FP_UNSAFE_ENABLE]] = !{!"llvm.loop.vectorize.fp_unsafe.enable"}
 // CHECK: ![[OFF]] = distinct !{![[OFF]], ![[VECTORIZE_DISABLE:[0-9]+]]}
 // CHECK: ![[VECTORIZE_DISABLE]] = !{!"llvm.loop.vectorize.disable"}
 // CHECK: ![[OFF_UNROLL]] = distinct !{![[OFF_UNROLL]], ![[MUSTPROGRESS:[0-9]+]], ![[VECTORIZE_DISABLE]], ![[UNROLL_COUNT_4:[0-9]+]]}
@@ -122,7 +123,7 @@ module attributes {cir.triple = "x86_64-unknown-linux-gnu", cir.lowering_options
 // CHECK: ![[VECTORIZE_WIDTH_1]] = !{!"llvm.loop.vectorize.width", i32 1}
 // CHECK: ![[DISTRIBUTE_VECTORIZE]] = distinct !{![[DISTRIBUTE_VECTORIZE]], ![[MUSTPROGRESS]], ![[DISTRIBUTE_ENABLE:[0-9]+]], ![[DISTRIBUTE_FOLLOWUP:[0-9]+]]}
 // CHECK: ![[DISTRIBUTE_ENABLE]] = !{!"llvm.loop.distribute.enable"}
-// CHECK: ![[DISTRIBUTE_FOLLOWUP]] = !{!"llvm.loop.distribute.followup_all", ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]]}
+// CHECK: ![[DISTRIBUTE_FOLLOWUP]] = !{!"llvm.loop.distribute.followup_all", ![[MUSTPROGRESS]], ![[VECTORIZE_ENABLE]], ![[FP_UNSAFE_ENABLE]]}
 // CHECK: ![[JAM_UNROLL]] = distinct !{![[JAM_UNROLL]], ![[MUSTPROGRESS]], ![[JAM_COUNT_2:[0-9]+]], ![[JAM_FOLLOWUP_OUTER:[0-9]+]]}
 // CHECK: ![[JAM_COUNT_2]] = !{!"llvm.loop.unroll_and_jam.count", i32 2}
 // CHECK: ![[JAM_FOLLOWUP_OUTER]] = !{!"llvm.loop.unroll_and_jam.followup_outer", ![[MUSTPROGRESS]], ![[UNROLL_COUNT_4]], ![[JAM_DISABLE:[0-9]+]]}

@@ -5744,6 +5744,7 @@ private:
     mlir::BoolAttr vectorizePredicate; // vectorize.predicateEnable
     mlir::BoolAttr vectorizeScalable;  // vectorize.scalableEnable
     mlir::IntegerAttr vectorizeWidth;  // vectorize.width
+    mlir::BoolAttr fpUnsafeEnable;     // vectorize.fp_unsafe.enable
     mlir::LLVM::LoopAnnotationAttr vectorizeFollowup;
     mlir::IntegerAttr interleaveCount; // interleave.count
 
@@ -5778,6 +5779,7 @@ private:
       take(vectorizePredicate, other.vectorizePredicate);
       take(vectorizeScalable, other.vectorizeScalable);
       take(vectorizeWidth, other.vectorizeWidth);
+      take(fpUnsafeEnable, other.fpUnsafeEnable);
       take(vectorizeFollowup, other.vectorizeFollowup);
       take(interleaveCount, other.interleaveCount);
       take(unrollDisable, other.unrollDisable);
@@ -5799,10 +5801,10 @@ private:
       using namespace mlir::LLVM;
       LoopVectorizeAttr vectorize;
       if (vectorizeDisable || vectorizePredicate || vectorizeScalable ||
-          vectorizeWidth || vectorizeFollowup)
+          vectorizeWidth || fpUnsafeEnable || vectorizeFollowup)
         vectorize = LoopVectorizeAttr::get(
             ctx, vectorizeDisable, vectorizePredicate, vectorizeScalable,
-            vectorizeWidth, /*fpUnsafeEnable=*/{}, /*followupVectorized=*/{},
+            vectorizeWidth, fpUnsafeEnable, /*followupVectorized=*/{},
             /*followupEpilogue=*/{}, vectorizeFollowup);
 
       LoopInterleaveAttr interleave;
@@ -6011,6 +6013,7 @@ private:
         (scalable && !scalable.getValue() && width != 1)) {
       vectorizeEnabled = true;
       args.vectorizeDisable = builder.getBoolAttr(false);
+      args.fpUnsafeEnable = builder.getBoolAttr(true);
     }
 
     // Apply all loop properties to the vectorized loop. If vectorization is

@@ -3,19 +3,12 @@
 
 ; Tests for llvm.loop.vectorize.fp_unsafe metadata.
 
-; Test 1: no fp_unsafe hint - default, FP reordering allowed.
+; Test 1: no fp_unsafe hint - reordering not allowed, loop not vectorized.
+; UTC_ARGS: --disable
 define float @fp_reduction_no_hint(ptr %A, i64 %n) {
 ; CHECK-LABEL: define float @fp_reduction_no_hint(
 ; CHECK-SAME: ptr [[A:%.*]], i64 [[N:%.*]]) {
-; CHECK:  [[ENTRY:.*:]]
-; CHECK:  [[VECTOR_PH:.*:]]
-; CHECK:  [[VECTOR_BODY:.*:]]
-; CHECK:  [[MIDDLE_BLOCK:.*:]]
-; CHECK:    [[TMP4:%.*]] = call float @llvm.vector.reduce.fadd.v4f32(float -0.000000e+00, <4 x float> [[TMP2:%.*]])
-; CHECK:  [[SCALAR_PH:.*:]]
-; CHECK:  [[LOOP:.*:]]
-; CHECK:  [[EXIT:.*:]]
-;
+; CHECK-NOT:    vector.body
 entry:
   br label %loop
 
@@ -33,6 +26,7 @@ exit:
   ret float %sum.next
 }
 
+; UTC_ARGS: --enable
 ; Test 2: fp_unsafe.enable - relaxation explicitly allowed.
 define float @fp_reduction_fp_unsafe_enable(ptr %A, i64 %n) {
 ; CHECK-LABEL: define float @fp_reduction_fp_unsafe_enable(
