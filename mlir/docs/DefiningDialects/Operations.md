@@ -681,11 +681,126 @@ MyOp::build(::mlir::OpBuilder &builder, ::mlir::OperationState &state,
 
 Functions to parse and print the operation's custom assembly form.
 
+### Op rules
+
+Many op verifiers check how the op's attributes, properties, operands, and
+results relate to each other. For example, an attribute is only allowed for
+some types, two flags cannot be combined, or an operand is required for one
+enum case. Such checks can be listed in the `rules` field of the op instead of
+being written in C++:
+
+```tablegen
+include "mlir/IR/OpRules.td"
+
+def MyOp : MyDialect_Op<"my_op"> {
+  let arguments = (ins AnyFloat:$src,
+                       DefaultValuedAttr<RoundingModeAttr, "RoundingMode::NONE">:$rnd,
+                       UnitAttr:$relu, UnitAttr:$ftz, Optional<I32>:$seed);
+  let results = (outs AnyFloat:$res);
+  let rules = [
+    Require<Neg<AttrOf<"rnd", ["none"]>>>,
+    When<IsSet<"relu">, Neg<IsSet<"ftz">>>,
+    When<HasType<"res", [F16, BF16]>, AttrOf<"rnd", ["rn"]>>,
+    When<AttrOf<"rnd", ["rs"]>, IsSet<"seed">>,
+  ];
+}
+```
+
+There are two kinds of rules:
+
+* `Require<pred, msg = "">`: `pred` must hold.
+* `When<cond, pred, msg = "">`: `pred` must hold whenever `cond` holds.
+
+If `pred` is a conjunction, each part is checked and reported separately. A
+non-empty `msg` replaces the generated error message. `{{...}}` placeholders in
+it stream C++ values, with the same substitutions as in `RuleLeaf` below.
+
+Conditions are built from the following leaves, combined with `And`, `Or`, and
+`Neg`:
+
+| Leaf | Holds if |
+| :--- | -------- |
+| `AttrOf<"x", ["a", "b"]>` | the enum or integer attribute or property `x` has one of the values. Enum cases are spelled by keyword or C++ symbol, and integers as strings (`["8", "16"]`). `"x.p"` reads the integer parameter `p` of the `AttrDef` attribute `x`. |
+| `IsSet<"x">` | the unit or bool attribute or property `x` is set, the optional attribute, property, operand, or result `x` is present, or the variadic operand or result `x` is non-empty |
+| `HasType<"x", [types]>` | the type of the operand or result `x`, or the type attribute `x`, satisfies one of the type constraints |
+| `SizeInRange<"x", min, max>` | the variadic operand or result `x`, or the array attribute `x`, has between `min` and `max` elements |
+| `RuleLeaf<pred, summary, errorMessage = "">` | the C++ predicate `pred` holds |
+
+`mlir-tblgen` checks the rules against the op: unknown names, leaves that do
+not apply to the kind of argument, and unknown enum cases are build errors. The
+checks run in `verifyInvariants`, after the argument, result, and `PredOpTrait`
+constraints, with generated error messages such as
+
+```
+'my_dialect.my_op' op 'rnd' must be rn when the type of 'res' is 16-bit float or bfloat16 type, but got 'rnd' = rz
+```
+
+The rules are also listed in the generated op documentation.
+
+#### Custom leaves
+
+`RuleLeaf` covers checks that the built-in leaves cannot express. In `pred`,
+`$_op` is the op and `$x` is the getter of the argument, result, region, or
+successor `x`. `summary` is a sentence that is true when the leaf holds, with
+names in backticks. It is used in the documentation, inside conditions, and in
+the default error "failed to verify that <summary>". A non-empty `errorMessage`
+replaces that error and can stream values with `{{...}}`:
+
+```tablegen
+def BoundsOrdered : RuleLeaf<"$lowerBound <= $upperBound",
+    "`lowerBound` is at most `upperBound`",
+    "expected `lowerBound` ({{$lowerBound}}) to be at most `upperBound` "
+    "({{$upperBound}})">;
+
+class IsPowerOfTwo<string name> : RuleLeaf<
+    "::llvm::isPowerOf2_64($" # name # ")", "`" # name # "` is a power of two">;
+
+let rules = [
+  Require<BoundsOrdered>,
+  When<IsSet<"vectorize">, IsPowerOfTwo<"tileSize">>,
+];
+```
+
+The C++ code of a `RuleLeaf` is only checked when the generated code is
+compiled, and it must handle absent optional values itself.
+
+#### Deferred rules
+
+A rule that uses a `RuleLeaf` with a `verifyMethodName` is not checked by the
+verifier. Instead, ODS generates the method
+`::llvm::LogicalResult <verifyMethodName>(<verifyMethodArgs>)`, which checks
+all such rules in order. Nothing calls this method automatically. The op or
+dialect calls it, for example from `verifyRegions()` for checks that read nested
+ops, or from a pass that knows the limits of the target:
+
+```tablegen
+class DeviceLimit<code pred, string summary, string errorMessage = "">
+    : RuleLeaf<pred, summary, errorMessage> {
+  let verifyMethodName = "verifyDeviceLimits";
+  let verifyMethodArgs = (ins "uint64_t":$maxSharedMemory);
+}
+
+def FitsSharedMemory : DeviceLimit<"$size <= $maxSharedMemory",
+    "`size` fits in shared memory",
+    "requested {{$size}} bytes of shared memory, but the device has "
+    "{{$maxSharedMemory}}">;
+
+def AllocSharedOp : MyDialect_Op<"alloc_shared"> {
+  let arguments = (ins I64Attr:$size);
+  let rules = [Require<FitsSharedMemory>];
+}
+```
+
+This generates `::llvm::LogicalResult verifyDeviceLimits(uint64_t
+maxSharedMemory)`, in which `$maxSharedMemory` refers to the method argument.
+All leaves with the same `verifyMethodName` must declare the same
+`verifyMethodArgs`, and a rule cannot use the leaves of two methods.
+
 ### Custom verifier code
 
 Verification code will be automatically generated for
-[constraints](#constraints) specified on various entities of the op. To perform
-_additional_ verification, you can use
+[constraints](#constraints) and [rules](#op-rules) specified on various entities
+of the op. To perform _additional_ verification, you can use
 
 ```tablegen
 let hasVerifier = 1;
@@ -706,7 +821,7 @@ The verification of an operation involves several steps,
 
 1. StructuralOpTrait will be verified first, they can be run independently.
 2. `verifyInvariants` which is constructed by ODS, it verifies the type,
-   attributes, .etc.
+   attributes, .etc., followed by the [op rules](#op-rules).
 3. Other Traits/Interfaces that have marked their verifier as `verifyTrait` or
    `verifyWithRegions=0`.
 4. Custom verifier which is defined in the op and has been marked `hasVerifier=1`

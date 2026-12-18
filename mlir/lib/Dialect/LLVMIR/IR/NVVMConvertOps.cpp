@@ -288,45 +288,6 @@ LogicalResult ConvertF8x2ToBF16x2Op::verify() {
 // Stochastic Rounding Conversion Ops
 //===----------------------------------------------------------------------===//
 
-static LogicalResult verifyConvertF32x2ToFP16x2Op(Twine dstType,
-                                                  FPRoundingMode rnd,
-                                                  bool hasRandomBits,
-                                                  bool hasPzo, Operation *op) {
-  static constexpr FPRoundingMode validRndModes[] = {
-      FPRoundingMode::RN, FPRoundingMode::RZ, FPRoundingMode::RS};
-
-  if (!llvm::is_contained(validRndModes, rnd)) {
-    return op->emitOpError(
-               "Only RN, RZ, and RS rounding modes are supported for "
-               "conversions from f32x2 to ")
-           << dstType << ".";
-  }
-
-  if (rnd == FPRoundingMode::RS) {
-    if (!hasRandomBits)
-      return op->emitOpError("random_bits is required for RS rounding mode.");
-    if (hasPzo)
-      return op->emitOpError("pzo not supported for RS rounding mode.");
-  } else {
-    if (hasRandomBits) {
-      return op->emitOpError(
-          "random_bits not supported for RN and RZ rounding modes.");
-    }
-  }
-
-  return success();
-}
-
-LogicalResult ConvertF32x2ToF16x2Op::verify() {
-  return verifyConvertF32x2ToFP16x2Op(
-      "f16x2", getRnd(), getRandomBits() ? true : false, getPzo(), *this);
-}
-
-LogicalResult ConvertF32x2ToBF16x2Op::verify() {
-  return verifyConvertF32x2ToFP16x2Op(
-      "bf16x2", getRnd(), getRandomBits() ? true : false, getPzo(), *this);
-}
-
 LogicalResult ConvertF32x4ToF8x4Op::verify() {
   mlir::MLIRContext *ctx = getContext();
 

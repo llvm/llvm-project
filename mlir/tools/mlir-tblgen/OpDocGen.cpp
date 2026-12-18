@@ -19,6 +19,7 @@
 #include "mlir/TableGen/Attribute.h"
 #include "mlir/TableGen/EnumInfo.h"
 #include "mlir/TableGen/GenInfo.h"
+#include "mlir/TableGen/OpRule.h"
 #include "mlir/TableGen/Operator.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SetVector.h"
@@ -233,6 +234,22 @@ static StringRef resolveAttrDescription(const Attribute &attr) {
   return description;
 }
 
+/// Emits the op's declarative rules as a collapsed list.
+static void emitOpRulesDoc(const Operator &op, raw_ostream &os) {
+  OpRules rules(op);
+  if (rules.empty())
+    return;
+
+  os << formatv("\n<details><summary>Verification rules ({0})</summary>\n",
+                rules.getDocs().size())
+     << (allowHugoSpecificFeatures ? "{{% markdown %}}\n" : "\n");
+  for (const std::string &doc : rules.getDocs())
+    os << "- " << doc << "\n";
+  os << "\n"
+     << (allowHugoSpecificFeatures ? "{{% /markdown %}}\n" : "")
+     << "</details>\n";
+}
+
 static void emitOpDoc(const Operator &op, raw_ostream &os) {
   std::string classNameStr = op.getQualCppClassName();
   StringRef className = classNameStr;
@@ -308,6 +325,8 @@ static void emitOpDoc(const Operator &op, raw_ostream &os) {
     for (const auto &it : op.getSuccessors())
       emitNamedConstraint(it, os);
   }
+
+  emitOpRulesDoc(op, os);
 
   os << "\n";
 }
