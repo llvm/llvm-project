@@ -284,7 +284,7 @@ bool ICF::constantEq(const InputSection *secA, ArrayRef<Rela> ra,
     if (da->section->kind() != db->section->kind())
       return false;
 
-    // Relocations referring to InputSections are constant-equal if their
+    // Relocations referring to direct sections are constant-equal if their
     // section offsets are equal.
     if (da->section->isDirectToOS()) {
       if (da->value + addA == db->value + addB)
@@ -329,9 +329,9 @@ void ICF::hashRelocs(const InputSection &sec, ArrayRef<Rela> rels, uint64_t &h,
       continue;
     }
     h = mix(h, d->value + addend);
-    if (!d->section || !d->section->isDirectToOS())
+    InputSection *is = d->section;
+    if (!is || !is->isDirectToOS())
       continue;
-    auto *is = cast<InputSection>(d->section);
     // A candidate's eqClass[0] - eqClassBase is its index in sections.
     if (is->eqClass[0] >= eqClassBase)
       edges.push_back(is->eqClass[0] - eqClassBase);
@@ -384,13 +384,11 @@ bool ICF::variableEq(const InputSection *secA, ArrayRef<Rela> ra,
     auto *da = cast<Defined>(&sa);
     auto *db = cast<Defined>(&sb);
 
-    // We already dealt with absolute and non-InputSection symbols in
-    // constantEq, and for InputSections we have already checked everything
-    // except the equivalence class.
-    if (!da->section || !da->section->isDirectToOS())
+    // constantEq has dealt with absolute symbols and merge sections. For direct
+    // sections, it has checked everything except the equivalence class.
+    InputSection *x = da->section, *y = db->section;
+    if (!x || !x->isDirectToOS())
       continue;
-    auto *x = cast<InputSection>(da->section);
-    auto *y = cast<InputSection>(db->section);
 
     // Sections that are in the special equivalence class 0, can never be the
     // same in terms of the equivalence class.
@@ -481,7 +479,7 @@ void ICF::run() {
   // unique IDs to ineligible sections. Use eqClassBase as the base for class
   // IDs. Each ineligible section belongs to an equivalence class of its own.
   constexpr size_t chunkSize = 1024;
-  ArrayRef<InputSectionBase *> inputs = ctx.inputSections;
+  ArrayRef<InputSection *> inputs = ctx.inputSections;
   size_t numInputChunks = divideCeil(inputs.size(), chunkSize);
   auto chunkRange = [&](size_t c, size_t total) {
     auto begin = c * chunkSize;
@@ -493,9 +491,9 @@ void ICF::run() {
     auto [begin, end] = chunkRange(c, inputs.size());
     uint32_t n = 0;
     for (size_t i = begin; i != end; ++i) {
-      if (!inputs[i]->isDirectToOS())
+      InputSection *s = inputs[i];
+      if (!s->isDirectToOS())
         continue;
-      auto *s = cast<InputSection>(inputs[i]);
       if (isEligible(s)) {
         s->eqClass[0] = eqClassBase;
         ++n;
@@ -521,10 +519,8 @@ void ICF::run() {
     auto [begin, end] = chunkRange(c, inputs.size());
     auto idx = firstIdx[c];
     for (size_t i = begin; i != end; ++i) {
-      if (!inputs[i]->isDirectToOS())
-        continue;
-      auto *s = cast<InputSection>(inputs[i]);
-      if (s->eqClass[0] == eqClassBase) {
+      InputSection *s = inputs[i];
+      if (s->isDirectToOS() && s->eqClass[0] == eqClassBase) {
         s->eqClass[0] += idx;
         sections[idx++] = s;
       }
@@ -627,11 +623,11 @@ void ICF::run() {
   // Print classes in input order, independent of the hash.
   if (ctx.arg.printIcfSections) {
     DenseMap<InputSection *, SmallVector<InputSection *, 0>> folded;
-    for (InputSectionBase *sec : ctx.inputSections)
-      if (auto *s = dyn_cast<InputSection>(sec); s && s->repl != s)
-        folded[s->repl].push_back(s);
-    for (InputSectionBase *sec : ctx.inputSections) {
-      auto it = folded.find(dyn_cast<InputSection>(sec));
+    for (InputSection *sec : ctx.inputSections)
+      if (sec->repl != sec)
+        folded[sec->repl].push_back(sec);
+    for (InputSection *sec : ctx.inputSections) {
+      auto it = folded.find(sec);
       if (it == folded.end())
         continue;
       Msg(ctx) << "selected section " << sec;
@@ -643,11 +639,10 @@ void ICF::run() {
   // Change Defined symbol's section field to the canonical one.
   auto fold = [](Symbol *sym) {
     if (auto *d = dyn_cast<Defined>(sym))
-      if (auto *sec = dyn_cast_or_null<InputSection>(d->section))
-        if (sec->repl != d->section) {
-          d->section = sec->repl;
-          d->folded = true;
-        }
+      if (d->section && d->section->repl != d->section) {
+        d->section = d->section->repl;
+        d->folded = true;
+      }
   };
   parallelForEach(ctx.symtab->getSymbols(), fold);
   parallelForEach(ctx.objectFiles, [&](ELFFileBase *file) {

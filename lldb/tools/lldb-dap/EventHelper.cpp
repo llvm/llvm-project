@@ -342,7 +342,7 @@ llvm::Error SendThreadStoppedEvent(DAP &dap, bool on_entry) {
     if (!dap.thread_ids.contains(tid))
       SendThreadExitedEvent(dap, tid);
 
-  dap.RunStopCommands();
+  dap.RunStopCommands(focused_thread);
 
   return Error::success();
 }

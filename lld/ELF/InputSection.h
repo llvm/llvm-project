@@ -32,7 +32,7 @@ class SyntheticSection;
 class ObjFile;
 class OutputSection;
 
-// Returned by InputSectionBase::relsOrRelas. At least two members are empty.
+// Returned by InputSection::relsOrRelas. At least two members are empty.
 template <class ELFT> struct RelsOrRelas {
   Relocs<typename ELFT::Rel> rels;
   Relocs<typename ELFT::Rela> relas;
@@ -73,11 +73,11 @@ public:
   };
 
   struct ObjMsg {
-    const InputSectionBase *sec;
+    const InputSection *sec;
     uint64_t offset;
   };
   struct SrcMsg {
-    const InputSectionBase &sec;
+    const InputSection &sec;
     const Symbol &sym;
     uint64_t offset;
   };
@@ -102,16 +102,26 @@ public:
   // but may be an InputFile of InternalKind (for a synthetic section).
   InputFile *file;
 
-  StringRef name;
+  // The output section this section is assigned to, or the placeholder of a
+  // section class. For .eh_frame and merge sections, use getOutputSection().
+  OutputSection *parent = nullptr;
+
+  uint64_t size;
+
+  // Offset in the output section, set by assignAddresses.
+  uint64_t outSecOff = 0;
+
+  mutable const uint8_t *content_;
 
   // These corresponds to the fields in Elf_Shdr.
   uint64_t flags;
   uint32_t type;
-  uint32_t link = 0;
-  uint32_t info = 0;
-  uint32_t entsize;
-  // log2 of sh_addralign.
-  uint8_t p2align;
+
+  // Section index of the relocation section if exists.
+  uint32_t relSecIdx = 0;
+
+  // Index in file's section headers; 0 if the section has no header.
+  uint32_t shndx = 0;
 
   Kind sectionKind;
   // 0 (dead) or 1 (live).
@@ -134,14 +144,16 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   uint8_t implicitAddends : 1;
 
-  mutable bool compressed = false;
+  LLVM_PREFERRED_TYPE(bool)
+  mutable uint8_t compressed : 1;
 
-  // The output section this section is assigned to, or the placeholder of a
-  // section class. For .eh_frame and merge sections, use getOutputSection().
-  OutputSection *parent = nullptr;
+  // log2 of sh_addralign.
+  uint8_t p2align;
 
-  // Section index of the relocation section if exists.
-  uint32_t relSecIdx = 0;
+  // Members above are frequently accessed and fit in a cache line.
+
+  StringRef name;
+  uint32_t entsize;
 
   // Getter when the dynamic type is ObjFile.
   ObjFile *getFile() const;
@@ -177,9 +189,6 @@ public:
     bytesDropped += num;
   }
 
-  mutable const uint8_t *content_;
-  uint64_t size;
-
   void trim() {
     if (bytesDropped) {
       size -= bytesDropped;
@@ -196,9 +205,9 @@ public:
     return content();
   }
 
-  // The next member in the section group if this section is in a group. This is
-  // used by --gc-sections.
-  InputSectionBase *nextInSectionGroup = nullptr;
+  // The section index of the next member if this section is in a group, or 0.
+  // This is used by --gc-sections.
+  uint32_t nextInSectionGroup = 0;
 
   template <class ELFT> RelsOrRelas<ELFT> relsOrRelas() const;
 
@@ -213,10 +222,13 @@ public:
   // Returns the size of this section (even if this is a common or BSS.)
   size_t getSize() const;
 
+  uint32_t link() const;
+  uint32_t info() const;
+
   InputSection *getLinkOrderDep() const;
 
   // If this is a static relocation section, the section it applies to.
-  InputSectionBase *getRelocatedSection() const;
+  InputSection *getRelocatedSection() const;
 
   // Get a symbol that encloses this offset from within the section. If type is
   // not zero, return a symbol with the specified type.
@@ -279,12 +291,6 @@ public:
 
   OutputSection *getParent() const { return parent; }
 
-  // This variable has two usages. Initially, it represents an index in the
-  // OutputSection's InputSection list, and is used when ordering SHF_LINK_ORDER
-  // sections. After assignAddresses is called, it represents the offset from
-  // the beginning of the output section this section was assigned to.
-  uint64_t outSecOff = 0;
-
   // Each section knows how to relocate itself. These functions apply
   // relocations, assuming that `buf` points to this section's copy in
   // the mmap'ed output buffer.
@@ -336,14 +342,14 @@ static_assert(sizeof(SectionPiece) == 16, "SectionPiece is too big");
 constexpr unsigned mergeValueShift = 32;
 
 // This corresponds to a SHF_MERGE section of an input file.
-class MergeInputSection : public InputSectionBase {
+class MergeInputSection : public InputSection {
 public:
   MergeInputSection(ObjFile &f, const llvm::object::ELF64LE::Shdr &header,
                     StringRef name);
   MergeInputSection(Ctx &, StringRef name, uint32_t type, uint64_t flags,
                     uint64_t entsize, ArrayRef<uint8_t> data);
 
-  static bool classof(const InputSectionBase *s) { return s->kind() == Merge; }
+  static bool classof(const InputSection *s) { return s->kind() == Merge; }
   void splitIntoPieces();
 
   // Translate an offset in the input section to an offset in the parent
@@ -384,7 +390,7 @@ struct EhSectionPiece {
                  uint32_t cie)
       : inputOff(off), size(size), firstRelocation(firstRelocation), cie(cie) {}
 
-  ArrayRef<uint8_t> data(const InputSectionBase &sec) const {
+  ArrayRef<uint8_t> data(const InputSection &sec) const {
     return {sec.content().data() + inputOff, size};
   }
 
@@ -397,13 +403,11 @@ struct EhSectionPiece {
 };
 
 // This corresponds to a .eh_frame section of an input file.
-class EhInputSection : public InputSectionBase {
+class EhInputSection : public InputSection {
 public:
   EhInputSection(ObjFile &f, const llvm::object::ELF64LE::Shdr &header,
                  StringRef name);
-  static bool classof(const InputSectionBase *s) {
-    return s->kind() == EHFrame;
-  }
+  static bool classof(const InputSection *s) { return s->kind() == EHFrame; }
   template <llvm::endianness E> void split();
   void preprocessRelocs();
 
@@ -433,16 +437,16 @@ public:
   // Next potential spill location for the same source input section.
   PotentialSpillSection *next = nullptr;
 
-  PotentialSpillSection(const InputSectionBase &source,
+  PotentialSpillSection(const InputSection &source,
                         InputSectionDescription &isd);
 
-  static bool classof(const InputSectionBase *sec) {
-    return sec->kind() == InputSectionBase::Spill;
+  static bool classof(const InputSection *sec) {
+    return sec->kind() == InputSection::Spill;
   }
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 152, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 144, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {
@@ -451,7 +455,7 @@ public:
   SyntheticSection(Ctx &ctx, StringRef name, uint32_t type, uint64_t flags,
                    uint32_t addralign)
       : InputSection(ctx.internalFile, name, type, flags, addralign,
-                     /*entsize=*/0, {}, InputSectionBase::Synthetic),
+                     /*entsize=*/0, {}, InputSection::Synthetic),
         ctx(ctx) {}
 
   virtual ~SyntheticSection() = default;
@@ -463,8 +467,8 @@ public:
   virtual void finalizeContents() {}
   virtual void writeTo(uint8_t *buf) = 0;
 
-  static bool classof(const InputSectionBase *sec) {
-    return sec->kind() == InputSectionBase::Synthetic;
+  static bool classof(const InputSection *sec) {
+    return sec->kind() == InputSection::Synthetic;
   }
 };
 
@@ -473,18 +477,15 @@ inline bool isStaticRelSecType(uint32_t type) {
          type == llvm::ELF::SHT_REL;
 }
 
-inline bool isDebugSection(const InputSectionBase &sec) {
+inline bool isDebugSection(const InputSection &sec) {
   return (sec.flags & llvm::ELF::SHF_ALLOC) == 0 &&
          sec.name.starts_with(".debug");
 }
 
-std::string toStr(elf::Ctx &, const elf::InputSectionBase *);
-const ELFSyncStream &operator<<(const ELFSyncStream &,
-                                const InputSectionBase *);
-const ELFSyncStream &operator<<(const ELFSyncStream &,
-                                InputSectionBase::ObjMsg &&);
-const ELFSyncStream &operator<<(const ELFSyncStream &,
-                                InputSectionBase::SrcMsg &&);
+std::string toStr(elf::Ctx &, const elf::InputSection *);
+const ELFSyncStream &operator<<(const ELFSyncStream &, const InputSection *);
+const ELFSyncStream &operator<<(const ELFSyncStream &, InputSection::ObjMsg &&);
+const ELFSyncStream &operator<<(const ELFSyncStream &, InputSection::SrcMsg &&);
 } // namespace elf
 } // namespace lld
 
