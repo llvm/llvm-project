@@ -4388,9 +4388,9 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
       // Combine the host and device modules before either of them is lowered.
       if (Phase == phases::Compile &&
           HostAction->getType() == types::TY_LLVM_BC &&
-          Args.hasArg(options::OPT_clangir_offload_merge) &&
           Args.hasFlag(options::OPT_fclangir, options::OPT_fno_clangir,
-                       false)) {
+                       false) &&
+          Args.hasArg(options::OPT_clangir_offload_merge)) {
         if (Kind != Action::OFK_Cuda || DeviceActions.size() != 1 ||
             Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc,
                          false)) {
