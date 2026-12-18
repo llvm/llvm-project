@@ -1101,6 +1101,34 @@ void MachineFunction::moveAdditionalCallInfo(const MachineInstr *Old,
   }
 }
 
+void MachineFunction::mergeCallSiteInfo(const MachineInstr *MI,
+                                        const MachineInstr *Other) {
+  assert(MI->shouldUpdateAdditionalCallInfo() &&
+         Other->shouldUpdateAdditionalCallInfo() &&
+         "Call info refers only to call (MI) candidates or "
+         "candidates inside bundles");
+
+  CallSiteInfoMap::iterator CSIt = getCallSiteInfo(getCallInstr(MI));
+  if (CSIt == CallSitesInfo.end())
+    return;
+
+  // The callees of the merged call are known only if they are known for both
+  // calls.
+  SmallVectorImpl<Function *> &Callees = CSIt->second.Callees;
+  CallSiteInfoMap::iterator OtherCSIt = getCallSiteInfo(getCallInstr(Other));
+  if (OtherCSIt == CallSitesInfo.end() || OtherCSIt->second.Callees.empty()) {
+    Callees.clear();
+  } else if (!Callees.empty()) {
+    for (Function *Callee : OtherCSIt->second.Callees) {
+      if (!is_contained(Callees, Callee))
+        Callees.push_back(Callee);
+    }
+  }
+
+  if (!needsCallSiteInfo(CSIt->second))
+    CallSitesInfo.erase(CSIt);
+}
+
 void MachineFunction::setDebugInstrNumberingCount(unsigned Num) {
   DebugInstrNumberingCount = Num;
 }
