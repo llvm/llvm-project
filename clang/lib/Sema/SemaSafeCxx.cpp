@@ -5245,12 +5245,38 @@ namespace {
 class SafeCxxSendSync {
   Sema &S;
   SourceLocation Loc;
-  /// The classes being derived, and whether for sync; a class that contains
-  /// itself (through a borrow) is assumed to have the property.
-  llvm::SmallPtrSet<const void *, 8> InProgress;
+  /// The classes being asked about, and whether for sync; a class reached
+  /// again from itself is assumed to have the property. Shared with the
+  /// queries that an attribute's condition starts.
+  llvm::SmallPtrSet<const void *, 8> &InProgress;
+
+  /// The value of the condition \p Cond of an unsafe::send or unsafe::sync
+  /// attribute on \p RD, a class instantiated from a template, where the
+  /// condition is still written in terms of the template's parameters.
+  bool evaluateDependentCondition(const CXXRecordDecl *RD, const Expr *Cond) {
+    auto *Entity = const_cast<CXXRecordDecl *>(RD);
+    Sema::InstantiatingTemplate Inst(S, Loc, Entity);
+    if (Inst.isInvalid())
+      return false;
+    MultiLevelTemplateArgumentList Args =
+        S.getTemplateInstantiationArgs(Entity);
+    ExprResult Result;
+    {
+      Sema::ContextRAII SwitchContext(S, Entity);
+      EnterExpressionEvaluationContext ConstantEvaluated(
+          S, Sema::ExpressionEvaluationContext::ConstantEvaluated);
+      Result = S.SubstExpr(const_cast<Expr *>(Cond), Args);
+      if (Result.isUsable() && !Result.get()->isTypeDependent())
+        Result = S.PerformContextuallyConvertToBool(Result.get());
+    }
+    bool Value = false;
+    return Result.isUsable() && !Result.get()->isValueDependent() &&
+           Result.get()->EvaluateAsBooleanCondition(Value, S.Context) && Value;
+  }
 
 public:
-  SafeCxxSendSync(Sema &S, SourceLocation Loc) : S(S), Loc(Loc) {}
+  SafeCxxSendSync(Sema &S, SourceLocation Loc)
+      : S(S), Loc(Loc), InProgress(S.SafeCxxSendSyncInProgress) {}
 
   bool get(QualType T, bool Sync) {
     ASTContext &Context = S.Context;
@@ -5295,17 +5321,25 @@ public:
       HasAttr = true;
       Cond = A->getCond();
     }
-    if (HasAttr) {
-      if (!Cond)
-        return true;
-      bool Value = false;
-      return !Cond->isValueDependent() &&
-             Cond->EvaluateAsBooleanCondition(Value, Context) && Value;
-    }
-
     const void *Key =
         llvm::PointerIntPair<const CXXRecordDecl *, 1, bool>(RD, Sync)
             .getOpaqueValue();
+    if (HasAttr) {
+      if (!Cond)
+        return true;
+      if (!Cond->isValueDependent()) {
+        bool Value = false;
+        return Cond->EvaluateAsBooleanCondition(Value, Context) && Value;
+      }
+      if (RD->isDependentContext())
+        return false;
+      if (!InProgress.insert(Key).second)
+        return true;
+      bool Result = evaluateDependentCondition(RD, Cond);
+      InProgress.erase(Key);
+      return Result;
+    }
+
     if (!InProgress.insert(Key).second)
       return true;
     bool Result =

@@ -840,6 +840,33 @@ static void instantiateDependentMallocSpanAttr(Sema &S,
     New->addAttr(Attr->clone(S.getASTContext()));
 }
 
+/// The condition of unsafe::send or unsafe::sync is substituted when the
+/// property is asked for (Sema::isSafeCxxSendOrSync), not when the class is
+/// instantiated. It usually asks whether a template argument is send, and
+/// while the class is being instantiated that argument may still be
+/// incomplete: a class that holds a vector of itself. Such an attribute is
+/// copied to \p New with its condition as written; returns whether
+/// \p TmplAttr was one.
+static bool instantiateSafeCxxSendSyncAttrLazily(ASTContext &Context,
+                                                 const Attr *TmplAttr,
+                                                 Decl *New) {
+  const Expr *Cond = nullptr;
+  bool Present = false;
+  if (const auto *Send = dyn_cast<SafeCxxSendAttr>(TmplAttr)) {
+    Cond = Send->getCond();
+    Present = New->hasAttr<SafeCxxSendAttr>();
+  } else if (const auto *Sync = dyn_cast<SafeCxxSyncAttr>(TmplAttr)) {
+    Cond = Sync->getCond();
+    Present = New->hasAttr<SafeCxxSyncAttr>();
+  }
+  if (!Cond || !Cond->isValueDependent())
+    return false;
+  // The declaration and the definition of a specialization both come here.
+  if (!Present)
+    New->addAttr(TmplAttr->clone(Context));
+  return true;
+}
+
 void Sema::InstantiateAttrsForDecl(
     const MultiLevelTemplateArgumentList &TemplateArgs, const Decl *Tmpl,
     Decl *New, LateInstantiatedAttrVec *LateAttrs,
@@ -850,6 +877,9 @@ void Sema::InstantiateAttrsForDecl(
     // since the previous instantiation.
     for (const auto *TmplAttr : Tmpl->attrs()) {
       if (!isRelevantAttr(*this, New, TmplAttr))
+        continue;
+
+      if (instantiateSafeCxxSendSyncAttrLazily(Context, TmplAttr, New))
         continue;
 
       // FIXME: If any of the special case versions from InstantiateAttrs become
@@ -969,6 +999,9 @@ void Sema::InstantiateAttrs(const MultiLevelTemplateArgumentList &TemplateArgs,
                                                  Destructor, New, Context);
       continue;
     }
+
+    if (instantiateSafeCxxSendSyncAttrLazily(Context, TmplAttr, New))
+      continue;
 
     if (const auto *EnableIf = dyn_cast<EnableIfAttr>(TmplAttr)) {
       instantiateDependentEnableIfAttr(*this, TemplateArgs, EnableIf, Tmpl,

@@ -9243,6 +9243,14 @@ public:
   /// array or slice is either if its element is.
   bool isSafeCxxSendOrSync(SourceLocation Loc, QualType T, bool Sync);
 
+  /// The classes whose send or sync property is being worked out, each
+  /// paired with which of the two. The condition of an unsafe::send
+  /// attribute asks about other types through the type traits, which start
+  /// a new query; this set is what lets a nested query see that it has come
+  /// back to a class already being asked about. Such a class is taken to
+  /// have the property (a class may hold a vector of itself).
+  llvm::SmallPtrSet<const void *, 8> SafeCxxSendSyncInProgress;
+
   /// Safe C++: `T~is_send` or `T~is_sync`, \p Trait naming which.
   ExprResult ActOnSafeCxxTypeTraitSuffix(SourceLocation Loc, ParsedType T,
                                          IdentifierInfo *Trait,
