@@ -12,6 +12,7 @@
 #include <cassert>
 #include <limits>
 #include <optional>
+#include <tuple>
 #include <unordered_map>
 
 #include "lldb/Core/Debugger.h"
@@ -40,7 +41,6 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/IntervalMap.h"
 #include "llvm/ADT/PointerUnion.h"
-#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Object/Decompressor.h"
@@ -2099,18 +2099,29 @@ public:
 };
 }
 
-/// Maps a section name to every section with that name in a section list,
-/// child sections included. Each name's sections are in depth-first order, so
-/// that when several of them match, FindMatchingSection returns the one that
-/// is found first in the list.
-using SectionsByName =
-    llvm::DenseMap<llvm::StringRef, llvm::SmallVector<SectionSP, 1>>;
+/// The attributes of a section that FindMatchingSection compares. Whether the
+/// section is thread-specific is an unsigned, not a bool, because DenseMap
+/// cannot hash a bool.
+using SectionKey =
+    std::tuple<llvm::StringRef, unsigned, uint32_t, addr_t, addr_t, uint32_t>;
 
-static void AddSectionsByName(const SectionList &section_list,
-                              SectionsByName &sections_by_name) {
+static SectionKey GetSectionKey(const SectionSP &section_sp) {
+  return {section_sp->GetName(),        section_sp->IsThreadSpecific(),
+          section_sp->GetPermissions(), section_sp->GetByteSize(),
+          section_sp->GetFileAddress(), section_sp->GetLog2Align()};
+}
+
+/// Maps the attributes that FindMatchingSection compares to the section that
+/// has them in a section list, child sections included. When several sections
+/// have the same attributes, keeps the first one in depth-first order, so
+/// that FindMatchingSection returns the one that is found first in the list.
+using SectionsByKey = llvm::DenseMap<SectionKey, SectionSP>;
+
+static void AddSectionsByKey(const SectionList &section_list,
+                             SectionsByKey &sections_by_key) {
   for (const SectionSP &section_sp : section_list) {
-    sections_by_name[section_sp->GetName()].push_back(section_sp);
-    AddSectionsByName(section_sp->GetChildren(), sections_by_name);
+    sections_by_key.try_emplace(GetSectionKey(section_sp), section_sp);
+    AddSectionsByKey(section_sp->GetChildren(), sections_by_key);
   }
 }
 
@@ -2118,20 +2129,9 @@ static void AddSectionsByName(const SectionList &section_list,
 // doesn't require section names to be unique.  (We use the section index
 // for section IDs, but that isn't guaranteed to be the same in separate
 // debug images.)
-static SectionSP FindMatchingSection(const SectionsByName &sections_by_name,
+static SectionSP FindMatchingSection(const SectionsByKey &sections_by_key,
                                      const SectionSP &section) {
-  auto it = sections_by_name.find(section->GetName());
-  if (it == sections_by_name.end())
-    return nullptr;
-  for (const SectionSP &sect : it->second) {
-    if (sect->IsThreadSpecific() == section->IsThreadSpecific() &&
-        sect->GetPermissions() == section->GetPermissions() &&
-        sect->GetByteSize() == section->GetByteSize() &&
-        sect->GetFileAddress() == section->GetFileAddress() &&
-        sect->GetLog2Align() == section->GetLog2Align())
-      return sect;
-  }
-  return nullptr;
+  return sections_by_key.lookup(GetSectionKey(section));
 }
 
 /// Adds every section of \p section_list, child sections included, to
@@ -2388,9 +2388,10 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
   // for every single symbol, that would be expensive, so this map is
   // used to accelerate the process.
   std::unordered_map<lldb::SectionSP, lldb::SectionSP> section_map;
-  // module_section_list's sections by name, so that FindMatchingSection does
-  // not search the whole list for each section. Filled in on first use.
-  SectionsByName module_sections_by_name;
+  // module_section_list's sections by the attributes that FindMatchingSection
+  // compares, so that FindMatchingSection does not search the list for each
+  // section. Filled in on first use.
+  SectionsByKey module_sections_by_key;
 
   unsigned i;
   for (i = 0; i < num_symbols; ++i) {
@@ -2642,11 +2643,11 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
         module_section_list != section_list) {
       auto section_it = section_map.find(symbol_section_sp);
       if (section_it == section_map.end()) {
-        if (module_sections_by_name.empty())
-          AddSectionsByName(*module_section_list, module_sections_by_name);
+        if (module_sections_by_key.empty())
+          AddSectionsByKey(*module_section_list, module_sections_by_key);
         section_it = section_map
                          .emplace(symbol_section_sp,
-                                  FindMatchingSection(module_sections_by_name,
+                                  FindMatchingSection(module_sections_by_key,
                                                       symbol_section_sp))
                          .first;
       }
