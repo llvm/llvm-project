@@ -29,8 +29,8 @@ template <typename Ty> class StaticLoopChunker {
   /// absence of user specified chunk sizes. This implicitly picks a block chunk
   /// size equal to the number of threads in the block and a thread chunk size
   /// equal to one. In contrast to the chunked version we can get away with a
-  /// single loop in this case
-  static void NormalizedLoopNestNoChunk(void (*LoopBody)(Ty, void *), void *Arg,
+  /// single loop in this case.
+  static void normalizedLoopNestNoChunk(void (*LoopBody)(Ty, void *), void *Arg,
                                         Ty NumBlocks, Ty BId, Ty NumThreads,
                                         Ty TId, Ty NumIters,
                                         bool OneIterationPerThread) {
@@ -44,7 +44,6 @@ template <typename Ty> class StaticLoopChunker {
     // to simplify this loop to a conditional.
     if (IV < NumIters) {
       do {
-
         // Execute the loop body.
         LoopBody(IV, Arg);
 
@@ -53,14 +52,13 @@ template <typename Ty> class StaticLoopChunker {
 
         if (OneIterationPerThread)
           return;
-
       } while (IV < NumIters);
     }
   }
 
   /// Generic loop nest that handles block and/or thread distribution in the
   /// presence of user specified chunk sizes (for at least one of them).
-  static void NormalizedLoopNestChunked(void (*LoopBody)(Ty, void *), void *Arg,
+  static void normalizedLoopNestChunked(void (*LoopBody)(Ty, void *), void *Arg,
                                         Ty BlockChunk, Ty NumBlocks, Ty BId,
                                         Ty ThreadChunk, Ty NumThreads, Ty TId,
                                         Ty NumIters,
@@ -74,14 +72,12 @@ template <typename Ty> class StaticLoopChunker {
     // Cover the entire iteration space, assumptions in the caller might allow
     // to simplify this loop to a conditional.
     do {
-
       Ty BlockChunkLeft =
           BlockChunk >= TId * ThreadChunk ? BlockChunk - TId * ThreadChunk : 0;
       Ty ThreadChunkLeft =
           ThreadChunk <= BlockChunkLeft ? ThreadChunk : BlockChunkLeft;
 
       while (ThreadChunkLeft--) {
-
         // Given the blocking it's hard to keep track of what to execute.
         if (IV >= NumIters)
           return;
@@ -96,7 +92,6 @@ template <typename Ty> class StaticLoopChunker {
       }
 
       IV += KernelIteration;
-
     } while (IV < NumIters);
   }
 
@@ -134,11 +129,11 @@ public:
       ASSERT(NumThreads >= NumIters, "Broken assumption");
 
     if (ThreadChunk != 1)
-      NormalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
+      normalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
                                 ThreadChunk, NumThreads, TId, NumIters,
                                 OneIterationPerThread);
     else
-      NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
+      normalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
   }
 
@@ -175,11 +170,11 @@ public:
       ASSERT(NumBlocks >= NumIters, "Broken assumption");
 
     if (BlockChunk != NumThreads)
-      NormalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
+      normalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
                                 ThreadChunk, NumThreads, TId, NumIters,
                                 OneIterationPerThread);
     else
-      NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
+      normalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
   }
 
@@ -230,11 +225,11 @@ public:
       ASSERT(NumBlocks * NumThreads >= NumIters, "Broken assumption");
 
     if (BlockChunk != NumThreads || ThreadChunk != 1)
-      NormalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
+      normalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
                                 ThreadChunk, NumThreads, TId, NumIters,
                                 OneIterationPerThread);
     else
-      NormalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
+      normalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
   }
 };
