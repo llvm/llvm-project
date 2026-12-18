@@ -162,6 +162,7 @@ void Lexer::InitLexer(const char *BufStart, const char *BufPtr,
   }
 
   Is_PragmaLexer = false;
+  AllowReservedUDSuffix = false;
   CurrentConflictMarkerState = CMK_None;
 
   // Start of the file is a start of line.
@@ -1576,8 +1577,8 @@ static bool isUnicodeWhitespace(uint32_t Codepoint) {
 // The mathematical compatibility notation profile extends XID_Start and
 // XID_Continue with mathematical symbols, superscript and subscript digits.
 // https://www.unicode.org/reports/tr31/#Mathematical_Compatibility_Notation
-static bool isMathematicalExtensionID(uint32_t C, const LangOptions &LangOpts,
-                                      bool IsStart, bool &IsExtension) {
+static bool isMathematicalExtensionID(uint32_t C, bool IsStart,
+                                      bool &IsExtension) {
   static const llvm::sys::UnicodeCharSet MathStartChars(
       GeneratedMathematicalNotationProfileIDStartRanges);
   static const llvm::sys::UnicodeCharSet MathContinueChars(
@@ -1607,8 +1608,7 @@ static bool isAllowedIDChar(uint32_t C, const LangOptions &LangOpts,
         GeneratedXIDContinueRanges);
     if (C == '_' || XIDStartChars.contains(C) || XIDContinueChars.contains(C))
       return true;
-    return isMathematicalExtensionID(C, LangOpts, /*IsStart=*/false,
-                                     IsExtension);
+    return isMathematicalExtensionID(C, /*IsStart=*/false, IsExtension);
   } else if (LangOpts.C11) {
     static const llvm::sys::UnicodeCharSet C11AllowedIDChars(
         C11AllowedIDCharRanges);
@@ -1632,8 +1632,7 @@ static bool isAllowedInitiallyIDChar(uint32_t C, const LangOptions &LangOpts,
         GeneratedXIDStartRanges);
     if (XIDStartChars.contains(C))
       return true;
-    return isMathematicalExtensionID(C, LangOpts, /*IsStart=*/true,
-                                     IsExtension);
+    return isMathematicalExtensionID(C, /*IsStart=*/true, IsExtension);
   }
   if (!isAllowedIDChar(C, LangOpts, IsExtension))
     return false;
@@ -2202,14 +2201,14 @@ const char *Lexer::LexUDSuffix(Token &Result, const char *CurPtr,
     return CurPtr;
   }
 
-  // C++11 [lex.ext]p10, [usrlit.suffix]p1: A program containing a ud-suffix
-  // that does not start with an underscore is ill-formed. As a conforming
-  // extension, we treat all such suffixes as if they had whitespace before
-  // them. We assume a suffix beginning with a UCN or UTF-8 character is more
-  // likely to be a ud-suffix than a macro, however, and accept that.
+  // For compatibility with legacy macros (e.g. "%"PRId64), treat a ud-suffix
+  // that does not start with an underscore as if it had whitespace before it
+  // during normal lexing, except during token pasting (AllowReservedUDSuffix).
+  // We assume a suffix beginning with a UCN or UTF-8 character is more likely
+  // to be a ud-suffix than a macro, however, and accept that.
   if (!Consumed) {
     bool IsUDSuffix = false;
-    if (C == '_')
+    if (C == '_' || AllowReservedUDSuffix)
       IsUDSuffix = true;
     else if (IsStringLiteral && LangOpts.CPlusPlus14) {
       // In C++1y, we need to look ahead a few characters to see if this is a

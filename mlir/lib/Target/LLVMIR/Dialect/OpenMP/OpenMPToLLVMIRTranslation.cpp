@@ -4302,8 +4302,7 @@ convertOmpTaskloopContextOp(omp::TaskloopContextOp contextOp,
 
     llvmFirstPrivateVars[i] = privateVarOrErr.get();
 
-    llvm::IRBuilderBase::InsertPointGuard guard(builder);
-    builder.SetInsertPoint(builder.GetInsertBlock()->getTerminator());
+    setInsertPointForPossiblyEmptyBlock(builder);
 
     [[maybe_unused]] llvm::Value *llvmPrivateVar = llvmPrivateVarAlloc;
     if ((privateVarOrErr.get() != llvmPrivateVarAlloc) &&

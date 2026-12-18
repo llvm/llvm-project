@@ -339,11 +339,6 @@ static cl::opt<bool> EnableClusterPullup(
     "enable-cluster-pullup", cl::Hidden, cl::init(true),
     cl::desc("Enable pullup for dependent instruction groups"));
 
-extern cl::opt<bool> EnableDefUseSamePacket;
-
-extern cl::opt<bool> OneFloatPerPacket;
-extern cl::opt<bool> OneComplexPerPacket;
-
 namespace {
 
 using MIIterType = MachineBasicBlock::iterator;
@@ -998,6 +993,8 @@ collectRegmaskMOs(const MachineBasicBlock &MBB) {
 // Check if MI is invariant in a single-block loop.
 // 1) All its uses are loop invariant
 // 2) It's not redefined
+// 3) If it is a load, the loop has no stores, calls or ordered memory accesses
+//    (as in MachineLICM), unless it is an invariant load.
 // Call-clobbered registers are found from the regmask operands in the block.
 bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
   auto *MBB = MI.getParent();
@@ -1005,6 +1002,11 @@ bool GlobalScheduler::isLoopInvariant(MachineInstr &MI) {
   if (!Loop)
     return true;
   if (!isSuperblockLoop(Loop))
+    return false;
+  if (MI.mayLoad() && !MI.isDereferenceableInvariantLoad() &&
+      any_of(MBB->instrs(), [](const MachineInstr &I) {
+        return I.mayStore() || I.isCall() || I.hasOrderedMemoryRef();
+      }))
     return false;
   MICInstIterType DefUseR = MBB->instr_end();
 
@@ -2744,7 +2746,12 @@ int GlobalScheduler::dstDependence(MICInstIterType DestBeg,
       assert(UseIdx >= 0);
       // TODO: Packet can have both .cur and .new
       bool DefViaRegMask = !MO.isReg(); // regmask clobber has no def operand
-      if (!EnableDefUseSamePacket || !DepInDestBundle ||
+      if (!MI->getParent()
+               ->getParent()
+               ->getSubtarget<HexagonSubtarget>()
+               .getCLOpts()
+               .def_use_same_packet ||
+          !DepInDestBundle ||
           !QII->isSafeInBundleWAR(*MI, OpIdx, *DepMI, UseIdx, IsPullDown,
                                   DefViaRegMask)) {
         Dep |= Dependency::WAR;

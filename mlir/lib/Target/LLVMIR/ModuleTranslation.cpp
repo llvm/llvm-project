@@ -2017,7 +2017,14 @@ static LogicalResult convertParameterAttr(llvm::AttrBuilder &attrBuilder,
         return success();
       })
       .Case([&](UnitAttr) {
-        attrBuilder.addAttribute(llvmKind);
+        if (llvmKind == llvm::Attribute::Captures)
+          attrBuilder.addCapturesAttr(llvm::CaptureInfo::none());
+        else
+          attrBuilder.addAttribute(llvmKind);
+        return success();
+      })
+      .Case([&](LLVM::CapturesAttr captures) {
+        attrBuilder.addCapturesAttr(captures.getCaptureInfo());
         return success();
       })
       .Case([&](LLVM::ConstantRangeAttr rangeAttr) {
@@ -2745,10 +2752,10 @@ prepareLLVMModule(Operation *m, llvm::LLVMContext &llvmContext,
   return llvmModule;
 }
 
-std::unique_ptr<llvm::Module>
-mlir::translateModuleToLLVMIR(Operation *module, llvm::LLVMContext &llvmContext,
-                              StringRef name, bool disableVerification,
-                              llvm::vfs::FileSystem *fs) {
+std::unique_ptr<llvm::Module> mlir::translateModuleToLLVMIR(
+    Operation *module, llvm::LLVMContext &llvmContext, StringRef name,
+    bool disableVerification, llvm::vfs::FileSystem *fs,
+    const llvm::DataLayout *dataLayout, const llvm::Triple *targetTriple) {
   if (!satisfiesLLVMModule(module)) {
     module->emitOpError("can not be translated to an LLVMIR module");
     return nullptr;
@@ -2758,6 +2765,13 @@ mlir::translateModuleToLLVMIR(Operation *module, llvm::LLVMContext &llvmContext,
       prepareLLVMModule(module, llvmContext, name);
   if (!llvmModule)
     return nullptr;
+
+  // The translation computes sizes and offsets from the data layout, so the
+  // final one must be set before any operation is translated.
+  if (dataLayout)
+    llvmModule->setDataLayout(*dataLayout);
+  if (targetTriple)
+    llvmModule->setTargetTriple(*targetTriple);
 
   LLVM::ensureDistinctSuccessors(module);
   LLVM::legalizeDIExpressionsRecursively(module);

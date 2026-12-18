@@ -861,6 +861,7 @@ bool TokenLexer::pasteTokens(Token &LHSTok, ArrayRef<Token> TokenStream,
       Lexer TL(SourceMgr.getLocForStartOfFile(LocFileID),
                PP.getLangOpts(), ScratchBufStart,
                ResultTokStrPtr, ResultTokStrPtr+LHSLen+RHSLen);
+      TL.setAllowReservedUDSuffix(true);
 
       // Lex a token in raw mode.  This way it won't look up identifiers
       // automatically, lexing off the end will return an eof token, and
@@ -868,9 +869,10 @@ bool TokenLexer::pasteTokens(Token &LHSTok, ArrayRef<Token> TokenStream,
       // entire buffer.
       bool isInvalid = !TL.LexFromRawLexer(Result);
 
-      // If we got an EOF token, we didn't form even ONE token.  For example, we
-      // did "/ ## /" to get "//".
-      isInvalid |= Result.is(tok::eof);
+      // If we got an EOF or unknown token, we didn't form a valid token.  For
+      // example, we did "/ ## /" to get "//" or "\ ## u0000" to get an invalid
+      // UCN.
+      isInvalid |= Result.isOneOf(tok::eof, tok::unknown);
 
       // If pasting the two tokens didn't form a full new token, this is an
       // error.  This occurs with "x ## +"  and other stuff.  Return with LHSTok
