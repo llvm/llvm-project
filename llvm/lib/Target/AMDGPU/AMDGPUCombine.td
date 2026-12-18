@@ -262,7 +262,8 @@ def binop_s64_with_s32_mask_combines : GICombineGroup<[
 class shift_known_ge_half_width<Instruction opc> : GICombineRule<
   (defs root:$root, build_fn_matchinfo:$matchinfo),
   (match (opc $root, $src, $amt):$root,
-         [{ return Helper.matchShiftKnownGeHalfWidth(*${root}, ${matchinfo}); }]),
+         [{ return Helper.matchShiftKnownGeHalfWidth(*${root}, MUI,
+                                                     ${matchinfo}); }]),
   (apply [{ Helper.applyBuildFn(*${root}, ${matchinfo}); }])>;
 
 def shift_known_ge_half_width_shl : shift_known_ge_half_width<G_SHL>;

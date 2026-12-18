@@ -26,6 +26,7 @@
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
+#include "llvm/CodeGen/MachineUniformityAnalysis.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
 #include "llvm/Target/TargetMachine.h"
@@ -49,6 +50,7 @@ protected:
   const AMDGPUPostLegalizerCombinerImplRuleConfig &RuleConfig;
   const GCNSubtarget &STI;
   const SIInstrInfo &TII;
+  const MachineUniformityInfo *MUI;
   // TODO: Make CombinerHelper methods const.
   mutable AMDGPUCombinerHelper Helper;
 
@@ -58,7 +60,7 @@ public:
       GISelCSEInfo *CSEInfo,
       const AMDGPUPostLegalizerCombinerImplRuleConfig &RuleConfig,
       const GCNSubtarget &STI, MachineDominatorTree *MDT,
-      const LegalizerInfo *LI);
+      const MachineUniformityInfo *MUI, const LegalizerInfo *LI);
 
   static const char *getName() { return "AMDGPUPostLegalizerCombinerImpl"; }
 
@@ -129,9 +131,10 @@ AMDGPUPostLegalizerCombinerImpl::AMDGPUPostLegalizerCombinerImpl(
     MachineFunction &MF, CombinerInfo &CInfo, GISelValueTracking &VT,
     GISelCSEInfo *CSEInfo,
     const AMDGPUPostLegalizerCombinerImplRuleConfig &RuleConfig,
-    const GCNSubtarget &STI, MachineDominatorTree *MDT, const LegalizerInfo *LI)
+    const GCNSubtarget &STI, MachineDominatorTree *MDT,
+    const MachineUniformityInfo *MUI, const LegalizerInfo *LI)
     : Combiner(MF, CInfo, &VT, CSEInfo), RuleConfig(RuleConfig), STI(STI),
-      TII(*STI.getInstrInfo()),
+      TII(*STI.getInstrInfo()), MUI(MUI),
       Helper(Observer, B, /*IsPreLegalize*/ false, &VT, MDT, LI, STI),
 #define GET_GICOMBINER_CONSTRUCTOR_INITS
 #include "AMDGPUGenPostLegalizeGICombiner.inc"
@@ -398,7 +401,7 @@ bool AMDGPUPostLegalizerCombinerImpl::matchCombine_s_mul_u64(
 
 static bool
 runCombiner(MachineFunction &MF, GISelValueTracking *VT, GISelCSEInfo *CSEInfo,
-            MachineDominatorTree *MDT,
+            MachineDominatorTree *MDT, const MachineUniformityInfo *MUI,
             const AMDGPUPostLegalizerCombinerImplRuleConfig &RuleConfig,
             bool EnableOpt) {
   const Function &F = MF.getFunction();
@@ -414,7 +417,7 @@ runCombiner(MachineFunction &MF, GISelValueTracking *VT, GISelCSEInfo *CSEInfo,
   // Legalizer performs DCE, so a full DCE pass is unnecessary.
   CInfo.EnableFullDCE = false;
   AMDGPUPostLegalizerCombinerImpl Impl(MF, CInfo, *VT, CSEInfo, RuleConfig, ST,
-                                       MDT, LI);
+                                       MDT, MUI, LI);
   return Impl.combineMachineInstrs();
 }
 
@@ -448,6 +451,7 @@ void AMDGPUPostLegalizerCombinerLegacy::getAnalysisUsage(
   AU.addPreserved<GISelCSEAnalysisWrapperPass>();
   if (!IsOptNone) {
     AU.addRequired<MachineDominatorTreeWrapperPass>();
+    AU.addRequired<MachineUniformityAnalysisPass>();
   }
   MachineFunctionPass::getAnalysisUsage(AU);
 }
@@ -476,8 +480,12 @@ bool AMDGPUPostLegalizerCombinerLegacy::runOnMachineFunction(
   MachineDominatorTree *MDT =
       IsOptNone ? nullptr
                 : &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+  const MachineUniformityInfo *MUI =
+      IsOptNone
+          ? nullptr
+          : &getAnalysis<MachineUniformityAnalysisPass>().getUniformityInfo();
 
-  return runCombiner(MF, VT, CSEInfo, MDT, RuleConfig, EnableOpt);
+  return runCombiner(MF, VT, CSEInfo, MDT, MUI, RuleConfig, EnableOpt);
 }
 
 char AMDGPUPostLegalizerCombinerLegacy::ID = 0;
@@ -486,6 +494,7 @@ INITIALIZE_PASS_BEGIN(AMDGPUPostLegalizerCombinerLegacy, DEBUG_TYPE,
                       false)
 INITIALIZE_PASS_DEPENDENCY(GISelValueTrackingAnalysisLegacy)
 INITIALIZE_PASS_DEPENDENCY(GISelCSEAnalysisWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineUniformityAnalysisPass)
 INITIALIZE_PASS_END(AMDGPUPostLegalizerCombinerLegacy, DEBUG_TYPE,
                     "Combine AMDGPU machine instrs after legalization", false,
                     false)
@@ -511,8 +520,10 @@ AMDGPUPostLegalizerCombinerPass::run(MachineFunction &MF,
   GISelCSEInfo *CSEInfo = MFAM.getResult<GISelCSEAnalysis>(MF).get();
   MachineDominatorTree *MDT =
       IsOptNone ? nullptr : &MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
+  const MachineUniformityInfo *MUI =
+      IsOptNone ? nullptr : &MFAM.getResult<MachineUniformityAnalysis>(MF);
 
-  if (!runCombiner(MF, &VT, CSEInfo, MDT, RuleConfig,
+  if (!runCombiner(MF, &VT, CSEInfo, MDT, MUI, RuleConfig,
                    /*EnableOpt=*/!IsOptNone))
     return PreservedAnalyses::all();
 
