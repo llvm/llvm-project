@@ -502,11 +502,11 @@ let Predicates = [HasAVX10_V2_AUX] in {
   // The 128-bit form writes only the low 8 bytes of its destination.
   def : Pat<(store (i64 (extractelt
                          (bc_v2i64 (int_x86_avx10_vcvtbf82bf4s128 VR128X:$src)),
-                         (iPTR 0))), addr:$dst),
+                         (iVecIdx 0))), addr:$dst),
             (VCVTBF82BF4SZ128mr addr:$dst, VR128X:$src)>;
   def : Pat<(store (f64 (extractelt
                          (bc_v2f64 (int_x86_avx10_vcvtbf82bf4s128 VR128X:$src)),
-                         (iPTR 0))), addr:$dst),
+                         (iVecIdx 0))), addr:$dst),
             (VCVTBF82BF4SZ128mr addr:$dst, VR128X:$src)>;
 
   def : Pat<(store (int_x86_avx10_vcvthf82bf4s512 VR512:$src), addr:$dst),
@@ -516,11 +516,11 @@ let Predicates = [HasAVX10_V2_AUX] in {
   // The 128-bit form writes only the low 8 bytes of its destination.
   def : Pat<(store (i64 (extractelt
                          (bc_v2i64 (int_x86_avx10_vcvthf82bf4s128 VR128X:$src)),
-                         (iPTR 0))), addr:$dst),
+                         (iVecIdx 0))), addr:$dst),
             (VCVTHF82BF4SZ128mr addr:$dst, VR128X:$src)>;
   def : Pat<(store (f64 (extractelt
                          (bc_v2f64 (int_x86_avx10_vcvthf82bf4s128 VR128X:$src)),
-                         (iPTR 0))), addr:$dst),
+                         (iVecIdx 0))), addr:$dst),
             (VCVTHF82BF4SZ128mr addr:$dst, VR128X:$src)>;
 }
 

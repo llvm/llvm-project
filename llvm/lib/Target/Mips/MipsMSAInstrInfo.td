@@ -63,14 +63,14 @@ def vfsetcc : SDNode<"ISD::SETCC", SDT_VFSetCC>;
 
 // Extended vector element extraction
 def MipsVExtractSExt : SDNode<"MipsISD::VEXTRACT_SEXT_ELT",
-    SDTypeProfile<1, 3, [SDTCisPtrTy<2>]>, []>;
+    SDTypeProfile<1, 3, [SDTCisVecIdxTy<2>]>, []>;
 def MipsVExtractZExt : SDNode<"MipsISD::VEXTRACT_ZEXT_ELT",
-    SDTypeProfile<1, 3, [SDTCisPtrTy<2>]>, []>;
+    SDTypeProfile<1, 3, [SDTCisVecIdxTy<2>]>, []>;
 
-def immZExt1Ptr : ImmLeaf<iPTR, [{return isUInt<1>(Imm);}]>;
-def immZExt2Ptr : ImmLeaf<iPTR, [{return isUInt<2>(Imm);}]>;
-def immZExt3Ptr : ImmLeaf<iPTR, [{return isUInt<3>(Imm);}]>;
-def immZExt4Ptr : ImmLeaf<iPTR, [{return isUInt<4>(Imm);}]>;
+def immZExt1Ptr : ImmLeaf<iVecIdx, [{return isUInt<1>(Imm);}]>;
+def immZExt2Ptr : ImmLeaf<iVecIdx, [{return isUInt<2>(Imm);}]>;
+def immZExt3Ptr : ImmLeaf<iVecIdx, [{return isUInt<3>(Imm);}]>;
+def immZExt4Ptr : ImmLeaf<iVecIdx, [{return isUInt<4>(Imm);}]>;
 
 def timmZExt1Ptr : TImmLeaf<iPTR, [{return isUInt<1>(Imm);}]>;
 def timmZExt2Ptr : TImmLeaf<iPTR, [{return isUInt<2>(Imm);}]>;

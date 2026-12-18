@@ -267,6 +267,12 @@ enum {
   /// - SizeInBits(ULEB128) - The size of the pointer value in bits.
   GIM_CheckPointerToAny,
 
+  /// Check that the operand has the vector index type, see
+  /// TargetLowering::getVectorIdxLLT.
+  /// - InsnID(ULEB128) - Instruction ID
+  /// - OpIdx(ULEB128) - Operand index
+  GIM_CheckIsVectorIdxType,
+
   /// Check the type of a pointer to any address space where the size of the
   /// pointer depends on the HwMode.
   /// - InsnID(ULEB128) - Instruction ID
@@ -786,6 +792,11 @@ protected:
   LLVM_ABI bool isOperandImmEqual(const MachineOperand &MO, int64_t Value,
                                   const MachineRegisterInfo &MRI,
                                   bool Splat = false) const;
+
+  /// Return true if \p MO is a register of the vector index type, see
+  /// TargetLowering::getVectorIdxLLT.
+  LLVM_ABI bool isOperandVectorIdxType(const MachineOperand &MO,
+                                       const MachineRegisterInfo &MRI) const;
 
   /// Return true if the specified operand is a G_PTR_ADD with a G_CONSTANT on
   /// the right-hand side. GlobalISel's separation of pointer and integer types

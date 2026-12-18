@@ -190,6 +190,7 @@ static StringRef getTypeConstraintKindName(SDTypeConstraint::KindTy Kind) {
     CASE(SDTCVecEltisVT);
     CASE(SDTCisSameNumEltsAs);
     CASE(SDTCisSameSizeAs);
+    CASE(SDTCisVecIdxTy);
   }
   llvm_unreachable("Unknown constraint kind"); // Make MSVC happy.
 #undef CASE
@@ -220,6 +221,7 @@ static void emitTypeConstraint(
     }
     break;
   case SDTypeConstraint::SDTCisPtrTy:
+  case SDTypeConstraint::SDTCisVecIdxTy:
   case SDTypeConstraint::SDTCisInt:
   case SDTypeConstraint::SDTCisFP:
   case SDTypeConstraint::SDTCisVec:

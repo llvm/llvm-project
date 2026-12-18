@@ -2794,8 +2794,7 @@ define <4 x i32> @vmul_built_dup_test(<4 x i32> %a, <4 x i32> %b) {
 ;
 ; CHECK-GI-LABEL: vmul_built_dup_test:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    mov s1, v1.s[1]
-; CHECK-GI-NEXT:    dup v1.4s, v1.s[0]
+; CHECK-GI-NEXT:    dup v1.4s, v1.s[1]
 ; CHECK-GI-NEXT:    mul v0.4s, v0.4s, v1.4s
 ; CHECK-GI-NEXT:    ret
   %vget_lane = extractelement <4 x i32> %b, i32 1
