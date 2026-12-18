@@ -86,3 +86,30 @@ struct T {
 int bar(struct T t) {
   return t.x;
 }
+
+constexpr int n = 4;
+// CHECK-LABEL: define dso_local i32 @f(
+// CHECK-SAME: ) #[[ATTR0]] {
+// CHECK-NEXT:  [[ENTRY:.*:]]
+// CHECK-NEXT:    [[S1:%.*]] = alloca [[STRUCT_S_0:%.*]], align 4
+// CHECK-NEXT:    [[NOT_N:%.*]] = alloca i32, align 4
+// CHECK-NEXT:    [[S2:%.*]] = alloca [[STRUCT_S_0]], align 4
+// CHECK-NEXT:    store i32 4, ptr [[NOT_N]], align 4
+// CHECK-NEXT:    [[BF_LOAD:%.*]] = load i8, ptr [[S2]], align 4
+// CHECK-NEXT:    [[BF_SHL:%.*]] = shl i8 [[BF_LOAD]], 4
+// CHECK-NEXT:    [[BF_ASHR:%.*]] = ashr i8 [[BF_SHL]], 4
+// CHECK-NEXT:    [[BF_CAST:%.*]] = sext i8 [[BF_ASHR]] to i32
+// CHECK-NEXT:    ret i32 [[BF_CAST]]
+//
+int f() {
+  struct S {
+    int test : n;
+  } s1;
+
+  constexpr int not_n = 4;
+  struct S {
+    int test : not_n;
+  } s2;
+
+  return (int) s2.test;
+}

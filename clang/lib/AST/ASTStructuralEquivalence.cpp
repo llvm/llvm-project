@@ -1606,10 +1606,12 @@ static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
 
 static bool IsStructurallyEquivalent(StructuralEquivalenceContext &Context,
                                      VarDecl *D1, VarDecl *D2) {
-  IdentifierInfo *Name1 = D1->getIdentifier();
-  IdentifierInfo *Name2 = D2->getIdentifier();
-  if (!::IsStructurallyEquivalent(Name1, Name2))
-    return false;
+  if (!(D1->isConstexpr() && D2->isConstexpr())) {
+    IdentifierInfo *Name1 = D1->getIdentifier();
+    IdentifierInfo *Name2 = D2->getIdentifier();
+    if (!::IsStructurallyEquivalent(Name1, Name2))
+      return false;
+  }
 
   if (!IsStructurallyEquivalent(Context, D1->getType(), D2->getType()))
     return false;
