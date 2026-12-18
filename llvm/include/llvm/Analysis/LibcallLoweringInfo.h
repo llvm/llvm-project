@@ -29,8 +29,9 @@ namespace llvm {
 class LibcallLoweringInfo {
 private:
   const RTLIB::RuntimeLibcallsInfo &RTLCI;
-  /// Stores the implementation choice for each libcall.
-  RTLIB::LibcallImpl LibcallImpls[RTLIB::NumLibcalls] = {RTLIB::Unsupported};
+  /// Stores the implementation choice for each emittable libcall.
+  RTLIB::LibcallImpl LibcallImpls[RTLIB::NumEmittableLibcalls] = {
+      RTLIB::Unsupported};
 
 public:
   /// Callback applying the caller's context-specific (e.g. subtarget) libcall
@@ -52,12 +53,15 @@ public:
   // FIXME: This should be removed. Only LibcallImpl should have a name.
   const char *getLibcallName(RTLIB::Libcall Call) const {
     // FIXME: Return StringRef
-    return RTLIB::RuntimeLibcallsInfo::getLibcallImplName(LibcallImpls[Call])
+    return RTLIB::RuntimeLibcallsInfo::getLibcallImplName(getLibcallImpl(Call))
         .data();
   }
 
-  /// Return the lowering's selection of implementation call for \p Call
+  /// Return the lowering's selection of implementation call for \p Call,
+  /// which must be emittable or RTLIB::UNKNOWN_LIBCALL.
   RTLIB::LibcallImpl getLibcallImpl(RTLIB::Libcall Call) const {
+    assert(Call < RTLIB::NumEmittableLibcalls &&
+           "no implementation is selected for a libcall that is not emittable");
     return LibcallImpls[Call];
   }
 
@@ -77,13 +81,16 @@ public:
 
   /// Remap the default libcall routine name for the specified libcall.
   void setLibcallImpl(RTLIB::Libcall Call, RTLIB::LibcallImpl Impl) {
+    assert(
+        RTLIB::isEmittableLibcall(Call) &&
+        "cannot select an implementation for a libcall that is not emittable");
     LibcallImpls[Call] = Impl;
   }
 
   // FIXME: Remove this wrapper in favor of directly using
   // getLibcallImplCallingConv
   CallingConv::ID getLibcallCallingConv(RTLIB::Libcall Call) const {
-    return RTLCI.LibcallImplCallingConvs[LibcallImpls[Call]];
+    return RTLCI.LibcallImplCallingConvs[getLibcallImpl(Call)];
   }
 
   /// Get the CallingConv that should be used for the specified libcall.

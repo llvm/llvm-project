@@ -2150,11 +2150,19 @@ ProgramStateRef MallocChecker::FreeMemAttr(CheckerContext &C,
 
   bool IsKnownToBeAllocated = false;
 
+  const bool Hold = Att->getOwnKind() == OwnershipAttr::Holds;
   for (const auto &Arg : Att->args()) {
-    ProgramStateRef StateI =
-        FreeMemAux(C, Call, State, Arg.getASTIndex(),
-                   Att->getOwnKind() == OwnershipAttr::Holds,
-                   IsKnownToBeAllocated, Family);
+    ProgramStateRef StateI;
+    if (Arg.isThis()) {
+      // The implicit object is not among the call arguments.
+      const auto &IC = cast<CXXInstanceCall>(Call);
+      StateI = FreeMemAux(C, IC.getCXXThisExpr(), Call, State, Hold,
+                          IsKnownToBeAllocated, Family,
+                          /*ReturnsNullOnFailure=*/false, IC.getCXXThisVal());
+    } else {
+      StateI = FreeMemAux(C, Call, State, Arg.getASTIndex(), Hold,
+                          IsKnownToBeAllocated, Family);
+    }
     if (StateI)
       State = StateI;
   }
@@ -3919,13 +3927,21 @@ ProgramStateRef MallocChecker::checkPointerEscapeAux(
       return State;
   }
 
+  // In most allocation families an escape can only lead to releasing memory if
+  // a pointer to non-const escaped or a pointer (to const) escaped to a call
+  // that is heuristically suspected to cast away or ignore constness.
+  // FIXME: 'argumentsMayEscape' is poorly named and used only in this checker;
+  // its implementation should be moved to this file.
+  bool MayReleaseAnyFamily =
+      !IsConstPointerEscape || (Call && Call->argumentsMayEscape());
+
   for (SymbolRef sym : Escaped) {
     if (EscapingSymbol && EscapingSymbol != sym)
       continue;
 
     if (const RefState *RS = State->get<RegionState>(sym))
       if (RS->isAllocated())
-        if (!IsConstPointerEscape || checkIfNewOrNewArrayFamily(RS))
+        if (MayReleaseAnyFamily || checkIfNewOrNewArrayFamily(RS))
           State = State->set<RegionState>(sym, RefState::getEscaped(RS));
   }
   return State;

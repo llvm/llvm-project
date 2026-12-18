@@ -388,6 +388,10 @@ getNamelistGroup(Fortran::lower::AbstractConverter &converter,
     return fir::factory::createStringLiteral(builder, loc,
                                              symbol.name().ToString() + '\0');
   };
+  auto isThreadprivate = [](const Fortran::semantics::Symbol &sym) {
+    return sym.GetUltimate().test(
+        Fortran::semantics::Symbol::Flag::OmpThreadprivate);
+  };
 
   // Define variable names, and static descriptors for global variables.
   DefinedIoProcMap definedIoProcMap = getDefinedIoProcMap(converter);
@@ -395,7 +399,7 @@ getNamelistGroup(Fortran::lower::AbstractConverter &converter,
   stringAddress(symbol);
   for (const Fortran::semantics::Symbol &s : details.objects()) {
     stringAddress(s);
-    if (!Fortran::lower::symbolIsGlobal(s)) {
+    if (!Fortran::lower::symbolIsGlobal(s) || isThreadprivate(s)) {
       groupIsLocal = true;
       continue;
     }
@@ -442,8 +446,29 @@ getNamelistGroup(Fortran::lower::AbstractConverter &converter,
                                         builder.getArrayAttr(idx));
       idx[1] = one;
       mlir::Value descAddr;
-      if (auto desc = builder.getNamedGlobal(
-              Fortran::lower::mangle::globalNamelistDescriptorName(s))) {
+      auto createLocalDescriptor = [&]() {
+        fir::BaseBoxType boxType;
+        const auto expr = Fortran::evaluate::AsGenericExpr(s);
+        fir::ExtendedValue exv = converter.genExprAddr(*expr, stmtCtx);
+        mlir::Type type = fir::getBase(exv).getType();
+        bool isClassType = mlir::isa<fir::ClassType>(type);
+        if (mlir::Type baseTy = fir::dyn_cast_ptrOrBoxEleTy(type))
+          type = baseTy;
+
+        if (isClassType)
+          boxType = fir::ClassType::get(fir::PointerType::get(type));
+        else
+          boxType = fir::BoxType::get(fir::PointerType::get(type));
+        mlir::Value descAddress = builder.createTemporary(loc, boxType);
+        fir::MutableBoxValue box = fir::MutableBoxValue(descAddress, {}, {});
+        fir::factory::associateMutableBox(builder, loc, box, exv,
+                                          /*lbounds=*/{});
+        return descAddress;
+      };
+      if (isThreadprivate(s)) {
+        descAddr = createLocalDescriptor();
+      } else if (auto desc = builder.getNamedGlobal(
+                     Fortran::lower::mangle::globalNamelistDescriptorName(s))) {
         descAddr = fir::AddrOfOp::create(builder, loc, desc.resultType(),
                                          desc.getSymbol());
       } else if (Fortran::semantics::FindCommonBlockContaining(s) &&
@@ -467,22 +492,7 @@ getNamelistGroup(Fortran::lower::AbstractConverter &converter,
         descAddr =
             builder.createConvert(loc, builder.getRefType(symType), varAddr);
       } else {
-        fir::BaseBoxType boxType;
-        const auto expr = Fortran::evaluate::AsGenericExpr(s);
-        fir::ExtendedValue exv = converter.genExprAddr(*expr, stmtCtx);
-        mlir::Type type = fir::getBase(exv).getType();
-        bool isClassType = mlir::isa<fir::ClassType>(type);
-        if (mlir::Type baseTy = fir::dyn_cast_ptrOrBoxEleTy(type))
-          type = baseTy;
-
-        if (isClassType)
-          boxType = fir::ClassType::get(fir::PointerType::get(type));
-        else
-          boxType = fir::BoxType::get(fir::PointerType::get(type));
-        descAddr = builder.createTemporary(loc, boxType);
-        fir::MutableBoxValue box = fir::MutableBoxValue(descAddr, {}, {});
-        fir::factory::associateMutableBox(builder, loc, box, exv,
-                                          /*lbounds=*/{});
+        descAddr = createLocalDescriptor();
       }
       descAddr = builder.createConvert(loc, descRefTy, descAddr);
       list = fir::InsertValueOp::create(builder, loc, listTy, list, descAddr,

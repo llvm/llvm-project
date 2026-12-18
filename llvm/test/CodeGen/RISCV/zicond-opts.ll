@@ -7,15 +7,15 @@ define i32 @icmp_and(i64 %x, i64 %y) {
 ; RV32ZICOND-LABEL: icmp_and:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    or a2, a2, a3
-; RV32ZICOND-NEXT:    snez a2, a2
 ; RV32ZICOND-NEXT:    or a0, a0, a1
-; RV32ZICOND-NEXT:    czero.eqz a0, a2, a0
+; RV32ZICOND-NEXT:    minu a0, a0, a2
+; RV32ZICOND-NEXT:    snez a0, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: icmp_and:
 ; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    snez a1, a1
-; RV64ZICOND-NEXT:    czero.eqz a0, a1, a0
+; RV64ZICOND-NEXT:    minu a0, a0, a1
+; RV64ZICOND-NEXT:    snez a0, a0
 ; RV64ZICOND-NEXT:    ret
   %3 = icmp ne i64 %y, 0
   %4 = icmp ne i64 %x, 0
@@ -139,19 +139,19 @@ define i32 @icmp_and_select(i64 %x, i64 %y, i32 %z) {
 define i32 @icmp_and_and(i64 %x, i64 %y, i64 %z) {
 ; RV32ZICOND-LABEL: icmp_and_and:
 ; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    or a0, a0, a1
 ; RV32ZICOND-NEXT:    or a2, a2, a3
-; RV32ZICOND-NEXT:    snez a0, a0
-; RV32ZICOND-NEXT:    czero.eqz a0, a0, a2
+; RV32ZICOND-NEXT:    or a0, a0, a1
+; RV32ZICOND-NEXT:    minu a0, a2, a0
 ; RV32ZICOND-NEXT:    or a4, a4, a5
-; RV32ZICOND-NEXT:    czero.eqz a0, a0, a4
+; RV32ZICOND-NEXT:    minu a0, a4, a0
+; RV32ZICOND-NEXT:    snez a0, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: icmp_and_and:
 ; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    minu a0, a1, a0
+; RV64ZICOND-NEXT:    minu a0, a2, a0
 ; RV64ZICOND-NEXT:    snez a0, a0
-; RV64ZICOND-NEXT:    czero.eqz a0, a0, a1
-; RV64ZICOND-NEXT:    czero.eqz a0, a0, a2
 ; RV64ZICOND-NEXT:    ret
   %4 = icmp ne i64 %y, 0
   %5 = icmp ne i64 %x, 0
@@ -605,11 +605,11 @@ define i32 @and_icmp_ne_non_zero(i64 %x, i64 %y) {
 ; RV32ZICOND-LABEL: and_icmp_ne_non_zero:
 ; RV32ZICOND:       # %bb.0:
 ; RV32ZICOND-NEXT:    xori a2, a2, 1234
-; RV32ZICOND-NEXT:    or a2, a2, a3
 ; RV32ZICOND-NEXT:    xori a0, a0, 1234
-; RV32ZICOND-NEXT:    snez a2, a2
+; RV32ZICOND-NEXT:    or a2, a2, a3
 ; RV32ZICOND-NEXT:    or a0, a0, a1
-; RV32ZICOND-NEXT:    czero.eqz a0, a2, a0
+; RV32ZICOND-NEXT:    minu a0, a0, a2
+; RV32ZICOND-NEXT:    snez a0, a0
 ; RV32ZICOND-NEXT:    ret
 ;
 ; RV64ZICOND-LABEL: and_icmp_ne_non_zero:
@@ -624,4 +624,57 @@ define i32 @and_icmp_ne_non_zero(i64 %x, i64 %y) {
   %5 = and i1 %4, %3
   %6 = zext i1 %5 to i32
   ret i32 %6
+}
+
+; (czero_eqz x, 0) -> 0. The expansion of clmul selects on every bit of %m, and
+; only two of them can be set.
+define i32 @clmul_known_zero_bits(i32 %a, i32 %b) {
+; RV32ZICOND-LABEL: clmul_known_zero_bits:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    andi a2, a1, 2
+; RV32ZICOND-NEXT:    slli a3, a0, 1
+; RV32ZICOND-NEXT:    andi a1, a1, 1
+; RV32ZICOND-NEXT:    czero.eqz a2, a3, a2
+; RV32ZICOND-NEXT:    czero.eqz a0, a0, a1
+; RV32ZICOND-NEXT:    xor a0, a0, a2
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: clmul_known_zero_bits:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    andi a2, a1, 2
+; RV64ZICOND-NEXT:    slliw a3, a0, 1
+; RV64ZICOND-NEXT:    andi a1, a1, 1
+; RV64ZICOND-NEXT:    czero.eqz a2, a3, a2
+; RV64ZICOND-NEXT:    czero.eqz a0, a0, a1
+; RV64ZICOND-NEXT:    xor a0, a0, a2
+; RV64ZICOND-NEXT:    ret
+  %m = and i32 %b, 3
+  %res = call i32 @llvm.clmul.i32(i32 %a, i32 %m)
+  ret i32 %res
+}
+
+; (czero_eqz x, 1) -> x. Bit 0 of %n is always set, so the expansion of clmul
+; selects on a constant for it.
+define i32 @clmul_known_one_bit(i32 %a, i32 %b) {
+; RV32ZICOND-LABEL: clmul_known_one_bit:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    andi a1, a1, 2
+; RV32ZICOND-NEXT:    addi a1, a1, 1
+; RV32ZICOND-NEXT:    slli a2, a0, 1
+; RV32ZICOND-NEXT:    andi a1, a1, 2
+; RV32ZICOND-NEXT:    czero.eqz a1, a2, a1
+; RV32ZICOND-NEXT:    xor a0, a0, a1
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: clmul_known_one_bit:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    andi a1, a1, 2
+; RV64ZICOND-NEXT:    slliw a2, a0, 1
+; RV64ZICOND-NEXT:    czero.eqz a1, a2, a1
+; RV64ZICOND-NEXT:    xor a0, a0, a1
+; RV64ZICOND-NEXT:    ret
+  %m = and i32 %b, 2
+  %n = or i32 %m, 1
+  %res = call i32 @llvm.clmul.i32(i32 %a, i32 %n)
+  ret i32 %res
 }
