@@ -445,7 +445,13 @@ bool ARMSubtarget::isPicDataStaticBase() const {
 }
 
 bool ARMSubtarget::useStaticBaseForPicData(const GlobalValue *GV) const {
-  return isPicDataStaticBase() && !GV->getValueType()->isFunctionTy();
+  if (!isPicDataStaticBase())
+    return false;
+
+  // Local function addresses can remain text-relative. Interposable function
+  // addresses are loaded through GOT entries, so those entries need to be
+  // addressed relative to the static base just like data.
+  return !GV->getValueType()->isFunctionTy() || !GV->isDSOLocal();
 }
 
 bool ARMSubtarget::isGVIndirectSymbol(const GlobalValue *GV) const {

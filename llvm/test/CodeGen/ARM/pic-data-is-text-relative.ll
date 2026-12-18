@@ -4,6 +4,7 @@
 ; RUN: llc -mtriple=thumbv7-unknown-none-eabi -relocation-model=pic -pic-data-is-text-relative=false -fast-isel=false -o - %s | FileCheck %s --check-prefixes=COMMON,GOT
 ; RUN: llc -mtriple=armebv7-unknown-none-eabi -relocation-model=pic -pic-data-is-text-relative=false -fast-isel=false -o - %s | FileCheck %s --check-prefixes=COMMON,GOT
 ; RUN: llc -mtriple=thumbv6m-unknown-none-eabi -relocation-model=pic -pic-data-is-text-relative=false -fast-isel=false -o - %s | FileCheck %s --check-prefixes=COMMON,GOT
+; RUN: llc -mtriple=armv7-unknown-none-eabi -relocation-model=pic -pic-data-is-text-relative=false -mattr=+long-calls -fast-isel=false -o - %s | FileCheck %s --check-prefix=LONG
 ; RUN: llc -mtriple=armv7-unknown-none-eabi -relocation-model=pic -pic-data-is-text-relative=false -filetype=obj -o %t.o %s
 ; RUN: llvm-readobj --relocations --arch-specific %t.o | FileCheck %s --check-prefix=OBJ
 
@@ -13,11 +14,12 @@
 ; GOT: .eabi_attribute 15, 2
 ; GOT: .eabi_attribute 14, 1
 
-; OBJ: R_ARM_GOT_BREL local_data
-; OBJ: R_ARM_GOT_BREL local_const
-; OBJ: R_ARM_GOT_BREL external_data
-; OBJ: R_ARM_GOT_BREL hidden_data
-; OBJ: R_ARM_GOT_BREL weak_data
+; OBJ-DAG: R_ARM_GOT_BREL local_data
+; OBJ-DAG: R_ARM_GOT_BREL local_const
+; OBJ-DAG: R_ARM_GOT_BREL external_data
+; OBJ-DAG: R_ARM_GOT_BREL hidden_data
+; OBJ-DAG: R_ARM_GOT_BREL weak_data
+; OBJ-DAG: R_ARM_GOT_BREL external_function
 ; OBJ-NOT: R_ARM_GOT_BREL local_function
 ; OBJ: TagName: ABI_PCS_R9_use
 ; OBJ: Description: Static Base
@@ -29,6 +31,8 @@
 @external_data = external global i32
 @hidden_data = external hidden global i32
 @weak_data = weak global i32 0
+
+declare void @external_function()
 
 define internal i32 @local_function() {
 entry:
@@ -63,6 +67,17 @@ entry:
 define ptr @local_function_addr() {
 entry:
   ret ptr @local_function
+}
+
+define ptr @external_function_addr() {
+entry:
+  ret ptr @external_function
+}
+
+define void @call_external_function() {
+entry:
+  call void @external_function()
+  ret void
 }
 
 ; TEXTREL-LABEL: local_data_addr:
@@ -108,3 +123,13 @@ entry:
 ; GOT-LABEL: local_function_addr:
 ; GOT: .long local_function-(
 ; GOT-NOT: local_function(GOT_PREL)
+
+; COMMON-LABEL: external_function_addr:
+; TEXTREL: .long external_function(GOT_PREL)-(
+; GOT: {{.*}}r9
+; GOT: .long external_function(GOT)
+
+; LONG-LABEL: call_external_function:
+; LONG: {{.*}}r9
+; LONG: .long external_function(GOT)
+; LONG-NOT: external_function(GOT_PREL)
