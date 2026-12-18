@@ -131,7 +131,7 @@ define <2 x i24> @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %passthru) {
 ; CHECK-LE-COMMON-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-LE-COMMON-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE-COMMON:       cond.load1:
-; CHECK-LE-COMMON-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-LE-COMMON-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 3
 ; CHECK-LE-COMMON-NEXT:    [[TMP9:%.*]] = load i24, ptr [[TMP8]], align 1
 ; CHECK-LE-COMMON-NEXT:    [[TMP10:%.*]] = insertelement <2 x i24> [[RES_PHI_ELSE]], i24 [[TMP9]], i64 1
 ; CHECK-LE-COMMON-NEXT:    br label [[ELSE2]]
@@ -155,7 +155,7 @@ define <2 x i24> @scalarize_v2i24(ptr %p, <2 x i1> %mask, <2 x i24> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.load1:
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 4
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 3
 ; CHECK-BE-NEXT:    [[TMP9:%.*]] = load i24, ptr [[TMP8]], align 1
 ; CHECK-BE-NEXT:    [[TMP10:%.*]] = insertelement <2 x i24> [[RES_PHI_ELSE]], i24 [[TMP9]], i64 1
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
@@ -185,7 +185,7 @@ define <2 x i48> @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %passthru) {
 ; CHECK-LE-COMMON-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-LE-COMMON-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-LE-COMMON:       cond.load1:
-; CHECK-LE-COMMON-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-LE-COMMON-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; CHECK-LE-COMMON-NEXT:    [[TMP9:%.*]] = load i48, ptr [[TMP8]], align 2
 ; CHECK-LE-COMMON-NEXT:    [[TMP10:%.*]] = insertelement <2 x i48> [[RES_PHI_ELSE]], i48 [[TMP9]], i64 1
 ; CHECK-LE-COMMON-NEXT:    br label [[ELSE2]]
@@ -209,7 +209,7 @@ define <2 x i48> @scalarize_v2i48(ptr %p, <2 x i1> %mask, <2 x i48> %passthru) {
 ; CHECK-BE-NEXT:    [[TMP7:%.*]] = icmp ne i2 [[TMP6]], 0
 ; CHECK-BE-NEXT:    br i1 [[TMP7]], label [[COND_LOAD1:%.*]], label [[ELSE2:%.*]]
 ; CHECK-BE:       cond.load1:
-; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 8
+; CHECK-BE-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 6
 ; CHECK-BE-NEXT:    [[TMP9:%.*]] = load i48, ptr [[TMP8]], align 2
 ; CHECK-BE-NEXT:    [[TMP10:%.*]] = insertelement <2 x i48> [[RES_PHI_ELSE]], i48 [[TMP9]], i64 1
 ; CHECK-BE-NEXT:    br label [[ELSE2]]
