@@ -198,7 +198,7 @@ private:
   /// argument).
   Operand argument(const Expr *Arg, QualType ParamTy);
   Operand addressOf(const Place &P, QualType PointeeTy, const Expr *E,
-                    bool Assigns = false);
+                    bool Assigns = false, bool Overwrites = false);
   void deliverArm(const Expr *E, const Value &V);
   void deliverMatchArm(const Expr *E, const Value &V);
 
@@ -661,12 +661,13 @@ Place Builder::derefOf(const Operand &O, const Expr *E) {
 }
 
 Operand Builder::addressOf(const Place &P, QualType PointeeTy,
-                           const Expr *E, bool Assigns) {
+                           const Expr *E, bool Assigns, bool Overwrites) {
   Rvalue RV;
   RV.K = Rvalue::AddressOf;
   RV.P = P;
   RV.Mutable = !PointeeTy.isConstQualified();
   RV.Assigns = Assigns;
+  RV.Overwrites = Overwrites;
   RV.Origin = E;
   LocalId T = newTemp(Ctx.getPointerType(PointeeTy), E);
   emitAssign(Place(T), std::move(RV), E->getExprLoc(), E);
@@ -1298,11 +1299,19 @@ Value Builder::lowerCall(const CallExpr *CE) {
   } else if (isa<CXXOperatorCallExpr>(CE) && Method &&
              Method->isImplicitObjectMemberFunction() && !Args.empty()) {
     const Expr *Obj = Args.front();
+    bool Assigns = Method->isCopyAssignmentOperator() ||
+                   Method->isMoveAssignmentOperator();
+    Place ObjPlace = toPlace(lower(Obj), Obj);
+    // A trivial assignment to a whole variable that has no destructor
+    // replaces its value without reading it.
+    bool Overwrites = Assigns && Method->isTrivial() && ObjPlace.isLocal() &&
+                      !Obj->getType().isDestructedType();
     St.Args.push_back(addressOf(
-        toPlace(lower(Obj), Obj),
+        ObjPlace,
         Method->isConst() ? Obj->getType().withConst() : Obj->getType(), Obj,
-        Method->isCopyAssignmentOperator() ||
-            Method->isMoveAssignmentOperator()));
+        Assigns, Overwrites));
+    if (Overwrites)
+      St.Overwritten = ObjPlace.Local;
     Args = Args.drop_front();
   } else if (!Callee) {
     St.CalleeOperand = toOperand(lower(CE->getCallee()), CE->getCallee());

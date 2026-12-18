@@ -808,6 +808,9 @@ struct UseDef {
   /// The locals destroyed as a whole: a use of only the lifetimes their
   /// destructor may use.
   llvm::SmallVector<LocalId, 1> Drops;
+  /// The locals whose whole value is taken (relocated out or destroyed):
+  /// nothing is left for a later destruction to use.
+  llvm::SmallVector<LocalId, 1> Taken;
 
   void usePlace(const Place &P) {
     Uses.push_back(P.Local);
@@ -818,6 +821,8 @@ struct UseDef {
   void useOperand(const Operand &O) {
     if (O.K != Operand::Constant)
       usePlace(O.P);
+    if (O.K == Operand::Move && O.P.isLocal())
+      Taken.push_back(O.P.Local);
   }
   /// Writing a whole local defines it; writing part of one, or through
   /// it, reads it.
@@ -834,7 +839,7 @@ struct UseDef {
       for (const Operand &O : S.Value.Operands)
         useOperand(O);
       if (S.Value.K == Rvalue::Borrow || S.Value.K == Rvalue::SharedBorrow ||
-          S.Value.K == Rvalue::AddressOf)
+          (S.Value.K == Rvalue::AddressOf && !S.Value.Overwrites))
         usePlace(S.Value.P);
       if (S.Dest)
         writePlace(*S.Dest);
@@ -844,6 +849,8 @@ struct UseDef {
         useOperand(*S.CalleeOperand);
       for (const Operand &O : S.Args)
         useOperand(O);
+      if (S.Overwritten)
+        Defs.push_back(*S.Overwritten);
       if (S.Dest)
         writePlace(*S.Dest);
       break;
@@ -852,9 +859,10 @@ struct UseDef {
       Defs.push_back(S.Target.Local);
       break;
     case Statement::Drop:
-      if (S.Target.isLocal())
+      if (S.Target.isLocal()) {
         Drops.push_back(S.Target.Local);
-      else
+        Taken.push_back(S.Target.Local);
+      } else
         usePlace(S.Target);
       break;
     }
@@ -1297,6 +1305,77 @@ void RegionInference::computeLiveness() {
   // A local is use-live where its value may be read later, and drop-live
   // where it may be destroyed later without being read first. The first
   // NumLocals bits are use-liveness, the rest drop-liveness.
+  // Whether each local may hold a value before each statement. Destroying a
+  // local that certainly holds none (it was relocated out or destroyed
+  // already) does nothing, so it is not a use. Everything starts as maybe
+  // holding a value, which errs toward counting a destruction.
+  std::vector<llvm::BitVector> MaybeInit(NumPoints,
+                                         llvm::BitVector(NumLocals));
+  {
+    std::vector<llvm::BitVector> BlockIn(B.Blocks.size(),
+                                         llvm::BitVector(NumLocals));
+    std::vector<bool> Reached(B.Blocks.size(), false);
+    if (!B.Blocks.empty()) {
+      BlockIn[0].set();
+      Reached[0] = true;
+    }
+    bool Changed = true;
+    while (Changed) {
+      Changed = false;
+      for (BlockId BB = 0; BB < B.Blocks.size(); ++BB) {
+        if (!Reached[BB])
+          continue;
+        const BasicBlock &Block = B.Blocks[BB];
+        llvm::BitVector Init = BlockIn[BB];
+        auto Set = [&](LocalId L, bool V) {
+          if (TrackedIndex[L] < 0)
+            return;
+          if (V)
+            Init.set(TrackedIndex[L]);
+          else
+            Init.reset(TrackedIndex[L]);
+        };
+        for (unsigned I = 0; I < Block.Statements.size(); ++I) {
+          MaybeInit[point({BB, I})] = Init;
+          const Statement &St = Block.Statements[I];
+          UseDef UD(St);
+          for (LocalId L : UD.Taken)
+            Set(L, false);
+          switch (St.K) {
+          case Statement::Assign:
+            // A mutable address may be used to give the object a value.
+            if (St.Value.K == Rvalue::AddressOf && St.Value.Mutable)
+              Set(St.Value.P.Local, true);
+            if (St.Dest)
+              Set(St.Dest->Local, true);
+            break;
+          case Statement::Call:
+            if (St.Overwritten)
+              Set(*St.Overwritten, true);
+            if (St.Dest)
+              Set(St.Dest->Local, true);
+            break;
+          case Statement::StorageLive:
+          case Statement::StorageDead:
+            Set(St.Target.Local, false);
+            break;
+          case Statement::Drop:
+            break;
+          }
+        }
+        MaybeInit[point({BB, (unsigned)Block.Statements.size()})] = Init;
+        for (BlockId Succ : Block.Term.Targets) {
+          llvm::BitVector Before = BlockIn[Succ];
+          BlockIn[Succ] |= Init;
+          if (!Reached[Succ] || BlockIn[Succ] != Before) {
+            Reached[Succ] = true;
+            Changed = true;
+          }
+        }
+      }
+    }
+  }
+
   LiveIn.assign(NumPoints, llvm::BitVector(NumLocals));
   UseLiveIn.assign(NumPoints, llvm::BitVector(NumLocals));
   std::vector<llvm::BitVector> BlockLiveIn(B.Blocks.size(),
@@ -1315,8 +1394,11 @@ void RegionInference::computeLiveness() {
             Live.reset(TrackedIndex[D]);
             Live.reset(NumLocals + TrackedIndex[D]);
           }
-        for (LocalId D : UD.Drops)
+        for (LocalId D : UD.Taken)
           if (TrackedIndex[D] >= 0)
+            Live.reset(NumLocals + TrackedIndex[D]);
+        for (LocalId D : UD.Drops)
+          if (TrackedIndex[D] >= 0 && MaybeInit[P].test(TrackedIndex[D]))
             Live.set(NumLocals + TrackedIndex[D]);
         for (LocalId U : UD.Uses)
           if (TrackedIndex[U] >= 0)

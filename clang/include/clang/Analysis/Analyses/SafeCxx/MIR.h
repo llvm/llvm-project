@@ -199,6 +199,10 @@ struct Rvalue {
   /// For AddressOf, whether it is the object of a copy or move assignment
   /// operator, which replaces the object's value.
   bool Assigns = false;
+  /// For AddressOf with Assigns, whether the assignment operator is trivial
+  /// and the object has no destructor: the call overwrites the object
+  /// without reading its old value, so taking the address isn't a use of it.
+  bool Overwrites = false;
   /// For Unary and Binary, the operator (UnaryOperatorKind or
   /// BinaryOperatorKind); for Cast, the CastKind.
   unsigned Opcode = 0;
@@ -232,6 +236,10 @@ struct Statement {
   Place Target;
   SourceLocation Loc;
   const Stmt *Origin = nullptr;
+  /// For a Call of a trivial assignment operator on a whole local without
+  /// a destructor: that local, which the call gives a new value without
+  /// reading the old one.
+  std::optional<LocalId> Overwritten;
 };
 
 struct Terminator {
