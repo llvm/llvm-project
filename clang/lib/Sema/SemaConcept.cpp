@@ -72,10 +72,9 @@ bool Sema::CheckConstraintExpression(const Expr *ConstraintExpression) {
   // C++2a [temp.constr.atomic]p1
   // ..E shall be a constant expression of type bool.
   ConstraintExpression = ConstraintExpression->IgnoreParenImpCasts();
-  if (LogicalBinOp BO = ConstraintExpression) {
+  if (LogicalBinOp BO = ConstraintExpression)
     return CheckConstraintExpression(BO.getLHS()) &&
            CheckConstraintExpression(BO.getRHS());
-  }
 
   if (ConstraintExpression->isTypeDependent())
     return true;

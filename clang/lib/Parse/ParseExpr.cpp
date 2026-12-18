@@ -236,7 +236,6 @@ Parser::ParseConstraintLogicalAndExpression(bool IsTrailingRequiresClause) {
         return ExprError();
       NotPrimaryExpression = false;
     }
-    // FIXME: This is too complicated to understand.
     bool PossibleNonPrimary = [&] {
       QualType Type = E.get()->getType();
       return
