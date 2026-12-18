@@ -33,7 +33,6 @@ define { i16, i16 } @test_reduce_v16i16_with_umin(<16 x i16> %x, <16 x i16> %y) 
 ; AVX2-NEXT:    vpminuw %xmm2, %xmm0, %xmm2
 ; AVX2-NEXT:    vphminposuw %xmm2, %xmm2
 ; AVX2-NEXT:    vmovd %xmm2, %eax
-; AVX2-NEXT:    vmovd %eax, %xmm2
 ; AVX2-NEXT:    vpbroadcastw %xmm2, %ymm2
 ; AVX2-NEXT:    vpcmpeqw %ymm2, %ymm0, %ymm0
 ; AVX2-NEXT:    vpcmpeqd %ymm2, %ymm2, %ymm2
@@ -121,13 +120,13 @@ define { i16, i16 } @test_reduce_v16i16_with_add(<16 x i16> %x, <16 x i16> %y) {
 ; AVX2-SLOW-LABEL: test_reduce_v16i16_with_add:
 ; AVX2-SLOW:       # %bb.0:
 ; AVX2-SLOW-NEXT:    vextracti128 $1, %ymm0, %xmm2
-; AVX2-SLOW-NEXT:    vpaddw %xmm2, %xmm0, %xmm2
+; AVX2-SLOW-NEXT:    vpaddw %ymm2, %ymm0, %ymm2
 ; AVX2-SLOW-NEXT:    vpshufd {{.*#+}} xmm3 = xmm2[2,3,2,3]
-; AVX2-SLOW-NEXT:    vpaddw %xmm3, %xmm2, %xmm2
+; AVX2-SLOW-NEXT:    vpaddw %ymm3, %ymm2, %ymm2
 ; AVX2-SLOW-NEXT:    vpshufd {{.*#+}} xmm3 = xmm2[1,1,1,1]
-; AVX2-SLOW-NEXT:    vpaddw %xmm3, %xmm2, %xmm2
+; AVX2-SLOW-NEXT:    vpaddw %ymm3, %ymm2, %ymm2
 ; AVX2-SLOW-NEXT:    vpsrld $16, %xmm2, %xmm3
-; AVX2-SLOW-NEXT:    vpaddw %xmm3, %xmm2, %xmm2
+; AVX2-SLOW-NEXT:    vpaddw %ymm3, %ymm2, %ymm2
 ; AVX2-SLOW-NEXT:    vmovd %xmm2, %eax
 ; AVX2-SLOW-NEXT:    vpbroadcastw %xmm2, %ymm2
 ; AVX2-SLOW-NEXT:    vpcmpeqw %ymm2, %ymm0, %ymm0

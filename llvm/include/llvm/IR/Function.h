@@ -84,10 +84,15 @@ private:
   unsigned NextBlockNum = 0;
   /// Epoch of block numbers. (Could be shrinked to uint8_t if required.)
   unsigned BlockNumEpoch = 0;
+  // Instructions get their number when added to a function.
+  friend class SymbolTableListTraits<Instruction, ilist_iterator_bits<true>,
+                                     ilist_parent<BasicBlock>>;
 
   mutable Argument *Arguments = nullptr;  ///< The formal arguments
   uint32_t NumArgs;
   MaybeAlign PreferredAlign;
+  /// Epoch of instruction numbers.
+  uint16_t InstNumEpoch = 0;
   std::unique_ptr<ValueSymbolTable>
       SymTab;                             ///< Symbol table of args/instructions
   AttributeList AttributeSets;            ///< Parameter attributes
@@ -125,7 +130,8 @@ public:
   void convertToNewDbgValues();
 
   /// \see BasicBlock::convertFromNewDbgValues.
-  void convertFromNewDbgValues();
+  /// Returns true if the conversion modified the function's IR.
+  bool convertFromNewDbgValues();
 
 private:
   friend class TargetLibraryInfoImpl;
@@ -136,6 +142,7 @@ private:
   /// UnknownLibFunc if uninitialized. NotLibFunc if definitely not lib func.
   /// Otherwise may be libfunc if prototype validation passes.
   mutable LibFunc LibFuncCache = UnknownLibFunc;
+  unsigned NextInstNum = 0;
 
   void CheckLazyArguments() const {
     if (hasLazyArguments())
@@ -291,51 +298,25 @@ public:
     }
   }
 
-  enum ProfileCountType { PCT_Real, PCT_Synthetic };
-
-  /// Class to represent profile counts.
-  ///
-  /// This class represents both real and synthetic profile counts.
-  class ProfileCount {
-  private:
-    uint64_t Count = 0;
-    ProfileCountType PCT = PCT_Real;
-
-  public:
-    ProfileCount(uint64_t Count, ProfileCountType PCT)
-        : Count(Count), PCT(PCT) {}
-    uint64_t getCount() const { return Count; }
-    ProfileCountType getType() const { return PCT; }
-    bool isSynthetic() const { return PCT == PCT_Synthetic; }
-  };
-
   /// Set the entry count for this function.
   ///
   /// Entry count is the number of times this function was executed based on
   /// pgo data. \p Imports points to a set of GUIDs that needs to
   /// be imported by the function for sample PGO, to enable the same inlines as
   /// the profiled optimized binary.
-  void setEntryCount(ProfileCount Count,
-                     const DenseSet<GlobalValue::GUID> *Imports = nullptr);
-
-  /// A convenience wrapper for setting entry count
-  void setEntryCount(uint64_t Count, ProfileCountType Type = PCT_Real,
+  void setEntryCount(uint64_t Count,
                      const DenseSet<GlobalValue::GUID> *Imports = nullptr);
 
   /// Get the entry count for this function.
   ///
   /// Entry count is the number of times the function was executed.
-  /// When AllowSynthetic is false, only pgo_data will be returned.
-  std::optional<ProfileCount> getEntryCount(bool AllowSynthetic = false) const;
+  std::optional<uint64_t> getEntryCount() const;
 
   /// Return true if the function is annotated with profile data.
   ///
   /// Presence of entry counts from a profile run implies the function has
-  /// profile annotations. If IncludeSynthetic is false, only return true
-  /// when the profile data is real.
-  bool hasProfileData(bool IncludeSynthetic = false) const {
-    return getEntryCount(IncludeSynthetic).has_value();
-  }
+  /// profile annotations.
+  bool hasProfileData() const { return getEntryCount().has_value(); }
 
   /// Returns the set of GUIDs that needs to be imported to the function for
   /// sample PGO, to enable the same inlines as the profiled optimized binary.
@@ -658,6 +639,9 @@ public:
     addFnAttr(Attribute::NoRecurse);
   }
 
+  /// Determine if the function has strict floating point sematics.
+  bool isStrictFP() const { return hasFnAttribute(Attribute::StrictFP); }
+
   /// Determine if the function is required to make forward progress.
   bool mustProgress() const {
     return hasFnAttribute(Attribute::MustProgress) ||
@@ -706,6 +690,22 @@ public:
 
   /// Do not optimize this function (-O0).
   bool hasOptNone() const { return hasFnAttribute(Attribute::OptimizeNone); }
+
+  /// Determine if this function should not be inlined. This is the case if the
+  /// function has the noinline attribute, or the optnone attribute (which
+  /// implies noinline unless the function is also alwaysinline, which takes
+  /// precedence). Prefer this over querying Attribute::NoInline directly.
+  bool isNoInline() const {
+    return hasFnAttribute(Attribute::NoInline) ||
+           (hasOptNone() && !hasFnAttribute(Attribute::AlwaysInline));
+  }
+
+  /// Determine whether interprocedural transforms may rewrite this function's
+  /// signature.
+  bool canChangeSignature() const {
+    return !hasFnAttribute(Attribute::Naked) &&
+           !hasFnAttribute(Attribute::NoIPA) && !hasOptNone();
+  }
 
   /// Optimize this function for minimum size (-Oz).
   bool hasMinSize() const { return hasFnAttribute(Attribute::MinSize); }
@@ -841,10 +841,24 @@ public:
   /// invalidated. This is solely intended as a debugging feature.
   unsigned getBlockNumberEpoch() const { return BlockNumEpoch; }
 
+  /// Return a value larger than the number of every instruction in this
+  /// function, for sizing a vector indexed by Instruction::getNumber().
+  unsigned getMaxInstructionNumber() const { return NextInstNum; }
+
+  /// Renumber instructions into a dense range starting from 0 in layout order,
+  /// changing the epoch.
+  void renumberInstructions();
+
+  /// Like getBlockNumberEpoch, for instruction numbers.
+  unsigned getInstructionNumberEpoch() const { return InstNumEpoch; }
+
 private:
   /// Assert that all blocks have unique numbers within 0..NextBlockNum. This
   /// has O(n) runtime complexity.
   void validateBlockNumbers() const;
+
+  /// Like validateBlockNumbers, for instruction numbers.
+  void validateInstructionNumbers() const;
 
 public:
   //===--------------------------------------------------------------------===//
@@ -1020,6 +1034,9 @@ public:
   /// Calls \a getMetadata() with \a LLVMContext::MD_dbg and casts the result
   /// to \a DISubprogram.
   DISubprogram *getSubprogram() const;
+
+  void setFLContext(MDFunctionLocalContext *FLContext);
+  MDFunctionLocalContext *getFLContext() const;
 
   /// Returns true if we should emit debug info for profiling.
   bool shouldEmitDebugInfoForProfiling() const;

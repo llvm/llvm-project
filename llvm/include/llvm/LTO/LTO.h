@@ -41,7 +41,8 @@ class IRMover;
 class LLVMContext;
 class MemoryBufferRef;
 class Module;
-class raw_pwrite_stream;
+class PassPlugin;
+class SHA1;
 class ToolOutputFile;
 
 /// Resolve linkage for prevailing symbols in the \p Index. Linkage changes
@@ -51,7 +52,8 @@ class ToolOutputFile;
 /// This is done for correctness (if value exported, ensure we always
 /// emit a copy), and compile-time optimization (allow drop of duplicates).
 LLVM_ABI void thinLTOResolvePrevailingInIndex(
-    const lto::Config &C, ModuleSummaryIndex &Index,
+    const cl::LibraryOptionsContext &LibraryOptions, const lto::Config &C,
+    ModuleSummaryIndex &Index,
     function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
         isPrevailing,
     function_ref<void(StringRef, GlobalValue::GUID, GlobalValue::LinkageTypes)>
@@ -68,6 +70,10 @@ LLVM_ABI void thinLTOInternalizeAndPromoteInIndex(
         isPrevailing,
     DenseSet<StringRef> *ExternallyVisibleSymbolNamesPtr = nullptr);
 
+/// Add the information in \p Config to \p Hasher. This also adds the compiler
+/// revision.
+LLVM_ABI void computeLTOConfigHash(const lto::Config &Conf, SHA1 &Hasher);
+
 /// Computes a unique hash for the Module considering the current list of
 /// export/import and other global analysis results.
 LLVM_ABI std::string computeLTOCacheKey(
@@ -82,6 +88,9 @@ LLVM_ABI std::string computeLTOCacheKey(
 /// Recomputes the LTO cache key for a given key with an extra identifier.
 LLVM_ABI std::string recomputeLTOCacheKey(const std::string &Key,
                                           StringRef ExtraID);
+
+LLVM_ABI void setOutputSectionAttribute(Module &M, GlobalValue *GV,
+                                        StringRef OutputSectionName);
 
 namespace lto {
 
@@ -134,12 +143,14 @@ private:
 
   MemoryBufferRef MbRef;
   bool IsFatLTOObject = false;
-  // For distributed compilation, each input must exist as an individual bitcode
-  // file on disk and be identified by its ModuleID. Archive members and FatLTO
-  // objects violate this. So, in these cases we flag that the bitcode must be
-  // written out to a new standalone file.
-  bool SerializeForDistribution = false;
+  // For distributed compilation, each input must exist as an individual
+  // bitcode file on disk identified by its ModuleID. For archive members and
+  // FatLTO objects, the input bitcode is a sub-section of a larger file. In
+  // these cases we flag that the bitcode must be written to a temporary
+  // standalone file. Effectively, extracted from its container.
+  bool ExtractForDistribution = false;
   bool IsThinLTO = false;
+  bool IncludeLocalSymbols = false;
   StringRef ArchivePath;
   StringRef MemberName;
 
@@ -148,7 +159,7 @@ public:
 
   /// Create an InputFile.
   LLVM_ABI static Expected<std::unique_ptr<InputFile>>
-  create(MemoryBufferRef Object);
+  create(MemoryBufferRef Object, bool IncludeLocalSymbols = false);
 
   /// The purpose of this struct is to only expose the symbol information that
   /// an LTO client should need in order to do symbol resolution.
@@ -212,12 +223,12 @@ public:
   LLVM_ABI BitcodeModule &getPrimaryBitcodeModule();
   // Returns the memory buffer reference for this input file.
   MemoryBufferRef getFileBuffer() const { return MbRef; }
-  // Returns true if this input should be serialized to disk for distribution.
-  // See the comment on SerializeForDistribution for details.
-  bool getSerializeForDistribution() const { return SerializeForDistribution; }
-  // Mark whether this input should be serialized to disk for distribution.
-  // See the comment on SerializeForDistribution for details.
-  void setSerializeForDistribution(bool SFD) { SerializeForDistribution = SFD; }
+  // Returns true if this input should be extracted to disk for distribution.
+  // See the comment on ExtractForDistribution for details.
+  bool getExtractForDistribution() const { return ExtractForDistribution; }
+  // Mark whether this input should be extracted to disk for distribution.
+  // See the comment on ExtractForDistribution for details.
+  void setExtractForDistribution(bool EFD) { ExtractForDistribution = EFD; }
   // Returns true if this bitcode came from a FatLTO object.
   bool isFatLTOObject() const { return IsFatLTOObject; }
   // Mark this bitcode as coming from a FatLTO object.
@@ -434,9 +445,23 @@ public:
   /// The Cache parameter is optional. If supplied, it will be used to cache
   /// native object files and add them to the link.
   ///
+  /// If \p CacheLTOPartitions is true, \p Cache will also be used by regular
+  /// LTO to cache parallel codegen partitions when parallel codegen is enabled.
+  /// Partitions are not cached in hybrid Regular + ThinLTO links or with split
+  /// DWARF (see lto::backend).
+  ///
   /// The client will receive at most one callback (via either AddStream or
   /// Cache) for each task identifier.
-  virtual Error run(AddStreamFn AddStream, FileCache Cache = {});
+  virtual Error run(AddStreamFn AddStream, FileCache Cache = {},
+                    bool CacheLTOPartitions = false);
+
+  /// Wait for cleanup work started by run() to finish.
+  ///
+  /// A client may delay this call to overlap asynchronous cleanup with later
+  /// linking work, but must call it before finalizing time trace data because
+  /// cleanup may emit time trace events. Most LTO implementations have no
+  /// asynchronous cleanup.
+  virtual void waitForCleanup() {}
 
   /// Static method that returns a list of libcall symbols that can be generated
   /// by LTO but might not be visible from bitcode symbol table.
@@ -519,6 +544,8 @@ private:
   // been added and the client has called run(). During run() we apply
   // internalization decisions either directly to the module (for regular LTO)
   // or to the combined index (for ThinLTO).
+  // FIXME: Make this GlobalResolution a class, it has been becoming more than
+  // just a data bag.
   struct GlobalResolution {
     /// The unmangled name of the global.
     std::string IRName;
@@ -554,6 +581,24 @@ private:
     /// Any partitioning of the combined LTO object is done internally by the
     /// LTO backend.
     unsigned Partition = Unknown;
+
+  private:
+    GlobalValue::GUID GUID = 0;
+
+  public:
+    void setGUID(GlobalValue::GUID G) {
+      assert(G);
+      assert(!GUID || GUID == G);
+      GUID = G;
+    }
+
+    GlobalValue::GUID getGUID() const {
+      return GUID ? GUID
+                  : GlobalValue::getGUIDAssumingExternalLinkage(
+                        GlobalValue::getGlobalIdentifier(
+                            IRName, GlobalValue::LinkageTypes::ExternalLinkage,
+                            ""));
+    }
 
     /// Special partition numbers.
     enum : unsigned {
@@ -605,7 +650,7 @@ private:
   addThinLTO(BitcodeModule BM, ArrayRef<InputFile::Symbol> Syms,
              ArrayRef<SymbolResolution> Res);
 
-  Error runRegularLTO(AddStreamFn AddStream);
+  Error runRegularLTO(AddStreamFn AddStream, FileCache LTOPartitionsCache);
   Error runThinLTO(AddStreamFn AddStream, FileCache Cache,
                    const DenseSet<GlobalValue::GUID> &GUIDPreservedSymbols);
 
@@ -639,6 +684,13 @@ private:
 
   // Setup optimization remarks according to the provided configuration.
   Error setupOptimizationRemarks();
+
+  // Pass-plugins that we loaded from the provided configuration.
+  SmallVector<std::unique_ptr<PassPlugin>, 0> PassPlugins;
+
+  // Load pass-plugins and pass them their arguments from the provided
+  // configuration.
+  Error setupPassPlugins();
 
   // LibFuncs that were implemented in bitcode but were not extracted
   // from their libraries. Such functions cannot safely be called, since
@@ -680,6 +732,12 @@ struct SymbolResolution {
   /// Linker redefined version of the symbol which appeared in -wrap or -defsym
   /// linker option.
   unsigned LinkerRedefined : 1;
+
+  /// When linking with a linker script, the output section where this symbol
+  /// will be placed. Certain optimizations must be suppressed between globals
+  /// with a different output section, to ensure the variable or function is
+  /// actually emitted into the correct section.
+  StringRef OutputSectionName;
 };
 
 } // namespace lto

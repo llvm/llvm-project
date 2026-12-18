@@ -1,5 +1,6 @@
 // RUN: %clang_cc1 -verify -Wno-return-type -Wno-main -std=c++11 -fclang-abi-compat=latest -emit-llvm -triple %itanium_abi_triple -o - %s | FileCheck %s
 // RUN: %clang_cc1 -verify -Wno-return-type -Wno-main -std=c++20 -fclang-abi-compat=latest -emit-llvm -triple x86_64-linux-gnu -o - %s | FileCheck %s --check-prefixes=CHECK,CXX20
+// RUN: %clang_cc1 -verify -Wno-return-type -Wno-main -std=c++20 -fclang-abi-compat=23 -emit-llvm -triple x86_64-linux-gnu -o - %s | FileCheck %s --check-prefix=ABICOMPAT23
 // expected-no-diagnostics
 
 namespace test1 {
@@ -433,3 +434,37 @@ namespace GH133610 {
   }
   // CHECK: @_ZN8GH1336101kINS_1CENS_1AIiEENS_1DEEEDtdtfp_sr1U1BIT1_EE3MEMET_T0_S5_
 } // namespace GH133610
+
+namespace GH88592 {
+  template <bool> struct A;
+  template <typename> struct B { static constexpr bool value = false; };
+
+  template <class T, template <class> class TT>
+  using C = A<TT<T>::value>;
+
+  // The alias substitutes B for TT without B having been mangled earlier, so
+  // the substituted template template parameter can't be a substitution and
+  // must be mangled as the replacement template itself.
+  template <class T, C<T, B> * = nullptr> void f() {}
+  template void f<int>();
+  // CHECK: @_ZN7GH885921fIiTnPNS_1AIXsr1BIT_EE5valueEEELPNS1_ILb0EEE0EEEvv
+  // Clang 23 and before mangled nothing for the template name, producing an
+  // ill-formed symbol.
+  // ABICOMPAT23: @_ZN7GH885921fIiTnPNS_1AIXsrIT_EE5valueEEELPNS1_ILb0EEE0EEEvv
+} // namespace GH88592
+
+#if __cplusplus >= 202002L
+namespace substituted_subobject {
+  struct T { int x[2]; } t;
+  int g(const int *, int);
+  template <const int *P> struct S {
+    template <class U> static auto f(U u) -> decltype(g(P, u)) { return 0; }
+  };
+  void use() {
+    // CXX20: call {{.*}} @_ZN21substituted_subobject1SIXadsoKiL_ZNS_1tEEEEE1fIiEEDTcl1gadsoS1_L_ZNS_1tEEEfp_EET_(
+    S<&t.x[0]>::f(1);
+    // CXX20: call {{.*}} @_ZN21substituted_subobject1SIXadsoKiL_ZNS_1tEE4EEE1fIiEEDTcl1gadsoS1_L_ZNS_1tEE4Efp_EET_(
+    S<&t.x[1]>::f(1);
+  }
+} // namespace substituted_subobject
+#endif

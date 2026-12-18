@@ -6,7 +6,6 @@
 //
 //===--------------------------------------------------------------===//
 
-#include "clang/Lex/Preprocessor.h"
 #include "clang/AST/ASTConsumer.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/Basic/Diagnostic.h"
@@ -19,11 +18,13 @@
 #include "clang/Lex/HeaderSearch.h"
 #include "clang/Lex/HeaderSearchOptions.h"
 #include "clang/Lex/ModuleLoader.h"
+#include "clang/Lex/Preprocessor.h"
 #include "clang/Lex/PreprocessorOptions.h"
 #include "clang/Parse/Parser.h"
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/VirtualFileSystem.h"
 #include "gtest/gtest.h"
 
 using namespace clang;
@@ -551,6 +552,22 @@ TEST_F(PPCallbacksTest, CollectMarks) {
   ASSERT_FALSE(Marks[3].Trivia.empty());
   ASSERT_EQ(" - trivia", Marks[2].Trivia);
   ASSERT_EQ(" - trivia", Marks[3].Trivia);
+}
+
+TEST_F(PPCallbacksTest, CollectMarksWithMicrosoftPragmas) {
+  LangOpts.MicrosoftExt = 1;
+  const char *Source =
+      "#pragma mark - before\n"
+      "__pragma(mark ignored)\n"
+      "__pragma(mark _Pragma(\"mark inner's trivia\") ignored)\n"
+      "#pragma mark - after\n";
+
+  auto Marks = PragmaMarkCall(Source);
+
+  ASSERT_EQ(3u, Marks.size());
+  EXPECT_EQ(" - before", Marks[0].Trivia);
+  EXPECT_EQ(" inner's trivia", Marks[1].Trivia);
+  EXPECT_EQ(" - after", Marks[2].Trivia);
 }
 
 TEST_F(PPCallbacksTest, DirectiveExprRanges) {

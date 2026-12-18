@@ -9,6 +9,7 @@
 #ifndef TEST_STD_RANGES_RANGE_ADAPTORS_RANGE_ADAPTOR_TYPES_H
 #define TEST_STD_RANGES_RANGE_ADAPTORS_RANGE_ADAPTOR_TYPES_H
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <ranges>
@@ -28,6 +29,9 @@ struct BufferView : std::ranges::view_base {
 
   template <std::size_t N>
   constexpr BufferView(T (&b)[N]) : buffer_(b), size_(N) {}
+
+  template <std::size_t N>
+  constexpr BufferView(std::array<T, N>& a) : buffer_(a.data()), size_(N) {}
 
   constexpr BufferView(T* b, std::size_t s) : buffer_(b), size_(s) {}
 };
@@ -207,36 +211,6 @@ struct BasicView : IntBufferView {
     }
   }
 };
-
-template <class Base = int*>
-struct forward_sized_iterator {
-  Base it_ = nullptr;
-
-  using iterator_category = std::forward_iterator_tag;
-  using value_type        = int;
-  using difference_type   = std::intptr_t;
-  using pointer           = Base;
-  using reference         = decltype(*Base{});
-
-  forward_sized_iterator() = default;
-  constexpr forward_sized_iterator(Base it) : it_(it) {}
-
-  constexpr reference operator*() const { return *it_; }
-
-  constexpr forward_sized_iterator& operator++() {
-    ++it_;
-    return *this;
-  }
-  constexpr forward_sized_iterator operator++(int) { return forward_sized_iterator(it_++); }
-
-  friend constexpr bool operator==(const forward_sized_iterator&, const forward_sized_iterator&) = default;
-
-  friend constexpr difference_type operator-(const forward_sized_iterator& x, const forward_sized_iterator& y) {
-    return x.it_ - y.it_;
-  }
-};
-static_assert(std::forward_iterator<forward_sized_iterator<>>);
-static_assert(std::sized_sentinel_for<forward_sized_iterator<>, forward_sized_iterator<>>);
 
 using ForwardSizedView = BasicView<forward_sized_iterator<>>;
 static_assert(std::ranges::forward_range<ForwardSizedView>);

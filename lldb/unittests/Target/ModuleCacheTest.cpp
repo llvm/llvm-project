@@ -115,8 +115,7 @@ void ModuleCacheTest::TryGetAndPut(const FileSpec &cache_dir,
   ASSERT_TRUE(bool(module_sp));
 
   SymbolContextList sc_list;
-  module_sp->FindFunctionSymbols(ConstString("boom"), eFunctionNameTypeFull,
-                                 sc_list);
+  module_sp->FindFunctionSymbols("boom", eFunctionNameTypeFull, sc_list);
   EXPECT_EQ(1u, sc_list.GetSize());
   EXPECT_STREQ(GetDummyRemotePath().GetPath().c_str(),
                module_sp->GetPlatformFileSpec().GetPath().c_str());
@@ -138,7 +137,7 @@ TEST_F(ModuleCacheTest, GetAndPutUuidExists) {
 
   FileSpec uuid_view = GetUuidView(test_cache_dir);
   std::error_code ec =
-      llvm::sys::fs::create_directories(uuid_view.GetDirectory().GetCString());
+      llvm::sys::fs::create_directories(uuid_view.GetDirectory());
   ASSERT_FALSE(ec);
   ec = llvm::sys::fs::copy_file(s_test_executable, uuid_view.GetPath().c_str());
   ASSERT_FALSE(ec);

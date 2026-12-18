@@ -77,7 +77,9 @@ set(hexagon_files
   hexagon_circ_brev_intrinsics.h
   hexagon_protos.h
   hexagon_types.h
+  hlx_hexagon_protos.h
   hvx_hexagon_protos.h
+  hmx_hexagon_protos.h
   )
 
 set(hip_files
@@ -95,9 +97,11 @@ set(hlsl_subdir_files
   hlsl/hlsl_basic_types.h
   hlsl/hlsl_alias_intrinsics.h
   hlsl/hlsl_compat_overloads.h
+  hlsl/hlsl_debugging.h
   hlsl/hlsl_intrinsic_helpers.h
   hlsl/hlsl_intrinsics.h
   hlsl/hlsl_detail.h
+  hlsl/hlsl_resources.h
   hlsl/hlsl_spirv.h
   )
 set(hlsl_files
@@ -167,6 +171,7 @@ set(webassembly_files
 
 set(x86_files
 # Intrinsics
+  acev1intrin.h
   adcintrin.h
   adxintrin.h
   ammintrin.h
@@ -176,13 +181,14 @@ set(x86_files
   amxfp8intrin.h
   amxintrin.h
   amxmovrsintrin.h
-  amxtf32intrin.h
   avx10_2_512bf16intrin.h
   avx10_2_512convertintrin.h
   avx10_2_512minmaxintrin.h
   avx10_2_512niintrin.h
   avx10_2_512satcvtdsintrin.h
   avx10_2_512satcvtintrin.h
+  avx10v2aux_512intrin.h
+  avx10v2auxintrin.h
   avx10_2bf16intrin.h
   avx10_2convertintrin.h
   avx10_2copyintrin.h
@@ -190,9 +196,12 @@ set(x86_files
   avx10_2niintrin.h
   avx10_2satcvtdsintrin.h
   avx10_2satcvtintrin.h
+  avx10_3intrin.h
   avx2intrin.h
   avx512bf16intrin.h
   avx512bitalgintrin.h
+  avx512bmmintrin.h
+  avx512bmmvlintrin.h
   avx512bwintrin.h
   avx512cdintrin.h
   avx512dqintrin.h
@@ -306,6 +315,15 @@ set(gpu_files
   nvptxintrin.h
   amdgpuintrin.h
   spirvintrin.h
+  __clang_gpu_builtin_vars.h
+  __clang_gpu_device_functions.h
+  __clang_gpu_intrinsics.h
+  __clang_gpu_runtime_wrapper.h
+  )
+
+set(gpu_hip_wrapper_files
+  hip_wrappers/hip/hip_runtime.h
+  hip_wrappers/hip/device_functions.h
   )
 
 set(windows_only_files
@@ -342,6 +360,11 @@ set(files
   ${windows_only_files}
   ${utility_files}
   )
+
+set(cxx_files
+  cxx/meta
+  cxx/module.modulemap
+)
 
 set(cuda_wrapper_files
   cuda_wrappers/algorithm
@@ -407,6 +430,14 @@ set(llvm_libc_wrapper_files
 
 set(zos_wrapper_files
   zos_wrappers/builtins.h
+  zos_wrappers/grp.h
+  zos_wrappers/locale.h
+  zos_wrappers/math.h
+  zos_wrappers/poll.h
+  zos_wrappers/stdlib.h
+  zos_wrappers/string.h
+  zos_wrappers/time.h
+  zos_wrappers/variant.h
 )
 
 include(GetClangResourceDir)
@@ -445,7 +476,7 @@ endfunction(copy_header_to_output_dir)
 
 function(clang_generate_header td_option td_file out_file)
   clang_tablegen(${out_file} ${td_option}
-  -I ${CLANG_SOURCE_DIR}/include/clang/Basic/
+  EXTRA_INCLUDES ${CLANG_SOURCE_DIR}/include/clang/Basic/
   SOURCE ${CLANG_SOURCE_DIR}/include/clang/Basic/${td_file})
 
   copy_header_to_output_dir(${CMAKE_CURRENT_BINARY_DIR} ${out_file})
@@ -456,10 +487,10 @@ endfunction(clang_generate_header)
 
 
 # Copy header files from the source directory to the build directory
-foreach( f ${files} ${cuda_wrapper_files} ${cuda_wrapper_bits_files}
+foreach( f ${files} ${cxx_files} ${cuda_wrapper_files} ${cuda_wrapper_bits_files}
            ${cuda_wrapper_utility_files} ${ppc_wrapper_files} ${openmp_wrapper_files}
            ${zos_wrapper_files} ${hlsl_files} ${llvm_libc_wrapper_files}
-           ${llvm_offload_wrapper_files})
+           ${llvm_offload_wrapper_files} ${gpu_hip_wrapper_files})
   copy_header_to_output_dir(${CMAKE_CURRENT_SOURCE_DIR} ${f})
 endforeach( f )
 
@@ -572,7 +603,7 @@ add_dependencies("clang-resource-headers"
                  "utility-resource-headers")
 
 # Core/common headers
-add_header_target("core-resource-headers" ${core_files})
+add_header_target("core-resource-headers" "${core_files};${cxx_files}")
 add_header_target("arm-common-resource-headers" "${arm_common_files};${arm_common_generated_files}")
 
 # Architecture/platform specific targets
@@ -590,7 +621,7 @@ add_header_target("systemz-resource-headers" "${systemz_files};${zos_wrapper_fil
 add_header_target("ve-resource-headers" "${ve_files}")
 add_header_target("webassembly-resource-headers" "${webassembly_files}")
 add_header_target("x86-resource-headers" "${x86_files}")
-add_header_target("gpu-resource-headers" "${gpu_files}")
+add_header_target("gpu-resource-headers" "${gpu_files};${gpu_hip_wrapper_files}")
 
 # Other header groupings
 add_header_target("hlsl-resource-headers" "${hlsl_files};${hlsl_generated_files}")
@@ -613,6 +644,11 @@ set_property(GLOBAL APPEND PROPERTY CLANG_EXPORTS clang-resource-headers)
 install(
   FILES ${files} ${generated_files}
   DESTINATION ${header_install_dir}
+  COMPONENT clang-resource-headers)
+
+install(
+  FILES ${cxx_files}
+  DESTINATION ${header_install_dir}/cxx
   COMPONENT clang-resource-headers)
 
 install(
@@ -651,6 +687,11 @@ install(
   COMPONENT clang-resource-headers)
 
 install(
+  FILES ${gpu_hip_wrapper_files}
+  DESTINATION ${header_install_dir}/hip_wrappers/hip
+  COMPONENT clang-resource-headers)
+
+install(
   FILES ${zos_wrapper_files}
   DESTINATION ${header_install_dir}/zos_wrappers
   COMPONENT clang-resource-headers)
@@ -680,6 +721,12 @@ install(
   DESTINATION ${header_install_dir}
   EXCLUDE_FROM_ALL
   COMPONENT aarch64-resource-headers)
+
+install(
+  FILES ${cxx_files}
+  DESTINATION ${header_install_dir}/cxx
+  EXCLUDE_FROM_ALL
+  COMPONENT core-resource-headers)
 
 install(
   FILES ${cuda_wrapper_files}
@@ -795,26 +842,25 @@ install(
   EXCLUDE_FROM_ALL
   COMPONENT gpu-resource-headers)
 
-if(NOT CLANG_ENABLE_HLSL)
-  set(EXCLUDE_HLSL EXCLUDE_FROM_ALL)
-endif()
+install(
+  FILES ${gpu_hip_wrapper_files}
+  DESTINATION ${header_install_dir}/hip_wrappers/hip
+  EXCLUDE_FROM_ALL
+  COMPONENT gpu-resource-headers)
 
 install(
   FILES ${hlsl_h}
   DESTINATION ${header_install_dir}
-  ${EXCLUDE_HLSL}
   COMPONENT hlsl-resource-headers)
 
 install(
   FILES ${hlsl_subdir_files}
   DESTINATION ${header_install_dir}/hlsl
-  ${EXCLUDE_HLSL}
   COMPONENT hlsl-resource-headers)
 
 install(
   FILES ${hlsl_generated_files}
   DESTINATION ${header_install_dir}/hlsl
-  ${EXCLUDE_HLSL}
   COMPONENT hlsl-resource-headers)
 
 install(

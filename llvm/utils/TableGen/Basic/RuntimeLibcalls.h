@@ -18,12 +18,18 @@ namespace llvm {
 
 class AvailabilityPredicate {
   const Record *TheDef;
-  StringRef PredicateString;
+  std::string PredicateString;
 
 public:
   AvailabilityPredicate(const Record *Def) : TheDef(Def) {
-    if (TheDef)
-      PredicateString = TheDef->getValueAsString("Cond");
+    if (!TheDef)
+      return;
+    // An unset CondDag means the libcall is always available.
+    if (const RecordVal *RV = TheDef->getValue("CondDag")) {
+      if (const auto *Dag = dyn_cast_or_null<DagInit>(RV->getValue());
+          Dag && !isa<UnsetInit>(Dag->getOperator()))
+        PredicateString = lowerCondDag(TheDef, Dag);
+    }
   }
 
   const Record *getDef() const { return TheDef; }
@@ -40,6 +46,12 @@ public:
     if (TheDef)
       OS << '_' << TheDef->getName();
   }
+
+private:
+  // Lower a (all_of/any_of/not <LibcallPredicate>...) dag to a C++ boolean
+  // expression.
+  static std::string lowerCondDag(const Record *Owner, const Init *Val,
+                                  bool ParenIfBinOp = false);
 };
 
 class RuntimeLibcalls;
@@ -81,6 +93,10 @@ public:
 
   size_t getEnumVal() const { return EnumVal; }
 
+  /// Return true if the compiler may introduce a reference to this libcall, as
+  /// opposed to only recognizing it.
+  bool isEmittable() const { return TheDef->getValueAsBit("Emittable"); }
+
   void emitEnumEntry(raw_ostream &OS) const {
     OS << "RTLIB::" << TheDef->getValueAsString("Name");
   }
@@ -89,17 +105,33 @@ public:
 class RuntimeLibcallImpl {
   const Record *TheDef;
   const RuntimeLibcall *Provides = nullptr;
+  const RuntimeLibcall *ProvidesF80 = nullptr;
+  const RuntimeLibcall *ProvidesF128 = nullptr;
+  const RuntimeLibcall *ProvidesPPCF128 = nullptr;
   const size_t EnumVal;
+  const bool Emittable;
 
 public:
   RuntimeLibcallImpl(
       const Record *Def,
       const DenseMap<const Record *, const RuntimeLibcall *> &ProvideMap,
       size_t EnumVal)
-      : TheDef(Def), EnumVal(EnumVal) {
-    if (const Record *ProvidesDef = Def->getValueAsDef("Provides"))
+      : TheDef(Def), EnumVal(EnumVal), Emittable(isEmittable(Def)) {
+    if (const Record *ProvidesDef = Def->getValueAsOptionalDef("Provides"))
       Provides = ProvideMap.lookup(ProvidesDef);
+
+    if (Def->isSubClassOf("LongDoubleLibcallImpl")) {
+      ProvidesF80 = ProvideMap.lookup(Def->getValueAsDef("ProvidesF80"));
+      ProvidesF128 = ProvideMap.lookup(Def->getValueAsDef("ProvidesF128"));
+      ProvidesPPCF128 =
+          ProvideMap.lookup(Def->getValueAsDef("ProvidesPPCF128"));
+    }
   }
+
+  /// Return true if the compiler may introduce a reference to the symbol
+  /// defined by \p Def, which is the case if the libcall it provides is
+  /// emittable.
+  static bool isEmittable(const Record *Def);
 
   ~RuntimeLibcallImpl() = default;
 
@@ -111,41 +143,21 @@ public:
 
   const RuntimeLibcall *getProvides() const { return Provides; }
 
+  bool isEmittable() const { return Emittable; }
+
+  bool isLongDouble() const { return ProvidesF80 != nullptr; }
+
+  const RuntimeLibcall *getProvidesF80() const { return ProvidesF80; }
+  const RuntimeLibcall *getProvidesF128() const { return ProvidesF128; }
+  const RuntimeLibcall *getProvidesPPCF128() const { return ProvidesPPCF128; }
+
   StringRef getLibcallFuncName() const {
     return TheDef->getValueAsString("LibCallFuncName");
   }
 
-  const Record *getCallingConv() const {
-    return TheDef->getValueAsOptionalDef("CallingConv");
-  }
-
-  void emitQuotedLibcallFuncName(raw_ostream &OS) const {
-    OS << '\"' << getLibcallFuncName() << '\"';
-  }
-
-  bool isDefault() const { return TheDef->getValueAsBit("IsDefault"); }
-
   void emitEnumEntry(raw_ostream &OS) const {
-    OS << "RTLIB::impl_" << this->getName();
+    OS << (isEmittable() ? "RTLIB::impl_" : "RTLIB::sym_") << this->getName();
   }
-
-  void emitSetImplCall(raw_ostream &OS) const {
-    OS << "setLibcallImpl(";
-    Provides->emitEnumEntry(OS);
-    OS << ", ";
-    emitEnumEntry(OS);
-    OS << "); // " << getLibcallFuncName() << '\n';
-  }
-
-  void emitTableEntry(raw_ostream &OS) const {
-    OS << '{';
-    Provides->emitEnumEntry(OS);
-    OS << ", ";
-    emitEnumEntry(OS);
-    OS << "}, // " << getLibcallFuncName() << '\n';
-  }
-
-  void emitSetCallingConv(raw_ostream &OS) const {}
 };
 
 struct LibcallsWithCC {
@@ -161,18 +173,30 @@ private:
   std::vector<RuntimeLibcall> RuntimeLibcallDefList;
   std::vector<RuntimeLibcallImpl> RuntimeLibcallImplDefList;
 
-  DenseMap<const RuntimeLibcall *, const RuntimeLibcallImpl *>
-      LibCallToDefaultImpl;
+  std::vector<const Record *> FuncArgTypeList;
+
+  size_t NumEmittableLibcalls = 0;
+  size_t NumEmittableLibcallImpls = 0;
 
 public:
   RuntimeLibcalls(const RecordKeeper &Records);
 
+  /// All libcalls in enum order; the emittable libcalls are first.
   ArrayRef<RuntimeLibcall> getRuntimeLibcallDefList() const {
     return RuntimeLibcallDefList;
   }
 
+  size_t getNumEmittableLibcalls() const { return NumEmittableLibcalls; }
+
+  /// All libcall implementations in enum order; the emittable
+  /// implementations are first.
   ArrayRef<RuntimeLibcallImpl> getRuntimeLibcallImplDefList() const {
     return RuntimeLibcallImplDefList;
+  }
+
+  /// The implementations the compiler may introduce a reference to.
+  ArrayRef<RuntimeLibcallImpl> getEmittableImpls() const {
+    return getRuntimeLibcallImplDefList().take_front(NumEmittableLibcallImpls);
   }
 
   const RuntimeLibcall *getRuntimeLibcall(const Record *Def) const {
@@ -181,6 +205,10 @@ public:
 
   const RuntimeLibcallImpl *getRuntimeLibcallImpl(const Record *Def) const {
     return Def2RuntimeLibcallImpl.lookup(Def);
+  }
+
+  ArrayRef<const Record *> getFuncArgTypeList() const {
+    return FuncArgTypeList;
   }
 };
 

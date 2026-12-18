@@ -277,15 +277,6 @@ public:
 
   CompilerDeclContext GetDeclContext();
 
-  /// Get the memory cost of this object.
-  ///
-  /// Returns the cost of this object plus any owned objects from the ranges,
-  /// variables, and inline function information.
-  ///
-  /// \return
-  ///     The number of bytes that this object occupies in memory.
-  size_t MemorySize() const;
-
   /// Set accessor for any inlined function information.
   ///
   /// \param[in] name
@@ -334,8 +325,8 @@ public:
 
   bool GetRangeContainingAddress(const Address &addr, AddressRange &range);
 
-  bool GetRangeContainingLoadAddress(lldb::addr_t load_addr, Target &target,
-                                     AddressRange &range);
+  bool GetRangeContainingLoadAddress(const ProcessAddress &load_addr,
+                                     Target &target, AddressRange &range);
 
   uint32_t GetRangeIndexContainingAddress(const Address &addr);
 

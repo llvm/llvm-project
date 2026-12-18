@@ -73,7 +73,7 @@ void arr_assign3() {
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr]], ptr align 4 {{@.*}}, i32 8, i1 false)
 // CHECK-NEXT: call void @llvm.memset.p0.i32(ptr align 4 [[Arr2]], i8 0, i32 8, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr]], ptr align 4 [[Arr2]], i32 8, i1 false)
-// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds [2 x i32], ptr [[Arr]], i32 0, i32 0
+// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds i8, ptr [[Arr]], i32 0
 // CHECK-NEXT: store i32 6, ptr [[Idx]], align 4
 // CHECK-NEXT: ret void
 void arr_assign4() {
@@ -92,7 +92,7 @@ void arr_assign4() {
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr3]], ptr align 4 {{@.*}}, i32 8, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr2]], ptr align 4 [[Arr3]], i32 8, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr]], ptr align 4 [[Arr2]], i32 8, i1 false)
-// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds [2 x i32], ptr [[Arr]], i32 0, i32 0
+// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds i8, ptr [[Arr]], i32 0
 // CHECK-NEXT: store i32 6, ptr [[Idx]], align 4
 // CHECK-NEXT: ret void
 void arr_assign5() {
@@ -109,8 +109,8 @@ void arr_assign5() {
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr3]], ptr align 4 {{@.*}}, i32 16, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr4]], ptr align 4 {{@.*}}, i32 16, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr3]], ptr align 4 [[Arr4]], i32 16, i1 false)
-// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds [2 x [2 x i32]], ptr [[Arr3]], i32 0, i32 0
-// CHECK-NEXT: [[Idx2:%.*]] = getelementptr inbounds [2 x i32], ptr [[Idx]], i32 0, i32 0
+// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds i8, ptr [[Arr3]], i32 0
+// CHECK-NEXT: [[Idx2:%.*]] = getelementptr inbounds i8, ptr [[Idx]], i32 0
 // CHECK-NEXT: store i32 6, ptr [[Idx2]], align 4
 // CHECK-NEXT: ret void
 void arr_assign6() {
@@ -126,9 +126,9 @@ void arr_assign6() {
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr]], ptr align 4 {{@.*}}, i32 16, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr2]], ptr align 4 {{@.*}}, i32 16, i1 false)
 // CHECK-NEXT: call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[Arr]], ptr align 4 [[Arr2]], i32 16, i1 false)
-// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds [2 x [2 x i32]], ptr [[Arr]], i32 0, i32 0
+// CHECK-NEXT: [[Idx:%.*]] = getelementptr inbounds i8, ptr [[Arr]], i32 0
 // CHECK-NEXT: store i32 6, ptr [[Idx]], align 4
-// CHECK-NEXT: [[Idx2:%.*]] = getelementptr inbounds i32, ptr %arrayidx, i32 1
+// CHECK-NEXT: [[Idx2:%.*]] = getelementptr inbounds i8, ptr %arrayidx, i32 4
 // CHECK-NEXT: store i32 6, ptr [[Idx2]], align 4
 // CHECK-NEXT: ret void
 void arr_assign7() {
@@ -141,10 +141,10 @@ void arr_assign7() {
 
 // CHECK-LABEL: define hidden void {{.*}}arr_assign8
 // CHECK: [[C:%.*]] = alloca [2 x float], align 4
-// CHECK-NEXT: [[V0:%.*]] = getelementptr inbounds [2 x float], ptr [[C]], i32 0
+// CHECK-NEXT: [[V0:%.*]] = getelementptr inbounds i8, ptr [[C]], i32 0
 // CHECK-NEXT: [[L0:%.*]] = load float, ptr addrspace(2) @c1, align 4
 // CHECK-NEXT: store float [[L0]], ptr [[V0]], align 4
-// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds [2 x float], ptr [[C]], i32 0, i32 1
+// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds i8, ptr [[C]], i32 4
 // CHECK-NEXT: [[L1:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @c1, i32 16), align 4
 // CHECK-NEXT: store float [[L1]], ptr [[V1]], align 4
 // CHECK-NEXT: ret void
@@ -158,10 +158,10 @@ void arr_assign8() {
 //
 // CHECK-LABEL: define hidden void {{.*}}arr_assign9
 // CHECK: [[C:%.*]] = alloca [2 x <4 x i32>], align 4
-// CHECK-NEXT: [[V0:%.*]] = getelementptr inbounds [2 x <4 x i32>], ptr [[C]], i32 0
+// CHECK-NEXT: [[V0:%.*]] = getelementptr inbounds i8, ptr [[C]], i32 0
 // CHECK-NEXT: [[L0:%.*]] = load <4 x i32>, ptr addrspace(2) @c2, align 4
 // CHECK-NEXT: store <4 x i32> [[L0]], ptr [[V0]], align 4
-// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds [2 x <4 x i32>], ptr [[C]], i32 0, i32 1
+// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds i8, ptr [[C]], i32 16
 // CHECK-NEXT: [[L1:%.*]] = load <4 x i32>, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @c2, i32 16), align 4
 // CHECK-NEXT: store <4 x i32> [[L1]], ptr [[V1]], align 4
 // CHECK-NEXT: ret void
@@ -172,18 +172,18 @@ void arr_assign9() {
 
 // CHECK-LABEL: define hidden void {{.*}}arr_assign10
 // CHECK: [[C:%.*]] = alloca [2 x [2 x i32]], align 4
-// CHECK-NEXT: [[V0:%.*]] = getelementptr inbounds [2 x [2 x i32]], ptr [[C]], i32 0, i32 0
-// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds [2 x i32], ptr [[V0]], i32 0, i32 0
+// CHECK-NEXT: [[V0:%.*]] = getelementptr inbounds i8, ptr [[C]], i32 0
+// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds i8, ptr [[V0]], i32 0
 // CHECK-NEXT: [[L0:%.*]] = load i32, ptr addrspace(2) @c3, align 4
 // CHECK-NEXT: store i32 [[L0]], ptr [[V1]], align 4
-// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds [2 x i32], ptr [[V0]], i32 0, i32 1
+// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds i8, ptr [[V0]], i32 4
 // CHECK-NEXT: [[L1:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @c3, i32 16), align 4
 // CHECK-NEXT: store i32 [[L1]], ptr [[V1]], align 4
-// CHECK-NEXT: [[V2:%.*]] = getelementptr inbounds [2 x [2 x i32]], ptr [[C]], i32 0, i32 1
-// CHECK-NEXT: [[V3:%.*]] = getelementptr inbounds [2 x i32], ptr [[V2]], i32 0, i32 0
+// CHECK-NEXT: [[V2:%.*]] = getelementptr inbounds i8, ptr [[C]], i32 8
+// CHECK-NEXT: [[V3:%.*]] = getelementptr inbounds i8, ptr [[V2]], i32 0
 // CHECK-NEXT: [[L2:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @c3, i32 32), align 4
 // CHECK-NEXT: store i32 [[L2]], ptr [[V3]], align 4
-// CHECK-NEXT: [[V4:%.*]] = getelementptr inbounds [2 x i32], ptr [[V2]], i32 0, i32 1
+// CHECK-NEXT: [[V4:%.*]] = getelementptr inbounds i8, ptr [[V2]], i32 4
 // CHECK-NEXT: [[L3:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @c3, i32 48), align 4
 // CHECK-NEXT: store i32 [[L3]], ptr [[V4]], align 4
 // CHECK-NEXT: ret void
@@ -194,18 +194,18 @@ void arr_assign10() {
 
 // CHECK-LABEL: define hidden void {{.*}}arr_assign11
 // CHECK: [[C:%.*]] = alloca [2 x %struct.S], align 1
-// CHECK-NEXT: [[V0:%.*]] = getelementptr inbounds [2 x %struct.S], ptr [[C]], i32 0, i32 0
-// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds %struct.S, ptr [[V0]], i32 0, i32 0
+// CHECK-NEXT: [[V0:%.*]] = getelementptr inbounds i8, ptr [[C]], i32 0
+// CHECK-NEXT: [[V1:%.*]] = getelementptr inbounds i8, ptr [[V0]], i32 0
 // CHECK-NEXT: [[L0:%.*]] = load i32, ptr addrspace(2) @c4, align 4
 // CHECK-NEXT: store i32 [[L0]], ptr [[V1]], align 4
-// CHECK-NEXT: [[V2:%.*]] = getelementptr inbounds %struct.S, ptr [[V0]], i32 0, i32 1
+// CHECK-NEXT: [[V2:%.*]] = getelementptr inbounds i8, ptr [[V0]], i32 4
 // CHECK-NEXT: [[L1:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @c4, i32 4), align 4
 // CHECK-NEXT: store float [[L1]], ptr [[V2]], align 4
-// CHECK-NEXT: [[V3:%.*]] = getelementptr inbounds [2 x %struct.S], ptr [[C]], i32 0, i32 1
-// CHECK-NEXT: [[V4:%.*]] = getelementptr inbounds %struct.S, ptr [[V3]], i32 0, i32 0
+// CHECK-NEXT: [[V3:%.*]] = getelementptr inbounds i8, ptr [[C]], i32 8
+// CHECK-NEXT: [[V4:%.*]] = getelementptr inbounds i8, ptr [[V3]], i32 0
 // CHECK-NEXT: [[L2:%.*]] = load i32, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @c4, i32 16), align 4
 // CHECK-NEXT: store i32 [[L2]], ptr [[V4]], align 4
-// CHECK-NEXT: [[V5:%.*]] = getelementptr inbounds %struct.S, ptr [[V3]], i32 0, i32 1
+// CHECK-NEXT: [[V5:%.*]] = getelementptr inbounds i8, ptr [[V3]], i32 4
 // CHECK-NEXT: [[L3:%.*]] = load float, ptr addrspace(2) getelementptr inbounds nuw (i8, ptr addrspace(2) @c4, i32 20), align 4
 // CHECK-NEXT: store float [[L3]], ptr [[V5]], align 4
 // CHECK-NEXT: ret void

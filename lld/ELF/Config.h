@@ -28,6 +28,7 @@
 #include "llvm/Support/Endian.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/GlobPattern.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/TarWriter.h"
 #include <atomic>
 #include <memory>
@@ -42,7 +43,7 @@ class BinaryFile;
 class BitcodeFile;
 class ELFFileBase;
 class SharedFile;
-class InputSectionBase;
+class InputSection;
 class EhInputSection;
 class Defined;
 class Undefined;
@@ -66,7 +67,6 @@ class GotPltSection;
 class GotSection;
 class HashTableSection;
 class IgotPltSection;
-class InputSection;
 class IpltSection;
 class MemtagAndroidNote;
 class MemtagGlobalDescriptors;
@@ -208,6 +208,7 @@ public:
   LinkerDriver(LinkerDriver &) = delete;
   void linkerMain(ArrayRef<const char *> args);
   void addFile(StringRef path, bool withLOption);
+  void addFile(std::unique_ptr<ELFFileBase> ef);
   void addLibrary(StringRef name);
 
 private:
@@ -215,8 +216,9 @@ private:
   void createFiles(llvm::opt::InputArgList &args);
   void loadFiles();
   void inferMachineType();
-  template <class ELFT> void link(llvm::opt::InputArgList &args);
-  template <class ELFT> void compileBitcodeFiles(bool skipLinkedOutput);
+  void waitForLTOCleanup();
+  void link(llvm::opt::InputArgList &args);
+  void compileBitcodeFiles(bool skipLinkedOutput);
   // True if we are in --whole-archive and --no-whole-archive.
   bool inWholeArchive = false;
 
@@ -299,9 +301,11 @@ struct Config {
   llvm::StringRef thinLTOPrefixReplaceNativeObject;
   std::string rpath;
   llvm::SmallVector<VersionDefinition, 0> versionDefinitions;
+  std::optional<llvm::DenseSet<llvm::StringRef>> retainSymbols;
   llvm::SmallVector<llvm::StringRef, 0> auxiliaryList;
   llvm::SmallVector<llvm::StringRef, 0> filterList;
   llvm::SmallVector<llvm::StringRef, 0> passPlugins;
+  llvm::SmallVector<llvm::StringRef, 0> passPluginArgs;
   llvm::SmallVector<llvm::StringRef, 0> searchPaths;
   llvm::SmallVector<llvm::StringRef, 0> symbolOrderingFile;
   llvm::SmallVector<llvm::StringRef, 0> thinLTOModulesToCompile;
@@ -314,7 +318,8 @@ struct Config {
   llvm::SmallVector<SymbolVersion, 0> dynamicList;
   llvm::SmallVector<uint8_t, 0> buildIdVector;
   llvm::SmallVector<llvm::StringRef, 0> mllvmOpts;
-  llvm::MapVector<std::pair<const InputSectionBase *, const InputSectionBase *>,
+  llvm::cl::LibraryOptionsContext libraryOptions;
+  llvm::MapVector<std::pair<const InputSection *, const InputSection *>,
                   uint64_t>
       callGraphProfile;
   bool cmseImplib = false;
@@ -362,7 +367,6 @@ struct Config {
   bool fixCortexA53Errata843419;
   bool fixCortexA8;
   bool formatBinary = false;
-  bool fortranCommon;
   bool gcSections;
   bool gdbIndex;
   bool gnuHash = false;
@@ -439,6 +443,7 @@ struct Config {
   bool zKeepDataSectionPrefix;
   bool zKeepTextSectionPrefix;
   bool zLrodataAfterBss;
+  bool zMarkPlt;
   bool zNoBtCfi;
   bool zNodefaultlib;
   bool zNodelete;
@@ -486,6 +491,8 @@ struct Config {
   unsigned timeTraceGranularity;
   int32_t splitStackAdjustSize;
   SmallVector<uint8_t, 0> packageMetadata;
+
+  bool ltoPartitionsUseThinLTOCache;
 
   // The following config options do not directly correspond to any
   // particular command line options.
@@ -579,14 +586,14 @@ struct SymbolAux {
 struct DuplicateSymbol {
   const Symbol *sym;
   const InputFile *file;
-  InputSectionBase *section;
+  InputSection *section;
   uint64_t value;
 };
 
 struct UndefinedDiag {
   Undefined *sym;
   struct Loc {
-    InputSectionBase *sec;
+    InputSection *sec;
     uint64_t offset;
   };
   SmallVector<Loc, 0> locs;
@@ -644,6 +651,8 @@ struct InStruct {
   std::unique_ptr<SymtabShndxSection> symTabShndx;
   std::unique_ptr<SyntheticSection> hexagonAttributes;
   std::unique_ptr<SyntheticSection> riscvAttributes;
+  std::unique_ptr<SyntheticSection> dynDbg;
+  std::unique_ptr<SyntheticSection> dynDbgNote;
 };
 
 struct Ctx : CommonLinkerContext {
@@ -720,7 +729,7 @@ struct Ctx : CommonLinkerContext {
   SmallVector<BinaryFile *, 0> binaryFiles;
   SmallVector<BitcodeFile *, 0> bitcodeFiles;
   SmallVector<BitcodeFile *, 0> lazyBitcodeFiles;
-  SmallVector<InputSectionBase *, 0> inputSections;
+  SmallVector<InputSection *, 0> inputSections;
   SmallVector<EhInputSection *, 0> ehInputSections;
 
   SmallVector<SymbolAux, 0> symAux;
@@ -750,6 +759,8 @@ struct Ctx : CommonLinkerContext {
   InputFile *internalFile = nullptr;
   // Dummy Undefined for relocations without a symbol.
   Undefined *dummySym = nullptr;
+  // Placeholder in ObjFile::getSections() for discarded sections.
+  InputSection *discardedSec;
   // True if symbols can be exported (isExported) or preemptible.
   bool hasDynsym = false;
   // True if there are TLS IE relocations. Set DF_STATIC_TLS if -shared.
@@ -768,6 +779,10 @@ struct Ctx : CommonLinkerContext {
   unsigned scriptSymOrderCounter = 1;
   llvm::DenseMap<const Symbol *, unsigned> scriptSymOrder;
 
+  // Used to assert removeUnusedSyntheticSections-removed sections cannot become
+  // needed again.
+  SmallVector<SyntheticSection *, 0> removedSyntheticSections;
+
   // The set of TOC entries (.toc + addend) for which we should not apply
   // toc-indirect to toc-relative relaxation. const Symbol * refers to the
   // STT_SECTION symbol associated to the .toc input section.
@@ -778,6 +793,18 @@ struct Ctx : CommonLinkerContext {
   llvm::raw_fd_ostream openAuxiliaryFile(llvm::StringRef, std::error_code &);
 
   std::optional<AArch64PauthAbiCoreInfo> aarch64PauthAbiCoreInfo;
+
+  // True if performing the embedded unoptimized dynamic debugging relocatable
+  // link.
+  bool inDynDbgLink = false;
+  // True if performing dynamic debugging style relocatable link rather than a
+  // regular relocatable link.
+  bool dynDbgRelocatable = false;
+  // True if the link contains dynamic debugging.
+  bool hasDynDbg = false;
+  // Pointer to the output of the embedded unoptimized dynamic debugging
+  // relocatable link.
+  std::unique_ptr<llvm::FileOutputBuffer> dynDbgOutput;
 };
 
 // The first two elements of versionDefinitions represent VER_NDX_LOCAL and

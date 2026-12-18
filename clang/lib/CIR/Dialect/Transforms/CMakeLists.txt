@@ -1,8 +1,11 @@
 add_subdirectory(TargetLowering)
 
 add_clang_library(MLIRCIRTransforms
+  ACCCIRPointerSectionRewrite.cpp
   CallConvLoweringPass.cpp
   CIRCanonicalize.cpp
+  CIRFoldEmptyBranches.cpp
+  CIRForwardReturnSlot.cpp
   CIRSimplify.cpp
   CIRTransformUtils.cpp
   CXXABILowering.cpp
@@ -13,16 +16,27 @@ add_clang_library(MLIRCIRTransforms
   LoweringPrepare.cpp
   GotoSolver.cpp
   IdiomRecognizer.cpp
+  LibOpt.cpp
+  RecordTypeConverter.cpp
+  CIRABIClassifier.cpp
+  CIRABIClassifierAArch64.cpp
+  CIRABIClassifierAMDGPU.cpp
+  CIRABIClassifierSPIRV.cpp
+  CIRABIClassifierX86_64.cpp
 
   DEPENDS
+  CIRLowering
   MLIRCIRPassIncGen
 
+  LINK_COMPONENTS
+  ABI
+  TargetParser
+
   LINK_LIBS PUBLIC
-  clangAST
   clangBasic
 
   MLIRABI
-  MLIRAnalysis
+  MLIRAnalysisBase
   MLIRDLTIDialect
   MLIRIR
   MLIRPass
@@ -32,5 +46,6 @@ add_clang_library(MLIRCIRTransforms
   MLIRCIRInterfaces
   MLIRCIRTargetLowering
   MLIROpenACCDialect
+  MLIROpenACCUtils
   MLIROpenMPDialect
 )

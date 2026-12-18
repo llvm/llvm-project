@@ -42,7 +42,7 @@ public:
 
   void setOffset(uint64_t offset);
   Defined *addSymbol(StringRef name, uint8_t type, uint64_t value,
-                     InputSectionBase &section);
+                     InputSection &section);
 
   // Some Thunks must be placed immediately before their Target as they elide
   // a branch and fall through to the first Symbol in the Target.
@@ -59,6 +59,8 @@ public:
   // pad generated close to the target. For example AArch64 when BTI is
   // enabled.
   virtual bool needsSyntheticLandingPad() { return false; }
+
+  uint64_t getDestVA() const;
 
   Defined *getThunkTargetSym() const { return syms[0]; }
 
@@ -83,9 +85,12 @@ std::unique_ptr<Thunk> addThunk(Ctx &, const InputSection &isec,
 // are restricted.
 std::unique_ptr<Thunk> addLandingPadThunk(Ctx &, Symbol &s, int64_t a);
 
-void writePPC32PltCallStub(Ctx &, uint8_t *buf, uint64_t gotPltVA,
-                           const InputFile *file, int64_t addend);
-void writePPC64LoadAndBranch(Ctx &, uint8_t *buf, int64_t offset);
+// Call with addend as nullopt for an IPLT entry with no valid TOC pointer
+void writePPC32PltCallStub(Ctx &, uint8_t *buf, uint64_t p, uint64_t gotPltVA,
+                           const InputFile *file,
+                           std::optional<int64_t> addend);
+void writePPC64LoadAndBranch(Ctx &, uint8_t *buf, uint64_t p, uint64_t addr,
+                             bool toc = true);
 
 } // namespace lld::elf
 

@@ -17,6 +17,7 @@
 #include <optional>
 
 using namespace clang::ast_matchers;
+using namespace clang::tidy::matchers;
 
 namespace clang::tidy::performance {
 using utils::decl_ref_expr::allDeclRefExprs;
@@ -50,17 +51,18 @@ firstLocAfterNewLine(SourceLocation Loc, const SourceManager &SM) {
 
 static void recordRemoval(const DeclStmt &Stmt, ASTContext &Context,
                           const DiagnosticBuilder &Diagnostic) {
-  auto &SM = Context.getSourceManager();
+  const auto &SM = Context.getSourceManager();
   // Attempt to remove trailing comments as well.
   auto Tok = utils::lexer::findNextTokenSkippingComments(Stmt.getEndLoc(), SM,
                                                          Context.getLangOpts());
   std::optional<SourceLocation> PastNewLine =
       firstLocAfterNewLine(Stmt.getEndLoc(), SM);
   if (Tok && PastNewLine) {
-    auto BeforeFirstTokenAfterComment = Tok->getLocation().getLocWithOffset(-1);
+    const auto BeforeFirstTokenAfterComment =
+        Tok->getLocation().getLocWithOffset(-1);
     // Remove until the end of the line or the end of a trailing comment which
     // ever comes first.
-    auto End =
+    const auto End =
         SM.isBeforeInTranslationUnit(*PastNewLine, BeforeFirstTokenAfterComment)
             ? *PastNewLine
             : BeforeFirstTokenAfterComment;
@@ -102,8 +104,6 @@ AST_MATCHER_FUNCTION_P(StatementMatcher,
                                 hasArgument(0, hasType(ReceiverType)))));
 }
 
-AST_MATCHER(CXXMethodDecl, isStatic) { return Node.isStatic(); }
-
 AST_MATCHER_FUNCTION(StatementMatcher, isConstRefReturningFunctionCall) {
   // Only allow initialization of a const reference from a free function or
   // static member function if it has no arguments. Otherwise it could return
@@ -119,7 +119,7 @@ AST_MATCHER_FUNCTION(StatementMatcher, isConstRefReturningFunctionCall) {
 
 AST_MATCHER_FUNCTION_P(StatementMatcher, initializerReturnsReferenceToConst,
                        std::vector<StringRef>, ExcludedContainerTypes) {
-  auto OldVarDeclRef =
+  const auto OldVarDeclRef =
       declRefExpr(to(varDecl(hasLocalStorage()).bind(OldVarDeclId)));
   return expr(
       anyOf(isConstRefReturningFunctionCall(),
@@ -161,7 +161,7 @@ static bool isInitializingVariableImmutable(
   if (!InitializingVar.isLocalVarDecl() || !InitializingVar.hasInit())
     return true;
 
-  auto Matches =
+  const auto Matches =
       match(initializerReturnsReferenceToConst(ExcludedContainerTypes),
             *InitializingVar.getInit(), Context);
   // The reference is initialized from a free function without arguments
@@ -187,7 +187,7 @@ static bool isVariableUnused(const VarDecl &Var, const Stmt &BlockStmt,
 
 static const SubstTemplateTypeParmType *
 getSubstitutedType(const QualType &Type, ASTContext &Context) {
-  auto Matches = match(
+  const auto Matches = match(
       qualType(anyOf(substTemplateTypeParmType().bind("subst"),
                      hasDescendant(substTemplateTypeParmType().bind("subst")))),
       Type, Context);
@@ -231,7 +231,7 @@ UnnecessaryCopyInitializationCheck::UnnecessaryCopyInitializationCheck(
           Options.get("ExcludedContainerTypes", ""))) {}
 
 void UnnecessaryCopyInitializationCheck::registerMatchers(MatchFinder *Finder) {
-  auto LocalVarCopiedFrom =
+  const auto LocalVarCopiedFrom =
       [this](const ast_matchers::internal::Matcher<Expr> &CopyCtorArg) {
         return compoundStmt(
                    forEachDescendant(
@@ -281,13 +281,16 @@ void UnnecessaryCopyInitializationCheck::check(
   const bool IssueFix =
       VarDeclStmt.isSingleDecl() && !NewVar.getLocation().isMacroID();
   const bool IsVarUnused = isVariableUnused(NewVar, BlockStmt, *Result.Context);
+  // A variable marked `[[maybe_unused]]` should not be removed. Suggest a const
+  // reference instead.
+  const bool ShouldRemoveVar = IsVarUnused && !NewVar.hasAttr<UnusedAttr>();
   const bool IsVarOnlyUsedAsConst =
       isOnlyUsedAsConst(NewVar, BlockStmt, *Result.Context,
                         // `NewVar` is always of non-pointer type.
                         0);
   const CheckContext Context{
-      NewVar,   BlockStmt,   VarDeclStmt,         *Result.Context,
-      IssueFix, IsVarUnused, IsVarOnlyUsedAsConst};
+      NewVar,   BlockStmt,   VarDeclStmt,     *Result.Context,
+      IssueFix, IsVarUnused, ShouldRemoveVar, IsVarOnlyUsedAsConst};
   const auto *OldVar = Result.Nodes.getNodeAs<VarDecl>(OldVarDeclId);
   const auto *ObjectArg = Result.Nodes.getNodeAs<VarDecl>(ObjectArgId);
   const auto *CtorCall = Result.Nodes.getNodeAs<CXXConstructExpr>("ctorCall");
@@ -343,15 +346,18 @@ void UnnecessaryCopyInitializationCheck::handleCopyFromLocalVar(
 
 void UnnecessaryCopyInitializationCheck::diagnoseCopyFromMethodReturn(
     const CheckContext &Ctx) {
+  const bool IsConstQualified = Ctx.Var.getType().isConstQualified();
+  // Only say that the variable is used as a const reference if it has uses.
+  const bool OmitUsageNote = IsConstQualified || Ctx.IsVarUnused;
   auto Diagnostic =
       diag(Ctx.Var.getLocation(),
            "the %select{|const qualified }0variable %1 of type %2 is "
            "copy-constructed "
            "from a const reference%select{%select{ but is only used as const "
-           "reference|}0| but is never used}3; consider "
+           "reference|}4| but is never used}3; consider "
            "%select{making it a const reference|removing the statement}3")
-      << Ctx.Var.getType().isConstQualified() << &Ctx.Var << Ctx.Var.getType()
-      << Ctx.IsVarUnused;
+      << IsConstQualified << &Ctx.Var << Ctx.Var.getType()
+      << Ctx.ShouldRemoveVar << OmitUsageNote;
   maybeIssueFixes(Ctx, Diagnostic);
 }
 
@@ -363,14 +369,14 @@ void UnnecessaryCopyInitializationCheck::diagnoseCopyFromLocalVar(
            "modified%select{"
            "| and never used}3; consider %select{avoiding the copy|removing "
            "the statement}3")
-      << &Ctx.Var << &OldVar << Ctx.Var.getType() << Ctx.IsVarUnused;
+      << &Ctx.Var << &OldVar << Ctx.Var.getType() << Ctx.ShouldRemoveVar;
   maybeIssueFixes(Ctx, Diagnostic);
 }
 
 void UnnecessaryCopyInitializationCheck::maybeIssueFixes(
     const CheckContext &Ctx, DiagnosticBuilder &Diagnostic) {
   if (Ctx.IssueFix) {
-    if (Ctx.IsVarUnused)
+    if (Ctx.ShouldRemoveVar)
       recordRemoval(Ctx.VarDeclStmt, Ctx.ASTCtx, Diagnostic);
     else
       recordFixes(Ctx.Var, Ctx.ASTCtx, Diagnostic);

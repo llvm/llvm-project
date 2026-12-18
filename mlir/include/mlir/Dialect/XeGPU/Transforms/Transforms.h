@@ -22,7 +22,12 @@
 namespace mlir {
 class RewritePatternSet;
 
+namespace scf {
+class ForOp;
+} // namespace scf
+
 namespace xegpu {
+class LoadNdOp;
 
 /// Options to control the XeGPU unrolling. Its main purpose is to
 /// provide a way to customize the native shape of the operation.
@@ -63,10 +68,6 @@ struct UnrollOptions {
 void populateXeGPUPeepHoleOptimizerPatterns(RewritePatternSet &patterns);
 /// Appends patterns for array length optimization into `patterns`.
 void populateXeGPUArrayLengthOptimizationPatterns(RewritePatternSet &patterns);
-/// Appends patterns for XeGPU SIMT distribution into `patterns`.
-void populateXeGPUSubgroupDistributePatterns(RewritePatternSet &patterns);
-/// Appends patterns for moving function body into gpu.warp_execute_on_lane0 op.
-void populateXeGPUMoveFuncBodyToWarpOpPatterns(RewritePatternSet &patterns);
 /// Define the type conversions needed for XeGPU workgroup to subgroup
 /// distribution. This includes a context-aware 1:N conversion for VectorType
 /// (using the distribute layout attribute on the Value) and a 1:N conversion
@@ -88,6 +89,18 @@ void populateXeGPUSgToLaneDistributeTypeConversionAndLegality(
     TypeConverter &typeConverter, RewritePatternSet &patterns,
     ConversionTarget &target, Operation *topLevelOp);
 
+//===----------------------------------------------------------------------===//
+// Coalesce gather/scatter analysis + apply.
+//===----------------------------------------------------------------------===//
+
+/// Run the AxisInfo-based contiguity analysis over `root` and stamp a
+/// `contiguity` attribute on every `xegpu.load` / `xegpu.store` whose
+/// offsets are contiguous (in runs of >= 2) along the innermost dimension.
+/// The stamped value is the inner-dim contiguity; it is a target-independent
+/// property consumed downstream (e.g. to derive a `lane_data` split). Ops that
+/// already carry a `contiguity` attribute are left untouched.
+void runContiguityAnalysis(Operation *root);
+
 /// Collect a set of patterns to unroll xegpu operations to a smaller shapes.
 /// Users can control whether an operation to be unrolled or not, as well as
 /// its target shape via `options` structure. (via setting filterConstraint
@@ -108,6 +121,14 @@ void populateXeGPUSgToLaneDistributeTypeConversionAndLegality(
 void populateXeGPUUnrollPatterns(RewritePatternSet &patterns,
                                  const UnrollOptions &options);
 
+/// Returns true if `xegpu-insert-prefetch` would turn the 2D block load `load`,
+/// in the direct body of `forOp`, into a 2D block prefetch, ignoring
+/// `xegpu.prefetch_distance` and trip counts. Lets autotuners set distances
+/// only on block loads that can be prefetched:
+///
+///   if (xegpu::canPrefetchAhead(forOp, load))
+///     load->setAttr("xegpu.prefetch_distance", b.getI64IntegerAttr(d));
+bool canPrefetchAhead(scf::ForOp forOp, LoadNdOp load);
 } // namespace xegpu
 } // namespace mlir
 

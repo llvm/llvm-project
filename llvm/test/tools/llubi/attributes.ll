@@ -28,9 +28,19 @@ define nonnull ptr @gep_nonnull(ptr nonnull %p) {
   ret ptr %gep
 }
 
+define nonnull <4 x ptr> @gep_nonnull_vec(<4 x ptr> nonnull %p) {
+  %gep = getelementptr i8, <4 x ptr> %p, i32 -1
+  ret <4 x ptr> %gep
+}
+
 define ptr @gep(ptr %p) {
   %gep = getelementptr i8, ptr %p, i32 -1
   ret ptr %gep
+}
+
+define <4 x ptr> @gep_vec(<4 x ptr> %p) {
+  %gep = getelementptr i8, <4 x ptr> %p, i32 -1
+  ret <4 x ptr> %gep
 }
 
 define align 16 ptr @gep_align(ptr align 8 %p) {
@@ -45,6 +55,10 @@ define align 16 <4 x ptr> @gep_align_vec(<4 x ptr> align 8 %p) {
 
 define noundef i32 @identity_noundef(i32 noundef %x) {
   ret i32 %x
+}
+
+define noundef b7 @identity_noundef_byte(b7 noundef %x) {
+  ret b7 %x
 }
 
 define noundef {i32, <2 x i32>, [2 x i32]} @identity_noundef_agg({i32, <2 x i32>, [2 x i32]} noundef %x) {
@@ -100,6 +114,8 @@ define void @main() {
   %ptr_vec_1 = insertelement <4 x ptr> poison, ptr %alloc, i32 0
   %ptr_vec_2 = insertelement <4 x ptr> %ptr_vec_1, ptr %ptr_one, i32 1
   %ptr_vec_3 = insertelement <4 x ptr> %ptr_vec_2, ptr null, i32 2
+  %nonnull_vec = call <4 x ptr> @gep_nonnull_vec(<4 x ptr> %ptr_vec_3)
+  %nonnull_callsite_vec = call nonnull <4 x ptr> @gep_vec(<4 x ptr> nonnull %ptr_vec_3)
   %align_vec = call <4 x ptr> @gep_align_vec(<4 x ptr> %ptr_vec_3)
   %align_valid_mixed = call align 1 ptr @gep_align(ptr align 4 %alloc)
   %align_invalid_mixed1 = call ptr @gep_align(ptr align 1024 %alloc)
@@ -119,6 +135,8 @@ define void @main() {
   %fmt_n_out = alloca [6 x i8]
   store [6 x i8] c"N=%d\0A\00", ptr %fmt_n_out
   %res = call range(i32 0, 15) noundef i32 (ptr, ...) @printf(ptr noundef nonnull %fmt_n_out, i32 noundef range(i32 0, 15) 6)
+
+  %noundef_byte = call b7 @identity_noundef_byte(b7 -1)
   ret void
 }
 ; CHECK: Entering function: main
@@ -255,6 +273,18 @@ define void @main() {
 ; CHECK-NEXT:   %ptr_vec_1 = insertelement <4 x ptr> poison, ptr %alloc, i32 0 => { ptr 0x8 [alloc], poison, poison, poison }
 ; CHECK-NEXT:   %ptr_vec_2 = insertelement <4 x ptr> %ptr_vec_1, ptr %ptr_one, i32 1 => { ptr 0x8 [alloc], ptr 0x1 [nullary], poison, poison }
 ; CHECK-NEXT:   %ptr_vec_3 = insertelement <4 x ptr> %ptr_vec_2, ptr null, i32 2 => { ptr 0x8 [alloc], ptr 0x1 [nullary], ptr 0x0 [nullary], poison }
+; CHECK-NEXT: Entering function: gep_nonnull_vec
+; CHECK-NEXT:   <4 x ptr> %p = { ptr 0x8 [alloc], ptr 0x1 [nullary], poison, poison }
+; CHECK-NEXT:   %gep = getelementptr i8, <4 x ptr> %p, i32 -1 => { ptr 0x7 [alloc + -1], ptr 0x0 [nullary], poison, poison }
+; CHECK-NEXT:   ret <4 x ptr> %gep
+; CHECK-NEXT: Exiting function: gep_nonnull_vec
+; CHECK-NEXT:   %nonnull_vec = call <4 x ptr> @gep_nonnull_vec(<4 x ptr> %ptr_vec_3) => { ptr 0x7 [alloc + -1], poison, poison, poison }
+; CHECK-NEXT: Entering function: gep_vec
+; CHECK-NEXT:   <4 x ptr> %p = { ptr 0x8 [alloc], ptr 0x1 [nullary], poison, poison }
+; CHECK-NEXT:   %gep = getelementptr i8, <4 x ptr> %p, i32 -1 => { ptr 0x7 [alloc + -1], ptr 0x0 [nullary], poison, poison }
+; CHECK-NEXT:   ret <4 x ptr> %gep
+; CHECK-NEXT: Exiting function: gep_vec
+; CHECK-NEXT:   %nonnull_callsite_vec = call nonnull <4 x ptr> @gep_vec(<4 x ptr> nonnull %ptr_vec_3) => { ptr 0x7 [alloc + -1], poison, poison, poison }
 ; CHECK-NEXT: Entering function: gep_align_vec
 ; CHECK-NEXT:   <4 x ptr> %p = { ptr 0x8 [alloc], poison, ptr 0x0 [nullary], poison }
 ; CHECK-NEXT:   %gep = getelementptr i8, <4 x ptr> %p, i32 8 => { ptr 0x10 [alloc + 8], poison, ptr 0x8 [nullary], poison }
@@ -324,5 +354,10 @@ define void @main() {
 ; CHECK-NEXT:   store [6 x i8] c"N=%d\0A\00", ptr %fmt_n_out, align 1
 ; CHECK-NEXT: N=6
 ; CHECK-NEXT:   %res = call noundef range(i32 0, 15) i32 (ptr, ...) @printf(ptr noundef nonnull %fmt_n_out, i32 noundef range(i32 0, 15) 6) => i32 4
+; CHECK-NEXT: Entering function: identity_noundef_byte
+; CHECK-NEXT:   b7 %x = b7 1111111 
+; CHECK-NEXT:   ret b7 %x
+; CHECK-NEXT: Exiting function: identity_noundef_byte
+; CHECK-NEXT:   %noundef_byte = call b7 @identity_noundef_byte(b7 -1) => b7 1111111 
 ; CHECK-NEXT:   ret void
 ; CHECK-NEXT: Exiting function: main

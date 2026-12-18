@@ -30,7 +30,8 @@ class AnalysisUsage;
 class MachineFunction;
 class Module;
 class raw_ostream;
-class TargetRegisterClass;
+class MCRegisterClass;
+using TargetRegisterClass = MCRegisterClass;
 class TargetRegisterInfo;
 
 class LiveStacks {
@@ -88,6 +89,9 @@ public:
 
   VNInfo::Allocator &getVNInfoAllocator() { return VNInfoAllocator; }
 
+  /// Move segment boundaries off erased instructions, ahead of compaction.
+  LLVM_ABI void canonicalizeIndexes(const SlotIndexes &SI);
+
   LLVM_ABI void releaseMemory();
   /// init - analysis entry point
   LLVM_ABI void init(MachineFunction &MF);
@@ -116,7 +120,7 @@ public:
 };
 
 class LiveStacksAnalysis : public AnalysisInfoMixin<LiveStacksAnalysis> {
-  static AnalysisKey Key;
+  LLVM_ABI static AnalysisKey Key;
   friend AnalysisInfoMixin<LiveStacksAnalysis>;
 
 public:

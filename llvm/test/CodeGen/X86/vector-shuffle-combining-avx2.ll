@@ -1149,7 +1149,7 @@ define <32 x i16> @PR158415(<8 x i8> %arg) {
 ; X86-AVX512-NEXT:    vpsrld $16, %xmm2, %xmm2
 ; X86-AVX512-NEXT:    vpalignr {{.*#+}} xmm2 = xmm0[8,9,10,11,12,13,14,15],xmm2[0,1,2,3,4,5,6,7]
 ; X86-AVX512-NEXT:    vpunpcklwd {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[1],xmm0[1],xmm1[2],xmm0[2],xmm1[3],xmm0[3]
-; X86-AVX512-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[0,0,2,3]
+; X86-AVX512-NEXT:    vpshuflw {{.*#+}} xmm0 = xmm0[0,0,0,0,4,5,6,7]
 ; X86-AVX512-NEXT:    vpshufhw {{.*#+}} xmm0 = xmm0[0,1,2,3,7,7,7,7]
 ; X86-AVX512-NEXT:    vinserti128 $1, %xmm0, %ymm0, %ymm0
 ; X86-AVX512-NEXT:    vinserti64x4 $1, %ymm2, %zmm0, %zmm0
@@ -1201,7 +1201,7 @@ define <32 x i16> @PR158415(<8 x i8> %arg) {
 ; X64-AVX512-NEXT:    vpsrld $16, %xmm2, %xmm2
 ; X64-AVX512-NEXT:    vpalignr {{.*#+}} xmm2 = xmm0[8,9,10,11,12,13,14,15],xmm2[0,1,2,3,4,5,6,7]
 ; X64-AVX512-NEXT:    vpunpcklwd {{.*#+}} xmm0 = xmm1[0],xmm0[0],xmm1[1],xmm0[1],xmm1[2],xmm0[2],xmm1[3],xmm0[3]
-; X64-AVX512-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[0,0,2,3]
+; X64-AVX512-NEXT:    vpshuflw {{.*#+}} xmm0 = xmm0[0,0,0,0,4,5,6,7]
 ; X64-AVX512-NEXT:    vpshufhw {{.*#+}} xmm0 = xmm0[0,1,2,3,7,7,7,7]
 ; X64-AVX512-NEXT:    vinserti128 $1, %xmm0, %ymm0, %ymm0
 ; X64-AVX512-NEXT:    vinserti64x4 $1, %ymm2, %zmm0, %zmm0
@@ -1252,21 +1252,21 @@ define <9 x i16> @PR172010(<4 x i64> %a0) {
 define <8 x float> @PR173030(i8 %a0, i16 %a1, i32 %a2) {
 ; X86-LABEL: PR173030:
 ; X86:       # %bb.0:
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    vmovd %ecx, %xmm0
-; X86-NEXT:    # kill: def $cl killed $cl killed $ecx def $ecx
-; X86-NEXT:    incb %cl
-; X86-NEXT:    vpinsrb $1, %ecx, %xmm0, %xmm0
-; X86-NEXT:    vpmovsxbd %xmm0, %xmm0
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
-; X86-NEXT:    vmovd %ecx, %xmm1
-; X86-NEXT:    incl %ecx
-; X86-NEXT:    vpinsrw $1, %ecx, %xmm1, %xmm1
-; X86-NEXT:    vpmovsxwd %xmm1, %xmm1
-; X86-NEXT:    vmovd %eax, %xmm2
+; X86-NEXT:    vmovd %eax, %xmm0
+; X86-NEXT:    # kill: def $al killed $al killed $eax def $eax
+; X86-NEXT:    incb %al
+; X86-NEXT:    vpinsrb $1, %eax, %xmm0, %xmm0
+; X86-NEXT:    vpmovsxbd %xmm0, %xmm0
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vmovd %eax, %xmm1
 ; X86-NEXT:    incl %eax
-; X86-NEXT:    vpinsrd $1, %eax, %xmm2, %xmm2
+; X86-NEXT:    vpinsrw $1, %eax, %xmm1, %xmm1
+; X86-NEXT:    vpmovsxwd %xmm1, %xmm1
+; X86-NEXT:    vmovd %ecx, %xmm2
+; X86-NEXT:    incl %ecx
+; X86-NEXT:    vpinsrd $1, %ecx, %xmm2, %xmm2
 ; X86-NEXT:    vcvtdq2ps %xmm2, %xmm2
 ; X86-NEXT:    vinserti128 $1, %xmm1, %ymm0, %ymm0
 ; X86-NEXT:    vcvtdq2ps %ymm0, %ymm0
@@ -1343,7 +1343,7 @@ define <4 x i16> @PR176951(<32 x i64> %shuffle, <16 x i16> %0, <16 x i1> %cmp) n
 ; X86-AVX2-NEXT:    vmovaps %ymm0, 0
 ; X86-AVX2-NEXT:    vpsllw $15, %xmm3, %xmm0
 ; X86-AVX2-NEXT:    vpsraw $15, %xmm0, %xmm0
-; X86-AVX2-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[10,11,u,u,8,9,8,9,6,7,u,u,10,11,14,15]
+; X86-AVX2-NEXT:    vpshufb {{.*#+}} xmm0 = xmm0[10,11,10,11,8,9,8,9,6,7,u,u,10,11,14,15]
 ; X86-AVX2-NEXT:    vpblendw {{.*#+}} xmm0 = xmm0[0,1,2,3,4],mem[5],xmm0[6,7]
 ; X86-AVX2-NEXT:    vxorps %xmm1, %xmm1, %xmm1
 ; X86-AVX2-NEXT:    vpshufhw {{.*#+}} xmm0 = xmm0[0,1,2,3,5,4,6,7]
@@ -1440,4 +1440,70 @@ define <4 x i16> @PR176951(<32 x i64> %shuffle, <16 x i16> %0, <16 x i1> %cmp) n
   %sext37 = sext <8 x i1> %cmp36 to <8 x i16>
   %shuffle38 = shufflevector <8 x i16> zeroinitializer, <8 x i16> %sext37, <4 x i32> <i32 2, i32 13, i32 7, i32 12>
   ret <4 x i16> %shuffle38
+}
+
+define <4 x double> @PR231453(ptr %p0) {
+; X86-LABEL: PR231453:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vbroadcastsd (%eax), %ymm0
+; X86-NEXT:    retl
+;
+; X64-LABEL: PR231453:
+; X64:       # %bb.0:
+; X64-NEXT:    vbroadcastsd (%rdi), %ymm0
+; X64-NEXT:    retq
+  %ld = load <3 x double>, ptr %p0, align 16
+  %elt = extractelement <3 x double> %ld, i64 0
+  %ins = insertelement <2 x double> zeroinitializer, double %elt, i64 0
+  %shuf0 = shufflevector <2 x double> %ins, <2 x double> zeroinitializer, <4 x i32> <i32 0, i32 poison, i32 poison, i32 0>
+  ret <4 x double> %shuf0
+}
+
+define <4 x i32> @PR244566(<4 x i32> %x) {
+; X86-LABEL: PR244566:
+; X86:       # %bb.0:
+; X86-NEXT:    vpsravd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X86-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
+; X86-NEXT:    retl
+;
+; X64-LABEL: PR244566:
+; X64:       # %bb.0:
+; X64-NEXT:    vpsravd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; X64-NEXT:    vpxor %xmm1, %xmm1, %xmm1
+; X64-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1,2,3]
+; X64-NEXT:    retq
+  %s = ashr <4 x i32> %x, <i32 9, i32 33, i32 33, i32 33>
+  %r1 = insertelement <4 x i32> %s, i32 0, i64 2
+  ret <4 x i32> %r1
+}
+
+; Check BLEND(SRA(X,C),Y) doesn't fold to OR(SRA(X,C),Y) for out of range shift amounts (poison)
+define <4 x i32> @PR246348(<4 x i32> %x, <4 x i32> %y, ptr %p, ptr %q) {
+; X86-LABEL: PR246348:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    vpsravd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
+; X86-NEXT:    vpsravd {{\.?LCPI[0-9]+_[0-9]+}}, %xmm1, %xmm1
+; X86-NEXT:    vmovdqa %xmm0, (%ecx)
+; X86-NEXT:    vmovdqa %xmm1, (%eax)
+; X86-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1],xmm0[2],xmm1[3]
+; X86-NEXT:    retl
+;
+; X64-LABEL: PR246348:
+; X64:       # %bb.0:
+; X64-NEXT:    vpsravd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; X64-NEXT:    vpsravd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1, %xmm1
+; X64-NEXT:    vmovdqa %xmm0, (%rdi)
+; X64-NEXT:    vmovdqa %xmm1, (%rsi)
+; X64-NEXT:    vpblendd {{.*#+}} xmm0 = xmm0[0],xmm1[1],xmm0[2],xmm1[3]
+; X64-NEXT:    retq
+  %a = ashr <4 x i32> %x, <i32 9, i32 33, i32 9, i32 33>
+  %b = ashr <4 x i32> %y, <i32 33, i32 9, i32 33, i32 9>
+  store <4 x i32> %a, ptr %p
+  store <4 x i32> %b, ptr %q
+  %r = shufflevector <4 x i32> %a, <4 x i32> %b, <4 x i32> <i32 0, i32 5, i32 2, i32 7>
+  ret <4 x i32> %r
 }

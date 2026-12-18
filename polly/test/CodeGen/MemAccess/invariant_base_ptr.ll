@@ -1,11 +1,11 @@
-; RUN: opt %loadNPMPolly '-passes=polly-custom<import-jscop;codegen>' -polly-invariant-load-hoisting -S 2>&1 < %s | FileCheck %s
+; RUN: opt %loadNPMPolly '-passes=polly-custom<import-jscop;codegen>' -plugin-arg=Polly,-polly-invariant-load-hoisting -S 2>&1 < %s | FileCheck %s
 
 ; Setting new access functions where the base pointer of the array that is newly
 ; accessed is only loaded within the scop itself caused incorrect code to be
 ; generated when invariant load hoisting is disabled. This test case checks
 ; that in case invariant load hoisting is enabled, we generate correct code.
 
-; CHECK: %polly.access.polly.access.X.load = getelementptr float, ptr %polly.access.X.load, i64 %polly.indvar
+; CHECK: %polly.access.polly.access.X.load = getelementptr [4 x i8], ptr %polly.access.X.load, i64 %polly.indvar
 
 define void @invariant_base_ptr(ptr noalias %Array, ptr noalias %X,
                                 ptr noalias %C) {

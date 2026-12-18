@@ -21,7 +21,8 @@ VREG_RE = re.compile(r"(%[0-9]+)(?:\.[a-z0-9_]+)?(?::[a-z0-9_]+)?(?:\([<>a-z0-9 
 MI_FLAGS_STR = (
     r"(frame-setup |frame-destroy |nnan |ninf |nsz |arcp |contract |afn "
     r"|reassoc |nuw |nsw |exact |nofpexcept |nomerge |unpredictable "
-    r"|noconvergent |nneg |disjoint |nusw |samesign |inbounds )*"
+    r"|noconvergent |nneg |disjoint |nusw |samesign |inbounds |lr-split "
+    r"|nonnull )*"
 )
 VREG_DEF_FLAGS_STR = r"(?:dead |undef )*"
 
@@ -49,6 +50,77 @@ MIR_FUNC_RE = re.compile(
     r"^\.\.\.$",
     flags=(re.M | re.S),
 )
+
+# A marker inserted into a filtered MIR function body to record that one or more
+# lines were removed by --filter between two retained lines. When emitting
+# checks, the retained line that follows a marker is printed as CHECK (rather
+# than CHECK-NEXT) because it is not guaranteed to immediately follow the
+# previous match in the tool output.
+MIR_FILTER_GAP_MARKER = "; UTC-MIR-FILTER-GAP"
+
+# A FileCheck variable for a vreg, as vreg mangling writes its definition
+# ("[[COPY:%[0-9]+]]") and its uses ("[[COPY]]").
+MIR_VREG_VAR_RE = re.compile(r"\[\[(?P<name>[A-Za-z0-9_]+)(?P<def>:%\[0-9\]\+)?\]\]")
+
+
+def filter_mir_body(body, filters):
+    """Filter a MIR function body while keeping the generated checks correct.
+
+    Behaves like common.do_filter, with two MIR-specific adjustments that make
+    --filter usable for tests whose interesting instructions are scattered
+    through the function:
+
+      * Basic block label lines are always retained.  This keeps the check
+        comments at the block-level indentation (so the surrounding "body: |"
+        block scalar stays valid) and documents the control-flow structure.
+      * A marker line is inserted wherever one or more lines were removed
+        between two retained lines.  add_mir_check_lines turns the retained line
+        after a marker into a CHECK instead of a CHECK-NEXT, since filtered-out
+        instructions may sit between the two matches in the tool output.
+    """
+    if not filters:
+        return body
+    if common.has_filter_out_after(filters):
+        lines = common.filter_out_after(body, filters)
+    else:
+        lines = body.splitlines()
+    result = []
+    have_gap = False
+    for line in lines:
+        keep = common.apply_filters(line, filters) or bool(
+            MIR_BASIC_BLOCK_RE.match(line)
+        )
+        if not keep:
+            have_gap = True
+            continue
+        if have_gap and result:
+            result.append(MIR_FILTER_GAP_MARKER)
+        result.append(line)
+        have_gap = False
+    return "\n".join(define_vregs_of_removed_defs(result))
+
+
+def define_vregs_of_removed_defs(lines):
+    """Make the first use of each vreg whose def was filtered out define it.
+
+    Vreg mangling runs before filtering, so a use refers to the FileCheck
+    variable that the vreg's def defines.  When the def is filtered out but a
+    use is kept, FileCheck rejects the use as undefined, or, without
+    --enable-var-scope, matches it against a value from an earlier function.
+    """
+    defined = set()
+    result = []
+    for line in lines:
+        pieces = []
+        last = 0
+        for m in MIR_VREG_VAR_RE.finditer(line):
+            name = m.group("name")
+            if not m.group("def") and name not in defined:
+                pieces += [line[last : m.start()], "[[{}:%[0-9]+]]".format(name)]
+                last = m.end()
+            defined.add(name)
+        result.append("".join(pieces) + line[last:])
+    return result
 
 
 def build_function_info_dictionary(
@@ -84,7 +156,7 @@ def build_function_info_dictionary(
                 )
             mangled.append(func_line)
         body = "".join(mangled)
-        filtered_body = common.do_filter(body, filters)
+        filtered_body = filter_mir_body(body, filters)
 
         for prefix in prefixes:
             info = common.function_body(
@@ -215,6 +287,12 @@ def add_mir_check_lines(
         # Don't bother checking the basic block label for a single BB
         func_body.pop(0)
 
+    # A gap marker carries no information before the first retained line, and
+    # popping the basic block label above may have exposed one.  Drop any such
+    # leading markers so indentation is computed from a real instruction line.
+    while func_body and func_body[0] == MIR_FILTER_GAP_MARKER:
+        func_body.pop(0)
+
     if not func_body:
         warn(
             "Function has no instructions to check: {}".format(func_name),
@@ -240,6 +318,12 @@ def add_mir_check_lines(
 
     first_check = not first_check_is_next
     for func_line in func_body:
+        if func_line == MIR_FILTER_GAP_MARKER:
+            # One or more lines were filtered out here, so the next retained
+            # line is not necessarily adjacent to the previous match: emit it as
+            # CHECK rather than CHECK-NEXT.
+            first_check = True
+            continue
         if not func_line.strip():
             # The mir printer prints leading whitespace so we can't use CHECK-EMPTY:
             output_lines.append(check + "-NEXT: {{" + func_line + "$}}")
@@ -277,7 +361,10 @@ def add_mir_checks(
     func_name = None
     state = "toplevel"
     for input_line in input_lines:
-        if input_line == autogenerated_note:
+        if common.UTC_ADVERT in input_line:
+            # Discard any previous autogenerated note.  Matching on the advert
+            # text (rather than the exact note) ensures a stale note is dropped
+            # even when the arguments differ, e.g. when --filter was added.
             continue
 
         if state == "toplevel":

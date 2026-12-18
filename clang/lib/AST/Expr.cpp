@@ -338,6 +338,8 @@ ConstantExpr::ConstantExpr(Expr *SubExpr, ConstantResultStorageKind StorageKind,
 
   if (StorageKind == ConstantResultStorageKind::APValue)
     ::new (getTrailingObjects<APValue>()) APValue();
+  else if (StorageKind == ConstantResultStorageKind::Int64)
+    ::new (getTrailingObjects<uint64_t>()) uint64_t(0);
 }
 
 ConstantExpr *ConstantExpr::Create(const ASTContext &Context, Expr *E,
@@ -368,6 +370,8 @@ ConstantExpr::ConstantExpr(EmptyShell Empty,
 
   if (StorageKind == ConstantResultStorageKind::APValue)
     ::new (getTrailingObjects<APValue>()) APValue();
+  else if (StorageKind == ConstantResultStorageKind::Int64)
+    ::new (getTrailingObjects<uint64_t>()) uint64_t(0);
 }
 
 ConstantExpr *ConstantExpr::CreateEmpty(const ASTContext &Context,
@@ -476,12 +480,16 @@ DeclRefExpr::DeclRefExpr(const ASTContext &Ctx,
   DeclRefExprBits.CapturedByCopyInLambdaWithExplicitObjectParameter = false;
   DeclRefExprBits.NonOdrUseReason = NOUR;
   if (TemplateArgs) {
-    auto Deps = TemplateArgumentDependence::None;
     getTrailingObjects<ASTTemplateKWAndArgsInfo>()->initializeFrom(
-        TemplateKWLoc, *TemplateArgs, getTrailingObjects<TemplateArgumentLoc>(),
-        Deps);
+        TemplateKWLoc, *TemplateArgs,
+        getTrailingObjects<TemplateArgumentLoc>());
+#ifndef NDEBUG
+    auto Deps = TemplateArgumentDependence::None;
+    for (const TemplateArgumentLoc &Loc : TemplateArgs->arguments())
+      Deps |= Loc.getArgument().getDependence();
     assert(!(Deps & TemplateArgumentDependence::Dependent) &&
            "built a DeclRefExpr with dependent template args");
+#endif
   } else if (TemplateKWLoc.isValid()) {
     getTrailingObjects<ASTTemplateKWAndArgsInfo>()->initializeFrom(
         TemplateKWLoc);
@@ -1407,6 +1415,28 @@ StringLiteral::getLocationOfByte(unsigned ByteNo, const SourceManager &SM,
   }
 }
 
+UnsignedOrNone StringLiteral::findZeroCodeUnit(unsigned StartIndex) const {
+  unsigned Length = getLength();
+  if (StartIndex > Length)
+    return std::nullopt;
+
+  if (getCharByteWidth() == 1) {
+    StringRef::size_type Pos = getString().substr(StartIndex).find('\0');
+    if (Pos == StringRef::npos)
+      return Length - StartIndex;
+    return Pos;
+  }
+
+  unsigned Result = 0;
+  for (unsigned I = StartIndex; I != Length; ++I) {
+    if (getCodeUnit(I) == 0)
+      break;
+    ++Result;
+  }
+
+  return Result;
+}
+
 /// getOpcodeStr - Turn an Opcode enum value into the punctuation char it
 /// corresponds to, e.g. "sizeof" or "[pre]++".
 StringRef UnaryOperator::getOpcodeStr(Opcode Op) {
@@ -1628,9 +1658,14 @@ QualType CallExpr::getCallReturnType(const ASTContext &Ctx) const {
     // dependent call to the call operator of that type.
     return Ctx.DependentTy;
   } else if (CalleeType->isDependentType() ||
-             CalleeType->isSpecificPlaceholderType(BuiltinType::Overload)) {
+             CalleeType->isSpecificPlaceholderType(BuiltinType::Overload) ||
+             CalleeType->isSpecificPlaceholderType(BuiltinType::BuiltinFn)) {
+    // Dependent builtin calls keep their placeholder until instantiation.
     return Ctx.DependentTy;
   }
+
+  if (isTypeDependent() && !CalleeType->isFunctionType())
+    return Ctx.DependentTy;
 
   const FunctionType *FnType = CalleeType->castAs<FunctionType>();
   return FnType->getReturnType();
@@ -1691,7 +1726,7 @@ OffsetOfExpr::OffsetOfExpr(const ASTContext &C, QualType type,
   setDependence(computeDependence(this));
 }
 
-IdentifierInfo *OffsetOfNode::getFieldName() const {
+const IdentifierInfo *OffsetOfNode::getFieldName() const {
   assert(getKind() == Field || getKind() == Identifier);
   if (getKind() == Field)
     return getField()->getIdentifier();
@@ -1742,10 +1777,9 @@ MemberExpr::MemberExpr(Expr *Base, bool IsArrow, SourceLocation OperatorLoc,
   if (hasFoundDecl())
     *getTrailingObjects<DeclAccessPair>() = FoundDecl;
   if (TemplateArgs) {
-    auto Deps = TemplateArgumentDependence::None;
     getTrailingObjects<ASTTemplateKWAndArgsInfo>()->initializeFrom(
-        TemplateKWLoc, *TemplateArgs, getTrailingObjects<TemplateArgumentLoc>(),
-        Deps);
+        TemplateKWLoc, *TemplateArgs,
+        getTrailingObjects<TemplateArgumentLoc>());
   } else if (TemplateKWLoc.isValid()) {
     getTrailingObjects<ASTTemplateKWAndArgsInfo>()->initializeFrom(
         TemplateKWLoc);
@@ -1923,6 +1957,7 @@ bool CastExpr::CastConsistency() const {
   case CK_FixedPointToIntegral:
   case CK_IntegralToFixedPoint:
   case CK_MatrixCast:
+  case CK_CoopMatrixCast:
     assert(!getType()->isBooleanType() && "unheralded conversion to bool");
     goto CheckNoBasePath;
 
@@ -3556,6 +3591,7 @@ bool Expr::isConstantInitializer(ASTContext &Ctx, bool IsForRef,
         CE->getCastKind() == CK_NonAtomicToAtomic ||
         CE->getCastKind() == CK_AtomicToNonAtomic ||
         CE->getCastKind() == CK_NullToPointer ||
+        CE->getCastKind() == CK_ARCReclaimReturnedObject ||
         CE->getCastKind() == CK_IntToOCLSampler)
       return CE->getSubExpr()->isConstantInitializer(Ctx, false, Culprit);
 
@@ -3711,6 +3747,7 @@ bool Expr::HasSideEffects(const ASTContext &Ctx,
     llvm_unreachable("unexpected Expr kind");
 
   case DependentScopeDeclRefExprClass:
+  case DependentTemplateIdExprClass:
   case CXXUnresolvedConstructExprClass:
   case CXXDependentScopeMemberExprClass:
   case UnresolvedLookupExprClass:
@@ -3720,6 +3757,7 @@ bool Expr::HasSideEffects(const ASTContext &Ctx,
   case FunctionParmPackExprClass:
   case RecoveryExprClass:
   case CXXFoldExprClass:
+  case CXXExpansionSelectExprClass:
     // Make a conservative assumption for dependent nodes.
     return IncludePossibleEffects;
 
@@ -3865,9 +3903,14 @@ bool Expr::HasSideEffects(const ASTContext &Ctx,
         return true;
     break;
 
-  case GenericSelectionExprClass:
-    return cast<GenericSelectionExpr>(this)->getResultExpr()->HasSideEffects(
-        Ctx, IncludePossibleEffects);
+  case GenericSelectionExprClass: {
+    const auto *GSE = cast<GenericSelectionExpr>(this);
+    // There is no result expression when the selection is result-dependent,
+    // e.g. because the controlling expression contains errors.
+    if (GSE->isResultDependent())
+      return IncludePossibleEffects;
+    return GSE->getResultExpr()->HasSideEffects(Ctx, IncludePossibleEffects);
+  }
 
   case ChooseExprClass:
     return cast<ChooseExpr>(this)->getChosenSubExpr()->HasSideEffects(
@@ -4246,6 +4289,13 @@ FieldDecl *Expr::getSourceBitField() {
       break;
   }
 
+  if (StmtExpr *SE = dyn_cast<StmtExpr>(E)) {
+    CompoundStmt *CS = SE->getSubStmt();
+    if (ValueStmt *VS = dyn_cast_or_null<ValueStmt>(CS->body_back()))
+      if (Expr *EX = VS->getExprStmt())
+        return EX->getSourceBitField();
+  }
+
   if (MemberExpr *MemRef = dyn_cast<MemberExpr>(E))
     if (FieldDecl *Field = dyn_cast<FieldDecl>(MemRef->getMemberDecl()))
       if (Field->isBitField())
@@ -4287,6 +4337,18 @@ EnumConstantDecl *Expr::getEnumConstantDecl() {
   if (auto *DRE = dyn_cast<DeclRefExpr>(E))
     return dyn_cast<EnumConstantDecl>(DRE->getDecl());
   return nullptr;
+}
+
+std::optional<APValue> Expr::getReflection() const {
+  if (const auto *RE = dyn_cast<CXXReflectExpr>(this))
+    return APValue(RE->getKind(), RE->getOpaqueValue());
+  if (isa<CXXScalarValueInitExpr>(this) && getType()->isMetaInfoType())
+    return APValue(ReflectionKind::Null, /*Operand=*/nullptr);
+  if (const auto *CE = dyn_cast<ConstantExpr>(this);
+      CE && isa<OpaqueValueExpr>(CE->getSubExpr()) && CE->hasAPValueResult() &&
+      CE->getAPValueResult().isReflection())
+    return CE->getAPValueResult();
+  return std::nullopt;
 }
 
 bool Expr::refersToVectorElement() const {
@@ -5318,6 +5380,10 @@ unsigned AtomicExpr::getNumSubExprs(AtomicOp Op) {
   case AO__atomic_max_fetch:
   case AO__atomic_fetch_min:
   case AO__atomic_fetch_max:
+  case AO__atomic_fetch_fminimum:
+  case AO__atomic_fetch_fmaximum:
+  case AO__atomic_fetch_fminimum_num:
+  case AO__atomic_fetch_fmaximum_num:
   case AO__atomic_fetch_uinc:
   case AO__atomic_fetch_udec:
     return 3;
@@ -5341,6 +5407,10 @@ unsigned AtomicExpr::getNumSubExprs(AtomicOp Op) {
   case AO__scoped_atomic_max_fetch:
   case AO__scoped_atomic_fetch_min:
   case AO__scoped_atomic_fetch_max:
+  case AO__scoped_atomic_fetch_fminimum:
+  case AO__scoped_atomic_fetch_fmaximum:
+  case AO__scoped_atomic_fetch_fminimum_num:
+  case AO__scoped_atomic_fetch_fmaximum_num:
   case AO__scoped_atomic_exchange_n:
   case AO__scoped_atomic_fetch_uinc:
   case AO__scoped_atomic_fetch_udec:
@@ -5403,10 +5473,15 @@ QualType ArraySectionExpr::getBaseOriginalType(const Expr *Base) {
     ++ArraySectionCount;
   }
   Base = Base->IgnoreParenImpCasts();
-  auto OriginalTy = Base->getType();
-  if (auto *DRE = dyn_cast<DeclRefExpr>(Base))
-    if (auto *PVD = dyn_cast<ParmVarDecl>(DRE->getDecl()))
-      OriginalTy = PVD->getOriginalType().getNonReferenceType();
+  QualType OriginalTy;
+  if (const auto *OAShE = dyn_cast<OMPArrayShapingExpr>(Base)) {
+    OriginalTy = OAShE->getShapedType();
+  } else {
+    OriginalTy = Base->getType();
+    if (auto *DRE = dyn_cast<DeclRefExpr>(Base))
+      if (auto *PVD = dyn_cast<ParmVarDecl>(DRE->getDecl()))
+        OriginalTy = PVD->getOriginalType().getNonReferenceType();
+  }
 
   for (unsigned Cnt = 0; Cnt < ArraySectionCount; ++Cnt) {
     if (OriginalTy->isAnyPointerType())
@@ -5420,12 +5495,7 @@ QualType ArraySectionExpr::getBaseOriginalType(const Expr *Base) {
 }
 
 QualType ArraySectionExpr::getElementType() const {
-  QualType BaseTy = getBase()->IgnoreParenImpCasts()->getType();
-  // We only have to look into the array section exprs, else we will get the
-  // type of the base, which should already be valid.
-  if (auto *ASE = dyn_cast<ArraySectionExpr>(getBase()->IgnoreParenImpCasts()))
-    BaseTy = ASE->getElementType();
-
+  QualType BaseTy = getBaseType();
   if (BaseTy->isAnyPointerType())
     return BaseTy->getPointeeType();
   if (BaseTy->isArrayType())
@@ -5438,12 +5508,15 @@ QualType ArraySectionExpr::getElementType() const {
 }
 
 QualType ArraySectionExpr::getBaseType() const {
+  const Expr *Base = getBase()->IgnoreParenImpCasts();
   // We only have to look into the array section exprs, else we will get the
   // type of the base, which should already be valid.
-  if (auto *ASE = dyn_cast<ArraySectionExpr>(getBase()->IgnoreParenImpCasts()))
+  if (const auto *ASE = dyn_cast<ArraySectionExpr>(Base))
     return ASE->getElementType();
+  if (const auto *OAShE = dyn_cast<OMPArrayShapingExpr>(Base))
+    return OAShE->getShapedType();
 
-  return getBase()->IgnoreParenImpCasts()->getType();
+  return Base->getType();
 }
 
 RecoveryExpr::RecoveryExpr(ASTContext &Ctx, QualType T, SourceLocation BeginLoc,
@@ -5488,27 +5561,28 @@ void OMPArrayShapingExpr::setBracketsRanges(ArrayRef<SourceRange> BR) {
   llvm::copy(BR, getTrailingObjects<SourceRange>());
 }
 
-OMPArrayShapingExpr::OMPArrayShapingExpr(QualType ExprTy, Expr *Op,
-                                         SourceLocation L, SourceLocation R,
+OMPArrayShapingExpr::OMPArrayShapingExpr(QualType ExprTy, QualType ShapedTy,
+                                         Expr *Op, SourceLocation L,
+                                         SourceLocation R,
                                          ArrayRef<Expr *> Dims)
     : Expr(OMPArrayShapingExprClass, ExprTy, VK_LValue, OK_Ordinary), LPLoc(L),
-      RPLoc(R), NumDims(Dims.size()) {
+      RPLoc(R), NumDims(Dims.size()), ShapedType(ShapedTy) {
   setBase(Op);
   setDimensions(Dims);
   setDependence(computeDependence(this));
 }
 
 OMPArrayShapingExpr *
-OMPArrayShapingExpr::Create(const ASTContext &Context, QualType T, Expr *Op,
-                            SourceLocation L, SourceLocation R,
-                            ArrayRef<Expr *> Dims,
+OMPArrayShapingExpr::Create(const ASTContext &Context, QualType T,
+                            QualType ShapedTy, Expr *Op, SourceLocation L,
+                            SourceLocation R, ArrayRef<Expr *> Dims,
                             ArrayRef<SourceRange> BracketRanges) {
   assert(Dims.size() == BracketRanges.size() &&
          "Different number of dimensions and brackets ranges.");
   void *Mem = Context.Allocate(
       totalSizeToAlloc<Expr *, SourceRange>(Dims.size() + 1, Dims.size()),
       alignof(OMPArrayShapingExpr));
-  auto *E = new (Mem) OMPArrayShapingExpr(T, Op, L, R, Dims);
+  auto *E = new (Mem) OMPArrayShapingExpr(T, ShapedTy, Op, L, R, Dims);
   E->setBracketsRanges(BracketRanges);
   return E;
 }

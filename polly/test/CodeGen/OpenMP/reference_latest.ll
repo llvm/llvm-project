@@ -1,4 +1,4 @@
-; RUN: opt %loadNPMPolly '-passes=polly<no-default-opts;delicm;simplify>' -polly-parallel -S < %s | FileCheck %s
+; RUN: opt %loadNPMPolly '-passes=polly<no-default-opts;delicm;simplify>' -plugin-arg=Polly,-polly-parallel -S < %s | FileCheck %s
 ;
 ; Test that parallel codegen handles scalars mapped to other arrays.
 ; After mapping "store double %add10" references the array "MemRef2".
@@ -39,5 +39,5 @@ while.end:
 
 ; CHECK-LABEL: define internal void @reference_latest_polly_subfn(ptr %polly.par.userContext)
 
-; CHECK:      %polly.access.polly.subfunc.arg. = getelementptr double, ptr %polly.subfunc.arg., i64 %{{[0-9]+}}
+; CHECK:      %polly.access.polly.subfunc.arg. = getelementptr [8 x i8], ptr %polly.subfunc.arg., i64 %{{[0-9]+}}
 ; CHECK-NEXT: store double %p_add{{[0-9]*}}, ptr %polly.access.polly.subfunc.arg.

@@ -36,9 +36,9 @@ using namespace ompx;
     KernelEnvironmentPtr;
 
 /// The kernel launch environment passed as argument to the kernel by the
-/// runtime.
-[[clang::loader_uninitialized]] static Local<KernelLaunchEnvironmentTy *>
-    KernelLaunchEnvironmentPtr;
+/// runtime. (The runtime allocates it in device global memory.)
+[[clang::loader_uninitialized]] static Local<
+    Global<KernelLaunchEnvironmentTy> *> KernelLaunchEnvironmentPtr;
 
 /// The pointer type for dynamic shared memory. This is important to keep
 /// the alignment and address space information.
@@ -80,18 +80,17 @@ private:
   /// Return the top address of the warp data stack, that is the first address
   /// this warp will allocate memory at next.
   void *getThreadDataTop(uint32_t TId) {
-    return &Data[computeThreadStorageTotal() * TId + Usage[TId]];
+    return &Data[computeThreadStorageTotal() * TId +
+                 Usage[TId] * allocator::ALIGNMENT];
   }
 
   /// The actual storage, shared among all warps.
   [[gnu::aligned(
       allocator::ALIGNMENT)]] unsigned char Data[state::SharedScratchpadSize];
+  /// The used storage per thread, in units of allocator::ALIGNMENT.
   [[gnu::aligned(
       allocator::ALIGNMENT)]] unsigned char Usage[mapping::MaxThreadsPerTeam];
 };
-
-static_assert(state::SharedScratchpadSize / mapping::MaxThreadsPerTeam <= 256,
-              "Shared scratchpad of this size not supported yet.");
 
 /// The allocation of a single shared memory scratchpad.
 [[clang::loader_uninitialized]] static Local<SharedMemorySmartStackTy>
@@ -107,17 +106,23 @@ void *SharedMemorySmartStackTy::push(uint64_t Bytes) {
   /// be passed in as an argument and the stack rewritten to support it.
   uint64_t AlignedBytes = __builtin_align_up(Bytes, allocator::ALIGNMENT);
 
+  int TId = mapping::getThreadIdInBlock();
   uint32_t StorageTotal = computeThreadStorageTotal();
 
-  // The main thread in generic mode gets the space of its entire warp as the
-  // other threads do not participate in any computation at all.
+  // The main thread in generic mode is the first thread of the last warp. It
+  // gets all of the remaining space as the other threads of its warp do not
+  // participate in any computation at all.
   if (mapping::isMainThreadInGenericMode())
-    StorageTotal *= mapping::getWarpSize();
+    StorageTotal = state::SharedScratchpadSize - StorageTotal * TId;
 
-  int TId = mapping::getThreadIdInBlock();
-  if (Usage[TId] + AlignedBytes <= StorageTotal) {
+  // Usage must not overflow.
+  constexpr uint32_t MaxStorageTotal = UINT8_MAX * allocator::ALIGNMENT;
+  if constexpr (state::SharedScratchpadSize > MaxStorageTotal)
+    StorageTotal = utils::min(StorageTotal, MaxStorageTotal);
+
+  if (Usage[TId] * allocator::ALIGNMENT + AlignedBytes <= StorageTotal) {
     void *Ptr = getThreadDataTop(TId);
-    Usage[TId] += AlignedBytes;
+    Usage[TId] += AlignedBytes / allocator::ALIGNMENT;
     return Ptr;
   }
 
@@ -136,7 +141,7 @@ void SharedMemorySmartStackTy::pop(void *Ptr, uint64_t Bytes) {
   uint64_t AlignedBytes = __builtin_align_up(Bytes, allocator::ALIGNMENT);
   if (utils::isSharedMemPtr(Ptr)) {
     int TId = mapping::getThreadIdInBlock();
-    Usage[TId] -= AlignedBytes;
+    Usage[TId] -= AlignedBytes / allocator::ALIGNMENT;
     return;
   }
   memory::freeGlobal(Ptr, "Slow path shared memory deallocation");
@@ -295,7 +300,7 @@ void state::init(bool IsSPMD, KernelEnvironmentTy &KernelEnvironment,
     TeamState.init(IsSPMD);
     ThreadStates = nullptr;
     KernelEnvironmentPtr = &KernelEnvironment;
-    KernelLaunchEnvironmentPtr = KLE;
+    KernelLaunchEnvironmentPtr = (Global<KernelLaunchEnvironmentTy> *)KLE;
   }
 }
 
@@ -303,7 +308,7 @@ KernelEnvironmentTy &state::getKernelEnvironment() {
   return *KernelEnvironmentPtr;
 }
 
-KernelLaunchEnvironmentTy &state::getKernelLaunchEnvironment() {
+Global<KernelLaunchEnvironmentTy> &state::getKernelLaunchEnvironment() {
   return *KernelLaunchEnvironmentPtr;
 }
 
@@ -382,6 +387,14 @@ void omp_set_dynamic(int V) {}
 int omp_get_dynamic(void) { return 0; }
 
 void omp_set_num_threads(int V) { icv::NThreads = V; }
+
+void kmp_set_num_threads_8(int64_t V) {
+  if (V > INT32_MAX)
+    V = INT32_MAX;
+  else if (V < INT32_MIN)
+    V = INT32_MIN;
+  omp_set_num_threads((int)V);
+}
 
 int omp_get_max_threads(void) {
   int NT = icv::NThreads;

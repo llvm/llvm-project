@@ -35,7 +35,7 @@ llvm.func @taskloop_reduction_single(%x : !llvm.ptr, %lb : i32, %ub : i32, %step
       }
     }
     omp.terminator
-  }
+  } {omp.combined}
   llvm.return
 }
 
@@ -46,8 +46,8 @@ llvm.func @taskloop_reduction_single(%x : !llvm.ptr, %lb : i32, %ub : i32, %step
 // CHECK-SAME:    ptr %[[X:[^,]+]],
 // CHECK:         %[[ARR:.+]] = alloca [1 x %kmp_taskred_input_t]
 // CHECK:         call void @__kmpc_taskgroup(
-// CHECK:         %[[ELEM:.+]] = getelementptr inbounds [1 x %kmp_taskred_input_t], ptr %[[ARR]], i32 0, i32 0
-// CHECK:         %[[SHAR:.+]] = getelementptr {{.+}} %kmp_taskred_input_t, ptr %[[ELEM]], i32 0, i32 0
+// CHECK:         %[[ELEM:.+]] = getelementptr inbounds i8, ptr %[[ARR]], i64 0
+// CHECK:         %[[SHAR:.+]] = getelementptr {{.+}} i8, ptr %[[ELEM]], i64 0
 // CHECK:         store ptr %[[X]], ptr %[[SHAR]]
 // CHECK:         store ptr @__omp_taskloop_taskred_add_i32.red.init
 // CHECK:         store ptr @__omp_taskloop_taskred_add_i32.red.comb
@@ -120,7 +120,7 @@ llvm.func @taskloop_reduction_multi(%x : !llvm.ptr, %y : !llvm.ptr, %lb : i32, %
       }
     }
     omp.terminator
-  }
+  } {omp.combined}
   llvm.return
 }
 
@@ -186,7 +186,7 @@ llvm.func @taskloop_inreduction(%x : !llvm.ptr, %lb : i32, %ub : i32, %step : i3
         }
       }
       omp.terminator
-    }
+    } {omp.combined}
     omp.terminator
   }
   llvm.return
@@ -244,7 +244,7 @@ llvm.func @taskloop_nogroup_inreduction(%x : !llvm.ptr, %lb : i32, %ub : i32, %s
       }
     }
     omp.terminator
-  }
+  } {omp.combined}
   llvm.return
 }
 
@@ -301,7 +301,7 @@ llvm.func @taskloop_reduction_as1(%x : !llvm.ptr<1>, %lb : i32, %ub : i32, %step
       }
     }
     omp.terminator
-  }
+  } {omp.combined}
   llvm.return
 }
 
@@ -355,7 +355,7 @@ llvm.func @taskloop_inreduction_as1(%x : !llvm.ptr<1>, %lb : i32, %ub : i32, %st
         }
       }
       omp.terminator
-    }
+    } {omp.combined}
     omp.terminator
   }
   llvm.return

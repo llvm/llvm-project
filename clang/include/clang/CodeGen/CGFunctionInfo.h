@@ -17,10 +17,10 @@
 
 #include "clang/AST/CanonicalType.h"
 #include "clang/AST/CharUnits.h"
-#include "clang/AST/Decl.h"
 #include "clang/AST/Type.h"
-#include "llvm/IR/DerivedTypes.h"
 #include "llvm/ADT/FoldingSet.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/IR/DerivedTypes.h"
 #include "llvm/Support/TrailingObjects.h"
 #include <cassert>
 
@@ -122,6 +122,7 @@ private:
   bool CanBeFlattened: 1;   // isDirect()
   bool SignExt : 1;         // isExtend()
   bool ZeroExt : 1;         // isExtend()
+  bool Conservative : 1;    // isExtend()
 
   bool canHavePaddingType() const {
     return isDirect() || isExtend() || isIndirect() || isIndirectAliased() ||
@@ -140,10 +141,10 @@ private:
 public:
   ABIArgInfo(Kind K = Direct)
       : TypeData(nullptr), PaddingType(nullptr), DirectAttr{0, 0}, TheKind(K),
-        PaddingInReg(false), InAllocaSRet(false),
-        InAllocaIndirect(false), IndirectByVal(false), IndirectRealign(false),
-        SRetAfterThis(false), InReg(false), CanBeFlattened(false),
-        SignExt(false), ZeroExt(false) {}
+        PaddingInReg(false), InAllocaSRet(false), InAllocaIndirect(false),
+        IndirectByVal(false), IndirectRealign(false), SRetAfterThis(false),
+        InReg(false), CanBeFlattened(false), SignExt(false), ZeroExt(false),
+        Conservative(false) {}
 
   static ABIArgInfo getDirect(llvm::Type *T = nullptr, unsigned Offset = 0,
                               llvm::Type *Padding = nullptr,
@@ -162,22 +163,24 @@ public:
     return AI;
   }
 
-  static ABIArgInfo getSignExtend(QualType Ty, llvm::Type *T = nullptr) {
+  static ABIArgInfo getSignExtend(QualType Ty, llvm::Type *T = nullptr,
+                                  llvm::Type *Padding = nullptr) {
     assert(Ty->isIntegralOrEnumerationType() && "Unexpected QualType");
     auto AI = ABIArgInfo(Extend);
     AI.setCoerceToType(T);
-    AI.setPaddingType(nullptr);
+    AI.setPaddingType(Padding);
     AI.setDirectOffset(0);
     AI.setDirectAlign(0);
     AI.setSignExt(true);
     return AI;
   }
 
-  static ABIArgInfo getZeroExtend(QualType Ty, llvm::Type *T = nullptr) {
+  static ABIArgInfo getZeroExtend(QualType Ty, llvm::Type *T = nullptr,
+                                  llvm::Type *Padding = nullptr) {
     assert(Ty->isIntegralOrEnumerationType() && "Unexpected QualType");
     auto AI = ABIArgInfo(Extend);
     AI.setCoerceToType(T);
-    AI.setPaddingType(nullptr);
+    AI.setPaddingType(Padding);
     AI.setDirectOffset(0);
     AI.setDirectAlign(0);
     AI.setZeroExt(true);
@@ -186,11 +189,12 @@ public:
 
   // ABIArgInfo will record the argument as being extended based on the sign
   // of its type. Produces a sign or zero extension.
-  static ABIArgInfo getExtend(QualType Ty, llvm::Type *T = nullptr) {
+  static ABIArgInfo getExtend(QualType Ty, llvm::Type *T = nullptr,
+                              llvm::Type *Padding = nullptr) {
     assert(Ty->isIntegralOrEnumerationType() && "Unexpected QualType");
     if (Ty->hasSignedIntegerRepresentation())
-      return getSignExtend(Ty, T);
-    return getZeroExtend(Ty, T);
+      return getSignExtend(Ty, T, Padding);
+    return getZeroExtend(Ty, T, Padding);
   }
 
   // Struct in register marked explicitly as not needing extension.
@@ -200,6 +204,20 @@ public:
     AI.setPaddingType(nullptr);
     AI.setDirectOffset(0);
     AI.setDirectAlign(0);
+    return AI;
+  }
+
+  static ABIArgInfo getConservativeExtend(QualType Ty,
+                                          llvm::Type *T = nullptr) {
+    auto AI = getExtend(Ty, T);
+    AI.setConservative(true);
+    return AI;
+  }
+
+  static ABIArgInfo getConservativeExtendInReg(QualType Ty,
+                                               llvm::Type *T = nullptr) {
+    auto AI = getConservativeExtend(Ty, T);
+    AI.setInReg(true);
     return AI;
   }
 
@@ -375,6 +393,18 @@ public:
   bool isNoExt() const {
     assert(isExtend() && (SignExt + ZeroExt <= 1) && "Invalid kind / flags!");
     return !SignExt && !ZeroExt;
+  }
+
+  /// Whether the extension is conservative, i.e. the sender extends, but the
+  /// receiver does not assume the extension. Currently only supported for
+  /// arguments, i.e. caller extends, but callee does not assume extension.
+  bool isConservative() const {
+    assert(isExtend() && "Invalid kind");
+    return Conservative;
+  }
+  void setConservative(bool Val) {
+    assert(isExtend() && "Invalid kind");
+    Conservative = Val;
   }
 
   llvm::Type *getPaddingType() const {
@@ -596,7 +626,8 @@ struct CGFunctionInfoArgInfo {
 class CGFunctionInfo final
     : public llvm::FoldingSetNode,
       private llvm::TrailingObjects<CGFunctionInfo, CGFunctionInfoArgInfo,
-                                    FunctionProtoType::ExtParameterInfo> {
+                                    FunctionProtoType::ExtParameterInfo,
+                                    unsigned> {
   typedef CGFunctionInfoArgInfo ArgInfo;
   typedef FunctionProtoType::ExtParameterInfo ExtParameterInfo;
 
@@ -653,6 +684,10 @@ class CGFunctionInfo final
   /// Log 2 of the maximum vector width.
   unsigned MaxVectorWidth : 4;
 
+  /// X86 AVX Level, can be different from global / module level AVX level
+  /// because of target attributes.
+  unsigned X86ABIAVXLevel = 0;
+
   RequiredArgs Required;
 
   /// The struct representing all arguments passed in memory.  Only used when
@@ -663,6 +698,10 @@ class CGFunctionInfo final
   unsigned HasExtParameterInfos : 1;
 
   unsigned NumArgs;
+
+  /// Indices of CUDA grid-constant arguments. These affect ABI classification
+  /// but are not part of the source function type.
+  unsigned NumGridConstantArgs;
 
   ArgInfo *getArgsBuffer() {
     return getTrailingObjects<ArgInfo>();
@@ -683,9 +722,11 @@ class CGFunctionInfo final
 public:
   static CGFunctionInfo *
   create(unsigned llvmCC, bool instanceMethod, bool chainCall,
-         bool delegateCall, const FunctionType::ExtInfo &extInfo,
+         bool delegateCall, unsigned X86ABIAVXLevel,
+         const FunctionType::ExtInfo &extInfo,
          ArrayRef<ExtParameterInfo> paramInfos, CanQualType resultType,
-         ArrayRef<CanQualType> argTypes, RequiredArgs required);
+         ArrayRef<CanQualType> argTypes, RequiredArgs required,
+         ArrayRef<unsigned> gridConstantArgs = {});
   void operator delete(void *p) { ::operator delete(p); }
 
   // Friending class TrailingObjects is apparently not good enough for MSVC,
@@ -785,6 +826,14 @@ public:
     return getExtParameterInfos()[argIndex];
   }
 
+  ArrayRef<unsigned> getGridConstantArgs() const {
+    return {getTrailingObjects<unsigned>(), NumGridConstantArgs};
+  }
+
+  bool isGridConstantArg(unsigned argIndex) const {
+    return llvm::is_contained(getGridConstantArgs(), argIndex);
+  }
+
   /// Return true if this function uses inalloca arguments.
   bool usesInAlloca() const { return ArgStruct; }
 
@@ -809,6 +858,8 @@ public:
     MaxVectorWidth = llvm::countr_zero(Width) + 1;
   }
 
+  unsigned getX86ABIAVXLevel() const { return X86ABIAVXLevel; }
+
   void Profile(llvm::FoldingSetNodeID &ID) {
     ID.AddInteger(getASTCallingConvention());
     ID.AddBoolean(InstanceMethod);
@@ -821,22 +872,28 @@ public:
     ID.AddInteger(RegParm);
     ID.AddBoolean(NoCfCheck);
     ID.AddBoolean(CmseNSCall);
+    ID.AddInteger(X86ABIAVXLevel);
     ID.AddInteger(Required.getOpaqueData());
     ID.AddBoolean(HasExtParameterInfos);
     if (HasExtParameterInfos) {
       for (auto paramInfo : getExtParameterInfos())
         ID.AddInteger(paramInfo.getOpaqueValue());
     }
+    ID.AddInteger(NumGridConstantArgs);
+    for (unsigned argIndex : getGridConstantArgs())
+      ID.AddInteger(argIndex);
     getReturnType().Profile(ID);
     for (const auto &I : arguments())
       I.type.Profile(ID);
   }
   static void Profile(llvm::FoldingSetNodeID &ID, bool InstanceMethod,
                       bool ChainCall, bool IsDelegateCall,
+                      unsigned X86ABIAVXLevel,
                       const FunctionType::ExtInfo &info,
                       ArrayRef<ExtParameterInfo> paramInfos,
                       RequiredArgs required, CanQualType resultType,
-                      ArrayRef<CanQualType> argTypes) {
+                      ArrayRef<CanQualType> argTypes,
+                      ArrayRef<unsigned> gridConstantArgs = {}) {
     ID.AddInteger(info.getCC());
     ID.AddBoolean(InstanceMethod);
     ID.AddBoolean(ChainCall);
@@ -848,12 +905,17 @@ public:
     ID.AddInteger(info.getRegParm());
     ID.AddBoolean(info.getNoCfCheck());
     ID.AddBoolean(info.getCmseNSCall());
+    ID.AddInteger(X86ABIAVXLevel);
     ID.AddInteger(required.getOpaqueData());
     ID.AddBoolean(!paramInfos.empty());
     if (!paramInfos.empty()) {
       for (auto paramInfo : paramInfos)
         ID.AddInteger(paramInfo.getOpaqueValue());
     }
+    // Match the width used when profiling the stored node.
+    ID.AddInteger(static_cast<unsigned>(gridConstantArgs.size()));
+    for (unsigned argIndex : gridConstantArgs)
+      ID.AddInteger(argIndex);
     resultType.Profile(ID);
     for (const CanQualType &argType : argTypes)
       argType.Profile(ID);

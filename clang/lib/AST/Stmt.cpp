@@ -1526,16 +1526,13 @@ bool CapturedStmt::capturesVariable(const VarDecl *Var) const {
 }
 
 const Stmt *LabelStmt::getInnermostLabeledStmt() const {
-  const Stmt *S = getSubStmt();
-  while (isa_and_present<LabelStmt>(S))
-    S = cast<LabelStmt>(S)->getSubStmt();
-  return S;
+  return getSubStmt()->stripLabelLikeStatements();
 }
 
 const Stmt *LoopControlStmt::getNamedLoopOrSwitch() const {
-  if (!hasLabelTarget())
-    return nullptr;
-  return getLabelDecl()->getStmt()->getInnermostLabeledStmt();
+  assert(isNamed());
+  LabelStmt *Label = getLabelDecl()->getStmt();
+  return Label ? Label->getInnermostLabeledStmt() : nullptr;
 }
 
 DeferStmt::DeferStmt(EmptyShell Empty) : Stmt(DeferStmtClass, Empty) {}

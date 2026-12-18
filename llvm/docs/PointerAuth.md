@@ -236,7 +236,7 @@ in code, but not for signed pointers referenced by constants, in, e.g., global
 initializers.
 
 The latter are represented using a
-[``ptrauth`` constant](https://llvm.org/docs/LangRef.html#ptrauth-constant),
+[`ptrauth` constant](LangRef.md#pointer-authentication-constants),
 which describes an authenticated relocation producing a signed pointer.
 
 ```llvm
@@ -299,8 +299,8 @@ operations that are not otherwise explicitly expressed in IR.
 
 ``ptrauth-indirect-gotos`` specifies that indirect gotos in this function
 should authenticate their target.  At the IR level, no other change is needed.
-When lowering [``blockaddress`` constants](https://llvm.org/docs/LangRef.html#blockaddress),
-and [``indirectbr`` instructions](https://llvm.org/docs/LangRef.html#i-indirectbr),
+When lowering [`blockaddress` constants](LangRef.md#addresses-of-basic-blocks),
+and [`indirectbr` instructions](LangRef.md#indirectbr-instruction),
 this tells the backend to respectively sign and authenticate the pointers.
 
 The specific scheme isn't ABI-visible.  Currently, the AArch64 backend
@@ -400,3 +400,23 @@ as follows:
 | ----------------- | -------- | -------- | -------- | ------------- | ------------------- |
 | address diversity | reserved | key      | reserved | discriminator | reserved for addend |
 ```
+
+#### ELF-Specific IR Module flags
+
+The following module flags control aspects of code-generation for
+pointer authentication on ELF platforms.
+
+* `ptrauth-elf-got` is a flag that determines if the GOT is
+  signed. Code pointers in the GOT are signed with the global
+  instruction key (`ASIA`). Data pointers are signed with the global
+  data key (`ASDA`).
+* `ptrauth-init-fini` is a flag that determines if the pointers in
+  `.init_array` and `.fini_array` are signed with the global
+  instruction key (`ASIA`).
+* `ptrauth-init-fini-address-discrimination` is a flag used in
+  combination with `ptrauth-init-fini`, it determines whether address
+  diversity is used in the discriminator for the pointers in the
+  `.init_array` and `.fini_array`.
+* `ptrauth-sign-personality` is a flag that determines if the pointer
+  to the personality routine `__gxx_personality_v0` is signed with the
+  global instruction key (`ASIA`).

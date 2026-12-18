@@ -815,7 +815,10 @@ typedef regex_token_iterator<wstring::const_iterator> wsregex_token_iterator;
 #    include <__iterator/back_insert_iterator.h>
 #    include <__iterator/default_sentinel.h>
 #    include <__iterator/wrap_iter.h>
-#    include <__locale>
+#    include <__locale_dir/collate.h>
+#    include <__locale_dir/ctype.h>
+#    include <__locale_dir/ctype_base.h>
+#    include <__locale_dir/locale.h>
 #    include <__memory/addressof.h>
 #    include <__memory/pointer_traits.h>
 #    include <__memory/shared_ptr.h>
@@ -1006,22 +1009,7 @@ public:
   typedef _CharT char_type;
   typedef basic_string<char_type> string_type;
   typedef locale locale_type;
-#    if defined(__BIONIC__) || _LIBCPP_LIBC_NEWLIB
-  // Originally bionic's ctype_base used its own ctype masks because the
-  // builtin ctype implementation wasn't in libc++ yet. Bionic's ctype mask
-  // was only 8 bits wide and already saturated, so it used a wider type here
-  // to make room for __regex_word (then a part of this class rather than
-  // ctype_base). Bionic has since moved to the builtin ctype_base
-  // implementation, but this was not updated to match. Since then Android has
-  // needed to maintain a stable libc++ ABI, and this can't be changed without
-  // an ABI break.
-  // We also need this workaround for newlib since newlib is
-  // often used for space constrained environments, so it makes sense not to
-  // duplicate the ctype table.
-  typedef uint16_t char_class_type;
-#    else
-  typedef ctype_base::mask char_class_type;
-#    endif
+  using char_class_type = typename ctype_base::__regex_mask;
 
   static const char_class_type __regex_word = ctype_base::__regex_word;
 
@@ -1130,6 +1118,26 @@ typename regex_traits<_CharT>::string_type
 regex_traits<_CharT>::__transform_primary(_ForwardIterator __f, _ForwardIterator __l, char) const {
   const string_type __s(__f, __l);
   string_type __d = __col_->transform(__s.data(), __s.data() + __s.size());
+#    if defined(__FreeBSD__) || defined(__APPLE__)
+  // FreeBSD's (and Darwin's, which shares the same collation code) strxfrm()
+  // emits the weights one collation level at a time, separating the levels with
+  // a byte ('.') that is chosen to sort below every weight byte.  Primary
+  // equivalence only depends on the first (primary) level, so drop everything
+  // from the first separator onwards.  This keeps characters that share a
+  // primary weight equal (e.g. 'A' and 'A-acute' in cs_CZ) even when the lower
+  // levels expand to a different number of weights, which the fixed-size logic
+  // below could not handle.
+  typename string_type::size_type __sep = __d.find('.');
+  if (__sep != string_type::npos)
+    __d.erase(__sep, string_type::npos);
+#    elif defined(__GLIBC__)
+  // glibc's strxfrm() likewise writes the whole primary level first, then a
+  // '\1' level separator (and a trailing '\0' after the last level); real
+  // weight bytes are always >= 2.  Keep only the primary level, as above.
+  typename string_type::size_type __sep = __d.find('\1');
+  if (__sep != string_type::npos)
+    __d.erase(__sep, string_type::npos);
+#    else
   switch (__d.size()) {
   case 1:
     break;
@@ -1140,6 +1148,7 @@ regex_traits<_CharT>::__transform_primary(_ForwardIterator __f, _ForwardIterator
     __d.clear();
     break;
   }
+#    endif
   return __d;
 }
 
@@ -1150,6 +1159,16 @@ typename regex_traits<_CharT>::string_type
 regex_traits<_CharT>::__transform_primary(_ForwardIterator __f, _ForwardIterator __l, wchar_t) const {
   const string_type __s(__f, __l);
   string_type __d = __col_->transform(__s.data(), __s.data() + __s.size());
+#      if defined(__FreeBSD__) || defined(__APPLE__) || defined(__GLIBC__)
+  // As in the char overload above, FreeBSD's, Darwin's and glibc's wcsxfrm() all
+  // separate the collation levels with a weight (the value 1) that sorts below
+  // every real weight.  Keep only the primary level so primary-equivalent
+  // characters compare equal regardless of how many weights their lower levels
+  // expand to.
+  typename string_type::size_type __sep = __d.find(static_cast<_CharT>(1));
+  if (__sep != string_type::npos)
+    __d.erase(__sep, string_type::npos);
+#      else
   switch (__d.size()) {
   case 1:
     break;
@@ -1160,6 +1179,7 @@ regex_traits<_CharT>::__transform_primary(_ForwardIterator __f, _ForwardIterator
     __d.clear();
     break;
   }
+#      endif
   return __d;
 }
 #    endif
@@ -5834,18 +5854,6 @@ _LIBCPP_POP_MACROS
 
 #  endif // _LIBCPP_HAS_LOCALIZATION
 
-#  if defined(_LIBCPP_KEEP_TRANSITIVE_INCLUDES_LLVM23) && _LIBCPP_STD_VER <= 20
-#    include <atomic>
-#    include <concepts>
-#    include <cstdlib>
-#    include <iosfwd>
-#    include <iterator>
-#    include <mutex>
-#    include <new>
-#    include <type_traits>
-#    include <typeinfo>
-#    include <utility>
-#  endif
 #endif // __cplusplus < 201103L && defined(_LIBCPP_USE_FROZEN_CXX03_HEADERS)
 
 #endif // _LIBCPP_REGEX

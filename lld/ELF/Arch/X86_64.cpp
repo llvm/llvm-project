@@ -53,9 +53,9 @@ public:
   bool relaxOnce(int pass) const override;
   void relaxCFIJumpTables() const override;
   void applyBranchToBranchOpt() const override;
-  template <class ELFT, class RelTy>
-  void scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels);
-  void scanSection(InputSectionBase &sec) override;
+  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+                       unsigned shard);
+  void scanSection(InputSection &sec, unsigned shard) override;
 
 private:
   void relaxTlsGdToLe(uint8_t *loc, const Relocation &rel, uint64_t val) const;
@@ -64,20 +64,6 @@ private:
   void relaxTlsIeToLe(uint8_t *loc, const Relocation &rel, uint64_t val) const;
 };
 } // namespace
-
-// This is vector of NOP instructions of sizes from 1 to 8 bytes.  The
-// appropriately sized instructions are used to fill the gaps between sections
-// which are executed during fall through.
-static const std::vector<std::vector<uint8_t>> nopInstructions = {
-    {0x90},
-    {0x66, 0x90},
-    {0x0f, 0x1f, 0x00},
-    {0x0f, 0x1f, 0x40, 0x00},
-    {0x0f, 0x1f, 0x44, 0x00, 0x00},
-    {0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00},
-    {0x0F, 0x1F, 0x80, 0x00, 0x00, 0x00, 0x00},
-    {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
-    {0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00}};
 
 X86_64::X86_64(Ctx &ctx) : TargetInfo(ctx) {
   copyRel = R_X86_64_COPY;
@@ -96,7 +82,18 @@ X86_64::X86_64(Ctx &ctx) : TargetInfo(ctx) {
   pltEntrySize = 16;
   ipltEntrySize = 16;
   trapInstr = {0xcc, 0xcc, 0xcc, 0xcc}; // 0xcc = INT3
-  nopInstrs = nopInstructions;
+  // This is vector of NOP instructions of sizes from 1 to 8 bytes.  The
+  // appropriately sized instructions are used to fill the gaps between
+  // sections which are executed during fall through.
+  nopInstrs = {{0x90},
+               {0x66, 0x90},
+               {0x0f, 0x1f, 0x00},
+               {0x0f, 0x1f, 0x40, 0x00},
+               {0x0f, 0x1f, 0x44, 0x00, 0x00},
+               {0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00},
+               {0x0F, 0x1F, 0x80, 0x00, 0x00, 0x00, 0x00},
+               {0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00},
+               {0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00}};
 
   // Align to the large page size (known as a superpage or huge page).
   // FreeBSD automatically promotes large, superpage-aligned allocations.
@@ -301,8 +298,9 @@ bool X86_64::deleteFallThruJmpInsn(InputSection &is,
   JmpInsnOpcode jInvert = invertJmpOpcode(jmpOpcodeB);
   if (jInvert == J_UNKNOWN)
     return false;
-  is.jumpInstrMod = make<JumpInstrMod>();
-  *is.jumpInstrMod = {rB.offset - 1, jInvert, 4};
+  auto *aux = make<RelaxAux>();
+  aux->jumpInstrMod = {rB.offset - 1, jInvert, 4};
+  is.setRelaxAux(aux);
   // Move R's values to rB except the offset.
   rB = {r.expr, r.type, rB.offset, r.addend, r.sym};
   // Cancel R
@@ -345,10 +343,10 @@ void X86_64::relaxCFIJumpTables() const {
         if (!sym || sym->isPreemptible || sym->isGnuIFunc() ||
             sym->value + r.addend != -4ull) // Usual addend for branch targets.
           return nullptr;
-        auto *target = dyn_cast_or_null<InputSection>(sym->section);
-        if (!target || sectionReplacements.count(target))
+        if (!sym->section || !sym->section->isDirectToOS())
           return nullptr;
-        return target;
+        auto *target = sym->section;
+        return sectionReplacements.count(target) ? nullptr : target;
       };
 
       // Figure out the movable section for the last entry. We do this first
@@ -359,7 +357,7 @@ void X86_64::relaxCFIJumpTables() const {
         // this because there's no guarantee that we'll be able to emit a
         // padding section that places the last entry at a correctly aligned
         // address.
-        if (sec->addralign > sec->entsize)
+        if (sec->addralign() > sec->entsize)
           return nullptr;
 
         auto rels = sec->relocs();
@@ -375,16 +373,16 @@ void X86_64::relaxCFIJumpTables() const {
         // If the last section is more aligned than the jump table, we need
         // to emit a padding section before the jump table to ensure that the
         // last section ends up at the correct alignment.
-        if (lastSec->addralign > sec->addralign) {
+        if (lastSec->addralign() > sec->addralign()) {
           // We need to add enough padding to make this equal to zero.
-          size_t mod = (sec->size - sec->entsize) % lastSec->addralign;
+          size_t mod = (sec->size - sec->entsize) % lastSec->addralign();
           if (mod != 0) {
-            auto *pad = make<PaddingSection>(ctx, lastSec->addralign - mod,
+            auto *pad = make<PaddingSection>(ctx, lastSec->addralign() - mod,
                                              lastSec->getParent());
-            pad->addralign = lastSec->addralign;
+            pad->p2align = lastSec->p2align;
             replacements.push_back(pad);
           } else {
-            sec->addralign = lastSec->addralign;
+            sec->p2align = lastSec->p2align;
           }
         }
 
@@ -408,7 +406,7 @@ void X86_64::relaxCFIJumpTables() const {
       auto addSectionSlice = [&](size_t begin, size_t end, Relocation *rbegin,
                                  Relocation *rend) {
         auto *slice = make<InputSection>(
-            sec->file, sec->name, sec->type, sec->flags, sec->entsize,
+            sec->file, sec->name(), sec->type, sec->flags, sec->entsize,
             sec->entsize,
             sec->contentMaybeDecompress().slice(begin, end - begin));
         for (const Relocation &r : ArrayRef<Relocation>(rbegin, rend)) {
@@ -431,7 +429,7 @@ void X86_64::relaxCFIJumpTables() const {
         if (rcur + 1 == rnext) {
           if (InputSection *target = getMovableSection(*rcur);
               target && target->size != 0 && target->size <= sec->entsize &&
-              target->addralign <= sec->entsize &&
+              target->addralign() <= sec->entsize &&
               target->getParent() == targetOutputSec) {
             // Okay, we found a small enough section. Move it into the jump
             // table. First add a slice for the unmodified jump table entries
@@ -641,21 +639,21 @@ RelType X86_64::getDynRel(RelType type) const {
   return R_X86_64_NONE;
 }
 
-template <class ELFT, class RelTy>
-void X86_64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels) {
-  RelocScan rs(ctx, &sec);
+void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+                             unsigned shard) {
+  RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
   for (auto it = rels.begin(); it != rels.end(); ++it) {
-    const RelTy &rel = *it;
+    const ELF64LE::Rela &rel = *it;
     uint32_t symIdx = rel.getSymbol(false);
-    Symbol &sym = sec.getFile<ELFT>()->getSymbol(symIdx);
+    Symbol &sym = sec.file->getSymbol(symIdx);
     uint64_t offset = rel.r_offset;
     RelType type = rel.getType(false);
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
-    int64_t addend = rs.getAddend<ELFT>(rel, type);
+    int64_t addend = rel.r_addend;
     RelExpr expr;
     // Relocation types that only need a RelExpr set `expr` and break out of
     // the switch to reach rs.process(). Types that need special handling
@@ -769,16 +767,36 @@ void X86_64::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels) {
                       [](auto &l, auto &r) { return l.offset < r.offset; });
 }
 
-void X86_64::scanSection(InputSectionBase &sec) {
-  if (ctx.arg.is64)
-    elf::scanSection1<X86_64, ELF64LE>(*this, sec);
-  else // ilp32
-    elf::scanSection1<X86_64, ELF32LE>(*this, sec);
+void X86_64::scanSection(InputSection &sec, unsigned shard) {
+  elf::scanSection1(*this, sec, shard);
+}
+
+static bool isPltOff64Tls(const uint8_t *loc) {
+  return loc[4] == 0x48 && loc[5] == 0xb8;
 }
 
 void X86_64::relaxTlsGdToLe(uint8_t *loc, const Relocation &rel,
                             uint64_t val) const {
   if (rel.type == R_X86_64_TLSGD) {
+    // TLSGD can be directly followed by MOVABS (instead of CALL):
+    //   leaq x@tlsgd(%rip), %rdi             # 48 8d 3d <disp32>, TLSGD
+    //   movabsq $__tls_get_addr@pltoff, %rax # 48 b8 <imm64>, PLTOFF64
+    //   addq %REG, %rax
+    //   callq *%rax
+    if (isPltOff64Tls(loc)) {
+      // Convert to the following three instructions.
+      const uint8_t inst[] = {
+          0x64, 0x48, 0x8b, 0x04, 0x25, 0x00, 0x00,
+          0x00, 0x00,                            // mov %fs:0x0,%rax
+          0x48, 0x8d, 0x80, 0,    0,    0,    0, // lea x@tpoff,%rax
+          0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00,    // 6-byte nop
+      };
+      memcpy(loc - 3, inst, sizeof(inst));
+      // The original code used a pc relative relocation and so we have to
+      // compensate for the -4 in had in the addend.
+      write32le(loc + 9, val + 4);
+      return;
+    }
     // Convert
     //   .byte 0x66
     //   leaq x@tlsgd(%rip), %rdi
@@ -792,9 +810,6 @@ void X86_64::relaxTlsGdToLe(uint8_t *loc, const Relocation &rel,
         0x48, 0x8d, 0x80, 0,    0,    0,    0, // lea x@tpoff,%rax
     };
     memcpy(loc - 4, inst, sizeof(inst));
-
-    // The original code used a pc relative relocation and so we have to
-    // compensate for the -4 in had in the addend.
     write32le(loc + 8, val + 4);
   } else if (rel.type == R_X86_64_GOTPC32_TLSDESC ||
              rel.type == R_X86_64_CODE_4_GOTPC32_TLSDESC) {
@@ -828,6 +843,26 @@ void X86_64::relaxTlsGdToLe(uint8_t *loc, const Relocation &rel,
 void X86_64::relaxTlsGdToIe(uint8_t *loc, const Relocation &rel,
                             uint64_t val) const {
   if (rel.type == R_X86_64_TLSGD) {
+    if (isPltOff64Tls(loc)) {
+      // Convert
+      //   leaq x@tlsgd(%rip), %rdi             # 48 8d 3d <disp32>, TLSLD
+      //   movabsq $__tls_get_addr@pltoff, %rax # 48 b8 <imm64>, PLTOFF64
+      //   addq %REG, %rax
+      //   callq *%rax
+      // to the following three instructions.
+      const uint8_t inst[] = {
+          0x64, 0x48, 0x8b, 0x04, 0x25, 0x00, 0x00,
+          0x00, 0x00,                            // mov %fs:0x0,%rax
+          0x48, 0x03, 0x05, 0,    0,    0,    0, // addq x@gottpoff(%rip),%rax
+          0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00,    // nopw 0x0(%rax,%rax,1)
+      };
+      memcpy(loc - 3, inst, sizeof(inst));
+      // Both code sequences are PC relatives, but since we are moving the
+      // constant forward by 9 bytes we have to subtract the value by 9.
+      checkInt(ctx, loc, val - 9, 32, rel);
+      write32le(loc + 9, val - 9);
+      return;
+    }
     // Convert
     //   .byte 0x66
     //   leaq x@tlsgd(%rip), %rdi
@@ -844,6 +879,7 @@ void X86_64::relaxTlsGdToIe(uint8_t *loc, const Relocation &rel,
 
     // Both code sequences are PC relatives, but since we are moving the
     // constant forward by 8 bytes we have to subtract the value by 8.
+    checkInt(ctx, loc, val - 8, 32, rel);
     write32le(loc + 8, val - 8);
   } else if (rel.type == R_X86_64_GOTPC32_TLSDESC ||
              rel.type == R_X86_64_CODE_4_GOTPC32_TLSDESC) {
@@ -858,6 +894,7 @@ void X86_64::relaxTlsGdToIe(uint8_t *loc, const Relocation &rel,
       return;
     }
     loc[-2] = 0x8b;
+    checkInt(ctx, loc, val, 32, rel);
     write32le(loc, val);
   }
 }
@@ -1001,6 +1038,24 @@ void X86_64::relaxTlsLdToLe(uint8_t *loc, const Relocation &rel,
     // https://raw.githubusercontent.com/wiki/hjl-tools/x86-psABI/x86-64-psABI-1.0.pdf
     loc[-3] = 0x66;
     memcpy(loc - 2, inst, sizeof(inst));
+    return;
+  }
+
+  if (isPltOff64Tls(loc)) {
+    // Convert
+    //   leaq x@tlsld(%rip), %rdi
+    //   movabsq $__tls_get_addr@pltoff, %rax
+    //   addq %REG, %rax
+    //   callq *%rax
+    // to
+    //   data16 data16 data16 cs nopw 0x0(%rax,%rax,1)
+    //   movq %fs:0,%rax
+    const uint8_t inst[] = {
+        0x66, 0x66, 0x66, 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00,
+        0x00, 0x00, 0x00, 0x00,                               // 13-byte nop
+        0x64, 0x48, 0x8b, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00, // movq %fs:0,%rax
+    };
+    memcpy(loc - 3, inst, sizeof(inst));
     return;
   }
 
@@ -1451,9 +1506,9 @@ void X86_64::relocateAlloc(InputSection &sec, uint8_t *buf) const {
     const uint64_t val = sec.getRelocTargetVA(ctx, rel, secAddr + rel.offset);
     relocate(loc, rel, val);
   }
-  if (sec.jumpInstrMod) {
-    applyJumpInstrMod(buf + sec.jumpInstrMod->offset,
-                      sec.jumpInstrMod->original, sec.jumpInstrMod->size);
+  if (RelaxAux *aux = sec.relaxAux()) {
+    applyJumpInstrMod(buf + aux->jumpInstrMod.offset,
+                      aux->jumpInstrMod.original, aux->jumpInstrMod.size);
   }
 }
 

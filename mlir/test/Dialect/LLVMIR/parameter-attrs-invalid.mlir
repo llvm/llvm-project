@@ -82,6 +82,16 @@ llvm.func @invalid_zeroext_attr_type(%0 : i32 {llvm.zeroext = !llvm.struct<(i32)
 
 // -----
 
+// expected-error@below {{"llvm.noext" attribute attached to non-integer LLVM type}}
+llvm.func @invalid_noext_arg_type(%0 : f32 {llvm.noext})
+
+// -----
+
+// expected-error@below {{"llvm.noext" should be a unit attribute}}
+llvm.func @invalid_noext_attr_type(%0 : i32 {llvm.noext = !llvm.struct<(i32)>})
+
+// -----
+
 // expected-error@below {{"llvm.noundef" should be a unit attribute}}
 llvm.func @invalid_noundef_attr_type(%0 : i32 {llvm.noundef = !llvm.ptr})
 
@@ -122,6 +132,16 @@ llvm.func @invalid_nocapture_attr_type(%0 : !llvm.ptr {llvm.nocapture = f32})
 
 // -----
 
+// expected-error@below {{"llvm.captures" attribute attached to non-pointer LLVM type}}
+llvm.func @invalid_captures_arg_type(%0 : f32 {llvm.captures = #llvm.captures<address>})
+
+// -----
+
+// expected-error@below {{"llvm.captures" should be a captures attribute}}
+llvm.func @invalid_captures_attr_type(%0 : !llvm.ptr {llvm.captures})
+
+// -----
+
 // expected-error@below {{"llvm.nofree" attribute attached to non-pointer LLVM type}}
 llvm.func @invalid_nofree_arg_type(%0 : f32 {llvm.nofree})
 
@@ -129,6 +149,16 @@ llvm.func @invalid_nofree_arg_type(%0 : f32 {llvm.nofree})
 
 // expected-error@below {{"llvm.nofree" should be a unit attribute}}
 llvm.func @invalid_nofree_attr_type(%0 : !llvm.ptr {llvm.nofree = f32})
+
+// -----
+
+// expected-error@below {{"llvm.nofreeobj" attribute attached to non-pointer LLVM type}}
+llvm.func @invalid_nofreeobj_arg_type(%0 : f32 {llvm.nofreeobj})
+
+// -----
+
+// expected-error@below {{"llvm.nofreeobj" should be a unit attribute}}
+llvm.func @invalid_nofreeobj_attr_type(%0 : !llvm.ptr {llvm.nofreeobj = f32})
 
 // -----
 
@@ -257,6 +287,11 @@ llvm.func @nest_ret() -> (!llvm.ptr {llvm.nest})
 
 // expected-error @below{{"llvm.nocapture" is not a valid result attribute}}
 llvm.func @nocapture_ret() -> (!llvm.ptr {llvm.nocapture})
+
+// -----
+
+// expected-error @below{{"llvm.captures" is not a valid result attribute}}
+llvm.func @captures_ret() -> (!llvm.ptr {llvm.captures = #llvm.captures<address>})
 
 // -----
 

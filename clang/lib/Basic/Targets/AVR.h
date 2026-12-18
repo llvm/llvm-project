@@ -53,6 +53,7 @@ public:
     PtrDiffType = SignedInt;
     IntPtrType = SignedInt;
     Char16Type = UnsignedInt;
+    WCharType = SignedInt;
     WIntType = SignedInt;
     Int16Type = SignedInt;
     Char32Type = UnsignedLong;
@@ -173,7 +174,13 @@ public:
 
   bool isValidCPUName(StringRef Name) const override;
   void fillValidCPUList(SmallVectorImpl<StringRef> &Values) const override;
-  bool setCPU(const std::string &Name) override;
+  bool setCPU(StringRef Name) override;
+  bool
+  initFeatureMap(llvm::StringMap<bool> &Features, DiagnosticsEngine &Diags,
+                 StringRef CPU,
+                 const std::vector<std::string> &FeaturesVec) const override;
+  bool handleTargetFeatures(std::vector<std::string> &Features,
+                            DiagnosticsEngine &Diags) override;
   std::optional<std::string> handleAsmEscapedChar(char EscChar) const override;
   StringRef getABI() const override { return ABI; }
 
@@ -187,6 +194,14 @@ protected:
   StringRef DefineName;
   StringRef Arch;
   int NumFlashBanks = 0;
+
+  bool HasELPM = false;
+  bool HasELPMX = false;
+  bool HasMOVW = false;
+  bool HasLPMX = false;
+  bool HasMUL = false;
+  bool HasJMPCALL = false;
+  bool HasEIJMPCALL = false;
 };
 
 } // namespace targets

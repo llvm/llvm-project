@@ -20,6 +20,8 @@
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
 #include "lldb/Host/Socket.h"
+#include "lldb/Interpreter/CommandInterpreter.h"
+#include "lldb/Interpreter/CommandObject.h"
 #include "lldb/Protocol/MCP/MCPError.h"
 #include "lldb/Target/Platform.h"
 #include "lldb/Target/Target.h"
@@ -31,10 +33,12 @@
 #include "llvm/Testing/Support/Error.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include <cstdio>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace llvm;
@@ -82,10 +86,23 @@ public:
     // Use the FileSpec/ArchSpec constructor so the module keeps its file spec
     // even though the path doesn't point at a real object file.
     ModuleSP module_sp = std::make_shared<Module>(FileSpec(path), arch);
-    target_sp->SetExecutableModule(module_sp, eLoadDependentsNo);
+    target_sp->RebuildModuleListWithExecutable(module_sp, eLoadDependentsNo);
     return target_sp;
   }
 };
+
+/// Tries the API mutex from another thread, since a recursive mutex never
+/// refuses its owner.
+bool IsAPIMutexLocked(const TargetSP &target_sp) {
+  bool locked = false;
+  std::thread([&] {
+    TargetAPIMutex api_lock = target_sp->GetAPIMutex();
+    locked = !api_lock.try_lock();
+    if (!locked)
+      api_lock.unlock();
+  }).join();
+  return locked;
+}
 
 void ExpectUnsupportedURI(Expected<ReadResourceResult> result) {
   ASSERT_FALSE(static_cast<bool>(result));
@@ -337,6 +354,86 @@ TEST_F(MCPPluginTest, CommandToolSchema) {
   EXPECT_NE(obj->getObject("properties"), nullptr);
 }
 
+TEST_F(MCPPluginTest, CommandToolHoldsTargetAPIMutex) {
+  struct Probe {
+    TargetSP target_sp;
+    bool locked_during_call = false;
+  };
+  Probe probe{CreateTarget()};
+  CommandInterpreter &interpreter = m_debugger_sp->GetCommandInterpreter();
+  ASSERT_EQ(interpreter.GetSelectedTarget(), probe.target_sp);
+
+  // An override callback runs before the command can lock the API mutex
+  // itself.
+  CommandObject *command = interpreter.GetCommandObject("version");
+  ASSERT_NE(command, nullptr);
+  command->SetOverrideCallback(
+      [](void *baton, const char **) {
+        Probe &probe = *static_cast<Probe *>(baton);
+        probe.locked_during_call = IsAPIMutexLocked(probe.target_sp);
+        return true;
+      },
+      &probe);
+
+  CommandTool tool("command", "Run an lldb command.");
+  ToolArguments args = json::Value(
+      json::Object{{"debugger", std::to_string(m_debugger_sp->GetID())},
+                   {"command", "version"}});
+  ASSERT_THAT_EXPECTED(tool.Call(args), Succeeded());
+  EXPECT_TRUE(probe.locked_during_call);
+  EXPECT_FALSE(IsAPIMutexLocked(probe.target_sp));
+}
+
+TEST_F(MCPPluginTest, CommandToolRunsCommandForTarget) {
+  struct Probe {
+    CommandInterpreter &interpreter;
+    TargetSP target_sp;
+    TargetSP selected_target_sp;
+    TargetSP command_target_sp = nullptr;
+    bool locked_during_call = false;
+    bool selected_locked_during_call = false;
+  };
+  CommandInterpreter &interpreter = m_debugger_sp->GetCommandInterpreter();
+  Probe probe{interpreter, CreateTarget(), CreateTarget()};
+  ASSERT_EQ(interpreter.GetSelectedTarget(), probe.selected_target_sp);
+
+  CommandObject *command = interpreter.GetCommandObject("version");
+  ASSERT_NE(command, nullptr);
+  command->SetOverrideCallback(
+      [](void *baton, const char **) {
+        Probe &probe = *static_cast<Probe *>(baton);
+        probe.command_target_sp =
+            probe.interpreter.GetExecutionContext().GetTargetSP();
+        probe.locked_during_call = IsAPIMutexLocked(probe.target_sp);
+        probe.selected_locked_during_call =
+            IsAPIMutexLocked(probe.selected_target_sp);
+        return true;
+      },
+      &probe);
+
+  CommandTool tool("command", "Run an lldb command.");
+  ToolArguments args = json::Value(
+      json::Object{{"debugger", std::to_string(m_debugger_sp->GetID())},
+                   {"target", 0},
+                   {"command", "version"}});
+  ASSERT_THAT_EXPECTED(tool.Call(args), Succeeded());
+  EXPECT_EQ(probe.command_target_sp, probe.target_sp);
+  EXPECT_TRUE(probe.locked_during_call);
+  EXPECT_FALSE(probe.selected_locked_during_call);
+  EXPECT_EQ(interpreter.GetSelectedTarget(), probe.selected_target_sp);
+}
+
+TEST_F(MCPPluginTest, CommandToolUnknownTarget) {
+  CreateTarget();
+  CommandTool tool("command", "Run an lldb command.");
+  ToolArguments args = json::Value(
+      json::Object{{"debugger", std::to_string(m_debugger_sp->GetID())},
+                   {"target", 1},
+                   {"command", "version"}});
+  EXPECT_THAT_EXPECTED(tool.Call(args),
+                       FailedWithMessage("no target at index 1"));
+}
+
 //===----------------------------------------------------------------------===//
 // DebuggerListTool
 //===----------------------------------------------------------------------===//
@@ -355,6 +452,82 @@ TEST_F(MCPPluginTest, DebuggerListTool) {
 }
 
 //===----------------------------------------------------------------------===//
+// DebuggerCreateTool / DebuggerDeleteTool
+//===----------------------------------------------------------------------===//
+
+TEST_F(MCPPluginTest, DebuggerCreateTool) {
+  const size_t before = Debugger::GetNumDebuggers();
+
+  DebuggerCreateTool tool("debugger_create", "Create a debugger.");
+  ToolArguments args;
+  Expected<CallToolResult> result = tool.Call(args);
+  ASSERT_THAT_EXPECTED(result, Succeeded());
+  EXPECT_FALSE(result->isError);
+  ASSERT_EQ(result->content.size(), 1u);
+
+  StringRef uri = result->content[0].text;
+  EXPECT_TRUE(uri.consume_front("lldb-mcp://debugger/"));
+  uint32_t id = 0;
+  ASSERT_FALSE(uri.consumeInteger(10, id));
+  EXPECT_EQ(Debugger::GetNumDebuggers(), before + 1);
+
+  DebuggerSP created = Debugger::FindDebuggerWithID(id);
+  ASSERT_TRUE(created);
+
+  // The new debugger's stdio was detached from the host process's real streams
+  // so its output can't corrupt an MCP stream sharing that stdout.
+  ASSERT_TRUE(created->GetInputFileSP());
+  ASSERT_TRUE(created->GetOutputFileSP());
+  ASSERT_TRUE(created->GetErrorFileSP());
+  EXPECT_NE(created->GetInputFileSP()->GetDescriptor(), fileno(stdin));
+  EXPECT_NE(created->GetOutputFileSP()->GetDescriptor(), fileno(stdout));
+  EXPECT_NE(created->GetErrorFileSP()->GetDescriptor(), fileno(stderr));
+
+  // stdout and stderr are backed by the same write-only null file.
+  EXPECT_EQ(created->GetOutputFileSP()->GetDescriptor(),
+            created->GetErrorFileSP()->GetDescriptor());
+
+  Debugger::Destroy(created); // Don't leak into other tests.
+}
+
+TEST_F(MCPPluginTest, DebuggerDeleteTool) {
+  DebuggerSP victim = Debugger::CreateInstance();
+  ASSERT_TRUE(victim);
+  const user_id_t id = victim->GetID();
+  victim.reset(); // The debugger list keeps it alive.
+
+  DebuggerDeleteTool tool("debugger_delete", "Destroy a debugger.");
+  ToolArguments args = json::Value(
+      json::Object{{"debugger", formatv("lldb-mcp://debugger/{0}", id).str()}});
+  Expected<CallToolResult> result = tool.Call(args);
+  ASSERT_THAT_EXPECTED(result, Succeeded());
+  EXPECT_FALSE(result->isError);
+  EXPECT_FALSE(Debugger::FindDebuggerWithID(id));
+}
+
+TEST_F(MCPPluginTest, DebuggerDeleteToolRequiresDebugger) {
+  DebuggerDeleteTool tool("debugger_delete", "Destroy a debugger.");
+  ToolArguments args = json::Value(json::Object{});
+  EXPECT_THAT_EXPECTED(
+      tool.Call(args),
+      FailedWithMessage("DebuggerDeleteTool requires a debugger"));
+}
+
+TEST_F(MCPPluginTest, DebuggerDeleteToolUnknownDebugger) {
+  DebuggerDeleteTool tool("debugger_delete", "Destroy a debugger.");
+  ToolArguments args = json::Value(json::Object{{"debugger", "999999"}});
+  EXPECT_THAT_EXPECTED(tool.Call(args), FailedWithMessage("no debugger found"));
+}
+
+TEST_F(MCPPluginTest, DebuggerDeleteToolMalformedDebugger) {
+  DebuggerDeleteTool tool("debugger_delete", "Destroy a debugger.");
+  ToolArguments args = json::Value(json::Object{{"debugger", "notanumber"}});
+  EXPECT_THAT_EXPECTED(
+      tool.Call(args),
+      FailedWithMessage("malformed debugger specifier notanumber"));
+}
+
+//===----------------------------------------------------------------------===//
 // ProtocolServerMCP
 //===----------------------------------------------------------------------===//
 
@@ -369,8 +542,7 @@ public:
 TEST_F(MCPPluginTest, ProtocolServerExtend) {
   ExtendableProtocolServerMCP server;
   lldb_protocol::mcp::Server mcp_server("lldb-mcp", "0.1.0");
-  // Extend registers the "command" and "debugger_list" tools and the debugger
-  // resource provider on the server.
+  // Extend registers the MCP tools and resource providers on the server.
   server.Extend(mcp_server);
 }
 

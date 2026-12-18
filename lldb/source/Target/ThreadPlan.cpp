@@ -8,8 +8,12 @@
 
 #include "lldb/Target/ThreadPlan.h"
 #include "lldb/Core/Debugger.h"
+#include "lldb/Host/Config.h"
+#include "lldb/Symbol/CompileUnit.h"
+#include "lldb/Symbol/Function.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/RegisterContext.h"
+#include "lldb/Target/StackFrame.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Target/Thread.h"
 #include "lldb/Utility/LLDBLog.h"
@@ -124,18 +128,15 @@ bool ThreadPlan::WillResume(StateType resume_state, bool current_plan) {
     if (log) {
       RegisterContext *reg_ctx = GetThread().GetRegisterContext().get();
       assert(reg_ctx);
-      addr_t pc = reg_ctx->GetPC();
+      ProcessAddress pc = reg_ctx->GetPCProcessAddress();
       addr_t sp = reg_ctx->GetSP();
       addr_t fp = reg_ctx->GetFP();
-      LLDB_LOGF(
-          log,
-          "%s Thread #%u (0x%p): tid = 0x%4.4" PRIx64 ", pc = 0x%8.8" PRIx64
-          ", sp = 0x%8.8" PRIx64 ", fp = 0x%8.8" PRIx64 ", "
-          "plan = '%s', state = %s, stop others = %d",
-          __FUNCTION__, GetThread().GetIndexID(),
-          static_cast<void *>(&GetThread()), m_tid, static_cast<uint64_t>(pc),
-          static_cast<uint64_t>(sp), static_cast<uint64_t>(fp), m_name.c_str(),
-          StateAsCString(resume_state), StopOthers());
+      LLDB_LOG(log,
+               "{0} Thread #{1} ({2}): tid = {3:x4}, pc = {4}, sp = {5:x8}, "
+               "fp = {6:x8}, plan = '{7}', state = {8}, stop others = {9}",
+               __FUNCTION__, GetThread().GetIndexID(),
+               static_cast<void *>(&GetThread()), m_tid, pc, sp, fp, m_name,
+               resume_state, StopOthers());
     }
   }
   bool success = DoWillResume(resume_state, current_plan);
@@ -177,6 +178,7 @@ bool ThreadPlan::IsUsuallyUnexplainedStopReason(lldb::StopReason reason) {
   case eStopReasonVFork:
   case eStopReasonVForkDone:
   case eStopReasonInterrupt:
+  case eStopReasonDynamicLoader:
     return true;
   default:
     return false;
@@ -292,4 +294,55 @@ lldb::StateType ThreadPlanNull::GetPlanRunState() {
             LLVM_PRETTY_FUNCTION, m_tid, GetThread().GetProtocolID());
 #endif
   return eStateRunning;
+}
+
+llvm::Expected<std::vector<ProcessAddress>> lldb_private::GetStepUntilAddresses(
+    StackFrame &frame, const FileSpec &file, llvm::ArrayRef<uint32_t> lines,
+    llvm::ArrayRef<ProcessAddress> requested_addresses) {
+  const SymbolContext &frame_sc =
+      frame.GetSymbolContext(eSymbolContextCompUnit | eSymbolContextFunction);
+  TargetSP target_sp = frame.CalculateTarget();
+  if (!target_sp)
+    return llvm::createStringError("null target from StepUntil frame");
+  if (!frame_sc.comp_unit || !frame_sc.function)
+    return llvm::createStringError("frame has no function debug information");
+
+  std::vector<ProcessAddress> until_addrs;
+  auto add_if_in_scope = [&](const Address &addr) {
+    const ProcessAddress load_addr = addr.GetProcessAddress(target_sp.get());
+    if (load_addr.GetValue() != LLDB_INVALID_ADDRESS &&
+        frame.IsAddressInFrameScope(addr))
+      until_addrs.push_back(load_addr);
+  };
+
+  bool found_some_line_table_entry = false;
+  for (uint32_t line : lines) {
+    LineEntry line_entry;
+    uint32_t idx = frame_sc.comp_unit->FindLineEntry(
+        0, line, &file, /*exact=*/false, &line_entry);
+    if (idx == UINT32_MAX)
+      continue;
+    found_some_line_table_entry = true;
+    const uint32_t actual_line = line_entry.line;
+    while (idx != UINT32_MAX) {
+      add_if_in_scope(line_entry.range.GetBaseAddress());
+      idx = frame_sc.comp_unit->FindLineEntry(idx + 1, actual_line, &file,
+                                              /*exact=*/true, &line_entry);
+    }
+  }
+
+  for (const ProcessAddress &address : requested_addresses) {
+    Address addr;
+    if (target_sp->ResolveLoadAddress(address, addr))
+      add_if_in_scope(addr);
+  }
+
+  if (!until_addrs.empty())
+    return until_addrs;
+  // Historically, LLDB has emphasized the error when "only lines were
+  // requested, but none of those lines had a line table entry".
+  if (requested_addresses.empty() && !found_some_line_table_entry)
+    return llvm::createStringError("No line entries matching until target");
+  return llvm::createStringError(
+      "Until target outside of the current function");
 }

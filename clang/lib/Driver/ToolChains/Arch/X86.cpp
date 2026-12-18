@@ -110,8 +110,6 @@ std::string x86::getX86TargetCPU(const Driver &D, const ArgList &Args,
   case llvm::Triple::Haiku:
   case llvm::Triple::OpenBSD:
     return "i586";
-  case llvm::Triple::FreeBSD:
-    return "i686";
   default:
     // Fallback to p4.
     return "pentium4";
@@ -370,7 +368,8 @@ void x86::getX86TargetFeatures(const Driver &D, const llvm::Triple &Triple,
   if (NeedDetectEGPR && EGPROpt == EGPRFeature::Unknown &&
       ArchType == llvm::Triple::x86_64) {
     SmallVector<StringRef, 16> CPUFeatures;
-    llvm::X86::getFeaturesForCPU(getX86TargetCPU(D, Args, Triple), CPUFeatures);
+    llvm::X86::getFeaturesForCPU(getX86TargetCPU(D, Args, Triple), CPUFeatures,
+                                 /*NeedPlus=*/true);
     EGPROpt = llvm::is_contained(CPUFeatures, "+egpr") ? EGPRFeature::Enabled
                                                        : EGPRFeature::Disabled;
   }

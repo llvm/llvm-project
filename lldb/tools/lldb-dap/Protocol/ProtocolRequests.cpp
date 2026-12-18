@@ -16,6 +16,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Base64.h"
 #include "llvm/Support/JSON.h"
+#include <optional>
 #include <utility>
 
 using namespace llvm;
@@ -35,13 +36,15 @@ static bool parseEnv(const json::Value &Params,
     return true;
 
   if (const json::Object *env_obj = value->getAsObject()) {
-    for (const auto &kv : *env_obj) {
-      const std::optional<StringRef> value = kv.second.getAsString();
-      if (!value) {
-        P.field("env").field(kv.first).report("expected string value");
+    for (const auto &[key, val] : *env_obj) {
+      if (const std::optional<StringRef> val_str = val.getAsString()) {
+        env.insert({key.str(), val_str->str()});
+      } else if (val.getAsNull()) {
+        env.insert({key.str(), ""});
+      } else {
+        P.field("env").field(key).report("expected string value");
         return false;
       }
-      env.insert({kv.first.str(), value->str()});
     }
     return true;
   }
@@ -333,14 +336,6 @@ bool fromJSON(const json::Value &Params, LaunchRequestArguments &LRA,
   return true;
 }
 
-bool fromJSON(const llvm::json::Value &Params, DAPSession &Ses,
-              llvm::json::Path P) {
-
-  json::ObjectMapper O(Params, P);
-  return O && O.map("targetId", Ses.targetId) &&
-         O.map("debuggerId", Ses.debuggerId);
-}
-
 bool fromJSON(const json::Value &Params, AttachRequestArguments &ARA,
               json::Path P) {
   json::ObjectMapper O(Params, P);
@@ -350,16 +345,15 @@ bool fromJSON(const json::Value &Params, AttachRequestArguments &ARA,
                  O.mapOptional("waitFor", ARA.waitFor) &&
                  O.mapOptional("gdb-remote-port", ARA.gdbRemotePort) &&
                  O.mapOptional("gdb-remote-hostname", ARA.gdbRemoteHostname) &&
-                 O.mapOptional("coreFile", ARA.coreFile) &&
-                 O.mapOptional("session", ARA.session);
+                 O.mapOptional("coreFile", ARA.coreFile);
   if (!success)
     return false;
   // Validate that we have a well formed attach request.
   if (ARA.attachCommands.empty() && ARA.coreFile.empty() &&
       ARA.configuration.program.empty() && ARA.pid == LLDB_INVALID_PROCESS_ID &&
-      ARA.gdbRemotePort == LLDB_DAP_INVALID_PORT && !ARA.session.has_value()) {
+      ARA.gdbRemotePort == LLDB_DAP_INVALID_PORT) {
     P.report("expected one of 'pid', 'program', 'attachCommands', "
-             "'coreFile', 'gdb-remote-port', or 'session' to be specified");
+             "'coreFile', or 'gdb-remote-port' to be specified");
     return false;
   }
   // Check if we have mutually exclusive arguments.
@@ -692,6 +686,12 @@ json::Value toJSON(const ExceptionInfoResponseBody &ERB) {
     result.insert({"description", ERB.description});
   if (ERB.details.has_value())
     result.insert({"details", *ERB.details});
+  if (ERB.lldbExtStopReasonExtendedInfo)
+    result.insert(
+        {"$__lldb_stopReasonExtendedInfo", *ERB.lldbExtStopReasonExtendedInfo});
+  if (ERB.lldbExtExtendedCrashInformation)
+    result.insert({"$__lldb_extendedCrashInformation",
+                   *ERB.lldbExtExtendedCrashInformation});
   return result;
 }
 
@@ -773,7 +773,8 @@ llvm::json::Value toJSON(const LocationsResponseBody &Body) {
 bool fromJSON(const llvm::json::Value &Params, CompileUnitsArguments &Args,
               llvm::json::Path Path) {
   json::ObjectMapper O(Params, Path);
-  return O && O.map("moduleId", Args.moduleId);
+  return O && O.map("moduleId", Args.moduleId) &&
+         O.mapOptional("compileUnitIds", Args.compileUnitIds);
 }
 
 llvm::json::Value toJSON(const CompileUnitsResponseBody &Body) {

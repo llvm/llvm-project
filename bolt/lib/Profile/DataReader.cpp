@@ -14,6 +14,7 @@
 #include "bolt/Profile/DataReader.h"
 #include "bolt/Core/BinaryFunction.h"
 #include "bolt/Passes/MCF.h"
+#include "bolt/Utils/NameResolver.h"
 #include "bolt/Utils/Utils.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
@@ -49,13 +50,6 @@ bool hasVolatileName(const BinaryFunction &BF) {
       return true;
 
   return false;
-}
-
-/// Return standard escaped name of the function possibly renamed by BOLT.
-std::string normalizeName(StringRef NameRef) {
-  // Strip "PG." prefix used for globalized locals.
-  NameRef = NameRef.starts_with("PG.") ? NameRef.substr(2) : NameRef;
-  return getEscapedName(NameRef);
 }
 
 } // anonymous namespace
@@ -243,6 +237,22 @@ Error DataReader::preprocessProfile(BinaryContext &BC) {
   if (opts::DumpData)
     dump();
 
+  if (SymbolsMode) {
+    for (auto &BFI : BC.getBinaryFunctions()) {
+      BinaryFunction &Function = BFI.second;
+      for (StringRef Name : Function.getNames()) {
+        auto It = NamesToBranches.find(NameResolver::restore(Name));
+        if (It == NamesToBranches.end())
+          continue;
+        setBranchData(Function, &It->second);
+        It->second.setEntryCounts(Function);
+        It->second.Used = true;
+        break;
+      }
+    }
+    return Error::success();
+  }
+
   if (collectedInBoltedBinary())
     outs() << "BOLT-INFO: profile collection done on a binary already "
               "processed by BOLT\n";
@@ -355,7 +365,7 @@ void DataReader::readProfile(BinaryFunction &BF) {
   if (BF.empty())
     return;
 
-  if (!hasLBR()) {
+  if (usesBasicSamples()) {
     BF.ProfileFlags = BinaryFunction::PF_BASIC;
     readBasicSampleData(BF);
     return;
@@ -407,10 +417,10 @@ void DataReader::readProfile(BinaryFunction &BF) {
 }
 
 void DataReader::matchProfileData(BinaryFunction &BF) {
-  // This functionality is available for LBR-mode only
+  // This functionality is available for brstack-mode only
   // TODO: Implement evaluateProfileData() for samples, checking whether
   // sample addresses match instruction addresses in the function
-  if (!hasLBR())
+  if (usesBasicSamples())
     return;
 
   FuncBranchData *FBD = getBranchData(BF);
@@ -676,7 +686,7 @@ bool DataReader::recordBranch(BinaryFunction &BF, uint64_t From, uint64_t To,
     return false;
   }
 
-  // Could be bad LBR data; ignore the branch. In the case of data collected
+  // Could be bad brstack data; ignore the branch. In the case of data collected
   // in binaries optimized by BOLT, a source BB may be mapped to two output
   // BBs as a result of optimizations. In that case, a branch between these
   // two will be recorded as a branch from A going to A in the source address
@@ -1038,10 +1048,15 @@ ErrorOr<BasicSampleInfo> DataReader::parseSampleInfo() {
   return BasicSampleInfo(std::move(Address), Occurrences);
 }
 
-ErrorOr<bool> DataReader::maybeParseNoLBRFlag() {
-  if (!ParsingBuf.consume_front("no_lbr"))
+ErrorOr<bool> DataReader::maybeParseNoBRStackFlag() {
+  if (ParsingBuf.consume_front("no_brstack"))
+    Col += 10;
+  // Keep accepting no_lbr in .fdata headers. This is to be deprecated in the
+  // future, with only no_brstack being supported.
+  else if (ParsingBuf.consume_front("no_lbr"))
+    Col += 6;
+  else
     return false;
-  Col += 6;
 
   if (ParsingBuf.size() > 0 && ParsingBuf[0] == ' ')
     ParsingBuf = ParsingBuf.drop_front(1);
@@ -1054,19 +1069,20 @@ ErrorOr<bool> DataReader::maybeParseNoLBRFlag() {
   }
 
   if (!checkAndConsumeNewLine()) {
-    reportError("malformed no_lbr line");
+    reportError("malformed no_brstack line");
     return make_error_code(llvm::errc::io_error);
   }
   return true;
 }
 
-ErrorOr<bool> DataReader::maybeParseBATFlag() {
-  if (!ParsingBuf.consume_front("boltedcollection"))
+/// Return if \p Flag line was present in the line.
+ErrorOr<bool> DataReader::maybeParseFlag(StringRef Flag) {
+  if (!ParsingBuf.consume_front(Flag))
     return false;
-  Col += 16;
+  Col += Flag.size();
 
   if (!checkAndConsumeNewLine()) {
-    reportError("malformed boltedcollection line");
+    reportError((Twine("malformed ") + Flag + " line").str());
     return make_error_code(llvm::errc::io_error);
   }
   return true;
@@ -1090,7 +1106,7 @@ bool DataReader::hasMemData() {
   return false;
 }
 
-std::error_code DataReader::parseInNoLBRMode() {
+std::error_code DataReader::parseInNoBRStackMode() {
   auto GetOrCreateFuncEntry = [&](StringRef Name) {
     return NamesToBasicSamples.try_emplace(Name, Name).first;
   };
@@ -1138,6 +1154,25 @@ std::error_code DataReader::parseInNoLBRMode() {
   return std::error_code();
 }
 
+std::error_code DataReader::parseInSymbolsMode() {
+  while (!ParsingBuf.empty()) {
+    ErrorOr<StringRef> NameOrErr = parseString('\n');
+    if (std::error_code EC = NameOrErr.getError())
+      return EC;
+    StringRef Name = NameOrErr.get();
+    if (Name.empty())
+      continue;
+    // Use branch entry data rather since basic samples only apply in no_brstack
+    // mode.
+    FuncBranchData &FBD = NamesToBranches.try_emplace(Name, Name).first->second;
+    FBD.EntryData.emplace_back(Location(0),
+                               Location(/*IsSymbol=*/true, Name, 0),
+                               /*Mispreds=*/0, /*Branches=*/1);
+  }
+
+  return std::error_code();
+}
+
 std::error_code DataReader::parse() {
   auto GetOrCreateFuncEntry = [&](StringRef Name) {
     return NamesToBranches.try_emplace(Name, Name).first;
@@ -1149,23 +1184,39 @@ std::error_code DataReader::parse() {
 
   Col = 0;
   Line = 1;
-  ErrorOr<bool> FlagOrErr = maybeParseNoLBRFlag();
-  if (!FlagOrErr)
-    return FlagOrErr.getError();
-  NoLBRMode = *FlagOrErr;
+  ErrorOr<bool> SymbolsFlagOrErr = maybeParseFlag("symbols");
+  if (!SymbolsFlagOrErr)
+    return SymbolsFlagOrErr.getError();
+  SymbolsMode = *SymbolsFlagOrErr;
 
-  ErrorOr<bool> BATFlagOrErr = maybeParseBATFlag();
+  // Symbols mode ignores other headers.
+  if (SymbolsMode)
+    return parseInSymbolsMode();
+
+  ErrorOr<bool> BATFlagOrErr = maybeParseFlag("boltedcollection");
   if (!BATFlagOrErr)
     return BATFlagOrErr.getError();
   BATMode = *BATFlagOrErr;
+
+  ErrorOr<bool> FlagOrErr = maybeParseNoBRStackFlag();
+  if (!FlagOrErr)
+    return FlagOrErr.getError();
+  NoBRStackMode = *FlagOrErr;
+
+  if (!BATMode) {
+    ErrorOr<bool> TrailingBATFlagOrErr = maybeParseFlag("boltedcollection");
+    if (!TrailingBATFlagOrErr)
+      return TrailingBATFlagOrErr.getError();
+    BATMode = *TrailingBATFlagOrErr;
+  }
 
   if (!hasBranchData() && !hasMemData()) {
     Diag << "ERROR: no valid profile data found\n";
     return make_error_code(llvm::errc::io_error);
   }
 
-  if (NoLBRMode)
-    return parseInNoLBRMode();
+  if (NoBRStackMode)
+    return parseInNoBRStackMode();
 
   while (hasBranchData()) {
     ErrorOr<BranchInfo> Res = parseBranchInfo();
@@ -1235,7 +1286,7 @@ fetchMapEntry(MapTy &Map, const std::vector<MCSymbol *> &Symbols) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (const MCSymbol *Symbol : llvm::reverse(Symbols)) {
-    auto I = Map.find(normalizeName(Symbol->getName()));
+    auto I = Map.find(getEscapedName(Symbol->getName()));
     if (I != Map.end())
       return &I->second;
   }
@@ -1248,7 +1299,7 @@ fetchMapEntry(MapTy &Map, const std::vector<StringRef> &FuncNames) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef Name : llvm::reverse(FuncNames)) {
-    auto I = Map.find(normalizeName(Name));
+    auto I = Map.find(getEscapedName(Name));
     if (I != Map.end())
       return &I->second;
   }
@@ -1265,7 +1316,7 @@ fetchMapEntriesRegex(MapTy &Map,
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef FuncName : llvm::reverse(FuncNames)) {
-    std::string Name = normalizeName(FuncName);
+    std::string Name = getEscapedName(FuncName);
     const std::optional<StringRef> LTOCommonName = getLTOCommonName(Name);
     if (LTOCommonName) {
       auto I = LTOCommonNameMap.find(*LTOCommonName);

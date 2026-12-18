@@ -1165,7 +1165,7 @@ After the synthetic child provider is executed, the `std::vector` variable
 won't show `__begin` as child anymore, even through the SB API. It will have
 instead the children calculated by the provider. In case the actual raw
 children are needed, a call to `value.GetNonSyntheticValue()` is enough to
-get a raw version of the value. It is import to remember this when implementing
+get a raw version of the value. It is important to remember this when implementing
 Summary String providers, as they run after the synthetic child provider.
 
 In some cases, if LLDB is unable to use the real object to get a child
@@ -1339,6 +1339,43 @@ the flag `--recognizer-function`.
 ```
 (lldb) type summary add --expand --python-function my_summary_function --recognizer-function is_generated_object
 (lldb) type synthetic add --python-class my_child_provider --recognizer-function is_generated_object
+```
+
+## API-attached synthetic child provider
+
+In some situations, a value's type or a program's debug information do not contain
+sufficient information to determine the appropriate synthetic child provider.
+
+In these cases, you may use {any}`SBValue.SetTypeSynthetic` to manually attach
+(or override the system's choice of) a synthetic child provider for a value.
+
+This can be done even without a corresponding registration with the `type synthetic add`
+command.
+
+The attached provider instance can be retrieved with {any}`SBValue.GetTypeSyntheticImplementation`
+for further customization or inspection.
+
+```python
+import lldb
+
+class FooSyntheticChildren:
+   def __init__(self, valobj: lldb.SBValue, _) -> None:
+     self.valobj = valobj
+     self.bar = None
+
+   ...
+
+value = lldb.frame.FindVariable("foo")
+value.SetTypeSynthetic(
+   lldb.SBTypeSynthetic.CreateWithClassName(
+      f"{__name__}.FooSyntheticChildren"
+   )
+)
+
+impl = value.GetTypeSyntheticImplementation()
+assert isinstance(impl, FooSyntheticChildren)
+
+impl.bar = 42
 ```
 
 ## Objective-C Dynamic Type Discovery

@@ -152,7 +152,8 @@ public:
   ///     Returns \b true if both \a this has a resolvable load
   ///     address value and \a so_addr is contained in the address
   ///     range, \b false otherwise.
-  bool ContainsLoadAddress(lldb::addr_t load_addr, Target *target) const;
+  bool ContainsLoadAddress(const ProcessAddress &load_addr,
+                           Target *target) const;
 
   //------------------------------------------------------------------
   /// Extends this range with \b rhs_range if it overlaps this range on the
@@ -221,16 +222,6 @@ public:
   /// \return
   ///     The size in bytes of this address range.
   lldb::addr_t GetByteSize() const { return m_byte_size; }
-
-  /// Get the memory cost of this object.
-  ///
-  /// \return
-  ///     The number of bytes that this object occupies in memory.
-  size_t MemorySize() const {
-    // Noting special for the memory size of a single AddressRange object, it
-    // is just the size of itself.
-    return sizeof(AddressRange);
-  }
 
   /// Set accessor for the byte size of this range.
   ///

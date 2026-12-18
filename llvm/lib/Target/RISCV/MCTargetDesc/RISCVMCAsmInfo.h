@@ -21,16 +21,9 @@ namespace llvm {
 class Triple;
 
 class RISCVMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
   explicit RISCVMCAsmInfo(const Triple &TargetTriple,
                           const MCTargetOptions &Options);
-
-  const MCExpr *getExprForFDESymbol(const MCSymbol *Sym, unsigned Encoding,
-                                    MCStreamer &Streamer) const override;
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
 };
 
 namespace RISCV {
@@ -59,8 +52,6 @@ StringRef getSpecifierName(Specifier Kind);
 class RISCVMCAsmInfoDarwin : public MCAsmInfoDarwin {
 public:
   explicit RISCVMCAsmInfoDarwin(const MCTargetOptions &Options);
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
 };
 
 } // namespace llvm

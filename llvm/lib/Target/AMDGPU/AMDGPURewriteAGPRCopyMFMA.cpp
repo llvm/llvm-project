@@ -23,15 +23,19 @@
 //===----------------------------------------------------------------------===//
 
 #include "AMDGPU.h"
+#include "AMDGPUMFMAToAGPR.h"
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "SIRegisterInfo.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRegMatrix.h"
 #include "llvm/CodeGen/LiveStacks.h"
+#include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/SlotIndexes.h"
 #include "llvm/CodeGen/VirtRegMap.h"
 #include "llvm/InitializePasses.h"
@@ -63,6 +67,8 @@ class AMDGPURewriteAGPRCopyMFMAImpl {
   LiveIntervals &LIS;
   LiveStacks &LSS;
   const RegisterClassInfo &RegClassInfo;
+  MachineDominatorTree &MDT;
+  AMDGPU::MFMAToAGPR MFMAToAGPR;
 
   bool attemptReassignmentsToAGPR(SmallSetVector<Register, 4> &InterferingRegs,
                                   MCPhysReg PrefPhysReg) const;
@@ -71,13 +77,15 @@ public:
   AMDGPURewriteAGPRCopyMFMAImpl(MachineFunction &MF, VirtRegMap &VRM,
                                 LiveRegMatrix &LRM, LiveIntervals &LIS,
                                 LiveStacks &LSS,
-                                const RegisterClassInfo &RegClassInfo)
+                                const RegisterClassInfo &RegClassInfo,
+                                MachineDominatorTree &MDT)
       : MF(MF), ST(MF.getSubtarget<GCNSubtarget>()), TII(*ST.getInstrInfo()),
         TRI(*ST.getRegisterInfo()), MRI(MF.getRegInfo()), VRM(VRM), LRM(LRM),
-        LIS(LIS), LSS(LSS), RegClassInfo(RegClassInfo) {}
+        LIS(LIS), LSS(LSS), RegClassInfo(RegClassInfo), MDT(MDT),
+        MFMAToAGPR(MF, TII, TRI, MRI) {}
 
   bool isRewriteCandidate(const MachineInstr &MI) const {
-    return TII.isMAI(MI) && AMDGPU::getMFMASrcCVDstAGPROp(MI.getOpcode()) != -1;
+    return AMDGPU::hasAGPRForm(MI, TII);
   }
 
   /// Find AV_* registers assigned to AGPRs (or virtual registers which were
@@ -99,20 +107,6 @@ public:
   bool tryReassigningMFMAChain(MachineInstr &MFMA, Register MFMAHintReg,
                                MCPhysReg PhysRegHint) const;
 
-  /// Compute the register class constraints based on the uses of \p Reg,
-  /// excluding MFMA uses from which can be rewritten to change the register
-  /// class constraint. MFMA scale operands need to be constraint checked.
-  /// This should be nearly identical to MachineRegisterInfo::recomputeRegClass.
-
-  /// \p RewriteCandidates will collect the set of MFMA instructions that need
-  /// to have the opcode mutated to perform the replacement.
-  ///
-  /// \p RewriteRegs will accumulate the set of register used by those MFMAs
-  /// that need to have the register classes adjusted.
-  bool recomputeRegClassExceptRewritable(
-      Register Reg, SmallVectorImpl<MachineInstr *> &RewriteCandidates,
-      SmallSetVector<Register, 4> &RewriteRegs) const;
-
   bool tryFoldCopiesToAGPR(Register VReg, MCRegister AssignedAGPR) const;
   bool tryFoldCopiesFromAGPR(Register VReg, MCRegister AssignedAGPR) const;
 
@@ -127,97 +121,21 @@ public:
   void collectSpillIndexUses(ArrayRef<LiveInterval *> StackIntervals,
                              SpillReferenceMap &Map) const;
 
+  /// Return true if the reload \p LoadMI of the stack slot with live interval
+  /// \p SlotLI is jointly dominated by the slot's spill stores, i.e. every path
+  /// from the entry block to the load passes through a store to the slot before
+  /// the load. \p StoreFreeReachable is the set of blocks reachable from the
+  /// entry block without passing through any store block for the slot.
+  bool isLoadJointlyDominatedByStores(
+      const MachineInstr &LoadMI, const LiveInterval &SlotLI,
+      const SmallPtrSetImpl<MachineBasicBlock *> &StoreFreeReachable) const;
+
   /// Attempt to unspill VGPRs by finding a free register and replacing the
   /// spill instructions with copies.
   void eliminateSpillsOfReassignedVGPRs() const;
 
   bool run(MachineFunction &MF) const;
 };
-
-bool AMDGPURewriteAGPRCopyMFMAImpl::recomputeRegClassExceptRewritable(
-    Register StartReg, SmallVectorImpl<MachineInstr *> &RewriteCandidates,
-    SmallSetVector<Register, 4> &RewriteRegs) const {
-  SmallVector<Register, 8> Worklist = {StartReg};
-
-  // Recursively visit all transitive MFMA users
-  while (!Worklist.empty()) {
-    Register Reg = Worklist.pop_back_val();
-    const TargetRegisterClass *OldRC = MRI.getRegClass(Reg);
-
-    // Inflate to the equivalent AV_* class.
-    const TargetRegisterClass *NewRC = TRI.getLargestLegalSuperClass(OldRC, MF);
-    if (OldRC == NewRC)
-      return false;
-
-    // Accumulate constraints from all uses.
-    for (MachineOperand &MO : MRI.reg_nodbg_operands(Reg)) {
-      // Apply the effect of the given operand to NewRC.
-      MachineInstr *MI = MO.getParent();
-
-      // We can swap the classes of dst + src2 as a pair to AGPR, so ignore the
-      // effects of rewrite candidates. It just so happens that we can use
-      // either AGPR or VGPR in src0/src1. We still need to check constraint
-      // effects for scale variant, which does not allow AGPR.
-      if (isRewriteCandidate(*MI)) {
-        int AGPROp = AMDGPU::getMFMASrcCVDstAGPROp(MI->getOpcode());
-        const MCInstrDesc &AGPRDesc = TII.get(AGPROp);
-        const TargetRegisterClass *NewRC =
-            TII.getRegClass(AGPRDesc, MO.getOperandNo());
-        if (!TRI.hasAGPRs(NewRC))
-          return false;
-
-        const MachineOperand *VDst =
-            TII.getNamedOperand(*MI, AMDGPU::OpName::vdst);
-        const MachineOperand *Src2 =
-            TII.getNamedOperand(*MI, AMDGPU::OpName::src2);
-        for (const MachineOperand *Op : {VDst, Src2}) {
-          if (!Op->isReg())
-            continue;
-
-          Register OtherReg = Op->getReg();
-          if (OtherReg.isPhysical())
-            return false;
-
-          if (OtherReg != Reg && RewriteRegs.insert(OtherReg))
-            Worklist.push_back(OtherReg);
-        }
-
-        if (!is_contained(RewriteCandidates, MI)) {
-          LLVM_DEBUG({
-            Register VDstPhysReg = VRM.getPhys(VDst->getReg());
-            dbgs() << "Attempting to replace VGPR MFMA with AGPR version:"
-                   << " Dst=[" << printReg(VDst->getReg()) << " => "
-                   << printReg(VDstPhysReg, &TRI);
-
-            if (Src2->isReg()) {
-              Register Src2PhysReg = VRM.getPhys(Src2->getReg());
-              dbgs() << "], Src2=[" << printReg(Src2->getReg(), &TRI) << " => "
-                     << printReg(Src2PhysReg, &TRI);
-            }
-
-            dbgs() << "]: " << MI;
-          });
-
-          RewriteCandidates.push_back(MI);
-        }
-
-        continue;
-      }
-
-      unsigned OpNo = &MO - &MI->getOperand(0);
-      NewRC = MI->getRegClassConstraintEffect(OpNo, NewRC, &TII, &TRI);
-      if (!NewRC || NewRC == OldRC) {
-        LLVM_DEBUG(dbgs() << "User of " << printReg(Reg, &TRI)
-                          << " cannot be reassigned to "
-                          << (NewRC ? TRI.getRegClassName(NewRC) : "NULL")
-                          << ": " << *MI);
-        return false;
-      }
-    }
-  }
-
-  return true;
-}
 
 bool AMDGPURewriteAGPRCopyMFMAImpl::tryReassigningMFMAChain(
     MachineInstr &MFMA, Register MFMAHintReg, MCPhysReg PhysRegHint) const {
@@ -237,14 +155,31 @@ bool AMDGPURewriteAGPRCopyMFMAImpl::tryReassigningMFMAChain(
   // need to figure out where to put them. The live range splitting is smarter
   // than anything we're doing here, so trust it did something reasonable.
   //
-  // Note recomputeRegClassExceptRewritable will consider the constraints of
-  // this MFMA's src2 as well as the src2/dst of any transitive MFMA users.
-  if (!recomputeRegClassExceptRewritable(MFMAHintReg, RewriteCandidates,
-                                         RewriteRegs)) {
+  // Note canMoveChainToAGPR will consider the constraints of this MFMA's src2
+  // as well as the src2/dst of any transitive MFMA users.
+  if (!MFMAToAGPR.canMoveChainToAGPR(MFMAHintReg, RewriteCandidates,
+                                     RewriteRegs)) {
     LLVM_DEBUG(dbgs() << "Could not recompute the regclass of dst reg "
                       << printReg(MFMAHintReg, &TRI) << '\n');
     return false;
   }
+
+  LLVM_DEBUG({
+    for (MachineInstr *MI : RewriteCandidates) {
+      const MachineOperand *VDst =
+          TII.getNamedOperand(*MI, AMDGPU::OpName::vdst);
+      const MachineOperand *Src2 =
+          TII.getNamedOperand(*MI, AMDGPU::OpName::src2);
+      dbgs() << "Attempting to replace VGPR MFMA with AGPR version:"
+             << " Dst=[" << printReg(VDst->getReg()) << " => "
+             << printReg(VRM.getPhys(VDst->getReg()), &TRI);
+      if (Src2->isReg()) {
+        dbgs() << "], Src2=[" << printReg(Src2->getReg(), &TRI) << " => "
+               << printReg(VRM.getPhys(Src2->getReg()), &TRI);
+      }
+      dbgs() << "]: " << *MI;
+    }
+  });
 
   // If src2 and dst are different registers, we need to also reassign the
   // input to an available AGPR if it is compatible with all other uses.
@@ -286,18 +221,8 @@ bool AMDGPURewriteAGPRCopyMFMAImpl::tryReassigningMFMAChain(
 
   // Fixup the register classes of the virtual registers now that we've
   // committed to the reassignments.
-  for (Register InterferingReg : RewriteRegs) {
-    const TargetRegisterClass *EquivalentAGPRRegClass =
-        TRI.getEquivalentAGPRClass(MRI.getRegClass(InterferingReg));
-    MRI.setRegClass(InterferingReg, EquivalentAGPRRegClass);
-  }
-
-  for (MachineInstr *RewriteCandidate : RewriteCandidates) {
-    int NewMFMAOp =
-        AMDGPU::getMFMASrcCVDstAGPROp(RewriteCandidate->getOpcode());
-    RewriteCandidate->setDesc(TII.get(NewMFMAOp));
-    ++NumMFMAsRewrittenToAGPR;
-  }
+  MFMAToAGPR.applyAGPRForm(RewriteCandidates, RewriteRegs.getArrayRef());
+  NumMFMAsRewrittenToAGPR += RewriteCandidates.size();
 
   return true;
 }
@@ -417,11 +342,10 @@ bool AMDGPURewriteAGPRCopyMFMAImpl::tryFoldCopiesFromAGPR(
         continue;
 
       MachineInstr &CopyUseMI = *CopyUseMO.getParent();
-      if (isRewriteCandidate(CopyUseMI)) {
-        if (tryReassigningMFMAChain(CopyUseMI, CopyDstReg,
-                                    VRM.getPhys(CopyDstReg)))
-          MadeChange = true;
-      }
+      if (isRewriteCandidate(CopyUseMI) &&
+          tryReassigningMFMAChain(CopyUseMI, CopyDstReg,
+                                  VRM.getPhys(CopyDstReg)))
+        MadeChange = true;
     }
   }
 
@@ -474,6 +398,27 @@ void AMDGPURewriteAGPRCopyMFMAImpl::collectSpillIndexUses(
       }
     }
   }
+}
+
+bool AMDGPURewriteAGPRCopyMFMAImpl::isLoadJointlyDominatedByStores(
+    const MachineInstr &LoadMI, const LiveInterval &SlotLI,
+    const SmallPtrSetImpl<MachineBasicBlock *> &StoreFreeReachable) const {
+  const MachineBasicBlock *LoadMBB = LoadMI.getParent();
+  if (!MDT.isReachableFromEntry(LoadMBB))
+    return true;
+
+  // Check if every path passed through a store block.
+  if (!StoreFreeReachable.contains(LoadMBB))
+    return true;
+
+  // Otherwise, there exists a path to this block that has not seen any store
+  // yet. We must ensure that within this block there is a store to this slot
+  // before the load. Consult the slot's LiveStacks interval: a store to the
+  // slot before the load means the slot is not live into this block but is
+  // live at the load. If the load reads an undef value, the slot is not live
+  // at the load, failing the joint-dominance check.
+  SlotIndex LoadIdx = LIS.getInstructionIndex(LoadMI);
+  return SlotLI.liveAt(LoadIdx) && !LIS.isLiveInToMBB(SlotLI, LoadMBB);
 }
 
 void AMDGPURewriteAGPRCopyMFMAImpl::eliminateSpillsOfReassignedVGPRs() const {
@@ -529,15 +474,65 @@ void AMDGPURewriteAGPRCopyMFMAImpl::eliminateSpillsOfReassignedVGPRs() const {
     if (SpillReferences == SpillSlotReferences.end())
       continue;
 
+    // For each spill reload, every path from entry to the reload must pass
+    // through at least one spill store to the same stack slot.
+    SmallPtrSet<MachineBasicBlock *, 4> StoreBlocks;
+    for (MachineInstr *MI : SpillReferences->second) {
+      if (MI->mayStore() && MDT.isReachableFromEntry(MI->getParent()))
+        StoreBlocks.insert(MI->getParent());
+    }
+
+    if (StoreBlocks.empty()) {
+      LLVM_DEBUG(dbgs() << "Skipping " << printReg(LI->reg(), &TRI)
+                        << ": no reachable stores\n");
+      continue;
+    }
+
+    // Compute blocks reachable from entry without passing through a store
+    // block.
+    MachineBasicBlock &EntryMBB = MF.front();
+    SmallPtrSet<MachineBasicBlock *, 16> StoreFreeReachable = {&EntryMBB};
+    SmallVector<MachineBasicBlock *, 16> Worklist = {&EntryMBB};
+
+    while (!Worklist.empty()) {
+      MachineBasicBlock *MBB = Worklist.pop_back_val();
+      if (StoreBlocks.contains(MBB))
+        continue;
+
+      for (MachineBasicBlock *Succ : MBB->successors()) {
+        if (StoreFreeReachable.insert(Succ).second)
+          Worklist.push_back(Succ);
+      }
+    }
+
+    // Every reachable reload must be jointly dominated by the slot's stores.
+    if (!llvm::all_of(SpillReferences->second, [&](const MachineInstr *MI) {
+          return !MI->mayLoad() ||
+                 isLoadJointlyDominatedByStores(*MI, *LI, StoreFreeReachable);
+        })) {
+      LLVM_DEBUG(
+          dbgs() << "Skipping " << printReg(LI->reg(), &TRI)
+                 << ": some reachable load not jointly dominated by stores\n");
+      continue;
+    }
+
     const TargetRegisterClass *RC = LSS.getIntervalRegClass(Slot);
 
-    LLVM_DEBUG(dbgs() << "Trying to eliminate " << printReg(Slot, &TRI)
+    LLVM_DEBUG(dbgs() << "Trying to eliminate " << printReg(LI->reg(), &TRI)
                       << " by reassigning\n");
 
     ArrayRef<MCPhysReg> AllocOrder = RegClassInfo.getOrder(RC);
 
+    // The stack slot's LiveInterval may be discontiguous: a slot can be live
+    // in memory around a spill store and around a much later reload. Once
+    // we unspill the slot into a register, however, the value must reside in
+    // that register continuously from its first reference to its last (modulo
+    // the live range splitting that happens later below). Checking
+    // interference against the slot's discontiguous interval could let us pick
+    // a PhysReg that is busy inside a gap, corrupting it. Instead, check
+    // interference over the range the replacement register will occupy.
     for (MCPhysReg PhysReg : AllocOrder) {
-      if (LRM.checkInterference(*LI, PhysReg) != LiveRegMatrix::IK_Free)
+      if (LRM.checkInterference(LI->beginIndex(), LI->endIndex(), PhysReg))
         continue;
 
       LLVM_DEBUG(dbgs() << "Reassigning " << *LI << " to "
@@ -549,9 +544,9 @@ void AMDGPURewriteAGPRCopyMFMAImpl::eliminateSpillsOfReassignedVGPRs() const {
       for (MachineInstr *SpillMI : SpillReferences->second)
         replaceSpillWithCopyToVReg(*SpillMI, Slot, NewVReg);
 
-      // TODO: We should be able to transfer the information from the stack
-      // slot's LiveInterval without recomputing from scratch with the
-      // replacement vreg uses.
+      // TODO: Transferring the stack slot's LiveInterval instead of recomputing
+      // would not be a straight copy: its segments would have to be widened to
+      // cover each store's reaching reloads.
       LiveInterval &NewLI = LIS.createAndComputeVirtRegInterval(NewVReg);
       VRM.grow();
 
@@ -581,13 +576,18 @@ void AMDGPURewriteAGPRCopyMFMAImpl::eliminateSpillsOfReassignedVGPRs() const {
 }
 
 bool AMDGPURewriteAGPRCopyMFMAImpl::run(MachineFunction &MF) const {
+  assert(RegClassInfo.hasCurrentReservedRegs() &&
+         "RegisterClassInfo misses a change to the reserved registers");
+
   // This only applies on subtargets that have a configurable AGPR vs. VGPR
   // allocation.
   if (!ST.hasGFX90AInsts())
     return false;
 
-  // Early exit if no AGPRs were assigned.
-  if (!LRM.isPhysRegUsed(AMDGPU::AGPR0)) {
+  // MRI tracks physical operands and reg masks, not assigned virtual
+  // intervals. Reserved low AGPRs can leave AGPR0 unassigned.
+  if (llvm::none_of(RegClassInfo.getOrder(&AMDGPU::AGPR_32RegClass),
+                    [&](MCPhysReg Reg) { return LRM.isPhysRegUsed(Reg); })) {
     LLVM_DEBUG(dbgs() << "skipping function that did not allocate AGPRs\n");
     return false;
   }
@@ -618,7 +618,6 @@ bool AMDGPURewriteAGPRCopyMFMAImpl::run(MachineFunction &MF) const {
 class AMDGPURewriteAGPRCopyMFMALegacy : public MachineFunctionPass {
 public:
   static char ID;
-  RegisterClassInfo RegClassInfo;
 
   AMDGPURewriteAGPRCopyMFMALegacy() : MachineFunctionPass(ID) {}
 
@@ -633,11 +632,15 @@ public:
     AU.addRequired<VirtRegMapWrapperLegacy>();
     AU.addRequired<LiveRegMatrixWrapperLegacy>();
     AU.addRequired<LiveStacksWrapperLegacy>();
+    AU.addRequired<MachineRegisterClassInfoWrapperPass>();
+    AU.addRequired<MachineDominatorTreeWrapperPass>();
 
     AU.addPreserved<LiveIntervalsWrapperPass>();
     AU.addPreserved<VirtRegMapWrapperLegacy>();
     AU.addPreserved<LiveRegMatrixWrapperLegacy>();
     AU.addPreserved<LiveStacksWrapperLegacy>();
+    AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
+    AU.addPreserved<MachineDominatorTreeWrapperPass>();
 
     AU.setPreservesAll();
     MachineFunctionPass::getAnalysisUsage(AU);
@@ -652,6 +655,8 @@ INITIALIZE_PASS_DEPENDENCY(LiveIntervalsWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(VirtRegMapWrapperLegacy)
 INITIALIZE_PASS_DEPENDENCY(LiveRegMatrixWrapperLegacy)
 INITIALIZE_PASS_DEPENDENCY(LiveStacksWrapperLegacy)
+INITIALIZE_PASS_DEPENDENCY(MachineRegisterClassInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_END(AMDGPURewriteAGPRCopyMFMALegacy, DEBUG_TYPE,
                     "AMDGPU Rewrite AGPR-Copy-MFMA", false, false)
 
@@ -665,13 +670,13 @@ bool AMDGPURewriteAGPRCopyMFMALegacy::runOnMachineFunction(
   if (skipFunction(MF.getFunction()))
     return false;
 
-  RegClassInfo.runOnMachineFunction(MF);
-
   auto &VRM = getAnalysis<VirtRegMapWrapperLegacy>().getVRM();
   auto &LRM = getAnalysis<LiveRegMatrixWrapperLegacy>().getLRM();
   auto &LIS = getAnalysis<LiveIntervalsWrapperPass>().getLIS();
   auto &LSS = getAnalysis<LiveStacksWrapperLegacy>().getLS();
-  AMDGPURewriteAGPRCopyMFMAImpl Impl(MF, VRM, LRM, LIS, LSS, RegClassInfo);
+  auto &RCI = getAnalysis<MachineRegisterClassInfoWrapperPass>().getRCI();
+  auto &MDT = getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+  AMDGPURewriteAGPRCopyMFMAImpl Impl(MF, VRM, LRM, LIS, LSS, RCI, MDT);
   return Impl.run(MF);
 }
 
@@ -682,10 +687,10 @@ AMDGPURewriteAGPRCopyMFMAPass::run(MachineFunction &MF,
   LiveRegMatrix &LRM = MFAM.getResult<LiveRegMatrixAnalysis>(MF);
   LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
   LiveStacks &LSS = MFAM.getResult<LiveStacksAnalysis>(MF);
-  RegisterClassInfo RegClassInfo;
-  RegClassInfo.runOnMachineFunction(MF);
+  RegisterClassInfo &RCI = MFAM.getResult<MachineRegisterClassAnalysis>(MF);
+  MachineDominatorTree &MDT = MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
 
-  AMDGPURewriteAGPRCopyMFMAImpl Impl(MF, VRM, LRM, LIS, LSS, RegClassInfo);
+  AMDGPURewriteAGPRCopyMFMAImpl Impl(MF, VRM, LRM, LIS, LSS, RCI, MDT);
   if (!Impl.run(MF))
     return PreservedAnalyses::all();
   auto PA = getMachineFunctionPassPreservedAnalyses();
@@ -694,6 +699,7 @@ AMDGPURewriteAGPRCopyMFMAPass::run(MachineFunction &MF,
       .preserve<VirtRegMapAnalysis>()
       .preserve<SlotIndexesAnalysis>()
       .preserve<LiveIntervalsAnalysis>()
-      .preserve<LiveRegMatrixAnalysis>();
+      .preserve<LiveRegMatrixAnalysis>()
+      .preserve<MachineRegisterClassAnalysis>();
   return PA;
 }

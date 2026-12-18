@@ -11,8 +11,8 @@ define dso_local i8 @atomicrmw_xchg_i8_aligned_monotonic(ptr %ptr, i8 %value) {
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_aligned_monotonic:
-; -O1:    ldxrb w0, [x8]
-; -O1:    stxrb w9, w1, [x8]
+; -O1:    ldxrb w8, [x0]
+; -O1:    stxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value monotonic, align 1
     ret i8 %r
 }
@@ -25,8 +25,8 @@ define dso_local i8 @atomicrmw_xchg_i8_aligned_acquire(ptr %ptr, i8 %value) {
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_aligned_acquire:
-; -O1:    ldaxrb w0, [x8]
-; -O1:    stxrb w9, w1, [x8]
+; -O1:    ldaxrb w8, [x0]
+; -O1:    stxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value acquire, align 1
     ret i8 %r
 }
@@ -39,8 +39,8 @@ define dso_local i8 @atomicrmw_xchg_i8_aligned_release(ptr %ptr, i8 %value) {
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_aligned_release:
-; -O1:    ldxrb w0, [x8]
-; -O1:    stlxrb w9, w1, [x8]
+; -O1:    ldxrb w8, [x0]
+; -O1:    stlxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value release, align 1
     ret i8 %r
 }
@@ -53,8 +53,8 @@ define dso_local i8 @atomicrmw_xchg_i8_aligned_acq_rel(ptr %ptr, i8 %value) {
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_aligned_acq_rel:
-; -O1:    ldaxrb w0, [x8]
-; -O1:    stlxrb w9, w1, [x8]
+; -O1:    ldaxrb w8, [x0]
+; -O1:    stlxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value acq_rel, align 1
     ret i8 %r
 }
@@ -67,8 +67,8 @@ define dso_local i8 @atomicrmw_xchg_i8_aligned_seq_cst(ptr %ptr, i8 %value) {
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_aligned_seq_cst:
-; -O1:    ldaxrb w0, [x8]
-; -O1:    stlxrb w9, w1, [x8]
+; -O1:    ldaxrb w8, [x0]
+; -O1:    stlxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value seq_cst, align 1
     ret i8 %r
 }
@@ -81,8 +81,8 @@ define dso_local i16 @atomicrmw_xchg_i16_aligned_monotonic(ptr %ptr, i16 %value)
 ; -O0:    subs w9, w8, w9, uxth
 ;
 ; -O1-LABEL: atomicrmw_xchg_i16_aligned_monotonic:
-; -O1:    ldxrh w0, [x8]
-; -O1:    stxrh w9, w1, [x8]
+; -O1:    ldxrh w8, [x0]
+; -O1:    stxrh w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i16 %value monotonic, align 2
     ret i16 %r
 }
@@ -95,8 +95,8 @@ define dso_local i16 @atomicrmw_xchg_i16_aligned_acquire(ptr %ptr, i16 %value) {
 ; -O0:    subs w9, w8, w9, uxth
 ;
 ; -O1-LABEL: atomicrmw_xchg_i16_aligned_acquire:
-; -O1:    ldaxrh w0, [x8]
-; -O1:    stxrh w9, w1, [x8]
+; -O1:    ldaxrh w8, [x0]
+; -O1:    stxrh w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i16 %value acquire, align 2
     ret i16 %r
 }
@@ -109,8 +109,8 @@ define dso_local i16 @atomicrmw_xchg_i16_aligned_release(ptr %ptr, i16 %value) {
 ; -O0:    subs w9, w8, w9, uxth
 ;
 ; -O1-LABEL: atomicrmw_xchg_i16_aligned_release:
-; -O1:    ldxrh w0, [x8]
-; -O1:    stlxrh w9, w1, [x8]
+; -O1:    ldxrh w8, [x0]
+; -O1:    stlxrh w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i16 %value release, align 2
     ret i16 %r
 }
@@ -123,8 +123,8 @@ define dso_local i16 @atomicrmw_xchg_i16_aligned_acq_rel(ptr %ptr, i16 %value) {
 ; -O0:    subs w9, w8, w9, uxth
 ;
 ; -O1-LABEL: atomicrmw_xchg_i16_aligned_acq_rel:
-; -O1:    ldaxrh w0, [x8]
-; -O1:    stlxrh w9, w1, [x8]
+; -O1:    ldaxrh w8, [x0]
+; -O1:    stlxrh w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i16 %value acq_rel, align 2
     ret i16 %r
 }
@@ -137,8 +137,8 @@ define dso_local i16 @atomicrmw_xchg_i16_aligned_seq_cst(ptr %ptr, i16 %value) {
 ; -O0:    subs w9, w8, w9, uxth
 ;
 ; -O1-LABEL: atomicrmw_xchg_i16_aligned_seq_cst:
-; -O1:    ldaxrh w0, [x8]
-; -O1:    stlxrh w9, w1, [x8]
+; -O1:    ldaxrh w8, [x0]
+; -O1:    stlxrh w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i16 %value seq_cst, align 2
     ret i16 %r
 }
@@ -151,8 +151,8 @@ define dso_local i32 @atomicrmw_xchg_i32_aligned_monotonic(ptr %ptr, i32 %value)
 ; -O0:    subs w9, w8, w9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i32_aligned_monotonic:
-; -O1:    ldxr w0, [x8]
-; -O1:    stxr w9, w1, [x8]
+; -O1:    ldxr w8, [x0]
+; -O1:    stxr w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i32 %value monotonic, align 4
     ret i32 %r
 }
@@ -165,8 +165,8 @@ define dso_local i32 @atomicrmw_xchg_i32_aligned_acquire(ptr %ptr, i32 %value) {
 ; -O0:    subs w9, w8, w9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i32_aligned_acquire:
-; -O1:    ldaxr w0, [x8]
-; -O1:    stxr w9, w1, [x8]
+; -O1:    ldaxr w8, [x0]
+; -O1:    stxr w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i32 %value acquire, align 4
     ret i32 %r
 }
@@ -179,8 +179,8 @@ define dso_local i32 @atomicrmw_xchg_i32_aligned_release(ptr %ptr, i32 %value) {
 ; -O0:    subs w9, w8, w9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i32_aligned_release:
-; -O1:    ldxr w0, [x8]
-; -O1:    stlxr w9, w1, [x8]
+; -O1:    ldxr w8, [x0]
+; -O1:    stlxr w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i32 %value release, align 4
     ret i32 %r
 }
@@ -193,8 +193,8 @@ define dso_local i32 @atomicrmw_xchg_i32_aligned_acq_rel(ptr %ptr, i32 %value) {
 ; -O0:    subs w9, w8, w9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i32_aligned_acq_rel:
-; -O1:    ldaxr w0, [x8]
-; -O1:    stlxr w9, w1, [x8]
+; -O1:    ldaxr w8, [x0]
+; -O1:    stlxr w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i32 %value acq_rel, align 4
     ret i32 %r
 }
@@ -207,8 +207,8 @@ define dso_local i32 @atomicrmw_xchg_i32_aligned_seq_cst(ptr %ptr, i32 %value) {
 ; -O0:    subs w9, w8, w9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i32_aligned_seq_cst:
-; -O1:    ldaxr w0, [x8]
-; -O1:    stlxr w9, w1, [x8]
+; -O1:    ldaxr w8, [x0]
+; -O1:    stlxr w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i32 %value seq_cst, align 4
     ret i32 %r
 }
@@ -221,8 +221,8 @@ define dso_local i64 @atomicrmw_xchg_i64_aligned_monotonic(ptr %ptr, i64 %value)
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    stxr w9, x1, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    stxr w9, x1, [x0]
     %r = atomicrmw xchg ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -235,8 +235,8 @@ define dso_local i64 @atomicrmw_xchg_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    stxr w9, x1, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    stxr w9, x1, [x0]
     %r = atomicrmw xchg ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -249,8 +249,8 @@ define dso_local i64 @atomicrmw_xchg_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    stlxr w9, x1, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    stlxr w9, x1, [x0]
     %r = atomicrmw xchg ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -263,8 +263,8 @@ define dso_local i64 @atomicrmw_xchg_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    stlxr w9, x1, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    stlxr w9, x1, [x0]
     %r = atomicrmw xchg ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -277,93 +277,93 @@ define dso_local i64 @atomicrmw_xchg_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xchg_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    stlxr w9, x1, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    stlxr w9, x1, [x0]
     %r = atomicrmw xchg ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
 
 define dso_local i128 @atomicrmw_xchg_i128_aligned_monotonic(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_xchg_i128_aligned_monotonic:
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xchg_i128_aligned_monotonic:
-; -O1:    ldxp x1, x8, [x0]
-; -O1:    stxp w9, x3, x2, [x0]
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    stxp w9, x2, x3, [x0]
     %r = atomicrmw xchg ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
 
 define dso_local i128 @atomicrmw_xchg_i128_aligned_acquire(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_xchg_i128_aligned_acquire:
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xchg_i128_aligned_acquire:
-; -O1:    ldaxp x1, x8, [x0]
-; -O1:    stxp w9, x3, x2, [x0]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    stxp w9, x2, x3, [x0]
     %r = atomicrmw xchg ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
 
 define dso_local i128 @atomicrmw_xchg_i128_aligned_release(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_xchg_i128_aligned_release:
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xchg_i128_aligned_release:
-; -O1:    ldxp x1, x8, [x0]
-; -O1:    stlxp w9, x3, x2, [x0]
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    stlxp w9, x2, x3, [x0]
     %r = atomicrmw xchg ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
 
 define dso_local i128 @atomicrmw_xchg_i128_aligned_acq_rel(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_xchg_i128_aligned_acq_rel:
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xchg_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x8, [x0]
-; -O1:    stlxp w9, x3, x2, [x0]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    stlxp w9, x2, x3, [x0]
     %r = atomicrmw xchg ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
 
 define dso_local i128 @atomicrmw_xchg_i128_aligned_seq_cst(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_xchg_i128_aligned_seq_cst:
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xchg_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x8, [x0]
-; -O1:    stlxp w9, x3, x2, [x0]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    stlxp w9, x2, x3, [x0]
     %r = atomicrmw xchg ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -376,8 +376,8 @@ define dso_local i8 @atomicrmw_xchg_i8_unaligned_monotonic(ptr %ptr, i8 %value) 
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_unaligned_monotonic:
-; -O1:    ldxrb w0, [x8]
-; -O1:    stxrb w9, w1, [x8]
+; -O1:    ldxrb w8, [x0]
+; -O1:    stxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value monotonic, align 1
     ret i8 %r
 }
@@ -390,8 +390,8 @@ define dso_local i8 @atomicrmw_xchg_i8_unaligned_acquire(ptr %ptr, i8 %value) {
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_unaligned_acquire:
-; -O1:    ldaxrb w0, [x8]
-; -O1:    stxrb w9, w1, [x8]
+; -O1:    ldaxrb w8, [x0]
+; -O1:    stxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value acquire, align 1
     ret i8 %r
 }
@@ -404,8 +404,8 @@ define dso_local i8 @atomicrmw_xchg_i8_unaligned_release(ptr %ptr, i8 %value) {
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_unaligned_release:
-; -O1:    ldxrb w0, [x8]
-; -O1:    stlxrb w9, w1, [x8]
+; -O1:    ldxrb w8, [x0]
+; -O1:    stlxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value release, align 1
     ret i8 %r
 }
@@ -418,8 +418,8 @@ define dso_local i8 @atomicrmw_xchg_i8_unaligned_acq_rel(ptr %ptr, i8 %value) {
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_unaligned_acq_rel:
-; -O1:    ldaxrb w0, [x8]
-; -O1:    stlxrb w9, w1, [x8]
+; -O1:    ldaxrb w8, [x0]
+; -O1:    stlxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value acq_rel, align 1
     ret i8 %r
 }
@@ -432,8 +432,8 @@ define dso_local i8 @atomicrmw_xchg_i8_unaligned_seq_cst(ptr %ptr, i8 %value) {
 ; -O0:    subs w9, w8, w9, uxtb
 ;
 ; -O1-LABEL: atomicrmw_xchg_i8_unaligned_seq_cst:
-; -O1:    ldaxrb w0, [x8]
-; -O1:    stlxrb w9, w1, [x8]
+; -O1:    ldaxrb w8, [x0]
+; -O1:    stlxrb w9, w1, [x0]
     %r = atomicrmw xchg ptr %ptr, i8 %value seq_cst, align 1
     ret i8 %r
 }
@@ -827,9 +827,9 @@ define dso_local i64 @atomicrmw_add_i64_aligned_monotonic(ptr %ptr, i64 %value) 
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_add_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    add x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    add x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -843,9 +843,9 @@ define dso_local i64 @atomicrmw_add_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_add_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    add x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    add x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -859,9 +859,9 @@ define dso_local i64 @atomicrmw_add_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_add_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    add x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    add x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -875,9 +875,9 @@ define dso_local i64 @atomicrmw_add_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_add_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    add x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    add x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -891,9 +891,9 @@ define dso_local i64 @atomicrmw_add_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_add_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    add x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    add x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -901,18 +901,18 @@ define dso_local i64 @atomicrmw_add_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 define dso_local i128 @atomicrmw_add_i128_aligned_monotonic(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_add_i128_aligned_monotonic:
 ; -O0:    adds x14, x11, x10
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_add_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    adds x9, x1, x3
-; -O1:    stxp w11, x9, x10, [x8]
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -920,18 +920,18 @@ define dso_local i128 @atomicrmw_add_i128_aligned_monotonic(ptr %ptr, i128 %valu
 define dso_local i128 @atomicrmw_add_i128_aligned_acquire(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_add_i128_aligned_acquire:
 ; -O0:    adds x14, x11, x10
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_add_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    adds x9, x1, x3
-; -O1:    stxp w11, x9, x10, [x8]
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -939,18 +939,18 @@ define dso_local i128 @atomicrmw_add_i128_aligned_acquire(ptr %ptr, i128 %value)
 define dso_local i128 @atomicrmw_add_i128_aligned_release(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_add_i128_aligned_release:
 ; -O0:    adds x14, x11, x10
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_add_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    adds x9, x1, x3
-; -O1:    stlxp w11, x9, x10, [x8]
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -958,18 +958,18 @@ define dso_local i128 @atomicrmw_add_i128_aligned_release(ptr %ptr, i128 %value)
 define dso_local i128 @atomicrmw_add_i128_aligned_acq_rel(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_add_i128_aligned_acq_rel:
 ; -O0:    adds x14, x11, x10
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_add_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    adds x9, x1, x3
-; -O1:    stlxp w11, x9, x10, [x8]
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -977,18 +977,18 @@ define dso_local i128 @atomicrmw_add_i128_aligned_acq_rel(ptr %ptr, i128 %value)
 define dso_local i128 @atomicrmw_add_i128_aligned_seq_cst(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_add_i128_aligned_seq_cst:
 ; -O0:    adds x14, x11, x10
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_add_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    adds x9, x1, x3
-; -O1:    stlxp w11, x9, x10, [x8]
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw add ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -1567,9 +1567,9 @@ define dso_local i64 @atomicrmw_sub_i64_aligned_monotonic(ptr %ptr, i64 %value) 
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_sub_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    sub x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    sub x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -1583,9 +1583,9 @@ define dso_local i64 @atomicrmw_sub_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_sub_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    sub x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    sub x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -1599,9 +1599,9 @@ define dso_local i64 @atomicrmw_sub_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_sub_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    sub x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    sub x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -1615,9 +1615,9 @@ define dso_local i64 @atomicrmw_sub_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_sub_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    sub x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    sub x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -1631,9 +1631,9 @@ define dso_local i64 @atomicrmw_sub_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_sub_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    sub x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    sub x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -1641,18 +1641,18 @@ define dso_local i64 @atomicrmw_sub_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 define dso_local i128 @atomicrmw_sub_i128_aligned_monotonic(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_sub_i128_aligned_monotonic:
 ; -O0:    subs x14, x11, x10
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_sub_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    subs x9, x1, x3
-; -O1:    stxp w11, x9, x10, [x8]
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -1660,18 +1660,18 @@ define dso_local i128 @atomicrmw_sub_i128_aligned_monotonic(ptr %ptr, i128 %valu
 define dso_local i128 @atomicrmw_sub_i128_aligned_acquire(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_sub_i128_aligned_acquire:
 ; -O0:    subs x14, x11, x10
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_sub_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    subs x9, x1, x3
-; -O1:    stxp w11, x9, x10, [x8]
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -1679,18 +1679,18 @@ define dso_local i128 @atomicrmw_sub_i128_aligned_acquire(ptr %ptr, i128 %value)
 define dso_local i128 @atomicrmw_sub_i128_aligned_release(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_sub_i128_aligned_release:
 ; -O0:    subs x14, x11, x10
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_sub_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    subs x9, x1, x3
-; -O1:    stlxp w11, x9, x10, [x8]
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -1698,18 +1698,18 @@ define dso_local i128 @atomicrmw_sub_i128_aligned_release(ptr %ptr, i128 %value)
 define dso_local i128 @atomicrmw_sub_i128_aligned_acq_rel(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_sub_i128_aligned_acq_rel:
 ; -O0:    subs x14, x11, x10
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_sub_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    subs x9, x1, x3
-; -O1:    stlxp w11, x9, x10, [x8]
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -1717,18 +1717,18 @@ define dso_local i128 @atomicrmw_sub_i128_aligned_acq_rel(ptr %ptr, i128 %value)
 define dso_local i128 @atomicrmw_sub_i128_aligned_seq_cst(ptr %ptr, i128 %value) {
 ; -O0-LABEL: atomicrmw_sub_i128_aligned_seq_cst:
 ; -O0:    subs x14, x11, x10
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_sub_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    subs x9, x1, x3
-; -O1:    stlxp w11, x9, x10, [x8]
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw sub ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -2307,9 +2307,9 @@ define dso_local i64 @atomicrmw_and_i64_aligned_monotonic(ptr %ptr, i64 %value) 
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_and_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    and x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    and x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -2323,9 +2323,9 @@ define dso_local i64 @atomicrmw_and_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_and_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    and x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    and x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -2339,9 +2339,9 @@ define dso_local i64 @atomicrmw_and_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_and_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    and x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    and x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -2355,9 +2355,9 @@ define dso_local i64 @atomicrmw_and_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_and_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    and x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    and x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -2371,9 +2371,9 @@ define dso_local i64 @atomicrmw_and_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_and_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    and x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    and x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -2382,19 +2382,19 @@ define dso_local i128 @atomicrmw_and_i128_aligned_monotonic(ptr %ptr, i128 %valu
 ; -O0-LABEL: atomicrmw_and_i128_aligned_monotonic:
 ; -O0:    and x15, x13, x10
 ; -O0:    and x14, x11, x8
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_and_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
-; -O1:    and x9, x0, x2
-; -O1:    and x10, x1, x3
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    and x9, x1, x3
+; -O1:    and x10, x8, x2
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -2403,19 +2403,19 @@ define dso_local i128 @atomicrmw_and_i128_aligned_acquire(ptr %ptr, i128 %value)
 ; -O0-LABEL: atomicrmw_and_i128_aligned_acquire:
 ; -O0:    and x15, x13, x10
 ; -O0:    and x14, x11, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_and_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    and x9, x0, x2
-; -O1:    and x10, x1, x3
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    and x9, x1, x3
+; -O1:    and x10, x8, x2
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -2424,19 +2424,19 @@ define dso_local i128 @atomicrmw_and_i128_aligned_release(ptr %ptr, i128 %value)
 ; -O0-LABEL: atomicrmw_and_i128_aligned_release:
 ; -O0:    and x15, x13, x10
 ; -O0:    and x14, x11, x8
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_and_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
-; -O1:    and x9, x0, x2
-; -O1:    and x10, x1, x3
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    and x9, x1, x3
+; -O1:    and x10, x8, x2
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -2445,19 +2445,19 @@ define dso_local i128 @atomicrmw_and_i128_aligned_acq_rel(ptr %ptr, i128 %value)
 ; -O0-LABEL: atomicrmw_and_i128_aligned_acq_rel:
 ; -O0:    and x15, x13, x10
 ; -O0:    and x14, x11, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_and_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    and x9, x0, x2
-; -O1:    and x10, x1, x3
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    and x9, x1, x3
+; -O1:    and x10, x8, x2
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -2466,19 +2466,19 @@ define dso_local i128 @atomicrmw_and_i128_aligned_seq_cst(ptr %ptr, i128 %value)
 ; -O0-LABEL: atomicrmw_and_i128_aligned_seq_cst:
 ; -O0:    and x15, x13, x10
 ; -O0:    and x14, x11, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_and_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    and x9, x0, x2
-; -O1:    and x10, x1, x3
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    and x9, x1, x3
+; -O1:    and x10, x8, x2
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw and ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -3098,10 +3098,10 @@ define dso_local i64 @atomicrmw_nand_i64_aligned_monotonic(ptr %ptr, i64 %value)
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_nand_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    and x9, x0, x1
+; -O1:    ldxr x8, [x0]
+; -O1:    and x9, x8, x1
 ; -O1:    mvn x9, x9
-; -O1:    stxr w10, x9, [x8]
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw nand ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -3116,10 +3116,10 @@ define dso_local i64 @atomicrmw_nand_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_nand_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    and x9, x0, x1
+; -O1:    ldaxr x8, [x0]
+; -O1:    and x9, x8, x1
 ; -O1:    mvn x9, x9
-; -O1:    stxr w10, x9, [x8]
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw nand ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -3134,10 +3134,10 @@ define dso_local i64 @atomicrmw_nand_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_nand_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    and x9, x0, x1
+; -O1:    ldxr x8, [x0]
+; -O1:    and x9, x8, x1
 ; -O1:    mvn x9, x9
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw nand ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -3152,10 +3152,10 @@ define dso_local i64 @atomicrmw_nand_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_nand_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    and x9, x0, x1
+; -O1:    ldaxr x8, [x0]
+; -O1:    and x9, x8, x1
 ; -O1:    mvn x9, x9
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw nand ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -3170,10 +3170,10 @@ define dso_local i64 @atomicrmw_nand_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_nand_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    and x9, x0, x1
+; -O1:    ldaxr x8, [x0]
+; -O1:    and x9, x8, x1
 ; -O1:    mvn x9, x9
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw nand ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -3184,21 +3184,21 @@ define dso_local i128 @atomicrmw_nand_i128_aligned_monotonic(ptr %ptr, i128 %val
 ; -O0:    and x10, x13, x10
 ; -O0:    mvn x15, x10
 ; -O0:    mvn x14, x8
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_nand_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
-; -O1:    and x9, x1, x3
-; -O1:    and x10, x0, x2
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    and x9, x8, x2
+; -O1:    and x10, x1, x3
 ; -O1:    mvn x10, x10
 ; -O1:    mvn x9, x9
-; -O1:    stxp w11, x9, x10, [x8]
+; -O1:    stxp w11, x9, x10, [x0]
     %r = atomicrmw nand ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -3209,21 +3209,21 @@ define dso_local i128 @atomicrmw_nand_i128_aligned_acquire(ptr %ptr, i128 %value
 ; -O0:    and x10, x13, x10
 ; -O0:    mvn x15, x10
 ; -O0:    mvn x14, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_nand_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    and x9, x1, x3
-; -O1:    and x10, x0, x2
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    and x9, x8, x2
+; -O1:    and x10, x1, x3
 ; -O1:    mvn x10, x10
 ; -O1:    mvn x9, x9
-; -O1:    stxp w11, x9, x10, [x8]
+; -O1:    stxp w11, x9, x10, [x0]
     %r = atomicrmw nand ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -3234,21 +3234,21 @@ define dso_local i128 @atomicrmw_nand_i128_aligned_release(ptr %ptr, i128 %value
 ; -O0:    and x10, x13, x10
 ; -O0:    mvn x15, x10
 ; -O0:    mvn x14, x8
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_nand_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
-; -O1:    and x9, x1, x3
-; -O1:    and x10, x0, x2
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    and x9, x8, x2
+; -O1:    and x10, x1, x3
 ; -O1:    mvn x10, x10
 ; -O1:    mvn x9, x9
-; -O1:    stlxp w11, x9, x10, [x8]
+; -O1:    stlxp w11, x9, x10, [x0]
     %r = atomicrmw nand ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -3259,21 +3259,21 @@ define dso_local i128 @atomicrmw_nand_i128_aligned_acq_rel(ptr %ptr, i128 %value
 ; -O0:    and x10, x13, x10
 ; -O0:    mvn x15, x10
 ; -O0:    mvn x14, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_nand_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    and x9, x1, x3
-; -O1:    and x10, x0, x2
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    and x9, x8, x2
+; -O1:    and x10, x1, x3
 ; -O1:    mvn x10, x10
 ; -O1:    mvn x9, x9
-; -O1:    stlxp w11, x9, x10, [x8]
+; -O1:    stlxp w11, x9, x10, [x0]
     %r = atomicrmw nand ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -3284,21 +3284,21 @@ define dso_local i128 @atomicrmw_nand_i128_aligned_seq_cst(ptr %ptr, i128 %value
 ; -O0:    and x10, x13, x10
 ; -O0:    mvn x15, x10
 ; -O0:    mvn x14, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_nand_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    and x9, x1, x3
-; -O1:    and x10, x0, x2
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    and x9, x8, x2
+; -O1:    and x10, x1, x3
 ; -O1:    mvn x10, x10
 ; -O1:    mvn x9, x9
-; -O1:    stlxp w11, x9, x10, [x8]
+; -O1:    stlxp w11, x9, x10, [x0]
     %r = atomicrmw nand ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -3947,9 +3947,9 @@ define dso_local i64 @atomicrmw_or_i64_aligned_monotonic(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_or_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    orr x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    orr x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -3963,9 +3963,9 @@ define dso_local i64 @atomicrmw_or_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_or_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    orr x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    orr x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -3979,9 +3979,9 @@ define dso_local i64 @atomicrmw_or_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_or_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    orr x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    orr x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -3995,9 +3995,9 @@ define dso_local i64 @atomicrmw_or_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_or_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    orr x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    orr x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -4011,9 +4011,9 @@ define dso_local i64 @atomicrmw_or_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_or_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    orr x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    orr x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -4022,19 +4022,19 @@ define dso_local i128 @atomicrmw_or_i128_aligned_monotonic(ptr %ptr, i128 %value
 ; -O0-LABEL: atomicrmw_or_i128_aligned_monotonic:
 ; -O0:    orr x15, x13, x10
 ; -O0:    orr x14, x11, x8
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_or_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
-; -O1:    orr x9, x0, x2
-; -O1:    orr x10, x1, x3
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    orr x9, x1, x3
+; -O1:    orr x10, x8, x2
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -4043,19 +4043,19 @@ define dso_local i128 @atomicrmw_or_i128_aligned_acquire(ptr %ptr, i128 %value) 
 ; -O0-LABEL: atomicrmw_or_i128_aligned_acquire:
 ; -O0:    orr x15, x13, x10
 ; -O0:    orr x14, x11, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_or_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    orr x9, x0, x2
-; -O1:    orr x10, x1, x3
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    orr x9, x1, x3
+; -O1:    orr x10, x8, x2
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -4064,19 +4064,19 @@ define dso_local i128 @atomicrmw_or_i128_aligned_release(ptr %ptr, i128 %value) 
 ; -O0-LABEL: atomicrmw_or_i128_aligned_release:
 ; -O0:    orr x15, x13, x10
 ; -O0:    orr x14, x11, x8
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_or_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
-; -O1:    orr x9, x0, x2
-; -O1:    orr x10, x1, x3
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    orr x9, x1, x3
+; -O1:    orr x10, x8, x2
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -4085,19 +4085,19 @@ define dso_local i128 @atomicrmw_or_i128_aligned_acq_rel(ptr %ptr, i128 %value) 
 ; -O0-LABEL: atomicrmw_or_i128_aligned_acq_rel:
 ; -O0:    orr x15, x13, x10
 ; -O0:    orr x14, x11, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_or_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    orr x9, x0, x2
-; -O1:    orr x10, x1, x3
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    orr x9, x1, x3
+; -O1:    orr x10, x8, x2
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -4106,19 +4106,19 @@ define dso_local i128 @atomicrmw_or_i128_aligned_seq_cst(ptr %ptr, i128 %value) 
 ; -O0-LABEL: atomicrmw_or_i128_aligned_seq_cst:
 ; -O0:    orr x15, x13, x10
 ; -O0:    orr x14, x11, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_or_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    orr x9, x0, x2
-; -O1:    orr x10, x1, x3
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    orr x9, x1, x3
+; -O1:    orr x10, x8, x2
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw or ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -4707,9 +4707,9 @@ define dso_local i64 @atomicrmw_xor_i64_aligned_monotonic(ptr %ptr, i64 %value) 
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xor_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    eor x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    eor x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -4723,9 +4723,9 @@ define dso_local i64 @atomicrmw_xor_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xor_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    eor x9, x0, x1
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    eor x9, x8, x1
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -4739,9 +4739,9 @@ define dso_local i64 @atomicrmw_xor_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xor_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    eor x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    eor x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -4755,9 +4755,9 @@ define dso_local i64 @atomicrmw_xor_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xor_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    eor x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    eor x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -4771,9 +4771,9 @@ define dso_local i64 @atomicrmw_xor_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_xor_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    eor x9, x0, x1
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    eor x9, x8, x1
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -4782,19 +4782,19 @@ define dso_local i128 @atomicrmw_xor_i128_aligned_monotonic(ptr %ptr, i128 %valu
 ; -O0-LABEL: atomicrmw_xor_i128_aligned_monotonic:
 ; -O0:    eor x15, x13, x10
 ; -O0:    eor x14, x11, x8
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xor_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
-; -O1:    eor x9, x0, x2
-; -O1:    eor x10, x1, x3
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    eor x9, x1, x3
+; -O1:    eor x10, x8, x2
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -4803,19 +4803,19 @@ define dso_local i128 @atomicrmw_xor_i128_aligned_acquire(ptr %ptr, i128 %value)
 ; -O0-LABEL: atomicrmw_xor_i128_aligned_acquire:
 ; -O0:    eor x15, x13, x10
 ; -O0:    eor x14, x11, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xor_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    eor x9, x0, x2
-; -O1:    eor x10, x1, x3
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    eor x9, x1, x3
+; -O1:    eor x10, x8, x2
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -4824,19 +4824,19 @@ define dso_local i128 @atomicrmw_xor_i128_aligned_release(ptr %ptr, i128 %value)
 ; -O0-LABEL: atomicrmw_xor_i128_aligned_release:
 ; -O0:    eor x15, x13, x10
 ; -O0:    eor x14, x11, x8
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xor_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
-; -O1:    eor x9, x0, x2
-; -O1:    eor x10, x1, x3
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    ldxp x8, x1, [x0]
+; -O1:    eor x9, x1, x3
+; -O1:    eor x10, x8, x2
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -4845,19 +4845,19 @@ define dso_local i128 @atomicrmw_xor_i128_aligned_acq_rel(ptr %ptr, i128 %value)
 ; -O0-LABEL: atomicrmw_xor_i128_aligned_acq_rel:
 ; -O0:    eor x15, x13, x10
 ; -O0:    eor x14, x11, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xor_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    eor x9, x0, x2
-; -O1:    eor x10, x1, x3
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    eor x9, x1, x3
+; -O1:    eor x10, x8, x2
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -4866,19 +4866,19 @@ define dso_local i128 @atomicrmw_xor_i128_aligned_seq_cst(ptr %ptr, i128 %value)
 ; -O0-LABEL: atomicrmw_xor_i128_aligned_seq_cst:
 ; -O0:    eor x15, x13, x10
 ; -O0:    eor x14, x11, x8
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_xor_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
-; -O1:    eor x9, x0, x2
-; -O1:    eor x10, x1, x3
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    ldaxp x8, x1, [x0]
+; -O1:    eor x9, x1, x3
+; -O1:    eor x10, x8, x2
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw xor ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -5518,10 +5518,10 @@ define dso_local i64 @atomicrmw_max_i64_aligned_monotonic(ptr %ptr, i64 %value) 
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_max_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, gt
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, gt
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -5536,10 +5536,10 @@ define dso_local i64 @atomicrmw_max_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_max_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, gt
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, gt
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -5554,10 +5554,10 @@ define dso_local i64 @atomicrmw_max_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_max_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, gt
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, gt
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -5572,10 +5572,10 @@ define dso_local i64 @atomicrmw_max_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_max_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, gt
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, gt
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -5590,10 +5590,10 @@ define dso_local i64 @atomicrmw_max_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_max_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, gt
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, gt
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -5603,20 +5603,20 @@ define dso_local i128 @atomicrmw_max_i128_aligned_monotonic(ptr %ptr, i128 %valu
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lt
 ; -O0:    csel x14, x11, x8, lt
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_max_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lt
-; -O1:    csel x10, x1, x3, lt
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lt
+; -O1:    csel x10, x8, x2, lt
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -5626,20 +5626,20 @@ define dso_local i128 @atomicrmw_max_i128_aligned_acquire(ptr %ptr, i128 %value)
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lt
 ; -O0:    csel x14, x11, x8, lt
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_max_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lt
-; -O1:    csel x10, x1, x3, lt
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lt
+; -O1:    csel x10, x8, x2, lt
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -5649,20 +5649,20 @@ define dso_local i128 @atomicrmw_max_i128_aligned_release(ptr %ptr, i128 %value)
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lt
 ; -O0:    csel x14, x11, x8, lt
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_max_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lt
-; -O1:    csel x10, x1, x3, lt
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lt
+; -O1:    csel x10, x8, x2, lt
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -5672,20 +5672,20 @@ define dso_local i128 @atomicrmw_max_i128_aligned_acq_rel(ptr %ptr, i128 %value)
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lt
 ; -O0:    csel x14, x11, x8, lt
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_max_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lt
-; -O1:    csel x10, x1, x3, lt
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lt
+; -O1:    csel x10, x8, x2, lt
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -5695,20 +5695,20 @@ define dso_local i128 @atomicrmw_max_i128_aligned_seq_cst(ptr %ptr, i128 %value)
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lt
 ; -O0:    csel x14, x11, x8, lt
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_max_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lt
-; -O1:    csel x10, x1, x3, lt
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lt
+; -O1:    csel x10, x8, x2, lt
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw max ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -6418,10 +6418,10 @@ define dso_local i64 @atomicrmw_min_i64_aligned_monotonic(ptr %ptr, i64 %value) 
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_min_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, le
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, le
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -6436,10 +6436,10 @@ define dso_local i64 @atomicrmw_min_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_min_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, le
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, le
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -6454,10 +6454,10 @@ define dso_local i64 @atomicrmw_min_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_min_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, le
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, le
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -6472,10 +6472,10 @@ define dso_local i64 @atomicrmw_min_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_min_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, le
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, le
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -6490,10 +6490,10 @@ define dso_local i64 @atomicrmw_min_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_min_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, le
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, le
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -6503,20 +6503,20 @@ define dso_local i128 @atomicrmw_min_i128_aligned_monotonic(ptr %ptr, i128 %valu
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, ge
 ; -O0:    csel x14, x11, x8, ge
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_min_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, ge
-; -O1:    csel x10, x1, x3, ge
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, ge
+; -O1:    csel x10, x8, x2, ge
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -6526,20 +6526,20 @@ define dso_local i128 @atomicrmw_min_i128_aligned_acquire(ptr %ptr, i128 %value)
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, ge
 ; -O0:    csel x14, x11, x8, ge
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_min_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, ge
-; -O1:    csel x10, x1, x3, ge
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, ge
+; -O1:    csel x10, x8, x2, ge
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -6549,20 +6549,20 @@ define dso_local i128 @atomicrmw_min_i128_aligned_release(ptr %ptr, i128 %value)
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, ge
 ; -O0:    csel x14, x11, x8, ge
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_min_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, ge
-; -O1:    csel x10, x1, x3, ge
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, ge
+; -O1:    csel x10, x8, x2, ge
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -6572,20 +6572,20 @@ define dso_local i128 @atomicrmw_min_i128_aligned_acq_rel(ptr %ptr, i128 %value)
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, ge
 ; -O0:    csel x14, x11, x8, ge
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_min_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, ge
-; -O1:    csel x10, x1, x3, ge
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, ge
+; -O1:    csel x10, x8, x2, ge
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -6595,20 +6595,20 @@ define dso_local i128 @atomicrmw_min_i128_aligned_seq_cst(ptr %ptr, i128 %value)
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, ge
 ; -O0:    csel x14, x11, x8, ge
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_min_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, ge
-; -O1:    csel x10, x1, x3, ge
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, ge
+; -O1:    csel x10, x8, x2, ge
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw min ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -7318,10 +7318,10 @@ define dso_local i64 @atomicrmw_umax_i64_aligned_monotonic(ptr %ptr, i64 %value)
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umax_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, hi
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, hi
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -7336,10 +7336,10 @@ define dso_local i64 @atomicrmw_umax_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umax_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, hi
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, hi
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -7354,10 +7354,10 @@ define dso_local i64 @atomicrmw_umax_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umax_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, hi
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, hi
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -7372,10 +7372,10 @@ define dso_local i64 @atomicrmw_umax_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umax_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, hi
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, hi
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -7390,10 +7390,10 @@ define dso_local i64 @atomicrmw_umax_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umax_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, hi
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, hi
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -7403,20 +7403,20 @@ define dso_local i128 @atomicrmw_umax_i128_aligned_monotonic(ptr %ptr, i128 %val
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lo
 ; -O0:    csel x14, x11, x8, lo
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umax_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lo
-; -O1:    csel x10, x1, x3, lo
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lo
+; -O1:    csel x10, x8, x2, lo
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -7426,20 +7426,20 @@ define dso_local i128 @atomicrmw_umax_i128_aligned_acquire(ptr %ptr, i128 %value
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lo
 ; -O0:    csel x14, x11, x8, lo
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umax_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lo
-; -O1:    csel x10, x1, x3, lo
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lo
+; -O1:    csel x10, x8, x2, lo
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -7449,20 +7449,20 @@ define dso_local i128 @atomicrmw_umax_i128_aligned_release(ptr %ptr, i128 %value
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lo
 ; -O0:    csel x14, x11, x8, lo
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umax_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lo
-; -O1:    csel x10, x1, x3, lo
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lo
+; -O1:    csel x10, x8, x2, lo
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -7472,20 +7472,20 @@ define dso_local i128 @atomicrmw_umax_i128_aligned_acq_rel(ptr %ptr, i128 %value
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lo
 ; -O0:    csel x14, x11, x8, lo
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umax_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lo
-; -O1:    csel x10, x1, x3, lo
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lo
+; -O1:    csel x10, x8, x2, lo
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -7495,20 +7495,20 @@ define dso_local i128 @atomicrmw_umax_i128_aligned_seq_cst(ptr %ptr, i128 %value
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, lo
 ; -O0:    csel x14, x11, x8, lo
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umax_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, lo
-; -O1:    csel x10, x1, x3, lo
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, lo
+; -O1:    csel x10, x8, x2, lo
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw umax ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }
@@ -8218,10 +8218,10 @@ define dso_local i64 @atomicrmw_umin_i64_aligned_monotonic(ptr %ptr, i64 %value)
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umin_i64_aligned_monotonic:
-; -O1:    ldxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, ls
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, ls
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i64 %value monotonic, align 8
     ret i64 %r
 }
@@ -8236,10 +8236,10 @@ define dso_local i64 @atomicrmw_umin_i64_aligned_acquire(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umin_i64_aligned_acquire:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, ls
-; -O1:    stxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, ls
+; -O1:    stxr w10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i64 %value acquire, align 8
     ret i64 %r
 }
@@ -8254,10 +8254,10 @@ define dso_local i64 @atomicrmw_umin_i64_aligned_release(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umin_i64_aligned_release:
-; -O1:    ldxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, ls
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, ls
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i64 %value release, align 8
     ret i64 %r
 }
@@ -8272,10 +8272,10 @@ define dso_local i64 @atomicrmw_umin_i64_aligned_acq_rel(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umin_i64_aligned_acq_rel:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, ls
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, ls
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i64 %value acq_rel, align 8
     ret i64 %r
 }
@@ -8290,10 +8290,10 @@ define dso_local i64 @atomicrmw_umin_i64_aligned_seq_cst(ptr %ptr, i64 %value) {
 ; -O0:    subs x9, x8, x9
 ;
 ; -O1-LABEL: atomicrmw_umin_i64_aligned_seq_cst:
-; -O1:    ldaxr x0, [x8]
-; -O1:    cmp x0, x1
-; -O1:    csel x9, x0, x1, ls
-; -O1:    stlxr w10, x9, [x8]
+; -O1:    ldaxr x8, [x0]
+; -O1:    cmp x8, x1
+; -O1:    csel x9, x8, x1, ls
+; -O1:    stlxr w10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i64 %value seq_cst, align 8
     ret i64 %r
 }
@@ -8303,20 +8303,20 @@ define dso_local i128 @atomicrmw_umin_i128_aligned_monotonic(ptr %ptr, i128 %val
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, hs
 ; -O0:    csel x14, x11, x8, hs
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umin_i128_aligned_monotonic:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, hs
-; -O1:    csel x10, x1, x3, hs
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, hs
+; -O1:    csel x10, x8, x2, hs
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i128 %value monotonic, align 16
     ret i128 %r
 }
@@ -8326,20 +8326,20 @@ define dso_local i128 @atomicrmw_umin_i128_aligned_acquire(ptr %ptr, i128 %value
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, hs
 ; -O0:    csel x14, x11, x8, hs
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stxp w8, x14, x15, [x9]
-; -O0:    stxp w8, x10, x12, [x9]
+; -O0:    stxp w8, x15, x14, [x9]
+; -O0:    stxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umin_i128_aligned_acquire:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, hs
-; -O1:    csel x10, x1, x3, hs
-; -O1:    stxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, hs
+; -O1:    csel x10, x8, x2, hs
+; -O1:    stxp w11, x10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i128 %value acquire, align 16
     ret i128 %r
 }
@@ -8349,20 +8349,20 @@ define dso_local i128 @atomicrmw_umin_i128_aligned_release(ptr %ptr, i128 %value
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, hs
 ; -O0:    csel x14, x11, x8, hs
-; -O0:    ldxp x10, x12, [x9]
+; -O0:    ldxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umin_i128_aligned_release:
-; -O1:    ldxp x1, x0, [x8]
+; -O1:    ldxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, hs
-; -O1:    csel x10, x1, x3, hs
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, hs
+; -O1:    csel x10, x8, x2, hs
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i128 %value release, align 16
     ret i128 %r
 }
@@ -8372,20 +8372,20 @@ define dso_local i128 @atomicrmw_umin_i128_aligned_acq_rel(ptr %ptr, i128 %value
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, hs
 ; -O0:    csel x14, x11, x8, hs
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umin_i128_aligned_acq_rel:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, hs
-; -O1:    csel x10, x1, x3, hs
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, hs
+; -O1:    csel x10, x8, x2, hs
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i128 %value acq_rel, align 16
     ret i128 %r
 }
@@ -8395,20 +8395,20 @@ define dso_local i128 @atomicrmw_umin_i128_aligned_seq_cst(ptr %ptr, i128 %value
 ; -O0:    subs x12, x8, x11
 ; -O0:    csel x15, x13, x10, hs
 ; -O0:    csel x14, x11, x8, hs
-; -O0:    ldaxp x10, x12, [x9]
+; -O0:    ldaxp x12, x10, [x9]
 ; -O0:    cmp x10, x11
 ; -O0:    cmp x12, x13
-; -O0:    stlxp w8, x14, x15, [x9]
-; -O0:    stlxp w8, x10, x12, [x9]
+; -O0:    stlxp w8, x15, x14, [x9]
+; -O0:    stlxp w8, x12, x10, [x9]
 ; -O0:    subs x12, x12, x13
 ; -O0:    ccmp x10, x11, #0, eq
 ;
 ; -O1-LABEL: atomicrmw_umin_i128_aligned_seq_cst:
-; -O1:    ldaxp x1, x0, [x8]
+; -O1:    ldaxp x8, x1, [x0]
 ; -O1:    cmp x3, x1
-; -O1:    csel x9, x0, x2, hs
-; -O1:    csel x10, x1, x3, hs
-; -O1:    stlxp w11, x10, x9, [x8]
+; -O1:    csel x9, x1, x3, hs
+; -O1:    csel x10, x8, x2, hs
+; -O1:    stlxp w11, x10, x9, [x0]
     %r = atomicrmw umin ptr %ptr, i128 %value seq_cst, align 16
     ret i128 %r
 }

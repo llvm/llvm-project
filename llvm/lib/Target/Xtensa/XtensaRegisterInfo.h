@@ -20,8 +20,8 @@
 #include "XtensaGenRegisterInfo.inc"
 
 namespace llvm {
-class TargetRegisterClass;
-class XtensaInstrInfo;
+class MCRegisterClass;
+using TargetRegisterClass = MCRegisterClass;
 class XtensaSubtarget;
 
 class XtensaRegisterInfo : public XtensaGenRegisterInfo {

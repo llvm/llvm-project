@@ -14,6 +14,7 @@
 #include "lldb/API/SBDebugger.h"
 #include "lldb/API/SBEnvironment.h"
 #include "lldb/API/SBError.h"
+#include "lldb/API/SBExecutionContext.h"
 #include "lldb/API/SBFileSpec.h"
 #include "lldb/API/SBLineEntry.h"
 #include "lldb/API/SBTarget.h"
@@ -23,49 +24,47 @@
 #include "llvm/Support/JSON.h"
 #include "llvm/Support/ScopedPrinter.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Telemetry/Telemetry.h"
 #include <chrono>
 #include <string>
+#include <utility>
 
 namespace lldb_dap {
 
 /// Run a list of LLDB commands in the LLDB command interpreter.
 ///
-/// All output from every command, including the prompt + the command
-/// is returned in the std::string return value.
+/// The prompt and each shown command with its output are written to \a strm;
+/// nothing is written if no command is shown. Not thread safe, the caller must
+/// handle the syncronisation.
+///
 ///
 /// \param[in] debugger
 ///     The debugger that will execute the lldb commands.
 ///
-/// \param[in] mutex
-///     The mutex protecting this target.
-///
-/// \param[in] prefix
-///     A string that will be printed into \a strm prior to emitting
-///     the prompt + command and command output. Can be NULL.
-///
 /// \param[in] commands
 ///     An array of LLDB commands to execute.
 ///
-/// \param[out] required_command_failed
-///     If parsing of command directives is enabled, this variable is set to
-///     \b true if one of the commands prefixed with \b ! fails.
+/// \param[in] context
+///     The execution context the commands run in.
 ///
-/// \param[in] parse_command_directives
-///     If \b false, then command prefixes like \b ! or \b ? are not parsed and
-///     each command is executed verbatim.
+/// \param[in] stop_on_error
+///     If \b true, a failing command stops the list. A failing command
+///     prefixed with \b ! always does.
 ///
-/// \param[in] echo_commands
-///     If \b true, the command are echoed to the stream.
+/// \param[in] quiet
+///     If \b true, every command is quiet on success, as if prefixed with
+///     \b ?, so only failing commands are written.
+///
+/// \param[out] strm
+///     The stream the commands and their output are written to.
 ///
 /// \return
-///     A std::string that contains the prefix and all commands and
-///     command output.
-std::string RunLLDBCommands(lldb::SBDebugger &debugger, lldb::SBMutex mutex,
-                            llvm::StringRef prefix,
-                            const llvm::ArrayRef<protocol::String> &commands,
-                            bool &required_command_failed,
-                            bool parse_command_directives = true,
-                            bool echo_commands = false);
+///     An error naming the command that stopped the list and LLDB's message.
+llvm::Error RunLLDBCommands(lldb::SBDebugger &debugger,
+                            llvm::ArrayRef<protocol::String> commands,
+                            lldb::SBExecutionContext context,
+                            bool stop_on_error, bool quiet,
+                            llvm::raw_ostream &strm);
 
 /// Check if a thread has a stop reason.
 ///
@@ -139,26 +138,22 @@ std::string GetSBFileSpecPath(const lldb::SBFileSpec &file_spec);
 lldb::SBLineEntry GetLineEntryForAddress(lldb::SBTarget &target,
                                          const lldb::SBAddress &address);
 
-/// Helper for sending telemetry to lldb server, if client-telemetry is enabled.
-class TelemetryDispatcher {
+namespace detail {
+
+template <bool Enabled = llvm::telemetry::Config::BuildTimeEnableTelemetry>
+class TelemetryDispatcherImpl {
 public:
-  TelemetryDispatcher(lldb::SBDebugger *debugger) {
-    m_telemetry_json = llvm::json::Object();
+  TelemetryDispatcherImpl(lldb::SBDebugger *debugger) : debugger(debugger) {
     m_telemetry_json.try_emplace(
         "start_time",
         std::chrono::steady_clock::now().time_since_epoch().count());
-    this->debugger = debugger;
   }
 
-  void Set(std::string key, std::string value) {
-    m_telemetry_json.try_emplace(key, value);
+  template <typename T> void Set(llvm::StringRef key, T &&value) {
+    m_telemetry_json.try_emplace(key, std::forward<T>(value));
   }
 
-  void Set(std::string key, int64_t value) {
-    m_telemetry_json.try_emplace(key, value);
-  }
-
-  ~TelemetryDispatcher() {
+  ~TelemetryDispatcherImpl() {
     m_telemetry_json.try_emplace(
         "end_time",
         std::chrono::steady_clock::now().time_since_epoch().count());
@@ -175,6 +170,18 @@ private:
   llvm::json::Object m_telemetry_json;
   lldb::SBDebugger *debugger;
 };
+
+template <> class TelemetryDispatcherImpl<false> {
+public:
+  TelemetryDispatcherImpl(lldb::SBDebugger *) {}
+  template <typename T> void Set(llvm::StringRef, T &&) {}
+};
+
+} // namespace detail
+
+/// Helper for sending telemetry to lldb server, if built with telemetry and
+/// client-telemetry is enabled.
+using TelemetryDispatcher = detail::TelemetryDispatcherImpl<>;
 
 /// RAII utility to put the debugger temporarily  into synchronous mode.
 class ScopeSyncMode {

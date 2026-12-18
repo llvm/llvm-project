@@ -17,6 +17,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -26,6 +27,7 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSet.h"
+#include "llvm/ADT/iterator.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/GlobalValue.h"
@@ -41,6 +43,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -77,11 +80,32 @@ struct CalleeInfo {
   LLVM_PREFERRED_TYPE(bool)
   uint32_t HasTailCall : 1;
 
+  // True if at least one of the calls to the callee is an indirect call, i.e.
+  // the edge was added for a profiled indirect call target (from value profile
+  // metadata) or for a possible target from !callees metadata.
+  LLVM_PREFERRED_TYPE(bool)
+  uint32_t HasIndirectCall : 1;
+
+  // True if the thin link determined that at least a declaration of the callee
+  // must be available in any module containing the caller (including any
+  // module the caller is imported into), e.g. so that the ThinLTO backend can
+  // perform MemProf ICP to it. If the callee definition is not imported into
+  // such a module, a declaration is imported instead. This is only computed
+  // and used within the thin link, and is not serialized.
+  // Note that keeping this in-memory only information here does not increase
+  // the size of CalleeInfo, since it fits in the existing bit-field storage.
+  // If that changes, it could instead be tracked in a side structure computed
+  // by the thin link MemProf context disambiguation and passed to the function
+  // importer.
+  LLVM_PREFERRED_TYPE(bool)
+  uint32_t RequiresDeclImport : 1;
+
   CalleeInfo()
       : Hotness(static_cast<uint32_t>(HotnessType::Unknown)),
-        HasTailCall(false) {}
-  explicit CalleeInfo(HotnessType Hotness, bool HasTC)
-      : Hotness(static_cast<uint32_t>(Hotness)), HasTailCall(HasTC) {}
+        HasTailCall(false), HasIndirectCall(false), RequiresDeclImport(false) {}
+  explicit CalleeInfo(HotnessType Hotness, bool HasTC, bool HasIC = false)
+      : Hotness(static_cast<uint32_t>(Hotness)), HasTailCall(HasTC),
+        HasIndirectCall(HasIC), RequiresDeclImport(false) {}
 
   void updateHotness(const HotnessType OtherHotness) {
     Hotness = std::max(Hotness, static_cast<uint32_t>(OtherHotness));
@@ -90,6 +114,14 @@ struct CalleeInfo {
   bool hasTailCall() const { return HasTailCall; }
 
   void setHasTailCall(const bool HasTC) { HasTailCall = HasTC; }
+
+  bool hasIndirectCall() const { return HasIndirectCall; }
+
+  void setHasIndirectCall(const bool HasIC) { HasIndirectCall = HasIC; }
+
+  bool requiresDeclImport() const { return RequiresDeclImport; }
+
+  void setRequiresDeclImport(const bool RI) { RequiresDeclImport = RI; }
 
   HotnessType getHotness() const { return HotnessType(Hotness); }
 };
@@ -181,13 +213,93 @@ private:
 };
 
 /// Map from global value GUID to corresponding summary structures. Use a
-/// std::map rather than a DenseMap so that pointers to the map's value_type
-/// (which are used by ValueInfo) are not invalidated by insertion. Also it will
-/// likely incur less overhead, as the value type is not very small and the size
-/// of the map is unknown, resulting in inefficiencies due to repeated
-/// insertions and resizing.
-using GlobalValueSummaryMapTy =
-    std::map<GlobalValue::GUID, GlobalValueSummaryInfo>;
+/// DenseMap for O(1) lookup and a std::deque for storage. std::deque
+/// guarantees that pointers to elements are not invalidated by push_back,
+/// which is required because ValueInfo stores a raw pointer to elements of
+/// this container.
+class GlobalValueSummaryMap {
+public:
+  using key_type = GlobalValue::GUID;
+  using mapped_type = GlobalValueSummaryInfo;
+  using value_type = std::pair<key_type, mapped_type>;
+  using iterator = std::deque<value_type>::iterator;
+  using const_iterator = std::deque<value_type>::const_iterator;
+  using size_type = std::deque<value_type>::size_type;
+
+private:
+  /// Vector of pointers into Storage, used for key-sorted iteration.
+  using SortedEntriesVec = SmallVector<const value_type *, 0>;
+
+  DenseMap<key_type, unsigned> Map;
+  std::deque<value_type> Storage;
+
+public:
+  template <typename... Ts>
+  std::pair<iterator, bool> try_emplace(key_type Key, Ts &&...Args) {
+    auto Res = Map.try_emplace(Key, Storage.size());
+    if (Res.second) {
+      Storage.emplace_back(std::piecewise_construct, std::forward_as_tuple(Key),
+                           std::forward_as_tuple(std::forward<Ts>(Args)...));
+      return {std::prev(Storage.end()), true};
+    }
+    return {Storage.begin() + Res.first->second, false};
+  }
+
+  iterator find(key_type Key) {
+    auto It = Map.find(Key);
+    return It == Map.end() ? Storage.end() : Storage.begin() + It->second;
+  }
+
+  const_iterator find(key_type Key) const {
+    auto It = Map.find(Key);
+    return It == Map.end() ? Storage.end() : Storage.begin() + It->second;
+  }
+
+  iterator begin() { return Storage.begin(); }
+  const_iterator begin() const { return Storage.begin(); }
+  iterator end() { return Storage.end(); }
+  const_iterator end() const { return Storage.end(); }
+  size_type size() const { return Storage.size(); }
+  bool empty() const { return Storage.empty(); }
+
+  /// An owning range over the entries sorted by key, yielding each entry by
+  /// reference.
+  class SortedEntriesRange {
+    SortedEntriesVec Entries;
+
+  public:
+    using iterator = pointee_iterator<SortedEntriesVec::const_iterator>;
+
+    explicit SortedEntriesRange(SortedEntriesVec Entries)
+        : Entries(std::move(Entries)) {}
+
+    iterator begin() const { return iterator(Entries.begin()); }
+    iterator end() const { return iterator(Entries.end()); }
+    size_t size() const { return Entries.size(); }
+    bool empty() const { return Entries.empty(); }
+  };
+
+  /// Return an owning range over the entries sorted by key. Storage is in
+  /// insertion order; some serialization paths and tests rely on key-sorted
+  /// iteration.
+  SortedEntriesRange sortedRange() const {
+    return SortedEntriesRange(getSortedEntries());
+  }
+
+private:
+  SortedEntriesVec getSortedEntries() const {
+    SortedEntriesVec Sorted;
+    Sorted.reserve(Storage.size());
+    for (const auto &E : Storage)
+      Sorted.push_back(&E);
+    llvm::sort(Sorted, [](const auto *A, const auto *B) {
+      return A->first < B->first;
+    });
+    return Sorted;
+  }
+};
+
+using GlobalValueSummaryMapTy = GlobalValueSummaryMap;
 
 /// Struct that holds a reference to a particular GUID in a global value
 /// summary.
@@ -271,8 +383,6 @@ struct ValueInfo {
 
   /// Checks if all copies are eligible for auto-hiding (have flag set).
   LLVM_ABI bool canAutoHide() const;
-
-  LLVM_ABI bool noRenameOnPromotion() const;
 };
 
 inline raw_ostream &operator<<(raw_ostream &OS, const ValueInfo &VI) {
@@ -747,13 +857,6 @@ public:
   /// <CalleeValueInfo, CalleeInfo> call edge pair.
   using EdgeTy = std::pair<ValueInfo, CalleeInfo>;
 
-  /// Types for -force-summary-edges-cold debugging option.
-  enum ForceSummaryHotnessType : unsigned {
-    FSHT_None,
-    FSHT_AllNonCritical,
-    FSHT_All
-  };
-
   /// An "identifier" for a virtual function. This contains the type identifier
   /// represented as a GUID and the offset from the address point to the virtual
   /// function pointer, where "address point" is as defined in the Itanium ABI:
@@ -820,6 +923,12 @@ public:
     // if this bit is off, the function might be reachable or unreachable.
     unsigned MustBeUnreachable : 1;
 
+    // Indicate if a function has a basic block whose address is taken by a
+    // non-callbr user (e.g. a computed-goto jump table in a global variable).
+    // Cloning such a function is unsafe because CloneFunction only remaps
+    // block addresses used within the function body.
+    unsigned HasEscapingBlockAddress : 1;
+
     FFlags &operator&=(const FFlags &RHS) {
       this->ReadNone &= RHS.ReadNone;
       this->ReadOnly &= RHS.ReadOnly;
@@ -831,6 +940,7 @@ public:
       this->MayThrow &= RHS.MayThrow;
       this->HasUnknownCall &= RHS.HasUnknownCall;
       this->MustBeUnreachable &= RHS.MustBeUnreachable;
+      this->HasEscapingBlockAddress &= RHS.HasEscapingBlockAddress;
       return *this;
     }
 
@@ -838,7 +948,7 @@ public:
       return this->ReadNone | this->ReadOnly | this->NoRecurse |
              this->ReturnDoesNotAlias | this->NoInline | this->AlwaysInline |
              this->NoUnwind | this->MayThrow | this->HasUnknownCall |
-             this->MustBeUnreachable;
+             this->MustBeUnreachable | this->HasEscapingBlockAddress;
     }
 
     operator std::string() {
@@ -855,6 +965,7 @@ public:
       OS << ", mayThrow: " << this->MayThrow;
       OS << ", hasUnknownCall: " << this->HasUnknownCall;
       OS << ", mustBeUnreachable: " << this->MustBeUnreachable;
+      OS << ", hasEscapingBlockAddress: " << this->HasEscapingBlockAddress;
       OS << ")";
       return Output;
     }
@@ -1269,6 +1380,7 @@ struct WholeProgramDevirtResolution {
     BranchFunnel, ///< When retpoline mitigation is enabled, use a branch funnel
                   ///< that is defined in the merged module. Otherwise same as
                   ///< Indir.
+    Speculative,  ///< Speculative devirtualization
   } TheKind = Indir;
 
   std::string SingleImplName;
@@ -1480,8 +1592,11 @@ private:
   /// Indicates that we have whole program visibility.
   bool WithWholeProgramVisibility = false;
 
-  /// Indicates that summary-based synthetic entry count propagation has run
-  bool HasSyntheticEntryCounts = false;
+  /// Indicates that speculative devirtualization was enabled during the thin
+  /// link, so that backends (including distributed ThinLTO backends, which do
+  /// not see the option) apply the speculative resolutions recorded in the
+  /// index and keep the public type tests needed to find the call sites.
+  bool WithSpeculativeDevirt = false;
 
   /// Indicates that we linked with allocator supporting hot/cold new operators.
   bool WithSupportsHotColdNew = false;
@@ -1509,16 +1624,29 @@ private:
   // some were not. Set when the combined index is created during the thin link.
   bool PartiallySplitLTOUnits = false;
 
+  // True if the current LTO link contains ThinLTO modules. This flag is not
+  // serialized/deserialized to/from bitcode, its value is only meaningful
+  // during the LTO link when Hybrid/ThinLTO is used.
+  bool HasThinLTOModules = false;
+
   /// True if some of the FunctionSummary contains a ParamAccess.
   bool HasParamAccess = false;
 
   CfiFunctionIndex CfiFunctionDefs;
   CfiFunctionIndex CfiFunctionDecls;
 
+public:
+  struct SectionInfo {
+    StringRef OutputSectionName;
+  };
+
+private:
+  MapVector<GlobalValue::GUID, SectionInfo> SectionInfos;
+
   // Used in cases where we want to record the name of a global, but
   // don't have the string owned elsewhere (e.g. the Strtab on a module).
   BumpPtrAllocator Alloc;
-  StringSaver Saver;
+  UniqueStringSaver Saver;
 
   // The total number of basic blocks in the module in the per-module summary or
   // the total number of basic blocks in the LTO unit in the combined index.
@@ -1544,7 +1672,7 @@ private:
 
   GlobalValueSummaryMapTy::value_type *
   getOrInsertValuePtr(GlobalValue::GUID GUID) {
-    return &*GlobalValueMap.emplace(GUID, GlobalValueSummaryInfo(HaveGVs))
+    return &*GlobalValueMap.try_emplace(GUID, GlobalValueSummaryInfo(HaveGVs))
                  .first;
   }
 
@@ -1583,6 +1711,11 @@ public:
   const_gvsummary_iterator end() const { return GlobalValueMap.end(); }
   size_t size() const { return GlobalValueMap.size(); }
 
+  GlobalValueSummaryMapTy::SortedEntriesRange
+  sortedGlobalValueSummariesRange() const {
+    return GlobalValueMap.sortedRange();
+  }
+
   const std::vector<uint64_t> &stackIds() const { return StackIds; }
 
   unsigned addOrGetStackIdIndex(uint64_t StackId) {
@@ -1606,6 +1739,14 @@ public:
     assert(StackIdToIndex.size() == StackIds.size());
     StackIdToIndex.clear();
     StackIds.shrink_to_fit();
+  }
+
+  const MapVector<GlobalValue::GUID, SectionInfo> &sectionInfos() const {
+    return SectionInfos;
+  }
+
+  MapVector<GlobalValue::GUID, SectionInfo> &sectionInfos() {
+    return SectionInfos;
   }
 
   /// Convenience function for doing a DFS on a ValueInfo. Marks the function in
@@ -1687,6 +1828,9 @@ public:
   bool withWholeProgramVisibility() const { return WithWholeProgramVisibility; }
   void setWithWholeProgramVisibility() { WithWholeProgramVisibility = true; }
 
+  bool withSpeculativeDevirt() const { return WithSpeculativeDevirt; }
+  void setWithSpeculativeDevirt() { WithSpeculativeDevirt = true; }
+
   bool isReadOnly(const GlobalVarSummary *GVS) const {
     return WithAttributePropagation && GVS->maybeReadOnly();
   }
@@ -1712,6 +1856,9 @@ public:
 
   bool partiallySplitLTOUnits() const { return PartiallySplitLTOUnits; }
   void setPartiallySplitLTOUnits() { PartiallySplitLTOUnits = true; }
+
+  bool hasThinLTOModules() const { return HasThinLTOModules; }
+  void setHasThinLTOModules() { HasThinLTOModules = true; }
 
   bool hasParamAccess() const { return HasParamAccess; }
 
@@ -1750,12 +1897,19 @@ public:
     return ValueInfo(HaveGVs, VP);
   }
 
-  /// Return a ValueInfo for \p GV and mark it as belonging to GV.
-  ValueInfo getOrInsertValueInfo(const GlobalValue *GV) {
+  /// Return a ValueInfo for \p GV with GUID \p GUID and mark it as belonging to
+  /// GV.
+  ValueInfo getOrInsertValueInfo(const GlobalValue *GV,
+                                 GlobalValue::GUID GUID) {
     assert(HaveGVs);
-    auto VP = getOrInsertValuePtr(GV->getGUID());
+    auto VP = getOrInsertValuePtr(GUID);
     VP->second.U.GV = GV;
     return ValueInfo(HaveGVs, VP);
+  }
+
+  /// Return a ValueInfo for \p GV and mark it as belonging to GV.
+  ValueInfo getOrInsertValueInfo(const GlobalValue *GV) {
+    return getOrInsertValueInfo(GV, GV->getGUID());
   }
 
   /// Return the GUID for \p OriginalId in the OidGuidMap.

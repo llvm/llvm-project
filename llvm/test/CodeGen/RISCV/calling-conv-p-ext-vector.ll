@@ -206,7 +206,7 @@ define <8 x i8> @test_call_v8i8(<8 x i8> %a, <8 x i8> %b) {
 ; RV32-NEXT:    .cfi_offset ra, -4
 ; RV32-NEXT:    mv a4, a1
 ; RV32-NEXT:    mv a5, a0
-; RV32-NEXT:    padd.dw a0, a2, zero
+; RV32-NEXT:    mvd a0, a2
 ; RV32-NEXT:    mv a2, a5
 ; RV32-NEXT:    mv a3, a4
 ; RV32-NEXT:    call external_v8i8
@@ -256,10 +256,10 @@ define <16 x i8> @test_call_v16i8(<16 x i8> %a, <16 x i8> %b) {
 ; RV32-NEXT:    lw t0, 8(a1)
 ; RV32-NEXT:    lw a1, 12(a1)
 ; RV32-NEXT:    mv s0, a0
-; RV32-NEXT:    sw a2, 0(sp)
-; RV32-NEXT:    sw a7, 4(sp)
 ; RV32-NEXT:    sw t0, 8(sp)
 ; RV32-NEXT:    sw a1, 12(sp)
+; RV32-NEXT:    sw a7, 4(sp)
+; RV32-NEXT:    sw a2, 0(sp)
 ; RV32-NEXT:    addi a0, sp, 32
 ; RV32-NEXT:    addi a1, sp, 16
 ; RV32-NEXT:    mv a2, sp

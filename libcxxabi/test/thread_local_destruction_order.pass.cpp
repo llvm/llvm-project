@@ -8,8 +8,7 @@
 
 // UNSUPPORTED: c++03
 // UNSUPPORTED: no-threads
-
-// XFAIL: LIBCXX-FREEBSD-FIXME
+// UNSUPPORTED: no-thread-local
 
 // TODO: This test does start working with newer updates of the mingw-w64
 // toolchain, when it includes the following commit:

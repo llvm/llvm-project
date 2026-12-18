@@ -11,6 +11,7 @@
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Object/BBAddrMap.h"
 #include "llvm/Object/Decompressor.h"
+#include "llvm/Object/Error.h"
 #include "llvm/Support/Compiler.h"
 
 using namespace llvm;
@@ -183,6 +184,13 @@ StringRef llvm::object::getELFRelocationTypeName(uint32_t Machine,
       break;
     }
     break;
+  case ELF::EM_NANOMIPS:
+    switch (Type) {
+#include "llvm/BinaryFormat/ELFRelocs/NanoMips.def"
+    default:
+      break;
+    }
+    break;
   default:
     break;
   }
@@ -248,6 +256,8 @@ uint32_t llvm::object::getELFRelativeRelocationType(uint32_t Machine) {
     break;
   case ELF::EM_LOONGARCH:
     return ELF::R_LARCH_RELATIVE;
+  case ELF::EM_NANOMIPS:
+    return ELF::R_NANOMIPS_RELATIVE;
   default:
     break;
   }
@@ -336,6 +346,7 @@ StringRef llvm::object::getELFSectionTypeName(uint32_t Machine, unsigned Type) {
     STRINGIFY_ENUM_CASE(ELF, SHT_LLVM_JT_SIZES)
     STRINGIFY_ENUM_CASE(ELF, SHT_LLVM_CFI_JUMP_TABLE)
     STRINGIFY_ENUM_CASE(ELF, SHT_LLVM_CALL_GRAPH);
+    STRINGIFY_ENUM_CASE(ELF, SHT_LLVM_DYNDBG_ELF);
     STRINGIFY_ENUM_CASE(ELF, SHT_GNU_SFRAME);
     STRINGIFY_ENUM_CASE(ELF, SHT_GNU_ATTRIBUTES);
     STRINGIFY_ENUM_CASE(ELF, SHT_GNU_HASH);
@@ -588,6 +599,24 @@ std::string ELFFile<ELFT>::getDynamicTagAsString(unsigned Arch,
 #undef RISCV_DYNAMIC_TAG
     }
     break;
+
+  case ELF::EM_SPARC:
+  case ELF::EM_SPARC32PLUS:
+  case ELF::EM_SPARCV9:
+    switch (Type) {
+#define SPARC_DYNAMIC_TAG(name, value) DYNAMIC_STRINGIFY_ENUM(name, value)
+#include "llvm/BinaryFormat/DynamicTags.def"
+#undef SPARC_DYNAMIC_TAG
+    }
+    break;
+
+  case ELF::EM_X86_64:
+    switch (Type) {
+#define X86_64_DYNAMIC_TAG(name, value) DYNAMIC_STRINGIFY_ENUM(name, value)
+#include "llvm/BinaryFormat/DynamicTags.def"
+#undef X86_64_DYNAMIC_TAG
+    }
+    break;
   }
 #undef DYNAMIC_TAG
   switch (Type) {
@@ -598,6 +627,8 @@ std::string ELFFile<ELFT>::getDynamicTagAsString(unsigned Arch,
 #define PPC_DYNAMIC_TAG(name, value)
 #define PPC64_DYNAMIC_TAG(name, value)
 #define RISCV_DYNAMIC_TAG(name, value)
+#define SPARC_DYNAMIC_TAG(name, value)
+#define X86_64_DYNAMIC_TAG(name, value)
 // Also ignore marker tags such as DT_HIOS (maps to DT_VERNEEDNUM), etc.
 #define DYNAMIC_TAG_MARKER(name, value)
 #define DYNAMIC_TAG(name, value) case value: return #name;
@@ -609,6 +640,8 @@ std::string ELFFile<ELFT>::getDynamicTagAsString(unsigned Arch,
 #undef PPC_DYNAMIC_TAG
 #undef PPC64_DYNAMIC_TAG
 #undef RISCV_DYNAMIC_TAG
+#undef SPARC_DYNAMIC_TAG
+#undef X86_64_DYNAMIC_TAG
 #undef DYNAMIC_TAG_MARKER
 #undef DYNAMIC_STRINGIFY_ENUM
   default:
@@ -728,12 +761,13 @@ ELFFile<ELFT>::toMappedAddr(uint64_t VAddr, WarningHandler WarnHandler) const {
 class ELFBBAddrMapAddressExtractor : public AddressExtractor {
   bool IsRelocatable;
   // Maps the offset of each address field in the BB addr map section to the
-  // resolved function address (the relocation addend).
-  DenseMap<uint64_t, uint64_t> FunctionOffsetTranslations;
+  // resolved function address (the relocation addend). A value of std::nullopt
+  // means that an implicit addend is stored in-place (to support REL).
+  DenseMap<uint64_t, std::optional<uint64_t>> FunctionOffsetTranslations;
 
   ELFBBAddrMapAddressExtractor(
       const DataExtractor &Data, unsigned AddressSize, bool IsRelocatable,
-      DenseMap<uint64_t, uint64_t> FunctionOffsetTranslations)
+      DenseMap<uint64_t, std::optional<uint64_t>> FunctionOffsetTranslations)
       : AddressExtractor(Data, AddressSize), IsRelocatable(IsRelocatable),
         FunctionOffsetTranslations(std::move(FunctionOffsetTranslations)) {}
 
@@ -746,12 +780,13 @@ public:
     bool IsRelocatable = EF.getHeader().e_type == ELF::ET_REL;
 
     // Build relocation offset-to-addend map.
-    DenseMap<uint64_t, uint64_t> FunctionOffsetTranslations;
+    DenseMap<uint64_t, std::optional<uint64_t>> FunctionOffsetTranslations;
     if (IsRelocatable && RelaSec) {
       assert(RelaSec &&
              "Can't read a SHT_LLVM_BB_ADDR_MAP section in a relocatable "
              "object file without providing a relocation section.");
-      if (RelaSec->sh_type == ELF::SHT_CREL) {
+      switch (RelaSec->sh_type) {
+      case ELF::SHT_CREL: {
         Expected<typename ELFFile<ELFT>::RelsOrRelas> Relas =
             EF.crels(*RelaSec);
         if (!Relas)
@@ -760,7 +795,20 @@ public:
                              toString(Relas.takeError()));
         for (typename ELFFile<ELFT>::Elf_Rela Rela : std::get<1>(*Relas))
           FunctionOffsetTranslations[Rela.r_offset] = Rela.r_addend;
-      } else {
+        break;
+      }
+      case ELF::SHT_REL: {
+        Expected<typename ELFFile<ELFT>::Elf_Rel_Range> Rels =
+            EF.rels(*RelaSec);
+        if (!Rels)
+          return createError("unable to read REL relocations for section" +
+                             describe(EF, Sec) + ": " +
+                             toString(Rels.takeError()));
+        for (typename ELFFile<ELFT>::Elf_Rel Rel : *Rels)
+          FunctionOffsetTranslations[Rel.r_offset] = std::nullopt;
+        break;
+      }
+      default: {
         Expected<typename ELFFile<ELFT>::Elf_Rela_Range> Relas =
             EF.relas(*RelaSec);
         if (!Relas)
@@ -769,6 +817,8 @@ public:
                              toString(Relas.takeError()));
         for (typename ELFFile<ELFT>::Elf_Rela Rela : *Relas)
           FunctionOffsetTranslations[Rela.r_offset] = Rela.r_addend;
+        break;
+      }
       }
     }
 
@@ -788,7 +838,7 @@ public:
     if (FOTIterator == FunctionOffsetTranslations.end())
       return createError("failed to get relocation data for offset: " +
                          Twine::utohexstr(Offset));
-    return FOTIterator->second;
+    return FOTIterator->second.value_or(*AddressOrErr);
   }
 };
 

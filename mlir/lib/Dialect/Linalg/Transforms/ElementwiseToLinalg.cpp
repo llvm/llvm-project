@@ -14,10 +14,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTELEMENTWISETOLINALGPASS
 #include "mlir/Dialect/Linalg/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
@@ -142,10 +140,11 @@ struct ConvertAnyElementwiseMappableOpOnRankedTensors : public RewritePattern {
               llvm::map_to_vector<6>(op->getResultTypes(), [](Type type) {
                 return cast<TensorType>(type).getElementType();
               });
-          Operation *scalarOp =
-              builder.create(loc, op->getName().getIdentifier(),
-                             regionArgs.take_front(op->getNumOperands()),
-                             resultEltTys, op->getAttrs());
+          Operation *scalarOp = builder.insert(Operation::create(
+              loc, op->getName(), resultEltTys,
+              regionArgs.take_front(op->getNumOperands()),
+              op->getDiscardableAttrDictionary(), op->getPropertiesStorage(),
+              /*successors=*/{}, /*numRegions=*/0));
           linalg::YieldOp::create(builder, loc, scalarOp->getResults());
         });
     return success();

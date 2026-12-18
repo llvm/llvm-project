@@ -379,8 +379,8 @@ public:
 
   uint64_t getLDSTAddr() const;
 
-  static bool classof(const SectionBase *d) {
-    return d->kind() == InputSectionBase::Synthetic && d->name == ".text.patch";
+  static bool classof(const InputSection *d) {
+    return d->kind() == InputSection::Synthetic && d->name() == ".text.patch";
   }
 
   // The Section we are patching.
@@ -445,7 +445,7 @@ void AArch64Err843419Patcher::init() {
         continue;
       if (!def->isSection() && !isCodeMapSymbol(def) && !isDataMapSymbol(def))
         continue;
-      if (auto *sec = dyn_cast_or_null<InputSection>(def->section)) {
+      if (auto *sec = def->section; sec && sec->isDirectToOS()) {
         if (def->isSection())
           sectionMap[sec].first = def;
         else if (sec->flags & SHF_EXECINSTR)
@@ -596,7 +596,9 @@ AArch64Err843419Patcher::patchInputSectionDescription(
         isec, std::make_pair(nullptr, SmallVector<Defined *, 0>{}));
     auto &[sectionSym, mapSyms] = it->second;
     if (inserted || sectionSym == nullptr)
-      sectionSym = addSyntheticLocal(ctx, "", STT_SECTION, 0, 0, *isec);
+      // Use STT_NOTYPE rather than STT_SECTION as we are running after
+      // all non OutputSection STT_SECTION symbols have been removed.
+      sectionSym = addSyntheticLocal(ctx, "", STT_NOTYPE, 0, 0, *isec);
 
     auto codeSym = mapSyms.begin();
     while (codeSym != mapSyms.end()) {

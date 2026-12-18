@@ -1260,8 +1260,7 @@ define i1 @iszero_d(double %x) {
 ; X64-LABEL: iszero_d:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movq %xmm0, %rax
-; X64-NEXT:    shlq %rax
-; X64-NEXT:    testq %rax, %rax
+; X64-NEXT:    addq %rax, %rax
 ; X64-NEXT:    sete %al
 ; X64-NEXT:    retq
 entry:
@@ -1397,8 +1396,7 @@ define i1 @iszero_d_strictfp(double %x) strictfp {
 ; X64-LABEL: iszero_d_strictfp:
 ; X64:       # %bb.0: # %entry
 ; X64-NEXT:    movq %xmm0, %rax
-; X64-NEXT:    shlq %rax
-; X64-NEXT:    testq %rax, %rax
+; X64-NEXT:    addq %rax, %rax
 ; X64-NEXT:    sete %al
 ; X64-NEXT:    retq
 entry:
@@ -1589,24 +1587,24 @@ define <4 x i1> @isnan_v4f_strictfp(<4 x float> %x) strictfp {
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    andl %ecx, %edx
 ; X86-NEXT:    cmpl $2139095041, %edx # imm = 0x7F800001
+; X86-NEXT:    setge %dl
+; X86-NEXT:    shlb $2, %dl
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-NEXT:    andl %ecx, %esi
+; X86-NEXT:    cmpl $2139095041, %esi # imm = 0x7F800001
 ; X86-NEXT:    setge %dh
-; X86-NEXT:    shlb $2, %dh
+; X86-NEXT:    shlb $3, %dh
+; X86-NEXT:    orb %dl, %dh
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-NEXT:    andl %ecx, %esi
 ; X86-NEXT:    cmpl $2139095041, %esi # imm = 0x7F800001
 ; X86-NEXT:    setge %dl
-; X86-NEXT:    shlb $3, %dl
-; X86-NEXT:    orb %dh, %dl
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
-; X86-NEXT:    andl %ecx, %esi
-; X86-NEXT:    cmpl $2139095041, %esi # imm = 0x7F800001
-; X86-NEXT:    setge %dh
 ; X86-NEXT:    andl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    cmpl $2139095041, %ecx # imm = 0x7F800001
 ; X86-NEXT:    setge %cl
 ; X86-NEXT:    addb %cl, %cl
-; X86-NEXT:    orb %dh, %cl
 ; X86-NEXT:    orb %dl, %cl
+; X86-NEXT:    orb %dh, %cl
 ; X86-NEXT:    movb %cl, (%eax)
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    .cfi_def_cfa_offset 4

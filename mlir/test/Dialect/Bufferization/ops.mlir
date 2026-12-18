@@ -5,12 +5,6 @@
   map = (d0, d1) -> (d0 : dense, d1 : compressed)
 }>
 
-// CHECK-LABEL: func @test_clone
-func.func @test_clone(%buf : memref<*xf32>) -> memref<*xf32> {
-  %clone = bufferization.clone %buf : memref<*xf32> to memref<*xf32>
-  return %clone : memref<*xf32>
-}
-
 // CHECK-LABEL: test_to_buffer
 func.func @test_to_buffer(%arg0: tensor<?xi64>, %arg1: tensor<*xi64>)
     -> (memref<?xi64, affine_map<(d0) -> (d0 + 7)>>, memref<*xi64, 1>) {
@@ -46,8 +40,8 @@ func.func @test_alloc_tensor_op(%t: tensor<?x5xf32>, %sz: index)
   %c100 = arith.constant 100 : index
   // CHECK: bufferization.alloc_tensor() size_hint=
   %6 = bufferization.alloc_tensor() size_hint=%c100 : tensor<100x100xf64, #CSR>
-  // CHECK: bufferization.alloc_tensor(%{{.+}}) {memory_space = "foo"} : tensor<?xf32>
-  %7 = bufferization.alloc_tensor(%sz) {memory_space = "foo"} : tensor<?xf32>
+  // CHECK: bufferization.alloc_tensor(%{{.+}}) <{memory_space = "foo"}> {escape = true} : tensor<?xf32>
+  %7 = bufferization.alloc_tensor(%sz) <{memory_space = "foo"}> {escape = true} : tensor<?xf32>
   return %1 : tensor<?x5xf32>
 }
 
@@ -82,6 +76,16 @@ func.func @test_dealloc_op(%arg0: memref<2xf32>, %arg1: memref<4xi32>,
   // CHECK: bufferization.dealloc
   bufferization.dealloc
   return %0#0, %0#1 : i1, i1
+}
+
+// CHECK-LABEL: func @test_buffer_like_dealloc
+func.func @test_buffer_like_dealloc(
+    %arg0: !test.test_memref<[4], f32>, %arg1: i1,
+    %arg2: !test.test_memref<[8], i32>) -> i1 {
+  // CHECK: bufferization.dealloc (%{{.*}} : !test.test_memref<[4], f32>) if (%{{.*}}) retain (%{{.*}} : !test.test_memref<[8], i32>)
+  %0 = bufferization.dealloc (%arg0 : !test.test_memref<[4], f32>) if (%arg1)
+    retain (%arg2 : !test.test_memref<[8], i32>)
+  return %0 : i1
 }
 
 // CHECK: func.func @test_builtin_custom_builtin_type_conversion
@@ -119,4 +123,16 @@ func.func @test_custom_builtin_custom_type_conversion(%t: !test.test_tensor<[42]
 
   // CHECK: return %[[tensor]]
   return %tensor : !test.test_tensor<[42], f32>
+}
+
+// CHECK-LABEL: func @test_unshaped_type_conversion
+func.func @test_unshaped_type_conversion(%t: !test.test_unshaped<f32>)
+    -> !test.test_unshaped<f32> {
+  // CHECK: bufferization.to_buffer %{{.*}} : !test.test_unshaped<f32> to memref<?xf32>
+  %buffer = bufferization.to_buffer %t
+    : !test.test_unshaped<f32> to memref<?xf32>
+  // CHECK: bufferization.to_tensor %{{.*}} : memref<?xf32> to !test.test_unshaped<f32>
+  %tensor = bufferization.to_tensor %buffer
+    : memref<?xf32> to !test.test_unshaped<f32>
+  return %tensor : !test.test_unshaped<f32>
 }
