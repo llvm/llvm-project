@@ -18,15 +18,16 @@
 ! RUN: not %flang_fc1 -emit-llvm -funwind-tables=3 -o - %s 2>&1 | FileCheck %s --check-prefix=INVALID
 
 ! As in clang, only definitions get uwtable: the declaration of ext has no
-! attributes.
+! attributes. Other attributes can follow uwtable, but the ASYNC check must
+! still reject uwtable(sync).
 ! ASYNC: define void @func_() #[[ATTRS:[0-9]+]]
 ! ASYNC: declare void @ext_(){{$}}
-! ASYNC: attributes #[[ATTRS]] = { {{.*}}uwtable }
+! ASYNC: attributes #[[ATTRS]] = { {{.*}}uwtable{{( .*)?}} }
 ! ASYNC: !{i32 7, !"uwtable", i32 2}
 
 ! SYNC: define void @func_() #[[ATTRS:[0-9]+]]
 ! SYNC: declare void @ext_(){{$}}
-! SYNC: attributes #[[ATTRS]] = { {{.*}}uwtable(sync) }
+! SYNC: attributes #[[ATTRS]] = { {{.*}}uwtable(sync){{.*}} }
 ! SYNC: !{i32 7, !"uwtable", i32 1}
 
 ! NONE: define void @func_()
