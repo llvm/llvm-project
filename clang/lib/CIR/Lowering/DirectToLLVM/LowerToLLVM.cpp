@@ -6867,18 +6867,18 @@ mlir::LogicalResult CIRToLLVMVTableTypeTestOpLowering::matchAndRewrite(
   if (!resultType)
     return emitTypeConversionError(op, op.getType());
 
-  mlir::MLIRContext *ctx = rewriter.getContext();
+  mlir::StringAttr typeIdName = op.getTypeIdAttr();
   auto typeId = mlir::LLVM::MetadataAsValueOp::create(
       rewriter, op.getLoc(),
-      mlir::LLVM::MDStringAttr::get(ctx, op.getTypeIdAttr()));
-  mlir::LLVM::CallIntrinsicOp call = replaceOpWithCallLLVMIntrinsicOp(
-      rewriter, op,
+      mlir::LLVM::MDStringAttr::get(rewriter.getContext(), typeIdName));
+  mlir::LLVM::CallIntrinsicOp call = createCallLLVMIntrinsicOp(
+      rewriter, op.getLoc(),
       op.getPublicVisibility() ? "llvm.public.type.test" : "llvm.type.test",
       resultType, {adaptor.getVptr(), typeId});
   // The distinct type id node is created when translating to LLVM IR.
   if (op.getInternal())
-    call->setAttr(cir::CIRDialect::getInternalTypeIdAttrName(),
-                  op.getTypeIdAttr());
+    call->setAttr(cir::CIRDialect::getInternalTypeIdAttrName(), typeIdName);
+  rewriter.replaceOp(op, call);
   return mlir::success();
 }
 
