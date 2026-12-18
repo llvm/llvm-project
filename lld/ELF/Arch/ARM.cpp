@@ -613,7 +613,7 @@ static void stateChangeWarning(Ctx &ctx, uint8_t *loc, RelType relt,
     // Section symbols must be defined and in a section. Users cannot change
     // the type. Use the section name as getName() returns an empty string.
     Warn(ctx) << place.loc << "branch and link relocation: " << relt
-              << " to STT_SECTION symbol " << cast<Defined>(s).section->name
+              << " to STT_SECTION symbol " << cast<Defined>(s).section->name()
               << " ; interworking not performed" << hint;
   } else {
     // Warn with hint on how to alter the symbol type.
@@ -1560,12 +1560,12 @@ template <typename ELFT> void elf::writeARMCmseImportLib(Ctx &ctx) {
   SmallVector<std::pair<std::unique_ptr<OutputSection>, SyntheticSection *>, 0>
       osIsPairs;
   osIsPairs.emplace_back(
-      std::make_unique<OutputSection>(ctx, strtab->name, 0, 0), strtab.get());
+      std::make_unique<OutputSection>(ctx, strtab->name(), 0, 0), strtab.get());
   osIsPairs.emplace_back(
-      std::make_unique<OutputSection>(ctx, impSymTab->name, 0, 0),
+      std::make_unique<OutputSection>(ctx, impSymTab->name(), 0, 0),
       impSymTab.get());
   osIsPairs.emplace_back(
-      std::make_unique<OutputSection>(ctx, shstrtab->name, 0, 0),
+      std::make_unique<OutputSection>(ctx, shstrtab->name(), 0, 0),
       shstrtab.get());
 
   llvm::sort(ctx.symtab->cmseSymMap, [&](const auto &a, const auto &b) {

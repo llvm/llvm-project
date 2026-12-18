@@ -6,19 +6,18 @@ load("//llvm:lit_test.bzl", "lit_test")
 
 licenses(["notice"])
 
-# These need an AVX host. lit-cpuid reports the host's features at test time,
-# and the tests are UNSUPPORTED on hosts without AVX.
 [
     lit_test(
-        name = "x86-64-ymm-%s.test.test" % operation,
-        srcs = ["x86-64-ymm-%s.test" % operation],
-        data = [
-            "Inputs/x86-ymm-%s.cpp" % operation,
+        name = "%s.test" % src,
+        srcs = [src],
+        data = glob([
+            "**/Inputs/**",
+        ]) + [
             "//lldb/test/Shell:lit_data",
         ],
     )
-    for operation in [
-        "read",
-        "write",
-    ]
+    for src in glob([
+        "*.test",
+        "Core/*.test",
+    ])
 ]

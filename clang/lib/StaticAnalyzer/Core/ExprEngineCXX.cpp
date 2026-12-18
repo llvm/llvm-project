@@ -235,9 +235,7 @@ SVal ExprEngine::computeObjectUnderConstruction(
         assert(RetE && "Void returns should not have a construction context");
         QualType ReturnTy = RetE->getType();
         QualType RegionTy = ACtx.getPointerType(ReturnTy);
-        return SVB.conjureSymbolVal(&TopLevelSymRegionTag, getCFGElementRef(),
-                                    getCurrStackFrame(), RegionTy,
-                                    getNumVisitedCurrent());
+        return SVB.conjureSymbolVal(RegionTy, &TopLevelSymRegionTag);
       }
       llvm_unreachable("Unhandled return value construction context!");
     }
@@ -957,8 +955,7 @@ void ExprEngine::VisitCXXNewExpr(const CXXNewExpr *CNE, ExplodedNode *Pred,
   // a custom global allocator.
   if (symVal.isUnknown()) {
     if (IsStandardGlobalOpNewFunction)
-      symVal = svalBuilder.getConjuredHeapSymbolVal(getCFGElementRef(), SF,
-                                                    CNE->getType(), blockCount);
+      symVal = svalBuilder.getConjuredHeapSymbolVal(CNE->getType());
     else
       symVal = svalBuilder.conjureSymbolVal(
           /*symbolTag=*/nullptr, getCFGElementRef(), SF, blockCount);
@@ -1091,8 +1088,7 @@ void ExprEngine::VisitCXXCatchStmt(const CXXCatchStmt *CS, ExplodedNode *Pred,
   }
 
   const StackFrame *SF = Pred->getStackFrame();
-  SVal V = svalBuilder.conjureSymbolVal(getCFGElementRef(), SF, VD->getType(),
-                                        getNumVisitedCurrent());
+  SVal V = svalBuilder.conjureSymbolVal(VD->getType());
   ProgramStateRef state = Pred->getState();
   state = state->bindLoc(state->getLValue(VD, SF), V, SF);
 

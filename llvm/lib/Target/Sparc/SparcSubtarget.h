@@ -75,6 +75,13 @@ public:
 
   bool enableMachineScheduler() const override;
 
+  /// Whether a LEON errata workaround is enabled. The workarounds depend on
+  /// which instructions follow each other in the layout.
+  bool hasLeonErrataWorkaround() const {
+    return insertNOPLoad() || fixTN0009() || fixTN0010() || fixTN0011() ||
+           fixTN0012() || fixTN0013();
+  }
+
 #define GET_SUBTARGETINFO_MACRO(ATTRIBUTE, DEFAULT, GETTER)                    \
   bool GETTER() const { return ATTRIBUTE; }
 #include "SparcGenSubtargetInfo.inc"
