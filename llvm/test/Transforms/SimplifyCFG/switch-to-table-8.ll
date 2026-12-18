@@ -8,10 +8,12 @@
 ; `optsize` we don't create a new global as the old one would stay too,
 ; increasing binary size.
 
-@table_optsize_extra_use = internal constant [8 x i8] c"\00\01\02\03\00\01\02\03"
+target datalayout = "n8:16:32:64"
+
+@table_optsize_extra_use = internal constant [16 x i8] c"\00\01\7F\03\00\01\7F\03\00\01\7F\03\00\01\7F\03"
 
 ;.
-; CHECK: @table_optsize_extra_use = internal constant [8 x i8] c"\00\01\02\03\00\01\02\03"
+; CHECK: @table_optsize_extra_use = internal constant [16 x i8] c"\00\01\7F\03\00\01\7F\03\00\01\7F\03\00\01\7F\03"
 ;.
 define i8 @optsize_load_extra_use(i64 %idx, ptr %out) optsize {
 ; CHECK-LABEL: define i8 @optsize_load_extra_use(
@@ -23,7 +25,7 @@ define i8 @optsize_load_extra_use(i64 %idx, ptr %out) optsize {
 ; CHECK-NEXT:    switch i8 [[V]], label %[[SW_DEFAULT:.*]] [
 ; CHECK-NEXT:      i8 0, label %[[EXIT:.*]]
 ; CHECK-NEXT:      i8 1, label %[[SW_BB2:.*]]
-; CHECK-NEXT:      i8 2, label %[[SW_BB3:.*]]
+; CHECK-NEXT:      i8 127, label %[[SW_BB3:.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       [[SW_BB2]]:
 ; CHECK-NEXT:    br label %[[EXIT]]
@@ -42,7 +44,7 @@ entry:
   switch i8 %v, label %sw.default [
   i8 0, label %sw.bb1
   i8 1, label %sw.bb2
-  i8 2, label %sw.bb3
+  i8 127, label %sw.bb3
   ]
 
 sw.bb1:
