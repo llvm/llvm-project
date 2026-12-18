@@ -119,7 +119,7 @@ public:
     return conservative;
   }
 
-  /// For Direct: whether a struct coercion can be flattened into
+  /// For Direct: whether a struct or tuple coercion can be flattened into
   /// individual register-width arguments.
   bool getCanFlatten() const {
     assert(kind == ArgKind::Direct && "canFlatten is valid only for Direct");

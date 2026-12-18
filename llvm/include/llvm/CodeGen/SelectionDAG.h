@@ -1189,6 +1189,20 @@ public:
   /// Return a POISON node. POISON does not have a useful SDLoc.
   SDValue getPOISON(EVT VT) { return getNode(ISD::POISON, SDLoc(), VT); }
 
+  /// If every value in \p Ops is UNDEF or POISON, return POISON of type \p VT
+  /// if they are all POISON, and UNDEF otherwise. Otherwise return SDValue().
+  SDValue foldAllUndefOrPoison(EVT VT, ArrayRef<SDValue> Ops) {
+    bool AllPoison = true;
+    for (SDValue Op : Ops) {
+      unsigned Opc = Op.getOpcode();
+      if (Opc != ISD::UNDEF && Opc != ISD::POISON)
+        return SDValue();
+      AllPoison &= Opc == ISD::POISON;
+    }
+
+    return AllPoison ? getPOISON(VT) : getUNDEF(VT);
+  }
+
   /// Return a node that represents the runtime scaling 'MulImm * RuntimeVL'.
   LLVM_ABI SDValue getVScale(const SDLoc &DL, EVT VT, APInt MulImm);
 

@@ -53,9 +53,9 @@ public:
   bool relaxOnce(int pass) const override;
   void relaxCFIJumpTables() const override;
   void applyBranchToBranchOpt() const override;
-  void scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                        unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override;
+  void scanSection(InputSection &sec, unsigned shard) override;
 
 private:
   void relaxTlsGdToLe(uint8_t *loc, const Relocation &rel, uint64_t val) const;
@@ -298,8 +298,9 @@ bool X86_64::deleteFallThruJmpInsn(InputSection &is,
   JmpInsnOpcode jInvert = invertJmpOpcode(jmpOpcodeB);
   if (jInvert == J_UNKNOWN)
     return false;
-  is.jumpInstrMod = make<JumpInstrMod>();
-  *is.jumpInstrMod = {rB.offset - 1, jInvert, 4};
+  auto *aux = make<RelaxAux>();
+  aux->jumpInstrMod = {rB.offset - 1, jInvert, 4};
+  is.setRelaxAux(aux);
   // Move R's values to rB except the offset.
   rB = {r.expr, r.type, rB.offset, r.addend, r.sym};
   // Cancel R
@@ -342,10 +343,10 @@ void X86_64::relaxCFIJumpTables() const {
         if (!sym || sym->isPreemptible || sym->isGnuIFunc() ||
             sym->value + r.addend != -4ull) // Usual addend for branch targets.
           return nullptr;
-        auto *target = dyn_cast_or_null<InputSection>(sym->section);
-        if (!target || sectionReplacements.count(target))
+        if (!sym->section || !sym->section->isDirectToOS())
           return nullptr;
-        return target;
+        auto *target = sym->section;
+        return sectionReplacements.count(target) ? nullptr : target;
       };
 
       // Figure out the movable section for the last entry. We do this first
@@ -638,8 +639,8 @@ RelType X86_64::getDynRel(RelType type) const {
   return R_X86_64_NONE;
 }
 
-void X86_64::scanSectionImpl(InputSectionBase &sec,
-                             ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
+void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
@@ -766,7 +767,7 @@ void X86_64::scanSectionImpl(InputSectionBase &sec,
                       [](auto &l, auto &r) { return l.offset < r.offset; });
 }
 
-void X86_64::scanSection(InputSectionBase &sec, unsigned shard) {
+void X86_64::scanSection(InputSection &sec, unsigned shard) {
   elf::scanSection1(*this, sec, shard);
 }
 
@@ -1505,9 +1506,9 @@ void X86_64::relocateAlloc(InputSection &sec, uint8_t *buf) const {
     const uint64_t val = sec.getRelocTargetVA(ctx, rel, secAddr + rel.offset);
     relocate(loc, rel, val);
   }
-  if (sec.jumpInstrMod) {
-    applyJumpInstrMod(buf + sec.jumpInstrMod->offset,
-                      sec.jumpInstrMod->original, sec.jumpInstrMod->size);
+  if (RelaxAux *aux = sec.relaxAux()) {
+    applyJumpInstrMod(buf + aux->jumpInstrMod.offset,
+                      aux->jumpInstrMod.original, aux->jumpInstrMod.size);
   }
 }
 

@@ -38,9 +38,11 @@ using SymbolAliasMap = DenseMap<SymbolStringPtr, SymbolAliasMapEntry>;
 class LLVM_ABI ReexportsMaterializationUnit : public MaterializationUnit {
 public:
   /// SourceJD is allowed to be nullptr, in which case the source JITDylib is
-  /// taken to be whatever JITDylib these definitions are materialized in (and
-  /// MatchNonExported has no effect). This is useful for defining aliases
-  /// within a JITDylib.
+  /// taken to be whatever JITDylib these definitions are materialized in. This
+  /// is useful for defining aliases within a JITDylib.
+  ///
+  /// SourceJDLookupFlags is used when looking up aliasees in the source
+  /// JITDylib (including when SourceJD is null).
   ///
   /// Note: Care must be taken that no sets of aliases form a cycle, as such
   ///       a cycle will result in a deadlock when any symbol in the cycle is
@@ -73,10 +75,16 @@ private:
 ///       {Qux, { Bar, JITSymbolFlags::Weak }}}))
 ///     return Err;
 /// \endcode
+///
+/// By default all symbols in the JITDylib, both hidden and exported, can be
+/// aliased. Clients can pass MatchExportedSymbolsOnly to restrict aliases to
+/// match only against the exported interface.
 inline std::unique_ptr<ReexportsMaterializationUnit>
-symbolAliases(SymbolAliasMap Aliases) {
+symbolAliases(SymbolAliasMap Aliases,
+              JITDylibLookupFlags SourceJDLookupFlags =
+                  JITDylibLookupFlags::MatchAllSymbols) {
   return std::make_unique<ReexportsMaterializationUnit>(
-      nullptr, JITDylibLookupFlags::MatchAllSymbols, std::move(Aliases));
+      nullptr, SourceJDLookupFlags, std::move(Aliases));
 }
 
 /// Create a materialization unit for re-exporting symbols from another JITDylib

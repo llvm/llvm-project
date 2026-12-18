@@ -3031,7 +3031,32 @@ void AArch64TargetLowering::computeKnownBitsForTargetNode(
     break;
   }
   case AArch64ISD::LSL_PRED:
-  case AArch64ISD::LSR_PRED:
+  case AArch64ISD::LSR_PRED: {
+    SDValue Pg = Op->getOperand(0);
+    if (!isAllActivePredicate(DAG, Pg))
+      break;
+
+    KnownBits KnownVal =
+        DAG.computeKnownBits(Op->getOperand(1), DemandedElts, Depth + 1);
+    KnownBits KnownAmt =
+        DAG.computeKnownBits(Op->getOperand(2), DemandedElts, Depth + 1);
+    unsigned BitWidth = KnownVal.getBitWidth();
+
+    // KnownBits shift operators assume out-of-range shift amounts are poison,
+    // but SVE logical shifts return zero.
+    if (KnownAmt.getMinValue().ult(BitWidth)) {
+      if (Op.getOpcode() == AArch64ISD::LSL_PRED)
+        Known = KnownBits::shl(KnownVal, KnownAmt);
+      else
+        Known = KnownBits::lshr(KnownVal, KnownAmt);
+
+      if (KnownAmt.getMaxValue().uge(BitWidth))
+        Known = Known.intersectWith(
+            KnownBits::makeConstant(APInt::getZero(BitWidth)));
+    } else
+      Known.setAllZero();
+    break;
+  }
   case AArch64ISD::ASR_PRED: {
     SDValue Pg = Op->getOperand(0);
     if (!isAllActivePredicate(DAG, Pg))
@@ -3041,13 +3066,13 @@ void AArch64TargetLowering::computeKnownBitsForTargetNode(
         DAG.computeKnownBits(Op->getOperand(1), DemandedElts, Depth + 1);
     KnownBits KnownAmt =
         DAG.computeKnownBits(Op->getOperand(2), DemandedElts, Depth + 1);
+    unsigned BitWidth = KnownVal.getBitWidth();
+    // KnownBits shift operators assume out-of-range shift amounts are poison,
+    // but SVE arthmitic shifts effectively saturate them at BitWidth - 1.
+    APInt MaxShiftAmt(KnownAmt.getBitWidth(), BitWidth - 1);
+    KnownAmt = KnownBits::umin(KnownAmt, KnownBits::makeConstant(MaxShiftAmt));
 
-    if (Op.getOpcode() == AArch64ISD::LSL_PRED)
-      Known = KnownBits::shl(KnownVal, KnownAmt);
-    else if (Op.getOpcode() == AArch64ISD::LSR_PRED)
-      Known = KnownBits::lshr(KnownVal, KnownAmt);
-    else
-      Known = KnownBits::ashr(KnownVal, KnownAmt);
+    Known = KnownBits::ashr(KnownVal, KnownAmt);
     break;
   }
   case ISD::INTRINSIC_WO_CHAIN:

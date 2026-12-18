@@ -236,8 +236,7 @@ void elf::addReservedSymbols(Ctx &ctx) {
   ctx.sym.edata2 = add("_edata", -1);
 }
 
-static void demoteDefined(Defined &sym,
-                          DenseMap<InputSectionBase *, size_t> &map) {
+static void demoteDefined(Defined &sym, DenseMap<InputSection *, size_t> &map) {
   if (map.empty())
     for (auto [i, sec] : llvm::enumerate(sym.file->getSections()))
       map.try_emplace(sec, i);
@@ -264,7 +263,7 @@ static void demoteSymbolsAndComputeIsPreemptible(Ctx &ctx) {
   ArrayRef<Symbol *> syms = ctx.symtab->getSymbols();
   constexpr size_t chunkSize = 4096;
   parallelFor(0, (syms.size() + chunkSize - 1) / chunkSize, [&](size_t c) {
-    DenseMap<InputFile *, DenseMap<InputSectionBase *, size_t>> sectionIndexMap;
+    DenseMap<InputFile *, DenseMap<InputSection *, size_t>> sectionIndexMap;
     size_t begin = c * chunkSize;
     for (Symbol *sym :
          syms.slice(begin, std::min(chunkSize, syms.size() - begin))) {
@@ -434,7 +433,7 @@ static bool shouldKeepInSymtab(Ctx &ctx, const Defined &sym) {
 bool elf::includeInSymtab(Ctx &ctx, const Symbol &b) {
   if (auto *d = dyn_cast<Defined>(&b)) {
     // Always include absolute symbols.
-    InputSectionBase *sec = d->section;
+    InputSection *sec = d->section;
     if (!sec)
       return true;
     assert(sec->isLive());
@@ -456,7 +455,7 @@ static void demoteAndCopyLocalSymbols(Ctx &ctx) {
   auto symsVec =
       std::make_unique<SmallVector<Symbol *, 0>[]>(ctx.objectFiles.size());
   parallelForFineGrained(ctx.objectFiles.size(), [&](size_t i) {
-    DenseMap<InputSectionBase *, size_t> sectionIndexMap;
+    DenseMap<InputSection *, size_t> sectionIndexMap;
     for (Symbol *b : ctx.objectFiles[i]->getLocalSymbols()) {
       assert(b->isLocal() && "should have been caught in initializeSymbols()");
       auto *dr = dyn_cast<Defined>(b);
@@ -500,14 +499,14 @@ void Writer::addSectionSymbols() {
     if (!osd)
       continue;
     OutputSection &osec = osd->osec;
-    InputSectionBase *isec = nullptr;
+    InputSection *isec = nullptr;
     // Iterate over all input sections and add a STT_SECTION symbol if any input
     // section may be a relocation target.
     for (SectionCommand *cmd : osec.commands) {
       auto *isd = dyn_cast<InputSectionDescription>(cmd);
       if (!isd)
         continue;
-      for (InputSectionBase *s : isd->sections) {
+      for (InputSection *s : isd->sections) {
         // Relocations are not using REL[A] section symbols.
         if (isStaticRelSecType(s->type))
           continue;
@@ -824,7 +823,7 @@ static bool updateRelIpltSymbols(Ctx &ctx) {
   if (ctx.sym.relaIpltStart) {
     auto &dyn = getIRelativeSection(ctx);
     if (dyn.isNeeded()) {
-      InputSectionBase *oldSec = ctx.sym.relaIpltEnd->section;
+      InputSection *oldSec = ctx.sym.relaIpltEnd->section;
       uint64_t oldVal = ctx.sym.relaIpltEnd->value;
       ctx.sym.relaIpltStart->section = &dyn;
       ctx.sym.relaIpltEnd->section = &dyn;
@@ -846,9 +845,11 @@ void Writer::setReservedSymbolSections() {
     // The _GLOBAL_OFFSET_TABLE_ symbol is defined by target convention usually
     // to the start of the .got or .got.plt section.
     InputSection *sec = ctx.in.gotPlt.get();
-    if (!ctx.target->gotBaseSymInGotPlt)
-      sec = ctx.in.mipsGot ? cast<InputSection>(ctx.in.mipsGot.get())
-                           : cast<InputSection>(ctx.in.got.get());
+    if (!ctx.target->gotBaseSymInGotPlt) {
+      sec = ctx.in.mipsGot.get();
+      if (!sec)
+        sec = ctx.in.got.get();
+    }
     ctx.sym.globalOffsetTable->section = sec;
   }
 
@@ -880,7 +881,7 @@ void Writer::setReservedSymbolSections() {
   if (last) {
     // _edata points to the end of the last non-large mapped initialized
     // section.
-    InputSectionBase *edata = nullptr;
+    InputSection *edata = nullptr;
     for (OutputSection *os : ctx.outputSections) {
       if (os->type != SHT_NOBITS && !isLarge(os))
         edata = &os->anchor;
@@ -1047,16 +1048,15 @@ findOrphanPos(Ctx &ctx, SmallVectorImpl<SectionCommand *>::iterator b,
 }
 
 // Adds random priorities to sections not already in the map.
-static void maybeShuffle(Ctx &ctx,
-                         DenseMap<const InputSectionBase *, int> &order) {
+static void maybeShuffle(Ctx &ctx, DenseMap<const InputSection *, int> &order) {
   if (ctx.arg.shuffleSections.empty())
     return;
 
-  SmallVector<InputSectionBase *, 0> matched, sections = ctx.inputSections;
+  SmallVector<InputSection *, 0> matched, sections = ctx.inputSections;
   matched.reserve(sections.size());
   for (const auto &patAndSeed : ctx.arg.shuffleSections) {
     matched.clear();
-    for (InputSectionBase *sec : sections)
+    for (InputSection *sec : sections)
       if (patAndSeed.first.match(sec->name))
         matched.push_back(sec);
     const uint32_t seed = patAndSeed.second;
@@ -1071,7 +1071,7 @@ static void maybeShuffle(Ctx &ctx,
       llvm::shuffle(matched.begin(), matched.end(), g);
     }
     size_t i = 0;
-    for (InputSectionBase *&sec : sections)
+    for (InputSection *&sec : sections)
       if (patAndSeed.first.match(sec->name))
         sec = matched[i++];
   }
@@ -1079,7 +1079,7 @@ static void maybeShuffle(Ctx &ctx,
   // Existing priorities are < 0, so use priorities >= 0 for the missing
   // sections.
   int prio = 0;
-  for (InputSectionBase *sec : sections) {
+  for (InputSection *sec : sections) {
     if (order.try_emplace(sec, prio).second)
       ++prio;
   }
@@ -1089,8 +1089,8 @@ static void maybeShuffle(Ctx &ctx,
 // If both --symbol-ordering-file and call graph profile are present, the order
 // file takes precedence, but the call graph profile is still used for symbols
 // that don't appear in the order file.
-static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
-  DenseMap<const InputSectionBase *, int> sectionOrder;
+static DenseMap<const InputSection *, int> buildSectionOrder(Ctx &ctx) {
+  DenseMap<const InputSection *, int> sectionOrder;
   if (ctx.arg.bpStartupFunctionSort || ctx.arg.bpFunctionOrderForCompression ||
       ctx.arg.bpDataOrderForCompression ||
       !ctx.arg.bpCompressionSortSpecs.empty()) {
@@ -1173,7 +1173,7 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
 // Sorts the sections in ISD according to the provided section order.
 static void
 sortISDBySectionOrder(Ctx &ctx, InputSectionDescription *isd,
-                      const DenseMap<const InputSectionBase *, int> &order,
+                      const DenseMap<const InputSection *, int> &order,
                       bool executableOutputSection) {
   SmallVector<InputSection *, 0> unorderedSections;
   SmallVector<std::pair<InputSection *, int>, 0> orderedSections;
@@ -1247,7 +1247,7 @@ sortISDBySectionOrder(Ctx &ctx, InputSectionDescription *isd,
 }
 
 static void sortSection(Ctx &ctx, OutputSection &osec,
-                        const DenseMap<const InputSectionBase *, int> &order) {
+                        const DenseMap<const InputSection *, int> &order) {
   StringRef name = osec.name;
 
   // Never sort these.
@@ -1289,7 +1289,7 @@ static void sortSection(Ctx &ctx, OutputSection &osec,
 // Sort sections within each InputSectionDescription.
 void Writer::sortInputSections() {
   // Assign negative priorities.
-  DenseMap<const InputSectionBase *, int> order = buildSectionOrder(ctx);
+  DenseMap<const InputSection *, int> order = buildSectionOrder(ctx);
   // Assign non-negative priorities due to --shuffle-sections.
   maybeShuffle(ctx, order);
   for (SectionCommand *cmd : ctx.script->sectionCommands)
@@ -1694,29 +1694,29 @@ static void fixSymbolsAfterShrinking(Ctx &ctx) {
       if (!def)
         return;
 
-      const InputSectionBase *inputSec = def->section;
-      if (!inputSec || !inputSec->bytesDropped)
+      // deleteFallThruJmpInsn sets nopFiller after dropping a 5-byte jmp.
+      const InputSection *inputSec = def->section;
+      if (!inputSec || !inputSec->nopFiller)
         return;
 
-      const size_t OldSize = inputSec->content().size();
-      const size_t NewSize = OldSize - inputSec->bytesDropped;
+      const size_t bytesDropped = 5;
+      const size_t NewSize = inputSec->size;
+      const size_t OldSize = NewSize + bytesDropped;
 
       if (def->value > NewSize && def->value <= OldSize) {
-        LLVM_DEBUG(llvm::dbgs()
-                   << "Moving symbol " << Sym->getName() << " from "
-                   << def->value << " to "
-                   << def->value - inputSec->bytesDropped << " bytes\n");
-        def->value -= inputSec->bytesDropped;
+        LLVM_DEBUG(llvm::dbgs() << "Moving symbol " << Sym->getName()
+                                << " from " << def->value << " to "
+                                << def->value - bytesDropped << " bytes\n");
+        def->value -= bytesDropped;
         return;
       }
 
       if (def->value + def->size > NewSize && def->value <= OldSize &&
           def->value + def->size <= OldSize) {
-        LLVM_DEBUG(llvm::dbgs()
-                   << "Shrinking symbol " << Sym->getName() << " from "
-                   << def->size << " to " << def->size - inputSec->bytesDropped
-                   << " bytes\n");
-        def->size -= inputSec->bytesDropped;
+        LLVM_DEBUG(llvm::dbgs() << "Shrinking symbol " << Sym->getName()
+                                << " from " << def->size << " to "
+                                << def->size - bytesDropped << " bytes\n");
+        def->size -= bytesDropped;
       }
     });
   }
@@ -1758,10 +1758,6 @@ void Writer::optimizeBasicBlockJumps() {
   }
 
   fixSymbolsAfterShrinking(ctx);
-
-  for (OutputSection *osec : ctx.outputSections)
-    for (InputSection *is : getInputSections(*osec, storage))
-      is->trim();
 }
 
 // Sections that finalizeAddressDependentContent may add to.
@@ -1799,14 +1795,14 @@ static void removeUnusedSyntheticSections(Ctx &ctx) {
   // all regular ones. Reverse iterate to find the first synthetic section
   // after a non-synthetic one which will be our starting point.
   auto start =
-      llvm::find_if(llvm::reverse(ctx.inputSections), [](InputSectionBase *s) {
+      llvm::find_if(llvm::reverse(ctx.inputSections), [](InputSection *s) {
         return !isa<SyntheticSection>(s);
       }).base();
 
   // Remove unused synthetic sections from ctx.inputSections;
-  DenseSet<InputSectionBase *> unused;
+  DenseSet<InputSection *> unused;
   auto end =
-      std::remove_if(start, ctx.inputSections.end(), [&](InputSectionBase *s) {
+      std::remove_if(start, ctx.inputSections.end(), [&](InputSection *s) {
         auto *sec = cast<SyntheticSection>(s);
         if ((sec->getParent() && sec->isNeeded()) || mayGrowLate(ctx, sec))
           return false;
@@ -1828,9 +1824,8 @@ static void removeUnusedSyntheticSections(Ctx &ctx) {
           llvm::erase_if(isd->sections, [&](InputSection *isec) {
             return unused.contains(isec);
           });
-  llvm::erase_if(ctx.script->orphanSections, [&](const InputSectionBase *sec) {
-    return unused.contains(sec);
-  });
+  llvm::erase_if(ctx.script->orphanSections,
+                 [&](const InputSection *sec) { return unused.contains(sec); });
 }
 
 // Create output section objects and add them to OutputSections.
@@ -1952,9 +1947,9 @@ void Writer::finalizeSections() {
           // Report against the referencing dynamic debugging section when the
           // symbol's file has one.
           auto *dbgObj = dyn_cast<ObjFile>(sym->file);
-          InputSectionBase *isec = dbgObj && dbgObj->dynDbgSec
-                                       ? dbgObj->dynDbgSec.get()
-                                       : unknownSec;
+          InputSection *isec = dbgObj && dbgObj->dynDbgSec
+                                   ? dbgObj->dynDbgSec.get()
+                                   : unknownSec;
           maybeReportUndefined(ctx, cast<Undefined>(*sym), *isec, 0);
           continue;
         }

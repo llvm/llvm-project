@@ -17,7 +17,7 @@
 //
 // Note: This file analyzes what needs to be done but doesn't apply the
 // actual relocations - that happens later in InputSection::writeTo().
-// Instead, it populates Relocation objects in InputSectionBase::relocations
+// Instead, it populates Relocation objects in InputSection::relocations
 // and creates necessary synthetic sections (GOT, PLT, etc.).
 //
 // In addition, this file implements the core Thunk creation logic, called
@@ -61,8 +61,8 @@ static void printDefinedLocation(ELFSyncStream &s, const Symbol &sym) {
 // >>> defined in /home/alice/src/foo.o
 // >>> referenced by bar.c:12 (/home/alice/src/bar.c:12)
 // >>>               /home/alice/src/bar.o:(.text+0x1)
-void elf::printLocation(ELFSyncStream &s, InputSectionBase &sec,
-                        const Symbol &sym, uint64_t off) {
+void elf::printLocation(ELFSyncStream &s, InputSection &sec, const Symbol &sym,
+                        uint64_t off) {
   printDefinedLocation(s, sym);
   s << "\n>>> referenced by ";
   auto tell = s.tell();
@@ -245,7 +245,7 @@ static SmallPtrSet<SharedSymbol *, 4> getSymbolsAt(Ctx &ctx, SharedSymbol &ss) {
 // in .bss and in the case of a canonical plt entry it is in .plt. This function
 // replaces the existing symbol with a Defined pointing to the appropriate
 // location.
-static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSectionBase &sec,
+static void replaceWithDefined(Ctx &ctx, Symbol &sym, InputSection &sec,
                                uint64_t value, uint64_t size) {
   uint16_t versionId = sym.versionId;
   Defined(sym.file, StringRef(), sym.binding, sym.stOther, sym.type, value,
@@ -577,7 +577,7 @@ static void reportUndefinedSymbol(Ctx &ctx, const UndefinedDiag &undef,
   const size_t maxUndefReferences = 3;
   for (UndefinedDiag::Loc l :
        ArrayRef(undef.locs).take_front(maxUndefReferences)) {
-    InputSectionBase &sec = *l.sec;
+    InputSection &sec = *l.sec;
     uint64_t offset = l.offset;
 
     msg << "\n>>> referenced by ";
@@ -644,7 +644,7 @@ void elf::reportUndefinedSymbols(Ctx &ctx) {
 
 // Report an undefined symbol if necessary.
 // Returns true if the undefined symbol will produce an error message.
-bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSectionBase &sec,
+bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSection &sec,
                                uint64_t offset) {
   // If versioned, issue an error (even if the symbol is weak) because we don't
   // know the defining filename which is required to construct a Verneed entry.
@@ -694,9 +694,9 @@ bool RelocScan::checkTlsLe(uint64_t offset, Symbol &sym, RelType type) {
 }
 
 template <bool concurrent = false>
-static void addRelativeReloc(Ctx &ctx, InputSectionBase &isec,
-                             uint64_t offsetInSec, Symbol &sym, int64_t addend,
-                             RelExpr expr, RelType type, unsigned shard = 0) {
+static void addRelativeReloc(Ctx &ctx, InputSection &isec, uint64_t offsetInSec,
+                             Symbol &sym, int64_t addend, RelExpr expr,
+                             RelType type, unsigned shard = 0) {
   bool isAArch64Auth =
       ctx.arg.emachine == EM_AARCH64 && type == R_AARCH64_AUTH_ABS64;
 
@@ -1117,7 +1117,7 @@ void RelocScan::processAux(RelExpr expr, RelType type, uint64_t offset,
   printLocation(diag, *sec, sym, offset);
 }
 
-void TargetInfo::scanSectionImpl(InputSectionBase &sec,
+void TargetInfo::scanSectionImpl(InputSection &sec,
                                  ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   // Many relocations end up in sec.relocations.
@@ -1139,7 +1139,7 @@ void TargetInfo::scanSectionImpl(InputSectionBase &sec,
   }
 }
 
-void TargetInfo::scanSection(InputSectionBase &sec, unsigned shard) {
+void TargetInfo::scanSection(InputSection &sec, unsigned shard) {
   elf::scanSection1(*this, sec, shard);
 }
 
@@ -1177,8 +1177,8 @@ void elf::scanRelocations(Ctx &ctx) {
   parallelForSharded(
       numWorkers, ctx.objectFiles.size() + 1, [&](size_t shard, size_t i) {
         if (i != 0) {
-          for (InputSectionBase *s : ctx.objectFiles[i - 1]->getSections())
-            if (s && s->kind() == InputSectionBase::Regular && s->isLive() &&
+          for (InputSection *s : ctx.objectFiles[i - 1]->getSections())
+            if (s && s->kind() == InputSection::Regular && s->isLive() &&
                 (s->flags & SHF_ALLOC) &&
                 !(s->type == SHT_ARM_EXIDX && ctx.arg.emachine == EM_ARM))
               ctx.target->scanSection(*s, shard);
@@ -1784,7 +1784,7 @@ static bool isThunkSectionCompatible(InputSection *source, Thunk &thunk) {
   if (thunk.getTargetInputSection())
     return true;
 
-  InputSectionBase *target = thunk.getThunkTargetSym()->section;
+  InputSection *target = thunk.getThunkTargetSym()->section;
   OutputSection *sourceOS = source->getOutputSection();
   OutputSection *targetOS = target->getOutputSection();
   assert(sourceOS && targetOS);
@@ -1871,7 +1871,7 @@ bool ThunkCreator::addSyntheticLandingPads() {
     std::tie(lpt, isNew) = getSyntheticLandingPad(dr, t->addend);
     if (isNew) {
       addressesChanged = true;
-      getISThunkSec(cast<InputSection>(dr.section))->addThunk(lpt);
+      getISThunkSec(dr.section)->addThunk(lpt);
     }
     t->landingPad = lpt->getThunkTargetSym();
   }

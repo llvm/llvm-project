@@ -15,6 +15,7 @@
 #include "lld/Common/LLVM.h"
 #include "lld/Common/Reproduce.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Object/ELF.h"
 #include "llvm/Support/MemoryBufferRef.h"
@@ -34,6 +35,7 @@ class DWARFCache;
 
 namespace elf {
 class InputSection;
+struct RelaxAux;
 class Symbol;
 
 // Returns "<internal>", "foo.a(bar.o)" or "baz.o".
@@ -55,7 +57,7 @@ public:
 protected:
   std::unique_ptr<Symbol *[]> symbols;
   size_t numSymbols = 0;
-  SmallVector<InputSectionBase *, 0> sections;
+  SmallVector<InputSection *, 0> sections;
 
 public:
   enum Kind : uint8_t {
@@ -81,7 +83,7 @@ public:
 
   // Returns sections. It is a runtime error to call this function
   // on files that don't have the notion of sections.
-  ArrayRef<InputSectionBase *> getSections() const {
+  ArrayRef<InputSection *> getSections() const {
     assert(fileKind == ObjKind || fileKind == BinaryKind);
     return sections;
   }
@@ -308,6 +310,11 @@ public:
   // but had one or more functions with the no_split_stack attribute.
   bool someNoSplitStack = false;
 
+  // Indexed by section index. Empty if no section has a RelaxAux.
+  SmallVector<RelaxAux *, 0> relaxAux;
+  // Indexed by section index. Empty if no section has dependents.
+  SmallVector<llvm::TinyPtrVector<InputSection *>, 0> dependents;
+
   void initSectionsAndLocalSyms();
   void postParse();
   void importCmseSymbols();
@@ -319,9 +326,10 @@ private:
   template <class ELFT> void initDynDbgSymbols();
   void initializeJustSymbols();
 
-  InputSectionBase *getRelocTarget(uint32_t idx, uint32_t info);
-  InputSectionBase *createInputSection(uint32_t idx, const Elf_Shdr &sec,
-                                       StringRef name);
+  InputSection *getRelocTarget(uint32_t idx, uint32_t info);
+  InputSection *createInputSection(uint32_t idx, const Elf_Shdr &sec,
+                                   StringRef name);
+  void addDependent(uint32_t target, InputSection *dependent);
 
   bool shouldMerge(const Elf_Shdr &sec, StringRef name);
 
