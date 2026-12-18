@@ -123,6 +123,14 @@ public:
 
   std::string VisitSymbolConjured(const SymbolConjured *S) {
     std::optional<ConstCFGElementRef> Elt = S->getCFGElementRef();
+    if (const InvalidationCause *Cause = S->getCause()) {
+      std::string CauseStr;
+      llvm::raw_string_ostream OS(CauseStr);
+      Cause->dumpToStream(OS);
+      return "invalidated value (" + CauseStr + ") of type '" +
+             S->getType().getAsString() + "' at CFG element '" +
+             printCFGElementRef(*Elt) + "'";
+    }
     std::string Res = "symbol of type '" + S->getType().getAsString() + "'";
     if (Elt)
       Res += " conjured at CFG element '" + printCFGElementRef(*Elt) + "'";

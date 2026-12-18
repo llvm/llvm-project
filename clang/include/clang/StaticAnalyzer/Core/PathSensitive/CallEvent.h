@@ -28,6 +28,7 @@
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationCause.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
@@ -259,6 +260,15 @@ public:
   /// Null if and only if 'this' is a CXXDestructorCall.
   virtual const Expr *getOriginExpr() const {
     return dyn_cast<const Expr *>(Origin);
+  }
+
+  /// Returns the \c UnmodeledCall invalidation cause for this call.
+  /// The origin expression is not always a \c CallExpr (e.g. Objective-C
+  /// messages and constructor calls), in which case the cause carries no
+  /// \c CallExpr; \c UnmodeledCall::getCallExpr() then returns null.
+  const UnmodeledCall *tryCreateInvalidationCause() const {
+    const auto *CE = dyn_cast_or_null<CallExpr>(getOriginExpr());
+    return State->getSymbolManager().acquireCause<UnmodeledCall>(CE);
   }
 
   /// Returns the number of arguments (explicit and implicit).

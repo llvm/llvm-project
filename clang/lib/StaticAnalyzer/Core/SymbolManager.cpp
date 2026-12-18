@@ -17,6 +17,7 @@
 #include "clang/Analysis/Analyses/LiveVariables.h"
 #include "clang/Analysis/AnalysisDeclContext.h"
 #include "clang/Basic/LLVM.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationCause.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/MemRegion.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/Store.h"
@@ -122,10 +123,17 @@ const Stmt *SymbolConjured::getStmt() const {
 
 void SymbolConjured::dumpToStream(raw_ostream &os) const {
   os << getKindStr() << getSymbolID() << '{' << T << ", LC" << SF->getID();
-  if (auto *S = getStmt())
+  if (Cause) {
+    os << ", " << *Cause;
+    if (const Stmt *CauseStmt = Cause->getStmt())
+      os << ", S" << CauseStmt->getID(SF->getDecl()->getASTContext());
+    if (PreviousSym)
+      os << ", prev=" << PreviousSym;
+  } else if (auto *S = getStmt()) {
     os << ", S" << S->getID(SF->getDecl()->getASTContext());
-  else
+  } else {
     os << ", no stmt";
+  }
   os << ", #" << Count << '}';
 }
 

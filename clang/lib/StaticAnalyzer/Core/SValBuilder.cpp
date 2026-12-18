@@ -213,6 +213,27 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const CallEvent &call,
                           call.getStackFrame(), type, visitCount);
 }
 
+DefinedOrUnknownSVal SValBuilder::conjureInvalidatedVal(
+    const void *SymbolTag, ConstCFGElementRef Elem, const StackFrame *SF,
+    QualType Type, unsigned Count, const InvalidationCause *Cause,
+    SymbolRef PreviousSym) {
+  assert(Cause);
+
+  if (Type->isNullPtrType())
+    return makeZeroVal(Type);
+
+  if (!SymbolManager::canSymbolicate(Type))
+    return UnknownVal();
+
+  SymbolRef Sym = SymMgr.conjureInvalidated(Elem, SF, Type, Count, SymbolTag,
+                                            Cause, PreviousSym);
+
+  if (Loc::isLocType(Type))
+    return loc::MemRegionVal(MemMgr.getSymbolicRegion(Sym));
+
+  return nonloc::SymbolVal(Sym);
+}
+
 DefinedSVal SValBuilder::getConjuredHeapSymbolVal(ConstCFGElementRef elem,
                                                   const StackFrame *SF,
                                                   QualType type,
