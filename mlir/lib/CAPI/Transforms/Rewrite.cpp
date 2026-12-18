@@ -1074,6 +1074,14 @@ MlirAttribute mlirPDLValueAsAttribute(MlirPDLValue value) {
   return wrap(llvm::dyn_cast_if_present<mlir::Attribute>(*unwrap(value)));
 }
 
+MlirBlock mlirPDLValueAsBlock(MlirPDLValue value) {
+  return wrap(llvm::dyn_cast_if_present<mlir::Block *>(*unwrap(value)));
+}
+
+MlirRegion mlirPDLValueAsRegion(MlirPDLValue value) {
+  return wrap(llvm::dyn_cast_if_present<mlir::Region *>(*unwrap(value)));
+}
+
 void mlirPDLResultListPushBackValue(MlirPDLResultList results,
                                     MlirValue value) {
   unwrap(results)->push_back(unwrap(value));
@@ -1090,6 +1098,16 @@ void mlirPDLResultListPushBackOperation(MlirPDLResultList results,
 
 void mlirPDLResultListPushBackAttribute(MlirPDLResultList results,
                                         MlirAttribute value) {
+  unwrap(results)->push_back(unwrap(value));
+}
+
+void mlirPDLResultListPushBackBlock(MlirPDLResultList results,
+                                    MlirBlock value) {
+  unwrap(results)->push_back(unwrap(value));
+}
+
+void mlirPDLResultListPushBackRegion(MlirPDLResultList results,
+                                     MlirRegion value) {
   unwrap(results)->push_back(unwrap(value));
 }
 

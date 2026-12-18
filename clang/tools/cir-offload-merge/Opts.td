@@ -4,4 +4,7 @@ def CIROffloadMergeOptions : OptionsStruct<"">;
 
 defm : BoolField<"combine", "false", "Combine CIR inputs">;
 defm : BoolField<"help", "false", "Display available options">;
-defm : ValueField<"o", "StringRef", "\"-\"", "Output CIR file">, MetaVarName<"<filename>">;
+defm : ValueField<"o", "StringRef", "\"\"",
+                  "Output CIR file. In split mode, the prefix of the per-module output files">,
+       MetaVarName<"<filename>">;
+defm : BoolField<"split", "false", "Split a combined CIR input">;
