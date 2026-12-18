@@ -110,8 +110,10 @@ static bool violatesDereferenceableBytesAttr(const AnyValue &V, uint64_t Bytes,
     return true;
   }
 
-  auto *MO = Ctx.checkProvenance(Ptr, [&](const Provenance &) {
-    // TODO: check read_provenance
+  auto *MO = Ctx.checkProvenance(Ptr, [&](const Provenance &Prov) {
+    CaptureComponents CC = Prov.capability();
+    if (!capturesAnyProvenance(CC))
+      return false;
     // TODO: check nofree for attributes/metadata.
     return true;
   });
@@ -1117,7 +1119,8 @@ public:
       : ExecutorBase(C, H), DL(Ctx.getDataLayout()),
         Lib(Ctx, Handler, DL, static_cast<ExecutorBase &>(*this)) {
     CallStack.emplace_back(F, /*CallSite=*/nullptr, /*LastFrame=*/nullptr, Args,
-                           RetVal, Ctx.getTLIImpl());
+                           RetVal, Ctx.getTLIImpl(),
+                           Frame::CapturedProvenanceList{});
   }
 
   void visitReturnInst(ReturnInst &RI) {
@@ -2656,6 +2659,54 @@ public:
     }
   }
 
+  /// Drop the address components, which are not modeled.
+  static CaptureInfo getProvenanceCaptureInfo(CaptureInfo CI) {
+    constexpr CaptureComponents Mask = CaptureComponents::Provenance;
+    return CaptureInfo(CI.getOtherComponents() & Mask,
+                       CI.getRetComponents() & Mask);
+  }
+
+  /// Update all provenances derived from captured arguments and the scalar
+  /// pointer return value.
+  void applyCaptures(Frame::CapturedProvenanceList &Captures,
+                     AnyValue &RetVal) {
+    for (auto &[Prov, CI] : Captures) {
+      Provenance *RetProv = nullptr;
+      CaptureComponents RetCapability = CaptureComponents::None;
+      bool OnlyCapabilityDiff = false;
+      if (RetVal.isPointer()) {
+        auto &RetProvRef = RetVal.asPointer().provenance();
+        if (RetProvRef.isDerivedFrom(*Prov, &OnlyCapabilityDiff)) {
+          RetProv = &RetProvRef;
+          RetCapability = RetProvRef.capability() & CI.getRetComponents();
+        }
+      }
+
+      Prov->captureCapability(CI.getOtherComponents());
+
+      if (!RetProv)
+        continue;
+      // Update the provenance of returned pointer derived from this argument.
+
+      const Pointer &RetPtr = RetVal.asPointer();
+      Provenance *RetParent = Prov->getParent();
+      assert(RetParent && "Captured provenance must have a parent.");
+      // Recover the original provenance and tag only when the returned
+      // provenance only differs from it in capability, and doing so does not
+      // add back permissions that an inner capture already removed.
+      if (capturesFullProvenance(CI.getRetComponents()) && OnlyCapabilityDiff &&
+          RetParent->capability() == RetCapability) {
+        RetVal = RetPtr.getWithNewProvenance(RetParent);
+      } else {
+        // Return and other captures never share provenance. This copy gets
+        // its own tag and is attached outside this capture boundary.
+        auto NewProv = RetPtr.provenance().cloneWithCapability(
+            RetCapability, *RetParent, OnlyCapabilityDiff);
+        RetVal = RetPtr.getWithNewProvenance(std::move(NewProv));
+      }
+    }
+  }
+
   void setFrameStackInaccessible(Frame &F, bool Inaccessible) {
     for (auto &Obj : F.Allocas) {
       assert(Obj->isInaccessible() != Inaccessible &&
@@ -2673,6 +2724,7 @@ public:
 
   void enterCall(CallBase &CB) {
     Function *Callee = CB.getCalledFunction();
+    Function *Oracle = getSpeculativeLoadOracle(CB);
     // TODO: handle initializes
     auto &CalleeArgs = CurrentFrame->CalleeArgs;
     assert(CalleeArgs.empty() &&
@@ -2802,32 +2854,66 @@ public:
 
     // Handle parameter attributes (Attributes from resolved callee should be
     // applied if available).
+    Frame::CapturedProvenanceList Captures;
+    auto HandleArg = [&](Type *ArgTy, AnyValue &ArgVal,
+                         AttributeSet AttrsAtCallSite,
+                         AttributeSet AttrsAtCallee, unsigned ArgNo,
+                         bool HandleCaptures) {
+      handleAttributes(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee);
+
+      if (!HandleCaptures || !ArgVal.isPointer() || CB.isByValArgument(ArgNo))
+        return;
+
+      CaptureInfo CI = getProvenanceCaptureInfo(
+          AttrsAtCallSite.getCaptureInfo() & AttrsAtCallee.getCaptureInfo());
+      // Don't create new provenance when the full provenance is captured.
+      if (capturesFullProvenance(CI.getOtherComponents()) &&
+          capturesFullProvenance(CI.getRetComponents()))
+        return;
+
+      auto NewProv = ArgVal.asPointer().provenance().clone();
+      Captures.emplace_back(NewProv, CI);
+      ArgVal = ArgVal.asPointer().getWithNewProvenance(std::move(NewProv));
+    };
+
     for (auto [I, Arg] : enumerate(CB.args())) {
+      // The first three arguments of a speculative load in oracle form are
+      // intrinsic operands. The arguments after them are the oracle's
+      // parameters and are handled below with the oracle's attributes.
+      if (Oracle && I >= 3)
+        continue;
+
       Type *ArgTy = Arg->getType();
       AnyValue &ArgVal = CalleeArgs[I];
       AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
       AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
-      handleAttributes(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee);
+      HandleArg(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee, I,
+                /*HandleCaptures=*/!Oracle);
     }
     if (hasProgramExited())
       return;
 
     CurrentFrame->ResolvedCallee = Callee;
     ArrayRef<AnyValue> Args = CalleeArgs;
-    if (Function *Oracle = getSpeculativeLoadOracle(CB)) {
+    if (Oracle) {
       Args = Args.drop_front(3);
-      for (auto [Arg, ArgVal] :
-           zip_equal(Oracle->args(), MutableArrayRef(CalleeArgs).drop_front(3)))
-        handleAttributes(Arg.getType(), ArgVal, AttributeSet(),
-                         Arg.getAttributes());
+      unsigned ArgNo = 3;
+      for (auto [Arg, ArgVal] : zip_equal(
+               Oracle->args(), MutableArrayRef(CalleeArgs).drop_front(3))) {
+        HandleArg(Arg.getType(), ArgVal, CB.getParamAttributes(ArgNo),
+                  Arg.getAttributes(), ArgNo, /*HandleCaptures=*/true);
+        ++ArgNo;
+      }
       Callee = Oracle;
     }
     if (Callee->isIntrinsic()) {
       CurrentFrame->CalleeRetVal = callIntrinsic(CB, CalleeArgs);
+      applyCaptures(Captures, CurrentFrame->CalleeRetVal);
       returnFromCallee();
       return;
     } else if (Callee->isDeclaration()) {
       CurrentFrame->CalleeRetVal = callExternalFunction(CB, Callee, CalleeArgs);
+      applyCaptures(Captures, CurrentFrame->CalleeRetVal);
       returnFromCallee();
       return;
     } else {
@@ -2841,7 +2927,7 @@ public:
       AnyValue &RetVal = CurrentFrame->CalleeRetVal;
       CurrentFrame->State = FrameState::Pending;
       CallStack.emplace_back(*Callee, &CB, CurrentFrame, Args, RetVal,
-                             Ctx.getTLIImpl());
+                             Ctx.getTLIImpl(), std::move(Captures));
     }
   }
 
@@ -3492,6 +3578,7 @@ public:
       if (Top.State == FrameState::Exit) {
         assert((Top.Func.getReturnType()->isVoidTy() || !Top.RetVal.isNone()) &&
                "Expected return value to be set on function exit.");
+        applyCaptures(Top.CapturedProvenances, Top.RetVal);
         Handler.onFunctionExit(Top.Func, Top.RetVal);
         // Free stack objects allocated in this frame.
         for (auto &Obj : Top.Allocas)
