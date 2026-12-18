@@ -2249,7 +2249,7 @@ static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
     // The intrinsic's result is always one of the operands: if the min/max is
     // ordered like the query and its smaller/larger operand (respectively)
     // is the one that helps prove the relation, then that one operand suffices.
-    // Otherwise the result cold be any operand, thus every operand must satisfy
+    // Otherwise the result could be any operand, thus every operand must satisfy
     // the relation.
     bool AnyOperandSuffices =
         MM->isSigned() == IsSigned && MM->isMax() != (Coefficient > 0);
