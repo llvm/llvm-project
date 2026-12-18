@@ -2566,9 +2566,15 @@ bool SchedGroup::canAddMI(const MachineInstr &MI) const {
          MayStore = MI.mayStore();
     // Only the operand groups describe the asm. The implicit operands after
     // them, such as the strictfp rounding mode def, may have no register class.
-    for (const MachineOperand &Operand : MI.operands())
-      if (Operand.isReg() &&
-          MI.findInlineAsmFlagIdx(Operand.getOperandNo()) >= 0) {
+    unsigned GroupsEnd = InlineAsm::MIOp_FirstOperand;
+    while (GroupsEnd < MI.getNumOperands() &&
+           MI.getOperand(GroupsEnd).isImm()) {
+      const InlineAsm::Flag F(MI.getOperand(GroupsEnd).getImm());
+      GroupsEnd += F.getNumOperandRegisters() + 1;
+    }
+    for (const MachineOperand &Operand :
+         make_range(MI.operands_begin(), MI.operands_begin() + GroupsEnd))
+      if (Operand.isReg()) {
         const TargetRegisterClass &RegClass =
             *TRI.getRegClassForOperandReg(MRI, Operand);
         if (TRI.hasVGPRs(&RegClass)) {
