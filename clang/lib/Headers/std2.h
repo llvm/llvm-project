@@ -42,6 +42,7 @@
 #feature on safety
 
 #include <cstdio>
+#include <format>
 #include <memory>
 #include <thread>
 #include <mutex>
@@ -6542,6 +6543,113 @@ impl arc<T> : from<T>::conv {
   static arc<T> from(T value) safe override { return arc<T>(rel value); }
 };
 
+////////////////////////////////////////////////////////////////////////////////
+// format.h
+//
+// Formatting with std::format's syntax and engine behind a safe interface:
+//
+//   std2::string s = std2::format("{} of {:>5.2f}", count, ratio);
+//   std2::println("{}: {}", name, value);
+//
+// The format string must be a literal. It is checked against the argument
+// types when the call is compiled, by std's own checker, so a call that
+// compiles can't fail to format. An argument is any type std::format
+// accepts, a std2 string or view, or a type that implements display; the
+// last take the same fill, alignment and width as a string.
+
+// A format string for arguments of the types Args, checked when it is
+// constructed. The constructor only runs at compile time.
+template<class... Args>
+class format_string {
+  const char* unsafe text_;
+  std::size_t size_;
+
+public:
+  template<std::size_t N>
+  consteval format_string(const char (&text)[N]) safe
+    : unsafe text_(text), size_(N - 1)
+  {
+    unsafe { std::format_string<const Args&...> check(text); }
+  }
+
+  const char* data(self) noexcept safe { return self.text_; }
+  std::size_t size(self) noexcept safe { return self.size_; }
+};
+
+namespace detail {
+
+// The engine: std::vformat over the arguments. The format string was
+// checked against these argument types at compile time, so the only way
+// this can fail is by running out of memory, which panics as every other
+// allocation failure in std2 does.
+template<class... Args>
+string format_to_string(const char* text, std::size_t size, const Args^... args) {
+#if defined(__cpp_exceptions)
+  try {
+#endif
+    std::string out = std::vformat(std::string_view(text, size),
+                                   std::make_format_args(*args...));
+    return string(string_view(slice_from_raw_parts(out.data(), out.size())));
+#if defined(__cpp_exceptions)
+  } catch (...) {
+    panic("formatting failed");
+  }
+#endif
+}
+
+} // namespace detail
+
+// The arguments formatted as fmt says.
+template<class... Args>
+string format(format_string<std::type_identity_t<Args>...> fmt, const Args^... args) safe {
+  unsafe { return detail::format_to_string(fmt.data(), fmt.size(), args...); }
+}
+
+// format, written to standard output or standard error; the ln forms add a
+// line feed. At least one argument, so that a call with only a string keeps
+// meaning the print of that string.
+template<class First, class... Rest>
+void print(format_string<std::type_identity_t<First>, std::type_identity_t<Rest>...> fmt,
+           const First^ first, const Rest^... rest) safe {
+  string text = format<First, Rest...>(fmt, first, rest...);
+  print(text.str());
+}
+
+template<class First, class... Rest>
+void println(format_string<std::type_identity_t<First>, std::type_identity_t<Rest>...> fmt,
+             const First^ first, const Rest^... rest) safe {
+  string text = format<First, Rest...>(fmt, first, rest...);
+  println(text.str());
+}
+
+template<class First, class... Rest>
+void eprint(format_string<std::type_identity_t<First>, std::type_identity_t<Rest>...> fmt,
+            const First^ first, const Rest^... rest) safe {
+  string text = format<First, Rest...>(fmt, first, rest...);
+  eprint(text.str());
+}
+
+template<class First, class... Rest>
+void eprintln(format_string<std::type_identity_t<First>, std::type_identity_t<Rest>...> fmt,
+              const First^ first, const Rest^... rest) safe {
+  string text = format<First, Rest...>(fmt, first, rest...);
+  eprintln(text.str());
+}
+
 } // namespace std
+
+// How std::format prints a type that implements std2::display and that std
+// has no formatter for: the text its fmt writes, laid out by the format
+// specification of a string (fill, alignment, width, precision).
+template<class T>
+requires(impl<T, std2::display> && !std::is_arithmetic_v<T>)
+struct std::formatter<T, char> : std::formatter<std::string_view, char> {
+  template<class FormatContext>
+  auto format(const T& value, FormatContext& ctx) const {
+    std2::string text = std2::display_string<T>(^const value);
+    return std::formatter<std::string_view, char>::format(
+        std::string_view(text.data(), text.size()), mut ctx);
+  }
+};
 
 #endif // __CLANG_SAFECXX_STD2_H
