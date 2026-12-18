@@ -10,6 +10,10 @@
 ; RUN: opt < %s -S --print-fl-debug-locs=off | opt -S --print-fl-debug-locs=on | FileCheck %s --check-prefix=FL-ON
 ; RUN: opt < %s -S --print-fl-debug-locs=expanded | opt -S --print-fl-debug-locs=on | FileCheck %s --check-prefix=FL-ON
 
+;; Roundtrip to bitcode.
+; RUN: opt < %s --write-fl-bc-locations | opt -S --print-fl-debug-locs=off | FileCheck %s --check-prefix=FL-OFF
+; RUN: opt < %s --write-fl-bc-locations | opt -S --print-fl-debug-locs=on | FileCheck %s --check-prefix=FL-ON
+
 define i32 @top(i32 %a) !dbg !4 !flmd !7 {
 ; FL-OFF-LABEL: define i32 @top(
 ; FL-OFF-SAME: i32 [[A:%.*]]) !dbg [[DBG4:![0-9]+]] {
