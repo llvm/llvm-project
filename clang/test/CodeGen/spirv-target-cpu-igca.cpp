@@ -7,6 +7,10 @@
 // RUN:   | FileCheck %s --check-prefix=IGCA
 // RUN: %clang_cc1 -triple spirv64-unknown-unknown -emit-llvm -o - %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=NONE
+// RUN: %clang_cc1 -triple spirv64-intel -target-cpu igca_20ca -emit-llvm -o - %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=IGCA
+// RUN: %clang_cc1 -triple spirv64-intel -emit-llvm -o - %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=NONE
 // RUN: %clang_cc1 -triple spirv32-unknown-unknown -target-cpu igca_20ca -emit-llvm -o - %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=IGCA
 // RUN: %clang_cc1 -triple spirv32-unknown-unknown -emit-llvm -o - %s 2>&1 \

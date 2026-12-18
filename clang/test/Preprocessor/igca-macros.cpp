@@ -30,6 +30,10 @@
 // RENDER-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER__ 15
 // RENDER-EXACT-DAG: #define __OFFLOAD_ARCH_IGCA_RENDER_EXACT__ 15
 
+// Check Intel triples:
+// RUN: %clang_cc1 %s -triple spirv64-intel -fsycl-is-device -target-cpu igca_20ca -E -dM \
+// RUN:   | FileCheck %s --check-prefix=COMPUTE-EXACT --implicit-check-not=__OFFLOAD_ARCH_IGCA
+
 /// No IGCA macros should be defined without an IGCA target:
 // RUN: %clang_cc1 %s -fsycl-is-device -E -dM \
 // RUN:   | FileCheck %s --check-prefix=NONE --implicit-check-not=__OFFLOAD_ARCH_IGCA
