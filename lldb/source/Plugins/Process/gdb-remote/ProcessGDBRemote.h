@@ -436,10 +436,6 @@ protected:
 
   lldb::StateType SetThreadStopInfo(StringExtractor &stop_packet);
 
-  void AddStopReplyMemoryToCache(llvm::StringRef value);
-
-  void AddStopReplyMemoryToCache(StringExtractor &stop_packet);
-
   bool GetThreadStopInfoFromJSON(ThreadGDBRemote *thread,
                                  const ThreadInfosSP &thread_infos_sp);
 
