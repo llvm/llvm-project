@@ -5,6 +5,7 @@
 ; Without the extension on SPIR-V < 1.6 the set is unavailable, so lowering
 ; falls back to OpNop.
 ; RUN: llc -O0 -mtriple=spirv1.5-unknown-vulkan1.2-compute %s -o - | FileCheck %s --check-prefix=NOEXT
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv1.5-unknown-vulkan1.2-compute %s -o - -filetype=obj | spirv-val --target-env vulkan1.2 %}
 ; Two consecutive debugtraps must both survive -O3 and lower to two DebugBreak.
 ; RUN: llc -O3 -mtriple=spirv1.6-unknown-vulkan1.3-compute %s -o - | FileCheck %s --check-prefix=O3
 
