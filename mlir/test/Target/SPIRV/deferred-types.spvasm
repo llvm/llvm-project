@@ -24,6 +24,8 @@
 ; CHECK-SAME: spirv.rtarray<!spirv.ptr<!spirv.struct<ForwardNode, (!spirv.ptr<!spirv.struct<ForwardNode
 ; CHECK: spirv.GlobalVariable @forward_chain_var
 ; CHECK-SAME: !spirv.ptr<!spirv.ptr<!spirv.ptr<!spirv.ptr<!spirv.struct<ForwardNode, (!spirv.ptr<!spirv.struct<ForwardNode
+; CHECK: spirv.GlobalVariable @unnamed_struct_var
+; CHECK-SAME: !spirv.ptr<!spirv.struct<(!spirv.rtarray<!spirv.ptr<!spirv.struct<ForwardNode, (!spirv.ptr<!spirv.struct<ForwardNode
 ; CHECK: spirv.func @main({{%.+}}: !spirv.ptr<!spirv.struct<ForwardNode, (!spirv.ptr<!spirv.struct<ForwardNode
 
                OpCapability Shader
@@ -36,6 +38,7 @@
                OpName %14 "array_var"
                OpName %15 "rtarray_var"
                OpName %16 "forward_chain_var"
+               OpName %23 "unnamed_struct_var"
          %1 = OpTypeVoid
          %9 = OpTypeInt 32 0
         %10 = OpConstant %9 4
@@ -46,7 +49,9 @@
          %6 = OpTypeArray %2 %10                               ; type: array<fwd ptr>
          %7 = OpTypeRuntimeArray %2                            ; type: rt_array<fwd ptr>
          %8 = OpTypeFunction %1 %2 %2                          ; type: func(fwd ptr, fwd ptr) -> void
+        %21 = OpTypeStruct %7                                 ; type: unnamed struct<rt_array<fwd ptr>>
          %2 = OpTypePointer PhysicalStorageBuffer %3           ; resolve fwd ptr
+        %22 = OpTypePointer Uniform %21                        ; type: ptr<unnamed struct<rt_array<fwd ptr>>>
         %11 = OpTypePointer Uniform %6
         %12 = OpTypePointer Uniform %7
         %13 = OpTypePointer Uniform %5
@@ -56,6 +61,7 @@
         %14 = OpVariable %11 Uniform                           ; global: array<fwd ptr>
         %15 = OpVariable %12 Uniform                           ; global: rt_array<fwd ptr>
         %16 = OpVariable %13 Uniform                           ; global: ptr<ptr<fwd ptr>>
+        %23 = OpVariable %22 Uniform                           ; global: unnamed struct<rt_array<fwd ptr>>
               OpDecorate %18 Aliased
               OpDecorate %19 Restrict
         %17 = OpFunction %1 None %8                            ; declare func(fwd ptr, fwd ptr) -> void

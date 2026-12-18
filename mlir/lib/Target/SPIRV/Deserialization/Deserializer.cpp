@@ -1607,6 +1607,12 @@ spirv::Deserializer::processStructType(ArrayRef<uint32_t> operands) {
       return emitError(unknownLoc, "OpTypeStruct references undefined <id> ")
              << op;
 
+    // Unnamed structs cannot contain unresolved members
+    if (!memberType && nameMap.lookup(operands[0]).empty()) {
+      deferTypeInstruction(spirv::Opcode::OpTypeStruct, operands);
+      return success();
+    }
+
     if (!memberType)
       unresolvedMemberTypes.emplace_back(op, memberTypes.size());
 
