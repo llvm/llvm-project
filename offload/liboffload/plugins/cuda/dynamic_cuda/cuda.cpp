@@ -188,7 +188,7 @@ static bool checkForCUDA() {
   auto DynlibHandle = std::make_unique<llvm::sys::DynamicLibrary>(
       llvm::sys::DynamicLibrary::getPermanentLibrary(CudaLib, &ErrMsg));
   if (!DynlibHandle->isValid()) {
-    ODBG(OLDT_Init) << "Unable to load library ' " << CudaLib << "': " << ErrMsg
+    ODBG(OLDT_Init) << "Unable to load library '" << CudaLib << "': " << ErrMsg
                     << "!";
     return false;
   }
