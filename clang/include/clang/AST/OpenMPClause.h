@@ -191,6 +191,7 @@ struct OMPNoChildClause : public OMPClause {
 
 template <OpenMPClauseKind ClauseKind, class Base>
 class OMPOneStmtClause : public Base {
+  friend class OMPClauseReader;
 
   /// Location of '('.
   SourceLocation LParenLoc;
@@ -201,6 +202,9 @@ class OMPOneStmtClause : public Base {
 protected:
   void setStmt(Stmt *S) { this->S = S; }
 
+  /// Sets the location of '('.
+  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
+
 public:
   OMPOneStmtClause(Stmt *S, SourceLocation StartLoc, SourceLocation LParenLoc,
                    SourceLocation EndLoc)
@@ -210,9 +214,6 @@ public:
 
   /// Return the associated statement, potentially casted to \p T.
   template <typename T> T *getStmtAs() const { return cast_or_null<T>(S); }
-
-  /// Sets the location of '('.
-  void setLParenLoc(SourceLocation Loc) { LParenLoc = Loc; }
 
   /// Returns the location of '('.
   SourceLocation getLParenLoc() const { return LParenLoc; }
@@ -2937,9 +2938,6 @@ class OMPMergeableClause final
 
   /// Set condition.
   void setCondition(Expr *Cond) { setStmt(Cond); }
-
-  /// Sets the location of '('.
-  void setLParenLoc(SourceLocation Loc) { OMPOneStmtClause::setLParenLoc(Loc); }
 
 public:
   /// Build 'mergeable' clause with condition \a Cond.
