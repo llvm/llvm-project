@@ -236,10 +236,14 @@ TEST_F(USMAllocatorTest, Rebind) {
 TEST_F(USMAllocatorTest, RebindContainer) {
   usm_allocator<uint64_t, usm::alloc::shared> ListAlloc(Q);
   std::list<uint64_t, decltype(ListAlloc)> List(ListAlloc);
+  const size_t CountBefore = LiveAllocations.size();
   for (size_t I = 0; I < Count; ++I)
     List.push_back(I);
+  const size_t CountAfter = LiveAllocations.size();
 
-  EXPECT_THAT(LiveAllocations, SizeIs(Count));
+  const size_t ExplicitAllocations = CountAfter - CountBefore;
+
+  EXPECT_EQ(ExplicitAllocations, Count);
 }
 
 TEST_F(USMAllocatorTest, Equality) {
