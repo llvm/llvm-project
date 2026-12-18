@@ -478,6 +478,11 @@ TSAN_INTERCEPTOR(void, dispatch_block_notify, dispatch_block_t block,
   });
   SCOPED_TSAN_INTERCEPTOR_USER_CALLBACK_END();
 
+  // Note, it is safe to release this block after its first execution (i.e. the
+  // notification will only fire once); this is guaranteed by the docs:
+  //    It is not possible to be notified of multiple executions of the same
+  //    block object with this interface, use dispatch_group_notify() for that
+  //    purpose.
   block_context_t* new_context =
       AllocContext(thr, pc, q, heap_block, &invoke_and_release_block);
   Release(thr, pc, (uptr)new_context);
