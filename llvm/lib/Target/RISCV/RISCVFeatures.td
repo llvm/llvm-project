@@ -2415,6 +2415,10 @@ def TuneMOVIMMJumpXqciFusion
     : RISCVFusionFeature<"xqci-movimm-jump", "HasMOVIMMJumpXqciFusion",
                          "Enable MOVIMM + Jump macrofusion">;
 
+def TuneIndexedLoadStoreXqciFusion
+    : RISCVFusionFeature<"xqci-indexed-ldst", "HasIndexedLoadStoreXqciFusion",
+                         "Enable Xqci Indexed Load/Store macrofusion">;
+
 def TuneMOVIMMLongAccumXciFusion
     : RISCVFusionFeature<"xqci-movimm-longlogical", "HasMOVIMMLongAccumXqciFusion",
                          "Enable MOVIMM + long accumulate macrofusion">;
