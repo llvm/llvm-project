@@ -592,7 +592,11 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
       NoOverlap = StrideC->abs().uge(EltSize);
     } else {
       KnownBits Known = computeKnownBits(Stride, *DL);
-      NoOverlap = Known.isNonNegative() && Known.getMinValue().uge(EltSize);
+      // A non-negative stride must be at least EltSize. A negative stride must
+      // be at most -EltSize.
+      NoOverlap = (Known.isNonNegative() && Known.getMinValue().uge(EltSize)) ||
+                  (Known.isNegative() &&
+                   Known.getSignedMaxValue().sle(-int64_t(EltSize)));
     }
     if (!NoOverlap) {
       // Clean up the scalar address and stride we speculatively created. They
