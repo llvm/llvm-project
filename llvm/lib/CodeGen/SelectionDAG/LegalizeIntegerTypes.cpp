@@ -1562,6 +1562,10 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
   // type are custom lowered.
   // rotl(x,amt) -> (((aext(x) << bw) | zext(x)) << (amt % bw)) >> bw.
   // rotr(x,amt) -> (((aext(x) << bw) | zext(x)) >> (amt % bw)).
+  // If rotate of the promoted type is legal, we can do better. For rotl, we
+  // can put a second copy of x in the MSBs and use a rotl by amt % bw. For
+  // rotr, if the promoted type is exactly twice the size, we can use rotr on
+  // the concatenated value without masking the rotate amount.
   if (NewBits >= (2 * OldBits) && !isa<ConstantSDNode>(Amt) &&
       TLI.getOperationAction(ISD::SHL, OldVT) != TargetLowering::Custom &&
       TLI.getOperationAction(ISD::SRL, OldVT) != TargetLowering::Custom) {
@@ -1571,18 +1575,28 @@ SDValue DAGTypeLegalizer::PromoteIntRes_Rotate(SDNode *N) {
     EVT AmtVT = Amt.getValueType();
 
     SDLoc DL(N);
-    // Amount has to be interpreted modulo the old bit width.
-    Amt = DAG.getNode(ISD::UREM, DL, AmtVT, Amt,
-                      DAG.getConstant(OldBits, DL, AmtVT));
-    SDValue HiShift = DAG.getShiftAmountConstant(OldBits, VT, DL);
+    bool IsROTR = N->getOpcode() == ISD::ROTR;
+    bool IsExact2x = NewBits == 2 * OldBits;
+    // If rotate is legal in the promoted type, use it for rotl or when the
+    // promoted type is exactly twice the size.
+    bool UseRotate =
+        TLI.isOperationLegal(N->getOpcode(), VT) && (IsExact2x || !IsROTR);
+
+    // If we're using rotate and the size is doubled, we don't need the modulo.
+    if (!UseRotate || !IsExact2x)
+      Amt = DAG.getNode(ISD::UREM, DL, AmtVT, Amt,
+                        DAG.getConstant(OldBits, DL, AmtVT));
+
+    // For ROTL with a wider type, put a copy of x in the top and bottom OldBits
+    // of the promoted value.
+    unsigned HiShiftAmt = UseRotate ? NewBits - OldBits : OldBits;
+    SDValue HiShift = DAG.getShiftAmountConstant(HiShiftAmt, VT, DL);
     SDValue Hi = DAG.getNode(ISD::SHL, DL, VT, Op0, HiShift);
     SDValue Lo = DAG.getZeroExtendInReg(Op0, DL, OldVT);
     SDValue Res = DAG.getNode(ISD::OR, DL, VT, Hi, Lo);
-    bool IsROTR = N->getOpcode() == ISD::ROTR;
-    Res = DAG.getNode(IsROTR ? ISD::SRL : ISD::SHL, DL, VT, Res, Amt);
-    // FIXME: We can avoid this by using ROTL when the promoted type is exactly
-    // twice the size.
-    if (!IsROTR)
+    unsigned RotOpc = UseRotate ? N->getOpcode() : IsROTR ? ISD::SRL : ISD::SHL;
+    Res = DAG.getNode(RotOpc, DL, VT, Res, Amt);
+    if (!UseRotate && !IsROTR)
       Res = DAG.getNode(ISD::SRL, DL, VT, Res, HiShift);
     return Res;
   }
@@ -5726,13 +5740,55 @@ void DAGTypeLegalizer::ExpandIntRes_CLMUL(SDNode *N, SDValue &Lo, SDValue &Hi) {
 }
 
 void DAGTypeLegalizer::ExpandIntRes_PEXT(SDNode *N, SDValue &Lo, SDValue &Hi) {
-  SDValue Res = TLI.expandPEXT(N, DAG);
-  SplitInteger(Res, Lo, Hi);
+  SDLoc DL(N);
+  SDValue XLo, XHi, MLo, MHi;
+  GetExpandedInteger(N->getOperand(0), XLo, XHi);
+  GetExpandedInteger(N->getOperand(1), MLo, MHi);
+  EVT HalfVT = XLo.getValueType();
+  EVT CondVT =
+      TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), HalfVT);
+  // The lower half result is packed to the right. The upper half result is also
+  // packed to the right, so we must shift it left by the number of bits
+  // extracted from the lower half (which is the popcount of the lower mask) and
+  // then OR them together to get Lo.
+  SDValue RLo = DAG.getNode(ISD::PEXT, DL, HalfVT, XLo, MLo);
+  SDValue RHi = DAG.getNode(ISD::PEXT, DL, HalfVT, XHi, MHi);
+  SDValue Count = DAG.getNode(ISD::CTPOP, DL, HalfVT, MLo);
+  SDValue ShiftedRHi = DAG.getNode(ISD::SHL, DL, HalfVT, RHi, Count);
+  SDValue NewRLo = DAG.getNode(ISD::OR, DL, HalfVT, ShiftedRHi, RLo);
+  // We then funnel shift left the upper result
+  // to prevent UB on the BitWidth boundary to get Hi.
+  SDValue Zero = DAG.getConstant(0, DL, HalfVT);
+  SDValue NewRHi = DAG.getNode(ISD::FSHL, DL, HalfVT, Zero, RHi, Count);
+  SDValue BitWidth = DAG.getConstant(HalfVT.getScalarSizeInBits(), DL, HalfVT);
+  // If the lower mask is entirely 1s (Count == BitWidth), the funnel shift left
+  // will hit a modulo edge case on some targets. Use a Select to safely bypass
+  // it.
+  SDValue Cond = DAG.getSetCC(DL, CondVT, Count, BitWidth, ISD::SETEQ);
+  Lo = DAG.getSelect(DL, HalfVT, Cond, RLo, NewRLo);
+  Hi = DAG.getSelect(DL, HalfVT, Cond, RHi, NewRHi);
 }
 
 void DAGTypeLegalizer::ExpandIntRes_PDEP(SDNode *N, SDValue &Lo, SDValue &Hi) {
-  SDValue Res = TLI.expandPDEP(N, DAG);
-  SplitInteger(Res, Lo, Hi);
+  SDLoc DL(N);
+  SDValue XLo, XHi, MLo, MHi;
+  GetExpandedInteger(N->getOperand(0), XLo, XHi);
+  GetExpandedInteger(N->getOperand(1), MLo, MHi);
+  EVT HalfVT = XLo.getValueType();
+  EVT CondVT =
+      TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), HalfVT);
+  // We perform PDEP on the lower half directly. For the upper half, we first
+  // funnel shift the source value right by the popcount of the lower mask to
+  // discard the bits already consumed by the lower half, then PDEP the
+  // remainder.
+  Lo = DAG.getNode(ISD::PDEP, DL, HalfVT, XLo, MLo);
+  SDValue Count = DAG.getNode(ISD::CTPOP, DL, HalfVT, MLo);
+  SDValue NewXHi = DAG.getNode(ISD::FSHR, DL, HalfVT, XHi, XLo, Count);
+  SDValue BitWidth = DAG.getConstant(HalfVT.getScalarSizeInBits(), DL, HalfVT);
+  // Protect against Funnel Shift UB when Count == BitWidth.
+  SDValue Cond = DAG.getSetCC(DL, CondVT, Count, BitWidth, ISD::SETEQ);
+  SDValue CorrectXHi = DAG.getSelect(DL, HalfVT, Cond, XHi, NewXHi);
+  Hi = DAG.getNode(ISD::PDEP, DL, HalfVT, CorrectXHi, MHi);
 }
 
 void DAGTypeLegalizer::ExpandIntRes_MULH(SDNode *N, SDValue &Lo, SDValue &Hi) {
@@ -5808,6 +5864,34 @@ bool DAGTypeLegalizer::ExpandIntegerOperand(SDNode *N, unsigned OpNo) {
   case ISD::BR_CC:             Res = ExpandIntOp_BR_CC(N); break;
   case ISD::BUILD_VECTOR:      Res = ExpandOp_BUILD_VECTOR(N); break;
   case ISD::EXTRACT_ELEMENT:   Res = ExpandOp_EXTRACT_ELEMENT(N); break;
+  case ISD::FLDEXP:
+  case ISD::STRICT_FLDEXP: {
+    SDLoc DL(N);
+    SDValue Exp = N->getOperand(OpNo);
+    EVT VT = Exp.getValueType();
+    unsigned Bits = VT.getSizeInBits();
+    // Narrow to the next smaller type, at most as wide as the int argument
+    // of the ldexp libcall. Clamp first so truncation cannot change the sign
+    // or turn an overflowing or underflowing scale factor into a small one.
+    EVT NVT = TLI.getTypeToTransformTo(*DAG.getContext(), VT);
+    unsigned IntBits = DAG.getLibInfo().getIntSize();
+    if (NVT.getSizeInBits() > IntBits)
+      NVT = EVT::getIntegerVT(*DAG.getContext(), IntBits);
+    unsigned Width = NVT.getSizeInBits();
+    SDValue Max =
+        DAG.getConstant(APInt::getSignedMaxValue(Width).sext(Bits), DL, VT);
+    SDValue Min =
+        DAG.getConstant(APInt::getSignedMinValue(Width).sext(Bits), DL, VT);
+    Exp = DAG.getNode(ISD::SMIN, DL, VT, Exp, Max);
+    Exp = DAG.getNode(ISD::SMAX, DL, VT, Exp, Min);
+    SmallVector<SDValue, 3> Ops(N->ops());
+    Ops[OpNo] = DAG.getNode(ISD::TRUNCATE, DL, NVT, Exp);
+    Res = DAG.getNode(N->getOpcode(), DL, N->getVTList(), Ops, N->getFlags());
+    if (N->isStrictFPOpcode())
+      ReplaceValueWith(SDValue(N, 1), Res.getValue(1));
+    ReplaceValueWith(SDValue(N, 0), Res);
+    return false;
+  }
   case ISD::FAKE_USE:
     Res = ExpandOp_FAKE_USE(N);
     break;

@@ -10,6 +10,7 @@
 #define LLDB_TARGET_REGISTERCONTEXT_H
 
 #include "lldb/Target/ExecutionContextScope.h"
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/Utility/RegisterInfo.h"
 #include "lldb/lldb-private.h"
 
@@ -149,6 +150,16 @@ public:
   const RegisterInfo *GetRegisterInfo(lldb::RegisterKind reg_kind,
                                       uint32_t reg_num);
 
+  /// Get the PC together with the address space it is in.
+  ///
+  /// \return
+  ///     The PC, or \a fail_value in the default address space if it cannot be
+  ///     read.
+  ProcessAddress
+  GetPCProcessAddress(uint64_t fail_value = LLDB_INVALID_ADDRESS);
+
+  /// Same as GetPCProcessAddress, but returns just the lldb::addr_t, without
+  /// the address space.
   uint64_t GetPC(uint64_t fail_value = LLDB_INVALID_ADDRESS);
 
   // Returns the register value containing thread specific data, like TLS data

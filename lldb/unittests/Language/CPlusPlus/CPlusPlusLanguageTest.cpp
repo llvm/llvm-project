@@ -400,15 +400,10 @@ TEST(CPlusPlusLanguage, ExtractContextAndIdentifier) {
 }
 
 static std::vector<std::string> GenerateAlternate(llvm::StringRef Name) {
-  std::vector<std::string> Strings;
   if (Language *CPlusPlusLang =
-          Language::FindPlugin(lldb::eLanguageTypeC_plus_plus)) {
-    std::vector<ConstString> Results =
-        CPlusPlusLang->GenerateAlternateFunctionManglings(ConstString(Name));
-    for (ConstString Str : Results)
-      Strings.push_back(std::string(Str.GetStringRef()));
-  }
-  return Strings;
+          Language::FindPlugin(lldb::eLanguageTypeC_plus_plus))
+    return CPlusPlusLang->GenerateAlternateFunctionManglings(Name);
+  return {};
 }
 
 TEST(CPlusPlusLanguage, GenerateAlternateFunctionManglings) {

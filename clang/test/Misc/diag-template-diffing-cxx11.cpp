@@ -1509,6 +1509,24 @@ void Call() {
 // CHECK-NOELIDE-TREE:   Array<
 // CHECK-NOELIDE-TREE:     [const != (no qualifiers)] S<
 // CHECK-NOELIDE-TREE:       int>>
+
+namespace SugaredQualifiedArg {
+template <class T> struct S1 { using type = T; };
+template <typename> struct S2;
+template <typename> struct S3 {};
+S3<S1<const S2<int>>::type> tmp;
+S3<S2<int>> Get() {
+  return tmp;
+}
+// CHECK-ELIDE-NOTREE: no viable conversion from returned value of type 'S3<const S2<...>>' to function return type 'S3<S2<...>>'
+// CHECK-NOELIDE-NOTREE: no viable conversion from returned value of type 'S3<const S2<int>>' to function return type 'S3<S2<int>>'
+// CHECK-ELIDE-TREE: no viable conversion
+// CHECK-ELIDE-TREE:   S3<
+// CHECK-ELIDE-TREE:     [const != (no qualifiers)] S2<...>>
+// CHECK-NOELIDE-TREE: no viable conversion
+// CHECK-NOELIDE-TREE:   S3<
+// CHECK-NOELIDE-TREE:     [const != (no qualifiers)] S2<
+// CHECK-NOELIDE-TREE:       int>>
 }
 
 // CHECK-ELIDE-NOTREE: {{[0-9]*}} errors generated.

@@ -28,6 +28,7 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/ExprObjC.h"
+#include "clang/AST/HLSLResource.h"
 #include "clang/AST/MangleNumberingContext.h"
 #include "clang/AST/OperationKinds.h"
 #include "clang/AST/StmtVisitor.h"
@@ -669,6 +670,11 @@ ExprResult Sema::DefaultLvalueConversion(Expr *E) {
   // pointers (i.e. function or array types).
   if (T->canDecayToPointerType())
     return E;
+
+  if (getLangOpts().HLSL && T.getAddressSpace() == LangAS::hlsl_constant &&
+      hlsl::isStructOrArrayOfWithResources(T) &&
+      !HLSL().CheckResourceArrayAccess(E))
+    return ExprError();
 
   // We don't want to throw lvalue-to-rvalue casts on top of
   // expressions of certain types in C++.
@@ -3227,20 +3233,6 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
       FromRecordType = FromType;
       DestType = DestRecordType;
     }
-
-    LangAS FromAS = FromRecordType.getAddressSpace();
-    LangAS DestAS = DestRecordType.getAddressSpace();
-    if (FromAS != DestAS) {
-      QualType FromRecordTypeWithoutAS =
-          Context.removeAddrSpaceQualType(FromRecordType);
-      QualType FromTypeWithDestAS =
-          Context.getAddrSpaceQualType(FromRecordTypeWithoutAS, DestAS);
-      if (PointerConversions)
-        FromTypeWithDestAS = Context.getPointerType(FromTypeWithDestAS);
-      From = ImpCastExprToType(From, FromTypeWithDestAS,
-                               CK_AddressSpaceConversion, From->getValueKind())
-                 .get();
-    }
   } else {
     // No conversion necessary.
     return From;
@@ -3257,6 +3249,30 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
   SourceLocation FromLoc = FromRange.getBegin();
 
   ExprValueKind VK = From->getValueKind();
+
+  // Propagate qualifiers from the derived object (or pointee) to base
+  // subobjects as per C++ [basic.type.qualifier]p1.2:
+  //   A volatile object is [...] a subobject of a volatile object.
+  auto CastWithQualifiers = [&](QualType TargetType,
+                                const CXXCastPath &BasePath) -> ExprResult {
+    Qualifiers Quals = FromRecordType.getQualifiers();
+    auto QualifyInSourceAS = [&](QualType Ty) {
+      return Context.getQualifiedType(Context.removeAddrSpaceQualType(Ty),
+                                      Quals);
+    };
+    if (PointerConversions) {
+      QualType Pointee = QualifyInSourceAS(TargetType->getPointeeType());
+      // Preserve outer pointer qualifiers such as __restrict on 'this' from
+      // CXXMethodDecl::getThisType().
+      TargetType = Context.getQualifiedType(Context.getPointerType(Pointee),
+                                            TargetType.getQualifiers());
+    } else {
+      TargetType = QualifyInSourceAS(TargetType);
+    }
+
+    return ImpCastExprToType(From, TargetType, CK_UncheckedDerivedToBase, VK,
+                             &BasePath);
+  };
 
   // C++ [class.member.lookup]p8:
   //   [...] Ambiguities can often be resolved by qualifying a name with its
@@ -3291,13 +3307,14 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
                                        FromLoc, FromRange, &BasePath))
         return ExprError();
 
+      QType = QType.getUnqualifiedType();
       if (PointerConversions)
         QType = Context.getPointerType(QType);
-      From = ImpCastExprToType(From, QType, CK_UncheckedDerivedToBase,
-                               VK, &BasePath).get();
+      From = CastWithQualifiers(QType, BasePath).get();
 
-      FromType = QType;
-      FromRecordType = QRecordType;
+      FromType = From->getType();
+      FromRecordType =
+          PointerConversions ? FromType->getPointeeType() : FromType;
 
       // If the qualifier type was the same as the destination type,
       // we're done.
@@ -3312,15 +3329,7 @@ ExprResult Sema::PerformObjectMemberConversion(Expr *From,
                                    /*IgnoreAccess=*/true))
     return ExprError();
 
-  // Propagate qualifiers to base subobjects as per:
-  // C++ [basic.type.qualifier]p1.2:
-  //   A volatile object is [...] a subobject of a volatile object.
-  Qualifiers FromTypeQuals = FromType.getQualifiers();
-  FromTypeQuals.setAddressSpace(DestType.getAddressSpace());
-  DestType = Context.getQualifiedType(DestType, FromTypeQuals);
-
-  return ImpCastExprToType(From, DestType, CK_UncheckedDerivedToBase, VK,
-                           &BasePath);
+  return CastWithQualifiers(DestType, BasePath);
 }
 
 bool Sema::UseArgumentDependentLookup(const CXXScopeSpec &SS,
@@ -19164,6 +19173,11 @@ static void EvaluateAndDiagnoseImmediateInvocation(
           << Context->Decl;
       SemaRef.Diag(Context->Decl->getBeginLoc(), diag::note_declared_at);
     }
+    // The conversion functions and the static invoker of a lambda are immediate
+    // because its call operator is.
+    if (auto *MD = dyn_cast<CXXMethodDecl>(FD);
+        MD && (MD->isLambdaStaticInvoker() || isLambdaConversionOperator(MD)))
+      FD = MD->getParent()->getLambdaCallOperator();
     if (!FD->isConsteval())
       SemaRef.DiagnoseImmediateEscalatingReason(FD);
     for (auto &Note : Notes)
@@ -19416,7 +19430,8 @@ void Sema::PopExpressionEvaluationContext() {
         Rec.ForRangeLifetimeExtendTemps);
   }
 
-  WarnOnPendingNoDerefs(Rec);
+  if (!Rec.PossibleDerefs.empty())
+    WarnOnPendingNoDerefs(Rec);
   HandleImmediateInvocations(*this, Rec);
 
   // Warn on any volatile-qualified simple-assignments that are not discarded-
@@ -19435,14 +19450,16 @@ void Sema::PopExpressionEvaluationContext() {
                              ExprCleanupObjects.end());
     Cleanup = Rec.ParentCleanup;
     CleanupVarDeclMarking();
-    std::swap(MaybeODRUseExprs, Rec.SavedMaybeODRUseExprs);
-  // Otherwise, merge the contexts together.
+    if (!MaybeODRUseExprs.empty() || !Rec.SavedMaybeODRUseExprs.empty())
+      std::swap(MaybeODRUseExprs, Rec.SavedMaybeODRUseExprs);
+    // Otherwise, merge the contexts together.
   } else {
     Cleanup.mergeFrom(Rec.ParentCleanup);
     MaybeODRUseExprs.insert_range(Rec.SavedMaybeODRUseExprs);
   }
 
-  DiagnoseMisalignedMembers();
+  if (!Rec.MisalignedMembers.empty())
+    DiagnoseMisalignedMembers();
 
   // Pop the current expression evaluation context off the stack.
   ExprEvalContexts.pop_back();
@@ -21282,6 +21299,9 @@ ExprResult Sema::ActOnArrayBound(ExprResult Bound) {
 }
 
 void Sema::CleanupVarDeclMarking() {
+  if (MaybeODRUseExprs.empty())
+    return;
+
   // Iterate through a local copy in case MarkVarDeclODRUsed makes a recursive
   // call.
   MaybeODRUseExprSet LocalMaybeODRUseExprs;
