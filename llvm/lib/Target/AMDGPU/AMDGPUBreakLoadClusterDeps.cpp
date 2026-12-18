@@ -305,14 +305,24 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
         auto UsesAndDefs = getUsesAndDefsFor(*RIt);
         if (&*RIt == DefToRename)
           PassedDefToRename = true;
+        BitVector WithDefs = ClobberedSubregs;
+        if (RIt->modifiesRegister(OldReg, TRI))
+          WithDefs |= UsesAndDefs.first;
+        // If this instruction's defs complete OldReg, it becomes DefToRename.
+        // DefToRename's uses are never renamed, so its reads don't matter.
+        if (!anySubregsOutside(OldRegClobbers, WithDefs)) {
+          NewDef = &*RIt;
+          break;
+        }
+
+        // Otherwise it stays inside the window.  A pure in-place update
+        // (v1 = v1 + x) only reads parts of OldReg it also writes; it reads
+        // before it writes, so its read must not cancel its own def.  Any other
+        // read of OldReg (e.g. v0 = load v[0:1]) may have its use renamed, so
+        // the value it reads must be defined further back: that read cancels
+        // every def found so far, including this instruction's own.
         bool ReadsOldReg =
             !PassedDefToRename && RIt->readsRegister(OldReg, TRI);
-        // A pure in-place update (v1 = v1 + x) only reads parts of OldReg it
-        // also writes.  It reads before it writes, so its read must not cancel
-        // its own def.  Any other read of OldReg (e.g. v0 = load v[0:1]) may
-        // stay inside the window with its use renamed, so the value it reads
-        // must be defined further back: that read cancels every def found so
-        // far, including this instruction's own.
         BitVector ReadOldRegSubregs = UsesAndDefs.second;
         ReadOldRegSubregs &= OldRegClobbers;
         bool InPlaceUpdate =
@@ -323,10 +333,6 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
           ClobberedSubregs |= UsesAndDefs.first;
         if (ReadsOldReg && !InPlaceUpdate)
           ClobberedSubregs.reset(UsesAndDefs.second);
-        if (!anySubregsOutside(OldRegClobbers, ClobberedSubregs)) {
-          NewDef = &*RIt;
-          break;
-        }
       }
 
       if (NewDef != DefToRename) {
