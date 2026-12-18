@@ -124,21 +124,18 @@ def gi_vop3opsel :
     GIComplexOperandMatcher<s32, "selectVOP3OpSelMods">,
     GIComplexPatternEquiv<VOP3OpSel>;
 
-def gi_smrd_imm :
-    GIComplexOperandMatcher<s64, "selectSmrdImm">,
-    GIComplexPatternEquiv<SMRDImm>;
+class GISelSMRDAddr<ComplexPattern pattern, string selector> :
+    GIComplexOperandMatcher<s64, selector>, GIComplexPatternEquiv<pattern>;
+def gi_smrd_imm : GISelSMRDAddr<SMRDImm, "selectSmrdImm<false>">;
+def gi_smrd_sgpr : GISelSMRDAddr<SMRDSgpr, "selectSmrdSgpr<false>">;
+def gi_smrd_sgpr_imm : GISelSMRDAddr<SMRDSgprImm, "selectSmrdSgprImm<false>">;
+def gi_smrd_dword_imm : GISelSMRDAddr<SMRDDwordImm, "selectSmrdImm<true>">;
+def gi_smrd_dword_sgpr : GISelSMRDAddr<SMRDDwordSgpr, "selectSmrdSgpr<true>">;
+def gi_smrd_dword_sgpr_imm : GISelSMRDAddr<SMRDDwordSgprImm, "selectSmrdSgprImm<true>">;
 
 def gi_smrd_imm32 :
     GIComplexOperandMatcher<s64, "selectSmrdImm32">,
     GIComplexPatternEquiv<SMRDImm32>;
-
-def gi_smrd_sgpr :
-    GIComplexOperandMatcher<s64, "selectSmrdSgpr">,
-    GIComplexPatternEquiv<SMRDSgpr>;
-
-def gi_smrd_sgpr_imm :
-    GIComplexOperandMatcher<s64, "selectSmrdSgprImm">,
-    GIComplexPatternEquiv<SMRDSgprImm>;
 
 def gi_flat_offset :
     GIComplexOperandMatcher<s64, "selectFlatOffset">,
