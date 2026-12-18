@@ -408,16 +408,17 @@ stand in for such a variable at a call site satisfy the same requirement. The
 `hlfir.copy_in` created for a non-contiguous section of the variable carries
 an `alignment` attribute, which the code that allocates the buffer (the
 inlined copy in `InlineHLFIRCopy` and the conversion of `hlfir.copy_in` to
-FIR) applies to the allocation. The copy made when the array is passed
-parenthesized or to a `VALUE` dummy argument, and the copy made for a
-vector-subscripted section, are not left to `hlfir.associate`, which has no
-alignment: lowering allocates a temporary with the alignment, declares it
-with `hlfir.declare`, stores the value with an `hlfir.assign` that has the
-`temporary_lhs` attribute, and ends its life with `hlfir.end_associate`. The
-rule covers an array designated directly, or through a construct association
-with the whole array (not through a component, and not through an association
-with a section of the array). Other
-expression temporaries make no alignment promise. A heap buffer gets only the
+FIR) applies to the allocation. The copy made when the array, or a section of
+it, is passed to a `VALUE` dummy argument is not left to `hlfir.associate`,
+which has no alignment: lowering allocates a temporary with the alignment,
+declares it with `hlfir.declare`, stores the value with an `hlfir.assign` that
+has the `temporary_lhs` attribute, and ends its life with
+`hlfir.end_associate`. The rule covers an array designated directly, or
+through a construct association with the whole array (not through a
+component, and not through an association with a section of the array).
+Other temporaries make no alignment promise, including
+the `hlfir.associate` storage of an expression value such as a parenthesized
+variable or a vector-subscripted section. A heap buffer gets only the
 allocator's alignment on
 targets where an aligned `fir.allocmem` lowers to a plain `malloc` (Windows,
 GPU device code). The requirement is carried by the operation that produces

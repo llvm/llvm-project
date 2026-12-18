@@ -1,10 +1,11 @@
 ! RUN: bbc -emit-hlfir -o - %s | FileCheck %s
-! A copy that stands in for an array with a !DIR$ ALIGN directive at a call
-! site is aligned the same way: the copy made for a parenthesized variable,
-! for a VALUE dummy argument and for a vector-subscripted section. The copy
-! is a temporary declared with hlfir.declare (its shape and length may be
+! The copy that a VALUE dummy argument receives of an array with a !DIR$ ALIGN
+! directive, or of a section of it, is aligned the same way. The copy is a
+! temporary declared with hlfir.declare (its shape and length may be
 ! dynamic), and the value is stored into it as into any uninitialized
-! temporary, not with an ordinary assignment.
+! temporary, not with an ordinary assignment. No other copy made for an
+! argument is aligned: not the value of a parenthesized variable, of a
+! vector-subscripted section or of any other expression.
 
 module align_arg_copies
   interface
@@ -18,8 +19,11 @@ module align_arg_copies
     subroutine h(x)
       real, value :: x(3)
     end subroutine
+    subroutine shape(x)
+      real, value :: x(:)
+    end subroutine
     subroutine chars(x)
-      character(*) :: x(10)
+      character(*), value :: x(10)
     end subroutine
   end interface
   type t
@@ -27,19 +31,6 @@ module align_arg_copies
   end type
 contains
 
-subroutine test_parenthesized()
-  !dir$ align(64) :: a
-  real :: a(100)
-  call f((a), 100)
-end subroutine
-! CHECK-LABEL: func.func @_QMalign_arg_copiesPtest_parenthesized
-! CHECK: %[[COPY:.*]] = fir.allocmem !fir.array<100xf32> <{alignment = 64 : i64, bindc_name = ".tmp"
-! CHECK: %[[COPY_DECL:.*]]:2 = hlfir.declare %[[COPY]](%{{.*}}) uniq_name(".tmp")
-! CHECK: hlfir.assign %{{.*}} to %[[COPY_DECL]]#0 temporary_lhs : !hlfir.expr<100xf32>, !fir.heap<!fir.array<100xf32>>
-! CHECK: fir.call @_QPf(
-! CHECK: hlfir.end_associate %[[COPY_DECL]]#0, %true
-
-! A VALUE dummy argument receives a copy of the actual argument.
 subroutine test_value()
   !dir$ align(64) :: a
   real :: a(100)
@@ -58,49 +49,29 @@ end subroutine
 ! CHECK: fir.call @_QPh(
 ! CHECK: hlfir.end_associate %[[SECTION_DECL]]#0, %true
 
-! A vector-subscripted section is an expression value, and it stands in for
-! the array as well, with or without the VALUE attribute.
-subroutine test_vector_subscript()
-  !dir$ align(64) :: a
-  real :: a(100)
-  call f(a([1, 3, 5]), 3)
-  call h(a([1, 3, 5]))
-end subroutine
-! CHECK-LABEL: func.func @_QMalign_arg_copiesPtest_vector_subscript
-! CHECK: %[[COPY1:.*]] = fir.allocmem !fir.array<3xf32> <{alignment = 64 : i64, bindc_name = ".tmp"
-! CHECK: %[[COPY1_DECL:.*]]:2 = hlfir.declare %[[COPY1]](%{{.*}}) uniq_name(".tmp")
-! CHECK: hlfir.assign %{{.*}} to %[[COPY1_DECL]]#0 temporary_lhs : !hlfir.expr<3xf32>, !fir.heap<!fir.array<3xf32>>
-! CHECK: fir.call @_QPf(
-! CHECK: hlfir.end_associate %[[COPY1_DECL]]#0, %true
-! CHECK: %[[COPY2:.*]] = fir.allocmem !fir.array<3xf32> <{alignment = 64 : i64, bindc_name = ".tmp"
-! CHECK: %[[COPY2_DECL:.*]]:2 = hlfir.declare %[[COPY2]](%{{.*}}) uniq_name(".tmp")
-! CHECK: hlfir.assign %{{.*}} to %[[COPY2_DECL]]#0 temporary_lhs : !hlfir.expr<3xf32>, !fir.heap<!fir.array<3xf32>>
-! CHECK: fir.call @_QPh(
-! CHECK: hlfir.end_associate %[[COPY2_DECL]]#0, %true
-
 subroutine test_dynamic_extent(n)
   integer :: n
   !dir$ align(64) :: b
   real :: b(n)
-  call f((b), n)
+  call shape(b)
 end subroutine
 ! CHECK-LABEL: func.func @_QMalign_arg_copiesPtest_dynamic_extent
 ! CHECK: %[[COPY:.*]] = fir.allocmem !fir.array<?xf32>, %{{.*}} <{alignment = 64 : i64, bindc_name = ".tmp"
 ! CHECK: %[[COPY_DECL:.*]]:2 = hlfir.declare %[[COPY]](%{{.*}}) uniq_name(".tmp") : {{.*}} -> (!fir.box<!fir.array<?xf32>>, !fir.heap<!fir.array<?xf32>>)
-! CHECK: hlfir.assign %{{.*}} to %[[COPY_DECL]]#0 temporary_lhs : !hlfir.expr<?xf32>, !fir.box<!fir.array<?xf32>>
-! CHECK: fir.call @_QPf(
+! CHECK: hlfir.assign %{{.*}} to %[[COPY_DECL]]#0 temporary_lhs : !fir.box<!fir.array<?xf32>>, !fir.box<!fir.array<?xf32>>
+! CHECK: fir.call @_QPshape(
 ! CHECK: hlfir.end_associate %[[COPY_DECL]]#0, %true
 
 subroutine test_dynamic_length(n)
   integer :: n
   !dir$ align(64) :: c
   character(n) :: c(10)
-  call chars((c))
+  call chars(c)
 end subroutine
 ! CHECK-LABEL: func.func @_QMalign_arg_copiesPtest_dynamic_length
 ! CHECK: %[[COPY:.*]] = fir.allocmem !fir.array<10x!fir.char<1,?>>(%{{.*}} : i32) <{alignment = 64 : i64, bindc_name = ".tmp"
 ! CHECK: %[[COPY_DECL:.*]]:2 = hlfir.declare %[[COPY]](%{{.*}}) typeparams %{{.*}} uniq_name(".tmp")
-! CHECK: hlfir.assign %{{.*}} to %[[COPY_DECL]]#0 temporary_lhs : !hlfir.expr<10x!fir.char<1,?>>, !fir.box<!fir.array<10x!fir.char<1,?>>>
+! CHECK: hlfir.assign %{{.*}} to %[[COPY_DECL]]#0 temporary_lhs : !fir.box<!fir.array<10x!fir.char<1,?>>>, !fir.box<!fir.array<10x!fir.char<1,?>>>
 ! CHECK: fir.call @_QPchars(
 ! CHECK: hlfir.end_associate %[[COPY_DECL]]#0, %true
 
@@ -124,7 +95,62 @@ end subroutine
 ! CHECK: fir.call @_QPtake(
 ! CHECK: hlfir.end_associate %[[COPY_DECL]]#0, %true
 
-! The value of any other expression makes no alignment promise.
+! The copy of a scalar makes no alignment promise.
+subroutine test_scalar()
+  !dir$ align(64) :: s
+  type(t) :: s
+  interface
+    subroutine take_scalar(x)
+      import :: t
+      type(t), value :: x
+    end subroutine
+  end interface
+  call take_scalar(s)
+end subroutine
+! CHECK-LABEL: func.func @_QMalign_arg_copiesPtest_scalar
+! CHECK: hlfir.declare %{{.*}}uniq_name("_QMalign_arg_copiesFtest_scalarEs")
+! CHECK-NOT: alignment
+! CHECK: hlfir.associate %{{.*}} {adapt.valuebyref}
+! CHECK-NOT: alignment
+! CHECK: fir.call @_QPtake_scalar(
+
+! The value of a parenthesized variable is an expression value like any
+! other: its temporary is not aligned, with or without the VALUE attribute.
+subroutine test_parenthesized()
+  !dir$ align(64) :: a
+  real :: a(100)
+  call f((a), 100)
+  call g((a))
+end subroutine
+! CHECK-LABEL: func.func @_QMalign_arg_copiesPtest_parenthesized
+! CHECK: hlfir.declare %{{.*}}uniq_name("_QMalign_arg_copiesFtest_parenthesizedEa")
+! CHECK-NOT: alignment
+! CHECK: hlfir.associate %{{.*}}({{.*}}) {adapt.valuebyref} : (!hlfir.expr<100xf32>
+! CHECK-NOT: alignment
+! CHECK: fir.call @_QPf(
+! CHECK-NOT: alignment
+! CHECK: hlfir.associate %{{.*}}({{.*}}) {adapt.valuebyref} : (!hlfir.expr<100xf32>
+! CHECK-NOT: alignment
+! CHECK: fir.call @_QPg(
+
+! So is a vector-subscripted section.
+subroutine test_vector_subscript()
+  !dir$ align(64) :: a
+  real :: a(100)
+  call f(a([1, 3, 5]), 3)
+  call h(a([1, 3, 5]))
+end subroutine
+! CHECK-LABEL: func.func @_QMalign_arg_copiesPtest_vector_subscript
+! CHECK: hlfir.declare %{{.*}}uniq_name("_QMalign_arg_copiesFtest_vector_subscriptEa")
+! CHECK-NOT: alignment
+! CHECK: hlfir.associate %{{.*}}({{.*}}) {adapt.valuebyref} : (!hlfir.expr<3xf32>
+! CHECK-NOT: alignment
+! CHECK: fir.call @_QPf(
+! CHECK-NOT: alignment
+! CHECK: hlfir.associate %{{.*}}({{.*}}) {adapt.valuebyref} : (!hlfir.expr<3xf32>
+! CHECK-NOT: alignment
+! CHECK: fir.call @_QPh(
+
 subroutine test_expression()
   !dir$ align(64) :: a
   real :: a(100)

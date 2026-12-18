@@ -1430,11 +1430,18 @@ struct PreparedDummyArgument {
   llvm::SmallVector<CallCleanUp, 2> cleanups;
 };
 
-/// The !DIR$ ALIGN alignment of the variable that \p dataRef designates
-/// directly (the variable itself or a section of it, not a component), if
-/// any. A construct association with the whole variable designates it too.
+/// The !DIR$ ALIGN alignment of the variable that an actual argument
+/// designates directly (the variable itself or a section of it, not a
+/// component), if any. A construct association with the whole variable
+/// designates it too.
 static std::optional<std::int64_t>
-getDataRefAlignment(const std::optional<Fortran::evaluate::DataRef> &dataRef) {
+getActualAlignment(const Fortran::evaluate::ActualArgument *actual) {
+  if (!actual)
+    return std::nullopt;
+  // A section may end in a substring range or a complex part.
+  std::optional<Fortran::evaluate::DataRef> dataRef =
+      Fortran::evaluate::ExtractDataRef(*actual, /*intoSubstring=*/true,
+                                        /*intoComplexPart=*/true);
   if (!dataRef)
     return std::nullopt;
   const Fortran::semantics::Symbol &first = dataRef->GetFirstSymbol();
@@ -1446,49 +1453,11 @@ getDataRefAlignment(const std::optional<Fortran::evaluate::DataRef> &dataRef) {
   return std::nullopt;
 }
 
-/// The !DIR$ ALIGN alignment of the variable that an actual argument
-/// designates directly, if any.
-static std::optional<std::int64_t>
-getActualAlignment(const Fortran::evaluate::ActualArgument *actual) {
-  if (!actual)
-    return std::nullopt;
-  // A section may end in a substring range or a complex part.
-  return getDataRefAlignment(Fortran::evaluate::ExtractDataRef(
-      *actual, /*intoSubstring=*/true, /*intoComplexPart=*/true));
-}
-
-namespace {
-/// Get the data reference inside a parenthesized variable, i.e. the Fortran
-/// idiom to pass a copy of a variable: (a) -> a.
-struct ParenthesizedDataRefGetter {
-  template <typename T>
-  std::optional<Fortran::evaluate::DataRef>
-  operator()(const Fortran::evaluate::Expr<T> &expr) const {
-    return Fortran::common::visit(*this, expr.u);
-  }
-  template <typename T>
-  std::optional<Fortran::evaluate::DataRef>
-  operator()(const Fortran::evaluate::Parentheses<T> &parentheses) const {
-    return Fortran::evaluate::ExtractDataRef(parentheses.left());
-  }
-  template <typename A>
-  std::optional<Fortran::evaluate::DataRef> operator()(const A &) const {
-    return std::nullopt;
-  }
-};
-} // namespace
-
-/// The !DIR$ ALIGN alignment of the variable inside a parenthesized actual
-/// argument, if the argument is one.
-static std::optional<std::int64_t>
-getParenthesizedActualAlignment(const Fortran::lower::SomeExpr &expr) {
-  return getDataRefAlignment(ParenthesizedDataRefGetter{}(expr));
-}
-
-/// Copy \p source, an array variable or array expression value, into a
-/// temporary with the requested alignment, and register the temporary's
-/// destruction after the call. The temporary stands in for a variable with
-/// an alignment requirement, so it satisfies the same requirement.
+/// Copy \p source, an array variable, into a temporary with the requested
+/// alignment, and register the temporary's destruction after the call. The
+/// temporary is the copy that a VALUE dummy argument receives: it stands in
+/// for a variable with an alignment requirement, so it satisfies the same
+/// requirement.
 static hlfir::Entity
 genAlignedStandInCopy(mlir::Location loc, fir::FirOpBuilder &builder,
                       hlfir::Entity source, std::int64_t alignment,
@@ -1889,27 +1858,14 @@ static PreparedDummyArgument preparePresentUserCallActualArgument(
   } else {
     const Fortran::lower::SomeExpr *expr = arg.entity->UnwrapExpr();
     assert(expr && "expression actual argument cannot be an assumed type");
-    // The value of a parenthesized variable, or of a vector-subscripted
-    // section of a variable, is a copy that stands in for the variable: when
-    // the variable has an alignment requirement, the copy satisfies it too.
-    // No other expression value does.
-    std::optional<std::int64_t> standInAlignment =
-        getParenthesizedActualAlignment(*expr);
-    if (!standInAlignment)
-      standInAlignment = actualAlignment;
-    if (standInAlignment && entity.isArray()) {
-      entity = genAlignedStandInCopy(loc, builder, entity, *standInAlignment,
-                                     preparedDummy);
-    } else {
-      // The actual is an expression value, place it into a temporary
-      // and register the temporary destruction after the call.
-      mlir::Type storageType = callContext.converter.genType(*expr);
-      mlir::NamedAttribute byRefAttr = fir::getAdaptToByRefAttr(builder);
-      hlfir::AssociateOp associate = hlfir::genAssociateExpr(
-          loc, builder, entity, storageType, "", byRefAttr);
-      entity = hlfir::Entity{associate.getBase()};
-      preparedDummy.pushExprAssociateCleanUp(associate);
-    }
+    // The actual is an expression value, place it into a temporary
+    // and register the temporary destruction after the call.
+    mlir::Type storageType = callContext.converter.genType(*expr);
+    mlir::NamedAttribute byRefAttr = fir::getAdaptToByRefAttr(builder);
+    hlfir::AssociateOp associate = hlfir::genAssociateExpr(
+        loc, builder, entity, storageType, "", byRefAttr);
+    entity = hlfir::Entity{associate.getBase()};
+    preparedDummy.pushExprAssociateCleanUp(associate);
     // Rebox the actual argument to the dummy argument's type, and make sure
     // that we pass a contiguous entity (i.e. make copy-in, if needed).
     //
