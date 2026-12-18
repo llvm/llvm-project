@@ -116,3 +116,26 @@
         ! V8: :[[#@LINE+2]]:18: error: malformed ASI tag, must be a constant integer expression
         ! V9: :[[#@LINE+1]]:18: error: malformed ASI tag, must be %asi, a constant integer expression, or a named tag
         ld [%g1] ), %g2
+
+        !! The immediate goes before the register in a trap number only without
+        !! a condition code register, and with only one register.
+        ! CHECK: :[[#@LINE+1]]:21: error: unknown token in expression
+        tne %icc, 3+%g1
+        ! CHECK: :[[#@LINE+1]]:14: error: unknown token in expression
+        ta 3+%g1+4
+        ! CHECK: :[[#@LINE+1]]:14: error: unknown token in expression
+        ta 3+%f1
+        ! CHECK: :[[#@LINE+1]]:16: error: unknown token in expression
+        jmpl 8+%i7+4, %g0
+        ! CHECK: :[[#@LINE+1]]:16: error: unknown token in expression
+        call 8+%o7+4
+        ! CHECK: :[[#@LINE+1]]:15: error: unknown token in expression
+        ld [4+%f0], %o1
+        !! The register must be given by its number, so %fp and %sp are not
+        !! accepted there.
+        ! CHECK: :[[#@LINE+1]]:18: error: unknown token in expression
+        ld [-4 + %fp], %o2
+        ! CHECK: :[[#@LINE+1]]:16: error: unknown token in expression
+        jmpl 8+%fp, %g0
+        ! CHECK: :[[#@LINE+1]]:14: error: unknown token in expression
+        ta 3+%sp

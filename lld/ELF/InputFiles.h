@@ -55,7 +55,7 @@ public:
 protected:
   std::unique_ptr<Symbol *[]> symbols;
   size_t numSymbols = 0;
-  SmallVector<InputSectionBase *, 0> sections;
+  SmallVector<InputSection *, 0> sections;
 
 public:
   enum Kind : uint8_t {
@@ -81,7 +81,7 @@ public:
 
   // Returns sections. It is a runtime error to call this function
   // on files that don't have the notion of sections.
-  ArrayRef<InputSectionBase *> getSections() const {
+  ArrayRef<InputSection *> getSections() const {
     assert(fileKind == ObjKind || fileKind == BinaryKind);
     return sections;
   }
@@ -207,7 +207,7 @@ public:
     return getELFSyms().slice(firstGlobal);
   }
 
-  // The section headers and symbols in the file's own layout, for
+  // The section headers in the file's own layout, for
   // llvm::object::ELFFile<ELFT> calls, which validate in that layout.
   template <typename ELFT> ArrayRef<typename ELFT::Shdr> getRawShdrs() const {
     return {reinterpret_cast<const typename ELFT::Shdr *>(rawShdrs),
@@ -218,9 +218,17 @@ public:
   getRawShdr(const llvm::object::ELF64LE::Shdr &sec) const {
     return getRawShdrs<ELFT>()[&sec - elfShdrs];
   }
-  template <typename ELFT> ArrayRef<typename ELFT::Sym> getRawSyms() const {
-    return {reinterpret_cast<const typename ELFT::Sym *>(rawSyms), numSymbols};
-  }
+
+  // Wrappers of llvm::object::ELFFile functions. `sec` is an element of
+  // getELFShdrs().
+  Expected<StringRef> getSectionStringTable() const;
+  Expected<StringRef> getSectionName(const llvm::object::ELF64LE::Shdr &sec,
+                                     StringRef shstrtab) const;
+  Expected<ArrayRef<uint8_t>>
+  getSectionContents(const llvm::object::ELF64LE::Shdr &sec) const;
+  // The contents of an SHT_GROUP or SHT_SYMTAB_SHNDX section.
+  Expected<ArrayRef<llvm::object::ELF64LE::Word>>
+  getSectionWords(const llvm::object::ELF64LE::Shdr &sec) const;
 
   // Get cached DWARF information.
   DWARFCache *getDwarf();
@@ -233,7 +241,6 @@ protected:
   const llvm::object::ELF64LE::Shdr *elfShdrs = nullptr;
   const llvm::object::ELF64LE::Sym *elfSyms = nullptr;
   const void *rawShdrs = nullptr;
-  const void *rawSyms = nullptr;
   uint32_t numELFShdrs = 0;
   uint32_t firstGlobal = 0;
 
@@ -255,26 +262,16 @@ public:
 };
 
 // .o file.
-template <class ELFT> class ObjFile : public ELFFileBase {
+class ObjFile : public ELFFileBase {
   using Elf_Shdr = llvm::object::ELF64LE::Shdr;
   using Elf_Sym = llvm::object::ELF64LE::Sym;
-  using Elf_Word = typename ELFT::Word;
-
-  const typename ELFT::Shdr &raw(const Elf_Shdr &sec) const {
-    return getRawShdr<ELFT>(sec);
-  }
+  using Elf_Word = llvm::object::ELF64LE::Word;
 
 public:
   static bool classof(const InputFile *f) { return f->kind() == ObjKind; }
 
-  llvm::object::ELFFile<ELFT> getObj() const {
-    return this->ELFFileBase::getObj<ELFT>();
-  }
-
-  ObjFile(Ctx &ctx, ELFKind ekind, MemoryBufferRef m, StringRef archiveName)
-      : ELFFileBase(ctx, ObjKind, ekind, m) {
-    this->archiveName = archiveName;
-  }
+  ObjFile(Ctx &ctx, ELFKind ekind, MemoryBufferRef m, StringRef archiveName);
+  ~ObjFile();
 
   void parse(bool ignoreComdats = false);
   void parseLazy();
@@ -311,22 +308,20 @@ public:
   // but had one or more functions with the no_split_stack attribute.
   bool someNoSplitStack = false;
 
-  void initDwarf();
-
   void initSectionsAndLocalSyms();
   void postParse();
   void importCmseSymbols();
 
 private:
-  void initializeSections(const llvm::object::ELFFile<ELFT> &obj);
+  void initializeSections();
   Symbol *insertGlobal(size_t i);
-  void initializeSymbols(const llvm::object::ELFFile<ELFT> &obj);
-  void initDynDbgSymbols();
+  void initializeSymbols();
+  template <class ELFT> void initDynDbgSymbols();
   void initializeJustSymbols();
 
-  InputSectionBase *getRelocTarget(uint32_t idx, uint32_t info);
-  InputSectionBase *createInputSection(uint32_t idx, const Elf_Shdr &sec,
-                                       StringRef name);
+  InputSection *getRelocTarget(uint32_t idx, uint32_t info);
+  InputSection *createInputSection(uint32_t idx, const Elf_Shdr &sec,
+                                   StringRef name);
 
   bool shouldMerge(const Elf_Shdr &sec, StringRef name);
 
@@ -366,8 +361,13 @@ class SharedFile : public ELFFileBase {
 public:
   SharedFile(Ctx &, MemoryBufferRef m, StringRef defaultSoName);
 
-  // This is actually a vector of Elf_Verdef pointers.
-  SmallVector<const void *, 0> verdefs;
+  // Version definitions indexed by vd_ndx: vd_hash and the vda_name of the
+  // first Verdaux.
+  struct Verdef {
+    uint32_t hash = 0;
+    uint32_t name = 0;
+  };
+  SmallVector<Verdef, 0> verdefs;
 
   // Parallel to verdefs. If a version definition is referenced by a relocatable
   // file, the entry records the assigned Vernaux index in the output file and
@@ -385,7 +385,7 @@ public:
 
   static bool classof(const InputFile *f) { return f->kind() == SharedKind; }
 
-  template <typename ELFT> void parse();
+  void parse();
 
   // Used for --as-needed
   std::atomic<bool> isNeeded;
@@ -395,6 +395,8 @@ public:
   SmallVector<Symbol *, 0> requiredSymbols;
 
 private:
+  template <typename ELFT> void parse();
+  void addSymbols(ArrayRef<uint16_t> versyms, ArrayRef<uint32_t> verneeds);
   template <typename ELFT>
   std::vector<uint32_t> parseVerneed(const llvm::object::ELFFile<ELFT> &obj,
                                      const typename ELFT::Shdr *sec);

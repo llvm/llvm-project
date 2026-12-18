@@ -36,7 +36,7 @@ using namespace llvm::object;
 using namespace lld;
 using namespace lld::elf;
 
-using SymbolMapTy = DenseMap<const InputSectionBase *,
+using SymbolMapTy = DenseMap<const InputSection *,
                              SmallVector<std::pair<Defined *, uint64_t>, 0>>;
 
 static constexpr char indent8[] = "        ";          // 8 spaces
@@ -192,7 +192,7 @@ static void writeMapFile(Ctx &ctx, raw_fd_ostream &os) {
           }
 
           writeHeader(ctx, os, isec->getVA(), osec->getLMA() + isec->outSecOff,
-                      isec->getSize(), isec->addralign);
+                      isec->getSize(), isec->addralign());
           os << indent8 << toStr(ctx, isec) << '\n';
           for (Symbol *sym : llvm::make_first_range(sectionSyms[isec]))
             os << symStr[sym] << '\n';
