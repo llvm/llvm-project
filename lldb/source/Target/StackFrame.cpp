@@ -60,8 +60,9 @@ char StackFrame::ID;
 
 StackFrame::StackFrame(const ThreadSP &thread_sp, user_id_t frame_idx,
                        user_id_t unwind_frame_index, addr_t cfa,
-                       bool cfa_is_valid, addr_t pc, StackFrame::Kind kind,
-                       bool artificial, bool behaves_like_zeroth_frame,
+                       bool cfa_is_valid, const ProcessAddress &pc,
+                       StackFrame::Kind kind, bool artificial,
+                       bool behaves_like_zeroth_frame,
                        const SymbolContext *sc_ptr)
     : m_thread_wp(thread_sp), m_frame_index(frame_idx),
       m_concrete_frame_index(unwind_frame_index), m_reg_context_sp(),
@@ -70,8 +71,9 @@ StackFrame::StackFrame(const ThreadSP &thread_sp, user_id_t frame_idx,
       m_id(pc,
            kind == StackFrame::Kind::History && !cfa_is_valid ? frame_idx : cfa,
            nullptr, thread_sp->GetProcess().get()),
-      m_frame_code_addr(Address(pc)), m_sc(), m_flags(), m_frame_base(),
-      m_frame_base_error(), m_cfa_is_valid(cfa_is_valid),
+      m_frame_code_addr(Address(pc.GetValue())),
+      m_frame_code_addr_space(pc.GetAddressSpace()), m_sc(), m_flags(),
+      m_frame_base(), m_frame_base_error(), m_cfa_is_valid(cfa_is_valid),
       m_stack_frame_kind(kind), m_artificial(artificial),
       m_behaves_like_zeroth_frame(behaves_like_zeroth_frame),
       m_variable_list_sp(), m_variable_list_value_objects(),
@@ -85,14 +87,15 @@ StackFrame::StackFrame(const ThreadSP &thread_sp, user_id_t frame_idx,
 StackFrame::StackFrame(const ThreadSP &thread_sp, user_id_t frame_idx,
                        user_id_t unwind_frame_index,
                        const RegisterContextSP &reg_context_sp, addr_t cfa,
-                       addr_t pc, bool behaves_like_zeroth_frame,
+                       const ProcessAddress &pc, bool behaves_like_zeroth_frame,
                        const SymbolContext *sc_ptr)
     : m_thread_wp(thread_sp), m_frame_index(frame_idx),
       m_concrete_frame_index(unwind_frame_index),
       m_reg_context_sp(reg_context_sp),
       m_id(pc, cfa, nullptr, thread_sp->GetProcess().get()),
-      m_frame_code_addr(Address(pc)), m_sc(), m_flags(), m_frame_base(),
-      m_frame_base_error(), m_cfa_is_valid(true),
+      m_frame_code_addr(Address(pc.GetValue())),
+      m_frame_code_addr_space(pc.GetAddressSpace()), m_sc(), m_flags(),
+      m_frame_base(), m_frame_base_error(), m_cfa_is_valid(true),
       m_stack_frame_kind(StackFrame::Kind::Regular), m_artificial(false),
       m_behaves_like_zeroth_frame(behaves_like_zeroth_frame),
       m_variable_list_sp(), m_variable_list_value_objects(),
@@ -117,7 +120,7 @@ StackFrame::StackFrame(const ThreadSP &thread_sp, user_id_t frame_idx,
     : m_thread_wp(thread_sp), m_frame_index(frame_idx),
       m_concrete_frame_index(unwind_frame_index),
       m_reg_context_sp(reg_context_sp),
-      m_id(pc_addr.GetLoadAddress(thread_sp->CalculateTarget().get()), cfa,
+      m_id(pc_addr.GetProcessAddress(thread_sp->CalculateTarget().get()), cfa,
            nullptr, thread_sp->GetProcess().get()),
       m_frame_code_addr(pc_addr), m_sc(), m_flags(), m_frame_base(),
       m_frame_base_error(), m_cfa_is_valid(true),
@@ -208,8 +211,9 @@ const Address &StackFrame::GetFrameCodeAddress() {
       if (target_sp) {
         const bool allow_section_end = true;
         if (m_frame_code_addr.SetOpcodeLoadAddress(
-                m_frame_code_addr.GetOffset(), target_sp.get(),
-                AddressClass::eCode, allow_section_end)) {
+                ProcessAddress(m_frame_code_addr.GetOffset(),
+                               m_frame_code_addr_space),
+                target_sp.get(), AddressClass::eCode, allow_section_end)) {
           ModuleSP module_sp(m_frame_code_addr.GetModule());
           if (module_sp) {
             m_sc.module_sp = module_sp;
@@ -242,9 +246,10 @@ Address StackFrame::GetFrameCodeAddressForSymbolication() {
     // a 'noreturn' function at the end of a section.
     TargetSP target_sp = CalculateTarget();
     if (target_sp) {
-      addr_t addr_minus_one = lookup_addr.GetOpcodeLoadAddress(
-                                  target_sp.get(), AddressClass::eCode) -
-                              1;
+      const ProcessAddress addr_minus_one =
+          lookup_addr.GetOpcodeProcessAddress(target_sp.get(),
+                                              AddressClass::eCode) -
+          1;
       lookup_addr.SetOpcodeLoadAddress(addr_minus_one, target_sp.get());
     }
   }
@@ -257,6 +262,7 @@ bool StackFrame::ChangePC(addr_t pc) {
   if (IsHistorical())
     return false;
   m_frame_code_addr.SetRawAddress(pc);
+  m_frame_code_addr_space = LLDB_DEFAULT_ADDRESS_SPACE_ID;
   m_sc.Clear(false);
   m_flags.Reset(0);
   ThreadSP thread_sp(GetThread());
@@ -595,8 +601,10 @@ llvm::Error StackFrame::GetFrameBaseValue(Scalar &frame_base) {
       ExecutionContext exe_ctx(shared_from_this());
       addr_t loclist_base_addr = LLDB_INVALID_ADDRESS;
       if (!m_sc.function->GetFrameBaseExpression().IsAlwaysValidSingleExpr())
-        loclist_base_addr =
-            m_sc.function->GetAddress().GetLoadAddress(exe_ctx.GetTargetPtr());
+        // A location list is only given the pc relative to this address.
+        loclist_base_addr = m_sc.function->GetAddress()
+                                .GetProcessAddress(exe_ctx.GetTargetPtr())
+                                .GetValue();
 
       llvm::Expected<Value> expr_value =
           m_sc.function->GetFrameBaseExpression().Evaluate(
@@ -1271,7 +1279,7 @@ StackFrame::GuessValueForRegisterAndOffset(llvm::StringRef reg,
 
   AddressRange unused_range;
   if (!function->GetRangeContainingLoadAddress(
-          GetFrameCodeAddress().GetLoadAddress(target_sp.get()), *target_sp,
+          GetFrameCodeAddress().GetProcessAddress(target_sp.get()), *target_sp,
           unused_range))
     return ValueObjectSP();
 
@@ -1455,6 +1463,7 @@ void StackFrame::UpdatePreviousFrameFromCurrentFrame(StackFrame &curr_frame) {
   m_concrete_frame_index = curr_frame.m_concrete_frame_index;
   m_reg_context_sp = curr_frame.m_reg_context_sp;
   m_frame_code_addr = curr_frame.m_frame_code_addr;
+  m_frame_code_addr_space = curr_frame.m_frame_code_addr_space;
   m_behaves_like_zeroth_frame = curr_frame.m_behaves_like_zeroth_frame;
   assert(!m_sc.target_sp || !curr_frame.m_sc.target_sp ||
          m_sc.target_sp.get() == curr_frame.m_sc.target_sp.get());

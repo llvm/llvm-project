@@ -187,8 +187,9 @@ bool ValueObjectVariable::UpdateValue() {
       SymbolContext sc;
       variable->CalculateSymbolContext(&sc);
       if (sc.function)
+        // A location list is only given the pc relative to this address.
         loclist_base_load_addr =
-            sc.function->GetAddress().GetLoadAddress(target);
+            sc.function->GetAddress().GetProcessAddress(target).GetValue();
     }
     Value old_value(m_value);
     llvm::Expected<Value> maybe_value = expr_list.Evaluate(
