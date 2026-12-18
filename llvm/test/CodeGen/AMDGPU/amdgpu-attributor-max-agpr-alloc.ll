@@ -2,7 +2,7 @@
 ; RUN: opt -S -mtriple=amdgpu9.0a-amd-amdhsa -passes=amdgpu-attributor %s | FileCheck %s
 
 ; Consolidated tests for AGPR/VGPR split propagation by the AMDGPU attributor.
-; The AGPR demand (min) is propagated *up* the call graph (callee -> caller). 
+; The AGPR demand (min) is propagated *up* the call graph (callee -> caller).
 ; The AGPR Max is propagated *down* (caller -> callee), which caps a
 ; callee's architectural VGPRs so the boundary the caller was compiled with is
 ; runnable with all callees.
@@ -118,7 +118,7 @@ define amdgpu_kernel void @k_direct(ptr %p) {
 ;; Scenario 2 (indirect): the only kernel makes an unknown indirect call, so its
 ;; AGPR demand is unbounded and it ends up with no attributes at all.
 ;; With "amdgpu-agpr-alloc" absent the consumer falls back to the same half split.
-;; The indirectly-reachable leaves are assigned a sentianl value so they cannot 
+;; The indirectly-reachable leaves are assigned a sentinel value so they cannot
 ;; overflow above the occupancy constraint.
 ;;
 ;;       A
@@ -797,8 +797,8 @@ define amdgpu_kernel void @fanout_kernel(ptr %p) {
 
 ;; ===========================================================================
 ;; Scenario 8 (work-group size): the larger-file kernel's AGPR
-;; demand sits above the other kernel's whole total, so it is possible for 
-;; us to constrains less but currently it does not consider the difference.
+;; demand sits above the other kernel's whole total, so it is possible for
+;; us to constrain less but currently it does not consider the difference.
 ;;
 ;;     A   B
 ;;      \ /
@@ -875,8 +875,8 @@ define amdgpu_kernel void @wgs_kernel_1024_noagpr() #1 {
 
 ;; ===========================================================================
 ;; Scenario 9 (work-group size saturation): the larger-file kernel's AGPR
-;; demand sits above the other kernel's whole total, so it is possible for 
-;; us to constrains nothing but currently it does not consider the difference.
+;; demand sits above the other kernel's whole total, so it is possible for
+;; us to constrain nothing but currently it does not consider the difference.
 ;;
 ;;     A   B
 ;;      \ /

@@ -1361,8 +1361,7 @@ struct AAAMDGPUAGPRAlloc
                                               Attributor &A) {
     if (IRP.getPositionKind() == IRPosition::IRP_FUNCTION)
       return *new (A.Allocator) AAAMDGPUAGPRAlloc(IRP, A);
-    llvm_unreachable(
-        "AAAMDGPUMinAGPRAlloc is only valid for function position");
+    llvm_unreachable("AAAMDGPUAGPRAlloc is only valid for function position");
   }
 
   void initialize(Attributor &A) override {
@@ -1492,7 +1491,7 @@ struct AAAMDGPUAGPRAlloc
         NoHalf.indicatePessimisticFixpoint();
         return true;
       }
-      // A caller that itself reserves half passes that on
+      // A caller that itself reserves half passes that on.
       if (!CallerAA->NoReserveHalf.getAssumed())
         NoHalf.indicatePessimisticFixpoint();
       MaxAGPRs.takeAssumedMaximum(CallerAA->Max.getAssumed());
@@ -1553,7 +1552,7 @@ struct AAAMDGPUAGPRAlloc
   const char *getIdAddr() const override { return &ID; }
 
   /// This function should return true if the type of the \p AA is
-  /// AAAMDGPUMinAGPRAllocs
+  /// AAAMDGPUAGPRAlloc
   static bool classof(const AbstractAttribute *AA) {
     return (AA->getIdAddr() == &ID);
   }
