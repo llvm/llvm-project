@@ -748,6 +748,20 @@ let TargetPrefix = "aarch64" in {
     : DefaultAttrsIntrinsic<[], [llvm_i64_ty], [IntrWrite<[FPMR]>, IntrWriteOnly]>;
 }
 
+// Effekt: the current stack (x20) and its stack pointer (x21), in registers reserved for them
+// (-reserve-regs-for-regalloc=X20,X21). They are modelled as inaccessible memory, so that reads fold
+// and dead writes go away, while ordinary memory is not affected.
+let TargetPrefix = "aarch64" in {
+  def int_aarch64_effekt_get_stack
+    : DefaultAttrsIntrinsic<[llvm_ptr_ty], [], [IntrInaccessibleMemOnly, IntrReadMem]>;
+  def int_aarch64_effekt_set_stack
+    : DefaultAttrsIntrinsic<[], [llvm_ptr_ty], [IntrInaccessibleMemOnly, IntrWriteMem]>;
+  def int_aarch64_effekt_get_sp
+    : DefaultAttrsIntrinsic<[llvm_ptr_ty], [], [IntrInaccessibleMemOnly, IntrReadMem]>;
+  def int_aarch64_effekt_set_sp
+    : DefaultAttrsIntrinsic<[], [llvm_ptr_ty], [IntrInaccessibleMemOnly, IntrWriteMem]>;
+}
+
 // FP environment registers.
 def int_aarch64_get_fpcr : FPENV_Get_Intrinsic;
 def int_aarch64_set_fpcr : FPENV_Set_Intrinsic;
