@@ -62,10 +62,8 @@ static bool isLoopDead(Loop *L, ScalarEvolution &SE,
                        BasicBlock *ExitBlock, bool &Changed,
                        BasicBlock *Preheader, LoopInfo &LI) {
   // Make sure that all PHI entries coming from the loop are loop invariant.
-  // Because the code is in LCSSA form, any values used outside of the loop
-  // must pass through a PHI in the exit block, meaning that this check is
-  // sufficient to guarantee that no loop-variant values are used outside
-  // of the loop.
+  // LCSSA routes live-out values through exit PHIs, except for token-like
+  // values, which the caller has already checked.
   bool AllEntriesInvariant = true;
   bool AllOutgoingValuesSame = true;
   if (ExitBlock) {
@@ -388,20 +386,15 @@ breakBackedgeIfNotTaken(Loop *L, DominatorTree &DT, ScalarEvolution &SE,
   return LoopDeletionResult::Deleted;
 }
 
-/// Return true if the loop defines a token-like value that is used outside of
-/// it. Such a value cannot be replaced by a PHI node in the exit block, so
-/// LCSSA form leaves the use where it is.
+/// Check for token-like values used outside the loop, including uses in
+/// unreachable blocks that isLCSSAForm() ignores.
 static bool hasLiveOutToken(const Loop *L) {
   for (const BasicBlock *BB : L->blocks())
-    for (const Instruction &I : *BB) {
-      if (!I.getType()->isTokenLikeTy())
-        continue;
-      // A token-like value cannot be an operand of a PHI node, so the block of
-      // the user is where the use happens.
-      for (const User *U : I.users())
-        if (!L->contains(cast<Instruction>(U)->getParent()))
-          return true;
-    }
+    for (const Instruction &I : *BB)
+      if (I.getType()->isTokenLikeTy() &&
+          any_of(I.users(),
+                 [L](const Instruction *U) { return !L->contains(U); }))
+        return true;
   return false;
 }
 
@@ -445,11 +438,9 @@ static LoopDeletionResult deleteLoopIfDead(Loop *L, DominatorTree &DT,
     return LoopDeletionResult::Unmodified;
   }
 
-  // Deleting the loop erases the instructions in it. The checks below rely on
-  // LCSSA form to find the values that are used after the loop, but token-like
-  // values are exempt from it because they cannot be used by a PHI node. Bail
-  // out on them here, or such a use would be left behind: dangling if it is
-  // reachable, and set to a token poison that no intrinsic produced if not.
+  // Token-like values cannot flow through exit PHIs. Even if the loop never
+  // executes, replacing a convergence token with poison would invalidate its
+  // convergencectrl bundle.
   if (hasLiveOutToken(L)) {
     LLVM_DEBUG(dbgs() << "Cannot delete loop with a live-out token value.\n");
     return LoopDeletionResult::Unmodified;
