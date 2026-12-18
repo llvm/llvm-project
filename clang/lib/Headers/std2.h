@@ -3381,14 +3381,10 @@ class into_iterator
   }
 };
 
-// A vector is neither send nor sync, though it could be both whenever T is.
-// It carries no [[unsafe::send(T~is_send)]] because that condition is
-// evaluated when vector<T> is instantiated, which needs T complete, and a
-// type that holds a vector of itself (a tree, a JSON value) instantiates
-// vector<T> while T is incomplete. The same holds for deque and for the
-// containers built on vector.
+// A vector owns its elements, so it is send when T is and sync when T is,
+// as are the containers built on it.
 template<class T+>
-class vector
+class [[unsafe::send(T~is_send), unsafe::sync(T~is_sync)]] vector
 {
 public:
   using value_type = T;
@@ -5387,9 +5383,9 @@ private:
 
 // A double-ended queue, Rust's VecDeque: elements are added and removed at
 // both ends in amortized constant time and indexed from the front. They are
-// held in one ring buffer.
+// held in one ring buffer. Like vector, it is send and sync when T is.
 template<class T+>
-class deque
+class [[unsafe::send(T~is_send), unsafe::sync(T~is_sync)]] deque
 {
 public:
   using value_type = T;
