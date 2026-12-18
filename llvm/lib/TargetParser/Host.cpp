@@ -143,12 +143,20 @@ StringRef sys::detail::getHostCPUNameForPowerPC(StringRef ProcCpuinfoContent) {
     return generic;
 
   return StringSwitch<const char *>(StringRef(CPUStart, CPULen))
-      .Case("604e", "604e")
+      // Linux's cpu_name, cut at the first space or comma.
+      .Case("603", "603")
+      .Case("603e", "603e")
+      // 603e cores. The e300c2 has no FPU, so it stays generic rather than
+      // taking 603e's fres and frsqrte.
+      .Cases({"82xx", "G2_LE", "e300c1", "e300c3", "e300c4"}, "603e")
+      .Case("603ev", "603ev")
       .Case("604", "604")
-      .Case("7400", "7400")
-      .Case("7410", "7400")
-      .Case("7447", "7400")
-      .Case("7455", "7450")
+      .Cases({"604e", "604r", "604ev"}, "604e")
+      .Cases(
+          {"740/750", "745/755", "750CX", "750CXe", "750CL", "750FX", "750GX"},
+          "750")
+      .Cases({"7400", "7410"}, "7400")
+      .Cases({"7450", "7455", "7447/7457", "7447A", "7448"}, "7450")
       .Case("G4", "g4")
       .Case("POWER4", "970")
       .Case("PPC970FX", "970")
@@ -263,6 +271,7 @@ getHostCPUNameForARMFromComponents(StringRef Implementer, StringRef Hardware,
         .Case("0xd0c", "neoverse-n1")
         .Case("0xd49", "neoverse-n2")
         .Case("0xd8e", "neoverse-n3")
+        .Case("0xd94", "neoverse-n4")
         .Case("0xd40", "neoverse-v1")
         .Case("0xd4f", "neoverse-v2")
         .Case("0xd84", "neoverse-v3")
@@ -1171,6 +1180,16 @@ static StringRef getIntelProcessorTypeAndSubtype(unsigned Family,
     case 0x1:
     case 0x3:
       CPU = "novalake";
+      *Type = X86::INTEL_COREI7;
+      *Subtype = X86::INTEL_COREI7_NOVALAKE;
+      break;
+    // Razorlake desktop:
+    case 0x6:
+    case 0xa:
+    // Razorlake mobile:
+    case 0x7:
+    case 0x9:
+      CPU = "razorlake";
       *Type = X86::INTEL_COREI7;
       *Subtype = X86::INTEL_COREI7_NOVALAKE;
       break;
@@ -2384,6 +2403,7 @@ StringMap<bool> sys::getHostCPUFeatures() {
   int AVX10Ver = HasLeaf24 ? (EBX & 0xff) : 0;
   Features["avx10.1"] = HasAVX10 && AVX10Ver >= 1;
   Features["avx10.2"] = HasAVX10 && AVX10Ver >= 2;
+  Features["avx10.3"] = HasAVX10 && AVX10Ver >= 3;
 
   bool HasLeaf24Subleaf1 =
       HasLeaf24 && EAX >= 1 &&
@@ -2658,6 +2678,11 @@ StringMap<bool> sys::getHostCPUFeatures() {
     VLen *= 8;
     std::string ZvlFeature = (Twine("zvl") + Twine(VLen) + "b").str();
     Features[ZvlFeature] = true;
+  } else {
+    // The host CPU name may imply a Zvl*b even though vector is unavailable
+    // (e.g. if the kernel has V disabled). Disabling zvl32b also disables
+    // every larger Zvl*b, as they all imply it.
+    Features["zvl32b"] = false;
   }
 
   return Features;

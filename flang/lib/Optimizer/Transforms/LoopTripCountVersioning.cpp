@@ -44,10 +44,8 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Support/Debug.h"
 
-namespace fir {
 #define GEN_PASS_DEF_LOOPTRIPCOUNTVERSIONING
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-loop-tripcount-versioning"
 

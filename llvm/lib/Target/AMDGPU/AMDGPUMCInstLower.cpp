@@ -130,6 +130,19 @@ bool AMDGPUMCInstLower::lowerOperand(const MachineOperand &MO,
   llvm_unreachable("unknown operand type");
 }
 
+static void addBUFModifierOperands(unsigned Opcode, MCInst &OutMI) {
+  unsigned MCOpcode = OutMI.getOpcode();
+  auto AddOperand = [&](AMDGPU::OpName Name, bool (*GetValue)(unsigned Opc)) {
+    if (AMDGPU::getNamedOperandIdx(MCOpcode, Name) >=
+        (int)OutMI.getNumOperands())
+      OutMI.addOperand(MCOperand::createImm(GetValue(Opcode)));
+  };
+  AddOperand(AMDGPU::OpName::tfe, AMDGPU::getMUBUFTfe);
+  AddOperand(AMDGPU::OpName::idxen, AMDGPU::getBUFIdxen);
+  AddOperand(AMDGPU::OpName::offen, AMDGPU::getBUFOffen);
+  AddOperand(AMDGPU::OpName::addr64, AMDGPU::getBUFAddr64);
+}
+
 // Lower true16 D16 Pseudo instruction to d16_lo/d16_hi MCInst based on
 // Dst/Data's .l/.h selection
 void AMDGPUMCInstLower::lowerT16D16Helper(const MachineInstr *MI,
@@ -177,11 +190,14 @@ void AMDGPUMCInstLower::lowerT16D16Helper(const MachineInstr *MI,
     OutMI.addOperand(MCOp);
   }
 
-  if (AMDGPU::hasNamedOperand(MCOpcode, AMDGPU::OpName::vdst_in)) {
+  if (AMDGPU::hasNamedOperand(MCOpcode, AMDGPU::OpName::vdst_in) ||
+      AMDGPU::hasNamedOperand(MCOpcode, AMDGPU::OpName::vdata_in)) {
     MCOperand MCOp;
     lowerOperand(MIVDstOrVData, MCOp);
     OutMI.addOperand(MCOp);
   }
+
+  addBUFModifierOperands(Opcode, OutMI);
 }
 
 void AMDGPUMCInstLower::lowerT16FmaMixFP16(const MachineInstr *MI,
@@ -251,6 +267,11 @@ void AMDGPUMCInstLower::lower(const MachineInstr *MI, MCInst &OutMI) const {
     return;
   }
 
+  if (Opcode == AMDGPU::V_MOVRELS_B32_as_mem)
+    Opcode = AMDGPU::V_MOVRELS_B32_e32;
+  else if (Opcode == AMDGPU::V_MOVRELD_B32_as_mem)
+    Opcode = AMDGPU::V_MOVRELD_B32_e32;
+
   int MCOpcode = TII->pseudoToMCOpcode(Opcode);
   if (MCOpcode == -1) {
     LLVMContext &C = MI->getMF()->getFunction().getContext();
@@ -270,6 +291,34 @@ void AMDGPUMCInstLower::lower(const MachineInstr *MI, MCInst &OutMI) const {
   int FIIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::fi);
   if (FIIdx >= (int)OutMI.getNumOperands())
     OutMI.addOperand(MCOperand::createImm(0));
+
+  // The real exp instructions have an explicit operand for 'done'.
+  int DoneIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::done);
+  if (DoneIdx >= (int)OutMI.getNumOperands()) {
+    bool Done = Opcode == AMDGPU::EXP_DONE || Opcode == AMDGPU::EXP_ROW_DONE;
+    OutMI.addOperand(MCOperand::createImm(Done));
+  }
+
+  // The real exp instructions have an explicit operand for 'row_en'.
+  int RowIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::row);
+  if (RowIdx >= (int)OutMI.getNumOperands()) {
+    bool Row = Opcode == AMDGPU::EXP_ROW || Opcode == AMDGPU::EXP_ROW_DONE;
+    OutMI.addOperand(MCOperand::createImm(Row));
+  }
+
+  // The real buffer, global and scratch loads that have the lds modifier have
+  // an explicit operand for it.
+  int LDSIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::lds);
+  if (LDSIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(SIInstrInfo::isLDSDMA(*MI)));
+
+  addBUFModifierOperands(Opcode, OutMI);
+
+  // The real DS instructions that always access GDS have an explicit operand
+  // for the gds modifier.
+  int GDSIdx = AMDGPU::getNamedOperandIdx(MCOpcode, AMDGPU::OpName::gds);
+  if (GDSIdx >= (int)OutMI.getNumOperands())
+    OutMI.addOperand(MCOperand::createImm(1));
 }
 
 bool AMDGPUAsmPrinter::lowerOperand(const MachineOperand &MO,
@@ -460,11 +509,11 @@ void AMDGPUAsmPrinter::emitInstruction(const MachineInstr *MI) {
                              MF->getInfo<SIMachineFunctionInfo>(),
                              *OutStreamer);
 
-    if (isVerbose() && (MI->getOpcode() == AMDGPU::S_SET_VGPR_MSB ||
-                        (MI->getOpcode() == AMDGPU::S_SETREG_IMM32_B32 &&
-                         STI.hasVGPRMSBs()))) {
+    if (isVerbose() &&
+        (MI->getOpcode() == AMDGPU::S_SET_VGPR_MSB ||
+         (SIInstrInfo::isSSetRegImm32(MI->getOpcode()) && STI.hasVGPRMSBs()))) {
       std::optional<unsigned> V;
-      if (MI->getOpcode() == AMDGPU::S_SETREG_IMM32_B32)
+      if (SIInstrInfo::isSSetRegImm32(MI->getOpcode()))
         V = AMDGPU::convertSetRegImmToVgprMSBs(*MI,
                                                STI.hasSetregVGPRMSBFixup());
       else
@@ -475,37 +524,60 @@ void AMDGPUAsmPrinter::emitInstruction(const MachineInstr *MI) {
             " src1=" + Twine((*V >> 2) & 3) + " src2=" + Twine((*V >> 4) & 3));
     }
 
-    MCInst TmpInst;
-    MCInstLowering.lower(MI, TmpInst);
-    EmitToStreamer(*OutStreamer, TmpInst);
+    SmallVector<MCInst, 4> Insts;
+    const auto AddMove = [&](MCRegister Dst, MCOperand Src) {
+      MCInst &Move = Insts.emplace_back();
+      Move.setOpcode(STI.getInstrInfo()->pseudoToMCOpcode(AMDGPU::S_MOV_B32));
+      Move.addOperand(MCOperand::createReg(Dst));
+      Move.addOperand(Src);
+    };
 
-    if (DumpCodeInstEmitter) {
-      // Disassemble instruction/operands to text
-      DisasmLines.resize(DisasmLines.size() + 1);
-      std::string &DisasmLine = DisasmLines.back();
-      raw_string_ostream DisasmStream(DisasmLine);
+    bool IsReplay = Opc == AMDGPU::GLOBAL_LOAD_ASYNC_TO_LDS_B8_replay;
+    MCRegister SavedExec;
+    if (IsReplay) {
+      SavedExec = AMDGPU::getMCReg(
+          MF->getInfo<SIMachineFunctionInfo>()->getSGPRForEXECCopy(), STI);
+      assert(SavedExec &&
+             "missing EXEC copy SGPR for async barrier workaround");
+      AddMove(SavedExec, MCOperand::createReg(AMDGPU::EXEC_LO));
+      AddMove(AMDGPU::EXEC_LO, MCOperand::createImm(0));
+    }
 
-      AMDGPUInstPrinter InstPrinter(TM.getMCAsmInfo(), *STI.getInstrInfo(),
-                                    *STI.getRegisterInfo());
-      InstPrinter.printInst(&TmpInst, 0, StringRef(), STI, DisasmStream);
+    MCInstLowering.lower(MI, Insts.emplace_back());
+    if (IsReplay)
+      AddMove(AMDGPU::EXEC_LO, MCOperand::createReg(SavedExec));
 
-      // Disassemble instruction/operands to hex representation.
-      SmallVector<MCFixup, 4> Fixups;
-      SmallVector<char, 16> CodeBytes;
+    for (const MCInst &Inst : Insts) {
+      EmitToStreamer(*OutStreamer, Inst);
 
-      DumpCodeInstEmitter->encodeInstruction(
-          TmpInst, CodeBytes, Fixups, MF->getSubtarget<MCSubtargetInfo>());
-      HexLines.resize(HexLines.size() + 1);
-      std::string &HexLine = HexLines.back();
-      raw_string_ostream HexStream(HexLine);
+      if (DumpCodeInstEmitter) {
+        // Disassemble instruction/operands to text
+        DisasmLines.resize(DisasmLines.size() + 1);
+        std::string &DisasmLine = DisasmLines.back();
+        raw_string_ostream DisasmStream(DisasmLine);
 
-      for (size_t i = 0; i < CodeBytes.size(); i += 4) {
-        unsigned int CodeDWord =
-            support::endian::read32le(CodeBytes.data() + i);
-        HexStream << format("%s%08X", (i > 0 ? " " : ""), CodeDWord);
+        AMDGPUInstPrinter InstPrinter(TM.getMCAsmInfo(), *STI.getInstrInfo(),
+                                      *STI.getRegisterInfo());
+        InstPrinter.printInst(&Inst, 0, StringRef(), STI, DisasmStream);
+
+        // Disassemble instruction/operands to hex representation.
+        SmallVector<MCFixup, 4> Fixups;
+        SmallVector<char, 16> CodeBytes;
+
+        DumpCodeInstEmitter->encodeInstruction(
+            Inst, CodeBytes, Fixups, MF->getSubtarget<MCSubtargetInfo>());
+        HexLines.resize(HexLines.size() + 1);
+        std::string &HexLine = HexLines.back();
+        raw_string_ostream HexStream(HexLine);
+
+        for (size_t i = 0; i < CodeBytes.size(); i += 4) {
+          unsigned int CodeDWord =
+              support::endian::read32le(CodeBytes.data() + i);
+          HexStream << format("%s%08X", (i > 0 ? " " : ""), CodeDWord);
+        }
+
+        DisasmLineMaxLen = std::max(DisasmLineMaxLen, DisasmLine.size());
       }
-
-      DisasmLineMaxLen = std::max(DisasmLineMaxLen, DisasmLine.size());
     }
   }
 }

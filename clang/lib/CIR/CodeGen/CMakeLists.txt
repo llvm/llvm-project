@@ -17,6 +17,7 @@ add_clang_library(clangCIR
   CIRGenBuiltinNVPTX.cpp
   CIRGenAMDGPU.cpp
   CIRGenBuiltinRISCV.cpp
+  CIRGenBuiltinSPIRV.cpp
   CIRGenBuiltinX86.cpp
   CIRGenCall.cpp
   CIRGenClass.cpp
@@ -53,8 +54,10 @@ add_clang_library(clangCIR
   CIRGenStmtOpenACCLoop.cpp
   CIRGenStmtOpenMP.cpp
   CIRGenSYCL.cpp
+  CIRGenTBAA.cpp
   CIRGenTypes.cpp
   CIRGenVTables.cpp
+  SanitizerMetadata.cpp
   TargetInfo.cpp
   Targets/AArch64.cpp
   Targets/AMDGPU.cpp
@@ -66,10 +69,6 @@ add_clang_library(clangCIR
   PRECOMPILE_HEADERS
   [["pch.h"]]
 
-  DEPENDS
-  MLIRCIR
-  mlir-headers
-
   LINK_LIBS
   clangAST
   clangBasic
@@ -80,6 +79,7 @@ add_clang_library(clangCIR
   CIROpenMPSupport
   MLIRArithDialect
   MLIRCIR
+  MLIRCIRAnalysis
   MLIRCIRInterfaces
   MLIRDLTIDialect
   MLIRLLVMDialect
