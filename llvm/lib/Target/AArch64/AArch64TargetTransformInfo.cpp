@@ -3757,8 +3757,8 @@ static auto m_c_PredIntrinsic(const Pred &P, const LHS &L, const RHS &R) {
 }
 
 /// Canonicalize the following same-predicate expressions:
-///   sve_and_u(p, a, sve_eor_m(p, a, c))
-///   sve_eor_u(p, a, sve_and_m(p, a, c))
+///   sve_and_u(p, a, sve_eor(p, a, c))
+///   sve_eor_u(p, a, sve_and(p, a, c))
 ///   sve_and_u(p, a, sve_not(passthru, p, c))
 /// to:
 ///   sve_bic_u(p, a, c)
@@ -3766,8 +3766,8 @@ static auto m_c_PredIntrinsic(const Pred &P, const LHS &L, const RHS &R) {
 /// operands in any order.
 ///
 /// The following expressions are also rewritten:
-///   sve_and(p, a, sve_eor_m(p, a, c))
-///   sve_eor(p, a, sve_and_m(p, a, c))
+///   sve_and(p, a, sve_eor(p, a, c))
+///   sve_eor(p, a, sve_and(p, a, c))
 ///   sve_and(p, a, sve_not(passthru, p, c))
 /// to:
 ///   sve_bic(p, a, c)
@@ -3775,7 +3775,7 @@ static auto m_c_PredIntrinsic(const Pred &P, const LHS &L, const RHS &R) {
 ///
 /// The inner intrinsics having _z forms are not handled here because they are
 /// not used in lowering of data-vectors and instead are lowered as select + _m
-/// form intrinsics so handling _m forms is sufficient.
+/// form intrinsics and as such could be supported if needed.
 static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
                                                          IntrinsicInst &II) {
   constexpr Intrinsic::ID AndUID = Intrinsic::aarch64_sve_and_u;
