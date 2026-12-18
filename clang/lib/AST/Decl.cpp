@@ -1332,9 +1332,11 @@ LinkageInfo LinkageComputer::getLVForClosure(const DeclContext *DC,
                                              LVComputationKind computation) {
   // This lambda has its linkage/visibility determined by its owner.
   const NamedDecl *Owner;
-  if (!ContextDecl)
+  if (!ContextDecl) {
+    while (DC->isRequiresExprBody())
+      DC = DC->getParent()->getRedeclContext();
     Owner = dyn_cast<NamedDecl>(DC);
-  else if (isa<ParmVarDecl>(ContextDecl))
+  } else if (isa<ParmVarDecl>(ContextDecl))
     Owner =
         dyn_cast<NamedDecl>(ContextDecl->getDeclContext()->getRedeclContext());
   else if (isa<ImplicitConceptSpecializationDecl>(ContextDecl)) {
