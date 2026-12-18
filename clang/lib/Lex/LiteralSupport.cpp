@@ -144,7 +144,7 @@ static unsigned ProcessCharEscape(
     bool &HadError, FullSourceLoc Loc, unsigned CharWidth,
     DiagnosticsEngine *Diags, const LangOptions &Features,
     StringLiteralEvalMethod EvalMethod, llvm::TextEncodingConverter *Converter,
-    ConversionAction Action) {
+    ConversionAction Action, bool SuppressSyntaxDiags = false) {
   const char *EscapeBegin = ThisTokBuf;
   bool Delimited = false;
   bool EndDelimiterFound = false;
@@ -205,12 +205,12 @@ static unsigned ProcessCharEscape(
       ThisTokBuf++;
       if (*ThisTokBuf == '}') {
         HadError = true;
-        if (Diags)
+        if (Diags && !SuppressSyntaxDiags)
           Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
                diag::err_delimited_escape_empty);
       }
     } else if (ThisTokBuf == ThisTokEnd || !isHexDigit(*ThisTokBuf)) {
-      if (Diags)
+      if (Diags && !SuppressSyntaxDiags)
         Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
              diag::err_hex_escape_no_digits) << "x";
       return ResultChar;
@@ -230,7 +230,7 @@ static unsigned ProcessCharEscape(
         if (!Delimited)
           break;
         HadError = true;
-        if (Diags)
+        if (Diags && !SuppressSyntaxDiags)
           Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
                diag::err_delimited_escape_invalid)
               << StringRef(ThisTokBuf, 1);
@@ -289,7 +289,7 @@ static unsigned ProcessCharEscape(
     Transcode = false;
     if (ThisTokBuf == ThisTokEnd || *ThisTokBuf != '{') {
       HadError = true;
-      if (Diags)
+      if (Diags && !SuppressSyntaxDiags)
         Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
              diag::err_delimited_escape_missing_brace)
             << "o";
@@ -301,7 +301,7 @@ static unsigned ProcessCharEscape(
     ++ThisTokBuf;
     if (*ThisTokBuf == '}') {
       HadError = true;
-      if (Diags)
+      if (Diags && !SuppressSyntaxDiags)
         Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
              diag::err_delimited_escape_empty);
     }
@@ -314,7 +314,7 @@ static unsigned ProcessCharEscape(
       }
       if (*ThisTokBuf < '0' || *ThisTokBuf > '7') {
         HadError = true;
-        if (Diags)
+        if (Diags && !SuppressSyntaxDiags)
           Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
                diag::err_delimited_escape_invalid)
               << StringRef(ThisTokBuf, 1);
@@ -350,7 +350,9 @@ static unsigned ProcessCharEscape(
     break;
   default:
     Invalid = true;
-    if (!Diags)
+    // Suppress only escape syntax errors already diagnosed by the lexer.
+    // Other escapes in the same literal may still require a diagnostic.
+    if (!Diags || (SuppressSyntaxDiags && !isBasicCharacterForEscape(Escape)))
       break;
 
     if (isPrintable(ResultChar))
@@ -365,11 +367,12 @@ static unsigned ProcessCharEscape(
   }
 
   if (Delimited && Diags) {
-    if (!EndDelimiterFound)
-      Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
-           diag::err_expected)
-          << tok::r_brace;
-    else if (!HadError) {
+    if (!EndDelimiterFound) {
+      if (!SuppressSyntaxDiags)
+        Diag(Diags, Features, Loc, ThisTokBegin, EscapeBegin, ThisTokBuf,
+             diag::err_expected)
+            << tok::r_brace;
+    } else if (!HadError) {
       Lexer::DiagnoseDelimitedOrNamedEscapeSequence(Loc, false, Features,
                                                     *Diags);
     }
@@ -486,13 +489,11 @@ bool clang::tokenIsLikeStringLiteral(const Token &Tok, const LangOptions &LO) {
          isFunctionLocalStringLiteralMacro(Tok.getKind(), LO);
 }
 
-static bool ProcessNumericUCNEscape(const char *ThisTokBegin,
-                                    const char *&ThisTokBuf,
-                                    const char *ThisTokEnd, uint32_t &UcnVal,
-                                    unsigned short &UcnLen, bool &Delimited,
-                                    FullSourceLoc Loc, DiagnosticsEngine *Diags,
-                                    const LangOptions &Features,
-                                    bool in_char_string_literal = false) {
+static bool ProcessNumericUCNEscape(
+    const char *ThisTokBegin, const char *&ThisTokBuf, const char *ThisTokEnd,
+    uint32_t &UcnVal, unsigned short &UcnLen, bool &Delimited,
+    FullSourceLoc Loc, DiagnosticsEngine *Diags, const LangOptions &Features,
+    bool in_char_string_literal = false, bool SuppressSyntaxDiags = false) {
   const char *UcnBegin = ThisTokBuf;
   bool HasError = false;
   bool EndDelimiterFound = false;
@@ -505,7 +506,7 @@ static bool ProcessNumericUCNEscape(const char *ThisTokBegin,
     Delimited = true;
     ThisTokBuf++;
   } else if (ThisTokBuf == ThisTokEnd || !isHexDigit(*ThisTokBuf)) {
-    if (Diags)
+    if (Diags && !SuppressSyntaxDiags)
       Diag(Diags, Features, Loc, ThisTokBegin, UcnBegin, ThisTokBuf,
            diag::err_hex_escape_no_digits)
           << StringRef(&ThisTokBuf[-1], 1);
@@ -527,7 +528,7 @@ static bool ProcessNumericUCNEscape(const char *ThisTokBegin,
       HasError = true;
       if (!Delimited)
         break;
-      if (Diags) {
+      if (Diags && !SuppressSyntaxDiags) {
         Diag(Diags, Features, Loc, ThisTokBegin, UcnBegin, ThisTokBuf,
              diag::err_delimited_escape_invalid)
             << StringRef(ThisTokBuf, 1);
@@ -553,7 +554,7 @@ static bool ProcessNumericUCNEscape(const char *ThisTokBegin,
   }
 
   if (Delimited && !EndDelimiterFound) {
-    if (Diags) {
+    if (Diags && !SuppressSyntaxDiags) {
       Diag(Diags, Features, Loc, ThisTokBegin, UcnBegin, ThisTokBuf,
            diag::err_expected)
           << tok::r_brace;
@@ -563,7 +564,7 @@ static bool ProcessNumericUCNEscape(const char *ThisTokBegin,
 
   // If we didn't consume the proper number of digits, there is a problem.
   if (Count == 0 || (!Delimited && Count != UcnLen)) {
-    if (Diags)
+    if (Diags && !SuppressSyntaxDiags)
       Diag(Diags, Features, Loc, ThisTokBegin, UcnBegin, ThisTokBuf,
            Delimited ? diag::err_delimited_escape_empty
                      : diag::err_ucn_escape_incomplete);
@@ -650,12 +651,13 @@ static bool ProcessNamedUCNEscape(const char *ThisTokBegin,
                                   const char *ThisTokEnd, uint32_t &UcnVal,
                                   unsigned short &UcnLen, FullSourceLoc Loc,
                                   DiagnosticsEngine *Diags,
-                                  const LangOptions &Features) {
+                                  const LangOptions &Features,
+                                  bool SuppressSyntaxDiags = false) {
   const char *UcnBegin = ThisTokBuf;
   assert(UcnBegin[0] == '\\' && UcnBegin[1] == 'N');
   ThisTokBuf += 2;
   if (ThisTokBuf == ThisTokEnd || *ThisTokBuf != '{') {
-    if (Diags) {
+    if (Diags && !SuppressSyntaxDiags) {
       Diag(Diags, Features, Loc, ThisTokBegin, UcnBegin, ThisTokBuf,
            diag::err_delimited_escape_missing_brace)
           << StringRef(&ThisTokBuf[-1], 1);
@@ -669,7 +671,7 @@ static bool ProcessNamedUCNEscape(const char *ThisTokBegin,
   bool Incomplete = ClosingBrace == ThisTokEnd;
   bool Empty = ClosingBrace == ThisTokBuf;
   if (Incomplete || Empty) {
-    if (Diags) {
+    if (Diags && !SuppressSyntaxDiags) {
       Diag(Diags, Features, Loc, ThisTokBegin, UcnBegin, ThisTokBuf,
            Incomplete ? diag::err_ucn_escape_incomplete
                       : diag::err_delimited_escape_empty)
@@ -699,7 +701,8 @@ static bool ProcessUCNEscape(const char *ThisTokBegin, const char *&ThisTokBuf,
                              unsigned short &UcnLen, FullSourceLoc Loc,
                              DiagnosticsEngine *Diags,
                              const LangOptions &Features,
-                             bool in_char_string_literal = false) {
+                             bool in_char_string_literal = false,
+                             bool SuppressSyntaxDiags = false) {
 
   bool HasError;
   const char *UcnBegin = ThisTokBuf;
@@ -708,12 +711,13 @@ static bool ProcessUCNEscape(const char *ThisTokBegin, const char *&ThisTokBuf,
   if (ThisTokBuf[1] == 'N') {
     IsNamedEscapeSequence = true;
     HasError = !ProcessNamedUCNEscape(ThisTokBegin, ThisTokBuf, ThisTokEnd,
-                                      UcnVal, UcnLen, Loc, Diags, Features);
+                                      UcnVal, UcnLen, Loc, Diags, Features,
+                                      SuppressSyntaxDiags);
   } else {
-    HasError =
-        !ProcessNumericUCNEscape(ThisTokBegin, ThisTokBuf, ThisTokEnd, UcnVal,
-                                 UcnLen, IsDelimitedEscapeSequence, Loc, Diags,
-                                 Features, in_char_string_literal);
+    HasError = !ProcessNumericUCNEscape(
+        ThisTokBegin, ThisTokBuf, ThisTokEnd, UcnVal, UcnLen,
+        IsDelimitedEscapeSequence, Loc, Diags, Features, in_char_string_literal,
+        SuppressSyntaxDiags);
   }
   if (HasError)
     return false;
@@ -807,12 +811,13 @@ static void EncodeUCNEscape(const char *ThisTokBegin, const char *&ThisTokBuf,
                             unsigned CharByteWidth, DiagnosticsEngine *Diags,
                             const LangOptions &Features,
                             llvm::TextEncodingConverter *Converter,
-                            ConversionAction Action) {
+                            ConversionAction Action,
+                            bool SuppressSyntaxDiags = false) {
   typedef uint32_t UTF32;
   UTF32 UcnVal = 0;
   unsigned short UcnLen = 0;
   if (!ProcessUCNEscape(ThisTokBegin, ThisTokBuf, ThisTokEnd, UcnVal, UcnLen,
-                        Loc, Diags, Features, true)) {
+                        Loc, Diags, Features, true, SuppressSyntaxDiags)) {
     HadError = true;
     return;
   }
@@ -1813,7 +1818,8 @@ bool NumericLiteralParser::GetFixedPointValue(llvm::APInt &StoreVal, unsigned Sc
 ///
 CharLiteralParser::CharLiteralParser(const char *begin, const char *end,
                                      SourceLocation Loc, Preprocessor &PP,
-                                     tok::TokenKind kind) {
+                                     tok::TokenKind kind,
+                                     bool SuppressSyntaxDiags) {
   // At this point we know that the character matches the regex "(L|u|U)?'.*'".
   HadError = false;
 
@@ -1956,7 +1962,8 @@ CharLiteralParser::CharLiteralParser(const char *begin, const char *end,
         unsigned short UcnLen = 0;
         if (!ProcessUCNEscape(TokBegin, begin, end, *buffer_begin, UcnLen,
                               FullSourceLoc(Loc, PP.getSourceManager()),
-                              &PP.getDiagnostics(), PP.getLangOpts(), true)) {
+                              &PP.getDiagnostics(), PP.getLangOpts(), true,
+                              SuppressSyntaxDiags)) {
           HadError = true;
         } else if (*buffer_begin > largest_character_for_kind) {
           HadError = true;
@@ -1968,7 +1975,8 @@ CharLiteralParser::CharLiteralParser(const char *begin, const char *end,
         EncodeUCNEscape(TokBegin, begin, end, ResultPtr, HadError,
                         FullSourceLoc(Loc, PP.getSourceManager()),
                         /*CharByteWidth=*/1u, &PP.getDiagnostics(),
-                        PP.getLangOpts(), Converter, CA_ToLiteralEncoding);
+                        PP.getLangOpts(), Converter, CA_ToLiteralEncoding,
+                        SuppressSyntaxDiags);
         if (!HadError)
           *buffer_begin = *Cp;
       }
@@ -1976,11 +1984,12 @@ CharLiteralParser::CharLiteralParser(const char *begin, const char *end,
       continue;
     }
     unsigned CharWidth = getCharWidth(Kind, PP.getTargetInfo());
-    uint64_t result = ProcessCharEscape(
-        TokBegin, begin, end, HadError,
-        FullSourceLoc(Loc, PP.getSourceManager()), CharWidth,
-        &PP.getDiagnostics(), PP.getLangOpts(),
-        StringLiteralEvalMethod::Evaluated, nullptr, CA_NoConversion);
+    uint64_t result =
+        ProcessCharEscape(TokBegin, begin, end, HadError,
+                          FullSourceLoc(Loc, PP.getSourceManager()), CharWidth,
+                          &PP.getDiagnostics(), PP.getLangOpts(),
+                          StringLiteralEvalMethod::Evaluated, nullptr,
+                          CA_NoConversion, SuppressSyntaxDiags);
     *buffer_begin++ = result;
   }
 
@@ -2357,14 +2366,16 @@ void StringLiteralParser::init(ArrayRef<Token> StringToks) {
           EncodeUCNEscape(ThisTokBegin, ThisTokBuf, ThisTokEnd, ResultPtr,
                           hadError,
                           FullSourceLoc(StringToks[i].getLocation(), SM),
-                          CharByteWidth, Diags, Features, Converter, Action);
+                          CharByteWidth, Diags, Features, Converter, Action,
+                          StringToks[i].hasInvalidEscape());
           continue;
         }
         // Otherwise, this is a non-UCN escape character.  Process it.
         unsigned ResultChar = ProcessCharEscape(
             ThisTokBegin, ThisTokBuf, ThisTokEnd, hadError,
             FullSourceLoc(StringToks[i].getLocation(), SM), CharByteWidth * 8,
-            Diags, Features, EvalMethod, Converter, Action);
+            Diags, Features, EvalMethod, Converter, Action,
+            StringToks[i].hasInvalidEscape());
 
         if (CharByteWidth == 4) {
           // FIXME: Make the type of the result buffer correct instead of

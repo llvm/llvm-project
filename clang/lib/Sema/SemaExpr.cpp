@@ -3776,7 +3776,7 @@ ExprResult Sema::ActOnCharacterConstant(const Token &Tok, Scope *UDLScope) {
     return ExprError();
 
   CharLiteralParser Literal(ThisTok.begin(), ThisTok.end(), Tok.getLocation(),
-                            PP, Tok.getKind());
+                            PP, Tok.getKind(), Tok.hasInvalidEscape());
   if (Literal.hadError())
     return ExprError();
 

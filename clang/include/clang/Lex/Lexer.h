@@ -778,6 +778,7 @@ private:
   bool LexAngledStringLiteral(Token &Result, const char *CurPtr);
   bool LexCharConstant       (Token &Result, const char *CurPtr,
                               tok::TokenKind Kind);
+  void ValidateLiteralEscapes(Token &Result);
   bool LexEndOfFile          (Token &Result, const char *CurPtr);
   bool SkipWhitespace(Token &Result, const char *CurPtr);
   bool SkipLineComment(Token &Result, const char *CurPtr);

@@ -1274,6 +1274,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   type. (#GH204756)
 
 #### Bug Fixes to C++ Support
+
+- Clang now diagnoses malformed escape sequences and universal character
+  names in C++ character and string literals during translation phase 3,
+  as required by P2621R2. This includes literals in unused macro definitions
+  and stringified macro arguments. (#GH107191)
+
 - Clang now recovers from invalid single pointer declarators in structured
   bindings (such as ``auto *[x, y] = s;``) by removing the pointer declarator.
   This allows type deduction to proceed and avoids redundant follow-up

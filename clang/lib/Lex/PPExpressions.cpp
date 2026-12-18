@@ -410,7 +410,8 @@ static bool EvaluateValue(PPValue &Result, Token &PeekTok, DefinedTracker &DT,
       return true;
 
     CharLiteralParser Literal(ThisTok.begin(), ThisTok.end(),
-                              PeekTok.getLocation(), PP, PeekTok.getKind());
+                              PeekTok.getLocation(), PP, PeekTok.getKind(),
+                              PeekTok.hasInvalidEscape());
     if (Literal.hadError())
       return true;  // A diagnostic was already emitted.
 
