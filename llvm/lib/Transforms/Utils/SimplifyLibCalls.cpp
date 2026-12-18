@@ -3344,20 +3344,28 @@ Value *LibCallSimplifier::optimizeRemquo(CallInst *CI, IRBuilderBase &B) {
       !match(CI->getArgOperand(1), m_APFloat(Y)))
     return nullptr;
 
-  APFloat::opStatus Status;
-  APFloat Quot = *X;
-  Status = Quot.divide(*Y, APFloat::rmNearestTiesToEven);
-  if (Status != APFloat::opOK && Status != APFloat::opInexact)
-    return nullptr;
   APFloat Rem = *X;
   if (Rem.remainder(*Y) != APFloat::opOK)
+    return nullptr;
+
+  // remainder() is exact: Rem == X - N * Y, where N is the integer nearest to
+  // the exact value of X / Y. Rounding a floating-point X / Y to an integer
+  // can pick a different N (0.75 / 0.1 rounds to 7.5 and then to 8, but N is
+  // 7), so compute N from Rem and check that X - N * Y gives back Rem.
+  APFloat Quot = *X;
+  Quot.subtract(Rem, APFloat::rmNearestTiesToEven);
+  Quot.divide(*Y, APFloat::rmNearestTiesToEven);
+  Quot.roundToIntegral(APFloat::rmNearestTiesToEven);
+  APFloat Check = -Quot;
+  Check.fusedMultiplyAdd(*Y, *X, APFloat::rmNearestTiesToEven);
+  if (Check.compare(Rem) != APFloat::cmpEqual)
     return nullptr;
 
   // TODO: We can only keep at least the three of the last bits of x/y
   unsigned IntBW = TLI->getIntSize();
   APSInt QuotInt(IntBW, /*isUnsigned=*/false);
   bool IsExact;
-  Status =
+  APFloat::opStatus Status =
       Quot.convertToInteger(QuotInt, APFloat::rmNearestTiesToEven, &IsExact);
   if (Status != APFloat::opOK && Status != APFloat::opInexact)
     return nullptr;
