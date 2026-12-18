@@ -62,6 +62,21 @@ static unsigned countRegions(const ASTContext &Ctx, QualType T) {
   return Args.size();
 }
 
+/// Whether \p Ctor is the Safe C++ form of a copy constructor: a
+/// non-template constructor whose first parameter is a borrow of its own
+/// class and whose other parameters have default arguments.
+static bool isBorrowCopyConstructor(const CXXConstructorDecl *Ctor) {
+  if (!Ctor->hasOneParamOrDefaultArgs() || Ctor->getPrimaryTemplate() ||
+      Ctor->getDescribedFunctionTemplate())
+    return false;
+  const auto *Borrow = Ctor->getParamDecl(0)->getType()->getAs<BorrowType>();
+  if (!Borrow)
+    return false;
+  ASTContext &Ctx = Ctor->getASTContext();
+  return Ctx.hasSameUnqualifiedType(Borrow->getPointeeType(),
+                                    Ctx.getCanonicalTagType(Ctor->getParent()));
+}
+
 /// For each of the \p NumRegions region positions of \p DeclTy, the type of a
 /// parameter of the member function \p FD as declared (or of its return
 /// type), the lifetime parameter of FD's class it is, if any: one a template
@@ -95,7 +110,7 @@ collectClassPositions(const ASTContext &Ctx, const FunctionDecl *FD,
       Any = true;
     }
   if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(MD))
-    IsSelf |= Ctor->isCopyOrMoveConstructor();
+    IsSelf |= Ctor->isCopyOrMoveConstructor() || isBorrowCopyConstructor(Ctor);
   else
     IsSelf |= MD->isCopyAssignmentOperator() || MD->isMoveAssignmentOperator();
   if (IsSelf) {
@@ -278,10 +293,18 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
         Info.Type = FT;
         break;
       }
+      // A payload in a choice's storage union is written in terms of the
+      // choice's lifetime parameters.
+      const auto *LifetimeOwner =
+          dyn_cast<CXXRecordDecl>(Proj.Member->getParent());
+      if (LifetimeOwner && LifetimeOwner->isUnion())
+        if (const auto *Outer =
+                dyn_cast<CXXRecordDecl>(LifetimeOwner->getDeclContext());
+            Outer && Outer->isChoice())
+          LifetimeOwner = Outer;
       llvm::SmallVector<LifetimeArg, 4> Args;
       if (!FT->isDependentType())
-        Ctx.collectLifetimeArgs(
-            FT, Args, dyn_cast<CXXRecordDecl>(Proj.Member->getParent()));
+        Ctx.collectLifetimeArgs(FT, Args, LifetimeOwner);
       llvm::SmallVector<RegionId, 4> Object = std::move(Info.Regions);
       Info.Regions.clear();
       const auto *Owner = dyn_cast<CXXRecordDecl>(Proj.Member->getParent());
@@ -360,6 +383,28 @@ void ConstraintBuilder::flow(llvm::ArrayRef<RegionId> Src,
   flow(Src, Dest.Regions, Inv);
 }
 
+/// The field each operand of the aggregate \p RV initializes, when it is a
+/// braced or parenthesized initialization of a class of type \p Ty that has
+/// no base classes. False when the operands can't be matched to fields.
+static bool aggregateFields(const Rvalue &RV, QualType Ty,
+                            llvm::SmallVectorImpl<const FieldDecl *> &Fields) {
+  if (Ty.isNull() || !RV.Origin ||
+      !isa<InitListExpr, CXXParenListInitExpr>(RV.Origin))
+    return false;
+  const CXXRecordDecl *RD = Ty->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition() || RD->isUnion() || RD->isChoice() ||
+      RD->isLambda() || RD->getNumBases() != 0)
+    return false;
+  for (const FieldDecl *FD : RD->fields()) {
+    if (FD->isUnnamedBitField())
+      continue;
+    if (Fields.size() == RV.Operands.size())
+      break;
+    Fields.push_back(FD);
+  }
+  return Fields.size() == RV.Operands.size();
+}
+
 void ConstraintBuilder::visitAssign(const Statement &S) {
   const Rvalue &RV = S.Value;
   PlaceInfo Dest = placeInfo(*S.Dest);
@@ -400,16 +445,45 @@ void ConstraintBuilder::visitAssign(const Statement &S) {
     for (const Operand &O : RV.Operands)
       flow(operandRegions(O), Dest);
     return;
-  case Rvalue::Aggregate:
-    // Array elements have the array's regions; a class's members map onto
-    // its lifetime parameters in ways the operands don't record.
-    for (const Operand &O : RV.Operands) {
-      if (!Dest.Type.isNull() && Dest.Type->isArrayType())
+  case Rvalue::Aggregate: {
+    // Array elements have the array's regions.
+    if (!Dest.Type.isNull() && Dest.Type->isArrayType()) {
+      for (const Operand &O : RV.Operands)
         flow(operandRegions(O), Dest);
-      else
-        flowAll(operandRegions(O), Dest.Regions);
+      return;
     }
+    // The initializers of a class without bases are its fields in order:
+    // each flows into the regions its field has in the object.
+    llvm::SmallVector<const FieldDecl *, 4> Fields;
+    if (aggregateFields(RV, Dest.Type, Fields)) {
+      for (size_t I = 0; I < RV.Operands.size(); ++I)
+        flow(operandRegions(RV.Operands[I]),
+             placeInfo(S.Dest->project(Projection::field(Fields[I]))));
+      return;
+    }
+    // A choice built from an alternative: the payload flows into the regions
+    // its storage member has in the choice.
+    if (const auto *CE = dyn_cast_or_null<SafeCxxChoiceExpr>(RV.Origin);
+        CE && RV.Operands.size() == 1 && CE->getAlternative() &&
+        CE->getAlternative()->getStorageField()) {
+      const FieldDecl *Payload = CE->getAlternative()->getStorageField();
+      const FieldDecl *Storage = nullptr;
+      for (const FieldDecl *FD : CE->getAlternative()->getParent()->fields())
+        if (FD->getType()->getAsCXXRecordDecl() == Payload->getParent())
+          Storage = FD;
+      if (Storage) {
+        flow(operandRegions(RV.Operands[0]),
+             placeInfo(S.Dest->project(Projection::field(Storage))
+                           .project(Projection::field(Payload))));
+        return;
+      }
+    }
+    // Otherwise (a lambda's captures, a class with bases) the operands don't
+    // record which lifetime parameters they map onto.
+    for (const Operand &O : RV.Operands)
+      flowAll(operandRegions(O), Dest.Regions);
     return;
+  }
   case Rvalue::Opaque:
     for (const Operand &O : RV.Operands)
       flowAll(operandRegions(O), Dest.Regions);
@@ -512,7 +586,8 @@ void ConstraintBuilder::visitCall(const Statement &S) {
   unsigned Offset = objectArgumentCount(S);
   llvm::ArrayRef<RegionId> ClassRegions;
   const auto *CalleeMD = dyn_cast_or_null<CXXMethodDecl>(S.Callee);
-  if (isa_and_nonnull<CXXConstructorDecl>(S.Callee) && Dest)
+  bool IsCtor = isa_and_nonnull<CXXConstructorDecl>(S.Callee);
+  if (IsCtor && Dest)
     ClassRegions = Dest->Regions;
   else if (Offset)
     ClassRegions = ArgRegions.front();
@@ -523,6 +598,29 @@ void ConstraintBuilder::visitCall(const Statement &S) {
     if (ArgRegions.front().size() >= N)
       ClassRegions = llvm::ArrayRef(ArgRegions.front()).take_back(N);
   }
+
+  // Where a parameter's type shows both a lifetime parameter of the callee
+  // and a class lifetime for one position, the lifetime parameter stands for
+  // the class lifetime everywhere in the signature, as it does when the
+  // callee's body is checked.
+  if (S.Callee && !ClassRegions.empty())
+    for (size_t I = 0; I < ParamArgs.size() && I < S.Callee->getNumParams();
+         ++I) {
+      const ParmVarDecl *PVD = S.Callee->getParamDecl(I);
+      llvm::SmallVector<std::optional<unsigned>, 4> Positions;
+      collectClassPositions(Ctx, S.Callee, PVD->getType(),
+                            PVD->isExplicitObjectParameter(),
+                            ParamArgs[I].size(), Positions);
+      for (size_t K = 0; K < Positions.size(); ++K) {
+        const LifetimeArg &A = ParamArgs[I][K];
+        if (Positions[K] && *Positions[K] < ClassRegions.size() &&
+            A.getKind() == LifetimeArg::FunctionParam && A.getDepth() == 0 &&
+            A.getIndex() < Params.size()) {
+          outlives(Params[A.getIndex()], ClassRegions[*Positions[K]]);
+          outlives(ClassRegions[*Positions[K]], Params[A.getIndex()]);
+        }
+      }
+    }
 
   auto Map = [&](const LifetimeArg &A) -> std::optional<RegionId> {
     switch (A.getKind()) {
@@ -578,12 +676,29 @@ void ConstraintBuilder::visitCall(const Statement &S) {
     }
     for (size_t K = 0; K < Formal.size() && K < Arg.size(); ++K) {
       std::optional<RegionId> R = MapAt(Formal[K], K);
-      if (!R)
+      if (!R) {
+        // A constructor may store an argument whose lifetime names nothing
+        // anywhere in the object.
+        if (IsCtor && Dest)
+          flowAll(Arg[K], Dest->Regions);
         continue;
+      }
       outlives(Arg[K], *R);
       if (K < Inv.size() && Inv[K])
         outlives(*R, Arg[K]);
     }
+    if (IsCtor && Dest && Arg.size() > Formal.size())
+      flowAll(Arg.drop_front(Formal.size()), Dest->Regions);
+  }
+
+  // A constructor's result is the object: its regions are the class's
+  // lifetime parameters, which the parameters name. Arguments without a
+  // parameter (variadic) may be stored anywhere.
+  if (IsCtor) {
+    if (Dest)
+      for (size_t I = Offset + ParamArgs.size(); I < ArgRegions.size(); ++I)
+        flowAll(ArgRegions[I], Dest->Regions);
+    return;
   }
 
   // The result's lifetimes are outlived by the parameters they name. A

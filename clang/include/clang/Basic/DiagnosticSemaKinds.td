@@ -4222,6 +4222,8 @@ def err_safe_context_unsafe_operation : Error<
   "naming a mutable variable with static or thread storage duration|"
   "naming a mutable member of a const object|inline assembly|"
   "a delete-expression|throwing an exception|a try block|"
+  "naming an alternative of a choice object, which reads its payload "
+  "unchecked,|"
   "calling a function that is not 'safe'}0 "
   "is unsafe in a safe context">;
 def err_safe_context_unsafe_call : Error<
@@ -4428,7 +4430,8 @@ def err_safecxx_member_pack_unsupported : Error<
   "a member pack cannot have %select{a default member initializer|"
   "a bit-field width}0">;
 def err_safecxx_choice_alternative_expr : Error<
-  "naming choice alternative %0 in an expression is not supported yet">;
+  "choice alternative %0 %select{has no payload to name|has a reference "
+  "payload, which only 'match' can read}1">;
 def err_safecxx_choice_alternative_uncalled : Error<
   "choice alternative %0 must be called to construct %1">;
 def err_safecxx_choice_dot_no_type : Error<

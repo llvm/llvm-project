@@ -185,7 +185,8 @@ parameter, and adding an outlives constraint.
 - A user-defined `operator rel` is not supported in code generation;
   relocation is always bitwise.
 - Overflow checks other than division by zero are not implemented.
-- `template<...> interface` and impls for tuple types are not implemented,
+- `template<...> interface` and impls for built-in tuple types are not
+  implemented (`std2::tuple` has the core impls),
   and an interface can't declare a method with the interface's own name. An
   interface declared in a class template (`std2::from<T>::conv`) serves as an
   interface template.

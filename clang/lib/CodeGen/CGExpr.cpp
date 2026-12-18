@@ -6403,8 +6403,7 @@ void CodeGenFunction::EmitSafeCxxMatch(
       dyn_cast<MaterializeTemporaryExpr>(Var->getInit()->IgnoreParens());
   collectSafeCxxEndedVarsOnce();
   if (MTE && !MTE->getExtendingDecl() && SafeCxxEndedVars->count(Var) &&
-      MTE->getType().isDestructedType() == QualType::DK_cxx_destructor &&
-      !isInConditionalBranch()) {
+      MTE->getType().isDestructedType() == QualType::DK_cxx_destructor) {
     // An arm relocates or drops a binding out of the temporary operand: it
     // is destroyed at the end of the full-expression only while its drop
     // flag says it still owns its value.

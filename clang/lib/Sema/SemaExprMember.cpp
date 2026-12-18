@@ -1173,9 +1173,32 @@ Sema::BuildMemberReferenceExpr(Expr *BaseExpr, QualType BaseExprType,
   }
   assert(!isa<FunctionDecl>(MemberDecl) && "member function not C++ method?");
 
-  if (isa<ChoiceAlternativeDecl>(MemberDecl)) {
-    Diag(MemberLoc, diag::err_safecxx_choice_alternative_expr) << MemberDecl;
-    return ExprError();
+  // Safe C++: naming an alternative of a choice object is its payload, read
+  // without a check that the alternative is the active one, as a member of
+  // a union is. It is the payload member of the choice's storage union.
+  if (auto *Alt = dyn_cast<ChoiceAlternativeDecl>(MemberDecl)) {
+    FieldDecl *Payload = Alt->getStorageField();
+    FieldDecl *Storage = nullptr;
+    if (Payload)
+      for (FieldDecl *FD : Alt->getParent()->fields())
+        if (FD->getType()->getAsRecordDecl() == Payload->getParent())
+          Storage = FD;
+    if (!Storage || Alt->getPayloadType()->isReferenceType()) {
+      Diag(MemberLoc, diag::err_safecxx_choice_alternative_expr)
+          << MemberDecl << (Payload ? 1 : 0);
+      return ExprError();
+    }
+    CXXScopeSpec NoScope;
+    ExprResult Union = BuildFieldReferenceExpr(
+        BaseExpr, IsArrow, OpLoc, NoScope, Storage,
+        DeclAccessPair::make(Storage, AS_public),
+        DeclarationNameInfo(Storage->getDeclName(), MemberLoc));
+    if (Union.isInvalid())
+      return ExprError();
+    return BuildFieldReferenceExpr(Union.get(), /*IsArrow=*/false, MemberLoc,
+                                   NoScope, Payload,
+                                   DeclAccessPair::make(Payload, AS_public),
+                                   MemberNameInfo);
   }
 
   if (EnumConstantDecl *Enum = dyn_cast<EnumConstantDecl>(MemberDecl)) {

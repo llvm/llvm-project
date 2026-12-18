@@ -517,10 +517,13 @@ NamedDecl *Parser::ParseSafeCxxInterfaceConstrainedParameter(unsigned Depth,
   while (GetLookAheadToken(I).is(tok::identifier) &&
          GetLookAheadToken(I + 1).is(tok::coloncolon))
     I += 2;
+  // A parameter pack has '...' between the interface and the name.
+  unsigned HasEllipsis = GetLookAheadToken(I + 1).is(tok::ellipsis) ? 1 : 0;
   if (!GetLookAheadToken(I).is(tok::identifier) ||
-      !GetLookAheadToken(I + 1).is(tok::identifier) ||
-      !GetLookAheadToken(I + 2).isOneOf(tok::comma, tok::greater,
-                                        tok::greatergreater, tok::equal))
+      !GetLookAheadToken(I + 1 + HasEllipsis).is(tok::identifier) ||
+      !GetLookAheadToken(I + 2 + HasEllipsis)
+           .isOneOf(tok::comma, tok::greater, tok::greatergreater,
+                    tok::equal))
     return nullptr;
 
   TentativeParsingAction TPA(*this);
@@ -552,6 +555,8 @@ NamedDecl *Parser::ParseSafeCxxInterfaceConstrainedParameter(unsigned Depth,
   }
   TPA.Commit();
   SourceLocation KeyLoc = ConsumeToken();
+  SourceLocation EllipsisLoc;
+  TryConsumeToken(tok::ellipsis, EllipsisLoc);
   IdentifierInfo *ParamName = Tok.getIdentifierInfo();
   SourceLocation NameLoc = ConsumeToken();
 
@@ -566,8 +571,8 @@ NamedDecl *Parser::ParseSafeCxxInterfaceConstrainedParameter(unsigned Depth,
   }
 
   NamedDecl *NewDecl = Actions.ActOnTypeParameter(
-      getCurScope(), /*Typename=*/false, /*EllipsisLoc=*/SourceLocation(),
-      KeyLoc, ParamName, NameLoc, Depth, Position, EqualLoc, DefaultArg,
+      getCurScope(), /*Typename=*/false, EllipsisLoc, KeyLoc, ParamName,
+      NameLoc, Depth, Position, EqualLoc, DefaultArg,
       /*HasTypeConstraint=*/false);
   if (auto *Param = dyn_cast_or_null<TemplateTypeParmDecl>(NewDecl))
     SafeCxxInterfaceConstraints.push_back({Param, Interface, KeyLoc});

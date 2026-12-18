@@ -80,14 +80,6 @@ struct subarray_size { };
 struct no_runtime_check { };
 
 ////////////////////////////////////////////////////////////////////////////////
-// tuple.h
-
-template<typename... Ts+>
-struct tuple {
-  [[circle::no_unique_address_any]] Ts ...m;
-};
-
-////////////////////////////////////////////////////////////////////////////////
 // string_constant.h
 
 template<class CharT>
@@ -230,7 +222,8 @@ private:
         loc.line(),
         loc.column(),
         loc.function_name(),
-        (*text)~length,
+        // "%.*s" takes its length as an int.
+        static_cast<int>((*text)~length > 0x7fffffffu ? 0x7fffffffu : (*text)~length),
         (*text)~as_pointer);
       fflush(stderr);
       abort();
@@ -692,7 +685,8 @@ inline void panic(
       loc.line(),
       loc.column(),
       loc.function_name(),
-      msg.size(),
+      // "%.*s" takes its length as an int.
+      static_cast<int>(msg.size() > 0x7fffffffu ? 0x7fffffffu : msg.size()),
       msg.data());
     fflush(stderr);
     abort();
@@ -760,7 +754,8 @@ inline void panic_bounds(
       loc.line(),
       loc.column(),
       loc.function_name(),
-      msg.size(),
+      // "%.*s" takes its length as an int.
+      static_cast<int>(msg.size() > 0x7fffffffu ? 0x7fffffffu : msg.size()),
       msg.data());
     fflush(stderr);
     abort();
@@ -2586,7 +2581,7 @@ class ref_cell
     auto opt = self.try_borrow_mut();
     return match(rel opt) {
       .some(b) => rel b;
-      .none => panic("ref_cell failed to acquire const borrow");
+      .none => panic("ref_cell failed to acquire mutable borrow");
     };
   }
 
@@ -5528,6 +5523,66 @@ impl expected<T, E> : equal {
   }
 };
 
+////////////////////////////////////////////////////////////////////////////////
+// tuple.h
+
+// A class with one member for each of its type arguments. The members are a
+// pack that only the class's own functions can expand, so the operations the
+// core interfaces need are members and the impls forward to them.
+template<typename... Ts+>
+struct tuple {
+  [[circle::no_unique_address_any]] Ts ...m;
+
+  // A copy of each member.
+  tuple clone(const self^) safe {
+    return tuple{ impl<Ts, cloneable>::clone(^const self->m)... };
+  }
+
+  // Whether every member equals its counterpart.
+  bool eq(const self^, const tuple^ rhs) safe {
+    return (true && ... && detail::equal_to<Ts>(^const self->m, ^const rhs->m));
+  }
+
+  // Lexicographic order: the first members that differ decide.
+  ordering cmp(const self^, const tuple^ rhs) safe {
+    ordering result = ordering::equal;
+    ((result == ordering::equal
+          ? (void)(result = impl<Ts, ordered>::cmp(^const self->m, ^const rhs->m))
+          : (void)0), ...);
+    return result;
+  }
+
+  std::size_t hash(const self^) safe {
+    std::size_t h = detail::hash_mix(sizeof...(Ts));
+    ((h = detail::hash_combine(h, impl<Ts, hashable>::hash(^const self->m))), ...);
+    return h;
+  }
+};
+
+template<cloneable... Ts>
+impl tuple<Ts...> : cloneable {
+  tuple<Ts...> clone(const self^) safe override { return self.clone(); }
+};
+
+template<equal... Ts>
+impl tuple<Ts...> : equal {
+  bool eq(const self^, const tuple<Ts...>^ rhs) safe override {
+    return self.eq(rhs);
+  }
+};
+
+template<ordered... Ts>
+impl tuple<Ts...> : ordered {
+  ordering cmp(const self^, const tuple<Ts...>^ rhs) safe override {
+    return self.cmp(rhs);
+  }
+};
+
+template<hashable... Ts>
+impl tuple<Ts...> : hashable {
+  std::size_t hash(const self^) safe override { return self.hash(); }
+};
+
 template<cloneable T1, cloneable T2>
 impl pair<T1, T2> : cloneable {
   pair<T1, T2> clone(const self^) safe override {
@@ -6112,7 +6167,115 @@ drop_iterator<I> drop(I it, std::size_t n) safe {
   return drop_iterator<I>(rel it, n);
 }
 
+// The items of two iterators in pairs, ending when either ends.
+template<class A, class B>
+class zip_iterator
+{
+  A a_;
+  B b_;
+
+public:
+  using item_type = pair<typename impl<A, iterator>::item_type,
+                         typename impl<B, iterator>::item_type>;
+
+  zip_iterator(A a, B b) safe
+    : a_(rel a), b_(rel b)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    optional<typename impl<A, iterator>::item_type> x =
+        impl<A, iterator>::next(^self->a_);
+    if (x.is_none()) return .none;
+    optional<typename impl<B, iterator>::item_type> y =
+        impl<B, iterator>::next(^self->b_);
+    if (y.is_none()) return .none;
+    return .some(item_type((rel x).unwrap(), (rel y).unwrap()));
+  }
+};
+
+template<iterator A, iterator B>
+zip_iterator<A, B> zip(A a, B b) safe {
+  return zip_iterator<A, B>(rel a, rel b);
+}
+
+// The items of one iterator, then the items of another of the same type.
+// Both sources have one iterator type so that their items share a lifetime.
+template<class I>
+class concat_iterator
+{
+  I a_;
+  I b_;
+  bool first_done_;
+
+public:
+  using item_type = typename impl<I, iterator>::item_type;
+
+  concat_iterator(I a, I b) safe
+    : a_(rel a), b_(rel b), first_done_(false)
+  {
+  }
+
+  optional<item_type> next(self^) safe {
+    if (!self->first_done_) {
+      optional<item_type> x = impl<I, iterator>::next(^self->a_);
+      if (x.is_some()) return rel x;
+      self->first_done_ = true;
+    }
+    return impl<I, iterator>::next(^self->b_);
+  }
+};
+
+template<iterator I>
+concat_iterator<I> concat(I a, I b) safe {
+  return concat_iterator<I>(rel a, rel b);
+}
+
 } // namespace views
+
+template<class A, class B>
+impl views::zip_iterator<A, B>: iterator
+{
+  // Written out so that each half is traced to the source it borrows from.
+  using item_type = pair<typename impl<A, iterator>::item_type,
+                         typename impl<B, iterator>::item_type>;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class A, class B>
+impl views::zip_iterator<A, B>: make_iter {
+  using iter_type = views::zip_iterator<A, B>;
+  using iter_mut_type = views::zip_iterator<A, B>;
+  using into_iter_type = views::zip_iterator<A, B>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
+
+template<class I>
+impl views::concat_iterator<I>: iterator
+{
+  using item_type = typename views::concat_iterator<I>::item_type;
+
+  optional<item_type> next(self^) safe override {
+    return self.next();
+  }
+};
+
+template<class I>
+impl views::concat_iterator<I>: make_iter {
+  using iter_type = views::concat_iterator<I>;
+  using iter_mut_type = views::concat_iterator<I>;
+  using into_iter_type = views::concat_iterator<I>;
+
+  iter_type      iter(const self^) safe override { return *self; }
+  iter_mut_type  iter(self^) safe override { return *self; }
+  into_iter_type iter(self) safe override { return self; }
+};
 
 template<class I, class F>
 impl views::transform_iterator<I, F>: iterator

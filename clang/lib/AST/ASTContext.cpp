@@ -4884,10 +4884,12 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
   auto SlotSize = [&](unsigned Slot) {
     return SlotBegins[Slot + 1] - SlotBegins[Slot];
   };
+  bool ElideFromSelfClass = false;
   if (FirstParamIsSelf && SelfIsImplSubject && !ParamTys.empty() &&
       ParamTys.front()->isBorrowType() && SlotSize(0) == 2) {
     // The borrow of self comes first, then the lifetime of its class.
     ElideFrom = SlotBegins[0] + 1;
+    ElideFromSelfClass = true;
   } else if (FirstParamIsSelf && !ParamTys.empty() &&
       ParamTys.front()->isBorrowType() && SlotSize(0) != 0) {
     ElideFrom = SlotBegins[0];
@@ -4907,7 +4909,17 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
   for (unsigned I = ReturnBegin; I != Args.size(); ++I) {
     if (!NeedsElision(Args[I]))
       continue;
-    if (Shared[I]) {
+    // A lifetime a template argument brought into the return type alone (a
+    // dependent name that isn't traced to one template parameter) is shared
+    // with no parameter. In an impl method whose self class has one
+    // lifetime, it is that lifetime.
+    bool SharedWithParam =
+        Shared[I] && llvm::any_of(SharedParams, [&](const SharedParam &P) {
+          return P.Leaf == Shared[I]->Leaf &&
+                 P.PackIndex == Shared[I]->PackIndex &&
+                 P.Sub == Shared[I]->Sub;
+        });
+    if (Shared[I] && (SharedWithParam || !ElideFromSelfClass)) {
       Args[I] = LifetimeArg::getFunctionParam(0, GetShared(*Shared[I]),
                                               nullptr);
       Assigned.set(I);

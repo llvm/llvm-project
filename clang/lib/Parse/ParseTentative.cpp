@@ -477,6 +477,33 @@ Parser::isCXXConditionDeclarationOrInitStatement(bool CanBeInitStatement,
     return ConditionOrInitStatement::InitStmtDecl;
   if (isSafeCxxTypeComparisonStart())
     return ConditionOrInitStatement::Expression;
+  // Safe C++: 'impl<T, I>' that doesn't begin a nested-name-specifier is the
+  // bool that says whether T implements I.
+  if (isSafeCxxImplTemplateStart()) {
+    unsigned Depth = 0, Nesting = 0, I = 1;
+    for (;; ++I) {
+      const Token &T = GetLookAheadToken(I);
+      if (T.isOneOf(tok::eof, tok::semi, tok::l_brace, tok::r_brace))
+        break;
+      if (T.isOneOf(tok::l_paren, tok::l_square))
+        ++Nesting;
+      else if (T.isOneOf(tok::r_paren, tok::r_square)) {
+        if (Nesting == 0)
+          break;
+        --Nesting;
+      } else if (Nesting == 0 && T.is(tok::less))
+        ++Depth;
+      else if (Nesting == 0 && T.isOneOf(tok::greater, tok::greatergreater)) {
+        unsigned Closed = T.is(tok::greater) ? 1 : 2;
+        if (Depth <= Closed) {
+          if (GetLookAheadToken(I + 1).isNot(tok::coloncolon))
+            return ConditionOrInitStatement::Expression;
+          break;
+        }
+        Depth -= Closed;
+      }
+    }
+  }
   if (State.update(isCXXDeclarationSpecifier(ImplicitTypenameContext::No)))
     return State.result();
 

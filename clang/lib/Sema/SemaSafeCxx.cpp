@@ -219,6 +219,8 @@ static bool isUnsafeQualifiedOperand(const Expr *E) {
   return false;
 }
 
+static bool isSafeCxxChoicePayloadField(const FieldDecl *FD);
+
 namespace {
 
 /// The operations that are not allowed in a safe context. The order of the
@@ -237,6 +239,7 @@ enum class UnsafeOpKind {
   Delete,
   Throw,
   Try,
+  ChoicePayload,
   IndirectCall,
   Call,
   Construct,
@@ -545,7 +548,9 @@ public:
       QualType ObjectType = E->isArrow()
                                 ? Base->getType()->getPointeeType()
                                 : Base->getType();
-      if (FD->getParent()->isUnion())
+      if (isSafeCxxChoicePayloadField(FD))
+        found(E, UnsafeOpKind::ChoicePayload);
+      else if (FD->getParent()->isUnion())
         found(E, UnsafeOpKind::UnionMember);
       else if (FD->isMutable() && !ObjectType.isNull() &&
                ObjectType.isConstQualified())
@@ -5737,8 +5742,15 @@ ExprResult Sema::BuildSafeCxxInterfaceConstraint(TemplateTypeParmDecl *Param,
   QualType ImplType = buildSafeCxxImplType(*this, Self, CTD, Loc);
   if (ImplType.isNull())
     return ExprError();
-  return BuildTypeTrait(UTT_IsSafeCxxImpl, Loc,
-                        {Context.getTrivialTypeSourceInfo(ImplType, Loc)}, Loc);
+  ExprResult Trait =
+      BuildTypeTrait(UTT_IsSafeCxxImpl, Loc,
+                     {Context.getTrivialTypeSourceInfo(ImplType, Loc)}, Loc);
+  // Every type of a pack implements the interface: '(impl<Ts, I> && ...)'.
+  if (Trait.isUsable() && Param->isParameterPack())
+    return BuildCXXFoldExpr(/*Callee=*/nullptr, Loc, Trait.get(), BO_LAnd,
+                            Loc, /*RHS=*/nullptr, Loc,
+                            /*NumExpansions=*/std::nullopt);
+  return Trait;
 }
 
 bool Sema::RequireSafeCxxImplDefined(SourceLocation Loc, const Decl *D,

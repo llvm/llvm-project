@@ -2551,12 +2551,23 @@ void CodeGenFunction::pushSafeCxxDropFlag(const VarDecl *D) {
   if (!SafeCxxEndedVars->count(D))
     return;
 
+  EHCleanupScope &Scope = cast<EHCleanupScope>(*EHStack.begin());
+  // A cleanup pushed in a conditionally evaluated expression already runs
+  // only while its own flag is set, and that flag is false on the paths
+  // that didn't create the object: it is the drop flag.
+  if (Scope.hasActiveFlag()) {
+    Address Active = Scope.getActiveFlag();
+    SafeCxxDropFlags.insert_or_assign(
+        D, RawAddress(Active.emitRawPointer(*this), Active.getElementType(),
+                      Active.getAlignment()));
+    return;
+  }
+
   // The flag is set each time the variable is initialized, and the
   // destructor cleanup just pushed runs only while it is set.
   RawAddress Flag = CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(),
                                      D->getName() + ".owned");
   Builder.CreateStore(Builder.getTrue(), Flag);
-  EHCleanupScope &Scope = cast<EHCleanupScope>(*EHStack.begin());
   Scope.setActiveFlag(Flag);
   Scope.setTestFlagInNormalCleanup();
   Scope.setTestFlagInEHCleanup();
