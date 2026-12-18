@@ -4,10 +4,7 @@
 
 # A block's live-in list can name an x87 register that isn't live into the
 # block, as when the instruction that read the register was deleted. The
-# register's value is still on the stack, so the block should pop it at its
-# top.
-# FIXME: The stackifier leaves it on the stack, so both functions below get
-# the wrong code.
+# register's value is still on the stack, so the block pops it at its top.
 
 ---
 # %bb.1 writes $fp1 before it reads it, and would otherwise push the new value
@@ -23,9 +20,9 @@ body: |
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
-  ; CHECK-NEXT:   nofpexcept LD_F1 implicit-def dead $fpsw, implicit $fpcw, implicit-def $st0
-  ; CHECK-NEXT:   nofpexcept MUL_FPrST0 $st2, implicit-def $fpsw, implicit $fpcw
   ; CHECK-NEXT:   ST_FPrr $st0, implicit-def $fpsw, implicit $fpcw
+  ; CHECK-NEXT:   nofpexcept LD_F1 implicit-def dead $fpsw, implicit $fpcw, implicit-def $st0
+  ; CHECK-NEXT:   nofpexcept MUL_FPrST0 $st1, implicit-def $fpsw, implicit $fpcw
   ; CHECK-NEXT:   RET 0, implicit $st0
   bb.0:
     successors: %bb.1
@@ -55,7 +52,7 @@ body: |
   ; CHECK-NEXT:   JMP_1 %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
-  ; CHECK-NEXT:   XCH_F $st1, implicit-def $fpsw, implicit $fpcw
+  ; CHECK-NEXT:   ST_FPrr $st0, implicit-def $fpsw, implicit $fpcw
   ; CHECK-NEXT:   nofpexcept ST_FP80m $noreg, 1, $noreg, 0, $noreg, implicit-def dead $fpsw, implicit $fpcw, implicit $st0
   ; CHECK-NEXT:   CALLpcrel32 &abort, csr_32, implicit $esp, implicit $ssp, implicit-def $esp, implicit-def $ssp
   ; CHECK-NEXT:   RET 0
