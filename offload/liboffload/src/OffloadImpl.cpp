@@ -1052,6 +1052,9 @@ Error olDestroyQueue_impl(ol_queue_handle_t Queue) {
                                                /*Release=*/true))
       return Err;
 
+    // Remove reference to the AsyncInfo from kernel traces,
+    // because the queue is already synchoronized it cannot
+    // call trap anymore.
     Device->Device->KernelLaunchTraces.getExclusiveAccessor()->clearAsyncInfo(
         Queue->AsyncInfo);
 
