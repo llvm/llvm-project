@@ -6468,6 +6468,9 @@ mlir::Type fir::applyPathToType(mlir::Type eleTy, mlir::ValueRange path) {
 /// passes an actual argument to a dummy argument of another type or kind
 /// with !dir$ ignore_tkr.
 static bool hasElementSizeOf(mlir::Type from, mlir::Type to) {
+  // TODO: return true for more element type changes that keep the size,
+  // e.g. from CHARACTER(*) to CHARACTER(10) when the length is 10, or
+  // between two definitions of the same SEQUENCE or BIND(C) type.
   return !fir::isPolymorphicType(from) &&
          fir::getFortranElementType(from) == fir::getFortranElementType(to);
 }
