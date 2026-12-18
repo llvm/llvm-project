@@ -4,56 +4,27 @@
 ; RUN: cat %t | FileCheck %s --check-prefix=COST
 
 ; COST: LV: Checking a loop in 'pointer_induction_stepvector_cost'
-; COST: Cost for VF vscale x 1: {{[0-9]+}} (Estimated
-; COST: Cost for VF vscale x 2: {{[0-9]+}} (Estimated
-; COST: Cost for VF vscale x 4: {{[0-9]+}} (Estimated
-; COST: LV: Selecting VF: vscale x 4.
+; COST: Cost of 0 for VF vscale x 1: EMIT vp<%6> = step-vector i32
+; COST: Cost of 0 for VF vscale x 2: EMIT vp<%6> = step-vector i32
+; COST: Cost of 0 for VF vscale x 4: EMIT vp<%6> = step-vector i32
 
-; The vectorizer uses an all-true VP store with an explicit length for the
-; 2-byte-aligned i32 store. RVV lowering can implement it with byte stores.
+; NOTE: The store is accessed with a stride of 2, so it cannot be widened and the
+; loop is not vectorized. All costs are invalid despite each individual
+; operation having a valid cost.
+; TODO: VPlan shows the step-vector instruction is not hoisted out of the loop.
 define void @pointer_induction_stepvector_cost(ptr %src.start, ptr %dst.start, ptr %src.end) {
 ; CHECK-LABEL: define void @pointer_induction_stepvector_cost(
 ; CHECK-SAME: ptr [[SRC_START:%.*]], ptr [[DST_START:%.*]], ptr [[SRC_END:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[SRC_START2:%.*]] = ptrtoaddr ptr [[SRC_START]] to i64
-; CHECK-NEXT:    [[SRC_END1:%.*]] = ptrtoaddr ptr [[SRC_END]] to i64
-; CHECK-NEXT:    [[TMP0:%.*]] = sub i64 [[SRC_END1]], [[SRC_START2]]
-; CHECK-NEXT:    [[TMP1:%.*]] = lshr i64 [[TMP0]], 2
-; CHECK-NEXT:    [[TMP2:%.*]] = add nuw nsw i64 [[TMP1]], 1
+; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
-; CHECK-NEXT:    [[TMP3:%.*]] = trunc i64 [[SRC_END1]] to i2
-; CHECK-NEXT:    [[TMP4:%.*]] = trunc i64 [[SRC_START2]] to i2
-; CHECK-NEXT:    [[TMP5:%.*]] = sub i2 [[TMP3]], [[TMP4]]
-; CHECK-NEXT:    [[TMP6:%.*]] = zext i2 [[TMP5]] to i64
-; CHECK-NEXT:    [[IDENT_CHECK:%.*]] = icmp ne i64 [[TMP6]], 0
-; CHECK-NEXT:    br i1 [[IDENT_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
-; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
-; CHECK:       [[VECTOR_BODY]]:
-; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[CURRENT_ITERATION_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[AVL:%.*]] = phi i64 [ [[TMP2]], %[[VECTOR_PH]] ], [ [[AVL_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP7:%.*]] = call i32 @llvm.experimental.get.vector.length.i64(i64 [[AVL]], i32 4, i1 true)
-; CHECK-NEXT:    [[TMP8:%.*]] = shl i64 [[INDEX]], 2
-; CHECK-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[DST_START]], i64 [[TMP8]]
-; CHECK-NEXT:    call void @llvm.vp.store.nxv4i32.p0(<vscale x 4 x i32> zeroinitializer, ptr align 2 [[NEXT_GEP]], <vscale x 4 x i1> splat (i1 true), i32 [[TMP7]])
-; CHECK-NEXT:    [[TMP9:%.*]] = zext i32 [[TMP7]] to i64
-; CHECK-NEXT:    [[CURRENT_ITERATION_NEXT]] = add i64 [[TMP9]], [[INDEX]]
-; CHECK-NEXT:    [[AVL_NEXT]] = sub nuw i64 [[AVL]], [[TMP9]]
-; CHECK-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[AVL_NEXT]], 0
-; CHECK-NEXT:    br i1 [[TMP10]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
-; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    br label %[[EXIT:.*]]
-; CHECK:       [[SCALAR_PH]]:
-; CHECK-NEXT:    br label %[[LOOP1:.*]]
-; CHECK:       [[LOOP1]]:
-; CHECK-NEXT:    [[DST:%.*]] = phi ptr [ [[DST_NEXT:%.*]], %[[LOOP1]] ], [ [[DST_START]], %[[SCALAR_PH]] ]
-; CHECK-NEXT:    [[SRC:%.*]] = phi ptr [ [[SRC_NEXT:%.*]], %[[LOOP1]] ], [ [[SRC_START]], %[[SCALAR_PH]] ]
+; CHECK-NEXT:    [[DST:%.*]] = phi ptr [ [[DST_NEXT:%.*]], %[[LOOP]] ], [ [[DST_START]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[SRC:%.*]] = phi ptr [ [[SRC_NEXT:%.*]], %[[LOOP]] ], [ [[SRC_START]], %[[ENTRY]] ]
 ; CHECK-NEXT:    store i32 0, ptr [[DST]], align 2
 ; CHECK-NEXT:    [[SRC_NEXT]] = getelementptr i8, ptr [[SRC]], i64 4
-; CHECK-NEXT:    [[DST_NEXT]] = getelementptr i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_NEXT]] = getelementptr i8, ptr [[DST]], i64 8
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[SRC]], [[SRC_END]]
-; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT]], label %[[LOOP1]], !llvm.loop [[LOOP3:![0-9]+]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -65,7 +36,7 @@ loop:
   %src = phi ptr [ %src.next, %loop ], [ %src.start, %entry ]
   store i32 0, ptr %dst, align 2
   %src.next = getelementptr i8, ptr %src, i64 4
-  %dst.next = getelementptr i8, ptr %dst, i64 4
+  %dst.next = getelementptr i8, ptr %dst, i64 8
   %cmp = icmp eq ptr %src, %src.end
   br i1 %cmp, label %exit, label %loop
 
@@ -73,9 +44,3 @@ exit:
   ret void
 }
 
-;.
-; CHECK: [[LOOP0]] = distinct !{[[LOOP0]], [[META1:![0-9]+]], [[META2:![0-9]+]]}
-; CHECK: [[META1]] = !{!"llvm.loop.isvectorized", i32 1}
-; CHECK: [[META2]] = !{!"llvm.loop.unroll.runtime.disable"}
-; CHECK: [[LOOP3]] = distinct !{[[LOOP3]], [[META1]]}
-;.
