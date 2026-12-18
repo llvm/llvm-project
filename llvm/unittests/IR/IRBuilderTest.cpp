@@ -1559,6 +1559,29 @@ TEST_F(IRBuilderTest, CreateInContext) {
   LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
 }
 
+TEST_F(IRBuilderTest, BuildPtrAddCAPI) {
+  LLVMBuilderRef Builder = LLVMCreateBuilderForModule(wrap(&*M));
+  LLVMPositionBuilderAtEnd(Builder, wrap(BB));
+  LLVMTypeRef IntTy = LLVMIntTypeInContext(wrap(&Ctx), 64);
+  // Freeze the pointer to avoid constant folding.
+  LLVMValueRef Pointer = LLVMBuildFreeze(Builder, wrap(GV), "");
+  LLVMValueRef Offset = LLVMConstInt(IntTy, 8, false);
+
+  auto *GEP1 = unwrap<GetElementPtrInst>(
+      LLVMBuildPtrAdd(Builder, Pointer, Offset, "", 0));
+  EXPECT_TRUE(GEP1->getSourceElementType()->isIntegerTy(8));
+  EXPECT_EQ(*GEP1->idx_begin(), unwrap(Offset));
+
+  auto *GEP2 = unwrap<GetElementPtrInst>(
+      LLVMBuildScaledPtrAdd(Builder, Pointer, 4, Offset, "", 0));
+  EXPECT_TRUE(GEP2->getSourceElementType()->isArrayTy());
+  EXPECT_TRUE(
+      GEP2->getSourceElementType()->getArrayElementType()->isIntegerTy(8));
+  EXPECT_EQ(*GEP2->idx_begin(), unwrap(Offset));
+
+  LLVMDisposeBuilder(Builder);
+}
+
 TEST_F(IRBuilderTest, Unwrap) {
   // unwrap() on LLVMBuilderRef is available to interact with it via
   // the C++ API.

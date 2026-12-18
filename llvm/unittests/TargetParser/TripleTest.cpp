@@ -1929,6 +1929,9 @@ TEST(TripleTest, GetDefaultDebuggerTuning) {
   EXPECT_EQ(DebuggerKind::DBX,
             Triple("powerpc64-ibm-aix-xcoff").getDefaultDebuggerTuning());
 
+  EXPECT_EQ(DebuggerKind::Default,
+            Triple("s390x-ibm-zos").getDefaultDebuggerTuning());
+
   EXPECT_EQ(DebuggerKind::GDB,
             Triple("x86_64-pc-linux-gnu").getDefaultDebuggerTuning());
   EXPECT_EQ(DebuggerKind::GDB,
