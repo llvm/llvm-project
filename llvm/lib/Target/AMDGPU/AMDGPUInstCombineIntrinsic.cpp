@@ -2609,7 +2609,7 @@ Value *GCNTTIImpl::simplifyAMDGCNMemoryIntrinsicDemanded(
 
 Value *GCNTTIImpl::simplifyAMDGCNLaneIntrinsicDemanded(
     InstCombiner &IC, IntrinsicInst &II, const APInt &DemandedElts,
-    APInt &UndefElts) const {
+    ArrayRef<unsigned> OpIndices) const {
   auto *VT = dyn_cast<FixedVectorType>(II.getType());
   if (!VT)
     return nullptr;
@@ -2630,8 +2630,6 @@ Value *GCNTTIImpl::simplifyAMDGCNLaneIntrinsicDemanded(
   if (!isTypeLegal(NewVT))
     return nullptr;
 
-  Value *Src = II.getArgOperand(0);
-
   // Make sure convergence tokens are preserved.
   // TODO: CreateIntrinsic should allow directly copying bundles
   SmallVector<OperandBundleDef, 2> OpBundles;
@@ -2641,26 +2639,28 @@ Value *GCNTTIImpl::simplifyAMDGCNLaneIntrinsicDemanded(
   Function *Remangled =
       Intrinsic::getOrInsertDeclaration(M, II.getIntrinsicID(), {NewVT});
 
+  SmallVector<Value *> Args(II.args());
   if (MaskLen == 1) {
-    Value *Extract = IC.Builder.CreateExtractElement(Src, FirstElt);
+    for (unsigned I : OpIndices)
+      Args[I] = IC.Builder.CreateExtractElement(Args[I], FirstElt);
+  } else {
+    SmallVector<int> ExtractMask(MaskLen, -1);
+    for (unsigned I = 0; I != MaskLen; ++I) {
+      if (DemandedElts[FirstElt + I])
+        ExtractMask[I] = FirstElt + I;
+    }
 
-    // TODO: Preserve callsite attributes?
-    CallInst *NewCall = IC.Builder.CreateCall(Remangled, {Extract}, OpBundles);
+    for (unsigned I : OpIndices)
+      Args[I] = IC.Builder.CreateShuffleVector(Args[I], ExtractMask);
+  }
 
+  // TODO: Preserve callsite attributes?
+  CallInst *NewCall = IC.Builder.CreateCall(Remangled, Args, OpBundles);
+
+  if (MaskLen == 1) {
     return IC.Builder.CreateInsertElement(PoisonValue::get(II.getType()),
                                           NewCall, FirstElt);
   }
-
-  SmallVector<int> ExtractMask(MaskLen, -1);
-  for (unsigned I = 0; I != MaskLen; ++I) {
-    if (DemandedElts[FirstElt + I])
-      ExtractMask[I] = FirstElt + I;
-  }
-
-  Value *Extract = IC.Builder.CreateShuffleVector(Src, ExtractMask);
-
-  // TODO: Preserve callsite attributes?
-  CallInst *NewCall = IC.Builder.CreateCall(Remangled, {Extract}, OpBundles);
 
   SmallVector<int> InsertMask(OldNumElts, -1);
   for (unsigned I = 0; I != MaskLen; ++I) {
@@ -2680,8 +2680,23 @@ std::optional<Value *> GCNTTIImpl::simplifyDemandedVectorEltsIntrinsic(
         SimplifyAndSetOp) const {
   switch (II.getIntrinsicID()) {
   case Intrinsic::amdgcn_readfirstlane:
+  case Intrinsic::amdgcn_readlane:
+  case Intrinsic::amdgcn_permlane64:
+  case Intrinsic::amdgcn_mov_dpp8:
     SimplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
-    return simplifyAMDGCNLaneIntrinsicDemanded(IC, II, DemandedElts, UndefElts);
+    return simplifyAMDGCNLaneIntrinsicDemanded(IC, II, DemandedElts, {0});
+
+  case Intrinsic::amdgcn_update_dpp:
+  case Intrinsic::amdgcn_permlane16:
+  case Intrinsic::amdgcn_permlanex16: {
+    APInt OldElts(DemandedElts.getBitWidth(), 0);
+    APInt SrcElts(DemandedElts.getBitWidth(), 0);
+    SimplifyAndSetOp(&II, 0, DemandedElts, OldElts);
+    SimplifyAndSetOp(&II, 1, DemandedElts, SrcElts);
+    // TODO: Derive UndefElts from OldElts + SrcElts
+    return simplifyAMDGCNLaneIntrinsicDemanded(IC, II, DemandedElts, {0, 1});
+  }
+
   default:
     if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
             AMDGPU::lookupBufferIntrinsic(II.getIntrinsicID());

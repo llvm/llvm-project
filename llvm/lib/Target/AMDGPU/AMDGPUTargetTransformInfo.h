@@ -234,10 +234,10 @@ public:
   std::optional<Instruction *>
   instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const override;
 
-  Value *simplifyAMDGCNLaneIntrinsicDemanded(InstCombiner &IC,
-                                             IntrinsicInst &II,
-                                             const APInt &DemandedElts,
-                                             APInt &UndefElts) const;
+  Value *
+  simplifyAMDGCNLaneIntrinsicDemanded(InstCombiner &IC, IntrinsicInst &II,
+                                      const APInt &DemandedElts,
+                                      ArrayRef<unsigned> OpIndices) const;
 
   Value *simplifyAMDGCNMemoryIntrinsicDemanded(InstCombiner &IC,
                                                IntrinsicInst &II,
