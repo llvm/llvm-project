@@ -12,11 +12,24 @@
 #include "TestDialect.h"
 #include "mlir/Dialect/Bufferization/IR/BufferizableOpInterface.h"
 #include "mlir/Dialect/LLVMIR/NVVMRequiresSMTraits.h"
+#include "mlir/IR/RegionExitInterfaces.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Interfaces/DestinationStyleOpInterface.h"
 #include "mlir/Interfaces/TilingInterface.h"
 
 namespace test {
+/// Visit enclosing operations up to and including the propagation boundary.
+inline void walkPropagatingAncestors(
+    mlir::Operation *terminator,
+    llvm::function_ref<mlir::WalkResult(mlir::Operation *)> callback) {
+  for (mlir::Operation *op = terminator->getParentOp(); op;
+       op = op->getParentOp()) {
+    if (callback(op).wasInterrupted() ||
+        !op->hasTrait<mlir::OpTrait::PropagatesRegionExits>())
+      break;
+  }
+}
+
 //===----------------------------------------------------------------------===//
 // TestResource
 //===----------------------------------------------------------------------===//

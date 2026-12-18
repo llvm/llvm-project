@@ -266,6 +266,11 @@ def RegionBranchOpInterface : OpInterface<"RegionBranchOpInterface"> {
         by `point`. A propagated region exit may target an ancestor operation
         or one of its regions instead of a region/result owned by this op.
 
+        For a `RegionExitReceiverOpInterface` receiver, `point` may also be
+        a nested terminator that targets this op through propagating
+        operations. Ordinary propagators enumerate only immediate
+        terminators; the receiver accounts for the nested incoming edges.
+
         Example: In the above example, this method returns the region of the
         `scf.for` and `parent` for either region branch point. An implementation
         may choose to filter out region successors when it is statically known
@@ -423,7 +428,9 @@ def RegionBranchOpInterface : OpInterface<"RegionBranchOpInterface"> {
         ::mlir::RegionBranchInverseSuccessorMapping &mapping);
 
     /// Return all possible region branch points: the region branch op itself
-    /// and all region branch terminators.
+    /// and its immediate region branch terminators. Receivers implementing
+    /// RegionExitReceiverOpInterface additionally enumerate nested region-exit
+    /// terminators targeting them through propagating ops.
     ::llvm::SmallVector<::mlir::RegionBranchPoint> getAllRegionBranchPoints();
   }];
 }
