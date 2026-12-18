@@ -67,6 +67,27 @@
 // RUN: diff %t/out/split-cuda-nvptx64-nvidia-cuda-0.cir %t/out/one-step-cuda-nvptx64-nvidia-cuda-0.cir
 // RUN: diff %t/out/split-cuda-nvptx64-nvidia-cuda-1.cir %t/out/one-step-cuda-nvptx64-nvidia-cuda-1.cir
 
+// Bytecode is read in both modes and written with -emit-bytecode. It carries
+// the same modules as the text output.
+// RUN: cir-offload-merge -combine -emit-bytecode \
+// RUN:   %t/device-sm90.cir \
+// RUN:   %t/host.cir \
+// RUN:   %t/device-sm80.cir \
+// RUN:   -o %t/out/combined.cirbc
+// RUN: cir-offload-merge -split -emit-bytecode %t/out/combined.cirbc -o %t/out/bytecode
+// RUN: od -An -tx1 -N4 %t/out/combined.cirbc | FileCheck %s --ignore-case --check-prefix=MAGIC
+// RUN: od -An -tx1 -N4 %t/out/bytecode-host-x86_64-unknown-linux-gnu.cirbc | FileCheck %s --ignore-case --check-prefix=MAGIC
+// RUN: cir-offload-merge -combine -split \
+// RUN:   %t/out/bytecode-cuda-nvptx64-nvidia-cuda-0.cirbc \
+// RUN:   %t/out/bytecode-host-x86_64-unknown-linux-gnu.cirbc \
+// RUN:   %t/out/bytecode-cuda-nvptx64-nvidia-cuda-1.cirbc \
+// RUN:   -o %t/out/from-bytecode
+// RUN: diff %t/out/split-host-x86_64-unknown-linux-gnu.cir %t/out/from-bytecode-host-x86_64-unknown-linux-gnu.cir
+// RUN: diff %t/out/split-cuda-nvptx64-nvidia-cuda-0.cir %t/out/from-bytecode-cuda-nvptx64-nvidia-cuda-0.cir
+// RUN: diff %t/out/split-cuda-nvptx64-nvidia-cuda-1.cir %t/out/from-bytecode-cuda-nvptx64-nvidia-cuda-1.cir
+
+// MAGIC: 4d 4c ef 52
+
 // A split module is printed as a top-level module, so it defines its type
 // aliases instead of spelling every type out at each use.
 // RUN: cir-offload-merge -split %t/aliases.cir
