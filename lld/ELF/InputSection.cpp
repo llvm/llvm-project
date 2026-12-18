@@ -107,7 +107,7 @@ ObjFile *InputSection::getFile() const { return cast<ObjFile>(file); }
 size_t InputSection::getSize() const {
   if (auto *s = dyn_cast<SyntheticSection>(this))
     return s->getSize();
-  return size - bytesDropped;
+  return size;
 }
 
 template <class ELFT>
