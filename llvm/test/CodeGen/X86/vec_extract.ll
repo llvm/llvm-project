@@ -170,7 +170,7 @@ define i64 @pr150117(<31 x i8> %a0) nounwind {
   ret i64 %elt
 }
 
-; FIXME: Ensure upper bits of a wider extraction are frozen to prevent poison propagation.
+; Ensure upper bits of a wider extraction are frozen to prevent poison propagation.
 define i16 @PR247134(ptr %p) nounwind {
 ; X86-LABEL: PR247134:
 ; X86:       # %bb.0:
@@ -180,6 +180,7 @@ define i16 @PR247134(ptr %p) nounwind {
 ; X86-NEXT:    psrlw $8, %xmm1
 ; X86-NEXT:    psubb %xmm0, %xmm1
 ; X86-NEXT:    movd %xmm1, %eax
+; X86-NEXT:    movzbl %al, %eax
 ; X86-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X86-NEXT:    retl
 ;
@@ -190,6 +191,7 @@ define i16 @PR247134(ptr %p) nounwind {
 ; X64-NEXT:    psrlw $8, %xmm1
 ; X64-NEXT:    psubb %xmm0, %xmm1
 ; X64-NEXT:    movd %xmm1, %eax
+; X64-NEXT:    movzbl %al, %eax
 ; X64-NEXT:    # kill: def $ax killed $ax killed $eax
 ; X64-NEXT:    retq
   %src = load <2 x i8>, ptr %p, align 4

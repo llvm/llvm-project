@@ -62,9 +62,11 @@ public:
 #include <__config>
 #include <__memory/allocator_traits.h>
 #include <__memory/pointer_traits.h>
+#include <__memory/uses_allocator.h>
 #include <__optional/comparison.h>
 #include <__optional/nullopt_t.h>
 #include <__optional/optional.h>
+#include <__type_traits/integral_constant.h>
 #include <__type_traits/is_specialization.h>
 #include <__type_traits/remove_const.h>
 #include <__utility/exchange.h>
@@ -167,6 +169,9 @@ public:
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 ~__basic_node_handle() { __destroy_node_pointer(); }
 };
+
+template <class _NodeType, class _Alloc, template <class, class> class _MapOrSetSpecifics, class _Alloc2>
+struct uses_allocator<__basic_node_handle<_NodeType, _Alloc, _MapOrSetSpecifics>, _Alloc2> : false_type {};
 
 template <class _NodeType, class _Derived>
 struct __set_node_handle_specifics {

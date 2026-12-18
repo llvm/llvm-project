@@ -63,6 +63,8 @@
 .endmacro
 .macro KMP_CFI_REGISTER
 .endmacro
+.macro KMP_CFI_RESTORE
+.endmacro
 .macro KMP_CFI_DEF
 .endmacro
 .macro ALIGN
@@ -114,6 +116,9 @@ KMP_PREFIX_UNDERSCORE(\proc):
 .endm
 .macro KMP_CFI_REGISTER reg
 	.cfi_def_cfa_register	\reg
+.endm
+.macro KMP_CFI_RESTORE reg
+	.cfi_restore	\reg
 .endm
 .macro KMP_CFI_DEF reg, sz
 	.cfi_def_cfa	\reg,\sz
@@ -275,72 +280,6 @@ KMP_PREFIX_UNDERSCORE(\proc):
 # endif
 #endif // KMP_ARCH_AARCH64 || KMP_ARCH_AARCH64_32 || KMP_ARCH_ARM
 
-.macro COMMON name, size, align_power
-#if KMP_OS_DARWIN
-	.comm \name, \size
-#elif KMP_OS_WINDOWS
-	.comm \name, \size, \align_power
-#else // !KMP_OS_DARWIN && !KMP_OS_WINDOWS
-	.comm \name, \size, (1<<(\align_power))
-#endif
-.endm
-
-// -----------------------------------------------------------------------
-// data
-// -----------------------------------------------------------------------
-
-#ifdef KMP_GOMP_COMPAT
-
-// Support for unnamed common blocks.
-//
-// Because the symbol ".gomp_critical_user_" contains a ".", we have to
-// put this stuff in assembly.
-
-# if KMP_ARCH_X86
-#  if KMP_OS_DARWIN
-        .data
-        .comm .gomp_critical_user_,32
-        .data
-        .globl ___kmp_unnamed_critical_addr
-___kmp_unnamed_critical_addr:
-        .long .gomp_critical_user_
-#  else /* Linux* OS */
-        .data
-        .comm .gomp_critical_user_,32,8
-        .data
-	ALIGN 4
-        .global __kmp_unnamed_critical_addr
-__kmp_unnamed_critical_addr:
-        .4byte .gomp_critical_user_
-        .type __kmp_unnamed_critical_addr,@object
-        .size __kmp_unnamed_critical_addr,4
-#  endif /* KMP_OS_DARWIN */
-# endif /* KMP_ARCH_X86 */
-
-# if KMP_ARCH_X86_64
-#  if KMP_OS_DARWIN
-        .data
-        .comm .gomp_critical_user_,32
-        .data
-        .globl ___kmp_unnamed_critical_addr
-___kmp_unnamed_critical_addr:
-        .quad .gomp_critical_user_
-#  else /* Linux* OS */
-        .data
-        .comm .gomp_critical_user_,32,8
-        .data
-	ALIGN 8
-        .global __kmp_unnamed_critical_addr
-__kmp_unnamed_critical_addr:
-        .8byte .gomp_critical_user_
-        .type __kmp_unnamed_critical_addr,@object
-        .size __kmp_unnamed_critical_addr,8
-#  endif /* KMP_OS_DARWIN */
-# endif /* KMP_ARCH_X86_64 */
-
-#endif /* KMP_GOMP_COMPAT */
-
-
 #if KMP_ARCH_X86
 
 // -----------------------------------------------------------------------
@@ -349,8 +288,6 @@ __kmp_unnamed_critical_addr:
 // -----------------------------------------------------------------------
 
 	.ident "Intel Corporation"
-	.data
-	ALIGN 4
 // void
 // __kmp_x86_pause( void );
 
@@ -361,267 +298,6 @@ __kmp_unnamed_critical_addr:
         ret
 
 	DEBUG_INFO __kmp_x86_pause
-
-# if !KMP_ASM_INTRINS
-
-//------------------------------------------------------------------------
-// kmp_int32
-// __kmp_test_then_add32( volatile kmp_int32 *p, kmp_int32 d );
-
-        PROC      __kmp_test_then_add32
-
-        movl      4(%esp), %ecx
-        movl      8(%esp), %eax
-        lock
-        xaddl     %eax,(%ecx)
-        ret
-
-	DEBUG_INFO __kmp_test_then_add32
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed8
-//
-// kmp_int32
-// __kmp_xchg_fixed8( volatile kmp_int8 *p, kmp_int8 d );
-//
-// parameters:
-// 	p:	4(%esp)
-// 	d:	8(%esp)
-//
-// return:	%al
-        PROC  __kmp_xchg_fixed8
-
-        movl      4(%esp), %ecx    // "p"
-        movb      8(%esp), %al	// "d"
-
-        lock
-        xchgb     %al,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed8
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed16
-//
-// kmp_int16
-// __kmp_xchg_fixed16( volatile kmp_int16 *p, kmp_int16 d );
-//
-// parameters:
-// 	p:	4(%esp)
-// 	d:	8(%esp)
-// return:     %ax
-        PROC  __kmp_xchg_fixed16
-
-        movl      4(%esp), %ecx    // "p"
-        movw      8(%esp), %ax	// "d"
-
-        lock
-        xchgw     %ax,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed16
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed32
-//
-// kmp_int32
-// __kmp_xchg_fixed32( volatile kmp_int32 *p, kmp_int32 d );
-//
-// parameters:
-// 	p:	4(%esp)
-// 	d:	8(%esp)
-//
-// return:	%eax
-        PROC  __kmp_xchg_fixed32
-
-        movl      4(%esp), %ecx    // "p"
-        movl      8(%esp), %eax	// "d"
-
-        lock
-        xchgl     %eax,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed32
-
-
-// kmp_int8
-// __kmp_compare_and_store8( volatile kmp_int8 *p, kmp_int8 cv, kmp_int8 sv );
-        PROC  __kmp_compare_and_store8
-
-        movl      4(%esp), %ecx
-        movb      8(%esp), %al
-        movb      12(%esp), %dl
-        lock
-        cmpxchgb  %dl,(%ecx)
-        sete      %al           // if %al == (%ecx) set %al = 1 else set %al = 0
-        and       $1, %eax      // sign extend previous instruction
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store8
-
-// kmp_int16
-// __kmp_compare_and_store16(volatile kmp_int16 *p, kmp_int16 cv, kmp_int16 sv);
-        PROC  __kmp_compare_and_store16
-
-        movl      4(%esp), %ecx
-        movw      8(%esp), %ax
-        movw      12(%esp), %dx
-        lock
-        cmpxchgw  %dx,(%ecx)
-        sete      %al           // if %ax == (%ecx) set %al = 1 else set %al = 0
-        and       $1, %eax      // sign extend previous instruction
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store16
-
-// kmp_int32
-// __kmp_compare_and_store32(volatile kmp_int32 *p, kmp_int32 cv, kmp_int32 sv);
-        PROC  __kmp_compare_and_store32
-
-        movl      4(%esp), %ecx
-        movl      8(%esp), %eax
-        movl      12(%esp), %edx
-        lock
-        cmpxchgl  %edx,(%ecx)
-        sete      %al          // if %eax == (%ecx) set %al = 1 else set %al = 0
-        and       $1, %eax     // sign extend previous instruction
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store32
-
-// kmp_int32
-// __kmp_compare_and_store64(volatile kmp_int64 *p, kmp_int64 cv, kmp_int64 s );
-        PROC  __kmp_compare_and_store64
-
-        pushl     %ebp
-        movl      %esp, %ebp
-        pushl     %ebx
-        pushl     %edi
-        movl      8(%ebp), %edi
-        movl      12(%ebp), %eax        // "cv" low order word
-        movl      16(%ebp), %edx        // "cv" high order word
-        movl      20(%ebp), %ebx        // "sv" low order word
-        movl      24(%ebp), %ecx        // "sv" high order word
-        lock
-        cmpxchg8b (%edi)
-        sete      %al      // if %edx:eax == (%edi) set %al = 1 else set %al = 0
-        and       $1, %eax // sign extend previous instruction
-        popl      %edi
-        popl      %ebx
-        movl      %ebp, %esp
-        popl      %ebp
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store64
-
-// kmp_int8
-// __kmp_compare_and_store_ret8(volatile kmp_int8 *p, kmp_int8 cv, kmp_int8 sv);
-        PROC  __kmp_compare_and_store_ret8
-
-        movl      4(%esp), %ecx
-        movb      8(%esp), %al
-        movb      12(%esp), %dl
-        lock
-        cmpxchgb  %dl,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret8
-
-// kmp_int16
-// __kmp_compare_and_store_ret16(volatile kmp_int16 *p, kmp_int16 cv,
-//                               kmp_int16 sv);
-        PROC  __kmp_compare_and_store_ret16
-
-        movl      4(%esp), %ecx
-        movw      8(%esp), %ax
-        movw      12(%esp), %dx
-        lock
-        cmpxchgw  %dx,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret16
-
-// kmp_int32
-// __kmp_compare_and_store_ret32(volatile kmp_int32 *p, kmp_int32 cv,
-//                               kmp_int32 sv);
-        PROC  __kmp_compare_and_store_ret32
-
-        movl      4(%esp), %ecx
-        movl      8(%esp), %eax
-        movl      12(%esp), %edx
-        lock
-        cmpxchgl  %edx,(%ecx)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret32
-
-// kmp_int64
-// __kmp_compare_and_store_ret64(volatile kmp_int64 *p, kmp_int64 cv,
-//                               kmp_int64 sv);
-        PROC  __kmp_compare_and_store_ret64
-
-        pushl     %ebp
-        movl      %esp, %ebp
-        pushl     %ebx
-        pushl     %edi
-        movl      8(%ebp), %edi
-        movl      12(%ebp), %eax        // "cv" low order word
-        movl      16(%ebp), %edx        // "cv" high order word
-        movl      20(%ebp), %ebx        // "sv" low order word
-        movl      24(%ebp), %ecx        // "sv" high order word
-        lock
-        cmpxchg8b (%edi)
-        popl      %edi
-        popl      %ebx
-        movl      %ebp, %esp
-        popl      %ebp
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret64
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_real32
-//
-// kmp_real32
-// __kmp_xchg_real32( volatile kmp_real32 *addr, kmp_real32 data );
-//
-// parameters:
-// 	addr:	4(%esp)
-// 	data:	8(%esp)
-//
-// return:	%eax
-        PROC  __kmp_xchg_real32
-
-        pushl   %ebp
-        movl    %esp, %ebp
-        subl    $4, %esp
-        pushl   %esi
-
-        movl    4(%ebp), %esi
-        flds    (%esi)
-                        // load <addr>
-        fsts    -4(%ebp)
-                        // store old value
-
-        movl    8(%ebp), %eax
-
-        lock
-        xchgl   %eax, (%esi)
-
-        flds    -4(%ebp)
-                        // return old value
-
-        popl    %esi
-        movl    %ebp, %esp
-        popl    %ebp
-        ret
-
-        DEBUG_INFO __kmp_xchg_real32
-
-# endif /* !KMP_ASM_INTRINS */
 
 //------------------------------------------------------------------------
 // int
@@ -656,6 +332,7 @@ __kmp_unnamed_critical_addr:
 				//	temp: -8(%ebp)
 				//
 	pushl %ebx		// save %ebx to use during this routine
+	KMP_CFI_OFFSET ebx,-20
 				//
 #if OMPT_SUPPORT
 	movl 28(%ebp),%ebx	// get exit_frame address
@@ -706,8 +383,10 @@ KMP_LABEL(invoke_3):
 	movl $1,%eax			// return 1;
 
 	movl -12(%ebp),%ebx		// restore %ebx
+	KMP_CFI_RESTORE ebx
 	leave
 	KMP_CFI_DEF esp,4
+	KMP_CFI_RESTORE ebp
 	ret
 
 	DEBUG_INFO __kmp_invoke_microtask
@@ -737,395 +416,6 @@ KMP_LABEL(invoke_3):
 // mark_description "Intel Corporation";
 	.ident "Intel Corporation"
 // --	.file "z_Linux_asm.S"
-	.data
-	ALIGN 4
-
-// To prevent getting our code into .data section .text added to every routine
-// definition for x86_64.
-//------------------------------------------------------------------------
-# if !KMP_ASM_INTRINS
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_test_then_add32
-//
-// kmp_int32
-// __kmp_test_then_add32( volatile kmp_int32 *p, kmp_int32 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%esi
-//
-// return:	%eax
-        .text
-        PROC  __kmp_test_then_add32
-
-        movl      %esi, %eax	// "d"
-        lock
-        xaddl     %eax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_test_then_add32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_test_then_add64
-//
-// kmp_int64
-// __kmp_test_then_add64( volatile kmp_int64 *p, kmp_int64 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%rsi
-//	return:	%rax
-        .text
-        PROC  __kmp_test_then_add64
-
-        movq      %rsi, %rax	// "d"
-        lock
-        xaddq     %rax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_test_then_add64
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed8
-//
-// kmp_int32
-// __kmp_xchg_fixed8( volatile kmp_int8 *p, kmp_int8 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%sil
-//
-// return:	%al
-        .text
-        PROC  __kmp_xchg_fixed8
-
-        movb      %sil, %al	// "d"
-
-        lock
-        xchgb     %al,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed8
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed16
-//
-// kmp_int16
-// __kmp_xchg_fixed16( volatile kmp_int16 *p, kmp_int16 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%si
-// return:     %ax
-        .text
-        PROC  __kmp_xchg_fixed16
-
-        movw      %si, %ax	// "d"
-
-        lock
-        xchgw     %ax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed16
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed32
-//
-// kmp_int32
-// __kmp_xchg_fixed32( volatile kmp_int32 *p, kmp_int32 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%esi
-//
-// return:	%eax
-        .text
-        PROC  __kmp_xchg_fixed32
-
-        movl      %esi, %eax	// "d"
-
-        lock
-        xchgl     %eax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_fixed64
-//
-// kmp_int64
-// __kmp_xchg_fixed64( volatile kmp_int64 *p, kmp_int64 d );
-//
-// parameters:
-// 	p:	%rdi
-// 	d:	%rsi
-// return:	%rax
-        .text
-        PROC  __kmp_xchg_fixed64
-
-        movq      %rsi, %rax	// "d"
-
-        lock
-        xchgq     %rax,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_xchg_fixed64
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store8
-//
-// kmp_int8
-// __kmp_compare_and_store8( volatile kmp_int8 *p, kmp_int8 cv, kmp_int8 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%esi
-//	sv:	%edx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store8
-
-        movb      %sil, %al	// "cv"
-        lock
-        cmpxchgb  %dl,(%rdi)
-        sete      %al           // if %al == (%rdi) set %al = 1 else set %al = 0
-        andq      $1, %rax      // sign extend previous instruction for return value
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store8
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store16
-//
-// kmp_int16
-// __kmp_compare_and_store16( volatile kmp_int16 *p, kmp_int16 cv, kmp_int16 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%si
-//	sv:	%dx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store16
-
-        movw      %si, %ax	// "cv"
-        lock
-        cmpxchgw  %dx,(%rdi)
-        sete      %al           // if %ax == (%rdi) set %al = 1 else set %al = 0
-        andq      $1, %rax      // sign extend previous instruction for return value
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store16
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store32
-//
-// kmp_int32
-// __kmp_compare_and_store32( volatile kmp_int32 *p, kmp_int32 cv, kmp_int32 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%esi
-//	sv:	%edx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store32
-
-        movl      %esi, %eax	// "cv"
-        lock
-        cmpxchgl  %edx,(%rdi)
-        sete      %al           // if %eax == (%rdi) set %al = 1 else set %al = 0
-        andq      $1, %rax      // sign extend previous instruction for return value
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store64
-//
-// kmp_int32
-// __kmp_compare_and_store64( volatile kmp_int64 *p, kmp_int64 cv, kmp_int64 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%rsi
-//	sv:	%rdx
-//	return:	%eax
-        .text
-        PROC  __kmp_compare_and_store64
-
-        movq      %rsi, %rax    // "cv"
-        lock
-        cmpxchgq  %rdx,(%rdi)
-        sete      %al           // if %rax == (%rdi) set %al = 1 else set %al = 0
-        andq      $1, %rax      // sign extend previous instruction for return value
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store64
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store_ret8
-//
-// kmp_int8
-// __kmp_compare_and_store_ret8( volatile kmp_int8 *p, kmp_int8 cv, kmp_int8 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%esi
-//	sv:	%edx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store_ret8
-
-        movb      %sil, %al	// "cv"
-        lock
-        cmpxchgb  %dl,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret8
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store_ret16
-//
-// kmp_int16
-// __kmp_compare_and_store16_ret( volatile kmp_int16 *p, kmp_int16 cv, kmp_int16 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%si
-//	sv:	%dx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store_ret16
-
-        movw      %si, %ax	// "cv"
-        lock
-        cmpxchgw  %dx,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret16
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store_ret32
-//
-// kmp_int32
-// __kmp_compare_and_store_ret32( volatile kmp_int32 *p, kmp_int32 cv, kmp_int32 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%esi
-//	sv:	%edx
-//
-// return:	%eax
-        .text
-        PROC  __kmp_compare_and_store_ret32
-
-        movl      %esi, %eax	// "cv"
-        lock
-        cmpxchgl  %edx,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_compare_and_store_ret64
-//
-// kmp_int64
-// __kmp_compare_and_store_ret64( volatile kmp_int64 *p, kmp_int64 cv, kmp_int64 sv );
-//
-// parameters:
-// 	p:	%rdi
-// 	cv:	%rsi
-//	sv:	%rdx
-//	return:	%eax
-        .text
-        PROC  __kmp_compare_and_store_ret64
-
-        movq      %rsi, %rax    // "cv"
-        lock
-        cmpxchgq  %rdx,(%rdi)
-        ret
-
-        DEBUG_INFO __kmp_compare_and_store_ret64
-
-# endif /* !KMP_ASM_INTRINS */
-
-
-# if !KMP_MIC
-
-# if !KMP_ASM_INTRINS
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_real32
-//
-// kmp_real32
-// __kmp_xchg_real32( volatile kmp_real32 *addr, kmp_real32 data );
-//
-// parameters:
-// 	addr:	%rdi
-// 	data:	%xmm0 (lower 4 bytes)
-//
-// return:	%xmm0 (lower 4 bytes)
-        .text
-        PROC  __kmp_xchg_real32
-
-	movd	%xmm0, %eax	// load "data" to eax
-
-         lock
-         xchgl %eax, (%rdi)
-
-	movd	%eax, %xmm0	// load old value into return register
-
-        ret
-
-        DEBUG_INFO __kmp_xchg_real32
-
-
-//------------------------------------------------------------------------
-// FUNCTION __kmp_xchg_real64
-//
-// kmp_real64
-// __kmp_xchg_real64( volatile kmp_real64 *addr, kmp_real64 data );
-//
-// parameters:
-//      addr:   %rdi
-//      data:   %xmm0 (lower 8 bytes)
-//      return: %xmm0 (lower 8 bytes)
-        .text
-        PROC  __kmp_xchg_real64
-
-	movd	%xmm0, %rax	// load "data" to rax
-
-         lock
-	xchgq  %rax, (%rdi)
-
-	movd	%rax, %xmm0	// load old value into return register
-        ret
-
-        DEBUG_INFO __kmp_xchg_real64
-
-
-# endif /* !KMP_ASM_INTRINS */
-
-# endif /* !KMP_MIC */
 
 //------------------------------------------------------------------------
 // int
@@ -1187,6 +477,7 @@ __tid = -24
 #endif
 
 	pushq 	%rbx		// %rbx is callee-saved register
+	KMP_CFI_OFFSET rbx,-24
 	pushq	%rsi		// Put gtid on stack so can pass &tgid to pkfn
 	pushq	%rdx		// Put tid on stack so can pass &tid to pkfn
 
@@ -1274,9 +565,11 @@ KMP_LABEL(kmp_no_args):
 	movq	$1, %rax	// move 1 into return register;
 
 	movq	-8(%rbp), %rbx	// restore %rbx	using %rbp since %rsp was modified
+	KMP_CFI_RESTORE rbx
 	movq 	%rbp, %rsp	// restore stack pointer
 	popq 	%rbp		// restore frame pointer
 	KMP_CFI_DEF rsp,8
+	KMP_CFI_RESTORE rbp
 	ret
 
 	DEBUG_INFO __kmp_invoke_microtask
@@ -2855,44 +2148,6 @@ __kmp_invoke_microtask:
 # undef KMP_SPARC_STPTR
 
 #endif /* KMP_ARCH_SPARC32 || KMP_ARCH_SPARC64 */
-
-#if KMP_ARCH_ARM || KMP_ARCH_MIPS || KMP_ARCH_PPC || KMP_ARCH_AARCH64_32 || KMP_ARCH_SPARC32
-#ifndef KMP_PREFIX_UNDERSCORE
-# define KMP_PREFIX_UNDERSCORE(x) x
-#endif
-    .data
-    COMMON .gomp_critical_user_, 32, 3
-    .data
-    .align 4
-    .global KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr)
-KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr):
-    .4byte .gomp_critical_user_
-#ifdef __ELF__
-    .type KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),%object
-    .size KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),4
-#endif
-#endif /* KMP_ARCH_ARM || KMP_ARCH_MIPS || KMP_ARCH_AARCH64_32 || KMP_ARCH_SPARC32 */
-
-#if KMP_ARCH_PPC64 || KMP_ARCH_AARCH64 || KMP_ARCH_MIPS64 ||                   \
-    KMP_ARCH_RISCV64 || KMP_ARCH_LOONGARCH64 || KMP_ARCH_VE ||                 \
-    KMP_ARCH_S390X || KMP_ARCH_SPARC64
-#ifndef KMP_PREFIX_UNDERSCORE
-# define KMP_PREFIX_UNDERSCORE(x) x
-#endif
-    .data
-    COMMON .gomp_critical_user_, 32, 3
-    .data
-    .align 8
-    .global KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr)
-KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr):
-    .8byte .gomp_critical_user_
-#ifdef __ELF__
-    .type KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),%object
-    .size KMP_PREFIX_UNDERSCORE(__kmp_unnamed_critical_addr),8
-#endif
-#endif /* KMP_ARCH_PPC64 || KMP_ARCH_AARCH64 || KMP_ARCH_MIPS64 ||
-          KMP_ARCH_RISCV64 || KMP_ARCH_LOONGARCH64 || KMP_ARCH_VE || 
-          KMP_ARCH_S390X || KMP_ARCH_SPARC64 */
 
 #if KMP_OS_LINUX
 # if KMP_ARCH_ARM || KMP_ARCH_AARCH64
