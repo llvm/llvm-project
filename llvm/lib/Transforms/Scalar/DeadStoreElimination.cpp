@@ -896,14 +896,12 @@ struct KillingLocInfo {
   }
 
   /// Returns the location's pointer decomposed into a base pointer and a
-  /// constant offset. The offset has the index width of the pointer after
-  /// stripping pointer casts.
+  /// constant offset.
   const std::pair<const Value *, APInt> &
   getBaseAndOffset(const DataLayout &DL) const {
     if (!BaseAndOffset) {
-      const Value *Ptr = Loc.Ptr->stripPointerCasts();
-      APInt Offset(DL.getIndexTypeSizeInBits(Ptr->getType()), 0);
-      const Value *Base = Ptr->stripAndAccumulateConstantOffsets(
+      APInt Offset(DL.getIndexTypeSizeInBits(Loc.Ptr->getType()), 0);
+      const Value *Base = Loc.Ptr->stripAndAccumulateConstantOffsets(
           DL, Offset, /*AllowNonInbounds=*/true);
       BaseAndOffset.emplace(Base, std::move(Offset));
     }
