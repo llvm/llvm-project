@@ -107,12 +107,12 @@ func.func @subview_strided(%input: memref<4x1024xf32>) -> memref<1x64xf32, strid
 // CHECK-LABEL: func.func @single_dynamic_size_subview(
 // CHECK-SAME:  %[[input:.*]]: memref<256x?xf32>,
 // CHECK-SAME:  %{{.*}}: index,
-// CHECK-SAME:  %[[SIZE_1:.*]]: index) -> memref<8x?xf32> {
-func.func @single_dynamic_size_subview(%input: memref<256x?xf32>, %size0 : index, %size1 : index) -> memref<8x?xf32>{
-  %subview = memref.subview %input[0, 0][8, %size0][1, 1] : memref<256x?xf32> to memref<8x?xf32> 
-  %subview_1 = memref.subview %subview[0, 0][8, %size1][1, 1] : memref<8x?xf32> to memref<8x?xf32>
-  // CHECK:  %{{.*}} = memref.subview %[[input]][0, 0] [8, %[[SIZE_1]]] [1, 1] : memref<256x?xf32> to memref<8x?xf32>
-  return %subview_1 : memref<8x?xf32>
+// CHECK-SAME:  %[[SIZE_1:.*]]: index) -> memref<8x?xf32, strided<[?, 1]>> {
+func.func @single_dynamic_size_subview(%input: memref<256x?xf32>, %size0 : index, %size1 : index) -> memref<8x?xf32, strided<[?, 1]>> {
+  %subview = memref.subview %input[0, 0][8, %size0][1, 1] : memref<256x?xf32> to memref<8x?xf32, strided<[?, 1]>>
+  %subview_1 = memref.subview %subview[0, 0][8, %size1][1, 1] : memref<8x?xf32, strided<[?, 1]>> to memref<8x?xf32, strided<[?, 1]>>
+  // CHECK:  %{{.*}} = memref.subview %[[input]][0, 0] [8, %[[SIZE_1]]] [1, 1] : memref<256x?xf32> to memref<8x?xf32, strided<[?, 1]>>
+  return %subview_1 : memref<8x?xf32, strided<[?, 1]>>
 }
 
 // -----
@@ -120,10 +120,10 @@ func.func @single_dynamic_size_subview(%input: memref<256x?xf32>, %size0 : index
 // CHECK-LABEL: func.func @all_dynamic_size_subview(
 // CHECK-SAME:  %[[input:.*]]: memref<256x?xf32>,
 // CHECK-SAME:  %{{.*}}: index,
-// CHECK-SAME:  %[[SIZE1:.*]]: index) -> memref<?x?xf32> {
-func.func @all_dynamic_size_subview(%input: memref<256x?xf32>, %size0 : index, %size1 : index) -> memref<?x?xf32>{
-  %subview = memref.subview %input[0, 0][%size0, %size0][1, 1] : memref<256x?xf32> to memref<?x?xf32> 
-  %subview_1 = memref.subview %subview[0, 0][%size1, %size1][1, 1] : memref<?x?xf32> to memref<?x?xf32>
-  // CHECK:  {{.*}} = memref.subview %[[input]][0, 0] {{\[}}%[[SIZE1]], %[[SIZE1]]] [1, 1] : memref<256x?xf32> to memref<?x?xf32>
-  return %subview_1 : memref<?x?xf32>
+// CHECK-SAME:  %[[SIZE1:.*]]: index) -> memref<?x?xf32, strided<[?, 1]>> {
+func.func @all_dynamic_size_subview(%input: memref<256x?xf32>, %size0 : index, %size1 : index) -> memref<?x?xf32, strided<[?, 1]>> {
+  %subview = memref.subview %input[0, 0][%size0, %size0][1, 1] : memref<256x?xf32> to memref<?x?xf32, strided<[?, 1]>>
+  %subview_1 = memref.subview %subview[0, 0][%size1, %size1][1, 1] : memref<?x?xf32, strided<[?, 1]>> to memref<?x?xf32, strided<[?, 1]>>
+  // CHECK:  {{.*}} = memref.subview %[[input]][0, 0] {{\[}}%[[SIZE1]], %[[SIZE1]]] [1, 1] : memref<256x?xf32> to memref<?x?xf32, strided<[?, 1]>>
+  return %subview_1 : memref<?x?xf32, strided<[?, 1]>>
 }
