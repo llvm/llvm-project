@@ -372,6 +372,17 @@ template <typename... Fields> struct EncodingFields {
   }
 };
 
+// Describes a named field of a structured operand, { name: value, ... }.
+struct StructuredFieldInfo {
+  StringLiteral Name;
+  StringLiteral Desc;
+  unsigned Offset;
+  unsigned Width;
+  unsigned Default;
+  uint64_t (*Encode)(unsigned Value);
+  unsigned (*Decode)(uint64_t Encoded);
+};
+
 LLVM_READONLY
 inline bool hasNamedOperand(uint32_t Opcode, OpName NamedIdx) {
   return getNamedOperandIdx(Opcode, NamedIdx) != -1;
@@ -1254,6 +1265,8 @@ struct HwregSize : EncodingField<15, 11, 32> {
 };
 
 using HwregEncoding = EncodingFields<HwregId, HwregOffset, HwregSize>;
+
+ArrayRef<StructuredFieldInfo> getHwregFieldsInfo();
 
 } // namespace Hwreg
 

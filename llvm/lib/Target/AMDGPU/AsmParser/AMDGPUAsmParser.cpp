@@ -67,7 +67,7 @@ enum RegisterKind {
 //===----------------------------------------------------------------------===//
 
 class AMDGPUOperand : public MCParsedAsmOperand {
-  enum KindTy { Token, Immediate, Register, Expression } Kind;
+  enum KindTy { Token, Immediate, Register, Expression, Structured } Kind;
 
   SMLoc StartLoc, EndLoc;
   const AMDGPUAsmParser *AsmParser;
@@ -240,6 +240,8 @@ public:
 
   bool isInlinableImm(MVT type) const;
   bool isLiteralImm(MVT type) const;
+
+  bool isStructured() const { return Kind == Structured; }
 
   bool isRegKind() const { return Kind == Register; }
 
@@ -968,6 +970,11 @@ public:
       MAI.printExpr(OS, *Expr);
       OS << '>';
       break;
+    case Structured:
+      OS << "<structured ";
+      MAI.printExpr(OS, *Expr);
+      OS << '>';
+      break;
     }
   }
 
@@ -1006,9 +1013,11 @@ public:
     return Op;
   }
 
-  static AMDGPUOperand::Ptr CreateExpr(const AMDGPUAsmParser *AsmParser,
-                                       const class MCExpr *Expr, SMLoc S) {
-    auto Op = std::make_unique<AMDGPUOperand>(Expression, AsmParser);
+  static AMDGPUOperand::Ptr
+  CreateExprOrStructured(const AMDGPUAsmParser *AsmParser,
+                         const class MCExpr *Expr, SMLoc S) {
+    auto Op = std::make_unique<AMDGPUOperand>(
+        AMDGPU::isStructuredExpr(Expr) ? Structured : Expression, AsmParser);
     Op->Expr = Expr;
     Op->StartLoc = S;
     Op->EndLoc = S;
@@ -1662,6 +1671,10 @@ private:
   bool validateClusterBarrierIsFirst(const MCInst &Inst,
                                      const OperandVector &Operands);
   bool validateScaleSel(const MCInst &Inst, const OperandVector &Operands);
+  bool
+  validateStructuredOperand(const MCInst &Inst, unsigned OpIdx,
+                            ArrayRef<AMDGPU::StructuredFieldInfo> FieldsInfo);
+  bool validateHwreg(const MCInst &Inst);
   unsigned getConstantBusLimit(unsigned Opcode) const;
   bool usesConstantBus(const MCInst &Inst, unsigned OpIdx);
   bool isInlineConstant(const MCInst &Inst, unsigned OpIdx) const;
@@ -1702,6 +1715,7 @@ public:
   /// descriptor, so that any leading .amdgcn_target/.amd_amdgpu_isa directive
   /// in the source has had a chance to update the target ID first.
   void emitTargetDirective();
+  bool parseStructuredValue(const MCExpr *&Res, SMLoc &EndLoc);
   bool parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) override;
 
   ParseStatus parseExpTgt(OperandVector &Operands);
@@ -2132,7 +2146,7 @@ void AMDGPUOperand::addImmOperands(MCInst &Inst, unsigned N,
                                    bool ApplyModifiers) const {
   MCOpIdx = Inst.getNumOperands();
 
-  if (isExpr()) {
+  if (isExpr() || isStructured()) {
     Inst.addOperand(MCOperand::createExpr(Expr));
     return;
   }
@@ -3181,7 +3195,7 @@ ParseStatus AMDGPUAsmParser::parseImm(OperandVector &Operands,
     } else {
       if (Lit != LitModifier::None)
         return ParseStatus::NoMatch;
-      Operands.push_back(AMDGPUOperand::CreateExpr(this, Expr, S));
+      Operands.push_back(AMDGPUOperand::CreateExprOrStructured(this, Expr, S));
     }
 
     return ParseStatus::Success;
@@ -3377,7 +3391,7 @@ AMDGPUAsmParser::parseRegOrImmWithFPInputMods(OperandVector &Operands,
 
   if (Mods.hasFPModifiers() || Lit != LitModifier::None) {
     AMDGPUOperand &Op = static_cast<AMDGPUOperand &>(*Operands.back());
-    if (Op.isExpr())
+    if (!Op.isRegKind() && !Op.isImm())
       return Error(Op.getStartLoc(), "expected an absolute expression");
     Op.setModifiers(Mods);
   }
@@ -3408,7 +3422,7 @@ AMDGPUAsmParser::parseRegOrImmWithIntInputMods(OperandVector &Operands,
 
   if (Mods.hasIntModifiers()) {
     AMDGPUOperand &Op = static_cast<AMDGPUOperand &>(*Operands.back());
-    if (Op.isExpr())
+    if (!Op.isRegKind() && !Op.isImm())
       return Error(Op.getStartLoc(), "expected an absolute expression");
     Op.setModifiers(Mods);
   }
@@ -5596,6 +5610,61 @@ bool AMDGPUAsmParser::validateScaleSel(const MCInst &Inst,
   return false;
 }
 
+bool AMDGPUAsmParser::validateStructuredOperand(
+    const MCInst &Inst, unsigned OpIdx,
+    ArrayRef<StructuredFieldInfo> FieldsInfo) {
+  const MCOperand &Op = Inst.getOperand(OpIdx);
+  if (Op.isImm())
+    return true;
+
+  const MCExpr *Expr = Op.getExpr();
+  assert(AMDGPU::isStructuredExpr(Expr));
+
+  for (const MCExpr *Arg : cast<AMDGPUMCExpr>(Expr)->getArgs()) {
+    const auto *Field = cast<AMDGPUMCExpr>(Arg);
+    SMLoc Loc = Field->getLoc();
+    StringRef Name = Field->getFieldName();
+    const auto *FieldInfo =
+        find_if(FieldsInfo, [Name](const StructuredFieldInfo &FieldInfo) {
+          return FieldInfo.Name == Name;
+        });
+    if (FieldInfo == FieldsInfo.end()) {
+      Error(Loc, "unknown field");
+      return false;
+    }
+
+    int64_t Value;
+    if (!Field->getSubExpr(0)->evaluateAsAbsolute(Value)) {
+      Error(Loc, "expected absolute expression");
+      return false;
+    }
+
+    uint64_t MaxCode = maxUIntN(FieldInfo->Width);
+    int64_t MinValue = FieldInfo->Decode(0);
+    int64_t MaxValue = FieldInfo->Decode(MaxCode);
+    if (Value < MinValue || Value > MaxValue) {
+      if (MinValue == 0 && MaxValue == static_cast<int64_t>(MaxCode)) {
+        Error(Loc, "invalid " + FieldInfo->Desc + ": only " +
+                       Twine(FieldInfo->Width) + "-bit values are legal");
+      } else {
+        Error(Loc, "invalid " + FieldInfo->Desc + ": only values from " +
+                       Twine(MinValue) + " to " + Twine(MaxValue) +
+                       " are legal");
+      }
+      return false;
+    }
+  }
+  return true;
+}
+
+bool AMDGPUAsmParser::validateHwreg(const MCInst &Inst) {
+  int HwregIdx =
+      AMDGPU::getNamedOperandIdx(Inst.getOpcode(), AMDGPU::OpName::hwreg);
+  if (HwregIdx == -1)
+    return true;
+  return validateStructuredOperand(Inst, HwregIdx, Hwreg::getHwregFieldsInfo());
+}
+
 bool AMDGPUAsmParser::validateInstruction(const MCInst &Inst, SMLoc IDLoc,
                                           const OperandVector &Operands) {
   if (!validateLdsDirect(Inst, Operands))
@@ -5741,6 +5810,8 @@ bool AMDGPUAsmParser::validateInstruction(const MCInst &Inst, SMLoc IDLoc,
   if (!validateScaleSel(Inst, Operands)) {
     return false;
   }
+  if (!validateHwreg(Inst))
+    return false;
 
   return true;
 }
@@ -8373,9 +8444,14 @@ ParseStatus AMDGPUAsmParser::parseHwregFunc(OperandInfoTy &HwReg,
 ParseStatus AMDGPUAsmParser::parseHwreg(OperandVector &Operands) {
   using namespace llvm::AMDGPU::Hwreg;
 
+  if (isToken(AsmToken::LCurly))
+    return parseExpr(Operands) ? ParseStatus::Success : ParseStatus::Failure;
+
   int64_t ImmVal = 0;
   SMLoc Loc = getLoc();
 
+  // TODO: Parse hwreg() and other functions as normal
+  // expressions instead of using custom operand parsers.
   StructuredOpField HwReg("id", "hardware register", HwregId::Width,
                           HwregId::Default);
   StructuredOpField Offset("offset", "bit offset", HwregOffset::Width,
@@ -8388,10 +8464,7 @@ ParseStatus AMDGPUAsmParser::parseHwreg(OperandVector &Operands) {
       return true;
     }
   } Width("size", "bitfield width", HwregSize::Width, HwregSize::Default);
-  ParseStatus Res = parseStructuredOpFields({&HwReg, &Offset, &Width});
-
-  if (Res.isNoMatch())
-    Res = parseHwregFunc(HwReg, Offset, Width);
+  ParseStatus Res = parseHwregFunc(HwReg, Offset, Width);
 
   if (Res.isSuccess()) {
     if (!validateStructuredOpFields({&HwReg, &Offset, &Width}))
@@ -8413,7 +8486,9 @@ ParseStatus AMDGPUAsmParser::parseHwreg(OperandVector &Operands) {
   return ParseStatus::Success;
 }
 
-bool AMDGPUOperand::isHwreg() const { return isImmTy(ImmTyHwreg); }
+bool AMDGPUOperand::isHwreg() const {
+  return isImmTy(ImmTyHwreg) || isStructured();
+}
 
 //===----------------------------------------------------------------------===//
 // sendmsg
@@ -8749,7 +8824,7 @@ bool AMDGPUAsmParser::parseExpr(OperandVector &Operands) {
   if (Expr->evaluateAsAbsolute(IntVal)) {
     Operands.push_back(AMDGPUOperand::CreateImm(this, IntVal, S));
   } else {
-    Operands.push_back(AMDGPUOperand::CreateExpr(this, Expr, S));
+    Operands.push_back(AMDGPUOperand::CreateExprOrStructured(this, Expr, S));
   }
   return true;
 }
@@ -9261,12 +9336,11 @@ ParseStatus AMDGPUAsmParser::parseSOPPBrTarget(OperandVector &Operands) {
     return ParseStatus::Failure;
 
   AMDGPUOperand &Opr = ((AMDGPUOperand &)*Operands[Operands.size() - 1]);
-  assert(Opr.isImm() || Opr.isExpr());
   SMLoc Loc = Opr.getStartLoc();
 
   // Currently we do not support arbitrary expressions as branch targets.
   // Only labels and absolute expressions are accepted.
-  if (Opr.isExpr() && !Opr.isSymbolRefExpr()) {
+  if (!Opr.isImm() && !Opr.isSymbolRefExpr()) {
     Error(Loc, "expected an absolute expression or a label");
   } else if (Opr.isImm() && !Opr.isS16Imm()) {
     Error(Loc, "expected a 16-bit signed jump offset");
@@ -9281,10 +9355,9 @@ ParseStatus AMDGPUAsmParser::parseSMEMOffsetPCRel(OperandVector &Operands) {
   if (!parseExpr(Operands))
     return ParseStatus::Failure;
   AMDGPUOperand &Opr = ((AMDGPUOperand &)*Operands[Operands.size() - 1]);
-  assert(Opr.isImm() || Opr.isExpr());
   // Numeric operands are the encoded offset and are range-checked later.
   // Labels are resolved by fixup_si_smem_pcrel.
-  if (Opr.isExpr() && (!Opr.isSymbolRefExpr() || Opr.hasSymbolSpecifier()))
+  if (!Opr.isImm() && (!Opr.isSymbolRefExpr() || Opr.hasSymbolSpecifier()))
     Error(Opr.getStartLoc(),
           "expected an absolute expression or an unqualified label");
   return ParseStatus::Success;
@@ -9451,6 +9524,47 @@ void AMDGPUAsmParser::emitTargetDirective() {
     getTargetStreamer().emitDirectiveAMDGCNTargetOnce();
 }
 
+bool AMDGPUAsmParser::parseStructuredValue(const MCExpr *&Res, SMLoc &EndLoc) {
+  assert(isToken(AsmToken::LCurly));
+  lex();
+
+  SmallMapVector<StringRef, const MCExpr *, 4> Fields;
+  while (!isToken(AsmToken::RCurly)) {
+    if (!Fields.empty() &&
+        !skipToken(AsmToken::Comma, "comma or closing brace expected"))
+      return true;
+
+    if (!isToken(AsmToken::Identifier))
+      return Error(getLoc(), "field name expected");
+    StringRef Name = getTokenStr();
+    SMLoc NameLoc = getLoc();
+    lex();
+
+    if (!skipToken(AsmToken::Colon, "colon expected"))
+      return true;
+
+    // In SP3, the last value for the field wins, but it's not clear yet if we
+    // have a justifying use case for that, so let's make it an error for now.
+    if (Fields.contains(Name))
+      return Error(NameLoc, "duplicate field");
+
+    const MCExpr *Value;
+    if (getParser().parseExpression(Value))
+      return true;
+
+    Fields[Name] =
+        AMDGPUMCExpr::createStructuredField(Name, NameLoc, Value, getContext());
+  }
+
+  EndLoc = getTok().getEndLoc();
+  lex();
+
+  Res =
+      AMDGPUMCExpr::create(AMDGPUMCExpr::AGVK_Structured,
+                           to_vector(make_second_range(Fields)), getContext());
+  return false;
+}
+
 /// Parse AMDGPU specific expressions.
 ///
 ///  expr ::= or(expr, ...) |
@@ -9459,6 +9573,9 @@ void AMDGPUAsmParser::emitTargetDirective() {
 ///
 bool AMDGPUAsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) {
   using AGVK = AMDGPUMCExpr::VariantKind;
+
+  if (isToken(AsmToken::LCurly))
+    return parseStructuredValue(Res, EndLoc);
 
   if (isToken(AsmToken::Identifier)) {
     StringRef TokenId = getTokenStr();
@@ -9490,10 +9607,11 @@ bool AMDGPUAsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc) {
                   "mismatch of commas in " + Twine(TokenId) + " expression");
             return true;
           }
-          if (unsigned Expected = AMDGPUMCExpr::getNumExpectedArgs(VK);
-              Expected && Exprs.size() != Expected) {
+          if (auto [MinNumArgs, IsVariadic] =
+                  AMDGPUMCExpr::getNumExpectedArgs(VK);
+              !IsVariadic && Exprs.size() != MinNumArgs) {
             Error(getToken().getLoc(), Twine(TokenId) + " expression expects " +
-                                           Twine(Expected) + " operands");
+                                           Twine(MinNumArgs) + " operands");
             return true;
           }
           Res = AMDGPUMCExpr::create(VK, Exprs, getContext());

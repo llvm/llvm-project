@@ -78,3 +78,27 @@
 
 .set four, 4
 .set five, 5
+
+.set structured_no_colon, {id 1}
+// ASM: :[[@LINE-1]]:{{[0-9]+}}: error: colon expected
+// ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression
+
+.set structured_no_field_name, {1: 2}
+// ASM: :[[@LINE-1]]:{{[0-9]+}}: error: field name expected
+// ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression
+
+.set structured_no_comma, {id: 1 offset: 2}
+// ASM: :[[@LINE-1]]:{{[0-9]+}}: error: comma or closing brace expected
+// ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression
+
+.set structured_trailing_comma, {id: 1,}
+// ASM: :[[@LINE-1]]:{{[0-9]+}}: error: field name expected
+// ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression
+
+.set structured_no_rcurly, {id: 1
+// ASM: :[[@LINE-1]]:{{[0-9]+}}: error: comma or closing brace expected
+// ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression
+
+.set structured_duplicate_field, {id: 1, id: 2}
+// ASM: :[[@LINE-1]]:{{[0-9]+}}: error: duplicate field
+// ASM: :[[@LINE-2]]:{{[0-9]+}}: error: missing expression

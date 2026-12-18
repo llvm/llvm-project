@@ -42,6 +42,8 @@ public:
     AGVK_Lit,
     AGVK_Lit64,
     AGVK_Min,
+    AGVK_Structured,      // { name: value, ... }
+    AGVK_StructuredField, // name: value
   };
 
   // Relocation specifiers.
@@ -63,9 +65,16 @@ private:
   MCContext &Ctx;
   const MCExpr **RawArgs;
   ArrayRef<const MCExpr *> Args;
+  StringRef FieldName;
 
-  AMDGPUMCExpr(VariantKind Kind, ArrayRef<const MCExpr *> Args, MCContext &Ctx);
+  AMDGPUMCExpr(VariantKind Kind, ArrayRef<const MCExpr *> Args,
+               StringRef FieldName, SMLoc Loc, MCContext &Ctx);
   ~AMDGPUMCExpr() override;
+
+  static const AMDGPUMCExpr *create(VariantKind Kind,
+                                    ArrayRef<const MCExpr *> Args,
+                                    StringRef FieldName, SMLoc Loc,
+                                    MCContext &Ctx);
 
   bool evaluateExtraSGPRs(MCValue &Res, const MCAssembler *Asm) const;
   bool evaluateTotalNumVGPR(MCValue &Res, const MCAssembler *Asm) const;
@@ -77,9 +86,9 @@ public:
   static const AMDGPUMCExpr *
   create(VariantKind Kind, ArrayRef<const MCExpr *> Args, MCContext &Ctx);
 
-  /// \returns the required operand count for \p Kind, or 0 for the variadic
-  /// kinds (or/max/min). Used at parse time and by the create() assert.
-  static unsigned getNumExpectedArgs(VariantKind Kind);
+  /// \returns the minimum operand count for \p Kind, and whether more operands
+  /// are allowed. Used at parse time and by the create() assert.
+  static std::pair<unsigned, bool> getNumExpectedArgs(VariantKind Kind);
 
   static const AMDGPUMCExpr *createOr(ArrayRef<const MCExpr *> Args,
                                       MCContext &Ctx) {
@@ -117,8 +126,16 @@ public:
   static const AMDGPUMCExpr *createLit(LitModifier Lit, int64_t Value,
                                        MCContext &Ctx);
 
+  static const AMDGPUMCExpr *createStructuredField(StringRef Name, SMLoc Loc,
+                                                   const MCExpr *Value,
+                                                   MCContext &Ctx);
+
   ArrayRef<const MCExpr *> getArgs() const { return Args; }
   VariantKind getKind() const { return Kind; }
+  StringRef getFieldName() const {
+    assert(Kind == AGVK_StructuredField && "Not a field!");
+    return FieldName;
+  }
   MCContext &getCtx() const { return Ctx; }
   const MCExpr *getSubExpr(size_t Index) const;
 
@@ -152,6 +169,13 @@ static inline AMDGPUMCExpr::Specifier getSpecifier(const MCSymbolRefExpr *SRE) {
 LLVM_READONLY bool isLitExpr(const MCExpr *Expr);
 
 LLVM_READONLY int64_t getLitValue(const MCExpr *Expr);
+
+LLVM_READONLY bool isStructuredExpr(const MCExpr *Expr);
+
+/// \returns the value of the field \p Name of the structured value \p Expr,
+/// or null if the field is not specified.
+LLVM_READONLY const MCExpr *getStructuredFieldValue(const MCExpr *Expr,
+                                                    StringRef Name);
 
 LLVM_READONLY AMDGPUMCExpr::VariantKind getExprKind(const MCExpr *Expr);
 

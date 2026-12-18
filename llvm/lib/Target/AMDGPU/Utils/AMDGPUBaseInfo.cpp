@@ -1991,6 +1991,35 @@ static int encodeCustomOperand(const CustomOperandVal *Opr, int Size,
   return InvalidId;
 }
 
+template <typename Field>
+static constexpr StructuredFieldInfo
+makeStructuredFieldInfo(StringLiteral Name, StringLiteral Desc) {
+  return {Name,
+          Desc,
+          Field::Offset,
+          Field::Width,
+          Field::Default,
+          [](unsigned Value) { return Field(Value).encode(); },
+          [](uint64_t Encoded) { return Field::decode(Encoded); }};
+}
+
+//===----------------------------------------------------------------------===//
+// Hwreg
+//===----------------------------------------------------------------------===//
+
+namespace Hwreg {
+
+ArrayRef<StructuredFieldInfo> getHwregFieldsInfo() {
+  static constexpr StructuredFieldInfo FieldsInfo[] = {
+      makeStructuredFieldInfo<HwregId>("id", "hardware register"),
+      makeStructuredFieldInfo<HwregOffset>("offset", "bit offset"),
+      makeStructuredFieldInfo<HwregSize>("size", "bitfield width"),
+  };
+  return FieldsInfo;
+}
+
+} // namespace Hwreg
+
 //===----------------------------------------------------------------------===//
 // DepCtr
 //===----------------------------------------------------------------------===//

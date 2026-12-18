@@ -26,12 +26,11 @@ using namespace llvm;
 using namespace llvm::AMDGPU;
 
 AMDGPUMCExpr::AMDGPUMCExpr(VariantKind Kind, ArrayRef<const MCExpr *> Args,
-                           MCContext &Ctx)
-    : Kind(Kind), Ctx(Ctx) {
-  assert(Args.size() >= 1 && "Needs a minimum of one expression.");
+                           StringRef FieldName, SMLoc Loc, MCContext &Ctx)
+    : MCTargetExpr(Loc), Kind(Kind), Ctx(Ctx), FieldName(FieldName) {
   assert(Kind != AGVK_None && "Cannot construct AMDGPUMCExpr of kind none.");
-  assert((getNumExpectedArgs(Kind) == 0 ||
-          Args.size() == getNumExpectedArgs(Kind)) &&
+  [[maybe_unused]] auto [MinNumArgs, IsVariadic] = getNumExpectedArgs(Kind);
+  assert((IsVariadic ? Args.size() >= MinNumArgs : Args.size() == MinNumArgs) &&
          "wrong number of operands for AMDGPUMCExpr kind.");
 
   // Allocating the variadic arguments through the same allocation mechanism
@@ -49,30 +48,41 @@ AMDGPUMCExpr::~AMDGPUMCExpr() { Ctx.deallocate(RawArgs); }
 
 const AMDGPUMCExpr *AMDGPUMCExpr::create(VariantKind Kind,
                                          ArrayRef<const MCExpr *> Args,
+                                         StringRef FieldName, SMLoc Loc,
                                          MCContext &Ctx) {
-  return new (Ctx) AMDGPUMCExpr(Kind, Args, Ctx);
+  return new (Ctx) AMDGPUMCExpr(Kind, Args, FieldName, Loc, Ctx);
 }
 
-unsigned AMDGPUMCExpr::getNumExpectedArgs(VariantKind Kind) {
+const AMDGPUMCExpr *AMDGPUMCExpr::create(VariantKind Kind,
+                                         ArrayRef<const MCExpr *> Args,
+                                         MCContext &Ctx) {
+  // TODO: Support source locations for all kinds of expressions.
+  return create(Kind, Args, /*FieldName=*/StringRef(), /*Loc=*/SMLoc(), Ctx);
+}
+
+std::pair<unsigned, bool> AMDGPUMCExpr::getNumExpectedArgs(VariantKind Kind) {
   switch (Kind) {
   case AGVK_None:
     llvm_unreachable("AGVK_None is not a valid AMDGPUMCExpr kind.");
   case AGVK_Or:
   case AGVK_Max:
   case AGVK_Min:
-    // Variadic (parser requires >= 1).
-    return 0;
+    return {1, /*IsVariadic=*/true};
   case AGVK_Lit:
   case AGVK_Lit64:
   case AGVK_InstPrefSize:
-    return 1;
+    return {1, /*IsVariadic=*/false};
   case AGVK_TotalNumVGPRs:
   case AGVK_AlignTo:
-    return 2;
+    return {2, /*IsVariadic=*/false};
   case AGVK_ExtraSGPRs:
-    return 3;
+    return {3, /*IsVariadic=*/false};
   case AGVK_Occupancy:
-    return 9;
+    return {9, /*IsVariadic=*/false};
+  case AGVK_Structured:
+    return {0, /*IsVariadic=*/true};
+  case AGVK_StructuredField:
+    return {1, /*IsVariadic=*/false};
   }
   llvm_unreachable("unknown AMDGPUMCExpr kind.");
 }
@@ -116,6 +126,20 @@ void AMDGPUMCExpr::printImpl(raw_ostream &OS, const MCAsmInfo *MAI) const {
   case AGVK_Lit64:
     OS << "lit64(";
     break;
+  case AGVK_Structured: {
+    OS << '{';
+    ListSeparator LS;
+    for (const MCExpr *Field : Args) {
+      OS << LS;
+      MAI->printExpr(OS, *Field);
+    }
+    OS << '}';
+    return;
+  }
+  case AGVK_StructuredField:
+    OS << FieldName << ": ";
+    MAI->printExpr(OS, *Args[0]);
+    return;
   }
   for (const auto *It = Args.begin(); It != Args.end(); ++It) {
     MAI->printExpr(OS, **It);
@@ -295,6 +319,17 @@ bool AMDGPUMCExpr::evaluateAsRelocatableImpl(MCValue &Res,
   case AGVK_Lit:
   case AGVK_Lit64:
     return Args[0]->evaluateAsRelocatable(Res, Asm);
+  case AGVK_Structured:
+    // Structured values are not numbers.
+    // TODO: Structured values used where a value is required, as in
+    // '{...} + 1' or '.long {...}', are only diagnosed here, when emitting.
+    // Rejecting them when parsing needs work in the common MC
+    // infrastructure, to let it know that some target expressions are not
+    // values. Other targets would benefit too, e.g., x86 accepts
+    // '.long %eax + 1' and only fails when emitting.
+    return false;
+  case AGVK_StructuredField:
+    llvm_unreachable("structured fields should not be evaluated directly");
   }
 
   for (const MCExpr *Arg : Args) {
@@ -355,6 +390,13 @@ const AMDGPUMCExpr *AMDGPUMCExpr::createLit(LitModifier Lit, int64_t Value,
   return create(Lit == LitModifier::Lit ? VariantKind::AGVK_Lit
                                         : VariantKind::AGVK_Lit64,
                 {MCConstantExpr::create(Value, Ctx, /*PrintInHex=*/true)}, Ctx);
+}
+
+const AMDGPUMCExpr *AMDGPUMCExpr::createStructuredField(StringRef Name,
+                                                        SMLoc Loc,
+                                                        const MCExpr *Value,
+                                                        MCContext &Ctx) {
+  return create(AGVK_StructuredField, {Value}, Name, Loc, Ctx);
 }
 
 static KnownBits fromOptionalToKnownBits(std::optional<bool> CompareResult) {
@@ -768,6 +810,22 @@ int64_t AMDGPU::getLitValue(const MCExpr *Expr) {
   assert(isLitExpr(Expr));
   return cast<MCConstantExpr>(cast<AMDGPUMCExpr>(Expr)->getArgs()[0])
       ->getValue();
+}
+
+bool AMDGPU::isStructuredExpr(const MCExpr *Expr) {
+  const auto *E = dyn_cast<AMDGPUMCExpr>(Expr);
+  return E && E->getKind() == AMDGPUMCExpr::AGVK_Structured;
+}
+
+const MCExpr *AMDGPU::getStructuredFieldValue(const MCExpr *Expr,
+                                              StringRef Name) {
+  assert(isStructuredExpr(Expr));
+  for (const MCExpr *Arg : cast<AMDGPUMCExpr>(Expr)->getArgs()) {
+    const auto *Field = cast<AMDGPUMCExpr>(Arg);
+    if (Field->getFieldName() == Name)
+      return Field->getSubExpr(0);
+  }
+  return nullptr;
 }
 
 AMDGPUMCExpr::VariantKind AMDGPU::getExprKind(const MCExpr *Expr) {

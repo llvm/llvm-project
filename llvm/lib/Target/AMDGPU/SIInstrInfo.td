@@ -1403,7 +1403,13 @@ def CBSZ : NamedIntOperand<"cbsz"> {
 def ABID : NamedIntOperand<"abid"> {
   let Validator = "isUInt<4>";
 }
-def hwreg : CustomOperand<0, "Hwreg">;
+def hwreg : CustomOperand<0, "Hwreg"> {
+  let EncoderMethod =
+    "[this](const MCInst &MI, unsigned OpNo, APInt &Op, "#
+    "SmallVectorImpl<MCFixup> &Fixups, const MCSubtargetInfo &STI) { "#
+    "getStructuredOperandEncoding(MI, OpNo, Op, "#
+    "AMDGPU::Hwreg::getHwregFieldsInfo()); }";
+}
 
 def exp_tgt : CustomOperand<0, "ExpTgt">;
 
