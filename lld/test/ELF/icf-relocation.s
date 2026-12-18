@@ -6,6 +6,8 @@
 # RUN: llvm-mc -filetype=obj -triple=x86_64-pc-freebsd offset.s -o offset64.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64 --crel offset.s -o offset-crel.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64 differ.s -o differ.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64 addend.s -o rela.o
+# RUN: llvm-mc -filetype=obj -triple=x86_64 --crel addend.s -o crel.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64 undef.s -o undef.o
 # RUN: llvm-mc -filetype=obj -triple=i386 rel.s -o rel.o
 # RUN: llvm-mc -filetype=obj -triple=x86_64 abs.s -o abs.o
@@ -21,6 +23,13 @@
 ## Sections whose relocations differ in type, addend, or target are not folded.
 # RUN: ld.lld differ.o --icf=all --print-icf-sections | count 0
 # RUN: ld.lld undef.o -shared -z notext --icf=all --print-icf-sections | count 0
+
+## CREL and RELA sections with the same relocations are folded.
+# RUN: ld.lld rela.o crel.o --defsym=_start=0 --icf=all --print-icf-sections | FileCheck %s --check-prefix=CREL --implicit-check-not=section
+# CREL:      selected section rela.o:(.text)
+# CREL-NEXT:   removing identical section crel.o:(.text)
+# CREL-NEXT: selected section rela.o:(.text.f1)
+# CREL-NEXT:   removing identical section crel.o:(.text.f1)
 
 ## REL implicit addends are compared as part of the contents.
 # RUN: ld.lld rel.o --icf=all --print-icf-sections | FileCheck %s --check-prefix=REL --implicit-check-not=section
@@ -109,6 +118,11 @@ e1:
 .quad 0
 e2:
 .quad 0
+
+#--- addend.s
+.quad _start+4
+.section .text.f1,"ax"
+.quad _start+8
 
 #--- undef.s
 .globl _start, und

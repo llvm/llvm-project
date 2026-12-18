@@ -97,9 +97,18 @@ LLVM_DUMP_METHOD void SDep::dump(const TargetRegisterInfo *TRI) const {
   }
 }
 
+/// Length of Preds above which an SUnit maintains PredSUs, so that adding a
+/// predecessor does not have to search all of Preds.
+static constexpr unsigned PredSUsThreshold = 32;
+
 bool SUnit::addPred(const SDep &D, bool Required) {
-  // If this node already has this dependence, don't add a redundant one.
-  for (SDep &PredDep : Preds) {
+  // If this node already has this dependence, don't add a redundant one. It
+  // would be an edge from D's sunit, so there is nothing to search if PredSUs
+  // is maintained and lacks that sunit.
+  MutableArrayRef<SDep> MayMatch = Preds;
+  if (!PredSUs.empty() && !PredSUs.contains(D.getSUnit()))
+    MayMatch = {};
+  for (SDep &PredDep : MayMatch) {
     // Zero-latency weak edges may be added purely for heuristic ordering. Don't
     // add them if another kind of edge already exists.
     if (!Required && PredDep.getSUnit() == D.getSUnit())
@@ -161,6 +170,12 @@ bool SUnit::addPred(const SDep &D, bool Required) {
   }
   Preds.push_back(D);
   N->Succs.push_back(P);
+  if (!PredSUs.empty()) {
+    PredSUs.insert(N);
+  } else if (Preds.size() > PredSUsThreshold) {
+    for (const SDep &PredDep : Preds)
+      PredSUs.insert(PredDep.getSUnit());
+  }
   this->setDepthDirty();
   N->setHeightDirty();
   return true;
@@ -204,6 +219,8 @@ void SUnit::removePred(const SDep &D) {
   }
   N->Succs.erase(Succ);
   Preds.erase(I);
+  if (!PredSUs.empty() && !isPred(N))
+    PredSUs.erase(N);
   this->setDepthDirty();
   N->setHeightDirty();
 }

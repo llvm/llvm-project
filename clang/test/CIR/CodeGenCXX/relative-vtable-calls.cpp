@@ -93,7 +93,7 @@ int vb(A *a) { return a->x; }
 // is added to the vtable with a relative load as well.
 int (B::*pm)(int) = &B::g;
 // LLVM-LABEL: define {{.*}} @_Z6callpmP1B(
-// LLVM:         call ptr @llvm.load.relative.i64(ptr %{{.*}}, i64 %{{.*}})
+// LLVM:         call ptr @llvm.load.relative.i64(ptr %{{.*}}, i64 %{{.*}}), !nosanitize !{{[0-9]+}}
 // LLVM:         call {{.*}}i32 %{{.*}}(ptr {{.*}}, i32 {{.*}}3)
 // CIR-LABEL: cir.func {{.*}}@_Z6callpmP1B(
 // CIR:         %[[VPTR:.*]] = cir.load {{.*}} : !cir.ptr<!cir.vptr>, !cir.vptr
