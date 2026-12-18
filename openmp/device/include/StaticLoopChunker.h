@@ -23,13 +23,27 @@
 namespace ompx {
 
 /// Static loop scheduling with explicit thread and block IDs and dimensions.
+/// A block is a scheduling group of threads. The caller supplies the number of
+/// participating blocks and threads and their zero-based IDs; this class does
+/// not create threads or determine how many threads participate.
 template <typename Ty> class StaticLoopChunker {
 
   /// Generic loop nest that handles block and/or thread distribution in the
   /// absence of user specified chunk sizes. This implicitly picks a block chunk
-  /// size equal to the number of threads in the block and a thread chunk size
-  /// equal to one. In contrast to the chunked version we can get away with a
-  /// single loop in this case.
+  /// size equal to NumThreads and a thread chunk size equal to one. In contrast
+  /// to the chunked version we can get away with a single loop in this case.
+  ///
+  /// \param[in] LoopBody Callback receiving a normalized iteration index and
+  /// Arg.
+  /// \param[in] Arg Opaque argument passed to LoopBody.
+  /// \param[in] NumBlocks Number of participating blocks.
+  /// \param[in] BId Zero-based block ID.
+  /// \param[in] NumThreads Actual number of participating threads per block.
+  /// \param[in] TId Zero-based participating thread ID within the block.
+  /// \param[in] NumIters Number of iterations in the normalized range [0,
+  /// NumIters).
+  /// \param[in] OneIterationPerThread If true, each thread executes at most
+  /// one loop iteration. This avoids an outer loop over iterations/chunks.
   static void normalizedLoopNestNoChunk(void (*LoopBody)(Ty, void *), void *Arg,
                                         Ty NumBlocks, Ty BId, Ty NumThreads,
                                         Ty TId, Ty NumIters,
@@ -58,6 +72,21 @@ template <typename Ty> class StaticLoopChunker {
 
   /// Generic loop nest that handles block and/or thread distribution in the
   /// presence of user specified chunk sizes (for at least one of them).
+  ///
+  /// \param[in] LoopBody Callback receiving a normalized iteration index and
+  /// Arg.
+  /// \param[in] Arg Opaque argument passed to LoopBody.
+  /// \param[in] BlockChunk Number of iterations in a block chunk.
+  /// \param[in] NumBlocks Number of participating blocks.
+  /// \param[in] BId Zero-based block ID.
+  /// \param[in] ThreadChunk Number of iterations in a thread chunk.
+  /// \param[in] NumThreads Actual number of participating threads per block.
+  /// \param[in] TId Zero-based participating thread ID within the block.
+  /// \param[in] NumIters Number of iterations in the normalized range [0,
+  /// NumIters).
+  /// \param[in] OneIterationPerThread If true, each thread executes at most
+  /// one loop iteration. This avoids an outer loop over iterations/chunks.
+  /// Returns after the first call to LoopBody, even within a thread chunk.
   static void normalizedLoopNestChunked(void (*LoopBody)(Ty, void *), void *Arg,
                                         Ty BlockChunk, Ty NumBlocks, Ty BId,
                                         Ty ThreadChunk, Ty NumThreads, Ty TId,
@@ -96,16 +125,17 @@ template <typename Ty> class StaticLoopChunker {
   }
 
 public:
-  /// Worksharing `for`-loop.
-  /// \param[in] LoopBody Function which corresponds to loop body
-  /// \param[in] Arg Pointer to struct which contains loop body args
-  /// \param[in] NumIters Number of loop iterations
-  /// \param[in] NumThreads Number of GPU threads
-  /// \param[in] TId Thread ID within the OpenMP team
-  /// \param[in] ThreadChunk Size of thread chunk
-  /// \param[in] OneIterationPerThread If true, each thread executes
-  /// only one loop iteration or one thread chunk. This avoids an outer loop
-  /// over all loop iterations/chunks.
+  /// Distribute loop iterations among the threads of one block.
+  /// \param[in] LoopBody Callback receiving a normalized iteration index and
+  /// Arg.
+  /// \param[in] Arg Opaque argument passed to LoopBody.
+  /// \param[in] NumIters Number of iterations in the normalized range [0,
+  /// NumIters).
+  /// \param[in] NumThreads Actual number of participating threads per block.
+  /// \param[in] TId Zero-based participating thread ID within the block.
+  /// \param[in] ThreadChunk Number of iterations in a thread chunk.
+  /// \param[in] OneIterationPerThread If true, each thread executes at most
+  /// one loop iteration. This avoids an outer loop over iterations/chunks.
   static void For(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
                   Ty NumThreads, Ty TId, Ty ThreadChunk,
                   bool OneIterationPerThread) {
@@ -137,16 +167,17 @@ public:
                                 NumIters, OneIterationPerThread);
   }
 
-  /// Worksharing `distribute`-loop.
-  /// \param[in] LoopBody Function which corresponds to loop body
-  /// \param[in] Arg Pointer to struct which contains loop body args
-  /// \param[in] NumIters Number of loop iterations
-  /// \param[in] NumBlocks Number of teams
-  /// \param[in] BId Team ID
-  /// \param[in] BlockChunk Size of block chunk
-  /// \param[in] OneIterationPerThread If true, each thread executes
-  /// only one loop iteration or one thread chunk. This avoids an outer loop
-  /// over all loop iterations/chunks.
+  /// Distribute loop iterations among blocks, with one participant per block.
+  /// \param[in] LoopBody Callback receiving a normalized iteration index and
+  /// Arg.
+  /// \param[in] Arg Opaque argument passed to LoopBody.
+  /// \param[in] NumIters Number of iterations in the normalized range [0,
+  /// NumIters).
+  /// \param[in] NumBlocks Number of participating blocks.
+  /// \param[in] BId Zero-based block ID.
+  /// \param[in] BlockChunk Number of iterations in a block chunk.
+  /// \param[in] OneIterationPerThread If true, each thread executes at most
+  /// one loop iteration. This avoids an outer loop over iterations/chunks.
   static void Distribute(void (*LoopBody)(Ty, void *), void *Arg, Ty NumIters,
                          Ty NumBlocks, Ty BId, Ty BlockChunk,
                          bool OneIterationPerThread) {
@@ -178,21 +209,21 @@ public:
                                 NumIters, OneIterationPerThread);
   }
 
-  /// Worksharing `distribute parallel for`-loop.
-  /// \param[in] LoopBody Function which corresponds to loop body
-  /// \param[in] Arg Pointer to struct which contains loop body args
-  /// \param[in] NumIters Number of loop iterations
-  /// \param[in] NumThreads Requested number of GPU threads
-  /// \param[in] TId Thread ID within the GPU block
-  /// \param[in] NumBlocks Number of teams
-  /// \param[in] BId Team ID
-  /// \param[in] TeamThreads Actual block size, used for one iteration per
-  /// thread
-  /// \param[in] BlockChunk Size of block chunk
-  /// \param[in] ThreadChunk Size of thread chunk
-  /// \param[in] OneIterationPerThread If true, each thread executes
-  /// only one loop iteration or one thread chunk. This avoids an outer loop
-  /// over all loop iterations/chunks.
+  /// Distribute loop iterations among blocks and their participating threads.
+  /// \param[in] LoopBody Callback receiving a normalized iteration index and
+  /// Arg.
+  /// \param[in] Arg Opaque argument passed to LoopBody.
+  /// \param[in] NumIters Number of iterations in the normalized range [0,
+  /// NumIters).
+  /// \param[in] NumThreads Actual number of participating threads per block.
+  /// \param[in] TId Zero-based participating thread ID within the block.
+  /// \param[in] NumBlocks Number of participating blocks.
+  /// \param[in] BId Zero-based block ID.
+  /// \param[in] TeamThreads Actual number of threads per block.
+  /// \param[in] BlockChunk Number of iterations in a block chunk.
+  /// \param[in] ThreadChunk Number of iterations in a thread chunk.
+  /// \param[in] OneIterationPerThread If true, each thread executes at most
+  /// one loop iteration. This avoids an outer loop over iterations/chunks.
   static void DistributeFor(void (*LoopBody)(Ty, void *), void *Arg,
                             Ty NumIters, Ty NumThreads, Ty TId, Ty NumBlocks,
                             Ty BId, Ty TeamThreads, Ty BlockChunk,
