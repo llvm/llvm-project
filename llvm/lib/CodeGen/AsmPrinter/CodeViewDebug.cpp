@@ -1438,12 +1438,7 @@ void CodeViewDebug::collectVariableInfoFromMFTable(
     assert(VI.Var->isValidLocationForIntrinsic(VI.Loc) &&
            "Expected inlined-at fields to agree");
 
-    InlinedEntity Entity(VI.Var, VI.Loc->getInlinedAt());
-    Processed.insert(Entity);
-    // A lowered entry already covers this variable at this inline site.
-    if (Recorded.contains(Entity))
-      continue;
-
+    Processed.insert(InlinedEntity(VI.Var, VI.Loc->getInlinedAt()));
     LexicalScope *Scope = LScopes.findLexicalScope(VI.Loc);
 
     // If variable scope is not found then skip this variable.
@@ -1474,6 +1469,7 @@ void CodeViewDebug::collectVariableInfoFromMFTable(
     Register FrameReg;
     StackOffset FrameOffset =
         TFI->getFrameIndexReference(*Asm->MF, VI.getStackSlot(), FrameReg);
+    uint16_t CVReg = TRI->getCodeViewRegNum(FrameReg);
 
     if (FrameOffset.getScalable()) {
       // No encoding currently exists for scalable offsets; bail out.
@@ -1482,15 +1478,12 @@ void CodeViewDebug::collectVariableInfoFromMFTable(
     if (DerefOffset < INT32_MIN || DerefOffset > INT32_MAX)
       continue;
 
-    // Code duplication such as loop unrolling can leave several entries for
-    // one variable. Fragments were rejected above, so each remaining entry
-    // describes the whole variable over its whole scope; emitting more than
-    // one would produce duplicate S_LOCAL records. Keep the first.
-    // Record only after validation so a later entry can replace a rejected one.
-    Recorded.insert(Entity);
+    // Unrolling, etc. can cause multiple entries for a single variable. Only
+    // the first valid entry is needed for the variable's scope.
+    if (!Recorded.insert(InlinedEntity(VI.Var, VI.Loc->getInlinedAt())).second)
+      continue;
 
     // Calculate the label ranges.
-    uint16_t CVReg = TRI->getCodeViewRegNum(FrameReg);
     LocalVarDef DefRange =
         createDefRangeMem(CVReg, FrameOffset.getFixed() + ExprOffset,
                           static_cast<int32_t>(DerefOffset));
