@@ -54,6 +54,7 @@ protected:
   Error addGlobalInstructionSelect(PassManagerWrapper &PMW) override;
 
   void addMachineSSAOptimization(PassManagerWrapper &PMW) override;
+  void addPostRewrite(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
   void addAsmPrinterBegin(PassManagerWrapper &PMW) override;
   void addAsmPrinter(PassManagerWrapper &PMW) override;
@@ -110,6 +111,11 @@ void BPFCodeGenPassBuilder::addMachineSSAOptimization(PassManagerWrapper &PMW) {
     if (Subtarget->getHasAlu32())
       addMachineFunctionPass(BPFMIPeepholePass(), PMW);
   }
+}
+
+void BPFCodeGenPassBuilder::addPostRewrite(PassManagerWrapper &PMW) {
+  if (CLOpts.forward_reloads)
+    addMachineFunctionPass(BPFMIForwardReloadsPass(), PMW);
 }
 
 void BPFCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
