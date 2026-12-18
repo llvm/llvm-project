@@ -33,6 +33,7 @@
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/ScopedNoAliasAA.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
@@ -3545,29 +3546,59 @@ static bool handleUncountableExitsWithSideEffects(
       EarlyExitBuilder.createFirstActiveLane(Cond), IVScalarTy, DebugLoc());
   VPValue *ScalarIV = EarlyExitBuilder.createNaryOp(
       VPInstruction::ExtractLane, {Plan.getConstantInt(64, 0), IV}, DebugLoc());
-  VPValue *ExitIV = EarlyExitBuilder.createAdd(ScalarIV, FirstActive);
 
-  // Update resume phi in scalar.ph.
+  // Update resume phis in scalar.ph.
   VPBasicBlock *ScalarPH = Plan.getScalarPreheader();
-  auto Phis = ScalarPH->phis();
-  // TODO: Handle more than one Phi; re-derive from IV.
-  // TODO: Handle reductions.
-  if (range_size(Phis) != 1) {
-    reportVectorizationFailure(
-        "Early exit loop with side effects contains "
-        "unsupported reductions, inductions or recurrences",
-        "EarlyExitSideEffectsReductions", ORE, TheLoop);
-    return false;
+  SmallDenseMap<VPPhi *, VPValue *> PhisToUpdate;
+  VPValue *ExitIndex = EarlyExitBuilder.createAdd(ScalarIV, FirstActive);
+  for (VPRecipeBase &ContPhi : ScalarPH->phis()) {
+    VPPhi *ContPhiR = cast<VPPhi>(&ContPhi);
+    assert(ContPhiR->getNumIncoming() == 2 && "expected middle and entry");
+
+    // TODO: Handle reductions.
+    VPValue *VecPhi = nullptr;
+    if (!match(ContPhiR->getOperand(0),
+               m_VPInstruction<VPInstruction::ExitingIVValue>(
+                   m_VPValue(VecPhi))) ||
+        !isa<VPWidenInductionRecipe>(VecPhi)) {
+      reportVectorizationFailure(
+          "Early exit loop with side effects contains "
+          "unsupported reductions, inductions or recurrences",
+          "EarlyExitSideEffectsReductions", ORE, TheLoop);
+      return false;
+    }
+
+    auto *VecPhiR = cast<VPWidenInductionRecipe>(VecPhi);
+    // Check that the step is not poison or undef.
+    // TODO: Can we just freeze the steps? Or check that the increment occurs
+    //       before any exit?
+    VPValue *Step = VecPhiR->getStepValue();
+    Value *OrigStep = Step->getUnderlyingValue();
+    if (!OrigStep || !isGuaranteedNotToBeUndefOrPoison(OrigStep)) {
+      reportVectorizationFailure("Early exit loop with side effects has an "
+                                 "induction with potentially invalid step",
+                                 "EarlyExitSideEffectsInductions", ORE,
+                                 TheLoop);
+      return false;
+    }
+
+    VPValue *ExitIV = ExitIndex;
+    if (VecPhi != IV) {
+      const InductionDescriptor &ID = VecPhiR->getInductionDescriptor();
+      ExitIV = EarlyExitBuilder.createDerivedIV(
+          ID.getKind(),
+          dyn_cast_if_present<FPMathOperator>(ID.getInductionBinOp()),
+          VecPhiR->getStartValue(), ExitIndex, Step);
+    }
+    PhisToUpdate.insert({ContPhiR, ExitIV});
   }
-  VPPhi *ContinueIV = cast<VPPhi>(Phis.begin());
-  // Make sure we're referring to the same IV.
-  assert(
-      match(ContinueIV->getOperand(0),
-            m_VPInstruction<VPInstruction::ExitingIVValue>(m_Specific(IV))) &&
-      "Continuing from different IV");
-  assert(ContinueIV->getNumIncoming() == 2 && "expected middle and entry");
-  ContinueIV->addIncoming(ContinueIV->getOperand(1));
-  ContinueIV->setOperand(1, ExitIV);
+
+  // Perform the actual update once we're sure all phis are supported.
+  for (auto &[Phi, ExitVal] : PhisToUpdate) {
+    Phi->addIncoming(Phi->getOperand(1));
+    Phi->setOperand(1, ExitVal);
+  }
+
   ScalarPH->getPredecessors().insert(
       std::next(ScalarPH->getPredecessors().begin()), VectorEarlyExitVPBB);
   VectorEarlyExitVPBB->setOneSuccessor(ScalarPH);
