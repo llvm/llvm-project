@@ -175,6 +175,9 @@ RoutineSlotInfo::RoutineSlotInfo(Operation *op, AnalysisManager &am) {
       return;
     // The device copy is what a kernel runs: count the calls it makes.
     gpu::GPUFuncOp device = getDeviceRoutine(name, module);
+    // A routine may have a device copy only.
+    if (device && !calleeDim)
+      calleeDim = getSpecializedRoutineDim(device, policy);
     Operation *definition = calleeFunc ? calleeFunc.getOperation() : nullptr;
     it->second = {
         getRoutineSlotBytes(device, calleeDim, module, accSupport, policy),

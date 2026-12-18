@@ -379,10 +379,12 @@ func.func @gang_private_with_f64_routine_call(%arg0: memref<32xi32>) {
 
 func.func private @vector_via() attributes {acc.routine_info = #acc.routine_info<[@acc_routine_vector_via]>}
 acc.routine @acc_routine_vector_via func(@vector_via) vector
+acc.routine @acc_routine_vector_dev func(@vector_dev) vector
 func.func private @gang_two() attributes {acc.routine_info = #acc.routine_info<[@acc_routine_gang_two]>}
 acc.routine @acc_routine_gang_two func(@gang_two) gang
 
-// The device copy of @vector_via has no slot, but calls @vector_f64.
+// The device copy of @vector_via has no slot, but calls @vector_dev, which
+// has a device copy only.
 
 // CHECK-LABEL: func.func @gang_private_with_via_routine_call
 // CHECK-NOT:       acc.gpu_shared_memory
@@ -528,12 +530,30 @@ gpu.module @cuda_device_mod {
     gpu.return
   }
 
+  gpu.func @vector_dev() attributes {acc.specialized_routine =
+      #acc.specialized_routine<@acc_routine_vector_dev, <vector>, "vector_dev">} {
+    %c32 = arith.constant 32 : index
+    %tx = acc.par_width %c32 par_dim(#acc.par_dim<thread_x>)
+    %priv = acc.privatize {acc.active_par_dims = #acc<active_par_dims[]>}
+        : () -> !acc.private_type<memref<f64>>
+    acc.compute_region launch(%arg0 = %tx) ins(%arg1 = %priv)
+        : (!acc.private_type<memref<f64>>) {
+      %local = acc.private_local %arg1 {acc.active_par_dims = #acc<active_par_dims[]>}
+          : (!acc.private_type<memref<f64>>) -> memref<f64>
+      acc.predicate_region {
+        func.call @use(%local) : (memref<f64>) -> ()
+      }
+      acc.yield
+    } <{origin = "acc.routine"}>
+    gpu.return
+  }
+
   gpu.func @vector_via() attributes {acc.specialized_routine =
       #acc.specialized_routine<@acc_routine_vector_via, <vector>, "vector_via">} {
     %c32 = arith.constant 32 : index
     %tx = acc.par_width %c32 par_dim(#acc.par_dim<thread_x>)
     acc.compute_region launch(%arg0 = %tx) {
-      "test.conversion_call_op"() {callee = @vector_f64} : () -> ()
+      "test.conversion_call_op"() {callee = @vector_dev} : () -> ()
       acc.yield
     } <{origin = "acc.routine"}>
     gpu.return
