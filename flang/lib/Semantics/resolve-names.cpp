@@ -11320,8 +11320,10 @@ void ResolveNamesVisitor::ApplyAlignDirective(
       (!symbol.owner().IsDerivedType() && HasCUDAComponent(symbol))) {
     // The storage of a CUDA Fortran variable is not aligned yet. A local
     // variable of a device subprogram gets the DEVICE attribute implicitly,
-    // after the specification part. A host variable whose type has a DEVICE
-    // ALLOCATABLE component is allocated like a CUDA Fortran variable.
+    // after the specification part. A variable whose type has an ALLOCATABLE
+    // ultimate component with the DEVICE, MANAGED or UNIFIED attribute is
+    // treated as a MANAGED variable, whether it is a local, a SAVE or a
+    // module variable.
     ignore(
         "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US);
   } else if (symbol.attrs().test(Attr::BIND_C)) {

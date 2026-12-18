@@ -138,9 +138,12 @@ contains
   only gets the allocator's alignment, and so does an aligned automatic array
   if the compiler places it on the heap.
   Not supported yet: `ALLOCATABLE` and `POINTER` variables, `BIND(C)`
-  variables, CUDA Fortran variables (including the local variables of a
-  device subprogram) and the components of a derived type, which a directive
-  in the derived type definition names. The directive is ignored with a
+  variables, CUDA Fortran variables and the components of a derived type,
+  which a directive in the derived type definition names. The CUDA Fortran
+  variables include the local variables of a device subprogram, and any
+  variable (local, `SAVE`d or module variable) whose type has, at any depth,
+  an `ALLOCATABLE` component with the `DEVICE`, `MANAGED` or `UNIFIED`
+  attribute. The directive is ignored with a
   warning for them. The directive is ignored with a warning in these cases
   too: on a variable in `COMMON` or
   `EQUIVALENCE` storage, on a dummy argument, function result, named
