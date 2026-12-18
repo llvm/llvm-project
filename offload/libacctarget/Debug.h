@@ -15,8 +15,18 @@ namespace llvm::acc::target::debug {
 
 // Debug types to use in libacctarget
 constexpr const char *ADT_Init = "ACCInit";
+// The data mapping engine, shared by the compiler entry points and the runtime
+// API routines.
+constexpr const char *ADT_Mapping = "ACCMapping";
+constexpr const char *ADT_Descriptor = "ACCDescriptor";
+// The runtime primitives behind the runtime API routines: device memory,
+// copies, and presence queries.
+constexpr const char *ADT_Runtime = "ACCRuntime";
+constexpr const char *ADT_Kernel = "ACCKernel";
 // The trace of the runtime API routines (acc_*).
 constexpr const char *ADT_APITrace = "ACCAPITrace";
+// The trace of the compiler entry points (__tgt_acc_*).
+constexpr const char *ADT_CompilerTrace = "ACCCompilerTrace";
 
 } // namespace llvm::acc::target::debug
 
