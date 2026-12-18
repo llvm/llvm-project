@@ -3,7 +3,18 @@
 // RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=igca_20ca \
 // RUN:   -c %s 2>&1 | FileCheck %s
+/// The IGCA target is the target CPU of the device compilation, so that the
+/// IGCA macros are defined for device code:
+// CHECK: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"{{.*}} "-target-cpu" "igca_20ca"
 // CHECK: llvm-offload-binary{{.*}} "--image=file={{.*}}.bc,triple=spirv64-unknown-unknown,arch=igca_20ca,kind=sycl"
+
+/// "generic" is not an IGCA target, so the device compilation gets no target CPU:
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
+// RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=generic \
+// RUN:   -c %s 2>&1 | FileCheck -check-prefix=CHK-GENERIC %s
+// CHK-GENERIC-NOT: "-target-cpu" "generic"
+// CHK-GENERIC: "-cc1" "-triple" "spirv64-unknown-unknown"{{.*}} "-fsycl-is-device"
+// CHK-GENERIC-NOT: "-target-cpu" "generic"
 
 /// Reject IGCA targets that no device can run:
 // RUN: not %clang -### --target=x86_64-unknown-linux-gnu -fsycl \
