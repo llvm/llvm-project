@@ -15,8 +15,8 @@ define amdgpu_kernel void @rewrite_with_higher_agprs(ptr addrspace(1) %out, ptr 
 ; CHECK-LABEL: rewrite_with_higher_agprs:
 ; CHECK:    v_accvgpr_write_b32 a0, v2
 ; CHECK:    v_accvgpr_write_b32 a1, v3
-; CHECK:    v_accvgpr_write_b32 a0, s40
-; CHECK:    v_accvgpr_write_b32 a1, s41
+; CHECK:    v_accvgpr_write_b32 a0, s28
+; CHECK:    v_accvgpr_write_b32 a1, s29
 ; CHECK:    v_mfma_f32_16x16x32_f16 v[2:5], a[0:3], a[0:3], v[2:5]
 ; CHECK:    v_mfma_f32_16x16x32_f16 v[10:13], a[0:3], a[0:3], v[10:13]
 ; CHECK:    v_mfma_f32_16x16x32_f16 v[6:9], a[0:3], a[0:3], v[6:9]
