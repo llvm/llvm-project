@@ -580,8 +580,8 @@ unsigned getLoopTripCount(const Loop *L, ScalarEvolution &SE,
 /// rewrite such recurrences in terms of a single induction variable, but SCEV
 /// does not model vectors, so this is no longer possible once they form a
 /// vector PHI.
-/// \returns the constant offset of each PHI from the first one (the first
-/// offset is 0), or an empty vector if the values do not form such a group.
+/// \returns the constant offset of each remaining unique PHI from the first
+/// one, or an empty vector if the values do not form such a group.
 SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
                                                        const Loop &L,
                                                        ScalarEvolution &SE);

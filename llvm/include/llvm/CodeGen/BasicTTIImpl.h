@@ -560,22 +560,20 @@ public:
   InstructionCost
   getConstantOffsetIVsLSRBenefit(Type *Ty, ArrayRef<int64_t> Offsets,
                                  TTI::TargetCostKind CostKind) const override {
-    // LSR only optimizes IVs accepted by IVUsers::AddUsersImpl, which skips
-    // non-legal integer types and types wider than MaxLSRIntWidth, so there is
-    // no LSR benefit to lose for those types.
+    // IVUsers skips non-legal integer types and types wider than
+    // MaxLSRIntWidth, so LSR yields no benefit for those types.
     if (!Ty->isIntegerTy())
       return TTI::TCC_Free;
     uint64_t Width = DL.getTypeSizeInBits(Ty);
     if (Width > IVUsers::MaxLSRIntWidth || !DL.isLegalInteger(Width))
       return TTI::TCC_Free;
-    InstructionCost Benefit = 0;
-    for (int64_t Offset : Offsets) {
-      if (Offset == 0 || !thisT()->isLegalAddImmediate(Offset))
-        continue;
-      Benefit +=
-          thisT()->getArithmeticInstrCost(Instruction::Add, Ty, CostKind);
-    }
-    return Benefit;
+    unsigned NumFoldable = count_if(Offsets, [&](int64_t Offset) {
+      return Offset == 0 || thisT()->isLegalAddImmediate(Offset);
+    });
+    if (NumFoldable == 0)
+      return TTI::TCC_Free;
+    return thisT()->getArithmeticInstrCost(Instruction::Add, Ty, CostKind) *
+           NumFoldable;
   }
 
   InstructionCost getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,

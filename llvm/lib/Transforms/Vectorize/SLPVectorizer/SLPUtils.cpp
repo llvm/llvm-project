@@ -1734,7 +1734,6 @@ SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
       if (!AR || AR->getLoop() != &L || !AR->isAffine())
         return {};
       Base = AR;
-      Offsets.push_back(0);
       continue;
     }
     if (S->getType() != Base->getType())
@@ -1746,9 +1745,6 @@ SmallVector<int64_t> getConstantOffsetAffinePHIOffsets(ArrayRef<Value *> VL,
       return {};
     Offsets.push_back(*Offset);
   }
-  // Need at least two induction variables for LSR to be able to share one.
-  if (Offsets.size() < 2)
-    return {};
   return Offsets;
 }
 

@@ -911,9 +911,10 @@ public:
 
   /// \returns the estimated per-iteration cost saved by LSR when a group of
   /// scalar induction variables of type \p Ty, which differ from the first
-  /// one only by the constant \p Offsets, is rewritten in terms of a single
-  /// induction variable. This benefit is lost if the induction variables are
-  /// combined into a vector PHI, since SCEV does not model vector values.
+  /// one only by the constant \p Offsets (one offset per additional IV), is
+  /// rewritten in terms of a single induction variable. This benefit is lost
+  /// if the induction variables are combined into a vector PHI, since SCEV
+  /// does not model vector values.
   LLVM_ABI InstructionCost getConstantOffsetIVsLSRBenefit(
       Type *Ty, ArrayRef<int64_t> Offsets, TargetCostKind CostKind) const;
 
