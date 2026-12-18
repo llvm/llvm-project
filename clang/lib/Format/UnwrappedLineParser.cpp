@@ -5272,8 +5272,8 @@ void UnwrappedLineParser::nextToken(int LevelDifference) {
   }
 }
 
-void UnwrappedLineParser::distributeComments(
-    const ArrayRef<FormatToken *> &Comments, const FormatToken *NextTok) {
+void UnwrappedLineParser::distributeComments(ArrayRef<FormatToken *> Comments,
+                                             const FormatToken *NextTok) {
   // Whether or not a line comment token continues a line is controlled by
   // the method continuesLineCommentSection, with the following caveat:
   //
