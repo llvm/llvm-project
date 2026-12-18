@@ -17,6 +17,7 @@
 #include "LoongArchSubtarget.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/Analysis.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -46,7 +47,9 @@ INITIALIZE_PASS(LoongArchLateBranchOptLegacy, "loongarch-late-branch-opt",
                 LOONGARCH_LATE_BRANCH_OPT_NAME, false, false)
 
 static bool runOnBasicBlock(MachineBasicBlock &MBB,
-                            const LoongArchInstrInfo *TII) {
+                            const LoongArchSubtarget &ST) {
+  const LoongArchInstrInfo *TII = ST.getInstrInfo();
+
   MachineBasicBlock *TBB, *FBB;
   SmallVector<MachineOperand, 4> Cond;
   if (TII->analyzeBranch(MBB, TBB, FBB, Cond, /*AllowModify=*/false))
@@ -57,36 +60,80 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
 
   // Try and convert a tautological or contradictory (collectively "degenerate")
   // conditional branch into an unconditional branch.
-  bool IsBccZ;
+  bool Degenerate;
   MachineBasicBlock *Folded;
+  std::optional<unsigned> CanonBccZOpc;
   switch (Cond[0].getImm()) {
+  default:
+    return false;
   case LoongArch::BEQZ:
-    IsBccZ = true;
+    // 0 == 0 is tautological
+    Degenerate = Cond[1].getReg() == LoongArch::R0;
     Folded = TBB;
     break;
   case LoongArch::BNEZ:
-    IsBccZ = true;
+    // 0 != 0 is contradictory
+    Degenerate = Cond[1].getReg() == LoongArch::R0;
     Folded = FBB;
     break;
   case LoongArch::BEQ:
+    // rj == rj is tautological
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
+    Folded = TBB;
+    CanonBccZOpc = LoongArch::BEQZ;
+    break;
   case LoongArch::BGE:
-  case LoongArch::BGEU:
-    IsBccZ = false;
+    // rj >= rj is tautological
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
     Folded = TBB;
     break;
+  case LoongArch::BGEU:
+    // (rj >=u 0) and (rj >=u rj) are tautological
+    Degenerate = Cond[2].getReg() == LoongArch::R0 ||
+                 Cond[1].getReg() == Cond[2].getReg();
+    Folded = TBB;
+    // 0 >=u rd -> rd == 0
+    CanonBccZOpc = LoongArch::BEQZ;
+    break;
   case LoongArch::BNE:
+    // rj != rj is contradictory
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
+    Folded = FBB;
+    CanonBccZOpc = LoongArch::BNEZ;
+    break;
   case LoongArch::BLT:
-  case LoongArch::BLTU:
-    IsBccZ = false;
+    // rj < rj is contradictory
+    Degenerate = Cond[1].getReg() == Cond[2].getReg();
     Folded = FBB;
     break;
-  default:
+  case LoongArch::BLTU:
+    // (rj <u 0) and (rj <u rj) are contradictory
+    Degenerate = Cond[2].getReg() == LoongArch::R0 ||
+                 Cond[1].getReg() == Cond[2].getReg();
+    Folded = FBB;
+    // 0 <u rd -> rd != 0
+    CanonBccZOpc = LoongArch::BNEZ;
+    break;
+  }
+  const bool NonCanon =
+      ST.has32S() && CanonBccZOpc &&
+      (Cond[1].getReg() == LoongArch::R0 || Cond[2].getReg() == LoongArch::R0);
+
+  if (!Degenerate) {
+    if (NonCanon) {
+      // Canonicalize.
+      const MachineOperand &NewRj =
+          Cond[1].getReg() == LoongArch::R0 ? Cond[2] : Cond[1];
+      MachineBasicBlock *NewFBB =
+          (FBB && MBB.isLayoutSuccessor(FBB)) ? nullptr : FBB;
+      DebugLoc DL = MBB.findBranchDebugLoc();
+      TII->removeBranch(MBB);
+      TII->insertBranch(MBB, TBB, NewFBB,
+                        {MachineOperand::CreateImm(*CanonBccZOpc), NewRj}, DL);
+      return true;
+    }
     return false;
   }
-  const bool Degenerate = IsBccZ ? (Cond[1].getReg() == LoongArch::R0)
-                                 : (Cond[1].getReg() == Cond[2].getReg());
-  if (!Degenerate)
-    return false;
 
   // At this point, its legal to optimize.
   TII->removeBranch(MBB);
@@ -114,11 +161,10 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
 
 static bool runLateBranchOpt(MachineFunction &MF) {
   auto &ST = MF.getSubtarget<LoongArchSubtarget>();
-  const LoongArchInstrInfo *TII = ST.getInstrInfo();
 
   bool Changed = false;
   for (MachineBasicBlock &MBB : MF)
-    Changed |= runOnBasicBlock(MBB, TII);
+    Changed |= runOnBasicBlock(MBB, ST);
   return Changed;
 }
 

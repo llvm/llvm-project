@@ -18,6 +18,10 @@
   define void @test_blt_alias_bltz() { ret void }
   define void @test_beq_one_zero() { ret void }
   define void @test_beq_two_zeros() { ret void }
+  define void @test_bgeu_rj_zero() { ret void }
+  define void @test_bltu_rj_zero() { ret void }
+  define void @test_bgeu_zero_rd() { ret void }
+  define void @test_bltu_zero_rd() { ret void }
   define void @test_bge_diff_reg() { ret void }
   define void @test_blt_diff_reg() { ret void }
   define void @test_beqz_nonzero() { ret void }
@@ -334,7 +338,7 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
   ; CHECK-NEXT:   liveins: $r4
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   BEQ $r4, $r0, %bb.2
+  ; CHECK-NEXT:   BEQZ $r4, %bb.2
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   PseudoRET
@@ -365,6 +369,96 @@ body:             |
   ; CHECK-NEXT:   PseudoRET
   bb.0:
     BEQ $r0, $r0, %bb.2
+  bb.1:
+    PseudoRET
+  bb.2:
+    PseudoRET
+...
+---
+name:            test_bgeu_rj_zero
+body:             |
+  ; CHECK-LABEL: name: test_bgeu_rj_zero
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x80000000)
+  ; CHECK-NEXT:   liveins: $r4
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   PseudoBR %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   PseudoRET
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   PseudoRET
+  bb.0:
+    liveins: $r4
+    BGEU $r4, $r0, %bb.2
+  bb.1:
+    PseudoRET
+  bb.2:
+    PseudoRET
+...
+---
+name:            test_bltu_rj_zero
+body:             |
+  ; CHECK-LABEL: name: test_bltu_rj_zero
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.1(0x80000000)
+  ; CHECK-NEXT:   liveins: $r4
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   PseudoRET
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   PseudoRET
+  bb.0:
+    liveins: $r4
+    BLTU $r4, $r0, %bb.2
+  bb.1:
+    PseudoRET
+  bb.2:
+    PseudoRET
+...
+---
+name:            test_bgeu_zero_rd
+body:             |
+  ; CHECK-LABEL: name: test_bgeu_zero_rd
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $r4
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   BEQZ $r4, %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   PseudoRET
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   PseudoRET
+  bb.0:
+    liveins: $r4
+    BGEU $r0, $r4, %bb.2
+  bb.1:
+    PseudoRET
+  bb.2:
+    PseudoRET
+...
+---
+name:            test_bltu_zero_rd
+body:             |
+  ; CHECK-LABEL: name: test_bltu_zero_rd
+  ; CHECK: bb.0:
+  ; CHECK-NEXT:   successors: %bb.2(0x40000000), %bb.1(0x40000000)
+  ; CHECK-NEXT:   liveins: $r4
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   BNEZ $r4, %bb.2
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.1:
+  ; CHECK-NEXT:   PseudoRET
+  ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT: bb.2:
+  ; CHECK-NEXT:   PseudoRET
+  bb.0:
+    liveins: $r4
+    BLTU $r0, $r4, %bb.2
   bb.1:
     PseudoRET
   bb.2:
