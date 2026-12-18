@@ -870,6 +870,13 @@ concept FnMut = requires(F f, Args ...args)
   requires safe(mut f(^args...));
 };
 
+template<class T1+, class T2+>
+struct pair;
+
+// Declared here for optional's members; defined with the cells below.
+template<class T+>
+T replace/(a)(T^/a dst, T src) safe;
+
 template<class T+>
 choice optional
 {
@@ -924,8 +931,59 @@ choice optional
     };
   }
 
+  // Puts value in place of what was there, which is returned (Rust's
+  // Option::replace).
+  optional<T> replace(self^, T value) safe {
+    return std2::replace<optional<T>>(self, .some(rel value));
+  }
+
+  // Stores value, dropping what was there, and gives it for writing (Rust's
+  // Option::insert).
+  T^ insert(self^, T value) safe {
+    *self = .some(rel value);
+    return match(*self) -> T^ {
+      .some(^x) => x;
+      .none => panic("optional is empty after insert");
+    };
+  }
+
+  // The value for writing; value is stored first if there was none, and
+  // dropped otherwise (Rust's Option::get_or_insert).
+  T^ get_or_insert(self^, T value) safe {
+    if (self.is_none()) *self = .some(rel value);
+    return match(*self) -> T^ {
+      .some(^x) => x;
+      .none => panic("optional is empty after insert");
+    };
+  }
+
+  // other if this holds a value, otherwise none (Rust's Option::and; the
+  // underscore is there because `and` is a token in C++).
+  template<class U>
+  optional<U> and_(self, optional<U> other) safe {
+    return match(rel self) -> optional<U> {
+      .some(_) => rel other;
+      .none => .none;
+    };
+  }
+
+  // This optional if it holds a value, otherwise other (Rust's Option::or).
+  optional<T> or_(self, optional<T> other) safe {
+    return match(rel self) -> optional<T> {
+      .some(t) => .some(rel t);
+      .none => rel other;
+    };
+  }
+
+  // Both values as a pair if both optionals hold one (Rust's Option::zip).
+  template<class U>
+  optional<pair<T, U>> zip(self, optional<U> other) safe {
+    if (self.is_none() || other.is_none()) return .none;
+    return .some(pair<T, U>((rel self).unwrap(), (rel other).unwrap()));
+  }
+
   optional<T> take(self^) noexcept safe {
-    return replace<optional<T>>(self, .none);
+    return std2::replace<optional<T>>(self, .none);
   }
 
   template<class P>
@@ -935,7 +993,7 @@ choice optional
     return match(*self) -> optional<T> {
       .some(^x) => (
         match(p(x)) -> optional<T> {
-          true => replace<optional>(self, .none);
+          true => std2::replace<optional<T>>(self, .none);
           false => .none;
         });
       .none => .none;
@@ -1444,6 +1502,9 @@ class
 [[unsafe::send(T~is_send && T~is_sync), unsafe::sync(T~is_send && T~is_sync)]]
 arc
 {
+  // The value of the weak count while get_mut is deciding.
+  static constexpr std::size_t weak_locked = ~std::size_t(0);
+
   struct arc_inner;
   arc_inner* unsafe p_;
 
@@ -1555,8 +1616,36 @@ public:
 
   // A weak reference to the same value.
   weak downgrade(self const^) noexcept safe {
-    ++self->p_->weak_;
+    // get_mut holds the weak count at its largest value while it decides
+    // whether this is the only reference; wait for it rather than count
+    // past it.
+    while (true) {
+      std::size_t current = self->p_->weak_.load();
+      if (current == weak_locked) {
+        unsafe { std::this_thread::yield(); }
+        continue;
+      }
+      std::size_t more = current + 1;
+      if (self->p_->weak_.compare_exchange_weak(^current, more)) break;
+    }
     unsafe { return weak(self->p_); }
+  }
+
+  // The value for writing, if this is the only arc and there are no weak
+  // references (Rust's Arc::get_mut). With no weak references the weak
+  // count is 1; holding it at weak_locked stops a downgrade on another
+  // thread from making one while the strong count is read.
+  optional<T^> get_mut(self^) noexcept safe {
+    std::size_t one = 1;
+    if (!self->p_->weak_.compare_exchange_strong(^one, weak_locked))
+      return .none;
+    bool unique = self->p_->strong_.load() == 1;
+    self->p_->weak_.store(1);
+    if (!unique) return .none;
+    unsafe {
+      T* p = const_cast<T*>(addr *self->p_->data_.get());
+      return .some(^*p);
+    }
   }
 
   // How many arcs share the value. Other threads may change it at once.
@@ -1566,7 +1655,8 @@ public:
 
   // How many weak references there are.
   std::size_t weak_count(self const^) noexcept safe {
-    return self->p_->weak_.load() - 1;
+    std::size_t weak = self->p_->weak_.load();
+    return weak == weak_locked ? 0 : weak - 1;
   }
 };
 
