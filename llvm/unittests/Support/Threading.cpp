@@ -16,6 +16,12 @@
 #include <atomic>
 #include <condition_variable>
 
+#if defined(__APPLE__)
+#include <mach/mach_init.h>
+#include <mach/mach_port.h>
+#include <pthread.h>
+#endif
+
 using namespace llvm;
 
 namespace {
@@ -113,6 +119,28 @@ TEST(Threading, RunOnThreadSync) {
 }
 
 #if defined(__APPLE__)
+TEST(Threading, GetThreadIDBalancesMachPortReferences) {
+  // The ID is cached per thread, so exercise the first call on a fresh one.
+  llvm::thread Thread([] {
+    // Borrow the pthread's port name without acquiring another send right.
+    const mach_port_t Port = pthread_mach_thread_np(pthread_self());
+    ASSERT_TRUE(MACH_PORT_VALID(Port));
+
+    mach_port_urefs_t Before, After;
+    ASSERT_EQ(KERN_SUCCESS, mach_port_get_refs(mach_task_self(), Port,
+                                               MACH_PORT_RIGHT_SEND, &Before));
+    ASSERT_GT(Before, 0u);
+    const uint64_t ID = get_threadid();
+    ASSERT_EQ(KERN_SUCCESS, mach_port_get_refs(mach_task_self(), Port,
+                                               MACH_PORT_RIGHT_SEND, &After));
+
+    EXPECT_EQ(Before, After);
+    EXPECT_NE(0u, ID);
+    EXPECT_EQ(ID, get_threadid());
+  });
+  Thread.join();
+}
+
 TEST(Threading, AppleStackSize) {
   llvm::thread Thread([] {
     volatile unsigned char Var[8 * 1024 * 1024 - 10240];
