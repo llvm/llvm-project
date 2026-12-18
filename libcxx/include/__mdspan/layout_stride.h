@@ -85,6 +85,11 @@ private:
     if constexpr (__rank_ == 0)
       return true;
 
+    for (rank_type __r = 0; __r < __rank_; ++__r) {
+      if (__ext.extent(__r) == 0)
+        return true;
+    }
+
     __checked_int __prod(__ext.extent(0));
     for (rank_type __r = 1; __r < extents_type::rank(); __r++) {
       __prod *= __ext.extent(__r);
@@ -97,26 +102,23 @@ private:
   template <class _OtherIndexType>
   static constexpr bool
   __required_span_size_is_representable(const extents_type& __ext, span<_OtherIndexType, __rank_> __strides) {
-    if constexpr (__rank_ == 0)
-      return true;
+    for (rank_type __r = 0; __r < __rank_; ++__r) {
+      if (__ext.extent(__r) == 0)
+        return true;
+    }
 
-    index_type __size = 1;
-    for (rank_type __r = 0; __r < __rank_; __r++) {
-      // We can only check correct conversion of _OtherIndexType if it is an integral
-      if constexpr (is_integral_v<_OtherIndexType>) {
+    if constexpr (is_integral_v<_OtherIndexType>) {
+      for (rank_type __r = 0; __r < __rank_; ++__r) {
         using _CommonType = common_type_t<index_type, _OtherIndexType>;
         if (static_cast<_CommonType>(__strides[__r]) > static_cast<_CommonType>(numeric_limits<index_type>::max()))
           return false;
       }
-      if (__ext.extent(__r) == static_cast<index_type>(0))
-        return true;
-      __checked_int<index_type> __prod(__ext.extent(__r) - 1);
-      __prod = __prod * static_cast<index_type>(__strides[__r]) + __size;
-      if (__prod.__overflowed())
-        return false;
-      __size = __prod.__value();
     }
-    return true;
+
+    __checked_int<index_type> __size(1);
+    for (rank_type __r = 0; __r < __rank_; ++__r)
+      __size += __checked_int<index_type>(__ext.extent(__r) - 1) * static_cast<index_type>(__strides[__r]);
+    return !__size.__overflowed();
   }
 
   // compute offset of a strided layout mapping
@@ -261,18 +263,15 @@ public:
   }
 
   constexpr index_type required_span_size() const noexcept {
-    if constexpr (__rank_ == 0) {
-      return static_cast<index_type>(1);
-    } else {
-      return [&]<size_t... _Pos>(index_sequence<_Pos...>) {
-        if ((__extents_.extent(_Pos) * ... * 1) == 0)
-          return static_cast<index_type>(0);
-
-        return static_cast<index_type>(
-            static_cast<index_type>(1) + (((__extents_.extent(_Pos) - static_cast<index_type>(1)) * __strides_[_Pos]) +
-                                          ... + static_cast<index_type>(0)));
-      }(make_index_sequence<__rank_>());
+    for (rank_type __r = 0; __r < __rank_; ++__r) {
+      if (__extents_.extent(__r) == 0)
+        return 0;
     }
+
+    index_type __size = 1;
+    for (rank_type __r = 0; __r < __rank_; ++__r)
+      __size += (__extents_.extent(__r) - 1) * __strides_[__r];
+    return __size;
   }
 
   template <class... _Indices>
