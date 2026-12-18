@@ -908,3 +908,30 @@ define void @scatter_known_maybe_overlap(<vscale x 1 x i64> %x, ptr %p, i64 %s) 
   call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> %x, <vscale x 1 x ptr> align 8 %ptrs, <vscale x 1 x i1> splat (i1 true))
   ret void
 }
+
+; The scatter is rejected, but its inner GEP's cached stride is still needed by
+; the gather. Make sure the cleanup doesn't leave a dangling cache entry.
+define <vscale x 1 x i64> @scatter_rejected_shared_inner_gep(ptr %p, <vscale x 1 x i64> %x, i64 %s) {
+; CHECK-LABEL: @scatter_rejected_shared_inner_gep(
+; CHECK-NEXT:    [[STEP:%.*]] = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+; CHECK-NEXT:    [[SPLAT_INSERT:%.*]] = insertelement <vscale x 1 x i64> poison, i64 [[S:%.*]], i64 0
+; CHECK-NEXT:    [[SPLAT:%.*]] = shufflevector <vscale x 1 x i64> [[SPLAT_INSERT]], <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+; CHECK-NEXT:    [[OFFSETS:%.*]] = mul <vscale x 1 x i64> [[STEP]], [[SPLAT]]
+; CHECK-NEXT:    [[TMP1:%.*]] = mul i64 [[S]], 8
+; CHECK-NEXT:    [[INNER:%.*]] = getelementptr i64, ptr [[P:%.*]], <vscale x 1 x i64> [[OFFSETS]]
+; CHECK-NEXT:    [[OUTER:%.*]] = getelementptr i8, <vscale x 1 x ptr> [[INNER]], i64 8
+; CHECK-NEXT:    call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> [[X:%.*]], <vscale x 1 x ptr> align 8 [[OUTER]], <vscale x 1 x i1> splat (i1 true))
+; CHECK-NEXT:    [[TMP2:%.*]] = call i32 @llvm.vscale.i32()
+; CHECK-NEXT:    [[V:%.*]] = call <vscale x 1 x i64> @llvm.experimental.vp.strided.load.nxv1i64.p0.i64(ptr [[P]], i64 [[TMP1]], <vscale x 1 x i1> splat (i1 true), i32 [[TMP2]])
+; CHECK-NEXT:    ret <vscale x 1 x i64> [[V]]
+;
+  %step = call <vscale x 1 x i64> @llvm.stepvector.nxv1i64()
+  %splat.insert = insertelement <vscale x 1 x i64> poison, i64 %s, i64 0
+  %splat = shufflevector <vscale x 1 x i64> %splat.insert, <vscale x 1 x i64> poison, <vscale x 1 x i32> zeroinitializer
+  %offsets = mul <vscale x 1 x i64> %step, %splat
+  %inner = getelementptr i64, ptr %p, <vscale x 1 x i64> %offsets
+  %outer = getelementptr i8, <vscale x 1 x ptr> %inner, i64 8
+  call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> %x, <vscale x 1 x ptr> align 8 %outer, <vscale x 1 x i1> splat (i1 true))
+  %v = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> align 8 %inner, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
+  ret <vscale x 1 x i64> %v
+}

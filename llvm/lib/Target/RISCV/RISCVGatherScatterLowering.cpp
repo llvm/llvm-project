@@ -595,13 +595,21 @@ bool RISCVGatherScatterLoweringImpl::tryCreateStridedLoadStore(
       NoOverlap = Known.isNonNegative() && Known.getMinValue().uge(EltSize);
     }
     if (!NoOverlap) {
-      // Clean up the scalar address and stride we speculatively created. Drop
-      // the cache entry first so it can't hand out deleted values.
+      // Clean up the scalar address and stride we speculatively created. They
+      // may be shared with other cache entries (e.g. a GEP with a vector base
+      // pointer caches its base GEP's result), so drop any entry referencing a
+      // value that is about to be deleted so the cache never hands out dangling
+      // pointers.
+      auto DropCacheEntries = [&](Value *V) {
+        StridedAddrs.remove_if([&](auto &KV) {
+          return KV.second.first == V || KV.second.second == V;
+        });
+      };
       if (BasePtr->use_empty() || Stride->use_empty()) {
-        if (auto *GEP = dyn_cast<GetElementPtrInst>(PtrI))
-          StridedAddrs.erase(GEP);
-        RecursivelyDeleteTriviallyDeadInstructions(BasePtr);
-        RecursivelyDeleteTriviallyDeadInstructions(Stride);
+        RecursivelyDeleteTriviallyDeadInstructions(BasePtr, nullptr, nullptr,
+                                                   DropCacheEntries);
+        RecursivelyDeleteTriviallyDeadInstructions(Stride, nullptr, nullptr,
+                                                   DropCacheEntries);
       }
       return false;
     }
