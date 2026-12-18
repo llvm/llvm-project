@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm-c/DebugInfo.h"
+#include "IROptions.h"
 #include "LLVMContextImpl.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/DenseMap.h"
@@ -1106,7 +1107,11 @@ void Instruction::mergeDIAssignID(
   setMetadata(LLVMContext::MD_DIAssignID, MergeID);
 }
 
-void Instruction::updateLocationAfterHoist() { dropLocation(); }
+void Instruction::updateLocationAfterHoist() {
+  if (getIROptions(getContext()).preserve_hoisted_source_locations)
+    return;
+  dropLocation();
+}
 
 void Instruction::dropLocation() {
   const DebugLoc &DL = getDebugLoc();

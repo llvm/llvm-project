@@ -7,9 +7,18 @@
 //===----------------------------------------------------------------------===//
 
 #include "IROptions.h"
+#include "llvm/IR/DebugInfo.h"
 #include "llvm/Option/LibraryOptions.h"
 
 #define OPTIONS_STRUCT_DEFS
 #include "IROptions.inc"
 
 LLVM_REGISTER_LIBRARY_OPTIONS(llvm::IROptions)
+
+llvm::StringRef
+llvm::getPreserveHoistedSourceLocationsOption(const LLVMContext &C) {
+  if (!getIROptions(C).preserve_hoisted_source_locations)
+    return {};
+  return IROptions::optTable().getOptionPrefixedName(
+      OPT_preserve_hoisted_source_locations);
+}
