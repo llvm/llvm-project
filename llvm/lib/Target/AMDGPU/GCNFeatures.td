@@ -1344,6 +1344,11 @@ defm GFX1250VALUBlockingCycles : AMDGPUSubtargetFeature<"gfx1250-valu-blocking-c
   /*GenPredicate=*/0
 >;
 
+defm TransResultHazard : AMDGPUSubtargetFeature<"trans-result-hazard",
+  "An instruction reading the result of a TRANS instruction can get the old value",
+  /*GenPredicate=*/0
+>;
+
 defm VPermPk16Hazard : AMDGPUSubtargetFeature<"vperm-pk16-hazard",
   "V_PERM_PK16 must be immediately followed by a safe VALU (or an inserted V_NOP)",
   /*GenPredicate=*/0
@@ -2705,6 +2710,7 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureCvtPkNormVOP3Insts,
    FeatureSWMMACGfx1250Insts,
    FeatureTransCoexecutionHazard,
+   FeatureTransResultHazard,
    FeatureGFX1250VALUBlockingCycles,
    FeatureWMMACoexecutionHazards,
    FeatureDataCacheLineSize128,
@@ -2749,6 +2755,7 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureFP8E5M3Insts,
    FeatureSWMMACGfx1250Insts,
    FeatureTransCoexecutionHazard,
+   FeatureTransResultHazard,
    FeatureGFX1250VALUBlockingCycles,
    FeatureWMMACoexecutionHazards,
    FeatureDataCacheLineSize128,
@@ -2798,6 +2805,7 @@ def FeatureISAVersion12_51 : FeatureSet<
    FeatureFP8E5M3Insts,
    FeatureSWMMACGfx1250Insts,
    FeatureTransCoexecutionHazard,
+   FeatureTransResultHazard,
    FeatureWMMACoexecutionHazards,
    FeatureDataCacheLineSize128,
    FeatureRequiresInitialUnclausedVmem,
@@ -2829,6 +2837,7 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureRequiresCOV6,
    FeatureGFX125xLowestRateWMMA,
    FeatureTransCoexecutionHazard,
+   FeatureTransResultHazard,
    FeatureGFX1250VALUBlockingCycles,
    FeatureWMMACoexecutionHazards,
    FeatureDataCacheLineSize128,
