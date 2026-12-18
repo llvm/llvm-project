@@ -46,6 +46,7 @@ libc_test(
         "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
         "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:hypot",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros/properties:types",
         "//libc/test/UnitTest:fp_test_helpers",
