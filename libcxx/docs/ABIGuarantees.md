@@ -195,13 +195,15 @@ purpose of calls, since the copy constructor is made trivial.
 
 ### `_LIBCPP_ABI_TRIVIALLY_COPYABLE_PAIR`
 
-In C++20 and later (excluding the frozen `__cxx03` headers, which retain their prior configuration for C++03), this
-flag makes `std::pair` of trivially copyable types trivially copyable by defaulting its copy and move assignment
-operators when both members are non-references and trivially copy/move assignable. It also changes
+In C++20 and later, this flag makes `std::pair` of trivially copyable types trivially copyable by defaulting its copy
+and move assignment operators when both members are non-references and trivially copy/move assignable. It also changes
 `std::is_trivially_copy_assignable` and/or `std::is_trivially_move_assignable` to `true` even for pairs that remain
-non-trivially copyable (for example, pairs with a non-trivially destructible member). While this does not change the
-layout of `std::pair` itself (nor register-passing ABI on Itanium, since copy/move constructors are already defaulted),
-templates or containers may change their representation based on those traits.
+non-trivially copyable (for example, pairs with a non-trivially destructible member). In C++11–C++17 this flag is a
+no-op (note that the frozen `__cxx03` headers separately retain the prior C++03 configuration on Clang), so callers
+should not mix C++17 and C++20 translation units across templates branching on those traits. While this does not change
+the layout of `std::pair` itself or its calling convention (on Itanium, copy/move constructors are already defaulted; on
+`_LIBCPP_ABI_MICROSOFT`, `std::pair` already has user-provided constructors), templates or containers may change their
+representation based on those traits.
 
 ### `_LIBCPP_ABI_USE_SMALL_DEQUE_BLOCK_SIZE`
 
