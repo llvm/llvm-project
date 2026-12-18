@@ -10,6 +10,24 @@ specifically, it is a snapshot of the MLIR development at the time of the releas
 
 ## LLVM 24
 
+### CMake generated-header dependencies
+
+Object libraries used to wait for their public link providers as whole
+targets. They now wait for generated headers published by the providers.
+On a clean parallel build, a header generated outside the owning library's
+`DEPENDS` can be missing when a consumer compiles. List the custom generator
+in the owner's `DEPENDS`. Custom targets are published by default. Set
+`LLVM_GENERATED_HEADER_TARGET` to `FALSE` for source-only generators.
+
+`mlir_target_link_libraries` no longer links `obj.<target>`, so compile
+definitions and options of its listed targets no longer reach the object
+library.
+
+Add compile-only links through `LINK_LIBS`. For raw `target_link_libraries`
+calls, wrap the link in `$<BUILD_LOCAL_INTERFACE:...>` to keep it out of
+exports. Libraries created by `llvm_add_library` also order generation for
+compile-only dependencies inherited through another target's link interface.
+
 ### Context Locking Without Parallel Execution
 
 Clients that access an `MLIRContext` from their own threads can enable
@@ -118,6 +136,13 @@ themselves, e.g. with `mlirRegisterAllLLVMTranslations`. Python packages built
 with `_mlirRegisterEverything` are unaffected since it registers all LLVM
 translations for every context; custom site initializers must register the
 OpenMP translation themselves.
+
+### LLVM Dialect Inline Memory Intrinsics
+
+`llvm.intr.memcpy.inline` and `llvm.intr.memset.inline` take their length as an
+SSA integer operand, matching LLVM IR's support for runtime lengths. This
+prevents failures when importing LLVM IR that uses runtime lengths in these
+intrinsics. `isVolatile` remains an immediate attribute.
 
 ## LLVM 21
 

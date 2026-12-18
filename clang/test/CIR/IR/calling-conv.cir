@@ -28,6 +28,11 @@ module {
     cir.return
   }
 
+  // CHECK: cir.func @aarch64_vpcs_func() cc(aarch64_vector_pcs)
+  cir.func @aarch64_vpcs_func() cc(aarch64_vector_pcs) {
+    cir.return
+  }
+
   // CHECK: cir.func no_inline dso_local @amdgpu_noinline() cc(amdgpu_kernel)
   cir.func no_inline dso_local @amdgpu_noinline() cc(amdgpu_kernel) {
     cir.return

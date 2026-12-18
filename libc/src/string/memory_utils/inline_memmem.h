@@ -101,16 +101,28 @@ LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
 //     within the haystack and safe to dereference. Callers only pass `pos` at
 //     most `needle_len` beyond the last checked position, so `pos <= avail`
 //     for incremental policies.
-//   - `available()` returns the number of haystack bytes currently known to be
-//     readable (`>= pos + needle_len` whenever `ensure` just returned true).
+//   - `operator[](idx)` returns the byte at offset `idx` within the ensured
+//     prefix.
+//   - `data()` returns the base pointer to the haystack bytes.
+//   - `available()` returns the prefix of the haystack currently known to be
+//     readable (with `size() >= pos + needle_len` whenever `ensure` just
+//     returned true).
 struct BoundedHaystack {
-  size_t len;
+  cpp::span<const unsigned char> buf;
 
   LIBC_INLINE constexpr bool ensure(size_t pos, size_t needle_len) const {
-    return needle_len <= len && pos <= len - needle_len;
+    return needle_len <= buf.size() && pos <= buf.size() - needle_len;
   }
 
-  LIBC_INLINE constexpr size_t available() const { return len; }
+  LIBC_INLINE constexpr unsigned char operator[](size_t idx) const {
+    return buf[idx];
+  }
+
+  LIBC_INLINE constexpr const unsigned char *data() const { return buf.data(); }
+
+  LIBC_INLINE constexpr cpp::span<const unsigned char> available() const {
+    return buf;
+  }
 };
 
 LIBC_INLINE_VAR constexpr bool USE_STRSTR_TABLE =
@@ -128,7 +140,7 @@ public:
   LIBC_INLINE constexpr SkipTable(cpp::span<const unsigned char>, Canon) {}
 
   template <typename Canon>
-  LIBC_INLINE constexpr bool try_skip(const unsigned char *, size_t,
+  LIBC_INLINE constexpr bool try_skip(cpp::span<const unsigned char>,
                                       cpp::span<const unsigned char>, size_t,
                                       Canon, size_t &, size_t &) const {
     return false;
@@ -161,22 +173,22 @@ public:
 
   // Attempts to advance `pos` from the last two bytes of the current
   // alignment. Returns true when `pos` was advanced and the caller should
-  // re-check `policy.ensure` before verifying the alignment.
+  // re-check `haystack.ensure` before verifying the alignment.
   template <typename Canon>
-  LIBC_INLINE constexpr bool
-  try_skip(const unsigned char *haystack, size_t available,
-           cpp::span<const unsigned char> needle, size_t mem0, Canon canon,
-           size_t &pos, size_t &memory) const {
-    unsigned char h = pair_hash(canon(haystack[pos + needle.size() - 2]),
-                                canon(haystack[pos + needle.size() - 1]));
+  LIBC_INLINE constexpr bool try_skip(cpp::span<const unsigned char> available,
+                                      cpp::span<const unsigned char> needle,
+                                      size_t mem0, Canon canon, size_t &pos,
+                                      size_t &memory) const {
+    unsigned char h = pair_hash(canon(available[pos + needle.size() - 2]),
+                                canon(available[pos + needle.size() - 1]));
     uint8_t entry = table[h];
     if (entry == 0) {
       pos += max_shift;
       memory = 0;
-      size_t max_pos = available - needle.size();
+      size_t max_pos = available.size() - needle.size();
       while (pos <= max_pos) {
-        unsigned char hh = pair_hash(canon(haystack[pos + needle.size() - 2]),
-                                     canon(haystack[pos + needle.size() - 1]));
+        unsigned char hh = pair_hash(canon(available[pos + needle.size() - 2]),
+                                     canon(available[pos + needle.size() - 1]));
         entry = table[hh];
         if (entry != 0)
           break;
@@ -220,8 +232,8 @@ public:
 //     `mem0 = 0` and `step = max(|u|, |v|) + 1`.
 template <typename HaystackPolicy, typename Canon>
 LIBC_INLINE constexpr unsigned char *
-two_way_search(const unsigned char *haystack, HaystackPolicy policy,
-               cpp::span<const unsigned char> needle, Canon canon) {
+two_way_search(HaystackPolicy haystack, cpp::span<const unsigned char> needle,
+               Canon canon) {
   MaximalSuffix normal = maximal_suffix(needle, /*reverse=*/false, canon);
   MaximalSuffix reversed = maximal_suffix(needle, /*reverse=*/true, canon);
   MaximalSuffix critical = (normal.index >= reversed.index) ? normal : reversed;
@@ -242,11 +254,10 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
 
   size_t pos = 0;
   size_t memory = 0;
-  while (policy.ensure(pos, needle.size())) {
-    if (skip_table.try_skip(haystack, policy.available(), needle, mem0, canon,
-                            pos, memory))
+  while (haystack.ensure(pos, needle.size())) {
+    if (skip_table.try_skip(haystack.available(), needle, mem0, canon, pos,
+                            memory))
       continue;
-
     size_t right = cpp::max(split, memory);
     while (right < needle.size() &&
            canon(haystack[pos + right]) == canon(needle[right]))
@@ -262,7 +273,7 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
            canon(haystack[pos + left - 1]) == canon(needle[left - 1]))
       --left;
     if (left <= memory)
-      return const_cast<unsigned char *>(haystack + pos);
+      return const_cast<unsigned char *>(haystack.data() + pos);
     pos += step;
     memory = mem0;
   }
@@ -313,9 +324,9 @@ LIBC_INLINE void *inline_memmem(const void *haystack, size_t haystack_len,
   }
 
   size_t remaining = static_cast<size_t>((end + needle_len - 1) - h);
-  return internal::two_way_search(h, internal::BoundedHaystack{remaining},
-                                  cpp::span<const unsigned char>(n, needle_len),
-                                  internal::IdentityCanon{});
+  return internal::two_way_search(
+      internal::BoundedHaystack{cpp::span<const unsigned char>(h, remaining)},
+      cpp::span<const unsigned char>(n, needle_len), internal::IdentityCanon{});
 }
 
 } // namespace LIBC_NAMESPACE_DECL

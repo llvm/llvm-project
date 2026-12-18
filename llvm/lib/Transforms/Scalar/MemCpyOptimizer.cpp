@@ -175,6 +175,8 @@ public:
   void addInst(int64_t OffsetFromFirst, Instruction *Inst) {
     if (auto *SI = dyn_cast<StoreInst>(Inst))
       addStore(OffsetFromFirst, SI);
+    else if (auto *MSP = dyn_cast<MemSetPatternInst>(Inst))
+      addMemSetPattern(OffsetFromFirst, MSP);
     else
       addMemSet(OffsetFromFirst, cast<MemSetInst>(Inst));
   }
@@ -189,6 +191,12 @@ public:
   void addMemSet(int64_t OffsetFromFirst, MemSetInst *MSI) {
     int64_t Size = cast<ConstantInt>(MSI->getLength())->getZExtValue();
     addRange(OffsetFromFirst, Size, MSI->getDest(), MSI->getDestAlign(), MSI);
+  }
+
+  void addMemSetPattern(int64_t OffsetFromFirst, MemSetPatternInst *MSP) {
+    int64_t Size = cast<ConstantInt>(MSP->getLength())->getZExtValue() *
+                   DL.getTypeAllocSize(MSP->getValue()->getType());
+    addRange(OffsetFromFirst, Size, MSP->getDest(), MSP->getDestAlign(), MSP);
   }
 
   void addRange(int64_t Start, int64_t Size, Value *Ptr, MaybeAlign Alignment,
@@ -356,11 +364,15 @@ static CallInst *createMemSet(IRBuilder<> &Builder, Value *Ptr, Value *Val,
 /// When scanning forward over instructions, we look for some other patterns to
 /// fold away. In particular, this looks for stores to neighboring locations of
 /// memory. If it sees enough consecutive ones, it attempts to merge them
-/// together into a memcpy/memset.
+/// together into a memcpy/memset/memset.pattern.
 Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
                                                  Value *StartPtr,
-                                                 Value *ByteVal) {
+                                                 Value *ByteOrPattern) {
   const DataLayout &DL = StartInst->getDataLayout();
+  bool IsPattern = isa<MemSetPatternInst>(StartInst);
+  uint64_t PatternSize =
+      IsPattern ? DL.getTypeAllocSize(ByteOrPattern->getType()).getFixedValue()
+                : 1;
 
   // We can't track scalable types
   if (auto *SI = dyn_cast<StoreInst>(StartInst))
@@ -394,7 +406,7 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
         continue;
     }
 
-    if (!isa<StoreInst>(BI) && !isa<MemSetInst>(BI)) {
+    if (!isa<StoreInst, MemSetInst, MemSetPatternInst>(BI)) {
       // If the instruction is readnone, ignore it, otherwise bail out.  We
       // don't even allow readonly here because we don't want something like:
       // A[1] = 2; strlen(A); A[2] = 2; -> memcpy(A, ...); strlen(A).
@@ -403,7 +415,21 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
       continue;
     }
 
-    if (auto *NextStore = dyn_cast<StoreInst>(BI)) {
+    if (IsPattern) {
+      // Merge only memset.patterns of the same pattern. The copies must also
+      // be a whole number of patterns apart, so they agree where they overlap.
+      auto *MSP = dyn_cast<MemSetPatternInst>(BI);
+      if (!MSP || MSP->isVolatile() || ByteOrPattern != MSP->getValue() ||
+          !isa<ConstantInt>(MSP->getLength()))
+        break;
+
+      std::optional<int64_t> Offset =
+          MSP->getDest()->getPointerOffsetFrom(StartPtr, DL);
+      if (!Offset || *Offset % int64_t(PatternSize) != 0)
+        break;
+
+      Ranges.addMemSetPattern(*Offset, MSP);
+    } else if (auto *NextStore = dyn_cast<StoreInst>(BI)) {
       // If this is a store, see if we can merge it in.
       if (!NextStore->isSimple())
         break;
@@ -425,7 +451,7 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
       // with an undef value but we don't because:
       // 1. `StartInst` can be removed since it's storing an `undef`.
       // 2. The resulting memset will be much larger than it needs to be.
-      if (ByteVal != StoredByte)
+      if (ByteOrPattern != StoredByte)
         break;
 
       // Check to see if this store is to a constant offset from the start ptr.
@@ -436,9 +462,9 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
 
       Ranges.addStore(*Offset, NextStore);
     } else {
-      auto *MSI = cast<MemSetInst>(BI);
+      auto *MSI = dyn_cast<MemSetInst>(BI);
 
-      if (MSI->isVolatile() || ByteVal != MSI->getValue() ||
+      if (!MSI || MSI->isVolatile() || ByteOrPattern != MSI->getValue() ||
           !isa<ConstantInt>(MSI->getLength()))
         break;
 
@@ -495,9 +521,21 @@ Instruction *MemCpyOptPass::tryMergingIntoMemset(Instruction *StartInst,
       AATags = AATags.merge(SI->getAAMetadata());
     AATags = AATags.extendTo(Range.End - Range.Start);
 
-    AMemSet = createMemSet(Builder, StartPtr, ByteVal,
-                           Builder.getInt64(Range.End - Range.Start),
-                           Range.Alignment, IsForceInlined, AATags);
+    if (IsPattern) {
+      AMemSet = Builder.CreateIntrinsicWithoutFolding(
+          Intrinsic::experimental_memset_pattern,
+          {StartPtr->getType(), ByteOrPattern->getType(), Builder.getInt64Ty()},
+          {StartPtr, ByteOrPattern,
+           Builder.getInt64((Range.End - Range.Start) / PatternSize),
+           Builder.getFalse()});
+      if (Range.Alignment)
+        cast<MemSetPatternInst>(AMemSet)->setDestAlignment(*Range.Alignment);
+      AMemSet->setAAMetadata(AATags);
+    } else {
+      AMemSet = createMemSet(Builder, StartPtr, ByteOrPattern,
+                             Builder.getInt64(Range.End - Range.Start),
+                             Range.Alignment, IsForceInlined, AATags);
+    }
     AMemSet->mergeDIAssignID(Range.TheStores);
 
     LLVM_DEBUG(dbgs() << "Replace stores:\n"; for (Instruction *SI
@@ -849,6 +887,19 @@ bool MemCpyOptPass::processMemSet(MemSetInst *MSI, BasicBlock::iterator &BBI) {
   if (isa<ConstantInt>(MSI->getLength()) && !MSI->isVolatile())
     if (Instruction *I =
             tryMergingIntoMemset(MSI, MSI->getDest(), MSI->getValue())) {
+      BBI = I->getIterator(); // Don't invalidate iterator.
+      return true;
+    }
+  return false;
+}
+
+bool MemCpyOptPass::processMemSetPattern(MemSetPatternInst *MSP,
+                                         BasicBlock::iterator &BBI) {
+  // See if there is another memset.pattern of the same pattern neighboring
+  // this one, which allows us to merge them into one.
+  if (isa<ConstantInt>(MSP->getLength()) && !MSP->isVolatile())
+    if (Instruction *I =
+            tryMergingIntoMemset(MSP, MSP->getDest(), MSP->getValue())) {
       BBI = I->getIterator(); // Don't invalidate iterator.
       return true;
     }
@@ -2262,6 +2313,8 @@ bool MemCpyOptPass::iterateOnFunction(Function &F) {
         MadeChange |= processStore(SI, BI);
       else if (auto *M = dyn_cast<MemSetInst>(I))
         RepeatInstruction = processMemSet(M, BI);
+      else if (auto *M = dyn_cast<MemSetPatternInst>(I))
+        RepeatInstruction = processMemSetPattern(M, BI);
       else if (auto *M = dyn_cast<MemCpyInst>(I))
         RepeatInstruction = processMemCpy(M, BI);
       else if (auto *M = dyn_cast<MemMoveInst>(I))

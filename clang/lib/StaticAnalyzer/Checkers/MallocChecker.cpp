@@ -3417,8 +3417,7 @@ ProgramStateRef MallocChecker::handleSmartPointerRelatedCalls(
 
   // Escape symbols reachable from smart pointer fields
   if (!SmartPtrFieldRoots.empty()) {
-    SmallVector<const MemRegion *, 8> SmartPtrFieldRootsVec(
-        SmartPtrFieldRoots.begin(), SmartPtrFieldRoots.end());
+    auto SmartPtrFieldRootsVec = llvm::to_vector<8>(SmartPtrFieldRoots);
     State = EscapeTrackedCallback::EscapeTrackedRegionsReachableFrom(
         SmartPtrFieldRootsVec, State);
   }

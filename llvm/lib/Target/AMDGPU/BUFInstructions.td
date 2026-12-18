@@ -1746,6 +1746,13 @@ defm : MUBUF_StoreIntrinsicPat<SIbuffer_store, vt, "BUFFER_STORE_DWORDX4">;
 defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_byte, i32, "BUFFER_STORE_BYTE">;
 defm : MUBUF_StoreIntrinsicPat<SIbuffer_store_short, i32, "BUFFER_STORE_SHORT">;
 
+let OtherPredicates = [HasD16LoadStore], AddedComplexity = 1 in {
+  defm : MUBUF_StoreIntrinsicPat<mubuf_intrinsic_store_hi16<SIbuffer_store_short>, i32,
+                                 "BUFFER_STORE_SHORT_D16_HI">;
+  defm : MUBUF_StoreIntrinsicPat<mubuf_intrinsic_store_hi16<SIbuffer_store_byte>, i32,
+                                 "BUFFER_STORE_BYTE_D16_HI">;
+}
+
 //===----------------------------------------------------------------------===//
 // buffer_atomic patterns
 //===----------------------------------------------------------------------===//
