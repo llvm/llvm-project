@@ -9,7 +9,7 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; CHECK:  Cost of 1 for VF 2: WIDEN-REDUCTION-PHI ir<%22> = phi (add) vp<[[VP5:%[0-9]+]]>, ir<%65>
 ; CHECK:  Cost of 1 for VF 2: WIDEN-REDUCTION-PHI ir<%23> = phi (add) vp<[[VP6:%[0-9]+]]>, ir<%54>
 ; CHECK:  Cost of 1 for VF 2: WIDEN-REDUCTION-PHI ir<%24> = phi (add) vp<[[VP7:%[0-9]+]]>, ir<%67>
-; CHECK:  Cost of 2 for VF 2: WIDEN ir<%28> = load vp<[[VP12:%[0-9]+]]>, align 4
+; CHECK:  Cost of 2 for VF 2: WIDEN ir<%28> = load vp<[[VP12:%[0-9]+]]>
 ; CHECK:  Cost of 0 for VF 2: REPLICATE ir<%29> = getelementptr inbounds ir<%18>, ir<%28>
 ; CHECK:  Cost of 0 for VF 2: REPLICATE ir<%30> = getelementptr inbounds ir<%19>, ir<%28>
 ; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%31> = load ir<%29>
@@ -54,7 +54,7 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; CHECK:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%22> = phi (add) vp<[[VP5]]>, ir<%65>
 ; CHECK:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%23> = phi (add) vp<[[VP6]]>, ir<%54>
 ; CHECK:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%24> = phi (add) vp<[[VP7]]>, ir<%67>
-; CHECK:  Cost of 2 for VF 4: WIDEN ir<%28> = load vp<[[VP12]]>, align 4
+; CHECK:  Cost of 2 for VF 4: WIDEN ir<%28> = load vp<[[VP12]]>
 ; CHECK:  Cost of 0 for VF 4: REPLICATE ir<%29> = getelementptr inbounds ir<%18>, ir<%28>
 ; CHECK:  Cost of 0 for VF 4: REPLICATE ir<%30> = getelementptr inbounds ir<%19>, ir<%28>
 ; CHECK:  Cost of 12 for VF 4: REPLICATE ir<%31> = load ir<%29>
@@ -100,7 +100,7 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; MAX:  Cost of 1 for VF 2: WIDEN-REDUCTION-PHI ir<%22> = phi (add) vp<[[VP5:%[0-9]+]]>, ir<%65>
 ; MAX:  Cost of 1 for VF 2: WIDEN-REDUCTION-PHI ir<%23> = phi (add) vp<[[VP6:%[0-9]+]]>, ir<%54>
 ; MAX:  Cost of 1 for VF 2: WIDEN-REDUCTION-PHI ir<%24> = phi (add) vp<[[VP7:%[0-9]+]]>, ir<%67>
-; MAX:  Cost of 2 for VF 2: WIDEN ir<%28> = load vp<[[VP12:%[0-9]+]]>, align 4
+; MAX:  Cost of 2 for VF 2: WIDEN ir<%28> = load vp<[[VP12:%[0-9]+]]>
 ; MAX:  Cost of 0 for VF 2: REPLICATE ir<%29> = getelementptr inbounds ir<%18>, ir<%28>
 ; MAX:  Cost of 0 for VF 2: REPLICATE ir<%30> = getelementptr inbounds ir<%19>, ir<%28>
 ; MAX:  Cost of 6 for VF 2: REPLICATE ir<%31> = load ir<%29>
@@ -145,7 +145,7 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; MAX:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%22> = phi (add) vp<[[VP5]]>, ir<%65>
 ; MAX:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%23> = phi (add) vp<[[VP6]]>, ir<%54>
 ; MAX:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%24> = phi (add) vp<[[VP7]]>, ir<%67>
-; MAX:  Cost of 2 for VF 4: WIDEN ir<%28> = load vp<[[VP12]]>, align 4
+; MAX:  Cost of 2 for VF 4: WIDEN ir<%28> = load vp<[[VP12]]>
 ; MAX:  Cost of 0 for VF 4: REPLICATE ir<%29> = getelementptr inbounds ir<%18>, ir<%28>
 ; MAX:  Cost of 0 for VF 4: REPLICATE ir<%30> = getelementptr inbounds ir<%19>, ir<%28>
 ; MAX:  Cost of 12 for VF 4: REPLICATE ir<%31> = load ir<%29>
@@ -188,7 +188,7 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; MAX:  Cost of 1 for VF 8: WIDEN-REDUCTION-PHI ir<%22> = phi (add) vp<[[VP5]]>, ir<%65>
 ; MAX:  Cost of 1 for VF 8: WIDEN-REDUCTION-PHI ir<%23> = phi (add) vp<[[VP6]]>, ir<%54>
 ; MAX:  Cost of 1 for VF 8: WIDEN-REDUCTION-PHI ir<%24> = phi (add) vp<[[VP7]]>, ir<%67>
-; MAX:  Cost of 2 for VF 8: WIDEN ir<%28> = load vp<[[VP12]]>, align 4
+; MAX:  Cost of 2 for VF 8: WIDEN ir<%28> = load vp<[[VP12]]>
 ; MAX:  Cost of 0 for VF 8: REPLICATE ir<%29> = getelementptr inbounds ir<%18>, ir<%28>
 ; MAX:  Cost of 0 for VF 8: REPLICATE ir<%30> = getelementptr inbounds ir<%19>, ir<%28>
 ; MAX:  Cost of 24 for VF 8: REPLICATE ir<%31> = load ir<%29>
@@ -231,7 +231,7 @@ define dso_local void @aim_for_vf8(ptr %0, i32 %1, ptr %2, ptr %3, i1 %4, ptr %5
 ; MAX:  Cost of 1 for VF 16: WIDEN-REDUCTION-PHI ir<%22> = phi (add) vp<[[VP5]]>, vp<[[VP19:%[0-9]+]]> (VF scaled by 1/4)
 ; MAX:  Cost of 1 for VF 16: WIDEN-REDUCTION-PHI ir<%23> = phi (add) vp<[[VP6]]>, vp<[[VP16:%[0-9]+]]> (VF scaled by 1/4)
 ; MAX:  Cost of 1 for VF 16: WIDEN-REDUCTION-PHI ir<%24> = phi (add) vp<[[VP7]]>, vp<[[VP20:%[0-9]+]]> (VF scaled by 1/4)
-; MAX:  Cost of 4 for VF 16: WIDEN ir<%28> = load vp<[[VP12]]>, align 4
+; MAX:  Cost of 4 for VF 16: WIDEN ir<%28> = load vp<[[VP12]]>
 ; MAX:  Cost of 0 for VF 16: REPLICATE ir<%29> = getelementptr inbounds ir<%18>, ir<%28>
 ; MAX:  Cost of 0 for VF 16: REPLICATE ir<%30> = getelementptr inbounds ir<%19>, ir<%28>
 ; MAX:  Cost of 48 for VF 16: REPLICATE ir<%31> = load ir<%29>

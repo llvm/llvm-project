@@ -10666,9 +10666,105 @@ for.body:                                         ; preds = %for.body.lr.ph, %fo
   br i1 %exitcond.not, label %for.cond.for.cond.cleanup_crit_edge, label %for.body
 }
 
-; CHECK-LABEL: mac_4d_i64
-; CHECK-NOT: v128.load
 define hidden void @mac_4d_i64(ptr dead_on_unwind noalias writable sret(%struct.FourLongLongs) align 8 captures(none) %agg.result, ptr noundef readonly captures(none) %x, ptr noundef readonly captures(none) %y, i32 noundef %n) {
+; CHECK-LABEL: mac_4d_i64:
+; CHECK:         .functype mac_4d_i64 (i32, i32, i32, i32) -> ()
+; CHECK-NEXT:    .local i64, i64, i64, i64, i32, i32, i32
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i64.load 0
+; CHECK-NEXT:    local.set 4
+; CHECK-NEXT:    block
+; CHECK-NEXT:    local.get 3
+; CHECK-NEXT:    i32.eqz
+; CHECK-NEXT:    br_if 0
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i64.load 24
+; CHECK-NEXT:    local.set 5
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i64.load 16
+; CHECK-NEXT:    local.set 6
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i64.load 8
+; CHECK-NEXT:    local.set 7
+; CHECK-NEXT:    i32.const 0
+; CHECK-NEXT:    local.set 8
+; CHECK-NEXT:  .LBB48_2:
+; CHECK-NEXT:    loop
+; CHECK-NEXT:    local.get 2
+; CHECK-NEXT:    local.get 8
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    local.tee 9
+; CHECK-NEXT:    i64.load32_u 0
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    local.get 8
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    local.tee 10
+; CHECK-NEXT:    i64.load32_s 0
+; CHECK-NEXT:    i64.mul
+; CHECK-NEXT:    local.get 4
+; CHECK-NEXT:    i64.add
+; CHECK-NEXT:    local.set 4
+; CHECK-NEXT:    local.get 9
+; CHECK-NEXT:    i32.const 12
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    i64.load32_u 0
+; CHECK-NEXT:    local.get 10
+; CHECK-NEXT:    i32.const 12
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    i64.load32_s 0
+; CHECK-NEXT:    i64.mul
+; CHECK-NEXT:    local.get 5
+; CHECK-NEXT:    i64.add
+; CHECK-NEXT:    local.set 5
+; CHECK-NEXT:    local.get 9
+; CHECK-NEXT:    i32.const 8
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    i64.load32_u 0
+; CHECK-NEXT:    local.get 10
+; CHECK-NEXT:    i32.const 8
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    i64.load32_s 0
+; CHECK-NEXT:    i64.mul
+; CHECK-NEXT:    local.get 6
+; CHECK-NEXT:    i64.add
+; CHECK-NEXT:    local.set 6
+; CHECK-NEXT:    local.get 9
+; CHECK-NEXT:    i32.const 4
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    i64.load32_u 0
+; CHECK-NEXT:    local.get 10
+; CHECK-NEXT:    i32.const 4
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    i64.load32_s 0
+; CHECK-NEXT:    i64.mul
+; CHECK-NEXT:    local.get 7
+; CHECK-NEXT:    i64.add
+; CHECK-NEXT:    local.set 7
+; CHECK-NEXT:    local.get 8
+; CHECK-NEXT:    i32.const 16
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    local.set 8
+; CHECK-NEXT:    local.get 3
+; CHECK-NEXT:    i32.const -1
+; CHECK-NEXT:    i32.add
+; CHECK-NEXT:    local.tee 3
+; CHECK-NEXT:    br_if 0
+; CHECK-NEXT:    end_loop
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    local.get 5
+; CHECK-NEXT:    i64.store 24
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    local.get 6
+; CHECK-NEXT:    i64.store 16
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    local.get 7
+; CHECK-NEXT:    i64.store 8
+; CHECK-NEXT:  .LBB48_4:
+; CHECK-NEXT:    end_block
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    local.get 4
+; CHECK-NEXT:    i64.store 0
+; CHECK-NEXT:    return
 entry:
   %agg.result.promoted = load i64, ptr %agg.result, align 8
   %cmp44.not = icmp eq i32 %n, 0
