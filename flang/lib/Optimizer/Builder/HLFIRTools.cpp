@@ -1944,3 +1944,37 @@ bool hlfir::isInsideHlfirWhereMaskedExpression(mlir::Region &region) {
   // all other expressions nested under the where must be evaluated masked.
   return !whereOp.getMaskRegion().isAncestor(&region);
 }
+
+// A boxchar cannot carry volatility, and fir.box_addr drops it from a
+// POINTER/ALLOCATABLE descriptor, so the attributes are checked on the
+// hlfir.declare the variable comes from.
+bool hlfir::mayBeVolatile(hlfir::Entity var, bool orAsynchronous) {
+  fir::FortranVariableFlagsEnum flags =
+      fir::FortranVariableFlagsEnum::fortran_volatile;
+  if (orAsynchronous)
+    flags = flags | fir::FortranVariableFlagsEnum::asynchronous;
+  mlir::Value base = var;
+  while (true) {
+    if (fir::isa_volatile_type(base.getType()))
+      return true;
+    if (auto declare = base.getDefiningOp<hlfir::DeclareOp>()) {
+      auto attrs = declare.getFortranAttrs();
+      return fir::isa_volatile_type(declare.getMemref().getType()) ||
+             (attrs && fir::bitEnumContainsAny(*attrs, flags));
+    }
+    if (auto designate = base.getDefiningOp<hlfir::DesignateOp>())
+      base = designate.getMemref();
+    else if (auto embox = base.getDefiningOp<fir::EmboxCharOp>())
+      base = embox.getMemref();
+    else if (auto boxAddr = base.getDefiningOp<fir::BoxAddrOp>())
+      base = boxAddr.getVal();
+    else if (auto load = base.getDefiningOp<fir::LoadOp>())
+      base = load.getMemref();
+    else if (auto convert = base.getDefiningOp<fir::ConvertOp>())
+      base = convert.getValue();
+    else if (auto cast = base.getDefiningOp<fir::VolatileCastOp>())
+      base = cast.getValue();
+    else
+      return true;
+  }
+}

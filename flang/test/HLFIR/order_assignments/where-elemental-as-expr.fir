@@ -4,6 +4,8 @@
 // lower-hlfir-intrinsics when the variable can be assigned directly.
 // RUN: fir-opt %s --lower-hlfir-ordered-assignments --lower-hlfir-intrinsics | FileCheck %s
 
+fir.type_info @t noinit nodestroy nofinal : !fir.type<t{v:i32}>
+
 // where (msk) de = dd(idx)
 func.func @derived_assign(%arg0: !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, %arg1: !fir.ref<!fir.array<3x!fir.type<t{v:i32}>>>, %arg2: !fir.ref<!fir.array<3xi64>>, %arg3: !fir.ref<!fir.array<3x!fir.logical<4>>>) {
   %c3 = arith.constant 3 : index
@@ -145,6 +147,7 @@ func.func @lhs_modifies_copied_variable(%out: !fir.ref<!fir.array<1x!fir.char<1>
   %one = arith.constant 1 : index
   %s = fir.shape %one : (index) -> !fir.shape<1>
   %tmp = fir.alloca !fir.char<1>
+  %tmpd:2 = hlfir.declare %tmp typeparams %one uniq_name("tmp") : (!fir.ref<!fir.char<1>>, index) -> (!fir.ref<!fir.char<1>>, !fir.ref<!fir.char<1>>)
   %a = fir.string_lit "A"(1) : !fir.char<1>
   %b = fir.string_lit "B"(1) : !fir.char<1>
   %dst:2 = hlfir.declare %out(%s) typeparams %one uniq_name("out") : (!fir.ref<!fir.array<1x!fir.char<1>>>, !fir.shape<1>, index) -> (!fir.ref<!fir.array<1x!fir.char<1>>>, !fir.ref<!fir.array<1x!fir.char<1>>>)
@@ -160,8 +163,8 @@ func.func @lhs_modifies_copied_variable(%out: !fir.ref<!fir.array<1x!fir.char<1>
       hlfir.region_assign {
         %v = hlfir.elemental %s typeparams %one : (!fir.shape<1>, index) -> !hlfir.expr<1x!fir.char<1>> {
         ^bb0(%i: index):
-          fir.store %a to %tmp : !fir.ref<!fir.char<1>>
-          %x = hlfir.as_expr %tmp : (!fir.ref<!fir.char<1>>) -> !hlfir.expr<!fir.char<1>>
+          fir.store %a to %tmpd#0 : !fir.ref<!fir.char<1>>
+          %x = hlfir.as_expr %tmpd#0 : (!fir.ref<!fir.char<1>>) -> !hlfir.expr<!fir.char<1>>
           hlfir.yield_element %x : !hlfir.expr<!fir.char<1>> cleanup {
             hlfir.destroy %x : !hlfir.expr<!fir.char<1>>
           }
@@ -170,7 +173,7 @@ func.func @lhs_modifies_copied_variable(%out: !fir.ref<!fir.array<1x!fir.char<1>
           hlfir.destroy %v : !hlfir.expr<1x!fir.char<1>>
         }
       } to {
-        fir.store %b to %tmp : !fir.ref<!fir.char<1>>
+        fir.store %b to %tmpd#0 : !fir.ref<!fir.char<1>>
         hlfir.yield %dst#0 : !fir.ref<!fir.array<1x!fir.char<1>>>
       }
     }
@@ -179,8 +182,9 @@ func.func @lhs_modifies_copied_variable(%out: !fir.ref<!fir.array<1x!fir.char<1>
 }
 // CHECK-LABEL:   func.func @lhs_modifies_copied_variable(
 // CHECK:           %[[TMP:.*]] = fir.alloca !fir.char<1>
-// CHECK:           fir.store %{{.*}} to %[[TMP]] : !fir.ref<!fir.char<1>>
-// CHECK:           %[[COPY:.*]] = hlfir.as_expr %[[TMP]] : (!fir.ref<!fir.char<1>>) -> !hlfir.expr<!fir.char<1>>
-// CHECK:           fir.store %{{.*}} to %[[TMP]] : !fir.ref<!fir.char<1>>
+// CHECK:           %[[TMPD:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:           fir.store %{{.*}} to %[[TMPD]]#0 : !fir.ref<!fir.char<1>>
+// CHECK:           %[[COPY:.*]] = hlfir.as_expr %[[TMPD]]#0 : (!fir.ref<!fir.char<1>>) -> !hlfir.expr<!fir.char<1>>
+// CHECK:           fir.store %{{.*}} to %[[TMPD]]#0 : !fir.ref<!fir.char<1>>
 // CHECK:           hlfir.assign %[[COPY]] to %{{.*}} : !hlfir.expr<!fir.char<1>>, !fir.ref<!fir.char<1>>
 // CHECK:           hlfir.destroy %[[COPY]] : !hlfir.expr<!fir.char<1>>

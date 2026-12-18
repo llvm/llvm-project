@@ -2486,40 +2486,6 @@ getVariable(fir::FirOpBuilder &builder, mlir::Location loc, mlir::Value val) {
   return {associate.getBase(), associate};
 }
 
-// A boxchar cannot carry volatility, and fir.box_addr drops it from a
-// POINTER/ALLOCATABLE descriptor, so follow the operand back through
-// emboxchar/box_addr/load/convert/designate to the hlfir.declare it comes
-// from and check the volatile attribute there. Any other producer is assumed
-// volatile so that a new lowering shape cannot silently drop the attribute.
-static bool mayBeVolatileCharacter(hlfir::Entity var) {
-  mlir::Value base = var;
-  while (true) {
-    if (fir::isa_volatile_type(base.getType()))
-      return true;
-    if (auto declare = base.getDefiningOp<hlfir::DeclareOp>()) {
-      auto attrs = declare.getFortranAttrs();
-      return fir::isa_volatile_type(declare.getMemref().getType()) ||
-             (attrs &&
-              fir::bitEnumContainsAny(
-                  *attrs, fir::FortranVariableFlagsEnum::fortran_volatile));
-    }
-    if (auto designate = base.getDefiningOp<hlfir::DesignateOp>())
-      base = designate.getMemref();
-    else if (auto embox = base.getDefiningOp<fir::EmboxCharOp>())
-      base = embox.getMemref();
-    else if (auto boxAddr = base.getDefiningOp<fir::BoxAddrOp>())
-      base = boxAddr.getVal();
-    else if (auto load = base.getDefiningOp<fir::LoadOp>())
-      base = load.getMemref();
-    else if (auto convert = base.getDefiningOp<fir::ConvertOp>())
-      base = convert.getValue();
-    else if (auto cast = base.getDefiningOp<fir::VolatileCastOp>())
-      base = cast.getValue();
-    else
-      return true;
-  }
-}
-
 // Inline TRIM(x) of a character variable as a copy of x(1:LEN_TRIM(x)) into a
 // heap temporary. The allocation placement passes decide whether it moves to
 // the stack.
@@ -2538,7 +2504,7 @@ public:
     // TODO: inline once the volatility of the variable is propagated to the
     // designators and loads generated below. Until then the inline scan and
     // copy would be ordinary loads that LLVM may merge or hoist.
-    if (mayBeVolatileCharacter(str))
+    if (hlfir::mayBeVolatile(str))
       return rewriter.notifyMatchFailure(op, "operand may be volatile");
 
     fir::FirOpBuilder builder{rewriter, op.getOperation()};

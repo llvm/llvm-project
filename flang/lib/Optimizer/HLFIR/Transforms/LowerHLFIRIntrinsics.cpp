@@ -18,6 +18,7 @@
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "mlir/IR/MLIRContext.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/Interfaces/CallInterfaces.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Pass/PassManager.h"
@@ -683,13 +684,35 @@ class IndexOpConversion : public HlfirIntrinsicConversion<hlfir::IndexOp> {
   }
 };
 
+/// Can \p assign finalize, deallocate, or assign to its left-hand side or
+/// its subobjects before it reads its right-hand side? This is the case for
+/// an allocatable or polymorphic left-hand side, and for a derived type with
+/// a finalizer, allocatable components, or components that may have a
+/// defined assignment.
+static bool mayAffectLhsBeforeReadingRhs(hlfir::AssignOp assign,
+                                         mlir::ModuleOp module) {
+  if (assign.isTemporaryLHS())
+    return false;
+  hlfir::Entity lhs{assign.getLhs()};
+  if (assign.isAllocatableAssignment() || lhs.isPolymorphic())
+    return true;
+  auto recordType =
+      mlir::dyn_cast<fir::RecordType>(lhs.getFortranElementType());
+  if (!recordType)
+    return false;
+  return !fir::factory::canAssignRecordWithCopy(recordType, module,
+                                                /*needFinalization=*/true);
+}
+
 /// Is \p use an operand of an operation that only reads it, and that accepts
 /// \p var in place of the hlfir.expr value of \p use?
 static bool isReadOnlyUseAcceptingVariable(mlir::OpOperand &use,
-                                           mlir::Value var) {
+                                           mlir::Value var,
+                                           mlir::ModuleOp module) {
   mlir::Operation *user = use.getOwner();
   if (auto assign = mlir::dyn_cast<hlfir::AssignOp>(user))
-    return &use == &assign.getRhsMutable();
+    return &use == &assign.getRhsMutable() &&
+           !mayAffectLhsBeforeReadingRhs(assign, module);
   return mlir::isa<hlfir::ConcatOp, hlfir::CmpCharOp, hlfir::CharTrimOp,
                    hlfir::IndexOp, hlfir::SetLengthOp, hlfir::CharExtremumOp>(
              user) &&
@@ -699,12 +722,15 @@ static bool isReadOnlyUseAcceptingVariable(mlir::OpOperand &use,
 /// Can \p op modify or deallocate the storage of \p var?
 static bool mayModifyOrFree(mlir::Operation *op, mlir::Value var,
                             fir::AliasAnalysis &aliasAnalysis) {
+  // A call may modify or deallocate the variable in ways that alias analysis
+  // does not see (e.g. through the descriptor of an allocatable).
+  if (op->walk([](mlir::CallOpInterface) {
+          return mlir::WalkResult::interrupt();
+        }).wasInterrupted())
+    return true;
   if (aliasAnalysis.getModRef(op, var).isMod())
     return true;
-  // AliasAnalysis::getModRef ignores deallocations, but a call that cannot
-  // modify the variable cannot deallocate it either.
-  if (mlir::isa<fir::CallOp>(op))
-    return false;
+  // AliasAnalysis::getModRef ignores deallocations.
   std::optional<llvm::SmallVector<mlir::MemoryEffects::EffectInstance>>
       effects = mlir::getEffectsRecursively(op);
   if (!effects)
@@ -718,17 +744,28 @@ static bool mayModifyOrFree(mlir::Operation *op, mlir::Value var,
       });
 }
 
+/// Maximum number of operations checked between an hlfir.as_expr copy and its
+/// last read. Beyond it, the copy is kept. This bounds the cost when many
+/// copies are read by the same operation.
+static constexpr unsigned maxOperationsScannedForCopyElision = 64;
+
 /// Remove hlfir.as_expr copies of scalar variables whose value is only read
 /// by operations that also accept the variable, when the variable cannot be
 /// modified or deallocated before the last of these reads. Such copies are
 /// notably yielded by hlfir.elemental for vector subscripted designators, and
 /// would otherwise require a temporary for each element once the
-/// hlfir.elemental is inlined. This is done before the intrinsic operations
-/// reading the copies are lowered to runtime calls.
+/// hlfir.elemental is inlined. Copies of VOLATILE or ASYNCHRONOUS variables
+/// are kept. This is done before the intrinsic operations reading the copies
+/// are lowered to runtime calls.
 static void elideScalarAsExprCopies(mlir::ModuleOp module) {
   llvm::SmallVector<hlfir::AsExprOp> candidates;
   module.walk([&](hlfir::AsExprOp asExpr) {
-    if (!asExpr.isMove() && hlfir::Entity{asExpr.getVar()}.isScalar())
+    hlfir::Entity var{asExpr.getVar()};
+    // Alias analysis relates a descriptor address to the descriptor, not to
+    // its target, so copies of box addresses are kept.
+    if (!asExpr.isMove() && var.isScalar() &&
+        !hlfir::isBoxAddressType(var.getType()) &&
+        !hlfir::mayBeVolatile(var, /*orAsynchronous=*/true))
       candidates.push_back(asExpr);
   });
   if (candidates.empty())
@@ -752,7 +789,7 @@ static void elideScalarAsExprCopies(mlir::ModuleOp module) {
         destroys.push_back(user);
         continue;
       }
-      if (!isReadOnlyUseAcceptingVariable(use, var) ||
+      if (!isReadOnlyUseAcceptingVariable(use, var, module) ||
           user->getBlock() != asExpr->getBlock()) {
         canElide = false;
         break;
@@ -762,9 +799,11 @@ static void elideScalarAsExprCopies(mlir::ModuleOp module) {
     }
     if (!canElide || !lastRead)
       continue;
+    unsigned scanned = 0;
     for (mlir::Operation *op = asExpr->getNextNode(); op != lastRead;
          op = op->getNextNode())
-      if (mayModifyOrFree(op, var, aliasAnalysis)) {
+      if (++scanned > maxOperationsScannedForCopyElision ||
+          mayModifyOrFree(op, var, aliasAnalysis)) {
         canElide = false;
         break;
       }

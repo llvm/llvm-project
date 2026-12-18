@@ -646,6 +646,12 @@ bool isSimplyContiguous(mlir::Value base, bool checkWhole = true);
 /// that is subject to the WHERE mask control.
 bool isInsideHlfirWhereMaskedExpression(mlir::Region &region);
 
+/// Return true if \p var may be VOLATILE, or ASYNCHRONOUS when
+/// \p orAsynchronous is set. \p var is followed back to its hlfir.declare.
+/// If it comes from any other producer, it is assumed to have these
+/// attributes.
+bool mayBeVolatile(hlfir::Entity var, bool orAsynchronous = false);
+
 } // namespace hlfir
 
 #endif // FORTRAN_OPTIMIZER_BUILDER_HLFIRTOOLS_H
