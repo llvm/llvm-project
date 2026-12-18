@@ -2573,7 +2573,7 @@ bool SchedGroup::canAddMI(const MachineInstr &MI) const {
       GroupsEnd += F.getNumOperandRegisters() + 1;
     }
     for (const MachineOperand &Operand :
-         make_range(MI.operands_begin(), MI.operands_begin() + GroupsEnd))
+         make_range(MI.operands_begin(), MI.operands_begin() + GroupsEnd)) {
       if (Operand.isReg()) {
         const TargetRegisterClass &RegClass =
             *TRI.getRegClassForOperandReg(MRI, Operand);
@@ -2592,6 +2592,7 @@ bool SchedGroup::canAddMI(const MachineInstr &MI) const {
         if (TRI.getRegSizeInBits(RegClass) > 64 && Operand.isDef())
           SGPR_big_def = true;
       }
+    }
 
     typedef std::underlying_type_t<SchedGroupMask> SGMask_t;
     SGMask_t InlineAsmMask = 0;
