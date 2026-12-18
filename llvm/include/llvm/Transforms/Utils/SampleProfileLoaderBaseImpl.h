@@ -240,6 +240,16 @@ protected:
   ErrorOr<uint64_t> getInstWeightImpl(const InstructionT &Inst);
   virtual ErrorOr<uint64_t> getProbeWeight(const InstructionT &Inst);
   ErrorOr<uint64_t> getBlockWeight(const BasicBlockT *BB);
+  /// Weight of \p BB if none of its instructions has a non-zero sample. By
+  /// default there is none.
+  virtual ErrorOr<uint64_t> getFallbackBlockWeight(const BasicBlockT *BB) {
+    return std::error_code();
+  }
+  /// Return the discriminator used to look up the samples of \p DIL.
+  static uint32_t getSampleLookupDiscriminator(const DILocation *DIL) {
+    return EnableFSDiscriminator ? DIL->getDiscriminator()
+                                 : DIL->getBaseDiscriminator();
+  }
   mutable DenseMap<const DILocation *, const FunctionSamples *>
       DILocation2SampleMap;
   virtual const FunctionSamples *
@@ -427,11 +437,7 @@ SampleProfileLoaderBaseImpl<BT>::getInstWeightImpl(const InstructionT &Inst) {
 
   const DILocation *DIL = DLoc;
   uint32_t LineOffset = FunctionSamples::getOffset(DIL);
-  uint32_t Discriminator;
-  if (EnableFSDiscriminator)
-    Discriminator = DIL->getDiscriminator();
-  else
-    Discriminator = DIL->getBaseDiscriminator();
+  uint32_t Discriminator = getSampleLookupDiscriminator(DIL);
 
   ErrorOr<uint64_t> R = FS->findSamplesAt(LineOffset, Discriminator);
   if (R) {
@@ -530,6 +536,9 @@ SampleProfileLoaderBaseImpl<BT>::getBlockWeight(const BasicBlockT *BB) {
       HasWeight = true;
     }
   }
+  if (!HasWeight || Max == 0)
+    if (ErrorOr<uint64_t> W = getFallbackBlockWeight(BB))
+      return W;
   return HasWeight ? ErrorOr<uint64_t>(Max) : std::error_code();
 }
 

@@ -342,6 +342,11 @@ protected:
   std::vector<Function *> buildFunctionOrder(Module &M, LazyCallGraph &CG);
   std::unique_ptr<ProfiledCallGraph> buildProfiledCallGraph(Module &M);
   void generateMDProfMetadata(Function &F);
+  ErrorOr<uint64_t> getFallbackBlockWeight(const BasicBlock *BB) override;
+  uint64_t getNonInlinedCallWeight(const CallBase &CB,
+                                   const FunctionSamples &CalleeFS);
+  uint64_t getCalleeEntryCount(const CallBase &CB,
+                               const FunctionSamples &CalleeFS);
   bool rejectHighStalenessProfile(Module &M, ProfileSummaryInfo *PSI,
                                   const SampleProfileMap &Profiles);
   void removePseudoProbeInstsDiscriminator(Module &M);
@@ -464,6 +469,76 @@ void SampleProfileLoaderBaseImpl<Function>::computeDominanceAndLoopInfo(
 }
 } // namespace llvm
 
+/// A direct call inlined in the (non-CS) profile but not by the sample loader
+/// has no weight of its own in the head and hybrid modes. If nothing else in
+/// \p BB has a non-zero sample, estimate the block weight from such calls.
+ErrorOr<uint64_t>
+SampleProfileLoader::getFallbackBlockWeight(const BasicBlock *BB) {
+  // Only the head and hybrid modes estimate a weight; in the zero mode the
+  // call itself already weighs 0 (see getInstWeight). CS and probe-based
+  // profiles do not give such a call 0, so they need no estimate.
+  NonInlinedCallWeightKind Kind = Opts.sample_profile_noninlined_call_weight;
+  if (FunctionSamples::ProfileIsProbeBased || FunctionSamples::ProfileIsCS ||
+      (Kind != NonInlinedCallWeightKind::Head &&
+       Kind != NonInlinedCallWeightKind::Hybrid))
+    return std::error_code();
+  std::optional<uint64_t> Max;
+  for (const Instruction &I : *BB) {
+    const auto *CB = dyn_cast<CallBase>(&I);
+    if (!CB || isa<IntrinsicInst>(CB) || CB->isIndirectCall())
+      continue;
+    if (const FunctionSamples *CalleeFS = findCalleeFunctionSamples(*CB))
+      Max = std::max(Max.value_or(0), getNonInlinedCallWeight(*CB, *CalleeFS));
+  }
+  if (!Max)
+    return std::error_code();
+  return *Max;
+}
+
+/// Estimate the call count of \p CB from its inlined instance \p CalleeFS.
+uint64_t
+SampleProfileLoader::getNonInlinedCallWeight(const CallBase &CB,
+                                             const FunctionSamples &CalleeFS) {
+  if (Opts.sample_profile_noninlined_call_weight ==
+      NonInlinedCallWeightKind::Hybrid)
+    return getCalleeEntryCount(CB, CalleeFS);
+  return CalleeFS.getHeadSamplesEstimate();
+}
+
+/// Estimate the call count of \p CB as the minimum non-zero count, in the
+/// inlined instance \p CalleeFS, of the callee's entry block (which runs once
+/// per call). A line shared with a loop can only be larger, and a 0 means the
+/// line was off the entry path in the profiled binary. Fall back to the head
+/// samples estimate if there is no such count.
+uint64_t
+SampleProfileLoader::getCalleeEntryCount(const CallBase &CB,
+                                         const FunctionSamples &CalleeFS) {
+  const Function *Callee = CB.getCalledFunction();
+  if (!Callee || Callee->isDeclaration())
+    return CalleeFS.getHeadSamplesEstimate();
+  std::optional<uint64_t> Min;
+  for (const Instruction &I : Callee->getEntryBlock()) {
+    const DILocation *DIL = I.getDebugLoc();
+    if (!DIL || DIL->getLine() == 0 ||
+        isa<UncondBrInst, CondBrInst, IntrinsicInst, PHINode>(I))
+      continue;
+    const FunctionSamples *FS =
+        DIL->getInlinedAt()
+            ? CalleeFS.findFunctionSamples(DIL, Reader->getRemapper(),
+                                           &FuncNameToProfNameMap)
+            : &CalleeFS;
+    if (!FS)
+      continue;
+    ErrorOr<uint64_t> R = FS->findSamplesAt(FunctionSamples::getOffset(DIL),
+                                            getSampleLookupDiscriminator(DIL));
+    if (R && R.get())
+      Min = Min ? std::min(*Min, R.get()) : R.get();
+  }
+  if (!Min)
+    return CalleeFS.getHeadSamplesEstimate();
+  return *Min;
+}
+
 ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
   if (FunctionSamples::ProfileIsProbeBased)
     return getProbeWeight(Inst);
@@ -480,14 +555,19 @@ ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
 
   // For non-CS profile, if a direct call/invoke instruction is inlined in
   // profile (findCalleeFunctionSamples returns non-empty result), but not
-  // inlined here, it means that the inlined callsite has no sample, thus the
-  // call instruction should have 0 count.
+  // inlined here, its samples are in the inlined instance, not at the call.
+  // With -sample-profile-noninlined-call-weight=zero the call gets 0;
+  // otherwise it has no weight of its own, and getFallbackBlockWeight may
+  // estimate the block weight from the inlined instance.
   // For CS profile, the callsite count of previously inlined callees is
   // populated with the entry count of the callees.
   if (!FunctionSamples::ProfileIsCS)
     if (const auto *CB = dyn_cast<CallBase>(&Inst))
       if (!CB->isIndirectCall() && findCalleeFunctionSamples(*CB))
-        return 0;
+        return Opts.sample_profile_noninlined_call_weight ==
+                       NonInlinedCallWeightKind::Zero
+                   ? ErrorOr<uint64_t>(0)
+                   : std::error_code();
 
   return getInstWeightImpl(Inst);
 }
