@@ -22,11 +22,10 @@
 #include <vector>
 
 namespace llvm {
-class AllocaInst;
-class BitVector;
-class CalleeSavedInfo;
-class MachineFunction;
-class RegScavenger;
+  class BitVector;
+  class CalleeSavedInfo;
+  class MachineFunction;
+  class RegScavenger;
 
 namespace TargetStackID {
 enum Value {
@@ -482,13 +481,6 @@ public:
 
   /// Returns the StackID that scalable vectors should be associated with.
   virtual TargetStackID::Value getStackIDForScalableVectors() const {
-    return TargetStackID::Default;
-  }
-
-  /// Returns the StackID of the frame object for the alloca \p AI, or Default
-  /// to let its type decide. A target returns NoAlloc for an alloca it
-  /// allocates itself, outside the stack frame.
-  virtual TargetStackID::Value getStackIDForAlloca(const AllocaInst &AI) const {
     return TargetStackID::Default;
   }
 

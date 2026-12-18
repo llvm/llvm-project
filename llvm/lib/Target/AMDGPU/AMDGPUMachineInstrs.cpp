@@ -31,11 +31,3 @@ bool VLoadStoreIdxInst::isSupportedBitWidth(unsigned Bits) {
   return AMDGPU::getVLdStIdxOpcodeInfoByKey(Bits, /*IsStore=*/false,
                                             /*IsGPRIdx=*/false) != nullptr;
 }
-
-MachineMemOperand *VGPRLifetimeInst::getMemOperand(MachineFunction &MF,
-                                                   unsigned Offset,
-                                                   unsigned Size) {
-  return MF.getMachineMemOperand(MachinePointerInfo(AMDGPUAS::VGPR, Offset),
-                                 MachineMemOperand::MOStore,
-                                 LocationSize::precise(Size), Align(4));
-}

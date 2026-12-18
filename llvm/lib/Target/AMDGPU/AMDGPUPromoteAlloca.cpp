@@ -180,8 +180,8 @@ public:
   }
 };
 
-static unsigned getMaxVGPRs(unsigned LDSBytes, const TargetMachine &TM,
-                            const Function &F) {
+static unsigned computeMaxVGPRs(unsigned LDSBytes, const TargetMachine &TM,
+                                const Function &F) {
   const GCNSubtarget &ST = TM.getSubtarget<GCNSubtarget>(F);
 
   unsigned DynamicVGPRBlockSize = AMDGPU::getDynamicVGPRBlockSize(F);
@@ -353,7 +353,7 @@ bool AMDGPUPromoteAllocaImpl::run(Function &F, bool PromoteToLDS) {
     return false;
 
   bool SufficientLDS = PromoteToLDS && hasSufficientLocalMem(F);
-  MaxVGPRs = IsAMDGCN ? getMaxVGPRs(CurrentLocalMemUsage, TM, F) : 128;
+  MaxVGPRs = IsAMDGCN ? computeMaxVGPRs(CurrentLocalMemUsage, TM, F) : 128;
   setFunctionLimits(F);
 
   unsigned VectorizationBudget =

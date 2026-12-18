@@ -74,7 +74,7 @@ define void @store_i32_align1(ptr addrspace(13) inreg %p, i32 %v) {
 
 ; An object that does not fit the registers the function can have is an
 ; error, like too much LDS.
-; CHECK: error: {{.*}}vector registers for address space 13 objects (2048) exceeds limit (192) in function 'too_big'
+; CHECK: error: {{.*}}vector registers for address space 13 objects (2049) exceeds limit (192) in function 'too_big'
 define void @too_big(i32 inreg %i, i32 %v) {
   %obj = alloca [2048 x i32], align 4, addrspace(13)
   %p = getelementptr i32, ptr addrspace(13) %obj, i32 %i
@@ -83,7 +83,7 @@ define void @too_big(i32 inreg %i, i32 %v) {
 }
 
 ; Sizes and offsets past 32 bits do not wrap around.
-; CHECK: error: {{.*}}vector registers for address space 13 objects (1073741824) exceeds limit (192) in function 'huge_size'
+; CHECK: error: {{.*}}vector registers for address space 13 objects (1073741825) exceeds limit (192) in function 'huge_size'
 define i32 @huge_size(i32 inreg %i, i32 %v) {
   %obj = alloca [1073741824 x i32], align 4, addrspace(13)
   %p = getelementptr i32, ptr addrspace(13) %obj, i32 %i
@@ -97,6 +97,38 @@ define i32 @huge_size(i32 inreg %i, i32 %v) {
 define void @huge_align(i32 %v) {
   %obj = alloca i32, align 4294967296, addrspace(13)
   store i32 %v, ptr addrspace(13) %obj
+  ret void
+}
+
+; Without optimization the lifetime markers are dropped, so objects live through
+; the whole function and cannot share registers. These two fit when optimized.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (241) exceeds limit (192) in function 'disjoint_lifetimes_optnone'
+define void @disjoint_lifetimes_optnone(i32 inreg %i, i32 %v) noinline optnone {
+  %a = alloca [120 x i32], align 4, addrspace(13)
+  %b = alloca [120 x i32], align 4, addrspace(13)
+  call void @llvm.lifetime.start.p13(ptr addrspace(13) %a)
+  %pa = getelementptr i32, ptr addrspace(13) %a, i32 %i
+  store i32 %v, ptr addrspace(13) %pa
+  call void @llvm.lifetime.end.p13(ptr addrspace(13) %a)
+  call void @llvm.lifetime.start.p13(ptr addrspace(13) %b)
+  %pb = getelementptr i32, ptr addrspace(13) %b, i32 %i
+  store i32 %v, ptr addrspace(13) %pb
+  call void @llvm.lifetime.end.p13(ptr addrspace(13) %b)
+  ret void
+}
+
+; The count covers every object, including those that do not fit.
+; CHECK: error: {{.*}}vector registers for address space 13 objects (361) exceeds limit (192) in function 'three_too_many'
+define void @three_too_many(i32 inreg %i, i32 %v) {
+  %a = alloca [120 x i32], align 4, addrspace(13)
+  %b = alloca [120 x i32], align 4, addrspace(13)
+  %c = alloca [120 x i32], align 4, addrspace(13)
+  %pa = getelementptr i32, ptr addrspace(13) %a, i32 %i
+  store i32 %v, ptr addrspace(13) %pa
+  %pb = getelementptr i32, ptr addrspace(13) %b, i32 %i
+  store i32 %v, ptr addrspace(13) %pb
+  %pc = getelementptr i32, ptr addrspace(13) %c, i32 %i
+  store i32 %v, ptr addrspace(13) %pc
   ret void
 }
 

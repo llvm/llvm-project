@@ -8159,17 +8159,13 @@ void SelectionDAGBuilder::visitIntrinsicCall(const CallInst &I,
   case Intrinsic::lifetime_start:
   case Intrinsic::lifetime_end: {
     bool IsStart = (Intrinsic == Intrinsic::lifetime_start);
+    // Stack coloring is not enabled in O0, discard region information.
+    if (TM.getOptLevel() == CodeGenOptLevel::None)
+      return;
+
     const AllocaInst *LifetimeObject = dyn_cast<AllocaInst>(I.getArgOperand(0));
     if (!LifetimeObject)
       return;
-
-    // Stack coloring is not enabled in O0, discard region information, except
-    // for an object the target allocates itself, outside the stack frame.
-    if (TM.getOptLevel() == CodeGenOptLevel::None &&
-        DAG.getSubtarget().getFrameLowering()->getStackIDForAlloca(
-            *LifetimeObject) != TargetStackID::NoAlloc) {
-      return;
-    }
 
     // First check that the Alloca is static, otherwise it won't have a
     // valid frame index.

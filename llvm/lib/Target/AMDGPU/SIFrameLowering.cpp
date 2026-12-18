@@ -17,7 +17,6 @@
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
-#include "llvm/IR/Instructions.h"
 #include "llvm/Support/LEB128.h"
 #include "llvm/Target/TargetMachine.h"
 
@@ -1109,14 +1108,6 @@ void SIFrameLowering::emitEntryFunctionScratchRsrcRegSetup(
       .addImm(0)
       .addReg(ScratchRsrcReg, RegState::ImplicitDefine);
   Addc->getOperand(3).setIsDead(); // Mark SCC as dead.
-}
-
-// AMDGPUAllocateVGPRObjects gives an object in the VGPR address space its
-// registers.
-TargetStackID::Value
-SIFrameLowering::getStackIDForAlloca(const AllocaInst &AI) const {
-  return AI.getAddressSpace() == AMDGPUAS::VGPR ? TargetStackID::NoAlloc
-                                                : TargetStackID::Default;
 }
 
 bool SIFrameLowering::isSupportedStackID(TargetStackID::Value ID) const {

@@ -98,12 +98,13 @@ AMDGPUPrivateObjectVGPRsImpl::buildMarker(MachineBasicBlock &MBB,
   const PrivateObject &Obj = Objects[Object];
   unsigned Opc =
       IsStart ? AMDGPU::VGPR_LIFETIME_START : AMDGPU::VGPR_LIFETIME_END;
-  MachineInstr *Marker =
-      BuildMI(MBB, I, DebugLoc(), TII.get(Opc))
-          .addImm(Obj.Offset)
-          .addImm(Obj.Size)
-          .addMemOperand(AMDGPUMI::VGPRLifetimeInst::getMemOperand(
-              MF, Obj.Offset, Obj.Size));
+  MachineInstr *Marker = BuildMI(MBB, I, DebugLoc(), TII.get(Opc))
+                             .addImm(Obj.Offset)
+                             .addImm(Obj.Size)
+                             .addMemOperand(MF.getMachineMemOperand(
+                                 MachinePointerInfo(AMDGPUAS::VGPR, Obj.Offset),
+                                 MachineMemOperand::MOStore,
+                                 LocationSize::precise(Obj.Size), Align(4)));
   if (LIS)
     LIS->InsertMachineInstrInMaps(*Marker);
   return Marker;

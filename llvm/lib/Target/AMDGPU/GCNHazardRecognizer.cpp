@@ -2923,8 +2923,9 @@ bool GCNHazardRecognizer::hasWMMAToVALURegOverlap(
   if (Src2->isReg())
     WMMARegs.push_back(Src2->getReg());
 
+  const bool IsLifetimeStart = isVGPRLifetimeStart(MI);
   for (const MachineOperand &ValuDef : MI.all_defs()) {
-    if (ValuDef.isImplicit() && !isVGPRLifetimeStart(MI))
+    if (ValuDef.isImplicit() && !IsLifetimeStart)
       continue;
     Register VDstReg = ValuDef.getReg();
     for (Register WMMAReg : WMMARegs) {

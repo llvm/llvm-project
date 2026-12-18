@@ -848,12 +848,13 @@ define void @escapes() {
   ret void
 }
 
-; Without optimization the markers still bound the objects' lifetimes, so
-; these two share registers.
+; Without optimization the lifetime markers are dropped, so these two live
+; through the whole function and do not share registers.
 define void @optnone(i32 inreg %i, i32 %v) noinline optnone {
 ; GFX12-SDAG-LABEL: optnone:
 ; GFX12-SDAG:       ; %bb.0:
 ; GFX12-SDAG-NEXT:    ; VGPR lifetime start: v[1:4]
+; GFX12-SDAG-NEXT:    ; VGPR lifetime start: v[5:8]
 ; GFX12-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_expcnt 0x0
 ; GFX12-SDAG-NEXT:    s_wait_samplecnt 0x0
@@ -868,20 +869,20 @@ define void @optnone(i32 inreg %i, i32 %v) noinline optnone {
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s2, s1
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
-; GFX12-SDAG-NEXT:    ; VGPR lifetime end: v[1:4]
-; GFX12-SDAG-NEXT:    ; VGPR lifetime start: v[1:4]
-; GFX12-SDAG-NEXT:    s_mov_b32 s2, 4
+; GFX12-SDAG-NEXT:    s_mov_b32 s2, 20
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_add_co_i32 s0, s2, s0
 ; GFX12-SDAG-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-SDAG-NEXT:    s_lshr_b32 m0, s0, s1
 ; GFX12-SDAG-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-SDAG-NEXT:    ; VGPR lifetime end: v[1:4]
+; GFX12-SDAG-NEXT:    ; VGPR lifetime end: v[5:8]
 ; GFX12-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-GISEL-LABEL: optnone:
 ; GFX12-GISEL:       ; %bb.0:
 ; GFX12-GISEL-NEXT:    ; VGPR lifetime start: v[1:4]
+; GFX12-GISEL-NEXT:    ; VGPR lifetime start: v[5:8]
 ; GFX12-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_expcnt 0x0
 ; GFX12-GISEL-NEXT:    s_wait_samplecnt 0x0
@@ -896,20 +897,20 @@ define void @optnone(i32 inreg %i, i32 %v) noinline optnone {
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s2, s1
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
-; GFX12-GISEL-NEXT:    ; VGPR lifetime end: v[1:4]
-; GFX12-GISEL-NEXT:    ; VGPR lifetime start: v[1:4]
-; GFX12-GISEL-NEXT:    s_mov_b32 s2, 4
+; GFX12-GISEL-NEXT:    s_mov_b32 s2, 20
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_add_co_u32 s0, s2, s0
 ; GFX12-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
 ; GFX12-GISEL-NEXT:    s_lshr_b32 m0, s0, s1
 ; GFX12-GISEL-NEXT:    v_movreld_b32_e32 v0, v0
 ; GFX12-GISEL-NEXT:    ; VGPR lifetime end: v[1:4]
+; GFX12-GISEL-NEXT:    ; VGPR lifetime end: v[5:8]
 ; GFX12-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX942-SDAG-LABEL: optnone:
 ; GFX942-SDAG:       ; %bb.0:
 ; GFX942-SDAG-NEXT:    ; VGPR lifetime start: v[1:4]
+; GFX942-SDAG-NEXT:    ; VGPR lifetime start: v[5:8]
 ; GFX942-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-SDAG-NEXT:    s_mov_b32 s1, 2
 ; GFX942-SDAG-NEXT:    s_lshl_b32 s0, s0, s1
@@ -919,20 +920,20 @@ define void @optnone(i32 inreg %i, i32 %v) noinline optnone {
 ; GFX942-SDAG-NEXT:    s_set_gpr_idx_on s2, gpr_idx(DST)
 ; GFX942-SDAG-NEXT:    v_mov_b32_e32 v0, v0
 ; GFX942-SDAG-NEXT:    s_set_gpr_idx_off
-; GFX942-SDAG-NEXT:    ; VGPR lifetime end: v[1:4]
-; GFX942-SDAG-NEXT:    ; VGPR lifetime start: v[1:4]
-; GFX942-SDAG-NEXT:    s_mov_b32 s2, 4
+; GFX942-SDAG-NEXT:    s_mov_b32 s2, 20
 ; GFX942-SDAG-NEXT:    s_add_i32 s0, s2, s0
 ; GFX942-SDAG-NEXT:    s_lshr_b32 s0, s0, s1
 ; GFX942-SDAG-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
 ; GFX942-SDAG-NEXT:    v_mov_b32_e32 v0, v0
 ; GFX942-SDAG-NEXT:    s_set_gpr_idx_off
 ; GFX942-SDAG-NEXT:    ; VGPR lifetime end: v[1:4]
+; GFX942-SDAG-NEXT:    ; VGPR lifetime end: v[5:8]
 ; GFX942-SDAG-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX942-GISEL-LABEL: optnone:
 ; GFX942-GISEL:       ; %bb.0:
 ; GFX942-GISEL-NEXT:    ; VGPR lifetime start: v[1:4]
+; GFX942-GISEL-NEXT:    ; VGPR lifetime start: v[5:8]
 ; GFX942-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX942-GISEL-NEXT:    s_mov_b32 s1, 2
 ; GFX942-GISEL-NEXT:    s_lshl_b32 s0, s0, s1
@@ -942,15 +943,14 @@ define void @optnone(i32 inreg %i, i32 %v) noinline optnone {
 ; GFX942-GISEL-NEXT:    s_set_gpr_idx_on s2, gpr_idx(DST)
 ; GFX942-GISEL-NEXT:    v_mov_b32_e32 v0, v0
 ; GFX942-GISEL-NEXT:    s_set_gpr_idx_off
-; GFX942-GISEL-NEXT:    ; VGPR lifetime end: v[1:4]
-; GFX942-GISEL-NEXT:    ; VGPR lifetime start: v[1:4]
-; GFX942-GISEL-NEXT:    s_mov_b32 s2, 4
+; GFX942-GISEL-NEXT:    s_mov_b32 s2, 20
 ; GFX942-GISEL-NEXT:    s_add_u32 s0, s2, s0
 ; GFX942-GISEL-NEXT:    s_lshr_b32 s0, s0, s1
 ; GFX942-GISEL-NEXT:    s_set_gpr_idx_on s0, gpr_idx(DST)
 ; GFX942-GISEL-NEXT:    v_mov_b32_e32 v0, v0
 ; GFX942-GISEL-NEXT:    s_set_gpr_idx_off
 ; GFX942-GISEL-NEXT:    ; VGPR lifetime end: v[1:4]
+; GFX942-GISEL-NEXT:    ; VGPR lifetime end: v[5:8]
 ; GFX942-GISEL-NEXT:    s_setpc_b64 s[30:31]
   %a = alloca [4 x i32], align 4, addrspace(13)
   %b = alloca [4 x i32], align 4, addrspace(13)

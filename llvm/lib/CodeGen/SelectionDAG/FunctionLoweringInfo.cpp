@@ -160,15 +160,12 @@ void FunctionLoweringInfo::set(const Function &fn, MachineFunction &mf,
                                                               false, AI);
           }
 
-          // The target may allocate the object itself. Otherwise, scalable
-          // vectors and structures that contain scalable vectors may need a
-          // special StackID to distinguish them from other (fixed size) stack
-          // objects.
-          TargetStackID::Value StackID = TFI->getStackIDForAlloca(*AI);
-          if (StackID == TargetStackID::Default && AllocaSize.isScalable())
-            StackID = TFI->getStackIDForScalableVectors();
-          if (StackID != TargetStackID::Default)
-            MF->getFrameInfo().setStackID(FrameIndex, StackID);
+          // Scalable vectors and structures that contain scalable vectors may
+          // need a special StackID to distinguish them from other (fixed size)
+          // stack objects.
+          if (AllocaSize.isScalable())
+            MF->getFrameInfo().setStackID(FrameIndex,
+                                          TFI->getStackIDForScalableVectors());
 
           StaticAllocaMap[AI] = FrameIndex;
           // Update the catch handler information.

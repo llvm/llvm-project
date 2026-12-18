@@ -55,6 +55,7 @@ public:
   bool run();
 
 private:
+  std::optional<unsigned> getObjectOfFrameIndex(int FI) const;
   unsigned getObject(const MachineInstr &Marker) const;
   void buildMarker(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
                    const DebugLoc &DL, bool IsStart, unsigned Object);
@@ -81,7 +82,9 @@ private:
   BitVector Unavailable;
 
   SmallVector<VGPRObject> Objects;
-  DenseMap<int, unsigned> ObjectOfFrameIndex;
+  // The object of each frame index that is one. Fixed objects, whose indices
+  // are negative, never are.
+  SmallVector<std::optional<unsigned>> ObjectOfFrameIndex;
   DenseMap<const MachineBasicBlock *, BitVector> LiveIn;
   // For each object, the objects that are live at some point where it is.
   SmallVector<BitVector> Interference;
@@ -89,10 +92,17 @@ private:
 
 } // end anonymous namespace
 
+std::optional<unsigned>
+AMDGPUAllocateVGPRObjectsImpl::getObjectOfFrameIndex(int FI) const {
+  if (FI < 0)
+    return std::nullopt;
+  return ObjectOfFrameIndex[FI];
+}
+
 // Until the objects are placed, their markers name them by frame index.
 unsigned
 AMDGPUAllocateVGPRObjectsImpl::getObject(const MachineInstr &Marker) const {
-  return ObjectOfFrameIndex.at(Marker.getOperand(0).getIndex());
+  return *getObjectOfFrameIndex(Marker.getOperand(0).getIndex());
 }
 
 void AMDGPUAllocateVGPRObjectsImpl::buildMarker(MachineBasicBlock &MBB,
@@ -151,16 +161,17 @@ void AMDGPUAllocateVGPRObjectsImpl::convertMarkers() {
 
       if (!MI.isLifetimeMarker())
         continue;
-      auto It = ObjectOfFrameIndex.find(MI.getOperand(0).getIndex());
-      if (It == ObjectOfFrameIndex.end())
+      std::optional<unsigned> Object =
+          getObjectOfFrameIndex(MI.getOperand(0).getIndex());
+      if (!Object)
         continue;
 
       // An object with no registers needs no live range.
-      if (Objects[It->second].Size != 0) {
+      if (Objects[*Object].Size != 0) {
         bool IsStart = MI.getOpcode() == TargetOpcode::LIFETIME_START;
         if (IsStart)
-          HasStart.set(It->second);
-        buildMarker(MBB, MI, MI.getDebugLoc(), IsStart, It->second);
+          HasStart.set(*Object);
+        buildMarker(MBB, MI, MI.getDebugLoc(), IsStart, *Object);
       }
       MI.eraseFromParent();
     }
@@ -232,16 +243,19 @@ void AMDGPUAllocateVGPRObjectsImpl::computeInterference() {
 }
 
 // The lowest suitably aligned offset at which the object takes no unavailable
-// register and overlaps no placed object it interferes with. If there is none,
-// the object does not fit below the returned offset plus its size.
+// register and overlaps no placed object it interferes with. It may be past
+// the registers the function can use, so that the limit error counts what all
+// objects need.
 uint64_t
 AMDGPUAllocateVGPRObjectsImpl::findOffset(unsigned Object,
                                           ArrayRef<unsigned> Placed) const {
   const VGPRObject &Obj = Objects[Object];
   uint64_t Offset = 0;
-  while (Offset + Obj.Size <= 4 * uint64_t(NumVGPRs)) {
+  while (true) {
     uint64_t Next = Offset;
-    int Reg = Unavailable.find_first_in(Offset / 4, (Offset + Obj.Size) / 4);
+    int Reg = Unavailable.find_first_in(
+        std::min<uint64_t>(Offset / 4, NumVGPRs),
+        std::min<uint64_t>((Offset + Obj.Size) / 4, NumVGPRs));
     if (Reg != -1) {
       Next = alignTo(4 * uint64_t(Reg + 1), Obj.Alignment);
     } else {
@@ -256,10 +270,9 @@ AMDGPUAllocateVGPRObjectsImpl::findOffset(unsigned Object,
       }
     }
     if (Next == Offset)
-      break;
+      return Offset;
     Offset = Next;
   }
-  return Offset;
 }
 
 // First fit, largest first. The wave owns every register up to the last one
@@ -403,19 +416,27 @@ void AMDGPUAllocateVGPRObjectsImpl::rewrite() {
       for (MachineOperand &MO : MI.operands()) {
         if (!MO.isFI())
           continue;
-        auto It = ObjectOfFrameIndex.find(MO.getIndex());
-        if (It == ObjectOfFrameIndex.end())
+        std::optional<unsigned> Object = getObjectOfFrameIndex(MO.getIndex());
+        if (!Object)
           continue;
         // The debug info cannot describe an object in registers yet.
         if (MI.isDebugInstr())
           MO.ChangeToRegister(Register(), /*isDef=*/false);
         else
-          MO.ChangeToImmediate(Objects[It->second].Offset);
+          MO.ChangeToImmediate(Objects[*Object].Offset);
       }
 
+      // A store of the whole object that names no IR value. Objects that
+      // share registers are different allocas, which alias analysis takes to
+      // be disjoint, and until AMDGPUPrivateObjectVGPRs gives the markers
+      // registers nothing else keeps one object's end before the next one's
+      // start.
       if (const auto *Marker = dyn_cast<AMDGPUMI::VGPRLifetimeInst>(&MI)) {
-        MI.addMemOperand(MF, AMDGPUMI::VGPRLifetimeInst::getMemOperand(
-                                 MF, Marker->getOffset(), Marker->getSize()));
+        MI.addMemOperand(
+            MF, MF.getMachineMemOperand(
+                    MachinePointerInfo(AMDGPUAS::VGPR, Marker->getOffset()),
+                    MachineMemOperand::MOStore,
+                    LocationSize::precise(Marker->getSize()), Align(4)));
       }
     }
   }
@@ -423,11 +444,10 @@ void AMDGPUAllocateVGPRObjectsImpl::rewrite() {
   MachineFrameInfo &MFI = MF.getFrameInfo();
   for (const VGPRObject &Obj : Objects)
     MFI.RemoveStackObject(Obj.FrameIndex);
-  erase_if(MF.getVariableDbgInfo(),
-           [&](const MachineFunction::VariableDbgInfo &VI) {
-             return VI.inStackSlot() &&
-                    ObjectOfFrameIndex.contains(VI.getStackSlot());
-           });
+  erase_if(
+      MF.getVariableDbgInfo(), [&](const MachineFunction::VariableDbgInfo &VI) {
+        return VI.inStackSlot() && getObjectOfFrameIndex(VI.getStackSlot());
+      });
 }
 
 bool AMDGPUAllocateVGPRObjectsImpl::run() {
@@ -435,6 +455,7 @@ bool AMDGPUAllocateVGPRObjectsImpl::run() {
     return false;
 
   MachineFrameInfo &MFI = MF.getFrameInfo();
+  ObjectOfFrameIndex.resize(MFI.getObjectIndexEnd());
   for (int FI : seq(MFI.getObjectIndexBegin(), MFI.getObjectIndexEnd())) {
     const AllocaInst *Alloca = MFI.getObjectAllocation(FI);
     if (MFI.isDeadObjectIndex(FI) || !Alloca ||

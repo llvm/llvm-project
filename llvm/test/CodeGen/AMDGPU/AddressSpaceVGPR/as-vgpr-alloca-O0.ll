@@ -2,17 +2,16 @@
 ; RUN: llc -O0 -global-isel=0 -mtriple=amdgpu12.00-- < %s | FileCheck %s
 ; RUN: llc -O0 -global-isel=1 -mtriple=amdgpu12.00-- < %s | FileCheck %s
 
-; Without optimization, instruction selection still keeps the lifetime markers
-; of allocas outside the alloca address space. These two objects only fit if
-; they share registers.
+; Without optimization the lifetime markers are dropped, so objects live
+; through the whole function and do not share registers.
 define void @disjoint_lifetimes(i32 inreg %i, i32 %v) {
 ; CHECK-LABEL: disjoint_lifetimes:
-; CHECK:    ; VGPR lifetime start: v[1:120]
-; CHECK:    ; VGPR lifetime end: v[1:120]
-; CHECK:    ; VGPR lifetime start: v[1:120]
-; CHECK:    ; VGPR lifetime end: v[1:120]
-  %a = alloca [120 x i32], align 4, addrspace(13)
-  %b = alloca [120 x i32], align 4, addrspace(13)
+; CHECK:    ; VGPR lifetime start: v[1:4]
+; CHECK:    ; VGPR lifetime start: v[5:8]
+; CHECK:    ; VGPR lifetime end: v[1:4]
+; CHECK:    ; VGPR lifetime end: v[5:8]
+  %a = alloca [4 x i32], align 4, addrspace(13)
+  %b = alloca [4 x i32], align 4, addrspace(13)
   call void @llvm.lifetime.start.p13(ptr addrspace(13) %a)
   %pa = getelementptr i32, ptr addrspace(13) %a, i32 %i
   store i32 %v, ptr addrspace(13) %pa
@@ -22,4 +21,21 @@ define void @disjoint_lifetimes(i32 inreg %i, i32 %v) {
   store i32 %v, ptr addrspace(13) %pb
   call void @llvm.lifetime.end.p13(ptr addrspace(13) %b)
   ret void
+}
+
+declare void @ext()
+
+; An object live across a call is copied out before it and back after it.
+define i32 @live_across_call(i32 inreg %i, i32 %v) {
+; CHECK-LABEL: live_across_call:
+; CHECK:    ; VGPR lifetime start: v[1:4]
+; CHECK:    ; VGPR lifetime end: v[1:4]
+; CHECK:    ; VGPR lifetime start: v[1:4]
+; CHECK:    ; VGPR lifetime end: v[1:4]
+  %a = alloca [4 x i32], align 4, addrspace(13)
+  %pa = getelementptr i32, ptr addrspace(13) %a, i32 %i
+  store i32 %v, ptr addrspace(13) %pa
+  call void @ext()
+  %x = load i32, ptr addrspace(13) %pa
+  ret i32 %x
 }

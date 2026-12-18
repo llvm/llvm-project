@@ -1043,15 +1043,14 @@ int IRTranslatorImpl::getOrCreateFrameIndex(const AllocaInst &AI) {
   int &FI = MapEntry->second;
   FI = MF->getFrameInfo().CreateStackObject(Size, AI.getAlign(), false, &AI);
 
-  // The target may allocate the object itself. Otherwise, scalable vectors and
-  // structures that contain scalable vectors may need a special StackID to
-  // distinguish them from other (fixed size) stack objects.
-  const TargetFrameLowering *TFI = MF->getSubtarget().getFrameLowering();
-  TargetStackID::Value StackID = TFI->getStackIDForAlloca(AI);
-  if (StackID == TargetStackID::Default && TySize.isScalable())
-    StackID = TFI->getStackIDForScalableVectors();
-  if (StackID != TargetStackID::Default)
+  // Scalable vectors and structures that contain scalable vectors may
+  // need a special StackID to distinguish them from other (fixed size)
+  // stack objects.
+  if (TySize.isScalable()) {
+    auto StackID =
+        MF->getSubtarget().getFrameLowering()->getStackIDForScalableVectors();
     MF->getFrameInfo().setStackID(FI, StackID);
+  }
 
   return FI;
 }
@@ -3089,21 +3088,17 @@ bool IRTranslatorImpl::translateKnownIntrinsic(const CallInst &CI,
     break;
   case Intrinsic::lifetime_start:
   case Intrinsic::lifetime_end: {
-    const AllocaInst *AI = dyn_cast<AllocaInst>(CI.getArgOperand(0));
-    if (!AI || !AI->isStaticAlloca())
+    // No stack colouring in O0, discard region information.
+    if (MF->getTarget().getOptLevel() == CodeGenOptLevel::None ||
+        MF->getFunction().hasOptNone())
       return true;
-
-    // No stack colouring in O0, discard region information, except for an
-    // object the target allocates itself, outside the stack frame.
-    if ((MF->getTarget().getOptLevel() == CodeGenOptLevel::None ||
-         MF->getFunction().hasOptNone()) &&
-        MF->getSubtarget().getFrameLowering()->getStackIDForAlloca(*AI) !=
-            TargetStackID::NoAlloc) {
-      return true;
-    }
 
     unsigned Op = ID == Intrinsic::lifetime_start ? TargetOpcode::LIFETIME_START
                                                   : TargetOpcode::LIFETIME_END;
+
+    const AllocaInst *AI = dyn_cast<AllocaInst>(CI.getArgOperand(0));
+    if (!AI || !AI->isStaticAlloca())
+      return true;
 
     MIRBuilder.buildInstr(Op).addFrameIndex(getOrCreateFrameIndex(*AI));
     return true;
