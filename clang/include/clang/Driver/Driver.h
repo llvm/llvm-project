@@ -791,6 +791,15 @@ private:
           &CachedResults,
       Action::OffloadKind TargetDeviceOffloadKind) const;
 
+  /// Builds the job that merges the host and device ClangIR modules, and
+  /// returns the module of the side given by \p TargetDeviceOffloadKind.
+  InputInfoList BuildCIROffloadMergeJob(
+      Compilation &C, const CIROffloadMergeJobAction *MA,
+      const char *LinkingOutput,
+      std::map<std::pair<const Action *, std::string>, InputInfoList>
+          &CachedResults,
+      Action::OffloadKind TargetDeviceOffloadKind) const;
+
   /// Return the typical executable name for the specified driver \p Mode.
   static const char *getExecutableForDriverMode(DriverMode Mode);
 

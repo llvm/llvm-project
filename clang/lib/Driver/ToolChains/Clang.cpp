@@ -5761,7 +5761,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       CmdArgs.push_back("-rewrite-objc");
       rewriteKind = RK_Fragile;
     } else if (JA.getType() == types::TY_CIR) {
-      CmdArgs.push_back("-emit-cir");
+      // Without -emit-cir this is the input of the ClangIR offload merge, which
+      // works on ClangIR that the CIR passes have not run on yet.
+      CmdArgs.push_back(Args.hasArg(options::OPT_emit_cir)
+                            ? "-emit-cir"
+                            : "-emit-cir=pristine");
     } else if (JA.getType() == types::TY_CIRBC) {
       CmdArgs.push_back("-emit-cir-bc");
     } else if (JA.getType() == types::TY_Image && IsAMDSPIRVForHIPDevice) {
@@ -9851,6 +9855,23 @@ void OffloadBundler::ConstructJob(Compilation &C, const JobAction &JA,
       JA, *this, ResponseFileSupport::None(),
       TCArgs.MakeArgString(getToolChain().GetProgramPath(getShortName())),
       CmdArgs, ArrayRef<InputInfo>(), Output));
+}
+
+void CIROffloadMerge::ConstructJob(Compilation &C, const JobAction &JA,
+                                   const InputInfo &Output,
+                                   const InputInfoList &Inputs,
+                                   const llvm::opt::ArgList &TCArgs,
+                                   const char *LinkingOutput) const {
+  ArgStringList CmdArgs{"-combine", "-split"};
+  for (const InputInfo &Input : Inputs)
+    CmdArgs.push_back(Input.getFilename());
+  CmdArgs.push_back("-o");
+  CmdArgs.push_back(Output.getFilename());
+
+  C.addCommand(std::make_unique<Command>(
+      JA, *this, ResponseFileSupport::None(),
+      TCArgs.MakeArgString(getToolChain().GetProgramPath(getShortName())),
+      CmdArgs, Inputs, Output));
 }
 
 void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,

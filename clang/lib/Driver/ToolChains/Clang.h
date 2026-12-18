@@ -154,6 +154,20 @@ public:
                     const char *LinkingOutput) const override;
 };
 
+/// ClangIR host/device merge tool.
+class LLVM_LIBRARY_VISIBILITY CIROffloadMerge final : public Tool {
+public:
+  CIROffloadMerge(const ToolChain &TC)
+      : Tool("CIROffloadMerge", "cir-offload-merge", TC) {}
+
+  bool hasIntegratedCPP() const override { return false; }
+  /// \p Output is the prefix that the tool names its output files after.
+  void ConstructJob(Compilation &C, const JobAction &JA,
+                    const InputInfo &Output, const InputInfoList &Inputs,
+                    const llvm::opt::ArgList &TCArgs,
+                    const char *LinkingOutput) const override;
+};
+
 /// Offload binary tool.
 class LLVM_LIBRARY_VISIBILITY OffloadPackager final : public Tool {
 public:

@@ -72,6 +72,7 @@ public:
     VerifyDebugInfoJobClass,
     VerifyPCHJobClass,
     OffloadBundlingJobClass,
+    CIROffloadMergeJobClass,
     OffloadPackagerJobClass,
     LinkerWrapperJobClass,
     StaticLibJobClass,
@@ -588,6 +589,21 @@ public:
 
   static bool classof(const Action *A) {
     return A->getKind() == OffloadBundlingJobClass;
+  }
+};
+
+/// Combines the host and device ClangIR modules of a compilation and splits
+/// them back into one module per target. The inputs are the host compile action
+/// followed by the device compile action. The action itself belongs to neither
+/// side, and gives each side its own module.
+class CIROffloadMergeJobAction : public JobAction {
+  void anchor() override;
+
+public:
+  CIROffloadMergeJobAction(ActionList &Inputs);
+
+  static bool classof(const Action *A) {
+    return A->getKind() == CIROffloadMergeJobClass;
   }
 };
 

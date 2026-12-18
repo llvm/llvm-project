@@ -40,6 +40,8 @@ const char *Action::getClassName(ActionClass AC) {
   case VerifyPCHJobClass: return "verify-pch";
   case OffloadBundlingJobClass:
     return "clang-offload-bundler";
+  case CIROffloadMergeJobClass:
+    return "cir-offload-merge";
   case OffloadPackagerJobClass:
     return "llvm-offload-binary";
   case LinkerWrapperJobClass:
@@ -59,8 +61,9 @@ const char *Action::getClassName(ActionClass AC) {
 
 void Action::propagateDeviceOffloadInfo(OffloadKind OKind, BoundArch OArch,
                                         const ToolChain *OToolChain) {
-  // Offload action set its own kinds on their dependences.
-  if (Kind == OffloadClass)
+  // Offload action set its own kinds on their dependences. The ClangIR merge is
+  // shared between the host and the device.
+  if (Kind == OffloadClass || Kind == CIROffloadMergeJobClass)
     return;
 
   assert((OffloadingDeviceKind == OKind || OffloadingDeviceKind == OFK_None) &&
@@ -75,8 +78,9 @@ void Action::propagateDeviceOffloadInfo(OffloadKind OKind, BoundArch OArch,
 }
 
 void Action::propagateHostOffloadInfo(unsigned OKinds, BoundArch OArch) {
-  // Offload action set its own kinds on their dependences.
-  if (Kind == OffloadClass)
+  // Offload action set its own kinds on their dependences. The ClangIR merge is
+  // shared between the host and the device.
+  if (Kind == OffloadClass || Kind == CIROffloadMergeJobClass)
     return;
 
   assert(OffloadingDeviceKind == OFK_None &&
@@ -446,6 +450,11 @@ void OffloadBundlingJobAction::anchor() {}
 
 OffloadBundlingJobAction::OffloadBundlingJobAction(ActionList &Inputs)
     : JobAction(OffloadBundlingJobClass, Inputs, Inputs.back()->getType()) {}
+
+void CIROffloadMergeJobAction::anchor() {}
+
+CIROffloadMergeJobAction::CIROffloadMergeJobAction(ActionList &Inputs)
+    : JobAction(CIROffloadMergeJobClass, Inputs, types::TY_CIR) {}
 
 void OffloadPackagerJobAction::anchor() {}
 

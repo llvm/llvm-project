@@ -4233,6 +4233,25 @@ Driver::getOffloadArchs(Compilation &C, const llvm::opt::DerivedArgList &Args,
   return Result;
 }
 
+/// Stop the host and device compilations at ClangIR, merge the two modules, and
+/// resume each compilation from its own module.
+static void BuildCIROffloadMergeActions(Compilation &C, Action *&HostAction,
+                                        Action *&DeviceAction,
+                                        const ToolChain &DeviceTC,
+                                        BoundArch DeviceArch) {
+  ActionList MergeInputs;
+  for (Action *A : {HostAction, DeviceAction})
+    MergeInputs.push_back(
+        C.MakeAction<CompileJobAction>(A->getInputs().front(), types::TY_CIR));
+  MergeInputs[0]->propagateHostOffloadInfo(Action::OFK_Cuda, /*OArch=*/{});
+  MergeInputs[1]->propagateDeviceOffloadInfo(Action::OFK_Cuda, DeviceArch,
+                                             &DeviceTC);
+
+  Action *Merge = C.MakeAction<CIROffloadMergeJobAction>(MergeInputs);
+  HostAction = C.MakeAction<CompileJobAction>(Merge, HostAction->getType());
+  DeviceAction = C.MakeAction<CompileJobAction>(Merge, DeviceAction->getType());
+}
+
 Action *
 Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
                                const InputTy &Input, StringRef CUID,
@@ -4364,6 +4383,23 @@ Driver::BuildOffloadingActions(Compilation &C, llvm::opt::DerivedArgList &Args,
         }
 
         ++TCAndArch;
+      }
+
+      // Combine the host and device modules before either of them is lowered.
+      if (Phase == phases::Compile &&
+          HostAction->getType() == types::TY_LLVM_BC &&
+          Args.hasArg(options::OPT_clangir_offload_merge) &&
+          Args.hasFlag(options::OPT_fclangir, options::OPT_fno_clangir,
+                       false)) {
+        if (Kind != Action::OFK_Cuda || DeviceActions.size() != 1 ||
+            Args.hasFlag(options::OPT_fgpu_rdc, options::OPT_fno_gpu_rdc,
+                         false)) {
+          Diag(diag::err_drv_clangir_offload_merge_unsupported);
+          return HostAction;
+        }
+        BuildCIROffloadMergeActions(C, HostAction, DeviceActions.front(),
+                                    *TCAndArchs.front().first,
+                                    TCAndArchs.front().second);
       }
     }
 
@@ -5284,6 +5320,81 @@ static std::string GetTriplePlusArchString(const ToolChain *TC, BoundArch BA,
   return TriplePlusArch;
 }
 
+InputInfoList Driver::BuildCIROffloadMergeJob(
+    Compilation &C, const CIROffloadMergeJobAction *MA,
+    const char *LinkingOutput,
+    std::map<std::pair<const Action *, std::string>, InputInfoList>
+        &CachedResults,
+    Action::OffloadKind TargetDeviceOffloadKind) const {
+  // One job writes the modules of both sides, so build it for the side that
+  // asks first and remember the module of the other one.
+  InputInfoList &HostResult = CachedResults[{MA, "host"}];
+  InputInfoList &DeviceResult = CachedResults[{MA, "device"}];
+  bool ForHost = TargetDeviceOffloadKind == Action::OFK_None;
+  if (!HostResult.empty())
+    return ForHost ? HostResult : DeviceResult;
+
+  const ToolChain *HostTC = C.getSingleOffloadToolChain<Action::OFK_Host>();
+  auto GetToolChain = [&](const Action *Input) {
+    const ToolChain *TC = Input->getOffloadingToolChain();
+    return TC ? TC : HostTC;
+  };
+
+  InputInfoList Inputs;
+  for (const Action *Input : MA->getInputs()) {
+    BoundArch BA = Input->getOffloadingArch();
+    Inputs.append(BuildJobsForAction(
+        C, Input, GetToolChain(Input), BA, /*AtTopLevel=*/false,
+        /*MultipleArchs=*/!BA.empty(), LinkingOutput, CachedResults,
+        Input->getOffloadingDeviceKind()));
+  }
+
+  const char *BaseInput = Inputs.front().getBaseInput();
+  SmallString<128> Prefix(GetNamedOutputPath(C, *MA, BaseInput, /*BA=*/{},
+                                             /*AtTopLevel=*/false,
+                                             /*MultipleArchs=*/false,
+                                             /*OffloadingPrefix=*/"-split"));
+  llvm::sys::path::replace_extension(Prefix, "");
+
+  // cir-offload-merge names its outputs <prefix>-<kind>-<triple>.cir.
+  for (const Action *Input : MA->getInputs()) {
+    const ToolChain *TC = GetToolChain(Input);
+    BoundArch BA = Input->getOffloadingArch();
+    Action::OffloadKind Kind = Input->getOffloadingDeviceKind();
+    std::string Triple =
+        llvm::Triple::normalize(TC->ComputeEffectiveClangTriple(
+            C.getArgsForToolChain(TC, BA, Kind), BA));
+    const char *Name = C.getArgs().MakeArgString(
+        Prefix +
+        Action::GetOffloadingFileNamePrefix(Kind, Triple,
+                                            /*CreatePrefixForHost=*/true) +
+        ".cir");
+    if (isSaveTempsEnabled())
+      C.addResultFile(Name, MA);
+    else
+      C.addTempFile(Name);
+    (Kind == Action::OFK_None ? HostResult : DeviceResult)
+        .push_back(InputInfo(MA, Name, BaseInput));
+  }
+
+  const ArgList &Args =
+      C.getArgsForToolChain(HostTC, /*BA=*/{}, Action::OFK_None);
+  RegisterEffectiveTriple TripleRAII(
+      *HostTC, llvm::Triple(HostTC->ComputeEffectiveClangTriple(Args)));
+  const Tool *T = HostTC->SelectTool(*MA);
+  if (CCCPrintBindings && !CCGenDiagnostics)
+    llvm::errs() << "# \"" << HostTC->getEffectiveTriple().str() << "\" - \""
+                 << T->getName() << "\", inputs: [" << Inputs[0].getAsString()
+                 << ", " << Inputs[1].getAsString() << "], outputs: ["
+                 << HostResult[0].getAsString() << ", "
+                 << DeviceResult[0].getAsString() << "]\n";
+  else
+    T->ConstructJob(C, *MA,
+                    InputInfo(MA, C.getArgs().MakeArgString(Prefix), BaseInput),
+                    Inputs, Args, LinkingOutput);
+  return ForHost ? HostResult : DeviceResult;
+}
+
 InputInfoList Driver::BuildJobsForAction(
     Compilation &C, const Action *A, const ToolChain *TC, BoundArch BA,
     bool AtTopLevel, bool MultipleArchs, const char *LinkingOutput,
@@ -5467,6 +5578,10 @@ InputInfoList Driver::BuildJobsForActionNoCache(
       return Inputs;
     }
   }
+
+  if (const auto *MA = dyn_cast<CIROffloadMergeJobAction>(A))
+    return BuildCIROffloadMergeJob(C, MA, LinkingOutput, CachedResults,
+                                   TargetDeviceOffloadKind);
 
   if (const InputAction *IA = dyn_cast<InputAction>(A)) {
     // FIXME: It would be nice to not claim this here; maybe the old scheme of
