@@ -431,12 +431,7 @@ define <4 x i1> @load_cmp_vec_offset_at_end(i32 %idx) {
 ; stride), so every load is out of bounds.
 define i1 @load_cmp_offset_past_end(i32 %idx) {
 ; CHECK-LABEL: @load_cmp_offset_past_end(
-; CHECK-NEXT:    [[ROW:%.*]] = shl nuw nsw i32 [[IDX:%.*]], 7
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr inbounds nuw i8, ptr @g_i32_lo, i32 [[ROW]]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr inbounds nuw i8, ptr [[BASE]], i32 20
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[V]], 0
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %row = shl nuw nsw i32 %idx, 7
   %base = getelementptr inbounds i8, ptr @g_i32_lo, i32 %row
@@ -449,12 +444,7 @@ define i1 @load_cmp_offset_past_end(i32 %idx) {
 ; Same as above, without nusw/nuw (the index is masked in this case).
 define i1 @load_cmp_offset_past_end_no_flags(i32 %idx) {
 ; CHECK-LABEL: @load_cmp_offset_past_end_no_flags(
-; CHECK-NEXT:    [[ROW:%.*]] = shl i32 [[IDX:%.*]], 7
-; CHECK-NEXT:    [[BASE:%.*]] = getelementptr i8, ptr @g_i32_lo, i32 [[ROW]]
-; CHECK-NEXT:    [[P:%.*]] = getelementptr i8, ptr [[BASE]], i32 20
-; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i32 [[V]], 0
-; CHECK-NEXT:    ret i1 [[CMP]]
+; CHECK-NEXT:    ret i1 false
 ;
   %row = shl i32 %idx, 7
   %base = getelementptr i8, ptr @g_i32_lo, i32 %row
