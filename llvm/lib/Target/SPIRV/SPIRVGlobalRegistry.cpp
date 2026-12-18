@@ -1418,9 +1418,9 @@ Register SPIRVGlobalRegistry::buildGlobalVariable(
   if (UseUntypedPointers) {
     SPIRVTypeInst DataType = getPointeeType(BaseType);
     if (!DataType)
-      DataType = getOrCreateSPIRVType(GV->getValueType(), GVBuilder,
-                                      SPIRV::AccessQualifier::ReadWrite,
-                                      /*EmitIR=*/false);
+      DataType = getOrCreateSPIRVType(
+          toTypedPointer(getDeducedGlobalValueType(GV)), GVBuilder,
+          SPIRV::AccessQualifier::ReadWrite, /*EmitIR=*/false);
     if (!DataType) {
       const Function &F = MIRBuilder.getMF().getFunction();
       F.getContext().diagnose(DiagnosticInfoUnsupported(
