@@ -2922,6 +2922,7 @@ static void genAllocateDirOp(
   genAllocateClauses(converter, semaCtx, stmtCtx, supportedObjects,
                      item->clauses, loc, operandRange, clauseOps);
 
+  using parser::literals::operator""_warn_en_US;
   // The allocation that the directive makes replaces the storage of the
   // variable, so a !DIR$ ALIGN alignment has no effect on it. Only the ALIGN
   // clause of the directive sets the alignment of the allocation.
@@ -2933,7 +2934,6 @@ static void genAllocateDirOp(
     if (clauseOps.align &&
         static_cast<std::uint64_t>(clauseOps.align.getInt()) >= *alignment)
       continue;
-    using parser::literals::operator""_warn_en_US;
     converter.getLoweringMessages().Warn(
         /*isInModuleFile=*/false,
         converter.getFoldingContext().languageFeatures(),
