@@ -16450,9 +16450,10 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
               MaskSlice);
         continue;
       }
+      InstructionCost PartCost = 0;
       if (*RegShuffleKind != TTI::SK_PermuteSingleSrc ||
           !ShuffleVectorInst::isIdentityMask(SubMask, EltsPerVector)) {
-        Cost += getShuffleCost(
+        PartCost += getShuffleCost(
             TTI, *RegShuffleKind,
             cast<VectorType>(getWidenedType(ScalarTy, EltsPerVector)), CostKind,
             SubMask);
@@ -16463,11 +16464,13 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
       for (const auto [Idx, SubVecSize] : zip(Indices, SubVecSizes)) {
         assert((Idx + SubVecSize) <= BaseVF &&
                "SK_ExtractSubvector index out of range");
-        Cost += getShuffleCost(
+        PartCost += getShuffleCost(
             TTI, TTI::SK_ExtractSubvector,
             cast<VectorType>(getWidenedType(ScalarTy, BaseVF)), CostKind, {},
             Idx, cast<VectorType>(getWidenedType(ScalarTy, SubVecSize)));
       }
+      if (PartCost == 0)
+        continue;
       // Second attempt to check, if just a permute is better estimated than
       // subvector extract.
       SubMask.assign(NumElts, PoisonMaskElem);
@@ -16476,8 +16479,7 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
           getShuffleCost(TTI, *ShuffleKinds[Part],
                          cast<VectorType>(getWidenedType(ScalarTy, NumElts)),
                          CostKind, SubMask);
-      if (OriginalCost < Cost)
-        Cost = OriginalCost;
+      Cost += std::min(PartCost, OriginalCost);
     }
     return Cost;
   }

@@ -84,7 +84,7 @@ void elf::reportRangeError(Ctx &ctx, uint8_t *loc, const Relocation &rel,
     if (!rel.sym->isSection())
       diag << "; references '" << rel.sym << '\'';
     else if (auto *d = dyn_cast<Defined>(rel.sym))
-      diag << "; references section '" << d->section->name << "'";
+      diag << "; references section '" << d->section->name() << "'";
 
     if (ctx.arg.emachine == EM_X86_64 && rel.type == R_X86_64_PC32 &&
         rel.sym->getOutputSection() &&
@@ -98,7 +98,7 @@ void elf::reportRangeError(Ctx &ctx, uint8_t *loc, const Relocation &rel,
   if (rel.sym && !rel.sym->isSection())
     printDefinedLocation(diag, *rel.sym);
 
-  if (errPlace.isec && errPlace.isec->name.starts_with(".debug"))
+  if (errPlace.isec && errPlace.isec->name().starts_with(".debug"))
     diag << "; consider recompiling with -fdebug-types-section to reduce size "
             "of debug sections";
 }
@@ -668,7 +668,8 @@ bool elf::maybeReportUndefined(Ctx &ctx, Undefined &sym, InputSection &sec,
   // PPC32 .got2 is similar but cannot be fixed. Multiple .got2 is infeasible
   // because .LC0-.LTOC is not representable if the two labels are in different
   // .got2
-  if (sym.discardedSecIdx != 0 && (sec.name == ".got2" || sec.name == ".toc"))
+  if (sym.discardedSecIdx != 0 &&
+      (sec.name() == ".got2" || sec.name() == ".toc"))
     return false;
 
   bool isWarning =
@@ -2000,7 +2001,7 @@ static void scanCrossRefs(Ctx &ctx, const NoCrossRefCommand &cmd,
     if (!sym.isSection())
       toSymName = toStr(ctx, sym);
     else if (auto *d = dyn_cast<Defined>(&sym))
-      toSymName = d->section->name;
+      toSymName = d->section->name();
     Err(ctx) << sec->getLocation(r.r_offset)
              << ": prohibited cross reference from '" << osec->name << "' to '"
              << toSymName << "' in '" << dstOsec->name << "'";

@@ -41,8 +41,11 @@ body:             |
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i64) = COPY $x1
     ; CHECK-NEXT: [[COPY2:%[0-9]+]]:_(i64) = COPY $x2
     ; CHECK-NEXT: [[COPY3:%[0-9]+]]:_(i64) = COPY $x3
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
+    ; CHECK-NEXT: [[OR:%[0-9]+]]:_(i64) = G_OR [[COPY1]], [[C]]
+    ; CHECK-NEXT: [[OR1:%[0-9]+]]:_(i64) = G_OR [[COPY2]], [[C]]
     ; CHECK-NEXT: [[USUBO:%[0-9]+]]:_(i64), [[USUBO1:%[0-9]+]]:_(i32) = G_USUBO [[COPY]], [[COPY1]]
-    ; CHECK-NEXT: [[USUBE:%[0-9]+]]:_(i64), [[USUBE1:%[0-9]+]]:_(i32) = G_USUBE [[COPY1]], [[COPY2]], [[USUBO1]]
+    ; CHECK-NEXT: [[USUBE:%[0-9]+]]:_(i64), [[USUBE1:%[0-9]+]]:_(i32) = G_USUBE [[OR]], [[OR1]], [[USUBO1]]
     ; CHECK-NEXT: [[USUBE2:%[0-9]+]]:_(i64), [[USUBE3:%[0-9]+]]:_(i32) = G_USUBE [[COPY2]], [[COPY3]], [[USUBE1]]
     ; CHECK-NEXT: $x0 = COPY [[USUBO]](i64)
     ; CHECK-NEXT: $x1 = COPY [[USUBE]](i64)

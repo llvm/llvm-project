@@ -11970,7 +11970,7 @@ SDValue DAGCombiner::visitSRA(SDNode *N) {
     if (ConstantSDNode *AddC = isConstOrConstSplat(N0.getOperand(1))) {
       const APInt &ShAmt = N1C->getAPIntValue();
       const APInt &AddVal = AddC->getAPIntValue();
-      if (ShAmt.ult(AddVal.countr_zero())) {
+      if (ShAmt.ule(AddVal.countr_zero())) {
         SDNodeFlags ShiftFlags = N->getFlags();
         SDValue NewSra =
             DAG.getNode(ISD::SRA, DL, VT, N0.getOperand(0), N1, ShiftFlags);
@@ -12260,7 +12260,7 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
     if (ConstantSDNode *AddC = isConstOrConstSplat(N0.getOperand(1))) {
       const APInt &ShAmt = N1C->getAPIntValue();
       const APInt &AddVal = AddC->getAPIntValue();
-      if (ShAmt.ult(AddVal.countr_zero())) {
+      if (ShAmt.ule(AddVal.countr_zero())) {
         SDNodeFlags ShiftFlags = N->getFlags();
         SDValue NewSrl =
             DAG.getNode(ISD::SRL, DL, VT, N0.getOperand(0), N1, ShiftFlags);

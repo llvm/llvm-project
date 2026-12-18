@@ -2479,6 +2479,35 @@ def CIR_EhUnexpectedAttr : CIR_UnitAttr<"EhUnexpected", "eh_unexpected"> {
 }
 
 //===----------------------------------------------------------------------===//
+// CIR_LabelAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_LabelAttr : CIR_Attr<"Label", "label"> {
+  let summary = "Name of a source label";
+  let description = [{
+    Names a source-level label within a function. `cir.label` defines it;
+    `cir.goto`, `#cir.block_addr_info` and `#cir.block_addr_diff` refer to it.
+    Labels are unique per function, so this attribute is the key that matches
+    a reference to its definition.
+
+    The operations and attributes that use it print only the name, as in
+    `cir.goto "end"`. Standalone, for example in generic op form, it prints
+    as `#cir<label "end">`.
+  }];
+
+  let parameters = (ins "mlir::StringAttr":$name);
+  let assemblyFormat = "$name";
+
+  let builders = [
+    AttrBuilder<(ins "llvm::StringRef":$name), [{
+      return $_get($_ctxt, mlir::StringAttr::get($_ctxt, name));
+    }]>
+  ];
+
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // CIR_BlockAddrInfoAttr
 //===----------------------------------------------------------------------===//
 
@@ -2495,16 +2524,15 @@ def CIR_BlockAddrInfoAttr
           "", "cir::PointerType",
           "cir::PointerType::get(cir::VoidType::get($_ctxt))">:$type,
       "mlir::FlatSymbolRefAttr":$func,
-      "mlir::StringAttr":$label);
+      "cir::LabelAttr":$label);
 
   let assemblyFormat = "`<` $func `,` $label `>`";
   let builders = [
     AttrBuilder<(ins "llvm::StringRef":$func_name,
-                     "llvm::StringRef":$label_name), [{
+                     "cir::LabelAttr":$label), [{
       return $_get($_ctxt,
                    cir::PointerType::get(cir::VoidType::get($_ctxt)),
-                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name),
-                   mlir::StringAttr::get($_ctxt, label_name));
+                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name), label);
     }]>
   ];
 
@@ -2538,20 +2566,19 @@ def CIR_BlockAddrDiffAttr
   let parameters = (ins
       AttributeSelfTypeParameter<"", "cir::IntType">:$type,
       "mlir::FlatSymbolRefAttr":$func,
-      "mlir::StringAttr":$lhs_label,
-      "mlir::StringAttr":$rhs_label);
+      "cir::LabelAttr":$lhs_label,
+      "cir::LabelAttr":$rhs_label);
 
   let assemblyFormat = "`<` $func `,` $lhs_label `,` $rhs_label `>`";
 
   let builders = [
     AttrBuilder<(ins "cir::IntType":$type,
                      "llvm::StringRef":$func_name,
-                     "llvm::StringRef":$lhs_label_name,
-                     "llvm::StringRef":$rhs_label_name), [{
+                     "cir::LabelAttr":$lhs_label,
+                     "cir::LabelAttr":$rhs_label), [{
       return $_get($_ctxt, type,
-                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name),
-                   mlir::StringAttr::get($_ctxt, lhs_label_name),
-                   mlir::StringAttr::get($_ctxt, rhs_label_name));
+                   mlir::FlatSymbolRefAttr::get($_ctxt, func_name), lhs_label,
+                   rhs_label);
     }]>
   ];
 

@@ -9,8 +9,32 @@
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
 
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
+#include "clang/CIR/MissingFeatures.h"
 
 #include "llvm/ADT/DepthFirstIterator.h"
+
+void cir::hoistAlloca(cir::AllocaOp alloca, mlir::Block &destBlock,
+                      mlir::Operation *&insertPoint) {
+  assert(!alloca.getDynAllocSize() && "cannot hoist a dynamic alloca");
+
+  // Preserving the `const` attribute on hoisted allocas can cause LLVM to
+  // incorrectly introduce invariant group metadata in some circumstances.
+  // The incubator performs some analysis to determine whether the attribute
+  // can be preserved, but it only runs this analysis when optimizations are
+  // enabled. Until we start tracking the optimization level, we can just
+  // always remove the `const` attribute.
+  assert(!cir::MissingFeatures::optInfoAttr());
+  if (alloca.getConstant())
+    alloca.setConstant(false);
+
+  // Hoisted allocas go after the allocas already at the start of the
+  // destination block, so the return value and parameter allocas stay first.
+  if (!insertPoint)
+    insertPoint = &*llvm::find_if(destBlock, [](mlir::Operation &blockOp) {
+      return !mlir::isa<cir::AllocaOp>(blockOp);
+    });
+  alloca->moveBefore(insertPoint);
+}
 
 void cir::collectUnreachable(mlir::Operation *parent,
                              llvm::SmallVectorImpl<mlir::Operation *> &ops) {

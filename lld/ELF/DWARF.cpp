@@ -31,7 +31,7 @@ LLDDwarfObj::LLDDwarfObj(ObjFile *obj) : isLE(obj->ctx.arg.isLE) {
       continue;
 
     if (LLDDWARFSection *m =
-            StringSwitch<LLDDWARFSection *>(sec->name)
+            StringSwitch<LLDDWARFSection *>(sec->name())
                 .Case(".debug_addr", &addrSection)
                 .Case(".debug_gnu_pubnames", &gnuPubnamesSection)
                 .Case(".debug_gnu_pubtypes", &gnuPubtypesSection)
@@ -48,13 +48,13 @@ LLDDwarfObj::LLDDwarfObj(ObjFile *obj) : isLE(obj->ctx.arg.isLE) {
       continue;
     }
 
-    if (sec->name == ".debug_abbrev")
+    if (sec->name() == ".debug_abbrev")
       abbrevSection = toStringRef(sec->contentMaybeDecompress());
-    else if (sec->name == ".debug_str")
+    else if (sec->name() == ".debug_str")
       strSection = toStringRef(sec->contentMaybeDecompress());
-    else if (sec->name == ".debug_line_str")
+    else if (sec->name() == ".debug_line_str")
       lineStrSection = toStringRef(sec->contentMaybeDecompress());
-    else if (sec->name == ".debug_info" &&
+    else if (sec->name() == ".debug_info" &&
              !(objSections[i].sh_flags & ELF::SHF_GROUP)) {
       // In DWARF v5, -fdebug-types-section places type units in .debug_info
       // sections in COMDAT groups. They are not compile units and thus should

@@ -85,30 +85,46 @@ protected:
     return loop;
   }
 
-  /// Builds an acc.compute_region at the end of \p module over \p input. The
-  /// body is built by \p body from the region's copy of \p input. The region
-  /// takes \p launchArgs.
-  ComputeRegionOp buildRegion(ModuleOp module, ParMapping mapping,
-                              ValueRange launchArgs, Value input, BodyFn body) {
+  /// Builds an acc.compute_region at the end of \p module over \p inputs. The
+  /// body is built by \p body from the region's own copies of \p inputs. The
+  /// region takes \p launchArgs.
+  ComputeRegionOp buildRegion(
+      ModuleOp module, ParMapping mapping, ValueRange launchArgs,
+      ValueRange inputs,
+      llvm::function_ref<void(OpBuilder &, Location, ValueRange)> body) {
     IRRewriter rewriter(&context);
     rewriter.setInsertionPointToEnd(module.getBody());
 
     Region sourceRegion;
     Block *block = new Block();
     sourceRegion.push_back(block);
-    BlockArgument arg = block->addArgument(input.getType(), loc);
+    SmallVector<Value> args;
+    args.reserve(inputs.size());
+    for (Value input : inputs)
+      args.push_back(block->addArgument(input.getType(), loc));
     OpBuilder srcBuilder(&context);
     srcBuilder.setInsertionPointToStart(block);
     YieldOp::create(srcBuilder, loc);
     srcBuilder.setInsertionPoint(block->getTerminator());
-    body(srcBuilder, loc, arg);
+    body(srcBuilder, loc, args);
 
     IRMapping irMapping;
-    return buildComputeRegion(
-        loc, launchArgs, ValueRange{input}, ParallelOp::getOperationName(),
-        mapping, sourceRegion, rewriter, irMapping,
-        /*output=*/{}, /*kernelFuncName=*/{},
-        /*kernelModuleName=*/{}, /*stream=*/{}, ValueRange{arg});
+    return buildComputeRegion(loc, launchArgs, inputs,
+                              ParallelOp::getOperationName(), mapping,
+                              sourceRegion, rewriter, irMapping,
+                              /*output=*/{}, /*kernelFuncName=*/{},
+                              /*kernelModuleName=*/{}, /*stream=*/{}, args);
+  }
+
+  /// Builds an acc.compute_region at the end of \p module over \p input. The
+  /// body is built by \p body from the region's copy of \p input. The region
+  /// takes \p launchArgs.
+  ComputeRegionOp buildRegion(ModuleOp module, ParMapping mapping,
+                              ValueRange launchArgs, Value input, BodyFn body) {
+    return buildRegion(module, mapping, launchArgs, ValueRange{input},
+                       [&](OpBuilder &rb, Location l, ValueRange args) {
+                         body(rb, l, cast<BlockArgument>(args[0]));
+                       });
   }
 
   /// A region whose single loop is over a trip count of 1024 and carries
@@ -411,5 +427,230 @@ TEST_F(OpenACCLaunchPlanTest, BlockReductionInfersThreadXFromTripCount) {
 
   EXPECT_EQ(constOrNeg(plan.threadWidths[0]), 8);
   EXPECT_TRUE(plan.gridCoversTripCountLoops.empty());
+}
+
+//===----------------------------------------------------------------------===//
+// Heavy-loop grid cap bypass
+//===----------------------------------------------------------------------===//
+
+// A loop with an inner sequential loop is heavy and bypasses
+// preferredMaxBlocksX up to the hardware limit.
+TEST_F(OpenACCLaunchPlanTest, HeavyInnerSeqLoopBypassesPreferredMaxBlocks) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  Value given = launchArg(*module, 32, threadX());
+  Value tripCount = moduleIndex(*module, 1024);
+  ComputeRegionOp region =
+      buildRegion(*module, ParMapping::prescriptive, ValueRange{given},
+                  tripCount, [&](OpBuilder &rb, Location l, BlockArgument n) {
+                    scf::ParallelOp loop =
+                        addLoop(rb, l, n, {blockX(), threadX()});
+                    rb.setInsertionPoint(loop.getBody()->getTerminator());
+                    Value c0 = arith::ConstantIndexOp::create(rb, l, 0);
+                    Value c1 = arith::ConstantIndexOp::create(rb, l, 1);
+                    Value c4 = arith::ConstantIndexOp::create(rb, l, 4);
+                    scf::ForOp::create(rb, l, c0, c4, c1);
+                  });
+  LaunchPlanOptions options;
+  options.preferredMaxBlocksX = 8;
+  LaunchPlan plan = planFor(region, {}, options);
+
+  EXPECT_EQ(constOrNeg(plan.blockWidths[0]), 32);
+  EXPECT_EQ(plan.gridCoversTripCountLoops.size(), 1u);
+}
+
+// A flat loop streaming at least heavyLoopMinBytesPerBlock (8 KB/block =
+// 64 B/iter at 128 threads/block) across distinct arrays bypasses
+// preferredMaxBlocksX.
+TEST_F(OpenACCLaunchPlanTest, HeavyFlatLoopByStreamVolumeBypassesCap) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  IRRewriter rewriter(&context);
+  rewriter.setInsertionPointToEnd(module->getBody());
+  auto arrTy = MemRefType::get({ShapedType::kDynamic}, b.getF64Type());
+  Value tripCount = arith::ConstantIndexOp::create(rewriter, loc, 128 * 1024);
+  SmallVector<Value> inputs = {tripCount};
+  for (int i = 0; i < 4; ++i)
+    inputs.push_back(memref::AllocOp::create(rewriter, loc, arrTy, tripCount));
+
+  ComputeRegionOp region = buildRegion(
+      *module, ParMapping::prescriptive, ValueRange{}, inputs,
+      [&](OpBuilder &rb, Location l, ValueRange args) {
+        scf::ParallelOp loop = addLoop(rb, l, args[0], {blockX(), threadX()});
+        rb.setInsertionPoint(loop.getBody()->getTerminator());
+        Value iv = loop.getInductionVars()[0];
+        // 4 distinct f64 arrays read + written = 64 B/iter = 8192 B/block.
+        for (int i = 1; i <= 4; ++i) {
+          Value v = memref::LoadOp::create(rb, l, args[i], ValueRange{iv});
+          memref::StoreOp::create(rb, l, v, args[i], ValueRange{iv});
+        }
+      });
+  LaunchPlanOptions options;
+  options.preferredMaxBlocksX = 8;
+  LaunchPlan plan = planFor(region, {}, options);
+
+  EXPECT_EQ(constOrNeg(plan.blockWidths[0]), 1024);
+  EXPECT_EQ(plan.gridCoversTripCountLoops.size(), 1u);
+}
+
+// A flat loop below heavyLoopMinBytesPerBlock stays capped at
+// preferredMaxBlocksX, and repeated accesses to the same base are not
+// double-counted.
+TEST_F(OpenACCLaunchPlanTest, LightweightFlatLoopStaysCapped) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  IRRewriter rewriter(&context);
+  rewriter.setInsertionPointToEnd(module->getBody());
+  auto arrTy = MemRefType::get({ShapedType::kDynamic}, b.getF64Type());
+  Value tripCount = arith::ConstantIndexOp::create(rewriter, loc, 128 * 1024);
+  SmallVector<Value> inputs = {tripCount};
+  for (int i = 0; i < 3; ++i)
+    inputs.push_back(memref::AllocOp::create(rewriter, loc, arrTy, tripCount));
+
+  ComputeRegionOp region = buildRegion(
+      *module, ParMapping::prescriptive, ValueRange{}, inputs,
+      [&](OpBuilder &rb, Location l, ValueRange args) {
+        scf::ParallelOp loop = addLoop(rb, l, args[0], {blockX(), threadX()});
+        rb.setInsertionPoint(loop.getBody()->getTerminator());
+        Value iv = loop.getInductionVars()[0];
+        // 3 distinct f64 arrays read + written = 48 B/iter = 6144 B/block.
+        // Repeat loads/stores on the same bases to ensure deduplication.
+        for (int pass = 0; pass < 2; ++pass) {
+          for (int i = 1; i <= 3; ++i) {
+            Value v = memref::LoadOp::create(rb, l, args[i], ValueRange{iv});
+            memref::StoreOp::create(rb, l, v, args[i], ValueRange{iv});
+          }
+        }
+      });
+  LaunchPlanOptions options;
+  options.preferredMaxBlocksX = 8;
+  LaunchPlan plan = planFor(region, {}, options);
+
+  EXPECT_EQ(constOrNeg(plan.blockWidths[0]), 8);
+  EXPECT_TRUE(plan.gridCoversTripCountLoops.empty());
+}
+
+// Even a heavy loop stays capped when the compute region carries a block
+// reduction.
+TEST_F(OpenACCLaunchPlanTest, HeavyLoopWithBlockReductionStaysCapped) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  IRRewriter rewriter(&context);
+  rewriter.setInsertionPointToEnd(module->getBody());
+  Value given = launchArg(*module, 32, threadX());
+  Value cell = memref::AllocaOp::create(
+      rewriter, loc, MemRefType::get(ArrayRef<int64_t>(), b.getIndexType()));
+  CopyinOp copyin = CopyinOp::create(rewriter, loc, cell, /*structured=*/true,
+                                     /*implicit=*/true, /*name=*/"sum");
+  copyin.setDataClause(DataClause::acc_reduction);
+  Value tripCount = moduleIndex(*module, 1024);
+
+  ComputeRegionOp region =
+      buildRegion(*module, ParMapping::prescriptive, ValueRange{given},
+                  ValueRange{tripCount, copyin.getAccVar()},
+                  [&](OpBuilder &rb, Location l, ValueRange args) {
+                    scf::ParallelOp loop =
+                        addLoop(rb, l, args[0], {blockX(), threadX()});
+                    rb.setInsertionPoint(loop.getBody()->getTerminator());
+                    Value c0 = arith::ConstantIndexOp::create(rb, l, 0);
+                    Value c1 = arith::ConstantIndexOp::create(rb, l, 1);
+                    Value c4 = arith::ConstantIndexOp::create(rb, l, 4);
+                    scf::ForOp::create(rb, l, c0, c4, c1);
+                  });
+  LaunchPlanOptions options;
+  options.preferredMaxBlocksX = 8;
+  LaunchPlan plan = planFor(region, {}, options);
+
+  EXPECT_EQ(constOrNeg(plan.blockWidths[0]), 8);
+  EXPECT_TRUE(plan.gridCoversTripCountLoops.empty());
+}
+
+// A non-automatic allocation (memref.alloc) inside the compute region may
+// lower to grid-scaled global memory, keeping the grid capped.
+TEST_F(OpenACCLaunchPlanTest, HeavyLoopWithNonAutomaticAllocStaysCapped) {
+  OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+  Value given = launchArg(*module, 32, threadX());
+  Value tripCount = moduleIndex(*module, 1024);
+  ComputeRegionOp region = buildRegion(
+      *module, ParMapping::prescriptive, ValueRange{given}, tripCount,
+      [&](OpBuilder &rb, Location l, BlockArgument n) {
+        scf::ParallelOp loop = addLoop(rb, l, n, {blockX(), threadX()});
+        rb.setInsertionPoint(loop.getBody()->getTerminator());
+        memref::AllocOp::create(rb, l, MemRefType::get({4}, b.getI32Type()));
+        Value c0 = arith::ConstantIndexOp::create(rb, l, 0);
+        Value c1 = arith::ConstantIndexOp::create(rb, l, 1);
+        Value c4 = arith::ConstantIndexOp::create(rb, l, 4);
+        scf::ForOp::create(rb, l, c0, c4, c1);
+      });
+  LaunchPlanOptions options;
+  options.preferredMaxBlocksX = 8;
+  LaunchPlan plan = planFor(region, {}, options);
+
+  EXPECT_EQ(constOrNeg(plan.blockWidths[0]), 8);
+  EXPECT_TRUE(plan.gridCoversTripCountLoops.empty());
+}
+
+// A small static alloca inside a thread_x loop fits in per-thread local memory
+// and still bypasses preferredMaxBlocksX, while one at or above
+// maxPrivateLocalBytes stays capped.
+TEST_F(OpenACCLaunchPlanTest, HeavyLoopThreadXAllocaRespectsLocalLimit) {
+  auto checkWithAllocaElems = [&](int64_t numElems, int64_t expectedBlocks,
+                                  size_t expectedCovered) {
+    OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+    Value given = launchArg(*module, 32, threadX());
+    Value tripCount = moduleIndex(*module, 1024);
+    ComputeRegionOp region = buildRegion(
+        *module, ParMapping::prescriptive, ValueRange{given}, tripCount,
+        [&](OpBuilder &rb, Location l, BlockArgument n) {
+          scf::ParallelOp loop = addLoop(rb, l, n, {blockX(), threadX()});
+          rb.setInsertionPoint(loop.getBody()->getTerminator());
+          memref::AllocaOp::create(rb, l,
+                                   MemRefType::get({numElems}, b.getI32Type()));
+          Value c0 = arith::ConstantIndexOp::create(rb, l, 0);
+          Value c1 = arith::ConstantIndexOp::create(rb, l, 1);
+          Value c4 = arith::ConstantIndexOp::create(rb, l, 4);
+          scf::ForOp::create(rb, l, c0, c4, c1);
+        });
+    LaunchPlanOptions options;
+    options.preferredMaxBlocksX = 8;
+    options.targetLimits.maxPrivateLocalBytes = 1024;
+    LaunchPlan plan = planFor(region, {}, options);
+    EXPECT_EQ(constOrNeg(plan.blockWidths[0]), expectedBlocks);
+    EXPECT_EQ(plan.gridCoversTripCountLoops.size(), expectedCovered);
+  };
+
+  // 64 * 4 = 256 B < 1024 B -> fits in per-thread stack, bypasses cap.
+  checkWithAllocaElems(64, /*expectedBlocks=*/32, /*expectedCovered=*/1u);
+  // 256 * 4 = 1024 B >= 1024 B -> may fall back to global, stays capped.
+  checkWithAllocaElems(256, /*expectedBlocks=*/8, /*expectedCovered=*/0u);
+}
+
+// A static alloca outside thread_x is checked against maxSharedMemoryBytes.
+TEST_F(OpenACCLaunchPlanTest, HeavyLoopBlockAllocaRespectsSharedLimit) {
+  auto checkWithAllocaElems = [&](int64_t numElems, int64_t expectedBlocks,
+                                  size_t expectedCovered) {
+    OwningOpRef<ModuleOp> module = ModuleOp::create(loc);
+    Value given = launchArg(*module, 32, threadX());
+    Value tripCount = moduleIndex(*module, 1024);
+    ComputeRegionOp region = buildRegion(
+        *module, ParMapping::prescriptive, ValueRange{given}, tripCount,
+        [&](OpBuilder &rb, Location l, BlockArgument n) {
+          memref::AllocaOp::create(rb, l,
+                                   MemRefType::get({numElems}, b.getI32Type()));
+          scf::ParallelOp loop = addLoop(rb, l, n, {blockX(), threadX()});
+          rb.setInsertionPoint(loop.getBody()->getTerminator());
+          Value c0 = arith::ConstantIndexOp::create(rb, l, 0);
+          Value c1 = arith::ConstantIndexOp::create(rb, l, 1);
+          Value c4 = arith::ConstantIndexOp::create(rb, l, 4);
+          scf::ForOp::create(rb, l, c0, c4, c1);
+        });
+    LaunchPlanOptions options;
+    options.preferredMaxBlocksX = 8;
+    options.targetLimits.maxSharedMemoryBytes = 1024;
+    LaunchPlan plan = planFor(region, {}, options);
+    EXPECT_EQ(constOrNeg(plan.blockWidths[0]), expectedBlocks);
+    EXPECT_EQ(plan.gridCoversTripCountLoops.size(), expectedCovered);
+  };
+
+  // 64 * 4 = 256 B < 1024 B -> fits in shared memory, bypasses cap.
+  checkWithAllocaElems(64, /*expectedBlocks=*/32, /*expectedCovered=*/1u);
+  // 256 * 4 = 1024 B >= 1024 B -> exceeds shared budget, stays capped.
+  checkWithAllocaElems(256, /*expectedBlocks=*/8, /*expectedCovered=*/0u);
 }
 } // namespace
