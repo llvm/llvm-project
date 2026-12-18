@@ -1083,3 +1083,62 @@ gpu.func @no_load_column_major_masked(%source: memref<?x?xf16, strided<[1, ?]>>,
 // CHECK:        vector.mask
 // CHECK:          vector.transfer_read
 }
+
+// -----
+// A high-D read past a plane's rows takes the scattered path.
+gpu.module @xevm_module {
+gpu.func @no_load_nd_high_dim_row_tail(%source: memref<2x24x32xf16>)
+    -> vector<1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c16, %c0], %pad
+    {in_bounds = [true, false, true]}
+    : memref<2x24x32xf16>, vector<1x16x32xf16>
+  gpu.return %0 : vector<1x16x32xf16>
+}
+
+// CHECK-LABEL:  @no_load_nd_high_dim_row_tail(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} -> vector<1x16x32xf16>
+}
+
+// -----
+// The same for a batched column-major read.
+gpu.module @xevm_module {
+gpu.func @no_load_nd_column_major_high_dim_tail(
+    %source: memref<2x32x24xf16, strided<[768, 1, 32]>>)
+    -> vector<1x32x16xf16> {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c0, %c16], %pad
+    {in_bounds = [true, true, false]}
+    : memref<2x32x24xf16, strided<[768, 1, 32]>>, vector<1x32x16xf16>
+  gpu.return %0 : vector<1x32x16xf16>
+}
+
+// CHECK-LABEL:  @no_load_nd_column_major_high_dim_tail(
+// CHECK:        memref.transpose
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        xegpu.load {{.*}} -> vector<1x32x16xf16>
+}
+
+// -----
+// A high-D read past a plane's columns still takes load_nd.
+gpu.module @xevm_module {
+gpu.func @load_nd_high_dim_column_tail(%source: memref<2x24x32xf16>)
+    -> vector<1x16x32xf16> {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %pad = arith.constant 0.0 : f16
+  %0 = vector.transfer_read %source[%c0, %c0, %c16], %pad
+    {in_bounds = [true, true, false]}
+    : memref<2x24x32xf16>, vector<1x16x32xf16>
+  gpu.return %0 : vector<1x16x32xf16>
+}
+
+// CHECK-LABEL:  @load_nd_high_dim_column_tail(
+// LOAD-ND:      xegpu.load_nd {{.*}} -> vector<1x16x32xf16>
+// LOAD-GATHER:  xegpu.load {{.*}} -> vector<1x16x32xf16>
+}

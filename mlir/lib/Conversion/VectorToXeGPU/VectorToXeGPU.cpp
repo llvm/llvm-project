@@ -940,6 +940,21 @@ static bool is2DBlockLoadable(vector::TransferReadOp readOp,
       readOp.getVectorType().getElementType(), hasTranspose);
 }
 
+// Returns true if an nd block load of `readOp` cannot read past a plane's rows
+// into the next plane. The descriptor keeps min(memref rank, vector rank) dims.
+// A 2D descriptor's surface is one plane, so the boundary check stops at its
+// last row. A higher-rank one's surface stacks all the planes, so the vector
+// dim that walks the rows must be in bounds.
+static bool isRowBoundaryChecked(vector::TransferReadOp readOp,
+                                 bool isTransposeLoad) {
+  int64_t memRank = readOp.getShapedType().getRank();
+  int64_t vecRank = readOp.getVectorType().getRank();
+  if (std::min(memRank, vecRank) <= 2)
+    return true;
+  int64_t rowDim = isTransposeLoad ? vecRank - 1 : vecRank - 2;
+  return readOp.isDimInBounds(rowDim);
+}
+
 // Gives a 1D transfer_read the leading unit dimension an nd block load needs
 // (see lowerToUnitDimRead). Only worth it where the target's 2D block load can
 // access the resulting <1xN> tile; otherwise TransferReadLowering takes the 1D
@@ -1064,10 +1079,12 @@ struct TransferReadLowering : public OpRewritePattern<vector::TransferReadOp> {
     // the target's 2D block load can access. 1D vectors use the scattered
     // xegpu.load path instead, which has a richer interface (e.g. layout
     // capabilities). Out-of-bounds reads are allowed as long as the padding
-    // matches load_nd's implicit zero padding.
+    // matches load_nd's implicit zero padding and the boundary check sees the
+    // plane's rows.
     bool canLowerToLoadNd =
         loadedVecTy.getRank() > 1 &&
         (readMap.isMinorIdentity() || isTransposeLoad) &&
+        isRowBoundaryChecked(readOp, isTransposeLoad) &&
         is2DBlockLoadable(readOp, descShape,
                           /*hasTranspose=*/needsTransposedBlockLoad);
 
