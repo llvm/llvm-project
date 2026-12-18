@@ -2,9 +2,103 @@
 ; RUN: llc -mtriple=wasm32 -mattr=+simd128 %s -o - | FileCheck %s
 ; RUN: llc -mtriple=wasm32 -mattr=+simd128,+relaxed-simd %s -o - | FileCheck %s --check-prefix=RELAXED
 
-define <4 x i32> @v4i32_add_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
-; CHECK-LABEL: v4i32_add_zext_v8i8:
-; CHECK:         .functype v4i32_add_zext_v8i8 (v128, v128, v128) -> (v128)
+define <2 x i32> @v2i32_mul_add_zext_v8i8(<2 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
+; CHECK-LABEL: v2i32_mul_add_zext_v8i8:
+; CHECK:         .functype v2i32_mul_add_zext_v8i8 (v128, v128, v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i16x8.extend_low_i8x16_u
+; CHECK-NEXT:    local.tee 1
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i8x16.shuffle 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 0, 1, 0, 1, 0, 1
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i16x8.add
+; CHECK-NEXT:    i32x4.extend_low_i16x8_u
+; CHECK-NEXT:    local.tee 1
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i8x16.shuffle 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 0, 1, 2, 3
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    # fallthrough-return
+;
+; RELAXED-LABEL: v2i32_mul_add_zext_v8i8:
+; RELAXED:         .functype v2i32_mul_add_zext_v8i8 (v128, v128, v128) -> (v128)
+; RELAXED-NEXT:  # %bb.0:
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i16x8.extend_low_i8x16_u
+; RELAXED-NEXT:    local.tee 1
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i8x16.shuffle 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 0, 1, 0, 1, 0, 1
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i16x8.add
+; RELAXED-NEXT:    i32x4.extend_low_i16x8_u
+; RELAXED-NEXT:    local.tee 1
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i8x16.shuffle 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 0, 1, 2, 3
+; RELAXED-NEXT:    local.get 0
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    # fallthrough-return
+  %a.zext = zext <8 x i8> %a to <8 x i32>
+  %b.zext = zext <8 x i8> %b to <8 x i32>
+  %mul = mul <8 x i32> %a.zext, <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
+  %res = call <2 x i32> @llvm.vector.partial.reduce.add(<2 x i32> %acc, <8 x i32> %mul)
+  ret <2 x i32> %res
+}
+
+define <2 x i32> @v2i32_mul_add_sext_v8i8(<2 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
+; CHECK-LABEL: v2i32_mul_add_sext_v8i8:
+; CHECK:         .functype v2i32_mul_add_sext_v8i8 (v128, v128, v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    local.tee 1
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i8x16.shuffle 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 0, 1, 0, 1, 0, 1
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i16x8.add
+; CHECK-NEXT:    i32x4.extend_low_i16x8_s
+; CHECK-NEXT:    local.tee 1
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i8x16.shuffle 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 0, 1, 2, 3
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    # fallthrough-return
+;
+; RELAXED-LABEL: v2i32_mul_add_sext_v8i8:
+; RELAXED:         .functype v2i32_mul_add_sext_v8i8 (v128, v128, v128) -> (v128)
+; RELAXED-NEXT:  # %bb.0:
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i16x8.extend_low_i8x16_s
+; RELAXED-NEXT:    local.tee 1
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i8x16.shuffle 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 0, 1, 0, 1, 0, 1
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i16x8.add
+; RELAXED-NEXT:    i32x4.extend_low_i16x8_s
+; RELAXED-NEXT:    local.tee 1
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i8x16.shuffle 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 0, 1, 2, 3
+; RELAXED-NEXT:    local.get 0
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    # fallthrough-return
+  %a.sext = sext <8 x i8> %a to <8 x i32>
+  %b.sext = sext <8 x i8> %b to <8 x i32>
+  %mul = mul <8 x i32> %a.sext, <i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1, i32 1>
+  %res = call <2 x i32> @llvm.vector.partial.reduce.add(<2 x i32> %acc, <8 x i32> %mul)
+  ret <2 x i32> %res
+}
+
+define <4 x i32> @v4i32_mul_add_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_zext_v8i8:
+; CHECK:         .functype v4i32_mul_add_zext_v8i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    local.get 1
@@ -13,8 +107,8 @@ define <4 x i32> @v4i32_add_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) 
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_zext_v8i8:
-; RELAXED:         .functype v4i32_add_zext_v8i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_zext_v8i8:
+; RELAXED:         .functype v4i32_mul_add_zext_v8i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 0
 ; RELAXED-NEXT:    local.get 1
@@ -29,9 +123,9 @@ define <4 x i32> @v4i32_add_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) 
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
-; CHECK-LABEL: v4i32_add_sext_v8i8:
-; CHECK:         .functype v4i32_add_sext_v8i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_sext_v8i8:
+; CHECK:         .functype v4i32_mul_add_sext_v8i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    local.get 1
@@ -40,8 +134,8 @@ define <4 x i32> @v4i32_add_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) 
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_sext_v8i8:
-; RELAXED:         .functype v4i32_add_sext_v8i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_sext_v8i8:
+; RELAXED:         .functype v4i32_mul_add_sext_v8i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 0
 ; RELAXED-NEXT:    local.get 1
@@ -56,9 +150,9 @@ define <4 x i32> @v4i32_add_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) 
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
-; CHECK-LABEL: v4i32_add_zext_v16i8:
-; CHECK:         .functype v4i32_add_zext_v16i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_zext_v16i8:
+; CHECK:         .functype v4i32_mul_add_zext_v16i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    i16x8.extadd_pairwise_i8x16_u
@@ -67,8 +161,8 @@ define <4 x i32> @v4i32_add_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_zext_v16i8:
-; RELAXED:         .functype v4i32_add_zext_v16i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_zext_v16i8:
+; RELAXED:         .functype v4i32_mul_add_zext_v16i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    i16x8.extadd_pairwise_i8x16_u
@@ -83,9 +177,9 @@ define <4 x i32> @v4i32_add_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
-; CHECK-LABEL: v4i32_add_sext_v16i8:
-; CHECK:         .functype v4i32_add_sext_v16i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_sext_v16i8:
+; CHECK:         .functype v4i32_mul_add_sext_v16i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    i16x8.extadd_pairwise_i8x16_s
@@ -94,8 +188,8 @@ define <4 x i32> @v4i32_add_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_sext_v16i8:
-; RELAXED:         .functype v4i32_add_sext_v16i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_sext_v16i8:
+; RELAXED:         .functype v4i32_mul_add_sext_v16i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    i16x8.extadd_pairwise_i8x16_s
@@ -110,9 +204,9 @@ define <4 x i32> @v4i32_add_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_zext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %b) {
-; CHECK-LABEL: v4i32_add_zext_v8i16:
-; CHECK:         .functype v4i32_add_zext_v8i16 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_zext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: v4i32_mul_add_zext_v8i16:
+; CHECK:         .functype v4i32_mul_add_zext_v8i16 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    i32x4.extadd_pairwise_i16x8_u
@@ -120,8 +214,8 @@ define <4 x i32> @v4i32_add_zext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_zext_v8i16:
-; RELAXED:         .functype v4i32_add_zext_v8i16 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_zext_v8i16:
+; RELAXED:         .functype v4i32_mul_add_zext_v8i16 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    i32x4.extadd_pairwise_i16x8_u
@@ -135,9 +229,9 @@ define <4 x i32> @v4i32_add_zext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_sext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %b) {
-; CHECK-LABEL: v4i32_add_sext_v8i16:
-; CHECK:         .functype v4i32_add_sext_v8i16 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_sext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: v4i32_mul_add_sext_v8i16:
+; CHECK:         .functype v4i32_mul_add_sext_v8i16 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    i32x4.extadd_pairwise_i16x8_s
@@ -145,8 +239,8 @@ define <4 x i32> @v4i32_add_sext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_sext_v8i16:
-; RELAXED:         .functype v4i32_add_sext_v8i16 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_sext_v8i16:
+; RELAXED:         .functype v4i32_mul_add_sext_v8i16 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    i32x4.extadd_pairwise_i16x8_s
@@ -160,9 +254,9 @@ define <4 x i32> @v4i32_add_sext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_mul_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
-; CHECK-LABEL: v4i32_add_mul_zext_v8i8:
-; CHECK:         .functype v4i32_add_mul_zext_v8i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_mul_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_mul_zext_v8i8:
+; CHECK:         .functype v4i32_mul_add_mul_zext_v8i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    local.get 1
@@ -172,8 +266,8 @@ define <4 x i32> @v4i32_add_mul_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> 
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_mul_zext_v8i8:
-; RELAXED:         .functype v4i32_add_mul_zext_v8i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_mul_zext_v8i8:
+; RELAXED:         .functype v4i32_mul_add_mul_zext_v8i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 0
 ; RELAXED-NEXT:    local.get 1
@@ -189,9 +283,9 @@ define <4 x i32> @v4i32_add_mul_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> 
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_zext_mul_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
-; CHECK-LABEL: v4i32_add_zext_mul_zext_v8i8:
-; CHECK:         .functype v4i32_add_zext_mul_zext_v8i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_zext_mul_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_zext_mul_zext_v8i8:
+; CHECK:         .functype v4i32_mul_add_zext_mul_zext_v8i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    local.get 1
@@ -201,8 +295,8 @@ define <4 x i32> @v4i32_add_zext_mul_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_zext_mul_zext_v8i8:
-; RELAXED:         .functype v4i32_add_zext_mul_zext_v8i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_zext_mul_zext_v8i8:
+; RELAXED:         .functype v4i32_mul_add_zext_mul_zext_v8i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 0
 ; RELAXED-NEXT:    local.get 1
@@ -219,9 +313,9 @@ define <4 x i32> @v4i32_add_zext_mul_zext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_mul_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
-; CHECK-LABEL: v4i32_add_mul_sext_v8i8:
-; CHECK:         .functype v4i32_add_mul_sext_v8i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_mul_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_mul_sext_v8i8:
+; CHECK:         .functype v4i32_mul_add_mul_sext_v8i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    local.get 1
@@ -231,8 +325,8 @@ define <4 x i32> @v4i32_add_mul_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> 
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_mul_sext_v8i8:
-; RELAXED:         .functype v4i32_add_mul_sext_v8i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_mul_sext_v8i8:
+; RELAXED:         .functype v4i32_mul_add_mul_sext_v8i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 0
 ; RELAXED-NEXT:    local.get 1
@@ -248,9 +342,9 @@ define <4 x i32> @v4i32_add_mul_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> 
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_sext_mul_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
-; CHECK-LABEL: v4i32_add_sext_mul_sext_v8i8:
-; CHECK:         .functype v4i32_add_sext_mul_sext_v8i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_sext_mul_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_sext_mul_sext_v8i8:
+; CHECK:         .functype v4i32_mul_add_sext_mul_sext_v8i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 0
 ; CHECK-NEXT:    local.get 1
@@ -260,8 +354,8 @@ define <4 x i32> @v4i32_add_sext_mul_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_sext_mul_sext_v8i8:
-; RELAXED:         .functype v4i32_add_sext_mul_sext_v8i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_sext_mul_sext_v8i8:
+; RELAXED:         .functype v4i32_mul_add_sext_mul_sext_v8i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 0
 ; RELAXED-NEXT:    local.get 1
@@ -277,9 +371,9 @@ define <4 x i32> @v4i32_add_sext_mul_sext_v8i8(<4 x i32> %acc, <8 x i8> %a, <8 x
   %res = call <4 x i32> @llvm.vector.partial.reduce.add(<4 x i32> %acc, <8 x i32> %mul.sext)
   ret <4 x i32> %res
 }
-define <4 x i32> @v4i32_add_mul_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
-; CHECK-LABEL: v4i32_add_mul_zext_v16i8:
-; CHECK:         .functype v4i32_add_mul_zext_v16i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_mul_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_mul_zext_v16i8:
+; CHECK:         .functype v4i32_mul_add_mul_zext_v16i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    local.get 2
@@ -294,8 +388,8 @@ define <4 x i32> @v4i32_add_mul_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_mul_zext_v16i8:
-; RELAXED:         .functype v4i32_add_mul_zext_v16i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_mul_zext_v16i8:
+; RELAXED:         .functype v4i32_mul_add_mul_zext_v16i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    local.get 2
@@ -316,9 +410,9 @@ define <4 x i32> @v4i32_add_mul_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_zext_mul_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
-; CHECK-LABEL: v4i32_add_zext_mul_zext_v16i8:
-; CHECK:         .functype v4i32_add_zext_mul_zext_v16i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_zext_mul_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_zext_mul_zext_v16i8:
+; CHECK:         .functype v4i32_mul_add_zext_mul_zext_v16i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    local.get 2
@@ -333,8 +427,8 @@ define <4 x i32> @v4i32_add_zext_mul_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <1
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_zext_mul_zext_v16i8:
-; RELAXED:         .functype v4i32_add_zext_mul_zext_v16i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_zext_mul_zext_v16i8:
+; RELAXED:         .functype v4i32_mul_add_zext_mul_zext_v16i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    local.get 2
@@ -356,9 +450,9 @@ define <4 x i32> @v4i32_add_zext_mul_zext_v16i8(<4 x i32> %acc, <16 x i8> %a, <1
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_mul_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
-; CHECK-LABEL: v4i32_add_mul_sext_v16i8:
-; CHECK:         .functype v4i32_add_mul_sext_v16i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_mul_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_mul_sext_v16i8:
+; CHECK:         .functype v4i32_mul_add_mul_sext_v16i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    local.get 2
@@ -373,8 +467,8 @@ define <4 x i32> @v4i32_add_mul_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_mul_sext_v16i8:
-; RELAXED:         .functype v4i32_add_mul_sext_v16i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_mul_sext_v16i8:
+; RELAXED:         .functype v4i32_mul_add_mul_sext_v16i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    local.get 2
@@ -388,9 +482,9 @@ define <4 x i32> @v4i32_add_mul_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_sext_mul_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
-; CHECK-LABEL: v4i32_add_sext_mul_sext_v16i8:
-; CHECK:         .functype v4i32_add_sext_mul_sext_v16i8 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_sext_mul_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <16 x i8> %b) {
+; CHECK-LABEL: v4i32_mul_add_sext_mul_sext_v16i8:
+; CHECK:         .functype v4i32_mul_add_sext_mul_sext_v16i8 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    local.get 2
@@ -405,8 +499,8 @@ define <4 x i32> @v4i32_add_sext_mul_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <1
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_sext_mul_sext_v16i8:
-; RELAXED:         .functype v4i32_add_sext_mul_sext_v16i8 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_sext_mul_sext_v16i8:
+; RELAXED:         .functype v4i32_mul_add_sext_mul_sext_v16i8 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    local.get 2
@@ -421,9 +515,9 @@ define <4 x i32> @v4i32_add_sext_mul_sext_v16i8(<4 x i32> %acc, <16 x i8> %a, <1
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_mul_zext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %b) {
-; CHECK-LABEL: v4i32_add_mul_zext_v8i16:
-; CHECK:         .functype v4i32_add_mul_zext_v8i16 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_mul_zext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: v4i32_mul_add_mul_zext_v8i16:
+; CHECK:         .functype v4i32_mul_add_mul_zext_v8i16 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    local.get 2
@@ -436,8 +530,8 @@ define <4 x i32> @v4i32_add_mul_zext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i1
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_mul_zext_v8i16:
-; RELAXED:         .functype v4i32_add_mul_zext_v8i16 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_mul_zext_v8i16:
+; RELAXED:         .functype v4i32_mul_add_mul_zext_v8i16 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    local.get 2
@@ -456,9 +550,9 @@ define <4 x i32> @v4i32_add_mul_zext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i1
   ret <4 x i32> %res
 }
 
-define <4 x i32> @v4i32_add_mul_sext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %b) {
-; CHECK-LABEL: v4i32_add_mul_sext_v8i16:
-; CHECK:         .functype v4i32_add_mul_sext_v8i16 (v128, v128, v128) -> (v128)
+define <4 x i32> @v4i32_mul_add_mul_sext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i16> %b) {
+; CHECK-LABEL: v4i32_mul_add_mul_sext_v8i16:
+; CHECK:         .functype v4i32_mul_add_mul_sext_v8i16 (v128, v128, v128) -> (v128)
 ; CHECK-NEXT:  # %bb.0:
 ; CHECK-NEXT:    local.get 1
 ; CHECK-NEXT:    local.get 2
@@ -467,8 +561,8 @@ define <4 x i32> @v4i32_add_mul_sext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i1
 ; CHECK-NEXT:    i32x4.add
 ; CHECK-NEXT:    # fallthrough-return
 ;
-; RELAXED-LABEL: v4i32_add_mul_sext_v8i16:
-; RELAXED:         .functype v4i32_add_mul_sext_v8i16 (v128, v128, v128) -> (v128)
+; RELAXED-LABEL: v4i32_mul_add_mul_sext_v8i16:
+; RELAXED:         .functype v4i32_mul_add_mul_sext_v8i16 (v128, v128, v128) -> (v128)
 ; RELAXED-NEXT:  # %bb.0:
 ; RELAXED-NEXT:    local.get 1
 ; RELAXED-NEXT:    local.get 2
@@ -483,3 +577,148 @@ define <4 x i32> @v4i32_add_mul_sext_v8i16(<4 x i32> %acc, <8 x i16> %a, <8 x i1
   ret <4 x i32> %res
 }
 
+define <4 x i32> @v4i32_add_zext_v8i8(<4 x i32> %acc, <8 x i8> %a) {
+; CHECK-LABEL: v4i32_add_zext_v8i8:
+; CHECK:         .functype v4i32_add_zext_v8i8 (v128, v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i16x8.extend_low_i8x16_u
+; CHECK-NEXT:    i32x4.extadd_pairwise_i16x8_u
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    # fallthrough-return
+;
+; RELAXED-LABEL: v4i32_add_zext_v8i8:
+; RELAXED:         .functype v4i32_add_zext_v8i8 (v128, v128) -> (v128)
+; RELAXED-NEXT:  # %bb.0:
+; RELAXED-NEXT:    local.get 0
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i16x8.extend_low_i8x16_u
+; RELAXED-NEXT:    i32x4.extadd_pairwise_i16x8_u
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    # fallthrough-return
+  %ext = zext <8 x i8> %a to <8 x i32>
+  %res = call <4 x i32> @llvm.vector.partial.reduce.add(<4 x i32> %acc, <8 x i32> %ext)
+  ret <4 x i32> %res
+}
+
+define <4 x i32> @v4i32_add_sext_v8i8(<4 x i32> %acc, <8 x i8> %a) {
+; CHECK-LABEL: v4i32_add_sext_v8i8:
+; CHECK:         .functype v4i32_add_sext_v8i8 (v128, v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i16x8.extend_low_i8x16_s
+; CHECK-NEXT:    i32x4.extadd_pairwise_i16x8_s
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    # fallthrough-return
+;
+; RELAXED-LABEL: v4i32_add_sext_v8i8:
+; RELAXED:         .functype v4i32_add_sext_v8i8 (v128, v128) -> (v128)
+; RELAXED-NEXT:  # %bb.0:
+; RELAXED-NEXT:    local.get 0
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i16x8.extend_low_i8x16_s
+; RELAXED-NEXT:    i32x4.extadd_pairwise_i16x8_s
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    # fallthrough-return
+  %ext = sext <8 x i8> %a to <8 x i32>
+  %res = call <4 x i32> @llvm.vector.partial.reduce.add(<4 x i32> %acc, <8 x i32> %ext)
+  ret <4 x i32> %res
+}
+
+define <4 x i32> @v4i32_add_zext_v16i8(<4 x i32> %acc, <16 x i8> %a) {
+; CHECK-LABEL: v4i32_add_zext_v16i8:
+; CHECK:         .functype v4i32_add_zext_v16i8 (v128, v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i16x8.extadd_pairwise_i8x16_u
+; CHECK-NEXT:    i32x4.extadd_pairwise_i16x8_u
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    # fallthrough-return
+;
+; RELAXED-LABEL: v4i32_add_zext_v16i8:
+; RELAXED:         .functype v4i32_add_zext_v16i8 (v128, v128) -> (v128)
+; RELAXED-NEXT:  # %bb.0:
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i16x8.extadd_pairwise_i8x16_u
+; RELAXED-NEXT:    i32x4.extadd_pairwise_i16x8_u
+; RELAXED-NEXT:    local.get 0
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    # fallthrough-return
+  %ext = zext <16 x i8> %a to <16 x i32>
+  %res = call <4 x i32> @llvm.vector.partial.reduce.add(<4 x i32> %acc, <16 x i32> %ext)
+  ret <4 x i32> %res
+}
+
+define <4 x i32> @v4i32_add_sext_v16i8(<4 x i32> %acc, <16 x i8> %a) {
+; CHECK-LABEL: v4i32_add_sext_v16i8:
+; CHECK:         .functype v4i32_add_sext_v16i8 (v128, v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i16x8.extadd_pairwise_i8x16_s
+; CHECK-NEXT:    i32x4.extadd_pairwise_i16x8_s
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    # fallthrough-return
+;
+; RELAXED-LABEL: v4i32_add_sext_v16i8:
+; RELAXED:         .functype v4i32_add_sext_v16i8 (v128, v128) -> (v128)
+; RELAXED-NEXT:  # %bb.0:
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i16x8.extadd_pairwise_i8x16_s
+; RELAXED-NEXT:    i32x4.extadd_pairwise_i16x8_s
+; RELAXED-NEXT:    local.get 0
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    # fallthrough-return
+  %ext = sext <16 x i8> %a to <16 x i32>
+  %res = call <4 x i32> @llvm.vector.partial.reduce.add(<4 x i32> %acc, <16 x i32> %ext)
+  ret <4 x i32> %res
+}
+
+define <4 x i32> @v4i32_add_zext_v8i16(<4 x i32> %acc, <8 x i16> %a) {
+; CHECK-LABEL: v4i32_add_zext_v8i16:
+; CHECK:         .functype v4i32_add_zext_v8i16 (v128, v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i32x4.extadd_pairwise_i16x8_u
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    # fallthrough-return
+;
+; RELAXED-LABEL: v4i32_add_zext_v8i16:
+; RELAXED:         .functype v4i32_add_zext_v8i16 (v128, v128) -> (v128)
+; RELAXED-NEXT:  # %bb.0:
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i32x4.extadd_pairwise_i16x8_u
+; RELAXED-NEXT:    local.get 0
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    # fallthrough-return
+  %ext = zext <8 x i16> %a to <8 x i32>
+  %res = call <4 x i32> @llvm.vector.partial.reduce.add(<4 x i32> %acc, <8 x i32> %ext)
+  ret <4 x i32> %res
+}
+
+define <4 x i32> @v4i32_add_sext_v8i16(<4 x i32> %acc, <8 x i16> %a) {
+; CHECK-LABEL: v4i32_add_sext_v8i16:
+; CHECK:         .functype v4i32_add_sext_v8i16 (v128, v128) -> (v128)
+; CHECK-NEXT:  # %bb.0:
+; CHECK-NEXT:    local.get 1
+; CHECK-NEXT:    i32x4.extadd_pairwise_i16x8_s
+; CHECK-NEXT:    local.get 0
+; CHECK-NEXT:    i32x4.add
+; CHECK-NEXT:    # fallthrough-return
+;
+; RELAXED-LABEL: v4i32_add_sext_v8i16:
+; RELAXED:         .functype v4i32_add_sext_v8i16 (v128, v128) -> (v128)
+; RELAXED-NEXT:  # %bb.0:
+; RELAXED-NEXT:    local.get 1
+; RELAXED-NEXT:    i32x4.extadd_pairwise_i16x8_s
+; RELAXED-NEXT:    local.get 0
+; RELAXED-NEXT:    i32x4.add
+; RELAXED-NEXT:    # fallthrough-return
+  %ext = sext <8 x i16> %a to <8 x i32>
+  %res = call <4 x i32> @llvm.vector.partial.reduce.add(<4 x i32> %acc, <8 x i32> %ext)
+  ret <4 x i32> %res
+}

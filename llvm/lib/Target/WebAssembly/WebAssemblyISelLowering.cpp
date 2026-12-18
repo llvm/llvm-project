@@ -4065,11 +4065,9 @@ static SDValue performPartialReduceMLACombine(SDNode *N, SelectionDAG &DAG) {
   SDValue RHS = N->getOperand(2);
 
   // Tablegen handles v16i8 and v8i16.
-  if (LHS.getValueType() != MVT::v8i8)
+  if (LHS.getValueType() != MVT::v8i8 || ACC.getValueType() != MVT::v4i32)
     return SDValue();
-
   assert(LHS.getValueType() == RHS.getValueType());
-  assert(ACC.getValueType() == MVT::v4i32);
 
   bool IsSigned = N->getOpcode() == ISD::PARTIAL_REDUCE_SMLA;
   unsigned ExtLowOpc =
