@@ -320,44 +320,10 @@ class LLVM_MemcpyIntrOpBase<string name> :
 def LLVM_MemcpyOp : LLVM_MemcpyIntrOpBase<"memcpy">;
 def LLVM_MemmoveOp : LLVM_MemcpyIntrOpBase<"memmove">;
 
-def LLVM_MemcpyInlineOp :
-    LLVM_ZeroResultIntrOp<"memcpy.inline", [0, 1, 2],
-    [DeclareOpInterfaceMethods<PromotableMemOpInterface>,
-     DeclareOpInterfaceMethods<DestructurableAccessorOpInterface>,
-     DeclareOpInterfaceMethods<SafeMemorySlotAccessOpInterface>,
-     DeclareOpInterfaceMethods<TBAAStructOpInterface>],
-    /*requiresAccessGroup=*/1, /*requiresAliasAnalysis=*/1,
-    /*requiresArgAndResultAttrs=*/1, /*requiresOpBundles=*/0,
-    /*immArgPositions=*/[2, 3], /*immArgAttrNames=*/["len", "isVolatile"]> {
-  dag args = (ins Arg<LLVM_AnyPointer,"",[MemWrite]>:$dst,
-                  Arg<LLVM_AnyPointer,"",[MemRead]>:$src,
-                  APIntAttr:$len, I1Attr:$isVolatile,
-                  OptionalAttr<LLVM_TBAAStructFieldArrayAttr>:$tbaa_struct);
-  // Append the arguments defined by LLVM_IntrOpBase.
-  let arguments = !con(args, baseArgs);
-  let builders = [
-    OpBuilder<(ins "Value":$dst, "Value":$src, "IntegerAttr":$len,
-                   "bool":$isVolatile), [{
-      build($_builder, $_state, dst, src, len,
-            $_builder.getBoolAttr(isVolatile));
-    }]>,
-    OpBuilder<(ins "Value":$dst, "Value":$src, "IntegerAttr":$len,
-                   "IntegerAttr":$isVolatile), [{
-      build($_builder, $_state, dst, src, len, isVolatile,
-            /*tbaa_struct=*/nullptr,
-            /*access_groups=*/nullptr, /*alias_scopes=*/nullptr,
-            /*noalias_scopes=*/nullptr, /*tbaa=*/nullptr,
-            /*arg_attrs=*/nullptr, /*res_attrs=*/nullptr);
-    }]>
-  ];
+def LLVM_MemcpyInlineOp : LLVM_MemcpyIntrOpBase<"memcpy.inline">;
 
-  // Same as the memcpy base: tbaa.struct is specific to the aggregate copies.
-  let llvmBuilder = baseLlvmBuilder # setTBAAStructMetadataCode
-      # setAccessGroupsMetadataCode # setAliasAnalysisMetadataCode
-      # baseLlvmBuilderArgAndResultAttrs # baseLlvmBuilderCoda;
-}
-
-def LLVM_MemsetOp : LLVM_ZeroResultIntrOp<"memset", [0, 2],
+class LLVM_MemsetIntrOpBase<string name> :
+    LLVM_ZeroResultIntrOp<name, [0, 2],
     [DeclareOpInterfaceMethods<PromotableMemOpInterface>,
      DeclareOpInterfaceMethods<DestructurableAccessorOpInterface>,
      DeclareOpInterfaceMethods<SafeMemorySlotAccessOpInterface>],
@@ -384,32 +350,8 @@ def LLVM_MemsetOp : LLVM_ZeroResultIntrOp<"memset", [0, 2],
   ];
 }
 
-def LLVM_MemsetInlineOp : LLVM_ZeroResultIntrOp<"memset.inline", [0, 2],
-    [DeclareOpInterfaceMethods<PromotableMemOpInterface>,
-     DeclareOpInterfaceMethods<DestructurableAccessorOpInterface>,
-     DeclareOpInterfaceMethods<SafeMemorySlotAccessOpInterface>],
-    /*requiresAccessGroup=*/1, /*requiresAliasAnalysis=*/1,
-    /*requiresArgAndResultAttrs=*/1, /*requiresOpBundles=*/0,
-    /*immArgPositions=*/[2, 3], /*immArgAttrNames=*/["len", "isVolatile"]> {
-  dag args = (ins Arg<LLVM_AnyPointer,"",[MemWrite]>:$dst,
-                  I8:$val, APIntAttr:$len, I1Attr:$isVolatile);
-  // Append the arguments defined by LLVM_IntrOpBase.
-  let arguments = !con(args, baseArgs);
-  let builders = [
-    OpBuilder<(ins "Value":$dst, "Value":$val, "IntegerAttr":$len,
-                    "bool":$isVolatile), [{
-      build($_builder, $_state, dst, val, len,
-            $_builder.getBoolAttr(isVolatile));
-    }]>,
-    OpBuilder<(ins "Value":$dst, "Value":$val, "IntegerAttr":$len,
-                    "IntegerAttr":$isVolatile), [{
-      build($_builder, $_state, dst, val, len, isVolatile,
-            /*access_groups=*/nullptr, /*alias_scopes=*/nullptr,
-            /*noalias_scopes=*/nullptr, /*tbaa=*/nullptr,
-            /*arg_attrs=*/nullptr, /*res_attrs=*/nullptr);
-    }]>
-  ];
-}
+def LLVM_MemsetOp : LLVM_MemsetIntrOpBase<"memset">;
+def LLVM_MemsetInlineOp : LLVM_MemsetIntrOpBase<"memset.inline">;
 } // let partition = LLVM_MemoryIntrinsicPartition
 
 let partition = LLVM_GeneralIntrinsicPartition in {
@@ -1364,12 +1306,14 @@ def LLVM_vector_reduce_fmul : LLVM_VecReductionAccF<"fmul">;
 def LLVM_MatrixColumnMajorLoadOp : LLVM_OneResultIntrOp<"matrix.column.major.load"> {
   let arguments = (ins LLVM_AnyPointer:$data, AnySignlessInteger:$stride, I1Attr:$isVolatile,
                    I32Attr:$rows, I32Attr:$columns);
-  let results = (outs LLVM_AnyVector:$res);
+  let results = (outs LLVM_AnyFixedVector:$res);
   let builders = [LLVM_OneResultOpBuilder];
   let assemblyFormat = "$data `,` `<` `stride` `=` $stride `>` `,` "
     "`is_volatile` `=` $isVolatile `,` `rows` `=` $rows `,` "
     "`columns` `=` $columns attr-dict `:` type($res) `from` "
     "qualified(type($data)) `stride` type($stride)";
+
+  let hasVerifier = 1;
 
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);
@@ -1397,7 +1341,7 @@ def LLVM_MatrixColumnMajorLoadOp : LLVM_OneResultIntrOp<"matrix.column.major.loa
 /// columns    - Number of columns in matrix (must be a constant)
 /// stride     - Space between columns
 def LLVM_MatrixColumnMajorStoreOp : LLVM_ZeroResultIntrOp<"matrix.column.major.store"> {
-  let arguments = (ins LLVM_AnyVector:$matrix, LLVM_AnyPointer:$data,
+  let arguments = (ins LLVM_AnyFixedVector:$matrix, LLVM_AnyPointer:$data,
                    AnySignlessInteger:$stride, I1Attr:$isVolatile, I32Attr:$rows,
                    I32Attr:$columns);
   let builders = [LLVM_VoidResultTypeOpBuilder, LLVM_ZeroResultOpBuilder];
@@ -1405,6 +1349,8 @@ def LLVM_MatrixColumnMajorStoreOp : LLVM_ZeroResultIntrOp<"matrix.column.major.s
     "`is_volatile` `=` $isVolatile `,` `rows` `=` $rows `,` "
     "`columns` `=` $columns attr-dict `:` type($matrix) `to` "
     "qualified(type($data)) `stride` type($stride)";
+
+  let hasVerifier = 1;
 
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);
@@ -1427,14 +1373,17 @@ def LLVM_MatrixColumnMajorStoreOp : LLVM_ZeroResultIntrOp<"matrix.column.major.s
 /// specified in the LLVM MatrixBuilder.
 def LLVM_MatrixMultiplyOp
     : LLVM_OneResultIntrOp<"matrix.multiply", [], [], [Pure]> {
-  let arguments = (ins LLVM_AnyVector:$lhs, LLVM_AnyVector:$rhs, I32Attr:$lhs_rows,
-                   I32Attr:$lhs_columns, I32Attr:$rhs_columns);
-  let results = (outs LLVM_AnyVector:$res);
+  let arguments = (ins LLVM_AnyFixedVector:$lhs, LLVM_AnyFixedVector:$rhs,
+                   I32Attr:$lhs_rows, I32Attr:$lhs_columns,
+                   I32Attr:$rhs_columns);
+  let results = (outs LLVM_AnyFixedVector:$res);
   let builders = [LLVM_OneResultOpBuilder];
   let assemblyFormat = "$lhs `,` $rhs `,` "
     "`lhs_rows` `=` $lhs_rows `,` `lhs_columns` `=` $lhs_columns `,` "
     "`rhs_columns` `=` $rhs_columns attr-dict "
     "`:` `(` type($lhs) `,` type($rhs) `)` `->` type($res)";
+
+  let hasVerifier = 1;
 
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);
@@ -1453,11 +1402,14 @@ def LLVM_MatrixMultiplyOp
 /// `matrix`, as specified in the LLVM MatrixBuilder.
 def LLVM_MatrixTransposeOp
     : LLVM_OneResultIntrOp<"matrix.transpose", [], [], [Pure]> {
-  let arguments = (ins LLVM_AnyVector:$matrix, I32Attr:$rows, I32Attr:$columns);
-  let results = (outs LLVM_AnyVector:$res);
+  let arguments = (ins LLVM_AnyFixedVector:$matrix, I32Attr:$rows,
+                   I32Attr:$columns);
+  let results = (outs LLVM_AnyFixedVector:$res);
   let builders = [LLVM_OneResultOpBuilder];
   let assemblyFormat = "$matrix `,` `rows` `=` $rows `,` `columns` `=` $columns "
     "attr-dict `:` type($matrix) `into` type($res)";
+
+  let hasVerifier = 1;
 
   string llvmBuilder = [{
     llvm::MatrixBuilder mb(builder);

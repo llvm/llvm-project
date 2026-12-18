@@ -253,7 +253,7 @@ define void @cant_vectorize_seeds(ptr %ptr) {
 ; CHECK-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
 ; CHECK-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; CHECK-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4
-; CHECK-NEXT:    store float [[LD1]], ptr [[PTR1]], align 4, !sandboxvec [[META7:![0-9]+]]
+; CHECK-NEXT:    store float [[LD0]], ptr [[PTR0]], align 4, !sandboxvec [[META7:![0-9]+]]
 ; CHECK-NEXT:    call void @foo()
 ; CHECK-NEXT:    store float [[LD1]], ptr [[PTR1]], align 4, !sandboxvec [[META7]]
 ; CHECK-NEXT:    ret void
@@ -264,7 +264,7 @@ define void @cant_vectorize_seeds(ptr %ptr) {
 ; REVERT-NEXT:    [[PTR1:%.*]] = getelementptr float, ptr [[PTR]], i32 1
 ; REVERT-NEXT:    [[LD0:%.*]] = load float, ptr [[PTR0]], align 4
 ; REVERT-NEXT:    [[LD1:%.*]] = load float, ptr [[PTR1]], align 4
-; REVERT-NEXT:    store float [[LD1]], ptr [[PTR1]], align 4, !sandboxvec [[META7:![0-9]+]]
+; REVERT-NEXT:    store float [[LD0]], ptr [[PTR0]], align 4, !sandboxvec [[META7:![0-9]+]]
 ; REVERT-NEXT:    call void @foo()
 ; REVERT-NEXT:    store float [[LD1]], ptr [[PTR1]], align 4, !sandboxvec [[META7]]
 ; REVERT-NEXT:    ret void
@@ -273,7 +273,7 @@ define void @cant_vectorize_seeds(ptr %ptr) {
   %ptr1 = getelementptr float, ptr %ptr, i32 1
   %ld0 = load float, ptr %ptr0
   %ld1 = load float, ptr %ptr1
-  store float %ld1, ptr %ptr1
+  store float %ld0, ptr %ptr0
   call void @foo() ; This call blocks scheduling of the store seeds.
   store float %ld1, ptr %ptr1
   ret void

@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Mips.h"
+#include "clang/Basic/CharInfo.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/MacroBuilder.h"
 #include "clang/Basic/TargetBuiltins.h"
@@ -35,11 +36,13 @@ static constexpr auto BuiltinInfos = Builtin::MakeInfos<NumBuiltins>({
 });
 
 static constexpr llvm::StringLiteral ValidCPUNames[] = {
-    {"mips1"},  {"mips2"},    {"mips3"},    {"mips4"},    {"mips5"},
-    {"mips32"}, {"mips32r2"}, {"mips32r3"}, {"mips32r5"}, {"mips32r6"},
-    {"mips64"}, {"mips64r2"}, {"mips64r3"}, {"mips64r5"}, {"mips64r6"},
-    {"octeon"}, {"octeon+"},  {"p5600"},    {"r5900"},    {"i6400"},
-    {"i6500"}};
+    {"mips1"},      {"mips2"},     {"mips3"},    {"mips4"},    {"mips5"},
+    {"mips32"},     {"mips32r2"},  {"mips32r3"}, {"mips32r5"}, {"mips32r6"},
+    {"mips64"},     {"mips64r2"},  {"mips64r3"}, {"mips64r5"}, {"mips64r6"},
+    {"octeon"},     {"octeon+"},   {"p5600"},    {"r5900"},    {"i6400"},
+    {"i6500"},      {"r2000"},     {"r3000"},    {"r6000"},    {"r4000"},
+    {"r4400"},      {"r4600"},     {"orion"},    {"r4700"},    {"vr4300"},
+    {"loongson2e"}, {"loongson2f"}};
 
 bool MipsTargetInfo::isValidCPUName(StringRef Name) const {
   return llvm::is_contained(ValidCPUNames, Name);
@@ -50,8 +53,17 @@ void MipsTargetInfo::fillValidCPUList(
   Values.append(std::begin(ValidCPUNames), std::end(ValidCPUNames));
 }
 
+StringRef MipsTargetInfo::getISAForCPU(StringRef CPU) {
+  return llvm::StringSwitch<StringRef>(CPU)
+      .Cases({"r2000", "r3000"}, "mips1")
+      .Case("r6000", "mips2")
+      .Cases({"r4000", "r4400", "r4600", "orion", "r4700", "vr4300"}, "mips3")
+      .Default(CPU);
+}
+
 // Clang does not expand the features implied by a CPU feature, so p5600,
-// i6400, i6500 and r5900 are listed with the ISA they imply.
+// i6400, i6500, r5900 and the Loongson 2 CPUs are listed with the ISA they
+// imply.
 void MipsTargetInfo::setISAFromFeatures(
     const std::vector<std::string> &Features) {
   ISALevel = ISARev = 0;
@@ -60,7 +72,7 @@ void MipsTargetInfo::setISAFromFeatures(
         llvm::StringSwitch<std::pair<unsigned, unsigned>>(Feature)
             .Case("+mips1", {1, 0})
             .Case("+mips2", {2, 0})
-            .Cases({"+mips3", "+r5900"}, {3, 0})
+            .Cases({"+mips3", "+r5900", "+loongson2e", "+loongson2f"}, {3, 0})
             .Case("+mips4", {4, 0})
             .Case("+mips5", {5, 0})
             .Case("+mips32", {32, 1})
@@ -79,6 +91,17 @@ void MipsTargetInfo::setISAFromFeatures(
   }
   if (!ISALevel)
     ISALevel = ABI == "o32" ? 32 : 64;
+}
+
+// Like GCC, define Prefix as the quoted CPU name, and Prefix_<CPU> with the
+// name in upper case and '+' replaced by 'P'.
+static void defineProcessorMacros(MacroBuilder &Builder, StringRef Prefix,
+                                  StringRef CPU) {
+  Builder.defineMacro(Prefix, "\"" + CPU + "\"");
+  std::string Name = (Prefix + "_" + CPU).str();
+  for (char &C : Name)
+    C = C == '+' ? 'P' : toUppercase(C);
+  Builder.defineMacro(Name);
 }
 
 void MipsTargetInfo::getTargetDefines(const LangOptions &Opts,
@@ -104,6 +127,35 @@ void MipsTargetInfo::getTargetDefines(const LangOptions &Opts,
   if (ABI != "o32") {
     Builder.defineMacro("__mips64");
     Builder.defineMacro("__mips64__");
+  }
+
+  // Like GCC, R3000 and R4000 give the register size.
+  if (ABI == "o32") {
+    DefineStd(Builder, "R3000", Opts);
+    Builder.defineMacro("_R3000");
+  } else {
+    DefineStd(Builder, "R4000", Opts);
+    Builder.defineMacro("_R4000");
+  }
+
+  // Like GCC, say which language is being compiled.
+  if (Opts.AsmPreprocessor) {
+    DefineStd(Builder, "LANGUAGE_ASSEMBLY", Opts);
+    Builder.defineMacro("_LANGUAGE_ASSEMBLY");
+  } else if (Opts.CPlusPlus) {
+    Builder.defineMacro("_LANGUAGE_C_PLUS_PLUS");
+    Builder.defineMacro("__LANGUAGE_C_PLUS_PLUS");
+    Builder.defineMacro("__LANGUAGE_C_PLUS_PLUS__");
+  } else {
+    DefineStd(Builder, "LANGUAGE_C", Opts);
+    Builder.defineMacro("_LANGUAGE_C");
+  }
+  if (Opts.ObjC && !Opts.AsmPreprocessor) {
+    Builder.defineMacro("_LANGUAGE_OBJECTIVE_C");
+    Builder.defineMacro("__LANGUAGE_OBJECTIVE_C");
+    // GCC defines these for Objective-C++ too.
+    DefineStd(Builder, "LANGUAGE_C", Opts);
+    Builder.defineMacro("_LANGUAGE_C");
   }
 
   // __mips_isa_rev is only defined for MIPS32 and MIPS64.
@@ -192,21 +244,33 @@ void MipsTargetInfo::getTargetDefines(const LangOptions &Opts,
     break;
   }
 
-  if (HasMSA)
+  if (HasMSA) {
     Builder.defineMacro("__mips_msa", Twine(1));
+    Builder.defineMacro("__mips_msa_width", Twine(128));
+  }
 
-  if (DisableMadd4)
+  // The ISA has the MIPS IV FP instructions: the indexed loads and stores
+  // and the four-operand multiply-add.
+  bool HasFP4 =
+      (ISALevel == 4 || ISALevel == 5 || (ISALevel == 64 && ISARev == 1) ||
+       (ISARev >= 2 && ISARev <= 5)) &&
+      !IsMips16;
+  if (!HasFP4)
+    Builder.defineMacro("__mips_no_lxc1_sxc1", Twine(1));
+  if (DisableMadd4 || !HasFP4)
     Builder.defineMacro("__mips_no_madd4", Twine(1));
+
+  if (!HasUnalignedAccess)
+    Builder.defineMacro("__mips_strict_alignment", Twine(1));
 
   Builder.defineMacro("_MIPS_SZPTR", Twine(getPointerWidth(LangAS::Default)));
   Builder.defineMacro("_MIPS_SZINT", Twine(getIntWidth()));
   Builder.defineMacro("_MIPS_SZLONG", Twine(getLongWidth()));
 
-  Builder.defineMacro("_MIPS_ARCH", "\"" + CPU + "\"");
-  if (CPU == "octeon+")
-    Builder.defineMacro("_MIPS_ARCH_OCTEONP");
-  else
-    Builder.defineMacro("_MIPS_ARCH_" + StringRef(CPU).upper());
+  // Clang has no separate -mtune for MIPS, so like GCC without -mtune,
+  // _MIPS_TUNE is the same as _MIPS_ARCH.
+  defineProcessorMacros(Builder, "_MIPS_ARCH", CPU);
+  defineProcessorMacros(Builder, "_MIPS_TUNE", CPU);
 
   if (StringRef(CPU).starts_with("octeon"))
     Builder.defineMacro("__OCTEON__");

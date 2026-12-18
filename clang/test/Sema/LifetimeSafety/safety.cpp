@@ -115,6 +115,64 @@ void explicit_operator_assign_call_through_arrow() {
   pv->use();
 }
 
+struct [[gsl::Pointer]] AssignFromPtrPtr {
+  void operator=(int **);
+  void use() const;
+};
+
+void assign_operator_deeper_argument() {
+  AssignFromPtrPtr p;
+  {
+    int *x;
+    p = &x; // expected-warning {{local variable 'x' does not live long enough}}
+  }         // expected-note {{local variable 'x' is destroyed here}}
+  p.use();  // expected-note {{later used here}}
+}
+
+struct [[gsl::Pointer]] AssignByValue {
+  AssignByValue(const MyObj &);
+  AssignByValue operator=(const AssignByValue &);
+  void use() const;
+};
+
+void assign_operator_returns_by_value(AssignByValue v) {
+  AssignByValue r = v;
+  {
+    MyObj s;
+    AssignByValue w(s); // expected-warning {{local variable 's' does not live long enough}}
+    r = (v = w);        // expected-note {{local variable 'w' aliases the storage of local variable 's'}} \
+                        // expected-note {{result of call to 'operator=' aliases the storage of local variable 's'}}
+  }                     // expected-note {{local variable 's' is destroyed here}}
+  r.use();              // expected-note {{later used here}}
+}
+
+struct [[gsl::Pointer]] AssignReturnsUnrelated {
+  int **&operator=(int *);
+};
+
+void assign_operator_returns_unrelated(int *q) {
+  AssignReturnsUnrelated a;
+  a = q;
+}
+
+struct [[gsl::Pointer]] AssignBase {
+  void operator=(const AssignBase &);
+  AssignBase &operator=(int *);
+  AssignBase operator=(MyObj *);
+};
+
+struct AssignDerived : AssignBase {
+  using AssignBase::operator=;
+};
+
+void assign_operator_inherited_from_gsl_pointer_base(AssignDerived d,
+                                                     AssignBase b, int *p,
+                                                     MyObj *o) {
+  d = b;
+  d = p;
+  d = o;
+}
+
 void no_use_no_error() {
   MyObj* p;
   {

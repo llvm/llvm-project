@@ -26,6 +26,8 @@
 #include "lldb/Utility/Status.h"
 #include "lldb/Utility/StreamString.h"
 
+#include "Plugins/Process/Utility/AuxVector.h"
+
 // Define these constants from OpenBSD mman.h for use when targeting remote
 // openbsd systems even when host has different values.
 #define MAP_PRIVATE 0x0002
@@ -111,10 +113,11 @@ PlatformOpenBSD::PlatformOpenBSD(bool is_host)
   if (is_host) {
     m_supported_architectures.push_back(HostInfo::GetArchitecture());
   } else {
-    m_supported_architectures =
-        CreateArchList({llvm::Triple::x86_64, llvm::Triple::x86,
-                        llvm::Triple::aarch64, llvm::Triple::arm},
-                       llvm::Triple::OpenBSD);
+    m_supported_architectures = CreateArchList(
+        {llvm::Triple::x86_64, llvm::Triple::x86, llvm::Triple::aarch64,
+         llvm::Triple::arm, llvm::Triple::ppc, llvm::Triple::ppc64,
+         llvm::Triple::riscv64},
+        llvm::Triple::OpenBSD);
   }
 }
 
@@ -152,6 +155,28 @@ bool PlatformOpenBSD::CanDebugProcess() {
     // If we're connected, we can debug.
     return IsConnected();
   }
+}
+
+bool PlatformOpenBSD::GetDebuggedProcessInfo(Process &process,
+                                             ProcessInstanceInfo &proc_info) {
+  if (!PlatformPOSIX::GetDebuggedProcessInfo(process, proc_info))
+    return false;
+
+  // OpenBSD cannot tell another process the path of a process's executable,
+  // so the process info has its argv[0], which need not be that path. OpenBSD
+  // 8.0 and later pass the realpath of the executable in the auxv, so read it
+  // from the process.
+  AuxVector auxv(process.GetAuxvData());
+  if (std::optional<uint64_t> execpath =
+          auxv.GetAuxValue(AuxVector::AUXV_OPENBSD_AT_EXECPATH)) {
+    std::string path;
+    Status error;
+    if (process.ReadCStringFromMemory(*execpath, path, error) > 0 &&
+        error.Success())
+      proc_info.GetExecutableFile().SetFile(path, FileSpec::Style::native);
+  }
+
+  return true;
 }
 
 void PlatformOpenBSD::CalculateTrapHandlerSymbolNames() {
