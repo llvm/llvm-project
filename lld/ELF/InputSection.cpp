@@ -36,7 +36,7 @@ using namespace lld::elf;
 
 // Returns a string to construct an error message.
 std::string elf::toStr(Ctx &ctx, const InputSection *sec) {
-  return (toStr(ctx, sec->file) + ":(" + sec->name + ")").str();
+  return (toStr(ctx, sec->file) + ":(" + sec->name() + ")").str();
 }
 
 const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
@@ -49,7 +49,7 @@ InputSection::InputSection(InputFile *file, StringRef name, uint32_t type,
                            ArrayRef<uint8_t> data, Kind sectionKind)
     : file(file), size(data.size()), content_(data.data()), flags(flags),
       type(type), sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
-      implicitAddends(0), compressed(0), folded(0), name(name),
+      implicitAddends(0), compressed(0), folded(0), nameData(name),
       entsize(entsize) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
@@ -378,7 +378,7 @@ Defined *InputSection::getEnclosingSymbol(uint64_t offset, uint8_t type) const {
 // Returns an object file location string. Used to construct an error message.
 std::string InputSection::getLocation(uint64_t offset) const {
   std::string secAndOffset =
-      (name + "+0x" + Twine::utohexstr(offset) + ")").str();
+      (name() + "+0x" + Twine::utohexstr(offset) + ")").str();
 
   std::string filename = toStr(getCtx(), file);
   if (Defined *d = getEnclosingFunction(offset))
@@ -443,7 +443,7 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
   if (Defined *d = sec->getEnclosingSymbol(msg.offset))
     s << d;
   else
-    s << sec->name << "+0x" << Twine::utohexstr(msg.offset);
+    s << sec->name() << "+0x" << Twine::utohexstr(msg.offset);
   s << ')';
   if (!sec->file->archiveName.empty())
     s << (" in archive " + sec->file->archiveName).str();
@@ -452,7 +452,7 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
 
 PotentialSpillSection::PotentialSpillSection(const InputSection &source,
                                              InputSectionDescription &isd)
-    : InputSection(source.file, source.name, source.type, source.flags,
+    : InputSection(source.file, source.name(), source.type, source.flags,
                    source.addralign(), source.addralign(), {}, Spill),
       isd(&isd) {}
 
@@ -562,9 +562,9 @@ void InputSection::copyRelocations(Ctx &ctx, uint8_t *buf,
       // See the comment in maybeReportUndefined for PPC32 .got2 and PPC64 .toc
       auto *d = dyn_cast<Defined>(&sym);
       if (!d) {
-        if (!isDebugSection(*sec) && sec->name != ".eh_frame" &&
-            sec->name != ".gcc_except_table" && sec->name != ".got2" &&
-            sec->name != ".toc") {
+        if (!isDebugSection(*sec) && sec->name() != ".eh_frame" &&
+            sec->name() != ".gcc_except_table" && sec->name() != ".got2" &&
+            sec->name() != ".toc") {
           uint32_t secIdx = cast<Undefined>(sym).discardedSecIdx;
           const auto &sec = file->getRawShdrs<ELFT>()[secIdx];
           Warn(ctx) << "relocation refers to a discarded section: "
@@ -771,7 +771,7 @@ static Relocation *getPCRelHi20(Ctx &ctx, const InputSection *loSec,
   if (hiSec != loSec) {
     Err(ctx) << loSec->getLocation(loReloc.offset) << ": " << PCRel::loReloc
              << " relocation points to a symbol '" << sym->getName()
-             << "' in a different section '" << hiSec->name << "'";
+             << "' in a different section '" << hiSec->name() << "'";
     return nullptr;
   }
 
@@ -1098,18 +1098,18 @@ void InputSection::relocateNonAlloc(Ctx &ctx, uint8_t *buf) {
   const TargetInfo &target = *ctx.target;
   const auto emachine = ctx.arg.emachine;
   const bool isDebug = isDebugSection(*this);
-  const bool isDebugLine = isDebug && name == ".debug_line";
+  const bool isDebugLine = isDebug && name() == ".debug_line";
   std::optional<uint64_t> tombstone;
   if (isDebug) {
-    if (name == ".debug_loc" || name == ".debug_ranges")
+    if (name() == ".debug_loc" || name() == ".debug_ranges")
       tombstone = 1;
-    else if (name == ".debug_names")
+    else if (name() == ".debug_names")
       tombstone = UINT64_MAX; // tombstone value
     else
       tombstone = 0;
   }
   for (const auto &patAndValue : llvm::reverse(ctx.arg.deadRelocInNonAlloc))
-    if (patAndValue.first.match(this->name)) {
+    if (patAndValue.first.match(this->name())) {
       tombstone = patAndValue.second;
       break;
     }

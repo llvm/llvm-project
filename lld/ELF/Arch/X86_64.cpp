@@ -406,7 +406,7 @@ void X86_64::relaxCFIJumpTables() const {
       auto addSectionSlice = [&](size_t begin, size_t end, Relocation *rbegin,
                                  Relocation *rend) {
         auto *slice = make<InputSection>(
-            sec->file, sec->name, sec->type, sec->flags, sec->entsize,
+            sec->file, sec->name(), sec->type, sec->flags, sec->entsize,
             sec->entsize,
             sec->contentMaybeDecompress().slice(begin, end - begin));
         for (const Relocation &r : ArrayRef<Relocation>(rbegin, rend)) {

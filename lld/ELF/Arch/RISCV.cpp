@@ -1408,7 +1408,7 @@ static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
     return;
 
   auto reportAbiError = [&]() {
-    Err(ctx) << "atomic abi mismatch for " << oldSection->name << "\n>>> "
+    Err(ctx) << "atomic abi mismatch for " << oldSection->name() << "\n>>> "
              << oldSection << ": atomic_abi=" << static_cast<unsigned>(oldTag)
              << "\n>>> " << newSection
              << ": atomic_abi=" << static_cast<unsigned>(newTag);
@@ -1423,7 +1423,7 @@ static void mergeAtomic(Ctx &ctx, DenseMap<unsigned, unsigned>::iterator it,
     case RISCVAtomicAbiTag::A7:
       return;
     };
-    Err(ctx) << "unknown atomic abi for " << section->name << "\n>>> "
+    Err(ctx) << "unknown atomic abi for " << section->name() << "\n>>> "
              << section << ": atomic_abi=" << static_cast<unsigned>(tag);
   };
   switch (oldTag) {

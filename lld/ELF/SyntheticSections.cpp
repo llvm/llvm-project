@@ -3052,7 +3052,7 @@ void DebugNamesBaseSection::init(
   for (InputSection *s : ctx.inputSections) {
     if (!s->isDirectToOS())
       continue;
-    if (!(s->flags & SHF_ALLOC) && s->name == ".debug_names") {
+    if (!(s->flags & SHF_ALLOC) && s->name() == ".debug_names") {
       s->markDead();
       inputSections.push_back(s);
       files.insert(s->file);
@@ -3417,9 +3417,10 @@ GdbIndexSection::GdbIndexSection(Ctx &ctx)
     // .debug_gnu_pub{names,types} are useless in executables.
     // They are present in input object files solely for creating
     // a .gdb_index. So we can remove them from the output.
-    if (s->name == ".debug_gnu_pubnames" || s->name == ".debug_gnu_pubtypes")
+    if (s->name() == ".debug_gnu_pubnames" ||
+        s->name() == ".debug_gnu_pubtypes")
       s->markDead();
-    else if (s->name == ".debug_info")
+    else if (s->name() == ".debug_info")
       files.insert(s->file);
   }
   // Drop .rel[a].debug_gnu_pub{names,types} for --emit-relocs.
