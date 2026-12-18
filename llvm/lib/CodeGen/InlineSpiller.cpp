@@ -238,6 +238,9 @@ private:
   void reMaterializeAll();
 
   bool coalesceStackAccess(MachineInstr *MI, Register Reg);
+  bool canWidenSplitCopy(const MachineInstr &MI, Register Reg,
+                         LaneBitmask Required);
+  bool prepareSpillSlot();
   bool foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>>,
                          MachineInstr *LoadMI = nullptr);
   void insertReload(Register VReg, SlotIndex, MachineBasicBlock::iterator MI);
@@ -272,8 +275,7 @@ llvm::createInlineSpiller(const InlineSpiller::RequiredAnalyses &Analyses,
 // This minimizes register pressure and maximizes the store-to-load distance for
 // spill slots which can be important in tight loops.
 
-/// isFullCopyOf - If MI is a COPY to or from Reg, return the other register,
-/// otherwise return 0.
+/// If MI is a COPY to or from Reg, return the other register, otherwise 0.
 static Register isCopyOf(const MachineInstr &MI, Register Reg,
                          const TargetInstrInfo &TII) {
   if (!TII.isCopyInstr(MI))
@@ -282,8 +284,9 @@ static Register isCopyOf(const MachineInstr &MI, Register Reg,
   const MachineOperand &DstOp = MI.getOperand(0);
   const MachineOperand &SrcOp = MI.getOperand(1);
 
-  // TODO: Probably only worth allowing subreg copies with undef dests.
   if (DstOp.getSubReg() != SrcOp.getSubReg())
+    return Register();
+  if (DstOp.getSubReg() && !DstOp.isUndef())
     return Register();
   if (DstOp.getReg() == Reg)
     return SrcOp.getReg();
@@ -434,6 +437,23 @@ bool InlineSpiller::isSibling(Register Reg) {
   return Reg.isVirtual() && VRM.getOriginal(Reg) == Original;
 }
 
+/// A full-register use must not read a dead subrange. A split sibling may
+/// also lack entire subranges, so check that it covers every required lane.
+static bool canSpillAt(const LiveInterval &LI, SlotIndex Idx,
+                       LaneBitmask Required, const MachineRegisterInfo &MRI) {
+  if (!LI.liveAt(Idx))
+    return false;
+  if (!LI.hasSubRanges())
+    return (Required & ~MRI.getMaxLaneMaskForVReg(LI.reg())).none();
+  // The live subranges must collectively cover all required lanes.
+  for (const LiveInterval::SubRange &SR : LI.subranges()) {
+    if (!SR.liveAt(Idx))
+      return false;
+    Required &= ~SR.LaneMask;
+  }
+  return Required.none();
+}
+
 /// It is beneficial to spill to earlier place in the same BB in case
 /// as follows:
 /// There is an alternative def earlier in the same MBB.
@@ -480,6 +500,15 @@ bool InlineSpiller::hoistSpillInsideBB(LiveInterval &SpillLI,
     ++MII;
   }
 
+  // Hoisting must preserve the other siblings' live lanes too.
+  LiveInterval &OrigLI = LIS.getInterval(Original);
+  if (OrigLI.hasSubRanges()) {
+    LaneBitmask Required = getLiveLaneMaskAt(OrigLI, SrcVNI->def, MRI);
+    // Exit; The spill would not cover the required lanes.
+    if ((Required & ~getLiveLaneMaskAt(SrcLI, SrcVNI->def, MRI)).any())
+      return false;
+  }
+
   // When the def is a PHI, the store may be inserted after the prologue
   // instructions. In that case, the segment may need to be extended to the
   // store (see below). Do not hoist if there is an interference between the end
@@ -501,7 +530,6 @@ bool InlineSpiller::hoistSpillInsideBB(LiveInterval &SpillLI,
   // value. We may be able to do better with stack slot coloring by being more
   // careful here.
   assert(StackInt && "No stack slot assigned yet.");
-  LiveInterval &OrigLI = LIS.getInterval(Original);
   VNInfo *OrigVNI = OrigLI.getVNInfoAt(Idx);
   StackInt->MergeValueInAsValue(OrigLI, OrigVNI, StackInt->getValNumInfo(0));
   LLVM_DEBUG(dbgs() << "\tmerged orig valno " << OrigVNI->id << ": "
@@ -1507,6 +1535,87 @@ void InlineSpiller::insertSpill(Register NewVReg,
     HSpiller.addToMergeableSpills(*Spill, StackSlot, Original);
 }
 
+/// Return true if a partial SplitKit copy can become one full COPY, so
+/// foldMemoryOperand can spill its source directly.
+bool InlineSpiller::canWidenSplitCopy(const MachineInstr &MI, Register Reg,
+                                      LaneBitmask Required) {
+  if (!MI.getFlag(MachineInstr::LRSplit) || !MI.isCopy() ||
+      MI.getOperand(0).isDead())
+    return false;
+
+  Register Src = MI.getOperand(1).getReg();
+  return isSibling(Src) && !isRegToSpill(Src) &&
+         MRI.getRegClass(Reg)->hasSubClassEq(MRI.getRegClass(Src)) &&
+         canSpillAt(LIS.getInterval(Src), LIS.getInstructionIndex(MI), Required,
+                    MRI);
+}
+
+/// Rewrite a partial SplitKit copy bundle accepted by canWidenSplitCopy into
+/// one full COPY of its source, so the destination defines every lane.
+static void widenSplitCopy(MachineInstr &MI) {
+  while (MI.isBundledWithSucc())
+    std::next(MI.getIterator())->eraseFromBundle();
+  MI.getOperand(0).setIsUndef(false);
+  MI.getOperand(0).setSubReg(0);
+  MI.getOperand(1).setSubReg(0);
+}
+
+/// Prepare split copies for folding before committing to a slot. A whole
+/// register store must preserve lanes still needed by other split siblings.
+/// Return false if any definition needs a private slot instead.
+bool InlineSpiller::prepareSpillSlot() {
+  const LiveInterval &OrigLI = LIS.getInterval(Original);
+  if (!OrigLI.hasSubRanges() || Original == Edit->getReg())
+    return true;
+
+  SmallVector<MachineInstr *, 4> CopiesToWiden;
+  for (Register Reg : RegsToSpill) {
+    for (MachineInstr &MI : MRI.def_bundles(Reg)) {
+      if (SnippetCopies.contains(&MI))
+        continue;
+
+      // Lanes of Reg that hold defined values after this bundle.
+      LaneBitmask DefLanes;
+      for (const MachineOperand &MO : const_mi_bundle_ops(MI)) {
+        // Only operands of Reg affect what a store of Reg writes.
+        if (!MO.isReg() || MO.getReg() != Reg)
+          continue;
+        // An RMW, including a subregister def without undef,
+        // reloads the other lanes before storing, so every lane is defined.
+        if (MO.readsReg()) {
+          DefLanes = LaneBitmask::getAll();
+          break;
+        }
+        // Dead defs provide no value to store. A def without a subregister
+        // index has the all-lanes mask.
+        if (MO.isDef() && !MO.isDead())
+          DefLanes |= TRI.getSubRegIndexLaneMask(MO.getSubReg());
+      }
+      // With no live def there is no store, and a def of all lanes stores only
+      // defined values.
+      if (DefLanes.none() || DefLanes.all())
+        continue;
+
+      // Lanes of the original value live after this def. A store of Reg must
+      // not overwrite them in the shared slot with undefined values.
+      SlotIndex Idx = LIS.getInstructionIndex(MI).getRegSlot();
+      LaneBitmask Required = getLiveLaneMaskAt(OrigLI, Idx, MRI);
+      // A widened copy defines every required lane. Otherwise, a required lane
+      // that this def leaves undefined needs a private slot.
+      if (canWidenSplitCopy(MI, Reg, Required))
+        CopiesToWiden.push_back(&MI);
+      else if ((Required & ~DefLanes).any())
+        return false;
+    }
+  }
+
+  // Widen only once every def has been checked and the shared slot is kept, so
+  // the result does not depend on the order defs are visited.
+  for (MachineInstr *MI : CopiesToWiden)
+    widenSplitCopy(*MI);
+  return true;
+}
+
 /// spillAroundUses - insert spill code around each use of Reg.
 void InlineSpiller::spillAroundUses(Register Reg) {
   LLVM_DEBUG(dbgs() << "spillAroundUses " << printReg(Reg) << '\n');
@@ -1548,7 +1657,8 @@ void InlineSpiller::spillAroundUses(Register Reg) {
 
     // Check for a sibling copy.
     Register SibReg = isCopyOfBundle(MI, Reg, TII);
-    if (SibReg && isSibling(SibReg)) {
+    if (SibReg && isSibling(SibReg) &&
+        StackSlot == VRM.getStackSlot(Original)) {
       // This may actually be a copy between snippets.
       if (isRegToSpill(SibReg)) {
         LLVM_DEBUG(dbgs() << "Found new snippet copy: " << MI);
@@ -1600,15 +1710,18 @@ void InlineSpiller::spillAroundUses(Register Reg) {
 
 /// spillAll - Spill all registers remaining after rematerialization.
 void InlineSpiller::spillAll() {
+  Register SlotOwner = prepareSpillSlot() ? Original : Edit->getReg();
+  StackSlot = VRM.getStackSlot(SlotOwner);
+
   // Update LiveStacks now that we are committed to spilling.
   if (StackSlot == VirtRegMap::NO_STACK_SLOT) {
-    StackSlot = VRM.assignVirt2StackSlot(Original);
-    StackInt = &LSS.getOrCreateInterval(StackSlot, MRI.getRegClass(Original));
+    StackSlot = VRM.assignVirt2StackSlot(SlotOwner);
+    StackInt = &LSS.getOrCreateInterval(StackSlot, MRI.getRegClass(SlotOwner));
     StackInt->getNextValue(SlotIndex(), LSS.getVNInfoAllocator());
   } else
     StackInt = &LSS.getInterval(StackSlot);
 
-  if (Original != Edit->getReg())
+  if (SlotOwner != Edit->getReg())
     VRM.assignVirt2StackSlot(Edit->getReg(), StackSlot);
 
   assert(StackInt->getNumValNums() == 1 && "Bad stack interval values");
@@ -1653,7 +1766,7 @@ void InlineSpiller::spill(LiveRangeEdit &edit, AllocationOrder *order) {
   Edit = &edit;
   Order = order;
   assert(!edit.getReg().isStack() && "Trying to spill a stack slot.");
-  // Share a stack slot among all descendants of Original.
+  // Start with Original's shared slot when looking for snippets.
   Original = VRM.getOriginal(edit.getReg());
   StackSlot = VRM.getStackSlot(Original);
   StackInt = nullptr;
@@ -1685,6 +1798,10 @@ void InlineSpiller::postOptimization() {
 /// When a spill is inserted, add the spill to MergeableSpills map.
 void HoistSpillHelper::addToMergeableSpills(MachineInstr &Spill, int StackSlot,
                                             Register Original) {
+  // Spills to a private slot are not equal to their siblings' spills.
+  if (StackSlot != VRM.getStackSlot(Original))
+    return;
+
   BumpPtrAllocator &Allocator = LIS.getVNInfoAllocator();
   LiveInterval &OrigLI = LIS.getInterval(Original);
   // save a copy of LiveInterval in StackSlotToOrigLI because the original
@@ -1694,6 +1811,9 @@ void HoistSpillHelper::addToMergeableSpills(MachineInstr &Spill, int StackSlot,
   if (Inserted) {
     auto LI = std::make_unique<LiveInterval>(OrigLI.reg(), OrigLI.weight());
     LI->assign(OrigLI, Allocator);
+    // Keep per-lane liveness so isSpillCandBB can compute the live lanes.
+    for (const LiveInterval::SubRange &SR : OrigLI.subranges())
+      LI->createSubRangeFrom(Allocator, SR.LaneMask, SR);
     Place->second = std::move(LI);
   }
 
@@ -1854,16 +1974,16 @@ bool HoistSpillHelper::isSpillCandBB(LiveInterval &OrigLI, VNInfo &OrigVNI,
   SmallSetVector<Register, 16> &Siblings = Virt2SiblingsMap[OrigReg];
   assert(OrigLI.getVNInfoAt(Idx) == &OrigVNI && "Unexpected VNI");
 
+  LaneBitmask Required = OrigLI.hasSubRanges()
+                             ? getLiveLaneMaskAt(OrigLI, Idx, MRI)
+                             : LaneBitmask::getNone();
+
   for (const Register &SibReg : Siblings) {
-    LiveInterval &LI = LIS.getInterval(SibReg);
-    if (!LI.getVNInfoAt(Idx))
-      continue;
-    // All of the sub-ranges should be alive at the prospective slot index.
-    // Otherwise, we might risk storing unrelated / compromised values from some
+    // All of the sibling's sub-ranges must be alive at the prospective slot
+    // index, and they must cover all lanes live in OrigLI at Idx. Otherwise,
+    // we might risk storing unrelated / compromised values from missing or dead
     // sub-registers to the spill slot.
-    if (all_of(LI.subranges(), [&](const LiveInterval::SubRange &SR) {
-          return SR.getVNInfoAt(Idx) != nullptr;
-        })) {
+    if (canSpillAt(LIS.getInterval(SibReg), Idx, Required, MRI)) {
       LiveReg = SibReg;
       return true;
     }

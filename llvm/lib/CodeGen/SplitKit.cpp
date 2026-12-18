@@ -423,8 +423,8 @@ const LiveInterval::SubRange *findSubRangeForMask(LaneBitmask LM,
   return nullptr;
 }
 
-LaneBitmask getLiveLaneMaskAt(const LiveInterval &LI, SlotIndex Idx,
-                              const MachineRegisterInfo &MRI) {
+LaneBitmask llvm::getLiveLaneMaskAt(const LiveInterval &LI, SlotIndex Idx,
+                                    const MachineRegisterInfo &MRI) {
   if (!LI.hasSubRanges())
     return MRI.getMaxLaneMaskForVReg(LI.reg());
 
