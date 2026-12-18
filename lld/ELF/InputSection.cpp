@@ -49,7 +49,8 @@ InputSection::InputSection(InputFile *file, StringRef name, uint32_t type,
                            ArrayRef<uint8_t> data, Kind sectionKind)
     : file(file), size(data.size()), content_(data.data()), flags(flags),
       type(type), sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
-      implicitAddends(0), compressed(0), name(name), entsize(entsize) {
+      implicitAddends(0), compressed(0), folded(0), name(name),
+      entsize(entsize) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
   if ((sectionKind == Merge || sectionKind == EHFrame) &&
@@ -120,11 +121,17 @@ static void decompressAux(Ctx &ctx, const InputSection &sec,
     Err(ctx) << &sec << ": decompress failed: " << std::move(e);
 }
 
+// The bytes in the file of a section that is still compressed.
+static ArrayRef<uint8_t> compressedContent(const InputSection &sec) {
+  return {
+      sec.content_,
+      size_t(cast<ELFFileBase>(sec.file)->getELFShdrs()[sec.shndx].sh_size)};
+}
+
 void InputSection::decompress() const {
   Ctx &ctx = getCtx();
   uint8_t *buf = makeThreadLocalN<uint8_t>(size);
-  invokeELFT(decompressAux, ctx, *this, ArrayRef(content_, compressedSize), buf,
-             size);
+  invokeELFT(decompressAux, ctx, *this, compressedContent(*this), buf, size);
   content_ = buf;
   compressed = false;
 }
@@ -301,15 +308,13 @@ template <typename ELFT> void InputSection::parseCompressedHeader(Ctx &ctx) {
   }
 
   setAddralign(std::max<uint32_t>(hdr->ch_addralign, 1));
-  // SHF_ALLOC sections are read via content() and use jumpInstrMod/relaxAux,
-  // which overlap compressedSize. Decompress now.
+  // SHF_ALLOC sections are read via content(). Decompress now.
   if (flags & SHF_ALLOC) {
     uint8_t *buf = makeThreadLocalN<uint8_t>(hdr->ch_size);
     decompressAux<ELFT>(ctx, *this, content(), buf, hdr->ch_size);
     content_ = buf;
   } else {
     compressed = true;
-    compressedSize = size;
   }
   size = hdr->ch_size;
 }
@@ -320,6 +325,21 @@ uint32_t InputSection::link() const {
 
 uint32_t InputSection::info() const {
   return shndx ? cast<ELFFileBase>(file)->getELFShdrs()[shndx].sh_info : 0;
+}
+
+RelaxAux *InputSection::relaxAux() const {
+  if (!shndx)
+    return nullptr;
+  ObjFile *f = getFile();
+  return f->relaxAux.empty() ? nullptr : f->relaxAux[shndx];
+}
+
+void InputSection::setRelaxAux(RelaxAux *aux) {
+  assert(shndx);
+  ObjFile *f = getFile();
+  if (f->relaxAux.empty())
+    f->relaxAux.resize(f->getSections().size());
+  f->relaxAux[shndx] = aux;
 }
 
 InputSection *InputSection::getLinkOrderDep() const {
@@ -1353,8 +1373,7 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
   // If this is a compressed section, uncompress section contents directly
   // to the buffer.
   if (compressed) {
-    decompressAux<ELFT>(ctx, *this, ArrayRef(content_, compressedSize), buf,
-                        size);
+    decompressAux<ELFT>(ctx, *this, compressedContent(*this), buf, size);
     relocate<ELFT>(ctx, buf, buf + size);
     return;
   }
@@ -1368,7 +1387,8 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
 void InputSection::replace(InputSection *other) {
   p2align = std::max(p2align, other->p2align);
 
-  other->repl = repl;
+  other->folded = true;
+  other->keptSec = this;
   other->markDead();
 }
 

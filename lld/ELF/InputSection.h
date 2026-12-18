@@ -57,6 +57,8 @@ struct RelaxAux {
   // For relocations[i], the actual type is relocTypes[i].
   std::unique_ptr<RelType[]> relocTypes;
   SmallVector<uint32_t, 0> writes;
+
+  JumpInstrMod jumpInstrMod;
 };
 
 // This corresponds to a section of an input file, or a linker-synthesized
@@ -108,8 +110,16 @@ public:
 
   uint64_t size;
 
-  // Offset in the output section, set by assignAddresses.
-  uint64_t outSecOff = 0;
+  union {
+    // Offset in the output section, set by assignAddresses.
+    uint64_t outSecOff = 0;
+
+    // Used by ICF, which runs before assignAddresses.
+    uint32_t eqClass[2];
+
+    // If `folded`, the section that ICF kept. See repl().
+    InputSection *keptSec;
+  };
 
   mutable const uint8_t *content_;
 
@@ -146,6 +156,10 @@ public:
 
   LLVM_PREFERRED_TYPE(bool)
   mutable uint8_t compressed : 1;
+
+  // Whether ICF folded this section into `keptSec`.
+  LLVM_PREFERRED_TYPE(bool)
+  uint8_t folded : 1;
 
   // log2 of sh_addralign.
   uint8_t p2align;
@@ -205,9 +219,9 @@ public:
     return content();
   }
 
-  // The next member in the section group if this section is in a group. This is
-  // used by --gc-sections.
-  InputSection *nextInSectionGroup = nullptr;
+  // The section index of the next member if this section is in a group, or 0.
+  // This is used by --gc-sections.
+  uint32_t nextInSectionGroup = 0;
 
   template <class ELFT> RelsOrRelas<ELFT> relsOrRelas() const;
 
@@ -224,6 +238,10 @@ public:
 
   uint32_t link() const;
   uint32_t info() const;
+
+  // Null for a section without a header (e.g. a synthetic section).
+  RelaxAux *relaxAux() const;
+  void setRelaxAux(RelaxAux *aux);
 
   InputSection *getLinkOrderDep() const;
 
@@ -255,21 +273,6 @@ public:
   MutableArrayRef<Relocation> relocs() { return relocations; }
   ArrayRef<Relocation> relocs() const { return relocations; }
 
-  union {
-    // These are modifiers to jump instructions that are necessary when basic
-    // block sections are enabled.  Basic block sections creates opportunities
-    // to relax jump instructions at basic block boundaries after reordering the
-    // basic blocks.
-    JumpInstrMod *jumpInstrMod = nullptr;
-
-    // Auxiliary information for RISC-V and LoongArch linker relaxation.
-    // They do not use jumpInstrMod.
-    RelaxAux *relaxAux;
-
-    // The compressed content size when `compressed` is true.
-    size_t compressedSize;
-  };
-
   // A function compiled with -fsplit-stack calling a function
   // compiled without -fsplit-stack needs its prologue adjusted. Find
   // such functions and adjust their prologues.  This is very similar
@@ -297,12 +300,8 @@ public:
   template <unsigned bits> void relocateNonAlloc(Ctx &, uint8_t *buf);
   template <class ELFT> void relocate(Ctx &, uint8_t *buf, uint8_t *bufEnd);
 
-  // Points to the canonical section. If ICF folds two sections, repl pointer of
-  // one section points to the other.
-  InputSection *repl = this;
-
-  // Used by ICF.
-  uint32_t eqClass[2] = {0, 0};
+  // The canonical section: the section that ICF kept, or this one.
+  InputSection *repl() { return folded ? keptSec : this; }
 
   // Called by ICF to merge two input sections.
   void replace(InputSection *other);
@@ -446,7 +445,7 @@ public:
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 144, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 120, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {
