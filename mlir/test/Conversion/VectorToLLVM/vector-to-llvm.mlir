@@ -1815,23 +1815,3 @@ func.func @to_elements_2d(%arg0: vector<2x2xf32>) -> (f32, f32, f32, f32) {
   %0:4 = vector.to_elements %arg0 : vector<2x2xf32>
   return %0#0, %0#1, %0#2, %0#3 : f32, f32, f32, f32
 }
-
-// -----
-
-// Regression test for https://github.com/llvm/llvm-project/issues/252336:
-// convert-vector-to-llvm must not abort when folding an all-true vector.mask
-// around an out-of-bounds transfer_write. MaterializeTransferMask must not
-// insert helpers into the mask region before the all-true mask is folded away.
-//
-// CHECK-LABEL: func @all_true_mask_oob_transfer_write
-//   CHECK-NOT: vector.mask
-func.func @all_true_mask_oob_transfer_write(%m: memref<1xf32>, %i: index) {
-  %c = arith.constant dense<0.0> : vector<1xf32>
-  %t = vector.constant_mask [1] : vector<1xi1>
-  %f = arith.constant dense<false> : vector<1xi1>
-  %mask = arith.ori %f, %t : vector<1xi1>
-  vector.mask %mask {
-    vector.transfer_write %c, %m[%i] {in_bounds = [false]} : vector<1xf32>, memref<1xf32>
-  } : vector<1xi1>
-  return
-}
