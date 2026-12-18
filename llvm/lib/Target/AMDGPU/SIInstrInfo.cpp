@@ -10297,14 +10297,22 @@ void SIInstrInfo::splitScalar64BitBFE(SIInstrWorklist &Worklist,
 
     unsigned Opcode = BitWidth == 16 ? getVALUOp(AMDGPU::S_SEXT_I32_I16)
                                      : AMDGPU::V_BFE_I32_e64;
-    auto Extend = BuildMI(MBB, MII, DL, get(Opcode), MidRegLo);
-    if (AMDGPU::hasNamedOperand(Opcode, AMDGPU::OpName::src0_modifiers))
-      Extend.addImm(0);
-    Extend.addReg(Inst.getOperand(1).getReg(), {}, AMDGPU::sub0);
-    if (Opcode == AMDGPU::V_BFE_I32_e64)
-      Extend.addImm(0).addImm(BitWidth);
-    if (AMDGPU::hasNamedOperand(Opcode, AMDGPU::OpName::op_sel))
-      Extend.addImm(0);
+    Register SrcReg = Inst.getOperand(1).getReg();
+    MachineInstr *Extend;
+    if (Opcode == AMDGPU::V_CVT_I32_I16_t16_e64) {
+      Extend = BuildMI(MBB, MII, DL, get(Opcode), MidRegLo)
+                   .addImm(SISrcMods::NONE)
+                   .addReg(SrcReg, {}, AMDGPU::sub0)
+                   .addImm(0); // op_sel
+    } else if (Opcode == AMDGPU::V_CVT_I32_I16_fake16_e64) {
+      Extend = BuildMI(MBB, MII, DL, get(Opcode), MidRegLo)
+                   .addReg(SrcReg, {}, AMDGPU::sub0);
+    } else {
+      Extend = BuildMI(MBB, MII, DL, get(AMDGPU::V_BFE_I32_e64), MidRegLo)
+                   .addReg(SrcReg, {}, AMDGPU::sub0)
+                   .addImm(0)
+                   .addImm(BitWidth);
+    }
     legalizeOperandsVALUt16(*Extend, MRI);
 
     BuildMI(MBB, MII, DL, get(AMDGPU::V_ASHRREV_I32_e32), MidRegHi)
