@@ -3650,8 +3650,12 @@ static void lowerSubDwordLoadVGPR(LegalizerHelper &Helper, GAnyLoad &Ld) {
          "only scalar extending loads are formed");
 
   const SubDwordPosition Pos = getSubDwordPosition(Helper, Ld);
+  // The dword accesses name no IR value: the dword can be larger than the
+  // object the value points to, which alias analysis takes to mean the access
+  // cannot alias it.
   MachineMemOperand *DwordMMO =
-      AMDGPU::getVGPRDwordMemOperand(B.getMF(), MMO.getFlags());
+      B.getMF().getMachineMemOperand(MachinePointerInfo(AMDGPUAS::VGPR),
+                                     MMO.getFlags(), LLT::scalar(32), Align(4));
   Register Bits = B.buildInstr(AMDGPU::G_AMDGPU_REG_LOAD, {I32}, {Pos.Index})
                       .addMemOperand(DwordMMO)
                       .getReg(0);
@@ -3714,8 +3718,9 @@ static void lowerSubDwordStoreVGPR(LegalizerHelper &Helper, GStore &St) {
   auto ShiftedValue = B.buildShl(I32, Value, Pos.BitOffset);
   auto ValueMask = B.buildConstant(I32, maskTrailingOnes<uint32_t>(MemSize));
   auto Mask = B.buildShl(I32, ValueMask, Pos.BitOffset);
-  MachineMemOperand *DwordMMO = AMDGPU::getVGPRDwordMemOperand(
-      MF, MMO.getFlags() | MachineMemOperand::MOLoad);
+  MachineMemOperand *DwordMMO = MF.getMachineMemOperand(
+      MachinePointerInfo(AMDGPUAS::VGPR),
+      MMO.getFlags() | MachineMemOperand::MOLoad, LLT::scalar(32), Align(4));
   B.buildInstr(AMDGPU::G_AMDGPU_REG_STORE_BITS, {},
                {ShiftedValue, Pos.Index, Mask})
       .addMemOperand(DwordMMO);

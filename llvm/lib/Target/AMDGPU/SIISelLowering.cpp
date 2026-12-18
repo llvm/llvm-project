@@ -13645,8 +13645,12 @@ static SDValue lowerSubDwordLoadVGPR(LoadSDNode *Load,
   SelectionDAG &DAG = DCI.DAG;
   SDLoc DL(Load);
   SubDwordPosition Pos = getSubDwordPosition(DAG, Load);
-  MachineMemOperand *MMO = AMDGPU::getVGPRDwordMemOperand(
-      DAG.getMachineFunction(), Load->getMemOperand()->getFlags());
+  // The dword accesses name no IR value: the dword can be larger than the
+  // object the value points to, which alias analysis takes to mean the access
+  // cannot alias it.
+  MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
+      MachinePointerInfo(AMDGPUAS::VGPR), Load->getMemOperand()->getFlags(),
+      LLT::scalar(32), Align(4));
   SDValue Dword = DAG.getMemIntrinsicNode(
       AMDGPUISD::REG_LOAD, DL, DAG.getVTList(MVT::i32, MVT::Other),
       {Load->getChain(), Pos.Index}, MVT::i32, MMO);
@@ -13673,9 +13677,10 @@ static SDValue lowerSubDwordStoreVGPR(StoreSDNode *Store, SelectionDAG &DAG) {
   SDValue ValueMask =
       DAG.getConstant(maskTrailingOnes<uint32_t>(MemSize), DL, MVT::i32);
   SDValue Mask = DAG.getNode(ISD::SHL, DL, MVT::i32, ValueMask, Pos.BitOffset);
-  MachineMemOperand *MMO = AMDGPU::getVGPRDwordMemOperand(
-      DAG.getMachineFunction(),
-      Store->getMemOperand()->getFlags() | MachineMemOperand::MOLoad);
+  MachineMemOperand *MMO = DAG.getMachineFunction().getMachineMemOperand(
+      MachinePointerInfo(AMDGPUAS::VGPR),
+      Store->getMemOperand()->getFlags() | MachineMemOperand::MOLoad,
+      LLT::scalar(32), Align(4));
   return DAG.getMemIntrinsicNode(
       AMDGPUISD::REG_STORE_BITS, DL, DAG.getVTList(MVT::Other),
       {Store->getChain(), ShiftedValue, Pos.Index, Mask}, MVT::i32, MMO);
