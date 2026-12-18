@@ -8848,6 +8848,31 @@ static unsigned getBroadcastOpcode(const X86FoldTableEntry *I,
   }
 }
 
+// Unfolding emits an unconditional access, while a writemask suppresses the
+// access of an inactive lane, including a scalar broadcast. An ordinary load
+// folded into the masked instruction keeps the precise MMO of its type. A
+// masked load only supplies an upper bound.
+static bool canUnfoldMemoryOperand(const MachineFunction &MF,
+                                   const X86FoldTableEntry &Entry,
+                                   const TargetRegisterClass *RC,
+                                   ArrayRef<MachineMemOperand *> MMOs) {
+  const auto &ST = MF.getSubtarget<X86Subtarget>();
+  if (!X86II::isKMasked(ST.getInstrInfo()->get(Entry.KeyOp).TSFlags))
+    return true;
+  if ((Entry.Flags & TB_FOLDED_STORE) || MMOs.size() != 1)
+    return false;
+
+  const MachineMemOperand &MMO = *MMOs.front();
+  LocationSize Size = MMO.getSizeInBits();
+  if (!MMO.isLoad() || MMO.isStore() || MMO.isVolatile() || MMO.isAtomic() ||
+      !Size.isPrecise() || Size.isScalable())
+    return false;
+  uint64_t Bits = Size.getValue().getFixedValue();
+  if (Entry.Flags & TB_BCAST_MASK)
+    return isUInt<32>(Bits) && matchBroadcastSize(Entry, Bits);
+  return Bits == 8 * ST.getRegisterInfo()->getSpillSize(*RC);
+}
+
 bool X86InstrInfo::unfoldMemoryOperand(
     MachineFunction &MF, MachineInstr &MI, Register Reg, bool UnfoldLoad,
     bool UnfoldStore, SmallVectorImpl<MachineInstr *> &NewMIs) const {
@@ -8890,6 +8915,9 @@ bool X86InstrInfo::unfoldMemoryOperand(
     else if (i > Index)
       AfterOps.push_back(Op);
   }
+
+  if (!canUnfoldMemoryOperand(MF, *I, RC, MI.memoperands()))
+    return false;
 
   // Emit the load or broadcast instruction.
   if (UnfoldLoad) {
@@ -9025,6 +9053,11 @@ bool X86InstrInfo::unfoldMemoryOperand(
     else if (i > Index - NumDefs)
       AfterOps.push_back(Op);
   }
+
+  if (!canUnfoldMemoryOperand(MF, *I, RC,
+                              cast<MachineSDNode>(N)->memoperands()))
+    return false;
+
   SDValue Chain = N->getOperand(NumOps - 1);
   AddrOps.push_back(Chain);
 
