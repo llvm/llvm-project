@@ -8,6 +8,7 @@
 
 #include "AMDGPUCombinerHelper.h"
 #include "GCNSubtarget.h"
+#include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/GenericMachineInstrs.h"
 #include "llvm/CodeGen/GlobalISel/LegalizerInfo.h"
@@ -573,6 +574,60 @@ bool AMDGPUCombinerHelper::matchConstantIs32BitMask(Register Reg) const {
   return MaskLen >= 32 && ((MaskIdx == 0) || (MaskIdx == 64 - MaskLen));
 }
 
+// 64-bit shift is quarter rate on some subtargets, so splitting into a move
+// plus 32-bit shift is a win. Constant amounts are handled by the generic
+// matchCombineShiftToUnmerge combine already.
+bool AMDGPUCombinerHelper::matchShiftKnownGeHalfWidth(
+    MachineInstr &MI, BuildFnTy &MatchInfo) const {
+  unsigned Opc = MI.getOpcode();
+  assert(Opc == TargetOpcode::G_SHL || Opc == TargetOpcode::G_LSHR ||
+         Opc == TargetOpcode::G_ASHR);
+
+  Register Dst = MI.getOperand(0).getReg();
+  if (MRI.getType(Dst) != LLT::scalar(64))
+    return false;
+
+  Register ShiftAmt = MI.getOperand(2).getReg();
+  if (getIConstantVRegValWithLookThrough(ShiftAmt, MRI))
+    return false;
+
+  if (VT->getKnownBits(ShiftAmt).getMinValue().ult(32))
+    return false;
+
+  Register Src = MI.getOperand(1).getReg();
+  MatchInfo = [=, &MI](MachineIRBuilder &B) {
+    const LLT I32 = LLT::integer(32);
+    auto Unmerge = B.buildUnmerge(I32, Src);
+    Register Lo = Unmerge.getReg(0);
+    Register Hi = Unmerge.getReg(1);
+    auto MaskedAmt = B.buildAnd(I32, ShiftAmt, B.buildConstant(I32, 31));
+
+    switch (Opc) {
+    case TargetOpcode::G_SHL: {
+      auto Shl = B.buildShl(I32, Lo, MaskedAmt, MI.getFlags());
+      B.buildMergeLikeInstr(Dst, {B.buildConstant(I32, 0), Shl});
+      break;
+    }
+    case TargetOpcode::G_LSHR: {
+      auto Shr = B.buildLShr(I32, Hi, MaskedAmt, MI.getFlags());
+      B.buildMergeLikeInstr(Dst, {Shr, B.buildConstant(I32, 0)});
+      break;
+    }
+    case TargetOpcode::G_ASHR: {
+      auto FrozenHi = B.buildFreeze(I32, Hi);
+      auto NewLo = B.buildAShr(I32, FrozenHi, MaskedAmt, MI.getFlags());
+      auto NewHi = B.buildAShr(I32, FrozenHi, B.buildConstant(I32, 31));
+      B.buildMergeLikeInstr(Dst, {NewLo, NewHi});
+      break;
+    }
+    default:
+      llvm_unreachable("Unexpected opcode");
+    }
+  };
+
+  return true;
+}
+
 bool AMDGPUCombinerHelper::matchBinopWith32BitMask(Register X,
                                                    Register Y) const {
   // If both operands are constants, constant_fold_binop can fold the whole
@@ -582,6 +637,29 @@ bool AMDGPUCombinerHelper::matchBinopWith32BitMask(Register X,
       getIConstantVRegValWithLookThrough(Y, MRI))
     return false;
   return matchConstantIs32BitMask(X) || matchConstantIs32BitMask(Y);
+}
+
+bool AMDGPUCombinerHelper::matchBFEConstantOffset(MachineOperand &Dst,
+                                                  MachineOperand &Offset,
+                                                  BuildFnTy &MatchInfo) const {
+  // The offset uses 5 bits in the 32-bit form and 6 bits in the 64-bit form.
+  unsigned Size = MRI.getType(Dst.getReg()).getSizeInBits();
+  Register OffsetReg = Offset.getReg();
+  auto Cst = getIConstantVRegValWithLookThrough(OffsetReg, MRI);
+  if (!Cst || Cst->Value.ult(Size))
+    return false;
+
+  LLT OffsetTy = MRI.getType(OffsetReg);
+  uint64_t NewOffset = Cst->Value.getZExtValue() & (Size - 1);
+  MatchInfo = [this, &Offset, OffsetTy, NewOffset](MachineIRBuilder &B) {
+    MachineInstr &MI = *Offset.getParent();
+    B.setInstrAndDebugLoc(MI);
+    auto NewCst = B.buildConstant(OffsetTy, NewOffset);
+    Observer.changingInstr(MI);
+    Offset.setReg(NewCst.getReg(0));
+    Observer.changedInstr(MI);
+  };
+  return true;
 }
 
 bool AMDGPUCombinerHelper::isCarryLikeBool(Register Reg, unsigned Depth) const {

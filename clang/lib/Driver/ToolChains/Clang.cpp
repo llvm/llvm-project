@@ -3788,13 +3788,14 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
   }
 
   const std::string &TripleStr = EffectiveTriple.getTriple();
+  const bool IsHexagon = EffectiveTriple.getArch() == llvm::Triple::hexagon;
   StringRef GuardValue;
   if (Arg *A = Args.getLastArg(options::OPT_mstack_protector_guard_EQ)) {
     GuardValue = A->getValue();
     if (!EffectiveTriple.isX86() && !EffectiveTriple.isAArch64() &&
         !EffectiveTriple.isARM() && !EffectiveTriple.isThumb() &&
         !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC() &&
-        !EffectiveTriple.isSystemZ())
+        !EffectiveTriple.isSystemZ() && !IsHexagon)
       D.Diag(diag::err_drv_unsupported_opt_for_target)
           << A->getAsString(Args) << TripleStr;
     // z/OS only supports the tls mode.
@@ -3841,7 +3842,7 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
           << A->getOption().getName() << GuardValue << "sysreg global";
       return;
     }
-    if (EffectiveTriple.isRISCV() || EffectiveTriple.isPPC()) {
+    if (EffectiveTriple.isRISCV() || EffectiveTriple.isPPC() || IsHexagon) {
       if (GuardValue != "tls" && GuardValue != "global") {
         D.Diag(diag::err_drv_invalid_value_with_suggestion)
             << A->getOption().getName() << GuardValue << "tls global";
@@ -3862,7 +3863,7 @@ static void RenderSSPOptions(const Driver &D, const ToolChain &TC,
     StringRef Value = A->getValue();
     if (!EffectiveTriple.isX86() && !EffectiveTriple.isAArch64() &&
         !EffectiveTriple.isARM() && !EffectiveTriple.isThumb() &&
-        !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC())
+        !EffectiveTriple.isRISCV() && !EffectiveTriple.isPPC() && !IsHexagon)
       D.Diag(diag::err_drv_unsupported_opt_for_target)
           << A->getAsString(Args) << TripleStr;
     int Offset;
@@ -6567,26 +6568,8 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   Args.AddLastArg(CmdArgs,
                   options::OPT_fallow_runtime_check_skip_hot_cutoff_EQ);
 
-  // This is a coarse approximation of what llvm-gcc actually does, both
-  // -fasynchronous-unwind-tables and -fnon-call-exceptions interact in more
-  // complicated ways.
-  bool IsAsyncUnwindTablesDefault =
-      TC.getDefaultUnwindTableLevel(Args) == ToolChain::UnwindTableLevel::Asynchronous;
-  bool IsSyncUnwindTablesDefault =
-      TC.getDefaultUnwindTableLevel(Args) == ToolChain::UnwindTableLevel::Synchronous;
-
-  bool AsyncUnwindTables = Args.hasFlag(
-      options::OPT_fasynchronous_unwind_tables,
-      options::OPT_fno_asynchronous_unwind_tables,
-      (IsAsyncUnwindTablesDefault || SanitizeArgs.needsUnwindTables()) &&
-          !Freestanding);
-  bool UnwindTables =
-      Args.hasFlag(options::OPT_funwind_tables, options::OPT_fno_unwind_tables,
-                   IsSyncUnwindTablesDefault && !Freestanding);
-  if (AsyncUnwindTables)
-    CmdArgs.push_back("-funwind-tables=2");
-  else if (UnwindTables)
-     CmdArgs.push_back("-funwind-tables=1");
+  ToolChain::UnwindTableLevel UnwindTables = renderUnwindTableArgs(
+      TC, Args, CmdArgs, SanitizeArgs.needsUnwindTables(), Freestanding);
 
   // Sframe unwind tables are independent of the other types. Although also
   // defined for aarch64, only x86_64 support is implemented at the moment.
@@ -6824,6 +6807,10 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   // NVPTX doesn't support PGO or coverage
   if (!Triple.isNVPTX())
     addPGOAndCoverageFlags(TC, C, JA, Output, Args, SanitizeArgs, CmdArgs);
+
+  addCompDirArg(Args, CmdArgs, D.getVFS(),
+                options::OPT_fsanitize_compilation_dir_EQ,
+                "-fsanitize-compilation-dir=");
 
   Args.AddLastArg(CmdArgs, options::OPT_fclang_abi_compat_EQ);
 
@@ -8765,7 +8752,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
 
   const bool HasDefaultDwarf2CFIASM =
       (Triple.isOSBinFormatELF() || Triple.isOSBinFormatMachO()) &&
-      (EH || UnwindTables || AsyncUnwindTables ||
+      (EH || UnwindTables != ToolChain::UnwindTableLevel::None ||
        DebugInfoKind != llvm::codegenoptions::NoDebugInfo);
   if (Args.hasFlag(options::OPT_fdwarf2_cfi_asm,
                    options::OPT_fno_dwarf2_cfi_asm, HasDefaultDwarf2CFIASM))
@@ -9905,7 +9892,8 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
         !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
                         options::OPT_no_offload_embed_virtual_arch,
                         llvm::object::embedsVirtualArchByDefault(
-                            llvm::object::getOffloadKind(Kind)));
+                            Action::GetObjectOffloadKind(
+                                OffloadAction->getOffloadingDeviceKind())));
     if (DropVirtualArch)
       Parts.emplace_back("embed-virtual-arch=0");
 
