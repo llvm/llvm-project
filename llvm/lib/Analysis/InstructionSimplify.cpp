@@ -872,7 +872,7 @@ static Value *simplifySubInst(Value *Op0, Value *Op1, bool IsNSW, bool IsNUW,
       if (Value *V = simplifyBinOp(Instruction::Sub, X, Y, Q, MaxRecurse - 1))
         // It does!  Now see if "trunc V" simplifies.
         if (Value *W = simplifyCastInst(Instruction::Trunc, V, Op0->getType(),
-                                        false, Q, MaxRecurse - 1))
+                                        /*IsNonNeg=*/false, Q, MaxRecurse - 1))
           // It does, return the simplified "trunc V".
           return W;
 
@@ -5864,8 +5864,8 @@ static Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
                             Op->getType()->getPointerAddressSpace()))
     return PoisonValue::get(Ty);
 
-  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty, false, Q,
-                            MaxRecurse);
+  return ::simplifyCastInst(Instruction::AddrSpaceCast, Op, Ty,
+                            /*IsNonNeg=*/false, Q, MaxRecurse);
 }
 
 Value *llvm::simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
@@ -7404,8 +7404,8 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
     // fptrunc_round ( fpext X, rm ) --> X, like fptrunc (fpext X).
     // Only match with the default rounding mode.
     if (match(Op0, m_FPExt(m_Value())))
-      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType, false, Q,
-                              RecursionLimit);
+      return simplifyCastInst(Instruction::FPTrunc, Op0, ReturnType,
+                              /*IsNonNeg=*/false, Q, RecursionLimit);
     break;
   case Intrinsic::copysign:
     // copysign X, X --> X
