@@ -111,9 +111,14 @@ bool GCNPreRALongBranchReg::run(MachineFunction &MF) {
   // shift down to a lower unused pair of SGPRs
   // If all registers are used, then findUnusedRegister will return
   // AMDGPU::NoRegister.
+  // Exclude the return address pair: without calls nothing defines it, so it
+  // looks unused here despite being live until the return.
   constexpr bool ReserveHighestRegister = true;
+  MCRegister ExcludeReg;
+  if (!MFI->isEntryFunction())
+    ExcludeReg = TRI->getReturnAddressReg(MF);
   Register LongBranchReservedReg = TRI->findUnusedRegister(
-      MRI, &AMDGPU::SGPR_64RegClass, MF, ReserveHighestRegister);
+      MRI, &AMDGPU::SGPR_64RegClass, MF, ReserveHighestRegister, ExcludeReg);
   if (!LongBranchReservedReg)
     return false;
 

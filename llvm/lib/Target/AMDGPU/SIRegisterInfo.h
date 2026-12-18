@@ -318,10 +318,14 @@ public:
   /// -4.0f, -2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f, 4.0f.
   bool opCanUseInlineConstant(unsigned OpType) const;
 
+  /// \returns An allocatable register in \p RC unused in \p MF, or a null
+  /// register if there is none. Registers overlapping \p ExcludeReg are never
+  /// returned, for callers whose liveness is not visible through \p MRI.
   MCRegister findUnusedRegister(const MachineRegisterInfo &MRI,
                                 const TargetRegisterClass *RC,
                                 const MachineFunction &MF,
-                                bool ReserveHighestVGPR = false) const;
+                                bool ReserveHighestRegister = false,
+                                MCRegister ExcludeReg = MCRegister()) const;
 
   const TargetRegisterClass *getRegClassForReg(const MachineRegisterInfo &MRI,
                                                Register Reg) const;

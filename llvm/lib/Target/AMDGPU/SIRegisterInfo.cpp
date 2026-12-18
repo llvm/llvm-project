@@ -4120,21 +4120,28 @@ bool SIRegisterInfo::opCanUseLiteralConstant(unsigned OpType) const {
 ///        If all registers are used, then this function will return
 ///         AMDGPU::NoRegister. If \p ReserveHighestRegister = true, then return
 ///         highest unused register.
-MCRegister SIRegisterInfo::findUnusedRegister(
-    const MachineRegisterInfo &MRI, const TargetRegisterClass *RC,
-    const MachineFunction &MF, bool ReserveHighestRegister) const {
+MCRegister SIRegisterInfo::findUnusedRegister(const MachineRegisterInfo &MRI,
+                                              const TargetRegisterClass *RC,
+                                              const MachineFunction &MF,
+                                              bool ReserveHighestRegister,
+                                              MCRegister ExcludeReg) const {
   // Never offer VCC as an unused register.
   auto isVCC = [](MCRegister Reg) {
     return Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::VCC_HI;
   };
 
+  auto isAvailable = [&](MCRegister Reg) {
+    return MRI.isAllocatable(Reg) && !MRI.isPhysRegUsed(Reg) && !isVCC(Reg) &&
+           !(ExcludeReg && regsOverlap(Reg, ExcludeReg));
+  };
+
   if (ReserveHighestRegister) {
     for (MCRegister Reg : reverse(*RC))
-      if (MRI.isAllocatable(Reg) && !MRI.isPhysRegUsed(Reg) && !isVCC(Reg))
+      if (isAvailable(Reg))
         return Reg;
   } else {
     for (MCRegister Reg : *RC)
-      if (MRI.isAllocatable(Reg) && !MRI.isPhysRegUsed(Reg) && !isVCC(Reg))
+      if (isAvailable(Reg))
         return Reg;
   }
   return MCRegister();
