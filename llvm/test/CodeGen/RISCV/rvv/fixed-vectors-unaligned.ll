@@ -154,7 +154,7 @@ define <2 x i16> @mgather_v2i16_align1(<2 x ptr> %ptrs, <2 x i1> %m, <2 x i16> %
 ; RV64-FAST-NEXT:    vluxei64.v v9, (zero), v8, v0.t
 ; RV64-FAST-NEXT:    vmv1r.v v8, v9
 ; RV64-FAST-NEXT:    ret
-  %v = call <2 x i16> @llvm.masked.gather.v2i16.v2p0(<2 x ptr> align 1 %ptrs, <2 x i1> %m, <2 x i16> %passthru)
+  %v = call <2 x i16> @llvm.masked.gather.v2i16.v2p0(<2 x ptr> %ptrs, <2 x i1> %m, <2 x i16> %passthru)
   ret <2 x i16> %v
 }
 
@@ -378,7 +378,7 @@ define void @mscatter_v4i16_align1(<4 x i16> %val, <4 x ptr> %ptrs, <4 x i1> %m)
 ; RV64-FAST-NEXT:    vsetivli zero, 4, e16, mf2, ta, ma
 ; RV64-FAST-NEXT:    vsoxei64.v v8, (zero), v10, v0.t
 ; RV64-FAST-NEXT:    ret
-  call void @llvm.masked.scatter.v4i16.v4p0(<4 x i16> %val, <4 x ptr> align 1 %ptrs, <4 x i1> %m)
+  call void @llvm.masked.scatter.v4i16.v4p0(<4 x i16> %val, <4 x ptr> %ptrs, <4 x i1> %m)
   ret void
 }
 
@@ -563,7 +563,7 @@ define void @masked_load_v2i32_align1(ptr %a, <2 x i32> %m, ptr %res_ptr) nounwi
 ; FAST-NEXT:    vse32.v v8, (a1)
 ; FAST-NEXT:    ret
   %mask = icmp eq <2 x i32> %m, zeroinitializer
-  %load = call <2 x i32> @llvm.masked.load.v2i32(ptr align 1 %a, <2 x i1> %mask, <2 x i32> poison)
+  %load = call <2 x i32> @llvm.masked.load.v2i32(ptr %a, <2 x i1> %mask, <2 x i32> poison)
   store <2 x i32> %load, ptr %res_ptr
   ret void
 }

@@ -18,7 +18,7 @@ define <vscale x 1 x i8> @masked_load_nxv1i8(ptr %a, <vscale x 1 x i1> %mask) no
 ; ZVE32-NEXT:    vsetvli zero, a1, e8, mf4, ta, ma
 ; ZVE32-NEXT:    vle8.v v8, (a0), v0.t
 ; ZVE32-NEXT:    ret
-  %load = call <vscale x 1 x i8> @llvm.masked.load.nxv1i8(ptr align 1 %a, <vscale x 1 x i1> %mask, <vscale x 1 x i8> poison)
+  %load = call <vscale x 1 x i8> @llvm.masked.load.nxv1i8(ptr %a, <vscale x 1 x i1> %mask, <vscale x 1 x i8> poison)
   ret <vscale x 1 x i8> %load
 }
 
@@ -38,7 +38,7 @@ define <vscale x 1 x i8> @masked_load_passthru_nxv1i8(ptr %a, <vscale x 1 x i1> 
 ; ZVE32-NEXT:    vmv.v.i v8, 0
 ; ZVE32-NEXT:    vle8.v v8, (a0), v0.t
 ; ZVE32-NEXT:    ret
-  %load = call <vscale x 1 x i8> @llvm.masked.load.nxv1i8(ptr align 1 %a, <vscale x 1 x i1> %mask, <vscale x 1 x i8> zeroinitializer)
+  %load = call <vscale x 1 x i8> @llvm.masked.load.nxv1i8(ptr %a, <vscale x 1 x i1> %mask, <vscale x 1 x i8> zeroinitializer)
   ret <vscale x 1 x i8> %load
 }
 
@@ -84,7 +84,7 @@ define <vscale x 2 x i8> @masked_load_nxv2i8(ptr %a, <vscale x 2 x i1> %mask) no
 ; CHECK-NEXT:    vsetvli a1, zero, e8, mf4, ta, ma
 ; CHECK-NEXT:    vle8.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x i8> @llvm.masked.load.nxv2i8(ptr align 1 %a, <vscale x 2 x i1> %mask, <vscale x 2 x i8> poison)
+  %load = call <vscale x 2 x i8> @llvm.masked.load.nxv2i8(ptr %a, <vscale x 2 x i1> %mask, <vscale x 2 x i8> poison)
   ret <vscale x 2 x i8> %load
 }
 
@@ -114,7 +114,7 @@ define <vscale x 4 x i8> @masked_load_nxv4i8(ptr %a, <vscale x 4 x i1> %mask) no
 ; CHECK-NEXT:    vsetvli a1, zero, e8, mf2, ta, ma
 ; CHECK-NEXT:    vle8.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 4 x i8> @llvm.masked.load.nxv4i8(ptr align 1 %a, <vscale x 4 x i1> %mask, <vscale x 4 x i8> poison)
+  %load = call <vscale x 4 x i8> @llvm.masked.load.nxv4i8(ptr %a, <vscale x 4 x i1> %mask, <vscale x 4 x i8> poison)
   ret <vscale x 4 x i8> %load
 }
 
@@ -144,7 +144,7 @@ define <vscale x 8 x i8> @masked_load_nxv8i8(ptr %a, <vscale x 8 x i1> %mask) no
 ; CHECK-NEXT:    vsetvli a1, zero, e8, m1, ta, ma
 ; CHECK-NEXT:    vle8.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 8 x i8> @llvm.masked.load.nxv8i8(ptr align 1 %a, <vscale x 8 x i1> %mask, <vscale x 8 x i8> poison)
+  %load = call <vscale x 8 x i8> @llvm.masked.load.nxv8i8(ptr %a, <vscale x 8 x i1> %mask, <vscale x 8 x i8> poison)
   ret <vscale x 8 x i8> %load
 }
 
@@ -174,7 +174,7 @@ define <vscale x 16 x i8> @masked_load_nxv16i8(ptr %a, <vscale x 16 x i1> %mask)
 ; CHECK-NEXT:    vsetvli a1, zero, e8, m2, ta, ma
 ; CHECK-NEXT:    vle8.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 16 x i8> @llvm.masked.load.nxv16i8(ptr align 1 %a, <vscale x 16 x i1> %mask, <vscale x 16 x i8> poison)
+  %load = call <vscale x 16 x i8> @llvm.masked.load.nxv16i8(ptr %a, <vscale x 16 x i1> %mask, <vscale x 16 x i8> poison)
   ret <vscale x 16 x i8> %load
 }
 
@@ -204,7 +204,7 @@ define <vscale x 32 x i8> @masked_load_nxv32i8(ptr %a, <vscale x 32 x i1> %mask)
 ; CHECK-NEXT:    vsetvli a1, zero, e8, m4, ta, ma
 ; CHECK-NEXT:    vle8.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 32 x i8> @llvm.masked.load.nxv32i8(ptr align 1 %a, <vscale x 32 x i1> %mask, <vscale x 32 x i8> poison)
+  %load = call <vscale x 32 x i8> @llvm.masked.load.nxv32i8(ptr %a, <vscale x 32 x i1> %mask, <vscale x 32 x i8> poison)
   ret <vscale x 32 x i8> %load
 }
 
@@ -224,7 +224,7 @@ define <vscale x 64 x i8> @masked_load_nxv64i8(ptr %a, <vscale x 64 x i1> %mask)
 ; CHECK-NEXT:    vsetvli a1, zero, e8, m8, ta, ma
 ; CHECK-NEXT:    vle8.v v8, (a0), v0.t
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 64 x i8> @llvm.masked.load.nxv64i8(ptr align 1 %a, <vscale x 64 x i1> %mask, <vscale x 64 x i8> poison)
+  %load = call <vscale x 64 x i8> @llvm.masked.load.nxv64i8(ptr %a, <vscale x 64 x i1> %mask, <vscale x 64 x i8> poison)
   ret <vscale x 64 x i8> %load
 }
 
@@ -232,7 +232,7 @@ define <vscale x 2 x i8> @masked_load_zero_mask(ptr %a) nounwind {
 ; CHECK-LABEL: masked_load_zero_mask:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x i8> @llvm.masked.load.nxv2i8(ptr align 1 %a, <vscale x 2 x i1> zeroinitializer, <vscale x 2 x i8> poison)
+  %load = call <vscale x 2 x i8> @llvm.masked.load.nxv2i8(ptr %a, <vscale x 2 x i1> zeroinitializer, <vscale x 2 x i8> poison)
   ret <vscale x 2 x i8> %load
 }
 
@@ -242,6 +242,6 @@ define <vscale x 2 x i8> @masked_load_allones_mask(ptr %a, <vscale x 2 x i8> %ma
 ; CHECK-NEXT:    vsetvli a1, zero, e8, mf4, ta, ma
 ; CHECK-NEXT:    vle8.v v8, (a0)
 ; CHECK-NEXT:    ret
-  %load = call <vscale x 2 x i8> @llvm.masked.load.nxv2i8(ptr align 1 %a, <vscale x 2 x i1> splat (i1 1), <vscale x 2 x i8> %maskedoff)
+  %load = call <vscale x 2 x i8> @llvm.masked.load.nxv2i8(ptr %a, <vscale x 2 x i1> splat (i1 1), <vscale x 2 x i8> %maskedoff)
   ret <vscale x 2 x i8> %load
 }
