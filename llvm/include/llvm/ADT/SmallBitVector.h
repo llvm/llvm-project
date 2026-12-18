@@ -712,12 +712,17 @@ public:
 private:
   template <bool AddBits, bool InvertMask>
   void applyMask(const uint32_t *Mask, unsigned MaskWords) {
-    assert(MaskWords <= sizeof(uintptr_t) && "Mask is larger than base!");
-    uintptr_t M = Mask[0];
-    if (NumBaseBits == 64)
-      M |= uint64_t(Mask[1]) << 32;
-    if (InvertMask)
-      M = ~M;
+    MaskWords =
+        std::min(MaskWords, static_cast<unsigned>((getSmallSize() + 31) / 32));
+    if (MaskWords == 0)
+      return;
+    uintptr_t M = 0;
+    for (unsigned i = 0; i < MaskWords; ++i) {
+      uint32_t W = Mask[i];
+      if (InvertMask)
+        W = ~W;
+      M |= uintptr_t(W) << (i * 32);
+    }
     if (AddBits)
       setSmallBits(getSmallBits() | M);
     else

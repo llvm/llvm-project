@@ -864,6 +864,29 @@ TYPED_TEST(BitVectorTest, PortableBitMask) {
 
   A.clearBitsNotInMask(Mask1, 1);
   EXPECT_EQ(64-4u, A.count());
+
+  // MaskWords == 0 must be a no-op and must not dereference Mask.
+  TypeParam B(34, false);
+  B.setBitsInMask(nullptr, 0);
+  EXPECT_EQ(0u, B.count());
+  B.setBitsNotInMask(nullptr, 0);
+  EXPECT_EQ(0u, B.count());
+
+  // MaskWords == 1 on a >32-bit vector must not read or modify bits >= 32.
+  const uint32_t MaskSingleWord[] = {0u, 0x2u};
+  B.setBitsInMask(MaskSingleWord, 1);
+  EXPECT_EQ(0u, B.count());
+  B.setBitsNotInMask(MaskSingleWord, 1);
+  EXPECT_EQ(32u, B.count());
+  EXPECT_FALSE(B.test(32));
+  EXPECT_FALSE(B.test(33));
+
+  // Default MaskWords (~0u) must clamp to the vector size and not assert.
+  TypeParam C(34, false);
+  C.setBitsInMask(Mask1);
+  EXPECT_EQ(2u, C.count());
+  EXPECT_TRUE(C.test(31));
+  EXPECT_TRUE(C.test(33));
 }
 
 TYPED_TEST(BitVectorTest, BinOps) {
