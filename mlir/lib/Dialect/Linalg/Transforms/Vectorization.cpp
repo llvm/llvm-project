@@ -2777,6 +2777,13 @@ struct PadOpVectorizationWithTransferReadPattern
     if (xferOp.hasOutOfBoundsDim() || xferOp.getMask() || xferOp.isMasked())
       return failure();
 
+    // This pattern matches tensor.pad rather than vector.transfer_read, so the
+    // insertion point is before tensor.pad (i.e. _possibly_ before indices for
+    // xfer_read are defined). Update it to just before xfer_read that's about
+    // the be replaced.
+    OpBuilder::InsertionGuard guard(rewriter);
+    rewriter.setInsertionPoint(xferOp);
+
     Value newRead = mlir::vector::createReadOrMaskedRead(
         rewriter, xferOp.getLoc(), padOp.getSource(), xferOp.getVectorType(),
         padValue,
@@ -3178,11 +3185,9 @@ struct PadOpVectorizationWithInsertSlicePattern
     // padding.
     SmallVector<Value> readIndices(
         vecRank, arith::ConstantIndexOp::create(rewriter, padOp.getLoc(), 0));
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    auto read = vector::TransferReadOp::create(rewriter, padOp.getLoc(),
-                                               vecType, padOp.getSource(),
-                                               readIndices, padValue);
+    auto read = vector::createReadOrMaskedRead(
+        rewriter, padOp.getLoc(), padOp.getSource(), vecType, padValue,
+        /*useInBoundsInsteadOfMasking=*/false, readIndices);
 
     // Generate TransferWriteOp: Write to InsertSliceOp's dest tensor at
     // specified offsets. Write is fully in-bounds because a InsertSliceOp's

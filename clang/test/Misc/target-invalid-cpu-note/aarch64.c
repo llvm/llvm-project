@@ -98,6 +98,7 @@
 // CHECK-SAME: {{^}}, neoverse-n1
 // CHECK-SAME: {{^}}, neoverse-n2
 // CHECK-SAME: {{^}}, neoverse-n3
+// CHECK-SAME: {{^}}, neoverse-n4
 // CHECK-SAME: {{^}}, neoverse-v1
 // CHECK-SAME: {{^}}, neoverse-v2
 // CHECK-SAME: {{^}}, neoverse-v3

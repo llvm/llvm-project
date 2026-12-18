@@ -78,7 +78,7 @@
 ; SPARC-NEXT:     machine-cp
 ; SPARC-NEXT:     post-ra-pseudos
 ; SPARC-NEXT:     sparc-fp-war-rename
-; SPARC-NEXT:     postmisched
+; SPARC-NEXT:     post-mi-sched
 ; SPARC-NEXT:     block-placement
 ; SPARC-NEXT:     fentry-insert
 ; SPARC-NEXT:     xray-instrumentation

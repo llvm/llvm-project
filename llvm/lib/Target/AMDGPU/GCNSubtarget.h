@@ -565,6 +565,10 @@ public:
 
   bool hasXor3Insts() const { return getGeneration() >= GFX10; }
 
+  /// \returns true if a 32-bit 2-op bitop3 with truth table \p TTbl has an
+  /// equivalent non-bitop3 VALU instruction.
+  bool hasNonBitOp3Equivalent(uint8_t TTbl) const;
+
   bool hasNonNSAEncoding() const { return getGeneration() < GFX12; }
 
   unsigned getNSAMaxSize(bool HasSampler = false) const {
