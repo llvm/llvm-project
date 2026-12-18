@@ -819,8 +819,20 @@ bool matchInterleavingStore(MachineInstr &MI, MachineRegisterInfo &MRI,
   MachineInstr *Value = MRI.getVRegDef(Store.getValueReg());
   if (auto *Shuf = dyn_cast<GShuffleVector>(Value)) {
     ArrayRef<int> Mask = Shuf->getMask();
-    if (Ty.getSizeInBits() % 128 == 0 &&
-        ShuffleVectorInst::isInterleaveMask(Mask, 2, Mask.size())) {
+    // ST2/ST3/ST4 store the parts in order, so part I of the interleave must
+    // start at element I * LaneLen.
+    auto IsInOrderInterleaveMask = [&](unsigned Factor) {
+      SmallVector<unsigned, 4> StartIndexes;
+      if (!ShuffleVectorInst::isInterleaveMask(Mask, Factor, Mask.size(),
+                                               StartIndexes))
+        return false;
+      unsigned LaneLen = Mask.size() / Factor;
+      for (unsigned I = 0; I < Factor; ++I)
+        if (StartIndexes[I] != I * LaneLen)
+          return false;
+      return true;
+    };
+    if (Ty.getSizeInBits() % 128 == 0 && IsInOrderInterleaveMask(2)) {
       if (MRI.getType(Shuf->getOperand(1).getReg()).getNumElements() ==
           Mask.size() / 2) {
         Srcs.push_back(Shuf->getOperand(1).getReg());
@@ -838,8 +850,7 @@ bool matchInterleavingStore(MachineInstr &MI, MachineRegisterInfo &MRI,
       Srcs.push_back(C1->getOperand(2).getReg());
       return true;
     }
-    if (Ty.getSizeInBits() % 192 == 0 &&
-        ShuffleVectorInst::isInterleaveMask(Mask, 3, Mask.size())) {
+    if (Ty.getSizeInBits() % 192 == 0 && IsInOrderInterleaveMask(3)) {
       MachineInstr *C1 = MRI.getVRegDef(Shuf->getOperand(1).getReg());
       MachineInstr *C2 = MRI.getVRegDef(Shuf->getOperand(2).getReg());
       if (C1->getOpcode() != TargetOpcode::G_CONCAT_VECTORS ||
@@ -852,8 +863,7 @@ bool matchInterleavingStore(MachineInstr &MI, MachineRegisterInfo &MRI,
       Srcs.push_back(C2->getOperand(1).getReg());
       return true;
     }
-    if (Ty.getSizeInBits() % 256 == 0 &&
-        ShuffleVectorInst::isInterleaveMask(Mask, 4, Mask.size())) {
+    if (Ty.getSizeInBits() % 256 == 0 && IsInOrderInterleaveMask(4)) {
       MachineInstr *C1 = MRI.getVRegDef(Shuf->getOperand(1).getReg());
       MachineInstr *C2 = MRI.getVRegDef(Shuf->getOperand(2).getReg());
       if (C1->getOpcode() != TargetOpcode::G_CONCAT_VECTORS ||
