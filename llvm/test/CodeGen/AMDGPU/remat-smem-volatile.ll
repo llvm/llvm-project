@@ -4,8 +4,6 @@
 
 ; The register allocator must not rematerialize a volatile SMEM load. The
 ; original load cannot be deleted, so remat would add a second volatile access.
-; The inline asm clobbers every allocatable SGPR except the kernarg segment
-; pointer, so the loaded value must be spilled or rematerialized.
 
 define amdgpu_kernel void @volatile_invariant_load() {
 ; GCN-LABEL: volatile_invariant_load:
@@ -22,13 +20,15 @@ define amdgpu_kernel void @volatile_invariant_load() {
 ; GCN-NEXT:    v_readlane_b32 s0, v0, 0
 ; GCN-NEXT:    v_readlane_b32 s1, v0, 1
 ; GCN-NEXT:    ;;#ASMSTART
-; GCN-NEXT:    ; use s[4:5] s[0:1]
+; GCN-NEXT:    ; after: use s[4:5] s[0:1]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    s_endpgm
   %kp = call ptr addrspace(4) @llvm.amdgcn.kernarg.segment.ptr()
   %v = load volatile i64, ptr addrspace(4) %kp, align 8, !invariant.load !0
+  ; Clobber the allocatable SGPRs except the kernarg pointer's pair.
   call void asm sideeffect "", "~{s[0:3]},~{s[6:7]},~{s[8:15]},~{s[16:31]},~{s[32:63]},~{s[64:95]},~{s[96:97]},~{s[98:99]},~{s[100:101]},~{vcc}"()
-  call void asm sideeffect "; use $0 $1", "s,s"(ptr addrspace(4) %kp, i64 %v)
+  ; Keep both the pointer and the loaded value live in SGPRs after the clobber.
+  call void asm sideeffect "; after: use $0 $1", "s,s"(ptr addrspace(4) %kp, i64 %v)
   ret void
 }
 
@@ -49,13 +49,15 @@ define amdgpu_kernel void @volatile_constant_load() {
 ; GCN-NEXT:    v_readlane_b32 s0, v0, 0
 ; GCN-NEXT:    v_readlane_b32 s1, v0, 1
 ; GCN-NEXT:    ;;#ASMSTART
-; GCN-NEXT:    ; use s[4:5] s[0:1]
+; GCN-NEXT:    ; after: use s[4:5] s[0:1]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    s_endpgm
   %kp = call ptr addrspace(4) @llvm.amdgcn.kernarg.segment.ptr()
   %v = load volatile i64, ptr addrspace(4) %kp, align 8
+  ; Clobber the allocatable SGPRs except the kernarg pointer's pair.
   call void asm sideeffect "", "~{s[0:3]},~{s[6:7]},~{s[8:15]},~{s[16:31]},~{s[32:63]},~{s[64:95]},~{s[96:97]},~{s[98:99]},~{s[100:101]},~{vcc}"()
-  call void asm sideeffect "; use $0 $1", "s,s"(ptr addrspace(4) %kp, i64 %v)
+  ; Keep both the pointer and the loaded value live in SGPRs after the clobber.
+  call void asm sideeffect "; after: use $0 $1", "s,s"(ptr addrspace(4) %kp, i64 %v)
   ret void
 }
 
@@ -63,18 +65,27 @@ define amdgpu_kernel void @volatile_constant_load() {
 define amdgpu_kernel void @invariant_load() {
 ; GCN-LABEL: invariant_load:
 ; GCN:       ; %bb.0:
+; GCN-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
+; GCN-NEXT:    s_waitcnt lgkmcnt(0)
+; GCN-NEXT:    ;;#ASMSTART
+; GCN-NEXT:    ; before: use s[0:1]
+; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    ;;#ASMSTART
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x0
 ; GCN-NEXT:    s_waitcnt lgkmcnt(0)
 ; GCN-NEXT:    ;;#ASMSTART
-; GCN-NEXT:    ; use s[4:5] s[0:1]
+; GCN-NEXT:    ; after: use s[4:5] s[0:1]
 ; GCN-NEXT:    ;;#ASMEND
 ; GCN-NEXT:    s_endpgm
   %kp = call ptr addrspace(4) @llvm.amdgcn.kernarg.segment.ptr()
   %v = load i64, ptr addrspace(4) %kp, align 8, !invariant.load !0
+  ; Keep the original load before the clobber so merely sinking it cannot pass.
+  call void asm sideeffect "; before: use $0", "s"(i64 %v)
+  ; Clobber the allocatable SGPRs except the kernarg pointer's pair.
   call void asm sideeffect "", "~{s[0:3]},~{s[6:7]},~{s[8:15]},~{s[16:31]},~{s[32:63]},~{s[64:95]},~{s[96:97]},~{s[98:99]},~{s[100:101]},~{vcc}"()
-  call void asm sideeffect "; use $0 $1", "s,s"(ptr addrspace(4) %kp, i64 %v)
+  ; Keep both the pointer and the loaded value live in SGPRs after the clobber.
+  call void asm sideeffect "; after: use $0 $1", "s,s"(ptr addrspace(4) %kp, i64 %v)
   ret void
 }
 
