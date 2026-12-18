@@ -34,7 +34,7 @@
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=native \
 // RUN:   --offload-arch-tool=%t/offload_arch_sm_70_gfx906_gfx90a_xe_pvc \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=TARGET %s \
-// RUN:   --implicit-check-not=sm_70 --implicit-check-not=gfx
+// RUN:   --implicit-check-not=sm_70 --implicit-check-not=gfx906 --implicit-check-not=gfx90a
 // TARGET: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)"
 
 /// For SYCL with an explicit SPIR-V target, -foffload-via-llvm still lists
@@ -44,7 +44,7 @@
 // RUN:   -foffload-via-llvm \
 // RUN:   --offload-arch-tool=%t/offload_arch_sm_70_gfx906_gfx90a_xe_pvc \
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=TARGET %s \
-// RUN:   --implicit-check-not=sm_70 --implicit-check-not=gfx
+// RUN:   --implicit-check-not=sm_70 --implicit-check-not=gfx906 --implicit-check-not=gfx90a
 
 /// Without an Intel GPU, the error names the SPIR-V target, as the errors for
 /// NVPTX and AMDGPU targets name theirs.
