@@ -23,7 +23,8 @@ _EXTRA_DATA = {
     ],
 }
 
-# The suffixes each directory's lit config accepts.
+# The suffixes each directory's lit config accepts. Not every directory has a
+# test with every suffix, hence allow_empty.
 _DEFAULT_SUFFIXES = [
     "c",
     "cpp",
@@ -57,6 +58,7 @@ _SRCS = glob(
         "yaml",
     ]] +
     ["OnDemand/*.%s" % s for s in _DEFAULT_SUFFIXES],
+    allow_empty = True,
     exclude = ["**/Inputs/**"],
 )
 
