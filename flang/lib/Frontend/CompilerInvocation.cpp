@@ -127,6 +127,16 @@ bool Fortran::frontend::parseDiagnosticArgs(clang::DiagnosticOptions &opts,
   opts.setShowColors(parseShowColorsArgs(args) ? clang::ShowColorsKind::On
                                                : clang::ShowColorsKind::Off);
 
+  for (const llvm::opt::Arg *arg :
+       args.filtered_reverse(clang::options::OPT_W_Joined)) {
+    llvm::StringRef value = arg->getValue();
+    if (value == "unused-command-line-argument" ||
+        value == "no-unused-command-line-argument") {
+      opts.Warnings.push_back(std::string(value));
+      break;
+    }
+  }
+
   return true;
 }
 
@@ -1218,6 +1228,9 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
     // TODO: Consider using std::string_view instead of llvm::StringRef
     // when moving to C++20:
     for (const llvm::StringRef wArg : wArgs) {
+      llvm::StringRef opt = wArg;
+      opt.consume_front("no-");
+
       if (wArg == "error") {
         res.setWarnAsErr(true);
         // -Wfatal-errors
@@ -1235,7 +1248,7 @@ static bool parseDiagArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
                                     "-W%0 is deprecated; use -W%1 instead");
           diags.Report(diagID) << wArg << suggestion;
         }
-      } else {
+      } else if (opt != "unused-command-line-argument") {
         const unsigned diagID = diags.getCustomDiagID(
             clang::DiagnosticsEngine::Error, "Unknown diagnostic option: -W%0");
         diags.Report(diagID) << wArg;
