@@ -9,6 +9,10 @@ add_clang_library(MLIRCIRInterfaces
 
   DEPENDS
   MLIRCIREnumsGen
+  MLIRCIRASTAttrInterfacesIncGen
+  MLIRCIROpInterfacesIncGen
+  MLIRCIRLoopOpInterfaceIncGen
+  MLIRCIRTypeInterfacesIncGen
   mlir-headers
 
   LINK_LIBS

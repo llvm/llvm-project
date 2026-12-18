@@ -250,7 +250,7 @@ struct ReplaceStaticShapeDims : OpRewritePattern<AllocTensorOp> {
       if (matchPattern(value, m_ConstantInt(&intVal))) {
         int64_t dim = intVal.getSExtValue();
         if (dim >= 0)
-          newShape[i] = intVal.getSExtValue();
+          newShape[i] = dim;
         else
           newDynamicSizes.push_back(value);
       } else {
@@ -261,8 +261,10 @@ struct ReplaceStaticShapeDims : OpRewritePattern<AllocTensorOp> {
         newShape, type.getElementType(), type.getEncoding());
     if (newType == type)
       return failure();
-    auto newOp = AllocTensorOp::create(rewriter, op.getLoc(), newType,
-                                       newDynamicSizes, /*copy=*/Value());
+
+    auto newOp = AllocTensorOp::create(
+        rewriter, op.getLoc(), newType, newDynamicSizes, /*copy=*/Value(),
+        op.getSizeHint(), op.getMemorySpaceAttr());
     rewriter.replaceOpWithNewOp<tensor::CastOp>(op, type, newOp);
     return success();
   }

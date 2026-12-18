@@ -39,6 +39,7 @@ libc_support_library(
         "//libc/include:llvm_libc_types_size_t",
         "//libc/src/__support:common",
         "//libc/src/__support/CPP:bitset",
+        "//libc/src/__support/CPP:limits",
         "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",

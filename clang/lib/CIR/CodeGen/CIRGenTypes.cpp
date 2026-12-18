@@ -110,6 +110,9 @@ std::string CIRGenTypes::getRecordTypeName(const clang::RecordDecl *recordDecl,
   policy.AlwaysIncludeTypeForTemplateArgument = true;
   policy.PrintAsCanonical = true;
   policy.SuppressTagKeyword = true;
+  // The template arguments of enclosing specializations can be enormous, and
+  // the name is made unique regardless.
+  policy.SuppressTemplateArgsInScope = true;
 
   if (recordDecl->getIdentifier())
     QualType(astContext.getCanonicalTagType(recordDecl))
@@ -784,6 +787,8 @@ CIRGenTypes::clangCallConvToCIRCallConv(clang::CallingConv cc) {
     return cir::CallingConv::C;
   case CC_DeviceKernel:
     return cgm.getTargetCIRGenInfo().getDeviceKernelCallingConv();
+  case CC_AArch64VectorCall:
+    return cir::CallingConv::AArch64VectorCall;
   default:
     // TODO(cir): Support the remaining target-specific calling conventions.
     cgm.errorNYI(SourceLocation(), "calling convention",

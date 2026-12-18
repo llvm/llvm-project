@@ -34,6 +34,13 @@ config.llvm_bindings = "@LLVM_BINDINGS@".split(' ')
 config.target_os = "@HOST_OS@"
 config.host_cc = "@HOST_CC@"
 config.host_cxx = "@HOST_CXX@"
+config.host_cmake_generator = "@CMAKE_GENERATOR@"
+config.host_cmake_make_program = r"@CMAKE_MAKE_PROGRAM@"
+config.host_cmake_crosscompiling = @CMAKE_CROSSCOMPILING@
+config.host_cmake_c_compiler = r"@CMAKE_C_COMPILER@"
+config.host_cmake_c_compiler_arg1 = r"@CMAKE_C_COMPILER_ARG1@"
+config.host_cmake_cxx_compiler = r"@CMAKE_CXX_COMPILER@"
+config.host_cmake_cxx_compiler_arg1 = r"@CMAKE_CXX_COMPILER_ARG1@"
 # Note: ldflags can contain double-quoted paths, so must use single quotes here.
 config.host_ldflags = '@HOST_LDFLAGS@'
 config.llvm_use_intel_jitevents = @LLVM_USE_INTEL_JITEVENTS@

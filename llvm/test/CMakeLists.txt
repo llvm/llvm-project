@@ -1,4 +1,5 @@
 llvm_canonicalize_cmake_booleans(
+  CMAKE_CROSSCOMPILING
   BUILD_SHARED_LIBS
   HAVE_OCAMLOPT
   ENABLE_BACKTRACES
