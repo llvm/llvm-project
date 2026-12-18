@@ -248,7 +248,8 @@ LLVM_ABI LinearExpression decomposeLinearExpression(const DataLayout &DL,
 ///
 /// Currently the analysis requires constant offsets to the global to be less
 /// than the stride, so the global is always accessed with 0 as the first valid
-/// index.
+/// index. The stride may be smaller than the load size, in which case the
+/// loaded elements overlap.
 ///
 /// Canonicalization masks the index values to handle wrapping. `getElementAt`
 /// takes canonical indices, instead of index values that may wrap around to
