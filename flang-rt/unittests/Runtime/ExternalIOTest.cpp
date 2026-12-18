@@ -644,6 +644,15 @@ TEST(ExternalIOTests, TestSequentialUnformattedSubrecordRecl) {
   EXPECT_EQ(IONAME(EndIoStatement)(io), IostatRecordWriteOverrun)
       << "EndIoStatement() for WRITE past RECL=";
 
+  std::int64_t value{7};
+  io = IONAME(BeginUnformattedOutput)(unit, __FILE__, __LINE__);
+  IONAME(EnableHandlers)(io, true /*IOSTAT=*/);
+  desc.Establish(TypeCode{sizeof value}, sizeof value, &value, 0);
+  desc.Check();
+  IONAME(OutputDescriptor)(io, desc);
+  EXPECT_EQ(IONAME(EndIoStatement)(io), IostatOk)
+      << "EndIoStatement() for WRITE after RECL= overrun";
+
   io = IONAME(BeginClose)(unit, __FILE__, __LINE__);
   ASSERT_TRUE(IONAME(SetStatus)(io, "DELETE", 6)) << "SetStatus(DELETE)";
   ASSERT_EQ(IONAME(EndIoStatement)(io), IostatOk)
@@ -837,6 +846,18 @@ TEST(ExternalIOTests, TestUnformattedRecordStart) {
 
   EXPECT_EQ(RecordStart({{20, 16}}, 24), -1) << "footer without a header";
   EXPECT_EQ(RecordStart({{20, -16}}, 24), -1) << "negative footer, no chain";
+
+  EXPECT_EQ(RecordStart({{24, -16}, {44, 16}, {48, 16}, {68, -16}}, 72), 24)
+      << "chain that does not start at offset 0";
+
+  // Walking back from the footer of a 2147483680-byte single-marker record
+  // gets one step and then meets a positive inner header, so the walk fails
+  // and the single-marker fallback starts again from the original end.
+  EXPECT_EQ(RecordStart({{0, -2147483616}, {2147483684, -2147483616},
+                            {64, 2147483616}, {60, -16}, {40, 16}},
+                2147483688),
+      0)
+      << "single marker after a partial chain walk";
 }
 
 TEST(ExternalIOTests, TestDirectFormatted) {

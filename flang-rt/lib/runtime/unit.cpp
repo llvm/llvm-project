@@ -774,7 +774,8 @@ void ExternalFileUnit::BeginSequentialVariableUnformattedInputRecord(
 
   // A negative header begins a subrecord chain, checked as in
   // FindUnformattedRecordStart().  Old 2-4 GiB single-marker records also have
-  // a negative header and fail these checks.  The walk needs seeking.
+  // a negative header; they normally fail these checks, but are taken for a
+  // chain if their payload happens to look like one.  The walk needs seeking.
   if (mayPosition() && header < 0) {
     auto readMarkerAt = [&](std::int64_t &pos, std::int32_t &marker) {
       char buf[kRecMarkSize];
@@ -855,9 +856,19 @@ void ExternalFileUnit::BeginSequentialVariableUnformattedInputRecord(
         LoadRecordMarker(Frame(), !swapEndianness_))};
     std::size_t length2{kRecMarkSize + swapped};
     std::size_t need2{length2 + kRecMarkSize};
-    if (ReadFrame(0, need2, handler) >= need2 &&
+    char footer2Buf[kRecMarkSize];
+    const char *footer2{nullptr};
+    if (mayPosition()) {
+      if (Read(static_cast<std::int64_t>(length2), footer2Buf, kRecMarkSize,
+              kRecMarkSize, handler) == kRecMarkSize) {
+        footer2 = footer2Buf;
+      }
+    } else if (ReadFrame(0, need2, handler) >= need2) {
+      footer2 = Frame() + length2;
+    }
+    if (footer2 &&
         static_cast<std::uint32_t>(
-            LoadRecordMarker(Frame() + length2, !swapEndianness_)) == swapped) {
+            LoadRecordMarker(footer2, !swapEndianness_)) == swapped) {
       error = "Unformatted variable-length sequential file input failed on the "
               "first record, probably due to a need for byte order data "
               "conversion; consider adding CONVERT='SWAP' to the OPEN "
