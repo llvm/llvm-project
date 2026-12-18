@@ -2,6 +2,86 @@
 // RUN: llvm-mc --mattr=+hmx --hexagon-add-build-attributes -triple=hexagon --mcpu=hexagonv68 -filetype=obj %s | \
 // RUN:   llvm-objdump --mattr=+hmx -d - | FileCheck %s
 
+//M8_mxmem_blk_sm_act_ub
+//activation.ub=mxmem(Rs32,Rt32)
+{
+    activation.ub=mxmem(r0,r0)
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040ec
+
+//M8_mxmem_blk_dm_act_ub
+//activation.ub=mxmem(Rs32,Rt32):cm
+{
+    activation.ub=mxmem(r0,r0):cm
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040ed
+
+//M8_mxmem_sm_act_ub
+//activation.ub=mxmem(Rs32,Rt32):deep
+{
+    activation.ub=mxmem(r0,r0):deep
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040e0
+
+//M8_mxmem_dm_act_ub
+//activation.ub=mxmem(Rs32,Rt32):deep:cm
+{
+    activation.ub=mxmem(r0,r0):deep:cm
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040e1
+
+//M8_mxmemu_blk_sm_act_ub
+//activation.ub=mxmem(Rs32,Rt32):above
+{
+    activation.ub=mxmem(r0,r0):above
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040ee
+
+//M8_mxmemu_blk_dm_act_ub
+//activation.ub=mxmem(Rs32,Rt32):above:cm
+{
+    activation.ub=mxmem(r0,r0):above:cm
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040ef
+
+//M8_mxmems_blk_sm_act_ub
+//activation.ub=mxmem(Rs32,Rt32):single
+{
+    activation.ub=mxmem(r0,r0):single
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040f0
+
+//M8_mxmems_blk_dm_act_ub
+//activation.ub=mxmem(Rs32,Rt32):single:cm
+{
+    activation.ub=mxmem(r0,r0):single:cm
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040f1
+
+//M8_mxmemd_blk_sm_act_ub
+//activation.ub=mxmem(Rs32,Rt32):dilate
+{
+    activation.ub=mxmem(r0,r0):dilate
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040e8
+
+//M8_mxmemd_blk_dm_act_ub
+//activation.ub=mxmem(Rs32,Rt32):dilate:cm
+{
+    activation.ub=mxmem(r0,r0):dilate:cm
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040e9
+
 //M8_mxmem_blk_sm_act_hf
 //activation.hf=mxmem(Rs32,Rt32)
 {
@@ -18,6 +98,14 @@
 }
 //CHECK: 920040e2
 
+//M8_mxmemu_blk_sm_act_hf
+//activation.hf=mxmem(Rs32,Rt32):above
+{
+    activation.hf=mxmem(r0,r0):above
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040e6
+
 //M8_mxmems_blk_sm_act_hf
 //activation.hf=mxmem(Rs32,Rt32):single
 {
@@ -25,6 +113,350 @@
     weight.hf = mxmem(r0,r0)
 }
 //CHECK: 920040f8
+
+//M8_mxmemd_blk_sm_act_hf
+//activation.hf=mxmem(Rs32,Rt32):dilate
+{
+    activation.hf=mxmem(r0,r0):dilate
+    weight.sc = mxmem(r0,r0):after
+}
+//CHECK: 920040fa
+
+//M8_mxmem_wei_b
+//weight.b=mxmem(Rs32,Rt32)
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.b=mxmem(r0,r0)
+}
+//CHECK: 9200e0e0
+
+//M8_mxmems_wei_b
+//weight.b=mxmem(Rs32,Rt32):single
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.b=mxmem(r0,r0):single
+}
+//CHECK: 9200e0e6
+
+//M8_mxmemdr_wei_b
+//weight.b=mxmem(Rs32,Rt32):drop
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.b=mxmem(r0,r0):drop
+}
+//CHECK: 9200e0e7
+
+//M8_mxmemdp_wei_b
+//weight.b=mxmem(Rs32,Rt32):deep
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.b=mxmem(r0,r0):deep
+}
+//CHECK: 9200e0e8
+
+//M8_mxmema_wei_b
+//weight.b=mxmem(Rs32,Rt32):after
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.b=mxmem(r0,r0):after
+}
+//CHECK: 9200e0e9
+
+//M8_mxmemdi_wei_b
+//weight.b=mxmem(Rs32,Rt32):dilate
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.b=mxmem(r0,r0):dilate
+}
+//CHECK: 9200e0eb
+
+//M8_mxmem_wei_sm
+//weight.sm=mxmem(Rs32,Rt32)
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sm=mxmem(r0,r0)
+}
+//CHECK: 9200e0f1
+
+//M8_mxmems_wei_sm
+//weight.sm=mxmem(Rs32,Rt32):single
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sm=mxmem(r0,r0):single
+}
+//CHECK: 9200e0cf
+
+//M8_mxmemdr_wei_sm
+//weight.sm=mxmem(Rs32,Rt32):drop
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sm=mxmem(r0,r0):drop
+}
+//CHECK: 9200e0d0
+
+//M8_mxmemdp_wei_sm
+//weight.sm=mxmem(Rs32,Rt32):deep
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sm=mxmem(r0,r0):deep
+}
+//CHECK: 9200e0d1
+
+//M8_mxmema_wei_sm
+//weight.sm=mxmem(Rs32,Rt32):after
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sm=mxmem(r0,r0):after
+}
+//CHECK: 9200e0d2
+
+//M8_mxmemdi_wei_sm
+//weight.sm=mxmem(Rs32,Rt32):dilate
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sm=mxmem(r0,r0):dilate
+}
+//CHECK: 9200e0d3
+
+//M8_mxmem_wei_n
+//weight.n=mxmem(Rs32,Rt32)
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.n=mxmem(r0,r0)
+}
+//CHECK: 9200e0e1
+
+//M8_mxmems_wei_n
+//weight.n=mxmem(Rs32,Rt32):single
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.n=mxmem(r0,r0):single
+}
+//CHECK: 9200e0ec
+
+//M8_mxmemdr_wei_n
+//weight.n=mxmem(Rs32,Rt32):drop
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.n=mxmem(r0,r0):drop
+}
+//CHECK: 9200e0ed
+
+//M8_mxmemdp_wei_n
+//weight.n=mxmem(Rs32,Rt32):deep
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.n=mxmem(r0,r0):deep
+}
+//CHECK: 9200e0ee
+
+//M8_mxmema_wei_n
+//weight.n=mxmem(Rs32,Rt32):after
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.n=mxmem(r0,r0):after
+}
+//CHECK: 9200e0f7
+
+//M8_mxmemdi_wei_n
+//weight.n=mxmem(Rs32,Rt32):dilate
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.n=mxmem(r0,r0):dilate
+}
+//CHECK: 9200e0f8
+
+//M8_mxmem_wei_c
+//weight.c=mxmem(Rs32,Rt32)
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.c=mxmem(r0,r0)
+}
+//CHECK: 9200e0e2
+
+//M8_mxmems_wei_c
+//weight.c=mxmem(Rs32,Rt32):single
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.c=mxmem(r0,r0):single
+}
+//CHECK: 9200e0f9
+
+//M8_mxmemdr_wei_c
+//weight.c=mxmem(Rs32,Rt32):drop
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.c=mxmem(r0,r0):drop
+}
+//CHECK: 9200e0fa
+
+//M8_mxmemdp_wei_c
+//weight.c=mxmem(Rs32,Rt32):deep
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.c=mxmem(r0,r0):deep
+}
+//CHECK: 9200e0fb
+
+//M8_mxmema_wei_c
+//weight.c=mxmem(Rs32,Rt32):after
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.c=mxmem(r0,r0):after
+}
+//CHECK: 9200e0fc
+
+//M8_mxmemdi_wei_c
+//weight.c=mxmem(Rs32,Rt32):dilate
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.c=mxmem(r0,r0):dilate
+}
+//CHECK: 9200e0fd
+
+//M8_mxmem_wei_sc
+//weight.sc=mxmem(Rs32,Rt32)
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sc=mxmem(r0,r0)
+}
+//CHECK: 9200e0f0
+
+//M8_mxmems_wei_sc
+//weight.sc=mxmem(Rs32,Rt32):single
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sc=mxmem(r0,r0):single
+}
+//CHECK: 9200e0c0
+
+//M8_mxmemdr_wei_sc
+//weight.sc=mxmem(Rs32,Rt32):drop
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sc=mxmem(r0,r0):drop
+}
+//CHECK: 9200e0c1
+
+//M8_mxmemdp_wei_sc
+//weight.sc=mxmem(Rs32,Rt32):deep
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sc=mxmem(r0,r0):deep
+}
+//CHECK: 9200e0c2
+
+//M8_mxmema_wei_sc
+//weight.sc=mxmem(Rs32,Rt32):after
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sc=mxmem(r0,r0):after
+}
+//CHECK: 9200e0c3
+
+//M8_mxmemdi_wei_sc
+//weight.sc=mxmem(Rs32,Rt32):dilate
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sc=mxmem(r0,r0):dilate
+}
+//CHECK: 9200e0c4
+
+//M8_mxmem_wei_b1
+//weight.ubit=mxmem(Rs32,Rt32)
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.ubit=mxmem(r0,r0)
+}
+//CHECK: 9200e0e3
+
+//M8_mxmems_wei_b1
+//weight.ubit=mxmem(Rs32,Rt32):single
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.ubit=mxmem(r0,r0):single
+}
+//CHECK: 9200e0c5
+
+//M8_mxmemdr_wei_b1
+//weight.ubit=mxmem(Rs32,Rt32):drop
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.ubit=mxmem(r0,r0):drop
+}
+//CHECK: 9200e0c6
+
+//M8_mxmemdp_wei_b1
+//weight.ubit=mxmem(Rs32,Rt32):deep
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.ubit=mxmem(r0,r0):deep
+}
+//CHECK: 9200e0c7
+
+//M8_mxmema_wei_b1
+//weight.ubit=mxmem(Rs32,Rt32):after
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.ubit=mxmem(r0,r0):after
+}
+//CHECK: 9200e0c8
+
+//M8_mxmemdi_wei_b1
+//weight.ubit=mxmem(Rs32,Rt32):dilate
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.ubit=mxmem(r0,r0):dilate
+}
+//CHECK: 9200e0c9
+
+//M8_mxmem_wei_sb1
+//weight.sbit=mxmem(Rs32,Rt32)
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sbit=mxmem(r0,r0)
+}
+//CHECK: 9200e0e4
+
+//M8_mxmems_wei_sb1
+//weight.sbit=mxmem(Rs32,Rt32):single
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sbit=mxmem(r0,r0):single
+}
+//CHECK: 9200e0ca
+
+//M8_mxmemdr_wei_sb1
+//weight.sbit=mxmem(Rs32,Rt32):drop
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sbit=mxmem(r0,r0):drop
+}
+//CHECK: 9200e0cb
+
+//M8_mxmemdp_wei_sb1
+//weight.sbit=mxmem(Rs32,Rt32):deep
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sbit=mxmem(r0,r0):deep
+}
+//CHECK: 9200e0cc
+
+//M8_mxmema_wei_sb1
+//weight.sbit=mxmem(Rs32,Rt32):after
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sbit=mxmem(r0,r0):after
+}
+//CHECK: 9200e0cd
+
+//M8_mxmemdi_wei_sb1
+//weight.sbit=mxmem(Rs32,Rt32):dilate
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.sbit=mxmem(r0,r0):dilate
+}
+//CHECK: 9200e0ce
 
 //M8_mxmem_wei_hf
 //weight.hf=mxmem(Rs32,Rt32)
@@ -34,6 +466,22 @@
 }
 //CHECK: 9200e0ef
 
+//M8_mxmems_wei_hf
+//weight.hf=mxmem(Rs32,Rt32):single
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.hf=mxmem(r0,r0):single
+}
+//CHECK: 9200e0f2
+
+//M8_mxmemdr_wei_hf
+//weight.hf=mxmem(Rs32,Rt32):drop
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.hf=mxmem(r0,r0):drop
+}
+//CHECK: 9200e0f3
+
 //M8_mxmemdp_wei_hf
 //weight.hf=mxmem(Rs32,Rt32):deep
 {
@@ -41,6 +489,192 @@
     weight.hf=mxmem(r0,r0):deep
 }
 //CHECK: 9200e0f4
+
+//M8_mxmema_wei_hf
+//weight.hf=mxmem(Rs32,Rt32):after
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.hf=mxmem(r0,r0):after
+}
+//CHECK: 9200e0f5
+
+//M8_mxmemdi_wei_hf
+//weight.hf=mxmem(Rs32,Rt32):dilate
+{
+    activation.ub = mxmem(r0,r0):dilate:cm
+    weight.hf=mxmem(r0,r0):dilate
+}
+//CHECK: 9200e0f6
+
+//M8_mxcvtl_sat_ub
+//mxmem(Rs32,Rt32):before:sat.ub=acc
+mxmem(r0,r0):before:sat.ub=acc
+//CHECK: a6e0c000
+
+//M8_mxcvtl_dm_sat_ub
+//mxmem(Rs32,Rt32):before:cm:sat.ub=acc
+mxmem(r0,r0):before:cm:sat.ub=acc
+//CHECK: a6e0c001
+
+//M8_mxcvtl_ub
+//mxmem(Rs32,Rt32):before.ub=acc
+mxmem(r0,r0):before.ub=acc
+//CHECK: a6e0c002
+
+//M8_mxcvtl_dm_ub
+//mxmem(Rs32,Rt32):before:cm.ub=acc
+mxmem(r0,r0):before:cm.ub=acc
+//CHECK: a6e0c003
+
+//M8_mxcvtl_sat_ub_r
+//mxmem(Rs32,Rt32):before:retain:sat.ub=acc
+mxmem(r0,r0):before:retain:sat.ub=acc
+//CHECK: a6e0c008
+
+//M8_mxcvtl_dm_sat_ub_r
+//mxmem(Rs32,Rt32):before:retain:cm:sat.ub=acc
+mxmem(r0,r0):before:retain:cm:sat.ub=acc
+//CHECK: a6e0c009
+
+//M8_mxcvtl_ub_r
+//mxmem(Rs32,Rt32):before:retain.ub=acc
+mxmem(r0,r0):before:retain.ub=acc
+//CHECK: a6e0c00a
+
+//M8_mxcvtl_dm_ub_r
+//mxmem(Rs32,Rt32):before:retain:cm.ub=acc
+mxmem(r0,r0):before:retain:cm.ub=acc
+//CHECK: a6e0c00b
+
+//M8_mxcvtr_sat_ub
+//mxmem(Rs32,Rt32):after:sat.ub=acc
+mxmem(r0,r0):after:sat.ub=acc
+//CHECK: a6e0c004
+
+//M8_mxcvtr_dm_sat_ub
+//mxmem(Rs32,Rt32):after:cm:sat.ub=acc
+mxmem(r0,r0):after:cm:sat.ub=acc
+//CHECK: a6e0c005
+
+//M8_mxcvtr_ub
+//mxmem(Rs32,Rt32):after.ub=acc
+mxmem(r0,r0):after.ub=acc
+//CHECK: a6e0c006
+
+//M8_mxcvtr_dm_ub
+//mxmem(Rs32,Rt32):after:cm.ub=acc
+mxmem(r0,r0):after:cm.ub=acc
+//CHECK: a6e0c007
+
+//M8_mxcvtr_sat_ub_r
+//mxmem(Rs32,Rt32):after:retain:sat.ub=acc
+mxmem(r0,r0):after:retain:sat.ub=acc
+//CHECK: a6e0c00c
+
+//M8_mxcvtr_dm_sat_ub_r
+//mxmem(Rs32,Rt32):after:retain:cm:sat.ub=acc
+mxmem(r0,r0):after:retain:cm:sat.ub=acc
+//CHECK: a6e0c00d
+
+//M8_mxcvtr_ub_r
+//mxmem(Rs32,Rt32):after:retain.ub=acc
+mxmem(r0,r0):after:retain.ub=acc
+//CHECK: a6e0c00e
+
+//M8_mxcvtr_dm_ub_r
+//mxmem(Rs32,Rt32):after:retain:cm.ub=acc
+mxmem(r0,r0):after:retain:cm.ub=acc
+//CHECK: a6e0c00f
+
+//M8_mxcvtb_sat_uh
+//mxmem(Rs32,Rt32):before:sat.uh=acc:2x1
+mxmem(r0,r0):before:sat.uh=acc:2x1
+//CHECK: a6e0e002
+
+//M8_mxcvtb_uh
+//mxmem(Rs32,Rt32):before.uh=acc:2x1
+mxmem(r0,r0):before.uh=acc:2x1
+//CHECK: a6e0e003
+
+//M8_mxcvtb_sat_uh_r
+//mxmem(Rs32,Rt32):before:retain:sat.uh=acc:2x1
+mxmem(r0,r0):before:retain:sat.uh=acc:2x1
+//CHECK: a6e0e006
+
+//M8_mxcvtb_uh_r
+//mxmem(Rs32,Rt32):before:retain.uh=acc:2x1
+mxmem(r0,r0):before:retain.uh=acc:2x1
+//CHECK: a6e0e007
+
+//M8_mxcvta_sat_uh
+//mxmem(Rs32,Rt32):after:sat.uh=acc:2x1
+mxmem(r0,r0):after:sat.uh=acc:2x1
+//CHECK: a6e0e00a
+
+//M8_mxcvta_uh
+//mxmem(Rs32,Rt32):after.uh=acc:2x1
+mxmem(r0,r0):after.uh=acc:2x1
+//CHECK: a6e0e00b
+
+//M8_mxcvta_sat_uh_r
+//mxmem(Rs32,Rt32):after:retain:sat.uh=acc:2x1
+mxmem(r0,r0):after:retain:sat.uh=acc:2x1
+//CHECK: a6e0e00e
+
+//M8_mxcvta_uh_r
+//mxmem(Rs32,Rt32):after:retain.uh=acc:2x1
+mxmem(r0,r0):after:retain.uh=acc:2x1
+//CHECK: a6e0e00f
+
+//M8_mxcvtl_sat_hf
+//mxmem(Rs32,Rt32):before.hf=acc
+mxmem(r0,r0):before.hf=acc
+//CHECK: a6e0e000
+
+//M8_mxcvtl_sat_pos_hf
+//mxmem(Rs32,Rt32):before:pos.hf=acc
+mxmem(r0,r0):before:pos.hf=acc
+//CHECK: a6e0e001
+
+//M8_mxcvtl_sat_hf_r
+//mxmem(Rs32,Rt32):before:retain.hf=acc
+mxmem(r0,r0):before:retain.hf=acc
+//CHECK: a6e0e008
+
+//M8_mxcvtl_sat_pos_hf_r
+//mxmem(Rs32,Rt32):before:retain:pos.hf=acc
+mxmem(r0,r0):before:retain:pos.hf=acc
+//CHECK: a6e0e005
+
+//M8_mxcvtr_sat_hf
+//mxmem(Rs32,Rt32):after.hf=acc
+mxmem(r0,r0):after.hf=acc
+//CHECK: a6e0e004
+
+//M8_mxcvtr_sat_pos_hf
+//mxmem(Rs32,Rt32):after:pos.hf=acc
+mxmem(r0,r0):after:pos.hf=acc
+//CHECK: a6e0e009
+
+//M8_mxcvtr_sat_hf_r
+//mxmem(Rs32,Rt32):after:retain.hf=acc
+mxmem(r0,r0):after:retain.hf=acc
+//CHECK: a6e0e00c
+
+//M8_mxcvtr_sat_pos_hf_r
+//mxmem(Rs32,Rt32):after:retain:pos.hf=acc
+mxmem(r0,r0):after:retain:pos.hf=acc
+//CHECK: a6e0e00d
+
+//M8_mxmem_bias
+//bias=mxmem(Rs32)
+bias=mxmem(r0)
+//CHECK: 9200c3ff
+
+//M8_mxmem_st_bias
+//mxmem(Rs32)=bias
+mxmem(r0)=bias
+//CHECK: a6e0c010
 
 //M8_mxmem2_bias
 //bias=mxmem2(Rs32)
@@ -52,7 +686,22 @@ bias=mxmem2(r0)
 mxmem2(r0)=bias
 //CHECK: a6e0c016
 
+//M8_mxclracc
+//mxclracc
+mxclracc
+//CHECK: a6e0c011
+
 //M8_mxclracc_hf
 //mxclracc.hf
 mxclracc.hf
 //CHECK: a6e0c013
+
+//M8_mxswap
+//mxswapacc
+mxswapacc
+//CHECK: a6e0c014
+
+//M8_mxswap_hf
+//mxswapacc.hf
+mxswapacc.hf
+//CHECK: a6e0c015

@@ -9879,8 +9879,8 @@ define void @s_shuffle_v3i16_v4i16__2_1_1() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -9892,8 +9892,8 @@ define void @s_shuffle_v3i16_v4i16__2_1_1() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -9905,8 +9905,8 @@ define void @s_shuffle_v3i16_v4i16__2_1_1() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -9925,8 +9925,8 @@ define void @s_shuffle_v3i16_v4i16__3_1_1() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -9938,8 +9938,8 @@ define void @s_shuffle_v3i16_v4i16__3_1_1() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -9951,8 +9951,8 @@ define void @s_shuffle_v3i16_v4i16__3_1_1() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -9993,8 +9993,8 @@ define void @s_shuffle_v3i16_v4i16__5_1_1() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s6, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s6, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -10009,8 +10009,8 @@ define void @s_shuffle_v3i16_v4i16__5_1_1() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s6, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s6, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -10025,8 +10025,8 @@ define void @s_shuffle_v3i16_v4i16__5_1_1() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s2, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s2, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -10049,8 +10049,8 @@ define void @s_shuffle_v3i16_v4i16__6_1_1() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -10065,8 +10065,8 @@ define void @s_shuffle_v3i16_v4i16__6_1_1() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -10081,8 +10081,8 @@ define void @s_shuffle_v3i16_v4i16__6_1_1() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -10105,8 +10105,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_1() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -10121,8 +10121,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_1() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -10137,8 +10137,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_1() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -10161,8 +10161,8 @@ define void @s_shuffle_v3i16_v4i16__7_u_1() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
 ; GFX900-NEXT:    s_lshr_b32 s8, s7, 16
+; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -10177,8 +10177,8 @@ define void @s_shuffle_v3i16_v4i16__7_u_1() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
 ; GFX90A-NEXT:    s_lshr_b32 s8, s7, 16
+; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -10193,8 +10193,8 @@ define void @s_shuffle_v3i16_v4i16__7_u_1() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
 ; GFX942-NEXT:    s_lshr_b32 s8, s3, 16
+; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -10335,8 +10335,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_1() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -10351,8 +10351,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_1() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -10367,8 +10367,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_1() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -10450,8 +10450,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_1() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s6
 ; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s6
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -10466,8 +10466,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_1() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s6
 ; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s6
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -10482,8 +10482,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_1() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s2
 ; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s2
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -11321,8 +11321,8 @@ define void @s_shuffle_v3i16_v4i16__0_3_3() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s4, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s4, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -11334,8 +11334,8 @@ define void @s_shuffle_v3i16_v4i16__0_3_3() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s4, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s4, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -11347,8 +11347,8 @@ define void @s_shuffle_v3i16_v4i16__0_3_3() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s0, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s0, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -11367,8 +11367,8 @@ define void @s_shuffle_v3i16_v4i16__1_3_3() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s4, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s4, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -11380,8 +11380,8 @@ define void @s_shuffle_v3i16_v4i16__1_3_3() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s4, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s4, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -11393,8 +11393,8 @@ define void @s_shuffle_v3i16_v4i16__1_3_3() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s0, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s0, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -11554,8 +11554,8 @@ define void @s_shuffle_v3i16_v4i16__5_3_3() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s6, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s6, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -11570,8 +11570,8 @@ define void @s_shuffle_v3i16_v4i16__5_3_3() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s6, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s6, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -11586,8 +11586,8 @@ define void @s_shuffle_v3i16_v4i16__5_3_3() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s2, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s2, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -11610,8 +11610,8 @@ define void @s_shuffle_v3i16_v4i16__6_3_3() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -11626,8 +11626,8 @@ define void @s_shuffle_v3i16_v4i16__6_3_3() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -11642,8 +11642,8 @@ define void @s_shuffle_v3i16_v4i16__6_3_3() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -11666,8 +11666,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_3() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -11682,8 +11682,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_3() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -11698,8 +11698,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_3() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -11722,8 +11722,8 @@ define void @s_shuffle_v3i16_v4i16__7_u_3() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
 ; GFX900-NEXT:    s_lshr_b32 s8, s7, 16
+; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -11738,8 +11738,8 @@ define void @s_shuffle_v3i16_v4i16__7_u_3() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
 ; GFX90A-NEXT:    s_lshr_b32 s8, s7, 16
+; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -11754,8 +11754,8 @@ define void @s_shuffle_v3i16_v4i16__7_u_3() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
 ; GFX942-NEXT:    s_lshr_b32 s8, s3, 16
+; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -11837,8 +11837,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_3() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -11853,8 +11853,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_3() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -11869,8 +11869,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_3() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -12011,8 +12011,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_3() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s6
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s6
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -12027,8 +12027,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_3() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s6
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s6
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -12043,8 +12043,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_3() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s2
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s2
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -12867,8 +12867,8 @@ define void @s_shuffle_v3i16_v4i16__0_5_5() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s4, s6
 ; GFX900-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s4, s6
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -12883,8 +12883,8 @@ define void @s_shuffle_v3i16_v4i16__0_5_5() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s4, s6
 ; GFX90A-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s4, s6
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -12899,8 +12899,8 @@ define void @s_shuffle_v3i16_v4i16__0_5_5() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s0, s2
 ; GFX942-NEXT:    s_lshr_b32 s9, s2, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s0, s2
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -12923,8 +12923,8 @@ define void @s_shuffle_v3i16_v4i16__1_5_5() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s4, s6
 ; GFX900-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s4, s6
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -12939,8 +12939,8 @@ define void @s_shuffle_v3i16_v4i16__1_5_5() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s4, s6
 ; GFX90A-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s4, s6
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -12955,8 +12955,8 @@ define void @s_shuffle_v3i16_v4i16__1_5_5() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s0, s2
 ; GFX942-NEXT:    s_lshr_b32 s9, s2, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s0, s2
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -12979,8 +12979,8 @@ define void @s_shuffle_v3i16_v4i16__2_5_5() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s5, s6
 ; GFX900-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s5, s6
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -12995,8 +12995,8 @@ define void @s_shuffle_v3i16_v4i16__2_5_5() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s5, s6
 ; GFX90A-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s5, s6
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -13011,8 +13011,8 @@ define void @s_shuffle_v3i16_v4i16__2_5_5() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s1, s2
 ; GFX942-NEXT:    s_lshr_b32 s9, s2, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s1, s2
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -13035,8 +13035,8 @@ define void @s_shuffle_v3i16_v4i16__3_5_5() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s6
 ; GFX900-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s6
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -13051,8 +13051,8 @@ define void @s_shuffle_v3i16_v4i16__3_5_5() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s6
 ; GFX90A-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s6
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -13067,8 +13067,8 @@ define void @s_shuffle_v3i16_v4i16__3_5_5() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s2
 ; GFX942-NEXT:    s_lshr_b32 s9, s2, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s2
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -13155,8 +13155,8 @@ define void @s_shuffle_v3i16_v4i16__6_5_5() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -13168,8 +13168,8 @@ define void @s_shuffle_v3i16_v4i16__6_5_5() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -13181,8 +13181,8 @@ define void @s_shuffle_v3i16_v4i16__6_5_5() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -13202,8 +13202,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_5() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -13215,8 +13215,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_5() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -13228,8 +13228,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_5() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -13249,8 +13249,8 @@ define void @s_shuffle_v3i16_v4i16__7_u_5() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
 ; GFX900-NEXT:    s_lshr_b32 s8, s5, 16
+; GFX900-NEXT:    s_lshr_b32 s9, s4, 16
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -13262,8 +13262,8 @@ define void @s_shuffle_v3i16_v4i16__7_u_5() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
 ; GFX90A-NEXT:    s_lshr_b32 s8, s5, 16
+; GFX90A-NEXT:    s_lshr_b32 s9, s4, 16
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -13275,8 +13275,8 @@ define void @s_shuffle_v3i16_v4i16__7_u_5() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
 ; GFX942-NEXT:    s_lshr_b32 s8, s1, 16
+; GFX942-NEXT:    s_lshr_b32 s9, s0, 16
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -13358,8 +13358,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_5() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -13374,8 +13374,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_5() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -13390,8 +13390,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_5() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s2, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -13473,8 +13473,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_5() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -13489,8 +13489,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_5() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s6, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -13505,8 +13505,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_5() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s2, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -14353,8 +14353,8 @@ define void @s_shuffle_v3i16_v4i16__0_7_7() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s4, s7
 ; GFX900-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s4, s7
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -14369,8 +14369,8 @@ define void @s_shuffle_v3i16_v4i16__0_7_7() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s4, s7
 ; GFX90A-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s4, s7
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -14385,8 +14385,8 @@ define void @s_shuffle_v3i16_v4i16__0_7_7() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s0, s3
 ; GFX942-NEXT:    s_lshr_b32 s9, s3, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s0, s3
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -14409,8 +14409,8 @@ define void @s_shuffle_v3i16_v4i16__1_7_7() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s4, s7
 ; GFX900-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s4, s7
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -14425,8 +14425,8 @@ define void @s_shuffle_v3i16_v4i16__1_7_7() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s4, s7
 ; GFX90A-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s4, s7
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -14441,8 +14441,8 @@ define void @s_shuffle_v3i16_v4i16__1_7_7() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s0, s3
 ; GFX942-NEXT:    s_lshr_b32 s9, s3, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s0, s3
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -14465,8 +14465,8 @@ define void @s_shuffle_v3i16_v4i16__2_7_7() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s5, s7
 ; GFX900-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s5, s7
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -14481,8 +14481,8 @@ define void @s_shuffle_v3i16_v4i16__2_7_7() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s5, s7
 ; GFX90A-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s5, s7
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -14497,8 +14497,8 @@ define void @s_shuffle_v3i16_v4i16__2_7_7() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s1, s3
 ; GFX942-NEXT:    s_lshr_b32 s9, s3, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s1, s3
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -14521,8 +14521,8 @@ define void @s_shuffle_v3i16_v4i16__3_7_7() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s7
 ; GFX900-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s7
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -14537,8 +14537,8 @@ define void @s_shuffle_v3i16_v4i16__3_7_7() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s7
 ; GFX90A-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s7
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -14553,8 +14553,8 @@ define void @s_shuffle_v3i16_v4i16__3_7_7() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s3
 ; GFX942-NEXT:    s_lshr_b32 s9, s3, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s3
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -14574,8 +14574,8 @@ define void @s_shuffle_v3i16_v4i16__4_7_7() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s4, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_lh_b32_b16 s8, s4, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -14587,8 +14587,8 @@ define void @s_shuffle_v3i16_v4i16__4_7_7() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s4, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_lh_b32_b16 s8, s4, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -14600,8 +14600,8 @@ define void @s_shuffle_v3i16_v4i16__4_7_7() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s0, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_lh_b32_b16 s8, s0, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -14621,8 +14621,8 @@ define void @s_shuffle_v3i16_v4i16__5_7_7() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s4, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s4, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -14634,8 +14634,8 @@ define void @s_shuffle_v3i16_v4i16__5_7_7() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s4, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s4, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -14647,8 +14647,8 @@ define void @s_shuffle_v3i16_v4i16__5_7_7() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s0, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s0, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -14821,8 +14821,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_7() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -14837,8 +14837,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_7() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -14853,8 +14853,8 @@ define void @s_shuffle_v3i16_v4i16__7_1_7() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s3, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -14933,8 +14933,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_7() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[6:7]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -14949,8 +14949,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_7() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[6:7]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    s_lshr_b32 s9, s7, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s7, s5
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -14965,8 +14965,8 @@ define void @s_shuffle_v3i16_v4i16__7_3_7() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[2:3]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    s_lshr_b32 s9, s3, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s3, s1
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND
@@ -15033,8 +15033,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_7() {
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; def s[4:5]
 ; GFX900-NEXT:    ;;#ASMEND
-; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX900-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX900-NEXT:    ;;#ASMSTART
 ; GFX900-NEXT:    ; use s[8:9]
 ; GFX900-NEXT:    ;;#ASMEND
@@ -15046,8 +15046,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_7() {
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; def s[4:5]
 ; GFX90A-NEXT:    ;;#ASMEND
-; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    s_lshr_b32 s9, s5, 16
+; GFX90A-NEXT:    s_pack_hh_b32_b16 s8, s5, s4
 ; GFX90A-NEXT:    ;;#ASMSTART
 ; GFX90A-NEXT:    ; use s[8:9]
 ; GFX90A-NEXT:    ;;#ASMEND
@@ -15059,8 +15059,8 @@ define void @s_shuffle_v3i16_v4i16__7_5_7() {
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; def s[0:1]
 ; GFX942-NEXT:    ;;#ASMEND
-; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    s_lshr_b32 s9, s1, 16
+; GFX942-NEXT:    s_pack_hh_b32_b16 s8, s1, s0
 ; GFX942-NEXT:    ;;#ASMSTART
 ; GFX942-NEXT:    ; use s[8:9]
 ; GFX942-NEXT:    ;;#ASMEND

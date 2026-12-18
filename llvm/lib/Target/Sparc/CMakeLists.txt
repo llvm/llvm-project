@@ -27,6 +27,7 @@ add_llvm_target(SparcCodeGen
   SparcInstrInfo.cpp
   SparcISelDAGToDAG.cpp
   SparcISelLowering.cpp
+  SparcFPWARRename.cpp
   SparcFrameLowering.cpp
   SparcLeon5LoopAlign.cpp
   SparcMachineFunctionInfo.cpp

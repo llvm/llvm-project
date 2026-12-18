@@ -2,9 +2,10 @@
 # RUN: llc -mtriple=aarch64 -mattr=+fullfp16 -run-pass=aarch64-prelegalizer-combiner \
 # RUN:   -verify-machineinstrs %s -o - | FileCheck %s
 
-# Record the current generic GlobalISel folding behavior for arithmetic,
-# G_FMA, G_FCMP, rounding, and min/max. These folds currently ignore the
-# MachineFunction's denormal_fpenv attribute, even when set to "dynamic".
+# Check generic GlobalISel folding for arithmetic, G_FMA, G_FCMP, rounding,
+# min/max, conversions, sqrt, and log2 with the MachineFunction's
+# denormal_fpenv attribute. Dynamic modes must prevent folding when flushing
+# could change the result.
 #
 # Ensure the tests exercise combinations like:
 #   denormal_fpenv(ieee, float: preservesign)
@@ -12,11 +13,8 @@
 # to cover cases where f16 should follow the default `denormal_fpenv` but
 # f32 is specified differently.
 #
-# TODO: Make these constant folds honour the denormal environment.
-# The current values produced via constant folding are technically legal since
-# denormal_fpenv "may" flush but is not required to. However, it may be desirable in
-# most cases to have the const-folded results match the results that would be produced
-# if they exectuted on the actual hardware with non-const inputs containing the same values.
+# Honour the denormal environment so folded results are more likely to match
+# hardware execution. denormal_fpenv permits, but does not require, flushing.
 #
 # It is not always possible to 100% match the const-folding to the hardware-executed result.
 # For example with f16 flushing enabled, f32 flushing disabled with:
@@ -29,12 +27,19 @@
 #   fcvt s2, h0
 #   fcvt s3, h1
 #   fadd s2, s2, s3
-#   fcvt h2, s2   
+#   fcvt h2, s2
 # which would depend on FZ instead and therefore not flush.
 #
 # However, making const-folding match the behaviour of the simple scalar version of these
 # instructions makes it more likely to be match the results from the hardware-executed
 # instruction than if we always ignore `denormal_fpenv` during const-folding.
+
+# Conversions must preserve folds of normal values in all denormal modes.
+# If either type has a non-IEEE mode, decline folds of subnormal inputs or
+# outputs, including tiny values that round up to minimum-normal. Exercise
+# scalar/vector folds and independently controlled source/destination modes.
+# Sqrt and log2 likewise fold normal values and reject subnormal inputs or
+# outputs under non-IEEE modes, without changing their native-math evaluation.
 
 --- |
   define void @fbinops() denormal_fpenv(float: preservesign) { ret void }
@@ -67,6 +72,16 @@
 
   define void @f64_ieee() denormal_fpenv(ieee) { ret void }
 
+  define void @conversion_ftz() denormal_fpenv(preservesign) { ret void }
+  define void @math_ftz() denormal_fpenv(preservesign) { ret void }
+  define void @conversion_positivezero() denormal_fpenv(positivezero) { ret void }
+  define void @conversion_vector_dynamic() denormal_fpenv(dynamic) { ret void }
+  define void @math_vector_dynamic() denormal_fpenv(dynamic) { ret void }
+  define void @conversion_f32_ftz() denormal_fpenv(float: preservesign) { ret void }
+  define void @conversion_destination_ftz() denormal_fpenv(preservesign, float: ieee) { ret void }
+  define void @conversion_normals() denormal_fpenv(preservesign) { ret void }
+  define void @math_normals() denormal_fpenv(preservesign) { ret void }
+  define void @unary_ieee() denormal_fpenv(ieee) { ret void }
 ...
 
 ---
@@ -74,9 +89,9 @@ name: fbinops
 # denormal_fpenv(float: preservesign)
 body: |
   bb.0:
-    ; TODO: Flush the subnormal inputs and fold all four results to +0.
+    ; Flush the subnormal inputs and fold all four results to +0.
     ; CHECK-LABEL: name: fbinops
-    ; CHECK: %add:_(f32) = G_FCONSTANT float 2.802600e-45
+    ; CHECK: %add:_(f32) = G_FCONSTANT float 0.000000e+00
     ; CHECK-NEXT: $s0 = COPY %add(f32)
     ; CHECK-NEXT: $s1 = COPY %add(f32)
     ; CHECK-NEXT: $s2 = COPY %add(f32)
@@ -101,10 +116,10 @@ name: fma
 # denormal_fpenv(float: preservesign)
 body: |
   bb.0:
-    ; TODO: Flush the subnormal input and fold G_FMA to +0.
+    ; Flush the subnormal input and fold G_FMA to +0.
     ; CHECK-LABEL: name: fma
-    ; CHECK: %denorm:_(f32) = G_FCONSTANT float 1.401300e-45
-    ; CHECK-NEXT: $s0 = COPY %denorm(f32)
+    ; CHECK: %zero:_(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: $s0 = COPY %zero(f32)
     %denorm:_(f32) = G_FCONSTANT float f0x00000001
     %zero:_(f32) = G_FCONSTANT float 0.000000e+00
     %one:_(f32) = G_FCONSTANT float 1.000000e+00
@@ -117,14 +132,18 @@ name: ftz_boundary
 # denormal_fpenv(float: preservesign)
 body: |
   bb.0:
-    ; TODO: Leave G_FMUL and G_FMA unfolded rather than folding to min-normal.
+    ; Leave G_FMUL and G_FMA unfolded rather than folding to min-normal.
     ; The exact results are tiny and FZ can produce +0 instead of min-normal.
     ; The exact behaviour depends on the AH flag, so we should not attempt
     ; to model it during const-folding.
     ; CHECK-LABEL: name: ftz_boundary
-    ; CHECK: %mul:_(f32) = G_FCONSTANT float f0x00800000
+    ; CHECK: %a:_(f32) = G_FCONSTANT float f0x91FFFFFF
+    ; CHECK-NEXT: %b:_(f32) = G_FCONSTANT float f0xAE000000
+    ; CHECK-NEXT: %zero:_(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: %mul:_(f32) = G_FMUL %a, %b
+    ; CHECK-NEXT: %fma:_(f32) = G_FMA %a, %b, %zero
     ; CHECK-NEXT: $s0 = COPY %mul(f32)
-    ; CHECK-NEXT: $s1 = COPY %mul(f32)
+    ; CHECK-NEXT: $s1 = COPY %fma(f32)
     %a:_(f32) = G_FCONSTANT float f0x91FFFFFF
     %b:_(f32) = G_FCONSTANT float f0xAE000000
     %zero:_(f32) = G_FCONSTANT float 0.000000e+00
@@ -139,9 +158,9 @@ name: fcmp
 # denormal_fpenv(float: preservesign)
 body: |
   bb.0:
-    ; TODO: Flush the subnormal input so G_FCMP is true and G_ZEXT yields 1.
+    ; Flush the subnormal input so G_FCMP is true and G_ZEXT yields 1.
     ; CHECK-LABEL: name: fcmp
-    ; CHECK: %extended:_(i32) = G_CONSTANT i32 0
+    ; CHECK: %extended:_(i32) = G_CONSTANT i32 1
     ; CHECK-NEXT: $w0 = COPY %extended(i32)
     %denorm:_(f32) = G_FCONSTANT float f0x00000001
     %zero:_(f32) = G_FCONSTANT float 0.000000e+00
@@ -155,9 +174,10 @@ name: dynamic
 # denormal_fpenv(float: dynamic)
 body: |
   bb.0:
-    ; TODO: Leave G_FADD unfolded: its result depends on dynamic flushing.
+    ; Leave G_FADD unfolded: its result depends on dynamic flushing.
     ; CHECK-LABEL: name: dynamic
-    ; CHECK: %result:_(f32) = G_FCONSTANT float 2.802600e-45
+    ; CHECK: %denorm:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %result:_(f32) = G_FADD %denorm, %denorm
     ; CHECK-NEXT: $s0 = COPY %result(f32)
     %denorm:_(f32) = G_FCONSTANT float f0x00000001
     %result:_(f32) = G_FADD %denorm, %denorm
@@ -169,9 +189,9 @@ name: ceil
 # denormal_fpenv(float: preservesign)
 body: |
   bb.0:
-    ; TODO: Flush the subnormal input and fold G_FCEIL to +0 instead of 1.
+    ; Flush the subnormal input and fold G_FCEIL to +0 instead of 1.
     ; CHECK-LABEL: name: ceil
-    ; CHECK: %result:_(f32) = G_FCONSTANT float 1.000000e+00
+    ; CHECK: %result:_(f32) = G_FCONSTANT float 0.000000e+00
     ; CHECK-NEXT: $s0 = COPY %result(f32)
     %denorm:_(f32) = G_FCONSTANT float f0x00000001
     %result:_(f32) = G_FCEIL %denorm
@@ -183,9 +203,10 @@ name: ceil_dynamic
 # denormal_fpenv(float: dynamic)
 body: |
   bb.0:
-    ; TODO: Leave G_FCEIL unfolded: IEEE gives 1, but input FTZ gives +0.
+    ; Leave G_FCEIL unfolded: IEEE gives 1, but input FTZ gives +0.
     ; CHECK-LABEL: name: ceil_dynamic
-    ; CHECK: %result:_(f32) = G_FCONSTANT float 1.000000e+00
+    ; CHECK: %denorm:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %result:_(f32) = G_FCEIL %denorm
     ; CHECK-NEXT: $s0 = COPY %result(f32)
     %denorm:_(f32) = G_FCONSTANT float f0x00000001
     %result:_(f32) = G_FCEIL %denorm
@@ -197,15 +218,15 @@ name: minmax
 # denormal_fpenv(float: preservesign)
 body: |
   bb.0:
-    ; TODO: Flush the subnormal inputs and fold all six min/max results to +0.
+    ; Flush the subnormal inputs and fold all six min/max results to +0.
     ; CHECK-LABEL: name: minmax
-    ; CHECK: %denorm:_(f32) = G_FCONSTANT float 1.401300e-45
-    ; CHECK-NEXT: $s0 = COPY %denorm(f32)
-    ; CHECK-NEXT: $s1 = COPY %denorm(f32)
-    ; CHECK-NEXT: $s2 = COPY %denorm(f32)
-    ; CHECK-NEXT: $s3 = COPY %denorm(f32)
-    ; CHECK-NEXT: $s4 = COPY %denorm(f32)
-    ; CHECK-NEXT: $s5 = COPY %denorm(f32)
+    ; CHECK: %zero:_(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: $s0 = COPY %zero(f32)
+    ; CHECK-NEXT: $s1 = COPY %zero(f32)
+    ; CHECK-NEXT: $s2 = COPY %zero(f32)
+    ; CHECK-NEXT: $s3 = COPY %zero(f32)
+    ; CHECK-NEXT: $s4 = COPY %zero(f32)
+    ; CHECK-NEXT: $s5 = COPY %zero(f32)
     %denorm:_(f32) = G_FCONSTANT float f0x00000001
     %zero:_(f32) = G_FCONSTANT float 0.000000e+00
     %one:_(f32) = G_FCONSTANT float 1.000000e+00
@@ -228,10 +249,12 @@ name: minmax_dynamic
 # denormal_fpenv(float: dynamic)
 body: |
   bb.0:
-    ; TODO: Leave G_FMINNUM unfolded: its result depends on dynamic flushing.
+    ; Leave G_FMINNUM unfolded: its result depends on dynamic flushing.
     ; CHECK-LABEL: name: minmax_dynamic
     ; CHECK: %denorm:_(f32) = G_FCONSTANT float 1.401300e-45
-    ; CHECK-NEXT: $s0 = COPY %denorm(f32)
+    ; CHECK-NEXT: %one:_(f32) = G_FCONSTANT float 1.000000e+00
+    ; CHECK-NEXT: %result:_(f32) = G_FMINNUM %denorm, %one
+    ; CHECK-NEXT: $s0 = COPY %result(f32)
     %denorm:_(f32) = G_FCONSTANT float f0x00000001
     %one:_(f32) = G_FCONSTANT float 1.000000e+00
     %result:_(f32) = G_FMINNUM %denorm, %one
@@ -243,30 +266,27 @@ name: f16_ftz
 # denormal_fpenv(preservesign, float: ieee)
 body: |
   bb.0:
-    ; TODO: Fold the arithmetic, FMA, ceil, and min/max results to +0, and
+    ; Fold the arithmetic, FMA, ceil, and min/max results to +0, and
     ; G_FCMP to true (G_ZEXT to 1). Flush %output_mul to +0 too: its inputs
     ; are normal, but its result is subnormal. The float: ieee mode only
     ; applies to f32 and must not disable flushing for f16.
     ; CHECK-LABEL: name: f16_ftz
-    ; CHECK: %denorm:_(f16) = G_FCONSTANT half 5.960460e-08
-    ; CHECK-NEXT: %one:_(f16) = G_FCONSTANT half 1.000000e+00
-    ; CHECK-NEXT: %add:_(f16) = G_FCONSTANT half 1.192090e-07
-    ; CHECK-NEXT: %output_mul:_(f16) = G_FCONSTANT half 3.051760e-05
-    ; CHECK-NEXT: %extended:_(i32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: $h0 = COPY %add(f16)
-    ; CHECK-NEXT: $h1 = COPY %add(f16)
-    ; CHECK-NEXT: $h2 = COPY %add(f16)
-    ; CHECK-NEXT: $h3 = COPY %add(f16)
-    ; CHECK-NEXT: $h5 = COPY %denorm(f16)
-    ; CHECK-NEXT: $h6 = COPY %one(f16)
-    ; CHECK-NEXT: $h7 = COPY %denorm(f16)
-    ; CHECK-NEXT: $h8 = COPY %denorm(f16)
-    ; CHECK-NEXT: $h9 = COPY %denorm(f16)
-    ; CHECK-NEXT: $h10 = COPY %denorm(f16)
-    ; CHECK-NEXT: $h11 = COPY %denorm(f16)
-    ; CHECK-NEXT: $h12 = COPY %denorm(f16)
+    ; CHECK: %zero:_(f16) = G_FCONSTANT half 0.000000e+00
+    ; CHECK-NEXT: %extended:_(i32) = G_CONSTANT i32 1
+    ; CHECK-NEXT: $h0 = COPY %zero(f16)
+    ; CHECK-NEXT: $h1 = COPY %zero(f16)
+    ; CHECK-NEXT: $h2 = COPY %zero(f16)
+    ; CHECK-NEXT: $h3 = COPY %zero(f16)
+    ; CHECK-NEXT: $h5 = COPY %zero(f16)
+    ; CHECK-NEXT: $h6 = COPY %zero(f16)
+    ; CHECK-NEXT: $h7 = COPY %zero(f16)
+    ; CHECK-NEXT: $h8 = COPY %zero(f16)
+    ; CHECK-NEXT: $h9 = COPY %zero(f16)
+    ; CHECK-NEXT: $h10 = COPY %zero(f16)
+    ; CHECK-NEXT: $h11 = COPY %zero(f16)
+    ; CHECK-NEXT: $h12 = COPY %zero(f16)
     ; CHECK-NEXT: $w13 = COPY %extended(i32)
-    ; CHECK-NEXT: $h14 = COPY %output_mul(f16)
+    ; CHECK-NEXT: $h14 = COPY %zero(f16)
     %denorm:_(f16) = G_FCONSTANT half f0x0001
     %zero:_(f16) = G_FCONSTANT half 0.000000e+00
     %negdenorm:_(f16) = G_FCONSTANT half f0x8001
@@ -310,19 +330,26 @@ name: f16_dynamic
 # denormal_fpenv(dynamic, float: ieee)
 body: |
   bb.0:
-    ; TODO: Leave G_FADD, G_FMA, G_FCEIL, G_FMINNUM, G_FMUL, and G_FCMP
+    ; Leave G_FADD, G_FMA, G_FCEIL, G_FMINNUM, G_FMUL, and G_FCMP
     ; unfolded: their results depend on dynamic input/output flushing for f16,
     ; independently of the float: ieee mode.
     ; CHECK-LABEL: name: f16_dynamic
     ; CHECK: %denorm:_(f16) = G_FCONSTANT half 5.960460e-08
+    ; CHECK-NEXT: %zero:_(f16) = G_FCONSTANT half 0.000000e+00
     ; CHECK-NEXT: %one:_(f16) = G_FCONSTANT half 1.000000e+00
-    ; CHECK-NEXT: %add:_(f16) = G_FCONSTANT half 1.192090e-07
-    ; CHECK-NEXT: %output_mul:_(f16) = G_FCONSTANT half 3.051760e-05
-    ; CHECK-NEXT: %extended:_(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: %add:_(f16) = G_FADD %denorm, %denorm
+    ; CHECK-NEXT: %fma:_(f16) = G_FMA %denorm, %one, %zero
+    ; CHECK-NEXT: %ceil:_(f16) = G_FCEIL %denorm
+    ; CHECK-NEXT: %minnum:_(f16) = G_FMINNUM %denorm, %one
+    ; CHECK-NEXT: %minnormal:_(f16) = G_FCONSTANT half 6.103520e-05
+    ; CHECK-NEXT: %half:_(f16) = G_FCONSTANT half 5.000000e-01
+    ; CHECK-NEXT: %output_mul:_(f16) = G_FMUL %minnormal, %half
+    ; CHECK-NEXT: %cmp:_(i1) = G_FCMP floatpred(oeq), %denorm(f16), %zero
+    ; CHECK-NEXT: %extended:_(i32) = G_ZEXT %cmp(i1)
     ; CHECK-NEXT: $h0 = COPY %add(f16)
-    ; CHECK-NEXT: $h1 = COPY %denorm(f16)
-    ; CHECK-NEXT: $h2 = COPY %one(f16)
-    ; CHECK-NEXT: $h3 = COPY %denorm(f16)
+    ; CHECK-NEXT: $h1 = COPY %fma(f16)
+    ; CHECK-NEXT: $h2 = COPY %ceil(f16)
+    ; CHECK-NEXT: $h3 = COPY %minnum(f16)
     ; CHECK-NEXT: $w4 = COPY %extended(i32)
     ; CHECK-NEXT: $h5 = COPY %output_mul(f16)
     %denorm:_(f16) = G_FCONSTANT half f0x0001
@@ -375,30 +402,27 @@ name: f64_ftz
 # denormal_fpenv(preservesign)
 body: |
   bb.0:
-    ; TODO: Fold the arithmetic, FMA, ceil, and min/max results to +0, and
+    ; Fold the arithmetic, FMA, ceil, and min/max results to +0, and
     ; G_FCMP to true (G_ZEXT to 1). Flush %output_mul to +0 too: its inputs
     ; are normal, but its result is subnormal. FPCR.FZ enables flushing
     ; for both f32 and f64.
     ; CHECK-LABEL: name: f64_ftz
-    ; CHECK: %denorm:_(f64) = G_FCONSTANT double 4.940660e-324
-    ; CHECK-NEXT: %one:_(f64) = G_FCONSTANT double 1.000000e+00
-    ; CHECK-NEXT: %add:_(f64) = G_FCONSTANT double 9.881310e-324
-    ; CHECK-NEXT: %output_mul:_(f64) = G_FCONSTANT double f0x0008000000000000
-    ; CHECK-NEXT: %extended:_(i32) = G_CONSTANT i32 0
-    ; CHECK-NEXT: $d0 = COPY %add(f64)
-    ; CHECK-NEXT: $d1 = COPY %add(f64)
-    ; CHECK-NEXT: $d2 = COPY %add(f64)
-    ; CHECK-NEXT: $d3 = COPY %add(f64)
-    ; CHECK-NEXT: $d5 = COPY %denorm(f64)
-    ; CHECK-NEXT: $d6 = COPY %one(f64)
-    ; CHECK-NEXT: $d7 = COPY %denorm(f64)
-    ; CHECK-NEXT: $d8 = COPY %denorm(f64)
-    ; CHECK-NEXT: $d9 = COPY %denorm(f64)
-    ; CHECK-NEXT: $d10 = COPY %denorm(f64)
-    ; CHECK-NEXT: $d11 = COPY %denorm(f64)
-    ; CHECK-NEXT: $d12 = COPY %denorm(f64)
+    ; CHECK: %zero:_(f64) = G_FCONSTANT double 0.000000e+00
+    ; CHECK-NEXT: %extended:_(i32) = G_CONSTANT i32 1
+    ; CHECK-NEXT: $d0 = COPY %zero(f64)
+    ; CHECK-NEXT: $d1 = COPY %zero(f64)
+    ; CHECK-NEXT: $d2 = COPY %zero(f64)
+    ; CHECK-NEXT: $d3 = COPY %zero(f64)
+    ; CHECK-NEXT: $d5 = COPY %zero(f64)
+    ; CHECK-NEXT: $d6 = COPY %zero(f64)
+    ; CHECK-NEXT: $d7 = COPY %zero(f64)
+    ; CHECK-NEXT: $d8 = COPY %zero(f64)
+    ; CHECK-NEXT: $d9 = COPY %zero(f64)
+    ; CHECK-NEXT: $d10 = COPY %zero(f64)
+    ; CHECK-NEXT: $d11 = COPY %zero(f64)
+    ; CHECK-NEXT: $d12 = COPY %zero(f64)
     ; CHECK-NEXT: $w26 = COPY %extended(i32)
-    ; CHECK-NEXT: $d14 = COPY %output_mul(f64)
+    ; CHECK-NEXT: $d14 = COPY %zero(f64)
     %denorm:_(f64) = G_FCONSTANT double f0x0000000000000001
     %zero:_(f64) = G_FCONSTANT double 0.000000e+00
     %negdenorm:_(f64) = G_FCONSTANT double f0x8000000000000001
@@ -442,19 +466,26 @@ name: f64_dynamic
 # denormal_fpenv(dynamic)
 body: |
   bb.0:
-    ; TODO: Leave G_FADD, G_FMA, G_FCEIL, G_FMINNUM, G_FMUL, and G_FCMP
+    ; Leave G_FADD, G_FMA, G_FCEIL, G_FMINNUM, G_FMUL, and G_FCMP
     ; unfolded: their results depend on dynamic input/output flushing.
     ; The same FPCR.FZ setting controls f32 and f64.
     ; CHECK-LABEL: name: f64_dynamic
     ; CHECK: %denorm:_(f64) = G_FCONSTANT double 4.940660e-324
+    ; CHECK-NEXT: %zero:_(f64) = G_FCONSTANT double 0.000000e+00
     ; CHECK-NEXT: %one:_(f64) = G_FCONSTANT double 1.000000e+00
-    ; CHECK-NEXT: %add:_(f64) = G_FCONSTANT double 9.881310e-324
-    ; CHECK-NEXT: %output_mul:_(f64) = G_FCONSTANT double f0x0008000000000000
-    ; CHECK-NEXT: %extended:_(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: %add:_(f64) = G_FADD %denorm, %denorm
+    ; CHECK-NEXT: %fma:_(f64) = G_FMA %denorm, %one, %zero
+    ; CHECK-NEXT: %ceil:_(f64) = G_FCEIL %denorm
+    ; CHECK-NEXT: %minnum:_(f64) = G_FMINNUM %denorm, %one
+    ; CHECK-NEXT: %minnormal:_(f64) = G_FCONSTANT double f0x0010000000000000
+    ; CHECK-NEXT: %half:_(f64) = G_FCONSTANT double 5.000000e-01
+    ; CHECK-NEXT: %output_mul:_(f64) = G_FMUL %minnormal, %half
+    ; CHECK-NEXT: %cmp:_(i1) = G_FCMP floatpred(oeq), %denorm(f64), %zero
+    ; CHECK-NEXT: %extended:_(i32) = G_ZEXT %cmp(i1)
     ; CHECK-NEXT: $d0 = COPY %add(f64)
-    ; CHECK-NEXT: $d1 = COPY %denorm(f64)
-    ; CHECK-NEXT: $d2 = COPY %one(f64)
-    ; CHECK-NEXT: $d3 = COPY %denorm(f64)
+    ; CHECK-NEXT: $d1 = COPY %fma(f64)
+    ; CHECK-NEXT: $d2 = COPY %ceil(f64)
+    ; CHECK-NEXT: $d3 = COPY %minnum(f64)
     ; CHECK-NEXT: $w8 = COPY %extended(i32)
     ; CHECK-NEXT: $d5 = COPY %output_mul(f64)
     %denorm:_(f64) = G_FCONSTANT double f0x0000000000000001
@@ -500,4 +531,355 @@ body: |
     $d0 = COPY %add
     $d1 = COPY %ceil
     $w4 = COPY %extended
+...
+# Keep subnormal-sensitive scalar conversions unfolded under non-IEEE modes.
+---
+name: conversion_ftz
+# denormal_fpenv(preservesign)
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: conversion_ftz
+    ; CHECK: %ext_input:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %ext_res:_(f64) = G_FPEXT %ext_input(f32)
+    ; CHECK-NEXT: $d0 = COPY %ext_res(f64)
+    ; CHECK-NEXT: %trunc_in_input:_(f64) = G_FCONSTANT double 4.940660e-324
+    ; CHECK-NEXT: %trunc_in_res:_(f32) = G_FPTRUNC %trunc_in_input(f64)
+    ; CHECK-NEXT: $s1 = COPY %trunc_in_res(f32)
+    ; CHECK-NEXT: %trunc_out_input:_(f64) = G_FCONSTANT double f0x36A0000000000000
+    ; CHECK-NEXT: %trunc_out_res:_(f32) = G_FPTRUNC %trunc_out_input(f64)
+    ; CHECK-NEXT: $s2 = COPY %trunc_out_res(f32)
+    ; CHECK-NEXT: %half_ext_input:_(f16) = G_FCONSTANT half 5.960460e-08
+    ; CHECK-NEXT: %half_ext_res:_(f32) = G_FPEXT %half_ext_input(f16)
+    ; CHECK-NEXT: $s3 = COPY %half_ext_res(f32)
+    ; CHECK-NEXT: %boundary_input:_(f32) = G_FCONSTANT float f0x387FF000
+    ; CHECK-NEXT: %boundary_res:_(f16) = G_FPTRUNC %boundary_input(f32)
+    ; CHECK-NEXT: $h4 = COPY %boundary_res(f16)
+    ; CHECK-NEXT: RET_ReallyLR implicit $d0, implicit $s1, implicit $s2, implicit $s3, implicit $h4
+    %ext_input:_(f32) = G_FCONSTANT float f0x00000001
+    ; A subnormal f32 input can flush before extension, changing a normal f64 result.
+    %ext_res:_(f64) = G_FPEXT %ext_input
+    $d0 = COPY %ext_res(f64)
+    %trunc_in_input:_(f64) = G_FCONSTANT double f0x0000000000000001
+    ; Conservatively reject a subnormal source even when RN would already give +0.
+    %trunc_in_res:_(f32) = G_FPTRUNC %trunc_in_input
+    $s1 = COPY %trunc_in_res(f32)
+    %trunc_out_input:_(f64) = G_FCONSTANT double f0x36a0000000000000
+    ; A normal f64 source produces a subnormal f32 result that may flush.
+    %trunc_out_res:_(f32) = G_FPTRUNC %trunc_out_input
+    $s2 = COPY %trunc_out_res(f32)
+    %half_ext_input:_(f16) = G_FCONSTANT half f0x0001
+    ; A subnormal half input can flush even though its f32 result is normal.
+    %half_ext_res:_(f32) = G_FPEXT %half_ext_input
+    $s3 = COPY %half_ext_res(f32)
+    %boundary_input:_(f32) = G_FCONSTANT float f0x387ff000
+    ; The exact result is tiny, but RN rounds it up to minimum-normal half.
+    ; Checking only whether the rounded result is subnormal would miss this case.
+    %boundary_res:_(f16) = G_FPTRUNC %boundary_input
+    $h4 = COPY %boundary_res(f16)
+    RET_ReallyLR implicit $d0, implicit $s1, implicit $s2, implicit $s3, implicit $h4
+...
+
+# Keep sqrt/log2 of subnormal inputs unfolded under non-IEEE modes.
+---
+name: math_ftz
+# denormal_fpenv(preservesign)
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: math_ftz
+    ; CHECK: %sqrt_input:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %sqrt_res:_(f32) = G_FSQRT %sqrt_input
+    ; CHECK-NEXT: $s0 = COPY %sqrt_res(f32)
+    ; CHECK-NEXT: %log2_input:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %log2_res:_(f32) = G_FLOG2 %log2_input
+    ; CHECK-NEXT: $s1 = COPY %log2_res(f32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $s0, implicit $s1
+    %sqrt_input:_(f32) = G_FCONSTANT float f0x00000001
+    ; Flushing the input changes sqrt from a normal result to +0.
+    %sqrt_res:_(f32) = G_FSQRT %sqrt_input
+    $s0 = COPY %sqrt_res(f32)
+    %log2_input:_(f32) = G_FCONSTANT float f0x00000001
+    ; Flushing the input changes log2 from -149 to -infinity.
+    %log2_res:_(f32) = G_FLOG2 %log2_input
+    $s1 = COPY %log2_res(f32)
+    RET_ReallyLR implicit $s0, implicit $s1
+...
+
+# Keep conversions whose tiny results could be flushed to positive zero.
+---
+name: conversion_positivezero
+# denormal_fpenv(positivezero)
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: conversion_positivezero
+    ; CHECK: %subnormal_input:_(f32) = G_FCONSTANT float f0x33800000
+    ; CHECK-NEXT: %subnormal_res:_(f16) = G_FPTRUNC %subnormal_input(f32)
+    ; CHECK-NEXT: $h0 = COPY %subnormal_res(f16)
+    ; CHECK-NEXT: %tiny_input:_(f32) = G_FCONSTANT float f0xB2800000
+    ; CHECK-NEXT: %tiny_res:_(f16) = G_FPTRUNC %tiny_input(f32)
+    ; CHECK-NEXT: $h1 = COPY %tiny_res(f16)
+    ; CHECK-NEXT: RET_ReallyLR implicit $h0, implicit $h1
+    %subnormal_input:_(f32) = G_FCONSTANT float f0x33800000
+    ; A normal f32 input produces a subnormal half result that may flush to +0.
+    %subnormal_res:_(f16) = G_FPTRUNC %subnormal_input
+    $h0 = COPY %subnormal_res(f16)
+    %tiny_input:_(f32) = G_FCONSTANT float f0xb2800000
+    ; IEEE rounds this tiny negative value to -0; positive-zero flushing may give +0.
+    ; The rounded result is not subnormal, so its sign must also be considered.
+    %tiny_res:_(f16) = G_FPTRUNC %tiny_input
+    $h1 = COPY %tiny_res(f16)
+    RET_ReallyLR implicit $h0, implicit $h1
+...
+
+# Apply the conversion folding checks independently to fixed-vector lanes.
+---
+name: conversion_vector_dynamic
+# denormal_fpenv(dynamic)
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: conversion_vector_dynamic
+    ; CHECK: %ext_normal:_(f32) = G_FCONSTANT float 1.000000e+00
+    ; CHECK-NEXT: %ext_input:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %ext_inputs:_(<2 x f32>) = G_BUILD_VECTOR %ext_normal(f32), %ext_input(f32)
+    ; CHECK-NEXT: %ext_res:_(<2 x f64>) = G_FPEXT %ext_inputs(<2 x f32>)
+    ; CHECK-NEXT: $q0 = COPY %ext_res(<2 x f64>)
+    ; CHECK-NEXT: %trunc_input:_(f64) = G_FCONSTANT double f0x36A0000000000000
+    ; CHECK-NEXT: %trunc_inputs:_(<2 x f64>) = G_BUILD_VECTOR %trunc_input(f64), %trunc_input(f64)
+    ; CHECK-NEXT: %trunc_res:_(<2 x f32>) = G_FPTRUNC %trunc_inputs(<2 x f64>)
+    ; CHECK-NEXT: $d1 = COPY %trunc_res(<2 x f32>)
+    ; CHECK-NEXT: %wide:_(<2 x f32>) = G_BUILD_VECTOR %ext_normal(f32), %ext_normal(f32)
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(f16) = G_FCONSTANT half 1.000000e+00
+    ; CHECK-NEXT: %narrow:_(<2 x f16>) = G_BUILD_VECTOR [[C]](f16), [[C]](f16)
+    ; CHECK-NEXT: $d2 = COPY %wide(<2 x f32>)
+    ; CHECK-NEXT: $s3 = COPY %narrow(<2 x f16>)
+    ; CHECK-NEXT: RET_ReallyLR implicit $q0, implicit $d1, implicit $d2, implicit $s3
+    %ext_normal:_(f32) = G_FCONSTANT float 1.0
+    %ext_input:_(f32) = G_FCONSTANT float f0x00000001
+    ; Lane 0 folds to 1.0, but lane 1 depends on dynamic input flushing.
+    ; Discard the partial result and leave the entire vector extension unfolded.
+    %ext_inputs:_(<2 x f32>) = G_BUILD_VECTOR %ext_normal, %ext_input
+    %ext_res:_(<2 x f64>) = G_FPEXT %ext_inputs
+    $q0 = COPY %ext_res(<2 x f64>)
+    %trunc_input:_(f64) = G_FCONSTANT double f0x36a0000000000000
+    ; Normal source lanes can produce subnormal results, so truncation cannot fold.
+    %trunc_inputs:_(<2 x f64>) = G_BUILD_VECTOR %trunc_input, %trunc_input
+    %trunc_res:_(<2 x f32>) = G_FPTRUNC %trunc_inputs
+    $d1 = COPY %trunc_res(<2 x f32>)
+    %one:_(f16) = G_FCONSTANT half 1.0
+    ; Normal lanes still fold under dynamic denormal handling, including a narrowing round trip.
+    %halves:_(<2 x f16>) = G_BUILD_VECTOR %one, %one
+    %wide:_(<2 x f32>) = G_FPEXT %halves
+    %narrow:_(<2 x f16>) = G_FPTRUNC %wide
+    $d2 = COPY %wide(<2 x f32>)
+    $s3 = COPY %narrow(<2 x f16>)
+    RET_ReallyLR implicit $q0, implicit $d1, implicit $d2, implicit $s3
+...
+
+# Apply the sqrt/log2 input-flushing checks independently to vector lanes.
+---
+name: math_vector_dynamic
+# denormal_fpenv(dynamic)
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: math_vector_dynamic
+    ; CHECK: %sqrt_input:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %sqrt_inputs:_(<2 x f32>) = G_BUILD_VECTOR %sqrt_input(f32), %sqrt_input(f32)
+    ; CHECK-NEXT: %sqrt_res:_(<2 x f32>) = G_FSQRT %sqrt_inputs
+    ; CHECK-NEXT: $d0 = COPY %sqrt_res(<2 x f32>)
+    ; CHECK-NEXT: %log2_input:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %log2_inputs:_(<2 x f32>) = G_BUILD_VECTOR %log2_input(f32), %log2_input(f32)
+    ; CHECK-NEXT: %log2_res:_(<2 x f32>) = G_FLOG2 %log2_inputs
+    ; CHECK-NEXT: $d1 = COPY %log2_res(<2 x f32>)
+    ; CHECK-NEXT: RET_ReallyLR implicit $d0, implicit $d1
+    %sqrt_input:_(f32) = G_FCONSTANT float f0x00000001
+    ; Sqrt of subnormal lanes depends on input flushing even though the results are normal.
+    %sqrt_inputs:_(<2 x f32>) = G_BUILD_VECTOR %sqrt_input, %sqrt_input
+    %sqrt_res:_(<2 x f32>) = G_FSQRT %sqrt_inputs
+    $d0 = COPY %sqrt_res(<2 x f32>)
+    %log2_input:_(f32) = G_FCONSTANT float f0x00000001
+    ; Log2 of subnormal lanes may produce -infinity instead of the finite IEEE result.
+    %log2_inputs:_(<2 x f32>) = G_BUILD_VECTOR %log2_input, %log2_input
+    %log2_res:_(<2 x f32>) = G_FLOG2 %log2_inputs
+    $d1 = COPY %log2_res(<2 x f32>)
+    RET_ReallyLR implicit $d0, implicit $d1
+...
+
+# Check conversions with IEEE f64 handling and non-IEEE f32 handling.
+---
+name: conversion_f32_ftz
+# denormal_fpenv(float: preservesign)
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: conversion_f32_ftz
+    ; CHECK: %ext_input:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %ext_res:_(f64) = G_FPEXT %ext_input(f32)
+    ; CHECK-NEXT: $d0 = COPY %ext_res(f64)
+    ; CHECK-NEXT: %trunc_input:_(f64) = G_FCONSTANT double f0x36A0000000000000
+    ; CHECK-NEXT: %trunc_res:_(f32) = G_FPTRUNC %trunc_input(f64)
+    ; CHECK-NEXT: $s1 = COPY %trunc_res(f32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $d0, implicit $s1
+    %ext_input:_(f32) = G_FCONSTANT float f0x00000001
+    ; Only the source type may flush: extension must use the f32 input environment.
+    %ext_res:_(f64) = G_FPEXT %ext_input
+    $d0 = COPY %ext_res(f64)
+    %trunc_input:_(f64) = G_FCONSTANT double f0x36a0000000000000
+    ; Only the destination type may flush: truncation must use the f32 output environment.
+    %trunc_res:_(f32) = G_FPTRUNC %trunc_input
+    $s1 = COPY %trunc_res(f32)
+    RET_ReallyLR implicit $d0, implicit $s1
+...
+
+# Check that conversion folding considers the destination mode as well as the source.
+---
+name: conversion_destination_ftz
+# denormal_fpenv(preservesign, float: ieee)
+body: |
+  bb.0:
+    ; The f32 source mode is IEEE but the f64 destination mode is non-IEEE.
+    ; The conservative conversion policy rejects subnormal inputs if either mode is non-IEEE.
+    ; CHECK-LABEL: name: conversion_destination_ftz
+    ; CHECK: %ext_input:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %ext_res:_(f64) = G_FPEXT %ext_input(f32)
+    ; CHECK-NEXT: $d0 = COPY %ext_res(f64)
+    ; CHECK-NEXT: RET_ReallyLR implicit $d0
+    %ext_input:_(f32) = G_FCONSTANT float f0x00000001
+    %ext_res:_(f64) = G_FPEXT %ext_input
+    $d0 = COPY %ext_res(f64)
+    RET_ReallyLR implicit $d0
+...
+
+# Retain safe conversions under non-IEEE modes, including constants used in promoted math expansions.
+---
+name: conversion_normals
+# denormal_fpenv(preservesign)
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: conversion_normals
+    ; CHECK: %one_ext:_(f32) = G_FCONSTANT float 1.000000e+00
+    ; CHECK-NEXT: %zero_ext:_(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: %inf_ext:_(f32) = G_FCONSTANT float +inf
+    ; CHECK-NEXT: %rounded:_(f32) = G_FCONSTANT float 1.100000e+00
+    ; CHECK-NEXT: %one_trunc:_(f16) = G_FCONSTANT half 1.000000e+00
+    ; CHECK-NEXT: %negative_zero_ext:_(f32) = G_FCONSTANT float -0.000000e+00
+    ; CHECK-NEXT: %minnormal_trunc:_(f16) = G_FCONSTANT half 6.103520e-05
+    ; CHECK-NEXT: $s0 = COPY %one_ext(f32)
+    ; CHECK-NEXT: $s1 = COPY %zero_ext(f32)
+    ; CHECK-NEXT: $s2 = COPY %inf_ext(f32)
+    ; CHECK-NEXT: $s3 = COPY %rounded(f32)
+    ; CHECK-NEXT: $h4 = COPY %one_trunc(f16)
+    ; CHECK-NEXT: $s5 = COPY %negative_zero_ext(f32)
+    ; CHECK-NEXT: $h6 = COPY %minnormal_trunc(f16)
+    ; CHECK-NEXT: RET_ReallyLR implicit $s0, implicit $s1, implicit $s2, implicit $s3, implicit $h4, implicit $s5, implicit $h6
+    %one:_(f16) = G_FCONSTANT half 1.0
+    %zero:_(f16) = G_FCONSTANT half 0.0
+    %inf:_(f16) = G_FCONSTANT half +inf
+    %fraction:_(f64) = G_FCONSTANT double 1.1
+    %negative_zero:_(f16) = G_FCONSTANT half -0.0
+    %minnormal:_(f32) = G_FCONSTANT float f0x38800000
+    ; Exact normal extensions remain foldable.
+    %one_ext:_(f32) = G_FPEXT %one
+    ; Zero and infinity conversions are independent of denormal handling.
+    %zero_ext:_(f32) = G_FPEXT %zero
+    %inf_ext:_(f32) = G_FPEXT %inf
+    ; An inexact conversion is still safe when its rounded result is clearly normal.
+    %rounded:_(f32) = G_FPTRUNC %fraction
+    ; The normal narrowing round trip remains foldable.
+    %one_trunc:_(f16) = G_FPTRUNC %one_ext
+    ; An exactly represented negative zero keeps its sign.
+    %negative_zero_ext:_(f32) = G_FPEXT %negative_zero
+    ; Exactly minimum-normal is safe; distinguish it from a tiny value rounded up to it.
+    %minnormal_trunc:_(f16) = G_FPTRUNC %minnormal
+    $s0 = COPY %one_ext(f32)
+    $s1 = COPY %zero_ext(f32)
+    $s2 = COPY %inf_ext(f32)
+    $s3 = COPY %rounded(f32)
+    $h4 = COPY %one_trunc(f16)
+    $s5 = COPY %negative_zero_ext(f32)
+    $h6 = COPY %minnormal_trunc(f16)
+    RET_ReallyLR implicit $s0, implicit $s1, implicit $s2, implicit $s3, implicit $h4, implicit $s5, implicit $h6
+...
+
+# Normal sqrt/log2 inputs and results remain foldable under non-IEEE modes.
+---
+name: math_normals
+# denormal_fpenv(preservesign)
+body: |
+  bb.0:
+    ; Sqrt(2) and log2(3) have normal inputs/results and may fold despite inexactness.
+    ; Keep their existing native-math evaluation.
+    ; CHECK-LABEL: name: math_normals
+    ; CHECK: %root:_(f32) = G_FCONSTANT float f0x3FB504F3
+    ; CHECK-NEXT: %log:_(f32) = G_FCONSTANT float f0x3FCAE00D
+    ; CHECK-NEXT: $s0 = COPY %root(f32)
+    ; CHECK-NEXT: $s1 = COPY %log(f32)
+    ; CHECK-NEXT: RET_ReallyLR implicit $s0, implicit $s1
+    %two:_(f32) = G_FCONSTANT float 2.0
+    %three:_(f32) = G_FCONSTANT float 3.0
+    %root:_(f32) = G_FSQRT %two
+    %log:_(f32) = G_FLOG2 %three
+    $s0 = COPY %root(f32)
+    $s1 = COPY %log(f32)
+    RET_ReallyLR implicit $s0, implicit $s1
+...
+
+# IEEE reference values for the subnormal inputs, outputs, and boundaries above.
+---
+name: unary_ieee
+# denormal_fpenv(ieee)
+body: |
+  bb.0:
+    ; CHECK-LABEL: name: unary_ieee
+    ; CHECK: %f32_subnormal:_(f32) = G_FCONSTANT float 1.401300e-45
+    ; CHECK-NEXT: %f32_subnormal_in_f64:_(f64) = G_FCONSTANT double f0x36A0000000000000
+    ; CHECK-NEXT: %f16_subnormal_in_f32:_(f32) = G_FCONSTANT float f0x33800000
+    ; CHECK-NEXT: %trunc_input:_(f32) = G_FCONSTANT float 0.000000e+00
+    ; CHECK-NEXT: %root:_(f32) = G_FCONSTANT float f0x1A3504F3
+    ; CHECK-NEXT: %log:_(f32) = G_FCONSTANT float -1.490000e+02
+    ; CHECK-NEXT: %half_trunc:_(f16) = G_FCONSTANT half 5.960460e-08
+    ; CHECK-NEXT: %min_normal:_(f16) = G_FCONSTANT half 6.103520e-05
+    ; CHECK-NEXT: %negative_zero:_(f16) = G_FCONSTANT half -0.000000e+00
+    ; CHECK-NEXT: $d0 = COPY %f32_subnormal_in_f64(f64)
+    ; CHECK-NEXT: $s1 = COPY %trunc_input(f32)
+    ; CHECK-NEXT: $s2 = COPY %f32_subnormal(f32)
+    ; CHECK-NEXT: $s3 = COPY %root(f32)
+    ; CHECK-NEXT: $s4 = COPY %log(f32)
+    ; CHECK-NEXT: $s5 = COPY %f16_subnormal_in_f32(f32)
+    ; CHECK-NEXT: $h6 = COPY %half_trunc(f16)
+    ; CHECK-NEXT: $h7 = COPY %min_normal(f16)
+    ; CHECK-NEXT: $h8 = COPY %negative_zero(f16)
+    ; CHECK-NEXT: RET_ReallyLR implicit $d0, implicit $s1, implicit $s2, implicit $s3, implicit $s4, implicit $s5, implicit $h6, implicit $h7, implicit $h8
+    %f32_subnormal:_(f32) = G_FCONSTANT float f0x00000001
+    %f64_subnormal:_(f64) = G_FCONSTANT double f0x0000000000000001
+    %f32_subnormal_in_f64:_(f64) = G_FCONSTANT double f0x36a0000000000000
+    %f16_subnormal:_(f16) = G_FCONSTANT half f0x0001
+    %f16_subnormal_in_f32:_(f32) = G_FCONSTANT float f0x33800000
+    %boundary:_(f32) = G_FCONSTANT float f0x387ff000
+    %negative_tiny:_(f32) = G_FCONSTANT float f0xb2800000
+    ; Preserve 2^-149 when extending a subnormal f32 input to normal f64.
+    %ext:_(f64) = G_FPEXT %f32_subnormal
+    ; RN rounds the smallest f64 subnormal to +0 in f32.
+    %trunc_input:_(f32) = G_FPTRUNC %f64_subnormal
+    ; Preserve the exactly representable subnormal f32 output, 2^-149.
+    %trunc_output:_(f32) = G_FPTRUNC %f32_subnormal_in_f64
+    ; Sqrt of the subnormal input folds to a normal result without input flushing.
+    %root:_(f32) = G_FSQRT %f32_subnormal
+    ; Log2(2^-149) folds to -149, not -infinity.
+    %log:_(f32) = G_FLOG2 %f32_subnormal
+    ; Preserve the subnormal half input, 2^-24, as a normal f32 result.
+    %half_ext:_(f32) = G_FPEXT %f16_subnormal
+    ; Preserve the exactly representable subnormal half output, 2^-24.
+    %half_trunc:_(f16) = G_FPTRUNC %f16_subnormal_in_f32
+    ; RN rounds this tiny halfway value up to minimum-normal half.
+    %min_normal:_(f16) = G_FPTRUNC %boundary
+    ; RN rounds -2^-26 to -0 and preserves the negative sign.
+    %negative_zero:_(f16) = G_FPTRUNC %negative_tiny
+    $d0 = COPY %ext
+    $s1 = COPY %trunc_input
+    $s2 = COPY %trunc_output
+    $s3 = COPY %root
+    $s4 = COPY %log
+    $s5 = COPY %half_ext
+    $h6 = COPY %half_trunc
+    $h7 = COPY %min_normal
+    $h8 = COPY %negative_zero
+    RET_ReallyLR implicit $d0, implicit $s1, implicit $s2, implicit $s3, implicit $s4, implicit $s5, implicit $h6, implicit $h7, implicit $h8
 ...

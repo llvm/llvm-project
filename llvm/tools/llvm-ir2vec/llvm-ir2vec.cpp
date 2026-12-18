@@ -336,8 +336,7 @@ static Error processModuleForEmbeddings(MIRContext &Ctx, raw_ostream &OS) {
 /// Main entry point for MIR processing
 static Error processModule(const cl::LibraryOptionsContext &LibraryOptions,
                            const std::string &InputFile, raw_ostream &OS) {
-  MIRContext Ctx;
-  Ctx.Context.getLibraryOptions().assign(LibraryOptions);
+  MIRContext Ctx(LibraryOptions);
 
   // Setup MIR context (parse file, setup target machine, etc.)
   if (auto Err = setupMIRContext(InputFile, Ctx))
@@ -397,8 +396,7 @@ int main(int argc, char **argv) {
 
     // Parse the input LLVM IR file or stdin
     SMDiagnostic Err;
-    LLVMContext Context;
-    Context.getLibraryOptions().assign(LibraryOptions);
+    LLVMContext Context(&LibraryOptions);
     std::unique_ptr<Module> M = parseIRFile(InputFilename, Err, Context);
     if (!M) {
       Err.print(ToolName, errs());

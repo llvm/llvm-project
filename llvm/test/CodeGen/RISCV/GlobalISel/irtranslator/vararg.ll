@@ -616,7 +616,8 @@ define void @va1_caller() nounwind {
   ; LP64F-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; LP64F-NEXT:   [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[C1]](i32)
   ; LP64F-NEXT:   $x10 = COPY [[DEF]](p0)
-  ; LP64F-NEXT:   $x11 = COPY [[C]](f64)
+  ; LP64F-NEXT:   [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 4607182418800017408
+  ; LP64F-NEXT:   $x11 = COPY [[C2]](i64)
   ; LP64F-NEXT:   $x12 = COPY [[ANYEXT]](i64)
   ; LP64F-NEXT:   PseudoCALL target-flags(riscv-call) @va1, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $x10, implicit $x11, implicit $x12, implicit-def $x10
   ; LP64F-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
@@ -632,7 +633,8 @@ define void @va1_caller() nounwind {
   ; LP64D-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; LP64D-NEXT:   [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[C1]](i32)
   ; LP64D-NEXT:   $x10 = COPY [[DEF]](p0)
-  ; LP64D-NEXT:   $x11 = COPY [[C]](f64)
+  ; LP64D-NEXT:   [[C2:%[0-9]+]]:_(i64) = G_CONSTANT i64 4607182418800017408
+  ; LP64D-NEXT:   $x11 = COPY [[C2]](i64)
   ; LP64D-NEXT:   $x12 = COPY [[ANYEXT]](i64)
   ; LP64D-NEXT:   PseudoCALL target-flags(riscv-call) @va1, csr_ilp32d_lp64d, implicit-def dead $x1, implicit $x10, implicit $x11, implicit $x12, implicit-def $x10
   ; LP64D-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
@@ -917,7 +919,8 @@ define void @va2_caller() nounwind {
   ; LP64F-NEXT:   [[C:%[0-9]+]]:_(f64) = G_FCONSTANT double 1.000000e+00
   ; LP64F-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; LP64F-NEXT:   $x10 = COPY [[DEF]](p0)
-  ; LP64F-NEXT:   $x11 = COPY [[C]](f64)
+  ; LP64F-NEXT:   [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 4607182418800017408
+  ; LP64F-NEXT:   $x11 = COPY [[C1]](i64)
   ; LP64F-NEXT:   PseudoCALL target-flags(riscv-call) @va2, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $x10, implicit $x11, implicit-def $x10
   ; LP64F-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; LP64F-NEXT:   [[COPY:%[0-9]+]]:_(i64) = COPY $x10
@@ -929,7 +932,8 @@ define void @va2_caller() nounwind {
   ; LP64D-NEXT:   [[C:%[0-9]+]]:_(f64) = G_FCONSTANT double 1.000000e+00
   ; LP64D-NEXT:   ADJCALLSTACKDOWN 0, 0, implicit-def $x2, implicit $x2
   ; LP64D-NEXT:   $x10 = COPY [[DEF]](p0)
-  ; LP64D-NEXT:   $x11 = COPY [[C]](f64)
+  ; LP64D-NEXT:   [[C1:%[0-9]+]]:_(i64) = G_CONSTANT i64 4607182418800017408
+  ; LP64D-NEXT:   $x11 = COPY [[C1]](i64)
   ; LP64D-NEXT:   PseudoCALL target-flags(riscv-call) @va2, csr_ilp32d_lp64d, implicit-def dead $x1, implicit $x10, implicit $x11, implicit-def $x10
   ; LP64D-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; LP64D-NEXT:   [[COPY:%[0-9]+]]:_(i64) = COPY $x10
@@ -1232,7 +1236,8 @@ define void @va3_caller() nounwind {
   ; LP64F-NEXT:   [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[C]](i32)
   ; LP64F-NEXT:   $x10 = COPY [[ANYEXT]](i64)
   ; LP64F-NEXT:   $x11 = COPY [[C1]](i64)
-  ; LP64F-NEXT:   $x12 = COPY [[C2]](f64)
+  ; LP64F-NEXT:   [[C3:%[0-9]+]]:_(i64) = G_CONSTANT i64 4611686018427387904
+  ; LP64F-NEXT:   $x12 = COPY [[C3]](i64)
   ; LP64F-NEXT:   PseudoCALL target-flags(riscv-call) @va3, csr_ilp32f_lp64f, implicit-def dead $x1, implicit $x10, implicit $x11, implicit $x12, implicit-def $x10
   ; LP64F-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; LP64F-NEXT:   [[COPY:%[0-9]+]]:_(i64) = COPY $x10
@@ -1247,7 +1252,8 @@ define void @va3_caller() nounwind {
   ; LP64D-NEXT:   [[ANYEXT:%[0-9]+]]:_(i64) = G_ANYEXT [[C]](i32)
   ; LP64D-NEXT:   $x10 = COPY [[ANYEXT]](i64)
   ; LP64D-NEXT:   $x11 = COPY [[C1]](i64)
-  ; LP64D-NEXT:   $x12 = COPY [[C2]](f64)
+  ; LP64D-NEXT:   [[C3:%[0-9]+]]:_(i64) = G_CONSTANT i64 4611686018427387904
+  ; LP64D-NEXT:   $x12 = COPY [[C3]](i64)
   ; LP64D-NEXT:   PseudoCALL target-flags(riscv-call) @va3, csr_ilp32d_lp64d, implicit-def dead $x1, implicit $x10, implicit $x11, implicit $x12, implicit-def $x10
   ; LP64D-NEXT:   ADJCALLSTACKUP 0, 0, implicit-def $x2, implicit $x2
   ; LP64D-NEXT:   [[COPY:%[0-9]+]]:_(i64) = COPY $x10

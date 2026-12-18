@@ -88,6 +88,12 @@ define void @foo(ptr %ptr, i64 %val, ptr %ptrY) {
   %v3ld1 = load <3 x float>, ptr %gep1
   %v3ld2 = load <3 x float>, ptr %gep2
   %v3ld3 = load <3 x float>, ptr %gep3
+
+  %gepFar = getelementptr i8, ptr %ptr, i64 4294967297
+  %gepNear = getelementptr i8, ptr %ptr, i64 1
+  %ldBase = load i8, ptr %ptr
+  %ldFar = load i8, ptr %gepFar
+  %ldNear = load i8, ptr %gepNear
   ret void
 }
 )IR");
@@ -144,6 +150,21 @@ define void @foo(ptr %ptr, i64 %val, ptr %ptrY) {
   EXPECT_TRUE(*sandboxir::Utils::atLowerAddress(L0, L1, SE));
   EXPECT_FALSE(*sandboxir::Utils::atLowerAddress(L1, L0, SE));
   EXPECT_FALSE(*sandboxir::Utils::atLowerAddress(L3, V3L3, SE));
+
+  [[maybe_unused]] auto *GepFar = &*It++;
+  [[maybe_unused]] auto *GepNear = &*It++;
+  auto *LBase = cast<sandboxir::LoadInst>(&*It++);
+  auto *LFar = cast<sandboxir::LoadInst>(&*It++);
+  auto *LNear = cast<sandboxir::LoadInst>(&*It++);
+
+  // A distance that does not fit in 32 bits must not be truncated.
+  EXPECT_EQ(*sandboxir::Utils::getPointerDiffInBytes(LBase, LFar, SE),
+            4294967297LL);
+  EXPECT_EQ(*sandboxir::Utils::getPointerDiffInBytes(LFar, LBase, SE),
+            -4294967297LL);
+  EXPECT_EQ(*sandboxir::Utils::getPointerDiffInBytes(LBase, LNear, SE), 1);
+  EXPECT_TRUE(*sandboxir::Utils::atLowerAddress(LBase, LFar, SE));
+  EXPECT_FALSE(*sandboxir::Utils::atLowerAddress(LFar, LBase, SE));
 }
 
 TEST_F(UtilsTest, GetExpected) {
