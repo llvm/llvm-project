@@ -71,7 +71,7 @@ ModuleFile *ModuleManager::lookupByModuleName(StringRef Name) const {
   return nullptr;
 }
 
-ModuleFile *ModuleManager::lookupByFileName(ModuleFileName Name) const {
+ModuleFile *ModuleManager::lookupByFileName(const ModuleFileName &Name) const {
   std::optional<ModuleFileKey> Key = makeKey(Name);
   return Key ? lookup(*Key) : nullptr;
 }
