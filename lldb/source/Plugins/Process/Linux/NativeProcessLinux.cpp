@@ -471,7 +471,8 @@ NativeProcessLinux::NativeProcessLinux(::pid_t pid, int terminal_fd,
 // Wait for the SIGSTOP caused by PTRACE_ATTACH. If we attached while the
 // thread was in execve, it may first stop for the SIGTRAP sent at the end of
 // the exec, with the SIGSTOP still pending. Resume it past such stops, so that
-// the SIGSTOP does not stop the process again once it is resumed.
+// the SIGSTOP does not stop the process again once it is resumed. A SIGCONT
+// discards a pending SIGSTOP, so stop waiting if one arrives instead.
 static ::pid_t WaitForAttachStop(::pid_t tid) {
   Log *log = GetLog(POSIXLog::Process);
   while (true) {
@@ -479,7 +480,8 @@ static ::pid_t WaitForAttachStop(::pid_t tid) {
     // Need to use __WALL otherwise we receive an error with errno=ECHILD.
     ::pid_t wpid =
         llvm::sys::RetryAfterSignal(-1, ::waitpid, tid, &status, __WALL);
-    if (wpid < 0 || !WIFSTOPPED(status) || WSTOPSIG(status) == SIGSTOP)
+    if (wpid < 0 || !WIFSTOPPED(status) || WSTOPSIG(status) == SIGSTOP ||
+        WSTOPSIG(status) == SIGCONT)
       return wpid;
 
     LLDB_LOG(log, "tid {0} stopped with signal {1} before the attach SIGSTOP",
