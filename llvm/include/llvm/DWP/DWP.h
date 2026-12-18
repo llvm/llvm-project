@@ -2,7 +2,6 @@
 #define LLVM_DWP_DWP_H
 
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -166,32 +165,6 @@ public:
   }
 };
 
-class DWPStringPool {
-  DWPWriter &Out;
-  // Cache the hashes so that growing the pool does not need to rehash the
-  // strings, which are spread over all the inputs.
-  DenseMap<CachedHashStringRef, uint64_t> Pool;
-  uint64_t Offset = 0;
-
-public:
-  DWPStringPool(DWPWriter &Out) : Out(Out) {}
-
-  uint64_t getOffset(const char *Str, unsigned Length) {
-    assert(strlen(Str) + 1 == Length && "Ensure length hint is correct");
-
-    StringRef Key(Str, Length);
-    auto Pair = Pool.insert(std::make_pair(CachedHashStringRef(Key), Offset));
-    if (Pair.second) {
-      Out.emitBytes(Key);
-      Offset += Length;
-    }
-
-    return Pair.first->second;
-  }
-
-  void clear() { Pool = DenseMap<CachedHashStringRef, uint64_t>(); }
-};
-
 struct UnitIndexEntry {
   DWARFUnitIndex::Entry::SectionContribution Contributions[8];
   std::string Name;
@@ -237,6 +210,9 @@ struct CompileUnitIdentifiers {
   const char *DWOName = "";
 };
 
+/// Merge \p Inputs into \p Out and, if \p OS is non-null, write the result.
+/// Inputs are loaded and their string tables merged in parallel according to
+/// llvm::parallel::strategy; the output does not depend on the thread count.
 LLVM_ABI Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
                      OnCuIndexOverflow OverflowOptValue,
                      Dwarf64StrOffsetsPromotion StrOffsetsOptValue,
