@@ -935,8 +935,8 @@ static bool findUnanimousValuesFromArg(Argument &Arg,
       // and search for stores and allocas to the ArgPart's Loc.
       IRBuilder<> Builder(Call);
       GetElementPtrInst *TemporaryGEP =
-          cast<GetElementPtrInst>(Builder.CreatePtrAdd(
-              Call->getArgOperand(Arg.getArgNo()), Builder.getInt64(Offset)));
+          cast<GetElementPtrInst>(Builder.CreatePtrAddWithSignedOffset(
+              Call->getArgOperand(Arg.getArgNo()), Offset));
       MemoryLocation Loc(TemporaryGEP, LocationSize::precise(Size),
                          AAMDNodes{});
       MemoryAccess *CallAccess = MSSA.getMemoryAccess(Call);
