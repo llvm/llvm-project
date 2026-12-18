@@ -2331,12 +2331,7 @@ SBError SBTarget::ClearSectionLoadAddress(lldb::SBSection section) {
       if (section_sp) {
         ProcessSP process_sp(target_sp->GetProcessSP());
         if (target_sp->SetSectionUnloaded(section_sp)) {
-          ModuleSP module_sp(section_sp->GetModule());
-          if (module_sp) {
-            ModuleList module_list;
-            module_list.Append(module_sp);
-            target_sp->ModulesDidUnload(module_list, false);
-          }
+          target_sp->SectionDidUnload(*section_sp);
           // Flush info in the process (stack frames, etc)
           if (process_sp)
             process_sp->Flush();

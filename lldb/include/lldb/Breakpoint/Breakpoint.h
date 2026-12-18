@@ -224,6 +224,9 @@ public:
   void ModulesChanged(ModuleList &changed_modules, bool load_event,
                       bool delete_locations = false);
 
+  /// Update sites in the cleared section while the module stays loaded.
+  void SectionDidUnload(const Section &section);
+
   /// Tells the breakpoint the old module \a old_module_sp has been replaced
   /// by new_module_sp (usually because the underlying file has been rebuilt,
   /// and the old version is gone.)
