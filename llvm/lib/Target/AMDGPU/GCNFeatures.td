@@ -2672,6 +2672,8 @@ def FeatureISAVersion12_50_Common : FeatureSet<
    FeatureVMovB64Inst,
    FeatureVMulU64Inst,
    FeatureSAddPCI64Inst,
+   FeatureNeedsLDSFlushForAsyncLDSAccess,
+   FeatureDsAtomicAsyncBarrierArriveB64PipeBug,
 ]>;
 
 def FeatureISAVersion12_50_STRICT : FeatureSet<
@@ -2702,7 +2704,6 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureDataCacheLineSize128,
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
-   FeatureDsAtomicAsyncBarrierArriveB64PipeBug,
    FeatureTDMContextSaveHazard,
    FeatureNeedsAligned2addrDS,
    FeatureNoSleepForever,
@@ -2712,7 +2713,6 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureSupportsXNACK,
    FeatureUnusableSAddPCI64,
    FeatureTransF16ToPartialVGPRWriteHazard,
-   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_50 : FeatureSet<
@@ -2746,7 +2746,6 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureDataCacheLineSize128,
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
-   FeatureDsAtomicAsyncBarrierArriveB64PipeBug,
    FeatureTDMContextSaveHazard,
    FeatureNoSleepForever,
    FeatureNoMTypeNC,
@@ -2756,7 +2755,6 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureSupportsXNACK,
    FeatureUnusableSAddPCI64,
    FeatureTransF16ToPartialVGPRWriteHazard,
-   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_51 : FeatureSet<
@@ -2794,13 +2792,11 @@ def FeatureISAVersion12_51 : FeatureSet<
    FeatureDataCacheLineSize128,
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
-   FeatureDsAtomicAsyncBarrierArriveB64PipeBug,
    FeatureTDMContextSaveHazard,
    FeatureNoMTypeNC,
    FeatureXNACKOnOffModes,
    FeatureSupportsXNACK,
    FeatureTransF16ToPartialVGPRWriteHazard,
-   FeatureNeedsLDSFlushForAsyncLDSAccess,
    ])>;
 
 def FeatureISAVersion12_Generic: FeatureSet<
@@ -2826,12 +2822,10 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureDataCacheLineSize128,
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
-   FeatureDsAtomicAsyncBarrierArriveB64PipeBug,
    FeatureTDMContextSaveHazard,
    FeatureUnusableSAddPCI64,
    FeatureMcastFullMaskBug,
    FeatureTransF16ToPartialVGPRWriteHazard,
-   FeatureNeedsLDSFlushForAsyncLDSAccess,
    FeatureWMMAF4Insts,
    FeatureWMMA16x16x128FP8Insts,
    ])>;
