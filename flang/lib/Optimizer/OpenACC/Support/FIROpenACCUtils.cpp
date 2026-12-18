@@ -228,6 +228,10 @@ static std::string getBoundsString(llvm::ArrayRef<Value> bounds) {
             fir::getIntIfConstant(boundsOp.getUpperbound())) {
           os << "lb" << *fir::getIntIfConstant(boundsOp.getLowerbound())
              << ".ub" << *fir::getIntIfConstant(boundsOp.getUpperbound());
+        } else if (boundsOp.getLowerbound() &&
+                   boundsOp.getLowerbound() == boundsOp.getUpperbound()) {
+          // single element section, index only known at compile time
+          os << "elem";
         } else if (boundsOp.getExtent() &&
                    fir::getIntIfConstant(boundsOp.getExtent())) {
           os << "ext" << *fir::getIntIfConstant(boundsOp.getExtent());
@@ -383,8 +387,14 @@ getRecipeBounds(fir::FirOpBuilder &builder, mlir::Location loc,
   llvm::SmallVector<mlir::Value> bounds;
   if (!blockBoundArgs.empty()) {
     for (unsigned i = 0; i + 2 < blockBoundArgs.size(); i += 3) {
+      auto dataBound = llvm::dyn_cast_if_present<mlir::acc::DataBoundsOp>(
+          dataBoundOps[i / 3].getDefiningOp());
       bounds.push_back(blockBoundArgs[i]);
-      bounds.push_back(blockBoundArgs[i + 1]);
+      if (dataBound && dataBound.getLowerbound() &&
+          dataBound.getLowerbound() == dataBound.getUpperbound())
+        bounds.push_back(blockBoundArgs[i]);
+      else
+        bounds.push_back(blockBoundArgs[i + 1]);
       // acc data bound strides is the inner size in bytes or elements, but
       // sections are always 1-based, so there is no need to try to compute
       // that back from the acc bounds.
