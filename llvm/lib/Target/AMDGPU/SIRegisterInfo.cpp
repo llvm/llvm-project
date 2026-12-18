@@ -4619,13 +4619,6 @@ bool SIRegisterInfo::shouldApplyAntiHints(
   // Do not apply anti-hints if we are reaching close to the VGPR budget of the
   // recorded max occupancy. The 80% cutoff is conservative: anti-hints are
   // disabled early enough that later registers still have headroom to stay at
-  // recorded max occupancy. For current occupancy, the 95% cutoff margin is
-  // used to not apply anti-hints close to the limit of the current occupancy
-  // budget.
-  auto [MaxVGPRsCutOffForRecordedMaxOccupancy,
-        MaxVGPRsCutOffForCurrentOccupancy] =
-      getVGPROccupancyCutoffs(MF, ST, MaxVGPRsForCurrentOccupancy);
-
   // recorded max occupancy.
   unsigned MaxVGPRsCutOffForRecordedMaxOccupancy =
       (ST.getMaxNumVGPRs(RecordedMaxOccupancy, DynamicVGPRBlockSize) * 80) /

@@ -80,7 +80,6 @@ define protected amdgpu_kernel void @wmma_f32_accumulate_loop(ptr addrspace(1) n
 ; GFX1100-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1100-NEXT:  .LBB1_4:
 ; GFX1100-NEXT:    s_mov_b32 s7, 0
-; GFX1100-NEXT:    s_mov_b32 s2, exec_lo
 ; GFX1100-NEXT:    v_cmpx_eq_u32_e32 0, v8
 ; GFX1100-NEXT:    s_cbranch_execz .LBB1_6
 ; GFX1100-NEXT:  ; %bb.5:
@@ -126,7 +125,6 @@ define protected amdgpu_kernel void @wmma_f32_accumulate_loop(ptr addrspace(1) n
 ; GFX1151-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1151-NEXT:  .LBB1_4:
 ; GFX1151-NEXT:    s_mov_b32 s9, 0
-; GFX1151-NEXT:    s_mov_b32 s2, exec_lo
 ; GFX1151-NEXT:    v_cmpx_eq_u32_e32 0, v8
 ; GFX1151-NEXT:    s_cbranch_execz .LBB1_6
 ; GFX1151-NEXT:  ; %bb.5:
