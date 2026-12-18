@@ -369,7 +369,14 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   // Compute and cache live-ins and pressure for all regions in block.
   void computeBlockPressure(unsigned RegionIdx, const MachineBasicBlock *MBB);
 
-  /// Makes the scheduler try to achieve an occupancy of \p TargetOccupancy.
+  /// Returns the highest occupancy the function can reach. The maximum waves
+  /// per EU only accounts for the LDS recorded in "amdgpu-lds-size" when the
+  /// function info was created, so static LDS allocated during instruction
+  /// selection can impose a lower cap.
+  unsigned getMaxOccupancy() const;
+
+  /// Makes the scheduler try to achieve an occupancy of \p TargetOccupancy,
+  /// clamped to getMaxOccupancy().
   void setTargetOccupancy(unsigned TargetOccupancy);
 
   void runSchedStages();
@@ -574,9 +581,14 @@ private:
   /// Returns the occupancy the stage is trying to achieve.
   unsigned getStageTargetOccupancy() const;
 
+  /// Returns the occupancy that the register pressure of all regions allows,
+  /// capped by GCNScheduleDAGMILive::getMaxOccupancy().
+  unsigned computeAchievedOccupancy() const;
+
   /// If remat alone did not increase occupancy to the target one, rollbacks all
   /// rematerializations and resets live-ins/RP in all regions impacted by the
-  /// stage to their pre-stage values.
+  /// stage to their pre-stage values. When reducing spilling, records the
+  /// occupancy of the final schedule.
   void finalizeGCNSchedStage() override;
 
 public:
