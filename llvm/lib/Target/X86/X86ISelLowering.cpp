@@ -34439,6 +34439,12 @@ static SDValue LowerPDEPPEXT(SDValue Op, const X86Subtarget &Subtarget,
   }
 
   assert((VT == MVT::i32 || VT == MVT::i64) && "Unexpected PDEP/PEXT type");
+  // Slow scalar PDEP is custom-lowered. Try the shared single-bit expansion,
+  // but keep the native instruction for other inputs and minsize.
+  if (!IsMinSize && Op.getOpcode() == ISD::PDEP)
+    if (SDValue Expanded =
+            DAG.getTargetLoweringInfo().expandSingleBitPDEP(Op.getNode(), DAG))
+      return Expanded;
   return Op;
 }
 
@@ -52984,6 +52990,11 @@ static SDValue combineVectorHADDSUB(SDNode *N, SelectionDAG &DAG,
           X86ISD::HSUB == N->getOpcode() || X86ISD::FHSUB == N->getOpcode()) &&
          "Unexpected horizontal add/sub opcode");
 
+  // HOP(UNDEF,UNDEF) -> UNDEF.
+  if (SDValue Undef = DAG.foldAllUndefOrPoison(
+          N->getValueType(0), {N->getOperand(0), N->getOperand(1)}))
+    return Undef;
+
   if (!shouldUseHorizontalOp(true, DAG, Subtarget)) {
     MVT VT = N->getSimpleValueType(0);
     SDValue LHS = N->getOperand(0);
@@ -58362,16 +58373,32 @@ static SDValue combineBITREVERSE(SDNode *N, SelectionDAG &DAG,
 
 static SDValue combineCTPOP(SDNode *N, SelectionDAG &DAG,
                             const X86Subtarget &Subtarget) {
-  // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
-  // iff every element is referenced.
   SDValue N0 = N->getOperand(0);
   if (N0.getOpcode() == X86ISD::MOVMSK && N0.hasOneUse()) {
     SDValue Src = N0.getOperand(0);
+    // CTPOP(MOVMSK(SHUFFLE(X))) -> CTPOP(MOVMSK(X))
+    // iff every element is referenced.
     if (SDValue NewSrc = peekThroughCompletePermute(Src, DAG)) {
       SDLoc DL(N);
       NewSrc = DAG.getBitcast(Src.getValueType(), NewSrc);
       NewSrc = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, NewSrc);
       return DAG.getNode(ISD::CTPOP, DL, MVT::i32, NewSrc);
+    }
+    // CTPOP(MOVMSK(TRUNCATE8(X))) -> SRL(CTPOP(MOVMSK(TRUNCATE16(X)),1)
+    if (Subtarget.hasInt256() && Src.getOpcode() == ISD::TRUNCATE &&
+        Src.getValueType() == MVT::v16i8 && Src.hasOneUse()) {
+      SDValue TruncSrc = Src.getOperand(0);
+      unsigned TruncSrcBits = TruncSrc.getScalarValueSizeInBits();
+      if (TruncSrcBits >= 16 &&
+          DAG.ComputeNumSignBits(TruncSrc) == TruncSrcBits) {
+        SDLoc DL(N);
+        SDValue Result = DAG.getSExtOrTrunc(TruncSrc, DL, MVT::v16i16);
+        Result = DAG.getBitcast(MVT::v32i8, Result);
+        Result = DAG.getNode(X86ISD::MOVMSK, DL, MVT::i32, Result);
+        Result = DAG.getNode(ISD::CTPOP, DL, MVT::i32, Result);
+        return DAG.getNode(ISD::SRL, DL, MVT::i32, Result,
+                           DAG.getConstant(1, DL, MVT::i32));
+      }
     }
   }
   return SDValue();
@@ -62121,6 +62148,10 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
                                       const X86Subtarget &Subtarget,
                                       unsigned Depth) {
   assert(Subtarget.hasAVX() && "AVX assumed for concat_vectors");
+  assert(VT.isVector() && "Expected valid vector type");
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (!TLI.isTypeLegal(VT))
+    return SDValue();
   unsigned EltSizeInBits = VT.getScalarSizeInBits();
 
   if (llvm::all_of(Ops, [](SDValue Op) { return Op.isUndef(); }))
@@ -62137,7 +62168,6 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
   SDValue Op0 = Ops[0];
   bool IsSplat = llvm::all_equal(Ops);
   unsigned NumOps = Ops.size();
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   LLVMContext &Ctx = *DAG.getContext();
 
   // Repeated subvectors.
@@ -62250,10 +62280,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
         EVT ConcatVT = EVT::getVectorVT(
             *DAG.getContext(), SubVT.getSimpleVT().getScalarType(),
             SubVT.getVectorElementCount() * Subs.size());
-        // Don't form an illegal concatenation from legal subvectors, e.g.
-        // v16bf16 from v8bf16 without BWI; this also runs after legalization.
-        if (ConcatVT.isSimple() &&
-            (TLI.isTypeLegal(ConcatVT) || !TLI.isTypeLegal(SubVT))) {
+        if (TLI.isTypeLegal(ConcatVT)) {
           for (SDValue &Sub : Subs)
             Sub = DAG.getBitcast(SubVT, Sub);
           if (SDValue ConcatSrc = combineConcatVectorOps(
@@ -62330,11 +62357,12 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
           llvm::all_of(SubOps, [InnerVT](SDValue Op) {
             return Op.getValueType() == InnerVT;
           })) {
-        MVT ConcatSVT = InnerVT.getScalarType().getSimpleVT();
-        MVT ConcatVT = MVT::getVectorVT(
-            ConcatSVT, VT.getSizeInBits() / ConcatSVT.getSizeInBits());
+        EVT ConcatVT = EVT::getVectorVT(Ctx, InnerVT.getScalarType(),
+                                        VT.getSizeInBits() / InnerSizeInBits);
+        if (!ConcatVT.isSimple())
+          break;
         if (SDValue ConcatSrc = combineConcatVectorOps(
-                DL, ConcatVT, SubOps, DAG, Subtarget, Depth + 1))
+                DL, ConcatVT.getSimpleVT(), SubOps, DAG, Subtarget, Depth + 1))
           return DAG.getBitcast(VT, ConcatSrc);
       }
       break;
@@ -62819,7 +62847,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
       // TODO: AVX512 targets should only use CombineSubOperand like AVX1/2.
       if (!IsSplat && (VT.is256BitVector() ||
                        (VT.is512BitVector() && Subtarget.useAVX512Regs()) ||
-                       (EltSizeInBits == 1 && TLI.isTypeLegal(VT)))) {
+                       EltSizeInBits == 1)) {
         // Don't concatenate root AVX1 NOT patterns.
         // TODO: Allow NOT folding if Concat0 succeeds.
         if (Opcode == ISD::XOR && Depth == 0 && !Subtarget.hasInt256() &&
@@ -62914,7 +62942,7 @@ static SDValue combineConcatVectorOps(const SDLoc &DL, MVT VT,
         EVT NewSrcVT = EVT::getVectorVT(Ctx, SrcVT.getScalarType(),
                                         NumOps * SrcVT.getVectorNumElements());
         unsigned SrcSizeInBits = SrcVT.getScalarSizeInBits();
-        if (TLI.isTypeLegal(VT) && TLI.isTypeLegal(NewSrcVT) &&
+        if (TLI.isTypeLegal(NewSrcVT) &&
             (NewSrcVT.is256BitVector() ||
              (NewSrcVT.is512BitVector() && Subtarget.useAVX512Regs() &&
               (SrcSizeInBits >= 32 || Subtarget.useBWIRegs())))) {
