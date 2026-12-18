@@ -5,15 +5,16 @@
 ; RUN:     -plugin-arg=Polly,-polly-target-1st-cache-level-associativity=8 \
 ; RUN:     -plugin-arg=Polly,-polly-print-opt-isl -disable-output < %s | FileCheck %s
 ;
-; C[i][j] += A[i][k] * B[k][j] for j <= i. Row zero uses only column
-; zero, but each column is needed by the time its diagonal entry is computed.
-; CopyStmt_0(i, j, k) packs B[k][j] using the first row that accesses it.
-; Each copy must execute in the (j / 16, k / 16) tile that consumes it.
+; C[i][j] += A[i][k] * B[k][j] for 0 <= j <= 2*i + 1.
+; Row i is the first to use columns 2*i and 2*i + 1. Copy each B[k][j]
+; once, in tile (j / 16, k / 16). All rows are in the same row tile,
+; but the columns span two tiles.
 ;
-; CHECK: domain:
-; CHECK-SAME: CopyStmt_0[i0, i0, i2] : 0 <= i0 <= 31 and 0 <= i2 <= 31{{ *[;}]}}
+; CHECK:      domain:
+; CHECK-SAME: CopyStmt_0[i0, i1, i2] : i1 >= 2i0 and 0 <= i1 <= 31
+; CHECK-SAME: and i1 <= 1 + 2i0 and 0 <= i2 <= 31{{ *[;}]}}
 ; CHECK:      schedule:
-; CHECK-SAME: CopyStmt_0[i0, i1, i2] -> [(floor((i{{[01]}})/16))]
+; CHECK-SAME: CopyStmt_0[i0, i1, i2] -> [(floor((i1)/16))]
 ; CHECK-SAME: CopyStmt_0[i0, i1, i2] -> [(floor((i2)/16))]
 
 define void @lower_triangle(ptr noalias %A, ptr noalias %B, ptr noalias %C) {
@@ -45,12 +46,14 @@ product:
 
 column.end:
   %jnext = add nuw nsw i64 %j, 1
-  %jdone = icmp ugt i64 %jnext, %i
+  %twice = mul nuw nsw i64 %i, 2
+  %last = add nuw nsw i64 %twice, 1
+  %jdone = icmp ugt i64 %jnext, %last
   br i1 %jdone, label %row.end, label %column
 
 row.end:
   %inext = add nuw nsw i64 %i, 1
-  %idone = icmp eq i64 %inext, 32
+  %idone = icmp eq i64 %inext, 16
   br i1 %idone, label %exit, label %row
 
 exit:
