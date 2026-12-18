@@ -1050,9 +1050,22 @@ bool clang::isSafeCxxImplRecord(const Decl *D) {
 }
 
 bool clang::isSafeCxxInterface(const Decl *D) {
-  if (const auto *TD = dyn_cast_or_null<ClassTemplateDecl>(D))
-    D = TD->getTemplatedDecl();
-  return D && isa<CXXRecordDecl>(D) && D->hasAttr<SafeCxxInterfaceAttr>();
+  const auto *TD = dyn_cast_or_null<ClassTemplateDecl>(D);
+  if (const auto *RD = dyn_cast_or_null<CXXRecordDecl>(D)) {
+    if (RD->hasAttr<SafeCxxInterfaceAttr>())
+      return true;
+    if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD))
+      TD = Spec->getSpecializedTemplate();
+    else
+      TD = RD->getDescribedClassTemplate();
+  }
+  // An interface declared in a class template is a member template of each
+  // specialization of that class; the attribute is on the declaration it was
+  // instantiated from.
+  for (; TD; TD = TD->getInstantiatedFromMemberTemplate())
+    if (TD->getTemplatedDecl()->hasAttr<SafeCxxInterfaceAttr>())
+      return true;
+  return false;
 }
 
 void ClassTemplateSpecializationDecl::getNameForDiagnostic(

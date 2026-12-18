@@ -165,8 +165,10 @@ parameter, and adding an outlives constraint.
 - A user-defined `operator rel` is not supported in code generation;
   relocation is always bitwise.
 - Overflow checks other than division by zero are not implemented.
-- Interface templates and impls for tuple types are not implemented, and an
-  interface can't declare a method with the interface's own name.
+- `template<...> interface` and impls for tuple types are not implemented,
+  and an interface can't declare a method with the interface's own name. An
+  interface declared in a class template (`std2::from<T>::conv`) serves as an
+  interface template.
 - The Microsoft ABI is not supported for the new function and borrow types.
 - clang-format does not parse the new syntax.
 

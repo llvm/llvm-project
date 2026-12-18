@@ -4989,6 +4989,12 @@ Decl *Sema::ActOnSafeCxxAssociatedType(Scope *S, AccessSpecifier AS,
 TemplateName Sema::ActOnSafeCxxImplInterfaceName(Scope *S, CXXScopeSpec &SS,
                                                  IdentifierInfo *Name,
                                                  SourceLocation NameLoc) {
+  // An interface that is a member of a dependent class ('from<T>::conv' in
+  // a template impl) is found when the impl is matched against a type.
+  if (SS.isSet() && !SS.isInvalid() && isDependentScopeSpecifier(SS))
+    return Context.getDependentTemplateName(
+        {SS.getScopeRep(), Name, /*HasTemplateKeyword=*/false});
+
   LookupResult R(*this, Name, NameLoc, LookupOrdinaryName);
   LookupParsedName(R, S, &SS, /*ObjectType=*/QualType());
   if (R.isAmbiguous())
@@ -5113,7 +5119,13 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
   ClassTemplateDecl *Interface = getSafeCxxImplInterface(Impl, Self);
   if (!Interface)
     return;
-  CXXRecordDecl *Pattern = Interface->getTemplatedDecl()->getDefinition();
+  // An interface declared in a class template is defined in that template;
+  // its member template in a specialization of the class has no definition
+  // of its own until it is instantiated for a type.
+  CXXRecordDecl *Pattern = nullptr;
+  for (ClassTemplateDecl *TD = Interface; TD && !Pattern;
+       TD = TD->getInstantiatedFromMemberTemplate())
+    Pattern = TD->getTemplatedDecl()->getDefinition();
   // An impl instantiated from a template impl is diagnosed at the template,
   // under the instantiation's context notes.
   SourceLocation Loc = Impl->getLocation();
