@@ -174,6 +174,62 @@
 //     guardStart u< guardLimit && latchLimit u> 1.
 //   For sge condition the widened condition is:
 //     guardStart u< guardLimit && latchLimit s> 1.
+//
+// When S = 1 and the range check IV steps by a constant K s> 1, the transformation
+// is supported when:
+//   * The loop has a single latch with the condition of the form:
+//     B(X) = latchStart + X <pred> latchLimit,
+//     where <pred> is u<, u<=, s<, or s<=.
+//   * The guard condition is of the form
+//     G(X) = guardStart + K*X u< guardLimit
+//
+//   Let R = (guardLimit - 1 - guardStart) u/ K.
+//   The widened condition is G(0) && M.
+//     G(0) is guardStart u< guardLimit.
+//   Under that condition, guardStart u<= guardLimit - 1, so
+//     guardLimit - 1 - guardStart does not wrap unsigned.
+//   Since u/ rounds down,
+//     K*R u<= guardLimit - 1 - guardStart
+//   Then for every X u<= R
+//     guardStart + K*X u<= guardStart + K*R u<= guardLimit - 1
+//   with no wrapping, so G(X) is true.
+//
+//   For K > 1, K*X can wrap, so G(X) can be true again for some X > R, and
+//   then G(X + 1) can be false. We do not have to care about these X: no
+//   iteration X > R runs. The widened condition below makes B(R) false, and
+//   iteration X + 1 runs only if B(X) holds. B(X) is the latch compare itself,
+//   done on the latch IV value even if it wraps, so we do not need nuw/nsw on
+//   the latch IV. So M only has to hold for X u<= R.
+//
+//   For the ult latch comparison case M is:
+//     forall X . X u<= R &&
+//                guardStart + K*X u< guardLimit &&
+//                latchStart + X u< latchLimit =>
+//        guardStart + K*(X + 1) u< guardLimit
+//
+//   If X u< R then X + 1 u<= R, so the consequent is true. The only way the
+//   antecedent can be true and the consequent can be false is if
+//     X == R
+//   If X == R then the last part of the antecedent is
+//     latchStart + R u< latchLimit
+//   and its negation is
+//     latchStart + R u>= latchLimit
+//
+//   So the widened condition is:
+//     guardStart u< guardLimit &&
+//     latchStart + R u>= latchLimit
+//   Similarly for ule condition the widened condition is:
+//     guardStart u< guardLimit &&
+//     latchStart + R u> latchLimit
+//   For slt condition the widened condition is:
+//     guardStart u< guardLimit &&
+//     latchStart + R s>= latchLimit
+//   For sle condition the widened condition is:
+//     guardStart u< guardLimit &&
+//     latchStart + R s> latchLimit
+//
+//   For K = 1, R is guardLimit - 1 - guardStart and the widened condition is
+//   the forward loop condition above.
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/LoopPredication.h"
@@ -242,6 +298,7 @@ class LoopPredication {
   LoopICmp LatchCheck;
 
   bool isSupportedStep(const SCEV* Step);
+  bool isSupportedRangeCheckStep(const SCEV *Step);
   std::optional<LoopICmp> parseLoopICmp(ICmpInst *ICI);
   std::optional<LoopICmp> parseLoopLatchICmp();
 
@@ -269,10 +326,11 @@ class LoopPredication {
   std::optional<Value *> widenICmpRangeCheck(ICmpInst *ICI,
                                              SCEVExpander &Expander,
                                              Instruction *Guard);
+  /// \p Step is the step of the range check IV.
   std::optional<Value *>
   widenICmpRangeCheckIncrementingLoop(LoopICmp LatchCheck, LoopICmp RangeCheck,
                                       SCEVExpander &Expander,
-                                      Instruction *Guard);
+                                      Instruction *Guard, const SCEV *Step);
   std::optional<Value *>
   widenICmpRangeCheckDecrementingLoop(LoopICmp LatchCheck, LoopICmp RangeCheck,
                                       SCEVExpander &Expander,
@@ -454,6 +512,18 @@ bool LoopPredication::isSupportedStep(const SCEV* Step) {
                            Opts.loop_predication_enable_count_down_loop);
 }
 
+static bool isPositiveConstant(const SCEV *S) {
+  auto *C = dyn_cast<SCEVConstant>(S);
+  return C && C->getAPInt().isStrictlyPositive();
+}
+
+bool LoopPredication::isSupportedRangeCheckStep(const SCEV *Step) {
+  // Besides 1 and -1, allow a positive constant step K for a scaled index.
+  return isSupportedStep(Step) ||
+         (Opts.loop_predication_enable_scaled_range_checks &&
+          isPositiveConstant(Step));
+}
+
 Instruction *LoopPredication::findInsertPt(Instruction *Use,
                                            ArrayRef<Value*> Ops) {
   for (Value *Op : Ops)
@@ -514,14 +584,13 @@ bool LoopPredication::isLoopInvariantValue(const SCEV* S) {
 
 std::optional<Value *> LoopPredication::widenICmpRangeCheckIncrementingLoop(
     LoopICmp LatchCheck, LoopICmp RangeCheck, SCEVExpander &Expander,
-    Instruction *Guard) {
+    Instruction *Guard, const SCEV *Step) {
   auto *Ty = RangeCheck.IV->getType();
   // Generate the widened condition for the forward loop:
   //   guardStart u< guardLimit &&
-  //   latchLimit <pred> guardLimit - 1 - guardStart + latchStart
-  // where <pred> depends on the latch condition predicate. See the file
-  // header comment for the reasoning.
-  // guardLimit - guardStart + latchStart - 1
+  //   latchLimit <pred> latchStart + (guardLimit - 1 - guardStart) u/ Step
+  // where <pred> depends on the latch condition predicate and Step is the
+  // range check IV step. See the file header comment for the reasoning.
   const SCEV *GuardStart = RangeCheck.IV->getStart();
   const SCEV *GuardLimit = RangeCheck.Limit;
   const SCEV *LatchStart = LatchCheck.IV->getStart();
@@ -542,10 +611,10 @@ std::optional<Value *> LoopPredication::widenICmpRangeCheckIncrementingLoop(
     return std::nullopt;
   }
 
-  // guardLimit - guardStart + latchStart - 1
-  const SCEV *RHS =
-      SE->getAddExpr(SE->getMinusSCEV(GuardLimit, GuardStart),
-                     SE->getMinusSCEV(LatchStart, SE->getOne(Ty)));
+  // latchStart + (guardLimit - 1 - guardStart) u/ Step
+  const SCEV *Room = SE->getMinusSCEV(
+      SE->getMinusSCEV(GuardLimit, SE->getOne(Ty)), GuardStart);
+  const SCEV *RHS = SE->getAddExpr(LatchStart, SE->getUDivExpr(Room, Step));
   auto LimitCheckPred =
       ICmpInst::getFlippedStrictnessPredicate(LatchCheck.Pred);
 
@@ -634,7 +703,7 @@ LoopPredication::widenICmpRangeCheck(ICmpInst *ICI, SCEVExpander &Expander,
   // parseLoopStructure guarantees that the latch condition is:
   //   ++i <pred> latchLimit, where <pred> is u<, u<=, s<, or s<=.
   // We are looking for the range checks of the form:
-  //   i u< guardLimit
+  //   i u< guardLimit, or K*i u< guardLimit for a constant K s> 1.
   auto RangeCheck = parseLoopICmp(ICI);
   if (!RangeCheck) {
     LLVM_DEBUG(dbgs() << "Failed to parse the loop latch condition!\n");
@@ -655,8 +724,8 @@ LoopPredication::widenICmpRangeCheck(ICmpInst *ICI, SCEVExpander &Expander,
   const SCEV *Step = RangeCheckIV->getStepRecurrence(*SE);
   // We cannot just compare with latch IV step because the latch and range IVs
   // may have different types.
-  if (!isSupportedStep(Step)) {
-    LLVM_DEBUG(dbgs() << "Range check and latch have IVs different steps!\n");
+  if (!isSupportedRangeCheckStep(Step)) {
+    LLVM_DEBUG(dbgs() << "Unsupported range check step!\n");
     return std::nullopt;
   }
   auto *Ty = RangeCheckIV->getType();
@@ -671,23 +740,28 @@ LoopPredication::widenICmpRangeCheck(ICmpInst *ICI, SCEVExpander &Expander,
 
   LoopICmp CurrLatchCheck = *CurrLatchCheckOpt;
   // At this point, the range and latch step should have the same type, but need
-  // not have the same value (we support both 1 and -1 steps).
-  assert(Step->getType() ==
-             CurrLatchCheck.IV->getStepRecurrence(*SE)->getType() &&
+  // not have the same value (we support both 1 and -1 steps, and a positive
+  // range check step K with a latch step of 1).
+  const SCEV *LatchStep = CurrLatchCheck.IV->getStepRecurrence(*SE);
+  assert(Step->getType() == LatchStep->getType() &&
          "Range and latch steps should be of same type!");
-  if (Step != CurrLatchCheck.IV->getStepRecurrence(*SE)) {
+  if (isPositiveConstant(Step)) {
+    if (!LatchStep->isOne()) {
+      LLVM_DEBUG(dbgs() << "Latch step must be 1 for a positive range check "
+                           "step!\n");
+      return std::nullopt;
+    }
+    return widenICmpRangeCheckIncrementingLoop(CurrLatchCheck, *RangeCheck,
+                                               Expander, Guard, Step);
+  }
+
+  if (Step != LatchStep) {
     LLVM_DEBUG(dbgs() << "Range and latch have different step values!\n");
     return std::nullopt;
   }
-
-  if (Step->isOne())
-    return widenICmpRangeCheckIncrementingLoop(CurrLatchCheck, *RangeCheck,
-                                               Expander, Guard);
-  else {
-    assert(Step->isAllOnesValue() && "Step should be -1!");
-    return widenICmpRangeCheckDecrementingLoop(CurrLatchCheck, *RangeCheck,
-                                               Expander, Guard);
-  }
+  assert(Step->isAllOnesValue() && "Step should be -1!");
+  return widenICmpRangeCheckDecrementingLoop(CurrLatchCheck, *RangeCheck,
+                                             Expander, Guard);
 }
 
 void LoopPredication::widenChecks(SmallVectorImpl<Value *> &Checks,
