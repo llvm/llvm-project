@@ -6677,6 +6677,12 @@ bool CodeGenPrepare::splitLargeGEPOffsets() {
   bool Changed = false;
   for (auto &Entry : LargeOffsetGEPMap) {
     Value *OldBase = Entry.first;
+    // The new base goes right after an instruction base. That isn't possible
+    // after a callbr, whose result is available in all of its destinations,
+    // or in a block that ends in a catchswitch.
+    if (auto *BaseI = dyn_cast<Instruction>(OldBase);
+        BaseI && !BaseI->getInsertionPointAfterDef())
+      continue;
     SmallVectorImpl<std::pair<AssertingVH<GetElementPtrInst>, int64_t>>
         &LargeOffsetGEPs = Entry.second;
     auto compareGEPOffset =
@@ -6709,16 +6715,14 @@ bool CodeGenPrepare::splitLargeGEPOffsets() {
       BasicBlock *NewBaseInsertBB;
       if (auto *BaseI = dyn_cast<Instruction>(OldBase)) {
         // If the base of the struct is an instruction, the new base will be
-        // inserted close to it.
-        NewBaseInsertBB = BaseI->getParent();
-        if (isa<PHINode>(BaseI))
-          NewBaseInsertPt = NewBaseInsertBB->getFirstInsertionPt();
-        else if (InvokeInst *Invoke = dyn_cast<InvokeInst>(BaseI)) {
-          NewBaseInsertBB =
-              SplitEdge(NewBaseInsertBB, Invoke->getNormalDest(), &getDT(), LI);
+        // inserted close to it. The result of an invoke is only available on
+        // its normal edge, so the new base goes into a block split from it.
+        if (InvokeInst *Invoke = dyn_cast<InvokeInst>(BaseI)) {
+          NewBaseInsertBB = SplitEdge(BaseI->getParent(),
+                                      Invoke->getNormalDest(), &getDT(), LI);
           NewBaseInsertPt = NewBaseInsertBB->getFirstInsertionPt();
         } else
-          NewBaseInsertPt = std::next(BaseI->getIterator());
+          NewBaseInsertPt = *BaseI->getInsertionPointAfterDef();
       } else {
         // If the current base is an argument or global value, the new base
         // will be inserted to the entry block.

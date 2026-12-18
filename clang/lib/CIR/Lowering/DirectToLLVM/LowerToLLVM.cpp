@@ -911,19 +911,9 @@ mlir::Value CIRAttrToValue::visitCirAttr(cir::BlockAddrDiffAttr blockAddrDiff) {
   mlir::MLIRContext *ctx = rewriter.getContext();
   auto ptrTy = mlir::LLVM::LLVMPointerType::get(ctx);
 
-  auto emitBlockAddr = [&](mlir::StringAttr label) -> mlir::Value {
-    auto info = cir::BlockAddrInfoAttr::get(
-        ctx, blockAddrDiff.getFunc().getValue(), label.getValue());
-    mlir::LLVM::BlockTagOp matchLabel = blockInfoAddr->lookupBlockTag(info);
-    mlir::LLVM::BlockTagAttr tagAttr =
-        matchLabel ? matchLabel.getTag() : mlir::LLVM::BlockTagAttr{};
-    auto blkAddr = mlir::LLVM::BlockAddressAttr::get(
-        ctx, blockAddrDiff.getFunc(), tagAttr);
-    auto addrOp =
-        mlir::LLVM::BlockAddressOp::create(rewriter, parentLoc, ptrTy, blkAddr);
-    if (!matchLabel)
-      blockInfoAddr->addUnresolvedBlockAddress(addrOp, info);
-    return addrOp;
+  auto emitBlockAddr = [&](cir::LabelAttr label) {
+    return visitCirAttr(cir::BlockAddrInfoAttr::get(
+        ctx, blockAddrDiff.getFunc().getValue(), label));
   };
 
   mlir::Value lhsAddr = emitBlockAddr(blockAddrDiff.getLhsLabel());
