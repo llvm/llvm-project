@@ -591,7 +591,7 @@ bool AMDGPUCombinerHelper::matchShiftKnownGeHalfWidth(
   if (getIConstantVRegValWithLookThrough(ShiftAmt, MRI))
     return false;
 
-  if (VT->getKnownBits(ShiftAmt).getMinValue().getZExtValue() < 32)
+  if (VT->getKnownBits(ShiftAmt).getMinValue().ult(32))
     return false;
 
   Register Src = MI.getOperand(1).getReg();
