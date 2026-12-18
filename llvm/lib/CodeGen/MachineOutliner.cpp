@@ -131,8 +131,6 @@ namespace {
 
 /// Maps \p MachineInstrs to unsigned integers and stores the mappings.
 struct InstructionMapper {
-  const MachineModuleInfo &MMI;
-
   /// The next available integer to assign to a \p MachineInstr that
   /// cannot be outlined.
   ///
@@ -256,8 +254,11 @@ struct InstructionMapper {
   ///
   /// \param MBB The \p MachineBasicBlock to be translated into integers.
   /// \param TII \p TargetInstrInfo for the function.
-  void convertToUnsignedVec(MachineBasicBlock &MBB,
-                            const TargetInstrInfo &TII) {
+  /// \param GetMF Returns the MachineFunction for a function if it exists, or
+  /// nullptr.
+  void convertToUnsignedVec(
+      MachineBasicBlock &MBB, const TargetInstrInfo &TII,
+      function_ref<MachineFunction *(const Function &)> GetMF) {
     LLVM_DEBUG(dbgs() << "*** Converting MBB '" << MBB.getName()
                       << "' to unsigned vector ***\n");
     unsigned Flags = 0;
@@ -326,7 +327,7 @@ struct InstructionMapper {
         if (It->isDebugInstr())
           continue;
         // Keep track of where this instruction is in the module.
-        switch (TII.getOutliningType(MMI, It, Flags)) {
+        switch (TII.getOutliningType(GetMF, It, Flags)) {
         case InstrType::Illegal:
           mapToIllegalUnsigned(It, CanOutlineWithPrevInstr, UnsignedVecForMBB,
                                InstrListForMBB);
@@ -374,8 +375,6 @@ struct InstructionMapper {
       append_range(UnsignedVec, UnsignedVecForMBB);
     }
   }
-
-  InstructionMapper(const MachineModuleInfo &MMI_) : MMI(MMI_) {}
 };
 
 /// An interprocedural pass which finds repeated sequences of
@@ -413,7 +412,7 @@ struct MachineOutliner : public ModulePass {
   /// which will be dead-stripped not going to the final binary.
   /// A post-process using llvm-cgdata, lld, or ThinLTO can merge them into
   /// a global oulined hash tree for the subsequent codegen.
-  std::unique_ptr<OutlinedHashTree> LocalHashTree;
+  std::unique_ptr<MutableOutlinedHashTree> LocalHashTree;
 
   /// The mode of the outliner.
   /// When is's CGDataMode::None, candidates are populated with the suffix tree
@@ -429,7 +428,7 @@ struct MachineOutliner : public ModulePass {
   /// invalidated by outlining. Their surviving sites are recounted at the end.
   SmallVector<SmallVector<stable_hash>> UnprofitableCandidates;
   // Terminals store one-based indices into UnprofitableCandidates.
-  OutlinedHashTree UnprofitableCandidateHashTree;
+  MutableOutlinedHashTree UnprofitableCandidateHashTree;
 
   StringRef getPassName() const override { return "Machine Outliner"; }
 
@@ -485,11 +484,12 @@ struct MachineOutliner : public ModulePass {
   /// Find all repeated substrings that match in the global outlined hash
   /// tree built from the previous codegen.
   ///
+  /// \param M The module being outlined.
   /// \param Mapper Contains outlining mapping information.
   /// \param[out] FunctionList Filled with a list of \p OutlinedFunctions
   /// each type of candidate.
   void findGlobalCandidates(
-      InstructionMapper &Mapper,
+      Module &M, InstructionMapper &Mapper,
       std::vector<std::unique_ptr<OutlinedFunction>> &FunctionList);
 
   /// Replace the sequences of instructions represented by \p OutlinedFunctions
@@ -663,7 +663,7 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
   SmallVector<MatchedEntry> MatchedEntries;
   auto Size = UnsignedVec.size();
 
-  const auto *RootNode = HashTree.getRoot();
+  auto RootCursor = HashTree.getRootCursor();
 
   auto getValidInstr = [&](unsigned Index) -> const MachineInstr * {
     if (UnsignedVec[Index] >= Mapper.LegalInstrNumber)
@@ -672,19 +672,20 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
   };
 
   auto getStableHashAndFollow =
-      [](const MachineInstr &MI, const HashNode *CurrNode) -> const HashNode * {
+      [&HashTree](const MachineInstr &MI,
+                  const OutlinedHashTree::HashNodeCursor &CurrNode)
+      -> std::optional<OutlinedHashTree::HashNodeCursor> {
     stable_hash StableHash = hashInstruction(MI);
     if (!StableHash)
-      return nullptr;
-    auto It = CurrNode->Successors.find(StableHash);
-    return (It == CurrNode->Successors.end()) ? nullptr : It->second.get();
+      return std::nullopt;
+    return CurrNode.getSuccessor(HashTree, StableHash);
   };
 
   for (unsigned I = 0; I < Size; ++I) {
     const MachineInstr *MI = getValidInstr(I);
     if (!MI || MI->isDebugInstr())
       continue;
-    const HashNode *CurrNode = getStableHashAndFollow(*MI, RootNode);
+    auto CurrNode = getStableHashAndFollow(*MI, RootCursor);
     if (!CurrNode)
       continue;
 
@@ -695,12 +696,12 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
       // Skip debug instructions as we did for the outlined function.
       if (MJ->isDebugInstr())
         continue;
-      CurrNode = getStableHashAndFollow(*MJ, CurrNode);
+      CurrNode = getStableHashAndFollow(*MJ, *CurrNode);
       if (!CurrNode)
         break;
       // Even with a match ending with a terminal, we continue finding
       // matches to populate all candidates.
-      if (auto Count = CurrNode->Terminals)
+      if (auto Count = CurrNode->getTerminals(HashTree))
         MatchedEntries.emplace_back(I, J, *Count);
     }
   }
@@ -709,14 +710,14 @@ getMatchedEntries(InstructionMapper &Mapper, const OutlinedHashTree &HashTree) {
 }
 
 void MachineOutliner::findGlobalCandidates(
-    InstructionMapper &Mapper,
+    Module &M, InstructionMapper &Mapper,
     std::vector<std::unique_ptr<OutlinedFunction>> &FunctionList) {
   FunctionList.clear();
   auto &InstrList = Mapper.InstrList;
   auto &MBBFlagsMap = Mapper.MBBFlagsMap;
 
   const cl::LibraryOptionsContext &LibraryOptions =
-      Mapper.MMI.getModule()->getContext().getLibraryOptions();
+      M.getContext().getLibraryOptions();
   assert(cgdata::hasOutlinedHashTree(LibraryOptions));
   const auto &HashTree = *cgdata::getOutlinedHashTree(LibraryOptions);
   std::vector<Candidate> CandidatesForRepeatedSeq;
@@ -732,8 +733,7 @@ void MachineOutliner::findGlobalCandidates(
         MBB->getParent()->getSubtarget().getInstrInfo();
     unsigned MinRepeats = 1;
     std::optional<std::unique_ptr<OutlinedFunction>> OF =
-        TII->getOutliningCandidateInfo(*MMI, CandidatesForRepeatedSeq,
-                                       MinRepeats);
+        TII->getOutliningCandidateInfo(CandidatesForRepeatedSeq, MinRepeats);
     if (!OF.has_value() || OF.value()->Candidates.empty())
       continue;
     // We create a global candidate for each match.
@@ -775,7 +775,7 @@ void MachineOutliner::createOutlinedFunctionIfBeneficial(
     return;
 
   std::optional<std::unique_ptr<OutlinedFunction>> OF =
-      TII.getOutliningCandidateInfo(*MMI, Candidates, MinRepeats);
+      TII.getOutliningCandidateInfo(Candidates, MinRepeats);
 
   // If we deleted too many candidates, then there's nothing worth outlining.
   // FIXME: This should take target-specified instruction sizes into account.
@@ -1043,8 +1043,7 @@ bool MachineOutliner::publishUnprofitableCandidates(InstructionMapper &Mapper) {
     for (auto &Partition : partitionCandidatesByInputSection(Candidates)) {
       const auto *TII =
           Partition.front().getMF()->getSubtarget().getInstrInfo();
-      auto OF =
-          TII->getOutliningCandidateInfo(*MMI, Partition, /*MinRepeats=*/1);
+      auto OF = TII->getOutliningCandidateInfo(Partition, /*MinRepeats=*/1);
       if (!OF || OF.value()->Candidates.empty())
         continue;
       NumSites +=
@@ -1473,6 +1472,7 @@ void MachineOutliner::populateMapper(InstructionMapper &Mapper, Module &M) {
   ProfileSummaryInfo *PSI = nullptr;
   if (EnableProfileGuidedOutlining)
     PSI = &getAnalysis<ProfileSummaryInfoWrapperPass>().getPSI();
+  auto GetMF = [this](const Function &F) { return MMI->getMachineFunction(F); };
   for (Function &F : M) {
     LLVM_DEBUG(dbgs() << "MAPPING FUNCTION: " << F.getName() << "\n");
 
@@ -1566,7 +1566,7 @@ void MachineOutliner::populateMapper(InstructionMapper &Mapper, Module &M) {
       }
 
       // MBB is suitable for outlining. Map it to a list of unsigneds.
-      Mapper.convertToUnsignedVec(MBB, *TII);
+      Mapper.convertToUnsignedVec(MBB, *TII, GetMF);
     }
   }
   // Statistics.
@@ -1661,7 +1661,7 @@ void MachineOutliner::initializeOutlinerMode(const Module &M) {
   if (cgdata::emitCGData(LibraryOptions)) {
     OutlinerMode = CGDataMode::Write;
     // Create a local outlined hash tree to be published.
-    LocalHashTree = std::make_unique<OutlinedHashTree>();
+    LocalHashTree = std::make_unique<MutableOutlinedHashTree>();
     // We don't need to read the outlined hash tree from the previous codegen
   } else if (cgdata::hasOutlinedHashTree(LibraryOptions))
     OutlinerMode = CGDataMode::Read;
@@ -1779,7 +1779,7 @@ bool MachineOutliner::doOutline(Module &M,
   // If the user specifies that they want to outline from linkonceodrs, set
   // it here.
   OutlineFromLinkOnceODRs = Opts->enable_linkonceodr_outlining;
-  Mapper.emplace(*MMI);
+  Mapper.emplace();
 
   // Prepare instruction mappings for the suffix tree.
   populateMapper(*Mapper, M);
@@ -1787,7 +1787,7 @@ bool MachineOutliner::doOutline(Module &M,
 
   // Find all of the outlining candidates.
   if (OutlinerMode == CGDataMode::Read)
-    findGlobalCandidates(*Mapper, FunctionList);
+    findGlobalCandidates(M, *Mapper, FunctionList);
   else
     findCandidates(*Mapper, FunctionList);
 

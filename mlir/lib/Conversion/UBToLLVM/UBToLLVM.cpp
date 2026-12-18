@@ -17,10 +17,8 @@
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_UBTOLLVMCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

@@ -42,14 +42,10 @@ public:
   void determineCalleeSaves(MachineFunction &MF, BitVector &SavedRegs,
                             RegScavenger *RS) const override;
 
-  bool assignCalleeSavedSpillSlots(
-      MachineFunction &MF, const TargetRegisterInfo *TRI,
-      std::vector<CalleeSavedInfo> &CSI) const override {
-
-    std::reverse(CSI.begin(), CSI.end());
-
-    return false;
-  }
+  bool
+  assignCalleeSavedSpillSlots(MachineFunction &MF,
+                              const TargetRegisterInfo *TRI,
+                              std::vector<CalleeSavedInfo> &CSI) const override;
 
   bool spillCalleeSavedRegisters(MachineBasicBlock &MBB,
                                  MachineBasicBlock::iterator MI,

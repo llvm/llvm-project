@@ -1,7 +1,7 @@
-# RUN: llc -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
+# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
 # RUN:   -disable-hvx-sched-superblock=false -enable-hvx-two-load-cur-bypass \
 # RUN:   -enable-lcgp-for-load-bypass-only=true %s -o - | FileCheck %s
-# RUN: llc -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
+# RUN: llc -enable-global-sched=true -march=hexagon -mcpu=hexagonv79 -mattr=+hvx-length128b,+hvxv79 -run-pass global-schedV2 \
 # RUN:   -disable-hvx-sched-superblock=false -enable-hvx-two-load-cur-bypass \
 # RUN:   -enable-lcgp-for-load-bypass-only=false %s -o - | FileCheck %s
 #

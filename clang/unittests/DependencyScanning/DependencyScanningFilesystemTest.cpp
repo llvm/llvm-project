@@ -365,6 +365,68 @@ TEST(DependencyScanningFilesystem, DiagnoseCachedFileSizeChange) {
   ASSERT_EQ(SizeInfo->ActualSize, 8u);
 }
 
+namespace {
+/// Reports a stale size from status of both paths and opened files, as if the
+/// file changed between the stat and the read.
+class StaleSizeFS : public llvm::vfs::ProxyFileSystem {
+  static llvm::ErrorOr<llvm::vfs::Status>
+  makeStale(llvm::ErrorOr<llvm::vfs::Status> Stat) {
+    if (!Stat || Stat->isDirectory())
+      return Stat;
+    return llvm::vfs::Status::copyWithNewSize(*Stat, Stat->getSize() + 42);
+  }
+
+  class StaleSizeFile : public llvm::vfs::File {
+    std::unique_ptr<llvm::vfs::File> F;
+
+  public:
+    StaleSizeFile(std::unique_ptr<llvm::vfs::File> F) : F(std::move(F)) {}
+    llvm::ErrorOr<llvm::vfs::Status> status() override {
+      return makeStale(F->status());
+    }
+    llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>>
+    getBuffer(const llvm::Twine &Name, int64_t FileSize,
+              bool RequiresNullTerminator, bool IsVolatile) override {
+      return F->getBuffer(Name, FileSize, RequiresNullTerminator, IsVolatile);
+    }
+    std::error_code close() override { return F->close(); }
+  };
+
+public:
+  using ProxyFileSystem::ProxyFileSystem;
+  llvm::ErrorOr<llvm::vfs::Status> status(const llvm::Twine &Path) override {
+    return makeStale(ProxyFileSystem::status(Path));
+  }
+  llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>>
+  openFileForRead(const llvm::Twine &Path) override {
+    auto F = ProxyFileSystem::openFileForRead(Path);
+    if (!F)
+      return F;
+    return std::make_unique<StaleSizeFile>(std::move(*F));
+  }
+};
+} // namespace
+
+TEST(DependencyScanningFilesystem, StatusSizeMatchesContents) {
+  auto InMemoryFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+  InMemoryFS->setCurrentWorkingDirectory("/");
+  InMemoryFS->addFile("/foo", 0, llvm::MemoryBuffer::getMemBuffer("content"));
+  auto FS = llvm::makeIntrusiveRefCnt<StaleSizeFS>(InMemoryFS);
+
+  DependencyScanningService Service({});
+  DependencyScanningWorkerFilesystem DepFS(Service, FS);
+
+  auto Stat = DepFS.status("/foo");
+  ASSERT_TRUE(Stat);
+  EXPECT_EQ(Stat->getSize(), 7u);
+
+  auto File = DepFS.openFileForRead("/foo");
+  ASSERT_TRUE(File);
+  auto FileStat = (*File)->status();
+  ASSERT_TRUE(FileStat);
+  EXPECT_EQ(FileStat->getSize(), 7u);
+}
+
 TEST(DependencyScanningFilesystem, DoNotDiagnoseDirSizeChange) {
   llvm::SmallString<128> Dir;
   ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("tmp", Dir));
@@ -407,23 +469,24 @@ TEST(DependencyScanningWorkerFilesystem, ConcurrentSameFilenameDeduplicates) {
   DependencyScanningService Service({});
 
   constexpr unsigned NumWorkers = 16;
-  auto Results = runConcurrentWorkers<llvm::ErrorOr<EntryRef>>(
-      Service, TracingFS, NumWorkers, std::error_code{},
-      [&](DependencyScanningWorkerFilesystem &W, unsigned) {
-        return W.getOrCreateFileSystemEntry(TmpFile.path());
-      });
+  auto Results =
+      runConcurrentWorkers<llvm::ErrorOr<const CachedFileSystemEntry &>>(
+          Service, TracingFS, NumWorkers, std::error_code{},
+          [&](DependencyScanningWorkerFilesystem &W, unsigned) {
+            return W.getOrCreateFileSystemEntry(TmpFile.path());
+          });
 
   EXPECT_EQ(TracingFS->NumStatusCalls.load(), 1u);
   EXPECT_EQ(TracingFS->NumOpenFileForReadCalls.load(), 1u);
 
   // All workers must have observed the same underlying entry.
   ASSERT_TRUE(Results[0]);
-  llvm::sys::fs::UniqueID FirstUID = Results[0]->getStatus().getUniqueID();
-  const char *FirstContents = Results[0]->getContents().data();
+  llvm::sys::fs::UniqueID FirstUID = Results[0]->getUniqueID();
+  const char *FirstContents = Results[0]->getOriginalContents().data();
   for (unsigned I = 0; I < NumWorkers; ++I) {
     ASSERT_TRUE(Results[I]) << "worker " << I << " failed";
-    EXPECT_EQ(Results[I]->getStatus().getUniqueID(), FirstUID);
-    EXPECT_EQ(Results[I]->getContents().data(), FirstContents);
+    EXPECT_EQ(Results[I]->getUniqueID(), FirstUID);
+    EXPECT_EQ(Results[I]->getOriginalContents().data(), FirstContents);
   }
 }
 
@@ -447,13 +510,14 @@ TEST(DependencyScanningWorkerFilesystem,
   DependencyScanningService Service({});
 
   constexpr unsigned NumWorkers = 16;
-  auto Results = runConcurrentWorkers<llvm::ErrorOr<EntryRef>>(
-      Service, TracingFS, NumWorkers, std::error_code{},
-      [&](DependencyScanningWorkerFilesystem &W, unsigned I) {
-        llvm::StringRef Path = (I % 2 == 0) ? llvm::StringRef(RealPath)
-                                            : llvm::StringRef(AliasPath);
-        return W.getOrCreateFileSystemEntry(Path);
-      });
+  auto Results =
+      runConcurrentWorkers<llvm::ErrorOr<const CachedFileSystemEntry &>>(
+          Service, TracingFS, NumWorkers, std::error_code{},
+          [&](DependencyScanningWorkerFilesystem &W, unsigned I) {
+            llvm::StringRef Path = (I % 2 == 0) ? llvm::StringRef(RealPath)
+                                                : llvm::StringRef(AliasPath);
+            return W.getOrCreateFileSystemEntry(Path);
+          });
 
   // Each filename's slot dedupes its own stats; with two filenames we expect
   // at most two stats. The UID slot then collapses the actual reads.
@@ -461,10 +525,10 @@ TEST(DependencyScanningWorkerFilesystem,
   EXPECT_EQ(TracingFS->NumOpenFileForReadCalls.load(), 1u);
 
   ASSERT_TRUE(Results[0]);
-  llvm::sys::fs::UniqueID FirstUID = Results[0]->getStatus().getUniqueID();
+  llvm::sys::fs::UniqueID FirstUID = Results[0]->getUniqueID();
   for (unsigned I = 0; I < NumWorkers; ++I) {
     ASSERT_TRUE(Results[I]) << "worker " << I << " failed";
-    EXPECT_EQ(Results[I]->getStatus().getUniqueID(), FirstUID);
+    EXPECT_EQ(Results[I]->getUniqueID(), FirstUID);
   }
 }
 #endif // !_WIN32

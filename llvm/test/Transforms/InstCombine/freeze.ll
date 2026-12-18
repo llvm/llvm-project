@@ -2002,6 +2002,19 @@ define ptr @freeze_of_gep_global_off_bad2(i1 %cond) {
   ret ptr %s
 }
 
+%"opaque_struct" = type opaque
+@opaque_glob = external global %"opaque_struct"
+
+define ptr @freeze_of_gep_opaque_global(i1 %cond) {
+; CHECK-LABEL: define ptr @freeze_of_gep_opaque_global(
+; CHECK-SAME: i1 [[COND:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = freeze ptr getelementptr inbounds nuw (i8, ptr @opaque_glob, i64 4)
+; CHECK-NEXT:    ret ptr [[S]]
+;
+  %s = freeze ptr getelementptr inbounds nuw (i8, ptr @opaque_glob, i64 4)
+  ret ptr %s
+}
+
 !0 = !{}
 !1 = !{i64 4}
 !2 = !{i32 0, i32 100}

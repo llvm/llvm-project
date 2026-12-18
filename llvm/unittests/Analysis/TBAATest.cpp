@@ -10,6 +10,7 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/MDBuilder.h"
+#include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Support/CommandLine.h"
@@ -94,6 +95,57 @@ TEST_F(TBAATest, AdjustAccessWithinField) {
   EXPECT_EQ(AA.adjustForAccess(4).TBAA, Tag);
   EXPECT_EQ(AA.adjustForAccess(8).TBAA, Tag);
   EXPECT_EQ(AA.adjustForAccess(12).TBAA, nullptr);
+}
+
+TEST_F(TBAATest, extendToTBAAStruct) {
+  // A 16-byte { double, float } copy: fields at [0, 8) and [8, 12), with
+  // 4 bytes of tail padding.
+  auto *Root = MD.createTBAARoot("Simple C++ TBAA");
+  auto *Double = MD.createTBAAScalarTypeNode("double", Root);
+  auto *Float = MD.createTBAAScalarTypeNode("float", Root);
+  MDNode *DoubleTag = MD.createTBAAStructTagNode(Double, Double, 0);
+  MDNode *FloatTag = MD.createTBAAStructTagNode(Float, Float, 0);
+  MDNode *Struct =
+      MD.createTBAAStructNode({{0, 8, DoubleTag}, {8, 4, FloatTag}});
+  AAMDNodes AA;
+  AA.TBAAStruct = Struct;
+
+  // Unknown or zero length.
+  EXPECT_EQ(AA.extendTo(std::nullopt).TBAAStruct, nullptr);
+  EXPECT_EQ(AA.extendTo(0, 16).TBAAStruct, nullptr);
+
+  // Same length: kept, including the trailing padding when PrevLen is known.
+  EXPECT_EQ(AA.extendTo(16, 16).TBAAStruct, Struct);
+  EXPECT_EQ(AA.extendTo(12).TBAAStruct, Struct);
+  // Without PrevLen, the bytes past the last field may be newly added.
+  EXPECT_EQ(AA.extendTo(16).TBAAStruct, nullptr);
+
+  // Growing the access: the new bytes would be read as padding.
+  EXPECT_EQ(AA.extendTo(32, 16).TBAAStruct, nullptr);
+  EXPECT_EQ(AA.extendTo(32).TBAAStruct, nullptr);
+
+  // Shrinking the access: fields past the end are dropped, and a field that
+  // straddles the end is truncated.
+  EXPECT_EQ(AA.extendTo(8, 16).TBAAStruct,
+            MD.createTBAAStructNode({{0, 8, DoubleTag}}));
+  EXPECT_EQ(AA.extendTo(4, 16).TBAAStruct,
+            MD.createTBAAStructNode({{0, 4, DoubleTag}}));
+  EXPECT_EQ(AA.extendTo(10).TBAAStruct,
+            MD.createTBAAStructNode({{0, 8, DoubleTag}, {8, 2, FloatTag}}));
+
+  // Non-constant sizes: kept only if the size is the same value as before.
+  auto *I64 = Type::getInt64Ty(C);
+  auto *F =
+      Function::Create(FunctionType::get(Type::getVoidTy(C), {I64, I64}, false),
+                       Function::ExternalLinkage, "f", M);
+  Value *N = F->getArg(0), *K = F->getArg(1);
+  EXPECT_EQ(AA.extendTo(N, N).TBAAStruct, Struct);
+  EXPECT_EQ(AA.extendTo(N, K).TBAAStruct, nullptr);
+  EXPECT_EQ(AA.extendTo(N).TBAAStruct, nullptr);
+  EXPECT_EQ(AA.extendTo(N, ConstantInt::get(I64, 16)).TBAAStruct, nullptr);
+  EXPECT_EQ(AA.extendTo(ConstantInt::get(I64, 16), ConstantInt::get(I64, 16))
+                .TBAAStruct,
+            Struct);
 }
 
 } // namespace

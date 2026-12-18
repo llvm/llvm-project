@@ -18,6 +18,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/Support/Compiler.h"
@@ -71,6 +72,9 @@ LLVM_ABI void DeleteDeadBlock(BasicBlock *BB, DomTreeUpdater *DTU = nullptr,
 LLVM_ABI void DeleteDeadBlocks(ArrayRef<BasicBlock *> BBs,
                                DomTreeUpdater *DTU = nullptr,
                                bool KeepOneInputPHIs = false);
+
+/// Compute the blocks reachable from \p Entry, indexed by block number.
+LLVM_ABI SmallVector<bool> computeReachableBlocks(const BasicBlock &Entry);
 
 /// Delete all basic blocks from \p F that are not reachable from its entry
 /// node. If \p KeepOneInputPHIs is true, one-input Phis in successors of
@@ -287,8 +291,6 @@ LLVM_ABI BasicBlock *SplitEdge(BasicBlock *From, BasicBlock *To,
 ///                       dominator tree
 /// \param CI             optional \p CycleInfo for updating cycle membership
 /// \param LI             optional \p LoopInfo for updating loop membership
-/// \param UpdatedLI      optional output flag indicating if \p LoopInfo has
-///                       been updated
 ///
 /// \returns newly created intermediate target block
 ///
@@ -297,8 +299,7 @@ LLVM_ABI BasicBlock *SplitEdge(BasicBlock *From, BasicBlock *To,
 LLVM_ABI BasicBlock *
 SplitMultiBrEdge(BasicBlock *MultiBrBlock, BasicBlock *Succ, unsigned SuccIdx,
                  BasicBlock *BrTarget = nullptr, DomTreeUpdater *DTU = nullptr,
-                 CycleInfo *CI = nullptr, LoopInfo *LI = nullptr,
-                 bool *UpdatedLI = nullptr);
+                 CycleInfo *CI = nullptr, LoopInfo *LI = nullptr);
 
 /// Sets the unwind edge of an instruction to a particular successor.
 LLVM_ABI void setUnwindEdgeTo(Instruction *TI, BasicBlock *Succ);
@@ -575,18 +576,6 @@ inline void SplitBlockAndInsertIfThenElse(Value *Cond, Instruction *SplitBefore,
 /// PHINode for the induction variable (i.e. "i" above).
 LLVM_ABI std::pair<Instruction *, Value *>
 SplitBlockAndInsertSimpleForLoop(Value *End, BasicBlock::iterator SplitBefore);
-
-/// Utility function for performing a given action on each lane of a vector
-/// with \p EC elements.  To simplify porting legacy code, this defaults to
-/// unrolling the implied loop for non-scalable element counts, but this is
-/// not considered to be part of the contract of this routine, and is
-/// expected to change in the future. The callback takes as arguments an
-/// IRBuilder whose insert point is correctly set for instantiating the
-/// given index, and a value which is (at runtime) the index to access.
-/// This index *may* be a constant.
-LLVM_ABI void SplitBlockAndInsertForEachLane(
-    ElementCount EC, Type *IndexTy, BasicBlock::iterator InsertBefore,
-    std::function<void(IRBuilderBase &, Value *)> Func);
 
 /// Utility function for performing a given action on each lane of a vector
 /// with \p EVL effective length. EVL is assumed > 0. To simplify porting legacy

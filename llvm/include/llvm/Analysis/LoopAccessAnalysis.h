@@ -14,6 +14,7 @@
 #ifndef LLVM_ANALYSIS_LOOPACCESSANALYSIS_H
 #define LLVM_ANALYSIS_LOOPACCESSANALYSIS_H
 
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/IR/DiagnosticInfo.h"
@@ -601,6 +602,8 @@ public:
     Checks.clear();
     DiffChecks.clear();
     CheckingGroups.clear();
+    UnknownDepPtrPairs.clear();
+    UnknownDepCands = {};
   }
 
   /// Insert a pointer and calculate the start and end SCEVs.
@@ -657,6 +660,13 @@ public:
 
   /// Information about the pointers that may require checking.
   SmallVector<PointerInfo, 2> Pointers;
+
+  /// DepCands classes erased on retry due to unknown dependences. Pointers in
+  /// the same class only need checking if they are in UnknownDepPtrPairs.
+  MemoryDepChecker::DepCandidates UnknownDepCands;
+
+  /// Pointer pairs with unknown dependences, in both orders.
+  DenseSet<std::pair<const Value *, const Value *>> UnknownDepPtrPairs;
 
   /// Holds a partitioning of pointers into "check groups".
   SmallVector<RuntimeCheckingPtrGroup, 2> CheckingGroups;
@@ -936,8 +946,8 @@ LLVM_ABI const SCEV *replaceSymbolicStrideSCEV(
 
 /// If \p AR is an affine AddRec for \p Lp with a constant step, return the
 /// step in units of \p AccessTy's allocation size. Returns std::nullopt if the
-/// step is not constant, does not divide the access size, or \p AccessTy is a
-/// scalable vector. \p Ptr is only used for debug output and may be null.
+/// step is not constant, does not divide the access size, or \p AccessTy has a
+/// scalable size. \p Ptr is only used for debug output and may be null.
 LLVM_ABI std::optional<int64_t>
 getStrideFromAddRec(const SCEVAddRecExpr *AR, const Loop *Lp, Type *AccessTy,
                     Value *Ptr, PredicatedScalarEvolution &PSE);
