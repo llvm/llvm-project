@@ -2418,7 +2418,7 @@ def : Pat<(xor (vt LSX128:$vj), (vt LSX128:$vk)),
           (VXOR_V LSX128:$vj, LSX128:$vk)>;
 // VNOR_V
 foreach vt = [v16i8, v8i16, v4i32, v2i64] in
-def : Pat<(vnot (or (vt LSX128:$vj), (vt LSX128:$vk))),
+def : Pat<(not (or (vt LSX128:$vj), (vt LSX128:$vk))),
           (VNOR_V LSX128:$vj, LSX128:$vk)>;
 // VANDN_V
 foreach vt = [v16i8, v8i16, v4i32, v2i64] in
@@ -2426,7 +2426,7 @@ def : Pat<(loongarch_vandn (vt LSX128:$vj), (vt LSX128:$vk)),
           (VANDN_V LSX128:$vj, LSX128:$vk)>;
 // VORN_V
 foreach vt = [v16i8, v8i16, v4i32, v2i64] in
-def : Pat<(or (vt LSX128:$vj), (vt (vnot LSX128:$vk))),
+def : Pat<(or (vt LSX128:$vj), (vt (not LSX128:$vk))),
           (VORN_V LSX128:$vj, LSX128:$vk)>;
 
 // VANDI_B
@@ -2448,10 +2448,10 @@ foreach vt = [v8i16, v4i32, v2i64] in
 def : Pat<(xor (vt LSX128:$vj), (vt (vsplat_i8_uimm8 grlenimm:$imm))),
           (VXORI_B LSX128:$vj, grlenimm:$imm)>;
 // VNORI_B
-def : Pat<(vnot (or (v16i8 LSX128:$vj), (v16i8 (SplatPat_uimm8 uimm8:$imm)))),
+def : Pat<(not (or (v16i8 LSX128:$vj), (v16i8 (SplatPat_uimm8 uimm8:$imm)))),
           (VNORI_B LSX128:$vj, uimm8:$imm)>;
 foreach vt = [v8i16, v4i32, v2i64] in
-def : Pat<(vnot (or (vt LSX128:$vj), (vt (vsplat_i8_uimm8 grlenimm:$imm)))),
+def : Pat<(not (or (vt LSX128:$vj), (vt (vsplat_i8_uimm8 grlenimm:$imm)))),
           (VNORI_B LSX128:$vj, grlenimm:$imm)>;
 
 // VBSLL_V
@@ -2509,10 +2509,10 @@ defm : PatVrW<loongarch_vexth, "VEXTH">;
 defm : PatVrWU<loongarch_vexth_u, "VEXTH">;
 
 // VCLO_{B/H/W/D}
-def : Pat<(ctlz (vnot v16i8:$vj)), (VCLO_B v16i8:$vj)>;
-def : Pat<(ctlz (vnot v8i16:$vj)), (VCLO_H v8i16:$vj)>;
-def : Pat<(ctlz (vnot v4i32:$vj)), (VCLO_W v4i32:$vj)>;
-def : Pat<(ctlz (vnot v2i64:$vj)), (VCLO_D v2i64:$vj)>;
+def : Pat<(ctlz (not v16i8:$vj)), (VCLO_B v16i8:$vj)>;
+def : Pat<(ctlz (not v8i16:$vj)), (VCLO_H v8i16:$vj)>;
+def : Pat<(ctlz (not v4i32:$vj)), (VCLO_W v4i32:$vj)>;
+def : Pat<(ctlz (not v2i64:$vj)), (VCLO_D v2i64:$vj)>;
 
 // VCLZ_{B/H/W/D}
 defm : PatVr<ctlz, "VCLZ">;

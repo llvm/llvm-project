@@ -977,9 +977,9 @@ let Predicates = [UseHVX] in {
   def: Pat<(VecQ16 (qfalse)), (PS_qfalse)>;
   def: Pat<(VecQ32 (qfalse)), (PS_qfalse)>;
 
-  def: Pat<(vnot  HQ8:$Qs), (V6_pred_not HvxQR:$Qs)>;
-  def: Pat<(vnot HQ16:$Qs), (V6_pred_not HvxQR:$Qs)>;
-  def: Pat<(vnot HQ32:$Qs), (V6_pred_not HvxQR:$Qs)>;
+  def: Pat<(not  HQ8:$Qs), (V6_pred_not HvxQR:$Qs)>;
+  def: Pat<(not HQ16:$Qs), (V6_pred_not HvxQR:$Qs)>;
+  def: Pat<(not HQ32:$Qs), (V6_pred_not HvxQR:$Qs)>;
   def: Pat<(qnot  HQ8:$Qs), (V6_pred_not HvxQR:$Qs)>;
   def: Pat<(qnot HQ16:$Qs), (V6_pred_not HvxQR:$Qs)>;
   def: Pat<(qnot HQ32:$Qs), (V6_pred_not HvxQR:$Qs)>;

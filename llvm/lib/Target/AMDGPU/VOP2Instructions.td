@@ -1297,9 +1297,9 @@ multiclass XNor_Pats<ValueType vt, SDPatternOperator not_op> {
 
 defm : XNor_Pats<i32, not>;
 
-// vnot looks through the bitcast of the constant in a promoted v2i16 operation.
-foreach vt = [i32, v2i16] in
-  defm : XNor_Pats<vt, vnot>;
+let GISelShouldIgnore = 1 in
+defm : XNor_Pats<i32, not_splat>;
+defm : XNor_Pats<v2i16, not>;
 
 def : GCNPat<
   (i64 (DivergentUnaryFrag<not> (xor_oneuse i64:$src0, i64:$src1))),

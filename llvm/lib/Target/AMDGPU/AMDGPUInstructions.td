@@ -272,8 +272,11 @@ def or_oneuse : HasOneUseBinOp<or>;
 def xor_oneuse : HasOneUseBinOp<xor>;
 } // Properties = [SDNPCommutative, SDNPAssociative]
 
-def not_oneuse  : HasOneUseUnaryOp<not>;
-def vnot_oneuse : HasOneUseUnaryOp<vnot>;
+def not_oneuse : HasOneUseUnaryOp<not>;
+
+// The all-ones operand of a promoted v2i16 NOT can still be a bitcast of a
+// vector splat. SelectionDAG looks through the bitcast in immAllOnesV.
+def not_splat : PatFrag<(ops node:$in), (xor node:$in, immAllOnesV)>;
 
 def add_oneuse : HasOneUseBinOp<add>;
 def sub_oneuse : HasOneUseBinOp<sub>;
