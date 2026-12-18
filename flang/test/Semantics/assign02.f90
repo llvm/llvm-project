@@ -92,6 +92,42 @@ contains
     q => y
   end
 
+  ! C1020 with CHARACTER targets and coarray subobjects
+  subroutine s5a
+    type tc
+      character(10) :: c
+      integer :: i
+    end type
+    type(tc), target, save :: x[*]
+    type(tc), target, volatile, save :: y[*]
+    character(10), target, volatile, save :: z(10)[*]
+    character(10), pointer :: pc
+    character(10), pointer, volatile :: qc
+    character(:), pointer :: pd
+    character(10), pointer :: pa(:)
+    character(10), pointer, volatile :: qa(:)
+    integer, pointer :: pi
+    integer, pointer, volatile :: qi
+    pc => x%c
+    !ERROR: Pointer may not be VOLATILE when target is a non-VOLATILE coarray
+    qc => x%c
+    !ERROR: Pointer must be VOLATILE when target is a VOLATILE coarray
+    !ERROR: VOLATILE target associated with non-VOLATILE pointer [-Wnon-volatile-pointer-to-volatile]
+    pc => y%c
+    qc => y%c
+    !ERROR: Pointer must be VOLATILE when target is a VOLATILE coarray
+    !ERROR: VOLATILE target associated with non-VOLATILE pointer [-Wnon-volatile-pointer-to-volatile]
+    pi => y%i
+    qi => y%i
+    !ERROR: Pointer must be VOLATILE when target is a VOLATILE coarray
+    !ERROR: VOLATILE target associated with non-VOLATILE pointer [-Wnon-volatile-pointer-to-volatile]
+    pd => z(1)(2:3)
+    !ERROR: Pointer must be VOLATILE when target is a VOLATILE coarray
+    !ERROR: VOLATILE target associated with non-VOLATILE pointer [-Wnon-volatile-pointer-to-volatile]
+    pa => z(2:3)
+    qa => z(2:3)
+  end
+
   ! C1021, C1023
   subroutine s6
     real, target :: x
