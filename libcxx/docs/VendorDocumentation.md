@@ -186,21 +186,6 @@ ship the IANA time zone database. When time zones are not supported,
 time zone support in `<chrono>` will be disabled.
 :::
 
-:::{option} LIBCXX_INSTALL_LIBRARY_DIR:PATH
-**Default**: `lib${LIBCXX_LIBDIR_SUFFIX}`
-
-Path where built libc++ libraries should be installed. If a relative path,
-relative to `CMAKE_INSTALL_PREFIX`.
-:::
-
-:::{option} LIBCXX_INSTALL_INCLUDE_TARGET_DIR:PATH
-**Default**: `include/c++/v1` or
-`include/${LLVM_DEFAULT_TARGET_TRIPLE}/c++/v1`
-
-Path where target-specific libc++ headers should be installed. If a relative
-path, relative to `CMAKE_INSTALL_PREFIX`.
-:::
-
 :::{option} LIBCXX_SHARED_OUTPUT_NAME:STRING
 **Default**: `c++`
 

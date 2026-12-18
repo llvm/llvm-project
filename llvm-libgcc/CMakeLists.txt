@@ -58,34 +58,6 @@ if(HAVE_LIBUNWIND)
 endif()
 
 #===============================================================================
-# Configure System
-#===============================================================================
-
-# TODO: Use common runtimes infrastructure for output and install paths
-if(LLVM_ENABLE_PER_TARGET_RUNTIME_DIR AND NOT APPLE)
-  set(TARGET_SUBDIR ${LLVM_DEFAULT_TARGET_TRIPLE})
-  if(LLVM_LIBGCC_LIBDIR_SUBDIR)
-    string(APPEND TARGET_SUBDIR /${LLVM_LIBGCC_LIBDIR_SUBDIR})
-  endif()
-  set(LLVM_LIBGCC_LIBRARY_DIR ${LLVM_LIBRARY_OUTPUT_INTDIR}/${TARGET_SUBDIR})
-  set(LLVM_LIBGCC_INSTALL_LIBRARY_DIR lib${LLVM_LIBDIR_SUFFIX}/${TARGET_SUBDIR} CACHE PATH
-      "Path where built llvm-libgcc libraries should be installed.")
-  unset(TARGET_SUBDIR)
-else()
-  if(LLVM_LIBRARY_OUTPUT_INTDIR)
-    set(LLVM_LIBGCC_LIBRARY_DIR ${LLVM_LIBRARY_OUTPUT_INTDIR})
-  else()
-    set(LLVM_LIBGCC_LIBRARY_DIR ${CMAKE_BINARY_DIR}/lib${LLVM_LIBGCC_LIBDIR_SUFFIX})
-  endif()
-  set(LLVM_LIBGCC_INSTALL_LIBRARY_DIR lib${LLVM_LIBGCC_LIBDIR_SUFFIX} CACHE PATH
-      "Path where built llvm-libgcc libraries should be installed.")
-endif()
-
-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${LLVM_LIBGCC_LIBRARY_DIR})
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${LLVM_LIBGCC_LIBRARY_DIR})
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${LLVM_LIBGCC_LIBRARY_DIR})
-
-#===============================================================================
 # Build libraries
 #===============================================================================
 
@@ -144,17 +116,17 @@ add_custom_target(llvm-libgcc ALL
 )
 
 install(TARGETS unwind_shared unwind_static
-  LIBRARY DESTINATION ${LLVM_LIBGCC_INSTALL_LIBRARY_DIR} COMPONENT llvm-libgcc
-  ARCHIVE DESTINATION ${LLVM_LIBGCC_INSTALL_LIBRARY_DIR} COMPONENT llvm-libgcc
+  LIBRARY DESTINATION ${RUNTIMES_INSTALL_LIBRARY_DIR} COMPONENT llvm-libgcc
+  ARCHIVE DESTINATION ${RUNTIMES_INSTALL_LIBRARY_DIR} COMPONENT llvm-libgcc
   RUNTIME DESTINATION ${LLVM_LIBGCC_INSTALL_RUNTIME_DIR} COMPONENT llvm-libgcc)
 
 install(TARGETS clang_rt.builtins-${COMPILER_RT_DEFAULT_TARGET_ARCH}
-  LIBRARY DESTINATION ${LLVM_LIBGCC_INSTALL_LIBRARY_DIR}/${install_dir_builtins} COMPONENT llvm-libgcc
-  ARCHIVE DESTINATION ${LLVM_LIBGCC_INSTALL_LIBRARY_DIR}/${install_dir_builtins} COMPONENT llvm-libgcc
+  LIBRARY DESTINATION ${RUNTIMES_INSTALL_LIBRARY_DIR}/${install_dir_builtins} COMPONENT llvm-libgcc
+  ARCHIVE DESTINATION ${RUNTIMES_INSTALL_LIBRARY_DIR}/${install_dir_builtins} COMPONENT llvm-libgcc
   RUNTIME DESTINATION ${LLVM_LIBGCC_INSTALL_RUNTIME_DIR}/${install_dir_builtins} COMPONENT llvm-libgcc)
 
 foreach(VAR libgcc.a libgcc_eh.a libgcc_s.so.1.0 libgcc_s.so.1 libgcc_s.so)
   install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${VAR}
-    DESTINATION ${LLVM_LIBGCC_INSTALL_LIBRARY_DIR}
+    DESTINATION ${RUNTIMES_INSTALL_LIBRARY_DIR}
     COMPONENT llvm-libgcc)
 endforeach()

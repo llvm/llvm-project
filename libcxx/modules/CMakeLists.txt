@@ -141,19 +141,19 @@ set(LIBCXX_MODULE_STD_COMPAT_SOURCES
 # TODO MODULES the CMakeLists.txt in the build directory is only temporary.
 # This allows using as available in the build directory. Once build systems
 # have proper support for the installed files this will be removed.
-if ("${LIBCXX_GENERATED_INCLUDE_DIR}" STREQUAL "${LIBCXX_GENERATED_INCLUDE_TARGET_DIR}")
+if ("${RUNTIMES_GENERATED_INCLUDE_DIR}" STREQUAL "${RUNTIMES_GENERATED_INCLUDE_TARGET_DIR}")
   # This typically happens when the target is not installed.
-  set(LIBCXX_CONFIGURED_INCLUDE_DIRS "${LIBCXX_GENERATED_INCLUDE_DIR}")
+  set(LIBCXX_CONFIGURED_INCLUDE_DIRS "${RUNTIMES_GENERATED_INCLUDE_DIR}")
 else()
   # It's important that the arch directory be included first so that its header files
   # which interpose on the default include dir be included instead of the default ones.
   set(LIBCXX_CONFIGURED_INCLUDE_DIRS
-    "${LIBCXX_GENERATED_INCLUDE_TARGET_DIR};${LIBCXX_GENERATED_INCLUDE_DIR}"
+    "${RUNTIMES_GENERATED_INCLUDE_TARGET_DIR}/c++/v1;${RUNTIMES_GENERATED_INCLUDE_DIR}"
   )
 endif()
 configure_file(
   "CMakeLists.txt.in"
-  "${LIBCXX_GENERATED_MODULE_DIR}/CMakeLists.txt"
+  "${RUNTIMES_GENERATED_MODULE_DIR}/c++/v1/CMakeLists.txt"
   @ONLY
 )
 
@@ -167,7 +167,7 @@ endforeach()
 
 configure_file(
   "std.cppm.in"
-  "${LIBCXX_GENERATED_MODULE_DIR}/std.cppm"
+  "${RUNTIMES_GENERATED_MODULE_DIR}/c++/v1/std.cppm"
   @ONLY
 )
 
@@ -181,17 +181,17 @@ endforeach()
 
 configure_file(
   "std.compat.cppm.in"
-  "${LIBCXX_GENERATED_MODULE_DIR}/std.compat.cppm"
+  "${RUNTIMES_GENERATED_MODULE_DIR}/c++/v1/std.compat.cppm"
   @ONLY
 )
 
 set(_all_modules)
-list(APPEND _all_modules "${LIBCXX_GENERATED_MODULE_DIR}/CMakeLists.txt")
-list(APPEND _all_modules "${LIBCXX_GENERATED_MODULE_DIR}/std.cppm")
-list(APPEND _all_modules "${LIBCXX_GENERATED_MODULE_DIR}/std.compat.cppm")
+list(APPEND _all_modules "${RUNTIMES_GENERATED_MODULE_DIR}/c++/v1/CMakeLists.txt")
+list(APPEND _all_modules "${RUNTIMES_GENERATED_MODULE_DIR}/c++/v1/std.cppm")
+list(APPEND _all_modules "${RUNTIMES_GENERATED_MODULE_DIR}/c++/v1/std.compat.cppm")
 foreach(file ${LIBCXX_MODULE_STD_SOURCES} ${LIBCXX_MODULE_STD_COMPAT_SOURCES})
   set(src "${CMAKE_CURRENT_SOURCE_DIR}/${file}")
-  set(dst "${LIBCXX_GENERATED_MODULE_DIR}/${file}")
+  set(dst "${RUNTIMES_GENERATED_MODULE_DIR}/c++/v1/${file}")
   add_custom_command(OUTPUT ${dst}
     DEPENDS ${src}
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${src} ${dst}
@@ -212,7 +212,7 @@ if("${CMAKE_INSTALL_PREFIX}" STREQUAL "")
 else()
   set(BASE_DIRECTORY ${CMAKE_INSTALL_PREFIX})
 endif()
-cmake_path(ABSOLUTE_PATH LIBCXX_INSTALL_LIBRARY_DIR
+cmake_path(ABSOLUTE_PATH RUNTIMES_INSTALL_LIBRARY_DIR
   BASE_DIRECTORY ${BASE_DIRECTORY}
   OUTPUT_VARIABLE ABS_LIBRARY_DIR)
 cmake_path(ABSOLUTE_PATH LIBCXX_INSTALL_MODULES_DIR
@@ -223,7 +223,7 @@ file(RELATIVE_PATH LIBCXX_MODULE_RELATIVE_PATH
   ${ABS_MODULES_DIR})
 configure_file(
   "modules.json.in"
-  "${LIBCXX_LIBRARY_DIR}/libc++.modules.json"
+  "${RUNTIMES_LIBRARY_DIR}/libc++.modules.json"
   @ONLY
 )
 
@@ -243,8 +243,8 @@ if (LIBCXX_INSTALL_MODULES)
 
   # Install the generated module files.
   install(FILES
-      "${LIBCXX_GENERATED_MODULE_DIR}/std.cppm"
-      "${LIBCXX_GENERATED_MODULE_DIR}/std.compat.cppm"
+      "${RUNTIMES_GENERATED_MODULE_DIR}/c++/v1/std.cppm"
+      "${RUNTIMES_GENERATED_MODULE_DIR}/c++/v1/std.compat.cppm"
     DESTINATION "${LIBCXX_INSTALL_MODULES_DIR}"
     COMPONENT cxx-modules
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
@@ -252,8 +252,8 @@ if (LIBCXX_INSTALL_MODULES)
 
   # Install the module manifest.
   install(FILES
-      "${LIBCXX_LIBRARY_DIR}/libc++.modules.json"
-    DESTINATION "${LIBCXX_INSTALL_LIBRARY_DIR}"
+      "${RUNTIMES_LIBRARY_DIR}/libc++.modules.json"
+    DESTINATION "${RUNTIMES_INSTALL_LIBRARY_DIR}"
     COMPONENT cxx-modules
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
   )
