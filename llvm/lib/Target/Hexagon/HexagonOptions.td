@@ -509,12 +509,14 @@ defm : ValueField<"hexagon-loop-edge-threshold", "uint32_t", "7500",
   "Set hexagon loop align edge threshold">;
 
 // HexagonBitSimplify.cpp
+defm : BoolField<"hexagon-hexbit-keep-tied", "true",
+  "Preserve subregisters in tied operands">;
+defm : ValueField<"hexagon-hexbit-registerset-limit", "unsigned", "1000",
+  "Maximum number of registers kept in a register set before the oldest is dropped">;
 defm : BoolField<"hexagon-hexbit-extract", "true",
   "Generate extract instructions">;
 defm : BoolField<"hexagon-hexbit-bitsplit", "true",
   "Generate bitsplit instructions">;
-defm : OptionalValueField<"hexagon-hexbit-max-extract", "unsigned", "">;
-defm : OptionalValueField<"hexagon-hexbit-max-bitsplit", "unsigned", "">;
 
 // HexagonISelDAGToDAG.cpp
 defm : BoolField<"hexagon-isel-rebalance-addr", "true",
@@ -598,6 +600,10 @@ defm : BoolField<"hexagon-trace-hex-vector-stores-only", "false",
 defm : ValueField<"hexagon-vextract-threshold", "unsigned", "1",
   "Threshold for triggering vextract replacement">;
 
+// HexagonVectorLoopCarriedReuse.cpp
+defm : ValueField<"hexagon-vlcr-iteration-lim", "int", "2",
+  "Maximum distance of loop carried dependences that are handled">;
+
 // TODO: Remove the old spellings after 2027-05.
 def : AliasOf<"constant-loads-to-imm", "hexagon-constant-loads-to-imm">;
 def : AliasOf<"disable-hexagon-dealloc-ret", "hexagon-dealloc-ret=false">;
@@ -667,8 +673,8 @@ def : AliasOf<"extract-cutoff", "hexagon-extract-cutoff">;
 def : AliasOf<"extract-nosr0", "hexagon-enable-extract-offset0=false">;
 def : AliasOf<"hexbit-bitsplit", "hexagon-hexbit-bitsplit">;
 def : AliasOf<"hexbit-extract", "hexagon-hexbit-extract">;
-def : AliasOf<"hexbit-max-bitsplit", "hexagon-hexbit-max-bitsplit">;
-def : AliasOf<"hexbit-max-extract", "hexagon-hexbit-max-extract">;
+def : AliasOf<"hexbit-keep-tied", "hexagon-hexbit-keep-tied">;
+def : AliasOf<"hexbit-registerset-limit", "hexagon-hexbit-registerset-limit">;
 def : AliasOf<"hsdr-no-mem", "hexagon-enable-hsdr-mem=false">;
 def : AliasOf<"hsdr-split-all", "hexagon-hsdr-split-all">;
 def : AliasOf<"hvc-dump-module", "hexagon-hvc-dump-module">;

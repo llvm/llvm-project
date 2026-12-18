@@ -23,6 +23,7 @@ namespace {
 
 class HexagonLoopAlign : public MachineFunctionPass {
   const HexagonSubtarget *HST = nullptr;
+  const HexagonOptions *CLOpts = nullptr;
   const TargetMachine *HTM = nullptr;
   const HexagonInstrInfo *HII = nullptr;
 
@@ -78,23 +79,23 @@ bool HexagonLoopAlign::shouldBalignLoop(MachineBasicBlock &BB,
   });
 
   unsigned LimitUB = 0;
-  unsigned LimitBndl = HST->getCLOpts().loop_bundle_align_limit;
+  unsigned LimitBndl = CLOpts->loop_bundle_align_limit;
   // The conditions in the order of priority.
   if (HST->isTinyCore()) {
-    LimitUB = HST->getCLOpts().tiny_loop_align_limit_ub;
-    LimitBndl = HST->getCLOpts().tiny_loop_bundle_align_limit;
+    LimitUB = CLOpts->tiny_loop_align_limit_ub;
+    LimitBndl = CLOpts->tiny_loop_bundle_align_limit;
   } else if (isVec)
-    LimitUB = HST->getCLOpts().hvx_loop_align_limit_ub;
+    LimitUB = CLOpts->hvx_loop_align_limit_ub;
   else if (AboveThres)
-    LimitUB = HST->getCLOpts().loop_align_limit_ub;
+    LimitUB = CLOpts->loop_align_limit_ub;
 
   // if the upper bound is not set to a value, implies we didn't meet
   // the criteria.
   if (LimitUB == 0)
     return false;
 
-  return InstCnt >= HST->getCLOpts().loop_align_limit_lb &&
-         InstCnt <= LimitUB && BndlCnt <= LimitBndl;
+  return InstCnt >= CLOpts->loop_align_limit_lb && InstCnt <= LimitUB &&
+         BndlCnt <= LimitBndl;
 }
 
 bool HexagonLoopAlign::isSingleLoop(MachineBasicBlock &MBB) {
@@ -121,8 +122,7 @@ bool HexagonLoopAlign::attemptToBalignSmallLoop(MachineFunction &MF,
     dbgs() << "\tedge with freq(" << EdgeFreq.getFrequency() << ")\n";
   });
 
-  bool AboveThres =
-      EdgeFreq.getFrequency() > HST->getCLOpts().loop_edge_threshold;
+  bool AboveThres = EdgeFreq.getFrequency() > CLOpts->loop_edge_threshold;
   if (shouldBalignLoop(MBB, AboveThres)) {
     // We found a loop, change its alignment to be 32 (5).
     MBB.setAlignment(llvm::Align(1 << 5));
@@ -137,12 +137,13 @@ bool HexagonLoopAlign::attemptToBalignSmallLoop(MachineFunction &MF,
 bool HexagonLoopAlign::runOnMachineFunction(MachineFunction &MF) {
 
   HST = &MF.getSubtarget<HexagonSubtarget>();
+  CLOpts = &HST->getCLOpts();
   HII = HST->getInstrInfo();
   HTM = &MF.getTarget();
 
   if (skipFunction(MF.getFunction()))
     return false;
-  if (!HST->getCLOpts().enable_loop_align)
+  if (!CLOpts->enable_loop_align)
     return false;
 
   // This optimization is performed at

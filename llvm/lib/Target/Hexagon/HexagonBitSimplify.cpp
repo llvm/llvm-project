@@ -28,33 +28,31 @@
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/DebugCounter.h"
 #include "llvm/Support/raw_ostream.h"
 
 #define DEBUG_TYPE "hexbit"
 
 using namespace llvm;
 
-static cl::opt<bool>
-    PreserveTiedOps("hexagon-hexbit-keep-tied", cl::Hidden, cl::init(true),
-                    cl::desc("Preserve subregisters in tied operands"));
-// TODO: Remove the old spelling after 2027-06.
-static cl::alias PreserveTiedOpsOld("hexbit-keep-tied",
-                                    cl::aliasopt(PreserveTiedOps));
-static unsigned CountExtract = 0;
-static unsigned CountBitSplit = 0;
+DEBUG_COUNTER(ExtractCounter, "hexbit-extract",
+              "Controls which extract transformations are applied");
+DEBUG_COUNTER(BitSplitCounter, "hexbit-bitsplit",
+              "Controls which bitsplit transformations are applied");
 
-static cl::opt<unsigned> RegisterSetLimit("hexagon-hexbit-registerset-limit",
-                                          cl::Hidden, cl::init(1000));
-// TODO: Remove the old spelling after 2027-06.
-static cl::alias RegisterSetLimitOld("hexbit-registerset-limit",
-                                     cl::aliasopt(RegisterSetLimit));
+static unsigned getRegisterSetLimit(const MachineFunction &MF) {
+  return MF.getSubtarget<HexagonSubtarget>()
+      .getCLOpts()
+      .hexbit_registerset_limit;
+}
 
 namespace {
 
   // Set of virtual registers, based on BitVector.
   struct RegisterSet {
-    RegisterSet() = default;
-    explicit RegisterSet(unsigned s, bool t = false) : Bits(s, t) {}
+    explicit RegisterSet(unsigned Limit) : Limit(Limit) {}
+    RegisterSet(unsigned Limit, unsigned Size, bool Fill = false)
+        : Bits(Size, Fill), Limit(Limit) {}
     RegisterSet(const RegisterSet &RS) = default;
 
     void clear() {
@@ -87,7 +85,7 @@ namespace {
       Bits.set(Idx);
       if (!Exists) {
         LRU.push_back(Idx);
-        if (LRU.size() > RegisterSetLimit) {
+        if (LRU.size() > Limit) {
           unsigned T = LRU.front();
           Bits.reset(T);
           LRU.pop_front();
@@ -144,6 +142,7 @@ namespace {
   private:
     BitVector Bits;
     std::deque<unsigned> LRU;
+    unsigned Limit;
 
     void ensure(unsigned Idx) {
       if (Bits.size() <= Idx)
@@ -271,7 +270,7 @@ bool HexagonBitSimplify::visitBlock(MachineBasicBlock &B, Transformation &T,
   if (T.TopDown)
     Changed = T.processBlock(B, AVs);
 
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*B.getParent()));
   for (auto &I : B)
     getInstrDefs(I, Defs);
   RegisterSet NewAVs = AVs;
@@ -995,7 +994,10 @@ bool HexagonBitSimplify::isTransparentCopy(const BitTracker::RegisterRef &RD,
 
 bool HexagonBitSimplify::hasTiedUse(unsigned Reg, MachineRegisterInfo &MRI,
       unsigned NewSub) {
-  if (!PreserveTiedOps)
+  if (!MRI.getMF()
+           .getSubtarget<HexagonSubtarget>()
+           .getCLOpts()
+           .hexbit_keep_tied)
     return false;
   return llvm::any_of(MRI.use_operands(Reg),
                       [NewSub] (const MachineOperand &Op) -> bool {
@@ -1255,7 +1257,7 @@ bool RedundantInstrElimination::isLossyShiftRight(const MachineInstr &MI,
 // wise, it returns true and sets the corresponding bits in Bits.
 bool RedundantInstrElimination::computeUsedBits(unsigned Reg, BitVector &Bits) {
   BitVector Used(Bits.size());
-  RegisterSet Visited;
+  RegisterSet Visited(getRegisterSetLimit(MRI.getMF()));
   std::vector<unsigned> Pending;
   Pending.push_back(Reg);
 
@@ -1519,7 +1521,7 @@ bool ConstGeneration::processBlock(MachineBasicBlock &B, const RegisterSet&) {
   if (!BT.reached(&B))
     return false;
   bool Changed = false;
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*B.getParent()));
 
   for (auto I = B.begin(), E = B.end(); I != E; ++I) {
     if (isTfrConst(*I))
@@ -1556,8 +1558,9 @@ namespace {
   class CopyGeneration : public Transformation {
   public:
     CopyGeneration(BitTracker &bt, const HexagonInstrInfo &hii,
-        const HexagonRegisterInfo &hri, MachineRegisterInfo &mri)
-      : Transformation(true), HII(hii), HRI(hri), MRI(mri), BT(bt) {}
+                   const HexagonRegisterInfo &hri, MachineRegisterInfo &mri)
+        : Transformation(true), HII(hii), HRI(hri), MRI(mri), BT(bt),
+          Forbidden(getRegisterSetLimit(mri.getMF())) {}
 
     bool processBlock(MachineBasicBlock &B, const RegisterSet &AVs) override;
 
@@ -1647,7 +1650,7 @@ bool CopyGeneration::processBlock(MachineBasicBlock &B,
     return false;
   RegisterSet AVB(AVs);
   bool Changed = false;
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*B.getParent()));
 
   for (auto I = B.begin(), E = B.end(); I != E; ++I, AVB.insert(Defs)) {
     Defs.clear();
@@ -2234,11 +2237,6 @@ bool BitSimplification::genBitSplit(MachineInstr *MI,
       const RegisterSet &AVs) {
   if (!CLOpts.hexbit_bitsplit)
     return false;
-  if (CLOpts.hexbit_max_bitsplit) {
-    if (CountBitSplit >= *CLOpts.hexbit_max_bitsplit)
-      return false;
-  }
-
   unsigned Opc = MI->getOpcode();
   switch (Opc) {
     case Hexagon::A4_bitsplit:
@@ -2320,8 +2318,8 @@ bool BitSimplification::genBitSplit(MachineInstr *MI,
       continue;
 
     // Generate bitsplit where S is defined.
-    if (CLOpts.hexbit_max_bitsplit)
-      CountBitSplit++;
+    if (!DebugCounter::shouldExecute(BitSplitCounter))
+      return false;
     MachineInstr *DefS = MRI.getVRegDef(S);
     assert(DefS != nullptr);
     DebugLoc DL = DefS->getDebugLoc();
@@ -2447,11 +2445,8 @@ bool BitSimplification::simplifyExtractLow(MachineInstr *MI,
       const RegisterSet &AVs) {
   if (!CLOpts.hexbit_extract)
     return false;
-  if (CLOpts.hexbit_max_extract) {
-    if (CountExtract >= *CLOpts.hexbit_max_extract)
-      return false;
-    CountExtract++;
-  }
+  if (!DebugCounter::shouldExecute(ExtractCounter))
+    return false;
 
   unsigned W = RC.width();
   unsigned RW = W;
@@ -2760,7 +2755,7 @@ bool BitSimplification::processBlock(MachineBasicBlock &B,
     return false;
   bool Changed = false;
   RegisterSet AVB = AVs;
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*B.getParent()));
 
   for (auto I = B.begin(), E = B.end(); I != E; ++I, AVB.insert(Defs)) {
     MachineInstr *MI = &*I;
@@ -2837,11 +2832,11 @@ bool HexagonBitSimplify::runOnMachineFunction(MachineFunction &MF) {
 
   MachineBasicBlock &Entry = MF.front();
 
-  RegisterSet AIG;  // Available registers for IG.
+  RegisterSet AIG(getRegisterSetLimit(MF)); // Available registers for IG.
   ConstGeneration ImmG(BT, HII, MRI);
   Changed |= visitBlock(Entry, ImmG, AIG);
 
-  RegisterSet ARE;  // Available registers for RIE.
+  RegisterSet ARE(getRegisterSetLimit(MF)); // Available registers for RIE.
   RedundantInstrElimination RIE(BT, HII, HRI, MRI);
   bool Ried = visitBlock(Entry, RIE, ARE);
   if (Ried) {
@@ -2849,18 +2844,18 @@ bool HexagonBitSimplify::runOnMachineFunction(MachineFunction &MF) {
     BT.run();
   }
 
-  RegisterSet ACG;  // Available registers for CG.
+  RegisterSet ACG(getRegisterSetLimit(MF)); // Available registers for CG.
   CopyGeneration CopyG(BT, HII, HRI, MRI);
   Changed |= visitBlock(Entry, CopyG, ACG);
 
-  RegisterSet ACP;  // Available registers for CP.
+  RegisterSet ACP(getRegisterSetLimit(MF)); // Available registers for CP.
   CopyPropagation CopyP(HRI, MRI);
   Changed |= visitBlock(Entry, CopyP, ACP);
 
   Changed = DeadCodeElimination(MF, *MDT).run() || Changed;
 
   BT.run();
-  RegisterSet ABS;  // Available registers for BS.
+  RegisterSet ABS(getRegisterSetLimit(MF)); // Available registers for BS.
   BitSimplification BitS(BT, *MDT, HII, HRI, MRI, MF);
   Changed |= visitBlock(Entry, BitS, ABS);
 
@@ -3008,7 +3003,7 @@ HexagonLoopRescheduling::PhiInfo::PhiInfo(MachineInstr &P,
 }
 
 unsigned HexagonLoopRescheduling::getDefReg(const MachineInstr *MI) {
-  RegisterSet Defs;
+  RegisterSet Defs(getRegisterSetLimit(*MI->getParent()->getParent()));
   HBS::getInstrDefs(*MI, Defs);
   if (Defs.count() != 1)
     return 0;
@@ -3203,7 +3198,7 @@ bool HexagonLoopRescheduling::processLoop(LoopCand &C) {
     if (MI.isPHI())
       break;
 
-    RegisterSet Defs;
+    RegisterSet Defs(getRegisterSetLimit(MRI->getMF()));
     HBS::getInstrDefs(MI, Defs);
     if (Defs.count() != 1)
       continue;
@@ -3262,14 +3257,14 @@ bool HexagonLoopRescheduling::processLoop(LoopCand &C) {
     InstrGroup G;
     G.Ins.push_back(SI);
     G.Out.Reg = getDefReg(SI);
-    RegisterSet Inputs;
+    RegisterSet Inputs(getRegisterSetLimit(MRI->getMF()));
     HBS::getInstrUses(*SI, Inputs);
 
     for (unsigned j = i+1; j < n; ++j) {
       MachineInstr *MI = ShufIns[j];
       if (MI == nullptr)
         continue;
-      RegisterSet Defs;
+      RegisterSet Defs(getRegisterSetLimit(MRI->getMF()));
       HBS::getInstrDefs(*MI, Defs);
       // If this instruction does not define any pending inputs, skip it.
       if (!Defs.intersects(Inputs))
