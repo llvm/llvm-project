@@ -99,8 +99,8 @@ LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
 // Contract for HaystackPolicy:
 //   - `ensure(pos, needle_len)` returns true iff `[pos, pos + needle_len)` is
 //     within the haystack and safe to dereference. Callers only pass `pos` at
-//     most `needle_len` beyond the last ensured position, so `pos` never
-//     exceeds the already-scanned prefix length for incremental policies.
+//     most `needle_len` beyond the last ensured position, so
+//     `pos <= available().size()` for incremental policies.
 //   - `operator[](idx)` returns the byte at offset `idx` within the ensured
 //     prefix.
 //   - `data()` returns the base pointer to the haystack bytes.
@@ -172,8 +172,14 @@ public:
   }
 
   // Attempts to advance `pos` from the last two bytes of the current
-  // alignment. Returns true when `pos` was advanced and the caller should
-  // re-check `haystack.ensure` before verifying the alignment.
+  // alignment. Requires `needle.size() >= 2` and
+  // `available.size() >= pos + needle.size()` (i.e. `haystack.ensure` just
+  // returned true). Returns true when `pos` was advanced and the caller should
+  // re-check `haystack.ensure` before verifying the alignment. Resetting
+  // `memory` on a skip preserves linear worst-case time because each reset
+  // follows an advance of at least `max_shift` (absent pair) or `mem0 - 1`
+  // (present pair when `memory > 0`), and any subsequent `v` mismatch pays for
+  // its own scan.
   template <typename Canon>
   LIBC_INLINE constexpr bool try_skip(cpp::span<const unsigned char> available,
                                       cpp::span<const unsigned char> needle,
