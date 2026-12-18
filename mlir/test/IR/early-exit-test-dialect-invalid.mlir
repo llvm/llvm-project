@@ -148,8 +148,61 @@ func.func @constant_depth_crosses_blocker() {
 
 // -----
 
+func.func @unaccepted_nested_terminator(%cond: i1) {
+  %one = arith.constant 1 : index
+  // expected-error @+1 {{does not accept terminator: "test.unaccepted_break"}}
+  test.breakable_loop {
+    scf.if %cond {
+      "test.unaccepted_break"() : () -> ()
+    }
+    test.dynamic_continue %one
+  }
+  return
+}
+
+// -----
+
 // expected-error @+1 {{region #0 ('body') failed to verify constraint: region with 1 blocks}}
 "test.breakable_loop"() ({}) : () -> ()
+
+// -----
+
+func.func @propagator_without_branch_interface() {
+  scf.loop token(%loop) {
+    // expected-error @+1 {{region-exit propagators must implement RegionBranchOpInterface}}
+    "test.invalid_region_exit_propagator"() ({
+      scf.break [%loop]
+    }) : () -> ()
+    scf.continue [%loop]
+  }
+  return
+}
+
+// -----
+
+func.func @omitted_exit_edge() {
+  scf.loop token(%token) {
+    // expected-error @+1 {{potential region-exit target has no region successor}}
+    test.propagates_region_exits attributes {test.omit_exit_edge} {
+      scf.break [%token]
+    }
+    scf.continue [%token]
+  }
+  return
+}
+
+// -----
+
+func.func @wrong_exit_owner() {
+  scf.loop token(%token) {
+    // expected-error @+1 {{region successor owner is not a potential region-exit target}}
+    test.propagates_region_exits attributes {test.wrong_exit_edge} {
+      scf.break [%token]
+    }
+    scf.continue [%token]
+  }
+  return
+}
 
 // -----
 
