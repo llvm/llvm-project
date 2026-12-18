@@ -2417,9 +2417,7 @@ attributes #2 = { alwaysinline convergent nocallback nofree nounwind willreturn 
 attributes #3 = { alwaysinline nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
 
 !llvm.module.flags = !{!0, !1}
-!spirv.ExecutionMode = !{!4}
 
 !0 = !{i32 2, !"Debug Info Version", i32 3}
 !1 = !{i32 1, !"amdhsa_code_object_version", i32 500}
 !2 = !{!"amdgpu-synchronize-as", !"local"}
-!4 = !{ptr addrspace(2) @_winograd_input_nchw_dispatch_0_winograd_input_transform_8x8x1x1x1x1xf32_dispatch_tensor_store, i32 5157}
