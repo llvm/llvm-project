@@ -32,8 +32,9 @@ struct X86IntrinsicOpConversion
     SmallVector<Value> args =
         op.getIntrinsicOperands(operands, typeConverter, rewriter);
     // AVX and AMX memory intrinsics require pointers in address space zero.
-    // Only allow no-op casts as defined by X86TargetMachine::isNoopAddrSpaceCast.
-    // In particular, casting a segment-relative pointer can lose its segment.
+    // Only allow no-op casts as defined by
+    // X86TargetMachine::isNoopAddrSpaceCast. In particular, casting a
+    // segment-relative pointer can lose its segment.
     for (Value &arg : args) {
       auto ptr = dyn_cast<LLVM::LLVMPointerType>(arg.getType());
       if (!ptr || ptr.getAddressSpace() == 0)
