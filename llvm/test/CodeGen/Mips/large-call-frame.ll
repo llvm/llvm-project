@@ -265,20 +265,25 @@ define void @realign(ptr %p) {
 ; O32-NEXT:    .cfi_def_cfa_offset 32
 ; O32-NEXT:    sw $ra, 28($sp) # 4-byte Folded Spill
 ; O32-NEXT:    sw $fp, 24($sp) # 4-byte Folded Spill
-; O32-NEXT:    sw $17, 20($sp) # 4-byte Folded Spill
-; O32-NEXT:    sw $16, 16($sp) # 4-byte Folded Spill
+; O32-NEXT:    sw $23, 20($sp) # 4-byte Folded Spill
+; O32-NEXT:    sw $17, 16($sp) # 4-byte Folded Spill
+; O32-NEXT:    sw $16, 12($sp) # 4-byte Folded Spill
 ; O32-NEXT:    .cfi_offset 31, -4
 ; O32-NEXT:    .cfi_offset 30, -8
-; O32-NEXT:    .cfi_offset 17, -12
-; O32-NEXT:    .cfi_offset 16, -16
+; O32-NEXT:    .cfi_offset 23, -12
+; O32-NEXT:    .cfi_offset 17, -16
+; O32-NEXT:    .cfi_offset 16, -20
 ; O32-NEXT:    move $fp, $sp
 ; O32-NEXT:    .cfi_def_cfa_register 30
+; O32-NEXT:    addiu $1, $zero, -32
+; O32-NEXT:    and $sp, $sp, $1
+; O32-NEXT:    move $23, $sp
 ; O32-NEXT:    move $16, $4
 ; O32-NEXT:    addiu $1, $zero, 42
-; O32-NEXT:    sw $1, 0($fp)
+; O32-NEXT:    sw $1, 0($23)
 ; O32-NEXT:    addiu $sp, $sp, -16
 ; O32-NEXT:    jal use
-; O32-NEXT:    addiu $4, $fp, 0
+; O32-NEXT:    addiu $4, $23, 0
 ; O32-NEXT:    addiu $sp, $sp, 16
 ; O32-NEXT:    ori $1, $zero, 40008
 ; O32-NEXT:    subu $sp, $sp, $1
@@ -299,8 +304,9 @@ define void @realign(ptr %p) {
 ; O32-NEXT:    ori $1, $zero, 40008
 ; O32-NEXT:    addu $sp, $sp, $1
 ; O32-NEXT:    move $sp, $fp
-; O32-NEXT:    lw $16, 16($sp) # 4-byte Folded Reload
-; O32-NEXT:    lw $17, 20($sp) # 4-byte Folded Reload
+; O32-NEXT:    lw $16, 12($sp) # 4-byte Folded Reload
+; O32-NEXT:    lw $17, 16($sp) # 4-byte Folded Reload
+; O32-NEXT:    lw $23, 20($sp) # 4-byte Folded Reload
 ; O32-NEXT:    lw $fp, 24($sp) # 4-byte Folded Reload
 ; O32-NEXT:    lw $ra, 28($sp) # 4-byte Folded Reload
 ; O32-NEXT:    jr $ra
@@ -312,21 +318,26 @@ define void @realign(ptr %p) {
 ; N64-NEXT:    .cfi_def_cfa_offset 64
 ; N64-NEXT:    sd $ra, 56($sp) # 8-byte Folded Spill
 ; N64-NEXT:    sd $fp, 48($sp) # 8-byte Folded Spill
-; N64-NEXT:    sd $18, 40($sp) # 8-byte Folded Spill
-; N64-NEXT:    sd $17, 32($sp) # 8-byte Folded Spill
-; N64-NEXT:    sd $16, 24($sp) # 8-byte Folded Spill
+; N64-NEXT:    sd $23, 40($sp) # 8-byte Folded Spill
+; N64-NEXT:    sd $18, 32($sp) # 8-byte Folded Spill
+; N64-NEXT:    sd $17, 24($sp) # 8-byte Folded Spill
+; N64-NEXT:    sd $16, 16($sp) # 8-byte Folded Spill
 ; N64-NEXT:    .cfi_offset 31, -8
 ; N64-NEXT:    .cfi_offset 30, -16
-; N64-NEXT:    .cfi_offset 18, -24
-; N64-NEXT:    .cfi_offset 17, -32
-; N64-NEXT:    .cfi_offset 16, -40
+; N64-NEXT:    .cfi_offset 23, -24
+; N64-NEXT:    .cfi_offset 18, -32
+; N64-NEXT:    .cfi_offset 17, -40
+; N64-NEXT:    .cfi_offset 16, -48
 ; N64-NEXT:    move $fp, $sp
 ; N64-NEXT:    .cfi_def_cfa_register 30
+; N64-NEXT:    daddiu $1, $zero, -32
+; N64-NEXT:    and $sp, $sp, $1
+; N64-NEXT:    move $23, $sp
 ; N64-NEXT:    move $16, $4
 ; N64-NEXT:    addiu $1, $zero, 42
-; N64-NEXT:    sw $1, 0($fp)
+; N64-NEXT:    sw $1, 0($23)
 ; N64-NEXT:    jal use
-; N64-NEXT:    daddiu $4, $fp, 0
+; N64-NEXT:    daddiu $4, $23, 0
 ; N64-NEXT:    ori $1, $zero, 39952
 ; N64-NEXT:    dsubu $sp, $sp, $1
 ; N64-NEXT:    daddiu $5, $16, 64
@@ -350,9 +361,10 @@ define void @realign(ptr %p) {
 ; N64-NEXT:    ori $1, $zero, 39952
 ; N64-NEXT:    daddu $sp, $sp, $1
 ; N64-NEXT:    move $sp, $fp
-; N64-NEXT:    ld $16, 24($sp) # 8-byte Folded Reload
-; N64-NEXT:    ld $17, 32($sp) # 8-byte Folded Reload
-; N64-NEXT:    ld $18, 40($sp) # 8-byte Folded Reload
+; N64-NEXT:    ld $16, 16($sp) # 8-byte Folded Reload
+; N64-NEXT:    ld $17, 24($sp) # 8-byte Folded Reload
+; N64-NEXT:    ld $18, 32($sp) # 8-byte Folded Reload
+; N64-NEXT:    ld $23, 40($sp) # 8-byte Folded Reload
 ; N64-NEXT:    ld $fp, 48($sp) # 8-byte Folded Reload
 ; N64-NEXT:    ld $ra, 56($sp) # 8-byte Folded Reload
 ; N64-NEXT:    jr $ra
