@@ -36,6 +36,17 @@ end subroutine
 ! CHECK: %[[B:.*]]:2 = hlfir.declare %{{.*}} {{.*}}uniq_name("_QFcommon_equivalenceEb") fortran_attrs<volatile> : (!fir.ptr<f32, volatile>, !fir.ref<!fir.array<4xi8>>, !fir.dscope) -> (!fir.ptr<f32, volatile>, !fir.ptr<f32, volatile>)
 ! CHECK: hlfir.assign %{{.*}} to %[[B]]#0 : f32, !fir.ptr<f32, volatile>
 
+! CHECK-LABEL: func.func @_QPchar_substring_equivalence()
+subroutine char_substring_equivalence()
+  character(len=8), volatile :: c
+  character(len=4) :: d
+  equivalence (c, d)
+  c(1:2) = 'ab'
+end subroutine
+! CHECK: %[[C:.*]]:2 = hlfir.declare %{{.*}} typeparams %{{.*}} {{.*}}uniq_name("_QFchar_substring_equivalenceEc") fortran_attrs<volatile> : (!fir.ptr<!fir.char<1,8>, volatile>, index, !fir.ref<!fir.array<8xi8>>, !fir.dscope) -> (!fir.ptr<!fir.char<1,8>, volatile>, !fir.ptr<!fir.char<1,8>, volatile>)
+! CHECK: %[[SUBSTR:.*]] = hlfir.designate %[[C]]#0  substr %{{.*}}, %{{.*}}  typeparams %{{.*}} : (!fir.ptr<!fir.char<1,8>, volatile>, index, index, index) -> !fir.ref<!fir.char<1,2>, volatile>
+! CHECK: hlfir.assign %{{.*}} to %[[SUBSTR]] : !fir.ref<!fir.char<1,2>>, !fir.ref<!fir.char<1,2>, volatile>
+
 ! CHECK-LABEL: func.func @_QPnon_volatile_equivalence()
 subroutine non_volatile_equivalence()
   real :: a, b
