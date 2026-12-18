@@ -36,6 +36,8 @@ def IsWindowsCygwinEnv
 
 def IsAndroid : LibcallPredicate<[{TT.isAndroid()}]>;
 def IsGNUEnv : LibcallPredicate<[{TT.isGNUEnvironment()}]>;
+def IsGlibc
+  : LibcallPredicate<[{TT.isOSLinux() && TT.isGNUEnvironment()}]>;
 def IsOSFuchsia : LibcallPredicate<[{TT.isOSFuchsia()}]>;
 
 def IsTargetAEABI : LibcallPredicate<[{TT.isTargetAEABI()}]>;
@@ -3758,13 +3760,23 @@ defvar LibmC89F32 = [acosf, asinf, atan2f, atanf, ceilf, cosf, coshf, expf,
                      floorf, fmodf, log10f, logf, modff, powf, sinf, sinhf,
                      sqrtf, tanf, tanhf];
 
+// The -ffinite-math-only entry points from math-finite.h only exist in glibc.
+defvar LibmFiniteF32F64 = [__exp2_finitef, __exp2_finite,
+                           __exp_finitef, __exp_finite,
+                           __log10_finitef, __log10_finite,
+                           __log2_finitef, __log2_finite,
+                           __log_finitef, __log_finite,
+                           __pow_finitef, __pow_finite];
+defvar LibmFiniteLDbl = [__exp2_finitel, __exp_finitel, __log10_finitel,
+                         __log2_finitel, __log_finitel, __pow_finitel];
+
 defvar LibmCoreImpls_core_noFrexpLdexp =
     !listremove(LibmCoreImpls_core,
                 !listconcat(LibmFrexpLdexpF32, LibmExp10F32F64,
-                            LibmC89F32));
+                            LibmC89F32, LibmFiniteF32F64));
 defvar LibmCoreImpls_ldbl_noFrexpLdexp =
-    !listremove(!listremove(LibmCoreImpls_ldbl, LibmFrexpLdexpLDbl),
-                LibmExp10LDbl);
+    !listremove(LibmCoreImpls_ldbl,
+                !listconcat(LibmFrexpLdexpLDbl, LibmExp10LDbl, LibmFiniteLDbl));
 
 def isLongDoubleWideNotWinMath : RuntimeLibcallAvailability<
   (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
@@ -3774,6 +3786,10 @@ def isLongDoubleF128NotWinMath : RuntimeLibcallAvailability<
 
 def isNotX86_32WindowsMSVCOrItanium : RuntimeLibcallAvailability<
   (not (all_of IsX86_32, (any_of IsWindowsMSVCEnv, IsWindowsItaniumEnv)))>;
+def isGlibc : RuntimeLibcallAvailability<(all_of IsGlibc)>;
+def isLongDoubleWideAndGlibc : RuntimeLibcallAvailability<
+  (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
+          IsGlibc)>;
 
 def isLongDoubleWideNotDarwin : RuntimeLibcallAvailability<
   (all_of (any_of IsLongDoubleX87, IsLongDoubleF128, IsLongDoublePPCF128),
@@ -3791,6 +3807,8 @@ defvar LibmImpls =
        LibcallImpls<(add LibmFrexpLdexpLDbl), isLongDoubleWideNotWinMath>,
        LibcallImpls<(add LibmExp10LDbl), isLongDoubleWideNotDarwin>,
        LibcallImpls<(add LibmC89F32), isNotX86_32WindowsMSVCOrItanium>,
+       LibcallImpls<(add LibmFiniteF32F64), isGlibc>,
+       LibcallImpls<(add LibmFiniteLDbl), isLongDoubleWideAndGlibc>,
        LibcallImpls<(add sincosf, sincos), hasSinCos>,
        LibcallImpls<(add sincosl), isLongDoubleWideAndHasSinCos>);
 
@@ -3942,7 +3960,8 @@ def isWindowsArm64EC : RuntimeLibcallAvailability<(all_of IsWindowsArm64EC)>;
 
 // frexpl/ldexpl/exp10l are added separately based on the Target Triple.
 defvar AArch64LongDoubleF128Body =
-    !listremove(LibmCoreImpls_ldbl, [frexpl, ldexpl, exp10l]);
+    !listremove(LibmCoreImpls_ldbl,
+                !listconcat([frexpl, ldexpl, exp10l], LibmFiniteLDbl));
 
 // AArch64 libm extras.
 def AArch64Libm : LibcallLibrary<"libm",
@@ -3968,7 +3987,9 @@ def AArch64SystemLibrary : SystemRuntimeLibrary<isAArch64_ExceptArm64EC,
 defvar Arm64ECCompilerRtImpls =
     !listremove(CompilerRtLibgccImpls_core,
                 !listremove(PowiLibcallImpls, [__powitf2_f128, __powitf2_ppc128]));
-defvar Arm64ECLibmImpls = !listremove(LibmCoreImpls_core, LibmFrexpLdexpF32);
+defvar Arm64ECLibmImpls =
+    !listremove(LibmCoreImpls_core,
+                !listconcat(LibmFrexpLdexpF32, LibmFiniteF32F64));
 
 // Prepend a # to every name
 defset list<RuntimeLibcallImpl> WinArm64ECDefaultRuntimeLibcallImpls = {
@@ -5065,7 +5086,8 @@ def PPCLibc : LibcallLibrary<"libc",
 
 // PPC's f128 and ppcf128 math.
 def PPCLibm : LibcallLibrary<"libm",
-  (add LibmF128Libcalls, LibmCoreImpls_ldbl), isPPC>;
+  (add LibmF128Libcalls, !listremove(LibmCoreImpls_ldbl, LibmFiniteLDbl)),
+  isPPC>;
 
 // PPC's stack protector, which uses __ssp_canary_word on AIX.
 def PPCStackProtectorLibc : LibcallLibrary<"libc",
@@ -5254,7 +5276,7 @@ def darwinHas__bzero : RuntimeLibcallAvailability<
   (all_of IsMacOSX, MacOSXVersionAtLeast<10, 6>)>;
 
 // Use the f128 variants of math functions on x86
-defvar X86_F128_Libcalls = LibcallImpls<(add LibmF128Libcalls, LibmF128FiniteLibcalls), isGNUEnvironment>;
+defvar X86_F128_Libcalls = LibcallImpls<(add LibmF128Libcalls), isGNUEnvironment>;
 
 defvar MemChkLibcalls = [__memcpy_chk, __memset_chk, __memmove_chk];
 
@@ -5282,6 +5304,7 @@ def X86Libc : LibcallLibrary<"libc",
 // X86's libm extras.
 def X86Libm : LibcallLibrary<"libm",
   (add X86_F128_Libcalls,
+       LibcallImpls<(add LibmF128FiniteLibcalls), isGlibc>,
        LibcallImpls<(add sincosf, sincos), hasSinCos_f32_f64>,
        // frexpl/ldexpl are available on Windows too.
        LibcallImpls<(add frexpl, ldexpl), isLongDoubleWide>), isX86>;
