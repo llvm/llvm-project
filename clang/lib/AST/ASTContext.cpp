@@ -4461,6 +4461,124 @@ struct TemplateArgLifetimeOrigin {
 };
 } // namespace
 
+static void collectTemplateArgsLifetimeOrigins(
+    const ASTContext &Ctx, ArrayRef<TemplateArgument> OldArgs,
+    ArrayRef<TemplateArgument> NewArgs,
+    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed);
+
+/// The class template a dependent specialization type names, and in
+/// \p NumOwn how many named lifetime parameters that class declares; null
+/// if \p Leaf is not such a type.
+static const TemplateSpecializationType *
+getDependentSpecializationLeaf(const ASTContext &Ctx, const Type *Leaf,
+                               unsigned &NumOwn) {
+  NumOwn = 0;
+  const auto *TST =
+      Leaf ? Leaf->getAs<TemplateSpecializationType>() : nullptr;
+  if (!TST || !Leaf->isDependentType())
+    return nullptr;
+  if (const auto *CTD = dyn_cast_or_null<ClassTemplateDecl>(
+          TST->getTemplateName().getAsTemplateDecl()))
+    if (auto Named = Ctx.getClassLifetimeParams(CTD->getTemplatedDecl()))
+      NumOwn = Named->size();
+  return TST;
+}
+
+/// Appends, for each lifetime the type \p New contributes, where it comes
+/// from in \p Old, the dependent type that \p New was substituted from.
+/// The lifetimes of a type are, in order: those written on it (borrows),
+/// the named lifetime parameters of its leaf class, and those of the leaf's
+/// template arguments.
+static void collectTypeLifetimeOrigins(
+    const ASTContext &Ctx, QualType Old, QualType New,
+    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed) {
+  SmallVector<LifetimeArg, 4> NewLifetimes;
+  Ctx.collectLifetimeArgs(New.getCanonicalType(), NewLifetimes);
+  if (NewLifetimes.empty())
+    return;
+  unsigned Begin = Origins.size();
+  unsigned End = Begin + NewLifetimes.size();
+
+  // The lifetimes written in the old type (the borrow of T^) come first and
+  // are elided.
+  SmallVector<LifetimeArg, 4> OldLifetimes;
+  Ctx.collectLifetimeArgs(Old, OldLifetimes);
+  for (unsigned K = 0; K != OldLifetimes.size() && Origins.size() != End; ++K)
+    Origins.push_back({false, nullptr, 0});
+
+  const Type *Leaf = getLifetimeLeaf(Ctx, Old);
+  // A template parameter's lifetimes came with the substitution and are
+  // shared with its other positions.
+  if (Leaf && isa<TemplateTypeParmType>(Leaf)) {
+    for (unsigned Sub = 0; Origins.size() != End; ++Sub)
+      Origins.push_back({true, Leaf, Sub});
+    return;
+  }
+
+  // A class template named in the signature (View<C> in opt<View<C>>): its
+  // own lifetime parameters are elided like those of a class written
+  // outside any template argument list; its arguments are looked at in
+  // turn.
+  unsigned NumOwn = 0;
+  if (const TemplateSpecializationType *OldTST =
+          getDependentSpecializationLeaf(Ctx, Leaf, NumOwn)) {
+    const Type *NewLeaf = getLifetimeLeaf(Ctx, New);
+    const auto *NewSpec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+        NewLeaf ? NewLeaf->getAsCXXRecordDecl() : nullptr);
+    if (NewSpec) {
+      unsigned Mark = Origins.size();
+      for (unsigned K = 0; K != NumOwn && Origins.size() != End; ++K)
+        Origins.push_back({false, nullptr, 0});
+      bool NestedFailed = false;
+      collectTemplateArgsLifetimeOrigins(Ctx, OldTST->template_arguments(),
+                                         NewSpec->getTemplateArgs().asArray(),
+                                         Origins, NestedFailed);
+      if (!NestedFailed && Origins.size() == End)
+        return;
+      Origins.truncate(Mark);
+    }
+  }
+
+  // Otherwise every remaining lifetime came with the substitution if the
+  // old type mentions a template parameter at all.
+  bool FromParam = mentionsTemplateTypeParm(Old);
+  for (unsigned Sub = 0; Origins.size() < End; ++Sub)
+    Origins.push_back({FromParam, nullptr, Sub});
+  if (Origins.size() != End)
+    Failed = true;
+}
+
+static void collectTemplateArgsLifetimeOrigins(
+    const ASTContext &Ctx, ArrayRef<TemplateArgument> OldArgs,
+    ArrayRef<TemplateArgument> NewArgs,
+    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins, bool &Failed) {
+  if (OldArgs.size() != NewArgs.size()) {
+    Failed = true;
+    return;
+  }
+  for (unsigned I = 0; I != OldArgs.size() && !Failed; ++I) {
+    const TemplateArgument &Old = OldArgs[I], &New = NewArgs[I];
+    if (Old.getKind() == TemplateArgument::Pack ||
+        New.getKind() == TemplateArgument::Pack ||
+        (Old.getKind() == TemplateArgument::Type &&
+         isa<PackExpansionType>(Old.getAsType().getCanonicalType()))) {
+      Failed = true;
+      return;
+    }
+    if (New.getKind() != TemplateArgument::Type)
+      continue;
+    if (Old.getKind() != TemplateArgument::Type) {
+      SmallVector<LifetimeArg, 4> Scratch;
+      Ctx.collectLifetimeArgs(New.getAsType().getCanonicalType(), Scratch);
+      for (unsigned K = 0; K != Scratch.size(); ++K)
+        Origins.push_back({true, nullptr, K});
+      continue;
+    }
+    collectTypeLifetimeOrigins(Ctx, Old.getAsType(), New.getAsType(), Origins,
+                               Failed);
+  }
+}
+
 /// For the lifetimes that the template arguments of \p NewSlot's leaf class
 /// (a specialization) contribute, in order, where each comes from in the
 /// template arguments of \p OldLeaf (the dependent specialization it was
@@ -4475,47 +4593,12 @@ static void collectTemplateArgLifetimeOrigins(
       NewLeaf ? NewLeaf->getAsCXXRecordDecl() : nullptr);
   if (!OldTST || !NewSpec)
     return;
-  ArrayRef<TemplateArgument> OldArgs = OldTST->template_arguments();
-  ArrayRef<TemplateArgument> NewArgs = NewSpec->getTemplateArgs().asArray();
-  if (OldArgs.size() != NewArgs.size())
-    return;
-  SmallVector<LifetimeArg, 4> Scratch;
-  for (unsigned I = 0; I != OldArgs.size(); ++I) {
-    const TemplateArgument &Old = OldArgs[I], &New = NewArgs[I];
-    if (Old.getKind() == TemplateArgument::Pack ||
-        New.getKind() == TemplateArgument::Pack ||
-        (Old.getKind() == TemplateArgument::Type &&
-         isa<PackExpansionType>(Old.getAsType().getCanonicalType()))) {
-      Origins.clear();
-      return;
-    }
-    if (New.getKind() != TemplateArgument::Type)
-      continue;
-    Scratch.clear();
-    Ctx.collectLifetimeArgs(New.getAsType().getCanonicalType(), Scratch);
-    bool FromParam = Old.getKind() != TemplateArgument::Type ||
-                     mentionsTemplateTypeParm(Old.getAsType());
-    // The lifetimes written in the old argument (the borrow of T^) come
-    // first and are elided; those after them are the template parameter's.
-    // When the argument's leaf is a template parameter, they are shared with
-    // its other positions.
-    unsigned Written = 0;
-    const Type *Param = nullptr;
-    if (Old.getKind() == TemplateArgument::Type) {
-      SmallVector<LifetimeArg, 4> OldArgs;
-      Ctx.collectLifetimeArgs(Old.getAsType(), OldArgs);
-      Written = OldArgs.size();
-      const Type *Leaf = getLifetimeLeaf(Ctx, Old.getAsType());
-      if (Leaf && isa<TemplateTypeParmType>(Leaf))
-        Param = Leaf;
-    }
-    for (unsigned K = 0; K != Scratch.size(); ++K) {
-      if (K < Written)
-        Origins.push_back({false, nullptr, 0});
-      else
-        Origins.push_back({FromParam, Param, K - Written});
-    }
-  }
+  bool Failed = false;
+  collectTemplateArgsLifetimeOrigins(Ctx, OldTST->template_arguments(),
+                                     NewSpec->getTemplateArgs().asArray(),
+                                     Origins, Failed);
+  if (Failed)
+    Origins.clear();
 }
 
 const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
