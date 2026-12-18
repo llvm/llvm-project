@@ -8,8 +8,10 @@
 ; gives that part a second use, which stops the loads from being combined
 ; into one wide load, so the test must stay on the full value. When the full
 ; value cannot be combined anyway (a leaf is not a load, the loads use
-; different bases, or part of the tree already has another use), the test may
-; be narrowed, but only down to the largest part that can still be combined.
+; different bases or do not read consecutive memory, the pieces are not packed
+; next to each other in the value, or part of the tree already has another
+; use), the test may be narrowed, but only down to the largest part that can
+; still be combined.
 
 declare void @use(i32)
 declare void @use64(i64)
@@ -112,10 +114,12 @@ define i1 @load4_test_bit_31_nonarrow(ptr %p, ptr %out) {
 }
 
 ; Two 4-byte halves joined into an i64, tested on bits 52-62, which come from
-; the high half only.
+; the high half only. The half at the lower address is the high half, so on a
+; little-endian target x is one 8-byte load with its halves swapped, which is
+; neither a wide load nor a byte-swapped one, and the test is narrowed.
 ;   x = ((i64)load_i32(p) << 32) | load_i32(p + 4)
-define i1 @load8_test_hi_half_nonarrow(ptr %p, ptr %out) {
-; CHECK-LABEL: @load8_test_hi_half_nonarrow(
+define i1 @load8_test_hi_half_narrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load8_test_hi_half_narrow(
 ; CHECK-NEXT:    [[HI:%.*]] = load i32, ptr [[P:%.*]], align 1
 ; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 4
 ; CHECK-NEXT:    [[LO:%.*]] = load i32, ptr [[P4]], align 1
@@ -124,8 +128,8 @@ define i1 @load8_test_hi_half_nonarrow(ptr %p, ptr %out) {
 ; CHECK-NEXT:    [[LO_EXT:%.*]] = zext i32 [[LO]] to i64
 ; CHECK-NEXT:    [[X:%.*]] = or disjoint i64 [[HI_SHL]], [[LO_EXT]]
 ; CHECK-NEXT:    store i64 [[X]], ptr [[OUT:%.*]], align 8
-; CHECK-NEXT:    [[MASKED:%.*]] = and i64 [[X]], 9218868437227405312
-; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[MASKED]], 9218868437227405312
+; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[HI_EXT]], 2146435072
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[TMP1]], 2146435072
 ; CHECK-NEXT:    ret i1 [[C]]
 ;
   %hi = load i32, ptr %p, align 1
@@ -135,6 +139,295 @@ define i1 @load8_test_hi_half_nonarrow(ptr %p, ptr %out) {
   %hi.shl = shl i64 %hi.ext, 32
   %lo.ext = zext i32 %lo to i64
   %x = or i64 %hi.shl, %lo.ext
+  store i64 %x, ptr %out, align 8
+  %masked = and i64 %x, 9218868437227405312
+  %c = icmp eq i64 %masked, 9218868437227405312
+  ret i1 %c
+}
+
+; As @load8_test_hi_half_narrow, but the half at the lower address is the low
+; half, so on a little-endian target x is one 8-byte load and the test stays on
+; the full value.
+;   x = load_i32(p) | ((i64)load_i32(p + 4) << 32)
+define i1 @load8_lo_hi_test_hi_half_nonarrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load8_lo_hi_test_hi_half_nonarrow(
+; CHECK-NEXT:    [[LO:%.*]] = load i32, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[HI:%.*]] = load i32, ptr [[P4]], align 1
+; CHECK-NEXT:    [[HI_EXT:%.*]] = zext i32 [[HI]] to i64
+; CHECK-NEXT:    [[HI_SHL:%.*]] = shl nuw i64 [[HI_EXT]], 32
+; CHECK-NEXT:    [[LO_EXT:%.*]] = zext i32 [[LO]] to i64
+; CHECK-NEXT:    [[X:%.*]] = or disjoint i64 [[HI_SHL]], [[LO_EXT]]
+; CHECK-NEXT:    store i64 [[X]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[MASKED:%.*]] = and i64 [[X]], 9218868437227405312
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[MASKED]], 9218868437227405312
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %lo = load i32, ptr %p, align 1
+  %p4 = getelementptr inbounds i8, ptr %p, i64 4
+  %hi = load i32, ptr %p4, align 1
+  %hi.ext = zext i32 %hi to i64
+  %hi.shl = shl i64 %hi.ext, 32
+  %lo.ext = zext i32 %lo to i64
+  %x = or i64 %hi.shl, %lo.ext
+  store i64 %x, ptr %out, align 8
+  %masked = and i64 %x, 9218868437227405312
+  %c = icmp eq i64 %masked, 9218868437227405312
+  ret i1 %c
+}
+
+; As @load8_lo_hi_test_hi_half_nonarrow, but tested on bits 23-30, which come
+; from the low half only.
+;   x = load_i32(p) | ((i64)load_i32(p + 4) << 32)
+define i1 @load8_lo_hi_test_lo_half_nonarrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load8_lo_hi_test_lo_half_nonarrow(
+; CHECK-NEXT:    [[LO:%.*]] = load i32, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[HI:%.*]] = load i32, ptr [[P4]], align 1
+; CHECK-NEXT:    [[HI_EXT:%.*]] = zext i32 [[HI]] to i64
+; CHECK-NEXT:    [[HI_SHL:%.*]] = shl nuw i64 [[HI_EXT]], 32
+; CHECK-NEXT:    [[LO_EXT:%.*]] = zext i32 [[LO]] to i64
+; CHECK-NEXT:    [[X:%.*]] = or disjoint i64 [[HI_SHL]], [[LO_EXT]]
+; CHECK-NEXT:    store i64 [[X]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[MASKED:%.*]] = and i64 [[X]], 2139095040
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[MASKED]], 2139095040
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %lo = load i32, ptr %p, align 1
+  %p4 = getelementptr inbounds i8, ptr %p, i64 4
+  %hi = load i32, ptr %p4, align 1
+  %hi.ext = zext i32 %hi to i64
+  %hi.shl = shl i64 %hi.ext, 32
+  %lo.ext = zext i32 %lo to i64
+  %x = or i64 %hi.shl, %lo.ext
+  store i64 %x, ptr %out, align 8
+  %masked = and i64 %x, 2139095040
+  %c = icmp eq i64 %masked, 2139095040
+  ret i1 %c
+}
+
+; As @load8_test_hi_half_narrow, but with two 2-byte halves joined into an i32,
+; tested on bits 23-30, which come from the high half only. The half at the
+; lower address is the high half, so on a little-endian target x is one 4-byte
+; load with its halves swapped, and the test is narrowed.
+;   x = ((i32)load_i16(p) << 16) | load_i16(p + 2)
+define i1 @load4_test_hi_half_narrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load4_test_hi_half_narrow(
+; CHECK-NEXT:    [[HI:%.*]] = load i16, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 2
+; CHECK-NEXT:    [[LO:%.*]] = load i16, ptr [[P2]], align 1
+; CHECK-NEXT:    [[HI_EXT:%.*]] = zext i16 [[HI]] to i32
+; CHECK-NEXT:    [[HI_SHL:%.*]] = shl nuw i32 [[HI_EXT]], 16
+; CHECK-NEXT:    [[LO_EXT:%.*]] = zext i16 [[LO]] to i32
+; CHECK-NEXT:    [[X:%.*]] = or disjoint i32 [[HI_SHL]], [[LO_EXT]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[OUT:%.*]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[HI_EXT]], 32640
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[TMP1]], 32640
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %hi = load i16, ptr %p, align 1
+  %p2 = getelementptr inbounds i8, ptr %p, i64 2
+  %lo = load i16, ptr %p2, align 1
+  %hi.ext = zext i16 %hi to i32
+  %hi.shl = shl i32 %hi.ext, 16
+  %lo.ext = zext i16 %lo to i32
+  %x = or i32 %hi.shl, %lo.ext
+  store i32 %x, ptr %out, align 4
+  %masked = and i32 %x, 2139095040
+  %c = icmp eq i32 %masked, 2139095040
+  ret i1 %c
+}
+
+; As @load4_test_hi_half_narrow, but the half at the lower address is the low
+; half, so on a little-endian target x is one 4-byte load and the test stays on
+; the full value.
+;   x = load_i16(p) | ((i32)load_i16(p + 2) << 16)
+define i1 @load4_lo_hi_test_hi_half_nonarrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load4_lo_hi_test_hi_half_nonarrow(
+; CHECK-NEXT:    [[LO:%.*]] = load i16, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 2
+; CHECK-NEXT:    [[HI:%.*]] = load i16, ptr [[P2]], align 1
+; CHECK-NEXT:    [[HI_EXT:%.*]] = zext i16 [[HI]] to i32
+; CHECK-NEXT:    [[HI_SHL:%.*]] = shl nuw i32 [[HI_EXT]], 16
+; CHECK-NEXT:    [[LO_EXT:%.*]] = zext i16 [[LO]] to i32
+; CHECK-NEXT:    [[X:%.*]] = or disjoint i32 [[HI_SHL]], [[LO_EXT]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[OUT:%.*]], align 4
+; CHECK-NEXT:    [[MASKED:%.*]] = and i32 [[X]], 2139095040
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[MASKED]], 2139095040
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %lo = load i16, ptr %p, align 1
+  %p2 = getelementptr inbounds i8, ptr %p, i64 2
+  %hi = load i16, ptr %p2, align 1
+  %hi.ext = zext i16 %hi to i32
+  %hi.shl = shl i32 %hi.ext, 16
+  %lo.ext = zext i16 %lo to i32
+  %x = or i32 %hi.shl, %lo.ext
+  store i32 %x, ptr %out, align 4
+  %masked = and i32 %x, 2139095040
+  %c = icmp eq i32 %masked, 2139095040
+  ret i1 %c
+}
+
+; As @load4_lo_hi_test_hi_half_nonarrow, but tested on bits 7-14, which come
+; from the low half only.
+;   x = load_i16(p) | ((i32)load_i16(p + 2) << 16)
+define i1 @load4_lo_hi_test_lo_half_nonarrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load4_lo_hi_test_lo_half_nonarrow(
+; CHECK-NEXT:    [[LO:%.*]] = load i16, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 2
+; CHECK-NEXT:    [[HI:%.*]] = load i16, ptr [[P2]], align 1
+; CHECK-NEXT:    [[HI_EXT:%.*]] = zext i16 [[HI]] to i32
+; CHECK-NEXT:    [[HI_SHL:%.*]] = shl nuw i32 [[HI_EXT]], 16
+; CHECK-NEXT:    [[LO_EXT:%.*]] = zext i16 [[LO]] to i32
+; CHECK-NEXT:    [[X:%.*]] = or disjoint i32 [[HI_SHL]], [[LO_EXT]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[OUT:%.*]], align 4
+; CHECK-NEXT:    [[MASKED:%.*]] = and i32 [[X]], 32640
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[MASKED]], 32640
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %lo = load i16, ptr %p, align 1
+  %p2 = getelementptr inbounds i8, ptr %p, i64 2
+  %hi = load i16, ptr %p2, align 1
+  %hi.ext = zext i16 %hi to i32
+  %hi.shl = shl i32 %hi.ext, 16
+  %lo.ext = zext i16 %lo to i32
+  %x = or i32 %hi.shl, %lo.ext
+  store i32 %x, ptr %out, align 4
+  %masked = and i32 %x, 32640
+  %c = icmp eq i32 %masked, 32640
+  ret i1 %c
+}
+
+; As @load4_lo_hi_test_hi_half_nonarrow, but the two 2-byte halves are 8 bytes
+; apart in memory, so x can never be one wide load and the test is narrowed.
+;   x = load_i16(p) | ((i32)load_i16(p + 8) << 16)
+define i1 @load4_lo_hi_test_hi_half_not_adjacent_narrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load4_lo_hi_test_hi_half_not_adjacent_narrow(
+; CHECK-NEXT:    [[LO:%.*]] = load i16, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[P8:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 8
+; CHECK-NEXT:    [[HI:%.*]] = load i16, ptr [[P8]], align 1
+; CHECK-NEXT:    [[HI_EXT:%.*]] = zext i16 [[HI]] to i32
+; CHECK-NEXT:    [[HI_SHL:%.*]] = shl nuw i32 [[HI_EXT]], 16
+; CHECK-NEXT:    [[LO_EXT:%.*]] = zext i16 [[LO]] to i32
+; CHECK-NEXT:    [[X:%.*]] = or disjoint i32 [[HI_SHL]], [[LO_EXT]]
+; CHECK-NEXT:    store i32 [[X]], ptr [[OUT:%.*]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[HI_EXT]], 32640
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[TMP1]], 32640
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %lo = load i16, ptr %p, align 1
+  %p8 = getelementptr inbounds i8, ptr %p, i64 8
+  %hi = load i16, ptr %p8, align 1
+  %hi.ext = zext i16 %hi to i32
+  %hi.shl = shl i32 %hi.ext, 16
+  %lo.ext = zext i16 %lo to i32
+  %x = or i32 %hi.shl, %lo.ext
+  store i32 %x, ptr %out, align 4
+  %masked = and i32 %x, 2139095040
+  %c = icmp eq i32 %masked, 2139095040
+  ret i1 %c
+}
+
+; Four 2-byte pieces joined into an i64, lowest address in the lowest bits, so
+; on a little-endian target x is one 8-byte load. Tested on bits 52-62, which
+; come from the piece at p + 6 only, and the test stays on the full value.
+;   x = load_i16(p) | (load_i16(p + 2) << 16) | (load_i16(p + 4) << 32)
+;       | (load_i16(p + 6) << 48)
+define i1 @load8_from_i16_test_bits_52_62_nonarrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load8_from_i16_test_bits_52_62_nonarrow(
+; CHECK-NEXT:    [[H0:%.*]] = load i16, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 2
+; CHECK-NEXT:    [[H1:%.*]] = load i16, ptr [[P2]], align 1
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[H2:%.*]] = load i16, ptr [[P4]], align 1
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 6
+; CHECK-NEXT:    [[H3:%.*]] = load i16, ptr [[P6]], align 1
+; CHECK-NEXT:    [[E0:%.*]] = zext i16 [[H0]] to i64
+; CHECK-NEXT:    [[E1:%.*]] = zext i16 [[H1]] to i64
+; CHECK-NEXT:    [[E2:%.*]] = zext i16 [[H2]] to i64
+; CHECK-NEXT:    [[E3:%.*]] = zext i16 [[H3]] to i64
+; CHECK-NEXT:    [[S1:%.*]] = shl nuw nsw i64 [[E1]], 16
+; CHECK-NEXT:    [[S2:%.*]] = shl nuw nsw i64 [[E2]], 32
+; CHECK-NEXT:    [[S3:%.*]] = shl nuw i64 [[E3]], 48
+; CHECK-NEXT:    [[OR1:%.*]] = or disjoint i64 [[S1]], [[E0]]
+; CHECK-NEXT:    [[OR2:%.*]] = or disjoint i64 [[OR1]], [[S2]]
+; CHECK-NEXT:    [[X:%.*]] = or disjoint i64 [[OR2]], [[S3]]
+; CHECK-NEXT:    store i64 [[X]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[MASKED:%.*]] = and i64 [[X]], 9218868437227405312
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[MASKED]], 9218868437227405312
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %h0 = load i16, ptr %p, align 1
+  %p2 = getelementptr inbounds i8, ptr %p, i64 2
+  %h1 = load i16, ptr %p2, align 1
+  %p4 = getelementptr inbounds i8, ptr %p, i64 4
+  %h2 = load i16, ptr %p4, align 1
+  %p6 = getelementptr inbounds i8, ptr %p, i64 6
+  %h3 = load i16, ptr %p6, align 1
+  %e0 = zext i16 %h0 to i64
+  %e1 = zext i16 %h1 to i64
+  %e2 = zext i16 %h2 to i64
+  %e3 = zext i16 %h3 to i64
+  %s1 = shl i64 %e1, 16
+  %s2 = shl i64 %e2, 32
+  %s3 = shl i64 %e3, 48
+  %or1 = or i64 %e0, %s1
+  %or2 = or i64 %or1, %s2
+  %x = or i64 %or2, %s3
+  store i64 %x, ptr %out, align 8
+  %masked = and i64 %x, 9218868437227405312
+  %c = icmp eq i64 %masked, 9218868437227405312
+  ret i1 %c
+}
+
+; As @load8_from_i16_test_bits_52_62_nonarrow, but the piece at the lowest
+; address is in the highest bits. A byte swap would also reverse the bytes
+; inside each 2-byte piece, so x can never be one wide load and the test is
+; narrowed.
+;   x = (load_i16(p) << 48) | (load_i16(p + 2) << 32) | (load_i16(p + 4) << 16)
+;       | load_i16(p + 6)
+define i1 @load8_from_i16_swapped_test_bits_52_62_narrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load8_from_i16_swapped_test_bits_52_62_narrow(
+; CHECK-NEXT:    [[H0:%.*]] = load i16, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[P2:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 2
+; CHECK-NEXT:    [[H1:%.*]] = load i16, ptr [[P2]], align 1
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[H2:%.*]] = load i16, ptr [[P4]], align 1
+; CHECK-NEXT:    [[P6:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 6
+; CHECK-NEXT:    [[H3:%.*]] = load i16, ptr [[P6]], align 1
+; CHECK-NEXT:    [[E0:%.*]] = zext i16 [[H0]] to i64
+; CHECK-NEXT:    [[E1:%.*]] = zext i16 [[H1]] to i64
+; CHECK-NEXT:    [[E2:%.*]] = zext i16 [[H2]] to i64
+; CHECK-NEXT:    [[E3:%.*]] = zext i16 [[H3]] to i64
+; CHECK-NEXT:    [[S0:%.*]] = shl nuw i64 [[E0]], 48
+; CHECK-NEXT:    [[S1:%.*]] = shl nuw nsw i64 [[E1]], 32
+; CHECK-NEXT:    [[S2:%.*]] = shl nuw nsw i64 [[E2]], 16
+; CHECK-NEXT:    [[OR1:%.*]] = or disjoint i64 [[S0]], [[S1]]
+; CHECK-NEXT:    [[TMP1:%.*]] = or disjoint i64 [[S2]], [[E3]]
+; CHECK-NEXT:    [[X:%.*]] = or disjoint i64 [[TMP1]], [[OR1]]
+; CHECK-NEXT:    store i64 [[X]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[TMP2:%.*]] = and i64 [[E0]], 32752
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[TMP2]], 32752
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %h0 = load i16, ptr %p, align 1
+  %p2 = getelementptr inbounds i8, ptr %p, i64 2
+  %h1 = load i16, ptr %p2, align 1
+  %p4 = getelementptr inbounds i8, ptr %p, i64 4
+  %h2 = load i16, ptr %p4, align 1
+  %p6 = getelementptr inbounds i8, ptr %p, i64 6
+  %h3 = load i16, ptr %p6, align 1
+  %e0 = zext i16 %h0 to i64
+  %e1 = zext i16 %h1 to i64
+  %e2 = zext i16 %h2 to i64
+  %e3 = zext i16 %h3 to i64
+  %s0 = shl i64 %e0, 48
+  %s1 = shl i64 %e1, 32
+  %s2 = shl i64 %e2, 16
+  %or1 = or i64 %s0, %s1
+  %or2 = or i64 %or1, %s2
+  %x = or i64 %or2, %e3
   store i64 %x, ptr %out, align 8
   %masked = and i64 %x, 9218868437227405312
   %c = icmp eq i64 %masked, 9218868437227405312
@@ -808,7 +1101,7 @@ define i1 @load4_test_bit_31_inner_or_extra_use_narrow(ptr %p, ptr %out) {
   ret i1 %c
 }
 
-; Negative test: a leaf is not a load, so the test is narrowed.
+; A leaf is not a load, so the test is narrowed.
 ;   x = (p[0] << 24) | (p[1] << 16) | b3      ; b3 is an argument
 define i1 @test_bit_31_non_load_leaf_narrow(ptr %p, i8 %b3, ptr %out) {
 ; CHECK-LABEL: @test_bit_31_non_load_leaf_narrow(
@@ -841,8 +1134,7 @@ define i1 @test_bit_31_non_load_leaf_narrow(ptr %p, i8 %b3, ptr %out) {
   ret i1 %c
 }
 
-; Negative test: the loads use different base pointers, so the test is
-; narrowed.
+; The loads use different base pointers, so the test is narrowed.
 ;   x = (p[0] << 24) | (p[1] << 16) | q[0]
 define i1 @test_bit_31_different_bases_narrow(ptr %p, ptr %q, ptr %out) {
 ; CHECK-LABEL: @test_bit_31_different_bases_narrow(
@@ -874,5 +1166,71 @@ define i1 @test_bit_31_different_bases_narrow(ptr %p, ptr %q, ptr %out) {
   %x = or i32 %or1, %e3
   store i32 %x, ptr %out, align 4
   %c = icmp slt i32 %x, 0
+  ret i1 %c
+}
+
+; Two 4-byte halves joined into an i64 are packed next to each other in x, but
+; are 16 bytes apart in memory, so x can never be one wide load and the tests
+; on bits 52-62 and bit 63, which come from the high half only, are narrowed.
+;   x = ((i64)load_i32(p) << 32) | load_i32(p + 16)
+define i1 @load8_test_hi_half_not_adjacent_narrow(ptr %p, ptr %out, i1 %cond) {
+; CHECK-LABEL: @load8_test_hi_half_not_adjacent_narrow(
+; CHECK-NEXT:    [[HI:%.*]] = load i32, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[C2:%.*]] = icmp slt i32 [[HI]], 0
+; CHECK-NEXT:    store i1 [[C2]], ptr [[OUT:%.*]], align 1
+; CHECK-NEXT:    br i1 [[COND:%.*]], label [[TEST:%.*]], label [[EXIT:%.*]]
+; CHECK:       test:
+; CHECK-NEXT:    [[TMP1:%.*]] = and i32 [[HI]], 2146435072
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[TMP1]], 2146435072
+; CHECK-NEXT:    ret i1 [[C]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i1 false
+;
+  %hi = load i32, ptr %p, align 1
+  %p16 = getelementptr inbounds i8, ptr %p, i64 16
+  %lo = load i32, ptr %p16, align 1
+  %hi.ext = zext i32 %hi to i64
+  %hi.shl = shl i64 %hi.ext, 32
+  %lo.ext = zext i32 %lo to i64
+  %x = or i64 %hi.shl, %lo.ext
+  %c2 = icmp slt i64 %x, 0
+  store i1 %c2, ptr %out
+  br i1 %cond, label %test, label %exit
+test:
+  %masked = and i64 %x, 9218868437227405312
+  %c = icmp eq i64 %masked, 9218868437227405312
+  ret i1 %c
+exit:
+  ret i1 false
+}
+
+; Two 4-byte halves next to each other in memory, but the high half is shifted
+; by 40 instead of 32, leaving bits 32-39 of x empty, so x is not one wide load
+; and the test on bits 52-62, which come from the high half only, is narrowed.
+;   x = ((i64)load_i32(p) << 40) | load_i32(p + 4)
+define i1 @load8_test_hi_half_shift_gap_narrow(ptr %p, ptr %out) {
+; CHECK-LABEL: @load8_test_hi_half_shift_gap_narrow(
+; CHECK-NEXT:    [[HI:%.*]] = load i32, ptr [[P:%.*]], align 1
+; CHECK-NEXT:    [[P4:%.*]] = getelementptr inbounds nuw i8, ptr [[P]], i64 4
+; CHECK-NEXT:    [[LO:%.*]] = load i32, ptr [[P4]], align 1
+; CHECK-NEXT:    [[HI_EXT:%.*]] = zext i32 [[HI]] to i64
+; CHECK-NEXT:    [[HI_SHL:%.*]] = shl i64 [[HI_EXT]], 40
+; CHECK-NEXT:    [[LO_EXT:%.*]] = zext i32 [[LO]] to i64
+; CHECK-NEXT:    [[X:%.*]] = or disjoint i64 [[HI_SHL]], [[LO_EXT]]
+; CHECK-NEXT:    store i64 [[X]], ptr [[OUT:%.*]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = and i64 [[HI_EXT]], 8384512
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i64 [[TMP1]], 8384512
+; CHECK-NEXT:    ret i1 [[C]]
+;
+  %hi = load i32, ptr %p, align 1
+  %p4 = getelementptr inbounds i8, ptr %p, i64 4
+  %lo = load i32, ptr %p4, align 1
+  %hi.ext = zext i32 %hi to i64
+  %hi.shl = shl i64 %hi.ext, 40
+  %lo.ext = zext i32 %lo to i64
+  %x = or i64 %hi.shl, %lo.ext
+  store i64 %x, ptr %out, align 8
+  %masked = and i64 %x, 9218868437227405312
+  %c = icmp eq i64 %masked, 9218868437227405312
   ret i1 %c
 }
