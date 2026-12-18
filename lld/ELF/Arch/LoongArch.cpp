@@ -37,9 +37,8 @@ public:
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
   bool usesOnlyLowPageBits(RelType type) const override;
-  void scanSectionImpl(InputSectionBase &, ArrayRef<ELF64LE::Rela>,
-                       unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override {
+  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
+  void scanSection(InputSection &sec, unsigned shard) override {
     elf::scanSection1(*this, sec, shard);
   }
   void relocate(uint8_t *loc, const Relocation &rel,
@@ -478,8 +477,8 @@ bool LoongArch::usesOnlyLowPageBits(RelType type) const {
   }
 }
 
-void LoongArch::scanSectionImpl(InputSectionBase &sec,
-                                ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
+void LoongArch::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+                                unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   for (auto it = rels.begin(); it != rels.end(); ++it) {
@@ -982,7 +981,7 @@ bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
         break;
       }
     }
-  } else if (sec->addralign > 4) {
+  } else if (sec->addralign() > 4) {
     // If the alignment is > 4, synthesize an ALIGN unless an ALIGN relocation
     // at offset 0 already guarantees `addralign`. Note: A weaker ALIGN at
     // offset 0 from older assemblers do not suppress synthesis (e.g.
@@ -992,12 +991,12 @@ bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
       if (rel.r_offset != 0 || rel.getType(false) != R_LARCH_ALIGN)
         return false;
       return !sec->implicitAddends &&
-             uint64_t(rel.r_addend) >= sec->addralign - 4;
+             uint64_t(rel.r_addend) >= sec->addralign() - 4;
     });
     if (!covered) {
       synthesizedAligns.emplace_back(dot - baseSec->getVA(),
-                                     sec->addralign - 4);
-      dot += sec->addralign - 4;
+                                     sec->addralign() - 4);
+      dot += sec->addralign() - 4;
       return true;
     }
   }
@@ -1008,8 +1007,8 @@ bool LoongArch::synthesizeAlignForInput(uint64_t &dot, InputSection *sec) {
 // after processing all input sections.
 template <class ELFT> void LoongArch::finalizeSynthesizeAligns() {
   // rels is read from the file, so rewrite the relocation section in place.
-  auto *f = cast<ObjFile<ELFT>>(baseSec->file);
-  auto *relSec = cast<InputSection>(f->getSections()[baseSec->relSecIdx]);
+  auto *f = cast<ObjFile>(baseSec->file);
+  auto *relSec = f->getSections()[baseSec->relSecIdx];
   SmallVector<ELF64LE::Rela, 0> storage;
   ArrayRef<ELF64LE::Rela> rels = baseSec->relas(storage);
   baseSec = nullptr;
