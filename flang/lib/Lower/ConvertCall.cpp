@@ -1432,7 +1432,8 @@ struct PreparedDummyArgument {
 
 /// The !DIR$ ALIGN alignment of the variable that an actual argument
 /// designates directly (the variable itself or a section of it, not a
-/// component), if any.
+/// component), if any. A construct association with the whole variable
+/// designates it too.
 static std::optional<std::int64_t>
 getActualAlignment(const Fortran::evaluate::ActualArgument *actual) {
   if (!actual)
@@ -1447,8 +1448,8 @@ getActualAlignment(const Fortran::evaluate::ActualArgument *actual) {
   const Fortran::semantics::Symbol &first = dataRef->GetFirstSymbol();
   if (&first != &dataRef->GetLastSymbol())
     return std::nullopt;
-  if (std::optional<std::uint64_t> alignment =
-          Fortran::semantics::GetAlignment(first))
+  if (std::optional<std::uint64_t> alignment = Fortran::semantics::GetAlignment(
+          Fortran::semantics::ResolveAssociations(first)))
     return static_cast<std::int64_t>(*alignment);
   return std::nullopt;
 }

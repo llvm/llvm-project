@@ -75,6 +75,30 @@ end subroutine
 ! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
 ! CHECK: fir.call @_QPf(
 
+! An ASSOCIATE name for the whole array designates the array: the copy-in
+! buffer of a section of it is aligned. An association with a section of the
+! array is another entity, and makes no promise.
+subroutine test_copy_in_associate(n)
+  integer :: n
+  !dir$ align(64) :: a
+  real :: a(100)
+  interface
+    subroutine f(x, m)
+      integer :: m
+      real :: x(m)
+    end subroutine
+  end interface
+  associate (whole => a, part => a(1:50))
+    call f(whole(1:n:2), n / 2)
+    call f(part(1:n:2), n / 2)
+  end associate
+end subroutine
+! CHECK-LABEL: func.func @_QPtest_copy_in_associate
+! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} alignment(64) : (!fir.box<!fir.array<?xf32>>
+! CHECK: fir.call @_QPf(
+! CHECK: hlfir.copy_in %{{[0-9]+}} to %{{[0-9]+}} : (!fir.box<!fir.array<?xf32>>
+! CHECK: fir.call @_QPf(
+
 ! A variable in COMMON storage keeps no alignment request: its copy-in buffer
 ! carries none either.
 subroutine test_common(n)
