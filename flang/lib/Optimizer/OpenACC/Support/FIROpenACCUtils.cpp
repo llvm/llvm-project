@@ -228,10 +228,6 @@ static std::string getBoundsString(llvm::ArrayRef<Value> bounds) {
             fir::getIntIfConstant(boundsOp.getUpperbound())) {
           os << "lb" << *fir::getIntIfConstant(boundsOp.getLowerbound())
              << ".ub" << *fir::getIntIfConstant(boundsOp.getUpperbound());
-        } else if (boundsOp.getLowerbound() &&
-                   boundsOp.getLowerbound() == boundsOp.getUpperbound()) {
-          // single element section, index only known at compile time
-          os << "elem";
         } else if (boundsOp.getExtent() &&
                    fir::getIntIfConstant(boundsOp.getExtent())) {
           os << "ext" << *fir::getIntIfConstant(boundsOp.getExtent());
