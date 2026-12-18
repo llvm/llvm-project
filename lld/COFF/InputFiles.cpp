@@ -400,10 +400,20 @@ void ObjFile::initializeChunks() {
   }
 }
 
+static bool isValidSectionAlignment(const coff_section *sec) {
+  // Alignment code 0xF is reserved. Reject it before it reaches
+  // Chunk::setAlignment(), which only supports up to 8192 bytes.
+  return (sec->Characteristics & COFF::IMAGE_SCN_ALIGN_MASK) <=
+         COFF::IMAGE_SCN_ALIGN_8192BYTES;
+}
+
 SectionChunk *ObjFile::readSection(uint32_t sectionNumber,
                                    const coff_aux_section_definition *def,
                                    StringRef leaderName) {
   const coff_section *sec = getSection(sectionNumber);
+
+  if (!isValidSectionAlignment(sec))
+    Fatal(symtab.ctx) << toString(this) << ": invalid section alignment";
 
   StringRef name;
   if (Expected<StringRef> e = coffObj->getSectionName(sec))
@@ -896,6 +906,8 @@ std::optional<Symbol *> ObjFile::createDefined(
       hdr->Characteristics = IMAGE_SCN_CNT_INITIALIZED_DATA |
                              IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE |
                              IMAGE_SCN_ALIGN_4BYTES;
+    if (!isValidSectionAlignment(hdr))
+      Fatal(ctx) << toString(this) << ": invalid section alignment";
     auto *sc = make<SectionChunk>(this, hdr);
     chunks.push_back(sc);
 
