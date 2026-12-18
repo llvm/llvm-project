@@ -9,6 +9,7 @@
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
 
 #include "clang/CIR/Dialect/IR/CIRTypes.h"
+#include "clang/CIR/MissingFeatures.h"
 
 #include "llvm/ADT/DepthFirstIterator.h"
 
@@ -95,6 +96,38 @@ bool cir::isTerminateScope(cir::TryOp tryOp) {
   mlir::Region &handler = tryOp.getHandlerRegions().front();
   return !handler.empty() && !handler.front().empty() &&
          mlir::isa<cir::EhTerminateOp>(handler.front().front());
+}
+
+cir::FuncOp cir::getOrCreateRuntimeFunction(
+    mlir::ModuleOp module, mlir::OpBuilder &builder, llvm::StringRef name,
+    mlir::Location loc, cir::FuncType type, cir::GlobalLinkageKind linkage,
+    bool hasDefaultFuncAttrs) {
+  auto f = mlir::dyn_cast_or_null<cir::FuncOp>(
+      mlir::SymbolTable::lookupNearestSymbolFrom(
+          module, mlir::StringAttr::get(module->getContext(), name)));
+  if (f)
+    return f;
+
+  f = cir::FuncOp::create(builder, loc, name, type);
+  f.setLinkageAttr(
+      cir::GlobalLinkageKindAttr::get(builder.getContext(), linkage));
+  mlir::SymbolTable::setSymbolVisibility(
+      f, mlir::SymbolTable::Visibility::Private);
+  if (!hasDefaultFuncAttrs) {
+    cir::setUnitAttr(f, cir::UnitAttrKind::RuntimeFunc);
+  } else {
+    // Give the function the TU-wide target-cpu/target-features that CIRGen
+    // recorded on the module, as classic codegen does for every function.
+    for (llvm::StringRef attrName :
+         {cir::CIRDialect::getTargetCPUAttrName(),
+          cir::CIRDialect::getTuneCPUAttrName(),
+          cir::CIRDialect::getTargetFeaturesAttrName()})
+      if (mlir::Attribute attr = module->getAttr(attrName))
+        f->setAttr(attrName, attr);
+  }
+
+  assert(!cir::MissingFeatures::opFuncExtraAttrs());
+  return f;
 }
 
 mlir::Block *cir::replaceCallWithTryCall(cir::CallOp callOp,

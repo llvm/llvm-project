@@ -420,7 +420,7 @@ cir::CIRDialect::verifyOperationAttribute(mlir::Operation *op,
     return success();
   }
 
-  // LoweringPrepare uses this attribute directly as the fatbin global's
+  // CUDARegistration uses this attribute directly as the fatbin global's
   // initializer, so it must be a valid #cir.const_array payload for its type.
   if (attrName == getCUDADeviceBinaryAttrName()) {
     auto bytes = mlir::dyn_cast<mlir::StringAttr>(attr.getValue());

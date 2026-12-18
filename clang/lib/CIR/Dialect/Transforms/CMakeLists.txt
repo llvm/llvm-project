@@ -8,6 +8,7 @@ add_clang_library(MLIRCIRTransforms
   CIRForwardReturnSlot.cpp
   CIRSimplify.cpp
   CIRTransformUtils.cpp
+  CUDARegistration.cpp
   CXXABILowering.cpp
   EHABILowering.cpp
   TargetLowering.cpp
