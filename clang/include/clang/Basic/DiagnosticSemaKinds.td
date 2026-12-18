@@ -13825,18 +13825,31 @@ def err_sycl_entry_point_deduced_return_type : Error<
   " type">;
 def err_sycl_entry_point_invalid_parameter_type : Error<
   "%0 is not a valid SYCL kernel parameter type">;
+def err_sycl_runtime_non_static_member : Error<
+  "'%0' cannot be a non-static member function">;
+def err_sycl_runtime_callable_return_type : Error<
+  "the callable returned by '%0' is required to have a 'void' return type;"
+  " the return type is %1">;
 def note_sycl_runtime_defect : Note<
   "this indicates a problem with the SYCL runtime header files; please consider"
   " reporting this to your SYCL runtime provider">;
-def note_sycl_kernel_launch_lookup_here : Note<
-  "in implicit call to 'sycl_kernel_launch' with template argument %0 required"
-  " here">;
-def note_sycl_kernel_launch_overload_resolution_here : Note<
-  "in implicit call to 'sycl_kernel_launch' with template argument %0 and"
-  " function arguments %1 required here">;
+def note_sycl_implicit_runtime_call_lookup_here : Note<
+  "in implicit call to '%0' with template argument %1 required here">;
+def note_sycl_implicit_runtime_call_overload_resolution_here : Note<
+  "in implicit call to '%0' with template argument %1 and function arguments"
+  " %2 required here">;
+def note_sycl_implicit_runtime_callback_call : Note<
+  "in implicit call to the callable returned by '%0' with function arguments"
+  " %1 required here">;
 def err_sycl_entry_point_device_use : Error<
   "function %0 cannot be used in device code because it is declared with the"
   " %1 attribute">;
+
+// SYCL reified kernel parameter diagnostics.
+def err_sycl_reified_type_in_union : Error<
+  "union %0 cannot be used in a parameter to a SYCL kernel because it"
+  " contains a data member of type %1 which requires SYCL runtime support and"
+  " the active member of the union is not known">;
 
 def warn_cuda_maxclusterrank_sm_90 : Warning<
   "maxclusterrank requires sm_90 or higher, CUDA arch provided: %0, ignoring "
