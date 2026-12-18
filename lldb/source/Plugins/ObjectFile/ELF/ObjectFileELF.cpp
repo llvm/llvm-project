@@ -2136,14 +2136,15 @@ static SectionSP FindMatchingSection(const SectionsByKey &sections_by_key,
 
 /// Adds every section of \p section_list, child sections included, to
 /// \p sections_by_id, so that sections_by_id[id] is the section with that ID.
-/// Skips IDs above 0xffff, which a symbol's 16-bit section index cannot name.
-/// Where several sections have the same ID, keeps the one that
-/// SectionList::FindSectionByID finds.
+/// Skips segments, which a symbol's section index never names, and IDs above
+/// 0xffff, which a 16-bit section index cannot hold. Where several sections
+/// have the same ID, keeps the one that SectionList::FindSectionByID finds.
 static void AddSectionsByID(const SectionList &section_list,
                             std::vector<SectionSP> &sections_by_id) {
   for (const SectionSP &section_sp : section_list) {
     user_id_t id = section_sp->GetID();
-    if (id <= std::numeric_limits<Elf64_Half>::max()) {
+    if (section_sp->GetType() != eSectionTypeContainer &&
+        id <= std::numeric_limits<Elf64_Half>::max()) {
       if (id >= sections_by_id.size())
         sections_by_id.resize(id + 1);
       if (!sections_by_id[id])
