@@ -370,7 +370,8 @@ class SPIRVEmitIntrinsicsImpl
   void replaceUsesOfWithSpvPtrcast(Value *Op, Type *ElemTy, Instruction *I,
                                    DenseMap<Function *, CallInst *> Ptrcasts);
   void propagateElemType(Value *Op, Type *ElemTy,
-                         DenseSet<std::pair<Value *, Value *>> &VisitedSubst);
+                         DenseSet<std::pair<Value *, Value *>> &VisitedSubst,
+                         bool CastLoweredGEPs = true);
   void
   propagateElemTypeRec(Value *Op, Type *PtrElemTy, Type *CastElemTy,
                        DenseSet<std::pair<Value *, Value *>> &VisitedSubst);
@@ -733,18 +734,23 @@ void SPIRVEmitIntrinsicsImpl::replaceUsesOfWithSpvPtrcast(
 
 void SPIRVEmitIntrinsicsImpl::propagateElemType(
     Value *Op, Type *ElemTy,
-    DenseSet<std::pair<Value *, Value *>> &VisitedSubst) {
+    DenseSet<std::pair<Value *, Value *>> &VisitedSubst, bool CastLoweredGEPs) {
   DenseMap<Function *, CallInst *> Ptrcasts;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    if (!isa<Instruction>(U) || isSpvIntrinsic(U))
+    // spv_gep strides by its base type, which logical SPIR-V retypes on a cast.
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>()) &&
+                        !TM.getSubtargetImpl()->isLogicalSPIRV();
+    if (!isa<Instruction>(U) ||
+        (isSpvIntrinsic(U) && !(CastLoweredGEPs && IsLoweredGEP)))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || TypeValidated.find(UI) != TypeValidated.end())
+    if (isaGEP(UI) || IsLoweredGEP ||
+        TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, ElemTy, UI, Ptrcasts);
   }
 }
@@ -767,14 +773,17 @@ void SPIRVEmitIntrinsicsImpl::propagateElemTypeRec(
     return;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    if (!isa<Instruction>(U) || isSpvIntrinsic(U))
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>()) &&
+                        !TM.getSubtargetImpl()->isLogicalSPIRV();
+    if (!isa<Instruction>(U) || (isSpvIntrinsic(U) && !IsLoweredGEP))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || TypeValidated.find(UI) != TypeValidated.end())
+    if (isaGEP(UI) || IsLoweredGEP ||
+        TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, CastElemTy, UI, Ptrcasts);
   }
 }
@@ -4279,7 +4288,9 @@ bool SPIRVEmitIntrinsicsImpl::postprocessTypes(Module &M) {
       if (Type *ElemTy = deduceElementTypeHelper(Op, Visited, false, true)) {
         if (ElemTy != KnownTy) {
           DenseSet<std::pair<Value *, Value *>> VisitedSubst;
-          propagateElemType(CI, ElemTy, VisitedSubst);
+          // CI keeps KnownTy, so lowered GEPs need no cast.
+          propagateElemType(CI, ElemTy, VisitedSubst,
+                            /*CastLoweredGEPs=*/false);
           eraseTodoType(Op);
           continue;
         }

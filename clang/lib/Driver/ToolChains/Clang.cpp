@@ -9892,7 +9892,8 @@ void OffloadPackager::ConstructJob(Compilation &C, const JobAction &JA,
         !TCArgs.hasFlag(options::OPT_offload_embed_virtual_arch,
                         options::OPT_no_offload_embed_virtual_arch,
                         llvm::object::embedsVirtualArchByDefault(
-                            llvm::object::getOffloadKind(Kind)));
+                            Action::GetObjectOffloadKind(
+                                OffloadAction->getOffloadingDeviceKind())));
     if (DropVirtualArch)
       Parts.emplace_back("embed-virtual-arch=0");
 
