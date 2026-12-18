@@ -51,6 +51,6 @@ bbl1:                                             ; preds = %bbl1, %bbl
 ; CHECK: [[META6]] = !DISubroutineType(types: [[META7:![0-9]+]])
 ; CHECK: [[META7]] = !{}
 ; CHECK: [[DBG8]] = !DILocation(line: 2, column: 1, scope: [[DBG5]])
-; CHECK: [[DBG9]] = !DILocation(line: 0, scope: [[DBG5]])
+; CHECK: [[DBG9]] = !DILocation(line: 3, column: 1, scope: [[DBG5]])
 ; CHECK: [[DBG10]] = !DILocation(line: 5, column: 1, scope: [[DBG5]])
 ;.
