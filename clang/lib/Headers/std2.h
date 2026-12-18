@@ -1220,7 +1220,10 @@ void forget(T t) noexcept safe
 template<class T+>
 class [[unsafe::sync(false)]] unsafe_cell
 {
-  T t_;
+  // mutable, because the value is written through a shared borrow of the
+  // cell: without it a const object holding a cell could be placed in
+  // read-only memory, and a write to it would be undefined.
+  mutable T t_;
 
 public:
   unsafe_cell() = default;
@@ -1232,7 +1235,7 @@ public:
   }
 
   T* get(self const^) noexcept safe {
-    return const_cast<T*>(addr self->t_);
+    unsafe { return addr self->t_; }
   }
 };
 
@@ -1955,6 +1958,14 @@ basic_string
         unsafe { s.p_[i] = static_cast<value_type>(c + (value_type('a') - value_type('A'))); }
     }
     return rel s;
+  }
+
+  // Appends one code unit that is a whole character, as std's push_back;
+  // panics if c is part of a longer character (use push or append for those).
+  void push_back(self^, value_type c) safe requires(sizeof(value_type) == 1) {
+    if (static_cast<unsigned char>(c) >= 0x80)
+      panic("push_back of a code unit that is not a whole character");
+    self.push(static_cast<char32_t>(static_cast<unsigned char>(c)));
   }
 
   // Appends the character c encoded as UTF-8 (Rust's String::push); panics
@@ -3636,6 +3647,37 @@ public:
     ++self->size_;
   }
 
+  // Exchanges the elements at positions i and j; panics if either is out
+  // of bounds (Rust's slice::swap).
+  void swap(self^, size_type i, size_type j) safe {
+    if (i >= self.size() || j >= self.size())
+      panic_bounds("vector swap index is out-of-bounds");
+    if (i == j) return;
+    unsafe {
+      T t = __rel_read(self->p_ + i);
+      std::memcpy(static_cast<void*>(self->p_ + i),
+                  static_cast<const void*>(self->p_ + j), sizeof(value_type));
+      __rel_write(self->p_ + j, rel t);
+    }
+  }
+
+  // Removes and returns the element at position i, moving the last element
+  // into its place: constant time, but the order changes. Panics if i is
+  // out of bounds (Rust's Vec::swap_remove).
+  T swap_remove(self^, size_type i) safe {
+    if (i >= self.size())
+      panic_bounds("vector swap_remove index is out-of-bounds");
+    unsafe {
+      T t = __rel_read(self->p_ + i);
+      if (i + 1 != self->size_)
+        std::memcpy(static_cast<void*>(self->p_ + i),
+                    static_cast<const void*>(self->p_ + self->size_ - 1),
+                    sizeof(value_type));
+    }
+    --self->size_;
+    return rel t;
+  }
+
   // Removes and returns the element at position i, shifting the later
   // elements down; panics if i is out of bounds (Rust's Vec::remove).
   T remove(self^, size_type i) safe {
@@ -4319,6 +4361,37 @@ optional<T> checked_mul(T a, T b) noexcept safe {
   return .some(r);
 }
 
+// The quotient, or none when b is zero or the quotient does not fit (the
+// most negative value divided by -1).
+template<detail::integer T>
+optional<T> checked_div(T a, T b) noexcept safe {
+  if (b == 0) return .none;
+  if (std::is_signed_v<T> && a == detail::integer_min<T>() &&
+      b == static_cast<T>(-1))
+    return .none;
+  return .some(static_cast<T>(a / b));
+}
+
+// The remainder, or none in the cases where checked_div gives none.
+template<detail::integer T>
+optional<T> checked_rem(T a, T b) noexcept safe {
+  if (b == 0) return .none;
+  if (std::is_signed_v<T> && a == detail::integer_min<T>() &&
+      b == static_cast<T>(-1))
+    return .none;
+  return .some(static_cast<T>(a % b));
+}
+
+// -a, or none when T can't hold it: the most negative value of a signed
+// type, and every unsigned value but zero.
+template<detail::integer T>
+optional<T> checked_neg(T a) noexcept safe {
+  T r = 0;
+  unsafe { bool overflow = __builtin_sub_overflow(static_cast<T>(0), a, &r); }
+  if (overflow) return .none;
+  return .some(r);
+}
+
 // The result reduced modulo 2^N, N the width of T (two's complement).
 template<detail::integer T>
 T wrapping_add(T a, T b) noexcept safe {
@@ -4338,6 +4411,13 @@ template<detail::integer T>
 T wrapping_mul(T a, T b) noexcept safe {
   T r = 0;
   unsafe { __builtin_mul_overflow(a, b, &r); }
+  return r;
+}
+
+template<detail::integer T>
+T wrapping_neg(T a) noexcept safe {
+  T r = 0;
+  unsafe { __builtin_sub_overflow(static_cast<T>(0), a, &r); }
   return r;
 }
 
@@ -4382,6 +4462,14 @@ std::make_unsigned_t<T> gcd(T a, T b) noexcept safe {
     y = t;
   }
   return x;
+}
+
+// The least common multiple, or none if T can't hold it; 0 if either is 0
+// (std::lcm leaves the overflow undefined).
+template<detail::unsigned_integer T>
+optional<T> lcm(T a, T b) noexcept safe {
+  if (a == 0 || b == 0) return .some(static_cast<T>(0));
+  return checked_mul<T>(static_cast<T>(a / gcd(a, b)), b);
 }
 
 // Half-way between a and b, rounded toward a, computed without overflow
@@ -4442,6 +4530,38 @@ T rotr(T x, int count) noexcept safe {
   if (r < 0) r += width;
   if (r == 0) return x;
   return static_cast<T>(static_cast<T>(x >> r) | static_cast<T>(x << (width - r)));
+}
+
+// Whether x is a power of two (std::has_single_bit).
+template<detail::unsigned_integer T>
+bool has_single_bit(T x) noexcept safe {
+  return x != 0 && (x & static_cast<T>(x - 1)) == 0;
+}
+
+// The largest power of two that is not above x, and 0 for 0
+// (std::bit_floor).
+template<detail::unsigned_integer T>
+T bit_floor(T x) noexcept safe {
+  if (x == 0) return 0;
+  T r = 1;
+  while (static_cast<T>(x >> 1) != 0) {
+    x = static_cast<T>(x >> 1);
+    r = static_cast<T>(r << 1);
+  }
+  return r;
+}
+
+// The smallest power of two that is not below x, or none if T can't hold
+// it (Rust's checked_next_power_of_two; std::bit_ceil leaves that case
+// undefined).
+template<detail::unsigned_integer T>
+optional<T> bit_ceil(T x) noexcept safe {
+  if (x <= 1) return .some(static_cast<T>(1));
+  T floor = bit_floor(x);
+  if (floor == x) return .some(x);
+  T r = static_cast<T>(floor << 1);
+  if (r == 0) return .none;
+  return .some(r);
 }
 
 // x with its bytes in the opposite order.
@@ -5129,6 +5249,17 @@ public:
     return true;
   }
 
+  // The smallest and the largest key, or none when the set is empty.
+  optional<const K^> first(const self^) noexcept safe {
+    if (self->keys_.empty()) return .none;
+    return .some(^const self->keys_[0]);
+  }
+
+  optional<const K^> last(const self^) noexcept safe {
+    if (self->keys_.empty()) return .none;
+    return .some(^const self->keys_[self->keys_.size() - 1]);
+  }
+
   // The keys in order.
   const [K; dyn]^ slice(const self^) noexcept safe {
     return self->keys_.slice();
@@ -5232,6 +5363,28 @@ public:
   value_type^ back(self^) noexcept safe {
     if (self.empty()) panic_bounds("back of an empty deque");
     unsafe { return ^self->p_[self.slot(self->size_ - 1)]; }
+  }
+
+  // The element at position i counted from the front, or none if there
+  // is no such element.
+  optional<const value_type^> get(const self^, size_type i) noexcept safe {
+    if (i >= self->size_) return .none;
+    unsafe { return .some(^const self->p_[self.slot(i)]); }
+  }
+
+  // Exchanges the elements at positions i and j; panics if either is out
+  // of bounds.
+  void swap(self^, size_type i, size_type j) safe {
+    if (i >= self->size_ || j >= self->size_)
+      panic_bounds("deque swap index is out-of-bounds");
+    if (i == j) return;
+    unsafe {
+      T* a = self->p_ + self.slot(i);
+      T* b = self->p_ + self.slot(j);
+      T t = __rel_read(a);
+      std::memcpy(static_cast<void*>(a), static_cast<const void*>(b), sizeof(T));
+      __rel_write(b, rel t);
+    }
   }
 
   // The element i places from the front; panics if i is out of bounds.
@@ -6117,6 +6270,48 @@ impl unordered_set<K> : default_value {
 
 ////////////////////////////////////////////////////////////////////////////////
 // Time and errors.
+
+template<class T>
+requires(is_clone_v<T>)
+impl stack<T> : cloneable {
+  stack<T> clone(const self^) safe override { return cpy *self; }
+};
+
+template<class T>
+impl stack<T> : default_value {
+  static stack<T> make() safe override { return stack<T>(); }
+};
+
+template<class T>
+requires(is_clone_v<T>)
+impl queue<T> : cloneable {
+  queue<T> clone(const self^) safe override { return cpy *self; }
+};
+
+template<class T>
+impl queue<T> : default_value {
+  static queue<T> make() safe override { return queue<T>(); }
+};
+
+template<class Clock>
+impl chrono::time_point<Clock> : cloneable {
+  chrono::time_point<Clock> clone(const self^) safe override { return *self; }
+};
+
+template<class Clock>
+impl chrono::time_point<Clock> : equal {
+  bool eq(const self^, const chrono::time_point<Clock>^ rhs) safe override {
+    return *self == *rhs;
+  }
+};
+
+template<class Clock>
+impl chrono::time_point<Clock> : ordered {
+  ordering cmp(const self^, const chrono::time_point<Clock>^ rhs) safe override {
+    if (*self < *rhs) return ordering::less;
+    return *self == *rhs ? ordering::equal : ordering::greater;
+  }
+};
 
 impl chrono::duration : cloneable {
   chrono::duration clone(const self^) safe override { return *self; }
