@@ -298,7 +298,7 @@ void CodeGenFunction::EmitStmt(const Stmt *S, ArrayRef<const Attr *> Attrs) {
     EmitOMPTaskwaitDirective(cast<OMPTaskwaitDirective>(*S));
     break;
   case Stmt::OMPTaskgraphDirectiveClass:
-    CGM.ErrorUnsupported(S, "OpenMP taskgraph directive");
+    EmitOMPTaskgraphDirective(cast<OMPTaskgraphDirective>(*S));
     break;
   case Stmt::OMPTaskgroupDirectiveClass:
     EmitOMPTaskgroupDirective(cast<OMPTaskgroupDirective>(*S));
