@@ -747,15 +747,17 @@ define amdgpu_kernel void @write2_ptr_subreg_arg_two_val_f32(ptr addrspace(1) %C
 ; GFX1250-NEXT:    s_mov_b64 s[64:65], 0
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
+; GFX1250-NEXT:    s_clause 0x1
 ; GFX1250-NEXT:    s_load_b128 s[0:3], s[4:5], 0x8 nv
-; GFX1250-NEXT:    v_and_b32_e32 v0, 0x3ff, v0
+; GFX1250-NEXT:    s_load_b64 s[6:7], s[4:5], 0x18 nv
 ; GFX1250-NEXT:    s_wait_xcnt 0x0
-; GFX1250-NEXT:    s_load_b64 s[4:5], s[4:5], 0x18 nv
+; GFX1250-NEXT:    s_mov_b32 s4, 0x3ff
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_dual_mov_b32 v3, s6 :: v_dual_bitop2_b32 v0, s4, v0 bitop3:0x40
 ; GFX1250-NEXT:    s_clause 0x1
 ; GFX1250-NEXT:    global_load_b32 v1, v0, s[0:1] scale_offset
 ; GFX1250-NEXT:    global_load_b32 v2, v0, s[2:3] scale_offset
-; GFX1250-NEXT:    v_dual_mov_b32 v3, s4 :: v_dual_mov_b32 v4, s5
+; GFX1250-NEXT:    v_mov_b32_e32 v4, s7
 ; GFX1250-NEXT:    s_wait_loadcnt 0x1
 ; GFX1250-NEXT:    ds_store_b32 v3, v1 offset:32
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
@@ -1268,27 +1270,25 @@ define amdgpu_kernel void @write2_sgemm_sequence(ptr addrspace(1) %C, i32 %lda, 
 ; GFX1250-UNALIGNED-NEXT:    v_nop
 ; GFX1250-UNALIGNED-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-UNALIGNED-NEXT:    s_load_b64 s[0:1], s[4:5], 0x10 nv
-; GFX1250-UNALIGNED-NEXT:    s_and_b32 s2, ttmp6, 15
-; GFX1250-UNALIGNED-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 6, 4)
+; GFX1250-UNALIGNED-NEXT:    s_bfe_u32 s2, ttmp6, 0x4000c
+; GFX1250-UNALIGNED-NEXT:    s_and_b32 s3, ttmp6, 15
+; GFX1250-UNALIGNED-NEXT:    s_add_co_i32 s2, s2, 1
+; GFX1250-UNALIGNED-NEXT:    s_getreg_b32 s6, hwreg(HW_REG_IB_STS2, 6, 4)
+; GFX1250-UNALIGNED-NEXT:    s_mul_i32 s2, ttmp9, s2
+; GFX1250-UNALIGNED-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_1)
+; GFX1250-UNALIGNED-NEXT:    s_add_co_i32 s3, s3, s2
+; GFX1250-UNALIGNED-NEXT:    s_cmp_eq_u32 s6, 0
+; GFX1250-UNALIGNED-NEXT:    s_cselect_b32 s2, ttmp9, s3
+; GFX1250-UNALIGNED-NEXT:    s_lshl_b32 s2, s2, 2
+; GFX1250-UNALIGNED-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
+; GFX1250-UNALIGNED-NEXT:    s_add_co_i32 s3, s2, 0xc20
+; GFX1250-UNALIGNED-NEXT:    v_dual_mov_b32 v1, s3 :: v_dual_lshrrev_b32 v0, 8, v0
+; GFX1250-UNALIGNED-NEXT:    s_addk_co_i32 s2, 0xc60
+; GFX1250-UNALIGNED-NEXT:    s_mov_b32 s3, 0xffc
+; GFX1250-UNALIGNED-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instid1(SALU_CYCLE_1)
+; GFX1250-UNALIGNED-NEXT:    v_dual_mov_b32 v4, s2 :: v_dual_bitop2_b32 v0, s3, v0 bitop3:0x40
 ; GFX1250-UNALIGNED-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-UNALIGNED-NEXT:    s_load_b32 s0, s[0:1], 0x0
-; GFX1250-UNALIGNED-NEXT:    s_wait_xcnt 0x0
-; GFX1250-UNALIGNED-NEXT:    s_bfe_u32 s1, ttmp6, 0x4000c
-; GFX1250-UNALIGNED-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-UNALIGNED-NEXT:    s_add_co_i32 s1, s1, 1
-; GFX1250-UNALIGNED-NEXT:    s_mul_i32 s1, ttmp9, s1
-; GFX1250-UNALIGNED-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_1)
-; GFX1250-UNALIGNED-NEXT:    s_add_co_i32 s2, s2, s1
-; GFX1250-UNALIGNED-NEXT:    s_cmp_eq_u32 s3, 0
-; GFX1250-UNALIGNED-NEXT:    s_cselect_b32 s1, ttmp9, s2
-; GFX1250-UNALIGNED-NEXT:    s_lshl_b32 s1, s1, 2
-; GFX1250-UNALIGNED-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-UNALIGNED-NEXT:    s_add_co_i32 s2, s1, 0xc20
-; GFX1250-UNALIGNED-NEXT:    v_dual_mov_b32 v1, s2 :: v_dual_lshrrev_b32 v0, 8, v0
-; GFX1250-UNALIGNED-NEXT:    s_addk_co_i32 s1, 0xc60
-; GFX1250-UNALIGNED-NEXT:    s_mov_b32 s2, 0xffc
-; GFX1250-UNALIGNED-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instid1(SALU_CYCLE_1)
-; GFX1250-UNALIGNED-NEXT:    v_dual_mov_b32 v4, s1 :: v_dual_bitop2_b32 v0, s2, v0 bitop3:0x40
 ; GFX1250-UNALIGNED-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-UNALIGNED-NEXT:    v_dual_mov_b32 v2, s0 :: v_dual_mov_b32 v3, s0
 ; GFX1250-UNALIGNED-NEXT:    ds_store_2addr_b32 v1, v2, v3 offset1:1
@@ -1305,27 +1305,25 @@ define amdgpu_kernel void @write2_sgemm_sequence(ptr addrspace(1) %C, i32 %lda, 
 ; GFX1250S-UNALIGNED-NEXT:    v_nop
 ; GFX1250S-UNALIGNED-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250S-UNALIGNED-NEXT:    s_load_b64 s[0:1], s[4:5], 0x10 nv
-; GFX1250S-UNALIGNED-NEXT:    s_and_b32 s2, ttmp6, 15
-; GFX1250S-UNALIGNED-NEXT:    s_getreg_b32 s3, hwreg(HW_REG_IB_STS2, 6, 4)
-; GFX1250S-UNALIGNED-NEXT:    s_wait_kmcnt 0x0
-; GFX1250S-UNALIGNED-NEXT:    s_load_b32 s0, s[0:1], 0x0
-; GFX1250S-UNALIGNED-NEXT:    s_wait_xcnt 0x0
-; GFX1250S-UNALIGNED-NEXT:    s_bfe_u32 s1, ttmp6, 0x4000c
-; GFX1250S-UNALIGNED-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250S-UNALIGNED-NEXT:    s_add_co_i32 s1, s1, 1
-; GFX1250S-UNALIGNED-NEXT:    s_mul_i32 s1, ttmp9, s1
+; GFX1250S-UNALIGNED-NEXT:    s_bfe_u32 s3, ttmp6, 0x4000c
+; GFX1250S-UNALIGNED-NEXT:    s_and_b32 s6, ttmp6, 15
+; GFX1250S-UNALIGNED-NEXT:    s_add_co_i32 s3, s3, 1
+; GFX1250S-UNALIGNED-NEXT:    s_getreg_b32 s7, hwreg(HW_REG_IB_STS2, 6, 4)
+; GFX1250S-UNALIGNED-NEXT:    s_mul_i32 s3, ttmp9, s3
 ; GFX1250S-UNALIGNED-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_1)
-; GFX1250S-UNALIGNED-NEXT:    s_add_co_i32 s2, s2, s1
-; GFX1250S-UNALIGNED-NEXT:    s_cmp_eq_u32 s3, 0
-; GFX1250S-UNALIGNED-NEXT:    s_cselect_b32 s1, ttmp9, s2
-; GFX1250S-UNALIGNED-NEXT:    s_lshl_b32 s2, s1, 2
+; GFX1250S-UNALIGNED-NEXT:    s_add_co_i32 s6, s6, s3
+; GFX1250S-UNALIGNED-NEXT:    s_cmp_eq_u32 s7, 0
+; GFX1250S-UNALIGNED-NEXT:    s_cselect_b32 s3, ttmp9, s6
+; GFX1250S-UNALIGNED-NEXT:    s_lshl_b32 s6, s3, 2
 ; GFX1250S-UNALIGNED-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250S-UNALIGNED-NEXT:    v_dual_mov_b32 v3, s2 :: v_dual_lshrrev_b32 v2, 8, v0
+; GFX1250S-UNALIGNED-NEXT:    v_dual_mov_b32 v3, s6 :: v_dual_lshrrev_b32 v2, 8, v0
 ; GFX1250S-UNALIGNED-NEXT:    v_and_b32_e32 v2, 0xffc, v2
 ; GFX1250S-UNALIGNED-NEXT:    s_wait_kmcnt 0x0
-; GFX1250S-UNALIGNED-NEXT:    s_mov_b32 s1, s0
+; GFX1250S-UNALIGNED-NEXT:    s_load_b32 s2, s[0:1], 0x0
+; GFX1250S-UNALIGNED-NEXT:    s_wait_kmcnt 0x0
+; GFX1250S-UNALIGNED-NEXT:    s_mov_b32 s3, s2
 ; GFX1250S-UNALIGNED-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250S-UNALIGNED-NEXT:    v_mov_b64_e32 v[0:1], s[0:1]
+; GFX1250S-UNALIGNED-NEXT:    v_mov_b64_e32 v[0:1], s[2:3]
 ; GFX1250S-UNALIGNED-NEXT:    ds_store_b64 v3, v[0:1] offset:3104
 ; GFX1250S-UNALIGNED-NEXT:    ds_store_b64 v3, v[0:1] offset:3168
 ; GFX1250S-UNALIGNED-NEXT:    ds_store_b64 v2, v[0:1]

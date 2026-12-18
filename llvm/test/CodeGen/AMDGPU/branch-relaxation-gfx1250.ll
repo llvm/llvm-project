@@ -256,15 +256,16 @@ define amdgpu_kernel void @min_long_forward_vbranch(ptr addrspace(1) %arg) #0 {
 ; GCN-NEXT:    s_mov_b64 s[64:65], 0
 ; GCN-NEXT:    v_nop
 ; GCN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GCN-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
-; GCN-NEXT:    v_and_b32_e32 v3, 0x3ff, v0
-; GCN-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GCN-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_lshlrev_b32 v0, 2, v3
-; GCN-NEXT:    s_wait_kmcnt 0x0
-; GCN-NEXT:    global_load_b32 v2, v3, s[0:1] scale_offset scope:SCOPE_SYS
-; GCN-NEXT:    s_wait_loadcnt 0x0
-; GCN-NEXT:    v_add_nc_u64_e32 v[0:1], s[0:1], v[0:1]
+; GCN-NEXT:    s_load_b64 s[2:3], s[4:5], 0x24 nv
+; GCN-NEXT:    s_mov_b32 s0, 0x3ff
+; GCN-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GCN-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_bitop2_b32 v3, s0, v0 bitop3:0x40
 ; GCN-NEXT:    s_mov_b32 s0, exec_lo
+; GCN-NEXT:    v_lshlrev_b32_e32 v0, 2, v3
+; GCN-NEXT:    s_wait_kmcnt 0x0
+; GCN-NEXT:    global_load_b32 v2, v3, s[2:3] scale_offset scope:SCOPE_SYS
+; GCN-NEXT:    s_wait_loadcnt 0x0
+; GCN-NEXT:    v_add_nc_u64_e32 v[0:1], s[2:3], v[0:1]
 ; GCN-NEXT:    v_cmpx_ne_u32_e32 0, v2
 ; GCN-NEXT:    s_cbranch_execnz .LBB3_1
 ; GCN-NEXT:  ; %bb.3: ; %bb
@@ -293,15 +294,16 @@ define amdgpu_kernel void @min_long_forward_vbranch(ptr addrspace(1) %arg) #0 {
 ; GCN-ADD-PC64-NEXT:    s_mov_b64 s[64:65], 0
 ; GCN-ADD-PC64-NEXT:    v_nop
 ; GCN-ADD-PC64-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
-; GCN-ADD-PC64-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
-; GCN-ADD-PC64-NEXT:    v_and_b32_e32 v3, 0x3ff, v0
-; GCN-ADD-PC64-NEXT:    s_delay_alu instid0(VALU_DEP_1)
-; GCN-ADD-PC64-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_lshlrev_b32 v0, 2, v3
-; GCN-ADD-PC64-NEXT:    s_wait_kmcnt 0x0
-; GCN-ADD-PC64-NEXT:    global_load_b32 v2, v3, s[0:1] scale_offset scope:SCOPE_SYS
-; GCN-ADD-PC64-NEXT:    s_wait_loadcnt 0x0
-; GCN-ADD-PC64-NEXT:    v_add_nc_u64_e32 v[0:1], s[0:1], v[0:1]
+; GCN-ADD-PC64-NEXT:    s_load_b64 s[2:3], s[4:5], 0x24 nv
+; GCN-ADD-PC64-NEXT:    s_mov_b32 s0, 0x3ff
+; GCN-ADD-PC64-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; GCN-ADD-PC64-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_bitop2_b32 v3, s0, v0 bitop3:0x40
 ; GCN-ADD-PC64-NEXT:    s_mov_b32 s0, exec_lo
+; GCN-ADD-PC64-NEXT:    v_lshlrev_b32_e32 v0, 2, v3
+; GCN-ADD-PC64-NEXT:    s_wait_kmcnt 0x0
+; GCN-ADD-PC64-NEXT:    global_load_b32 v2, v3, s[2:3] scale_offset scope:SCOPE_SYS
+; GCN-ADD-PC64-NEXT:    s_wait_loadcnt 0x0
+; GCN-ADD-PC64-NEXT:    v_add_nc_u64_e32 v[0:1], s[2:3], v[0:1]
 ; GCN-ADD-PC64-NEXT:    v_cmpx_ne_u32_e32 0, v2
 ; GCN-ADD-PC64-NEXT:    s_cbranch_execnz .LBB3_1
 ; GCN-ADD-PC64-NEXT:  ; %bb.3: ; %bb

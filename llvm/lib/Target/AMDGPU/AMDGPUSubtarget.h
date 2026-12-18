@@ -35,6 +35,7 @@ enum class AntiHintRule {
   WMMAWAW,
   TransWAR,
   MemAddrWAR,
+  ScalarAddrWAR,
   VAVdstWAR,
   All,
 };

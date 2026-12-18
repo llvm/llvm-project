@@ -8133,14 +8133,14 @@ define <4 x float> @global_load_saddr_i8_offset_0(ptr addrspace(1) inreg %sbase)
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] scope:SCOPE_SYS
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_0:
@@ -8152,13 +8152,13 @@ define <4 x float> @global_load_saddr_i8_offset_0(ptr addrspace(1) inreg %sbase)
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] scope:SCOPE_SYS
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %sbase, metadata !3)
   %cast.load = bitcast <4 x i32> %load to <4 x float>
@@ -8289,14 +8289,14 @@ define <4 x float> @global_load_saddr_i8_offset_4095(ptr addrspace(1) inreg %sba
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:4095
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_4095:
@@ -8308,13 +8308,13 @@ define <4 x float> @global_load_saddr_i8_offset_4095(ptr addrspace(1) inreg %sba
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:4095
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 4095
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !0)
@@ -8446,14 +8446,14 @@ define <4 x float> @global_load_saddr_i8_offset_4096(ptr addrspace(1) inreg %sba
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:4096
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_4096:
@@ -8465,13 +8465,13 @@ define <4 x float> @global_load_saddr_i8_offset_4096(ptr addrspace(1) inreg %sba
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:4096 scope:SCOPE_SE
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 4096
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !1)
@@ -8603,14 +8603,14 @@ define <4 x float> @global_load_saddr_i8_offset_4097(ptr addrspace(1) inreg %sba
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:4097 scope:SCOPE_DEV
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_4097:
@@ -8622,13 +8622,13 @@ define <4 x float> @global_load_saddr_i8_offset_4097(ptr addrspace(1) inreg %sba
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:4097 scope:SCOPE_DEV
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 4097
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !2)
@@ -8764,14 +8764,14 @@ define <4 x float> @global_load_saddr_i8_offset_neg4096(ptr addrspace(1) inreg %
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-4096 scope:SCOPE_SYS
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_neg4096:
@@ -8783,13 +8783,13 @@ define <4 x float> @global_load_saddr_i8_offset_neg4096(ptr addrspace(1) inreg %
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-4096 scope:SCOPE_SYS
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 -4096
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !3)
@@ -8937,14 +8937,14 @@ define <4 x float> @global_load_saddr_i8_offset_neg4097(ptr addrspace(1) inreg %
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-4097
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_neg4097:
@@ -8956,13 +8956,13 @@ define <4 x float> @global_load_saddr_i8_offset_neg4097(ptr addrspace(1) inreg %
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-4097
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 -4097
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !0)
@@ -9110,14 +9110,14 @@ define <4 x float> @global_load_saddr_i8_offset_neg4098(ptr addrspace(1) inreg %
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-4098
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_neg4098:
@@ -9129,13 +9129,13 @@ define <4 x float> @global_load_saddr_i8_offset_neg4098(ptr addrspace(1) inreg %
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-4098 scope:SCOPE_SE
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 -4098
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !1)
@@ -9267,14 +9267,14 @@ define <4 x float> @global_load_saddr_i8_offset_2048(ptr addrspace(1) inreg %sba
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:2048 scope:SCOPE_DEV
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_2048:
@@ -9286,13 +9286,13 @@ define <4 x float> @global_load_saddr_i8_offset_2048(ptr addrspace(1) inreg %sba
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:2048 scope:SCOPE_DEV
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 2048
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !2)
@@ -9424,14 +9424,14 @@ define <4 x float> @global_load_saddr_i8_offset_2049(ptr addrspace(1) inreg %sba
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:2049 scope:SCOPE_SYS
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_2049:
@@ -9443,13 +9443,13 @@ define <4 x float> @global_load_saddr_i8_offset_2049(ptr addrspace(1) inreg %sba
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:2049 scope:SCOPE_SYS
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 2049
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !3)
@@ -9581,14 +9581,14 @@ define <4 x float> @global_load_saddr_i8_offset_2050(ptr addrspace(1) inreg %sba
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:2050
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_2050:
@@ -9600,13 +9600,13 @@ define <4 x float> @global_load_saddr_i8_offset_2050(ptr addrspace(1) inreg %sba
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:2050
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 2050
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !0)
@@ -9738,14 +9738,14 @@ define <4 x float> @global_load_saddr_i8_offset_neg2048(ptr addrspace(1) inreg %
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-2048
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_neg2048:
@@ -9757,13 +9757,13 @@ define <4 x float> @global_load_saddr_i8_offset_neg2048(ptr addrspace(1) inreg %
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-2048 scope:SCOPE_SE
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 -2048
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !1)
@@ -9899,14 +9899,14 @@ define <4 x float> @global_load_saddr_i8_offset_neg2049(ptr addrspace(1) inreg %
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-2049 scope:SCOPE_DEV
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_neg2049:
@@ -9918,13 +9918,13 @@ define <4 x float> @global_load_saddr_i8_offset_neg2049(ptr addrspace(1) inreg %
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-2049 scope:SCOPE_DEV
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 -2049
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !2)
@@ -10060,14 +10060,14 @@ define <4 x float> @global_load_saddr_i8_offset_neg2050(ptr addrspace(1) inreg %
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-2050 scope:SCOPE_SYS
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_neg2050:
@@ -10079,13 +10079,13 @@ define <4 x float> @global_load_saddr_i8_offset_neg2050(ptr addrspace(1) inreg %
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-2050 scope:SCOPE_SYS
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 -2050
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !3)
@@ -10217,14 +10217,14 @@ define <4 x float> @global_load_saddr_i8_offset_0x7FFFFF(ptr addrspace(1) inreg 
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:8388607
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_0x7FFFFF:
@@ -10236,13 +10236,13 @@ define <4 x float> @global_load_saddr_i8_offset_0x7FFFFF(ptr addrspace(1) inreg 
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:8388607
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 8388607
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !0)
@@ -10390,14 +10390,14 @@ define <4 x float> @global_load_saddr_i8_offset_0xFFFFFF(ptr addrspace(1) inreg 
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-8388608
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_offset_0xFFFFFF:
@@ -10409,13 +10409,13 @@ define <4 x float> @global_load_saddr_i8_offset_0xFFFFFF(ptr addrspace(1) inreg 
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-8388608 scope:SCOPE_SE
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 -8388608
   %load = call <4 x i32> @llvm.amdgcn.av.load.b128.p1(ptr addrspace(1) %gep0, metadata !1)
@@ -14059,14 +14059,14 @@ define <4 x float> @global_load_saddr_i8_zext_uniform_offset(ptr addrspace(1) in
 ; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] scope:SCOPE_DEV
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_zext_uniform_offset:
@@ -14080,13 +14080,13 @@ define <4 x float> @global_load_saddr_i8_zext_uniform_offset(ptr addrspace(1) in
 ; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] scope:SCOPE_DEV
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %zext.offset = zext i32 %soffset to i64
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 %zext.offset
@@ -14227,14 +14227,14 @@ define <4 x float> @global_load_saddr_i8_zext_uniform_offset_immoffset(ptr addrs
 ; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-24 scope:SCOPE_SYS
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_zext_uniform_offset_immoffset:
@@ -14248,13 +14248,13 @@ define <4 x float> @global_load_saddr_i8_zext_uniform_offset_immoffset(ptr addrs
 ; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:-24 scope:SCOPE_SYS
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %zext.offset = zext i32 %soffset to i64
   %gep0 = getelementptr inbounds i8, ptr addrspace(1) %sbase, i64 %zext.offset
@@ -14396,14 +14396,14 @@ define <4 x float> @global_load_saddr_i8_zext_sgpr_ptrtoint_commute_add(ptr addr
 ; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_zext_sgpr_ptrtoint_commute_add:
@@ -14417,13 +14417,13 @@ define <4 x float> @global_load_saddr_i8_zext_sgpr_ptrtoint_commute_add(ptr addr
 ; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %zext.offset = zext i32 %soffset to i64
   %sbase.as.int = ptrtoint ptr addrspace(1) %sbase to i64
@@ -14566,14 +14566,14 @@ define <4 x float> @global_load_saddr_i8_zext_sgpr_ptrtoint_commute_add_imm_offs
 ; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:128
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_load_saddr_i8_zext_sgpr_ptrtoint_commute_add_imm_offset0:
@@ -14587,13 +14587,13 @@ define <4 x float> @global_load_saddr_i8_zext_sgpr_ptrtoint_commute_add_imm_offs
 ; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, 0
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] offset:128 scope:SCOPE_SE
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
   %zext.offset = zext i32 %soffset to i64
   %sbase.as.int = ptrtoint ptr addrspace(1) %sbase to i64
@@ -16223,14 +16223,14 @@ define <4 x float> @global_saddr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, s3
 ; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] scope:SCOPE_SYS
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1250-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 ;
 ; GFX1310-ISEL-LABEL: global_saddr_64bit_lsr_iv:
@@ -16255,13 +16255,13 @@ define <4 x float> @global_saddr_64bit_lsr_iv(ptr addrspace(1) inreg %arg) {
 ; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, s3
 ; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1] scope:SCOPE_SYS
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
-; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s2, v0
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s3, v1
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s4, v2
+; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s5, v3
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
-; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v0, s2 :: v_dual_mov_b32 v1, s3
+; GFX1310-ISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GFX1310-ISEL-NEXT:    s_set_pc_i64 s[30:31]
 bb:
   br label %bb3
@@ -16531,15 +16531,15 @@ define <4 x float> @global_saddr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg %
 ; GFX1250-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-ISEL-NEXT:    s_lshl_b64 s[2:3], s[2:3], 2
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1250-ISEL-NEXT:    s_add_co_u32 s0, s0, s2
-; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, s3
-; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX1250-ISEL-NEXT:    s_add_co_u32 s4, s0, s2
+; GFX1250-ISEL-NEXT:    s_add_co_ci_u32 s5, s1, s3
+; GFX1250-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[4:5]
 ; GFX1250-ISEL-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s1, v1
 ; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s2, v2
 ; GFX1250-ISEL-NEXT:    v_readfirstlane_b32 s3, v3
+; GFX1250-ISEL-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-ISEL-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_2)
 ; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v0, s0 :: v_dual_mov_b32 v1, s1
 ; GFX1250-ISEL-NEXT:    v_dual_mov_b32 v2, s2 :: v_dual_mov_b32 v3, s3
@@ -16563,9 +16563,9 @@ define <4 x float> @global_saddr_64bit_lsr_iv_multiload(ptr addrspace(1) inreg %
 ; GFX1310-ISEL-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1310-ISEL-NEXT:    s_lshl_b64 s[2:3], s[2:3], 2
 ; GFX1310-ISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX1310-ISEL-NEXT:    s_add_co_u32 s0, s0, s2
-; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s1, s1, s3
-; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[0:1]
+; GFX1310-ISEL-NEXT:    s_add_co_u32 s4, s0, s2
+; GFX1310-ISEL-NEXT:    s_add_co_ci_u32 s5, s1, s3
+; GFX1310-ISEL-NEXT:    global_load_b128 v[0:3], v0, s[4:5]
 ; GFX1310-ISEL-NEXT:    s_wait_loadcnt 0x0
 ; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s0, v0
 ; GFX1310-ISEL-NEXT:    v_readfirstlane_b32 s1, v1

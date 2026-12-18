@@ -394,10 +394,9 @@ define amdgpu_kernel void @test_cluster_id_z(ptr addrspace(1) %out) #1 {
 ; CHECK-UNKNOWN-NEXT:    v_nop
 ; CHECK-UNKNOWN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; CHECK-UNKNOWN-NEXT:    s_load_b64 s[2:3], s[0:1], 0x24 nv
-; CHECK-UNKNOWN-NEXT:    s_wait_xcnt 0x0
-; CHECK-UNKNOWN-NEXT:    s_lshr_b32 s0, ttmp7, 16
+; CHECK-UNKNOWN-NEXT:    s_lshr_b32 s4, ttmp7, 16
 ; CHECK-UNKNOWN-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-UNKNOWN-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
+; CHECK-UNKNOWN-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s4
 ; CHECK-UNKNOWN-NEXT:    s_wait_kmcnt 0x0
 ; CHECK-UNKNOWN-NEXT:    global_store_b32 v0, v1, s[2:3]
 ; CHECK-UNKNOWN-NEXT:    s_endpgm
@@ -491,10 +490,9 @@ define amdgpu_kernel void @test_cluster_id_z(ptr addrspace(1) %out) #1 {
 ; CHECK-G-UNKNOWN-NEXT:    v_nop
 ; CHECK-G-UNKNOWN-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; CHECK-G-UNKNOWN-NEXT:    s_load_b64 s[2:3], s[0:1], 0x24 nv
-; CHECK-G-UNKNOWN-NEXT:    s_wait_xcnt 0x0
-; CHECK-G-UNKNOWN-NEXT:    s_bfe_u32 s0, ttmp7, 0x100010
+; CHECK-G-UNKNOWN-NEXT:    s_bfe_u32 s4, ttmp7, 0x100010
 ; CHECK-G-UNKNOWN-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; CHECK-G-UNKNOWN-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s0
+; CHECK-G-UNKNOWN-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s4
 ; CHECK-G-UNKNOWN-NEXT:    s_wait_kmcnt 0x0
 ; CHECK-G-UNKNOWN-NEXT:    global_store_b32 v1, v0, s[2:3]
 ; CHECK-G-UNKNOWN-NEXT:    s_endpgm

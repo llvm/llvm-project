@@ -55,10 +55,9 @@ define amdgpu_kernel void @pk_lshl_add_u64_s2v(<2 x i64> %v) {
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1251-NEXT:    flat_load_b128 v[0:3], v[0:1]
 ; GFX1251-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX1251-NEXT:    s_wait_xcnt 0x0
-; GFX1251-NEXT:    s_mov_b32 s4, 2
+; GFX1251-NEXT:    s_mov_b32 s6, 2
 ; GFX1251-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
-; GFX1251-NEXT:    v_dual_mov_b32 v8, s4 :: v_dual_mov_b32 v9, s4
+; GFX1251-NEXT:    v_dual_mov_b32 v8, s6 :: v_dual_mov_b32 v9, s6
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-NEXT:    v_mov_b64_e32 v[6:7], s[2:3]
 ; GFX1251-NEXT:    v_mov_b64_e32 v[4:5], s[0:1]
@@ -82,10 +81,9 @@ define amdgpu_kernel void @pk_lshl_add_u64_v2s(<2 x i64> %a) {
 ; GFX1251-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1251-NEXT:    flat_load_b128 v[0:3], v[0:1]
 ; GFX1251-NEXT:    s_load_b128 s[0:3], s[4:5], 0x24 nv
-; GFX1251-NEXT:    s_wait_xcnt 0x0
-; GFX1251-NEXT:    s_mov_b32 s4, 2
+; GFX1251-NEXT:    s_mov_b32 s6, 2
 ; GFX1251-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(VALU_DEP_1)
-; GFX1251-NEXT:    v_dual_mov_b32 v8, s4 :: v_dual_mov_b32 v9, s4
+; GFX1251-NEXT:    v_dual_mov_b32 v8, s6 :: v_dual_mov_b32 v9, s6
 ; GFX1251-NEXT:    s_wait_kmcnt 0x0
 ; GFX1251-NEXT:    v_mov_b64_e32 v[6:7], s[2:3]
 ; GFX1251-NEXT:    v_mov_b64_e32 v[4:5], s[0:1]

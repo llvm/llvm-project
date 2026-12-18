@@ -66,12 +66,12 @@ define amdgpu_kernel void @sitofp_i24_constant_align2(ptr addrspace(4) %in, ptr 
 ; GFX1250-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_clause 0x1
-; GFX1250-NEXT:    s_load_i8 s4, s[0:1], 0x2 nv
-; GFX1250-NEXT:    s_load_u16 s5, s[0:1], 0x0 nv
+; GFX1250-NEXT:    s_load_i8 s6, s[0:1], 0x2 nv
+; GFX1250-NEXT:    s_load_u16 s7, s[0:1], 0x0 nv
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_lshl_b32 s0, s4, 16
+; GFX1250-NEXT:    s_lshl_b32 s0, s6, 16
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_or_b32 s0, s5, s0
+; GFX1250-NEXT:    s_or_b32 s0, s7, s0
 ; GFX1250-NEXT:    s_cvt_f32_i32 s0, s0
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_3)
 ; GFX1250-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
@@ -143,12 +143,12 @@ define amdgpu_kernel void @sitofp_i24_global_align4(ptr addrspace(1) %in, ptr ad
 ; GFX1250-NEXT:    s_load_b128 s[0:3], s[4:5], 0x0 nv
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_clause 0x1
-; GFX1250-NEXT:    s_load_i8 s4, s[0:1], 0x2
-; GFX1250-NEXT:    s_load_u16 s5, s[0:1], 0x0
+; GFX1250-NEXT:    s_load_i8 s6, s[0:1], 0x2
+; GFX1250-NEXT:    s_load_u16 s7, s[0:1], 0x0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_lshl_b32 s0, s4, 16
+; GFX1250-NEXT:    s_lshl_b32 s0, s6, 16
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_or_b32 s0, s5, s0
+; GFX1250-NEXT:    s_or_b32 s0, s7, s0
 ; GFX1250-NEXT:    s_cvt_f32_i32 s0, s0
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_3)
 ; GFX1250-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
@@ -197,18 +197,18 @@ define amdgpu_kernel void @sitofp_i48_constant_align8(ptr addrspace(4) %in, ptr 
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_sext_i32_i16 s1, s1
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_xor_b32 s4, s0, s1
-; GFX1250-NEXT:    s_cls_i32 s5, s1
-; GFX1250-NEXT:    s_ashr_i32 s4, s4, 31
-; GFX1250-NEXT:    s_add_co_i32 s5, s5, -1
-; GFX1250-NEXT:    s_add_co_i32 s4, s4, 32
-; GFX1250-NEXT:    s_min_u32 s4, s5, s4
+; GFX1250-NEXT:    s_xor_b32 s6, s0, s1
+; GFX1250-NEXT:    s_cls_i32 s7, s1
+; GFX1250-NEXT:    s_ashr_i32 s6, s6, 31
+; GFX1250-NEXT:    s_add_co_i32 s7, s7, -1
+; GFX1250-NEXT:    s_add_co_i32 s6, s6, 32
+; GFX1250-NEXT:    s_min_u32 s6, s7, s6
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_lshl_b64 s[0:1], s[0:1], s4
+; GFX1250-NEXT:    s_lshl_b64 s[0:1], s[0:1], s6
 ; GFX1250-NEXT:    s_min_u32 s0, s0, 1
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_3)
 ; GFX1250-NEXT:    s_or_b32 s0, s1, s0
-; GFX1250-NEXT:    s_sub_co_i32 s1, 32, s4
+; GFX1250-NEXT:    s_sub_co_i32 s1, 32, s6
 ; GFX1250-NEXT:    s_cvt_f32_i32 s0, s0
 ; GFX1250-NEXT:    v_ldexp_f32 v1, s0, s1
 ; GFX1250-NEXT:    global_store_b32 v0, v1, s[2:3]
@@ -252,14 +252,14 @@ define amdgpu_kernel void @uitofp_i48_constant_align8(ptr addrspace(4) %in, ptr 
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_and_b32 s1, s1, 0xffff
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_clz_i32_u32 s4, s1
-; GFX1250-NEXT:    s_min_u32 s4, s4, 32
+; GFX1250-NEXT:    s_clz_i32_u32 s6, s1
+; GFX1250-NEXT:    s_min_u32 s6, s6, 32
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_lshl_b64 s[0:1], s[0:1], s4
+; GFX1250-NEXT:    s_lshl_b64 s[0:1], s[0:1], s6
 ; GFX1250-NEXT:    s_min_u32 s0, s0, 1
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_3)
 ; GFX1250-NEXT:    s_or_b32 s0, s1, s0
-; GFX1250-NEXT:    s_sub_co_i32 s1, 32, s4
+; GFX1250-NEXT:    s_sub_co_i32 s1, 32, s6
 ; GFX1250-NEXT:    s_cvt_f32_u32 s0, s0
 ; GFX1250-NEXT:    v_ldexp_f32 v1, s0, s1
 ; GFX1250-NEXT:    global_store_b32 v0, v1, s[2:3]
@@ -371,18 +371,18 @@ define amdgpu_kernel void @sitofp_i48_global_invariant_align8(ptr addrspace(1) %
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_sext_i32_i16 s1, s1
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_4) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_xor_b32 s4, s0, s1
-; GFX1250-NEXT:    s_cls_i32 s5, s1
-; GFX1250-NEXT:    s_ashr_i32 s4, s4, 31
-; GFX1250-NEXT:    s_add_co_i32 s5, s5, -1
-; GFX1250-NEXT:    s_add_co_i32 s4, s4, 32
-; GFX1250-NEXT:    s_min_u32 s4, s5, s4
+; GFX1250-NEXT:    s_xor_b32 s6, s0, s1
+; GFX1250-NEXT:    s_cls_i32 s7, s1
+; GFX1250-NEXT:    s_ashr_i32 s6, s6, 31
+; GFX1250-NEXT:    s_add_co_i32 s7, s7, -1
+; GFX1250-NEXT:    s_add_co_i32 s6, s6, 32
+; GFX1250-NEXT:    s_min_u32 s6, s7, s6
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_lshl_b64 s[0:1], s[0:1], s4
+; GFX1250-NEXT:    s_lshl_b64 s[0:1], s[0:1], s6
 ; GFX1250-NEXT:    s_min_u32 s0, s0, 1
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(SKIP_2) | instid1(SALU_CYCLE_3)
 ; GFX1250-NEXT:    s_or_b32 s0, s1, s0
-; GFX1250-NEXT:    s_sub_co_i32 s1, 32, s4
+; GFX1250-NEXT:    s_sub_co_i32 s1, 32, s6
 ; GFX1250-NEXT:    s_cvt_f32_i32 s0, s0
 ; GFX1250-NEXT:    v_ldexp_f32 v1, s0, s1
 ; GFX1250-NEXT:    global_store_b32 v0, v1, s[2:3]
@@ -429,21 +429,21 @@ define amdgpu_kernel void @sitofp_i48_global_align8(ptr addrspace(1) %in, ptr ad
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    s_clause 0x1
-; GFX1250-NEXT:    s_load_b32 s4, s[0:1], 0x0
-; GFX1250-NEXT:    s_load_i16 s5, s[0:1], 0x4
+; GFX1250-NEXT:    s_load_b32 s6, s[0:1], 0x0
+; GFX1250-NEXT:    s_load_i16 s7, s[0:1], 0x4
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-NEXT:    s_xor_b32 s0, s4, s5
-; GFX1250-NEXT:    s_cls_i32 s1, s5
+; GFX1250-NEXT:    s_xor_b32 s0, s6, s7
+; GFX1250-NEXT:    s_cls_i32 s1, s7
 ; GFX1250-NEXT:    s_ashr_i32 s0, s0, 31
 ; GFX1250-NEXT:    s_add_co_i32 s1, s1, -1
 ; GFX1250-NEXT:    s_add_co_i32 s0, s0, 32
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX1250-NEXT:    s_min_u32 s6, s1, s0
-; GFX1250-NEXT:    s_lshl_b64 s[0:1], s[4:5], s6
+; GFX1250-NEXT:    s_min_u32 s8, s1, s0
+; GFX1250-NEXT:    s_lshl_b64 s[0:1], s[6:7], s8
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX1250-NEXT:    s_min_u32 s0, s0, 1
 ; GFX1250-NEXT:    s_or_b32 s0, s1, s0
-; GFX1250-NEXT:    s_sub_co_i32 s1, 32, s6
+; GFX1250-NEXT:    s_sub_co_i32 s1, 32, s8
 ; GFX1250-NEXT:    s_cvt_f32_i32 s0, s0
 ; GFX1250-NEXT:    s_delay_alu instid0(SALU_CYCLE_3)
 ; GFX1250-NEXT:    v_ldexp_f32 v1, s0, s1

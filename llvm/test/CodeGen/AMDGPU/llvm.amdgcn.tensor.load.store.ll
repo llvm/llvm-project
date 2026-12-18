@@ -523,12 +523,12 @@ define amdgpu_ps void @tensor_load_to_lds_two_asyncmarks(<4 x i32> inreg %D0a, <
 ; GFX1250-NEXT:    s_wait_dscnt 0x0
 ; GFX1250-NEXT:    tensor_load_to_lds s[0:3], s[4:11]
 ; GFX1250-NEXT:    v_nop
-; GFX1250-NEXT:    s_and_b32 s0, s16, 0xffff
-; GFX1250-NEXT:    s_and_b32 s1, s24, s16
-; GFX1250-NEXT:    s_cmp_eq_u32 s0, 0xffff
+; GFX1250-NEXT:    s_and_b32 s25, s16, 0xffff
+; GFX1250-NEXT:    s_and_b32 s24, s24, s16
+; GFX1250-NEXT:    s_cmp_eq_u32 s25, 0xffff
 ; GFX1250-NEXT:    s_mov_b32 s0, exec_lo
 ; GFX1250-NEXT:    ; asyncmark(stages=all)
-; GFX1250-NEXT:    s_cselect_b32 s16, s1, s16
+; GFX1250-NEXT:    s_cselect_b32 s16, s24, s16
 ; GFX1250-NEXT:    s_mov_b32 exec_lo, 63
 ; GFX1250-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX1250-NEXT:    ds_or_b32 v1, v1

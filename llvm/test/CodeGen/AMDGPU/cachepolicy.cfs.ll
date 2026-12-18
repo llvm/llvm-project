@@ -7,16 +7,15 @@
 define amdgpu_kernel void @vbuffer_mtbuf_CFS128B(ptr addrspace(1) %out, <4 x i32> %src, i32 %offset, i32 %soffset) {
 ; GFX13-LABEL: vbuffer_mtbuf_CFS128B:
 ; GFX13:       ; %bb.0:
-; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[8:9], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v3, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    tbuffer_load_format_xyz v[0:2], v0, s[0:3], s7 format:78 offen cfs:CFS_128B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b96 v3, v[0:2], s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b96 v3, v[0:2], s[8:9] scope:SCOPE_SYS
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
   %val = call <3 x float> @llvm.amdgcn.raw.tbuffer.load.v3f32(<4 x i32> %src, i32 %offset, i32 %soffset, i32 78, i32 128)
@@ -27,16 +26,15 @@ define amdgpu_kernel void @vbuffer_mtbuf_CFS128B(ptr addrspace(1) %out, <4 x i32
 define amdgpu_kernel void @vbuffer_mtbuf_CFS64B(ptr addrspace(1) %out, <4 x i32> %src, i32 %offset, i32 %soffset) {
 ; GFX13-LABEL: vbuffer_mtbuf_CFS64B:
 ; GFX13:       ; %bb.0:
-; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[8:9], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v3, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    tbuffer_load_format_xyz v[0:2], v0, s[0:3], s7 format:78 offen cfs:CFS_64B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b96 v3, v[0:2], s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b96 v3, v[0:2], s[8:9] scope:SCOPE_SYS
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
   %val = call <3 x float> @llvm.amdgcn.raw.tbuffer.load.v3f32(<4 x i32> %src, i32 %offset, i32 %soffset, i32 78, i32 256)
@@ -47,16 +45,15 @@ define amdgpu_kernel void @vbuffer_mtbuf_CFS64B(ptr addrspace(1) %out, <4 x i32>
 define amdgpu_kernel void @vbuffer_mtbuf_CFS32B(ptr addrspace(1) %out, <4 x i32> %src, i32 %offset, i32 %soffset) {
 ; GFX13-LABEL: vbuffer_mtbuf_CFS32B:
 ; GFX13:       ; %bb.0:
-; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[8:9], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v3, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    tbuffer_load_format_xyz v[0:2], v0, s[0:3], s7 format:78 offen cfs:CFS_32B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b96 v3, v[0:2], s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b96 v3, v[0:2], s[8:9] scope:SCOPE_SYS
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
   %val = call <3 x float> @llvm.amdgcn.raw.tbuffer.load.v3f32(<4 x i32> %src, i32 %offset, i32 %soffset, i32 78, i32 384)
@@ -67,16 +64,15 @@ define amdgpu_kernel void @vbuffer_mtbuf_CFS32B(ptr addrspace(1) %out, <4 x i32>
 define amdgpu_kernel void @vbuffer_mubuf_CFS128B(ptr addrspace(1) %out, <4 x i32> %src, i32 %offset, i32 %soffset) {
 ; GFX13-LABEL: vbuffer_mubuf_CFS128B:
 ; GFX13:       ; %bb.0:
-; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[8:9], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    buffer_load_b32 v0, v0, s[0:3], s7 offen cfs:CFS_128B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b32 v1, v0, s[0:1]
+; GFX13-NEXT:    global_store_b32 v1, v0, s[8:9]
 ; GFX13-NEXT:    s_endpgm
   %val = call i32 @llvm.amdgcn.raw.buffer.load.i32(<4 x i32> %src, i32 %offset, i32 %soffset, i32 128)
   store i32 %val, ptr addrspace(1) %out
@@ -86,16 +82,15 @@ define amdgpu_kernel void @vbuffer_mubuf_CFS128B(ptr addrspace(1) %out, <4 x i32
 define amdgpu_kernel void @vbuffer_mubuf_CFS64B(ptr addrspace(1) %out, <4 x i32> %src, i32 %offset, i32 %soffset) {
 ; GFX13-LABEL: vbuffer_mubuf_CFS64B:
 ; GFX13:       ; %bb.0:
-; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[8:9], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    buffer_load_b32 v0, v0, s[0:3], s7 offen cfs:CFS_64B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b32 v1, v0, s[0:1]
+; GFX13-NEXT:    global_store_b32 v1, v0, s[8:9]
 ; GFX13-NEXT:    s_endpgm
   %val = call i32 @llvm.amdgcn.raw.buffer.load.i32(<4 x i32> %src, i32 %offset, i32 %soffset, i32 256)
   store i32 %val, ptr addrspace(1) %out
@@ -105,16 +100,15 @@ define amdgpu_kernel void @vbuffer_mubuf_CFS64B(ptr addrspace(1) %out, <4 x i32>
 define amdgpu_kernel void @vbuffer_mubuf_CFS32B(ptr addrspace(1) %out, <4 x i32> %src, i32 %offset, i32 %soffset) {
 ; GFX13-LABEL: vbuffer_mubuf_CFS32B:
 ; GFX13:       ; %bb.0:
-; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[8:9], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    buffer_load_b32 v0, v0, s[0:3], s7 offen cfs:CFS_32B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b32 v1, v0, s[0:1]
+; GFX13-NEXT:    global_store_b32 v1, v0, s[8:9]
 ; GFX13-NEXT:    s_endpgm
   %val = call i32 @llvm.amdgcn.raw.buffer.load.i32(<4 x i32> %src, i32 %offset, i32 %soffset, i32 384)
   store i32 %val, ptr addrspace(1) %out
@@ -124,16 +118,15 @@ define amdgpu_kernel void @vbuffer_mubuf_CFS32B(ptr addrspace(1) %out, <4 x i32>
 define amdgpu_kernel void @vbuffer_mubuf_format_CFS128B(ptr addrspace(1) %out, <4 x i32> %src, i32 %offset, i32 %soffset) {
 ; GFX13-LABEL: vbuffer_mubuf_format_CFS128B:
 ; GFX13:       ; %bb.0:
-; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[8:9], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    buffer_load_format_x v0, v0, s[0:3], s7 offen cfs:CFS_128B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b32 v1, v0, s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b32 v1, v0, s[8:9] scope:SCOPE_SYS
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
   %val = call float @llvm.amdgcn.raw.buffer.load.format.f32(<4 x i32> %src, i32 %offset, i32 %soffset, i32 128)
@@ -144,16 +137,15 @@ define amdgpu_kernel void @vbuffer_mubuf_format_CFS128B(ptr addrspace(1) %out, <
 define amdgpu_kernel void @vbuffer_mubuf_format_CFS64B(ptr addrspace(1) %out, <4 x i32> %src, i32 %offset, i32 %soffset) {
 ; GFX13-LABEL: vbuffer_mubuf_format_CFS64B:
 ; GFX13:       ; %bb.0:
-; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[8:9], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    buffer_load_format_x v0, v0, s[0:3], s7 offen cfs:CFS_64B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b32 v1, v0, s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b32 v1, v0, s[8:9] scope:SCOPE_SYS
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
   %val = call float @llvm.amdgcn.raw.buffer.load.format.f32(<4 x i32> %src, i32 %offset, i32 %soffset, i32 256)
@@ -164,16 +156,15 @@ define amdgpu_kernel void @vbuffer_mubuf_format_CFS64B(ptr addrspace(1) %out, <4
 define amdgpu_kernel void @vbuffer_mubuf_format_CFS32B(ptr addrspace(1) %out, <4 x i32> %src, i32 %offset, i32 %soffset) {
 ; GFX13-LABEL: vbuffer_mubuf_format_CFS32B:
 ; GFX13:       ; %bb.0:
-; GFX13-NEXT:    s_clause 0x1
+; GFX13-NEXT:    s_clause 0x2
 ; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x44 nv
 ; GFX13-NEXT:    s_load_b128 s[0:3], s[4:5], 0x34 nv
+; GFX13-NEXT:    s_load_b64 s[8:9], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    buffer_load_format_x v0, v0, s[0:3], s7 offen cfs:CFS_32B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_loadcnt 0x0
-; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b32 v1, v0, s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b32 v1, v0, s[8:9] scope:SCOPE_SYS
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
   %val = call float @llvm.amdgcn.raw.buffer.load.format.f32(<4 x i32> %src, i32 %offset, i32 %soffset, i32 384)
@@ -288,11 +279,11 @@ define amdgpu_kernel void @vsample_CFS128B(ptr addrspace(1) %out, <8 x i32> inre
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v4, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    v_mov_b32_e32 v1, s7
+; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX13-NEXT:    image_gather4 v[0:3], [v0, v1], s[8:15], s[0:3] dmask:0x1 dim:SQ_RSRC_IMG_2D cfs:CFS_128B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b128 v4, v[0:3], s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b128 v4, v[0:3], s[6:7] scope:SCOPE_SYS
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
   %val = call <4 x float> @llvm.amdgcn.image.gather4.2d.v4f32.f32(i32 1, float %s, float %t, <8 x i32> %src, <4 x i32> %samp, i1 0, i32 0, i32 128)
@@ -310,11 +301,11 @@ define amdgpu_kernel void @vsample_CFS64B(ptr addrspace(1) %out, <8 x i32> inreg
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v4, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    v_mov_b32_e32 v1, s7
+; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX13-NEXT:    image_gather4 v[0:3], [v0, v1], s[8:15], s[0:3] dmask:0x1 dim:SQ_RSRC_IMG_2D cfs:CFS_64B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b128 v4, v[0:3], s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b128 v4, v[0:3], s[6:7] scope:SCOPE_SYS
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
   %val = call <4 x float> @llvm.amdgcn.image.gather4.2d.v4f32.f32(i32 1, float %s, float %t, <8 x i32> %src, <4 x i32> %samp, i1 0, i32 0, i32 256)
@@ -332,11 +323,11 @@ define amdgpu_kernel void @vsample_CFS32B(ptr addrspace(1) %out, <8 x i32> inreg
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
 ; GFX13-NEXT:    v_dual_mov_b32 v4, 0 :: v_dual_mov_b32 v0, s6
 ; GFX13-NEXT:    v_mov_b32_e32 v1, s7
+; GFX13-NEXT:    s_load_b64 s[6:7], s[4:5], 0x24 nv
 ; GFX13-NEXT:    image_gather4 v[0:3], [v0, v1], s[8:15], s[0:3] dmask:0x1 dim:SQ_RSRC_IMG_2D cfs:CFS_32B
-; GFX13-NEXT:    s_load_b64 s[0:1], s[4:5], 0x24 nv
 ; GFX13-NEXT:    s_wait_samplecnt 0x0
 ; GFX13-NEXT:    s_wait_kmcnt 0x0
-; GFX13-NEXT:    global_store_b128 v4, v[0:3], s[0:1] scope:SCOPE_SYS
+; GFX13-NEXT:    global_store_b128 v4, v[0:3], s[6:7] scope:SCOPE_SYS
 ; GFX13-NEXT:    s_wait_storecnt 0x0
 ; GFX13-NEXT:    s_endpgm
   %val = call <4 x float> @llvm.amdgcn.image.gather4.2d.v4f32.f32(i32 1, float %s, float %t, <8 x i32> %src, <4 x i32> %samp, i1 0, i32 0, i32 384)

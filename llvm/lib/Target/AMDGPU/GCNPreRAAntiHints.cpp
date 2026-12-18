@@ -64,60 +64,63 @@ HazardClassMask getInstHazardClass(const MachineInstr &MI,
   if (MI.mayLoad())
     Mask |= HC::Load;
   for (const MachineOperand &MO : MI.defs()) {
-    if (MO.isReg() && MO.getReg().isVirtual() &&
-        Ctx.TRI->hasVGPRs(Ctx.MRI->getRegClass(MO.getReg()))) {
+    if (!MO.isReg() || !MO.getReg().isVirtual())
+      continue;
+    const TargetRegisterClass *RC = Ctx.MRI->getRegClass(MO.getReg());
+    if (Ctx.TRI->hasVGPRs(RC))
       Mask |= HC::WritesVGPR;
-      break;
-    }
+    else if (SIRegisterInfo::isSGPRClass(RC))
+      Mask |= HC::WritesSGPR;
   }
 
   return Mask;
 }
 
-bool isVirtualVGPR(const HazardContext &Ctx, const MachineOperand &MO) {
-  if (!MO.isReg() || !MO.getReg().isVirtual())
-    return false;
-  return Ctx.TRI->hasVGPRs(Ctx.MRI->getRegClass(MO.getReg()));
-}
-
 void collectOperandRegs(const MachineInstr &MI, HazardOperand Op,
-                        const HazardContext &Ctx,
+                        HazardRegFile RegFile, const HazardContext &Ctx,
                         SmallVectorImpl<Register> &Out) {
+  auto IsInRegFile = [&](const MachineOperand &MO) {
+    if (!MO.isReg() || !MO.getReg().isVirtual())
+      return false;
+    const TargetRegisterClass *RC = Ctx.MRI->getRegClass(MO.getReg());
+    return RegFile == HazardRegFile::VGPR ? Ctx.TRI->hasVGPRs(RC)
+                                          : SIRegisterInfo::isSGPRClass(RC);
+  };
   const SIInstrInfo &TII = *Ctx.TII;
   switch (Op) {
   case HazardOperand::None:
     break;
   case HazardOperand::Def:
     for (const MachineOperand &MO : MI.all_defs()) {
-      if (isVirtualVGPR(Ctx, MO))
+      if (IsInRegFile(MO))
         Out.push_back(MO.getReg());
     }
     break;
   case HazardOperand::Src0:
     if (const MachineOperand *MO =
             TII.getNamedOperand(MI, AMDGPU::OpName::src0)) {
-      if (isVirtualVGPR(Ctx, *MO))
+      if (IsInRegFile(*MO))
         Out.push_back(MO->getReg());
     }
     break;
   case HazardOperand::Src1:
     if (const MachineOperand *MO =
             TII.getNamedOperand(MI, AMDGPU::OpName::src1)) {
-      if (isVirtualVGPR(Ctx, *MO))
+      if (IsInRegFile(*MO))
         Out.push_back(MO->getReg());
     }
     break;
   case HazardOperand::Src2:
     if (const MachineOperand *MO =
             TII.getNamedOperand(MI, AMDGPU::OpName::src2)) {
-      if (isVirtualVGPR(Ctx, *MO))
+      if (IsInRegFile(*MO))
         Out.push_back(MO->getReg());
     }
     break;
   case HazardOperand::Src0Src1:
     for (AMDGPU::OpName Name : {AMDGPU::OpName::src0, AMDGPU::OpName::src1}) {
       if (const MachineOperand *MO = TII.getNamedOperand(MI, Name)) {
-        if (isVirtualVGPR(Ctx, *MO))
+        if (IsInRegFile(*MO))
           Out.push_back(MO->getReg());
       }
     }
@@ -125,14 +128,14 @@ void collectOperandRegs(const MachineInstr &MI, HazardOperand Op,
   case HazardOperand::Idx:
     if (const MachineOperand *MO =
             TII.getNamedOperand(MI, AMDGPU::OpName::idx)) {
-      if (isVirtualVGPR(Ctx, *MO))
+      if (IsInRegFile(*MO))
         Out.push_back(MO->getReg());
     }
     break;
   case HazardOperand::Vaddr:
     if (const MachineOperand *MO =
             TII.getNamedOperand(MI, AMDGPU::OpName::vaddr)) {
-      if (isVirtualVGPR(Ctx, *MO))
+      if (IsInRegFile(*MO))
         Out.push_back(MO->getReg());
     }
     break;
@@ -140,14 +143,14 @@ void collectOperandRegs(const MachineInstr &MI, HazardOperand Op,
     for (AMDGPU::OpName Name :
          {AMDGPU::OpName::src0, AMDGPU::OpName::src1, AMDGPU::OpName::src2}) {
       if (const MachineOperand *MO = TII.getNamedOperand(MI, Name)) {
-        if (isVirtualVGPR(Ctx, *MO))
+        if (IsInRegFile(*MO))
           Out.push_back(MO->getReg());
       }
     }
     break;
   case HazardOperand::AnyUse:
     for (const MachineOperand &MO : MI.all_uses()) {
-      if (isVirtualVGPR(Ctx, MO))
+      if (IsInRegFile(MO))
         Out.push_back(MO.getReg());
     }
     break;
@@ -340,6 +343,11 @@ bool isAddrWARRuleEnabled(const HazardContext &Ctx) {
          ruleSelected(Ctx, AntiHintRule::MemAddrWAR);
 }
 
+bool isScalarAddrWARRuleEnabled(const HazardContext &Ctx) {
+  return Ctx.ST->getCLOpts().anti_hints_for_addr && hasGFX1250Insts(Ctx) &&
+         ruleSelected(Ctx, AntiHintRule::ScalarAddrWAR);
+}
+
 bool isVAVdstWARRuleEnabled(const HazardContext &Ctx) {
   return Ctx.ST->getCLOpts().anti_hints_for_va_vdst && hasGFX1250Insts(Ctx) &&
          ruleSelected(Ctx, AntiHintRule::VAVdstWAR);
@@ -395,6 +403,11 @@ public:
 
   constexpr RuleBuilder &enabledIf(RulePredicate Predicate) {
     Rule.Predicate = Predicate;
+    return *this;
+  }
+
+  constexpr RuleBuilder &regFile(HazardRegFile RegFile) {
+    Rule.RegFile = RegFile;
     return *this;
   }
 
@@ -476,6 +489,15 @@ constexpr HazardAntiHintRule AntiHintsRules[] = {
         .consumer({HC::WritesVGPR}, HO::Def, {0, addrAntiHintWindow}, HC::VMEM,
                   AntiHintDirection::Symmetric),
 
+    // Scalar address WAR: the same hazard for the SGPR operands (descriptor,
+    // base address, soffset) of SMEM and VMEM instructions.
+    RuleBuilder()
+        .enabledIf(isScalarAddrWARRuleEnabled)
+        .regFile(HazardRegFile::SGPR)
+        .producer({HC::VMEM | HC::SMEM}, HO::AnyUse)
+        .consumer({HC::WritesSGPR}, HO::Def, {0, addrAntiHintWindow},
+                  HC::VMEM | HC::SMEM, AntiHintDirection::Symmetric),
+
     // VA_VDST WAR.
     RuleBuilder()
         .enabledIf(isVAVdstWARRuleEnabled)
@@ -556,7 +578,7 @@ private:
 
       SmallVector<Register, 4> Regs;
       // Collect the producer regs.
-      collectOperandRegs(MI, Rule.Producer.Op, Ctx, Regs);
+      collectOperandRegs(MI, Rule.Producer.Op, Rule.RegFile, Ctx, Regs);
       if (Regs.empty())
         continue;
       for (unsigned ConsumerIdx = 0, E = Rule.consumers().size();
@@ -640,7 +662,7 @@ private:
 
         // Add anti-hints if the consumer matches the instruction.
         if (sideMatches(CT.Side, MI, C))
-          addAntiHints(CT, MI, Track);
+          addAntiHints(Rule, CT, MI, Track);
 
         // This instruction's own wait states count toward the next one.
         if (Counts && (!CT.CounterMask || (C & CT.CounterMask))) {
@@ -656,13 +678,13 @@ private:
     return Def && Def->isCopy() && Def->getOperand(1).getReg() == HazardReg;
   }
 
-  void addAntiHints(const ConsumerTarget &CT, const MachineInstr &MI,
-                    const ConsumerTracking &Track) {
+  void addAntiHints(const HazardAntiHintRule &Rule, const ConsumerTarget &CT,
+                    const MachineInstr &MI, const ConsumerTracking &Track) {
     if (Track.empty())
       return;
     SmallVector<Register, 4> ConsumerRegs;
     // Collect the consumer regs.
-    collectOperandRegs(MI, CT.Side.Op, Ctx, ConsumerRegs);
+    collectOperandRegs(MI, CT.Side.Op, Rule.RegFile, Ctx, ConsumerRegs);
     if (ConsumerRegs.empty())
       return;
     SlotIndex Slot = Ctx.LIS->getInstructionIndex(MI).getRegSlot();

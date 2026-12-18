@@ -46,6 +46,7 @@ enum : HazardClassMask {
   WritesVGPR = 1u << 11,
   RawVALU = 1u << 12,
   LDSDMA = 1u << 13,
+  WritesSGPR = 1u << 14,
 };
 } // namespace HazardClass
 
@@ -61,6 +62,8 @@ enum class HazardOperand : uint8_t {
   AnySrc,
   AnyUse,
 };
+
+enum class HazardRegFile : uint8_t { VGPR, SGPR };
 
 enum class AntiHintDirection : uint8_t {
   OneDirectional,
@@ -132,6 +135,7 @@ public:
 
   RulePredicate Predicate = nullptr;
   Lifetime Life = Lifetime::WindowBudget;
+  HazardRegFile RegFile = HazardRegFile::VGPR;
   HazardSide Producer;
   AdvanceForRawWindowFn AdvanceForRawWindow = nullptr;
 
