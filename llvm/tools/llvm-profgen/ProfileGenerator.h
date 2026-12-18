@@ -405,6 +405,14 @@ private:
   // The calling context that LeafProbeContextNodes belongs to.
   const AddrBasedCtxKey *LeafProbeContextNodesKey = nullptr;
 
+  // The part of the calling context being processed that does not depend on
+  // the leaf probe: its frames with missing frames inferred between them,
+  // except for the last frame, and their expansion through call probes.
+  // Computed on the first leaf probe of the context.
+  bool HasCallerContext = false;
+  SmallVector<uint64_t, 16> InferredCallers;
+  SampleContextFrameVector CallerStack;
+
   bool IsProfileValidOnTrie = true;
 
 public:
