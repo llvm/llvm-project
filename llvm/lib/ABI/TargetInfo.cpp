@@ -283,11 +283,40 @@ const Type *TargetInfo::isSingleElementStruct(const Type *Ty) const {
   return Found;
 }
 
+bool TargetInfo::classifyMicrosoftCXXRecordReturnType(FunctionInfo &FI) const {
+  const auto *RT = dyn_cast<RecordType>(FI.getReturnType());
+  if (!RT || !RT->isCXXRecord())
+    return false;
+
+  bool IsTrivialForMSVC = RT->isTrivialForMSVC();
+  if (!IsTrivialForMSVC && isMicrosoftCXXHVATrivialForReturn()) {
+    const Type *Base = nullptr;
+    uint64_t Members = 0;
+    if (isHomogeneousAggregate(RT, Base, Members) && isa<VectorType>(Base))
+      IsTrivialForMSVC = true;
+  }
+
+  bool IsTrivialForABI = RT->canPassInRegisters() && IsTrivialForMSVC;
+  bool IsIndirectReturn = !IsTrivialForABI || FI.isInstanceMethod();
+
+  if (IsIndirectReturn) {
+    ArgInfo RetInfo = ArgInfo::getIndirect(RT->getAlignment(), /*ByVal=*/false,
+                                           getSRetAddrSpace());
+    RetInfo.setSRetAfterThis(FI.isInstanceMethod());
+    RetInfo.setInReg(isSRetInReg());
+    FI.getReturnInfo() = RetInfo;
+    return true;
+  }
+
+  return false;
+}
+
 bool TargetInfo::maybeCommonClassifyReturnType(FunctionInfo &FI) const {
+  if (isMicrosoftCXXABI() && classifyMicrosoftCXXRecordReturnType(FI))
+    return true;
+
   const abi::Type *Ty = FI.getReturnType();
 
-  // TODO: When Microsoft ABI is supported, CXX records may need different
-  // handling here (see MicrosoftCXXABI::classifyReturnType in Clang).
   if (const auto *RT = llvm::dyn_cast<abi::RecordType>(Ty)) {
     if (!RT->canPassInRegisters()) {
       // A record that cannot pass in registers (e.g. a non-trivial copy/dtor)

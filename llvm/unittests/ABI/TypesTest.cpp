@@ -376,4 +376,28 @@ TEST_F(ABITypesTest, NonSVETypesAreNotSizelessSVE) {
   EXPECT_FALSE(TB.getVoidType()->isSVESizelessType());
 }
 
+TEST_F(ABITypesTest, RecordIsTrivialForMSVCFlag) {
+  using namespace llvm;
+  const llvm::abi::Type *I32 = TB.getIntegerType(32, Align(4), /*Signed=*/true);
+  const RecordType *DefaultRec =
+      makeRecord({FieldInfo(I32, 0)}, 32, RecordFlags::None);
+  EXPECT_FALSE(DefaultRec->isTrivialForMSVC());
+
+  const RecordType *TrivialRec =
+      makeRecord({FieldInfo(I32, 0)}, 32,
+                 RecordFlags::IsCXXRecord | RecordFlags::CanPassInRegisters |
+                     RecordFlags::IsTrivialForMSVC);
+  EXPECT_TRUE(TrivialRec->isTrivialForMSVC());
+  EXPECT_TRUE(TrivialRec->isCXXRecord());
+  EXPECT_TRUE(TrivialRec->canPassInRegisters());
+  EXPECT_FALSE(TrivialRec->isPolymorphic());
+
+  RecordFlags Cleared =
+      (RecordFlags::IsCXXRecord | RecordFlags::IsTrivialForMSVC) &
+      ~RecordFlags::IsTrivialForMSVC;
+  const RecordType *ClearedRec = makeRecord({FieldInfo(I32, 0)}, 32, Cleared);
+  EXPECT_TRUE(ClearedRec->isCXXRecord());
+  EXPECT_FALSE(ClearedRec->isTrivialForMSVC());
+}
+
 } // namespace

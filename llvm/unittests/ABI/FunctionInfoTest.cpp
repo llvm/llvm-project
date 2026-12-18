@@ -132,15 +132,120 @@ TEST_F(FunctionInfoTest, IndirectAliasedSurvivesFunctionInfo) {
   EXPECT_EQ(Info.getIndirectAlign(), llvm::Align(8));
 }
 
+TEST_F(FunctionInfoTest, ExpandKind) {
+  ArgInfo Info = ArgInfo::getExpand();
+  EXPECT_EQ(Info.getKind(), ArgInfo::Expand);
+  EXPECT_TRUE(Info.isExpand());
+  EXPECT_FALSE(Info.isDirect());
+  EXPECT_FALSE(Info.isExtend());
+  EXPECT_FALSE(Info.isIndirect());
+  EXPECT_FALSE(Info.isIndirectAliased());
+  EXPECT_FALSE(Info.isIgnore());
+  EXPECT_FALSE(Info.isCoerceAndExpand());
+}
+
+TEST_F(FunctionInfoTest, InRegDefaultsAndRoundTrip) {
+  ArgInfo Direct = ArgInfo::getDirect(TwoI64, /*Offset=*/0, std::nullopt,
+                                      /*CanBeFlattened=*/false);
+  EXPECT_FALSE(Direct.isInReg());
+  EXPECT_EQ(&Direct.setInReg(true), &Direct);
+  EXPECT_TRUE(Direct.isInReg());
+  EXPECT_EQ(Direct.getCoerceToType(), TwoI64);
+  EXPECT_FALSE(Direct.getCanBeFlattened());
+  Direct.setInReg(false);
+  EXPECT_FALSE(Direct.isInReg());
+
+  ArgInfo Ext = ArgInfo::getExtend(I32);
+  EXPECT_FALSE(Ext.isInReg());
+  EXPECT_EQ(&Ext.setInReg(true), &Ext);
+  EXPECT_TRUE(Ext.isInReg());
+  EXPECT_TRUE(Ext.isSignExt());
+  Ext.setInReg(false);
+  EXPECT_FALSE(Ext.isInReg());
+
+  ArgInfo Ind =
+      ArgInfo::getIndirect(llvm::Align(8), /*ByVal=*/false, /*AddrSpace=*/2);
+  EXPECT_FALSE(Ind.isInReg());
+  EXPECT_EQ(&Ind.setInReg(true), &Ind);
+  EXPECT_TRUE(Ind.isInReg());
+  EXPECT_EQ(Ind.getIndirectAlign(), llvm::Align(8));
+  EXPECT_EQ(Ind.getIndirectAddrSpace(), 2u);
+  EXPECT_FALSE(Ind.getIndirectByVal());
+  Ind.setInReg(false);
+  EXPECT_FALSE(Ind.isInReg());
+}
+
+TEST_F(FunctionInfoTest, SRetAfterThisDefaultsAndRoundTrip) {
+  ArgInfo Ind =
+      ArgInfo::getIndirect(llvm::Align(8), /*ByVal=*/false, /*AddrSpace=*/3);
+  EXPECT_FALSE(Ind.isSRetAfterThis());
+  EXPECT_EQ(&Ind.setSRetAfterThis(true), &Ind);
+  EXPECT_TRUE(Ind.isSRetAfterThis());
+  EXPECT_EQ(Ind.getIndirectAlign(), llvm::Align(8));
+  EXPECT_EQ(Ind.getIndirectAddrSpace(), 3u);
+  EXPECT_FALSE(Ind.getIndirectByVal());
+  EXPECT_FALSE(Ind.isInReg());
+
+  Ind.setInReg(true);
+  EXPECT_TRUE(Ind.isSRetAfterThis());
+  EXPECT_TRUE(Ind.isInReg());
+
+  Ind.setSRetAfterThis(false);
+  EXPECT_FALSE(Ind.isSRetAfterThis());
+  EXPECT_TRUE(Ind.isInReg());
+}
+
+TEST_F(FunctionInfoTest, FunctionInfoIsInstanceMethod) {
+  std::unique_ptr<FunctionInfo> DefaultFI =
+      FunctionInfo::create(llvm::CallingConv::C, I32, {I64});
+  EXPECT_FALSE(DefaultFI->isInstanceMethod());
+
+  std::unique_ptr<FunctionInfo> MethodFI = FunctionInfo::create(
+      llvm::CallingConv::C, TwoI64, {I64, I32}, llvm::abi::RequiredArgs::All,
+      /*IsInstanceMethod=*/true);
+  EXPECT_TRUE(MethodFI->isInstanceMethod());
+  EXPECT_FALSE(MethodFI->isVariadic());
+
+  std::unique_ptr<FunctionInfo> VarArgMethodFI = FunctionInfo::create(
+      llvm::CallingConv::C, TwoI64, {I64, I32}, llvm::abi::RequiredArgs(1),
+      /*IsInstanceMethod=*/true);
+  EXPECT_TRUE(VarArgMethodFI->isInstanceMethod());
+  EXPECT_TRUE(VarArgMethodFI->isVariadic());
+  EXPECT_EQ(VarArgMethodFI->getNumRequiredArgs(), 1u);
+}
+
 #if GTEST_HAS_DEATH_TEST && !defined(NDEBUG)
 TEST_F(FunctionInfoTest, CanBeFlattenedIsDirectOnly) {
   EXPECT_DEATH((void)ArgInfo::getIgnore().getCanBeFlattened(), "Invalid Kind");
+  EXPECT_DEATH((void)ArgInfo::getExpand().getCanBeFlattened(), "Invalid Kind");
   EXPECT_DEATH((void)ArgInfo::getExtend(I32).getCanBeFlattened(),
                "Invalid Kind");
   EXPECT_DEATH((void)ArgInfo::getIndirect(llvm::Align(8), /*ByVal=*/true)
                    .getCanBeFlattened(),
                "Invalid Kind");
   EXPECT_DEATH((void)ArgInfo::getIgnore().setCanBeFlattened(false),
+               "Invalid Kind");
+}
+
+TEST_F(FunctionInfoTest, InRegKindAssertions) {
+  EXPECT_DEATH((void)ArgInfo::getIgnore().isInReg(), "Invalid Kind");
+  EXPECT_DEATH((void)ArgInfo::getExpand().isInReg(), "Invalid Kind");
+  EXPECT_DEATH((void)ArgInfo::getIndirectAliased(llvm::Align(8), 0).isInReg(),
+               "Invalid Kind");
+  EXPECT_DEATH((void)ArgInfo::getCoerceAndExpand(TwoI64, TwoI64).isInReg(),
+               "Invalid Kind");
+  EXPECT_DEATH((void)ArgInfo::getExpand().setInReg(true), "Invalid Kind");
+}
+
+TEST_F(FunctionInfoTest, SRetAfterThisIsIndirectOnly) {
+  EXPECT_DEATH((void)ArgInfo::getDirect().isSRetAfterThis(), "Invalid Kind");
+  EXPECT_DEATH((void)ArgInfo::getExtend(I32).isSRetAfterThis(), "Invalid Kind");
+  EXPECT_DEATH((void)ArgInfo::getIgnore().isSRetAfterThis(), "Invalid Kind");
+  EXPECT_DEATH((void)ArgInfo::getExpand().isSRetAfterThis(), "Invalid Kind");
+  EXPECT_DEATH(
+      (void)ArgInfo::getIndirectAliased(llvm::Align(8), 0).isSRetAfterThis(),
+      "Invalid Kind");
+  EXPECT_DEATH((void)ArgInfo::getDirect().setSRetAfterThis(true),
                "Invalid Kind");
 }
 
