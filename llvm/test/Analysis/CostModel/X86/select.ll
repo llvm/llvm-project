@@ -292,6 +292,78 @@ define i32 @test_select_fp() {
   ret i32 undef
 }
 
+define i32 @test_select_bool() {
+; SSE2-LABEL: 'test_select_bool'
+; SSE2-NEXT:  Cost Model: Found costs of 1 for: %I1 = select i1 undef, i1 undef, i1 undef
+; SSE2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:3 Lat:2 SizeLat:3 for: %V2I1 = select <2 x i1> undef, <2 x i1> undef, <2 x i1> undef
+; SSE2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:3 Lat:2 SizeLat:3 for: %V4I1 = select <4 x i1> undef, <4 x i1> undef, <4 x i1> undef
+; SSE2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:3 Lat:2 SizeLat:3 for: %V8I1 = select <8 x i1> undef, <8 x i1> undef, <8 x i1> undef
+; SSE2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:3 Lat:2 SizeLat:3 for: %V16I1 = select <16 x i1> undef, <16 x i1> undef, <16 x i1> undef
+; SSE2-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:6 Lat:4 SizeLat:6 for: %V32I1 = select <32 x i1> undef, <32 x i1> undef, <32 x i1> undef
+; SSE2-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:12 Lat:8 SizeLat:12 for: %V64I1 = select <64 x i1> undef, <64 x i1> undef, <64 x i1> undef
+; SSE2-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
+;
+; SSE4-LABEL: 'test_select_bool'
+; SSE4-NEXT:  Cost Model: Found costs of 1 for: %I1 = select i1 undef, i1 undef, i1 undef
+; SSE4-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V2I1 = select <2 x i1> undef, <2 x i1> undef, <2 x i1> undef
+; SSE4-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V4I1 = select <4 x i1> undef, <4 x i1> undef, <4 x i1> undef
+; SSE4-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V8I1 = select <8 x i1> undef, <8 x i1> undef, <8 x i1> undef
+; SSE4-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V16I1 = select <16 x i1> undef, <16 x i1> undef, <16 x i1> undef
+; SSE4-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:4 SizeLat:4 for: %V32I1 = select <32 x i1> undef, <32 x i1> undef, <32 x i1> undef
+; SSE4-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:4 Lat:8 SizeLat:8 for: %V64I1 = select <64 x i1> undef, <64 x i1> undef, <64 x i1> undef
+; SSE4-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
+;
+; AVX1-LABEL: 'test_select_bool'
+; AVX1-NEXT:  Cost Model: Found costs of 1 for: %I1 = select i1 undef, i1 undef, i1 undef
+; AVX1-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V2I1 = select <2 x i1> undef, <2 x i1> undef, <2 x i1> undef
+; AVX1-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V4I1 = select <4 x i1> undef, <4 x i1> undef, <4 x i1> undef
+; AVX1-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V8I1 = select <8 x i1> undef, <8 x i1> undef, <8 x i1> undef
+; AVX1-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V16I1 = select <16 x i1> undef, <16 x i1> undef, <16 x i1> undef
+; AVX1-NEXT:  Cost Model: Found costs of 3 for: %V32I1 = select <32 x i1> undef, <32 x i1> undef, <32 x i1> undef
+; AVX1-NEXT:  Cost Model: Found costs of 6 for: %V64I1 = select <64 x i1> undef, <64 x i1> undef, <64 x i1> undef
+; AVX1-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
+;
+; AVX2-LABEL: 'test_select_bool'
+; AVX2-NEXT:  Cost Model: Found costs of 1 for: %I1 = select i1 undef, i1 undef, i1 undef
+; AVX2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V2I1 = select <2 x i1> undef, <2 x i1> undef, <2 x i1> undef
+; AVX2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V4I1 = select <4 x i1> undef, <4 x i1> undef, <4 x i1> undef
+; AVX2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V8I1 = select <8 x i1> undef, <8 x i1> undef, <8 x i1> undef
+; AVX2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V16I1 = select <16 x i1> undef, <16 x i1> undef, <16 x i1> undef
+; AVX2-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V32I1 = select <32 x i1> undef, <32 x i1> undef, <32 x i1> undef
+; AVX2-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:2 Lat:4 SizeLat:4 for: %V64I1 = select <64 x i1> undef, <64 x i1> undef, <64 x i1> undef
+; AVX2-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
+;
+; AVX512-LABEL: 'test_select_bool'
+; AVX512-NEXT:  Cost Model: Found costs of 1 for: %I1 = select i1 undef, i1 undef, i1 undef
+; AVX512-NEXT:  Cost Model: Found costs of 4 for: %V2I1 = select <2 x i1> undef, <2 x i1> undef, <2 x i1> undef
+; AVX512-NEXT:  Cost Model: Found costs of 8 for: %V4I1 = select <4 x i1> undef, <4 x i1> undef, <4 x i1> undef
+; AVX512-NEXT:  Cost Model: Found costs of 16 for: %V8I1 = select <8 x i1> undef, <8 x i1> undef, <8 x i1> undef
+; AVX512-NEXT:  Cost Model: Found costs of 32 for: %V16I1 = select <16 x i1> undef, <16 x i1> undef, <16 x i1> undef
+; AVX512-NEXT:  Cost Model: Found costs of 64 for: %V32I1 = select <32 x i1> undef, <32 x i1> undef, <32 x i1> undef
+; AVX512-NEXT:  Cost Model: Found costs of 128 for: %V64I1 = select <64 x i1> undef, <64 x i1> undef, <64 x i1> undef
+; AVX512-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
+;
+; SLM-LABEL: 'test_select_bool'
+; SLM-NEXT:  Cost Model: Found costs of 1 for: %I1 = select i1 undef, i1 undef, i1 undef
+; SLM-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:1 Lat:4 SizeLat:3 for: %V2I1 = select <2 x i1> undef, <2 x i1> undef, <2 x i1> undef
+; SLM-NEXT:  Cost Model: Found costs of RThru:2 CodeSize:1 Lat:2 SizeLat:2 for: %V4I1 = select <4 x i1> undef, <4 x i1> undef, <4 x i1> undef
+; SLM-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:1 Lat:4 SizeLat:3 for: %V8I1 = select <8 x i1> undef, <8 x i1> undef, <8 x i1> undef
+; SLM-NEXT:  Cost Model: Found costs of RThru:4 CodeSize:1 Lat:4 SizeLat:3 for: %V16I1 = select <16 x i1> undef, <16 x i1> undef, <16 x i1> undef
+; SLM-NEXT:  Cost Model: Found costs of RThru:8 CodeSize:2 Lat:8 SizeLat:6 for: %V32I1 = select <32 x i1> undef, <32 x i1> undef, <32 x i1> undef
+; SLM-NEXT:  Cost Model: Found costs of RThru:16 CodeSize:4 Lat:16 SizeLat:12 for: %V64I1 = select <64 x i1> undef, <64 x i1> undef, <64 x i1> undef
+; SLM-NEXT:  Cost Model: Found costs of RThru:0 CodeSize:1 Lat:1 SizeLat:1 for: ret i32 undef
+;
+  %I1 = select i1 undef, i1 undef, i1 undef
+  %V2I1 = select <2 x i1> undef, <2 x i1> undef, <2 x i1> undef
+  %V4I1 = select <4 x i1> undef, <4 x i1> undef, <4 x i1> undef
+  %V8I1 = select <8 x i1> undef, <8 x i1> undef, <8 x i1> undef
+  %V16I1 = select <16 x i1> undef, <16 x i1> undef, <16 x i1> undef
+  %V32I1 = select <32 x i1> undef, <32 x i1> undef, <32 x i1> undef
+  %V64I1 = select <64 x i1> undef, <64 x i1> undef, <64 x i1> undef
+
+  ret i32 undef
+}
+
 ; Immediate blend instructions for <2 x double> and <4 x float> added at SSE41.
 ; Integers of the same size should also use those instructions.
 

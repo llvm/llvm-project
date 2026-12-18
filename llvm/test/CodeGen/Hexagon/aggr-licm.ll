@@ -1,9 +1,10 @@
-; RUN: llc -mtriple=hexagon < %s -enable-misched=false | FileCheck %s
+; RUN: llc -mtriple=hexagon < %s -enable-misched=false -hsdr-split-all | FileCheck %s
 
 ; Test that LICM doesn't hoist an instruction incorrectly
 ; when register aliases are not processed. In this case, LICM hoists
 ; a register assignment of 0, but the register is defined as
-; double register (with two and instructions) already.
+; double register (with two and instructions) already. Force the split of
+; double registers so that the test does not depend on its profitability.
 
 ; CHECK: [[REG0:r([0-9]+)]] = and
 ; CHECK: [[REG1:r([0-9]+)]] = and

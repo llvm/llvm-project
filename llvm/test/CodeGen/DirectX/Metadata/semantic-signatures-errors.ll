@@ -28,6 +28,7 @@
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/test.ll 2>&1 | FileCheck %s --check-prefix=ACCESS-TYPE
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/position-integer.ll 2>&1 | FileCheck %s --check-prefix=POSITION-INTEGER
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/vertex-id-float.ll 2>&1 | FileCheck %s --check-prefix=VERTEX-ID-FLOAT
+; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/vertex-id-signed.ll 2>&1 | FileCheck %s --check-prefix=VERTEX-ID-SIGNED
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/vertex-id-index.ll 2>&1 | FileCheck %s --check-prefix=VERTEX-ID-INDEX
 ; RUN: cat %t/instance-common.ll %t/instance-signed32.ll > %t/instance.ll
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/instance.ll 2>&1 | FileCheck %s --check-prefix=INSTANCE-SIGNED32
@@ -58,6 +59,7 @@
 ; RUN: cat %t/coverage-common.ll %t/coverage-vector.ll > %t/coverage.ll
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/coverage.ll 2>&1 | FileCheck %s --check-prefix=COVERAGE-VECTOR
 ; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/coverage-input.ll 2>&1 | FileCheck %s --check-prefix=COVERAGE-INPUT
+; RUN: not opt -disable-output -passes=dxil-translate-metadata %t/inner-coverage-input.ll 2>&1 | FileCheck %s --check-prefix=INNERCOV-INPUT
 
 ;--- triple.ll
 ; TRIPLE: Invalid semantic signature: expected an entry/input/output signature triple
@@ -319,8 +321,8 @@ attributes #0 = { "hlsl.shader"="vertex" }
 !3 = !{i32 0}
 
 ;--- vertex-id-float.ll
-; VERTEX-ID-FLOAT: entry 'main' input signature: SV_VertexID requires a scalar 16- or 32-bit integer
-; Invalid component type (operand 2): F16, rather than a 16- or 32-bit integer.
+; VERTEX-ID-FLOAT: entry 'main' input signature: SV_VertexID requires a scalar 16- or 32-bit unsigned integer
+; Invalid component type (operand 2): F16, rather than a 16- or 32-bit unsigned integer.
 target triple = "dxil-pc-shadermodel6.8-vertex"
 define void @main() #0 { ret void }
 attributes #0 = { "hlsl.shader"="vertex" }
@@ -328,6 +330,18 @@ attributes #0 = { "hlsl.shader"="vertex" }
 !0 = !{ptr @main, !1, null}
 !1 = !{!2}
 !2 = !{i32 0, !"SV_VertexID", i32 8, i32 1, !3, i32 0, i32 1, i8 1, i32 0, i8 0, i8 0, i8 0, i32 0}
+!3 = !{i32 0}
+
+;--- vertex-id-signed.ll
+; VERTEX-ID-SIGNED: entry 'main' input signature: SV_VertexID requires a scalar 16- or 32-bit unsigned integer
+; Signed I32 is not interchangeable with U32 for this system value.
+target triple = "dxil-pc-shadermodel6.8-vertex"
+define void @main() #0 { ret void }
+attributes #0 = { "hlsl.shader"="vertex" }
+!dx.semantic.signatures = !{!0}
+!0 = !{ptr @main, !1, null}
+!1 = !{!2}
+!2 = !{i32 0, !"SV_VertexID", i32 4, i32 1, !3, i32 0, i32 1, i8 1, i32 0, i8 0, i8 0, i8 0, i32 0}
 !3 = !{i32 0}
 
 ;--- row-common.ll
@@ -466,4 +480,16 @@ attributes #0 = { "hlsl.shader"="pixel" }
 !0 = !{ptr @main, !1, null}
 !1 = !{!2}
 !2 = !{i32 0, !"SV_Coverage", i32 5, i32 14, !3, i32 0, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
+!3 = !{i32 0}
+
+;--- inner-coverage-input.ll
+; INNERCOV-INPUT: entry 'main' input signature: semantic accessed by a dedicated intrinsic must not appear in an input/output signature
+; The inner coverage is read with dx.op.innerCoverage rather than the signature.
+target triple = "dxil-pc-shadermodel6.8-pixel"
+define void @main() #0 { ret void }
+attributes #0 = { "hlsl.shader"="pixel" }
+!dx.semantic.signatures = !{!0}
+!0 = !{ptr @main, !1, null}
+!1 = !{!2}
+!2 = !{i32 0, !"SV_InnerCoverage", i32 5, i32 15, !3, i32 0, i32 1, i8 1, i32 -1, i8 -1, i8 0, i8 0, i32 0}
 !3 = !{i32 0}

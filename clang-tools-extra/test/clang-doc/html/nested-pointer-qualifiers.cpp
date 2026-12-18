@@ -2,4 +2,4 @@
 // RUN: clang-doc --output=%t --format=html --executor=standalone %S/../Inputs/nested-pointer-qualifiers.cpp
 // RUN: FileCheck %s --check-prefix=HTML < %t/html/GlobalNamespace/index.html
 
-// HTML: <pre><code class="language-cpp code-clang-doc">void foo (const int *const * ptr)</code></pre>
+// HTML: <div><code class="language-cpp code-clang-doc">void <strong>foo</strong> (const int *const * ptr)</code></div>

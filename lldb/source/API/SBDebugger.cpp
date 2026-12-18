@@ -721,8 +721,8 @@ SBDebugger::GetScriptInterpreterInfo(lldb::ScriptLanguage language) {
 const char *SBDebugger::GetVersionString() {
   LLDB_INSTRUMENT();
 
-  // Callable before Initialize, so the system pool may not exist.
-  return ConstString(Language::GetVersionWithLanguageInfo()).GetCString();
+  return StringPool::GetSystemPool().Intern(
+      Language::GetVersionWithLanguageInfo());
 }
 
 const char *SBDebugger::StateAsCString(StateType state) {

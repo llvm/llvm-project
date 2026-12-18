@@ -85,7 +85,6 @@ Error convertToYaml() {
 
 int main(int argc, const char **argv) {
   cl::ParseCommandLineOptions(argc, argv, "LLVM Contextual Profile Utils\n");
-  ExitOnError ExitOnErr("llvm-ctxprof-util: ");
   auto HandleErr = [&](Error E) -> int {
     if (E) {
       handleAllErrors(std::move(E), [&](const ErrorInfoBase &E) {
