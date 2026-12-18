@@ -71,8 +71,17 @@ RISCVRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
   auto &Subtarget = MF->getSubtarget<RISCVSubtarget>();
   if (MF->getFunction().getCallingConv() == CallingConv::GHC)
     return CSR_NoRegs_SaveList;
-  if (MF->getFunction().getCallingConv() == CallingConv::PreserveNone)
+  if (MF->getFunction().getCallingConv() == CallingConv::PreserveNone) {
+    // An interrupt handler has to preserve every register it uses, which is
+    // the opposite of what preserve_none asks for. Diagnose it here, where
+    // the two would have to be reconciled, and not when lowering the
+    // arguments, so that it doesn't depend on the instruction selector in
+    // use.
+    if (MF->getFunction().hasFnAttribute("interrupt"))
+      reportFatalUsageError("Functions with the interrupt attribute cannot "
+                            "use the preserve_none calling convention!");
     return CSR_PreserveNone_SaveList;
+  }
   if (MF->getFunction().getCallingConv() == CallingConv::PreserveMost)
     return Subtarget.hasStdExtE() ? CSR_RT_MostRegs_RVE_SaveList
                                   : CSR_RT_MostRegs_SaveList;
