@@ -93,8 +93,11 @@ AArch64RegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
     // used for passing STG regs around
     return CSR_AArch64_NoRegs_SaveList;
 
-  case CallingConv::PreserveNone:
   case CallingConv::Effekt:
+    // The return address is on Effekt's stack, not in the link register.
+    return CSR_AArch64_NoRegs_SaveList;
+
+  case CallingConv::PreserveNone:
     // FIXME: Windows likely need this to be altered for properly unwinding.
     return CSR_AArch64_NoneRegs_SaveList;
 
@@ -275,7 +278,9 @@ AArch64RegisterInfo::getCallPreservedMask(const MachineFunction &MF,
   if (CC == CallingConv::GHC)
     // This is academic because all GHC calls are (supposed to be) tail calls
     return SCS ? CSR_AArch64_NoRegs_SCS_RegMask : CSR_AArch64_NoRegs_RegMask;
-  if (CC == CallingConv::PreserveNone || CC == CallingConv::Effekt)
+  if (CC == CallingConv::Effekt)
+    return CSR_AArch64_NoRegs_RegMask;
+  if (CC == CallingConv::PreserveNone)
     return SCS ? CSR_AArch64_NoneRegs_SCS_RegMask
                : CSR_AArch64_NoneRegs_RegMask;
   if (CC == CallingConv::AnyReg)
@@ -457,6 +462,13 @@ AArch64RegisterInfo::getStrictlyReservedRegs(const MachineFunction &MF) const {
 
   if (hasBasePointer(MF))
     markSuperRegs(Reserved, AArch64::W19);
+
+  // effektcc functions check the limit of Effekt's stack with x16 and x17, at
+  // any point (see AArch64EffektFrames.cpp).
+  if (MF.getFunction().getCallingConv() == CallingConv::Effekt) {
+    markSuperRegs(Reserved, AArch64::W16);
+    markSuperRegs(Reserved, AArch64::W17);
+  }
 
   // SLH uses register W16/X16 as the taint register.
   if (MF.getFunction().hasFnAttribute(Attribute::SpeculativeLoadHardening))

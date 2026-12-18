@@ -792,6 +792,18 @@ def AArch64call_bti      : SDNode<"AArch64ISD::CALL_BTI",
                                 [SDNPHasChain, SDNPOptInGlue, SDNPOutGlue,
                                  SDNPVariadic]>;
 
+// A call between effektcc functions: the caller pushes the return address on
+// Effekt's stack (x21) and branches; the callee returns by popping it.
+def AArch64effektcall    : SDNode<"AArch64ISD::EFFEKT_CALL",
+                                SDTypeProfile<0, -1, [SDTCisPtrTy<0>]>,
+                                [SDNPHasChain, SDNPOptInGlue, SDNPOutGlue,
+                                 SDNPVariadic]>;
+
+// The return of an effektcc function: pops the return address from Effekt's
+// stack (x21) and branches to it.
+def AArch64effektret     : SDNode<"AArch64ISD::EFFEKT_RET", SDTNone,
+                                [SDNPHasChain, SDNPOptInGlue, SDNPVariadic]>;
+
 // Pseudo for a OBJC call that gets emitted together with a special `mov
 // x29, x29` marker instruction.
 def AArch64call_rvmarker: SDNode<"AArch64ISD::CALL_RVMARKER",
@@ -3696,6 +3708,18 @@ def : Pat<(AArch64call_bti GPR64noip:$Rn),
 let isBranch = 1, isTerminator = 1, isBarrier = 1, isIndirectBranch = 1 in {
 def BR  : BranchReg<0b0000, "br", [(brind GPR64:$Rn)]>;
 } // isBranch, isTerminator, isBarrier, isIndirectBranch
+
+// effektcc calls and returns (see AArch64AsmPrinter):
+//   adr x16, Lret; str x16, [x21, #-8]!; b target (or br xN); Lret:
+//   ldr x16, [x21], #8; br x16
+let isCall = 1, Defs = [LR, X16], Uses = [X21], Size = 12 in
+def EFFEKT_CALL : Pseudo<(outs), (ins variable_ops), []>, Sched<[WriteBrReg]>;
+def : Pat<(AArch64effektcall tglobaladdr:$addr), (EFFEKT_CALL tglobaladdr:$addr)>;
+def : Pat<(AArch64effektcall texternalsym:$addr), (EFFEKT_CALL texternalsym:$addr)>;
+def : Pat<(AArch64effektcall GPR64noip:$Rn), (EFFEKT_CALL GPR64noip:$Rn)>;
+
+let isTerminator = 1, isBarrier = 1, isReturn = 1, Uses = [X21], Size = 8 in
+def EFFEKT_RET : Pseudo<(outs), (ins), [(AArch64effektret)]>, Sched<[WriteBrReg]>;
 
 // Create a separate pseudo-instruction for codegen to use so that we don't
 // flag lr as used in every function. It'll be restored before the RET by the

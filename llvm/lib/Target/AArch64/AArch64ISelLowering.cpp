@@ -9856,6 +9856,12 @@ bool AArch64TargetLowering::isEligibleForTailCallOptimization(
       MF.getInfo<AArch64FunctionInfo>()->isSVECC())
     CallerCC = CallingConv::AArch64_SVE_VectorCall;
 
+  // An effektcc function returns by popping its return address from Effekt's
+  // stack, any other function through the link register: neither can return in
+  // place of the other.
+  if ((CallerCC == CallingConv::Effekt) != (CalleeCC == CallingConv::Effekt))
+    return false;
+
   bool CCMatch = CallerCC == CalleeCC;
 
   // When using the Windows calling convention on a non-windows OS, we want
@@ -10817,6 +10823,8 @@ AArch64TargetLowering::LowerCall(CallLoweringInfo &CLI,
     SDValue DoEmitMarker =
         DAG.getTargetConstant(ShouldEmitMarker, DL, MVT::i32);
     Ops.insert(Ops.begin() + 2, DoEmitMarker);
+  } else if (CallConv == CallingConv::Effekt && !IsTailCall) {
+    Opc = AArch64ISD::EFFEKT_CALL;
   } else if (CallConv == CallingConv::ARM64EC_Thunk_X64) {
     Opc = AArch64ISD::CALL_ARM64EC_TO_X64;
   } else if (GuardWithBTI) {
@@ -11117,6 +11125,9 @@ AArch64TargetLowering::LowerReturn(SDValue Chain, CallingConv::ID CallConv,
     RetOps.insert(RetOps.begin() + 2, DAG.getTargetConstant(0, DL, MVT::i32));
     return DAG.getNode(AArch64ISD::TC_RETURN, DL, MVT::Other, RetOps);
   }
+
+  if (CallConv == CallingConv::Effekt)
+    return DAG.getNode(AArch64ISD::EFFEKT_RET, DL, MVT::Other, RetOps);
 
   return DAG.getNode(AArch64ISD::RET_GLUE, DL, MVT::Other, RetOps);
 }
@@ -31224,7 +31235,8 @@ bool AArch64TargetLowering::isUsedByReturnOnly(SDNode *N,
 
   bool HasRet = false;
   for (SDNode *Node : Copy->users()) {
-    if (Node->getOpcode() != AArch64ISD::RET_GLUE)
+    if (Node->getOpcode() != AArch64ISD::RET_GLUE &&
+        Node->getOpcode() != AArch64ISD::EFFEKT_RET)
       return false;
     HasRet = true;
   }

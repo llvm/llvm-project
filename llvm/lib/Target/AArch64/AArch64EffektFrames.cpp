@@ -11,21 +11,30 @@
 // may use) is at offset 16. The native stack pointer is left alone, for the C
 // functions they call.
 //
+// A frame is laid out as in Effekt: a call (EFFEKT_CALL) pushes the return
+// address right below the caller's frame, which holds what the caller needs
+// after the call; the callee returns by popping it (EFFEKT_RET).
+//
 // This pass runs after prologue and epilogue insertion. In an effektcc function
 // it
 //  - replaces sp by x21 in every explicit operand,
 //  - removes CFI, which would describe the native stack,
-//  - checks the limit before each prologue. If the frame does not fit, it calls
-//    effekt_grow_stack with the frame size in x16 and the return address saved
-//    in x17; effekt_grow_stack moves the stack (x20, x21) and preserves every
-//    other register but the flags.
+//  - checks the limit before each prologue, for the frame and the return
+//    address that the calls in it push, and before each call that no check
+//    dominates, for its return address. If they do not fit, it calls
+//    effekt_grow_stack with their size in x16 and the link register saved in
+//    x17; effekt_grow_stack moves the stack (x20, x21) and preserves every
+//    other register but the flags. x16 and x17 are reserved in effektcc
+//    functions.
 //
 //===----------------------------------------------------------------------===//
 
 #include "AArch64.h"
 #include "AArch64InstrInfo.h"
 #include "AArch64Subtarget.h"
+#include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
+#include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -85,8 +94,9 @@ const uint32_t *growStackMask(MachineFunction &MF,
   return Mask;
 }
 
-// Splits MBB before Start: MBB checks the limit and falls through to the rest,
-// or goes to a block at the end of the function that grows the stack first.
+// Splits MBB before Start: MBB checks that FrameSize bytes fit below x21 and
+// falls through to the rest, or goes to a block at the end of the function that
+// grows the stack first.
 void insertLimitCheck(MachineFunction &MF, MachineBasicBlock &MBB,
                       MachineInstr &Start, uint64_t FrameSize,
                       const TargetInstrInfo &TII,
@@ -177,10 +187,47 @@ bool AArch64EffektFrames::runOnMachineFunction(MachineFunction &MF) {
           MO.setReg(AArch64::X21);
     }
 
+  // The checks: before each prologue, and before each call that no check
+  // dominates. Outside the frame, x21 is where it was at entry, so a check
+  // covers the calls it dominates.
+  SmallVector<std::pair<MachineInstr *, uint64_t>, 4> Checks;
+  bool HasCalls = false;
+  for (MachineBasicBlock &MBB : MF)
+    for (MachineInstr &MI : MBB)
+      HasCalls |= MI.getOpcode() == AArch64::EFFEKT_CALL;
   uint64_t FrameSize = MFI.getStackSize();
+  uint64_t ReturnAddress = HasCalls ? 8 : 0;
   if (FrameSize > 0)
     for (MachineInstr *Start : Prologues)
-      insertLimitCheck(MF, *Start->getParent(), *Start, FrameSize, TII, TRI);
+      Checks.push_back({Start, FrameSize + ReturnAddress});
+  if (HasCalls) {
+    MachineDominatorTree MDT(MF);
+    for (MachineBasicBlock *MBB : ReversePostOrderTraversal<MachineFunction *>(&MF))
+      for (MachineInstr &MI : *MBB)
+        if (MI.getOpcode() == AArch64::EFFEKT_CALL &&
+            llvm::none_of(Checks, [&](auto &Check) {
+              return MDT.dominates(Check.first, &MI);
+            }))
+          Checks.push_back({&MI, ReturnAddress});
+  }
+
+  // A check sets the flags.
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  for (auto &[Start, Size] : Checks) {
+    LivePhysRegs Live(TRI);
+    Live.addLiveOuts(*Start->getParent());
+    for (MachineInstr &MI : llvm::reverse(*Start->getParent())) {
+      Live.stepBackward(MI);
+      if (&MI == Start)
+        break;
+    }
+    if (!Live.available(MRI, AArch64::NZCV))
+      report_fatal_error("effektcc: the flags are live where Effekt's stack "
+                         "limit is checked in " + MF.getName());
+  }
+
+  for (auto &[Start, Size] : Checks)
+    insertLimitCheck(MF, *Start->getParent(), *Start, Size, TII, TRI);
 
   return true;
 }

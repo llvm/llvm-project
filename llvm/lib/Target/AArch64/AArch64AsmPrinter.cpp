@@ -3528,6 +3528,41 @@ void AArch64AsmPrinter::emitInstruction(const MachineInstr *MI) {
     EmitToStreamer(*OutStreamer, TmpInst);
     return;
   }
+  case AArch64::EFFEKT_CALL: {
+    // adr x16, Lret; str x16, [x21, #-8]!; b target (or br xN); Lret:
+    MCSymbol *Ret = OutContext.createTempSymbol();
+    EmitToStreamer(*OutStreamer,
+                   MCInstBuilder(AArch64::ADR)
+                       .addReg(AArch64::X16)
+                       .addExpr(MCSymbolRefExpr::create(Ret, OutContext)));
+    EmitToStreamer(*OutStreamer, MCInstBuilder(AArch64::STRXpre)
+                                     .addReg(AArch64::X21)
+                                     .addReg(AArch64::X16)
+                                     .addReg(AArch64::X21)
+                                     .addImm(-8));
+    const MachineOperand &Target = MI->getOperand(0);
+    if (Target.isReg()) {
+      EmitToStreamer(*OutStreamer,
+                     MCInstBuilder(AArch64::BR).addReg(Target.getReg()));
+    } else {
+      MCOperand Dest;
+      MCInstLowering.lowerOperand(Target, Dest);
+      EmitToStreamer(*OutStreamer, MCInstBuilder(AArch64::B).addOperand(Dest));
+    }
+    OutStreamer->emitLabel(Ret);
+    return;
+  }
+  case AArch64::EFFEKT_RET: {
+    // ldr x16, [x21], #8; br x16
+    EmitToStreamer(*OutStreamer, MCInstBuilder(AArch64::LDRXpost)
+                                     .addReg(AArch64::X21)
+                                     .addReg(AArch64::X16)
+                                     .addReg(AArch64::X21)
+                                     .addImm(8));
+    EmitToStreamer(*OutStreamer,
+                   MCInstBuilder(AArch64::BR).addReg(AArch64::X16));
+    return;
+  }
   case AArch64::TCRETURNdi: {
     emitPtrauthTailCallHardening(MI);
 
