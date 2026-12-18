@@ -2533,7 +2533,7 @@ bool Sema::IsAtLeastAsConstrained(const NamedDecl *D1,
 bool Sema::MaybeEmitAmbiguousAtomicConstraintsDiagnostic(
     const NamedDecl *D1, ArrayRef<AssociatedConstraint> AC1,
     const NamedDecl *D2, ArrayRef<AssociatedConstraint> AC2) {
-  if (isSFINAEContext())
+  if (areSFINAENotesDiscarded(*this))
     // No need to work here because our notes would be discarded.
     return false;
 
