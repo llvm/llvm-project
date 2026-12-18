@@ -3,6 +3,8 @@ Test process attach/resume.
 """
 
 
+import os
+import uuid
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -23,12 +25,25 @@ class AttachResumeTestCase(TestBase):
         self.build()
         self.process_attach_continue_interrupt_detach()
 
+    def spawn_and_wait_for_attach(self, exe):
+        """Spawn the inferior and block until lldb_enable_attach() has run."""
+        sync_file_path = lldbutil.append_to_process_working_directory(
+            self, f"sync_{uuid.uuid4().hex}"
+        )
+        if not lldb.remote_platform:
+            self.addTearDownHook(
+                lambda: os.path.exists(sync_file_path) and os.remove(sync_file_path)
+            )
+        popen = self.spawnSubprocess(exe, [sync_file_path])
+        lldbutil.wait_for_file_on_target(self, sync_file_path)
+        return popen
+
     def process_attach_continue_interrupt_detach(self):
         """Test attach/continue/interrupt/detach"""
 
         exe = self.getBuildArtifact(exe_name)
 
-        popen = self.spawnSubprocess(exe)
+        popen = self.spawn_and_wait_for_attach(exe)
 
         self.runCmd("process attach -p " + str(popen.pid))
 

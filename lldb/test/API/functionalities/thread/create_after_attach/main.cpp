@@ -1,5 +1,6 @@
 #include "attach.h"
 #include <chrono>
+#include <fstream>
 #include <thread>
 
 using std::chrono::microseconds;
@@ -39,6 +40,8 @@ thread_2_func (void *input)
 int main(int argc, char const *argv[])
 {
     lldb_enable_attach();
+    if (argc > 1)
+      std::ofstream(argv[1]).close();
 
     // Create a new thread
     std::thread thread_1(thread_1_func, nullptr);

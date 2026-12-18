@@ -1,11 +1,14 @@
 #include "attach.h"
 #include <chrono>
+#include <fstream>
 #include <thread>
 
 volatile int g_val = 12345;
 
 int main(int argc, char const *argv[]) {
   lldb_enable_attach();
+  if (argc > 1)
+    std::ofstream(argv[1]).close();
 
   // This provides a breakpoint we hit every 50ms that the tests can hit.
   std::chrono::milliseconds poll_time(50);
