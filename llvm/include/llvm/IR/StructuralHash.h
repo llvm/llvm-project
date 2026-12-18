@@ -37,6 +37,7 @@ struct StructuralHashCache {
 /// hash. The additional information added into the hash when this flag is set
 /// to true includes instruction and operand type information.
 /// \param Cache Optional cache for reuse across calls.
+// TODO: Use camelCase
 LLVM_ABI stable_hash StructuralHash(const Function &F,
                                     bool DetailedHash = false,
                                     StructuralHashCache *Cache = nullptr);
