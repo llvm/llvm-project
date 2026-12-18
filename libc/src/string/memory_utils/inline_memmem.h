@@ -85,20 +85,6 @@ LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
   return true;
 }
 
-// Haystack policy for a buffer with a known upfront byte length.
-// Contract for HaystackPolicy:
-//   - `ensure(pos, needle_len)` returns true iff `[pos, pos + needle_len)` is
-//     within the haystack and safe to dereference. Callers only pass `pos` at
-//     most `needle_len` beyond the last checked position, so `pos <= avail`
-//     for incremental policies.
-struct BoundedHaystack {
-  size_t len;
-
-  LIBC_INLINE constexpr bool ensure(size_t pos, size_t needle_len) const {
-    return needle_len <= len && pos <= len - needle_len;
-  }
-};
-
 // Unified Two-Way search (Crochemore & Perrin, 1991): worst-case O(n + m) time
 // and O(1) auxiliary space. Requires `needle.size() >= 2`.
 //
@@ -111,10 +97,13 @@ struct BoundedHaystack {
 //     `mem0 = needle.size() - period` avoids re-scanning the already-matched
 //     prefix. Otherwise the global period exceeds `max(|u|, |v|)`, so
 //     `mem0 = 0` and `step = max(|u|, |v|) + 1`.
-template <typename HaystackPolicy, typename Comp>
+template <typename Comp>
 LIBC_INLINE constexpr unsigned char *
-two_way_search(const unsigned char *haystack, HaystackPolicy policy,
+two_way_search(cpp::span<const unsigned char> haystack,
                cpp::span<const unsigned char> needle, Comp comp) {
+  if (needle.size() > haystack.size())
+    return nullptr;
+
   MaximalSuffix normal = maximal_suffix(needle, /*reverse=*/false, comp);
   MaximalSuffix reversed = maximal_suffix(needle, /*reverse=*/true, comp);
   MaximalSuffix critical = (normal.index >= reversed.index) ? normal : reversed;
@@ -131,9 +120,10 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
     step = cpp::max(split, needle.size() - split) + 1;
   }
 
+  size_t max_pos = haystack.size() - needle.size();
   size_t pos = 0;
   size_t memory = 0;
-  while (policy.ensure(pos, needle.size())) {
+  while (pos <= max_pos) {
     size_t right = cpp::max(split, memory);
     while (right < needle.size() &&
            comp(haystack[pos + right], needle[right]) == 0)
@@ -149,7 +139,7 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
            comp(haystack[pos + left - 1], needle[left - 1]) == 0)
       --left;
     if (left <= memory)
-      return const_cast<unsigned char *>(haystack + pos);
+      return const_cast<unsigned char *>(haystack.data() + pos);
     pos += step;
     memory = mem0;
   }
@@ -182,9 +172,9 @@ inline_memmem(const void *haystack, size_t haystack_len, const void *needle,
     return nullptr;
   }
 
-  return internal::two_way_search(h, internal::BoundedHaystack{haystack_len},
-                                  cpp::span<const unsigned char>(n, needle_len),
-                                  comp);
+  return internal::two_way_search(
+      cpp::span<const unsigned char>(h, haystack_len),
+      cpp::span<const unsigned char>(n, needle_len), comp);
 }
 
 } // namespace LIBC_NAMESPACE_DECL
