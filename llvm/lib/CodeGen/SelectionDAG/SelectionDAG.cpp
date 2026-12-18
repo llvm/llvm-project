@@ -2212,11 +2212,8 @@ SDValue SelectionDAG::getVectorShuffle(EVT VT, const SDLoc &dl, SDValue N1,
          "Invalid VECTOR_SHUFFLE");
 
   // Canonicalize shuffle undef, undef -> undef
-  if (N1.isUndef() && N2.isUndef()) {
-    if (N1.getOpcode() == ISD::POISON && N2.getOpcode() == ISD::POISON)
-      return getPOISON(VT);
-    return getUNDEF(VT);
-  }
+  if (SDValue Undef = foldAllUndefOrPoison(VT, {N1, N2}))
+    return Undef;
 
   // Validate that all indices in Mask are within the range of the elements
   // input to the shuffle.
@@ -2294,11 +2291,8 @@ SDValue SelectionDAG::getVectorShuffle(EVT VT, const SDLoc &dl, SDValue N1,
   // Reset our undef status after accounting for the mask.
   N2Undef = N2.isUndef();
   // Re-check whether both sides ended up undef.
-  if (N1.isUndef() && N2Undef) {
-    if (N1.getOpcode() == ISD::POISON && N2.getOpcode() == ISD::POISON)
-      return getPOISON(VT);
-    return getUNDEF(VT);
-  }
+  if (SDValue Undef = foldAllUndefOrPoison(VT, {N1, N2}))
+    return Undef;
 
   // If Identity shuffle return that node.
   bool Identity = true, AllSame = true;
@@ -7159,12 +7153,8 @@ static SDValue FoldBUILD_VECTOR(const SDLoc &DL, EVT VT,
          "Incorrect element count in BUILD_VECTOR!");
 
   // BUILD_VECTOR of UNDEFs is UNDEF.
-  bool AllPoison = true;
-  if (llvm::all_of(Ops, [&AllPoison](SDValue Op) {
-        AllPoison &= Op.getOpcode() == ISD::POISON;
-        return Op.isUndef();
-      }))
-    return AllPoison ? DAG.getPOISON(VT) : DAG.getUNDEF(VT);
+  if (SDValue Undef = DAG.foldAllUndefOrPoison(VT, Ops))
+    return Undef;
 
   // BUILD_VECTOR of seq extract/insert from the same vector + type is Identity.
   SDValue IdentitySrc;
@@ -7205,12 +7195,8 @@ static SDValue foldCONCAT_VECTORS(const SDLoc &DL, EVT VT,
     return Ops[0];
 
   // Concat of UNDEFs is UNDEF.
-  bool AllPoison = true;
-  if (llvm::all_of(Ops, [&AllPoison](SDValue Op) {
-        AllPoison &= Op.getOpcode() == ISD::POISON;
-        return Op.isUndef();
-      }))
-    return AllPoison ? DAG.getPOISON(VT) : DAG.getUNDEF(VT);
+  if (SDValue Undef = DAG.foldAllUndefOrPoison(VT, Ops))
+    return Undef;
 
   // Scan the operands and look for extract operations from a single source
   // that correspond to insertion at the same location via this concatenation:
