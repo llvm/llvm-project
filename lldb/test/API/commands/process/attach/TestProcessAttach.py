@@ -3,6 +3,7 @@ Test process attach.
 """
 
 import os
+import uuid
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -22,6 +23,19 @@ class ProcessAttachTestCase(TestBase):
         # Find the line number to break for main.c.
         self.line = line_number("main.cpp", "// Waiting to be attached...")
 
+    def spawn_and_wait_for_attach(self, exe):
+        """Spawn the inferior and block until lldb_enable_attach() has run."""
+        sync_file_path = lldbutil.append_to_process_working_directory(
+            self, f"sync_{uuid.uuid4().hex}"
+        )
+        if not lldb.remote_platform:
+            self.addTearDownHook(
+                lambda: os.path.exists(sync_file_path) and os.remove(sync_file_path)
+            )
+        popen = self.spawnSubprocess(exe, [sync_file_path])
+        lldbutil.wait_for_file_on_target(self, sync_file_path)
+        return popen
+
     @skipIfiOSSimulator
     def test_attach_to_process_by_id(self):
         """Test attach by process id"""
@@ -29,7 +43,7 @@ class ProcessAttachTestCase(TestBase):
         exe = self.getBuildArtifact(exe_name)
 
         # Spawn a new process
-        popen = self.spawnSubprocess(exe)
+        popen = self.spawn_and_wait_for_attach(exe)
 
         self.runCmd("process attach -p " + str(popen.pid))
 
@@ -45,7 +59,7 @@ class ProcessAttachTestCase(TestBase):
         exe = self.getBuildArtifact(exe_name)
 
         # Spawn a new process
-        popen = self.spawnSubprocess(exe)
+        popen = self.spawn_and_wait_for_attach(exe)
 
         # Don't wait for the continue to finish.
         self.setAsync(True)
@@ -87,7 +101,7 @@ class ProcessAttachTestCase(TestBase):
         self.buildProgram("main.cpp", exe)
 
         # Spawn a new process
-        popen = self.spawnSubprocess(exe)
+        popen = self.spawn_and_wait_for_attach(exe)
 
         os.chdir(newdir)
         sourcedir = self.getSourceDir()
@@ -105,7 +119,7 @@ class ProcessAttachTestCase(TestBase):
         exe = self.getBuildArtifact(exe_name)
 
         # Spawn a new process
-        popen = self.spawnSubprocess(exe)
+        popen = self.spawn_and_wait_for_attach(exe)
 
         self.runCmd("process attach -n " + exe_name)
 
@@ -130,7 +144,9 @@ class ProcessAttachTestCase(TestBase):
         os.chdir(self.getBuildDir())
         sourcedir = self.getSourceDir()
         self.addTearDownHook(lambda: os.chdir(sourcedir))
-        popen = self.spawnSubprocess(os.path.join(os.curdir, os.path.basename(exe)))
+        popen = self.spawn_and_wait_for_attach(
+            os.path.join(os.curdir, os.path.basename(exe))
+        )
 
         self.runCmd("process attach -p " + str(popen.pid))
 
