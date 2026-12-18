@@ -757,8 +757,7 @@ static void removeOverriddenModuleFlags(llvm::Module &llvmModule) {
     return;
   llvm::SmallVector<llvm::MDNode *> kept;
   llvm::SmallPtrSet<const llvm::MDString *, 8> seenKeys;
-  for (unsigned i = flags->getNumOperands(); i-- > 0;) {
-    llvm::MDNode *flag = flags->getOperand(i);
+  for (llvm::MDNode *flag : llvm::reverse(flags->operands())) {
     llvm::Module::ModFlagBehavior behavior;
     const llvm::MDString *key =
         flag->getNumOperands() == 3
