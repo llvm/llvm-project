@@ -615,6 +615,11 @@ mlir::Value CIRGenItaniumCXXABI::emitVirtualDestructorCall(
   assert(callExpr == nullptr || callExpr->arg_begin() == callExpr->arg_end());
   assert(dtorType == Dtor_Deleting || dtorType == Dtor_Complete);
 
+  // The callee has no call expression to take the location from.
+  std::optional<CIRGenFunction::SourceLocRAIIObject> loc;
+  if (delExpr)
+    loc.emplace(cgf, delExpr->getSourceRange());
+
   GlobalDecl globalDecl(dtor, dtorType);
   const CIRGenFunctionInfo *fnInfo =
       &cgm.getTypes().arrangeCXXStructorDeclaration(globalDecl);

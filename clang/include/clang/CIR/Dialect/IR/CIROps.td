@@ -4128,18 +4128,18 @@ def CIR_VTableTypeTestOp : CIR_Op<"vtable.type_test", [Pure]> {
   let summary = "Test whether a vtable belongs to a type";
   let description = [{
     The `vtable.type_test` operation returns whether the vtable pointed to by
-    `vptr` has the type id `type_id` in its type metadata, that is, whether it
-    belongs to the class hierarchy that `type_id` identifies. It is lowered to
-    `llvm.type.test`.
+    `vptr` belongs to the class hierarchy that `type_id` identifies. It is
+    lowered to `llvm.type.test`.
 
     `public` marks a type that is not known to have hidden LTO visibility. The
     operation is then lowered to `llvm.public.type.test`, which LTO turns into
     `llvm.type.test` only if the whole program is visible to it.
 
-    `internal` marks a type id of a type with internal linkage, which is
-    lowered to the same distinct node as the matching `internal` entry of the
-    `type_metadata` of a global. Such a type has hidden LTO visibility, so
-    `public` and `internal` are mutually exclusive.
+    `internal` marks the type id of a class with internal linkage. Such a type
+    id is local to the module: it only matches the `internal` entries of the
+    `type_metadata` of globals with the same `type_id`. A class with internal
+    linkage has hidden LTO visibility, so `public` and `internal` are mutually
+    exclusive.
 
     Example:
     ```
