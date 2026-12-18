@@ -178,6 +178,8 @@ function(create_header_library fq_target_name)
     # on target_link_libraries(INTERFACE) for library ordering and usage
     # requirements (avoiding exponential memory usage during generation in
     # CMake 3.31).
+    #
+    # TODO(lntue): Clean this up when refactoring our cmake build system.
     set(link_lib "")
     set(util_deps "")
     foreach(dep ${ADD_HEADER_DEPENDS})
