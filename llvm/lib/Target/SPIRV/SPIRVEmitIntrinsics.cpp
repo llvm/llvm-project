@@ -166,13 +166,6 @@ static bool isaGEP(const Value *V) {
   return isa<StructuredGEPInst>(V) || isa<GetElementPtrInst>(V);
 }
 
-// A GEP that has already been lowered to llvm.spv.gep. Its source element type
-// was fixed from the pointer operand's element type at lowering time.
-static bool isLoweredGEP(const Value *V) {
-  const auto *II = dyn_cast<IntrinsicInst>(V);
-  return II && II->getIntrinsicID() == Intrinsic::spv_gep;
-}
-
 // If Ty is a byte-addressing type, return the multiplier for the offset.
 // Otherwise return std::nullopt.
 static std::optional<uint64_t> getByteAddressingMultiplier(Type *Ty) {
@@ -377,7 +370,8 @@ class SPIRVEmitIntrinsicsImpl
   void replaceUsesOfWithSpvPtrcast(Value *Op, Type *ElemTy, Instruction *I,
                                    DenseMap<Function *, CallInst *> Ptrcasts);
   void propagateElemType(Value *Op, Type *ElemTy,
-                         DenseSet<std::pair<Value *, Value *>> &VisitedSubst);
+                         DenseSet<std::pair<Value *, Value *>> &VisitedSubst,
+                         bool CastLoweredGEPs = true);
   void
   propagateElemTypeRec(Value *Op, Type *PtrElemTy, Type *CastElemTy,
                        DenseSet<std::pair<Value *, Value *>> &VisitedSubst);
@@ -740,21 +734,22 @@ void SPIRVEmitIntrinsicsImpl::replaceUsesOfWithSpvPtrcast(
 
 void SPIRVEmitIntrinsicsImpl::propagateElemType(
     Value *Op, Type *ElemTy,
-    DenseSet<std::pair<Value *, Value *>> &VisitedSubst) {
+    DenseSet<std::pair<Value *, Value *>> &VisitedSubst, bool CastLoweredGEPs) {
   DenseMap<Function *, CallInst *> Ptrcasts;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    // A GEP that was already lowered to spv_gep (e.g. in a caller processed
-    // before this pointer's type was re-deduced from a callee) still relies on
-    // the previous element type, so it must keep it through a ptrcast too.
-    if (!isa<Instruction>(U) || (isSpvIntrinsic(U) && !isLoweredGEP(U)))
+    // spv_gep has no source element type and strides by the type assigned to
+    // its pointer operand.
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>());
+    if (!isa<Instruction>(U) ||
+        (isSpvIntrinsic(U) && !(CastLoweredGEPs && IsLoweredGEP)))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || isLoweredGEP(UI) ||
+    if (isaGEP(UI) || IsLoweredGEP ||
         TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, ElemTy, UI, Ptrcasts);
   }
@@ -778,17 +773,15 @@ void SPIRVEmitIntrinsicsImpl::propagateElemTypeRec(
     return;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    // A GEP that was already lowered to spv_gep (e.g. in a caller processed
-    // before this pointer's type was re-deduced from a callee) still relies on
-    // the previous element type, so it must keep it through a ptrcast too.
-    if (!isa<Instruction>(U) || (isSpvIntrinsic(U) && !isLoweredGEP(U)))
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>());
+    if (!isa<Instruction>(U) || (isSpvIntrinsic(U) && !IsLoweredGEP))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || isLoweredGEP(UI) ||
+    if (isaGEP(UI) || IsLoweredGEP ||
         TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, CastElemTy, UI, Ptrcasts);
   }
@@ -4294,7 +4287,9 @@ bool SPIRVEmitIntrinsicsImpl::postprocessTypes(Module &M) {
       if (Type *ElemTy = deduceElementTypeHelper(Op, Visited, false, true)) {
         if (ElemTy != KnownTy) {
           DenseSet<std::pair<Value *, Value *>> VisitedSubst;
-          propagateElemType(CI, ElemTy, VisitedSubst);
+          // CI keeps KnownTy, so its lowered GEPs need no cast.
+          propagateElemType(CI, ElemTy, VisitedSubst,
+                            /*CastLoweredGEPs=*/false);
           eraseTodoType(Op);
           continue;
         }

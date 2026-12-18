@@ -17,6 +17,7 @@
 ; CHECK-DAG: %[[#INNER:]] = OpTypeStruct %[[#I32]] %[[#I32]]
 ; CHECK-DAG: %[[#MIDDLE:]] = OpTypeStruct %[[#I64]] %[[#I32]] %[[#INNER]]
 ; CHECK-DAG: %[[#OUTER:]] = OpTypeStruct %[[#I32]] %[[#I32]] %[[#I32]] %[[#MIDDLE]]
+; CHECK-DAG: %[[#OFF:]] = OpConstant %[[#I64]] 4
 
 ; The i8 access keeps an i8 Base Type with a single index.
 ; CHECK: OpUntypedInBoundsPtrAccessChainKHR %[[#]] %[[#I8]] %[[#PTR:]] %[[#]]
@@ -34,6 +35,22 @@ entry:
   %val = load i32, ptr addrspace(4) %gep3, align 4
   store i32 %val, ptr addrspace(1) %out, align 4
   ret void
+}
+
+@g = external addrspace(1) global %struct.inner
+
+; The i8 GEP on %p is lowered before @get retypes %p, so it must keep i8 as its
+; Base Type.
+; CHECK: %[[#CALL:]] = OpFunctionCall
+; CHECK-NEXT: OpUntypedInBoundsPtrAccessChainKHR %[[#]] %[[#I8]] %[[#CALL]] %[[#OFF]]
+define spir_func ptr addrspace(1) @byte_gep_on_call_result() {
+  %p = call spir_func ptr addrspace(1) @get(ptr addrspace(1) @g)
+  %f = getelementptr inbounds i8, ptr addrspace(1) %p, i64 4
+  ret ptr addrspace(1) %f
+}
+
+define spir_func ptr addrspace(1) @get(ptr addrspace(1) %x) {
+  ret ptr addrspace(1) %x
 }
 
 attributes #0 = { nounwind }
