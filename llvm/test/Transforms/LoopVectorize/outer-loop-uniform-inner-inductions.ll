@@ -774,28 +774,29 @@ define void @inner_iv_start_is_frozen_value_with_wide_user(ptr noalias %A, ptr n
 ; CHECK-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
 ; CHECK-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
 ; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[X]], [[Y]]
-; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[TMP1]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = freeze i64 [[TMP1]]
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i64> poison, i64 [[TMP2]], i64 0
 ; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT]], <4 x i64> poison, <4 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP2:%.*]] = freeze <4 x i64> [[BROADCAST_SPLAT]]
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[OUTER_LATCH4:.*]] ]
 ; CHECK-NEXT:    [[TMP3:%.*]] = getelementptr inbounds i64, ptr [[C]], i64 [[INDEX]]
-; CHECK-NEXT:    store <4 x i64> [[TMP2]], ptr [[TMP3]], align 8
+; CHECK-NEXT:    store <4 x i64> [[BROADCAST_SPLAT]], ptr [[TMP3]], align 8
 ; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds i64, ptr [[A]], i64 [[INDEX]]
 ; CHECK-NEXT:    br label %[[INNER1:.*]]
 ; CHECK:       [[INNER1]]:
-; CHECK-NEXT:    [[INNER_IV2:%.*]] = phi <4 x i64> [ [[TMP2]], %[[VECTOR_BODY]] ], [ [[TMP7:%.*]], %[[INNER1]] ]
+; CHECK-NEXT:    [[INNER_IV2:%.*]] = phi i64 [ [[TMP2]], %[[VECTOR_BODY]] ], [ [[TMP14:%.*]], %[[INNER1]] ]
 ; CHECK-NEXT:    [[INNER_CTR3:%.*]] = phi i64 [ 0, %[[VECTOR_BODY]] ], [ [[TMP12:%.*]], %[[INNER1]] ]
-; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <4 x i64> [[INNER_IV2]], i64 0
-; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 [[TMP8]]
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT6:%.*]] = insertelement <4 x i64> poison, i64 [[INNER_IV2]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT7:%.*]] = shufflevector <4 x i64> [[BROADCAST_SPLATINSERT6]], <4 x i64> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i8, ptr [[B]], i64 [[INNER_IV2]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = load i8, ptr [[TMP9]], align 1
 ; CHECK-NEXT:    [[BROADCAST_SPLATINSERT4:%.*]] = insertelement <4 x i8> poison, i8 [[TMP13]], i64 0
 ; CHECK-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = shufflevector <4 x i8> [[BROADCAST_SPLATINSERT4]], <4 x i8> poison, <4 x i32> zeroinitializer
 ; CHECK-NEXT:    [[TMP5:%.*]] = zext <4 x i8> [[WIDE_MASKED_GATHER]] to <4 x i64>
-; CHECK-NEXT:    [[TMP6:%.*]] = add <4 x i64> [[TMP5]], [[INNER_IV2]]
+; CHECK-NEXT:    [[TMP6:%.*]] = add <4 x i64> [[TMP5]], [[BROADCAST_SPLAT7]]
 ; CHECK-NEXT:    store <4 x i64> [[TMP6]], ptr [[TMP4]], align 8
-; CHECK-NEXT:    [[TMP7]] = add <4 x i64> [[INNER_IV2]], splat (i64 1)
+; CHECK-NEXT:    [[TMP14]] = add i64 [[INNER_IV2]], 1
 ; CHECK-NEXT:    [[TMP12]] = add nuw nsw i64 [[INNER_CTR3]], 1
 ; CHECK-NEXT:    [[TMP10:%.*]] = icmp eq i64 [[TMP12]], 8
 ; CHECK-NEXT:    br i1 [[TMP10]], label %[[OUTER_LATCH4]], label %[[INNER1]]
