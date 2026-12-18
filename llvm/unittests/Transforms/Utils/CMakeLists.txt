@@ -28,6 +28,7 @@ add_llvm_unittest(UtilsTests
   LoopRotationUtilsTest.cpp
   LoopUtilsTest.cpp
   MemTransferLowering.cpp
+  MetadataUtilsTest.cpp
   ModuleUtilsTest.cpp
   ScalarEvolutionExpanderTest.cpp
   SizeOptsTest.cpp
