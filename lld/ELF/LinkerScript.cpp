@@ -744,8 +744,13 @@ void LinkerScript::discard(InputSection &s) {
 
   s.markDead();
   s.parent = nullptr;
-  for (InputSection *sec : s.dependentSections)
+  for (InputSection *sec : s.dependentSections())
     discard(*sec);
+  // Discarding the synthetic .eh_frame discards its input sections' dependents.
+  if (&s == ctx.in.ehFrame.get())
+    for (EhInputSection *eh : ctx.in.ehFrame->sections)
+      for (InputSection *sec : eh->dependentSections())
+        discard(*sec);
 }
 
 void LinkerScript::discardSynthetic(OutputSection &outCmd) {
@@ -1150,7 +1155,7 @@ void LinkerScript::addOrphanSections() {
 
     add(isec, names[i]);
     if (LLVM_UNLIKELY(relocatable))
-      for (InputSection *depSec : isec->dependentSections)
+      for (InputSection *depSec : isec->dependentSections())
         if (depSec->flags & SHF_LINK_ORDER)
           add(depSec);
   }
