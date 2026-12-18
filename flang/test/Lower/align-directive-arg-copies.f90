@@ -25,6 +25,12 @@ module align_arg_copies
     subroutine chars(x)
       character(*), value :: x(10)
     end subroutine
+    subroutine vc(x)
+      character(2), value :: x(10)
+    end subroutine
+    subroutine vr(x)
+      real, value :: x(20)
+    end subroutine
   end interface
   type t
     integer, allocatable :: p(:)
@@ -48,6 +54,42 @@ end subroutine
 ! CHECK: hlfir.assign %{{.*}} to %[[SECTION_DECL]]#0 temporary_lhs : !fir.box<!fir.array<3xf32>>, !fir.heap<!fir.array<3xf32>>
 ! CHECK: fir.call @_QPh(
 ! CHECK: hlfir.end_associate %[[SECTION_DECL]]#0, %true
+
+! An ASSOCIATE name of the whole array designates the array.
+subroutine test_associate()
+  !dir$ align(64) :: a
+  real :: a(100)
+  associate (b => a)
+    call g(b)
+  end associate
+end subroutine
+! CHECK-LABEL: func.func @_QMalign_arg_copiesPtest_associate
+! CHECK: %[[COPY:.*]] = fir.allocmem !fir.array<100xf32> <{alignment = 64 : i64, bindc_name = ".tmp"
+! CHECK: %[[COPY_DECL:.*]]:2 = hlfir.declare %[[COPY]](%{{.*}}) uniq_name(".tmp")
+! CHECK: hlfir.assign %{{.*}} to %[[COPY_DECL]]#0 temporary_lhs : !fir.ref<!fir.array<100xf32>>, !fir.heap<!fir.array<100xf32>>
+! CHECK: fir.call @_QPg(
+! CHECK: hlfir.end_associate %[[COPY_DECL]]#0, %true
+
+! A section that ends in a substring range or a complex part is a section of
+! the array.
+subroutine test_substring_and_complex_part()
+  !dir$ align(64) :: c, z
+  character(8) :: c(10)
+  complex :: z(20)
+  call vc(c(:)(2:3))
+  call vr(z%re)
+end subroutine
+! CHECK-LABEL: func.func @_QMalign_arg_copiesPtest_substring_and_complex_part
+! CHECK: %[[CHARS:.*]] = fir.allocmem !fir.array<10x!fir.char<1,2>> <{alignment = 64 : i64, bindc_name = ".tmp"
+! CHECK: %[[CHARS_DECL:.*]]:2 = hlfir.declare %[[CHARS]](%{{.*}}) typeparams %{{.*}} uniq_name(".tmp")
+! CHECK: hlfir.assign %{{.*}} to %[[CHARS_DECL]]#0 temporary_lhs : !fir.box<!fir.array<10x!fir.char<1,2>>>, !fir.heap<!fir.array<10x!fir.char<1,2>>>
+! CHECK: fir.call @_QPvc(
+! CHECK: hlfir.end_associate %[[CHARS_DECL]]#0, %true
+! CHECK: %[[PART:.*]] = fir.allocmem !fir.array<20xf32> <{alignment = 64 : i64, bindc_name = ".tmp"
+! CHECK: %[[PART_DECL:.*]]:2 = hlfir.declare %[[PART]](%{{.*}}) uniq_name(".tmp")
+! CHECK: hlfir.assign %{{.*}} to %[[PART_DECL]]#0 temporary_lhs : !fir.box<!fir.array<20xf32>>, !fir.heap<!fir.array<20xf32>>
+! CHECK: fir.call @_QPvr(
+! CHECK: hlfir.end_associate %[[PART_DECL]]#0, %true
 
 subroutine test_dynamic_extent(n)
   integer :: n
