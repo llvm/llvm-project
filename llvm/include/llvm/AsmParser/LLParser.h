@@ -431,6 +431,7 @@ namespace llvm {
     bool parseSummaryIndexFlags();
     bool parseBlockCount();
     bool parseCfiFunctions();
+    bool parseBitcodeLibFuncs();
     bool parseGVEntry(unsigned ID);
     bool parseFunctionSummary(std::string Name, GlobalValue::GUID, unsigned ID);
     bool parseVariableSummary(std::string Name, GlobalValue::GUID, unsigned ID);

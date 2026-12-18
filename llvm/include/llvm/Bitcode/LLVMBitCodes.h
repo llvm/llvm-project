@@ -348,6 +348,10 @@ enum GlobalValueSummarySymtabCodes {
   //  nummib x alloc type,
   //  numver x version]
   FS_COMBINED_ALLOC_INFO_NO_CONTEXT = 33,
+  // The list of libfuncs implemented in bitcode that were not extracted from
+  // their libraries. Function names are strings in strtab.
+  // [n x (strtab_offset, strtab_size)]
+  FS_BITCODE_LIBFUNCS = 34,
 };
 
 enum MetadataCodes {

@@ -1634,6 +1634,12 @@ private:
   CfiFunctionIndex CfiFunctionDefs;
   CfiFunctionIndex CfiFunctionDecls;
 
+  /// Set of libfuncs that were implemented in bitcode but not extracted from
+  /// their libraries during the link. Produced by the thin link (only lives in
+  /// the combined index) and serialized into distributed ThinLTO index files so
+  /// backends do not synthesize calls to them. Strings are owned by Saver.
+  std::set<StringRef> BitcodeLibFuncs;
+
   // Used in cases where we want to record the name of a global, but
   // don't have the string owned elsewhere (e.g. the Strtab on a module).
   BumpPtrAllocator Alloc;
@@ -1906,6 +1912,13 @@ public:
 
   CfiFunctionIndex &cfiFunctionDecls() { return CfiFunctionDecls; }
   const CfiFunctionIndex &cfiFunctionDecls() const { return CfiFunctionDecls; }
+
+  const std::set<StringRef> &bitcodeLibFuncs() const { return BitcodeLibFuncs; }
+  void addBitcodeLibFunc(StringRef Name) {
+    auto It = BitcodeLibFuncs.lower_bound(Name);
+    if (It == BitcodeLibFuncs.end() || *It != Name)
+      BitcodeLibFuncs.emplace_hint(It, Saver.save(Name));
+  }
 
   /// Add a global value summary for a value.
   void addGlobalValueSummary(const GlobalValue &GV,

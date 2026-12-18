@@ -315,8 +315,7 @@ public:
 using ThinBackendFunction = std::function<std::unique_ptr<ThinBackendProc>(
     const Config &C, ModuleSummaryIndex &CombinedIndex,
     const DenseMap<StringRef, GVSummaryMapTy> &ModuleToDefinedGVSummaries,
-    AddStreamFn AddStream, FileCache Cache,
-    ArrayRef<StringRef> BitcodeLibFuncs)>;
+    AddStreamFn AddStream, FileCache Cache)>;
 
 /// This type defines the behavior following the thin-link phase during ThinLTO.
 /// It encapsulates a backend function and a strategy for thread pool
@@ -331,11 +330,10 @@ struct ThinBackend {
   std::unique_ptr<ThinBackendProc> operator()(
       const Config &Conf, ModuleSummaryIndex &CombinedIndex,
       const DenseMap<StringRef, GVSummaryMapTy> &ModuleToDefinedGVSummaries,
-      AddStreamFn AddStream, FileCache Cache,
-      ArrayRef<StringRef> BitcodeLibFuncs) {
+      AddStreamFn AddStream, FileCache Cache) {
     assert(isValid() && "Invalid backend function");
     return Func(Conf, CombinedIndex, ModuleToDefinedGVSummaries,
-                std::move(AddStream), std::move(Cache), BitcodeLibFuncs);
+                std::move(AddStream), std::move(Cache));
   }
   ThreadPoolStrategy getParallelism() const { return Parallelism; }
   bool isValid() const { return static_cast<bool>(Func); }
@@ -687,11 +685,6 @@ private:
   // Load pass-plugins and pass them their arguments from the provided
   // configuration.
   Error setupPassPlugins();
-
-  // LibFuncs that were implemented in bitcode but were not extracted
-  // from their libraries. Such functions cannot safely be called, since
-  // they have lost their opportunity to be defined.
-  SmallVector<StringRef> BitcodeLibFuncs;
 
 public:
   /// Helper to emit an optimization remark during the LTO link when outside of

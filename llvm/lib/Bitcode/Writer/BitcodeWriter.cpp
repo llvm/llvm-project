@@ -5565,6 +5565,15 @@ void IndexBitcodeWriter::writeCombinedGlobalValueSummary() {
   EmitCfiFunctions(Index.cfiFunctionDefs(), bitc::FS_CFI_FUNCTION_DEFS);
   EmitCfiFunctions(Index.cfiFunctionDecls(), bitc::FS_CFI_FUNCTION_DECLS);
 
+  if (!Index.bitcodeLibFuncs().empty()) {
+    for (StringRef Name : Index.bitcodeLibFuncs()) {
+      NameVals.push_back(StrtabBuilder.add(Name));
+      NameVals.push_back(Name.size());
+    }
+    Stream.EmitRecord(bitc::FS_BITCODE_LIBFUNCS, NameVals);
+    NameVals.clear();
+  }
+
   // Walk the GUIDs that were referenced, and write the
   // corresponding type id records.
   for (auto &T : ReferencedTypeIds) {

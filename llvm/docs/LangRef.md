@@ -10506,6 +10506,23 @@ Example:
 `cfiFunctionDecls` lists external functions declared by them. Multiple function
 names may share the same ThinLTO `guid`.
 
+(bitcode_libfuncs_summary)=
+
+### Bitcode LibFunc Summary Entries
+
+The `bitcodeLibFuncs` summary entry records the names of library functions
+implemented in bitcode that were not extracted from their libraries during the
+link. Because these functions cannot be extracted after LTO begins, backends
+must treat them as unavailable so optimization passes do not synthesize new
+calls to them. This entry is generated during the thin link and is only present
+in a combined summary index.
+
+Example:
+
+```text
+^4 = bitcodeLibFuncs: ("bcmp", "puts")
+```
+
 (intrinsicglobalvariables)=
 
 ## Intrinsic Global Variables

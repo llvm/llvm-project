@@ -43,7 +43,6 @@ LLVM_ABI bool opt(const Config &Conf, TargetMachine *TM, unsigned Task,
                   ModuleSummaryIndex *ExportSummary,
                   const ModuleSummaryIndex *ImportSummary,
                   const std::vector<uint8_t> &CmdArgs,
-                  ArrayRef<StringRef> BitcodeLibFuncs,
                   IntrusiveRefCntPtr<vfs::FileSystem> FS = nullptr);
 
 /// Runs a regular LTO backend. The regular LTO backend can also act as the
@@ -54,7 +53,6 @@ LLVM_ABI bool opt(const Config &Conf, TargetMachine *TM, unsigned Task,
 LLVM_ABI Error backend(const Config &C, AddStreamFn AddStream,
                        unsigned ParallelCodeGenParallelismLevel, Module &M,
                        ModuleSummaryIndex &CombinedIndex,
-                       ArrayRef<StringRef> BitcodeLibFuncs,
                        FileCache PartitionsFC = {});
 
 /// Runs a ThinLTO backend.
@@ -68,15 +66,15 @@ LLVM_ABI Error backend(const Config &C, AddStreamFn AddStream,
 /// to serialize the optimized IR. If \p FS is not nullptr, module files to be
 /// imported on demand and the files read during optimization are read
 /// through it instead of the real file system.
-LLVM_ABI Error thinBackend(
-    const Config &C, unsigned Task, AddStreamFn AddStream, Module &M,
-    const ModuleSummaryIndex &CombinedIndex,
-    const FunctionImporter::ImportMapTy &ImportList,
-    const GVSummaryMapTy &DefinedGlobals,
-    MapVector<StringRef, BitcodeModule> *ModuleMap, bool CodeGenOnly,
-    ArrayRef<StringRef> BitcodeLibFuncs, AddStreamFn IRAddStream = nullptr,
-    const std::vector<uint8_t> &CmdArgs = std::vector<uint8_t>(),
-    IntrusiveRefCntPtr<vfs::FileSystem> FS = nullptr);
+LLVM_ABI Error
+thinBackend(const Config &C, unsigned Task, AddStreamFn AddStream, Module &M,
+            const ModuleSummaryIndex &CombinedIndex,
+            const FunctionImporter::ImportMapTy &ImportList,
+            const GVSummaryMapTy &DefinedGlobals,
+            MapVector<StringRef, BitcodeModule> *ModuleMap, bool CodeGenOnly,
+            AddStreamFn IRAddStream = nullptr,
+            const std::vector<uint8_t> &CmdArgs = std::vector<uint8_t>(),
+            IntrusiveRefCntPtr<vfs::FileSystem> FS = nullptr);
 
 LLVM_ABI Error finalizeOptimizationRemarks(LLVMRemarkFileHandle DiagOutputFile);
 

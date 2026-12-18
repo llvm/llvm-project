@@ -8,7 +8,9 @@
 
 #include "llvm/IR/ModuleSummaryIndex.h"
 #include "llvm/AsmParser/Parser.h"
+#include "llvm/IR/ModuleSummaryIndexYAML.h"
 #include "llvm/Support/SourceMgr.h"
+#include "llvm/Support/YAMLTraits.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -52,5 +54,37 @@ Versions: 0 MIB:
 		AllocType 1 StackIds: 0, 1, 2, 3
 		AllocType 2 StackIds: 0, 1, 2, 4
 )");
+}
+
+TEST(ModuleSummaryIndexTest, BitcodeLibFuncsYAML) {
+  ModuleSummaryIndex Index(/*HaveGVs=*/false);
+  {
+    std::string Puts = "puts";
+    std::string Bcmp = "bcmp";
+    Index.addBitcodeLibFunc(Puts);
+    Index.addBitcodeLibFunc(Bcmp);
+    Index.addBitcodeLibFunc(Puts);
+  }
+  EXPECT_EQ(Index.bitcodeLibFuncs().size(), 2u);
+  EXPECT_EQ(Index.bitcodeLibFuncs().count("bcmp"), 1u);
+  EXPECT_EQ(Index.bitcodeLibFuncs().count("puts"), 1u);
+  EXPECT_EQ(Index.bitcodeLibFuncs().count("printf"), 0u);
+
+  std::string YAMLStr;
+  {
+    raw_string_ostream OS(YAMLStr);
+    yaml::Output Yout(OS);
+    Yout << Index;
+  }
+
+  ModuleSummaryIndex Parsed(/*HaveGVs=*/false);
+  yaml::Input Yin(YAMLStr);
+  Yin >> Parsed;
+  EXPECT_FALSE(Yin.error());
+
+  std::vector<StringRef> Expected = {"bcmp", "puts"};
+  std::vector<StringRef> Actual(Parsed.bitcodeLibFuncs().begin(),
+                                Parsed.bitcodeLibFuncs().end());
+  EXPECT_EQ(Actual, Expected);
 }
 } // end anonymous namespace

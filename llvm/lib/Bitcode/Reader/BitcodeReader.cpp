@@ -8455,6 +8455,20 @@ Error ModuleSummaryIndexBitcodeReader::parseEntireSummary(unsigned ID) {
       break;
     }
 
+    case bitc::FS_BITCODE_LIBFUNCS: {
+      if (Record.size() % 2 != 0)
+        return error("Invalid FS_BITCODE_LIBFUNCS record");
+      for (unsigned I = 0; I != Record.size(); I += 2) {
+        if (Record[I] > Strtab.size() ||
+            Record[I + 1] > Strtab.size() - Record[I])
+          return error("Invalid FS_BITCODE_LIBFUNCS record");
+        StringRef Name(Strtab.data() + Record[I],
+                       static_cast<size_t>(Record[I + 1]));
+        TheIndex.addBitcodeLibFunc(Name);
+      }
+      break;
+    }
+
     case bitc::FS_TYPE_ID:
       parseTypeIdSummaryRecord(Record, Strtab, TheIndex);
       break;

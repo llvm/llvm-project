@@ -265,7 +265,6 @@ static void runNewPMPasses(const Config &Conf, Module &Mod, TargetMachine *TM,
                            unsigned OptLevel, bool IsThinLTO,
                            ModuleSummaryIndex *ExportSummary,
                            const ModuleSummaryIndex *ImportSummary,
-                           const DenseSet<StringRef> &BitcodeLibFuncs,
                            IntrusiveRefCntPtr<vfs::FileSystem> FS) {
   std::optional<PGOOptions> PGOOpt;
   if (!Conf.SampleProfile.empty())
@@ -314,13 +313,18 @@ static void runNewPMPasses(const Config &Conf, Module &Mod, TargetMachine *TM,
   // that might have been present in the current LTO unit, but are not, have
   // lost their only opportunity to be defined, and calls must not be emitted to
   // them.
-  // FIXME: BitcodeLibFuncs isn't yet set for distributed ThinLTO.
-  TargetLibraryInfo TLI(*TLII);
-  for (unsigned I = 0, E = static_cast<unsigned>(LibFunc::NumLibFuncs); I != E;
-       ++I) {
-    LibFunc F = static_cast<LibFunc>(I);
-    if (BitcodeLibFuncs.contains(TLI.getName(F)))
-      TLII->setUnavailable(F);
+  assert(!(ImportSummary && ExportSummary) &&
+         "Expected at most one summary index");
+  if (const ModuleSummaryIndex *Summary =
+          ImportSummary ? ImportSummary : ExportSummary;
+      Summary && !Summary->bitcodeLibFuncs().empty()) {
+    TargetLibraryInfo TLI(*TLII);
+    for (unsigned I = LibFunc::Begin_LibFunc, E = LibFunc::End_LibFunc; I != E;
+         ++I) {
+      LibFunc F = static_cast<LibFunc>(I);
+      if (TLI.has(F) && Summary->bitcodeLibFuncs().count(TLI.getName(F)))
+        TLII->setUnavailable(F);
+    }
   }
 
   FAM.registerPass([&] { return TargetLibraryAnalysis(*TLII); });
@@ -410,7 +414,6 @@ bool lto::opt(const Config &Conf, TargetMachine *TM, unsigned Task, Module &Mod,
               bool IsThinLTO, ModuleSummaryIndex *ExportSummary,
               const ModuleSummaryIndex *ImportSummary,
               const std::vector<uint8_t> &CmdArgs,
-              ArrayRef<StringRef> BitcodeLibFuncs,
               IntrusiveRefCntPtr<vfs::FileSystem> FS) {
   llvm::TimeTraceScope timeScope("opt");
   if (EmbedBitcode == LTOBitcodeEmbedding::EmbedPostMergePreOptimized) {
@@ -436,11 +439,9 @@ bool lto::opt(const Config &Conf, TargetMachine *TM, unsigned Task, Module &Mod,
   // analysis in the case of a ThinLTO build where this might be an empty
   // regular LTO combined module, with a large combined index from ThinLTO.
   if (!isEmptyModule(Mod)) {
-    DenseSet<StringRef> BitcodeLibFuncsSet(BitcodeLibFuncs.begin(),
-                                           BitcodeLibFuncs.end());
     // FIXME: Plumb the combined index into the new pass manager.
     runNewPMPasses(Conf, Mod, TM, Conf.OptLevel, IsThinLTO, ExportSummary,
-                   ImportSummary, BitcodeLibFuncsSet, FS);
+                   ImportSummary, FS);
   }
   return !Conf.PostOptModuleHook || Conf.PostOptModuleHook(Task, Mod);
 }
@@ -670,7 +671,6 @@ Error lto::finalizeOptimizationRemarks(LLVMRemarkFileHandle DiagOutputFile) {
 Error lto::backend(const Config &C, AddStreamFn AddStream,
                    unsigned ParallelCodeGenParallelismLevel, Module &Mod,
                    ModuleSummaryIndex &CombinedIndex,
-                   ArrayRef<StringRef> BitcodeLibFuncs,
                    FileCache PartitionsFC) {
   llvm::TimeTraceScope timeScope("LTO backend");
   Expected<const Target *> TOrErr = initAndLookupTarget(C, Mod);
@@ -683,7 +683,7 @@ Error lto::backend(const Config &C, AddStreamFn AddStream,
   if (!C.CodeGenOnly) {
     if (!opt(C, TM.get(), 0, Mod, /*IsThinLTO=*/false,
              /*ExportSummary=*/&CombinedIndex, /*ImportSummary=*/nullptr,
-             /*CmdArgs*/ std::vector<uint8_t>(), BitcodeLibFuncs))
+             /*CmdArgs*/ std::vector<uint8_t>()))
       return Error::success();
   }
 
@@ -736,8 +736,7 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
                        const FunctionImporter::ImportMapTy &ImportList,
                        const GVSummaryMapTy &DefinedGlobals,
                        MapVector<StringRef, BitcodeModule> *ModuleMap,
-                       bool CodeGenOnly, ArrayRef<StringRef> BitcodeLibFuncs,
-                       AddStreamFn IRAddStream,
+                       bool CodeGenOnly, AddStreamFn IRAddStream,
                        const std::vector<uint8_t> &CmdArgs,
                        IntrusiveRefCntPtr<vfs::FileSystem> FS) {
   llvm::TimeTraceScope timeScope("Thin backend", Mod.getModuleIdentifier());
@@ -777,7 +776,7 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
         // Perform optimization and code generation for ThinLTO.
         if (!opt(Conf, TM, Task, Mod, /*IsThinLTO=*/true,
                  /*ExportSummary=*/nullptr, /*ImportSummary=*/&CombinedIndex,
-                 CmdArgs, BitcodeLibFuncs, FS))
+                 CmdArgs, FS))
           return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
 
         // Save the current module before the first codegen round.

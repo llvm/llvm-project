@@ -405,6 +405,7 @@ enum Kind {
   kw_blockcount,
   kw_cfiFunctionDefs,
   kw_cfiFunctionDecls,
+  kw_bitcodeLibFuncs,
   kw_linkage,
   kw_visibility,
   kw_notEligibleToImport,

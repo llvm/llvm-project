@@ -1216,11 +1216,12 @@ bool LLParser::skipModuleSummaryEntry() {
       Lex.getKind() != lltok::kw_flags &&
       Lex.getKind() != lltok::kw_blockcount &&
       Lex.getKind() != lltok::kw_cfiFunctionDefs &&
-      Lex.getKind() != lltok::kw_cfiFunctionDecls)
+      Lex.getKind() != lltok::kw_cfiFunctionDecls &&
+      Lex.getKind() != lltok::kw_bitcodeLibFuncs)
     return tokError("Expected 'gv', 'module', 'typeid', "
                     "'typeidCompatibleVTable', 'flags', 'blockcount', "
-                    "'cfiFunctionDefs' or 'cfiFunctionDecls' at the start of "
-                    "summary entry");
+                    "'cfiFunctionDefs', 'cfiFunctionDecls' or "
+                    "'bitcodeLibFuncs' at the start of summary entry");
   if (Lex.getKind() == lltok::kw_flags)
     return parseSummaryIndexFlags();
   if (Lex.getKind() == lltok::kw_blockcount)
@@ -1292,6 +1293,9 @@ bool LLParser::parseSummaryEntry() {
   case lltok::kw_cfiFunctionDefs:
   case lltok::kw_cfiFunctionDecls:
     result = parseCfiFunctions();
+    break;
+  case lltok::kw_bitcodeLibFuncs:
+    result = parseBitcodeLibFuncs();
     break;
   default:
     result = error(Lex.getLoc(), "unexpected summary kind");
@@ -10533,6 +10537,26 @@ bool LLParser::parseCfiFunctions() {
         parseToken(lltok::rparen, "expected ')' here"))
       return true;
     CfiIndex.addSymbolWithThinLTOGUID(Name, GUID);
+  } while (EatIfPresent(lltok::comma));
+
+  return parseToken(lltok::rparen, "expected ')' here");
+}
+
+/// parseBitcodeLibFuncs
+///   ::= 'bitcodeLibFuncs' ':' '(' STRINGCONSTANT [',' STRINGCONSTANT]* ')'
+bool LLParser::parseBitcodeLibFuncs() {
+  assert(Lex.getKind() == lltok::kw_bitcodeLibFuncs);
+  Lex.Lex();
+
+  if (parseToken(lltok::colon, "expected ':' here") ||
+      parseToken(lltok::lparen, "expected '(' here"))
+    return true;
+
+  do {
+    std::string Name;
+    if (parseStringConstant(Name))
+      return true;
+    Index->addBitcodeLibFunc(Name);
   } while (EatIfPresent(lltok::comma));
 
   return parseToken(lltok::rparen, "expected ')' here");

@@ -377,6 +377,9 @@ template <> struct MappingTraits<ModuleSummaryIndex> {
       io.mapOptional("CfiFunctionDefs", CfiFunctionDefs);
       auto CfiFunctionDecls(index.CfiFunctionDecls.getSortedSymbols());
       io.mapOptional("CfiFunctionDecls", CfiFunctionDecls);
+      std::vector<StringRef> BitcodeLibFuncs(index.BitcodeLibFuncs.begin(),
+                                             index.BitcodeLibFuncs.end());
+      io.mapOptional("BitcodeLibFuncs", BitcodeLibFuncs);
     } else {
       std::vector<std::pair<StringRef, GlobalValue::GUID>> CfiFunctionDefs;
       io.mapOptional("CfiFunctionDefs", CfiFunctionDefs);
@@ -386,6 +389,10 @@ template <> struct MappingTraits<ModuleSummaryIndex> {
       io.mapOptional("CfiFunctionDecls", CfiFunctionDecls);
       for (auto &[S, G] : CfiFunctionDecls)
         index.CfiFunctionDecls.addSymbolWithThinLTOGUID(S, G);
+      std::vector<StringRef> BitcodeLibFuncs;
+      io.mapOptional("BitcodeLibFuncs", BitcodeLibFuncs);
+      for (StringRef S : BitcodeLibFuncs)
+        index.addBitcodeLibFunc(S);
     }
   }
 };

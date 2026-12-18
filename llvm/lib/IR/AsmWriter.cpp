@@ -3483,6 +3483,17 @@ void AssemblyWriter::printModuleSummaryIndex() {
   PrintCfiFunctions(TheIndex->cfiFunctionDefs(), "cfiFunctionDefs");
   PrintCfiFunctions(TheIndex->cfiFunctionDecls(), "cfiFunctionDecls");
 
+  if (!TheIndex->bitcodeLibFuncs().empty()) {
+    Out << "^" << NumSlots++ << " = bitcodeLibFuncs: (";
+    ListSeparator FS;
+    for (StringRef Name : TheIndex->bitcodeLibFuncs()) {
+      Out << FS << "\"";
+      printEscapedString(Name, Out);
+      Out << "\"";
+    }
+    Out << ")\n";
+  }
+
   // Don't emit flags when it's not really needed (value is zero by default).
   if (TheIndex->getFlags()) {
     Out << "^" << NumSlots << " = flags: " << TheIndex->getFlags() << "\n";

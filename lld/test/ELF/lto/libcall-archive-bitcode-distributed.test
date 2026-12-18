@@ -1,0 +1,66 @@
+; REQUIRES: x86
+
+; RUN: rm -rf %t && split-file %s %t && cd %t
+; RUN: opt -module-summary main.ll -o main.o
+; RUN: opt -module-summary puts.ll -o puts.o
+; RUN: llvm-mc -filetype=obj -triple=x86_64-unknown-linux-gnu printf.s -o printf.o
+; RUN: llvm-ar rcs libc.a puts.o printf.o
+
+;; Ensure that unextracted bitcode libfuncs from an archive are serialized into
+;; the distributed ThinLTO index file.
+; RUN: ld.lld --thinlto-index-only -o out main.o libc.a
+; RUN: llvm-dis main.o.thinlto.bc -o - | FileCheck %s --check-prefix=BITCODE
+
+;; Test the same behavior with lazy objects.
+; RUN: rm -f main.o.thinlto.bc
+; RUN: ld.lld --thinlto-index-only -o out-lazy main.o --start-lib puts.o --end-lib printf.o
+; RUN: llvm-dis main.o.thinlto.bc -o - | FileCheck %s --check-prefix=BITCODE
+
+;; Ensure puts is NOT recorded in bitcodeLibFuncs when puts.o is extracted.
+; RUN: rm -f main.o.thinlto.bc
+; RUN: ld.lld --thinlto-index-only -o out-extracted main.o puts.o printf.o
+; RUN: llvm-dis main.o.thinlto.bc -o - | FileCheck %s --check-prefix=EXTRACTED
+
+;; Ensure the ThinLTO cache key accounts for bitcodeLibFuncs: linking first with
+;; puts.o extracted (transforming printf -> puts) and then with puts.o unextracted
+;; must not reuse the cached object file that calls puts.
+; RUN: rm -rf cache
+; RUN: ld.lld --thinlto-cache-dir=cache -o out-cache-extracted main.o puts.o printf.o
+; RUN: llvm-nm out-cache-extracted | FileCheck %s --check-prefix=NM-EXTRACTED
+; RUN: ld.lld --thinlto-cache-dir=cache -o out-cache-lazy main.o --start-lib puts.o --end-lib printf.o
+; RUN: llvm-nm out-cache-lazy | FileCheck %s --check-prefix=NM-LAZY
+
+; BITCODE: bitcodeLibFuncs: ("puts")
+; EXTRACTED-NOT: bitcodeLibFuncs
+
+; NM-EXTRACTED: printf
+; NM-EXTRACTED: puts
+; NM-LAZY-NOT: puts
+; NM-LAZY: printf
+
+;--- puts.ll
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+
+define i32 @puts(ptr nocapture readonly %0) noinline {
+  call void asm sideeffect "", ""()
+  ret i32 0
+}
+
+;--- printf.s
+.globl printf
+printf:
+  ret
+
+;--- main.ll
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+
+@str = constant [5 x i8] c"foo\0A\00"
+
+define i32 @_start() {
+  %call = call i32 (ptr, ...) @printf(ptr @str)
+  ret i32 0
+}
+
+declare i32 @printf(ptr, ...)

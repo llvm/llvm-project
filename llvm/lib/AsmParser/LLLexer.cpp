@@ -830,6 +830,7 @@ lltok::Kind LLLexer::LexIdentifier() {
   KEYWORD(blockcount);
   KEYWORD(cfiFunctionDefs);
   KEYWORD(cfiFunctionDecls);
+  KEYWORD(bitcodeLibFuncs);
   KEYWORD(linkage);
   KEYWORD(visibility);
   KEYWORD(notEligibleToImport);
