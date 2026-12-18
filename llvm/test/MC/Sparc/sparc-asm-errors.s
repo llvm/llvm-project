@@ -2,6 +2,7 @@
 ! RUN:   --implicit-check-not=error:
 ! RUN: not llvm-mc %s -triple=sparcv9 -show-encoding 2>&1 | FileCheck %s --check-prefix=CHECK --check-prefix=V9 \
 ! RUN:   --implicit-check-not=error:
+! RUN: not llvm-mc %s -triple=sparc -mcpu=leon5 -show-encoding 2>&1 | FileCheck %s --check-prefix=LEON5
 
 ! Test the lower and upper bounds of 'set'
         ! CHECK: :[[#@LINE+1]]:9: error: set: argument must be between
@@ -13,6 +14,12 @@
         ! V9: :[[#@LINE+1]]:16: error: unknown membar tag
         membar #BadTag
 
+        ! The LEON5 STBAR write-combining hint is not a MEMBAR tag.
+        ! V8: :[[#@LINE+3]]:9: error: instruction requires a CPU feature not currently enabled
+        ! V9: :[[#@LINE+2]]:16: error: unknown membar tag
+        ! LEON5: :[[#@LINE+1]]:9: error: instruction requires a CPU feature not currently enabled
+        membar #WriteCombine
+
         ! V8: :[[#@LINE+2]]:9: error: instruction requires a CPU feature not currently enabled
         ! V9: :[[#@LINE+1]]:16: error: invalid membar mask number
         membar -127
@@ -20,6 +27,21 @@
         ! V8: :[[#@LINE+2]]:9: error: instruction requires a CPU feature not currently enabled
         ! V9: :[[#@LINE+1]]:17: error: invalid register name
         membar %foo
+
+        ! CHECK: :[[#@LINE+1]]:9: error: instruction requires a CPU feature not currently enabled
+        stbar #StoreLoad
+
+        ! CHECK: :[[#@LINE+2]]:15: error: unknown stbar tag
+        ! LEON5: :[[#@LINE+1]]:15: error: unknown stbar tag
+        stbar #Foo
+
+        ! CHECK: :[[#@LINE+2]]:9: error: instruction requires a CPU feature not currently enabled
+        ! LEON5: :[[#@LINE+1]]:15: error: invalid stbar mask number
+        stbar 0x80
+
+        ! CHECK: :[[#@LINE+2]]:9: error: instruction requires a CPU feature not currently enabled
+        ! LEON5: :[[#@LINE+1]]:15: error: invalid stbar mask number
+        stbar 0x200
 
 ! Test the boundary checks on the shift amount
         ! CHECK: :[[#@LINE+1]]:18: error: immediate shift value out of range
@@ -94,3 +116,26 @@
         ! V8: :[[#@LINE+2]]:18: error: malformed ASI tag, must be a constant integer expression
         ! V9: :[[#@LINE+1]]:18: error: malformed ASI tag, must be %asi, a constant integer expression, or a named tag
         ld [%g1] ), %g2
+
+        !! The immediate goes before the register in a trap number only without
+        !! a condition code register, and with only one register.
+        ! CHECK: :[[#@LINE+1]]:21: error: unknown token in expression
+        tne %icc, 3+%g1
+        ! CHECK: :[[#@LINE+1]]:14: error: unknown token in expression
+        ta 3+%g1+4
+        ! CHECK: :[[#@LINE+1]]:14: error: unknown token in expression
+        ta 3+%f1
+        ! CHECK: :[[#@LINE+1]]:16: error: unknown token in expression
+        jmpl 8+%i7+4, %g0
+        ! CHECK: :[[#@LINE+1]]:16: error: unknown token in expression
+        call 8+%o7+4
+        ! CHECK: :[[#@LINE+1]]:15: error: unknown token in expression
+        ld [4+%f0], %o1
+        !! The register must be given by its number, so %fp and %sp are not
+        !! accepted there.
+        ! CHECK: :[[#@LINE+1]]:18: error: unknown token in expression
+        ld [-4 + %fp], %o2
+        ! CHECK: :[[#@LINE+1]]:16: error: unknown token in expression
+        jmpl 8+%fp, %g0
+        ! CHECK: :[[#@LINE+1]]:14: error: unknown token in expression
+        ta 3+%sp

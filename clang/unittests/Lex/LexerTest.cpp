@@ -135,6 +135,36 @@ protected:
   std::string PreDefines;
 };
 
+TEST_F(LexerTest, EnterTokenStreamModes) {
+  InitializePP("#define VALUE 42\nVALUE\n");
+
+  Token Macro;
+  PP->LexUnexpandedToken(Macro);
+  ASSERT_EQ(PP->getSpelling(Macro), "VALUE");
+
+  Token Result;
+  PP->EnterTokenStream(Macro, TokenStreamMode::AllowMacroExpansion);
+  PP->Lex(Result);
+  EXPECT_EQ(PP->getSpelling(Result), "42");
+  EXPECT_FALSE(Result.getFlag(Token::IsReinjected));
+
+  PP->EnterTokenStream(Macro, TokenStreamMode::AllowMacroExpansion);
+  PP->LexUnexpandedToken(Result);
+  EXPECT_EQ(PP->getSpelling(Result), "VALUE");
+
+  PP->EnterTokenStream(Macro, TokenStreamMode::DisableMacroExpansion);
+  PP->Lex(Result);
+  EXPECT_EQ(PP->getSpelling(Result), "VALUE");
+  EXPECT_FALSE(Result.getFlag(Token::IsReinjected));
+
+  auto Tokens = std::make_unique<Token[]>(1);
+  Tokens[0] = Macro;
+  PP->EnterTokenStream(std::move(Tokens), 1, TokenStreamMode::Reinject);
+  PP->Lex(Result);
+  EXPECT_EQ(PP->getSpelling(Result), "VALUE");
+  EXPECT_TRUE(Result.getFlag(Token::IsReinjected));
+}
+
 TEST_F(LexerTest, GetSourceTextExpandsToMaximumInMacroArgument) {
   std::vector<tok::TokenKind> ExpectedTokens;
   ExpectedTokens.push_back(tok::identifier);

@@ -98,3 +98,33 @@ ArrayRef<StringRef> Pass::getDependentDialects() const {
 ArrayRef<PassOption> Pass::getOptions() const { return options; }
 
 ArrayRef<PassStatistic> Pass::getStatistics() const { return statistics; }
+
+StringRef Pass::getCppNamespace() const {
+  StringRef cppNamespace = def->getValueAsString("cppNamespace").trim();
+  cppNamespace.consume_front("::");
+  return cppNamespace;
+}
+
+/// Return true if `outer` is `inner` or one of the namespaces enclosing it.
+static bool isEnclosingNamespace(StringRef outer, StringRef inner) {
+  return outer.empty() || (inner.consume_front(outer) &&
+                           (inner.empty() || inner.starts_with("::")));
+}
+
+StringRef tblgen::getPassGroupCppNamespace(ArrayRef<Pass> passes) {
+  if (passes.empty())
+    return "";
+
+  // Drop trailing namespace components of `common` until it encloses the
+  // namespace of every pass.
+  StringRef common = passes.front().getCppNamespace();
+  for (const Pass &pass : passes.drop_front()) {
+    while (!isEnclosingNamespace(common, pass.getCppNamespace())) {
+      size_t lastSeparator = common.rfind("::");
+      common = lastSeparator == StringRef::npos
+                   ? StringRef()
+                   : common.take_front(lastSeparator);
+    }
+  }
+  return common;
+}

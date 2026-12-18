@@ -12,6 +12,7 @@
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/BranchRelaxation.h"
 #include "llvm/CodeGen/MachineCombiner.h"
+#include "llvm/CodeGen/MachineCopyPropagation.h"
 #include "llvm/CodeGen/TypePromotion.h"
 #include "llvm/IR/PassInstrumentation.h"
 #include "llvm/Passes/CodeGenPassBuilder.h"
@@ -21,11 +22,6 @@
 #include "llvm/Transforms/Scalar/LoopDataPrefetch.h"
 
 using namespace llvm;
-
-extern cl::opt<bool> EnableLoopDataPrefetch;
-extern cl::opt<bool> EnableMachineCombiner;
-extern cl::opt<bool> EnableMergeBaseOffset;
-extern cl::opt<bool> EnableLoongArchDeadRegisterElimination;
 
 namespace {
 
@@ -66,7 +62,8 @@ void LoongArchCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   //
   // Run this before LSR to remove the multiplies involved in computing the
   // pointer values N iterations ahead.
-  if (getOptLevel() != CodeGenOptLevel::None && EnableLoopDataPrefetch)
+  if (getOptLevel() != CodeGenOptLevel::None &&
+      getTM().getCLOpts().loop_data_prefetch)
     addFunctionPass(LoopDataPrefetchPass(), PMW);
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 
@@ -89,6 +86,8 @@ Error LoongArchCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
 
 void LoongArchCodeGenPassBuilder::addMachineSSAOptimization(
     PassManagerWrapper &PMW) {
+  addMachineFunctionPass(LoongArchFoldMemOffsetPass(), PMW);
+
   Base::addMachineSSAOptimization(PMW);
 
   if (getTM().getTargetTriple().isLoongArch64())
@@ -96,20 +95,20 @@ void LoongArchCodeGenPassBuilder::addMachineSSAOptimization(
 }
 
 void LoongArchCodeGenPassBuilder::addILPOpts(PassManagerWrapper &PMW) {
-  if (EnableMachineCombiner)
+  if (getTM().getCLOpts().machine_combiner)
     addMachineFunctionPass(MachineCombinerPass(), PMW);
 }
 
 void LoongArchCodeGenPassBuilder::addPreRegAlloc(PassManagerWrapper &PMW) {
   addMachineFunctionPass(LoongArchPreRAExpandPseudoPass(), PMW);
-  if (getOptLevel() != CodeGenOptLevel::None && EnableMergeBaseOffset)
+  if (getOptLevel() != CodeGenOptLevel::None &&
+      getTM().getCLOpts().merge_offset)
     addMachineFunctionPass(LoongArchMergeBaseOffsetPass(), PMW);
 }
 
 Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteFast(
     PassManagerWrapper &PMW) {
-  if (getOptLevel() != CodeGenOptLevel::None &&
-      EnableLoongArchDeadRegisterElimination)
+  if (getOptLevel() != CodeGenOptLevel::None && getTM().getCLOpts().dead_defs)
     addMachineFunctionPass(LoongArchDeadRegisterDefinitionsPass(), PMW);
 
   return Base::addRegAssignAndRewriteFast(PMW);
@@ -117,8 +116,7 @@ Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteFast(
 
 Error LoongArchCodeGenPassBuilder::addRegAssignAndRewriteOptimized(
     PassManagerWrapper &PMW) {
-  if (getOptLevel() != CodeGenOptLevel::None &&
-      EnableLoongArchDeadRegisterElimination)
+  if (getOptLevel() != CodeGenOptLevel::None && getTM().getCLOpts().dead_defs)
     addMachineFunctionPass(LoongArchDeadRegisterDefinitionsPass(), PMW);
 
   return Base::addRegAssignAndRewriteOptimized(PMW);
@@ -133,6 +131,15 @@ void LoongArchCodeGenPassBuilder::addMachineLateOptimization(
 }
 
 void LoongArchCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
+  if (getOptLevel() >= CodeGenOptLevel::Default &&
+      getTM().getCLOpts().enable_copy_propagation)
+    addMachineFunctionPass(MachineCopyPropagationPass(true), PMW);
+  // Machine Block Placement and Machine Copy Propagation might have created new
+  // opportunities. Run the branch optimizer once more.
+  if (getOptLevel() >= CodeGenOptLevel::Default)
+    addMachineFunctionPass(LoongArchLateBranchOptPass(), PMW);
+  if (getOptLevel() >= CodeGenOptLevel::Default)
+    addMachineFunctionPass(LoongArchPostRAFoldLoadOffsetPass(), PMW);
   addMachineFunctionPass(BranchRelaxationPass(), PMW);
 }
 

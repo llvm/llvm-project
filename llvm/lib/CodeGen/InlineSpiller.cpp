@@ -74,9 +74,9 @@ STATISTIC(NumFoldedLoads,     "Number of folded loads");
 STATISTIC(NumRemats,          "Number of rematerialized defs for spilling");
 
 static cl::opt<bool>
-RestrictStatepointRemat("restrict-statepoint-remat",
-                       cl::init(false), cl::Hidden,
-                       cl::desc("Restrict remat for statepoint operands"));
+    RestrictStatepointRemat("restrict-statepoint-remat", cl::init(true),
+                            cl::Hidden,
+                            cl::desc("Restrict remat for statepoint operands"));
 
 namespace {
 class HoistSpillHelper : private LiveRangeEdit::Delegate {
@@ -553,6 +553,31 @@ static bool readsPhysRegsOf(const MachineInstr &Other, const MachineInstr &MI,
   });
 }
 
+/// Replace \p Old with `\p Dst = COPY \p Src`. Debug value references to \p Old
+/// are redirected to \p DebugTarget, or to the copy if it is null.
+static void replaceWithCopy(MachineInstr &Old, Register Dst, Register Src,
+                            RegState SrcFlags, MachineInstr *DebugTarget,
+                            LiveIntervals &LIS, const TargetInstrInfo &TII,
+                            const TargetRegisterInfo &TRI) {
+  MachineFunction &MF = *Old.getMF();
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  // The copy doesn't read the other physical registers of Old.
+  // Drop outdated cached ranges to be recomputed on demand.
+  for (const MachineOperand &MO : Old.all_uses())
+    if (MO.getReg().isPhysical() && !MRI.isReserved(MO.getReg()))
+      LIS.removeAllRegUnitsForPhysReg(MO.getReg().asMCReg());
+  MachineInstr *Copy =
+      BuildMI(*Old.getParent(), Old, Old.getDebugLoc(),
+              TII.get(TargetOpcode::COPY))
+          .addDef(Dst, getDeadRegState(Old.registerDefIsDead(Dst, &TRI)))
+          .addReg(Src, SrcFlags)
+          .getInstr();
+  LIS.ReplaceMachineInstrInMaps(Old, *Copy);
+  MF.substituteDebugValuesForInst(Old, DebugTarget ? *DebugTarget : *Copy,
+                                  /*MaxOperand=*/1);
+  Old.eraseFromParent();
+}
+
 /// Replace \p Restore with a copy to forward the value if \p Store saved the
 /// same physical register to the same slot and that register still holds the
 /// value. Returns true if the forwarding was successful, false otherwise.
@@ -637,21 +662,9 @@ bool InlineSpiller::tryForwardFromStoreToRestore(MachineInstr &Store,
   LLVM_DEBUG(dbgs() << "Forwarding restore " << Restore << "  from save "
                     << Store);
   // Forward by inserting a copy instruction.
-  MachineInstr *Copy = BuildMI(MBB, Restore, Restore.getDebugLoc(),
-                               TII.get(TargetOpcode::COPY), LoadReg)
-                           .addReg(StoreReg)
-                           .getInstr();
   Store.clearRegisterKills(StoreReg, &TRI);
-  // The copy doesn't read the other physical registers of the restore.
-  // Drop their outdated cached ranges to be recomputed on demand.
-  for (const MachineOperand &MO : Restore.all_uses())
-    if (MO.getReg().isPhysical())
-      for (MCRegUnit Unit : TRI.regunits(MO.getReg().asMCReg()))
-        if (!MRI.isReservedRegUnit(Unit))
-          LIS.removeRegUnit(Unit);
-  LIS.ReplaceMachineInstrInMaps(Restore, *Copy);
-  MF.substituteDebugValuesForInst(Restore, *Copy, /*MaxOperand=*/1);
-  Restore.eraseFromParent();
+  replaceWithCopy(Restore, LoadReg, StoreReg, /*SrcFlags=*/{},
+                  /*DebugTarget=*/nullptr, LIS, TII, TRI);
   ++NumReloadsRemoved;
   SlotIndex BlockStart = LIS.getMBBStartIdx(&MBB);
   if (!StoreLI) {
@@ -1337,25 +1350,11 @@ foldMemoryOperand(ArrayRef<std::pair<MachineInstr *, unsigned>> Ops,
       if (NeedMatrixReassign)
         Matrix->assign(LI, PhysReg);
 
-      Register OrigReg = VRM.getOriginal(CopyDstReg);
-      if (OrigReg != CopyDstReg) {
-        // Extend the original LI to cover the same range so that the
-        // sub-interval invariant holds: the original must be live wherever
-        // any of its children are live.  Without this, reMaterializeFor()
-        // can query OrigLI at an early-clobber slot that falls inside
-        // [CopyIdx, FoldIdx.getRegSlot()) and get a null VNI, triggering an
-        // assertion. Use a new value number: CopyDstReg holds the COPY's
-        // source there, not FoldMI's result, and HoistSpillHelper merges
-        // spills that share a value number.
-        assert(LIS.hasInterval(OrigReg) && "OrigReg should have live interval");
-        LiveInterval &OrigLI = LIS.getInterval(OrigReg);
-        assert(OrigLI.liveAt(FoldIdx.getRegSlot()) &&
-               "OrigLI should be live at FoldMI's def");
-        VNInfo *CopyVNI =
-            OrigLI.getNextValue(CopyIdx, LIS.getVNInfoAllocator());
-        OrigLI.addSegment(
-            LiveRange::Segment(CopyIdx, FoldIdx.getRegSlot(), CopyVNI));
-      }
+      // The fold target must not create a COPY into a register derived from
+      // another one, since the COPY's range would not be covered by the
+      // original register's live interval.
+      assert(VRM.getOriginal(CopyDstReg) == CopyDstReg &&
+             "COPY destination should be an original register");
     }
   }
   // Update the call info.
@@ -1700,13 +1699,6 @@ void HoistSpillHelper::addToMergeableSpills(MachineInstr &Spill, int StackSlot,
 
   SlotIndex Idx = LIS.getInstructionIndex(Spill);
   VNInfo *OrigVNI = Place->second->getVNInfoAt(Idx.getRegSlot());
-  // OrigVNI is null if InlineSpiller::foldMemoryOperand() extended Original's
-  // interval after it was saved above: a fold that inserts a COPY (e.g. X86
-  // NDD to two-address form) makes Original live from that COPY, and a spill
-  // later folded into the COPY lands there. That spill stores the COPY's
-  // source, not the folded instruction's result, so don't merge or hoist it.
-  if (!OrigVNI)
-    return;
   std::pair<int, VNInfo *> MIdx = std::make_pair(StackSlot, OrigVNI);
   MergeableSpills[MIdx].insert(&Spill);
 }

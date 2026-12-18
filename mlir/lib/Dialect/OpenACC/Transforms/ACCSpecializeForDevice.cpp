@@ -72,12 +72,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCSPECIALIZEFORDEVICE
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::acc;

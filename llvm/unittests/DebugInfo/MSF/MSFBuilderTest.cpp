@@ -252,6 +252,26 @@ TEST_F(MSFBuilderTest, TestRejectReusedStreamBlock) {
   EXPECT_THAT_EXPECTED(Msf.addStream(6144, Blocks), Failed());
 }
 
+TEST_F(MSFBuilderTest, ExplicitStreamCannotGrowFixedSizeBuilder) {
+  constexpr uint32_t BlockSize = 4096;
+  const uint32_t NumBlocks = msf::getMinimumBlockCount() + 1;
+  auto ExpectedMsf =
+      MSFBuilder::create(Allocator, BlockSize, NumBlocks, /*CanGrow=*/false);
+  ASSERT_THAT_EXPECTED(ExpectedMsf, Succeeded());
+  auto &Msf = *ExpectedMsf;
+
+  // Having a free block does not permit placement outside the fixed range.
+  EXPECT_THAT_EXPECTED(
+      Msf.addStream(BlockSize, {NumBlocks}),
+      FailedWithMessage(HasSubstr("Cannot grow the number of blocks")));
+  EXPECT_EQ(NumBlocks, Msf.getTotalBlockCount());
+  EXPECT_EQ(0U, Msf.getNumStreams());
+
+  auto SN = Msf.addStream(BlockSize, {NumBlocks - 1});
+  ASSERT_THAT_EXPECTED(SN, Succeeded());
+  EXPECT_THAT(Msf.getStreamBlocks(*SN), ElementsAre(NumBlocks - 1));
+}
+
 TEST_F(MSFBuilderTest, TestBlockCountsWhenAddingStreams) {
   // Test that when adding multiple streams, the number of used and free Blocks
   // allocated to the MSF file are as expected.
@@ -307,7 +327,7 @@ TEST_F(MSFBuilderTest, BuildMsfLayout) {
 
 TEST_F(MSFBuilderTest, UseDirectoryBlockHint) {
   Expected<MSFBuilder> ExpectedMsf = MSFBuilder::create(
-      Allocator, 4096, msf::getMinimumBlockCount() + 1, false);
+      Allocator, 4096, msf::getMinimumBlockCount() + 2, /*CanGrow=*/false);
   EXPECT_THAT_EXPECTED(ExpectedMsf, Succeeded());
   auto &Msf = *ExpectedMsf;
 

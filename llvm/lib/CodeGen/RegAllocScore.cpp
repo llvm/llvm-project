@@ -100,7 +100,7 @@ RegAllocScore llvm::calculateRegAllocScore(
       if (MI.isDebugInstr() || MI.isKill() || MI.isInlineAsm()) {
         continue;
       }
-      if (MI.isCopy()) {
+      if (MI.isCopy() || MI.isMoveReg()) {
         MBBScore.onCopy(BlockFreqRelativeToEntrypoint);
       } else if (IsTriviallyRematerializable(MI)) {
         if (MI.getDesc().isAsCheapAsAMove()) {

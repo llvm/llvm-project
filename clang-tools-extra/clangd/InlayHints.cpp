@@ -630,6 +630,9 @@ public:
             !Type.isNull() && !Type->isDependentType())
           addTypeHint(Binding->getLocation(), Type.getCanonicalType(),
                       /*Prefix=*/": ");
+
+        if (Cfg.InlayHints.Designators)
+          addBindingDesignatorHint(Binding);
       }
       return true;
     }
@@ -1102,6 +1105,21 @@ private:
   void addDesignatorHint(SourceRange R, llvm::StringRef Text) {
     addInlayHint(R, HintSide::Left, InlayHintKind::Designator,
                  /*Prefix=*/"", Text, /*Suffix=*/"=");
+  }
+
+  // For a binding to a data member (e.g. `auto [n, a] = Person{}`), show the
+  // name of the member it refers to before the binding (`.name=n`), unless the
+  // binding has the same name.
+  void addBindingDesignatorHint(BindingDecl *Binding) {
+    // getBinding() is a MemberExpr for data members, but not for tuple-like or
+    // array bindings, or binding packs.
+    auto *ME = dyn_cast_if_present<MemberExpr>(Binding->getBinding());
+    if (!ME)
+      return;
+    auto *FD = dyn_cast<FieldDecl>(ME->getMemberDecl());
+    if (!FD || !FD->getIdentifier() || FD->getName() == Binding->getName())
+      return;
+    addDesignatorHint(Binding->getLocation(), ("." + FD->getName()).str());
   }
 
   bool shouldPrintTypeHint(llvm::StringRef TypeName) const noexcept {
