@@ -17786,8 +17786,8 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
   // shuffled from the best nodes found so far.
   SmallVector<GatherChoice> Best;
   Best.reserve(Candidates.size());
-  for (ArrayRef<GatherCandidate> PartCandidates : Candidates)
-    Best.push_back(PartCandidates.front().second);
+  for (SmallVectorImpl<GatherCandidate> &PartCandidates : Candidates)
+    Best.push_back(std::move(PartCandidates.front().second));
   bool IsCheaper = false;
   SmallVector<SmallVector<GatherCandidate>, 0> ForcedCandidates;
   // Each trial costs all the parts, so only the cheapest node and the build
@@ -17795,14 +17795,14 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
   const bool IsMultiPart = Candidates.size() > 1;
   for (auto [Part, PartCandidates] : enumerate(Candidates)) {
     bool IsNodeTried = false;
-    for (const auto &[PartCost, Choice] : drop_begin(PartCandidates)) {
+    for (auto &[PartCost, Choice] : drop_begin(PartCandidates)) {
       if (IsMultiPart && IsNodeTried && !Choice.empty())
         continue;
       // The part is not cheaper than the whole node by the local estimate.
       if (!HasExtractCredits && PartCost.isValid() && PartCost >= Cost)
         continue;
       IsNodeTried |= !Choice.empty();
-      GatherChoice Prev = std::exchange(Best[Part], Choice);
+      std::swap(Best[Part], Choice);
       InstructionCost TrialCost;
       if (HasExtractCredits) {
         SmallPtrSet<Value *, 16> Checked(*InitialChecked);
@@ -17816,7 +17816,7 @@ BoUpSLP::getGatherNodeCost(const TreeEntry *E, Type *ScalarTy,
         if (!HasExtractCredits && Cost <= 0)
           break;
       } else {
-        Best[Part] = std::move(Prev);
+        std::swap(Best[Part], Choice);
       }
     }
     if (!HasExtractCredits && Cost <= 0)
@@ -23198,10 +23198,9 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       auto AddChoice = [&](unsigned I1, std::optional<unsigned> I2) {
         const TreeEntry *TE1 = Nodes[I1];
         const TreeEntry *TE2 = I2 ? Nodes[*I2] : nullptr;
-        GatherChoice Choice(1, TE1);
-        if (TE2)
-          Choice.push_back(TE2);
-        if (Choice == Entries)
+        const TreeEntry *ChoiceNodes[] = {TE1, TE2};
+        ArrayRef<const TreeEntry *> Choice(ChoiceNodes, TE2 ? 2 : 1);
+        if (Choice.equals(Entries))
           return;
         if (I2 && NodeMasks[*I2].isSubsetOf(NodeMasks[I1]))
           return;
@@ -23247,7 +23246,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
           if (!Cost.isValid() || Cost > BuildVectorCost)
             return;
         }
-        Choices.emplace_back(Cost, std::move(Choice));
+        Choices.emplace_back(Cost, GatherChoice(Choice));
       };
       // Only the nodes with the most lanes are paired to limit the compile
       // time.
@@ -23275,7 +23274,9 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       // Only a few cheapest candidates are priced for the whole node to limit
       // the compile time.
       constexpr unsigned MaxCandidates = 4;
-      append_range(Candidates, ArrayRef(Choices).take_front(MaxCandidates));
+      Choices.truncate(std::min<size_t>(Choices.size(), MaxCandidates));
+      Candidates.append(std::make_move_iterator(Choices.begin()),
+                        std::make_move_iterator(Choices.end()));
     }
     if (!Entries.empty() && MustCover.isZero())
       Candidates.emplace_back(BuildVectorCost, GatherChoice());
