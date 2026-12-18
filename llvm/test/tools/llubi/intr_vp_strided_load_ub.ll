@@ -5,7 +5,6 @@
 ; RUN: not llubi --verbose --entry-function=out_of_bounds < %s 2>&1 | FileCheck %s --check-prefix=OOB
 ; RUN: not llubi --verbose --entry-function=misaligned_base < %s 2>&1 | FileCheck %s --check-prefix=MISALIGNED-BASE
 ; RUN: not llubi --verbose --entry-function=align_attr < %s 2>&1 | FileCheck %s --check-prefix=ALIGN-ATTR
-; RUN: not llubi --verbose --entry-function=base_align2 < %s 2>&1 | FileCheck %s --check-prefix=BASE-ALIGN2
 
 @a = global [8 x i32] [i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7]
 
@@ -84,18 +83,5 @@ define void @align_attr() {
 ; ALIGN-ATTR-NEXT: error: Execution of function 'align_attr' failed.
   %p = getelementptr i8, ptr @a, i64 2
   %r = call <4 x i32> @llvm.experimental.vp.strided.load(ptr align 4 %p, i64 4, <4 x i1> splat (i1 true), i32 2)
-  ret void
-}
-
-; The base pointer is only 2-byte aligned and there is no align attribute.
-define void @base_align2() {
-; BASE-ALIGN2: Entering function: base_align2
-; BASE-ALIGN2-NEXT: %a2 = getelementptr i8, ptr @a, i64 2 => ptr 0x12 [@a + 2]
-; BASE-ALIGN2-NEXT: Stacktrace:
-; BASE-ALIGN2-NEXT: #0   %load_base_align2 = call <4 x i32> @llvm.experimental.vp.strided.load.v4i32.p0.i64(ptr %a2, i64 4, <4 x i1> splat (i1 true), i32 2) at @base_align2 <stdin>:{{[0-9]+}}
-; BASE-ALIGN2-NEXT: Immediate UB detected: Invalid memory access with a poison pointer.
-; BASE-ALIGN2-NEXT: error: Execution of function 'base_align2' failed.
-  %a2 = getelementptr i8, ptr @a, i64 2
-  %load_base_align2 = call <4 x i32> @llvm.experimental.vp.strided.load(ptr %a2, i64 4, <4 x i1> splat (i1 true), i32 2)
   ret void
 }

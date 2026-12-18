@@ -518,7 +518,8 @@ bool RISCVCodeGenPrepareImpl::expandVPStrideLoad(IntrinsicInst &II) {
 
   IRBuilder<> Builder(&II);
   Type *STy = VTy->getElementType();
-  Value *Val = Builder.CreateLoad(STy, BasePtr);
+  Value *Val =
+      Builder.CreateAlignedLoad(STy, BasePtr, II.getParamAlign(0).valueOrOne());
   Value *Res = Builder.CreateIntrinsic(
       Intrinsic::vp_merge, VTy,
       {II.getOperand(2), Builder.CreateVectorSplat(VTy->getElementCount(), Val),

@@ -796,8 +796,9 @@ define <vscale x 16 x double> @strided_load_nxv17f64(ptr %ptr, i64 %stride, <vsc
 define <vscale x 2 x i32> @strided_vpload_nxv2i32_unit_stride_allones_mask_noalign(ptr %ptr, i32 zeroext %evl) {
 ; CHECK-LABEL: strided_vpload_nxv2i32_unit_stride_allones_mask_noalign:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
-; CHECK-NEXT:    vle32.v v8, (a0)
+; CHECK-NEXT:    slli a1, a1, 2
+; CHECK-NEXT:    vsetvli zero, a1, e8, m1, ta, ma
+; CHECK-NEXT:    vle8.v v8, (a0)
 ; CHECK-NEXT:    ret
   %load = call <vscale x 2 x i32> @llvm.experimental.vp.strided.load.nxv2i32.p0.i32(ptr %ptr, i32 4, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret <vscale x 2 x i32> %load
@@ -929,35 +930,61 @@ define <vscale x 1 x ptr> @zero_strided_vadd_nxv1p0(<vscale x 1 x ptr> %v, ptr %
 }
 
 define <vscale x 1 x i32> @zero_strided_unmasked_vpload_nxv1i32_noalign(ptr %ptr) {
-; CHECK-OPT-LABEL: zero_strided_unmasked_vpload_nxv1i32_noalign:
-; CHECK-OPT:       # %bb.0:
-; CHECK-OPT-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
-; CHECK-OPT-NEXT:    vlse32.v v8, (a0), zero
-; CHECK-OPT-NEXT:    ret
+; CHECK-RV32-LABEL: zero_strided_unmasked_vpload_nxv1i32_noalign:
+; CHECK-RV32:       # %bb.0:
+; CHECK-RV32-NEXT:    lbu a1, 1(a0)
+; CHECK-RV32-NEXT:    lbu a2, 2(a0)
+; CHECK-RV32-NEXT:    lbu a3, 3(a0)
+; CHECK-RV32-NEXT:    lbu a0, 0(a0)
+; CHECK-RV32-NEXT:    slli a1, a1, 8
+; CHECK-RV32-NEXT:    slli a2, a2, 16
+; CHECK-RV32-NEXT:    slli a3, a3, 24
+; CHECK-RV32-NEXT:    or a0, a1, a0
+; CHECK-RV32-NEXT:    or a2, a3, a2
+; CHECK-RV32-NEXT:    or a0, a2, a0
+; CHECK-RV32-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
+; CHECK-RV32-NEXT:    vmv.v.x v8, a0
+; CHECK-RV32-NEXT:    ret
 ;
-; CHECK-NO-OPT-LABEL: zero_strided_unmasked_vpload_nxv1i32_noalign:
-; CHECK-NO-OPT:       # %bb.0:
-; CHECK-NO-OPT-NEXT:    lw a0, 0(a0)
-; CHECK-NO-OPT-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
-; CHECK-NO-OPT-NEXT:    vmv.v.x v8, a0
-; CHECK-NO-OPT-NEXT:    ret
+; CHECK-RV64-LABEL: zero_strided_unmasked_vpload_nxv1i32_noalign:
+; CHECK-RV64:       # %bb.0:
+; CHECK-RV64-NEXT:    lbu a1, 1(a0)
+; CHECK-RV64-NEXT:    lbu a2, 2(a0)
+; CHECK-RV64-NEXT:    lb a3, 3(a0)
+; CHECK-RV64-NEXT:    lbu a0, 0(a0)
+; CHECK-RV64-NEXT:    slli a1, a1, 8
+; CHECK-RV64-NEXT:    slli a2, a2, 16
+; CHECK-RV64-NEXT:    slli a3, a3, 24
+; CHECK-RV64-NEXT:    or a0, a1, a0
+; CHECK-RV64-NEXT:    or a2, a3, a2
+; CHECK-RV64-NEXT:    or a0, a2, a0
+; CHECK-RV64-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
+; CHECK-RV64-NEXT:    vmv.v.x v8, a0
+; CHECK-RV64-NEXT:    ret
   %load = call <vscale x 1 x i32> @llvm.experimental.vp.strided.load.nxv1i32.p0.i32(ptr %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 4)
   ret <vscale x 1 x i32> %load
 }
 
 define <vscale x 1 x i32> @zero_strided_unmasked_vpload_nxv1i32_align2(ptr %ptr) {
-; CHECK-OPT-LABEL: zero_strided_unmasked_vpload_nxv1i32_align2:
-; CHECK-OPT:       # %bb.0:
-; CHECK-OPT-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
-; CHECK-OPT-NEXT:    vlse32.v v8, (a0), zero
-; CHECK-OPT-NEXT:    ret
+; CHECK-RV32-LABEL: zero_strided_unmasked_vpload_nxv1i32_align2:
+; CHECK-RV32:       # %bb.0:
+; CHECK-RV32-NEXT:    lhu a1, 2(a0)
+; CHECK-RV32-NEXT:    lhu a0, 0(a0)
+; CHECK-RV32-NEXT:    slli a1, a1, 16
+; CHECK-RV32-NEXT:    or a0, a1, a0
+; CHECK-RV32-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
+; CHECK-RV32-NEXT:    vmv.v.x v8, a0
+; CHECK-RV32-NEXT:    ret
 ;
-; CHECK-NO-OPT-LABEL: zero_strided_unmasked_vpload_nxv1i32_align2:
-; CHECK-NO-OPT:       # %bb.0:
-; CHECK-NO-OPT-NEXT:    lw a0, 0(a0)
-; CHECK-NO-OPT-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
-; CHECK-NO-OPT-NEXT:    vmv.v.x v8, a0
-; CHECK-NO-OPT-NEXT:    ret
+; CHECK-RV64-LABEL: zero_strided_unmasked_vpload_nxv1i32_align2:
+; CHECK-RV64:       # %bb.0:
+; CHECK-RV64-NEXT:    lh a1, 2(a0)
+; CHECK-RV64-NEXT:    lhu a0, 0(a0)
+; CHECK-RV64-NEXT:    slli a1, a1, 16
+; CHECK-RV64-NEXT:    or a0, a1, a0
+; CHECK-RV64-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
+; CHECK-RV64-NEXT:    vmv.v.x v8, a0
+; CHECK-RV64-NEXT:    ret
   %load = call <vscale x 1 x i32> @llvm.experimental.vp.strided.load.nxv1i32.p0.i32(ptr align 2 %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 4)
   ret <vscale x 1 x i32> %load
 }
