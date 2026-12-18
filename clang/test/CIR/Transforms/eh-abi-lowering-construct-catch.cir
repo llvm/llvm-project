@@ -1,5 +1,5 @@
 // RUN: cir-opt %s -cir-eh-abi-lowering -o %t.cir
-// RUN: FileCheck --input-file=%t.cir %s
+// RUN: FileCheck --input-file=%t.cir %s --implicit-check-not=cir.eh.catch_copy_thunk --implicit-check-not=@__clang_cir_catch_copy_
 
 // Test the Itanium ABI lowering of cir.construct_catch_param.
 //
@@ -286,7 +286,8 @@ cir.func @test_multi_block_branch() {
 // CHECK:         cir.unreachable
 
 //===----------------------------------------------------------------------===//
-// Case 5: multi-block thunk with a static alloca and an internal EH cleanup.
+// Case 5: thunk with a static alloca and a normal-path temporary cleanup.
+// The thunk runs in a terminate scope, so the temporary has no EH cleanup.
 //===----------------------------------------------------------------------===//
 
 cir.func linkonce_odr hidden @__clang_cir_catch_copy__ZTS1E_cleanup(
@@ -294,19 +295,10 @@ cir.func linkonce_odr hidden @__clang_cir_catch_copy__ZTS1E_cleanup(
     attributes {cir.eh.catch_copy_thunk} {
   %0 = cir.alloca "ref.tmp0" align(1) : !cir.ptr<!rec_Tmp>
   cir.call @_ZN3TmpC1Ev(%0) : (!cir.ptr<!rec_Tmp>) -> ()
-  cir.try_call @_ZN1EC1ERKS_RK3Tmp(%arg0, %arg1, %0) ^bb1, ^bb2
+  cir.call @_ZN1EC1ERKS_RK3Tmp(%arg0, %arg1, %0)
       : (!cir.ptr<!rec_E>, !cir.ptr<!rec_E>, !cir.ptr<!rec_Tmp>) -> ()
-^bb1:
   cir.call @_ZN3TmpD1Ev(%0) nothrow : (!cir.ptr<!rec_Tmp>) -> ()
   cir.return
-^bb2:
-  %1 = cir.eh.initiate cleanup : !cir.eh_token
-  cir.br ^bb3(%1 : !cir.eh_token)
-^bb3(%2: !cir.eh_token):
-  %3 = cir.begin_cleanup %2 : !cir.eh_token -> !cir.cleanup_token
-  cir.call @_ZN3TmpD1Ev(%0) nothrow : (!cir.ptr<!rec_Tmp>) -> ()
-  cir.end_cleanup %3 : !cir.cleanup_token
-  cir.resume %2 : !cir.eh_token
 }
 
 cir.func @test_multi_block_cleanup() {
@@ -342,17 +334,12 @@ cir.func @test_multi_block_cleanup() {
 // CHECK-NEXT:    %[[TMP:.*]] = cir.alloca "ref.tmp0" align(1) : !cir.ptr<!rec_Tmp>
 // CHECK:         cir.call @__cxa_get_exception_ptr
 // CHECK:         cir.try_call @_ZN3TmpC1Ev(%[[TMP]]) ^{{bb[0-9]+}}, ^[[CTERM:bb[0-9]+]]
-// CHECK:         cir.try_call @_ZN1EC1ERKS_RK3Tmp(%[[E]], %{{.*}}, %[[TMP]]) ^[[CNORM:bb[0-9]+]], ^[[CLPAD:bb[0-9]+]]
+// CHECK:         cir.try_call @_ZN1EC1ERKS_RK3Tmp(%[[E]], %{{.*}}, %[[TMP]]) ^[[CNORM:bb[0-9]+]], ^[[CTERM]]
 // CHECK:       ^[[CNORM]]:
 // CHECK:         cir.call @_ZN3TmpD1Ev(%[[TMP]]) nothrow
 // CHECK:         cir.call @__cxa_begin_catch
 // CHECK:         cir.call @_ZN1ED1Ev(%[[E]]) nothrow
 // CHECK:         cir.call @__cxa_end_catch()
-// CHECK:       ^[[CLPAD]]:
-// CHECK:         cir.eh.inflight_exception cleanup catch_all
-// CHECK:         cir.call @_ZN3TmpD1Ev(%[[TMP]]) nothrow
-// CHECK:         cir.call @__clang_call_terminate(%{{.*}}){{.*}}noreturn
-// CHECK:         cir.unreachable
 // CHECK:       ^[[CTERM]]:
 // CHECK:         cir.eh.inflight_exception catch_all
 // CHECK:         cir.call @__clang_call_terminate(%{{.*}}){{.*}}noreturn
@@ -412,11 +399,6 @@ cir.func @test_multi_block_throw() {
 // CHECK:         cir.eh.inflight_exception catch_all
 // CHECK:         cir.call @__clang_call_terminate(%{{.*}}){{.*}}noreturn
 // CHECK:         cir.unreachable
-
-// All catch-copy thunks above are unreferenced after inlining and must be
-// erased by the lowering pass.
-// CHECK-NOT: cir.eh.catch_copy_thunk
-// CHECK-NOT: @__clang_cir_catch_copy__ZTS1E
 
 // Module-level runtime helper declarations introduced by the lowering.
 // CHECK: cir.func private @__cxa_get_exception_ptr(!cir.ptr<!void>) -> !cir.ptr<!u8i>

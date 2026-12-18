@@ -181,12 +181,10 @@ mlir::LogicalResult ItaniumEHLowering::run() {
   u32Type = cir::IntType::get(ctx, 32, /*isSigned=*/false);
   s32Type = cir::IntType::get(ctx, 32, /*isSigned=*/true);
 
-  // Skip catch-copy thunks so they stay in their pre-lowering form while
-  // callers inline them. eraseCatchCopyThunks removes them after lowering.
-  llvm::StringRef catchHelperAttr =
-      cir::CIRDialect::getCatchCopyThunkAttrName();
   for (cir::FuncOp funcOp : mod.getOps<cir::FuncOp>()) {
-    if (funcOp->hasAttr(catchHelperAttr))
+    // Skip catch-copy thunks so they stay in their pre-lowering form while
+    // callers inline them. eraseCatchCopyThunks removes them after lowering.
+    if (cir::hasUnitAttr(funcOp, cir::UnitAttrKind::CatchCopyThunk))
       continue;
     if (mlir::failed(lowerFunc(funcOp)))
       return mlir::failure();
@@ -438,50 +436,42 @@ mlir::LogicalResult ItaniumEHLowering::lowerFunc(cir::FuncOp funcOp) {
   // try/catch).  A landing pad's catch types are a property of the EH graph, so
   // deriving them here keeps them independent of the order in which the
   // destructive per-initiate traversal in lowerEhInitiate tears down shared
-  // token-graph edges.  Inlining a catch-copy thunk can introduce additional
-  // cir.eh.initiate ops (for example, from cleanups inside the thunk), so
-  // repeat until every initiate in the function has been lowered.
-  while (!initiateOps.empty()) {
-    struct InitiateEHInfo {
-      llvm::SmallSetVector<cir::EhDispatchOp, 4> reachedDispatches;
-      bool reachesCleanup = false;
-      bool reachesTerminate = false;
-    };
-    llvm::DenseMap<mlir::Operation *, InitiateEHInfo> initiateInfo;
-    llvm::SmallSetVector<cir::EhDispatchOp, 4> dispatchesToLower;
-    for (cir::EhInitiateOp initiateOp : initiateOps) {
-      InitiateEHInfo &info = initiateInfo[initiateOp.getOperation()];
-      collectReachableDispatches(initiateOp.getEhToken(),
-                                 info.reachedDispatches, info.reachesCleanup,
-                                 info.reachesTerminate);
-      dispatchesToLower.insert(info.reachedDispatches.begin(),
-                               info.reachedDispatches.end());
-    }
+  // token-graph edges.  The verifier rejects cir.eh.initiate in catch-copy
+  // thunks, so inlining them adds no initiates and this single pass lowers
+  // every initiate in the function.
+  struct InitiateEHInfo {
+    llvm::SmallSetVector<cir::EhDispatchOp, 4> reachedDispatches;
+    bool reachesCleanup = false;
+    bool reachesTerminate = false;
+  };
+  llvm::DenseMap<mlir::Operation *, InitiateEHInfo> initiateInfo;
+  llvm::SmallSetVector<cir::EhDispatchOp, 4> dispatchesToLower;
+  for (cir::EhInitiateOp initiateOp : initiateOps) {
+    InitiateEHInfo &info = initiateInfo[initiateOp.getOperation()];
+    collectReachableDispatches(initiateOp.getEhToken(), info.reachedDispatches,
+                               info.reachesCleanup, info.reachesTerminate);
+    dispatchesToLower.insert(info.reachedDispatches.begin(),
+                             info.reachedDispatches.end());
+  }
 
-    EhTokenMap ehTokenMap;
-    for (cir::EhInitiateOp initiateOp : initiateOps) {
-      const InitiateEHInfo &info = initiateInfo[initiateOp.getOperation()];
-      if (mlir::failed(lowerEhInitiate(
-              initiateOp, info.reachedDispatches.getArrayRef(),
-              info.reachesCleanup, info.reachesTerminate, ehTokenMap)))
-        return mlir::failure();
-    }
+  EhTokenMap ehTokenMap;
+  for (cir::EhInitiateOp initiateOp : initiateOps) {
+    const InitiateEHInfo &info = initiateInfo[initiateOp.getOperation()];
+    if (mlir::failed(lowerEhInitiate(
+            initiateOp, info.reachedDispatches.getArrayRef(),
+            info.reachesCleanup, info.reachesTerminate, ehTokenMap)))
+      return mlir::failure();
+  }
 
-    // Lower each dispatch exactly once.  Every initiate's token block-argument
-    // (ptr, u32) replacements are registered in ehTokenMap by now, so each
-    // dispatch's own (exnPtr, typeId) pair is available.  lowerDispatch erases
-    // the dispatch after building its comparison chain.
-    for (cir::EhDispatchOp dispatch : dispatchesToLower) {
-      auto [exnPtr, typeId] = ehTokenMap.lookup(dispatch.getEhToken());
-      assert(exnPtr && typeId &&
-             "dispatch eh_token must be registered in ehTokenMap");
-      lowerDispatch(dispatch, exnPtr, typeId);
-    }
-
-    initiateOps.clear();
-    funcOp.walk([&](cir::EhInitiateOp initiateOp) {
-      initiateOps.push_back(initiateOp);
-    });
+  // Lower each dispatch exactly once.  Every initiate's token block-argument
+  // (ptr, u32) replacements are registered in ehTokenMap by now, so each
+  // dispatch's own (exnPtr, typeId) pair is available.  lowerDispatch erases
+  // the dispatch after building its comparison chain.
+  for (cir::EhDispatchOp dispatch : dispatchesToLower) {
+    auto [exnPtr, typeId] = ehTokenMap.lookup(dispatch.getEhToken());
+    assert(exnPtr && typeId &&
+           "dispatch eh_token must be registered in ehTokenMap");
+    lowerDispatch(dispatch, exnPtr, typeId);
   }
 
   // Remove the !cir.eh_token block arguments that were replaced by (ptr, u32)
@@ -868,16 +858,16 @@ ItaniumEHLowering::resolveCatchCopyThunk(cir::ConstructCatchParamOp op) {
 
   // Every block in the thunk must be flat and end with an internal CFG
   // terminator, cir.return, or a terminating op so every path through the
-  // inlined thunk either returns to the catch handler or terminates.
+  // inlined thunk either returns to the catch handler or terminates. The
+  // verifier for the catch-copy thunk attribute rejects unwind edges in the
+  // thunk.
   for (mlir::Block &block : thunkRegion) {
     for (mlir::Operation &blockOp : block)
       assert(blockOp.getNumRegions() == 0 &&
              "catch-copy thunk must be flattened before EHABI lowering");
     mlir::Operation *term = block.getTerminator();
     assert((mlir::isa<cir::BrOp, cir::BrCondOp, cir::SwitchFlatOp,
-                      cir::TryCallOp, cir::TryThrowOp, cir::EhDispatchOp,
-                      cir::ReturnOp, cir::ResumeOp, cir::EhTerminateOp,
-                      cir::UnreachableOp, cir::TrapOp>(term)) &&
+                      cir::ReturnOp, cir::UnreachableOp, cir::TrapOp>(term)) &&
            "unsupported terminator in catch-copy thunk");
   }
 #endif
@@ -948,17 +938,15 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
   mlir::Block *contBlock = origBlock->splitBlock(std::next(op->getIterator()));
   op.erase();
 
-  // Clone the thunk's region before contBlock. When the thunk's entry block
-  // has no predecessors, map its arguments directly so it can be spliced into
-  // origBlock; otherwise branch to the cloned entry block with the arguments.
+  // Clone the thunk's region before contBlock, mapping the entry block
+  // arguments to the catch parameter address and the adjusted exception
+  // pointer. The entry block of a function has no predecessors, so the cloned
+  // entry block is later spliced into origBlock.
   mlir::Region &thunkRegion = thunk.getRegion();
   mlir::Block &thunkEntry = thunkRegion.front();
-  bool spliceEntry = thunkEntry.hasNoPredecessors();
   mlir::IRMapping mapping;
-  if (spliceEntry) {
-    mapping.map(thunkEntry.getArgument(0), paramAddr);
-    mapping.map(thunkEntry.getArgument(1), adjusted);
-  }
+  mapping.map(thunkEntry.getArgument(0), paramAddr);
+  mapping.map(thunkEntry.getArgument(1), adjusted);
   thunkRegion.cloneInto(&callerFunc.getBody(), contBlock->getIterator(),
                         mapping);
 
@@ -967,7 +955,6 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
   mlir::Block *clonedEntry = mapping.lookup(&thunkEntry);
   llvm::SmallVector<cir::AllocaOp> allocasToHoist;
   llvm::SmallVector<cir::ReturnOp> returnsToReplace;
-  llvm::SmallVector<cir::ResumeOp> resumesToTerminate;
   llvm::SmallVector<cir::CallOp> throwingCalls;
   llvm::SmallVector<cir::ThrowOp> throwsToRewrite;
   for (auto it = clonedEntry->getIterator(), end = contBlock->getIterator();
@@ -978,8 +965,6 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
           allocasToHoist.push_back(allocaOp);
       } else if (auto retOp = mlir::dyn_cast<cir::ReturnOp>(&clonedOp)) {
         returnsToReplace.push_back(retOp);
-      } else if (auto resumeOp = mlir::dyn_cast<cir::ResumeOp>(&clonedOp)) {
-        resumesToTerminate.push_back(resumeOp);
       } else if (auto callOp = mlir::dyn_cast<cir::CallOp>(&clonedOp)) {
         if (!callOp.getNothrow())
           throwingCalls.push_back(callOp);
@@ -994,34 +979,16 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
 
   // Hoist static allocas from the thunk into the caller's entry block, after
   // any existing leading allocas.
-  if (!allocasToHoist.empty()) {
-    mlir::Block &callerEntry = callerFunc.getBody().front();
-    mlir::Operation *insertPt =
-        &*llvm::find_if(callerEntry, [](mlir::Operation &blockOp) {
-          return !mlir::isa<cir::AllocaOp>(blockOp);
-        });
-    for (cir::AllocaOp allocaOp : allocasToHoist) {
-      assert(!cir::MissingFeatures::optInfoAttr());
-      if (allocaOp.getConstant())
-        allocaOp.setConstant(false);
-      allocaOp->moveBefore(insertPt);
-    }
-  }
+  mlir::Block &callerEntry = callerFunc.getBody().front();
+  mlir::Operation *allocaInsertPoint = nullptr;
+  for (cir::AllocaOp allocaOp : allocasToHoist)
+    cir::hoistAlloca(allocaOp, callerEntry, allocaInsertPoint);
 
   // Redirect thunk returns to the continuation of the catch handler.
   for (cir::ReturnOp retOp : returnsToReplace) {
     builder.setInsertionPoint(retOp);
     cir::BrOp::create(builder, retOp.getLoc(), contBlock);
     retOp.erase();
-  }
-
-  // Exceptions escaping the thunk's internal cleanups or handlers terminate
-  // the program under the Itanium catch-parameter copy terminate scope.
-  for (cir::ResumeOp resumeOp : resumesToTerminate) {
-    builder.setInsertionPoint(resumeOp);
-    cir::EhTerminateOp::create(builder, resumeOp.getLoc(),
-                               resumeOp.getEhToken());
-    resumeOp.erase();
   }
 
   // Throwing calls and throws in the thunk unwind to a terminate block.
@@ -1042,29 +1009,17 @@ ItaniumEHLowering::lowerConstructCatchParam(cir::ConstructCatchParamOp op,
                                     throwOp.getLoc(), rewriter);
   }
 
-  // Connect origBlock to the cloned entry block.
-  if (spliceEntry) {
-    origBlock->getOperations().splice(origBlock->end(),
-                                      clonedEntry->getOperations());
-    clonedEntry->erase();
-  } else {
-    builder.setInsertionPointToEnd(origBlock);
-    cir::BrOp::create(builder, loc, mlir::ValueRange{paramAddr, adjusted},
-                      /*loop_id=*/nullptr, /*loop_hints=*/nullptr, clonedEntry);
-  }
+  // Splice the cloned entry block into origBlock.
+  origBlock->getOperations().splice(origBlock->end(),
+                                    clonedEntry->getOperations());
+  clonedEntry->erase();
 
-  // Merge contBlock into its sole predecessor when it is reached by a single
-  // unconditional branch.
+  // The only edges into contBlock are the branches that replaced the thunk's
+  // returns. When there is exactly one, merge contBlock into its predecessor.
   if (mlir::Block *pred = contBlock->getSinglePredecessor()) {
-    if (pred != contBlock) {
-      if (auto brOp = mlir::dyn_cast<cir::BrOp>(pred->getTerminator())) {
-        if (brOp.getDest() == contBlock) {
-          brOp.erase();
-          pred->getOperations().splice(pred->end(), contBlock->getOperations());
-          contBlock->erase();
-        }
-      }
-    }
+    mlir::cast<cir::BrOp>(pred->getTerminator()).erase();
+    pred->getOperations().splice(pred->end(), contBlock->getOperations());
+    contBlock->erase();
   }
 
   return mlir::success();
