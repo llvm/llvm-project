@@ -8833,6 +8833,13 @@ Operation *mlir::vector::maskOperation(OpBuilder &builder,
                         createMaskOpRegion);
 }
 
+Operation *mlir::vector::getMaskingOpOrSelf(Operation *op) {
+  auto maskableOp = dyn_cast<MaskableOpInterface>(op);
+  if (maskableOp && maskableOp.isMasked())
+    return maskableOp.getMaskingOp();
+  return op;
+}
+
 /// Creates a vector select operation that picks values from `newValue` or
 /// `passthru` for each result vector lane based on `mask`. This utility is used
 /// to propagate the pass-thru value of vector.mask or for cases where only the

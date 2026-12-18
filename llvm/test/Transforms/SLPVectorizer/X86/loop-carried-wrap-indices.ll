@@ -9,23 +9,28 @@ define i32 @test(ptr noundef %a, i32 noundef %n) {
 ; CHECK:       preheader:
 ; CHECK-NEXT:    br label [[LOOP:%.*]]
 ; CHECK:       loop:
-; CHECK-NEXT:    [[STEP:%.*]] = phi i32 [ [[NEXT:%.*]], [[BODY:%.*]] ], [ 0, [[PREHEADER]] ]
+; CHECK-NEXT:    [[TMP9:%.*]] = phi i32 [ [[J2:%.*]], [[BODY:%.*]] ], [ 16, [[PREHEADER]] ]
+; CHECK-NEXT:    [[TMP8:%.*]] = phi i32 [ [[I2:%.*]], [[BODY]] ], [ 4, [[PREHEADER]] ]
+; CHECK-NEXT:    [[STEP:%.*]] = phi i32 [ [[NEXT:%.*]], [[BODY]] ], [ 0, [[PREHEADER]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = phi i32 [ [[TOTAL:%.*]], [[BODY]] ], [ 0, [[PREHEADER]] ]
-; CHECK-NEXT:    [[TMP0:%.*]] = phi <2 x i32> [ [[TMP14:%.*]], [[BODY]] ], [ <i32 16, i32 4>, [[PREHEADER]] ]
-; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq <2 x i32> [[TMP0]], zeroinitializer
-; CHECK-NEXT:    [[TMP2:%.*]] = add <2 x i32> [[TMP0]], splat (i32 -1)
-; CHECK-NEXT:    [[TMP3:%.*]] = select <2 x i1> [[TMP1]], <2 x i32> splat (i32 16), <2 x i32> [[TMP2]]
-; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <2 x i32> [[TMP0]], <2 x i32> [[TMP3]], <4 x i32> <i32 0, i32 1, i32 3, i32 2>
-; CHECK-NEXT:    [[TMP5:%.*]] = icmp ult <4 x i32> [[TMP4]], splat (i32 17)
-; CHECK-NEXT:    [[TMP6:%.*]] = bitcast <4 x i1> [[TMP5]] to i4
-; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq i4 [[TMP6]], -1
+; CHECK-NEXT:    [[IOK:%.*]] = icmp ult i32 [[TMP8]], 17
+; CHECK-NEXT:    [[JOK:%.*]] = icmp ult i32 [[TMP9]], 17
+; CHECK-NEXT:    [[OK0:%.*]] = and i1 [[JOK]], [[IOK]]
+; CHECK-NEXT:    [[IW:%.*]] = icmp eq i32 [[TMP8]], 0
+; CHECK-NEXT:    [[ID:%.*]] = add i32 [[TMP8]], -1
+; CHECK-NEXT:    [[TMP10:%.*]] = select i1 [[IW]], i32 16, i32 [[ID]]
+; CHECK-NEXT:    [[I1OK:%.*]] = icmp ult i32 [[TMP10]], 17
+; CHECK-NEXT:    [[OK1:%.*]] = and i1 [[OK0]], [[I1OK]]
+; CHECK-NEXT:    [[JW:%.*]] = icmp eq i32 [[TMP9]], 0
+; CHECK-NEXT:    [[JD:%.*]] = add i32 [[TMP9]], -1
+; CHECK-NEXT:    [[TMP11:%.*]] = select i1 [[JW]], i32 16, i32 [[JD]]
+; CHECK-NEXT:    [[J1OK:%.*]] = icmp ult i32 [[TMP11]], 17
+; CHECK-NEXT:    [[TMP7:%.*]] = and i1 [[J1OK]], [[OK1]]
 ; CHECK-NEXT:    br i1 [[TMP7]], label [[BODY]], label [[BAD:%.*]]
 ; CHECK:       body:
-; CHECK-NEXT:    [[TMP8:%.*]] = extractelement <2 x i32> [[TMP0]], i64 1
 ; CHECK-NEXT:    [[IX:%.*]] = zext nneg i32 [[TMP8]] to i64
 ; CHECK-NEXT:    [[IP:%.*]] = getelementptr inbounds i32, ptr [[A:%.*]], i64 [[IX]]
 ; CHECK-NEXT:    [[U:%.*]] = load i32, ptr [[IP]], align 4
-; CHECK-NEXT:    [[TMP9:%.*]] = extractelement <2 x i32> [[TMP0]], i64 0
 ; CHECK-NEXT:    [[JX:%.*]] = zext nneg i32 [[TMP9]] to i64
 ; CHECK-NEXT:    [[JP:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[JX]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[JP]], align 4
@@ -36,11 +41,9 @@ define i32 @test(ptr noundef %a, i32 noundef %n) {
 ; CHECK-NEXT:    store i32 [[X]], ptr [[JP]], align 4
 ; CHECK-NEXT:    [[XF:%.*]] = sitofp i32 [[X]] to double
 ; CHECK-NEXT:    [[SX:%.*]] = fmul nnan double [[XF]], f0x3E00000000200000
-; CHECK-NEXT:    [[TMP10:%.*]] = extractelement <2 x i32> [[TMP3]], i64 1
 ; CHECK-NEXT:    [[I1X:%.*]] = zext nneg i32 [[TMP10]] to i64
 ; CHECK-NEXT:    [[I1P:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I1X]]
 ; CHECK-NEXT:    [[U1:%.*]] = load i32, ptr [[I1P]], align 4
-; CHECK-NEXT:    [[TMP11:%.*]] = extractelement <2 x i32> [[TMP3]], i64 0
 ; CHECK-NEXT:    [[J1X:%.*]] = zext nneg i32 [[TMP11]] to i64
 ; CHECK-NEXT:    [[J1P:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[J1X]]
 ; CHECK-NEXT:    [[V1:%.*]] = load i32, ptr [[J1P]], align 4
@@ -49,9 +52,12 @@ define i32 @test(ptr noundef %a, i32 noundef %n) {
 ; CHECK-NEXT:    [[NEG1:%.*]] = icmp slt i32 [[D1]], 0
 ; CHECK-NEXT:    [[Y:%.*]] = select i1 [[NEG1]], i32 [[R1]], i32 [[D1]]
 ; CHECK-NEXT:    store i32 [[Y]], ptr [[J1P]], align 4
-; CHECK-NEXT:    [[TMP12:%.*]] = icmp eq <2 x i32> [[TMP3]], zeroinitializer
-; CHECK-NEXT:    [[TMP13:%.*]] = add nsw <2 x i32> [[TMP3]], splat (i32 -1)
-; CHECK-NEXT:    [[TMP14]] = select <2 x i1> [[TMP12]], <2 x i32> splat (i32 16), <2 x i32> [[TMP13]]
+; CHECK-NEXT:    [[I1W:%.*]] = icmp eq i32 [[TMP10]], 0
+; CHECK-NEXT:    [[I1D:%.*]] = add nsw i32 [[TMP10]], -1
+; CHECK-NEXT:    [[I2]] = select i1 [[I1W]], i32 16, i32 [[I1D]]
+; CHECK-NEXT:    [[J1W:%.*]] = icmp eq i32 [[TMP11]], 0
+; CHECK-NEXT:    [[J1D:%.*]] = add nsw i32 [[TMP11]], -1
+; CHECK-NEXT:    [[J2]] = select i1 [[J1W]], i32 16, i32 [[J1D]]
 ; CHECK-NEXT:    [[YF:%.*]] = sitofp i32 [[Y]] to double
 ; CHECK-NEXT:    [[SY:%.*]] = fmul nnan double [[YF]], f0x3E00000000200000
 ; CHECK-NEXT:    [[XX:%.*]] = fmul nnan double [[SX]], [[SX]]

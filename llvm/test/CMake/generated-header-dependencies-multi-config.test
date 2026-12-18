@@ -1,0 +1,51 @@
+# CMake unions target-level prerequisites across configurations. Verify that
+# both generators are ordered before compilation and that compile-only owners
+# are not compiled, even though only one owner is used per configuration.
+# REQUIRES: cmake-ninja
+# RUN: rm -rf %t
+# RUN: split-file %s %t
+# RUN: %cmake -S %t -B %t/build -G "Ninja Multi-Config" \
+# RUN:   "-DCMAKE_CONFIGURATION_TYPES=Debug;Release" \
+# RUN:   -DCMAKE_C_COMPILER="%cmake_c_compiler" \
+# RUN:   -DCMAKE_C_COMPILER_ARG1="%cmake_c_compiler_arg1" \
+# RUN:   -DCMAKE_CXX_COMPILER="%cmake_cxx_compiler" \
+# RUN:   -DCMAKE_CXX_COMPILER_ARG1="%cmake_cxx_compiler_arg1" \
+# RUN:   -DCMAKE_MAKE_PROGRAM="%cmake_make_program" \
+# RUN:   -DLLVM_SOURCE_DIR="%llvm_src_root"
+# RUN: %cmake --build %t/build --config Debug --target obj.Consumer | FileCheck %s
+# RUN: %cmake --build %t/build --config Debug --target clean
+# RUN: %cmake --build %t/build --config Release --target obj.Consumer | FileCheck %s
+# CHECK-DAG: Generating Debug.h
+# CHECK-DAG: Generating Release.h
+# CHECK: Building CXX object
+
+#--- CMakeLists.txt
+cmake_minimum_required(VERSION 3.31)
+project(GeneratedHeadersMultiConfig LANGUAGES C CXX)
+list(APPEND CMAKE_MODULE_PATH "${LLVM_SOURCE_DIR}/cmake/modules")
+include(AddLLVM)
+include_directories("${CMAKE_CURRENT_BINARY_DIR}")
+
+foreach(config Debug Release)
+  add_custom_command(OUTPUT "${config}.h"
+    COMMAND "${CMAKE_COMMAND}" -E touch "${config}.h")
+  add_custom_target(${config}Gen DEPENDS "${config}.h")
+  set_property(TARGET ${config}Gen PROPERTY LLVM_GENERATED_HEADER_TARGET TRUE)
+  llvm_add_library(${config}Owner STATIC PARTIAL_SOURCES_INTENDED fail.cpp
+    DEPENDS ${config}Gen)
+endforeach()
+
+llvm_add_library(Consumer OBJECT PARTIAL_SOURCES_INTENDED consumer.cpp
+  LINK_LIBS PRIVATE "$<$<CONFIG:Debug>:$<COMPILE_ONLY:DebugOwner>>"
+                    "$<$<CONFIG:Release>:$<COMPILE_ONLY:ReleaseOwner>>")
+target_compile_definitions(obj.Consumer PRIVATE "$<$<CONFIG:Debug>:USE_DEBUG_HEADER>")
+
+#--- consumer.cpp
+#ifdef USE_DEBUG_HEADER
+#include "Debug.h"
+#else
+#include "Release.h"
+#endif
+
+#--- fail.cpp
+#error The compile-only owner must not be built

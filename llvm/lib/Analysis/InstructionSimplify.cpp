@@ -5632,8 +5632,9 @@ static Value *simplifyExtractElementInst(Value *Vec, Value *Idx,
     if (IdxC->getValue().ult(MinNumElts))
       if (auto *Splat = getSplatValue(Vec))
         return Splat;
-    if (Value *Elt = findScalarElement(Vec, IdxC->getZExtValue()))
-      return Elt;
+    if (std::optional<uint64_t> EltNo = IdxC->getValue().tryZExtValue())
+      if (Value *Elt = findScalarElement(Vec, *EltNo))
+        return Elt;
   } else {
     // extractelt x, (insertelt y, elt, n), n -> elt
     // If the possibly-variable indices are trivially known to be equal

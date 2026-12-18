@@ -99,12 +99,21 @@ LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
 //     within the haystack and safe to dereference. Callers only pass `pos` at
 //     most `needle_len` beyond the last checked position, so `pos <= avail`
 //     for incremental policies.
+//   - `operator[](idx)` returns the byte at offset `idx` within the ensured
+//     prefix.
+//   - `data()` returns the base pointer to the haystack bytes.
 struct BoundedHaystack {
-  size_t len;
+  cpp::span<const unsigned char> buf;
 
   LIBC_INLINE constexpr bool ensure(size_t pos, size_t needle_len) const {
-    return needle_len <= len && pos <= len - needle_len;
+    return needle_len <= buf.size() && pos <= buf.size() - needle_len;
   }
+
+  LIBC_INLINE constexpr unsigned char operator[](size_t idx) const {
+    return buf[idx];
+  }
+
+  LIBC_INLINE constexpr const unsigned char *data() const { return buf.data(); }
 };
 
 // Unified Two-Way search (Crochemore & Perrin, 1991): worst-case O(n + m) time
@@ -123,8 +132,8 @@ struct BoundedHaystack {
 //     `mem0 = 0` and `step = max(|u|, |v|) + 1`.
 template <typename HaystackPolicy, typename Canon>
 LIBC_INLINE constexpr unsigned char *
-two_way_search(const unsigned char *haystack, HaystackPolicy policy,
-               cpp::span<const unsigned char> needle, Canon canon) {
+two_way_search(HaystackPolicy haystack, cpp::span<const unsigned char> needle,
+               Canon canon) {
   MaximalSuffix normal = maximal_suffix(needle, /*reverse=*/false, canon);
   MaximalSuffix reversed = maximal_suffix(needle, /*reverse=*/true, canon);
   MaximalSuffix critical = (normal.index >= reversed.index) ? normal : reversed;
@@ -143,7 +152,7 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
 
   size_t pos = 0;
   size_t memory = 0;
-  while (policy.ensure(pos, needle.size())) {
+  while (haystack.ensure(pos, needle.size())) {
     size_t right = cpp::max(split, memory);
     while (right < needle.size() &&
            canon(haystack[pos + right]) == canon(needle[right]))
@@ -159,7 +168,7 @@ two_way_search(const unsigned char *haystack, HaystackPolicy policy,
            canon(haystack[pos + left - 1]) == canon(needle[left - 1]))
       --left;
     if (left <= memory)
-      return const_cast<unsigned char *>(haystack + pos);
+      return const_cast<unsigned char *>(haystack.data() + pos);
     pos += step;
     memory = mem0;
   }
@@ -210,9 +219,9 @@ LIBC_INLINE void *inline_memmem(const void *haystack, size_t haystack_len,
   }
 
   size_t remaining = static_cast<size_t>((end + needle_len - 1) - h);
-  return internal::two_way_search(h, internal::BoundedHaystack{remaining},
-                                  cpp::span<const unsigned char>(n, needle_len),
-                                  internal::IdentityCanon{});
+  return internal::two_way_search(
+      internal::BoundedHaystack{cpp::span<const unsigned char>(h, remaining)},
+      cpp::span<const unsigned char>(n, needle_len), internal::IdentityCanon{});
 }
 
 } // namespace LIBC_NAMESPACE_DECL

@@ -1669,6 +1669,11 @@ bool SampleProfileLoader::emitAnnotations(Function &F) {
   else
     Changed |= inlineHotFunctions(F, InlinedGUIDs);
 
+  // The inliner can inherit import GUIDs from an already annotated callee.
+  // Keep them when profile annotation replaces the caller's entry-count node.
+  if (LTOPhase == ThinOrFullLTOPhase::ThinLTOPreLink)
+    InlinedGUIDs.insert_range(F.getImportGUIDs());
+
   Changed |= computeAndPropagateWeights(F, InlinedGUIDs);
 
   if (Changed)

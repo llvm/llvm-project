@@ -305,7 +305,7 @@ const ObjCIvarDecl *IvarInvalidationCheckerImpl::findPropertyBackingIvar(
   // We only track the ivars/properties that are defined in the current
   // class (not the parent).
   if (IvarD && IvarD->getContainingInterface() == InterfaceD) {
-    if (TrackedIvars.count(IvarD)) {
+    if (TrackedIvars.contains(IvarD)) {
       return IvarD;
     }
     // If the ivar is synthesized we still want to track it.
