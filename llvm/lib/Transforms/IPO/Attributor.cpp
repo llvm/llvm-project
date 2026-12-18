@@ -1598,18 +1598,16 @@ const AAIsDead *
 Attributor::getFunctionLiveness(const Function &F,
                                 const IRPosition::CallBaseContext *CBCtx,
                                 const AbstractAttribute *QueryingAA) {
-  // Most queries are for the same function as the one before. Once created,
-  // the abstract attribute for a position does not change.
-  if (&F == LastLivenessFn && CBCtx == LastLivenessCBCtx)
-    return LastLivenessAA;
+  // The abstract attribute of a position never changes once created.
+  if (!CBCtx) {
+    if (const AAIsDead *LivenessAA = FunctionLiveness.lookup(&F))
+      return LivenessAA;
+  }
 
   const AAIsDead *LivenessAA = getOrCreateAAFor<AAIsDead>(
       IRPosition::function(F, CBCtx), QueryingAA, DepClassTy::NONE);
-  if (LivenessAA) {
-    LastLivenessFn = &F;
-    LastLivenessCBCtx = CBCtx;
-    LastLivenessAA = LivenessAA;
-  }
+  if (LivenessAA && !CBCtx)
+    FunctionLiveness[&F] = LivenessAA;
   return LivenessAA;
 }
 
