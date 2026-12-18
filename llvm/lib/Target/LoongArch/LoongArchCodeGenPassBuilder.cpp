@@ -85,6 +85,8 @@ Error LoongArchCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
 
 void LoongArchCodeGenPassBuilder::addMachineSSAOptimization(
     PassManagerWrapper &PMW) {
+  addMachineFunctionPass(LoongArchFoldMemOffsetPass(), PMW);
+
   Base::addMachineSSAOptimization(PMW);
 
   if (getTM().getTargetTriple().isLoongArch64())
