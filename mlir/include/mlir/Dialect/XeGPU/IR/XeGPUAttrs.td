@@ -992,7 +992,9 @@ def XeGPU_PrefetchPolicyAttr : XeGPUAttr<"PrefetchPolicy", "prefetch_policy"> {
         places it right before its load, `loop_start` at the start of the
         loop body.
       - `layout`: the workgroup layout of the inserted prefetches,
-        independent of the load's layout. Only valid on a load.
+        independent of the load's layout. It may cover fewer subgroups than
+        execute the load, in which case only that many subgroups prefetch.
+        Only valid on a load.
 
     Example:
     ```mlir

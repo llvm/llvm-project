@@ -15,6 +15,7 @@
 
 #include "mlir/Analysis/SliceAnalysis.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
@@ -107,6 +108,9 @@ struct PrefetchCandidate {
   /// Layout-free copy of `desc` that the prefetches use.
   Value prefetchDesc;
   PrefetchPolicy policy;
+  /// If the policy layout covers fewer subgroups than execute the load, the
+  /// `[start, end)` subgroup ids that issue the prefetches.
+  std::optional<std::pair<int64_t, int64_t>> issuingSubgroups;
   /// Loop-body ops computing the dynamic offsets, in topological order.
   SetVector<Operation *> slice;
   /// Induction variables (primary or secondary) the offsets depend on.
@@ -114,9 +118,22 @@ struct PrefetchCandidate {
 };
 } // namespace
 
+/// Returns the `[start, end)` ids of the subgroups that execute `op`: the
+/// enclosing `sg_id_range` if there is one, otherwise all subgroups of the
+/// kernel.
+static std::pair<int64_t, int64_t> getExecutingSubgroups(Operation *op,
+                                                         int64_t numSg) {
+  if (xegpu::RangeAttr range = xegpu::getEnclosingSgIdRange(op))
+    return {range.getStart().getInt(), range.getEnd().getInt()};
+  return {0, numSg};
+}
+
 /// Checks whether the tile read by `load` can be block prefetched: with
-/// `layout` if given, otherwise with a layout the target can infer.
-static bool isPrefetchable(xegpu::LoadNdOp load, xegpu::LayoutAttr layout) {
+/// `layout` if given, otherwise with a layout the target can infer. Sets
+/// `issuingSubgroups` if `layout` covers only some of the executing subgroups.
+static bool
+isPrefetchable(xegpu::LoadNdOp load, xegpu::LayoutAttr layout,
+               std::optional<std::pair<int64_t, int64_t>> &issuingSubgroups) {
   std::optional<std::string> chip = xegpu::getChipStr(load);
   const xegpu::uArch::uArch *uArch =
       chip ? xegpu::uArch::getUArch(*chip) : nullptr;
@@ -131,15 +148,18 @@ static bool isPrefetchable(xegpu::LoadNdOp load, xegpu::LayoutAttr layout) {
     return static_cast<bool>(xegpu::setupPrefetchNdAnchorLayout(
         xegpu::LayoutKind::Subgroup, tdescTy.dropLayouts(), *numSg, uArch));
 
-  // The layout must fit in the available subgroups. Inside an `sg_id_range`,
-  // workgroup-to-subgroup distribution requires an exact match.
+  // The layout may cover fewer subgroups than execute the load. The first ones
+  // then issue the prefetches, so that no two subgroups repeat a prefetch.
+  auto [start, end] = getExecutingSubgroups(load, *numSg);
   int64_t layoutSg = layout.getNumSubgroups();
-  bool fits = layoutSg <= *numSg;
-  if (xegpu::RangeAttr range = xegpu::getEnclosingSgIdRange(load))
-    fits = layoutSg == range.getEnd().getInt() - range.getStart().getInt();
-  return fits && layout.getRank() == tdescTy.getRank() &&
-         cast<xegpu::DistributeLayoutAttr>(layout).isDistributable(
-             llvm::to_vector(tdescTy.getShape()));
+  if (layoutSg > end - start || layout.getRank() != tdescTy.getRank() ||
+      !cast<xegpu::DistributeLayoutAttr>(layout).isDistributable(
+          llvm::to_vector(tdescTy.getShape())))
+    return false;
+  issuingSubgroups.reset();
+  if (layoutSg < end - start)
+    issuingSubgroups = std::make_pair(start, start + layoutSg);
+  return true;
 }
 
 /// Checks whether the tile read by `load` can be prefetched with `layout`
@@ -163,8 +183,8 @@ static bool analyzeLoad(scf::ForOp forOp, xegpu::LoadNdOp load,
   if (!desc || !dom.properlyDominates(desc.getResult(), forOp))
     return skip("descriptor is not a loop-invariant create_nd_tdesc");
 
-  if (!isPrefetchable(load, layout))
-    return skip(layout ? "the prefetch layout does not fit the tile or the "
+  if (!isPrefetchable(load, layout, cand.issuingSubgroups))
+    return skip(layout ? "the prefetch layout does not match the tile or the "
                          "available subgroups"
                        : "no block prefetch layout for the tile on the target "
                          "and kernel known_block_size");
@@ -286,8 +306,31 @@ static void emitPrefetch(OpBuilder &b, PrefetchCandidate &cand,
       getMixedValues(cand.load.getConstOffsets(), dynOffsets, b.getContext());
   auto cached =
       xegpu::CachePolicyAttr::get(b.getContext(), xegpu::CachePolicy::CACHED);
-  xegpu::PrefetchNdOp::create(b, cand.load.getLoc(), cand.prefetchDesc, offsets,
-                              cached, cached, cached, cand.policy.layout);
+  Location loc = cand.load.getLoc();
+  if (!cand.issuingSubgroups) {
+    xegpu::PrefetchNdOp::create(b, loc, cand.prefetchDesc, offsets, cached,
+                                cached, cached, cand.policy.layout);
+    return;
+  }
+
+  // Only the issuing subgroups prefetch. The offsets are computed outside the
+  // guard, since later prefetches may reuse the induction variable values.
+  // Subgroups below `start` do not execute the load, so checking the upper
+  // bound is enough.
+  auto [start, end] = *cand.issuingSubgroups;
+  Value sgId = gpu::SubgroupIdOp::create(b, loc, /*upper_bound=*/nullptr);
+  Value issues =
+      arith::CmpIOp::create(b, loc, arith::CmpIPredicate::ult, sgId,
+                            arith::ConstantIndexOp::create(b, loc, end));
+  auto guard = scf::IfOp::create(b, loc, issues, /*withElseRegion=*/false);
+  guard->setDiscardableAttr("sg_id_range",
+                            xegpu::RangeAttr::get(b.getContext(),
+                                                  b.getI64IntegerAttr(start),
+                                                  b.getI64IntegerAttr(end)));
+  OpBuilder::InsertionGuard insertionGuard(b);
+  b.setInsertionPointToStart(guard.thenBlock());
+  xegpu::PrefetchNdOp::create(b, loc, cand.prefetchDesc, offsets, cached,
+                              cached, cached, cand.policy.layout);
 }
 
 static LogicalResult insertPrefetches(scf::ForOp forOp, DominanceInfo &dom) {

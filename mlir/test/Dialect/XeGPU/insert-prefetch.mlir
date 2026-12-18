@@ -272,6 +272,67 @@ gpu.module @test {
 
 // -----
 
+// A policy layout over 2 of the kernel's 4 subgroups: only subgroups 0 and 1
+// issue the prefetches, in the prologue and in the loop. The offsets are
+// computed outside the guard.
+// CHECK-LABEL: gpu.func @policy_layout_subset
+// CHECK:         %[[SG0:.*]] = gpu.subgroup_id : index
+// CHECK:         %[[C2:.*]] = arith.constant 2 : index
+// CHECK:         %[[IN0:.*]] = arith.cmpi ult, %[[SG0]], %[[C2]] : index
+// CHECK:         scf.if %[[IN0]] {
+// CHECK-NEXT:      xegpu.prefetch_nd {{.*}}layout = #xegpu.layout<sg_layout = [2, 1], sg_data = [16, 32]>
+// CHECK-NEXT:    } {sg_id_range = #xegpu.range<[0 : i64, 2 : i64]>}
+// CHECK:         scf.for %[[K:[^ ]+]] = {{.*}} step %[[STEP:[^ ]+]]
+// CHECK-NEXT:      %[[K1:.*]] = arith.addi %[[K]], %[[STEP]] : index
+// CHECK-NEXT:      %[[SG:.*]] = gpu.subgroup_id : index
+// CHECK-NEXT:      %[[C2_1:.*]] = arith.constant 2 : index
+// CHECK-NEXT:      %[[IN:.*]] = arith.cmpi ult, %[[SG]], %[[C2_1]] : index
+// CHECK-NEXT:      scf.if %[[IN]] {
+// CHECK-NEXT:        xegpu.prefetch_nd %{{.*}}[0, %[[K1]]] {{.*}}layout = #xegpu.layout<sg_layout = [2, 1], sg_data = [16, 32]>
+// CHECK-NEXT:      } {sg_id_range = #xegpu.range<[0 : i64, 2 : i64]>}
+// CHECK-NEXT:      xegpu.load_nd
+gpu.module @test {
+  gpu.func @policy_layout_subset(%src: memref<256x1024xf16>, %ub: index) kernel attributes {known_block_size = array<i32: 64, 1, 1>} {
+    %c0 = arith.constant 0 : index
+    %c32 = arith.constant 32 : index
+    %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
+    scf.for %k = %c0 to %ub step %c32 {
+      %v = xegpu.load_nd %desc[0, %k] {xegpu.prefetch = #xegpu.prefetch_policy<distance = 1, layout = #xegpu.layout<sg_layout = [2, 1], sg_data = [16, 32]>>} : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
+      "test.use"(%v) : (vector<32x32xf16>) -> ()
+    }
+    gpu.return
+  }
+}
+
+// -----
+
+// Inside sg_id_range [2, 6), a layout over 2 subgroups is issued by subgroups
+// 2 and 3.
+// CHECK-LABEL: gpu.func @policy_layout_subset_in_range
+// CHECK:         scf.for
+// CHECK:           %[[SG:.*]] = gpu.subgroup_id : index
+// CHECK-NEXT:      %[[C4:.*]] = arith.constant 4 : index
+// CHECK-NEXT:      %[[IN:.*]] = arith.cmpi ult, %[[SG]], %[[C4]] : index
+// CHECK-NEXT:      scf.if %[[IN]] {
+// CHECK-NEXT:        xegpu.prefetch_nd
+// CHECK-NEXT:      } {sg_id_range = #xegpu.range<[2 : i64, 4 : i64]>}
+gpu.module @test {
+  gpu.func @policy_layout_subset_in_range(%src: memref<256x1024xf16>, %ub: index, %cond: i1) kernel attributes {known_block_size = array<i32: 128, 1, 1>} {
+    %c0 = arith.constant 0 : index
+    %c32 = arith.constant 32 : index
+    %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
+    scf.if %cond {
+      scf.for %k = %c0 to %ub step %c32 {
+        %v = xegpu.load_nd %desc[0, %k] {xegpu.prefetch = #xegpu.prefetch_policy<distance = 1, layout = #xegpu.layout<sg_layout = [2, 1], sg_data = [16, 32]>>} : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
+        "test.use"(%v) : (vector<32x32xf16>) -> ()
+      }
+    } {sg_id_range = #xegpu.range<[2, 6]>}
+    gpu.return
+  }
+}
+
+// -----
+
 // A loop_start loop places A and B's prefetches at the start of the body in
 // load order, sharing the advanced induction variable. C overrides the
 // placement and distance and is prefetched right before its load. D opts out
@@ -396,7 +457,7 @@ gpu.module @test {
     %c32 = arith.constant 32 : index
     %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
     scf.for %k = %c0 to %ub step %c32 {
-      // expected-error @below {{cannot be prefetched: the prefetch layout does not fit the tile or the available subgroups}}
+      // expected-error @below {{cannot be prefetched: the prefetch layout does not match the tile or the available subgroups}}
       %v = xegpu.load_nd %desc[0, %k] {xegpu.prefetch = #xegpu.prefetch_policy<distance = 1, layout = #xegpu.layout<sg_layout = [2, 1], sg_data = [16, 32]>>} : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
     }
     gpu.return
@@ -413,7 +474,7 @@ gpu.module @test {
     %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
     scf.if %cond {
       scf.for %k = %c0 to %ub step %c32 {
-        // expected-error @below {{cannot be prefetched: the prefetch layout does not fit the tile or the available subgroups}}
+        // expected-error @below {{cannot be prefetched: the prefetch layout does not match the tile or the available subgroups}}
         %v = xegpu.load_nd %desc[0, %k] {xegpu.prefetch = #xegpu.prefetch_policy<distance = 1, layout = #xegpu.layout<sg_layout = [2, 1], sg_data = [16, 32]>>} : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
       }
     } {sg_id_range = #xegpu.range<[0, 1]>}

@@ -131,8 +131,10 @@ def XeGPUInsertPrefetch : XeGPUPass<"xegpu-insert-prefetch"> {
 
     The inserted `prefetch_nd` ops use a fresh `create_nd_tdesc`. They carry
     the `layout` of the load's policy, if any, independent of the load's own
-    layout. That layout must distribute the tile over at most the kernel's
-    subgroups, or exactly over the subgroups of an enclosing `sg_id_range`.
+    layout. That layout may distribute the tile over at most the subgroups
+    that execute the load: the kernel's subgroups, or those of an enclosing
+    `sg_id_range`. If it covers fewer, only the first of them issue the
+    prefetches, inside an `scf.if` with a matching `sg_id_range`.
     Without one, layout propagation assigns the prefetches a cooperative
     layout that splits the tile across all subgroups. The pass is meant to run
     at workgroup level, before layout propagation. It skips loads whose
@@ -147,6 +149,13 @@ def XeGPUInsertPrefetch : XeGPUPass<"xegpu-insert-prefetch"> {
     In-loop prefetches may go past the loop's upper bound. No guard is
     emitted: block prefetches outside the tensor descriptor's shape are
     dropped by hardware.
+
+    The policy only tunes prefetches derived from a load: they read the load's
+    descriptor at the load's offsets for a later iteration, guarded only by
+    the subgroup id when the policy layout covers fewer subgroups. Prefetches
+    through a different view of the data, under other conditions such as a
+    bound on the prefetched iteration, or at another point in the loop body
+    should be written as explicit `xegpu.prefetch_nd` ops.
   }];
   let dependentDialects = ["arith::ArithDialect"];
 }
