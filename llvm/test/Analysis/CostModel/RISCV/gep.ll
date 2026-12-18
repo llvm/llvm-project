@@ -291,10 +291,10 @@ define void @non_foldable_vector_uses(ptr %base, <2 x ptr> %base.vec) {
   %x1 = load volatile <2 x i8>, ptr %1
 
   %2 = getelementptr i8, ptr %base, i32 42
-  %x2 = call <2 x i8> @llvm.masked.load.v2i8.p0(ptr %2, i32 1, <2 x i1> undef, <2 x i8> undef)
+  %x2 = call <2 x i8> @llvm.masked.load.v2i8.p0(ptr align 1 %2, <2 x i1> undef, <2 x i8> undef)
 
   %3 = getelementptr i8, <2 x ptr> %base.vec, <2 x i32> <i32 42, i32 43>
-  %x3 = call <2 x i8> @llvm.masked.gather.v2i8.v2p0(<2 x ptr> %3, i32 1, <2 x i1> undef, <2 x i8> undef)
+  %x3 = call <2 x i8> @llvm.masked.gather.v2i8.v2p0(<2 x ptr> align 1 %3, <2 x i1> undef, <2 x i8> undef)
 
   %4 = getelementptr i8, ptr %base, i32 42
   %x4 = call <2 x i8> @llvm.masked.expandload.v2i8.p0(ptr %4, <2 x i1> undef, <2 x i8> undef)
@@ -309,10 +309,10 @@ define void @non_foldable_vector_uses(ptr %base, <2 x ptr> %base.vec) {
   store volatile <2 x i8> undef, ptr %7
 
   %8 = getelementptr i8, ptr %base, i32 42
-  call void @llvm.masked.store.v2i8.p0(<2 x i8> undef, ptr %8, i32 1, <2 x i1> undef)
+  call void @llvm.masked.store.v2i8.p0(<2 x i8> undef, ptr align 1 %8, <2 x i1> undef)
 
   %9 = getelementptr i8, <2 x ptr> %base.vec, <2 x i32> <i32 42, i32 43>
-  call void @llvm.masked.scatter.v2i8.v2p0(<2 x i8> undef, <2 x ptr> %9, i32 1, <2 x i1> undef)
+  call void @llvm.masked.scatter.v2i8.v2p0(<2 x i8> undef, <2 x ptr> align 1 %9, <2 x i1> undef)
 
   %10 = getelementptr i8, ptr %base, i32 42
   call void @llvm.masked.compressstore.v2i8.p0(<2 x i8> undef, ptr %10, <2 x i1> undef)
@@ -361,10 +361,10 @@ define void @foldable_vector_uses(ptr %base, <2 x ptr> %base.vec) {
   %x1 = load volatile <2 x i8>, ptr %1
 
   %2 = getelementptr i8, ptr %base, i32 0
-  %x2 = call <2 x i8> @llvm.masked.load.v2i8.p0(ptr %2, i32 1, <2 x i1> undef, <2 x i8> undef)
+  %x2 = call <2 x i8> @llvm.masked.load.v2i8.p0(ptr align 1 %2, <2 x i1> undef, <2 x i8> undef)
 
   %3 = getelementptr i8, <2 x ptr> %base.vec, <2 x i32> <i32 0, i32 0>
-  %x3 = call <2 x i8> @llvm.masked.gather.v2i8.v2p0(<2 x ptr> %3, i32 1, <2 x i1> undef, <2 x i8> undef)
+  %x3 = call <2 x i8> @llvm.masked.gather.v2i8.v2p0(<2 x ptr> align 1 %3, <2 x i1> undef, <2 x i8> undef)
 
   %4 = getelementptr i8, ptr %base, i32 0
   %x4 = call <2 x i8> @llvm.masked.expandload.v2i8.p0(ptr %4, <2 x i1> undef, <2 x i8> undef)
@@ -379,10 +379,10 @@ define void @foldable_vector_uses(ptr %base, <2 x ptr> %base.vec) {
   store volatile <2 x i8> undef, ptr %7
 
   %8 = getelementptr i8, ptr %base, i32 0
-  call void @llvm.masked.store.v2i8.p0(<2 x i8> undef, ptr %8, i32 1, <2 x i1> undef)
+  call void @llvm.masked.store.v2i8.p0(<2 x i8> undef, ptr align 1 %8, <2 x i1> undef)
 
   %9 = getelementptr i8, <2 x ptr> %base.vec, <2 x i32> <i32 0, i32 0>
-  call void @llvm.masked.scatter.v2i8.v2p0(<2 x i8> undef, <2 x ptr> %9, i32 1, <2 x i1> undef)
+  call void @llvm.masked.scatter.v2i8.v2p0(<2 x i8> undef, <2 x ptr> align 1 %9, <2 x i1> undef)
 
   %10 = getelementptr i8, ptr %base, i32 0
   call void @llvm.masked.compressstore.v2i8.p0(<2 x i8> undef, ptr %10, <2 x i1> undef)

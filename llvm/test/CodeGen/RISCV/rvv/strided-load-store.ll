@@ -39,7 +39,7 @@ vector.body:                                      ; preds = %vector.body, %vecto
   %vec.ind = phi <vscale x 1 x i64> [ %1, %vector.ph ], [ %vec.ind.next, %vector.body ]
   %accum = phi <vscale x 1 x i64> [ zeroinitializer, %vector.ph ], [ %accum.next, %vector.body ]
   %2 = getelementptr inbounds %struct.foo, ptr %a, <vscale x 1 x i64> %vec.ind, i32 3
-  %gather = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> %2, i32 8, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
+  %gather = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> align 8 %2, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
   %accum.next = add <vscale x 1 x i64> %accum, %gather
   %index.next = add nuw i64 %index, %0
   %vec.ind.next = add <vscale x 1 x i64> %vec.ind, %.splat
@@ -86,8 +86,7 @@ vector.body:                                      ; preds = %vector.body, %vecto
 
   %gep = getelementptr i64, ptr %a, <vscale x 1 x i64> %vec.ind.or
   %gather = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %gep,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %gep,
   <vscale x 1 x i1> splat (i1 true),
   <vscale x 1 x i64> poison
   )
@@ -136,7 +135,7 @@ vector.body:                                      ; preds = %vector.body, %vecto
   %vec.ind = phi <vscale x 1 x i64> [ %1, %vector.ph ], [ %vec.ind.next, %vector.body ]
   %accum = phi <vscale x 1 x i64> [ zeroinitializer, %vector.ph ], [ %accum.next, %vector.body ]
   %2 = getelementptr inbounds %struct.foo, ptr %a, <vscale x 1 x i64> %vec.ind, i32 3
-  %gather = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> %2, i32 8, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
+  %gather = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> align 8 %2, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
   %accum.next = add <vscale x 1 x i64> %accum, %gather
 
   %b.gep = getelementptr i64, ptr %b, i64 %index
@@ -190,7 +189,7 @@ vector.body:                                      ; preds = %vector.body, %vecto
   %vec.ind.shl = shl <vscale x 1 x i64> %vec.ind.add, splat (i64 2)
 
   %2 = getelementptr inbounds %struct.foo, ptr %a, <vscale x 1 x i64> %vec.ind.shl, i32 3
-  %gather = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> %2, i32 8, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
+  %gather = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> align 8 %2, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
   %accum.next = add <vscale x 1 x i64> %accum, %gather
 
   %b.gep = getelementptr i64, ptr %b, i64 %index
@@ -252,7 +251,7 @@ vector.body:                                      ; preds = %vector.body, %vecto
   %accum = phi <vscale x 1 x i64> [ zeroinitializer, %vector.ph ], [ %accum.next, %vector.body ]
   %vec.ind.shl = shl <vscale x 1 x i64> %vec.ind, %scale.splat
   %2 = getelementptr inbounds %struct.foo, ptr %a, <vscale x 1 x i64> %vec.ind.shl, i32 3
-  %gather = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> %2, i32 8, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
+  %gather = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(<vscale x 1 x ptr> align 8 %2, <vscale x 1 x i1> splat (i1 true), <vscale x 1 x i64> poison)
   %accum.next = add <vscale x 1 x i64> %accum, %gather
   %index.next = add nuw i64 %index, %0
   %vec.ind.next = add <vscale x 1 x i64> %vec.ind, %.splat
@@ -295,7 +294,7 @@ vector.body:                                      ; preds = %vector.body, %vecto
   %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
   %vec.ind = phi <vscale x 1 x i64> [ %1, %vector.ph ], [ %vec.ind.next, %vector.body ]
   %2 = getelementptr inbounds %struct.foo, ptr %a, <vscale x 1 x i64> %vec.ind, i32 3
-  tail call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> zeroinitializer, <vscale x 1 x ptr> %2, i32 8, <vscale x 1 x i1> splat (i1 true))
+  tail call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> zeroinitializer, <vscale x 1 x ptr> align 8 %2, <vscale x 1 x i1> splat (i1 true))
   %index.next = add nuw i64 %index, %0
   %vec.ind.next = add <vscale x 1 x i64> %vec.ind, %.splat
   %3 = icmp ne i64 %index.next, %wide.trip.count
@@ -335,7 +334,7 @@ vector.body:                                      ; preds = %vector.body, %vecto
   %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
   %vec.ind = phi <vscale x 1 x i64> [ %1, %vector.ph ], [ %vec.ind.next, %vector.body ]
   %2 = getelementptr inbounds %struct.foo, ptr %a, <vscale x 1 x i64> %vec.ind, i32 3
-  tail call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> zeroinitializer, <vscale x 1 x ptr> %2, i32 8, <vscale x 1 x i1> splat (i1 true))
+  tail call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> zeroinitializer, <vscale x 1 x ptr> align 8 %2, <vscale x 1 x i1> splat (i1 true))
 
   %b.gep = getelementptr i64, ptr %b, i64 %index
   %step = load i64, ptr %b.gep
@@ -385,7 +384,7 @@ vector.body:                                      ; preds = %vector.body, %vecto
   %vec.ind.shl = shl <vscale x 1 x i64> %vec.ind.add, splat (i64 2)
 
   %2 = getelementptr inbounds %struct.foo, ptr %a, <vscale x 1 x i64> %vec.ind.shl, i32 3
-  tail call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> zeroinitializer, <vscale x 1 x ptr> %2, i32 8, <vscale x 1 x i1> splat (i1 true))
+  tail call void @llvm.masked.scatter.nxv1i64.nxv1p0(<vscale x 1 x i64> zeroinitializer, <vscale x 1 x ptr> align 8 %2, <vscale x 1 x i1> splat (i1 true))
 
   %b.gep = getelementptr i64, ptr %b, i64 %index
   %step = load i64, ptr %b.gep
@@ -413,8 +412,7 @@ define <vscale x 1 x i64> @gather_loopless(ptr %p, i64 %stride) {
   %offsets = mul <vscale x 1 x i64> %step, %splat
   %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offsets
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 1),
   <vscale x 1 x i64> poison
   )
@@ -434,8 +432,7 @@ define <vscale x 1 x i64> @straightline_offset_add(ptr %p, i64 %offset) {
   %offsetv = add <vscale x 1 x i64> %step, %splat
   %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offsetv
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 1),
   <vscale x 1 x i64> poison
   )
@@ -454,8 +451,7 @@ define <vscale x 1 x i64> @straightline_offset_disjoint_or_1(ptr %p) {
   %offsetv = or disjoint <vscale x 1 x i64> %step.shl, splat (i64 1)
   %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offsetv
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 true),
   <vscale x 1 x i64> poison
   )
@@ -480,8 +476,7 @@ define <vscale x 1 x i64> @straightline_offset_disjoint_or(ptr %p, i1 %offset) {
   %offsetv = or disjoint <vscale x 1 x i64> %add, %splat
   %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offsetv
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 true),
   <vscale x 1 x i64> poison
   )
@@ -498,8 +493,7 @@ define <vscale x 1 x i64> @straightline_offset_shl(ptr %p) {
   %offset = shl <vscale x 1 x i64> %step, splat (i64 3)
   %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offset
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 1),
   <vscale x 1 x i64> poison
   )
@@ -522,8 +516,7 @@ define <vscale x 1 x i64> @neg_shl_is_not_commutative(ptr %p) {
   %offset = shl <vscale x 1 x i64> %splat, %step
   %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offset
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 1),
   <vscale x 1 x i64> poison
   )
@@ -544,8 +537,7 @@ define <vscale x 1 x i64> @straightline_offset_shl_nonc(ptr %p, i64 %shift) {
   %offset = shl <vscale x 1 x i64> %step, %splat
   %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offset
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 1),
   <vscale x 1 x i64> poison
   )
@@ -566,8 +558,7 @@ define void @scatter_loopless(<vscale x 1 x i64> %x, ptr %p, i64 %stride) {
   %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> %offsets
   call void @llvm.masked.scatter.nxv1i64.nxv1p0(
   <vscale x 1 x i64> %x,
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 1)
   )
   ret void
@@ -583,8 +574,7 @@ define void @constant_stride(<vscale x 1 x i64> %x, ptr %p, i64 %stride) {
   %ptrs = getelementptr i32, ptr %p, <vscale x 1 x i64> zeroinitializer
   call void @llvm.masked.scatter.nxv1i64.nxv1p0(
   <vscale x 1 x i64> %x,
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 1)
   )
   ret void
@@ -601,8 +591,7 @@ define <vscale x 1 x i64> @vector_base_scalar_offset(ptr %p, i64 %offset) {
   %ptrs1 = getelementptr i64, ptr %p, <vscale x 1 x i64> %step
   %ptrs2 = getelementptr i64, <vscale x 1 x ptr> %ptrs1, i64 %offset
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs2,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs2,
   <vscale x 1 x i1> splat (i1 1),
   <vscale x 1 x i64> poison
   )
@@ -620,8 +609,7 @@ define <vscale x 1 x i64> @splat_base_scalar_offset(ptr %p, i64 %offset) {
   %splat = shufflevector <vscale x 1 x ptr> %head, <vscale x 1 x ptr> poison, <vscale x 1 x i32> zeroinitializer
   %ptrs = getelementptr i64, <vscale x 1 x ptr> %splat, i64 %offset
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs,
   <vscale x 1 x i1> splat (i1 1),
   <vscale x 1 x i64> poison
   )
@@ -639,8 +627,7 @@ define <vscale x 1 x i64> @nonstrided_base_scalar_offset(ptr %p, <vscale x 1 x i
   %ptrs1 = getelementptr i64, ptr %p, <vscale x 1 x i64> %v
   %ptrs2 = getelementptr i64, <vscale x 1 x ptr> %ptrs1, i64 %offset
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs2,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs2,
   <vscale x 1 x i1> splat (i1 1),
   <vscale x 1 x i64> poison
   )
@@ -660,8 +647,7 @@ define <vscale x 1 x i64> @vector_base_vector_offset(ptr %p, <vscale x 1 x i64> 
   %ptrs1 = getelementptr i64, ptr %p, <vscale x 1 x i64> %step
   %ptrs2 = getelementptr i64, <vscale x 1 x ptr> %ptrs1, <vscale x 1 x i64> %offset
   %x = call <vscale x 1 x i64> @llvm.masked.gather.nxv1i64.nxv1p0(
-  <vscale x 1 x ptr> %ptrs2,
-  i32 8,
+  <vscale x 1 x ptr> align 8 %ptrs2,
   <vscale x 1 x i1> splat (i1 1),
   <vscale x 1 x i64> poison
   )
