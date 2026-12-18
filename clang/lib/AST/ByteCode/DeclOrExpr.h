@@ -18,25 +18,20 @@ namespace clang {
 namespace interp {
 
 struct DeclOrExpr {
-  llvm::PointerUnion<const Decl *, const Stmt *> V;
+  llvm::PointerUnion<const Decl *, const Expr *> V;
 
   DeclOrExpr() : V(nullptr) {}
   DeclOrExpr(std::nullptr_t) : V(nullptr) {}
   DeclOrExpr(const Decl *VD) : V(VD) {}
   DeclOrExpr(const Expr *E) : V(E) {}
-  DeclOrExpr(const Stmt *S) : V(S) {}
 
-  bool isStmt() const { return isa_and_nonnull<const Stmt *>(V); }
+  bool isExpr() const { return isa_and_nonnull<const Expr *>(V); }
   bool isDecl() const { return isa_and_nonnull<const Decl *>(V); }
-  bool isExpr() const { return isa_and_nonnull<const Expr>(asStmt()); }
   bool isValueDecl() const { return isa_and_nonnull<ValueDecl>(asDecl()); }
   bool isVarDecl() const { return isa_and_nonnull<VarDecl>(asDecl()); }
 
-  const Stmt *asStmt() const { return dyn_cast<const Stmt *>(V); }
-  const Decl *asDecl() const { return dyn_cast<const Decl *>(V); }
-  const Expr *asExpr() const {
-    return dyn_cast_if_present<const Expr>(asStmt());
-  }
+  const Decl *asDecl() const { return dyn_cast_if_present<const Decl *>(V); }
+  const Expr *asExpr() const { return dyn_cast_if_present<const Expr *>(V); }
   const ValueDecl *asValueDecl() const {
     return dyn_cast_if_present<ValueDecl>(asDecl());
   }
