@@ -993,6 +993,16 @@ def SafeCxxSync : InheritableAttr {
   let Documentation = [SafeCxxSendSyncDocs];
 }
 
+// [Safe C++] On the destructor of a class template: the destructor does
+// nothing with a value of the named template parameter's type but destroy
+// it, so the lifetimes a template argument brings need only be live at the
+// destructor if destroying the argument's type needs them.
+def SafeCxxDropOnly : InheritableAttr {
+  let Spellings = [CXX11<"unsafe", "drop_only">];
+  let Args = [TypeArgument<"Type", /*opt=*/1>];
+  let Documentation = [SafeCxxDropOnlyDocs];
+}
+
 def SafeCxxSpecialDefinition : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];

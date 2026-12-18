@@ -8281,6 +8281,29 @@ copy assignment from an lvalue are accepted without ``cpy``.
   }];
 }
 
+def SafeCxxDropOnlyDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "unsafe::drop_only";
+  let Content = [{
+In Safe C++, ``[[unsafe::drop_only(T)]]`` on the destructor of a class
+template promises that the destructor does nothing with the values of its
+template arguments' types except destroy them (Rust's ``#[may_dangle]``).
+When an object of the class is destroyed, the lifetimes a template argument
+brought into the class are then used only as far as destroying a value of
+that argument's type uses them: a ``vector<const int^>`` may be destroyed
+after the objects its elements borrow, because destroying a borrow does
+nothing. The promise is not checked, hence ``unsafe``.
+
+.. code-block:: c++
+
+  template<class T>
+  class vector {
+  public:
+    [[unsafe::drop_only(T)]] ~vector() safe;
+  };
+  }];
+}
+
 def SafeCxxSendSyncDocs : Documentation {
   let Category = DocCatType;
   let Heading = "unsafe::send, unsafe::sync";

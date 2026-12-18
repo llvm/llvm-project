@@ -8260,6 +8260,19 @@ ProcessDeclAttribute(Sema &S, Decl *D, const ParsedAttr &AL,
   case ParsedAttr::AT_SafeCxxSync:
     handleSafeCxxSendSyncAttr(S, D, AL);
     break;
+  case ParsedAttr::AT_SafeCxxDropOnly: {
+    // Safe C++ [[unsafe::drop_only(T)]]: only a destructor has it.
+    if (!isa<CXXDestructorDecl>(D)) {
+      S.Diag(AL.getLoc(), diag::warn_attribute_wrong_decl_type)
+          << AL << AL.isRegularKeywordAttribute() << ExpectedFunction;
+      break;
+    }
+    TypeSourceInfo *TSI = nullptr;
+    if (AL.hasParsedType())
+      S.GetTypeFromParser(AL.getTypeArg(), &TSI);
+    D->addAttr(::new (S.Context) SafeCxxDropOnlyAttr(S.Context, AL, TSI));
+    break;
+  }
   case ParsedAttr::AT_NoDebug:
     handleNoDebugAttr(S, D, AL);
     break;

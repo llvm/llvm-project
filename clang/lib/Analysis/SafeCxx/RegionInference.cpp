@@ -62,6 +62,58 @@ static unsigned countRegions(const ASTContext &Ctx, QualType T) {
   return Args.size();
 }
 
+/// For each lifetime of \p T, in collectLifetimeArgs order, whether
+/// destroying an object of type \p T may use it. Destroying a borrow, a
+/// pointer or a class with a trivial destructor uses none. A class template
+/// whose destructor is [[unsafe::drop_only]] uses the lifetimes of a type
+/// template argument only as destroying that argument's type does (a
+/// vector<const int^> uses none); its named lifetime parameters, and every
+/// lifetime of any other class with a destructor, are used.
+static void collectDropUses(const ASTContext &Ctx, QualType T,
+                            llvm::SmallVectorImpl<bool> &Uses) {
+  unsigned N = countRegions(Ctx, T);
+  if (N == 0)
+    return;
+  size_t Begin = Uses.size();
+  auto All = [&](bool Used) {
+    Uses.resize(Begin);
+    Uses.append(N, Used);
+  };
+  T = T.getCanonicalType();
+  if (const ArrayType *AT = T->getAsArrayTypeUnsafe()) {
+    collectDropUses(Ctx, AT->getElementType(), Uses);
+    if (Uses.size() - Begin != N)
+      All(true);
+    return;
+  }
+  const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+  if (!RD)
+    return All(false);
+  if (!RD->hasDefinition())
+    return All(true);
+  if (RD->hasTrivialDestructor())
+    return All(false);
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  const CXXDestructorDecl *Dtor = RD->getDestructor();
+  if (!Spec || !Dtor || !Dtor->hasAttr<SafeCxxDropOnlyAttr>())
+    return All(true);
+  // The named lifetime parameters come first, then those each type template
+  // argument brings, in order.
+  if (auto Named = Ctx.getClassLifetimeParams(RD))
+    Uses.append(Named->size(), true);
+  auto Visit = [&](const TemplateArgument &Arg, auto &Self) -> void {
+    if (Arg.getKind() == TemplateArgument::Type)
+      collectDropUses(Ctx, Arg.getAsType(), Uses);
+    else if (Arg.getKind() == TemplateArgument::Pack)
+      for (const TemplateArgument &Elem : Arg.pack_elements())
+        Self(Elem, Self);
+  };
+  for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
+    Visit(Arg, Visit);
+  if (Uses.size() - Begin != N)
+    All(true);
+}
+
 /// Whether \p Ctor is the Safe C++ form of a copy constructor: a
 /// non-template constructor whose first parameter is a borrow of its own
 /// class and whose other parameters have default arguments.
@@ -753,6 +805,9 @@ namespace {
 struct UseDef {
   llvm::SmallVector<LocalId, 4> Uses;
   llvm::SmallVector<LocalId, 2> Defs;
+  /// The locals destroyed as a whole: a use of only the lifetimes their
+  /// destructor may use.
+  llvm::SmallVector<LocalId, 1> Drops;
 
   void usePlace(const Place &P) {
     Uses.push_back(P.Local);
@@ -797,7 +852,10 @@ struct UseDef {
       Defs.push_back(S.Target.Local);
       break;
     case Statement::Drop:
-      usePlace(S.Target);
+      if (S.Target.isLocal())
+        Drops.push_back(S.Target.Local);
+      else
+        usePlace(S.Target);
       break;
     }
   }
@@ -1138,6 +1196,7 @@ void RegionInference::getUses(PointId P,
   if (L.Index < Block.Statements.size()) {
     UseDef UD(Block.Statements[L.Index]);
     Uses.append(UD.Uses.begin(), UD.Uses.end());
+    Uses.append(UD.Drops.begin(), UD.Drops.end());
   } else {
     UseDef UD(Block.Term, B);
     Uses.append(UD.Uses.begin(), UD.Uses.end());
@@ -1235,25 +1294,37 @@ void RegionInference::computeLiveness() {
       Tracked.push_back(L);
     }
   unsigned NumLocals = Tracked.size();
+  // A local is use-live where its value may be read later, and drop-live
+  // where it may be destroyed later without being read first. The first
+  // NumLocals bits are use-liveness, the rest drop-liveness.
   LiveIn.assign(NumPoints, llvm::BitVector(NumLocals));
+  UseLiveIn.assign(NumPoints, llvm::BitVector(NumLocals));
   std::vector<llvm::BitVector> BlockLiveIn(B.Blocks.size(),
-                                           llvm::BitVector(NumLocals));
+                                           llvm::BitVector(2 * NumLocals));
   bool Changed = true;
   while (Changed) {
     Changed = false;
     for (BlockId BB = B.Blocks.size(); BB-- > 0;) {
       const BasicBlock &Block = B.Blocks[BB];
-      llvm::BitVector Live(NumLocals);
+      llvm::BitVector Live(2 * NumLocals);
       for (BlockId Succ : Block.Term.Targets)
         Live |= BlockLiveIn[Succ];
       auto Transfer = [&](const UseDef &UD, PointId P) {
         for (LocalId D : UD.Defs)
-          if (TrackedIndex[D] >= 0)
+          if (TrackedIndex[D] >= 0) {
             Live.reset(TrackedIndex[D]);
+            Live.reset(NumLocals + TrackedIndex[D]);
+          }
+        for (LocalId D : UD.Drops)
+          if (TrackedIndex[D] >= 0)
+            Live.set(NumLocals + TrackedIndex[D]);
         for (LocalId U : UD.Uses)
           if (TrackedIndex[U] >= 0)
             Live.set(TrackedIndex[U]);
-        LiveIn[P] = Live;
+        for (unsigned L = 0; L < NumLocals; ++L) {
+          UseLiveIn[P][L] = Live.test(L);
+          LiveIn[P][L] = Live.test(L) || Live.test(NumLocals + L);
+        }
       };
       Transfer(UseDef(Block.Term, B), point({BB, (unsigned)Block.Statements.size()}));
       for (unsigned I = Block.Statements.size(); I-- > 0;)
@@ -1273,10 +1344,23 @@ void RegionInference::addLivenessToRegions() {
   for (unsigned U = 0; U < Universals.size(); ++U)
     RegionValues[Universals[U].Region].set(NumPoints + U);
   RegionValues[StaticRegion].set(NumPoints, NumElements);
+  // Where a local is only waiting to be destroyed, the lifetimes its
+  // destructor may use are live; where it may still be read, all are.
+  std::vector<llvm::SmallVector<bool, 4>> DropUses(Tracked.size());
+  for (unsigned L = 0; L < Tracked.size(); ++L) {
+    const Local &Loc = B.Locals[Tracked[L]];
+    collectDropUses(Ctx, Loc.Type, DropUses[L]);
+    if (DropUses[L].size() != Loc.Regions.size())
+      DropUses[L].assign(Loc.Regions.size(), true);
+  }
   for (PointId P = 0; P < NumPoints; ++P)
-    for (unsigned L : LiveIn[P].set_bits())
-      for (RegionId R : B.Locals[Tracked[L]].Regions)
-        RegionValues[R].set(P);
+    for (unsigned L : LiveIn[P].set_bits()) {
+      const auto &Regions = B.Locals[Tracked[L]].Regions;
+      bool UseLive = UseLiveIn[P].test(L);
+      for (size_t I = 0; I < Regions.size(); ++I)
+        if (UseLive || DropUses[L][I])
+          RegionValues[Regions[I]].set(P);
+    }
 }
 
 void RegionInference::solve() {

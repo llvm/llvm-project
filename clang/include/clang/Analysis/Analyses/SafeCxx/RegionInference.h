@@ -190,6 +190,9 @@ private:
   std::vector<int> TrackedIndex;
   /// Per point, the tracked locals live on entry.
   std::vector<llvm::BitVector> LiveIn;
+  /// Like LiveIn, without the points where the local is only waiting to be
+  /// destroyed.
+  std::vector<llvm::BitVector> UseLiveIn;
   std::vector<OutlivesConstraint> Constraints;
   std::vector<Loan> Loans;
   std::vector<llvm::BitVector> LoansInScope;
