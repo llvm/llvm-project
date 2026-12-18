@@ -1136,6 +1136,9 @@ void TargetInfo::scanSectionImpl(InputSection &sec,
     if (sym.isUndefined() && symIdx != 0 &&
         rs.maybeReportUndefined(cast<Undefined>(sym), offset))
       continue;
+    // Skip R_*_NONE and relocations that getRelExpr has already diagnosed.
+    if (expr == R_NONE)
+      continue;
     rs.process(expr, type, offset, sym, rel.r_addend);
   }
 }

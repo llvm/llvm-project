@@ -1,0 +1,32 @@
+## An unknown relocation type is diagnosed during scanning. With
+## --noinhibit-exec the diagnostic is a warning and the link continues, so the
+## relocation must not be recorded for later application.
+# RUN: yaml2obj %s -o %t.o
+# RUN: ld.lld -no-pie --noinhibit-exec -e foo %t.o -o %t 2>&1 | \
+# RUN:   FileCheck %s --implicit-check-not=warning: --implicit-check-not=error:
+# RUN: ld.lld -shared --noinhibit-exec %t.o -o %t.so 2>&1 | \
+# RUN:   FileCheck %s --implicit-check-not=warning: --implicit-check-not=error:
+# CHECK: warning: {{.*}}:(.text+0x0): unknown relocation (255) against symbol foo
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_AVR
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Content: '00000000'
+  - Name: .rela.text
+    Type: SHT_RELA
+    Info: .text
+    Relocations:
+      - Offset: 0
+        Symbol: foo
+        Type:   0xff
+Symbols:
+  - Name:    foo
+    Section: .text
+    Binding: STB_GLOBAL
