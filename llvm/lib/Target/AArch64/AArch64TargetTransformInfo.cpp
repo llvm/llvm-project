@@ -3767,8 +3767,7 @@ struct PredicatedCommBinIntrinsic_match {
 };
 } // namespace
 
-/// Match a predicated SVE predicated binary intrinsic with either data-operand
-/// order.
+/// Match a predicated SVE binary intrinsic with either data-operand order.
 template <Intrinsic::ID IntrID, typename T0, typename T1, typename T2>
 inline PredicatedCommBinIntrinsic_match<IntrID, T0, T1, T2>
 m_c_PredIntrinsic(const T0 &Op0, const T1 &Op1, const T2 &Op2) {
@@ -3794,7 +3793,7 @@ m_c_PredIntrinsic(const T0 &Op0, const T1 &Op1, const T2 &Op2) {
 ///
 /// The inner intrinsics having _z forms are not handled here because they are
 /// not used in lowering of data-vectors and instead are lowered as select + _m
-/// form intriniscs so handling _m forms is sufficient.
+/// form intrinsics so handling _m forms is sufficient.
 static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
                                                          IntrinsicInst &II) {
   constexpr Intrinsic::ID AndUID = Intrinsic::aarch64_sve_and_u;
@@ -3859,11 +3858,8 @@ AArch64TTIImpl::instCombineIntrinsic(InstCombiner &IC,
   default:
     break;
   case Intrinsic::aarch64_sve_and_u:
-    return instCombineSVEAndEor(IC, II);
   case Intrinsic::aarch64_sve_eor_u:
-    return instCombineSVEAndEor(IC, II);
   case Intrinsic::aarch64_sve_and:
-    return instCombineSVEAndEor(IC, II);
   case Intrinsic::aarch64_sve_eor:
     return instCombineSVEAndEor(IC, II);
   case Intrinsic::aarch64_dmb:
