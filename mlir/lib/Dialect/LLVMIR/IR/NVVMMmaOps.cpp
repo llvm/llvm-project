@@ -17,6 +17,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/MLIRContext.h"
+#include "mlir/IR/Matchers.h"
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/OperationSupport.h"
 #include "mlir/IR/PatternMatch.h"
@@ -102,6 +103,63 @@ static bool isInt8PtxType(MMATypes type) {
 static bool isIntegerPtxType(MMATypes type) {
   return isInt4PtxType(type) || isInt8PtxType(type) || type == MMATypes::b1 ||
          type == MMATypes::s32;
+}
+
+static bool isF8PtxType(MMATypes type) {
+  return llvm::is_contained({MMATypes::e4m3, MMATypes::e5m2}, type);
+}
+
+static bool isF6F4PtxType(MMATypes type) {
+  return llvm::is_contained({MMATypes::e3m2, MMATypes::e2m3, MMATypes::e2m1},
+                            type);
+}
+
+// A and B may differ only within the int8 (s8/u8), int4 (s4/u4) and
+// FP8/FP6/FP4 (e4m3/e5m2/e3m2/e2m3/e2m1) families; other types must match.
+// Shape-specific restrictions (e.g. FP6/FP4 only at kind::f8f6f4 shapes) are
+// checked by the verifiers.
+static bool areCompatibleMultiplicandTypes(MMATypes a, MMATypes b) {
+  if (isInt8PtxType(a))
+    return isInt8PtxType(b);
+  if (isInt4PtxType(a))
+    return isInt4PtxType(b);
+  auto isF8F6F4Family = [](MMATypes t) {
+    return isF8PtxType(t) || isF6F4PtxType(t);
+  };
+  if (isF8F6F4Family(a))
+    return isF8F6F4Family(b);
+  return a == b;
+}
+
+// Checks the invariants the rest of the verifiers (and accumPtxType() /
+// resultPtxType()) rely on, so that malformed IR (e.g. generic form) is
+// diagnosed instead of asserting:
+//  - the A, B and C operand segments are non-empty;
+//  - the accumulator and result PTX types can be inferred;
+//  - both multiplicand PTX types are present (they are optional in ODS because
+//    the custom parser infers them).
+template <typename OpTy>
+static LogicalResult verifyMmaPreconditions(OpTy op) {
+  static constexpr std::array<StringRef, 3> segmentNames{"A", "B", "C"};
+  for (unsigned i = 0; i < segmentNames.size(); ++i)
+    if (op.getODSOperands(i).empty())
+      return op.emitOpError("requires a non-empty ")
+             << segmentNames[i] << " operand segment";
+  Type accumType = op.getODSOperands(2).getTypes().front();
+  if (!MmaOp::inferOperandMMAType(accumType, /*isAccumulator=*/true))
+    return op.emitOpError("cannot infer the accumulator PTX type from ")
+           << accumType;
+  Type resultType = op.getResult().getType();
+  if (!MmaOp::inferOperandMMAType(resultType, /*isAccumulator=*/true))
+    return op.emitOpError("cannot infer the result PTX type from ")
+           << resultType;
+  if (!op.getMultiplicandAPtxType())
+    return op.emitOpError("requires ")
+           << op.getMultiplicandAPtxTypeAttrName().getValue() << " attribute";
+  if (!op.getMultiplicandBPtxType())
+    return op.emitOpError("requires ")
+           << op.getMultiplicandBPtxTypeAttrName().getValue() << " attribute";
+  return success();
 }
 
 MMATypes MmaOp::accumPtxType() {
@@ -321,13 +379,15 @@ void MmaOp::print(OpAsmPrinter &p) {
       !llvm::is_contained(ignoreAttrNames, getMultiplicandBPtxTypeAttrName()))
     printMmaEnumProperty(p, isFirstProperty, "multiplicand_b_ptx_type",
                          getMultiplicandBPtxTypeAttr());
+  if (getKindAttr())
+    printMmaEnumProperty(p, isFirstProperty, "kind", getKindAttr());
   llvm::append_range(ignoreAttrNames,
-                     ArrayRef<StringRef>{getShapeAttrName(), getB1OpAttrName(),
-                                         getIntOverflowBehaviorAttrName(),
-                                         getLayoutAAttrName(),
-                                         getLayoutBAttrName(),
-                                         getMultiplicandAPtxTypeAttrName(),
-                                         getMultiplicandBPtxTypeAttrName()});
+                     ArrayRef<StringRef>{
+                         getShapeAttrName(), getB1OpAttrName(),
+                         getIntOverflowBehaviorAttrName(), getLayoutAAttrName(),
+                         getLayoutBAttrName(),
+                         getMultiplicandAPtxTypeAttrName(),
+                         getMultiplicandBPtxTypeAttrName(), getKindAttrName()});
   p.printOptionalAttrDict((*this)->getDiscardableAttrDictionary().getValue(),
                           ignoreAttrNames);
 
@@ -346,7 +406,8 @@ void MmaOp::build(OpBuilder &builder, OperationState &result, Type resultType,
                   ArrayRef<int64_t> shape, std::optional<MMAB1Op> b1Op,
                   std::optional<MMAIntOverflow> intOverflow,
                   std::optional<std::array<MMATypes, 2>> multiplicandPtxTypes,
-                  std::optional<std::array<MMALayout, 2>> multiplicandLayouts) {
+                  std::optional<std::array<MMALayout, 2>> multiplicandLayouts,
+                  std::optional<MMAKind> kind) {
 
   assert(shape.size() == 3 && "expected shape to have size 3 (m, n, k)");
   MLIRContext *ctx = builder.getContext();
@@ -384,6 +445,8 @@ void MmaOp::build(OpBuilder &builder, OperationState &result, Type resultType,
                         MMAIntOverflowAttr::get(ctx, *intOverflow));
   if (b1Op.has_value())
     result.addAttribute("b1Op", MMAB1OpAttr::get(ctx, *b1Op));
+  if (kind.has_value())
+    result.addAttribute("kind", MMAKindAttr::get(ctx, *kind));
 
   result.addTypes(resultType);
   result.addAttribute(
@@ -391,6 +454,19 @@ void MmaOp::build(OpBuilder &builder, OperationState &result, Type resultType,
       builder.getDenseI32ArrayAttr({static_cast<int32_t>(operandA.size()),
                                     static_cast<int32_t>(operandB.size()),
                                     static_cast<int32_t>(operandC.size())}));
+}
+
+// The custom parsers derive operand types from the first register of each
+// segment, so empty A/B/C segments must be diagnosed up front.
+static LogicalResult verifyParsedMmaSegments(
+    OpAsmParser &parser, ArrayRef<StringRef> names,
+    ArrayRef<const SmallVectorImpl<OpAsmParser::UnresolvedOperand> *> regs) {
+  for (auto [name, segment] : llvm::zip_equal(names, regs))
+    if (segment->empty())
+      return parser.emitError(parser.getCurrentLocation(),
+                              "expected at least one operand in the ")
+             << name << " operand segment";
+  return success();
 }
 
 // <operation> :=
@@ -429,11 +505,15 @@ ParseResult MmaOp::parse(OpAsmParser &parser, OperationState &result) {
     return failure();
   if (parseMmaOperand("C", frags[2]).failed())
     return failure();
+  if (failed(verifyParsedMmaSegments(
+          parser, {"A", "B", "C"},
+          {&frags[0].regs, &frags[1].regs, &frags[2].regs})))
+    return failure();
 
   if (parseMmaProperties(parser, namedAttributes,
                          {"shape", "b1_op", "int_overflow", "layout_a",
                           "layout_b", "multiplicand_a_ptx_type",
-                          "multiplicand_b_ptx_type"},
+                          "multiplicand_b_ptx_type", "kind"},
                          {"shape", "layoutA", "layoutB"}))
     return failure();
 
@@ -446,11 +526,12 @@ ParseResult MmaOp::parse(OpAsmParser &parser, OperationState &result) {
   if (failed(parser.parseTypeList(operandTypes)))
     return failure();
   if (failed(parser.parseRParen()))
-    if (operandTypes.size() != 3)
-      return parser.emitError(
-          parser.getNameLoc(),
-          "expected one type for each operand segment but got " +
-              Twine(operandTypes.size()) + " types");
+    return failure();
+  if (operandTypes.size() != 3)
+    return parser.emitError(
+        parser.getNameLoc(),
+        "expected one type for each operand segment but got " +
+            Twine(operandTypes.size()) + " types");
   for (const auto &iter : llvm::enumerate(operandTypes)) {
     auto &frag = frags[iter.index()];
     frag.regTypes.resize(frag.regs.size(), iter.value());
@@ -495,6 +576,16 @@ ParseResult MmaOp::parse(OpAsmParser &parser, OperationState &result) {
 }
 
 LogicalResult MmaOp::verify() {
+  if (failed(verifyMmaPreconditions(*this)))
+    return failure();
+
+  if (!areCompatibleMultiplicandTypes(*getMultiplicandAPtxType(),
+                                      *getMultiplicandBPtxType()))
+    return emitOpError("multiplicand B type ")
+           << *getMultiplicandBPtxType()
+           << " is not compatible with multiplicand A type "
+           << *getMultiplicandAPtxType();
+
   MLIRContext *context = getContext();
   auto f16Ty = Float16Type::get(context);
   auto i32Ty = IntegerType::get(context, 32);
@@ -553,12 +644,23 @@ LogicalResult MmaOp::verify() {
       break;
     case MMATypes::e4m3:
     case MMATypes::e5m2:
+    case MMATypes::e3m2:
+    case MMATypes::e2m3:
+    case MMATypes::e2m1:
       // FP8 (m16n8k16 / m16n8k32) packs 4 values per 32-bit register, same
-      // as s8/u8, but the accumulator is f16 or f32 (not integer).
+      // as s8/u8, but the accumulator is f16 or f32 (not integer). FP6/FP4
+      // (kind::f8f6f4, m16n8k32 only) use the same 8-bit container layout.
       kFactor = 16;
       multiplicandFragType = i32Ty;
       expectedResult.push_back(f16x2x2StructTy);
       expectedResult.push_back(f32x4StructTy);
+      break;
+    case MMATypes::f64:
+      // m16n8k4 / m16n8k8 / m16n8k16 with one f64 per register.
+      kFactor = 4;
+      multiplicandFragType = Float64Type::get(context);
+      expectedResult.push_back(LLVM::LLVMStructType::getLiteral(
+          context, SmallVector<Type>(4, Float64Type::get(context))));
       break;
     case MMATypes::s4:
     case MMATypes::u4:
@@ -580,17 +682,26 @@ LogicalResult MmaOp::verify() {
       expectedResult.push_back(s32x4StructTy);
       expectedC.emplace_back(4, i32Ty);
       multiplicandFragType = i32Ty;
+    } else if (*getMultiplicandAPtxType() == MMATypes::f64) {
+      expectedC.emplace_back(4, Float64Type::get(context));
     } else {
       expectedC.emplace_back(2, f16x2Ty);
       expectedC.emplace_back(4, f32Ty);
     }
 
-    int64_t unitA = (mmaShape[0] / 8) * (mmaShape[2] / kFactor);
-    int64_t unitB = (mmaShape[1] / 8) * (mmaShape[2] / kFactor);
-    expectedA.emplace_back(unitA, multiplicandFragType);
-    expectedB.emplace_back(unitB, multiplicandFragType);
     allowedShapes.push_back({16, 8, kFactor});
     allowedShapes.push_back({16, 8, kFactor * 2});
+    if (*getMultiplicandAPtxType() == MMATypes::f64)
+      allowedShapes.push_back({16, 8, kFactor * 4});
+    // Only size the fragments for supported shapes; anything else is
+    // rejected below, and arbitrary (e.g. negative) K must not be used as a
+    // vector size.
+    if (llvm::is_contained(allowedShapes, mmaShape)) {
+      int64_t unitA = (mmaShape[0] / 8) * (mmaShape[2] / kFactor);
+      int64_t unitB = (mmaShape[1] / 8) * (mmaShape[2] / kFactor);
+      expectedA.emplace_back(unitA, multiplicandFragType);
+      expectedB.emplace_back(unitB, multiplicandFragType);
+    }
 
     if (resultPtxType() != accumPtxType())
       return emitOpError("ctype does not match dtype");
@@ -676,21 +787,50 @@ LogicalResult MmaOp::verify() {
     return emitOpError(errorMessage);
   }
 
-  // Ensure that binary MMA variants have a b1 MMA operation defined.
-  if (getMultiplicandAPtxType() == MMATypes::b1 && !getB1Op()) {
-    return emitOpError("op requires " + getB1OpAttrName().strref() +
-                       " attribute");
+  // b1Op only applies to (and is required for) binary MMA variants.
+  if (getB1Op() && getMultiplicandAPtxType() != MMATypes::b1)
+    return emitOpError(getB1OpAttrName().strref() +
+                       " is only supported for b1 multiplicand types");
+  if (getMultiplicandAPtxType() == MMATypes::b1 &&
+      (!getB1Op() || *getB1Op() == MMAB1Op::none)) {
+    return emitOpError("requires " + getB1OpAttrName().strref() +
+                       " attribute to be xor_popc or and_popc");
   }
 
-  // Ensure int4/int8 MMA variants specify the accum overflow behavior
-  // attribute.
-  if (isInt4PtxType(*getMultiplicandAPtxType()) ||
-      isInt8PtxType(*getMultiplicandAPtxType())) {
-    if (!getIntOverflowBehavior())
-      return emitOpError("op requires " +
-                         getIntOverflowBehaviorAttrName().strref() +
-                         " attribute");
+  // m8n8k4 has no variant with an f32 accumulator and an f16 result.
+  if (mmaShape == std::array<int64_t, 3>{8, 8, 4} &&
+      getMultiplicandAPtxType() == MMATypes::f16 &&
+      accumPtxType() == MMATypes::f32 && resultPtxType() == MMATypes::f16)
+    return emitOpError("shape <8, 8, 4> with an f32 accumulator requires an "
+                       "f32 result");
+
+  // The accumulator overflow behavior defaults to `wrapped`; saturation only
+  // exists for int4/int8 multiplicands.
+  if (getIntOverflowBehavior() == MMAIntOverflow::satfinite &&
+      !isInt4PtxType(*getMultiplicandAPtxType()) &&
+      !isInt8PtxType(*getMultiplicandAPtxType())) {
+    return emitOpError("satfinite ")
+           << getIntOverflowBehaviorAttrName().strref()
+           << " is only supported for s8, u8, s4, and u4 multiplicand types, "
+              "but got "
+           << *getMultiplicandAPtxType();
   }
+
+  // kind::f8f6f4 only exists for m16n8k32 with FP8/FP6/FP4 multiplicands
+  // (B is constrained to the same family above). FP6/FP4 multiplicands only
+  // exist with kind::f8f6f4, which is inferred when not given explicitly.
+  bool isF8F6F4Shape = mmaShape == std::array<int64_t, 3>{16, 8, 32} &&
+                       (isF8PtxType(*getMultiplicandAPtxType()) ||
+                        isF6F4PtxType(*getMultiplicandAPtxType()));
+  if (getKind() && !isF8F6F4Shape)
+    return emitOpError(getKindAttrName().strref() +
+                       " requires shape <16, 8, 32> and e4m3, e5m2, e3m2, "
+                       "e2m3, or e2m1 multiplicand types");
+  if ((isF6F4PtxType(*getMultiplicandAPtxType()) ||
+       isF6F4PtxType(*getMultiplicandBPtxType())) &&
+      mmaShape != std::array<int64_t, 3>{16, 8, 32})
+    return emitOpError("e3m2, e2m3, and e2m1 multiplicand types require "
+                       "shape <16, 8, 32>");
 
   // Validate layout combinations. According to the operation description, most
   // MMA operations require layoutA=row and layoutB=col. Only m8n8k4 with f16
@@ -912,6 +1052,14 @@ ParseResult MmaSpOp::parse(OpAsmParser &parser, OperationState &result) {
     return failure();
   if (parseMmaSpOperand("selector", frags[4]).failed())
     return failure();
+  if (failed(verifyParsedMmaSegments(
+          parser, {"A", "B", "C"},
+          {&frags[0].regs, &frags[1].regs, &frags[2].regs})))
+    return failure();
+  if (frags[3].regs.size() != 1 || frags[4].regs.size() != 1)
+    return parser.emitError(parser.getCurrentLocation(),
+                            "expected exactly one sparseMetadata and one "
+                            "selector operand");
 
   if (parseMmaProperties(parser, namedAttributes,
                          {"shape", "int_overflow", "multiplicand_a_ptx_type",
@@ -996,24 +1144,33 @@ ParseResult MmaSpOp::parse(OpAsmParser &parser, OperationState &result) {
 }
 
 LogicalResult MmaSpOp::verify() {
+  // sparseMetadata and sparsitySelector are single operands, but generic IR
+  // can give them arbitrary segment sizes; check before using their getters.
+  if (getODSOperands(3).size() != 1 || getODSOperands(4).size() != 1)
+    return emitOpError("requires exactly one sparseMetadata and one "
+                       "sparsitySelector operand");
+  if (failed(verifyMmaPreconditions(*this)))
+    return failure();
+
+  if (!areCompatibleMultiplicandTypes(*getMultiplicandAPtxType(),
+                                      *getMultiplicandBPtxType()))
+    return emitOpError("multiplicand B type ")
+           << *getMultiplicandBPtxType()
+           << " is not compatible with multiplicand A type "
+           << *getMultiplicandAPtxType();
+
   MLIRContext *context = getContext();
   auto f16Ty = Float16Type::get(context);
   auto i32Ty = IntegerType::get(context, 32);
   auto f16x2Ty = VectorType::get(2, f16Ty);
   auto f32Ty = Float32Type::get(context);
-  auto f16x2x4StructTy = LLVM::LLVMStructType::getLiteral(
-      context, {f16x2Ty, f16x2Ty, f16x2Ty, f16x2Ty});
 
   auto s32x4StructTy =
       LLVM::LLVMStructType::getLiteral(context, {i32Ty, i32Ty, i32Ty, i32Ty});
-  auto f32x8StructTy =
-      LLVM::LLVMStructType::getLiteral(context, SmallVector<Type>(8, f32Ty));
   auto f16x2x2StructTy =
       LLVM::LLVMStructType::getLiteral(context, {f16x2Ty, f16x2Ty});
   auto f32x4StructTy =
       LLVM::LLVMStructType::getLiteral(context, {f32Ty, f32Ty, f32Ty, f32Ty});
-  auto s32x2StructTy =
-      LLVM::LLVMStructType::getLiteral(context, {i32Ty, i32Ty});
 
   std::array<int64_t, 3> mmaShape{getShapeAttr().getM(), getShapeAttr().getN(),
                                   getShapeAttr().getK()};
@@ -1108,45 +1265,18 @@ LogicalResult MmaSpOp::verify() {
 
     // For sparse MMA, A operand is compressed (2:4 sparsity means half the
     // elements)
-    int64_t unitA = (mmaShape[0] / 8) * (mmaShape[2] / kFactor) / 2;
-    int64_t unitB = (mmaShape[1] / 8) * (mmaShape[2] / kFactor);
-    expectedA.emplace_back(unitA, multiplicandFragType);
-    expectedB.emplace_back(unitB, multiplicandFragType);
+    // Only size the fragments for supported shapes; anything else is
+    // rejected below, and arbitrary (e.g. negative) K must not be used as a
+    // vector size.
+    if (llvm::is_contained(allowedShapes, mmaShape)) {
+      int64_t unitA = (mmaShape[0] / 8) * (mmaShape[2] / kFactor) / 2;
+      int64_t unitB = (mmaShape[1] / 8) * (mmaShape[2] / kFactor);
+      expectedA.emplace_back(unitA, multiplicandFragType);
+      expectedB.emplace_back(unitB, multiplicandFragType);
+    }
 
     if (resultPtxType() != accumPtxType())
       return emitOpError("ctype does not match dtype");
-  }
-
-  // In the M=8 case, there is only 1 possible case per data type.
-  if (mmaShape[0] == 8) {
-    if (*getMultiplicandAPtxType() == MMATypes::f16) {
-      expectedA.emplace_back(2, f16x2Ty);
-      expectedB.emplace_back(2, f16x2Ty);
-      expectedResult.push_back(f16x2x4StructTy);
-      expectedResult.push_back(f32x8StructTy);
-      expectedC.emplace_back(4, f16x2Ty);
-      expectedC.emplace_back(8, f32Ty);
-      allowedShapes.push_back({8, 8, 4});
-    }
-    if (*getMultiplicandAPtxType() == MMATypes::f64) {
-      Type f64Ty = Float64Type::get(context);
-      expectedA.emplace_back(1, f64Ty);
-      expectedB.emplace_back(1, f64Ty);
-      expectedC.emplace_back(2, f64Ty);
-      expectedResult.emplace_back(LLVM::LLVMStructType::getLiteral(
-          context, SmallVector<Type>(2, f64Ty)));
-      allowedShapes.push_back({8, 8, 4});
-    }
-    if (isIntegerPtxType(getMultiplicandAPtxType().value())) {
-      expectedA.push_back({i32Ty});
-      expectedB.push_back({i32Ty});
-      expectedC.push_back({i32Ty, i32Ty});
-      expectedResult.push_back(s32x2StructTy);
-      if (isInt4PtxType(getMultiplicandAPtxType().value()))
-        allowedShapes.push_back({8, 8, 32});
-      if (isInt8PtxType(getMultiplicandAPtxType().value()))
-        allowedShapes.push_back({8, 8, 16});
-    }
   }
 
   std::string errorMessage;
@@ -1195,14 +1325,39 @@ LogicalResult MmaSpOp::verify() {
     return emitOpError(errorMessage);
   }
 
-  // Ensure int4/int8 MMA variants specify the accum overflow behavior
-  // attribute.
-  if (isInt4PtxType(*getMultiplicandAPtxType()) ||
-      isInt8PtxType(*getMultiplicandAPtxType())) {
-    if (!getIntOverflowBehavior())
-      return emitOpError("op requires " +
-                         getIntOverflowBehaviorAttrName().strref() +
-                         " attribute");
+  // The accumulator overflow behavior defaults to `wrapped`; saturation only
+  // exists for int4/int8 multiplicands.
+  if (getIntOverflowBehavior() == MMAIntOverflow::satfinite &&
+      !isInt4PtxType(*getMultiplicandAPtxType()) &&
+      !isInt8PtxType(*getMultiplicandAPtxType())) {
+    return emitOpError("satfinite ")
+           << getIntOverflowBehaviorAttrName().strref()
+           << " is only supported for s8, u8, s4, and u4 multiplicand types, "
+              "but got "
+           << *getMultiplicandAPtxType();
+  }
+
+  MMATypes aType = *getMultiplicandAPtxType();
+  MMATypes bType = *getMultiplicandBPtxType();
+  // kind::f8f6f4 variants only exist with ordered metadata. Intrinsic
+  // selection infers the kind from the multiplicand/accumulator types, so an
+  // explicit kind is not required, but ordered metadata is.
+  if (getKind() && (mmaShape != std::array<int64_t, 3>{16, 8, 64} ||
+                    !(isF8PtxType(aType) || isF6F4PtxType(aType))))
+    return emitOpError(getKindAttrName().strref() +
+                       " requires shape <16, 8, 64> and e4m3, e5m2, e3m2, "
+                       "e2m3, or e2m1 multiplicand types");
+  if (!getOrderedMetadata()) {
+    if (getKind())
+      return emitOpError(getKindAttrName().strref() + " requires " +
+                         getOrderedMetadataAttrName().strref());
+    if (isF6F4PtxType(aType) || isF6F4PtxType(bType))
+      return emitOpError("e3m2, e2m3, and e2m1 multiplicand types require ")
+             << getOrderedMetadataAttrName().strref();
+    if (isF8PtxType(aType) && accumPtxType() == MMATypes::f16)
+      return emitOpError() << aType
+                           << " multiplicands with an f16 accumulator require "
+                           << getOrderedMetadataAttrName().strref();
   }
 
   // Validate sparse metadata type (should be i32)
@@ -1214,6 +1369,27 @@ LogicalResult MmaSpOp::verify() {
   if (!getSparsitySelector().getType().isInteger(32)) {
     return emitOpError() << "sparsity selector must be i32 type";
   }
+
+  // The sparsity selector is an immediate whose valid range depends on the
+  // shape and multiplicand type (mirrors NVVM_MMA_SP in IntrinsicsNVVM.td).
+  int64_t numSelectorThreads = 4;
+  int64_t k = mmaShape[2];
+  if ((k == 32 && (aType == MMATypes::f16 || aType == MMATypes::bf16 ||
+                   isInt8PtxType(aType))) ||
+      (k == 16 && aType == MMATypes::tf32) || (k == 64 && isInt4PtxType(aType)))
+    numSelectorThreads = 2;
+  else if ((k == 64 && (isInt8PtxType(aType) || isF8PtxType(aType) ||
+                        isF6F4PtxType(aType))) ||
+           (k == 128 && isInt4PtxType(aType)))
+    numSelectorThreads = 1;
+  // Non-constant selectors (e.g. foldable expressions) are left to the LLVM IR
+  // verifier, which requires an immediate after translation.
+  APInt selector;
+  if (matchPattern(getSparsitySelector(), m_ConstantInt(&selector)) &&
+      (selector.getSExtValue() < 0 ||
+       selector.getSExtValue() >= numSelectorThreads))
+    return emitOpError("sparsity selector must be in the range [0, ")
+           << numSelectorThreads << ") but got " << selector.getSExtValue();
 
   return success();
 }

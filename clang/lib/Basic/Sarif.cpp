@@ -289,7 +289,7 @@ SarifDocumentWriter::createPhysicalLocation(const CharSourceRange &R) {
         SarifArtifactLocation::create(RelativeURI).setIndex(Idx);
     if (!ParentId.empty())
       Location.setUriBaseId(ParentId);
-    const SarifArtifact &Artifact = SarifArtifact::create(Location)
+    const SarifArtifact Artifact = SarifArtifact::create(Location)
                                         .setRoles({"resultFile"})
                                         .setLength(FE->getSize())
                                         .setMimeType("text/plain");

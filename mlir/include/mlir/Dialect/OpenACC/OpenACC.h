@@ -23,7 +23,7 @@
 #include "mlir/Dialect/GPU/IR/GPUBase.h"
 #include "mlir/Dialect/OpenACC/OpenACCOpsDialect.h.inc"
 #include "mlir/Dialect/OpenACC/OpenACCOpsEnums.h.inc"
-#include "mlir/Dialect/OpenACC/OpenACCOpsInterfaces.h.inc"
+#include "mlir/Dialect/OpenACC/OpenACCOpsInterfaces.h"
 #include "mlir/Dialect/OpenACC/OpenACCTypeInterfaces.h.inc"
 #include "mlir/Dialect/OpenACCMPCommon/Interfaces/AtomicInterfaces.h"
 #include "mlir/IR/Value.h"
@@ -273,31 +273,6 @@ struct CurrentDeviceIdResource
   bool isAddressable() const override { return false; }
 };
 
-template <typename ComputeOpT>
-bool isGangWorkerVectorAllOne(ComputeOpT op) {
-  // Strip index_cast operations from a value before checking for a constant.
-  auto stripIndexCasts = [](Value val) -> Value {
-    while (auto castOp = val.getDefiningOp<arith::IndexCastOp>())
-      val = castOp.getIn();
-    return val;
-  };
-
-  auto numGangs = op.getNumGangsValues();
-  if (numGangs.empty())
-    return false;
-  for (Value gangSize : numGangs) {
-    if (!isConstantIntValue(stripIndexCasts(gangSize), 1))
-      return false;
-  }
-  Value numWorkers = op.getNumWorkersValue();
-  if (!numWorkers)
-    return false;
-  Value vectorLength = op.getVectorLengthValue();
-  if (!vectorLength)
-    return false;
-  return isConstantIntValue(stripIndexCasts(numWorkers), 1) &&
-         isConstantIntValue(stripIndexCasts(vectorLength), 1);
-}
 } // namespace acc
 } // namespace mlir
 

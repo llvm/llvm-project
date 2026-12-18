@@ -32,8 +32,6 @@ public:
     UndefinedKind,
     CommonKind,
     DylibKind,
-    LazyArchiveKind,
-    LazyObjectKind,
     AliasKind,
   };
 
@@ -55,10 +53,6 @@ public:
   bool isLive() const {
     return utils::atomicRef(used).load(std::memory_order_relaxed);
   }
-  bool isLazy() const {
-    return symbolKind == LazyArchiveKind || symbolKind == LazyObjectKind;
-  }
-
   virtual uint64_t getVA() const { return 0; }
 
   virtual bool isWeakDef() const { return false; }
@@ -126,6 +120,10 @@ public:
           bool interposable = false, bool cold = false);
 
   bool isWeakDef() const override { return weakDef; }
+
+  // Adds this symbol to its section's symbol list, keeping that list in
+  // address order.
+  void registerWithIsec();
   bool isExternalWeakDef() const {
     return isWeakDef() && isExternal() && !privateExtern;
   }
@@ -263,7 +261,7 @@ public:
   const bool privateExtern;
 };
 
-class DylibSymbol : public Symbol {
+class DylibSymbol final : public Symbol {
 public:
   DylibSymbol(DylibFile *file, StringRef name, bool isWeakDef,
               RefState refState, bool isTlv)
@@ -318,32 +316,6 @@ private:
   const bool tlv : 1;
 };
 
-class LazyArchive : public Symbol {
-public:
-  LazyArchive(ArchiveFile *file, const llvm::object::Archive::Symbol &sym)
-      : Symbol(LazyArchiveKind, sym.getName(), file), sym(sym) {}
-
-  ArchiveFile *getFile() const { return cast<ArchiveFile>(file); }
-  void fetchArchiveMember();
-
-  static bool classof(const Symbol *s) { return s->kind() == LazyArchiveKind; }
-
-private:
-  const llvm::object::Archive::Symbol sym;
-};
-
-// A defined symbol in an ObjFile/BitcodeFile surrounded by --start-lib and
-// --end-lib.
-class LazyObject : public Symbol {
-public:
-  LazyObject(InputFile &file, StringRef name)
-      : Symbol(LazyObjectKind, name, &file) {
-    isUsedInRegularObj = false;
-  }
-
-  static bool classof(const Symbol *s) { return s->kind() == LazyObjectKind; }
-};
-
 // Represents N_INDR symbols. Note that if we are given valid, linkable inputs,
 // then all AliasSymbol instances will be converted into one of the other Symbol
 // types after `createAliases()` runs.
@@ -369,8 +341,6 @@ union SymbolUnion {
   alignas(Undefined) char b[sizeof(Undefined)];
   alignas(CommonSymbol) char c[sizeof(CommonSymbol)];
   alignas(DylibSymbol) char d[sizeof(DylibSymbol)];
-  alignas(LazyArchive) char e[sizeof(LazyArchive)];
-  alignas(LazyObject) char f[sizeof(LazyObject)];
   alignas(AliasSymbol) char g[sizeof(AliasSymbol)];
 };
 

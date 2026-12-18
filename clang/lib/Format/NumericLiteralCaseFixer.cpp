@@ -17,8 +17,6 @@
 
 #include "llvm/ADT/StringExtras.h"
 
-#include <algorithm>
-
 namespace clang {
 namespace format {
 

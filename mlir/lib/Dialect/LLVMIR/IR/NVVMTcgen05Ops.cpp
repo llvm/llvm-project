@@ -103,10 +103,13 @@ void Tcgen05MmaSmemDescOp::createSmemDescriptor(Operation &op,
   auto thisOp = cast<NVVM::Tcgen05MmaSmemDescOp>(op);
   llvm::Value *smemDesc = builder.getInt64(0);
 
+  // Use 15-bit address fields for family portability to targets with more
+  // than 256 KiB of shared memory. The extra bits remain zero for valid
+  // Blackwell addresses, where they are reserved.
   smemDesc = packValInto64Bits(builder, smemDesc,
-                               mt.lookupValue(thisOp.getStartAddr()), 14, 0);
+                               mt.lookupValue(thisOp.getStartAddr()), 15, 0);
   smemDesc = packValInto64Bits(
-      builder, smemDesc, mt.lookupValue(thisOp.getLeadingDimOffset()), 14, 16);
+      builder, smemDesc, mt.lookupValue(thisOp.getLeadingDimOffset()), 15, 16);
   smemDesc = packValInto64Bits(
       builder, smemDesc, mt.lookupValue(thisOp.getStrideDimOffset()), 14, 32);
 
@@ -296,6 +299,7 @@ getNVVMTcgen05MMAKind(NVVM::Tcgen05MMAKind kind) {
     // lowering paths and are not valid for plain tcgen05.mma.
     llvm_unreachable("Unsupported tcgen05.mma kind");
   }
+  llvm_unreachable("Invalid tcgen05.mma kind");
 }
 
 mlir::NVVM::IDArgPair

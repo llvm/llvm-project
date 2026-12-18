@@ -99,13 +99,12 @@ define void @func() sspreq nounwind {
 ; OPENBSD32-NEXT:    ld [%i0+%lo(__guard_local)], %i0
 ; OPENBSD32-NEXT:    ld [%fp+-4], %i1
 ; OPENBSD32-NEXT:    cmp %i0, %i1
-; OPENBSD32-NEXT:    bne .LBB0_2
-; OPENBSD32-NEXT:    nop
+; OPENBSD32-NEXT:    bne,a .LBB0_2
+; OPENBSD32-NEXT:    sethi %hi(.LSSH), %i0
 ; OPENBSD32-NEXT:  ! %bb.1: ! %SP_return
 ; OPENBSD32-NEXT:    ret
 ; OPENBSD32-NEXT:    restore
 ; OPENBSD32-NEXT:  .LBB0_2: ! %CallStackCheckFailBlk
-; OPENBSD32-NEXT:    sethi %hi(.LSSH), %i0
 ; OPENBSD32-NEXT:    call __stack_smash_handler
 ; OPENBSD32-NEXT:    add %i0, %lo(.LSSH), %o0
 ;
@@ -122,13 +121,12 @@ define void @func() sspreq nounwind {
 ; OPENBSD64-NEXT:    ldx [%i0+%l44(__guard_local)], %i0
 ; OPENBSD64-NEXT:    ldx [%fp+2039], %i1
 ; OPENBSD64-NEXT:    cmp %i0, %i1
-; OPENBSD64-NEXT:    bne %xcc, .LBB0_2
-; OPENBSD64-NEXT:    nop
+; OPENBSD64-NEXT:    bne,a %xcc, .LBB0_2
+; OPENBSD64-NEXT:    sethi %h44(.LSSH), %i0
 ; OPENBSD64-NEXT:  ! %bb.1: ! %SP_return
 ; OPENBSD64-NEXT:    ret
 ; OPENBSD64-NEXT:    restore
 ; OPENBSD64-NEXT:  .LBB0_2: ! %CallStackCheckFailBlk
-; OPENBSD64-NEXT:    sethi %h44(.LSSH), %i0
 ; OPENBSD64-NEXT:    add %i0, %m44(.LSSH), %i0
 ; OPENBSD64-NEXT:    sllx %i0, 12, %i0
 ; OPENBSD64-NEXT:    call __stack_smash_handler

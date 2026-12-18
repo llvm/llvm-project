@@ -3133,20 +3133,26 @@ static bool insertSinCosCall(IRBuilderBase &B, Function *OrigCallee, Value *Arg,
 
   if (!isLibFuncEmittable(M, TLI, Name))
     return false;
-  LibFunc TheLibFunc = TLI->getLibFunc(Name);
-  FunctionCallee Callee = getOrInsertLibFunc(
-      M, *TLI, TheLibFunc, OrigCallee->getAttributes(), ResTy, ArgTy);
 
+  BasicBlock::iterator InsertPt;
   if (Instruction *ArgInst = dyn_cast<Instruction>(Arg)) {
     // If the argument is an instruction, it must dominate all uses so put our
-    // sincos call there.
-    B.SetInsertPoint(++ArgInst->getIterator());
+    // sincos call there. There is no such place for a callbr result.
+    std::optional<BasicBlock::iterator> IP =
+        ArgInst->getInsertionPointAfterDef();
+    if (!IP)
+      return false;
+    InsertPt = *IP;
   } else {
     // Otherwise (e.g. for a constant) the beginning of the function is as
     // good a place as any.
-    BasicBlock &EntryBB = B.GetInsertBlock()->getParent()->getEntryBlock();
-    B.SetInsertPoint(EntryBB.begin());
+    InsertPt = B.GetInsertBlock()->getParent()->getEntryBlock().begin();
   }
+
+  LibFunc TheLibFunc = TLI->getLibFunc(Name);
+  FunctionCallee Callee = getOrInsertLibFunc(
+      M, *TLI, TheLibFunc, OrigCallee->getAttributes(), ResTy, ArgTy);
+  B.SetInsertPoint(InsertPt);
 
   SinCos = B.CreateCall(Callee, Arg, "sincospi");
 

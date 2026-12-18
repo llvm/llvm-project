@@ -3,15 +3,15 @@
 ; RUN: llc --mtriple=loongarch32 -mattr=+d -O1 --debug-pass=Structure %s -o /dev/null 2>&1 | \
 ; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefix=LAXX
 ; RUN: llc --mtriple=loongarch32 -mattr=+d -O2 --debug-pass=Structure %s -o /dev/null 2>&1 | \
-; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefix=LAXX
+; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefix=LAXX,O2
 ; RUN: llc --mtriple=loongarch32 -mattr=+d -O3 --debug-pass=Structure %s -o /dev/null 2>&1 | \
-; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefix=LAXX
+; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,O2,O3
 ; RUN: llc --mtriple=loongarch64 -mattr=+d -O1 --debug-pass=Structure %s -o /dev/null 2>&1 | \
 ; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64
 ; RUN: llc --mtriple=loongarch64 -mattr=+d -O2 --debug-pass=Structure %s -o /dev/null 2>&1 | \
-; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64
+; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64,O2
 ; RUN: llc --mtriple=loongarch64 -mattr=+d -O3 --debug-pass=Structure %s -o /dev/null 2>&1 | \
-; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64
+; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64,O2,O3
 
 ; REQUIRES: asserts
 
@@ -73,6 +73,16 @@
 ; LAXX-NEXT:       Scalarize Masked Memory Intrinsics
 ; LAXX-NEXT:       Expand reduction intrinsics
 ; LAXX-NEXT:       Natural Loop Information
+; O3-NEXT:         Cycle Info Analysis
+; O3-NEXT:         Post-Dominator Tree Construction
+; O3-NEXT:         Branch Probability Analysis
+; O3-NEXT:         Block Frequency Analysis
+; O3-NEXT:         Lazy Branch Probability Analysis
+; O3-NEXT:         Lazy Block Frequency Analysis
+; O3-NEXT:         Optimization Remark Emitter
+; O3-NEXT:         Optimize selects
+; O3-NEXT:         Dominator Tree Construction
+; O3-NEXT:         Natural Loop Information
 ; LAXX-NEXT:       Type Promotion
 ; LAXX-NEXT:       Cycle Info Analysis
 ; LAXX-NEXT:       Post-Dominator Tree Construction
@@ -96,6 +106,7 @@
 ; LAXX-NEXT:       Lazy Block Frequency Analysis
 ; LAXX-NEXT:       LoongArch DAG->DAG Pattern Instruction Selection
 ; LAXX-NEXT:       Finalize ISel and expand pseudo-instructions
+; LAXX-NEXT:       LoongArch Fold Memory Offset Pass
 ; LAXX-NEXT:       Lazy Machine Block Frequency Analysis
 ; LAXX-NEXT:       Early Tail Duplication
 ; LAXX-NEXT:       Optimize machine instruction PHIs
@@ -178,6 +189,9 @@
 ; LAXX-NEXT:       Insert fentry calls
 ; LAXX-NEXT:       Insert XRay ops
 ; LAXX-NEXT:       Implement the 'patchable-function' attribute
+; O2-NEXT:         Machine Copy Propagation Pass
+; O2-NEXT:         LoongArch Late Branch Optimisation Pass
+; O2-NEXT:         LoongArch Post-RA Fold Load Offset Pass
 ; LAXX-NEXT:       Branch relaxation pass
 ; LAXX-NEXT:       Contiguously Lay Out Funclets
 ; LAXX-NEXT:       Remove Loads Into Fake Uses

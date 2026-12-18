@@ -9,6 +9,7 @@
 #ifndef LLDB_CORE_ADDRESS_H
 #define LLDB_CORE_ADDRESS_H
 
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/Utility/Stream.h"
 #include "lldb/lldb-defines.h"
 #include "lldb/lldb-forward.h"
@@ -273,7 +274,19 @@ public:
   ///     from memory only with no representation on disk).
   lldb::addr_t GetFileAddress() const;
 
-  /// Get the load address.
+  /// Same as GetProcessAddress, but returns just the lldb::addr_t, without the
+  /// address space.
+  ///
+  /// \return
+  ///     The load address, or LLDB_INVALID_ADDRESS if the address is currently
+  ///     not loaded, or if it is loaded in an address space other than the
+  ///     default one, which an lldb::addr_t cannot represent. GetProcessAddress
+  ///     tells the two apart.
+  ///
+  /// \see Address::GetProcessAddress()
+  lldb::addr_t GetLoadAddress(Target *target) const;
+
+  /// Get the load address together with the address space it is in.
   ///
   /// If an address comes from a file on disk that has section relative
   /// addresses, then it has a virtual address that is relative to unique
@@ -282,10 +295,14 @@ public:
   /// loaded/unloaded. If a section is loaded, then the load address can be
   /// resolved.
   ///
+  /// A section can be loaded into an address space other than the default one.
+  /// Its load addresses then only name memory within that address space. An
+  /// address without a section is in the default address space.
+  ///
   /// \return
-  ///     The valid load virtual address, or LLDB_INVALID_ADDRESS if
-  ///     the address is currently not loaded.
-  lldb::addr_t GetLoadAddress(Target *target) const;
+  ///     The load address, or LLDB_INVALID_ADDRESS in the default address
+  ///     space if the address is currently not loaded.
+  ProcessAddress GetProcessAddress(Target *target) const;
 
   /// Get the load address as a callable code load address.
   ///
@@ -320,6 +337,11 @@ public:
   lldb::addr_t GetOpcodeLoadAddress(
       Target *target,
       AddressClass addr_class = AddressClass::eInvalid) const;
+
+  /// Same as GetOpcodeLoadAddress, together with the address space the
+  /// address is in.
+  ProcessAddress GetOpcodeProcessAddress(
+      Target *target, AddressClass addr_class = AddressClass::eInvalid) const;
 
   /// Get the section relative offset value.
   ///
@@ -400,13 +422,12 @@ public:
   ///     address to not resolve to a section in a module, this often
   ///     happens for JIT'ed code, or any load addresses on the stack
   ///     or heap.
-  bool SetLoadAddress(lldb::addr_t load_addr, Target *target,
+  bool SetLoadAddress(const ProcessAddress &load_addr, Target *target,
                       bool allow_section_end = false);
 
-  bool SetOpcodeLoadAddress(
-      lldb::addr_t load_addr, Target *target,
-      AddressClass addr_class = AddressClass::eInvalid,
-      bool allow_section_end = false);
+  bool SetOpcodeLoadAddress(const ProcessAddress &load_addr, Target *target,
+                            AddressClass addr_class = AddressClass::eInvalid,
+                            bool allow_section_end = false);
 
   bool SetCallableLoadAddress(lldb::addr_t load_addr, Target *target);
 

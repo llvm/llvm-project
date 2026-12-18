@@ -50,8 +50,6 @@ constexpr EnumStringDef<MCAsmInfo::AtSpecifierKind> AtSpecifierDefs[] = {
 };
 constexpr auto atSpecifiers = BUILD_ENUM_STRINGS(AtSpecifierDefs);
 
-void X86MCAsmInfoDarwin::anchor() { }
-
 X86MCAsmInfoDarwin::X86MCAsmInfoDarwin(const Triple &T,
                                        const MCTargetOptions &Options)
     : MCAsmInfoDarwin(Options) {
@@ -95,8 +93,6 @@ X86_64MCAsmInfoDarwin::X86_64MCAsmInfoDarwin(const Triple &Triple,
   DwarfPersonalitySymbolsAbsOff = 4;
 }
 
-void X86ELFMCAsmInfo::anchor() { }
-
 X86ELFMCAsmInfo::X86ELFMCAsmInfo(const Triple &T,
                                  const MCTargetOptions &Options)
     : MCAsmInfoELF(T, Options) {
@@ -122,8 +118,6 @@ X86ELFMCAsmInfo::X86ELFMCAsmInfo(const Triple &T,
   SectionDirectives.insert(".bss");
 }
 
-void X86MCAsmInfoMicrosoft::anchor() { }
-
 X86MCAsmInfoMicrosoft::X86MCAsmInfoMicrosoft(const Triple &Triple,
                                              const MCTargetOptions &Options)
     : MCAsmInfoMicrosoft(Options) {
@@ -145,8 +139,6 @@ X86MCAsmInfoMicrosoft::X86MCAsmInfoMicrosoft(const Triple &Triple,
   initializeAtSpecifiers(atSpecifiers);
 }
 
-void X86MCAsmInfoMicrosoftMASM::anchor() { }
-
 X86MCAsmInfoMicrosoftMASM::X86MCAsmInfoMicrosoftMASM(
     const Triple &Triple, const MCTargetOptions &Options)
     : X86MCAsmInfoMicrosoft(Triple, Options) {
@@ -158,8 +150,6 @@ X86MCAsmInfoMicrosoftMASM::X86MCAsmInfoMicrosoftMASM(
   AllowDollarAtStartOfIdentifier = true;
   AllowAtAtStartOfIdentifier = true;
 }
-
-void X86MCAsmInfoGNUCOFF::anchor() { }
 
 X86MCAsmInfoGNUCOFF::X86MCAsmInfoGNUCOFF(const Triple &Triple,
                                          const MCTargetOptions &Options)

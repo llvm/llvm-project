@@ -52,8 +52,8 @@ void SValBuilder::anchor() {}
 SValBuilder::SValBuilder(llvm::BumpPtrAllocator &alloc, ASTContext &context,
                          ProgramStateManager &stateMgr)
     : Context(context), BasicVals(context, alloc),
-      SymMgr(context, BasicVals, alloc), MemMgr(context, alloc),
-      StateMgr(stateMgr),
+      SymMgr(context, BasicVals, alloc, stateMgr.getOwningEngine()),
+      MemMgr(context, alloc), StateMgr(stateMgr),
       AnOpts(
           stateMgr.getOwningEngine().getAnalysisManager().getAnalyzerOptions()),
       ArrayIndexTy(context.LongLongTy),
@@ -376,8 +376,14 @@ std::optional<SVal> SValBuilder::getConstantVal(const Expr *E) {
     const auto *TE = cast<TypeTraitExpr>(E);
     if (TE->isStoredAsBoolean())
       return makeTruthVal(TE->getBoolValue(), TE->getType());
-    if (TE->isStoredAsComparisonResult())
+    if (TE->isStoredAsStrongOrdering())
       return UnknownVal();
+    if (TE->isStoredAsStringLiteral()) {
+      // The trait yields a pointer to the first char, so decay the literal.
+      const StringLiteral *SL = TE->getStringLiteral();
+      Loc StrLoc = makeLoc(getRegionManager().getStringRegion(SL));
+      return evalCast(StrLoc, TE->getType(), SL->getType());
+    }
     assert(TE->getAPValue().isInt() && "APValue type not supported");
     return makeIntVal(TE->getAPValue().getInt());
   }
@@ -671,6 +677,12 @@ public:
                                     Context.getPointerType(OriginalTy)))
           return V;
     }
+
+    // Reading a nullptr_t always yields null, whatever bits it was cast from.
+    // Keep undefined values, so uninitialized uses are still reported.
+    if (CastTy->isNullPtrType() && !V.isUndef())
+      return VB.makeNullWithType(CastTy);
+
     return SValVisitor::Visit(V);
   }
   SVal VisitUndefinedVal(UndefinedVal V) { return V; }
