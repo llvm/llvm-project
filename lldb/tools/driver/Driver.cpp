@@ -36,7 +36,7 @@
 #ifdef _WIN32
 #include "lldb/Host/Config.h"
 #if LLDB_ENABLE_PYTHON
-#include "lldb/Host/ScriptInterpreterRuntimeLoader.h"
+#include "lldb/lldb-runtime-loader.h"
 #endif
 #endif
 
@@ -766,14 +766,12 @@ int main(int argc, char const *argv[]) {
   // plugin is statically linked into liblldb), so the loader needs to find
   // python3xx.dll before lldb.exe's delay-load thunk for liblldb fires on the
   // first SB call below. The runtime loader is statically linked into lldb.exe
-  // via lldbHost (it has no LLDB_API export), so this call does not itself
-  // trigger the liblldb.dll load.
-  llvm::Expected<lldb_private::ScriptInterpreterRuntimeLoader &> python_loader =
-      lldb_private::ScriptInterpreterRuntimeLoader::Get(eScriptLanguagePython);
-  if (!python_loader)
-    WithColor::warning() << llvm::toString(python_loader.takeError()) << '\n';
-  else if (llvm::Error err = python_loader->Load())
-    WithColor::warning() << llvm::toString(std::move(err)) << '\n';
+  // via lldbHostScriptInterpreterRuntimeLoader (it has no LLDB_API export), so
+  // this call does not itself trigger the liblldb.dll load. Third-party tools
+  // that delay-load liblldb can link that library and do the same.
+  if (const char *python_error =
+          lldb::LoadScriptInterpreterRuntime(eScriptLanguagePython))
+    WithColor::warning() << python_error << '\n';
 #endif
 
   SBError error = SBDebugger::InitializeWithErrorHandling();
