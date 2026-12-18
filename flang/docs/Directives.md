@@ -121,8 +121,11 @@ contains
   applies to local variables (including automatic arrays and `SAVE`d
   variables) and to module variables; the alignment of a module variable is
   recorded in the module file. The effective alignment is never lower than the
-  natural alignment of the type or the alignment the compiler would have
-  chosen anyway.
+  ABI alignment of the type, nor than the alignment that flang itself assigns
+  to a global array. A request below the alignment that the compiler would
+  otherwise have chosen can lower it down to that floor: on x86-64, for
+  example, a module variable of a 32-byte derived type is aligned to 16 bytes
+  without the directive and to 8 bytes with `!dir$ align(8)`.
   The copy-in buffer made when a non-contiguous section of an aligned array is
   passed to a dummy argument that needs contiguous storage is aligned the same
   way. This holds for an array designated directly (not as a component of a
