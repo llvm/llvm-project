@@ -405,8 +405,11 @@ private:
   void rewriteCandidate(const Candidate &C);
 
   // Emit code that computes the "bump" from Basis to C.
-  static Value *emitBump(const Candidate &Basis, const Candidate &C,
-                         IRBuilder<> &Builder, const DataLayout *DL);
+  Value *emitBump(const Candidate &Basis, const Candidate &C,
+                  IRBuilder<> &Builder);
+
+  // Returns S, or if S may be undef, a freeze of S that replaces all its uses.
+  Value *getFrozenStride(Value *S);
 
   const ScalarOptions &Opts;
   const DataLayout *DL = nullptr;
@@ -436,6 +439,9 @@ private:
   // Record all instructions that are already rewritten and will be removed
   // later.
   std::vector<Instruction *> DeadInstructions;
+
+  // Map from a stride to the freeze that replaced all its uses.
+  DenseMap<Value *, Value *> FrozenStrides;
 
   // Classify candidates against Delta kind
   class CandidateDictTy {
@@ -1249,10 +1255,30 @@ void StraightLineStrengthReduce::allocateCandidatesAndFindBasisForGEP(
   }
 }
 
+Value *StraightLineStrengthReduce::getFrozenStride(Value *S) {
+  if (Value *F = FrozenStrides.lookup(S))
+    return F;
+  if (isGuaranteedNotToBeUndef(S, /*AC=*/nullptr, /*CtxI=*/nullptr, DT))
+    return S;
+
+  // The freeze must dominate every use of S.
+  BasicBlock::iterator InsertPt;
+  if (auto *Arg = dyn_cast<Argument>(S))
+    InsertPt = Arg->getParent()->getEntryBlock().getFirstInsertionPt();
+  else if (auto *I = dyn_cast<Instruction>(S))
+    InsertPt = *I->getInsertionPointAfterDef();
+  else
+    return S;
+
+  auto *FI = new FreezeInst(S, S->getName() + ".fr", InsertPt);
+  S->replaceUsesWithIf(FI, [FI](Use &U) { return U.getUser() != FI; });
+  FrozenStrides[S] = FI;
+  return FI;
+}
+
 Value *StraightLineStrengthReduce::emitBump(const Candidate &Basis,
                                             const Candidate &C,
-                                            IRBuilder<> &Builder,
-                                            const DataLayout *DL) {
+                                            IRBuilder<> &Builder) {
   auto CreateMul = [&](Value *LHS, Value *RHS) {
     if (ConstantInt *CR = dyn_cast<ConstantInt>(RHS)) {
       const APInt &ConstRHS = CR->getValue();
@@ -1290,9 +1316,13 @@ Value *StraightLineStrengthReduce::emitBump(const Candidate &Basis,
     //   = X + IndexDelta * S
     // Bump = (i' - i) * S
 
+    // S is used both in X and in the bump, so both uses must observe the same
+    // value even if S is undef.
+    Value *Stride = getFrozenStride(C.Stride);
+
     IntegerType *DeltaType =
         IntegerType::get(Basis.Ins->getContext(), IndexDelta.getBitWidth());
-    Value *ExtendedStride = Builder.CreateSExtOrTrunc(C.Stride, DeltaType);
+    Value *ExtendedStride = Builder.CreateSExtOrTrunc(Stride, DeltaType);
 
     // Common case 1: if (i' - i) is 1, Bump = S.
     if (IndexDelta == 1)
@@ -1352,7 +1382,7 @@ void StraightLineStrengthReduce::rewriteCandidate(const Candidate &C) {
     I->dropPoisonGeneratingAnnotations();
 
   IRBuilder<> Builder(C.Ins);
-  Value *Bump = emitBump(Basis, C, Builder, DL);
+  Value *Bump = emitBump(Basis, C, Builder);
   Value *Reduced = nullptr; // equivalent to but weaker than C.Ins
   // If delta is 0, C is a fully redundant of Basis, and Bump is nullptr,
   // just replace C.Ins with Basis.Ins
@@ -1439,7 +1469,9 @@ bool StraightLineStrengthReduce::runOnFunction(Function &F) {
       RecursivelyDeleteTriviallyDeadInstructions(DeadIns);
 
   bool Ret = !DeadInstructions.empty();
+  Ret |= !FrozenStrides.empty();
   DeadInstructions.clear();
+  FrozenStrides.clear();
   DependencyGraph.clear();
   RewriteCandidates.clear();
   SortedCandidateInsts.clear();
