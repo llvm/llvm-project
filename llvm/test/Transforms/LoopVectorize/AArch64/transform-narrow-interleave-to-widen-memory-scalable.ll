@@ -522,14 +522,14 @@ exit:
 }
 
 ; Test case for https://github.com/llvm/llvm-project/issues/183345.
-define void @interleave_group_with_gather(ptr %indices, ptr %src, i64 %n) vscale_range(1,16) {
+define void @interleave_group_with_gather(ptr %indices, ptr %src, ptr noalias %dst, i64 %n) vscale_range(1,16) {
 ; CHECK-LABEL: define void @interleave_group_with_gather(
-; CHECK-SAME: ptr [[INDICES:%.*]], ptr [[SRC:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; CHECK-SAME: ptr [[INDICES:%.*]], ptr [[SRC:%.*]], ptr noalias [[DST:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[OUT_GEP:%.*]] = getelementptr { double, double }, ptr null, i64 [[IV]]
+; CHECK-NEXT:    [[OUT_GEP:%.*]] = getelementptr { double, double }, ptr [[DST]], i64 [[IV]]
 ; CHECK-NEXT:    [[IDX_GEP:%.*]] = getelementptr i32, ptr [[INDICES]], i64 [[IV]]
 ; CHECK-NEXT:    [[IDX:%.*]] = load i32, ptr [[IDX_GEP]], align 4
 ; CHECK-NEXT:    [[IDX_EXT:%.*]] = sext i32 [[IDX]] to i64
@@ -554,7 +554,7 @@ entry:
 
 loop:
   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
-  %out.gep = getelementptr { double, double }, ptr null, i64 %iv
+  %out.gep = getelementptr { double, double }, ptr %dst, i64 %iv
   %idx.gep = getelementptr i32, ptr %indices, i64 %iv
   %idx = load i32, ptr %idx.gep, align 4
   %idx.ext = sext i32 %idx to i64

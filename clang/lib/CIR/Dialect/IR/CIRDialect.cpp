@@ -31,8 +31,8 @@
 #include "clang/CIR/Dialect/IR/CIROpsDialect.cpp.inc"
 #include "clang/CIR/Dialect/IR/CIROpsEnums.cpp.inc"
 #include "clang/CIR/MissingFeatures.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SetOperations.h"
-#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/LogicalResult.h"
@@ -2307,7 +2307,7 @@ void cir::buildTerminatedBody(OpBuilder &builder, Location loc) {
 
 void cir::walkBlockAddressLabels(
     mlir::Operation *op,
-    llvm::function_ref<void(mlir::StringAttr, mlir::StringAttr)> callback) {
+    llvm::function_ref<void(mlir::StringAttr, cir::LabelAttr)> callback) {
   if (auto blockAddr = mlir::dyn_cast<BlockAddressOp>(op)) {
     BlockAddrInfoAttr info = blockAddr.getBlockAddrInfo();
     callback(info.getFunc().getAttr(), info.getLabel());
@@ -3890,46 +3890,44 @@ mlir::LogicalResult cir::FuncOp::verify() {
              << "coroutine function must have exactly one cir.coroutine op";
   }
 
-  llvm::SmallSet<llvm::StringRef, 16> labels;
-  llvm::SmallSet<llvm::StringRef, 16> gotos;
-  llvm::SmallSet<llvm::StringRef, 16> blockAddresses;
+  llvm::SmallDenseSet<cir::LabelAttr, 16> labels;
+  llvm::SmallVector<cir::GotoOp> gotos;
+  llvm::SmallDenseSet<cir::LabelAttr, 16> blockAddresses;
   bool invalidBlockAddress = false;
-  getOperation()->walk([&](mlir::Operation *op) {
+  mlir::WalkResult walk = getOperation()->walk([&](mlir::Operation *op) {
     if (auto lab = dyn_cast<cir::LabelOp>(op)) {
-      labels.insert(lab.getLabel());
-    } else if (auto goTo = dyn_cast<cir::GotoOp>(op)) {
-      gotos.insert(goTo.getLabel());
-    } else if (auto blkAdd = dyn_cast<cir::BlockAddressOp>(op)) {
-      if (blkAdd.getBlockAddrInfoAttr().getFunc().getAttr() != getSymName()) {
-        // Stop the walk early, no need to continue
-        invalidBlockAddress = true;
+      if (!labels.insert(lab.getLabel()).second) {
+        lab.emitOpError() << "duplicate label";
         return mlir::WalkResult::interrupt();
       }
-      blockAddresses.insert(blkAdd.getBlockAddrInfoAttr().getLabel());
+    } else if (auto goTo = dyn_cast<cir::GotoOp>(op)) {
+      gotos.push_back(goTo);
+    } else {
+      // Block addresses in cir.block_address and in cir.const attributes.
+      cir::walkBlockAddressLabels(
+          op, [&](mlir::StringAttr func, cir::LabelAttr label) {
+            invalidBlockAddress |= func != getSymNameAttr();
+            blockAddresses.insert(label);
+          });
     }
     return mlir::WalkResult::advance();
   });
 
+  if (walk.wasInterrupted())
+    return failure();
+
   if (invalidBlockAddress)
     return emitOpError() << "blockaddress references a different function";
 
-  llvm::SmallSet<llvm::StringRef, 16> mismatched;
-  if (!labels.empty() || !gotos.empty()) {
-    mismatched = llvm::set_difference(gotos, labels);
-
-    if (!mismatched.empty())
-      return emitOpError() << "goto/label mismatch";
+  for (cir::GotoOp goTo : gotos) {
+    if (!labels.contains(goTo.getLabel()))
+      return goTo.emitOpError()
+             << "references a missing label " << goTo.getLabel().getName();
   }
 
-  mismatched.clear();
-
-  if (!labels.empty() || !blockAddresses.empty()) {
-    mismatched = llvm::set_difference(blockAddresses, labels);
-
-    if (!mismatched.empty())
-      return emitOpError()
-             << "expects an existing label target in the referenced function";
-  }
+  if (!llvm::set_is_subset(blockAddresses, labels))
+    return emitOpError()
+           << "expects an existing label target in the referenced function";
 
   return success();
 }
@@ -4150,6 +4148,41 @@ OpFoldResult cir::ShiftOp::fold(FoldAdaptor adaptor) {
 
   return foldIntBinOp(adaptor.getValue(), adaptor.getAmount(), getType(),
                       functor);
+}
+
+//===----------------------------------------------------------------------===//
+// GlobalOp block addresses
+//===----------------------------------------------------------------------===//
+
+LogicalResult
+cir::GlobalOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
+  // FuncOp::verify checks block addresses inside a function. Those in a global
+  // name another function's labels; group them by function to walk each once.
+  llvm::SmallDenseMap<mlir::StringAttr, llvm::SmallDenseSet<cir::LabelAttr>, 1>
+      missing;
+  getOperation()->walk([&](mlir::Operation *op) {
+    walkBlockAddressLabels(op,
+                           [&](mlir::StringAttr func, cir::LabelAttr label) {
+                             missing[func].insert(label);
+                           });
+  });
+  for (auto &entry : missing) {
+    // Not a structured binding: the walk lambda below captures `labels`.
+    auto &labels = entry.second;
+    auto func =
+        symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, entry.first);
+    if (func) {
+      func.walk([&](cir::LabelOp op) {
+        labels.erase(op.getLabel());
+        return labels.empty() ? mlir::WalkResult::interrupt()
+                              : mlir::WalkResult::advance();
+      });
+    }
+    if (!func || !labels.empty())
+      return emitOpError()
+             << "expects an existing label target in the referenced function";
+  }
+  return success();
 }
 
 //===----------------------------------------------------------------------===//
