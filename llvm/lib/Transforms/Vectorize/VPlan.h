@@ -1358,6 +1358,9 @@ public:
     /// scalars extracted from a vector, to be replaced by VF ExtractElement
     /// VPInstructions.
     Unpack,
+    /// Packs all lanes of its operand, a predicated value without other users,
+    /// into a vector. To be replaced by InsertElements and VPWidenPHIRecipes.
+    Pack,
     /// Reduce the operands to the final reduction result using the operation
     /// specified via the operation's VPIRFlags.
     ComputeReductionResult,
