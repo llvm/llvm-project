@@ -14,7 +14,8 @@
 name: func
 body: |
   bb.0:
-    %0 : gr32 = COPY $rax
+    liveins: $bx, $eax, $ecx
+    %0 : gr32 = COPY $eax
     %1.sub_32bit : gr64 = COPY $eax
     $rdx = COPY %1
     %2 = COPY $ecx

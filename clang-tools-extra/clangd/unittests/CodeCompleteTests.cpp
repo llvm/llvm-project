@@ -3078,6 +3078,69 @@ TEST(CompletionTest, ArgumentListsPolicy) {
   }
 }
 
+TEST(CompletionTest, DefaultedTemplateArgumentListsPolicy) {
+  CodeCompleteOptions Opts;
+  Opts.EnableSnippets = true;
+
+  const char *Header = R"cpp(
+    template <class T = int>
+    class foo_class {};
+    template <class T = int>
+    struct foo_struct {};
+    template <class T = int>
+    using foo_alias = T**;
+    template <class T = int>
+    T foo_var = T{};
+  )cpp";
+  auto Index = TestTU::withHeaderCode(Header).index();
+
+  auto ExpectSnippet = [](const CodeCompleteResult &Results,
+                          const char *Snippet) {
+    EXPECT_THAT(
+        Results.Completions,
+        UnorderedElementsAre(AllOf(named("foo_class"), snippetSuffix(Snippet)),
+                             AllOf(named("foo_struct"), snippetSuffix(Snippet)),
+                             AllOf(named("foo_alias"), snippetSuffix(Snippet)),
+                             AllOf(named("foo_var"), snippetSuffix(Snippet))));
+  };
+
+  struct {
+    Config::ArgumentListsPolicy Policy;
+    const char *Snippet;
+  } Cases[] = {
+      {Config::ArgumentListsPolicy::None, ""},
+      {Config::ArgumentListsPolicy::OpenDelimiter, "<"},
+      {Config::ArgumentListsPolicy::Delimiters, "<>"},
+      {Config::ArgumentListsPolicy::FullPlaceholders, "<>"},
+  };
+  for (const auto &Case : Cases) {
+    SCOPED_TRACE(static_cast<int>(Case.Policy));
+    Opts.ArgumentLists = Case.Policy;
+
+    Opts.Index = nullptr;
+    auto SemaResults = completions(
+        R"cpp(
+      template <class T = int>
+      class foo_class {};
+      template <class T = int>
+      struct foo_struct {};
+      template <class T = int>
+      using foo_alias = T**;
+      template <class T = int>
+      T foo_var = T{};
+      void f() { foo_^ })cpp",
+        {}, Opts);
+    ExpectSnippet(SemaResults, Case.Snippet);
+
+    Opts.Index = Index.get();
+    auto IndexResults = completions(
+        R"cpp(
+      void f() { foo_^ })cpp",
+        {}, Opts);
+    ExpectSnippet(IndexResults, Case.Snippet);
+  }
+}
+
 TEST(CompletionTest, SuggestOverrides) {
   constexpr const char *const Text(R"cpp(
   class A {
@@ -3526,6 +3589,67 @@ TEST(SignatureHelpTest, VariadicType) {
     const auto Result = signatures(Header + "get_fun()(1, 2, ^);}");
     EXPECT_EQ(1, Result.activeParameter);
     EXPECT_THAT(Result.signatures, UnorderedElementsAre(sig(ExpectedSig)));
+  }
+}
+
+TEST(SignatureHelpTest, StaticCallOperator) {
+  Annotations Code(R"cpp(
+    struct A { static void operator()(bool a); };
+    struct B { static void operator()(bool a, bool b); };
+    struct C { template <typename T> static void operator()(T a); };
+    struct D { template <typename T> static void operator()(T a, bool b); };
+    void test() {
+      A{}($a^);
+      B{}($b^);
+      B{}(true, $b2^);
+      C{}($c^);
+      D{}($d^);
+      D{}(true, $d2^);
+      B::operator()($static^);
+      B::operator()(true, $static2^);
+      D::operator()($staticTemplate^);
+      D::operator()(true, $staticTemplate2^);
+      auto Lambda = [](bool a, bool b) static {};
+      Lambda($lambda^);
+      Lambda(true, $lambda2^);
+      auto GenericLambda = []<typename T>(T a, bool b) static -> void {};
+      GenericLambda($genericLambda^);
+      GenericLambda(true, $genericLambda2^);
+    }
+  )cpp");
+  auto TU = TestTU::withCode(Code.code());
+  TU.ExtraArgs = {"-std=c++23"};
+  MockFS FS;
+  auto Inputs = TU.inputs(FS);
+  auto Preamble = TU.preamble();
+  ASSERT_TRUE(Preamble);
+
+  const struct {
+    const char *Point;
+    const char *Signature;
+    int ActiveParameter;
+  } Cases[] = {
+      {"a", "operator()([[bool a]]) -> void", 0},
+      {"b", "operator()([[bool a]], [[bool b]]) -> void", 0},
+      {"b2", "operator()([[bool a]], [[bool b]]) -> void", 1},
+      {"c", "operator()([[T a]]) -> void", 0},
+      {"d", "operator()([[T a]], [[bool b]]) -> void", 0},
+      {"d2", "operator()([[T a]], [[bool b]]) -> void", 1},
+      {"static", "operator()([[bool a]], [[bool b]]) -> void", 0},
+      {"static2", "operator()([[bool a]], [[bool b]]) -> void", 1},
+      {"staticTemplate", "operator()([[T a]], [[bool b]]) -> void", 0},
+      {"staticTemplate2", "operator()([[T a]], [[bool b]]) -> void", 1},
+      {"lambda", "operator()([[bool a]], [[bool b]]) -> void", 0},
+      {"lambda2", "operator()([[bool a]], [[bool b]]) -> void", 1},
+      {"genericLambda", "operator()([[T a]], [[bool b]]) -> void", 0},
+      {"genericLambda2", "operator()([[T a]], [[bool b]]) -> void", 1},
+  };
+  for (const auto &Case : Cases) {
+    SCOPED_TRACE(Case.Point);
+    auto Result = signatureHelp(testPath(TU.Filename), Code.point(Case.Point),
+                                *Preamble, Inputs, MarkupKind::PlainText);
+    EXPECT_THAT(Result.signatures, ElementsAre(sig(Case.Signature)));
+    EXPECT_EQ(Case.ActiveParameter, Result.activeParameter);
   }
 }
 

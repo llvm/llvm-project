@@ -24,7 +24,8 @@ namespace mlir::spirv {
 constexpr llvm::StringLiteral extTosa{"TOSA.001000.1"};
 
 /// Extension set name for non-semantic graph debug info.
-constexpr llvm::StringLiteral extDebugInfo{"NonSemantic.Graph.DebugInfo.1"};
+constexpr llvm::StringLiteral extGraphDebugInfo{
+    "NonSemantic.Graph.DebugInfo.1"};
 
 /// Instruction opcodes in the NonSemantic.Graph.DebugInfo.1 extended
 /// instruction set.

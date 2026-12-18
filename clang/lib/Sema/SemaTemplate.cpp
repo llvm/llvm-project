@@ -22,7 +22,6 @@
 #include "clang/AST/Mangle.h"
 #include "clang/AST/TemplateName.h"
 #include "clang/AST/Type.h"
-#include "clang/AST/TypeOrdering.h"
 #include "clang/AST/TypeVisitor.h"
 #include "clang/Basic/Builtins.h"
 #include "clang/Basic/DiagnosticSema.h"
@@ -65,37 +64,8 @@ unsigned Sema::getTemplateDepth(Scope *S) const {
   // Each template parameter scope represents one level of template parameter
   // depth.
   for (Scope *TempParamScope = S->getTemplateParamParent(); TempParamScope;
-       TempParamScope = TempParamScope->getParent()->getTemplateParamParent()) {
+       TempParamScope = TempParamScope->getParent()->getTemplateParamParent())
     ++Depth;
-  }
-
-  // Note that there are template parameters with the given depth.
-  auto ParamsAtDepth = [&](unsigned D) { Depth = std::max(Depth, D + 1); };
-
-  // Look for parameters of an enclosing generic lambda. We don't create a
-  // template parameter scope for these.
-  for (FunctionScopeInfo *FSI : getFunctionScopes()) {
-    if (auto *LSI = dyn_cast<LambdaScopeInfo>(FSI)) {
-      if (!LSI->TemplateParams.empty()) {
-        ParamsAtDepth(LSI->AutoTemplateParameterDepth);
-        break;
-      }
-      if (LSI->GLTemplateParameterList) {
-        ParamsAtDepth(LSI->GLTemplateParameterList->getDepth());
-        break;
-      }
-    }
-  }
-
-  // Look for parameters of an enclosing terse function template. We don't
-  // create a template parameter scope for these either.
-  for (const InventedTemplateParameterInfo &Info :
-       getInventedParameterInfos()) {
-    if (!Info.TemplateParams.empty()) {
-      ParamsAtDepth(Info.AutoTemplateParameterDepth);
-      break;
-    }
-  }
 
   return Depth;
 }
@@ -1402,9 +1372,11 @@ bool Sema::RequireStructuralType(QualType T, SourceLocation Loc) {
   while (const CXXRecordDecl *RD = T->getAsCXXRecordDecl()) {
     // All members are required to be public and non-mutable, and can't be of
     // rvalue reference type. Check these conditions first to prefer a "local"
-    // reason over a more distant one.
+    // reason over a more distant one. structural_type only exempts a class
+    // from access checks.
+    bool IgnoreAccess = RD->hasAttr<StructuralTypeAttr>();
     for (const FieldDecl *FD : RD->fields()) {
-      if (FD->getAccess() != AS_public) {
+      if (!IgnoreAccess && FD->getAccess() != AS_public) {
         Diag(FD->getLocation(), diag::note_not_structural_non_public) << T << 0;
         return true;
       }
@@ -1419,9 +1391,9 @@ bool Sema::RequireStructuralType(QualType T, SourceLocation Loc) {
       }
     }
 
-    // All bases are required to be public.
+    // All bases are required to be public, unless structural_type is present.
     for (const auto &BaseSpec : RD->bases()) {
-      if (BaseSpec.getAccessSpecifier() != AS_public) {
+      if (!IgnoreAccess && BaseSpec.getAccessSpecifier() != AS_public) {
         Diag(BaseSpec.getBaseTypeLoc(), diag::note_not_structural_non_public)
             << T << 1;
         return true;
@@ -2250,8 +2222,6 @@ DeclResult Sema::CheckClassTemplate(
   // Add alignment attributes if necessary; these attributes are checked when
   // the ASTContext lays out the structure.
   if (TUK == TagUseKind::Definition && (!SkipBody || !SkipBody->ShouldSkip)) {
-    if (LangOpts.HLSL)
-      NewClass->addAttr(PackedAttr::CreateImplicit(Context));
     AddAlignmentAttributesForRecord(NewClass);
     AddMsStructLayoutForRecord(NewClass);
   }
@@ -3682,49 +3652,16 @@ static Expr *lookThroughRangesV3Condition(Preprocessor &PP, Expr *Cond) {
   return Cond;
 }
 
-namespace {
-
-// A PrinterHelper that prints more helpful diagnostics for some sub-expressions
-// within failing boolean expression, such as substituting template parameters
-// for actual types.
-class FailedBooleanConditionPrinterHelper : public PrinterHelper {
-public:
-  explicit FailedBooleanConditionPrinterHelper(const PrintingPolicy &P)
-      : Policy(P) {}
-
-  bool handledStmt(Stmt *E, raw_ostream &OS) override {
-    const auto *DR = dyn_cast<DeclRefExpr>(E);
-    if (DR && DR->getQualifier()) {
-      // If this is a qualified name, expand the template arguments in nested
-      // qualifiers.
-      DR->getQualifier().print(OS, Policy, true);
-      // Then print the decl itself.
-      const ValueDecl *VD = DR->getDecl();
-      OS << *VD;
-      if (const auto *IV = dyn_cast<VarTemplateSpecializationDecl>(VD)) {
-        // This is a template variable, print the expanded template arguments.
-        printTemplateArgumentList(
-            OS, IV->getTemplateArgs().asArray(), Policy,
-            IV->getSpecializedTemplate()->getTemplateParameters());
-      }
-      return true;
-    }
-    return false;
-  }
-
-private:
-  const PrintingPolicy Policy;
-};
-
-} // end anonymous namespace
-
-std::pair<Expr *, std::string>
-Sema::findFailedBooleanCondition(Expr *Cond) {
+Expr *Sema::findFailedBooleanCondition(Expr *Cond) {
   Cond = lookThroughRangesV3Condition(PP, Cond);
 
   // Separate out all of the terms in a conjunction.
   SmallVector<Expr *, 4> Terms;
   collectConjunctionTerms(Cond, Terms);
+
+  // With a single term there is nothing to narrow, so skip re-evaluating it.
+  if (Terms.size() == 1)
+    return Cond->IgnoreParenImpCasts();
 
   // Determine which term failed.
   Expr *FailedCond = nullptr;
@@ -3751,15 +3688,7 @@ Sema::findFailedBooleanCondition(Expr *Cond) {
   if (!FailedCond)
     FailedCond = Cond->IgnoreParenImpCasts();
 
-  std::string Description;
-  {
-    llvm::raw_string_ostream Out(Description);
-    PrintingPolicy Policy = getPrintingPolicy();
-    Policy.PrintAsCanonical = true;
-    FailedBooleanConditionPrinterHelper Helper(Policy);
-    FailedCond->printPretty(Out, &Helper, Policy, 0, "\n", nullptr);
-  }
-  return { FailedCond, Description };
+  return FailedCond;
 }
 
 static TemplateName
@@ -3911,6 +3840,8 @@ QualType Sema::CheckTemplateIdType(ElaboratedTypeKeyword Keyword,
     if (!AliasTemplate->getDeclContext()->isFileContext())
       SavedContext.emplace(*this, AliasTemplate->getDeclContext());
 
+    // FIXME: Preserve the pattern's type source information during substitution
+    // while respecting underlying type changes made by mode attributes.
     CanonType =
         SubstType(Pattern->getUnderlyingType(), TemplateArgLists,
                   AliasTemplate->getLocation(), AliasTemplate->getDeclName());
@@ -3927,10 +3858,8 @@ QualType Sema::CheckTemplateIdType(ElaboratedTypeKeyword Keyword,
                   diag::err_typename_nested_not_found_enable_if &&
               TemplateArgs[0].getArgument().getKind() ==
                   TemplateArgument::Expression) {
-            Expr *FailedCond;
-            std::string FailedDescription;
-            std::tie(FailedCond, FailedDescription) =
-              findFailedBooleanCondition(TemplateArgs[0].getSourceExpression());
+            Expr *FailedCond = findFailedBooleanCondition(
+                TemplateArgs[0].getSourceExpression());
 
             // Remove the old SFINAE diagnostic.
             PartialDiagnosticAt OldDiag =
@@ -3942,7 +3871,7 @@ QualType Sema::CheckTemplateIdType(ElaboratedTypeKeyword Keyword,
             DeductionInfo->addSFINAEDiagnostic(
                 OldDiag.first,
                 PDiag(diag::err_typename_nested_not_found_requirement)
-                    << FailedDescription << FailedCond->getSourceRange());
+                    << FailedCond << FailedCond->getSourceRange());
           }
         }
       }
@@ -4762,7 +4691,8 @@ Sema::CheckVarTemplateId(VarTemplateDecl *Template, SourceLocation TemplateLoc,
       (void)Result;
     } else {
       Matched.push_back(PartialSpecMatchResult());
-      Matched.back().Partial = Partial;
+      Matched.back().Partial = cast<VarTemplatePartialSpecializationDecl>(
+          Partial->getCanonicalDecl());
       Matched.back().Args = Info.takeSugared();
     }
   }
@@ -5245,13 +5175,17 @@ bool Sema::CheckTemplateTypeArgument(
     // expression; see if maybe it is missing the "typename" keyword.
     CXXScopeSpec SS;
     DeclarationNameInfo NameInfo;
+    TemplateArgument Pattern = Arg;
+    if (Pattern.isPackExpansion())
+      Pattern = Pattern.getPackExpansionPattern();
+    Expr *E = Pattern.getAsExpr();
 
-   if (DependentScopeDeclRefExpr *ArgExpr =
-               dyn_cast<DependentScopeDeclRefExpr>(Arg.getAsExpr())) {
+    if (DependentScopeDeclRefExpr *ArgExpr =
+            dyn_cast<DependentScopeDeclRefExpr>(E)) {
       SS.Adopt(ArgExpr->getQualifierLoc());
       NameInfo = ArgExpr->getNameInfo();
     } else if (CXXDependentScopeMemberExpr *ArgExpr =
-               dyn_cast<CXXDependentScopeMemberExpr>(Arg.getAsExpr())) {
+                   dyn_cast<CXXDependentScopeMemberExpr>(E)) {
       if (ArgExpr->isImplicitAccess()) {
         SS.Adopt(ArgExpr->getQualifierLoc());
         NameInfo = ArgExpr->getMemberNameInfo();
@@ -5282,6 +5216,12 @@ bool Sema::CheckTemplateTypeArgument(
         TL.setElaboratedKeywordLoc(SourceLocation(/*synthesized*/));
         TL.setQualifierLoc(SS.getWithLocInContext(Context));
         TL.setNameLoc(NameInfo.getLoc());
+        if (Arg.isPackExpansion()) {
+          ArgType = Context.getPackExpansionType(ArgType, std::nullopt);
+          PackExpansionTypeLoc TL = TLB.push<PackExpansionTypeLoc>(ArgType);
+          TL.setEllipsisLoc(
+              cast<PackExpansionExpr>(Arg.getAsExpr())->getEllipsisLoc());
+        }
         TSI = TLB.getTypeSourceInfo(Context, ArgType);
 
         // Overwrite our input TemplateArgumentLoc so that we can recover
@@ -5597,6 +5537,22 @@ bool Sema::CheckTemplateArgument(NamedDecl *Param, TemplateArgumentLoc &ArgLoc,
     if (NTTP->isParameterPack() && NTTP->isExpandedParameterPack())
       NTTPType = NTTP->getExpansionType(ArgumentPackIndex);
 
+    // C++26 [dcl.type.auto.deduct]p3:
+    //   If the placeholder-type-specifier is of the form type-constraint_opt
+    //   auto, [...] If E is a value synthesized for a constant template
+    //   parameter of type decltype(auto) ([temp.func.order]), the declaration
+    //   is ill-formed.
+    auto isUndeducedAuto = [](QualType T, bool DecltypeAuto) {
+      const AutoType *AT = T->getContainedAutoType();
+      return AT && AT->isDecltypeAuto() == DecltypeAuto &&
+             AT->getDeducedType().isNull();
+    };
+    if (CTAI.PartialOrdering &&
+        isUndeducedAuto(NTTPType, /*DecltypeAuto=*/false) &&
+        isUndeducedAuto(getTypeOfConstantTemplateParameter(Arg),
+                        /*DecltypeAuto=*/true))
+      return true;
+
     if (NTTPType->isInstantiationDependentType()) {
       // Do substitution on the type of the non-type template parameter.
       InstantiatingTemplate Inst(*this, TemplateLoc, Template, NTTP,
@@ -5851,11 +5807,10 @@ bool Sema::CheckTemplateArgument(NamedDecl *Param, TemplateArgumentLoc &ArgLoc,
 }
 
 /// Diagnose a missing template argument.
-template<typename TemplateParmDecl>
-static bool diagnoseMissingArgument(Sema &S, SourceLocation Loc,
+template <typename TemplateParmDecl>
+static void diagnoseMissingArgument(Sema &S, SourceLocation Loc,
                                     TemplateDecl *TD,
-                                    const TemplateParmDecl *D,
-                                    TemplateArgumentListInfo &Args) {
+                                    const TemplateParmDecl *D) {
   // Dig out the most recent declaration of the template parameter; there may be
   // declarations of the template that are more recent than TD.
   D = cast<TemplateParmDecl>(cast<TemplateDecl>(TD->getMostRecentDecl())
@@ -5870,7 +5825,7 @@ static bool diagnoseMissingArgument(Sema &S, SourceLocation Loc,
                             D->getDefaultArgumentLoc(), Modules,
                             Sema::MissingImportKind::DefaultArgument,
                             /*Recover*/true);
-    return true;
+    return;
   }
 
   // FIXME: If there's a more recent default argument that *is* visible,
@@ -5883,7 +5838,6 @@ static bool diagnoseMissingArgument(Sema &S, SourceLocation Loc,
     << (int)S.getTemplateNameKindForDiagnostics(TemplateName(TD))
     << TD;
   S.NoteTemplateLocation(*TD, Params->getSourceRange());
-  return true;
 }
 
 /// Check that the given template argument list is well-formed
@@ -6159,16 +6113,13 @@ bool Sema::CheckTemplateArgumentList(
 
     if (Arg.getArgument().isNull()) {
       if (!HasDefaultArg) {
-        if (TemplateTypeParmDecl *TTP = dyn_cast<TemplateTypeParmDecl>(*Param))
-          return diagnoseMissingArgument(*this, TemplateLoc, Template, TTP,
-                                         NewArgs);
-        if (NonTypeTemplateParmDecl *NTTP =
-                dyn_cast<NonTypeTemplateParmDecl>(*Param))
-          return diagnoseMissingArgument(*this, TemplateLoc, Template, NTTP,
-                                         NewArgs);
-        return diagnoseMissingArgument(*this, TemplateLoc, Template,
-                                       cast<TemplateTemplateParmDecl>(*Param),
-                                       NewArgs);
+        if (auto *TTP = dyn_cast<TemplateTypeParmDecl>(*Param))
+          diagnoseMissingArgument(*this, TemplateLoc, Template, TTP);
+        else if (auto *NTTP = dyn_cast<NonTypeTemplateParmDecl>(*Param))
+          diagnoseMissingArgument(*this, TemplateLoc, Template, NTTP);
+        else
+          diagnoseMissingArgument(*this, TemplateLoc, Template,
+                                  cast<TemplateTemplateParmDecl>(*Param));
       }
       return true;
     }
@@ -6238,7 +6189,12 @@ bool Sema::CheckTemplateArgumentList(
   if (UpdateArgsWithConversions)
     TemplateArgs = std::move(NewArgs);
 
-  if (!PartialTemplateArgs) {
+  auto EnsureTemplateArgumentListConstraints = [&] {
+    llvm::SmallVector<AssociatedConstraint, 1> AssociatedConstraints;
+    Template->getAssociatedConstraints(AssociatedConstraints);
+    if (AssociatedConstraints.empty())
+      return false;
+
     // Setup the context/ThisScope for the case where we are needing to
     // re-instantiate constraints outside of normal instantiation.
     DeclContext *NewContext = Template->getDeclContext();
@@ -6262,15 +6218,30 @@ bool Sema::CheckTemplateArgumentList(
         /*RelativeToPrimary=*/true,
         /*Pattern=*/nullptr,
         /*ForConceptInstantiation=*/true);
-    if (!isa<ConceptDecl>(Template) &&
-        EnsureTemplateArgumentListConstraints(
-            Template, MLTAL,
-            SourceRange(TemplateLoc, TemplateArgs.getRAngleLoc()))) {
+
+    SourceRange TemplateIDRange(TemplateLoc, TemplateArgs.getRAngleLoc());
+    ConstraintSatisfaction Satisfaction;
+    if (CheckConstraintSatisfaction(Template, AssociatedConstraints, MLTAL,
+                                    TemplateIDRange, Satisfaction) ||
+        !Satisfaction.IsSatisfied) {
+      Diag(TemplateLoc, diag::err_template_arg_list_constraints_not_satisfied)
+          << (int)getTemplateNameKindForDiagnostics(TemplateName(Template))
+          << Template
+          << getTemplateArgumentBindingsText(Template->getTemplateParameters(),
+                                             CTAI.SugaredConverted.data(),
+                                             CTAI.SugaredConverted.size())
+          << TemplateIDRange;
+      DiagnoseUnsatisfiedConstraint(Satisfaction);
       if (ConstraintsNotSatisfied)
         *ConstraintsNotSatisfied = true;
       return true;
     }
-  }
+    return false;
+  };
+
+  if (!PartialTemplateArgs && !isa<ConceptDecl>(Template) &&
+      EnsureTemplateArgumentListConstraints())
+    return true;
 
   return false;
 }
@@ -6390,6 +6361,11 @@ bool UnnamedLocalNoLinkageFinder::VisitExtVectorType(const ExtVectorType* T) {
 
 bool UnnamedLocalNoLinkageFinder::VisitConstantMatrixType(
     const ConstantMatrixType *T) {
+  return Visit(T->getElementType());
+}
+
+bool UnnamedLocalNoLinkageFinder::VisitCooperativeMatrixType(
+    const CooperativeMatrixType *T) {
   return Visit(T->getElementType());
 }
 
@@ -6678,8 +6654,8 @@ isNullPointerValueTemplateArgument(Sema &S, NamedDecl *Param,
     // If our expression has an appropriate type, we've succeeded.
     bool ObjCLifetimeConversion;
     if (S.Context.hasSameUnqualifiedType(Arg->getType(), ParamType) ||
-        S.IsQualificationConversion(Arg->getType(), ParamType, false,
-                                     ObjCLifetimeConversion))
+        S.Context.isQualificationConversion(Arg->getType(), ParamType, false,
+                                            ObjCLifetimeConversion))
       return NPV_NullPointer;
 
     // The types didn't match, but we know we got a null pointer; complain,
@@ -6727,8 +6703,8 @@ CheckTemplateArgumentIsCompatibleWithParameter(Sema &S, NamedDecl *Param,
   bool ObjCLifetimeConversion;
   if (ParamType->isPointerType() &&
       !ParamType->castAs<PointerType>()->getPointeeType()->isFunctionType() &&
-      S.IsQualificationConversion(ArgType, ParamType, false,
-                                  ObjCLifetimeConversion)) {
+      S.Context.isQualificationConversion(ArgType, ParamType, false,
+                                          ObjCLifetimeConversion)) {
     // For pointer-to-object types, qualification conversions are
     // permitted.
   } else {
@@ -7123,9 +7099,9 @@ static bool CheckTemplateArgumentPointerToMember(
     break;
   }
 
-  if (S.IsQualificationConversion(ResultArg->getType(),
-                                  ParamType.getNonReferenceType(), false,
-                                  ObjCLifetimeConversion)) {
+  if (S.Context.isQualificationConversion(ResultArg->getType(),
+                                          ParamType.getNonReferenceType(),
+                                          false, ObjCLifetimeConversion)) {
     ResultArg = S.ImpCastExprToType(ResultArg, ParamType, CK_NoOp,
                                     ResultArg->getValueKind())
                     .get();
@@ -8063,7 +8039,7 @@ ExprResult Sema::BuildExpressionFromDeclTemplateArgument(
   if (!Context.hasSameType(SrcExprType, DestExprType)) {
     CastKind CK;
     if (Context.hasSimilarType(SrcExprType, DestExprType) ||
-        IsFunctionConversion(SrcExprType, DestExprType)) {
+        Context.isFunctionConversion(SrcExprType, DestExprType)) {
       CK = CK_NoOp;
     } else if (ParamType->isVoidPointerType() && SrcExprType->isPointerType()) {
       CK = CK_BitCast;
@@ -8135,18 +8111,6 @@ static Expr *BuildExpressionFromIntegralTemplateArgumentValue(
   return E;
 }
 
-/// Construct a new reflect expression that refers to the given
-/// entity with the given source-location of the reflection operator.
-static ExprResult BuildExpressionFromReflection(Sema &S, const APValue &RV,
-                                                SourceLocation CaretCaretLoc) {
-  // TODO(Reflection): Add support for NamespaceReference, TemplateReference,
-  // and DeclRefExpr.
-  return CXXReflectExpr::Create(
-      S.Context, CaretCaretLoc,
-      static_cast<TypeSourceInfo *>(
-          const_cast<void *>(RV.getReflectionOpaqueOperand())));
-}
-
 static Expr *BuildExpressionFromNonTypeTemplateArgumentValue(
     Sema &S, QualType T, const APValue &Val, SourceLocation Loc) {
   auto MakeInitList = [&](ArrayRef<Expr *> Elts) -> Expr * {
@@ -8212,11 +8176,12 @@ static Expr *BuildExpressionFromNonTypeTemplateArgumentValue(
   case APValue::Indeterminate:
     llvm_unreachable("Unexpected APValue kind.");
   case APValue::LValue:
-  case APValue::MemberPointer: {
+  case APValue::MemberPointer:
+  case APValue::Reflection: {
     // There isn't necessarily a valid equivalent source-level syntax for
     // these; in particular, a naive lowering might violate access control.
-    // So for now we lower to a ConstantExpr holding the value, wrapped around
-    // an OpaqueValueExpr.
+    // So we lower to a ConstantExpr that holds the value and wraps an
+    // OpaqueValueExpr.
     // FIXME: We should have a better representation for this.
     ExprValueKind VK = VK_PRValue;
     if (T->isReferenceType()) {
@@ -8226,8 +8191,6 @@ static Expr *BuildExpressionFromNonTypeTemplateArgumentValue(
     auto *OVE = new (S.Context) OpaqueValueExpr(Loc, T, VK);
     return ConstantExpr::Create(S.Context, OVE, Val);
   }
-  case APValue::Reflection:
-    return BuildExpressionFromReflection(S, Val, Loc).get();
   }
   llvm_unreachable("Unhandled APValue::ValueKind enum");
 }
@@ -9143,8 +9106,6 @@ DeclResult Sema::ActOnClassTemplateSpecialization(
   // Add alignment attributes if necessary; these attributes are checked when
   // the ASTContext lays out the structure.
   if (TUK == TagUseKind::Definition && (!SkipBody || !SkipBody->ShouldSkip)) {
-    if (LangOpts.HLSL)
-      Specialization->addAttr(PackedAttr::CreateImplicit(Context));
     AddAlignmentAttributesForRecord(Specialization);
     AddMsStructLayoutForRecord(Specialization);
   }
@@ -10641,12 +10602,11 @@ Sema::ActOnExplicitInstantiation(Scope *S, SourceLocation ExternLoc,
                false, TypeResult(), /*IsTypeSpecifier*/ false,
                /*IsTemplateParamOrArg*/ false, /*OOK=*/OffsetOfKind::Outside)
           .get();
+  assert(!IsDependent &&
+         "explicit instantiation of dependent name not yet handled");
 
   if (!TagD)
     return true;
-
-  assert(!IsDependent &&
-         "explicit instantiation of dependent name not yet handled");
 
   TagDecl *Tag = cast<TagDecl>(TagD);
   assert(!Tag->isEnum() && "shouldn't see enumerations here");
@@ -11498,17 +11458,18 @@ Sema::CheckTypenameType(ElaboratedTypeKeyword Keyword,
     Expr *Cond = nullptr;
     if (Ctx && isEnableIf(QualifierLoc, II, CondRange, Cond)) {
       // If we have a condition, narrow it down to the specific failed
-      // condition.
-      if (Cond) {
-        Expr *FailedCond;
-        std::string FailedDescription;
-        std::tie(FailedCond, FailedDescription) =
-          findFailedBooleanCondition(Cond);
-
+      // condition, unless an active SFINAETrap will discard the diagnostic
+      // anyway (in which case fall through so EmitDiagnostic still records the
+      // substitution failure).
+      SFINAETrap *Trap = getSFINAEContext();
+      bool DiscardDiag =
+          Trap && (!Trap->getDeductionInfo() ||
+                   Trap->getDeductionInfo()->hasSFINAEDiagnostic());
+      if (Cond && !DiscardDiag) {
+        Expr *FailedCond = findFailedBooleanCondition(Cond);
         Diag(FailedCond->getExprLoc(),
              diag::err_typename_nested_not_found_requirement)
-          << FailedDescription
-          << FailedCond->getSourceRange();
+            << FailedCond << FailedCond->getSourceRange();
         return QualType();
       }
 
@@ -11955,10 +11916,10 @@ private:
       return;
 
     auto From = SD->getSpecializedTemplateOrPartial();
-    if (auto *TD = From.dyn_cast<ClassTemplateDecl *>())
+    if (auto *TD = dyn_cast<ClassTemplateDecl *>(From))
       checkTemplate(TD);
     else if (auto *TD =
-                 From.dyn_cast<ClassTemplatePartialSpecializationDecl *>()) {
+                 dyn_cast<ClassTemplatePartialSpecializationDecl *>(From)) {
       if (!CheckDeclaration(TD))
         diagnose(TD, true);
       checkTemplate(TD);
@@ -11971,10 +11932,10 @@ private:
       return;
 
     auto From = SD->getSpecializedTemplateOrPartial();
-    if (auto *TD = From.dyn_cast<VarTemplateDecl *>())
+    if (auto *TD = dyn_cast<VarTemplateDecl *>(From))
       checkTemplate(TD);
     else if (auto *TD =
-                 From.dyn_cast<VarTemplatePartialSpecializationDecl *>()) {
+                 dyn_cast<VarTemplatePartialSpecializationDecl *>(From)) {
       if (!CheckDeclaration(TD))
         diagnose(TD, true);
       checkTemplate(TD);

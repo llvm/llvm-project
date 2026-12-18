@@ -13,6 +13,7 @@
 #include "lldb/Core/ModuleList.h"
 #include "lldb/Core/PluginInterface.h"
 #include "lldb/Core/SourceLocationSpec.h"
+#include "lldb/Host/Config.h"
 #include "lldb/Symbol/CompilerDecl.h"
 #include "lldb/Symbol/CompilerDeclContext.h"
 #include "lldb/Symbol/CompilerType.h"
@@ -64,16 +65,21 @@ public:
   // Each symbol file can claim to support one or more symbol file abilities.
   // These get returned from SymbolFile::GetAbilities(). These help us to
   // determine which plug-in will be best to load the debug information found
-  // in files.
+  // in files. Symbols is the least-significant bit so a plug-in reporting any
+  // other ability ranks ahead of one reporting only Symbols.
   enum Abilities {
-    CompileUnits = (1u << 0),
-    LineTables = (1u << 1),
-    Functions = (1u << 2),
-    Blocks = (1u << 3),
-    GlobalVariables = (1u << 4),
-    LocalVariables = (1u << 5),
-    VariableTypes = (1u << 6),
-    kAllAbilities = ((1u << 7) - 1u)
+    Symbols = (1u << 0),
+    CompileUnits = (1u << 1),
+    LineTables = (1u << 2),
+    Functions = (1u << 3),
+    Blocks = (1u << 4),
+    GlobalVariables = (1u << 5),
+    LocalVariables = (1u << 6),
+    VariableTypes = (1u << 7),
+    /// All detailed debug-information abilities. Symbols is excluded because
+    /// it describes information from the object file's symbol table.
+    kAllAbilities = CompileUnits | LineTables | Functions | Blocks |
+        GlobalVariables | LocalVariables | VariableTypes
   };
 
   static SymbolFile *FindPlugin(lldb::ObjectFileSP objfile_sp);
@@ -379,7 +385,13 @@ public:
     return {};
   }
 
-  virtual void AddSymbols(Symtab &symtab) {}
+  /// Add symbols from this SymbolFile to the ObjectFile's symbol table, or
+  /// update the symbols already in it.
+  ///
+  /// \return
+  ///     True if any symbol was added or changed, which marks the symbol table
+  ///     with lldb::eSymtabStateSymbolFileAddedSymbols.
+  virtual bool AddOrModifySymbols(Symtab &symtab) { return false; }
 
   /// Notify the SymbolFile that the file addresses in the Sections
   /// for this module have been changed.
@@ -518,14 +530,15 @@ public:
     return {};
   }
 
-  virtual lldb::TypeSP
-  MakeType(lldb::user_id_t uid, ConstString name,
-           std::optional<uint64_t> byte_size, SymbolContextScope *context,
-           lldb::user_id_t encoding_uid,
-           Type::EncodingDataType encoding_uid_type, const Declaration &decl,
-           const CompilerType &compiler_qual_type,
-           Type::ResolveState compiler_type_resolve_state,
-           uint32_t opaque_payload = 0) = 0;
+  virtual lldb::TypeSP MakeType(lldb::user_id_t uid, std::string name,
+                                std::optional<uint64_t> byte_size,
+                                SymbolContextScope *context,
+                                lldb::user_id_t encoding_uid,
+                                Type::EncodingDataType encoding_uid_type,
+                                const Declaration &decl,
+                                const CompilerType &compiler_qual_type,
+                                Type::ResolveState compiler_type_resolve_state,
+                                uint32_t opaque_payload = 0) = 0;
 
   virtual lldb::TypeSP CopyType(const lldb::TypeSP &other_type) = 0;
 
@@ -631,7 +644,7 @@ public:
   /// This function is used to create types that belong to a SymbolFile. The
   /// symbol file will own a strong reference to the type in an internal type
   /// list.
-  lldb::TypeSP MakeType(lldb::user_id_t uid, ConstString name,
+  lldb::TypeSP MakeType(lldb::user_id_t uid, std::string name,
                         std::optional<uint64_t> byte_size,
                         SymbolContextScope *context,
                         lldb::user_id_t encoding_uid,
@@ -640,12 +653,12 @@ public:
                         const CompilerType &compiler_qual_type,
                         Type::ResolveState compiler_type_resolve_state,
                         uint32_t opaque_payload = 0) override {
-     lldb::TypeSP type_sp (new Type(
-         uid, this, name, byte_size, context, encoding_uid,
-         encoding_uid_type, decl, compiler_qual_type,
-         compiler_type_resolve_state, opaque_payload));
-     m_type_list.Insert(type_sp);
-     return type_sp;
+    lldb::TypeSP type_sp(new Type(uid, this, std::move(name), byte_size,
+                                  context, encoding_uid, encoding_uid_type,
+                                  decl, compiler_qual_type,
+                                  compiler_type_resolve_state, opaque_payload));
+    m_type_list.Insert(type_sp);
+    return type_sp;
   }
 
   lldb::TypeSP CopyType(const lldb::TypeSP &other_type) override {

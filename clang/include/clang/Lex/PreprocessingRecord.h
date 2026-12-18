@@ -44,7 +44,7 @@ void *operator new(size_t bytes, clang::PreprocessingRecord &PR,
 
 /// Frees memory allocated in a Clang preprocessing record.
 void operator delete(void *ptr, clang::PreprocessingRecord &PR,
-                     unsigned) noexcept;
+                     unsigned size) noexcept;
 
 namespace clang {
 
@@ -192,7 +192,7 @@ class Token;
     /// The definition of the macro being expanded. May return null if
     /// this is a builtin macro.
     MacroDefinitionRecord *getDefinition() const {
-      return NameOrDef.dyn_cast<MacroDefinitionRecord *>();
+      return dyn_cast<MacroDefinitionRecord *>(NameOrDef);
     }
 
     // Implement isa/cast/dyncast/etc.
@@ -405,7 +405,9 @@ class Token;
     }
 
     /// Deallocate memory in the preprocessing record.
-    void Deallocate(void *Ptr) {}
+    void Deallocate(void *Ptr, size_t Size) {
+      BumpAlloc.Deallocate(Ptr, Size, /*Alignment=*/0);
+    }
 
     size_t getTotalMemory() const;
 
@@ -575,8 +577,8 @@ inline void *operator new(size_t bytes, clang::PreprocessingRecord &PR,
 }
 
 inline void operator delete(void *ptr, clang::PreprocessingRecord &PR,
-                            unsigned) noexcept {
-  PR.Deallocate(ptr);
+                            unsigned size) noexcept {
+  PR.Deallocate(ptr, size);
 }
 
 #endif // LLVM_CLANG_LEX_PREPROCESSINGRECORD_H

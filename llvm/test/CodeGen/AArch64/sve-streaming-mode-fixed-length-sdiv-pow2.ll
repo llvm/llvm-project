@@ -25,17 +25,13 @@ define <4 x i8> @sdiv_v4i8(<4 x i8> %op1) {
 ; NONEON-NOSVE-NEXT:    sxtb w11, w8
 ; NONEON-NOSVE-NEXT:    sxtb w13, w9
 ; NONEON-NOSVE-NEXT:    sxtb w14, w10
-; NONEON-NOSVE-NEXT:    sxtb w15, w12
-; NONEON-NOSVE-NEXT:    ubfx w11, w11, #10, #5
-; NONEON-NOSVE-NEXT:    ubfx w13, w13, #10, #5
-; NONEON-NOSVE-NEXT:    ubfx w14, w14, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w11
-; NONEON-NOSVE-NEXT:    ubfx w11, w15, #10, #5
-; NONEON-NOSVE-NEXT:    add w9, w9, w13
+; NONEON-NOSVE-NEXT:    add w8, w8, w11, lsr #27
+; NONEON-NOSVE-NEXT:    sxtb w11, w12
+; NONEON-NOSVE-NEXT:    add w9, w9, w13, lsr #27
+; NONEON-NOSVE-NEXT:    add w10, w10, w14, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
-; NONEON-NOSVE-NEXT:    add w10, w10, w14
+; NONEON-NOSVE-NEXT:    add w11, w12, w11, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w9, w9
-; NONEON-NOSVE-NEXT:    add w11, w12, w11
 ; NONEON-NOSVE-NEXT:    sxtb w10, w10
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    sxtb w11, w11
@@ -65,50 +61,42 @@ define <8 x i8> @sdiv_v8i8(<8 x i8> %op1) {
 ; NONEON-NOSVE-NEXT:    str d0, [sp, #-16]!
 ; NONEON-NOSVE-NEXT:    .cfi_def_cfa_offset 16
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #7]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #15]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #6]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #14]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #5]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #13]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #4]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #12]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #3]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #11]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #2]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #10]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #1]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #9]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #8]
@@ -131,98 +119,82 @@ define <16 x i8> @sdiv_v16i8(<16 x i8> %op1) {
 ; NONEON-NOSVE-NEXT:    str q0, [sp, #-32]!
 ; NONEON-NOSVE-NEXT:    .cfi_def_cfa_offset 32
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #15]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #31]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #14]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #30]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #13]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #29]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #12]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #28]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #11]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #27]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #10]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #26]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #9]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #25]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #8]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #24]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #7]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #23]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #6]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #22]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #5]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #21]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #4]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #20]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #3]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #19]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #2]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #18]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #1]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #17]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #16]
@@ -249,194 +221,162 @@ define void @sdiv_v32i8(ptr %a) {
 ; NONEON-NOSVE-NEXT:    stp q1, q0, [sp, #-64]!
 ; NONEON-NOSVE-NEXT:    .cfi_def_cfa_offset 64
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #31]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #63]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #30]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #62]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #29]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #61]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #28]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #60]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #27]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #59]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #26]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #58]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #25]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #57]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #24]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #56]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #23]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #55]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #22]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #54]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #21]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #53]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #20]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #52]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #19]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #51]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #18]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #50]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #17]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #49]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #16]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #48]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #15]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #47]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #14]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #46]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #13]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #45]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #12]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #44]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #11]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #43]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #10]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #42]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #9]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #41]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #8]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #40]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #7]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #39]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #6]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #38]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #5]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #37]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #4]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #36]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #3]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #35]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #2]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #34]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp, #1]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #33]
 ; NONEON-NOSVE-NEXT:    ldrsb w8, [sp]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #10, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxtb w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strb w8, [sp, #32]
@@ -465,10 +405,8 @@ define <2 x i16> @sdiv_v2i16(<2 x i16> %op1) {
 ; NONEON-NOSVE-NEXT:    ldp w9, w8, [sp]
 ; NONEON-NOSVE-NEXT:    sxth w10, w8
 ; NONEON-NOSVE-NEXT:    sxth w11, w9
-; NONEON-NOSVE-NEXT:    ubfx w10, w10, #26, #5
-; NONEON-NOSVE-NEXT:    ubfx w11, w11, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w10
-; NONEON-NOSVE-NEXT:    add w9, w9, w11
+; NONEON-NOSVE-NEXT:    add w8, w8, w10, lsr #27
+; NONEON-NOSVE-NEXT:    add w9, w9, w11, lsr #27
 ; NONEON-NOSVE-NEXT:    sbfx w8, w8, #5, #11
 ; NONEON-NOSVE-NEXT:    sbfx w9, w9, #5, #11
 ; NONEON-NOSVE-NEXT:    stp w9, w8, [sp, #8]
@@ -491,26 +429,22 @@ define <4 x i16> @sdiv_v4i16(<4 x i16> %op1) {
 ; NONEON-NOSVE-NEXT:    str d0, [sp, #-16]!
 ; NONEON-NOSVE-NEXT:    .cfi_def_cfa_offset 16
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #6]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #14]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #4]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #12]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #2]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #10]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #8]
@@ -533,50 +467,42 @@ define <8 x i16> @sdiv_v8i16(<8 x i16> %op1) {
 ; NONEON-NOSVE-NEXT:    str q0, [sp, #-32]!
 ; NONEON-NOSVE-NEXT:    .cfi_def_cfa_offset 32
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #14]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #30]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #12]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #28]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #10]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #26]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #8]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #24]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #6]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #22]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #4]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #20]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #2]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #18]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #16]
@@ -603,98 +529,82 @@ define void @sdiv_v16i16(ptr %a) {
 ; NONEON-NOSVE-NEXT:    stp q1, q0, [sp, #-64]!
 ; NONEON-NOSVE-NEXT:    .cfi_def_cfa_offset 64
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #30]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #62]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #28]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #60]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #26]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #58]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #24]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #56]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #22]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #54]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #20]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #52]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #18]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #50]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #16]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #48]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #14]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #46]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #12]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #44]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #10]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #42]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #8]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #40]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #6]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #38]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #4]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #36]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp, #2]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #34]
 ; NONEON-NOSVE-NEXT:    ldrsh w8, [sp]
-; NONEON-NOSVE-NEXT:    ubfx w9, w8, #26, #5
-; NONEON-NOSVE-NEXT:    add w8, w8, w9
+; NONEON-NOSVE-NEXT:    add w8, w8, w8, lsr #27
 ; NONEON-NOSVE-NEXT:    sxth w8, w8
 ; NONEON-NOSVE-NEXT:    lsr w8, w8, #5
 ; NONEON-NOSVE-NEXT:    strh w8, [sp, #32]

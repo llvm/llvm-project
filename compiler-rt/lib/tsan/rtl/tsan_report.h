@@ -106,11 +106,6 @@ struct ReportMutex {
   ReportStack* stack = nullptr;
 };
 
-struct AddedLocationAddr {
-  uptr addr = 0;
-  usize locs_idx = 0;
-};
-
 struct AddedStack {
   StackTrace stack_trace;
   bool suppressable = false;
@@ -124,7 +119,7 @@ class ReportDesc {
   Vector<AddedStack> added_stacks;
   Vector<ReportMop*> mops;
   Vector<ReportLocation*> locs;
-  Vector<AddedLocationAddr> added_location_addrs;
+  Vector<uptr> loc_addrs;
   Vector<ReportMutex*> mutexes;
   Vector<ReportThread*> threads;
   Vector<Tid> unique_tids;
@@ -141,9 +136,13 @@ class ReportDesc {
   void operator = (const ReportDesc&);
 };
 
-// Format and output the report to the console/log. No additional logic.
+// Format and output the report to the console/log, and notify ReportReceiver.
 void PrintReport(const ReportDesc *rep);
 void PrintStack(const ReportStack *stack);
+#if !SANITIZER_GO
+// Short kebab-case name of the report type. Defined in tsan_debugging.cpp.
+const char* ReportTypeDescription(ReportType typ);
+#endif
 
 }  // namespace __tsan
 
