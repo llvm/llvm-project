@@ -34,30 +34,30 @@ exit:
   ret void
 }
 
-; FIXME: Anchor the pointer IV at the vector store so it needs no address add.
+; Anchor the pointer IV at the vector store so it needs no address add.
 define void @mixed_offset(ptr noundef %p) {
 ; CHECK-LABEL: mixed_offset:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    lui a1, 16
-; CHECK-NEXT:    li a2, 1023
-; CHECK-NEXT:    addi a1, a1, -1584
+; CHECK-NEXT:    lui a2, 16
+; CHECK-NEXT:    addi a1, a0, 24
+; CHECK-NEXT:    addi a2, a2, -1560
+; CHECK-NEXT:    li a3, 1023
 ; CHECK-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
 ; CHECK-NEXT:    vmv.v.i v8, 0
-; CHECK-NEXT:    add a1, a0, a1
-; CHECK-NEXT:    slli a2, a2, 52
+; CHECK-NEXT:    add a0, a0, a2
+; CHECK-NEXT:    slli a2, a3, 52
 ; CHECK-NEXT:    li a3, 1
 ; CHECK-NEXT:    lui a4, 2049
 ; CHECK-NEXT:    slli a3, a3, 62
 ; CHECK-NEXT:    slli a4, a4, 39
 ; CHECK-NEXT:  .LBB1_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    sd a2, 0(a0)
-; CHECK-NEXT:    sd a3, 8(a0)
-; CHECK-NEXT:    sd a4, 16(a0)
-; CHECK-NEXT:    addi a5, a0, 24
-; CHECK-NEXT:    addi a0, a0, 56
-; CHECK-NEXT:    vse64.v v8, (a5)
-; CHECK-NEXT:    bne a0, a1, .LBB1_1
+; CHECK-NEXT:    sd a2, -24(a1)
+; CHECK-NEXT:    sd a3, -16(a1)
+; CHECK-NEXT:    sd a4, -8(a1)
+; CHECK-NEXT:    vse64.v v8, (a1)
+; CHECK-NEXT:    addi a1, a1, 56
+; CHECK-NEXT:    bne a1, a0, .LBB1_1
 ; CHECK-NEXT:  # %bb.2: # %exit
 ; CHECK-NEXT:    ret
 entry:

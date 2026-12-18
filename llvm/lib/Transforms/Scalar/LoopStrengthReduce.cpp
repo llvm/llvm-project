@@ -2615,6 +2615,34 @@ IVStrideUse *LSRInstance::OptimizeIndexedLoopExit(ICmpInst *Cond,
   if (UseIndex && IsEquality)
     return &CondUse;
 
+  // Let LSR choose the pointer IV's base when direct and displaced accesses
+  // share it and an unconditional displaced access cannot fold its offset.
+  if (!UseIndex && NumGEPs == 1 && any_of(Addr->users(), [&](User *U) {
+        auto *MemI = cast<Instruction>(U);
+        return L->contains(MemI) && isAddressUse(TTI, MemI, Addr);
+      }))
+    for (User *U : Addr->users()) {
+      auto *OffsetGEP = dyn_cast<GetElementPtrInst>(U);
+      if (!OffsetGEP || OffsetGEP->getPointerOperand() != Addr)
+        continue;
+      APInt Offset(DL.getIndexTypeSizeInBits(OffsetGEP->getType()), 0);
+      if (!OffsetGEP->accumulateConstantOffset(DL, Offset) || Offset.isZero() ||
+          !Offset.isSignedIntN(64))
+        continue;
+      for (User *Access : OffsetGEP->users()) {
+        auto *MemI = cast<Instruction>(Access);
+        if (!L->contains(MemI) || !DT.dominates(MemI, Br) ||
+            !isAddressUse(TTI, MemI, OffsetGEP))
+          continue;
+        MemAccessTy AccessTy = getAccessType(TTI, MemI, OffsetGEP);
+        if (!TTI.isLegalAddressingMode(AccessTy.MemTy, /*BaseGV=*/nullptr,
+                                       Offset.getSExtValue(),
+                                       /*HasBaseReg=*/true,
+                                       /*Scale=*/0, AccessTy.AddrSpace, MemI))
+          return &CondUse;
+      }
+    }
+
   Type *ElemTy = Addr->getSourceElementType();
   uint64_t Size = DL.getTypeAllocSize(ElemTy).getFixedValue();
   const SCEV *Count = nullptr;
