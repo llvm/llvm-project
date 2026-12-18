@@ -1671,8 +1671,8 @@ AArch64TargetInfo::convertConstraint(const char *&Constraint) const {
   case 'r':
     if (Constraint[1] != 'Z')
       return TargetInfo::convertConstraint(Constraint);
-    // "rZ" is a two-character constraint; add "^" hint for later parsing.
-    R = "^rZ";
+    // Two-character constraint; add "^" hint for later parsing.
+    R = std::string("^") + std::string(Constraint, 2);
     Constraint += 1;
     break;
   case 'U': // Three-character constraint; add "@3" hint for later parsing.

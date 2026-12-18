@@ -1700,11 +1700,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - `__ARM_SIZEOF_WCHAR_T` now matches the size of `wchar_t`. It was 4 on Arm and
   AArch64 Windows, where `wchar_t` is 2 bytes.
 
-- On AArch64, a constant zero operand of the `rZ` inline assembly constraint is
-  now passed in the zero register (`wzr` or `xzr`) when optimizing, as GCC does,
-  instead of being materialized in a general-purpose register. The assembly
-  template must therefore accept the zero register for such an operand.
-  (#GH162567)
+- Added support for the `rZ` inline assembly constraint on AArch64. (#GH162567)
 
 #### Android Support
 

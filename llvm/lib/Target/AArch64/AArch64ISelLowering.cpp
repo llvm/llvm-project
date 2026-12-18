@@ -14654,26 +14654,26 @@ AArch64TargetLowering::getSingleConstraintMatchWeight(
   case 'z':
     weight = CW_Constant;
     break;
-  case 'r':
-    weight = TargetLowering::getSingleConstraintMatchWeight(info, constraint);
-    // Unlike 'r', "rZ" stays a valid alternative for non-integer operands, as
-    // it was when 'r' and 'Z' were matched as separate constraint codes.
-    if (weight == CW_Invalid && StringRef(constraint) == "rZ")
-      weight = CW_Default;
-    break;
   case 'U':
     if (parsePredicateConstraint(constraint) ||
         parseReducedGprConstraint(constraint))
       weight = CW_Register;
     break;
   }
+  // Unlike 'r', "rZ" remains a valid alternative for non-integer operands,
+  // matching the weight of the separate constraint codes 'r' and 'Z'.
+  if (weight == CW_Invalid && StringRef(constraint) == "rZ")
+    weight = CW_Default;
   return weight;
 }
 
 std::pair<unsigned, const TargetRegisterClass *>
 AArch64TargetLowering::getRegForInlineAsmConstraint(
     const TargetRegisterInfo *TRI, StringRef Constraint, MVT VT) const {
-  if (Constraint.size() == 1) {
+  // "rZ" is 'r' with the zero register added to the register class, so that a
+  // constant zero operand can be coalesced into WZR/XZR.
+  const bool AllowZR = Constraint == "rZ";
+  if (Constraint.size() == 1 || AllowZR) {
     switch (Constraint[0]) {
     case 'r':
       if (VT.isScalableVector())
@@ -14685,8 +14685,10 @@ AArch64TargetLowering::getRegForInlineAsmConstraint(
       if (Subtarget->hasLS64() && VT.getSizeInBits() == 512)
         return std::make_pair(0U, &AArch64::GPR64x8ClassRegClass);
       if (VT.getFixedSizeInBits() == 64)
-        return std::make_pair(0U, &AArch64::GPR64commonRegClass);
-      return std::make_pair(0U, &AArch64::GPR32commonRegClass);
+        return std::make_pair(0U, AllowZR ? &AArch64::GPR64RegClass
+                                          : &AArch64::GPR64commonRegClass);
+      return std::make_pair(0U, AllowZR ? &AArch64::GPR32RegClass
+                                        : &AArch64::GPR32commonRegClass);
     case 'w': {
       if (!Subtarget->hasFPARMv8())
         break;
@@ -14770,17 +14772,6 @@ AArch64TargetLowering::getRegForInlineAsmConstraint(
     if (const auto RGC = parseReducedGprConstraint(Constraint))
       if (const auto *RegClass = getReducedGprRegisterClass(*RGC, VT))
         return std::make_pair(0U, RegClass);
-
-    // Like 'r', but the register class includes the zero register so that a
-    // constant zero operand can be coalesced into WZR/XZR.
-    if (Constraint == "rZ") {
-      auto Res = getRegForInlineAsmConstraint(TRI, "r", VT);
-      if (Res.second == &AArch64::GPR64commonRegClass)
-        Res.second = &AArch64::GPR64RegClass;
-      else if (Res.second == &AArch64::GPR32commonRegClass)
-        Res.second = &AArch64::GPR32RegClass;
-      return Res;
-    }
   }
   if (StringRef("{cc}").equals_insensitive(Constraint) ||
       parseConstraintCode(Constraint) != AArch64CC::Invalid)
