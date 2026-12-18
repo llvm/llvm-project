@@ -3891,7 +3891,7 @@ mlir::LogicalResult cir::FuncOp::verify() {
   }
 
   llvm::SmallDenseSet<cir::LabelAttr, 16> labels;
-  llvm::SmallDenseSet<cir::LabelAttr, 16> gotos;
+  llvm::SmallVector<cir::GotoOp> gotos;
   llvm::SmallDenseSet<cir::LabelAttr, 16> blockAddresses;
   bool invalidBlockAddress = false;
   mlir::WalkResult walk = getOperation()->walk([&](mlir::Operation *op) {
@@ -3901,7 +3901,7 @@ mlir::LogicalResult cir::FuncOp::verify() {
         return mlir::WalkResult::interrupt();
       }
     } else if (auto goTo = dyn_cast<cir::GotoOp>(op)) {
-      gotos.insert(goTo.getLabel());
+      gotos.push_back(goTo);
     } else {
       // Block addresses in cir.block_address and in cir.const attributes.
       cir::walkBlockAddressLabels(
@@ -3919,8 +3919,11 @@ mlir::LogicalResult cir::FuncOp::verify() {
   if (invalidBlockAddress)
     return emitOpError() << "blockaddress references a different function";
 
-  if (!llvm::set_is_subset(gotos, labels))
-    return emitOpError() << "goto/label mismatch";
+  for (cir::GotoOp goTo : gotos) {
+    if (!labels.contains(goTo.getLabel()))
+      return goTo.emitOpError()
+             << "references a missing label " << goTo.getLabel().getName();
+  }
 
   if (!llvm::set_is_subset(blockAddresses, labels))
     return emitOpError()
