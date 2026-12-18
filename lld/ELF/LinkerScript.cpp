@@ -509,6 +509,35 @@ bool LinkerScript::shouldKeep(InputSection *s) {
   return false;
 }
 
+static bool matchesLTOSection(const InputSectionDescription &isd,
+                              StringRef name, const InputFile &file) {
+  for (const SectionPattern &pat : isd.sectionPatterns)
+    if (pat.sectionPat.match(name) && isd.matchesFile(file) &&
+        !pat.excludesFile(file))
+      return true;
+  return false;
+}
+
+bool LinkerScript::shouldKeep(StringRef name, InputFile *file) {
+  // FIXME: Also check flags? Need to synthesize.
+  for (InputSectionDescription *id : keptSections) {
+    if (id->classRef.empty()) {
+      if (matchesLTOSection(*id, name, *file))
+        return true;
+      continue;
+    }
+
+    SectionClassDesc *scd =
+        sectionClasses.lookup(CachedHashStringRef(id->classRef));
+    if (!scd)
+      continue;
+    for (InputSectionDescription *classId : scd->commands)
+      if (matchesLTOSection(*classId, name, *file))
+        return true;
+  }
+  return false;
+}
+
 // A helper function for the SORT() command.
 static bool matchConstraints(ArrayRef<InputSection *> sections,
                              ConstraintKind kind) {
@@ -576,6 +605,46 @@ static void sortInputSections(Ctx &ctx, MutableArrayRef<InputSection *> vec,
   sortSections(vec, outer);
 }
 
+StringRef LinkerScript::mapLTOSectionName(StringRef inputSection,
+                                          InputFile *file) {
+  for (auto *cmd : sectionCommands) {
+    if (auto *os = dyn_cast<OutputDesc>(cmd)) {
+      for (auto *innercmd : os->osec.commands) {
+        if (auto *isd = dyn_cast<InputSectionDescription>(innercmd)) {
+          if (isd->classRef.empty()) {
+            if (matchesLTOSection(*isd, inputSection, *file))
+              return os->osec.name;
+          } else if (SectionClassDesc *scd = sectionClasses.lookup(
+                         CachedHashStringRef(isd->classRef))) {
+            for (InputSectionDescription *classIsd : scd->commands)
+              if (matchesLTOSection(*classIsd, inputSection, *file))
+                return os->osec.name;
+          }
+        }
+      }
+    }
+  }
+  return "";
+}
+
+// When LTO with linker scripts is enabled, parse out the original section
+// and file names.  The convention is the original section name, then "^^",
+// then the filename.
+std::pair<StringRef, const InputFile *>
+LinkerScript::getSectionNameAndFile(const InputSection &sec) const {
+  StringRef name = sec.name();
+  const InputFile *file = sec.file;
+  if (ctx.arg.ltoLinkerScripts) {
+    auto splitSectionName = name.split("^^");
+    if (StringRef filename = splitSectionName.second; !filename.empty())
+      if (const InputFile *ltoFile = ltoInputFileMapping.lookup(filename)) {
+        name = splitSectionName.first;
+        file = ltoFile;
+      }
+  }
+  return {name, file};
+}
+
 // Compute and remember which sections the InputSectionDescription matches.
 SmallVector<InputSection *, 0>
 LinkerScript::computeInputSections(const InputSectionDescription *cmd,
@@ -632,11 +701,12 @@ LinkerScript::computeInputSections(const InputSectionDescription *cmd,
         if (sec->getRelocatedSection())
           continue;
 
+        auto [sectionName, sectionFile] = getSectionNameAndFile(*sec);
         // Check the name early to improve performance in the common case.
-        if (!cands && !pat.sectionPat.match(sec->name()))
+        if (!cands && !pat.sectionPat.match(sectionName))
           continue;
 
-        if (!cmd->matchesFile(*sec->file) || pat.excludesFile(*sec->file) ||
+        if (!cmd->matchesFile(*sectionFile) || pat.excludesFile(*sectionFile) ||
             !flagsMatch(sec))
           continue;
 
@@ -807,9 +877,10 @@ void LinkerScript::collectSectionCandidates() {
   for (auto [i, sec] : llvm::enumerate(ctx.inputSections)) {
     if (!sec->isLive())
       continue;
-    for (auto &[prefix, pats] : matchers.find_prefixes(sec->name()))
+    StringRef sectionName = getSectionNameAndFile(*sec).first;
+    for (auto &[prefix, pats] : matchers.find_prefixes(sectionName))
       for (auto [pat, p] : pats)
-        if (p->match(sec->name()))
+        if (p->match(sectionName))
           candidates[pat].push_back(i);
   }
 }
