@@ -34,15 +34,15 @@ struct NullTerminatedHaystack {
   static constexpr size_t STEADY_CHUNK_SIZE = 2048;
   static constexpr size_t GROWTH_THRESHOLD = 1024;
 
-  const char *base;
-  size_t avail;
+  cpp::span<const unsigned char> known;
   bool at_end;
 
-  LIBC_INLINE explicit NullTerminatedHaystack(const char *haystack,
+  LIBC_INLINE explicit NullTerminatedHaystack(const unsigned char *haystack,
                                               size_t initial_avail)
-      : base(haystack), avail(initial_avail), at_end(false) {}
+      : known(haystack, initial_avail), at_end(false) {}
 
   LIBC_INLINE bool ensure(size_t pos, size_t needle_len) {
+    size_t avail = known.size();
     if (pos <= avail && needle_len <= avail - pos)
       return true;
     if (at_end)
@@ -52,12 +52,18 @@ struct NullTerminatedHaystack {
     size_t base_chunk =
         (avail < GROWTH_THRESHOLD) ? INITIAL_CHUNK_SIZE : STEADY_CHUNK_SIZE;
     size_t chunk = cpp::max(need, base_chunk);
-    size_t got = internal::strnlen(base + avail, chunk);
+    size_t got = internal::strnlen(
+        reinterpret_cast<const char *>(known.data() + avail), chunk);
     avail += got;
+    known = cpp::span<const unsigned char>(known.data(), avail);
     if (got < chunk)
       at_end = true;
     return pos <= avail && needle_len <= avail - pos;
   }
+
+  LIBC_INLINE unsigned char operator[](size_t idx) const { return known[idx]; }
+
+  LIBC_INLINE const unsigned char *data() const { return known.data(); }
 };
 
 } // namespace internal
@@ -119,9 +125,7 @@ LIBC_INLINE char *inline_strstr(const char *haystack, const char *needle,
   }
 
   return reinterpret_cast<char *>(internal::two_way_search(
-      h,
-      internal::NullTerminatedHaystack(reinterpret_cast<const char *>(h),
-                                       needle_len),
+      internal::NullTerminatedHaystack(h, needle_len),
       cpp::span<const unsigned char>(
           reinterpret_cast<const unsigned char *>(needle), needle_len),
       canon));

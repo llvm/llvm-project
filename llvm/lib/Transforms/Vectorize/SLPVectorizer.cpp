@@ -19918,7 +19918,8 @@ InstructionCost BoUpSLP::getSpillCost() {
         UserTE->isGather())
       continue;
     Instruction *Use;
-    if (UserTE->hasState() && UserTE->getOpcode() == Instruction::PHI)
+    if (UserTE->State == TreeEntry::Vectorize &&
+        UserTE->getOpcode() == Instruction::PHI)
       Use = cast<PHINode>(UserTE->getMainOp())
                 ->getIncomingBlock(TEPtr->UserTreeIndex.EdgeIdx)
                 ->getTerminator();

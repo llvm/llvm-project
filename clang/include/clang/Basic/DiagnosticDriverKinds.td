@@ -506,6 +506,11 @@ def warn_drv_preprocessed_input_file_unused : Warning<
 def warn_drv_unused_argument : Warning<
   "argument unused during compilation: '%0'">,
   InGroup<UnusedCommandLineArgument>;
+def warn_drv_xarch_intel_gpu : Warning<
+  "'-Xarch_%0' has no effect: device code for '%0' is compiled as part of "
+  "IGCA target '%1'; use '-Xarch_%1', which applies to every GPU of that "
+  "target">,
+  InGroup<UnusedCommandLineArgument>;
 def warn_drv_unused_x : Warning<
   "'-x %0' after last input file has no effect">,
   InGroup<UnusedCommandLineArgument>;

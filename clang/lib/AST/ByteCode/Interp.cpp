@@ -1100,9 +1100,9 @@ bool CheckStore(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
       return false;
     return false;
   }
-  if (!WillBeActivated && !CheckLifetime(S, OpPC, P.getLifetime(), B, AK))
-    return false;
   if (!CheckRange(S, OpPC, Ptr, AK))
+    return false;
+  if (!WillBeActivated && !CheckLifetime(S, OpPC, P.getLifetime(), B, AK))
     return false;
   if (!CheckActive(S, OpPC, P, AK, WillBeActivated))
     return false;

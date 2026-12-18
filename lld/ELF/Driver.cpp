@@ -97,7 +97,10 @@ ELFSyncStream elf::InternalErr(Ctx &ctx, const uint8_t *buf) {
   return s;
 }
 
-Ctx::Ctx() : driver(*this) {}
+Ctx::Ctx() : driver(*this) {
+  discardedSec =
+      make<InputSection>(nullptr, "", 0, 0, 0, 0, ArrayRef<uint8_t>());
+}
 
 llvm::raw_fd_ostream Ctx::openAuxiliaryFile(llvm::StringRef filename,
                                             std::error_code &ec) {
@@ -3503,7 +3506,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     // Aggregate all input sections into one place.
     for (InputFile *f : ctx.objectFiles) {
       for (InputSectionBase *s : f->getSections()) {
-        if (!s || s == &InputSection::discarded)
+        if (!s || s == ctx.discardedSec)
           continue;
         if (LLVM_UNLIKELY(isa<EhInputSection>(s)))
           ctx.ehInputSections.push_back(cast<EhInputSection>(s));

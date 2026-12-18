@@ -459,15 +459,10 @@ void SCEVUnknown::deleted() {
   setValPtr(nullptr);
 }
 
-void SCEVUnknown::allUsesReplacedWith(Value *New) {
-  // Clear this SCEVUnknown from various maps.
+void SCEVUnknown::allUsesReplacedWith(Value *) {
+  // RAUW does not delete the original value, so keep referring to it and only
+  // drop cached results that depend on this SCEVUnknown.
   SE->forgetMemoizedResults({this});
-
-  // Remove this SCEVUnknown from the uniquing map.
-  SE->UniqueSCEVs.erase(this);
-
-  // Replace the value pointer in case someone is still using this SCEVUnknown.
-  setValPtr(New);
 }
 
 //===----------------------------------------------------------------------===//
@@ -8619,10 +8614,9 @@ void ScalarEvolution::forgetValues(ArrayRef<Value *> Values) {
   SmallVector<Instruction *, 16> Worklist;
   SmallPtrSet<Instruction *, 8> Visited;
   SmallVector<SCEVUse, 8> ToForget;
-  for (Value *V : Values)
-    if (auto *I = dyn_cast<Instruction>(V))
-      if (Visited.insert(I).second)
-        Worklist.push_back(I);
+  for (auto *I : make_isa_range<Instruction>(Values))
+    if (Visited.insert(I).second)
+      Worklist.push_back(I);
   visitAndClearUsers(Worklist, Visited, ToForget);
 
   forgetMemoizedResults(ToForget);
@@ -15186,11 +15180,11 @@ public:
   const SCEV *visitUnknown(const SCEVUnknown *Expr) {
     if (Pred) {
       if (auto *U = dyn_cast<SCEVUnionPredicate>(Pred)) {
-        for (const auto *Pred : U->getPredicates())
-          if (const auto *IPred = dyn_cast<SCEVComparePredicate>(Pred))
-            if (IPred->getLHS() == Expr &&
-                IPred->getPredicate() == ICmpInst::ICMP_EQ)
-              return IPred->getRHS();
+        for (const auto *IPred :
+             make_isa_range<SCEVComparePredicate>(U->getPredicates()))
+          if (IPred->getLHS() == Expr &&
+              IPred->getPredicate() == ICmpInst::ICMP_EQ)
+            return IPred->getRHS();
       } else if (const auto *IPred = dyn_cast<SCEVComparePredicate>(Pred)) {
         if (IPred->getLHS() == Expr &&
             IPred->getPredicate() == ICmpInst::ICMP_EQ)
@@ -16222,10 +16216,12 @@ void ScalarEvolution::LoopGuards::collectFromBlock(
   Guards.PreserveNSW = true;
   for (const SCEV *Expr : ExprsToRewrite) {
     const SCEV *RewriteTo = Guards.RewriteMap[Expr];
+    ConstantRange URange = SE.getUnsignedRange(Expr);
     Guards.PreserveNUW &=
-        SE.getUnsignedRange(Expr).contains(SE.getUnsignedRange(RewriteTo));
+        URange.isFullSet() || URange.contains(SE.getUnsignedRange(RewriteTo));
+    ConstantRange SRange = SE.getSignedRange(Expr);
     Guards.PreserveNSW &=
-        SE.getSignedRange(Expr).contains(SE.getSignedRange(RewriteTo));
+        SRange.isFullSet() || SRange.contains(SE.getSignedRange(RewriteTo));
   }
 
   // Now that all rewrite information is collect, rewrite the collected
