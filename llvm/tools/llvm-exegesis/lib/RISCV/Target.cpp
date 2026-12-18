@@ -734,7 +734,8 @@ public:
   generateInstructionVariants(const Instruction &Instr,
                               unsigned MaxConfigsPerOpcode) const override;
 
-  unsigned getStackScratchSpaceBytes() const override;
+  unsigned getStackScratchSpaceBytes(ArrayRef<MCInst> Instructions,
+                                     const MCInstrInfo &MII) const override;
 
   void addTargetSpecificPasses(PassManagerBase &PM) const override {
     // Turn AVL operand of physical registers into virtual registers.
@@ -871,11 +872,16 @@ ExegesisRISCVTarget::generateInstructionVariants(
   return {IT};
 }
 
-unsigned ExegesisRISCVTarget::getStackScratchSpaceBytes() const {
-  // The largest offset a stack-pointer-relative compressed access can encode
-  // is 504 (C_SDSP, uimm9_lsb000), so reserving 512 bytes keeps every such
-  // access inside the frame whatever offset the generator picks.
-  return 512;
+unsigned
+ExegesisRISCVTarget::getStackScratchSpaceBytes(ArrayRef<MCInst> Instructions,
+                                               const MCInstrInfo &MII) const {
+  // C_SDSP can store eight bytes at an offset of up to 504 bytes from SP.
+  for (const MCInst &Inst : Instructions)
+    for (const MCOperandInfo &Op : MII.get(Inst.getOpcode()).operands())
+      if (Op.OperandType == MCOI::OPERAND_MEMORY &&
+          Op.RegClass == RISCV::SPRegClassID)
+        return 512;
+  return 0;
 }
 
 } // anonymous namespace

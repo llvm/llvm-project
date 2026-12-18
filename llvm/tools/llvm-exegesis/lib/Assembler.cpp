@@ -274,10 +274,9 @@ Error assembleToStream(const ExegesisTarget &ET,
   auto &Properties = MF.getProperties();
   Properties.setNoVRegs().resetIsSSA().setNoPHIs();
 
-  // Reserve stack space for memory operands whose base register is fixed to
-  // the stack pointer, so they address the snippet's own frame rather than the
-  // caller's.
-  if (unsigned ScratchBytes = ET.getStackScratchSpaceBytes())
+  // Keep stack-relative accesses within the snippet's own frame.
+  if (unsigned ScratchBytes =
+          ET.getStackScratchSpaceBytes(Key.Instructions, *TM->getMCInstrInfo()))
     MF.getFrameInfo().CreateStackObject(ScratchBytes, Align(16),
                                         /*isSpillSlot=*/false);
 

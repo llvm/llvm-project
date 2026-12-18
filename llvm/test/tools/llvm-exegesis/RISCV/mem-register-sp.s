@@ -1,92 +1,52 @@
-# RUN: llvm-exegesis -mode=latency --benchmark-phase=assemble-measured-code -opcode-name=C_LWSP --min-instructions=100000 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv32-unknown-linux-gnu --mcpu=generic --repetition-mode=loop --loop-body-size=100 \
-# RUN:   -mattr=+c
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-LOAD-ASM --implicit-check-not='x2, x10'
+# DEFINE: %{assemble} = llvm-exegesis --benchmark-phase=assemble-measured-code --mcpu=generic
+# DEFINE: %{throughput} = %{assemble} --mode=inverse_throughput --min-instructions=100 \
+# DEFINE:     --repetition-mode=loop --loop-body-size=100 --dump-object-to-disk=%t.o
+# DEFINE: %{dump} = llvm-objdump -M numeric -d %t.o
+# DEFINE: %{check} = FileCheck %s --implicit-check-not='x2, x10'
 
-# RUN: llvm-exegesis -mode=latency --benchmark-phase=assemble-measured-code -opcode-name=C_LWSP --min-instructions=100000 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv32-unknown-linux-gnu --mcpu=generic --repetition-mode=loop --loop-body-size=100 \
-# RUN:   -mattr=+c --mode=inverse_throughput
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-LOAD-ASM --implicit-check-not='x2, x10'
+# RUN: %{assemble} --mode=latency -mtriple=riscv32 -mattr=+c -opcode-name=C_LWSP 2>&1 | \
+# RUN:     FileCheck %s --check-prefix=RV32
 
-# RUN: llvm-exegesis -mode=latency --benchmark-phase=assemble-measured-code -opcode-name=C_LWSP --min-instructions=100000 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv64-unknown-linux-gnu --mcpu=generic --repetition-mode=loop --loop-body-size=100 \
-# RUN:   -mattr=+c
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-LOAD-ASM --implicit-check-not='x2, x10'
+RV32: C_LWSP: No strategy found to make the execution serial
 
-# RUN: llvm-exegesis -mode=latency --benchmark-phase=assemble-measured-code -opcode-name=C_LDSP --min-instructions=100000 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv64-unknown-linux-gnu --mcpu=generic --repetition-mode=loop --loop-body-size=100 \
-# RUN:   -mattr=+c
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-LOAD-ASM --implicit-check-not='x2, x10'
+# Ordinary loads can still form a dependency chain through the scratch buffer.
+# RUN: %{assemble} --mode=latency -mtriple=riscv64 -opcode-name=LD --dump-object-to-disk=%t.o
+# RUN: %{dump} | FileCheck %s --check-prefix=SCRATCH --implicit-check-not='addi x2, x2,'
 
-# RUN: llvm-exegesis -mode=latency --benchmark-phase=assemble-measured-code -opcode-name=C_SWSP --min-instructions=100000 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv32-unknown-linux-gnu --mcpu=generic --repetition-mode=loop --loop-body-size=100 \
-# RUN:   -mattr=+c --mode=inverse_throughput
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-STORE-ASM --implicit-check-not='x2, x10'
+SCRATCH: ld x10, 0x0(x10)
 
-# RUN: llvm-exegesis -mode=latency --benchmark-phase=assemble-measured-code -opcode-name=C_SDSP --min-instructions=100000 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv64-unknown-linux-gnu --mcpu=generic --repetition-mode=loop --loop-body-size=100 \
-# RUN:   -mattr=+c --mode=inverse_throughput
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-STORE-ASM --implicit-check-not='x2, x10'
+# Throughput snippets use SP as the base without clobbering it.
+# RUN: %{throughput} -mtriple=riscv32 -mattr=+c -opcode-name=C_LWSP
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,LW
+# RUN: %{throughput} -mtriple=riscv64 -mattr=+c -opcode-name=C_LWSP
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,LW
+# RUN: %{throughput} -mtriple=riscv64 -mattr=+c -opcode-name=C_LDSP
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,LD
+# RUN: %{throughput} -mtriple=riscv32 -mattr=+c -opcode-name=C_SWSP
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,SW
+# RUN: %{throughput} -mtriple=riscv64 -mattr=+c -opcode-name=C_SDSP
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,SD
+# RUN: %{throughput} -mtriple=riscv32 -mattr=+c,+f -opcode-name=C_FLWSP
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,FLW
+# RUN: %{throughput} -mtriple=riscv64 -mattr=+c,+d -opcode-name=C_FLDSP
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,FLD
+# RUN: %{throughput} -mtriple=riscv32 -mattr=+c,+f -opcode-name=C_FSWSP
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,FSW
+# RUN: %{throughput} -mtriple=riscv64 -mattr=+c,+d -opcode-name=C_FSDSP
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,FSD
+# RUN: %{throughput} -mtriple=riscv32 -mattr=+c,+zfinx -opcode-name=C_LWSP_INX
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,LW
+# RUN: %{throughput} -mtriple=riscv32 -mattr=+c,+zfinx -opcode-name=C_SWSP_INX
+# RUN: %{dump} | %{check} --check-prefixes=FRAME,SW
 
-# The floating-point and Zfinx stack-pointer-relative forms are pinned to X2
-# by the very same encoding rule, so they must be handled without being
-# enumerated one by one.
-
-# RUN: llvm-exegesis --benchmark-phase=assemble-measured-code -opcode-name=C_FLWSP --min-instructions=100 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv32-unknown-linux-gnu --mcpu=generic --repetition-mode=loop \
-# RUN:   --loop-body-size=100 -mattr=+c,+f --mode=inverse_throughput
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-FLOAD-ASM --implicit-check-not='x2, x10'
-
-# RUN: llvm-exegesis --benchmark-phase=assemble-measured-code -opcode-name=C_FLDSP --min-instructions=100 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv64-unknown-linux-gnu --mcpu=generic --repetition-mode=loop \
-# RUN:   --loop-body-size=100 -mattr=+c,+d --mode=inverse_throughput
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-FLOAD-ASM --implicit-check-not='x2, x10'
-
-# RUN: llvm-exegesis --benchmark-phase=assemble-measured-code -opcode-name=C_FSWSP --min-instructions=100 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv32-unknown-linux-gnu --mcpu=generic --repetition-mode=loop \
-# RUN:   --loop-body-size=100 -mattr=+c,+f --mode=inverse_throughput
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-FSTORE-ASM --implicit-check-not='x2, x10'
-
-# RUN: llvm-exegesis --benchmark-phase=assemble-measured-code -opcode-name=C_FSDSP --min-instructions=100 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv64-unknown-linux-gnu --mcpu=generic --repetition-mode=loop \
-# RUN:   --loop-body-size=100 -mattr=+c,+d --mode=inverse_throughput
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-FSTORE-ASM --implicit-check-not='x2, x10'
-
-# RUN: llvm-exegesis --benchmark-phase=assemble-measured-code -opcode-name=C_LWSP_INX --min-instructions=100 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv32-unknown-linux-gnu --mcpu=generic --repetition-mode=loop \
-# RUN:   --loop-body-size=100 -mattr=+c,+zfinx --mode=inverse_throughput
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-LOAD-ASM --implicit-check-not='x2, x10'
-
-# RUN: llvm-exegesis --benchmark-phase=assemble-measured-code -opcode-name=C_SWSP_INX --min-instructions=100 \
-# RUN:   --dump-object-to-disk=%t.o -mtriple=riscv32-unknown-linux-gnu --mcpu=generic --repetition-mode=loop \
-# RUN:   --loop-body-size=100 -mattr=+c,+zfinx --mode=inverse_throughput
-# RUN: llvm-objdump -M numeric -d %t.o > %t.s
-# RUN: FileCheck %s < %t.s --check-prefix=CHECK-STORE-ASM --implicit-check-not='x2, x10'
-
-# These opcodes encode X2 as their base register. The scratch space they
-# address is reserved in the function frame, so the stack pointer keeps its
-# value and no copy of the scratch memory pointer into x2 is emitted -- the
-# --implicit-check-not above rejects one if it ever comes back.
-
-CHECK-LOAD-ASM: addi x2, x2, -0x{{[0-9a-f]+}}
-CHECK-LOAD-ASM-COUNT-100: l{{[wd]}} x{{[0-9]+}}, 0x0(x2)
-
-CHECK-STORE-ASM: addi x2, x2, -0x{{[0-9a-f]+}}
-CHECK-STORE-ASM-COUNT-100: s{{[wd]}} x{{[0-9]+}}, 0x0(x2)
-
-CHECK-FLOAD-ASM: addi x2, x2, -0x{{[0-9a-f]+}}
-CHECK-FLOAD-ASM-COUNT-100: fl{{[wd]}} f{{[0-9]+}}, 0x0(x2)
-
-CHECK-FSTORE-ASM: addi x2, x2, -0x{{[0-9a-f]+}}
-CHECK-FSTORE-ASM-COUNT-100: fs{{[wd]}} f{{[0-9]+}}, 0x0(x2)
+# Reserve at least 512 bytes, plus any space needed for callee-saved registers.
+FRAME: addi x2, x2, -[[SIZE:0x2[0-9a-f][0-9a-f]]]
+LW-COUNT-100: lw x{{[13-9]|[12][0-9]|3[01]}}, 0x0(x2)
+LD-COUNT-100: ld x{{[13-9]|[12][0-9]|3[01]}}, 0x0(x2)
+SW-COUNT-100: sw x{{[0-9]+}}, 0x0(x2)
+SD-COUNT-100: sd x{{[0-9]+}}, 0x0(x2)
+FLW-COUNT-100: flw f{{[0-9]+}}, 0x0(x2)
+FLD-COUNT-100: fld f{{[0-9]+}}, 0x0(x2)
+FSW-COUNT-100: fsw f{{[0-9]+}}, 0x0(x2)
+FSD-COUNT-100: fsd f{{[0-9]+}}, 0x0(x2)
+FRAME: addi x2, x2, [[SIZE]]

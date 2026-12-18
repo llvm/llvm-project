@@ -69,9 +69,8 @@ public:
   std::vector<RegisterValue> computeRegisterInitialValues(
       const std::vector<InstructionTemplate> &Snippet) const;
 
-  // Assigns the register `IT`'s memory operand addresses memory through and
-  // returns it. That is `Reg` unless the instruction encoding pins the base
-  // register to a different one.
+  /// Fill in the memory operands and return the base register. Use \p Reg
+  /// unless the instruction requires a fixed register.
   static MCRegister assignMemoryOperandRegister(const LLVMState &State,
                                                 InstructionTemplate &IT,
                                                 MCRegister Reg,

@@ -65,6 +65,7 @@ Error SnippetGenerator::generateConfigurations(
     const auto &ScratchRegAliases =
         State.getRATC().getRegister(ScratchSpacePointerInReg).aliasedBits();
     // If the instruction implicitly writes to ScratchSpacePointerInReg , abort.
+    // FIXME: We could make a copy of the scratch register.
     for (const auto &Op : Variant.getInstr().Operands) {
       if (Op.isDef() && Op.isImplicitReg() &&
           ScratchRegAliases.test(Op.getImplicitReg().id()))
@@ -96,7 +97,6 @@ Error SnippetGenerator::generateConfigurations(
             return Error;
           BC.Key.Instructions.push_back(Inst);
         }
-
         if (CT.ScratchSpacePointerInReg)
           BC.LiveIns.push_back(CT.ScratchSpacePointerInReg);
         BC.Key.RegisterInitialValues =
@@ -224,27 +224,18 @@ MCRegister
 SnippetGenerator::assignMemoryOperandRegister(const LLVMState &State,
                                               InstructionTemplate &IT,
                                               MCRegister Reg, unsigned Offset) {
-  const Operand &MemOp = IT.getMemOpReg();
-  const MCOperandInfo &OpInfo = MemOp.getExplicitOperandInfo();
-  // A memory operand does not necessarily carry a register class: some targets
-  // encode an address as a multi-operand tuple whose OPERAND_MEMORY entry has
-  // none.
-  if (OpInfo.RegClass >= 0) {
-    const MCRegisterClass &RequiredRC =
-        State.getRATC().regInfo().getRegClass(OpInfo.RegClass);
-    // A register class holding a single register leaves no choice: the
-    // encoding pins the base register, as RISC-V compressed accesses do by
-    // always addressing through X2. Substituting the scratch memory pointer
-    // there would clobber that register, and for the stack pointer that means
-    // destroying the frame the prologue and epilogue rely on. Targets needing
-    // such accesses to reach valid memory reserve it with
-    // getStackScratchSpaceBytes().
-    if (RequiredRC.getNumRegs() == 1) {
-      const MCRegister PinnedReg = RequiredRC.getRegister(0);
-      IT.getValueFor(MemOp) = MCOperand::createReg(PinnedReg);
-      return PinnedReg;
-    }
+  // Some encodings fix the base register, e.g. RISC-V C_LWSP uses X2.
+  const MCOperandInfo &OpInfo = IT.getMemOpReg().getExplicitOperandInfo();
+  int16_t RCID = State.getInstrInfo().getOpRegClassID(
+      OpInfo,
+      State.getSubtargetInfo().getHwMode(MCSubtargetInfo::HwMode_RegInfo));
+  if (RCID >= 0) {
+    const MCRegisterClass &RC = State.getRATC().regInfo().getRegClass(RCID);
+    if (RC.getNumRegs() == 1)
+      Reg = RC.getRegister(0);
   }
+
+  // The target may need to set other operands such as the displacement.
   State.getExegesisTarget().fillMemoryOperands(IT, Reg, Offset);
   return Reg;
 }

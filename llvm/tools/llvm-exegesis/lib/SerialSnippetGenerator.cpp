@@ -135,21 +135,20 @@ static void appendCodeTemplates(const LLVMState &State,
           State.getTargetMachine().getMCRegisterInfo().getRegClass(
               DefOp.getExplicitOperandInfo().RegClass);
 
-      // Register classes of def operand and memory operand must be the same
-      // to perform aliasing.
       if (!RegClass.contains(ScratchMemoryRegister))
         return;
 
+      // Only the scratch buffer is set up for a chain of dependent loads.
+      // Writing a load result to SP would invalidate the stack frame.
       const MCRegister BaseRegister =
           SnippetGenerator::assignMemoryOperandRegister(
               State, Variant, ScratchMemoryRegister, 0);
+      if (BaseRegister != ScratchMemoryRegister)
+        return;
 
-      // Alias the def with the register the instruction actually addresses
-      // memory through, so the dependency chain latency mode measures is
-      // preserved even when the encoding pinned the base to another register.
       MCOperand &DefVal = Variant.getValueFor(DefOp);
       if (!DefVal.isValid())
-        DefVal = MCOperand::createReg(BaseRegister);
+        DefVal = MCOperand::createReg(ScratchMemoryRegister);
 
       CodeTemplate CT;
       CT.Execution = ExecutionModeBit;

@@ -64,15 +64,11 @@ bool InstructionTemplate::hasImmediateVariables() const {
 }
 
 const Operand &InstructionTemplate::getMemOpReg() const {
-  auto &I = getInstr();
-  auto MemOpIt =
-      find_if(I.Operands, [](const Operand &Op) { return Op.isMemory(); });
-  assert(MemOpIt != I.Operands.end() &&
-         "Instruction must have memory operands");
-
-  const Operand &MemOp = *MemOpIt;
-  assert(MemOp.isReg() && "Memory operand expected to be register");
-  return MemOp;
+  const auto &Operands = getInstr().Operands;
+  auto It = find_if(
+      Operands, [](const Operand &Op) { return Op.isMemory() && Op.isReg(); });
+  assert(It != Operands.end() && "Expected a memory register operand");
+  return *It;
 }
 
 MCInst InstructionTemplate::build() const {
