@@ -31,6 +31,9 @@
 ; RUN:   -Xclang -fdebug-pass-manager -o %t.native.o -x ir %t.o 2>&1 \
 ; RUN:   | FileCheck %s --check-prefix=VERIFY
 
+;; The NOVERIFY runs use --implicit-check-not="Running pass: VerifierPass", so
+;; FileCheck fails if the verifier runs at any point. The check below only
+;; confirms that the ThinLTO backend pipeline actually ran.
 ; NOVERIFY: Running pass: WholeProgramDevirtPass
 
 ; VERIFY: Running pass: VerifierPass on [module]
