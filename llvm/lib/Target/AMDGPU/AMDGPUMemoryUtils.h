@@ -30,7 +30,6 @@ class AAResults;
 class DataLayout;
 class GlobalVariable;
 class Instruction;
-struct KnownBits;
 class LoadInst;
 class MachineFunction;
 class MemoryDef;
@@ -90,12 +89,6 @@ VGPRAccessKind getVGPRAccessKind(uint64_t Bits, Align Alignment);
 // alignment and width allow.
 unsigned getVGPRSplitPartSize(unsigned Bits, Align Alignment);
 
-// The byte offset in its dword of an 8- or 16-bit VGPR address space access
-// with memory operand \p MMO, if it is known: the offset of the memory operand
-// if its base is dword-aligned, otherwise what the alignment of the access and
-// \p LowAddressBits, the known low two bits of the address, give.
-std::optional<unsigned> getVGPRDwordByteOffset(const MachineMemOperand &MMO,
-                                               KnownBits LowAddressBits);
 
 // If GV is a named-barrier return its type. Otherwise return nullptr.
 TargetExtType *isNamedBarrier(const GlobalVariable &GV);
