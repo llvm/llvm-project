@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "hdr/errno_macros.h"
+#include "src/__support/FPUtil/FPBits.h"
 #include "src/math/exp10m1f.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
@@ -14,8 +15,16 @@
 using LlvmLibcExp10m1fTest = LIBC_NAMESPACE::testing::FPTest<float>;
 
 TEST_F(LlvmLibcExp10m1fTest, SpecialNumbers) {
+  const float neg_sNaN = LIBC_NAMESPACE::testing::opaque(
+      FPBits::signaling_nan(Sign::NEG).get_val());
   EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::exp10m1f(sNaN), FE_INVALID);
   EXPECT_MATH_ERRNO(0);
+  EXPECT_TRUE(FPBits(LIBC_NAMESPACE::exp10m1f(sNaN)).is_quiet_nan());
+
+  EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::exp10m1f(neg_sNaN),
+                              FE_INVALID);
+  EXPECT_MATH_ERRNO(0);
+  EXPECT_TRUE(FPBits(LIBC_NAMESPACE::exp10m1f(neg_sNaN)).is_quiet_nan());
 
   // Use EXPECT_FP_EQ (which treats any two NaNs as equal) rather than comparing
   // raw bit patterns: exp10m1f(NaN) is computed as NaN + inf, and some targets

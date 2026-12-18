@@ -416,3 +416,16 @@
         ! CHECK:  rett %i7+8                                 ! encoding: [0x81,0xcf,0xe0,0x08]
         rett %i7 + 8
 
+        !! The immediate may also go before the register.
+        ! CHECK: retl ! encoding: [0x81,0xc3,0xe0,0x08]
+        jmp 8+%o7
+        ! CHECK: ret ! encoding: [0x81,0xc7,0xe0,0x08]
+        jmpl 8 + %i7, %g0
+        ! CHECK: jmpl %o7+-8, %o1 ! encoding: [0x93,0xc3,0xff,0xf8]
+        jmpl -8+%o7, %o1
+        ! CHECK: call %o7+8 ! encoding: [0x9f,0xc3,0xe0,0x08]
+        call 8+%o7
+        ! CHECK: call %o7+8, 0 ! encoding: [0x9f,0xc3,0xe0,0x08]
+        call 8+%o7, 0
+        ! CHECK: rett %i7+8 ! encoding: [0x81,0xcf,0xe0,0x08]
+        rett 8+%i7

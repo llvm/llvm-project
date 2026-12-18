@@ -172,3 +172,18 @@ define void @vectorize_loads_cant_schedule(ptr %ptr) {
   %ld1 = load i32, ptr %ptr1
   ret void
 }
+
+define void @i4_loads_same_ptr(ptr %p) {
+; LOADS-LABEL: @i4_loads_same_ptr(
+; LOADS-NEXT:    [[VECIINITL:%.*]] = load <2 x i4>, ptr [[P:%.*]], align 1, !sandboxvec [[META6:![0-9]+]]
+; LOADS-NEXT:    ret void
+;
+; STORES-LABEL: @i4_loads_same_ptr(
+; STORES-NEXT:    [[A:%.*]] = load i4, ptr [[P:%.*]], align 1
+; STORES-NEXT:    [[B:%.*]] = load i4, ptr [[P]], align 1
+; STORES-NEXT:    ret void
+;
+  %a = load i4, ptr %p, align 1
+  %b = load i4, ptr %p, align 1
+  ret void
+}

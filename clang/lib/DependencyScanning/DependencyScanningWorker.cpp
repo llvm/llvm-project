@@ -621,9 +621,13 @@ struct AsyncModuleCompile : PPCallbacks {
 
     auto Lock = ModCache.getLock(ModuleFileName);
     bool Owned;
-    llvm::Error LockErr = Lock->tryLock().moveInto(Owned);
+    if (llvm::Error LockErr = Lock->tryLock().moveInto(Owned)) {
+      // Locks are only an optimization. Let the regular scan deal with this.
+      llvm::consumeError(std::move(LockErr));
+      return;
+    }
     // Someone else is building the PCM right now.
-    if (!LockErr && !Owned)
+    if (!Owned)
       return;
     // We should build the PCM.
     IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS =
