@@ -507,14 +507,15 @@ struct UnrollDpasMxOp : public UnrollPattern<xegpu::DpasMxOp> {
     for (int64_t d = 0; d < batchRank; ++d)
       batchIters *= aShape[d] / batchDims[d];
 
-    SmallVector<Value> newOps;
-    xegpu::DpasMxOp newDpasMxOp;
+    SmallVector<Value> newOps(batchIters * mIters * nIters);
     for (int64_t batch = 0; batch < batchIters; ++batch) {
-      for (int64_t i = 0; i < mIters; ++i) {
-        for (int64_t j = 0; j < nIters; ++j) {
+      for (int64_t j = 0; j < nIters; ++j) {
+        for (int64_t i = 0; i < mIters; ++i) {
+          // Keep accumulator tiles in row-major order for unpacking.
+          int64_t cIndex = batch * (mIters * nIters) + i * nIters + j;
           Value tmpC;
           if (c)
-            tmpC = cVals[batch * (mIters * nIters) + i * nIters + j];
+            tmpC = cVals[cIndex];
 
           for (int64_t k = 0; k < kIters; ++k) {
             Value aVec = aVals[batch * (mIters * kIters) + i * kIters + k];
@@ -529,14 +530,14 @@ struct UnrollDpasMxOp : public UnrollPattern<xegpu::DpasMxOp> {
               operands.push_back(
                   bScaleVals[batch * (kIters * nIters) + k * nIters + j]);
 
-            newDpasMxOp = xegpu::DpasMxOp::create(
+            auto newDpasMxOp = xegpu::DpasMxOp::create(
                 rewriter, loc, TypeRange{vecTy}, operands, op.getProperties(),
                 xegpu::dropInstDataOnAttrs(
                     op->getDiscardableAttrDictionary().getValue()));
             xegpu::dropInstDataOnInherentAttrs(newDpasMxOp);
             tmpC = newDpasMxOp.getResult();
           }
-          newOps.push_back(newDpasMxOp);
+          newOps[cIndex] = tmpC;
         }
       }
     }
