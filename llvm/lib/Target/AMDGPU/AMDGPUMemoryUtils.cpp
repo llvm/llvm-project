@@ -80,7 +80,6 @@ unsigned getVGPRSplitPartSize(unsigned Bits, Align Alignment) {
   return 8;
 }
 
-
 // Returns the target extension type of a global variable,
 // which can only be a TargetExtType, an array or single-element struct of it,
 // or their nesting combination.
