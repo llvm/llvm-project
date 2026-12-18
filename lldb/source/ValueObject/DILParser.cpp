@@ -825,6 +825,10 @@ std::string DILParser::ParseNestedNameSpecifier() {
 //    ["::"] [nested_name_specifier] type_name // not handled for now!
 //    builtin_typename
 //
+// Note: For user types, this checks that they are followed by `r_paren`
+// before attempting to resolve them. This can be done because in the current
+// grammar, `type_id` can appear only enclosed in parentheses, as in a cast
+// or `sizeof`. If this changes, the parsing will need to be adjusted.
 std::optional<CompilerType> DILParser::ParseTypeId() {
   CompilerType type;
   std::vector<Token> ptr_operators;
