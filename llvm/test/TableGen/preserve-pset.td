@@ -10,7 +10,7 @@ foreach I = 0-5 in
 // M0 creates the set first. Use the shortest preserved name for the shared
 // set, even though M0 is shorter.
 def M0 : RegisterClass<"Test", [i32], 32, (add V0)>;
-let PreservePressureSet = 1 in {
+let PreservePressureSet = true in {
   def MaskZero : RegisterClass<"Test", [i32], 32, (add V0)>;
   def VM0 : RegisterClass<"Test", [i32], 32, (add V0)>;
   def VM0Alias : RegisterClass<"Test", [i32], 32, (add V0)>;
@@ -24,7 +24,7 @@ def sub3 : SubRegIndex<32, 96>;
 // The synthesized subclass for V0_V1 must not inherit PreservePressureSet.
 def Pairs : RegisterTuples<[sub0, sub1], [(add V0, V2, V4), (add V1, V3, V5)]>;
 def Pair : RegisterClass<"Test", [i64], 64, (add Pairs)> {
-  let PreservePressureSet = 1;
+  let PreservePressureSet = true;
 }
 
 // Without preservation, pruning merges the sets of sizes 1, 2, 3, 4 and 6.
@@ -35,7 +35,7 @@ def Quad : RegisterTuples<[sub0, sub1, sub2, sub3],
                           [(add V0), (add V1), (add V2), (add V3)]>;
 def QS : RegisterClass<"Test", [v3i32], 32, (add Triple)>;
 def PreservedQ : RegisterClass<"Test", [v4i32], 32, (add Quad)> {
-  let PreservePressureSet = 1;
+  let PreservePressureSet = true;
 }
 
 // CHECK: Pair_with_sub0_in_{{.*}}RegClassID =

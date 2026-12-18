@@ -8,6 +8,6 @@ def R : Register<"r">;
 
 // CHECK: [[@LINE+1]]:5: error: PreservePressureSet requires GeneratePressureSet
 def RC : RegisterClass<"Test", [i32], 32, (add R)> {
-  let GeneratePressureSet = 0;
-  let PreservePressureSet = 1;
+  let GeneratePressureSet = false;
+  let PreservePressureSet = true;
 }
