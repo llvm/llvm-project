@@ -8565,6 +8565,22 @@ isImpliedCondICmps(CmpPredicate LPred, const Value *L0, const Value *L1,
       match(L0, m_c_Add(m_Specific(L1), m_Specific(R1))))
     return CmpPredicate::getMatching(LPred, RPred).has_value();
 
+  // X <u (N >> K) implies (X << K) + (Y & Mask) <u N if Mask fits
+  // in K bits. The high bits are strictly less than those of N, and
+  // the low bits cannot carry into them, so OR works as well as ADD.
+  uint64_t Shift;
+  if (LPred == ICmpInst::ICMP_ULT &&
+      (RPred == ICmpInst::ICMP_ULT || RPred == ICmpInst::ICMP_UGE) &&
+      match(L1, m_LShr(m_Specific(R1), m_ConstantInt(Shift))) &&
+      Shift < L0->getType()->getScalarSizeInBits()) {
+    const APInt *Mask;
+    auto Base = m_Shl(m_Specific(L0), m_SpecificInt(Shift));
+    auto Offset = m_And(m_Value(), m_APInt(Mask));
+    if ((match(R0, m_c_Add(Base, Offset)) || match(R0, m_c_Or(Base, Offset))) &&
+        Mask->getActiveBits() <= Shift)
+      return RPred == ICmpInst::ICMP_ULT;
+  }
+
   if (auto P = CmpPredicate::getMatching(LPred, RPred))
     return isImpliedCondOperands(*P, L0, L1, R0, R1);
 

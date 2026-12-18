@@ -107,3 +107,176 @@ out_of_bounds2:
 
 declare void @foo(i64)
 
+define void @full_tile(i32 %b, i32 %n, i32 %x, ptr %p) {
+; CHECK-LABEL: @full_tile(
+; CHECK-NEXT:    [[TILES:%.*]] = lshr i32 [[N:%.*]], 7
+; CHECK-NEXT:    [[FULL:%.*]] = icmp ult i32 [[B:%.*]], [[TILES]]
+; CHECK-NEXT:    br i1 [[FULL]], label [[CHECK:%.*]], label [[EXIT:%.*]]
+; CHECK:       check:
+; CHECK-NEXT:    [[BASE:%.*]] = shl nuw i32 [[B]], 7
+; CHECK-NEXT:    [[OFFSET:%.*]] = and i32 [[X:%.*]], 127
+; CHECK-NEXT:    [[INDEX:%.*]] = or disjoint i32 [[BASE]], [[OFFSET]]
+; CHECK-NEXT:    store i32 [[INDEX]], ptr [[P:%.*]], align 4
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+  %tiles = lshr i32 %n, 7
+  %full = icmp ult i32 %b, %tiles
+  br i1 %full, label %check, label %exit
+
+check:
+  %base = shl nuw i32 %b, 7
+  %offset = and i32 %x, 127
+  %index = or disjoint i32 %base, %offset
+  %cmp = icmp ult i32 %index, %n
+  br i1 %cmp, label %store, label %exit
+
+store:
+  store i32 %index, ptr %p
+  br label %exit
+
+exit:
+  ret void
+}
+
+define void @full_tile_add_commuted(i8 %b, i8 %n, i8 %x, ptr %p) {
+; CHECK-LABEL: @full_tile_add_commuted(
+; CHECK-NEXT:    [[TILES:%.*]] = lshr i8 [[N:%.*]], 3
+; CHECK-NEXT:    [[FULL:%.*]] = icmp ult i8 [[B:%.*]], [[TILES]]
+; CHECK-NEXT:    br i1 [[FULL]], label [[CHECK:%.*]], label [[EXIT:%.*]]
+; CHECK:       check:
+; CHECK-NEXT:    [[BASE:%.*]] = shl i8 [[B]], 3
+; CHECK-NEXT:    [[OFFSET:%.*]] = and i8 [[X:%.*]], 5
+; CHECK-NEXT:    [[INDEX:%.*]] = add i8 [[OFFSET]], [[BASE]]
+; CHECK-NEXT:    store i8 [[INDEX]], ptr [[P:%.*]], align 1
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+  %tiles = lshr i8 %n, 3
+  %full = icmp ult i8 %b, %tiles
+  br i1 %full, label %check, label %exit
+
+check:
+  %base = shl i8 %b, 3
+  %offset = and i8 %x, 5
+  %index = add i8 %offset, %base
+  %cmp = icmp uge i8 %index, %n
+  br i1 %cmp, label %exit, label %store
+
+store:
+  store i8 %index, ptr %p
+  br label %exit
+
+exit:
+  ret void
+}
+
+define void @full_tile_wide_mask(i32 %b, i32 %n, i32 %x, ptr %p) {
+; CHECK-LABEL: @full_tile_wide_mask(
+; CHECK-NEXT:    [[TILES:%.*]] = lshr i32 [[N:%.*]], 7
+; CHECK-NEXT:    [[FULL:%.*]] = icmp ult i32 [[B:%.*]], [[TILES]]
+; CHECK-NEXT:    br i1 [[FULL]], label [[CHECK:%.*]], label [[EXIT:%.*]]
+; CHECK:       check:
+; CHECK-NEXT:    [[BASE:%.*]] = shl i32 [[B]], 7
+; CHECK-NEXT:    [[OFFSET:%.*]] = and i32 [[X:%.*]], 255
+; CHECK-NEXT:    [[INDEX:%.*]] = or disjoint i32 [[BASE]], [[OFFSET]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[INDEX]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[STORE:%.*]], label [[EXIT]]
+; CHECK:       store:
+; CHECK-NEXT:    store i32 [[INDEX]], ptr [[P:%.*]], align 4
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+  %tiles = lshr i32 %n, 7
+  %full = icmp ult i32 %b, %tiles
+  br i1 %full, label %check, label %exit
+
+check:
+  %base = shl i32 %b, 7
+  %offset = and i32 %x, 255
+  %index = or disjoint i32 %base, %offset
+  %cmp = icmp ult i32 %index, %n
+  br i1 %cmp, label %store, label %exit
+
+store:
+  store i32 %index, ptr %p
+  br label %exit
+
+exit:
+  ret void
+}
+
+define void @full_tile_mismatched_shifts(i32 %b, i32 %n, i32 %x, ptr %p) {
+; CHECK-LABEL: @full_tile_mismatched_shifts(
+; CHECK-NEXT:    [[TILES:%.*]] = lshr i32 [[N:%.*]], 7
+; CHECK-NEXT:    [[FULL:%.*]] = icmp ult i32 [[B:%.*]], [[TILES]]
+; CHECK-NEXT:    br i1 [[FULL]], label [[CHECK:%.*]], label [[EXIT:%.*]]
+; CHECK:       check:
+; CHECK-NEXT:    [[BASE:%.*]] = shl i32 [[B]], 8
+; CHECK-NEXT:    [[OFFSET:%.*]] = and i32 [[X:%.*]], 127
+; CHECK-NEXT:    [[INDEX:%.*]] = or disjoint i32 [[BASE]], [[OFFSET]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[INDEX]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[STORE:%.*]], label [[EXIT]]
+; CHECK:       store:
+; CHECK-NEXT:    store i32 [[INDEX]], ptr [[P:%.*]], align 4
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+  %tiles = lshr i32 %n, 7
+  %full = icmp ult i32 %b, %tiles
+  br i1 %full, label %check, label %exit
+
+check:
+  %base = shl i32 %b, 8
+  %offset = and i32 %x, 127
+  %index = or disjoint i32 %base, %offset
+  %cmp = icmp ult i32 %index, %n
+  br i1 %cmp, label %store, label %exit
+
+store:
+  store i32 %index, ptr %p
+  br label %exit
+
+exit:
+  ret void
+}
+
+define void @partial_tile(i32 %b, i32 %n, i32 %x, ptr %p) {
+; CHECK-LABEL: @partial_tile(
+; CHECK-NEXT:    [[TILES:%.*]] = lshr i32 [[N:%.*]], 7
+; CHECK-NEXT:    [[FULL:%.*]] = icmp ule i32 [[B:%.*]], [[TILES]]
+; CHECK-NEXT:    br i1 [[FULL]], label [[CHECK:%.*]], label [[EXIT:%.*]]
+; CHECK:       check:
+; CHECK-NEXT:    [[BASE:%.*]] = shl i32 [[B]], 7
+; CHECK-NEXT:    [[OFFSET:%.*]] = and i32 [[X:%.*]], 127
+; CHECK-NEXT:    [[INDEX:%.*]] = or disjoint i32 [[BASE]], [[OFFSET]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[INDEX]], [[N]]
+; CHECK-NEXT:    br i1 [[CMP]], label [[STORE:%.*]], label [[EXIT]]
+; CHECK:       store:
+; CHECK-NEXT:    store i32 [[INDEX]], ptr [[P:%.*]], align 4
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+  %tiles = lshr i32 %n, 7
+  %full = icmp ule i32 %b, %tiles
+  br i1 %full, label %check, label %exit
+
+check:
+  %base = shl i32 %b, 7
+  %offset = and i32 %x, 127
+  %index = or disjoint i32 %base, %offset
+  %cmp = icmp ult i32 %index, %n
+  br i1 %cmp, label %store, label %exit
+
+store:
+  store i32 %index, ptr %p
+  br label %exit
+
+exit:
+  ret void
+}
