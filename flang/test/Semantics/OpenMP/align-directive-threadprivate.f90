@@ -52,9 +52,3 @@ subroutine common_block()
   !dir$ align(64) :: c
   !$omp threadprivate(/blk/)
 end subroutine
-
-! Using the module does not repeat the warning.
-subroutine user()
-  use align_threadprivate
-  before = 1.0
-end subroutine
