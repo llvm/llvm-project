@@ -23,40 +23,38 @@ every policy in this document.
 Debug info also changes no code: the `.text` section is identical with and
 without `-g`, as it is for classic CodeGen, so the program a developer debugs is
 the program they ship.  The design covers both debug info formats, with Linux
-x86-64 and AArch64 on DWARF 5 and Windows x64 and ARM64 on CodeView as the
-primary targets (see Open Questions).  macOS arm64 is a secondary target, with
-DWARF 4 before macOS 15, LLDB tuning, and standalone debug info.
+x86-64 and AArch64 on DWARF 5 and Windows x64 and ARM64 on CodeView (see Open
+Questions).
 
 ## Background and Context
 
 ### What Debug Info Does Clang Emit?
 
 Classic CodeGen builds LLVM debug metadata through `CGDebugInfo`, a layer on top
-of `llvm::DIBuilder`, and each kind of information in the Introduction has its
-own metadata.  A `DICompileUnit` describes the translation unit, and a
-`DISubprogram` describes each function.  Each instruction gets a `DILocation`, a
-single line and column within a scope, and each nested scope gets a
-`DILexicalBlock`.  Together these let a debugger stop on a source line and show
-only the variables in scope there.  Each local variable is bound to its stack
-slot with `#dbg_declare`, so the debugger knows where to read its value.  Types
-are described with basic, derived, and composite type nodes (see [Source Level
-Debugging with LLVM](https://llvm.org/docs/SourceLevelDebugging.html)).  Not
-every build wants all of this, so the debug info kind sets how much is emitted,
-with kinds including `DebugLineTablesOnly`, `LimitedDebugInfo`, and
-`FullDebugInfo`.
+of `llvm::DIBuilder`, and each kind of information listed in the
+[Introduction](#introduction) has its own metadata.  A `DICompileUnit` describes
+the translation unit, and a `DISubprogram` describes each function.  Each
+instruction gets a `DILocation`, a single line and column within a scope, and
+each nested scope gets a `DILexicalBlock`.  Together these let a debugger stop
+on a source line and show only the variables in scope there.  Each local
+variable is bound to its stack slot with `#dbg_declare`, so the debugger knows
+where to read its value.  Types are described with basic, derived, and composite
+type nodes (see [Source Level Debugging with
+LLVM](https://llvm.org/docs/SourceLevelDebugging.html)).  Not every build wants
+all of this, so the debug info kind sets how much is emitted, with kinds
+including `DebugLineTablesOnly`, `LimitedDebugInfo`, and `FullDebugInfo`.
 
 ### Existing Implementations
 
 #### Classic Clang CodeGen
 
-Classic CodeGen implements debug info in `clang/lib/CodeGen/CGDebugInfo.cpp` and
-`CGDebugInfo.h`, about 8,200 lines.  CodeGen calls into it when a function
-starts (`emitFunctionStart`), when the source location changes (`EmitLocation`),
-when a lexical block opens (`EmitLexicalBlockStart`), and when a variable is
-declared (`EmitDeclareOfAutoVariable`).  Other entry points include
-`getOrCreateStandaloneType`.  The `ApplyDebugLocation` RAII helper sets the
-location for compiler-generated code, including artificial locations: line 0
-locations with a valid scope.
+Classic CodeGen implements debug info in the `CGDebugInfo` class.  CodeGen calls
+into it when a function starts (`emitFunctionStart`), when the source location
+changes (`EmitLocation`), when a lexical block opens (`EmitLexicalBlockStart`),
+and when a variable is declared (`EmitDeclareOfAutoVariable`).  Other entry
+points include `getOrCreateStandaloneType`.  The `ApplyDebugLocation` RAII
+helper sets the location for compiler-generated code, including artificial
+locations: line 0 locations with a valid scope.
 
 C++ type homing keeps debug info small by emitting a class's full definition
 only in the translation unit that needs it, e.g. where its key function or
@@ -69,15 +67,15 @@ optimized code.  CIR matches its policies.  However, `CGDebugInfo` is tied to
 
 #### Flang
 
-Flang's `add-debug-info` pass, in
-`flang/lib/Optimizer/Transforms/AddDebugInfo.cpp` and described in
-`flang/docs/DebugGeneration.md`, runs late in the FIR codegen pipeline and emits
-`#llvm.di_*` attributes directly.  Each function's location becomes a `FusedLoc`
-that carries its `DISubprogramAttr`.  Variables declared on `fircg.ext_declare`
-(`fir::cg::XDeclareOp`) become `llvm.intr.dbg.declare`, and recursive derived
-types use a `DistinctAttr` `recId`.  This works for Flang because FIR carries
-enough source information for Fortran.  However, a late pass needs the IR to
-carry every such fact, and CIR types do not (see Alternatives Considered).
+Flang's `add-debug-info` pass, described in [Debug
+Generation](https://flang.llvm.org/docs/DebugGeneration.html), runs late in the
+FIR codegen pipeline and emits `#llvm.di_*` attributes directly.  Each
+function's location becomes a `FusedLoc` that carries its `DISubprogramAttr`.
+Variables declared on `fircg.ext_declare` (`fir::cg::XDeclareOp`) become
+`llvm.intr.dbg.declare`, and recursive derived types use a `DistinctAttr`
+`recId`.  This works for Flang because FIR carries enough source information for
+Fortran.  However, a late pass needs the IR to carry every such fact, and CIR
+types do not (see Alternatives Considered).
 
 #### MLIR LLVM Dialect
 
@@ -118,11 +116,11 @@ through every CIR pass, from CIRGen to LowerToLLVM.  Types must be built from
 the AST.  Each record member's offset, size, and alignment come from the CIR
 record layout, so that the debugger's view of a record matches the generated
 code.  Variable markers must not change the generated code, so that `-g` leaves
-the `.text` section unchanged.  They must also lower to `dbg.declare` on the
-existing alloca with no extra storage.  Functions that LoweringPrepare creates,
-such as `__cxx_global_var_init`, are compiler-generated, so they must have
-artificial locations and subprograms.  Finally, everything must lower to the
-upstream LLVM dialect debug info attributes.
+the `.text` section unchanged.  They must also lower to a `#dbg_declare` record
+on the existing alloca with no extra storage.  Functions that LoweringPrepare
+creates, such as `__cxx_global_var_init`, are compiler-generated, so they must
+have artificial locations and subprograms.  Finally, everything must lower to
+the upstream LLVM dialect debug info attributes.
 
 ## Proposed Solution
 
@@ -254,13 +252,13 @@ Questions).
 
 A variable marker tells the debugger where to find a variable, and it comes in
 two styles.  A declare-style marker is bound to the variable's memory and lowers
-to `dbg.declare`.  A value-style marker is bound to an SSA value and lowers to
-`dbg.value`.  CIR at `-O0` is alloca-based, so each variable gets a
-declare-style marker.  The marker names the variable's own `cir.alloca`, never
-the temporary that receives a coerced argument.  A parameter with no alloca of
-its own, such as an indirect parameter used in place, gets its marker on the
-incoming pointer, as classic CodeGen does.  Each variable gets exactly one
-marker, at its declaration, and records its own lexical scope, because
+to a `#dbg_declare` record.  A value-style marker is bound to an SSA value and
+lowers to a `#dbg_value` record.  CIR at `-O0` is alloca-based, so each variable
+gets a declare-style marker.  The marker names the variable's own `cir.alloca`,
+never the temporary that receives a coerced argument.  A parameter with no
+alloca of its own, such as an indirect parameter used in place, gets its marker
+on the incoming pointer, as classic CodeGen does.  Each variable gets exactly
+one marker, at its declaration, and records its own lexical scope, because
 HoistAllocas moves allocas (see Preservation Through CIR Passes).  Its scope
 therefore does not depend on where the marker or alloca sits.
 
@@ -293,7 +291,9 @@ exactly the `#llvm.di_*` forms that `DebugTranslation` expects.  A function's
 location becomes a `FusedLoc` carrying its `DISubprogramAttr`, because
 `DebugTranslation` attaches a subprogram only to a function located that way.
 LowerToLLVM keeps that metadata on the `llvm.func`, and location expressions are
-linearized into `DIExpression`.  LowerToLLVM also sets module flags such as
+linearized into `DIExpression`.  Each variable marker becomes an
+`llvm.intr.dbg.declare` op, which MLIR's translation to LLVM IR emits as a
+`#dbg_declare` debug record.  LowerToLLVM also sets module flags such as
 `frame-pointer` and `Dwarf Version`, plus `CodeView` when `CodeGenOpts` requests
 it, so the module flags match classic CodeGen.
 
@@ -381,9 +381,11 @@ tests compile each input with and without `-g` and compare the `.text` sections,
 to show that debug info changes no code.  `cir-opt` tests round-trip debug info
 through textual CIR, so printing and parsing lose nothing.  FileCheck tests
 check the CIR, the LLVM IR produced from CIR, and the classic CodeGen output for
-the same source, so a departure from classic CodeGen fails a test.  Because
-`llvm-dwarfdump --verify` does not catch a wrong layout, debugger checks with
-Dexter in `cross-project-tests` confirm what a debugger sees.
+the same source, so a departure from classic CodeGen fails a test.  Under `-g`,
+a check confirms that every op in a function with a subprogram has a scoped
+location, so a pass that drops one fails a test.  Because `llvm-dwarfdump
+--verify` does not catch a wrong layout, debugger checks with Dexter in
+`cross-project-tests` confirm what a debugger sees.
 
 ## Open Questions
 
