@@ -3044,3 +3044,70 @@ llvm.func @matrix_multiply_scalable(%lhs: vector<[6]xi32>, %rhs: vector<12xi32>)
     (vector<[6]xi32>, vector<12xi32>) -> vector<8xi32>
   llvm.return %0 : vector<8xi32>
 }
+
+// -----
+
+llvm.func @matrix_transpose_invalid_operand_shape(%m: vector<10xf32>) -> vector<48xf32> {
+  // expected-error@+1 {{op expected matrix operand to have 48 elements to hold a 3x16 matrix, but got 10}}
+  %0 = llvm.intr.matrix.transpose %m, rows = 3, columns = 16 :
+    vector<10xf32> into vector<48xf32>
+  llvm.return %0 : vector<48xf32>
+}
+
+// -----
+
+llvm.func @matrix_transpose_invalid_result_shape(%m: vector<48xf32>) -> vector<40xf32> {
+  // expected-error@+1 {{op expected result to have 48 elements to hold a 16x3 matrix, but got 40}}
+  %0 = llvm.intr.matrix.transpose %m, rows = 3, columns = 16 :
+    vector<48xf32> into vector<40xf32>
+  llvm.return %0 : vector<40xf32>
+}
+
+// -----
+
+llvm.func @matrix_transpose_scalable(%m: vector<[48]xf32>) -> vector<48xf32> {
+  // expected-error@+1 {{op operand #0 must be LLVM dialect-compatible fixed-length vector type, but got 'vector<[48]xf32>'}}
+  %0 = llvm.intr.matrix.transpose %m, rows = 3, columns = 16 :
+    vector<[48]xf32> into vector<48xf32>
+  llvm.return %0 : vector<48xf32>
+}
+
+// -----
+
+llvm.func @matrix_column_major_load_invalid_result_shape(%ptr: !llvm.ptr, %stride: i64) -> vector<40xf32> {
+  // expected-error@+1 {{op expected result to have 48 elements to hold a 3x16 matrix, but got 40}}
+  %0 = llvm.intr.matrix.column.major.load %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<40xf32> from !llvm.ptr stride i64
+  llvm.return %0 : vector<40xf32>
+}
+
+// -----
+
+llvm.func @matrix_column_major_load_invalid_stride(%ptr: !llvm.ptr, %stride: i128) -> vector<48xf32> {
+  // expected-error@+1 {{op expected stride to have a bitwidth of at most 64, but got 128}}
+  %0 = llvm.intr.matrix.column.major.load %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<48xf32> from !llvm.ptr stride i128
+  llvm.return %0 : vector<48xf32>
+}
+
+// -----
+
+llvm.func @matrix_column_major_store_invalid_matrix_shape(%m: vector<40xf32>, %ptr: !llvm.ptr, %stride: i64) {
+  // expected-error@+1 {{op expected matrix operand to have 48 elements to hold a 3x16 matrix, but got 40}}
+  llvm.intr.matrix.column.major.store %m, %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<40xf32> to !llvm.ptr stride i64
+  llvm.return
+}
+
+// -----
+
+llvm.func @matrix_column_major_store_invalid_stride(%m: vector<48xf32>, %ptr: !llvm.ptr, %stride: i128) {
+  // expected-error@+1 {{op expected stride to have a bitwidth of at most 64, but got 128}}
+  llvm.intr.matrix.column.major.store %m, %ptr, <stride=%stride>,
+    is_volatile = false, rows = 3, columns = 16 :
+    vector<48xf32> to !llvm.ptr stride i128
+  llvm.return
+}
