@@ -15,7 +15,9 @@
 #include "MCTargetDesc/HexagonBaseInfo.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominanceFrontier.h"
 #include "llvm/CodeGen/MachineDominators.h"
@@ -32,7 +34,6 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -43,12 +44,6 @@
 
 using namespace llvm;
 using namespace rdf;
-
-static cl::opt<int> CodeGrowthLimit("hexagon-amode-growth-limit",
-  cl::Hidden, cl::init(0), cl::desc("Code growth limit for address mode "
-  "optimization"));
-
-extern cl::opt<unsigned> RDFFuncBlockLimit;
 
 namespace {
 
@@ -78,11 +73,11 @@ private:
 
   MachineRegisterInfo *MRI = nullptr;
   const TargetRegisterInfo *TRI = nullptr;
+  const HexagonOptions *CLOpts = nullptr;
   const HexagonInstrInfo *HII = nullptr;
   const HexagonRegisterInfo *HRI = nullptr;
   MachineDominatorTree *MDT = nullptr;
   DataFlowGraph *DFG = nullptr;
-  DataFlowGraph::DefStackMap DefM;
   Liveness *LV = nullptr;
   MISetType Deleted;
 
@@ -364,13 +359,13 @@ bool HexagonOptAddrMode::isValidOffset(MachineInstr *MI, int Offset) {
     case Hexagon::V6_vgathermhq_pseudo:
     case Hexagon::V6_vgathermwq_pseudo:
     case Hexagon::V6_vgathermhwq_pseudo:
-      return HII->isValidOffset(MI->getOpcode(), Offset, HRI, false);
+      return HII->isValidOffset(MI->getOpcode(), Offset, false);
     default:
       if (HII->getAddrMode(*MI) == HexagonII::BaseImmOffset) {
         // The immediates are mentioned in multiples of vector counts
         unsigned AlignMask = HII->getMemAccessSize(*MI) - 1;
         if ((AlignMask & Offset) == 0)
-          return HII->isValidOffset(MI->getOpcode(), Offset, HRI, false);
+          return HII->isValidOffset(MI->getOpcode(), Offset, false);
       }
       return false;
     }
@@ -399,7 +394,7 @@ bool HexagonOptAddrMode::isValidOffset(MachineInstr *MI, int Offset) {
 
   if ((AlignMask & Offset) != 0)
     return false;
-  return HII->isValidOffset(MI->getOpcode(), Offset, HRI, false);
+  return HII->isValidOffset(MI->getOpcode(), Offset, false);
 }
 
 unsigned HexagonOptAddrMode::getBaseOpPosition(MachineInstr *MI) {
@@ -609,7 +604,7 @@ bool HexagonOptAddrMode::processAddBases(NodeAddr<StmtNode *> AddSN,
   MachineInstr *FirstReachedMI = FirstReachedUseSN.Addr->getCode();
   const MachineOperand FirstReachedMIImmOp = FirstReachedMI->getOperand(2);
   if (!FirstReachedMIImmOp.isImm())
-    return false;
+    return Changed;
 
   for (auto &I : AddiList) {
     NodeAddr<StmtNode *> CurrentInstSN = I.first;
@@ -642,9 +637,8 @@ bool HexagonOptAddrMode::processAddBases(NodeAddr<StmtNode *> AddSN,
     // we create RAW dependence between the FirstReached Addi and the current
     // one, which could result in extra packets. So we only do this change if
     // we know the current Addi would get removed later
-    if (!usedInLoadStore(CurrentInstSN, NewOffset)) {
-      return false;
-    }
+    if (!usedInLoadStore(CurrentInstSN, NewOffset))
+      return Changed;
 
     // Verify whether the First Addi's definition register is still live when
     // we reach the current Addi
@@ -691,8 +685,19 @@ bool HexagonOptAddrMode::updateAddBases(MachineInstr *CurrentMI,
   CurrentMIBaseOp.setIsUndef(FirstReachedDef.isUndef());
   CurrentMIBaseOp.setImplicit(FirstReachedDef.isImplicit());
   CurrentMIImmOp.setImm(NewOffset);
+
+  // CurrentMI now reads FirstReachedMI's definition register, so that register
+  // has to stay live until CurrentMI. An earlier use of it (e.g. the previous
+  // base of CurrentMI being folded away) may have been marked as the last use
+  // with a kill flag, which would leave this new use reading a dead register.
+  // Clear any such kill flags between the two instructions. Both are in the
+  // same basic block (verified by the caller).
+  for (MachineBasicBlock::iterator I = FirstReachedMI->getIterator(),
+                                   E = CurrentMI->getIterator();
+       I != E; ++I)
+    I->clearRegisterKills(FirstDefRegister, TRI);
+
   ProcessedAddiInsts.insert(CurrentMI);
-  MRI->clearKillFlags(FirstDefRegister);
   return true;
 }
 
@@ -785,7 +790,6 @@ bool HexagonOptAddrMode::updateAddUses(MachineInstr *AddMI,
   BaseOp.setIsUndef(AddRegOp.isUndef());
   BaseOp.setImplicit(AddRegOp.isImplicit());
   OffsetOp.setImm(ImmOp.getImm() + OffsetOp.getImm());
-  MRI->clearKillFlags(NewReg);
 
   return true;
 }
@@ -1096,7 +1100,7 @@ bool HexagonOptAddrMode::processBlock(NodeAddr<BlockNode *> BA) {
     // only if there is no increase in size.
     if (!analyzeUses(DefR, UNodeList, InstrEvalResult, SizeInc))
       continue;
-    if (SizeInc > CodeGrowthLimit)
+    if (SizeInc > CLOpts->amode_growth_limit)
       continue;
 
     bool KeepTfr = false;
@@ -1143,16 +1147,17 @@ bool HexagonOptAddrMode::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
 
+  auto &HST = MF.getSubtarget<HexagonSubtarget>();
+  CLOpts = &HST.getCLOpts();
   // Perform RDF optimizations only if number of basic blocks in the
   // function is less than the limit
-  if (MF.size() > RDFFuncBlockLimit) {
+  if (MF.size() > CLOpts->rdf_bb_limit) {
     LLVM_DEBUG(dbgs() << "Skipping " << getPassName()
                       << ": too many basic blocks\n");
     return false;
   }
 
   bool Changed = false;
-  auto &HST = MF.getSubtarget<HexagonSubtarget>();
   MRI = &MF.getRegInfo();
   TRI = MF.getSubtarget().getRegisterInfo();
   HII = HST.getInstrInfo();
@@ -1186,6 +1191,30 @@ bool HexagonOptAddrMode::runOnMachineFunction(MachineFunction &MF) {
     G.build();
     L.computeLiveIns();
     L.resetLiveIns();
+
+    // The RDF-based recomputation can leave stale (over-approximate) live-ins,
+    // which later confuses passes like IfConversion into inserting incorrect
+    // implicit-use operands. Correct them with a conventional backward
+    // recomputation in post-order (successors before predecessors). Skip the
+    // entry block (its calling-convention live-ins were set from the RDF
+    // LiveMap by resetLiveIns() and can't be recovered by a backward walk) and
+    // EH pads (exception pointer/selector are runtime-established).
+    SmallVector<MachineBasicBlock *, 16> Candidates;
+    for (MachineBasicBlock *MBB : post_order(&MF))
+      if (!MBB->isEntryBlock() && !MBB->isEHPad())
+        Candidates.push_back(MBB);
+
+    // Repeat while live-ins change (predecessors may need updating), bounded
+    // to keep compile time in check.
+    constexpr unsigned MaxLiveInSweeps = 8;
+    for (unsigned Sweep = 0; Sweep != MaxLiveInSweeps; ++Sweep) {
+      bool AnyChanged = false;
+      for (MachineBasicBlock *MBB : Candidates)
+        AnyChanged |= recomputeLiveIns(*MBB);
+      if (!AnyChanged)
+        break;
+    }
+
     L.resetKills();
   }
 

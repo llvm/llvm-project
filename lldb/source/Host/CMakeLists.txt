@@ -51,6 +51,7 @@ add_host_subdirectory(common
   common/ThreadLauncher.cpp
   common/UDPSocket.cpp
   common/XML.cpp
+  common/XMLParser.cpp
   common/ZipFileResolver.cpp
   )
 
@@ -119,6 +120,13 @@ else()
       )
   endif()
 
+  # Darwin has its own framework-aware implementation.
+  if (LLDB_ENABLE_PYTHON AND NOT CMAKE_SYSTEM_NAME MATCHES "Darwin")
+    add_host_subdirectory(posix
+      posix/PythonRuntimeLoaderPosix.cpp
+      )
+  endif()
+
   if (CMAKE_SYSTEM_NAME MATCHES "Darwin")
     add_subdirectory(macosx/objcxx)
     set(LLDBObjCLibs lldbHostMacOSXObjCXX)
@@ -152,11 +160,6 @@ else()
       linux/LibcGlue.cpp
       linux/Support.cpp
       )
-    if (LLDB_ENABLE_PYTHON)
-      add_host_subdirectory(linux
-        linux/PythonRuntimeLoaderLinux.cpp
-        )
-    endif()
     if (CMAKE_SYSTEM_NAME MATCHES "Android")
       add_host_subdirectory(android
         android/HostInfoAndroid.cpp
@@ -192,9 +195,6 @@ endif()
 set(EXTRA_LIBS)
 if (CMAKE_SYSTEM_NAME MATCHES "NetBSD")
   list(APPEND EXTRA_LIBS kvm)
-endif()
-if (LLDB_ENABLE_LIBXML2)
-  list(APPEND EXTRA_LIBS LibXml2::LibXml2)
 endif()
 if (HAVE_LIBDL)
   list(APPEND EXTRA_LIBS ${CMAKE_DL_LIBS})
@@ -246,4 +246,21 @@ if (WIN32 AND LLDB_ENABLE_PYTHON)
   else()
     message(STATUS "lldbHost: LLDB_PYTHON_DLL_RELATIVE_PATH is NOT defined in this scope")
   endif()
+endif()
+
+if (LLDB_ENABLE_LIBXML2)
+  if ((WIN32 OR LLVM_USE_STATIC_LIBXML2) AND TARGET LibXml2::LibXml2Static)
+    set(LLDB_LIBXML2_LIB LibXml2::LibXml2Static)
+  else()
+    set(LLDB_LIBXML2_LIB LibXml2::LibXml2)
+  endif()
+  # Only common/XML.cpp includes libxml2, so keep libxml2's compile definitions
+  # scoped to that file to be able to use PCH for other lldbHost sources.
+  target_link_libraries(lldbHost PRIVATE $<LINK_ONLY:${LLDB_LIBXML2_LIB}>)
+  target_include_directories(lldbHost SYSTEM PRIVATE
+    $<TARGET_PROPERTY:${LLDB_LIBXML2_LIB},INTERFACE_INCLUDE_DIRECTORIES>)
+  set_source_files_properties(common/XML.cpp PROPERTIES
+    SKIP_PRECOMPILE_HEADERS ON
+    COMPILE_DEFINITIONS "$<TARGET_PROPERTY:${LLDB_LIBXML2_LIB},INTERFACE_COMPILE_DEFINITIONS>"
+    COMPILE_OPTIONS "$<TARGET_PROPERTY:${LLDB_LIBXML2_LIB},INTERFACE_COMPILE_OPTIONS>")
 endif()

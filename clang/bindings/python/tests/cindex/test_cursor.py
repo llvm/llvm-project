@@ -9,6 +9,7 @@ from clang.cindex import (
     TemplateArgumentKind,
     TranslationUnit,
     TypeKind,
+    UnaryOperator,
     conf,
     cursor_visit_callback,
     fields_visit_callback,
@@ -810,13 +811,11 @@ int count(int a, int b){
         self.assertEqual(cursor.storage_class, StorageClass.REGISTER)
 
     def test_function_inlined(self):
-        tu = get_tu(
-            """
+        tu = get_tu("""
 inline void f_inline(void);
 void f_noninline(void);
 int d_noninline;
-"""
-        )
+""")
         cursor = get_cursor(tu, "f_inline")
         self.assertEqual(cursor.is_function_inlined(), True)
         cursor = get_cursor(tu, "f_noninline")
@@ -1015,6 +1014,62 @@ int d_noninline;
         for op, typ in operators.items():
             c = get_cursor(tu, op)
             assert c.binary_operator == typ
+
+    def test_unaryop(self):
+        tu = get_tu(
+            """
+            void prefix_func(void) {
+                int a = 0;
+                ++a;
+                --a;
+                *(&a);
+                +a;
+                -a;
+                !a;
+                ~a;
+                float _Complex b;
+                __real b;
+                __imag b;
+                __extension__ a;
+            }
+            void postfix_func(void) {
+                int a = 0;
+                a++;
+                a--;
+            }""",
+            lang="cpp",
+        )
+
+        operators = {
+            "prefix": {
+                "&": UnaryOperator.AddrOf,
+                "*": UnaryOperator.Deref,
+                "+": UnaryOperator.Plus,
+                "-": UnaryOperator.Minus,
+                "~": UnaryOperator.Not,
+                "!": UnaryOperator.LNot,
+                "++": UnaryOperator.PreInc,
+                "--": UnaryOperator.PreDec,
+                "__real": UnaryOperator.Real,
+                "__imag": UnaryOperator.Imag,
+                "__extension__": UnaryOperator.Extension,
+            },
+            "postfix": {
+                "++": UnaryOperator.PostInc,
+                "--": UnaryOperator.PostDec,
+            },
+        }
+
+        for operator_position, ops in operators.items():
+            root = get_cursor(tu, f"{operator_position}_func")
+            for spelling, operator in ops.items():
+                c = get_cursor(root, spelling)
+                assert c is not None and c.unary_operator == operator
+
+        for prefix in operators["prefix"].values():
+            assert not prefix.is_postfix()
+        for postfix in operators["postfix"].values():
+            assert postfix.is_postfix()
 
     def test_from_result_null(self):
         tu = get_tu("int a = 1+2;", lang="cpp")

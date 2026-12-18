@@ -172,7 +172,13 @@ DWARFCallFrameInfo::DWARFCallFrameInfo(ObjectFile &objfile,
 
 std::unique_ptr<UnwindPlan>
 DWARFCallFrameInfo::GetUnwindPlan(const Address &addr) {
-  return GetUnwindPlan({AddressRange(addr, 1)}, addr);
+  return GetUnwindPlan(addr, addr);
+}
+
+std::unique_ptr<UnwindPlan>
+DWARFCallFrameInfo::GetUnwindPlan(const Address &pc,
+                                  const Address &func_start) {
+  return GetUnwindPlan({AddressRange(pc, 1)}, func_start);
 }
 
 std::unique_ptr<UnwindPlan>
@@ -669,11 +675,11 @@ DWARFCallFrameInfo::ParseFDE(dw_offset_t dwarf_offset,
           // state, so we need to convert our eh_frame register number from the
           // EH frame info, to a register index
 
-          if (fde.rows[0].GetRegisterInfo(reg_num, reg_location))
+          if (cie->initial_row.GetRegisterInfo(reg_num, reg_location))
             row.SetRegisterInfo(reg_num, reg_location);
           else {
-            // If the register was not set in the first row, remove the
-            // register info to keep the unmodified value from the caller.
+            // If the register was not set by the CIE, remove the register
+            // info to keep the unmodified value from the caller.
             row.RemoveRegisterInfo(reg_num);
           }
           break;
@@ -730,8 +736,10 @@ DWARFCallFrameInfo::ParseFDE(dw_offset_t dwarf_offset,
           // number. This instruction is identical to DW_CFA_restore except for
           // the encoding and size of the register argument.
           uint32_t reg_num = (uint32_t)m_cfi_data.GetULEB128(&offset);
-          if (fde.rows[0].GetRegisterInfo(reg_num, reg_location))
+          if (cie->initial_row.GetRegisterInfo(reg_num, reg_location))
             row.SetRegisterInfo(reg_num, reg_location);
+          else
+            row.RemoveRegisterInfo(reg_num);
           break;
         }
 

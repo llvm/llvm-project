@@ -8,6 +8,7 @@
 
 #include "flang/Optimizer/Transforms/CUFOpConversion.h"
 #include "flang/Optimizer/Builder/CUFCommon.h"
+#include "flang/Optimizer/Builder/Character.h"
 #include "flang/Optimizer/Builder/Runtime/CUDA/Descriptor.h"
 #include "flang/Optimizer/Builder/Runtime/RTBuilder.h"
 #include "flang/Optimizer/CodeGen/TypeConverter.h"
@@ -29,10 +30,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CUFOPCONVERSION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace fir;
 using namespace mlir;
@@ -103,6 +102,29 @@ static bool isScalarCudaConstantGlobal(fir::GlobalOp global) {
   return global && global.getDataAttr() &&
          *global.getDataAttr() == cuf::DataAttribute::Constant &&
          fir::isa_trivial(fir::unwrapRefType(global.getType()));
+}
+
+// The fir.addr_of feeding a declared value, or null.
+static fir::AddrOfOp getDeclaredAddrOf(mlir::Value val) {
+  if (auto declareOp = val.getDefiningOp<fir::DeclareOp>())
+    return declareOp.getMemref().getDefiningOp<fir::AddrOfOp>();
+  if (auto declareOp = val.getDefiningOp<hlfir::DeclareOp>())
+    return declareOp.getMemref().getDefiningOp<fir::AddrOfOp>();
+  return {};
+}
+
+// Address of the host shadow when val designates a scalar CUDA constant, null
+// otherwise.
+static fir::AddrOfOp
+getScalarConstantShadowAddr(mlir::Value val, const mlir::SymbolTable &symtab) {
+  fir::AddrOfOp addrOfOp = getDeclaredAddrOf(val);
+  if (!addrOfOp)
+    return {};
+  auto global = symtab.lookup<fir::GlobalOp>(
+      addrOfOp.getSymbol().getRootReference().getValue());
+  if (!isScalarCudaConstantGlobal(global))
+    return {};
+  return addrOfOp;
 }
 
 struct DeclareOpConversion : public mlir::OpRewritePattern<fir::DeclareOp> {
@@ -187,6 +209,26 @@ static mlir::Value asHLFIREntity(mlir::PatternRewriter &rewriter,
                                   unwrapped, getTypeParamsFromDecl(val)));
 }
 
+/// Shape to box \p val, an operand of \p op: the shape of its declaration,
+/// otherwise the constant extents of its type or the shape of the transfer.
+/// Null for a scalar.
+static mlir::Value getBoxShape(fir::FirOpBuilder &builder, mlir::Location loc,
+                               cuf::DataTransferOp op, mlir::Value val) {
+  if (mlir::Value shape = getShapeFromDecl(val))
+    return shape;
+  auto seqTy =
+      mlir::dyn_cast<fir::SequenceType>(fir::unwrapRefType(val.getType()));
+  if (!seqTy)
+    return {};
+  if (fir::sequenceWithNonConstantShape(seqTy))
+    return op.getShape();
+  llvm::SmallVector<mlir::Value> extents;
+  for (fir::SequenceType::Extent extent : seqTy.getShape())
+    extents.push_back(
+        builder.createIntegerConstant(loc, builder.getIndexType(), extent));
+  return builder.genShape(loc, extents);
+}
+
 static mlir::Value emboxSrc(mlir::PatternRewriter &rewriter,
                             cuf::DataTransferOp op,
                             const mlir::SymbolTable &symtab,
@@ -224,11 +266,20 @@ static mlir::Value emboxSrc(mlir::PatternRewriter &rewriter,
     addr = op.getSrc();
   }
   llvm::SmallVector<mlir::Value> lenParams = getTypeParamsFromDecl(op.getSrc());
+  if (mlir::isa<fir::BoxCharType>(op.getSrc().getType())) {
+    // A fir.boxchar cannot be boxed. Box the character it holds, with its
+    // length.
+    auto [buffer, len] =
+        fir::factory::CharacterExprHelper{builder, loc}.createUnboxChar(addr);
+    addr = buffer;
+    srcTy = fir::unwrapRefType(buffer.getType());
+    lenParams.assign({len});
+  }
   mlir::Type boxTy = fir::BoxType::get(srcTy);
-  mlir::Value box =
-      builder.createBox(loc, boxTy, addr, getShapeFromDecl(op.getSrc()),
-                        /*slice=*/nullptr, lenParams,
-                        /*tdesc=*/nullptr);
+  mlir::Value box = builder.createBox(
+      loc, boxTy, addr, getBoxShape(builder, loc, op, op.getSrc()),
+      /*slice=*/nullptr, lenParams,
+      /*tdesc=*/nullptr);
   mlir::Value src = builder.createTemporary(loc, box.getType());
   fir::StoreOp::create(builder, loc, box, src);
   return src;
@@ -244,10 +295,10 @@ static mlir::Value emboxDst(mlir::PatternRewriter &rewriter,
   mlir::Value dstAddr = op.getDst();
   mlir::Type dstBoxTy = fir::BoxType::get(dstTy);
   llvm::SmallVector<mlir::Value> lenParams = getTypeParamsFromDecl(op.getDst());
-  mlir::Value dstBox =
-      builder.createBox(loc, dstBoxTy, dstAddr, getShapeFromDecl(op.getDst()),
-                        /*slice=*/nullptr, lenParams,
-                        /*tdesc=*/nullptr);
+  mlir::Value dstBox = builder.createBox(
+      loc, dstBoxTy, dstAddr, getBoxShape(builder, loc, op, op.getDst()),
+      /*slice=*/nullptr, lenParams,
+      /*tdesc=*/nullptr);
   mlir::Value dst = builder.createTemporary(loc, dstBox.getType());
   fir::StoreOp::create(builder, loc, dstBox, dst);
   return dst;
@@ -311,6 +362,31 @@ struct CUFDataTransferOpConversion
     mlir::Value modeValue =
         builder.createIntegerConstant(loc, builder.getI32Type(), mode);
 
+    // A host read of a scalar CUDA constant takes the device copy. Its host
+    // shadow is maintained only to service host writes; resolve the source to
+    // the registered device address so the device->host copy reads real device
+    // memory. The host shadow address would be an invalid "device" source for
+    // cudaMemcpy on a strict runtime. This is the read counterpart of the
+    // scalar-constant handling in the host-to-device and device-to-device
+    // paths below.
+    //
+    // Unlike those paths, this rewrites the op source itself and must run
+    // before the descriptor split: a read destination can be a scalar, an
+    // array (scalar broadcast, lowered via CUFDataTransferCstDesc) or a
+    // descriptor, and each of those paths reads op.getSrc() at a different
+    // point below. Fixing up the source here lets every one of them pick up the
+    // device address.
+    if (op.getTransferKind() == cuf::DataTransferKind::DeviceHost) {
+      if (fir::AddrOfOp shadow =
+              getScalarConstantShadowAddr(op.getSrc(), symtab)) {
+        mlir::Value devAddr = cuf::DeviceAddressOp::create(
+            rewriter, loc, op.getSrc().getType(), shadow.getSymbol());
+        rewriter.startOpModification(op);
+        op.getSrcMutable().assign(devAddr);
+        rewriter.finalizeOpModification(op);
+      }
+    }
+
     // Convert data transfer without any descriptor.
     if (!mlir::isa<fir::BaseBoxType>(srcTy) &&
         !mlir::isa<fir::BaseBoxType>(dstTy)) {
@@ -325,6 +401,30 @@ struct CUFDataTransferOpConversion
         mlir::func::FuncOp func =
             fir::runtime::getRuntimeFunc<mkRTKey(CUFDataTransferCstDesc)>(
                 loc, builder);
+        auto fTy = func.getFunctionType();
+        mlir::Value sourceFile = fir::factory::locationToFilename(builder, loc);
+        mlir::Value sourceLine =
+            fir::factory::locationToLineNo(builder, loc, fTy.getInput(4));
+        llvm::SmallVector<mlir::Value> args{fir::runtime::createArguments(
+            builder, loc, fTy, dst, src, modeValue, sourceFile, sourceLine)};
+        fir::CallOp::create(builder, loc, func, args);
+        rewriter.eraseOp(op);
+        return mlir::success();
+      }
+
+      // CHARACTER sides that differ in length or rank, or whose length is
+      // only known at runtime, are not a plain copy of bytes. Assign them
+      // through their descriptors.
+      if (auto charTy = mlir::dyn_cast<fir::CharacterType>(
+              fir::unwrapSequenceType(dstTy));
+          charTy &&
+          (charTy.hasDynamicLen() || fir::unwrapSequenceType(srcTy) != charTy ||
+           mlir::isa<fir::SequenceType>(srcTy) !=
+               mlir::isa<fir::SequenceType>(dstTy))) {
+        mlir::Value src = emboxSrc(rewriter, op, symtab);
+        mlir::Value dst = emboxDst(rewriter, op, symtab);
+        mlir::func::FuncOp func = fir::runtime::getRuntimeFunc<mkRTKey(
+            CUFDataTransferDescDescNoRealloc)>(loc, builder);
         auto fTy = func.getFunctionType();
         mlir::Value sourceFile = fir::factory::locationToFilename(builder, loc);
         mlir::Value sourceLine =
@@ -363,41 +463,14 @@ struct CUFDataTransferOpConversion
 
       mlir::Value dst = op.getDst();
       mlir::Value src = op.getSrc();
-      // Scalar CUDA constants keep a host shadow for host reads. Host-to-device
-      // assignments also update the device constant symbol.
-      auto getAddrOf = [](mlir::Value val) -> fir::AddrOfOp {
-        if (auto declareOp = val.getDefiningOp<fir::DeclareOp>())
-          return declareOp.getMemref().getDefiningOp<fir::AddrOfOp>();
-        if (auto declareOp = val.getDefiningOp<hlfir::DeclareOp>())
-          return declareOp.getMemref().getDefiningOp<fir::AddrOfOp>();
-        return {};
-      };
-      // Address of the host shadow when val designates a scalar CUDA constant,
-      // null otherwise.
-      auto getShadowAddrOf = [&](mlir::Value val) -> fir::AddrOfOp {
-        fir::AddrOfOp addrOfOp = getAddrOf(val);
-        if (!addrOfOp)
-          return {};
-        auto global = symtab.lookup<fir::GlobalOp>(
-            addrOfOp.getSymbol().getRootReference().getValue());
-        if (!isScalarCudaConstantGlobal(global))
-          return {};
-        return addrOfOp;
-      };
-      if (op.getTransferKind() == cuf::DataTransferKind::DeviceHost) {
-        if (getShadowAddrOf(src) && fir::isa_ref_type(dst.getType())) {
-          mlir::Value hostValue = fir::LoadOp::create(builder, loc, src);
-          hostValue = createConvertOp(rewriter, loc, dstTy, hostValue);
-          fir::StoreOp::create(builder, loc, hostValue, dst);
-          rewriter.eraseOp(op);
-          return mlir::success();
-        }
-      }
+      // A scalar CUDA constant keeps a host shadow that host-to-device
+      // assignments update (so host writes stay visible); host reads take the
+      // device copy and were redirected to it above.
       if (op.getTransferKind() == cuf::DataTransferKind::HostDevice) {
         // A non-null shadow means the destination is a scalar constant. Keep
-        // its shadow up to date for later host reads, then aim the copy at the
-        // device symbol instead of the shadow.
-        if (fir::AddrOfOp addrOfOp = getShadowAddrOf(dst)) {
+        // its host shadow up to date, then aim the copy at the device symbol
+        // instead of the shadow.
+        if (fir::AddrOfOp addrOfOp = getScalarConstantShadowAddr(dst, symtab)) {
           mlir::Value hostValue = src;
           if (fir::isa_ref_type(src.getType()))
             hostValue = fir::LoadOp::create(builder, loc, src);
@@ -414,8 +487,8 @@ struct CUFDataTransferOpConversion
         // hand is a host address and cannot be an operand of a device to
         // device copy. Route the transfer through the shadow. There are three
         // cases, depending on which side is a scalar constant.
-        fir::AddrOfOp srcShadow = getShadowAddrOf(src);
-        fir::AddrOfOp dstShadow = getShadowAddrOf(dst);
+        fir::AddrOfOp srcShadow = getScalarConstantShadowAddr(src, symtab);
+        fir::AddrOfOp dstShadow = getScalarConstantShadowAddr(dst, symtab);
         if (srcShadow || dstShadow) {
           if (dstShadow) {
             if (srcShadow) {

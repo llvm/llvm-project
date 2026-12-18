@@ -8,6 +8,7 @@ add_flang_library(FIRTransforms
   AllocationPlacement.cpp
   AnnotateConstant.cpp
   AssumedRankOpConversion.cpp
+  AttachDeclareScope.cpp
   CUDA/CUFAddConstructor.cpp
   CUDA/CUFAllocationConversion.cpp
   CUDA/CUFAllocationConversion.cpp
@@ -21,6 +22,7 @@ add_flang_library(FIRTransforms
   CUDA/CUFOpConversion.cpp
   CUDA/CUFOpConversionLate.cpp
   CUDA/CUFPredefinedVarToGPU.cpp
+  CUDA/CUFSharedTypeInfo.cpp
   CharacterConversion.cpp
   CompilerGeneratedNames.cpp
   ConstantArgumentGlobalisation.cpp
@@ -43,7 +45,9 @@ add_flang_library(FIRTransforms
   PolymorphicOpConversion.cpp
   FunctionAttr.cpp
   GenRuntimeCallsForTest.cpp
+  LoopIdiomRecognize.cpp
   LoopInvariantCodeMotion.cpp
+  LoopTripCountVersioning.cpp
   LoopVersioning.cpp
   SelectOpsConversion.cpp
   MIFOpConversion.cpp
@@ -51,6 +55,7 @@ add_flang_library(FIRTransforms
   MemoryAllocation.cpp
   MemoryUtils.cpp
   OptimizeArrayRepacking.cpp
+  O0CanonicalizerPass.cpp
   PolymorphicOpConversion.cpp
   SetRuntimeCallAttributes.cpp
   SimplifyFIROperations.cpp
@@ -61,12 +66,7 @@ add_flang_library(FIRTransforms
   VScaleAttr.cpp
 
   DEPENDS
-  CUFAttrs
-  CUFDialect
-  FIRDialect
   FIROptTransformsPassIncGen
-  HLFIROpsIncGen
-  MIFDialect
 
   LINK_LIBS
   CUFAttrs
@@ -84,7 +84,8 @@ add_flang_library(FIRTransforms
 
   MLIR_LIBS
   MLIRAffineUtils
-  MLIRAnalysis
+  MLIRAnalysisDataFlow
+  MLIRControlFlowDialect
   MLIRFuncDialect
   MLIRGPUDialect
   MLIRLLVMCommonConversion

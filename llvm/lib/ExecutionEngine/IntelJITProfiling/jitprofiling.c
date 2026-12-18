@@ -176,7 +176,7 @@ iJIT_NotifyEvent(iJIT_JVM_EVENT event_type, void *EventSpecificData)
         if (!threadStack)
         {
             /* initialize the stack. */
-            threadStack = (pThreadStack) calloc (sizeof(ThreadStack), 1);
+            threadStack = (pThreadStack)calloc(1, sizeof(ThreadStack));
             threadStack->TopStack = INIT_TOP_Stack;
             threadStack->CurrentStack = INIT_TOP_Stack;
 #if ITT_PLATFORM==ITT_PLATFORM_WIN
@@ -276,10 +276,12 @@ ITT_EXTERN_C iJIT_IsProfilingActiveFlags JITAPI iJIT_IsProfilingActive(void)
 static int loadiJIT_Funcs(void)
 {
     static int bDllWasLoaded = 0;
-    char *dllName = (char*)rcsid; /* !! Just to avoid unused code elimination */
+    char *dllName = NULL;
 #if ITT_PLATFORM==ITT_PLATFORM_WIN
     DWORD dNameLength = 0;
 #endif /* ITT_PLATFORM==ITT_PLATFORM_WIN */
+
+    (void)rcsid; /* !! Just to avoid unused code elimination */
 
     if(bDllWasLoaded)
     {

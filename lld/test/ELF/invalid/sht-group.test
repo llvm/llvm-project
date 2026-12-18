@@ -1,19 +1,45 @@
 # REQUIRES: x86
-# This test intentionally checks for fatal errors, and fatal errors aren't supported for testing when main is run twice.
+## Test errors for malformed SHT_GROUP sections.
+## This test intentionally checks for fatal errors, and fatal errors aren't
+## supported for testing when main is run twice.
 # XFAIL: main-run-twice
-# RUN: yaml2obj %s -o %t.o
-# RUN: not ld.lld %t.o -o /dev/null 2>&1 | FileCheck %s
-# CHECK: error: {{.*}}: invalid symbol index
+
+# RUN: rm -rf %t && mkdir %t && cd %t
+# RUN: yaml2obj -DINFO=12345 %s -o info.o
+# RUN: not ld.lld info.o 2>&1 | FileCheck %s --check-prefix=INFO --implicit-check-not=error:
+# INFO: error: info.o: invalid symbol index
+
+# RUN: yaml2obj -DSIZE=0 %s -o empty.o
+# RUN: not ld.lld empty.o 2>&1 | FileCheck %s --check-prefix=EMPTY --implicit-check-not=error:
+# EMPTY: error: empty.o: empty SHT_GROUP
+
+# RUN: yaml2obj -DFLAG=0xff %s -o flag.o
+# RUN: not ld.lld flag.o 2>&1 | FileCheck %s --check-prefix=FLAG --implicit-check-not=error:
+# FLAG: error: flag.o: unsupported SHT_GROUP format
+
+## The members of a discarded group are checked.
+# RUN: yaml2obj -DMEMBER=12345 %s -o member.o
+# RUN: not ld.lld member.o member.o 2>&1 | FileCheck %s --check-prefix=MEMBER --implicit-check-not=error:
+# MEMBER: error: member.o: invalid section index in group: 12345
 
 --- !ELF
 FileHeader:
-  Class:               ELFCLASS64
-  Data:                ELFDATA2LSB
-  Type:                ET_REL
-  Machine:             EM_X86_64
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_X86_64
 Sections:
-  - Name:              .group
-    Type:              SHT_GROUP
-    Info:              12345
+  - Name:   .group
+    Type:   SHT_GROUP
+    Link:   .symtab
+    Info:   [[INFO=foo]]
+    ShSize: [[SIZE=<none>]]
     Members:
-      - SectionOrType: GRP_COMDAT
+      - SectionOrType: [[FLAG=GRP_COMDAT]]
+      - SectionOrType: [[MEMBER=.foo]]
+  - Name:  .foo
+    Type:  SHT_PROGBITS
+    Flags: [ SHF_ALLOC, SHF_GROUP ]
+Symbols:
+  - Name:    foo
+    Binding: STB_GLOBAL

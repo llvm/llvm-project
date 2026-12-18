@@ -1,6 +1,7 @@
 """
 Tests that C strings work as expected in expressions
 """
+
 import lldb
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
@@ -9,6 +10,7 @@ from lldbsuite.test import lldbutil
 
 @requireExpressionEvaluation
 class CStringsTestCase(TestBase):
+    @expectedFailureAll(debug_info=["pdb"], bugnumber="llvm.org/pr149498")
     def test_with_run_command(self):
         """Tests that C strings work as expected in expressions"""
         self.build()

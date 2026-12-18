@@ -22,6 +22,7 @@ from lldbsuite.test.lldbtest import *
 from lldbsuite.test.lldbdwarf import *
 from lldbsuite.test import lldbutil, lldbplatformutil
 
+
 # On Linux systems with Yama ptrace_scope = 1 there is a race condition when the
 # debugee enables tracing. See https://github.com/llvm/llvm-project/issues/161510.
 @skipIfLinux
@@ -91,7 +92,6 @@ class LldbGdbServerTestCase(
     # Sometimes fails:
     # regex '^\$QC([0-9a-fA-F]+)#' failed to match against content '$E45#ae'
     # See https://github.com/llvm/llvm-project/issues/138085.
-    @skipIfWindows
     def test_first_launch_stop_reply_thread_matches_first_qC(self):
         self.build()
         procs = self.prep_debug_monitor_and_inferior()
@@ -320,7 +320,6 @@ class LldbGdbServerTestCase(
             self.assertEqual(int(context.get("thread_id"), 16), thread)
 
     # This test is flaky on Windows. Sometimes returns '$E37#af'.
-    @skipIf(oslist=["windows"], bugnumber="github.com/llvm/llvm-project/issues/138085")
     @skipIf(compiler="clang", compiler_version=["<", "11.0"])
     def test_Hg_switches_to_3_threads_launch(self):
         self.build()
@@ -361,7 +360,6 @@ class LldbGdbServerTestCase(
         self.Hg_fails_on_pid(0)
 
     @add_test_categories(["llgs"])
-    @skipIfWindows  # Sometimes returns '$E37'.
     def test_Hg_fails_on_minus_one_pid(self):
         self.build()
         self.set_inferior_startup_launch()
@@ -480,9 +478,9 @@ class LldbGdbServerTestCase(
             post_handle_thread_id = int(post_handle_thread_id, 16)
             self.assertEqual(post_handle_thread_id, print_thread_id)
 
-    @expectedFailureDarwin
+    @skipIfDarwin
     @requireSignals
-    @expectedFailureNetBSD
+    @skipIfNetBSD
     def test_Hc_then_Csignal_signals_correct_thread_launch(self):
         self.build()
         self.set_inferior_startup_launch()
@@ -621,7 +619,7 @@ class LldbGdbServerTestCase(
 
         # Gather register info entries.
         reg_infos = self.parse_register_info_packets(context)
-        (pc_lldb_reg_index, pc_reg_info) = self.find_pc_reg_info(reg_infos)
+        pc_lldb_reg_index, pc_reg_info = self.find_pc_reg_info(reg_infos)
         self.assertIsNotNone(pc_lldb_reg_index)
         self.assertIsNotNone(pc_reg_info)
 
@@ -727,7 +725,7 @@ class LldbGdbServerTestCase(
     def test_software_breakpoint_set_and_remove_work(self):
         if self.getArchitecture() == "arm":
             # TODO: Handle case when setting breakpoint in thumb code
-            self.build(dictionary={"CFLAGS_EXTRAS": "-marm"})
+            self.build(dictionary={"TEST_CFLAGS_EXTRAS": "-marm"})
         else:
             self.build()
         self.set_inferior_startup_launch()
@@ -738,7 +736,7 @@ class LldbGdbServerTestCase(
     def test_hardware_breakpoint_set_and_remove_work(self):
         if self.getArchitecture() == "arm":
             # TODO: Handle case when setting breakpoint in thumb code
-            self.build(dictionary={"CFLAGS_EXTRAS": "-marm"})
+            self.build(dictionary={"TEST_CFLAGS_EXTRAS": "-marm"})
         else:
             self.build()
         self.set_inferior_startup_launch()
@@ -868,7 +866,7 @@ class LldbGdbServerTestCase(
         self.assertGreater(len(gpr_reg_infos), 0)
 
         # Write flipped bit pattern of existing value to each register.
-        (successful_writes, failed_writes) = self.flip_all_bits_in_each_register_value(
+        successful_writes, failed_writes = self.flip_all_bits_in_each_register_value(
             gpr_reg_infos, endian
         )
         self.trace(
@@ -1003,7 +1001,7 @@ class LldbGdbServerTestCase(
             self.assertEqual(read_value, expected_reg_values[thread_index])
             thread_index += 1
 
-    @skipUnlessPlatform(oslist=["freebsd", "linux"])
+    @skipUnlessPlatform(oslist=["freebsd", "linux", "netbsd"])
     @add_test_categories(["llgs"])
     def test_qXfer_siginfo_read(self):
         self.build()

@@ -6,84 +6,61 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// Support for the options struct that -gen-opt-parser-defs generates from an
-// OptionsStruct def. See "Declaring a Library's Options in TableGen" in
-// llvm/docs/CommandLine.md.
+// Connects the options struct that -gen-opt-parser-defs generates from an
+// OptionsStruct def to cl::parseCommandLineOptions. See "Declaring a Library's
+// Options in TableGen" in llvm/docs/CommandLine.md.
 //
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_OPTION_LIBRARYOPTIONS_H
 #define LLVM_OPTION_LIBRARYOPTIONS_H
 
-#include "llvm/ADT/StringExtras.h"
-#include "llvm/Option/Arg.h"
-#include "llvm/Option/OptTable.h"
-#include "llvm/Option/Option.h"
+#include "llvm/Option/OptionsStruct.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
-#include <type_traits>
+#include <utility>
 
 namespace llvm {
 namespace opt {
 
-// Each accepts the spellings cl::opt accepts for the type.
-inline bool parseArgValue(StringRef S, bool &V) {
-  if (S == "true" || S == "1")
-    V = true;
-  else if (S == "false" || S == "0")
-    V = false;
-  else
-    return false;
-  return true;
-}
-
-inline bool parseArgValue(StringRef S, StringRef &V) {
-  V = S;
-  return true;
-}
-
-template <typename T>
-std::enable_if_t<std::is_arithmetic_v<T> && !std::is_same_v<T, bool>, bool>
-parseArgValue(StringRef S, T &V) {
-  if constexpr (std::is_floating_point_v<T>)
-    return to_float(S, V);
-  else
-    return to_integer(S, V);
-}
-
-/// An OptTable with a public constructor, shared by every options struct.
-class LLVM_ABI LibraryOptTable : public OptTable {
-public:
-  explicit LibraryOptTable(const Tables &T) : OptTable(T) {}
-  ~LibraryOptTable() override;
-};
-
-/// Connects an options struct to cl::ParseCommandLineOptions.
+/// Connects options struct T to cl::parseCommandLineOptions and
+/// cl::LibraryOptionsContext.
 class LLVM_ABI LibraryOptionsParser final : public cl::LibraryOptions {
 public:
-  using ApplyFn = bool (*)(const Arg &);
-  using TableFn = const OptTable &(*)();
-  LibraryOptionsParser(TableFn Table, ApplyFn Apply, void (*Reset)())
-      : Table(Table), Apply(Apply), Reset(Reset) {}
+  template <typename T>
+  constexpr explicit LibraryOptionsParser(std::in_place_type_t<T>)
+      : Table(T::optTable), Default(&T::Default),
+        Apply([](void *Opts, const Arg &A, BumpPtrAllocator &Alloc) {
+          return static_cast<T *>(Opts)->apply(A, Alloc);
+        }),
+        Copy([](BumpPtrAllocator &Alloc) -> void * {
+          return new (Alloc) T(T::Default);
+        }) {}
 
   void forEachOption(
       function_ref<void(StringRef, StringRef, StringRef)> Fn) const override;
-  Error parse(ArrayRef<const char *> Args, unsigned &Consumed) override;
-  void reset() override { Reset(); }
+  Error parse(void *Opts, ArrayRef<const char *> Args, unsigned &Consumed,
+              BumpPtrAllocator &Alloc) const override;
+  const void *getDefault() const override { return Default; }
+  void *copyDefault(BumpPtrAllocator &Alloc) const override {
+    return Copy(Alloc);
+  }
 
 private:
-  TableFn Table;
-  ApplyFn Apply;
-  void (*Reset)();
+  const OptionsStructTable &(*Table)();
+  const void *Default;
+  bool (*Apply)(void *Opts, const Arg &A, BumpPtrAllocator &Alloc);
+  void *(*Copy)(BumpPtrAllocator &Alloc);
 };
 
-/// Registers T::Global with cl::ParseCommandLineOptions. The library owning T
+/// Registers T with cl::parseCommandLineOptions. The library owning T
 /// defines one static instance in the file that includes the struct's
 /// definitions.
 template <typename T> class RegisterLibraryOptions {
-  LibraryOptionsParser Parser{T::optTable,
-                              [](const Arg &A) { return T::Global.apply(A); },
-                              [] { T::Global = T(); }};
+  static_assert(std::is_trivially_destructible_v<T>,
+                "an options struct must not need an exit-time destructor");
+  LibraryOptionsParser Parser{std::in_place_type<T>};
 
 public:
   RegisterLibraryOptions() { cl::addLibraryOptions(Parser); }
@@ -91,5 +68,21 @@ public:
 
 } // namespace opt
 } // namespace llvm
+
+/// Defines the file-scope registration of options struct T for a library that
+/// has no initialization function to register it from, exempting this static
+/// constructor from -Wglobal-constructors.
+// clang-format off
+#ifdef __clang__
+#define LLVM_REGISTER_LIBRARY_OPTIONS(T)                                       \
+  _Pragma("clang diagnostic push")                                             \
+  _Pragma("clang diagnostic ignored \"-Wglobal-constructors\"")                \
+  static llvm::opt::RegisterLibraryOptions<T> Registration;                    \
+  _Pragma("clang diagnostic pop")
+#else
+#define LLVM_REGISTER_LIBRARY_OPTIONS(T)                                       \
+  static llvm::opt::RegisterLibraryOptions<T> Registration;
+#endif
+// clang-format on
 
 #endif // LLVM_OPTION_LIBRARYOPTIONS_H

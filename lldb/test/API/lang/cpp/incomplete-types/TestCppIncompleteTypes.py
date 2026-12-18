@@ -19,8 +19,6 @@ class TestCppIncompleteTypes(TestBase):
         self.assertSuccess(value_a.GetError(), "'expr a' is successful")
 
     @skipIf(compiler="gcc")
-    # Clang on Windows asserts in external record layout in this case.
-    @skipIfWindows
     def test_partial_limit_debug_info(self):
         self.build()
         frame = self.get_test_frame("nolimit")
@@ -38,7 +36,7 @@ class TestCppIncompleteTypes(TestBase):
         src_file = "main.cpp"
         src_file_spec = lldb.SBFileSpec(src_file)
 
-        (target, process, thread, main_breakpoint) = lldbutil.run_to_source_breakpoint(
+        target, process, thread, main_breakpoint = lldbutil.run_to_source_breakpoint(
             self, "break here", src_file_spec, exe_name=exe
         )
         # Get frame for current thread

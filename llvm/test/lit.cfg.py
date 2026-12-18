@@ -121,11 +121,7 @@ llvm_config.with_environment("OCAMLRUNPARAM", "b")
 
 
 def get_asan_rtlib():
-    if (
-        not "Address" in config.llvm_use_sanitizer
-        or not "Darwin" in config.target_os
-        or not "x86" in config.host_triple
-    ):
+    if not "Address" in config.llvm_use_sanitizer or not "Darwin" in config.target_os:
         return ""
     try:
         import glob
@@ -592,12 +588,6 @@ if config.have_tf_aot:
 if getattr(config, "have_mlir_lowering", False):
     config.available_features.add("have_mlir_lowering")
 
-if getattr(config, "have_mlir_lowering_inliner", False):
-    config.available_features.add("have_mlir_lowering_inliner")
-
-if getattr(config, "have_mlir_lowering_regalloc", False):
-    config.available_features.add("have_mlir_lowering_regalloc")
-
 if getattr(config, "have_opencsd", False):
     config.available_features.add("opencsd")
 
@@ -708,6 +698,7 @@ if have_ld_plugin_support(config.ld_bfd_executable, "GNU ld"):
 
 if have_ld_plugin_support(config.gold_executable, "GNU gold"):
     config.available_features.add("gold_linker")
+
 
 def have_ld64_plugin_support():
     if not os.path.exists(
@@ -829,6 +820,10 @@ if (
     and not re.match(r".*-zos.*", config.target_triple)
 ):
     config.available_features.add("debug_frame")
+
+# llvm-dwarfdump and llvm-objdump can't read DWARF from z/OS GOFF objects yet.
+if re.match(r".*-zos.*", config.target_triple):
+    config.available_features.add("padded-dwarf-in-goff")
 
 if config.enable_backtrace:
     config.available_features.add("backtrace")

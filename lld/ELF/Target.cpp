@@ -90,9 +90,10 @@ void elf::setTarget(Ctx &ctx) {
 
 ErrorPlace elf::getErrorPlace(Ctx &ctx, const uint8_t *loc) {
   assert(loc != nullptr);
-  for (InputSectionBase *d : ctx.inputSections) {
-    auto *isec = dyn_cast<InputSection>(d);
-    if (!isec || !isec->getParent() || (isec->type & SHT_NOBITS))
+  for (InputSection *isec : ctx.inputSections) {
+    // Skip sections without contents in the output, e.g. those folded by ICF.
+    if (!isec->isDirectToOS() || !isec->isLive() || !isec->parent ||
+        (isec->type & SHT_NOBITS))
       continue;
 
     const uint8_t *isecLoc =
@@ -140,16 +141,12 @@ bool TargetInfo::inBranchRange(RelType type, uint64_t src, uint64_t dst) const {
   return true;
 }
 
-RelExpr TargetInfo::adjustTlsExpr(RelType type, RelExpr expr) const {
-  return expr;
-}
-
 RelExpr TargetInfo::adjustGotPcExpr(RelType type, int64_t addend,
                                     const uint8_t *data) const {
   return R_GOT_PC;
 }
 
-static void relocateImpl(const TargetInfo &target, InputSectionBase &sec,
+static void relocateImpl(const TargetInfo &target, InputSection &sec,
                          uint64_t secAddr, uint8_t *buf) {
   auto &ctx = target.ctx;
   const unsigned bits = ctx.arg.is64 ? 64 : 32;
@@ -169,8 +166,7 @@ void TargetInfo::relocateAlloc(InputSection &sec, uint8_t *buf) const {
 
 // A variant of relocateAlloc that processes an EhInputSection.
 void TargetInfo::relocateEh(EhInputSection &sec, uint8_t *buf) const {
-  uint64_t secAddr = sec.getOutputSection()->addr + sec.getParent()->outSecOff;
-  relocateImpl(*this, sec, secAddr, buf);
+  relocateImpl(*this, sec, sec.getRelocVA(0), buf);
 }
 
 uint64_t TargetInfo::getImageBase() const {

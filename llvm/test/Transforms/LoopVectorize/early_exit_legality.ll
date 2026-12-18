@@ -211,6 +211,39 @@ loop.end:
   ret i64 %retval
 }
 
+define i64 @same_exit_block_pre_inc_use1_with_reduction() !dbg !61 {
+; CHECK-DEBUG-LABEL: LV: Checking a loop in 'same_exit_block_pre_inc_use1_with_reduction'
+; CHECK-DEBUG:       LV: Loop passed LoopVectorizationLegality checks!
+; CHECK-DEBUG:       LV: VPlan created successfully. Loop can be vectorized.
+entry:
+  %p1 = alloca [1024 x i8]
+  %p2 = alloca [1024 x i8]
+  call void @init_mem(ptr %p1, i64 1024)
+  call void @init_mem(ptr %p2, i64 1024)
+  br label %loop, !dbg !62
+
+loop:
+  %index = phi i64 [ %index.next, %loop.inc ], [ 3, %entry ]
+  %red = phi i64 [ %red.next, %loop.inc ], [ 0, %entry ]
+  %arrayidx = getelementptr inbounds i8, ptr %p1, i64 %index
+  %ld1 = load i8, ptr %arrayidx, align 1
+  %arrayidx1 = getelementptr inbounds i8, ptr %p2, i64 %index
+  %ld2 = load i8, ptr %arrayidx1, align 1
+  %ld2.zext = zext i8 %ld2 to i64
+  %red.next = add i64 %red, %ld2.zext
+  %cmp3 = icmp eq i8 %ld1, %ld2
+  br i1 %cmp3, label %loop.inc, label %loop.end, !dbg !62
+
+loop.inc:
+  %index.next = add i64 %index, 1
+  %exitcond = icmp ne i64 %index.next, 67
+  br i1 %exitcond, label %loop, label %loop.end, !dbg !62
+
+loop.end:
+  %final.ind = phi i64 [ %index, %loop ], [ 67, %loop.inc ]
+  %retval = add i64 %red.next, %final.ind
+  ret i64 %retval
+}
 
 ; == SOME ILLEGAL EXAMPLES ==
 
@@ -331,7 +364,7 @@ return:
 ; support this yet.
 define i64 @uncountable_exit_on_last_block() !dbg !47 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exit_on_last_block'
-; CHECK-DEBUG:       LV: Not vectorizing: Cannot determine exact exit count for latch block.
+; CHECK-DEBUG:       LV: Not vectorizing: Cannot determine symbolic max exit count for latch block.
 ; CHECK-REMARK:      foo.c:100:3: loop not vectorized: Cannot vectorize early exit loop
 entry:
   %p1 = alloca [1024 x i8]
@@ -489,8 +522,8 @@ loop.end:
 
 define void @exit_conditions_combined_in_single_branch(ptr noalias dereferenceable(40) %array, ptr readonly align 2 dereferenceable(40) %pred) !dbg !57 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'exit_conditions_combined_in_single_branch'
-; CHECK-DEBUG:       LV: Not vectorizing: Cannot vectorize uncountable loop.
-; CHECK-REMARK:      foo.c:150:3: loop not vectorized: Cannot vectorize uncountable loop
+; CHECK-DEBUG: LV: Not vectorizing: Auto-vectorization of loops with uncountable early exit and side effects is not enabled.
+; CHECK-REMARK:      foo.c:150:3: loop not vectorized: Auto-vectorization of loops with uncountable early exit and side effects is not enabled
 entry:
   br label %for.body, !dbg !58
 
@@ -517,8 +550,8 @@ exit:
 ; the early-exit loop is still rejected here.
 define i64 @same_exit_block_with_recurrence_that_is_also_an_induction() !dbg !59 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'same_exit_block_with_recurrence_that_is_also_an_induction'
-; CHECK-DEBUG:       LV: Not vectorizing: Found reductions or recurrences in early-exit loop.
-; CHECK-REMARK:      foo.c:160:3: loop not vectorized: Cannot vectorize early exit loop with reductions or recurrences
+; CHECK-DEBUG:       LV: Not vectorizing: Found fixed-order recurrences in early-exit loop.
+; CHECK-REMARK:      foo.c:160:3: loop not vectorized: Cannot vectorize early exit loop with fixed-order recurrences
 entry:
   %p1 = alloca [4096 x i8]
   call void @init_mem(ptr %p1, i64 4096)
@@ -543,40 +576,6 @@ loop.inc:
 
 loop.end:
   %retval = phi i64 [ %ext, %loop ], [ 67, %loop.inc ]
-  ret i64 %retval
-}
-
-define i64 @same_exit_block_pre_inc_use1_with_reduction() !dbg !61 {
-; CHECK-DEBUG-LABEL: LV: Checking a loop in 'same_exit_block_pre_inc_use1_with_reduction'
-; CHECK-DEBUG:       LV: Not vectorizing: Found reductions or recurrences in early-exit loop.
-; CHECK-REMARK:      foo.c:170:3: loop not vectorized: Cannot vectorize early exit loop with reductions or recurrences
-entry:
-  %p1 = alloca [1024 x i8]
-  %p2 = alloca [1024 x i8]
-  call void @init_mem(ptr %p1, i64 1024)
-  call void @init_mem(ptr %p2, i64 1024)
-  br label %loop, !dbg !62
-
-loop:
-  %index = phi i64 [ %index.next, %loop.inc ], [ 3, %entry ]
-  %red = phi i64 [ %red.next, %loop.inc ], [ 0, %entry ]
-  %arrayidx = getelementptr inbounds i8, ptr %p1, i64 %index
-  %ld1 = load i8, ptr %arrayidx, align 1
-  %arrayidx1 = getelementptr inbounds i8, ptr %p2, i64 %index
-  %ld2 = load i8, ptr %arrayidx1, align 1
-  %ld2.zext = zext i8 %ld2 to i64
-  %red.next = add i64 %red, %ld2.zext
-  %cmp3 = icmp eq i8 %ld1, %ld2
-  br i1 %cmp3, label %loop.inc, label %loop.end, !dbg !62
-
-loop.inc:
-  %index.next = add i64 %index, 1
-  %exitcond = icmp ne i64 %index.next, 67
-  br i1 %exitcond, label %loop, label %loop.end, !dbg !62
-
-loop.end:
-  %final.ind = phi i64 [ %index, %loop ], [ 67, %loop.inc ]
-  %retval = add i64 %red.next, %final.ind
   ret i64 %retval
 }
 
@@ -660,7 +659,7 @@ loop.end:
 ; exit count (loop is infinite without early exits).
 define void @uncountable_exits_invariant_conditions(ptr %p, i1 %cond1, i1 %cond2, i1 %cond3) !dbg !67 {
 ; CHECK-DEBUG-LABEL: LV: Checking a loop in 'uncountable_exits_invariant_conditions'
-; CHECK-DEBUG:       LV: Not vectorizing: Cannot determine exact exit count for latch block.
+; CHECK-DEBUG:       LV: Not vectorizing: Cannot determine symbolic max exit count for latch block.
 ; CHECK-REMARK:      foo.c:200:3: loop not vectorized: Cannot vectorize early exit loop
 ; CHECK-REMARK-NEXT: foo.c:200:3: loop not vectorized: could not determine number of loop iterations
 entry:

@@ -121,6 +121,8 @@ private:
   // OpenACC 3.4 2.15.1: a loop parallelism level above the enclosing
   // routine is ignored.
   void WarnIfLoopClausesExceedRoutine(const parser::AccClauseList &);
+  void CheckScheduleModifier(llvm::acc::Clause clause, llvm::StringRef modifier,
+      const parser::AccSizeExpr &size);
   void CheckMultipleOccurrenceInDeclare(
       const parser::AccObjectList &, llvm::acc::Clause);
   void CheckMultipleOccurrenceInDeclare(

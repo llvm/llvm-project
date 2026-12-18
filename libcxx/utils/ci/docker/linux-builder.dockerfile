@@ -14,14 +14,14 @@
 #                  --build-arg LLVM_HEAD_VERSION=<version> .
 #
 # This image also gets built on every push to `main` that modifies these Docker
-# files, and can be found at ghcr.io/libcxx/libcxx-linux-builder-base .
+# files, and can be found at ghcr.io/llvm/libcxx-linux-builder.
 
 FROM docker.io/library/ubuntu:26.04
 
 # Changing this file causes a rebuild of the image in a GitHub action. However, it does not cause
 # the CI runners to switch to that image automatically, that must be done by updating the image used
 # by the libc++ self-hosted runners in llvm-zorg. The date uses the ISO format YYYY-MM-DD.
-RUN echo "Last forced update executed on 2026-07-11."
+RUN echo "Last forced update executed on 2026-12-18."
 
 # Make sure apt-get doesn't try to prompt for stuff like our time zone, etc.
 ENV DEBIAN_FRONTEND=noninteractive
@@ -141,3 +141,10 @@ RUN <<EOF
     sudo bash /tmp/install-cmake.sh --prefix=/usr --exclude-subdir --skip-license
     rm /tmp/install-cmake.sh
 EOF
+
+# Setup the user
+RUN useradd gha -u 1001 -m -s /bin/bash
+RUN adduser gha sudo
+RUN echo '%sudo ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers
+WORKDIR /home/gha
+USER gha

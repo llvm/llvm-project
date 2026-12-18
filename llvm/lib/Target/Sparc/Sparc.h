@@ -15,23 +15,78 @@
 #define LLVM_LIB_TARGET_SPARC_SPARC_H
 
 #include "MCTargetDesc/SparcMCTargetDesc.h"
+#include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineFunctionProperties.h"
+#include "llvm/CodeGen/SelectionDAGISel.h"
+#include "llvm/IR/Analysis.h"
+#include "llvm/IR/PassManager.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Target/TargetMachine.h"
 
 namespace llvm {
-class AsmPrinter;
 class FunctionPass;
-class MCInst;
-class MachineInstr;
 class PassRegistry;
 class SparcTargetMachine;
 
-FunctionPass *createSparcISelDag(SparcTargetMachine &TM);
-FunctionPass *createSparcDelaySlotFillerPass();
+class SparcDAGToDAGISelPass : public SelectionDAGISelPass {
+public:
+  SparcDAGToDAGISelPass(SparcTargetMachine &TM, CodeGenOptLevel OptLevel);
+};
+
+FunctionPass *createSparcDAGToDAGISelLegacyPass(SparcTargetMachine &TM,
+                                                CodeGenOptLevel OptLevel);
+
+class SparcDelaySlotFillerPass
+    : public RequiredPassInfoMixin<SparcDelaySlotFillerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+FunctionPass *createSparcDelaySlotFillerLegacyPass();
+
+class SparcFPWARRenamePass
+    : public OptionalPassInfoMixin<SparcFPWARRenamePass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs().setTracksLiveness();
+  }
+};
+
+FunctionPass *createSparcFPWARRenameLegacyPass();
+
+class SparcLeon5LoopAlignPass
+    : public OptionalPassInfoMixin<SparcLeon5LoopAlignPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+FunctionPass *createSparcLeon5LoopAlignLegacyPass();
+
+class SparcErrataWorkaroundPass
+    : public RequiredPassInfoMixin<SparcErrataWorkaroundPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
 
 void initializeSparcAsmPrinterPass(PassRegistry &);
 void initializeSparcDAGToDAGISelLegacyPass(PassRegistry &);
-void initializeErrataWorkaroundPass(PassRegistry &);
+void initializeSparcErrataWorkaroundLegacyPass(PassRegistry &);
+void initializeSparcFPWARRenameLegacyPass(PassRegistry &);
+void initializeSparcLeon5LoopAlignLegacyPass(PassRegistry &);
 } // namespace llvm
 
 namespace llvm {

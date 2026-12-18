@@ -20,7 +20,6 @@ from pygments.formatters import HtmlFormatter
 import optpmap
 import optrecord
 
-
 desc = """Generate HTML output to visualize optimization records from the YAML files
 generated with -fsave-optimization-record and -fdiagnostics-show-hotness.
 
@@ -73,9 +72,7 @@ class SourceFileRenderer:
 <html>
 <h1>Unable to locate file {}</h1>
 </html>
-            """.format(
-                    filename
-                ),
+            """.format(filename),
                 file=self.stream,
             )
 
@@ -104,7 +101,7 @@ class SourceFileRenderer:
             )
             html_highlighted = html_highlighted.replace("</pre></div>", "")
 
-        for (linenum, html_line) in enumerate(html_highlighted.split("\n"), start=1):
+        for linenum, html_line in enumerate(html_highlighted.split("\n"), start=1):
             print(
                 """
 <tr>
@@ -112,9 +109,7 @@ class SourceFileRenderer:
 <td></td>
 <td></td>
 <td><div class="highlight"><pre>{html_line}</pre></div></td>
-</tr>""".format(
-                    **locals()
-                ),
+</tr>""".format(**locals()),
                 file=self.stream,
             )
 
@@ -146,9 +141,7 @@ class SourceFileRenderer:
 <div class="full-info" style="display:none;">
   <div class="col-left"><pre style="display:inline">{}</pre></div>
   <div class="expanded col-left"><pre>{}</pre></div>
-</div>""".format(
-                indent, "\n".join(lines[1:])
-            )
+</div>""".format(indent, "\n".join(lines[1:]))
         else:
             expand_link = ""
             expand_message = ""
@@ -161,9 +154,7 @@ class SourceFileRenderer:
 <td class=\"column-entry-{r.color}\">{r.PassWithDiffPrefix}</td>
 <td><pre style="display:inline">{indent}</pre><span class=\"column-entry-yellow\">{expand_link} {message}&nbsp;</span>{expand_message}</td>
 <td class=\"column-entry-yellow\">{inlining_context}</td>
-</tr>""".format(
-                **locals()
-            ),
+</tr>""".format(**locals()),
             file=self.stream,
         )
 
@@ -208,9 +199,7 @@ function toggleExpandedMessage(e) {{
 <th style="width: 15%">Inline Context</td>
 </tr>
 </thead>
-<tbody>""".format(
-                os.path.basename(self.filename)
-            ),
+<tbody>""".format(os.path.basename(self.filename)),
             file=self.stream,
         )
         self.render_source_lines(self.source_stream, line_remarks)
@@ -244,9 +233,7 @@ class IndexRenderer:
 <td class=\"column-entry-{odd}\">{r.RelativeHotness}</td>
 <td class=\"column-entry-{odd}\">{escaped_name}</td>
 <td class=\"column-entry-{r.color}\">{r.PassWithDiffPrefix}</td>
-</tr>""".format(
-                **locals()
-            ),
+</tr>""".format(**locals()),
             file=self.stream,
         )
 
@@ -286,9 +273,10 @@ class IndexRenderer:
         )
 
 
-def _render_file(source_dir, output_dir, ctx, no_highlight, entry, filter_):
+def _render_file(source_dir, output_dir, ctx, no_highlight, demangler, entry, filter_):
     global context
     context = ctx
+    optrecord.Remark.demangler_cmd = demangler
     filename, remarks = entry
     SourceFileRenderer(source_dir, output_dir, filename, no_highlight).render(remarks)
 
@@ -322,6 +310,7 @@ def generate_report(
     max_hottest_remarks_on_index,
     num_jobs,
     should_print_progress,
+    demangler,
 ):
     try:
         os.makedirs(output_dir)
@@ -369,7 +358,7 @@ def generate_report(
     )
 
     _render_file_bound = functools.partial(
-        _render_file, source_dir, output_dir, context, no_highlight
+        _render_file, source_dir, output_dir, context, no_highlight, demangler
     )
     if should_print_progress:
         print("Rendering HTML files...")
@@ -424,8 +413,8 @@ def main():
     )
     parser.add_argument(
         "--demangler",
-        help="Set the demangler to be used (defaults to %s)"
-        % optrecord.Remark.default_demangler,
+        default=optrecord.Remark.default_demangler,
+        help="Set the demangler to be used (defaults to %(default)s)",
     )
 
     parser.add_argument(
@@ -440,8 +429,7 @@ def main():
     args = parser.parse_args()
 
     print_progress = not args.no_progress_indicator
-    if args.demangler:
-        optrecord.Remark.set_demangler(args.demangler)
+    optrecord.Remark.demangler_cmd = args.demangler
 
     files = optrecord.find_opt_files(*args.yaml_dirs_or_files)
     if not files:
@@ -464,6 +452,7 @@ def main():
         args.max_hottest_remarks_on_index,
         args.jobs,
         print_progress,
+        args.demangler,
     )
 
 
