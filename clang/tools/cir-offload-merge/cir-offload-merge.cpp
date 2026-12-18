@@ -15,6 +15,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Bytecode/BytecodeWriter.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/MLIRContext.h"
@@ -147,22 +148,29 @@ combineInputs(mlir::MLIRContext &context,
 }
 
 static int writeModuleToOutput(mlir::ModuleOp moduleOp,
-                               llvm::StringRef outputFileName) {
+                               llvm::StringRef outputFileName,
+                               bool emitBytecode) {
   // Type aliases are only printed for an operation without a parent.
   assert(!moduleOp->getParentOp() && "expected a top-level module");
   std::string errorMessage;
-  std::unique_ptr<llvm::ToolOutputFile> outputFile =
-      mlir::openOutputFile(outputFileName, &errorMessage, /*isText=*/true);
+  std::unique_ptr<llvm::ToolOutputFile> outputFile = mlir::openOutputFile(
+      outputFileName, &errorMessage, /*isText=*/!emitBytecode);
   if (!outputFile) {
     mlir::emitError(moduleOp.getLoc(), errorMessage);
     return 1;
   }
 
-  // TODO: Support bytecode output.
-  mlir::OpPrintingFlags flags;
-  flags.enableDebugInfo(/*enable=*/true, /*prettyForm=*/false);
-  moduleOp->print(outputFile->os(), flags);
-  outputFile->os() << '\n';
+  if (emitBytecode) {
+    if (mlir::failed(mlir::writeBytecodeToFile(moduleOp, outputFile->os()))) {
+      mlir::emitError(moduleOp.getLoc(), "failed to write bytecode");
+      return 1;
+    }
+  } else {
+    mlir::OpPrintingFlags flags;
+    flags.enableDebugInfo(/*enable=*/true, /*prettyForm=*/false);
+    moduleOp->print(outputFile->os(), flags);
+    outputFile->os() << '\n';
+  }
   outputFile->keep();
   return 0;
 }
@@ -235,7 +243,7 @@ parseContainer(mlir::MLIRContext &context, llvm::StringRef inputFileName) {
 // their index among those modules appended.
 static int splitContainer(mlir::ModuleOp container,
                           llvm::StringRef inputFileName,
-                          llvm::StringRef outputPrefix) {
+                          llvm::StringRef outputPrefix, bool emitBytecode) {
   // The container verifier guarantees the host module comes first.
   llvm::SmallVector<std::pair<mlir::ModuleOp, std::string>> outputs;
   llvm::StringMap<unsigned> numUses;
@@ -251,12 +259,13 @@ static int splitContainer(mlir::ModuleOp container,
     std::string outputFileName = baseName;
     if (numUses[baseName] > 1)
       outputFileName += "-" + std::to_string(nextIndex[baseName]++);
-    outputFileName += ".cir";
+    outputFileName += emitBytecode ? ".cirbc" : ".cir";
 
     nestedModule->remove();
     mlir::OwningOpRef<mlir::ModuleOp> detachedModule(nestedModule);
     restoreModule(*detachedModule);
-    if (int errorCode = writeModuleToOutput(*detachedModule, outputFileName))
+    if (int errorCode =
+            writeModuleToOutput(*detachedModule, outputFileName, emitBytecode))
       return errorCode;
   }
   return 0;
@@ -316,6 +325,8 @@ int main(int argc, char **argv) {
   }
 
   if (Opts.split)
-    return splitContainer(*container, InputFileNames.front(), Opts.o);
-  return writeModuleToOutput(*container, Opts.o.empty() ? "-" : Opts.o);
+    return splitContainer(*container, InputFileNames.front(), Opts.o,
+                          Opts.emit_bytecode);
+  return writeModuleToOutput(*container, Opts.o.empty() ? "-" : Opts.o,
+                             Opts.emit_bytecode);
 }
