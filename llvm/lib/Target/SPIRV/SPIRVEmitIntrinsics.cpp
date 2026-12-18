@@ -738,9 +738,9 @@ void SPIRVEmitIntrinsicsImpl::propagateElemType(
   DenseMap<Function *, CallInst *> Ptrcasts;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    // spv_gep has no source element type and strides by the type assigned to
-    // its pointer operand.
-    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>());
+    // spv_gep strides by its base type, which logical SPIR-V retypes on a cast.
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>()) &&
+                        !TM.getSubtargetImpl()->isLogicalSPIRV();
     if (!isa<Instruction>(U) ||
         (isSpvIntrinsic(U) && !(CastLoweredGEPs && IsLoweredGEP)))
       continue;
@@ -773,7 +773,8 @@ void SPIRVEmitIntrinsicsImpl::propagateElemTypeRec(
     return;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>());
+    bool IsLoweredGEP = match(U, m_Intrinsic<Intrinsic::spv_gep>()) &&
+                        !TM.getSubtargetImpl()->isLogicalSPIRV();
     if (!isa<Instruction>(U) || (isSpvIntrinsic(U) && !IsLoweredGEP))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
@@ -4287,7 +4288,7 @@ bool SPIRVEmitIntrinsicsImpl::postprocessTypes(Module &M) {
       if (Type *ElemTy = deduceElementTypeHelper(Op, Visited, false, true)) {
         if (ElemTy != KnownTy) {
           DenseSet<std::pair<Value *, Value *>> VisitedSubst;
-          // CI keeps KnownTy, so its lowered GEPs need no cast.
+          // CI keeps KnownTy, so lowered GEPs need no cast.
           propagateElemType(CI, ElemTy, VisitedSubst,
                             /*CastLoweredGEPs=*/false);
           eraseTodoType(Op);
