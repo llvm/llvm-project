@@ -4344,6 +4344,60 @@ bool VectorCombine::foldShuffleFromReductions(Instruction &I) {
   return MadeChanges;
 }
 
+namespace {
+struct SavedShuffle {
+  ShuffleVectorInst *SVI;
+  Value *Op0;
+  Value *Op1;
+  SmallVector<int, 16> Mask;
+};
+} // namespace
+
+/// Normalize a single-source \p SVI in place into canonical
+/// `shufflevector Src, poison, M'` form so downstream chain analysis can assume
+/// operand 0 is the sole source and operand 1 is poison. Records the original
+/// operands and mask in \p ModifiedShuffles for rollback if the fold aborts.
+static bool
+normalizeSingleSourceShuffle(ShuffleVectorInst *SVI,
+                             SmallVectorImpl<SavedShuffle> &ModifiedShuffles) {
+  Value *Op0 = SVI->getOperand(0);
+  Value *Op1 = SVI->getOperand(1);
+  if (isa<PoisonValue>(Op1))
+    return true;
+
+  auto *Op0Ty = dyn_cast<FixedVectorType>(Op0->getType());
+  if (!Op0Ty)
+    return false;
+
+  int NumSrcElts = Op0Ty->getNumElements();
+  ArrayRef<int> Mask = SVI->getShuffleMask();
+  bool SameInput = Op0 == Op1;
+  bool UsesLHS = false, UsesRHS = false;
+
+  if (!SameInput) {
+    for (int M : Mask) {
+      if (M < 0)
+        continue;
+      UsesLHS |= (M < NumSrcElts);
+      UsesRHS |= (M >= NumSrcElts);
+      if (UsesLHS && UsesRHS && !isa<PoisonValue>(Op0))
+        return false;
+    }
+  }
+
+  ModifiedShuffles.push_back({SVI, Op0, Op1, SmallVector<int, 16>(Mask)});
+  auto *Poison = PoisonValue::get(Op0Ty);
+  if (SameInput)
+    SVI->setShuffleMask(createUnaryMask(Mask, NumSrcElts));
+  else if (UsesRHS)
+    SVI->commute();
+  else if (!UsesLHS)
+    SVI->setOperand(0, Poison);
+
+  SVI->setOperand(1, Poison);
+  return true;
+}
+
 /// Try to fold a chain of shuffles and ops feeding extractelement(..., 0)
 /// into llvm.vector.reduce.*, by tracking which lanes contribute to the
 /// extracted lane and reducing the widest vector whose lanes each contribute
@@ -4370,9 +4424,6 @@ bool VectorCombine::foldShuffleChainsToReduce(Instruction &I) {
   if (!FVT)
     return false;
 
-  if (FVT->getNumElements() < 2)
-    return false;
-
   std::optional<Instruction::BinaryOps> CommonBinOp;
   std::optional<Intrinsic::ID> CommonCallOp;
 
@@ -4386,6 +4437,15 @@ bool VectorCombine::foldShuffleChainsToReduce(Instruction &I) {
     return false;
   }
 
+  SmallVector<SavedShuffle, 4> ModifiedShuffles;
+  llvm::scope_exit RollbackShuffles([&]() {
+    for (const SavedShuffle &S : reverse(ModifiedShuffles)) {
+      S.SVI->setOperand(0, S.Op0);
+      S.SVI->setOperand(1, S.Op1);
+      S.SVI->setShuffleMask(S.Mask);
+    }
+  });
+
   // For floating-point reductions, track FMF intersection across all binops.
   FastMathFlags CommonFMF;
   bool IsFloatReduction = false;
@@ -4398,7 +4458,7 @@ bool VectorCombine::foldShuffleChainsToReduce(Instruction &I) {
     if (auto *MMI = dyn_cast<MinMaxIntrinsic>(V))
       return CommonCallOp && MMI->getIntrinsicID() == *CommonCallOp;
     if (auto *SVI = dyn_cast<ShuffleVectorInst>(V))
-      return isa<PoisonValue>(SVI->getOperand(1));
+      return normalizeSingleSourceShuffle(SVI, ModifiedShuffles);
     return false;
   };
 
@@ -4617,6 +4677,14 @@ bool VectorCombine::foldShuffleChainsToReduce(Instruction &I) {
 
   if (VecOpEE->hasOneUse() ? (NewCost > OrigCost) : (NewCost >= OrigCost))
     return false;
+
+  RollbackShuffles.release();
+  for (const SavedShuffle &S : ModifiedShuffles) {
+    if (S.Op0 != S.SVI->getOperand(0))
+      Worklist.handleUseCountDecrement(S.Op0);
+    Worklist.handleUseCountDecrement(S.Op1);
+    Worklist.pushValue(S.SVI);
+  }
 
   Value *ReduceInput = Cut->Src;
   if (IsPartialReduction)

@@ -565,19 +565,7 @@ define i32 @test_reduce_idempotent_equivalent_bitcast_sources_overlap(<2 x i64> 
 define i32 @test_vector_splitting_reduce_add_v16i32(<16 x i32> %w) {
 ; CHECK-LABEL: define i32 @test_vector_splitting_reduce_add_v16i32(
 ; CHECK-SAME: <16 x i32> [[W:%.*]]) {
-; CHECK-NEXT:    [[L8:%.*]] = shufflevector <16 x i32> [[W]], <16 x i32> [[W]], <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[H8:%.*]] = shufflevector <16 x i32> [[W]], <16 x i32> [[W]], <8 x i32> <i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
-; CHECK-NEXT:    [[S8:%.*]] = add <8 x i32> [[L8]], [[H8]]
-; CHECK-NEXT:    [[L4:%.*]] = shufflevector <8 x i32> [[S8]], <8 x i32> [[S8]], <4 x i32> <i32 0, i32 1, i32 2, i32 3>
-; CHECK-NEXT:    [[H4:%.*]] = shufflevector <8 x i32> [[S8]], <8 x i32> [[S8]], <4 x i32> <i32 4, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[S4:%.*]] = add <4 x i32> [[L4]], [[H4]]
-; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x i32> [[S4]], <4 x i32> [[S4]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[H2:%.*]] = shufflevector <4 x i32> [[S4]], <4 x i32> [[S4]], <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[S2:%.*]] = add <2 x i32> [[L2]], [[H2]]
-; CHECK-NEXT:    [[L1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> [[S2]], <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[H1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> [[S2]], <1 x i32> <i32 1>
-; CHECK-NEXT:    [[S1:%.*]] = add <1 x i32> [[L1]], [[H1]]
-; CHECK-NEXT:    [[R:%.*]] = extractelement <1 x i32> [[S1]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v16i32(<16 x i32> [[W]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %l8 = shufflevector <16 x i32> %w, <16 x i32> %w, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
@@ -599,13 +587,7 @@ define i32 @test_vector_splitting_reduce_add_v16i32(<16 x i32> %w) {
 define float @test_vector_splitting_reduce_fadd_v4f32(<4 x float> %w) {
 ; CHECK-LABEL: define float @test_vector_splitting_reduce_fadd_v4f32(
 ; CHECK-SAME: <4 x float> [[W:%.*]]) {
-; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x float> [[W]], <4 x float> [[W]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[H2:%.*]] = shufflevector <4 x float> [[W]], <4 x float> [[W]], <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[S2:%.*]] = fadd reassoc <2 x float> [[L2]], [[H2]]
-; CHECK-NEXT:    [[L1:%.*]] = shufflevector <2 x float> [[S2]], <2 x float> [[S2]], <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[H1:%.*]] = shufflevector <2 x float> [[S2]], <2 x float> [[S2]], <1 x i32> <i32 1>
-; CHECK-NEXT:    [[S1:%.*]] = fadd reassoc <1 x float> [[L1]], [[H1]]
-; CHECK-NEXT:    [[R:%.*]] = extractelement <1 x float> [[S1]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call reassoc float @llvm.vector.reduce.fadd.v4f32(float -0.000000e+00, <4 x float> [[W]])
 ; CHECK-NEXT:    ret float [[R]]
 ;
   %l2 = shufflevector <4 x float> %w, <4 x float> %w, <2 x i32> <i32 0, i32 1>
@@ -621,13 +603,7 @@ define float @test_vector_splitting_reduce_fadd_v4f32(<4 x float> %w) {
 define i32 @test_vector_splitting_reduce_smin_v4i32(<4 x i32> %w) {
 ; CHECK-LABEL: define i32 @test_vector_splitting_reduce_smin_v4i32(
 ; CHECK-SAME: <4 x i32> [[W:%.*]]) {
-; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> [[W]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[H2:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> [[W]], <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[S2:%.*]] = call <2 x i32> @llvm.smin.v2i32(<2 x i32> [[L2]], <2 x i32> [[H2]])
-; CHECK-NEXT:    [[L1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> [[S2]], <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[H1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> [[S2]], <1 x i32> <i32 1>
-; CHECK-NEXT:    [[S1:%.*]] = call <1 x i32> @llvm.smin.v1i32(<1 x i32> [[L1]], <1 x i32> [[H1]])
-; CHECK-NEXT:    [[R:%.*]] = extractelement <1 x i32> [[S1]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.smin.v4i32(<4 x i32> [[W]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %l2 = shufflevector <4 x i32> %w, <4 x i32> %w, <2 x i32> <i32 0, i32 1>
@@ -643,13 +619,7 @@ define i32 @test_vector_splitting_reduce_smin_v4i32(<4 x i32> %w) {
 define i32 @test_vector_splitting_poison_op1_v4i32(<4 x i32> %w) {
 ; CHECK-LABEL: define i32 @test_vector_splitting_poison_op1_v4i32(
 ; CHECK-SAME: <4 x i32> [[W:%.*]]) {
-; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[H2:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> poison, <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[S2:%.*]] = add <2 x i32> [[L2]], [[H2]]
-; CHECK-NEXT:    [[L1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> poison, <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[H1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> poison, <1 x i32> <i32 1>
-; CHECK-NEXT:    [[S1:%.*]] = add <1 x i32> [[L1]], [[H1]]
-; CHECK-NEXT:    [[R:%.*]] = extractelement <1 x i32> [[S1]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[W]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %l2 = shufflevector <4 x i32> %w, <4 x i32> poison, <2 x i32> <i32 0, i32 1>
@@ -666,13 +636,7 @@ define i32 @test_vector_splitting_poison_op1_v4i32(<4 x i32> %w) {
 define i32 @test_vector_splitting_op0_eq_op1_high_mask_v4i32(<4 x i32> %w) {
 ; CHECK-LABEL: define i32 @test_vector_splitting_op0_eq_op1_high_mask_v4i32(
 ; CHECK-SAME: <4 x i32> [[W:%.*]]) {
-; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> [[W]], <2 x i32> <i32 0, i32 5>
-; CHECK-NEXT:    [[H2:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> [[W]], <2 x i32> <i32 6, i32 3>
-; CHECK-NEXT:    [[S2:%.*]] = add <2 x i32> [[L2]], [[H2]]
-; CHECK-NEXT:    [[L1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> [[S2]], <1 x i32> <i32 2>
-; CHECK-NEXT:    [[H1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> [[S2]], <1 x i32> <i32 3>
-; CHECK-NEXT:    [[S1:%.*]] = add <1 x i32> [[L1]], [[H1]]
-; CHECK-NEXT:    [[R:%.*]] = extractelement <1 x i32> [[S1]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[W]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %l2 = shufflevector <4 x i32> %w, <4 x i32> %w, <2 x i32> <i32 0, i32 5>
@@ -689,13 +653,7 @@ define i32 @test_vector_splitting_op0_eq_op1_high_mask_v4i32(<4 x i32> %w) {
 define i32 @test_vector_splitting_single_operand_mask_v4i32(<4 x i32> %w, <4 x i32> %other, <2 x i32> %other2) {
 ; CHECK-LABEL: define i32 @test_vector_splitting_single_operand_mask_v4i32(
 ; CHECK-SAME: <4 x i32> [[W:%.*]], <4 x i32> [[OTHER:%.*]], <2 x i32> [[OTHER2:%.*]]) {
-; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> [[OTHER]], <2 x i32> <i32 0, i32 1>
-; CHECK-NEXT:    [[H2:%.*]] = shufflevector <4 x i32> [[OTHER]], <4 x i32> [[W]], <2 x i32> <i32 6, i32 7>
-; CHECK-NEXT:    [[S2:%.*]] = add <2 x i32> [[L2]], [[H2]]
-; CHECK-NEXT:    [[L1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> [[OTHER2]], <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[H1:%.*]] = shufflevector <2 x i32> [[OTHER2]], <2 x i32> [[S2]], <1 x i32> <i32 3>
-; CHECK-NEXT:    [[S1:%.*]] = add <1 x i32> [[L1]], [[H1]]
-; CHECK-NEXT:    [[R:%.*]] = extractelement <1 x i32> [[S1]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[W]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %l2 = shufflevector <4 x i32> %w, <4 x i32> %other, <2 x i32> <i32 0, i32 1>
@@ -712,13 +670,7 @@ define i32 @test_vector_splitting_single_operand_mask_v4i32(<4 x i32> %w, <4 x i
 define i32 @test_vector_splitting_poison_op0_v4i32(<4 x i32> %w) {
 ; CHECK-LABEL: define i32 @test_vector_splitting_poison_op0_v4i32(
 ; CHECK-SAME: <4 x i32> [[W:%.*]]) {
-; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x i32> poison, <4 x i32> [[W]], <2 x i32> <i32 4, i32 5>
-; CHECK-NEXT:    [[H2:%.*]] = shufflevector <4 x i32> poison, <4 x i32> [[W]], <2 x i32> <i32 6, i32 7>
-; CHECK-NEXT:    [[S2:%.*]] = add <2 x i32> [[L2]], [[H2]]
-; CHECK-NEXT:    [[L1:%.*]] = shufflevector <2 x i32> poison, <2 x i32> [[S2]], <1 x i32> <i32 2>
-; CHECK-NEXT:    [[H1:%.*]] = shufflevector <2 x i32> poison, <2 x i32> [[S2]], <1 x i32> <i32 3>
-; CHECK-NEXT:    [[S1:%.*]] = add <1 x i32> [[L1]], [[H1]]
-; CHECK-NEXT:    [[R:%.*]] = extractelement <1 x i32> [[S1]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[W]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %l2 = shufflevector <4 x i32> poison, <4 x i32> %w, <2 x i32> <i32 4, i32 5>
@@ -734,13 +686,8 @@ define i32 @test_vector_splitting_poison_op0_v4i32(<4 x i32> %w) {
 define i32 @test_vector_splitting_poison_op0_mixed_mask_v4i32(<4 x i32> %w) {
 ; CHECK-LABEL: define i32 @test_vector_splitting_poison_op0_mixed_mask_v4i32(
 ; CHECK-SAME: <4 x i32> [[W:%.*]]) {
-; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x i32> poison, <4 x i32> [[W]], <2 x i32> <i32 0, i32 5>
-; CHECK-NEXT:    [[H2:%.*]] = shufflevector <4 x i32> poison, <4 x i32> [[W]], <2 x i32> <i32 6, i32 7>
-; CHECK-NEXT:    [[S2:%.*]] = add <2 x i32> [[L2]], [[H2]]
-; CHECK-NEXT:    [[L1:%.*]] = shufflevector <2 x i32> poison, <2 x i32> [[S2]], <1 x i32> <i32 2>
-; CHECK-NEXT:    [[H1:%.*]] = shufflevector <2 x i32> poison, <2 x i32> [[S2]], <1 x i32> <i32 3>
-; CHECK-NEXT:    [[S1:%.*]] = add <1 x i32> [[L1]], [[H1]]
-; CHECK-NEXT:    [[R:%.*]] = extractelement <1 x i32> [[S1]], i64 0
+; CHECK-NEXT:    [[TMP1:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> poison, <3 x i32> <i32 1, i32 2, i32 3>
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v3i32(<3 x i32> [[TMP1]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %l2 = shufflevector <4 x i32> poison, <4 x i32> %w, <2 x i32> <i32 0, i32 5>
@@ -832,15 +779,9 @@ define float @test_no_reduce_splitting_fadd_no_reassoc_v4f32(<4 x float> %w) {
 define i32 @test_vector_splitting_external_use_v4i32(<4 x i32> %w, <4 x i32> %other, ptr %p) {
 ; CHECK-LABEL: define i32 @test_vector_splitting_external_use_v4i32(
 ; CHECK-SAME: <4 x i32> [[W:%.*]], <4 x i32> [[OTHER:%.*]], ptr [[P:%.*]]) {
-; CHECK-NEXT:    [[DEAD:%.*]] = add <4 x i32> [[OTHER]], [[OTHER]]
-; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x i32> [[DEAD]], <4 x i32> [[W]], <2 x i32> <i32 4, i32 5>
+; CHECK-NEXT:    [[L2:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> poison, <2 x i32> <i32 0, i32 1>
 ; CHECK-NEXT:    store <2 x i32> [[L2]], ptr [[P]], align 8
-; CHECK-NEXT:    [[H2:%.*]] = shufflevector <4 x i32> [[W]], <4 x i32> [[W]], <2 x i32> <i32 2, i32 3>
-; CHECK-NEXT:    [[S2:%.*]] = add <2 x i32> [[L2]], [[H2]]
-; CHECK-NEXT:    [[L1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> [[S2]], <1 x i32> zeroinitializer
-; CHECK-NEXT:    [[H1:%.*]] = shufflevector <2 x i32> [[S2]], <2 x i32> [[S2]], <1 x i32> <i32 1>
-; CHECK-NEXT:    [[S1:%.*]] = add <1 x i32> [[L1]], [[H1]]
-; CHECK-NEXT:    [[R:%.*]] = extractelement <1 x i32> [[S1]], i64 0
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> [[W]])
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %dead = add <4 x i32> %other, %other
