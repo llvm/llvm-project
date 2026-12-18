@@ -2160,6 +2160,34 @@ TreePatternNodePtr TreePatternNode::clone() const {
   return New;
 }
 
+void TreePatternNode::resolveAllOnes(TreePattern &TP) {
+  if (!isLeaf()) {
+    for (TreePatternNode &Child : children())
+      Child.resolveAllOnes(TP);
+    return;
+  }
+
+  const auto *Def = dyn_cast<DefInit>(getLeafValue());
+  if (!Def || Def->getDef()->getName() != "immAllOnes")
+    return;
+
+  const ValueTypeByHwMode TypeByMode = getType(0);
+  const bool IsVector = TypeByMode.begin()->second.isVector();
+  if (any_of(TypeByMode, [IsVector](const auto &ModeAndVT) {
+        return ModeAndVT.second.isVector() != IsVector;
+      })) {
+    TP.error("immAllOnes requires a consistently scalar or vector type across "
+             "hardware modes");
+    return;
+  }
+
+  RecordKeeper &Records = Def->getRecordKeeper();
+  if (IsVector)
+    OperatorOrVal = Records.getDef("immAllOnesV")->getDefInit();
+  else
+    OperatorOrVal = IntInit::get(Records, -1);
+}
+
 /// RemoveAllTypes - Recursively strip all the types of this tree.
 void TreePatternNode::RemoveAllTypes() {
   // Reset to unknown type.
@@ -2449,8 +2477,9 @@ static TypeSetByHwMode getImplicitType(const Record *R, unsigned ResNo,
   }
 
   if (R->getName() == "node" || R->getName() == "srcvalue" ||
-      R->getName() == "zero_reg" || R->getName() == "immAllOnesV" ||
-      R->getName() == "immAllZerosV" || R->getName() == "undef_tied_input") {
+      R->getName() == "zero_reg" || R->getName() == "immAllOnes" ||
+      R->getName() == "immAllOnesV" || R->getName() == "immAllZerosV" ||
+      R->getName() == "undef_tied_input") {
     // Placeholder.
     return TypeSetByHwMode(); // Unknown.
   }
@@ -4495,6 +4524,14 @@ void CodeGenDAGPatterns::ParseOnePattern(
     Pattern.dump();
     Result.error("Could not infer all types in pattern result!");
   }
+
+  // immAllOnes depends on the inferred type.
+  if (InferredAllPatternTypes)
+    for (const TreePatternNodePtr &T : Pattern.getTrees())
+      if (T->hasPossibleType())
+        T->resolveAllOnes(Pattern);
+  if (Pattern.hasError())
+    return;
 
   // Promote xform function to be an explicit node wherever set.
   TreePatternNodePtr DstShared = PromoteXForms(Result.getOnlyTree());
