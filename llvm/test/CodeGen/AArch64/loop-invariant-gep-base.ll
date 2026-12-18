@@ -14,11 +14,11 @@ define i32 @table_loop(i32 %init, i32 %n) {
 ; CHECK-NEXT:    adrp x8, _table@GOTPAGE
 ; CHECK-NEXT:  Lloh1:
 ; CHECK-NEXT:    ldr x8, [x8, _table@GOTPAGEOFF]
+; CHECK-NEXT:    add x8, x8, #1
 ; CHECK-NEXT:  LBB0_1: ; %loop
 ; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    add x9, x8, w0, sxtw
+; CHECK-NEXT:    ldrb w0, [x8, w0, sxtw]
 ; CHECK-NEXT:    subs w1, w1, #1
-; CHECK-NEXT:    ldrb w0, [x9, #1]
 ; CHECK-NEXT:    b.ne LBB0_1
 ; CHECK-NEXT:  ; %bb.2: ; %exit
 ; CHECK-NEXT:    ret
@@ -43,14 +43,13 @@ define i32 @hidden_table_loop(i32 %init, i32 %n) {
 ; CHECK-LABEL: hidden_table_loop:
 ; CHECK:       ; %bb.0: ; %entry
 ; CHECK-NEXT:  Lloh2:
-; CHECK-NEXT:    adrp x8, _hidden_table@PAGE
+; CHECK-NEXT:    adrp x8, _hidden_table@PAGE+1
 ; CHECK-NEXT:  Lloh3:
-; CHECK-NEXT:    add x8, x8, _hidden_table@PAGEOFF
+; CHECK-NEXT:    add x8, x8, _hidden_table@PAGEOFF+1
 ; CHECK-NEXT:  LBB1_1: ; %loop
 ; CHECK-NEXT:    ; =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    add x9, x8, w0, sxtw
+; CHECK-NEXT:    ldrb w0, [x8, w0, sxtw]
 ; CHECK-NEXT:    subs w1, w1, #1
-; CHECK-NEXT:    ldrb w0, [x9, #1]
 ; CHECK-NEXT:    b.ne LBB1_1
 ; CHECK-NEXT:  ; %bb.2: ; %exit
 ; CHECK-NEXT:    ret
