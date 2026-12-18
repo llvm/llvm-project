@@ -91,6 +91,9 @@ namespace Fortran::tools {
   if (targetTriple.isOSWindows())
     targetCharacteristics.set_isOSWindows(true);
 
+  if (targetTriple.isOSBinFormatCOFF())
+    targetCharacteristics.set_isOSBinFormatCOFF(true);
+
   // Currently the integer kind happens to be the same as the byte size
   targetCharacteristics.set_integerKindForPointer(
       targetTriple.getArchPointerBitWidth() / 8);

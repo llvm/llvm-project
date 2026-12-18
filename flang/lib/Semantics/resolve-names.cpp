@@ -11277,6 +11277,7 @@ void ResolveNamesVisitor::ApplyAlignDirective(
   // The lambda below uses a copy, because a structured binding cannot be
   // captured before C++20.
   bool isFirstRequest{inserted};
+  constexpr std::uint64_t maxCOFFAlignment{8192};
   // A name gets one warning, however many directives name it.
   auto ignore{[&](parser::MessageFixedText &&text) {
     if (isFirstRequest) {
@@ -11334,6 +11335,19 @@ void ResolveNamesVisitor::ApplyAlignDirective(
     // yet.
     ignore(
         "!DIR$ ALIGN is not yet implemented for component '%s' and was ignored"_warn_en_US);
+  } else if (value > maxCOFFAlignment &&
+      context().targetCharacteristics().isOSBinFormatCOFF()) {
+    // A COFF object file cannot express a section alignment above 8192 bytes
+    // (IMAGE_SCN_ALIGN_8192BYTES is the largest encoding), and the object
+    // writer aborts on a larger one. The limit applies to every variable, as
+    // it does for an alignment attribute in clang: optimization can move a
+    // stack variable into a section.
+    if (isFirstRequest) {
+      Say(name.source,
+          "!DIR$ ALIGN(%jd) on '%s' exceeds the largest alignment a COFF object file can express (%jd)"_err_en_US,
+          static_cast<std::intmax_t>(value), name.source,
+          static_cast<std::intmax_t>(maxCOFFAlignment));
+    }
   } else {
     object->set_alignment(value);
   }
