@@ -1,6 +1,6 @@
 ; RUN: llc -mtriple=amdgpu9.0a-amd-amdhsa < %s 2>&1 | FileCheck --implicit-check-not=warning %s
 ;; =================================================================================
-;; Edge Case 1
+;; Callgraph with unknown/indirect calls which agpr demand does not exceed 64
 ;; =================================================================================
 
 ; CHECK-LABEL: direct_leaf_hivgpr:

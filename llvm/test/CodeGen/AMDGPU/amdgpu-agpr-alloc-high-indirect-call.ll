@@ -1,8 +1,14 @@
 ; RUN: llc -mtriple=amdgpu9.0a-amd-amdhsa < %s 2>&1 | FileCheck --implicit-check-not=warning %s
 ;; ===========================================================
-;; Edge Case 3
+;; Callgraph with unknown/indirect calls which agpr demand that does exceed 64
 ;; ===========================================================
 
+; CHECK-LABEL: direct_leaf_hivgpr:
+; CHECK: ; NumVgprs: 46
+; CHECK: ; NumAgprs: 0
+; CHECK: ; TotalNumVgprs: 46
+;; The max is set to 80 since it is aligned to a multiple of 4. 
+;; NumVgprs can vary based on how the allocator allocates these VGPRs.
 define void @direct_leaf_hivgpr(ptr addrspace(1) %p) #0 {
   %v = load volatile <128 x i32>, ptr addrspace(1) %p
   store volatile <128 x i32> %v, ptr addrspace(1) %p
