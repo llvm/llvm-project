@@ -3,15 +3,15 @@
 ; RUN: llc --mtriple=loongarch32 -mattr=+d -O1 --debug-pass=Structure %s -o /dev/null 2>&1 | \
 ; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefix=LAXX
 ; RUN: llc --mtriple=loongarch32 -mattr=+d -O2 --debug-pass=Structure %s -o /dev/null 2>&1 | \
-; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefix=LAXX
+; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefix=LAXX,O2
 ; RUN: llc --mtriple=loongarch32 -mattr=+d -O3 --debug-pass=Structure %s -o /dev/null 2>&1 | \
-; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,O3
+; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,O2,O3
 ; RUN: llc --mtriple=loongarch64 -mattr=+d -O1 --debug-pass=Structure %s -o /dev/null 2>&1 | \
 ; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64
 ; RUN: llc --mtriple=loongarch64 -mattr=+d -O2 --debug-pass=Structure %s -o /dev/null 2>&1 | \
-; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64
+; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64,O2
 ; RUN: llc --mtriple=loongarch64 -mattr=+d -O3 --debug-pass=Structure %s -o /dev/null 2>&1 | \
-; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64,O3
+; RUN:   grep -v "Verify generated machine code" | FileCheck %s --check-prefixes=LAXX,LA64,O2,O3
 
 ; REQUIRES: asserts
 
@@ -189,6 +189,7 @@
 ; LAXX-NEXT:       Insert fentry calls
 ; LAXX-NEXT:       Insert XRay ops
 ; LAXX-NEXT:       Implement the 'patchable-function' attribute
+; O2-NEXT:         LoongArch Post-RA Fold Load Offset Pass
 ; LAXX-NEXT:       Branch relaxation pass
 ; LAXX-NEXT:       Contiguously Lay Out Funclets
 ; LAXX-NEXT:       Remove Loads Into Fake Uses
