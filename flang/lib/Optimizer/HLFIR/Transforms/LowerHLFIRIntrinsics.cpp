@@ -747,7 +747,7 @@ static bool mayModifyOrFree(mlir::Operation *op, mlir::Value var,
 /// Maximum number of operations checked between an hlfir.as_expr copy and its
 /// last read. Beyond it, the copy is kept. This bounds the cost when many
 /// copies are read by the same operation.
-static constexpr unsigned maxOperationsScannedForCopyElision = 64;
+static constexpr unsigned maxOperationsScannedForCopyElision = 16;
 
 /// Remove hlfir.as_expr copies of scalar variables whose value is only read
 /// by operations that also accept the variable, when the variable cannot be
