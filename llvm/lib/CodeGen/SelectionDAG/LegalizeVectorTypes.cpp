@@ -6710,11 +6710,14 @@ SDValue DAGTypeLegalizer::WidenVecRes_BITCAST(SDNode *N) {
       // type can be used on little endian systems, for consistency we
       // use the original type there as well.
       EVT OrigInVT = N->getOperand(0).getValueType();
-      NewNumParts = WidenSize / OrigInVT.getSizeInBits();
-      NewInVT = EVT::getVectorVT(*DAG.getContext(), OrigInVT, NewNumParts);
+      unsigned OrigInSize = OrigInVT.getSizeInBits();
+      if (WidenSize % OrigInSize == 0) {
+        NewNumParts = WidenSize / OrigInSize;
+        NewInVT = EVT::getVectorVT(*DAG.getContext(), OrigInVT, NewNumParts);
+      }
     }
 
-    if (TLI.isTypeLegal(NewInVT)) {
+    if (NewInVT != EVT() && TLI.isTypeLegal(NewInVT)) {
       SDValue NewVec;
       if (InVT.isVector()) {
         // Because the result and the input are different vector types, widening
@@ -6739,6 +6742,37 @@ SDValue DAGTypeLegalizer::WidenVecRes_BITCAST(SDNode *N) {
         NewVec = DAG.getNode(ISD::SCALAR_TO_VECTOR, dl, NewInVT, InOp);
       }
       return DAG.getNode(ISD::BITCAST, dl, WidenVT, NewVec);
+    }
+  }
+
+  // On big-endian targets, CreateStackStoreLoad stores InOp with its original
+  // bits starting at bit offset SrcPad, whereas loading WidenVT reads lane 0
+  // starting at bit offset DstPad. When these offsets differ (e.g. promoted
+  // non-byte-sized scalars like i30 -> v3i10/v10i3 or non-byte-sized widened
+  // vectors like v5i3 <-> v3i5), widen through an integer of WidenSize bits
+  // and left-align the original bits instead.
+  if (DAG.getDataLayout().isBigEndian()) {
+    unsigned OrigBits = VT.getFixedSizeInBits();
+    unsigned SrcPad = InVT.getStoreSizeInBits().getFixedValue() -
+                      (InVT.isVector() ? InSize : OrigBits);
+    unsigned DstPad = WidenVT.getStoreSizeInBits().getFixedValue() - WidenSize;
+    if (SrcPad != DstPad) {
+      EVT WidenIntVT = EVT::getIntegerVT(*DAG.getContext(), WidenSize);
+      SDValue OrigInOp = N->getOperand(0);
+      EVT OrigInVT = OrigInOp.getValueType();
+      SDValue IntOp;
+      if (OrigInVT.isInteger() && !OrigInVT.isVector()) {
+        // InOp holds OrigInOp in its low OrigBits (either OrigInOp itself or
+        // its promoted integer).
+        IntOp = DAG.getAnyExtOrTrunc(InOp, dl, WidenIntVT);
+      } else {
+        IntOp = DAG.getNode(ISD::ANY_EXTEND, dl, WidenIntVT,
+                            BitConvertToInteger(OrigInOp));
+      }
+      unsigned ShiftAmt = WidenSize - OrigBits;
+      IntOp = DAG.getNode(ISD::SHL, dl, WidenIntVT, IntOp,
+                          DAG.getShiftAmountConstant(ShiftAmt, WidenIntVT, dl));
+      return DAG.getNode(ISD::BITCAST, dl, WidenVT, IntOp);
     }
   }
 
