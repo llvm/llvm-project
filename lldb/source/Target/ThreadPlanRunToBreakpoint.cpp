@@ -126,7 +126,8 @@ bool ThreadPlanRunToBreakpoint::MischiefManaged() {
 }
 
 bool ThreadPlanRunToBreakpoint::AtOurBreakpoint() {
-  lldb::addr_t current_addr = GetThread().GetRegisterContext()->GetPC();
+  ProcessAddress current_addr =
+      GetThread().GetRegisterContext()->GetPCProcessAddress();
   Address current_address;
   current_address.SetLoadAddress(current_addr, &GetTarget());
   bool found_it = false;

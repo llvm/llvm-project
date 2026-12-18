@@ -30,9 +30,9 @@ public:
   void writeGotHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                        unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override {
+  void scanSection(InputSection &sec, unsigned shard) override {
     elf::scanSection1(*this, sec, shard);
   }
   void relocate(uint8_t *loc, const Relocation &rel,
@@ -107,8 +107,8 @@ int64_t SPARCV9::getImplicitAddend(const uint8_t *buf, RelType type) const {
   }
 }
 
-void SPARCV9::scanSectionImpl(InputSectionBase &sec,
-                              ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
+void SPARCV9::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+                              unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   for (auto it = rels.begin(); it != rels.end(); ++it) {
