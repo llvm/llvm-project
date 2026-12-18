@@ -102,4 +102,5 @@ def : Processor<"gr740", LEON4Itineraries,
 // LEON 5 generic
 def : ProcessorModel<"leon5", LEON5Model,
                      [FeatureV8, FeatureLeon, LeonCASA, LeonCycleCounter,
-                      FeaturePWRPSR, LeonStbarOptions]>;
+                      FeaturePWRPSR, LeonStbarOptions],
+                     [TuneLeon5LoopAlign]>;

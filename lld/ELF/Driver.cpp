@@ -722,7 +722,7 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
     if (errCount(ctx))
       return;
 
-    invokeELFT(link, args);
+    link(args);
   }
 
   // LTO cleanup may create time trace events. Wait for it to complete before
@@ -1002,7 +1002,7 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
     for (Symbol *sym : file->getSymbols())
       map[sym->getName()] = sym;
 
-  auto findSection = [&](StringRef name) -> InputSectionBase * {
+  auto findSection = [&](StringRef name) -> InputSection * {
     Symbol *sym = map.lookup(name);
     if (!sym) {
       if (ctx.arg.warnSymbolOrdering)
@@ -1026,8 +1026,8 @@ static void readCallGraph(Ctx &ctx, MemoryBufferRef mb) {
       return;
     }
 
-    if (InputSectionBase *from = findSection(fields[0]))
-      if (InputSectionBase *to = findSection(fields[1]))
+    if (InputSection *from = findSection(fields[0]))
+      if (InputSection *to = findSection(fields[1]))
         ctx.arg.callGraphProfile[std::make_pair(from, to)] += count;
   }
 }
@@ -3261,7 +3261,7 @@ static void linkDynamicDebug(Ctx &ctx, ArrayRef<WrappedSymbol> wrapped) {
 
 // Do actual linking. Note that when this function is called,
 // all linker scripts have already been parsed.
-template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
+void LinkerDriver::link(opt::InputArgList &args) {
   llvm::TimeTraceScope timeScope("Link", StringRef("LinkerDriver::Link"));
 
   // Handle --trace-symbol.
@@ -3494,7 +3494,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     // Beyond this point, no new files are added.
     // Aggregate all input sections into one place.
     for (InputFile *f : ctx.objectFiles) {
-      for (InputSectionBase *s : f->getSections()) {
+      for (InputSection *s : f->getSections()) {
         if (!s || s == ctx.discardedSec)
           continue;
         if (LLVM_UNLIKELY(isa<EhInputSection>(s)))
@@ -3504,8 +3504,8 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
       }
     }
     for (BinaryFile *f : ctx.binaryFiles)
-      for (InputSectionBase *s : f->getSections())
-        ctx.inputSections.push_back(cast<InputSection>(s));
+      for (InputSection *s : f->getSections())
+        ctx.inputSections.push_back(s);
   }
 
   {
@@ -3513,15 +3513,11 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
     // We do not want to emit debug sections if --strip-all
     // or --strip-debug are given.
     if (ctx.arg.strip != StripPolicy::None) {
-      llvm::erase_if(ctx.inputSections, [](InputSectionBase *s) {
+      llvm::erase_if(ctx.inputSections, [](InputSection *s) {
         if (isDebugSection(*s))
           return true;
-        if (auto *isec = dyn_cast<InputSection>(s))
-          if (InputSectionBase *rel = isec->getRelocatedSection())
-            if (isDebugSection(*rel))
-              return true;
-
-        return false;
+        InputSection *rel = s->getRelocatedSection();
+        return rel && isDebugSection(*rel);
       });
     }
   }
@@ -3579,7 +3575,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   // Create synthesized sections such as .got and .plt. This is called before
   // processSectionCommands() so that they can be placed by SECTIONS commands.
-  createSyntheticSections<ELFT>(ctx);
+  createSyntheticSections(ctx);
 
   // Some input sections that are used for exception handling need to be moved
   // into synthetic sections. Do that now so that they aren't assigned to
@@ -3634,7 +3630,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
               readFile(ctx, arg->getValue()))
         readCallGraph(ctx, *buffer);
     } else
-      readCallGraphsFromObjectFiles<ELFT>(ctx);
+      invokeELFT(readCallGraphsFromObjectFiles, ctx);
   }
 
   // Write the result to the file.

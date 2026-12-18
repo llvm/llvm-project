@@ -2550,7 +2550,6 @@ AttributeMask AttributeFuncs::typeIncompatible(Type *Ty, AttributeSet AS,
     // Attributes that only apply to pointers.
     if (ASK & ASK_SAFE_TO_DROP)
       Incompatible.addAttribute(Attribute::NoAlias)
-          .addAttribute(Attribute::NonNull)
           .addAttribute(Attribute::ReadNone)
           .addAttribute(Attribute::ReadOnly)
           .addAttribute(Attribute::Dereferenceable)
@@ -2574,10 +2573,11 @@ AttributeMask AttributeFuncs::typeIncompatible(Type *Ty, AttributeSet AS,
           .addAttribute(Attribute::AllocatedPointer);
   }
 
-    // Attributes that only apply to pointers or vectors of pointers.
+  // Attributes that only apply to pointers or vectors of pointers.
   if (!Ty->isPtrOrPtrVectorTy()) {
     if (ASK & ASK_SAFE_TO_DROP)
-      Incompatible.addAttribute(Attribute::Alignment);
+      Incompatible.addAttribute(Attribute::Alignment)
+          .addAttribute(Attribute::NonNull);
   }
 
   if (ASK & ASK_SAFE_TO_DROP) {

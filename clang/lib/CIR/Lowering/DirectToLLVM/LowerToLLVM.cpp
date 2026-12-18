@@ -911,19 +911,9 @@ mlir::Value CIRAttrToValue::visitCirAttr(cir::BlockAddrDiffAttr blockAddrDiff) {
   mlir::MLIRContext *ctx = rewriter.getContext();
   auto ptrTy = mlir::LLVM::LLVMPointerType::get(ctx);
 
-  auto emitBlockAddr = [&](mlir::StringAttr label) -> mlir::Value {
-    auto info = cir::BlockAddrInfoAttr::get(
-        ctx, blockAddrDiff.getFunc().getValue(), label.getValue());
-    mlir::LLVM::BlockTagOp matchLabel = blockInfoAddr->lookupBlockTag(info);
-    mlir::LLVM::BlockTagAttr tagAttr =
-        matchLabel ? matchLabel.getTag() : mlir::LLVM::BlockTagAttr{};
-    auto blkAddr = mlir::LLVM::BlockAddressAttr::get(
-        ctx, blockAddrDiff.getFunc(), tagAttr);
-    auto addrOp =
-        mlir::LLVM::BlockAddressOp::create(rewriter, parentLoc, ptrTy, blkAddr);
-    if (!matchLabel)
-      blockInfoAddr->addUnresolvedBlockAddress(addrOp, info);
-    return addrOp;
+  auto emitBlockAddr = [&](cir::LabelAttr label) {
+    return visitCirAttr(cir::BlockAddrInfoAttr::get(
+        ctx, blockAddrDiff.getFunc().getValue(), label));
   };
 
   mlir::Value lhsAddr = emitBlockAddr(blockAddrDiff.getLhsLabel());
@@ -3655,6 +3645,9 @@ CIRToLLVMGlobalOpLowering::lowerGlobalAttributes(
   if (mlir::ArrayAttr typeMD = op.getTypeMetadataAttr())
     attributes.push_back(rewriter.getNamedAttr(
         cir::CIRDialect::getTypeMetadataAttrName(), typeMD));
+  if (cir::VCallVisibilityAttr vcallVis = op.getVcallVisibilityAttr())
+    attributes.push_back(rewriter.getNamedAttr(
+        cir::CIRDialect::getVCallVisibilityAttrName(), vcallVis));
 
   if (cir::SanitizerMetadataAttr sanitizerMetadata =
           op.getSanitizerMetadataAttr())
@@ -4014,12 +4007,17 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
 
   if (hasLocalVTableAlias(op)) {
     // The vtable is defined under a local name; its own is an alias to it.
+    SmallVector<mlir::NamedAttribute> aliasAttrs = llvm::filter_to_vector(
+        lowerGlobalAttributes(op, rewriter), [](mlir::NamedAttribute attr) {
+          return attr.getName() != cir::CIRDialect::getTypeMetadataAttrName() &&
+                 attr.getName() !=
+                     cir::CIRDialect::getVCallVisibilityAttrName();
+        });
     rewriter.setInsertionPointAfter(newGlobalOp);
     auto aliasOp = mlir::LLVM::AliasOp::create(
         rewriter, loc, newGlobalOp.getType(), convertLinkage(op.getLinkage()),
         op.getSymName(), op.getDsoLocal(),
-        mlir::LLVM::ThreadLocalMode::NotThreadLocal,
-        lowerGlobalAttributes(op, rewriter));
+        mlir::LLVM::ThreadLocalMode::NotThreadLocal, aliasAttrs);
     {
       mlir::OpBuilder::InsertionGuard guard(rewriter);
       rewriter.createBlock(&aliasOp.getInitializerRegion());
