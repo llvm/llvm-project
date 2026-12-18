@@ -23198,7 +23198,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       auto AddChoice = [&](unsigned I1, std::optional<unsigned> I2) {
         const TreeEntry *TE1 = Nodes[I1];
         const TreeEntry *TE2 = I2 ? Nodes[*I2] : nullptr;
-        GatherChoice Choice{TE1};
+        GatherChoice Choice(1, TE1);
         if (TE2)
           Choice.push_back(TE2);
         if (Choice == Entries)
@@ -23734,7 +23734,7 @@ BoUpSLP::isGatherShuffledEntry(
       // The perfect match is free, no other candidates.
       if (CollectCandidates) {
         Candidates.assign(
-            1, {GatherCandidate(0, GatherChoice{LocalSubEntries.front()})});
+            1, {GatherCandidate(0, GatherChoice(1, LocalSubEntries.front()))});
       }
       return Res;
     }
