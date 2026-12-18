@@ -1,4 +1,5 @@
-; RUN: %if spirv-tools %{ spirv-as --target-env spv1.3 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s %}
+; REQUIRES: spirv-tools
+; RUN: spirv-as --target-env spv1.3 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s
 
 ; Test the ability of the deserializer to deal with forward pointers used by other, not struct, types.
 ;
