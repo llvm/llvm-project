@@ -3808,7 +3808,6 @@ public:
                                        bool channelDimScalableFlag,
                                        bool flatten) {
     bool scalableChDim = false;
-    bool useMasking = false;
     int64_t nSize, wSize, cSize, kwSize;
     // kernel{kw, c}
     bindShapeDims(rhsShapedType, kwSize, cSize);
@@ -3819,17 +3818,12 @@ public:
       //  1. channel dim is dynamic
       //  2. channelDimScalableFlag is set
       scalableChDim = channelDimScalableFlag;
-      useMasking = true;
     }
-
-    assert(!(useMasking && flatten) &&
-           "Unsupported flattened conv with dynamic shapes");
 
     // out{n, w, c}
     bindShapeDims(resShapedType, nSize, wSize);
 
     vector::TransferWriteOp write;
-    Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
 
     // w is unrolled (i.e. wSizeStep == 1) iff strideW > 1.
     // When strideW == 1, we can batch the contiguous loads and avoid
@@ -3944,6 +3938,7 @@ public:
     // Its possible we failed to create the Fma.
     if (!llvm::all_of(resVals, [](Value v) { return v; })) {
       // Manually revert (in reverse order) to avoid leaving a bad IR state.
+      Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
       for (auto &collection :
            {resVals, rhsVals, lhsVals, {res, rhs, lhs, zero}})
         for (Value v : collection)

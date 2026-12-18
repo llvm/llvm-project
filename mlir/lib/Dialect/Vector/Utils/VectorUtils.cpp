@@ -289,24 +289,6 @@ vector::createUnrollIterator(VectorType vType, int64_t targetRank) {
   return StaticTileOffsetRange(shapeToUnroll, /*unrollStep=*/1);
 }
 
-SmallVector<OpFoldResult> vector::getMixedSizesXfer(bool hasTensorSemantics,
-                                                    Operation *xfer,
-                                                    RewriterBase &rewriter) {
-  auto loc = xfer->getLoc();
-
-  Value base =
-      TypeSwitch<Operation *, Value>(xfer)
-          .Case([&](vector::TransferReadOp readOp) { return readOp.getBase(); })
-          .Case([&](vector::TransferWriteOp writeOp) {
-            return writeOp.getOperand(1);
-          });
-
-  SmallVector<OpFoldResult> mixedSourceDims =
-      hasTensorSemantics ? tensor::getMixedSizes(rewriter, loc, base)
-                         : memref::getMixedSizes(rewriter, loc, base);
-  return mixedSourceDims;
-}
-
 bool vector::isLinearizableVector(VectorType type) {
   return (type.getRank() > 1) && (type.getNumScalableDims() <= 1);
 }
