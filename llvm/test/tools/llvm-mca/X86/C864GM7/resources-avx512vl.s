@@ -2553,37 +2553,37 @@ vunpcklps         (%rax){1to8}, %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT:  1      8     0.50    *                   valignd	$1, (%rax){1to4}, %xmm17, %xmm19
 # CHECK-NEXT:  1      2     0.50                        valignd	$1, %xmm16, %xmm17, %xmm19 {%k1}
 # CHECK-NEXT:  1      9     0.50    *                   valignd	$1, (%rax), %xmm17, %xmm19 {%k1}
-# CHECK-NEXT:  1      8     0.50    *                   valignd	$1, (%rax){1to4}, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      9     0.50    *                   valignd	$1, (%rax){1to4}, %xmm17, %xmm19 {%k1}
 # CHECK-NEXT:  1      2     0.50                        valignd	$1, %xmm16, %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      9     0.50    *                   valignd	$1, (%rax), %xmm17, %xmm19 {%k1} {z}
-# CHECK-NEXT:  1      8     0.50    *                   valignd	$1, (%rax){1to4}, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      9     0.50    *                   valignd	$1, (%rax){1to4}, %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      3     2.00                        valignd	$1, %ymm16, %ymm17, %ymm19
 # CHECK-NEXT:  1      10    2.00    *                   valignd	$1, (%rax), %ymm17, %ymm19
-# CHECK-NEXT:  1      8     0.50    *                   valignd	$1, (%rax){1to8}, %ymm17, %ymm19
+# CHECK-NEXT:  1      10    2.00    *                   valignd	$1, (%rax){1to8}, %ymm17, %ymm19
 # CHECK-NEXT:  1      4     2.00                        valignd	$1, %ymm16, %ymm17, %ymm19 {%k1}
 # CHECK-NEXT:  1      11    2.00    *                   valignd	$1, (%rax), %ymm17, %ymm19 {%k1}
-# CHECK-NEXT:  1      8     0.50    *                   valignd	$1, (%rax){1to8}, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  1      11    2.00    *                   valignd	$1, (%rax){1to8}, %ymm17, %ymm19 {%k1}
 # CHECK-NEXT:  1      3     2.00                        valignd	$1, %ymm16, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  1      10    2.00    *                   valignd	$1, (%rax), %ymm17, %ymm19 {%k1} {z}
-# CHECK-NEXT:  1      8     0.50    *                   valignd	$1, (%rax){1to8}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  1      10    2.00    *                   valignd	$1, (%rax){1to8}, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  1      1     0.50                        valignq	$1, %xmm16, %xmm17, %xmm19
 # CHECK-NEXT:  1      8     0.50    *                   valignq	$1, (%rax), %xmm17, %xmm19
 # CHECK-NEXT:  1      8     0.50    *                   valignq	$1, (%rax){1to2}, %xmm17, %xmm19
 # CHECK-NEXT:  1      2     0.50                        valignq	$1, %xmm16, %xmm17, %xmm19 {%k1}
 # CHECK-NEXT:  1      9     0.50    *                   valignq	$1, (%rax), %xmm17, %xmm19 {%k1}
-# CHECK-NEXT:  1      8     0.50    *                   valignq	$1, (%rax){1to2}, %xmm17, %xmm19 {%k1}
+# CHECK-NEXT:  1      9     0.50    *                   valignq	$1, (%rax){1to2}, %xmm17, %xmm19 {%k1}
 # CHECK-NEXT:  1      2     0.50                        valignq	$1, %xmm16, %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      9     0.50    *                   valignq	$1, (%rax), %xmm17, %xmm19 {%k1} {z}
-# CHECK-NEXT:  1      8     0.50    *                   valignq	$1, (%rax){1to2}, %xmm17, %xmm19 {%k1} {z}
+# CHECK-NEXT:  1      9     0.50    *                   valignq	$1, (%rax){1to2}, %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  1      3     2.00                        valignq	$1, %ymm16, %ymm17, %ymm19
 # CHECK-NEXT:  1      10    2.00    *                   valignq	$1, (%rax), %ymm17, %ymm19
-# CHECK-NEXT:  1      8     0.50    *                   valignq	$1, (%rax){1to4}, %ymm17, %ymm19
+# CHECK-NEXT:  1      10    2.00    *                   valignq	$1, (%rax){1to4}, %ymm17, %ymm19
 # CHECK-NEXT:  1      4     2.00                        valignq	$1, %ymm16, %ymm17, %ymm19 {%k1}
 # CHECK-NEXT:  1      11    2.00    *                   valignq	$1, (%rax), %ymm17, %ymm19 {%k1}
-# CHECK-NEXT:  1      8     0.50    *                   valignq	$1, (%rax){1to4}, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT:  1      11    2.00    *                   valignq	$1, (%rax){1to4}, %ymm17, %ymm19 {%k1}
 # CHECK-NEXT:  1      3     2.00                        valignq	$1, %ymm16, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  1      10    2.00    *                   valignq	$1, (%rax), %ymm17, %ymm19 {%k1} {z}
-# CHECK-NEXT:  1      8     0.50    *                   valignq	$1, (%rax){1to4}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT:  1      10    2.00    *                   valignq	$1, (%rax){1to4}, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  1      8     0.50    *                   vbroadcastf32x4	(%rax), %ymm19
 # CHECK-NEXT:  1      8     0.50    *                   vbroadcastf32x4	(%rax), %ymm19 {%k1}
 # CHECK-NEXT:  1      8     0.50    *                   vbroadcastf32x4	(%rax), %ymm19 {%k1} {z}
@@ -4754,7 +4754,7 @@ vunpcklps         (%rax){1to8}, %ymm17, %ymm19 {z}{k1}
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [12.2] [12.3] [13.0] [13.1] [13.2] [14.0] [14.1] [14.2] [14.3]
-# CHECK-NEXT: 470.33 470.33 470.33  -      -      -      -      -     826.00 889.50 820.50 896.00 356.75 356.75 356.75 356.75 454.33 454.33 454.33 16.00  16.00  16.00  16.00
+# CHECK-NEXT: 470.33 470.33 470.33  -      -      -      -      -     838.00 886.50 832.50 893.00 356.75 356.75 356.75 356.75 454.33 454.33 454.33 16.00  16.00  16.00  16.00
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0]    [1]    [2]    [3]    [4]    [5]    [6]    [7]    [8]    [9]    [10]   [11]   [12.0] [12.1] [12.2] [12.3] [13.0] [13.1] [13.2] [14.0] [14.1] [14.2] [14.3] Instructions:
@@ -4805,13 +4805,13 @@ vunpcklps         (%rax){1to8}, %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax){1to4}, %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     2.00    -     2.00    -      -      -      -      -      -      -      -      -      -      -      -     valignd	$1, %ymm16, %ymm17, %ymm19
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax), %ymm17, %ymm19
-# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax){1to8}, %ymm17, %ymm19
+# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax){1to8}, %ymm17, %ymm19
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     2.00    -     2.00    -      -      -      -      -      -      -      -      -      -      -      -     valignd	$1, %ymm16, %ymm17, %ymm19 {%k1}
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax), %ymm17, %ymm19 {%k1}
-# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax){1to8}, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax){1to8}, %ymm17, %ymm19 {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     2.00    -     2.00    -      -      -      -      -      -      -      -      -      -      -      -     valignd	$1, %ymm16, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax), %ymm17, %ymm19 {%k1} {z}
-# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax){1to8}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignd	$1, (%rax){1to8}, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -      -     0.50    -     0.50    -      -      -      -      -      -      -      -      -      -      -     valignq	$1, %xmm16, %xmm17, %xmm19
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax), %xmm17, %xmm19
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax){1to2}, %xmm17, %xmm19
@@ -4823,13 +4823,13 @@ vunpcklps         (%rax){1to8}, %ymm17, %ymm19 {z}{k1}
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax){1to2}, %xmm17, %xmm19 {%k1} {z}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     2.00    -     2.00    -      -      -      -      -      -      -      -      -      -      -      -     valignq	$1, %ymm16, %ymm17, %ymm19
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax), %ymm17, %ymm19
-# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax){1to4}, %ymm17, %ymm19
+# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax){1to4}, %ymm17, %ymm19
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     2.00    -     2.00    -      -      -      -      -      -      -      -      -      -      -      -     valignq	$1, %ymm16, %ymm17, %ymm19 {%k1}
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax), %ymm17, %ymm19 {%k1}
-# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax){1to4}, %ymm17, %ymm19 {%k1}
+# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax){1to4}, %ymm17, %ymm19 {%k1}
 # CHECK-NEXT:  -      -      -      -      -      -      -      -     2.00    -     2.00    -      -      -      -      -      -      -      -      -      -      -      -     valignq	$1, %ymm16, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax), %ymm17, %ymm19 {%k1} {z}
-# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax){1to4}, %ymm17, %ymm19 {%k1} {z}
+# CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -     2.00    -     2.00    -     0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     valignq	$1, (%rax){1to4}, %ymm17, %ymm19 {%k1} {z}
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     vbroadcastf32x4	(%rax), %ymm19
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     vbroadcastf32x4	(%rax), %ymm19 {%k1}
 # CHECK-NEXT: 0.33   0.33   0.33    -      -      -      -      -      -     0.50    -     0.50   0.25   0.25   0.25   0.25   0.33   0.33   0.33    -      -      -      -     vbroadcastf32x4	(%rax), %ymm19 {%k1} {z}

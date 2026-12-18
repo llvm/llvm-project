@@ -1310,6 +1310,8 @@ public:
 
   bool isCatchOrCleanupRequired();
 
+  bool currentFunctionUsesSEHTry() const { return !!curSEHParent; }
+
   /// Takes the old cleanup stack size and emits the cleanup blocks
   /// that have been added.
   void popCleanupBlocks(EHScopeStack::stable_iterator oldCleanupStackDepth,
