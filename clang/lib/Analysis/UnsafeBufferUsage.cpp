@@ -33,6 +33,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSwitch.h"
 #include <cstddef>
 #include <optional>
 #include <queue>
@@ -1279,8 +1280,8 @@ static bool isUnsafeMemset(const CallExpr &Node, ASTContext &Ctx) {
   return AddressOfVar->getDecl() != SizeOfVar->getDecl();
 }
 
-// Match a call to one of the `v*printf` functions taking `va_list`.  We cannot
-// check safety for these functions so they should be changed to their
+// Match a call to one of the libc `v*printf` functions taking `va_list`.  We
+// cannot check safety for these functions so they should be changed to their
 // non-va_list versions.
 static bool isUnsafeVaListPrintfFunc(const FunctionDecl &Node) {
   auto *II = Node.getIdentifier();
@@ -1290,7 +1291,14 @@ static bool isUnsafeVaListPrintfFunc(const FunctionDecl &Node) {
 
   StringRef Name = matchName(II->getName(), Node.getBuiltinID());
 
-  return Name.starts_with("v") && Name.ends_with("printf");
+  return llvm::StringSwitch<bool>(Name)
+      // ISO C <stdio.h>
+      .Cases({"vprintf", "vfprintf", "vsprintf", "vsnprintf"}, true)
+      // ISO C <wchar.h> (including C11 Annex K `vsnwprintf_s` via `matchName`)
+      .Cases({"vwprintf", "vfwprintf", "vswprintf", "vsnwprintf"}, true)
+      // POSIX <stdio.h>
+      .Cases({"vdprintf", "vasprintf"}, true)
+      .Default(false);
 }
 
 // Matches a call to one of the `sprintf` functions as they are always unsafe
