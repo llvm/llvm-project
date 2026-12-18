@@ -61,6 +61,29 @@ define i32 @trunc_xor_sub(i64 %a, i64 %b) {
   ret i32 %lo
 }
 
+; The free truncate on the AND operand can propagate through the select.
+define i32 @trunc_and_select(i32 %a, i64 %b, i64 %c) {
+; CHECK-LABEL: trunc_and_select(
+; CHECK:       {
+; CHECK-NEXT:    .reg .pred %p<2>;
+; CHECK-NEXT:    .reg .b32 %r<6>;
+; CHECK-EMPTY:
+; CHECK-NEXT:  // %bb.0:
+; CHECK-NEXT:    ld.param.b32 %r1, [trunc_and_select_param_0];
+; CHECK-NEXT:    setp.eq.b32 %p1, %r1, 0;
+; CHECK-NEXT:    ld.param.b32 %r2, [trunc_and_select_param_1];
+; CHECK-NEXT:    ld.param.b32 %r3, [trunc_and_select_param_2];
+; CHECK-NEXT:    selp.b32 %r4, %r2, 7, %p1;
+; CHECK-NEXT:    and.b32 %r5, %r4, %r3;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r5;
+; CHECK-NEXT:    ret;
+  %cond = icmp eq i32 %a, 0
+  %sel = select i1 %cond, i64 %b, i64 7
+  %wide = and i64 %sel, %c
+  %lo = trunc i64 %wide to i32
+  ret i32 %lo
+}
+
 ; Keep the wide operation when another user needs its full result.
 define i32 @trunc_or_multiuse(i64 %a, i64 %b, ptr %p) {
 ; CHECK-LABEL: trunc_or_multiuse(

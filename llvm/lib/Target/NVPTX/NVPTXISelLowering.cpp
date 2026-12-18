@@ -6494,15 +6494,16 @@ static SDValue combinePackingMovIntoStore(SDNode *N,
                                      ST->getMemoryVT(), ST->getMemOperand());
 }
 
-// An i64 occupies two registers in SASS. When only the low half is needed,
-// truncating both operands is free and can also narrow their loads.
-static SDValue narrowBinOpToI32(SDValue Op,
-                                TargetLowering::DAGCombinerInfo &DCI) {
+static SDValue narrowBinOp(SDValue Op, EVT VT,
+                           TargetLowering::DAGCombinerInfo &DCI) {
   // Give earlier combines a chance to recognize wide idioms such as funnel
   // shifts before splitting their operands.
   SelectionDAG &DAG = DCI.DAG;
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  EVT SrcVT = Op.getValueType();
   if (!DCI.isAfterLegalizeDAG() || DAG.getOptLevel() == CodeGenOptLevel::None ||
-      Op.getValueType() != MVT::i64 || !Op.hasOneUse())
+      !Op.hasOneUse() || !TLI.isTruncateFree(SrcVT, VT) ||
+      !TLI.isNarrowingProfitable(Op.getNode(), SrcVT, VT))
     return SDValue();
 
   unsigned Opc = Op.getOpcode();
@@ -6511,27 +6512,9 @@ static SDValue narrowBinOpToI32(SDValue Op,
     return SDValue();
 
   SDLoc DL(Op);
-  SDValue LHS = DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, Op.getOperand(0));
-  SDValue RHS = DAG.getNode(ISD::TRUNCATE, DL, MVT::i32, Op.getOperand(1));
-
-  // Use a target node if DAGCombiner could hoist the logic operation back
-  // through both truncates. The truncates themselves can still fold into loads.
-  if (LHS.getOpcode() == ISD::TRUNCATE && RHS.getOpcode() == ISD::TRUNCATE) {
-    switch (Opc) {
-    default:
-      break;
-    case ISD::AND:
-      Opc = NVPTXISD::AND;
-      break;
-    case ISD::OR:
-      Opc = NVPTXISD::OR;
-      break;
-    case ISD::XOR:
-      Opc = NVPTXISD::XOR;
-      break;
-    }
-  }
-  return DAG.getNode(Opc, DL, MVT::i32, LHS, RHS);
+  SDValue LHS = DAG.getNode(ISD::TRUNCATE, DL, VT, Op.getOperand(0));
+  SDValue RHS = DAG.getNode(ISD::TRUNCATE, DL, VT, Op.getOperand(1));
+  return DAG.getNode(Opc, DL, VT, LHS, RHS);
 }
 
 static SDValue combineSTORE(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
@@ -6546,9 +6529,8 @@ static SDValue combineSTORE(SDNode *N, TargetLowering::DAGCombinerInfo &DCI,
       return lowerSTOREVector(SDValue(ST, 0), DCI.DAG, STI);
 
     // DAGCombiner may already have folded the truncate into the store.
-    if (ST->isTruncatingStore() && ST->getMemoryVT() == MVT::i32 &&
-        ST->isUnindexed()) {
-      if (SDValue V = narrowBinOpToI32(ST->getValue(), DCI))
+    if (ST->isTruncatingStore() && ST->isUnindexed()) {
+      if (SDValue V = narrowBinOp(ST->getValue(), ST->getMemoryVT(), DCI))
         return DCI.DAG.getStore(ST->getChain(), SDLoc(ST), V, ST->getBasePtr(),
                                 ST->getMemOperand());
     }
@@ -7847,9 +7829,7 @@ SDValue NVPTXTargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::SELECT:
     return PerformSELECTShiftCombine(N, DCI);
   case ISD::TRUNCATE:
-    if (N->getValueType(0) == MVT::i32)
-      return narrowBinOpToI32(N->getOperand(0), DCI);
-    break;
+    return narrowBinOp(N->getOperand(0), N->getValueType(0), DCI);
   case ISD::VSELECT:
     return PerformVSELECTCombine(N, DCI);
   case ISD::INTRINSIC_WO_CHAIN:

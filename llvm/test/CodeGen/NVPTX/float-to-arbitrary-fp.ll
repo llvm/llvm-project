@@ -1952,8 +1952,8 @@ define i8 @to_f8e5m2_from_f64(double %x) {
 ; CHECK-LABEL: to_f8e5m2_from_f64(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .pred %p<15>;
-; CHECK-NEXT:    .reg .b32 %r<9>;
-; CHECK-NEXT:    .reg .b64 %rd<59>;
+; CHECK-NEXT:    .reg .b32 %r<18>;
+; CHECK-NEXT:    .reg .b64 %rd<52>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param.b64 %rd1, [to_f8e5m2_from_f64_param_0];
@@ -2022,21 +2022,23 @@ define i8 @to_f8e5m2_from_f64(double %x) {
 ; CHECK-NEXT:    or.b64 %rd49, %rd48, %rd43;
 ; CHECK-NEXT:    setp.lt.s64 %p8, %rd46, 1;
 ; CHECK-NEXT:    selp.b64 %rd50, %rd34, %rd49, %p8;
+; CHECK-NEXT:    cvt.u32.u64 %r9, %rd50;
 ; CHECK-NEXT:    setp.gt.s64 %p9, %rd43, 3;
-; CHECK-NEXT:    or.b64 %rd51, %rd32, 124;
-; CHECK-NEXT:    selp.b64 %rd52, %rd51, %rd50, %p9;
+; CHECK-NEXT:    cvt.u32.u64 %r10, %rd32;
+; CHECK-NEXT:    or.b32 %r11, %r10, 124;
+; CHECK-NEXT:    selp.b32 %r12, %r11, %r9, %p9;
 ; CHECK-NEXT:    setp.eq.b64 %p10, %rd46, 30;
-; CHECK-NEXT:    selp.b64 %rd53, %rd52, %rd50, %p10;
+; CHECK-NEXT:    selp.b32 %r13, %r12, %r9, %p10;
 ; CHECK-NEXT:    setp.gt.s64 %p11, %rd46, 30;
-; CHECK-NEXT:    selp.b64 %rd54, %rd51, %rd53, %p11;
+; CHECK-NEXT:    selp.b32 %r14, %r11, %r13, %p11;
 ; CHECK-NEXT:    setp.eq.f64 %p12, %rd1, 0d0000000000000000;
-; CHECK-NEXT:    selp.b64 %rd55, %rd32, %rd54, %p12;
-; CHECK-NEXT:    abs.f64 %rd56, %rd1;
-; CHECK-NEXT:    setp.eq.f64 %p13, %rd56, 0d7FF0000000000000;
-; CHECK-NEXT:    selp.b64 %rd57, %rd51, %rd55, %p13;
+; CHECK-NEXT:    selp.b32 %r15, %r10, %r14, %p12;
+; CHECK-NEXT:    abs.f64 %rd51, %rd1;
+; CHECK-NEXT:    setp.eq.f64 %p13, %rd51, 0d7FF0000000000000;
+; CHECK-NEXT:    selp.b32 %r16, %r11, %r15, %p13;
 ; CHECK-NEXT:    setp.nan.f64 %p14, %rd1, %rd1;
-; CHECK-NEXT:    selp.b64 %rd58, 126, %rd57, %p14;
-; CHECK-NEXT:    st.param.b32 [func_retval0], %rd58;
+; CHECK-NEXT:    selp.b32 %r17, 126, %r16, %p14;
+; CHECK-NEXT:    st.param.b32 [func_retval0], %r17;
 ; CHECK-NEXT:    ret;
   %r = call i8 @llvm.convert.to.arbitrary.fp.i8.f64(double %x, metadata !"Float8E5M2", metadata !"round.tonearest", i1 false)
   ret i8 %r
