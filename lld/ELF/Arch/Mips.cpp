@@ -20,7 +20,7 @@ using namespace lld;
 using namespace lld::elf;
 
 namespace {
-template <class ELFT> class MIPS final : public TargetInfo {
+class MIPS final : public TargetInfo {
 public:
   MIPS(Ctx &);
   uint32_t calcEFlags() const override;
@@ -33,15 +33,17 @@ public:
   void writePltHeader(uint8_t *buf) const override;
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
-  void scanSectionImpl(InputSectionBase &, ArrayRef<ELF64LE::Rela>,
-                       unsigned shard);
-  void scanSection(InputSectionBase &, unsigned shard) override;
+  void scanSectionImpl(InputSection &, ArrayRef<ELF64LE::Rela>, unsigned shard);
+  void scanSection(InputSection &, unsigned shard) override;
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
                   int64_t a) const override;
   void relocate(uint8_t *loc, const Relocation &rel,
                 uint64_t val) const override;
   bool usesOnlyLowPageBits(RelType type) const override;
+
+private:
+  template <class ELFT> void initTargetSpecificSections();
 };
 
 // This is a MIPS specific section to hold a space within the data segment
@@ -94,7 +96,7 @@ uint64_t elf::getMipsPageAddr(uint64_t addr) {
   return (addr + 0x8000) & ~0xffff;
 }
 
-template <class ELFT> MIPS<ELFT>::MIPS(Ctx &ctx) : TargetInfo(ctx) {
+MIPS::MIPS(Ctx &ctx) : TargetInfo(ctx) {
   gotPltHeaderEntriesNum = 2;
   defaultMaxPageSize = 65536;
   pltEntrySize = 16;
@@ -106,7 +108,7 @@ template <class ELFT> MIPS<ELFT>::MIPS(Ctx &ctx) : TargetInfo(ctx) {
   // Set `sigrie 1` as a trap instruction.
   write32(ctx, trapInstr.data(), 0x04170001);
 
-  if (ELFT::Is64Bits) {
+  if (ctx.arg.is64) {
     relativeRel = (R_MIPS_64 << 8) | R_MIPS_REL32;
     symbolicRel = R_MIPS_64;
     tlsGotRel = R_MIPS_TLS_TPREL64;
@@ -121,11 +123,9 @@ template <class ELFT> MIPS<ELFT>::MIPS(Ctx &ctx) : TargetInfo(ctx) {
   }
 }
 
-template <class ELFT> uint32_t MIPS<ELFT>::calcEFlags() const {
-  return calcMipsEFlags<ELFT>(ctx);
-}
+uint32_t MIPS::calcEFlags() const { return calcMipsEFlags(ctx); }
 
-template <class ELFT> void MIPS<ELFT>::initTargetSpecificSections() {
+template <class ELFT> void MIPS::initTargetSpecificSections() {
   if (!ctx.arg.shared && ctx.hasDynsym) {
     ctx.in.mipsRldMap = std::make_unique<RldMapSection>(ctx);
     ctx.inputSections.push_back(ctx.in.mipsRldMap.get());
@@ -138,11 +138,14 @@ template <class ELFT> void MIPS<ELFT>::initTargetSpecificSections() {
   ctx.inputSections.push_back(ctx.in.mipsReginfo.get());
 }
 
-template <class ELFT>
-RelExpr MIPS<ELFT>::getRelExpr(RelType type, const Symbol &s,
-                               const uint8_t *loc) const {
+void MIPS::initTargetSpecificSections() {
+  invokeELFT(initTargetSpecificSections, );
+}
+
+RelExpr MIPS::getRelExpr(RelType type, const Symbol &s,
+                         const uint8_t *loc) const {
   // See comment in the calculateMipsRelChain.
-  if (ELFT::Is64Bits || ctx.arg.mipsN32Abi)
+  if (ctx.arg.is64 || ctx.arg.mipsN32Abi)
     type.v &= 0xff;
 
   switch (type) {
@@ -262,21 +265,19 @@ RelExpr MIPS<ELFT>::getRelExpr(RelType type, const Symbol &s,
   }
 }
 
-template <class ELFT> RelType MIPS<ELFT>::getDynRel(RelType type) const {
+RelType MIPS::getDynRel(RelType type) const {
   if (type == symbolicRel)
     return type;
   return R_MIPS_NONE;
 }
 
-template <class ELFT>
-void MIPS<ELFT>::writeGotPlt(uint8_t *buf, const Symbol &) const {
+void MIPS::writeGotPlt(uint8_t *buf, const Symbol &) const {
   uint64_t va = ctx.in.plt->getVA();
   if (isMicroMips(ctx))
     va |= 1;
   write32(ctx, buf, va);
 }
 
-template <endianness E>
 static uint32_t readShuffle(Ctx &ctx, const uint8_t *loc) {
   // The major opcode of a microMIPS instruction needs to appear
   // in the first 16-bit word (lowest address) for efficient hardware
@@ -285,7 +286,7 @@ static uint32_t readShuffle(Ctx &ctx, const uint8_t *loc) {
   // words in a big-endian order. That is why we have to swap these
   // words to get a correct value.
   uint32_t v = read32(ctx, loc);
-  if (E == llvm::endianness::little)
+  if (ctx.arg.isLE)
     return (v << 16) | (v >> 16);
   return v;
 }
@@ -298,21 +299,19 @@ static void writeValue(Ctx &ctx, uint8_t *loc, uint64_t v, uint8_t bitsSize,
   write32(ctx, loc, data);
 }
 
-template <endianness E>
 static void writeShuffle(Ctx &ctx, uint8_t *loc, uint64_t v, uint8_t bitsSize,
                          uint8_t shift) {
   // See comments in readShuffle for purpose of this code.
   uint16_t *words = (uint16_t *)loc;
-  if (E == llvm::endianness::little)
+  if (ctx.arg.isLE)
     std::swap(words[0], words[1]);
 
   writeValue(ctx, loc, v, bitsSize, shift);
 
-  if (E == llvm::endianness::little)
+  if (ctx.arg.isLE)
     std::swap(words[0], words[1]);
 }
 
-template <endianness E>
 static void writeMicroRelocation16(Ctx &ctx, uint8_t *loc, uint64_t v,
                                    uint8_t bitsSize, uint8_t shift) {
   uint16_t instr = read16(ctx, loc);
@@ -321,7 +320,7 @@ static void writeMicroRelocation16(Ctx &ctx, uint8_t *loc, uint64_t v,
   write16(ctx, loc, data);
 }
 
-template <class ELFT> void MIPS<ELFT>::writePltHeader(uint8_t *buf) const {
+void MIPS::writePltHeader(uint8_t *buf) const {
   if (isMicroMips(ctx)) {
     uint64_t gotPlt = ctx.in.gotPlt->getVA();
     uint64_t plt = ctx.in.plt->getVA();
@@ -357,7 +356,7 @@ template <class ELFT> void MIPS<ELFT>::writePltHeader(uint8_t *buf) const {
     write32(ctx, buf + 12, 0x030ec023); // subu  $24, $24, $14
     write32(ctx, buf + 16, 0x03e07825); // move  $15, $31
     write32(ctx, buf + 20, 0x0018c082); // srl   $24, $24, 2
-  } else if (ELFT::Is64Bits) {
+  } else if (ctx.arg.is64) {
     write32(ctx, buf, 0x3c0e0000);      // lui   $14, %hi(&GOTPLT[0])
     write32(ctx, buf + 4, 0xddd90000);  // ld    $25, %lo(&GOTPLT[0])($14)
     write32(ctx, buf + 8, 0x25ce0000);  // addiu $14, $14, %lo(&GOTPLT[0])
@@ -383,9 +382,8 @@ template <class ELFT> void MIPS<ELFT>::writePltHeader(uint8_t *buf) const {
   writeValue(ctx, buf + 8, gotPlt, 16, 0);
 }
 
-template <class ELFT>
-void MIPS<ELFT>::writePlt(uint8_t *buf, const Symbol &sym,
-                          uint64_t pltEntryAddr) const {
+void MIPS::writePlt(uint8_t *buf, const Symbol &sym,
+                    uint64_t pltEntryAddr) const {
   uint64_t gotPltEntryAddr = sym.getGotPltVA(ctx);
   if (isMicroMips(ctx)) {
     // Overwrite trap instructions written by Writer::writeTrapInstr.
@@ -407,11 +405,11 @@ void MIPS<ELFT>::writePlt(uint8_t *buf, const Symbol &sym,
     return;
   }
 
-  uint32_t loadInst = ELFT::Is64Bits ? 0xddf90000 : 0x8df90000;
+  uint32_t loadInst = ctx.arg.is64 ? 0xddf90000 : 0x8df90000;
   uint32_t jrInst = isMipsR6(ctx)
                         ? (ctx.arg.zHazardplt ? 0x03200409 : 0x03200009)
                         : (ctx.arg.zHazardplt ? 0x03200408 : 0x03200008);
-  uint32_t addInst = ELFT::Is64Bits ? 0x65f80000 : 0x25f80000;
+  uint32_t addInst = ctx.arg.is64 ? 0x65f80000 : 0x25f80000;
 
   write32(ctx, buf, 0x3c0f0000);   // lui   $15, %hi(.got.plt entry)
   write32(ctx, buf + 4, loadInst); // l[wd] $25, %lo(.got.plt entry)($15)
@@ -422,10 +420,9 @@ void MIPS<ELFT>::writePlt(uint8_t *buf, const Symbol &sym,
   writeValue(ctx, buf + 12, gotPltEntryAddr, 16, 0);
 }
 
-template <class ELFT>
-bool MIPS<ELFT>::needsThunk(RelExpr expr, RelType type, const InputFile *file,
-                            uint64_t branchAddr, const Symbol &s,
-                            int64_t /*a*/) const {
+bool MIPS::needsThunk(RelExpr expr, RelType type, const InputFile *file,
+                      uint64_t branchAddr, const Symbol &s,
+                      int64_t /*a*/) const {
   // Any MIPS PIC code function is invoked with its address in register $t9.
   // So if we have a branch instruction from non-PIC code to the PIC one
   // we cannot make the jump directly and need to create a small stubs
@@ -434,7 +431,7 @@ bool MIPS<ELFT>::needsThunk(RelExpr expr, RelType type, const InputFile *file,
   if (type != R_MIPS_26 && type != R_MIPS_PC26_S2 &&
       type != R_MICROMIPS_26_S1 && type != R_MICROMIPS_PC26_S1)
     return false;
-  auto *f = dyn_cast<ObjFile<ELFT>>(file);
+  auto *f = dyn_cast<ObjFile>(file);
   if (!f)
     return false;
   // If current file has PIC code, LA25 stub is not required.
@@ -443,12 +440,10 @@ bool MIPS<ELFT>::needsThunk(RelExpr expr, RelType type, const InputFile *file,
   auto *d = dyn_cast<Defined>(&s);
   // LA25 is required if target file has PIC code
   // or target symbol is a PIC symbol.
-  return d && isMipsPIC<ELFT>(d);
+  return d && isMipsPIC(d);
 }
 
-template <class ELFT>
-int64_t MIPS<ELFT>::getImplicitAddend(const uint8_t *buf, RelType type) const {
-  const endianness e = ELFT::Endianness;
+int64_t MIPS::getImplicitAddend(const uint8_t *buf, RelType type) const {
   switch (type) {
   case R_MIPS_32:
   case R_MIPS_REL32:
@@ -484,7 +479,7 @@ int64_t MIPS<ELFT>::getImplicitAddend(const uint8_t *buf, RelType type) const {
     return SignExtend64<16>(read32(ctx, buf));
   case R_MICROMIPS_GOT16:
   case R_MICROMIPS_HI16:
-    return SignExtend64<16>(readShuffle<e>(ctx, buf)) << 16;
+    return SignExtend64<16>(readShuffle(ctx, buf)) << 16;
   case R_MICROMIPS_CALL16:
   case R_MICROMIPS_GPREL16:
   case R_MICROMIPS_LO16:
@@ -495,9 +490,9 @@ int64_t MIPS<ELFT>::getImplicitAddend(const uint8_t *buf, RelType type) const {
   case R_MICROMIPS_TLS_LDM:
   case R_MICROMIPS_TLS_TPREL_HI16:
   case R_MICROMIPS_TLS_TPREL_LO16:
-    return SignExtend64<16>(readShuffle<e>(ctx, buf));
+    return SignExtend64<16>(readShuffle(ctx, buf));
   case R_MICROMIPS_GPREL7_S2:
-    return SignExtend64<9>(readShuffle<e>(ctx, buf) << 2);
+    return SignExtend64<9>(readShuffle(ctx, buf) << 2);
   case R_MIPS_PC16:
     return SignExtend64<18>(read32(ctx, buf) << 2);
   case R_MIPS_PC19_S2:
@@ -509,23 +504,23 @@ int64_t MIPS<ELFT>::getImplicitAddend(const uint8_t *buf, RelType type) const {
   case R_MIPS_PC32:
     return SignExtend64<32>(read32(ctx, buf));
   case R_MICROMIPS_26_S1:
-    return SignExtend64<27>(readShuffle<e>(ctx, buf) << 1);
+    return SignExtend64<27>(readShuffle(ctx, buf) << 1);
   case R_MICROMIPS_PC7_S1:
     return SignExtend64<8>(read16(ctx, buf) << 1);
   case R_MICROMIPS_PC10_S1:
     return SignExtend64<11>(read16(ctx, buf) << 1);
   case R_MICROMIPS_PC16_S1:
-    return SignExtend64<17>(readShuffle<e>(ctx, buf) << 1);
+    return SignExtend64<17>(readShuffle(ctx, buf) << 1);
   case R_MICROMIPS_PC18_S3:
-    return SignExtend64<21>(readShuffle<e>(ctx, buf) << 3);
+    return SignExtend64<21>(readShuffle(ctx, buf) << 3);
   case R_MICROMIPS_PC19_S2:
-    return SignExtend64<21>(readShuffle<e>(ctx, buf) << 2);
+    return SignExtend64<21>(readShuffle(ctx, buf) << 2);
   case R_MICROMIPS_PC21_S1:
-    return SignExtend64<22>(readShuffle<e>(ctx, buf) << 1);
+    return SignExtend64<22>(readShuffle(ctx, buf) << 1);
   case R_MICROMIPS_PC23_S2:
-    return SignExtend64<25>(readShuffle<e>(ctx, buf) << 2);
+    return SignExtend64<25>(readShuffle(ctx, buf) << 2);
   case R_MICROMIPS_PC26_S1:
-    return SignExtend64<27>(readShuffle<e>(ctx, buf) << 1);
+    return SignExtend64<27>(readShuffle(ctx, buf) << 1);
   case R_MIPS_64:
   case R_MIPS_TLS_DTPMOD64:
   case R_MIPS_TLS_DTPREL64:
@@ -583,14 +578,12 @@ static bool isMicroBranchReloc(RelType type) {
          type == R_MICROMIPS_PC10_S1 || type == R_MICROMIPS_PC7_S1;
 }
 
-template <class ELFT>
 static uint64_t fixupCrossModeJump(Ctx &ctx, uint8_t *loc, RelType type,
                                    uint64_t val) {
   // Here we need to detect jump/branch from regular MIPS code
   // to a microMIPS target and vice versa. In that cases jump
   // instructions need to be replaced by their "cross-mode"
   // equivalents.
-  const endianness e = ELFT::Endianness;
   bool isMicroTgt = val & 0x1;
   bool isCrossJump = (isMicroTgt && isBranchReloc(type)) ||
                      (!isMicroTgt && isMicroBranchReloc(type));
@@ -607,10 +600,10 @@ static uint64_t fixupCrossModeJump(Ctx &ctx, uint8_t *loc, RelType type,
     break;
   }
   case R_MICROMIPS_26_S1: {
-    uint32_t inst = readShuffle<e>(ctx, loc) >> 26;
+    uint32_t inst = readShuffle(ctx, loc) >> 26;
     if (inst == 0x3d || inst == 0x3c) { // JAL32 or JALX32
       val >>= 1;
-      writeShuffle<e>(ctx, loc, 0x3c << 26, 32, 0);
+      writeShuffle(ctx, loc, 0x3c << 26, 32, 0);
       return val;
     }
     break;
@@ -669,16 +662,15 @@ static RelType getMipsPairType(RelType type, bool isLocal) {
   }
 }
 
-template <class ELFT>
-void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec,
-                                 ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
+void MIPS::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+                           unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
   RelType type;
   for (auto it = rels.begin(); it != rels.end();) {
     const ELF64LE::Rela &rel = *it;
     uint64_t offset = rel.r_offset;
-    if constexpr (ELFT::Is64Bits) {
+    if (ctx.arg.is64) {
       type = it->getType(ctx.arg.isMips64EL);
       ++it;
     } else {
@@ -691,7 +683,7 @@ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec,
     }
 
     uint32_t symIdx = rel.getSymbol(ctx.arg.isMips64EL);
-    Symbol &sym = sec.getFile<ELFT>()->getSymbol(symIdx);
+    Symbol &sym = sec.getFile()->getSymbol(symIdx);
     RelExpr expr = getRelExpr(type, sym, sec.content().data() + rel.r_offset);
     if (expr == R_NONE)
       continue;
@@ -701,7 +693,7 @@ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec,
 
     int64_t addend = rel.r_addend;
     if (expr == RE_MIPS_GOTREL && sym.isLocal()) {
-      addend += sec.getFile<ELFT>()->mipsGp0;
+      addend += sec.getFile()->mipsGp0;
     } else if (sec.implicitAddends) {
       // MIPS has an odd notion of "paired" relocations to calculate addends.
       // For example, if a relocation is of R_MIPS_HI16, there must be a
@@ -742,22 +734,18 @@ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec,
   }
 }
 
-template <class ELFT>
-void MIPS<ELFT>::scanSection(InputSectionBase &sec, unsigned shard) {
+void MIPS::scanSection(InputSection &sec, unsigned shard) {
   elf::scanSection1(*this, sec, shard);
 }
 
-template <class ELFT>
-void MIPS<ELFT>::relocate(uint8_t *loc, const Relocation &rel,
-                          uint64_t val) const {
-  const endianness e = ELFT::Endianness;
+void MIPS::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
   RelType type = rel.type;
 
-  if (ELFT::Is64Bits || ctx.arg.mipsN32Abi)
+  if (ctx.arg.is64 || ctx.arg.mipsN32Abi)
     std::tie(type, val) = calculateMipsRelChain(ctx, loc, type, val);
 
   // Detect cross-mode jump/branch and fix instruction.
-  val = fixupCrossModeJump<ELFT>(ctx, loc, type, val);
+  val = fixupCrossModeJump(ctx, loc, type, val);
 
   // Thread pointer and DRP offsets from the start of TLS data area.
   // https://www.linux-mips.org/wiki/NPTL
@@ -798,10 +786,10 @@ void MIPS<ELFT>::relocate(uint8_t *loc, const Relocation &rel,
     break;
   case R_MICROMIPS_GOT16:
     if (ctx.arg.relocatable) {
-      writeShuffle<e>(ctx, loc, val + 0x8000, 16, 16);
+      writeShuffle(ctx, loc, val + 0x8000, 16, 16);
     } else {
       checkInt(ctx, loc, val, 16, rel);
-      writeShuffle<e>(ctx, loc, val, 16, 0);
+      writeShuffle(ctx, loc, val, 16, 0);
     }
     break;
   case R_MIPS_CALL16:
@@ -826,7 +814,7 @@ void MIPS<ELFT>::relocate(uint8_t *loc, const Relocation &rel,
   case R_MICROMIPS_TLS_GD:
   case R_MICROMIPS_TLS_LDM:
     checkInt(ctx, loc, val, 16, rel);
-    writeShuffle<e>(ctx, loc, val, 16, 0);
+    writeShuffle(ctx, loc, val, 16, 0);
     break;
   case R_MICROMIPS_CALL16:
   case R_MICROMIPS_CALL_LO16:
@@ -834,11 +822,11 @@ void MIPS<ELFT>::relocate(uint8_t *loc, const Relocation &rel,
   case R_MICROMIPS_TLS_DTPREL_LO16:
   case R_MICROMIPS_TLS_GOTTPREL:
   case R_MICROMIPS_TLS_TPREL_LO16:
-    writeShuffle<e>(ctx, loc, val, 16, 0);
+    writeShuffle(ctx, loc, val, 16, 0);
     break;
   case R_MICROMIPS_GPREL7_S2:
     checkInt(ctx, loc, val, 7, rel);
-    writeShuffle<e>(ctx, loc, val, 7, 2);
+    writeShuffle(ctx, loc, val, 7, 2);
     break;
   case R_MIPS_CALL_HI16:
   case R_MIPS_GOT_HI16:
@@ -853,7 +841,7 @@ void MIPS<ELFT>::relocate(uint8_t *loc, const Relocation &rel,
   case R_MICROMIPS_HI16:
   case R_MICROMIPS_TLS_DTPREL_HI16:
   case R_MICROMIPS_TLS_TPREL_HI16:
-    writeShuffle<e>(ctx, loc, val + 0x8000, 16, 16);
+    writeShuffle(ctx, loc, val + 0x8000, 16, 16);
     break;
   case R_MIPS_HIGHER:
     writeValue(ctx, loc, val + 0x80008000, 16, 32);
@@ -905,52 +893,52 @@ void MIPS<ELFT>::relocate(uint8_t *loc, const Relocation &rel,
   case R_MICROMIPS_26_S1:
     // Like R_MIPS_26, this encodes an index within the current PC region,
     // not a signed absolute address. The destination need not fit in 27 bits.
-    writeShuffle<e>(ctx, loc, val, 26, 1);
+    writeShuffle(ctx, loc, val, 26, 1);
     break;
   case R_MICROMIPS_PC26_S1:
     checkInt(ctx, loc, val, 27, rel);
-    writeShuffle<e>(ctx, loc, val, 26, 1);
+    writeShuffle(ctx, loc, val, 26, 1);
     break;
   case R_MICROMIPS_PC7_S1:
     checkInt(ctx, loc, val, 8, rel);
-    writeMicroRelocation16<e>(ctx, loc, val, 7, 1);
+    writeMicroRelocation16(ctx, loc, val, 7, 1);
     break;
   case R_MICROMIPS_PC10_S1:
     checkInt(ctx, loc, val, 11, rel);
-    writeMicroRelocation16<e>(ctx, loc, val, 10, 1);
+    writeMicroRelocation16(ctx, loc, val, 10, 1);
     break;
   case R_MICROMIPS_PC16_S1:
     checkInt(ctx, loc, val, 17, rel);
-    writeShuffle<e>(ctx, loc, val, 16, 1);
+    writeShuffle(ctx, loc, val, 16, 1);
     break;
   case R_MICROMIPS_PC18_S3:
     checkInt(ctx, loc, val, 21, rel);
-    writeShuffle<e>(ctx, loc, val, 18, 3);
+    writeShuffle(ctx, loc, val, 18, 3);
     break;
   case R_MICROMIPS_PC19_S2:
     checkInt(ctx, loc, val, 21, rel);
-    writeShuffle<e>(ctx, loc, val, 19, 2);
+    writeShuffle(ctx, loc, val, 19, 2);
     break;
   case R_MICROMIPS_PC21_S1:
     checkInt(ctx, loc, val, 22, rel);
-    writeShuffle<e>(ctx, loc, val, 21, 1);
+    writeShuffle(ctx, loc, val, 21, 1);
     break;
   case R_MICROMIPS_PC23_S2:
     checkInt(ctx, loc, val, 25, rel);
-    writeShuffle<e>(ctx, loc, val, 23, 2);
+    writeShuffle(ctx, loc, val, 23, 2);
     break;
   default:
     llvm_unreachable("unknown relocation");
   }
 }
 
-template <class ELFT> bool MIPS<ELFT>::usesOnlyLowPageBits(RelType type) const {
+bool MIPS::usesOnlyLowPageBits(RelType type) const {
   return type == R_MIPS_LO16 || type == R_MIPS_GOT_OFST ||
          type == R_MICROMIPS_LO16;
 }
 
 // Return true if the symbol is a PIC function.
-template <class ELFT> bool elf::isMipsPIC(const Defined *sym) {
+bool elf::isMipsPIC(const Defined *sym) {
   if (!sym->isFunc())
     return false;
 
@@ -972,7 +960,7 @@ AbiFlagsSection<ELFT>::AbiFlagsSection(Ctx &ctx)
     : SyntheticSection(ctx, ".MIPS.abiflags", SHT_MIPS_ABIFLAGS, SHF_ALLOC, 8) {
   this->entsize = sizeof(Elf_Mips_ABIFlags);
 
-  for (InputSectionBase *sec : ctx.inputSections) {
+  for (InputSection *sec : ctx.inputSections) {
     if (sec->type != SHT_MIPS_ABIFLAGS)
       continue;
     sec->markDead();
@@ -1020,7 +1008,7 @@ OptionsSection<ELFT>::OptionsSection(Ctx &ctx)
   if (!ELFT::Is64Bits)
     return;
 
-  for (InputSectionBase *sec : ctx.inputSections) {
+  for (InputSection *sec : ctx.inputSections) {
     if (sec->type != SHT_MIPS_OPTIONS)
       continue;
     sec->markDead();
@@ -1036,7 +1024,7 @@ OptionsSection<ELFT>::OptionsSection(Ctx &ctx)
       auto *opt = reinterpret_cast<const Elf_Mips_Options *>(d.data());
       if (opt->kind == ODK_REGINFO) {
         reginfo.ri_gprmask |= opt->getRegInfo().ri_gprmask;
-        sec->getFile<ELFT>()->mipsGp0 = opt->getRegInfo().ri_gp_value;
+        sec->getFile()->mipsGp0 = opt->getRegInfo().ri_gp_value;
         break;
       }
 
@@ -1068,7 +1056,7 @@ ReginfoSection<ELFT>::ReginfoSection(Ctx &ctx)
   if (ELFT::Is64Bits)
     return;
 
-  for (InputSectionBase *sec : ctx.inputSections) {
+  for (InputSection *sec : ctx.inputSections) {
     if (sec->type != SHT_MIPS_REGINFO)
       continue;
     sec->markDead();
@@ -1081,7 +1069,7 @@ ReginfoSection<ELFT>::ReginfoSection(Ctx &ctx)
 
     auto *r = reinterpret_cast<const Elf_Mips_RegInfo *>(sec->content().data());
     reginfo.ri_gprmask |= r->ri_gprmask;
-    sec->getFile<ELFT>()->mipsGp0 = r->ri_gp_value;
+    sec->getFile()->mipsGp0 = r->ri_gp_value;
   }
 }
 
@@ -1091,30 +1079,4 @@ template <class ELFT> void ReginfoSection<ELFT>::writeTo(uint8_t *buf) {
   memcpy(buf, &reginfo, sizeof(reginfo));
 }
 
-void elf::setMipsTargetInfo(Ctx &ctx) {
-  switch (ctx.arg.ekind) {
-  case ELF32LEKind: {
-    ctx.target.reset(new MIPS<ELF32LE>(ctx));
-    return;
-  }
-  case ELF32BEKind: {
-    ctx.target.reset(new MIPS<ELF32BE>(ctx));
-    return;
-  }
-  case ELF64LEKind: {
-    ctx.target.reset(new MIPS<ELF64LE>(ctx));
-    return;
-  }
-  case ELF64BEKind: {
-    ctx.target.reset(new MIPS<ELF64BE>(ctx));
-    return;
-  }
-  default:
-    llvm_unreachable("unsupported target");
-  }
-}
-
-template bool elf::isMipsPIC<ELF32LE>(const Defined *);
-template bool elf::isMipsPIC<ELF32BE>(const Defined *);
-template bool elf::isMipsPIC<ELF64LE>(const Defined *);
-template bool elf::isMipsPIC<ELF64BE>(const Defined *);
+void elf::setMipsTargetInfo(Ctx &ctx) { ctx.target.reset(new MIPS(ctx)); }

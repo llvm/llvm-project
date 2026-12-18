@@ -4329,6 +4329,11 @@ void CIRGenModule::release() {
         cir::CIRDialect::getModuleFramePointerAttrName(),
         cir::FramePointerKindAttr::get(&getMLIRContext(), *kind));
 
+  if (codeGenOpts.WholeProgramVTables)
+    getModule()->setAttr(
+        cir::CIRDialect::getVirtualFunctionElimAttrName(),
+        builder.getBoolAttr(codeGenOpts.VirtualFunctionElimination));
+
   // Lowered to the "Code Model" and "Large Data Threshold" module flags, which
   // classic codegen sets with setCodeModel and setLargeDataThreshold.
   if (std::optional<cir::CodeModel> codeModel =
