@@ -31402,10 +31402,11 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
         SubOverflow(Offset, static_cast<int64_t>(LoadShift), Offset))
       return false;
   }
-  // The forwarding window below is 8 * ElementSize iterations.
+  constexpr uint64_t ItersPerByte =
+      MemoryDepChecker::StoreLoadForwardingItersPerByte;
   if (VectorStoreBytes > static_cast<uint64_t>(INT64_MAX) ||
       LoadElementSize > static_cast<uint64_t>(INT64_MAX) ||
-      ElementSize > static_cast<uint64_t>(INT64_MAX) / 8)
+      ElementSize > static_cast<uint64_t>(INT64_MAX) / ItersPerByte)
     return false;
   const auto StoreBytes = static_cast<int64_t>(VectorStoreBytes);
   const auto LoadBytes = static_cast<int64_t>(LoadElementSize);
@@ -31434,22 +31435,24 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
         return nullptr;
       return SI;
     };
-    // A gap or undef lane has no scalar to order against. Start at the anchor
-    // and move to a later non-copyable scalar in this block when the bundle
-    // extends past it. Copyable lanes are not part of the bundle.
-    auto LastInBlock = [&](const TreeEntry &TE,
-                           Instruction *Fallback) -> Instruction * {
-      Instruction *Last = Fallback;
+    // For gap or undef lanes, use the bundle insertion point. Vectorized
+    // gathered loads are inserted at the first load instead of the last.
+    auto BundlePosInBlock = [&](const TreeEntry &TE, Instruction *Fallback,
+                                bool First = false) -> Instruction * {
+      Instruction *Pos = Fallback;
       for (Instruction *I : make_isa_range<Instruction>(TE.Scalars))
         if (I->getParent() == StoreBB && !TE.isCopyableElement(I) &&
-            Last->comesBefore(I))
-          Last = I;
-      return Last;
+            (First ? I->comesBefore(Pos) : Pos->comesBefore(I)))
+          Pos = I;
+      return Pos;
     };
     auto AnchorPrecedes = [&]() {
       Instruction *StorePos =
-          StoreE ? LastInBlock(*StoreE, BaseStore) : BaseStore;
-      return StorePos->comesBefore(LastInBlock(LoadTE, LoadAnchor));
+          StoreE ? BundlePosInBlock(*StoreE, BaseStore) : BaseStore;
+      bool LoadAtFirst = Candidate.GatheredLoadsEntriesFirst.has_value() &&
+                         LoadTE.Idx >= *Candidate.GatheredLoadsEntriesFirst;
+      return StorePos->comesBefore(
+          BundlePosInBlock(LoadTE, LoadAnchor, LoadAtFirst));
     };
     if (LoadTE.State == TreeEntry::CompressVectorize) {
       for (Value *V : LoadTE.Scalars) {
@@ -31530,7 +31533,7 @@ bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
   // every VectorStoreBytes. Otherwise the youngest overlapping store, K
   // iterations back, must cover the load inside the forwarding window.
   if (Stride != VectorStoreBytes)
-    return K < 8 * ElementSize &&
+    return K < ItersPerByte * ElementSize &&
            ((Offset < 0 && Shift < -static_cast<uint64_t>(Offset)) ||
             LoadElementSize > Hi - Shift);
   uint64_t Distance = -static_cast<uint64_t>(Offset);

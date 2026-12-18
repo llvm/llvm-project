@@ -52,7 +52,7 @@ public:
   // such model, so do not inherit the scheduling-model default.
   InstructionCost
   getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const override {
-    return 0;
+    return TTI::TCC_Free;
   }
   bool isTargetIntrinsicWithScalarOpAtArg(Intrinsic::ID ID,
                                           unsigned ScalarOpdIdx) const override;

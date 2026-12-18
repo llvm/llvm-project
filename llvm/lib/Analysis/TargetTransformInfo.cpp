@@ -35,11 +35,10 @@ static cl::opt<unsigned> CacheLineSize(
     cl::desc("Use this to override the target cache line size when "
              "specified by the user."));
 
-static cl::opt<int> StoreLoadForwardingConflictCost(
-    "store-load-forwarding-conflict-cost", cl::init(-1), cl::Hidden,
-    cl::desc("Override the per-occurrence cost the SLP vectorizer adds for a "
-             "store-to-load forwarding conflict (0 disables the check, "
-             "negative = use target value)."));
+static cl::opt<unsigned> StoreLoadForwardingConflictCost(
+    "store-load-forwarding-conflict-cost", cl::init(0), cl::Hidden,
+    cl::desc("Override the per-occurrence store-to-load forwarding conflict "
+             "cost (0 disables the check)."));
 
 static cl::opt<unsigned> MinPageSize(
     "min-page-size", cl::init(0), cl::Hidden,
@@ -951,9 +950,9 @@ unsigned TargetTransformInfo::getCacheLineSize() const {
 
 InstructionCost TargetTransformInfo::getStoreLoadForwardingConflictCost(
     TargetCostKind CostKind) const {
-  // A negative override means "unset"; fall back to the target's value.
-  if (StoreLoadForwardingConflictCost >= 0 &&
-      (CostKind == TCK_RecipThroughput || CostKind == TCK_Latency))
+  if (CostKind != TCK_RecipThroughput && CostKind != TCK_Latency)
+    return TCC_Free;
+  if (StoreLoadForwardingConflictCost.getNumOccurrences() > 0)
     return InstructionCost(StoreLoadForwardingConflictCost);
   return TTIImpl->getStoreLoadForwardingConflictCost(CostKind);
 }

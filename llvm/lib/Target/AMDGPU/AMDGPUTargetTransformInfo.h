@@ -121,7 +121,7 @@ public:
   // including LDS, does not use that model, so do not inherit the default.
   InstructionCost
   getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const override {
-    return 0;
+    return TTI::TCC_Free;
   }
 
   void getUnrollingPreferences(Loop *L, ScalarEvolution &SE,

@@ -241,6 +241,9 @@ public:
            std::numeric_limits<uint64_t>::max();
   }
 
+  /// Number of iterations per element byte in the forwarding window.
+  static constexpr uint64_t StoreLoadForwardingItersPerByte = 8;
+
   /// Returns true if a memory dependence at byte distance \p Distance between
   /// a store (with element size \p TypeByteSize bytes) widened to
   /// \p VectorStoreSize bytes and a subsequent load of \p LoadElementSize bytes
@@ -264,7 +267,8 @@ public:
                                             uint64_t TypeByteSize,
                                             uint64_t LoadElementSize = 0) {
     assert(VectorStoreSize != 0 && "Expected non-zero vector store size");
-    const uint64_t NumItersForStoreLoadThroughMemory = 8 * TypeByteSize;
+    const uint64_t NumItersForStoreLoadThroughMemory =
+        StoreLoadForwardingItersPerByte * TypeByteSize;
     if (Distance / VectorStoreSize >= NumItersForStoreLoadThroughMemory)
       return false;
     if (uint64_t R = Distance % VectorStoreSize)

@@ -44,7 +44,7 @@ public:
   // such model, so do not inherit the scheduling-model default.
   InstructionCost
   getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const override {
-    return 0;
+    return TTI::TCC_Free;
   }
 
   bool hasBranchDivergence(const Function *F = nullptr) const override {

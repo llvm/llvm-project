@@ -41,7 +41,7 @@ public:
   // the scheduling-model default for R600 memory.
   InstructionCost
   getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const override {
-    return 0;
+    return TTI::TCC_Free;
   }
 
   const R600Subtarget *getST() const { return ST; }

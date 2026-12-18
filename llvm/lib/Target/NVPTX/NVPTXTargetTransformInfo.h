@@ -54,7 +54,7 @@ public:
   // the scheduling-model default for NVPTX memory, including shared memory.
   InstructionCost
   getStoreLoadForwardingConflictCost(TTI::TargetCostKind) const override {
-    return 0;
+    return TTI::TCC_Free;
   }
 
   unsigned getFlatAddressSpace() const override {
