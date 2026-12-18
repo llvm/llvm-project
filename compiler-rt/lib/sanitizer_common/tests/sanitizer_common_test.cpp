@@ -554,8 +554,8 @@ TEST(SanitizerCommon, ReservedAddressRangeUnmap) {
 TEST(SanitizerCommon, ReservedAddressRangeReleaseMemoryPagesToOS) {
   uptr PageSize = GetPageSizeCached();
   uptr init_size = PageSize * 4;
-  ReservedAddressRange address_range;
-  uptr base_addr = address_range.Init(init_size);
+  ReservedAddressRange address_range = {};
+  uptr base_addr = address_range.Init(init_size, "release_memory_pages_test");
   CHECK_NE(base_addr, (void*)-1);
   CHECK_EQ(base_addr, address_range.Map(base_addr, init_size));
 
