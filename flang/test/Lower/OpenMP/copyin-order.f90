@@ -5,12 +5,17 @@
 !CHECK: omp.parallel if(%{{[0-9]+}}) {
 !CHECK:   %[[THP1:[0-9]+]] = omp.threadprivate %{{[0-9]+}}#0
 !CHECK:   %[[DCL1:[0-9]+]]:2 = hlfir.declare %[[THP1]] uniq_name("_QFcopyin_scalar_arrayEx1")
-!CHECK:   %[[LD1:[0-9]+]] = fir.load %{{[0-9]+}}#0
-!CHECK:   hlfir.assign %[[LD1]] to %[[DCL1]]#0
 !CHECK:   %[[THP2:[0-9]+]] = omp.threadprivate %{{[0-9]+}}#0
 !CHECK:   %[[SHP2:[0-9]+]] = fir.shape %c{{[0-9]+}}
 !CHECK:   %[[DCL2:[0-9]+]]:2 = hlfir.declare %[[THP2]](%[[SHP2]]) uniq_name("_QFcopyin_scalar_arrayEx2")
-!CHECK:   hlfir.assign %{{[0-9]+}}#0 to %[[DCL2]]#0
+!CHECK:   %[[HOST:[0-9]+]] = fir.convert %{{[0-9]+}}#0 : (!fir.ref<!fir.array<10xi64>>) -> index
+!CHECK:   %[[PRIV:[0-9]+]] = fir.convert %[[DCL2]]#0 : (!fir.ref<!fir.array<10xi64>>) -> index
+!CHECK:   %[[NOTPRIMARY:[0-9]+]] = arith.cmpi ne, %[[HOST]], %[[PRIV]] : index
+!CHECK:   fir.if %[[NOTPRIMARY]] {
+!CHECK:     hlfir.assign %{{[0-9]+}}#0 to %[[DCL2]]#0
+!CHECK:     %[[LD1:[0-9]+]] = fir.load %{{[0-9]+}}#0
+!CHECK:     hlfir.assign %[[LD1]] to %[[DCL1]]#0
+!CHECK:   }
 !CHECK:   omp.barrier
 !CHECK:   fir.call @_QPsub1(%[[DCL1]]#0, %[[DCL2]]#0)
 !CHECK:   omp.terminator

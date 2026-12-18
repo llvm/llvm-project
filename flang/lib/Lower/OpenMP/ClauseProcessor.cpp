@@ -1243,16 +1243,18 @@ bool ClauseProcessor::processAllocate(mlir::omp::AllocateClauseOps &result,
 
 bool ClauseProcessor::processCopyin() const {
   fir::FirOpBuilder &firOpBuilder = converter.getFirOpBuilder();
-  mlir::OpBuilder::InsertPoint insPt = firOpBuilder.saveInsertionPoint();
-  firOpBuilder.setInsertionPointToStart(firOpBuilder.getAllocaBlock());
-  auto checkAndCopyHostAssociateVar =
-      [&](semantics::Symbol *sym,
-          mlir::OpBuilder::InsertPoint *copyAssignIP = nullptr) {
-        assert(sym->has<semantics::HostAssocDetails>() &&
-               "No host-association found");
-        if (converter.isPresentShallowLookup(*sym))
-          converter.copyHostAssociateVar(*sym, copyAssignIP);
-      };
+
+  // Collect the variables to copy, in clause order. A COMMON block stands for
+  // all of its members.
+  llvm::SmallVector<const semantics::Symbol *> copyinSyms;
+  llvm::SmallPtrSet<const semantics::Symbol *, 8> seen;
+  auto collect = [&](const semantics::Symbol &sym) {
+    assert(sym.has<semantics::HostAssocDetails>() &&
+           "No host-association found");
+    if (converter.isPresentShallowLookup(sym) &&
+        seen.insert(&sym.GetUltimate()).second)
+      copyinSyms.push_back(&sym);
+  };
   bool hasCopyin = findRepeatableClause<omp::clause::Copyin>(
       [&](const omp::clause::Copyin &clause, const parser::CharBlock &) {
         for (const omp::Object &object : clause.v) {
@@ -1261,29 +1263,56 @@ bool ClauseProcessor::processCopyin() const {
           if (const auto *commonDetails =
                   sym->detailsIf<semantics::CommonBlockDetails>()) {
             for (const auto &mem : commonDetails->objects())
-              checkAndCopyHostAssociateVar(&*mem, &insPt);
-            break;
+              collect(*mem);
+            continue;
           }
-
-          assert(sym->has<semantics::HostAssocDetails>() &&
-                 "No host-association found");
-          checkAndCopyHostAssociateVar(sym);
+          collect(*sym);
         }
       });
 
+  // [OMP 5.0, 2.19.6.1] The value of each threadprivate variable of the
+  // primary thread is copied into the corresponding variable of each other
+  // member of the team. The primary thread must not copy: for it, the source
+  // and the destination are the same storage, and an assignment to itself can
+  // deallocate, finalize or reallocate the data while the other threads are
+  // reading it. As in Clang, a single comparison of the addresses of the first
+  // variable decides for the whole list: on the primary thread the
+  // encountering thread's binding and the threadprivate copy are the same
+  // storage, and on every other thread they differ.
+  if (!copyinSyms.empty()) {
+    mlir::Location loc = converter.getCurrentLocation();
+    const semantics::Symbol &first = *copyinSyms.front();
+    lower::SymbolBox hostBox =
+        converter.lookupOneLevelUpSymbol(first.GetUltimate());
+    lower::SymbolBox privBox = converter.shallowLookupSymbol(first);
+    assert(hostBox && privBox && "COPYIN symbol boxes not found");
+    // Compare the storage, not the boxes: for an ALLOCATABLE or POINTER
+    // variable this is the descriptor's address, and for a boxed array the
+    // base address.
+    mlir::Value hostAddr = hlfir::Entity{hostBox.getAddr()}.getFirBase();
+    mlir::Value privAddr = hlfir::Entity{privBox.getAddr()}.getFirBase();
+    assert(fir::isa_ref_type(hostAddr.getType()) &&
+           fir::isa_ref_type(privAddr.getType()) &&
+           "expected the storage addresses of a COPYIN variable");
+    mlir::Value isNotPrimary = firOpBuilder.genPtrCompare(
+        loc, mlir::arith::CmpIPredicate::ne, hostAddr, privAddr);
+    firOpBuilder.genIfThen(loc, isNotPrimary)
+        .genThen([&]() {
+          // Insert every copy before the terminator of the "then" block, in
+          // clause order.
+          mlir::OpBuilder::InsertPoint thenIP =
+              firOpBuilder.saveInsertionPoint();
+          for (const semantics::Symbol *sym : copyinSyms)
+            converter.copyHostAssociateVar(*sym, &thenIP);
+        })
+        .end();
+  }
+
   // [OMP 5.0, 2.19.6.1] The copy is done after the team is formed and prior to
   // the execution of the associated structured block. Emit implicit barrier to
-  // synchronize threads and avoid data races on propagation master's thread
-  // values of threadprivate variables to local instances of that variables of
-  // all other implicit threads.
-
-  // All copies are inserted at either "insPt" (i.e. immediately before it),
-  // or at some earlier point (as determined by "copyHostAssociateVar").
-  // Unless the insertion point is given to "copyHostAssociateVar" explicitly,
-  // it will not restore the builder's insertion point. Since the copies may be
-  // inserted in any order (not following the execution order), make sure the
-  // barrier is inserted following all of them.
-  firOpBuilder.restoreInsertionPoint(insPt);
+  // synchronize threads and avoid data races on propagation of the primary
+  // thread's values of threadprivate variables to the local instances of those
+  // variables of all other implicit threads.
   if (hasCopyin)
     mlir::omp::BarrierOp::create(firOpBuilder, converter.getCurrentLocation());
   return hasCopyin;
