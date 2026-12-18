@@ -134,10 +134,10 @@ bool lldb_private::python::SWIGBridge::LLDBSwigPythonCallTypeScript(
 #endif
       ) {
     pfunc_impl = (PyObject *)(*pyfunct_wrapper);
-    if (Py_REFCNT(pfunc_impl) == 1) {
-      Py_XDECREF(pfunc_impl);
+    // Only the caller still refers to the function, so look it up again. The
+    // caller keeps its reference until it replaces the function.
+    if (Py_REFCNT(pfunc_impl) == 1)
       pfunc_impl = NULL;
-    }
   }
 
   PyObject *py_dict = (PyObject *)session_dictionary;
