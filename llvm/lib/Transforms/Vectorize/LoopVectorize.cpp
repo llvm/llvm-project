@@ -4149,7 +4149,10 @@ void LoopVectorizationCostModel::setCostBasedWideningDecision(ElementCount VF) {
                                            : InstructionCost::getInvalid();
 
         // Scalarization of stores with uniform addresses but non-invariant
-        // stored value that are tail-folded are unsupported for scalable VFs.
+        // stored value that are tail-folded are unsupported for scalable VFs,
+        // and an extract of the last lane is sufficient. Scalarization without
+        // tail-folding works because we know that all lanes are active, and
+        // scalarization with fixed VF works in all cases.
         // FIXME: Scalarization for scalable VF will fail later, because
         // replicates block vectorization on scalable VF.
         auto *SI = dyn_cast<StoreInst>(&I);
