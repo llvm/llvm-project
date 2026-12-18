@@ -29,7 +29,10 @@
 #include "llvm/IR/IRPrintingPasses.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/PassInstrumentation.h"
 #include "llvm/IR/PassManager.h"
+#include "llvm/IR/PrintPasses.h"
+#include "llvm/IR/StructuralHash.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/IRReader/IRReader.h"
 #include "llvm/Passes/PassBuilder.h"
@@ -44,6 +47,7 @@
 #include "llvm/Target/CGPassBuilderOption.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Target/TargetOptions.h"
+#include "llvm/Transforms/InstCombine/InstCombine.h"
 #include "llvm/Transforms/Utils/Cloning.h"
 
 using namespace llvm;
@@ -84,6 +88,64 @@ bool LLCDiagnosticHandler::handleDiagnostics(const DiagnosticInfo &DI) {
 }
 
 static llvm::ExitOnError ExitOnErr;
+
+bool llvm::hasCanonicalIR(Module &M, TargetMachine &Target,
+                          const TargetLibraryInfoImpl &TLII, bool PrintDiff) {
+  PassInstrumentationCallbacks PIC;
+  std::string Before;
+  stable_hash BeforeHash = 0;
+  bool Changed = false;
+  PIC.registerBeforeNonSkippedPassCallback([&](StringRef, IRUnitRef IR) {
+    const Module *M = dyn_cast<Module>(IR);
+    if (!M)
+      return;
+    BeforeHash = StructuralHash(*M, /*DetailedHash=*/true);
+    if (PrintDiff) {
+      Before.clear();
+      raw_string_ostream OS(Before);
+      M->print(OS, nullptr);
+    }
+  });
+  PIC.registerAfterPassCallback(
+      [&](StringRef, IRUnitRef IR, const PreservedAnalyses &) {
+        const Module *M = dyn_cast<Module>(IR);
+        if (!M)
+          return;
+
+        if (BeforeHash == StructuralHash(*M, /*DetailedHash=*/true))
+          return;
+
+        Changed = true;
+        if (!PrintDiff)
+          return;
+
+        std::string After;
+        raw_string_ostream OS(After);
+        M->print(OS, nullptr);
+        errs() << "Input IR is not Canonical. Instcombine Changes" << ":\n"
+               << doSystemDiff(Before, After, "-%l\n", "+%l\n", " %l\n");
+      });
+
+  PassBuilder PB(M.getContext(), &Target, std::nullopt, std::nullopt, &PIC);
+  LoopAnalysisManager LAM;
+  FunctionAnalysisManager FAM;
+  CGSCCAnalysisManager CGAM;
+  ModuleAnalysisManager MAM;
+
+  FAM.registerPass([&] { return TargetLibraryAnalysis(TLII); });
+  PB.registerModuleAnalyses(MAM);
+  PB.registerCGSCCAnalyses(CGAM);
+  PB.registerFunctionAnalyses(FAM);
+  PB.registerLoopAnalyses(LAM);
+  PB.crossRegisterProxies(LAM, FAM, CGAM, MAM);
+
+  FunctionPassManager FPM;
+  FPM.addPass(InstCombinePass());
+  ModulePassManager MPM;
+  MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
+  MPM.run(M, MAM);
+  return !Changed;
+}
 
 int llvm::compileModuleWithNewPM(
     StringRef Arg0, std::unique_ptr<Module> M, std::unique_ptr<MIRParser> MIR,
