@@ -711,6 +711,10 @@ Makes programs 10x faster by doing Special New Thing.
   memory maps and library lists from GDB remote stubs, no longer depend on how
   LLDB was built. The `LLDB_ENABLE_LIBXML2` and `LLDB_LIBXML2_VERSION` CMake
   options have been removed and are now ignored.
+* Debugging Objective-C with the GNUstep libobjc2 runtime is now supported on
+  Linux and Windows: dynamic types, tagged pointers, printing objects with
+  `po`, stepping through message dispatch, evaluating expressions that send
+  messages, and data formatters for the gnustep-base Foundation classes.
 
 #### SBAPI
 

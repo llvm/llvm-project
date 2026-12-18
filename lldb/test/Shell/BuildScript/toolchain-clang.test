@@ -12,3 +12,19 @@ CHECK-64: {{.*}}clang{{(\.EXE)?}} -m64 -g -O0 -c {{.*}}-o {{.*}}foo.exe-foobar.o
 CHECK: linking foo.exe-foobar.o -> foo.exe
 CHECK-32: {{.*}}clang++{{(\.EXE)?}} -m32 {{(-L.* )?(-Wl,-rpath,.* )?}}-o {{.*}}foo.exe {{.*}}foo.exe-foobar.o
 CHECK-64: {{.*}}clang++{{(\.EXE)?}} -m64 {{(-L.* )?(-Wl,-rpath,.* )?}}-o {{.*}}foo.exe {{.*}}foo.exe-foobar.o
+
+RUN: %build -n --verbose --arch=64 --compiler=clang --no-debug-info --mode=compile-and-link -o %t/foo.exe foobar.c \
+RUN:    | FileCheck --check-prefix=NODEBUG %s
+
+NODEBUG: compiling foobar.c -> foo.exe-foobar.o
+NODEBUG: {{.*}}clang{{(\.EXE)?}} -m64 -g0 -O0 -c {{.*}}-o {{.*}}foo.exe-foobar.o {{.*}}foobar.c
+
+A MinGW target links with lld, since the driver would otherwise look for a
+linker in the target sysroot, and gets no rpath, which Windows lacks.
+
+RUN: %build -n --verbose --arch=64 --compiler=clang --test-target-triple=x86_64-w64-windows-gnu \
+RUN:    --objc-gnustep --objc-gnustep-dir=%t/gnustep --mode=link -o %t/foo.exe %t/foo.o \
+RUN:    | FileCheck --check-prefix=MINGW %s
+
+MINGW: linking foo.o -> foo.exe
+MINGW-NEXT: Command Line: {{.*}}clang++{{(\.EXE)?}} -m64 -fuse-ld=lld -o {{.*}}foo.exe {{.*}}foo.o -L {{.*}}gnustep{{.}}lib -lobjc{{( --sysroot [^ ]+)?}} --target=x86_64-w64-windows-gnu{{$}}

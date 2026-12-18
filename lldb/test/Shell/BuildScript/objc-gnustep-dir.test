@@ -1,0 +1,25 @@
+# lit passes --objc-gnustep-dir to every %build when LLDB is configured with a
+# GNUstep libobjc2. On its own it must neither add the runtime's flags nor hide
+# --sysroot; only --objc-gnustep asks for the runtime.
+UNSUPPORTED: system-darwin
+
+RUN: %build -n --verbose --arch=64 --compiler=clang --mode=compile-and-link \
+RUN:    --objc-gnustep-dir=%t/gnustep --sysroot=%t/sysroot -o %t/foo.exe foobar.c \
+RUN:    | FileCheck --check-prefix=NOT-ASKED %s
+RUN: %build -n --verbose --arch=64 --compiler=clang --mode=compile-and-link \
+RUN:    --objc-gnustep-dir=%t/gnustep --sysroot=%t/sysroot -o %t/foo.exe foobar.c \
+RUN:    | FileCheck --check-prefix=NO-OBJC %s
+RUN: %build -n --verbose --arch=64 --compiler=clang --mode=compile-and-link \
+RUN:    --objc-gnustep --objc-gnustep-dir=%t/gnustep -o %t/foo.exe foobar.c \
+RUN:    | FileCheck --check-prefix=ASKED %s
+
+NOT-ASKED: compiling foobar.c -> foo.exe-foobar.o
+NOT-ASKED: {{.*}}clang{{(\.EXE)?}} {{.*}}--sysroot {{.*}}sysroot
+NOT-ASKED: linking foo.exe-foobar.o -> foo.exe
+NOT-ASKED: {{.*}}clang++{{(\.EXE)?}} {{.*}}--sysroot {{.*}}sysroot
+
+NO-OBJC-NOT: -fobjc-runtime
+NO-OBJC-NOT: -lobjc
+
+ASKED: linking foo.exe-foobar.o -> foo.exe
+ASKED: {{.*}}clang++{{(\.EXE)?}} {{.*}}-L {{.*}}gnustep{{[/\\]}}lib -lobjc
