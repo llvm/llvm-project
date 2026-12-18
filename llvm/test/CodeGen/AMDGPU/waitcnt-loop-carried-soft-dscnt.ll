@@ -6,11 +6,10 @@
 ; RUN: llc -mtriple=amdgpu13.10-amd-amdhsa -global-isel=1 -global-isel-abort=1 -O3 < %s | FileCheck %s
 
 ; The release fence must drain the LDS store from the previous iteration.
-; FIXME: Leave no outstanding LDS stores when signaling the barrier.
 define amdgpu_kernel void @loop_carried_soft_dscnt(ptr addrspace(3) %lds, i32 %n) #0 {
 ; CHECK-LABEL: loop_carried_soft_dscnt:
 ; CHECK:       ; %loop
-; CHECK:       s_wait_dscnt 0x1
+; CHECK:       s_wait_dscnt 0x0
 ; CHECK-NEXT:  s_barrier_signal -1
 ; CHECK:       ds_store_b32
 ; CHECK:       s_cbranch
