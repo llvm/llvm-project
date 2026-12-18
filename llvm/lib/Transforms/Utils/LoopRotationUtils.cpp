@@ -341,8 +341,8 @@ static void updateBranchWeights(CondBrInst &PreHeaderBI, CondBrInst &LoopBI,
 }
 
 /// \returns the DebugLoc of the loop's test.
-static DebugLoc getTestLoc(const Loop *L) {
-  if (DebugLoc DL = L->getHeader()->getTerminator()->getDebugLoc())
+static DebugLoc getTestLoc(const Loop *L, const Instruction *Test) {
+  if (DebugLoc DL = Test->getDebugLoc())
     return DL;
   return L->getStartLoc();
 }
@@ -356,8 +356,9 @@ static bool remarkHeaderSize(OptimizationRemarkEmitter *ORE, bool Report,
       !L->getLoopPreheader() || !L->hasDedicatedExits())
     return false;
   ORE->emit([&]() {
-    return OptimizationRemarkMissed(DEBUG_TYPE, "HeaderTooLarge", getTestLoc(L),
-                                    L->getHeader())
+    return OptimizationRemarkMissed(
+               DEBUG_TYPE, "HeaderTooLarge",
+               getTestLoc(L, L->getHeader()->getTerminator()), L->getHeader())
            << "loop not rotated: header too large (HeaderSize="
            << ore::NV("HeaderSize", Metrics.NumInsts.getValue())
            << ", Limit=" << ore::NV("Limit", MaxHeaderSize)
@@ -366,6 +367,19 @@ static bool remarkHeaderSize(OptimizationRemarkEmitter *ORE, bool Report,
            << " would allow it";
   });
   return false;
+}
+
+static bool remarkRotated(OptimizationRemarkEmitter *ORE, const Loop *L,
+                          const Instruction *Test) {
+  if (!ORE)
+    return true;
+  ORE->emit([&]() {
+    return OptimizationRemark(DEBUG_TYPE, "Rotated", getTestLoc(L, Test),
+                              L->getHeader())
+           << "loop rotated" << ore::setExtraArgs()
+           << "; its test now runs at the end of each iteration";
+  });
+  return true;
 }
 
 /// Rotate loop LP. Return true if the loop is rotated.
@@ -862,7 +876,7 @@ bool LoopRotate::rotateLoop(Loop *L, bool SimplifiedLatch) {
 
   LLVM_DEBUG(dbgs() << "LoopRotation: into "; L->dump());
 
-  return true;
+  return remarkRotated(ORE, L, BI);
 }
 
 /// Determine whether the instructions in this range may be safely and cheaply

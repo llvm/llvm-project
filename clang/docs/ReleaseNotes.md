@@ -1070,6 +1070,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Fixed a bug in C++11 and later where token pasting (`##`) producing a
+  character or string literal with a reserved `ud-suffix` (not starting with
+  `_`) was rejected as an invalid preprocessing token. (#GH132535)
 - Fixed a bug where token pasting (`##`) producing an invalid universal
   character name (such as `\u0000`), invalid raw string literal, or other
   unknown token was not diagnosed as an invalid preprocessing token.
@@ -1172,6 +1175,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed implicit modules not being rebuilt after changes to `#embed` files.
 - Fixed `clang-scan-deps` not reporting dependencies from `#embed` and `__has_embed`.
 - Fixed an assertion when encountering malformed `struct` and `enum` declarations with missing closing braces. (#GH118061)
+- Fixed a crash in function template partial ordering during constructor signature help in a class template with a pack. (#GH226788)
 - `__has_include`, `__has_include_next` and `__has_embed` no longer look up the
   file in an operand of a `#if` expression whose value is not used, such as the
   right-hand side of `0 &&`, matching GCC. A file that is never used no longer
@@ -1740,6 +1744,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
   - C2-Pro (`c2-pro`).
   - C2-Ultra (`c2-ultra`).
+  - Neoverse N4 (`neoverse-n4`).
 
 - Assembler/disassembler support has been added for Armv9.8-A (2026)
   architecture extensions.
