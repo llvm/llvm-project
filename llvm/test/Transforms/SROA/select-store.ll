@@ -114,3 +114,22 @@ entry:
   %res = load i8, ptr %tmp, align 4
   ret i8 %res
 }
+
+define void @store_select_as_value(i1 %cond) {
+; CHECK-LABEL: @store_select_as_value(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[A:%.*]] = alloca i64, align 8
+; CHECK-NEXT:    [[B:%.*]] = alloca i64, align 8
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[COND:%.*]], ptr [[A]], ptr [[B]]
+; CHECK-NEXT:    [[AC:%.*]] = addrspacecast ptr [[S]] to ptr addrspace(1)
+; CHECK-NEXT:    store ptr addrspace(1) [[AC]], ptr [[S]], align 8
+; CHECK-NEXT:    ret void
+;
+entry:
+  %a = alloca i64
+  %b = alloca i64
+  %s = select i1 %cond, ptr %a, ptr %b
+  %ac = addrspacecast ptr %s to ptr addrspace(1)
+  store ptr addrspace(1) %ac, ptr %s
+  ret void
+}
