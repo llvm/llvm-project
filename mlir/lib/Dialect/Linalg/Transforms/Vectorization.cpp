@@ -3185,11 +3185,9 @@ struct PadOpVectorizationWithInsertSlicePattern
     // padding.
     SmallVector<Value> readIndices(
         vecRank, arith::ConstantIndexOp::create(rewriter, padOp.getLoc(), 0));
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    auto read = vector::TransferReadOp::create(rewriter, padOp.getLoc(),
-                                               vecType, padOp.getSource(),
-                                               readIndices, padValue);
+    auto read = vector::createReadOrMaskedRead(
+        rewriter, padOp.getLoc(), padOp.getSource(), vecType, padValue,
+        /*useInBoundsInsteadOfMasking=*/false, readIndices);
 
     // Generate TransferWriteOp: Write to InsertSliceOp's dest tensor at
     // specified offsets. Write is fully in-bounds because a InsertSliceOp's
