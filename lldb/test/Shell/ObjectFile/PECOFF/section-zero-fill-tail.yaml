@@ -7,7 +7,7 @@
 # RUN: %lldb -b %t \
 # RUN:   -o 'memory read --size 1 --count 8 --format x 0x40002004' \
 # RUN:   -o 'memory read --size 1 --count 4 --format x 0x40002010' \
-# RUN:   -o 'memory read --size 1 --count 8 --format x 0x40002014' \
+# RUN:   -o 'memory read --size 1 --count 32 --format x 0x40002004' \
 # RUN:   2>&1 | FileCheck %s
 
 # SECTION:      Name: .data
@@ -25,11 +25,13 @@
 # CHECK-NEXT:  0x40002010: 0x00 0x00 0x00 0x00
 # CHECK-NOT:   not all bytes
 
-## The read goes past the end of the section. Only the bytes up to VirtualSize
-## are available.
-# CHECK-LABEL: memory read --size 1 --count 8 --format x 0x40002014
-# CHECK-NEXT:  0x40002014: 0x00 0x00 0x00 0x00
-# CHECK-NEXT:  warning: not all bytes (4 / 8) were able to be read from 0x40002014
+## The read starts in the raw data, continues through the zero-filled tail, and
+## goes past the end of the section. Only the 20 bytes up to VirtualSize are
+## available. `memory read` prints all 32 bytes of its buffer, so the warning
+## is the line that shows where the read stopped.
+# CHECK-LABEL: memory read --size 1 --count 32 --format x 0x40002004
+# CHECK-NEXT:  0x40002004: 0x55 0x66 0x77 0x88 0x00 0x00 0x00 0x00
+# CHECK:       warning: not all bytes (20 / 32) were able to be read from 0x40002004
 
 --- !COFF
 OptionalHeader:
@@ -45,7 +47,6 @@ OptionalHeader:
   MajorSubsystemVersion: 6
   MinorSubsystemVersion: 0
   Subsystem:       IMAGE_SUBSYSTEM_WINDOWS_CUI
-  DLLCharacteristics: [ IMAGE_DLL_CHARACTERISTICS_HIGH_ENTROPY_VA, IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE, IMAGE_DLL_CHARACTERISTICS_NX_COMPAT, IMAGE_DLL_CHARACTERISTICS_TERMINAL_SERVER_AWARE ]
   SizeOfStackReserve: 1048576
   SizeOfStackCommit: 4096
   SizeOfHeapReserve: 1048576
