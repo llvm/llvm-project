@@ -742,7 +742,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_UnbalancedAdd) {
                 "  %A = add i32 %s1, %a3\n"
                 "  ret i32 %A\n"
                 "}\n");
-  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 26u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 27u);
 }
 
 TEST_F(ValueTrackingTest, ComputeNumSignBits_BalancedAdd) {
@@ -770,7 +770,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_AddWithDifferentBounds) {
                 "  %A = add i32 %lhs, %rhs\n"
                 "  ret i32 %A\n"
                 "}\n");
-  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 26u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 27u);
 }
 
 TEST_F(ValueTrackingTest, ComputeNumSignBits_TwoOperandAdd) {
@@ -796,7 +796,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_UnbalancedSignedAdd) {
                 "  %A = add i32 %s2, %a4\n"
                 "  ret i32 %A\n"
                 "}\n");
-  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 21u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 22u);
 }
 
 TEST_F(ValueTrackingTest, ComputeNumSignBits_AddReductionOverflow) {
@@ -834,7 +834,7 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_UnbalancedAddVector) {
                 "  %A = add <4 x i32> %s1, %a3\n"
                 "  ret <4 x i32> %A\n"
                 "}\n");
-  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 26u);
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 27u);
 }
 
 TEST_F(ValueTrackingTest, ComputeNumSignBits_AddUnreachableCycle) {

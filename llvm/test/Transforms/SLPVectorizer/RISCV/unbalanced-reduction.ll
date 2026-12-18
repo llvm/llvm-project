@@ -19,8 +19,8 @@ define i32 @sad_8x4(ptr %pix1, i32 %i_stride_pix1, ptr %pix2, i32 %i_stride_pix2
 ; CHECK-NEXT:    [[TMP11:%.*]] = zext <32 x i8> [[TMP10]] to <32 x i16>
 ; CHECK-NEXT:    [[TMP12:%.*]] = sub <32 x i16> [[TMP7]], [[TMP11]]
 ; CHECK-NEXT:    [[TMP13:%.*]] = call <32 x i16> @llvm.abs.v32i16(<32 x i16> [[TMP12]], i1 false)
-; CHECK-NEXT:    [[TMP14:%.*]] = zext <32 x i16> [[TMP13]] to <32 x i32>
-; CHECK-NEXT:    [[TMP15:%.*]] = call i32 @llvm.vector.reduce.add.v32i32(<32 x i32> [[TMP14]])
+; CHECK-NEXT:    [[TMP14:%.*]] = call i16 @llvm.vector.reduce.add.v32i16(<32 x i16> [[TMP13]])
+; CHECK-NEXT:    [[TMP15:%.*]] = zext i16 [[TMP14]] to i32
 ; CHECK-NEXT:    ret i32 [[TMP15]]
 ;
 entry:

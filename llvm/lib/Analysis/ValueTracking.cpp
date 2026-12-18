@@ -4772,7 +4772,42 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       return std::min(Tmp, Tmp2);
     }
 
-    case Instruction::Add:
+    case Instruction::Add: {
+      unsigned MaxAddends = 1u << (MaxAnalysisRecursionDepth - Depth);
+      // Add by constant already has special handling, avoid regression
+      if (TyBits > 1 && MaxAddends > 2 &&
+          !isa<Constant>(cast<Operator>(U)->getOperand(1))) {
+        SmallVector<const Value *, 8> Worklist = {U};
+        SmallVector<const Value *, 8> Addends;
+        while (!Worklist.empty()) {
+          const Value *Addend = Worklist.pop_back_val();
+          if (Operator::getOpcode(Addend) == Instruction::Add) {
+            if (Worklist.size() + Addends.size() + 2 > MaxAddends) {
+              Addends.clear();
+              break;
+            }
+            const auto *AddOp = cast<Operator>(Addend);
+            Worklist.push_back(AddOp->getOperand(0));
+            Worklist.push_back(AddOp->getOperand(1));
+          } else {
+            Addends.push_back(Addend);
+          }
+        }
+
+        if (Addends.size() > 2) {
+          APInt Sum(TyBits + 1, 0);
+          for (const Value *Addend : Addends) {
+            unsigned SignBits =
+                computeNumSignBits(Addend, DemandedElts, Q, Depth + 1);
+
+            Sum += APInt::getOneBitSet(TyBits + 1, TyBits - SignBits);
+            if (Sum.ceilLogBase2() >= TyBits)
+              return 1;
+          }
+          return TyBits - Sum.ceilLogBase2();
+        }
+      }
+
       // Add can have at most one carry bit.  Thus we know that the output
       // is, at worst, one more bit than the inputs.
       Tmp = computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
@@ -4799,6 +4834,7 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       if (Tmp2 == 1)
         break;
       return std::min(Tmp, Tmp2) - 1;
+    }
 
     case Instruction::Sub:
       Tmp2 = computeNumSignBits(U->getOperand(1), DemandedElts, Q, Depth + 1);
