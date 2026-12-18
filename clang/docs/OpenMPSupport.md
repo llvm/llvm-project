@@ -308,7 +308,7 @@ For Fortran, see [Flang OpenMP 6.0 support](https://flang.llvm.org/docs/OpenMPSu
 | -------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------- |
 | free-agent threads                                       | {none}`unclaimed`   |                                                                                     |
 | threadset clause                                         | {part}`partial`     | Parse/Sema/Codegen: [PR13580][PR13580]                                              |
-| Recording of task graphs                                 | {part}`in progress` | clang: jtb20                                                                        |
+| Recording of task graphs                                 | {part}`in progress` | Clang directive parsing/sema, no code generation yet: [PR194050][PR194050]                |
 | Parallel inductions                                      | {none}`unclaimed`   |                                                                                     |
 | init_complete for scan directive                         | {none}`unclaimed`   |                                                                                     |
 | loop interchange transformation                          | {good}`done`        | Clang (interchange): [PR93022][PR93022] Clang (permutation): [PR92030][PR92030]     |
@@ -584,6 +584,7 @@ considered for standardization. Please post on the
 [PR186281]: https://github.com/llvm/llvm-project/pull/186281
 [PR189347]: https://github.com/llvm/llvm-project/pull/189347
 [PR191114]: https://github.com/llvm/llvm-project/pull/191114
+[PR194050]: https://github.com/llvm/llvm-project/pull/194050
 [PR194168]: https://github.com/llvm/llvm-project/pull/194168
 [PR195829]: https://github.com/llvm/llvm-project/pull/195829
 [PR196431]: https://github.com/llvm/llvm-project/pull/196431
