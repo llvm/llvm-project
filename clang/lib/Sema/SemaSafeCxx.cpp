@@ -235,6 +235,8 @@ enum class UnsafeOpKind {
   MutableMember,
   InlineAsm,
   Delete,
+  Throw,
+  Try,
   IndirectCall,
   Call,
   Construct,
@@ -445,6 +447,20 @@ public:
         !llvm::any_of(E->placement_arguments(), isUnsafeQualifiedOperand))
       found(E, UnsafeOpKind::Allocate, OperatorNew);
     Inherited::VisitStmt(E);
+  }
+
+  // Safe code cannot throw, and has no handlers: the borrow checker follows
+  // no path from the middle of a try block to its handlers, so what a
+  // handler could see of the block's objects is not checked. An exception
+  // that reaches a safe function from the code it calls ends the program.
+  void VisitCXXThrowExpr(const CXXThrowExpr *E) {
+    found(E, E->getThrowLoc(), UnsafeOpKind::Throw);
+    Inherited::VisitStmt(E);
+  }
+
+  void VisitCXXTryStmt(const CXXTryStmt *S) {
+    found(S, S->getTryLoc(), UnsafeOpKind::Try);
+    Inherited::VisitStmt(S);
   }
 
   void VisitCXXDeleteExpr(const CXXDeleteExpr *E) {

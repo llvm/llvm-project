@@ -2276,8 +2276,11 @@ static void AddAttributesFromFunctionProtoType(ASTContext &Ctx,
   if (!FPT)
     return;
 
-  if (!isUnresolvedExceptionSpec(FPT->getExceptionSpecType()) &&
-      FPT->isNothrow())
+  // A Safe C++ safe function never unwinds: an exception that reaches it
+  // ends the program.
+  if ((!isUnresolvedExceptionSpec(FPT->getExceptionSpecType()) &&
+       FPT->isNothrow()) ||
+      FPT->isSafe())
     FuncAttrs.addAttribute(llvm::Attribute::NoUnwind);
 
   unsigned SMEBits = FPT->getAArch64SMEAttributes();

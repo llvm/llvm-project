@@ -227,7 +227,6 @@ private:
   static
   void panic_impl(string_constant<char> msg, source_location loc = source_location::current()) safe
   {
-  #if !defined(LIBSAFECXX_PANIC_THROWS)
     const [char; dyn]^ text = msg.text();
 
     unsafe {
@@ -242,9 +241,6 @@ private:
       fflush(stderr);
       abort();
     }
-  #else
-    throw "malformed utf";
-  #endif
   }
 
   static

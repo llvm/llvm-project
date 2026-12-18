@@ -382,8 +382,11 @@ void CodeGenFunction::EmitStartEHSpec(const Decl *D) {
                                                         /*ForEH=*/true);
       Filter->setFilter(I, EHType);
     }
-  } else if (Proto->canThrow() == CT_Cannot) {
-    // noexcept functions are simple terminate scopes.
+  } else if (Proto->canThrow() == CT_Cannot || Proto->isSafe()) {
+    // noexcept functions are simple terminate scopes. So are Safe C++ safe
+    // functions: safe code cannot throw, and an exception that reaches it
+    // from the code it calls ends the program rather than unwind through
+    // frames the borrow checker has not checked for it.
     if (!getLangOpts().EHAsynch) // -EHa: HW exception still can occur
       EHStack.pushTerminate();
   }
@@ -462,7 +465,7 @@ void CodeGenFunction::EmitEndEHSpec(const Decl *D) {
     EHFilterScope &filterScope = cast<EHFilterScope>(*EHStack.begin());
     emitFilterDispatchBlock(*this, filterScope);
     EHStack.popFilter();
-  } else if (Proto->canThrow() == CT_Cannot &&
+  } else if ((Proto->canThrow() == CT_Cannot || Proto->isSafe()) &&
               /* possible empty when under async exceptions */
              !EHStack.empty()) {
     EHStack.popTerminate();

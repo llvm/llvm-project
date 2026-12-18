@@ -4221,7 +4221,8 @@ def err_safe_context_unsafe_operation : Error<
   "accessing a union member|"
   "naming a mutable variable with static or thread storage duration|"
   "naming a mutable member of a const object|inline assembly|"
-  "a delete-expression|calling a function that is not 'safe'}0 "
+  "a delete-expression|throwing an exception|a try block|"
+  "calling a function that is not 'safe'}0 "
   "is unsafe in a safe context">;
 def err_safe_context_unsafe_call : Error<
   "calling %select{|constructor |destructor |allocation function }0%1, "

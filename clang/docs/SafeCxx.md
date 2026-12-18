@@ -160,9 +160,10 @@ parameter, and adding an outlives constraint.
 
 ## Limitations
 
-- An exception is not stopped at the boundary of safe code, and the borrow
-  checker does not follow exceptional control flow. Build safe code with
-  `-fno-exceptions`.
+- Safe code cannot throw or catch: `throw` and `try` are errors in a safe
+  context, and an exception that reaches a `safe` function from the code it
+  calls ends the program, as it does for a `noexcept` function. A panic also
+  ends the program and can't be caught.
 - A defaulted or implicitly defined special member function declared `safe`
   is not checked, nor is the element copy of a range-based `for` over a
   built-in array.
