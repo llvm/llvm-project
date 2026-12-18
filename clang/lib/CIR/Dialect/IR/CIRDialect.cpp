@@ -4166,9 +4166,11 @@ cir::GlobalOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
                              missing[func].insert(label);
                            });
   });
-  for (auto &[funcName, labels] : missing) {
+  for (auto &entry : missing) {
+    // Not a structured binding: the walk lambda below captures `labels`.
+    auto &labels = entry.second;
     auto func =
-        symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, funcName);
+        symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(*this, entry.first);
     if (func) {
       func.walk([&](cir::LabelOp op) {
         labels.erase(op.getLabel());
