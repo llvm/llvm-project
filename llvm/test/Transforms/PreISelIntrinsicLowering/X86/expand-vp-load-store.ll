@@ -62,7 +62,7 @@ define <2 x i64> @vpload_v2i64_noalign(ptr %ptr, <2 x i1> %m, i32 zeroext %evl) 
 
 define <2 x i64> @vpload_v2i64_allones_mask_vlmax_noalign(ptr %ptr) {
 ; CHECK-LABEL: @vpload_v2i64_allones_mask_vlmax_noalign(
-; CHECK-NEXT:    [[LOAD:%.*]] = load <2 x i64>, ptr [[PTR:%.*]], align 16
+; CHECK-NEXT:    [[LOAD:%.*]] = load <2 x i64>, ptr [[PTR:%.*]], align 1
 ; CHECK-NEXT:    ret <2 x i64> [[LOAD]]
 ;
   %load = call <2 x i64> @llvm.vp.load.v2i64.p0(ptr %ptr, <2 x i1> <i1 1, i1 1>, i32 2)
@@ -128,7 +128,7 @@ define void @vpstore_v2i64_noalign(<2 x i64> %val, ptr %ptr, <2 x i1> %m, i32 ze
 
 define void @vpstore_v2i64_allones_mask_vlmax_noalign(<2 x i64> %val, ptr %ptr) {
 ; CHECK-LABEL: @vpstore_v2i64_allones_mask_vlmax_noalign(
-; CHECK-NEXT:    store <2 x i64> [[VAL:%.*]], ptr [[PTR:%.*]], align 16
+; CHECK-NEXT:    store <2 x i64> [[VAL:%.*]], ptr [[PTR:%.*]], align 1
 ; CHECK-NEXT:    ret void
 ;
   call void @llvm.vp.store.v2i64.p0(<2 x i64> %val, ptr %ptr, <2 x i1> <i1 1, i1 1>, i32 2)
