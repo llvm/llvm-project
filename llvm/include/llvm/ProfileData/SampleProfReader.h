@@ -688,10 +688,12 @@ public:
   /// Create a sample profile reader appropriate to the file format.
   /// Create a remapper underlying if RemapFilename is not empty.
   /// Parameter P specifies the FSDiscriminatorPass.
+  /// When UseContextCache is true, ExtBinary readers share immutable file
+  /// buffers, decompressed sections, and parsed tables on \p C across passes.
   LLVM_ABI static ErrorOr<std::unique_ptr<SampleProfileReader>>
   create(StringRef Filename, LLVMContext &C, vfs::FileSystem &FS,
          FSDiscriminatorPass P = FSDiscriminatorPass::Base,
-         StringRef RemapFilename = "");
+         StringRef RemapFilename = "", bool UseContextCache = false);
 
   /// Create a sample profile reader from the supplied memory buffer.
   /// Create a remapper underlying if RemapFilename is not empty.
@@ -1013,7 +1015,7 @@ protected:
   const uint8_t *End = nullptr;
 
   /// Function name table.
-  std::unique_ptr<SampleProfileNameTable> NameTable;
+  std::shared_ptr<SampleProfileNameTable> NameTable;
 
   /// CSNameTable is used to save full context vectors. It is the backing buffer
   /// for SampleContextFrames.
@@ -1022,7 +1024,7 @@ protected:
   /// Table to cache MD5 values of sample contexts corresponding to
   /// readSampleContextFromTable(), used to index into Profiles or
   /// FuncOffsetTable.
-  std::vector<uint64_t> MD5SampleContextTable;
+  std::shared_ptr<std::vector<uint64_t>> MD5SampleContextTable;
 
   /// The starting address of the table of MD5 values of sample contexts. For
   /// fixed length MD5 non-CS profile it is same as MD5NameMemStart because
@@ -1159,15 +1161,20 @@ private:
 /// commonly used sections of a profile in extensible binary format. It is
 /// possible to define other types of profile inherited from
 /// SampleProfileReaderExtBinaryBase/SampleProfileWriterExtBinaryBase.
+struct ExtBinaryProfileCacheEntry;
+
 class LLVM_ABI SampleProfileReaderExtBinaryBase
     : public SampleProfileReaderBinary {
 private:
   std::error_code decompressSection(const uint8_t *SecStart,
                                     const uint64_t SecSize,
+                                    BumpPtrAllocator &Alloc,
                                     const uint8_t *&DecompressBuf,
                                     uint64_t &DecompressBufSize);
 
   BumpPtrAllocator Allocator;
+  std::shared_ptr<ExtBinaryProfileCacheEntry> SharedCache;
+  bool CacheCurrentSection = false;
 
 protected:
   std::vector<SecHdrTableEntry> SecHdrTable;
@@ -1206,14 +1213,16 @@ protected:
 
   std::unique_ptr<ProfileSymbolList> ProfSymList;
 
+  using FuncOffsetListTy = std::vector<std::pair<SampleContext, uint64_t>>;
+
   /// The table mapping from a function context's MD5 to the offset of its
   /// FunctionSample towards file start.
   /// At most one of FuncOffsetTable and FuncOffsetList is populated.
-  std::optional<SampleProfileFuncOffsetTable> FuncOffsetTable;
+  std::shared_ptr<SampleProfileFuncOffsetTable> FuncOffsetTable;
 
   /// The list version of FuncOffsetTable. This is used if every entry is
   /// being accessed.
-  std::vector<std::pair<SampleContext, uint64_t>> FuncOffsetList;
+  std::shared_ptr<FuncOffsetListTy> FuncOffsetList;
 
   /// The set containing the functions to use when compiling a module.
   DenseSet<StringRef> FuncsToUse;
@@ -1222,7 +1231,14 @@ public:
   SampleProfileReaderExtBinaryBase(std::unique_ptr<MemoryBuffer> B,
                                    LLVMContext &C, SampleProfileFormat Format)
       : SampleProfileReaderBinary(std::move(B), C, Format) {
-    FuncOffsetTable.emplace(InMemoryMode);
+    FuncOffsetTable =
+        std::make_shared<SampleProfileFuncOffsetTable>(InMemoryMode);
+    FuncOffsetList = std::make_shared<FuncOffsetListTy>();
+  }
+
+  /// Attach an LLVMContext-scoped shared cache entry for this profile file.
+  void setSharedCache(std::shared_ptr<ExtBinaryProfileCacheEntry> Cache) {
+    SharedCache = std::move(Cache);
   }
 
   /// Read sample profiles in extensible format from the associated file.

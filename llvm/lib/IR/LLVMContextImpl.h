@@ -1633,6 +1633,9 @@ public:
   /// The virtual file system used for inputs.
   IntrusiveRefCntPtr<vfs::FileSystem> FS;
 
+  /// Type-erased cache for sample profile readers (owned by ProfileData).
+  std::shared_ptr<void> SampleProfileCache;
+
   std::unique_ptr<DiagnosticHandler> DiagHandler;
   bool RespectDiagnosticFilters = false;
   bool DiagnosticsHotnessRequested = false;

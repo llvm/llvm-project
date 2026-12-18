@@ -44,6 +44,7 @@
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Function.h"
@@ -1821,8 +1822,12 @@ bool SampleProfileLoader::doInitialization(Module &M,
   InlineOpts =
       SampleProfileLoaderPass::getInlineOptions(Ctx.getLibraryOptions(), {});
 
-  auto ReaderOrErr = SampleProfileReader::create(
-      Filename, Ctx, *FS, FSDiscriminatorPass::Base, RemappingFilename);
+  const bool UseContextCache = EnableFSDiscriminator &&
+                               LTOPhase != ThinOrFullLTOPhase::ThinLTOPreLink &&
+                               LTOPhase != ThinOrFullLTOPhase::FullLTOPreLink;
+  auto ReaderOrErr =
+      SampleProfileReader::create(Filename, Ctx, *FS, FSDiscriminatorPass::Base,
+                                  RemappingFilename, UseContextCache);
   if (std::error_code EC = ReaderOrErr.getError()) {
     std::string Msg = "Could not open profile: " + EC.message();
     Ctx.diagnose(DiagnosticInfoSampleProfile(Filename, Msg));

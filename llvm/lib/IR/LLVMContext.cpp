@@ -203,6 +203,13 @@ void LLVMContext::setVirtualFileSystem(IntrusiveRefCntPtr<vfs::FileSystem> FS) {
   pImpl->FS = std::move(FS);
 }
 
+const std::shared_ptr<void> &LLVMContext::getSampleProfileCache() const {
+  return pImpl->SampleProfileCache;
+}
+void LLVMContext::setSampleProfileCache(std::shared_ptr<void> Cache) {
+  pImpl->SampleProfileCache = std::move(Cache);
+}
+
 DiagnosticHandler::DiagnosticHandlerTy
 LLVMContext::getDiagnosticHandlerCallBack() const {
   return pImpl->DiagHandler->DiagHandlerCallback;
