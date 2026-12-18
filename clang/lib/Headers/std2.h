@@ -266,6 +266,9 @@ private:
       // 2 byte codepoint
       // leading byte: 0b110xxxxx
       if ((0xc0 == (c1 & 0xe0))) {
+        // C0 and C1 would encode a code point below U+0080 (overlong).
+        if (static_cast<unsigned char>(c1) < 0xc2) return idx;
+
         if (len - idx < 2) return idx;
 
         // invalid continuation byte
@@ -283,6 +286,13 @@ private:
         // invalid continuation byte
         if (0x80 != (str[idx + 1] & 0xc0)) return idx;
 
+        // After E0 a second byte below A0 is overlong; after ED one above
+        // 9F is a surrogate (U+D800..U+DFFF).
+        auto const lead = static_cast<unsigned char>(c1);
+        auto const second = static_cast<unsigned char>(str[idx + 1]);
+        if (lead == 0xe0 && second < 0xa0) return idx;
+        if (lead == 0xed && second > 0x9f) return idx;
+
         // invalid continuation byte
         if (0x80 != (str[idx + 2] & 0xc0)) return idx;
 
@@ -293,10 +303,20 @@ private:
       // 4 byte codepoint
       // leading byte: 0b11110xxx
       if (0xf0 == (c1 & 0xf8)) {
+        // F5..F7 start code points above U+10FFFF.
+        auto const lead = static_cast<unsigned char>(c1);
+        if (lead > 0xf4) return idx;
+
         if (len - idx < 4) return idx;
 
         // invalid continuation byte
         if (0x80 != (str[idx + 1] & 0xc0)) return idx;
+
+        // After F0 a second byte below 90 is overlong; after F4 one above
+        // 8F is beyond U+10FFFF.
+        auto const second = static_cast<unsigned char>(str[idx + 1]);
+        if (lead == 0xf0 && second < 0x90) return idx;
+        if (lead == 0xf4 && second > 0x8f) return idx;
 
         // invalid continuation byte
         if (0x80 != (str[idx + 2] & 0xc0)) return idx;
@@ -2027,14 +2047,24 @@ string to_string(T value) safe requires(std::is_floating_point_v<T>)
     if (std::isinf(value))
       return value < 0 ? detail::string_from_ascii("-inf", 4)
                        : detail::string_from_ascii("inf", 3);
-    char buf[400];
+    // Room for the longest fixed-notation text of T: the digits before the
+    // point of its largest value, or the zeros after the point of its
+    // smallest, and the significant digits.
+    char buf[std::numeric_limits<T>::max_exponent10 -
+             std::numeric_limits<T>::min_exponent10 +
+             std::numeric_limits<T>::max_digits10 + 8];
     auto r = std::to_chars(buf, buf + sizeof(buf), value,
                            std::chars_format::fixed);
+    if (r.ec != std::errc()) panic("to_string: number does not fit");
     return detail::string_from_ascii(buf, static_cast<std::size_t>(r.ptr - buf));
   }
 }
 
-inline string to_string(bool value) safe {
+// A template so that only bool selects it: an ordinary function would also
+// take a character or a pointer through the conversion to bool.
+template<class T>
+requires(std::is_same_v<T, bool>)
+string to_string(T value) safe {
   unsafe {
     return value ? detail::string_from_ascii("true", 4)
                  : detail::string_from_ascii("false", 5);
@@ -2561,7 +2591,12 @@ public:
   bool wait_locked_for(self const^, std::mutex* m, chrono::duration timeout) noexcept {
     self.bind(m);
     std::unique_lock<std::mutex> lock(mut *m, std::adopt_lock);
+    // Clamped to about 73 years, so that the deadline std computes from the
+    // current time can't overflow and turn a long wait into an immediate
+    // timeout.
+    const std::int64_t longest = std::numeric_limits<std::int64_t>::max() / 4;
     std::int64_t ns = timeout.count() < 0 ? 0 : timeout.count();
+    if (ns > longest) ns = longest;
     bool notified = mut self->state_->get()->cv.wait_for(mut lock, std::chrono::nanoseconds(ns))
         == std::cv_status::no_timeout;
     mut lock.release();
@@ -2585,8 +2620,9 @@ mutex
 
 public:
   // The thread that locked must be the one that unlocks, so a guard is
-  // never sent to another thread.
-  class [[unsafe::send(false)]] lock_guard/(a)
+  // never sent to another thread. A shared borrow of a guard reads the
+  // value, so a guard is shared between threads only when the value may be.
+  class [[unsafe::send(false), unsafe::sync(T~is_sync)]] lock_guard/(a)
   {
     friend class mutex;
 
@@ -2919,7 +2955,7 @@ class ref_cell
 
 template<class T+>
 class
-[[unsafe::send(T~is_send), unsafe::sync(T~is_send)]]
+[[unsafe::send(T~is_send), unsafe::sync(T~is_send && T~is_sync)]]
 shared_mutex
 {
   using mutex_type = unsafe_cell<std::shared_mutex>;
@@ -2929,8 +2965,9 @@ shared_mutex
 
 public:
   // The thread that locked must be the one that unlocks, so a guard is
-  // never sent to another thread.
-  class [[unsafe::send(false)]] lock_guard/(a)
+  // never sent to another thread. A shared borrow of a guard reads the
+  // value, so a guard is shared between threads only when the value may be.
+  class [[unsafe::send(false), unsafe::sync(T~is_sync)]] lock_guard/(a)
   {
     friend class shared_mutex;
 
@@ -2966,7 +3003,7 @@ public:
     }
   };
 
-  class [[unsafe::send(false)]] shared_lock_guard/(a)
+  class [[unsafe::send(false), unsafe::sync(T~is_sync)]] shared_lock_guard/(a)
   {
     friend class shared_mutex;
 
