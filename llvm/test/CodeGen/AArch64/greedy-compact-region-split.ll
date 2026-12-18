@@ -1,5 +1,5 @@
-; RUN: llc -O3 -mattr=+sve -aarch64-enable-compact-region-split-cost=true %s -o - | FileCheck %s --check-prefix=COMPACT
-; RUN: llc -O3 -mattr=+sve -aarch64-enable-compact-region-split-cost=false %s -o - | FileCheck %s --check-prefix=GLOBAL
+; RUN: llc -O2 -mattr=+sve -aarch64-enable-compact-region-split-cost=true %s -o - | FileCheck %s --check-prefix=COMPACT
+; RUN: llc -O2 -mattr=+sve -aarch64-enable-compact-region-split-cost=false %s -o - | FileCheck %s --check-prefix=GLOBAL
 
 ; %k is live throughout the loop nest, but the outer loop has a call that clobbers
 ; Z registers.
