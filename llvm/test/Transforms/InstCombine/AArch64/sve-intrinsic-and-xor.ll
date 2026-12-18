@@ -130,7 +130,7 @@ define <vscale x 4 x i32> @eor_u_and_m_predicate_mismatch(<vscale x 4 x i1> %pg,
 ; CHECK-NEXT:    [[OUTER:%.*]] = call <vscale x 4 x i32> @llvm.aarch64.sve.eor.u.nxv4i32(<vscale x 4 x i1> [[PG]], <vscale x 4 x i32> [[A]], <vscale x 4 x i32> [[INNER]])
 ; CHECK-NEXT:    ret <vscale x 4 x i32> [[OUTER]]
 ;
-  %inner = call <vscale x 4 x i32> @llvm.aarch64.sve.and.m.nxv4i32(<vscale x 4 x i1> %inner.pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b)
+  %inner = call <vscale x 4 x i32> @llvm.aarch64.sve.and.nxv4i32(<vscale x 4 x i1> %inner.pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %b)
   %outer = call <vscale x 4 x i32> @llvm.aarch64.sve.eor.u.nxv4i32(<vscale x 4 x i1> %pg, <vscale x 4 x i32> %a, <vscale x 4 x i32> %inner)
   ret <vscale x 4 x i32> %outer
 }
