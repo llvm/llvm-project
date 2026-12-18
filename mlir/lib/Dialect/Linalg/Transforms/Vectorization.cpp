@@ -3370,13 +3370,9 @@ LogicalResult LinalgCopyVTWForwardingPattern::matchAndRewrite(
   // When forwarding to vector.transfer_write, the attribute must be reset
   // conservatively.
   auto vector = xferOp.getVector();
-  // TODO: Either mask or in_bounds = true, see
-  // https://github.com/llvm/llvm-project/issues/227821
-  vector::TransferWriteOp::create(
+  vector::createWriteOrMaskedWrite(
       rewriter, xferOp.getLoc(), vector, out, xferOp.getIndices(),
-      xferOp.getPermutationMapAttr(), xferOp.getMask(),
-      rewriter.getBoolArrayAttr(SmallVector<bool>(
-          dyn_cast<VectorType>(vector.getType()).getRank(), false)));
+      /*useInBoundsInsteadOfMasking=*/false, xferOp.getPermutationMap());
 
   rewriter.eraseOp(copyOp);
   rewriter.eraseOp(xferOp);
@@ -3628,24 +3624,21 @@ public:
     SmallVector<Value> resPadding(resShape.size(), zero);
 
     // Read the whole lhs, rhs and res in one shot (with zero padding).
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    Value lhs = vector::TransferReadOp::create(
-        rewriter, loc, lhsType, lhsShaped, lhsPadding,
-        /*padding=*/arith::getZeroConstant(rewriter, loc, lhsEltType));
+    Value lhs = vector::createReadOrMaskedRead(
+        rewriter, loc, lhsShaped, lhsType,
+        arith::getZeroConstant(rewriter, loc, lhsEltType),
+        /*useInBoundsInsteadOfMasking=*/false, lhsPadding);
     // This is needed only for Conv.
     Value rhs = nullptr;
     if (oper == ConvOperationKind::Conv)
-      // TODO: Either mask or in_bounds = true, see
-      // https://github.com/llvm/llvm-project/issues/227821
-      rhs = vector::TransferReadOp::create(
-          rewriter, loc, rhsType, rhsShaped, rhsPadding,
-          /*padding=*/arith::getZeroConstant(rewriter, loc, rhsEltType));
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    Value res = vector::TransferReadOp::create(
-        rewriter, loc, resType, resShaped, resPadding,
-        /*padding=*/arith::getZeroConstant(rewriter, loc, resEltType));
+      rhs = vector::createReadOrMaskedRead(
+          rewriter, loc, rhsShaped, rhsType,
+          arith::getZeroConstant(rewriter, loc, rhsEltType),
+          /*useInBoundsInsteadOfMasking=*/false, rhsPadding);
+    Value res = vector::createReadOrMaskedRead(
+        rewriter, loc, resShaped, resType,
+        arith::getZeroConstant(rewriter, loc, resEltType),
+        /*useInBoundsInsteadOfMasking=*/false, resPadding);
 
     // The base vectorization case for channeled convolution is input:
     // {n,w,c}, weight: {kw,c,f}, output: {n,w,f}. To reuse the base pattern
@@ -3738,11 +3731,9 @@ public:
     }
     }
 
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    return vector::TransferWriteOp::create(rewriter, loc, res, resShaped,
-                                           resPadding)
-        .getOperation();
+    return vector::createWriteOrMaskedWrite(
+        rewriter, loc, res, resShaped, resPadding,
+        /*useInBoundsInsteadOfMasking=*/false);
   }
 
   // Promote `val` to the element type of `ty` using `castOp`.
@@ -3862,58 +3853,24 @@ public:
         VectorType::get({nSize, wSize, cSize}, resEltType,
                         /*scalableDims=*/{false, false, scalableChDim});
 
-    // Masks the input xfer Op along the channel dim, iff the corresponding
-    // scalable flag is set.
-    auto maybeMaskXferOp = [&](ArrayRef<int64_t> maskShape,
-                               ArrayRef<bool> scalableDims,
-                               Operation *opToMask) {
-      if (!useMasking)
-        return opToMask;
-      auto maskType =
-          VectorType::get(maskShape, rewriter.getI1Type(), scalableDims);
-
-      SmallVector<bool> inBounds(maskShape.size(), true);
-      auto xferOp = cast<VectorTransferOpInterface>(opToMask);
-      xferOp->setInherentAttr(
-          rewriter.getStringAttr(xferOp.getInBoundsAttrName()),
-          rewriter.getBoolArrayAttr(inBounds));
-
-      SmallVector<OpFoldResult> mixedDims = vector::getMixedSizesXfer(
-          cast<LinalgOp>(op).hasPureTensorSemantics(), opToMask, rewriter);
-
-      Value maskOp =
-          vector::CreateMaskOp::create(rewriter, loc, maskType, mixedDims);
-
-      return mlir::vector::maskOperation(rewriter, opToMask, maskOp);
-    };
-
     // Read lhs slice of size {n, w * strideW + kw * dilationW, c} @ [0, 0,
     // 0].
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    Value lhs = vector::TransferReadOp::create(
-        rewriter, loc, lhsType, lhsShaped, ValueRange{zero, zero, zero},
-        /*padding=*/arith::getZeroConstant(rewriter, loc, lhsEltType));
-    auto *maybeMaskedLhs = maybeMaskXferOp(
-        lhsType.getShape(), lhsType.getScalableDims(), lhs.getDefiningOp());
+    Value lhs = vector::createReadOrMaskedRead(
+        rewriter, loc, lhsShaped, lhsType,
+        arith::getZeroConstant(rewriter, loc, lhsEltType),
+        /*useInBoundsInsteadOfMasking=*/false);
 
     // Read rhs slice of size {kw, c} @ [0, 0].
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    Value rhs = vector::TransferReadOp::create(
-        rewriter, loc, rhsType, rhsShaped, ValueRange{zero, zero},
-        /*padding=*/arith::getZeroConstant(rewriter, loc, rhsEltType));
-    auto *maybeMaskedRhs = maybeMaskXferOp(
-        rhsType.getShape(), rhsType.getScalableDims(), rhs.getDefiningOp());
+    Value rhs = vector::createReadOrMaskedRead(
+        rewriter, loc, rhsShaped, rhsType,
+        arith::getZeroConstant(rewriter, loc, rhsEltType),
+        /*useInBoundsInsteadOfMasking=*/false);
 
     // Read res slice of size {n, w, c} @ [0, 0, 0].
-    Value res = vector::TransferReadOp::create(
-        rewriter, loc, resType, resShaped, ValueRange{zero, zero, zero},
-        /*padding=*/arith::getZeroConstant(rewriter, loc, resEltType));
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    auto *maybeMaskedRes = maybeMaskXferOp(
-        resType.getShape(), resType.getScalableDims(), res.getDefiningOp());
+    Value res = vector::createReadOrMaskedRead(
+        rewriter, loc, resShaped, resType,
+        arith::getZeroConstant(rewriter, loc, resEltType),
+        /*useInBoundsInsteadOfMasking=*/false);
 
     //===------------------------------------------------------------------===//
     // Begin vector-only rewrite part
@@ -3928,7 +3885,7 @@ public:
     for (int64_t kw = 0; kw < kwSize; ++kw) {
       for (int64_t w = 0; w < wSize; w += wSizeStep) {
         lhsVals.push_back(vector::ExtractStridedSliceOp::create(
-            rewriter, loc, maybeMaskedLhs->getResult(0),
+            rewriter, loc, lhs,
             /*offsets=*/ArrayRef<int64_t>{0, w * strideW + kw * dilationW, 0},
             inOutSliceSizes, inOutStrides));
       }
@@ -3936,13 +3893,13 @@ public:
     // Extract rhs slice of size {c} @ [kw].
     for (int64_t kw = 0; kw < kwSize; ++kw) {
       rhsVals.push_back(
-          vector::ExtractOp::create(rewriter, loc, maybeMaskedRhs->getResult(0),
+          vector::ExtractOp::create(rewriter, loc, rhs,
                                     /*offsets=*/ArrayRef<int64_t>{kw}));
     }
     // Extract res slice: {n, wSizeStep, c} @ [0, w, 0].
     for (int64_t w = 0; w < wSize; w += wSizeStep) {
       resVals.push_back(vector::ExtractStridedSliceOp::create(
-          rewriter, loc, maybeMaskedRes->getResult(0),
+          rewriter, loc, res,
           /*offsets=*/ArrayRef<int64_t>{0, w, 0}, inOutSliceSizes,
           inOutStrides));
     }
@@ -3997,8 +3954,8 @@ public:
     // Write back res slice: {n, wSizeStep, c} @ [0, w, 0].
     // This does not depend on kw.
     for (int64_t w = 0; w < wSize; w += wSizeStep) {
-      maybeMaskedRes = vector::InsertStridedSliceOp::create(
-          rewriter, loc, resVals[w], maybeMaskedRes->getResult(0),
+      res = vector::InsertStridedSliceOp::create(
+          rewriter, loc, resVals[w], res,
           /*offsets=*/ArrayRef<int64_t>{0, w, 0},
           /*strides=*/ArrayRef<int64_t>{1, 1, 1});
     }
@@ -4007,13 +3964,10 @@ public:
     //===------------------------------------------------------------------===//
 
     // Write back res slice of size {n, w, c} @ [0, 0, 0].
-    // TODO: Either mask or in_bounds = true, see
-    // https://github.com/llvm/llvm-project/issues/227821
-    Operation *resOut = vector::TransferWriteOp::create(
-        rewriter, loc, maybeMaskedRes->getResult(0), resShaped,
-        ValueRange{zero, zero, zero});
-    return maybeMaskXferOp(resType.getShape(), resType.getScalableDims(),
-                           resOut);
+    Operation *resOut =
+        vector::createWriteOrMaskedWrite(rewriter, loc, res, resShaped, {},
+                                         /*useInBoundsInsteadOfMasking=*/false);
+    return resOut;
   }
 
   /// Lower:
