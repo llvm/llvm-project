@@ -2323,6 +2323,24 @@ define void @f() "no-sse" { ... }
     optimizations, and furthermore it must not be relied upon for correctness,
     as the function may still be referenced from another module.
 
+`"linker_output_section"`
+:   This attribute is set by the linker during LTO to indicate optimization
+    boundaries. Globals are grouped based on the value of this attribute.
+    Full interprocedural optimizations are allowed across globals with the
+    same value for this attribute. Optimizations are limited for globals with
+    different values. Operations with side-effects cannot be moved between
+    functions with different values. Constants with the same value can be
+    merged; constants with different values cannot be merged. This grouping
+    overrides the normal rules for optimizing globals with an explicit section
+    marking.
+
+    The values of this attribute have no inherent meaning; they can only be
+    compared for equality.
+
+    When linking with GNU-style linker scripts, the linker will usually set
+    this based on the output sections specified in the linker script. The name
+    of the attribute comes from this usage.
+
 `memory(...)`
 :   This attribute specifies the possible memory effects of the call-site or
     function. It allows specifying the possible access kinds (`none`,
@@ -2497,8 +2515,7 @@ define void @f() "no-sse" { ... }
     still respected (as they would be if they remained on a function declaration
     in this module). This attribute does *not* control inlining or outlining.
     Add the `noinline` and `nooutline` attributes as well in cases where
-    inlining and outlining should additionally be disabled. The `optnone`
-    attribute implies `noipa`.
+    inlining and outlining should additionally be disabled.
 
 `nomerge`
 :   This attribute indicates that calls to this function should never be merged
@@ -2623,9 +2640,9 @@ fn -> other_fn -> other_fn ; fn is norecurse
 
 `optnone`
 :   This function attribute indicates that most optimization passes will skip
-    this function. This attribute implies `noipa`, so interprocedural
-    analysis will not inspect this function's definition, and interprocedural
-    passes will not rewrite its signature.
+    this function, with the exception of interprocedural optimization passes.
+    Interprocedural passes may still analyze this function, transform its body,
+    and refine its attributes, but they will not rewrite its signature.
     Code generation defaults to the "fast" instruction selector.
     This attribute is incompatible with the `minsize`, `optsize`, and
     `optdebug` attributes.
