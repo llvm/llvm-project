@@ -20988,7 +20988,7 @@ static void knownBitsForSBFE(const MachineInstr &MI, GISelValueTracking &VT,
   // Width is always [22:16].
   const unsigned Offset =
       Src1Cst & maskTrailingOnes<unsigned>((BFEWidth == 32) ? 5 : 6);
-  const unsigned Width = (Src1Cst >> 16) & maskTrailingOnes<unsigned>(6);
+  const unsigned Width = (Src1Cst >> 16) & maskTrailingOnes<unsigned>(7);
 
   if (Width >= BFEWidth) // Ill-formed.
     return;
@@ -20996,7 +20996,9 @@ static void knownBitsForSBFE(const MachineInstr &MI, GISelValueTracking &VT,
   VT.computeKnownBitsImpl(MI.getOperand(1).getReg(), Known, DemandedElts,
                           Depth + 1);
 
-  Known = Known.extractBits(Width, Offset);
+  // The field can run past the top of the source. The bits past it are zero, or
+  // copies of the sign bit for SExt, so extend the bits that exist.
+  Known = Known.extractBits(std::min(Width, BFEWidth - Offset), Offset);
 
   if (SExt)
     Known = Known.sext(BFEWidth);

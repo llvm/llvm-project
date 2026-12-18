@@ -690,12 +690,12 @@ LazyValueInfoImpl::solveBlockValueImpl(Value *Val, BasicBlock *BB) {
   return getFromRangeMetadata(BBI);
 }
 
-static void AddNonNullPointer(Value *Ptr, NonNullPointerSet &PtrSet,
-                              bool IsDereferenced = true) {
+static void AddNonNullPointer(Value *Ptr, NonNullPointerSet &PtrSet) {
   // TODO: Use NullPointerIsDefined instead.
+  // Only look through inbounds GEPs: a non-null result of a GEP without
+  // inbounds does not imply that its base pointer is non-null.
   if (Ptr->getType()->getPointerAddressSpace() == 0)
-    PtrSet.insert(IsDereferenced ? getUnderlyingObject(Ptr)
-                                 : Ptr->stripInBoundsOffsets());
+    PtrSet.insert(Ptr->stripInBoundsOffsets());
 }
 
 static void AddNonNullPointersByInstruction(
@@ -719,7 +719,7 @@ static void AddNonNullPointersByInstruction(
       if (U->getType()->isPointerTy() &&
           CB->paramHasNonNullAttr(CB->getArgOperandNo(&U),
                                   /*AllowUndefOrPoison=*/false))
-        AddNonNullPointer(U.get(), PtrSet, /*IsDereferenced=*/false);
+        AddNonNullPointer(U.get(), PtrSet);
     }
   }
 }
@@ -1629,8 +1629,8 @@ static ValueLatticeElement constantFoldUser(User *Usr, Value *Op,
   if (auto *CI = dyn_cast<CastInst>(Usr)) {
     assert(CI->getOperand(0) == Op && "Operand 0 isn't Op");
     if (auto *C = dyn_cast_or_null<ConstantInt>(
-            simplifyCastInst(CI->getOpcode(), OpConst,
-                             CI->getDestTy(), DL))) {
+            simplifyCastInst(CI->getOpcode(), OpConst, CI->getDestTy(),
+                             /*IsNonNeg=*/false, DL))) {
       return ValueLatticeElement::getRange(ConstantRange(C->getValue()));
     }
   } else if (auto *BO = dyn_cast<BinaryOperator>(Usr)) {
