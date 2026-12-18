@@ -739,6 +739,13 @@ private:
       Lexer.Lex();
   }
 
+  /// Discards the rest of the statement. The operand field ends at the first
+  /// blank; what follows it are remarks.
+  void skipRemarks() {
+    while (Lexer.isNot(AsmToken::EndOfStatement) && Lexer.isNot(AsmToken::Eof))
+      Lex();
+  }
+
   /// Returns true if the operand field has ended, either because the statement
   /// ended or because a blank starts the remarks (in HLASM the first blank
   /// after the operands separates them from the remarks).
@@ -749,7 +756,7 @@ private:
   bool parseAsHLASMLabel(StringRef &LabelVal, SMLoc &LabelLoc);
 
   bool parseDirectiveCSECT(StringRef SDName, SMLoc Loc);
-  bool parseDirectiveEXTRN(bool IsWeak, SMLoc Loc);
+  bool parseDirectiveEXTRN(StringRef Directive, SMLoc Loc);
   bool parseDirectiveENTRY(SMLoc Loc);
   bool parseDirectiveEND();
 
@@ -6544,11 +6551,7 @@ bool HLASMAsmParser::parseAsHLASMLabel(StringRef &LabelVal, SMLoc &LabelLoc) {
   if (IsSequenceSymbol)
     return false;
 
-  if (getContext().getAsmInfo().isHLASM())
-    LabelVal = getContext().getCanonicalHLASMName(RawLabelVal);
-  else
-    LabelVal = RawLabelVal;
-
+  LabelVal = getContext().getCanonicalHLASMName(RawLabelVal);
   return false;
 }
 
@@ -6599,11 +6602,12 @@ bool HLASMAsmParser::parseStatement(ParseStatementInfo &Info,
   StringRef LabelVal;
   SMLoc LabelLoc;
 
-  // Handle the label first if we have to before processing the rest
-  // of the tokens as a machine instruction.
+  // Parse the name entry first if there is one. This only parses and validates
+  // the name; the label is emitted later, once we know whether the statement is
+  // a machine instruction (or a directive, which decides for itself what to do
+  // with the name).
   if (ShouldParseAsHLASMLabel) {
-    // If there were any errors while handling and emitting the label,
-    // early return.
+    // If the name entry is not valid, early return.
     if (parseAsHLASMLabel(LabelVal, LabelLoc)) {
       // If we know we've failed in parsing, simply eat until end of the
       // statement. This ensures that we don't process any other statements.
@@ -6625,32 +6629,26 @@ bool HLASMAsmParser::parseStatement(ParseStatementInfo &Info,
   // any spaces to get to the OperandEntries.
   lexLeadingSpaces();
 
-  // Assembler directives. The operand field of a directive ends at the first
-  // blank; the remarks that may follow it are discarded.
-  SMLoc StmtLoc = LabelLoc.isValid() ? LabelLoc : OperationEntryLoc;
+  // Assembler directives. The name entry of CSECT is the name of the control
+  // section; it is optional, and if it is omitted or is a sequence symbol,
+  // LabelVal is empty. The name entry of the other directives is an optional
+  // sequence symbol, which does not set LabelVal, so an ordinary symbol is not
+  // allowed.
   std::string OpU = OperationEntryVal.upper();
-  bool IsDirective = true;
-  bool HasError = false;
   if (OpU == "CSECT")
-    HasError = parseDirectiveCSECT(LabelVal, StmtLoc);
-  else if (OpU == "EXTRN")
-    HasError = parseDirectiveEXTRN(/*IsWeak=*/false, OperationEntryLoc);
-  else if (OpU == "WXTRN")
-    HasError = parseDirectiveEXTRN(/*IsWeak=*/true, OperationEntryLoc);
-  else if (OpU == "ENTRY")
-    HasError = parseDirectiveENTRY(OperationEntryLoc);
-  else if (OpU == "END")
-    HasError = parseDirectiveEND();
-  else
-    IsDirective = false;
+    return parseDirectiveCSECT(
+        LabelVal, LabelLoc.isValid() ? LabelLoc : OperationEntryLoc);
 
-  if (IsDirective) {
-    if (!HasError)
-      while (Lexer.isNot(AsmToken::EndOfStatement) &&
-             Lexer.isNot(AsmToken::Eof))
-        Lex();
-    return HasError;
-  }
+  if (!LabelVal.empty() &&
+      (OpU == "EXTRN" || OpU == "WXTRN" || OpU == "ENTRY" || OpU == "END"))
+    return Error(LabelLoc, "the name entry of " + OpU +
+                               " must be empty or a sequence symbol");
+  if (OpU == "EXTRN" || OpU == "WXTRN")
+    return parseDirectiveEXTRN(OpU, OperationEntryLoc);
+  if (OpU == "ENTRY")
+    return parseDirectiveENTRY(OperationEntryLoc);
+  if (OpU == "END")
+    return parseDirectiveEND();
 
   // If there was a label on a regular machine instruction, emit it now.
   if (!LabelVal.empty()) {
@@ -6666,22 +6664,9 @@ bool HLASMAsmParser::parseStatement(ParseStatementInfo &Info,
 }
 
 bool HLASMAsmParser::parseDirectiveCSECT(StringRef SDName, SMLoc Loc) {
-  // CSECT has no operands; anything after the operation field is remarks and
-  // is discarded by the caller.
-  //
   // If the name field is empty or holds a sequence symbol, SDName is empty and
   // the statement starts or continues the unnamed control section.
   MCContext &Ctx = getContext();
-
-  // The unnamed control section has no name symbol.
-  MCSymbol *Sym = nullptr;
-  if (!SDName.empty()) {
-    // Mark the SD symbol as redefinable so that a repeated CSECT (resuming the
-    // same section later in the file) does not produce a "symbol already
-    // defined" error.
-    Sym = Ctx.getOrCreateSymbol(SDName);
-    Sym->setRedefinable(true);
-  }
 
   // Create (or resume) the SD.
   MCSectionGOFF *SD = Ctx.getGOFFSection(
@@ -6704,31 +6689,35 @@ bool HLASMAsmParser::parseDirectiveCSECT(StringRef SDName, SMLoc Loc) {
 
   // Define a label for the SD name at the start of the section, so that
   // references to the section name (e.g. in ENTRY or END) resolve to a defined
-  // symbol. Resuming the CSECT later must not define it again.
-  if (Sym && !Sym->isDefined())
-    getStreamer().emitLabel(Sym, Loc);
+  // symbol. The unnamed control section has no name symbol. Resuming the CSECT
+  // later must not define the label again.
+  if (!SDName.empty()) {
+    MCSymbol *Sym = Ctx.getOrCreateSymbol(SDName);
+    // Mark the symbol as redefinable so that a repeated CSECT (resuming the
+    // same section later in the file) does not produce a "symbol already
+    // defined" error.
+    Sym->setRedefinable(true);
+    if (!Sym->isDefined())
+      getStreamer().emitLabel(Sym, Loc);
+  }
+
+  // CSECT has no operands; anything after the operation field is remarks.
+  skipRemarks();
   return false;
 }
 
-bool HLASMAsmParser::parseDirectiveEXTRN(bool IsWeak, SMLoc Loc) {
+bool HLASMAsmParser::parseDirectiveEXTRN(StringRef Directive, SMLoc Loc) {
+  // Directive is either EXTRN or WXTRN (in upper case).
+  bool IsWeak = Directive == "WXTRN";
   lexLeadingSpaces();
-  bool IsPart = false;
-  if (Lexer.is(AsmToken::Identifier) &&
-      getTok().getString().upper() == "PART" &&
-      Lexer.peekTok().is(AsmToken::LParen)) {
-    IsPart = true;
-    Lex(); // consume PART
-    Lex(); // consume '('
-  }
 
-  // operand1[,operand2...]: every comma must be followed by another operand.
-  // Blanks are not skipped, since a blank ends the operand field.
-  while (true) {
+  // Declares one external symbol. If InPart is set, the symbol is an external
+  // part reference, which is a DATA reference.
+  auto ParseSymbol = [&](bool InPart) {
     StringRef SymName;
     SMLoc SymLoc = Lexer.getLoc();
     if (parseIdentifier(SymName))
-      return Error(SymLoc, IsWeak ? "expected symbol name in WXTRN"
-                                  : "expected symbol name in EXTRN");
+      return Error(SymLoc, "expected symbol name in " + Directive);
 
     // HLASM is case-insensitive — use the spelling of the first occurrence.
     MCSymbol *Sym = getContext().getOrCreateSymbol(
@@ -6738,35 +6727,54 @@ bool HLASMAsmParser::parseDirectiveEXTRN(bool IsWeak, SMLoc Loc) {
     if (IsWeak)
       GOFFSym->setWeak(true);
 
-    if (IsPart) {
-      // An external part reference is a DATA reference; the writer and the
-      // HLASM streamer derive the class (ED) of the external PR from the
-      // parent of the symbol's ADA section.
+    if (InPart) {
+      // The writer and the HLASM streamer derive the class (ED) of the
+      // external PR from the parent of the symbol's ADA section.
       auto *CurGOFF =
           static_cast<MCSectionGOFF *>(getStreamer().getCurrentSectionOnly());
       if (!CurGOFF || !CurGOFF->isPR())
-        return Error(SymLoc, "EXTRN PART(" + SymName +
+        return Error(SymLoc, Directive + " PART(" + SymName +
                                  ") must follow a CATTR with PART(...)");
       GOFFSym->setCodeData(GOFF::ESD_EXE_DATA);
       GOFFSym->setADA(CurGOFF);
     }
 
     getStreamer().emitSymbolAttribute(Sym, IsWeak ? MCSA_Weak : MCSA_Global);
+    return false;
+  };
+
+  // operand1[,operand2...]: every comma must be followed by another operand.
+  // An operand is either a symbol or PART(symbol[,symbol...]), and there may
+  // be any number of PART operands. Blanks are not skipped, since a blank ends
+  // the operand field.
+  while (true) {
+    if (Lexer.is(AsmToken::Identifier) &&
+        getTok().getString().upper() == "PART" &&
+        Lexer.peekTok().is(AsmToken::LParen)) {
+      Lex(); // Consume PART.
+      Lex(); // Consume '('.
+      while (true) {
+        if (ParseSymbol(/*InPart=*/true))
+          return true;
+        if (Lexer.isNot(AsmToken::Comma))
+          break;
+        Lex(); // Consume ','.
+      }
+      if (Lexer.isNot(AsmToken::RParen))
+        return TokError("expected ')' after PART symbol list");
+      Lex(); // Consume ')'.
+    } else if (ParseSymbol(/*InPart=*/false)) {
+      return true;
+    }
 
     if (Lexer.isNot(AsmToken::Comma))
       break;
     Lex(); // Consume ','.
   }
 
-  if (IsPart) {
-    if (Lexer.isNot(AsmToken::RParen))
-      return TokError("expected ')' after PART symbol list");
-    Lex();
-  }
-
   if (!isEndOfOperands())
-    return TokError(IsWeak ? "unexpected token in WXTRN directive"
-                           : "unexpected token in EXTRN directive");
+    return TokError("unexpected token in " + Directive + " directive");
+  skipRemarks();
   return false;
 }
 
@@ -6792,6 +6800,7 @@ bool HLASMAsmParser::parseDirectiveENTRY(SMLoc Loc) {
 
   if (!isEndOfOperands())
     return TokError("unexpected token in ENTRY directive");
+  skipRemarks();
   return false;
 }
 
@@ -6799,6 +6808,7 @@ bool HLASMAsmParser::parseDirectiveEND() {
   // END [expression[,language]]: the expression specifies the point to which
   // control is transferred when loading completes. It is ignored when the
   // GOFF option is in effect, so the operands are skipped like remarks.
+  skipRemarks();
   return false;
 }
 
