@@ -168,17 +168,6 @@ static void copyMetadataForScalarizedStore(StoreInst &Dest,
       ByteOffset);
 }
 
-// Vector elements are bit-packed in memory, so element Idx of a vector starts
-// at byte Idx * (element size in bytes), not at Idx * (alloc size). For
-// example, element 1 of a <2 x i24> starts at byte 3.
-// FIXME: An element whose size isn't a whole number of bytes, like i1, doesn't
-// start at a byte, so the alloc size is still used for it.
-static uint64_t getVectorElementStride(const DataLayout &DL, Type *EltTy) {
-  if (DL.typeSizeEqualsStoreSize(EltTy))
-    return DL.getTypeStoreSize(EltTy).getFixedValue();
-  return DL.getTypeAllocSize(EltTy).getFixedValue();
-}
-
 // Translate a masked load intrinsic like
 // <16 x i32 > @llvm.masked.load( <16 x i32>* %addr,
 //                               <16 x i1> %mask, <16 x i32> %passthru)
@@ -242,7 +231,10 @@ static void scalarizeMaskedLoad(const DataLayout &DL, bool HasBranchDivergence,
   const Align AdjustedAlignVal =
       commonAlignment(AlignVal, EltTy->getPrimitiveSizeInBits() / 8);
   unsigned VectorWidth = cast<FixedVectorType>(VecType)->getNumElements();
-  uint64_t EltStride = getVectorElementStride(DL, EltTy);
+  // Vector elements are bit-packed in memory, so they are a store size apart,
+  // not an alloc size: element 1 of a <2 x i24> starts at byte 3.
+  // FIXME: This is wrong for elements that aren't a whole number of bytes.
+  uint64_t EltSize = DL.getTypeStoreSize(EltTy).getFixedValue();
 
   // The result vector
   Value *VResult = Src0;
@@ -251,11 +243,11 @@ static void scalarizeMaskedLoad(const DataLayout &DL, bool HasBranchDivergence,
     for (unsigned Idx = 0; Idx < VectorWidth; ++Idx) {
       if (cast<Constant>(Mask)->getAggregateElement(Idx)->isNullValue())
         continue;
-      Value *Gep = Builder.CreateConstInBoundsGEP1_64(Builder.getInt8Ty(), Ptr,
-                                                      Idx * EltStride);
+      Value *Gep = Builder.CreatePtrAddWithUnsignedOffset(
+          Ptr, Idx * EltSize, "", GEPNoWrapFlags::inBounds());
       LoadInst *Load = Builder.CreateAlignedLoad(EltTy, Gep, AdjustedAlignVal);
       copyMetadataForScalarizedLoad(*Load, *CI, DL, /*SourcePtrOperand=*/0,
-                                    Idx * EltStride);
+                                    Idx * EltSize);
       VResult = Builder.CreateInsertElement(VResult, Load, Idx);
     }
     CI->replaceAllUsesWith(VResult);
@@ -344,11 +336,11 @@ static void scalarizeMaskedLoad(const DataLayout &DL, bool HasBranchDivergence,
     CondBlock->setName("cond.load");
 
     Builder.SetInsertPoint(CondBlock->getTerminator());
-    Value *Gep = Builder.CreateConstInBoundsGEP1_64(Builder.getInt8Ty(), Ptr,
-                                                    Idx * EltStride);
+    Value *Gep = Builder.CreatePtrAddWithUnsignedOffset(
+        Ptr, Idx * EltSize, "", GEPNoWrapFlags::inBounds());
     LoadInst *Load = Builder.CreateAlignedLoad(EltTy, Gep, AdjustedAlignVal);
     copyMetadataForScalarizedLoad(*Load, *CI, DL, /*SourcePtrOperand=*/0,
-                                  Idx * EltStride);
+                                  Idx * EltSize);
     Value *NewVResult = Builder.CreateInsertElement(VResult, Load, Idx);
 
     // Create "else" block, fill it in the next iteration
@@ -428,19 +420,22 @@ static void scalarizeMaskedStore(const DataLayout &DL, bool HasBranchDivergence,
   const Align AdjustedAlignVal =
       commonAlignment(AlignVal, EltTy->getPrimitiveSizeInBits() / 8);
   unsigned VectorWidth = cast<FixedVectorType>(VecType)->getNumElements();
-  uint64_t EltStride = getVectorElementStride(DL, EltTy);
+  // Vector elements are bit-packed in memory, so they are a store size apart,
+  // not an alloc size: element 1 of a <2 x i24> starts at byte 3.
+  // FIXME: This is wrong for elements that aren't a whole number of bytes.
+  uint64_t EltSize = DL.getTypeStoreSize(EltTy).getFixedValue();
 
   if (isConstantIntVector(Mask)) {
     for (unsigned Idx = 0; Idx < VectorWidth; ++Idx) {
       if (cast<Constant>(Mask)->getAggregateElement(Idx)->isNullValue())
         continue;
       Value *OneElt = Builder.CreateExtractElement(Src, Idx);
-      Value *Gep = Builder.CreateConstInBoundsGEP1_64(Builder.getInt8Ty(), Ptr,
-                                                      Idx * EltStride);
+      Value *Gep = Builder.CreatePtrAddWithUnsignedOffset(
+          Ptr, Idx * EltSize, "", GEPNoWrapFlags::inBounds());
       StoreInst *Store =
           Builder.CreateAlignedStore(OneElt, Gep, AdjustedAlignVal);
       copyMetadataForScalarizedStore(*Store, *CI, DL, /*SourcePtrOperand=*/1,
-                                     Idx * EltStride);
+                                     Idx * EltSize);
     }
     CI->eraseFromParent();
     return;
@@ -523,12 +518,12 @@ static void scalarizeMaskedStore(const DataLayout &DL, bool HasBranchDivergence,
 
     Builder.SetInsertPoint(CondBlock->getTerminator());
     Value *OneElt = Builder.CreateExtractElement(Src, Idx);
-    Value *Gep = Builder.CreateConstInBoundsGEP1_64(Builder.getInt8Ty(), Ptr,
-                                                    Idx * EltStride);
+    Value *Gep = Builder.CreatePtrAddWithUnsignedOffset(
+        Ptr, Idx * EltSize, "", GEPNoWrapFlags::inBounds());
     StoreInst *Store =
         Builder.CreateAlignedStore(OneElt, Gep, AdjustedAlignVal);
     copyMetadataForScalarizedStore(*Store, *CI, DL, /*SourcePtrOperand=*/1,
-                                   Idx * EltStride);
+                                   Idx * EltSize);
 
     // Create "else" block, fill it in the next iteration
     BasicBlock *NewIfBlock = ThenTerm->getSuccessor(0);
