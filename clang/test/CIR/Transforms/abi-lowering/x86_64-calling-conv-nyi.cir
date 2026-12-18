@@ -1,0 +1,101 @@
+// RUN: not cir-opt %s -cir-call-conv-lowering=target=x86_64 -split-input-file 2>&1 \
+// RUN:   | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!s128i = !cir.int<s, 128>
+!rec_Pair = !cir.struct<"Pair" {data !s64i, data !s64i}>
+
+module attributes {
+  cir.triple = "x86_64-unknown-linux-gnu",
+  dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<i8, dense<8>: vector<2xi64>>,
+    #dlti.dl_entry<i32, dense<32>: vector<2xi64>>,
+    #dlti.dl_entry<i64, dense<64>: vector<2xi64>>,
+    #dlti.dl_entry<i128, dense<128>: vector<2xi64>>>
+} {
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature in X86_64 CallConvLowering
+  cir.func private @win64_record_argument(!rec_Pair) cc(win64) requires_call_conv_lowering
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature in X86_64 CallConvLowering
+  cir.func private @win64_record_return() -> !rec_Pair cc(win64) requires_call_conv_lowering
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature in X86_64 CallConvLowering
+  cir.func private @win64_bool(!cir.bool) cc(win64) requires_call_conv_lowering
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature in X86_64 CallConvLowering
+  cir.func private @win64_int128(!s128i) cc(win64) requires_call_conv_lowering
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature in X86_64 CallConvLowering
+  cir.func private @win64_variadic(!s32i, ...) cc(win64) requires_call_conv_lowering
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented in X86_64 CallConvLowering
+  cir.func private @aarch64_vector_pcs(!s32i) cc(aarch64_vector_pcs) requires_call_conv_lowering
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!rec_Pair = !cir.struct<"Pair" {data !s64i, data !s64i}>
+
+module attributes {
+  cir.triple = "x86_64-unknown-linux-gnu",
+  dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<i8, dense<8>: vector<2xi64>>,
+    #dlti.dl_entry<i32, dense<32>: vector<2xi64>>,
+    #dlti.dl_entry<i64, dense<64>: vector<2xi64>>>
+} {
+
+  cir.func @call_indirect_win64_record(%fn: !cir.ptr<!cir.func<(!rec_Pair) -> !s32i>>, %p: !rec_Pair) -> !s32i requires_call_conv_lowering {
+    // CHECK: :[[@LINE+1]]:10: error: 'cir.call' op calling convention not yet implemented for this signature in X86_64 CallConvLowering
+    %0 = cir.call %fn(%p) cc(win64) : (!cir.ptr<!cir.func<(!rec_Pair) -> !s32i>>, !rec_Pair) -> !s32i
+    cir.return %0 : !s32i
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+
+module attributes {
+  cir.triple = "x86_64-unknown-linux-gnu",
+  dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<i8, dense<8>: vector<2xi64>>,
+    #dlti.dl_entry<i32, dense<32>: vector<2xi64>>,
+    #dlti.dl_entry<i64, dense<64>: vector<2xi64>>>
+} {
+
+  cir.func @call_indirect_aarch64_vector_pcs(%fn: !cir.ptr<!cir.func<(!s32i) -> !s32i>>, %a: !s32i) -> !s32i requires_call_conv_lowering {
+    // CHECK: :[[@LINE+1]]:10: error: 'cir.call' op calling convention not yet implemented in X86_64 CallConvLowering
+    %0 = cir.call %fn(%a) cc(aarch64_vector_pcs) : (!cir.ptr<!cir.func<(!s32i) -> !s32i>>, !s32i) -> !s32i
+    cir.return %0 : !s32i
+  }
+}
+
+// -----
+
+!s8i = !cir.int<s, 8>
+!s16i = !cir.int<s, 16>
+!s32i = !cir.int<s, 32>
+
+module attributes {
+  cir.triple = "x86_64-apple-macosx14.0",
+  dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<i8, dense<8>: vector<2xi64>>,
+    #dlti.dl_entry<i16, dense<16>: vector<2xi64>>,
+    #dlti.dl_entry<i32, dense<32>: vector<2xi64>>,
+    #dlti.dl_entry<i64, dense<64>: vector<2xi64>>>
+} {
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature in X86_64 CallConvLowering
+  cir.func private @darwin_vectorcall_narrow_return() -> !s8i cc(x86_vectorcall) requires_call_conv_lowering
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature in X86_64 CallConvLowering
+  cir.func private @darwin_preserve_most_narrow_return() -> !s16i cc(preserve_most) requires_call_conv_lowering
+
+  // CHECK-NOT: error:
+  cir.func private @darwin_c_narrow_return() -> !s8i requires_call_conv_lowering
+  cir.func private @darwin_sysv_int_return() -> !s32i cc(x86_64_sysv) requires_call_conv_lowering
+}

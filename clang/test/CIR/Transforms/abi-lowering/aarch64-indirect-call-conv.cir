@@ -1,0 +1,69 @@
+// RUN: cir-opt %s -cir-call-conv-lowering=target=aarch64 | FileCheck %s
+// RUN: cir-opt %s -cir-call-conv-lowering=target=aarch64 -cir-to-llvm -o - \
+// RUN:   | cir-translate -mlir-to-llvmir --allow-unregistered-dialect \
+// RUN:   | FileCheck %s --check-prefix=LLVM
+
+!s32i = !cir.int<s, 32>
+!u64i = !cir.int<u, 64>
+!rec_HFA = !cir.struct<"HFA" {data !cir.double, data !cir.double}>
+
+module attributes {
+  cir.triple = "aarch64-unknown-linux-gnu",
+  dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<i8, dense<8>: vector<2xi64>>,
+    #dlti.dl_entry<i32, dense<32>: vector<2xi64>>,
+    #dlti.dl_entry<i64, dense<64>: vector<2xi64>>,
+    #dlti.dl_entry<f64, dense<64>: vector<2xi64>>>
+} {
+  cir.func @indirect_c_fixed(%fp: !cir.ptr<!cir.func<(!rec_HFA, ...) -> !s32i>>,
+                             %arg: !rec_HFA) -> !s32i requires_call_conv_lowering {
+    %0 = cir.call %fp(%arg)
+        : (!cir.ptr<!cir.func<(!rec_HFA, ...) -> !s32i>>, !rec_HFA) -> !s32i
+    cir.return %0 : !s32i
+  }
+
+  // CHECK-LABEL: cir.func {{.*}}@indirect_c_fixed(
+  // CHECK:   %{{.+}} = cir.call %{{.+}}(%{{.+}}) : (!cir.ptr<!cir.func<(!cir.array<!cir.double x 2>, ...) -> !s32i>>, !cir.array<!cir.double x 2> {llvm.alignstack = 8 : i64}) -> !s32i
+
+  // LLVM-LABEL: define i32 @indirect_c_fixed(
+  // LLVM:   call i32 ([2 x double], ...) %{{[^,)]+}}([2 x double] alignstack(8) %{{[^,)]+}})
+
+  cir.func @indirect_win64_fixed(%fp: !cir.ptr<!cir.func<(!rec_HFA, ...) -> !s32i>>,
+                                 %arg: !rec_HFA) -> !s32i requires_call_conv_lowering {
+    %0 = cir.call %fp(%arg) cc(win64)
+        : (!cir.ptr<!cir.func<(!rec_HFA, ...) -> !s32i>>, !rec_HFA) -> !s32i
+    cir.return %0 : !s32i
+  }
+
+  // CHECK-LABEL: cir.func {{.*}}@indirect_win64_fixed(
+  // CHECK:   %{{.+}} = cir.call %{{.+}}(%{{.+}}) cc(win64) : (!cir.ptr<!cir.func<(!cir.array<!u64i x 2>, ...) -> !s32i>>, !cir.array<!u64i x 2>) -> !s32i
+
+  // LLVM-LABEL: define i32 @indirect_win64_fixed(
+  // LLVM:   call win64cc i32 ([2 x i64], ...) %{{[^,)]+}}([2 x i64] %{{[^,)]+}})
+
+  cir.func @indirect_c_variadic(%fp: !cir.ptr<!cir.func<(!s32i, ...) -> !s32i>>,
+                                %n: !s32i, %arg: !rec_HFA) -> !s32i requires_call_conv_lowering {
+    %0 = cir.call %fp(%n, %arg)
+        : (!cir.ptr<!cir.func<(!s32i, ...) -> !s32i>>, !s32i, !rec_HFA) -> !s32i
+    cir.return %0 : !s32i
+  }
+
+  // CHECK-LABEL: cir.func {{.*}}@indirect_c_variadic(
+  // CHECK:   %{{.+}} = cir.call %{{.+}}(%{{.+}}, %{{.+}}) : (!cir.ptr<!cir.func<(!s32i, ...) -> !s32i>>, !s32i, !cir.array<!cir.double x 2> {llvm.alignstack = 8 : i64}) -> !s32i
+
+  // LLVM-LABEL: define i32 @indirect_c_variadic(
+  // LLVM:   call i32 (i32, ...) %{{[^,)]+}}(i32 %{{[^,)]+}}, [2 x double] alignstack(8) %{{[^,)]+}})
+
+  cir.func @indirect_win64_variadic(%fp: !cir.ptr<!cir.func<(!s32i, ...) -> !s32i>>,
+                                    %n: !s32i, %arg: !rec_HFA) -> !s32i requires_call_conv_lowering {
+    %0 = cir.call %fp(%n, %arg) cc(win64)
+        : (!cir.ptr<!cir.func<(!s32i, ...) -> !s32i>>, !s32i, !rec_HFA) -> !s32i
+    cir.return %0 : !s32i
+  }
+
+  // CHECK-LABEL: cir.func {{.*}}@indirect_win64_variadic(
+  // CHECK:   %{{.+}} = cir.call %{{.+}}(%{{.+}}, %{{.+}}) cc(win64) : (!cir.ptr<!cir.func<(!s32i, ...) -> !s32i>>, !s32i, !cir.array<!u64i x 2>) -> !s32i
+
+  // LLVM-LABEL: define i32 @indirect_win64_variadic(
+  // LLVM:   call win64cc i32 (i32, ...) %{{[^,)]+}}(i32 %{{[^,)]+}}, [2 x i64] %{{[^,)]+}})
+}

@@ -1,0 +1,46 @@
+// RUN: not cir-opt %s -cir-to-llvm -o - 2>&1 | FileCheck %s
+
+!s8i = !cir.int<s, 8>
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!s128i = !cir.int<s, 128>
+!rec_Pair = !cir.struct<"Pair" {data !s64i, data !s64i}>
+
+module attributes {cir.triple = "x86_64-pc-windows-msvc"} {
+  cir.func private @narrow_callee(!s8i) -> !s32i cc(x86_vectorcall) requires_call_conv_lowering
+  cir.func private @variadic_callee(!s32i, ...) -> !s32i cc(x86_64_sysv) requires_call_conv_lowering
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature without CallConvLowering
+  cir.func @record_definition(%p: !rec_Pair) cc(win64) requires_call_conv_lowering {
+    cir.return
+  }
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature without CallConvLowering
+  cir.func @narrow_definition(%a: !s8i) cc(preserve_most) requires_call_conv_lowering {
+    cir.return
+  }
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature without CallConvLowering
+  cir.func @bool_definition(%a: !cir.bool) cc(preserve_none) requires_call_conv_lowering {
+    cir.return
+  }
+
+  // CHECK: :[[@LINE+1]]:3: error: 'cir.func' op calling convention not yet implemented for this signature without CallConvLowering
+  cir.func @int128_definition(%a: !s128i) cc(aarch64_vector_pcs) requires_call_conv_lowering {
+    cir.return
+  }
+
+  cir.func @direct_calls(%a: !s8i, %b: !s32i) -> !s32i {
+    // CHECK: :[[@LINE+1]]:10: error: 'cir.call' op calling convention not yet implemented for this signature without CallConvLowering
+    %0 = cir.call @narrow_callee(%a) cc(x86_vectorcall) : (!s8i) -> !s32i
+    // CHECK: :[[@LINE+1]]:10: error: 'cir.call' op calling convention not yet implemented for this signature without CallConvLowering
+    %1 = cir.call @variadic_callee(%b) cc(x86_64_sysv) : (!s32i) -> !s32i
+    cir.return %1 : !s32i
+  }
+
+  cir.func @indirect_call(%fn: !cir.ptr<!cir.func<(!rec_Pair) -> !s32i>>, %p: !rec_Pair) -> !s32i requires_call_conv_lowering {
+    // CHECK: :[[@LINE+1]]:10: error: 'cir.call' op calling convention not yet implemented for this signature without CallConvLowering
+    %0 = cir.call %fn(%p) cc(preserve_all) : (!cir.ptr<!cir.func<(!rec_Pair) -> !s32i>>, !rec_Pair) -> !s32i
+    cir.return %0 : !s32i
+  }
+}

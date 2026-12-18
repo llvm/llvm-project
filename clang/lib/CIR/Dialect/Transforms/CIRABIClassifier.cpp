@@ -898,17 +898,34 @@ CIRABIClassifierCommon::classifySignature(
   return fc;
 }
 
-/// FIXME: Implement proper support for other calling conventions.
 llvm::CallingConv::ID cir::convertCallingConv(cir::CallingConv cc) {
-  if (cc == cir::CallingConv::PreserveNone)
+  switch (cc) {
+  case cir::CallingConv::C:
+    return llvm::CallingConv::C;
+  case cir::CallingConv::PreserveMost:
+    return llvm::CallingConv::PreserveMost;
+  case cir::CallingConv::PreserveAll:
+    return llvm::CallingConv::PreserveAll;
+  case cir::CallingConv::PreserveNone:
     return llvm::CallingConv::PreserveNone;
-  if (cc == cir::CallingConv::AMDGPUKernel)
-    return llvm::CallingConv::AMDGPU_KERNEL;
-  if (cc == cir::CallingConv::SpirKernel)
+  case cir::CallingConv::PTXKernel:
+    return llvm::CallingConv::PTX_Kernel;
+  case cir::CallingConv::SpirFunction:
+    return llvm::CallingConv::SPIR_FUNC;
+  case cir::CallingConv::SpirKernel:
     return llvm::CallingConv::SPIR_KERNEL;
-  if (cc == cir::CallingConv::AArch64VectorCall)
+  case cir::CallingConv::X86_64_SysV:
+    return llvm::CallingConv::X86_64_SysV;
+  case cir::CallingConv::Win64:
+    return llvm::CallingConv::Win64;
+  case cir::CallingConv::X86_VectorCall:
+    return llvm::CallingConv::X86_VectorCall;
+  case cir::CallingConv::AMDGPUKernel:
+    return llvm::CallingConv::AMDGPU_KERNEL;
+  case cir::CallingConv::AArch64VectorCall:
     return llvm::CallingConv::AArch64_VectorCall;
-  return llvm::CallingConv::C;
+  }
+  llvm_unreachable("Unknown CIR calling convention");
 }
 
 /// Classify a cir.func using the LLVM ABI library.  Returns failure and

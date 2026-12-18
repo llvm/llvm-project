@@ -1,0 +1,99 @@
+// RUN: cir-opt %s -cir-call-conv-lowering=target=x86_64 | FileCheck %s
+// RUN: cir-opt %s -cir-call-conv-lowering=target=x86_64 -cir-to-llvm -o - \
+// RUN:   | cir-translate -mlir-to-llvmir --allow-unregistered-dialect \
+// RUN:   | FileCheck %s --check-prefix=LLVM
+
+!s8i = !cir.int<s, 8>
+!s16i = !cir.int<s, 16>
+!s32i = !cir.int<s, 32>
+!s64i = !cir.int<s, 64>
+!rec_Pair = !cir.struct<"Pair" {data !s64i, data !s64i}>
+
+module attributes {
+  cir.triple = "x86_64-unknown-linux-gnu",
+  dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<i8, dense<8>: vector<2xi64>>,
+    #dlti.dl_entry<i16, dense<16>: vector<2xi64>>,
+    #dlti.dl_entry<i32, dense<32>: vector<2xi64>>,
+    #dlti.dl_entry<i64, dense<64>: vector<2xi64>>,
+    #dlti.dl_entry<f32, dense<32>: vector<2xi64>>,
+    #dlti.dl_entry<f64, dense<64>: vector<2xi64>>>
+} {
+
+  cir.func private @sysv_callee(!rec_Pair) -> !s8i cc(x86_64_sysv) requires_call_conv_lowering
+  cir.func private @preserve_most_callee(!rec_Pair) -> !s8i cc(preserve_most) requires_call_conv_lowering
+  cir.func private @preserve_all_callee(!rec_Pair) -> !s8i cc(preserve_all) requires_call_conv_lowering
+  cir.func private @preserve_none_callee(!rec_Pair) -> !s8i cc(preserve_none) requires_call_conv_lowering
+  cir.func private @vectorcall_callee(!rec_Pair) -> !s8i cc(x86_vectorcall) requires_call_conv_lowering
+  cir.func private @win64_callee(!s8i, !s16i, !s32i, !s64i, !cir.float, !cir.double, !cir.ptr<!s32i>) -> !s8i cc(win64) requires_call_conv_lowering
+
+  // CHECK: cir.func private @sysv_callee(!s64i, !s64i) -> !s8i cc(x86_64_sysv)
+  // CHECK: cir.func private @preserve_most_callee(!s64i, !s64i) -> !s8i cc(preserve_most)
+  // CHECK: cir.func private @preserve_all_callee(!s64i, !s64i) -> !s8i cc(preserve_all)
+  // CHECK: cir.func private @preserve_none_callee(!s64i, !s64i) -> !s8i cc(preserve_none)
+  // CHECK: cir.func private @vectorcall_callee(!s64i, !s64i) -> !s8i cc(x86_vectorcall)
+  // CHECK: cir.func private @win64_callee(!s8i, !s16i, !s32i, !s64i, !cir.float, !cir.double, !cir.ptr<!s32i>) -> !s8i cc(win64)
+
+  // LLVM: declare x86_64_sysvcc i8 @sysv_callee(i64, i64)
+  // LLVM: declare preserve_mostcc i8 @preserve_most_callee(i64, i64)
+  // LLVM: declare preserve_allcc i8 @preserve_all_callee(i64, i64)
+  // LLVM: declare preserve_nonecc i8 @preserve_none_callee(i64, i64)
+  // LLVM: declare x86_vectorcallcc i8 @vectorcall_callee(i64, i64)
+  // LLVM: declare win64cc i8 @win64_callee(i8, i16, i32, i64, float, double, ptr)
+
+  cir.func @call_with_c_rules(%p: !rec_Pair) -> !s8i requires_call_conv_lowering {
+    %0 = cir.call @sysv_callee(%p) cc(x86_64_sysv) : (!rec_Pair) -> !s8i
+    %1 = cir.call @preserve_most_callee(%p) cc(preserve_most) : (!rec_Pair) -> !s8i
+    %2 = cir.call @preserve_all_callee(%p) cc(preserve_all) : (!rec_Pair) -> !s8i
+    %3 = cir.call @preserve_none_callee(%p) cc(preserve_none) : (!rec_Pair) -> !s8i
+    %4 = cir.call @vectorcall_callee(%p) cc(x86_vectorcall) : (!rec_Pair) -> !s8i
+    cir.return %4 : !s8i
+  }
+
+  // CHECK: cir.func @call_with_c_rules(%{{.*}}: !s64i, %{{.*}}: !s64i) -> !s8i {
+  // CHECK:   cir.call @sysv_callee(%{{.*}}, %{{.*}}) cc(x86_64_sysv) : (!s64i, !s64i) -> !s8i
+  // CHECK:   cir.call @preserve_most_callee(%{{.*}}, %{{.*}}) cc(preserve_most) : (!s64i, !s64i) -> !s8i
+  // CHECK:   cir.call @preserve_all_callee(%{{.*}}, %{{.*}}) cc(preserve_all) : (!s64i, !s64i) -> !s8i
+  // CHECK:   cir.call @preserve_none_callee(%{{.*}}, %{{.*}}) cc(preserve_none) : (!s64i, !s64i) -> !s8i
+  // CHECK:   cir.call @vectorcall_callee(%{{.*}}, %{{.*}}) cc(x86_vectorcall) : (!s64i, !s64i) -> !s8i
+
+  // LLVM: define i8 @call_with_c_rules(i64 %{{.*}}, i64 %{{.*}})
+  // LLVM:   call x86_64_sysvcc i8 @sysv_callee(i64 %{{.*}}, i64 %{{.*}})
+  // LLVM:   call preserve_mostcc i8 @preserve_most_callee(i64 %{{.*}}, i64 %{{.*}})
+  // LLVM:   call preserve_allcc i8 @preserve_all_callee(i64 %{{.*}}, i64 %{{.*}})
+  // LLVM:   call preserve_nonecc i8 @preserve_none_callee(i64 %{{.*}}, i64 %{{.*}})
+  // LLVM:   call x86_vectorcallcc i8 @vectorcall_callee(i64 %{{.*}}, i64 %{{.*}})
+
+  cir.func @define_sysv(%p: !rec_Pair) -> !s8i cc(x86_64_sysv) requires_call_conv_lowering {
+    %0 = cir.call @sysv_callee(%p) cc(x86_64_sysv) : (!rec_Pair) -> !s8i
+    cir.return %0 : !s8i
+  }
+
+  // CHECK: cir.func @define_sysv(%{{.*}}: !s64i, %{{.*}}: !s64i) -> !s8i cc(x86_64_sysv) {
+  // CHECK:   cir.call @sysv_callee(%{{.*}}, %{{.*}}) cc(x86_64_sysv) : (!s64i, !s64i) -> !s8i
+
+  // LLVM: define x86_64_sysvcc i8 @define_sysv(i64 %{{.*}}, i64 %{{.*}})
+  // LLVM:   call x86_64_sysvcc i8 @sysv_callee(i64 %{{.*}}, i64 %{{.*}})
+
+  cir.func @call_indirect_preserve_most(%fn: !cir.ptr<!cir.func<(!rec_Pair) -> !s8i>>, %p: !rec_Pair) -> !s8i requires_call_conv_lowering {
+    %0 = cir.call %fn(%p) cc(preserve_most) : (!cir.ptr<!cir.func<(!rec_Pair) -> !s8i>>, !rec_Pair) -> !s8i
+    cir.return %0 : !s8i
+  }
+
+  // CHECK: cir.func @call_indirect_preserve_most(%{{.*}}: !cir.ptr<!cir.func<(!rec_Pair) -> !s8i>>, %{{.*}}: !s64i, %{{.*}}: !s64i) -> !s8i {
+  // CHECK:   cir.call %{{.*}}(%{{.*}}, %{{.*}}) cc(preserve_most) : (!cir.ptr<!cir.func<(!s64i, !s64i) -> !s8i>>, !s64i, !s64i) -> !s8i
+
+  // LLVM: define i8 @call_indirect_preserve_most(ptr %{{.*}}, i64 %{{.*}}, i64 %{{.*}})
+  // LLVM:   call preserve_mostcc i8 %{{.*}}(i64 %{{.*}}, i64 %{{.*}})
+
+  cir.func @define_win64(%a: !s8i, %b: !s16i, %c: !s32i, %d: !s64i, %e: !cir.float, %f: !cir.double, %g: !cir.ptr<!s32i>) -> !s8i cc(win64) requires_call_conv_lowering {
+    %0 = cir.call @win64_callee(%a, %b, %c, %d, %e, %f, %g) cc(win64) : (!s8i, !s16i, !s32i, !s64i, !cir.float, !cir.double, !cir.ptr<!s32i>) -> !s8i
+    cir.return %0 : !s8i
+  }
+
+  // CHECK: cir.func @define_win64(%{{.*}}: !s8i, %{{.*}}: !s16i, %{{.*}}: !s32i, %{{.*}}: !s64i, %{{.*}}: !cir.float, %{{.*}}: !cir.double, %{{.*}}: !cir.ptr<!s32i>) -> !s8i cc(win64) {
+  // CHECK:   cir.call @win64_callee(%{{.*}}) cc(win64) : (!s8i, !s16i, !s32i, !s64i, !cir.float, !cir.double, !cir.ptr<!s32i>) -> !s8i
+
+  // LLVM: define win64cc i8 @define_win64(i8 %{{.*}}, i16 %{{.*}}, i32 %{{.*}}, i64 %{{.*}}, float %{{.*}}, double %{{.*}}, ptr %{{.*}})
+  // LLVM:   call win64cc i8 @win64_callee(i8 %{{.*}}, i16 %{{.*}}, i32 %{{.*}}, i64 %{{.*}}, float %{{.*}}, double %{{.*}}, ptr %{{.*}})
+}
