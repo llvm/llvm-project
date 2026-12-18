@@ -8200,8 +8200,8 @@ static bool shouldSinkVScale(Value *Op, SmallVectorImpl<Use *> &Ops) {
   return false;
 }
 
-/// Match an expression of scaled vscale splats, recording each operand's chain
-/// before its use. E.g.
+/// Match an expression of scaled vscale splats, recording the operand chain
+/// in reverse-dominance order. E.g.
 ///  %vscale = call i64 @llvm.vscale.i64()
 ///  %step = shl i64 %vscale, 2
 ///  %step.trunc = trunc i64 %step to i32
@@ -8222,16 +8222,16 @@ getSplatVScaleMultiplier(Value *Op, SmallVectorImpl<Use *> &Ops,
   // E.g. splat(vscale x 2) + splat(vscale x 4) => splat(vscale x 6).
   if (auto *Add = dyn_cast<BinaryOperator>(Op);
       Add && Add->getOpcode() == Instruction::Add) {
-    std::optional<int64_t> LHS =
-        getSplatVScaleMultiplier(Add->getOperand(0), Ops, MaxDepth);
-    if (!LHS)
-      return std::nullopt;
-    Ops.push_back(&Add->getOperandUse(0));
+    Ops.push_back(&Add->getOperandUse(1));
     std::optional<int64_t> RHS =
         getSplatVScaleMultiplier(Add->getOperand(1), Ops, MaxDepth);
     if (!RHS)
       return std::nullopt;
-    Ops.push_back(&Add->getOperandUse(1));
+    Ops.push_back(&Add->getOperandUse(0));
+    std::optional<int64_t> LHS =
+        getSplatVScaleMultiplier(Add->getOperand(0), Ops, MaxDepth);
+    if (!LHS)
+      return std::nullopt;
     return *LHS + *RHS;
   }
 
@@ -8240,56 +8240,48 @@ getSplatVScaleMultiplier(Value *Op, SmallVectorImpl<Use *> &Ops,
   if (!match(Op, m_Shuffle(m_InsertElt(m_Value(), m_Value(Scalar), m_ZeroInt()),
                            m_Value(), m_ZeroMask())))
     return std::nullopt;
+  auto *Shuffle = cast<ShuffleVectorInst>(Op);
+  Ops.push_back(&Shuffle->getOperandUse(0));
+  auto *Insert = cast<InsertElementInst>(Shuffle->getOperand(0));
+  Ops.push_back(&Insert->getOperandUse(1));
 
   // Optionally match Scalar as trunc(elt)
-  auto *Trunc = dyn_cast<TruncInst>(Scalar);
-  if (Trunc)
+  if (auto *Trunc = dyn_cast<TruncInst>(Scalar)) {
+    Ops.push_back(&Trunc->getOperandUse(0));
     Scalar = Trunc->getOperand(0);
+  }
 
   // Optionally match Scalar as (sub 0, elt)
-  BinaryOperator *Neg = nullptr;
+  int64_t Multiplier = 1;
   if (Value *NegatedScalar; isa<BinaryOperator>(Scalar) &&
                             match(Scalar, m_Neg(m_Value(NegatedScalar)))) {
-    Neg = cast<BinaryOperator>(Scalar);
+    Multiplier = -1;
+    Ops.push_back(&cast<BinaryOperator>(Scalar)->getOperandUse(1));
     Scalar = NegatedScalar;
   }
 
   // Optionally match Scalar as elt x Multiplier
-  Instruction *Mul = nullptr;
-  int64_t Multiplier = Neg ? -1 : 1;
   ConstantInt *Imm;
   if (match(Scalar, m_Shl(m_Value(), m_ConstantInt(Imm)))) {
     Multiplier *= int64_t(1) << Imm->getZExtValue();
-    Mul = cast<Instruction>(Scalar);
+    Ops.push_back(&cast<Instruction>(Scalar)->getOperandUse(0));
     Scalar = cast<Instruction>(Scalar)->getOperand(0);
   } else if (match(Scalar, m_Mul(m_Value(), m_ConstantInt(Imm)))) {
     Multiplier *= Imm->getValue().abs().getLimitedValue();
-    Mul = cast<Instruction>(Scalar);
+    Ops.push_back(&cast<Instruction>(Scalar)->getOperandUse(0));
     Scalar = cast<Instruction>(Scalar)->getOperand(0);
   }
 
   // Optionally match Scalar as zext(elt)
-  auto *Zext = dyn_cast<ZExtInst>(Scalar);
-  if (Zext)
+  if (auto *Zext = dyn_cast<ZExtInst>(Scalar)) {
+    Ops.push_back(&Zext->getOperandUse(0));
     Scalar = Zext->getOperand(0);
+  }
 
   // Finally, match Scalar as VScale
   if (!match(Scalar, m_VScale()))
     return std::nullopt;
 
-  // Finally, reconstruct the chain to sink.
-  if (Zext)
-    Ops.push_back(&Zext->getOperandUse(0));
-  if (Mul)
-    Ops.push_back(&Mul->getOperandUse(0));
-  if (Neg)
-    Ops.push_back(&Neg->getOperandUse(1));
-  if (Trunc)
-    Ops.push_back(&Trunc->getOperandUse(0));
-  auto *Shuffle = cast<ShuffleVectorInst>(Op);
-  auto *Insert = cast<InsertElementInst>(Shuffle->getOperand(0));
-  Ops.push_back(&Insert->getOperandUse(1));
-  Ops.push_back(&Shuffle->getOperandUse(0));
   return Multiplier;
 }
 
@@ -8315,9 +8307,10 @@ static bool shouldSinkSplatVScale(Value *Op, SmallVectorImpl<Use *> &Ops) {
   if (!Scale || std::abs(*Scale) > MaxScale || *Scale % NumElts != 0)
     return false;
 
+  // SplatOps is constructed in reverse-dominance order, it needs reversing.
   // Note that CodeGenPrepare clones each instruction in the chain, so it can
   // duplicate an instruciton if it appears multiple times.
-  Ops.append(SplatOps);
+  Ops.append(SplatOps.rbegin(), SplatOps.rend());
   return true;
 }
 
