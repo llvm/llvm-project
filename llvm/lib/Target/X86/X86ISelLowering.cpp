@@ -47265,6 +47265,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
   case X86ISD::PSHUFHW:
   case X86ISD::PSHUFLW:
   case X86ISD::SHUFP:
+  case X86ISD::SHUF128:
   case X86ISD::UNPCKL:
   case X86ISD::UNPCKH:
   case X86ISD::PALIGNR:
@@ -47442,6 +47443,7 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::PSHUFHW:
   case X86ISD::PSHUFLW:
   case X86ISD::SHUFP:
+  case X86ISD::SHUF128:
   case X86ISD::UNPCKL:
   case X86ISD::UNPCKH:
   case X86ISD::PALIGNR:
