@@ -3749,12 +3749,12 @@ static std::optional<Instruction *> instCombineSVEAnd(InstCombiner &IC,
 
 namespace {
 template <Intrinsic::ID IntrID, typename Predicate, typename LHS, typename RHS>
-struct PredicatedSVEBinIntrinsicWithEitherDataOrder_match {
+struct PredicatedCommBinIntrinsic_match {
   Predicate P;
   LHS L;
   RHS R;
-  PredicatedSVEBinIntrinsicWithEitherDataOrder_match(const Predicate &P,
-                                                     const LHS &L, const RHS &R)
+  PredicatedCommBinIntrinsic_match(const Predicate &P, const LHS &L,
+                                   const RHS &R)
       : P(P), L(L), R(R) {}
   template <typename OpTy> bool match(OpTy *V) const {
     const auto *II = dyn_cast<IntrinsicInst>(V);
@@ -3770,20 +3770,9 @@ struct PredicatedSVEBinIntrinsicWithEitherDataOrder_match {
 /// Match a predicated SVE predicated binary intrinsic with either data-operand
 /// order.
 template <Intrinsic::ID IntrID, typename T0, typename T1, typename T2>
-inline PredicatedSVEBinIntrinsicWithEitherDataOrder_match<IntrID, T0, T1, T2>
-m_SVEPredicatedBinIntrinsicWithEitherDataOrder(const T0 &Op0, const T1 &Op1,
-                                               const T2 &Op2) {
-  return PredicatedSVEBinIntrinsicWithEitherDataOrder_match<IntrID, T0, T1, T2>(
-      Op0, Op1, Op2);
-}
-
-/// Replace the given intrinsic instruction with a SVE BIC intrinsic with the
-/// given arguments and return the new instruction.
-static Instruction *replaceWithSVEBic(InstCombiner &IC, IntrinsicInst &II,
-                                      ArrayRef<Value *> Args,
-                                      Intrinsic::ID BicIID) {
-  Value *BICIntr = IC.Builder.CreateIntrinsic(BicIID, II.getType(), Args);
-  return IC.replaceInstUsesWith(II, BICIntr);
+inline PredicatedCommBinIntrinsic_match<IntrID, T0, T1, T2>
+m_c_PredIntrinsic(const T0 &Op0, const T1 &Op1, const T2 &Op2) {
+  return PredicatedCommBinIntrinsic_match<IntrID, T0, T1, T2>(Op0, Op1, Op2);
 }
 
 /// Canonicalize the following same-predicate expressions:
@@ -3816,40 +3805,45 @@ static std::optional<Instruction *> instCombineSVEAndEor(InstCombiner &IC,
   constexpr Intrinsic::ID BicMID = Intrinsic::aarch64_sve_bic;
   Value *P, *A, *C;
   Value *Res = &II;
-  if (match(Res,
-            m_SVEPredicatedBinIntrinsicWithEitherDataOrder<AndUID>(
-                m_Value(P), m_Value(A),
-                m_OneUse(m_SVEPredicatedBinIntrinsicWithEitherDataOrder<EorMID>(
-                    m_Deferred(P), m_Deferred(A), m_Value(C))))))
-    return replaceWithSVEBic(IC, II, {P, A, C}, BicUID);
-  if (match(Res,
-            m_SVEPredicatedBinIntrinsicWithEitherDataOrder<EorUID>(
-                m_Value(P), m_Value(A),
-                m_OneUse(m_SVEPredicatedBinIntrinsicWithEitherDataOrder<AndMID>(
-                    m_Deferred(P), m_Deferred(A), m_Value(C))))))
-    return replaceWithSVEBic(IC, II, {P, A, C}, BicUID);
-  if (match(Res,
-            m_Intrinsic<AndMID>(
-                m_Value(P), m_Value(A),
-                m_OneUse(m_SVEPredicatedBinIntrinsicWithEitherDataOrder<EorMID>(
-                    m_Deferred(P), m_Deferred(A), m_Value(C))))))
-    return replaceWithSVEBic(IC, II, {P, A, C}, BicMID);
-  if (match(Res,
-            m_Intrinsic<EorMID>(
-                m_Value(P), m_Value(A),
-                m_OneUse(m_SVEPredicatedBinIntrinsicWithEitherDataOrder<AndMID>(
-                    m_Deferred(P), m_Deferred(A), m_Value(C))))))
-    return replaceWithSVEBic(IC, II, {P, A, C}, BicMID);
-  if (match(Res, m_SVEPredicatedBinIntrinsicWithEitherDataOrder<AndUID>(
+
+  // Replace the given intrinsic instruction with a SVE BIC intrinsic with the
+  // given arguments and return the new instruction.
+  auto ReplaceWithSVEBic = [&](InstCombiner &IC, IntrinsicInst &II,
+                               ArrayRef<Value *> Args, Intrinsic::ID BicIID) {
+    Value *BICIntr = IC.Builder.CreateIntrinsic(BicIID, II.getType(), Args);
+    return IC.replaceInstUsesWith(II, BICIntr);
+  };
+
+  if (match(Res, m_c_PredIntrinsic<AndUID>(
+                     m_Value(P), m_Value(A),
+                     m_OneUse(m_c_PredIntrinsic<EorMID>(
+                         m_Deferred(P), m_Deferred(A), m_Value(C))))))
+    return ReplaceWithSVEBic(IC, II, {P, A, C}, BicUID);
+  if (match(Res, m_c_PredIntrinsic<EorUID>(
+                     m_Value(P), m_Value(A),
+                     m_OneUse(m_c_PredIntrinsic<AndMID>(
+                         m_Deferred(P), m_Deferred(A), m_Value(C))))))
+    return ReplaceWithSVEBic(IC, II, {P, A, C}, BicUID);
+  if (match(Res, m_Intrinsic<AndMID>(
+                     m_Value(P), m_Value(A),
+                     m_OneUse(m_c_PredIntrinsic<EorMID>(
+                         m_Deferred(P), m_Deferred(A), m_Value(C))))))
+    return ReplaceWithSVEBic(IC, II, {P, A, C}, BicMID);
+  if (match(Res, m_Intrinsic<EorMID>(
+                     m_Value(P), m_Value(A),
+                     m_OneUse(m_c_PredIntrinsic<AndMID>(
+                         m_Deferred(P), m_Deferred(A), m_Value(C))))))
+    return ReplaceWithSVEBic(IC, II, {P, A, C}, BicMID);
+  if (match(Res, m_c_PredIntrinsic<AndUID>(
                      m_Value(P), m_Value(A),
                      m_OneUse(m_Intrinsic<Intrinsic::aarch64_sve_not>(
                          m_Value(), m_Deferred(P), m_Value(C))))))
-    return replaceWithSVEBic(IC, II, {P, A, C}, BicUID);
+    return ReplaceWithSVEBic(IC, II, {P, A, C}, BicUID);
   if (match(Res, m_Intrinsic<AndMID>(
                      m_Value(P), m_Value(A),
                      m_OneUse(m_Intrinsic<Intrinsic::aarch64_sve_not>(
                          m_Value(), m_Deferred(P), m_Value(C))))))
-    return replaceWithSVEBic(IC, II, {P, A, C}, BicMID);
+    return ReplaceWithSVEBic(IC, II, {P, A, C}, BicMID);
   return std::nullopt;
 }
 
