@@ -13,7 +13,7 @@ define void @test_store_reverse_combiner(<vscale x 2 x float> %val, ptr %ptr, i3
 ; CHECK-NEXT:    vsse32.v v8, (a0), a2
 ; CHECK-NEXT:    ret
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %val, <vscale x 2 x i1> splat (i1 true), i32 %evl)
-  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %rev, ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %rev, ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret void
 }
 
@@ -29,7 +29,7 @@ define void @test_store_mask_is_vp_reverse(<vscale x 2 x float> %val, ptr %ptr, 
 ; CHECK-NEXT:    ret
   %storemask = call <vscale x 2 x i1> @llvm.experimental.vp.reverse.nxv2i1(<vscale x 2 x i1> %mask, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %val, <vscale x 2 x i1> splat (i1 true), i32 %evl)
-  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %rev, ptr %ptr, <vscale x 2 x i1> %storemask, i32 %evl)
+  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %rev, ptr align 4 %ptr, <vscale x 2 x i1> %storemask, i32 %evl)
   ret void
 }
 
@@ -45,7 +45,7 @@ define void @test_store_mask_is_vp_reverse_with_mask(<vscale x 2 x float> %val, 
 ; CHECK-NEXT:    ret
   %storemask = call <vscale x 2 x i1> @llvm.experimental.vp.reverse.nxv2i1(<vscale x 2 x i1> %mask, <vscale x 2 x i1> %revmask, i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %val, <vscale x 2 x i1> splat (i1 true), i32 %evl)
-  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %rev, ptr %ptr, <vscale x 2 x i1> %storemask, i32 %evl)
+  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %rev, ptr align 4 %ptr, <vscale x 2 x i1> %storemask, i32 %evl)
   ret void
 }
 
@@ -74,7 +74,7 @@ define void @test_different_evl(<vscale x 2 x float> %val, ptr %ptr, <vscale x 2
 ; CHECK-NEXT:    ret
   %storemask = call <vscale x 2 x i1> @llvm.experimental.vp.reverse.nxv2i1(<vscale x 2 x i1> %mask, <vscale x 2 x i1> splat (i1 true), i32 %evl1)
   %rev = call <vscale x 2 x float> @llvm.experimental.vp.reverse.nxv2f32(<vscale x 2 x float> %val, <vscale x 2 x i1> splat (i1 true), i32 %evl1)
-  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %rev, ptr %ptr, <vscale x 2 x i1> %storemask, i32 %evl2)
+  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %rev, ptr align 4 %ptr, <vscale x 2 x i1> %storemask, i32 %evl2)
   ret void
 }
 
@@ -90,7 +90,7 @@ define void @test_store_splice_reverse_combiner(<vscale x 2 x float> %val, ptr %
 ; CHECK-NEXT:    ret
   %rev = call <vscale x 2 x float> @llvm.vector.reverse(<vscale x 2 x float> %val)
   %splice = call <vscale x 2 x float> @llvm.vector.splice.right(<vscale x 2 x float> %rev, <vscale x 2 x float> poison, i32 %evl)
-  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %splice, ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %splice, ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl)
   ret void
 }
 
@@ -108,7 +108,7 @@ define void @test_store_splice_mask_is_reverse(<vscale x 2 x float> %val, ptr %p
   %storemask.splice = call <vscale x 2 x i1> @llvm.vector.splice.right(<vscale x 2 x i1> %storemask.rev, <vscale x 2 x i1> poison, i32 %evl)
   %rev = call <vscale x 2 x float> @llvm.vector.reverse(<vscale x 2 x float> %val)
   %splice = call <vscale x 2 x float> @llvm.vector.splice.right(<vscale x 2 x float> %rev, <vscale x 2 x float> poison, i32 %evl)
-  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %splice, ptr %ptr, <vscale x 2 x i1> %storemask.splice, i32 %evl)
+  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %splice, ptr align 4 %ptr, <vscale x 2 x i1> %storemask.splice, i32 %evl)
   ret void
 }
 
@@ -129,6 +129,6 @@ define void @test_store_splice_different_evl(<vscale x 2 x float> %val, ptr %ptr
 ; CHECK-NEXT:    ret
   %rev = call <vscale x 2 x float> @llvm.vector.reverse(<vscale x 2 x float> %val)
   %splice = call <vscale x 2 x float> @llvm.vector.splice.right(<vscale x 2 x float> %rev, <vscale x 2 x float> poison, i32 %evl1)
-  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %splice, ptr %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl2)
+  call void @llvm.vp.store.nxv2f32.p0nxv2f32(<vscale x 2 x float> %splice, ptr align 4 %ptr, <vscale x 2 x i1> splat (i1 true), i32 %evl2)
   ret void
 }

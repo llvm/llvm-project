@@ -515,10 +515,9 @@ bool Loop::isSafeToClone() const {
     if (isa<IndirectBrInst>(BB->getTerminator()))
       return false;
 
-    for (Instruction &I : *BB)
-      if (auto *CB = dyn_cast<CallBase>(&I))
-        if (CB->cannotDuplicate())
-          return false;
+    for (auto &CB : make_isa_range<CallBase>(*BB))
+      if (CB.cannotDuplicate())
+        return false;
   }
   return true;
 }
@@ -694,13 +693,12 @@ Loop::LocRange Loop::getLocRange() const {
     // We use the first DebugLoc in the header as the start location of the loop
     // and if there is a second DebugLoc in the header we use it as end location
     // of the loop.
-    for (const MDOperand &MDO : llvm::drop_begin(LoopID->operands())) {
-      if (DILocation *L = dyn_cast<DILocation>(MDO)) {
-        if (!Start)
-          Start = DebugLoc(L);
-        else
-          return LocRange(Start, DebugLoc(L));
-      }
+    for (auto *L :
+         make_isa_range<DILocation>(llvm::drop_begin(LoopID->operands()))) {
+      if (!Start)
+        Start = DebugLoc(L);
+      else
+        return LocRange(Start, DebugLoc(L));
     }
 
     if (Start)
@@ -1107,9 +1105,9 @@ MDNode *llvm::findOptionMDForLoopID(MDNode *LoopID, StringRef Name) {
   assert(LoopID->getOperand(0) == LoopID && "invalid loop id");
 
   // Iterate over the metdata node operands and look for MDString metadata.
-  for (const MDOperand &MDO : llvm::drop_begin(LoopID->operands())) {
-    MDNode *MD = dyn_cast<MDNode>(MDO);
-    if (!MD || MD->getNumOperands() < 1)
+  for (auto *MD :
+       make_isa_range<MDNode>(llvm::drop_begin(LoopID->operands()))) {
+    if (MD->getNumOperands() < 1)
       continue;
     MDString *S = dyn_cast<MDString>(MD->getOperand(0));
     if (!S)
@@ -1190,20 +1188,18 @@ int llvm::getIntLoopAttribute(const Loop *TheLoop, StringRef Name,
 
 CallBase *llvm::getLoopConvergenceHeart(const Loop *TheLoop) {
   BasicBlock *H = TheLoop->getHeader();
-  for (Instruction &II : *H) {
-    if (auto *CB = dyn_cast<CallBase>(&II)) {
-      if (!CB->isConvergent())
-        continue;
-      // This is the heart if it uses a token defined outside the loop. The
-      // verifier has already checked that only the loop intrinsic can use such
-      // a token.
-      if (auto *Token = CB->getConvergenceControlToken()) {
-        auto *TokenDef = cast<Instruction>(Token);
-        if (!TheLoop->contains(TokenDef->getParent()))
-          return CB;
-      }
-      return nullptr;
+  for (auto &CB : make_isa_range<CallBase>(*H)) {
+    if (!CB.isConvergent())
+      continue;
+    // This is the heart if it uses a token defined outside the loop. The
+    // verifier has already checked that only the loop intrinsic can use such
+    // a token.
+    if (auto *Token = CB.getConvergenceControlToken()) {
+      auto *TokenDef = cast<Instruction>(Token);
+      if (!TheLoop->contains(TokenDef->getParent()))
+        return &CB;
     }
+    return nullptr;
   }
   return nullptr;
 }

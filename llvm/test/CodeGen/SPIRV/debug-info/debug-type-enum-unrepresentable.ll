@@ -11,48 +11,48 @@
 ; only Small and BigU only Max. Huge would fit as unsigned, but BigS is signed.
 ; A local variable b of type BigS must still name BigS as its type.
 
-; CHECK-SPIRV: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[i32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG: [[str_ll:%[0-9]+]] = OpString "long long"
-; CHECK-SPIRV-DAG: [[str_ull:%[0-9]+]] = OpString "unsigned long long"
-; CHECK-SPIRV-DAG: [[str_BigS:%[0-9]+]] = OpString "BigS"
-; CHECK-SPIRV-DAG: [[str_Small:%[0-9]+]] = OpString "Small"
-; CHECK-SPIRV-DAG: [[str_BigU:%[0-9]+]] = OpString "BigU"
-; CHECK-SPIRV-DAG: [[str_Max:%[0-9]+]] = OpString "Max"
-; CHECK-SPIRV-DAG: [[str_b:%[0-9]+]] = OpString "b"
-; CHECK-SPIRV-DAG: [[c0:%[0-9]+]] = OpConstant [[i32]] 0{{$}}
-; CHECK-SPIRV-DAG: [[c1:%[0-9]+]] = OpConstant [[i32]] 1{{$}}
-; CHECK-SPIRV-DAG: [[c2:%[0-9]+]] = OpConstant [[i32]] 2{{$}}
-; CHECK-SPIRV-DAG: [[c3:%[0-9]+]] = OpConstant [[i32]] 3{{$}}
-; CHECK-SPIRV-DAG: [[c11:%[0-9]+]] = OpConstant [[i32]] 11{{$}}
-; CHECK-SPIRV-DAG: [[c64:%[0-9]+]] = OpConstant [[i32]] 64{{$}}
-; CHECK-SPIRV-DAG: [[cmax:%[0-9]+]] = OpConstant [[i32]] 4294967295{{$}}
-; CHECK-SPIRV-DAG: [[ds:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugSource
-; CHECK-SPIRV-DAG: [[cu:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugCompilationUnit
-; CHECK-SPIRV-DAG: [[basic_ll:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeBasic [[str_ll]]
-; CHECK-SPIRV-DAG: [[basic_ull:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeBasic [[str_ull]]
-; CHECK-SPIRV-DAG: [[enum_BigS:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_BigS]] [[basic_ll]] [[ds]] [[c2]] [[c0]] [[cu]] [[c64]] [[c0]] [[c1]] [[str_Small]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_BigU]] [[basic_ull]] [[ds]] [[c3]] [[c0]] [[cu]] [[c64]] [[c0]] [[cmax]] [[str_Max]]{{$}}
-; CHECK-SPIRV-DAG: [[df:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugFunction
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugLocalVariable [[str_b]] [[enum_BigS]] [[ds]] [[c11]] [[c0]] [[df]] [[c0]]{{$}}
+; CHECK-SPIRV: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#i32:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG: %[[#str_ll:]] = OpString "long long"
+; CHECK-SPIRV-DAG: %[[#str_ull:]] = OpString "unsigned long long"
+; CHECK-SPIRV-DAG: %[[#str_BigS:]] = OpString "BigS"
+; CHECK-SPIRV-DAG: %[[#str_Small:]] = OpString "Small"
+; CHECK-SPIRV-DAG: %[[#str_BigU:]] = OpString "BigU"
+; CHECK-SPIRV-DAG: %[[#str_Max:]] = OpString "Max"
+; CHECK-SPIRV-DAG: %[[#str_b:]] = OpString "b"
+; CHECK-SPIRV-DAG: %[[#c0:]] = OpConstant %[[#i32]] 0{{$}}
+; CHECK-SPIRV-DAG: %[[#c1:]] = OpConstant %[[#i32]] 1{{$}}
+; CHECK-SPIRV-DAG: %[[#c2:]] = OpConstant %[[#i32]] 2{{$}}
+; CHECK-SPIRV-DAG: %[[#c3:]] = OpConstant %[[#i32]] 3{{$}}
+; CHECK-SPIRV-DAG: %[[#c11:]] = OpConstant %[[#i32]] 11{{$}}
+; CHECK-SPIRV-DAG: %[[#c64:]] = OpConstant %[[#i32]] 64{{$}}
+; CHECK-SPIRV-DAG: %[[#cmax:]] = OpConstant %[[#i32]] 4294967295{{$}}
+; CHECK-SPIRV-DAG: %[[#ds:]] = OpExtInst %[[#void]] %[[#ext]] DebugSource
+; CHECK-SPIRV-DAG: %[[#cu:]] = OpExtInst %[[#void]] %[[#ext]] DebugCompilationUnit
+; CHECK-SPIRV-DAG: %[[#basic_ll:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeBasic %[[#str_ll]]
+; CHECK-SPIRV-DAG: %[[#basic_ull:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeBasic %[[#str_ull]]
+; CHECK-SPIRV-DAG: %[[#enum_BigS:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_BigS]] %[[#basic_ll]] %[[#ds]] %[[#c2]] %[[#c0]] %[[#cu]] %[[#c64]] %[[#c0]] %[[#c1]] %[[#str_Small]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_BigU]] %[[#basic_ull]] %[[#ds]] %[[#c3]] %[[#c0]] %[[#cu]] %[[#c64]] %[[#c0]] %[[#cmax]] %[[#str_Max]]{{$}}
+; CHECK-SPIRV-DAG: %[[#df:]] = OpExtInst %[[#void]] %[[#ext]] DebugFunction
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugLocalVariable %[[#str_b]] %[[#enum_BigS]] %[[#ds]] %[[#c11]] %[[#c0]] %[[#df]] %[[#c0]]{{$}}
 
 ; The metadata of enum Mixed lists a DISubrange beside its one enumerator,
 ; Only = 3. The verifier accepts any node in an enum's elements, and the
 ; DebugTypeEnum must list only the enumerator.
-; CHECK-SPIRV-DAG: [[str_Mixed:%[0-9]+]] = OpString "Mixed"
-; CHECK-SPIRV-DAG: [[str_Only:%[0-9]+]] = OpString "Only"
-; CHECK-SPIRV-DAG: [[c5:%[0-9]+]] = OpConstant [[i32]] 5{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_Mixed]] [[basic_ll]] [[ds]] [[c5]] [[c0]] [[cu]] [[c64]] [[c0]] [[c3]] [[str_Only]]{{$}}
+; CHECK-SPIRV-DAG: %[[#str_Mixed:]] = OpString "Mixed"
+; CHECK-SPIRV-DAG: %[[#str_Only:]] = OpString "Only"
+; CHECK-SPIRV-DAG: %[[#c5:]] = OpConstant %[[#i32]] 5{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_Mixed]] %[[#basic_ll]] %[[#ds]] %[[#c5]] %[[#c0]] %[[#cu]] %[[#c64]] %[[#c0]] %[[#c3]] %[[#str_Only]]{{$}}
 
 ; The module also has enum Fwd, declared but never defined, so its size is 0,
 ; and a local variable f of type Fwd. DebugTypeEnum needs a size, so neither Fwd
 ; nor f may appear in the debug info. The OpStrings precede every OpExtInst, so
 ; the NOT lines cover all debug instructions.
-; NO-FWD-DAG: [[str_Fwd:%[0-9]+]] = OpString "Fwd"
-; NO-FWD-DAG: [[str_f:%[0-9]+]] = OpString "f"
-; NO-FWD-NOT: DebugTypeEnum [[str_Fwd]] %
-; NO-FWD-NOT: DebugLocalVariable [[str_f]] %
+; NO-FWD-DAG: %[[#str_Fwd:]] = OpString "Fwd"
+; NO-FWD-DAG: %[[#str_f:]] = OpString "f"
+; NO-FWD-NOT: DebugTypeEnum %[[#str_Fwd]] %
+; NO-FWD-NOT: DebugLocalVariable %[[#str_f]] %
 
 define spir_func void @test() !dbg !17 {
 entry:

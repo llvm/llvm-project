@@ -52,6 +52,10 @@ build --strip=never
 # Add layering check to all projects.
 build --features=layering_check
 
+# Allow this feature to be used, still requires the cc_include_scanning feature
+# which is set in REPO.bazel and can be disabled per target
+build --cc_include_scanning
+
 # Opt out of legacy lax behavior implicitly exporting files that are rule inputs
 # with default visibility.
 # See: https://bazel.build/reference/be/functions#exports_files

@@ -12,6 +12,7 @@
 #include "AArch64SMEAttributes.h"
 #include "MCTargetDesc/AArch64AddressingModes.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/bit.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
@@ -2141,6 +2142,65 @@ static Value *stripInactiveLanes(Value *V, const Value *Pg) {
   return V;
 }
 
+// A variant of simplifyBinOp that limits simplification to only those that
+// exactly match SVE behaviour or simplify to poison.
+static Value *simplifySVEBinOp(unsigned Opcode, Value *LHS, Value *RHS,
+                               const SimplifyQuery &Q) {
+  switch (Opcode) {
+  default:
+    break;
+  case Instruction::UDiv:
+    // SVE divide-by-zero returns zero.
+    if (match(RHS, m_Zero()))
+      return RHS;
+    // x / y is undefined if y == 0.
+    if (!isKnownNonZero(RHS, Q))
+      return nullptr;
+    break;
+  case Instruction::SDiv:
+    // SVE divide-by-zero returns zero.
+    if (match(RHS, m_Zero()))
+      return RHS;
+    // x / y is undefined if y == 0.
+    // x / y is undefined if x == INT_MIN and y == -1.
+    // This is harder to reason about so just bail on non-constant operands.
+    if (!match(LHS, m_AnyIntegralConstant()) ||
+        !match(RHS, m_AnyIntegralConstant()))
+      return nullptr;
+    break;
+  case Instruction::AShr: {
+    // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width duplicating the sign bit of
+    // LHS across the whole element.
+    const APInt *ShiftAmount;
+    if (!match(RHS, m_APInt(ShiftAmount)))
+      return nullptr;
+    unsigned BitWidth = LHS->getType()->getScalarType()->getIntegerBitWidth();
+    if (ShiftAmount->uge(BitWidth))
+      RHS = ConstantInt::get(LHS->getType(), BitWidth - 1);
+    break;
+  }
+  case Instruction::LShr:
+    if (LHS == RHS)
+      return ConstantInt::get(LHS->getType(), 0);
+    [[fallthrough]];
+  case Instruction::Shl: {
+    // X shift y is poison if y is greater than or equal to the element width.
+    // However, within an SVE context all shift amounts are supported with those
+    // greater than or equal to the element width generating zero.
+    const APInt *ShiftAmount;
+    if (!match(RHS, m_APInt(ShiftAmount)))
+      return nullptr;
+    if (ShiftAmount->uge(LHS->getType()->getScalarType()->getIntegerBitWidth()))
+      return ConstantInt::get(LHS->getType(), 0);
+    break;
+  }
+  }
+
+  return simplifyBinOp(Opcode, LHS, RHS, Q);
+}
+
 static std::optional<Instruction *>
 simplifySVEIntrinsicBinOp(InstCombiner &IC, IntrinsicInst &II,
                           const SVEIntrinsicInfo &IInfo) {
@@ -2168,7 +2228,7 @@ simplifySVEIntrinsicBinOp(InstCombiner &IC, IntrinsicInst &II,
   if (auto FII = dyn_cast<FPMathOperator>(&II))
     SimpleII = simplifyBinOp(Opc, Op1, Op2, FII->getFastMathFlags(), DL);
   else
-    SimpleII = simplifyBinOp(Opc, Op1, Op2, DL);
+    SimpleII = simplifySVEBinOp(Opc, Op1, Op2, DL);
 
   // If both operands are convert.to.svbool from the same narrower predicate
   // type, try to simplify the operation at that narrower type. This is valid
@@ -3327,14 +3387,10 @@ static std::optional<Instruction *> instCombineSVESDIV(InstCombiner &IC,
   if (DivisorValue == -1)
     return std::nullopt;
   if (DivisorValue == 1)
-    IC.replaceInstUsesWith(II, Vec);
+    return IC.replaceInstUsesWith(II, Vec);
 
-  if (Divisor.isPowerOf2()) {
-    Constant *DivisorLog2 = ConstantInt::get(Int32Ty, Divisor.logBase2());
-    auto ASRD = IC.Builder.CreateIntrinsic(
-        Intrinsic::aarch64_sve_asrd, {II.getType()}, {Pred, Vec, DivisorLog2});
-    return IC.replaceInstUsesWith(II, ASRD);
-  }
+  // Handle negative power-of-two values first so SIGNED_MIN (i.e. 0x800...) is
+  // not interpreted as a positive divisor.
   if (Divisor.isNegatedPowerOf2()) {
     Divisor.negate();
     Constant *DivisorLog2 = ConstantInt::get(Int32Ty, Divisor.logBase2());
@@ -3343,6 +3399,12 @@ static std::optional<Instruction *> instCombineSVESDIV(InstCombiner &IC,
     auto NEG = IC.Builder.CreateIntrinsic(
         Intrinsic::aarch64_sve_neg, {ASRD->getType()}, {ASRD, Pred, ASRD});
     return IC.replaceInstUsesWith(II, NEG);
+  }
+  if (Divisor.isPowerOf2()) {
+    Constant *DivisorLog2 = ConstantInt::get(Int32Ty, Divisor.logBase2());
+    auto ASRD = IC.Builder.CreateIntrinsic(
+        Intrinsic::aarch64_sve_asrd, {II.getType()}, {Pred, Vec, DivisorLog2});
+    return IC.replaceInstUsesWith(II, ASRD);
   }
 
   return std::nullopt;
@@ -4893,7 +4955,7 @@ InstructionCost AArch64TTIImpl::getCFInstrCost(unsigned Opcode,
 InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
     const Instruction *I, Value *Scalar,
-    ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   assert(Ty->isVectorTy() && "This must be a vector type");
 
@@ -5017,6 +5079,8 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
       return false;
 
     if (Scalar) {
+      assert(Index < cast<FixedVectorType>(Ty)->getNumElements() &&
+             "Extract with index outside of vector");
       DenseMap<User *, unsigned> UserToExtractIdx;
       for (auto *U : Scalar->users()) {
         if (!IsUserFMulScalarTy(U))
@@ -5169,7 +5233,8 @@ AArch64TTIImpl::getBuildVectorContextHint(
 
 InstructionCost AArch64TTIImpl::getVectorInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind, unsigned Index,
-    Value *Scalar, ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+    Value *Scalar,
+    ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
     TTI::VectorInstrContext VIC) const {
   return getVectorInstrCostHelper(Opcode, Ty, CostKind, Index, nullptr, Scalar,
                                   ScalarUserAndIdx, VIC);
@@ -6568,6 +6633,108 @@ static bool shouldUnrollMultiExitLoop(Loop *L, ScalarEvolution &SE,
   return true;
 }
 
+/// Returns true if \p L consists of affine load streams (whose addresses do not
+/// depend on loaded values) that directly feed a single reduction.
+static bool isSimpleLoadStreamsIntoReductionLoop(Loop *L, ScalarEvolution &SE) {
+  assert(L->isInnermost() && L->getNumBlocks() == 1 &&
+         "Expected an innermost single-block loop");
+
+  // Currently the only header phis must be the reduction and the integer IV.
+  if (!hasNItems(L->getHeader()->phis(), 2))
+    return false;
+
+  SmallVector<LoadInst *> LIs;
+  // Collect simple load streams.
+  for (auto *BB : L->blocks()) {
+    for (auto &I : *BB) {
+      // Any memory write may create a loop-carried memory dependence with the
+      // loads.
+      if (I.mayWriteToMemory())
+        return false;
+
+      auto *LI = dyn_cast<LoadInst>(&I);
+      if (!LI)
+        continue;
+
+      if (!LI->isSimple())
+        return false;
+
+      Value *Ptr = LI->getPointerOperand();
+      assert(Ptr && "Loads must have a pointer operand");
+      const SCEV *PtrSCEV = SE.getSCEV(Ptr);
+      // Currently every load must be a stream. A load from a loop-invariant
+      // address is normally hoisted by LICM.
+      if (SE.isLoopInvariant(PtrSCEV, L))
+        return false;
+
+      auto *AR = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+      // The address must advance as an affine function of the iteration
+      // count ({Start,+,Step}<L> with invariant Start and Step), thus cheap to
+      // calculate and independent of values loaded in the loop.
+      if (!AR || !AR->isAffine())
+        return false;
+      assert(AR->getLoop() == L &&
+             "A loop-variant recurrence of an innermost loop should not "
+             "belong to another loop");
+
+      LIs.push_back(LI);
+    }
+  }
+
+  // Currently we require at least 2 load streams.
+  if (LIs.size() < 2)
+    return false;
+
+  // Find the single reduction and its accumulator update.
+  Instruction *RdxOp = nullptr;
+  for (PHINode &Phi : L->getHeader()->phis()) {
+    // Currently, the only other header phi must be an integer induction.
+    // Classify it first, as it is cheaper than trying to recognize a reduction.
+    InductionDescriptor ID;
+    if (InductionDescriptor::isInductionPHI(&Phi, L, &SE, ID)) {
+      if (ID.getKind() != InductionDescriptor::IK_IntInduction)
+        return false;
+      continue;
+    }
+
+    RecurrenceDescriptor RdxDesc;
+    if (!RecurrenceDescriptor::isReductionPHI(&Phi, L, RdxDesc,
+                                              /*DB=*/nullptr, /*AC=*/nullptr,
+                                              /*DT=*/nullptr, &SE))
+      return false;
+
+    // Only a single reduction is currently supported.
+    if (RdxOp)
+      return false;
+
+    // getReductionOpChain does not support: AnyOf, FindIV, FindLast and
+    // recurrences whose phi has uses outside the reduction chain (e.g.
+    // argmin/argmax).
+    RecurKind RK = RdxDesc.getRecurrenceKind();
+    if (RecurrenceDescriptor::isAnyOfRecurrenceKind(RK) ||
+        RecurrenceDescriptor::isFindRecurrenceKind(RK) ||
+        RdxDesc.hasUsesOutsideReductionChain())
+      return false;
+
+    SmallVector<Instruction *, 4> ReductionOpChain =
+        RdxDesc.getReductionOpChain(&Phi, L);
+    // Only a single accumulator update per iteration is currently supported.
+    if (ReductionOpChain.size() != 1)
+      return false;
+
+    RdxOp = ReductionOpChain.front();
+  }
+
+  // No reduction in the loop (e.g. both header phis are inductions).
+  if (!RdxOp)
+    return false;
+
+  // Every load stream must currently feed the accumulator update directly.
+  return all_of(LIs, [RdxOp](LoadInst *LI) {
+    return is_contained(RdxOp->operand_values(), LI);
+  });
+}
+
 /// For Apple CPUs, we want to runtime-unroll loops to make better use if the
 /// OOO engine's wide instruction window and various predictors.
 static void
@@ -6624,9 +6791,7 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
     UP.AddAdditionalAccumulators = true;
   }
 
-  // Try to unroll small, single-block loops with low budget, if they have
-  // load/store dependencies, to expose more parallel memory access streams,
-  // or if they do little work inside a block (i.e. load -> X -> store pattern).
+  // Try to unroll small, single-block loops with low budget.
   BasicBlock *Header = L->getHeader();
   BasicBlock *Latch = L->getLoopLatch();
   if (Header == Latch) {
@@ -6660,6 +6825,9 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
     if (BestUC == 1)
       return;
 
+    // Unroll small loops if they have load/store dependencies, to expose more
+    // parallel memory access streams, or if they do little work inside a block
+    // (i.e. load -> X -> store pattern).
     SmallPtrSet<Value *, 8> LoadedValuesPlus;
     SmallVector<StoreInst *> Stores;
     for (auto *BB : L->blocks()) {
@@ -6680,14 +6848,31 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
           Stores.push_back(cast<StoreInst>(&I));
       }
     }
+    bool HasLoadToStore = any_of(Stores, [&LoadedValuesPlus](StoreInst *SI) {
+      return LoadedValuesPlus.contains(SI->getOperand(0));
+    });
 
-    if (none_of(Stores, [&LoadedValuesPlus](StoreInst *SI) {
-          return LoadedValuesPlus.contains(SI->getOperand(0));
-        }))
+    // Unroll small loops with affine load streams that directly feed a single
+    // reduction, unless the reduction can be parallelized (handled above).
+    // Unrolling helps issue loads of later iterations earlier and amortizes the
+    // loop overhead, even though the reduction itself must stay a serial chain.
+    //
+    // Note that LoopVectorize currently declines interleaving (VF=1) of nested
+    // loops with an ordered scalar reduction, in contrast to this heuristic.
+    bool HasSimpleLoadStreamsIntoReduction =
+        !HasLoadToStore && !HasParellelizableReductions &&
+        isSimpleLoadStreamsIntoReductionLoop(L, SE);
+    if (!HasLoadToStore && !HasSimpleLoadStreamsIntoReduction)
       return;
 
+    // Set unroll count to 2 conservatively to avoid regressions on unknowingly
+    // low trip counts
+    if (HasSimpleLoadStreamsIntoReduction)
+      UP.DefaultUnrollRuntimeCount = 2;
+    else
+      UP.DefaultUnrollRuntimeCount = BestUC;
+
     UP.Runtime = true;
-    UP.DefaultUnrollRuntimeCount = BestUC;
     return;
   }
 
@@ -7566,27 +7751,29 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
              Mask, 3, SrcTy->getElementCount().getKnownMinValue() * 2)))
       return LT.first;
 
-    unsigned TpNumElts = Mask.size();
     unsigned LTNumElts = LT.second.getVectorNumElements();
-    unsigned NumVecs = (TpNumElts + LTNumElts - 1) / LTNumElts;
     VectorType *NTp = VectorType::get(SrcTy->getScalarType(),
                                       LT.second.getVectorElementCount());
     InstructionCost Cost;
-    std::map<std::tuple<unsigned, unsigned, SmallVector<int>>, InstructionCost>
-        PreviousCosts;
-    for (unsigned N = 0; N < NumVecs; N++) {
-      SmallVector<int> NMask;
-      // Split the existing mask into chunks of size LTNumElts. Track the source
-      // sub-vectors to ensure the result has at most 2 inputs.
+    SmallDenseSet<ArrayRef<int>> SeenMasks;
+    SmallVector<int> NMask;
+    NMask.reserve(LTNumElts);
+    while (!Mask.empty()) {
+      ArrayRef<int> SubMask = Mask.take_front(LTNumElts);
+      Mask = Mask.drop_front(SubMask.size());
+      // Compare original lane indices so every source register is represented.
+      // A short final chunk is implicitly padded with poison.
+      while (!SubMask.empty() && SubMask.back() == PoisonMaskElem)
+        SubMask = SubMask.drop_back();
+      if (SubMask.empty() || !SeenMasks.insert(SubMask).second)
+        continue;
+
+      NMask.assign(SubMask.begin(), SubMask.end());
       unsigned Source1 = -1U, Source2 = -1U;
       unsigned NumSources = 0;
-      for (unsigned E = 0; E < LTNumElts; E++) {
-        int MaskElt = (N * LTNumElts + E < TpNumElts) ? Mask[N * LTNumElts + E]
-                                                      : PoisonMaskElem;
-        if (MaskElt < 0) {
-          NMask.push_back(PoisonMaskElem);
+      for (int &MaskElt : NMask) {
+        if (MaskElt < 0)
           continue;
-        }
 
         // Calculate which source from the input this comes from and whether it
         // is new to us.
@@ -7597,40 +7784,26 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
         } else if (NumSources == 1 && Source != Source1) {
           Source2 = Source;
           NumSources = 2;
-        } else if (NumSources >= 2 && Source != Source1 && Source != Source2) {
-          NumSources++;
+        } else if (Source != Source1 && Source != Source2) {
+          NumSources = 3;
+          break;
         }
 
-        // Add to the new mask. For the NumSources>2 case these are not correct,
-        // but are only used for the modular lane number.
-        if (Source == Source1)
-          NMask.push_back(MaskElt % LTNumElts);
-        else if (Source == Source2)
-          NMask.push_back(MaskElt % LTNumElts + LTNumElts);
-        else
-          NMask.push_back(MaskElt % LTNumElts);
+        MaskElt %= LTNumElts;
+        if (Source == Source2)
+          MaskElt += LTNumElts;
       }
-      // Check if we have already generated this sub-shuffle, which means we
-      // will have already generated the output. For example a <16 x i32> splat
-      // will be the same sub-splat 4 times, which only needs to be generated
-      // once and reused.
-      auto Result =
-          PreviousCosts.insert({std::make_tuple(Source1, Source2, NMask), 0});
-      // Check if it was already in the map (already costed).
-      if (!Result.second)
-        continue;
       // If the sub-mask has at most 2 input sub-vectors then re-cost it using
       // getShuffleCost. If not then cost it using the worst case as the number
       // of element moves into a new vector.
-      InstructionCost NCost =
-          NumSources <= 2
-              ? getShuffleCost(NumSources <= 1 ? TTI::SK_PermuteSingleSrc
-                                               : TTI::SK_PermuteTwoSrc,
-                               NTp, NTp, CostKind, NMask, 0, nullptr, Args,
-                               CtxI)
-              : LTNumElts;
-      Result.first->second = NCost;
-      Cost += NCost;
+      if (NumSources > 2) {
+        Cost += LTNumElts;
+        continue;
+      }
+      NMask.resize(LTNumElts, PoisonMaskElem);
+      Cost += getShuffleCost(NumSources <= 1 ? TTI::SK_PermuteSingleSrc
+                                             : TTI::SK_PermuteTwoSrc,
+                             NTp, NTp, CostKind, NMask, 0, nullptr, Args, CtxI);
     }
     return Cost;
   }
@@ -7720,6 +7893,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   // Check for other shuffles that are not SK_ kinds but we have native
   // instructions for, for example ZIP and UZP.
   unsigned Unused;
+  bool UnusedRev;
   if (LT.second.isFixedLengthVector() &&
       LT.second.getVectorNumElements() == Mask.size() &&
       (Kind == TTI::SK_PermuteTwoSrc || Kind == TTI::SK_PermuteSingleSrc ||
@@ -7736,6 +7910,9 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
                  LT.second.getVectorNumElements(), 32) ||
        isREVMask(Mask, LT.second.getScalarSizeInBits(),
                  LT.second.getVectorNumElements(), 64) ||
+       ((LT.second.is64BitVector() || LT.second.is128BitVector()) &&
+        (isEXTMask(Mask, LT.second.getVectorNumElements(), UnusedRev, Unused) ||
+         isSingletonEXTMask(Mask, LT.second.getVectorNumElements(), Unused))) ||
        // Check for non-zero lane splats
        all_of(drop_begin(Mask),
               [&Mask](int M) { return M < 0 || M == Mask[0]; })))
@@ -8017,22 +8194,23 @@ AArch64TTIImpl::getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,
   return InstructionCost::getInvalid();
 }
 
-bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(
-    const Instruction *I) const {
+bool AArch64TTIImpl::shouldTreatInstructionLikeSelect(const Instruction *I,
+                                                      bool IsLeader) const {
   if (ST->getCLOpts().enable_aarch64_or_like_select) {
     // For the binary operators (e.g. or) we need to be more careful than
     // selects, here we only transform them if they are already at a natural
     // break point in the code - the end of a block with an unconditional
-    // terminator.
+    // terminator - or join a group that is converted anyway.
     if (I->getOpcode() == Instruction::Or &&
-        isa<UncondBrInst>(I->getNextNode()))
+        (!IsLeader || isa<UncondBrInst>(I->getNextNode())))
       return true;
 
     if (I->getOpcode() == Instruction::Add ||
-        I->getOpcode() == Instruction::Sub)
+        I->getOpcode() == Instruction::Sub ||
+        I->getOpcode() == Instruction::GetElementPtr)
       return true;
   }
-  return BaseT::shouldTreatInstructionLikeSelect(I);
+  return BaseT::shouldTreatInstructionLikeSelect(I, IsLeader);
 }
 
 bool AArch64TTIImpl::isLSRCostLess(

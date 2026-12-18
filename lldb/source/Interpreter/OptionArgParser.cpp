@@ -253,7 +253,7 @@ OptionArgParser::DoToAddress(const ExecutionContext *exe_ctx, llvm::StringRef s,
       *error_ptr = Status::FromErrorStringWithFormat(
           "address expression \"%s\" resulted in a value whose type "
           "can't be converted to an address: %s",
-          s.str().c_str(), valobj_sp->GetTypeName().GetCString());
+          s.str().c_str(), valobj_sp->GetTypeName().c_str());
     return {};
   }
 

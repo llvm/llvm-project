@@ -166,11 +166,9 @@ define i32 @fptoui_i32(double %a) #0 {
 ; MIPS32R6-NEXT:    mthc1 $1, $f0
 ; MIPS32R6-NEXT:    cmp.slt.d $f1, $f12, $f0
 ; MIPS32R6-NEXT:    mfc1 $1, $f1
-; MIPS32R6-NEXT:    mtc1 $zero, $f2
-; MIPS32R6-NEXT:    mthc1 $zero, $f2
-; MIPS32R6-NEXT:    sel.d $f1, $f0, $f2
+; MIPS32R6-NEXT:    seleqz.d $f0, $f0, $f1
 ; MIPS32R6-NEXT:    lui $2, 32768
-; MIPS32R6-NEXT:    sub.d $f0, $f12, $f1
+; MIPS32R6-NEXT:    sub.d $f0, $f12, $f0
 ; MIPS32R6-NEXT:    trunc.w.d $f0, $f0
 ; MIPS32R6-NEXT:    mfc1 $3, $f0
 ; MIPS32R6-NEXT:    seleqz $1, $2, $1
