@@ -167,10 +167,11 @@ public:
 
   // Members above are frequently accessed and fit in a cache line.
 
-  StringRef name;
+  StringRef nameData;
   uint32_t entsize;
 
-  void setName(StringRef s) { name = s; }
+  StringRef name() const { return nameData; }
+  void setName(StringRef s) { nameData = s; }
 
   // Getter when the dynamic type is ObjFile.
   ObjFile *getFile() const;
@@ -466,7 +467,7 @@ inline bool isStaticRelSecType(uint32_t type) {
 
 inline bool isDebugSection(const InputSection &sec) {
   return (sec.flags & llvm::ELF::SHF_ALLOC) == 0 &&
-         sec.name.starts_with(".debug");
+         sec.name().starts_with(".debug");
 }
 
 std::string toStr(elf::Ctx &, const elf::InputSection *);

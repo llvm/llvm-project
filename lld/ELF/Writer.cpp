@@ -1057,7 +1057,7 @@ static void maybeShuffle(Ctx &ctx, DenseMap<const InputSection *, int> &order) {
   for (const auto &patAndSeed : ctx.arg.shuffleSections) {
     matched.clear();
     for (InputSection *sec : sections)
-      if (patAndSeed.first.match(sec->name))
+      if (patAndSeed.first.match(sec->name()))
         matched.push_back(sec);
     const uint32_t seed = patAndSeed.second;
     if (seed == UINT32_MAX) {
@@ -1072,7 +1072,7 @@ static void maybeShuffle(Ctx &ctx, DenseMap<const InputSection *, int> &order) {
     }
     size_t i = 0;
     for (InputSection *&sec : sections)
-      if (patAndSeed.first.match(sec->name))
+      if (patAndSeed.first.match(sec->name()))
         sec = matched[i++];
   }
 
@@ -1475,7 +1475,7 @@ void Writer::resolveShfLinkOrder() {
 
 static void finalizeSynthetic(Ctx &ctx, SyntheticSection *sec) {
   if (sec && sec->isNeeded() && sec->getParent()) {
-    llvm::TimeTraceScope timeScope("Finalize synthetic sections", sec->name);
+    llvm::TimeTraceScope timeScope("Finalize synthetic sections", sec->name());
     sec->finalizeContents();
   }
 }

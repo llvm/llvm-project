@@ -217,7 +217,7 @@ static bool isReserved(InputSection *sec) {
     // Support SHT_PROGBITS .init_array (https://golang.org/issue/50295) and
     // .init_array.N (https://github.com/rust-lang/rust/issues/92181) for a
     // while.
-    StringRef s = sec->name;
+    StringRef s = sec->name();
     return s == ".init" || s == ".fini" || s.starts_with(".init_array") ||
            s == ".jcr" || s.starts_with(".ctors") || s.starts_with(".dtors");
   }
@@ -427,13 +427,13 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
     } else if (ctx.script->shouldKeep(sec)) {
       enqueue(sec, /*offset=*/0, /*sym=*/nullptr,
               {std::nullopt, "KEEP in linker script"});
-    } else if ((!ctx.arg.zStartStopGC || sec->name.starts_with("__libc_")) &&
-               isValidCIdentifier(sec->name)) {
+    } else if ((!ctx.arg.zStartStopGC || sec->name().starts_with("__libc_")) &&
+               isValidCIdentifier(sec->name())) {
       // As a workaround for glibc libc.a before 2.34
       // (https://sourceware.org/PR27492), retain __libc_atexit and similar
       // sections regardless of zStartStopGC.
-      cNamedSections[ctx.saver.save("__start_" + sec->name)].push_back(sec);
-      cNamedSections[ctx.saver.save("__stop_" + sec->name)].push_back(sec);
+      cNamedSections[ctx.saver.save("__start_" + sec->name())].push_back(sec);
+      cNamedSections[ctx.saver.save("__stop_" + sec->name())].push_back(sec);
     }
   }
 

@@ -1037,7 +1037,7 @@ void ObjFile::initializeSections() {
       // is acceptable because section merging is optional.
       if (auto *ms = dyn_cast<MergeInputSection>(s)) {
         s = makeThreadLocal<InputSection>(
-            ms->file, ms->name, ms->type, ms->flags, ms->addralign(),
+            ms->file, ms->name(), ms->type, ms->flags, ms->addralign(),
             ms->entsize, ms->contentMaybeDecompress());
         s->shndx = info;
         sections[info] = s;
@@ -1085,7 +1085,7 @@ void ObjFile::initializeSections() {
     addDependent(sec.sh_link, isec);
     if (!linkSec->isDirectToOS())
       ErrAlways(ctx)
-          << "a section " << isec->name
+          << "a section " << isec->name()
           << " with SHF_LINK_ORDER should not refer a non-regular section: "
           << linkSec;
   }
@@ -1181,7 +1181,7 @@ static void readGnuProperty(Ctx &ctx, const InputSection &sec, ObjFile &f) {
   ArrayRef<uint8_t> data = sec.content();
   auto err = [&](const uint8_t *place) -> ELFSyncStream {
     auto diag = Err(ctx);
-    diag << sec.file << ":(" << sec.name << "+0x"
+    diag << sec.file << ":(" << sec.name() << "+0x"
          << Twine::utohexstr(place - sec.content().data()) << "): ";
     return diag;
   };

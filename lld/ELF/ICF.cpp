@@ -159,8 +159,8 @@ static bool isEligible(InputSection *s) {
 
   // Don't merge writable sections. .data.rel.ro sections are marked as writable
   // but are semantically read-only.
-  if ((s->flags & SHF_WRITE) && s->name != ".data.rel.ro" &&
-      !s->name.starts_with(".data.rel.ro."))
+  if ((s->flags & SHF_WRITE) && s->name() != ".data.rel.ro" &&
+      !s->name().starts_with(".data.rel.ro."))
     return false;
 
   // SHF_LINK_ORDER sections are ICF'd as a unit with their dependent sections,
@@ -176,13 +176,13 @@ static bool isEligible(InputSection *s) {
 
   // .init and .fini contains instructions that must be executed to initialize
   // and finalize the process. They cannot and should not be merged.
-  if (s->name == ".init" || s->name == ".fini")
+  if (s->name() == ".init" || s->name() == ".fini")
     return false;
 
   // A user program may enumerate sections named with a C identifier using
   // __start_* and __stop_* symbols. We cannot ICF any such sections because
   // that could change program semantics.
-  if (isValidCIdentifier(s->name))
+  if (isValidCIdentifier(s->name()))
     return false;
 
   return true;
