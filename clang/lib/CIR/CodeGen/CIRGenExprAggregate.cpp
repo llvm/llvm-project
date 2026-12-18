@@ -1403,8 +1403,13 @@ void CIRGenFunction::emitAggregateCopy(LValue dest, LValue src, QualType ty,
     }
   }
 
-  assert(!cir::MissingFeatures::cudaSupport());
+  if (getLangOpts().CUDAIsDevice && ty->isCUDADeviceBuiltinSurfaceType()) {
+    if (getTargetHooks().emitCUDADeviceBuiltinSurfaceDeviceCopy(*this, dest,
+                                                                src))
+      return;
+  }
 
+  assert(!cir::MissingFeatures::cudaSupport());
   // Aggregate assignment turns into llvm.memcpy.  This is almost valid per
   // C99 6.5.16.1p3, which states "If the value being stored in an object is
   // read from another object that overlaps in anyway the storage of the first

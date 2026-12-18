@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "../ABIInfo.h"
+#include "../CIRGenFunction.h"
 #include "../CIRGenModule.h"
 #include "../TargetInfo.h"
 
@@ -115,6 +116,38 @@ public:
 
   mlir::Type getCUDADeviceBuiltinSurfaceDeviceType() const override {
     return cir::CUDADeviceSurfaceType::get(&getABIInfo().cgt.getMLIRContext());
+  }
+
+  bool
+  emitCUDADeviceBuiltinSurfaceDeviceCopy(CIRGenFunction &cgf,
+                                         const LValue &dest,
+                                         const LValue &src) const override {
+    Address destPtr = dest.getAddress();
+    Address srcPtr = src.getAddress();
+
+    if (!mlir::isa<cir::CUDADeviceSurfaceType>(srcPtr.getElementType()))
+      return false;
+
+    mlir::Location loc = srcPtr.getPointer().getLoc();
+
+    // Look through address space casts to identify global surfaces.
+    mlir::Value ptr = srcPtr.getPointer();
+    while (auto castOp = ptr.getDefiningOp<cir::CastOp>()) {
+      if (castOp.getKind() != cir::CastKind::address_space)
+        break;
+      ptr = castOp.getSrc();
+    }
+
+    // Global surfaces require target-specific handle extraction.
+    if (ptr.getDefiningOp<cir::GetGlobalOp>()) {
+      cgf.cgm.errorNYI(loc, "CUDA device global surface copy");
+      return true;
+    }
+
+    CIRGenBuilderTy &builder = cgf.cgm.getBuilder();
+    mlir::Value handle = builder.createLoad(loc, srcPtr, src.isVolatile());
+    builder.createStore(loc, handle, destPtr, dest.isVolatile());
+    return true;
   }
 
   mlir::Type getCUDADeviceBuiltinTextureDeviceType() const override {
