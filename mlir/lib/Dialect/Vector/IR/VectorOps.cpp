@@ -8468,26 +8468,12 @@ LogicalResult MaskOp::fold(FoldAdaptor adaptor,
   if (maskFormat != MaskFormat::AllTrue)
     return failure();
 
-  // Only fold when the region is in the verified form: exactly one maskable
-  // operation and a yield. Progressive lowering may temporarily insert helper
-  // ops into the region; getMaskableOp() would then return the wrong op and
-  // produce a fold-result count that does not match this op's results.
-  Block *block = getMaskBlock();
-  if (block->getOperations().size() != 2)
-    return failure();
-
   // Move maskable operation outside of the `vector.mask` region.
   // If there is no maskable op (empty body), the fold cannot proceed; the
   // canonicalizer handles this case instead.
   Operation *maskableOp = getMaskableOp();
-  if (!maskableOp || !isa<MaskableOpInterface>(maskableOp))
+  if (!maskableOp)
     return failure();
-
-  // Keep fold results consistent with this op's result count. Mismatches abort
-  // in checkFoldResultTypes under assertions-enabled builds.
-  if (maskableOp->getNumResults() != getNumResults())
-    return failure();
-
   maskableOp->dropAllUses();
   maskableOp->moveBefore(getOperation());
 
