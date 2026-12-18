@@ -1,6 +1,8 @@
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%S/Inputs/coro-presplit-massage-VII.prof -sample-profile-coro-massage -S | FileCheck %s
 ; RUN: llvm-profdata merge --sample --extbinary %S/Inputs/coro-presplit-massage-VII.prof -o %t.extbinary.afdo
 ; RUN: opt < %s -passes=sample-profile -sample-profile-file=%t.extbinary.afdo -sample-profile-coro-massage -S | FileCheck %s
+; RUN: llvm-profdata merge --sample --extbinary --use-md5 %S/Inputs/coro-presplit-massage-VII.prof -o %t.md5.afdo
+; RUN: opt < %s -passes=sample-profile -sample-profile-file=%t.md5.afdo -sample-profile-coro-massage -S | FileCheck %s
 
 ; Test 7: The ramp is inlined into its caller in the profiled binary, so the
 ; ramp samples are under the caller, not at the top level. The loader cannot

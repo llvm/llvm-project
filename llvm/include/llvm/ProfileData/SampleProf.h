@@ -1355,7 +1355,7 @@ public:
     // "_Zfoo.llvm.xxxx.cleanup". Remove the ".llvm." suffix after stripping all
     // the coroutine suffixes to avoid pseudo probe mismatch.
     const SmallVector<StringRef, 4> CoroSuffixes{".cleanup", ".destroy",
-                                                 ".resume", LLVMSuffix};
+                                                 CoroResumeSuffix, LLVMSuffix};
     return getCanonicalFnName(FnName, CoroSuffixes, Attr);
   }
 

@@ -417,8 +417,6 @@ protected:
 
   const FunctionSamples *CoroResumeSamples = nullptr;
 
-  bool IsAdaptingPresplitCoro = false;
-
 private:
   const char *getAnnotatedRemarkPassName() const {
     return AnnotatedPassName.c_str();
@@ -494,7 +492,7 @@ ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
   if (FunctionSamples::ProfileIsProbeBased)
     return getProbeWeight(Inst);
 
-  if (IsAdaptingPresplitCoro) {
+  if (SyntheticCoroSamples.has_value()) {
     // For llvm.coro.await.suspend.{void,bool,handle}, return the measured
     // wrapper samples when present (> 0), and leave unknown otherwise.
     const auto *CB = dyn_cast<CallBase>(&Inst);
@@ -577,6 +575,10 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
     CoroRampSamples = findOutlineFunctionSamples(F);
   CoroResumeSamples =
       lookupCoroCloneSamples(F, FunctionSamples::CoroResumeSuffix);
+  // Under -salvage-unused-profile, fuzzy matching can map both the ramp and
+  // .resume to the same profile. Keep only .resume so it is not merged twice.
+  if (CoroRampSamples && CoroRampSamples == CoroResumeSamples)
+    CoroRampSamples = nullptr;
 
   bool HasRampProfile = CoroRampSamples && !CoroRampSamples->empty();
   bool HasResumeProfile = CoroResumeSamples && !CoroResumeSamples->empty();
@@ -606,11 +608,6 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
     CoroSamples.setFunction(
         getRepInFormat(FunctionSamples::getCanonicalFnName(F)));
   }
-
-  // Return the coroutine profile. The caller sets Samples to it. Set
-  // IsAdaptingPresplitCoro so that getInstWeight applies the coroutine rules
-  // to this function.
-  IsAdaptingPresplitCoro = true;
 
   if (!CoroResumeSamples)
     return &CoroSamples;
@@ -642,7 +639,6 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
   // above. There is nothing to use, so keep the entry count unknown.
   if (CoroSamples.empty()) {
     SyntheticCoroSamples.reset();
-    IsAdaptingPresplitCoro = false;
     return nullptr;
   }
 
@@ -2307,7 +2303,6 @@ bool SampleProfileLoader::runOnFunction(Function &F,
   SyntheticCoroSamples.reset();
   CoroRampSamples = nullptr;
   CoroResumeSamples = nullptr;
-  IsAdaptingPresplitCoro = false;
   // By default the entry count is initialized to -1, which will be treated
   // conservatively by getEntryCount as the same as unknown (None). This is
   // to avoid newly added code to be treated as cold. If we have samples
