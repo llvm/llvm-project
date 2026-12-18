@@ -1501,6 +1501,55 @@ define i8 @ucmp_sdiv_common_no_exact(i8 %a, i8 %b) {
   ret i8 %r
 }
 
+; scmp(x, 0) --> sext x when an assume on (x + C) bounds x to {-1, 0, 1}.
+define i64 @scmp_zero_assume_offset(i32 %x) {
+; CHECK-LABEL: define i64 @scmp_zero_assume_offset(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[OFFSET:%.*]] = add i32 [[X]], 1
+; CHECK-NEXT:    [[RANGE:%.*]] = icmp ult i32 [[OFFSET]], 3
+; CHECK-NEXT:    call void @llvm.assume(i1 [[RANGE]])
+; CHECK-NEXT:    [[R:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %offset = add i32 %x, 1
+  %range = icmp ult i32 %offset, 3
+  call void @llvm.assume(i1 %range)
+  %r = call i64 @llvm.scmp.i64.i32(i32 %x, i32 0)
+  ret i64 %r
+}
+
+; Negative test: x is in [-1, 3), which includes 2.
+define i64 @scmp_zero_assume_offset_range_too_wide(i32 %x) {
+; CHECK-LABEL: define i64 @scmp_zero_assume_offset_range_too_wide(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[OFFSET:%.*]] = add i32 [[X]], 1
+; CHECK-NEXT:    [[RANGE:%.*]] = icmp ult i32 [[OFFSET]], 4
+; CHECK-NEXT:    call void @llvm.assume(i1 [[RANGE]])
+; CHECK-NEXT:    [[R:%.*]] = call i64 @llvm.scmp.i64.i32(i32 [[X]], i32 0)
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %offset = add i32 %x, 1
+  %range = icmp ult i32 %offset, 4
+  call void @llvm.assume(i1 %range)
+  %r = call i64 @llvm.scmp.i64.i32(i32 %x, i32 0)
+  ret i64 %r
+}
+
+; The offset is an unrelated value, so nothing is known about x.
+define i64 @scmp_zero_assume_offset_unrelated(i32 %x, i32 %y) {
+; CHECK-LABEL: define i64 @scmp_zero_assume_offset_unrelated(
+; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[OFFSET:%.*]] = add i32 [[Y]], 1
+; CHECK-NEXT:    [[RANGE:%.*]] = icmp ult i32 [[OFFSET]], 3
+; CHECK-NEXT:    call void @llvm.assume(i1 [[RANGE]])
+; CHECK-NEXT:    [[R:%.*]] = call i64 @llvm.scmp.i64.i32(i32 [[X]], i32 0)
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %offset = add i32 %y, 1
+  %range = icmp ult i32 %offset, 3
+  call void @llvm.assume(i1 %range)
+  %r = call i64 @llvm.scmp.i64.i32(i32 %x, i32 0)
+  ret i64 %r
 define i1 @scmp_zero_and_signbit(i32 %x, i32 %y) {
 ; CHECK-LABEL: define i1 @scmp_zero_and_signbit(
 ; CHECK-SAME: i32 [[X:%.*]], i32 [[Y:%.*]]) {
