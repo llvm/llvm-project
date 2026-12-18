@@ -923,8 +923,8 @@ private:
     B->appendAutomaticObjDtor(VD, S, cfg->getBumpVectorContext());
   }
 
-  void appendCleanupFunction(CFGBlock *B, VarDecl *VD) {
-    B->appendCleanupFunction(VD, cfg->getBumpVectorContext());
+  void appendCleanupFunction(CFGBlock *B, VarDecl *VD, Stmt *S) {
+    B->appendCleanupFunction(VD, S, cfg->getBumpVectorContext());
   }
 
   void appendLifetimeEnds(CFGBlock *B, VarDecl *VD, Stmt *S) {
@@ -1983,7 +1983,8 @@ void CFGBuilder::addAutomaticObjHandling(LocalScope::const_iterator B,
 
 /// Add CFG elements corresponding to call destructor and end of lifetime
 /// of all automatic variables with trivial and non-trivial destructors in
-/// range [B, E). This includes AutomaticObjectDtor and LifetimeEnds elements.
+/// range [B, E). This includes AutomaticObjectDtor, CleanupFunction, and
+/// LifetimeEnds elements.
 void CFGBuilder::addAutomaticObjDestruction(
     llvm::iterator_range<LocalScope::const_iterator> R, Stmt *S) {
   if (!BuildOpts.AddImplicitDtors && !BuildOpts.AddLifetime)
@@ -2014,13 +2015,13 @@ void CFGBuilder::addAutomaticObjDestruction(
 
     // LifetimeEnds is emitted for every variable leaving the scope in
     // reverse order of declaration, covering automatic objects with
-    // non-trivial destructors and trivial objects.
+    // non-trivial destructors/cleanup functions and trivial objects.
     if (BuildOpts.AddLifetime)
       appendLifetimeEnds(Block, VD, S);
     if (BuildOpts.AddImplicitDtors && !hasTrivialDestructor(VD))
       appendAutomaticObjDtor(Block, VD, S);
     if (VD->hasAttr<CleanupAttr>())
-      appendCleanupFunction(Block, VD);
+      appendCleanupFunction(Block, VD, S);
   }
 }
 
