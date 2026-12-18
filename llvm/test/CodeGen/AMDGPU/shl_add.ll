@@ -21,10 +21,16 @@ define amdgpu_ps float @shl_add(i32 %a, i32 %b, i32 %c) {
 ; GFX9-NEXT:    v_lshl_add_u32 v0, v0, v1, v2
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: shl_add:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_lshl_add_u32 v0, v0, v1, v2
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: shl_add:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_lshl_add_u32 v0, v0, v1, v2
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: shl_add:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_lshl_add_u32 v0, v0, v1, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-O0-LABEL: shl_add:
 ; GFX9-O0:       ; %bb.0:
@@ -58,6 +64,7 @@ define amdgpu_ps float @shl_add_vgpr_a(i32 %a, i32 inreg %b, i32 inreg %c) {
 ; GFX11-LABEL: shl_add_vgpr_a:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_lshl_add_u32 v0, v0, s0, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-O0-LABEL: shl_add_vgpr_a:
@@ -83,10 +90,16 @@ define amdgpu_ps float @shl_add_vgpr_all(i32 %a, i32 %b, i32 %c) {
 ; GFX9-NEXT:    v_lshl_add_u32 v0, v0, v1, v2
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: shl_add_vgpr_all:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_lshl_add_u32 v0, v0, v1, v2
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: shl_add_vgpr_all:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_lshl_add_u32 v0, v0, v1, v2
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: shl_add_vgpr_all:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_lshl_add_u32 v0, v0, v1, v2
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-O0-LABEL: shl_add_vgpr_all:
 ; GFX9-O0:       ; %bb.0:
@@ -118,6 +131,7 @@ define amdgpu_ps float @shl_add_vgpr_ab(i32 %a, i32 %b, i32 inreg %c) {
 ; GFX11-LABEL: shl_add_vgpr_ab:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    v_lshl_add_u32 v0, v0, v1, s0
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-O0-LABEL: shl_add_vgpr_ab:
@@ -142,10 +156,16 @@ define amdgpu_ps float @shl_add_vgpr_const(i32 %a, i32 %b) {
 ; GFX9-NEXT:    v_lshl_add_u32 v0, v0, 3, v1
 ; GFX9-NEXT:    ; return to shader part epilog
 ;
-; GFX10P-LABEL: shl_add_vgpr_const:
-; GFX10P:       ; %bb.0:
-; GFX10P-NEXT:    v_lshl_add_u32 v0, v0, 3, v1
-; GFX10P-NEXT:    ; return to shader part epilog
+; GFX10-LABEL: shl_add_vgpr_const:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_lshl_add_u32 v0, v0, 3, v1
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: shl_add_vgpr_const:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_lshl_add_u32 v0, v0, 3, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
 ;
 ; GFX9-O0-LABEL: shl_add_vgpr_const:
 ; GFX9-O0:       ; %bb.0:

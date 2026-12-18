@@ -48,6 +48,19 @@ public:
 
 FunctionPass *createLoongArchDeadRegisterDefinitionsLegacyPass();
 
+class LoongArchFoldMemOffsetPass
+    : public OptionalPassInfoMixin<LoongArchFoldMemOffsetPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
+};
+
+FunctionPass *createLoongArchFoldMemOffsetLegacyPass();
+
 class LoongArchExpandAtomicPseudoPass
     : public RequiredPassInfoMixin<LoongArchExpandAtomicPseudoPass> {
 public:
@@ -123,9 +136,24 @@ public:
 };
 
 FunctionPass *createLoongArchLateBranchOptLegacyPass();
+
+class LoongArchPostRAFoldLoadOffsetPass
+    : public OptionalPassInfoMixin<LoongArchPostRAFoldLoadOffsetPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+FunctionPass *createLoongArchPostRAFoldLoadOffsetLegacyPass();
+
 void initializeLoongArchAsmPrinterPass(PassRegistry &);
 void initializeLoongArchDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeLoongArchDeadRegisterDefinitionsLegacyPass(PassRegistry &);
+void initializeLoongArchFoldMemOffsetLegacyPass(PassRegistry &);
 void initializeLoongArchExpandAtomicPseudoLegacyPass(PassRegistry &);
 void initializeLoongArchMemoryBarrierOptLegacyPass(PassRegistry &);
 void initializeLoongArchMergeBaseOffsetLegacyPass(PassRegistry &);
@@ -133,6 +161,7 @@ void initializeLoongArchOptWInstrsLegacyPass(PassRegistry &);
 void initializeLoongArchPreRAExpandPseudoLegacyPass(PassRegistry &);
 void initializeLoongArchExpandPseudoLegacyPass(PassRegistry &);
 void initializeLoongArchLateBranchOptLegacyPass(PassRegistry &);
+void initializeLoongArchPostRAFoldLoadOffsetLegacyPass(PassRegistry &);
 } // end namespace llvm
 
 #endif // LLVM_LIB_TARGET_LOONGARCH_LOONGARCH_H

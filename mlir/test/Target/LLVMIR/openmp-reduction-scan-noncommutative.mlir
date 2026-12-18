@@ -75,7 +75,7 @@ llvm.mlir.global internal @_QFEb() {addr_space = 0 : i32} : !llvm.array<100 x i3
 // (first operand) and buffer[1] is the incoming value (second operand).
 //CHECK: omp.scan.seed:
 //CHECK:   %[[OBUFF:.+]] = load ptr, ptr %{{.*}}, align 8
-//CHECK:   %[[OELEMPTR:.+]] = getelementptr inbounds i32, ptr %[[OBUFF]], i32 1
+//CHECK:   %[[OELEMPTR:.+]] = getelementptr inbounds i8, ptr %[[OBUFF]], i64 4
 //CHECK:   %[[OORIG:.+]] = load i32, ptr %{{.*}}, align 4
 //CHECK:   %[[OELEM:.+]] = load i32, ptr %[[OELEMPTR]], align 4
 //CHECK:   %[[OCOMB:.+]] = sub i32 %[[OORIG]], %[[OELEM]]
@@ -86,9 +86,11 @@ llvm.mlir.global internal @_QFEb() {addr_space = 0 : i32} : !llvm.array<100 x i3
 // the incoming value (second operand). buffer[i] (the later slot) is updated.
 //CHECK: omp.inner.log.scan.body:
 //CHECK:   %[[IND1:.+]] = add i32 %{{.*}}, 1
-//CHECK:   %[[IND1PTR:.+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 %[[IND1]]
+//CHECK:   %[[IND1EXT:.+]] = sext i32 %[[IND1]] to i64
+//CHECK:   %[[IND1PTR:.+]] = getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[IND1EXT]]
 //CHECK:   %[[IND2:.+]] = sub nuw i32 %[[IND1]], %{{.*}}
-//CHECK:   %[[IND2PTR:.+]] = getelementptr inbounds i32, ptr %{{.*}}, i32 %[[IND2]]
+//CHECK:   %[[IND2EXT:.+]] = sext i32 %[[IND2]] to i64
+//CHECK:   %[[IND2PTR:.+]] = getelementptr inbounds [4 x i8], ptr %{{.*}}, i64 %[[IND2EXT]]
 //CHECK:   %[[IND1VAL:.+]] = load i32, ptr %[[IND1PTR]], align 4
 //CHECK:   %[[IND2VAL:.+]] = load i32, ptr %[[IND2PTR]], align 4
 //CHECK:   %[[REDVAL:.+]] = sub i32 %[[IND2VAL]], %[[IND1VAL]]

@@ -42,7 +42,7 @@ CSKYTargetMachine::CSKYTargetMachine(const Target &T, const Triple &TT,
                                      std::optional<CodeModel::Model> CM,
                                      CodeGenOptLevel OL, bool JIT)
     : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
-                               RM.value_or(Reloc::Static),
+                               RM ? *RM : TT.getDefaultRelocModel(),
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
       TLOF(std::make_unique<CSKYELFTargetObjectFile>()) {
   initAsmInfo();
@@ -120,7 +120,7 @@ void CSKYPassConfig::addIRPasses() {
 }
 
 bool CSKYPassConfig::addInstSelector() {
-  addPass(createCSKYISelDag(getCSKYTargetMachine(), getOptLevel()));
+  addPass(createCSKYISelDagLegacyPass(getCSKYTargetMachine(), getOptLevel()));
 
   return false;
 }
