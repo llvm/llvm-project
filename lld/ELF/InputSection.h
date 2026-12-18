@@ -108,8 +108,16 @@ public:
 
   uint64_t size;
 
-  // Offset in the output section, set by assignAddresses.
-  uint64_t outSecOff = 0;
+  union {
+    // Offset in the output section, set by assignAddresses.
+    uint64_t outSecOff = 0;
+
+    // Used by ICF, which runs before assignAddresses.
+    uint32_t eqClass[2];
+
+    // If `folded`, the section that ICF kept. See repl().
+    InputSection *keptSec;
+  };
 
   mutable const uint8_t *content_;
 
@@ -146,6 +154,10 @@ public:
 
   LLVM_PREFERRED_TYPE(bool)
   mutable uint8_t compressed : 1;
+
+  // Whether ICF folded this section into `keptSec`.
+  LLVM_PREFERRED_TYPE(bool)
+  uint8_t folded : 1;
 
   // log2 of sh_addralign.
   uint8_t p2align;
@@ -297,12 +309,8 @@ public:
   template <unsigned bits> void relocateNonAlloc(Ctx &, uint8_t *buf);
   template <class ELFT> void relocate(Ctx &, uint8_t *buf, uint8_t *bufEnd);
 
-  // Points to the canonical section. If ICF folds two sections, repl pointer of
-  // one section points to the other.
-  InputSection *repl = this;
-
-  // Used by ICF.
-  uint32_t eqClass[2] = {0, 0};
+  // The canonical section: the section that ICF kept, or this one.
+  InputSection *repl() { return folded ? keptSec : this; }
 
   // Called by ICF to merge two input sections.
   void replace(InputSection *other);
@@ -446,7 +454,7 @@ public:
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 144, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 128, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {
