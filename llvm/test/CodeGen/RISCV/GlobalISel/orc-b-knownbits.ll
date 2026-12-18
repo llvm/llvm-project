@@ -11,14 +11,12 @@ define i32 @known_zero(i32 %x) {
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    zext.b a0, a0
 ; RV32-NEXT:    orc.b a0, a0
-; RV32-NEXT:    zext.b a0, a0
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: known_zero:
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    zext.b a0, a0
 ; RV64-NEXT:    orc.b a0, a0
-; RV64-NEXT:    zext.b a0, a0
 ; RV64-NEXT:    ret
 ;
 ; RV32-O0-LABEL: known_zero:
@@ -43,20 +41,12 @@ define i32 @known_zero(i32 %x) {
 define i32 @known_one_high(i32 %x) {
 ; RV32-LABEL: known_one_high:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    lui a1, 524288
-; RV32-NEXT:    or a0, a0, a1
-; RV32-NEXT:    lui a1, 1044480
-; RV32-NEXT:    orc.b a0, a0
-; RV32-NEXT:    and a0, a0, a1
+; RV32-NEXT:    lui a0, 1044480
 ; RV32-NEXT:    ret
 ;
 ; RV64-LABEL: known_one_high:
 ; RV64:       # %bb.0:
-; RV64-NEXT:    lui a1, 524288
-; RV64-NEXT:    or a0, a0, a1
-; RV64-NEXT:    lui a1, 1044480
-; RV64-NEXT:    orc.b a0, a0
-; RV64-NEXT:    and a0, a0, a1
+; RV64-NEXT:    lui a0, 1044480
 ; RV64-NEXT:    ret
 ;
 ; RV32-O0-LABEL: known_one_high:
