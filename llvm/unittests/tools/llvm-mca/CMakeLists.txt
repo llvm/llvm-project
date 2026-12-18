@@ -21,6 +21,7 @@ list(TRANSFORM mca_views_sources PREPEND "${mca_root}/Views/")
 
 set(mca_sources
   MCATestBase.cpp
+  ResourceManagerTest.cpp
   ${mca_views_sources}
   )
 

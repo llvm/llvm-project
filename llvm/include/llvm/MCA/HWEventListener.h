@@ -60,7 +60,8 @@ public:
   const InstRef &IR;
 };
 
-// ResourceRef::first is the index of the associated Resource.
+// ResourceRef::first is the index of the associated Resource (i.e. a processor
+// resource identifier).
 // ResourceRef::second is a bitmask of the referenced sub-unit of the resource.
 using ResourceRef = std::pair<uint64_t, uint64_t>;
 
@@ -148,7 +149,7 @@ public:
   };
 
   HWPressureEvent(GenericReason reason, ArrayRef<InstRef> Insts,
-                  uint64_t Mask = 0)
+                  const APInt &Mask = APInt())
       : Reason(reason), AffectedInstructions(Insts), ResourceMask(Mask) {}
 
   // Reason for this increase in backend pressure.
@@ -157,8 +158,8 @@ public:
   // Instructions affected (i.e. delayed) by this increase in backend pressure.
   ArrayRef<InstRef> AffectedInstructions;
 
-  // A mask of unavailable processor resources.
-  const uint64_t ResourceMask;
+  // A mask of unavailable processor resources. It is zero if unknown.
+  const APInt ResourceMask;
 };
 
 class LLVM_ABI HWEventListener {

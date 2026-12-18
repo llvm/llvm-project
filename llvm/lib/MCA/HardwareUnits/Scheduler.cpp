@@ -54,7 +54,7 @@ Scheduler::Status Scheduler::isAvailable(const InstRef &IR) {
   // Instructions that must issue at dispatch also need their pipelines to be
   // available, even if a previous instruction has already released its buffers.
   if (mustIssueImmediately(IR) &&
-      Resources->checkAvailability(IR.getInstruction()->getDesc())) {
+      !Resources->checkAvailability(IR.getInstruction()->getDesc()).isZero()) {
     HadTokenStall = true;
     return Scheduler::SC_DISPATCH_GROUP_STALL;
   }
@@ -205,12 +205,13 @@ InstRef Scheduler::select() {
     if (QueueIndex == ReadySet.size() ||
         Strategy->compare(IR, ReadySet[QueueIndex])) {
       Instruction &IS = *IR.getInstruction();
-      uint64_t BusyResourceMask = Resources->checkAvailability(IS.getDesc());
-      if (BusyResourceMask)
-        IS.setCriticalResourceMask(BusyResourceMask);
-      BusyResourceUnits |= BusyResourceMask;
-      if (!BusyResourceMask)
+      APInt BusyResourceMask = Resources->checkAvailability(IS.getDesc());
+      if (BusyResourceMask.isZero()) {
         QueueIndex = I;
+        continue;
+      }
+      IS.setCriticalResourceMask(BusyResourceMask);
+      BusyResourceUnits |= BusyResourceMask;
     }
   }
 
@@ -249,7 +250,8 @@ void Scheduler::updateIssuedSet(SmallVectorImpl<InstRef> &Executed) {
   IssuedSet.resize(IssuedSet.size() - RemovedElements);
 }
 
-uint64_t Scheduler::analyzeResourcePressure(SmallVectorImpl<InstRef> &Insts) {
+const APInt &
+Scheduler::analyzeResourcePressure(SmallVectorImpl<InstRef> &Insts) {
   llvm::append_range(Insts, ReadySet);
   return BusyResourceUnits;
 }
@@ -259,7 +261,7 @@ void Scheduler::analyzeDataDependencies(SmallVectorImpl<InstRef> &RegDeps,
   const auto EndIt = PendingSet.end() - NumDispatchedToThePendingSet;
   for (const InstRef &IR : make_range(PendingSet.begin(), EndIt)) {
     const Instruction &IS = *IR.getInstruction();
-    if (Resources->checkAvailability(IS.getDesc()))
+    if (!Resources->checkAvailability(IS.getDesc()).isZero())
       continue;
 
     if (IS.isMemOp() && LSU.isPending(IR))
@@ -293,7 +295,7 @@ void Scheduler::cycleEvent(SmallVectorImpl<ResourceRef> &Freed,
   promoteToReadySet(Ready);
 
   NumDispatchedToThePendingSet = 0;
-  BusyResourceUnits = 0;
+  BusyResourceUnits.clearAllBits();
 }
 
 bool Scheduler::mustIssueImmediately(const InstRef &IR) const {

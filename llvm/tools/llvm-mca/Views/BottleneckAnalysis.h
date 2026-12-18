@@ -82,6 +82,7 @@
 #define LLVM_TOOLS_LLVM_MCA_BOTTLENECK_ANALYSIS_H
 
 #include "Views/InstructionView.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/MC/MCInstPrinter.h"
@@ -104,7 +105,7 @@ class PressureTracker {
   // mask. This vector allows to correlate processor resource IDs with processor
   // resource masks. There is exactly one element per each processor resource
   // declared by the scheduling model.
-  SmallVector<uint64_t, 4> ProcResID2Mask;
+  SmallVector<APInt, 4> ProcResID2Mask;
 
   // Maps processor resource state indices (returned by calls to
   // `getResourceStateIndex(Mask)` to processor resource identifiers.
@@ -128,7 +129,7 @@ class PressureTracker {
   };
   DenseMap<unsigned, InstructionPressureInfo> IPI;
 
-  void updateResourcePressureDistribution(uint64_t CumulativeMask);
+  void updateResourcePressureDistribution(APInt CumulativeMask);
 
   User getResourceUser(unsigned ProcResID, unsigned UnitID) const {
     unsigned Index = ProcResID2ResourceUsersIndex[ProcResID];
@@ -142,7 +143,9 @@ public:
     return ResourcePressureDistribution;
   }
 
-  void getResourceUsers(uint64_t ResourceMask,
+  // Populates vector Users with the last users of the processor resource
+  // identified by ResourceIndex (i.e. `getResourceStateIndex(Mask)`).
+  void getResourceUsers(unsigned ResourceIndex,
                         SmallVectorImpl<User> &Users) const;
 
   unsigned getRegisterPressureCycles(unsigned IID) const {
@@ -163,9 +166,8 @@ public:
     return Info.ResourcePressureCycles;
   }
 
-  const char *resolveResourceName(uint64_t ResourceMask) const {
-    unsigned Index = getResourceStateIndex(ResourceMask);
-    unsigned ProcResID = ResIdx2ProcResID[Index];
+  const char *resolveResourceName(unsigned ResourceIndex) const {
+    unsigned ProcResID = ResIdx2ProcResID[ResourceIndex];
     const MCProcResourceDesc &PRDesc = *SM.getProcResource(ProcResID);
     return PRDesc.Name;
   }
@@ -184,6 +186,8 @@ struct DependencyEdge {
   // Dependency edge descriptor.
   //
   // It specifies the dependency type, as well as the edge cost in cycles.
+  // For resource dependencies, field ResourceOrRegID is the index of the
+  // processor resource (i.e. the position of the bit set in its resource mask).
   struct Dependency {
     DependencyType Type;
     uint64_t ResourceOrRegID;
@@ -263,9 +267,9 @@ public:
     addDependency(From, To, {DependencyEdge::DT_MEMORY, /* unused */ 0, Cost});
   }
 
-  void addResourceDep(unsigned From, unsigned To, uint64_t Mask,
+  void addResourceDep(unsigned From, unsigned To, unsigned ResourceIndex,
                       unsigned Cost) {
-    addDependency(From, To, {DependencyEdge::DT_RESOURCE, Mask, Cost});
+    addDependency(From, To, {DependencyEdge::DT_RESOURCE, ResourceIndex, Cost});
   }
 
   // Called by the bottleneck analysis at the end of simulation to propagate
@@ -318,7 +322,8 @@ class BottleneckAnalysis : public InstructionView {
   // Used to populate the dependency graph DG.
   void addRegisterDep(unsigned From, unsigned To, unsigned RegID, unsigned Cy);
   void addMemoryDep(unsigned From, unsigned To, unsigned Cy);
-  void addResourceDep(unsigned From, unsigned To, uint64_t Mask, unsigned Cy);
+  void addResourceDep(unsigned From, unsigned To, unsigned ResourceIndex,
+                      unsigned Cy);
 
   void printInstruction(formatted_raw_ostream &FOS, const MCInst &MCI,
                         bool UseDifferentColor = false) const;
