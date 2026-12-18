@@ -6,29 +6,25 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "mlir/IR/BuiltinOps.h"
 #include "mlir/Pass/Pass.h"
+#include "mlir/Pass/PassManager.h"
+#include "mlir/Pass/PassRegistry.h"
+#include "clang/CIR/Dialect/Analysis/CIRBlockAddressAnalysis.h"
 #include "clang/CIR/Dialect/Analysis/CIRFunctionExitAnalysis.h"
 
 using namespace mlir;
 
 namespace {
 
+/// Emits the function exit analysis of every function with a body as remarks.
 struct TestCIRFunctionExitAnalysisPass
     : public PassWrapper<TestCIRFunctionExitAnalysisPass,
-                         OperationPass<ModuleOp>> {
+                         OperationPass<cir::FuncOp>> {
   MLIR_DEFINE_EXPLICIT_INTERNAL_INLINE_TYPE_ID(TestCIRFunctionExitAnalysisPass)
 
-  StringRef getArgument() const final {
-    return "test-cir-function-exit-analysis";
-  }
-  StringRef getDescription() const final {
-    return "Test CIR function exit analysis results.";
-  }
   void runOnOperation() override {
-    for (const cir::FunctionExitResult &result :
-         cir::analyzeFunctionExits(getOperation()))
-      result.emitRemark();
+    if (!getOperation().getBody().empty())
+      getAnalysis<cir::FunctionExitAnalysis>().getResult().emitRemark();
     markAllAnalysesPreserved();
   }
 };
@@ -38,7 +34,14 @@ struct TestCIRFunctionExitAnalysisPass
 namespace cir {
 namespace test {
 void registerTestCIRFunctionExitAnalysisPass() {
-  PassRegistration<TestCIRFunctionExitAnalysisPass>();
+  // The analysis reads the module's GlobalBlockAddresses from the cache.
+  PassPipelineRegistration<>(
+      "test-cir-function-exit-analysis",
+      "Test CIR function exit analysis results.", [](OpPassManager &pm) {
+        pm.addPass(createGlobalBlockAddressesPass());
+        pm.addNestedPass<FuncOp>(
+            std::make_unique<TestCIRFunctionExitAnalysisPass>());
+      });
 }
 } // namespace test
 } // namespace cir

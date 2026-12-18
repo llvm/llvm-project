@@ -19,6 +19,8 @@ let Component = "CodeGen" in {
 
 def err_cir_to_cir_transform_failed : Error<
     "CIR-to-CIR transformation failed">, DefaultFatal;
+def err_cir_analysis_warnings_failed : Error<
+    "analysis-based warnings in ClangIR failed">, DefaultFatal;
 
 def err_cir_bc_write_failed : Error<
     "could not write ClangIR bytecode to output stream">, DefaultFatal;

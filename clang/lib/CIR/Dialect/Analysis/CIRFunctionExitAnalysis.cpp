@@ -23,7 +23,6 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/Remarks.h"
 #include "mlir/IR/SymbolTable.h"
-#include "mlir/IR/Threading.h"
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "clang/CIR/Dialect/Analysis/CIRBlockAddressAnalysis.h"
 #include "clang/CIR/Dialect/Analysis/CIRConstantFolding.h"
@@ -33,9 +32,6 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/TypeSwitch.h"
-#include "llvm/Support/Threading.h"
-#include "llvm/Support/TimeProfiler.h"
-#include <optional>
 
 using namespace cir;
 
@@ -78,30 +74,12 @@ static bool mayExitVia(Exits exits, Exits kinds) {
 
 namespace {
 
-/// The labels whose address a global takes, by function. Collected once per
-/// module, when an analysis first reaches an indirect goto; thread-safe.
-class LazyGlobalBlockAddresses {
-public:
-  explicit LazyGlobalBlockAddresses(mlir::ModuleOp module) : module(module) {}
-
-  llvm::ArrayRef<LabelAttr> lookup(mlir::StringAttr func) {
-    llvm::call_once(collected, [&] { analysis.emplace(module); });
-    return analysis->getLabels(func);
-  }
-
-private:
-  mlir::ModuleOp module;
-  llvm::once_flag collected;
-  std::optional<GlobalBlockAddresses> analysis;
-};
-
 /// The labels gotos can reach. A reached goto may target a label in a region
 /// a walk saw as dead, so the function is walked again until no new label
 /// becomes a target.
 class GotoTargets {
 public:
-  GotoTargets(FuncOp func, LazyGlobalBlockAddresses &globalAddresses)
-      : func(func), globalAddresses(globalAddresses) {}
+  GotoTargets(FuncOp func, mlir::AnalysisManager &am) : func(func), am(am) {}
 
   /// Forget the gotos the previous walk reached.
   void startWalk() {
@@ -129,7 +107,8 @@ private:
   void updateTargetAncestors();
 
   FuncOp func;
-  LazyGlobalBlockAddresses &globalAddresses;
+  /// The function's analysis manager, for the address-taken labels.
+  mlir::AnalysisManager &am;
   llvm::DenseSet<LabelAttr> targets;
   llvm::DenseSet<mlir::Operation *> targetAncestors;
   llvm::DenseSet<LabelAttr> reachedGotos;
@@ -142,8 +121,8 @@ private:
 
 class FunctionExitAnalyzer {
 public:
-  FunctionExitAnalyzer(FuncOp func, LazyGlobalBlockAddresses &globalAddresses)
-      : func(func), gotoTargets(func, globalAddresses) {}
+  FunctionExitAnalyzer(FuncOp func, mlir::AnalysisManager &am)
+      : func(func), gotoTargets(func, am) {}
 
   void run(FunctionExitResult &result);
 
@@ -386,9 +365,15 @@ void GotoTargets::addAddressTakenLabels() {
   if (addedAddressTakenLabels)
     return;
   addedAddressTakenLabels = true;
-  targets.insert_range(FuncBlockAddresses(func).getLabels());
-  // As in the CFG, addresses taken in static initializers count too.
-  targets.insert_range(globalAddresses.lookup(func.getSymNameAttr()));
+  // Every label whose address is taken; as in the CFG, those taken in static
+  // initializers count too.
+  auto globalAddresses =
+      am.getCachedParentAnalysis<GlobalBlockAddresses>(func->getParentOp());
+  assert(globalAddresses &&
+         "GlobalBlockAddresses must be computed on the module first");
+  targets.insert_range(globalAddresses->get().getLabels(func.getSymNameAttr()));
+  targets.insert_range(
+      am.getAnalysis<FuncBlockAddresses, FuncOp>().getLabels());
 }
 
 void GotoTargets::updateTargetAncestors() {
@@ -775,39 +760,9 @@ void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
         << mlir::remark::reason("{0}", entry.reason);
 }
 
-llvm::SmallVector<FunctionExitResult>
-cir::analyzeFunctionExits(mlir::ModuleOp module) {
-  // Declarations and aliases have no body to analyze.
-  llvm::SmallVector<FuncOp> funcs;
-  for (FuncOp func : module.getOps<FuncOp>())
-    if (!func.getBody().empty())
-      funcs.push_back(func);
-  return analyzeFunctionExits(module, funcs);
-}
-
-llvm::SmallVector<FunctionExitResult>
-cir::analyzeFunctionExits(mlir::ModuleOp module, llvm::ArrayRef<FuncOp> funcs) {
-  llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
-  llvm::SmallVector<FunctionExitResult> results;
-  results.reserve(funcs.size());
-  for (FuncOp func : funcs) {
-    assert(!func.getBody().empty() && func->getParentOp() == module &&
-           "expected a function defined in the module");
-    results.emplace_back().func = func;
-  }
-
-  // Waking the thread pool costs about as much as analyzing a thousand
-  // functions, so smaller modules stay on this thread. Otherwise each task
-  // takes every `numTasks`-th function, spreading out costly ones.
-  constexpr size_t minFuncsForThreads = 1024;
-  constexpr size_t funcsPerTask = 64;
-  size_t numTasks = results.size() < minFuncsForThreads
-                        ? 1
-                        : llvm::divideCeil(results.size(), funcsPerTask);
-  LazyGlobalBlockAddresses globalAddresses(module);
-  mlir::parallelFor(module.getContext(), 0, numTasks, [&](size_t task) {
-    for (size_t i = task; i < results.size(); i += numTasks)
-      FunctionExitAnalyzer(results[i].func, globalAddresses).run(results[i]);
-  });
-  return results;
+FunctionExitAnalysis::FunctionExitAnalysis(FuncOp func,
+                                           mlir::AnalysisManager &am) {
+  assert(!func.getBody().empty() && "expected a function with a body");
+  result.func = func;
+  FunctionExitAnalyzer(func, am).run(result);
 }

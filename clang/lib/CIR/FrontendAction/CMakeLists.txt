@@ -26,4 +26,5 @@ add_clang_library(clangCIRFrontendAction
   MLIRBytecodeWriter
   MLIRIR
   MLIRParser
+  MLIRPass
   )

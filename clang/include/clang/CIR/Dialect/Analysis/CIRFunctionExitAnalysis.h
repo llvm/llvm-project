@@ -17,13 +17,9 @@
 #ifndef CLANG_CIR_DIALECT_ANALYSIS_CIRFUNCTIONEXITANALYSIS_H
 #define CLANG_CIR_DIALECT_ANALYSIS_CIRFUNCTIONEXITANALYSIS_H
 
+#include "mlir/Pass/AnalysisManager.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
-#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
-
-namespace mlir {
-class ModuleOp;
-} // namespace mlir
 
 namespace cir {
 
@@ -67,15 +63,21 @@ struct FunctionExitResult {
 /// a non-void function or a coroutine that is neither noreturn nor naked.
 bool mustReturnValue(cir::FuncOp func);
 
-/// Classify how control can leave each function defined in `module`, in
-/// parallel when allowed. In module order.
-llvm::SmallVector<FunctionExitResult>
-analyzeFunctionExits(mlir::ModuleOp module);
+/// How control can leave a function defined in a module, as an analysis of
+/// the function.
+///
+/// When the function has an indirect goto, the analysis reads the module's
+/// GlobalBlockAddresses, which has to be cached already: a function pass that
+/// uses it runs nested after createGlobalBlockAddressesPass().
+class FunctionExitAnalysis {
+public:
+  FunctionExitAnalysis(cir::FuncOp func, mlir::AnalysisManager &am);
 
-/// Like the above, for `funcs` only, which must be defined in `module`. In the
-/// order of `funcs`.
-llvm::SmallVector<FunctionExitResult>
-analyzeFunctionExits(mlir::ModuleOp module, llvm::ArrayRef<cir::FuncOp> funcs);
+  const FunctionExitResult &getResult() const { return result; }
+
+private:
+  FunctionExitResult result;
+};
 
 } // namespace cir
 
