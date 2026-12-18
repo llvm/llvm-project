@@ -13,6 +13,7 @@ define <vscale x 1 x i8> @select_nxv1i8(<vscale x 1 x i1> %c, <vscale x 1 x i8> 
   %r = select <vscale x 1 x i1> %c, <vscale x 1 x i8> %a, <vscale x 1 x i8> %b
   ret <vscale x 1 x i8> %r
 }
+
 define <vscale x 8 x i8> @select_nxv8i8(<vscale x 8 x i1> %c, <vscale x 8 x i8> %a, <vscale x 8 x i8> %b) {
 ; CHECK-LABEL: select_nxv8i8:
 ; CHECK:       # %bb.0:
@@ -22,6 +23,7 @@ define <vscale x 8 x i8> @select_nxv8i8(<vscale x 8 x i1> %c, <vscale x 8 x i8> 
   %r = select <vscale x 8 x i1> %c, <vscale x 8 x i8> %a, <vscale x 8 x i8> %b
   ret <vscale x 8 x i8> %r
 }
+
 define <vscale x 64 x i8> @select_nxv64i8(<vscale x 64 x i1> %c, <vscale x 64 x i8> %a, <vscale x 64 x i8> %b) {
 ; CHECK-LABEL: select_nxv64i8:
 ; CHECK:       # %bb.0:
@@ -31,6 +33,7 @@ define <vscale x 64 x i8> @select_nxv64i8(<vscale x 64 x i1> %c, <vscale x 64 x 
   %r = select <vscale x 64 x i1> %c, <vscale x 64 x i8> %a, <vscale x 64 x i8> %b
   ret <vscale x 64 x i8> %r
 }
+
 define <vscale x 4 x i16> @select_nxv4i16(<vscale x 4 x i1> %c, <vscale x 4 x i16> %a, <vscale x 4 x i16> %b) {
 ; CHECK-LABEL: select_nxv4i16:
 ; CHECK:       # %bb.0:
@@ -40,6 +43,7 @@ define <vscale x 4 x i16> @select_nxv4i16(<vscale x 4 x i1> %c, <vscale x 4 x i1
   %r = select <vscale x 4 x i1> %c, <vscale x 4 x i16> %a, <vscale x 4 x i16> %b
   ret <vscale x 4 x i16> %r
 }
+
 define <vscale x 2 x i32> @select_nxv2i32(<vscale x 2 x i1> %c, <vscale x 2 x i32> %a, <vscale x 2 x i32> %b) {
 ; CHECK-LABEL: select_nxv2i32:
 ; CHECK:       # %bb.0:
@@ -49,6 +53,7 @@ define <vscale x 2 x i32> @select_nxv2i32(<vscale x 2 x i1> %c, <vscale x 2 x i3
   %r = select <vscale x 2 x i1> %c, <vscale x 2 x i32> %a, <vscale x 2 x i32> %b
   ret <vscale x 2 x i32> %r
 }
+
 define <vscale x 8 x i32> @select_nxv8i32(<vscale x 8 x i1> %c, <vscale x 8 x i32> %a, <vscale x 8 x i32> %b) {
 ; CHECK-LABEL: select_nxv8i32:
 ; CHECK:       # %bb.0:
@@ -58,6 +63,7 @@ define <vscale x 8 x i32> @select_nxv8i32(<vscale x 8 x i1> %c, <vscale x 8 x i3
   %r = select <vscale x 8 x i1> %c, <vscale x 8 x i32> %a, <vscale x 8 x i32> %b
   ret <vscale x 8 x i32> %r
 }
+
 define <vscale x 1 x i64> @select_nxv1i64(<vscale x 1 x i1> %c, <vscale x 1 x i64> %a, <vscale x 1 x i64> %b) {
 ; CHECK-LABEL: select_nxv1i64:
 ; CHECK:       # %bb.0:
@@ -67,6 +73,7 @@ define <vscale x 1 x i64> @select_nxv1i64(<vscale x 1 x i1> %c, <vscale x 1 x i6
   %r = select <vscale x 1 x i1> %c, <vscale x 1 x i64> %a, <vscale x 1 x i64> %b
   ret <vscale x 1 x i64> %r
 }
+
 define <vscale x 8 x i64> @select_nxv8i64(<vscale x 8 x i1> %c, <vscale x 8 x i64> %a, <vscale x 8 x i64> %b) {
 ; CHECK-LABEL: select_nxv8i64:
 ; CHECK:       # %bb.0:
@@ -76,6 +83,7 @@ define <vscale x 8 x i64> @select_nxv8i64(<vscale x 8 x i1> %c, <vscale x 8 x i6
   %r = select <vscale x 8 x i1> %c, <vscale x 8 x i64> %a, <vscale x 8 x i64> %b
   ret <vscale x 8 x i64> %r
 }
+
 define <vscale x 4 x half> @select_nxv4f16(<vscale x 4 x i1> %c, <vscale x 4 x half> %a, <vscale x 4 x half> %b) {
 ; CHECK-LABEL: select_nxv4f16:
 ; CHECK:       # %bb.0:
@@ -85,6 +93,7 @@ define <vscale x 4 x half> @select_nxv4f16(<vscale x 4 x i1> %c, <vscale x 4 x h
   %r = select <vscale x 4 x i1> %c, <vscale x 4 x half> %a, <vscale x 4 x half> %b
   ret <vscale x 4 x half> %r
 }
+
 define <vscale x 2 x float> @select_nxv2f32(<vscale x 2 x i1> %c, <vscale x 2 x float> %a, <vscale x 2 x float> %b) {
 ; CHECK-LABEL: select_nxv2f32:
 ; CHECK:       # %bb.0:
@@ -94,6 +103,7 @@ define <vscale x 2 x float> @select_nxv2f32(<vscale x 2 x i1> %c, <vscale x 2 x 
   %r = select <vscale x 2 x i1> %c, <vscale x 2 x float> %a, <vscale x 2 x float> %b
   ret <vscale x 2 x float> %r
 }
+
 define <vscale x 8 x float> @select_nxv8f32(<vscale x 8 x i1> %c, <vscale x 8 x float> %a, <vscale x 8 x float> %b) {
 ; CHECK-LABEL: select_nxv8f32:
 ; CHECK:       # %bb.0:
@@ -103,6 +113,7 @@ define <vscale x 8 x float> @select_nxv8f32(<vscale x 8 x i1> %c, <vscale x 8 x 
   %r = select <vscale x 8 x i1> %c, <vscale x 8 x float> %a, <vscale x 8 x float> %b
   ret <vscale x 8 x float> %r
 }
+
 define <vscale x 1 x double> @select_nxv1f64(<vscale x 1 x i1> %c, <vscale x 1 x double> %a, <vscale x 1 x double> %b) {
 ; CHECK-LABEL: select_nxv1f64:
 ; CHECK:       # %bb.0:
