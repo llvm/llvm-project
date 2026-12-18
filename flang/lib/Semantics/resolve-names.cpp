@@ -11264,6 +11264,8 @@ void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
 // the module file sees it.
 void ResolveNamesVisitor::ApplyAlignDirective(
     const parser::Name &name, Symbol &symbol, std::uint64_t value) {
+  // The largest alignment that a COFF object file can express.
+  constexpr std::uint64_t maxCOFFAlignment{8192};
   Resolve(name, &symbol);
   // Detect duplicate (via iter->second) and the first use. Note that multiple
   // align directives with the same alignment value are allowed.
@@ -11277,7 +11279,6 @@ void ResolveNamesVisitor::ApplyAlignDirective(
   // The lambda below uses a copy, because a structured binding cannot be
   // captured before C++20.
   bool isFirstRequest{inserted};
-  constexpr std::uint64_t maxCOFFAlignment{8192};
   // A name gets one warning, however many directives name it.
   auto ignore{[&](parser::MessageFixedText &&text) {
     if (isFirstRequest) {

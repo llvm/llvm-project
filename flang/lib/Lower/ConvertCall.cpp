@@ -1438,12 +1438,9 @@ static std::optional<std::int64_t>
 getActualAlignment(const Fortran::evaluate::ActualArgument *actual) {
   if (!actual)
     return std::nullopt;
-  const Fortran::lower::SomeExpr *expr = actual->UnwrapExpr();
-  if (!expr)
-    return std::nullopt;
   // A section may end in a substring range or a complex part.
   std::optional<Fortran::evaluate::DataRef> dataRef =
-      Fortran::evaluate::ExtractDataRef(*expr, /*intoSubstring=*/true,
+      Fortran::evaluate::ExtractDataRef(*actual, /*intoSubstring=*/true,
                                         /*intoComplexPart=*/true);
   if (!dataRef)
     return std::nullopt;
