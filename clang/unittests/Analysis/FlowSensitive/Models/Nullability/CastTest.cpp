@@ -30,6 +30,28 @@ TEST(NullabilityCastTest, BitCast) {
             NullabilityKind::NonNull);
 }
 
+TEST(NullabilityCastTest, ArrayToPointerDecay) {
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target() {
+      int arr[3] = {1, 2, 3};
+      int *target_p = arr;
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::NonNull);
+}
+
+TEST(NullabilityCastTest, FunctionToPointerDecay) {
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void foo();
+    void target() {
+      void (*target_p)() = foo;
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::NonNull);
+}
+
 TEST(NullabilityCastTest, ReinterpretCastPreservesNullState) {
   EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
     void target(int *_Nonnull p) {

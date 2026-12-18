@@ -30,6 +30,41 @@ TEST(NullabilityAssignmentTest, AddrOf) {
             NullabilityKind::NonNull);
 }
 
+TEST(NullabilityAssignmentTest, ThisPointer) {
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    struct S {
+      void target() {
+        S *target_p = this;
+        // [[check]]
+      }
+    };
+  )cc"),
+            NullabilityKind::NonNull);
+}
+
+TEST(NullabilityAssignmentTest, NewExpr) {
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target() {
+      int *target_p = new int;
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::NonNull);
+
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    namespace std {
+    struct nothrow_t {};
+    extern const nothrow_t nothrow;
+    }  // namespace std
+    void *operator new(decltype(sizeof(0)), const std::nothrow_t &) noexcept;
+    void target() {
+      int *target_p = new (std::nothrow) int;
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::Nullable);
+}
+
 TEST(NullabilityAssignmentTest, NullPointer) {
   EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
     void target() {
@@ -59,6 +94,78 @@ TEST(NullabilityAssignmentTest, NullPointer) {
             NullabilityKind::Nullable);
 }
 
+TEST(NullabilityAssignmentTest, ValueInitializedPointer) {
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target() {
+      using IntPtr = int *;
+      int *target_p = IntPtr();
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::Nullable);
+
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target() {
+      int *target_p{};
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::Nullable);
+
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target() {
+      int *target_p = {};
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::Nullable);
+
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target() {
+      using IntPtr = int *;
+      int *target_p = IntPtr{};
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::Nullable);
+}
+
+TEST(NullabilityAssignmentTest, ValueInitializedStructField) {
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    struct S {
+      int *p;
+    };
+    void target() {
+      S s{};
+      int *target_p = s.p;
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::Nullable);
+}
+
+TEST(NullabilityAssignmentTest, AssignToSeparateVarsRemainSeparate) {
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target() {
+      int local = 0;
+      int *target_p = &local;
+      int *q = 0;
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::NonNull);
+
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target() {
+      int *target_p = nullptr;
+      int local = 10;
+      int *q = &local;
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::Nullable);
+}
+
 TEST(NullabilityAssignmentTest, AssignFromAnnotatedPointer) {
   EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
     void target(int * _Nonnull nonnull_p) {
@@ -71,6 +178,14 @@ TEST(NullabilityAssignmentTest, AssignFromAnnotatedPointer) {
   EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
     void target(int * _Nullable nullable_p) {
       int *target_p = nullable_p;
+      // [[check]]
+    }
+  )cc"),
+            NullabilityKind::Nullable);
+
+  EXPECT_EQ(evaluateNullabilityAtCheck(R"cc(
+    void target(int * _Nullable_result nullable_result_p) {
+      int *target_p = nullable_result_p;
       // [[check]]
     }
   )cc"),

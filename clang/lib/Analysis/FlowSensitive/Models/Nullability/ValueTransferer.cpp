@@ -9,6 +9,7 @@
 #include "ValueTransferer.h"
 #include "PointerNullabilityMatchers.h"
 #include "clang/AST/Expr.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/AST/OperationKinds.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/Analysis/FlowSensitive/CFGMatchSwitch.h"
@@ -51,7 +52,30 @@ PointerValue *ensureRawPointerHasValue(const Expr *E, Environment &Env) {
   return Val;
 }
 
+/// Returns the top-level nullability of the pointer expression `E`, or
+/// `Unspecified` if none is known.
+///
+/// This only computes the outermost nullability of `E` (from the AST node or
+/// its `QualType` sugar). It does not track nested nullability such as
+/// `int *_Nonnull *_Nullable`, `std::vector<int *_Nonnull>`, or function
+/// pointer parameter/return types, nor resugar template arguments whose
+/// nullability was stripped by canonicalization.
 static NullabilityKind getPointerTypeNullability(const Expr *E) {
+  // Handle expressions whose outer nullability is known from the AST node
+  // rather than `QualType`.
+  if (const auto *Cast = dyn_cast<CastExpr>(E);
+      Cast && (Cast->getCastKind() == CK_ArrayToPointerDecay ||
+               Cast->getCastKind() == CK_FunctionToPointerDecay))
+    return NullabilityKind::NonNull;
+
+  if (isa<CXXThisExpr>(E))
+    return NullabilityKind::NonNull;
+
+  if (const auto *NE = dyn_cast<CXXNewExpr>(E))
+    return NE->shouldNullCheckAllocation() ? NullabilityKind::Nullable
+                                           : NullabilityKind::NonNull;
+
+  // Otherwise, use the nullability of the expression's type.
   return E->getType()->getNullability().value_or(NullabilityKind::Unspecified);
 }
 
@@ -169,6 +193,12 @@ buildValueTransferer() {
       // Handles initialization of the null states of pointers.
       .CaseOfCFGStmt<Expr>(isAddrOf(), transferNotNullPointer)
       .CaseOfCFGStmt<Expr>(isNullPointerLiteral(), transferNullPointer)
+      .CaseOfCFGStmt<CXXScalarValueInitExpr>(isRawPointerValueInit(),
+                                             transferNullPointer)
+      .CaseOfCFGStmt<ImplicitValueInitExpr>(isRawPointerImplicitValueInit(),
+                                            transferNullPointer)
+      .CaseOfCFGStmt<InitListExpr>(isRawPointerEmptyInitList(),
+                                   transferNullPointer)
       .CaseOfCFGStmt<Expr>(isPointerExpr(), transferPointer)
       .Build();
 }
