@@ -31,9 +31,9 @@ namespace {
 // True when the call's no builtin state forbids treating it as `name`. A
 // builtin mark wins over a nobuiltin mark or a nobuiltins list.
 bool isNoBuiltin(CallOp call, llvm::StringRef name) {
-  if (call->hasAttr(cir::CIRDialect::getBuiltinAttrName()))
+  if (cir::hasUnitAttr(call, cir::UnitAttrKind::Builtin))
     return false;
-  if (call->hasAttr(cir::CIRDialect::getNoBuiltinAttrName()))
+  if (cir::hasUnitAttr(call, cir::UnitAttrKind::NoBuiltin))
     return true;
   auto noBuiltins = call->getAttrOfType<mlir::ArrayAttr>(
       cir::CIRDialect::getNoBuiltinsAttrName());

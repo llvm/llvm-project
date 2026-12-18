@@ -568,6 +568,9 @@ LLVM_READONLY
 bool getBUFAddr64(unsigned Opc);
 
 LLVM_READONLY
+bool getMUBUFIsFormat(unsigned Opc);
+
+LLVM_READONLY
 bool getSMEMIsBuffer(unsigned Opc);
 
 LLVM_READONLY

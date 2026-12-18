@@ -106,7 +106,7 @@ void NORETURN reportAllocationSizeTooBig(uptr UserSize, uptr TotalSize,
 
 void NORETURN reportOutOfBatchClass() {
   ScopedErrorReport Report;
-  Report.append("BatchClass region is used up, can't hold any free block\n");
+  Report.append("Unable to allocate a batch object\n");
 }
 
 void NORETURN reportOutOfMemory(uptr RequestedSize) {

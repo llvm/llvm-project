@@ -71,8 +71,8 @@ ProgramStateManager::ProgramStateManager(ASTContext &Ctx,
   : Eng(ExprEng), EnvMgr(alloc), GDMFactory(alloc),
     svalBuilder(createSimpleSValBuilder(alloc, Ctx, *this)),
     CallEventMgr(new CallEventManager(alloc)), Alloc(alloc) {
-  StoreMgr = (*CreateSMgr)(*this);
-  ConstraintMgr = (*CreateCMgr)(*this, ExprEng);
+  StoreMgr = CreateSMgr(*this);
+  ConstraintMgr = CreateCMgr(*this, ExprEng);
 }
 
 // Out-of-line so unique_ptr members can use forward-declared types.
