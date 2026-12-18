@@ -152,7 +152,8 @@ contains
   OpenACC data-sharing and reduction clauses, OpenMP `THREADPRIVATE` and
   `DO CONCURRENT` locality and `REDUCE` specifiers create. A COFF object file
   (Windows) cannot express a section alignment above 8192 bytes, so a larger
-  alignment is an error on such targets, for any variable.
+  alignment is an error on such targets, for any variable that the directive
+  applies to (a directive that is ignored is not checked).
 * `!dir$ vector always` forces vectorization on the following loop regardless
   of cost model decisions. The loop must still be vectorizable. The directive
   also allows the vectorizer to reorder floating-point operations in the loop
