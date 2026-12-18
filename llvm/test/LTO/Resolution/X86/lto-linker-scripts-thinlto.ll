@@ -35,6 +35,7 @@
 ; CACHE1: attributes #[[CACHE1ATTR:[0-9]+]] = { "linker_output_section"="one" }
 ; CACHE2: attributes #[[CACHE2ATTR:[0-9]+]] = { "linker_output_section"="two" }
 
+source_filename = "lto-linker-scripts-thinlto.ll"
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
 
