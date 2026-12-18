@@ -1,0 +1,38 @@
+! RUN: %python %S/../test_errors.py %s %flang_fc1
+
+! A pointer with no CUDA attribute that device code does not own is a host
+! object. A device subprogram cannot read it, whatever its rank. A kernel loop
+! can still read a scalar one.
+
+module m
+  type :: t
+    real :: v
+  end type
+  real, pointer :: host_ptr
+  real, pointer :: host_array_ptr(:)
+  real, device, pointer :: device_ptr
+  type(t), pointer :: host_obj
+contains
+  attributes(device) real function devfct(dummy_ptr)
+    !WARNING: Pointer 'dummy_ptr' may not be associated in a device subprogram [-Wcuda-usage]
+    real, pointer :: dummy_ptr
+    !ERROR: Host pointer 'host_ptr' cannot be present in device context
+    devfct = host_ptr
+    !ERROR: Host pointer 'host_obj' cannot be present in device context
+    devfct = host_obj%v
+    !ERROR: Host array 'host_array_ptr' cannot be present in device context
+    devfct = host_array_ptr(1)
+    devfct = device_ptr ! ok
+    devfct = dummy_ptr ! ok
+  end function
+end module
+
+subroutine kernel_loop(r, n)
+  use m
+  integer :: n, i
+  real, device :: r(n)
+  !$cuf kernel do
+  do i = 1, n
+    r(i) = host_ptr + host_obj%v ! ok
+  end do
+end subroutine

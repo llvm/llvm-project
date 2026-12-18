@@ -12,6 +12,7 @@
 
 #include "flang/Lower/CUDA.h"
 #include "flang/Lower/AbstractConverter.h"
+#include "flang/Optimizer/Builder/CUFCommon.h"
 #include "flang/Optimizer/Builder/Todo.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 
@@ -117,13 +118,10 @@ Fortran::lower::isTransferWithConversion(mlir::Value rhs) {
 bool Fortran::lower::hasDoubleDescriptor(mlir::Value addr) {
   if (auto declareOp =
           mlir::dyn_cast_or_null<hlfir::DeclareOp>(addr.getDefiningOp())) {
+    // Only a global registered on the device has a descriptor there.
     if (mlir::isa_and_nonnull<fir::AddrOfOp>(
-            declareOp.getMemref().getDefiningOp())) {
-      if (declareOp.getDataAttr() &&
-          *declareOp.getDataAttr() == cuf::DataAttribute::Pinned)
-        return false;
-      return true;
-    }
+            declareOp.getMemref().getDefiningOp()))
+      return cuf::isRegisteredDeviceAttr(declareOp.getDataAttr());
   }
   return false;
 }

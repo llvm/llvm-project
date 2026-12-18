@@ -1161,7 +1161,10 @@ bool HasCUDAComponent(const Symbol &symbol) {
         type ? type->AsDerived() : nullptr};
     if (derived) {
       if (FindCUDADeviceAllocatableUltimateComponent(*derived)) {
-        return true;
+        // Components that only the compiler attributed do not make a pointer
+        // a device object: its target gets managed memory at ALLOCATE.
+        const Symbol &ultimate{symbol.GetUltimate()};
+        return !IsPointer(ultimate) || GetCUDADataAttr(&ultimate).has_value();
       }
     }
   }
@@ -1193,13 +1196,8 @@ bool CanCUDASymbolBeGlobal(const Symbol &sym) {
       scopeKind == Scope::Kind::MainProgram) {
     if (const auto *details{
             sym.GetUltimate().detailsIf<semantics::ObjectEntityDetails>()}) {
-      const Fortran::semantics::DeclTypeSpec *type{details->type()};
-      const Fortran::semantics::DerivedTypeSpec *derived{
-          type ? type->AsDerived() : nullptr};
-      if (derived) {
-        if (FindCUDADeviceAllocatableUltimateComponent(*derived)) {
-          return false;
-        }
+      if (HasCUDAComponent(sym)) {
+        return false;
       }
       if (details->cudaDataAttr())
         return false;
@@ -1236,8 +1234,8 @@ std::optional<common::CUDADataAttr> GetCUDADataAttr(const Symbol *symbol) {
       if (anyDeviceAllocatable) {
         // The compiler applied every one of those attributes, not the user, so
         // the memory space the user did ask for on the object takes precedence
-        // over them.
-        if (details->cudaDataAttr() && !anyExplicit) {
+        // over them. They do not make a pointer a managed object either.
+        if ((details->cudaDataAttr() || IsPointer(*symbol)) && !anyExplicit) {
           return details->cudaDataAttr();
         }
         // A component the user did attribute keeps the existing behavior: the

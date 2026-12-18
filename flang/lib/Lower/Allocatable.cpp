@@ -536,6 +536,16 @@ private:
     return false;
   }
 
+  /// Under -gpu=mem:managed a pointer gets no implicit CUDA attribute: its
+  /// target is put in managed memory by the allocator selected at ALLOCATE.
+  bool hasImplicitManagedTarget(const fir::MutableBoxValue &box) {
+    const Fortran::common::LanguageFeatureControl &features =
+        converter.getFoldingContext().languageFeatures();
+    return box.isPointer() &&
+           features.IsEnabled(Fortran::common::LanguageFeature::CUDA) &&
+           features.IsEnabled(Fortran::common::LanguageFeature::CudaManaged);
+  }
+
   void genSimpleAllocation(const Allocation &alloc,
                            const fir::MutableBoxValue &box) {
     bool isCudaAllocate =
@@ -573,6 +583,13 @@ private:
         converter.getFoldingContext().languageFeatures().IsEnabled(
             Fortran::common::LanguageFeature::CudaUnified)) {
       allocatorIdx = kUnifiedAllocatorPos;
+      implicitManagedBacking = true;
+    }
+    // Same for a plain pointer under -gpu=mem:managed, in every context: a
+    // pointer is always allocated by a runtime call.
+    if (allocatorIdx == kDefaultAllocator && !isCudaAllocate &&
+        hasImplicitManagedTarget(box)) {
+      allocatorIdx = kManagedAllocatorPos;
       implicitManagedBacking = true;
     }
 
@@ -743,11 +760,17 @@ private:
 
   void genSourceMoldAllocation(const Allocation &alloc,
                                const fir::MutableBoxValue &box, bool isSource) {
-    bool isCudaAllocate = Fortran::semantics::HasCUDAAttr(alloc.getSymbol());
+    bool isCudaAllocate =
+        Fortran::semantics::HasCUDAAttr(alloc.getSymbol()) ||
+        Fortran::semantics::HasCUDAComponent(alloc.getSymbol());
     const Fortran::semantics::Symbol *cudaSymForAlloc = &alloc.getSymbol();
     if (!isCudaAllocate)
       isCudaAllocate = propagateCUDAAttrsFromParent(alloc, cudaSymForAlloc);
     unsigned allocatorIdx = Fortran::lower::getAllocatorIdx(*cudaSymForAlloc);
+    // Under -gpu=mem:managed, a plain pointer gets managed memory here too.
+    if (allocatorIdx == kDefaultAllocator && !isCudaAllocate &&
+        hasImplicitManagedTarget(box))
+      allocatorIdx = kManagedAllocatorPos;
     fir::ExtendedValue exv = isSource ? sourceExv : moldExv;
 
     bool sourceIsDevice = false;
@@ -1014,8 +1037,12 @@ genDeallocate(fir::FirOpBuilder &builder,
   // deallocation must use the parent's attribute too.
   if (!cudaSymbol)
     cudaSymbol = symbol;
+  // A polymorphic object with device components keeps the runtime call that
+  // resets its dynamic type.
   bool isCudaSymbol =
-      cudaSymbol && Fortran::semantics::HasCUDAAttr(*cudaSymbol);
+      cudaSymbol && (Fortran::semantics::HasCUDAAttr(*cudaSymbol) ||
+                     (!box.isPolymorphic() &&
+                      Fortran::semantics::HasCUDAComponent(*cudaSymbol)));
   bool isCudaDeviceContext = cuf::isCUDADeviceContext(builder.getRegion());
   // A plain allocatable/pointer under -gpu=mem:unified was given the unified
   // allocator index at ALLOCATE, so its deallocation must go through the

@@ -1,0 +1,144 @@
+! RUN: bbc -emit-hlfir -fcuda -fopenacc -gpu=managed %s -o - | FileCheck %s
+
+! Under -gpu=managed a pointer without an explicit CUDA attribute stays a host
+! object: it has no device copy of its descriptor, so a pointer assignment needs
+! no descriptor sync. Only its ALLOCATE selects the managed allocator.
+
+module mod_ptr
+  real, pointer :: mp(:)
+  real, target :: mt(10)
+end module
+
+subroutine test_module_pointer()
+  use mod_ptr
+  allocate(mp(10))
+  deallocate(mp)
+  mp => mt
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_module_pointer()
+! CHECK-NOT: cuf.
+! CHECK: hlfir.declare %{{.*}} uniq_name("_QMmod_ptrEmp") fortran_attrs<pointer> :
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.ptr<!fir.array<?xf32>>>
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK: fir.call @_FortranAPointerDeallocate(
+! CHECK-NOT: cuf.sync_descriptor
+! CHECK: return
+
+subroutine test_pointer_source_mold(src)
+  real :: src(10)
+  real, pointer :: p(:), q(:)
+  allocate(p, source=src)
+  allocate(q, mold=src)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_pointer_source_mold(
+! CHECK-NOT: cuf.
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.ptr<!fir.array<?xf32>>>
+! CHECK: fir.call @_FortranAPointerAllocateSource(
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.ptr<!fir.array<?xf32>>>
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK-NOT: cuf.
+! CHECK: return
+
+! A device source does not give a host pointer a descriptor on the device.
+subroutine test_module_pointer_device_source(d, n)
+  use mod_ptr
+  integer :: n
+  real, device :: d(n)
+  allocate(mp, source=d)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_module_pointer_device_source(
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.ptr<!fir.array<?xf32>>>
+! CHECK: cuf.allocate %{{.*}} : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>> source(%{{.*}} : !fir.box<!fir.array<?xf32>>) pointer device_source -> i32
+
+! An OpenACC host_data region is host code: the managed allocator is selected
+! there as well.
+subroutine test_pointer_in_host_data(n, a, src)
+  integer :: n
+  real :: a(n), src(n)
+  real, pointer :: p(:), q(:)
+  !$acc data copy(a)
+  !$acc host_data use_device(a)
+  allocate(p(n))
+  allocate(q, source=src)
+  !$acc end host_data
+  !$acc end data
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_pointer_in_host_data(
+! CHECK: acc.host_data
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.ptr<!fir.array<?xf32>>>
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.ptr<!fir.array<?xf32>>>
+! CHECK: fir.call @_FortranAPointerAllocateSource(
+! CHECK: return
+
+! A pointer to a type with an allocatable component is a host object too: the
+! implicit attribute of the component does not make the pointer managed.
+module mod_node
+  type node
+    integer :: id
+    real, allocatable :: w(:)
+    type(node), pointer :: next => null()
+  end type
+  type(node), pointer :: head => null()
+  type(node), pointer :: cur => null()
+end module
+
+subroutine test_pointer_to_type_with_allocatable_component()
+  use mod_node
+  type(node), pointer :: lp
+  allocate(head)
+  allocate(head%next)
+  allocate(lp, source=head)
+  cur => head%next
+  deallocate(lp)
+  deallocate(head)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_pointer_to_type_with_allocatable_component()
+! CHECK-NOT: cuf.
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.type<_QMmod_nodeTnode
+! CHECK-NOT: cuf.
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK-NOT: cuf.
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.type<_QMmod_nodeTnode
+! CHECK-NOT: cuf.
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK-NOT: cuf.
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.type<_QMmod_nodeTnode
+! CHECK-NOT: cuf.
+! CHECK: fir.call @_FortranAPointerAllocateSource(
+! CHECK-NOT: cuf.
+! CHECK: fir.call @_FortranAPointerDeallocate(
+! CHECK-NOT: cuf.
+! CHECK: fir.call @_FortranAPointerDeallocate(
+! CHECK-NOT: cuf.
+! CHECK: return
+
+! Such a pointer in the main program is a plain global, like any host pointer.
+program test_main_program_pointer
+  use mod_node
+  type(node), pointer :: mainp
+  allocate(mainp)
+  deallocate(mainp)
+end program
+
+! CHECK-LABEL: func.func @_QQmain()
+! CHECK-NOT: cuf.
+! CHECK: fir.address_of(@_QFEmainp)
+! CHECK-NOT: cuf.
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.type<_QMmod_nodeTnode
+! CHECK-NOT: cuf.
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK-NOT: cuf.
+! CHECK: fir.call @_FortranAPointerDeallocate(
+! CHECK-NOT: cuf.
+! CHECK: return
+
+! CHECK-DAG: fir.global @_QMmod_ptrEmp : !fir.box<!fir.ptr<!fir.array<?xf32>>>
+! CHECK-DAG: fir.global @_QMmod_nodeEhead : !fir.box<!fir.ptr<!fir.type<_QMmod_nodeTnode
+! CHECK-DAG: fir.global @_QMmod_nodeEcur : !fir.box<!fir.ptr<!fir.type<_QMmod_nodeTnode
+! CHECK-DAG: fir.global internal @_QFEmainp : !fir.box<!fir.ptr<!fir.type<_QMmod_nodeTnode

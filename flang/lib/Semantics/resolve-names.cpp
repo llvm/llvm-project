@@ -3907,20 +3907,18 @@ void ScopeHandler::ApplyImplicitCUDADataAttr(Symbol &symbol) {
   // pipeline.
   if (!context().languageFeatures().IsEnabled(common::LanguageFeature::CUDA))
     return;
-  if (!IsAllocatable(symbol) && !IsPointer(symbol))
+  // A pointer gets no implicit attribute: under -gpu=mem:managed its target
+  // is put in managed memory by the allocator chosen at the ALLOCATE
+  // statement, and the pointer itself stays a host object.
+  if (!IsAllocatable(symbol))
     return;
   bool managed{context().languageFeatures().IsEnabled(
       common::LanguageFeature::CudaManaged)};
-  // Implicit pinned remains allocatable-only.
-  bool pinned{!managed && IsAllocatable(symbol) &&
+  bool pinned{!managed &&
       context().languageFeatures().IsEnabled(
           common::LanguageFeature::CudaPinned)};
   if (!managed && !pinned)
     return;
-  // A scalar data pointer can still be an EntityDetails at this point, since
-  // only some attributes force an early conversion; arrays are always
-  // objects. Convert it now so both get the attribute. A procedure pointer is
-  // not an object and is left alone.
   if (!ConvertToObjectEntity(symbol))
     return;
   auto *object{symbol.detailsIf<ObjectEntityDetails>()};

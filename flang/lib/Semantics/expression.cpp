@@ -3344,6 +3344,17 @@ static int GetMatchingDistance(const common::LanguageFeatureControl &features,
   common::visit(common::visitors{
                     [&](const characteristics::DummyDataObject &object) {
                       dummyDataAttr = object.cudaDataAttr;
+                      // Under -gpu=mem:managed the target of a pointer is in
+                      // managed memory, so a pointer dummy with no attribute
+                      // matches an allocatable or pointer actual as a managed
+                      // dummy does.
+                      if (!dummyDataAttr && isCudaManaged &&
+                          actualCanUseImplicitCudaMemoryMode &&
+                          actualDataAttr != common::CUDADataAttr::UseDevice &&
+                          object.attrs.test(characteristics::DummyDataObject::
+                                  Attr::Pointer)) {
+                        dummyDataAttr = common::CUDADataAttr::Managed;
+                      }
                       dummyIsCudaAddressSpaceAgnostic =
                           semantics::IsCUDAAddressSpaceAgnostic(object);
                     },

@@ -65,7 +65,8 @@ end subroutine
 ! CHECK: %[[BOX_DECL:.*]]:2 = hlfir.declare %[[BOX]] uniq_name("_QFtest_explicit_managedEm") fortran_attrs<allocatable> data_attr(#cuf.cuda<managed>)
 
 ! -----------------------------------------------------------------------------
-! Test 5: Pointer variables are also implicitly managed with -gpu=managed
+! Test 5: A pointer gets no implicit attribute with -gpu=managed. Its target is
+! put in managed memory by the allocator selected at the ALLOCATE statement.
 ! -----------------------------------------------------------------------------
 subroutine test_pointer_managed()
   real, pointer :: ptr(:)
@@ -75,12 +76,19 @@ subroutine test_pointer_managed()
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_pointer_managed()
-! CHECK: %[[BOX:.*]] = cuf.alloc !fir.box<!fir.ptr<!fir.array<?xf32>>> uniq_name("_QFtest_pointer_managedEptr") {{.*}}bindc_name("ptr") data_attr(managed)
-! CHECK: %[[BOX_DECL:.*]]:2 = hlfir.declare %[[BOX]] uniq_name("_QFtest_pointer_managedEptr") fortran_attrs<pointer> data_attr(#cuf.cuda<managed>)
-! CHECK: cuf.allocate %[[BOX_DECL]]#0 : {{.*}} data_attr(managed) pointer
+! CHECK-NOT: cuf.alloc
+! CHECK: %[[BOX:.*]] = fir.alloca !fir.box<!fir.ptr<!fir.array<?xf32>>> <{bindc_name = "ptr", uniq_name = "_QFtest_pointer_managedEptr"}>
+! CHECK: %[[BOX_DECL:.*]]:2 = hlfir.declare %[[BOX]] uniq_name("_QFtest_pointer_managedEptr") fortran_attrs<pointer> :
+! CHECK: %[[EMBOX:.*]] = fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.array<?xf32>>, !fir.shape<1>) -> !fir.box<!fir.ptr<!fir.array<?xf32>>>
+! CHECK: fir.store %[[EMBOX]] to %[[BOX_DECL]]#0
+! CHECK-NOT: cuf.allocate
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK-NOT: cuf.deallocate
+! CHECK: fir.call @_FortranAPointerDeallocate(
+! CHECK-NOT: cuf.free
 
 ! -----------------------------------------------------------------------------
-! Test 5b: Scalar pointers are also implicitly managed (same as arrays)
+! Test 5b: Scalar pointers are handled the same way as array pointers
 ! -----------------------------------------------------------------------------
 subroutine test_scalar_pointer_managed()
   integer, pointer :: p
@@ -95,10 +103,14 @@ subroutine test_scalar_pointer_managed()
 end subroutine
 
 ! CHECK-LABEL: func.func @_QPtest_scalar_pointer_managed()
-! CHECK: cuf.alloc {{.*}} {{.*}}bindc_name("node") data_attr(managed)
-! CHECK: cuf.alloc !fir.box<!fir.ptr<i32>> {{.*}}bindc_name("p") data_attr(managed)
-! CHECK: cuf.allocate {{.*}} data_attr(managed) pointer
-! CHECK: cuf.allocate {{.*}} data_attr(managed) pointer
+! CHECK-NOT: cuf.alloc
+! CHECK: fir.alloca !fir.box<!fir.ptr<!fir.type<_QFtest_scalar_pointer_managedTt{n:i32}>>> <{bindc_name = "node", uniq_name = "_QFtest_scalar_pointer_managedEnode"}>
+! CHECK: fir.alloca !fir.box<!fir.ptr<i32>> <{bindc_name = "p", uniq_name = "_QFtest_scalar_pointer_managedEp"}>
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<i32>) -> !fir.box<!fir.ptr<i32>>
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK: fir.embox %{{.*}} allocator_idx(3) : (!fir.ptr<!fir.type<_QFtest_scalar_pointer_managedTt{n:i32}>>)
+! CHECK: fir.call @_FortranAPointerAllocate(
+! CHECK-NOT: cuf.
 
 ! -----------------------------------------------------------------------------
 ! Test 5c: Explicit CUDA attributes on scalars that convert to ObjectEntity
@@ -124,8 +136,8 @@ end subroutine
 ! CHECK: cuf.allocate {{.*}} data_attr(device) pointer
 
 ! -----------------------------------------------------------------------------
-! Test 5d: An implicitly managed pointer can be associated with host memory, so
-! an assignment through it is done by host code.
+! Test 5d: A pointer without an explicit attribute can be associated with host
+! memory, so an assignment through it is done by host code.
 ! -----------------------------------------------------------------------------
 subroutine test_fill_array_pointer()
   integer, target :: t(4)
@@ -223,8 +235,8 @@ end subroutine
 ! CHECK-NOT: cuf.data_transfer
 
 ! -----------------------------------------------------------------------------
-! Test 5e: A transfer between device data and an implicitly managed pointer
-! copies to or from the host.
+! Test 5e: A transfer between device data and a pointer without an explicit
+! attribute copies to or from the host.
 ! -----------------------------------------------------------------------------
 subroutine test_copy_device_to_pointer()
   integer, target :: t(4)
