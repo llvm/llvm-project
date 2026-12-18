@@ -6,7 +6,7 @@ define void @slt_smin_start_plus_8(i64 %s, i64 %n) {
 ; CHECK-LABEL: 'slt_smin_start_plus_8'
 ; CHECK-NEXT:  Determining loop execution counts for: @slt_smin_start_plus_8
 ; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (-1 * %s) + ((8 + %s)<nsw> smin %n))
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 7
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (-1 * %s) + ((8 + %s)<nsw> smin %n))
 ; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
@@ -30,7 +30,7 @@ define void @ult_umin_start_plus_16(i32 %s, i32 %n) {
 ; CHECK-LABEL: 'ult_umin_start_plus_16'
 ; CHECK-NEXT:  Determining loop execution counts for: @ult_umin_start_plus_16
 ; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (-1 * %s) + ((16 + %s)<nuw> umin %n))
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i32 -1
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i32 15
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (-1 * %s) + ((16 + %s)<nuw> umin %n))
 ; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
@@ -54,7 +54,7 @@ define void @sgt_smax_start_minus_8(i64 %s, i64 %n) {
 ; CHECK-LABEL: 'sgt_smax_start_minus_8'
 ; CHECK-NEXT:  Determining loop execution counts for: @sgt_smax_start_minus_8
 ; CHECK-NEXT:  Loop %loop: backedge-taken count is (-1 + (-1 * ((-8 + %s)<nsw> smax %n)) + %s)
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 -1
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 7
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (-1 + (-1 * ((-8 + %s)<nsw> smax %n)) + %s)
 ; CHECK-NEXT:  Loop %loop: Trip multiple is 1
 ;
