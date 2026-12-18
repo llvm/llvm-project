@@ -99,8 +99,8 @@ LIBC_INLINE constexpr bool bytes_equal(cpp::span<const unsigned char> lhs,
 // Contract for HaystackPolicy:
 //   - `ensure(pos, needle_len)` returns true iff `[pos, pos + needle_len)` is
 //     within the haystack and safe to dereference. Callers only pass `pos` at
-//     most `needle_len` beyond the last checked position, so `pos <= avail`
-//     for incremental policies.
+//     most `needle_len` beyond the last ensured position, so `pos` never
+//     exceeds the already-scanned prefix length for incremental policies.
 //   - `operator[](idx)` returns the byte at offset `idx` within the ensured
 //     prefix.
 //   - `data()` returns the base pointer to the haystack bytes.
