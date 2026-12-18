@@ -60,7 +60,7 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,
         // Ensure that if `p` is a pointer and `i` is an integer with Unknown
         // value, then `p+i`, `i+p` and `p-i` are evaluated to element regions
         // (with a symbolic offset) instead of Unknown.
-        auto ConjureIfNeeded = [this, SF](SVal &V, SVal Other, QualType VTy) {
+        auto ConjureIfNeeded = [this](SVal &V, SVal Other, QualType VTy) {
           if (isa<Loc>(Other) && VTy->isIntegralOrEnumerationType() &&
               V.isUnknown()) {
             V = svalBuilder.conjureSymbolVal(VTy);
