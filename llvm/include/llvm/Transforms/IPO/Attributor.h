@@ -2670,15 +2670,17 @@ private:
   /// update.
   const bool TimeTraceEnabled = timeTraceProfilerEnabled();
 
-  /// Return the liveness abstract attribute of \p F with \p CBCtx, creating it
-  /// for \p QueryingAA if needed.
+  /// Return the liveness abstract attribute of \p F with \p CBCtx, looking it
+  /// up for \p QueryingAA only if it is not the one last returned.
   const AAIsDead *getFunctionLiveness(const Function &F,
                                       const IRPosition::CallBaseContext *CBCtx,
                                       const AbstractAttribute *QueryingAA);
 
-  /// The liveness abstract attribute of each function without a call base
-  /// context.
-  DenseMap<const Function *, const AAIsDead *> FunctionLiveness;
+  /// The function, call base context and liveness abstract attribute last
+  /// returned by getFunctionLiveness.
+  const Function *LastLivenessFn = nullptr;
+  const IRPosition::CallBaseContext *LastLivenessCBCtx = nullptr;
+  const AAIsDead *LastLivenessAA = nullptr;
 
   /// Functions, blocks, and instructions we delete after manifest is done.
   ///
