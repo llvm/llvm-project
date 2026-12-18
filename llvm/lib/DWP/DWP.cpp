@@ -499,6 +499,55 @@ parseInfoSectionUnitHeader(StringRef Info, bool IsLittleEndian) {
   return Header;
 }
 
+namespace {
+/// Everything write() needs from one input. Filled by loadInput(), then
+/// consumed by write().
+struct InputFile {
+  std::optional<OwningBinary<ObjectFile>> Binary;
+  std::deque<SmallString<32>> UncompressedSections;
+  // Sections copied to the output unchanged, in input order.
+  SmallVector<std::pair<DWPSectionId, StringRef>, 8> PassThrough;
+  StringRef StrSection;
+  StringRef StrOffsetsSection;
+  StringRef AbbrevSection;
+  StringRef CUIndexSection;
+  StringRef TUIndexSection;
+  std::vector<StringRef> TypesSections;
+  std::vector<StringRef> InfoSections;
+  // The length of each section, used to compute the unit contributions.
+  SectionLengths SectionLength;
+  // The header of the first unit in InfoSections, if there is one.
+  InfoSectionUnitHeader Header;
+
+  // The units in InfoSections, for inputs that are not .dwp files.
+  struct InfoUnit {
+    // The type signature, or for compile units the DWO ID.
+    uint64_t Signature;
+    uint32_t Length;
+    uint16_t Version;
+    uint8_t UnitType;
+  };
+  std::vector<InfoUnit> Units;
+  // The name and DWO name of each compile unit in Units, from
+  // CompileUnitIdentifiers.
+  std::vector<std::pair<const char *, const char *>> CUNames;
+  // The end of each section's units in Units.
+  SmallVector<size_t, 1> InfoSectionUnitEnd;
+  // The error that stopped parsing the units. If UnitErrInHeader is set, it
+  // occurred parsing the unit that would have followed Units; otherwise it
+  // occurred reading the identifiers of the last compile unit in Units.
+  std::optional<Error> UnitErr;
+  bool UnitErrInHeader = false;
+
+  ~InputFile() {
+    if (UnitErr)
+      consumeError(std::move(*UnitErr));
+  }
+
+  ObjectFile &getObj() { return *Binary->getBinary(); }
+};
+} // namespace
+
 static void
 writeStringsAndOffsets(DWPWriter &Out, DWPStringPool &Strings,
                        StringRef CurStrSection, StringRef CurStrOffsetSection,
@@ -711,14 +760,7 @@ getKnownSections() {
 
 static Error handleSection(
     const StringMap<std::pair<DWPSectionId, DWARFSectionKind>> &KnownSections,
-    const SectionRef &Section, DWPWriter &Out,
-    std::deque<SmallString<32>> &UncompressedSections,
-    uint32_t (&ContributionOffsets)[8], UnitIndexEntry &CurEntry,
-    StringRef &CurStrSection, StringRef &CurStrOffsetSection,
-    std::vector<StringRef> &CurTypesSection,
-    std::vector<StringRef> &CurInfoSection, StringRef &AbbrevSection,
-    StringRef &CurCUIndexSection, StringRef &CurTUIndexSection,
-    SectionLengths &SectionLength) {
+    const SectionRef &Section, InputFile &F) {
   if (Section.isBSS())
     return Error::success();
 
@@ -735,7 +777,7 @@ static Error handleSection(
     return ContentsOrErr.takeError();
   StringRef Contents = *ContentsOrErr;
 
-  if (auto Err = handleCompressedSection(UncompressedSections, Section, Name,
+  if (auto Err = handleCompressedSection(F.UncompressedSections, Section, Name,
                                          Contents))
     return Err;
 
@@ -750,35 +792,109 @@ static Error handleSection(
 
   if (Kind) {
     if (Kind != DW_SECT_EXT_TYPES && Kind != DW_SECT_INFO)
-      SectionLength.push_back(std::make_pair(Kind, Contents.size()));
+      F.SectionLength.push_back(std::make_pair(Kind, Contents.size()));
     if (Kind == DW_SECT_ABBREV)
-      AbbrevSection = Contents;
+      F.AbbrevSection = Contents;
   }
 
   switch (SectionId) {
   case DS_StrOffsets:
-    CurStrOffsetSection = Contents;
+    F.StrOffsetsSection = Contents;
     break;
   case DS_Str:
-    CurStrSection = Contents;
+    F.StrSection = Contents;
     break;
   case DS_Types:
-    CurTypesSection.push_back(Contents);
+    F.TypesSections.push_back(Contents);
     break;
   case DS_CUIndex:
-    CurCUIndexSection = Contents;
+    F.CUIndexSection = Contents;
     break;
   case DS_TUIndex:
-    CurTUIndexSection = Contents;
+    F.TUIndexSection = Contents;
     break;
   case DS_Info:
-    CurInfoSection.push_back(Contents);
+    F.InfoSections.push_back(Contents);
     break;
   default:
-    // Pass-through: emit directly to output (zero-copy).
-    Out.switchSection(SectionId);
-    Out.emitBytes(Contents);
+    // Pass-through: emitted directly to the output (zero-copy).
+    F.PassThrough.push_back({SectionId, Contents});
     break;
+  }
+  return Error::success();
+}
+
+// Parse the headers of the units in a .dwo file, and the identifiers of its
+// compile units, ahead of write() which consumes them in input order.
+static void parseUnits(StringRef Input, InputFile &F) {
+  bool IsLittleEndian = F.getObj().isLittleEndian();
+  for (StringRef Info : F.InfoSections) {
+    uint64_t UnitOffset = 0;
+    while (Info.size() > UnitOffset) {
+      Expected<InfoSectionUnitHeader> HeaderOrError =
+          parseInfoSectionUnitHeader(Info.substr(UnitOffset, Info.size()),
+                                     IsLittleEndian);
+      if (!HeaderOrError) {
+        F.UnitErr.emplace(HeaderOrError.takeError());
+        F.UnitErrInHeader = true;
+        F.InfoSectionUnitEnd.push_back(F.Units.size());
+        return;
+      }
+      InfoSectionUnitHeader &Header = *HeaderOrError;
+      uint32_t Length = Header.Length + 4;
+      InputFile::InfoUnit &U = F.Units.emplace_back();
+      U.Signature = Header.Signature.value_or(0);
+      U.Length = Header.Length;
+      U.Version = Header.Version;
+      U.UnitType = Header.UnitType;
+      if (Header.Version < 5 || Header.UnitType == dwarf::DW_UT_split_compile) {
+        Expected<CompileUnitIdentifiers> EID = getCUIdentifiers(
+            Header, F.AbbrevSection, Info.substr(UnitOffset, Length),
+            F.StrOffsetsSection, F.StrSection, IsLittleEndian);
+        if (!EID) {
+          F.UnitErr.emplace(createFileError(Input, EID.takeError()));
+          F.InfoSectionUnitEnd.push_back(F.Units.size());
+          return;
+        }
+        U.Signature = EID->Signature;
+        F.CUNames.push_back({EID->Name, EID->DWOName});
+      }
+      UnitOffset += Length;
+    }
+    F.InfoSectionUnitEnd.push_back(F.Units.size());
+  }
+}
+
+static Error loadInput(StringRef Input, InputFile &F) {
+  auto ErrOrObj = object::ObjectFile::createObjectFile(Input);
+  if (!ErrOrObj) {
+    return handleErrors(ErrOrObj.takeError(),
+                        [&](std::unique_ptr<ECError> EC) -> Error {
+                          return createFileError(Input, Error(std::move(EC)));
+                        });
+  }
+  F.Binary.emplace(std::move(*ErrOrObj));
+  ObjectFile &Obj = F.getObj();
+
+  const auto &KnownSections = getKnownSections();
+  for (const auto &Section : Obj.sections())
+    if (auto Err = handleSection(KnownSections, Section, F))
+      return Err;
+
+  if (F.InfoSections.empty())
+    return Error::success();
+
+  Expected<InfoSectionUnitHeader> HeaderOrErr =
+      parseInfoSectionUnitHeader(F.InfoSections.front(), Obj.isLittleEndian());
+  if (!HeaderOrErr)
+    return HeaderOrErr.takeError();
+  F.Header = *HeaderOrErr;
+
+  if (F.CUIndexSection.empty()) {
+    parseUnits(Input, F);
+    // Type units can number in the millions, so drop the excess capacity.
+    F.Units.shrink_to_fit();
+    F.CUNames.shrink_to_fit();
   }
   return Error::success();
 }
@@ -787,8 +903,6 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
             OnCuIndexOverflow OverflowOptValue,
             Dwarf64StrOffsetsPromotion StrOffsetsOptValue,
             raw_pwrite_stream *OutputOS) {
-  const auto &KnownSections = getKnownSections();
-
   MapVector<uint64_t, UnitIndexEntry> IndexEntries;
   MapVector<uint64_t, UnitIndexEntry> TypeIndexEntries;
 
@@ -800,24 +914,18 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
 
   DWPStringPool Strings(Out);
 
-  SmallVector<OwningBinary<object::ObjectFile>, 128> Objects;
-  Objects.reserve(Inputs.size());
-
-  std::deque<SmallString<32>> UncompressedSections;
+  // Inputs are kept alive until the output is written since the output refers
+  // to their contents.
+  std::vector<InputFile> Files(Inputs.size());
 
   bool MachineSet = false;
 
-  for (const auto &Input : Inputs) {
-    auto ErrOrObj = object::ObjectFile::createObjectFile(Input);
-    if (!ErrOrObj) {
-      return handleErrors(ErrOrObj.takeError(),
-                          [&](std::unique_ptr<ECError> EC) -> Error {
-                            return createFileError(Input, Error(std::move(EC)));
-                          });
-    }
-
-    auto &Obj = *ErrOrObj->getBinary();
-    Objects.push_back(std::move(*ErrOrObj));
+  for (size_t InputIdx = 0; InputIdx != Inputs.size(); ++InputIdx) {
+    const std::string &Input = Inputs[InputIdx];
+    InputFile &F = Files[InputIdx];
+    if (Error Err = loadInput(Input, F))
+      return Err;
+    auto &Obj = F.getObj();
 
     // Set output format metadata from the first input file.
     if (!MachineSet) {
@@ -833,35 +941,28 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
 
     UnitIndexEntry CurEntry = {};
 
-    StringRef CurStrSection;
-    StringRef CurStrOffsetSection;
-    std::vector<StringRef> CurTypesSection;
-    std::vector<StringRef> CurInfoSection;
-    StringRef AbbrevSection;
-    StringRef CurCUIndexSection;
-    StringRef CurTUIndexSection;
+    StringRef CurStrSection = F.StrSection;
+    StringRef CurStrOffsetSection = F.StrOffsetsSection;
+    const std::vector<StringRef> &CurTypesSection = F.TypesSections;
+    const std::vector<StringRef> &CurInfoSection = F.InfoSections;
+    StringRef AbbrevSection = F.AbbrevSection;
+    StringRef CurCUIndexSection = F.CUIndexSection;
+    StringRef CurTUIndexSection = F.TUIndexSection;
 
     // This maps each section contained in this file to its length.
     // This information is later on used to calculate the contributions,
     // i.e. offset and length, of each compile/type unit to a section.
-    SectionLengths SectionLength;
+    SectionLengths &SectionLength = F.SectionLength;
 
-    for (const auto &Section : Obj.sections())
-      if (auto Err = handleSection(
-              KnownSections, Section, Out, UncompressedSections,
-              ContributionOffsets, CurEntry, CurStrSection, CurStrOffsetSection,
-              CurTypesSection, CurInfoSection, AbbrevSection, CurCUIndexSection,
-              CurTUIndexSection, SectionLength))
-        return Err;
+    for (auto [SectionId, Contents] : F.PassThrough) {
+      Out.switchSection(SectionId);
+      Out.emitBytes(Contents);
+    }
 
     if (CurInfoSection.empty())
       continue;
 
-    Expected<InfoSectionUnitHeader> HeaderOrErr = parseInfoSectionUnitHeader(
-        CurInfoSection.front(), Obj.isLittleEndian());
-    if (!HeaderOrErr)
-      return HeaderOrErr.takeError();
-    InfoSectionUnitHeader &Header = *HeaderOrErr;
+    InfoSectionUnitHeader &Header = F.Header;
 
     if (Version == 0) {
       Version = Header.Version;
@@ -905,21 +1006,21 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
     if (CurCUIndexSection.empty()) {
       bool FoundCUUnit = false;
       Out.switchSection(DS_Info);
-      for (StringRef Info : CurInfoSection) {
+      size_t UnitIdx = 0;
+      size_t CUIdx = 0;
+      for (size_t SectionIdx = 0; SectionIdx != F.InfoSectionUnitEnd.size();
+           ++SectionIdx) {
+        StringRef Info = CurInfoSection[SectionIdx];
         uint64_t UnitOffset = 0;
-        while (Info.size() > UnitOffset) {
-          Expected<InfoSectionUnitHeader> HeaderOrError =
-              parseInfoSectionUnitHeader(Info.substr(UnitOffset, Info.size()),
-                                         Obj.isLittleEndian());
-          if (!HeaderOrError)
-            return HeaderOrError.takeError();
-          InfoSectionUnitHeader &Header = *HeaderOrError;
+        bool Overflowed = false;
+        for (; UnitIdx != F.InfoSectionUnitEnd[SectionIdx]; ++UnitIdx) {
+          const InputFile::InfoUnit &U = F.Units[UnitIdx];
 
           UnitIndexEntry Entry = CurEntry;
           auto &C = Entry.Contributions[getContributionIndex(DW_SECT_INFO,
                                                              IndexVersion)];
           C.setOffset(InfoSectionOffset);
-          C.setLength(Header.Length + 4);
+          C.setLength(U.Length + 4);
 
           if (std::numeric_limits<uint32_t>::max() - InfoSectionOffset <
               C.getLength32()) {
@@ -929,21 +1030,19 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
               return Err;
             if (AnySectionOverflow) {
               FoundCUUnit = true;
+              Overflowed = true;
               break;
             }
           }
 
           UnitOffset += C.getLength32();
-          if (Header.Version < 5 ||
-              Header.UnitType == dwarf::DW_UT_split_compile) {
-            Expected<CompileUnitIdentifiers> EID = getCUIdentifiers(
-                Header, AbbrevSection,
-                Info.substr(UnitOffset - C.getLength32(), C.getLength32()),
-                CurStrOffsetSection, CurStrSection, Obj.isLittleEndian());
-
-            if (!EID)
-              return createFileError(Input, EID.takeError());
-            const auto &ID = *EID;
+          if (U.Version < 5 || U.UnitType == dwarf::DW_UT_split_compile) {
+            if (F.UnitErr && !F.UnitErrInHeader &&
+                UnitIdx + 1 == F.Units.size())
+              return std::move(*F.UnitErr);
+            CompileUnitIdentifiers ID;
+            ID.Signature = U.Signature;
+            std::tie(ID.Name, ID.DWOName) = F.CUNames[CUIdx++];
             auto P = IndexEntries.insert(std::make_pair(ID.Signature, Entry));
             if (!P.second)
               return buildDuplicateError(*P.first, ID, "");
@@ -951,9 +1050,9 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
             P.first->second.DWOName = ID.DWOName;
 
             FoundCUUnit = true;
-          } else if (Header.UnitType == dwarf::DW_UT_split_type) {
-            auto P = TypeIndexEntries.insert(
-                std::make_pair(*Header.Signature, Entry));
+          } else if (U.UnitType == dwarf::DW_UT_split_type) {
+            auto P =
+                TypeIndexEntries.insert(std::make_pair(U.Signature, Entry));
             if (!P.second)
               continue;
           }
@@ -961,6 +1060,9 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
               Info.substr(UnitOffset - C.getLength32(), C.getLength32()));
           InfoSectionOffset += C.getLength32();
         }
+        if (!Overflowed && F.UnitErr && F.UnitErrInHeader &&
+            SectionIdx + 1 == F.InfoSectionUnitEnd.size())
+          return std::move(*F.UnitErr);
         if (AnySectionOverflow)
           break;
       }
@@ -1102,7 +1204,7 @@ Error write(DWPWriter &Out, ArrayRef<std::string> Inputs,
   writeIndex(Out, DS_CUIndex, ContributionOffsets, IndexEntries, IndexVersion);
 
   // Write ELF output while input data is still alive (zero-copy chunks
-  // reference mmap'd input data held by the Objects vector above).
+  // reference mmap'd input data held by the Files vector above).
   if (OutputOS)
     return Out.write(*OutputOS);
 
