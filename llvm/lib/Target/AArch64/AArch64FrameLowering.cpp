@@ -923,7 +923,8 @@ AArch64FrameLowering::findScratchNonCalleeSaveRegister(MachineBasicBlock *MBB,
   // preserve_none functions may be using X9 to pass arguments,
   // so prefer to pick an available register below.
   if (&MF->front() == MBB &&
-      MF->getFunction().getCallingConv() != CallingConv::PreserveNone)
+      MF->getFunction().getCallingConv() != CallingConv::PreserveNone &&
+      MF->getFunction().getCallingConv() != CallingConv::Effekt)
     return AArch64::X9;
 
   const AArch64Subtarget &Subtarget = MF->getSubtarget<AArch64Subtarget>();

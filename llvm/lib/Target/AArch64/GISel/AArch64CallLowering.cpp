@@ -698,6 +698,8 @@ void AArch64CallLowering::saveVarArgRegisters(
 bool AArch64CallLowering::lowerFormalArguments(
     MachineIRBuilder &MIRBuilder, const Function &F,
     ArrayRef<ArrayRef<Register>> VRegs, FunctionLoweringInfo &FLI) const {
+  if (F.getCallingConv() == CallingConv::Effekt)
+    return false; // lowered by SelectionDAG
   MachineFunction &MF = MIRBuilder.getMF();
   MachineBasicBlock &MBB = MIRBuilder.getMBB();
   MachineRegisterInfo &MRI = MF.getRegInfo();
@@ -1323,6 +1325,8 @@ bool AArch64CallLowering::lowerTailCall(
 
 bool AArch64CallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
                                     CallLoweringInfo &Info) const {
+  if (Info.CallConv == CallingConv::Effekt)
+    return false; // lowered by SelectionDAG
   MachineFunction &MF = MIRBuilder.getMF();
   const Function &F = MF.getFunction();
   MachineRegisterInfo &MRI = MF.getRegInfo();

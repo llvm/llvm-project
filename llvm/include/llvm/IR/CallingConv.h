@@ -297,6 +297,11 @@ namespace CallingConv {
     /// stateless compartment.
     CHERIoT_LibraryCall = 127,
 
+    /// Calling convention of the Effekt language: every function is entered by
+    /// a tail call, all arguments are passed in registers (no stack arguments),
+    /// and no register is preserved.
+    Effekt = 128,
+
     /// The highest possible ID. Must be some 2^k - 1.
     MaxID = 1023
   };

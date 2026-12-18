@@ -8946,6 +8946,8 @@ CCAssignFn *AArch64TargetLowering::CCAssignFnForCall(CallingConv::ID CC,
     reportFatalUsageError("unsupported calling convention");
   case CallingConv::GHC:
     return CC_AArch64_GHC;
+  case CallingConv::Effekt:
+    return CC_AArch64_Effekt;
   case CallingConv::PreserveNone:
     // The VarArg implementation makes assumptions about register
     // argument passing that do not hold for preserve_none, so we
@@ -9115,6 +9117,9 @@ SDValue AArch64TargetLowering::LowerFormalArguments(
     assert(!Res && "Call operand has unhandled type");
     (void)Res;
   }
+  if (CallConv == CallingConv::Effekt && CCInfo.getStackSize() != 0)
+    reportFatalUsageError("effektcc: the arguments of " + MF.getName() +
+                          " do not fit in registers");
 
   SMEAttrs Attrs = FuncInfo->getSMEFnAttrs();
   bool IsLocallyStreaming =
@@ -9679,7 +9684,8 @@ SDValue AArch64TargetLowering::LowerCallResult(
 /// Return true if the calling convention is one that we can guarantee TCO for.
 static bool canGuaranteeTCO(CallingConv::ID CC, bool GuaranteeTailCalls) {
   return (CC == CallingConv::Fast && GuaranteeTailCalls) ||
-         CC == CallingConv::Tail || CC == CallingConv::SwiftTail;
+         CC == CallingConv::Tail || CC == CallingConv::SwiftTail ||
+         CC == CallingConv::Effekt;
 }
 
 /// Return true if we might ever do TCO for calls with this calling convention.
@@ -9690,6 +9696,7 @@ static bool mayTailCallThisCC(CallingConv::ID CC) {
   case CallingConv::PreserveMost:
   case CallingConv::PreserveAll:
   case CallingConv::PreserveNone:
+  case CallingConv::Effekt:
   case CallingConv::Swift:
   case CallingConv::SwiftTail:
   case CallingConv::Tail:
@@ -9785,6 +9792,8 @@ static void analyzeCallOperands(const AArch64TargetLowering &TLI,
     assert(!Res && "Call operand has unhandled type");
     (void)Res;
   }
+  if (CalleeCC == CallingConv::Effekt && CCInfo.getStackSize() != 0)
+    reportFatalUsageError("effektcc: the arguments of a call do not fit in registers");
 }
 
 static SMECallAttrs

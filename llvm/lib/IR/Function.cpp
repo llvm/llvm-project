@@ -1164,6 +1164,7 @@ bool llvm::CallingConv::supportsNonVoidReturnType(CallingConv::ID CC) {
   case CallingConv::CFGuard_Check:
   case CallingConv::SwiftTail:
   case CallingConv::PreserveNone:
+  case CallingConv::Effekt:
   case CallingConv::X86_StdCall:
   case CallingConv::X86_FastCall:
   case CallingConv::ARM_APCS:
