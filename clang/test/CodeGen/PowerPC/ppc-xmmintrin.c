@@ -807,7 +807,7 @@ test_sad() {
 // CHECK: call <4 x i32> @vec_sums(<4 x i32> noundef %{{[0-9a-zA-Z_.]+}}, <4 x i32> noundef zeroinitializer)
 // CHECK: %[[EXT:[0-9a-zA-Z_.]+]] = extractelement <4 x i32> %{{[0-9a-zA-Z_.]+}}, i32 3
 // CHECK: %[[TRUNC:[0-9a-zA-Z_.]+]] = trunc i32 %[[EXT]] to i16
-// CHECK: %[[GEP:[0-9a-zA-Z_.]+]] = getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
+// CHECK: %[[GEP:[0-9a-zA-Z_.]+]] = getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
 // CHECK: store i16 %[[TRUNC]], ptr %[[GEP]], align 8
 
 // CHECK-LABEL: define available_externally i64 @_m_psadbw
@@ -896,18 +896,18 @@ test_shuffle() {
 // CHECK: %[[SHR3:[0-9a-zA-Z_.]+]] = ashr i32 %{{[0-9a-zA-Z_.]+}}, 6
 // CHECK: %[[AND4:[0-9a-zA-Z_.]+]] = and i32 %[[SHR3]], 3
 // CHECK: sext i32 %[[AND4]] to i64
-// CHECK: getelementptr inbounds nuw [4 x i16], ptr @_mm_shuffle_pi16.__permute_selectors, i64 0, i64 %{{[0-9a-zA-Z_.]+}}
-// CHECK-LE: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
-// CHECK-BE: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 3
-// CHECK: getelementptr inbounds nuw [4 x i16], ptr @_mm_shuffle_pi16.__permute_selectors, i64 0, i64 %{{[0-9a-zA-Z_.]+}}
-// CHECK-LE: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
-// CHECK-BE: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 2
-// CHECK: getelementptr inbounds nuw [4 x i16], ptr @_mm_shuffle_pi16.__permute_selectors, i64 0, i64 %{{[0-9a-zA-Z_.]+}}
-// CHECK-LE: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 2
-// CHECK-BE: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 1
-// CHECK: getelementptr inbounds nuw [4 x i16], ptr @_mm_shuffle_pi16.__permute_selectors, i64 0, i64 %{{[0-9a-zA-Z_.]+}}
-// CHECK-LE: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 3
-// CHECK-BE: getelementptr inbounds [4 x i16], ptr %{{[0-9a-zA-Z_.]+}}, i64 0, i64 0
+// CHECK: getelementptr inbounds nuw [2 x i8], ptr @_mm_shuffle_pi16.__permute_selectors, i64 %{{[0-9a-zA-Z_.]+}}
+// CHECK-LE: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
+// CHECK-BE: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 6
+// CHECK: getelementptr inbounds nuw [2 x i8], ptr @_mm_shuffle_pi16.__permute_selectors, i64 %{{[0-9a-zA-Z_.]+}}
+// CHECK-LE: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 2
+// CHECK-BE: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
+// CHECK: getelementptr inbounds nuw [2 x i8], ptr @_mm_shuffle_pi16.__permute_selectors, i64 %{{[0-9a-zA-Z_.]+}}
+// CHECK-LE: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 4
+// CHECK-BE: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 2
+// CHECK: getelementptr inbounds nuw [2 x i8], ptr @_mm_shuffle_pi16.__permute_selectors, i64 %{{[0-9a-zA-Z_.]+}}
+// CHECK-LE: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 6
+// CHECK-BE: getelementptr inbounds i8, ptr %{{[0-9a-zA-Z_.]+}}, i64 0
 // CHECK: call <2 x i64> @vec_splats(unsigned long long)
 // CHECK: call <2 x i64> @vec_splats(unsigned long long)
 // CHECK: call <2 x i64> @vec_perm(unsigned long long vector[2], unsigned long long vector[2], unsigned char vector[16])
@@ -925,14 +925,14 @@ test_shuffle() {
 // CHECK: %[[SHR3:[0-9a-zA-Z_.]+]] = ashr i32 %{{[0-9a-zA-Z_.]+}}, 6
 // CHECK: %[[AND4:[0-9a-zA-Z_.]+]] = and i32 %[[SHR3]], 3
 // CHECK: sext i32 %[[AND4]] to i64
-// CHECK: getelementptr inbounds nuw [4 x i32], ptr @_mm_shuffle_ps.__permute_selectors, i64 0, i64
+// CHECK: getelementptr inbounds nuw [4 x i8], ptr @_mm_shuffle_ps.__permute_selectors, i64
 // CHECK: insertelement <4 x i32> %{{[0-9a-zA-Z_.]+}}, i32 %{{[0-9a-zA-Z_.]+}}, i32 0
-// CHECK: getelementptr inbounds nuw [4 x i32], ptr @_mm_shuffle_ps.__permute_selectors, i64 0, i64
+// CHECK: getelementptr inbounds nuw [4 x i8], ptr @_mm_shuffle_ps.__permute_selectors, i64
 // CHECK: insertelement <4 x i32> %{{[0-9a-zA-Z_.]+}}, i32 %{{[0-9a-zA-Z_.]+}}, i32 1
-// CHECK: getelementptr inbounds nuw [4 x i32], ptr @_mm_shuffle_ps.__permute_selectors, i64 0, i64
+// CHECK: getelementptr inbounds nuw [4 x i8], ptr @_mm_shuffle_ps.__permute_selectors, i64
 // CHECK: %[[ADD:[0-9a-zA-Z_.]+]] = add i32 %{{[0-9a-zA-Z_.]+}}, 269488144
 // CHECK: insertelement <4 x i32> %{{[0-9a-zA-Z_.]+}}, i32 %[[ADD]], i32 2
-// CHECK: getelementptr inbounds nuw [4 x i32], ptr @_mm_shuffle_ps.__permute_selectors, i64 0, i64
+// CHECK: getelementptr inbounds nuw [4 x i8], ptr @_mm_shuffle_ps.__permute_selectors, i64
 // CHECK: %[[ADD2:[0-9a-zA-Z_.]+]] = add i32 %{{[0-9a-zA-Z_.]+}}, 269488144
 // CHECK: insertelement <4 x i32> %{{[0-9a-zA-Z_.]+}}, i32 %[[ADD2]], i32 3
 // CHECK: call <4 x float> @vec_perm(float vector[4], float vector[4], unsigned char vector[16])

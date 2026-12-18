@@ -169,7 +169,7 @@ on support follow.
 | `Zabha` | Supported |
 | `Zacas` | Supported ([See note](#riscv-zacas-note)) |
 | `Zalasr` | Supported |
-| `Zalrsc` | Assembly Support |
+| `Zalrsc` | Supported ([See note](#riscv-zalrsc-note)) |
 | `Zama16b` | Supported ([See note](#riscv-profiles-extensions-note)) |
 | `Zawrs` | Assembly Support |
 | `Zba` | Supported |
@@ -330,6 +330,14 @@ Supported
 `Zacas`
 
 : The compiler will not generate amocas.d on RV32 or amocas.q on RV64 due to ABI compatibility. These can only be used in the assembler.
+
+(riscv-zalrsc-note)=
+
+`Zalrsc`
+
+: When `Zalrsc` is enabled and `Zaamo` is absent, LLVM can lower atomic
+  read-modify-write operations such as fetch-add to load-reserved/store-conditional
+  loops.
 
 (riscv-zibi-note)=
 

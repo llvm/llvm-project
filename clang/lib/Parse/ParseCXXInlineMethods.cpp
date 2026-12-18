@@ -316,27 +316,14 @@ void Parser::LateParsedPragma::ParseLexedPragmas() {
   Self->ParseLexedPragma(*this);
 }
 
-struct Parser::ReenterTemplateScopeRAII {
-  Parser &P;
-  MultiParseScope Scopes;
-  TemplateParameterDepthRAII CurTemplateDepthTracker;
-
-  ReenterTemplateScopeRAII(Parser &P, Decl *MaybeTemplated, bool Enter = true)
-      : P(P), Scopes(P), CurTemplateDepthTracker(P.TemplateParameterDepth) {
-    if (Enter) {
-      CurTemplateDepthTracker.addDepth(
-          P.ReenterTemplateScopes(Scopes, MaybeTemplated));
-    }
-  }
-};
-
 struct Parser::ReenterClassScopeRAII : ReenterTemplateScopeRAII {
+  Parser &P;
   ParsingClass &Class;
 
   ReenterClassScopeRAII(Parser &P, ParsingClass &Class)
       : ReenterTemplateScopeRAII(P, Class.TagOrTemplate,
                                  /*Enter=*/!Class.TopLevelClass),
-        Class(Class) {
+        P(P), Class(Class) {
     // If this is the top-level class, we're still within its scope.
     if (Class.TopLevelClass)
       return;
@@ -406,7 +393,7 @@ void Parser::ParseLexedMethodDeclaration(LateParsedMethodDeclaration &LM) {
 
       // Parse the default argument from its saved token stream.
       Toks->push_back(Tok); // So that the current token doesn't get lost
-      PP.EnterTokenStream(*Toks, true, /*IsReinject*/ true);
+      PP.EnterTokenStream(*Toks, TokenStreamMode::Reinject);
 
       // Consume the previously-pushed token.
       ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -483,7 +470,7 @@ void Parser::ParseLexedMethodDeclaration(LateParsedMethodDeclaration &LM) {
 
     // Parse the default argument from its saved token stream.
     Toks->push_back(Tok); // So that the current token doesn't get lost
-    PP.EnterTokenStream(*Toks, true, /*IsReinject*/true);
+    PP.EnterTokenStream(*Toks, TokenStreamMode::Reinject);
 
     // Consume the previously-pushed token.
     ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -577,7 +564,7 @@ void Parser::ParseLexedMethodDef(LexedMethod &LM) {
   // Append the current token at the end of the new token stream so that it
   // doesn't get lost.
   LM.Toks.push_back(Tok);
-  PP.EnterTokenStream(LM.Toks, true, /*IsReinject*/true);
+  PP.EnterTokenStream(LM.Toks, TokenStreamMode::Reinject);
 
   // Consume the previously pushed token.
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -644,7 +631,7 @@ void Parser::ParseLexedMemberInitializer(LateParsedMemberInitializer &MI) {
   // Append the current token at the end of the new token stream so that it
   // doesn't get lost.
   MI.Toks.push_back(Tok);
-  PP.EnterTokenStream(MI.Toks, true, /*IsReinject*/true);
+  PP.EnterTokenStream(MI.Toks, TokenStreamMode::Reinject);
 
   // Consume the previously pushed token.
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);
@@ -757,8 +744,7 @@ bool Parser::checkLateAttributeParamRefs(
   // and not kept. Reject the attribute rather than instantiate it wrongly.
   // FIXME: Map these parameters during template instantiation.
   if (Actions.CurContext->isDependentContext() ||
-      getCurScope()->getTemplateParamParent() ||
-      Actions.getCurGenericLambda()) {
+      getCurScope()->getTemplateParamParent()) {
     for (const DeclRefExpr *DRE : ParamRefs) {
       const auto *PVD = cast<ParmVarDecl>(DRE->getDecl());
       if (!IsPointeeParam(PVD))
@@ -864,8 +850,7 @@ void Parser::ParseLexedPragmas(ParsingClass &Class) {
 
 void Parser::ParseLexedPragma(LateParsedPragma &LP) {
   PP.EnterToken(Tok, /*IsReinject=*/true);
-  PP.EnterTokenStream(LP.toks(), /*DisableMacroExpansion=*/true,
-                      /*IsReinject=*/true);
+  PP.EnterTokenStream(LP.toks(), TokenStreamMode::Reinject);
 
   // Consume the previously pushed token.
   ConsumeAnyToken(/*ConsumeCodeCompletionTok=*/true);

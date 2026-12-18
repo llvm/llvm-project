@@ -304,10 +304,9 @@ Unlike LCOV, a function record is excluded only when all of its code regions
 in the reported file are excluded.
 Markers are respected by default. Use
 `--respect-coverage-exclusion-markers=false` to ignore them and report all
-instrumented coverage. When markers are enabled, source files are read at
-report time, and an unavailable source file needed for the requested output
-is an error. Disabling markers lets `report` and `export` work without source
-files.
+instrumented coverage. When markers are enabled, llvm-cov reads source files
+at report time. It warns about missing source files and skips their markers.
+Disabling markers skips these source reads for `report` and `export`.
 :::
 
 :::{option} -format=<FORMAT>
@@ -485,10 +484,9 @@ Unlike LCOV, a function record is excluded only when all of its code regions
 in the reported file are excluded.
 Markers are respected by default. Use
 `--respect-coverage-exclusion-markers=false` to ignore them and report all
-instrumented coverage. When markers are enabled, source files are read at
-report time, and an unavailable source file needed for the requested output
-is an error. Disabling markers lets `report` and `export` work without source
-files.
+instrumented coverage. When markers are enabled, llvm-cov reads source files
+at report time. It warns about missing source files and skips their markers.
+Disabling markers skips these source reads for `report` and `export`.
 :::
 
 :::{option} -compilation-dir=<dir>
@@ -587,10 +585,9 @@ Unlike LCOV, a function record is excluded only when all of its code regions
 in the reported file are excluded.
 Markers are respected by default. Use
 `--respect-coverage-exclusion-markers=false` to ignore them and report all
-instrumented coverage. When markers are enabled, source files are read at
-report time, and an unavailable source file needed for the requested output
-is an error. Disabling markers lets `report` and `export` work without source
-files.
+instrumented coverage. When markers are enabled, llvm-cov reads source files
+at report time. It warns about missing source files and skips their markers.
+Disabling markers skips these source reads for `report` and `export`.
 :::
 
 :::{option} -skip-expansions

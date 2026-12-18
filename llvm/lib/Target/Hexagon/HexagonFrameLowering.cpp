@@ -1468,10 +1468,10 @@ void HexagonFrameLowering::insertCFIInstructionsAt(MachineBasicBlock &MBB,
         VTCMFrameSize + HMFI.getMappedVTCMObjectOffset(F->getFrameIdx());
     uint8_t Buf[16];
     SmallString<16> Expr, Vals;
-    Expr.push_back(dwarf::DW_OP_bregx);
+    Expr.push_back((char)dwarf::DW_OP_bregx);
     Expr.append(Buf, Buf + encodeULEB128(DwVSPReg, Buf));
     Expr.append(Buf, Buf + encodeSLEB128(Offset, Buf));
-    Vals.push_back(dwarf::DW_CFA_expression);
+    Vals.push_back((char)dwarf::DW_CFA_expression);
     Vals.append(Buf, Buf + encodeULEB128(DwarfReg, Buf));
     Vals.append(Buf, Buf + encodeULEB128(Expr.size(), Buf));
     Vals.append(Expr);

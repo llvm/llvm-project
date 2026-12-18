@@ -612,12 +612,51 @@ bool InstructionsState::isAddSubOrFNegLikeOp() const {
   return isAddSubLikeOp() || getOpcode() == Instruction::FNeg;
 }
 
+InstructionsState
+InstructionsState::getOrLikeSelect(ArrayRef<Value *> VL,
+                                   function_ref<bool(Value *)> IsRdxOp) {
+  SelectInst *Main = nullptr;
+  SelectInst *Fallback = nullptr;
+  for (Value *V : VL) {
+    auto *Sel = dyn_cast<SelectInst>(V);
+    if (!Sel)
+      return invalid();
+
+    bool HasZeroFalseValue = match(Sel->getFalseValue(), m_Zero());
+    if (IsRdxOp(Sel)) {
+      if (HasZeroFalseValue)
+        return invalid();
+      continue;
+    }
+    if (HasZeroFalseValue) {
+      if (!Fallback)
+        Fallback = Sel;
+      continue;
+    }
+    // Only the main op can keep a non-zero false value.
+    if (Main)
+      return invalid();
+    Main = Sel;
+  }
+  SelectInst *MainOp = Main ? Main : Fallback;
+  if (!MainOp)
+    return invalid();
+  InstructionsState S(MainOp, MainOp, /*HasCopyables=*/true);
+  S.HasOrLikeSelectCopyables = true;
+  return S;
+}
+
 bool InstructionsState::isCopyableElement(Value *V) const {
   assert(valid() && "InstructionsState is invalid.");
   if (!HasCopyables)
     return false;
   if (isAltShuffle())
     return false;
+  // Only the main select keeps a non-zero false value in the reduction.
+  if (HasOrLikeSelectCopyables) {
+    auto *SI = dyn_cast<SelectInst>(V);
+    return SI && SI != MainOp && !match(SI->getFalseValue(), m_Zero());
+  }
   auto *I = dyn_cast<Instruction>(V);
   // Copyable lanes of a cast node are limited to constants representable as
   // the cast of a source-type constant.
@@ -643,6 +682,13 @@ bool InstructionsState::isCopyableElement(Value *V) const {
         GEP && (GEP->getNumOperands() != 2 ||
                 GEP->getSourceElementType() !=
                     cast<GetElementPtrInst>(MainOp)->getSourceElementType()))
+      return true;
+  // For a select main op only selects with the same condition type can be
+  // matching lanes; selects with a different condition type are copyable.
+  if (getOpcode() == Instruction::Select)
+    if (auto *SI = dyn_cast<SelectInst>(I);
+        SI && SI->getCondition()->getType() !=
+                  cast<SelectInst>(MainOp)->getCondition()->getType())
       return true;
   if (!IsRegion && I->getParent() != MainOp->getParent() &&
       (!isVectorLikeInstWithConstOps(I) ||
