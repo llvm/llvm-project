@@ -2446,8 +2446,10 @@ bool SIFoldOperandsImpl::getOutputModifierDefs(
       continue;
     }
 
-    // Source modifiers are applied to the inputs of the select, so the output
-    // modifier would have to be applied before them.
+    // We cannot apply an output modifier to an input if the select already
+    // applies a source modifier to that input. E.g. for clamp(select c, -x, y)
+    // we cannot apply clamp to x, because it would then be applied before the
+    // negation instead of after it.
     if (TII->hasModifiersSet(*MI, AMDGPU::OpName::src0_modifiers) ||
         TII->hasModifiersSet(*MI, AMDGPU::OpName::src1_modifiers))
       return false;
