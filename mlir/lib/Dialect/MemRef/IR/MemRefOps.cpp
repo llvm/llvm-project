@@ -3830,9 +3830,33 @@ void TransposeOp::getAsmResultNames(
   setNameFn(getResult(), "transpose");
 }
 
+/// Returns true if `permutation` only reorders contiguous runs of unit
+/// dimensions in `shape`. Such permutations keep the shape and canonical
+/// strides unchanged.
+static bool preservesIdentityLayout(ArrayRef<int64_t> shape,
+                                    AffineMap permutation) {
+  for (auto [idx, expr] : llvm::enumerate(permutation.getResults())) {
+    unsigned srcDim = llvm::cast<AffineDimExpr>(expr).getPosition();
+    if (srcDim == idx)
+      continue;
+    auto [lo, hi] = std::minmax<size_t>(idx, srcDim);
+    for (size_t i = lo; i <= hi; ++i)
+      if (shape[i] != 1)
+        return false;
+  }
+  return true;
+}
+
 /// Build a strided memref type by applying `permutationMap` to `memRefType`.
 static MemRefType inferTransposeResultType(MemRefType memRefType,
                                            AffineMap permutationMap) {
+  if (permutationMap.isIdentity())
+    return memRefType;
+  if (llvm::isa<AffineMapAttr>(memRefType.getLayout()) &&
+      memRefType.getLayout().isIdentity() &&
+      preservesIdentityLayout(memRefType.getShape(), permutationMap))
+    return memRefType;
+
   auto originalSizes = memRefType.getShape();
   auto [originalStrides, offset] = memRefType.getStridesAndOffset();
   assert(originalStrides.size() == static_cast<unsigned>(memRefType.getRank()));
@@ -3919,6 +3943,12 @@ OpFoldResult TransposeOp::fold(FoldAdaptor) {
   if (auto otherTransposeOp = getIn().getDefiningOp<memref::TransposeOp>()) {
     AffineMap composedPermutation =
         getPermutation().compose(otherTransposeOp.getPermutation());
+    auto inferredType = inferTransposeResultType(
+        llvm::cast<MemRefType>(otherTransposeOp.getIn().getType()),
+        composedPermutation);
+    if (inferredType.canonicalizeStridedLayout() !=
+        llvm::cast<MemRefType>(getType()).canonicalizeStridedLayout())
+      return {};
     getInMutable().assign(otherTransposeOp.getIn());
     setPermutation(composedPermutation);
     return getResult();

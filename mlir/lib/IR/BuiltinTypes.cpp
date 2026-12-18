@@ -829,11 +829,15 @@ MemRefType MemRefType::canonicalizeStridedLayout() {
   AffineMap m = getLayout().getAffineMap();
 
   // Already in canonical form.
-  if (m.isIdentity())
+  if (m.isIdentity()) {
+    if (llvm::isa<StridedLayoutAttr>(getLayout()) ||
+        (llvm::isa<AffineMapAttr>(getLayout()) && m.getNumSymbols() > 0))
+      return MemRefType::Builder(*this).setLayout({});
     return *this;
+  }
 
   // Can't reduce to canonical identity form, return in canonical form.
-  if (m.getNumResults() > 1)
+  if (m.getNumResults() != 1)
     return *this;
 
   // Corner-case for 0-D affine maps.
@@ -850,17 +854,24 @@ MemRefType MemRefType::canonicalizeStridedLayout() {
   if (getShape().empty())
     return *this;
 
-  // If the canonical strided layout for the sizes of `t` is equal to the
-  // simplified layout of `t` we can just return an empty layout. Otherwise,
-  // just simplify the existing layout.
+  // Collapse to identity layout only if every canonical stride is static.
+  // Symbolic strides in `makeCanonicalStridedLayoutExpr` do not constrain
+  // runtime strides to match inner dimension sizes.
   AffineExpr expr = makeCanonicalStridedLayoutExpr(getShape(), getContext());
   auto simplifiedLayoutExpr =
       simplifyAffineExpr(m.getResult(0), m.getNumDims(), m.getNumSymbols());
-  if (expr != simplifiedLayoutExpr)
-    return MemRefType::Builder(*this).setLayout(
-        AffineMapAttr::get(AffineMap::get(m.getNumDims(), m.getNumSymbols(),
-                                          simplifiedLayoutExpr)));
-  return MemRefType::Builder(*this).setLayout({});
+  auto hasSymbols = [](AffineExpr e) {
+    return e
+        .walk([](AffineExpr subExpr) {
+          return llvm::isa<AffineSymbolExpr>(subExpr) ? WalkResult::interrupt()
+                                                      : WalkResult::advance();
+        })
+        .wasInterrupted();
+  };
+  if (expr == simplifiedLayoutExpr && !hasSymbols(expr))
+    return MemRefType::Builder(*this).setLayout({});
+  return MemRefType::Builder(*this).setLayout(AffineMapAttr::get(
+      AffineMap::get(m.getNumDims(), m.getNumSymbols(), simplifiedLayoutExpr)));
 }
 
 LogicalResult MemRefType::getStridesAndOffset(SmallVectorImpl<int64_t> &strides,

@@ -485,10 +485,19 @@ MemRefType updateTypeFromMetadata(MemRefType type, OpFoldResult offset,
   // but derive its shape, offset, and strides from the supplied metadata.
   MemRefType updatedType = MemRefType::get(staticSizes, type.getElementType(),
                                            layout, type.getMemorySpace());
-  if (!type.getLayout().isIdentity())
+  if (!llvm::isa<AffineMapAttr>(type.getLayout()) ||
+      !type.getLayout().isIdentity())
     return updatedType;
-  MemRefType canonicalType = updatedType.canonicalizeStridedLayout();
-  return canonicalType.getLayout().isIdentity() ? canonicalType : updatedType;
+  // Preserve identity layout when the refined metadata matches an identity
+  // memref of the updated shape.
+  MemRefType identityType =
+      MemRefType::get(staticSizes, type.getElementType(),
+                      MemRefLayoutAttrInterface(), type.getMemorySpace());
+  auto [identityStrides, identityOffset] = identityType.getStridesAndOffset();
+  if (identityOffset == staticOffsets.front() &&
+      identityStrides == staticStrides)
+    return identityType;
+  return updatedType;
 }
 
 } // namespace mlir
