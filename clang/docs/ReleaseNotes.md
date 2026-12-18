@@ -1068,6 +1068,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   definition when a directive such as `#include` on the next line triggers
   a stringization error. (#GH97482)
 
+- Fixed diagnostic source ranges for empty delimited escape sequences and
+  incomplete named universal character names.
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
