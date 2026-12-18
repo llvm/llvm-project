@@ -89,6 +89,7 @@ def SimplifyHLFIRIntrinsics : HLFIRPass<"simplify-hlfir-intrinsics"> {
                         /*default=*/"false",
                         "Preserve runtime calls for real and complex SUM "
                         "that use compensated summation">];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }
 
 def ExpressionSimplification : HLFIRPass<"hlfir-expression-simplification"> {

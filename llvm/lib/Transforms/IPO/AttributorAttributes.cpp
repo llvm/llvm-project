@@ -3658,6 +3658,18 @@ struct AAIntraFnReachabilityFunction final
                             IsTemporaryRQI);
     }
 
+    // Only queries that used an exclusion set keep it for rechecks. If an
+    // excluded block strictly dominates the target but does not dominate
+    // the source, making more edges live cannot change the answer.
+    if (!IsTemporaryRQI && DT &&
+        llvm::any_of(ExclusionBlocks, [&](const BasicBlock *BB) {
+          return BB != ToBB && DT->dominates(BB, ToBB) &&
+                 !DT->dominates(BB, FromBB);
+        })) {
+      return rememberResult(A, RQITy::Reachable::No, RQI,
+                            /*UsedExclusionSet=*/true, IsTemporaryRQI);
+    }
+
     SmallPtrSet<const BasicBlock *, 16> Visited;
     SmallVector<const BasicBlock *, 16> Worklist;
     Worklist.push_back(FromBB);
@@ -3723,6 +3735,13 @@ bool AANoAlias::isImpliedByIR(Attributor &A, const IRPosition &IRP,
   } else {
     IgnoreSubsumingPositions = true;
   }
+
+  // A call that returns one of its arguments does not return new memory. The
+  // subsuming positions include that argument and its operand, but noalias on
+  // them does not make the call result noalias.
+  if (IRP.getPositionKind() == IRP_CALL_SITE_RETURNED &&
+      cast<CallBase>(IRP.getAnchorValue()).getReturnedArgOperand())
+    IgnoreSubsumingPositions = true;
 
   if (isa<UndefValue>(Val))
     return true;
@@ -4103,6 +4122,13 @@ struct AAIsDeadValueImpl : public AAIsDead {
     bool IsKnownNoUnwind;
     if (!AA::hasAssumedIRAttr<Attribute::NoUnwind>(
             A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownNoUnwind))
+      return false;
+
+    // A call that may not return cannot be removed, even if it does not
+    // access memory.
+    bool IsKnownWillReturn;
+    if (!AA::hasAssumedIRAttr<Attribute::WillReturn>(
+            A, this, CallIRP, DepClassTy::OPTIONAL, IsKnownWillReturn))
       return false;
 
     bool IsKnown;
@@ -11333,6 +11359,15 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
           // Nothing to do as long as no value was determined.
           continue;
         }
+        // A caller value that the callee returns without it being a translated
+        // argument may be the instance of a deeper, recursive frame of the
+        // caller. This cannot happen if the caller is norecurse.
+        bool IsKnownNoRecurse;
+        if (!*CallerV && AA::isValidInScope(*V, Caller) &&
+            !AA::hasAssumedIRAttr<Attribute::NoRecurse>(
+                A, this, IRPosition::function(*Caller), DepClassTy::OPTIONAL,
+                IsKnownNoRecurse))
+          return false;
         V = *CallerV ? *CallerV : V;
         if (*CallerV && AA::isDynamicallyUnique(A, *this, *V)) {
           if (recurseForValue(A, IRPosition::value(*V), S))
@@ -11340,10 +11375,11 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
         }
         if (S == AA::Intraprocedural && !AA::isValidInScope(*V, Caller)) {
           giveUpOnIntraprocedural(A);
-          return;
+          return true;
         }
         addValue(A, getState(), *V, CB, S, getAnchorScope());
       }
+      return true;
     };
 
     SmallVector<AA::ValueAndContext> Values;
@@ -11351,7 +11387,8 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
                                       Values, AA::Intraprocedural,
                                       UsedAssumedInformation))
       return indicatePessimisticFixpoint();
-    AddValues(Values, AA::Intraprocedural);
+    if (!AddValues(Values, AA::Intraprocedural))
+      return indicatePessimisticFixpoint();
 
     // If the callee returns only its arguments and constants, these values,
     // translated to this call site, are also the interprocedural values of the
@@ -11375,7 +11412,8 @@ struct AAPotentialValuesCallSiteReturned : AAPotentialValuesImpl {
                                         UsedAssumedInformation))
         return indicatePessimisticFixpoint();
     }
-    AddValues(Values, AA::Interprocedural);
+    if (!AddValues(Values, AA::Interprocedural))
+      return indicatePessimisticFixpoint();
 
     return (AssumedBefore == getAssumed()) ? ChangeStatus::UNCHANGED
                                            : ChangeStatus::CHANGED;

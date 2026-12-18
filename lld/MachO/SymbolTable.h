@@ -95,9 +95,6 @@ public:
 private:
   std::pair<Symbol *, bool> insert(llvm::CachedHashStringRef name,
                                    const InputFile *);
-  std::pair<Symbol *, bool> insert(StringRef name, const InputFile *file) {
-    return insert(llvm::CachedHashStringRef(name), file);
-  }
 
   // The table is split into shards by name hash. Each shard is only ever
   // touched by one thread at a time, which is what lets the symbols of many
