@@ -99,24 +99,6 @@ bool BasicAAResult::invalidate(Function &Fn, const PreservedAnalyses &PA,
 // Useful predicates
 //===----------------------------------------------------------------------===//
 
-/// Returns the size of the object specified by V or UnknownSize if unknown.
-static std::optional<TypeSize> getObjectSize(const Value *V,
-                                             const DataLayout &DL,
-                                             const TargetLibraryInfo &TLI,
-                                             bool NullIsValidLoc,
-                                             bool RoundToAlign = false) {
-  ObjectSizeOpts Opts;
-  Opts.RoundToAlign = RoundToAlign;
-  Opts.NullIsUnknownSize = NullIsValidLoc;
-  if (std::optional<TypeSize> Size = getBaseObjectSize(V, DL, &TLI, Opts)) {
-    // FIXME: Remove this check, only exists to preserve previous behavior.
-    if (Size->isScalable())
-      return std::nullopt;
-    return Size;
-  }
-  return std::nullopt;
-}
-
 /// Return the minimal extent from \p V to the end of the underlying object,
 /// assuming the result is used in an aliasing query. E.g., we do use the query
 /// location size and the fact that null pointers cannot alias here.
@@ -171,21 +153,13 @@ static bool isObjectSmallerThan(const Value *V, const Value &OtherV,
 
   // This function needs to use the aligned object size because we allow
   // reads a bit past the end given sufficient alignment.
-  std::optional<TypeSize> ObjectSize = getObjectSize(V, DL, TLI, NullIsValidLoc,
-                                                     /*RoundToAlign*/ true);
+  std::optional<TypeSize> ObjectSize = getBaseObjectSize(V, DL, &TLI,
+                                                         /*RoundToAlign=*/true);
   if (!ObjectSize)
     return false;
 
   TypeSize Size = getMinimalExtentFrom(OtherV, OtherSize, DL, NullIsValidLoc);
   return TypeSize::isKnownLT(*ObjectSize, Size);
-}
-
-/// Returns true if we can prove that the object specified by V has size Size.
-static bool isObjectSize(const Value *V, TypeSize Size, const DataLayout &DL,
-                         const TargetLibraryInfo &TLI, bool NullIsValidLoc) {
-  std::optional<TypeSize> ObjectSize =
-      getObjectSize(V, DL, TLI, NullIsValidLoc);
-  return ObjectSize && *ObjectSize == Size;
 }
 
 /// Return true if both V1 and V2 are VScale
@@ -751,6 +725,17 @@ BasicAAResult::DecomposeGEPExpression(const Value *V, const DataLayout &DL,
     Decomposed.NWFlags &= GEPOp->getNoWrapFlags();
 
     assert(GEPOp->getSourceElementType()->isSized() && "GEP must be sized");
+
+    // Fast path for canonical constant-offset getelementptr i8.
+    if (GEPOp->getSourceElementType()->isIntegerTy(8) &&
+        GEPOp->getNumOperands() == 2) {
+      if (const auto *CIdx = dyn_cast<ConstantInt>(GEPOp->getOperand(1))) {
+        if (!CIdx->isZero())
+          Decomposed.Offset += CIdx->getValue().sextOrTrunc(IndexSize);
+        V = GEPOp->getOperand(0);
+        continue;
+      }
+    }
 
     // Walk the indices of the GEP, accumulating them into BaseOff/VarIndices.
     gep_type_iterator GTI = gep_type_begin(GEPOp);
@@ -1859,12 +1844,11 @@ AliasResult BasicAAResult::aliasCheckRecursive(
 
   // If both pointers are pointing into the same object and one of them
   // accesses the entire object, then the accesses must overlap in some way.
-  if (O1 == O2) {
-    bool NullIsValidLocation = NullPointerIsDefined(&F);
-    if (V1Size.isPrecise() && V2Size.isPrecise() &&
-        (isObjectSize(O1, V1Size.getValue(), DL, TLI, NullIsValidLocation) ||
-         isObjectSize(O2, V2Size.getValue(), DL, TLI, NullIsValidLocation)))
-      return AliasResult::PartialAlias;
+  if (O1 == O2 && V1Size.isPrecise() && V2Size.isPrecise()) {
+    if (std::optional<TypeSize> ObjectSize = getBaseObjectSize(O1, DL, &TLI)) {
+      if (*ObjectSize == V1Size.getValue() || *ObjectSize == V2Size.getValue())
+        return AliasResult::PartialAlias;
+    }
   }
 
   return AliasResult::MayAlias;
@@ -1881,8 +1865,9 @@ AliasResult BasicAAResult::aliasErrno(const MemoryLocation &Loc,
 
   // There cannot be any alias with errno if the given memory location is an
   // identified function-local object, or the size of the memory access is
-  // larger than the integer size.
-  if (Loc.Size.hasValue() &&
+  // larger than the integer size. The size must be precise: an access with an
+  // upper-bound size, such as a masked load, may be smaller.
+  if (Loc.Size.isPrecise() &&
       Loc.Size.getValue().getKnownMinValue() * 8 > TLI.getIntSize())
     return AliasResult::NoAlias;
 

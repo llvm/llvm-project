@@ -244,6 +244,13 @@ The input LLVM IR/bitcode file (.ll/.bc) or Machine IR file (.mir) to process.
 This positional argument is required for the `triplets` subcommand.
 :::
 
+:::{option} --max-arg-index=<N>
+Make operands at index N or above share the relation ArgN, so that rare
+instructions with many operands do not add a long tail of relations. Applies
+to both `--mode=llvm` and `--mode=mir`. The default, 0, puts no limit on the
+index.
+:::
+
 **entities** subcommand:
 
 :::{option} <input-file>
@@ -282,6 +289,10 @@ For LLVM IR (IR2Vec):
 For Machine IR (MIR2Vec):
 : - **0** = Next relationship (sequential instructions)
   - **1+** = Argument relationships (Arg0, Arg1, Arg2, ...)
+
+In both modes, `--max-arg-index=N` makes operands at index N or above share the
+relation ArgN, so that rare instructions with many operands do not add a long
+tail of relations. The default, 0, puts no limit on the index.
 
 **Entity IDs:**
 

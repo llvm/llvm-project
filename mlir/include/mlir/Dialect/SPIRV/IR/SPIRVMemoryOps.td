@@ -81,6 +81,44 @@ def SPIRV_AccessChainOp : SPIRV_Op<"AccessChain", [Pure]> {
 
 // -----
 
+def SPIRV_ArrayLengthOp : SPIRV_Op<"ArrayLength", [Pure]> {
+  let summary = "Result is the length of a run-time array.";
+
+  let description = [{
+    OpArrayLength requires a runtime array (OpTypeRuntimeArray), which is only
+    permitted as the final member of a Storage Buffer struct.
+
+    #### Example:
+
+    ```mlir
+    %0 = spirv.ArrayLength %ptr, 1 : !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer> -> i32
+    ```
+  }];
+
+  let availability = [
+    MinVersion<SPIRV_V_1_0>,
+    MaxVersion<SPIRV_V_1_6>,
+    Extension<[]>,
+    Capability<[SPIRV_C_Shader]>
+  ];
+
+  let arguments = (ins
+    Type<And<[SPIRV_IsPtrType,
+              CPred<"::llvm::isa<::mlir::spirv::StructType>("
+                    "::llvm::cast<::mlir::spirv::PointerType>($_self)"
+                    ".getPointeeType())">]>,
+         "pointer to struct type">:$structure,
+    I32Attr:$array_member
+  );
+
+  let results = (outs
+    SignlessOrUnsignedIntOfWidths<[32, 64]>:$result
+  );
+  let assemblyFormat = "$structure `,` $array_member attr-dict `:` type($structure) `->` type($result)";
+}
+
+// -----
+
 def SPIRV_InBoundsAccessChainOp : SPIRV_Op<"InBoundsAccessChain", [Pure]> {
   let summary = [{
     Create a pointer into a composite object that is known to stay within the
@@ -345,6 +383,68 @@ def SPIRV_PtrAccessChainOp : SPIRV_Op<"PtrAccessChain", [Pure]> {
 
   let assemblyFormat = [{
     $base_ptr `[` $element ($indices^)? `]` attr-dict `:` type($base_ptr) `,` type($element) (`,` type($indices)^)? `->` type($result)
+  }];
+}
+
+// -----
+
+def SPIRV_PtrDiffOp : SPIRV_Op<"PtrDiff", [
+    NoMemoryEffect, AllTypesMatch<["operand1", "operand2"]>]> {
+  let summary = [{
+    Element-number subtraction: The number of elements to add to Operand 2
+    to get to Operand 1.
+  }];
+
+  let description = [{
+    Result Type must be an integer type scalar. It is computed as a signed
+    value, as negative differences are allowed, independently of the signed
+    bit in the type. The result equals the low-order N bits of the correct
+    result R, where R is computed with enough precision to avoid overflow
+    and underflow and Result Type has a bitwidth of N bits.
+
+    The units of Result Type are a count of elements. I.e., the same value
+    you would use as the Element operand to OpPtrAccessChain.
+
+    The types of Operand 1 and Operand 2 must be OpTypePointer of exactly
+    the same type, and point to a type that can be aggregated into an array.
+    For an array of length L, Operand 1 and Operand 2 can point to any
+    element in the range [0, L], where element L is outside the array but
+    has a representative address computed with the same stride as elements
+    in the array. Additionally, Operand 1 must be a valid Base operand of
+    OpPtrAccessChain. Behavior is undefined if Operand 1 and Operand 2 are
+    not pointers to element numbers in [0, L] in the same array.
+
+    <!-- End of AutoGen section -->
+
+    #### Example:
+
+    ```mlir
+    %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup> -> i64
+    ```
+  }];
+
+  let availability = [
+    MinVersion<SPIRV_V_1_4>,
+    MaxVersion<SPIRV_V_1_6>,
+    Extension<[]>,
+    Capability<[
+      SPIRV_C_Addresses, SPIRV_C_VariablePointers,
+      SPIRV_C_VariablePointersStorageBuffer]>
+  ];
+
+  let arguments = (ins
+    SPIRV_AnyPtr:$operand1,
+    SPIRV_AnyPtr:$operand2
+  );
+
+  let results = (outs
+    SPIRV_Integer:$result
+  );
+
+  let hasVerifier = 0;
+
+  let assemblyFormat = [{
+    $operand1 `,` $operand2 `:` type($operand1) `->` type($result) attr-dict
   }];
 }
 

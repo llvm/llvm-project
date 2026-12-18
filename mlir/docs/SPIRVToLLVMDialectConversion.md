@@ -134,6 +134,20 @@ SPIR-V Dialect op | LLVM Dialect op
 `spirv.UDiv`        | `llvm.udiv`
 `spirv.UMod`        | `llvm.urem`
 
+### Atomic ops
+
+Atomic read-modify-write ops map to `llvm.atomicrmw`, both compare-exchange ops
+to a strong `llvm.cmpxchg`, and `spirv.AtomicLoad` and `spirv.AtomicStore` to
+atomic `llvm.load` and `llvm.store`. The scope maps to the syncscope clang uses
+for SPIR-V targets, the ordering bits to the LLVM ordering, and `Volatile` to
+`volatile`. Other semantics bits are dropped. Scopes and orderings with no LLVM
+equivalent fail to convert.
+
+```mlir
+%0 = spirv.AtomicIAdd <Device> <AcquireRelease> %ptr, %v : !spirv.ptr<i32, CrossWorkgroup>
+  =>  %0 = llvm.atomicrmw add %ptr, %v syncscope("device") acq_rel : !llvm.ptr, i32
+```
+
 ### Bitwise ops
 
 SPIR-V has a range of bit ops that are mapped to LLVM dialect ops, intrinsics or
@@ -386,7 +400,8 @@ non-vector     | `spirv.CompositeInsert`  | `llvm.insertvalue`
 First of all, it is important to note that there is no direct representation of
 entry points in LLVM. At the moment, we use the following approach:
 
-*   `spirv.EntryPoint` is simply removed.
+*   `spirv.EntryPoint` is removed. A function targeted by a `Kernel` entry
+    point gets the `spir_kernel` calling convention.
 
 *   In contrast, `spirv.ExecutionMode` may contain important information about the
     entry point. For example, `LocalSize` provides information about the
@@ -709,7 +724,6 @@ cover all possible corner cases.
 
 There is no support of the following ops:
 
-*   All atomic ops
 *   All group ops
 *   All matrix ops
 *   All CL ops

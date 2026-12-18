@@ -16,7 +16,6 @@
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/TableGenBackend.h"
 #include <cctype>
-#include <cstring>
 #include <map>
 
 using namespace llvm;
@@ -61,6 +60,20 @@ static bool isOptionVisible(const Record *Option, const Record *DocInfo) {
   return false;
 }
 
+// Whether the option is visible to the primary program being documented, that
+// is, the first entry of VisibilityMask. Options that are only visible to a
+// secondary program (such as clang-cl options on the clang page) are documented
+// on their own, in their own group, rather than being folded into the entry of
+// the option they alias; the alias is a different spelling in a different
+// driver, so presenting it as a spelling of the primary program's option would
+// be misleading.
+static bool isVisibleToPrimaryProgram(const Record *Option,
+                                      const Record *DocInfo) {
+  std::vector<StringRef> Masks =
+      DocInfo->getValueAsListOfStrings("VisibilityMask");
+  return !Masks.empty() && hasFlag(Option, Masks.front(), "Visibility");
+}
+
 // Reorganize the records into a suitable form for emitting documentation.
 Documentation extractDocumentation(const RecordKeeper &Records,
                                    const Record *DocInfo) {
@@ -99,14 +112,17 @@ Documentation extractDocumentation(const RecordKeeper &Records,
   }
 
   for (const Record *R : Records.getAllDerivedDefinitions("Option")) {
+    bool PrimaryProgram = isVisibleToPrimaryProgram(R, DocInfo);
     if (auto *A = dyn_cast<DefInit>(R->getValueInit("Alias"))) {
-      Aliases[A->getDef()].push_back(R);
-      continue;
+      if (PrimaryProgram) {
+        Aliases[A->getDef()].push_back(R);
+        continue;
+      }
     }
 
     // Pretend no-X and Xno-Y options are aliases of X and XY.
     std::string Name = std::string(R->getValueAsString("Name"));
-    if (Name.size() >= 4) {
+    if (PrimaryProgram && Name.size() >= 4) {
       if (Name.substr(0, 3) == "no-") {
         if (const Record *Opt = OptionsByName[Name.substr(3)]) {
           Aliases[Opt].push_back(R);
@@ -261,6 +277,21 @@ void emitOptionWithArgs(StringRef Prefix, const Record *Option,
 
 constexpr StringLiteral DefaultMetaVarName = "<arg>";
 
+// Whether Option is spelled as its alias with the alias arguments joined on,
+// such as /O1 for /O with argument "1". An "(equivalent to ...)" note would
+// only repeat the option's own name.
+bool isSpelledAsAliasWithArgs(const Record *Option) {
+  const Record *Alias = Option->getValueAsDef("Alias");
+  std::vector<StringRef> AliasArgs =
+      Option->getValueAsListOfStrings("AliasArgs");
+  if (AliasArgs.size() != 1 ||
+      !getSeparatorsForKind(Alias->getValueAsDef("Kind")).first.empty())
+    return false;
+  StringRef Name = Option->getValueAsString("Name");
+  return Name.consume_front(Alias->getValueAsString("Name")) &&
+         Name == AliasArgs.front();
+}
+
 void emitOptionName(StringRef Prefix, const Record *Option, raw_ostream &OS) {
   // Find the arguments to list after the option.
   unsigned NumArgs = getNumArgsForKind(Option->getValueAsDef("Kind"), Option);
@@ -294,12 +325,11 @@ void emitOptionName(StringRef Prefix, const Record *Option, raw_ostream &OS) {
     OS << ", " << Prefix << Option->getValueAsString("Name") << '=' << Args[0];
 
   auto AliasArgs = Option->getValueAsListOfStrings("AliasArgs");
-  if (!AliasArgs.empty()) {
+  if (!AliasArgs.empty() && !isSpelledAsAliasWithArgs(Option)) {
     const Record *Alias = Option->getValueAsDef("Alias");
     OS << " (equivalent to ";
-    emitOptionWithArgs(
-        Alias->getValueAsListOfStrings("Prefixes").front(), Alias,
-        AliasArgs, OS);
+    emitOptionWithArgs(Alias->getValueAsListOfStrings("Prefixes").front(),
+                       Alias, AliasArgs, OS);
     OS << ")";
   }
 }

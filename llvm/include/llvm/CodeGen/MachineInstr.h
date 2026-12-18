@@ -56,7 +56,6 @@ class ModuleSlotTracker;
 class raw_ostream;
 template <typename T> class SmallVectorImpl;
 class SmallBitVector;
-class StringRef;
 class TargetInstrInfo;
 class MCRegisterClass;
 using TargetRegisterClass = MCRegisterClass;
@@ -1446,7 +1445,8 @@ public:
   }
   /// Returns true if the register operand can be folded with a load or store
   /// into a frame index. Does so by checking the InlineAsm::Flag immediate
-  /// operand at OpId - 1.
+  /// operand at OpId - 1, and that the register (or subregister) starts at the
+  /// beginning of the stack slot.
   LLVM_ABI bool mayFoldInlineAsmRegOp(unsigned OpId) const;
 
   LLVM_ABI bool isStackAligningInlineAsm() const;
@@ -1955,6 +1955,15 @@ public:
   /// fewer operand than it started with.
   LLVM_ABI void removeOperand(unsigned OpNo);
 
+  /// Swap the contents of operands \p OpIdx1 and \p OpIdx2. If \p MRI is
+  /// non-null, update use-def lists with MachineRegisterInfo::swapOperands.
+  /// Otherwise neither operand may be a register operand on a use-def list
+  /// (e.g. the instruction must not be in a function). See
+  /// MachineRegisterInfo::assertSwappableOperands for the requirements on the
+  /// operands.
+  LLVM_ABI void swapOperands(unsigned OpIdx1, unsigned OpIdx2,
+                             MachineRegisterInfo *MRI);
+
   /// Clear this MachineInstr's memory reference descriptor list.  This resets
   /// the memrefs to their most conservative state.  This should be used only
   /// as a last resort since it greatly pessimizes our knowledge of the memory
@@ -2031,6 +2040,19 @@ public:
   /// should be used when merging two MachineInstrs into one. This routine does
   /// not modify the MIFlags of this MachineInstr.
   LLVM_ABI uint32_t mergeFlagsWith(const MachineInstr &Other) const;
+
+  /// Return the MIFlags this MachineInstr should have when it replaces an
+  /// identical \p Other. The Unpredictable hint is kept if either
+  /// MachineInstr has it, and flags that describe this MachineInstr's
+  /// position are kept from it. Every other flag is kept only if both
+  /// MachineInstrs have it. This routine does not modify the MIFlags of this
+  /// MachineInstr.
+  uint32_t intersectFlagsWith(const MachineInstr &Other) const {
+    constexpr uint32_t KeepFlags =
+        FrameSetup | FrameDestroy | BundledPred | BundledSucc | LRSplit;
+    return (getFlags() & (Other.getFlags() | KeepFlags)) |
+           ((getFlags() | Other.getFlags()) & Unpredictable);
+  }
 
   LLVM_ABI static uint32_t copyFlagsFromInstruction(const Instruction &I);
 

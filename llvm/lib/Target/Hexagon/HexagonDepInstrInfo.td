@@ -430,6 +430,7 @@ let Inst{31-21} = 0b11110101000;
 let BaseOpcode = "A2_combinew";
 let InputType = "reg";
 let isPredicable = 1;
+let isRegSequence = 1;
 }
 def A2_max : HInst<
 (outs IntRegs:$Rd32),
@@ -14364,7 +14365,7 @@ def LX_abs_uh : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16.uh = abs($Lu16.h)",
-tc_A2_negp, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1010;
@@ -14377,7 +14378,7 @@ def LX_abs_uh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16.h = abs($Lu16.h):sat",
-tc_A2_negp, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1010;
@@ -14390,7 +14391,7 @@ def LX_abs_uhp : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.uh = abs($Luu16.h)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1100;
@@ -14403,7 +14404,7 @@ def LX_abs_uhp_sat : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.h = abs($Luu16.h):sat",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1100;
@@ -14416,7 +14417,7 @@ def LX_abs_uw : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.uw = abs($Luu16.w)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1100;
@@ -14429,7 +14430,7 @@ def LX_abs_uw_sat : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.w = abs($Luu16.w):sat",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1100;
@@ -14498,7 +14499,7 @@ def LX_add_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = add($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1011;
@@ -14512,7 +14513,7 @@ def LX_add_h_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = add($Lu16.h,$Lv16.h):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1011;
@@ -14554,7 +14555,7 @@ def LX_add_uh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = add($Lu16.uh,$Lv16.uh):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1011;
@@ -14568,7 +14569,7 @@ def LX_add_uhh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = add($Lu16.h,$Lv16.h):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1011;
@@ -14666,7 +14667,7 @@ def LX_add_wuh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ldd16.w = add($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_d9dd88, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_d9dd88, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1010;
@@ -14680,7 +14681,7 @@ def LX_add_wwh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16, HlxLR:$Lv16),
 "$Ldd16.w = add($Luu16.w,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1111;
@@ -14694,7 +14695,7 @@ def LX_add_wwuh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16, HlxLR:$Lv16),
 "$Ldd16.w = add($Luu16.w,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1111;
@@ -14708,7 +14709,7 @@ def LX_and : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = and($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1101;
@@ -14736,7 +14737,7 @@ def LX_andn : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = andn($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1101;
@@ -14764,7 +14765,7 @@ def LX_assign : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16.h = $Lu16.h",
-tc_A2_negp, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1110;
@@ -14777,7 +14778,7 @@ def LX_assign_alt : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16 = $Lu16",
-tc_A2_negp, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
 let hasNewValue = 1;
 let opNewValue = 0;
 let isHLX = 1;
@@ -14788,7 +14789,7 @@ def LX_assign_r : HInst<
 (outs HlxLR:$Ld16),
 (ins IntRegs:$Rt32),
 "$Ld16.h = $Rt32.h",
-tc_A2_negp, TypeM>, Enc_e0a1c0, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_e0a1c0, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{13-5} = 0b100100001;
 let Inst{31-21} = 0b11100101001;
@@ -14800,7 +14801,7 @@ def LX_assign_rw : HInst<
 (outs HlxLLR:$Ldd16),
 (ins IntRegs:$Rt32),
 "$Ldd16.w = $Rt32.w",
-tc_A2_negp, TypeM>, Enc_575e48, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_575e48, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{13-5} = 0b100100001;
 let Inst{31-21} = 0b11100101001;
@@ -14812,7 +14813,7 @@ def LX_assign_s : HInst<
 (outs HlxLR:$Ld16),
 (ins s5_0Imm:$Ii),
 "$Ld16.h = #$Ii",
-tc_A2_negp, TypeM>, Enc_cf1295, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_cf1295, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{13-5} = 0b101000001;
 let Inst{31-21} = 0b11100101001;
@@ -14824,7 +14825,7 @@ def LX_assign_u : HInst<
 (outs HlxLR:$Ld16),
 (ins u5_0Imm:$Ii),
 "$Ld16.uh = #$Ii",
-tc_A2_negp, TypeM>, Enc_cf1295, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_cf1295, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{13-5} = 0b101000001;
 let Inst{31-21} = 0b11100101001;
@@ -14836,7 +14837,7 @@ def LX_assign_w : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16.w = $Luu16.w",
-tc_A2_negp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1110;
@@ -14849,7 +14850,7 @@ def LX_assign_w_alt : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16 = $Luu16",
-tc_A2_negp, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
 let hasNewValue = 1;
 let opNewValue = 0;
 let isHLX = 1;
@@ -14972,7 +14973,7 @@ def LX_cmp_gt_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = cmp.gt($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1000;
@@ -15000,7 +15001,7 @@ def LX_cmp_gt_uh : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = cmp.gt($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1000;
@@ -15099,7 +15100,7 @@ def LX_conv_h_b_hi : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16),
 "$Ldd16.h = unpackhi($Lu16.b)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1101;
@@ -15112,7 +15113,7 @@ def LX_conv_h_b_lo : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16),
 "$Ldd16.h = unpacklo($Lu16.b)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1101;
@@ -15125,7 +15126,7 @@ def LX_conv_uw_uh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16),
 "$Ldd16.uw = zxt($Lu16.uh)",
-tc_A2_negp, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1010;
@@ -15138,7 +15139,7 @@ def LX_conv_w_h : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16),
 "$Ldd16.w = sxt($Lu16.h)",
-tc_A2_negp, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_d84d31, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1010;
@@ -15223,7 +15224,7 @@ def LX_max_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = max($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1001;
@@ -15251,7 +15252,7 @@ def LX_max_uh : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = max($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1001;
@@ -15307,7 +15308,7 @@ def LX_min_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = min($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1001;
@@ -15335,7 +15336,7 @@ def LX_min_uh : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = min($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1001;
@@ -15733,7 +15734,7 @@ def LX_mux_h : HInst<
 (outs HlxLR:$Lx16),
 (ins HlxLR:$Lx16in, HlxLR:$Lu16, HlxLR:$Lv16),
 "$Lx16.h = mux($Lx16in.h,$Lu16.h,$Lv16.h)",
-tc_C2_vmux, TypeM>, Enc_649e79, Requires<[HasV85,UseHLX]> {
+tc_LX_mux_h, TypeM>, Enc_649e79, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1000;
@@ -15748,7 +15749,7 @@ def LX_mux_h_alt : HInst<
 (outs HlxLR:$Lx16),
 (ins HlxLR:$Lv16, HlxLR:$Lx16in, HlxLR:$Lu16),
 "if($Lv16.h<0) $Lx16.h = $Lu16.h",
-tc_C2_vmux, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
+tc_LX_mux_h, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
 let hasNewValue = 1;
 let opNewValue = 0;
 let isHLX = 1;
@@ -15816,7 +15817,7 @@ def LX_not : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16),
 "$Ld16 = not($Lu16)",
-tc_A2_negp, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uh, TypeM>, Enc_8a698e, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1101;
@@ -15829,7 +15830,7 @@ def LX_not_w : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16),
 "$Ldd16 = not($Luu16)",
-tc_J2_jumprfnew_rb, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
+tc_LX_abs_uhp, TypeM>, Enc_74c3ca, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1001;
@@ -15842,7 +15843,7 @@ def LX_or : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = or($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1110;
@@ -15870,7 +15871,7 @@ def LX_orn : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = orn($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1110;
@@ -16311,7 +16312,7 @@ def LX_sub_h : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = sub($Lu16.h,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1100;
@@ -16325,7 +16326,7 @@ def LX_sub_h_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.h = sub($Lu16.h,$Lv16.h):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1100;
@@ -16421,7 +16422,7 @@ def LX_sub_uh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = sub($Lu16.uh,$Lv16.uh):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1111;
@@ -16435,7 +16436,7 @@ def LX_sub_uhh_sat : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16.uh = sub($Lu16.h,$Lv16.h):sat",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1111;
@@ -16533,7 +16534,7 @@ def LX_sub_wuh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ldd16.w = sub($Lu16.uh,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_d9dd88, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_d9dd88, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1010;
@@ -16547,7 +16548,7 @@ def LX_sub_wwh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16, HlxLR:$Lv16),
 "$Ldd16.w = sub($Luu16.w,$Lv16.h)",
-tc_A2_addp, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b0;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1000;
@@ -16561,7 +16562,7 @@ def LX_sub_wwuh : HInst<
 (outs HlxLLR:$Ldd16),
 (ins HlxLLR:$Luu16, HlxLR:$Lv16),
 "$Ldd16.w = sub($Luu16.w,$Lv16.uh)",
-tc_A2_addp, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_ffaf7c, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b0;
 let Inst{13-10} = 0b1000;
@@ -16575,7 +16576,7 @@ def LX_xor : HInst<
 (outs HlxLR:$Ld16),
 (ins HlxLR:$Lu16, HlxLR:$Lv16),
 "$Ld16 = xor($Lu16,$Lv16)",
-tc_A2_addp, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeM>, Enc_449311, Requires<[HasV85,UseHLX]> {
 let Inst{0-0} = 0b1;
 let Inst{5-5} = 0b1;
 let Inst{13-10} = 0b1101;
@@ -16603,7 +16604,7 @@ def LX_zero : HInst<
 (outs HlxLR:$Ld16),
 (ins),
 "$Ld16 = #0",
-tc_A2_addp, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
+tc_LX_add_h, TypeMAPPING>, Requires<[HasV85,UseHLX]> {
 let hasNewValue = 1;
 let opNewValue = 0;
 let isHLX = 1;
@@ -20717,6 +20718,15 @@ let opNewValue = 0;
 let prefersSlot3 = 1;
 let Defs = [USR_OVF];
 }
+def M8_cvt_rs_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"cvt.f8 = acc($Rs32)",
+tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV81,UseHMX]> {
+let Inst{13-0} = 0b01101100010000;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+}
 def M8_cvt_rs_hf : HInst<
 (outs),
 (ins IntRegs:$Rs32),
@@ -20724,6 +20734,78 @@ def M8_cvt_rs_hf : HInst<
 tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV73,UseHMX]> {
 let Inst{13-0} = 0b01101000010000;
 let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+}
+def M8_cvt_rs_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"cvt.ub = acc($Rs32)",
+tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV73,UseHMX]> {
+let Inst{13-0} = 0b01011100010000;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+}
+def M8_cvt_rs_ub_sc0 : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"cvt.ub = acc($Rs32):sc0",
+tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV73,UseHMX]> {
+let Inst{13-0} = 0b01110000010000;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+}
+def M8_cvt_rs_ub_sc1 : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"cvt.ub = acc($Rs32):sc1",
+tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV73,UseHMX]> {
+let Inst{13-0} = 0b01110100010000;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+}
+def M8_cvt_rs_uh_2x1 : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"cvt.uh = acc($Rs32):2x1",
+tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV73,UseHMX]> {
+let Inst{13-0} = 0b01100000010000;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+}
+def M8_cvt_rs_uh_2x1_sc0 : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"cvt.uh = acc($Rs32):2x1:sc0",
+tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV83,UseHMX]> {
+let Inst{13-0} = 0b01111000010000;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+}
+def M8_cvt_rs_uh_2x1_sc1 : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"cvt.uh = acc($Rs32):2x1:sc1",
+tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV83,UseHMX]> {
+let Inst{13-0} = 0b01111100010000;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+}
+def M8_cvt_rs_uh_2x2 : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"cvt.uh = acc($Rs32):2x2",
+tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV73,UseHMX]> {
+let Inst{13-0} = 0b01100100010000;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+}
+def M8_mxclracc : HInst<
+(outs),
+(ins),
+"mxclracc",
+tc_Y2_barrier, TypeST>, Enc_e3b0c4, Requires<[HasV68,UseHMX]> {
+let Inst{13-0} = 0b00000000010001;
+let Inst{31-16} = 0b1010011011100000;
 let hasSideEffects = 1;
 }
 def M8_mxclracc_hf : HInst<
@@ -20734,6 +20816,446 @@ tc_Y2_barrier, TypeST>, Enc_e3b0c4, Requires<[HasV68,UseHMX]> {
 let Inst{13-0} = 0b00000000010011;
 let Inst{31-16} = 0b1010011011100000;
 let hasSideEffects = 1;
+}
+def M8_mxcvta_sat_uh : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:sat.uh = acc:2x1",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvta_sat_uh2x2 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:sat.uh = acc:2x2",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV69,UseHMX]> {
+let Inst{7-0} = 0b00011010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvta_sat_uh2x2_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain:sat.uh = acc:2x2",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV69,UseHMX]> {
+let Inst{7-0} = 0b00011110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvta_sat_uh_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain:sat.uh = acc:2x1",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvta_uh : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after.uh = acc:2x1",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvta_uh2x2 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after.uh = acc:2x2",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV69,UseHMX]> {
+let Inst{7-0} = 0b00011011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvta_uh2x2_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain.uh = acc:2x2",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV69,UseHMX]> {
+let Inst{7-0} = 0b00011111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvta_uh_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain.uh = acc:2x1",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtb_sat_uh : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:sat.uh = acc:2x1",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtb_sat_uh2x2 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:sat.uh = acc:2x2",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV69,UseHMX]> {
+let Inst{7-0} = 0b00010010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtb_sat_uh2x2_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain:sat.uh = acc:2x2",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV69,UseHMX]> {
+let Inst{7-0} = 0b00010110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtb_sat_uh_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain:sat.uh = acc:2x1",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtb_uh : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before.uh = acc:2x1",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtb_uh2x2 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before.uh = acc:2x2",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV69,UseHMX]> {
+let Inst{7-0} = 0b00010011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtb_uh2x2_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain.uh = acc:2x2",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV69,UseHMX]> {
+let Inst{7-0} = 0b00010111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtb_uh_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain.uh = acc:2x1",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_dm_sat_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:cm:sat.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000001;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_dm_sat_ub_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain:cm:sat.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001001;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_dm_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:cm.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000011;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_dm_ub_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain:cm.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001011;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_sat_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before.hf = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_sat_hf_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain.hf = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_sat_pos_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:pos.hf = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_sat_pos_hf_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain:pos.hf = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000101;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_sat_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:sat.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000000;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_sat_ub_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain:sat.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001000;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000010;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtl_ub_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):before:retain.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001010;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_dm_sat_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:cm:sat.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000101;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_dm_sat_ub_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain:cm:sat.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001101;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_dm_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:cm.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000111;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_dm_ub_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain:cm.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001111;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_sat_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after.hf = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000100;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_sat_hf_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain.hf = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001100;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_sat_pos_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:pos.hf = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_sat_pos_hf_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain:pos.hf = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001101;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_sat_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:sat.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000100;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_sat_ub_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain:sat.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001100;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00000110;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxcvtr_ub_r : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):after:retain.ub = acc",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b00001110;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
 }
 def M8_mxmem : HInst<
 (outs),
@@ -20768,12 +21290,149 @@ let hasSideEffects = 1;
 let isRestrictNoSlot1Store = 1;
 let mayStore = 1;
 }
+def M8_mxmem_2x2 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):2x2 = cvt",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV73,UseHMX]> {
+let Inst{7-0} = 0b00011010;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxmem_bias : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"bias = mxmem($Rs32)",
+tc_Y2_dcfetch, TypeLD>, Enc_ecbcc8, Requires<[HasV68,UseHMX]> {
+let Inst{13-0} = 0b00001111111111;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isRestrictNoSlot1Store = 1;
+}
+def M8_mxmem_blk_dm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32):cm",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101101;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmem_blk_sm_act_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.f8 = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b11100101;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
 def M8_mxmem_blk_sm_act_hf : HInst<
 (outs),
 (ins IntRegs:$Rs32, IntRegs:$Rt32),
 "activation.hf = mxmem($Rs32,$Rt32)",
 tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
 let Inst{7-0} = 0b11100100;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmem_blk_sm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101100;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmem_cm : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):cm = cvt",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV73,UseHMX]> {
+let Inst{7-0} = 0b00011001;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxmem_cm_deep : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):cm:deep = cvt",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b00011100;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxmem_deep : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):deep = cvt",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b00011011;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxmem_deep_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32):deep.f8 = cvt",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV81,UseHMX]> {
+let Inst{7-0} = 0b00011110;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxmem_dm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32):deep:cm",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100001;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmem_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"mxmem($Rs32,$Rt32).f8 = cvt",
+tc_M8_mxmem, TypeST>, Enc_ca3887, Requires<[HasV81,UseHMX]> {
+let Inst{7-0} = 0b00011101;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let mayStore = 1;
+}
+def M8_mxmem_sm_act_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.f8 = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b11100011;
 let Inst{13-13} = 0b0;
 let Inst{31-21} = 0b10010010000;
 let hasSideEffects = 1;
@@ -20792,12 +21451,479 @@ let hasSideEffects = 1;
 let mayLoad = 1;
 let isHMXActivate = 1;
 }
+def M8_mxmem_sm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100000;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmem_st_bias : HInst<
+(outs),
+(ins IntRegs:$Rs32),
+"mxmem($Rs32) = bias",
+tc_Y2_dccleana, TypeST>, Enc_ecbcc8, Requires<[HasV68,UseHMX]> {
+let Inst{13-0} = 0b00000000010000;
+let Inst{31-21} = 0b10100110111;
+let hasSideEffects = 1;
+let isRestrictNoSlot1Store = 1;
+let mayStore = 1;
+}
+def M8_mxmem_wei_b : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.b = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmem_wei_b1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.ubit = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmem_wei_c : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.c = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmem_wei_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.f8 = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b01000111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
 def M8_mxmem_wei_hf : HInst<
 (outs),
 (ins IntRegs:$Rs32, IntRegs:$Rt32),
 "weight.hf = mxmem($Rs32,$Rt32)",
 tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
 let Inst{7-0} = 0b11101111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmem_wei_n : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmem_wei_n_2x : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):2x",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV73,UseHMX]> {
+let Inst{7-0} = 0b01000110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmem_wei_sb1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sbit = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100100;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmem_wei_sc : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sc = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11110000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmem_wei_sm : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sm = mxmem($Rs32,$Rt32)",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11110001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_b : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.b = mxmem($Rs32,$Rt32):after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_b1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.ubit = mxmem($Rs32,$Rt32):after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11001000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_c : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.c = mxmem($Rs32,$Rt32):after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11111100;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.f8 = mxmem($Rs32,$Rt32):after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b01001011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.hf = mxmem($Rs32,$Rt32):after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11110101;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_n : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11110111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_n_2x : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):2x:after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV73,UseHMX]> {
+let Inst{7-0} = 0b01000101;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_sb1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sbit = mxmem($Rs32,$Rt32):after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11001101;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_sc : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sc = mxmem($Rs32,$Rt32):after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11000011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmema_wei_sm : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sm = mxmem($Rs32,$Rt32):after",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11010010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemd_blk_dm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32):dilate:cm",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101001;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmemd_blk_sm_act_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.f8 = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b11111011;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmemd_blk_sm_act_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.hf = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11111010;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmemd_blk_sm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101000;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmemdi_wei_b : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.b = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdi_wei_b1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.ubit = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11001001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdi_wei_c : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.c = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11111101;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdi_wei_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.f8 = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b01001100;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdi_wei_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.hf = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11110110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdi_wei_n : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11111000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdi_wei_n_2x : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):2x:dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV73,UseHMX]> {
+let Inst{7-0} = 0b01000100;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdi_wei_sb1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sbit = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11001110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdi_wei_sc : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sc = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11000100;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdi_wei_sm : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sm = mxmem($Rs32,$Rt32):dilate",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11010011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdp_wei_b : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.b = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdp_wei_b1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.ubit = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11000111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdp_wei_c : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.c = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11111011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdp_wei_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.f8 = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b01001010;
 let Inst{13-13} = 0b1;
 let Inst{31-21} = 0b10010010000;
 let hasSideEffects = 1;
@@ -20816,6 +21942,210 @@ let hasSideEffects = 1;
 let mayLoad = 1;
 let isHMXWeight = 1;
 }
+def M8_mxmemdp_wei_n : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdp_wei_n_2x : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):2x:deep",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV73,UseHMX]> {
+let Inst{7-0} = 0b01000011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdp_wei_sb1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sbit = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11001100;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdp_wei_sc : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sc = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11000010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdp_wei_sm : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sm = mxmem($Rs32,$Rt32):deep",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11010001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_b : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.b = mxmem($Rs32,$Rt32):drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_b1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.ubit = mxmem($Rs32,$Rt32):drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11000110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_c : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.c = mxmem($Rs32,$Rt32):drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11111010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.f8 = mxmem($Rs32,$Rt32):drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b01001001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.hf = mxmem($Rs32,$Rt32):drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11110011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_n : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101101;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_n_2x : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):2x:drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV73,UseHMX]> {
+let Inst{7-0} = 0b01000010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_sb1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sbit = mxmem($Rs32,$Rt32):drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11001011;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_sc : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sc = mxmem($Rs32,$Rt32):drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11000001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemdr_wei_sm : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sm = mxmem($Rs32,$Rt32):drop",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11010000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_blk_dm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32):single:cm",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11110001;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmems_blk_sm_act_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.f8 = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b11111001;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
 def M8_mxmems_blk_sm_act_hf : HInst<
 (outs),
 (ins IntRegs:$Rs32, IntRegs:$Rt32),
@@ -20827,6 +22157,204 @@ let Inst{31-21} = 0b10010010000;
 let hasSideEffects = 1;
 let mayLoad = 1;
 let isHMXActivate = 1;
+}
+def M8_mxmems_blk_sm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11110000;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmems_wei_b : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.b = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100110;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_wei_b1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.ubit = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11000101;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_wei_c : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.c = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11111001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_wei_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.f8 = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b01001000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_wei_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.hf = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11110010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_wei_n : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101100;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_wei_n_2x : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.n = mxmem($Rs32,$Rt32):2x:single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV73,UseHMX]> {
+let Inst{7-0} = 0b01000001;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_wei_sb1 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sbit = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11001010;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_wei_sc : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sc = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11000000;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmems_wei_sm : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"weight.sm = mxmem($Rs32,$Rt32):single",
+tc_M8_mxmem_wei_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11001111;
+let Inst{13-13} = 0b1;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXWeight = 1;
+}
+def M8_mxmemu_blk_dm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32):above:cm",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101111;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmemu_blk_sm_act_f8 : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.f8 = mxmem($Rs32,$Rt32):above",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV79,UseHMX]> {
+let Inst{7-0} = 0b11100111;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmemu_blk_sm_act_hf : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.hf = mxmem($Rs32,$Rt32):above",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11100110;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxmemu_blk_sm_act_ub : HInst<
+(outs),
+(ins IntRegs:$Rs32, IntRegs:$Rt32),
+"activation.ub = mxmem($Rs32,$Rt32):above",
+tc_M8_mxmem_blk_sm_act_hf, TypeLD>, Enc_ca3887, Requires<[HasV68,UseHMX]> {
+let Inst{7-0} = 0b11101110;
+let Inst{13-13} = 0b0;
+let Inst{31-21} = 0b10010010000;
+let hasSideEffects = 1;
+let mayLoad = 1;
+let isHMXActivate = 1;
+}
+def M8_mxswap : HInst<
+(outs),
+(ins),
+"mxswapacc",
+tc_Y2_barrier, TypeST>, Enc_e3b0c4, Requires<[HasV68,UseHMX]> {
+let Inst{13-0} = 0b00000000010100;
+let Inst{31-16} = 0b1010011011100000;
+let hasSideEffects = 1;
+}
+def M8_mxswap_hf : HInst<
+(outs),
+(ins),
+"mxswapacc.hf",
+tc_Y2_barrier, TypeST>, Enc_e3b0c4, Requires<[HasV68,UseHMX]> {
+let Inst{13-0} = 0b00000000010101;
+let Inst{31-16} = 0b1010011011100000;
+let hasSideEffects = 1;
 }
 def PS_loadrbabs : HInst<
 (outs IntRegs:$Rd32),
