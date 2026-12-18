@@ -1795,12 +1795,9 @@ void LoopVectorizationPlanner::printPlans(raw_ostream &O) {
 
 bool llvm::canConstantBeExtended(const APInt *C, Type *NarrowType,
                                  TTI::PartialReductionExtendKind ExtKind) {
-  APInt TruncatedVal = C->trunc(NarrowType->getScalarSizeInBits());
-  unsigned WideSize = C->getBitWidth();
-  APInt ExtendedVal = ExtKind == TTI::PR_SignExtend
-                          ? TruncatedVal.sext(WideSize)
-                          : TruncatedVal.zext(WideSize);
-  return ExtendedVal == *C;
+  unsigned N = NarrowType->getScalarSizeInBits();
+  assert(N <= C->getBitWidth() && "NarrowType must be narrower than constant");
+  return ExtKind == TTI::PR_SignExtend ? C->isSignedIntN(N) : C->isIntN(N);
 }
 
 TargetTransformInfo::OperandValueInfo
