@@ -53,9 +53,9 @@ public:
   bool relaxOnce(int pass) const override;
   void relaxCFIJumpTables() const override;
   void applyBranchToBranchOpt() const override;
-  void scanSectionImpl(InputSectionBase &sec, ArrayRef<ELF64LE::Rela> rels,
+  void scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
                        unsigned shard);
-  void scanSection(InputSectionBase &sec, unsigned shard) override;
+  void scanSection(InputSection &sec, unsigned shard) override;
 
 private:
   void relaxTlsGdToLe(uint8_t *loc, const Relocation &rel, uint64_t val) const;
@@ -342,10 +342,10 @@ void X86_64::relaxCFIJumpTables() const {
         if (!sym || sym->isPreemptible || sym->isGnuIFunc() ||
             sym->value + r.addend != -4ull) // Usual addend for branch targets.
           return nullptr;
-        auto *target = dyn_cast_or_null<InputSection>(sym->section);
-        if (!target || sectionReplacements.count(target))
+        if (!sym->section || !sym->section->isDirectToOS())
           return nullptr;
-        return target;
+        auto *target = sym->section;
+        return sectionReplacements.count(target) ? nullptr : target;
       };
 
       // Figure out the movable section for the last entry. We do this first
@@ -356,7 +356,7 @@ void X86_64::relaxCFIJumpTables() const {
         // this because there's no guarantee that we'll be able to emit a
         // padding section that places the last entry at a correctly aligned
         // address.
-        if (sec->addralign > sec->entsize)
+        if (sec->addralign() > sec->entsize)
           return nullptr;
 
         auto rels = sec->relocs();
@@ -372,16 +372,16 @@ void X86_64::relaxCFIJumpTables() const {
         // If the last section is more aligned than the jump table, we need
         // to emit a padding section before the jump table to ensure that the
         // last section ends up at the correct alignment.
-        if (lastSec->addralign > sec->addralign) {
+        if (lastSec->addralign() > sec->addralign()) {
           // We need to add enough padding to make this equal to zero.
-          size_t mod = (sec->size - sec->entsize) % lastSec->addralign;
+          size_t mod = (sec->size - sec->entsize) % lastSec->addralign();
           if (mod != 0) {
-            auto *pad = make<PaddingSection>(ctx, lastSec->addralign - mod,
+            auto *pad = make<PaddingSection>(ctx, lastSec->addralign() - mod,
                                              lastSec->getParent());
-            pad->addralign = lastSec->addralign;
+            pad->p2align = lastSec->p2align;
             replacements.push_back(pad);
           } else {
-            sec->addralign = lastSec->addralign;
+            sec->p2align = lastSec->p2align;
           }
         }
 
@@ -428,7 +428,7 @@ void X86_64::relaxCFIJumpTables() const {
         if (rcur + 1 == rnext) {
           if (InputSection *target = getMovableSection(*rcur);
               target && target->size != 0 && target->size <= sec->entsize &&
-              target->addralign <= sec->entsize &&
+              target->addralign() <= sec->entsize &&
               target->getParent() == targetOutputSec) {
             // Okay, we found a small enough section. Move it into the jump
             // table. First add a slice for the unmodified jump table entries
@@ -638,8 +638,8 @@ RelType X86_64::getDynRel(RelType type) const {
   return R_X86_64_NONE;
 }
 
-void X86_64::scanSectionImpl(InputSectionBase &sec,
-                             ArrayRef<ELF64LE::Rela> rels, unsigned shard) {
+void X86_64::scanSectionImpl(InputSection &sec, ArrayRef<ELF64LE::Rela> rels,
+                             unsigned shard) {
   RelocScan rs(ctx, &sec, shard);
   sec.relocations.reserve(rels.size());
 
@@ -766,7 +766,7 @@ void X86_64::scanSectionImpl(InputSectionBase &sec,
                       [](auto &l, auto &r) { return l.offset < r.offset; });
 }
 
-void X86_64::scanSection(InputSectionBase &sec, unsigned shard) {
+void X86_64::scanSection(InputSection &sec, unsigned shard) {
   elf::scanSection1(*this, sec, shard);
 }
 

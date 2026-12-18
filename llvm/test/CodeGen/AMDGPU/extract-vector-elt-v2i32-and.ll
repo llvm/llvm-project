@@ -8,27 +8,21 @@ define i32 @select_bit_test_eq(i32 %g, <2 x i32> %v) {
 ; GFX942-LABEL: select_bit_test_eq:
 ; GFX942:       ; %bb.0:
 ; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX942-NEXT:    v_and_b32_e32 v3, 2, v0
-; GFX942-NEXT:    v_and_b32_e32 v0, 1, v0
-; GFX942-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v3
-; GFX942-NEXT:    s_nop 1
-; GFX942-NEXT:    v_cndmask_b32_e32 v2, 0, v2, vcc
-; GFX942-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
-; GFX942-NEXT:    s_nop 1
-; GFX942-NEXT:    v_cndmask_b32_e32 v0, 0, v1, vcc
+; GFX942-NEXT:    v_bfe_i32 v3, v0, 1, 1
+; GFX942-NEXT:    v_bfe_i32 v0, v0, 0, 1
+; GFX942-NEXT:    v_and_b32_e32 v2, v3, v2
+; GFX942-NEXT:    v_and_b32_e32 v0, v0, v1
 ; GFX942-NEXT:    v_xor_b32_e32 v0, v0, v2
 ; GFX942-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: select_bit_test_eq:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-NEXT:    v_and_b32_e32 v3, 2, v0
-; GFX11-NEXT:    v_and_b32_e32 v0, 1, v0
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
-; GFX11-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v3
-; GFX11-NEXT:    v_cndmask_b32_e32 v2, 0, v2, vcc_lo
-; GFX11-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
-; GFX11-NEXT:    v_cndmask_b32_e32 v0, 0, v1, vcc_lo
+; GFX11-NEXT:    v_bfe_i32 v3, v0, 1, 1
+; GFX11-NEXT:    v_bfe_i32 v0, v0, 0, 1
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-NEXT:    v_and_b32_e32 v2, v3, v2
+; GFX11-NEXT:    v_and_b32_e32 v0, v0, v1
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-NEXT:    v_xor_b32_e32 v0, v0, v2
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
@@ -47,27 +41,21 @@ define i32 @select_bit_test_ne(i32 %g, <2 x i32> %v) {
 ; GFX942-LABEL: select_bit_test_ne:
 ; GFX942:       ; %bb.0:
 ; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX942-NEXT:    v_and_b32_e32 v3, 8, v0
-; GFX942-NEXT:    v_and_b32_e32 v0, 2.0, v0
-; GFX942-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v3
-; GFX942-NEXT:    s_nop 1
-; GFX942-NEXT:    v_cndmask_b32_e32 v2, 0, v2, vcc
-; GFX942-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
-; GFX942-NEXT:    s_nop 1
-; GFX942-NEXT:    v_cndmask_b32_e32 v0, 0, v1, vcc
+; GFX942-NEXT:    v_bfe_i32 v3, v0, 3, 1
+; GFX942-NEXT:    v_bfe_i32 v0, v0, 30, 1
+; GFX942-NEXT:    v_and_b32_e32 v2, v3, v2
+; GFX942-NEXT:    v_and_b32_e32 v0, v0, v1
 ; GFX942-NEXT:    v_xor_b32_e32 v0, v0, v2
 ; GFX942-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: select_bit_test_ne:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-NEXT:    v_and_b32_e32 v3, 8, v0
-; GFX11-NEXT:    v_and_b32_e32 v0, 2.0, v0
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
-; GFX11-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v3
-; GFX11-NEXT:    v_cndmask_b32_e32 v2, 0, v2, vcc_lo
-; GFX11-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
-; GFX11-NEXT:    v_cndmask_b32_e32 v0, 0, v1, vcc_lo
+; GFX11-NEXT:    v_bfe_i32 v3, v0, 3, 1
+; GFX11-NEXT:    v_bfe_i32 v0, v0, 30, 1
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-NEXT:    v_and_b32_e32 v2, v3, v2
+; GFX11-NEXT:    v_and_b32_e32 v0, v0, v1
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-NEXT:    v_xor_b32_e32 v0, v0, v2
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
@@ -86,25 +74,20 @@ define <2 x i32> @select_bit_test_vector_result(<2 x i32> %g, <2 x i32> %v) {
 ; GFX942-LABEL: select_bit_test_vector_result:
 ; GFX942:       ; %bb.0:
 ; GFX942-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX942-NEXT:    v_and_b32_e32 v0, 16, v0
-; GFX942-NEXT:    v_and_b32_e32 v1, 32, v1
-; GFX942-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v0
-; GFX942-NEXT:    s_nop 1
-; GFX942-NEXT:    v_cndmask_b32_e32 v0, 0, v2, vcc
-; GFX942-NEXT:    v_cmp_ne_u32_e32 vcc, 0, v1
-; GFX942-NEXT:    s_nop 1
-; GFX942-NEXT:    v_cndmask_b32_e32 v1, 0, v3, vcc
+; GFX942-NEXT:    v_bfe_i32 v0, v0, 4, 1
+; GFX942-NEXT:    v_bfe_i32 v1, v1, 5, 1
+; GFX942-NEXT:    v_and_b32_e32 v0, v0, v2
+; GFX942-NEXT:    v_and_b32_e32 v1, v1, v3
 ; GFX942-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: select_bit_test_vector_result:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-NEXT:    v_and_b32_e32 v0, 16, v0
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
-; GFX11-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v0
-; GFX11-NEXT:    v_dual_cndmask_b32 v0, 0, v2 :: v_dual_and_b32 v1, 32, v1
-; GFX11-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v1
-; GFX11-NEXT:    v_cndmask_b32_e32 v1, 0, v3, vcc_lo
+; GFX11-NEXT:    v_bfe_i32 v0, v0, 4, 1
+; GFX11-NEXT:    v_bfe_i32 v1, v1, 5, 1
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
+; GFX11-NEXT:    v_and_b32_e32 v0, v0, v2
+; GFX11-NEXT:    v_and_b32_e32 v1, v1, v3
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %and = and <2 x i32> %g, <i32 16, i32 32>
   %cmp = icmp eq <2 x i32> %and, zeroinitializer
@@ -116,44 +99,35 @@ define <2 x i32> @select_bit_test_vector_result(<2 x i32> %g, <2 x i32> %v) {
 define amdgpu_kernel void @select_bit_test_uniform(ptr addrspace(1) %out, i32 %g, <2 x i32> %v) {
 ; GFX942-LABEL: select_bit_test_uniform:
 ; GFX942:       ; %bb.0:
-; GFX942-NEXT:    s_load_dword s0, s[4:5], 0x8
-; GFX942-NEXT:    s_load_dwordx2 s[6:7], s[4:5], 0x0
-; GFX942-NEXT:    s_load_dwordx2 s[8:9], s[4:5], 0x10
-; GFX942-NEXT:    s_mov_b32 s2, 1
-; GFX942-NEXT:    s_mov_b32 s3, 2
+; GFX942-NEXT:    s_load_dword s6, s[4:5], 0x8
+; GFX942-NEXT:    s_load_dwordx2 s[0:1], s[4:5], 0x10
+; GFX942-NEXT:    s_load_dwordx2 s[2:3], s[4:5], 0x0
 ; GFX942-NEXT:    v_mov_b32_e32 v0, 0
 ; GFX942-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX942-NEXT:    s_mov_b32 s1, s0
-; GFX942-NEXT:    s_and_b64 s[0:1], s[0:1], s[2:3]
-; GFX942-NEXT:    s_cmp_lg_u32 s1, 0
-; GFX942-NEXT:    s_cselect_b32 s1, s9, 0
-; GFX942-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX942-NEXT:    s_cselect_b32 s0, s8, 0
+; GFX942-NEXT:    s_bfe_i32 s4, s6, 0x10001
+; GFX942-NEXT:    s_bfe_i32 s5, s6, 0x10000
+; GFX942-NEXT:    s_and_b32 s1, s4, s1
+; GFX942-NEXT:    s_and_b32 s0, s5, s0
 ; GFX942-NEXT:    s_xor_b32 s0, s0, s1
 ; GFX942-NEXT:    v_mov_b32_e32 v1, s0
-; GFX942-NEXT:    global_store_dword v0, v1, s[6:7]
+; GFX942-NEXT:    global_store_dword v0, v1, s[2:3]
 ; GFX942-NEXT:    s_endpgm
 ;
 ; GFX11-LABEL: select_bit_test_uniform:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_clause 0x2
-; GFX11-NEXT:    s_load_b32 s0, s[4:5], 0x8
-; GFX11-NEXT:    s_load_b64 s[2:3], s[4:5], 0x10
-; GFX11-NEXT:    s_load_b64 s[4:5], s[4:5], 0x0
-; GFX11-NEXT:    s_mov_b32 s6, 1
-; GFX11-NEXT:    s_mov_b32 s7, 2
+; GFX11-NEXT:    s_load_b32 s6, s[4:5], 0x8
+; GFX11-NEXT:    s_load_b64 s[0:1], s[4:5], 0x10
+; GFX11-NEXT:    s_load_b64 s[2:3], s[4:5], 0x0
 ; GFX11-NEXT:    s_waitcnt lgkmcnt(0)
-; GFX11-NEXT:    s_mov_b32 s1, s0
-; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
-; GFX11-NEXT:    s_and_b64 s[0:1], s[0:1], s[6:7]
-; GFX11-NEXT:    s_cmp_lg_u32 s1, 0
-; GFX11-NEXT:    s_cselect_b32 s1, s3, 0
-; GFX11-NEXT:    s_cmp_lg_u32 s0, 0
-; GFX11-NEXT:    s_cselect_b32 s0, s2, 0
+; GFX11-NEXT:    s_bfe_i32 s4, s6, 0x10001
+; GFX11-NEXT:    s_bfe_i32 s5, s6, 0x10000
+; GFX11-NEXT:    s_and_b32 s1, s4, s1
+; GFX11-NEXT:    s_and_b32 s0, s5, s0
 ; GFX11-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(SALU_CYCLE_1)
 ; GFX11-NEXT:    s_xor_b32 s0, s0, s1
 ; GFX11-NEXT:    v_dual_mov_b32 v0, 0 :: v_dual_mov_b32 v1, s0
-; GFX11-NEXT:    global_store_b32 v0, v1, s[4:5]
+; GFX11-NEXT:    global_store_b32 v0, v1, s[2:3]
 ; GFX11-NEXT:    s_endpgm
   %ins = insertelement <2 x i32> poison, i32 %g, i64 0
   %splat = shufflevector <2 x i32> %ins, <2 x i32> poison, <2 x i32> zeroinitializer
