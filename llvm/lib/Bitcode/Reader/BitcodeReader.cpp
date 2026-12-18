@@ -628,12 +628,52 @@ class BitcodeReader : public BitcodeReaderBase, public GVMaterializer {
   };
   std::vector<FunctionOperandInfo> FunctionOperands;
 
+  /// An attribute group entry parsed from PARAMATTR_GROUP_BLOCK_ID, storing the
+  /// target index and its interned AttributeSet directly (avoiding a throwaway
+  /// per-group AttributeList and std::map tree node). During ThinLTO importing
+  /// (IsImporting == true), materialization of the AttributeSet is deferred
+  /// until the group is referenced by a materialized AttributeList.
+  struct AttrGroupEntry {
+    unsigned Idx = 0;
+    AttributeSet Attrs;
+    uint32_t RecordStart = 0;
+    uint32_t RecordCount = 0;
+    bool Materialized = false;
+    bool Valid = false;
+  };
+
+  /// Lazily materialized AttributeList entry from PARAMATTR_BLOCK_ID.
+  /// During ThinLTO lazy module loading, most PARAMATTR_CODE_ENTRY records are
+  /// only referenced by call sites inside unmaterialized functions, so deferring
+  /// AttributeList construction until getAttributes() avoids unnecessary
+  /// AttributeList interning.
+  struct LazyAttributeList {
+    AttributeList List;
+    uint32_t GroupStart = 0;
+    uint32_t GroupCount = 0;
+    bool Materialized = false;
+  };
+
   /// The set of attributes by index.  Index zero in the file is for null, and
   /// is thus not represented here.  As such all indices are off by one.
-  std::vector<AttributeList> MAttributes;
+  std::vector<LazyAttributeList> MAttributes;
 
-  /// The set of attribute groups.
-  std::map<unsigned, AttributeList> MAttributeGroups;
+  /// Flat pool of attribute group IDs referenced by unmaterialized
+  /// PARAMATTR_CODE_ENTRY records.
+  SmallVector<unsigned, 256> LazyAttrGroupIDs;
+
+  /// Flat pool of raw PARAMATTR_GRP_CODE_ENTRY payloads (Record[2..end]) for
+  /// lazily parsed attribute groups when IsImporting is true.
+  SmallVector<uint64_t, 512> LazyAttrGroupRecords;
+
+  /// The set of attribute groups: dense fast-path vector for typical sequential
+  /// group IDs (< 65536), with a sparse DenseMap fallback for large IDs.
+  static constexpr unsigned MaxDenseAttrGroupID = 65536;
+  SmallVector<AttrGroupEntry, 64> MAttributeGroupsVec;
+  DenseMap<unsigned, AttrGroupEntry> MAttributeGroupsSparse;
+
+  /// True when lazily loading a module for ThinLTO function importing.
+  bool IsImporting = false;
 
   /// While parsing a function body, this is a list of the basic blocks for the
   /// function.
@@ -771,10 +811,73 @@ private:
     return FunctionBBs[ID];
   }
 
-  AttributeList getAttributes(unsigned i) const {
-    if (i-1 < MAttributes.size())
-      return MAttributes[i-1];
-    return AttributeList();
+  Error parseAttributeGroupRecord(unsigned Idx, ArrayRef<uint64_t> Record,
+                                  AttributeSet &OutAttrs);
+
+  const AttrGroupEntry *getAttributeGroup(unsigned GrpID) {
+    AttrGroupEntry *E = nullptr;
+    if (GrpID < MAttributeGroupsVec.size()) {
+      if (MAttributeGroupsVec[GrpID].Valid)
+        E = &MAttributeGroupsVec[GrpID];
+    } else {
+      auto It = MAttributeGroupsSparse.find(GrpID);
+      if (It != MAttributeGroupsSparse.end())
+        E = &It->second;
+    }
+    if (!E)
+      return nullptr;
+    if (!E->Materialized) {
+      ArrayRef<uint64_t> Payload(LazyAttrGroupRecords.data() + E->RecordStart,
+                                 E->RecordCount);
+      if (Error Err = parseAttributeGroupRecord(E->Idx, Payload, E->Attrs))
+        report_fatal_error(Twine(toString(std::move(Err))));
+      E->Materialized = true;
+    }
+    return E;
+  }
+
+  AttributeList materializeAttributeList(uint32_t Start, uint32_t Count) {
+    if (Count == 0)
+      return AttributeList();
+    AttributeSet FnAttrs;
+    AttributeSet RetAttrs;
+    SmallVector<AttributeSet, 8> ArgAttrs;
+    auto mergeSet = [&](AttributeSet &Dst, AttributeSet Src) {
+      if (!Dst.hasAttributes()) {
+        Dst = Src;
+      } else {
+        AttrBuilder B(Context, Dst);
+        B.merge(AttrBuilder(Context, Src));
+        Dst = AttributeSet::get(Context, B);
+      }
+    };
+    for (uint32_t K = 0; K < Count; ++K) {
+      const AttrGroupEntry *G = getAttributeGroup(LazyAttrGroupIDs[Start + K]);
+      if (!G || !G->Attrs.hasAttributes())
+        continue;
+      if (G->Idx == AttributeList::FunctionIndex) {
+        mergeSet(FnAttrs, G->Attrs);
+      } else if (G->Idx == AttributeList::ReturnIndex) {
+        mergeSet(RetAttrs, G->Attrs);
+      } else {
+        unsigned ArgNo = G->Idx - AttributeList::FirstArgIndex;
+        if (ArgNo >= ArgAttrs.size())
+          ArgAttrs.resize(ArgNo + 1);
+        mergeSet(ArgAttrs[ArgNo], G->Attrs);
+      }
+    }
+    return AttributeList::get(Context, FnAttrs, RetAttrs, ArgAttrs);
+  }
+
+  AttributeList getAttributes(unsigned i) {
+    if (i == 0 || i - 1 >= MAttributes.size())
+      return AttributeList();
+    LazyAttributeList &Entry = MAttributes[i - 1];
+    if (!Entry.Materialized) {
+      Entry.List = materializeAttributeList(Entry.GroupStart, Entry.GroupCount);
+      Entry.Materialized = true;
+    }
+    return Entry.List;
   }
 
   /// Read a value/type pair out of the specified record from slot 'Slot'.
@@ -2123,16 +2226,19 @@ Error BitcodeReader::parseAttributeBlock() {
         Attrs.push_back(AttributeList::get(Context, Record[i], B));
       }
 
-      MAttributes.push_back(AttributeList::get(Context, Attrs));
+      MAttributes.push_back(
+          {AttributeList::get(Context, Attrs), 0, 0, /*Materialized=*/true});
       Attrs.clear();
       break;
-    case bitc::PARAMATTR_CODE_ENTRY: // ENTRY: [attrgrp0, attrgrp1, ...]
+    case bitc::PARAMATTR_CODE_ENTRY: { // ENTRY: [attrgrp0, attrgrp1, ...]
+      uint32_t Start = static_cast<uint32_t>(LazyAttrGroupIDs.size());
       for (uint64_t Val : Record)
-        Attrs.push_back(MAttributeGroups[Val]);
-
-      MAttributes.push_back(AttributeList::get(Context, Attrs));
-      Attrs.clear();
+        LazyAttrGroupIDs.push_back(static_cast<unsigned>(Val));
+      MAttributes.push_back({AttributeList(), Start,
+                             static_cast<uint32_t>(Record.size()),
+                             /*Materialized=*/false});
       break;
+    }
     }
   }
 }
@@ -2405,11 +2511,200 @@ static bool upgradeOldMemoryAttribute(MemoryEffects &ME, uint64_t EncodedKind) {
   }
 }
 
+Error BitcodeReader::parseAttributeGroupRecord(unsigned Idx,
+                                               ArrayRef<uint64_t> Record,
+                                               AttributeSet &OutAttrs) {
+  AttrBuilder B(Context);
+  MemoryEffects ME = MemoryEffects::unknown();
+  for (unsigned i = 0, e = Record.size(); i != e; ++i) {
+    if (Record[i] == 0) { // Enum attribute
+      Attribute::AttrKind Kind;
+      uint64_t EncodedKind = Record[++i];
+      if (Idx == AttributeList::FunctionIndex &&
+          upgradeOldMemoryAttribute(ME, EncodedKind))
+        continue;
+
+      if (EncodedKind == bitc::ATTR_KIND_NO_CAPTURE) {
+        B.addCapturesAttr(CaptureInfo::none());
+        continue;
+      }
+
+      if (Error Err = parseAttrKind(EncodedKind, &Kind))
+        return Err;
+
+      // Upgrade old-style byval attribute to one with a type, even if it's
+      // nullptr. We will have to insert the real type when we associate
+      // this AttributeList with a function.
+      if (Kind == Attribute::ByVal)
+        B.addByValAttr(nullptr);
+      else if (Kind == Attribute::StructRet)
+        B.addStructRetAttr(nullptr);
+      else if (Kind == Attribute::InAlloca)
+        B.addInAllocaAttr(nullptr);
+      else if (Kind == Attribute::UWTable)
+        B.addUWTableAttr(UWTableKind::Default);
+      else if (Kind == Attribute::DeadOnReturn)
+        B.addDeadOnReturnAttr(DeadOnReturnInfo());
+      else if (Attribute::isEnumAttrKind(Kind))
+        B.addAttribute(Kind);
+      else
+        return error("Not an enum attribute");
+    } else if (Record[i] == 1) { // Integer attribute
+      Attribute::AttrKind Kind;
+      if (Error Err = parseAttrKind(Record[++i], &Kind))
+        return Err;
+      if (!Attribute::isIntAttrKind(Kind))
+        return error("Not an int attribute");
+      if (Kind == Attribute::Alignment)
+        B.addAlignmentAttr(Record[++i]);
+      else if (Kind == Attribute::StackAlignment)
+        B.addStackAlignmentAttr(Record[++i]);
+      else if (Kind == Attribute::Dereferenceable)
+        B.addDereferenceableAttr(Record[++i]);
+      else if (Kind == Attribute::DereferenceableOrNull)
+        B.addDereferenceableOrNullAttr(Record[++i]);
+      else if (Kind == Attribute::DeadOnReturn)
+        B.addDeadOnReturnAttr(
+            DeadOnReturnInfo::createFromIntValue(Record[++i]));
+      else if (Kind == Attribute::AllocSize)
+        B.addAllocSizeAttrFromRawRepr(Record[++i]);
+      else if (Kind == Attribute::VScaleRange)
+        B.addVScaleRangeAttrFromRawRepr(Record[++i]);
+      else if (Kind == Attribute::UWTable)
+        B.addUWTableAttr(UWTableKind(Record[++i]));
+      else if (Kind == Attribute::AllocKind)
+        B.addAllocKindAttr(static_cast<AllocFnKind>(Record[++i]));
+      else if (Kind == Attribute::Memory) {
+        uint64_t EncodedME = Record[++i];
+        const uint8_t Version = (EncodedME >> 56);
+        if (Version == 0) {
+          // Errno memory location was previously encompassed into default
+          // memory. Ensure this is taken into account while reconstructing
+          // the memory attribute prior to its introduction.
+          ModRefInfo ArgMem = ModRefInfo((EncodedME >> 0) & 3);
+          ModRefInfo InaccessibleMem = ModRefInfo((EncodedME >> 2) & 3);
+          ModRefInfo OtherMem = ModRefInfo((EncodedME >> 4) & 3);
+          auto ME = MemoryEffects::inaccessibleMemOnly(InaccessibleMem) |
+                    MemoryEffects::argMemOnly(ArgMem) |
+                    MemoryEffects::errnoMemOnly(OtherMem) |
+                    MemoryEffects::otherMemOnly(OtherMem);
+          // Old bitcode encoded AArch64 state as inaccessible memory.
+          // Upgrade those effects to target-specific memory locations.
+          if (getTargetTriple().isAArch64())
+            ME = ME.getWithModRef(IRMemLocation::TargetMem0, InaccessibleMem) |
+                 ME.getWithModRef(IRMemLocation::TargetMem1, InaccessibleMem);
+          B.addMemoryAttr(ME);
+        } else {
+          // Construct the memory attribute directly from the encoded base
+          // on newer versions.
+          auto ME = MemoryEffects::createFromIntValue(
+              EncodedME & 0x00FFFFFFFFFFFFFFULL);
+          // Upgrade to target-specific memory locations introduced in
+          // version 2.
+          if (Version == 1 && getTargetTriple().isAArch64())
+            ME = ME.getWithModRef(
+                     IRMemLocation::TargetMem0,
+                     ME.getModRef(IRMemLocation::InaccessibleMem)) |
+                 ME.getWithModRef(
+                     IRMemLocation::TargetMem1,
+                     ME.getModRef(IRMemLocation::InaccessibleMem));
+          B.addMemoryAttr(ME);
+        }
+      } else if (Kind == Attribute::Captures)
+        B.addCapturesAttr(CaptureInfo::createFromIntValue(Record[++i]));
+      else if (Kind == Attribute::NoFPClass)
+        B.addNoFPClassAttr(static_cast<FPClassTest>(Record[++i] & fcAllFlags));
+      else if (Kind == Attribute::DenormalFPEnv) {
+        B.addDenormalFPEnvAttr(
+            DenormalFPEnv::createFromIntValue(Record[++i]));
+      }
+    } else if (Record[i] == 3 || Record[i] == 4) { // String attribute
+      bool HasValue = (Record[i++] == 4);
+      SmallString<64> KindStr;
+      SmallString<64> ValStr;
+
+      while (Record[i] != 0 && i != e)
+        KindStr += Record[i++];
+      assert(Record[i] == 0 && "Kind string not null terminated");
+
+      if (HasValue) {
+        // Has a value associated with it.
+        ++i; // Skip the '0' that terminates the "kind" string.
+        while (Record[i] != 0 && i != e)
+          ValStr += Record[i++];
+        assert(Record[i] == 0 && "Value string not null terminated");
+      }
+
+      B.addAttribute(KindStr.str(), ValStr.str());
+    } else if (Record[i] == 5 || Record[i] == 6) {
+      bool HasType = Record[i] == 6;
+      Attribute::AttrKind Kind;
+      if (Error Err = parseAttrKind(Record[++i], &Kind))
+        return Err;
+      if (!Attribute::isTypeAttrKind(Kind))
+        return error("Not a type attribute");
+
+      B.addTypeAttr(Kind, HasType ? getTypeByID(Record[++i]) : nullptr);
+    } else if (Record[i] == 7) {
+      Attribute::AttrKind Kind;
+
+      i++;
+      if (Error Err = parseAttrKind(Record[i++], &Kind))
+        return Err;
+      if (!Attribute::isConstantRangeAttrKind(Kind))
+        return error("Not a ConstantRange attribute");
+
+      Expected<ConstantRange> MaybeCR =
+          readBitWidthAndConstantRange(Record, i);
+      if (!MaybeCR)
+        return MaybeCR.takeError();
+      i--;
+
+      B.addConstantRangeAttr(Kind, MaybeCR.get());
+    } else if (Record[i] == 8) {
+      Attribute::AttrKind Kind;
+
+      i++;
+      if (Error Err = parseAttrKind(Record[i++], &Kind))
+        return Err;
+      if (!Attribute::isConstantRangeListAttrKind(Kind))
+        return error("Not a constant range list attribute");
+
+      SmallVector<ConstantRange, 2> Val;
+      if (i + 2 > e)
+        return error("Too few records for constant range list");
+      unsigned RangeSize = Record[i++];
+      unsigned BitWidth = Record[i++];
+      for (unsigned Idx = 0; Idx < RangeSize; ++Idx) {
+        Expected<ConstantRange> MaybeCR =
+            readConstantRange(Record, i, BitWidth);
+        if (!MaybeCR)
+          return MaybeCR.takeError();
+        Val.push_back(MaybeCR.get());
+      }
+      i--;
+
+      if (!ConstantRangeList::isOrderedRanges(Val))
+        return error("Invalid (unordered or overlapping) range list");
+      B.addConstantRangeListAttr(Kind, Val);
+    } else {
+      return error("Invalid attribute group entry");
+    }
+  }
+
+  if (ME != MemoryEffects::unknown())
+    B.addMemoryAttr(ME);
+
+  UpgradeAttributes(B);
+  OutAttrs = AttributeSet::get(Context, B);
+  return Error::success();
+}
+
 Error BitcodeReader::parseAttributeGroupBlock() {
   if (Error Err = Stream.EnterSubBlock(bitc::PARAMATTR_GROUP_BLOCK_ID))
     return Err;
 
-  if (!MAttributeGroups.empty())
+  if (!MAttributeGroupsVec.empty() || !MAttributeGroupsSparse.empty())
     return error("Invalid multiple blocks");
 
   SmallVector<uint64_t, 64> Record;
@@ -2444,195 +2739,31 @@ Error BitcodeReader::parseAttributeGroupBlock() {
       if (Record.size() < 3)
         return error("Invalid grp record");
 
-      uint64_t GrpID = Record[0];
-      uint64_t Idx = Record[1]; // Index of the object this attribute refers to.
-
-      AttrBuilder B(Context);
-      MemoryEffects ME = MemoryEffects::unknown();
-      for (unsigned i = 2, e = Record.size(); i != e; ++i) {
-        if (Record[i] == 0) {        // Enum attribute
-          Attribute::AttrKind Kind;
-          uint64_t EncodedKind = Record[++i];
-          if (Idx == AttributeList::FunctionIndex &&
-              upgradeOldMemoryAttribute(ME, EncodedKind))
-            continue;
-
-          if (EncodedKind == bitc::ATTR_KIND_NO_CAPTURE) {
-            B.addCapturesAttr(CaptureInfo::none());
-            continue;
-          }
-
-          if (Error Err = parseAttrKind(EncodedKind, &Kind))
-            return Err;
-
-          // Upgrade old-style byval attribute to one with a type, even if it's
-          // nullptr. We will have to insert the real type when we associate
-          // this AttributeList with a function.
-          if (Kind == Attribute::ByVal)
-            B.addByValAttr(nullptr);
-          else if (Kind == Attribute::StructRet)
-            B.addStructRetAttr(nullptr);
-          else if (Kind == Attribute::InAlloca)
-            B.addInAllocaAttr(nullptr);
-          else if (Kind == Attribute::UWTable)
-            B.addUWTableAttr(UWTableKind::Default);
-          else if (Kind == Attribute::DeadOnReturn)
-            B.addDeadOnReturnAttr(DeadOnReturnInfo());
-          else if (Attribute::isEnumAttrKind(Kind))
-            B.addAttribute(Kind);
-          else
-            return error("Not an enum attribute");
-        } else if (Record[i] == 1) { // Integer attribute
-          Attribute::AttrKind Kind;
-          if (Error Err = parseAttrKind(Record[++i], &Kind))
-            return Err;
-          if (!Attribute::isIntAttrKind(Kind))
-            return error("Not an int attribute");
-          if (Kind == Attribute::Alignment)
-            B.addAlignmentAttr(Record[++i]);
-          else if (Kind == Attribute::StackAlignment)
-            B.addStackAlignmentAttr(Record[++i]);
-          else if (Kind == Attribute::Dereferenceable)
-            B.addDereferenceableAttr(Record[++i]);
-          else if (Kind == Attribute::DereferenceableOrNull)
-            B.addDereferenceableOrNullAttr(Record[++i]);
-          else if (Kind == Attribute::DeadOnReturn)
-            B.addDeadOnReturnAttr(
-                DeadOnReturnInfo::createFromIntValue(Record[++i]));
-          else if (Kind == Attribute::AllocSize)
-            B.addAllocSizeAttrFromRawRepr(Record[++i]);
-          else if (Kind == Attribute::VScaleRange)
-            B.addVScaleRangeAttrFromRawRepr(Record[++i]);
-          else if (Kind == Attribute::UWTable)
-            B.addUWTableAttr(UWTableKind(Record[++i]));
-          else if (Kind == Attribute::AllocKind)
-            B.addAllocKindAttr(static_cast<AllocFnKind>(Record[++i]));
-          else if (Kind == Attribute::Memory) {
-            uint64_t EncodedME = Record[++i];
-            const uint8_t Version = (EncodedME >> 56);
-            if (Version == 0) {
-              // Errno memory location was previously encompassed into default
-              // memory. Ensure this is taken into account while reconstructing
-              // the memory attribute prior to its introduction.
-              ModRefInfo ArgMem = ModRefInfo((EncodedME >> 0) & 3);
-              ModRefInfo InaccessibleMem = ModRefInfo((EncodedME >> 2) & 3);
-              ModRefInfo OtherMem = ModRefInfo((EncodedME >> 4) & 3);
-              auto ME = MemoryEffects::inaccessibleMemOnly(InaccessibleMem) |
-                        MemoryEffects::argMemOnly(ArgMem) |
-                        MemoryEffects::errnoMemOnly(OtherMem) |
-                        MemoryEffects::otherMemOnly(OtherMem);
-              // Old bitcode encoded AArch64 state as inaccessible memory.
-              // Upgrade those effects to target-specific memory locations.
-              if (getTargetTriple().isAArch64())
-                ME = ME.getWithModRef(IRMemLocation::TargetMem0,
-                                      InaccessibleMem) |
-                     ME.getWithModRef(IRMemLocation::TargetMem1,
-                                      InaccessibleMem);
-              B.addMemoryAttr(ME);
-            } else {
-              // Construct the memory attribute directly from the encoded base
-              // on newer versions.
-              auto ME = MemoryEffects::createFromIntValue(
-                  EncodedME & 0x00FFFFFFFFFFFFFFULL);
-              // Upgrade to target-specific memory locations introduced in
-              // version 2.
-              if (Version == 1 && getTargetTriple().isAArch64())
-                ME = ME.getWithModRef(
-                         IRMemLocation::TargetMem0,
-                         ME.getModRef(IRMemLocation::InaccessibleMem)) |
-                     ME.getWithModRef(
-                         IRMemLocation::TargetMem1,
-                         ME.getModRef(IRMemLocation::InaccessibleMem));
-              B.addMemoryAttr(ME);
-            }
-          } else if (Kind == Attribute::Captures)
-            B.addCapturesAttr(CaptureInfo::createFromIntValue(Record[++i]));
-          else if (Kind == Attribute::NoFPClass)
-            B.addNoFPClassAttr(
-                static_cast<FPClassTest>(Record[++i] & fcAllFlags));
-          else if (Kind == Attribute::DenormalFPEnv) {
-            B.addDenormalFPEnvAttr(
-                DenormalFPEnv::createFromIntValue(Record[++i]));
-          }
-        } else if (Record[i] == 3 || Record[i] == 4) { // String attribute
-          bool HasValue = (Record[i++] == 4);
-          SmallString<64> KindStr;
-          SmallString<64> ValStr;
-
-          while (Record[i] != 0 && i != e)
-            KindStr += Record[i++];
-          assert(Record[i] == 0 && "Kind string not null terminated");
-
-          if (HasValue) {
-            // Has a value associated with it.
-            ++i; // Skip the '0' that terminates the "kind" string.
-            while (Record[i] != 0 && i != e)
-              ValStr += Record[i++];
-            assert(Record[i] == 0 && "Value string not null terminated");
-          }
-
-          B.addAttribute(KindStr.str(), ValStr.str());
-        } else if (Record[i] == 5 || Record[i] == 6) {
-          bool HasType = Record[i] == 6;
-          Attribute::AttrKind Kind;
-          if (Error Err = parseAttrKind(Record[++i], &Kind))
-            return Err;
-          if (!Attribute::isTypeAttrKind(Kind))
-            return error("Not a type attribute");
-
-          B.addTypeAttr(Kind, HasType ? getTypeByID(Record[++i]) : nullptr);
-        } else if (Record[i] == 7) {
-          Attribute::AttrKind Kind;
-
-          i++;
-          if (Error Err = parseAttrKind(Record[i++], &Kind))
-            return Err;
-          if (!Attribute::isConstantRangeAttrKind(Kind))
-            return error("Not a ConstantRange attribute");
-
-          Expected<ConstantRange> MaybeCR =
-              readBitWidthAndConstantRange(Record, i);
-          if (!MaybeCR)
-            return MaybeCR.takeError();
-          i--;
-
-          B.addConstantRangeAttr(Kind, MaybeCR.get());
-        } else if (Record[i] == 8) {
-          Attribute::AttrKind Kind;
-
-          i++;
-          if (Error Err = parseAttrKind(Record[i++], &Kind))
-            return Err;
-          if (!Attribute::isConstantRangeListAttrKind(Kind))
-            return error("Not a constant range list attribute");
-
-          SmallVector<ConstantRange, 2> Val;
-          if (i + 2 > e)
-            return error("Too few records for constant range list");
-          unsigned RangeSize = Record[i++];
-          unsigned BitWidth = Record[i++];
-          for (unsigned Idx = 0; Idx < RangeSize; ++Idx) {
-            Expected<ConstantRange> MaybeCR =
-                readConstantRange(Record, i, BitWidth);
-            if (!MaybeCR)
-              return MaybeCR.takeError();
-            Val.push_back(MaybeCR.get());
-          }
-          i--;
-
-          if (!ConstantRangeList::isOrderedRanges(Val))
-            return error("Invalid (unordered or overlapping) range list");
-          B.addConstantRangeListAttr(Kind, Val);
-        } else {
-          return error("Invalid attribute group entry");
-        }
+      unsigned GroupID = static_cast<unsigned>(Record[0]);
+      unsigned Idx = static_cast<unsigned>(Record[1]);
+      AttrGroupEntry GroupEntry;
+      GroupEntry.Idx = Idx;
+      GroupEntry.Valid = true;
+      if (IsImporting) {
+        GroupEntry.RecordStart =
+            static_cast<uint32_t>(LazyAttrGroupRecords.size());
+        GroupEntry.RecordCount = static_cast<uint32_t>(Record.size() - 2);
+        LazyAttrGroupRecords.append(Record.begin() + 2, Record.end());
+        GroupEntry.Materialized = false;
+      } else {
+        if (Error Err = parseAttributeGroupRecord(
+                Idx, ArrayRef<uint64_t>(Record).drop_front(2),
+                GroupEntry.Attrs))
+          return Err;
+        GroupEntry.Materialized = true;
       }
-
-      if (ME != MemoryEffects::unknown())
-        B.addMemoryAttr(ME);
-
-      UpgradeAttributes(B);
-      MAttributeGroups[GrpID] = AttributeList::get(Context, Idx, B);
+      if (GroupID < MaxDenseAttrGroupID) {
+        if (GroupID >= MAttributeGroupsVec.size())
+          MAttributeGroupsVec.resize(GroupID + 1);
+        MAttributeGroupsVec[GroupID] = GroupEntry;
+      } else {
+        MAttributeGroupsSparse[GroupID] = GroupEntry;
+      }
       break;
     }
     }
@@ -5023,6 +5154,7 @@ Error BitcodeReader::parseBitcodeInto(Module *M, bool ShouldLazyLoadMetadata,
                                       bool IsImporting,
                                       ParserCallbacks Callbacks) {
   TheModule = M;
+  this->IsImporting = IsImporting;
   MetadataLoaderCallbacks MDCallbacks;
   MDCallbacks.GetTypeByID = [&](unsigned ID) { return getTypeByID(ID); };
   MDCallbacks.GetContainedTypeID = [&](unsigned I, unsigned J) {
