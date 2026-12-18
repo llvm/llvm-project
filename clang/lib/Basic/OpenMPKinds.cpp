@@ -793,9 +793,8 @@ bool clang::isOpenMPTargetDataManagementDirective(OpenMPDirectiveKind DKind) {
          DKind == OMPD_target_exit_data || DKind == OMPD_target_update;
 }
 
-bool clang::isOpenMPTargetDataTaskRegion(OpenMPDirectiveKind DKind,
-                                         const LangOptions &LangOpts) {
-  return DKind == OMPD_target_data && LangOpts.OpenMP >= 60;
+bool clang::isOpenMPTargetDataTaskRegion(OpenMPDirectiveKind DKind) {
+  return DKind == OMPD_target_data;
 }
 
 bool clang::isOpenMPTargetMapEnteringDirective(OpenMPDirectiveKind DKind) {

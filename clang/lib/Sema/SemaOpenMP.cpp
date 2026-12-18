@@ -4416,7 +4416,7 @@ public:
         if (!BD ||
             (isOpenMPTargetExecutionDirective(DKind) && !InTargetAndScalar) ||
             (!InTargetAndScalar && !isImplicitOrExplicitTaskingRegion(DKind) &&
-             !isOpenMPTargetDataTaskRegion(DKind, SemaRef.getLangOpts()) &&
+             !isOpenMPTargetDataTaskRegion(DKind) &&
              !isOpenMPParallelDirective(DKind) &&
              !isOpenMPWorksharingDirective(DKind) &&
              !isOpenMPTeamsDirective(DKind)))
@@ -4463,7 +4463,7 @@ public:
            Stack->getDefaultDSA() == DSA_private ||
            Stack->getDefaultDSA() == DSA_firstprivate) &&
           (isImplicitOrExplicitTaskingRegion(DKind) ||
-           isOpenMPTargetDataTaskRegion(DKind, SemaRef.getLangOpts())) &&
+           isOpenMPTargetDataTaskRegion(DKind)) &&
           VarsWithInheritedDSA.count(VD) == 0) {
         bool InheritedDSA = Stack->getDefaultDSA() == DSA_none;
         if (!InheritedDSA && (Stack->getDefaultDSA() == DSA_firstprivate ||
