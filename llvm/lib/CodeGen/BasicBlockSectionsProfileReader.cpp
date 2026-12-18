@@ -28,6 +28,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/UniqueBBID.h"
 #include <llvm/ADT/STLExtras.h>
+#include <optional>
 
 using namespace llvm;
 
@@ -113,7 +114,7 @@ BasicBlockSectionsProfileReader::getPrefetchHintsForFunction(
 // Reads the version 1 basic block sections profile. Profile for each function
 // is encoded as follows:
 //   m <module_name>
-//   f <function_name_1> <function_name_2> ...
+//   f <function_name_1>[:<guid_1>] <function_name_2>[:<guid_2>] ...
 //   c <bb_id_1> <bb_id_2> <bb_id_3>
 //   c <bb_id_4> <bb_id_5>
 //   ...
@@ -121,9 +122,18 @@ BasicBlockSectionsProfileReader::getPrefetchHintsForFunction(
 // distinguishing profile for internal-linkage functions with the same name. If
 // not specified, it will apply to any function with the same name. Function
 // name specifier (starting with 'f') can specify multiple function name
-// aliases. Basic block clusters are specified by 'c' and specify the cluster of
-// basic blocks, and the internal order in which they must be placed in the same
-// section.
+// aliases, each optionally followed by `:<GUID>` (in hex) for functions with
+// local linkage, as emitted in the SHT_LLVM_BB_ADDR_MAP section with
+// `-basic-block-address-map-emit-func-guid`. Similar to the module name, the
+// GUID allows distinguishing profiles for local-linkage functions with the
+// same name, and attaching it per alias supports folded aliases (e.g., from
+// ICF). If `:<GUID>` is specified on an alias, it only matches the
+// local-linkage function with the same name and GUID. Function GUIDs must be
+// specified for either all or none of the local-linkage functions in the
+// profile. So if the profile specifies any function GUIDs, aliases without
+// GUIDs only apply to functions with non-local linkage. Basic block clusters
+// are specified by 'c' and specify the cluster of basic blocks, and the
+// internal order in which they must be placed in the same section.
 // This profile can also specify cloning paths which instruct the compiler to
 // clone basic blocks along a path. The cloned blocks are then specified in the
 // cluster information.
@@ -215,6 +225,18 @@ BasicBlockSectionsProfileReader::getPrefetchHintsForFunction(
 // | Instruction 2                                      |
 // +----------------------------------------------------+
 //
+// Returns true if the version 1 profile specifies any function GUIDs (encoded
+// as `name:<GUID>` on `f` lines).
+static bool profileHasFuncGUIDs(StringRef Buf) {
+  while (!Buf.empty()) {
+    auto [Line, Rest] = Buf.split('\n');
+    if (Line.starts_with("f ") && Line.contains(':'))
+      return true;
+    Buf = Rest;
+  }
+  return false;
+}
+
 Error BasicBlockSectionsProfileReader::ReadV1Profile() {
   auto FI = ProgramOptimizationProfile.end();
 
@@ -230,6 +252,9 @@ Error BasicBlockSectionsProfileReader::ReadV1Profile() {
   // Debug-info-based module filename for the current function. Empty string
   // means no filename.
   StringRef DIFilename;
+
+  // Whether the profile specifies any function GUIDs.
+  const bool HasFuncGUIDs = profileHasFuncGUIDs(MBuf->getBuffer());
 
   for (; !LineIt.is_at_eof(); ++LineIt) {
     StringRef S(*LineIt);
@@ -248,39 +273,64 @@ Error BasicBlockSectionsProfileReader::ReadV1Profile() {
       DIFilename = sys::path::remove_leading_dotslash(Values[0]);
       continue;
     case 'f': { // Function names specifier.
-      bool FunctionFound = any_of(Values, [&](StringRef Alias) {
-        auto It = FunctionNameToDIFilename.find(Alias);
+      SmallVector<StringRef, 4> MatchedAliases;
+      for (StringRef Alias : Values) {
+        StringRef FuncName = Alias;
+        std::optional<uint64_t> FuncGUID;
+        if (Alias.contains(':')) {
+          auto [Name, GUIDStr] = Alias.split(':');
+          if (Name.empty() || GUIDStr.empty())
+            return createProfileParseError(
+                Twine("invalid function GUID specifier: '") + Alias + "'");
+          unsigned long long GUID = 0;
+          if (getAsUnsignedInteger(GUIDStr, 16, GUID))
+            return createProfileParseError(
+                Twine("unsigned integer expected in hex format: '") + GUIDStr +
+                "'");
+          FuncName = Name;
+          FuncGUID = GUID;
+        }
+        auto It = FunctionNameToDIFilename.find(FuncName);
         // No match if this function name is not found in this module.
         if (It == FunctionNameToDIFilename.end())
-          return false;
-        // Return a match if debug-info-filename is not specified. Otherwise,
-        // check for equality.
-        return DIFilename.empty() || It->second == DIFilename;
-      });
-      if (!FunctionFound) {
+          continue;
+        // No match if debug-info-filename is specified and is different.
+        if (!DIFilename.empty() && It->second != DIFilename)
+          continue;
+        auto GUIDIt = LocalFunctionNameToGUID.find(FuncName);
+        bool HasLocalLinkage = GUIDIt != LocalFunctionNameToGUID.end();
+        // If the function GUID is specified, only match the local-linkage
+        // function with the same GUID. Otherwise, match local-linkage functions
+        // only if the profile does not contain GUIDs at all.
+        bool Matches = FuncGUID
+                           ? (HasLocalLinkage && GUIDIt->second == *FuncGUID)
+                           : (!HasLocalLinkage || !HasFuncGUIDs);
+        if (Matches)
+          MatchedAliases.push_back(FuncName);
+      }
+      // We won't need DIFilename anymore. Clean it up to avoid its application
+      // on the next function.
+      DIFilename = "";
+      if (MatchedAliases.empty()) {
         // Skip the following profile by setting the profile iterator (FI) to
         // the past-the-end element.
         FI = ProgramOptimizationProfile.end();
-        DIFilename = "";
         continue;
       }
-      for (size_t i = 1; i < Values.size(); ++i)
-        FuncAliasMap.try_emplace(Values[i], Values.front());
+      for (size_t i = 1; i < MatchedAliases.size(); ++i)
+        FuncAliasMap.try_emplace(MatchedAliases[i], MatchedAliases.front());
 
       // Prepare for parsing clusters of this function name.
       // Start a new cluster map for this function name.
-      auto R = ProgramOptimizationProfile.try_emplace(Values.front());
+      auto R = ProgramOptimizationProfile.try_emplace(MatchedAliases.front());
       // Report error when multiple profiles have been specified for the same
       // function.
       if (!R.second)
         return createProfileParseError("duplicate profile for function '" +
-                                       Values.front() + "'");
+                                       MatchedAliases.front() + "'");
       FI = R.first;
       CurrentCluster = 0;
       FuncBBIDs.clear();
-      // We won't need DIFilename anymore. Clean it up to avoid its application
-      // on the next function.
-      DIFilename = "";
       continue;
     }
     case 'c': // Basic block cluster specifier.
@@ -594,8 +644,10 @@ Error BasicBlockSectionsProfileReader::ReadProfile() {
 bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
   if (!BBSPR.MBuf)
     return false;
-  // Get the function name to debug info filename mapping.
+  // Get the function name to debug info filename mapping, and the GUIDs of
+  // local-linkage functions.
   BBSPR.FunctionNameToDIFilename.clear();
+  BBSPR.LocalFunctionNameToGUID.clear();
   for (const Function &F : M) {
     SmallString<128> DIFilename;
     if (F.isDeclaration())
@@ -610,6 +662,11 @@ bool BasicBlockSectionsProfileReaderWrapperPass::doInitialization(Module &M) {
         BBSPR.FunctionNameToDIFilename.try_emplace(F.getName(), DIFilename)
             .second;
     assert(inserted);
+    // This must be consistent with the GUID emitted in the SHT_LLVM_BB_ADDR_MAP
+    // section (see AsmPrinter::emitBBAddrMapSection).
+    if (F.hasLocalLinkage())
+      BBSPR.LocalFunctionNameToGUID.try_emplace(F.getName(),
+                                                F.getGUIDOrFallback());
   }
   if (auto Err = BBSPR.ReadProfile())
     report_fatal_error(std::move(Err));
