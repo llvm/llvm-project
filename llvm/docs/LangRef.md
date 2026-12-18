@@ -13247,6 +13247,58 @@ for (int i = 0; i < size; ++i) {
      <8 x ptr> align 8 %ptrs, <8 x i1> %mask, <8 x double> %passthru)
 ```
 
+(i_ptradd)=
+
+#### '`ptradd`' Instruction
+
+##### Syntax:
+
+```
+<result> = ptradd [inbounds|nusw|nuw] ptr <ptrval>, <ty> <offset>
+<result> = ptradd [inbounds|nusw|nuw] ptr <ptrval>, <scale> * <ty> <offset>
+```
+
+##### Overview:
+
+The '`ptradd`' instruction adds an offset, optionally scaled by an integer
+constant, to a base pointer. It only performs address calculation and does
+not access memory. The instruction can also be used to calculate a vector of
+such addresses.
+
+> [!IMPORTANT]
+> LLVM is currently transitioning from `getelementptr` to `ptradd` instructions.
+> Currently, `ptradd` instructions are accepted by the parser, but will be
+> converted into `getelementptr i8` or `getelementptr [<scale> x i8]`
+> instructions internally.
+
+##### Arguments:
+
+The first argument is a pointer or vector of pointers. The second argument is
+an integer or vector of integers. The integer width must match the pointer
+index size. If both arguments are vectors, the element count must match.
+
+The scale is a constant integer that fits into the pointer index type.
+If no scale is specified, the scale is 1. `ptradd` in constant expressions
+does not support a scale.
+
+##### Semantics:
+
+The semantics are the same as for `getelementptr [<scale> x i8], ptr <ptrval>,
+<ty> <offset>`.
+
+##### Example:
+
+```llvm
+ptradd inbounds ptr %p, i64 %offset
+; = getelementptr inbounds i8, ptr %p, i64 %offset
+
+ptradd nuw ptr %p, 4 * i64 %offset
+; = getelementptr nuw [4 x i8], ptr %p, i64 %offset
+
+ptradd <4 x ptr> %vec, 3 * <4 x i64> %offset_vec
+; = getelementptr [3 x i8], <4 x ptr> %vec, <4 x i64> %offset_vec
+```
+
 ### Conversion Operations
 
 The instructions in this category are the conversion instructions

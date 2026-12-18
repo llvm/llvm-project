@@ -723,8 +723,10 @@ namespace llvm {
     int parseCmpXchg(Instruction *&Inst, PerFunctionState &PFS);
     int parseAtomicRMW(Instruction *&Inst, PerFunctionState &PFS);
     int parseFence(Instruction *&Inst, PerFunctionState &PFS);
+    GEPNoWrapFlags parseGEPNoWrapFlags();
     int parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
                            PerFunctionState &PFS);
+    bool parsePtrAdd(Instruction *&Inst, PerFunctionState &PFS);
     int parseExtractValue(Instruction *&Inst, PerFunctionState &PFS);
     int parseInsertValue(Instruction *&Inst, PerFunctionState &PFS);
     bool parseFreeze(Instruction *&I, PerFunctionState &PFS);
