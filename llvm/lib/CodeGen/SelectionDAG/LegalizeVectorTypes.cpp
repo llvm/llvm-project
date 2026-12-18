@@ -6994,8 +6994,18 @@ static SDValue coerceLoadedValue(SDValue LdOp, EVT FirstVT, EVT WidenVT,
     SDValue VecOp = DAG.getNode(ISD::SCALAR_TO_VECTOR, dl, NewVecVT, LdOp);
     return DAG.getNode(ISD::BITCAST, dl, WidenVT, VecOp);
   }
-  assert(FirstVT == WidenVT && "First value type must equal widen value type");
-  return LdOp;
+
+  if (FirstVT == WidenVT)
+    return LdOp;
+
+  // If the loaded vector is smaller than WidenVT, pad it with poison lanes.
+  assert(WidenWidth.getFixedValue() % FirstVTWidth.getFixedValue() == 0 &&
+         "Widened vector width must be divisible by first value type width");
+  unsigned NumConcat =
+      WidenWidth.getFixedValue() / FirstVTWidth.getFixedValue();
+  SmallVector<SDValue, 16> ConcatOps(NumConcat, DAG.getPOISON(FirstVT));
+  ConcatOps[0] = LdOp;
+  return DAG.getNode(ISD::CONCAT_VECTORS, dl, WidenVT, ConcatOps);
 }
 
 /// Inverse of coerceLoadedValue: pull a FirstVT-sized scalar/vector out of the
@@ -7011,8 +7021,14 @@ static SDValue coerceStoredValue(SDValue StVal, EVT FirstVT, EVT WidenVT,
     SDValue VecOp = DAG.getNode(ISD::BITCAST, dl, NewVecVT, StVal);
     return DAG.getExtractVectorElt(dl, FirstVT, VecOp, 0);
   }
-  assert(FirstVT == WidenVT && "First value type must equal widen value type");
-  return StVal;
+
+  if (FirstVT == WidenVT)
+    return StVal;
+
+  // Extract the original vector from the widened value before storing.
+  assert(WidenWidth.getFixedValue() % FirstVTWidth.getFixedValue() == 0 &&
+         "Widened vector width must be divisible by first value type width");
+  return DAG.getExtractSubvector(dl, FirstVT, StVal, 0);
 }
 
 static std::optional<EVT> findMemType(SelectionDAG &DAG,
