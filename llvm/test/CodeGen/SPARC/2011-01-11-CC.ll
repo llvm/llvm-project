@@ -39,18 +39,18 @@ define i32 @test_addx(i64 %a, i64 %b, i64 %c) nounwind {
 ;
 ; V9-LABEL: test_addx:
 ; V9:       ! %bb.0: ! %entry
+; V9-NEXT:    mov %g0, %g1
 ; V9-NEXT:    mov %g0, %g2
-; V9-NEXT:    mov %g0, %g3
 ; V9-NEXT:    addcc %o1, %o3, %o1
 ; V9-NEXT:    addxcc %o0, %o2, %o0
 ; V9-NEXT:    cmp %o0, %o4
-; V9-NEXT:    movgu %icc, 1, %g2
+; V9-NEXT:    movgu %icc, 1, %g1
 ; V9-NEXT:    cmp %o1, %o5
-; V9-NEXT:    movgu %icc, 1, %g3
+; V9-NEXT:    movgu %icc, 1, %g2
 ; V9-NEXT:    cmp %o0, %o4
-; V9-NEXT:    move %icc, %g3, %g2
+; V9-NEXT:    move %icc, %g2, %g1
 ; V9-NEXT:    retl
-; V9-NEXT:    mov %g2, %o0
+; V9-NEXT:    mov %g1, %o0
 ;
 ; SPARC64-LABEL: test_addx:
 ; SPARC64:       ! %bb.0: ! %entry
@@ -606,22 +606,21 @@ define void @test_adde_sube(ptr %a, ptr %b, ptr %sum, ptr %diff) nounwind {
 ;
 ; SPARC64-LABEL: test_adde_sube:
 ; SPARC64:         .register %g2, #scratch
-; SPARC64-NEXT:    .register %g3, #scratch
 ; SPARC64-NEXT:  ! %bb.0: ! %entry
 ; SPARC64-NEXT:    save %sp, -128, %sp
 ; SPARC64-NEXT:    ldx [%i0+8], %i4
 ; SPARC64-NEXT:    ldx [%i0], %i5
-; SPARC64-NEXT:    ldx [%i1], %g2
+; SPARC64-NEXT:    ldx [%i1], %g1
 ; SPARC64-NEXT:    ldx [%i1+8], %i1
-; SPARC64-NEXT:    mov %g0, %g3
-; SPARC64-NEXT:    add %i5, %g2, %g2
+; SPARC64-NEXT:    mov %g0, %g2
+; SPARC64-NEXT:    add %i5, %g1, %g1
 ; SPARC64-NEXT:    add %i4, %i1, %i1
 ; SPARC64-NEXT:    cmp %i1, %i4
-; SPARC64-NEXT:    movcs %xcc, 1, %g3
-; SPARC64-NEXT:    srl %g3, 0, %g3
-; SPARC64-NEXT:    add %g2, %g3, %g2
+; SPARC64-NEXT:    movcs %xcc, 1, %g2
+; SPARC64-NEXT:    srl %g2, 0, %g2
+; SPARC64-NEXT:    add %g1, %g2, %g1
 ; SPARC64-NEXT:    stx %i1, [%i2+8]
-; SPARC64-NEXT:    stx %g2, [%i2]
+; SPARC64-NEXT:    stx %g1, [%i2]
 ; SPARC64-NEXT:    !APP
 ; SPARC64-NEXT:    !NO_APP
 ; SPARC64-NEXT:    ldx [%i0+8], %i1
@@ -639,17 +638,16 @@ define void @test_adde_sube(ptr %a, ptr %b, ptr %sum, ptr %diff) nounwind {
 ; SPARC64-NEXT:    restore
 ;
 ; SPARC64-VIS3-LABEL: test_adde_sube:
-; SPARC64-VIS3:         .register %g2, #scratch
-; SPARC64-VIS3-NEXT:  ! %bb.0: ! %entry
+; SPARC64-VIS3:       ! %bb.0: ! %entry
 ; SPARC64-VIS3-NEXT:    save %sp, -128, %sp
 ; SPARC64-VIS3-NEXT:    ldx [%i0+8], %i4
 ; SPARC64-VIS3-NEXT:    ldx [%i0], %i5
-; SPARC64-VIS3-NEXT:    ldx [%i1+8], %g2
+; SPARC64-VIS3-NEXT:    ldx [%i1+8], %g1
 ; SPARC64-VIS3-NEXT:    ldx [%i1], %i1
-; SPARC64-VIS3-NEXT:    addcc %i4, %g2, %g2
+; SPARC64-VIS3-NEXT:    addcc %i4, %g1, %g1
 ; SPARC64-VIS3-NEXT:    addxccc %i5, %i1, %i1
 ; SPARC64-VIS3-NEXT:    stx %i1, [%i2]
-; SPARC64-VIS3-NEXT:    stx %g2, [%i2+8]
+; SPARC64-VIS3-NEXT:    stx %g1, [%i2+8]
 ; SPARC64-VIS3-NEXT:    !APP
 ; SPARC64-VIS3-NEXT:    !NO_APP
 ; SPARC64-VIS3-NEXT:    ldx [%i0+8], %i1
@@ -689,7 +687,7 @@ define i64 @select_add_i64(i64 %a, i64 %b, i1 %c) nounwind {
 ; V8:       ! %bb.0: ! %entry
 ; V8-NEXT:    and %o4, 1, %o5
 ; V8-NEXT:    addcc %o1, 1, %o4
-; V8-NEXT:    addxcc %o0, 0, %g2
+; V8-NEXT:    addxcc %o0, 0, %g1
 ; V8-NEXT:    addcc %o3, 2, %o1
 ; V8-NEXT:    addxcc %o2, 0, %o0
 ; V8-NEXT:    cmp %o5, 0
@@ -704,7 +702,7 @@ define i64 @select_add_i64(i64 %a, i64 %b, i1 %c) nounwind {
 ; V8-NEXT:    nop
 ; V8-NEXT:  .LBB9_3: ! %entry
 ; V8-NEXT:    bne .LBB9_2
-; V8-NEXT:    mov %g2, %o0
+; V8-NEXT:    mov %g1, %o0
 ; V8-NEXT:  .LBB9_4: ! %entry
 ; V8-NEXT:    retl
 ; V8-NEXT:    mov %o4, %o1

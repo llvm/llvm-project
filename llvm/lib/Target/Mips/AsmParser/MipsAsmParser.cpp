@@ -505,7 +505,10 @@ class MipsAsmParser : public MCTargetAsmParser, public MipsInstEmitter {
     FeatureBits &= ~MipsAssemblerOptions::AllArchRelatedMask;
     STI.setFeatureBits(FeatureBits);
     FeatureBits = STI.ToggleFeature(ArchFeature);
-    // Like GNU as, select 64-bit FPRs for MIPS III and later, and MIPS32r6.
+    // Like GNU as, select 64-bit GPRs for MIPS III and later, and 64-bit FPRs
+    // for those and MIPS32r6.
+    if (FeatureBits[Mips::FeatureMips3] && !FeatureBits[Mips::FeatureGP64Bit])
+      FeatureBits = STI.ToggleFeature(Mips::FeatureGP64Bit);
     if ((FeatureBits[Mips::FeatureMips3] ||
          FeatureBits[Mips::FeatureMips32r6]) &&
         !FeatureBits[Mips::FeatureFP64Bit])

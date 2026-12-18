@@ -917,13 +917,8 @@ static void* mremap_interceptor(ThreadState* thr, uptr pc, Mremap real_mremap,
                                           aligned_new_size - aligned_old_size);
     }
   } else {
-    if (aligned_old_size > 0) {
-      if (!fixed_unmap)
-        UnmapShadow(thr, (uptr)old_address, aligned_old_size);
-      if (flags & MREMAP_DONTUNMAP)
-        MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)old_address,
-                                            aligned_old_size);
-    }
+    if (aligned_old_size > 0 && !fixed_unmap)
+      UnmapShadow(thr, (uptr)old_address, aligned_old_size);
     if (flags & MREMAP_FIXED)
       UnmapShadow(thr, (uptr)res, aligned_new_size);
     MemoryRangeImitateWriteOrResetRange(thr, pc, (uptr)res, aligned_new_size);
@@ -1972,6 +1967,17 @@ TSAN_INTERCEPTOR(int, pthread_once, void *o, void (*f)()) {
   }
   return 0;
 }
+
+#if SANITIZER_INTERCEPT_C11_THREADS
+TSAN_INTERCEPTOR(void, call_once, void* flag, void (*f)()) {
+  SCOPED_INTERCEPTOR_RAW(call_once, flag, f);
+  atomic_uint32_t* a = static_cast<atomic_uint32_t*>(flag);
+  if (guard_acquire(thr, pc, a)) {
+    (*f)();
+    guard_release(thr, pc, a, kGuardDone);
+  }
+}
+#endif
 
 #if SANITIZER_GLIBC
 TSAN_INTERCEPTOR(int, __fxstat, int version, int fd, void *buf) {
@@ -3443,6 +3449,9 @@ void InitializeInterceptors() {
   TSAN_INTERCEPT(pthread_barrier_wait);
 
   TSAN_INTERCEPT(pthread_once);
+#if SANITIZER_INTERCEPT_C11_THREADS
+  TSAN_INTERCEPT(call_once);
+#endif
 
   TSAN_MAYBE_INTERCEPT___FXSTAT;
   TSAN_MAYBE_INTERCEPT_FSTAT;

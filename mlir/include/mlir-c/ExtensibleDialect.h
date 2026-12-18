@@ -15,6 +15,7 @@
 #define MLIR_C_EXTENSIBLEDIALECT_H
 
 #include "mlir-c/IR.h"
+#include "mlir-c/Rewrite.h"
 #include "mlir-c/Support.h"
 
 #ifdef __cplusplus
@@ -34,14 +35,20 @@ extern "C" {
 DEFINE_C_API_STRUCT(MlirDynamicOpTrait, void);
 DEFINE_C_API_STRUCT(MlirDynamicTypeDefinition, void);
 DEFINE_C_API_STRUCT(MlirDynamicAttrDefinition, void);
+DEFINE_C_API_STRUCT(MlirDynamicOpDefinition, void);
 
 #undef DEFINE_C_API_STRUCT
 
-/// Attach a dynamic op trait to the given operation name.
-/// Note that the operation name must be modeled by dynamic dialect and must be
-/// registered.
-/// The ownership of the trait will be transferred to the operation name
-/// after this call.
+/// Attach a trait to the operation with the given fully qualified name.
+/// The operation must be registered and dynamically defined.
+///
+/// Returns true if the trait was attached and false if a trait with the same
+/// TypeID was already attached.
+///
+/// Takes ownership of the trait regardless of the return value.
+///
+/// Deprecated, please use `mlirDynamicOpDefinitionLookup` followed by
+/// `mlirDynamicOpDefinitionAddTrait`.
 MLIR_CAPI_EXPORTED bool
 mlirDynamicOpTraitAttach(MlirDynamicOpTrait dynamicOpTrait,
                          MlirStringRef opName, MlirContext context);
@@ -178,6 +185,43 @@ mlirDynamicAttrDefinitionGetName(MlirDynamicAttrDefinition attrDef);
 /// Get the dialect that the given dynamic attribute definition belongs to.
 MLIR_CAPI_EXPORTED MlirDialect
 mlirDynamicAttrDefinitionGetDialect(MlirDynamicAttrDefinition attrDef);
+
+/// Look up a dynamic operation definition by its fully qualified name.
+/// Returns a null handle for an unregistered or statically defined operation.
+/// The definition is owned by the context.
+MLIR_CAPI_EXPORTED MlirDynamicOpDefinition
+mlirDynamicOpDefinitionLookup(MlirStringRef opName, MlirContext context);
+
+/// Returns true if the dynamic operation definition is null.
+static inline bool
+mlirDynamicOpDefinitionIsNull(MlirDynamicOpDefinition opDef) {
+  return !opDef.ptr;
+}
+
+/// Add a trait to a non-null dynamic operation definition.
+/// Returns true if the trait was added and false if a trait with the same
+/// TypeID was already present. Takes ownership of the trait in either case.
+MLIR_CAPI_EXPORTED bool
+mlirDynamicOpDefinitionAddTrait(MlirDynamicOpDefinition opDef,
+                                MlirDynamicOpTrait dynamicOpTrait);
+
+/// Populate the canonicalization patterns for a dynamic operation. The pattern
+/// set is borrowed and may only be used during the callback.
+typedef void (*MlirDynamicOpDefinitionGetCanonicalizationPatternsFn)(
+    MlirRewritePatternSet patterns, MlirContext context, void *userData);
+
+/// Destroy the user data associated with a dynamic operation hook.
+typedef void (*MlirDynamicOpDefinitionDestructUserDataFn)(void *userData);
+
+/// Set the canonicalization hook for a non-null dynamic operation definition.
+/// The hook takes ownership of userData. If provided, destructFn is called on
+/// non-null userData when the hook is replaced or the context is destroyed.
+/// Passing a null fn clears the hook and disposes of any supplied userData
+/// immediately.
+MLIR_CAPI_EXPORTED void mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(
+    MlirDynamicOpDefinition opDef,
+    MlirDynamicOpDefinitionGetCanonicalizationPatternsFn fn,
+    MlirDynamicOpDefinitionDestructUserDataFn destructFn, void *userData);
 
 #ifdef __cplusplus
 }

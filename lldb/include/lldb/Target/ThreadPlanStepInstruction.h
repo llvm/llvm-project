@@ -41,7 +41,7 @@ private:
       bool step_over, bool abort_other_plans, bool stop_other_threads,
       Status &status);
 
-  lldb::addr_t m_instruction_addr;
+  ProcessAddress m_instruction_addr;
   bool m_stop_other_threads;
   bool m_step_over;
   // These two are used only for the step over case.
