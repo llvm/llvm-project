@@ -367,6 +367,7 @@ static bool terminalHasColors() {
         .StartsWith("xterm", true)
         .StartsWith("vt100", true)
         .StartsWith("rxvt", true)
+        .StartsWith("foot", true)
         .EndsWith("color", true)
         .Default(false);
   }
