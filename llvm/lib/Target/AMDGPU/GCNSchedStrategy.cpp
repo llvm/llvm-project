@@ -1033,6 +1033,8 @@ GCNScheduleDAGMILive::GCNScheduleDAGMILive(
     MachineSchedContext *C, std::unique_ptr<MachineSchedStrategy> S)
     : ScheduleDAGMILive(C, std::move(S)), ST(MF.getSubtarget<GCNSubtarget>()),
       MFI(*MF.getInfo<SIMachineFunctionInfo>()),
+      MaxOccupancy(std::min(MFI.getMaxWavesPerEU(),
+                            ST.getOccupancyWithWorkGroupSizes(MF).second)),
       StartingOccupancy(MFI.getOccupancy()), MinOccupancy(StartingOccupancy),
       RegionLiveOuts(this, /*IsLiveOut=*/true) {
 
@@ -2235,14 +2237,6 @@ void PreRARematStage::finalizeGCNSchedStage() {
 #endif
 
   GCNSchedStage::finalizeGCNSchedStage();
-}
-
-unsigned GCNScheduleDAGMILive::getMaxOccupancy() const {
-  // getLDSSize() covers every static allocation, and the workgroup size
-  // calculation aligns it to the LDS allocation granularity. The requested
-  // waves per EU still apply on top of that.
-  return std::min(MFI.getMaxWavesPerEU(),
-                  ST.getOccupancyWithWorkGroupSizes(MF).second);
 }
 
 void GCNScheduleDAGMILive::setTargetOccupancy(unsigned TargetOccupancy) {

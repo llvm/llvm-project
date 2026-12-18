@@ -313,6 +313,10 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
 
   SIMachineFunctionInfo &MFI;
 
+  // Cap using the final static LDS size, which can include allocations made
+  // during instruction selection after MFI computed the max waves per EU.
+  const unsigned MaxOccupancy;
+
   // Occupancy target at the beginning of function scheduling cycle.
   unsigned StartingOccupancy;
 
@@ -369,11 +373,7 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   // Compute and cache live-ins and pressure for all regions in block.
   void computeBlockPressure(unsigned RegionIdx, const MachineBasicBlock *MBB);
 
-  /// Returns the highest occupancy the function can reach. The maximum waves
-  /// per EU only accounts for the LDS recorded in "amdgpu-lds-size" when the
-  /// function info was created, so static LDS allocated during instruction
-  /// selection can impose a lower cap.
-  unsigned getMaxOccupancy() const;
+  unsigned getMaxOccupancy() const { return MaxOccupancy; }
 
   /// Makes the scheduler try to achieve an occupancy of \p TargetOccupancy,
   /// clamped to getMaxOccupancy().
