@@ -19,6 +19,7 @@
 
 #include "mlir/Analysis/CallGraph.h"
 #include "mlir/Dialect/OpenACC/OpenACCParMapping.h"
+#include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsCG.h"
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h"
 #include "mlir/IR/SymbolTable.h"
@@ -50,17 +51,15 @@ mlir::acc::getRoutineSlotSizeAndAlignment(MemRefType baseTy,
                                           GPUParallelDimAttr routineDim,
                                           acc::OpenACCSupport &accSupport,
                                           ModuleOp module) {
-  Type elemTy = baseTy.getElementType();
-  if (!baseTy.hasStaticShape() || !baseTy.getLayout().isIdentity() ||
-      baseTy.getMemorySpace() || isa<BaseMemRefType>(elemTy))
+  if (!baseTy.getLayout().isIdentity() || baseTy.getMemorySpace() ||
+      isa<BaseMemRefType>(baseTy.getElementType()))
     return std::nullopt;
   // Query without a diagnostic: an unsized type keeps the heap path.
   std::optional<acc::TypeSizeAndAlignment> sizeAndAlignment =
-      accSupport.getTypeSizeAndAlignment(elemTy, module);
+      accSupport.getTypeSizeAndAlignment(baseTy, module);
   if (!sizeAndAlignment)
     return std::nullopt;
-  int64_t bytes =
-      sizeAndAlignment->first.getFixedValue() * baseTy.getNumElements();
+  int64_t bytes = sizeAndAlignment->first.getFixedValue();
   int64_t alignment = sizeAndAlignment->second.getFixedValue();
   if (bytes <= 0 || !llvm::isPowerOf2_64(alignment))
     return std::nullopt;
@@ -82,27 +81,15 @@ mlir::acc::getWorkgroupAttributionBytes(gpu::GPUFuncOp gpuFuncOp,
     if (isa<BaseMemRefType>(attributionTy.getElementType()))
       continue;
     std::optional<acc::TypeSizeAndAlignment> sizeAndAlignment =
-        accSupport.getTypeSizeAndAlignment(attributionTy.getElementType(),
-                                           module);
+        accSupport.getTypeSizeAndAlignment(attributionTy, module);
     if (!sizeAndAlignment)
       return std::nullopt;
     used.tryAllocate(
-        sizeAndAlignment->first.getFixedValue() *
-            attributionTy.getNumElements(),
+        sizeAndAlignment->first.getFixedValue(),
         std::max<int64_t>(sizeAndAlignment->second.getFixedValue(),
                           SharedMemoryBudget::kDefaultAlignmentBytes));
   }
   return used.bytesUsed();
-}
-
-/// The device copy of the routine \p callee, if it is in this module.
-static gpu::GPUFuncOp getDeviceRoutine(StringAttr callee, ModuleOp module) {
-  for (gpu::GPUModuleOp gpuModule : module.getOps<gpu::GPUModuleOp>())
-    if (auto routine = dyn_cast_if_present<gpu::GPUFuncOp>(
-            SymbolTable::lookupSymbolIn(gpuModule, callee));
-        routine && isSpecializedAccRoutine(routine))
-      return routine;
-  return {};
 }
 
 /// Slot bytes of a called routine: what its device copy \p routine uses when
@@ -161,7 +148,6 @@ RoutineSlotInfo::RoutineSlotInfo(Operation *op, AnalysisManager &am) {
       callsUnknownRoutine.insert(func);
       return;
     }
-    StringAttr name = callee.getLeafReference();
     auto calleeFunc =
         SymbolTable::lookupNearestSymbolFrom<FunctionOpInterface>(call, callee);
     if (calleeFunc && calleeFunc.isExternal())
@@ -174,7 +160,10 @@ RoutineSlotInfo::RoutineSlotInfo(Operation *op, AnalysisManager &am) {
     if (!inserted)
       return;
     // The device copy is what a kernel runs: count the calls it makes.
-    gpu::GPUFuncOp device = getDeviceRoutine(name, module);
+    auto device = dyn_cast_if_present<gpu::GPUFuncOp>(
+        lookupSymbolInGPUModules(call, callee));
+    if (device && !isSpecializedAccRoutine(device))
+      device = nullptr;
     // A routine may have a device copy only.
     if (device && !calleeDim)
       calleeDim = getSpecializedRoutineDim(device, policy);
