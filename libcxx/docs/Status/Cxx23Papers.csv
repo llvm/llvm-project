@@ -110,7 +110,7 @@
 "[P2713R1](https://wg21.link/P2713R1)","Escaping improvements in `std::format`","2023-02 (Issaquah)","{{Complete}}","19","[#105254](https://github.com/llvm/llvm-project/issues/105254)",""
 "[P2675R1](https://wg21.link/P2675R1)","`format`'s width estimation is too approximate and not forward compatible","2023-02 (Issaquah)","{{Complete}}","17","[#105255](https://github.com/llvm/llvm-project/issues/105255)",""
 "[P2572R1](https://wg21.link/P2572R1)","`std::format` fill character allowances","2023-02 (Issaquah)","{{Complete}}","17","[#105256](https://github.com/llvm/llvm-project/issues/105256)",""
-"[P2693R1](https://wg21.link/P2693R1)","Formatting `thread::id` and `stacktrace`","2023-02 (Issaquah)","{{Complete}}","24","[#105257](https://github.com/llvm/llvm-project/issues/105257)",""
+"[P2693R1](https://wg21.link/P2693R1)","Formatting `thread::id` and `stacktrace`","2023-02 (Issaquah)","{{Partial}}","","[#105257](https://github.com/llvm/llvm-project/issues/105257)","The formatter for `stacktrace` is not implemented yet"
 "[P2679R2](https://wg21.link/P2679R2)","Fixing `std::start_lifetime_as` for arrays","2023-02 (Issaquah)","","","[#105258](https://github.com/llvm/llvm-project/issues/105258)",""
 "[P2674R1](https://wg21.link/P2674R1)","A trait for implicit lifetime types","2023-02 (Issaquah)","{{Complete}}","20","[#105259](https://github.com/llvm/llvm-project/issues/105259)",""
 "[P2655R3](https://wg21.link/P2655R3)","`common_reference_t` of `reference_wrapper` Should Be a Reference Type","2023-02 (Issaquah)","{{Complete}}","21","[#105260](https://github.com/llvm/llvm-project/issues/105260)","The paper is implemented as a DR to C++20"
