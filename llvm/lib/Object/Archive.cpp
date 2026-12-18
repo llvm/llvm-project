@@ -1490,7 +1490,7 @@ appendGlobalSymbolTableInfo(SmallVector<GlobalSymtabInfo> &SymtabInfos,
   // - The name-string table. The size is:
   //   Size-(8*(the number of symbols + 1)).
 
-  if (Size < sizeof(uint64_t))
+  if (Size < 8)
     return malformedError(Twine(BitMessage) +
                           " global symbol table is too small to read the "
                           "symbol count, size is " +
@@ -1503,14 +1503,13 @@ appendGlobalSymbolTableInfo(SmallVector<GlobalSymtabInfo> &SymtabInfos,
   // SymNum is read from the archive. Bound it by dividing rather than by
   // forming 8 * (SymNum + 1), which wraps for a large symbol count and would
   // then leave the offset and string tables pointing outside SymbolTable.
-  if (SymNum > Size / sizeof(uint64_t) - 1)
+  if (SymNum > Size / 8 - 1)
     return malformedError(Twine(BitMessage) + " global symbol table has " +
                           Twine(SymNum) + " symbols, more than its size of " +
                           Twine(Size) + " can hold");
 
-  uint64_t SymOffsetsSize = (SymNum + 1) * sizeof(uint64_t);
-  StringRef SymbolOffsetTable =
-      SymbolTable.substr(sizeof(uint64_t), SymNum * sizeof(uint64_t));
+  uint64_t SymOffsetsSize = (SymNum + 1) * 8;
+  StringRef SymbolOffsetTable = SymbolTable.substr(8, SymNum * 8);
   StringRef StringTable = SymbolTable.substr(SymOffsetsSize);
   SymtabInfos.push_back({SymNum, SymbolTable, SymbolOffsetTable, StringTable});
   return Error::success();
@@ -1618,7 +1617,7 @@ BigArchive::BigArchive(MemoryBufferRef Source, Error &Err)
     Out << SymtabInfos[1].StringTable;
     SymbolTable = MergedGlobalSymtabBuf;
     // The size of the symbol offset to the member file is 8 bytes.
-    StringTable = SymbolTable.substr((SymNum + 1) * sizeof(uint64_t),
+    StringTable = SymbolTable.substr((SymNum + 1) * 8,
                                      SymtabInfos[0].StringTable.size() +
                                          SymtabInfos[1].StringTable.size());
   }
