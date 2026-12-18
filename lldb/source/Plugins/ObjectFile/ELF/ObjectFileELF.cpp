@@ -2127,7 +2127,7 @@ public:
   }
 
 private:
-  /// The name, file address, size, permissions, alignment, and whether the
+  /// The name, file address, size, alignment, permissions, and whether the
   /// section is thread-specific, compared in that order.
   using Key =
       std::tuple<llvm::StringRef, addr_t, addr_t, uint32_t, uint32_t, bool>;
@@ -2143,8 +2143,8 @@ private:
 
   static Key GetKey(const SectionSP &section_sp) {
     return {section_sp->GetName(),        section_sp->GetFileAddress(),
-            section_sp->GetByteSize(),    section_sp->GetPermissions(),
-            section_sp->GetLog2Align(),   section_sp->IsThreadSpecific()};
+            section_sp->GetByteSize(),    section_sp->GetLog2Align(),
+            section_sp->GetPermissions(), section_sp->IsThreadSpecific()};
   }
 
   /// Adds the sections of \p section_list and their children in depth-first
