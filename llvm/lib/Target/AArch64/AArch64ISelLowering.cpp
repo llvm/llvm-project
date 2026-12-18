@@ -10311,6 +10311,14 @@ AArch64TargetLowering::LowerCall(CallLoweringInfo &CLI,
   // Get a count of how many bytes are to be pushed on the stack.
   unsigned NumBytes = CCInfo.getStackSize();
 
+  // The frames of effektcc functions are on Effekt's stack, not where the
+  // callee looks for its stack arguments.
+  if (MF.getFunction().getCallingConv() == CallingConv::Effekt &&
+      NumBytes != 0 && !IsSibCall)
+    reportFatalUsageError(
+        "effektcc: a call from an effektcc function passes arguments on the "
+        "stack: " + MF.getName());
+
   if (IsSibCall) {
     // Since we're not changing the ABI to make this a tail call, the memory
     // operands are already available in the caller's incoming argument space.
