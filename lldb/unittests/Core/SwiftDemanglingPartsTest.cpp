@@ -1197,11 +1197,11 @@ SwiftDemanglingPartsTestCase g_swift_demangling_parts_test_cases[] = {
     /*.basename=*/"foo",
     /*.arguments=*/"(Swift.Float, A, B)"
   },
-  { "$s39differentiation_subset_parameters_thunk19inoutIndirectCalleryq_x_q_q0_t16_Differentiation14DifferentiableRzAcDR_AcDR0_r1_lFxq_Sdq_xq_Sdr0_ly13TangentVectorAcDPQy_AeFQzIsegnrr_Iegnnnro_TJSrSSSpSrSUSP",
+  { "$s39differentiation_subset_parameters_thunk19inoutIndirectCalleryq_x_q_q0_t16_Differentiation14DifferentiableRzAcDR_AcDR0_r1_lFxq_Sdq_xq_Sdr0_ly13TangentVectorAcDPQy_AeFQzIsegnrr_Iegnnnro_TJSrSSSpSrSUSPSR",
     {
       /*.BasenameRange=*/{106, 125}, /*.TemplateArgumentsRange=*/{125, 247}, /*.ScopeRange=*/{0, 0},
       /*.ArgumentsRange=*/{247, 256}, /*.QualifiersRange=*/{0, 0}, /*.NameQualifiersRange=*/{125, 125},
-      /*.PrefixRange=*/{0, 106}, /*.SuffixRange=*/{256, 658}
+      /*.PrefixRange=*/{0, 106}, /*.SuffixRange=*/{256, 674}
     },
     /*.basename=*/"inoutIndirectCaller",
     /*.arguments=*/"(A, B, C)"
