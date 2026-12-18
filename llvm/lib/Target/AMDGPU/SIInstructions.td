@@ -1065,14 +1065,16 @@ def SI_INDIRECT_DST_V32 : SI_INDIRECT_DST<VReg_1024>;
 //===----------------------------------------------------------------------===//
 
 // An entry in the VLdStIdxOpcodeInfo searchable table.
-class VLdStIdxOpcodeInfo<int size, bit isStore, bit isGPRIdx,
-                         bit isSubDword = 0> {
+class VLdStIdxOpcodeInfo<int size, bit isStore, bit isGPRIdx> {
   Instruction Opcode = !cast<Instruction>(NAME);
   bits<12> BitWidth = size;
   bit IsStore = isStore;
   bit IsGPRIdx = isGPRIdx;
-  bit IsSubDword = isSubDword;
 }
+
+// A whole-dword access, which can also be looked up by its width and form.
+class VLdStIdxWholeDwordsInfo<int size, bit isStore, bit isGPRIdx>
+    : VLdStIdxOpcodeInfo<size, isStore, isGPRIdx>;
 
 // $offset and the index are in dwords. As with V_INDIRECT_REG_*_MOVREL and
 // _GPR_IDX, the movrel form reads the index from M0 and the GPR_IDX form
@@ -1086,20 +1088,20 @@ foreach rc = [VGPR_32, VReg_64, VReg_96, VReg_128, VReg_160, VReg_192,
   let mayLoad = 1, IsNeverUniform = 1 in {
     def V_LOAD_IDX_B#rc.Size
         : VPseudoInstSI<(outs rc:$data), (ins i32imm:$offset)>,
-          VLdStIdxOpcodeInfo<rc.Size, 0, 0>;
+          VLdStIdxWholeDwordsInfo<rc.Size, 0, 0>;
     let Defs = [M0] in
     def V_LOAD_IDX_GPR_IDX_B#rc.Size
         : VPseudoInstSI<(outs rc:$data), (ins SReg_32:$idx, i32imm:$offset)>,
-          VLdStIdxOpcodeInfo<rc.Size, 0, 1>;
+          VLdStIdxWholeDwordsInfo<rc.Size, 0, 1>;
   }
   let mayStore = 1 in {
     def V_STORE_IDX_B#rc.Size
         : VPseudoInstSI<(outs), (ins rc:$data, i32imm:$offset)>,
-          VLdStIdxOpcodeInfo<rc.Size, 1, 0>;
+          VLdStIdxWholeDwordsInfo<rc.Size, 1, 0>;
     let Defs = [M0] in
     def V_STORE_IDX_GPR_IDX_B#rc.Size
         : VPseudoInstSI<(outs), (ins rc:$data, SReg_32:$idx, i32imm:$offset)>,
-          VLdStIdxOpcodeInfo<rc.Size, 1, 1>;
+          VLdStIdxWholeDwordsInfo<rc.Size, 1, 1>;
   }
 }
 
@@ -1111,12 +1113,12 @@ let UseNamedOperandTable = 1, hasSideEffects = 0, mayLoad = 1, mayStore = 1,
   def V_STORE_IDX_BITS
       : VPseudoInstSI<(outs),
                       (ins VGPR_32:$data, i32imm:$offset, VGPR_32:$mask)>,
-        VLdStIdxOpcodeInfo<32, 1, 0, 1>;
+        VLdStIdxOpcodeInfo<32, 1, 0>;
   let Defs = [M0] in
   def V_STORE_IDX_GPR_IDX_BITS
       : VPseudoInstSI<(outs), (ins VGPR_32:$data, SReg_32:$idx,
                                    i32imm:$offset, VGPR_32:$mask)>,
-        VLdStIdxOpcodeInfo<32, 1, 1, 1>;
+        VLdStIdxOpcodeInfo<32, 1, 1>;
 }
 
 // The moves the movrel pseudos expand into. A real v_movrel[sd]_b32 must carry
