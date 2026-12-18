@@ -23,8 +23,22 @@
 // CHECK-DAG: #[[CHAR_TAG:.*]] = #llvm.tbaa_tag<base_type = #[[CHAR]], access_type = #[[CHAR]], offset = 0>
 // CHECK-DAG: #[[P1_INT_TAG:.*]] = #llvm.tbaa_tag<base_type = #[[P1_INT]], access_type = #[[P1_INT]], offset = 0>
 // CHECK-DAG: #[[S_B_TAG:.*]] = #llvm.tbaa_tag<base_type = #[[S]], access_type = #[[LONG]], offset = 8>
+// CHECK-DAG: #[[VPTR:.*]] = #llvm.tbaa_type_desc<id = "vtable pointer", members = {<#[[ROOT]], 0>}>
+// CHECK-DAG: #[[VPTR_TAG:.*]] = #llvm.tbaa_tag<base_type = #[[VPTR]], access_type = #[[VPTR]], offset = 0>
+// CHECK-DAG: #[[LONG_TAG:.*]] = #llvm.tbaa_tag<base_type = #[[LONG]], access_type = #[[LONG]], offset = 0>
+// CHECK-DAG: #[[ERRNO:.*]] = #llvm.tbaa_type_desc<id = "__libc_errno", members = {<#[[INT]], 0>}>
+// CHECK-DAG: #[[ERRNO_TAG:.*]] = #llvm.tbaa_tag<base_type = #[[ERRNO]], access_type = #[[INT]], offset = 0>
+// CHECK-DAG: #[[FIELD0:.*]] = #llvm.tbaa_struct_field<offset = 0, size = 4, tag = #[[INT_TAG]]>
+// CHECK-DAG: #[[FIELD1:.*]] = #llvm.tbaa_struct_field<offset = 8, size = 8, tag = #[[LONG_TAG]]>
 
-module attributes {cir.lang = #cir.lang<cxx>} {
+!rec_S = !cir.struct<"S" {data !s32i, data !s64i}>
+#errno_tag = #cir.tbaa_tag<base = #cir.tbaa_struct<"__libc_errno", [<#int, 0>]>, access = #int, offset = 0>
+
+// The errno tag is lowered in place; the translation to LLVM IR emits it as
+// !llvm.errno.tbaa.
+// CHECK: module attributes {cir.errno_tbaa = #[[ERRNO_TAG]]
+module attributes {cir.lang = #cir.lang<cxx>, cir.errno_tbaa = #errno_tag,
+                   cir.triple = "x86_64-unknown-linux-gnu"} {
   // CHECK-LABEL: llvm.func @tags
   cir.func @tags(%p: !cir.ptr<!cir.ptr<!s32i>>, %s: !cir.ptr<!s64i>, %c: !cir.ptr<!s16i>) {
     // CHECK: llvm.load %{{.*}} {{.*}}tbaa = [#[[P1_INT_TAG]]]
@@ -37,6 +51,21 @@ module attributes {cir.lang = #cir.lang<cxx>} {
     cir.store %2, %s : !s64i, !cir.ptr<!s64i> tbaa(#cir.tbaa_tag<base = #S, access = #long, offset = 8>)
     // CHECK: llvm.load %{{.*}} {{.*}}tbaa = [#[[CHAR_TAG]]]
     %3 = cir.load %c : !cir.ptr<!s16i>, !s16i tbaa(#cir.tbaa_tag<base = #char, access = #char, offset = 0>)
+    cir.return
+  }
+
+  // Vtable pointers hang directly from the root.
+  // CHECK-LABEL: llvm.func @vptr
+  // CHECK: llvm.load %{{.*}} {{.*}}tbaa = [#[[VPTR_TAG]]]
+  cir.func @vptr(%p: !cir.ptr<!cir.vptr>) {
+    %0 = cir.load %p : !cir.ptr<!cir.vptr>, !cir.vptr tbaa(#cir.tbaa_tag<base = #cir.tbaa_vtable_pointer, access = #cir.tbaa_vtable_pointer, offset = 0>)
+    cir.return
+  }
+
+  // CHECK-LABEL: llvm.func @copy
+  // CHECK: "llvm.intr.memcpy"({{.*}}tbaa_struct = [#[[FIELD0]], #[[FIELD1]]]}>
+  cir.func @copy(%a: !cir.ptr<!rec_S>, %b: !cir.ptr<!rec_S>) {
+    cir.copy %b to %a tbaa_struct([#cir.tbaa_struct_field<offset = 0, size = 4, tag = #int_tag>, #cir.tbaa_struct_field<offset = 8, size = 8, tag = #cir.tbaa_tag<base = #long, access = #long, offset = 0>>]) : !cir.ptr<!rec_S>
     cir.return
   }
 }

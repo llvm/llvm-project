@@ -1,5 +1,5 @@
-""" This module contains functions used by the test cases to hide the
-architecture and/or the platform dependent nature of the tests. """
+"""This module contains functions used by the test cases to hide the
+architecture and/or the platform dependent nature of the tests."""
 
 # System modules
 import functools
@@ -101,6 +101,7 @@ def finalize_build_dictionary(dictionary):
     platform_name_to_uname = {
         "linux": "Linux",
         "netbsd": "NetBSD",
+        "openbsd": "OpenBSD",
         "freebsd": "FreeBSD",
         "windows": "Windows_NT",
         "macosx": "Darwin",

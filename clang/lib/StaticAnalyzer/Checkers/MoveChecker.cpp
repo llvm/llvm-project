@@ -564,11 +564,10 @@ bool MoveChecker::evalCall(const CallEvent &Call, CheckerContext &C) const {
     return false;
 
   SValBuilder &SVB = State->getStateManager().getSValBuilder();
-  SVal ReturnVal = SVB.conjureSymbolVal(Call, C.blockCount());
+  SVal ReturnVal = SVB.conjureSymbolVal(Call.getResultType());
   State = State->BindExpr(CE, C.getStackFrame(), ReturnVal);
 
-  State = State->invalidateRegions({DestRegion}, Call.getCFGElementRef(),
-                                   C.blockCount(), C.getStackFrame(),
+  State = State->invalidateRegions({DestRegion}, C.getStackFrame(),
                                    /*CausesPointerEscape=*/false);
 
   if (shouldBeTracked(OK))
@@ -630,7 +629,7 @@ bool MoveChecker::isInMoveSafeStackFrame(const CheckerContext &C) const {
 bool MoveChecker::belongsTo(const CXXRecordDecl *RD,
                             const llvm::StringSet<> &Set) const {
   const IdentifierInfo *II = RD->getIdentifier();
-  return II && Set.count(II->getName());
+  return II && Set.contains(II->getName());
 }
 
 MoveChecker::ObjectKind

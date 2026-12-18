@@ -52,6 +52,7 @@ static_library("LLVMSparcCodeGen") {
     "LeonPasses.cpp",
     "SparcAsmPrinter.cpp",
     "SparcCodeGenPassBuilder.cpp",
+    "SparcFPWARRename.cpp",
     "SparcFrameLowering.cpp",
     "SparcISelDAGToDAG.cpp",
     "SparcISelLowering.cpp",

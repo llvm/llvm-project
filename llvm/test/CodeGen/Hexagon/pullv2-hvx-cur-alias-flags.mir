@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=hexagon -mattr=+hvx-length128b,+hvxv79,+v79 \
+# RUN: llc -enable-global-sched=true -mtriple=hexagon -mattr=+hvx-length128b,+hvxv79,+v79 \
 # RUN:   -run-pass=global-schedV2 -enable-hvx-superblock-heuristic=false \
 # RUN:   -verify-machineinstrs %s -o - | FileCheck %s
 #

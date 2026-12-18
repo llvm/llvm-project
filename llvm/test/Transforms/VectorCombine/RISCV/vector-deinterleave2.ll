@@ -82,7 +82,7 @@ define <vscale x 16 x i32> @narrow_deinterleave2_vp_load(ptr %p, i32 %evl) {
 ; CHECK-LABEL: define <vscale x 16 x i32> @narrow_deinterleave2_vp_load(
 ; CHECK-SAME: ptr [[P:%.*]], i32 [[EVL:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[TMP5:%.*]] = mul nuw i32 [[EVL]], 2
-; CHECK-NEXT:    [[TMP1:%.*]] = call <vscale x 32 x i16> @llvm.vp.load.nxv32i16.p0(ptr align 64 [[P]], <vscale x 32 x i1> splat (i1 true), i32 [[TMP5]])
+; CHECK-NEXT:    [[TMP1:%.*]] = call <vscale x 32 x i16> @llvm.vp.load.nxv32i16.p0(ptr align 4 [[P]], <vscale x 32 x i1> splat (i1 true), i32 [[TMP5]])
 ; CHECK-NEXT:    [[TMP2:%.*]] = call { <vscale x 16 x i16>, <vscale x 16 x i16> } @llvm.vector.deinterleave2.nxv32i16(<vscale x 32 x i16> [[TMP1]])
 ; CHECK-NEXT:    [[TMP3:%.*]] = extractvalue { <vscale x 16 x i16>, <vscale x 16 x i16> } [[TMP2]], 0
 ; CHECK-NEXT:    [[MERGE0:%.*]] = bitcast <vscale x 16 x i16> [[TMP3]] to <vscale x 8 x i32>
@@ -91,7 +91,7 @@ define <vscale x 16 x i32> @narrow_deinterleave2_vp_load(ptr %p, i32 %evl) {
 ; CHECK-NEXT:    [[INTERLEAVED_VEC:%.*]] = tail call <vscale x 16 x i32> @llvm.vector.interleave2.nxv16i32(<vscale x 8 x i32> [[MERGE0]], <vscale x 8 x i32> [[MERGE1]])
 ; CHECK-NEXT:    ret <vscale x 16 x i32> [[INTERLEAVED_VEC]]
 ;
-  %loaded.val = call <vscale x 16 x i32> @llvm.vp.load(ptr %p, <vscale x 16 x i1> splat (i1 true), i32 %evl)
+  %loaded.val = call <vscale x 16 x i32> @llvm.vp.load(ptr align 4 %p, <vscale x 16 x i1> splat (i1 true), i32 %evl)
   %d = tail call { <vscale x 8 x i32>, <vscale x 8 x i32> } @llvm.vector.deinterleave2.nxv16i32(<vscale x 16 x i32> %loaded.val)
   %f0 = extractvalue { <vscale x 8 x i32>, <vscale x 8 x i32> } %d, 0
   %f1 = extractvalue { <vscale x 8 x i32>, <vscale x 8 x i32> } %d, 1

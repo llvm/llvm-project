@@ -1349,9 +1349,8 @@ ProgramStateRef CStringChecker::invalidateBufferAux(
     RegionAndSymbolInvalidationTraits ITraits;
     bool CausesPointerEscape = InvalidationTraitOperations(ITraits, R);
 
-    return State->invalidateRegions(R, Elem, C.blockCount(), SF,
-                                    CausesPointerEscape, nullptr, nullptr,
-                                    &ITraits);
+    return State->invalidateRegions(R, SF, CausesPointerEscape, nullptr,
+                                    nullptr, &ITraits);
   }
 
   // If we have a non-region value by chance, just remove the binding.
@@ -1563,7 +1562,7 @@ void CStringChecker::evalCopyCommon(CheckerContext &C, const CallEvent &Call,
       // If we don't know how much we copied, we can at least
       // conjure a return value for later.
       if (lastElement.isUnknown())
-        lastElement = C.getSValBuilder().conjureSymbolVal(Call, C.blockCount());
+        lastElement = C.getSValBuilder().conjureSymbolVal(Call.getResultType());
 
       // The byte after the last byte copied is the return value.
       state = state->BindExpr(Call.getOriginExpr(), SF, lastElement);
@@ -1713,7 +1712,7 @@ void CStringChecker::evalMemcmp(CheckerContext &C, const CallEvent &Call,
     State = CheckBufferAccess(C, State, Left, Size, AccessKind::read, CK);
     if (State) {
       // The return value is the comparison result, which we don't know.
-      SVal CmpV = Builder.conjureSymbolVal(Call, C.blockCount());
+      SVal CmpV = Builder.conjureSymbolVal(Call.getResultType());
       State = State->BindExpr(Call.getOriginExpr(), SF, CmpV);
       C.addTransition(State);
     }
@@ -1816,7 +1815,7 @@ void CStringChecker::evalstrLengthCommon(CheckerContext &C,
       // no guarantee the full string length will actually be returned.
       // All we know is the return value is the min of the string length
       // and the limit. This is better than nothing.
-      result = C.getSValBuilder().conjureSymbolVal(Call, C.blockCount());
+      result = C.getSValBuilder().conjureSymbolVal(Call.getResultType());
       NonLoc resultNL = result.castAs<NonLoc>();
 
       if (strLengthNL) {
@@ -1839,7 +1838,7 @@ void CStringChecker::evalstrLengthCommon(CheckerContext &C,
     // If we don't know the length of the string, conjure a return
     // value, so it can be used in constraints, at least.
     if (result.isUnknown()) {
-      result = C.getSValBuilder().conjureSymbolVal(Call, C.blockCount());
+      result = C.getSValBuilder().conjureSymbolVal(Call.getResultType());
     }
   }
 
@@ -2348,7 +2347,7 @@ void CStringChecker::evalStrcpyCommon(CheckerContext &C, const CallEvent &Call,
     // If this is a stpcpy-style copy, but we were unable to check for a buffer
     // overflow, we still need a result. Conjure a return value.
     if (ReturnEnd && Result.isUnknown()) {
-      Result = svalBuilder.conjureSymbolVal(Call, C.blockCount());
+      Result = svalBuilder.conjureSymbolVal(Call.getResultType());
     }
   }
   // Set the return value.
@@ -2383,7 +2382,7 @@ void CStringChecker::evalStrxfrm(CheckerContext &C,
 
   // The function returns an implementation-defined length needed for
   // transformation
-  SVal RetVal = SVB.conjureSymbolVal(Call, C.blockCount());
+  SVal RetVal = SVB.conjureSymbolVal(Call.getResultType());
 
   auto BindReturnAndTransition = [&RetVal, &Call, SF,
                                   &C](ProgramStateRef State) {
@@ -2547,7 +2546,7 @@ void CStringChecker::evalStrcmpCommon(CheckerContext &C, const CallEvent &Call,
   const StringLiteral *RightStrLiteral =
       getCStringLiteral(C, state, Right.Expression, RightVal);
   bool canComputeResult = false;
-  SVal resultVal = svalBuilder.conjureSymbolVal(Call, C.blockCount());
+  SVal resultVal = svalBuilder.conjureSymbolVal(Call.getResultType());
 
   if (LeftStrLiteral && RightStrLiteral) {
     StringRef LeftStrRef = LeftStrLiteral->getString();
@@ -2653,12 +2652,12 @@ void CStringChecker::evalStrsep(CheckerContext &C,
     // Overwrite the search string pointer. The new value is either an address
     // further along in the same string, or NULL if there are no more tokens.
     State = State->bindLoc(*SearchStrLoc,
-                           SVB.conjureSymbolVal(Call, C.blockCount(), getTag()),
+                           SVB.conjureSymbolVal(Call.getResultType(), getTag()),
                            SF);
   } else {
     assert(SearchStrVal.isUnknown());
     // Conjure a symbolic value. It's the best we can do.
-    Result = SVB.conjureSymbolVal(Call, C.blockCount());
+    Result = SVB.conjureSymbolVal(Call.getResultType());
   }
 
   // Set the return value, and finish.
@@ -2848,7 +2847,7 @@ void CStringChecker::evalStrchrCommon(CheckerContext &C, const CallEvent &Call,
 
   std::optional<Loc> SrcLoc = SrcVal.getAs<Loc>();
   if (!SrcLoc) {
-    SVal Result = SVB.conjureSymbolVal(Call, C.blockCount());
+    SVal Result = SVB.conjureSymbolVal(Call.getResultType());
     State = State->BindExpr(CE, SF, Result);
     C.addTransition(State);
     return;
@@ -2868,9 +2867,7 @@ void CStringChecker::evalStrchrCommon(CheckerContext &C, const CallEvent &Call,
   // Unknown match: use a symbolic offset constrained to be in bounds.
   auto RemainingExtentBytes =
       getDynamicExtentWithOffset(State, *SrcLoc).castAs<DefinedOrUnknownSVal>();
-  NonLoc SymOffset =
-      SVB.conjureSymbolVal(Call, Ctx.getSizeType(), C.blockCount())
-          .castAs<NonLoc>();
+  NonLoc SymOffset = SVB.conjureSymbolVal(Ctx.getSizeType()).castAs<NonLoc>();
   State = State->assumeInBound(SymOffset, RemainingExtentBytes, true);
   if (!State)
     return;
@@ -2916,7 +2913,7 @@ void CStringChecker::evalStdCopyCommon(CheckerContext &C,
 
   SValBuilder &SVB = C.getSValBuilder();
 
-  SVal ResultVal = SVB.conjureSymbolVal(Call, C.blockCount());
+  SVal ResultVal = SVB.conjureSymbolVal(Call.getResultType());
   State = State->BindExpr(Call.getOriginExpr(), SF, ResultVal);
 
   C.addTransition(State);
@@ -3191,7 +3188,7 @@ ProgramStateRef CStringChecker::checkRegionChanges(
   // Then loop over the entries in the current state.
   for (const MemRegion *MR : llvm::make_first_range(Entries)) {
     // Is this entry for a super-region of a changed region?
-    if (SuperRegions.count(MR)) {
+    if (SuperRegions.contains(MR)) {
       Entries = F.remove(Entries, MR);
       continue;
     }
@@ -3200,7 +3197,7 @@ ProgramStateRef CStringChecker::checkRegionChanges(
     const MemRegion *Super = MR;
     while (const SubRegion *SR = dyn_cast<SubRegion>(Super)) {
       Super = SR->getSuperRegion();
-      if (Invalidated.count(Super)) {
+      if (Invalidated.contains(Super)) {
         Entries = F.remove(Entries, MR);
         break;
       }

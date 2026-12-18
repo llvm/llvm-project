@@ -3477,7 +3477,7 @@ static Scope *FindLabeledBreakContinueScope(Sema &S, Scope *CurScope,
     }
 
     if (Scope->isBreakOrContinueScope() &&
-        Scope->getPrecedingLabel() == Target) {
+        llvm::is_contained(Scope->getPrecedingLabels(), Target)) {
       Found = Scope;
       break;
     }
@@ -4890,6 +4890,9 @@ isOpenMPCapturedRegionInArmSMEFunction(Sema const &S, CapturedRegionKind Kind) {
   if (!S.getLangOpts().OpenMP || Kind != CR_OpenMP)
     return {};
   if (const FunctionDecl *FD = S.getCurFunctionDecl(/*AllowLambda=*/true)) {
+    // A lambda call operator has no type until its declarator is parsed.
+    if (FD->getType().isNull())
+      return {};
     if (IsArmStreamingFunction(FD, /*IncludeLocallyStreaming=*/true))
       return /* in streaming functions */ 0;
     if (hasArmZAState(FD))
