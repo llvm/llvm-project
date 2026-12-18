@@ -27,3 +27,13 @@ echo "****************************************"
 echo "Subsetting Boost.Math ${VERSION}"
 echo "****************************************"
 rm -rf ${SCRIPT_DIR}/boost-math/{.circleci,.drone,.github,build,config,doc,example,meta,reporting,src,test,tools}
+
+echo "****************************************"
+echo "Checking Boost.Math ${VERSION} against FindBoostMath.cmake"
+echo "****************************************"
+# The snapshot's own CMakeLists.txt is not used by the LLVM build: cmake/Modules/FindBoostMath.cmake
+# declares the `boost_math` INTERFACE target instead, so the include dir can be marked SYSTEM without
+# patching upstream. Fail loudly if upstream's interface grows beyond what that module mirrors.
+grep -q 'target_compile_definitions(boost_math INTERFACE BOOST_MATH_STANDALONE=1)' \
+    ${SCRIPT_DIR}/boost-math/CMakeLists.txt \
+    || { echo "ERROR: upstream boost_math interface changed -- re-check cmake/Modules/FindBoostMath.cmake"; exit 1; }
