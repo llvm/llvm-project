@@ -580,12 +580,12 @@ def Zn3WriteLEA : SchedWriteVariant<[
     SchedVar<NoSchedPred,         [WriteLEA]>
 ]>;
 
-def Zn3ReadIndexAdv : SchedReadAdvance<1>;
+def Zn3ReadLEAIndexAdv : SchedReadAdvance<1>;
 
 // A 3-operand LEA (base, index and offset) reads its index one cycle after
 // its base.
 def Zn3ReadLEAIndex : SchedReadVariant<[
-  SchedVar<Zn3SlowLEAPredicate, [Zn3ReadIndexAdv]>,
+  SchedVar<Zn3SlowLEAPredicate, [Zn3ReadLEAIndexAdv]>,
   SchedVar<NoSchedPred, [ReadDefault]>]>;
 
 def : InstRW<[Zn3WriteLEA, ReadDefault, ReadDefault, Zn3ReadLEAIndex],
