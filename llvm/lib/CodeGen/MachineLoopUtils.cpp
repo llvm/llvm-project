@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/MachineLoopUtils.h"
+#include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDomTreeUpdater.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -25,11 +26,10 @@ MachineInstr &findEquivalentInstruction(MachineInstr &MI,
 }
 } // namespace
 
-MachineBasicBlock *llvm::PeelSingleBlockLoop(LoopPeelDirection Direction,
-                                             MachineBasicBlock *Loop,
-                                             MachineRegisterInfo &MRI,
-                                             const TargetInstrInfo *TII,
-                                             MachineDomTreeUpdater *MDTU) {
+MachineBasicBlock *
+llvm::PeelSingleBlockLoop(LoopPeelDirection Direction, MachineBasicBlock *Loop,
+                          MachineRegisterInfo &MRI, const TargetInstrInfo *TII,
+                          MachineDomTreeUpdater *MDTU, LiveIntervals *LIS) {
   MachineFunction &MF = *Loop->getParent();
   MachineBasicBlock *Preheader = *Loop->pred_begin();
   if (Preheader == Loop)
@@ -43,6 +43,8 @@ MachineBasicBlock *llvm::PeelSingleBlockLoop(LoopPeelDirection Direction,
     MF.insert(Loop->getIterator(), NewBB);
   else
     MF.insert(std::next(Loop->getIterator()), NewBB);
+  if (LIS)
+    LIS->insertMBBInMaps(NewBB);
 
   DenseMap<Register, Register> Remaps;
   auto InsertPt = NewBB->end();
