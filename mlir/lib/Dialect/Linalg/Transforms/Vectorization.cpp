@@ -3370,13 +3370,9 @@ LogicalResult LinalgCopyVTWForwardingPattern::matchAndRewrite(
   // When forwarding to vector.transfer_write, the attribute must be reset
   // conservatively.
   auto vector = xferOp.getVector();
-  // TODO: Either mask or in_bounds = true, see
-  // https://github.com/llvm/llvm-project/issues/227821
-  vector::TransferWriteOp::create(
+  vector::createWriteOrMaskedWrite(
       rewriter, xferOp.getLoc(), vector, out, xferOp.getIndices(),
-      xferOp.getPermutationMapAttr(), xferOp.getMask(),
-      rewriter.getBoolArrayAttr(SmallVector<bool>(
-          dyn_cast<VectorType>(vector.getType()).getRank(), false)));
+      /*useInBoundsInsteadOfMasking=*/false, xferOp.getPermutationMap());
 
   rewriter.eraseOp(copyOp);
   rewriter.eraseOp(xferOp);
