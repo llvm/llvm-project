@@ -413,7 +413,7 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
     if (!(sec->flags & SHF_ALLOC)) {
       if (!isStaticRelSecType(sec->type) && !sec->nextInSectionGroup) {
         sec->markLive();
-        for (InputSection *isec : sec->dependentSections)
+        for (InputSection *isec : sec->dependentSections())
           isec->markLive();
         if (markUsed)
           markUsedSymbols(*sec);
@@ -471,7 +471,7 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::mark() {
     for (const ELF64LE::Rela &rel : sec.relas(storage))
       resolveReloc(sec, rel, false);
 
-    for (InputSection *isec : sec.dependentSections)
+    for (InputSection *isec : sec.dependentSections())
       enqueue(isec, /*offset=*/0, /*sym=*/nullptr,
               {&sec, "depended on by section"});
 
@@ -527,7 +527,7 @@ void MarkLive<TrackWhyLive>::visit(InputSection &sec,
   static thread_local SmallVector<ELF64LE::Rela, 0> storage;
   for (const ELF64LE::Rela &rel : sec.relas(storage))
     resolveEdge(rel);
-  for (InputSection *isec : sec.dependentSections)
+  for (InputSection *isec : sec.dependentSections())
     mark(isec);
   if (sec.nextInSectionGroup)
     mark(sec.file->getSections()[sec.nextInSectionGroup]);

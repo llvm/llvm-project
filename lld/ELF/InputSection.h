@@ -17,7 +17,6 @@
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/Object/ELF.h"
 #include "llvm/Support/Compiler.h"
 
@@ -217,9 +216,6 @@ public:
   // r_addend is 0 for SHT_REL relocations.
   ArrayRef<Rela> relas(llvm::SmallVectorImpl<Rela> &storage) const;
 
-  // InputSections that are dependent on us (reverse dependency for GC)
-  llvm::TinyPtrVector<InputSection *> dependentSections;
-
   // Returns the size of this section (even if this is a common or BSS.)
   size_t getSize() const;
 
@@ -229,6 +225,9 @@ public:
   // Null for a section without a header (e.g. a synthetic section).
   RelaxAux *relaxAux() const;
   void setRelaxAux(RelaxAux *aux);
+
+  // InputSections that are dependent on us (reverse dependency for GC)
+  ArrayRef<InputSection *> dependentSections() const;
 
   InputSection *getLinkOrderDep() const;
 
@@ -432,7 +431,7 @@ public:
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 112, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 104, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {

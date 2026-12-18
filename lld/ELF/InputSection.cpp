@@ -342,6 +342,12 @@ void InputSection::setRelaxAux(RelaxAux *aux) {
   f->relaxAux[shndx] = aux;
 }
 
+ArrayRef<InputSection *> InputSection::dependentSections() const {
+  if (!shndx || getFile()->dependents.empty())
+    return {};
+  return getFile()->dependents[shndx];
+}
+
 InputSection *InputSection::getLinkOrderDep() const {
   assert(flags & SHF_LINK_ORDER);
   uint32_t i = link();

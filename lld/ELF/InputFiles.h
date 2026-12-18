@@ -15,6 +15,7 @@
 #include "lld/Common/LLVM.h"
 #include "lld/Common/Reproduce.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/TinyPtrVector.h"
 #include "llvm/BinaryFormat/Magic.h"
 #include "llvm/Object/ELF.h"
 #include "llvm/Support/MemoryBufferRef.h"
@@ -311,6 +312,8 @@ public:
 
   // Indexed by section index. Empty if no section has a RelaxAux.
   SmallVector<RelaxAux *, 0> relaxAux;
+  // Indexed by section index. Empty if no section has dependents.
+  SmallVector<llvm::TinyPtrVector<InputSection *>, 0> dependents;
 
   void initSectionsAndLocalSyms();
   void postParse();
@@ -326,6 +329,7 @@ private:
   InputSection *getRelocTarget(uint32_t idx, uint32_t info);
   InputSection *createInputSection(uint32_t idx, const Elf_Shdr &sec,
                                    StringRef name);
+  void addDependent(uint32_t target, InputSection *dependent);
 
   bool shouldMerge(const Elf_Shdr &sec, StringRef name);
 

@@ -3932,7 +3932,6 @@ void elf::combineEhSections(Ctx &ctx) {
     EhFrameSection &eh = *ctx.in.ehFrame;
     eh.p2align = std::max(eh.p2align, sec->p2align);
     eh.sections.push_back(sec);
-    llvm::append_range(eh.dependentSections, sec->dependentSections);
   }
 
   if (!ctx.in.armExidx)
@@ -3949,7 +3948,7 @@ ARMExidxSyntheticSection::ARMExidxSyntheticSection(Ctx &ctx)
                        SHF_ALLOC | SHF_LINK_ORDER, ctx.arg.wordsize) {}
 
 static InputSection *findExidxSection(InputSection *isec) {
-  for (InputSection *d : isec->dependentSections)
+  for (InputSection *d : isec->dependentSections())
     if (d->type == SHT_ARM_EXIDX && d->isLive())
       return d;
   return nullptr;

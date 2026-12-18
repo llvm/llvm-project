@@ -615,7 +615,7 @@ void ICF::run() {
       // At this point we know sections merged are fully identical and hence
       // we want to remove duplicate implicit dependencies such as link order
       // and relocation sections.
-      for (InputSection *isec : sections[i]->dependentSections)
+      for (InputSection *isec : sections[i]->dependentSections())
         isec->markDead();
     }
   });

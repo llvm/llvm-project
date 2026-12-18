@@ -1058,7 +1058,7 @@ void ObjFile::initializeSections() {
             *this, sec, check(getSectionName(sec, shstrtab)));
         // If the relocated section is discarded (due to /DISCARD/ or
         // --gc-sections), the relocation section should be discarded as well.
-        s->dependentSections.push_back(isec);
+        addDependent(info, isec);
         sections[i] = isec;
       }
       continue;
@@ -1081,7 +1081,7 @@ void ObjFile::initializeSections() {
     // A SHF_LINK_ORDER section is discarded if its linked-to section is
     // discarded.
     InputSection *isec = this->sections[i];
-    linkSec->dependentSections.push_back(isec);
+    addDependent(sec.sh_link, isec);
     if (!linkSec->isDirectToOS())
       ErrAlways(ctx)
           << "a section " << isec->name
@@ -1312,6 +1312,12 @@ InputSection *ObjFile::createInputSection(uint32_t idx, const Elf_Shdr &sec,
   if ((sec.sh_flags & SHF_MERGE) && shouldMerge(sec, name))
     return makeThreadLocal<MergeInputSection>(*this, sec, name);
   return makeThreadLocal<InputSection>(*this, sec, name);
+}
+
+void ObjFile::addDependent(uint32_t target, InputSection *dependent) {
+  if (dependents.empty())
+    dependents.resize(sections.size());
+  dependents[target].push_back(dependent);
 }
 
 Symbol *ObjFile::insertGlobal(size_t i) {
