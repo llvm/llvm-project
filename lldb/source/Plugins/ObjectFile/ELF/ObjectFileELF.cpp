@@ -2183,11 +2183,11 @@ void ObjectFileELF::CreateSections(SectionList &unified_section_list) {
 
     SectionSP section_sp = std::make_shared<Section>(
         InfoOr->Segment, GetModule(), // Module to which this section belongs.
-        this,      // ObjectFile to which this section belongs and should
-                   // read section data from.
-        index,     // Section ID.
-        name,      // Section name.
-        sect_type, // Section type.
+        this,            // ObjectFile to which this section belongs and should
+                         // read section data from.
+        index,           // Section ID.
+        name,            // Section name.
+        sect_type,       // Section type.
         InfoOr->Range.GetRangeBase(), // VM address.
         InfoOr->Range.GetByteSize(),  // VM size in bytes of this section.
         header.sh_offset,             // Offset of this section in the file.
