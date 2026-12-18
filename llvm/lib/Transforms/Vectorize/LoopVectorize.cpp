@@ -242,9 +242,9 @@ static unsigned getMaxTCFromNonZeroRange(PredicatedScalarEvolution &PSE,
 /// count would overflow), for the specified loop \p L as defined by the
 /// following procedure:
 ///   1) Returns exact trip count if it is known.
-///   2) Returns expected trip count according to profile data if any.
-///   3) Returns upper bound estimate if known, if \p CanUseConstantMax, and
-///      if \p ComputeUpperBoundOnly is false.
+///   2) Returns expected trip count according to profile data if any and if
+///      \p ComputeUpperBoundOnly is false.
+///   3) Returns an upper bound estimate if known and if \p CanUseConstantMax.
 ///   4) Returns the maximum trip count from the SCEV range excluding zero,
 ///      if \p CanUseConstantMax and \p CanExcludeZeroTrips.
 ///   5) Returns std::nullopt if all of the above failed.
@@ -280,6 +280,15 @@ static std::optional<ElementCount> getSmallBestKnownTC(
       return ElementCount::getFixed(RefinedTC);
 
   return std::nullopt;
+}
+
+/// Return a small static trip-count bound, without using profile estimates.
+static std::optional<ElementCount>
+getSmallStaticTripCountBound(const VectorizeOptions &Opts,
+                             PredicatedScalarEvolution &PSE, Loop *L) {
+  return getSmallBestKnownTC(Opts, PSE, L, /*CanUseConstantMax=*/true,
+                             /*CanExcludeZeroTrips=*/false,
+                             /*ComputeUpperBoundOnly=*/true);
 }
 
 namespace {
@@ -1502,10 +1511,8 @@ static bool isIndvarOverflowCheckKnownFalse(
   // We know the runtime overflow check is known false iff the (max) trip-count
   // is known and (max) trip-count + (VF * UF) does not overflow in the type of
   // the vector loop induction variable.
-  if (std::optional<ElementCount> TC = getSmallBestKnownTC(
-          Opts, Cost->PSE, Cost->TheLoop,
-          /*CanUseConstantMax=*/true, /*CanExcludeZeroTrips=*/false,
-          /*ComputeUpperBoundOnly=*/true)) {
+  if (std::optional<ElementCount> TC =
+          getSmallStaticTripCountBound(Opts, Cost->PSE, Cost->TheLoop)) {
     // Compute the maximum runtime values of VF and the trip count.
     std::optional<uint64_t> MaxStep =
         getMaxRuntimeElementCount(VF * MaxUF, *Cost->TheFunction);
@@ -7012,13 +7019,23 @@ static bool isOutsideLoopWorkProfitable(GeneratedRTChecks &Checks,
   // Now we can compute the minimum required trip count TC as
   //   VF * (TotalCost + EpiC) / (ScalarC * VF - VecC) < TC
   //
-  // For now we assume the epilogue cost EpiC = 0 for simplicity. Note that
-  // the computations are performed on doubles, not integers and the result
-  // is rounded up, hence we get an upper estimate of the TC.
+  // For now we assume the epilogue cost EpiC = 0 for simplicity, except for
+  // a small expected trip count with a scalar epilogue: there the remaining
+  // scalar iterations are a large part of the work, so EpiC counts the
+  // expected remainder plus one iteration for entering and leaving the scalar
+  // loop. Note that the computations are performed on doubles, not integers
+  // and the result is rounded up, hence we get an upper estimate of the TC.
   unsigned IntVF = estimateElementCount(VF.Width, VScale);
+  std::optional<ElementCount> ExpectedTC =
+      getSmallBestKnownTC(CostCtx.Opts, PSE, L);
+  uint64_t EpiC = 0;
+  if (SEL == CM_EpilogueAllowed && ExpectedTC && ExpectedTC->isFixed() &&
+      ExpectedTC->getFixedValue() < CostCtx.Opts.vectorizer_min_trip_count)
+    if (unsigned Remainder = ExpectedTC->getFixedValue() % IntVF)
+      EpiC = ScalarC * (Remainder + 1);
   uint64_t Div = ScalarC * IntVF - VF.Cost.getValue();
   uint64_t MinTC1 =
-      Div == 0 ? 0 : divideCeil(TotalCost.getValue() * IntVF, Div);
+      Div == 0 ? 0 : divideCeil((TotalCost.getValue() + EpiC) * IntVF, Div);
 
   // Second, compute a minimum iteration count so that the cost of the
   // runtime checks is only a fraction of the total scalar loop cost. This
@@ -7043,7 +7060,7 @@ static bool isOutsideLoopWorkProfitable(GeneratedRTChecks &Checks,
 
   // Skip vectorization if the expected trip count is less than the minimum
   // required trip count.
-  if (auto ExpectedTC = getSmallBestKnownTC(CostCtx.Opts, PSE, L)) {
+  if (ExpectedTC) {
     if (ElementCount::isKnownLT(*ExpectedTC, VF.MinProfitableTripCount)) {
       LLVM_DEBUG(dbgs() << "LV: Vectorization is not beneficial: expected "
                            "trip count < minimum profitable VF ("
@@ -7491,7 +7508,10 @@ bool LoopVectorizePass::processLoop(Loop *L) {
                              TTI->enableInterleavedAccessVectorization());
 
   // Analyze interleaved memory accesses.
-  if (UseInterleaved) {
+  auto AnalyzeInterleaving = [&]() {
+    if (!UseInterleaved)
+      return;
+    IAI.invalidateGroups();
     IAI.analyzeInterleaving(useMaskedInterleavedAccesses(Opts, *TTI));
     // If the loop exits from a block other than the latch, the scalar
     // iteration reserved for the exit may leave the loop before reaching the
@@ -7499,7 +7519,8 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     if (L->getExitingBlock() != L->getLoopLatch() &&
         !LVL.hasUncountableEarlyExit())
       IAI.invalidateGroupsRequiringScalarEpilogue();
-  }
+  };
+  AnalyzeInterleaving();
 
   if (LVL.hasUncountableEarlyExit()) {
     BasicBlock *LoopLatch = L->getLoopLatch();
@@ -7518,6 +7539,10 @@ bool LoopVectorizePass::processLoop(Loop *L) {
   // Check the loop for a trip count threshold: vectorize loops with a tiny trip
   // count by optimizing for size, to minimize overheads.
   auto ExpectedTC = getSmallBestKnownTC(Opts, PSE, L);
+  // Set when the tiny trip count comes only from a profile estimate. Such an
+  // estimate is an average, not a bound on every execution, so a vector loop
+  // with a scalar epilogue is retried if no epilogue-free plan is profitable.
+  bool RetryWithEpilogue = false;
   if (ExpectedTC && ExpectedTC->isFixed() &&
       ExpectedTC->getFixedValue() < Opts.vectorizer_min_trip_count) {
     LLVM_DEBUG(dbgs() << "LV: Found a loop with a very small trip count. "
@@ -7544,8 +7569,11 @@ bool LoopVectorizePass::processLoop(Loop *L) {
       if (SEL != CM_EpilogueNotAllowedOptSize &&
           (SEL != CM_EpilogueNotNeededFoldTail ||
            ExpectedTC->getFixedValue() <=
-               TTI->getMinTripCountTailFoldingThreshold()))
+               TTI->getMinTripCountTailFoldingThreshold())) {
+        RetryWithEpilogue = SEL == CM_EpilogueAllowed &&
+                            !getSmallStaticTripCountBound(Opts, PSE, L);
         SEL = CM_EpilogueNotAllowedLowTripLoop;
+      }
     }
   }
 
@@ -7591,16 +7619,6 @@ bool LoopVectorizePass::processLoop(Loop *L) {
     return false;
   }
 
-  // Use the cost model.
-  VFSelectionContext Config(Opts, *TTI, &LVL, L, *F, PSE, DB, ORE, &Hints,
-                            OptForSize);
-  // Use the planner for vectorization.
-  LoopVectorizationPlanner LVP(
-      L, LI, DT, TLI, *TTI, &LVL,
-      std::make_unique<LoopVectorizationCostModel>(
-          SEL, L, PSE, LI, &LVL, *TTI, TLI, AC, ORE, GetBFI, F, IAI, Config),
-      Config, PSE, ORE, GetBPI);
-
   // Get user vectorization factor and interleave count.
   ElementCount UserVF = Hints.getWidth();
   unsigned UserIC = Hints.getInterleave();
@@ -7611,9 +7629,36 @@ bool LoopVectorizePass::processLoop(Loop *L) {
   else if (UserIC > 1 && !LVL.isSafeForAnyVectorWidth())
     UserIC = 1;
 
+  // Use the cost model and the planner for vectorization. Planning may run a
+  // second time, so both are rebuilt for each attempt.
+  std::optional<VFSelectionContext> ConfigStorage;
+  std::optional<LoopVectorizationPlanner> LVPStorage;
+  auto PlanVectorization = [&](EpilogueLowering EL) {
+    LVPStorage.reset();
+    ConfigStorage.emplace(Opts, *TTI, &LVL, L, *F, PSE, DB, ORE, &Hints,
+                          OptForSize);
+    LVPStorage.emplace(L, LI, DT, TLI, *TTI, &LVL,
+                       std::make_unique<LoopVectorizationCostModel>(
+                           EL, L, PSE, LI, &LVL, *TTI, TLI, AC, ORE, GetBFI, F,
+                           IAI, *ConfigStorage),
+                       *ConfigStorage, PSE, ORE, GetBPI);
+    LVPStorage->plan(UserVF, UserIC);
+    return LVPStorage->computeBestVF();
+  };
+
   // Plan how to best vectorize.
-  LVP.plan(UserVF, UserIC);
-  auto [VF, BestPlanPtr] = LVP.computeBestVF();
+  auto [VF, BestPlanPtr] = PlanVectorization(SEL);
+  if (RetryWithEpilogue && VF.Width.isScalar()) {
+    LLVM_DEBUG(dbgs() << "LV: No profitable plan without a scalar epilogue. "
+                         "Retrying with one, as the small trip count is only "
+                         "a profile estimate.\n");
+    // Planning without an epilogue may have invalidated interleave groups.
+    AnalyzeInterleaving();
+    SEL = CM_EpilogueAllowed;
+    std::tie(VF, BestPlanPtr) = PlanVectorization(SEL);
+  }
+  VFSelectionContext &Config = *ConfigStorage;
+  LoopVectorizationPlanner &LVP = *LVPStorage;
   unsigned IC = 1;
 
   // For VPlan build stress testing of outer loops, bail after plan
