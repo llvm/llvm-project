@@ -12855,8 +12855,6 @@ class OpenMPAtomicUpdateChecker {
   };
   /// Reference to Sema.
   Sema &SemaRef;
-  /// A location for note diagnostics (when error is found).
-  SourceLocation NoteLoc;
   /// 'x' lvalue part of the source atomic expression.
   Expr *X;
   /// 'expr' rvalue part of the source atomic expression.
@@ -19357,8 +19355,6 @@ ExprResult SemaOpenMP::VerifyPositiveIntegerConstantInClause(
 
 void SemaOpenMP::setOpenMPDeviceNum(int Num) { DeviceNum = Num; }
 
-void SemaOpenMP::setOpenMPDeviceNumID(StringRef ID) { DeviceNumID = ID; }
-
 int SemaOpenMP::getOpenMPDeviceNum() const { return DeviceNum; }
 
 ArrayRef<llvm::omp::TraitProperty> SemaOpenMP::getConstructTraits() {
@@ -19380,13 +19376,7 @@ void SemaOpenMP::ActOnOpenMPDeviceNum(Expr *DeviceNumExpr) {
            diag::err_omp_negative_expression_in_clause)
           << "device_num" << 0 << DeviceNumExpr->getSourceRange();
     }
-  } else if (auto *DeclRef = dyn_cast<DeclRefExpr>(DeviceNumExpr)) {
-    // Check if the expression is an identifier
-    IdentifierInfo *IdInfo = DeclRef->getDecl()->getIdentifier();
-    if (IdInfo) {
-      setOpenMPDeviceNumID(IdInfo->getName());
-    }
-  } else {
+  } else if (!isa<DeclRefExpr>(DeviceNumExpr)) {
     Diag(DeviceNumExpr->getExprLoc(), diag::err_expected_expression);
   }
 }
