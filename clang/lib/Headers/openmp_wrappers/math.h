@@ -48,7 +48,7 @@
 
 #pragma omp end declare variant
 
-#ifdef __AMDGCN__
+#if defined(__AMDGCN__) && !defined(__SPIRV__)
 #pragma omp begin declare variant match(device = {arch(amdgcn)})
 
 #define __OPENMP_AMDGCN__
@@ -56,7 +56,7 @@
 #undef __OPENMP_AMDGCN__
 
 #pragma omp end declare variant
-#endif
+#endif // defined(__AMDGCN__) && !defined(__SPIRV__)
 
 #ifdef __SPIRV__
 #pragma omp begin declare variant match(device = {arch(spirv64)})

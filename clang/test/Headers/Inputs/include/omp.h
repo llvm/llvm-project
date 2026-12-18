@@ -1,6 +1,8 @@
 #ifndef __OMP_H
 #define __OMP_H
 
+#include <stddef.h>
+
 #if _OPENMP
 // Follows the pattern in interface.h
 // Clang sema checks this type carefully, needs to closely match that from omp.h
