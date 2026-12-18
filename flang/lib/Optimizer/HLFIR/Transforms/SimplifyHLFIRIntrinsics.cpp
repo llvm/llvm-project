@@ -3636,17 +3636,22 @@ private:
   bool allowNewSideEffects;
 };
 
-/// Inline TRANSFER with an array MOLD and no SIZE as an hlfir.elemental when
-/// the element size S of SOURCE is a multiple of the element size M of MOLD.
-/// Element j of the result is made of the bytes [k*M, (k+1)*M) of element
-/// i+1 of SOURCE in array element order, where i and k are the quotient
-/// and the remainder of (j-1) divided by S/M.
-/// Trivial elements are computed by a scalar hlfir.transfer, and character
-/// elements are views of SOURCE storage.
+/// Inline TRANSFER with an array MOLD and no SIZE when the element size S of
+/// SOURCE is a multiple of the element size M of MOLD. Element j of the result
+/// is made of the bytes [(j-1)*M, j*M) of SOURCE in array element order.
+/// When S == M, the result is an hlfir.elemental computing element j from
+/// element j of SOURCE. When S > M and SOURCE is contiguous, the result is an
+/// hlfir.elemental reading element j from SOURCE storage viewed as an array of
+/// MOLD elements. Trivial elements are computed by a scalar hlfir.transfer,
+/// and character elements are views of SOURCE storage.
+/// When S > M and SOURCE may not be contiguous, the result is evaluated with
+/// an hlfir.eval_in_mem copying each SOURCE element into S/M result elements.
 class TransferArrayAsElementalConversion
     : public mlir::OpRewritePattern<hlfir::TransferOp> {
 public:
-  using mlir::OpRewritePattern<hlfir::TransferOp>::OpRewritePattern;
+  TransferArrayAsElementalConversion(mlir::MLIRContext *context,
+                                     bool allowNewSideEffects)
+      : OpRewritePattern(context), allowNewSideEffects{allowNewSideEffects} {}
 
   llvm::LogicalResult
   matchAndRewrite(hlfir::TransferOp transfer,
@@ -3687,9 +3692,14 @@ public:
       return rewriter.notifyMatchFailure(transfer,
                                          "unsupported result element type");
 
+    std::uint64_t ratio = sourceSize / resultSize;
+    bool sourceIsContiguous = hlfir::isSimplyContiguous(source);
+    if (ratio > 1 && !sourceIsContiguous && !allowNewSideEffects)
+      return rewriter.notifyMatchFailure(transfer,
+                                         "hlfir.eval_in_mem is required");
+
     builder.setIntegerOverflowFlags(mlir::arith::IntegerOverflowFlags::nsw);
     mlir::Type indexType = builder.getIndexType();
-    std::uint64_t ratio = sourceSize / resultSize;
     llvm::SmallVector<mlir::Value, Fortran::common::maxRank> sourceExtents;
     if (source.isArray())
       sourceExtents = hlfir::genExtentsVector(loc, builder, source);
@@ -3705,41 +3715,76 @@ public:
     llvm::SmallVector<mlir::Value, 1> typeParams;
     hlfir::genLengthParameters(loc, builder, hlfir::Entity{transfer.getMold()},
                                typeParams);
+    // When SOURCE storage is contiguous, it can be addressed as an array of
+    // result elements, which avoids computing the SOURCE element and the byte
+    // offset of each result element. Storage association can make SOURCE
+    // storage less aligned than its type, so the result elements are copied
+    // from SOURCE bytes rather than loaded with the alignment of their type.
+    mlir::Value sourceAsResultArray;
+    if (ratio > 1 && sourceIsContiguous) {
+      mlir::Type resultArrayType = fir::SequenceType::get(
+          {fir::SequenceType::getUnknownExtent()}, elementType);
+      sourceAsResultArray = builder.createConvert(
+          loc, builder.getRefType(resultArrayType),
+          hlfir::genVariableRawAddress(loc, builder, source));
+    } else if (ratio > 1) {
+      // The address of the result elements in a non contiguous SOURCE is not
+      // an affine function of their index, which prevents the vectorization
+      // of an element by element copy. Copy each SOURCE element as a whole
+      // instead.
+      auto evalInMem = hlfir::EvaluateInMemoryOp::create(
+          builder, loc, transfer.getType(), resultShape, typeParams);
+      builder.setInsertionPointToStart(&evalInMem.getBody().front());
+      mlir::Type resultArrayType = fir::SequenceType::get(
+          {fir::SequenceType::getUnknownExtent()}, elementType);
+      mlir::Value resultArray = builder.createConvert(
+          loc, builder.getRefType(resultArrayType), evalInMem.getMemory());
+      hlfir::LoopNest loopNest =
+          hlfir::genLoopNest(loc, builder, sourceExtents, /*isUnordered=*/true);
+      builder.setInsertionPointToStart(loopNest.body);
+      mlir::Value linearIndex = computeLinearIndex(loc, builder, sourceExtents,
+                                                   loopNest.oneBasedIndices);
+      mlir::Value firstResultIndex = [&]() {
+        LinearIndexArithScope scope{builder};
+        return mlir::arith::MulIOp::create(
+            builder, loc, linearIndex,
+            builder.createIntegerConstant(loc, indexType, ratio));
+      }();
+      mlir::Value resultAddr = fir::CoordinateOp::create(
+          builder, loc, builder.getRefType(elementType), resultArray,
+          mlir::ValueRange{firstResultIndex});
+      hlfir::Entity elementSource =
+          hlfir::getElementAt(loc, builder, source, loopNest.oneBasedIndices);
+      genTransferCopy(loc, builder,
+                      hlfir::genVariableRawAddress(loc, builder, elementSource),
+                      sourceSize, resultAddr, sourceSize);
+      rewriter.replaceOp(transfer, evalInMem);
+      return mlir::success();
+    }
 
     auto genKernel =
         [&](mlir::Location loc, fir::FirOpBuilder &builder,
             mlir::ValueRange oneBasedIndices) -> hlfir::ElementalKernelResult {
       mlir::Value linearIndex =
           computeLinearIndex(loc, builder, resultExtent, oneBasedIndices);
-      mlir::Value byteOffset;
-      if (ratio > 1) {
-        LinearIndexArithScope scope{builder};
-        mlir::Value ratioValue =
-            builder.createIntegerConstant(loc, indexType, ratio);
-        mlir::Value elementOffset =
-            mlir::arith::RemUIOp::create(builder, loc, linearIndex, ratioValue);
-        byteOffset = mlir::arith::MulIOp::create(
-            builder, loc, elementOffset,
-            builder.createIntegerConstant(loc, indexType, resultSize));
-        linearIndex =
-            mlir::arith::DivUIOp::create(builder, loc, linearIndex, ratioValue);
+      if (sourceAsResultArray) {
+        mlir::Value elementAddr = fir::CoordinateOp::create(
+            builder, loc, builder.getRefType(elementType), sourceAsResultArray,
+            mlir::ValueRange{linearIndex});
+        if (isCharacter)
+          return {hlfir::Entity{elementAddr}, std::nullopt};
+        hlfir::Entity elementBytes{
+            genByteArrayView(loc, builder, elementAddr, resultSize)};
+        mlir::Value mold = fir::ZeroOp::create(builder, loc, elementType);
+        mlir::Value element = hlfir::TransferOp::create(
+            builder, loc, elementType, elementBytes, mold, /*size=*/nullptr);
+        return {hlfir::Entity{element}, std::nullopt};
       }
       llvm::SmallVector<mlir::Value, Fortran::common::maxRank> sourceIndices =
           delinearizeIndex(loc, builder, sourceExtents, linearIndex,
                            /*wrapAround=*/false);
       hlfir::Entity elementSource =
           hlfir::getElementAt(loc, builder, source, sourceIndices);
-      if (byteOffset) {
-        mlir::Value sourceBytes = genByteArrayView(
-            loc, builder,
-            hlfir::genVariableRawAddress(loc, builder, elementSource),
-            sourceSize);
-        mlir::Value firstByte = fir::CoordinateOp::create(
-            builder, loc, builder.getRefType(builder.getI8Type()), sourceBytes,
-            mlir::ValueRange{byteOffset});
-        elementSource = hlfir::Entity{
-            genByteArrayView(loc, builder, firstByte, resultSize)};
-      }
       if (isCharacter) {
         mlir::Value view = builder.createConvert(
             loc, builder.getRefType(elementType),
@@ -3758,6 +3803,9 @@ public:
     rewriter.replaceOp(transfer, elementalOp);
     return mlir::success();
   }
+
+private:
+  bool allowNewSideEffects;
 };
 
 class SimplifyHLFIRIntrinsics
@@ -3817,7 +3865,8 @@ public:
 
       patterns.insert<DotProductConversion>(context);
       patterns.insert<ReshapeAsElementalConversion>(context);
-      patterns.insert<TransferArrayAsElementalConversion>(context);
+      patterns.insert<TransferArrayAsElementalConversion>(
+          context, this->allowNewSideEffects);
       patterns.insert<TransferScalarConversion>(context,
                                                 this->allowNewSideEffects);
     }
