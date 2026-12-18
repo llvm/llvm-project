@@ -3440,6 +3440,7 @@ const AlwaysUniform *lookupAlwaysUniform(unsigned Intr);
 
 struct LDSDMAIntrinsic {
   unsigned Intr;
+  bool IsAsync;
 };
 const LDSDMAIntrinsic *lookupLDSDMAIntrinsic(unsigned Intr);
 
@@ -3491,6 +3492,11 @@ bool isTriviallyUniform(const Use &U) {
 
 bool isLDSDMAIntrinsic(unsigned IntrID) {
   return lookupLDSDMAIntrinsic(IntrID);
+}
+
+bool isAsyncLDSDMAIntrinsic(unsigned IntrID) {
+  const LDSDMAIntrinsic *Info = lookupLDSDMAIntrinsic(IntrID);
+  return Info && Info->IsAsync;
 }
 
 std::optional<unsigned> getExponentOnlyScaleArgIdx(unsigned IntrID) {

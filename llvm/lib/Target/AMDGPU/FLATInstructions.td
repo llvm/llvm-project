@@ -407,40 +407,53 @@ multiclass FLAT_Global_Store_Pseudo_t16<string opName> {
   }
 }
 
-// Async loads, introduced in gfx1250, will store directly
-// to a DS address in vdst (they will not use M0 for DS addess).
-class FLAT_Global_Load_LDS_Pseudo <string opName, bit EnableSaddr = 0, bit IsAsync = 0, bit IsLegacyLDSDMA = 0> : FLAT_Pseudo<
+// GFX1250 async loads take the LDS address in vdst.
+class FLAT_Global_Load_LDS_Pseudo<string opName, bit EnableSaddr = 0,
+                                 bit UsesAsyncCnt = 0, bit IsAsync = 0>
+    : FLAT_Pseudo<
   opName,
   (outs ),
   !con(
-       !if(IsAsync, (ins VGPROp_32:$vdst), (ins)),
+       !if(UsesAsyncCnt, (ins VGPROp_32:$vdst), (ins)),
        !if(EnableSaddr, (ins SReg_64:$saddr, VGPROp_32:$vaddr), (ins VGPROp_64:$vaddr)),
-       (ins flat_offset:$offset, CPol_0:$cpol),
-       !if(IsLegacyLDSDMA, (ins i1imm_0:$IsAsync), (ins))),
-  !if(IsAsync, " $vdst,", "")#" $vaddr"#!if(EnableSaddr, ", $saddr", ", off")#"$offset$cpol"> {
+       (ins flat_offset:$offset, CPol_0:$cpol)),
+  !if(UsesAsyncCnt, " $vdst,", "")#" $vaddr"#!if(EnableSaddr, ", $saddr", ", off")#"$offset$cpol"> {
   let LGKM_CNT = 0;
-  let VM_CNT = !not(IsAsync);
-  let ASYNC_CNT = IsAsync;
+  let VM_CNT = !not(UsesAsyncCnt);
+  let ASYNC_CNT = UsesAsyncCnt;
   let is_flat_global = 1;
   let lds = 1;
   let has_data = 0;
-  let has_vdst = IsAsync; // vdst for ds address with IsAsync
+  let has_vdst = UsesAsyncCnt;
   let mayLoad = 1;
   let mayStore = 1;
   let has_saddr = 1;
   let enabled_saddr = EnableSaddr;
   let VALU = 1;
-  let PseudoInstr = opName#!if(EnableSaddr, "_SADDR", "");
-  let Uses = !if(IsAsync, [EXEC, ASYNCcnt], [M0, EXEC]);
-  let Defs = !if(IsAsync, [ASYNCcnt], []);
+  let PseudoInstr = opName # !if(IsAsync, "_async", "") #
+                    !if(EnableSaddr, "_SADDR", "");
+  let Uses = !if(IsAsync, [M0, EXEC, AsyncMarker],
+                 !if(UsesAsyncCnt, [EXEC, ASYNCcnt], [M0, EXEC]));
+  let Defs = !if(UsesAsyncCnt, [ASYNCcnt], []);
   let SchedRW = [WriteVMEM, WriteLDS];
 }
 
-multiclass FLAT_Global_Load_LDS_Pseudo<string opName, bit IsAsync = 0, bit IsLegacyLDSDMA = 0> {
-  def ""     : FLAT_Global_Load_LDS_Pseudo<opName, 0, IsAsync, IsLegacyLDSDMA>,
-    GlobalSaddrTable<0, opName>;
-  def _SADDR : FLAT_Global_Load_LDS_Pseudo<opName, 1, IsAsync, IsLegacyLDSDMA>,
-    GlobalSaddrTable<1, opName>;
+multiclass FLAT_Global_Load_LDS_Pseudo<string opName, bit UsesAsyncCnt = 0> {
+  if UsesAsyncCnt then {
+    def ""     : FLAT_Global_Load_LDS_Pseudo<opName, 0, 1>,
+      GlobalSaddrTable<0, opName>;
+    def _SADDR : FLAT_Global_Load_LDS_Pseudo<opName, 1, 1>,
+      GlobalSaddrTable<1, opName>;
+  } else {
+    foreach IsAsync = [0, 1] in {
+      defvar sfx = !if(IsAsync, "_ASYNC", "");
+      defvar saddrKey = opName # !if(IsAsync, "_async", "");
+      def sfx            : FLAT_Global_Load_LDS_Pseudo<opName, 0, 0, IsAsync>,
+        GlobalSaddrTable<0, saddrKey>, AsyncTable;
+      def sfx # "_SADDR" : FLAT_Global_Load_LDS_Pseudo<opName, 1, 0, IsAsync>,
+        GlobalSaddrTable<1, saddrKey>, AsyncTable;
+    }
+  }
 }
 
 class FLAT_Global_STORE_LDS_Pseudo <string opName, bit EnableSaddr = 0> : FLAT_Pseudo<
@@ -1234,15 +1247,15 @@ let SubtargetPredicate = HasGFX10_BEncoding in {
                                 VGPROp_32, i32>;
 }
 
-defm GLOBAL_LOAD_LDS_UBYTE  : FLAT_Global_Load_LDS_Pseudo <"global_load_lds_ubyte", 0, 1>;
-defm GLOBAL_LOAD_LDS_SBYTE  : FLAT_Global_Load_LDS_Pseudo <"global_load_lds_sbyte", 0, 1>;
-defm GLOBAL_LOAD_LDS_USHORT : FLAT_Global_Load_LDS_Pseudo <"global_load_lds_ushort", 0, 1>;
-defm GLOBAL_LOAD_LDS_SSHORT : FLAT_Global_Load_LDS_Pseudo <"global_load_lds_sshort", 0, 1>;
-defm GLOBAL_LOAD_LDS_DWORD  : FLAT_Global_Load_LDS_Pseudo <"global_load_lds_dword", 0, 1>;
+defm GLOBAL_LOAD_LDS_UBYTE  : FLAT_Global_Load_LDS_Pseudo<"global_load_lds_ubyte">;
+defm GLOBAL_LOAD_LDS_SBYTE  : FLAT_Global_Load_LDS_Pseudo<"global_load_lds_sbyte">;
+defm GLOBAL_LOAD_LDS_USHORT : FLAT_Global_Load_LDS_Pseudo<"global_load_lds_ushort">;
+defm GLOBAL_LOAD_LDS_SSHORT : FLAT_Global_Load_LDS_Pseudo<"global_load_lds_sshort">;
+defm GLOBAL_LOAD_LDS_DWORD  : FLAT_Global_Load_LDS_Pseudo<"global_load_lds_dword">;
 
 let SubtargetPredicate = HasGFX950Insts in {
-defm GLOBAL_LOAD_LDS_DWORDX3 : FLAT_Global_Load_LDS_Pseudo <"global_load_lds_dwordx3", 0, 1>;
-defm GLOBAL_LOAD_LDS_DWORDX4 : FLAT_Global_Load_LDS_Pseudo <"global_load_lds_dwordx4", 0, 1>;
+defm GLOBAL_LOAD_LDS_DWORDX3 : FLAT_Global_Load_LDS_Pseudo<"global_load_lds_dwordx3">;
+defm GLOBAL_LOAD_LDS_DWORDX4 : FLAT_Global_Load_LDS_Pseudo<"global_load_lds_dwordx4">;
 }
 
 let SubtargetPredicate = isGFX12PlusNot12_50 in

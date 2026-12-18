@@ -65,8 +65,6 @@ struct BufferIntrinsicInfo {
   /// The data is converted according to the format in the resource (the
   /// *_format intrinsics).
   bool IsFormatFromRsrc;
-  /// Loads to LDS that are asynchronous.
-  bool IsAsync;
 
 private:
   static std::optional<unsigned> getArg(uint8_t Arg) {
@@ -121,6 +119,11 @@ public:
   std::optional<unsigned> getAuxArg() const { return getArg(AuxArg); }
 };
 const BufferIntrinsicInfo *lookupBufferIntrinsic(unsigned Intr);
+
+/// \returns the opcode to select for the load-to-LDS intrinsic \p Intr, given
+/// the opcode \p Opc of its non-async form: the _ASYNC sibling of \p Opc if
+/// \p Intr is async, \p Opc otherwise.
+unsigned getLDSDMAOpcode(unsigned Opc, Intrinsic::ID Intr);
 
 /// Convert IR argument index \p Arg of the intrinsic called by \p MI, a
 /// G_INTRINSIC* instruction, into an operand index of \p MI.

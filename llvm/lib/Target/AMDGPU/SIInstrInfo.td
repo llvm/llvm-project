@@ -1332,8 +1332,6 @@ def CPol_NonGLC : ValuePredicatedOperand<CPol, "!(Op.getImm() & CPol::GLC)", 1>;
 def CPol_GLC_WithDefault : DefaultOperand<CPol_GLC, !shl(1, CPolBit.GLC)>;
 def CPol_NonGLC_WithDefault : DefaultOperand<CPol_NonGLC, 0>;
 
-def IsAsync : NamedBitOperand<"isasync">;
-
 def TFE : NamedBitOperand<"tfe">;
 def TFE0 : ValuePredicatedOperand<TFE, "!Op.getImm()", 1>;
 def TFE1 : ValuePredicatedOperand<TFE, "Op.getImm()">;
@@ -3541,6 +3539,31 @@ def getIfAddr64Inst : InstrMapping {
   let ColFields = ["IsAddr64"];
   let KeyCol = ["1"];
   let ValueCols = [["1"]];
+}
+
+// Pairs a GFX9/GFX10 MUBUF or FLAT load-to-LDS pseudo with its _ASYNC
+// sibling, whose name is the same apart from a _ASYNC infix or suffix.
+class AsyncTable {
+  string AsyncOpName = !subst("_ASYNC", "", NAME);
+  bit IsAsync = !ne(!find(NAME, "_ASYNC"), -1);
+}
+
+// Maps a load-to-LDS pseudo to its _ASYNC sibling.
+def getAsyncOpc : InstrMapping {
+  let FilterClass = "AsyncTable";
+  let RowFields = ["AsyncOpName"];
+  let ColFields = ["IsAsync"];
+  let KeyCol = ["0"];
+  let ValueCols = [["1"]];
+}
+
+// Inverse of getAsyncOpc.
+def getNonAsyncOpc : InstrMapping {
+  let FilterClass = "AsyncTable";
+  let RowFields = ["AsyncOpName"];
+  let ColFields = ["IsAsync"];
+  let KeyCol = ["1"];
+  let ValueCols = [["0"]];
 }
 
 // Maps a GLOBAL to its SADDR form.

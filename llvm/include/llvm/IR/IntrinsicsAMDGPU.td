@@ -43,6 +43,7 @@ class AMDGPURsrcIntrinsic<int rsrcarg, bit isimage = false> {
 // Marker class for DMA transfers between global memory and LDS.
 class AMDGPULDSDMAIntrinsic {
   Intrinsic Intr = !cast<Intrinsic>(NAME);
+  bit IsAsync = false;
 }
 
 // Tags V_CVT_SCALEF32_* conversions to narrow formats, which only read the
@@ -1569,8 +1570,6 @@ class AMDGPUBufferIntrinsic<AMDGPUBufferIntrinsicKind kind, bit isDeprecatedIntI
   // The *_format intrinsics, which convert their data according to the format
   // in the resource.
   bit IsFormatFromRsrc = false;
-  // Asynchronous loads to LDS.
-  bit IsAsync = false;
 
   // Layout hooks, which are set by the subclass for each kind.
   list<LLVMType> VDataTys = [];
@@ -2610,6 +2609,7 @@ class AMDGPULoadToLDS : AMDGPULDSDMAIntrinsic,
      ImmArg<ArgIndex<2>>, ImmArg<ArgIndex<3>>, ImmArg<ArgIndex<4>>, IntrNoCallback, IntrNoFree],
      "", [SDNPMemOperand]>;
 def int_amdgcn_load_to_lds : AMDGPULoadToLDS;
+let IsAsync = true in
 def int_amdgcn_load_async_to_lds : AMDGPULoadToLDS;
 
 class AMDGPUGlobalLoadLDS : AMDGPULDSDMAIntrinsic, Intrinsic<
@@ -2629,6 +2629,7 @@ class AMDGPUGlobalLoadLDS : AMDGPULDSDMAIntrinsic, Intrinsic<
            IntrNoCallback, IntrNoFree],
           "", [SDNPMemOperand]>;
 def int_amdgcn_global_load_lds : AMDGPUGlobalLoadLDS, ClangBuiltin<"__builtin_amdgcn_global_load_lds">;
+let IsAsync = true in
 def int_amdgcn_global_load_async_lds : AMDGPUGlobalLoadLDS, ClangBuiltin<"__builtin_amdgcn_global_load_async_lds">;
 
 // This is IntrHasSideEffects because it reads from a volatile hardware register.

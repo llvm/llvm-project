@@ -54,7 +54,6 @@ class BufferIntrinsicInfo<AMDGPUBufferIntrinsic intr> {
   bits<8> FormatArg = intr.FormatArg;
   bits<8> AuxArg = intr.AuxArg;
   bit IsFormatFromRsrc = intr.IsFormatFromRsrc;
-  bit IsAsync = intr.IsAsync;
 
   // Check the computed layout against the intrinsic's signature. Absent arguments (255) are looked up in
   // a trailing i32 sentinel so that the checks don't need to special-case them.
@@ -77,7 +76,7 @@ class BufferIntrinsicInfo<AMDGPUBufferIntrinsic intr> {
 def BufferIntrinsicsTable : GenericTable {
   let FilterClass = "BufferIntrinsicInfo";
   let CppTypeName = "BufferIntrinsicInfo";
-  let Fields = ["Intr", "Kind", "RsrcArg", "VDataArg", "SizeArg", "VIndexArg", "VOffsetArg", "SOffsetArg", "ImmOffsetArg", "FormatArg", "AuxArg", "IsFormatFromRsrc", "IsAsync"];
+  let Fields = ["Intr", "Kind", "RsrcArg", "VDataArg", "SizeArg", "VIndexArg", "VOffsetArg", "SOffsetArg", "ImmOffsetArg", "FormatArg", "AuxArg", "IsFormatFromRsrc"];
   string TypeOf_Kind = "BufferIntrinsicKind";
 
   let PrimaryKey = ["Intr"];
@@ -457,7 +456,7 @@ def AMDGPUImageDMaskIntrinsicTable : GenericTable {
 def LDSDMAIntrinsicTable : GenericTable {
   let FilterClass = "AMDGPULDSDMAIntrinsic";
   let CppTypeName = "LDSDMAIntrinsic";
-  let Fields = ["Intr"];
+  let Fields = ["Intr", "IsAsync"];
 
   let PrimaryKey = ["Intr"];
   let PrimaryKeyName = "lookupLDSDMAIntrinsic";
