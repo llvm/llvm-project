@@ -1,0 +1,32 @@
+; A cycle is not required for a late merge. G -> R is the only call in the
+; input, but its weight is below the cold cutoff used for the call graph.
+; R can therefore run first. Keep its one nested sample until G rejects the
+; call, then revisit R once. Without deferral the same sample merges earlier.
+;
+; REQUIRES: asserts
+; RUN: split-file %s %t
+; RUN: llvm-profgen --format=text --llvm-sample-profile=%t/input.prof --binary=%S/Inputs/cs-preinline-scc-late.perfbin --output=%t/on -debug-only=cs-preinliner 2>&1 | FileCheck %s
+; RUN: llvm-profgen --format=text --llvm-sample-profile=%t/input.prof --binary=%S/Inputs/cs-preinline-scc-late.perfbin --output=%t/off --csspgo-preinliner-defer-pending-contexts=0
+; RUN: diff %t/off %t/on
+;
+; CHECK:      Process _Z1Rm for context-sensitive pre-inlining
+; CHECK:      Process _Z1Gm for context-sensitive pre-inlining
+; CHECK:      Outlined context profile for: _Z1Gm:2 @ _Z1Rm
+; CHECK:      Process _Z1Rm for context-sensitive pre-inlining
+; CHECK-NOT:  Process _Z1Rm for context-sensitive pre-inlining
+;
+;--- input.prof
+[_Z1Gm]:1000001:1000000
+ 1: 1000000
+ 2: 1 _Z1Rm:1
+ !CFGChecksum: 281479271677951
+[_Z1Gm:2 @ _Z1Rm]:1:1
+ 1: 1
+ !CFGChecksum: 281479271677951
+[_Z1Rm]:5000000:5000000
+ 1: 5000000
+ !CFGChecksum: 281479271677951
+[filler]:1000200:1000000
+ 1: 1000000
+ 2: 200
+ !CFGChecksum: 1
