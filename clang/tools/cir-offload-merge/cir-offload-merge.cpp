@@ -159,7 +159,9 @@ static int writeModuleToOutput(mlir::ModuleOp moduleOp,
   }
 
   // TODO: Support bytecode output.
-  moduleOp->print(outputFile->os());
+  mlir::OpPrintingFlags flags;
+  flags.enableDebugInfo(/*enable=*/true, /*prettyForm=*/false);
+  moduleOp->print(outputFile->os(), flags);
   outputFile->os() << '\n';
   outputFile->keep();
   return 0;
