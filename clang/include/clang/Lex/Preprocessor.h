@@ -39,6 +39,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/FunctionExtras.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/PointerUnion.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -1092,9 +1093,11 @@ private:
   /// imported.
   llvm::SmallSetVector<Module *, 2> AffectingClangModules;
 
-  /// The files that were found by \#embed or __has_embed, in the order they
-  /// were first encountered.
-  llvm::SmallSetVector<FileEntryRef, 2> EmbeddedFiles;
+  /// The files that were used in \c #embed, \c __has_embed, mapped to whether
+  /// or not the file's contents were read as part of \c #embed. These are
+  /// stored together, because it is common for \c __has_embed to be followed by
+  /// \c #embed of the same file.
+  llvm::SmallMapVector<FileEntryRef, bool, 2> EmbeddedFiles;
 
   /// The set of known macros exported from modules.
   llvm::UniquingSet<ModuleMacro> ModuleMacros;
@@ -1575,10 +1578,11 @@ public:
     return AffectingClangModules;
   }
 
-  /// Get the set of files that were found by \c #embed or \c __has_embed. These
+  /// Get the files that were used in \c #embed, \c __has_embed, mapped to
+  /// whether or not the file's contents were read as part of \c #embed. These
   /// affect the result of compilation, but are not considered source files in
   /// \c SourceManager.
-  const llvm::SmallSetVector<FileEntryRef, 2> &getEmbeddedFiles() const {
+  const llvm::SmallMapVector<FileEntryRef, bool, 2> &getEmbeddedFiles() const {
     return EmbeddedFiles;
   }
 
