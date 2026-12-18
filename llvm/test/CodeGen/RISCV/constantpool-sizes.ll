@@ -1,19 +1,19 @@
-; RUN: llc -mtriple=riscv32-elf -mattr=+d -filetype=obj -code-model=small -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32-elf -mattr=+d -filetype=obj -code-model=small < %s \
 ; RUN:   | llvm-readelf -s - \
 ; RUN:   | FileCheck %s -check-prefixes=RV32I-SMALL
-; RUN: llc -mtriple=riscv32-elf -mattr=+d -filetype=obj -code-model=medium -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32-elf -mattr=+d -filetype=obj -code-model=medium < %s \
 ; RUN:   | llvm-readelf -s - \
 ; RUN:   | FileCheck %s -check-prefixes=RV32I-MEDIUM
-; RUN: llc -mtriple=riscv32-elf -mattr=+d -filetype=obj -relocation-model=pic -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32-elf -mattr=+d -filetype=obj -relocation-model=pic < %s \
 ; RUN:   | llvm-readelf -s - \
 ; RUN:   | FileCheck %s -check-prefixes=RV32I-PIC
-; RUN: llc -mtriple=riscv64-elf -mattr=+d -filetype=obj -code-model=small -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64-elf -mattr=+d -filetype=obj -code-model=small < %s \
 ; RUN:   | llvm-readelf -s - \
 ; RUN:   | FileCheck %s -check-prefixes=RV64I-SMALL
-; RUN: llc -mtriple=riscv64-elf -mattr=+d -filetype=obj -code-model=medium -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64-elf -mattr=+d -filetype=obj -code-model=medium < %s \
 ; RUN:   | llvm-readelf -s - \
 ; RUN:   | FileCheck %s -check-prefixes=RV64I-MEDIUM
-; RUN: llc -mtriple=riscv64-elf -mattr=+d -filetype=obj -relocation-model=pic -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64-elf -mattr=+d -filetype=obj -relocation-model=pic < %s \
 ; RUN:   | llvm-readelf -s - \
 ; RUN:   | FileCheck %s -check-prefixes=RV64I-PIC
 

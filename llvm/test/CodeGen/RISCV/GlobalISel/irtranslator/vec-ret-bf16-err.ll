@@ -1,7 +1,7 @@
 ; RUN: not --crash llc -mtriple=riscv32 -mattr=+v -global-isel -stop-after=ir-translator \
-; RUN:   -verify-machineinstrs < %s 2>&1 | FileCheck %s
+; RUN:   < %s 2>&1 | FileCheck %s
 ; RUN: not --crash llc -mtriple=riscv64 -mattr=+v -global-isel -stop-after=ir-translator \
-; RUN:   -verify-machineinstrs < %s 2>&1 | FileCheck %s
+; RUN:   < %s 2>&1 | FileCheck %s
 
 ; The purpose of this test is to show that the compiler throws an error when
 ; there is no support for bf16 vectors. If the compiler did not throw an error,

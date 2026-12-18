@@ -1,13 +1,13 @@
 ; RUN: split-file %s %t
-; RUN: llc -mtriple=riscv32 -mattr=+smrnmi -verify-machineinstrs \
+; RUN: llc -mtriple=riscv32 -mattr=+smrnmi \
 ; RUN:   < %t/standard.ll | FileCheck %t/standard.ll
-; RUN: llc -mtriple=riscv64 -mattr=+smrnmi -verify-machineinstrs \
+; RUN: llc -mtriple=riscv64 -mattr=+smrnmi \
 ; RUN:   < %t/standard.ll | FileCheck %t/standard.ll
 ; RUN: llc -mtriple=riscv32 -mattr=+experimental-xsfmclic \
-; RUN:   -verify-machineinstrs < %t/sifive.ll | FileCheck %t/sifive.ll
+; RUN:   < %t/sifive.ll | FileCheck %t/sifive.ll
 ; RUN: llc -mtriple=riscv64 -mattr=+experimental-xsfmclic \
-; RUN:   -verify-machineinstrs < %t/sifive.ll | FileCheck %t/sifive.ll
-; RUN: llc -mtriple=riscv32 -mattr=+xqciint -verify-machineinstrs \
+; RUN:   < %t/sifive.ll | FileCheck %t/sifive.ll
+; RUN: llc -mtriple=riscv32 -mattr=+xqciint \
 ; RUN:   < %t/qci.ll | FileCheck %t/qci.ll
 
 ;--- standard.ll

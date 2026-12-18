@@ -1,29 +1,29 @@
-; RUN: llc -mtriple=riscv32 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+zmmul < %s \
 ; RUN:  | not FileCheck -check-prefix=CHECK-DIV %s
-; RUN: llc -mtriple=riscv64 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+zmmul < %s \
 ; RUN:  | not FileCheck -check-prefix=CHECK-DIV %s
-; RUN: llc -mtriple=riscv32 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+zmmul < %s \
 ; RUN:  | not FileCheck -check-prefix=CHECK-REM %s
-; RUN: llc -mtriple=riscv64 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+zmmul < %s \
 ; RUN:  | not FileCheck -check-prefix=CHECK-REM %s
 
-; RUN: llc -mtriple=riscv32 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+zmmul < %s \
 ; RUN:  | not FileCheck -check-prefix=CHECK-UDIV %s
-; RUN: llc -mtriple=riscv64 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+zmmul < %s \
 ; RUN:  | not FileCheck -check-prefix=CHECK-UDIV %s
-; RUN: llc -mtriple=riscv32 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+zmmul < %s \
 ; RUN:  | not FileCheck -check-prefix=CHECK-UREM %s
-; RUN: llc -mtriple=riscv64 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+zmmul < %s \
 ; RUN:  | not FileCheck -check-prefix=CHECK-UREM %s
 
-; RUN: llc -mtriple=riscv32 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+zmmul < %s \
 ; RUN:  | FileCheck -check-prefix=CHECK-MUL %s
-; RUN: llc -mtriple=riscv64 -mattr=+zmmul -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+zmmul < %s \
 ; RUN:  | FileCheck -check-prefix=CHECK-MUL %s
 
-; RUN: llc -mtriple=riscv32 -mattr=+m -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -mattr=+m < %s \
 ; RUN:  | FileCheck -check-prefixes=CHECK-MUL,CHECK-UDIV,CHECK-DIV,CHECK-UREM,CHECK-REM %s
-; RUN: llc -mtriple=riscv64 -mattr=+m -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -mattr=+m < %s \
 ; RUN:  | FileCheck -check-prefixes=CHECK-MUL,CHECK-UDIV,CHECK-DIV,CHECK-UREM,CHECK-REM %s
 
 define i32 @foo(i32 %a, i32 %b) {

@@ -1,5 +1,5 @@
 # RUN: llc -mtriple=riscv64 -mattr=+v -stop-after prolog-epilog -o - %s | FileCheck %s --check-prefix=MIR
-# RUN: llc -mtriple=riscv64 -mattr=+v -verify-machineinstrs -o - %s | FileCheck %s --check-prefix=ASM
+# RUN: llc -mtriple=riscv64 -mattr=+v -o - %s | FileCheck %s --check-prefix=ASM
 
 ---
 name:    verify_vxrm

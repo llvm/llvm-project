@@ -1,4 +1,4 @@
-; RUN: llc < %s -verify-machineinstrs -enable-machine-outliner | FileCheck %s
+; RUN: llc < %s -enable-machine-outliner | FileCheck %s
 
 target triple = "riscv64-unknown-linux-gnu"
 

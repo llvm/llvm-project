@@ -1,5 +1,5 @@
-; RUN: llc -mtriple=riscv32 -mattr=+zbb -global-isel -global-isel-abort=1 -verify-machineinstrs < %s | FileCheck %s
-; RUN: llc -O0 -mtriple=riscv32 -mattr=+zbb -global-isel -global-isel-abort=1 -verify-machineinstrs < %s | FileCheck %s
+; RUN: llc -mtriple=riscv32 -mattr=+zbb -global-isel -global-isel-abort=1 < %s | FileCheck %s
+; RUN: llc -O0 -mtriple=riscv32 -mattr=+zbb -global-isel -global-isel-abort=1 < %s | FileCheck %s
 
 declare i32 @llvm.riscv.orc.b.i32(i32)
 

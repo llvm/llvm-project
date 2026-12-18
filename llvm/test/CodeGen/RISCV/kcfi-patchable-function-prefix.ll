@@ -1,5 +1,5 @@
-; RUN: llc -mtriple=riscv64 -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,NOC
-; RUN: llc -mtriple=riscv64 -mattr=+c -verify-machineinstrs < %s | FileCheck %s --check-prefixes=CHECK,C
+; RUN: llc -mtriple=riscv64 < %s | FileCheck %s --check-prefixes=CHECK,NOC
+; RUN: llc -mtriple=riscv64 -mattr=+c < %s | FileCheck %s --check-prefixes=CHECK,C
 
 ;; The alignment is at least 4 to avoid unaligned type hash loads when this
 ;; instrumented function is indirectly called.

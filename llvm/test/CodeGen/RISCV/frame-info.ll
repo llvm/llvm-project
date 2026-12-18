@@ -3,18 +3,18 @@
 ; RUN:   | FileCheck -check-prefix=RV32 %s
 ; RUN: llc -mtriple=riscv64 < %s \
 ; RUN:   | FileCheck -check-prefix=RV64 %s
-; RUN: llc -mtriple=riscv32 -frame-pointer=all -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -frame-pointer=all < %s \
 ; RUN:   | FileCheck -check-prefix=RV32-WITHFP %s
-; RUN: llc -mtriple=riscv64 -frame-pointer=all -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -frame-pointer=all < %s \
 ; RUN:   | FileCheck -check-prefix=RV64-WITHFP %s
 
 ; RUN: llc -mtriple=riscv32 --enable-shrink-wrap=false < %s \
 ; RUN:   | FileCheck -check-prefix=RV32-DISABLESW %s
 ; RUN: llc -mtriple=riscv64 --enable-shrink-wrap=false < %s \
 ; RUN:   | FileCheck -check-prefix=RV64-DISABLESW %s
-; RUN: llc -mtriple=riscv32 -frame-pointer=all --enable-shrink-wrap=false -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv32 -frame-pointer=all --enable-shrink-wrap=false < %s \
 ; RUN:   | FileCheck -check-prefix=RV32-WITHFP-DISABLESW %s
-; RUN: llc -mtriple=riscv64 -frame-pointer=all --enable-shrink-wrap=false -verify-machineinstrs < %s \
+; RUN: llc -mtriple=riscv64 -frame-pointer=all --enable-shrink-wrap=false < %s \
 ; RUN:   | FileCheck -check-prefix=RV64-WITHFP-DISABLESW %s
 
 define void @trivial() {

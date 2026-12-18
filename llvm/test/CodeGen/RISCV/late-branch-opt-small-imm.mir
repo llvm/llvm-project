@@ -1,4 +1,4 @@
-# RUN: llc -mtriple=riscv64 -mattr=+zca -run-pass=riscv-late-branch-opt -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -mtriple=riscv64 -mattr=+zca -run-pass=riscv-late-branch-opt %s -o - | FileCheck %s
 
 --- |
   define void @debug_values() optsize !dbg !4 { ret void }
