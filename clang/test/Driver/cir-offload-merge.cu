@@ -66,3 +66,11 @@
 // RUN:   -c %s 2>&1 | FileCheck %s --check-prefix=ERR
 
 // ERR: error: '--clangir-offload-merge' only supports CUDA compilations for a single offload architecture without '-fgpu-rdc'
+
+// The flag is unused without -fclangir.
+// RUN: %clang -### --target=x86_64-unknown-linux-gnu --clangir-offload-merge \
+// RUN:   --offload-arch=sm_80 -nogpuinc -nogpulib -c %s 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=NO-CIR
+
+// NO-CIR: warning: argument unused during compilation: '--clangir-offload-merge'
+// NO-CIR-NOT: cir-offload-merge"
