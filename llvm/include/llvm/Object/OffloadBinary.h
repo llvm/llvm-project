@@ -172,8 +172,7 @@ public:
 
   StringRef getString(StringRef Key) const { return StringData.lookup(Key); }
 
-  /// \return true if the binary has an entry for \p Key, even if its value is
-  /// empty. getString() returns "" for both a missing and an empty entry.
+  /// Returns true if the binary has \p Key, even if its value is empty.
   bool hasString(StringRef Key) const { return StringData.contains(Key); }
 
   static bool classof(const Binary *V) { return V->isOffloadFile(); }
