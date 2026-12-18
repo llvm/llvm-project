@@ -1141,6 +1141,11 @@ static bool parseSemaArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
     res.setHermeticModuleFileOutput(true);
   }
 
+  // -fno-runtime-type-info
+  if (args.hasArg(clang::options::OPT_fno_runtime_type_info)) {
+    res.setRuntimeTypeInfo(false);
+  }
+
   // -module-suffix
   if (const auto *moduleSuffix =
           args.getLastArg(clang::options::OPT_module_suffix)) {
@@ -2211,6 +2216,7 @@ CompilerInvocation::getSemanticsCtx(
       .set_maxErrors(getMaxErrors())
       .set_warningsAreErrors(getWarnAsErr())
       .set_moduleFileSuffix(getModuleFileSuffix())
+      .set_runtimeTypeInfo(getRuntimeTypeInfo())
       .set_underscoring(getCodeGenOpts().Underscoring)
       .set_openAccDefaultNoneScalarsStrictDisableOption(
           clang::getDriverOptTable()

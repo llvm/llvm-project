@@ -61,6 +61,12 @@ public:
     return {m_addr_space, m_value};
   }
 
+  /// The address that GetSpaceAndValue returned \a space_and_value for.
+  static ProcessAddress CreateFromSpaceAndValue(
+      const std::pair<lldb::addr_space_t, lldb::addr_t> &space_and_value) {
+    return ProcessAddress(space_and_value.second, space_and_value.first);
+  }
+
   friend bool operator==(const ProcessAddress &lhs, const ProcessAddress &rhs) {
     return lhs.m_value == rhs.m_value && lhs.m_addr_space == rhs.m_addr_space &&
            lhs.m_tid == rhs.m_tid;
