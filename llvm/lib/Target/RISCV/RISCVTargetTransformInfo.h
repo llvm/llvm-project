@@ -293,7 +293,7 @@ public:
     return TLI->isLegalElementTypeForRVV(TLI->getValueType(DL, Ty));
   }
 
-  bool isLegalMaskedLoadStore(Type *DataType, Align Alignment) const {
+  bool isLegalMaskedLoadStore(Type *DataType) const {
     if (!ST->hasVInstructions())
       return false;
 
@@ -304,21 +304,22 @@ public:
       return false;
 
     EVT ElemType = DataTypeVT.getScalarType();
-    if (!ST->enableUnalignedVectorMem() && Alignment < ElemType.getStoreSize())
-      return false;
+    // No alignment check is needed here: lowerMaskedLoad and lowerMaskedStore
+    // can fall back to an equally sized byte vector, which only requires
+    // byte alignment. This fallback does not apply to gather/scatter.
 
     return TLI->isLegalElementTypeForRVV(ElemType);
   }
 
-  bool isLegalMaskedLoad(Type *DataType, Align Alignment,
+  bool isLegalMaskedLoad(Type *DataType, Align /*Alignment*/,
                          unsigned /*AddressSpace*/,
                          TTI::MaskKind /*MaskKind*/) const override {
-    return isLegalMaskedLoadStore(DataType, Alignment);
+    return isLegalMaskedLoadStore(DataType);
   }
-  bool isLegalMaskedStore(Type *DataType, Align Alignment,
+  bool isLegalMaskedStore(Type *DataType, Align /*Alignment*/,
                           unsigned /*AddressSpace*/,
                           TTI::MaskKind /*MaskKind*/) const override {
-    return isLegalMaskedLoadStore(DataType, Alignment);
+    return isLegalMaskedLoadStore(DataType);
   }
 
   bool isLegalMaskedGatherScatter(Type *DataType, Align Alignment) const {
@@ -375,9 +376,11 @@ public:
                                              DL);
   }
 
-  bool isLegalMaskedExpandLoad(Type *DataType, Align Alignment) const override;
+  bool isLegalMaskedExpandLoad(Type *DataType,
+                               Align /*Alignment*/) const override;
 
-  bool isLegalMaskedCompressStore(Type *DataTy, Align Alignment) const override;
+  bool isLegalMaskedCompressStore(Type *DataTy,
+                                  Align /*Alignment*/) const override;
 
   bool isLegalBroadcastLoad(Type *ElementTy,
                             ElementCount NumElements) const override;

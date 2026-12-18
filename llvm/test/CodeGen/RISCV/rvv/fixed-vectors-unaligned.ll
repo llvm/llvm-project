@@ -463,97 +463,19 @@ define void @mscatter_v2i32_align2(<2 x i32> %val, <2 x ptr> %ptrs, <2 x i1> %m)
 }
 
 define void @masked_load_v2i32_align1(ptr %a, <2 x i32> %m, ptr %res_ptr) nounwind {
-; RV32-SLOW-LABEL: masked_load_v2i32_align1:
-; RV32-SLOW:       # %bb.0:
-; RV32-SLOW-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
-; RV32-SLOW-NEXT:    vmseq.vi v8, v8, 0
-; RV32-SLOW-NEXT:    vsetvli zero, zero, e8, mf8, ta, ma
-; RV32-SLOW-NEXT:    vmv.x.s a2, v8
-; RV32-SLOW-NEXT:    andi a3, a2, 1
-; RV32-SLOW-NEXT:    # implicit-def: $v8
-; RV32-SLOW-NEXT:    beqz a3, .LBB8_2
-; RV32-SLOW-NEXT:  # %bb.1: # %cond.load
-; RV32-SLOW-NEXT:    lbu a3, 1(a0)
-; RV32-SLOW-NEXT:    lbu a4, 2(a0)
-; RV32-SLOW-NEXT:    lbu a5, 3(a0)
-; RV32-SLOW-NEXT:    lbu a6, 0(a0)
-; RV32-SLOW-NEXT:    slli a3, a3, 8
-; RV32-SLOW-NEXT:    slli a4, a4, 16
-; RV32-SLOW-NEXT:    slli a5, a5, 24
-; RV32-SLOW-NEXT:    or a3, a3, a6
-; RV32-SLOW-NEXT:    or a4, a5, a4
-; RV32-SLOW-NEXT:    or a3, a4, a3
-; RV32-SLOW-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
-; RV32-SLOW-NEXT:    vmv.s.x v8, a3
-; RV32-SLOW-NEXT:  .LBB8_2: # %else
-; RV32-SLOW-NEXT:    andi a2, a2, 2
-; RV32-SLOW-NEXT:    beqz a2, .LBB8_4
-; RV32-SLOW-NEXT:  # %bb.3: # %cond.load1
-; RV32-SLOW-NEXT:    lbu a2, 5(a0)
-; RV32-SLOW-NEXT:    lbu a3, 6(a0)
-; RV32-SLOW-NEXT:    lbu a4, 7(a0)
-; RV32-SLOW-NEXT:    lbu a0, 4(a0)
-; RV32-SLOW-NEXT:    slli a2, a2, 8
-; RV32-SLOW-NEXT:    slli a3, a3, 16
-; RV32-SLOW-NEXT:    slli a4, a4, 24
-; RV32-SLOW-NEXT:    or a0, a2, a0
-; RV32-SLOW-NEXT:    or a3, a4, a3
-; RV32-SLOW-NEXT:    or a0, a3, a0
-; RV32-SLOW-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
-; RV32-SLOW-NEXT:    vmv.s.x v9, a0
-; RV32-SLOW-NEXT:    vslideup.vi v8, v9, 1
-; RV32-SLOW-NEXT:    vse32.v v8, (a1)
-; RV32-SLOW-NEXT:    ret
-; RV32-SLOW-NEXT:  .LBB8_4:
-; RV32-SLOW-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
-; RV32-SLOW-NEXT:    vse32.v v8, (a1)
-; RV32-SLOW-NEXT:    ret
-;
-; RV64-SLOW-LABEL: masked_load_v2i32_align1:
-; RV64-SLOW:       # %bb.0:
-; RV64-SLOW-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
-; RV64-SLOW-NEXT:    vmseq.vi v8, v8, 0
-; RV64-SLOW-NEXT:    vsetvli zero, zero, e8, mf8, ta, ma
-; RV64-SLOW-NEXT:    vmv.x.s a2, v8
-; RV64-SLOW-NEXT:    andi a3, a2, 1
-; RV64-SLOW-NEXT:    # implicit-def: $v8
-; RV64-SLOW-NEXT:    beqz a3, .LBB8_2
-; RV64-SLOW-NEXT:  # %bb.1: # %cond.load
-; RV64-SLOW-NEXT:    lbu a3, 1(a0)
-; RV64-SLOW-NEXT:    lbu a4, 2(a0)
-; RV64-SLOW-NEXT:    lb a5, 3(a0)
-; RV64-SLOW-NEXT:    lbu a6, 0(a0)
-; RV64-SLOW-NEXT:    slli a3, a3, 8
-; RV64-SLOW-NEXT:    slli a4, a4, 16
-; RV64-SLOW-NEXT:    slli a5, a5, 24
-; RV64-SLOW-NEXT:    or a3, a3, a6
-; RV64-SLOW-NEXT:    or a4, a5, a4
-; RV64-SLOW-NEXT:    or a3, a4, a3
-; RV64-SLOW-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
-; RV64-SLOW-NEXT:    vmv.s.x v8, a3
-; RV64-SLOW-NEXT:  .LBB8_2: # %else
-; RV64-SLOW-NEXT:    andi a2, a2, 2
-; RV64-SLOW-NEXT:    beqz a2, .LBB8_4
-; RV64-SLOW-NEXT:  # %bb.3: # %cond.load1
-; RV64-SLOW-NEXT:    lbu a2, 5(a0)
-; RV64-SLOW-NEXT:    lbu a3, 6(a0)
-; RV64-SLOW-NEXT:    lb a4, 7(a0)
-; RV64-SLOW-NEXT:    lbu a0, 4(a0)
-; RV64-SLOW-NEXT:    slli a2, a2, 8
-; RV64-SLOW-NEXT:    slli a3, a3, 16
-; RV64-SLOW-NEXT:    slli a4, a4, 24
-; RV64-SLOW-NEXT:    or a0, a2, a0
-; RV64-SLOW-NEXT:    or a3, a4, a3
-; RV64-SLOW-NEXT:    or a0, a3, a0
-; RV64-SLOW-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
-; RV64-SLOW-NEXT:    vmv.s.x v9, a0
-; RV64-SLOW-NEXT:    vslideup.vi v8, v9, 1
-; RV64-SLOW-NEXT:    vse32.v v8, (a1)
-; RV64-SLOW-NEXT:    ret
-; RV64-SLOW-NEXT:  .LBB8_4:
-; RV64-SLOW-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
-; RV64-SLOW-NEXT:    vse32.v v8, (a1)
-; RV64-SLOW-NEXT:    ret
+; SLOW-LABEL: masked_load_v2i32_align1:
+; SLOW:       # %bb.0:
+; SLOW-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
+; SLOW-NEXT:    vmseq.vi v0, v8, 0
+; SLOW-NEXT:    vsetvli a2, zero, e32, mf2, ta, ma
+; SLOW-NEXT:    vmv.v.i v8, 0
+; SLOW-NEXT:    vmerge.vim v8, v8, -1, v0
+; SLOW-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; SLOW-NEXT:    vmsne.vi v0, v8, 0
+; SLOW-NEXT:    vle8.v v8, (a0), v0.t
+; SLOW-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
+; SLOW-NEXT:    vse32.v v8, (a1)
+; SLOW-NEXT:    ret
 ;
 ; FAST-LABEL: masked_load_v2i32_align1:
 ; FAST:       # %bb.0:
@@ -572,31 +494,13 @@ define void @masked_store_v2i32_align2(<2 x i32> %val, ptr %a, <2 x i32> %m) nou
 ; SLOW-LABEL: masked_store_v2i32_align2:
 ; SLOW:       # %bb.0:
 ; SLOW-NEXT:    vsetivli zero, 2, e32, mf2, ta, ma
-; SLOW-NEXT:    vmseq.vi v9, v9, 0
-; SLOW-NEXT:    vsetvli zero, zero, e8, mf8, ta, ma
-; SLOW-NEXT:    vmv.x.s a1, v9
-; SLOW-NEXT:    andi a2, a1, 1
-; SLOW-NEXT:    bnez a2, .LBB9_3
-; SLOW-NEXT:  # %bb.1: # %else
-; SLOW-NEXT:    andi a1, a1, 2
-; SLOW-NEXT:    bnez a1, .LBB9_4
-; SLOW-NEXT:  .LBB9_2: # %else2
-; SLOW-NEXT:    ret
-; SLOW-NEXT:  .LBB9_3: # %cond.store
-; SLOW-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
-; SLOW-NEXT:    vmv.x.s a2, v8
-; SLOW-NEXT:    srli a3, a2, 16
-; SLOW-NEXT:    sh a2, 0(a0)
-; SLOW-NEXT:    sh a3, 2(a0)
-; SLOW-NEXT:    andi a1, a1, 2
-; SLOW-NEXT:    beqz a1, .LBB9_2
-; SLOW-NEXT:  .LBB9_4: # %cond.store1
-; SLOW-NEXT:    vsetvli zero, zero, e32, mf2, ta, ma
-; SLOW-NEXT:    vslidedown.vi v8, v8, 1
-; SLOW-NEXT:    vmv.x.s a1, v8
-; SLOW-NEXT:    srli a2, a1, 16
-; SLOW-NEXT:    sh a1, 4(a0)
-; SLOW-NEXT:    sh a2, 6(a0)
+; SLOW-NEXT:    vmseq.vi v0, v9, 0
+; SLOW-NEXT:    vsetvli a1, zero, e32, mf2, ta, ma
+; SLOW-NEXT:    vmv.v.i v9, 0
+; SLOW-NEXT:    vmerge.vim v9, v9, -1, v0
+; SLOW-NEXT:    vsetivli zero, 8, e8, mf2, ta, ma
+; SLOW-NEXT:    vmsne.vi v0, v9, 0
+; SLOW-NEXT:    vse8.v v8, (a0), v0.t
 ; SLOW-NEXT:    ret
 ;
 ; FAST-LABEL: masked_store_v2i32_align2:

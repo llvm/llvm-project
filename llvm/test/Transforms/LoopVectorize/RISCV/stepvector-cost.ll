@@ -8,7 +8,9 @@
 ; COST: Cost of 0 for VF vscale x 2: EMIT vp<%6> = step-vector i32
 ; COST: Cost of 0 for VF vscale x 4: EMIT vp<%6> = step-vector i32
 
-; NOTE: All costs are invalid despite each individual operation having a valid cost.
+; NOTE: The store is accessed with a stride of 2, so it cannot be widened and the
+; loop is not vectorized. All costs are invalid despite each individual
+; operation having a valid cost.
 ; TODO: VPlan shows the step-vector instruction is not hoisted out of the loop.
 define void @pointer_induction_stepvector_cost(ptr %src.start, ptr %dst.start, ptr %src.end) {
 ; CHECK-LABEL: define void @pointer_induction_stepvector_cost(
@@ -20,7 +22,7 @@ define void @pointer_induction_stepvector_cost(ptr %src.start, ptr %dst.start, p
 ; CHECK-NEXT:    [[SRC:%.*]] = phi ptr [ [[SRC_NEXT:%.*]], %[[LOOP]] ], [ [[SRC_START]], %[[ENTRY]] ]
 ; CHECK-NEXT:    store i32 0, ptr [[DST]], align 2
 ; CHECK-NEXT:    [[SRC_NEXT]] = getelementptr i8, ptr [[SRC]], i64 4
-; CHECK-NEXT:    [[DST_NEXT]] = getelementptr i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    [[DST_NEXT]] = getelementptr i8, ptr [[DST]], i64 8
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp eq ptr [[SRC]], [[SRC_END]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[EXIT:.*]], label %[[LOOP]]
 ; CHECK:       [[EXIT]]:
@@ -34,7 +36,7 @@ loop:
   %src = phi ptr [ %src.next, %loop ], [ %src.start, %entry ]
   store i32 0, ptr %dst, align 2
   %src.next = getelementptr i8, ptr %src, i64 4
-  %dst.next = getelementptr i8, ptr %dst, i64 4
+  %dst.next = getelementptr i8, ptr %dst, i64 8
   %cmp = icmp eq ptr %src, %src.end
   br i1 %cmp, label %exit, label %loop
 
