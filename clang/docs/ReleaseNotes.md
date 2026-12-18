@@ -48,6 +48,12 @@ The previous behavior can be restored with `-Wno-error=unicode-whitespace`.
 Clang will stop accepting non-ascii whitespaces as token separators
 in a future version of Clang.
 
+- In C pointer fields, GNU `counted_by` and `sized_by` attributes and their
+  `_or_null` variants after a type specifier now apply to that type.
+  For example, Clang rejects `int __attribute__((counted_by(n))) *p`
+  because `int` is not a pointer. Write `int *__attribute__((counted_by(n))) p`
+  instead. Experimental late parsing is unchanged. (#GH241454)
+
 ### C++ Specific Potentially Breaking Changes
 
 - The `[[carries_dependency]]` attribute is no longer recognized, in any language

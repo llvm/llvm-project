@@ -194,17 +194,29 @@ struct on_nested_pointer_inner {
   struct size_known *__counted_by(count) *buf;
 };
 
-// In the declaration specifiers, the attribute applies to the top-level
-// pointer.
+typedef int *int_ptr;
+
+// Only an attribute before the type specifier moves to the top-level pointer.
 struct on_pointer_decl_spec_pos {
   int count;
   __counted_by(count) struct size_known *buf;
   const __counted_by(count) struct size_known *buf2;
-  // FIXME: After the type specifier, this should apply to the adjacent type,
-  // which isn't a pointer, and be rejected.
-  // See https://github.com/llvm/llvm-project/issues/241454.
+  int_ptr __counted_by(count) alias;
+  __counted_by(count) unsigned int *before;
+  // Late parsing still treats these as declaration attributes (#166411).
+  // immediate-error@+1{{'counted_by' only applies to pointers or C99 flexible array members}}
   struct size_known __counted_by(count) *buf3;
+  // immediate-error@+1{{'counted_by' only applies to pointers or C99 flexible array members}}
+  int __counted_by(count) *p, *r;
+  // immediate-error@+1{{'counted_by' only applies to pointers or C99 flexible array members}}
+  unsigned __counted_by(count) *q;
+  // immediate-error@+1{{'counted_by' only applies to pointers or C99 flexible array members}}
+  unsigned __counted_by(count) int *between;
+  // immediate-error@+1{{'counted_by' attribute on nested pointer type is not allowed}}
+  int_ptr __counted_by(count) *nested;
   __counted_by(count) struct size_known *(buf4);
+  // For a flexible array member this remains a declaration attribute.
+  int __counted_by(count) data[];
 };
 
 // The attribute only applies to fields.
