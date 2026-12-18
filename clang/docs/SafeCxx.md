@@ -180,8 +180,6 @@ parameter, and adding an outlives constraint.
   built-in array.
 - A borrow of a conditional expression (`^(c ? x : y)`) is not tracked to
   its operands.
-- The lifetime parameters of classes are not written to precompiled headers
-  or modules.
 - A user-defined `operator rel` is not supported in code generation;
   relocation is always bitwise.
 - Overflow checks other than division by zero are not implemented.

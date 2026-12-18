@@ -1491,7 +1491,7 @@ public:
 private:
   /// Safe C++: the lifetime parameters of each class declared with a
   /// lifetime-parameter-list, keyed by the canonical declaration of the class
-  /// or class template pattern. Not serialized.
+  /// or class template pattern. Written to AST files with the class.
   llvm::DenseMap<const CXXRecordDecl *, ArrayRef<const IdentifierInfo *>>
       SafeCxxClassLifetimeParams;
 
@@ -1515,7 +1515,8 @@ private:
       SafeCxxClassLifetimeVariance;
 
   /// Safe C++: the outlives-constraints written in the lifetime-parameter-list
-  /// of each class, keyed like SafeCxxClassLifetimeParams. Not serialized.
+  /// of each class, keyed like SafeCxxClassLifetimeParams, and written to AST
+  /// files with them.
   struct ClassLifetimeConstraints {
     ArrayRef<LifetimeConstraint> Lifetimes;
     ArrayRef<LifetimeTypeConstraint> Types;
@@ -1549,6 +1550,15 @@ public:
   /// Safe C++: record the lifetime parameters of class \p RD.
   void setClassLifetimeParams(const CXXRecordDecl *RD,
                               ArrayRef<const IdentifierInfo *> Names);
+
+  /// Safe C++: the lifetime-parameter-list written on a declaration of class
+  /// \p RD itself (not one it was instantiated from): its parameter names
+  /// and outlives-constraints. This is what an AST file stores for the
+  /// class. False if no declaration of \p RD has one.
+  bool getDeclaredClassLifetimes(
+      const CXXRecordDecl *RD, ArrayRef<const IdentifierInfo *> &Names,
+      ArrayRef<LifetimeConstraint> &Lifetimes,
+      ArrayRef<LifetimeTypeConstraint> &Types) const;
 
   /// Safe C++: the lifetime parameters of class \p RD, looking through
   /// template specializations and instantiated member classes to the

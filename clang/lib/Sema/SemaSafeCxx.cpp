@@ -364,10 +364,33 @@ public:
       return;
     }
     // Iterating over a built-in array stays within its bounds, so the
-    // pointer operations the loop is built from are not checked.
+    // pointer operations the loop is built from are not checked. The
+    // initialization of the loop variable from the element is: it may copy
+    // the element with a constructor that is not safe.
     visitIfPresent(S->getInit());
     visitIfPresent(S->getRangeStmt());
+    const VarDecl *Begin =
+        S->getBeginStmt() && S->getBeginStmt()->isSingleDecl()
+            ? dyn_cast<VarDecl>(S->getBeginStmt()->getSingleDecl())
+            : nullptr;
+    llvm::SaveAndRestore InArrayLoop(ArrayLoopBegin, Begin);
+    visitIfPresent(S->getLoopVarStmt());
+    ArrayLoopBegin = nullptr;
     visitIfPresent(S->getBody());
+  }
+
+  /// The '__begin' variable of the range-based for loop over a built-in
+  /// array whose loop variable is being visited.
+  const VarDecl *ArrayLoopBegin = nullptr;
+
+  /// Whether \p E is '*__begin' in such a loop: the element the loop is at,
+  /// which is within the array.
+  bool isArrayLoopElement(const UnaryOperator *E) const {
+    if (!ArrayLoopBegin)
+      return false;
+    const auto *DRE =
+        dyn_cast<DeclRefExpr>(E->getSubExpr()->IgnoreParenImpCasts());
+    return DRE && DRE->getDecl() == ArrayLoopBegin;
   }
 
   void VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *E) {
@@ -479,7 +502,7 @@ public:
     switch (E->getOpcode()) {
     case UO_Deref:
       // 'this' is not treated as a pointer dereference.
-      if (T->isPointerType() && !Exempt &&
+      if (T->isPointerType() && !Exempt && !isArrayLoopElement(E) &&
           !isa<CXXThisExpr>(E->getSubExpr()->IgnoreParenImpCasts()))
         found(E, UnsafeOpKind::PointerDeref);
       break;

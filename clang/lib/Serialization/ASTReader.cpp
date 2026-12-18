@@ -11032,6 +11032,21 @@ void ASTReader::finishPendingActions() {
   }
   PendingDefinitions.clear();
 
+  // Safe C++: record the lifetime-parameter-lists of the classes read.
+  for (PendingSafeCxxClassLifetimes &Pending :
+       std::exchange(PendingSafeCxxClassLifetimeLists, {})) {
+    ASTContext &Ctx = getContext();
+    ArrayRef<const IdentifierInfo *> Names;
+    ArrayRef<LifetimeConstraint> Lifetimes;
+    ArrayRef<LifetimeTypeConstraint> Types;
+    // Another declaration of the class may have recorded it already.
+    if (Ctx.getDeclaredClassLifetimes(Pending.Class, Names, Lifetimes, Types))
+      continue;
+    Ctx.setClassLifetimeParams(Pending.Class, Pending.Names);
+    Ctx.setClassLifetimeConstraints(Pending.Class, Pending.Lifetimes,
+                                    Pending.Types);
+  }
+
   for (auto [D, Previous] : PendingWarningForDuplicatedDefsInModuleUnits) {
     auto hasDefinitionImpl = [this](Decl *D, auto hasDefinitionImpl) {
       if (auto *VD = dyn_cast<VarDecl>(D))

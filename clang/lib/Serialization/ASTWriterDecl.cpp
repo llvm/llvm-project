@@ -1733,6 +1733,33 @@ void ASTDeclWriter::VisitCXXRecordDecl(CXXRecordDecl *D) {
   if (D->isCompleteDefinition())
     Record.AddDeclRef(Record.getASTContext().getCurrentKeyFunction(D));
 
+  // Safe C++: the class's lifetime-parameter-list. It belongs to the class,
+  // not to one declaration, so each declaration carries it.
+  ArrayRef<const IdentifierInfo *> LifetimeNames;
+  ArrayRef<LifetimeConstraint> LifetimeConstraints;
+  ArrayRef<LifetimeTypeConstraint> LifetimeTypeConstraints;
+  if (Record.getASTContext().getDeclaredClassLifetimes(
+          D, LifetimeNames, LifetimeConstraints, LifetimeTypeConstraints)) {
+    Record.push_back(true);
+    Record.push_back(LifetimeNames.size());
+    for (const IdentifierInfo *Name : LifetimeNames)
+      Record.AddIdentifierRef(Name);
+    Record.push_back(LifetimeConstraints.size());
+    for (const LifetimeConstraint &C : LifetimeConstraints) {
+      Record.push_back(C.Longer);
+      Record.push_back(C.Shorter);
+    }
+    Record.push_back(LifetimeTypeConstraints.size());
+    for (const LifetimeTypeConstraint &C : LifetimeTypeConstraints) {
+      Record.AddTypeRef(QualType(C.LongerType, 0));
+      Record.push_back(C.Longer);
+      Record.AddTypeRef(QualType(C.ShorterType, 0));
+      Record.push_back(C.Shorter);
+    }
+  } else {
+    Record.push_back(false);
+  }
+
   Code = serialization::DECL_CXX_RECORD;
 }
 

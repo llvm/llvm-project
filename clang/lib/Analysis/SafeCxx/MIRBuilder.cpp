@@ -136,6 +136,18 @@ private:
   /// so the payload stays borrowed while that borrow is in use, whichever
   /// branch matched.
   llvm::DenseSet<const AbstractConditionalOperator *> OrBindings;
+  /// The glvalue conditional operators, and whether their result is used to
+  /// change the object it names. The result is a borrow of the chosen
+  /// operand, not an address: the operand stays loaned while the result is
+  /// in use, so `^(c ? x : y)` keeps both x and y borrowed.
+  llvm::DenseMap<const AbstractConditionalOperator *, bool>
+      GlvalueConditionals;
+  /// The glvalue conditional operators whose result is only read, as a
+  /// value of a type that can carry lifetimes.
+  llvm::DenseSet<const AbstractConditionalOperator *> ReadConditionals;
+  /// Records \p E, if it is a glvalue conditional operator, and the
+  /// conditional operators among its arms.
+  void markGlvalueConditional(const Expr *E, bool Mutable);
   /// Locals whose StorageLive has been emitted.
   llvm::DenseSet<LocalId> Started;
 
@@ -265,9 +277,10 @@ LocalId Builder::conditionalResult(const AbstractConditionalOperator *CO) {
   auto It = ConditionalResults.find(CO);
   if (It != ConditionalResults.end())
     return It->second;
-  QualType T = OrBindings.count(CO) ? Ctx.getBorrowType(CO->getType())
-               : CO->isGLValue()    ? referenceTo(CO)
-                                    : CO->getType();
+  QualType T = OrBindings.count(CO) || GlvalueConditionals.count(CO)
+                   ? Ctx.getBorrowType(CO->getType())
+               : CO->isGLValue() ? referenceTo(CO)
+                                 : CO->getType();
   LocalId L = newTemp(T, CO);
   ConditionalResults[CO] = L;
   return L;
@@ -378,6 +391,23 @@ void Builder::findTwoPhaseBorrow(const CallExpr *CE) {
     TwoPhaseBorrows.insert(UO);
 }
 
+void Builder::markGlvalueConditional(const Expr *E, bool Mutable) {
+  llvm::SmallVector<const Expr *, 4> Work{E};
+  while (!Work.empty()) {
+    const auto *CO = dyn_cast_or_null<AbstractConditionalOperator>(
+        Work.pop_back_val()->IgnoreParens());
+    // A bit-field or an operand that isn't an object has no place to loan.
+    if (!CO || !CO->isGLValue() || CO->getObjectKind() != OK_Ordinary ||
+        CO->getType()->isFunctionType() || OrBindings.count(CO) ||
+        ReadConditionals.count(CO))
+      continue;
+    if (!GlvalueConditionals.try_emplace(CO, Mutable).second)
+      continue;
+    Work.push_back(CO->getTrueExpr());
+    Work.push_back(CO->getFalseExpr());
+  }
+}
+
 void Builder::prepareVar(const VarDecl *VD) {
   if (!VD->hasLocalStorage() || !VD->getInit())
     return;
@@ -450,6 +480,30 @@ void Builder::prepare(const Stmt *S) {
         prepareVar(VD);
     return;
   }
+
+  // How the result of a glvalue conditional operator is used decides the
+  // loan its arms take: reading it or borrowing it shared needs a shared
+  // loan, and any other use (a mutable borrow, an assignment, the object of
+  // a call) may change the operand. A parent is seen before its operands,
+  // so the first mark is the use's.
+  if (const auto *UO = dyn_cast<UnaryOperator>(S);
+      UO && (UO->getOpcode() == UO_Borrow || UO->getOpcode() == UO_BorrowConst))
+    markGlvalueConditional(UO->getSubExpr(), UO->getOpcode() == UO_Borrow);
+  else if (const auto *Load = dyn_cast<ImplicitCastExpr>(S);
+           Load && Load->getCastKind() == CK_LValueToRValue) {
+    // A value that carries lifetimes (a borrow read out of one of two
+    // variables) is not tied to the variable it was read from: such a read
+    // goes through the operand's address.
+    const auto *CO = dyn_cast<AbstractConditionalOperator>(
+        Load->getSubExpr()->IgnoreParens());
+    if (CO && CO->isGLValue() && !CO->getType()->isArithmeticType() &&
+        !CO->getType()->isEnumeralType())
+      ReadConditionals.insert(CO);
+    else
+      markGlvalueConditional(Load->getSubExpr(), /*Mutable=*/false);
+  }
+  else if (const auto *CO = dyn_cast<AbstractConditionalOperator>(S))
+    markGlvalueConditional(CO, !CO->getType().isConstQualified());
   if (const auto *RS = dyn_cast<ReturnStmt>(S)) {
     if (const Expr *RV = RS->getRetValue();
         RV && RV->isPRValue() && !FD->getReturnType()->isReferenceType())
@@ -649,6 +703,14 @@ void Builder::deliverArm(const Expr *E, const Value &V) {
     // The branch's expression is implicit; the loan is the binding's.
     RV.Origin = CO;
     emitAssign(Place(R), std::move(RV), CO->getExprLoc(), CO);
+  } else if (auto Marked = GlvalueConditionals.find(CO);
+             Marked != GlvalueConditionals.end()) {
+    Rvalue RV;
+    RV.K = Marked->second ? Rvalue::Borrow : Rvalue::SharedBorrow;
+    RV.P = toPlace(V, E);
+    RV.LoanRegion = B.newRegion();
+    RV.Origin = E;
+    emitAssign(Place(R), std::move(RV), E->getExprLoc(), E);
   } else if (CO->isGLValue())
     emitAssign(Place(R),
                [&] {

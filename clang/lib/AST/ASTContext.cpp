@@ -5159,6 +5159,22 @@ void ASTContext::setClassLifetimeConstraints(
       Lifetimes.copy(*this), Types.copy(*this)};
 }
 
+bool ASTContext::getDeclaredClassLifetimes(
+    const CXXRecordDecl *RD, ArrayRef<const IdentifierInfo *> &Names,
+    ArrayRef<LifetimeConstraint> &Lifetimes,
+    ArrayRef<LifetimeTypeConstraint> &Types) const {
+  auto It = SafeCxxClassLifetimeParams.find(RD->getCanonicalDecl());
+  if (It == SafeCxxClassLifetimeParams.end())
+    return false;
+  Names = It->second;
+  auto Constraints = SafeCxxClassLifetimeConstraints.find(RD->getCanonicalDecl());
+  if (Constraints != SafeCxxClassLifetimeConstraints.end()) {
+    Lifetimes = Constraints->second.Lifetimes;
+    Types = Constraints->second.Types;
+  }
+  return true;
+}
+
 const CXXRecordDecl *
 ASTContext::findClassLifetimeDecl(const CXXRecordDecl *RD) const {
   if (SafeCxxClassLifetimeParams.empty())

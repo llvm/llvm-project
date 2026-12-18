@@ -2338,6 +2338,29 @@ RedeclarableResult ASTDeclReader::VisitCXXRecordDeclImpl(CXXRecordDecl *D) {
       C.KeyFunctions[D] = KeyFn.getRawValue();
   }
 
+  // Safe C++: the class's lifetime-parameter-list. The context keys it by
+  // the canonical declaration, which is known once the declaration chains
+  // are complete.
+  if (Record.readBool()) {
+    ASTReader::PendingSafeCxxClassLifetimes Pending;
+    Pending.Class = D;
+    for (unsigned I = 0, N = Record.readInt(); I != N; ++I)
+      Pending.Names.push_back(Record.readIdentifier());
+    for (unsigned I = 0, N = Record.readInt(); I != N; ++I) {
+      unsigned Longer = Record.readInt();
+      unsigned Shorter = Record.readInt();
+      Pending.Lifetimes.push_back({Longer, Shorter});
+    }
+    for (unsigned I = 0, N = Record.readInt(); I != N; ++I) {
+      const Type *LongerType = Record.readType().getTypePtrOrNull();
+      unsigned Longer = Record.readInt();
+      const Type *ShorterType = Record.readType().getTypePtrOrNull();
+      unsigned Shorter = Record.readInt();
+      Pending.Types.push_back({LongerType, Longer, ShorterType, Shorter});
+    }
+    Reader.PendingSafeCxxClassLifetimeLists.push_back(std::move(Pending));
+  }
+
   return Redecl;
 }
 

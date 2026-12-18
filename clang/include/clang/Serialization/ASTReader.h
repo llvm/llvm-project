@@ -728,6 +728,16 @@ private:
   /// declarations that have not yet been linked to their definitions.
   llvm::SmallPtrSet<Decl *, 4> PendingDefinitions;
 
+  /// Safe C++: the lifetime-parameter-list read with a class declaration,
+  /// to be recorded in the context once declaration chains are complete.
+  struct PendingSafeCxxClassLifetimes {
+    CXXRecordDecl *Class = nullptr;
+    SmallVector<const IdentifierInfo *, 2> Names;
+    SmallVector<LifetimeConstraint, 2> Lifetimes;
+    SmallVector<LifetimeTypeConstraint, 2> Types;
+  };
+  SmallVector<PendingSafeCxxClassLifetimes, 4> PendingSafeCxxClassLifetimeLists;
+
   using PendingBodiesMap =
       llvm::MapVector<Decl *, uint64_t,
                       llvm::SmallDenseMap<Decl *, unsigned, 4>,
