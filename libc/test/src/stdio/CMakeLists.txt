@@ -466,27 +466,10 @@ add_libc_test(
     libc.src.stdio.puts
 )
 
-add_libc_test(
-  perror_internal_test
-  SUITE
-    libc-stdio-tests
-  SRCS
-    perror_internal_test.cpp
-  DEPENDS
-    libc.hdr.errno_macros
-    libc.hdr.types.size_t
-    libc.src.__support.CPP.algorithm
-    libc.src.__support.CPP.optional
-    libc.src.__support.CPP.string_view
-    libc.src.__support.CPP.stringstream
-    libc.src.__support.File.file_io_result
-    libc.src.stdio.perror_internal
-)
-
 set(perror_test_deps)
 set(perror_test_copts)
 if(LLVM_LIBC_FULL_BUILD AND
-    TARGET libc.src.stdio.generic.perror AND
+    TARGET libc.src.stdio.generic.perror_internal AND
     TARGET libc.src.__support.File.platform_file_hdr)
   list(APPEND perror_test_deps
     libc.hdr.errno_macros

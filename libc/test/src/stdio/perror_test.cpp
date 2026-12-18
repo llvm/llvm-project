@@ -178,6 +178,30 @@ TEST_F(LlvmLibcPerrorGenericTest, WriteErrorUpdatesErrnoAndStopsEarly) {
   EXPECT_EQ(fake_stderr.output(), string_view("ctx"));
 }
 
+TEST_F(LlvmLibcPerrorGenericTest, UnknownErrorExcludesEmbeddedNull) {
+  libc_errno = 9999;
+  LIBC_NAMESPACE::perror("op");
+  ASSERT_ERRNO_EQ(9999);
+  EXPECT_EQ(fake_stderr.output(), string_view("op: Unknown error 9999\n"));
+
+  fake_stderr.reset();
+  libc_errno = -1;
+  LIBC_NAMESPACE::perror(nullptr);
+  ASSERT_ERRNO_EQ(-1);
+  EXPECT_EQ(fake_stderr.output(), string_view("Unknown error -1\n"));
+}
+
+TEST_F(LlvmLibcPerrorGenericTest, WriteErrorReturnedEvenOnFullByteCount) {
+  constexpr string_view PREFIX = "ctx";
+  fake_stderr.inject_fault(0, {PREFIX.size(), EIO});
+
+  libc_errno = 0;
+  LIBC_NAMESPACE::perror(PREFIX.data());
+  ASSERT_ERRNO_EQ(EIO);
+  EXPECT_EQ(fake_stderr.writes(), size_t{1});
+  EXPECT_EQ(fake_stderr.output(), PREFIX);
+}
+
 TEST_F(LlvmLibcPerrorGenericTest,
        ShortWriteWithoutErrorStopsEarlyAndPreservesErrno) {
   constexpr size_t PARTIAL_WRITE_LEN = 2;

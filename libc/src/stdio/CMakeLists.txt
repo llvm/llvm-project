@@ -18,18 +18,6 @@ function(add_stdio_entrypoint_object name)
   endif()
 endfunction()
 
-add_header_library(
-  perror_internal
-  HDRS
-    perror_internal.h
-  DEPENDS
-    libc.src.__support.CPP.string_view
-    libc.src.__support.File.file_io_result
-    libc.src.__support.StringUtil.error_to_string
-    libc.src.__support.macros.attributes
-    libc.src.__support.macros.config
-)
-
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_OS})
   add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_OS})
 endif()
@@ -73,6 +61,38 @@ add_entrypoint_object(
     libc.src.__support.error_or
     libc.src.__support.libc_errno
     .fflush_internal
+)
+
+if(TARGET libc.src.stdio.${LIBC_TARGET_OS}.perror_internal)
+  add_object_library(
+    perror_internal
+    ALIAS
+    DEPENDS
+      .${LIBC_TARGET_OS}.perror_internal
+  )
+elseif(TARGET libc.src.stdio.generic.perror_internal)
+  add_object_library(
+    perror_internal
+    ALIAS
+    DEPENDS
+      .generic.perror_internal
+  )
+endif()
+
+add_entrypoint_object(
+  perror
+  SRCS
+    perror.cpp
+  HDRS
+    perror.h
+  DEPENDS
+    libc.src.__support.CPP.string_view
+    libc.src.__support.StringUtil.error_to_string
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
+    libc.src.errno.errno
+    .perror_internal
 )
 
 add_entrypoint_object(
@@ -400,7 +420,6 @@ add_stdio_entrypoint_object(freopen)
 add_stdio_entrypoint_object(fclose)
 add_stdio_entrypoint_object(fread_unlocked)
 add_stdio_entrypoint_object(fread)
-add_stdio_entrypoint_object(perror)
 add_stdio_entrypoint_object(puts)
 add_stdio_entrypoint_object(fputs)
 add_stdio_entrypoint_object(fwrite_unlocked)
