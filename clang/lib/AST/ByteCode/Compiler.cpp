@@ -4030,7 +4030,7 @@ bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
     // The handler statement has no type; the pointee's static type isn't known
     // for catch (...), but only the compiler reads this local.
     unsigned ExceptionPtrOffset = this->allocateLocalPrimitive(
-        Handler, PT_Ptr, /*IsConst=*/false, /*IsVolatile=*/false,
+        /*Source=*/nullptr, PT_Ptr, /*IsConst=*/false, /*IsVolatile=*/false,
         ScopeKind::Block, Ctx.getASTContext().VoidPtrTy.getTypePtr());
     bool ExceptionDtorMayThrow =
         CatchType.isNull() || CatchType.getNonReferenceType()->isRecordType();
@@ -4060,8 +4060,8 @@ bool Compiler<Emitter>::emitCatchHandlers(const CXXTryStmt *S,
           //   catch (B *&bp)  // bp refers to a B* copy of the D*.
           PrimType PointeeT = classifyPrim(Pointee);
           unsigned TmpOffset = allocateLocalPrimitive(
-              Handler, PointeeT, /*IsConst=*/true, /*IsVolatile=*/false,
-              ScopeKind::Block, Pointee.getTypePtr());
+              /*Source=*/nullptr, PointeeT, /*IsConst=*/true,
+              /*IsVolatile=*/false, ScopeKind::Block, Pointee.getTypePtr());
           if (!this->emitGetExceptionValue(PointeeT, S))
             return false;
           if (!this->emitSetLocal(PointeeT, TmpOffset, S))
