@@ -4,18 +4,12 @@
 declare i16 @llvm.sadd.sat.i16(i16, i16)
 define void @sadd_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 ; CHECK-LABEL: @sadd_args(
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i16> poison, i16 [[X0:%.*]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i16> [[TMP1]], i16 [[X1:%.*]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i16> @llvm.sadd.sat.v2i16(<2 x i16> [[TMP2]], <2 x i16> <i16 1, i16 2>)
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i16> [[TMP3]], i64 0
-; CHECK-NEXT:    store i16 [[TMP4]], ptr [[DST:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[DST]], i32 1
-; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i16> [[TMP3]], i64 1
-; CHECK-NEXT:    store i16 [[TMP5]], ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[DST]], i32 2
-; CHECK-NEXT:    store i16 [[X2:%.*]], ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[DST]], i32 3
-; CHECK-NEXT:    store i16 [[X3:%.*]], ptr [[P3]], align 2
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i16> poison, i16 [[X0:%.*]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i16> [[TMP1]], i16 [[X1:%.*]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i16> [[TMP2]], i16 [[X2:%.*]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i16> [[TMP3]], i16 [[X3:%.*]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = call <4 x i16> @llvm.sadd.sat.v4i16(<4 x i16> [[TMP4]], <4 x i16> <i16 1, i16 2, i16 0, i16 0>)
+; CHECK-NEXT:    store <4 x i16> [[TMP5]], ptr [[DST:%.*]], align 2
 ; CHECK-NEXT:    ret void
 ;
   %r0 = call i16 @llvm.sadd.sat.i16(i16 %x0, i16 1)
@@ -32,18 +26,12 @@ define void @sadd_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 declare i16 @llvm.uadd.sat.i16(i16, i16)
 define void @uadd_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 ; CHECK-LABEL: @uadd_args(
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i16> poison, i16 [[X0:%.*]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i16> [[TMP1]], i16 [[X1:%.*]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i16> @llvm.uadd.sat.v2i16(<2 x i16> [[TMP2]], <2 x i16> <i16 1, i16 2>)
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i16> [[TMP3]], i64 0
-; CHECK-NEXT:    store i16 [[TMP4]], ptr [[DST:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[DST]], i32 1
-; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i16> [[TMP3]], i64 1
-; CHECK-NEXT:    store i16 [[TMP5]], ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[DST]], i32 2
-; CHECK-NEXT:    store i16 [[X2:%.*]], ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[DST]], i32 3
-; CHECK-NEXT:    store i16 [[X3:%.*]], ptr [[P3]], align 2
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i16> poison, i16 [[X0:%.*]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i16> [[TMP1]], i16 [[X1:%.*]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i16> [[TMP2]], i16 [[X2:%.*]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i16> [[TMP3]], i16 [[X3:%.*]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = call <4 x i16> @llvm.uadd.sat.v4i16(<4 x i16> [[TMP4]], <4 x i16> <i16 1, i16 2, i16 0, i16 0>)
+; CHECK-NEXT:    store <4 x i16> [[TMP5]], ptr [[DST:%.*]], align 2
 ; CHECK-NEXT:    ret void
 ;
   %r0 = call i16 @llvm.uadd.sat.i16(i16 %x0, i16 1)
@@ -60,18 +48,12 @@ define void @uadd_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 declare i16 @llvm.ssub.sat.i16(i16, i16)
 define void @ssub_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 ; CHECK-LABEL: @ssub_args(
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i16> poison, i16 [[X0:%.*]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i16> [[TMP1]], i16 [[X1:%.*]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i16> @llvm.ssub.sat.v2i16(<2 x i16> [[TMP2]], <2 x i16> <i16 1, i16 2>)
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i16> [[TMP3]], i64 0
-; CHECK-NEXT:    store i16 [[TMP4]], ptr [[DST:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[DST]], i32 1
-; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i16> [[TMP3]], i64 1
-; CHECK-NEXT:    store i16 [[TMP5]], ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[DST]], i32 2
-; CHECK-NEXT:    store i16 [[X2:%.*]], ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[DST]], i32 3
-; CHECK-NEXT:    store i16 [[X3:%.*]], ptr [[P3]], align 2
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i16> poison, i16 [[X0:%.*]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i16> [[TMP1]], i16 [[X1:%.*]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i16> [[TMP2]], i16 [[X2:%.*]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i16> [[TMP3]], i16 [[X3:%.*]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = call <4 x i16> @llvm.ssub.sat.v4i16(<4 x i16> [[TMP4]], <4 x i16> <i16 1, i16 2, i16 0, i16 0>)
+; CHECK-NEXT:    store <4 x i16> [[TMP5]], ptr [[DST:%.*]], align 2
 ; CHECK-NEXT:    ret void
 ;
   %r0 = call i16 @llvm.ssub.sat.i16(i16 %x0, i16 1)
@@ -88,18 +70,12 @@ define void @ssub_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 declare i16 @llvm.usub.sat.i16(i16, i16)
 define void @usub_args(ptr %dst, i16 %x0, i16 %x1, i16 %x2, i16 %x3) {
 ; CHECK-LABEL: @usub_args(
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <2 x i16> poison, i16 [[X0:%.*]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i16> [[TMP1]], i16 [[X1:%.*]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x i16> @llvm.usub.sat.v2i16(<2 x i16> [[TMP2]], <2 x i16> <i16 1, i16 2>)
-; CHECK-NEXT:    [[TMP4:%.*]] = extractelement <2 x i16> [[TMP3]], i64 0
-; CHECK-NEXT:    store i16 [[TMP4]], ptr [[DST:%.*]], align 2
-; CHECK-NEXT:    [[P1:%.*]] = getelementptr i16, ptr [[DST]], i32 1
-; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i16> [[TMP3]], i64 1
-; CHECK-NEXT:    store i16 [[TMP5]], ptr [[P1]], align 2
-; CHECK-NEXT:    [[P2:%.*]] = getelementptr i16, ptr [[DST]], i32 2
-; CHECK-NEXT:    store i16 [[X2:%.*]], ptr [[P2]], align 2
-; CHECK-NEXT:    [[P3:%.*]] = getelementptr i16, ptr [[DST]], i32 3
-; CHECK-NEXT:    store i16 [[X3:%.*]], ptr [[P3]], align 2
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i16> poison, i16 [[X0:%.*]], i64 0
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i16> [[TMP1]], i16 [[X1:%.*]], i64 1
+; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i16> [[TMP2]], i16 [[X2:%.*]], i64 2
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i16> [[TMP3]], i16 [[X3:%.*]], i64 3
+; CHECK-NEXT:    [[TMP5:%.*]] = call <4 x i16> @llvm.usub.sat.v4i16(<4 x i16> [[TMP4]], <4 x i16> <i16 1, i16 2, i16 0, i16 0>)
+; CHECK-NEXT:    store <4 x i16> [[TMP5]], ptr [[DST:%.*]], align 2
 ; CHECK-NEXT:    ret void
 ;
   %r0 = call i16 @llvm.usub.sat.i16(i16 %x0, i16 1)
