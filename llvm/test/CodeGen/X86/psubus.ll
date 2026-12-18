@@ -253,6 +253,24 @@ vector.ph:
   ret <8 x i16> %res
 }
 
+; Lanes 0, 3, 4 and 7 are always 0, because x > 65535 is never true. They can't
+; be folded to usubsat(x, 0), which is x.
+define <8 x i16> @test2_zero_lanes(<8 x i16> %x) nounwind {
+; SSE-LABEL: test2_zero_lanes:
+; SSE:       # %bb.0:
+; SSE-NEXT:    psubusw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: test2_zero_lanes:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpsubusw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %c = icmp ugt <8 x i16> %x, <i16 -1, i16 4, i16 9, i16 -1, i16 -1, i16 4, i16 9, i16 -1>
+  %a = add <8 x i16> %x, <i16 0, i16 -5, i16 -10, i16 0, i16 0, i16 -5, i16 -10, i16 0>
+  %res = select <8 x i1> %c, <8 x i16> %a, <8 x i16> zeroinitializer
+  ret <8 x i16> %res
+}
+
 define <8 x i16> @test3(<8 x i16> %x, i16 zeroext %w) nounwind {
 ; SSE-LABEL: test3:
 ; SSE:       # %bb.0: # %vector.ph
