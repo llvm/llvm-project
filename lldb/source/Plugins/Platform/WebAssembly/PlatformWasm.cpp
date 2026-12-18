@@ -13,14 +13,13 @@
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Host/FileSystem.h"
+#include "lldb/Host/Host.h"
 #include "lldb/Host/ProcessLaunchInfo.h"
-#include "lldb/Host/common/TCPSocket.h"
 #include "lldb/Interpreter/OptionValueProperties.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Utility/Environment.h"
 #include "lldb/Utility/LLDBLog.h"
-#include "lldb/Utility/Listener.h"
 #include "lldb/Utility/Log.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/ErrorExtras.h"
@@ -168,99 +167,55 @@ Args PlatformWasm::MakeRuntimeCommand(llvm::StringRef runtime_path,
   return args;
 }
 
+llvm::Expected<PlatformGDBStubLauncher::LaunchConfig>
+PlatformWasm::GetLaunchConfig() {
+  LaunchConfig config;
+  config.process_plugin = wasm::ProcessWasm::GetPluginNameStatic().str();
+  // ProcessGDBRemote's connect retry covers a runtime's startup.
+  config.wait_for_listen = false;
+  // The runtime's output is the module's output.
+  config.output = Output::Terminal;
+  return config;
+}
+
+llvm::Error PlatformWasm::SetUpLaunch(const LaunchConfig &config,
+                                      ProcessLaunchInfo &launch_info,
+                                      Target *target, uint16_t port) {
+  const PluginProperties &properties = GetGlobalProperties();
+
+  FileSpec runtime = properties.GetRuntimePath();
+  FileSystem::Instance().ResolveExecutableLocation(runtime);
+  if (!FileSystem::Instance().Exists(runtime))
+    return llvm::createStringErrorV("WebAssembly runtime does not exist: {0}",
+                                    runtime.GetPath());
+
+  std::string module_path;
+  if (target)
+    if (ModuleSP exe_module_sp = target->GetExecutableModule())
+      module_path = exe_module_sp->GetFileSpec().GetPath();
+
+  Args args = MakeRuntimeCommand(
+      runtime.GetPath(), properties.GetRuntimeArgs(), properties.GetPortArg(),
+      port, properties.GetEnvArg(), launch_info.GetEnvironment(), module_path,
+      launch_info.GetArguments());
+  launch_info.SetArguments(args, true);
+  // The runtime itself runs with the host environment.
+  launch_info.GetEnvironment() = Host::GetEnvironment();
+  return llvm::Error::success();
+}
+
+PlatformSP PlatformWasm::CreateRemotePlatform() {
+  return std::make_shared<PlatformWasmRemoteGDBServer>();
+}
+
 lldb::ProcessSP PlatformWasm::DebugProcess(ProcessLaunchInfo &launch_info,
                                            Debugger &debugger, Target &target,
                                            Status &error) {
   if (m_remote_platform_sp)
     return m_remote_platform_sp->DebugProcess(launch_info, debugger, target,
                                               error);
-
-  Log *log = GetLog(LLDBLog::Platform);
-
-  const PluginProperties &properties = GetGlobalProperties();
-
-  FileSpec runtime = properties.GetRuntimePath();
-  FileSystem::Instance().ResolveExecutableLocation(runtime);
-
-  if (!FileSystem::Instance().Exists(runtime)) {
-    error = Status::FromErrorStringWithFormatv(
-        "WebAssembly runtime does not exist: {0}", runtime.GetPath());
-    return nullptr;
-  }
-
-  llvm::Expected<uint16_t> expected_port = TCPSocket::FindFreePort();
-  if (!expected_port) {
-    error = Status::FromError(expected_port.takeError());
-    return nullptr;
-  }
-  uint16_t port = *expected_port;
-
-  std::string module_path;
-  if (ModuleSP exe_module_sp = target.GetExecutableModule())
-    module_path = exe_module_sp->GetFileSpec().GetPath();
-
-  Args args = MakeRuntimeCommand(
-      runtime.GetPath(), properties.GetRuntimeArgs(), properties.GetPortArg(),
-      port, properties.GetEnvArg(), launch_info.GetEnvironment(), module_path,
-      launch_info.GetArguments());
-
-  launch_info.SetArguments(args, true);
-  launch_info.SetLaunchInSeparateProcessGroup(true);
-  // We're launching the Wasm runtime (a native host binary), not the target
-  // being debugged. Clear flags that don't apply to the runtime process.
-  launch_info.GetFlags().Clear(eLaunchFlagDebug | eLaunchFlagDisableASLR);
-  // The runtime itself runs with the host environment.
-  launch_info.GetEnvironment() = Host::GetEnvironment();
-
-  auto exit_code = std::make_shared<std::optional<int>>();
-  launch_info.SetMonitorProcessCallback(
-      [=](lldb::pid_t pid, int signal, int status) {
-        LLDB_LOG(
-            log,
-            "WebAssembly runtime exited: pid = {0}, signal = {1}, status = {2}",
-            pid, signal, status);
-        exit_code->emplace(status);
-      });
-
-  // This is automatically done for host platform in
-  // Target::FinalizeFileActions, but we're not a host platform.
-  llvm::Error Err = launch_info.SetUpPtyRedirection();
-  LLDB_LOG_ERROR(log, std::move(Err), "SetUpPtyRedirection failed: {0}");
-
-  LLDB_LOG(log, "{0}", GetArgRange(launch_info.GetArguments()));
-  error = Host::LaunchProcess(launch_info);
-  if (error.Fail())
-    return nullptr;
-
-  ProcessSP process_sp = target.CreateProcess(
-      launch_info.GetListener(), wasm::ProcessWasm::GetPluginNameStatic(),
-      nullptr, true);
-  if (!process_sp) {
-    error = Status::FromErrorString("failed to create WebAssembly process");
-    return nullptr;
-  }
-
-  process_sp->HijackProcessEvents(launch_info.GetHijackListener());
-
-  error = process_sp->ConnectRemote(
-      llvm::formatv("connect://localhost:{0}", port).str());
-  if (error.Fail()) {
-    // If we know the runtime has exited, that's a better error message than
-    // failing to connect.
-    if (*exit_code)
-      error = Status::FromError(llvm::joinErrors(
-          llvm::createStringErrorV(
-              "WebAssembly runtime exited with exit code {0}", **exit_code),
-          error.takeError()));
-
-    return nullptr;
-  }
-#ifndef _WIN32
-  if (launch_info.GetPTY().GetPrimaryFileDescriptor() !=
-      PseudoTerminal::invalid_fd)
-    process_sp->SetSTDIOPseudoTerminal(launch_info.GetPTY());
-#endif
-  return process_sp;
+  return PlatformGDBStubLauncher::DebugProcess(launch_info, debugger, target,
+                                               error);
 }
 
 Status PlatformWasm::ConnectRemote(Args &args) {
@@ -269,7 +224,7 @@ Status PlatformWasm::ConnectRemote(Args &args) {
         "can't connect to the host platform, always connected");
 
   if (!m_remote_platform_sp)
-    m_remote_platform_sp = PlatformSP(new PlatformWasmRemoteGDBServer());
+    m_remote_platform_sp = CreateRemotePlatform();
 
   return m_remote_platform_sp->ConnectRemote(args);
 }

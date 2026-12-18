@@ -9,14 +9,14 @@
 #ifndef LLDB_SOURCE_PLUGINS_PLATFORM_WEBASSEMBLY_PLATFORMWASM_H
 #define LLDB_SOURCE_PLUGINS_PLATFORM_WEBASSEMBLY_PLATFORMWASM_H
 
-#include "lldb/Host/Host.h"
-#include "lldb/Host/HostInfo.h"
-#include "lldb/Target/Platform.h"
-#include "lldb/Target/RemoteAwarePlatform.h"
+#include "Plugins/Platform/GDBStubLauncher/PlatformGDBStubLauncher.h"
 
 namespace lldb_private {
 
-class PlatformWasm : public RemoteAwarePlatform {
+/// Launches a WebAssembly runtime on the target's module and connects to the
+/// gdb stub it serves, or forwards to a remote Wasm platform after
+/// `platform connect`.
+class PlatformWasm : public PlatformGDBStubLauncher {
 public:
   static void Initialize();
   static void Terminate();
@@ -27,10 +27,6 @@ public:
   llvm::StringRef GetPluginName() override { return GetPluginNameStatic(); }
   llvm::StringRef GetDescription() override {
     return GetPluginDescriptionStatic();
-  }
-
-  UserIDResolver &GetUserIDResolver() override {
-    return HostInfo::GetUserIDResolver();
   }
 
   std::vector<ArchSpec>
@@ -55,8 +51,6 @@ public:
 
   Status ConnectRemote(Args &args) override;
 
-  void CalculateTrapHandlerSymbolNames() override {}
-
   MmapArgList GetMmapArgumentList(const ArchSpec &arch, lldb::addr_t addr,
                                   lldb::addr_t length, unsigned prot,
                                   unsigned flags, lldb::addr_t fd,
@@ -66,12 +60,20 @@ public:
   }
 
 protected:
-  static auto GetArgRange(const Args &args) {
-    return llvm::make_range(args.GetArgumentArrayRef().begin(),
-                            args.GetArgumentArrayRef().end());
-  }
+  PlatformWasm() : PlatformGDBStubLauncher(/*is_host=*/false) {}
 
-  PlatformWasm() : RemoteAwarePlatform(/*is_host=*/false) {}
+  /// Connect the wasm process plugin to the runtime's stub, with the runtime's
+  /// output on the debugged process's terminal.
+  llvm::Expected<LaunchConfig> GetLaunchConfig() override;
+
+  /// The runtime from the platform.plugin.wasm settings, run on the target's
+  /// module with the host environment.
+  llvm::Error SetUpLaunch(const LaunchConfig &config,
+                          ProcessLaunchInfo &launch_info, Target *target,
+                          uint16_t port) override;
+
+  /// A platform whose processes use the wasm process plugin.
+  lldb::PlatformSP CreateRemotePlatform() override;
 
 private:
   static lldb::PlatformSP CreateInstance(bool force, const ArchSpec *arch);
