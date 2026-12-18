@@ -190,6 +190,24 @@ multiclass ACE_TOP_RND<bits<8> Opc, string Opstr, DAGOperand Src2RC> {
                      "\t{$rc, $src3, $src2, $dst|$dst, $src2, $src3, $rc}"),
                  []>, EVEX, VVVV, T8, PS, EVEX_V512, EVEX_B, EVEX_RC;
   }
+
+  let usesCustomInserter = 1, hasNoSchedulingInfo = 1 in
+  def "P"#NAME#"trr"
+      : PseudoI<(outs),
+                (ins u8imm:$dst, Src2RC:$src1, VR512:$src2, i32u8imm:$rc),
+                [(!cast<Intrinsic>("int_x86_acev2_"#Opstr)
+                  timm:$dst, Src2RC:$src1, VR512:$src2, timm:$rc)]>;
+
+  let isPseudo = true, hasNoSchedulingInfo = 1, usesCustomInserter = 1,
+      Constraints = "$src1 = $dst", Uses = [MXCSR], mayRaiseFPException = 1 in
+  def "P"#NAME#"trrV"
+      : PseudoI<(outs TILE:$dst),
+                (ins GR16:$row, GR16:$col, TILE:$src1, Src2RC:$src2,
+                     VR512:$src3, i32u8imm:$rc),
+                [(set TILE:$dst,
+                  (!cast<Intrinsic>("int_x86_acev2_"#Opstr#"_internal")
+                   GR16:$row, GR16:$col, TILE:$src1, Src2RC:$src2, VR512:$src3,
+                   timm:$rc))]>;
 }
 
 // The row reads have no ACE-specific encoding - they are the AMX instructions
@@ -340,21 +358,4 @@ let Predicates = [HasACE_OP_FP16, In64BitMode] in {
 
 let Predicates = [HasACE_OP_FP32, In64BitMode] in {
   defm TOP1PS : ACE_TOP_RND<0x48, "top1ps", VR512>;
-
-  let usesCustomInserter = 1, hasNoSchedulingInfo = 1 in
-  def PTOP1PStrr
-      : PseudoI<(outs),
-                (ins u8imm:$dst, VR512:$src1, VR512:$src2, i32u8imm:$rc),
-                [(int_x86_acev2_top1ps timm:$dst,
-                  VR512:$src1, VR512:$src2, timm:$rc)]>;
-
-  let isPseudo = true, hasNoSchedulingInfo = 1, usesCustomInserter = 1,
-      Constraints = "$src1 = $dst", Uses = [MXCSR], mayRaiseFPException = 1 in
-  def PTOP1PStrrV
-      : PseudoI<(outs TILE:$dst),
-                (ins GR16:$row, GR16:$col, TILE:$src1, VR512:$src2, VR512:$src3,
-                     i32u8imm:$rc),
-                [(set TILE:$dst,
-                  (int_x86_acev2_top1ps_internal GR16:$row, GR16:$col,
-                   TILE:$src1, VR512:$src2, VR512:$src3, timm:$rc))]>;
 } // end HasACE_OP_FP32, In64BitMode
