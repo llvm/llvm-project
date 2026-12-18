@@ -26,7 +26,7 @@ define void @test1(ptr %arg, ptr %mem) nounwind {
 ; CHECK-NEXT:    #APP
 ; CHECK-NEXT:    #NO_APP
 ; CHECK-NEXT:  # %bb.2: # %end
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rax
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %r14
 ; CHECK-NEXT:    retq

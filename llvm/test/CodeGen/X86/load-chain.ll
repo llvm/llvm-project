@@ -16,7 +16,7 @@ define void @translate(ptr %ptr) nounwind {
 ; CHECK-NEXT:    callq maybe_mutate@PLT
 ; CHECK-NEXT:    orl $514, %ebp # imm = 0x202
 ; CHECK-NEXT:    movw %bp, (%rbx)
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rax
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    retq

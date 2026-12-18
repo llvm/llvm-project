@@ -187,7 +187,7 @@ define i1 @usubo_ult_cmp_dominates_i64(i64 %x, i64 %y, ptr %p, i1 %cond) nounwin
 ; CHECK-NEXT:  .LBB9_2: # %f
 ; CHECK-NEXT:    movl %ebp, %eax
 ; CHECK-NEXT:  .LBB9_3: # %f
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rcx
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %r14
 ; CHECK-NEXT:    popq %r15

@@ -55,7 +55,7 @@ define i128 @avgflooru_i128_multi_use(i128 %x, i128 %y) nounwind {
 ; CHECK-NEXT:    movzbl %al, %edx
 ; CHECK-NEXT:    shldq $63, %r15, %rdx
 ; CHECK-NEXT:    movq %r12, %rax
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rcx
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %r12
 ; CHECK-NEXT:    popq %r13

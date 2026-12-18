@@ -26,7 +26,7 @@
   ; CHECK-NEXT:  .Ltmp0:
   ; CHECK-NEXT:    movl (%r14), %eax
   ; CHECK-NEXT:    addl (%rbx), %eax
-  ; CHECK-NEXT:    addq $8, %rsp
+  ; CHECK-NEXT:    popq %rcx
   ; CHECK-NEXT:    .cfi_def_cfa_offset 24
   ; CHECK-NEXT:    popq %rbx
   ; CHECK-NEXT:    .cfi_def_cfa_offset 16

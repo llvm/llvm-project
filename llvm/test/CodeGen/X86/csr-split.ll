@@ -151,7 +151,7 @@ define dso_local ptr @test3(ptr nocapture %p1, i8 zeroext %p2) local_unnamed_add
 ; X64-NEXT:    movq %rax, (%r14)
 ; X64-NEXT:  .LBB2_2: # %land.end
 ; X64-NEXT:    movq %rbx, %rax
-; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rcx
 ; X64-NEXT:    .cfi_def_cfa_offset 24
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    .cfi_def_cfa_offset 16

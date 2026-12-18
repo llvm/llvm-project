@@ -883,7 +883,7 @@ define void @test_half_powi(half %a0, i32 %a1, ptr %p0) nounwind {
 ; X64-NEXT:    callq __truncsfhf2@PLT
 ; X64-NEXT:    pextrw $0, %xmm0, %eax
 ; X64-NEXT:    movw %ax, (%rbx)
-; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rax
 ; X64-NEXT:    popq %rbx
 ; X64-NEXT:    popq %rbp
 ; X64-NEXT:    retq

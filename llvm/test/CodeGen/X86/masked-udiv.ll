@@ -564,7 +564,7 @@ define <2 x i128> @udiv_v2i128(<2 x i128> %x, <2 x i128> %y, <2 x i1> %m) nounwi
 ; SSE2-NEXT:    movq %r12, 24(%rbx)
 ; SSE2-NEXT:    movq %r13, 16(%rbx)
 ; SSE2-NEXT:    movq %rbx, %rax
-; SSE2-NEXT:    addq $8, %rsp
+; SSE2-NEXT:    popq %rcx
 ; SSE2-NEXT:    popq %rbx
 ; SSE2-NEXT:    popq %r12
 ; SSE2-NEXT:    popq %r13
@@ -618,7 +618,7 @@ define <2 x i128> @udiv_v2i128(<2 x i128> %x, <2 x i128> %y, <2 x i1> %m) nounwi
 ; SSE42-NEXT:    movq %r15, 24(%rbx)
 ; SSE42-NEXT:    movq %r13, 16(%rbx)
 ; SSE42-NEXT:    movq %rbx, %rax
-; SSE42-NEXT:    addq $8, %rsp
+; SSE42-NEXT:    popq %rcx
 ; SSE42-NEXT:    popq %rbx
 ; SSE42-NEXT:    popq %r12
 ; SSE42-NEXT:    popq %r13
@@ -670,7 +670,7 @@ define <2 x i128> @udiv_v2i128(<2 x i128> %x, <2 x i128> %y, <2 x i1> %m) nounwi
 ; AVX2-NEXT:    movq %r13, 24(%rbx)
 ; AVX2-NEXT:    movq %r14, 16(%rbx)
 ; AVX2-NEXT:    movq %rbx, %rax
-; AVX2-NEXT:    addq $8, %rsp
+; AVX2-NEXT:    popq %rcx
 ; AVX2-NEXT:    popq %rbx
 ; AVX2-NEXT:    popq %r12
 ; AVX2-NEXT:    popq %r13

@@ -73,7 +73,7 @@ define void @call1(ptr%P1, ptr%P2) {
 ; x86_64-NEXT:    callq test@PLT
 ; x86_64-NEXT:    fstpt (%r14)
 ; x86_64-NEXT:    fstpt (%rbx)
-; x86_64-NEXT:    addq $8, %rsp
+; x86_64-NEXT:    popq %rax
 ; x86_64-NEXT:    .cfi_def_cfa_offset 24
 ; x86_64-NEXT:    popq %rbx
 ; x86_64-NEXT:    .cfi_def_cfa_offset 16
@@ -127,7 +127,7 @@ define void @call2(ptr%P1, ptr%P2) {
 ; x86_64-NEXT:    fxch %st(1)
 ; x86_64-NEXT:    fstpt (%r14)
 ; x86_64-NEXT:    fstpt (%rbx)
-; x86_64-NEXT:    addq $8, %rsp
+; x86_64-NEXT:    popq %rax
 ; x86_64-NEXT:    .cfi_def_cfa_offset 24
 ; x86_64-NEXT:    popq %rbx
 ; x86_64-NEXT:    .cfi_def_cfa_offset 16

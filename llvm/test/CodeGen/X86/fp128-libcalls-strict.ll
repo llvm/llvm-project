@@ -567,7 +567,7 @@ define i64 @cmp(i64 %a, i64 %b, fp128 %x, fp128 %y) #0 {
 ; ANDROID-NEXT:    testl %eax, %eax
 ; ANDROID-NEXT:    cmovneq %rbx, %r14
 ; ANDROID-NEXT:    movq %r14, %rax
-; ANDROID-NEXT:    addq $8, %rsp
+; ANDROID-NEXT:    popq %rcx
 ; ANDROID-NEXT:    popq %rbx
 ; ANDROID-NEXT:    popq %r14
 ; ANDROID-NEXT:    retq
@@ -583,7 +583,7 @@ define i64 @cmp(i64 %a, i64 %b, fp128 %x, fp128 %y) #0 {
 ; GNU-NEXT:    testl %eax, %eax
 ; GNU-NEXT:    cmovneq %rbx, %r14
 ; GNU-NEXT:    movq %r14, %rax
-; GNU-NEXT:    addq $8, %rsp
+; GNU-NEXT:    popq %rcx
 ; GNU-NEXT:    popq %rbx
 ; GNU-NEXT:    popq %r14
 ; GNU-NEXT:    retq
@@ -697,7 +697,7 @@ define i64 @cmps(i64 %a, i64 %b, fp128 %x, fp128 %y) #0 {
 ; ANDROID-NEXT:    testl %eax, %eax
 ; ANDROID-NEXT:    cmovneq %rbx, %r14
 ; ANDROID-NEXT:    movq %r14, %rax
-; ANDROID-NEXT:    addq $8, %rsp
+; ANDROID-NEXT:    popq %rcx
 ; ANDROID-NEXT:    popq %rbx
 ; ANDROID-NEXT:    popq %r14
 ; ANDROID-NEXT:    retq
@@ -713,7 +713,7 @@ define i64 @cmps(i64 %a, i64 %b, fp128 %x, fp128 %y) #0 {
 ; GNU-NEXT:    testl %eax, %eax
 ; GNU-NEXT:    cmovneq %rbx, %r14
 ; GNU-NEXT:    movq %r14, %rax
-; GNU-NEXT:    addq $8, %rsp
+; GNU-NEXT:    popq %rcx
 ; GNU-NEXT:    popq %rbx
 ; GNU-NEXT:    popq %r14
 ; GNU-NEXT:    retq

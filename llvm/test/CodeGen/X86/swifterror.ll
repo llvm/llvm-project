@@ -542,7 +542,7 @@ define void @foo_sret(ptr sret(%struct.S) %agg.result, i32 %val1, ptr swifterror
 ; CHECK-APPLE-NEXT:    movl %ebx, 4(%r14)
 ; CHECK-APPLE-NEXT:    movq %rax, %r12
 ; CHECK-APPLE-NEXT:    movq %r14, %rax
-; CHECK-APPLE-NEXT:    addq $8, %rsp
+; CHECK-APPLE-NEXT:    popq %rcx
 ; CHECK-APPLE-NEXT:    popq %rbx
 ; CHECK-APPLE-NEXT:    popq %r14
 ; CHECK-APPLE-NEXT:    retq

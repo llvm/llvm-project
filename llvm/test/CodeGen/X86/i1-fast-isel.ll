@@ -67,7 +67,7 @@ define i8 @test_indirect_all2(ptr %fptr, ptr %f, i1 %cond) nounwind {
 ; CHECK-NEXT:  .LBB3_2: # %exit2
 ; CHECK-NEXT:    movb $3, %al
 ; CHECK-NEXT:  .LBB3_3: # %exit2
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rcx
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    popq %rbp
 ; CHECK-NEXT:    retq

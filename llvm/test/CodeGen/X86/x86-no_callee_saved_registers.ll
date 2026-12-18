@@ -43,7 +43,7 @@ define void @test1() {
 ; CHECK-NEXT:    .cfi_offset %r15, -24
 ; CHECK-NEXT:    .cfi_offset %rbp, -16
 ; CHECK-NEXT:    callq external@PLT
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rax
 ; CHECK-NEXT:    .cfi_def_cfa_offset 56
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    .cfi_def_cfa_offset 48
@@ -87,7 +87,7 @@ define void @test2() {
 ; CHECK-NEXT:    .cfi_offset %r15, -24
 ; CHECK-NEXT:    .cfi_offset %rbp, -16
 ; CHECK-NEXT:    callq no_csr@PLT
-; CHECK-NEXT:    addq $8, %rsp
+; CHECK-NEXT:    popq %rax
 ; CHECK-NEXT:    .cfi_def_cfa_offset 56
 ; CHECK-NEXT:    popq %rbx
 ; CHECK-NEXT:    .cfi_def_cfa_offset 48
@@ -130,13 +130,13 @@ define i32 @test3() personality ptr undef {
 ; CHECK-O0-NEXT:    .cfi_offset %r14, -32
 ; CHECK-O0-NEXT:    .cfi_offset %r15, -24
 ; CHECK-O0-NEXT:    .cfi_offset %rbp, -16
-; CHECK-O0-NEXT:  .Ltmp0:
+; CHECK-O0-NEXT:  .Ltmp0: # EH_LABEL
 ; CHECK-O0-NEXT:    callq no_csr@PLT
-; CHECK-O0-NEXT:  .Ltmp1:
+; CHECK-O0-NEXT:  .Ltmp1: # EH_LABEL
 ; CHECK-O0-NEXT:    jmp .LBB3_1
 ; CHECK-O0-NEXT:  .LBB3_1: # %invoke.cont
 ; CHECK-O0-NEXT:    movl $1, %eax
-; CHECK-O0-NEXT:    addq $8, %rsp
+; CHECK-O0-NEXT:    popq %rcx
 ; CHECK-O0-NEXT:    .cfi_def_cfa_offset 56
 ; CHECK-O0-NEXT:    popq %rbx
 ; CHECK-O0-NEXT:    .cfi_def_cfa_offset 48
@@ -153,9 +153,9 @@ define i32 @test3() personality ptr undef {
 ; CHECK-O0-NEXT:    retq
 ; CHECK-O0-NEXT:  .LBB3_2: # %lpad
 ; CHECK-O0-NEXT:    .cfi_def_cfa_offset 64
-; CHECK-O0-NEXT:  .Ltmp2:
+; CHECK-O0-NEXT:  .Ltmp2: # EH_LABEL
 ; CHECK-O0-NEXT:    xorl %eax, %eax
-; CHECK-O0-NEXT:    addq $8, %rsp
+; CHECK-O0-NEXT:    popq %rcx
 ; CHECK-O0-NEXT:    .cfi_def_cfa_offset 56
 ; CHECK-O0-NEXT:    popq %rbx
 ; CHECK-O0-NEXT:    .cfi_def_cfa_offset 48
@@ -193,13 +193,13 @@ define i32 @test3() personality ptr undef {
 ; CHECK-O3-NEXT:    .cfi_offset %r14, -32
 ; CHECK-O3-NEXT:    .cfi_offset %r15, -24
 ; CHECK-O3-NEXT:    .cfi_offset %rbp, -16
-; CHECK-O3-NEXT:  .Ltmp0:
+; CHECK-O3-NEXT:  .Ltmp0: # EH_LABEL
 ; CHECK-O3-NEXT:    callq no_csr@PLT
-; CHECK-O3-NEXT:  .Ltmp1:
+; CHECK-O3-NEXT:  .Ltmp1: # EH_LABEL
 ; CHECK-O3-NEXT:  # %bb.1: # %invoke.cont
 ; CHECK-O3-NEXT:    movl $1, %eax
 ; CHECK-O3-NEXT:  .LBB3_2: # %invoke.cont
-; CHECK-O3-NEXT:    addq $8, %rsp
+; CHECK-O3-NEXT:    popq %rcx
 ; CHECK-O3-NEXT:    .cfi_def_cfa_offset 56
 ; CHECK-O3-NEXT:    popq %rbx
 ; CHECK-O3-NEXT:    .cfi_def_cfa_offset 48
@@ -216,7 +216,7 @@ define i32 @test3() personality ptr undef {
 ; CHECK-O3-NEXT:    retq
 ; CHECK-O3-NEXT:  .LBB3_3: # %lpad
 ; CHECK-O3-NEXT:    .cfi_def_cfa_offset 64
-; CHECK-O3-NEXT:  .Ltmp2:
+; CHECK-O3-NEXT:  .Ltmp2: # EH_LABEL
 ; CHECK-O3-NEXT:    xorl %eax, %eax
 ; CHECK-O3-NEXT:    jmp .LBB3_2
 entry:

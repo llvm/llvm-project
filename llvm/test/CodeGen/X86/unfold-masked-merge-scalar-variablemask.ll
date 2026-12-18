@@ -889,7 +889,7 @@ define i32 @in_multiuse_A(i32 %x, i32 %y, i32 %z, i32 %mask) nounwind {
 ; CHECK-NOBMI-NEXT:    callq use32@PLT
 ; CHECK-NOBMI-NEXT:    xorl %ebx, %ebp
 ; CHECK-NOBMI-NEXT:    movl %ebp, %eax
-; CHECK-NOBMI-NEXT:    addq $8, %rsp
+; CHECK-NOBMI-NEXT:    popq %rcx
 ; CHECK-NOBMI-NEXT:    popq %rbx
 ; CHECK-NOBMI-NEXT:    popq %rbp
 ; CHECK-NOBMI-NEXT:    retq
@@ -907,7 +907,7 @@ define i32 @in_multiuse_A(i32 %x, i32 %y, i32 %z, i32 %mask) nounwind {
 ; CHECK-BMI-NEXT:    callq use32@PLT
 ; CHECK-BMI-NEXT:    xorl %ebx, %ebp
 ; CHECK-BMI-NEXT:    movl %ebp, %eax
-; CHECK-BMI-NEXT:    addq $8, %rsp
+; CHECK-BMI-NEXT:    popq %rcx
 ; CHECK-BMI-NEXT:    popq %rbx
 ; CHECK-BMI-NEXT:    popq %rbp
 ; CHECK-BMI-NEXT:    retq
@@ -930,7 +930,7 @@ define i32 @in_multiuse_B(i32 %x, i32 %y, i32 %z, i32 %mask) nounwind {
 ; CHECK-NOBMI-NEXT:    callq use32@PLT
 ; CHECK-NOBMI-NEXT:    xorl %ebp, %ebx
 ; CHECK-NOBMI-NEXT:    movl %ebx, %eax
-; CHECK-NOBMI-NEXT:    addq $8, %rsp
+; CHECK-NOBMI-NEXT:    popq %rcx
 ; CHECK-NOBMI-NEXT:    popq %rbx
 ; CHECK-NOBMI-NEXT:    popq %rbp
 ; CHECK-NOBMI-NEXT:    retq
@@ -947,7 +947,7 @@ define i32 @in_multiuse_B(i32 %x, i32 %y, i32 %z, i32 %mask) nounwind {
 ; CHECK-BMI-NEXT:    callq use32@PLT
 ; CHECK-BMI-NEXT:    xorl %ebp, %ebx
 ; CHECK-BMI-NEXT:    movl %ebx, %eax
-; CHECK-BMI-NEXT:    addq $8, %rsp
+; CHECK-BMI-NEXT:    popq %rcx
 ; CHECK-BMI-NEXT:    popq %rbx
 ; CHECK-BMI-NEXT:    popq %rbp
 ; CHECK-BMI-NEXT:    retq

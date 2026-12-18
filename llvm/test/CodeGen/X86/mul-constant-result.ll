@@ -1078,7 +1078,7 @@ define i32 @foo() local_unnamed_addr #0 {
 ; X64-HSW-NEXT:    setne %cl
 ; X64-HSW-NEXT:    negl %ecx
 ; X64-HSW-NEXT:    movl %ecx, %eax
-; X64-HSW-NEXT:    addq $8, %rsp
+; X64-HSW-NEXT:    popq %rcx
 ; X64-HSW-NEXT:    .cfi_def_cfa_offset 40
 ; X64-HSW-NEXT:    popq %rbx
 ; X64-HSW-NEXT:    .cfi_def_cfa_offset 32

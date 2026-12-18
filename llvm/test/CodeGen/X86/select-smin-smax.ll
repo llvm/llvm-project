@@ -267,7 +267,7 @@ define i128 @test_i128_smax(i128 %a) nounwind {
 ; X86-BMI-NEXT:    movl %edx, 8(%eax)
 ; X86-BMI-NEXT:    movl %edi, 4(%eax)
 ; X86-BMI-NEXT:    movl %esi, (%eax)
-; X86-BMI-NEXT:    addl $4, %esp
+; X86-BMI-NEXT:    popl %ecx
 ; X86-BMI-NEXT:    popl %esi
 ; X86-BMI-NEXT:    popl %edi
 ; X86-BMI-NEXT:    retl $4
@@ -297,7 +297,7 @@ define i128 @test_i128_smax(i128 %a) nounwind {
 ; X86-NOBMI-NEXT:    movl %edi, 8(%eax)
 ; X86-NOBMI-NEXT:    movl %esi, 4(%eax)
 ; X86-NOBMI-NEXT:    movl %ecx, (%eax)
-; X86-NOBMI-NEXT:    addl $4, %esp
+; X86-NOBMI-NEXT:    popl %ecx
 ; X86-NOBMI-NEXT:    popl %esi
 ; X86-NOBMI-NEXT:    popl %edi
 ; X86-NOBMI-NEXT:    retl $4
@@ -334,7 +334,7 @@ define i128 @test_i128_smin(i128 %a) nounwind {
 ; X86-NEXT:    movl %edx, 8(%eax)
 ; X86-NEXT:    movl %edi, 4(%eax)
 ; X86-NEXT:    movl %esi, (%eax)
-; X86-NEXT:    addl $4, %esp
+; X86-NEXT:    popl %ecx
 ; X86-NEXT:    popl %esi
 ; X86-NEXT:    popl %edi
 ; X86-NEXT:    retl $4
