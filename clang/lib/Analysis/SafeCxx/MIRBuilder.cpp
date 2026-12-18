@@ -1106,7 +1106,11 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
   case UO_Borrow:
   case UO_BorrowConst: {
     Rvalue RV;
-    RV.K = UO->getOpcode() == UO_Borrow ? Rvalue::Borrow : Rvalue::SharedBorrow;
+    // '^' on a const operand gives a shared borrow.
+    bool Shared = UO->getOpcode() == UO_BorrowConst ||
+                  (UO->getType()->isBorrowType() &&
+                   UO->getType()->getPointeeType().isConstQualified());
+    RV.K = Shared ? Rvalue::SharedBorrow : Rvalue::Borrow;
     RV.TwoPhase = RV.K == Rvalue::Borrow && TwoPhaseBorrows.count(UO);
     RV.P = toPlace(lower(Sub), Sub);
     RV.LoanRegion = B.newRegion();

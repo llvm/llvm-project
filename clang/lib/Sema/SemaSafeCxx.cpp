@@ -1053,6 +1053,12 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
       Regions, [&](const safecxx::mir::BorrowConflict &C) {
         ++NumSafeCxxCheckErrors;
         std::string Accessed = safecxx::mir::describePlace(*MIR, C.AccessPlace);
+        if (C.ThroughSharedBorrow) {
+          Diag(C.Loc, diag::err_safecxx_change_through_shared_borrow)
+              << static_cast<unsigned>(C.Access) << Accessed.empty()
+              << Accessed;
+          return;
+        }
         const safecxx::mir::Loan &L = Regions.getLoans()[C.Loan];
         std::string Borrowed = safecxx::mir::describePlace(*MIR, L.P);
         if (C.Access == safecxx::mir::BorrowConflict::StorageDead)

@@ -42,13 +42,17 @@ struct BorrowConflict {
   AccessKind Access;
   Place AccessPlace;
   SourceLocation Loc;
-  /// The loan in scope that the access conflicts with.
+  /// The loan in scope that the access conflicts with. Unused when
+  /// ThroughSharedBorrow is set.
   LoanId Loan;
   /// A later use that keeps the loan in scope past the access, if found:
   /// the first use, on some path from the access, of a local whose value
   /// holds the borrow.
   SourceLocation UseLoc;
   std::optional<LocalId> UseLocal;
+  /// The access conflicts with no loan: it changes a place that is reached
+  /// through a shared borrow.
+  bool ThroughSharedBorrow = false;
 };
 
 /// Reports each access that conflicts with a loan in scope, once per loan.

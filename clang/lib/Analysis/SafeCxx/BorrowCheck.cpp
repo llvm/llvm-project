@@ -140,6 +140,71 @@ static bool isBehindSharedBorrow(const Body &B, const Place &P) {
   return false;
 }
 
+/// Whether \p L is a by-copy capture named in the body of a lambda whose call
+/// operator is const: the closure object is reached through a shared borrow
+/// there.
+static bool isCaptureOfConstClosure(const Body &B, const Local &L) {
+  if (L.K != Local::NonLocal || !L.Decl)
+    return false;
+  const auto *MD = dyn_cast_or_null<CXXMethodDecl>(B.Function);
+  if (!MD || !MD->isConst() || !MD->getParent()->isLambda())
+    return false;
+  for (const LambdaCapture &C : MD->getParent()->captures())
+    if (C.capturesVariable() && C.getCapturedVar() == L.Decl)
+      return C.getCaptureKind() == LCK_ByCopy;
+  return false;
+}
+
+/// Whether \p P may not be changed because it is reached through a shared
+/// borrow: a mutable borrow found behind a shared one gives no right to
+/// write, since the shared borrow may have copies. What a pointer or a
+/// reference refers to, and a mutable member, are outside this rule.
+static bool isImmutableThroughSharedBorrow(const Body &B, const Place &P) {
+  const Local &Root = B.Locals[P.Local];
+  QualType T = Root.Type;
+  bool Shared = isCaptureOfConstClosure(B, Root);
+  bool IsThis = Root.K == Local::Param && !Root.Decl;
+  for (const Projection &Proj : P.Projections) {
+    if (T.isNull())
+      return false;
+    switch (Proj.K) {
+    case Projection::Deref:
+      if (const auto *BT = T->getAs<BorrowType>()) {
+        if (BT->getPointeeType().isConstQualified())
+          Shared = true;
+        T = BT->getPointeeType();
+      } else if (T->isPointerType() || T->isReferenceType()) {
+        // The implicit object of a const member function is a shared borrow
+        // of it.
+        Shared = IsThis && T->isPointerType() &&
+                 T->getPointeeType().isConstQualified();
+        T = T->getPointeeType();
+      } else {
+        return false;
+      }
+      break;
+    case Projection::Field:
+      if (Proj.Member->isMutable())
+        Shared = false;
+      T = Proj.Member->getType();
+      break;
+    case Projection::Base:
+      return false;
+    case Projection::Index:
+    case Projection::ConstantIndex:
+      if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
+        T = AT->getElementType();
+      else if (const auto *ST = T->getAs<SafeCxxSliceType>())
+        T = ST->getElementType();
+      else
+        return false;
+      break;
+    }
+    IsThis = false;
+  }
+  return Shared;
+}
+
 namespace {
 class Checker {
 public:
@@ -191,6 +256,9 @@ private:
       add(BorrowConflict::Move, O.P, Depth::Deep, Loc);
   }
   void collect(const Statement &S);
+  /// Reports the collected accesses that change a place reached through a
+  /// shared borrow.
+  void checkMutability();
   void check(PointId P, std::optional<LoanId> Except = std::nullopt);
   void findUse(LoanId L, PointId From, bool IncludeFrom, BorrowConflict &C);
 };
@@ -275,6 +343,21 @@ void Checker::collect(const Statement &S) {
     break;
   case Statement::StorageLive:
     break;
+  }
+}
+
+void Checker::checkMutability() {
+  for (const Access &A : Accesses) {
+    if (A.Kind != BorrowConflict::Write &&
+        A.Kind != BorrowConflict::MutableBorrow &&
+        A.Kind != BorrowConflict::MutableAddress)
+      continue;
+    if (Reported.contains(A.Loc) || !isImmutableThroughSharedBorrow(B, *A.P))
+      continue;
+    Reported.insert(A.Loc);
+    BorrowConflict C{A.Kind, *A.P, A.Loc, 0, SourceLocation(), std::nullopt};
+    C.ThroughSharedBorrow = true;
+    Report(C);
   }
 }
 
@@ -370,6 +453,7 @@ void Checker::run() {
       activate(P);
       Accesses.clear();
       collect(Block.Statements[I]);
+      checkMutability();
       check(P);
     }
     PointId P = RI.point({BB, (unsigned)Block.Statements.size()});

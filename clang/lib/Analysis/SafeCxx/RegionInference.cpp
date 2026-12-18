@@ -183,6 +183,23 @@ collectClassPositions(const ASTContext &Ctx, const FunctionDecl *FD,
     Out.clear();
 }
 
+/// collectClassPositions for the parameter \p PVD of \p FD. The parameters
+/// of a closure whose call operator is not const have lifetimes of their
+/// own, as those of a Rust FnMut do: the call borrows the closure mutably,
+/// so a parameter with the closure's lifetime would make every argument
+/// outlive the closure, and one without it cannot be kept in a capture.
+static void
+collectParamClassPositions(const ASTContext &Ctx, const FunctionDecl *FD,
+                           const ParmVarDecl *PVD, size_t NumRegions,
+                           llvm::SmallVectorImpl<std::optional<unsigned>> &Out) {
+  Out.clear();
+  if (const auto *MD = dyn_cast_or_null<CXXMethodDecl>(FD);
+      MD && MD->getParent()->isLambda() && !MD->isConst())
+    return;
+  collectClassPositions(Ctx, FD, PVD->getType(),
+                        PVD->isExplicitObjectParameter(), NumRegions, Out);
+}
+
 static const FunctionLifetimeInfo *lifetimeInfoOf(const FunctionDecl *FD) {
   // A function whose declarator is still being parsed (a lambda in the
   // signature of another lambda) has no type yet.
@@ -660,9 +677,7 @@ void ConstraintBuilder::visitCall(const Statement &S) {
          ++I) {
       const ParmVarDecl *PVD = S.Callee->getParamDecl(I);
       llvm::SmallVector<std::optional<unsigned>, 4> Positions;
-      collectClassPositions(Ctx, S.Callee, PVD->getType(),
-                            PVD->isExplicitObjectParameter(),
-                            ParamArgs[I].size(), Positions);
+      collectParamClassPositions(Ctx, S.Callee, PVD, ParamArgs[I].size(), Positions);
       for (size_t K = 0; K < Positions.size(); ++K) {
         const LifetimeArg &A = ParamArgs[I][K];
         if (Positions[K] && *Positions[K] < ClassRegions.size() &&
@@ -722,9 +737,7 @@ void ConstraintBuilder::visitCall(const Statement &S) {
     ClassPositions.clear();
     if (S.Callee && I < S.Callee->getNumParams()) {
       const ParmVarDecl *PVD = S.Callee->getParamDecl(I);
-      collectClassPositions(Ctx, S.Callee, PVD->getType(),
-                            PVD->isExplicitObjectParameter(), Formal.size(),
-                            ClassPositions);
+      collectParamClassPositions(Ctx, S.Callee, PVD, Formal.size(), ClassPositions);
     }
     for (size_t K = 0; K < Formal.size() && K < Arg.size(); ++K) {
       std::optional<RegionId> R = MapAt(Formal[K], K);
@@ -1021,9 +1034,7 @@ void RegionInference::createUniversalRegions() {
           ParamArgs[Index].size() != L.Regions.size())
         continue;
       llvm::SmallVector<std::optional<unsigned>, 4> Positions;
-      collectClassPositions(Ctx, FD, PVD->getType(),
-                            PVD->isExplicitObjectParameter(), L.Regions.size(),
-                            Positions);
+      collectParamClassPositions(Ctx, FD, PVD, L.Regions.size(), Positions);
       for (size_t K = 0; K < L.Regions.size() && K < Positions.size(); ++K) {
         const LifetimeArg &A = ParamArgs[Index][K];
         if (Positions[K] && FirstClassParam + *Positions[K] < EndClassParam &&
@@ -1058,9 +1069,7 @@ void RegionInference::createUniversalRegions() {
       unsigned Index = PVD->getFunctionScopeIndex();
       if (HaveSlices && Index < ParamArgs.size())
         Args = ParamArgs[Index];
-      collectClassPositions(Ctx, FD, PVD->getType(),
-                            PVD->isExplicitObjectParameter(), L.Regions.size(),
-                            ClassPositions);
+      collectParamClassPositions(Ctx, FD, PVD, L.Regions.size(), ClassPositions);
     } else if (L.K == Local::Param) {
       IsThis = true;
     }

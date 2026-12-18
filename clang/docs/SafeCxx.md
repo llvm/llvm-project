@@ -70,9 +70,25 @@ auto longer/(a)(const std2::string^/a x, const std2::string^/a y) safe
   -> const std2::string^/a;
 ```
 
-The same elision rules as Rust's apply, so most functions need none. The
-checker runs on every function in a file under the feature, and only when
-the translation unit has no other errors.
+The same elision rules as Rust's apply, so most functions need none, with one
+exception: in a member function of an `impl` for a class with one lifetime
+parameter, an elided result has that class lifetime, which an `impl` has no
+way to name. The checker runs on every function in a file under the feature,
+and only when the translation unit has no other errors.
+
+A mutable borrow that is reached through a shared borrow gives no right to
+change what it refers to, since the shared borrow may have copies:
+
+```c++
+struct M/(a) { int^/a p; };
+void f(const M^ m) safe { *m->p = 1; }  // error
+```
+
+The same holds for the implicit object of a `const` member function and for
+the captures of a closure. A closure that changes something through a capture
+is therefore `mutable` and is called with `mut f(args)`; its parameters have
+lifetimes of their own, so an argument need not outlive the closure and
+cannot be kept in a capture.
 
 ## The standard library
 

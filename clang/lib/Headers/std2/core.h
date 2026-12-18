@@ -4312,12 +4312,12 @@ public:
   // borrowed mutably. f must be callable in a safe context.
   template<class F>
   void for_each(self^, F f) safe
-  requires requires(F g, const K^ k, V^ v) { requires safe(g(k, v)); }
+  requires requires(F g, const K^ k, V^ v) { requires safe(mut g(k, v)); }
   {
     size_type n = self.size();
     for (size_type i = 0; i < n; ++i) {
       entry_type^ e = ^(^self->entries_)[i];
-      f(^const e->key, ^e->value);
+      mut f(^const e->key, ^e->value);
     }
   }
 

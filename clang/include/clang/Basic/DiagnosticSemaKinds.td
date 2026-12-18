@@ -4282,6 +4282,10 @@ def err_safecxx_borrow_conflict : Error<
   "cannot %select{read|write to|relocate|borrow|mutably borrow|"
   "take a mutable address of|drop}0 %select{'%2'|a temporary}1 while it is "
   "%select{mutably borrowed|borrowed}3">;
+def err_safecxx_change_through_shared_borrow : Error<
+  "cannot %select{read|write to|relocate|borrow|mutably borrow|"
+  "take a mutable address of|drop}0 %select{'%2'|a temporary}1: it is "
+  "reached through a shared borrow">;
 def err_safecxx_borrow_out_of_scope : Error<
   "%select{'%1'|a temporary}0 goes out of scope while it is still borrowed">;
 def err_safecxx_lifetime_too_short : Error<
