@@ -1282,6 +1282,12 @@ public:
     llvm_unreachable("target must implement isUniform for Custom uniformity");
   }
 
+  virtual bool isProfitableGepRebase(Instruction *Inst, Type *LoadType,
+                                     Value *LoadPtr, bool VariableMask,
+                                     Align Alignment, uint64_t Stride) const {
+    return false;
+  }
+
 protected:
   // Obtain the minimum required size to hold the value (without the sign)
   // In case of a vector it returns the min required size for one element.

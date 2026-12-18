@@ -390,6 +390,12 @@ struct VPlanTransforms {
   static void expandMaskBeforeFirst(VPlan &Plan, VPCostContext &Ctx,
                                     VFRange &Range);
 
+  /// Gather addressing where the offset can be represented by a smaller type
+  /// can save on required Gather Instructions.
+  static void rebaseGatherGepIndex(VPlan &Plan, PredicatedScalarEvolution &PSE,
+                                   Loop &L, const TargetTransformInfo &TTI,
+                                   VFRange &Range, VPCostContext &Ctx);
+
   /// Remove dead recipes from \p Plan.
   static void removeDeadRecipes(VPlan &Plan);
 

@@ -1712,6 +1712,15 @@ bool TargetTransformInfo::isUniform(const Instruction *I,
   return TTIImpl->isUniform(I, UniformArgs);
 }
 
+bool TargetTransformInfo::isProfitableGepRebase(Instruction *Inst,
+                                                Type *LoadType, Value *LoadPtr,
+                                                bool VariableMask,
+                                                Align Alignment,
+                                                uint64_t Stride) const {
+  return TTIImpl->isProfitableGepRebase(Inst, LoadType, LoadPtr, VariableMask,
+                                        Alignment, Stride);
+}
+
 TargetTransformInfoImplBase::~TargetTransformInfoImplBase() = default;
 
 TargetIRAnalysis::TargetIRAnalysis() : TTICallback(&getDefaultTTI) {}

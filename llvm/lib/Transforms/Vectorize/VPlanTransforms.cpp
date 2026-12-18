@@ -41,6 +41,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Regex.h"
 #include "llvm/Support/TypeSize.h"
+#include "llvm/TargetParser/Triple.h"
 #include "llvm/Transforms/Utils/LoopUtils.h"
 
 using namespace llvm;
@@ -6468,6 +6469,116 @@ void VPlanTransforms::narrowInductionTruncates(VPlan &Plan, VFRange &Range,
       NarrowIV->insertBefore(HeaderVPBB->getFirstNonPhi());
       VPI.replaceAllUsesWith(NarrowIV);
       VPI.eraseFromParent();
+    }
+  }
+}
+
+void VPlanTransforms::rebaseGatherGepIndex(VPlan &Plan,
+                                           PredicatedScalarEvolution &PSE,
+                                           Loop &L,
+                                           const TargetTransformInfo &TTI,
+                                           VFRange &Range, VPCostContext &Ctx) {
+  if (!TTI.supportsScalableVectors() || !Range.Start.isScalable())
+    return;
+
+  VPRegionBlock *VectorLoop = Plan.getVectorLoopRegion();
+  for (VPBasicBlock *VPBB : VPBlockUtils::blocksOnly<VPBasicBlock>(
+           vp_depth_first_shallow(VectorLoop->getEntry()))) {
+    for (VPRecipeBase &R : make_early_inc_range(*VPBB)) {
+      auto *Load = dyn_cast<VPWidenLoadRecipe>(&R);
+      // Narrow offsets cannot reduce the number of gathers for 64-bit data.
+      if (!Load || Load->isConsecutive() ||
+          Load->getScalarType()->getScalarSizeInBits() > 32)
+        continue;
+
+      VPValue *Ptr = Load->getAddr();
+      Type *IndexTy = Plan.getDataLayout().getIndexType(Ptr->getScalarType());
+      if (!IndexTy->isIntegerTy(64))
+        continue;
+
+      const SCEV *Start;
+      const SCEVConstant *Step;
+      const SCEV *PtrSCEV = vputils::getSCEVExprForVPValue(Ptr, PSE, &L);
+      if (!match(PtrSCEV,
+                 m_scev_AffineAddRec(m_SCEV(Start), m_SCEVConstant(Step),
+                                     m_SpecificLoop(&L))) ||
+          Step->getAPInt().isZero() || !Step->getAPInt().isSignedIntN(32))
+        continue;
+
+      int64_t Stride = Step->getAPInt().getSExtValue();
+      std::optional<unsigned> MaxVScale =
+          getMaxVScale(*L.getHeader()->getParent());
+      if (!MaxVScale.has_value())
+        return;
+      Type *NewOffsetType = nullptr;
+      Type *I8Ty = Type::getInt8Ty(Plan.getContext());
+      auto FitsInSmallerInt = [&](ElementCount VF) -> bool {
+        // Check to ensure we can represent the offset with a smaller type.
+        std::array<int, 3> MaxLengths{INT8_MAX, INT16_MAX, INT32_MAX};
+        uint64_t MaxLane =
+            uint64_t(VF.getKnownMinValue() * MaxVScale.value() - 1);
+        uint64_t AbsStride = Stride > 0 ? Stride : -Stride;
+        for (unsigned I = 0; I < MaxLengths.size(); I++) {
+          uint64_t Limit =
+              Stride > 0 ? MaxLengths[I] : uint64_t(1) << ((I * 8) - 1);
+          if (MaxLane <= Limit / AbsStride) {
+            switch (I) {
+            case 0:
+              NewOffsetType = I8Ty;
+              return true;
+            case 1:
+              NewOffsetType = Type::getInt16Ty(Plan.getContext());
+              return true;
+            case 2:
+              NewOffsetType = Type::getInt32Ty(Plan.getContext());
+              return true;
+            };
+            return false;
+          }
+        }
+        return false;
+      };
+      if (!LoopVectorizationPlanner::getDecisionAndClampRange(FitsInSmallerInt,
+                                                              Range))
+        continue;
+
+      // Given the known information about the Gather, determine if its
+      // profitable to rebase
+      Instruction &I = Load->getIngredient();
+      auto IsProfitableTransformation = [&](ElementCount VF) -> bool {
+        Type *LoadType = VectorType::get(I.getAccessType(), VF);
+        bool IsProfitable = Ctx.TTI.isProfitableGepRebase(
+            &I, LoadType, Load->getUnderlyingValue(), Load->getMask(),
+            Load->getAlign(), Stride);
+        return IsProfitable;
+      };
+      if (!LoopVectorizationPlanner::getDecisionAndClampRange(
+              IsProfitableTransformation, Range))
+        continue;
+
+      VPBuilder Builder(&R);
+      VPValue *StartPtr =
+          VPSCEVExpander(Builder, *PSE.getSE(), R.getDebugLoc()).expand(Start);
+      VPValue *StrideInBytes = Plan.getOrAddLiveIn(Step->getValue());
+      VPValue *Index = Builder.createScalarZExtOrTrunc(
+          VectorLoop->getCanonicalIV(), IndexTy, R.getDebugLoc());
+      VPValue *Offset =
+          Builder.createOverflowingOp(Instruction::Mul, {Index, StrideInBytes});
+      // Do not transfer inbounds/no-wrap flags to the decomposed address:
+      // intermediate scalar bases need not be valid for masked-off lanes.
+      VPValue *Base = Builder.createPtrAdd(StartPtr, Offset, R.getDebugLoc());
+      // The unroller adds part * VF * stride to this scalar base.
+      VPValue *PartBase = Builder.createVectorPointer(
+          Base, I8Ty, StrideInBytes, GEPNoWrapFlags::none(), R.getDebugLoc());
+      VPValue *Lanes = Builder.createNaryOp(VPInstruction::StepVector, {},
+                                            NewOffsetType, {}, R.getDebugLoc());
+      VPValue *LaneOffsets = Builder.createOverflowingOp(
+          Instruction::Mul, {Lanes, Plan.getConstantInt(NewOffsetType, Stride,
+                                                        /*IsSigned=*/true)});
+      VPValue *NewPtr = Builder.insert(
+          new VPWidenGEPRecipe(I8Ty, {PartBase, LaneOffsets},
+                               GEPNoWrapFlags::none(), R.getDebugLoc()));
+      Load->setOperand(0, NewPtr);
     }
   }
 }

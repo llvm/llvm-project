@@ -2238,6 +2238,10 @@ public:
   LLVM_ABI bool isUniform(const Instruction *I,
                           const SmallBitVector &UniformArgs) const;
 
+  LLVM_ABI bool isProfitableGepRebase(Instruction *Inst, Type *LoadType,
+                                      Value *LoadPtr, bool VariableMask,
+                                      Align Alignment, uint64_t Stride) const;
+
 private:
   std::unique_ptr<const TargetTransformInfoImplBase> TTIImpl;
 };
