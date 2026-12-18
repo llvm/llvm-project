@@ -783,3 +783,23 @@ module @common_connector_range {
     rewrite with "rewriter"(%rootA, %rootB, %rootC : !pdl.operation, !pdl.operation, !pdl.operation)
   }
 }
+
+// -----
+
+// CHECK-LABEL: module @repeated_result_operand
+module @repeated_result_operand {
+  // Check that a result used for several operands requires those operands to
+  // be the same value.
+
+  // CHECK: func @matcher(%[[ROOT:.*]]: !pdl.operation)
+  // CHECK-DAG: %[[OPERAND0:.*]] = pdl_interp.get_operand 0 of %[[ROOT]]
+  // CHECK-DAG: %[[OPERAND1:.*]] = pdl_interp.get_operand 1 of %[[ROOT]]
+  // CHECK-DAG: pdl_interp.are_equal %[[OPERAND0]], %[[OPERAND1]] : !pdl.value
+  pdl.pattern : benefit(1) {
+    %types = types
+    %def = operation "test.def" -> (%types : !pdl.range<type>)
+    %result = result 0 of %def
+    %root = operation "test.add"(%result, %result : !pdl.value, !pdl.value)
+    rewrite %root with "rewriter"
+  }
+}

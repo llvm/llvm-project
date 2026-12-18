@@ -47,9 +47,10 @@ const ELFSyncStream &elf::operator<<(const ELFSyncStream &s,
 InputSection::InputSection(InputFile *file, StringRef name, uint32_t type,
                            uint64_t flags, uint32_t addralign, uint32_t entsize,
                            ArrayRef<uint8_t> data, Kind sectionKind)
-    : file(file), name(name), flags(flags), type(type), entsize(entsize),
-      sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
-      implicitAddends(0), content_(data.data()), size(data.size()) {
+    : file(file), size(data.size()), content_(data.data()), flags(flags),
+      type(type), sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
+      implicitAddends(0), compressed(0), folded(0), name(name),
+      entsize(entsize) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
   if ((sectionKind == Merge || sectionKind == EHFrame) &&
@@ -91,8 +92,7 @@ InputSection::InputSection(ObjFile &file, const ELF64LE::Shdr &hdr,
                        ? ArrayRef<uint8_t>(nullptr, hdr.sh_size)
                        : check(file.getSectionContents(hdr)),
                    sectionKind) {
-  link = hdr.sh_link;
-  info = hdr.sh_info;
+  shndx = &hdr - file.getELFShdrs().data();
   // We reject object files having insanely large alignments even though
   // they are allowed by the spec. I think 4GB is a reasonable limitation.
   // We might want to relax this in the future.
@@ -107,7 +107,7 @@ ObjFile *InputSection::getFile() const { return cast<ObjFile>(file); }
 size_t InputSection::getSize() const {
   if (auto *s = dyn_cast<SyntheticSection>(this))
     return s->getSize();
-  return size - bytesDropped;
+  return size;
 }
 
 template <class ELFT>
@@ -121,11 +121,17 @@ static void decompressAux(Ctx &ctx, const InputSection &sec,
     Err(ctx) << &sec << ": decompress failed: " << std::move(e);
 }
 
+// The bytes in the file of a section that is still compressed.
+static ArrayRef<uint8_t> compressedContent(const InputSection &sec) {
+  return {
+      sec.content_,
+      size_t(cast<ELFFileBase>(sec.file)->getELFShdrs()[sec.shndx].sh_size)};
+}
+
 void InputSection::decompress() const {
   Ctx &ctx = getCtx();
   uint8_t *buf = makeThreadLocalN<uint8_t>(size);
-  invokeELFT(decompressAux, ctx, *this, ArrayRef(content_, compressedSize), buf,
-             size);
+  invokeELFT(decompressAux, ctx, *this, compressedContent(*this), buf, size);
   content_ = buf;
   compressed = false;
 }
@@ -302,24 +308,52 @@ template <typename ELFT> void InputSection::parseCompressedHeader(Ctx &ctx) {
   }
 
   setAddralign(std::max<uint32_t>(hdr->ch_addralign, 1));
-  // SHF_ALLOC sections are read via content() and use jumpInstrMod/relaxAux,
-  // which overlap compressedSize. Decompress now.
+  // SHF_ALLOC sections are read via content(). Decompress now.
   if (flags & SHF_ALLOC) {
     uint8_t *buf = makeThreadLocalN<uint8_t>(hdr->ch_size);
     decompressAux<ELFT>(ctx, *this, content(), buf, hdr->ch_size);
     content_ = buf;
   } else {
     compressed = true;
-    compressedSize = size;
   }
   size = hdr->ch_size;
 }
 
+uint32_t InputSection::link() const {
+  return shndx ? cast<ELFFileBase>(file)->getELFShdrs()[shndx].sh_link : 0;
+}
+
+uint32_t InputSection::info() const {
+  return shndx ? cast<ELFFileBase>(file)->getELFShdrs()[shndx].sh_info : 0;
+}
+
+RelaxAux *InputSection::relaxAux() const {
+  if (!shndx)
+    return nullptr;
+  ObjFile *f = getFile();
+  return f->relaxAux.empty() ? nullptr : f->relaxAux[shndx];
+}
+
+void InputSection::setRelaxAux(RelaxAux *aux) {
+  assert(shndx);
+  ObjFile *f = getFile();
+  if (f->relaxAux.empty())
+    f->relaxAux.resize(f->getSections().size());
+  f->relaxAux[shndx] = aux;
+}
+
+ArrayRef<InputSection *> InputSection::dependentSections() const {
+  if (!shndx || getFile()->dependents.empty())
+    return {};
+  return getFile()->dependents[shndx];
+}
+
 InputSection *InputSection::getLinkOrderDep() const {
   assert(flags & SHF_LINK_ORDER);
-  if (!link)
+  uint32_t i = link();
+  if (!i)
     return nullptr;
-  return file->getSections()[link];
+  return file->getSections()[i];
 }
 
 // Find a symbol that encloses a given location.
@@ -441,7 +475,7 @@ InputSection *InputSection::getRelocatedSection() const {
   if (file->isInternal() || !isStaticRelSecType(type))
     return nullptr;
   ArrayRef<InputSection *> sections = file->getSections();
-  return sections[info];
+  return sections[info()];
 }
 
 template <class ELFT, class RelTy>
@@ -1345,8 +1379,7 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
   // If this is a compressed section, uncompress section contents directly
   // to the buffer.
   if (compressed) {
-    decompressAux<ELFT>(ctx, *this, ArrayRef(content_, compressedSize), buf,
-                        size);
+    decompressAux<ELFT>(ctx, *this, compressedContent(*this), buf, size);
     relocate<ELFT>(ctx, buf, buf + size);
     return;
   }
@@ -1360,7 +1393,8 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
 void InputSection::replace(InputSection *other) {
   p2align = std::max(p2align, other->p2align);
 
-  other->repl = repl;
+  other->folded = true;
+  other->keptSec = this;
   other->markDead();
 }
 

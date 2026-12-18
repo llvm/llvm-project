@@ -298,8 +298,9 @@ bool X86_64::deleteFallThruJmpInsn(InputSection &is,
   JmpInsnOpcode jInvert = invertJmpOpcode(jmpOpcodeB);
   if (jInvert == J_UNKNOWN)
     return false;
-  is.jumpInstrMod = make<JumpInstrMod>();
-  *is.jumpInstrMod = {rB.offset - 1, jInvert, 4};
+  auto *aux = make<RelaxAux>();
+  aux->jumpInstrMod = {rB.offset - 1, jInvert, 4};
+  is.setRelaxAux(aux);
   // Move R's values to rB except the offset.
   rB = {r.expr, r.type, rB.offset, r.addend, r.sym};
   // Cancel R
@@ -1505,9 +1506,9 @@ void X86_64::relocateAlloc(InputSection &sec, uint8_t *buf) const {
     const uint64_t val = sec.getRelocTargetVA(ctx, rel, secAddr + rel.offset);
     relocate(loc, rel, val);
   }
-  if (sec.jumpInstrMod) {
-    applyJumpInstrMod(buf + sec.jumpInstrMod->offset,
-                      sec.jumpInstrMod->original, sec.jumpInstrMod->size);
+  if (RelaxAux *aux = sec.relaxAux()) {
+    applyJumpInstrMod(buf + aux->jumpInstrMod.offset,
+                      aux->jumpInstrMod.original, aux->jumpInstrMod.size);
   }
 }
 
