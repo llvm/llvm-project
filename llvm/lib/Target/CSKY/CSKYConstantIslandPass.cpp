@@ -26,6 +26,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -55,7 +56,7 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "CSKY-constant-islands"
+#define DEBUG_TYPE "csky-constant-islands"
 
 STATISTIC(NumCPEs, "Number of constpool entries");
 STATISTIC(NumSplit, "Number of uncond branches inserted");
@@ -79,7 +80,7 @@ using ReverseIter = MachineBasicBlock::reverse_iterator;
 ///   CPE     - A constant pool entry that has been placed somewhere, which
 ///             tracks a list of users.
 
-class CSKYConstantIslands : public MachineFunctionPass {
+class CSKYConstantIslands {
   /// BasicBlockInfo - Information about the offset and size of a single
   /// basic block.
   struct BasicBlockInfo {
@@ -208,18 +209,7 @@ class CSKYConstantIslands : public MachineFunctionPass {
   unsigned createPICLabelUId() { return PICLabelUId++; }
 
 public:
-  static char ID;
-
-  CSKYConstantIslands() : MachineFunctionPass(ID) {}
-
-  StringRef getPassName() const override { return "CSKY Constant Islands"; }
-
-  bool runOnMachineFunction(MachineFunction &F) override;
-
-  MachineFunctionProperties getRequiredProperties() const override {
-    return MachineFunctionProperties().setNoVRegs();
-  }
-
+  bool run(MachineFunction &Mf);
   void doInitialPlacement(std::vector<MachineInstr *> &CPEMIs);
   CPEntry *findConstPoolEntry(unsigned CPI, const MachineInstr *CPEMI);
   Align getCPEAlign(const MachineInstr &CPEMI);
@@ -256,9 +246,25 @@ public:
   bool fixupConditionalBr(ImmBranch &Br);
   bool fixupUnconditionalBr(ImmBranch &Br);
 };
-} // end anonymous namespace
 
-char CSKYConstantIslands::ID = 0;
+class CSKYConstantIslandLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  CSKYConstantIslandLegacy() : MachineFunctionPass(ID) {}
+
+  StringRef getPassName() const override { return "CSKY Constant Islands"; }
+
+  bool runOnMachineFunction(MachineFunction &F) override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+char CSKYConstantIslandLegacy::ID = 0;
+
+} // end anonymous namespace
 
 bool CSKYConstantIslands::isOffsetInRange(unsigned UserOffset,
                                           unsigned TrialOffset,
@@ -277,7 +283,7 @@ LLVM_DUMP_METHOD void CSKYConstantIslands::dumpBBs() {
 }
 #endif
 
-bool CSKYConstantIslands::runOnMachineFunction(MachineFunction &Mf) {
+bool CSKYConstantIslands::run(MachineFunction &Mf) {
   MF = &Mf;
   MCP = Mf.getConstantPool();
   STI = &Mf.getSubtarget<CSKYSubtarget>();
@@ -1356,10 +1362,23 @@ bool CSKYConstantIslands::fixupConditionalBr(ImmBranch &Br) {
 }
 
 /// Returns a pass that converts branches to long branches.
-FunctionPass *llvm::createCSKYConstantIslandPass() {
-  return new CSKYConstantIslands();
+FunctionPass *llvm::createCSKYConstantIslandLegacyPass() {
+  return new CSKYConstantIslandLegacy();
 }
 
-INITIALIZE_PASS(CSKYConstantIslands, DEBUG_TYPE,
+INITIALIZE_PASS(CSKYConstantIslandLegacy, DEBUG_TYPE,
                 "CSKY constant island placement and branch shortening pass",
                 false, false)
+
+bool CSKYConstantIslandLegacy::runOnMachineFunction(MachineFunction &MF) {
+  return CSKYConstantIslands().run(MF);
+}
+
+PreservedAnalyses
+CSKYConstantIslandPass::run(MachineFunction &MF,
+                            MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
+  if (!CSKYConstantIslands().run(MF))
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses();
+}
