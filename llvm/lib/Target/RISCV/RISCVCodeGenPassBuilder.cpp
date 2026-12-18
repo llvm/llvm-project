@@ -57,6 +57,7 @@ public:
                                    const CGPassBuilderOption &Opts,
                                    PassInstrumentationCallbacks *PIC)
       : CodeGenPassBuilder(TM, Opts, PIC) {
+    Opt.MISchedPostRA = true;
     // Mirror RISCVPassConfig, which calls setEnableSinkAndFold with
     // -riscv-enable-sink-fold.
     Opt.EnableSinkAndFold = getTM().getCLOpts().enable_sink_fold;
