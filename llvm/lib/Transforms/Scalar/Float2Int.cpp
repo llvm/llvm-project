@@ -324,6 +324,18 @@ bool Float2IntPass::validateAndTransform(const DataLayout &DL) {
         continue;
 
       R = R.unionWith(SeenI->second);
+      // The ConstantFP operands of I are converted to the chosen integer type
+      // as well, so that type must be able to represent them. calcRange has
+      // already checked that they fit in MaxIntegerBW+1 bits.
+      for (Value *O : I->operands()) {
+        if (auto *CF = dyn_cast<ConstantFP>(O)) {
+          APSInt Int(MaxIntegerBW + 1, false);
+          bool Exact;
+          CF->getValueAPF().convertToInteger(Int, APFloat::rmNearestTiesToEven,
+                                             &Exact);
+          R = R.unionWith(ConstantRange(Int));
+        }
+      }
       // We need to ensure I has no users that have not been seen.
       // If it does, transformation would be illegal.
       //
