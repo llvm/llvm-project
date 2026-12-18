@@ -21,6 +21,7 @@
 #include "llvm/IR/User.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Transforms/Utils/UnrollLoop.h"
+#include <numeric>
 
 using namespace llvm;
 
@@ -310,7 +311,246 @@ InstructionCost HexagonTTIImpl::getShuffleCost(
     TTI::TargetCostKind CostKind, ArrayRef<int> Mask, int Index,
     VectorType *SubTp, ArrayRef<const Value *> Args, const Instruction *CtxI,
     TTI::VectorInstrContext VIC) const {
-  return 1;
+  // Only the scalar-SIMD path is refined here.  HVX and the configuration
+  // without scalar SIMD keep the flat cost of 1.  On the scalar-SIMD path a
+  // vector is a 32- or 64-bit GPR (pair) and a shuffle is whatever ALU op can
+  // rearrange those bytes:
+  //
+  //   * 2-lane types (v2i16, v2i32, v2f32): with only two lanes every
+  //     permutation is the identity, a same-register swap (combine(X.l,X.h);
+  //     S6_rol_i_p on the 64-bit pair), or a two-source combine -- one
+  //     instruction in all cases, so no mask inspection is needed.
+  //   * Wider types: whether a shuffle collapses to a single
+  //     S2_shuffe{b,h}/shuffo{b,h}/vtrune{w,o}{h,b}/packhl/bswap/combine
+  //     depends on the exact mask, so compare the byte-level MaskIdx against
+  //     the masks LowerVECTOR_SHUFFLE recognizes and charge that sequence.
+  //   * Types wider than 64 bits are illegal here and legalize into 64-bit
+  //     halves; they are costed slice by slice of the result.
+  //   * SK_Broadcast: one S2_vsplatr{b,h} / combine.
+  //
+  // Anything else is an arbitrary permutation with no single-instruction form
+  // and expands to a per-lane extract+insert chain.
+  if (!DstTy || DstTy->isScalableTy() || !ST.useScalarSIMD() ||
+      isHVXVectorType(DstTy))
+    return 1;
+
+  auto *FVTy = dyn_cast<FixedVectorType>(DstTy);
+  if (!FVTy)
+    return 1;
+
+  // A vector of pointers is shuffled exactly like a vector of integers of the
+  // pointer width; cost it as one.  Any other element type has no scalar-SIMD
+  // form (and MVT::getVT cannot represent it), so it takes the per-lane cost.
+  Type *ElemTy = FVTy->getElementType();
+  if (ElemTy->isPointerTy()) {
+    auto *IntTy = cast<VectorType>(getDataLayout().getIntPtrType(DstTy));
+    auto ToInt = [this](VectorType *Ty) -> VectorType * {
+      if (!Ty || !Ty->getElementType()->isPointerTy())
+        return Ty;
+      return cast<VectorType>(getDataLayout().getIntPtrType(Ty));
+    };
+    return getShuffleCost(Kind, IntTy, ToInt(SrcTy), CostKind, Mask, Index,
+                          ToInt(SubTp), Args, CtxI, VIC);
+  }
+  if (!ElemTy->isIntegerTy() && !ElemTy->isFloatingPointTy())
+    return getPerLaneShuffleCost(FVTy, CostKind);
+
+  MVT VT = MVT::getVT(FVTy, /*HandleUnknown=*/true);
+  unsigned NumElts = FVTy->getNumElements();
+  unsigned ElemBits = FVTy->getElementType()->getPrimitiveSizeInBits();
+
+  if (Kind == TTI::SK_Broadcast)
+    return 1;
+
+  // 2-lane types: every permutation (identity or swap) is one instruction.
+  if (NumElts == 2 &&
+      (VT == MVT::v2i16 || VT == MVT::v2i32 || VT == MVT::v2f32))
+    return 1;
+
+  // A wider-than-64-bit vector (e.g. v4i32/v4f32) is illegal on scalar-SIMD --
+  // the widest register is the 64-bit pair -- so it type-legalizes into 64-bit
+  // halves and the shuffle is carried out on those.  Cost it as the sum over
+  // each legal-width slice of the *result* of the work needed to build that
+  // slice, rather than treating the illegal wide type as one arbitrary
+  // permute.  (The generic ShuffleVectorInst cost path in
+  // TargetTransformInfoImpl.h reaches this with the original wide type via
+  // SK_PermuteSingleSrc, then separately charges the narrowing extract.)
+  if (ElemBits != 0 && NumElts * ElemBits > 64 && !Mask.empty() &&
+      (64 % ElemBits) == 0) {
+    unsigned LegalElts = 64 / ElemBits;
+    if (LegalElts >= 2 && (Mask.size() % LegalElts) == 0) {
+      auto *LegalTy = FixedVectorType::get(FVTy->getElementType(), LegalElts);
+      InstructionCost Cost = 0;
+      // Walk the result one legal register (LegalElts lanes) at a time.
+      for (unsigned Base = 0; Base < Mask.size(); Base += LegalElts) {
+        // Collect the distinct source legal-registers this slice reads.  A
+        // slice that reads at most two of them maps to a single-register
+        // permute/combine over those two inputs; classify it via a recursive
+        // getShuffleCost on the legal sub-type.  More than two inputs (only
+        // possible for >2-lane legal widths) has no single-instruction form,
+        // so fall back to the per-lane extract/insert cost for that slice.
+        SmallVector<int, 4> SrcRegs;
+        bool AllUndef = true;
+        for (unsigned I = 0; I != LegalElts; ++I) {
+          int M = Mask[Base + I];
+          if (M < 0)
+            continue;
+          AllUndef = false;
+          unsigned Reg = (unsigned)M / LegalElts;
+          if (!llvm::is_contained(SrcRegs, (int)Reg))
+            SrcRegs.push_back((int)Reg);
+        }
+        if (AllUndef)
+          continue; // Undefined slice is free.
+        if (SrcRegs.size() <= 2) {
+          // Build a two-input sub-mask: first referenced register -> lanes
+          // [0,LegalElts), second -> [LegalElts,2*LegalElts).
+          SmallVector<int, 4> SubMask;
+          for (unsigned I = 0; I != LegalElts; ++I) {
+            int M = Mask[Base + I];
+            if (M < 0) {
+              SubMask.push_back(-1);
+              continue;
+            }
+            unsigned Reg = (unsigned)M / LegalElts;
+            unsigned Lane = (unsigned)M % LegalElts;
+            unsigned Which = SrcRegs[0] == (int)Reg ? 0 : 1;
+            SubMask.push_back(Which * LegalElts + Lane);
+          }
+          Cost += getShuffleCost(TTI::SK_PermuteTwoSrc, LegalTy, LegalTy,
+                                 CostKind, SubMask, 0, nullptr);
+        } else {
+          for (unsigned I = 0; I != LegalElts; ++I) {
+            Cost += getVectorInstrCost(Instruction::ExtractElement, LegalTy,
+                                       CostKind, I, nullptr, nullptr,
+                                       TTI::VectorInstrContext::None);
+            Cost += getVectorInstrCost(Instruction::InsertElement, LegalTy,
+                                       CostKind, I, nullptr, nullptr,
+                                       TTI::VectorInstrContext::None);
+          }
+        }
+      }
+      return Cost;
+    }
+  }
+
+  // If a concrete mask is present, check it against the single-instruction
+  // patterns recognized by LowerVECTOR_SHUFFLE.  Compute the byte-level
+  // MaskIdx the same way that lowering does.
+  if (!Mask.empty()) {
+    unsigned ElemBytes = FVTy->getElementType()->getPrimitiveSizeInBits() / 8;
+    if (ElemBytes != 0 && Mask.size() * ElemBytes <= 8) {
+      uint64_t MaskIdx = 0;
+      uint64_t MaskUnd = 0;
+      SmallVector<int, 8> ByteMask;
+      for (int M : Mask) {
+        if (M < 0) {
+          for (unsigned j = 0; j != ElemBytes; ++j)
+            ByteMask.push_back(-1);
+        } else {
+          for (unsigned j = 0; j != ElemBytes; ++j)
+            ByteMask.push_back(M * ElemBytes + j);
+        }
+      }
+      for (unsigned i = 0, e = ByteMask.size(); i != e; ++i) {
+        // Undef byte positions (encoded as -1 when building ByteMask) match
+        // any pattern byte: record them in MaskUnd and set the same 0xFF
+        // wildcard in MaskIdx.  Keying off the original < 0 signal rather than
+        // re-deriving undef from a 0xFF byte value avoids misclassifying a
+        // real source-byte index that happens to be 0xFF (reachable only for
+        // very wide sources, but a latent cost misclassification either way).
+        if (ByteMask[i] < 0) {
+          uint64_t UndefByte = 0xFFULL;
+          MaskUnd |= UndefByte << (8 * i);
+          MaskIdx |= UndefByte << (8 * i);
+        } else {
+          uint64_t M = (uint64_t)(unsigned char)ByteMask[i];
+          MaskIdx |= M << (8 * i);
+        }
+      }
+      // MaskIdx values recognized by LowerVECTOR_SHUFFLE, with the actual
+      // instruction count for each one.  Most masks collapse to a single ALU
+      // op (cost 1), but a few need a small fixed prefix -- for example
+      // bswap64 needs a per-half swiz plus a combine, and the vtrune "Concat01"
+      // masks need an operand-order combine before the truncate.  Kept in
+      // sync with HexagonISelLowering.cpp (LowerVECTOR_SHUFFLE).
+      struct MaskCost {
+        uint64_t Mask;
+        unsigned Cost;
+      };
+      static const MaskCost MaskCost4[] = {
+          {0x03020100ULL, 1}, // identity
+          {0x00010203ULL, 1}, // bswap (single S2_swiz)
+          {0x06040200ULL, 1},
+          {0x07050301ULL, 1}, // vtrunehb/vtrunohb (Concat10)
+          // Concat01 forms consume the two source i32s in reversed order, so
+          // an extra combine(src0,src1) is required before the truncate.
+          {0x02000604ULL, 2},
+          {0x03010705ULL, 2}, // vtrunehb/vtrunohb (Concat01)
+          {0x01000302ULL, 1}, // v2i16 swap  (A2_combine_lh)
+          {0x01000706ULL, 1},
+          {0x05040302ULL, 1}, // v2i16 halfword picks
+      };
+      static const MaskCost MaskCost8[] = {
+          {0x0706050403020100ULL, 1}, // identity
+          // bswap64 has no direct 64-bit instruction; it lowers to a per-half
+          // S2_swiz on each i32 plus a combine to swap the halves (3 ops,
+          // dual-issued into 2 packets, so cost 3 is the tighter upper bound).
+          {0x0001020304050607ULL, 3}, // bswap64
+          {0x0d0c050409080100ULL, 1}, // shuffeh
+          {0x0f0e07060b0a0302ULL, 1}, // shuffoh
+          {0x0d0c090805040100ULL, 1}, // vtrunewh
+          {0x0f0e0b0a07060302ULL, 1}, // vtrunowh
+          {0x0706030205040100ULL, 1}, // packhl
+          {0x0e060c040a020800ULL, 1}, // shuffeb
+          {0x0f070d050b030901ULL, 1}, // shuffob
+          {0x0302010007060504ULL, 1}, // v2i32/v2f32 swap <1,0>   (S6_rol_i_p)
+          {0x0B0A090803020100ULL, 1}, // v2i32/v2f32 pick <0,2>   (COMBINE)
+          {0x0F0E0D0C07060504ULL, 1}, // v2i32/v2f32 pick <1,3>   (COMBINE)
+      };
+      ArrayRef<MaskCost> Table = (ByteMask.size() == 4)
+                                     ? ArrayRef<MaskCost>(MaskCost4)
+                                     : ArrayRef<MaskCost>(MaskCost8);
+      for (const MaskCost &MC : Table) {
+        if (MaskIdx == (MC.Mask | MaskUnd))
+          return MC.Cost;
+      }
+    }
+  }
+
+  // A v4i16 (or v4f16) legalizes into a single 64-bit register pair whose
+  // four halfwords are independently addressable through combine(X.l, X.h)
+  // variants.  Any permutation of those halfwords is therefore at most
+  // three combines (build the two i32 halves, then combine the pair), plus a
+  // per-lane extractu on some masks, so four is an upper bound.  Use that
+  // instead of the per-lane extract/insert chain, which is about ten times
+  // too high for these shapes.
+  if (NumElts == 4 && (VT == MVT::v4i16 || FVTy->getElementType()->isHalfTy()))
+    return 4;
+
+  // Fallback: model the shuffle as NumElts extract-element + insert-element
+  // pairs, mirroring the generic per-lane expansion the default lowering
+  // uses when no single-instruction pattern matches.  Use existing
+  // getVectorInstrCost so the fallback matches the per-lane cost the rest of
+  // the target reports.
+  return getPerLaneShuffleCost(FVTy, CostKind);
+}
+
+InstructionCost
+HexagonTTIImpl::getPerLaneShuffleCost(FixedVectorType *VecTy,
+                                      TTI::TargetCostKind CostKind) const {
+  // Model the shuffle as one extract-element and one insert-element per lane,
+  // the generic expansion when no single-instruction pattern matches.  Use
+  // getVectorInstrCost so this agrees with the per-lane cost the rest of the
+  // target reports.
+  InstructionCost Cost = 0;
+  for (unsigned I = 0, E = VecTy->getNumElements(); I != E; ++I) {
+    Cost += getVectorInstrCost(Instruction::ExtractElement, VecTy, CostKind, I,
+                               nullptr, nullptr, TTI::VectorInstrContext::None);
+    Cost += getVectorInstrCost(Instruction::InsertElement, VecTy, CostKind, I,
+                               nullptr, nullptr, TTI::VectorInstrContext::None);
+  }
+  return Cost;
 }
 
 InstructionCost HexagonTTIImpl::getInterleavedMemoryOpCost(
@@ -322,7 +562,69 @@ InstructionCost HexagonTTIImpl::getInterleavedMemoryOpCost(
                                              Alignment, AddressSpace,
                                              CostKind,
                                              UseMaskForCond, UseMaskForGaps);
-  return getMemoryOpCost(Opcode, VecTy, Alignment, AddressSpace, CostKind);
+  InstructionCost Cost =
+      getMemoryOpCost(Opcode, VecTy, Alignment, AddressSpace, CostKind);
+
+  // On the scalar-SIMD path there is no strided/deinterleaving memory op: an
+  // interleaved access has to be built from individual scalar loads that are
+  // then shuffled into lanes with combine / vtrunewh / insert.  Charging only
+  // the plain contiguous load cost (as the HVX path can, since it has real
+  // deinterleave instructions) understates a factor-N group by that
+  // lane-assembly work.
+  //
+  // How much it understates by depends on the element width, and the split
+  // below follows the ISA rather than any particular workload:
+  //
+  //   * i32/f32 elements: the group's members are 64-bit register pairs after
+  //     type legalization, so extracting member M is an EXTRACT_VECTOR_ELT
+  //     from each half fed into one COMBINE -- a register-to-register op that
+  //     LowerVECTOR_SHUFFLE already recognizes.  Price it with the
+  //     ISA-derived getShuffleCost, mirroring the permute-then-extract
+  //     decomposition TargetTransformInfoImpl.h itself uses for a
+  //     non-contiguous shufflevector.
+  //   * Narrower elements (i16, i8): there is no sub-word deinterleave, so
+  //     each member must be repacked lane by lane out of scalar loads -- a
+  //     pick-lane op per element plus a high-half insert for each pair, i.e.
+  //     Factor * ((NumElts - 1) + NumElts / 2) on top of the loads (see the
+  //     per-member note in the else branch below).  Using the register-level
+  //     shuffle cost here instead would model a permute of values already in
+  //     registers and miss the repacking entirely.
+  if (!useHVX() && ST.useScalarSIMD() && Factor > 1 &&
+      CostKind == TTI::TCK_RecipThroughput) {
+    if (auto *VTy = dyn_cast<FixedVectorType>(VecTy)) {
+      unsigned NumElts = VTy->getNumElements();
+      Type *ElemTy = VTy->getElementType();
+      bool IsWordDeinterleave =
+          NumElts % Factor == 0 &&
+          (ElemTy->isIntegerTy(32) || ElemTy->isFloatTy());
+      if (IsWordDeinterleave) {
+        unsigned NumSubElts = NumElts / Factor;
+        auto *SubVTy = FixedVectorType::get(ElemTy, NumSubElts);
+        for (unsigned M = 0; M != Factor; ++M) {
+          SmallVector<int, 8> WideMask(NumElts, -1);
+          for (unsigned I = 0; I != NumSubElts; ++I)
+            WideMask[I] = M + I * Factor;
+          Cost += getShuffleCost(TTI::SK_PermuteSingleSrc, VTy, VTy, CostKind,
+                                 WideMask, 0, nullptr);
+          SmallVector<int, 8> ExtractMask(NumSubElts);
+          std::iota(ExtractMask.begin(), ExtractMask.end(), 0);
+          Cost += getShuffleCost(TTI::SK_ExtractSubvector, SubVTy, VTy,
+                                 CostKind, ExtractMask, 0, SubVTy);
+        }
+      } else if (NumElts > 1) {
+        // Per member the scalar-SIMD path issues one sub-word load per
+        // element (already priced by getMemoryOpCost above) plus a
+        // combine/insert chain to pack those loads into the 64-bit register
+        // pair.  Each pair takes one combine plus one insert to place the
+        // high half, so the repack has (NumElts-1) shuffle-style ops for the
+        // "pick lane" step and roughly NumElts/2 more ops for the
+        // insert-high step, per member.
+        unsigned PerMember = (NumElts - 1) + (NumElts / 2);
+        Cost += Factor * PerMember;
+      }
+    }
+  }
+  return Cost;
 }
 
 InstructionCost HexagonTTIImpl::getCmpSelInstrCost(
