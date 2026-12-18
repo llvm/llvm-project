@@ -3,10 +3,8 @@
 
 ; Reduced from https://github.com/llvm/llvm-project/issues/156793
 
-; %cmp1 compares %j, the induction variable of the *outer* loop, so it is
-; invariant inside %for.body and does not switch from true to false there.
-; The inner loop must not be split on it: doing so would force the branch to
-; true for the first iterations and call @f1() where the original calls @f2().
+; %cmp1 depends only on the outer induction variable %j. Splitting the
+; inner loop would call @f1 instead of @f2 for some iterations when %j >= 2.
 
 declare void @f1()
 declare void @f2()

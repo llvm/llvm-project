@@ -34,8 +34,8 @@ struct ConditionInfo {
   CmpPredicate Pred = ICmpInst::BAD_ICMP_PREDICATE;
   /// AddRec llvm value
   Value *AddRecValue = nullptr;
-  /// Non PHI AddRec llvm value
-  Value *NonPHIAddRecValue = nullptr;
+  /// Header PHI whose exit value determines whether to run the post-loop.
+  PHINode *ExitPhi = nullptr;
   /// Bound llvm value
   Value *BoundValue = nullptr;
   /// AddRec SCEV
@@ -116,13 +116,6 @@ static bool hasProcessableCondition(const Loop &L, ScalarEvolution &SE,
   if (!Cond.AddRecSCEV || Cond.AddRecSCEV->getLoop() != &L)
     return false;
 
-  // If the induction variable is a header PHI node, the value from the
-  // backedge is used instead.
-  Cond.NonPHIAddRecValue = Cond.AddRecValue;
-  if (auto *PN = dyn_cast<PHINode>(Cond.AddRecValue);
-      PN && PN->getParent() == L.getHeader())
-    Cond.NonPHIAddRecValue = PN->getIncomingValueForBlock(L.getLoopLatch());
-
   // The BoundSCEV should be evaluated at loop entry.
   Cond.BoundSCEV = BoundSCEV;
   if (!SE.isAvailableAtLoopEntry(Cond.BoundSCEV, &L))
@@ -150,13 +143,19 @@ static bool hasProcessableCondition(const Loop &L, ScalarEvolution &SE,
   return true;
 }
 
-/// Check whether the exit condition \p ExitingCond tests the header PHI \p PN,
-/// or the value \p PN takes from the backedge.
-static bool isExitingCondPhi(const Loop &L, ScalarEvolution &SE, PHINode &PN,
-                             const ConditionInfo &ExitingCond) {
-  return SE.isSCEVable(PN.getType()) && isa<SCEVAddRecExpr>(SE.getSCEV(&PN)) &&
-         PN.getIncomingValueForBlock(L.getLoopLatch()) ==
-             ExitingCond.NonPHIAddRecValue;
+/// Find the header PHI tested by the exit condition, either directly or
+/// through its backedge value.
+static PHINode *findExitPhi(const Loop &L, ScalarEvolution &SE, Value *IV) {
+  if (auto *PN = dyn_cast<PHINode>(IV); PN && PN->getParent() == L.getHeader())
+    return PN;
+
+  BasicBlock *Latch = L.getLoopLatch();
+  for (PHINode &PN : L.getHeader()->phis())
+    if (PN.getIncomingValueForBlock(Latch) == IV &&
+        isa<SCEVAddRecExpr>(SE.getSCEV(&PN)))
+      return &PN;
+
+  return nullptr;
 }
 
 static bool isProcessableCondBI(const ScalarEvolution &SE,
@@ -218,10 +217,9 @@ static bool canSplitLoopBound(const Loop &L, const DominatorTree &DT,
   if (!hasProcessableCondition(L, SE, ICmp, Cond, /*IsExitCond*/ true))
     return false;
 
-  // The post-loop is skipped based on the exit value of the PHI that the exit
-  // condition tests, so there has to be one.
-  if (none_of(L.getHeader()->phis(),
-              [&](PHINode &PN) { return isExitingCondPhi(L, SE, PN, Cond); }))
+  // The post-loop guard needs the value of this PHI on exit from the pre-loop.
+  Cond.ExitPhi = findExitPhi(L, SE, Cond.AddRecValue);
+  if (!Cond.ExitPhi)
     return false;
 
   Cond.BI = ExitingBI;
@@ -398,10 +396,7 @@ static bool splitLoopBound(Loop &L, DominatorTree &DT, LoopInfo &LI,
     PHINode *PostLoopPN = cast<PHINode>(VMap[&PN]);
     PostLoopPN->setIncomingValueForBlock(PostLoopPreHeader, LCSSAPhi);
 
-    // Find PHI with exiting condition from pre-loop.
-    //
-    // TODO: Separate SCEV queries from PHI node updates.
-    if (isExitingCondPhi(L, SE, PN, ExitingCond))
+    if (&PN == ExitingCond.ExitPhi)
       ExitingCondLCSSAPhi = LCSSAPhi;
   }
   assert(ExitingCondLCSSAPhi && "Checked by canSplitLoopBound()");

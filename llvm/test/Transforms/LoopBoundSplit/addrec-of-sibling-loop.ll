@@ -3,10 +3,8 @@
 
 ; Reduced from https://github.com/llvm/llvm-project/issues/61655
 
-; The exit condition of %second.inner compares %iv, which is a recurrence of
-; the *other* inner loop %first.inner. It has no value coming from the latch of
-; %second.inner and is not its induction variable, so the loop must not be
-; split.
+; The exit condition of %second.inner tests %iv from %first.inner.
+; This value is invariant in %second.inner, so do not split the loop.
 
 define i8 @addrec_of_sibling_loop() {
 ; CHECK-LABEL: define i8 @addrec_of_sibling_loop() {
