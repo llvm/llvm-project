@@ -1020,17 +1020,23 @@ static Value powOpConversionImpl(mlir::ImplicitLocOpBuilder &builder,
 
   Value zeroLeC =
       arith::CmpFOp::create(builder, arith::CmpFPredicate::OLE, zero, c, fmf);
+  Value cGtZero =
+      arith::CmpFOp::create(builder, arith::CmpFPredicate::OGT, c, zero, fmf);
   Value coeffCosQ = arith::MulFOp::create(builder, coeff, cosQ, fmf);
   Value coeffSinQ = arith::MulFOp::create(builder, coeff, sinQ, fmf);
   Value complexOneOrZero =
       arith::SelectOp::create(builder, cEqZero, complexOne, complexZero);
   Value coeffCosSin =
       complex::CreateOp::create(builder, type, coeffCosQ, coeffSinQ);
-  Value cutoff0 = arith::SelectOp::create(
+  // 0^(c + d*i) is also 0 if c > 0 and d != 0. Without this case,
+  // d * ln(0) = -inf makes q infinite and the result NaN.
+  Value zeroBase = arith::OrIOp::create(
       builder,
       arith::AndIOp::create(
           builder, arith::AndIOp::create(builder, absEqZero, dEqZero), zeroLeC),
-      complexOneOrZero, coeffCosSin);
+      arith::AndIOp::create(builder, absEqZero, cGtZero));
+  Value cutoff0 =
+      arith::SelectOp::create(builder, zeroBase, complexOneOrZero, coeffCosSin);
 
   // Case 1:
   // x^0 is defined to be 1 for any x, see
@@ -1055,9 +1061,7 @@ static Value powOpConversionImpl(mlir::ImplicitLocOpBuilder &builder,
       builder,
       arith::CmpFOp::create(builder, arith::CmpFPredicate::OEQ, a, inf, fmf),
       bEqZero);
-  Value rhsGt0 = arith::AndIOp::create(
-      builder, dEqZero,
-      arith::CmpFOp::create(builder, arith::CmpFPredicate::OGT, c, zero, fmf));
+  Value rhsGt0 = arith::AndIOp::create(builder, dEqZero, cGtZero);
   Value cutoff3 = arith::SelectOp::create(
       builder, arith::AndIOp::create(builder, lhsEqInf, rhsGt0), complexInf,
       cutoff2);
