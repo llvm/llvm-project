@@ -2390,7 +2390,46 @@ define float @v_exp2_f32_from_fpext_bf16(bfloat %src) {
   ret float %result
 }
 
+define float @v_exp2_f32_from_amdgcn_log(float %x) {
+; GCN-LABEL: v_exp2_f32_from_amdgcn_log:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_log_f32_e32 v0, v0
+; GCN-NEXT:    v_exp_f32_e32 v0, v0
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+  %log = call float @llvm.amdgcn.log.f32(float %x)
+  %result = call float @llvm.exp2.f32(float %log)
+  ret float %result
+}
+
+define float @v_exp2_f32_from_amdgcn_sqrt(float %x) {
+; GCN-LABEL: v_exp2_f32_from_amdgcn_sqrt:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_sqrt_f32_e32 v0, v0
+; GCN-NEXT:    v_exp_f32_e32 v0, v0
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+  %sqrt = call float @llvm.amdgcn.sqrt.f32(float %x)
+  %result = call float @llvm.exp2.f32(float %sqrt)
+  ret float %result
+}
+
 ; FIXME: Fold out fp16_to_fp (FP_TO_FP16) on no-f16 targets
+; The source is never a denormal, but the result can be one, and the function
+; keeps denormal results.
+define float @v_exp2_f32_from_fpext_f16_daz(i16 %src.i) #0 {
+; GCN-LABEL: v_exp2_f32_from_fpext_f16_daz:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_cvt_f32_f16_e32 v0, v0
+; GCN-NEXT:    v_exp_f32_e32 v0, v0
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+  %src = bitcast i16 %src.i to half
+  %fpext = fpext half %src to float
+  %result = call float @llvm.exp2.f32(float %fpext)
+  ret float %result
+}
+
 define half @v_exp2_f16(half %in) {
 ; SI-LABEL: v_exp2_f16:
 ; SI:       ; %bb.0:
