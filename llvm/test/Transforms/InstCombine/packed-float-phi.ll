@@ -11,20 +11,10 @@ define float @accumulate(float %a, float %b, i32 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[PACK:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[LO:%.*]] = trunc i64 [[P]] to i32
-; CHECK-NEXT:    [[X:%.*]] = bitcast i32 [[LO]] to float
-; CHECK-NEXT:    [[S:%.*]] = lshr i64 [[P]], 32
-; CHECK-NEXT:    [[HI:%.*]] = trunc nuw i64 [[S]] to i32
-; CHECK-NEXT:    [[Y:%.*]] = bitcast i32 [[HI]] to float
-; CHECK-NEXT:    [[L:%.*]] = fadd float [[A]], [[X]]
-; CHECK-NEXT:    [[H:%.*]] = fadd float [[B]], [[Y]]
-; CHECK-NEXT:    [[LI:%.*]] = bitcast float [[L]] to i32
-; CHECK-NEXT:    [[HI_BITS:%.*]] = bitcast float [[H]] to i32
-; CHECK-NEXT:    [[LZ:%.*]] = zext i32 [[LI]] to i64
-; CHECK-NEXT:    [[HZ:%.*]] = zext i32 [[HI_BITS]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = shl nuw i64 [[HZ]], 32
-; CHECK-NEXT:    [[PACK]] = or disjoint i64 [[UPPER]], [[LZ]]
+; CHECK-NEXT:    [[X:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[L:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[Y:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[H:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[L]] = fadd float [[X]], [[A]]
+; CHECK-NEXT:    [[H]] = fadd float [[Y]], [[B]]
 ; CHECK-NEXT:    [[NEXT]] = add i32 [[I]], 1
 ; CHECK-NEXT:    [[AGAIN:%.*]] = icmp ult i32 [[NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[AGAIN]], label %[[LOOP]], label %[[EXIT:.*]]
@@ -66,22 +56,20 @@ define i64 @cross_lane(float %a, i32 %n) {
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[NEXT:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[P:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[PACK:%.*]], %[[LOOP]] ]
-; CHECK-NEXT:    [[LO:%.*]] = trunc i64 [[P]] to i32
-; CHECK-NEXT:    [[X:%.*]] = bitcast i32 [[LO]] to float
-; CHECK-NEXT:    [[S:%.*]] = lshr i64 [[P]], 32
-; CHECK-NEXT:    [[HI:%.*]] = trunc nuw i64 [[S]] to i32
-; CHECK-NEXT:    [[Y:%.*]] = bitcast i32 [[HI]] to float
+; CHECK-NEXT:    [[X:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[L:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[Y:%.*]] = phi float [ 0.000000e+00, %[[ENTRY]] ], [ [[X]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[SUM:%.*]] = fadd float [[X]], [[Y]]
-; CHECK-NEXT:    [[L:%.*]] = fadd float [[SUM]], [[A]]
-; CHECK-NEXT:    [[LI:%.*]] = bitcast float [[L]] to i32
-; CHECK-NEXT:    [[LZ:%.*]] = zext i32 [[LI]] to i64
-; CHECK-NEXT:    [[UPPER:%.*]] = shl i64 [[P]], 32
-; CHECK-NEXT:    [[PACK]] = or disjoint i64 [[UPPER]], [[LZ]]
+; CHECK-NEXT:    [[L]] = fadd float [[SUM]], [[A]]
 ; CHECK-NEXT:    [[NEXT]] = add i32 [[I]], 1
 ; CHECK-NEXT:    [[AGAIN:%.*]] = icmp ult i32 [[NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[AGAIN]], label %[[LOOP]], label %[[EXIT:.*]]
 ; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[LI:%.*]] = bitcast float [[L]] to i32
+; CHECK-NEXT:    [[LZ:%.*]] = zext i32 [[LI]] to i64
+; CHECK-NEXT:    [[HI_BITS:%.*]] = bitcast float [[X]] to i32
+; CHECK-NEXT:    [[HZ:%.*]] = zext i32 [[HI_BITS]] to i64
+; CHECK-NEXT:    [[UPPER:%.*]] = shl nuw i64 [[HZ]], 32
+; CHECK-NEXT:    [[PACK:%.*]] = or disjoint i64 [[UPPER]], [[LZ]]
 ; CHECK-NEXT:    ret i64 [[PACK]]
 ;
 entry:
@@ -115,21 +103,10 @@ define half @pair(i1 %c, half %a, half %b) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    br i1 [[C]], label %[[LEFT:.*]], label %[[JOIN:.*]]
 ; CHECK:       [[LEFT]]:
-; CHECK-NEXT:    [[I:%.*]] = bitcast half [[A]] to i16
-; CHECK-NEXT:    [[J:%.*]] = bitcast half [[B]] to i16
-; CHECK-NEXT:    [[L:%.*]] = zext i16 [[I]] to i32
-; CHECK-NEXT:    [[H:%.*]] = zext i16 [[J]] to i32
-; CHECK-NEXT:    [[SH:%.*]] = shl nuw i32 [[H]], 16
-; CHECK-NEXT:    [[PACK:%.*]] = or disjoint i32 [[SH]], [[L]]
+; CHECK-NEXT:    [[TMP0:%.*]] = fsub half [[A]], [[B]]
 ; CHECK-NEXT:    br label %[[JOIN]]
 ; CHECK:       [[JOIN]]:
-; CHECK-NEXT:    [[P:%.*]] = phi i32 [ 32768, %[[ENTRY]] ], [ [[PACK]], %[[LEFT]] ]
-; CHECK-NEXT:    [[LO:%.*]] = trunc i32 [[P]] to i16
-; CHECK-NEXT:    [[X:%.*]] = bitcast i16 [[LO]] to half
-; CHECK-NEXT:    [[S:%.*]] = lshr i32 [[P]], 16
-; CHECK-NEXT:    [[HI:%.*]] = trunc nuw i32 [[S]] to i16
-; CHECK-NEXT:    [[Y:%.*]] = bitcast i16 [[HI]] to half
-; CHECK-NEXT:    [[R:%.*]] = fsub half [[X]], [[Y]]
+; CHECK-NEXT:    [[R:%.*]] = phi half [ -0.000000e+00, %[[ENTRY]] ], [ [[TMP0]], %[[LEFT]] ]
 ; CHECK-NEXT:    ret half [[R]]
 ;
 entry:
