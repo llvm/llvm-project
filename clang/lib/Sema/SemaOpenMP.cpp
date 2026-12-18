@@ -211,7 +211,7 @@ private:
     bool LoopStart = false;
     bool BodyComplete = false;
     SourceLocation PrevScanLocation;
-    SmallVector<SourceLocation, 1> LoopContinueLocs;
+    bool HasInscanReduction = false;
     SourceLocation PrevOrderedLocation;
     SourceLocation InnerTeamsRegionLoc;
     /// Reference to the taskgroup task_reduction reference expression.
@@ -1000,20 +1000,16 @@ public:
     const SharingMapTy *Top = getSecondOnStackOrNull();
     return Top ? Top->PrevScanLocation : SourceLocation();
   }
-  /// Return the location of the scan directive in the current region.
-  SourceLocation getScanDirectiveLoc() const {
-    const SharingMapTy *Top = getTopOfStackOrNull();
-    return Top ? Top->PrevScanLocation : SourceLocation();
-  }
-  /// Mark that the loop of the current region has a 'continue' statement.
-  void addLoopContinue(SourceLocation Loc) {
+  /// Mark that current region has a reduction clause with 'inscan' modifier.
+  void setHasInscanReduction() {
     if (SharingMapTy *Top = getTopOfStackOrNull())
-      Top->LoopContinueLocs.push_back(Loc);
+      Top->HasInscanReduction = true;
   }
-  /// Return the 'continue' statements of the loop of the current region.
-  ArrayRef<SourceLocation> getLoopContinueLocs() const {
+  /// Return true if current region has a reduction clause with 'inscan'
+  /// modifier and its scan directive is not found yet.
+  bool isBeforeScanDirective() const {
     const SharingMapTy *Top = getTopOfStackOrNull();
-    return Top ? ArrayRef(Top->LoopContinueLocs) : ArrayRef<SourceLocation>();
+    return Top && Top->HasInscanReduction && Top->PrevScanLocation.isInvalid();
   }
   /// Mark that parent region already has ordered directive.
   void setParentHasOrderedDirective(SourceLocation Loc) {
@@ -3193,16 +3189,6 @@ void SemaOpenMP::EndOpenMPDSABlock(Stmt *CurDirective) {
     if (!SemaRef.CurContext->isDependentContext())
       checkAllocateClauses(SemaRef, DSAStack, D->clauses());
     checkReductionClauses(SemaRef, DSAStack, D->clauses());
-  }
-
-  // A 'continue' of a loop with a scan directive branches out of the
-  // structured block sequence it is in.
-  if (SourceLocation ScanLoc = DSAStack->getScanDirectiveLoc();
-      ScanLoc.isValid()) {
-    for (SourceLocation Loc : DSAStack->getLoopContinueLocs()) {
-      Diag(Loc, diag::err_omp_scan_loop_continue);
-      Diag(ScanLoc, diag::note_omp_directive_here) << "scan";
-    }
   }
 
   DSAStack->pop();
@@ -10351,9 +10337,9 @@ void SemaOpenMP::ActOnOpenMPLoopInitialization(SourceLocation ForLoc,
   DSAStack->setAssociatedLoops(AssociatedLoops - 1);
 }
 
-void SemaOpenMP::ActOnOpenMPLoopContinue(SourceLocation ContinueLoc) {
+bool SemaOpenMP::isOpenMPLoopBeforeScanDirective() const {
   assert(getLangOpts().OpenMP && "OpenMP is not active.");
-  DSAStack->addLoopContinue(ContinueLoc);
+  return DSAStack->isBeforeScanDirective();
 }
 
 namespace {
@@ -23310,6 +23296,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPReductionClause(
     Diag(ModifierLoc, diag::err_omp_wrong_inscan_reduction);
     return nullptr;
   }
+  if (Modifier == OMPC_REDUCTION_inscan)
+    DSAStack->setHasInscanReduction();
   ReductionData RD(VarList.size(), Modifier, OriginalSharingModifier);
   if (actOnOMPReductionKindClause(SemaRef, DSAStack, OMPC_reduction, VarList,
                                   StartLoc, LParenLoc, ColonLoc, EndLoc,

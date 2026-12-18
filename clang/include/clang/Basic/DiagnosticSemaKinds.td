@@ -12848,7 +12848,7 @@ def err_omp_depobj_single_clause_expected : Error<
 def err_omp_scan_single_clause_expected : Error<
   "exactly one of 'inclusive' or 'exclusive' clauses is expected">;
 def err_omp_scan_loop_continue : Error<
-  "'continue' statement cannot be used in OpenMP loop with 'scan' directive">;
+  "'continue' statement cannot precede 'scan' directive">;
 def err_omp_inclusive_exclusive_not_reduction : Error<
   "the list item must appear in 'reduction' clause with the 'inscan' modifier "
   "of the parent directive">;

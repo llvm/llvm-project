@@ -101,17 +101,19 @@ label1 : {
 #pragma omp for reduction(inscan, +: argc)
   for (int i = 0; i < 10; ++i) {
     if (i)
-      continue; // expected-error {{'continue' statement cannot be used in OpenMP loop with 'scan' directive}}
+      continue; // expected-error {{'continue' statement cannot precede 'scan' directive}}
     argc += i;
-#pragma omp scan inclusive(argc) // expected-note {{'scan' directive found here}}
+#pragma omp scan inclusive(argc)
     ;
   }
 #pragma omp simd reduction(inscan, +: argc)
   for (int i = 0; i < 10; ++i) {
-    ub[i] = argc;
-#pragma omp scan exclusive(argc) // expected-note {{'scan' directive found here}}
     if (i)
-      continue; // expected-error {{'continue' statement cannot be used in OpenMP loop with 'scan' directive}}
+      continue; // expected-error {{'continue' statement cannot precede 'scan' directive}}
+    ub[i] = argc;
+#pragma omp scan exclusive(argc)
+    if (i)
+      continue;
     argc += i;
   }
 #pragma omp parallel for reduction(inscan, +: argc)
@@ -234,12 +236,12 @@ label1 : {
   for (int i = 0; i < 10; ++i) {
     switch (i) {
     case 1:
-      continue; // expected-error {{'continue' statement cannot be used in OpenMP loop with 'scan' directive}}
+      continue; // expected-error {{'continue' statement cannot precede 'scan' directive}}
     }
     argc += i;
-#pragma omp scan inclusive(argc) // expected-note 2 {{'scan' directive found here}}
+#pragma omp scan inclusive(argc)
     if (i)
-      continue; // expected-error {{'continue' statement cannot be used in OpenMP loop with 'scan' directive}}
+      continue;
   }
 
   return tfoobar<int>(ub); // expected-note {{in instantiation of function template specialization 'tfoobar<int>' requested here}}
