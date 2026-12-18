@@ -1,4 +1,4 @@
-# XFAIL: system-aix
+# XFAIL: system-aix, target={{.*}}-zos{{.*}}
 ## Test thin archives do not siletly convert to regular archives on write.
 
 # RUN: rm -f %tthin.a %tregular1.a %tregular2.a

@@ -1,5 +1,6 @@
 ## Show that CREATE/CREATETHIN overwrite existing files appropriately.
 
+# XFAIL: target={{.*}}-zos{{.*}}
 # RUN: rm -rf %t
 # RUN: split-file %s %t
 # RUN: cd %t

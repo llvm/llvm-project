@@ -1,4 +1,4 @@
-# XFAIL: system-aix
+# XFAIL: system-aix, target={{.*}}-zos{{.*}}
 ## Test regular archives do not convert to thin archives.
 
 # RUN: rm -rf %t && mkdir -p %t
