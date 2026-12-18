@@ -4174,14 +4174,44 @@ ExprResult Parser::ParseSafeCxxMatchExpression() {
     }
     ConsumeToken();
     ConsumeToken();
-    ExprResult Body = ParseExpression();
-    if (Body.isInvalid()) {
-      SkipArm();
-      continue;
-    }
-    if (ExpectAndConsume(tok::semi)) {
-      SkipArm();
-      continue;
+    ExprResult Body;
+    if (Tok.isOneOf(tok::kw_return, tok::kw_break, tok::kw_continue)) {
+      // An arm that leaves the match: the statement, with its ';', is the
+      // only statement of a statement expression.
+      SourceLocation JumpLoc = Tok.getLocation();
+      Actions.ActOnStartStmtExpr();
+      StmtResult Compound;
+      {
+        ParseScope JumpScope(this, Scope::DeclScope | Scope::CompoundStmtScope);
+        Sema::CompoundScopeRAII CompoundScope(Actions, /*IsStmtExpr=*/true);
+        StmtResult Jump = ParseStatement();
+        if (!Jump.isInvalid())
+          Compound = Actions.ActOnCompoundStmt(JumpLoc, PrevTokLocation,
+                                               Jump.get(), /*isStmtExpr=*/true);
+        else
+          Compound = StmtError();
+      }
+      if (Compound.isInvalid()) {
+        Actions.ActOnStmtExprError();
+        Invalid = true;
+        continue;
+      }
+      Body = Actions.ActOnStmtExpr(getCurScope(), JumpLoc, Compound.get(),
+                                   PrevTokLocation);
+      if (Body.isInvalid()) {
+        Invalid = true;
+        continue;
+      }
+    } else {
+      Body = ParseExpression();
+      if (Body.isInvalid()) {
+        SkipArm();
+        continue;
+      }
+      if (ExpectAndConsume(tok::semi)) {
+        SkipArm();
+        continue;
+      }
     }
     Arm.Body = Body.get();
     Arms.push_back(Arm);

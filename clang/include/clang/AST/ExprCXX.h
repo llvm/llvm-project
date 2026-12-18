@@ -5009,6 +5009,10 @@ public:
   /// marker: the operand is mutated only through 'mut', so borrow and
   /// reference bindings are const.
   static bool isOperandImplicitlyConst(const DecompositionDecl *Var);
+  /// The return, break or continue statement that the arm expression
+  /// \p Body is ('=> return x;'), or null. Such an arm is a statement
+  /// expression that holds only that statement.
+  static const Stmt *getArmJump(const Expr *Body);
   /// The variable the operand initializes.
   DecompositionDecl *getOperandVar() const;
   /// The DeclStmt declaring getOperandVar().

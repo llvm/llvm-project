@@ -2141,6 +2141,17 @@ bool SafeCxxMatchExpr::isOperandImplicitlyConst(const DecompositionDecl *Var) {
   return getImplicitMutMarker(Var);
 }
 
+const Stmt *SafeCxxMatchExpr::getArmJump(const Expr *Body) {
+  const auto *SE = dyn_cast_or_null<StmtExpr>(Body ? Body->IgnoreParens()
+                                                    : nullptr);
+  if (!SE || SE->getSubStmt()->size() != 1)
+    return nullptr;
+  const Stmt *S = SE->getSubStmt()->body_front();
+  if (isa<ReturnStmt>(S) || isa<BreakStmt>(S) || isa<ContinueStmt>(S))
+    return S;
+  return nullptr;
+}
+
 Expr *SafeCxxMatchExpr::getWrittenOperand() const {
   if (const ParenExpr *PE = getImplicitMutMarker(getOperandVar()))
     return const_cast<Expr *>(PE->getSubExpr());

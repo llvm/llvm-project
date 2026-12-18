@@ -467,7 +467,8 @@ void Builder::prepare(const Stmt *S) {
       }
       prepare(Arm.Guard);
       if (HasValue && Arm.Body &&
-          !isa<CXXThrowExpr>(Arm.Body->IgnoreParens()))
+          !isa<CXXThrowExpr>(Arm.Body->IgnoreParens()) &&
+          !SafeCxxMatchExpr::getArmJump(Arm.Body))
         MatchArms[Arm.Body->IgnoreParens()] = M;
       prepare(Arm.Body);
     }

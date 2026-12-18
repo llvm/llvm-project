@@ -6481,6 +6481,13 @@ void CodeGenFunction::EmitSafeCxxMatch(
       }
       if (const auto *Throw = dyn_cast_or_null<CXXThrowExpr>(Body)) {
         EmitCXXThrowExpr(Throw, /*KeepInsertionPoint=*/false);
+      } else if (const Stmt *Jump = SafeCxxMatchExpr::getArmJump(Body)) {
+        // An arm that returns, breaks or continues has no value. The jump
+        // leaves through the cleanups of the arm and of everything around
+        // the match.
+        EmitStmt(Jump);
+        if (HaveInsertPoint())
+          Builder.ClearInsertionPoint();
       } else if (NoReturnCall) {
         // An arm that calls a [[noreturn]] function has no value (Sema
         // left it out of the result type).

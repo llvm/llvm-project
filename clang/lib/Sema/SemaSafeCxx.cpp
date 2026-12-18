@@ -3335,12 +3335,14 @@ ExprResult Sema::BuildSafeCxxMatchExpr(
       checkSafeCxxMatchExhaustive(*this, MatchLoc, Var, Arms))
     return ExprError();
 
-  // An arm that doesn't complete (a throw, or a call to a [[noreturn]]
-  // function such as std2::panic) has no value; it takes no part in the
-  // result type, as in Circle.
+  // An arm that doesn't complete (a throw, a call to a [[noreturn]]
+  // function such as std2::panic, or a return, break or continue) has no
+  // value; it takes no part in the result type, as in Circle.
   auto IsThrow = [](const Expr *Body) {
     const Expr *E = Body->IgnoreParens();
     if (isa<CXXThrowExpr>(E))
+      return true;
+    if (SafeCxxMatchExpr::getArmJump(E))
       return true;
     const auto *CE = dyn_cast<CallExpr>(E);
     if (!CE || !CE->getType()->isVoidType())
