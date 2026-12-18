@@ -645,6 +645,8 @@ struct Allocator {
 #if CAN_SANITIZE_LEAKS
     u8 lsan_tag = __lsan::DisabledInThisThread() ? __lsan::kIgnored
                                                  : __lsan::kDirectlyLeaked;
+#else
+    u8 lsan_tag = 0;
 #endif
 
     if (!from_primary || *(u8*)MEM_TO_SHADOW((uptr)allocated) == 0) {
@@ -694,9 +696,7 @@ struct Allocator {
     // Keep the compiler from hoisting the bit-field read above the writes.
     atomic_signal_fence(memory_order_seq_cst);
     m->alloc_type = alloc_type;
-#if CAN_SANITIZE_LEAKS
     m->lsan_tag = lsan_tag;
-#endif
 #if SANITIZER_WINDOWS
     m->from_zero_alloc = upgraded_from_zero;
 #endif
