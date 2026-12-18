@@ -482,8 +482,24 @@ using PairBucket =
 static_assert(std::is_trivially_copyable_v<IntBucket>);
 static_assert(!std::is_trivially_default_constructible_v<IntBucket>);
 
-// std::pair has a user-provided copy assignment operator.
-static_assert(!std::is_trivially_copyable_v<PairBucket>);
+// A trivially copy-constructible, trivially destructible type with a
+// user-provided copy assignment operator is not trivially copyable, yet a
+// bucket holding it is still relocatable. Don't rely on std::pair for the
+// negative trivially-copyable check, since std::pair may be trivially copyable
+// (e.g. libc++ ABI v2 in C++20+).
+struct NonTrivialAssign {
+  int X = 0;
+  NonTrivialAssign() = default;
+  NonTrivialAssign(const NonTrivialAssign &) = default;
+  NonTrivialAssign &operator=(const NonTrivialAssign &Other) {
+    X = Other.X;
+    return *this;
+  }
+};
+using NonTrivialAssignBucket =
+    detail::DenseMapPair<NonTrivialAssign, NonTrivialAssign>;
+static_assert(!std::is_trivially_copyable_v<NonTrivialAssignBucket>);
+static_assert(densemap::detail::isRelocatableBucket<NonTrivialAssignBucket>);
 #ifndef __FreeBSD__
 static_assert(densemap::detail::isRelocatableBucket<PairBucket>);
 #endif
