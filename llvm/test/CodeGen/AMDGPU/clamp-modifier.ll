@@ -2367,42 +2367,38 @@ define float @v_clamp_select_add_mul_src_f32(float %a, float %b, i32 %c) #0 {
 ; SI-LABEL: v_clamp_select_add_mul_src_f32:
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SI-NEXT:    v_add_f32_e32 v3, v0, v1
-; SI-NEXT:    v_mul_f32_e32 v0, v0, v1
+; SI-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; SI-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
 ; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
 ; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
-; SI-NEXT:    v_max_f32_e64 v0, v0, v0 clamp
 ; SI-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX8-LABEL: v_clamp_select_add_mul_src_f32:
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX8-NEXT:    v_add_f32_e32 v3, v0, v1
-; GFX8-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX8-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; GFX8-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
 ; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
-; GFX8-NEXT:    v_max_f32_e64 v0, v0, v0 clamp
 ; GFX8-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: v_clamp_select_add_mul_src_f32:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    v_add_f32_e32 v3, v0, v1
-; GFX9-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX9-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; GFX9-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
 ; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
-; GFX9-NEXT:    v_max_f32_e64 v0, v0, v0 clamp
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-LABEL: v_clamp_select_add_mul_src_f32:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-NEXT:    v_add_f32_e32 v3, v0, v1
-; GFX11-NEXT:    v_mul_f32_e32 v0, v0, v1
+; GFX11-NEXT:    v_add_f32_e64 v3, v0, v1 clamp
+; GFX11-NEXT:    v_mul_f32_e64 v0, v0, v1 clamp
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX11-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
-; GFX11-NEXT:    v_max_f32_e64 v0, v0, v0 clamp
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %add = fadd float %a, %b
   %mul = fmul float %a, %b
@@ -2484,43 +2480,39 @@ define half @v_clamp_select_add_mul_src_f16(half %a, half %b, i32 %c) #0 {
 ; GFX8-LABEL: v_clamp_select_add_mul_src_f16:
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX8-NEXT:    v_add_f16_e32 v3, v0, v1
-; GFX8-NEXT:    v_mul_f16_e32 v0, v0, v1
+; GFX8-NEXT:    v_add_f16_e64 v3, v0, v1 clamp
+; GFX8-NEXT:    v_mul_f16_e64 v0, v0, v1 clamp
 ; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
-; GFX8-NEXT:    v_max_f16_e64 v0, v0, v0 clamp
 ; GFX8-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX9-LABEL: v_clamp_select_add_mul_src_f16:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    v_add_f16_e32 v3, v0, v1
-; GFX9-NEXT:    v_mul_f16_e32 v0, v0, v1
+; GFX9-NEXT:    v_add_f16_e64 v3, v0, v1 clamp
+; GFX9-NEXT:    v_mul_f16_e64 v0, v0, v1 clamp
 ; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc
-; GFX9-NEXT:    v_max_f16_e64 v0, v0, v0 clamp
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-TRUE16-LABEL: v_clamp_select_add_mul_src_f16:
 ; GFX11-TRUE16:       ; %bb.0:
 ; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-TRUE16-NEXT:    v_add_f16_e32 v0.h, v0.l, v1.l
-; GFX11-TRUE16-NEXT:    v_mul_f16_e32 v0.l, v0.l, v1.l
+; GFX11-TRUE16-NEXT:    v_add_f16_e64 v0.h, v0.l, v1.l clamp
+; GFX11-TRUE16-NEXT:    v_mul_f16_e64 v0.l, v0.l, v1.l clamp
 ; GFX11-TRUE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
-; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-TRUE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.l, v0.h, vcc_lo
-; GFX11-TRUE16-NEXT:    v_max_f16_e64 v0.l, v0.l, v0.l clamp
 ; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX11-FAKE16-LABEL: v_clamp_select_add_mul_src_f16:
 ; GFX11-FAKE16:       ; %bb.0:
 ; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-FAKE16-NEXT:    v_add_f16_e32 v3, v0, v1
-; GFX11-FAKE16-NEXT:    v_mul_f16_e32 v0, v0, v1
+; GFX11-FAKE16-NEXT:    v_add_f16_e64 v3, v0, v1 clamp
+; GFX11-FAKE16-NEXT:    v_mul_f16_e64 v0, v0, v1 clamp
 ; GFX11-FAKE16-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
-; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX11-FAKE16-NEXT:    s_delay_alu instid0(VALU_DEP_2)
 ; GFX11-FAKE16-NEXT:    v_cndmask_b32_e32 v0, v0, v3, vcc_lo
-; GFX11-FAKE16-NEXT:    v_max_f16_e64 v0, v0, v0 clamp
 ; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
   %add = fadd half %a, %b
   %mul = fmul half %a, %b
@@ -2538,12 +2530,11 @@ define float @v_clamp_nested_select_src_f32(float %a, float %b, i32 %c, i32 %d) 
 ; SI-LABEL: v_clamp_nested_select_src_f32:
 ; SI:       ; %bb.0:
 ; SI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SI-NEXT:    v_add_f32_e32 v4, v0, v1
-; SI-NEXT:    v_mul_f32_e32 v5, v0, v1
+; SI-NEXT:    v_add_f32_e64 v4, v0, v1 clamp
+; SI-NEXT:    v_mul_f32_e64 v5, v0, v1 clamp
 ; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
 ; SI-NEXT:    v_sub_f32_e64 v0, v0, v1 clamp
 ; SI-NEXT:    v_cndmask_b32_e32 v1, v5, v4, vcc
-; SI-NEXT:    v_max_f32_e64 v1, v1, v1 clamp
 ; SI-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v3
 ; SI-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc
 ; SI-NEXT:    s_setpc_b64 s[30:31]
@@ -2551,12 +2542,11 @@ define float @v_clamp_nested_select_src_f32(float %a, float %b, i32 %c, i32 %d) 
 ; GFX8-LABEL: v_clamp_nested_select_src_f32:
 ; GFX8:       ; %bb.0:
 ; GFX8-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX8-NEXT:    v_add_f32_e32 v4, v0, v1
-; GFX8-NEXT:    v_mul_f32_e32 v5, v0, v1
+; GFX8-NEXT:    v_add_f32_e64 v4, v0, v1 clamp
+; GFX8-NEXT:    v_mul_f32_e64 v5, v0, v1 clamp
 ; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
 ; GFX8-NEXT:    v_sub_f32_e64 v0, v0, v1 clamp
 ; GFX8-NEXT:    v_cndmask_b32_e32 v1, v5, v4, vcc
-; GFX8-NEXT:    v_max_f32_e64 v1, v1, v1 clamp
 ; GFX8-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v3
 ; GFX8-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc
 ; GFX8-NEXT:    s_setpc_b64 s[30:31]
@@ -2564,12 +2554,11 @@ define float @v_clamp_nested_select_src_f32(float %a, float %b, i32 %c, i32 %d) 
 ; GFX9-LABEL: v_clamp_nested_select_src_f32:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX9-NEXT:    v_add_f32_e32 v4, v0, v1
-; GFX9-NEXT:    v_mul_f32_e32 v5, v0, v1
+; GFX9-NEXT:    v_add_f32_e64 v4, v0, v1 clamp
+; GFX9-NEXT:    v_mul_f32_e64 v5, v0, v1 clamp
 ; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v2
 ; GFX9-NEXT:    v_sub_f32_e64 v0, v0, v1 clamp
 ; GFX9-NEXT:    v_cndmask_b32_e32 v1, v5, v4, vcc
-; GFX9-NEXT:    v_max_f32_e64 v1, v1, v1 clamp
 ; GFX9-NEXT:    v_cmp_eq_u32_e32 vcc, 0, v3
 ; GFX9-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc
 ; GFX9-NEXT:    s_setpc_b64 s[30:31]
@@ -2577,15 +2566,13 @@ define float @v_clamp_nested_select_src_f32(float %a, float %b, i32 %c, i32 %d) 
 ; GFX11-LABEL: v_clamp_nested_select_src_f32:
 ; GFX11:       ; %bb.0:
 ; GFX11-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX11-NEXT:    v_add_f32_e32 v4, v0, v1
-; GFX11-NEXT:    v_mul_f32_e32 v5, v0, v1
+; GFX11-NEXT:    v_add_f32_e64 v4, v0, v1 clamp
+; GFX11-NEXT:    v_mul_f32_e64 v5, v0, v1 clamp
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v2
 ; GFX11-NEXT:    v_sub_f32_e64 v0, v0, v1 clamp
 ; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(SKIP_1) | instid1(VALU_DEP_2)
-; GFX11-NEXT:    v_cndmask_b32_e32 v2, v5, v4, vcc_lo
+; GFX11-NEXT:    v_cndmask_b32_e32 v1, v5, v4, vcc_lo
 ; GFX11-NEXT:    v_cmp_eq_u32_e32 vcc_lo, 0, v3
-; GFX11-NEXT:    v_max_f32_e64 v1, v2, v2 clamp
-; GFX11-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-NEXT:    v_cndmask_b32_e32 v0, v0, v1, vcc_lo
 ; GFX11-NEXT:    s_setpc_b64 s[30:31]
   %add = fadd float %a, %b
