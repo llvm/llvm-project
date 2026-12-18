@@ -32,17 +32,17 @@ body:             |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
+  ; CHECK-NEXT:   %q0:vreg_128 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %q1:vreg_512 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %m0:vreg_64_align2 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %e0:vgpr_32 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %init:vreg_512_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p1:av_1024_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p2:av_1024_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p3:av_1024_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p4:av_1024_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p5:av_1024_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p6:av_1024_align2 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %q0:vreg_128 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %q1:vreg_512 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %m0:vreg_64_align2 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %e0:vgpr_32 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %init:vreg_512_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   SCHED_BARRIER 0
   ; CHECK-NEXT:   S_BRANCH %bb.1
   ; CHECK-NEXT: {{  $}}
@@ -99,18 +99,18 @@ body:             |
   ; CHECK: bb.0:
   ; CHECK-NEXT:   successors: %bb.1(0x80000000)
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   %p0:av_1024_align2 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p1:av_1024_align2 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p2:av_1024_align2 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p3:av_1024_align2 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p4:av_1024_align2 = IMPLICIT_DEF
-  ; CHECK-NEXT:   %p5:av_1024_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %p6:av_512_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %q0:vreg_128 = IMPLICIT_DEF
   ; CHECK-NEXT:   %q1:vreg_512 = IMPLICIT_DEF
   ; CHECK-NEXT:   %m0:vreg_64_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   %e0:vgpr_32 = IMPLICIT_DEF
   ; CHECK-NEXT:   %init:areg_512_align2 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p0:av_1024_align2 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p1:av_1024_align2 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p2:av_1024_align2 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p3:av_1024_align2 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p4:av_1024_align2 = IMPLICIT_DEF
+  ; CHECK-NEXT:   %p5:av_1024_align2 = IMPLICIT_DEF
   ; CHECK-NEXT:   SCHED_BARRIER 0
   ; CHECK-NEXT:   S_BRANCH %bb.1
   ; CHECK-NEXT: {{  $}}

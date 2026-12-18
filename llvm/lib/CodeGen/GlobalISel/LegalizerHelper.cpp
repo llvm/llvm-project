@@ -4453,7 +4453,7 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
     // Given an alignment larger than the size of the memory, we can increase
     // the size of the load without needing to scalarize it.
     if (Alignment.value() * 8 > MemSizeInBits &&
-        isPowerOf2_64(DstTy.getScalarSizeInBits())) {
+        isPowerOf2_64(DstTy.getScalarSizeInBits()) && !MMO.isVolatile()) {
       LLT MoreTy = DstTy.changeVectorElementCount(
           ElementCount::getFixed(NextPowerOf2(DstTy.getNumElements())));
       MachineMemOperand *NewMMO = MF.getMachineMemOperand(&MMO, 0, MoreTy);
@@ -5009,6 +5009,8 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
     return lowerFPOWI(MI);
   case G_FMODF:
     return lowerFMODF(MI);
+  case G_FSINCOS:
+    return lowerFSINCOS(MI);
   case G_SMIN:
   case G_SMAX:
   case G_UMIN:
@@ -5908,6 +5910,7 @@ LegalizerHelper::fewerElementsVector(MachineInstr &MI, unsigned TypeIdx,
   case G_LLROUND:
   case G_INTRINSIC_TRUNC:
   case G_FMODF:
+  case G_FSINCOS:
   case G_FCOS:
   case G_FSIN:
   case G_FTAN:
@@ -9407,6 +9410,18 @@ LegalizerHelper::LegalizeResult LegalizerHelper::lowerFMODF(MachineInstr &MI) {
 
   MIRBuilder.buildFCopysign(DstFrac, FracToUse, Src, Flags);
   MIRBuilder.buildCopy(DstInt, IntPart.getReg(0));
+
+  MI.eraseFromParent();
+  return Legalized;
+}
+
+LegalizerHelper::LegalizeResult
+LegalizerHelper::lowerFSINCOS(MachineInstr &MI) {
+  auto [DstSin, DstCos, Src] = MI.getFirst3Regs();
+  auto Flags = MI.getFlags();
+
+  MIRBuilder.buildInstr(TargetOpcode::G_FSIN, {DstSin}, {Src}, Flags);
+  MIRBuilder.buildInstr(TargetOpcode::G_FCOS, {DstCos}, {Src}, Flags);
 
   MI.eraseFromParent();
   return Legalized;

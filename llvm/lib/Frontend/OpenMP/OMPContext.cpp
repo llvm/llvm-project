@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Frontend/OpenMP/OMPContext.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -197,12 +198,33 @@ static bool isOrderedSubset(ArrayRef<T> C0, ArrayRef<T> C1) {
   return true;
 }
 
-static bool isStrictSubset(const VariantMatchInfo &VMI0,
-                           const VariantMatchInfo &VMI1) {
+static bool hasUserConditionTrait(const VariantMatchInfo &VMI) {
+  for (TraitProperty Property :
+       {TraitProperty::user_condition_true, TraitProperty::user_condition_false,
+        TraitProperty::user_condition_unknown})
+    if (VMI.RequiredTraits.test(unsigned(Property)))
+      return true;
+  return false;
+}
+
+/// A runtime condition key requires a user condition trait.
+[[maybe_unused]] static bool
+hasValidUserCondition(const VariantMatchInfo &VMI) {
+  return VMI.UserCondition.empty() || hasUserConditionTrait(VMI);
+}
+
+bool llvm::omp::isStrictSubset(const VariantMatchInfo &VMI0,
+                               const VariantMatchInfo &VMI1) {
+  assert(hasValidUserCondition(VMI0) && hasValidUserCondition(VMI1) &&
+         "A runtime condition requires a user condition trait!");
+
   // VMI0 is a strict subset if its required traits are a subset of VMI1's, its
   // construct traits are an ordered subsequence of VMI1's, and either relation
   // is strict.
   if (VMI0.RequiredTraits.count() > VMI1.RequiredTraits.count())
+    return false;
+  // Different runtime conditions share a trait, so compare them as well.
+  if (hasUserConditionTrait(VMI0) && VMI0.UserCondition != VMI1.UserCondition)
     return false;
   for (unsigned Bit : VMI0.RequiredTraits.set_bits())
     if (!VMI1.RequiredTraits.test(Bit))
@@ -221,13 +243,9 @@ static bool isStrictSubset(const VariantMatchInfo &VMI0,
   // With the same traits, only a repeated construct makes VMI0 strict.
   if (VMI0.ConstructTraits.size() == VMI1.ConstructTraits.size())
     return false;
-  // Different conditions share a trait, so they can't be compared.
-  for (TraitProperty Property :
-       {TraitProperty::user_condition_true, TraitProperty::user_condition_false,
-        TraitProperty::user_condition_unknown})
-    if (VMI0.RequiredTraits.test(unsigned(Property)))
-      return false;
-  return true;
+  // Conditions without a key share a trait, so they can't be compared. Keys
+  // were already compared above.
+  return !hasUserConditionTrait(VMI0) || !VMI0.UserCondition.empty();
 }
 
 static int
@@ -235,6 +253,8 @@ isVariantApplicableInContextHelper(const VariantMatchInfo &VMI,
                                    const OMPContext &Ctx,
                                    SmallVectorImpl<unsigned> *ConstructMatches,
                                    bool DeviceOrImplementationSetOnly) {
+  assert(hasValidUserCondition(VMI) &&
+         "A runtime condition requires a user condition trait!");
 
   // The match kind determines if we need to match all traits, any of the
   // traits, or none of the traits for it to be an applicable context.
@@ -486,23 +506,77 @@ int llvm::omp::getBestVariantMatchForContext(
   }
 
   // A strict subset of another tied variant is never best; otherwise the first
-  // one wins. Tied variants often share a few supersets, so try the ones found
-  // so far before scanning all of them.
-  SmallVector<const VariantMatchInfo *, 4> Supersets;
-  for (unsigned Idx : BestVMIIdxs) {
+  // one wins. The first tied variant usually wins, so test it before grouping
+  // the others.
+  if (BestVMIIdxs.empty())
+    return -1;
+  unsigned FirstIdx = BestVMIIdxs.front();
+  auto *FirstSuperset = llvm::find_if(BestVMIIdxs, [&](unsigned OtherIdx) {
+    return isStrictSubset(VMIs[FirstIdx], VMIs[OtherIdx]);
+  });
+  if (FirstSuperset == BestVMIIdxs.end())
+    return FirstIdx;
+
+  // A variant with a runtime condition can only be a subset of one with the
+  // same condition, so only those are scanned. Tied variants often share a few
+  // supersets, so try the ones found so far for the same condition first.
+  struct TiedGroup {
+    SmallVector<unsigned, 4> Idxs;
+    SmallVector<unsigned, 1> Supersets;
+  };
+  DenseMap<StringRef, TiedGroup> Groups;
+  for (unsigned Idx : BestVMIIdxs)
+    Groups[VMIs[Idx].UserCondition].Idxs.push_back(Idx);
+  Groups[VMIs[FirstIdx].UserCondition].Supersets.push_back(*FirstSuperset);
+  for (unsigned Idx : llvm::drop_begin(BestVMIIdxs)) {
     const VariantMatchInfo &VMI = VMIs[Idx];
-    if (llvm::any_of(Supersets, [&](const VariantMatchInfo *Superset) {
-          return isStrictSubset(VMI, *Superset);
-        }))
-      continue;
-    auto *It = llvm::find_if(BestVMIIdxs, [&](unsigned OtherIdx) {
+    auto IsStrictSubsetOf = [&](unsigned OtherIdx) {
       return isStrictSubset(VMI, VMIs[OtherIdx]);
-    });
-    if (It == BestVMIIdxs.end())
+    };
+    TiedGroup &Group = Groups[VMI.UserCondition];
+    if (llvm::any_of(Group.Supersets, IsStrictSubsetOf))
+      continue;
+    // A variant without a runtime condition can be a subset of any of them.
+    ArrayRef<unsigned> Others =
+        VMI.UserCondition.empty() ? BestVMIIdxs : Group.Idxs;
+    auto *It = llvm::find_if(Others, IsStrictSubsetOf);
+    if (It == Others.end())
       return Idx;
-    Supersets.push_back(&VMIs[*It]);
+    Group.Supersets.push_back(*It);
   }
   return -1;
+}
+
+SmallVector<SmallVector<unsigned>>
+llvm::omp::getOrderedVariantMatchGroupsForContext(
+    const SmallVectorImpl<VariantMatchInfo> &VMIs, const OMPContext &Ctx) {
+  SmallVector<std::pair<APInt, unsigned>> Scores;
+  for (auto [Idx, VMI] : enumerate(VMIs)) {
+    SmallVector<unsigned, 8> ConstructMatches;
+    if (isVariantApplicableInContextHelper(
+            VMI, Ctx, &ConstructMatches,
+            /*DeviceOrImplementationSetOnly=*/false))
+      Scores.emplace_back(getVariantMatchScore(VMI, Ctx, ConstructMatches),
+                          Idx);
+  }
+  // OpenMP 6.0 [9.4]: higher scores first; ties keep the clause order.
+  stable_sort(Scores, [](const auto &LHS, const auto &RHS) {
+    unsigned Width = std::max(LHS.first.getBitWidth(), RHS.first.getBitWidth());
+    return LHS.first.zext(Width).ugt(RHS.first.zext(Width));
+  });
+  auto SameScore = [](const APInt &A, const APInt &B) {
+    unsigned Width = std::max(A.getBitWidth(), B.getBitWidth());
+    return A.zext(Width) == B.zext(Width);
+  };
+  SmallVector<SmallVector<unsigned>> Groups;
+  for (auto *Begin = Scores.begin(); Begin != Scores.end();) {
+    auto *End = std::find_if(Begin, Scores.end(), [&](const auto &Entry) {
+      return !SameScore(Entry.first, Begin->first);
+    });
+    Groups.push_back(to_vector(make_second_range(make_range(Begin, End))));
+    Begin = End;
+  }
+  return Groups;
 }
 
 TraitSet llvm::omp::getOpenMPContextTraitSetKind(StringRef S) {

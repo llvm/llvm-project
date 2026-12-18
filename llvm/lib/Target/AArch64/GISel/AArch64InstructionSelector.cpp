@@ -191,6 +191,7 @@ private:
   bool selectUnmergeValues(MachineInstr &I, MachineRegisterInfo &MRI);
 
   bool selectShuffleVector(MachineInstr &I, MachineRegisterInfo &MRI);
+  bool selectSplatVector(MachineInstr &I, MachineRegisterInfo &MRI);
   bool selectExtractElt(MachineInstr &I, MachineRegisterInfo &MRI);
   bool selectConcatVectors(MachineInstr &I, MachineRegisterInfo &MRI);
   bool selectSplitVectorUnmerge(MachineInstr &I, MachineRegisterInfo &MRI);
@@ -2118,9 +2119,10 @@ bool AArch64InstructionSelector::preISelLower(MachineInstr &I) {
     MRI.setRegBank(FPRDst, RBI.getRegBank(AArch64::FPRRegBankID));
     I.getOperand(0).setReg(FPRDst);
 
-    BuildMI(MBB, std::next(I.getIterator()), MIMetadata(I),
-            TII.get(TargetOpcode::COPY), DstReg)
-        .addReg(FPRDst);
+    auto Copy = BuildMI(MBB, std::next(I.getIterator()), MIMetadata(I),
+                        TII.get(TargetOpcode::COPY), DstReg)
+                    .addReg(FPRDst);
+    selectCopy(*Copy, TII, MRI, TRI, RBI);
     return true;
   }
   case TargetOpcode::G_SPLAT_VECTOR: {
@@ -3545,6 +3547,8 @@ bool AArch64InstructionSelector::select(MachineInstr &I) {
     return selectUnmergeValues(I, MRI);
   case TargetOpcode::G_SHUFFLE_VECTOR:
     return selectShuffleVector(I, MRI);
+  case TargetOpcode::G_SPLAT_VECTOR:
+    return selectSplatVector(I, MRI);
   case TargetOpcode::G_EXTRACT_VECTOR_ELT:
     return selectExtractElt(I, MRI);
   case TargetOpcode::G_CONCAT_VECTORS:
@@ -5409,6 +5413,44 @@ bool AArch64InstructionSelector::selectShuffleVector(
   return true;
 }
 
+// This selection is used for O0. Sadly this couldn't be implemented in td,
+// since the patterns would require register widths (8 and 16 bits) that don't
+// correspond to any GPR register class (gpr32 and gpr64).
+bool AArch64InstructionSelector::selectSplatVector(MachineInstr &I,
+                                                   MachineRegisterInfo &MRI) {
+  const LLT DstTy = MRI.getType(I.getOperand(0).getReg());
+  if (!STI.hasNEON() || !DstTy.isFixedVector())
+    return false;
+
+  const Register SrcReg = I.getOperand(1).getReg();
+  const LLT SrcTy = MRI.getType(SrcReg);
+  if (!SrcTy.isScalar() ||
+      SrcTy.getSizeInBits() != DstTy.getScalarSizeInBits() ||
+      RBI.getRegBank(SrcReg, MRI, TRI)->getID() != AArch64::GPRRegBankID)
+    return false;
+
+  const unsigned DstSize = DstTy.getSizeInBits();
+  if (DstSize != 64 && DstSize != 128)
+    return false;
+
+  // Byte and halfword DUP read only the low bits of a W register.
+  unsigned Opcode;
+  switch (DstTy.getScalarSizeInBits()) {
+  case 8:
+    Opcode = DstSize == 64 ? AArch64::DUPv8i8gpr : AArch64::DUPv16i8gpr;
+    break;
+  case 16:
+    Opcode = DstSize == 64 ? AArch64::DUPv4i16gpr : AArch64::DUPv8i16gpr;
+    break;
+  default:
+    return false;
+  }
+
+  I.setDesc(TII.get(Opcode));
+  constrainSelectedInstRegOperands(I, TII, TRI, RBI);
+  return true;
+}
+
 MachineInstr *AArch64InstructionSelector::emitLaneInsert(
     std::optional<Register> DstReg, Register SrcReg, Register EltReg,
     unsigned LaneIdx, const RegisterBank &RB,
@@ -6932,8 +6974,8 @@ bool AArch64InstructionSelector::selectIntrinsic(MachineInstr &I,
 //   Load a signed pointer for symbol 'sym' from a stub slot named
 //   'sym$auth_ptr$key$disc' filled by dynamic linker during relocation
 //   resolving. This usually lowers to adrp+ldr, but also emits an entry into
-//   .data with an
-//   @AUTH relocation. See LowerLOADauthptrstatic.
+//   .data.rel.ro on ELF (or __DATA,__auth_ptr on MachO) with an @AUTH
+//   relocation. See LowerLOADauthptrstatic.
 //
 // All 3 are pseudos that are expand late to longer sequences: this lets us
 // provide integrity guarantees on the to-be-signed intermediate values.

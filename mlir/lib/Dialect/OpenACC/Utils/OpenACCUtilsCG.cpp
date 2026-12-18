@@ -246,6 +246,30 @@ std::optional<int64_t> getChunkSize(Operation *op) {
   return std::nullopt;
 }
 
+void setVectorChunkSizeAttr(Operation *op, int64_t chunkSize) {
+  op->setDiscardableAttr(VectorChunkSizeAttr::name,
+                         VectorChunkSizeAttr::get(op->getContext(), chunkSize));
+}
+
+std::optional<int64_t> getVectorChunkSize(Operation *op) {
+  if (auto attr = op->getDiscardableAttrOfType<VectorChunkSizeAttr>(
+          VectorChunkSizeAttr::name))
+    return attr.getChunkSize();
+  return std::nullopt;
+}
+
+void setVectorUnrollAttr(Operation *op, int64_t factor) {
+  op->setDiscardableAttr(VectorUnrollAttr::name,
+                         VectorUnrollAttr::get(op->getContext(), factor));
+}
+
+std::optional<int64_t> getVectorUnroll(Operation *op) {
+  if (auto attr = op->getDiscardableAttrOfType<VectorUnrollAttr>(
+          VectorUnrollAttr::name))
+    return attr.getFactor();
+  return std::nullopt;
+}
+
 static constexpr llvm::StringLiteral kGridCoversTripCountAttrName =
     "acc.grid_covers_trip_count";
 
@@ -568,16 +592,13 @@ std::optional<int64_t> getPrivateLocalSharedMemoryUpperBoundBytes(
   auto baseTy = getPrivateBaseMemRefType(
       cast<PrivateType>(privateLocal.getPrivatized().getType()).getBaseTy(),
       module);
-  std::optional<TypeSizeAndAlignment> elementSizeAndAlignment =
-      getTypeSizeAndAlignment(baseTy.getElementType(), module, support);
-  if (!elementSizeAndAlignment)
+  // Size the whole memref: the MemRefType path sizes the element type through
+  // OpenACCSupport when one is given and multiplies by the static shape.
+  std::optional<TypeSizeAndAlignment> baseSizeAndAlignment =
+      getTypeSizeAndAlignment(baseTy, module, support);
+  if (!baseSizeAndAlignment)
     return std::nullopt;
-
-  int64_t numElements = 1;
-  for (int64_t dim : baseTy.getShape())
-    numElements *= dim;
-  return elementSizeAndAlignment->first.getFixedValue() * numElements *
-         numCopies->value();
+  return baseSizeAndAlignment->first.getFixedValue() * numCopies->value();
 }
 
 bool hasAttachPoint(Operation *mapEntryOp) {
