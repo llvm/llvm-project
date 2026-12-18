@@ -181,8 +181,7 @@ namespace sys {
     /// Allocate \p Size bytes of zero-initialized memory. If the allocation
     /// fails, base() returns nullptr.
     explicit OwningHeapMemoryBlock(size_t Size)
-        : Data(new (std::nothrow) uint8_t[Size]()),
-          Size(Data ? Size : 0) {}
+        : Data(new (std::nothrow) uint8_t[Size]()), Size(Data ? Size : 0) {}
     OwningHeapMemoryBlock(OwningHeapMemoryBlock &&Other)
         : Data(std::move(Other.Data)), Size(Other.Size) {
       Other.Size = 0;
