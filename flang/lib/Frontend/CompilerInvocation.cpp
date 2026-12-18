@@ -1145,11 +1145,10 @@ static bool parseSemaArgs(CompilerInvocation &res, llvm::opt::ArgList &args,
   if (args.hasArg(clang::options::OPT_fno_runtime_type_info)) {
     res.setRuntimeTypeInfo(false);
   }
-  
+
   // -fbuilding-intrinsic-modules
   if (args.hasArg(clang::options::OPT_fbuilding_intrinsic_modules))
     res.setBuildingIntrinsicModules(true);
-
 
   // -module-suffix
   if (const auto *moduleSuffix =
