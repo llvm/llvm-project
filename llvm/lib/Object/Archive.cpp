@@ -1446,9 +1446,6 @@ static Error getGlobalSymtabLocAndSize(const MemoryBufferRef &Data,
                                        const char *&GlobalSymtabLoc,
                                        uint64_t &Size, const char *BitMessage) {
   uint64_t BufferSize = Data.getBufferSize();
-  // GlobalSymtabOffset is read from the fixed-length header. Compare without
-  // adding: the sum wraps for a large offset, which would pass this check and
-  // leave GlobalSymtabLoc pointing outside the buffer.
   if (GlobalSymtabOffset > BufferSize ||
       sizeof(BigArMemHdrType) > BufferSize - GlobalSymtabOffset)
     return malformedError(
@@ -1468,7 +1465,6 @@ static Error getGlobalSymtabLocAndSize(const MemoryBufferRef &Data,
     return malformedError(Twine(BitMessage) + " global symbol table size \"" +
                           RawOffset + "\" is not a number");
 
-  // Size is read from the member header, so compare without adding here too.
   if (Size > BufferSize - GlobalSymtabContentOffset)
     return malformedError(
         Twine(BitMessage) + " global symbol table content at offset 0x" +
