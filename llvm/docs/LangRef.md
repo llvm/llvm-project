@@ -739,6 +739,9 @@ challenging as many commonly expected properties, such as
 Similar restrictions apply to intrinsics that might examine the pointer bits,
 such as {ref}`llvm.ptrmask<int_ptrmask>`.
 
+Values of "unstable" pointer type do not form a relocatable expression, so the
+optimizer may not introduce them into the initializers of global variables.
+
 The alignment information provided by the frontend for an "unstable" pointer
 (typically using attributes or metadata) must be valid for every possible
 representation of the pointer.
