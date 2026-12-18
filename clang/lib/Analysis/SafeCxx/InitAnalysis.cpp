@@ -501,6 +501,13 @@ void InitChecker::apply(State &S, const Statement &St) {
     kill(S, St.Target.Local);
     return;
   case Statement::Drop: {
+    // A drop written in the source ('drp x') runs the destructor
+    // unconditionally, so the object must be initialized: a second 'drp' of
+    // the same object is a use of an uninitialized one. The drops at the end
+    // of a scope are guarded by drop flags and need no such check.
+    if (const auto *UO = dyn_cast_or_null<UnaryOperator>(St.Origin);
+        UO && UO->getOpcode() == UO_Drp)
+      use(S, St.Target, Loc);
     bool Owned;
     unsigned Path = Paths.lookup(St.Target, Owned);
     if (Owned)

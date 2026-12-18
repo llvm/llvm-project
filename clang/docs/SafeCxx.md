@@ -94,6 +94,14 @@ bool before(const T^ a, const T^ b) safe {
 }
 ```
 
+`std2::format`, and `std2::print` and `std2::println` given a format string,
+use `std::format`'s syntax. The format string is a literal that is checked
+against the argument types when the call is compiled:
+
+```c++
+std2::println("{} scored {:>6.2f}", name, score);
+```
+
 Safe code can't call `std` functions, because they are not declared `safe`.
 `-fsafecxx-std-apinotes` marks as safe the standard library functions that
 take and return values and can't cause undefined behaviour, which covers
