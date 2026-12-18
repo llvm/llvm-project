@@ -35,7 +35,6 @@ class LLVM_LIBRARY_VISIBILITY MipsTargetInfo : public TargetInfo {
   enum DspRevEnum { NoDSP, DSP1, DSP2 } DspRev;
   bool HasMSA;
   bool DisableMadd4;
-  bool UseIndirectJumpHazard;
   bool NoOddSpreg;
   // ISA level and revision from the target features. The level is 1 to 5
   // for MIPS I to MIPS V, 32 or 64 for MIPS32 and MIPS64. The revision is 1
@@ -54,8 +53,7 @@ public:
       : TargetInfo(Triple), IsMips16(false), IsMicromips(false),
         IsNan2008(false), IsAbs2008(false), IsSingleFloat(false),
         IsNoABICalls(false), CanUseBSDABICalls(false), FloatABI(HardFloat),
-        DspRev(NoDSP), HasMSA(false), DisableMadd4(false),
-        UseIndirectJumpHazard(false), FPMode(FPXX) {
+        DspRev(NoDSP), HasMSA(false), DisableMadd4(false), FPMode(FPXX) {
     TheCXXABI.set(TargetCXXABI::GenericMIPS);
 
     if (Triple.isMIPS32())
@@ -69,6 +67,7 @@ public:
 
     CanUseBSDABICalls = Triple.isOSFreeBSD() ||
                         Triple.isOSOpenBSD();
+    HasStrictFP = true;
   }
 
   bool isIEEE754_2008Default() const { return ISARev == 6; }
@@ -178,12 +177,18 @@ public:
       Features["mips64r2"] = Features["cnmips"] = true;
     else if (CPU == "octeon+")
       Features["mips64r2"] = Features["cnmips"] = Features["cnmipsp"] = true;
+    else if (StringRef ISA = getISAForCPU(CPU); ISA != CPU)
+      Features[ISA] = true;
     else
       Features[CPU] = true;
     return TargetInfo::initFeatureMap(Features, Diags, CPU, FeaturesVec);
   }
 
   void setISAFromFeatures(const std::vector<std::string> &Features);
+
+  // The ISA a CPU name without a backend feature of its own stands for, or
+  // the CPU name itself.
+  static StringRef getISAForCPU(StringRef CPU);
 
   void getTargetDefines(const LangOptions &Opts,
                         MacroBuilder &Builder) const override;
@@ -329,10 +334,6 @@ public:
         IsMips16 = true;
       else if (Feature == "+micromips")
         IsMicromips = true;
-      else if (Feature == "+mips32r6" || Feature == "+mips64r6")
-        HasUnalignedAccess = true;
-      // We cannot be sure that the order of strict-align vs mips32r6.
-      // Thus we need an extra variable here.
       else if (Feature == "+strict-align")
         StrictAlign = true;
       else if (Feature == "+dsp")
@@ -362,8 +363,6 @@ public:
         IsAbs2008 = false;
       else if (Feature == "+noabicalls")
         IsNoABICalls = true;
-      else if (Feature == "+use-indirect-jump-hazard")
-        UseIndirectJumpHazard = true;
       else if (Feature == "+r5900")
         IsR5900 = true;
       else if (Feature == "+nooddspreg") {
@@ -378,8 +377,7 @@ public:
     if (FPMode == FPXX && !OddSpregGiven)
       NoOddSpreg = true;
 
-    if (StrictAlign)
-      HasUnalignedAccess = false;
+    HasUnalignedAccess = ISARev >= 6 && !StrictAlign;
 
     if (HasMSA && !FpGiven) {
       FPMode = FP64;

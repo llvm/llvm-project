@@ -175,15 +175,11 @@ public:
       StubOffset = Stub->second;
     }
 
-    // FIXME: If RelType == COFF::IMAGE_REL_AMD64_ADDR32NB we should be able
-    // to ignore the __ImageBase requirement and just forward to the stub
-    // directly as an offset of this section:
-    // write32BitOffset(Section.getAddressWithOffset(Offset), 0, StubOffset);
-    // .xdata exception handler's aren't having this though.
-
-    // Resolve original relocation to stub function.
-    const RelocationEntry RE(SectionID, Offset, RelType, Addend);
-    resolveRelocation(RE, Section.getLoadAddressWithOffset(StubOffset));
+    // Resolve the reference to the stub with the other relocations: an
+    // ADDR32NB result depends on the final addresses of all sections.
+    addRelocationForSection(
+        RelocationEntry(SectionID, Offset, RelType, Addend + StubOffset),
+        SectionID);
 
     // adjust relocation info so resolution writes to the stub function
     Addend = 0;

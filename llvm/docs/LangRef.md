@@ -379,7 +379,7 @@ added in the future:
     the [High-Performance Erlang
     (HiPE)](http://www.it.uu.se/research/group/hipe/) compiler, *the*
     native code compiler of the [Ericsson's Open Source Erlang/OTP
-    system](http://www.erlang.org/download.shtml). It uses more
+    system](https://www.erlang.org/downloads). It uses more
     registers for argument passing than the ordinary C calling
     convention and defines no callee-saved registers. The calling
     convention properly supports {ref}`tail call optimization <tail call section>` but requires
@@ -419,7 +419,8 @@ added in the future:
     - On RISC-V the callee preserves x8-x31 except the x28 register and the
       return registers, if any.
 
-    - On LoongArch the callee preserves r4-r31 except r12-r15 and r20-r21 registers.
+    - On LoongArch the callee preserves r4-r31 except r12-r15 and r20-r21
+      registers and the return registers, if any.
 
     The idea behind this convention is to support calls to runtime functions
     that have a hot path and a cold path. The hot path is usually a small piece
@@ -2321,6 +2322,24 @@ define void @f() "no-sse" { ... }
     just a hint; it imposes no requirements on the inliner or other
     optimizations, and furthermore it must not be relied upon for correctness,
     as the function may still be referenced from another module.
+
+`"linker_output_section"`
+:   This attribute is set by the linker during LTO to indicate optimization
+    boundaries. Globals are grouped based on the value of this attribute.
+    Full interprocedural optimizations are allowed across globals with the
+    same value for this attribute. Optimizations are limited for globals with
+    different values. Operations with side-effects cannot be moved between
+    functions with different values. Constants with the same value can be
+    merged; constants with different values cannot be merged. This grouping
+    overrides the normal rules for optimizing globals with an explicit section
+    marking.
+
+    The values of this attribute have no inherent meaning; they can only be
+    compared for equality.
+
+    When linking with GNU-style linker scripts, the linker will usually set
+    this based on the output sections specified in the linker script. The name
+    of the attribute comes from this usage.
 
 `memory(...)`
 :   This attribute specifies the possible memory effects of the call-site or
@@ -9015,7 +9034,7 @@ metadata objects (See the {ref}`metadata_callgraph` section) with each
 
 While `!callee_type` and `!callgraph` are private to the Call Graph Section
 pipeline and contain no offsets, LLVM's
-[Control Flow Integrity (CFI)](https://clang.org/docs/ControlFlowIntegrity.html)
+[Control Flow Integrity (CFI)](https://clang.llvm.org/docs/ControlFlowIntegrity.html)
 uses a structurally similar `!type` metadata in its implementation (See
 {doc}`TypeMetadata`), which shares the same type identifier format but includes a
 leading offset for vtable compatibility.
@@ -9065,7 +9084,7 @@ identifier as `MDString`.
 
 While `!callgraph` metadata is structurally similar to LLVM's `!type` metadata
 (which is used by [Control Flow Integrity
-(CFI)](https://clang.org/docs/ControlFlowIntegrity.html) and Whole Program
+(CFI)](https://clang.llvm.org/docs/ControlFlowIntegrity.html) and Whole Program
 Devirtualization), they serve different purposes:
 
 - `!type` (CFI): Contains an offset (e.g., `!{i64 0, !"_ZTSFvvE.generalized"}`)
@@ -9505,6 +9524,23 @@ Example:
 
 This defines a global with type `SHT_LLVM_CFI_JUMP_TABLE` and entry
 size 8.
+
+#### '`llvm.slp.disable`' Metadata
+
+The `llvm.slp.disable` metadata may be attached to a function definition. It
+indicates that the SLP vectorizer should not vectorize the code of that
+function. The metadata node has no operands:
+
+```llvm
+define void @f(ptr %p) !llvm.slp.disable !0 {
+  ...
+}
+
+!0 = !{}
+```
+
+The metadata only applies to the function it is attached to. Code inlined from
+that function into a function without the metadata may be vectorized.
 
 
 (module-flags-metadata)=

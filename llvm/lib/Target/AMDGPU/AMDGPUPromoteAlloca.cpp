@@ -1291,19 +1291,16 @@ Value *AMDGPUPromoteAllocaImpl::getWorkitemID(IRBuilder<> &Builder,
 
   switch (N) {
   case 0:
-    IntrID = IsAMDGCN ? (Intrinsic::ID)Intrinsic::amdgcn_workitem_id_x
-                      : (Intrinsic::ID)Intrinsic::r600_read_tidig_x;
+    IntrID = Intrinsic::amdgcn_workitem_id_x;
     AttrName = "amdgpu-no-workitem-id-x";
     break;
   case 1:
-    IntrID = IsAMDGCN ? (Intrinsic::ID)Intrinsic::amdgcn_workitem_id_y
-                      : (Intrinsic::ID)Intrinsic::r600_read_tidig_y;
+    IntrID = Intrinsic::amdgcn_workitem_id_y;
     AttrName = "amdgpu-no-workitem-id-y";
     break;
 
   case 2:
-    IntrID = IsAMDGCN ? (Intrinsic::ID)Intrinsic::amdgcn_workitem_id_z
-                      : (Intrinsic::ID)Intrinsic::r600_read_tidig_z;
+    IntrID = Intrinsic::amdgcn_workitem_id_z;
     AttrName = "amdgpu-no-workitem-id-z";
     break;
   default:
