@@ -101,13 +101,17 @@ static mlir::LLVM::DITypeAttr genPlaceholderType(mlir::MLIRContext *context) {
 /// \p declOp is visible.
 static fir::AllocaOp createBoundSlot(mlir::Value val,
                                      fir::cg::XDeclareOp declOp) {
-  // Generate the slot and store with UnknownLoc so that they don't impact the
-  // line table.
+  // Generate the store with UnknownLoc and the slot with line 0 so that they
+  // don't impact the line table. On a GPU, the slot can become a runtime call,
+  // which must have a location.
   mlir::OpBuilder builder(declOp);
   mlir::Location loc = builder.getUnknownLoc();
+  mlir::Location slotLoc = loc;
+  if (auto fileLoc = declOp->getLoc()->findInstanceOf<mlir::FileLineColLoc>())
+    slotLoc = mlir::FileLineColLoc::get(fileLoc.getFilename(), 0, 0);
   builder.setInsertionPointToStart(
       fir::getAllocaBlock(*declOp->getParentRegion()));
-  fir::AllocaOp slot = fir::AllocaOp::create(builder, loc, val.getType());
+  fir::AllocaOp slot = fir::AllocaOp::create(builder, slotLoc, val.getType());
   builder.setInsertionPoint(declOp);
   fir::StoreOp::create(builder, loc, val, slot);
   return slot;
