@@ -506,7 +506,6 @@ struct VLdStIdxOpcodeInfo {
   uint16_t BitWidth;
   bool IsStore;
   bool IsGPRIdx;
-  bool IsSubDword;
 };
 
 LLVM_READONLY

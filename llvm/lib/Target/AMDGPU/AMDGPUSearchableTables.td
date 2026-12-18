@@ -466,14 +466,17 @@ def LDSDMAIntrinsicTable : GenericTable {
 def VLdStIdxOpcodeInfoTable : GenericTable {
   let FilterClass = "VLdStIdxOpcodeInfo";
   let CppTypeName = "VLdStIdxOpcodeInfo";
-  let Fields = ["Opcode", "BitWidth", "IsStore", "IsGPRIdx", "IsSubDword"];
+  let Fields = ["Opcode", "BitWidth", "IsStore", "IsGPRIdx"];
   let PrimaryKey = ["Opcode"];
   let PrimaryKeyName = "getVLdStIdxOpcodeInfoByOpcode";
 }
 
-def getVLdStIdxOpcodeInfoByKeyImpl : SearchIndex {
-  let Table = VLdStIdxOpcodeInfoTable;
-  let Key = ["BitWidth", "IsStore", "IsGPRIdx", "IsSubDword"];
+def VLdStIdxWholeDwordsTable : GenericTable {
+  let FilterClass = "VLdStIdxWholeDwordsInfo";
+  let CppTypeName = "VLdStIdxOpcodeInfo";
+  let Fields = ["Opcode", "BitWidth", "IsStore", "IsGPRIdx"];
+  let PrimaryKey = ["BitWidth", "IsStore", "IsGPRIdx"];
+  let PrimaryKeyName = "getVLdStIdxOpcodeInfoByKeyImpl";
 }
 
 class ExponentOnlyScaleIntrinsic<AMDGPUExponentOnlyScale intr> {

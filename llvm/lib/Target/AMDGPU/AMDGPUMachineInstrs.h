@@ -33,9 +33,6 @@ class VLoadStoreIdxInst : public MachineInstr {
 public:
   bool isGPRIdx() const { return getInfo().IsGPRIdx; }
 
-  // A store of part of a dword, which reads the dword and writes it back.
-  bool isSubDword() const { return getInfo().IsSubDword; }
-
   MachineOperand &getDataOp() { return getOperand(0); }
   MachineOperand &getIdxOp() {
     assert(isGPRIdx() && "movrel form reads its index from M0");
