@@ -1409,6 +1409,12 @@ defm : C4GM8WriteResFPPair<WritePack, [C4GM8FPU13], 1>;
 defm : C4GM8WriteResFPPair<WritePackX, [C4GM8FPU13], 1>;
 defm : C4GM8WriteResFPPair<WritePackY, [C4GM8FPU13], 1>;
 defm : C4GM8WriteResFPPair<WritePackZ, [C4GM8FPU13], 1, [2], 1>;
+defm : C4GM8WriteResFPPair<WritePackXK, [C4GM8FPU13], 2>;
+defm : C4GM8WriteResFPPair<WritePackYK, [C4GM8FPU13], 2>;
+defm : C4GM8WriteResFPPair<WritePackZK, [C4GM8FPU13], 2, [2], 1>;
+defm : X86SchedAliasPair<WritePackXKZ, WritePackX>;
+defm : X86SchedAliasPair<WritePackYKZ, WritePackY>;
+defm : X86SchedAliasPair<WritePackZKZ, WritePackZ>;
 defm : C4GM8WriteResFPPair<WritePBLENDX, [C4GM8FPU], 1>;
 defm : C4GM8WriteResFPPair<WritePBLENDY, [C4GM8FPU], 1>;
 defm : C4GM8WriteResFPPair<WriteVarBlend, [C4GM8FPU], 1>;
@@ -2275,43 +2281,6 @@ def C4GM8WriteVPTESTZLd:SchedWriteRes<[C4GM8AGU, C4GM8Load, C4GM8FPU, C4GM8FPU13
   let NumMicroOps = 3;
 }
 def : InstRW<[C4GM8WriteVPTESTZLd], (instregex "VPTEST(N)?M(B|D|Q|W)Zrmk")>;
-
-// VPACK
-def C4GM8WriteVPACKXY:SchedWriteRes<[C4GM8FPU13]> {
-  let Latency = 2;
-  let ReleaseAtCycles = [1];
-  let NumMicroOps = 1;
-}
-def : InstRW<[C4GM8WriteVPACKXY], (instrs VPACKSSDWZ128rrk, VPACKSSWBZ128rrk,
-                                          VPACKUSDWZ128rrk, VPACKUSWBZ128rrk,
-                                          VPACKSSDWZ256rrk, VPACKSSWBZ256rrk,
-                                          VPACKUSDWZ256rrk, VPACKUSWBZ256rrk)>;
-
-def C4GM8WriteVPACKXYLd:SchedWriteRes<[C4GM8AGU, C4GM8Load, C4GM8FPU13]> {
-  let Latency = !add(C864GM8Model.VecLoadLatency, C4GM8WriteVPACKXY.Latency);
-  let ReleaseAtCycles = [1, 1, 1];
-  let NumMicroOps = 1;
-}
-def : InstRW<[C4GM8WriteVPACKXYLd], (instrs VPACKSSDWZ128rmk, VPACKSSWBZ128rmk,
-                                            VPACKUSDWZ128rmk, VPACKUSWBZ128rmk,
-                                            VPACKSSDWZ256rmk, VPACKSSWBZ256rmk,
-                                            VPACKUSDWZ256rmk, VPACKUSWBZ256rmk)>;
-
-def C4GM8WriteVPACKZ:SchedWriteRes<[C4GM8FPU13]> {
-  let Latency = 2;
-  let ReleaseAtCycles = [2];
-  let NumMicroOps = 1;
-}
-def : InstRW<[C4GM8WriteVPACKZ], (instrs VPACKSSDWZrrk, VPACKSSWBZrrk,
-                                         VPACKUSDWZrrk, VPACKUSWBZrrk)>;
-
-def C4GM8WriteVPACKZLd:SchedWriteRes<[C4GM8AGU, C4GM8Load, C4GM8FPU13]> {
-  let Latency = !add(C864GM8Model.VecLoadLatency, C4GM8WriteVPACKZ.Latency);
-  let ReleaseAtCycles = [1, 1, 2];
-  let NumMicroOps = 1;
-}
-def : InstRW<[C4GM8WriteVPACKZLd], (instrs VPACKSSDWZrmk, VPACKSSWBZrmk,
-                                           VPACKUSDWZrmk, VPACKUSWBZrmk)>;
 
 // VRANGE
 def C4GM8WriteVRANGEXY:SchedWriteRes<[C4GM8FPU02]> {

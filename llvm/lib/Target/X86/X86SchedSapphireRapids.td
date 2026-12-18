@@ -387,6 +387,9 @@ defm : SPRWriteResPair<WritePack, [SPRPort05], 4, [2], 2, 8>;
 defm : SPRWriteResPair<WritePackX, [SPRPort05], 3, [1], 1, 7>;
 defm : SPRWriteResPair<WritePackY, [SPRPort05], 3, [1], 1, 8>;
 defm : SPRWriteResPair<WritePackZ, [SPRPort05], 3, [1], 1, 8>;
+defm : SPRWriteResPair<WritePackXK, [SPRPort05], 5, [1], 1, 8>;
+defm : SPRWriteResPair<WritePackYK, [SPRPort05], 5, [1], 1, 8>;
+defm : SPRWriteResPair<WritePackZK, [SPRPort05], 5, [1], 1, 8>;
 defm : X86WriteRes<WritePCmpEStrI, [SPRPort00, SPRPort00_01_05, SPRPort00_06, SPRPort01, SPRPort05], 16, [3, 2, 1, 1, 1], 8>;
 defm : X86WriteRes<WritePCmpEStrILd, [SPRPort00, SPRPort00_01_05, SPRPort00_06, SPRPort01, SPRPort02_03_10, SPRPort05], 31, [3, 1, 1, 1, 1, 1], 8>;
 defm : X86WriteRes<WritePCmpEStrM, [SPRPort00, SPRPort00_01_05, SPRPort00_06, SPRPort01, SPRPort05], 16, [3, 3, 1, 1, 1], 9>;
@@ -2390,19 +2393,11 @@ def : InstRW<[SPRWriteResGroup233], (instregex "^VPMOV(S|Z)XBWZ((256)?)rmk(z?)$"
                                                "^VPOPCNT(B|W)Z(128|256)rmk(z?)$",
                                                "^VPOPCNT(B|W)Zrmk(z?)$")>;
 def : InstRW<[SPRWriteResGroup233, ReadAfterVecXLd], (instregex "^VDBPSADBWZ128rmik(z?)$",
-                                                                "^VPACK(S|U)SDWZ128rm(bk|kz)$",
-                                                                "^VPACK(S|U)SDWZ128rmbkz$",
-                                                                "^VPACK(S|U)S(DW|WB)Z128rmk$",
-                                                                "^VPACK(S|U)SWBZ128rmkz$",
                                                                 "^VPMULTISHIFTQBZ128rm(bk|kz)$",
                                                                 "^VPMULTISHIFTQBZ128rm(k|bkz)$")>;
 def : InstRW<[SPRWriteResGroup233, ReadAfterVecXLd], (instrs SHA1RNDS4rmi,
                                                              SHA256RNDS2rm)>;
 def : InstRW<[SPRWriteResGroup233, ReadAfterVecYLd], (instregex "^VDBPSADBWZ((256)?)rmik(z?)$",
-                                                                "^VPACK(S|U)SDWZ((256)?)rm(bk|kz)$",
-                                                                "^VPACK(S|U)SDWZ((256)?)rmbkz$",
-                                                                "^VPACK(S|U)S(DW|WB)Z((256)?)rmk$",
-                                                                "^VPACK(S|U)SWBZ((256)?)rmkz$",
                                                                 "^VPERMBZ(128|256)rmk(z?)$",
                                                                 "^VPERMBZrmk(z?)$",
                                                                 "^VPMULTISHIFTQBZ((256)?)rm(bk|kz)$",
@@ -3534,8 +3529,6 @@ def SPRWriteResGroup367 : SchedWriteRes<[SPRPort05]> {
 }
 def : InstRW<[SPRWriteResGroup367], (instregex "^VDBPSADBWZ(128|256)rrik(z?)$",
                                                "^VDBPSADBWZrrik(z?)$",
-                                               "^VPACK(S|U)S(DW|WB)Z(128|256)rrk(z?)$",
-                                               "^VPACK(S|U)S(DW|WB)Zrrk(z?)$",
                                                "^VPBROADCAST(B|W|Dr|Qr|Wr)Z((256)?)rrk(z?)$",
                                                "^VPBROADCAST(B|D|Q|W)rZ(128|256)rr$",
                                                "^VPBROADCASTBrZ(128|256)rrk(z?)$",
