@@ -617,14 +617,34 @@ struct FunctionOptions {
   /// Location of the non-debug version of the outlined function.
   SourceLocation Loc;
   const bool IsDeviceKernel = false;
+  /// true if the caller passes every argument as a pointer in the default
+  /// address space.
+  const bool ArgsAsVoidPointers = false;
   explicit FunctionOptions(const CapturedStmt *S, bool UIntPtrCastRequired,
                            bool RegisterCastedArgsOnly, StringRef FunctionName,
-                           SourceLocation Loc, bool IsDeviceKernel)
+                           SourceLocation Loc, bool IsDeviceKernel,
+                           bool ArgsAsVoidPointers)
       : S(S), UIntPtrCastRequired(UIntPtrCastRequired),
         RegisterCastedArgsOnly(UIntPtrCastRequired && RegisterCastedArgsOnly),
-        FunctionName(FunctionName), Loc(Loc), IsDeviceKernel(IsDeviceKernel) {}
+        FunctionName(FunctionName), Loc(Loc), IsDeviceKernel(IsDeviceKernel),
+        ArgsAsVoidPointers(ArgsAsVoidPointers) {}
 };
 } // namespace
+
+/// Create temporary variables of the arguments converted from plain pointers
+/// to their expected type and return their address.
+static Address emitArgFromVoidPointer(CodeGenFunction &CGF, const VarDecl *Arg,
+                                      const VarDecl *PtrArg) {
+  llvm::Value *Ptr = CGF.Builder.CreateLoad(CGF.GetAddrOfLocalVar(PtrArg));
+  Address Addr = CGF.CreateMemTemp(Arg->getType(), Arg->getName() + ".casted");
+  llvm::Type *Ty = Addr.getElementType();
+  llvm::Value *Val =
+      Ty->isPointerTy()
+          ? CGF.Builder.CreatePointerBitCastOrAddrSpaceCast(Ptr, Ty)
+          : CGF.Builder.CreatePtrToInt(Ptr, Ty);
+  CGF.Builder.CreateStore(Val, Addr);
+  return Addr;
+}
 
 static llvm::Function *emitOutlinedFunctionPrologue(
     CodeGenFunction &CGF, FunctionArgList &Args,
@@ -642,11 +662,20 @@ static llvm::Function *emitOutlinedFunctionPrologue(
   CodeGenModule &CGM = CGF.CGM;
   ASTContext &Ctx = CGM.getContext();
   FunctionArgList TargetArgs;
+  // The parameter to declare for an argument: a pointer in the default address
+  // space if the caller passes the argument as one.
+  auto GetTargetArg = [&](const VarDecl *Arg) -> const VarDecl * {
+    if (!FO.ArgsAsVoidPointers ||
+        CGM.getTypes().ConvertTypeForMem(Arg->getType()) == CGM.VoidPtrTy)
+      return Arg;
+    return ImplicitParamDecl::Create(Ctx, /*DC=*/nullptr, Arg->getLocation(),
+                                     Arg->getIdentifier(), Ctx.VoidPtrTy,
+                                     ImplicitParamKind::Other);
+  };
   Args.append(CD->param_begin(),
               std::next(CD->param_begin(), CD->getContextParamPosition()));
-  TargetArgs.append(
-      CD->param_begin(),
-      std::next(CD->param_begin(), CD->getContextParamPosition()));
+  for (unsigned P = 0, E = CD->getContextParamPosition(); P != E; ++P)
+    TargetArgs.push_back(GetTargetArg(CD->getParam(P)));
   auto I = FO.S->captures().begin();
   FunctionDecl *DebugFunctionDecl = nullptr;
   if (!FO.UIntPtrCastRequired) {
@@ -704,7 +733,7 @@ static llvm::Function *emitOutlinedFunctionPrologue(
     // Do not cast arguments if we emit function with non-original types.
     TargetArgs.emplace_back(
         FO.UIntPtrCastRequired
-            ? Arg
+            ? GetTargetArg(Arg)
             : CGM.getOpenMPRuntime().translateParameter(FD, Arg));
     ++I;
   }
@@ -750,6 +779,12 @@ static llvm::Function *emitOutlinedFunctionPrologue(
                     FO.UIntPtrCastRequired ? FO.Loc
                                            : CD->getBody()->getBeginLoc());
   unsigned Cnt = CD->getContextParamPosition();
+  for (unsigned P = 0; P != Cnt; ++P) {
+    if (Args[P] == TargetArgs[P])
+      continue;
+    Address Addr = emitArgFromVoidPointer(CGF, Args[P], TargetArgs[P]);
+    LocalAddrs.insert({Args[P], {Args[P], Addr}});
+  }
   I = FO.S->captures().begin();
   for (const FieldDecl *FD : RD->fields()) {
     // Do not map arguments if we emit function with non-original types.
@@ -757,6 +792,8 @@ static llvm::Function *emitOutlinedFunctionPrologue(
     if (!FO.UIntPtrCastRequired && Args[Cnt] != TargetArgs[Cnt]) {
       LocalAddr = CGM.getOpenMPRuntime().getParameterAddress(CGF, Args[Cnt],
                                                              TargetArgs[Cnt]);
+    } else if (Args[Cnt] != TargetArgs[Cnt]) {
+      LocalAddr = emitArgFromVoidPointer(CGF, Args[Cnt], TargetArgs[Cnt]);
     } else {
       LocalAddr = CGF.GetAddrOfLocalVar(Args[Cnt]);
     }
@@ -764,7 +801,7 @@ static llvm::Function *emitOutlinedFunctionPrologue(
     // use the value that we get from the arguments.
     if (I->capturesVariableByCopy() && FD->getType()->isAnyPointerType()) {
       const VarDecl *CurVD = I->getCapturedVar();
-      if (!FO.RegisterCastedArgsOnly)
+      if (!FO.RegisterCastedArgsOnly || Args[Cnt] != TargetArgs[Cnt])
         LocalAddrs.insert({Args[Cnt], {CurVD, LocalAddr}});
       ++Cnt;
       ++I;
@@ -797,6 +834,8 @@ static llvm::Function *emitOutlinedFunctionPrologue(
       if (!FO.RegisterCastedArgsOnly) {
         LocalAddrs.insert(
             {Args[Cnt], {Var, ArgAddr.withAlignment(Ctx.getDeclAlign(Var))}});
+      } else if (Args[Cnt] != TargetArgs[Cnt]) {
+        LocalAddrs.insert({Args[Cnt], {Var, LocalAddr}});
       }
     } else if (I->capturesVariableByCopy()) {
       assert(!FD->getType()->isAnyPointerType() &&
@@ -948,6 +987,14 @@ llvm::Function *CodeGenFunction::GenerateOpenMPCapturedStmtFunction(
   bool IsDeviceKernel = CGM.getOpenMPRuntime().isGPU() &&
                         isOpenMPTargetExecutionDirective(EKind) &&
                         D.getCapturedStmt(OMPD_target) == &S;
+  // The GPU runtime calls a parallel region with every argument passed as a
+  // pointer.
+  SmallVector<OpenMPDirectiveKind, 4> CaptureRegions;
+  getOpenMPCaptureRegions(CaptureRegions, D.getDirectiveKind());
+  bool IsDeviceParallelRegion =
+      CGM.getOpenMPRuntime().isGPU() &&
+      llvm::is_contained(CaptureRegions, OMPD_parallel) &&
+      D.getCapturedStmt(OMPD_parallel) == &S;
   CodeGenFunction WrapperCGF(CGM, /*suppressNewContext=*/true);
   llvm::Function *WrapperF = nullptr;
   if (NeedWrapperFunction) {
@@ -956,7 +1003,7 @@ llvm::Function *CodeGenFunction::GenerateOpenMPCapturedStmtFunction(
     FunctionOptions WrapperFO(&S, /*UIntPtrCastRequired=*/true,
                               /*RegisterCastedArgsOnly=*/true,
                               CapturedStmtInfo->getHelperName(), Loc,
-                              IsDeviceKernel);
+                              IsDeviceKernel, IsDeviceParallelRegion);
     WrapperCGF.CapturedStmtInfo = CapturedStmtInfo;
     WrapperF =
         emitOutlinedFunctionPrologue(WrapperCGF, Args, LocalAddrs, VLASizes,
@@ -964,7 +1011,8 @@ llvm::Function *CodeGenFunction::GenerateOpenMPCapturedStmtFunction(
     Out << "_debug__";
   }
   FunctionOptions FO(&S, !NeedWrapperFunction, /*RegisterCastedArgsOnly=*/false,
-                     Out.str(), Loc, !NeedWrapperFunction && IsDeviceKernel);
+                     Out.str(), Loc, !NeedWrapperFunction && IsDeviceKernel,
+                     !NeedWrapperFunction && IsDeviceParallelRegion);
   llvm::Function *F = emitOutlinedFunctionPrologue(
       *this, WrapperArgs, WrapperLocalAddrs, WrapperVLASizes, CXXThisValue, FO);
   const CGFunctionInfo &FnInfo = *CurFnInfo;
@@ -1057,7 +1105,8 @@ llvm::Function *CodeGenFunction::GenerateOpenMPCapturedStmtFunctionAggregate(
 
     FunctionOptions FO(&S, /*UIntPtrCastRequired=*/false,
                        /*RegisterCastedArgsOnly=*/false, Out.str(), Loc,
-                       /*IsDeviceKernel=*/false);
+                       /*IsDeviceKernel=*/false,
+                       /*ArgsAsVoidPointers=*/false);
     F = emitOutlinedFunctionPrologue(*this, Args, LocalAddrs, VLASizes,
                                      CXXThisValue, FO);
     FnInfo = CurFnInfo;
