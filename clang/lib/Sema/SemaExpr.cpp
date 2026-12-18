@@ -236,6 +236,7 @@ bool Sema::DiagnoseUseOfDecl(NamedDecl *D, ArrayRef<SourceLocation> Locs,
                              ObjCInterfaceDecl *ClassReceiver,
                              bool SkipTrailingRequiresClause) {
   SourceLocation Loc = Locs.front();
+  noteDeclUseForModuleImports(D);
   if (getLangOpts().CPlusPlus && isa<FunctionDecl>(D)) {
     // If there were any diagnostics suppressed by template argument deduction,
     // emit them now.
@@ -19643,6 +19644,7 @@ void Sema::MarkFunctionReferenced(SourceLocation Loc, FunctionDecl *Func,
   assert(Func && "No function?");
 
   Func->setReferenced();
+  noteDeclUseForModuleImports(Func);
 
   // Recursive functions aren't really used until they're used from some other
   // context.
@@ -21365,6 +21367,7 @@ static void DoMarkVarDeclReferenced(
           isa<FunctionParmPackExpr>(E)) &&
          "Invalid Expr argument to DoMarkVarDeclReferenced");
   Var->setReferenced();
+  SemaRef.noteDeclUseForModuleImports(Var);
 
   if (Var->isInvalidDecl())
     return;
@@ -21718,6 +21721,7 @@ void Sema::MarkFunctionParmPackReferenced(FunctionParmPackExpr *E) {
 /// normal expression which refers to a variable.
 void Sema::MarkAnyDeclReferenced(SourceLocation Loc, Decl *D,
                                  bool MightBeOdrUse) {
+  noteDeclUseForModuleImports(D);
   if (MightBeOdrUse) {
     if (auto *VD = dyn_cast<VarDecl>(D)) {
       MarkVariableReferenced(Loc, VD);
