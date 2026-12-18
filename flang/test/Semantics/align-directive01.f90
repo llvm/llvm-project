@@ -21,11 +21,10 @@ module m
   real :: ok_after
   !dir$ attributes align : 16 :: ok_intel
   real :: ok_intel(4)
-  ! The value is a power of two no greater than 2**28.
+  ! The value is a power of two no greater than 2**28. The largest value is
+  ! tested in align-directive-coff.f90, because a COFF target rejects it.
   !dir$ align(1) :: smallest
   real :: smallest
-  !dir$ align(268435456) :: largest
-  real :: largest
   !ERROR: The alignment in !DIR$ ALIGN must be a power of two no greater than 268435456
   !dir$ align(0) :: zero_value
   !ERROR: The alignment in !DIR$ ALIGN must be a power of two no greater than 268435456

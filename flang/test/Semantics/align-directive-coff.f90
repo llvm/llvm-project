@@ -19,6 +19,11 @@ module coff_module
   !ERROR: !DIR$ ALIGN(32768) on 'worse' exceeds the largest alignment a COFF object file can express (8192)
   !dir$ align(32768) :: worse
   real :: worse(100)
+  ! The largest value that the directive takes: other object formats accept
+  ! it.
+  !ERROR: !DIR$ ALIGN(268435456) on 'largest' exceeds the largest alignment a COFF object file can express (8192)
+  !dir$ align(268435456) :: largest
+  real :: largest
 end module
 
 subroutine coff_saved()
