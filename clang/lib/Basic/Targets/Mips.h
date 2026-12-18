@@ -35,7 +35,6 @@ class LLVM_LIBRARY_VISIBILITY MipsTargetInfo : public TargetInfo {
   enum DspRevEnum { NoDSP, DSP1, DSP2 } DspRev;
   bool HasMSA;
   bool DisableMadd4;
-  bool UseIndirectJumpHazard;
   bool NoOddSpreg;
   // ISA level and revision from the target features. The level is 1 to 5
   // for MIPS I to MIPS V, 32 or 64 for MIPS32 and MIPS64. The revision is 1
@@ -54,8 +53,7 @@ public:
       : TargetInfo(Triple), IsMips16(false), IsMicromips(false),
         IsNan2008(false), IsAbs2008(false), IsSingleFloat(false),
         IsNoABICalls(false), CanUseBSDABICalls(false), FloatABI(HardFloat),
-        DspRev(NoDSP), HasMSA(false), DisableMadd4(false),
-        UseIndirectJumpHazard(false), FPMode(FPXX) {
+        DspRev(NoDSP), HasMSA(false), DisableMadd4(false), FPMode(FPXX) {
     TheCXXABI.set(TargetCXXABI::GenericMIPS);
 
     if (Triple.isMIPS32())
@@ -365,8 +363,6 @@ public:
         IsAbs2008 = false;
       else if (Feature == "+noabicalls")
         IsNoABICalls = true;
-      else if (Feature == "+use-indirect-jump-hazard")
-        UseIndirectJumpHazard = true;
       else if (Feature == "+r5900")
         IsR5900 = true;
       else if (Feature == "+nooddspreg") {

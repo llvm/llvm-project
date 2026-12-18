@@ -1235,6 +1235,7 @@ endif
 	mov	r10, rcx	; save pkfn pointer for later
 
 ;; ------------------------------------------------------------
+	movsxd	r9, r9d		; argc is an int, upper 32 bits of r9 are undefined
         mov     rax, r9		; rax <= argc
         cmp     rax, 2
         jge     SHORT $_kmp_invoke_stack_align
