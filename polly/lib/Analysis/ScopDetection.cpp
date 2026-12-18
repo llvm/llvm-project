@@ -412,7 +412,8 @@ void ScopDetection::detect(Function &F) {
 
   assert(all_of(ValidRegions,
                 [this](const Region *R) {
-                  return DetectionContextMap.contains(getBBPairForRegion(R));
+                  const DetectionContext *DC = getDetectionContext(R);
+                  return DC && &DC->CurRegion == R;
                 }) &&
          "Every valid region must have a detection context");
 }
