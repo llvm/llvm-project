@@ -94,7 +94,6 @@ define void @nested_inf_loop_callbr(i32 %0, i32 %1) {
 ; ISA-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; ISA-NEXT:    ;;#ASMSTART
 ; ISA-NEXT:    ;;#ASMEND
-; ISA-NEXT:    s_and_b64 s[4:5], exec, 0
 ; ISA-NEXT:  .LBB1_1: ; %BB1
 ; ISA-NEXT:    ; =>This Loop Header: Depth=1
 ; ISA-NEXT:    ; Child Loop BB1_4 Depth 2
@@ -116,8 +115,6 @@ define void @nested_inf_loop_callbr(i32 %0, i32 %1) {
 ; ISA-NEXT:    ; Parent Loop BB1_1 Depth=1
 ; ISA-NEXT:    ; => This Inner Loop Header: Depth=2
 ; ISA-NEXT:    ; Label of block must be emitted
-; ISA-NEXT:    s_mov_b64 vcc, s[4:5]
-; ISA-NEXT:    s_cbranch_vccnz .LBB1_7
 ; ISA-NEXT:  ; %bb.5: ; %TransitionBlock
 ; ISA-NEXT:    ; in Loop: Header=BB1_4 Depth=2
 ; ISA-NEXT:    ;;#ASMSTART
@@ -125,7 +122,7 @@ define void @nested_inf_loop_callbr(i32 %0, i32 %1) {
 ; ISA-NEXT:  ; %bb.6: ; %TransitionBlock.target.BB3
 ; ISA-NEXT:    ; in Loop: Header=BB1_1 Depth=1
 ; ISA-NEXT:    s_branch .LBB1_2
-; ISA-NEXT:  .LBB1_7: ; in Loop: Header=BB1_1 Depth=1
+; ISA-NEXT:  ; %bb.7:
 ; ISA-NEXT:    s_cbranch_execz .LBB1_2
 ; ISA-NEXT:  ; %bb.8: ; %DummyReturnBlock
 ; ISA-NEXT:    s_setpc_b64 s[30:31]
