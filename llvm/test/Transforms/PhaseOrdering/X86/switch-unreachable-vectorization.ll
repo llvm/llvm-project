@@ -28,7 +28,6 @@
 ; RUN: opt -S -passes='default<O2>' < %s | FileCheck %s --check-prefix=O2
 ; RUN: opt -S -passes='default<O3>' < %s | FileCheck %s --check-prefix=O3
 
-target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
 
 define internal noundef nofpclass(nan inf) float @execute_op(i32 noundef %op, float noundef nofpclass(nan inf) %input_1, float noundef nofpclass(nan inf) %input_2) #0 {
@@ -627,8 +626,8 @@ declare void @llvm.lifetime.start.p0(ptr captures(none)) #2
 
 declare void @llvm.lifetime.end.p0(ptr captures(none)) #2
 
-attributes #0 = { mustprogress nounwind "no-signed-zeros-fp-math"="true" "no-trapping-math"="true" "prefer-vector-width"="512" "target-cpu"="x86-64-v4" "target-features"="+avx,+avx2,+avx512bw,+avx512cd,+avx512dq,+avx512f,+avx512vl,+bmi,+bmi2,+cmov,+crc32,+cx16,+cx8,+f16c,+fma,+fxsr,+lzcnt,+mmx,+movbe,+popcnt,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+x87,+xsave" }
-attributes #1 = { mustprogress nounwind "no-signed-zeros-fp-math"="true" "no-trapping-math"="true" "prefer-vector-width"="512" "target-cpu"="x86-64-v4" "target-features"="+avx,+avx2,+avx512bw,+avx512cd,+avx512dq,+avx512f,+avx512vl,+bmi,+bmi2,+cmov,+crc32,+cx16,+cx8,+f16c,+fma,+fxsr,+lzcnt,+mmx,+movbe,+popcnt,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+x87,+xsave" }
+attributes #0 = { "no-signed-zeros-fp-math"="true" "prefer-vector-width"="512" "target-cpu"="x86-64-v4" }
+attributes #1 = { "no-signed-zeros-fp-math"="true" "prefer-vector-width"="512" "target-cpu"="x86-64-v4" }
 attributes #2 = { nocallback nofree nosync nounwind willreturn memory(argmem: readwrite) }
 attributes #3 = { nounwind }
 
