@@ -254,7 +254,7 @@ exit:
 ; Test that epilogue vectorization does not crash when narrowInterleaveGroups
 ; materializes VFxUF and the canonical IV increment step gets simplified
 ; (e.g. mul to shl) by later recipe simplification passes.
-define fastcc i32 @narrow_interleave_epilogue_unknown_tc(ptr %end) vscale_range(1,16) {
+define fastcc i32 @narrow_interleave_epilogue_unknown_tc(ptr %start, ptr %end) vscale_range(1,16) {
 ; CHECK-LABEL: define fastcc i32 @narrow_interleave_epilogue_unknown_tc(
 ; CHECK:       vector.body:
 ; CHECK:       ret i32 0
@@ -263,7 +263,7 @@ entry:
   br label %loop
 
 loop:
-  %ptr = phi ptr [ %ptr.next, %loop ], [ null, %entry ]
+  %ptr = phi ptr [ %ptr.next, %loop ], [ %start, %entry ]
   %v0 = load i64, ptr %ptr, align 8
   %div0 = sdiv i64 %v0, 4
   store i64 %div0, ptr %ptr, align 8
