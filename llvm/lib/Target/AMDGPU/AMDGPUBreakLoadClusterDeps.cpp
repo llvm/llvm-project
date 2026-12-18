@@ -305,13 +305,24 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
         auto UsesAndDefs = getUsesAndDefsFor(*RIt);
         if (&*RIt == DefToRename)
           PassedDefToRename = true;
-        // Apply reads before defs: an instruction reads its sources before it
-        // writes, so an in-place update (v1 = v1 + x) must not cancel its own
-        // def -- only defs from instructions after it.
-        if (!PassedDefToRename && RIt->readsRegister(OldReg, TRI))
+        bool ReadsOldReg =
+            !PassedDefToRename && RIt->readsRegister(OldReg, TRI);
+        // A pure in-place update (v1 = v1 + x) only reads parts of OldReg it
+        // also writes.  It reads before it writes, so its read must not cancel
+        // its own def.  Any other read of OldReg (e.g. v0 = load v[0:1]) may
+        // stay inside the window with its use renamed, so the value it reads
+        // must be defined further back: that read cancels every def found so
+        // far, including this instruction's own.
+        BitVector ReadOldRegSubregs = UsesAndDefs.second;
+        ReadOldRegSubregs &= OldRegClobbers;
+        bool InPlaceUpdate =
+            !anySubregsOutside(ReadOldRegSubregs, UsesAndDefs.first);
+        if (ReadsOldReg && InPlaceUpdate)
           ClobberedSubregs.reset(UsesAndDefs.second);
         if (RIt->modifiesRegister(OldReg, TRI))
           ClobberedSubregs |= UsesAndDefs.first;
+        if (ReadsOldReg && !InPlaceUpdate)
+          ClobberedSubregs.reset(UsesAndDefs.second);
         if (!anySubregsOutside(OldRegClobbers, ClobberedSubregs)) {
           NewDef = &*RIt;
           break;
@@ -457,6 +468,12 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
           Register NewReg =
               renameRegister(OldReg, DefinedRegClass.getRegisters()[I],
                              RenameIt->getOperand(Op).getReg());
+          // A use is renamed once any part of it is redefined in the window,
+          // so every part must be: an in-place update can read a register pair
+          // only half of which was redefined earlier in the window.
+          if (RenameIt->getOperand(Op).isUse() &&
+              anySubregsOutside(getVGPR32Components(NewReg), RedefinedRegs))
+            return false;
           if (!DryRun) {
             RenameIt->getOperand(Op).setReg(NewReg);
             RenameIt->getOperand(Op).setIsRenamable(true);
