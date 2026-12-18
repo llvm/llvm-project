@@ -366,9 +366,11 @@ struct kwset {
 };
 
 // Previously the checkDeadSymbols callback was turned
-// off for the checker becaues it was eagerly cleaning
+// off for the checker because it was eagerly cleaning
 // up MemRegions that were live at the point of the
-// analysis. See https://reviews.llvm.org/D14203.
+// analysis. Previously the checker thought that
+// `kws->next` is a dead region, so the stored region
+// was not available for the array.
 void live_region_info_is_keptGH245764(struct kwset *kws, char const *p) {
   struct trie const *trie;
   struct trie * const *next = kws->next;
