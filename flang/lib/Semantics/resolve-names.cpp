@@ -5329,9 +5329,8 @@ bool SubprogramVisitor::HandleStmtFunction(const parser::StmtFunctionStmt &x) {
           Say(dummyName.source,
               "Statement function dummy argument '%s' cannot have assumed type"_err_en_US,
               dummyName.source);
-        } else {
-          dummyDetails.set_type(*d);
         }
+        dummyDetails.set_type(*d);
       }
     }
     Symbol &dummy{MakeSymbol(dummyName, std::move(dummyDetails))};
