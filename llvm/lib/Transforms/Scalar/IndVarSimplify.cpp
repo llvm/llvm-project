@@ -1031,11 +1031,18 @@ linearFunctionTestReplace(Loop *L, BasicBlock *ExitingBB,
   // Initialize CmpIndVar to the preincremented IV.
   Value *CmpIndVar = IndVar;
   bool UsePostInc = false;
+  // Keep a genuine pre-inc exit test in pre-inc form. The original exit test
+  // already observes IndVar, so continuing to compare it does not make poison
+  // observable on any new iteration.
+  bool KeepPreInc = ExitingBB == L->getLoopLatch() &&
+                    isLoopExitTestBasedOn(IndVar, ExitingBB) &&
+                    !isLoopExitTestBasedOn(IncVar, ExitingBB);
 
-  // If the exiting block is the same as the backedge block, we prefer to
-  // compare against the post-incremented value, otherwise we must compare
-  // against the preincremented value.
-  if (ExitingBB == L->getLoopLatch()) {
+  // If the exiting block is the same as the backedge block and the original
+  // test was not already in pre-inc form, prefer to compare against the
+  // post-incremented value. Otherwise, compare against the preincremented
+  // value.
+  if (ExitingBB == L->getLoopLatch() && !KeepPreInc) {
     // For pointer IVs, we chose to not strip inbounds which requires us not
     // to add a potentially UB introducing use.  We need to either a) show
     // the loop test we're modifying is already in post-inc form, or b) show
@@ -1067,16 +1074,20 @@ linearFunctionTestReplace(Loop *L, BasicBlock *ExitingBB,
   // that SCEV didn't infer for the post-inc addrec (even if we use a pre-inc
   // check), because the pre-inc addrec flags may be adopted from the original
   // instruction, while SCEV has to explicitly prove the post-inc nowrap flags.
+  // The exception is when we retain the same pre-inc IV used by the original
+  // exit test, in which case LFTR introduces no new poison use.
   // TODO: This handling is inaccurate for one case: If we switch to a
   // dynamically dead IV that wraps on the first loop iteration only, which is
   // not covered by the post-inc addrec. (If the new IV was not dynamically
   // dead, it could not be poison on the first iteration in the first place.)
-  if (auto *BO = dyn_cast<BinaryOperator>(IncVar)) {
-    const SCEVAddRecExpr *AR = cast<SCEVAddRecExpr>(SE->getSCEV(IncVar));
-    if (BO->hasNoUnsignedWrap())
-      BO->setHasNoUnsignedWrap(AR->hasNoUnsignedWrap());
-    if (BO->hasNoSignedWrap())
-      BO->setHasNoSignedWrap(AR->hasNoSignedWrap());
+  if (!KeepPreInc) {
+    if (auto *BO = dyn_cast<BinaryOperator>(IncVar)) {
+      const SCEVAddRecExpr *AR = cast<SCEVAddRecExpr>(SE->getSCEV(IncVar));
+      if (BO->hasNoUnsignedWrap())
+        BO->setHasNoUnsignedWrap(AR->hasNoUnsignedWrap());
+      if (BO->hasNoSignedWrap())
+        BO->setHasNoSignedWrap(AR->hasNoSignedWrap());
+    }
   }
 
   // Insert a new icmp_ne or icmp_eq instruction before the branch.
