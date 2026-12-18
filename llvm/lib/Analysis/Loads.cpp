@@ -1112,10 +1112,6 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (!ConstOffset.ult(Stride))
     return std::nullopt;
 
-  // Don't handle overlapping loads for now.
-  if (!Stride.uge(EltSize.getFixedValue()))
-    return std::nullopt;
-
   // - With nuw: `Idx * Stride` does not wrap and all strides are valid.
   // - With nusw: `Idx * Stride` does not wrap as signed, and the following
   //   enumeration over ArrayElementCount is valid so long as the stride is
@@ -1130,10 +1126,14 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (!StrideIsValid)
     return std::nullopt;
 
+  // Count the indices for which the load is fully within the global. The loaded
+  // elements overlap when the stride is smaller than the load size.
   uint64_t Offset = ConstOffset.getZExtValue();
   uint64_t Size = GlobalSize.getFixedValue();
-  uint64_t ArrayElementCount =
-      Offset < Size ? divideCeil(Size - Offset, Stride.getZExtValue()) : 0;
+  uint64_t LoadSize = EltSize.getFixedValue();
+  uint64_t ArrayElementCount = 0;
+  if (Offset < Size && LoadSize <= Size - Offset)
+    ArrayElementCount = (Size - Offset - LoadSize) / Stride.getZExtValue() + 1;
 
   return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy);
 }
