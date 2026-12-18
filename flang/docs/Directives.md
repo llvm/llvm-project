@@ -128,9 +128,11 @@ contains
   without the directive and to 8 bytes with `!dir$ align(8)`.
   The copy-in buffer made when a non-contiguous section of an aligned array is
   passed to a dummy argument that needs contiguous storage is aligned the same
-  way. This holds for an array designated directly (not as a component of a
-  derived type object); the section may end in a substring range or a complex
-  part. No other temporary makes an alignment promise: not the
+  way. This holds for an array designated directly, or through an `ASSOCIATE`
+  name for the whole array (not as a component of a derived type object, and
+  not through an `ASSOCIATE` name for a section of the array); the section
+  may end in a substring range or a complex part. No other temporary makes an
+  alignment promise: not the
   copy made when the array is passed parenthesized or to a `VALUE` dummy
   argument, and not the value of an expression involving the variable. On
   targets where an aligned heap allocation lowers to an ordinary `malloc`

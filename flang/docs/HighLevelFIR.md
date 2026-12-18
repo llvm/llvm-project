@@ -409,7 +409,9 @@ requirement: the `hlfir.copy_in` created for a non-contiguous section of the
 variable carries an `alignment` attribute, which the code that allocates the
 buffer (the inlined copy in `InlineHLFIRCopy` and the conversion of
 `hlfir.copy_in` to FIR) applies to the allocation. The rule covers an array
-designated directly (not through a component). Other temporaries make no
+designated directly, or through a construct association with the whole array
+(not through a component, and not through an association with a section of
+the array). Other temporaries make no
 alignment promise, including the `hlfir.associate` storage of a parenthesized
 or `VALUE` argument. A heap buffer gets only the allocator's alignment on
 targets where an aligned `fir.allocmem` lowers to a plain `malloc` (Windows,
