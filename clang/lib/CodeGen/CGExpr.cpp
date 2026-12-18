@@ -6066,8 +6066,7 @@ LValue CodeGenFunction::EmitLValueForField(LValue base, const FieldDecl *field,
   unsigned RecordCVR = base.getVRQualifiers();
   if (rec->isUnion()) {
     // For unions, there is no pointer adjustment.
-    if (CGM.getCodeGenOpts().StrictVTablePointers &&
-        FieldType.requiresBuiltinLaunder(getContext()))
+    if (CGM.shouldEmitLaunder(FieldType))
       // Because unions can easily skip invariant.barriers, we need to add
       // a barrier every time CXXRecord field with vptr is referenced.
       addr = Builder.CreateLaunderInvariantGroup(addr);
