@@ -170,6 +170,101 @@ ins	v22.s[1], w4
 ins	v23.s[1], w4
 # LLVM-MCA-END
 
+# Result to the addend of an FP multiply-accumulate, which is read late. The
+# loop returns through a multiplicand: 8 cycles plus the delay of the addend.
+# LLVM-MCA-BEGIN add-fmadd-addend
+add v20.2s, v16.2s, v0.2s
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN ext-fmadd-addend
+ext v20.8b, v16.8b, v0.8b, #4
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN srshr-fmadd-addend
+srshr v20.2s, v16.2s, #2
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmov-fmadd-addend
+fmov s20, s16
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fcsel-fmadd-addend
+fcsel s20, s16, s0, eq
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fadd-fmadd-addend
+fadd s20, s16, s0
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmul-fmadd-addend
+fmul s20, s16, s0
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmul-idx-fmadd-addend
+fmul s20, s0, v16.s[1]
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fadd-q-fmadd-addend
+fadd v20.4s, v16.4s, v0.4s
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN scvtf-fmadd-addend
+scvtf s20, s16
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN mul-fmadd-addend
+mul v20.2s, v16.2s, v0.2s
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN mla-fmadd-addend
+mla v20.2s, v16.2s, v0.2s
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN saba-fmadd-addend
+saba v20.2s, v16.2s, v0.2s
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fmadd-fmadd-addend
+fmadd s20, s16, s0, s1
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN frecps-fmadd-addend
+frecps s20, s16, s0
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# LLVM-MCA-BEGIN fdiv-fmadd-addend
+fdiv s20, s16, s0
+fmadd s16, s1, s2, s20
+# LLVM-MCA-END
+
+# The same with the result in a multiplicand: no late read.
+# LLVM-MCA-BEGIN fmul-fmadd-multiplicand
+fmul s20, s16, s0
+fmadd s16, s1, s20, s2
+# LLVM-MCA-END
+
+# Vector form: the addend is the tied destination.
+# LLVM-MCA-BEGIN fmul-fmla-addend
+fmul v20.4s, v16.4s, v0.4s
+fmla v20.4s, v1.4s, v2.4s
+ext v16.16b, v20.16b, v20.16b, #4
+# LLVM-MCA-END
+
 # CHECK:      [0] Code Region - ext-eor
 
 # CHECK:      Iterations:        100
@@ -754,3 +849,436 @@ ins	v23.s[1], w4
 # CHECK-NEXT:  1      2     0.50                        mov	v21.s[1], w4
 # CHECK-NEXT:  1      2     0.50                        mov	v22.s[1], w4
 # CHECK-NEXT:  1      2     0.50                        mov	v23.s[1], w4
+
+# CHECK:      [23] Code Region - add-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      802
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.25
+# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      3     0.50                        add	v20.2s, v16.2s, v0.2s
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [24] Code Region - ext-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        ext	v20.8b, v16.8b, v0.8b, #4
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [25] Code Region - srshr-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      3     0.50                        srshr	v20.2s, v16.2s, #2
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [26] Code Region - fmov-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      802
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.25
+# CHECK-NEXT: IPC:               0.25
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     0.50                        fmov	s20, s16
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [27] Code Region - fcsel-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      2     1.00                        fcsel	s20, s16, s0, eq
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [28] Code Region - fadd-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     0.50                        fadd	s20, s16, s0
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [29] Code Region - fmul-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     0.50                        fmul	s20, s16, s0
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [30] Code Region - fmul-idx-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     1.00                        fmul	s20, s0, v16.s[1]
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [31] Code Region - fadd-q-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.5
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     1.00                        fadd	v20.4s, v16.4s, v0.4s
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [32] Code Region - scvtf-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     0.50                        scvtf	s20, s16
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [33] Code Region - mul-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     0.50                        mul	v20.2s, v16.2s, v0.2s
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [34] Code Region - mla-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      901
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.22
+# CHECK-NEXT: IPC:               0.22
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     0.50                        mla	v20.2s, v16.2s, v0.2s
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [35] Code Region - saba-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      1001
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.20
+# CHECK-NEXT: IPC:               0.20
+# CHECK-NEXT: Block RThroughput: 2.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     2.00                        saba	v20.2s, v16.2s, v0.2s
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [36] Code Region - fmadd-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      1201
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.17
+# CHECK-NEXT: IPC:               0.17
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      8     0.50                        fmadd	s20, s16, s0, s1
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [37] Code Region - frecps-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      1201
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.17
+# CHECK-NEXT: IPC:               0.17
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      8     0.50                        frecps	s20, s16, s0
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [38] Code Region - fdiv-fmadd-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      1801
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.11
+# CHECK-NEXT: IPC:               0.11
+# CHECK-NEXT: Block RThroughput: 10.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      13    10.00                       fdiv	s20, s16, s0
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s2, s20
+
+# CHECK:      [39] Code Region - fmul-fmadd-multiplicand
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      200
+# CHECK-NEXT: Total Cycles:      1201
+# CHECK-NEXT: Total uOps:        200
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.17
+# CHECK-NEXT: IPC:               0.17
+# CHECK-NEXT: Block RThroughput: 1.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     0.50                        fmul	s20, s16, s0
+# CHECK-NEXT:  1      8     0.50                        fmadd	s16, s1, s20, s2
+
+# CHECK:      [40] Code Region - fmul-fmla-addend
+
+# CHECK:      Iterations:        100
+# CHECK-NEXT: Instructions:      300
+# CHECK-NEXT: Total Cycles:      1101
+# CHECK-NEXT: Total uOps:        300
+
+# CHECK:      Dispatch Width:    2
+# CHECK-NEXT: uOps Per Cycle:    0.27
+# CHECK-NEXT: IPC:               0.27
+# CHECK-NEXT: Block RThroughput: 3.0
+
+# CHECK:      Instruction Info:
+# CHECK-NEXT: [1]: #uOps
+# CHECK-NEXT: [2]: Latency
+# CHECK-NEXT: [3]: RThroughput
+# CHECK-NEXT: [4]: MayLoad
+# CHECK-NEXT: [5]: MayStore
+# CHECK-NEXT: [6]: HasSideEffects (U)
+
+# CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
+# CHECK-NEXT:  1      4     1.00                        fmul	v20.4s, v16.4s, v0.4s
+# CHECK-NEXT:  1      8     1.00                        fmla	v20.4s, v1.4s, v2.4s
+# CHECK-NEXT:  1      2     1.00                        ext	v16.16b, v20.16b, v20.16b, #4

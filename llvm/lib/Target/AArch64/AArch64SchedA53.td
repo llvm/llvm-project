@@ -217,9 +217,8 @@ def : WriteRes<WriteFDiv, [A53UnitFPDS, A53UnitFPDS]> {
   let RetireOOO = 1;
 }
 // FP multiply-accumulate has an 8-cycle result latency, but the MAC pipe reads
-// the addend late and has a dedicated forwarding path that feeds one MAC's
-// result into the next MAC's addend, so a dependent MAC chain recurs every 4
-// cycles. Only the addend forwards; the multiplicands do not.
+// the addend late (see A53ReadFPMA), so a dependent MAC chain recurs every 4
+// cycles. The multiplicands are read early.
 def A53WriteFMAC : SchedWriteRes<[A53UnitFPALU]> {
   let Latency = 8;
   let RetireOOO = 1;
@@ -234,8 +233,6 @@ def A53WriteFMACQ : SchedWriteRes<[A53UnitFPALU, A53UnitFPALU]> {
   let RetireOOO = 1;
 }
 def A53ReadFPM   : SchedReadAdvance<0>;
-def A53ReadFPMA4 : SchedReadAdvance<4, [A53WriteFMAC, A53WriteFMACIdx,
-                                         A53WriteFMACQ]>;
 // Divide and square root, measured on Cortex-A53: single precision 13 and 12
 // cycles, double precision 22, with the unit busy for all but the last 3. The
 // ASIMD forms take as long as the scalar ones.
@@ -404,6 +401,29 @@ let RetireOOO = 1 in {
 def A53WriteF2R : SchedWriteRes<[A53UnitFPALU]> { let Latency = 4; }
 def A53WriteR2F : SchedWriteRes<[A53UnitFPALU]> { let Latency = 2; }
 }
+// The addend of an FP multiply-accumulate only enters at the add stage. A
+// result of the FP/ASIMD pipeline reaches it one cycle after its producer
+// issues, whether the latency to an early reader is 2, 3 or 4 cycles. The
+// producers that finish later take longer: 2 cycles for the accumulating
+// integer operations, 4 for another multiply-accumulate or FRECPS/FRSQRTS, and
+// 3 less than the latency for a divide or square root.
+def A53ReadFPMA
+    : SchedReadAdvance<3, [A53WriteFMAC, A53WriteFMACIdx, A53WriteFMACQ,
+                           A53WriteFRecpStep, A53WriteFRecpStepQ,
+                           A53WriteAccD, A53WriteAccQ,
+                           A53WriteIVecD_3, A53WriteIVecQ_3, A53WriteVecRst_3,
+                           A53WriteIVecD_2, A53WriteIVecQ_2, A53WriteVecRst_2,
+                           A53WriteLogicD, A53WriteLogicQ, A53WriteFSel,
+                           A53WriteFMov, A53WriteR2F,
+                           WriteF, WriteFMul, WriteFCvt, A53WriteFMulIdx,
+                           A53WriteFMulIdxQ, A53WriteVecRst_4, A53WriteVecD_4,
+                           A53WriteVecQ_4, A53WriteFRecpEst, A53WriteFRecpEstQ,
+                           A53WriteIMACD, A53WriteIMACIdx, A53WriteIMACQ,
+                           A53WriteFDivSP, A53WriteFDivDP, A53WriteFSqrtSP,
+                           A53WriteFSqrtDP],
+                       [1, 1, 1, 1, 1, -1, -1, -1, -1, -1,
+                        -2, -2, -2, -2, -2, -2, -2, -2]>;
+
 defvar A53R2FWrites = [WriteIS, WriteImm, WriteI, WriteISReg, WriteIEReg,
                        WriteID32, WriteID64, WriteIM32, WriteIM64, WriteLD,
                        A53WriteF2R];
@@ -556,12 +576,12 @@ def : InstRW<[WriteAdr, A53WriteVST2], (instregex "ST4Fourv(2d)_POST$")>;
 // The scalar forms take the addend as their third source operand, so only the
 // third read forwards; the ASIMD forms accumulate into the tied destination,
 // which is their first source operand.
-def : InstRW<[A53WriteFMAC, A53ReadFPM, A53ReadFPM, A53ReadFPMA4],
+def : InstRW<[A53WriteFMAC, A53ReadFPM, A53ReadFPM, A53ReadFPMA],
       (instregex "^FN?M(ADD|SUB).*")>;
-def : InstRW<[A53WriteFMAC, A53ReadFPMA4], (instregex "^FML(A|S)L.*")>;
-def : InstRW<[A53WriteFMAC, A53ReadFPMA4],
+def : InstRW<[A53WriteFMAC, A53ReadFPMA], (instregex "^FML(A|S)L.*")>;
+def : InstRW<[A53WriteFMAC, A53ReadFPMA],
       (instregex "^FML(A|S)(v2f32|v4f16)$")>;
-def : InstRW<[A53WriteFMACIdx, A53ReadFPMA4],
+def : InstRW<[A53WriteFMACIdx, A53ReadFPMA],
       (instregex "^FML(A|S)v1i(16|32|64)_indexed$",
                  "^FML(A|S)(v2i32|v4i16)_indexed$")>;
 def : InstRW<[A53WriteFMulIdx],
@@ -569,7 +589,7 @@ def : InstRW<[A53WriteFMulIdx],
                  "^FMULX?(v2i32|v4i16)_indexed$")>;
 def : InstRW<[A53WriteFMulIdxQ],
       (instregex "^FMULX?(v4i32|v2i64|v8i16)_indexed$")>;
-def : InstRW<[A53WriteFMACQ, A53ReadFPMA4],
+def : InstRW<[A53WriteFMACQ, A53ReadFPMA],
       (instregex "^FML(A|S)(v4f32|v2f64|v8f16)$",
                  "^FML(A|S)(v4i32|v2i64|v8i16)_indexed$")>;
 def : InstRW<[A53WriteFDivSP], (instrs FDIVSrr)>;
