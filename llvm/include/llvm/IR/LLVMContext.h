@@ -282,6 +282,13 @@ public:
   LLVM_ABI IntrusiveRefCntPtr<vfs::FileSystem> getVirtualFileSystemPtr() const;
   LLVM_ABI void setVirtualFileSystem(IntrusiveRefCntPtr<vfs::FileSystem> FS);
 
+  /// Opaque, context-scoped cache used by sample profile readers to share
+  /// immutable ExtBinary profile buffers and parsed tables across IR and MIR
+  /// sample profile loader passes within a single compilation. Type-erased so
+  /// lib/IR does not depend on lib/ProfileData.
+  LLVM_ABI const std::shared_ptr<void> &getSampleProfileCache() const;
+  LLVM_ABI void setSampleProfileCache(std::shared_ptr<void> Cache);
+
   /// Get the prefix that should be printed in front of a diagnostic of
   ///        the given \p Severity
   LLVM_ABI static const char *
