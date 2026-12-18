@@ -178,10 +178,10 @@ def smulu64 : GICombineRule<
   (apply [{ Helper.replaceOpcodeWith(*${smul}, ${matchinfo}); }])>;
 
 def narrow_shl_to_i32 : GICombineRule<
-  (defs root:$shl, unsigned_matchinfo:$matchinfo),
+  (defs root:$shl, unsigned_matchinfo:$amt, unsigned_matchinfo:$flags),
   (match (G_SHL i64:$dst, $src0, $src1):$shl,
-         [{ return matchCombineNarrowShlTo32(*${shl}, ${matchinfo}); }]),
-  (apply [{ applyCombineNarrowShlTo32(*${shl}, ${matchinfo}); }])>;
+         [{ return matchCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }]),
+  (apply [{ applyCombineNarrowShlTo32(*${shl}, ${amt}, ${flags}); }])>;
 
 def sign_exension_in_reg_matchdata : GIDefMatchData<"std::pair<MachineInstr *, unsigned>">;
 
