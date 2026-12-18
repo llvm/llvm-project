@@ -3402,8 +3402,8 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
       // Add 'sret' if we haven't already used it for something, but
       // only if the result is void.
       if (!hasUsedSRet && RetTy->isVoidType()) {
-        // The sret type is the in-memory type of the result, and LLVM takes
-        // its size as the size of the object the argument points to. If the
+        // The sret type is the in-memory type of the result, and optimizations
+        // may derive facts about the argument's memory from its size. If the
         // result has no known size, use an opaque type, which has no size.
         llvm::Type *SRetTy;
         if (HasKnownSize) {
