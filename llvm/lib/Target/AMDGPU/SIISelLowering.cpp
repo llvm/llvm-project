@@ -21243,6 +21243,12 @@ Align SITargetLowering::getPrefLoopAlignment(
 
 unsigned SITargetLowering::getMaxPermittedBytesForAlignment(
     MachineBasicBlock *MBB) const {
+  // The limit below belongs to the 32-byte fetch window alignment. A block
+  // aligned beyond that was asked for by llvm.loop.align, so the request holds
+  // in full.
+  if (MBB->getAlignment() > Align(32))
+    return TargetLowering::getMaxPermittedBytesForAlignment(MBB);
+
   // GFX950: Limit padding to 4 bytes (one s_nop) for blocks where an 8-byte
   // instruction could be split by the 32-byte fetch window boundary.
   // See getPrefLoopAlignment() for context.
