@@ -405,8 +405,7 @@ define float @fadd_fabs_fmul_multi_use_mul_f32(float %a, float %b, float %c, ptr
 ; GFX90A-SDAG-LABEL: fadd_fabs_fmul_multi_use_mul_f32:
 ; GFX90A-SDAG:       ; %bb.0:
 ; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v5, v4
-; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v4, v3
+; GFX90A-SDAG-NEXT:    v_pk_mov_b32 v[4:5], v[2:3], v[4:5] op_sel:[1,0]
 ; GFX90A-SDAG-NEXT:    v_mul_f32_e32 v3, v0, v1
 ; GFX90A-SDAG-NEXT:    v_fma_f32 v0, |v0|, |v1|, v2
 ; GFX90A-SDAG-NEXT:    global_store_dword v[4:5], v3, off
@@ -416,8 +415,7 @@ define float @fadd_fabs_fmul_multi_use_mul_f32(float %a, float %b, float %c, ptr
 ; GFX90A-GISEL-LABEL: fadd_fabs_fmul_multi_use_mul_f32:
 ; GFX90A-GISEL:       ; %bb.0:
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-GISEL-NEXT:    v_mov_b32_e32 v6, v3
-; GFX90A-GISEL-NEXT:    v_mov_b32_e32 v7, v4
+; GFX90A-GISEL-NEXT:    v_pk_mov_b32 v[6:7], v[2:3], v[4:5] op_sel:[1,0]
 ; GFX90A-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX90A-GISEL-NEXT:    global_store_dword v[6:7], v0, off
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0)
@@ -884,8 +882,7 @@ define float @fsub_fabs_fmul_multi_use_mul_f32(float %a, float %b, float %c, ptr
 ; GFX90A-SDAG-LABEL: fsub_fabs_fmul_multi_use_mul_f32:
 ; GFX90A-SDAG:       ; %bb.0:
 ; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v5, v4
-; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v4, v3
+; GFX90A-SDAG-NEXT:    v_pk_mov_b32 v[4:5], v[2:3], v[4:5] op_sel:[1,0]
 ; GFX90A-SDAG-NEXT:    v_mul_f32_e32 v3, v0, v1
 ; GFX90A-SDAG-NEXT:    v_fma_f32 v0, |v0|, |v1|, -v2
 ; GFX90A-SDAG-NEXT:    global_store_dword v[4:5], v3, off
@@ -895,8 +892,7 @@ define float @fsub_fabs_fmul_multi_use_mul_f32(float %a, float %b, float %c, ptr
 ; GFX90A-GISEL-LABEL: fsub_fabs_fmul_multi_use_mul_f32:
 ; GFX90A-GISEL:       ; %bb.0:
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX90A-GISEL-NEXT:    v_mov_b32_e32 v6, v3
-; GFX90A-GISEL-NEXT:    v_mov_b32_e32 v7, v4
+; GFX90A-GISEL-NEXT:    v_pk_mov_b32 v[6:7], v[2:3], v[4:5] op_sel:[1,0]
 ; GFX90A-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
 ; GFX90A-GISEL-NEXT:    global_store_dword v[6:7], v0, off
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0)
@@ -1049,8 +1045,7 @@ define float @neg_fadd_fabs_fmul_multi_use_fabs_f32(float %a, float %b, float %c
 ; GFX90A-SDAG:       ; %bb.0:
 ; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-SDAG-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v5, v4
-; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v4, v3
+; GFX90A-SDAG-NEXT:    v_pk_mov_b32 v[4:5], v[2:3], v[4:5] op_sel:[1,0]
 ; GFX90A-SDAG-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v0
 ; GFX90A-SDAG-NEXT:    v_add_f32_e64 v0, |v0|, v2
 ; GFX90A-SDAG-NEXT:    global_store_dword v[4:5], v1, off
@@ -1061,8 +1056,7 @@ define float @neg_fadd_fabs_fmul_multi_use_fabs_f32(float %a, float %b, float %c
 ; GFX90A-GISEL:       ; %bb.0:
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-GISEL-NEXT:    v_mov_b32_e32 v6, v3
-; GFX90A-GISEL-NEXT:    v_mov_b32_e32 v7, v4
+; GFX90A-GISEL-NEXT:    v_pk_mov_b32 v[6:7], v[2:3], v[4:5] op_sel:[1,0]
 ; GFX90A-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v0
 ; GFX90A-GISEL-NEXT:    v_add_f32_e64 v0, |v0|, v2
 ; GFX90A-GISEL-NEXT:    global_store_dword v[6:7], v1, off
@@ -1278,8 +1272,7 @@ define float @neg_fsub_fabs_fmul_multi_use_fabs_f32(float %a, float %b, float %c
 ; GFX90A-SDAG:       ; %bb.0:
 ; GFX90A-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-SDAG-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v5, v4
-; GFX90A-SDAG-NEXT:    v_mov_b32_e32 v4, v3
+; GFX90A-SDAG-NEXT:    v_pk_mov_b32 v[4:5], v[2:3], v[4:5] op_sel:[1,0]
 ; GFX90A-SDAG-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v0
 ; GFX90A-SDAG-NEXT:    v_sub_f32_e64 v0, |v0|, v2
 ; GFX90A-SDAG-NEXT:    global_store_dword v[4:5], v1, off
@@ -1290,8 +1283,7 @@ define float @neg_fsub_fabs_fmul_multi_use_fabs_f32(float %a, float %b, float %c
 ; GFX90A-GISEL:       ; %bb.0:
 ; GFX90A-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX90A-GISEL-NEXT:    v_mul_f32_e32 v0, v0, v1
-; GFX90A-GISEL-NEXT:    v_mov_b32_e32 v6, v3
-; GFX90A-GISEL-NEXT:    v_mov_b32_e32 v7, v4
+; GFX90A-GISEL-NEXT:    v_pk_mov_b32 v[6:7], v[2:3], v[4:5] op_sel:[1,0]
 ; GFX90A-GISEL-NEXT:    v_and_b32_e32 v1, 0x7fffffff, v0
 ; GFX90A-GISEL-NEXT:    v_sub_f32_e64 v0, |v0|, v2
 ; GFX90A-GISEL-NEXT:    global_store_dword v[6:7], v1, off
