@@ -9,6 +9,7 @@
 #include "llvm/ExecutionEngine/Orc/InProcessPGO.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ExecutionEngine/Orc/Mangling.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Passes/PassBuilder.h"
@@ -159,10 +160,11 @@ collectProfile(ExecutionSession &ES, JITDylib &JD, ArrayRef<ProfileData> Data) {
   cantFail(Writer.mergeProfileKind(InstrProfKind::IRInstrumentation));
 
   JITDylibSearchOrder SearchOrder{{&JD, JITDylibLookupFlags::MatchAllSymbols}};
+  MangleAndInterner Mangle(ES);
 
   for (const auto &D : Data) {
     auto DataSym =
-        ES.lookup(SearchOrder, ES.intern(D.SymbolName), SymbolState::Ready);
+        ES.lookup(SearchOrder, Mangle(D.SymbolName), SymbolState::Ready);
     if (!DataSym)
       return DataSym.takeError();
 

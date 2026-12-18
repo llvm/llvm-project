@@ -29,7 +29,7 @@ struct ProfileData {
   /// The PGO name of the function.
   std::string FuncName;
 
-  /// The name of the symbol that holds the data once the module is linked.
+  /// The name of the global that holds the data in the module.
   std::string SymbolName;
 };
 

@@ -52,10 +52,10 @@ public:
     }
 
     // Redirectable symbols are not supported on these targets.
-    auto Triple = JTMB->getTargetTriple();
-    if (Triple.isOSBinFormatCOFF() || Triple.isSystemZ() || Triple.isPPC() ||
-        Triple.isRISCV() || Triple.isARM() || Triple.isArm64e() ||
-        (Triple.isX86() && Triple.isArch32Bit()))
+    TT = JTMB->getTargetTriple();
+    if (TT.isOSBinFormatCOFF() || TT.isSystemZ() || TT.isPPC() ||
+        TT.isRISCV() || TT.isARM() || TT.isArm64e() ||
+        (TT.isX86() && TT.isArch32Bit()))
       GTEST_SKIP();
 
     auto EPC = SelfExecutorProcessControl::Create();
@@ -106,8 +106,9 @@ protected:
   Expected<int (*)(int)> lookupSum() { return lookupIntFunction("sum"); }
 
   Expected<int (*)(int)> lookupIntFunction(StringRef Name) {
+    MangleAndInterner Mangle(*ES, *DL);
     auto Sym = ES->lookup({{JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
-                          ES->intern(Name));
+                          Mangle(Name));
     if (!Sym)
       return Sym.takeError();
     return Sym->getAddress().toPtr<int (*)(int)>();
@@ -138,6 +139,7 @@ protected:
   std::unique_ptr<DataLayout> DL;
   std::unique_ptr<ObjectLinkingLayer> ObjLinkingLayer;
   std::unique_ptr<IRCompileLayer> CompileLayer;
+  Triple TT;
   std::unique_ptr<MemoryAccess> MemoryAccess;
   std::unique_ptr<RedirectableSymbolManager> RedirectableSymbols;
   std::unique_ptr<ReOptimizeLayer> ROLayer;
@@ -291,8 +293,9 @@ profileAndAnnotate(ExecutionSession &ES, JITDylib &JD,
   if (auto Err = CompileLayer.add(RT, std::move(Instrumented->TSM)))
     return std::move(Err);
 
+  MangleAndInterner Mangle(ES);
   auto Sum = ES.lookup({{&JD, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
-                       ES.intern("sum"));
+                       Mangle("sum"));
   if (!Sum)
     return Sum.takeError();
   auto SumFn = Sum->getAddress().toPtr<int (*)(int)>();
@@ -370,6 +373,8 @@ TEST_F(InProcessPGOTest, ProfilesOfTwoModulesAreKeptApart) {
 }
 
 TEST_F(InProcessPGOTest, CollectsProfileOfComdatFunction) {
+  if (TT.isOSBinFormatMachO())
+    GTEST_SKIP() << "Mach-O has no comdat groups";
   auto TSM = makeSumModule(*DL);
   TSM.withModuleDo([](Module &M) {
     auto &Sum = *M.getFunction("sum");
@@ -511,14 +516,18 @@ TEST_F(InProcessPGOTest, ReoptimizerHandlesLocalFunctionsAliasesAndComdats) {
   ROLayer->setReoptimizeFunc(PGO.reoptimizeFunc());
 
   auto TSM = makeCallerModule(*DL, "a", 3);
-  TSM.withModuleDo([](Module &M) {
+  TSM.withModuleDo([this](Module &M) {
     Function &Step = *M.getFunction("step");
     GlobalAlias::create(GlobalValue::ExternalLinkage, "step_alias", &Step);
 
     Function *Twice = Function::Create(
         Step.getFunctionType(), GlobalValue::LinkOnceODRLinkage, "twice", &M);
-    Twice->setComdat(M.getOrInsertComdat("twice"));
-    Twice->getComdat()->setSelectionKind(Comdat::Any);
+    // Mach-O has no comdat groups.
+    if (!TT.isOSBinFormatMachO()) {
+      Comdat &C = *M.getOrInsertComdat("twice");
+      C.setSelectionKind(Comdat::Any);
+      Twice->setComdat(&C);
+    }
     IRBuilder<> Builder(BasicBlock::Create(M.getContext(), "entry", Twice));
     Builder.CreateRet(Builder.CreateAdd(Twice->getArg(0), Twice->getArg(0)));
   });
