@@ -105,7 +105,7 @@ define void @split_store_i48(i24 %lo, i24 %hi, ptr %p) {
 ; BE-NEXT:    [[S:%.*]] = shl nuw i48 [[Z]], 24
 ; BE-NEXT:    [[Z2:%.*]] = zext i24 [[LO:%.*]] to i48
 ; BE-NEXT:    [[O:%.*]] = or disjoint i48 [[S]], [[Z2]]
-; BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 4
+; BE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[P:%.*]], i64 3
 ; BE-NEXT:    store i24 [[LO]], ptr [[TMP1]], align 1
 ; BE-NEXT:    store i24 [[HI]], ptr [[P]], align 8
 ; BE-NEXT:    ret void
@@ -116,7 +116,7 @@ define void @split_store_i48(i24 %lo, i24 %hi, ptr %p) {
 ; LE-NEXT:    [[Z2:%.*]] = zext i24 [[LO:%.*]] to i48
 ; LE-NEXT:    [[O:%.*]] = or disjoint i48 [[S]], [[Z2]]
 ; LE-NEXT:    store i24 [[LO]], ptr [[P:%.*]], align 8
-; LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[P]], i64 4
+; LE-NEXT:    [[TMP1:%.*]] = getelementptr i8, ptr [[P]], i64 3
 ; LE-NEXT:    store i24 [[HI]], ptr [[TMP1]], align 1
 ; LE-NEXT:    ret void
 ;
