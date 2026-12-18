@@ -134,7 +134,8 @@ contains
   argument, and not the value of an expression involving the variable. On
   targets where an aligned heap allocation lowers to an ordinary `malloc`
   (Windows, GPU device code), a copy-in buffer that is allocated on the heap
-  only gets the allocator's alignment.
+  only gets the allocator's alignment, and so does an aligned automatic array
+  if the compiler places it on the heap.
   Not supported yet: `ALLOCATABLE` and `POINTER` variables, `BIND(C)`
   variables, CUDA Fortran variables (including the local variables of a
   device subprogram) and the components of a derived type, which a directive
