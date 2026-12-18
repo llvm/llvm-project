@@ -2676,11 +2676,11 @@ Value *GCNTTIImpl::simplifyAMDGCNLaneIntrinsicDemanded(
 std::optional<Value *> GCNTTIImpl::simplifyDemandedVectorEltsIntrinsic(
     InstCombiner &IC, IntrinsicInst &II, APInt DemandedElts, APInt &UndefElts,
     APInt &UndefElts2, APInt &UndefElts3,
-    std::function<void(Instruction *, unsigned, APInt, APInt &)>
+    std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
         SimplifyAndSetOp) const {
   switch (II.getIntrinsicID()) {
   case Intrinsic::amdgcn_readfirstlane:
-    SimplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
+    SimplifyAndSetOp(&II, 0, DemandedElts, UndefElts, false);
     return simplifyAMDGCNLaneIntrinsicDemanded(IC, II, DemandedElts, UndefElts);
   default:
     if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
