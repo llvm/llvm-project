@@ -44,6 +44,17 @@
 // CHECK-RV32-CPU-NEXT: syntacore-scr3-rv32
 // CHECK-RV32-CPU-NEXT: syntacore-scr4-rv32
 // CHECK-RV32-CPU-NEXT: syntacore-scr5-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9071fdt-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9071fdvt-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9071t-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9081fdt-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9081fdvt-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9082fd-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9082fdt-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9082fdv-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9082fdvk-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9082fdvkt-rv32
+// CHECK-RV32-CPU-NEXT: xt-c9082fdvt-rv32
 // CHECK-RV32-CPU-EMPTY:
 // CHECK-RV32-CPU-NEXT: Use -mcpu or -mtune to specify the target's processor.
 
@@ -74,6 +85,17 @@
 // CHECK-RV32-TUNE-NEXT: syntacore-scr3-rv32
 // CHECK-RV32-TUNE-NEXT: syntacore-scr4-rv32
 // CHECK-RV32-TUNE-NEXT: syntacore-scr5-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9071fdt-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9071fdvt-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9071t-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9081fdt-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9081fdvt-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9082fd-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9082fdt-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9082fdv-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9082fdvk-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9082fdvkt-rv32
+// CHECK-RV32-TUNE-NEXT: xt-c9082fdvt-rv32
 // CHECK-RV32-TUNE-EMPTY:
 // CHECK-RV32-TUNE-NEXT: Use -mtune to specify the target's tuning processor.
 
@@ -115,8 +137,35 @@
 // CHECK-RV64-CPU-NEXT: tt-ascalon-xg
 // CHECK-RV64-CPU-NEXT: xiangshan-kunminghu
 // CHECK-RV64-CPU-NEXT: xiangshan-nanhu
+// CHECK-RV64-CPU-NEXT: xt-c908x1fdv
+// CHECK-RV64-CPU-NEXT: xt-c908x1fdvt
 // CHECK-RV64-CPU-NEXT: xt-c910v2
 // CHECK-RV64-CPU-NEXT: xt-c920v2
+// CHECK-RV64-CPU-NEXT: xt-c9061fdt
+// CHECK-RV64-CPU-NEXT: xt-c9061t
+// CHECK-RV64-CPU-NEXT: xt-c9071fdt
+// CHECK-RV64-CPU-NEXT: xt-c9071fdvt
+// CHECK-RV64-CPU-NEXT: xt-c9071t
+// CHECK-RV64-CPU-NEXT: xt-c9081fdt
+// CHECK-RV64-CPU-NEXT: xt-c9081fdvt
+// CHECK-RV64-CPU-NEXT: xt-c9081t
+// CHECK-RV64-CPU-NEXT: xt-c9082
+// CHECK-RV64-CPU-NEXT: xt-c9082fd
+// CHECK-RV64-CPU-NEXT: xt-c9082fdt
+// CHECK-RV64-CPU-NEXT: xt-c9082fdv
+// CHECK-RV64-CPU-NEXT: xt-c9082fdvk
+// CHECK-RV64-CPU-NEXT: xt-c9082fdvkt
+// CHECK-RV64-CPU-NEXT: xt-c9082fdvt
+// CHECK-RV64-CPU-NEXT: xt-c9082t
+// CHECK-RV64-CPU-NEXT: xt-c9101fdt
+// CHECK-RV64-CPU-NEXT: xt-c9202fdt
+// CHECK-RV64-CPU-NEXT: xt-c9202fdvt
+// CHECK-RV64-CPU-NEXT: xt-c9203fd
+// CHECK-RV64-CPU-NEXT: xt-c9203fdt
+// CHECK-RV64-CPU-NEXT: xt-c9203fdv
+// CHECK-RV64-CPU-NEXT: xt-c9203fdvt
+// CHECK-RV64-CPU-NEXT: xt-c9501fdvkt
+// CHECK-RV64-CPU-NEXT: xt-c9501fdvt
 // CHECK-RV64-CPU-EMPTY:
 // CHECK-RV64-CPU-NEXT: Use -mcpu or -mtune to specify the target's processor.
 
@@ -163,7 +212,34 @@
 // CHECK-RV64-TUNE-NEXT: tt-ascalon-xg
 // CHECK-RV64-TUNE-NEXT: xiangshan-kunminghu
 // CHECK-RV64-TUNE-NEXT: xiangshan-nanhu
+// CHECK-RV64-TUNE-NEXT: xt-c908x1fdv
+// CHECK-RV64-TUNE-NEXT: xt-c908x1fdvt
 // CHECK-RV64-TUNE-NEXT: xt-c910v2
 // CHECK-RV64-TUNE-NEXT: xt-c920v2
+// CHECK-RV64-TUNE-NEXT: xt-c9061fdt
+// CHECK-RV64-TUNE-NEXT: xt-c9061t
+// CHECK-RV64-TUNE-NEXT: xt-c9071fdt
+// CHECK-RV64-TUNE-NEXT: xt-c9071fdvt
+// CHECK-RV64-TUNE-NEXT: xt-c9071t
+// CHECK-RV64-TUNE-NEXT: xt-c9081fdt
+// CHECK-RV64-TUNE-NEXT: xt-c9081fdvt
+// CHECK-RV64-TUNE-NEXT: xt-c9081t
+// CHECK-RV64-TUNE-NEXT: xt-c9082
+// CHECK-RV64-TUNE-NEXT: xt-c9082fd
+// CHECK-RV64-TUNE-NEXT: xt-c9082fdt
+// CHECK-RV64-TUNE-NEXT: xt-c9082fdv
+// CHECK-RV64-TUNE-NEXT: xt-c9082fdvk
+// CHECK-RV64-TUNE-NEXT: xt-c9082fdvkt
+// CHECK-RV64-TUNE-NEXT: xt-c9082fdvt
+// CHECK-RV64-TUNE-NEXT: xt-c9082t
+// CHECK-RV64-TUNE-NEXT: xt-c9101fdt
+// CHECK-RV64-TUNE-NEXT: xt-c9202fdt
+// CHECK-RV64-TUNE-NEXT: xt-c9202fdvt
+// CHECK-RV64-TUNE-NEXT: xt-c9203fd
+// CHECK-RV64-TUNE-NEXT: xt-c9203fdt
+// CHECK-RV64-TUNE-NEXT: xt-c9203fdv
+// CHECK-RV64-TUNE-NEXT: xt-c9203fdvt
+// CHECK-RV64-TUNE-NEXT: xt-c9501fdvkt
+// CHECK-RV64-TUNE-NEXT: xt-c9501fdvt
 // CHECK-RV64-TUNE-EMPTY:
 // CHECK-RV64-TUNE-NEXT: Use -mtune to specify the target's tuning processor.

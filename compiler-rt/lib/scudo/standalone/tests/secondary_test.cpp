@@ -488,13 +488,15 @@ template <class Config> struct CacheInfoType {
       MemMaps.emplace_back(allocate(Size));
       auto &MemMap = MemMaps[I];
       Cache->store(Options, MemMap.getBase(), MemMap.getCapacity(),
-                   MemMap.getBase(), MemMap, false);
+                   MemMap.getBase() + scudo::LargeBlock::getHeaderSize(),
+                   MemMap, false);
     }
   }
 
   void storeMemMap(scudo::MemMapT &MemMap) {
     Cache->store(Options, MemMap.getBase(), MemMap.getCapacity(),
-                 MemMap.getBase(), MemMap, false);
+                 MemMap.getBase() + scudo::LargeBlock::getHeaderSize(), MemMap,
+                 false);
   }
 };
 
@@ -526,7 +528,8 @@ TEST(ScudoSecondaryTest, AllocatorCachePartialChunkHeuristicRetrievalTest) {
   scudo::CachedBlock Entry;
   scudo::MemMapT MemMap = Info.allocate(PageSize + FragmentedPages * PageSize);
   Info.Cache->store(Info.Options, MemMap.getBase(), MemMap.getCapacity(),
-                    MemMap.getBase(), MemMap, false);
+                    MemMap.getBase() + scudo::LargeBlock::getHeaderSize(),
+                    MemMap, false);
 
   // FragmentedPages > MaxAllowedFragmentedPages so PageSize
   // cannot be retrieved from the cache
@@ -915,8 +918,9 @@ TEST(ScudoSecondaryTest, AllocatorCacheZeroed) {
   scudo::MemMapT MemMap = Info.allocate(PageSize);
   Info.MemMaps.push_back(MemMap);
 
+  const scudo::uptr HeaderSize = scudo::LargeBlock::getHeaderSize();
   Info.Cache->store(Info.Options, MemMap.getBase(), MemMap.getCapacity(),
-                    MemMap.getBase(), MemMap, /*Zero*/ true);
+                    MemMap.getBase() + HeaderSize, MemMap, /*Zero*/ true);
 
   Entry = Info.Cache->retrieve(0, PageSize, PageSize, 0, EntryHeaderPos);
   EXPECT_TRUE(Entry.isValid());
@@ -926,7 +930,7 @@ TEST(ScudoSecondaryTest, AllocatorCacheZeroed) {
   Info.MemMaps.push_back(MemMap2);
 
   Info.Cache->store(Info.Options, MemMap2.getBase(), MemMap2.getCapacity(),
-                    MemMap2.getBase(), MemMap2, /*Zero*/ false);
+                    MemMap2.getBase() + HeaderSize, MemMap2, /*Zero*/ false);
 
   Entry = Info.Cache->retrieve(0, PageSize, PageSize, 0, EntryHeaderPos);
   EXPECT_TRUE(Entry.isValid());

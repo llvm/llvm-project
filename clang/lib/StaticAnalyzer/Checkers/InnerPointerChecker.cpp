@@ -19,6 +19,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallDescription.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
+#include "llvm/ADT/STLExtras.h"
 
 using namespace clang;
 using namespace ento;
@@ -148,8 +149,8 @@ void InnerPointerChecker::checkFunctionArguments(const CallEvent &Call,
     if (!FD || !FD->isInStdNamespace())
       return;
 
-    for (unsigned I = 0, E = FD->getNumParams(); I != E; ++I) {
-      QualType ParamTy = FD->getParamDecl(I)->getType();
+    for (const auto &[I, Param] : llvm::enumerate(FD->parameters())) {
+      QualType ParamTy = Param->getType();
       if (!ParamTy->isReferenceType() ||
           ParamTy->getPointeeType().isConstQualified())
         continue;

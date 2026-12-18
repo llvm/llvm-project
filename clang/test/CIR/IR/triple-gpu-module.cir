@@ -1,0 +1,11 @@
+// RUN: cir-opt %s | FileCheck %s
+
+// A module-like operation nested in the module may carry the triple of its own
+// target.
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
+  // CHECK: gpu.module @device_mod
+  // CHECK-SAME: cir.triple = "nvptx64-nvidia-cuda"
+  gpu.module @device_mod attributes {cir.triple = "nvptx64-nvidia-cuda"} {
+  }
+}

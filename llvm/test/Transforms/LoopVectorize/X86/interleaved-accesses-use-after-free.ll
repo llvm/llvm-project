@@ -48,13 +48,13 @@ target triple = "x86_64-redhat-linux-gnu"
 ;   store ptr null, ptr %phi5, align 8
 ;   store ptr %load7, ptr %getelementptr, align 8
 ;   store ptr %load12, ptr %getelementptr11, align 8
-define void @test(ptr %arg, ptr %arg1) #0 {
+define void @test(ptr %arg, ptr %arg1, ptr %arg2) #0 {
 bb:
   br label %bb2
 
 bb2:
   %phi = phi ptr [ %arg, %bb ], [ %phi3, %bb4 ]
-  %phi3 = phi ptr [ %arg1, %bb ], [ null, %bb4 ]
+  %phi3 = phi ptr [ %arg1, %bb ], [ %arg2, %bb4 ]
   br label %bb4
 
 bb4:
