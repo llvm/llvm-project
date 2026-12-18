@@ -7740,6 +7740,21 @@ struct AMDGPUUnsafeFPAtomicsUpgradeVisitor
 };
 } // namespace
 
+// Older versions of LLVM could leave `captures(ret: ...)` on a parameter of a
+// function or call site that does not return a pointer.
+static bool hasRetOnlyCaptures(AttributeSet Attrs) {
+  CaptureInfo CI = Attrs.getCaptureInfo();
+  return capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents());
+}
+
+void llvm::UpgradeRetOnlyCaptures(CallBase &CB) {
+  if (CB.getFunctionType()->getReturnType()->isPointerTy())
+    return;
+  for (unsigned ArgNo = 0, E = CB.arg_size(); ArgNo != E; ++ArgNo)
+    if (hasRetOnlyCaptures(CB.getParamAttributes(ArgNo)))
+      CB.removeParamAttr(ArgNo, Attribute::Captures);
+}
+
 void llvm::UpgradeFunctionAttributes(Function &F) {
   // If a function definition doesn't have the strictfp attribute,
   // convert any callsite strictfp attributes to nobuiltin.
@@ -7754,6 +7769,11 @@ void llvm::UpgradeFunctionAttributes(Function &F) {
   for (auto &Arg : F.args())
     Arg.removeAttrs(
         AttributeFuncs::typeIncompatible(Arg.getType(), Arg.getAttributes()));
+
+  if (!F.getReturnType()->isPointerTy())
+    for (Argument &Arg : F.args())
+      if (hasRetOnlyCaptures(Arg.getAttributes()))
+        Arg.removeAttr(Attribute::Captures);
 
   bool AddingAttrs = false, RemovingAttrs = false;
   AttrBuilder AttrsToAdd(F.getContext());
