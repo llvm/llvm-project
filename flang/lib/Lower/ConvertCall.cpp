@@ -1180,7 +1180,7 @@ static hlfir::EntityWithAttributes genStmtFunctionRef(
     assert(bind && "optional argument in statement function");
     const auto *expr = bind->UnwrapExpr();
     // Assumed-type entities cannot be statement function dummy arguments
-    // (F2023 15.6.4); semantics rejects them in HandleStmtFunction.
+    // (F2023 15.6.4); semantics rejects them in AnalyzeStmtFunctionStmt.
     assert(expr && "assumed type used as statement function argument");
     // As per Fortran 2018 C1580, statement function arguments can only be
     // scalars.

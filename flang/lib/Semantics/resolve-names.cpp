@@ -5325,11 +5325,6 @@ bool SubprogramVisitor::HandleStmtFunction(const parser::StmtFunctionStmt &x) {
     ObjectEntityDetails dummyDetails{true};
     if (auto *dummySymbol{FindInScope(currScope().parent(), dummyName)}) {
       if (auto *d{dummySymbol->GetType()}) {
-        if (d->IsAssumedType()) {
-          Say(dummyName.source,
-              "Statement function dummy argument '%s' cannot have assumed type"_err_en_US,
-              dummyName.source);
-        }
         dummyDetails.set_type(*d);
       }
     }
@@ -11398,6 +11393,11 @@ void ResolveNamesVisitor::AnalyzeStmtFunctionStmt(
       if (!isScalarVariable) {
         Say(dummyName.source,
             "The name '%s' of a statement function dummy argument may not be the same as an accessible name unless that name is a scalar variable"_err_en_US);
+      } else if (const auto *type{ultimate.GetType()};
+                 type && type->IsAssumedType()) {
+        Say(dummyName.source,
+            "Statement function dummy argument '%s' cannot have assumed type"_err_en_US,
+            dummyName.source);
       }
     }
   }
