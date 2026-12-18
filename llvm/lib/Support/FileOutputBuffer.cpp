@@ -75,8 +75,7 @@ private:
 // output file on commit(). This is used only when we cannot use OnDiskBuffer.
 // OMB is the type that owns the underlying memory, for example
 // OwningMemoryBlock or OwningHeapMemoryBlock.
-template <typename OMB>
-class InMemoryBuffer : public FileOutputBuffer {
+template <typename OMB> class InMemoryBuffer : public FileOutputBuffer {
 public:
   InMemoryBuffer(StringRef Path, OMB &&Buf, std::size_t BufSize, unsigned Mode)
       : FileOutputBuffer(Path), Buffer(std::move(Buf)), BufferSize(BufSize),
