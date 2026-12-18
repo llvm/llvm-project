@@ -84,5 +84,9 @@ constexpr __detail::enable_if_t<sizeof(U) == sizeof(T), U> bit_cast(T F) {
   return __builtin_bit_cast(U, F);
 }
 
+template <typename U, typename T> constexpr U elementwise_cast(T F) {
+  return __builtin_elementwise_cast(U, F);
+}
+
 } // namespace hlsl
 #endif //_HLSL_HLSL_DETAILS_H_
