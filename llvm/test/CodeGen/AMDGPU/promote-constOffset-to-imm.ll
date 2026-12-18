@@ -388,19 +388,19 @@ define amdgpu_kernel void @clmem_read_simplified(ptr addrspace(1)  %buffer) {
 ; GFX12-FLATSCR-NEXT:    v_add_co_u32 v1, s0, s34, v16
 ; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_va_sdst(0)
 ; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v2, null, s35, 0, s0
-; GFX12-FLATSCR-NEXT:    v_add_co_u32 v0, vcc_lo, v1, v0
+; GFX12-FLATSCR-NEXT:    v_add_co_u32 v28, vcc_lo, v1, v0
 ; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_va_vcc(0)
 ; GFX12-FLATSCR-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc_lo
+; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v29, null, 0, v2, vcc_lo
 ; GFX12-FLATSCR-NEXT:    s_clause 0x7
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[2:3], v[0:1], off
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[4:5], v[0:1], off offset:2048
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[6:7], v[0:1], off offset:4096
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[8:9], v[0:1], off offset:6144
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[10:11], v[0:1], off offset:8192
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[12:13], v[0:1], off offset:10240
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[14:15], v[0:1], off offset:12288
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[0:1], v[0:1], off offset:14336
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[2:3], v[28:29], off
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[4:5], v[28:29], off offset:2048
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[6:7], v[28:29], off offset:4096
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[8:9], v[28:29], off offset:6144
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[10:11], v[28:29], off offset:8192
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[12:13], v[28:29], off offset:10240
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[14:15], v[28:29], off offset:12288
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[0:1], v[28:29], off offset:14336
 ; GFX12-FLATSCR-NEXT:    s_wait_loadcnt 0x6
 ; GFX12-FLATSCR-NEXT:    v_add_co_u32 v2, vcc_lo, v4, v2
 ; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_va_vcc(0)
@@ -1695,21 +1695,21 @@ define amdgpu_kernel void @Address32(ptr addrspace(1) %buffer) {
 ; GFX12-FLATSCR-NEXT:    v_add_co_u32 v1, s0, s34, v2
 ; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_va_sdst(0)
 ; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v3, null, s35, 0, s0
-; GFX12-FLATSCR-NEXT:    v_add_co_u32 v0, vcc_lo, v1, v0
+; GFX12-FLATSCR-NEXT:    v_add_co_u32 v26, vcc_lo, v1, v0
 ; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_va_vcc(0)
 ; GFX12-FLATSCR-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v3, vcc_lo
+; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v27, null, 0, v3, vcc_lo
 ; GFX12-FLATSCR-NEXT:    s_clause 0x9
-; GFX12-FLATSCR-NEXT:    global_load_b32 v3, v[0:1], off
-; GFX12-FLATSCR-NEXT:    global_load_b32 v4, v[0:1], off offset:1024
-; GFX12-FLATSCR-NEXT:    global_load_b32 v5, v[0:1], off offset:2048
-; GFX12-FLATSCR-NEXT:    global_load_b32 v6, v[0:1], off offset:3072
-; GFX12-FLATSCR-NEXT:    global_load_b32 v7, v[0:1], off offset:4096
-; GFX12-FLATSCR-NEXT:    global_load_b32 v8, v[0:1], off offset:5120
-; GFX12-FLATSCR-NEXT:    global_load_b32 v9, v[0:1], off offset:6144
-; GFX12-FLATSCR-NEXT:    global_load_b32 v10, v[0:1], off offset:7168
-; GFX12-FLATSCR-NEXT:    global_load_b32 v11, v[0:1], off offset:8192
-; GFX12-FLATSCR-NEXT:    global_load_b32 v0, v[0:1], off offset:9216
+; GFX12-FLATSCR-NEXT:    global_load_b32 v3, v[26:27], off
+; GFX12-FLATSCR-NEXT:    global_load_b32 v4, v[26:27], off offset:1024
+; GFX12-FLATSCR-NEXT:    global_load_b32 v5, v[26:27], off offset:2048
+; GFX12-FLATSCR-NEXT:    global_load_b32 v6, v[26:27], off offset:3072
+; GFX12-FLATSCR-NEXT:    global_load_b32 v7, v[26:27], off offset:4096
+; GFX12-FLATSCR-NEXT:    global_load_b32 v8, v[26:27], off offset:5120
+; GFX12-FLATSCR-NEXT:    global_load_b32 v9, v[26:27], off offset:6144
+; GFX12-FLATSCR-NEXT:    global_load_b32 v10, v[26:27], off offset:7168
+; GFX12-FLATSCR-NEXT:    global_load_b32 v11, v[26:27], off offset:8192
+; GFX12-FLATSCR-NEXT:    global_load_b32 v0, v[26:27], off offset:9216
 ; GFX12-FLATSCR-NEXT:    s_wait_loadcnt 0x8
 ; GFX12-FLATSCR-NEXT:    v_add_nc_u32_e32 v1, v4, v3
 ; GFX12-FLATSCR-NEXT:    s_wait_loadcnt 0x6
@@ -3118,19 +3118,19 @@ define amdgpu_kernel void @ReverseOrder(ptr addrspace(1) %buffer) {
 ; GFX12-FLATSCR-NEXT:    v_add_co_u32 v1, s0, s34, v16
 ; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_va_sdst(0)
 ; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v2, null, s35, 0, s0
-; GFX12-FLATSCR-NEXT:    v_add_co_u32 v0, vcc_lo, v1, v0
+; GFX12-FLATSCR-NEXT:    v_add_co_u32 v28, vcc_lo, v1, v0
 ; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_va_vcc(0)
 ; GFX12-FLATSCR-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v1, null, 0, v2, vcc_lo
+; GFX12-FLATSCR-NEXT:    v_add_co_ci_u32_e64 v29, null, 0, v2, vcc_lo
 ; GFX12-FLATSCR-NEXT:    s_clause 0x7
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[2:3], v[0:1], off
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[4:5], v[0:1], off offset:14336
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[6:7], v[0:1], off offset:12288
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[8:9], v[0:1], off offset:10240
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[10:11], v[0:1], off offset:8192
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[12:13], v[0:1], off offset:6144
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[14:15], v[0:1], off offset:4096
-; GFX12-FLATSCR-NEXT:    global_load_b64 v[0:1], v[0:1], off offset:2048
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[2:3], v[28:29], off
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[4:5], v[28:29], off offset:14336
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[6:7], v[28:29], off offset:12288
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[8:9], v[28:29], off offset:10240
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[10:11], v[28:29], off offset:8192
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[12:13], v[28:29], off offset:6144
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[14:15], v[28:29], off offset:4096
+; GFX12-FLATSCR-NEXT:    global_load_b64 v[0:1], v[28:29], off offset:2048
 ; GFX12-FLATSCR-NEXT:    s_wait_loadcnt 0x6
 ; GFX12-FLATSCR-NEXT:    v_add_co_u32 v2, vcc_lo, v4, v2
 ; GFX12-FLATSCR-NEXT:    s_wait_alu depctr_va_vcc(0)
