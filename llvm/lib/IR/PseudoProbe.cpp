@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/IR/PseudoProbe.h"
+#include "llvm/IR/Constants.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instruction.h"
@@ -69,6 +70,18 @@ std::optional<PseudoProbe> llvm::extractProbe(const Instruction &Inst) {
     return extractProbeFromDiscriminator(Inst);
 
   return std::nullopt;
+}
+
+uint8_t llvm::getPseudoProbeDescAttributes(const MDNode *MD) {
+  // Descriptors in older IR have no attributes operand.
+  if (MD->getNumOperands() < 4)
+    return 0;
+  auto *Attributes =
+      mdconst::dyn_extract_or_null<ConstantInt>(MD->getOperand(3));
+  if (!Attributes ||
+      Attributes->getValue().uge((uint64_t)PseudoProbeDescAttributes::Sentinel))
+    return 0;
+  return Attributes->getZExtValue();
 }
 
 void llvm::setProbeDistributionFactor(Instruction &Inst, float Factor) {

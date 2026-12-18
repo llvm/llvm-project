@@ -213,9 +213,20 @@ void TargetLoweringObjectFile::emitPseudoProbeDescMetadata(
     auto *GUID = mdconst::extract<ConstantInt>(MD->getOperand(0));
     auto *Hash = mdconst::extract<ConstantInt>(MD->getOperand(1));
     auto *Name = cast<MDString>(MD->getOperand(2));
+    uint64_t Attributes = getPseudoProbeDescAttributes(MD);
+    // Bits [60:63] belong to the attributes, so keep only bits [0:59] of the
+    // hash, as the decoder does.
+    uint64_t FuncHash = Hash->getZExtValue() & PseudoProbeDescHashMask;
+    // The comdat group is keyed on the function name and hash, not on the
+    // attributes. Copies of a function built with different flags can have the
+    // same hash and different attributes: at -O0, and with -fno-inline or
+    // -fno-inline-functions, clang marks every function that is not
+    // always_inline as noinline. The linker then keeps the attributes of one
+    // copy. Merging them would not help, because the callers in each
+    // translation unit see that unit's copy. The compiler honors the attributes
+    // of each copy; only llvm-profgen's view of the function can be off.
     auto *S = C.getObjectFileInfo()->getPseudoProbeDescSection(
-        TM->getFunctionSections() ? Name->getString() : StringRef(),
-        Hash->getZExtValue());
+        TM->getFunctionSections() ? Name->getString() : StringRef(), FuncHash);
 
     Streamer.switchSection(S);
 
@@ -224,7 +235,8 @@ void TargetLoweringObjectFile::emitPseudoProbeDescMetadata(
       COMDATSymEmitter(Streamer);
 
     Streamer.emitInt64(GUID->getZExtValue());
-    Streamer.emitInt64(Hash->getZExtValue());
+    Streamer.emitInt64(FuncHash |
+                       (Attributes << PseudoProbeDescAttributesShift));
     Streamer.emitULEB128IntValue(Name->getString().size());
     Streamer.emitBytes(Name->getString());
   }
