@@ -1562,6 +1562,54 @@ entry:
   ret i1 %r
 }
 
+define i1 @smin_unsigned_query_all_operands(i32 noundef %a, i32 noundef %b, i32 noundef %e, i32 noundef %f) {
+; CHECK-LABEL: define i1 @smin_unsigned_query_all_operands
+; CHECK-SAME: (i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[E:%.*]], i32 noundef [[F:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AE:%.*]] = add nuw i32 [[A]], [[E]]
+; CHECK-NEXT:    [[AE_F:%.*]] = icmp ule i32 [[AE]], [[F]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AE_F]])
+; CHECK-NEXT:    [[BE:%.*]] = add nuw i32 [[B]], [[E]]
+; CHECK-NEXT:    [[BE_F:%.*]] = icmp ule i32 [[BE]], [[F]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[BE_F]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = add nuw i32 [[M]], [[E]]
+; CHECK-NEXT:    ret i1 true
+;
+entry:
+  %ae = add nuw i32 %a, %e
+  %ae.f = icmp ule i32 %ae, %f
+  call void @llvm.assume(i1 %ae.f)
+  %be = add nuw i32 %b, %e
+  %be.f = icmp ule i32 %be, %f
+  call void @llvm.assume(i1 %be.f)
+  %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %s = add nuw i32 %m, %e
+  %r = icmp ule i32 %s, %f
+  ret i1 %r
+}
+
+define i1 @neg_smin_unsigned_query_one_operand(i32 noundef %a, i32 noundef %b, i32 noundef %e, i32 noundef %f) {
+; CHECK-LABEL: define i1 @neg_smin_unsigned_query_one_operand
+; CHECK-SAME: (i32 noundef [[A:%.*]], i32 noundef [[B:%.*]], i32 noundef [[E:%.*]], i32 noundef [[F:%.*]]) {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[AE:%.*]] = add nuw i32 [[A]], [[E]]
+; CHECK-NEXT:    [[AE_F:%.*]] = icmp ule i32 [[AE]], [[F]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[AE_F]])
+; CHECK-NEXT:    [[M:%.*]] = call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    [[S:%.*]] = add nuw i32 [[M]], [[E]]
+; CHECK-NEXT:    [[R:%.*]] = icmp ule i32 [[S]], [[F]]
+; CHECK-NEXT:    ret i1 [[R]]
+;
+entry:
+  %ae = add nuw i32 %a, %e
+  %ae.f = icmp ule i32 %ae, %f
+  call void @llvm.assume(i1 %ae.f)
+  %m = call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  %s = add nuw i32 %m, %e
+  %r = icmp ule i32 %s, %f
+  ret i1 %r
+}
 
 define i1 @neg_smin_both_sides(i32 %a, i32 %b, i32 %e, i32 %f) {
 ; CHECK-LABEL: define i1 @neg_smin_both_sides
