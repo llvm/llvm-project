@@ -71,7 +71,7 @@ namespace gh_251993 {
 using nullptr_t = decltype(nullptr);
 // Guaranteed by [basic.fundamental]; [bit.cast] needs the sizes to match.
 static_assert(sizeof(nullptr_t) == sizeof(void *));
-void take_nullptr(nullptr_t, ...);
+void take_nullptr(nullptr_t);
 void bitcast_pointer_to_nullptr_t() {
   extern int i;
   take_nullptr(__builtin_bit_cast(nullptr_t, static_cast<void *>(&i))); // no-crash
