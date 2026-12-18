@@ -2156,7 +2156,7 @@ bool VPlanTransforms::handleFindLastReductions(VPlan &Plan) {
 /// Returns true if the pattern was handled successfully, false otherwise.
 static bool handleFirstArgMinOrMax(
     VPlan &Plan, VPReductionPHIRecipe *MinOrMaxPhiR,
-    VPReductionPHIRecipe *FindLastIVPhiR, VPWidenIntOrFpInductionRecipe *WideIV,
+    VPReductionPHIRecipe *FindLastIVPhiR, VPValue *WideIV,
     VPInstruction *MinOrMaxResult, VPInstruction *FindIVSelect,
     VPRecipeBase *FindIVCmp, VPInstruction *FindIVRdxResult) {
   assert(!FindLastIVPhiR->isInLoop() && !FindLastIVPhiR->isOrdered() &&
@@ -2167,12 +2167,6 @@ static bool handleFirstArgMinOrMax(
   // TODO: support for FP in handleFirstArgMinOrMax
   if (RecurrenceDescriptor::isFloatingPointRecurrenceKind(
           MinOrMaxPhiR->getRecurrenceKind()))
-    return false;
-
-  Type *Ty = Plan.getVectorLoopRegion()->getCanonicalIVType();
-  // TODO: Support non (i.e., narrower than) canonical IV types.
-  // TODO: Emit remarks for failed transformations.
-  if (Ty != WideIV->getScalarType())
     return false;
 
   VPValue *HeaderMask = Plan.getVectorLoopRegion()->getHeaderMask();
@@ -2261,6 +2255,7 @@ static bool handleFirstArgMinOrMax(
   auto *FinalMinOrMaxCmp =
       Builder.createICmp(CmpInst::ICMP_EQ, MinOrMaxExiting, MinOrMaxResult);
   VPValue *LastIVExiting = FindIVRdxResult->getOperand(0);
+  Type *Ty = LastIVExiting->getScalarType();
   VPValue *MaxIV = Plan.getConstantInt(
       NewFindIVKind == RecurKind::SMin
           ? APInt::getSignedMaxValue(Ty->getIntegerBitWidth())
@@ -2472,12 +2467,7 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
 
     bool IsStrictPredicate = CmpInst::isStrictPredicate(Pred);
     if (IsStrictPredicate) {
-      match(IVOp, m_TruncOrSelf(m_VPValue(IVOp)));
-      auto *WideIV = dyn_cast<VPWidenIntOrFpInductionRecipe>(IVOp);
-      // TODO: Drop widened induction variable restriction on first index.
-      if (!WideIV)
-        return false;
-      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR, WideIV,
+      if (!handleFirstArgMinOrMax(Plan, MinOrMaxPhiR, FindIVPhiR, IVOp,
                                   MinOrMaxResult, FindIVSelect, FindIVCmp,
                                   FindIVRdxResult))
         return false;
