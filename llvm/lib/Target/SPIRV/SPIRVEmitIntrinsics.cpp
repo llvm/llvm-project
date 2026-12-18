@@ -166,6 +166,13 @@ static bool isaGEP(const Value *V) {
   return isa<StructuredGEPInst>(V) || isa<GetElementPtrInst>(V);
 }
 
+// A GEP that has already been lowered to llvm.spv.gep. Its source element type
+// was fixed from the pointer operand's element type at lowering time.
+static bool isLoweredGEP(const Value *V) {
+  const auto *II = dyn_cast<IntrinsicInst>(V);
+  return II && II->getIntrinsicID() == Intrinsic::spv_gep;
+}
+
 // If Ty is a byte-addressing type, return the multiplier for the offset.
 // Otherwise return std::nullopt.
 static std::optional<uint64_t> getByteAddressingMultiplier(Type *Ty) {
@@ -737,14 +744,18 @@ void SPIRVEmitIntrinsicsImpl::propagateElemType(
   DenseMap<Function *, CallInst *> Ptrcasts;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    if (!isa<Instruction>(U) || isSpvIntrinsic(U))
+    // A GEP that was already lowered to spv_gep (e.g. in a caller processed
+    // before this pointer's type was re-deduced from a callee) still relies on
+    // the previous element type, so it must keep it through a ptrcast too.
+    if (!isa<Instruction>(U) || (isSpvIntrinsic(U) && !isLoweredGEP(U)))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || TypeValidated.find(UI) != TypeValidated.end())
+    if (isaGEP(UI) || isLoweredGEP(UI) ||
+        TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, ElemTy, UI, Ptrcasts);
   }
 }
@@ -767,14 +778,18 @@ void SPIRVEmitIntrinsicsImpl::propagateElemTypeRec(
     return;
   SmallVector<User *> Users(Op->users());
   for (auto *U : Users) {
-    if (!isa<Instruction>(U) || isSpvIntrinsic(U))
+    // A GEP that was already lowered to spv_gep (e.g. in a caller processed
+    // before this pointer's type was re-deduced from a callee) still relies on
+    // the previous element type, so it must keep it through a ptrcast too.
+    if (!isa<Instruction>(U) || (isSpvIntrinsic(U) && !isLoweredGEP(U)))
       continue;
     if (!VisitedSubst.insert(std::make_pair(U, Op)).second)
       continue;
     Instruction *UI = dyn_cast<Instruction>(U);
     // If the instruction was validated already, we need to keep it valid by
     // keeping current Op type.
-    if (isaGEP(UI) || TypeValidated.find(UI) != TypeValidated.end())
+    if (isaGEP(UI) || isLoweredGEP(UI) ||
+        TypeValidated.find(UI) != TypeValidated.end())
       replaceUsesOfWithSpvPtrcast(Op, CastElemTy, UI, Ptrcasts);
   }
 }
