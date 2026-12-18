@@ -170,6 +170,8 @@ public:
   StringRef name;
   uint32_t entsize;
 
+  void setName(StringRef s) { name = s; }
+
   // Getter when the dynamic type is ObjFile.
   ObjFile *getFile() const;
 
