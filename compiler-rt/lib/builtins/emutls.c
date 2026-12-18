@@ -48,12 +48,14 @@ static void emutls_shutdown(emutls_address_array *array);
 #ifndef _WIN32
 
 #include <pthread.h>
+#ifdef __FreeBSD__
+#include <pthread_np.h>
+#endif
 
 static pthread_mutex_t emutls_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_key_t emutls_pthread_key;
-#ifdef __BIONIC__
 static bool emutls_key_created = false;
-#endif
+static emutls_address_array *emutls_st_array = NULL;
 
 typedef unsigned int gcc_word __attribute__((mode(word)));
 typedef unsigned int gcc_pointer __attribute__((mode(pointer)));
@@ -91,12 +93,64 @@ static __inline void emutls_memalign_free(void *base) {
 #endif
 }
 
+static void emutls_key_destructor(void *ptr);
+
+static __inline void emutls_lock(void) { pthread_mutex_lock(&emutls_mutex); }
+
+static __inline void emutls_unlock(void) { pthread_mutex_unlock(&emutls_mutex); }
+
+static __inline void emutls_init(void) {
+  if (pthread_key_create(&emutls_pthread_key, emutls_key_destructor) != 0)
+    abort();
+  __atomic_store_n(&emutls_key_created, true, __ATOMIC_RELEASE);
+}
+
+static __inline void emutls_init_once(void) {
+  static pthread_once_t once = PTHREAD_ONCE_INIT;
+  // On platforms where libc provides stub pthread symbols when the thread
+  // library is not linked (such as FreeBSD without libthr), pthread_once()
+  // returns an error without invoking emutls_init(). Leave emutls_key_created
+  // false so accesses fall back to emutls_st_array in single-threaded mode.
+  (void)pthread_once(&once, emutls_init);
+}
+
 static __inline void emutls_setspecific(emutls_address_array *value) {
-  pthread_setspecific(emutls_pthread_key, (void *)value);
+  if (__builtin_expect(__atomic_load_n(&emutls_key_created, __ATOMIC_ACQUIRE),
+                       1))
+    pthread_setspecific(emutls_pthread_key, (void *)value);
+  else
+    __atomic_store_n(&emutls_st_array, value, __ATOMIC_RELEASE);
 }
 
 static __inline emutls_address_array *emutls_getspecific(void) {
-  return (emutls_address_array *)pthread_getspecific(emutls_pthread_key);
+  if (__builtin_expect(!__atomic_load_n(&emutls_key_created, __ATOMIC_ACQUIRE),
+                       0)) {
+    emutls_init_once();
+    if (!__atomic_load_n(&emutls_key_created, __ATOMIC_ACQUIRE))
+      return emutls_st_array;
+  }
+  emutls_address_array *array =
+      (emutls_address_array *)pthread_getspecific(emutls_pthread_key);
+  if (__builtin_expect(
+          array == NULL &&
+              __atomic_load_n(&emutls_st_array, __ATOMIC_ACQUIRE) != NULL,
+          0)) {
+    // Migrate single-threaded TLS state to the main thread if the thread
+    // library was loaded dynamically (e.g. via dlopen) after earlier TLS use.
+    emutls_lock();
+#ifdef __FreeBSD__
+    if (emutls_st_array != NULL && pthread_main_np() == 1) {
+#else
+    if (emutls_st_array != NULL) {
+#endif
+      array = emutls_st_array;
+      __atomic_store_n(&emutls_st_array, (emutls_address_array *)NULL,
+                       __ATOMIC_RELEASE);
+      pthread_setspecific(emutls_pthread_key, (void *)array);
+    }
+    emutls_unlock();
+  }
+  return array;
 }
 
 static void emutls_key_destructor(void *ptr) {
@@ -115,23 +169,6 @@ static void emutls_key_destructor(void *ptr) {
     free(ptr);
   }
 }
-
-static __inline void emutls_init(void) {
-  if (pthread_key_create(&emutls_pthread_key, emutls_key_destructor) != 0)
-    abort();
-#ifdef __BIONIC__
-  emutls_key_created = true;
-#endif
-}
-
-static __inline void emutls_init_once(void) {
-  static pthread_once_t once = PTHREAD_ONCE_INIT;
-  pthread_once(&once, emutls_init);
-}
-
-static __inline void emutls_lock(void) { pthread_mutex_lock(&emutls_mutex); }
-
-static __inline void emutls_unlock(void) { pthread_mutex_unlock(&emutls_mutex); }
 
 #else // _WIN32
 
@@ -405,9 +442,9 @@ void *__emutls_get_address(__emutls_control *control) {
 #ifdef __BIONIC__
 // Called by Bionic on dlclose to delete the emutls pthread key.
 __attribute__((visibility("hidden"))) void __emutls_unregister_key(void) {
-  if (emutls_key_created) {
+  if (__atomic_load_n(&emutls_key_created, __ATOMIC_ACQUIRE)) {
     pthread_key_delete(emutls_pthread_key);
-    emutls_key_created = false;
+    __atomic_store_n(&emutls_key_created, false, __ATOMIC_RELEASE);
   }
 }
 #endif
