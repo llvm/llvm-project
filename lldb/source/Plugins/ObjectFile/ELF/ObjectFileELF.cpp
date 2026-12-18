@@ -12,7 +12,6 @@
 #include <cassert>
 #include <limits>
 #include <optional>
-#include <tuple>
 #include <unordered_map>
 
 #include "lldb/Core/Debugger.h"
@@ -39,6 +38,7 @@
 #include "lldb/Utility/StreamString.h"
 #include "lldb/Utility/Timer.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/IntervalMap.h"
 #include "llvm/ADT/PointerUnion.h"
 #include "llvm/ADT/StringRef.h"
@@ -2099,40 +2099,79 @@ public:
 };
 }
 
-/// The attributes of a section that FindMatchingSection compares. Whether the
-/// section is thread-specific is an unsigned, not a bool, because DenseMap
-/// cannot hash a bool.
-using SectionKey =
-    std::tuple<llvm::StringRef, unsigned, uint32_t, addr_t, addr_t, uint32_t>;
+namespace {
+/// Finds the section of a section list that matches a section from another
+/// list. We have to do this because ELF doesn't have section IDs, and also
+/// doesn't require section names to be unique.  (We use the section index
+/// for section IDs, but that isn't guaranteed to be the same in separate
+/// debug images.) So a section matches the one with the same name and
+/// attributes.
+class SectionsByKey {
+public:
+  /// \p section_list may be null, and then no section matches.
+  explicit SectionsByKey(const SectionList *section_list)
+      : m_section_list(section_list) {}
 
-static SectionKey GetSectionKey(const SectionSP &section_sp) {
-  return {section_sp->GetName(),        section_sp->IsThreadSpecific(),
-          section_sp->GetPermissions(), section_sp->GetByteSize(),
-          section_sp->GetFileAddress(), section_sp->GetLog2Align()};
-}
-
-/// Maps the attributes that FindMatchingSection compares to the section that
-/// has them in a section list, child sections included. When several sections
-/// have the same attributes, keeps the first one in depth-first order, so
-/// that FindMatchingSection returns the one that is found first in the list.
-using SectionsByKey = llvm::DenseMap<SectionKey, SectionSP>;
-
-static void AddSectionsByKey(const SectionList &section_list,
-                             SectionsByKey &sections_by_key) {
-  for (const SectionSP &section_sp : section_list) {
-    sections_by_key.try_emplace(GetSectionKey(section_sp), section_sp);
-    AddSectionsByKey(section_sp->GetChildren(), sections_by_key);
+  /// Returns the section of the list with the name and attributes of
+  /// \p section, or nullptr if there is none. When several sections match,
+  /// returns the one that is found first in the list.
+  SectionSP FindMatchingSection(const SectionSP &section) {
+    if (!m_section_list)
+      return nullptr;
+    if (m_sections.empty()) {
+      m_sections.reserve(m_section_list->GetNumSections(UINT32_MAX));
+      AddSections(*m_section_list);
+    }
+    return m_sections.lookup(GetKey(section));
   }
-}
 
-// We have to do this because ELF doesn't have section IDs, and also
-// doesn't require section names to be unique.  (We use the section index
-// for section IDs, but that isn't guaranteed to be the same in separate
-// debug images.)
-static SectionSP FindMatchingSection(const SectionsByKey &sections_by_key,
-                                     const SectionSP &section) {
-  return sections_by_key.lookup(GetSectionKey(section));
-}
+private:
+  /// The name and attributes that FindMatchingSection compares.
+  struct Key {
+    llvm::StringRef name;
+    addr_t file_address;
+    addr_t byte_size;
+    uint32_t permissions;
+    uint32_t log2_align;
+    bool thread_specific;
+  };
+
+  struct KeyInfo {
+    static unsigned getHashValue(const Key &key) {
+      return static_cast<unsigned>(llvm::hash_combine(
+          key.name, key.file_address, key.byte_size, key.permissions,
+          key.log2_align, key.thread_specific));
+    }
+
+    static bool isEqual(const Key &lhs, const Key &rhs) {
+      return lhs.name == rhs.name && lhs.file_address == rhs.file_address &&
+             lhs.byte_size == rhs.byte_size &&
+             lhs.permissions == rhs.permissions &&
+             lhs.log2_align == rhs.log2_align &&
+             lhs.thread_specific == rhs.thread_specific;
+    }
+  };
+
+  static Key GetKey(const SectionSP &section_sp) {
+    return {section_sp->GetName(),        section_sp->GetFileAddress(),
+            section_sp->GetByteSize(),    section_sp->GetPermissions(),
+            section_sp->GetLog2Align(),   section_sp->IsThreadSpecific()};
+  }
+
+  /// Adds the sections of \p section_list and their children in depth-first
+  /// order. Where several sections have the same key, keeps the first one.
+  void AddSections(const SectionList &section_list) {
+    for (const SectionSP &section_sp : section_list) {
+      m_sections.try_emplace(GetKey(section_sp), section_sp);
+      AddSections(section_sp->GetChildren());
+    }
+  }
+
+  const SectionList *m_section_list;
+  /// The sections of m_section_list by key, filled in on first use.
+  llvm::DenseMap<Key, SectionSP, KeyInfo> m_sections;
+};
+} // namespace
 
 /// Adds every section of \p section_list, child sections included, to
 /// \p sections_by_id, so that sections_by_id[id] is the section with that ID.
@@ -2389,10 +2428,7 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
   // for every single symbol, that would be expensive, so this map is
   // used to accelerate the process.
   std::unordered_map<lldb::SectionSP, lldb::SectionSP> section_map;
-  // module_section_list's sections by the attributes that FindMatchingSection
-  // compares, so that FindMatchingSection does not search the list for each
-  // section. Filled in on first use.
-  SectionsByKey module_sections_by_key;
+  SectionsByKey module_sections_by_key(module_section_list);
 
   unsigned i;
   for (i = 0; i < num_symbols; ++i) {
@@ -2644,15 +2680,10 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
         module_section_list != section_list) {
       auto section_it = section_map.find(symbol_section_sp);
       if (section_it == section_map.end()) {
-        if (module_sections_by_key.empty()) {
-          module_sections_by_key.reserve(
-              module_section_list->GetNumSections(UINT32_MAX));
-          AddSectionsByKey(*module_section_list, module_sections_by_key);
-        }
         section_it = section_map
                          .emplace(symbol_section_sp,
-                                  FindMatchingSection(module_sections_by_key,
-                                                      symbol_section_sp))
+                                  module_sections_by_key.FindMatchingSection(
+                                      symbol_section_sp))
                          .first;
       }
       if (section_it->second)
