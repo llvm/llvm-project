@@ -15,7 +15,7 @@
 
 // Split names each output <stem>-<kind>-<triple>.cir, like the driver names
 // offload files, with the stem taken from the source file. Each module gets
-// its original name back.
+// its original name back and keeps its source locations.
 // RUN: cir-offload-merge -split %t/combined.cir
 // RUN: FileCheck %s --check-prefix=SPLIT-HOST --implicit-check-not=cir.offload --implicit-check-not=device_fn --input-file=%t/k-host-x86_64-unknown-linux-gnu.cir
 // RUN: FileCheck %s --check-prefix=SPLIT-SM80 --implicit-check-not=cir.offload --implicit-check-not=host_fn --input-file=%t/k-cuda-nvptx64-nvidia-cuda.cir
@@ -24,6 +24,7 @@
 
 // SPLIT-HOST:      module @"/src/k.cu" attributes {cir.lowering_options = #cir.lowering_options<{{.*}}cuda_is_device = false{{.*}}>, cir.triple = "x86_64-unknown-linux-gnu"} {
 // SPLIT-HOST-NEXT:   cir.func{{.*}} @host_fn
+// SPLIT-HOST:      loc("/src/k.cu":4:2)
 // SPLIT-SM80:      module @"/src/k.cu" attributes {cir.lowering_options = #cir.lowering_options<{{.*}}cuda_is_device = true{{.*}}>, cir.triple = "nvptx64-nvidia-cuda"} {
 // SPLIT-SM80-NEXT:   cir.func{{.*}} @device_fn
 
@@ -144,7 +145,7 @@
 module @"/src/k.cu" attributes {cir.lowering_options = #cir.lowering_options<exceptions = false, threadsafe_statics = true, cuda = true, cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false, gpu_rdc = false, openmp = false, openmp_is_target_device = false, clang_abi_compat = 17, long_double_size = 0, sanitize_address = false, sanitize_kernel_address = false, sanitize_hwaddress = false, enable_noundef_attrs = false, no_trapping_math = true, ssp_buffer_size = 8>, cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func @host_fn() {
     cir.return
-  }
+  } loc("/src/k.cu":4:2)
 }
 
 //--- device-sm80.cir
