@@ -525,6 +525,10 @@ defm BufferInvInst : AMDGPUSubtargetFeature<"buffer-inv-inst",
   "Has buffer_inv instruction"
 >;
 
+defm BufferWbinvl1Insts : AMDGPUSubtargetFeature<"buffer-wbinvl1-insts",
+  "Has buffer_wbinvl1, buffer_wbinvl1_sc and buffer_wbinvl1_vol instructions"
+>;
+
 defm Permlane16Insts : AMDGPUSubtargetFeature<"permlane16-insts",
   "Has v_permlane16_b32/v_permlanex16_b32 instructions"
 >;
@@ -1809,6 +1813,7 @@ def FeatureSouthernIslands : GCNSubtargetFeatureGeneration<"SOUTHERN_ISLANDS",
   FeatureSadInsts, FeatureMsadInsts, FeatureMqsadPkInsts,
   FeatureCvtPkNormVOP2Insts, FeatureDX10ClampAndIEEEMode, FeatureMTBUFInsts,
   FeatureFormattedMUBUFInsts, Feature32BitNumRecordsBufferResource,
+  FeatureBufferWbinvl1Insts,
   FeatureMaxWavesPerEU10
   ]
 >;
@@ -1832,6 +1837,7 @@ def FeatureSeaIslands : GCNSubtargetFeatureGeneration<"SEA_ISLANDS",
   FeatureDX10ClampAndIEEEMode, FeatureInstCacheLineSize64,
   FeatureMTBUFInsts, FeatureFormattedMUBUFInsts,
   Feature32BitNumRecordsBufferResource,
+  FeatureBufferWbinvl1Insts,
   FeatureMaxWavesPerEU10
   ]
 >;
@@ -1858,6 +1864,7 @@ def FeatureVolcanicIslands : GCNSubtargetFeatureGeneration<"VOLCANIC_ISLANDS",
    FeatureCvtPkNormVOP2Insts, FeatureDX10ClampAndIEEEMode,
    FeatureInstCacheLineSize64, FeatureMTBUFInsts, FeatureFormattedMUBUFInsts,
    Feature32BitNumRecordsBufferResource,
+   FeatureBufferWbinvl1Insts,
    FeatureMaxWavesPerEU10
   ]
 >;
@@ -2104,7 +2111,8 @@ def FeatureISAVersion9_0_Common : FeatureSet<
    FeatureLDSEncodingGranularity512,
    FeatureLDSBankCount32,
    FeatureImageInsts,
-   FeatureMadMacF32Insts]>;
+   FeatureMadMacF32Insts,
+   FeatureBufferWbinvl1Insts]>;
 
 def FeatureISAVersion9_0_Consumer_Common : FeatureSet<
   !listconcat(FeatureISAVersion9_0_Common.Features,
@@ -2941,6 +2949,7 @@ def AMDGPUFrontendVisibleFeatures {
   FeatureBF16ConversionInsts,
   FeatureBF16PackedInsts, FeatureBF16TransInsts, FeatureBF8ConversionScaleInsts,
   FeatureBVHRayTracingInsts, FeatureBitOp3Insts, FeatureBufferInvInst,
+  FeatureBufferWbinvl1Insts,
   FeatureCIInsts,
   FeatureClusters, FeatureCubeInsts, FeatureCvtPkNormVOP2Insts,
   FeatureCvtSrPkBF16F32Inst, FeatureDLInsts, FeatureDPP,
