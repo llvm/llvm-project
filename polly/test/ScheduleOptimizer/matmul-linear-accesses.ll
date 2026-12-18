@@ -4,9 +4,11 @@
 ; DEFINE:   -plugin-arg=Polly,-polly-target-2nd-cache-level-associativity=8
 ; DEFINE: %{L1} = -plugin-arg=Polly,-polly-target-1st-cache-level-size
 ; DEFINE: %{L2} = -plugin-arg=Polly,-polly-target-2nd-cache-level-size
+; DEFINE: %{direct} = FileCheck %s --implicit-check-not=CopyStmt
 ; DEFINE: %{generic} = FileCheck %s --check-prefix=GENERIC --implicit-check-not="Register tiling"
 ; RUN: sed 's/icmp slt i64 %i, %rows/icmp slt i64 %i, 1024/' %s > %t
-; RUN: %{ast} %{L1}=32768 %{L2}=262144 < %t | FileCheck %s --implicit-check-not=CopyStmt
+; RUN: %{ast} %{L1}=32768 %{L2}=262144 < %t | %{direct}
+; RUN: sed 's/%jnext, 1024/%jnext, 129/' %t | %{ast} %{L1}=32768 %{L2}=262144 | %{direct}
 ; RUN: sed 's/%jnext, 1024/%jnext, 128/' %t | %{ast} %{L1}=32768 %{L2}=262144 | %{generic}
 ; RUN: %{ast} %{L1}=262144 %{L2}=262144 < %t | %{generic}
 ; RUN: %{ast} %{L1}=64 %{L2}=262144 < %t | %{generic}
@@ -16,12 +18,13 @@
 ;
 ; C[1024*i+j] += A[1024*i+k] * B[1024*k+j].
 ; The direct kernel uses cache and register tiles and has no packing copies.
-; At 128 columns, a 256-row panel of doubles fits exactly in the 256 KiB L2.
+; A 256-row panel of doubles fits exactly in the 256 KiB L2 at 128 columns.
+; One more column makes the panel too large for L2.
 ; A larger reduction tile leaves too few cache blocks for the direct kernel.
 ; A 64-byte L1 or L2 gives a zero cache tile. The row limit can leave
 ; a single active row even though the bounding box has 1024 rows.
-; With a row stride of 512, successive rows of B overlap: the recovered
-; column is j mod 512 rather than j on the statement domain.
+; With a row stride of 512, successive rows of B overlap. Recovering the
+; column as j mod 512 gives the wrong index for j >= 512.
 ;
 ; CHECK: // 1st level tiling - Tiles
 ; CHECK: // Register tiling - Tiles

@@ -321,8 +321,8 @@ static isl::map permuteDimensions(isl::map Map, isl::dim DimType,
   return Map;
 }
 
-/// Split a linear offset at its row stride. isMatMulOperandAcc verifies
-/// the resulting row and column against the iterators on the statement domain.
+/// Recover candidate row and column indices for a linearized matrix access.
+/// Return the original access if no constant row stride can be identified.
 static isl::map getMatMulCoordinates(isl::map Access) {
   if (Access.range_tuple_dim().release() != 1 ||
       Access.domain_tuple_dim().release() != 3 ||
@@ -333,6 +333,9 @@ static isl::map getMatMulCoordinates(isl::map Access) {
   if (!Offset.isa_aff().is_true())
     return Access;
 
+  // In an offset of the form stride * i + j, the only coefficient greater
+  // than one is the row stride. isMatMulOperandAcc verifies both recovered
+  // indices over the entire statement domain.
   isl::aff Aff = Offset.as_aff();
   for (unsigned I = 0; I < 3; ++I) {
     isl::val Stride =
@@ -1115,6 +1118,8 @@ static bool shouldTileLinearMatMul(int BandDims, const MatMulInfoTy &MMI,
       isl_set_is_box(Domain.get()) != isl_bool_true)
     return false;
 
+  // A bounding box can hide small products when a parameter limits the
+  // number of active rows. Check the smallest extent over all parameter values.
   auto MinExtent = [&](int Dim) {
     isl::pw_aff Extent =
         Domain.dim_max(Dim).sub(Domain.dim_min(Dim)).add_constant(1);
@@ -1124,6 +1129,7 @@ static bool shouldTileLinearMatMul(int BandDims, const MatMulInfoTy &MMI,
       !MinExtent(MMI.k).div(2).ge(Params.Kc).is_true())
     return false;
 
+  // If a panel of B fits in L2, successive rows of A can reuse it directly.
   isl::val BPanelBytes = MinExtent(MMI.j).mul(Params.Kc).mul(
       MMI.B->getLatestScopArrayInfo()->getElemSizeInBytes());
   return BPanelBytes.gt(SecondCacheLevelSize).is_true();
