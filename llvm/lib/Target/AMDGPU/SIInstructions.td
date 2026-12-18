@@ -1104,13 +1104,8 @@ foreach rc = [VGPR_32, VReg_64, VReg_96, VReg_128, VReg_160, VReg_192,
 }
 
 // A store of the bits of $data that $mask selects into a dword, which reads the
-// dword and writes it back. It is one node through SelectionDAG, which takes
-// stores to different bytes to be independent, and one access where a
-// divergent index is waterfalled (SIFixSGPRCopies, or register bank
-// legalization for GlobalISel), so that the whole of it is in one loop. The
-// custom inserter then expands it into the whole-dword load and store of the
-// same form and a V_BFI. Their memory operands name no IR value, so later
-// passes keep them in order with other accesses.
+// dword and writes it back. The custom inserter expands it into the whole-dword
+// load and store of the same form and a V_BFI.
 let UseNamedOperandTable = 1, hasSideEffects = 0, mayLoad = 1, mayStore = 1,
     Uses = [M0, EXEC], usesCustomInserter = 1, VGPRAsMem = 1 in {
   def V_STORE_IDX_BITS

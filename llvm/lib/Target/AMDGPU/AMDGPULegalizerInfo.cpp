@@ -3604,14 +3604,21 @@ static SubDwordPosition getSubDwordPosition(LegalizerHelper &Helper,
   auto PtrAsInt = B.buildPtrToInt(I32, Ptr);
   SubDwordPosition Pos;
 
-  // The bits start at (Ptr & 3) * 8. A known byte offset is taken off the
-  // address of the index, so that the parts of a split access share the index
-  // of their dword. Otherwise the offset is (Ptr << 3) & 31.
-  KnownBits PtrLowBits(2);
-  if (GISelValueTracking *VT = Helper.getValueTracking())
-    PtrLowBits = VT->getKnownBits(Ptr).trunc(2);
-  std::optional<unsigned> Byte =
-      AMDGPU::getVGPRDwordByteOffset(LdSt.getMMO(), PtrLowBits);
+  // The bits start at (Ptr & 3) * 8, which is known when the access has a
+  // dword-aligned base or the low bits of the address are known. The latter is
+  // needed here, as no combine folds (Ptr << 3) & 31 to the constant later. A
+  // known byte offset is taken off the address of the index, so that the parts
+  // of a split access share the index of their dword. Otherwise the offset is
+  // (Ptr << 3) & 31.
+  const MachineMemOperand &MMO = LdSt.getMMO();
+  std::optional<unsigned> Byte;
+  if (MMO.getBaseAlign() >= Align(4)) {
+    Byte = MMO.getOffset() & 3;
+  } else if (GISelValueTracking *VT = Helper.getValueTracking()) {
+    KnownBits LowBits = VT->getKnownBits(Ptr).trunc(2);
+    if (LowBits.isConstant())
+      Byte = LowBits.getConstant().getZExtValue();
+  }
   Register DwordAddress = PtrAsInt.getReg(0);
   if (Byte.value_or(0) != 0) {
     DwordAddress =

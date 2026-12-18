@@ -24,7 +24,6 @@
 #include "llvm/IR/ReplaceConstant.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
 #include "llvm/Support/AtomicOrdering.h"
-#include "llvm/Support/KnownBits.h"
 
 #define DEBUG_TYPE "amdgpu-memory-utils"
 
@@ -88,17 +87,6 @@ unsigned getVGPRSplitPartSize(unsigned Bits, Align Alignment) {
   return 8;
 }
 
-std::optional<unsigned> getVGPRDwordByteOffset(const MachineMemOperand &MMO,
-                                               KnownBits LowAddressBits) {
-  if (MMO.getBaseAlign() >= Align(4))
-    return MMO.getOffset() & 3;
-  const unsigned AlignBits = std::min(Log2(MMO.getAlign()), 2u);
-  LowAddressBits.Zero.setLowBits(AlignBits);
-  LowAddressBits.One.clearLowBits(AlignBits);
-  if (!LowAddressBits.isConstant())
-    return std::nullopt;
-  return LowAddressBits.getConstant().getZExtValue();
-}
 
 // Returns the target extension type of a global variable,
 // which can only be a TargetExtType, an array or single-element struct of it,

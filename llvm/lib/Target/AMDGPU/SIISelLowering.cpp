@@ -13612,12 +13612,15 @@ static SubDwordPosition getSubDwordPosition(SelectionDAG &DAG,
   SDValue Ptr = MemOp->getBasePtr();
   SubDwordPosition Pos;
 
-  // The bits start at (Ptr & 3) * 8. A known byte offset is taken off the
-  // address of the index, so that the parts of a split access share the index
-  // of their dword. Otherwise the offset is (Ptr << 3) & 31, as a shift by 32
-  // or more is poison.
-  std::optional<unsigned> Byte = AMDGPU::getVGPRDwordByteOffset(
-      *MemOp->getMemOperand(), DAG.computeKnownBits(Ptr).trunc(2));
+  // The bits start at (Ptr & 3) * 8, which is known when the access has a
+  // dword-aligned base. A known byte offset is taken off the address of the
+  // index, so that the parts of a split access share the index of their dword.
+  // Otherwise the offset is (Ptr << 3) & 31, as a shift by 32 or more is
+  // poison.
+  const MachineMemOperand *MMO = MemOp->getMemOperand();
+  std::optional<unsigned> Byte;
+  if (MMO->getBaseAlign() >= Align(4))
+    Byte = MMO->getOffset() & 3;
   SDValue DwordAddress = Byte
                              ? DAG.getNode(ISD::SUB, DL, MVT::i32, Ptr,
                                            DAG.getConstant(*Byte, DL, MVT::i32))
