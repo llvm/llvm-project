@@ -51,6 +51,65 @@
 // LINK_UNKNOWN_SHARED: "-cc1" {{.*}} "-o" "[[temp:[^"]*]]"
 // LINK_UNKNOWN_SHARED: wasm-ld{{.*}}" "crt1-reactor.o" "--entry" "_initialize" "-shared" "[[temp]]" "-lc" "{{.*[/\\]}}libclang_rt.builtins.a" "-o" "a.out"
 
+// -static should be passed through to `wasm-ld` before linker inputs.
+
+// RUN: %clang -### -static --target=wasm32-unknown-unknown --sysroot=/foo %s -lbar 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_STATIC %s
+// RUN: %clang -### --static --target=wasm32-unknown-unknown --sysroot=/foo %s -lbar 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_STATIC %s
+// LINK_STATIC: "-cc1" {{.*}} "-o" "[[temp:[^"]*]]"
+// LINK_STATIC: wasm-ld{{.*}}" "-L/foo/lib" "crt1.o" "-static" "[[temp]]" "-lbar" "-lc" "{{.*[/\\]}}libclang_rt.builtins.a" "-o" "a.out"
+
+// -shared and -static together should both be passed through, matching ELF.
+
+// RUN: %clang -### -shared -static --target=wasm32-wasip1 --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_SHARED_STATIC %s
+// LINK_SHARED_STATIC: "-cc1" {{.*}} "-o" "[[temp:[^"]*]]"
+// LINK_SHARED_STATIC: wasm-ld{{.*}}" "-L/foo/lib/wasm32-wasip1" "crt1-reactor.o" "--entry" "_initialize" "-shared" "-static" "[[temp]]" "-lc" "{{.*[/\\]}}libclang_rt.builtins.a" "-o" "a.out"
+
+// -t should be passed through to `wasm-ld`.
+
+// RUN: %clang -### -t --target=wasm32-unknown-unknown --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_TRACE %s
+// LINK_TRACE: wasm-ld{{.*}}" "-m" "wasm32" "-t"
+
+// -rdynamic should pass -export-dynamic to `wasm-ld`.
+
+// RUN: %clang -### -rdynamic --target=wasm32-unknown-unknown --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_RDYNAMIC %s
+// RUN: %clang -### -shared -rdynamic --target=wasm32-unknown-unknown --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_SHARED_RDYNAMIC %s
+// LINK_RDYNAMIC: wasm-ld{{.*}}" "-L/foo/lib" "crt1.o" "-export-dynamic"
+// LINK_SHARED_RDYNAMIC: wasm-ld{{.*}}" "crt1-reactor.o" "--entry" "_initialize" "-shared" "-export-dynamic"
+
+// -pie should pass -pie to `wasm-ld`, and -no-pie should disable it.
+
+// RUN: %clang -### -pie --target=wasm32-unknown-unknown --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_PIE %s
+// RUN: %clang -### -pie -no-pie --target=wasm32-unknown-unknown --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_NOPIE %s
+// RUN: %clang -### -no-pie --target=wasm32-unknown-unknown --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_NOPIE %s
+// LINK_PIE: wasm-ld{{.*}}" "-L/foo/lib" "crt1.o" "-pie"
+// LINK_NOPIE-NOT: unused
+// LINK_NOPIE-NOT: "-pie"
+
+// -static, -shared, and -r should suppress -pie (and -static/-r suppress -rdynamic), matching ELF.
+
+// RUN: %clang -### -static -pie -rdynamic --target=wasm32-unknown-unknown --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_SUPPRESS_STATIC %s
+// RUN: %clang -### -r -pie -rdynamic --target=wasm32-unknown-unknown --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_SUPPRESS_R %s
+// RUN: %clang -### -shared -pie --target=wasm32-unknown-unknown --sysroot=/foo %s 2>&1 \
+// RUN:   | FileCheck -check-prefix=LINK_SUPPRESS_SHARED %s
+// LINK_SUPPRESS_STATIC: wasm-ld{{.*}}" "-L/foo/lib" "crt1.o" "-static"
+// LINK_SUPPRESS_STATIC-NOT: "-pie"
+// LINK_SUPPRESS_STATIC-NOT: "-export-dynamic"
+// LINK_SUPPRESS_R-NOT: "-pie"
+// LINK_SUPPRESS_R-NOT: "-export-dynamic"
+// LINK_SUPPRESS_SHARED: "-shared"
+// LINK_SUPPRESS_SHARED-NOT: "-pie"
+
 // A basic C link command-line with optimization with known OS.
 
 // RUN: %clang -### -O2 --target=wasm32-wasi --sysroot=/foo %s 2>&1 \
