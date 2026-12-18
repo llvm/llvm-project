@@ -1,4 +1,4 @@
-! RUN: bbc -emit-hlfir -o - %s | FileCheck %s
+! RUN: %flang_fc1 -emit-hlfir -o - %s | FileCheck %s
 ! Lowering of the !DIR$ ALIGN directive on local, automatic, SAVEd, module and
 ! main program variables.
 
