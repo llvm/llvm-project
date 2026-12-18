@@ -793,6 +793,16 @@ define <vscale x 16 x double> @strided_load_nxv17f64(ptr %ptr, i64 %stride, <vsc
   ret <vscale x 16 x double> %lo
 }
 
+define <vscale x 2 x i32> @strided_vpload_nxv2i32_unit_stride_allones_mask_noalign(ptr %ptr, i32 zeroext %evl) {
+; CHECK-LABEL: strided_vpload_nxv2i32_unit_stride_allones_mask_noalign:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli zero, a1, e32, m1, ta, ma
+; CHECK-NEXT:    vle32.v v8, (a0)
+; CHECK-NEXT:    ret
+  %load = call <vscale x 2 x i32> @llvm.experimental.vp.strided.load.nxv2i32.p0.i32(ptr %ptr, i32 4, <vscale x 2 x i1> splat (i1 true), i32 %evl)
+  ret <vscale x 2 x i32> %load
+}
+
 ; Test unmasked integer zero strided
 define <vscale x 1 x i8> @zero_strided_unmasked_vpload_nxv1i8_i8(ptr %ptr) {
 ; CHECK-OPT-LABEL: zero_strided_unmasked_vpload_nxv1i8_i8:
@@ -832,7 +842,7 @@ define <vscale x 1 x half> @zero_strided_unmasked_vpload_nxv1f16(ptr %ptr) {
 ; CHECK-NO-OPT-ZVFHMIN-NEXT:    vsetivli zero, 4, e16, mf4, ta, ma
 ; CHECK-NO-OPT-ZVFHMIN-NEXT:    vmv.v.x v8, a0
 ; CHECK-NO-OPT-ZVFHMIN-NEXT:    ret
-  %load = call <vscale x 1 x half> @llvm.experimental.vp.strided.load.nxv1f16.p0.i32(ptr %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 4)
+  %load = call <vscale x 1 x half> @llvm.experimental.vp.strided.load.nxv1f16.p0.i32(ptr align 2 %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 4)
   ret <vscale x 1 x half> %load
 }
 
@@ -851,7 +861,7 @@ define <vscale x 1 x i64> @zero_strided_vadd_nxv1i64(<vscale x 1 x i64> %v, ptr 
 ; CHECK-RV64-NEXT:    vadd.vx v8, v8, a0
 ; CHECK-RV64-NEXT:    ret
   %vscale = call i32 @llvm.vscale()
-  %load = call <vscale x 1 x i64> @llvm.experimental.vp.strided.load.nxv1i64.p0.i32(ptr %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 %vscale)
+  %load = call <vscale x 1 x i64> @llvm.experimental.vp.strided.load.nxv1i64.p0.i32(ptr align 8 %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 %vscale)
   %w = add <vscale x 1 x i64> %v, %load
   ret <vscale x 1 x i64> %w
 }
@@ -882,7 +892,7 @@ define <vscale x 16 x i64> @zero_strided_vadd_nxv16i64(<vscale x 16 x i64> %v, p
 ; CHECK-RV64-NEXT:    vadd.vx v8, v8, a0
 ; CHECK-RV64-NEXT:    ret
   %vscale = call i32 @llvm.vscale()
-  %load = call <vscale x 16 x i64> @llvm.experimental.vp.strided.load.nxv16i64.p0.i32(ptr %ptr, i32 0, <vscale x 16 x i1> splat (i1 true), i32 %vscale)
+  %load = call <vscale x 16 x i64> @llvm.experimental.vp.strided.load.nxv16i64.p0.i32(ptr align 8 %ptr, i32 0, <vscale x 16 x i1> splat (i1 true), i32 %vscale)
   %w = add <vscale x 16 x i64> %v, %load
   ret <vscale x 16 x i64> %w
 }
@@ -914,6 +924,40 @@ define <vscale x 1 x ptr> @zero_strided_vadd_nxv1p0(<vscale x 1 x ptr> %v, ptr %
 ; CHECK-NO-OPT-RV64-NEXT:    vmv.v.x v8, a0
 ; CHECK-NO-OPT-RV64-NEXT:    ret
   %vscale = call i32 @llvm.vscale()
-  %load = call <vscale x 1 x ptr> @llvm.experimental.vp.strided.load.nxv1p0.p0.i32(ptr %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 %vscale)
+  %load = call <vscale x 1 x ptr> @llvm.experimental.vp.strided.load.nxv1p0.p0.i32(ptr align 8 %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 %vscale)
   ret <vscale x 1 x ptr> %load
+}
+
+define <vscale x 1 x i32> @zero_strided_unmasked_vpload_nxv1i32_noalign(ptr %ptr) {
+; CHECK-OPT-LABEL: zero_strided_unmasked_vpload_nxv1i32_noalign:
+; CHECK-OPT:       # %bb.0:
+; CHECK-OPT-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
+; CHECK-OPT-NEXT:    vlse32.v v8, (a0), zero
+; CHECK-OPT-NEXT:    ret
+;
+; CHECK-NO-OPT-LABEL: zero_strided_unmasked_vpload_nxv1i32_noalign:
+; CHECK-NO-OPT:       # %bb.0:
+; CHECK-NO-OPT-NEXT:    lw a0, 0(a0)
+; CHECK-NO-OPT-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
+; CHECK-NO-OPT-NEXT:    vmv.v.x v8, a0
+; CHECK-NO-OPT-NEXT:    ret
+  %load = call <vscale x 1 x i32> @llvm.experimental.vp.strided.load.nxv1i32.p0.i32(ptr %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 4)
+  ret <vscale x 1 x i32> %load
+}
+
+define <vscale x 1 x i32> @zero_strided_unmasked_vpload_nxv1i32_align2(ptr %ptr) {
+; CHECK-OPT-LABEL: zero_strided_unmasked_vpload_nxv1i32_align2:
+; CHECK-OPT:       # %bb.0:
+; CHECK-OPT-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
+; CHECK-OPT-NEXT:    vlse32.v v8, (a0), zero
+; CHECK-OPT-NEXT:    ret
+;
+; CHECK-NO-OPT-LABEL: zero_strided_unmasked_vpload_nxv1i32_align2:
+; CHECK-NO-OPT:       # %bb.0:
+; CHECK-NO-OPT-NEXT:    lw a0, 0(a0)
+; CHECK-NO-OPT-NEXT:    vsetivli zero, 4, e32, mf2, ta, ma
+; CHECK-NO-OPT-NEXT:    vmv.v.x v8, a0
+; CHECK-NO-OPT-NEXT:    ret
+  %load = call <vscale x 1 x i32> @llvm.experimental.vp.strided.load.nxv1i32.p0.i32(ptr align 2 %ptr, i32 0, <vscale x 1 x i1> splat (i1 true), i32 4)
+  ret <vscale x 1 x i32> %load
 }

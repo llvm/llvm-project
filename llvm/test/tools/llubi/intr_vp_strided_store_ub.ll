@@ -4,6 +4,7 @@
 ; RUN: not llubi --verbose --entry-function=poison_stride < %s 2>&1 | FileCheck %s --check-prefix=POISON-STRIDE
 ; RUN: not llubi --verbose --entry-function=constant_mem < %s 2>&1 | FileCheck %s --check-prefix=CONSTANT-MEM
 ; RUN: not llubi --verbose --entry-function=misaligned_base < %s 2>&1 | FileCheck %s --check-prefix=MISALIGNED-BASE
+; RUN: not llubi --verbose --entry-function=base_align2 < %s 2>&1 | FileCheck %s --check-prefix=BASE-ALIGN2
 
 @a = global [8 x i32] [i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7]
 @c = constant [4 x i32] [i32 0, i32 1, i32 2, i32 3]
@@ -59,16 +60,30 @@ define void @constant_mem() {
   ret void
 }
 
-; Without an align attribute the base pointer must have the ABI alignment of
-; i32, even though lane 0 is disabled and lane 1 is aligned.
+; The align attribute applies to the base pointer even though lane 0 is
+; disabled and lane 1 is aligned.
 define void @misaligned_base() {
 ; MISALIGNED-BASE: Entering function: misaligned_base
 ; MISALIGNED-BASE-NEXT: %p = getelementptr i8, ptr @a, i64 2 => ptr 0x12 [@a + 2]
 ; MISALIGNED-BASE-NEXT: Stacktrace:
-; MISALIGNED-BASE-NEXT: #0   call void @llvm.experimental.vp.strided.store.v4i32.p0.i64(<4 x i32> zeroinitializer, ptr %p, i64 2, <4 x i1> <i1 false, i1 true, i1 false, i1 false>, i32 2) at @misaligned_base <stdin>:{{[0-9]+}}
+; MISALIGNED-BASE-NEXT: #0   call void @llvm.experimental.vp.strided.store.v4i32.p0.i64(<4 x i32> zeroinitializer, ptr align 4 %p, i64 2, <4 x i1> <i1 false, i1 true, i1 false, i1 false>, i32 2) at @misaligned_base <stdin>:{{[0-9]+}}
 ; MISALIGNED-BASE-NEXT: Immediate UB detected: Invalid memory access with a poison pointer.
 ; MISALIGNED-BASE-NEXT: error: Execution of function 'misaligned_base' failed.
   %p = getelementptr i8, ptr @a, i64 2
-  call void @llvm.experimental.vp.strided.store(<4 x i32> zeroinitializer, ptr %p, i64 2, <4 x i1> <i1 false, i1 true, i1 false, i1 false>, i32 2)
+  call void @llvm.experimental.vp.strided.store(<4 x i32> zeroinitializer, ptr align 4 %p, i64 2, <4 x i1> <i1 false, i1 true, i1 false, i1 false>, i32 2)
+  ret void
+}
+
+; The base pointer is only 2-byte aligned and there is no align attribute.
+define void @base_align2() {
+; BASE-ALIGN2: Entering function: base_align2
+; BASE-ALIGN2-NEXT: %a2 = getelementptr i8, ptr @a, i64 2 => ptr 0x12 [@a + 2]
+; BASE-ALIGN2-NEXT: Stacktrace:
+; BASE-ALIGN2-NEXT: #0   call void @llvm.experimental.vp.strided.store.v4i32.p0.i64(<4 x i32> <i32 -1, i32 -1, i32 0, i32 0>, ptr %a2, i64 8, <4 x i1> splat (i1 true), i32 2) at @base_align2 <stdin>:{{[0-9]+}}
+; BASE-ALIGN2-NEXT: Immediate UB detected: Invalid memory access with a poison pointer.
+; BASE-ALIGN2-NEXT: error: Execution of function 'base_align2' failed.
+  %a2 = getelementptr i8, ptr @a, i64 2
+  call void @llvm.experimental.vp.strided.store(<4 x i32> <i32 -1, i32 -1, i32 0, i32 0>, ptr %a2, i64 8, <4 x i1> splat (i1 true), i32 2)
+  %after_base_align2 = load <8 x i32>, ptr @a, align 4
   ret void
 }
