@@ -90,6 +90,7 @@ def loongarch_vpermi : SDNode<"LoongArchISD::VPERMI", SDT_LoongArchV2RUimm>;
 
 def loongarch_vfrecipe: SDNode<"LoongArchISD::FRECIPE", SDT_LoongArchVFRECIPE>;
 def loongarch_vfrsqrte: SDNode<"LoongArchISD::FRSQRTE", SDT_LoongArchVFRSQRTE>;
+def loongarch_vflogb: SDNode<"LoongArchISD::VFLOGB", SDTFPUnaryOp>;
 
 // Vector logicial left / right shift by immediate
 def loongarch_vslli : SDNode<"LoongArchISD::VSLLI", SDT_LoongArchV1RUimm>;
@@ -2717,6 +2718,9 @@ def : Pat<(fma_nsz (fneg v2f64:$vj), v2f64:$vk, v2f64:$va),
 
 // VFSQRT_{S/D}
 defm : PatVrF<fsqrt, "VFSQRT">;
+
+// VFLOGB_{S/D}
+defm : PatVrF<loongarch_vflogb, "VFLOGB">;
 
 // VFRECIP_{S/D}
 def : Pat<(fdiv vsplatf32_fpimm_eq_1, v4f32:$vj),

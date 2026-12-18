@@ -82,6 +82,7 @@
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <utility>
 
@@ -3816,6 +3817,35 @@ bool llvm::freezeUsesAfterDef(FreezeInst &FI, DominatorTree &DT,
   });
 
   return Changed;
+}
+
+/// Return true only if casting from one type to the other does not imply
+/// a provenance drop or poison to be spread across lanes.
+static bool isLosslessCast(Type *From, Type *To) {
+  if (From == To || To->isByteOrByteVectorTy())
+    return true;
+  if (From->isByteOrByteVectorTy() || From->isPtrOrPtrVectorTy() ||
+      To->isPtrOrPtrVectorTy())
+    return false;
+  // Casting from a smaller type to a larger one, would make poison spread.
+  return From->getScalarSizeInBits() % To->getScalarSizeInBits() == 0;
+}
+
+Type *llvm::getLosslessMergedType(Type *A, Type *B, const DataLayout &DL) {
+  if (isLosslessCast(B, A))
+    return A;
+  if (isLosslessCast(A, B))
+    return B;
+
+  // If no cast is lossless, fall back to a byte of the same size.
+  LLVMContext &Ctx = A->getContext();
+  TypeSize Bits = DL.getTypeSizeInBits(A);
+  if (!Bits.isScalable())
+    return ByteType::get(Ctx, Bits.getFixedValue());
+  unsigned EltBits =
+      std::lcm(A->getScalarSizeInBits(), B->getScalarSizeInBits());
+  return ScalableVectorType::get(ByteType::get(Ctx, EltBits),
+                                 Bits.getKnownMinValue() / EltBits);
 }
 
 bool llvm::inferAttributesFromOthers(Function &F) {
