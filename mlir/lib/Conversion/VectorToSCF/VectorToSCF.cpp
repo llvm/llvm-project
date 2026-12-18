@@ -292,7 +292,6 @@ static Operation *getAutomaticAllocationScope(Operation *op) {
   while (isa<scf::ForOp, affine::AffineForOp>(scope)) {
     Operation *parent =
         scope->getParentWithTrait<OpTrait::AutomaticAllocationScope>();
-    // Keep the existing scope if there is no enclosing allocation scope.
     if (!parent)
       break;
     scope = parent;
