@@ -316,6 +316,12 @@ target datalayout = "e-m-i64:64"
 
 ; // -----
 
+; CHECK:      import-failure.ll
+; CHECK-SAME: error: cannot translate data layout: a00:64
+target datalayout = "a00:64"
+
+; // -----
+
 ; CHECK:      <unknown>
 ; CHECK-SAME: warning: incompatible call and callee types: '!llvm.func<void (i64)>' and '!llvm.func<void (ptr)>'
 define void @incompatible_call_and_callee_types() {

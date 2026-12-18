@@ -12,13 +12,13 @@
 # RUN: llvm-strip --strip-unneeded %t.exe
 
 # RUN: llvm-bolt %t.exe -o %t.bolt --data %t.fdata --split-functions --lite=0 \
-# RUN:   -debug-only=longjmp 2> %t.log
+# RUN:   -debug-only=longjmp > %t.log 2>&1
 # RUN: echo "EMITTED:" >> %t.log
 # RUN: llvm-nm %t.bolt >> %t.log
 # RUN: FileCheck %s --input-file=%t.log
 
 # RUN: llvm-bolt %t.exe -o %t.hfe.bolt --data %t.fdata --split-functions \
-# RUN:   --lite=0 --hot-functions-at-end -debug-only=longjmp 2> %t.hfe.log
+# RUN:   --lite=0 --hot-functions-at-end -debug-only=longjmp > %t.hfe.log 2>&1
 # RUN: echo "EMITTED:" >> %t.hfe.log
 # RUN: llvm-nm %t.hfe.bolt >> %t.hfe.log
 # RUN: FileCheck %s --input-file=%t.hfe.log
