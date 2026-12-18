@@ -5990,6 +5990,7 @@ add_header_library(
     libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    libc.src.__support.FPUtil.cast
 )
 
 add_header_library(

@@ -74,8 +74,15 @@ ziv_test_denorm(int hi, double mid, double lo, double err) {
     double upper = extra_factor + (mid_hi + lo_u);
     double lower = extra_factor + (mid_hi + lo_l);
 
-    if (LIBC_LIKELY(upper == lower))
-      return fputil::scale_exp2(upper, scale_down);
+    if (LIBC_LIKELY(upper == lower)) {
+      double res = fputil::scale_exp2(upper, scale_down);
+      // When extra_factor != 0.0 and res rounds up to min_normal, fall back to
+      // the 128-bit path to resolve the exact p-bit underflow boundary.
+      if (LIBC_UNLIKELY(extra_factor != 0.0 &&
+                        fputil::FPBits<double>(res).is_normal()))
+        return cpp::nullopt;
+      return res;
+    }
 
     return cpp::nullopt;
   }
