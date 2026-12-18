@@ -67,6 +67,10 @@ public:
 
   bool isUsedByReturnOnly(SDNode *N, SDValue &Chain) const override;
 
+  /// Returns the threshold for combining repeated floating-point divisions by
+  /// the same divisor into a multiplication by the reciprocal.
+  unsigned combineRepeatedFPDivisors() const override;
+
   /// Return true if an FMA operation is faster than a pair of mul and add
   /// instructions. fmuladd intrinsics will be expanded to FMAs when this
   /// method returns true (and FMAs are legal), otherwise fmuladd is
@@ -83,8 +87,12 @@ public:
   bool isTargetCanonicalConstantNode(SDValue Op) const override;
 
   bool isShuffleMaskLegal(ArrayRef<int> Mask, EVT VT) const override;
+  bool isTypeDesirableForOp(unsigned Opc, EVT VT) const override;
   LegalizeTypeAction getPreferredVectorAction(MVT VT) const override;
   LegalizeAction getCustomOperationAction(SDNode &Op) const override;
+
+  Value *getIRStackGuard(IRBuilderBase &IRB,
+                         const LibcallLoweringInfo &Libcalls) const override;
 
   SDValue LowerOperation(SDValue Op, SelectionDAG &DAG) const override;
   void LowerOperationWrapper(SDNode *N, SmallVectorImpl<SDValue> &Results,
@@ -114,9 +122,13 @@ public:
 
   SDValue LowerDYNAMIC_STACKALLOC(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerFMINFMAX(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerFPVecReduce(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerFDIV(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerPREFETCH(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerCLMUL(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerGET_ROUNDING(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerSET_ROUNDING(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerEH_RETURN(SDValue Op, SelectionDAG &DAG) const;
   SDValue
   LowerFormalArguments(SDValue Chain, CallingConv::ID CallConv, bool isVarArg,
@@ -566,6 +578,15 @@ private:
   SDValue combineConcatVectorsBeforeLegal(SDValue Op, DAGCombinerInfo & DCI)
       const;
   SDValue expandVecReduceAdd(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of (add (ext v4i16 A), (ext v4i16 B)) and select the
+  /// scalar-SIMD vraddh / vradduh instruction (full 4-halfword reduce add).
+  SDValue matchScalarVReduceAddHalf(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of an unsigned byte absolute difference and select
+  /// the reduce sum-of-absolute-differences instruction (vrsadub).
+  SDValue matchScalarVReduceSAD(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of a widening multiply and select the scalar
+  /// reduce-multiply (vrmpyh / vrmpybu / vrmpybsu) instructions.
+  SDValue matchScalarVReduceDotProduct(SDNode *N, SelectionDAG &DAG) const;
   SDValue createExtendingPartialReduceMLA(
       unsigned Opcode, EVT AccEltType, unsigned AccNumElements, EVT InputType,
       const SDValue &A, const SDValue &B, unsigned &RemainingReductionRatio,

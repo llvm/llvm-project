@@ -5,200 +5,35 @@
 ; RUN: opt -passes='loop-unroll<O3>' -mtriple=riscv32 -mattr=+v -S %s | FileCheck %s --check-prefixes=CHECK,DEFAULT32
 
 ; Cover the O3 code-growth budget for RISC-V-specific unroll tuning and
-; ensure the default policy is unaffected. Small loops and explicit full-unroll
-; requests remain eligible. Keep inner loops intact to isolate outer unrolling.
+; ensure the default policy is unaffected. Outer loops with a known trip count
+; are neither fully nor partially unrolled beyond that budget. Small loops and
+; explicit full-unroll requests remain eligible, and loops with an unknown trip
+; count keep runtime unrolling. Keep inner loops intact to isolate outer
+; unrolling.
 
 define void @large_outer(ptr noalias %output, ptr %weights, ptr %bias, ptr %activation) {
 ; RV64-LABEL: define void @large_outer(
 ; RV64-SAME: ptr noalias [[OUTPUT:%.*]], ptr [[WEIGHTS:%.*]], ptr [[BIAS:%.*]], ptr [[ACTIVATION:%.*]]) #[[ATTR0:[0-9]+]] {
-; RV64-NEXT:  [[FOR_COND_CLEANUP3_5:.*]]:
-; RV64-NEXT:    br label %[[FOR_BODY4_6:.*]]
-; RV64:       [[FOR_BODY4_6]]:
-; RV64-NEXT:    [[INDVARS_IV29:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_5]] ], [ [[INDVARS_IV_NEXT30_7:%.*]], %[[FOR_COND_CLEANUP3_14:.*]] ]
-; RV64-NEXT:    [[ARRAYIDX_7:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV29]]
-; RV64-NEXT:    [[TMP19:%.*]] = load i32, ptr [[ARRAYIDX_7]], align 4
-; RV64-NEXT:    [[TMP1:%.*]] = shl nuw nsw i64 [[INDVARS_IV29]], 10
-; RV64-NEXT:    [[INVARIANT_GEP_15:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP1]]
-; RV64-NEXT:    br label %[[FOR_BODY4_7:.*]]
-; RV64:       [[FOR_COND_CLEANUP3_7:.*]]:
-; RV64-NEXT:    [[ADD11_LCSSA_7:%.*]] = phi i32 [ [[ADD11_15:%.*]], %[[FOR_BODY4_7]] ]
-; RV64-NEXT:    [[ARRAYIDX13_7:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV29]]
-; RV64-NEXT:    store i32 [[ADD11_LCSSA_7]], ptr [[ARRAYIDX13_7]], align 4
-; RV64-NEXT:    [[INDVARS_IV_NEXT30:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 1
-; RV64-NEXT:    [[ARRAYIDX_8:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30]]
-; RV64-NEXT:    [[TMP22:%.*]] = load i32, ptr [[ARRAYIDX_8]], align 4
-; RV64-NEXT:    [[TMP3:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30]], 10
-; RV64-NEXT:    [[INVARIANT_GEP_8:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP3]]
-; RV64-NEXT:    br label %[[FOR_BODY4_8:.*]]
-; RV64:       [[FOR_BODY4_8]]:
-; RV64-NEXT:    [[INDVARS_IV_8:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_7]] ], [ [[INDVARS_IV_NEXT_8:%.*]], %[[FOR_BODY4_8]] ]
-; RV64-NEXT:    [[SUM_025_8:%.*]] = phi i32 [ [[TMP22]], %[[FOR_COND_CLEANUP3_7]] ], [ [[ADD11_8:%.*]], %[[FOR_BODY4_8]] ]
-; RV64-NEXT:    [[GEP_8:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_8]], i64 [[INDVARS_IV_8]]
-; RV64-NEXT:    [[TMP23:%.*]] = load i8, ptr [[GEP_8]], align 1
-; RV64-NEXT:    [[CONV_8:%.*]] = sext i8 [[TMP23]] to i32
-; RV64-NEXT:    [[ARRAYIDX8_8:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_8]]
-; RV64-NEXT:    [[TMP24:%.*]] = load i8, ptr [[ARRAYIDX8_8]], align 1
-; RV64-NEXT:    [[CONV9_8:%.*]] = zext i8 [[TMP24]] to i32
-; RV64-NEXT:    [[MUL10_8:%.*]] = mul nsw i32 [[CONV9_8]], [[CONV_8]]
-; RV64-NEXT:    [[ADD11_8]] = add nsw i32 [[MUL10_8]], [[SUM_025_8]]
-; RV64-NEXT:    [[INDVARS_IV_NEXT_8]] = add nuw nsw i64 [[INDVARS_IV_8]], 1
-; RV64-NEXT:    [[EXITCOND_NOT_8:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_8]], 1024
-; RV64-NEXT:    br i1 [[EXITCOND_NOT_8]], label %[[FOR_COND_CLEANUP3_8:.*]], label %[[FOR_BODY4_8]], !llvm.loop [[LOOP0:![0-9]+]]
-; RV64:       [[FOR_COND_CLEANUP3_8]]:
-; RV64-NEXT:    [[ADD11_LCSSA_8:%.*]] = phi i32 [ [[ADD11_8]], %[[FOR_BODY4_8]] ]
-; RV64-NEXT:    [[ARRAYIDX13_8:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30]]
-; RV64-NEXT:    store i32 [[ADD11_LCSSA_8]], ptr [[ARRAYIDX13_8]], align 4
-; RV64-NEXT:    [[INDVARS_IV_NEXT30_1:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 2
-; RV64-NEXT:    [[ARRAYIDX_9:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30_1]]
-; RV64-NEXT:    [[TMP25:%.*]] = load i32, ptr [[ARRAYIDX_9]], align 4
-; RV64-NEXT:    [[TMP7:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30_1]], 10
-; RV64-NEXT:    [[INVARIANT_GEP_9:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP7]]
-; RV64-NEXT:    br label %[[FOR_BODY4_9:.*]]
-; RV64:       [[FOR_BODY4_9]]:
-; RV64-NEXT:    [[INDVARS_IV_9:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_8]] ], [ [[INDVARS_IV_NEXT_9:%.*]], %[[FOR_BODY4_9]] ]
-; RV64-NEXT:    [[SUM_025_9:%.*]] = phi i32 [ [[TMP25]], %[[FOR_COND_CLEANUP3_8]] ], [ [[ADD11_9:%.*]], %[[FOR_BODY4_9]] ]
-; RV64-NEXT:    [[GEP_9:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_9]], i64 [[INDVARS_IV_9]]
-; RV64-NEXT:    [[TMP26:%.*]] = load i8, ptr [[GEP_9]], align 1
-; RV64-NEXT:    [[CONV_9:%.*]] = sext i8 [[TMP26]] to i32
-; RV64-NEXT:    [[ARRAYIDX8_9:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_9]]
-; RV64-NEXT:    [[TMP27:%.*]] = load i8, ptr [[ARRAYIDX8_9]], align 1
-; RV64-NEXT:    [[CONV9_9:%.*]] = zext i8 [[TMP27]] to i32
-; RV64-NEXT:    [[MUL10_9:%.*]] = mul nsw i32 [[CONV9_9]], [[CONV_9]]
-; RV64-NEXT:    [[ADD11_9]] = add nsw i32 [[MUL10_9]], [[SUM_025_9]]
-; RV64-NEXT:    [[INDVARS_IV_NEXT_9]] = add nuw nsw i64 [[INDVARS_IV_9]], 1
-; RV64-NEXT:    [[EXITCOND_NOT_9:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_9]], 1024
-; RV64-NEXT:    br i1 [[EXITCOND_NOT_9]], label %[[FOR_COND_CLEANUP3_9:.*]], label %[[FOR_BODY4_9]], !llvm.loop [[LOOP0]]
-; RV64:       [[FOR_COND_CLEANUP3_9]]:
-; RV64-NEXT:    [[ADD11_LCSSA_9:%.*]] = phi i32 [ [[ADD11_9]], %[[FOR_BODY4_9]] ]
-; RV64-NEXT:    [[ARRAYIDX13_9:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30_1]]
-; RV64-NEXT:    store i32 [[ADD11_LCSSA_9]], ptr [[ARRAYIDX13_9]], align 4
-; RV64-NEXT:    [[INDVARS_IV_NEXT30_2:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 3
-; RV64-NEXT:    [[ARRAYIDX_10:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30_2]]
-; RV64-NEXT:    [[TMP28:%.*]] = load i32, ptr [[ARRAYIDX_10]], align 4
-; RV64-NEXT:    [[TMP11:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30_2]], 10
-; RV64-NEXT:    [[INVARIANT_GEP_10:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP11]]
-; RV64-NEXT:    br label %[[FOR_BODY4_10:.*]]
-; RV64:       [[FOR_BODY4_10]]:
-; RV64-NEXT:    [[INDVARS_IV_10:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_9]] ], [ [[INDVARS_IV_NEXT_10:%.*]], %[[FOR_BODY4_10]] ]
-; RV64-NEXT:    [[SUM_025_10:%.*]] = phi i32 [ [[TMP28]], %[[FOR_COND_CLEANUP3_9]] ], [ [[ADD11_10:%.*]], %[[FOR_BODY4_10]] ]
-; RV64-NEXT:    [[GEP_10:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_10]], i64 [[INDVARS_IV_10]]
-; RV64-NEXT:    [[TMP29:%.*]] = load i8, ptr [[GEP_10]], align 1
-; RV64-NEXT:    [[CONV_10:%.*]] = sext i8 [[TMP29]] to i32
-; RV64-NEXT:    [[ARRAYIDX8_10:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_10]]
-; RV64-NEXT:    [[TMP30:%.*]] = load i8, ptr [[ARRAYIDX8_10]], align 1
-; RV64-NEXT:    [[CONV9_10:%.*]] = zext i8 [[TMP30]] to i32
-; RV64-NEXT:    [[MUL10_10:%.*]] = mul nsw i32 [[CONV9_10]], [[CONV_10]]
-; RV64-NEXT:    [[ADD11_10]] = add nsw i32 [[MUL10_10]], [[SUM_025_10]]
-; RV64-NEXT:    [[INDVARS_IV_NEXT_10]] = add nuw nsw i64 [[INDVARS_IV_10]], 1
-; RV64-NEXT:    [[EXITCOND_NOT_10:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_10]], 1024
-; RV64-NEXT:    br i1 [[EXITCOND_NOT_10]], label %[[FOR_COND_CLEANUP3_10:.*]], label %[[FOR_BODY4_10]], !llvm.loop [[LOOP0]]
-; RV64:       [[FOR_COND_CLEANUP3_10]]:
-; RV64-NEXT:    [[ADD11_LCSSA_10:%.*]] = phi i32 [ [[ADD11_10]], %[[FOR_BODY4_10]] ]
-; RV64-NEXT:    [[ARRAYIDX13_10:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30_2]]
-; RV64-NEXT:    store i32 [[ADD11_LCSSA_10]], ptr [[ARRAYIDX13_10]], align 4
-; RV64-NEXT:    [[INDVARS_IV_NEXT30_3:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 4
-; RV64-NEXT:    [[ARRAYIDX_11:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30_3]]
-; RV64-NEXT:    [[TMP31:%.*]] = load i32, ptr [[ARRAYIDX_11]], align 4
-; RV64-NEXT:    [[TMP15:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30_3]], 10
-; RV64-NEXT:    [[INVARIANT_GEP_11:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP15]]
-; RV64-NEXT:    br label %[[FOR_BODY4_11:.*]]
-; RV64:       [[FOR_BODY4_11]]:
-; RV64-NEXT:    [[INDVARS_IV_11:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_10]] ], [ [[INDVARS_IV_NEXT_11:%.*]], %[[FOR_BODY4_11]] ]
-; RV64-NEXT:    [[SUM_025_11:%.*]] = phi i32 [ [[TMP31]], %[[FOR_COND_CLEANUP3_10]] ], [ [[ADD11_11:%.*]], %[[FOR_BODY4_11]] ]
-; RV64-NEXT:    [[GEP_11:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_11]], i64 [[INDVARS_IV_11]]
-; RV64-NEXT:    [[TMP32:%.*]] = load i8, ptr [[GEP_11]], align 1
-; RV64-NEXT:    [[CONV_11:%.*]] = sext i8 [[TMP32]] to i32
-; RV64-NEXT:    [[ARRAYIDX8_11:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_11]]
-; RV64-NEXT:    [[TMP33:%.*]] = load i8, ptr [[ARRAYIDX8_11]], align 1
-; RV64-NEXT:    [[CONV9_11:%.*]] = zext i8 [[TMP33]] to i32
-; RV64-NEXT:    [[MUL10_11:%.*]] = mul nsw i32 [[CONV9_11]], [[CONV_11]]
-; RV64-NEXT:    [[ADD11_11]] = add nsw i32 [[MUL10_11]], [[SUM_025_11]]
-; RV64-NEXT:    [[INDVARS_IV_NEXT_11]] = add nuw nsw i64 [[INDVARS_IV_11]], 1
-; RV64-NEXT:    [[EXITCOND_NOT_11:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_11]], 1024
-; RV64-NEXT:    br i1 [[EXITCOND_NOT_11]], label %[[FOR_COND_CLEANUP3_11:.*]], label %[[FOR_BODY4_11]], !llvm.loop [[LOOP0]]
-; RV64:       [[FOR_COND_CLEANUP3_11]]:
-; RV64-NEXT:    [[ADD11_LCSSA_11:%.*]] = phi i32 [ [[ADD11_11]], %[[FOR_BODY4_11]] ]
-; RV64-NEXT:    [[ARRAYIDX13_11:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30_3]]
-; RV64-NEXT:    store i32 [[ADD11_LCSSA_11]], ptr [[ARRAYIDX13_11]], align 4
-; RV64-NEXT:    [[INDVARS_IV_NEXT30_4:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 5
-; RV64-NEXT:    [[ARRAYIDX_12:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30_4]]
-; RV64-NEXT:    [[TMP34:%.*]] = load i32, ptr [[ARRAYIDX_12]], align 4
-; RV64-NEXT:    [[TMP20:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30_4]], 10
-; RV64-NEXT:    [[INVARIANT_GEP_12:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP20]]
+; RV64-NEXT:  [[FOR_COND_CLEANUP3_11:.*]]:
 ; RV64-NEXT:    br label %[[FOR_BODY4_12:.*]]
 ; RV64:       [[FOR_BODY4_12]]:
-; RV64-NEXT:    [[INDVARS_IV_12:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_11]] ], [ [[INDVARS_IV_NEXT_12:%.*]], %[[FOR_BODY4_12]] ]
-; RV64-NEXT:    [[SUM_025_12:%.*]] = phi i32 [ [[TMP34]], %[[FOR_COND_CLEANUP3_11]] ], [ [[ADD11_12:%.*]], %[[FOR_BODY4_12]] ]
-; RV64-NEXT:    [[GEP_12:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_12]], i64 [[INDVARS_IV_12]]
-; RV64-NEXT:    [[TMP35:%.*]] = load i8, ptr [[GEP_12]], align 1
-; RV64-NEXT:    [[CONV_12:%.*]] = sext i8 [[TMP35]] to i32
-; RV64-NEXT:    [[ARRAYIDX8_12:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_12]]
-; RV64-NEXT:    [[TMP36:%.*]] = load i8, ptr [[ARRAYIDX8_12]], align 1
-; RV64-NEXT:    [[CONV9_12:%.*]] = zext i8 [[TMP36]] to i32
-; RV64-NEXT:    [[MUL10_12:%.*]] = mul nsw i32 [[CONV9_12]], [[CONV_12]]
-; RV64-NEXT:    [[ADD11_12]] = add nsw i32 [[MUL10_12]], [[SUM_025_12]]
-; RV64-NEXT:    [[INDVARS_IV_NEXT_12]] = add nuw nsw i64 [[INDVARS_IV_12]], 1
-; RV64-NEXT:    [[EXITCOND_NOT_12:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_12]], 1024
-; RV64-NEXT:    br i1 [[EXITCOND_NOT_12]], label %[[FOR_COND_CLEANUP3_12:.*]], label %[[FOR_BODY4_12]], !llvm.loop [[LOOP0]]
-; RV64:       [[FOR_COND_CLEANUP3_12]]:
-; RV64-NEXT:    [[ADD11_LCSSA_12:%.*]] = phi i32 [ [[ADD11_12]], %[[FOR_BODY4_12]] ]
-; RV64-NEXT:    [[ARRAYIDX13_12:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30_4]]
-; RV64-NEXT:    store i32 [[ADD11_LCSSA_12]], ptr [[ARRAYIDX13_12]], align 4
-; RV64-NEXT:    [[INDVARS_IV_NEXT30_5:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 6
+; RV64-NEXT:    [[INDVARS_IV_NEXT30_5:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_11]] ], [ [[INDVARS_IV_NEXT30_7:%.*]], %[[FOR_COND_CLEANUP3_13:.*]] ]
 ; RV64-NEXT:    [[ARRAYIDX_13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30_5]]
 ; RV64-NEXT:    [[TMP37:%.*]] = load i32, ptr [[ARRAYIDX_13]], align 4
 ; RV64-NEXT:    [[TMP43:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30_5]], 10
 ; RV64-NEXT:    [[INVARIANT_GEP_13:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP43]]
 ; RV64-NEXT:    br label %[[FOR_BODY4_13:.*]]
-; RV64:       [[FOR_BODY4_13]]:
-; RV64-NEXT:    [[INDVARS_IV_13:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_12]] ], [ [[INDVARS_IV_NEXT_13:%.*]], %[[FOR_BODY4_13]] ]
-; RV64-NEXT:    [[SUM_025_13:%.*]] = phi i32 [ [[TMP37]], %[[FOR_COND_CLEANUP3_12]] ], [ [[ADD11_13:%.*]], %[[FOR_BODY4_13]] ]
-; RV64-NEXT:    [[GEP_13:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_13]], i64 [[INDVARS_IV_13]]
-; RV64-NEXT:    [[TMP38:%.*]] = load i8, ptr [[GEP_13]], align 1
-; RV64-NEXT:    [[CONV_13:%.*]] = sext i8 [[TMP38]] to i32
-; RV64-NEXT:    [[ARRAYIDX8_13:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_13]]
-; RV64-NEXT:    [[TMP39:%.*]] = load i8, ptr [[ARRAYIDX8_13]], align 1
-; RV64-NEXT:    [[CONV9_13:%.*]] = zext i8 [[TMP39]] to i32
-; RV64-NEXT:    [[MUL10_13:%.*]] = mul nsw i32 [[CONV9_13]], [[CONV_13]]
-; RV64-NEXT:    [[ADD11_13]] = add nsw i32 [[MUL10_13]], [[SUM_025_13]]
-; RV64-NEXT:    [[INDVARS_IV_NEXT_13]] = add nuw nsw i64 [[INDVARS_IV_13]], 1
-; RV64-NEXT:    [[EXITCOND_NOT_13:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_13]], 1024
-; RV64-NEXT:    br i1 [[EXITCOND_NOT_13]], label %[[FOR_COND_CLEANUP3_13:.*]], label %[[FOR_BODY4_13]], !llvm.loop [[LOOP0]]
 ; RV64:       [[FOR_COND_CLEANUP3_13]]:
-; RV64-NEXT:    [[ADD11_LCSSA_13:%.*]] = phi i32 [ [[ADD11_13]], %[[FOR_BODY4_13]] ]
+; RV64-NEXT:    [[ADD11_LCSSA_13:%.*]] = phi i32 [ [[ADD11_15:%.*]], %[[FOR_BODY4_13]] ]
 ; RV64-NEXT:    [[ARRAYIDX13_13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30_5]]
 ; RV64-NEXT:    store i32 [[ADD11_LCSSA_13]], ptr [[ARRAYIDX13_13]], align 4
-; RV64-NEXT:    [[INDVARS_IV_NEXT30_6:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 7
-; RV64-NEXT:    [[ARRAYIDX_14:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30_6]]
-; RV64-NEXT:    [[TMP40:%.*]] = load i32, ptr [[ARRAYIDX_14]], align 4
-; RV64-NEXT:    [[TMP46:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30_6]], 10
-; RV64-NEXT:    [[INVARIANT_GEP_14:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP46]]
-; RV64-NEXT:    br label %[[FOR_BODY4_14:.*]]
-; RV64:       [[FOR_BODY4_14]]:
-; RV64-NEXT:    [[INDVARS_IV_14:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_13]] ], [ [[INDVARS_IV_NEXT_14:%.*]], %[[FOR_BODY4_14]] ]
-; RV64-NEXT:    [[SUM_025_14:%.*]] = phi i32 [ [[TMP40]], %[[FOR_COND_CLEANUP3_13]] ], [ [[ADD11_14:%.*]], %[[FOR_BODY4_14]] ]
-; RV64-NEXT:    [[GEP_14:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_14]], i64 [[INDVARS_IV_14]]
-; RV64-NEXT:    [[TMP41:%.*]] = load i8, ptr [[GEP_14]], align 1
-; RV64-NEXT:    [[CONV_14:%.*]] = sext i8 [[TMP41]] to i32
-; RV64-NEXT:    [[ARRAYIDX8_14:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_14]]
-; RV64-NEXT:    [[TMP42:%.*]] = load i8, ptr [[ARRAYIDX8_14]], align 1
-; RV64-NEXT:    [[CONV9_14:%.*]] = zext i8 [[TMP42]] to i32
-; RV64-NEXT:    [[MUL10_14:%.*]] = mul nsw i32 [[CONV9_14]], [[CONV_14]]
-; RV64-NEXT:    [[ADD11_14]] = add nsw i32 [[MUL10_14]], [[SUM_025_14]]
-; RV64-NEXT:    [[INDVARS_IV_NEXT_14]] = add nuw nsw i64 [[INDVARS_IV_14]], 1
-; RV64-NEXT:    [[EXITCOND_NOT_14:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_14]], 1024
-; RV64-NEXT:    br i1 [[EXITCOND_NOT_14]], label %[[FOR_COND_CLEANUP3_14]], label %[[FOR_BODY4_14]], !llvm.loop [[LOOP0]]
-; RV64:       [[FOR_COND_CLEANUP3_14]]:
-; RV64-NEXT:    [[ADD11_LCSSA_14:%.*]] = phi i32 [ [[ADD11_14]], %[[FOR_BODY4_14]] ]
-; RV64-NEXT:    [[ARRAYIDX13_14:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30_6]]
-; RV64-NEXT:    store i32 [[ADD11_LCSSA_14]], ptr [[ARRAYIDX13_14]], align 4
-; RV64-NEXT:    [[INDVARS_IV_NEXT30_7]] = add nuw nsw i64 [[INDVARS_IV29]], 8
+; RV64-NEXT:    [[INDVARS_IV_NEXT30_7]] = add nuw nsw i64 [[INDVARS_IV_NEXT30_5]], 1
 ; RV64-NEXT:    [[EXITCOND32_NOT_7:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT30_7]], 16
-; RV64-NEXT:    br i1 [[EXITCOND32_NOT_7]], label %[[FOR_COND_CLEANUP3_15:.*]], label %[[FOR_BODY4_6]]
-; RV64:       [[FOR_BODY4_7]]:
-; RV64-NEXT:    [[INDVARS_IV_15:%.*]] = phi i64 [ 0, %[[FOR_BODY4_6]] ], [ [[INDVARS_IV_NEXT_15:%.*]], %[[FOR_BODY4_7]] ]
-; RV64-NEXT:    [[SUM_025_15:%.*]] = phi i32 [ [[TMP19]], %[[FOR_BODY4_6]] ], [ [[ADD11_15]], %[[FOR_BODY4_7]] ]
-; RV64-NEXT:    [[GEP_15:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_15]], i64 [[INDVARS_IV_15]]
+; RV64-NEXT:    br i1 [[EXITCOND32_NOT_7]], label %[[FOR_COND_CLEANUP3_15:.*]], label %[[FOR_BODY4_12]]
+; RV64:       [[FOR_BODY4_13]]:
+; RV64-NEXT:    [[INDVARS_IV_15:%.*]] = phi i64 [ 0, %[[FOR_BODY4_12]] ], [ [[INDVARS_IV_NEXT_15:%.*]], %[[FOR_BODY4_13]] ]
+; RV64-NEXT:    [[SUM_025_15:%.*]] = phi i32 [ [[TMP37]], %[[FOR_BODY4_12]] ], [ [[ADD11_15]], %[[FOR_BODY4_13]] ]
+; RV64-NEXT:    [[GEP_15:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_13]], i64 [[INDVARS_IV_15]]
 ; RV64-NEXT:    [[TMP44:%.*]] = load i8, ptr [[GEP_15]], align 1
 ; RV64-NEXT:    [[CONV_15:%.*]] = sext i8 [[TMP44]] to i32
 ; RV64-NEXT:    [[ARRAYIDX8_15:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_15]]
@@ -208,104 +43,32 @@ define void @large_outer(ptr noalias %output, ptr %weights, ptr %bias, ptr %acti
 ; RV64-NEXT:    [[ADD11_15]] = add nsw i32 [[MUL10_15]], [[SUM_025_15]]
 ; RV64-NEXT:    [[INDVARS_IV_NEXT_15]] = add nuw nsw i64 [[INDVARS_IV_15]], 1
 ; RV64-NEXT:    [[EXITCOND_NOT_15:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_15]], 1024
-; RV64-NEXT:    br i1 [[EXITCOND_NOT_15]], label %[[FOR_COND_CLEANUP3_7]], label %[[FOR_BODY4_7]], !llvm.loop [[LOOP0]]
+; RV64-NEXT:    br i1 [[EXITCOND_NOT_15]], label %[[FOR_COND_CLEANUP3_13]], label %[[FOR_BODY4_13]], !llvm.loop [[LOOP0:![0-9]+]]
 ; RV64:       [[FOR_COND_CLEANUP3_15]]:
 ; RV64-NEXT:    ret void
 ;
 ; RV32-LABEL: define void @large_outer(
 ; RV32-SAME: ptr noalias [[OUTPUT:%.*]], ptr [[WEIGHTS:%.*]], ptr [[BIAS:%.*]], ptr [[ACTIVATION:%.*]]) #[[ATTR0:[0-9]+]] {
-; RV32-NEXT:  [[ENTRY:.*]]:
-; RV32-NEXT:    br label %[[FOR_BODY:.*]]
-; RV32:       [[FOR_BODY]]:
-; RV32-NEXT:    [[INDVARS_IV29:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[INDVARS_IV_NEXT30_3:%.*]], %[[FOR_COND_CLEANUP3_3:.*]] ]
-; RV32-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV29]]
-; RV32-NEXT:    [[TMP0:%.*]] = load i32, ptr [[ARRAYIDX]], align 4
-; RV32-NEXT:    [[TMP1:%.*]] = shl nuw nsw i64 [[INDVARS_IV29]], 10
-; RV32-NEXT:    [[INVARIANT_GEP:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP1]]
-; RV32-NEXT:    br label %[[FOR_BODY4:.*]]
-; RV32:       [[FOR_COND_CLEANUP3:.*]]:
-; RV32-NEXT:    [[ADD11_LCSSA:%.*]] = phi i32 [ [[ADD11:%.*]], %[[FOR_BODY4]] ]
-; RV32-NEXT:    [[ARRAYIDX13:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV29]]
-; RV32-NEXT:    store i32 [[ADD11_LCSSA]], ptr [[ARRAYIDX13]], align 4
-; RV32-NEXT:    [[INDVARS_IV_NEXT30:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 1
-; RV32-NEXT:    [[ARRAYIDX_1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30]]
-; RV32-NEXT:    [[TMP2:%.*]] = load i32, ptr [[ARRAYIDX_1]], align 4
-; RV32-NEXT:    [[TMP3:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30]], 10
-; RV32-NEXT:    [[INVARIANT_GEP_1:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP3]]
+; RV32-NEXT:  [[FOR_COND_CLEANUP3:.*]]:
 ; RV32-NEXT:    br label %[[FOR_BODY4_1:.*]]
 ; RV32:       [[FOR_BODY4_1]]:
-; RV32-NEXT:    [[INDVARS_IV_1:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3]] ], [ [[INDVARS_IV_NEXT_1:%.*]], %[[FOR_BODY4_1]] ]
-; RV32-NEXT:    [[SUM_025_1:%.*]] = phi i32 [ [[TMP2]], %[[FOR_COND_CLEANUP3]] ], [ [[ADD11_1:%.*]], %[[FOR_BODY4_1]] ]
-; RV32-NEXT:    [[GEP_1:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_1]], i64 [[INDVARS_IV_1]]
-; RV32-NEXT:    [[TMP4:%.*]] = load i8, ptr [[GEP_1]], align 1
-; RV32-NEXT:    [[CONV_1:%.*]] = sext i8 [[TMP4]] to i32
-; RV32-NEXT:    [[ARRAYIDX8_1:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_1]]
-; RV32-NEXT:    [[TMP5:%.*]] = load i8, ptr [[ARRAYIDX8_1]], align 1
-; RV32-NEXT:    [[CONV9_1:%.*]] = zext i8 [[TMP5]] to i32
-; RV32-NEXT:    [[MUL10_1:%.*]] = mul nsw i32 [[CONV9_1]], [[CONV_1]]
-; RV32-NEXT:    [[ADD11_1]] = add nsw i32 [[MUL10_1]], [[SUM_025_1]]
-; RV32-NEXT:    [[INDVARS_IV_NEXT_1]] = add nuw nsw i64 [[INDVARS_IV_1]], 1
-; RV32-NEXT:    [[EXITCOND_NOT_1:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_1]], 1024
-; RV32-NEXT:    br i1 [[EXITCOND_NOT_1]], label %[[FOR_COND_CLEANUP3_1:.*]], label %[[FOR_BODY4_1]], !llvm.loop [[LOOP0:![0-9]+]]
-; RV32:       [[FOR_COND_CLEANUP3_1]]:
-; RV32-NEXT:    [[ADD11_LCSSA_1:%.*]] = phi i32 [ [[ADD11_1]], %[[FOR_BODY4_1]] ]
-; RV32-NEXT:    [[ARRAYIDX13_1:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30]]
-; RV32-NEXT:    store i32 [[ADD11_LCSSA_1]], ptr [[ARRAYIDX13_1]], align 4
-; RV32-NEXT:    [[INDVARS_IV_NEXT30_1:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 2
+; RV32-NEXT:    [[INDVARS_IV_NEXT30_1:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3]] ], [ [[INDVARS_IV_NEXT30_3:%.*]], %[[FOR_COND_CLEANUP3_2:.*]] ]
 ; RV32-NEXT:    [[ARRAYIDX_2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30_1]]
 ; RV32-NEXT:    [[TMP6:%.*]] = load i32, ptr [[ARRAYIDX_2]], align 4
 ; RV32-NEXT:    [[TMP7:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30_1]], 10
 ; RV32-NEXT:    [[INVARIANT_GEP_2:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP7]]
 ; RV32-NEXT:    br label %[[FOR_BODY4_2:.*]]
-; RV32:       [[FOR_BODY4_2]]:
-; RV32-NEXT:    [[INDVARS_IV_2:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_1]] ], [ [[INDVARS_IV_NEXT_2:%.*]], %[[FOR_BODY4_2]] ]
-; RV32-NEXT:    [[SUM_025_2:%.*]] = phi i32 [ [[TMP6]], %[[FOR_COND_CLEANUP3_1]] ], [ [[ADD11_2:%.*]], %[[FOR_BODY4_2]] ]
-; RV32-NEXT:    [[GEP_2:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_2]], i64 [[INDVARS_IV_2]]
-; RV32-NEXT:    [[TMP8:%.*]] = load i8, ptr [[GEP_2]], align 1
-; RV32-NEXT:    [[CONV_2:%.*]] = sext i8 [[TMP8]] to i32
-; RV32-NEXT:    [[ARRAYIDX8_2:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_2]]
-; RV32-NEXT:    [[TMP9:%.*]] = load i8, ptr [[ARRAYIDX8_2]], align 1
-; RV32-NEXT:    [[CONV9_2:%.*]] = zext i8 [[TMP9]] to i32
-; RV32-NEXT:    [[MUL10_2:%.*]] = mul nsw i32 [[CONV9_2]], [[CONV_2]]
-; RV32-NEXT:    [[ADD11_2]] = add nsw i32 [[MUL10_2]], [[SUM_025_2]]
-; RV32-NEXT:    [[INDVARS_IV_NEXT_2]] = add nuw nsw i64 [[INDVARS_IV_2]], 1
-; RV32-NEXT:    [[EXITCOND_NOT_2:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_2]], 1024
-; RV32-NEXT:    br i1 [[EXITCOND_NOT_2]], label %[[FOR_COND_CLEANUP3_2:.*]], label %[[FOR_BODY4_2]], !llvm.loop [[LOOP0]]
 ; RV32:       [[FOR_COND_CLEANUP3_2]]:
-; RV32-NEXT:    [[ADD11_LCSSA_2:%.*]] = phi i32 [ [[ADD11_2]], %[[FOR_BODY4_2]] ]
+; RV32-NEXT:    [[ADD11_LCSSA_2:%.*]] = phi i32 [ [[ADD11:%.*]], %[[FOR_BODY4_2]] ]
 ; RV32-NEXT:    [[ARRAYIDX13_2:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30_1]]
 ; RV32-NEXT:    store i32 [[ADD11_LCSSA_2]], ptr [[ARRAYIDX13_2]], align 4
-; RV32-NEXT:    [[INDVARS_IV_NEXT30_2:%.*]] = add nuw nsw i64 [[INDVARS_IV29]], 3
-; RV32-NEXT:    [[ARRAYIDX_3:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[BIAS]], i64 [[INDVARS_IV_NEXT30_2]]
-; RV32-NEXT:    [[TMP10:%.*]] = load i32, ptr [[ARRAYIDX_3]], align 4
-; RV32-NEXT:    [[TMP11:%.*]] = shl nuw nsw i64 [[INDVARS_IV_NEXT30_2]], 10
-; RV32-NEXT:    [[INVARIANT_GEP_3:%.*]] = getelementptr inbounds i8, ptr [[WEIGHTS]], i64 [[TMP11]]
-; RV32-NEXT:    br label %[[FOR_BODY4_3:.*]]
-; RV32:       [[FOR_BODY4_3]]:
-; RV32-NEXT:    [[INDVARS_IV_3:%.*]] = phi i64 [ 0, %[[FOR_COND_CLEANUP3_2]] ], [ [[INDVARS_IV_NEXT_3:%.*]], %[[FOR_BODY4_3]] ]
-; RV32-NEXT:    [[SUM_025_3:%.*]] = phi i32 [ [[TMP10]], %[[FOR_COND_CLEANUP3_2]] ], [ [[ADD11_3:%.*]], %[[FOR_BODY4_3]] ]
-; RV32-NEXT:    [[GEP_3:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_3]], i64 [[INDVARS_IV_3]]
-; RV32-NEXT:    [[TMP12:%.*]] = load i8, ptr [[GEP_3]], align 1
-; RV32-NEXT:    [[CONV_3:%.*]] = sext i8 [[TMP12]] to i32
-; RV32-NEXT:    [[ARRAYIDX8_3:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV_3]]
-; RV32-NEXT:    [[TMP13:%.*]] = load i8, ptr [[ARRAYIDX8_3]], align 1
-; RV32-NEXT:    [[CONV9_3:%.*]] = zext i8 [[TMP13]] to i32
-; RV32-NEXT:    [[MUL10_3:%.*]] = mul nsw i32 [[CONV9_3]], [[CONV_3]]
-; RV32-NEXT:    [[ADD11_3]] = add nsw i32 [[MUL10_3]], [[SUM_025_3]]
-; RV32-NEXT:    [[INDVARS_IV_NEXT_3]] = add nuw nsw i64 [[INDVARS_IV_3]], 1
-; RV32-NEXT:    [[EXITCOND_NOT_3:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT_3]], 1024
-; RV32-NEXT:    br i1 [[EXITCOND_NOT_3]], label %[[FOR_COND_CLEANUP3_3]], label %[[FOR_BODY4_3]], !llvm.loop [[LOOP0]]
-; RV32:       [[FOR_COND_CLEANUP3_3]]:
-; RV32-NEXT:    [[ADD11_LCSSA_3:%.*]] = phi i32 [ [[ADD11_3]], %[[FOR_BODY4_3]] ]
-; RV32-NEXT:    [[ARRAYIDX13_3:%.*]] = getelementptr inbounds nuw [4 x i8], ptr [[OUTPUT]], i64 [[INDVARS_IV_NEXT30_2]]
-; RV32-NEXT:    store i32 [[ADD11_LCSSA_3]], ptr [[ARRAYIDX13_3]], align 4
-; RV32-NEXT:    [[INDVARS_IV_NEXT30_3]] = add nuw nsw i64 [[INDVARS_IV29]], 4
+; RV32-NEXT:    [[INDVARS_IV_NEXT30_3]] = add nuw nsw i64 [[INDVARS_IV_NEXT30_1]], 1
 ; RV32-NEXT:    [[EXITCOND32_NOT_3:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT30_3]], 16
-; RV32-NEXT:    br i1 [[EXITCOND32_NOT_3]], label %[[FOR_COND_CLEANUP:.*]], label %[[FOR_BODY]]
-; RV32:       [[FOR_BODY4]]:
-; RV32-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, %[[FOR_BODY]] ], [ [[INDVARS_IV_NEXT:%.*]], %[[FOR_BODY4]] ]
-; RV32-NEXT:    [[SUM_025:%.*]] = phi i32 [ [[TMP0]], %[[FOR_BODY]] ], [ [[ADD11]], %[[FOR_BODY4]] ]
-; RV32-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP]], i64 [[INDVARS_IV]]
+; RV32-NEXT:    br i1 [[EXITCOND32_NOT_3]], label %[[FOR_COND_CLEANUP:.*]], label %[[FOR_BODY4_1]]
+; RV32:       [[FOR_BODY4_2]]:
+; RV32-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ 0, %[[FOR_BODY4_1]] ], [ [[INDVARS_IV_NEXT:%.*]], %[[FOR_BODY4_2]] ]
+; RV32-NEXT:    [[SUM_025:%.*]] = phi i32 [ [[TMP6]], %[[FOR_BODY4_1]] ], [ [[ADD11]], %[[FOR_BODY4_2]] ]
+; RV32-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[INVARIANT_GEP_2]], i64 [[INDVARS_IV]]
 ; RV32-NEXT:    [[TMP14:%.*]] = load i8, ptr [[GEP]], align 1
 ; RV32-NEXT:    [[CONV:%.*]] = sext i8 [[TMP14]] to i32
 ; RV32-NEXT:    [[ARRAYIDX8:%.*]] = getelementptr inbounds nuw i8, ptr [[ACTIVATION]], i64 [[INDVARS_IV]]
@@ -315,7 +78,7 @@ define void @large_outer(ptr noalias %output, ptr %weights, ptr %bias, ptr %acti
 ; RV32-NEXT:    [[ADD11]] = add nsw i32 [[MUL10]], [[SUM_025]]
 ; RV32-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
 ; RV32-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i64 [[INDVARS_IV_NEXT]], 1024
-; RV32-NEXT:    br i1 [[EXITCOND_NOT]], label %[[FOR_COND_CLEANUP3]], label %[[FOR_BODY4]], !llvm.loop [[LOOP0]]
+; RV32-NEXT:    br i1 [[EXITCOND_NOT]], label %[[FOR_COND_CLEANUP3_2]], label %[[FOR_BODY4_2]], !llvm.loop [[LOOP0:![0-9]+]]
 ; RV32:       [[FOR_COND_CLEANUP]]:
 ; RV32-NEXT:    ret void
 ;
@@ -1321,6 +1084,703 @@ for.body4:
   br i1 %exitcond.not, label %for.cond.cleanup3, label %for.body4, !llvm.loop !2
 
 for.cond.cleanup:
+  ret void
+}
+
+define void @runtime_outer(ptr noalias %a, ptr noalias %b, i64 %n) {
+; RV64-LABEL: define void @runtime_outer(
+; RV64-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; RV64-NEXT:  [[ENTRY:.*]]:
+; RV64-NEXT:    [[TMP0:%.*]] = add i64 [[N]], -1
+; RV64-NEXT:    [[XTRAITER:%.*]] = and i64 [[N]], 7
+; RV64-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[TMP0]], 7
+; RV64-NEXT:    br i1 [[TMP1]], label %[[OUTER_EPIL_PREHEADER:.*]], label %[[ENTRY_NEW:.*]]
+; RV64:       [[ENTRY_NEW]]:
+; RV64-NEXT:    [[UNROLL_ITER:%.*]] = sub i64 [[N]], [[XTRAITER]]
+; RV64-NEXT:    br label %[[OUTER:.*]]
+; RV64:       [[OUTER]]:
+; RV64-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[I_NEXT_7:%.*]], %[[OUTER_LATCH_7:.*]] ]
+; RV64-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[NITER_NEXT_7:%.*]], %[[OUTER_LATCH_7]] ]
+; RV64-NEXT:    [[BASE:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I]]
+; RV64-NEXT:    br label %[[INNER:.*]]
+; RV64:       [[INNER]]:
+; RV64-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
+; RV64-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[J]]
+; RV64-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; RV64-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J]]
+; RV64-NEXT:    [[W:%.*]] = load i32, ptr [[Q]], align 4
+; RV64-NEXT:    [[S:%.*]] = add i32 [[V]], [[W]]
+; RV64-NEXT:    store i32 [[S]], ptr [[P]], align 4
+; RV64-NEXT:    [[J_NEXT]] = add nuw i64 [[J]], 1
+; RV64-NEXT:    [[DONE:%.*]] = icmp eq i64 [[J_NEXT]], 1024
+; RV64-NEXT:    br i1 [[DONE]], label %[[INNER_EXIT:.*]], label %[[INNER]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH:.*]]
+; RV64:       [[OUTER_LATCH]]:
+; RV64-NEXT:    [[I_NEXT:%.*]] = add nuw nsw i64 [[I]], 1
+; RV64-NEXT:    [[BASE_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT]]
+; RV64-NEXT:    br label %[[INNER_1:.*]]
+; RV64:       [[INNER_1]]:
+; RV64-NEXT:    [[J_1:%.*]] = phi i64 [ 0, %[[OUTER_LATCH]] ], [ [[J_NEXT_1:%.*]], %[[INNER_1]] ]
+; RV64-NEXT:    [[P_1:%.*]] = getelementptr inbounds i32, ptr [[BASE_1]], i64 [[J_1]]
+; RV64-NEXT:    [[V_1:%.*]] = load i32, ptr [[P_1]], align 4
+; RV64-NEXT:    [[Q_1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_1]]
+; RV64-NEXT:    [[W_1:%.*]] = load i32, ptr [[Q_1]], align 4
+; RV64-NEXT:    [[S_1:%.*]] = add i32 [[V_1]], [[W_1]]
+; RV64-NEXT:    store i32 [[S_1]], ptr [[P_1]], align 4
+; RV64-NEXT:    [[J_NEXT_1]] = add nuw i64 [[J_1]], 1
+; RV64-NEXT:    [[DONE_1:%.*]] = icmp eq i64 [[J_NEXT_1]], 1024
+; RV64-NEXT:    br i1 [[DONE_1]], label %[[INNER_EXIT_1:.*]], label %[[INNER_1]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_1]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_1:.*]]
+; RV64:       [[OUTER_LATCH_1]]:
+; RV64-NEXT:    [[I_NEXT_1:%.*]] = add nuw nsw i64 [[I]], 2
+; RV64-NEXT:    [[BASE_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_1]]
+; RV64-NEXT:    br label %[[INNER_2:.*]]
+; RV64:       [[INNER_2]]:
+; RV64-NEXT:    [[J_2:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_1]] ], [ [[J_NEXT_2:%.*]], %[[INNER_2]] ]
+; RV64-NEXT:    [[P_2:%.*]] = getelementptr inbounds i32, ptr [[BASE_2]], i64 [[J_2]]
+; RV64-NEXT:    [[V_2:%.*]] = load i32, ptr [[P_2]], align 4
+; RV64-NEXT:    [[Q_2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_2]]
+; RV64-NEXT:    [[W_2:%.*]] = load i32, ptr [[Q_2]], align 4
+; RV64-NEXT:    [[S_2:%.*]] = add i32 [[V_2]], [[W_2]]
+; RV64-NEXT:    store i32 [[S_2]], ptr [[P_2]], align 4
+; RV64-NEXT:    [[J_NEXT_2]] = add nuw i64 [[J_2]], 1
+; RV64-NEXT:    [[DONE_2:%.*]] = icmp eq i64 [[J_NEXT_2]], 1024
+; RV64-NEXT:    br i1 [[DONE_2]], label %[[INNER_EXIT_2:.*]], label %[[INNER_2]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_2]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_2:.*]]
+; RV64:       [[OUTER_LATCH_2]]:
+; RV64-NEXT:    [[I_NEXT_2:%.*]] = add nuw nsw i64 [[I]], 3
+; RV64-NEXT:    [[BASE_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_2]]
+; RV64-NEXT:    br label %[[INNER_3:.*]]
+; RV64:       [[INNER_3]]:
+; RV64-NEXT:    [[J_3:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_2]] ], [ [[J_NEXT_3:%.*]], %[[INNER_3]] ]
+; RV64-NEXT:    [[P_3:%.*]] = getelementptr inbounds i32, ptr [[BASE_3]], i64 [[J_3]]
+; RV64-NEXT:    [[V_3:%.*]] = load i32, ptr [[P_3]], align 4
+; RV64-NEXT:    [[Q_3:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_3]]
+; RV64-NEXT:    [[W_3:%.*]] = load i32, ptr [[Q_3]], align 4
+; RV64-NEXT:    [[S_3:%.*]] = add i32 [[V_3]], [[W_3]]
+; RV64-NEXT:    store i32 [[S_3]], ptr [[P_3]], align 4
+; RV64-NEXT:    [[J_NEXT_3]] = add nuw i64 [[J_3]], 1
+; RV64-NEXT:    [[DONE_3:%.*]] = icmp eq i64 [[J_NEXT_3]], 1024
+; RV64-NEXT:    br i1 [[DONE_3]], label %[[INNER_EXIT_3:.*]], label %[[INNER_3]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_3]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_3:.*]]
+; RV64:       [[OUTER_LATCH_3]]:
+; RV64-NEXT:    [[I_NEXT_3:%.*]] = add nuw nsw i64 [[I]], 4
+; RV64-NEXT:    [[BASE_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_3]]
+; RV64-NEXT:    br label %[[INNER_4:.*]]
+; RV64:       [[INNER_4]]:
+; RV64-NEXT:    [[J_4:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_3]] ], [ [[J_NEXT_4:%.*]], %[[INNER_4]] ]
+; RV64-NEXT:    [[P_4:%.*]] = getelementptr inbounds i32, ptr [[BASE_4]], i64 [[J_4]]
+; RV64-NEXT:    [[V_4:%.*]] = load i32, ptr [[P_4]], align 4
+; RV64-NEXT:    [[Q_4:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_4]]
+; RV64-NEXT:    [[W_4:%.*]] = load i32, ptr [[Q_4]], align 4
+; RV64-NEXT:    [[S_4:%.*]] = add i32 [[V_4]], [[W_4]]
+; RV64-NEXT:    store i32 [[S_4]], ptr [[P_4]], align 4
+; RV64-NEXT:    [[J_NEXT_4]] = add nuw i64 [[J_4]], 1
+; RV64-NEXT:    [[DONE_4:%.*]] = icmp eq i64 [[J_NEXT_4]], 1024
+; RV64-NEXT:    br i1 [[DONE_4]], label %[[INNER_EXIT_4:.*]], label %[[INNER_4]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_4]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_4:.*]]
+; RV64:       [[OUTER_LATCH_4]]:
+; RV64-NEXT:    [[I_NEXT_4:%.*]] = add nuw nsw i64 [[I]], 5
+; RV64-NEXT:    [[BASE_5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_4]]
+; RV64-NEXT:    br label %[[INNER_5:.*]]
+; RV64:       [[INNER_5]]:
+; RV64-NEXT:    [[J_5:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_4]] ], [ [[J_NEXT_5:%.*]], %[[INNER_5]] ]
+; RV64-NEXT:    [[P_5:%.*]] = getelementptr inbounds i32, ptr [[BASE_5]], i64 [[J_5]]
+; RV64-NEXT:    [[V_5:%.*]] = load i32, ptr [[P_5]], align 4
+; RV64-NEXT:    [[Q_5:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_5]]
+; RV64-NEXT:    [[W_5:%.*]] = load i32, ptr [[Q_5]], align 4
+; RV64-NEXT:    [[S_5:%.*]] = add i32 [[V_5]], [[W_5]]
+; RV64-NEXT:    store i32 [[S_5]], ptr [[P_5]], align 4
+; RV64-NEXT:    [[J_NEXT_5]] = add nuw i64 [[J_5]], 1
+; RV64-NEXT:    [[DONE_5:%.*]] = icmp eq i64 [[J_NEXT_5]], 1024
+; RV64-NEXT:    br i1 [[DONE_5]], label %[[INNER_EXIT_5:.*]], label %[[INNER_5]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_5]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_5:.*]]
+; RV64:       [[OUTER_LATCH_5]]:
+; RV64-NEXT:    [[I_NEXT_5:%.*]] = add nuw nsw i64 [[I]], 6
+; RV64-NEXT:    [[BASE_6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_5]]
+; RV64-NEXT:    br label %[[INNER_6:.*]]
+; RV64:       [[INNER_6]]:
+; RV64-NEXT:    [[J_6:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_5]] ], [ [[J_NEXT_6:%.*]], %[[INNER_6]] ]
+; RV64-NEXT:    [[P_6:%.*]] = getelementptr inbounds i32, ptr [[BASE_6]], i64 [[J_6]]
+; RV64-NEXT:    [[V_6:%.*]] = load i32, ptr [[P_6]], align 4
+; RV64-NEXT:    [[Q_6:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_6]]
+; RV64-NEXT:    [[W_6:%.*]] = load i32, ptr [[Q_6]], align 4
+; RV64-NEXT:    [[S_6:%.*]] = add i32 [[V_6]], [[W_6]]
+; RV64-NEXT:    store i32 [[S_6]], ptr [[P_6]], align 4
+; RV64-NEXT:    [[J_NEXT_6]] = add nuw i64 [[J_6]], 1
+; RV64-NEXT:    [[DONE_6:%.*]] = icmp eq i64 [[J_NEXT_6]], 1024
+; RV64-NEXT:    br i1 [[DONE_6]], label %[[INNER_EXIT_6:.*]], label %[[INNER_6]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_6]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_6:.*]]
+; RV64:       [[OUTER_LATCH_6]]:
+; RV64-NEXT:    [[I_NEXT_6:%.*]] = add nuw nsw i64 [[I]], 7
+; RV64-NEXT:    [[BASE_7:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_6]]
+; RV64-NEXT:    br label %[[INNER_7:.*]]
+; RV64:       [[INNER_7]]:
+; RV64-NEXT:    [[J_7:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_6]] ], [ [[J_NEXT_7:%.*]], %[[INNER_7]] ]
+; RV64-NEXT:    [[P_7:%.*]] = getelementptr inbounds i32, ptr [[BASE_7]], i64 [[J_7]]
+; RV64-NEXT:    [[V_7:%.*]] = load i32, ptr [[P_7]], align 4
+; RV64-NEXT:    [[Q_7:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_7]]
+; RV64-NEXT:    [[W_7:%.*]] = load i32, ptr [[Q_7]], align 4
+; RV64-NEXT:    [[S_7:%.*]] = add i32 [[V_7]], [[W_7]]
+; RV64-NEXT:    store i32 [[S_7]], ptr [[P_7]], align 4
+; RV64-NEXT:    [[J_NEXT_7]] = add nuw i64 [[J_7]], 1
+; RV64-NEXT:    [[DONE_7:%.*]] = icmp eq i64 [[J_NEXT_7]], 1024
+; RV64-NEXT:    br i1 [[DONE_7]], label %[[INNER_EXIT_7:.*]], label %[[INNER_7]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_7]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_7]]
+; RV64:       [[OUTER_LATCH_7]]:
+; RV64-NEXT:    [[I_NEXT_7]] = add nuw i64 [[I]], 8
+; RV64-NEXT:    [[NITER_NEXT_7]] = add i64 [[NITER]], 8
+; RV64-NEXT:    [[NITER_NCMP_7:%.*]] = icmp eq i64 [[NITER_NEXT_7]], [[UNROLL_ITER]]
+; RV64-NEXT:    br i1 [[NITER_NCMP_7]], label %[[EXIT_UNR_LCSSA:.*]], label %[[OUTER]]
+; RV64:       [[EXIT_UNR_LCSSA]]:
+; RV64-NEXT:    [[I_UNR:%.*]] = phi i64 [ [[I_NEXT_7]], %[[OUTER_LATCH_7]] ]
+; RV64-NEXT:    [[LCMP_MOD:%.*]] = icmp ne i64 [[XTRAITER]], 0
+; RV64-NEXT:    br i1 [[LCMP_MOD]], label %[[OUTER_EPIL_PREHEADER]], label %[[EXIT:.*]]
+; RV64:       [[OUTER_EPIL_PREHEADER]]:
+; RV64-NEXT:    [[I_EPIL_INIT:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_UNR]], %[[EXIT_UNR_LCSSA]] ]
+; RV64-NEXT:    [[LCMP_MOD1:%.*]] = icmp ne i64 [[XTRAITER]], 0
+; RV64-NEXT:    call void @llvm.assume(i1 [[LCMP_MOD1]])
+; RV64-NEXT:    br label %[[OUTER_EPIL:.*]]
+; RV64:       [[OUTER_EPIL]]:
+; RV64-NEXT:    [[BASE_EPIL:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_EPIL_INIT]]
+; RV64-NEXT:    br label %[[INNER_EPIL:.*]]
+; RV64:       [[INNER_EPIL]]:
+; RV64-NEXT:    [[J_EPIL:%.*]] = phi i64 [ 0, %[[OUTER_EPIL]] ], [ [[J_NEXT_EPIL:%.*]], %[[INNER_EPIL]] ]
+; RV64-NEXT:    [[P_EPIL:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL]], i64 [[J_EPIL]]
+; RV64-NEXT:    [[V_EPIL:%.*]] = load i32, ptr [[P_EPIL]], align 4
+; RV64-NEXT:    [[Q_EPIL:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL]]
+; RV64-NEXT:    [[W_EPIL:%.*]] = load i32, ptr [[Q_EPIL]], align 4
+; RV64-NEXT:    [[S_EPIL:%.*]] = add i32 [[V_EPIL]], [[W_EPIL]]
+; RV64-NEXT:    store i32 [[S_EPIL]], ptr [[P_EPIL]], align 4
+; RV64-NEXT:    [[J_NEXT_EPIL]] = add nuw i64 [[J_EPIL]], 1
+; RV64-NEXT:    [[DONE_EPIL:%.*]] = icmp eq i64 [[J_NEXT_EPIL]], 1024
+; RV64-NEXT:    br i1 [[DONE_EPIL]], label %[[INNER_EXIT_EPIL:.*]], label %[[INNER_EPIL]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_EPIL]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_EPIL:.*]]
+; RV64:       [[OUTER_LATCH_EPIL]]:
+; RV64-NEXT:    [[I_NEXT_EPIL:%.*]] = add nuw i64 [[I_EPIL_INIT]], 1
+; RV64-NEXT:    [[EPIL_ITER_CMP:%.*]] = icmp ne i64 1, [[XTRAITER]]
+; RV64-NEXT:    br i1 [[EPIL_ITER_CMP]], label %[[OUTER_EPIL_1:.*]], label %[[EXIT_EPILOG_LCSSA:.*]]
+; RV64:       [[OUTER_EPIL_1]]:
+; RV64-NEXT:    [[BASE_EPIL_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL]]
+; RV64-NEXT:    br label %[[INNER_EPIL_1:.*]]
+; RV64:       [[INNER_EPIL_1]]:
+; RV64-NEXT:    [[J_EPIL_1:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_1]] ], [ [[J_NEXT_EPIL_1:%.*]], %[[INNER_EPIL_1]] ]
+; RV64-NEXT:    [[P_EPIL_1:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_1]], i64 [[J_EPIL_1]]
+; RV64-NEXT:    [[V_EPIL_1:%.*]] = load i32, ptr [[P_EPIL_1]], align 4
+; RV64-NEXT:    [[Q_EPIL_1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_1]]
+; RV64-NEXT:    [[W_EPIL_1:%.*]] = load i32, ptr [[Q_EPIL_1]], align 4
+; RV64-NEXT:    [[S_EPIL_1:%.*]] = add i32 [[V_EPIL_1]], [[W_EPIL_1]]
+; RV64-NEXT:    store i32 [[S_EPIL_1]], ptr [[P_EPIL_1]], align 4
+; RV64-NEXT:    [[J_NEXT_EPIL_1]] = add nuw i64 [[J_EPIL_1]], 1
+; RV64-NEXT:    [[DONE_EPIL_1:%.*]] = icmp eq i64 [[J_NEXT_EPIL_1]], 1024
+; RV64-NEXT:    br i1 [[DONE_EPIL_1]], label %[[INNER_EXIT_EPIL_1:.*]], label %[[INNER_EPIL_1]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_EPIL_1]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_EPIL_1:.*]]
+; RV64:       [[OUTER_LATCH_EPIL_1]]:
+; RV64-NEXT:    [[I_NEXT_EPIL_1:%.*]] = add nuw i64 [[I_EPIL_INIT]], 2
+; RV64-NEXT:    [[EPIL_ITER_CMP_1:%.*]] = icmp ne i64 2, [[XTRAITER]]
+; RV64-NEXT:    br i1 [[EPIL_ITER_CMP_1]], label %[[OUTER_EPIL_2:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV64:       [[OUTER_EPIL_2]]:
+; RV64-NEXT:    [[BASE_EPIL_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_1]]
+; RV64-NEXT:    br label %[[INNER_EPIL_2:.*]]
+; RV64:       [[INNER_EPIL_2]]:
+; RV64-NEXT:    [[J_EPIL_2:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_2]] ], [ [[J_NEXT_EPIL_2:%.*]], %[[INNER_EPIL_2]] ]
+; RV64-NEXT:    [[P_EPIL_2:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_2]], i64 [[J_EPIL_2]]
+; RV64-NEXT:    [[V_EPIL_2:%.*]] = load i32, ptr [[P_EPIL_2]], align 4
+; RV64-NEXT:    [[Q_EPIL_2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_2]]
+; RV64-NEXT:    [[W_EPIL_2:%.*]] = load i32, ptr [[Q_EPIL_2]], align 4
+; RV64-NEXT:    [[S_EPIL_2:%.*]] = add i32 [[V_EPIL_2]], [[W_EPIL_2]]
+; RV64-NEXT:    store i32 [[S_EPIL_2]], ptr [[P_EPIL_2]], align 4
+; RV64-NEXT:    [[J_NEXT_EPIL_2]] = add nuw i64 [[J_EPIL_2]], 1
+; RV64-NEXT:    [[DONE_EPIL_2:%.*]] = icmp eq i64 [[J_NEXT_EPIL_2]], 1024
+; RV64-NEXT:    br i1 [[DONE_EPIL_2]], label %[[INNER_EXIT_EPIL_2:.*]], label %[[INNER_EPIL_2]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_EPIL_2]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_EPIL_2:.*]]
+; RV64:       [[OUTER_LATCH_EPIL_2]]:
+; RV64-NEXT:    [[I_NEXT_EPIL_2:%.*]] = add nuw i64 [[I_EPIL_INIT]], 3
+; RV64-NEXT:    [[EPIL_ITER_CMP_2:%.*]] = icmp ne i64 3, [[XTRAITER]]
+; RV64-NEXT:    br i1 [[EPIL_ITER_CMP_2]], label %[[OUTER_EPIL_3:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV64:       [[OUTER_EPIL_3]]:
+; RV64-NEXT:    [[BASE_EPIL_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_2]]
+; RV64-NEXT:    br label %[[INNER_EPIL_3:.*]]
+; RV64:       [[INNER_EPIL_3]]:
+; RV64-NEXT:    [[J_EPIL_3:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_3]] ], [ [[J_NEXT_EPIL_3:%.*]], %[[INNER_EPIL_3]] ]
+; RV64-NEXT:    [[P_EPIL_3:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_3]], i64 [[J_EPIL_3]]
+; RV64-NEXT:    [[V_EPIL_3:%.*]] = load i32, ptr [[P_EPIL_3]], align 4
+; RV64-NEXT:    [[Q_EPIL_3:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_3]]
+; RV64-NEXT:    [[W_EPIL_3:%.*]] = load i32, ptr [[Q_EPIL_3]], align 4
+; RV64-NEXT:    [[S_EPIL_3:%.*]] = add i32 [[V_EPIL_3]], [[W_EPIL_3]]
+; RV64-NEXT:    store i32 [[S_EPIL_3]], ptr [[P_EPIL_3]], align 4
+; RV64-NEXT:    [[J_NEXT_EPIL_3]] = add nuw i64 [[J_EPIL_3]], 1
+; RV64-NEXT:    [[DONE_EPIL_3:%.*]] = icmp eq i64 [[J_NEXT_EPIL_3]], 1024
+; RV64-NEXT:    br i1 [[DONE_EPIL_3]], label %[[INNER_EXIT_EPIL_3:.*]], label %[[INNER_EPIL_3]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_EPIL_3]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_EPIL_3:.*]]
+; RV64:       [[OUTER_LATCH_EPIL_3]]:
+; RV64-NEXT:    [[I_NEXT_EPIL_3:%.*]] = add nuw i64 [[I_EPIL_INIT]], 4
+; RV64-NEXT:    [[EPIL_ITER_CMP_3:%.*]] = icmp ne i64 4, [[XTRAITER]]
+; RV64-NEXT:    br i1 [[EPIL_ITER_CMP_3]], label %[[OUTER_EPIL_4:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV64:       [[OUTER_EPIL_4]]:
+; RV64-NEXT:    [[BASE_EPIL_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_3]]
+; RV64-NEXT:    br label %[[INNER_EPIL_4:.*]]
+; RV64:       [[INNER_EPIL_4]]:
+; RV64-NEXT:    [[J_EPIL_4:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_4]] ], [ [[J_NEXT_EPIL_4:%.*]], %[[INNER_EPIL_4]] ]
+; RV64-NEXT:    [[P_EPIL_4:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_4]], i64 [[J_EPIL_4]]
+; RV64-NEXT:    [[V_EPIL_4:%.*]] = load i32, ptr [[P_EPIL_4]], align 4
+; RV64-NEXT:    [[Q_EPIL_4:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_4]]
+; RV64-NEXT:    [[W_EPIL_4:%.*]] = load i32, ptr [[Q_EPIL_4]], align 4
+; RV64-NEXT:    [[S_EPIL_4:%.*]] = add i32 [[V_EPIL_4]], [[W_EPIL_4]]
+; RV64-NEXT:    store i32 [[S_EPIL_4]], ptr [[P_EPIL_4]], align 4
+; RV64-NEXT:    [[J_NEXT_EPIL_4]] = add nuw i64 [[J_EPIL_4]], 1
+; RV64-NEXT:    [[DONE_EPIL_4:%.*]] = icmp eq i64 [[J_NEXT_EPIL_4]], 1024
+; RV64-NEXT:    br i1 [[DONE_EPIL_4]], label %[[INNER_EXIT_EPIL_4:.*]], label %[[INNER_EPIL_4]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_EPIL_4]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_EPIL_4:.*]]
+; RV64:       [[OUTER_LATCH_EPIL_4]]:
+; RV64-NEXT:    [[I_NEXT_EPIL_4:%.*]] = add nuw i64 [[I_EPIL_INIT]], 5
+; RV64-NEXT:    [[EPIL_ITER_CMP_4:%.*]] = icmp ne i64 5, [[XTRAITER]]
+; RV64-NEXT:    br i1 [[EPIL_ITER_CMP_4]], label %[[OUTER_EPIL_5:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV64:       [[OUTER_EPIL_5]]:
+; RV64-NEXT:    [[BASE_EPIL_5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_4]]
+; RV64-NEXT:    br label %[[INNER_EPIL_5:.*]]
+; RV64:       [[INNER_EPIL_5]]:
+; RV64-NEXT:    [[J_EPIL_5:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_5]] ], [ [[J_NEXT_EPIL_5:%.*]], %[[INNER_EPIL_5]] ]
+; RV64-NEXT:    [[P_EPIL_5:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_5]], i64 [[J_EPIL_5]]
+; RV64-NEXT:    [[V_EPIL_5:%.*]] = load i32, ptr [[P_EPIL_5]], align 4
+; RV64-NEXT:    [[Q_EPIL_5:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_5]]
+; RV64-NEXT:    [[W_EPIL_5:%.*]] = load i32, ptr [[Q_EPIL_5]], align 4
+; RV64-NEXT:    [[S_EPIL_5:%.*]] = add i32 [[V_EPIL_5]], [[W_EPIL_5]]
+; RV64-NEXT:    store i32 [[S_EPIL_5]], ptr [[P_EPIL_5]], align 4
+; RV64-NEXT:    [[J_NEXT_EPIL_5]] = add nuw i64 [[J_EPIL_5]], 1
+; RV64-NEXT:    [[DONE_EPIL_5:%.*]] = icmp eq i64 [[J_NEXT_EPIL_5]], 1024
+; RV64-NEXT:    br i1 [[DONE_EPIL_5]], label %[[INNER_EXIT_EPIL_5:.*]], label %[[INNER_EPIL_5]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_EPIL_5]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_EPIL_5:.*]]
+; RV64:       [[OUTER_LATCH_EPIL_5]]:
+; RV64-NEXT:    [[I_NEXT_EPIL_5:%.*]] = add nuw i64 [[I_EPIL_INIT]], 6
+; RV64-NEXT:    [[EPIL_ITER_CMP_5:%.*]] = icmp ne i64 6, [[XTRAITER]]
+; RV64-NEXT:    br i1 [[EPIL_ITER_CMP_5]], label %[[OUTER_EPIL_6:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV64:       [[OUTER_EPIL_6]]:
+; RV64-NEXT:    [[BASE_EPIL_6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_5]]
+; RV64-NEXT:    br label %[[INNER_EPIL_6:.*]]
+; RV64:       [[INNER_EPIL_6]]:
+; RV64-NEXT:    [[J_EPIL_6:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_6]] ], [ [[J_NEXT_EPIL_6:%.*]], %[[INNER_EPIL_6]] ]
+; RV64-NEXT:    [[P_EPIL_6:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_6]], i64 [[J_EPIL_6]]
+; RV64-NEXT:    [[V_EPIL_6:%.*]] = load i32, ptr [[P_EPIL_6]], align 4
+; RV64-NEXT:    [[Q_EPIL_6:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_6]]
+; RV64-NEXT:    [[W_EPIL_6:%.*]] = load i32, ptr [[Q_EPIL_6]], align 4
+; RV64-NEXT:    [[S_EPIL_6:%.*]] = add i32 [[V_EPIL_6]], [[W_EPIL_6]]
+; RV64-NEXT:    store i32 [[S_EPIL_6]], ptr [[P_EPIL_6]], align 4
+; RV64-NEXT:    [[J_NEXT_EPIL_6]] = add nuw i64 [[J_EPIL_6]], 1
+; RV64-NEXT:    [[DONE_EPIL_6:%.*]] = icmp eq i64 [[J_NEXT_EPIL_6]], 1024
+; RV64-NEXT:    br i1 [[DONE_EPIL_6]], label %[[INNER_EXIT_EPIL_6:.*]], label %[[INNER_EPIL_6]], !llvm.loop [[LOOP0]]
+; RV64:       [[INNER_EXIT_EPIL_6]]:
+; RV64-NEXT:    br label %[[OUTER_LATCH_EPIL_6:.*]]
+; RV64:       [[OUTER_LATCH_EPIL_6]]:
+; RV64-NEXT:    br label %[[EXIT_EPILOG_LCSSA]]
+; RV64:       [[EXIT_EPILOG_LCSSA]]:
+; RV64-NEXT:    br label %[[EXIT]]
+; RV64:       [[EXIT]]:
+; RV64-NEXT:    ret void
+;
+; RV32-LABEL: define void @runtime_outer(
+; RV32-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; RV32-NEXT:  [[ENTRY:.*]]:
+; RV32-NEXT:    [[TMP0:%.*]] = add i64 [[N]], -1
+; RV32-NEXT:    [[XTRAITER:%.*]] = and i64 [[N]], 7
+; RV32-NEXT:    [[TMP1:%.*]] = icmp ult i64 [[TMP0]], 7
+; RV32-NEXT:    br i1 [[TMP1]], label %[[OUTER_EPIL_PREHEADER:.*]], label %[[ENTRY_NEW:.*]]
+; RV32:       [[ENTRY_NEW]]:
+; RV32-NEXT:    [[UNROLL_ITER:%.*]] = sub i64 [[N]], [[XTRAITER]]
+; RV32-NEXT:    br label %[[OUTER:.*]]
+; RV32:       [[OUTER]]:
+; RV32-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[I_NEXT_7:%.*]], %[[OUTER_LATCH_7:.*]] ]
+; RV32-NEXT:    [[NITER:%.*]] = phi i64 [ 0, %[[ENTRY_NEW]] ], [ [[NITER_NEXT_7:%.*]], %[[OUTER_LATCH_7]] ]
+; RV32-NEXT:    [[BASE:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I]]
+; RV32-NEXT:    br label %[[INNER:.*]]
+; RV32:       [[INNER]]:
+; RV32-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
+; RV32-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[J]]
+; RV32-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; RV32-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J]]
+; RV32-NEXT:    [[W:%.*]] = load i32, ptr [[Q]], align 4
+; RV32-NEXT:    [[S:%.*]] = add i32 [[V]], [[W]]
+; RV32-NEXT:    store i32 [[S]], ptr [[P]], align 4
+; RV32-NEXT:    [[J_NEXT]] = add nuw i64 [[J]], 1
+; RV32-NEXT:    [[DONE:%.*]] = icmp eq i64 [[J_NEXT]], 1024
+; RV32-NEXT:    br i1 [[DONE]], label %[[INNER_EXIT:.*]], label %[[INNER]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH:.*]]
+; RV32:       [[OUTER_LATCH]]:
+; RV32-NEXT:    [[I_NEXT:%.*]] = add nuw nsw i64 [[I]], 1
+; RV32-NEXT:    [[BASE_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT]]
+; RV32-NEXT:    br label %[[INNER_1:.*]]
+; RV32:       [[INNER_1]]:
+; RV32-NEXT:    [[J_1:%.*]] = phi i64 [ 0, %[[OUTER_LATCH]] ], [ [[J_NEXT_1:%.*]], %[[INNER_1]] ]
+; RV32-NEXT:    [[P_1:%.*]] = getelementptr inbounds i32, ptr [[BASE_1]], i64 [[J_1]]
+; RV32-NEXT:    [[V_1:%.*]] = load i32, ptr [[P_1]], align 4
+; RV32-NEXT:    [[Q_1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_1]]
+; RV32-NEXT:    [[W_1:%.*]] = load i32, ptr [[Q_1]], align 4
+; RV32-NEXT:    [[S_1:%.*]] = add i32 [[V_1]], [[W_1]]
+; RV32-NEXT:    store i32 [[S_1]], ptr [[P_1]], align 4
+; RV32-NEXT:    [[J_NEXT_1]] = add nuw i64 [[J_1]], 1
+; RV32-NEXT:    [[DONE_1:%.*]] = icmp eq i64 [[J_NEXT_1]], 1024
+; RV32-NEXT:    br i1 [[DONE_1]], label %[[INNER_EXIT_1:.*]], label %[[INNER_1]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_1]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_1:.*]]
+; RV32:       [[OUTER_LATCH_1]]:
+; RV32-NEXT:    [[I_NEXT_1:%.*]] = add nuw nsw i64 [[I]], 2
+; RV32-NEXT:    [[BASE_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_1]]
+; RV32-NEXT:    br label %[[INNER_2:.*]]
+; RV32:       [[INNER_2]]:
+; RV32-NEXT:    [[J_2:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_1]] ], [ [[J_NEXT_2:%.*]], %[[INNER_2]] ]
+; RV32-NEXT:    [[P_2:%.*]] = getelementptr inbounds i32, ptr [[BASE_2]], i64 [[J_2]]
+; RV32-NEXT:    [[V_2:%.*]] = load i32, ptr [[P_2]], align 4
+; RV32-NEXT:    [[Q_2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_2]]
+; RV32-NEXT:    [[W_2:%.*]] = load i32, ptr [[Q_2]], align 4
+; RV32-NEXT:    [[S_2:%.*]] = add i32 [[V_2]], [[W_2]]
+; RV32-NEXT:    store i32 [[S_2]], ptr [[P_2]], align 4
+; RV32-NEXT:    [[J_NEXT_2]] = add nuw i64 [[J_2]], 1
+; RV32-NEXT:    [[DONE_2:%.*]] = icmp eq i64 [[J_NEXT_2]], 1024
+; RV32-NEXT:    br i1 [[DONE_2]], label %[[INNER_EXIT_2:.*]], label %[[INNER_2]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_2]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_2:.*]]
+; RV32:       [[OUTER_LATCH_2]]:
+; RV32-NEXT:    [[I_NEXT_2:%.*]] = add nuw nsw i64 [[I]], 3
+; RV32-NEXT:    [[BASE_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_2]]
+; RV32-NEXT:    br label %[[INNER_3:.*]]
+; RV32:       [[INNER_3]]:
+; RV32-NEXT:    [[J_3:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_2]] ], [ [[J_NEXT_3:%.*]], %[[INNER_3]] ]
+; RV32-NEXT:    [[P_3:%.*]] = getelementptr inbounds i32, ptr [[BASE_3]], i64 [[J_3]]
+; RV32-NEXT:    [[V_3:%.*]] = load i32, ptr [[P_3]], align 4
+; RV32-NEXT:    [[Q_3:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_3]]
+; RV32-NEXT:    [[W_3:%.*]] = load i32, ptr [[Q_3]], align 4
+; RV32-NEXT:    [[S_3:%.*]] = add i32 [[V_3]], [[W_3]]
+; RV32-NEXT:    store i32 [[S_3]], ptr [[P_3]], align 4
+; RV32-NEXT:    [[J_NEXT_3]] = add nuw i64 [[J_3]], 1
+; RV32-NEXT:    [[DONE_3:%.*]] = icmp eq i64 [[J_NEXT_3]], 1024
+; RV32-NEXT:    br i1 [[DONE_3]], label %[[INNER_EXIT_3:.*]], label %[[INNER_3]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_3]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_3:.*]]
+; RV32:       [[OUTER_LATCH_3]]:
+; RV32-NEXT:    [[I_NEXT_3:%.*]] = add nuw nsw i64 [[I]], 4
+; RV32-NEXT:    [[BASE_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_3]]
+; RV32-NEXT:    br label %[[INNER_4:.*]]
+; RV32:       [[INNER_4]]:
+; RV32-NEXT:    [[J_4:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_3]] ], [ [[J_NEXT_4:%.*]], %[[INNER_4]] ]
+; RV32-NEXT:    [[P_4:%.*]] = getelementptr inbounds i32, ptr [[BASE_4]], i64 [[J_4]]
+; RV32-NEXT:    [[V_4:%.*]] = load i32, ptr [[P_4]], align 4
+; RV32-NEXT:    [[Q_4:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_4]]
+; RV32-NEXT:    [[W_4:%.*]] = load i32, ptr [[Q_4]], align 4
+; RV32-NEXT:    [[S_4:%.*]] = add i32 [[V_4]], [[W_4]]
+; RV32-NEXT:    store i32 [[S_4]], ptr [[P_4]], align 4
+; RV32-NEXT:    [[J_NEXT_4]] = add nuw i64 [[J_4]], 1
+; RV32-NEXT:    [[DONE_4:%.*]] = icmp eq i64 [[J_NEXT_4]], 1024
+; RV32-NEXT:    br i1 [[DONE_4]], label %[[INNER_EXIT_4:.*]], label %[[INNER_4]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_4]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_4:.*]]
+; RV32:       [[OUTER_LATCH_4]]:
+; RV32-NEXT:    [[I_NEXT_4:%.*]] = add nuw nsw i64 [[I]], 5
+; RV32-NEXT:    [[BASE_5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_4]]
+; RV32-NEXT:    br label %[[INNER_5:.*]]
+; RV32:       [[INNER_5]]:
+; RV32-NEXT:    [[J_5:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_4]] ], [ [[J_NEXT_5:%.*]], %[[INNER_5]] ]
+; RV32-NEXT:    [[P_5:%.*]] = getelementptr inbounds i32, ptr [[BASE_5]], i64 [[J_5]]
+; RV32-NEXT:    [[V_5:%.*]] = load i32, ptr [[P_5]], align 4
+; RV32-NEXT:    [[Q_5:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_5]]
+; RV32-NEXT:    [[W_5:%.*]] = load i32, ptr [[Q_5]], align 4
+; RV32-NEXT:    [[S_5:%.*]] = add i32 [[V_5]], [[W_5]]
+; RV32-NEXT:    store i32 [[S_5]], ptr [[P_5]], align 4
+; RV32-NEXT:    [[J_NEXT_5]] = add nuw i64 [[J_5]], 1
+; RV32-NEXT:    [[DONE_5:%.*]] = icmp eq i64 [[J_NEXT_5]], 1024
+; RV32-NEXT:    br i1 [[DONE_5]], label %[[INNER_EXIT_5:.*]], label %[[INNER_5]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_5]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_5:.*]]
+; RV32:       [[OUTER_LATCH_5]]:
+; RV32-NEXT:    [[I_NEXT_5:%.*]] = add nuw nsw i64 [[I]], 6
+; RV32-NEXT:    [[BASE_6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_5]]
+; RV32-NEXT:    br label %[[INNER_6:.*]]
+; RV32:       [[INNER_6]]:
+; RV32-NEXT:    [[J_6:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_5]] ], [ [[J_NEXT_6:%.*]], %[[INNER_6]] ]
+; RV32-NEXT:    [[P_6:%.*]] = getelementptr inbounds i32, ptr [[BASE_6]], i64 [[J_6]]
+; RV32-NEXT:    [[V_6:%.*]] = load i32, ptr [[P_6]], align 4
+; RV32-NEXT:    [[Q_6:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_6]]
+; RV32-NEXT:    [[W_6:%.*]] = load i32, ptr [[Q_6]], align 4
+; RV32-NEXT:    [[S_6:%.*]] = add i32 [[V_6]], [[W_6]]
+; RV32-NEXT:    store i32 [[S_6]], ptr [[P_6]], align 4
+; RV32-NEXT:    [[J_NEXT_6]] = add nuw i64 [[J_6]], 1
+; RV32-NEXT:    [[DONE_6:%.*]] = icmp eq i64 [[J_NEXT_6]], 1024
+; RV32-NEXT:    br i1 [[DONE_6]], label %[[INNER_EXIT_6:.*]], label %[[INNER_6]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_6]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_6:.*]]
+; RV32:       [[OUTER_LATCH_6]]:
+; RV32-NEXT:    [[I_NEXT_6:%.*]] = add nuw nsw i64 [[I]], 7
+; RV32-NEXT:    [[BASE_7:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_6]]
+; RV32-NEXT:    br label %[[INNER_7:.*]]
+; RV32:       [[INNER_7]]:
+; RV32-NEXT:    [[J_7:%.*]] = phi i64 [ 0, %[[OUTER_LATCH_6]] ], [ [[J_NEXT_7:%.*]], %[[INNER_7]] ]
+; RV32-NEXT:    [[P_7:%.*]] = getelementptr inbounds i32, ptr [[BASE_7]], i64 [[J_7]]
+; RV32-NEXT:    [[V_7:%.*]] = load i32, ptr [[P_7]], align 4
+; RV32-NEXT:    [[Q_7:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_7]]
+; RV32-NEXT:    [[W_7:%.*]] = load i32, ptr [[Q_7]], align 4
+; RV32-NEXT:    [[S_7:%.*]] = add i32 [[V_7]], [[W_7]]
+; RV32-NEXT:    store i32 [[S_7]], ptr [[P_7]], align 4
+; RV32-NEXT:    [[J_NEXT_7]] = add nuw i64 [[J_7]], 1
+; RV32-NEXT:    [[DONE_7:%.*]] = icmp eq i64 [[J_NEXT_7]], 1024
+; RV32-NEXT:    br i1 [[DONE_7]], label %[[INNER_EXIT_7:.*]], label %[[INNER_7]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_7]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_7]]
+; RV32:       [[OUTER_LATCH_7]]:
+; RV32-NEXT:    [[I_NEXT_7]] = add nuw i64 [[I]], 8
+; RV32-NEXT:    [[NITER_NEXT_7]] = add i64 [[NITER]], 8
+; RV32-NEXT:    [[NITER_NCMP_7:%.*]] = icmp eq i64 [[NITER_NEXT_7]], [[UNROLL_ITER]]
+; RV32-NEXT:    br i1 [[NITER_NCMP_7]], label %[[EXIT_UNR_LCSSA:.*]], label %[[OUTER]]
+; RV32:       [[EXIT_UNR_LCSSA]]:
+; RV32-NEXT:    [[I_UNR:%.*]] = phi i64 [ [[I_NEXT_7]], %[[OUTER_LATCH_7]] ]
+; RV32-NEXT:    [[LCMP_MOD:%.*]] = icmp ne i64 [[XTRAITER]], 0
+; RV32-NEXT:    br i1 [[LCMP_MOD]], label %[[OUTER_EPIL_PREHEADER]], label %[[EXIT:.*]]
+; RV32:       [[OUTER_EPIL_PREHEADER]]:
+; RV32-NEXT:    [[I_EPIL_INIT:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_UNR]], %[[EXIT_UNR_LCSSA]] ]
+; RV32-NEXT:    [[LCMP_MOD1:%.*]] = icmp ne i64 [[XTRAITER]], 0
+; RV32-NEXT:    call void @llvm.assume(i1 [[LCMP_MOD1]])
+; RV32-NEXT:    br label %[[OUTER_EPIL:.*]]
+; RV32:       [[OUTER_EPIL]]:
+; RV32-NEXT:    [[BASE_EPIL:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_EPIL_INIT]]
+; RV32-NEXT:    br label %[[INNER_EPIL:.*]]
+; RV32:       [[INNER_EPIL]]:
+; RV32-NEXT:    [[J_EPIL:%.*]] = phi i64 [ 0, %[[OUTER_EPIL]] ], [ [[J_NEXT_EPIL:%.*]], %[[INNER_EPIL]] ]
+; RV32-NEXT:    [[P_EPIL:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL]], i64 [[J_EPIL]]
+; RV32-NEXT:    [[V_EPIL:%.*]] = load i32, ptr [[P_EPIL]], align 4
+; RV32-NEXT:    [[Q_EPIL:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL]]
+; RV32-NEXT:    [[W_EPIL:%.*]] = load i32, ptr [[Q_EPIL]], align 4
+; RV32-NEXT:    [[S_EPIL:%.*]] = add i32 [[V_EPIL]], [[W_EPIL]]
+; RV32-NEXT:    store i32 [[S_EPIL]], ptr [[P_EPIL]], align 4
+; RV32-NEXT:    [[J_NEXT_EPIL]] = add nuw i64 [[J_EPIL]], 1
+; RV32-NEXT:    [[DONE_EPIL:%.*]] = icmp eq i64 [[J_NEXT_EPIL]], 1024
+; RV32-NEXT:    br i1 [[DONE_EPIL]], label %[[INNER_EXIT_EPIL:.*]], label %[[INNER_EPIL]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_EPIL]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_EPIL:.*]]
+; RV32:       [[OUTER_LATCH_EPIL]]:
+; RV32-NEXT:    [[I_NEXT_EPIL:%.*]] = add nuw i64 [[I_EPIL_INIT]], 1
+; RV32-NEXT:    [[EPIL_ITER_CMP:%.*]] = icmp ne i64 1, [[XTRAITER]]
+; RV32-NEXT:    br i1 [[EPIL_ITER_CMP]], label %[[OUTER_EPIL_1:.*]], label %[[EXIT_EPILOG_LCSSA:.*]]
+; RV32:       [[OUTER_EPIL_1]]:
+; RV32-NEXT:    [[BASE_EPIL_1:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL]]
+; RV32-NEXT:    br label %[[INNER_EPIL_1:.*]]
+; RV32:       [[INNER_EPIL_1]]:
+; RV32-NEXT:    [[J_EPIL_1:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_1]] ], [ [[J_NEXT_EPIL_1:%.*]], %[[INNER_EPIL_1]] ]
+; RV32-NEXT:    [[P_EPIL_1:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_1]], i64 [[J_EPIL_1]]
+; RV32-NEXT:    [[V_EPIL_1:%.*]] = load i32, ptr [[P_EPIL_1]], align 4
+; RV32-NEXT:    [[Q_EPIL_1:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_1]]
+; RV32-NEXT:    [[W_EPIL_1:%.*]] = load i32, ptr [[Q_EPIL_1]], align 4
+; RV32-NEXT:    [[S_EPIL_1:%.*]] = add i32 [[V_EPIL_1]], [[W_EPIL_1]]
+; RV32-NEXT:    store i32 [[S_EPIL_1]], ptr [[P_EPIL_1]], align 4
+; RV32-NEXT:    [[J_NEXT_EPIL_1]] = add nuw i64 [[J_EPIL_1]], 1
+; RV32-NEXT:    [[DONE_EPIL_1:%.*]] = icmp eq i64 [[J_NEXT_EPIL_1]], 1024
+; RV32-NEXT:    br i1 [[DONE_EPIL_1]], label %[[INNER_EXIT_EPIL_1:.*]], label %[[INNER_EPIL_1]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_EPIL_1]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_EPIL_1:.*]]
+; RV32:       [[OUTER_LATCH_EPIL_1]]:
+; RV32-NEXT:    [[I_NEXT_EPIL_1:%.*]] = add nuw i64 [[I_EPIL_INIT]], 2
+; RV32-NEXT:    [[EPIL_ITER_CMP_1:%.*]] = icmp ne i64 2, [[XTRAITER]]
+; RV32-NEXT:    br i1 [[EPIL_ITER_CMP_1]], label %[[OUTER_EPIL_2:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV32:       [[OUTER_EPIL_2]]:
+; RV32-NEXT:    [[BASE_EPIL_2:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_1]]
+; RV32-NEXT:    br label %[[INNER_EPIL_2:.*]]
+; RV32:       [[INNER_EPIL_2]]:
+; RV32-NEXT:    [[J_EPIL_2:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_2]] ], [ [[J_NEXT_EPIL_2:%.*]], %[[INNER_EPIL_2]] ]
+; RV32-NEXT:    [[P_EPIL_2:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_2]], i64 [[J_EPIL_2]]
+; RV32-NEXT:    [[V_EPIL_2:%.*]] = load i32, ptr [[P_EPIL_2]], align 4
+; RV32-NEXT:    [[Q_EPIL_2:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_2]]
+; RV32-NEXT:    [[W_EPIL_2:%.*]] = load i32, ptr [[Q_EPIL_2]], align 4
+; RV32-NEXT:    [[S_EPIL_2:%.*]] = add i32 [[V_EPIL_2]], [[W_EPIL_2]]
+; RV32-NEXT:    store i32 [[S_EPIL_2]], ptr [[P_EPIL_2]], align 4
+; RV32-NEXT:    [[J_NEXT_EPIL_2]] = add nuw i64 [[J_EPIL_2]], 1
+; RV32-NEXT:    [[DONE_EPIL_2:%.*]] = icmp eq i64 [[J_NEXT_EPIL_2]], 1024
+; RV32-NEXT:    br i1 [[DONE_EPIL_2]], label %[[INNER_EXIT_EPIL_2:.*]], label %[[INNER_EPIL_2]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_EPIL_2]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_EPIL_2:.*]]
+; RV32:       [[OUTER_LATCH_EPIL_2]]:
+; RV32-NEXT:    [[I_NEXT_EPIL_2:%.*]] = add nuw i64 [[I_EPIL_INIT]], 3
+; RV32-NEXT:    [[EPIL_ITER_CMP_2:%.*]] = icmp ne i64 3, [[XTRAITER]]
+; RV32-NEXT:    br i1 [[EPIL_ITER_CMP_2]], label %[[OUTER_EPIL_3:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV32:       [[OUTER_EPIL_3]]:
+; RV32-NEXT:    [[BASE_EPIL_3:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_2]]
+; RV32-NEXT:    br label %[[INNER_EPIL_3:.*]]
+; RV32:       [[INNER_EPIL_3]]:
+; RV32-NEXT:    [[J_EPIL_3:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_3]] ], [ [[J_NEXT_EPIL_3:%.*]], %[[INNER_EPIL_3]] ]
+; RV32-NEXT:    [[P_EPIL_3:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_3]], i64 [[J_EPIL_3]]
+; RV32-NEXT:    [[V_EPIL_3:%.*]] = load i32, ptr [[P_EPIL_3]], align 4
+; RV32-NEXT:    [[Q_EPIL_3:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_3]]
+; RV32-NEXT:    [[W_EPIL_3:%.*]] = load i32, ptr [[Q_EPIL_3]], align 4
+; RV32-NEXT:    [[S_EPIL_3:%.*]] = add i32 [[V_EPIL_3]], [[W_EPIL_3]]
+; RV32-NEXT:    store i32 [[S_EPIL_3]], ptr [[P_EPIL_3]], align 4
+; RV32-NEXT:    [[J_NEXT_EPIL_3]] = add nuw i64 [[J_EPIL_3]], 1
+; RV32-NEXT:    [[DONE_EPIL_3:%.*]] = icmp eq i64 [[J_NEXT_EPIL_3]], 1024
+; RV32-NEXT:    br i1 [[DONE_EPIL_3]], label %[[INNER_EXIT_EPIL_3:.*]], label %[[INNER_EPIL_3]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_EPIL_3]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_EPIL_3:.*]]
+; RV32:       [[OUTER_LATCH_EPIL_3]]:
+; RV32-NEXT:    [[I_NEXT_EPIL_3:%.*]] = add nuw i64 [[I_EPIL_INIT]], 4
+; RV32-NEXT:    [[EPIL_ITER_CMP_3:%.*]] = icmp ne i64 4, [[XTRAITER]]
+; RV32-NEXT:    br i1 [[EPIL_ITER_CMP_3]], label %[[OUTER_EPIL_4:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV32:       [[OUTER_EPIL_4]]:
+; RV32-NEXT:    [[BASE_EPIL_4:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_3]]
+; RV32-NEXT:    br label %[[INNER_EPIL_4:.*]]
+; RV32:       [[INNER_EPIL_4]]:
+; RV32-NEXT:    [[J_EPIL_4:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_4]] ], [ [[J_NEXT_EPIL_4:%.*]], %[[INNER_EPIL_4]] ]
+; RV32-NEXT:    [[P_EPIL_4:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_4]], i64 [[J_EPIL_4]]
+; RV32-NEXT:    [[V_EPIL_4:%.*]] = load i32, ptr [[P_EPIL_4]], align 4
+; RV32-NEXT:    [[Q_EPIL_4:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_4]]
+; RV32-NEXT:    [[W_EPIL_4:%.*]] = load i32, ptr [[Q_EPIL_4]], align 4
+; RV32-NEXT:    [[S_EPIL_4:%.*]] = add i32 [[V_EPIL_4]], [[W_EPIL_4]]
+; RV32-NEXT:    store i32 [[S_EPIL_4]], ptr [[P_EPIL_4]], align 4
+; RV32-NEXT:    [[J_NEXT_EPIL_4]] = add nuw i64 [[J_EPIL_4]], 1
+; RV32-NEXT:    [[DONE_EPIL_4:%.*]] = icmp eq i64 [[J_NEXT_EPIL_4]], 1024
+; RV32-NEXT:    br i1 [[DONE_EPIL_4]], label %[[INNER_EXIT_EPIL_4:.*]], label %[[INNER_EPIL_4]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_EPIL_4]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_EPIL_4:.*]]
+; RV32:       [[OUTER_LATCH_EPIL_4]]:
+; RV32-NEXT:    [[I_NEXT_EPIL_4:%.*]] = add nuw i64 [[I_EPIL_INIT]], 5
+; RV32-NEXT:    [[EPIL_ITER_CMP_4:%.*]] = icmp ne i64 5, [[XTRAITER]]
+; RV32-NEXT:    br i1 [[EPIL_ITER_CMP_4]], label %[[OUTER_EPIL_5:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV32:       [[OUTER_EPIL_5]]:
+; RV32-NEXT:    [[BASE_EPIL_5:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_4]]
+; RV32-NEXT:    br label %[[INNER_EPIL_5:.*]]
+; RV32:       [[INNER_EPIL_5]]:
+; RV32-NEXT:    [[J_EPIL_5:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_5]] ], [ [[J_NEXT_EPIL_5:%.*]], %[[INNER_EPIL_5]] ]
+; RV32-NEXT:    [[P_EPIL_5:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_5]], i64 [[J_EPIL_5]]
+; RV32-NEXT:    [[V_EPIL_5:%.*]] = load i32, ptr [[P_EPIL_5]], align 4
+; RV32-NEXT:    [[Q_EPIL_5:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_5]]
+; RV32-NEXT:    [[W_EPIL_5:%.*]] = load i32, ptr [[Q_EPIL_5]], align 4
+; RV32-NEXT:    [[S_EPIL_5:%.*]] = add i32 [[V_EPIL_5]], [[W_EPIL_5]]
+; RV32-NEXT:    store i32 [[S_EPIL_5]], ptr [[P_EPIL_5]], align 4
+; RV32-NEXT:    [[J_NEXT_EPIL_5]] = add nuw i64 [[J_EPIL_5]], 1
+; RV32-NEXT:    [[DONE_EPIL_5:%.*]] = icmp eq i64 [[J_NEXT_EPIL_5]], 1024
+; RV32-NEXT:    br i1 [[DONE_EPIL_5]], label %[[INNER_EXIT_EPIL_5:.*]], label %[[INNER_EPIL_5]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_EPIL_5]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_EPIL_5:.*]]
+; RV32:       [[OUTER_LATCH_EPIL_5]]:
+; RV32-NEXT:    [[I_NEXT_EPIL_5:%.*]] = add nuw i64 [[I_EPIL_INIT]], 6
+; RV32-NEXT:    [[EPIL_ITER_CMP_5:%.*]] = icmp ne i64 6, [[XTRAITER]]
+; RV32-NEXT:    br i1 [[EPIL_ITER_CMP_5]], label %[[OUTER_EPIL_6:.*]], label %[[EXIT_EPILOG_LCSSA]]
+; RV32:       [[OUTER_EPIL_6]]:
+; RV32-NEXT:    [[BASE_EPIL_6:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I_NEXT_EPIL_5]]
+; RV32-NEXT:    br label %[[INNER_EPIL_6:.*]]
+; RV32:       [[INNER_EPIL_6]]:
+; RV32-NEXT:    [[J_EPIL_6:%.*]] = phi i64 [ 0, %[[OUTER_EPIL_6]] ], [ [[J_NEXT_EPIL_6:%.*]], %[[INNER_EPIL_6]] ]
+; RV32-NEXT:    [[P_EPIL_6:%.*]] = getelementptr inbounds i32, ptr [[BASE_EPIL_6]], i64 [[J_EPIL_6]]
+; RV32-NEXT:    [[V_EPIL_6:%.*]] = load i32, ptr [[P_EPIL_6]], align 4
+; RV32-NEXT:    [[Q_EPIL_6:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J_EPIL_6]]
+; RV32-NEXT:    [[W_EPIL_6:%.*]] = load i32, ptr [[Q_EPIL_6]], align 4
+; RV32-NEXT:    [[S_EPIL_6:%.*]] = add i32 [[V_EPIL_6]], [[W_EPIL_6]]
+; RV32-NEXT:    store i32 [[S_EPIL_6]], ptr [[P_EPIL_6]], align 4
+; RV32-NEXT:    [[J_NEXT_EPIL_6]] = add nuw i64 [[J_EPIL_6]], 1
+; RV32-NEXT:    [[DONE_EPIL_6:%.*]] = icmp eq i64 [[J_NEXT_EPIL_6]], 1024
+; RV32-NEXT:    br i1 [[DONE_EPIL_6]], label %[[INNER_EXIT_EPIL_6:.*]], label %[[INNER_EPIL_6]], !llvm.loop [[LOOP0]]
+; RV32:       [[INNER_EXIT_EPIL_6]]:
+; RV32-NEXT:    br label %[[OUTER_LATCH_EPIL_6:.*]]
+; RV32:       [[OUTER_LATCH_EPIL_6]]:
+; RV32-NEXT:    br label %[[EXIT_EPILOG_LCSSA]]
+; RV32:       [[EXIT_EPILOG_LCSSA]]:
+; RV32-NEXT:    br label %[[EXIT]]
+; RV32:       [[EXIT]]:
+; RV32-NEXT:    ret void
+;
+; DEFAULT64-LABEL: define void @runtime_outer(
+; DEFAULT64-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; DEFAULT64-NEXT:  [[ENTRY:.*]]:
+; DEFAULT64-NEXT:    br label %[[OUTER:.*]]
+; DEFAULT64:       [[OUTER]]:
+; DEFAULT64-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; DEFAULT64-NEXT:    [[BASE:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I]]
+; DEFAULT64-NEXT:    br label %[[INNER:.*]]
+; DEFAULT64:       [[INNER]]:
+; DEFAULT64-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
+; DEFAULT64-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[J]]
+; DEFAULT64-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; DEFAULT64-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J]]
+; DEFAULT64-NEXT:    [[W:%.*]] = load i32, ptr [[Q]], align 4
+; DEFAULT64-NEXT:    [[S:%.*]] = add i32 [[V]], [[W]]
+; DEFAULT64-NEXT:    store i32 [[S]], ptr [[P]], align 4
+; DEFAULT64-NEXT:    [[J_NEXT]] = add nuw i64 [[J]], 1
+; DEFAULT64-NEXT:    [[DONE:%.*]] = icmp eq i64 [[J_NEXT]], 1024
+; DEFAULT64-NEXT:    br i1 [[DONE]], label %[[INNER_EXIT:.*]], label %[[INNER]], !llvm.loop [[LOOP0]]
+; DEFAULT64:       [[INNER_EXIT]]:
+; DEFAULT64-NEXT:    br label %[[OUTER_LATCH]]
+; DEFAULT64:       [[OUTER_LATCH]]:
+; DEFAULT64-NEXT:    [[I_NEXT]] = add nuw i64 [[I]], 1
+; DEFAULT64-NEXT:    [[CONT:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
+; DEFAULT64-NEXT:    br i1 [[CONT]], label %[[EXIT:.*]], label %[[OUTER]]
+; DEFAULT64:       [[EXIT]]:
+; DEFAULT64-NEXT:    ret void
+;
+; DEFAULT32-LABEL: define void @runtime_outer(
+; DEFAULT32-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], i64 [[N:%.*]]) #[[ATTR0]] {
+; DEFAULT32-NEXT:  [[ENTRY:.*]]:
+; DEFAULT32-NEXT:    br label %[[OUTER:.*]]
+; DEFAULT32:       [[OUTER]]:
+; DEFAULT32-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; DEFAULT32-NEXT:    [[BASE:%.*]] = getelementptr inbounds i32, ptr [[A]], i64 [[I]]
+; DEFAULT32-NEXT:    br label %[[INNER:.*]]
+; DEFAULT32:       [[INNER]]:
+; DEFAULT32-NEXT:    [[J:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
+; DEFAULT32-NEXT:    [[P:%.*]] = getelementptr inbounds i32, ptr [[BASE]], i64 [[J]]
+; DEFAULT32-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; DEFAULT32-NEXT:    [[Q:%.*]] = getelementptr inbounds i32, ptr [[B]], i64 [[J]]
+; DEFAULT32-NEXT:    [[W:%.*]] = load i32, ptr [[Q]], align 4
+; DEFAULT32-NEXT:    [[S:%.*]] = add i32 [[V]], [[W]]
+; DEFAULT32-NEXT:    store i32 [[S]], ptr [[P]], align 4
+; DEFAULT32-NEXT:    [[J_NEXT]] = add nuw i64 [[J]], 1
+; DEFAULT32-NEXT:    [[DONE:%.*]] = icmp eq i64 [[J_NEXT]], 1024
+; DEFAULT32-NEXT:    br i1 [[DONE]], label %[[INNER_EXIT:.*]], label %[[INNER]], !llvm.loop [[LOOP0]]
+; DEFAULT32:       [[INNER_EXIT]]:
+; DEFAULT32-NEXT:    br label %[[OUTER_LATCH]]
+; DEFAULT32:       [[OUTER_LATCH]]:
+; DEFAULT32-NEXT:    [[I_NEXT]] = add nuw i64 [[I]], 1
+; DEFAULT32-NEXT:    [[CONT:%.*]] = icmp eq i64 [[I_NEXT]], [[N]]
+; DEFAULT32-NEXT:    br i1 [[CONT]], label %[[EXIT:.*]], label %[[OUTER]]
+; DEFAULT32:       [[EXIT]]:
+; DEFAULT32-NEXT:    ret void
+;
+entry:
+  br label %outer
+
+outer:
+  %i = phi i64 [ 0, %entry ], [ %i.next, %outer.latch ]
+  %base = getelementptr inbounds i32, ptr %a, i64 %i
+  br label %inner
+
+inner:
+  %j = phi i64 [ 0, %outer ], [ %j.next, %inner ]
+  %p = getelementptr inbounds i32, ptr %base, i64 %j
+  %v = load i32, ptr %p, align 4
+  %q = getelementptr inbounds i32, ptr %b, i64 %j
+  %w = load i32, ptr %q, align 4
+  %s = add i32 %v, %w
+  store i32 %s, ptr %p, align 4
+  %j.next = add nuw i64 %j, 1
+  %done = icmp eq i64 %j.next, 1024
+  br i1 %done, label %inner.exit, label %inner, !llvm.loop !2
+
+inner.exit:
+  br label %outer.latch
+
+outer.latch:
+  %i.next = add nuw i64 %i, 1
+  %cont = icmp eq i64 %i.next, %n
+  br i1 %cont, label %exit, label %outer
+
+exit:
   ret void
 }
 

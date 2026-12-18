@@ -12,6 +12,8 @@
 
 #include <type_traits>
 
+#include "test_macros.h"
+
 // Non-invocable types
 
 static_assert(!std::is_invocable_r_v<void, void>);
@@ -30,6 +32,7 @@ static_assert(std::is_invocable_r_v<char, decltype(Return<char>)>);
 static_assert(std::is_invocable_r_v<int*, decltype(Return<int*>)>);
 static_assert(std::is_invocable_r_v<int&, decltype(Return<int&>)>);
 static_assert(std::is_invocable_r_v<int&&, decltype(Return<int&&>)>);
+static_assert(std::is_invocable_r_v<void (*)(), decltype(Return<void (*)()>)>);
 
 // void result type
 
@@ -55,14 +58,32 @@ static_assert(std::is_invocable_r_v<const volatile void, decltype(Return<int>)>)
 static_assert(std::is_invocable_r_v<char, decltype(Return<int>)>);
 static_assert(std::is_invocable_r_v<const int*, decltype(Return<int*>)>);
 static_assert(std::is_invocable_r_v<void*, decltype(Return<int*>)>);
-static_assert(std::is_invocable_r_v<const int&, decltype(Return<int>)>);
 static_assert(std::is_invocable_r_v<const int&, decltype(Return<int&>)>);
 static_assert(std::is_invocable_r_v<const int&, decltype(Return<int&&>)>);
-static_assert(std::is_invocable_r_v<const char&, decltype(Return<int>)>);
 
-// But not a result type where the conversion doesn't work.
+// P2255R2 made binding to temporary ill-formed since C++23.
+#if TEST_STD_VER >= 23
+static_assert(!std::is_invocable_r_v<const int&, decltype(Return<int>)>);
+static_assert(!std::is_invocable_r_v<const char&, decltype(Return<int>)>);
+#else
+static_assert(std::is_invocable_r_v<const int&, decltype(Return<int>)>);
+static_assert(std::is_invocable_r_v<const char&, decltype(Return<int>)>);
+#endif
+
+// Array and function references can be converted to pointers.
+static_assert(std::is_invocable_r_v<int*, decltype(Return<int (&)[3]>)>);
+static_assert(std::is_invocable_r_v<const int*, decltype(Return<int (&)[]>)>);
+static_assert(std::is_invocable_r_v<void (*)(), decltype(Return<void (&)()>)>);
+
+// But not a result type where the conversion doesn't work. Since conversion
+// is specified as an implicit conversion (`R r = expr`), this also doesn't
+// allow cases where a decay-to-pointer would be required.
 static_assert(!std::is_invocable_r_v<int, decltype(Return<void>)>);
 static_assert(!std::is_invocable_r_v<int, decltype(Return<int*>)>);
+static_assert(!std::is_invocable_r_v<int[3], decltype(Return<int*>)>);
+static_assert(!std::is_invocable_r_v<int[], decltype(Return<int*>)>);
+static_assert(!std::is_invocable_r_v<void(), decltype(Return<void (*)()>)>);
+static_assert(!std::is_invocable_r_v<void(), decltype(Return<void (&)()>)>);
 
 // Non-moveable result type
 

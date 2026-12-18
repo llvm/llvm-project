@@ -413,8 +413,10 @@ libc_support_library(
         "linux/callonce.h",
     ],
     deps = [
-        ":futex_utils",
         ":linux_futex_utils",
+        ":linux_futex_word_type",
+        "//libc/src/__support/CPP:atomic",
+        "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
     ],
