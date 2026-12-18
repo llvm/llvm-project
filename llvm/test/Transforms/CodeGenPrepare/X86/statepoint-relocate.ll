@@ -7,7 +7,7 @@ declare zeroext i1 @return_i1()
 
 define i32 @test_sor_basic(ptr addrspace(1) %base) gc "statepoint-example" {
 ; CHECK: getelementptr i32, ptr addrspace(1) %base, i32 15
-; CHECK: getelementptr i32, ptr addrspace(1) %base-new, i32 15
+; CHECK: getelementptr i8, ptr addrspace(1) %base-new, i64 60
 entry:
        %ptr = getelementptr i32, ptr addrspace(1) %base, i32 15
        %tok = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 0, i32 0, ptr elementtype(i1 ()) @return_i1, i32 0, i32 0, i32 0, i32 0) ["gc-live"(ptr addrspace(1) %base, ptr addrspace(1) %ptr)]
@@ -21,8 +21,8 @@ define i32 @test_sor_two_derived(ptr addrspace(1) %base) gc "statepoint-example"
 ; CHECK-LABEL: @test_sor_two_derived(
 ; CHECK: getelementptr i32, ptr addrspace(1) %base, i32 15
 ; CHECK: getelementptr i32, ptr addrspace(1) %base, i32 12
-; CHECK: getelementptr i32, ptr addrspace(1) %base-new, i32 15
-; CHECK: getelementptr i32, ptr addrspace(1) %base-new, i32 12
+; CHECK: getelementptr i8, ptr addrspace(1) %base-new, i64 60
+; CHECK: getelementptr i8, ptr addrspace(1) %base-new, i64 48
 entry:
        %ptr = getelementptr i32, ptr addrspace(1) %base, i32 15
        %ptr2 = getelementptr i32, ptr addrspace(1) %base, i32 12
@@ -37,7 +37,7 @@ entry:
 define i32 @test_sor_ooo(ptr addrspace(1) %base) gc "statepoint-example" {
 ; CHECK-LABEL: @test_sor_ooo(
 ; CHECK: getelementptr i32, ptr addrspace(1) %base, i32 15
-; CHECK: getelementptr i32, ptr addrspace(1) %base-new, i32 15
+; CHECK: getelementptr i8, ptr addrspace(1) %base-new, i64 60
 entry:
        %ptr = getelementptr i32, ptr addrspace(1) %base, i32 15
        %tok = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 0, i32 0, ptr elementtype(i1 ()) @return_i1, i32 0, i32 0, i32 0, i32 0) ["gc-live"(ptr addrspace(1) %base, ptr addrspace(1) %ptr)]
@@ -49,7 +49,7 @@ entry:
 
 define i32 @test_sor_gep_smallint(ptr addrspace(1) %base) gc "statepoint-example" {
 ; CHECK: getelementptr [3 x i32], ptr addrspace(1) %base, i32 0, i32 2
-; CHECK: getelementptr [3 x i32], ptr addrspace(1) %base-new, i32 0, i32 2
+; CHECK: getelementptr i8, ptr addrspace(1) %base-new, i64 8
 entry:
        %ptr = getelementptr [3 x i32], ptr addrspace(1) %base, i32 0, i32 2
        %tok = call token (i64, i32, ptr, i32, i32, ...) @llvm.experimental.gc.statepoint.p0(i64 0, i32 0, ptr elementtype(i1 ()) @return_i1, i32 0, i32 0, i32 0, i32 0) ["gc-live"(ptr addrspace(1) %base, ptr addrspace(1) %ptr)]
@@ -96,7 +96,7 @@ entry:
        %ptr-new = call ptr addrspace(1) @llvm.experimental.gc.relocate.p1(token %tok, i32 0, i32 1)
        %base-new = call ptr addrspace(1) @llvm.experimental.gc.relocate.p1(token %tok, i32 0, i32 0)
        ; CHECK: %base-new = call ptr addrspace(1) @llvm.experimental.gc.relocate.p1(token %tok, i32 0, i32 0)
-       ; CHECK-NEXT: getelementptr i32, ptr addrspace(1) %base-new, i32 15
+       ; CHECK-NEXT: getelementptr i8, ptr addrspace(1) %base-new, i64 60
        %ret = load i32, ptr addrspace(1) %ptr-new
        ret i32 %ret
 }
@@ -137,10 +137,10 @@ entry:
        ; CHECK: call ptr addrspace(1) @llvm.experimental.gc.relocate.p1(token %tok, i32 0, i32 0)
        %ptr2-new = call ptr addrspace(1) @llvm.experimental.gc.relocate.p1(token %tok, i32 0, i32 2)
        %ret2-new = load i32, ptr addrspace(1) %ptr2-new
-       ; CHECK: getelementptr i32, ptr addrspace(1) %base-new, i32 5
+       ; CHECK: getelementptr i8, ptr addrspace(1) %base-new, i64 20
        %ptr1-new = call ptr addrspace(1) @llvm.experimental.gc.relocate.p1(token %tok, i32 0, i32 1)
        %ret1-new = load i32, ptr addrspace(1) %ptr1-new
-       ; CHECK: getelementptr i32, ptr addrspace(1) %base-new, i32 15
+       ; CHECK: getelementptr i8, ptr addrspace(1) %base-new, i64 60
        %base-new = call ptr addrspace(1) @llvm.experimental.gc.relocate.p1(token %tok, i32 0, i32 0)
        %ret-new = add i32 %ret2-new, %ret1-new
        ret i32 %ret-new

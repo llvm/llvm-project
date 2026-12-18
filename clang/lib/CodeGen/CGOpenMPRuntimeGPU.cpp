@@ -710,26 +710,64 @@ static bool supportsSPMDExecutionMode(ASTContext &Ctx,
       "Unknown programming model for OpenMP directive on NVPTX target.");
 }
 
-static const OMPLoopDirective *
-checkAndGetNoLoopDirective(ASTContext &Ctx, const OMPExecutableDirective &D) {
+static bool isPromotableLoopSchedule(ASTContext &Ctx,
+                                     const OMPLoopDirective &LD) {
+  const auto *C = LD.getSingleClause<OMPScheduleClause>();
+  if (!C)
+    return true;
+
+  switch (C->getScheduleKind()) {
+  case OMPC_SCHEDULE_guided:
+  case OMPC_SCHEDULE_runtime:
+    return false;
+  case OMPC_SCHEDULE_auto:
+    return true;
+  default: {
+    const Expr *ChunkSize = C->getChunkSize();
+    Expr::EvalResult Result;
+    if (!ChunkSize || !ChunkSize->EvaluateAsInt(Result, Ctx))
+      return false;
+    return Result.Val.getInt().getLimitedValue() == 1;
+  }
+  }
+}
+
+void CGOpenMPRuntimeGPU::checkAndSetPromotableLoopDirective(
+    const OMPExecutableDirective &D) {
+  ASTContext &Ctx = CGM.getContext();
   const LangOptions &LangOpts = Ctx.getLangOpts();
-  if (!LangOpts.OpenMPTeamSubscription || !LangOpts.OpenMPThreadSubscription)
-    return nullptr;
+  bool OneIterationPerThread =
+      LangOpts.OpenMPTeamSubscription && LangOpts.OpenMPThreadSubscription;
 
-  OpenMPDirectiveKind DKind = D.getDirectiveKind();
-  if (DKind != OMPD_target_teams_distribute_parallel_for &&
-      DKind != OMPD_target_teams_distribute_parallel_for_simd)
-    return nullptr;
+  const OMPExecutableDirective *Nested = &D;
+  while (true) {
+    if (Nested->hasClausesOfKind<OMPReductionClause>())
+      return;
 
-  const auto &LD = cast<OMPLoopDirective>(D);
+    if (Nested->hasClausesOfKind<OMPNumTeamsClause>())
+      OneIterationPerThread = false;
+
+    OpenMPDirectiveKind DKind = Nested->getDirectiveKind();
+    if (DKind != OMPD_target && DKind != OMPD_target_teams &&
+        DKind != OMPD_teams)
+      break;
+    const Stmt *Body =
+        Nested->getInnermostCapturedStmt()->getCapturedStmt()->IgnoreContainers(
+            /*IgnoreCaptured=*/true);
+    Nested = Body ? dyn_cast_or_null<OMPExecutableDirective>(
+                        CGOpenMPRuntime::getSingleCompoundChild(Ctx, Body))
+                  : nullptr;
+    if (!Nested)
+      return;
+  }
+
+  const auto *LD = dyn_cast<OMPLoopDirective>(Nested);
   // Do not filter out 'ordered' since Sema rejects it on these directives.
-  if (LD.getLoopsNumber() != 1 || LD.hasClausesOfKind<OMPNumTeamsClause>() ||
-      LD.hasClausesOfKind<OMPReductionClause>() ||
-      LD.getSingleClause<OMPScheduleClause>() ||
-      LD.getSingleClause<OMPDistScheduleClause>())
-    return nullptr;
+  if (!LD || LD->getLoopsNumber() != 1 || !isPromotableLoopSchedule(Ctx, *LD) ||
+      LD->getSingleClause<OMPDistScheduleClause>())
+    return;
 
-  for (const auto *C : LD.getClausesOfKind<OMPIfClause>()) {
+  for (const auto *C : LD->getClausesOfKind<OMPIfClause>()) {
     if (C->getNameModifier() != OMPD_unknown &&
         C->getNameModifier() != OMPD_parallel &&
         C->getNameModifier() != OMPD_teams)
@@ -737,13 +775,36 @@ checkAndGetNoLoopDirective(ASTContext &Ctx, const OMPExecutableDirective &D) {
     bool CondVal;
     if (!C->getCondition()->EvaluateAsBooleanCondition(CondVal, Ctx) ||
         !CondVal)
-      return nullptr;
+      return;
   }
 
+  auto setPromotableLoop = [&](bool Promotable = true) {
+    if (!Promotable)
+      return;
+    if (OneIterationPerThread)
+      NoLoopDirective = LD;
+    else
+      GridStrideLoopDirective = LD;
+  };
+
+  if (const auto *TTLD = dyn_cast<OMPTargetTeamsGenericLoopDirective>(LD))
+    return setPromotableLoop(TTLD->canBeParallelFor());
+  if (const auto *TLD = dyn_cast<OMPTeamsGenericLoopDirective>(LD))
+    return setPromotableLoop(TLD->canBeParallelFor());
+
+  if (!isOpenMPDistributeDirective(LD->getDirectiveKind()) ||
+      !isOpenMPParallelDirective(LD->getDirectiveKind()))
+    return;
+
   if (const auto *TTD =
-          dyn_cast<OMPTargetTeamsDistributeParallelForDirective>(&LD))
-    return TTD->hasCancel() ? nullptr : &LD;
-  return &LD;
+          dyn_cast<OMPTargetTeamsDistributeParallelForDirective>(LD))
+    return setPromotableLoop(!TTD->hasCancel());
+  if (const auto *TD = dyn_cast<OMPTeamsDistributeParallelForDirective>(LD))
+    return setPromotableLoop(!TD->hasCancel());
+  if (const auto *DD = dyn_cast<OMPDistributeParallelForDirective>(LD))
+    return setPromotableLoop(!DD->hasCancel());
+
+  setPromotableLoop();
 }
 
 void CGOpenMPRuntimeGPU::emitNonSPMDKernel(const OMPExecutableDirective &D,
@@ -802,16 +863,23 @@ void CGOpenMPRuntimeGPU::emitBareKernelEnvironment(
 void CGOpenMPRuntimeGPU::emitKernelInit(const OMPExecutableDirective &D,
                                         CodeGenFunction &CGF,
                                         EntryFunctionState &EST, bool IsSPMD) {
+  NoLoopDirective = nullptr;
+  GridStrideLoopDirective = nullptr;
+
   llvm::OpenMPIRBuilder::TargetKernelDefaultAttrs Attrs;
   Attrs.ExecFlags =
       IsSPMD ? llvm::omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_SPMD
              : llvm::omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_GENERIC;
 
-  NoLoopDirective =
-      IsSPMD ? checkAndGetNoLoopDirective(CGM.getContext(), D) : nullptr;
-  if (NoLoopDirective)
-    Attrs.ExecFlags =
-        llvm::omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_SPMD_NO_LOOP;
+  if (IsSPMD) {
+    checkAndSetPromotableLoopDirective(D);
+    if (NoLoopDirective)
+      Attrs.ExecFlags =
+          llvm::omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_SPMD_NO_LOOP;
+    else if (GridStrideLoopDirective)
+      Attrs.ExecFlags = llvm::omp::OMPTgtExecModeFlags::
+          OMP_TGT_EXEC_MODE_SPMD_GRID_STRIDE_LOOP;
+  }
 
   computeMinAndMaxThreadsAndTeams(D, CGF, Attrs);
 
@@ -2140,7 +2208,7 @@ llvm::Function *CGOpenMPRuntimeGPU::createParallelDataSharingWrapper(
   if (isOpenMPLoopBoundSharingDirective(D.getDirectiveKind())) {
     Address Src = Bld.CreateConstInBoundsGEP(SharedArgListAddress, Idx);
     Address TypedAddress = Bld.CreatePointerBitCastOrAddrSpaceCast(
-        Src, Bld.getPtrTy(0), CGF.SizeTy);
+        Src, CGF.DefaultPtrTy, CGF.SizeTy);
     llvm::Value *LB = CGF.EmitLoadOfScalar(
         TypedAddress,
         /*Volatile=*/false,
@@ -2149,8 +2217,8 @@ llvm::Function *CGOpenMPRuntimeGPU::createParallelDataSharingWrapper(
     Args.emplace_back(LB);
     ++Idx;
     Src = Bld.CreateConstInBoundsGEP(SharedArgListAddress, Idx);
-    TypedAddress = Bld.CreatePointerBitCastOrAddrSpaceCast(Src, Bld.getPtrTy(0),
-                                                           CGF.SizeTy);
+    TypedAddress = Bld.CreatePointerBitCastOrAddrSpaceCast(
+        Src, CGF.DefaultPtrTy, CGF.SizeTy);
     llvm::Value *UB = CGF.EmitLoadOfScalar(
         TypedAddress,
         /*Volatile=*/false,
@@ -2254,7 +2322,10 @@ void CGOpenMPRuntimeGPU::emitFunctionProlog(CodeGenFunction &CGF,
 
 Address CGOpenMPRuntimeGPU::getAddressOfLocalVariable(CodeGenFunction &CGF,
                                                         const VarDecl *VD) {
-  if (VD && VD->hasAttr<OMPAllocateDeclAttr>()) {
+  if (!VD)
+    return Address::invalid();
+
+  if (VD->hasAttr<OMPAllocateDeclAttr>()) {
     const auto *A = VD->getAttr<OMPAllocateDeclAttr>();
     auto AS = LangAS::Default;
     switch (A->getAllocatorType()) {
@@ -2293,6 +2364,12 @@ Address CGOpenMPRuntimeGPU::getAddressOfLocalVariable(CodeGenFunction &CGF,
                     VD->getType().getAddressSpace()))),
         VarTy, Align);
   }
+
+  // A local variable of an untied task is kept in the task, so that it
+  // survives the task returning at a task scheduling point and being resumed.
+  if (Address UntiedAddr = CGOpenMPRuntime::getAddressOfLocalVariable(CGF, VD);
+      UntiedAddr.isValid())
+    return UntiedAddr;
 
   if (getDataSharingMode() != CGOpenMPRuntimeGPU::DS_Generic)
     return Address::invalid();

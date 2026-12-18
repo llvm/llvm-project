@@ -10403,8 +10403,9 @@ static void resolveFwdRef(ValueInfo *Fwd, ValueInfo &Resolved) {
 /// Stores the given Name/GUID and associated summary into the Index.
 /// Also updates any forward references to the associated entry ID.
 bool LLParser::addGlobalValueToIndex(
-    std::string Name, GlobalValue::GUID GUID, GlobalValue::LinkageTypes Linkage,
-    unsigned ID, std::unique_ptr<GlobalValueSummary> Summary, LocTy Loc) {
+    std::string Name, GlobalValue::GUID &GUID,
+    GlobalValue::LinkageTypes Linkage, unsigned ID,
+    std::unique_ptr<GlobalValueSummary> Summary, LocTy Loc) {
   // First create the ValueInfo utilizing the Name or GUID.
   ValueInfo VI;
   if (GUID != 0) {
@@ -10540,8 +10541,10 @@ bool LLParser::parseCfiFunctions() {
 
 /// parseGVEntry
 ///   ::= 'gv' ':' '(' ('name' ':' STRINGCONSTANT | 'guid' ':' UInt64)
-///         [',' 'summaries' ':' Summary[',' Summary]* ]? ')'
+///         [',' 'summaries' ':' Summary[',' Summary]* ]?
+///         [',' 'sectionInfo' ':' SectionInfo] ')'
 /// Summary ::= '(' (FunctionSummary | VariableSummary | AliasSummary) ')'
+/// SectionInfo ::= '(' 'outputSectionName' ':' STRINGCONSTANT ')'
 bool LLParser::parseGVEntry(unsigned ID) {
   assert(Lex.getKind() == lltok::kw_gv);
   Lex.Lex();
@@ -10570,46 +10573,86 @@ bool LLParser::parseGVEntry(unsigned ID) {
     return error(Lex.getLoc(), "expected name or guid tag");
   }
 
-  if (!EatIfPresent(lltok::comma)) {
-    // No summaries. Wrap up.
+  ModuleSummaryIndex::SectionInfo SectionInfo;
+  bool HasComma = EatIfPresent(lltok::comma);
+  bool HasSectionInfo = HasComma && Lex.getKind() == lltok::kw_sectionInfo;
+  bool HasSummaries = HasComma && !HasSectionInfo;
+  GlobalValue::GUID ResolvedGUID = GUID;
+
+  if (HasSummaries) {
+    if (parseToken(lltok::kw_summaries, "expected 'summaries' here") ||
+        parseToken(lltok::colon, "expected ':' here") ||
+        parseToken(lltok::lparen, "expected '(' here"))
+      return true;
+    const GlobalValue::GUID InputGUID = GUID;
+    do {
+      GlobalValue::GUID SummaryGUID = InputGUID;
+      switch (Lex.getKind()) {
+      case lltok::kw_function:
+        if (parseFunctionSummary(Name, SummaryGUID, ID))
+          return true;
+        break;
+      case lltok::kw_variable:
+        if (parseVariableSummary(Name, SummaryGUID, ID))
+          return true;
+        break;
+      case lltok::kw_alias:
+        if (parseAliasSummary(Name, SummaryGUID, ID))
+          return true;
+        break;
+      default:
+        return error(Lex.getLoc(), "expected summary type");
+      }
+      if (!ResolvedGUID)
+        ResolvedGUID = SummaryGUID;
+    } while (EatIfPresent(lltok::comma));
+
     if (parseToken(lltok::rparen, "expected ')' here"))
       return true;
+
+    HasSectionInfo = EatIfPresent(lltok::comma);
+  }
+
+  if (HasSectionInfo) {
+    if (parseToken(lltok::kw_sectionInfo, "expected 'sectionInfo' here") ||
+        parseToken(lltok::colon, "expected ':' here") ||
+        parseToken(lltok::lparen, "expected '(' here"))
+      return true;
+
+    do {
+      if (parseToken(lltok::kw_outputSectionName,
+                     "expected 'outputSectionName' here") ||
+          parseToken(lltok::colon, "expected ':' here"))
+        return true;
+      std::string OutputSectionName;
+      if (parseStringConstant(OutputSectionName))
+        return true;
+      SectionInfo.OutputSectionName = Index->saveString(OutputSectionName);
+    } while (EatIfPresent(lltok::comma));
+
+    if (parseToken(lltok::rparen, "expected ')' here"))
+      return true;
+  }
+
+  if (!HasSummaries) {
     // This was created for a call to an external or indirect target.
     // A GUID with no summary came from a VALUE_GUID record, dummy GUID
     // created for indirect calls with VP. A Name with no GUID came from
     // an external definition. We pass ExternalLinkage since that is only
     // used when the GUID must be computed from Name, and in that case
     // the symbol must have external linkage.
-    return addGlobalValueToIndex(Name, GUID, GlobalValue::ExternalLinkage, ID,
-                                 nullptr, Loc);
+    if (addGlobalValueToIndex(Name, ResolvedGUID, GlobalValue::ExternalLinkage,
+                              ID, nullptr, Loc))
+      return true;
   }
 
-  // Have a list of summaries
-  if (parseToken(lltok::kw_summaries, "expected 'summaries' here") ||
-      parseToken(lltok::colon, "expected ':' here") ||
-      parseToken(lltok::lparen, "expected '(' here"))
-    return true;
-  do {
-    switch (Lex.getKind()) {
-    case lltok::kw_function:
-      if (parseFunctionSummary(Name, GUID, ID))
-        return true;
-      break;
-    case lltok::kw_variable:
-      if (parseVariableSummary(Name, GUID, ID))
-        return true;
-      break;
-    case lltok::kw_alias:
-      if (parseAliasSummary(Name, GUID, ID))
-        return true;
-      break;
-    default:
-      return error(Lex.getLoc(), "expected summary type");
-    }
-  } while (EatIfPresent(lltok::comma));
+  if (HasSectionInfo) {
+    if (!ResolvedGUID)
+      return error(Lex.getLoc(), "missing GUID parsing sectionInfo");
+    Index->sectionInfos().insert_or_assign(ResolvedGUID, SectionInfo);
+  }
 
-  if (parseToken(lltok::rparen, "expected ')' here") ||
-      parseToken(lltok::rparen, "expected ')' here"))
+  if (parseToken(lltok::rparen, "expected ')' here"))
     return true;
 
   return false;
@@ -10620,7 +10663,7 @@ bool LLParser::parseGVEntry(unsigned ID) {
 ///         ',' 'insts' ':' UInt32 [',' OptionalFFlags]? [',' OptionalCalls]?
 ///         [',' OptionalTypeIdInfo]? [',' OptionalParamAccesses]?
 ///         [',' OptionalRefs]? ')'
-bool LLParser::parseFunctionSummary(std::string Name, GlobalValue::GUID GUID,
+bool LLParser::parseFunctionSummary(std::string Name, GlobalValue::GUID &GUID,
                                     unsigned ID) {
   LocTy Loc = Lex.getLoc();
   assert(Lex.getKind() == lltok::kw_function);
@@ -10708,7 +10751,7 @@ bool LLParser::parseFunctionSummary(std::string Name, GlobalValue::GUID GUID,
 /// VariableSummary
 ///   ::= 'variable' ':' '(' 'module' ':' ModuleReference ',' GVFlags
 ///         [',' OptionalRefs]? ')'
-bool LLParser::parseVariableSummary(std::string Name, GlobalValue::GUID GUID,
+bool LLParser::parseVariableSummary(std::string Name, GlobalValue::GUID &GUID,
                                     unsigned ID) {
   LocTy Loc = Lex.getLoc();
   assert(Lex.getKind() == lltok::kw_variable);
@@ -10767,7 +10810,7 @@ bool LLParser::parseVariableSummary(std::string Name, GlobalValue::GUID GUID,
 /// AliasSummary
 ///   ::= 'alias' ':' '(' 'module' ':' ModuleReference ',' GVFlags ','
 ///         'aliasee' ':' GVReference ')'
-bool LLParser::parseAliasSummary(std::string Name, GlobalValue::GUID GUID,
+bool LLParser::parseAliasSummary(std::string Name, GlobalValue::GUID &GUID,
                                  unsigned ID) {
   assert(Lex.getKind() == lltok::kw_alias);
   LocTy Loc = Lex.getLoc();

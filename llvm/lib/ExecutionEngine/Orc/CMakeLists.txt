@@ -73,6 +73,7 @@ add_llvm_component_library(LLVMOrcJIT
   ThreadSafeModule.cpp
   UnwindInfoRegistrationPlugin.cpp
   RedirectionManager.cpp
+  Reexports.cpp
   JITLinkRedirectableSymbolManager.cpp
   ReOptimizeLayer.cpp
   ADDITIONAL_HEADER_DIRS
