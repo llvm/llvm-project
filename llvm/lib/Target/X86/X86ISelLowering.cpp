@@ -5668,10 +5668,12 @@ static bool getTargetConstantBitsFromNode(SDValue Op, unsigned EltSizeInBits,
     if ((SizeInBits % SrcEltSizeInBits) != 0)
       return false;
 
+    // Collect straight into EltBits if no bitcast is needed.
     APInt UndefSrcElts;
     SmallVector<APInt, 64> SrcEltBits;
-    return CollectVectorBits(Cst, NumSrcElts, UndefSrcElts, SrcEltBits) &&
-           CastBitData(UndefSrcElts, SrcEltBits);
+    SmallVectorImpl<APInt> &Bits = NumSrcElts == NumElts ? EltBits : SrcEltBits;
+    return CollectVectorBits(Cst, NumSrcElts, UndefSrcElts, Bits) &&
+           CastBitData(UndefSrcElts, Bits);
   }
 
   // Extract constant bits from a broadcasted constant pool scalar.
