@@ -32,6 +32,11 @@
 ; CHECK-NOT:   VarName: buf
 ; CHECK:       ProcEnd
 
+; CHECK-LABEL: DisplayName: rejected_then_valid
+; CHECK:       VarName: recovered
+; CHECK-NOT:   VarName: recovered
+; CHECK:       ProcEnd
+
 declare void @use(ptr)
 
 define void @unrolled() !dbg !10 {
@@ -55,6 +60,17 @@ entry:
     #dbg_declare(ptr %buf2, !24, !DIExpression(), !28)
   call void @use(ptr %buf2), !dbg !28
   ret void, !dbg !29
+}
+
+; CodeView rejects the fragment but can use the whole variable.
+define void @rejected_then_valid() !dbg !30 {
+entry:
+  %slot = alloca [10 x i8], align 1
+    #dbg_declare(ptr %slot, !31, !DIExpression(DW_OP_LLVM_fragment, 0, 32), !32)
+  call void @use(ptr %slot), !dbg !32
+    #dbg_declare(ptr %slot, !31, !DIExpression(), !32)
+  call void @use(ptr %slot), !dbg !32
+  ret void, !dbg !33
 }
 
 !llvm.dbg.cu = !{!0}
@@ -81,3 +97,7 @@ entry:
 !27 = !DILocation(line: 12, scope: !21)
 !28 = !DILocation(line: 7, scope: !22, inlinedAt: !27)
 !29 = !DILocation(line: 13, scope: !21)
+!30 = distinct !DISubprogram(name: "rejected_then_valid", scope: !1, file: !1, line: 15, type: !9, scopeLine: 15, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+!31 = !DILocalVariable(name: "recovered", scope: !30, file: !1, line: 16, type: !6)
+!32 = !DILocation(line: 17, scope: !30)
+!33 = !DILocation(line: 18, scope: !30)
