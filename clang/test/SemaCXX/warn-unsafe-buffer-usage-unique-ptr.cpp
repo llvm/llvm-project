@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -Wno-unused-value -Wunsafe-buffer-usage -fsafe-buffer-usage-suggestions -std=c++20 -verify=expected %s
+// RUN: %clang_cc1 -Wno-unused-value -Wunsafe-buffer-usage-in-unique-ptr-array-access -std=c++20 -verify=expected %s
 
 namespace std {
 inline namespace __1 {
