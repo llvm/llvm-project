@@ -7200,6 +7200,7 @@ private:
   std::unique_ptr<PragmaHandler> AttributePragmaHandler;
   std::unique_ptr<PragmaHandler> MaxTokensHerePragmaHandler;
   std::unique_ptr<PragmaHandler> MaxTokensTotalPragmaHandler;
+  std::unique_ptr<PragmaHandler> EnumHandler;
   std::unique_ptr<PragmaHandler> ExportHandler;
   std::unique_ptr<PragmaHandler> RISCVPragmaHandler;
 
@@ -7323,6 +7324,10 @@ private:
   void HandlePragmaAttribute();
 
   void zOSHandlePragmaHelper(tok::TokenKind);
+
+  /// Handle the annotation token produced for
+  /// #pragma enum(small|pop|reset)
+  void HandlePragmaEnum();
 
   /// Handle the annotation token produced for
   /// #pragma export ...

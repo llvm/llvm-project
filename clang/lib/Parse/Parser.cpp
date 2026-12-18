@@ -818,6 +818,9 @@ Parser::ParseExternalDeclaration(ParsedAttributes &Attrs,
   case tok::annot_pragma_attribute:
     HandlePragmaAttribute();
     return nullptr;
+  case tok::annot_pragma_enum:
+    HandlePragmaEnum();
+    return nullptr;
   case tok::annot_pragma_export:
     HandlePragmaExport();
     return nullptr;

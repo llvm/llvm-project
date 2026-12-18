@@ -1902,6 +1902,11 @@ public:
     Token Alignment;
   };
 
+  struct PragmaEnumInfo {
+    PragmaMsStackAction Action;
+    bool Small;
+  };
+
   // #pragma pack and align.
   class AlignPackInfo {
   public:
@@ -2108,6 +2113,11 @@ public:
   PragmaStack<StringLiteral *> BSSSegStack;
   PragmaStack<StringLiteral *> ConstSegStack;
   PragmaStack<StringLiteral *> CodeSegStack;
+
+  // #pragma enum(small|pop)
+  // FIXME: We should serialize / deserialize this if it occurs in a PCH (but
+  // we shouldn't do so if it's in a module).
+  PragmaStack<bool> EnumStack;
 
   // #pragma strict_gs_check.
   PragmaStack<bool> StrictGuardStackCheckStack;
@@ -2402,6 +2412,10 @@ public:
   };
 
   llvm::DenseMap<IdentifierInfo *, PendingPragmaInfo> PendingExportedNames;
+
+  /// ActOnPragmaEnum - called on well-formed '\#pragma enum(small|pop)'.
+  void ActOnPragmaEnum(SourceLocation PragmaLocation,
+                       PragmaMsStackAction Action, bool Value);
 
   /// ActonPragmaExport - called on well-formed '\#pragma export'.
   void ActOnPragmaExport(IdentifierInfo *IdentId, SourceLocation ExportNameLoc,

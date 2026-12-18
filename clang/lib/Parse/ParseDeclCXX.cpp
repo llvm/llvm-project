@@ -1554,6 +1554,8 @@ bool Parser::isValidAfterTypeSpecifier(bool CouldBeBitfield) {
   case tok::annot_pragma_ms_vtordisp:
   // struct foo {...} _Pragma(pointers_to_members(...));
   case tok::annot_pragma_ms_pointers_to_members:
+  // struct foo {...} _Pragma(enum(...));
+  case tok::annot_pragma_enum:
   // struct foo {...} _Pragma(export(...));
   case tok::annot_pragma_export:
     return true;
@@ -3504,6 +3506,9 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclarationWithPragmas(
     return nullptr;
   case tok::annot_pragma_ms_vtordisp:
     HandlePragmaMSVtorDisp();
+    return nullptr;
+  case tok::annot_pragma_enum:
+    HandlePragmaEnum();
     return nullptr;
   case tok::annot_pragma_export:
     HandlePragmaExport();
