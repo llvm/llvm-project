@@ -10,12 +10,15 @@
 //
 //===----------------------------------------------------------------------===//
 #include "tsan_report.h"
-#include "tsan_platform.h"
-#include "tsan_rtl.h"
+
 #include "sanitizer_common/sanitizer_file.h"
 #include "sanitizer_common/sanitizer_placement_new.h"
 #include "sanitizer_common/sanitizer_report_decorator.h"
+#include "sanitizer_common/sanitizer_report_receiver.h"
+#include "sanitizer_common/sanitizer_stackdepot.h"
 #include "sanitizer_common/sanitizer_stacktrace_printer.h"
+#include "tsan_platform.h"
+#include "tsan_rtl.h"
 
 namespace __tsan {
 
@@ -267,7 +270,85 @@ static const SymbolizedStack *SkipTsanInternalFrames(SymbolizedStack *frames) {
   return frames;  // Fallback to the top frame.
 }
 
+static void NotifyStack(ReportNotifier& notifier, const StackTrace& trace,
+                        ReportStackKind kind, const char* desc) {
+  if (!trace.trace || !trace.size)
+    return;
+  // TSan stores traces outermost-first; ReportReceiver expects innermost-first.
+  VarSizeStackTrace reversed;
+  reversed.Init(trace.trace, trace.size);
+  reversed.ReverseOrder();
+  notifier.NotifyStack(reversed, kind, desc);
+}
+
+// Mirrors the stacks and addresses printed by PrintReport to the receiver.
+static void NotifyFromReportDesc(const ReportDesc* rep) {
+  ReportNotifier notifier("ThreadSanitizer", ReportTypeDescription(rep->typ));
+  if (!notifier)
+    return;
+  if (rep->typ == ReportTypeDeadlock) {
+    const bool second_stack = flags()->second_deadlock_stack;
+    for (uptr i = 0; i < rep->mutexes.Size(); i++) {
+      NotifyStack(notifier,
+                  rep->added_stacks[second_stack ? 2 * i : i].stack_trace,
+                  kReportStackOther, "Mutex acquired");
+      if (second_stack)
+        NotifyStack(notifier, rep->added_stacks[2 * i + 1].stack_trace,
+                    kReportStackOther, "Mutex previously acquired");
+    }
+  } else {
+    for (uptr i = 0; i < rep->added_stacks.Size(); i++)
+      NotifyStack(notifier, rep->added_stacks[i].stack_trace, kReportStackOther,
+                  nullptr);
+  }
+
+  for (uptr i = 0; i < rep->mops.Size(); i++) {
+    const ReportMop* mop = rep->mops[i];
+    const bool first = i == 0;
+    if (first)
+      notifier.NotifyAddress(mop->addr, mop->size, kReportAddressFault);
+    NotifyStack(notifier, mop->stack_trace, kReportStackOther,
+                mop->external_tag == kExternalTagNone
+                    ? MopDesc(first, mop->write, mop->atomic)
+                    : ExternalMopDesc(first, mop->write));
+  }
+
+  if (rep->sleep)
+    NotifyStack(notifier, StackDepotGet(rep->sleep_stack_id), kReportStackOther,
+                "As if synchronized via sleep");
+
+  for (uptr i = 0; i < rep->locs.Size(); i++) {
+    const ReportLocation* loc = rep->locs[i];
+    if (loc->type == ReportLocationHeap) {
+      notifier.NotifyAddress(loc->heap_chunk_start, loc->heap_chunk_size,
+                             kReportAddressAllocation);
+      NotifyStack(notifier, StackDepotGet(loc->stack_id),
+                  kReportStackAllocation, "Heap block allocated");
+    } else if (loc->type == ReportLocationFD) {
+      NotifyStack(notifier, StackDepotGet(loc->stack_id), kReportStackOther,
+                  loc->fd_closed ? "File descriptor destroyed"
+                                 : "File descriptor created");
+    }
+  }
+
+  if (rep->typ != ReportTypeDeadlock) {
+    for (uptr i = 0; i < rep->mutexes.Size(); i++)
+      NotifyStack(notifier, StackDepotGet(rep->mutexes[i]->stack_id),
+                  kReportStackOther, "Mutex created");
+  }
+
+  for (uptr i = 0; i < rep->threads.Size(); i++) {
+    const ReportThread* rt = rep->threads[i];
+    if (rt->id == kMainTid || rt->thread_type == ThreadType::Worker)
+      continue;
+    NotifyStack(notifier, StackDepotGet(rt->stack_id), kReportStackOther,
+                "Thread created");
+  }
+}
+
 void PrintReport(const ReportDesc *rep) {
+  NotifyFromReportDesc(rep);
+
   Decorator d;
   Printf("==================\n");
   const char *rep_typ_str = ReportTypeString(rep->typ, rep->tag);
