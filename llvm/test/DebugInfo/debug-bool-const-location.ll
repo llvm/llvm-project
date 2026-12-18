@@ -1,4 +1,5 @@
 ; REQUIRES: object-emission
+; XFAIL: padded-dwarf-in-goff
 ; RUN: %llc_dwarf %s -filetype=obj -o - | llvm-dwarfdump - | FileCheck %s
 
 ; CHECK: {{.*}} DW_TAG_variable

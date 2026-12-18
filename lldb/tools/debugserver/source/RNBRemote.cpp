@@ -257,8 +257,8 @@ RNBRemote::RNBRemote()
     : m_ctx(), m_comm(), m_arch(), m_continue_thread(-1), m_thread(-1),
       m_mutex(), m_dispatch_queue_offsets(),
       m_dispatch_queue_offsets_addr(INVALID_NUB_ADDRESS), m_recent_reads(),
-      m_short_reads(), m_qSymbol_index(UINT32_MAX), m_packets_recvd(0),
-      m_packets(), m_rx_packets(), m_rx_partial_data(), m_rx_pthread(0),
+      m_qSymbol_index(UINT32_MAX), m_packets_recvd(0), m_packets(),
+      m_rx_packets(), m_rx_partial_data(), m_rx_pthread(0),
       m_max_payload_size(DEFAULT_GDB_REMOTE_PROTOCOL_BUFSIZE - 4),
       m_extended_mode(false), m_noack_mode(false),
       m_thread_suffix_supported(false), m_list_threads_in_stop_reply(false),
@@ -2754,13 +2754,6 @@ static_assert(k_expedite_stack_arg_size <= k_expedite_stack_window,
 static const size_t k_recent_reads_count = 16;
 static const nub_size_t k_recent_read_max_size = 512;
 
-// Reads of at most k_short_read_max_size bytes (pointers, such as each
-// thread's Swift task pointer) are re-read at every stop and sent in the stop
-// reply.  Up to k_short_reads_per_thread per thread are kept.
-static const nub_size_t k_short_read_max_size = 8;
-static const size_t k_short_reads_per_thread = 1;
-static const size_t k_short_reads_min_count = 16;
-
 // Heuristic to decide whether frame 0's $fp looks like a valid frame pointer.
 static bool FrameZeroFPLooksValid(nub_process_t pid, nub_thread_t tid,
                                   uint64_t sp, uint64_t fp,
@@ -2823,13 +2816,6 @@ void RNBRemote::RecordRecentRead(nub_addr_t addr, nub_size_t size) {
   if (size == 0 || size > k_recent_read_max_size)
     return;
 
-  if (size <= k_short_read_max_size) {
-    RecordShortRead(addr, size);
-    // Keep short reads out of the ring of recent reads, so that they do not
-    // push out the larger ranges that jThreadsInfo expedites.
-    return;
-  }
-
   auto entry = std::make_pair(addr, size);
   auto pos = std::find(m_recent_reads.begin(), m_recent_reads.end(), entry);
   if (pos != m_recent_reads.end())
@@ -2838,23 +2824,6 @@ void RNBRemote::RecordRecentRead(nub_addr_t addr, nub_size_t size) {
 
   while (m_recent_reads.size() > k_recent_reads_count)
     m_recent_reads.pop_front();
-}
-
-void RNBRemote::RecordShortRead(nub_addr_t addr, nub_size_t size) {
-  auto entry = std::make_pair(addr, size);
-  auto pos = std::find(m_short_reads.begin(), m_short_reads.end(), entry);
-  if (pos != m_short_reads.end())
-    m_short_reads.erase(pos);
-  m_short_reads.push_back(entry);
-  TrimShortReads();
-}
-
-void RNBRemote::TrimShortReads() {
-  const size_t max_count = std::max<size_t>(
-      k_short_reads_min_count,
-      k_short_reads_per_thread * DNBProcessGetNumThreads(m_ctx.ProcessID()));
-  while (m_short_reads.size() > max_count)
-    m_short_reads.pop_front();
 }
 
 rnb_err_t RNBRemote::SendStopReplyPacketForThread(nub_thread_t tid) {
@@ -2876,7 +2845,6 @@ rnb_err_t RNBRemote::SendStopReplyPacketForThread(nub_thread_t tid) {
       m_dispatch_queue_offsets_addr = INVALID_NUB_ADDRESS;
       m_dispatch_queue_offsets.Clear();
       m_recent_reads.clear();
-      m_short_reads.clear();
     }
 
     std::ostringstream ostrm;
@@ -3109,12 +3077,6 @@ rnb_err_t RNBRemote::SendStopReplyPacketForThread(nub_thread_t tid) {
     std::vector<ExpeditedMemory> stack_chunks;
     ReadStackMemory(pid, tid, stack_chunks, 2);
     AppendExpeditedMemoryToStopReply(stack_chunks, ostrm);
-
-    TrimShortReads();
-    std::vector<ExpeditedMemory> short_read_chunks;
-    for (const auto &[addr, size] : m_short_reads)
-      AppendExpeditedMemory(pid, addr, size, short_read_chunks);
-    AppendExpeditedMemoryToStopReply(short_read_chunks, ostrm);
 
     std::vector<uint64_t> added_binaries;
     JSONGenerator::ObjectSP detailed_binary_infos;
@@ -3810,7 +3772,6 @@ rnb_err_t RNBRemote::HandlePacket_qSupported(const char *p) {
   // The stopped thread's frame 0 stack memory is expedited in jThreadsInfo.
   reply << "ExpediteStack+;";
   reply << "ExpediteRecentReads+;";
-  reply << "ExpediteShortReads+;";
   return SendPacket(reply.str().c_str());
 }
 

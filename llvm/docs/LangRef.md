@@ -1647,10 +1647,12 @@ Currently, only the following parameter attributes are defined:
 (attr_nonnull)=
 
 `nonnull`
-:   This indicates that the parameter or return pointer is not null. This
-    attribute may only be applied to pointer-typed parameters. This is not
-    checked or enforced by LLVM; if the parameter or return pointer is null,
-    {ref}`poison value <poisonvalues>` is returned or passed instead.
+:   This indicates that the parameter or return pointer (or vector of pointers)
+    is not null. This attribute may only be applied to pointer or vector of
+    pointer parameters and return values. This is not checked or enforced by
+    LLVM; if the parameter or return pointer is null,
+    {ref}`poison value <poisonvalues>` is returned or passed instead. If applied
+    to a vector of pointers, the attribute applies lane-wise.
     The `nonnull` attribute only refers to the address bits of the pointers.
     If all the address bits are zero, the result will be a poison value, even
     if the pointer has non-zero non-address bits or non-zero external state.
@@ -2515,8 +2517,7 @@ define void @f() "no-sse" { ... }
     still respected (as they would be if they remained on a function declaration
     in this module). This attribute does *not* control inlining or outlining.
     Add the `noinline` and `nooutline` attributes as well in cases where
-    inlining and outlining should additionally be disabled. The `optnone`
-    attribute implies `noipa`.
+    inlining and outlining should additionally be disabled.
 
 `nomerge`
 :   This attribute indicates that calls to this function should never be merged
@@ -2641,9 +2642,9 @@ fn -> other_fn -> other_fn ; fn is norecurse
 
 `optnone`
 :   This function attribute indicates that most optimization passes will skip
-    this function. This attribute implies `noipa`, so interprocedural
-    analysis will not inspect this function's definition, and interprocedural
-    passes will not rewrite its signature.
+    this function, with the exception of interprocedural optimization passes.
+    Interprocedural passes may still analyze this function, transform its body,
+    and refine its attributes, but they will not rewrite its signature.
     Code generation defaults to the "fast" instruction selector.
     This attribute is incompatible with the `minsize`, `optsize`, and
     `optdebug` attributes.

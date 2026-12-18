@@ -3,6 +3,7 @@
 ;   blow llc up and produces something reasonable.
 ;
 
+; XFAIL: padded-dwarf-in-goff
 ; RUN: %llc_dwarf %s -o %t -filetype=obj -O0
 ; RUN: llvm-dwarfdump -debug-info %t | FileCheck %s
 
