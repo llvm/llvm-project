@@ -136,11 +136,6 @@ template <class T>
 concept ReqCall = requires(const T &t) { no_viable_alias(t); };
 #endif
 
-// Return-type enable_if_t overloads invoked across distinct wrappers (GH#38701).
-template <int I, class T> struct Wrapped {};
-template <class T> std::enable_if_t<IsInt<T>::value, int> dispatch(T);
-template <class T> std::enable_if_t<!IsInt<T>::value, int> dispatch(T);
-
 void test() {
   Lit ch('a');
   auto ident = ch | (ch >> ch);
@@ -173,15 +168,33 @@ void test() {
 #if __cplusplus >= 202002L
   static_assert(!ReqCall<Expr>);
 #endif
-
-  (void)(dispatch(Wrapped<0, Expr>{}) + dispatch(Wrapped<1, Expr>{}));
 }
 } // namespace combinator_dag
 
+// Return-type enable_if_t overloads invoked across distinct wrappers.
+namespace GH38701 {
+template <class...> struct Tuple {};
+template <int N> struct Nest {
+  using Prev = typename Nest<N - 1>::type;
+  using type = Tuple<Prev, Prev, Prev, Prev>;
+};
+template <> struct Nest<0> {
+  using type = int;
+};
+template <int I, class T> struct Wrapped {};
+template <class T> std::enable_if_t<IsInt<T>::value, int> dispatch(T);
+template <class T> std::enable_if_t<!IsInt<T>::value, int> dispatch(T);
+
+int test() {
+  using Big = typename Nest<10>::type;
+  return dispatch(Wrapped<0, Big>{}) + dispatch(Wrapped<1, Big>{});
+}
+} // namespace GH38701
+
 // Default template arguments that repeat T (e.g. subrange<I, S = I>, policy
 // wrappers, or container allocators/comparators) also form a canonical type DAG
-// once PrintAsCanonical expands them (GH#235703).
-namespace default_arg_dag {
+// once PrintAsCanonical expands them.
+namespace GH235703 {
 template <class T, class U = T> struct Node {};
 
 template <int N> struct Nest {
@@ -201,10 +214,9 @@ int accept_typename(T);
 int accept_typename(...);
 
 int test() {
-  return default_arg_dag::accept_alias(Deep{}) +
-         default_arg_dag::accept_typename(Deep{});
+  return GH235703::accept_alias(Deep{}) + GH235703::accept_typename(Deep{});
 }
-} // namespace default_arg_dag
+} // namespace GH235703
 
 // When a diagnostic is actually emitted, the deferred condition is narrowed to
 // the failing conjunction term and printed with canonicalized, expanded

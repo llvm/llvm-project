@@ -3659,27 +3659,30 @@ Expr *Sema::findFailedBooleanCondition(Expr *Cond) {
   SmallVector<Expr *, 4> Terms;
   collectConjunctionTerms(Cond, Terms);
 
+  // With a single term there is nothing to narrow, so skip re-evaluating it.
+  if (Terms.size() == 1)
+    return Cond->IgnoreParenImpCasts();
+
   // Determine which term failed.
   Expr *FailedCond = nullptr;
-  if (Terms.size() > 1) {
-    for (Expr *Term : Terms) {
-      Expr *TermAsWritten = Term->IgnoreParenImpCasts();
+  for (Expr *Term : Terms) {
+    Expr *TermAsWritten = Term->IgnoreParenImpCasts();
 
-      // Literals are uninteresting.
-      if (isa<CXXBoolLiteralExpr>(TermAsWritten) ||
-          isa<IntegerLiteral>(TermAsWritten))
-        continue;
+    // Literals are uninteresting.
+    if (isa<CXXBoolLiteralExpr>(TermAsWritten) ||
+        isa<IntegerLiteral>(TermAsWritten))
+      continue;
 
-      // The initialization of the parameter from the argument is
-      // a constant-evaluated context.
-      EnterExpressionEvaluationContext ConstantEvaluated(
-          *this, Sema::ExpressionEvaluationContext::ConstantEvaluated);
+    // The initialization of the parameter from the argument is
+    // a constant-evaluated context.
+    EnterExpressionEvaluationContext ConstantEvaluated(
+      *this, Sema::ExpressionEvaluationContext::ConstantEvaluated);
 
-      bool Succeeded;
-      if (Term->EvaluateAsBooleanCondition(Succeeded, Context) && !Succeeded) {
-        FailedCond = TermAsWritten;
-        break;
-      }
+    bool Succeeded;
+    if (Term->EvaluateAsBooleanCondition(Succeeded, Context) &&
+        !Succeeded) {
+      FailedCond = TermAsWritten;
+      break;
     }
   }
   if (!FailedCond)

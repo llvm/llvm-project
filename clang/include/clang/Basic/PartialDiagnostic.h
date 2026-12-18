@@ -195,15 +195,6 @@ public:
            "Not a raw arg");
     return DiagStorage->DiagArgumentsVal[I];
   }
-
-  /// Retrieve the string argument at the given index.
-  StringRef getStringArg(unsigned I) {
-    assert(DiagStorage && "No diagnostic storage?");
-    assert(I < DiagStorage->NumDiagArgs && "Not enough diagnostic args");
-    assert(DiagStorage->DiagArgumentsKind[I]
-             == DiagnosticsEngine::ak_std_string && "Not a string arg");
-    return DiagStorage->DiagArgumentsStr[I];
-  }
 };
 
 inline const DiagnosticBuilder &operator<<(const DiagnosticBuilder &DB,

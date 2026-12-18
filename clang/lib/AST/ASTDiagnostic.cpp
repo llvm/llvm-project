@@ -375,7 +375,7 @@ public:
   }
 
 private:
-  const PrintingPolicy Policy;
+  const PrintingPolicy &Policy;
 };
 } // namespace
 
@@ -551,7 +551,7 @@ void clang::FormatASTNodeDiagnosticArgument(
       const Expr *E = reinterpret_cast<Expr *>(Val);
       assert(E && "Received null Expr!");
       // `%q` prints a failed boolean requirement expression with canonicalized
-      // and expanded template arguments (matching Sema::getPrintingPolicy()).
+      // and expanded template arguments.
       if (Modifier == "q" && Argument.empty()) {
         PrintingPolicy Policy = Context.getPrintingPolicy();
         Policy.PrintAsCanonical = true;
