@@ -100,8 +100,8 @@ struct DeferredStructTypeInfo {
   SmallVector<spirv::StructType::StructDecorationInfo, 0> structDecorationsInfo;
 };
 
-/// Types that depend on OpTypeForwardPointer before it's OpTypePointer
-/// declaration.
+/// Types that depend on OpTypeForwardPointer before the corresponding
+/// OpTypePointer declaration.
 ///
 /// OpTypeForwardPointer can only be used while declaring recursively
 /// typed structs. These recursive types are covered by
@@ -113,14 +113,15 @@ struct DeferredStructTypeInfo {
 /// OpName %required_struct "some_struct_name"
 /// OpTypeForwardPointer %ptr Generic
 /// %required_struct = OpTypeStruct %ptr
-/// %problematic_dependant_array = OpTypeRuntimeArray %ptr
+/// %problematic_dependent_array = OpTypeRuntimeArray %ptr
 /// %ptr = OpTypePointer Generic %required_struct
-/// %easy_dependant_array = OpTypeRuntimeArray %ptr   ; easy as we now know ptr
+/// %easy_dependent_array = OpTypeRuntimeArray %ptr   ; easy as we now know ptr
 ///
-/// Types that depend on OpTypeForwardPointer before it's OpTypePointer
-/// declaration (`%problamatic_dependant_array` in the example) cannot be
+/// Types that depend on OpTypeForwardPointer before the corresponding
+/// OpTypePointer declaration (`%problematic_dependent_array` in the example)
+/// cannot be
 /// constructed when the Deserializer encounters them. Instead we store the type
-/// instruction and deffer evaluating it until after the OpTypePointer
+/// instruction and defer evaluating it until after the OpTypePointer
 /// declaration.
 struct DeferredTypeInfo {
   spirv::Opcode opCode;

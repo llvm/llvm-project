@@ -1184,8 +1184,8 @@ bool spirv::Deserializer::isUnresolvedTypeReference(uint32_t id) {
 
 void spirv::Deserializer::deferTypeInstruction(spirv::Opcode opcode,
                                                ArrayRef<uint32_t> operands) {
-  // If this call was triggered by a deferred instruction don't re-add it to the
-  // list
+  // If this call was triggered by a deferred instruction, don't re-add it to
+  // the list.
   if (resolvingDeferredTypes)
     return;
 

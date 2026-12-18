@@ -1,12 +1,12 @@
 ; REQUIRES: spirv-tools
 ; RUN: spirv-as --target-env spv1.3 %s -o - | mlir-translate --deserialize-spirv - -o - | FileCheck %s
 
-; Test the ability of the deserializer to deal with forward pointers used by other, not struct, types.
+; Test the ability of the deserializer to deal with forward pointers used by non-struct types.
 ;
-; Forward pointers are used to represent self referential structs e.g. `struct A { A* self }`.
-; Their use is heavily restricted, an OpTypeForwardPointer must have a corresponding OpTypePointer that points to a struct.
-; If a struct has an unresolved member(s) they must be later defined by an OpTypePointer that points to an OpTypeStruct.
-; SPIR-V with a self referential stuct will typically look like this:
+; Forward pointers are used to represent self-referential structs, e.g., `struct A { A* self }`.
+; Their use is heavily restricted: an OpTypeForwardPointer must have a corresponding OpTypePointer that points to a struct.
+; If a struct has unresolved members, they must be later defined by an OpTypePointer that points to an OpTypeStruct.
+; SPIR-V with a self-referential struct will typically look like this:
 ; ```
 ;              OpTypeForwardPointer %2 PhysicalStorageBuffer    ; declare forward ptr
 ;        ...                                                    ; (remember this ... for later)
@@ -15,7 +15,7 @@
 ;         %4 = OpTypePointer PhysicalStorageBuffer %3           ; resolve the pointer definition
 ; ```
 ; The issue arises with instructions in the `...` regions.
-; It is valid spir-v for other types, e.g. an array, to use the forward pointer in the `...` regions.
+; It is valid SPIR-V for other types, e.g., an array, to use the forward pointer in the `...` regions.
 ; These types pose an additional challenge to the deserializer as they reference a pointer that has not been declared yet.
 
 ; CHECK-DAG: spirv.GlobalVariable @array_var {{.*}}spirv.array<4 x
@@ -23,11 +23,6 @@
 ; CHECK-DAG: spirv.GlobalVariable @forward_chain_var {{.*}}PhysicalStorageBuffer
 ; CHECK-DAG: spirv.func @main{{.*}}PhysicalStorageBuffer
 
-; SPIR-V
-; Version: 1.3
-; Generator: GitHub Copilot CLI
-; Bound: 21
-; Schema: 0
                OpCapability Shader
                OpCapability PhysicalStorageBufferAddresses
                OpExtension "SPV_KHR_physical_storage_buffer"
