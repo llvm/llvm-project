@@ -4611,7 +4611,8 @@ public:
           },
           /*FromParent=*/true);
       if ((isOpenMPTaskingDirective(DKind) ||
-           isTargetDataTaskRegion(DKind, SemaRef)) &&
+           (SemaRef.getLangOpts().OpenMP >= 60 &&
+            isOpenMPTargetDataTaskRegion(DKind))) &&
           DVar.CKind == OMPC_reduction) {
         ErrorFound = true;
         SemaRef.Diag(ELoc, diag::err_omp_reduction_in_task);
@@ -4711,7 +4712,8 @@ public:
           },
           /*FromParent=*/true);
       if ((isOpenMPTaskingDirective(DKind) ||
-           isTargetDataTaskRegion(DKind, SemaRef)) &&
+           (SemaRef.getLangOpts().OpenMP >= 60 &&
+            isOpenMPTargetDataTaskRegion(DKind))) &&
           DVar.CKind == OMPC_reduction) {
         ErrorFound = true;
         SemaRef.Diag(ELoc, diag::err_omp_reduction_in_task);
@@ -5482,6 +5484,9 @@ static bool checkNestingOfRegions(Sema &SemaRef, const DSAStackTy *Stack,
       getLeafOrCompositeConstructs(ParentRegion, LeafOrComposite);
   OpenMPDirectiveKind EnclosingConstruct = ParentLOC.back();
   llvm::omp::Version OMPVersion = SemaRef.getLangOpts().getOpenMPVersion();
+  // From OpenMP 6.0, the block of a 'target data' runs in a task.
+  const bool IsTargetDataTask =
+      OMPVersion >= 60 && isOpenMPTargetDataTaskRegion(ParentRegion);
 
   if (OMPVersion >= 50 && Stack->isEnclosingOrderConcurrent() &&
       !isOpenMPOrderConcurrentNestableDirective(CurrentRegion,
@@ -5590,7 +5595,7 @@ static bool checkNestingOfRegions(Sema &SemaRef, const DSAStackTy *Stack,
     // atomic, task, or taskloop region.
     NestingProhibited = isOpenMPWorksharingDirective(ParentRegion) ||
                         isOpenMPGenericLoopDirective(ParentRegion) ||
-                        isTargetDataTaskRegion(ParentRegion, SemaRef) ||
+                        IsTargetDataTask ||
                         isOpenMPTaskingDirective(ParentRegion);
   } else if (CurrentRegion == OMPD_critical && CurrentName.getName()) {
     // OpenMP [2.16, Nesting of Regions]
@@ -5627,8 +5632,7 @@ static bool checkNestingOfRegions(Sema &SemaRef, const DSAStackTy *Stack,
     NestingProhibited =
         isOpenMPWorksharingDirective(ParentRegion) ||
         isOpenMPGenericLoopDirective(ParentRegion) ||
-        isOpenMPTaskingDirective(ParentRegion) ||
-        isTargetDataTaskRegion(ParentRegion, SemaRef) ||
+        isOpenMPTaskingDirective(ParentRegion) || IsTargetDataTask ||
         llvm::is_contained(
             {OMPD_masked, OMPD_master, OMPD_critical, OMPD_ordered_blockassoc},
             EnclosingConstruct);
@@ -5642,8 +5646,7 @@ static bool checkNestingOfRegions(Sema &SemaRef, const DSAStackTy *Stack,
     NestingProhibited =
         isOpenMPWorksharingDirective(ParentRegion) ||
         isOpenMPGenericLoopDirective(ParentRegion) ||
-        isOpenMPTaskingDirective(ParentRegion) ||
-        isTargetDataTaskRegion(ParentRegion, SemaRef) ||
+        isOpenMPTaskingDirective(ParentRegion) || IsTargetDataTask ||
         llvm::is_contained(
             {OMPD_masked, OMPD_master, OMPD_critical, OMPD_ordered_blockassoc},
             EnclosingConstruct);
