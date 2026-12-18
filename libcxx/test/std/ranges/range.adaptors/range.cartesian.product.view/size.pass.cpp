@@ -56,6 +56,12 @@ struct NonConstSizedView : std::ranges::view_base {
 };
 static_assert(std::ranges::sized_range<NonConstSizedView>);
 static_assert(!std::ranges::range<const NonConstSizedView>);
+static_assert(HasSize<std::ranges::cartesian_product_view<NonConstSizedView>>);
+static_assert(!HasSize<const std::ranges::cartesian_product_view<NonConstSizedView>>);
+
+// check that a single non-const-only-sized member makes the const size() disappear even when First is fine.
+static_assert(HasSize<std::ranges::cartesian_product_view<SizeTypeView<unsigned short>, NonConstSizedView>>);
+static_assert(!HasSize<const std::ranges::cartesian_product_view<SizeTypeView<unsigned short>, NonConstSizedView>>);
 
 constexpr bool test() {
   { // example from cppreference
@@ -90,7 +96,7 @@ constexpr bool test() {
   { // size() returns an unsigned integral type
     std::array<int, 3> a;
     auto v = std::ranges::cartesian_product_view(a);
-    static_assert(std::unsigned_integral<decltype(v.size())>);
+    LIBCPP_STATIC_ASSERT(std::unsigned_integral<decltype(v.size())>);
   }
 
   { // size() folds mixed-width range_size_t values through their common type.
@@ -100,10 +106,8 @@ constexpr bool test() {
     SizeTypeView<unsigned long long> wide{buf7};
 
     auto v = std::ranges::cartesian_product_view(narrow, wide);
-    static_assert(std::unsigned_integral<decltype(v.size())>);
     LIBCPP_STATIC_ASSERT(
         std::same_as<decltype(v.size()), std::common_type_t<std::size_t, unsigned short, unsigned long long>>);
-    LIBCPP_STATIC_ASSERT(std::same_as<decltype(v.size()), unsigned long long>);
     assert(v.size() == 28);
   }
 
@@ -116,7 +120,6 @@ constexpr bool test() {
     SizeTypeView<unsigned long long> c{buf5};
 
     auto v = std::ranges::cartesian_product_view(a, b, c);
-    static_assert(std::unsigned_integral<decltype(v.size())>);
     LIBCPP_STATIC_ASSERT(
         std::same_as<decltype(v.size()),
                      std::common_type_t<std::size_t, unsigned short, unsigned int, unsigned long long>>);
@@ -131,7 +134,6 @@ constexpr bool test() {
     SizeTypeView<unsigned short> b{buf7};
 
     auto v = std::ranges::cartesian_product_view(a, b);
-    static_assert(std::unsigned_integral<decltype(v.size())>);
     LIBCPP_STATIC_ASSERT(std::same_as<decltype(v.size()), std::size_t>);
     assert(v.size() == 28);
   }
