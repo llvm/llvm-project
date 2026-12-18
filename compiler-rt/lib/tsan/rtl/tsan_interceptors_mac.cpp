@@ -431,6 +431,18 @@ TSAN_INTERCEPTOR(void, xpc_connection_send_message_with_reply,
   Block_release(new_handler);
 }
 
+TSAN_INTERCEPTOR(void, xpc_connection_activate, xpc_connection_t connection) {
+  SCOPED_TSAN_INTERCEPTOR(xpc_connection_activate, connection);
+  Release(thr, pc, (uptr)connection);
+  REAL(xpc_connection_activate)(connection);
+}
+
+TSAN_INTERCEPTOR(void, xpc_connection_resume, xpc_connection_t connection) {
+  SCOPED_TSAN_INTERCEPTOR(xpc_connection_resume, connection);
+  Release(thr, pc, (uptr)connection);
+  REAL(xpc_connection_resume)(connection);
+}
+
 TSAN_INTERCEPTOR(void, xpc_connection_cancel, xpc_connection_t connection) {
   SCOPED_TSAN_INTERCEPTOR(xpc_connection_cancel, connection);
   Release(thr, pc, (uptr)connection);
