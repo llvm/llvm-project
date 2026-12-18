@@ -302,7 +302,7 @@ bool IRForTarget::CreateResultVariable(llvm::Function &llvm_function) {
         m_decl_map->GetTypeSystem()->GetType(result_var->getType()));
   }
 
-  lldb::TargetSP target_sp = m_symbol_resolver.getPrimaryContext().target_sp;
+  lldb::TargetSP target_sp = m_symbol_resolver.GetPrimaryContext().target_sp;
   auto bit_size_or_err = m_result_type.GetBitSize(target_sp.get());
   if (!bit_size_or_err) {
     lldb_private::StreamString type_desc_stream;
@@ -1048,7 +1048,7 @@ bool IRForTarget::MaybeHandleVariable(Value *llvm_value_ptr) {
       value_type = global_variable->getType();
     }
 
-    auto *target = m_symbol_resolver.getPrimaryContext().target_sp.get();
+    auto *target = m_symbol_resolver.GetPrimaryContext().target_sp.get();
     std::optional<uint64_t> value_size =
         llvm::expectedToOptional(compiler_type.GetByteSize(target));
     if (!value_size)
