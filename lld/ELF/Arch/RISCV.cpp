@@ -859,6 +859,7 @@ void elf::initSymbolAnchors(Ctx &ctx) {
       if (!sec->shndx)
         continue;
       auto *aux = make<RelaxAux>();
+      aux->origSize = sec->size;
       sec->setRelaxAux(aux);
       if (sec->relocs().size()) {
         aux->relocDeltas = std::make_unique<uint32_t[]>(sec->relocs().size());
@@ -1115,7 +1116,7 @@ static bool relax(Ctx &ctx, int pass, InputSection &sec) {
   // Inform assignAddresses that the size has changed.
   if (!isUInt<32>(delta))
     Err(ctx) << "section size decrease is too large: " << delta;
-  sec.bytesDropped = delta;
+  sec.size = aux.origSize - delta;
   return changed;
 }
 
@@ -1255,7 +1256,7 @@ void RISCV::finalizeRelax(int passes) const {
         continue;
 
       MutableArrayRef<Relocation> rels = sec->relocs();
-      ArrayRef<uint8_t> old = sec->content();
+      ArrayRef<uint8_t> old(sec->content_, aux.origSize);
       size_t newSize = old.size() - aux.relocDeltas[rels.size() - 1];
       size_t writesIdx = 0;
       uint8_t *p = ctx.bAlloc.Allocate<uint8_t>(newSize);
@@ -1263,7 +1264,6 @@ void RISCV::finalizeRelax(int passes) const {
       int64_t delta = 0;
       sec->content_ = p;
       sec->size = newSize;
-      sec->bytesDropped = 0;
 
       // Update section content: remove NOPs for R_RISCV_ALIGN and rewrite
       // instructions for relaxed relocations.

@@ -57,6 +57,8 @@ struct RelaxAux {
   // For relocations[i], the actual type is relocTypes[i].
   std::unique_ptr<RelType[]> relocTypes;
   SmallVector<uint32_t, 0> writes;
+  // The section size before relaxation.
+  uint64_t origSize = 0;
 
   JumpInstrMod jumpInstrMod;
 };
@@ -193,22 +195,7 @@ public:
   void markLive() { partition = 1; }
   void markDead() { partition = 0; }
 
-  // Used by --optimize-bb-jumps and RISC-V linker relaxation temporarily to
-  // indicate the number of bytes which is not counted in the size. This should
-  // be reset to zero after uses.
-  uint32_t bytesDropped = 0;
-
-  void drop_back(unsigned num) {
-    assert(bytesDropped + num < 256);
-    bytesDropped += num;
-  }
-
-  void trim() {
-    if (bytesDropped) {
-      size -= bytesDropped;
-      bytesDropped = 0;
-    }
-  }
+  void drop_back(unsigned num) { size -= num; }
 
   ArrayRef<uint8_t> content() const {
     return ArrayRef<uint8_t>(content_, size);
@@ -445,7 +432,7 @@ public:
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 120, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 112, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {
