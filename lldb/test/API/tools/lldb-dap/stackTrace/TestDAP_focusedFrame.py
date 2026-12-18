@@ -10,6 +10,9 @@ from lldbsuite.test.tools.lldb_dap.types import LaunchArgs
 
 
 class TestDAP_focusedFrame(DAPTestCaseBase):
+    @requireNotLinux(
+        "Does not recognise glibc assertions correctly. https://github.com/llvm/llvm-project/issues/56144"
+    )
     @requireSignals
     def test_stopped_event_focused_frame(self):
         """Test that a stopped event reports the stopped thread's selected
@@ -22,7 +25,11 @@ class TestDAP_focusedFrame(DAPTestCaseBase):
 
         thread_id = self.expect_not_none(stop_event.body.threadId)
         frames = session.stack_trace(thread_id).body.stackFrames
-        check_frame = next(f for f in frames if f.name.startswith("check"))
+        check_frames = [f for f in frames if f.name.startswith("check")]
+        if not check_frames:
+            frame_names = [f.name for f in frames]
+            self.fail(f"expect 'check' in frames {frame_names}")
+        [check_frame] = check_frames
         self.assertNotEqual(check_frame.id, frames[0].id)
         self.assertEqual(stop_event.body.focusedStackFrameId, check_frame.id)
 

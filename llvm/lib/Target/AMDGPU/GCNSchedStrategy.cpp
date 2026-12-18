@@ -245,9 +245,14 @@ GCNSchedStrategy::getGCNTrackerPressure(bool AtTop, SUnit *SU,
   MachineInstr *MI = SU->getInstr();
   if (AtTop)
     return DownwardTracker.bumpDownwardPressure(MI, SRI);
+  GCNRegPressure NewPressure = UpwardTracker.bumpUpwardPressure(*MI);
+#ifdef EXPENSIVE_CHECKS
   GCNUpwardRPTracker TempUpwardTracker(UpwardTracker);
   TempUpwardTracker.recede(*MI);
-  return TempUpwardTracker.getPressure();
+  assert(NewPressure == TempUpwardTracker.getPressure() &&
+         "bumpUpwardPressure disagrees with recede");
+#endif
+  return NewPressure;
 }
 
 void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
