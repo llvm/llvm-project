@@ -374,7 +374,8 @@ static RecurrenceDescriptor getMinMaxRecurrence(PHINode *Phi, Loop *TheLoop,
     return RecurrenceDescriptor(
         Phi->getIncomingValueForBlock(TheLoop->getLoopPreheader()),
         /*Exit=*/nullptr, /*Store=*/nullptr, RK, FastMathFlags(),
-        /*ExactFP=*/nullptr, Phi->getType(), /*IsMultiUse=*/true);
+        /*ExactFP=*/nullptr, Phi->getType(),
+        /*PhiHasUsesOutsideReductionChain=*/true);
   }
 
   // Validate chain entries and collect stores from chain entries and
