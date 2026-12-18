@@ -60,7 +60,7 @@ static bool BPFIRPeepholeImpl(Function &F) {
           continue;
         if (!II->hasOneUser())
           continue;
-        auto *Inst = cast<Instruction>(*II->user_begin());
+        auto *Inst = *II->user_begin();
         LLVM_DEBUG(dbgs() << "Remove:"; I.dump());
         LLVM_DEBUG(dbgs() << "Remove:"; Inst->dump(); dbgs() << '\n');
         Changed = true;

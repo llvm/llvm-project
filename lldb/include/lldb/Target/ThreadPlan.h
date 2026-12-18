@@ -470,14 +470,14 @@ public:
       m_tracer_sp->Log();
   }
 
-  // If the completion of the thread plan stepped out of a function, the return
-  // value of the function might have been captured by the thread plan
-  // (currently only ThreadPlanStepOut does this.) If so, the ReturnValueObject
-  // can be retrieved from here.
-
-  virtual lldb::ValueObjectSP GetReturnValueObject() {
-    return lldb::ValueObjectSP();
-  }
+  /// If the completion of the thread plan stepped out of or called a function,
+  /// the value the function returned, or the error it threw, might have been
+  /// captured by the thread plan. If so, it can be retrieved from here.
+  ///
+  /// \return
+  ///     std::monostate if no value was captured, otherwise the ReturnedValue
+  ///     or ThrownError.
+  virtual ThreadPlanReturnValue GetReturnValue() { return {}; }
 
   // If the thread plan managing the evaluation of a user expression lives
   // longer than the command that instigated the expression (generally because
@@ -631,10 +631,10 @@ protected:
 /// \p file, and of \p addresses, that are in the scope of \p frame. A
 /// line without entries resolves to the nearest following line with
 /// entries. Fails if no address is left.
-llvm::Expected<std::vector<lldb::addr_t>>
+llvm::Expected<std::vector<ProcessAddress>>
 GetStepUntilAddresses(StackFrame &frame, const FileSpec &file,
                       llvm::ArrayRef<uint32_t> lines,
-                      llvm::ArrayRef<lldb::addr_t> requested_addresses);
+                      llvm::ArrayRef<ProcessAddress> requested_addresses);
 
 } // namespace lldb_private
 

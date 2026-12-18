@@ -1,4 +1,5 @@
 void stop() {}
+int fn(int x) { return x; }
 
 int main(int argc, char **argv) {
   int offset = 5;
@@ -25,6 +26,7 @@ int main(int argc, char **argv) {
   void **pp_void1 = pp_void0 + 1;
 
   int *int_null = nullptr;
+  int (*fp)(int) = fn;
 
   stop(); // Set a breakpoint here
   return 0;

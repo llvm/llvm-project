@@ -129,11 +129,15 @@ static cl::opt<bool>
   DisableHVX("mno-hvx", cl::Hidden,
              cl::desc("Disable Hexagon Vector eXtensions"));
 
+static cl::opt<bool> EnableHMX("mhmx",
+                               cl::desc("Enable Hexagon Matrix eXtensions"));
+
 static cl::opt<bool>
     EnableHvxIeeeFp("mhvx-ieee-fp", cl::Hidden,
                     cl::desc("Enable HVX IEEE floating point extensions"));
 static cl::opt<bool> EnableHexagonCabac
   ("mcabac", cl::desc("tbd"), cl::init(false));
+static cl::opt<bool> EnableHLX("mhlx", cl::desc("Enable Hexagon HLX"));
 
 static constexpr StringRef DefaultArch = "hexagonv68";
 
@@ -199,15 +203,18 @@ StringRef Hexagon_MC::selectHexagonCPU(StringRef CPU) {
 
 unsigned llvm::HexagonGetLastSlot() { return HexagonItinerariesV5FU::SLOT3; }
 
+namespace {
+enum {
+  CVI_NONE = 0,
+  CVI_XLANE = 1 << 0,
+  CVI_SHIFT = 1 << 1,
+  CVI_MPY0 = 1 << 2,
+  CVI_MPY1 = 1 << 3,
+  CVI_ZW = 1 << 4
+};
+} // namespace
+
 unsigned llvm::HexagonConvertUnits(unsigned ItinUnits, unsigned *Lanes) {
-  enum {
-    CVI_NONE = 0,
-    CVI_XLANE = 1 << 0,
-    CVI_SHIFT = 1 << 1,
-    CVI_MPY0 = 1 << 2,
-    CVI_MPY1 = 1 << 3,
-    CVI_ZW = 1 << 4
-  };
 
   if (ItinUnits == HexagonItinerariesV62FU::CVI_ALL ||
       ItinUnits == HexagonItinerariesV62FU::CVI_ALL_NOMEM)
@@ -240,6 +247,22 @@ unsigned llvm::HexagonConvertUnits(unsigned ItinUnits, unsigned *Lanes) {
   return (*Lanes = 0, CVI_NONE);
 }
 
+StringRef llvm::HexagonHVXUnitName(unsigned UnitMask) {
+  switch (UnitMask) {
+  case CVI_XLANE:
+    return "xlane";
+  case CVI_SHIFT:
+    return "shift";
+  case CVI_MPY0:
+    return "mpy0";
+  case CVI_MPY1:
+    return "mpy1";
+  case CVI_ZW:
+    return "zw";
+  default:
+    llvm_unreachable("Unknown HVX resource unit");
+  }
+}
 
 namespace llvm {
 namespace HexagonFUnits {
@@ -452,6 +475,9 @@ std::string selectHexagonFS(StringRef CPU, StringRef FS) {
   if (!FS.empty())
     Result.push_back(FS);
 
+  if (EnableHMX)
+    Result.push_back("+hmx");
+
   switch (EnableHVX) {
   case Hexagon::ArchEnum::V5:
   case Hexagon::ArchEnum::V55:
@@ -527,6 +553,8 @@ std::string selectHexagonFS(StringRef CPU, StringRef FS) {
     Result.push_back("+hvx-ieee-fp");
   if (EnableHexagonCabac)
     Result.push_back("+cabac");
+  if (EnableHLX)
+    Result.push_back("+hlx");
 
   return join(Result.begin(), Result.end(), ",");
 }

@@ -2910,14 +2910,16 @@ namespace {
       return ClassesTransitive.insert(RD);
     }
 
-    // Record that 'RD' is being processed, so we don't re-visit this multiple.
-    // Return false if we've already seen this.
+    // Save that `RD` is being processed, so that we don't attempt to re-visit
+    // this multiple times. Returns 'false' if we've already visited this, and
+    // shouldn't do so again.
     bool addClassVisited(CXXRecordDecl *RD) {
       return ClassesVisited.insert(RD).second;
     }
 
-    // Record that 'FnType' is being processed, so we don't re-visit this
-    // multiple. Return false if we've already seen this.
+    // Save that `FnType` is being processed, so that we don't attempt to
+    // re-visit this multiple times. Returns 'false' if we've already visited
+    // this, and shouldn't do so again.
     bool addFunctionTypeVisited(const Type *FnType) {
       return FunctionTypesVisited.insert(FnType).second;
     }
@@ -3292,6 +3294,7 @@ addAssociatedClassesAndNamespaces(AssociatedLookup &Result, QualType Ty) {
     case Type::Vector:
     case Type::ExtVector:
     case Type::ConstantMatrix:
+    case Type::CooperativeMatrix:
     case Type::Complex:
     case Type::BitInt:
       break;
@@ -4852,7 +4855,7 @@ void TypoCorrectionConsumer::addNamespaces(
   // Do not transform this into an iterator-based loop. The loop body can
   // trigger the creation of further types (through lazy deserialization) and
   // invalid iterators into this list.
-  auto &Types = SemaRef.getASTContext().getTypes();
+  auto &Types = SemaRef.getASTContext().getRecordTypes();
   for (unsigned I = 0; I != Types.size(); ++I) {
     const auto *TI = Types[I];
     if (CXXRecordDecl *CD = TI->getAsCXXRecordDecl()) {
@@ -5447,6 +5450,9 @@ std::unique_ptr<TypoCorrectionConsumer> Sema::makeTypoCorrectionConsumer(
     // FIXME: Re-add the ability to skip very unlikely potential corrections.
     for (const auto &I : Context.Idents)
       Consumer->FoundName(I.getKey());
+    // Builtins only get added to the identifier table once used.
+    Context.BuiltinInfo.forEachBuiltinName(
+        getLangOpts(), [&](StringRef Name) { Consumer->FoundName(Name); });
 
     // Walk through identifiers in external identifier sources.
     // FIXME: Re-add the ability to skip very unlikely potential corrections.

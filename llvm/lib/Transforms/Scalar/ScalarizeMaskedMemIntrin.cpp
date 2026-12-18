@@ -28,6 +28,7 @@
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/MemCacheHint.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Type.h"
@@ -112,25 +113,6 @@ static unsigned adjustForEndian(const DataLayout &DL, unsigned VectorWidth,
   return DL.isBigEndian() ? VectorWidth - 1 - Idx : Idx;
 }
 
-static void copyMemCacheHint(Instruction &Dest, const Instruction &Source,
-                             unsigned SourcePtrOperand,
-                             unsigned DestPtrOperand) {
-  MDNode *CacheHint = Source.getMetadata(LLVMContext::MD_mem_cache_hint);
-  // These intrinsics have a single memory operand.
-  if (!CacheHint || CacheHint->getNumOperands() != 2)
-    return;
-
-  auto *OperandNo = mdconst::extract<ConstantInt>(CacheHint->getOperand(0));
-  if (OperandNo->getZExtValue() != SourcePtrOperand)
-    return;
-
-  Metadata *DestOperandNo = ConstantAsMetadata::get(
-      ConstantInt::get(Type::getInt32Ty(Dest.getContext()), DestPtrOperand));
-  Dest.setMetadata(LLVMContext::MD_mem_cache_hint,
-                   MDNode::get(Dest.getContext(),
-                               {DestOperandNo, CacheHint->getOperand(1)}));
-}
-
 static void copyMetadataForMemoryAccess(
     Instruction &Dest, const Instruction &Source, const DataLayout &DL,
     unsigned SourcePtrOperand, unsigned DestPtrOperand, Type *AccessType,
@@ -155,7 +137,8 @@ static void copyMetadataForMemoryAccess(
     AANodes.TBAAStruct = nullptr;
     Dest.setAAMetadata(AANodes);
   }
-  copyMemCacheHint(Dest, Source, SourcePtrOperand, DestPtrOperand);
+  setMemCacheHint(Dest, DestPtrOperand,
+                  getMemCacheHint(Source, SourcePtrOperand));
 }
 
 static void copyMetadataForScalarizedLoad(LoadInst &Dest,
@@ -246,7 +229,7 @@ static void scalarizeMaskedLoad(const DataLayout &DL, bool HasBranchDivergence,
 
   // Adjust alignment for the scalar instruction.
   const Align AdjustedAlignVal =
-      commonAlignment(AlignVal, EltTy->getPrimitiveSizeInBits() / 8);
+      commonAlignment(AlignVal, DL.getTypeStoreSize(EltTy).getFixedValue());
   unsigned VectorWidth = cast<FixedVectorType>(VecType)->getNumElements();
 
   // The result vector
@@ -431,7 +414,7 @@ static void scalarizeMaskedStore(const DataLayout &DL, bool HasBranchDivergence,
 
   // Adjust alignment for the scalar instruction.
   const Align AdjustedAlignVal =
-      commonAlignment(AlignVal, EltTy->getPrimitiveSizeInBits() / 8);
+      commonAlignment(AlignVal, DL.getTypeStoreSize(EltTy).getFixedValue());
   unsigned VectorWidth = cast<FixedVectorType>(VecType)->getNumElements();
 
   if (isConstantIntVector(Mask)) {
@@ -837,7 +820,7 @@ static void scalarizeMaskedExpandLoad(const DataLayout &DL,
 
   // Adjust alignment for the scalar instruction.
   const Align AdjustedAlignment =
-      commonAlignment(Alignment, EltTy->getPrimitiveSizeInBits() / 8);
+      commonAlignment(Alignment, DL.getTypeStoreSize(EltTy).getFixedValue());
 
   // Shorten the way if the mask is a vector of constants.
   // Create a build_vector pattern, with loads/poisons as necessary and then
@@ -977,7 +960,7 @@ static void scalarizeMaskedCompressStore(const DataLayout &DL,
 
   // Adjust alignment for the scalar instruction.
   const Align AdjustedAlignment =
-      commonAlignment(Alignment, EltTy->getPrimitiveSizeInBits() / 8);
+      commonAlignment(Alignment, DL.getTypeStoreSize(EltTy).getFixedValue());
 
   unsigned VectorWidth = VecType->getNumElements();
 

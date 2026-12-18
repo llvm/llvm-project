@@ -12,8 +12,10 @@
 //===----------------------------------------------------------------------===//
 
 #include "CIRABIClassifier.h"
+#include "TargetLowering/LowerModule.h"
 
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
+#include "llvm/TargetParser/Triple.h"
 
 using namespace mlir;
 using namespace mlir::abi;
@@ -26,11 +28,10 @@ public:
   AMDGPUABIClassifier(const mlir::DataLayout &dl, mlir::ModuleOp modOp)
       : CIRABIClassifierCommon(dl, modOp) {}
 
-  mlir::FailureOr<ArgClassification>
-  classifyVAArg(cir::VAArgOp vaArg) override {
-    vaArg->emitOpError()
-        << "not yet implemented in CallConvLowering for AMDGPU";
-    return mlir::failure();
+  /// Each variadic argument is read in place from its own 4-byte slot.
+  mlir::FailureOr<ArgClassification> classifyVAArg(cir::VAArgOp) override {
+    return ArgClassification::getDirect(/*coerced=*/nullptr, /*offset=*/0,
+                                        llvm::Align(4));
   }
 
 protected:
@@ -43,12 +44,26 @@ private:
 
 const llvm::abi::TargetInfo &AMDGPUABIClassifier::getTargetInfo(cir::FuncOp) {
   if (!target) {
-    // HIP passes a generic pointer kernel argument as a global one.
-    auto langOpts = modOp->getAttrOfType<cir::LoweringOptionsAttr>(
-        cir::CIRDialect::getLoweringOptionsAttrName());
-    target = llvm::abi::createAMDGPUTargetInfo(
-        typeMapper.getTypeBuilder(),
-        /*CoerceGenericPtrArgToGlobal=*/langOpts && langOpts.getHip());
+    std::unique_ptr<cir::LowerModule> lowerModule =
+        cir::createLowerModule(modOp);
+    const clang::LangOptions &langOpts = lowerModule->getLangOpts();
+    llvm::abi::AMDGPUABIOptions opts;
+    bool isSPIRV = false;
+    if (lowerModule->hasTarget()) {
+      const clang::TargetInfo &ti = lowerModule->getTarget();
+      isSPIRV = ti.getTriple().isSPIRV();
+      opts.PrivateAddrSpace =
+          ti.getTargetAddressSpace(clang::LangAS::opencl_private);
+      opts.ConstantAddrSpace =
+          ti.getTargetAddressSpace(clang::LangAS::opencl_constant);
+      opts.GenericAddrSpace = ti.getTargetAddressSpace(clang::LangAS::Default);
+    }
+    // A generic pointer kernel argument is passed as a global one in HIP, and
+    // in any device compile for SPIR-V.
+    opts.CoerceGenericPtrArgToGlobal =
+        isSPIRV ? langOpts.isTargetDevice() : langOpts.HIP;
+    target =
+        llvm::abi::createAMDGPUTargetInfo(typeMapper.getTypeBuilder(), opts);
   }
   return *target;
 }
