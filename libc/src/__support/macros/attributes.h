@@ -234,21 +234,27 @@ LIBC_THREAD_MODE_EXTERNAL.
 #define LIBC_HAS_VECTOR_TYPE 0
 #endif
 
-#if __has_attribute(no_sanitize)
 // Disable regular and hardware-supported ASan for functions that may
 // intentionally make out-of-bounds access. Disable TSan as well, as it detects
 // out-of-bounds accesses to heap memory. Disable MSan on Clang, as over-reads
 // past the end of an object may load uninitialized bytes (GCC does not support
 // MSan and rejects "memory" under -Werror=attributes).
+// Embeds LIBC_INLINE so it cannot be combined with LIBC_ALWAYS_INLINE: both
+// Clang and GCC let always_inline override sanitizer-attribute compatibility
+// checks, force-inlining the callee into sanitized callers and stripping
+// no_sanitize. Avoid calling these via [[clang::always_inline]] or from
+// LIBC_FLATTEN callers for the same reason.
+#if __has_attribute(no_sanitize)
 #ifdef LIBC_COMPILER_IS_CLANG
-#define LIBC_NO_SANITIZE_OOB_ACCESS                                            \
+#define LIBC_INLINE_NO_SANITIZE_OOB_ACCESS                                     \
+  LIBC_INLINE                                                                  \
   __attribute__((no_sanitize("address", "hwaddress", "thread", "memory")))
 #else
-#define LIBC_NO_SANITIZE_OOB_ACCESS                                            \
-  __attribute__((no_sanitize("address", "hwaddress", "thread")))
+#define LIBC_INLINE_NO_SANITIZE_OOB_ACCESS                                     \
+  LIBC_INLINE __attribute__((no_sanitize("address", "hwaddress", "thread")))
 #endif // LIBC_COMPILER_IS_CLANG
 #else
-#define LIBC_NO_SANITIZE_OOB_ACCESS
+#define LIBC_INLINE_NO_SANITIZE_OOB_ACCESS LIBC_INLINE
 #endif
 
 #endif // LLVM_LIBC_SRC___SUPPORT_MACROS_ATTRIBUTES_H

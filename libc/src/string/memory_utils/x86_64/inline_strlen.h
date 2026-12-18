@@ -20,12 +20,12 @@ namespace internal::arch_vector {
 // Return a bit-mask with the nth bit set if the nth-byte in block_ptr matches
 // character c.
 template <typename Vector, typename Mask>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static Mask
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static Mask
 compare_and_mask(const Vector *block_ptr, char c);
 
 template <typename Vector, typename Mask,
           Mask (*CompareAndMask)(const Vector *, char)>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static size_t
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static size_t
 string_length_vector(const char *src) {
   uintptr_t misalign_bytes = reinterpret_cast<uintptr_t>(src) % sizeof(Vector);
 
@@ -57,7 +57,7 @@ calculate_find_first_character_return(const unsigned char *src, Mask c_mask,
 
 template <typename Vector, typename Mask,
           Mask (*CompareAndMask)(const Vector *, char)>
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE static const void *
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS static const void *
 find_first_character_vector(const unsigned char *s, unsigned char c, size_t n) {
   // s doesn't have to be dereferenceable if there is nothing to search.
   if (n == 0)
