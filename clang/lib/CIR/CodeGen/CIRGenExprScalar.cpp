@@ -210,7 +210,7 @@ public:
 
   mlir::Value VisitAddrLabelExpr(const AddrLabelExpr *e) {
     auto func = cast<cir::FuncOp>(cgf.curFn);
-    cir::BlockAddrInfoAttr blockInfoAttr =
+    auto blockInfoAttr =
         cir::BlockAddrInfoAttr::get(&cgf.getMLIRContext(), func.getSymName(),
                                     cgf.getLabelAttr(e->getLabel()));
     // GotoSolver collects this cir.block_address op after FlattenCFG to keep

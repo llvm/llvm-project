@@ -831,7 +831,7 @@ CIRGenFunction::getLabelAttr(const clang::LabelDecl *label) const {
     return it->second;
 
   mlir::MLIRContext *ctx = &cgm.getMLIRContext();
-  mlir::StringAttr name = mlir::StringAttr::get(ctx, label->getName());
+  auto name = mlir::StringAttr::get(ctx, label->getName());
   // No identifier contains a '.', so a suffixed name never collides.
   if (unsigned count = labelNameCounts[name]++)
     name =
