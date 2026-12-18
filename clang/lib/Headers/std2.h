@@ -3429,6 +3429,104 @@ public:
 };
 
 ////////////////////////////////////////////////////////////////////////////////
+// interfaces.h
+//
+// The interfaces generic code names to ask what a type can do, after Rust's
+// core traits. An interface can't share its name with one of its methods, so
+// each is an adjective or noun and its method keeps Rust's name.
+//
+//   cloneable      clone()            Clone
+//   equal          eq(), ne()         PartialEq
+//   ordered        cmp(), lt() ...    Ord
+//   hashable       hash()             Hash
+//   display        fmt()              Display
+//   default_value  make()             Default
+//   error          message()          Error
+//
+// Call a method of a known type as `x.cloneable::clone()` and of a template
+// parameter as `impl<T, cloneable>::clone(x)`; the second form also works
+// when T is a built-in type.
+
+// A deep copy.
+interface cloneable {
+  self_type clone(const self^) safe;
+};
+
+// Equality. Floating-point types implement it with `==`, under which a NaN
+// is unequal to itself.
+interface equal {
+  bool eq(const self^, const self_type^ rhs) safe;
+  bool ne(const self^, const self_type^ rhs) safe { return !self.eq(rhs); }
+};
+
+// How one value orders against another.
+enum class ordering : signed char {
+  less = -1,
+  equal = 0,
+  greater = 1,
+};
+
+// A total order. Floating-point types don't implement it, because a NaN has
+// no place in one.
+interface ordered {
+  ordering cmp(const self^, const self_type^ rhs) safe;
+  bool lt(const self^, const self_type^ rhs) safe { return self.cmp(rhs) == ordering::less; }
+  bool le(const self^, const self_type^ rhs) safe { return self.cmp(rhs) != ordering::greater; }
+  bool gt(const self^, const self_type^ rhs) safe { return self.cmp(rhs) == ordering::greater; }
+  bool ge(const self^, const self_type^ rhs) safe { return self.cmp(rhs) != ordering::less; }
+};
+
+// A hash of the value. Values that are equal must hash equally. std2::hash
+// uses it for every key type without a specialization of its own.
+interface hashable {
+  std::size_t hash(const self^) safe;
+};
+
+// The text a person reads for the value, appended to out.
+interface display {
+  void fmt(const self^, string^ out) safe;
+};
+
+// The value a type has when none is given: zero, empty or none.
+interface default_value {
+  static self_type make() safe;
+};
+
+// An error value that can describe itself.
+interface error {
+  string message(const self^) safe;
+};
+
+namespace detail {
+
+// Whether a equals b, and whether a orders before b: through the type's
+// equal or ordered impl when it has one, and with == or < otherwise. The
+// containers and algorithms compare their elements with these, so a type
+// may give either the operator or the impl.
+template<class T>
+inline constexpr bool has_equal_impl = impl<T, equal>;
+template<class T>
+inline constexpr bool has_ordered_impl = impl<T, ordered>;
+
+template<class T>
+bool equal_to(const T^ a, const T^ b) safe {
+  if constexpr (has_equal_impl<T>)
+    return impl<T, equal>::eq(a, b);
+  else
+    return *a == *b;
+}
+
+template<class T>
+bool less_than(const T^ a, const T^ b) safe {
+  if constexpr (has_ordered_impl<T>)
+    return impl<T, ordered>::cmp(a, b) == ordering::less;
+  else
+    return *a < *b;
+}
+
+} // namespace detail
+
+////////////////////////////////////////////////////////////////////////////////
 // vector.h
 
 
@@ -3566,7 +3664,7 @@ public:
   bool operator==(self const^, vector const^ rhs) safe {
     if (self.size() != rhs.size()) return false;
     for (size_type i = 0; i < self.size(); ++i)
-      if (!(self[i] == (*rhs)[i])) return false;
+      if (!detail::equal_to<T>(^const self[i], ^const (*rhs)[i])) return false;
     return true;
   }
 
@@ -3575,8 +3673,8 @@ public:
   bool operator<(self const^, vector const^ rhs) safe {
     size_type n = self.size() < rhs.size() ? self.size() : rhs.size();
     for (size_type i = 0; i < n; ++i) {
-      if (self[i] < (*rhs)[i]) return true;
-      if ((*rhs)[i] < self[i]) return false;
+      if (detail::less_than<T>(^const self[i], ^const (*rhs)[i])) return true;
+      if (detail::less_than<T>(^const (*rhs)[i], ^const self[i])) return false;
     }
     return self.size() < rhs.size();
   }
@@ -3619,7 +3717,7 @@ public:
   // Whether an element equals value.
   bool contains(const self^, const T^ value) safe {
     for (size_type i = 0; i < self.size(); ++i)
-      if (self[i] == *value) return true;
+      if (detail::equal_to<T>(^const self[i], value)) return true;
     return false;
   }
 
@@ -3768,7 +3866,7 @@ public:
     self->size_ = 0;
     size_type kept = 1;
     for (size_type i = 1; i < old; ++i) {
-      unsafe { bool repeat = self->p_[i] == self->p_[kept - 1]; }
+      unsafe { bool repeat = detail::equal_to<T>(^const self->p_[i], ^const self->p_[kept - 1]); }
       if (repeat) {
         unsafe { auto t = __rel_read(self->p_ + i); }
         drp t;
@@ -4196,7 +4294,7 @@ void reverse([T; dyn]^ s) noexcept safe {
 template<class T>
 void sort([T; dyn]^ s) safe {
   std::size_t n = (*s)~length;
-  auto less = [](const T^ a, const T^ b) safe { return *a < *b; };
+  auto less = [](const T^ a, const T^ b) safe { return detail::less_than<T>(a, b); };
   unsafe { detail::heap_sort((*s)~as_pointer, n, ^less); }
 }
 
@@ -4240,7 +4338,7 @@ template<class T>
 optional<std::size_t> find(const [T; dyn]^ s, const T^ value) safe {
   std::size_t n = (*s)~length;
   for (std::size_t i = 0; i < n; ++i)
-    if (s[i] == *value) return .some(i);
+    if (detail::equal_to<T>(^const s[i], value)) return .some(i);
   return .none;
 }
 
@@ -4252,7 +4350,7 @@ std::size_t lower_bound(const [T; dyn]^ s, const T^ value) safe {
   std::size_t hi = (*s)~length;
   while (lo < hi) {
     std::size_t mid = lo + (hi - lo) / 2;
-    if (s[mid] < *value)
+    if (detail::less_than<T>(^const s[mid], value))
       lo = mid + 1;
     else
       hi = mid;
@@ -4264,7 +4362,7 @@ std::size_t lower_bound(const [T; dyn]^ s, const T^ value) safe {
 template<class T>
 bool binary_search(const [T; dyn]^ s, const T^ value) safe {
   std::size_t i = lower_bound(s, value);
-  return i < (*s)~length && !(*value < s[i]);
+  return i < (*s)~length && !detail::less_than<T>(value, ^const s[i]);
 }
 
 // In a slice sorted by `<`: the position of the first element that value
@@ -4275,7 +4373,7 @@ std::size_t upper_bound(const [T; dyn]^ s, const T^ value) safe {
   std::size_t hi = (*s)~length;
   while (lo < hi) {
     std::size_t mid = lo + (hi - lo) / 2;
-    if (*value < s[mid])
+    if (detail::less_than<T>(value, ^const s[mid]))
       hi = mid;
     else
       lo = mid + 1;
@@ -4291,7 +4389,7 @@ optional<std::size_t> min_element(const [T; dyn]^ s) safe {
   if (n == 0) return .none;
   std::size_t best = 0;
   for (std::size_t i = 1; i < n; ++i)
-    if (s[i] < s[best]) best = i;
+    if (detail::less_than<T>(^const s[i], ^const s[best])) best = i;
   return .some(best);
 }
 
@@ -4301,7 +4399,7 @@ optional<std::size_t> max_element(const [T; dyn]^ s) safe {
   if (n == 0) return .none;
   std::size_t best = 0;
   for (std::size_t i = 1; i < n; ++i)
-    if (s[best] < s[i]) best = i;
+    if (detail::less_than<T>(^const s[best], ^const s[i])) best = i;
   return .some(best);
 }
 
@@ -4413,7 +4511,7 @@ void stable_sort([T; dyn]^ s) safe {
   vector<std::size_t> order{};
   mut order.reserve(n);
   for (std::size_t i = 0; i < n; ++i) mut order.push_back(i);
-  auto less = [](const T^ a, const T^ b) safe { return *a < *b; };
+  auto less = [](const T^ a, const T^ b) safe { return detail::less_than<T>(a, b); };
   unsafe {
     detail::stable_order((*s)~as_pointer, ^order, ^less);
     detail::apply_order((*s)~as_pointer, ^order);
@@ -4457,7 +4555,7 @@ template<class T>
 struct less
 {
   bool operator()(self const^, const T^ a, const T^ b) safe {
-    return *a < *b;
+    return detail::less_than<T>(a, b);
   }
 };
 
@@ -5068,7 +5166,7 @@ public:
     size_type hi = self->entries_.size();
     while (lo < hi) {
       size_type mid = lo + (hi - lo) / 2;
-      if (*key < self->entries_[mid].key)
+      if (detail::less_than<K>(key, ^const self->entries_[mid].key))
         hi = mid;
       else
         lo = mid + 1;
@@ -5083,7 +5181,7 @@ public:
     size_type hi = self->entries_.size();
     while (lo < hi) {
       size_type mid = lo + (hi - lo) / 2;
-      if (self->entries_[mid].key < *key)
+      if (detail::less_than<K>(^const self->entries_[mid].key, key))
         lo = mid + 1;
       else
         hi = mid;
@@ -5094,7 +5192,7 @@ public:
 private:
   // Whether the entry at lower_bound(key) holds key.
   bool found(const self^, size_type i, const K^ key) safe {
-    return i < self->entries_.size() && !(*key < self->entries_[i].key);
+    return i < self->entries_.size() && !detail::less_than<K>(key, ^const self->entries_[i].key);
   }
 
   vector<entry_type> entries_;
@@ -5273,7 +5371,7 @@ public:
     size_type b = self.bucket_of(key);
     size_type n = self->buckets_[b].size();
     for (size_type i = 0; i < n; ++i) {
-      if (self->buckets_[b][i].key == key)
+      if (detail::equal_to<K>(^const self->buckets_[b][i].key, ^const key))
         return .some(replace<V>(^(^(^self->buckets_)[b])[i].value, rel value));
     }
     (^self->buckets_)[b].push_back(entry_type{rel key, rel value});
@@ -5290,7 +5388,7 @@ public:
     size_type b = self.bucket_of(key);
     size_type n = self->buckets_[b].size();
     for (size_type i = 0; i < n; ++i) {
-      if (self->buckets_[b][i].key == *key)
+      if (detail::equal_to<K>(^const self->buckets_[b][i].key, key))
         return .some(^self->buckets_[b][i].value);
     }
     return .none;
@@ -5301,7 +5399,7 @@ public:
     size_type b = self.bucket_of(key);
     size_type n = self->buckets_[b].size();
     for (size_type i = 0; i < n; ++i) {
-      if (self->buckets_[b][i].key == *key)
+      if (detail::equal_to<K>(^const self->buckets_[b][i].key, key))
         return .some(^(^(^self->buckets_)[b])[i].value);
     }
     return .none;
@@ -5313,7 +5411,7 @@ public:
     size_type b = self.bucket_of(key);
     size_type n = self->buckets_[b].size();
     for (size_type i = 0; i < n; ++i) {
-      if (self->buckets_[b][i].key == *key) {
+      if (detail::equal_to<K>(^const self->buckets_[b][i].key, key)) {
         entry_type e = (^self->buckets_)[b].remove(i);
         --self->size_;
         return .some(rel e.value);
@@ -5525,7 +5623,7 @@ public:
   // Adds the key; false, dropping it, if an equivalent key was present.
   bool insert(self^, K key) safe {
     size_type i = lower_bound(self->keys_.slice(), key);
-    if (i < self.size() && !(key < self->keys_[i])) return false;
+    if (i < self.size() && !detail::less_than<K>(^const key, ^const self->keys_[i])) return false;
     mut self->keys_.insert(i, rel key);
     return true;
   }
@@ -5537,7 +5635,7 @@ public:
   // Removes the key; false if it wasn't present.
   bool remove(self^, const K^ key) safe {
     size_type i = lower_bound(self->keys_.slice(), key);
-    if (i >= self.size() || *key < self->keys_[i]) return false;
+    if (i >= self.size() || detail::less_than<K>(key, ^const self->keys_[i])) return false;
     K removed = mut self->keys_.remove(i);
     return true;
   }
@@ -5843,73 +5941,7 @@ struct is_clone<map<K, V>> {
 };
 
 ////////////////////////////////////////////////////////////////////////////////
-// interfaces.h
-//
-// The interfaces generic code names to ask what a type can do, after Rust's
-// core traits. An interface can't share its name with one of its methods, so
-// each is an adjective or noun and its method keeps Rust's name.
-//
-//   cloneable      clone()            Clone
-//   equal          eq(), ne()         PartialEq
-//   ordered        cmp(), lt() ...    Ord
-//   hashable       hash()             Hash
-//   display        fmt()              Display
-//   default_value  make()             Default
-//   error          message()          Error
-//
-// Call a method of a known type as `x.cloneable::clone()` and of a template
-// parameter as `impl<T, cloneable>::clone(x)`; the second form also works
-// when T is a built-in type.
-
-// A deep copy.
-interface cloneable {
-  self_type clone(const self^) safe;
-};
-
-// Equality. Floating-point types implement it with `==`, under which a NaN
-// is unequal to itself.
-interface equal {
-  bool eq(const self^, const self_type^ rhs) safe;
-  bool ne(const self^, const self_type^ rhs) safe { return !self.eq(rhs); }
-};
-
-// How one value orders against another.
-enum class ordering : signed char {
-  less = -1,
-  equal = 0,
-  greater = 1,
-};
-
-// A total order. Floating-point types don't implement it, because a NaN has
-// no place in one.
-interface ordered {
-  ordering cmp(const self^, const self_type^ rhs) safe;
-  bool lt(const self^, const self_type^ rhs) safe { return self.cmp(rhs) == ordering::less; }
-  bool le(const self^, const self_type^ rhs) safe { return self.cmp(rhs) != ordering::greater; }
-  bool gt(const self^, const self_type^ rhs) safe { return self.cmp(rhs) == ordering::greater; }
-  bool ge(const self^, const self_type^ rhs) safe { return self.cmp(rhs) != ordering::less; }
-};
-
-// A hash of the value. Values that are equal must hash equally. std2::hash
-// uses it for every key type without a specialization of its own.
-interface hashable {
-  std::size_t hash(const self^) safe;
-};
-
-// The text a person reads for the value, appended to out.
-interface display {
-  void fmt(const self^, string^ out) safe;
-};
-
-// The value a type has when none is given: zero, empty or none.
-interface default_value {
-  static self_type make() safe;
-};
-
-// An error value that can describe itself.
-interface error {
-  string message(const self^) safe;
-};
+// The impls of the interfaces, for the built-in types and the types above.
 
 namespace detail {
 
