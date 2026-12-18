@@ -1166,6 +1166,7 @@ void SIInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
       if (!DstLow || !SrcLow) {
         reportIllegalCopy(this, MBB, MI, DL, DestReg, SrcReg, KillSrc,
                           "Cannot use hi16 subreg with an AGPR!");
+        return;
       }
 
       copyPhysReg(MBB, MI, DL, NewDestReg, NewSrcReg, KillSrc);
@@ -1195,6 +1196,7 @@ void SIInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
       if (!DstLow || !SrcLow) {
         reportIllegalCopy(this, MBB, MI, DL, DestReg, SrcReg, KillSrc,
                           "Cannot use hi16 subreg on VI!");
+        return;
       }
 
       BuildMI(MBB, MI, DL, get(AMDGPU::V_MOV_B32_e32), NewDestReg)

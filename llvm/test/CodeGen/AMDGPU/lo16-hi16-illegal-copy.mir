@@ -1,5 +1,5 @@
 # RUN: not llc -mtriple=amdgpu8.02 -start-before post-ra-pseudos -asm-verbose=0 -verify-machineinstrs %s -o - 2>&1 | FileCheck -check-prefixes=ERR,GFX8-ERR %s
-# RUN: not llc -mtriple=amdgpu8.02 -start-before post-ra-pseudos -asm-verbose=0 -verify-machineinstrs %s -o - 2>&1 | FileCheck -check-prefix=GCN %s
+# RUN: not llc -mtriple=amdgpu8.02 -start-before post-ra-pseudos -asm-verbose=0 -verify-machineinstrs %s -o - 2>&1 | FileCheck -check-prefixes=GCN,GFX8 %s
 # RUN: not llc -mtriple=amdgpu9.00 -start-before post-ra-pseudos -asm-verbose=0 -verify-machineinstrs %s -o - 2>&1 | FileCheck -check-prefix=ERR %s
 # RUN: not llc -mtriple=amdgpu9.00 -start-before post-ra-pseudos -asm-verbose=0 -verify-machineinstrs %s -o - 2>&1 | FileCheck -check-prefixes=GCN,GFX9 %s
 
@@ -18,6 +18,7 @@ body:             |
 
 # GCN-LABEL: {{^}}lo_to_hi_sgpr_to_vgpr:
 # GFX8: ; illegal copy s0.l to v1.h
+# GFX8-NEXT: s_endpgm
 # GFX9: v_mov_b32_sdwa v1, s0 dst_sel:WORD_1 dst_unused:UNUSED_PRESERVE src0_sel:WORD_0
 # GFX8-ERR: error: <unknown>:0:0: in function lo_to_hi_sgpr_to_vgpr void (): Cannot use hi16 subreg on VI!
 name: lo_to_hi_sgpr_to_vgpr
@@ -41,6 +42,7 @@ body:             |
 
 # GCN-LABEL: {{^}}lo_to_hi_vgpr_to_agpr:
 # GCN: ; illegal copy v0.h to a1.l
+# GCN-NEXT: s_endpgm
 # ERR: error: <unknown>:0:0: in function lo_to_hi_vgpr_to_agpr void (): Cannot use hi16 subreg with an AGPR!
 name: lo_to_hi_vgpr_to_agpr
 body:             |
