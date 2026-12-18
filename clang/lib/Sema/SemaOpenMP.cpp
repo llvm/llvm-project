@@ -1301,14 +1301,6 @@ bool isImplicitOrExplicitTaskingRegion(OpenMPDirectiveKind DKind) {
          DKind == OMPD_unknown;
 }
 
-/// From OpenMP 6.0, the structured block of a 'target data' runs in an
-/// explicit task, B, so the restrictions on task regions apply to it. B is a
-/// sharing task: with no 'default' clause its variables are shared, so the
-/// implicit firstprivate rule of a task does not apply to it.
-bool isTargetDataTaskRegion(OpenMPDirectiveKind DKind, const Sema &S) {
-  return DKind == OMPD_target_data && S.getLangOpts().OpenMP >= 60;
-}
-
 } // namespace
 
 static const Expr *getExprAsWritten(const Expr *E) {
@@ -4424,7 +4416,7 @@ public:
         if (!BD ||
             (isOpenMPTargetExecutionDirective(DKind) && !InTargetAndScalar) ||
             (!InTargetAndScalar && !isImplicitOrExplicitTaskingRegion(DKind) &&
-             !isTargetDataTaskRegion(DKind, SemaRef) &&
+             !isOpenMPTargetDataTaskRegion(DKind, SemaRef.getLangOpts()) &&
              !isOpenMPParallelDirective(DKind) &&
              !isOpenMPWorksharingDirective(DKind) &&
              !isOpenMPTeamsDirective(DKind)))
@@ -4471,7 +4463,7 @@ public:
            Stack->getDefaultDSA() == DSA_private ||
            Stack->getDefaultDSA() == DSA_firstprivate) &&
           (isImplicitOrExplicitTaskingRegion(DKind) ||
-           isTargetDataTaskRegion(DKind, SemaRef)) &&
+           isOpenMPTargetDataTaskRegion(DKind, SemaRef.getLangOpts())) &&
           VarsWithInheritedDSA.count(VD) == 0) {
         bool InheritedDSA = Stack->getDefaultDSA() == DSA_none;
         if (!InheritedDSA && (Stack->getDefaultDSA() == DSA_firstprivate ||

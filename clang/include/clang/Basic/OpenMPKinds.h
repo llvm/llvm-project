@@ -380,6 +380,18 @@ bool isOpenMPTargetExecutionDirective(OpenMPDirectiveKind DKind);
 /// otherwise - false.
 bool isOpenMPTargetDataManagementDirective(OpenMPDirectiveKind DKind);
 
+/// Checks whether the directive is 'target data' in OpenMP 6.0 or later.
+///
+/// The structured block runs in an explicit sharing task, so the restrictions
+/// on task regions apply to it. Without a 'default' clause, variables with
+/// implicitly determined data-sharing attributes are shared.
+///
+/// \param DKind Specified directive.
+/// \param LangOpts Used to select the OpenMP version.
+/// \return true for 'target data' in OpenMP 6.0 or later; false otherwise.
+bool isOpenMPTargetDataTaskRegion(OpenMPDirectiveKind DKind,
+                                  const LangOptions &LangOpts);
+
 /// Checks if the specified directive is a map-entering target directive.
 /// \param DKind Specified directive.
 /// \return true - the directive is a map-entering target directive like
