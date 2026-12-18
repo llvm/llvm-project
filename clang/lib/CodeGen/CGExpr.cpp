@@ -3754,6 +3754,10 @@ LValue CodeGenFunction::EmitDeclRefLValue(const DeclRefExpr *E) {
             CapLVal.setNontemporal(/*Value=*/true);
           return CapLVal;
         }
+      }
+      // Use the captured field if the region has one. An inlined region with
+      // no outer region has none; then use the original variable below.
+      if (CapturedStmtInfo && CapturedStmtInfo->lookup(VD)) {
         LValue CapLVal =
             EmitCapturedFieldLValue(*this, CapturedStmtInfo->lookup(VD),
                                     CapturedStmtInfo->getContextValue());
