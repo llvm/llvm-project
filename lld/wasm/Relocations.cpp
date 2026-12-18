@@ -44,7 +44,7 @@ static bool allowUndefined(const Symbol *sym) {
   return ctx.arg.allowUndefinedSymbols.contains(sym->getName());
 }
 
-static void reportUndefined(ObjFile *file, Symbol *sym) {
+void reportUndefined(ObjFile *file, Symbol *sym) {
   if (!allowUndefined(sym)) {
     switch (ctx.arg.unresolvedSymbols) {
     case UnresolvedPolicy::ReportError:
