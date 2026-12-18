@@ -641,16 +641,11 @@ struct Allocator {
     uptr chunk_beg = user_beg - kChunkHeaderSize;
     AsanChunk* m = reinterpret_cast<AsanChunk*>(chunk_beg);
     CHECK(size);
-    // Write to the header before setting the bit-fields, which read it. A new
-    // page that is read first faults twice. The StackDepotPut() call keeps the
-    // compiler from moving the read up.
-    m->SetUsedSize(size);
-    m->SetAllocContext(t ? t->tid() : kMainTid, StackDepotPut(*stack));
-    m->alloc_type = alloc_type;
-#if SANITIZER_WINDOWS
-    m->from_zero_alloc = upgraded_from_zero;
+    u32 stack_id = StackDepotPut(*stack);
+#if CAN_SANITIZE_LEAKS
+    u8 lsan_tag = __lsan::DisabledInThisThread() ? __lsan::kIgnored
+                                                 : __lsan::kDirectlyLeaked;
 #endif
-    m->user_requested_alignment_log = user_requested_alignment_log;
 
     if (!from_primary || *(u8*)MEM_TO_SHADOW((uptr)allocated) == 0) {
       // The allocator provides an unpoisoned chunk. This is possible for the
@@ -693,10 +688,19 @@ struct Allocator {
       uptr fill_size = Min(size, (uptr)fl.max_malloc_fill_size);
       REAL(memset)(res, fl.malloc_fill_byte, fill_size);
     }
+    // Write non-bit-field fields first to fault a new page writable.
+    m->SetUsedSize(size);
+    m->SetAllocContext(t ? t->tid() : kMainTid, stack_id);
+    // Keep the compiler from hoisting the bit-field read above the writes.
+    atomic_signal_fence(memory_order_seq_cst);
+    m->alloc_type = alloc_type;
 #if CAN_SANITIZE_LEAKS
-    m->lsan_tag = __lsan::DisabledInThisThread() ? __lsan::kIgnored
-                                                 : __lsan::kDirectlyLeaked;
+    m->lsan_tag = lsan_tag;
 #endif
+#if SANITIZER_WINDOWS
+    m->from_zero_alloc = upgraded_from_zero;
+#endif
+    m->user_requested_alignment_log = user_requested_alignment_log;
     // Must be the last mutation of metadata in this function.
     atomic_store(&m->chunk_state, CHUNK_ALLOCATED, memory_order_release);
     if (alloc_beg != chunk_beg) {
