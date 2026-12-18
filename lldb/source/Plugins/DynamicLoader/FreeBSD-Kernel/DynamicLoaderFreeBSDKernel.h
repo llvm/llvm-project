@@ -22,7 +22,8 @@
 class DynamicLoaderFreeBSDKernel : public lldb_private::DynamicLoader {
 public:
   DynamicLoaderFreeBSDKernel(lldb_private::Process *process,
-                             lldb::addr_t kernel_addr);
+                             lldb::addr_t kernel_addr,
+                             bool kernel_already_loaded);
 
   ~DynamicLoaderFreeBSDKernel() override;
 
@@ -157,6 +158,7 @@ protected:
   lldb_private::Address m_linker_file_list_struct_addr;
   lldb_private::Address m_linker_file_head_addr;
   lldb::addr_t m_kernel_load_address;
+  const bool m_kernel_already_loaded;
   KModImageInfo m_kernel_image_info;
   KModImageInfo::collection_type m_linker_files_list;
   std::recursive_mutex m_mutex;
