@@ -327,7 +327,7 @@ def Tensor_EmptyOp : Tensor_Op<"empty",
 def Tensor_ExtractOp : Tensor_Op<"extract", [
     DeclareOpInterfaceMethods<OpAsmOpInterface, ["getAsmResultNames"]>,
     DeclareOpInterfaceMethods<InferIntRangeInterface, ["inferResultRanges"]>,
-    Pure,
+    ConditionallySpeculatable, NoMemoryEffect,
     TypesMatchWith<"result type matches element type of tensor",
                    "tensor", "result",
                    "::llvm::cast<TensorType>($_self).getElementType()">]> {
@@ -349,6 +349,11 @@ def Tensor_ExtractOp : Tensor_Op<"extract", [
   let arguments = (ins AnyRankedTensor:$tensor, Variadic<Index>:$indices);
   let results = (outs AnyType:$result);
   let assemblyFormat = "$tensor `[` $indices `]` attr-dict `:` type($tensor)";
+
+  let extraClassDeclaration = [{
+    /// Interface method for ConditionallySpeculatable.
+    Speculation::Speculatability getSpeculatability();
+  }];
 
   let hasCanonicalizer = 1;
   let hasFolder = 1;
