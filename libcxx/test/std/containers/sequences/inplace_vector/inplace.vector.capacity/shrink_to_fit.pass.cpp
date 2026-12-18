@@ -31,6 +31,17 @@ constexpr bool test() {
   assert(c.capacity() == 8);
   assert(c.data() == data);
 
+  ASSERT_SAME_TYPE(void, decltype(C::shrink_to_fit()));
+
+  { // N == 0
+    using Z = std::inplace_vector<int, 0>;
+    ASSERT_NOEXCEPT(Z::shrink_to_fit());
+    Z z;
+    Z::shrink_to_fit();
+    assert(z.empty());
+    assert(z.data() == nullptr);
+  }
+
   return true;
 }
 

@@ -15,17 +15,15 @@
 // constexpr const T* data() const noexcept;
 
 #include <cassert>
+#include <cstddef>
 #include <inplace_vector>
+#include <memory>
 #include <utility>
 
 #include "test_macros.h"
 #include "../common.h"
 
 struct Nasty {
-  constexpr Nasty() : i_(0) {}
-  constexpr Nasty(int i) : i_(i) {}
-  constexpr ~Nasty() {}
-
   // make sure we're not using this operator&
   Nasty* operator&() const {
     assert(false);
@@ -58,9 +56,18 @@ constexpr bool test() {
     assert(v.data() == std::addressof(v.front()));
   }
 
-  if (!TEST_IS_CONSTANT_EVALUATED || TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR) {
+  {
     const std::inplace_vector<Nasty, 100> v(100);
     assert(v.data() == std::addressof(v.front()));
+  }
+
+  { // [inplace.vector.data]/1: [data(), data() + size()) is a valid range
+    std::inplace_vector<int, 4> c{1, 2, 3};
+    for (std::size_t i = 0; i != c.size(); ++i)
+      assert(c.data() + i == std::addressof(c[i]));
+    assert(c.data() + c.size() == std::to_address(c.end()));
+    c.clear();
+    assert(c.data() == std::to_address(c.begin()));
   }
 
   {

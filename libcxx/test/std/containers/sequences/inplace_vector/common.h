@@ -18,12 +18,15 @@
 #include <new>
 #include <ranges>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include "test_macros.h"
 
-// inplace_vector<T,N> usage for non-trivial T in constant expressions is gated by
-// implementations of P3074R7 (trivial unions), inplace_vector<T, N>
+// Using inplace_vector<T, N> with a non-trivial T (or N > 0 and a T that is not trivially default
+// constructible) in constant expressions requires compiler support for P3074R7 (trivial unions).
+// Clang: https://github.com/llvm/llvm-project/pull/185886 and
+//        https://github.com/llvm/llvm-project/pull/252384
 #ifdef __cpp_trivial_union
 #  define TEST_INPLACE_VECTOR_NONTRIVIAL_CONSTEXPR 1
 #else
@@ -31,7 +34,7 @@
 #endif
 
 template <class T>
-using InplaceVector = std::inplace_vector<T, 32>;
+using InplaceVector32 = std::inplace_vector<T, 32>;
 
 template <class T>
 using SmallInplaceVector = std::inplace_vector<T, 8>;
@@ -41,6 +44,18 @@ template <class C, typename R = std::initializer_list<std::ranges::range_value_t
 constexpr void assert_inplace_vector_equal(const C& c, R&& expected) {
   assert(std::cmp_equal(c.size(), std::ranges::distance(expected)));
   assert(std::ranges::equal(c, expected));
+}
+
+// For element types that can be compared with an int but not implicitly built from one, such as
+// AliveTracker and ThrowingValue: assert_inplace_vector_equal(c, {1, 2, 3}) compares each element with
+// the corresponding int.
+template <class C>
+  requires(!std::is_convertible_v<int, std::ranges::range_value_t<C>>)
+constexpr void assert_inplace_vector_equal(const C& c, std::initializer_list<int> expected) {
+  assert(c.size() == expected.size());
+  auto it = expected.begin();
+  for (const auto& elem : c)
+    assert(elem == *it++);
 }
 
 template <class T, std::size_t N>
@@ -104,7 +119,41 @@ struct ThrowingValue {
   ~ThrowingValue() { --alive; }
 
   friend bool operator==(const ThrowingValue& lhs, const ThrowingValue& rhs) { return lhs.value == rhs.value; }
+  friend bool operator==(const ThrowingValue& lhs, int rhs) { return lhs.value == rhs; }
 };
+
+// Runs `op` once for every ThrowingValue operation it performs, making a different one throw each
+// time. For n = 0, 1, 2, ...:
+//
+//   auto x = make();     // a fresh input; nothing throws while it is built
+//   op(x);               // the n-th ThrowingValue operation performed here throws (counting from 0)
+//   on_throw(x, n);      // only if op threw: assert what must still hold
+//                        // x is destroyed: every ThrowingValue must have been destroyed exactly once
+//
+// The loop stops at the first n for which op(x) returns normally, which means every operation that
+// could throw has been made to throw once.
+template <class Make, class Op, class OnThrow>
+void for_each_throw_point(Make make, Op op, OnThrow on_throw) {
+  for (int n = 0;; ++n) {
+    const int alive_before = ThrowingValue::alive;
+    bool threw             = false;
+    {
+      auto x                     = make();
+      ThrowingValue::throw_after = n;
+      try {
+        op(x);
+      } catch (int) {
+        threw                      = true;
+        ThrowingValue::throw_after = -1;
+        on_throw(x, n);
+      }
+      ThrowingValue::throw_after = -1;
+    }
+    assert(ThrowingValue::alive == alive_before); // nothing leaked or destroyed twice
+    if (!threw)
+      return;
+  }
+}
 
 template <class T, class IterCat>
 struct throwing_iterator {
@@ -152,6 +201,33 @@ void assert_throws_bad_alloc(Func func) {
   }
 }
 #endif
+
+// A non-trivial element type that counts live objects through a caller-owned counter, so that it
+// remains usable in constant expressions (unlike the static counters of e.g. archetypes.h).
+struct AliveTracker {
+  int* alive_;
+  int value;
+
+  constexpr AliveTracker(int& alive, int v) : alive_(&alive), value(v) { ++*alive_; }
+  constexpr AliveTracker(const AliveTracker& other) : alive_(other.alive_), value(other.value) { ++*alive_; }
+  constexpr AliveTracker(AliveTracker&& other) : alive_(other.alive_), value(other.value) {
+    other.value = -1;
+    ++*alive_;
+  }
+  constexpr AliveTracker& operator=(const AliveTracker& other) {
+    value = other.value;
+    return *this;
+  }
+  constexpr AliveTracker& operator=(AliveTracker&& other) {
+    value       = other.value;
+    other.value = -1;
+    return *this;
+  }
+  constexpr ~AliveTracker() { --*alive_; }
+
+  friend constexpr bool operator==(const AliveTracker& x, const AliveTracker& y) { return x.value == y.value; }
+  friend constexpr bool operator==(const AliveTracker& x, int y) { return x.value == y; }
+};
 
 class TrackDestroys {
 public:

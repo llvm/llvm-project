@@ -39,7 +39,9 @@ constexpr bool test() {
 
     ASSERT_NOT_NOEXCEPT(C::reserve(0));
     C::reserve(0);
+    C::reserve(2);
     C::reserve(4);
+    ASSERT_SAME_TYPE(void, decltype(C::reserve(0)));
     assert(c.size() == 2);
     assert(c.capacity() == 4);
     assert(c.data() == data);
