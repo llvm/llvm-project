@@ -502,6 +502,7 @@ struct VPlanTransforms {
 
   // Materialize vector trip counts for constants early if it can simply be
   // computed as (Original TC / VF * UF) * VF * UF.
+  // BestVF is the effective VF of the plan (VPlan::getEffectiveVF).
   static void
   materializeConstantVectorTripCount(VPlan &Plan, ElementCount BestVF,
                                      unsigned BestUF,
