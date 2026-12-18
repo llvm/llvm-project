@@ -20,6 +20,8 @@
 #include "mlir/IR/IntegerSet.h"
 #include "mlir/IR/Location.h"
 #include "mlir/Support/LLVM.h"
+#include "llvm/ADT/SmallBitVector.h"
+#include <algorithm>
 #include <cstdint>
 
 using namespace mlir;
@@ -67,17 +69,26 @@ readAPFloatWithKnownSemantics(DialectBytecodeReader &reader, Type type,
   if (!ftype)
     return failure();
   val = reader.readAPFloatWithKnownSemantics(ftype.getFloatSemantics());
-  return success();
+  return val;
 }
 
 LogicalResult
 readPotentiallySplatString(DialectBytecodeReader &reader, ShapedType type,
                            bool isSplat,
                            SmallVectorImpl<StringRef> &rawStringData) {
-  rawStringData.resize(isSplat ? 1 : type.getNumElements());
-  for (StringRef &value : rawStringData)
+  if (!isSplat && !type.hasStaticShape()) {
+    return reader.emitError()
+           << "DenseStringElementsAttr requires a static shape, but got: "
+           << type;
+  }
+  uint64_t numElements = isSplat ? 1 : type.getNumElements();
+  rawStringData.reserve(std::min<uint64_t>(numElements, 1024));
+  for (uint64_t i = 0; i < numElements; ++i) {
+    StringRef value;
     if (failed(reader.readString(value)))
       return failure();
+    rawStringData.push_back(value);
+  }
   return success();
 }
 
@@ -287,6 +298,28 @@ static void writeAffineExpr(DialectBytecodeWriter &writer, AffineExpr expr) {
 ///   Permutation(1): positions(varint*)
 ///   ProjectedPermutation(2): numResults(varint), positions(varint*)
 ///   General(3): numSymbols(varint), numResults(varint), results(AffineExpr*)
+// Cap dimension/symbol counts because Identity maps encode numDims in a single
+// varint without per-dimension stream bytes.
+static constexpr uint64_t kMaxAffineDimsOrSymbols = 1ULL << 20;
+
+static LogicalResult verifyAffineExprBounds(DialectBytecodeReader &reader,
+                                            AffineExpr expr, unsigned numDims,
+                                            unsigned numSymbols) {
+  WalkResult res = expr.walk([&](AffineExpr sub) {
+    if (auto dim = dyn_cast<AffineDimExpr>(sub)) {
+      if (dim.getPosition() >= numDims)
+        return WalkResult::interrupt();
+    } else if (auto sym = dyn_cast<AffineSymbolExpr>(sub)) {
+      if (sym.getPosition() >= numSymbols)
+        return WalkResult::interrupt();
+    }
+    return WalkResult::advance();
+  });
+  if (res.wasInterrupted())
+    return reader.emitError("AffineExpr references out-of-range dim or symbol");
+  return success();
+}
+
 static LogicalResult readAffineMap(DialectBytecodeReader &reader,
                                    MLIRContext *context, AffineMap &map) {
   uint64_t header;
@@ -295,7 +328,12 @@ static LogicalResult readAffineMap(DialectBytecodeReader &reader,
 
   // Keep as unsigned to avoid -Wcovered-switch-default below.
   unsigned mapKind = header & 0x3;
-  unsigned numDims = header >> 2;
+  uint64_t numDims64 = header >> 2;
+  if (numDims64 > kMaxAffineDimsOrSymbols) {
+    return reader.emitError()
+           << "AffineMap dimension count out of range: " << numDims64;
+  }
+  unsigned numDims = static_cast<unsigned>(numDims64);
 
   switch (mapKind) {
   case static_cast<unsigned>(AffineMapBytecodeKind::Identity):
@@ -303,12 +341,21 @@ static LogicalResult readAffineMap(DialectBytecodeReader &reader,
     return success();
 
   case static_cast<unsigned>(AffineMapBytecodeKind::Permutation): {
-    SmallVector<unsigned> perm(numDims);
+    if (numDims == 0)
+      return reader.emitError("AffineMap permutation must be non-empty");
+    SmallVector<unsigned> perm;
+    perm.reserve(std::min<unsigned>(numDims, 1024));
+    llvm::SmallBitVector seen(numDims);
     for (unsigned i = 0; i < numDims; ++i) {
       uint64_t pos;
       if (failed(reader.readVarInt(pos)))
         return failure();
-      perm[i] = pos;
+      if (pos >= numDims || seen.test(pos)) {
+        return reader.emitError()
+               << "invalid AffineMap permutation index: " << pos;
+      }
+      seen.set(pos);
+      perm.push_back(static_cast<unsigned>(pos));
     }
     map = AffineMap::getPermutationMap(perm, context);
     return success();
@@ -319,12 +366,16 @@ static LogicalResult readAffineMap(DialectBytecodeReader &reader,
     if (failed(reader.readVarInt(numResults)))
       return failure();
     SmallVector<AffineExpr> results;
-    results.reserve(numResults);
+    results.reserve(std::min<uint64_t>(numResults, 1024));
     for (uint64_t i = 0; i < numResults; ++i) {
       uint64_t pos;
       if (failed(reader.readVarInt(pos)))
         return failure();
-      results.push_back(getAffineDimExpr(pos, context));
+      if (pos >= numDims) {
+        return reader.emitError()
+               << "AffineMap projected permutation dim out of range: " << pos;
+      }
+      results.push_back(getAffineDimExpr(static_cast<unsigned>(pos), context));
     }
     map = AffineMap::get(numDims, /*numSymbols=*/0, results, context);
     return success();
@@ -335,15 +386,21 @@ static LogicalResult readAffineMap(DialectBytecodeReader &reader,
     if (failed(reader.readVarInt(numSymbols)) ||
         failed(reader.readVarInt(numResults)))
       return failure();
+    if (numSymbols > kMaxAffineDimsOrSymbols) {
+      return reader.emitError()
+             << "AffineMap symbol count out of range: " << numSymbols;
+    }
+    unsigned numSymbolsU = static_cast<unsigned>(numSymbols);
     SmallVector<AffineExpr> results;
-    results.reserve(numResults);
+    results.reserve(std::min<uint64_t>(numResults, 1024));
     for (uint64_t i = 0; i < numResults; ++i) {
       AffineExpr expr;
-      if (failed(readAffineExpr(reader, context, expr)))
+      if (failed(readAffineExpr(reader, context, expr)) ||
+          failed(verifyAffineExprBounds(reader, expr, numDims, numSymbolsU)))
         return failure();
       results.push_back(expr);
     }
-    map = AffineMap::get(numDims, numSymbols, results, context);
+    map = AffineMap::get(numDims, numSymbolsU, results, context);
     return success();
   }
 
@@ -464,14 +521,19 @@ static void writeFileLineColRangeLocs(DialectBytecodeWriter &writer,
 static LogicalResult
 readDenseTypedElementsAttr(DialectBytecodeReader &reader, ShapedType type,
                            SmallVectorImpl<char> &rawData) {
+  if (!type.hasStaticShape()) {
+    return reader.emitError()
+           << "DenseTypedElementsAttr requires a static shape, but got: "
+           << type;
+  }
   // Validate that the element type implements DenseElementTypeInterface.
   // Without this check, downstream code unconditionally calls
   // getDenseElementBitWidth() which asserts on unsupported types.
   if (!llvm::isa<DenseElementType>(type.getElementType())) {
-    reader.emitError() << "DenseTypedElementsAttr element type must implement "
-                          "DenseElementTypeInterface, but got: "
-                       << type.getElementType();
-    return failure();
+    return reader.emitError()
+           << "DenseTypedElementsAttr element type must implement "
+              "DenseElementTypeInterface, but got: "
+           << type.getElementType();
   }
 
   ArrayRef<char> blob;
@@ -481,36 +543,89 @@ readDenseTypedElementsAttr(DialectBytecodeReader &reader, ShapedType type,
   // If the type is not i1, just copy the blob.
   if (!type.getElementType().isInteger(1)) {
     rawData.append(blob.begin(), blob.end());
-    return success();
-  }
+  } else {
+    // Check to see if this is using the packed format.
+    // Note: this could be asserted instead as this should be the case. But we
+    // did have period where the unpacked was being serialized, this enables
+    // consuming those still and the check for which case we are in is pretty
+    // cheap.
+    size_t numElements = type.getNumElements();
+    size_t packedSize = llvm::divideCeil(numElements, 8);
 
-  // Check to see if this is using the packed format.
-  // Note: this could be asserted instead as this should be the case. But we
-  // did have period where the unpacked was being serialized, this enables
-  // consuming those still and the check for which case we are in is pretty
-  // cheap.
-  size_t numElements = type.getNumElements();
-  size_t packedSize = llvm::divideCeil(numElements, 8);
-
-  // Unpack splats to single element 0x01 to match unpacked splat format.
-  if (blob.size() == 1 && blob[0] == static_cast<char>(~0x00)) {
-    rawData.resize(1);
-    rawData[0] = 0x01;
-    return success();
+    // Unpack splats to single element 0x01 to match unpacked splat format.
+    if (blob.size() == 1 && blob[0] == static_cast<char>(~0x00)) {
+      rawData.resize(1);
+      rawData[0] = 0x01;
+    } else if (blob.size() == packedSize && blob.size() != numElements) {
+      // Unpack the blob if it's packed.
+      // Splat and blob.size() == packedSize for all N<=8 elements are
+      // ambiguous, non 0xFF means not splat so must be unpacked.
+      rawData.resize(numElements);
+      for (size_t i = 0; i < numElements; ++i)
+        rawData[i] = (blob[i / 8] & (1 << (i % 8))) ? 1 : 0;
+    } else {
+      // Otherwise, fallback to the default behavior.
+      rawData.append(blob.begin(), blob.end());
+    }
   }
-
-  // Unpack the blob if it's packed.
-  // Splat and blob.size() == packedSize for all N<=8 elements are ambiguous,
-  // non 0xFF means not splat so must be unpacked.
-  if (blob.size() == packedSize && blob.size() != numElements) {
-    rawData.resize(numElements);
-    for (size_t i = 0; i < numElements; ++i)
-      rawData[i] = (blob[i / 8] & (1 << (i % 8))) ? 1 : 0;
-    return success();
-  }
-  // Otherwise, fallback to the default behavior.
-  rawData.append(blob.begin(), blob.end());
+  if (!DenseElementsAttr::isValidRawBuffer(type, rawData))
+    return reader.emitError(
+        "invalid raw buffer size for DenseTypedElementsAttr");
   return success();
+}
+
+static IntegerType buildIntegerTypeChecked(DialectBytecodeReader &reader,
+                                           MLIRContext *context,
+                                           uint64_t widthAndSignedness) {
+  uint64_t width = widthAndSignedness >> 2;
+  uint64_t signedness = widthAndSignedness & 0x3;
+  if (signedness > IntegerType::Unsigned) {
+    reader.emitError() << "invalid IntegerType signedness: " << signedness;
+    return IntegerType();
+  }
+  if (width > IntegerType::kMaxWidth) {
+    reader.emitError() << "IntegerType bitwidth exceeds maximum: " << width;
+    return IntegerType();
+  }
+  return IntegerType::getChecked(
+      [&]() { return reader.emitError(); }, context,
+      static_cast<unsigned>(width),
+      static_cast<IntegerType::SignednessSemantics>(signedness));
+}
+
+static DictionaryAttr
+buildDictionaryAttrChecked(DialectBytecodeReader &reader, MLIRContext *context,
+                           SmallVectorImpl<NamedAttribute> &entries) {
+  if (DictionaryAttr::findDuplicate(entries, /*isSorted=*/false)) {
+    reader.emitError("DictionaryAttr contains duplicate attribute names");
+    return DictionaryAttr();
+  }
+  return DictionaryAttr::getWithSorted(context, entries);
+}
+
+static IntegerSetAttr buildIntegerSetAttrChecked(
+    DialectBytecodeReader &reader, uint64_t numDims, uint64_t numSymbols,
+    ArrayRef<AffineExpr> constraints, ArrayRef<bool> eqFlags) {
+  if (numDims > kMaxAffineDimsOrSymbols ||
+      numSymbols > kMaxAffineDimsOrSymbols) {
+    reader.emitError() << "IntegerSetAttr dimension or symbol count out of "
+                          "range: "
+                       << numDims << " / " << numSymbols;
+    return IntegerSetAttr();
+  }
+  if (constraints.empty() || constraints.size() != eqFlags.size()) {
+    reader.emitError("IntegerSetAttr requires non-empty matching constraints "
+                     "and equality flags");
+    return IntegerSetAttr();
+  }
+  unsigned numDimsU = static_cast<unsigned>(numDims);
+  unsigned numSymbolsU = static_cast<unsigned>(numSymbols);
+  for (AffineExpr expr : constraints) {
+    if (failed(verifyAffineExprBounds(reader, expr, numDimsU, numSymbolsU)))
+      return IntegerSetAttr();
+  }
+  return IntegerSetAttr::get(
+      IntegerSet::get(numDimsU, numSymbolsU, constraints, eqFlags));
 }
 
 static void writeDenseTypedElementsAttr(DialectBytecodeWriter &writer,

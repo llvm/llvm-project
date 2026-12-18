@@ -58,7 +58,9 @@ def NamedAttribute : CompositeBytecode {
 }
 def DictionaryAttr : DialectAttribute<(attr
   Array<NamedAttribute>:$value
-)>;
+)> {
+  let cBuilder = "buildDictionaryAttrChecked(reader, context, value)";
+}
 
 def FlatSymbolRefAttr: DialectAttribute<(attr
   StringAttr:$rootReference
@@ -239,7 +241,7 @@ def IntegerSetAttr : EnableIntegerSetPrintingJuly2026<(attr
   IntegerSetConstraints:$constraints,
   IntegerSetEqFlags:$eqFlags
 )> {
-  let cBuilder = "IntegerSetAttr::get(IntegerSet::get(numDims, numSymbols, constraints, eqFlags))";
+  let cBuilder = "buildIntegerSetAttrChecked(reader, numDims, numSymbols, constraints, eqFlags)";
 }
 
 class EnableStridedPrintingJuly2026<dag d> : DialectAttribute<d>;
@@ -257,12 +259,10 @@ def IntegerType : DialectType<(type
   WithParser<"succeeded($_reader.readVarInt($_var))",
     WithBuilder<"$_args",
     WithPrinter<"$_writer.writeVarInt($_name.getWidth() << 2 | $_name.getSignedness())",
-    WithType   <"uint64_t">>>>:$_widthAndSignedness,
-  // Split up parsed varint for create method.
-  LocalVar<"uint64_t", "_widthAndSignedness >> 2">:$width,
-  LocalVar<"IntegerType::SignednessSemantics",
-    "static_cast<IntegerType::SignednessSemantics>(_widthAndSignedness & 0x3)">:$signedness
-)>;
+    WithType   <"uint64_t">>>>:$_widthAndSignedness
+)> {
+  let cBuilder = "buildIntegerTypeChecked(reader, context, _widthAndSignedness)";
+}
 
 def IndexType : DialectType<(type)>;
 
