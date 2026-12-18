@@ -213,7 +213,7 @@
 //
 // RUN: %clang --target=riscv32 \
 // RUN:   -march=rv32iv_xsfmm128t -E -dM %s \
-// RUN: -o - | FileCheck --check-prefix=CHECK-MIN-XSFMM-TE-128 %s
+// RUN:   -o - | FileCheck --check-prefix=CHECK-MIN-XSFMM-TE-128 %s
 // RUN: %clang --target=riscv64 \
 // RUN: -march=rv64iv_xsfmm128t -x c -E -dM %s \
 // RUN: -o - | FileCheck --check-prefix=CHECK-MIN-XSFMM-TE-128 %s
