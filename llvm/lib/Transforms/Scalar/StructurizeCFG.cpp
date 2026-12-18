@@ -1261,7 +1261,7 @@ void StructurizeCFG::handleIsland(BasicBlock *IslandBB) {
       // Already handled this target: collapse this edge onto the same
       // forwarder. A trivial target reused as its own forwarder keeps all of
       // its callbr edges, so there is nothing to collapse.
-      if (BasicBlock *Fwd = ForwarderFor.lookup(Target)) {
+      if (BasicBlock *&Fwd = ForwarderFor[Target]) {
         if (Fwd != Target)
           SplitMultiBrEdge(IslandBB, Target, I, Fwd, &DTU);
       } else {
@@ -1273,7 +1273,6 @@ void StructurizeCFG::handleIsland(BasicBlock *IslandBB) {
         } else {
           Fwd = Target;
         }
-        ForwarderFor[Target] = Fwd;
         Targets.push_back(Fwd);
       }
     }
