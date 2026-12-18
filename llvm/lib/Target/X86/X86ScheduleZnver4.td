@@ -1427,6 +1427,15 @@ def Zn4WriteVPERMYm : SchedWriteRes<[Zn4AGU012, Zn4Load, Zn4FPVShuf]> {
 def : InstRW<[Zn4WriteVPERMYm], (instrs VPERMQYmi, VPERMDYrm)>;
 
 defm : Zn4WriteResYMMPair<WriteVPMOV256, [Zn4FPVShuf01], 4, [3], 2, /*LoadUOps=*/-1>; // 256-bit width packed vector width-changing move.
+// VPMOV truncating stores use FP1/2 and the store pipeline. The AMD Zen 4
+// instruction latency spreadsheet gives 3/5/6 cycles for XMM/YMM/ZMM
+// sources and two ops for both masked and unmasked stores.
+defm : X86WriteRes<WriteVecTruncateXSt, [Zn4FPFMisc12, Zn4FPSt, Zn4Store],
+                   3, [1, 1, 1], 2>;
+defm : X86WriteRes<WriteVecTruncateYSt, [Zn4FPFMisc12, Zn4FPSt, Zn4Store],
+                   5, [1, 1, 1], 2>;
+defm : X86WriteRes<WriteVecTruncateZSt, [Zn4FPFMisc12, Zn4FPSt, Zn4Store],
+                   6, [1, 1, 1], 2>;
 defm : Zn4WriteResYMMPair<WriteVarShuffle256, [Zn4FPVShuf01], 1, [1], 2>; // 256-bit width vector variable shuffles.
 defm : Zn4WriteResXMMPair<WriteVarVecShift, [Zn4FPVShift01], 1, [1], 1>; // Variable vector shifts.
 defm : Zn4WriteResYMMPair<WriteVarVecShiftY, [Zn4FPVShift01], 1, [1], 1>; // Variable vector shifts (YMM).
