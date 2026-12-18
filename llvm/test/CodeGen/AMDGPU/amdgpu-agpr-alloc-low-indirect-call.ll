@@ -1,6 +1,6 @@
 ; RUN: llc -mtriple=amdgpu9.0a-amd-amdhsa < %s 2>&1 | FileCheck --implicit-check-not=warning %s
 ;; =================================================================================
-;; Edge Case 1 
+;; Edge Case 1
 ;; =================================================================================
 
 ; CHECK-LABEL: direct_leaf_hivgpr:
@@ -45,7 +45,7 @@ attributes #2 = { "amdgpu-agpr-alloc"="0"}
 
 @fptr = addrspace(1) global ptr @direct_leaf_hivgpr
 
-; 
+;
 ; CHECK-LABEL: k_indirect:
 ; CHECK: .name: k_indirect
 ; CHECK-NEXT: .private_segment_fixed_size:

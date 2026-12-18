@@ -54,4 +54,3 @@ exit:
 }
 
 attributes #2 = { "amdgpu-agpr-alloc"="16" }
-

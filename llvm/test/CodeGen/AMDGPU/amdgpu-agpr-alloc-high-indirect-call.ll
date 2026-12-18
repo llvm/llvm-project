@@ -1,6 +1,6 @@
 ; RUN: llc -mtriple=amdgpu9.0a-amd-amdhsa < %s 2>&1 | FileCheck --implicit-check-not=warning %s
 ;; ===========================================================
-;; Edge Case 3 
+;; Edge Case 3
 ;; ===========================================================
 
 define void @direct_leaf_hivgpr(ptr addrspace(1) %p) #0 {

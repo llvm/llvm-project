@@ -1957,7 +1957,6 @@ private:
 /// half of it cannot be written as a plain number.
 class AGPRAllocAttr {
 public:
-
   /// The attribute is absent, so the AGPR requirement is unknown.
   AGPRAllocAttr() = default;
 
