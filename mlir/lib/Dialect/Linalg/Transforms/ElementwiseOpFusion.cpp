@@ -178,6 +178,11 @@ bool mlir::linalg::areElementwiseOpsFusable(OpOperand *fusedOperand) {
   if (!producerResultIndexMap.isPermutation())
     return false;
 
+  // Broadcasting a preserved result would introduce repeated writes.
+  if (!consumerIndexMap.isPermutation() &&
+      !getPreservedProducerResults(producer, consumer, fusedOperand).empty())
+    return false;
+
   // Ensure that the fusion does not remove size information required to
   // get the loop bounds. For non-reduction generics, this is trivially the
   // case due to the output operand. For reductions, we need to check that after
