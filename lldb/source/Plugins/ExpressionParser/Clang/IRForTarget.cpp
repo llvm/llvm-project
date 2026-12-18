@@ -74,14 +74,12 @@ static llvm::Value *FindEntryInstruction(llvm::Function *function) {
 IRForTarget::IRForTarget(lldb_private::ClangExpressionDeclMap *decl_map,
                          bool resolve_vars,
                          lldb_private::ExternalSymbolResolver &symbol_resolver,
-                         lldb::TargetSP target_sp,
                          lldb_private::Stream &error_stream,
                          lldb_private::ExecutionPolicy execution_policy,
                          const char *func_name)
     : m_resolve_vars(resolve_vars), m_func_name(func_name),
       m_decl_map(decl_map), m_error_stream(error_stream),
-      m_symbol_resolver(symbol_resolver), m_target_sp(std::move(target_sp)),
-      m_policy(execution_policy),
+      m_symbol_resolver(symbol_resolver), m_policy(execution_policy),
       m_entry_instruction_finder(FindEntryInstruction) {}
 
 /* Handy utility functions used at several places in the code */
@@ -304,7 +302,7 @@ bool IRForTarget::CreateResultVariable(llvm::Function &llvm_function) {
         m_decl_map->GetTypeSystem()->GetType(result_var->getType()));
   }
 
-  lldb::TargetSP target_sp(m_target_sp);
+  lldb::TargetSP target_sp = m_symbol_resolver.getPrimaryContext().target_sp;
   auto bit_size_or_err = m_result_type.GetBitSize(target_sp.get());
   if (!bit_size_or_err) {
     lldb_private::StreamString type_desc_stream;
@@ -1050,7 +1048,7 @@ bool IRForTarget::MaybeHandleVariable(Value *llvm_value_ptr) {
       value_type = global_variable->getType();
     }
 
-    auto *target = m_target_sp.get();
+    auto *target = m_symbol_resolver.getPrimaryContext().target_sp.get();
     std::optional<uint64_t> value_size =
         llvm::expectedToOptional(compiler_type.GetByteSize(target));
     if (!value_size)
