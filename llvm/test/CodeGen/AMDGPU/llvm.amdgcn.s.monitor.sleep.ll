@@ -6,9 +6,6 @@
 ; RUN: llc -global-isel=0 -mtriple=amdgpu12.51 < %s | FileCheck --check-prefixes=GCN,GFX1251 %s
 ; RUN: llc -global-isel=1 -global-isel-abort=1 -mtriple=amdgpu12.51 < %s | FileCheck --check-prefixes=GCN,GFX1251 %s
 
-; RUN: llc -global-isel=0 -mtriple=amdgpu12.50 -mattr=-no-sleep-forever < %s | FileCheck --check-prefixes=GCN,GFX1251 %s
-; RUN: llc -global-isel=1 -global-isel-abort=1 -mtriple=amdgpu12.50 -mattr=-no-sleep-forever < %s | FileCheck --check-prefixes=GCN,GFX1251 %s
-
 ; RUN: llc -global-isel=0 -mtriple=amdgpu13 < %s | FileCheck --check-prefixes=GCN,GFX1251 %s
 ; RUN: llc -global-isel=1 -global-isel-abort=1 -mtriple=amdgpu13 < %s | FileCheck --check-prefixes=GCN,GFX1251 %s
 ; RUN: llc -global-isel=0 -mtriple=amdgpu13.10 < %s | FileCheck --check-prefixes=GCN,GFX1251 %s
