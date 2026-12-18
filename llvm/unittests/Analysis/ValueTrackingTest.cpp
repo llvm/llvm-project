@@ -731,6 +731,161 @@ TEST_F(ValueTrackingTest, ComputeNumSignBits_Shuffle2) {
   EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 1u);
 }
 
+TEST_F(ValueTrackingTest, ComputeNumSignBits_UnbalancedAdd) {
+  parseAssembly("define i32 @test(i32 %x0, i32 %x1, i32 %x2, i32 %x3) {\n"
+                "  %a0 = and i32 %x0, 7\n"
+                "  %a1 = and i32 %x1, 7\n"
+                "  %a2 = and i32 %x2, 7\n"
+                "  %a3 = and i32 %x3, 7\n"
+                "  %s0 = add i32 %a0, %a1\n"
+                "  %s1 = add i32 %s0, %a2\n"
+                "  %A = add i32 %s1, %a3\n"
+                "  ret i32 %A\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 26u);
+}
+
+TEST_F(ValueTrackingTest, ComputeNumSignBits_BalancedAdd) {
+  parseAssembly("define i32 @test(i32 %x0, i32 %x1, i32 %x2, i32 %x3) {\n"
+                "  %a0 = and i32 %x0, 7\n"
+                "  %a1 = and i32 %x1, 7\n"
+                "  %a2 = and i32 %x2, 7\n"
+                "  %a3 = and i32 %x3, 7\n"
+                "  %lhs = add i32 %a0, %a1\n"
+                "  %rhs = add i32 %a2, %a3\n"
+                "  %A = add i32 %lhs, %rhs\n"
+                "  ret i32 %A\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 27u);
+}
+
+TEST_F(ValueTrackingTest, ComputeNumSignBits_AddWithDifferentBounds) {
+  parseAssembly("define i32 @test(i32 %x0, i32 %x1, i32 %x2, i32 %x3) {\n"
+                "  %a0 = and i32 %x0, 1\n"
+                "  %a1 = and i32 %x1, 3\n"
+                "  %a2 = and i32 %x2, 7\n"
+                "  %a3 = and i32 %x3, 15\n"
+                "  %lhs = add i32 %a0, %a1\n"
+                "  %rhs = add i32 %a2, %a3\n"
+                "  %A = add i32 %lhs, %rhs\n"
+                "  ret i32 %A\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 26u);
+}
+
+TEST_F(ValueTrackingTest, ComputeNumSignBits_TwoOperandAdd) {
+  parseAssembly("define i32 @test(i32 %x0, i32 %x1) {\n"
+                "  %a0 = and i32 %x0, 7\n"
+                "  %a1 = and i32 %x1, 7\n"
+                "  %A = add i32 %a0, %a1\n"
+                "  ret i32 %A\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 28u);
+}
+
+TEST_F(ValueTrackingTest, ComputeNumSignBits_UnbalancedSignedAdd) {
+  parseAssembly("define i32 @test(i8 %x0, i8 %x1, i8 %x2, i8 %x3, i8 %x4) {\n"
+                "  %a0 = sext i8 %x0 to i32\n"
+                "  %a1 = sext i8 %x1 to i32\n"
+                "  %a2 = sext i8 %x2 to i32\n"
+                "  %a3 = sext i8 %x3 to i32\n"
+                "  %a4 = sext i8 %x4 to i32\n"
+                "  %s0 = add i32 %a0, %a1\n"
+                "  %s1 = add i32 %s0, %a2\n"
+                "  %s2 = add i32 %s1, %a3\n"
+                "  %A = add i32 %s2, %a4\n"
+                "  ret i32 %A\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 21u);
+}
+
+TEST_F(ValueTrackingTest, ComputeNumSignBits_AddReductionOverflow) {
+  parseAssembly("define i8 @test(i8 %x0, i8 %x1, i8 %x2) {\n"
+                "  %a0 = ashr i8 %x0, 1\n"
+                "  %a1 = ashr i8 %x1, 6\n"
+                "  %a2 = ashr i8 %x2, 6\n"
+                "  %s0 = add i8 %a0, %a1\n"
+                "  %A = add i8 %s0, %a2\n"
+                "  ret i8 %A\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 1u);
+}
+
+TEST_F(ValueTrackingTest, ComputeNumSignBits_AddDecNonNeg) {
+  parseAssembly("define i32 @test(i32 %x0, i32 %x1) {\n"
+                "  %a0 = and i32 %x0, 7\n"
+                "  %a1 = and i32 %x1, 7\n"
+                "  %s0 = add i32 %a0, %a1\n"
+                "  %A = add i32 %s0, -1\n"
+                "  ret i32 %A\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 28u);
+}
+
+TEST_F(ValueTrackingTest, ComputeNumSignBits_UnbalancedAddVector) {
+  parseAssembly("define <4 x i32> @test(<4 x i32> %x0, <4 x i32> %x1, <4 x "
+                "i32> %x2, <4 x i32> %x3) {\n"
+                "  %a0 = and <4 x i32> %x0, splat (i32 7)\n"
+                "  %a1 = and <4 x i32> %x1, splat (i32 7)\n"
+                "  %a2 = and <4 x i32> %x2, splat (i32 7)\n"
+                "  %a3 = and <4 x i32> %x3, splat (i32 7)\n"
+                "  %s0 = add <4 x i32> %a0, %a1\n"
+                "  %s1 = add <4 x i32> %s0, %a2\n"
+                "  %A = add <4 x i32> %s1, %a3\n"
+                "  ret <4 x i32> %A\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 26u);
+}
+
+TEST_F(ValueTrackingTest, ComputeNumSignBits_AddUnreachableCycle) {
+  parseAssembly("define i32 @test(i32 %x) {\n"
+                "  ret i32 %x\n"
+                "unreachable:\n"
+                "  %a = and i32 %x, 7\n"
+                "  %A = add i32 %A, %a\n"
+                "  br label %unreachable\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 1u);
+}
+
+TEST_F(ValueTrackingTest, ComputeNumSignBits_AddDiamondDAG) {
+  parseAssembly("define i32 @test(i32 %x) {\n"
+                "  %a0 = and i32 %x, 1\n"
+                "  %a1 = add i32 %a0, %a0\n"
+                "  %a2 = add i32 %a1, %a1\n"
+                "  %a3 = add i32 %a2, %a2\n"
+                "  %a4 = add i32 %a3, %a3\n"
+                "  %a5 = add i32 %a4, %a4\n"
+                "  %a6 = add i32 %a5, %a5\n"
+                "  %a7 = add i32 %a6, %a6\n"
+                "  %a8 = add i32 %a7, %a7\n"
+                "  %a9 = add i32 %a8, %a8\n"
+                "  %a10 = add i32 %a9, %a9\n"
+                "  %a11 = add i32 %a10, %a10\n"
+                "  %a12 = add i32 %a11, %a11\n"
+                "  %a13 = add i32 %a12, %a12\n"
+                "  %a14 = add i32 %a13, %a13\n"
+                "  %a15 = add i32 %a14, %a14\n"
+                "  %a16 = add i32 %a15, %a15\n"
+                "  %a17 = add i32 %a16, %a16\n"
+                "  %a18 = add i32 %a17, %a17\n"
+                "  %a19 = add i32 %a18, %a18\n"
+                "  %a20 = add i32 %a19, %a19\n"
+                "  %a21 = add i32 %a20, %a20\n"
+                "  %a22 = add i32 %a21, %a21\n"
+                "  %a23 = add i32 %a22, %a22\n"
+                "  %a24 = add i32 %a23, %a23\n"
+                "  %a25 = add i32 %a24, %a24\n"
+                "  %a26 = add i32 %a25, %a25\n"
+                "  %a27 = add i32 %a26, %a26\n"
+                "  %a28 = add i32 %a27, %a27\n"
+                "  %a29 = add i32 %a28, %a28\n"
+                "  %A = add i32 %a29, %a29\n"
+                "  ret i32 %A\n"
+                "}\n");
+  EXPECT_EQ(computeNumSignBits(A, M->getDataLayout()), 1u);
+}
+
 TEST_F(ValueTrackingTest, impliesPoisonTest_Identity) {
   parseAssembly("define void @test(i32 %x, i32 %y) {\n"
                 "  %A = add i32 %x, %y\n"
