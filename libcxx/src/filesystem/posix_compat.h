@@ -340,50 +340,38 @@ inline wchar_t* realpath(const wchar_t* path, [[maybe_unused]] wchar_t* resolved
     return nullptr;
   }
 
-  size_t required_size = 0;
+  size_t buff_size = MAX_PATH + 10;
+  std::unique_ptr<wchar_t, decltype(&::free)> buff(static_cast<wchar_t*>(nullptr), &::free);
 
-  {
-    // Second arg to GetFinalPathNameByHandleW is _In_ not _In_opt_, so we need to pass _something_.
-    wchar_t buffer[1] = { L'\0' };
-    required_size     = GetFinalPathNameByHandleW(h, &buffer[0], 1, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-    if (!required_size) {
+  for (;;) {
+    buff.reset(static_cast<wchar_t*>(malloc(buff_size * sizeof(wchar_t))));
+    if (buff.get() == nullptr) {
+      SetLastError(ERROR_NOT_ENOUGH_MEMORY);
       return nullptr;
     }
+
+    const size_t path_length = GetFinalPathNameByHandleW(h, buff.get(), buff_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (!path_length) {
+      return nullptr;
+    }
+
+    if (path_length < buff_size) {
+      break;
+    }
+
+    buff_size = path_length;
   }
 
-  std::unique_ptr<wchar_t, decltype(&::free)> buffer(static_cast<wchar_t*>(malloc(required_size * sizeof(wchar_t))), &::free);
-  if (buffer.get() == nullptr) {
-    SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-    return nullptr;
-  }
-
-  size_t path_length = GetFinalPathNameByHandleW(h, buffer.get(), required_size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-  if ((!path_length) || (path_length >= required_size)) {
-    return nullptr;
-  }
-
-  // \\?\X: -> X:
-  // \\?\UNC\server -> \\server
-  wchar_t* const ptr = buffer.get();
-  if (path_length >= 6 &&
-      ptr[0] == L'\\' &&
-      ptr[1] == L'\\' &&
-      ptr[2] == L'?' &&
-      ptr[3] == L'\\') {
-    if (ptr[5] == L':') {
-      wmemmove(&ptr[0], &ptr[4], (path_length + 1) - 4);
-    } else {
-      if (path_length >= 8 &&
-          (ptr[4] == L'U' || ptr[4] == L'u') &&
-          (ptr[5] == L'N' || ptr[5] == L'n') &&
-          (ptr[6] == L'C' || ptr[6] == L'c') &&
-           ptr[7] == L'\\') {
-        wmemmove(&ptr[2], &ptr[8], (path_length + 1) - 8);
-      }
+  wchar_t* ptr = buff.get();
+  if (!wcsncmp(ptr, L"\\\\?\\", 4)) {
+    if (ptr[5] == ':') { // \\?\X: -> X:
+      memmove(&ptr[0], &ptr[4], (wcslen(&ptr[4]) + 1) * sizeof(wchar_t));
+    } else if (!wcsncmp(&ptr[4], L"UNC\\", 4)) { // \\?\UNC\server -> \\server
+      wcscpy(&ptr[0], L"\\\\");
+      memmove(&ptr[2], &ptr[8], (wcslen(&ptr[8]) + 1) * sizeof(wchar_t));
     }
   }
-
-  return buffer.release();
+  return buff.release();
 }
 
 #  define AT_FDCWD -1
