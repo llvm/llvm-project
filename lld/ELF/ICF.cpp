@@ -620,12 +620,18 @@ void ICF::run() {
     }
   });
 
+  // Switch the active member from eqClass to outSecOff.
+  parallelForEach(ctx.inputSections, [](InputSection *sec) {
+    if (!sec->folded)
+      sec->outSecOff = 0;
+  });
+
   // Print classes in input order, independent of the hash.
   if (ctx.arg.printIcfSections) {
     DenseMap<InputSection *, SmallVector<InputSection *, 0>> folded;
     for (InputSection *sec : ctx.inputSections)
-      if (sec->repl != sec)
-        folded[sec->repl].push_back(sec);
+      if (sec->folded)
+        folded[sec->keptSec].push_back(sec);
     for (InputSection *sec : ctx.inputSections) {
       auto it = folded.find(sec);
       if (it == folded.end())
@@ -639,8 +645,8 @@ void ICF::run() {
   // Change Defined symbol's section field to the canonical one.
   auto fold = [](Symbol *sym) {
     if (auto *d = dyn_cast<Defined>(sym))
-      if (d->section && d->section->repl != d->section) {
-        d->section = d->section->repl;
+      if (d->section && d->section->folded) {
+        d->section = d->section->keptSec;
         d->folded = true;
       }
   };

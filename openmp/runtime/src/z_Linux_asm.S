@@ -63,6 +63,8 @@
 .endmacro
 .macro KMP_CFI_REGISTER
 .endmacro
+.macro KMP_CFI_RESTORE
+.endmacro
 .macro KMP_CFI_DEF
 .endmacro
 .macro ALIGN
@@ -114,6 +116,9 @@ KMP_PREFIX_UNDERSCORE(\proc):
 .endm
 .macro KMP_CFI_REGISTER reg
 	.cfi_def_cfa_register	\reg
+.endm
+.macro KMP_CFI_RESTORE reg
+	.cfi_restore	\reg
 .endm
 .macro KMP_CFI_DEF reg, sz
 	.cfi_def_cfa	\reg,\sz
@@ -656,6 +661,7 @@ __kmp_unnamed_critical_addr:
 				//	temp: -8(%ebp)
 				//
 	pushl %ebx		// save %ebx to use during this routine
+	KMP_CFI_OFFSET ebx,-20
 				//
 #if OMPT_SUPPORT
 	movl 28(%ebp),%ebx	// get exit_frame address
@@ -706,8 +712,10 @@ KMP_LABEL(invoke_3):
 	movl $1,%eax			// return 1;
 
 	movl -12(%ebp),%ebx		// restore %ebx
+	KMP_CFI_RESTORE ebx
 	leave
 	KMP_CFI_DEF esp,4
+	KMP_CFI_RESTORE ebp
 	ret
 
 	DEBUG_INFO __kmp_invoke_microtask
@@ -1187,9 +1195,11 @@ __tid = -24
 #endif
 
 	pushq 	%rbx		// %rbx is callee-saved register
+	KMP_CFI_OFFSET rbx,-24
 	pushq	%rsi		// Put gtid on stack so can pass &tgid to pkfn
 	pushq	%rdx		// Put tid on stack so can pass &tid to pkfn
 
+	movslq	%ecx, %rcx	// argc is an int, upper 32 bits of %rcx are undefined
 	movq	%rcx, %rax	// Stack alignment calculation begins; argc -> %rax
 	movq	$0, %rbx	// constant for cmovs later
 	subq	$4, %rax	// subtract four args passed in registers to pkfn
@@ -1253,56 +1263,31 @@ KMP_LABEL(kmp_invoke_pass_parms):	// put 1st - 6th parms to pkfn in registers.
 
 	movq	%r8, %r11	// p_argv -> %r11
 
-#if KMP_MIC
-	cmpq	$4, %rax	// argc >= 4?
-	jns	KMP_LABEL(kmp_4)	// jump to movq
-	jmp	KMP_LABEL(kmp_4_exit)	// jump ahead
-KMP_LABEL(kmp_4):
-	movq	24(%r11), %r9	// p_argv[3] -> %r9 (store 6th parm to pkfn)
-KMP_LABEL(kmp_4_exit):
-
-	cmpq	$3, %rax	// argc >= 3?
-	jns	KMP_LABEL(kmp_3)	// jump to movq
-	jmp	KMP_LABEL(kmp_3_exit)	// jump ahead
-KMP_LABEL(kmp_3):
-	movq	16(%r11), %r8	// p_argv[2] -> %r8 (store 5th parm to pkfn)
-KMP_LABEL(kmp_3_exit):
-
-	cmpq	$2, %rax	// argc >= 2?
-	jns	KMP_LABEL(kmp_2)	// jump to movq
-	jmp	KMP_LABEL(kmp_2_exit)	// jump ahead
-KMP_LABEL(kmp_2):
-	movq	8(%r11), %rcx	// p_argv[1] -> %rcx (store 4th parm to pkfn)
-KMP_LABEL(kmp_2_exit):
-
-	cmpq	$1, %rax	// argc >= 1?
-	jns	KMP_LABEL(kmp_1)	// jump to movq
-	jmp	KMP_LABEL(kmp_1_exit)	// jump ahead
-KMP_LABEL(kmp_1):
+	// A cmov from memory loads even when the condition is false.
 	movq	(%r11), %rdx	// p_argv[0] -> %rdx (store 3rd parm to pkfn)
-KMP_LABEL(kmp_1_exit):
-#else
-	cmpq	$4, %rax	// argc >= 4?
-	cmovnsq	24(%r11), %r9	// p_argv[3] -> %r9 (store 6th parm to pkfn)
-
-	cmpq	$3, %rax	// argc >= 3?
-	cmovnsq	16(%r11), %r8	// p_argv[2] -> %r8 (store 5th parm to pkfn)
 
 	cmpq	$2, %rax	// argc >= 2?
-	cmovnsq	8(%r11), %rcx	// p_argv[1] -> %rcx (store 4th parm to pkfn)
+	jl	KMP_LABEL(kmp_no_args)
+	movq	8(%r11), %rcx	// p_argv[1] -> %rcx (store 4th parm to pkfn)
 
-	cmpq	$1, %rax	// argc >= 1?
-	cmovnsq	(%r11), %rdx	// p_argv[0] -> %rdx (store 3rd parm to pkfn)
-#endif // KMP_MIC
+	cmpq	$3, %rax	// argc >= 3?
+	jl	KMP_LABEL(kmp_no_args)
+	movq	16(%r11), %r8	// p_argv[2] -> %r8 (store 5th parm to pkfn)
+
+	cmpq	$4, %rax	// argc >= 4?
+	jl	KMP_LABEL(kmp_no_args)
+	movq	24(%r11), %r9	// p_argv[3] -> %r9 (store 6th parm to pkfn)
 
 KMP_LABEL(kmp_no_args):
 	call	*%rbx		// call (*pkfn)();
 	movq	$1, %rax	// move 1 into return register;
 
 	movq	-8(%rbp), %rbx	// restore %rbx	using %rbp since %rsp was modified
+	KMP_CFI_RESTORE rbx
 	movq 	%rbp, %rsp	// restore stack pointer
 	popq 	%rbp		// restore frame pointer
 	KMP_CFI_DEF rsp,8
+	KMP_CFI_RESTORE rbp
 	ret
 
 	DEBUG_INFO __kmp_invoke_microtask
