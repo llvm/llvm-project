@@ -625,8 +625,8 @@ static llvm::IntrusiveRefCntPtr<vfs::OverlayFileSystem> createBaseFS() {
   return BaseFS;
 }
 
-static std::optional<llvm::StringMap<SarifUriBase>>
-parseBaseUris(const cl::list<std::string> &SarifBaseUri) {
+static llvm::Expected<llvm::StringMap<SarifUriBase>>
+parseSarifBaseUris(const cl::list<std::string> &SarifBaseUri) {
   llvm::StringMap<SarifUriBase> Result;
   for (StringRef BaseUri : SarifBaseUri) {
     auto [Name, Value] = BaseUri.split('=');
@@ -634,11 +634,8 @@ parseBaseUris(const cl::list<std::string> &SarifBaseUri) {
     if (!Name.empty() && !Value.empty() && !Result.contains(Name) &&
         json::isUTF8(BaseUri))
       Base = SarifUriBase::create(Value);
-    if (!Base) {
-      llvm::errs() << "Invalid or duplicate SARIF base URI: " << BaseUri
-                   << "\n";
-      return std::nullopt;
-    }
+    if (!Base)
+      return llvm::createStringError(BaseUri);
     Result[Name] = *Base;
   }
   return Result;
@@ -792,10 +789,13 @@ int clangTidyMain(int argc, const char **argv) {
     }
   }
 
-  const std::optional<llvm::StringMap<SarifUriBase>> BaseUris =
-      parseBaseUris(SarifBaseUri);
-  if (!BaseUris)
+  llvm::Expected<llvm::StringMap<SarifUriBase>> BaseUris =
+      parseSarifBaseUris(SarifBaseUri);
+  if (!BaseUris) {
+    llvm::errs() << "Invalid or duplicate SARIF base URI: "
+                 << llvm::toString(BaseUris.takeError()) << "\n";
     return 1;
+  }
 
   llvm::InitializeAllTargetInfos();
   llvm::InitializeAllTargetMCs();

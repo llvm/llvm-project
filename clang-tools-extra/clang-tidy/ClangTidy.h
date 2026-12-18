@@ -121,7 +121,7 @@ void handleErrors(llvm::ArrayRef<ClangTidyError> Errors,
                   unsigned &WarningsAsErrorsCount,
                   llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> BaseFS,
                   StringRef SarifExportPath = {},
-                  const llvm::StringMap<SarifUriBase> &SarifBaseUri = {});
+                  const llvm::StringMap<SarifUriBase> &SarifBaseUris = {});
 
 /// Serializes replacements into YAML and writes them to the specified
 /// output stream.

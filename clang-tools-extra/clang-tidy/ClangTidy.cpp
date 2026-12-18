@@ -109,7 +109,7 @@ public:
   ErrorReporter(ClangTidyContext &Context, FixBehaviour ApplyFixes,
                 llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> BaseFS,
                 StringRef SarifExportPath,
-                const llvm::StringMap<SarifUriBase> &SarifBaseUri)
+                const llvm::StringMap<SarifUriBase> &SarifBaseUris)
       : Files(FileSystemOptions(), std::move(BaseFS)),
         DiagPrinter(
             SarifExportPath == "-"
@@ -122,7 +122,7 @@ public:
       SarifWriter.emplace(SourceMgr);
       SarifWriter->createRun("clang-tidy", "clang-tidy", CLANG_VERSION_STRING,
                              "https://clang.llvm.org/extra/clang-tidy/");
-      SarifWriter->setOriginalUriBaseIds(SarifBaseUri);
+      SarifWriter->setOriginalUriBaseIds(SarifBaseUris);
     }
 
     DiagOpts.setShowColors(Context.getOptions().UseColor.value_or(
@@ -799,9 +799,9 @@ void handleErrors(llvm::ArrayRef<ClangTidyError> Errors,
                   unsigned &WarningsAsErrorsCount,
                   llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> BaseFS,
                   StringRef SarifExportPath,
-                  const llvm::StringMap<SarifUriBase> &SarifBaseUri) {
+                  const llvm::StringMap<SarifUriBase> &SarifBaseUris) {
   ErrorReporter Reporter(Context, Fix, std::move(BaseFS), SarifExportPath,
-                         SarifBaseUri);
+                         SarifBaseUris);
   llvm::vfs::FileSystem &FileSystem =
       Reporter.getSourceManager().getFileManager().getVirtualFileSystem();
   auto InitialWorkingDir = FileSystem.getCurrentWorkingDirectory();

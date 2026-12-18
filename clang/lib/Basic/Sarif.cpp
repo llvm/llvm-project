@@ -324,6 +324,7 @@ json::Object &SarifDocumentWriter::getCurrentTool() {
 void SarifDocumentWriter::reset() {
   CurrentRules.clear();
   CurrentArtifacts.clear();
+  OriginalUriBaseIds.clear();
 }
 
 void SarifDocumentWriter::endRun() {

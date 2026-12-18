@@ -89,7 +89,7 @@ public:
     return *this;
   }
 
-  SarifArtifactLocation setUriBaseId(llvm::StringRef BaseId) {
+  SarifArtifactLocation &setUriBaseId(llvm::StringRef BaseId) {
     UriBaseId = BaseId.str();
     return *this;
   }
@@ -435,10 +435,10 @@ public:
 
   /// Finds longest matching base URI and returns the relative portion.
   /// Sets ParentId to matched base identifier.
-  static StringRef
-  remapUriToBaseUri(StringRef FileURI,
+  static llvm::StringRef
+  remapUriToBaseUri(llvm::StringRef FileURI,
                     const llvm::StringMap<SarifUriBase> &OriginalUriBaseIds,
-                    StringRef &ParentId);
+                    llvm::StringRef &ParentId);
 };
 
 /// This class handles creating a valid SARIF document given various input
@@ -551,7 +551,11 @@ public:
 
   static std::string fileNameToURI(llvm::StringRef Filename);
 
+  /// Set the base URIs (SARIF originalUriBaseIds) for the current run.
+  /// Artifacts under a base are emitted relative to it with a matching
+  /// UriBaseId.
   void setOriginalUriBaseIds(llvm::StringMap<SarifUriBase> BaseURIs) {
+    assert(!Closed && "Need to call createRun() before setting base URIs");
     OriginalUriBaseIds = std::move(BaseURIs);
   }
 
