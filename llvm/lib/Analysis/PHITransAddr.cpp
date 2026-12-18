@@ -439,6 +439,22 @@ SelectInst *PHITransAddr::getSelect() const {
   return nullptr;
 }
 
+std::optional<SelectAddr>
+PHITransAddr::translateSelectArms(const PHITransAddr &Translated,
+                                  BasicBlock *CurBB, BasicBlock *PredBB,
+                                  const DominatorTree *DT) const {
+  if (Translated.getAddr())
+    return std::nullopt;
+  SelectInst *Select = Translated.getSelect();
+  if (!Select)
+    return std::nullopt;
+  SelectAddr::SelectAddrs Addrs = PHITransAddr(*this).translateValue(
+      CurBB, PredBB, DT, Select->getCondition());
+  if (!Addrs.first || !Addrs.second)
+    return std::nullopt;
+  return SelectAddr(Select, Addrs);
+}
+
 /// PHITranslateWithInsertion - PHI translate this value into the specified
 /// predecessor block, inserting a computation of the value if it is
 /// unavailable.
