@@ -4441,7 +4441,32 @@ static unsigned getParallelismForDeviceType(acc::RoutineOp op,
   return parallelism;
 }
 
+static LogicalResult verifyRoutineArrayCountMatch(acc::RoutineOp op,
+                                                  ArrayAttr values,
+                                                  ArrayAttr deviceTypes,
+                                                  llvm::StringRef valuesName,
+                                                  llvm::StringRef typesName) {
+  size_t numValues = values ? values.size() : 0;
+  size_t numDeviceTypes = deviceTypes ? deviceTypes.size() : 0;
+  if (numValues != numDeviceTypes)
+    return op.emitOpError()
+           << valuesName << " count must match " << typesName << " count";
+  return success();
+}
+
 LogicalResult acc::RoutineOp::verify() {
+  // Check these first: the accessors used below index into the arrays.
+  if (failed(verifyRoutineArrayCountMatch(
+          *this, getBindIdNameAttr(), getBindIdNameDeviceTypeAttr(),
+          "bindIdName", "bindIdNameDeviceType")) ||
+      failed(verifyRoutineArrayCountMatch(
+          *this, getBindStrNameAttr(), getBindStrNameDeviceTypeAttr(),
+          "bindStrName", "bindStrNameDeviceType")) ||
+      failed(verifyRoutineArrayCountMatch(*this, getGangDimAttr(),
+                                          getGangDimDeviceTypeAttr(), "gangDim",
+                                          "gangDimDeviceType")))
+    return failure();
+
   unsigned baseParallelism =
       getParallelismForDeviceType(*this, acc::DeviceType::None);
 
