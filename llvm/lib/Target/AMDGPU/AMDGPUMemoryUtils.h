@@ -14,14 +14,12 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
-#include "llvm/CodeGen/MachineMemOperand.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Support/AMDGPUAddrSpace.h"
-#include <optional>
 
 namespace llvm {
 
@@ -31,7 +29,6 @@ class DataLayout;
 class GlobalVariable;
 class Instruction;
 class LoadInst;
-class MachineFunction;
 class MemoryDef;
 class MemorySSA;
 class MMRAMetadata;
@@ -59,13 +56,6 @@ unsigned getSyntheticApertureNumber(unsigned AS);
 // (!range, !noundef, !nofpclass, !tbaa, ...) is dropped.
 void copyMetadataForWidenedLoad(LoadInst &Dest, const LoadInst &Source);
 
-// The memory operand, with flags \p Flags, of a dword access that an 8- or
-// 16-bit access makes in the VGPR address space. It names no IR value: the
-// dword can be larger than the object the value points to, which alias analysis
-// takes to mean the access cannot alias that object.
-MachineMemOperand *getVGPRDwordMemOperand(MachineFunction &MF,
-                                          MachineMemOperand::Flags Flags);
-
 // How a VGPR address space access of \p Bits bits in memory at \p Alignment is
 // lowered. A register is named by its dword index, the address >> 2, so only
 // whole dwords at dword alignment are accessed as they are.
@@ -88,7 +78,6 @@ VGPRAccessKind getVGPRAccessKind(uint64_t Bits, Align Alignment);
 // dword-aligned and wider than a dword, otherwise a half or a byte, as its
 // alignment and width allow.
 unsigned getVGPRSplitPartSize(unsigned Bits, Align Alignment);
-
 
 // If GV is a named-barrier return its type. Otherwise return nullptr.
 TargetExtType *isNamedBarrier(const GlobalVariable &GV);
