@@ -6297,7 +6297,7 @@ VPlanPtr LoopVectorizationPlanner::tryToBuildVPlan(VPlanPtr Plan,
     // members, once the VPlan-native path has a cost model.
     SmallPtrSet<const InterleaveGroup<Instruction> *, 1> InterleaveGroups;
     for (InterleaveGroup<Instruction> *IG :
-         PlanCM.InterleaveInfo.getInterleaveGroups())
+         CM->InterleaveInfo.getInterleaveGroups())
       if (!Plan->hasScalableVF() || IG->getFactor() <= 8)
         InterleaveGroups.insert(IG);
     RUN_VPLAN_PASS(VPlanTransforms::createInterleaveGroups, *Plan,
