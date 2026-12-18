@@ -235,6 +235,12 @@ namespace llvm {
 
     bool isCheapToSpeculateCttz(Type *Ty) const override;
 
+    unsigned getNarrowingUDivRemWidth() const override;
+
+    std::pair<Value *, Value *>
+    emitNarrowingUDivRem(IRBuilderBase &Builder, Value *Hi, Value *Lo,
+                         Value *Divisor) const override;
+
     bool isCheapToSpeculateCtlz(Type *Ty) const override;
 
     bool isCtlzFast() const override;

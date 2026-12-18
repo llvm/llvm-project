@@ -23,6 +23,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/BranchProbabilityInfo.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
@@ -275,6 +276,7 @@ private:
 
   void removeAllAssertingVHReferences(Value *V);
   bool eliminateAssumptions(Function &F);
+  bool expandWideUDivRem(Function &F);
   bool eliminateFallThrough(Function &F);
   bool eliminateMostlyEmptyBlocks(Function &F, bool &ResetLI);
   BasicBlock *findDestBlockOfMergeableEmptyBlock(BasicBlock *BB);
@@ -488,6 +490,9 @@ bool CodeGenPrepare::_run(Function &F) {
     }
   }
 
+  // Try to expand 2N-bit udiv/urem by an N-bit divisor into native division
+  EverMadeChange |= expandWideUDivRem(F);
+
   // Get rid of @llvm.assume builtins before attempting to eliminate empty
   // blocks, since there might be blocks that only contain @llvm.assume calls
   // (plus arguments that we can get rid of).
@@ -669,6 +674,161 @@ bool CodeGenPrepare::_run(Function &F) {
 #endif
 
   return EverMadeChange;
+}
+
+/// Try expand a 2N-bit udiv and/or urem of X by N-bit Y. Return true if the
+/// expansion was done.
+///
+///   if (XH u< YL) {           // quotient fits in N bits
+///     {QL, R} = divrem(XH:XL, YL)
+///     QH = 0
+///   } else {
+///     QH = XH / YL;  RH = XH % YL
+///     {QL, R} = divrem(RH:XL, YL)
+///   }
+static bool expandWideUDivRemPair(BinaryOperator *Div, BinaryOperator *Rem,
+                                  unsigned HalfBits, const TargetLowering &TLI,
+                                  const SimplifyQuery &SQ, bool MinSize,
+                                  DomTreeUpdater *DTU, LoopInfo *LI) {
+  BinaryOperator *First = Div ? Div : Rem;
+  if (Div && Rem && Rem->comesBefore(Div))
+    First = Rem;
+  Value *X = First->getOperand(0);
+  Value *Y = First->getOperand(1);
+  if (isa<Constant>(Y))
+    return false;
+
+  ConstantRange YR = computeConstantRangeIncludingKnownBits(
+      Y, /*ForSigned=*/false, SQ.getWithInstruction(First));
+  if (YR.getUnsignedMax().getActiveBits() > HalfBits)
+    return false;
+
+  ConstantRange XR = computeConstantRangeIncludingKnownBits(
+      X, /*ForSigned=*/false, SQ.getWithInstruction(First));
+  uint64_t XHiMax =
+      XR.getUnsignedMax().extractBitsAsZExtValue(HalfBits, HalfBits);
+  // YMin < 2^HalfBits per the check above; also no divide by 0.
+  uint64_t YMin = std::max<uint64_t>(YR.getUnsignedMin().getZExtValue(), 1);
+  bool SkipSlowPath = XHiMax < YMin;
+
+  IRBuilder B(First);
+  Type *HalfTy = B.getIntNTy(HalfBits);
+  Type *WideTy = X->getType();
+
+  auto Split = [&](Value *V) {
+    return std::make_pair(B.CreateTrunc(B.CreateLShr(V, HalfBits), HalfTy),
+                          B.CreateTrunc(V, HalfTy));
+  };
+
+  auto EmitTwoStep = [&](Value *XH, Value *XL, Value *YL) {
+    Value *QH = B.CreateUDiv(XH, YL);
+    Value *RH = B.CreateURem(XH, YL);
+    auto [QL, R] = TLI.emitNarrowingUDivRem(B, RH, XL, YL);
+    return std::make_tuple(QH, QL, R);
+  };
+
+  Value *QH, *QL, *R;
+  if (SkipSlowPath) {
+    auto [XH, XL] = Split(X);
+    Value *YL = B.CreateTrunc(Y, HalfTy);
+    std::tie(QL, R) = TLI.emitNarrowingUDivRem(B, XH, XL, YL);
+    QH = ConstantInt::get(HalfTy, 0);
+  } else if (MinSize) {
+    // Only emit
+    auto [XH, XL] = Split(X);
+    Value *YL = B.CreateTrunc(Y, HalfTy);
+    std::tie(QH, QL, R) = EmitTwoStep(XH, XL, YL);
+  } else {
+    // Freeze X if it could be poison
+    if (!isGuaranteedNotToBePoison(X, SQ.AC, First, SQ.DT))
+      X = B.CreateFreeze(X, X->getName() + ".fr");
+    auto [XH, XL] = Split(X);
+    Value *YL = B.CreateTrunc(Y, HalfTy);
+    Value *Cond = B.CreateICmpULT(XH, YL);
+    Instruction *ThenTerm, *ElseTerm;
+    SplitBlockAndInsertIfThenElse(Cond, First->getIterator(), &ThenTerm,
+                                  &ElseTerm, /*BranchWeights=*/nullptr, DTU,
+                                  LI);
+    B.SetInsertPoint(ThenTerm);
+    auto [FastQ, FastR] = TLI.emitNarrowingUDivRem(B, XH, XL, YL);
+    B.SetInsertPoint(ElseTerm);
+    auto [SlowQH, SlowQL, SlowR] = EmitTwoStep(XH, XL, YL);
+
+    BasicBlock *Tail = First->getParent();
+    B.SetInsertPoint(Tail->begin());
+    auto MakePhi = [&](Value *FastV, Value *SlowV, const Twine &Name) {
+      PHINode *P = B.CreatePHI(HalfTy, 2, Name);
+      P->addIncoming(FastV, ThenTerm->getParent());
+      P->addIncoming(SlowV, ElseTerm->getParent());
+      return P;
+    };
+    QH = MakePhi(ConstantInt::get(HalfTy, 0), SlowQH, "div.qhi");
+    QL = MakePhi(FastQ, SlowQL, "div.qlo");
+    R = MakePhi(FastR, SlowR, "div.rem");
+    B.SetInsertPoint(Tail->getFirstInsertionPt());
+  }
+
+  if (Div) {
+    Value *Q = B.CreateOr(B.CreateShl(B.CreateZExt(QH, WideTy), HalfBits),
+                          B.CreateZExt(QL, WideTy));
+    Q->takeName(Div);
+    Div->replaceAllUsesWith(Q);
+    Div->eraseFromParent();
+  }
+  if (Rem) {
+    Value *RW = B.CreateZExt(R, WideTy);
+    RW->takeName(Rem);
+    Rem->replaceAllUsesWith(RW);
+    Rem->eraseFromParent();
+  }
+  return true;
+}
+
+bool CodeGenPrepare::expandWideUDivRem(Function &F) {
+  unsigned HalfBits = TLI->getNarrowingUDivRemWidth();
+  if (!HalfBits || HalfBits > 64)
+    return false;
+
+  SmallVector<BinaryOperator *, 4> Candidates;
+  for (BasicBlock &BB : F)
+    for (Instruction &I : BB)
+      if ((I.getOpcode() == Instruction::UDiv ||
+           I.getOpcode() == Instruction::URem) &&
+          I.getType()->isIntegerTy(2 * HalfBits))
+        Candidates.push_back(cast<BinaryOperator>(&I));
+  if (Candidates.empty())
+    return false;
+
+  AssumptionCache AC(F);
+  bool MinSize = F.hasMinSize();
+
+  // Pair up udiv/urem of the same operands in the same block
+  SmallPtrSet<BinaryOperator *, 4> Done;
+  bool Changed = false;
+  for (BinaryOperator *I : Candidates) {
+    if (Done.count(I))
+      continue;
+    Done.insert(I);
+    BinaryOperator *Partner = nullptr;
+    unsigned PartnerOpc = I->getOpcode() == Instruction::UDiv
+                              ? Instruction::URem
+                              : Instruction::UDiv;
+    for (BinaryOperator *J : Candidates)
+      if (!Done.count(J) && J->getOpcode() == PartnerOpc &&
+          J->getParent() == I->getParent() &&
+          J->getOperand(0) == I->getOperand(0) &&
+          J->getOperand(1) == I->getOperand(1)) {
+        Partner = J;
+        Done.insert(J);
+        break;
+      }
+    BinaryOperator *Div = I->getOpcode() == Instruction::UDiv ? I : Partner;
+    BinaryOperator *Rem = I->getOpcode() == Instruction::URem ? I : Partner;
+    SimplifyQuery SQ(*DL, TLInfo, &getDT(), &AC);
+    Changed |=
+        expandWideUDivRemPair(Div, Rem, HalfBits, *TLI, SQ, MinSize, DTU, LI);
+  }
+  return Changed;
 }
 
 bool CodeGenPrepare::eliminateAssumptions(Function &F) {
