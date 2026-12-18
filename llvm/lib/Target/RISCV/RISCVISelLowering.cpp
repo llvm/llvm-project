@@ -2019,9 +2019,9 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
 
   // Allow scalar min/max to be combined with vector reductions.
   if (Subtarget.hasVInstructions())
-    setTargetDAGCombine({ISD::UMAX, ISD::UMIN});
+    setTargetDAGCombine(ISD::UMAX);
   if (Subtarget.hasVInstructions() || Subtarget.hasStdExtP())
-    setTargetDAGCombine({ISD::SMAX, ISD::SMIN});
+    setTargetDAGCombine({ISD::SMAX, ISD::SMIN, ISD::UMIN});
 
   if ((Subtarget.hasStdExtZbs() && Subtarget.is64Bit()) ||
       Subtarget.hasVInstructions() || Subtarget.hasStdExtP())
@@ -26124,9 +26124,10 @@ static SDValue performSHLCombine(SDNode *N,
 }
 
 // Fold smax(X, ssubsat(0, X)) to riscv_psabs X.
-static SDValue combineSMaxToPSABS(SDNode *N,
-                                  TargetLowering::DAGCombinerInfo &DCI,
-                                  const RISCVSubtarget &Subtarget) {
+// Fold umin(X, ssubsat(0, X)) to riscv_psabs X.
+static SDValue combineMinMaxToPSABS(SDNode *N,
+                                    TargetLowering::DAGCombinerInfo &DCI,
+                                    const RISCVSubtarget &Subtarget) {
   using namespace SDPatternMatch;
 
   if (!DCI.isAfterLegalizeDAG())
@@ -26137,8 +26138,9 @@ static SDValue combineSMaxToPSABS(SDNode *N,
     return SDValue();
 
   SDValue X;
-  auto SatNeg = m_BinOp(ISD::SSUBSAT, m_Zero(), m_Deferred(X));
-  if (!sd_match(N, m_SMax(m_Value(X), m_OneUse(SatNeg))))
+  auto SatNeg = m_OneUse(m_BinOp(ISD::SSUBSAT, m_Zero(), m_Deferred(X)));
+  if (!sd_match(N, m_SMax(m_Value(X), SatNeg)) &&
+      !sd_match(N, m_UMin(m_Value(X), SatNeg)))
     return SDValue();
 
   return DCI.DAG.getNode(RISCVISD::PSABS, SDLoc(N), VT, X);
@@ -26779,11 +26781,11 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     return DAG.getNode(RISCVISD::FSGNJX, DL, VT, N1, N0->getOperand(1));
   }
   case ISD::SMAX:
-    if (SDValue V = combineSMaxToPSABS(N, DCI, Subtarget))
+  case ISD::UMIN:
+    if (SDValue V = combineMinMaxToPSABS(N, DCI, Subtarget))
       return V;
     [[fallthrough]];
   case ISD::UMAX:
-  case ISD::UMIN:
   case ISD::SMIN:
     if (SDValue V = combineMinMaxToSat(N, DCI, Subtarget))
       return V;
