@@ -12,6 +12,7 @@
 #include <cassert>
 #include <limits>
 #include <optional>
+#include <tuple>
 #include <unordered_map>
 
 #include "lldb/Core/Debugger.h"
@@ -2113,43 +2114,31 @@ public:
       : m_section_list(section_list) {}
 
   /// Returns the section of the list with the name and attributes of
-  /// \p section, or nullptr if there is none. When several sections match,
+  /// \p section_sp, or nullptr if there is none. When several sections match,
   /// returns the one that is found first in the list.
-  SectionSP FindMatchingSection(const SectionSP &section) {
+  SectionSP FindMatchingSection(const SectionSP &section_sp) {
     if (!m_section_list)
       return nullptr;
     if (m_sections.empty()) {
       m_sections.reserve(m_section_list->GetNumSections(UINT32_MAX));
       AddSections(*m_section_list);
     }
-    return m_sections.lookup(GetKey(section));
+    return m_sections.lookup(GetKey(section_sp));
   }
 
 private:
-  /// The name and attributes that FindMatchingSection compares.
-  struct Key {
-    llvm::StringRef name;
-    addr_t file_address;
-    addr_t byte_size;
-    uint32_t permissions;
-    uint32_t log2_align;
-    bool thread_specific;
-  };
+  /// The name, file address, size, permissions, alignment, and whether the
+  /// section is thread-specific, compared in that order.
+  using Key =
+      std::tuple<llvm::StringRef, addr_t, addr_t, uint32_t, uint32_t, bool>;
 
+  /// DenseMap's default hash does not compile for a tuple with a bool in it,
+  /// so Key has its own.
   struct KeyInfo {
     static unsigned getHashValue(const Key &key) {
-      return static_cast<unsigned>(llvm::hash_combine(
-          key.name, key.file_address, key.byte_size, key.permissions,
-          key.log2_align, key.thread_specific));
+      return llvm::hash_value(key);
     }
-
-    static bool isEqual(const Key &lhs, const Key &rhs) {
-      return lhs.name == rhs.name && lhs.file_address == rhs.file_address &&
-             lhs.byte_size == rhs.byte_size &&
-             lhs.permissions == rhs.permissions &&
-             lhs.log2_align == rhs.log2_align &&
-             lhs.thread_specific == rhs.thread_specific;
-    }
+    static bool isEqual(const Key &lhs, const Key &rhs) { return lhs == rhs; }
   };
 
   static Key GetKey(const SectionSP &section_sp) {
