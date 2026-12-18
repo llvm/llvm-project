@@ -14,6 +14,7 @@
   define amdgpu_vs void @load_x_x_16bit_leading_align2_second() { ret void }
   define amdgpu_vs void @load_x_x_16bit_basealign4_offset2(ptr addrspace(8) %rsrc) { ret void }
   define amdgpu_vs void @store_x_x_16bit_align2() { ret void }
+  define amdgpu_vs void @tbuffer_load_two_mmo_not_merged() { ret void }
 
   !llvm.module.flags = !{!0}
   !0 = !{i32 7, !"amdgpu.tbuffer.oob.mode", i32 1}
@@ -187,4 +188,21 @@ body: |
     %rsrc:sgpr_128 = REG_SEQUENCE $sgpr0, %subreg.sub0, $sgpr1, %subreg.sub1, $sgpr2, %subreg.sub2, $sgpr3, %subreg.sub3
     TBUFFER_STORE_FORMAT_X_OFFEN_exact %d0, %voff, %rsrc, 0, 0, 13, 0, 0, implicit $exec :: (store (s16), align 2, addrspace 8)
     TBUFFER_STORE_FORMAT_X_OFFEN_exact %d1, %voff, %rsrc, 0, 2, 13, 0, 0, implicit $exec :: (store (s16), align 2, addrspace 8)
+...
+---
+name: tbuffer_load_two_mmo_not_merged
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr3, $vgpr0
+    ; GFX11-LABEL: name: tbuffer_load_two_mmo_not_merged
+    ; GFX11: liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr3, $vgpr0
+    ; GFX11-NEXT: {{  $}}
+    ; GFX11-NEXT: %voff:vgpr_32 = COPY $vgpr0
+    ; GFX11-NEXT: %rsrc:sgpr_128 = REG_SEQUENCE $sgpr0, %subreg.sub0, $sgpr1, %subreg.sub1, $sgpr2, %subreg.sub2, $sgpr3, %subreg.sub3
+    ; GFX11-NEXT: %x0:vgpr_32 = TBUFFER_LOAD_FORMAT_X_OFFEN %voff, %rsrc, 0, 0, 13, 0, 0, implicit $exec :: (dereferenceable load (s16), align 4, addrspace 8), (dereferenceable load (s16), align 4, addrspace 8)
+    ; GFX11-NEXT: %x1:vgpr_32 = TBUFFER_LOAD_FORMAT_X_OFFEN %voff, %rsrc, 0, 2, 13, 0, 0, implicit $exec :: (dereferenceable load (s16), addrspace 8)
+    %voff:vgpr_32 = COPY $vgpr0
+    %rsrc:sgpr_128 = REG_SEQUENCE $sgpr0, %subreg.sub0, $sgpr1, %subreg.sub1, $sgpr2, %subreg.sub2, $sgpr3, %subreg.sub3
+    %x0:vgpr_32 = TBUFFER_LOAD_FORMAT_X_OFFEN %voff, %rsrc, 0, 0, 13, 0, 0, implicit $exec :: (dereferenceable load (s16), align 4, addrspace 8), (dereferenceable load (s16), align 4, addrspace 8)
+    %x1:vgpr_32 = TBUFFER_LOAD_FORMAT_X_OFFEN %voff, %rsrc, 0, 2, 13, 0, 0, implicit $exec :: (dereferenceable load (s16), align 2, addrspace 8)
 ...
