@@ -824,6 +824,22 @@ CIRGenFunction::emitContinueStmt(const clang::ContinueStmt &s) {
   return mlir::success();
 }
 
+cir::LabelAttr
+CIRGenFunction::getLabelAttr(const clang::LabelDecl *label) const {
+  auto [it, inserted] = labelAttrs.try_emplace(label);
+  if (!inserted)
+    return it->second;
+
+  mlir::MLIRContext *ctx = &cgm.getMLIRContext();
+  mlir::StringAttr name = mlir::StringAttr::get(ctx, label->getName());
+  // No identifier contains a '.', so a suffixed name never collides.
+  if (unsigned count = labelNameCounts[name]++)
+    name =
+        mlir::StringAttr::get(ctx, name.getValue() + "." + llvm::Twine(count));
+  it->second = cir::LabelAttr::get(ctx, name);
+  return it->second;
+}
+
 mlir::LogicalResult CIRGenFunction::emitLabel(const clang::LabelDecl &d) {
   // Create a new block to tag with a label and add a branch from
   // the current one to it. If the block is empty just call attach it
