@@ -312,6 +312,9 @@ public:
 protected:
   CodeGenModule &CGM;
 
+  /// Vector variant declarations that have been added to llvm.compiler.used.
+  llvm::SmallPtrSet<llvm::Function *, 8> DeclareSimdVariantDecls;
+
   /// An OpenMP-IR-Builder instance.
   llvm::OpenMPIRBuilder OMPBuilder;
 
@@ -1571,8 +1574,22 @@ public:
   /// \param FD Function marked as 'declare simd'.
   /// \param Fn LLVM function that must be marked with 'declare simd'
   /// attributes.
+  /// \param EmitAllDecls Emit all redeclarations on first use, or just \p FD
+  /// if the function has already been emitted.
   virtual void emitDeclareSimdFunction(const FunctionDecl *FD,
-                                       llvm::Function *Fn);
+                                       llvm::Function *Fn,
+                                       bool EmitAllDecls = true);
+
+  /// Returns true if the vector variants named by the declare simd directives
+  /// of \p FD are provided by the C library and can be used in the code
+  /// emitted by \p CGF.
+  static bool hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
+                                            const FunctionDecl *FD);
+
+  /// Returns the vector variant mappings of \p Fn that the function emitted by
+  /// \p CGF can call.
+  std::string getDeclareSimdVariantMappings(CodeGenFunction &CGF,
+                                            llvm::Function *Fn);
 
   /// Emit initialization for doacross loop nesting support.
   /// \param D Loop-based construct used in doacross nesting construct.

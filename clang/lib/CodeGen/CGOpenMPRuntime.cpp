@@ -34,13 +34,16 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/GlobalValue.h"
 #include "llvm/IR/InstrTypes.h"
+#include "llvm/IR/VFABIDemangler.h"
 #include "llvm/IR/Value.h"
+#include "llvm/IR/VectorTypeUtils.h"
 #include "llvm/Support/AtomicOrdering.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
@@ -1077,6 +1080,7 @@ CGOpenMPRuntime::CGOpenMPRuntime(CodeGenModule &CGM)
 
 void CGOpenMPRuntime::clear() {
   InternalVars.clear();
+  DeclareSimdVariantDecls.clear();
   // Clean non-target variable declarations possibly used only in debug info.
   for (const auto &Data : EmittedNonTargetVariables) {
     if (!Data.getValue().pointsToAliveValue())
@@ -12351,6 +12355,318 @@ evaluateCDTSize(const FunctionDecl *FD,
   return C.getTypeSize(CDT);
 }
 
+/// Returns true if code built with \p Features can run vector functions of
+/// \p ISA.
+static bool isVFISASupported(llvm::VFISAKind ISA,
+                             const llvm::StringMap<bool> &Features) {
+  switch (ISA) {
+  case llvm::VFISAKind::SSE:
+    return Features.lookup("sse2");
+  case llvm::VFISAKind::AVX:
+    return Features.lookup("avx");
+  case llvm::VFISAKind::AVX2:
+    return Features.lookup("avx2");
+  case llvm::VFISAKind::AVX512:
+    return Features.lookup("avx512f");
+  case llvm::VFISAKind::AdvancedSIMD:
+    return Features.lookup("neon");
+  case llvm::VFISAKind::SVE:
+    return Features.lookup("sve");
+  case llvm::VFISAKind::RVV:
+    return Features.lookup("v");
+  case llvm::VFISAKind::LLVM:
+    // The LLVM ISA is target independent.
+    return true;
+  case llvm::VFISAKind::Unknown:
+    // Unrecognized ISA field; be conservative and drop the variant.
+    return false;
+  }
+  llvm_unreachable("Unhandled VFISAKind");
+}
+
+/// Returns the vector register width used by \p ISA, or 0 if the width is not
+/// fixed by the ISA.
+static unsigned getVFISARegisterWidth(llvm::VFISAKind ISA) {
+  switch (ISA) {
+  case llvm::VFISAKind::SSE:
+  case llvm::VFISAKind::AdvancedSIMD:
+    return 128;
+  case llvm::VFISAKind::AVX:
+  case llvm::VFISAKind::AVX2:
+    return 256;
+  case llvm::VFISAKind::AVX512:
+    return 512;
+  case llvm::VFISAKind::SVE:
+  case llvm::VFISAKind::RVV:
+  case llvm::VFISAKind::LLVM:
+  case llvm::VFISAKind::Unknown:
+    return 0;
+  }
+  llvm_unreachable("Unhandled VFISAKind");
+}
+
+/// Returns how capable \p ISA is compared to the other ISA classes.
+static unsigned getVFISARank(llvm::VFISAKind ISA) {
+  switch (ISA) {
+  case llvm::VFISAKind::SSE:
+    return 1;
+  case llvm::VFISAKind::AVX:
+    return 2;
+  case llvm::VFISAKind::AVX2:
+    return 3;
+  case llvm::VFISAKind::AVX512:
+    return 4;
+  case llvm::VFISAKind::AdvancedSIMD:
+  case llvm::VFISAKind::SVE:
+  case llvm::VFISAKind::RVV:
+  case llvm::VFISAKind::LLVM:
+  case llvm::VFISAKind::Unknown:
+    return 0;
+  }
+  llvm_unreachable("Unhandled VFISAKind");
+}
+
+/// Check that the vector types are passed as the variant expects.
+static bool hasCompatibleVectorABI(llvm::VFISAKind ISA,
+                                   llvm::FunctionType *VectorTy,
+                                   unsigned PreferWidth,
+                                   const llvm::DataLayout &DL) {
+  unsigned RegisterWidth = getVFISARegisterWidth(ISA);
+  if (!RegisterWidth)
+    return true;
+  if (PreferWidth && RegisterWidth > PreferWidth)
+    return false;
+
+  unsigned UsedSIMDRegs = 0;
+  auto CheckTy = [&](llvm::Type *Ty, bool IsReturn) {
+    auto *VTy = dyn_cast<llvm::FixedVectorType>(Ty);
+    if (!VTy) {
+      if (!IsReturn && Ty->isFloatingPointTy())
+        ++UsedSIMDRegs;
+      return true;
+    }
+
+    uint64_t Width = DL.getTypeSizeInBits(VTy).getFixedValue();
+    llvm::Type *EltTy = VTy->getElementType();
+    if (Width < 64 || (PreferWidth && Width > PreferWidth) ||
+        !llvm::isPowerOf2_32(VTy->getNumElements()) ||
+        llvm::hasIrregularType(EltTy, DL) ||
+        DL.getTypeSizeInBits(EltTy).getFixedValue() > 64)
+      return false;
+
+    if (ISA == llvm::VFISAKind::AdvancedSIMD) {
+      // AAPCS64 passes an HVA in up to four consecutive registers or
+      // entirely on the stack. LLVM may split a wide vector at v7.
+      if (Width > 4 * RegisterWidth)
+        return false;
+      if (!IsReturn) {
+        unsigned NumRegs = llvm::divideCeil(Width, RegisterWidth);
+        if (UsedSIMDRegs < 8 && UsedSIMDRegs + NumRegs > 8)
+          return false;
+        UsedSIMDRegs += NumRegs;
+      }
+      return true;
+    }
+
+    // On x86-64 a wide return uses a hidden pointer. A split parameter
+    // can end up in a single wider register after inlining.
+    if (ISA == llvm::VFISAKind::AVX && !EltTy->isFloatingPointTy())
+      return Width <= 128;
+    return Width <= RegisterWidth;
+  };
+  return CheckTy(VectorTy->getReturnType(), /*IsReturn=*/true) &&
+         llvm::all_of(VectorTy->params(),
+                      [&](llvm::Type *Ty) { return CheckTy(Ty, false); });
+}
+
+static const llvm::StringMap<bool> &
+getCallerFeatureMap(const CodeGenFunction &CGF) {
+  return CGF.getContext().getFunctionFeatureMap(
+      CGF.CurCodeDecl == CGF.CurGD.getDecl() ? CGF.CurGD : GlobalDecl());
+}
+
+bool CGOpenMPRuntime::hasLibraryDeclareSimdVariants(const CodeGenFunction &CGF,
+                                                    const FunctionDecl *FD) {
+  if (!FD || FD->hasAttr<AsmLabelAttr>())
+    return false;
+
+  unsigned BuiltinID = FD->getBuiltinID();
+  if (!BuiltinID ||
+      !FD->getASTContext().BuiltinInfo.isPredefinedLibFunction(BuiltinID))
+    return false;
+
+  // Offload devices and targets without a C library of declare simd variants
+  // keep the usual intrinsic emission. Constrained FP keeps the constrained
+  // intrinsics: a vector variant call is not strictfp.
+  const ASTContext &Ctx = CGF.getContext();
+  if (Ctx.getLangOpts().OpenMPIsTargetDevice ||
+      CGF.Builder.getIsFPConstrained() ||
+      (CGF.CurFn && CGF.CurFn->hasFnAttribute(llvm::Attribute::StrictFP)))
+    return false;
+
+  if (!llvm::any_of(FD->redecls(), [](const FunctionDecl *Redecl) {
+        return Redecl->hasAttr<OMPDeclareSimdDeclAttr>();
+      }))
+    return false;
+
+  // An aggregate can be coerced to a scalar or passed indirectly without
+  // a byval attribute, e.g. a large struct on AArch64.
+  if (!CodeGenFunction::hasScalarEvaluationKind(FD->getReturnType()) ||
+      llvm::any_of(FD->parameters(), [](const ParmVarDecl *P) {
+        return !CodeGenFunction::hasScalarEvaluationKind(P->getType());
+      }))
+    return false;
+
+  const llvm::StringMap<bool> &Features = getCallerFeatureMap(CGF);
+  const llvm::Triple &TT = Ctx.getTargetInfo().getTriple();
+  if (TT.getArch() == llvm::Triple::x86_64) {
+    // Windows and UEFI x86 calling conventions do not pass vectors the way the
+    // SysV VFABI variants expect them.
+    if (TT.isOSWindows() || TT.isUEFI() || !Features.lookup("sse2"))
+      return false;
+  } else if (TT.getArch() == llvm::Triple::aarch64) {
+    if (TT.isWindowsArm64EC())
+      return false;
+    if (Ctx.getTargetInfo().hasFeature("sve")) {
+      if (!Features.lookup("sve"))
+        return false;
+    } else if (!Ctx.getTargetInfo().hasFeature("neon") ||
+               !Features.lookup("neon")) {
+      return false;
+    }
+  } else {
+    return false;
+  }
+
+  return true;
+}
+
+std::string
+CGOpenMPRuntime::getDeclareSimdVariantMappings(CodeGenFunction &CGF,
+                                               llvm::Function *Fn) {
+  llvm::FunctionType *ScalarFTy = Fn->getFunctionType();
+  llvm::Type *RetTy = ScalarFTy->getReturnType();
+  if (ScalarFTy->isVarArg() ||
+      (!RetTy->isVoidTy() && !llvm::VectorType::isValidElementType(RetTy)) ||
+      llvm::any_of(Fn->args(), [](const llvm::Argument &Arg) {
+        return Arg.hasPointeeInMemoryValueAttr() ||
+               !llvm::VectorType::isValidElementType(Arg.getType());
+      }))
+    return {};
+
+  // Filter by the caller features: a function may have its own target
+  // features, and full LTO keeps a single declaration of the scalar function.
+  // CurGD is used instead of CurCodeDecl to keep the MultiVersionIndex, so
+  // that cpu_specific/cpu_dispatch/target_clones functions get the features of
+  // the version being compiled.
+  const llvm::StringMap<bool> &Features = getCallerFeatureMap(CGF);
+
+  // Respect -mprefer-vector-width, otherwise the vectorizer can pick a variant
+  // wider than the preferred width, e.g. a 512-bit call with
+  // -mprefer-vector-width=256.
+  unsigned PreferWidth = 0;
+  StringRef PreferVectorWidth = CGM.getCodeGenOpts().PreferVectorWidth;
+  if (!PreferVectorWidth.empty() && PreferVectorWidth != "none")
+    (void)PreferVectorWidth.getAsInteger(10, PreferWidth);
+
+  const llvm::DataLayout &DL = CGM.getDataLayout();
+  struct Variant {
+    llvm::VFInfo Info;
+    llvm::FunctionType *VectorTy;
+    llvm::Function *VecFn;
+    llvm::CallingConv::ID CC;
+    StringRef Name;
+  };
+  llvm::SmallVector<Variant, 1> Variants;
+  for (llvm::Attribute Attr : Fn->getAttributes().getFnAttrs()) {
+    if (!Attr.isStringAttribute())
+      continue;
+
+    StringRef VariantName = Attr.getKindAsString();
+    if (!VariantName.starts_with("_ZGV"))
+      continue;
+
+    std::optional<llvm::VFInfo> Info =
+        llvm::VFABI::tryDemangleForVFABI(VariantName, ScalarFTy);
+    if (!Info || !Info->Shape.VF.isVector() ||
+        !isVFISASupported(Info->ISA, Features))
+      continue;
+
+    // Only the scalable predicate ISAs lower <vscale x N x i1> to the VFABI
+    // mask register. The fixed-width x86 and Advanced SIMD masked variants
+    // pass the mask in a target specific register instead, which does not
+    // match the <N x i1> parameter of the declaration.
+    if (Info->isMasked() &&
+        !(Info->Shape.VF.isScalable() && (Info->ISA == llvm::VFISAKind::SVE ||
+                                          Info->ISA == llvm::VFISAKind::RVV)))
+      continue;
+
+    llvm::FunctionType *VectorTy =
+        llvm::VFABI::createFunctionType(*Info, ScalarFTy);
+    if (!hasCompatibleVectorABI(Info->ISA, VectorTy, PreferWidth, DL))
+      continue;
+
+    // Check the symbol before choosing the ISA so a conflicting declaration
+    // does not hide another variant of the same shape.
+    llvm::CallingConv::ID CC = Info->ISA == llvm::VFISAKind::AdvancedSIMD
+                                   ? llvm::CallingConv::AArch64_VectorCall
+                                   : llvm::CallingConv::C;
+    llvm::Function *VecFn = nullptr;
+    if (auto *GV = CGM.getModule().getNamedValue(Info->VectorName)) {
+      VecFn = dyn_cast<llvm::Function>(GV);
+      if (!VecFn || VecFn->getFunctionType() != VectorTy ||
+          VecFn->getCallingConv() != CC)
+        continue;
+    }
+    Variants.push_back({std::move(*Info), VectorTy, VecFn, CC, VariantName});
+  }
+
+  llvm::SmallVector<StringRef> Mappings;
+  for (const Variant &Var : Variants) {
+    // Keep only the most capable ISA class for a given vector shape. The
+    // mapping does not imply a preference order.
+    if (llvm::any_of(Variants, [&](const Variant &Other) {
+          return Other.Info.Shape == Var.Info.Shape &&
+                 getVFISARank(Other.Info.ISA) > getVFISARank(Var.Info.ISA);
+        }))
+      continue;
+
+    llvm::FunctionType *VectorTy = Var.VectorTy;
+    llvm::Function *VecFn = Var.VecFn;
+    if (!VecFn) {
+      VecFn =
+          llvm::Function::Create(VectorTy, llvm::GlobalValue::ExternalLinkage,
+                                 Var.Info.VectorName, CGM.getModule());
+      VecFn->setCallingConv(Var.CC);
+      for (llvm::Attribute::AttrKind Kind :
+           {llvm::Attribute::NoUnwind, llvm::Attribute::WillReturn,
+            llvm::Attribute::NoFree, llvm::Attribute::NoSync,
+            llvm::Attribute::NoCallback})
+        if (Fn->hasFnAttribute(Kind))
+          VecFn->addFnAttr(Kind);
+
+      // The vector variant computes the same function, so the memory effects
+      // can be copied unless they depend on the argument memory and the
+      // pointer arguments become vector parameters.
+      if (llvm::Attribute Mem = Fn->getFnAttribute(llvm::Attribute::Memory);
+          Mem.isValid() &&
+          (Mem.getMemoryEffects().getModRef(llvm::IRMemLocation::ArgMem) ==
+               llvm::ModRefInfo::NoModRef ||
+           llvm::none_of(VectorTy->params(), [](llvm::Type *Ty) {
+             return Ty->isVectorTy() && Ty->isPtrOrPtrVectorTy();
+           })))
+        VecFn->addFnAttr(Mem);
+    }
+    // The mapping attribute is not a use, so keep the vector function in the
+    // module; otherwise GlobalOpt drops its declaration before vectorization.
+    if (DeclareSimdVariantDecls.insert(VecFn).second)
+      CGM.addCompilerUsedGlobal(VecFn);
+    Mappings.push_back(Var.Name);
+  }
+
+  return llvm::join(Mappings, ",");
+}
+
 // This are the Functions that are needed to mangle the name of the
 // vector functions generated by the compiler, according to the rules
 // defined in the "Vector Function ABI specifications for AArch64",
@@ -12498,9 +12814,11 @@ static bool validateAArch64Simdlen(CodeGenModule &CGM, SourceLocation SLoc,
 }
 
 void CGOpenMPRuntime::emitDeclareSimdFunction(const FunctionDecl *FD,
-                                              llvm::Function *Fn) {
+                                              llvm::Function *Fn,
+                                              bool EmitAllDecls) {
   ASTContext &C = CGM.getContext();
-  FD = FD->getMostRecentDecl();
+  if (EmitAllDecls)
+    FD = FD->getMostRecentDecl();
   while (FD) {
     // Map params to their positions in function decl.
     llvm::DenseMap<const Decl *, unsigned> ParamPositions;
@@ -12662,7 +12980,7 @@ void CGOpenMPRuntime::emitDeclareSimdFunction(const FunctionDecl *FD,
         }
       }
     }
-    FD = FD->getPreviousDecl();
+    FD = EmitAllDecls ? FD->getPreviousDecl() : nullptr;
   }
 }
 
