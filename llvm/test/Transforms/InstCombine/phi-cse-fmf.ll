@@ -87,6 +87,8 @@ merge:
 
 ; One PHI has !range and !noundef, the other has neither. Test both orders of
 ; the two PHIs.
+; We should be able to preserve the metadata here, as the order of phi nodes
+; does not matter. We currently don't due to limitations of patchReplacementInstruction().
 define i32 @phi_cse_range_noundef_first(i32 %x, i1 %c) {
 ; CHECK-LABEL: define i32 @phi_cse_range_noundef_first(
 ; CHECK-SAME: i32 [[X:%.*]], i1 [[C:%.*]]) {
