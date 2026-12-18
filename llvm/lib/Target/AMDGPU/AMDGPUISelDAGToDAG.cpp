@@ -671,12 +671,9 @@ void AMDGPUDAGToDAGISel::SelectBuildVector(SDNode *N, unsigned RegClassID) {
     }
   }
 
-  // Two adjacent result lanes whose elements both have to cross halves can be
-  // produced by a single packed move rather than two copies. The lanes have to
-  // be an aligned pair, since that is the REG_SEQUENCE slot the move fills, and
-  // they have to be the only defined elements: packing every pair of a fully
-  // defined vector can drag values out of AGPRs, where the per-lane copies this
-  // otherwise expands to are cheaper.
+  // Select V_PK_MOV_B32 independently for each aligned pair of result lanes:
+  // - Both elements must cross halves to save a copy.
+  // - Skip vectors longer than four elements to avoid extra moves out of AGPRs.
   if (IsGCN && Subtarget->hasPkMovB32() && N->isDivergent() &&
       EltVT.getSizeInBits() == 32 && N->getNumOperands() == NumVectorElts) {
     SmallVector<SmallVector<SDValue, 9>, 2> PairOps(NumVectorElts / 2);
