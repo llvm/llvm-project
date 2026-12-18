@@ -34,6 +34,7 @@ class DWARFCache;
 
 namespace elf {
 class InputSection;
+struct RelaxAux;
 class Symbol;
 
 // Returns "<internal>", "foo.a(bar.o)" or "baz.o".
@@ -307,6 +308,9 @@ public:
   // True if the file defines functions compiled with -fsplit-stack,
   // but had one or more functions with the no_split_stack attribute.
   bool someNoSplitStack = false;
+
+  // Indexed by section index. Empty if no section has a RelaxAux.
+  SmallVector<RelaxAux *, 0> relaxAux;
 
   void initSectionsAndLocalSyms();
   void postParse();

@@ -57,6 +57,8 @@ struct RelaxAux {
   // For relocations[i], the actual type is relocTypes[i].
   std::unique_ptr<RelType[]> relocTypes;
   SmallVector<uint32_t, 0> writes;
+
+  JumpInstrMod jumpInstrMod;
 };
 
 // This corresponds to a section of an input file, or a linker-synthesized
@@ -237,6 +239,10 @@ public:
   uint32_t link() const;
   uint32_t info() const;
 
+  // Null for a section without a header (e.g. a synthetic section).
+  RelaxAux *relaxAux() const;
+  void setRelaxAux(RelaxAux *aux);
+
   InputSection *getLinkOrderDep() const;
 
   // If this is a static relocation section, the section it applies to.
@@ -266,21 +272,6 @@ public:
   void addReloc(const Relocation &r) { relocations.push_back(r); }
   MutableArrayRef<Relocation> relocs() { return relocations; }
   ArrayRef<Relocation> relocs() const { return relocations; }
-
-  union {
-    // These are modifiers to jump instructions that are necessary when basic
-    // block sections are enabled.  Basic block sections creates opportunities
-    // to relax jump instructions at basic block boundaries after reordering the
-    // basic blocks.
-    JumpInstrMod *jumpInstrMod = nullptr;
-
-    // Auxiliary information for RISC-V and LoongArch linker relaxation.
-    // They do not use jumpInstrMod.
-    RelaxAux *relaxAux;
-
-    // The compressed content size when `compressed` is true.
-    size_t compressedSize;
-  };
 
   // A function compiled with -fsplit-stack calling a function
   // compiled without -fsplit-stack needs its prologue adjusted. Find
@@ -454,7 +445,7 @@ public:
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 128, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 120, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {
