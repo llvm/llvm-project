@@ -13039,6 +13039,24 @@ struct AAAllocationInfoImpl : public AAAllocationInfo {
     if (!PI->getState().isValidState() || PI->reachesReturn())
       return indicatePessimisticFixpoint();
 
+    // A call can carry attributes, e.g., dereferenceable, that are given or
+    // deduced from the size of the original allocation. Those would be
+    // violated by a smaller allocation, so give up if the pointer, or a
+    // pointer derived from it, is used by a call.
+    auto UsePred = [&](const Use &U, bool &Follow) {
+      const User *Usr = U.getUser();
+      if (isa<CallBase>(Usr))
+        return false;
+      if (isa<GetElementPtrInst, BitCastInst, AddrSpaceCastInst, PHINode,
+              SelectInst>(Usr))
+        Follow = true;
+      return true;
+    };
+    if (!A.checkForAllUses(UsePred, *this, *I, /*CheckBBLivenessOnly=*/false,
+                           DepClassTy::OPTIONAL,
+                           /*IgnoreDroppableUses=*/false))
+      return indicatePessimisticFixpoint();
+
     const DataLayout &DL = A.getDataLayout();
     const auto AllocationSize = findInitialAllocationSize(I, DL);
 
