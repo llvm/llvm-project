@@ -520,7 +520,8 @@ static void createExtractsForLiveOuts(VPlan &Plan, VPBasicBlock *MiddleVPBB) {
 }
 
 static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
-                               PredicatedScalarEvolution &PSE, Loop *TheLoop) {
+                               ScalarEvolution &SE,
+                               const SCEV *BackedgeTakenCount, Loop *TheLoop) {
   VPDominatorTree VPDT(Plan);
 
   auto *HeaderVPBB = cast<VPBasicBlock>(Plan.getEntry()->getSingleSuccessor());
@@ -556,14 +557,10 @@ static void addInitialSkeleton(VPlan &Plan, Type *InductionTy,
   }
 
   // Create SCEV and VPValue for the trip count.
-  // We use the symbolic max backedge-taken-count, which works also when
-  // vectorizing loops with uncountable early exits.
-  const SCEV *BackedgeTakenCountSCEV = PSE.getSymbolicMaxBackedgeTakenCount();
-  assert(!isa<SCEVCouldNotCompute>(BackedgeTakenCountSCEV) &&
+  assert(!isa<SCEVCouldNotCompute>(BackedgeTakenCount) &&
          "Invalid backedge-taken count");
-  ScalarEvolution &SE = *PSE.getSE();
-  const SCEV *TripCount = SE.getTripCountFromExitCount(BackedgeTakenCountSCEV,
-                                                       InductionTy, TheLoop);
+  const SCEV *TripCount =
+      SE.getTripCountFromExitCount(BackedgeTakenCount, InductionTy, TheLoop);
   Plan.setTripCount(vputils::getOrCreateVPValueForSCEVExpr(Plan, TripCount));
 
   VPBasicBlock *ScalarPH = Plan.createVPBasicBlock("scalar.ph");
@@ -610,11 +607,13 @@ static void printAfterInitialConstruction(VPlan &) {}
 
 std::unique_ptr<VPlan> VPlanTransforms::buildVPlan0(
     Loop *TheLoop, LoopInfo &LI, Type *InductionTy,
-    PredicatedScalarEvolution &PSE, LoopVersioning *LVer,
+    PredicatedScalarEvolution &PSE, const SCEV *BackedgeTakenCount,
+    LoopVersioning *LVer,
     function_ref<const BranchProbabilityInfo &()> GetBPI) {
   PlainCFGBuilder Builder(TheLoop, &LI, LVer, InductionTy, GetBPI);
   std::unique_ptr<VPlan> VPlan0 = Builder.buildPlainCFG();
-  addInitialSkeleton(*VPlan0, InductionTy, PSE, TheLoop);
+  addInitialSkeleton(*VPlan0, InductionTy, *PSE.getSE(), BackedgeTakenCount,
+                     TheLoop);
   simplifyLiveInsWithSCEV(*VPlan0, PSE);
 
   RUN_VPLAN_PASS_NO_VERIFY(printAfterInitialConstruction, *VPlan0);

@@ -91,62 +91,139 @@ define void @fadd_fast(ptr %dst) {
 ; CHECK:       [[OUTER_LOOP]]:
 ; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ], [ 0, %[[ENTRY]] ]
 ; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[INDVARS_IV]] to i32
-; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[INDVARS_IV]], -1
 ; CHECK-NEXT:    br label %[[MIDDLE_LOOP:.*]]
 ; CHECK:       [[MIDDLE_LOOP_LOOPEXIT:.*]]:
-; CHECK-NEXT:    [[RED_NEXT_LCSSA:%.*]] = phi float [ [[RED_NEXT:%.*]], %[[INNER_LOOP:.*]] ], [ [[TMP16:%.*]], %[[MIDDLE_BLOCK:.*]] ]
-; CHECK-NEXT:    [[INDVAR_NEXT:%.*]] = add i64 [[INDVAR:%.*]], 1
+; CHECK-NEXT:    [[RED_NEXT_LCSSA:%.*]] = phi float [ [[RED_NEXT:%.*]], %[[INNER_LOOP:.*]] ], [ [[TMP8:%.*]], %[[MIDDLE_BLOCK:.*]] ]
 ; CHECK-NEXT:    br label %[[MIDDLE_LOOP]]
 ; CHECK:       [[MIDDLE_LOOP]]:
-; CHECK-NEXT:    [[INDVAR]] = phi i64 [ [[INDVAR_NEXT]], %[[MIDDLE_LOOP_LOOPEXIT]] ], [ 0, %[[OUTER_LOOP]] ]
 ; CHECK-NEXT:    [[RED_MIDDLE:%.*]] = phi float [ 0.000000e+00, %[[OUTER_LOOP]] ], [ [[RED_NEXT_LCSSA]], %[[MIDDLE_LOOP_LOOPEXIT]] ]
 ; CHECK-NEXT:    [[IV_MIDDLE:%.*]] = phi i32 [ 0, %[[OUTER_LOOP]] ], [ [[IV_MIDDLE_NEXT:%.*]], %[[MIDDLE_LOOP_LOOPEXIT]] ]
-; CHECK-NEXT:    [[TMP2:%.*]] = mul nsw i64 [[INDVAR]], -1
-; CHECK-NEXT:    [[TMP3:%.*]] = add i64 [[TMP1]], [[TMP2]]
 ; CHECK-NEXT:    [[IV_MIDDLE_NEXT]] = add nuw nsw i32 [[IV_MIDDLE]], 1
-; CHECK-NEXT:    [[TMP4:%.*]] = zext i32 [[IV_MIDDLE]] to i64
-; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i64 [[TMP4]], [[INDVARS_IV]]
+; CHECK-NEXT:    [[TMP1:%.*]] = zext i32 [[IV_MIDDLE]] to i64
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i64 [[TMP1]], [[INDVARS_IV]]
 ; CHECK-NEXT:    br i1 [[EXITCOND]], label %[[INNER_LOOP_PREHEADER:.*]], label %[[OUTER_LATCH]]
 ; CHECK:       [[INNER_LOOP_PREHEADER]]:
-; CHECK-NEXT:    [[TMP5:%.*]] = sub i32 [[TMP0]], [[IV_MIDDLE]]
-; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[TMP5]], 4
-; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_SCEVCHECK:.*]]
-; CHECK:       [[VECTOR_SCEVCHECK]]:
-; CHECK-NEXT:    [[TMP6:%.*]] = trunc i64 [[TMP3]] to i32
-; CHECK-NEXT:    [[TMP7:%.*]] = add i32 [[IV_MIDDLE_NEXT]], [[TMP6]]
-; CHECK-NEXT:    [[TMP8:%.*]] = icmp ult i32 [[TMP7]], [[IV_MIDDLE_NEXT]]
-; CHECK-NEXT:    [[TMP9:%.*]] = icmp ugt i64 [[TMP3]], 4294967295
-; CHECK-NEXT:    [[TMP10:%.*]] = or i1 [[TMP8]], [[TMP9]]
-; CHECK-NEXT:    br i1 [[TMP10]], label %[[SCALAR_PH]], label %[[VECTOR_PH:.*]]
+; CHECK-NEXT:    [[TMP2:%.*]] = sub i32 [[TMP0]], [[IV_MIDDLE]]
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i32 [[TMP2]], 4
+; CHECK-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; CHECK:       [[VECTOR_PH]]:
-; CHECK-NEXT:    [[TMP11:%.*]] = and i32 [[TMP5]], 3
-; CHECK-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP5]], [[TMP11]]
-; CHECK-NEXT:    [[TMP12:%.*]] = add i32 [[IV_MIDDLE_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    [[TMP13:%.*]] = insertelement <4 x float> zeroinitializer, float [[RED_MIDDLE]], i64 0
+; CHECK-NEXT:    [[TMP3:%.*]] = and i32 [[TMP2]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i32 [[TMP2]], [[TMP3]]
+; CHECK-NEXT:    [[TMP4:%.*]] = add i32 [[IV_MIDDLE_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x float> zeroinitializer, float [[RED_MIDDLE]], i64 0
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi <4 x float> [ [[TMP13]], %[[VECTOR_PH]] ], [ [[TMP14:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[TMP14]] = fadd fast <4 x float> [[VEC_PHI]], splat (float 1.000000e+00)
+; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi <4 x float> [ [[TMP5]], %[[VECTOR_PH]] ], [ [[TMP6:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP6]] = fadd fast <4 x float> [[VEC_PHI]], splat (float 1.000000e+00)
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 4
-; CHECK-NEXT:    [[TMP15:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP15]], label %[[MIDDLE_BLOCK]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    [[TMP16]] = call fast float @llvm.vector.reduce.fadd.v4f32(float 0.000000e+00, <4 x float> [[TMP14]])
-; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[TMP5]], [[N_VEC]]
+; CHECK-NEXT:    [[TMP8]] = call fast float @llvm.vector.reduce.fadd.v4f32(float 0.000000e+00, <4 x float> [[TMP6]])
+; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i32 [[TMP2]], [[N_VEC]]
 ; CHECK-NEXT:    br i1 [[CMP_N]], label %[[MIDDLE_LOOP_LOOPEXIT]], label %[[SCALAR_PH]]
 ; CHECK:       [[SCALAR_PH]]:
-; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i32 [ [[TMP12]], %[[MIDDLE_BLOCK]] ], [ [[IV_MIDDLE_NEXT]], %[[INNER_LOOP_PREHEADER]] ], [ [[IV_MIDDLE_NEXT]], %[[VECTOR_SCEVCHECK]] ]
-; CHECK-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP16]], %[[MIDDLE_BLOCK]] ], [ [[RED_MIDDLE]], %[[INNER_LOOP_PREHEADER]] ], [ [[RED_MIDDLE]], %[[VECTOR_SCEVCHECK]] ]
+; CHECK-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i32 [ [[TMP4]], %[[MIDDLE_BLOCK]] ], [ [[IV_MIDDLE_NEXT]], %[[INNER_LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[BC_MERGE_RDX:%.*]] = phi float [ [[TMP8]], %[[MIDDLE_BLOCK]] ], [ [[RED_MIDDLE]], %[[INNER_LOOP_PREHEADER]] ]
 ; CHECK-NEXT:    br label %[[INNER_LOOP]]
 ; CHECK:       [[INNER_LOOP]]:
 ; CHECK-NEXT:    [[IV_INNER:%.*]] = phi i32 [ [[IV_INNER_NEXT:%.*]], %[[INNER_LOOP]] ], [ [[BC_RESUME_VAL]], %[[SCALAR_PH]] ]
 ; CHECK-NEXT:    [[RED:%.*]] = phi float [ [[RED_NEXT]], %[[INNER_LOOP]] ], [ [[BC_MERGE_RDX]], %[[SCALAR_PH]] ]
 ; CHECK-NEXT:    [[RED_NEXT]] = fadd fast float [[RED]], 1.000000e+00
 ; CHECK-NEXT:    [[IV_INNER_NEXT]] = add i32 [[IV_INNER]], 1
-; CHECK-NEXT:    [[TMP17:%.*]] = zext i32 [[IV_INNER]] to i64
-; CHECK-NEXT:    [[EC_INNER:%.*]] = icmp eq i64 [[TMP17]], [[INDVARS_IV]]
+; CHECK-NEXT:    [[TMP9:%.*]] = zext i32 [[IV_INNER]] to i64
+; CHECK-NEXT:    [[EC_INNER:%.*]] = icmp eq i64 [[TMP9]], [[INDVARS_IV]]
 ; CHECK-NEXT:    br i1 [[EC_INNER]], label %[[MIDDLE_LOOP_LOOPEXIT]], label %[[INNER_LOOP]], !llvm.loop [[LOOP3:![0-9]+]]
+; CHECK:       [[OUTER_LATCH]]:
+; CHECK-NEXT:    [[RED_MIDDLE_LCSSA:%.*]] = phi float [ [[RED_MIDDLE]], %[[MIDDLE_LOOP]] ]
+; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr float, ptr [[DST]], i64 [[INDVARS_IV]]
+; CHECK-NEXT:    store float [[RED_MIDDLE_LCSSA]], ptr [[GEP]], align 4
+; CHECK-NEXT:    [[EC_OUTER:%.*]] = icmp eq i64 [[INDVARS_IV]], 100
+; CHECK-NEXT:    br i1 [[EC_OUTER]], label %[[EXIT:.*]], label %[[OUTER_LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %outer.loop
+
+outer.loop:
+  %iv.outer = phi i32 [ 0, %entry ], [ %iv.outer.next, %outer.latch ]
+  br label %middle.loop
+
+middle.loop:
+  %red.middle = phi float [ 0.000000e+00, %outer.loop ], [ %red.next, %inner.loop ]
+  %iv.middle = phi i32 [ 0, %outer.loop ], [ %iv.middle.next, %inner.loop ]
+  %iv.middle.next = add i32 %iv.middle, 1
+  %cmp.middle = icmp ult i32 %iv.middle, %iv.outer
+  br i1 %cmp.middle, label %inner.loop, label %outer.latch
+
+inner.loop:
+  %iv.inner = phi i32 [ %iv.inner.next, %inner.loop ], [ %iv.middle.next, %middle.loop ]
+  %red = phi float [ %red.next, %inner.loop ], [ %red.middle, %middle.loop ]
+  %red.next = fadd fast float %red, 1.000000e+00
+  %iv.inner.next = add i32 %iv.inner, 1
+  %ec.inner = icmp eq i32 %iv.inner, %iv.outer
+  br i1 %ec.inner, label %middle.loop, label %inner.loop
+
+outer.latch:
+  %iv.outer.next = add nuw i32 %iv.outer, 1
+  %iv.outer.ext = zext i32 %iv.outer to i64
+  %gep = getelementptr float, ptr %dst, i64 %iv.outer.ext
+  store float %red.middle, ptr %gep
+  %ec.outer = icmp eq i32 %iv.outer, 100
+  br i1 %ec.outer, label %exit, label %outer.loop
+
+exit:
+  ret void
+}
+
+; fadd fast reduction, with optsize.
+define void @fadd_fast_optsize(ptr %dst) optsize {
+; CHECK-LABEL: define void @fadd_fast_optsize(
+; CHECK-SAME: ptr [[DST:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[OUTER_LOOP:.*]]
+; CHECK:       [[OUTER_LOOP]]:
+; CHECK-NEXT:    [[INDVARS_IV:%.*]] = phi i64 [ [[INDVARS_IV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ], [ 0, %[[ENTRY]] ]
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[INDVARS_IV]] to i32
+; CHECK-NEXT:    br label %[[MIDDLE_LOOP:.*]]
+; CHECK:       [[MIDDLE_LOOP_LOOPEXIT:.*]]:
+; CHECK-NEXT:    br label %[[MIDDLE_LOOP]]
+; CHECK:       [[MIDDLE_LOOP]]:
+; CHECK-NEXT:    [[RED_MIDDLE:%.*]] = phi float [ 0.000000e+00, %[[OUTER_LOOP]] ], [ [[TMP9:%.*]], %[[MIDDLE_LOOP_LOOPEXIT]] ]
+; CHECK-NEXT:    [[IV_MIDDLE:%.*]] = phi i32 [ 0, %[[OUTER_LOOP]] ], [ [[IV_MIDDLE_NEXT:%.*]], %[[MIDDLE_LOOP_LOOPEXIT]] ]
+; CHECK-NEXT:    [[IV_MIDDLE_NEXT]] = add nuw nsw i32 [[IV_MIDDLE]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = zext i32 [[IV_MIDDLE]] to i64
+; CHECK-NEXT:    [[EXITCOND:%.*]] = icmp ne i64 [[TMP1]], [[INDVARS_IV]]
+; CHECK-NEXT:    br i1 [[EXITCOND]], label %[[INNER_LOOP_PREHEADER:.*]], label %[[OUTER_LATCH]]
+; CHECK:       [[INNER_LOOP_PREHEADER]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = sub i32 [[TMP0]], [[IV_MIDDLE]]
+; CHECK-NEXT:    br label %[[VECTOR_PH:.*]]
+; CHECK:       [[VECTOR_PH]]:
+; CHECK-NEXT:    [[N_RND_UP:%.*]] = add i32 [[TMP2]], 3
+; CHECK-NEXT:    [[TMP3:%.*]] = and i32 [[N_RND_UP]], 3
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub i32 [[N_RND_UP]], [[TMP3]]
+; CHECK-NEXT:    [[TRIP_COUNT_MINUS_1:%.*]] = sub i32 [[TMP2]], 1
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x float> zeroinitializer, float [[RED_MIDDLE]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <4 x i32> poison, i32 [[TRIP_COUNT_MINUS_1]], i64 0
+; CHECK-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <4 x i32> [[BROADCAST_SPLATINSERT]], <4 x i32> poison, <4 x i32> zeroinitializer
+; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
+; CHECK:       [[VECTOR_BODY]]:
+; CHECK-NEXT:    [[INDEX:%.*]] = phi i32 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[VEC_PHI:%.*]] = phi <4 x float> [ [[TMP4]], %[[VECTOR_PH]] ], [ [[TMP6:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[VEC_IND:%.*]] = phi <4 x i32> [ <i32 0, i32 1, i32 2, i32 3>, %[[VECTOR_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP5:%.*]] = icmp ule <4 x i32> [[VEC_IND]], [[BROADCAST_SPLAT]]
+; CHECK-NEXT:    [[TMP6]] = fadd fast <4 x float> [[VEC_PHI]], splat (float 1.000000e+00)
+; CHECK-NEXT:    [[INDEX_NEXT]] = add i32 [[INDEX]], 4
+; CHECK-NEXT:    [[VEC_IND_NEXT]] = add nuw <4 x i32> [[VEC_IND]], splat (i32 4)
+; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq i32 [[INDEX_NEXT]], [[N_VEC]]
+; CHECK-NEXT:    br i1 [[TMP7]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
+; CHECK:       [[MIDDLE_BLOCK]]:
+; CHECK-NEXT:    [[TMP8:%.*]] = select fast <4 x i1> [[TMP5]], <4 x float> [[TMP6]], <4 x float> [[VEC_PHI]]
+; CHECK-NEXT:    [[TMP9]] = call fast float @llvm.vector.reduce.fadd.v4f32(float 0.000000e+00, <4 x float> [[TMP8]])
+; CHECK-NEXT:    br label %[[MIDDLE_LOOP_LOOPEXIT]]
 ; CHECK:       [[OUTER_LATCH]]:
 ; CHECK-NEXT:    [[RED_MIDDLE_LCSSA:%.*]] = phi float [ [[RED_MIDDLE]], %[[MIDDLE_LOOP]] ]
 ; CHECK-NEXT:    [[INDVARS_IV_NEXT]] = add nuw nsw i64 [[INDVARS_IV]], 1
