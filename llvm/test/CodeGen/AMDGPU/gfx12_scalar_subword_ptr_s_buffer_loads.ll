@@ -263,11 +263,10 @@ define amdgpu_ps void @ptr_s_buffer_load_byte_split_offset(ptr addrspace(8) inre
 ; GISEL:       ; %bb.0: ; %main_body
 ; GISEL-NEXT:    s_lshl_b32 s4, s4, 8
 ; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8003
-; GISEL-NEXT:    s_add_co_i32 s6, s4, 0x8004
+; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8000
 ; GISEL-NEXT:    s_clause 0x1
-; GISEL-NEXT:    s_buffer_load_i8 s4, s[0:3], s5 offset:0x0
-; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x0
+; GISEL-NEXT:    s_buffer_load_i8 s4, s[0:3], s5 offset:0x3
+; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x4
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GISEL-NEXT:    global_store_b64 v[0:1], v[2:3], off
@@ -302,11 +301,10 @@ define amdgpu_ps void @ptr_s_buffer_load_ubyte_split_offset(ptr addrspace(8) inr
 ; GISEL:       ; %bb.0: ; %main_body
 ; GISEL-NEXT:    s_lshl_b32 s4, s4, 8
 ; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8003
-; GISEL-NEXT:    s_add_co_i32 s6, s4, 0x8004
+; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8000
 ; GISEL-NEXT:    s_clause 0x1
-; GISEL-NEXT:    s_buffer_load_u8 s4, s[0:3], s5 offset:0x0
-; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x0
+; GISEL-NEXT:    s_buffer_load_u8 s4, s[0:3], s5 offset:0x3
+; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x4
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GISEL-NEXT:    global_store_b64 v[0:1], v[2:3], off
@@ -341,11 +339,10 @@ define amdgpu_ps void @ptr_s_buffer_load_short_split_offset(ptr addrspace(8) inr
 ; GISEL:       ; %bb.0: ; %main_body
 ; GISEL-NEXT:    s_lshl_b32 s4, s4, 8
 ; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8006
-; GISEL-NEXT:    s_add_co_i32 s6, s4, 0x8008
+; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x8000
 ; GISEL-NEXT:    s_clause 0x1
-; GISEL-NEXT:    s_buffer_load_i16 s4, s[0:3], s5 offset:0x0
-; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x0
+; GISEL-NEXT:    s_buffer_load_i16 s4, s[0:3], s5 offset:0x6
+; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x8
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GISEL-NEXT:    global_store_b64 v[0:1], v[2:3], off
@@ -381,11 +378,10 @@ define amdgpu_ps void @ptr_s_buffer_load_ushort_split_offset(ptr addrspace(8) in
 ; GISEL:       ; %bb.0: ; %main_body
 ; GISEL-NEXT:    s_lshl_b32 s4, s4, 21
 ; GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x300006
-; GISEL-NEXT:    s_add_co_i32 s6, s4, 0x300008
+; GISEL-NEXT:    s_add_co_i32 s5, s4, 0x200000
 ; GISEL-NEXT:    s_clause 0x1
-; GISEL-NEXT:    s_buffer_load_u16 s4, s[0:3], s5 offset:0x0
-; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s6 offset:0x0
+; GISEL-NEXT:    s_buffer_load_u16 s4, s[0:3], s5 offset:0x100006
+; GISEL-NEXT:    s_buffer_load_b32 s5, s[0:3], s5 offset:0x100008
 ; GISEL-NEXT:    s_wait_kmcnt 0x0
 ; GISEL-NEXT:    v_dual_mov_b32 v2, s4 :: v_dual_mov_b32 v3, s5
 ; GISEL-NEXT:    global_store_b64 v[0:1], v[2:3], off
