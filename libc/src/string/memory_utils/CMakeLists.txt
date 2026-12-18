@@ -113,6 +113,7 @@ add_header_library(
     libc.src.__support.CPP.span
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.string.string_utils
 )
 
 add_header_library(
