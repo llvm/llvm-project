@@ -33,3 +33,50 @@ loop:
 exit:
   ret void
 }
+
+; FIXME: Anchor the pointer IV at the vector store so it needs no address add.
+define void @mixed_offset(ptr noundef %p) {
+; CHECK-LABEL: mixed_offset:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    lui a1, 16
+; CHECK-NEXT:    li a2, 1023
+; CHECK-NEXT:    addi a1, a1, -1584
+; CHECK-NEXT:    vsetivli zero, 4, e64, m2, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    add a1, a0, a1
+; CHECK-NEXT:    slli a2, a2, 52
+; CHECK-NEXT:    li a3, 1
+; CHECK-NEXT:    lui a4, 2049
+; CHECK-NEXT:    slli a3, a3, 62
+; CHECK-NEXT:    slli a4, a4, 39
+; CHECK-NEXT:  .LBB1_1: # %loop
+; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    sd a2, 0(a0)
+; CHECK-NEXT:    sd a3, 8(a0)
+; CHECK-NEXT:    sd a4, 16(a0)
+; CHECK-NEXT:    addi a5, a0, 24
+; CHECK-NEXT:    addi a0, a0, 56
+; CHECK-NEXT:    vse64.v v8, (a5)
+; CHECK-NEXT:    bne a0, a1, .LBB1_1
+; CHECK-NEXT:  # %bb.2: # %exit
+; CHECK-NEXT:    ret
+entry:
+  br label %loop
+
+loop:
+  %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+  %addr = getelementptr inbounds nuw double, ptr %p, i64 %i
+  store volatile double 1.0, ptr %addr
+  %a1 = getelementptr inbounds nuw i8, ptr %addr, i64 8
+  store volatile double 2.0, ptr %a1
+  %a2 = getelementptr inbounds nuw i8, ptr %addr, i64 16
+  store volatile double 3.0, ptr %a2
+  %vec = getelementptr inbounds nuw i8, ptr %addr, i64 24
+  store volatile <4 x double> zeroinitializer, ptr %vec, align 8
+  %next = add nuw nsw i64 %i, 7
+  %more = icmp ult i64 %i, 7987
+  br i1 %more, label %loop, label %exit
+
+exit:
+  ret void
+}
