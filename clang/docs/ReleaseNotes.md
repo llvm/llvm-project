@@ -1064,6 +1064,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   through a typedef or alias, which made messages show identical types such as
   `'S3<S2<...>>'` and `'S3<S2<...>>'`. (#GH180046)
 
+- Clang now points to the backslash that continues a function-like macro
+  definition when a directive such as `#include` on the next line triggers
+  a stringization error. (#GH97482)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
