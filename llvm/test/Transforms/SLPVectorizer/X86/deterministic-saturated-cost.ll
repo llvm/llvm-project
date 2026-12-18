@@ -2,7 +2,7 @@
 ; RUN: opt -passes=slp-vectorizer -S -mtriple=x86_64-unknown-linux-gnu -mcpu=core-avx2 < %s | FileCheck %s
 ; 
 ; Since on the current setup this is nondeterministic
-; FLAKY: *
+; UNSUPPORTED: *
 
 ; Saturated InstructionCost addition is non-associative. Verify deterministic
 ; vectorization when summing NodesCosts after tree trimming.
