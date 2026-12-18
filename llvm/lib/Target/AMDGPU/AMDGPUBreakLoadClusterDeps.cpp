@@ -230,6 +230,7 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
     KillerIns = &MI;
 
   bool Changed = true;
+  MachineBasicBlock::iterator ForwardWalkIt;
   while (Changed) {
     Changed = false;
 
@@ -238,18 +239,18 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
       BitVector ClobberedSubregs(NumVGPR32), DefinedSubregs(NumVGPR32);
       MachineInstr *NewKiller = KillerIns ? KillerIns : nullptr;
       Register OldOldReg = OldReg;
-      for (MachineBasicBlock::iterator It = DefToRename->getIterator();
+      for (ForwardWalkIt = DefToRename->getIterator();
            anySubregsOutside(OldRegClobbers, ClobberedSubregs) &&
-           It != MBB.end();
-           ++It) {
-        if (It->isDebugInstr())
+           ForwardWalkIt != MBB.end();
+           ++ForwardWalkIt) {
+        if (ForwardWalkIt->isDebugInstr())
           continue;
 
-        auto Subregs = getUsesAndDefsFor(*It);
+        auto Subregs = getUsesAndDefsFor(*ForwardWalkIt);
         BitVector UnclobberedSubregs = OldRegClobbers;
         UnclobberedSubregs.reset(ClobberedSubregs);
         if (Subregs.second.anyCommon(UnclobberedSubregs))
-          NewKiller = &*It;
+          NewKiller = &*ForwardWalkIt;
 
         // A component defined here for the first time is the producing def of
         // the renamed value, not a clobber that ends its live range.
@@ -263,10 +264,12 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
 
         // Handle promoting OldReg to a super-register of it
         Register NewOldReg =
-            It != DefToRename
-                ? promoteToSuperRegister(*std::prev(It), OldReg, true, false)
+            ForwardWalkIt != DefToRename
+                ? promoteToSuperRegister(*std::prev(ForwardWalkIt), OldReg,
+                                         true, false)
                 : OldReg;
-        NewOldReg = promoteToSuperRegister(*It, NewOldReg, false, true);
+        NewOldReg =
+            promoteToSuperRegister(*ForwardWalkIt, NewOldReg, false, true);
         if (NewOldReg != OldReg) {
           Changed = true;
           OldReg = NewOldReg;
@@ -361,6 +364,21 @@ bool AMDGPUBreakLoadClusterDepsImpl::findReplaceRegisterOperand(
           anySubregsOutside(getVGPR32Components(Operand.getReg()),
                             OldRegClobbers))
         return false;
+
+  // Additionally, bail if 16-bit VGPR operands may be confusing the
+  // clobber logic.
+  for (MachineBasicBlock::iterator It = DefToRename->getIterator(),
+                                   End = ForwardWalkIt;
+       It != End; ++It) {
+    if (It->isDebugInstr())
+      continue;
+    for (const MachineOperand &Operand : It->operands())
+      if (Operand.isReg() && Operand.getReg() != OldReg &&
+          TRI->isVGPR(*MRI, Operand.getReg()) &&
+          TRI->getPhysRegBaseClass(Operand.getReg())->getSizeInBits() < 32 &&
+          OldRegClobbers.anyCommon(getVGPR32Components(Operand.getReg())))
+        return false;
+  }
 
   // Now, perform the rename between (DefToRename, KillerIns)
 
