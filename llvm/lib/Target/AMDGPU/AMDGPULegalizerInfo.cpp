@@ -8615,6 +8615,9 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
       MI.eraseFromParent();
     }
     return true;
+  case Intrinsic::amdgcn_endpgm:
+    // In divergent control flow, the call can be followed by a branch.
+    return legalizeTrapEndpgm(Helper, MI);
   case Intrinsic::amdgcn_if:
   case Intrinsic::amdgcn_else: {
     MachineInstr *Br = nullptr;
