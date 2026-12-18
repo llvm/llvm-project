@@ -2998,7 +2998,7 @@ public:
   // context with a shared borrow.
   template<class F>
   void retain(self^, F keep) safe
-  requires requires(F f, const T^ x) { requires safe(f(x)); }
+  requires requires(F f, const T^ x) { requires safe(mut f(x)); }
   {
     size_type old = self.size();
     // The vector is empty while keep and the destructors run, so whatever
@@ -3006,7 +3006,7 @@ public:
     self->size_ = 0;
     size_type kept = 0;
     for (size_type i = 0; i < old; ++i) {
-      unsafe { bool stays = keep(self->p_[i]); }
+      unsafe { bool stays = mut keep(self->p_[i]); }
       if (stays) {
         if (kept != i)
           unsafe { std::memcpy(static_cast<void*>(self->p_ + kept), static_cast<void*>(self->p_ + i), sizeof(value_type)); }
@@ -3435,7 +3435,7 @@ void heap_sort(T* p, std::size_t n, F^ less) {
 template<class F, class T>
 concept safe_less = requires(F f, const T^ a, const T^ b)
 {
-  requires safe(f(a, b));
+  requires safe(mut f(a, b));
 };
 
 } // namespace detail
@@ -3588,12 +3588,12 @@ void rotate([T; dyn]^ s, std::size_t mid) noexcept safe {
 // callable in a safe context with a shared borrow.
 template<class T, class F>
 std::size_t partition([T; dyn]^ s, F pred) safe
-requires requires(F f, const T^ x) { requires safe(f(x)); }
+requires requires(F f, const T^ x) { requires safe(mut f(x)); }
 {
   std::size_t n = (*s)~length;
   std::size_t front = 0;
   for (std::size_t i = 0; i < n; ++i) {
-    if (pred(s[i])) {
+    if (mut pred(s[i])) {
       // Only whole elements are exchanged, and not while pred runs.
       if (i != front)
         unsafe { detail::swap_elements((*s)~as_pointer, i, front); }
