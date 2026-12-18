@@ -3487,7 +3487,8 @@ LoopVectorizationPlanner::selectInterleaveCount(VPlan &Plan, ElementCount VF,
          return Legal->blockNeedsPredication(BB);
        }));
   bool ScalarInterleavingRequiresRuntimePointerCheck =
-      (VF.isScalar() && Legal->getRuntimePointerChecking()->Need);
+      (VF.isScalar() && (Legal->getRuntimePointerChecking()->Need ||
+                         !PSE.getPredicate().isAlwaysTrue()));
 
   // We want to interleave small loops in order to reduce the loop overhead and
   // potentially expose ILP opportunities.
