@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <limits>
 #include <optional>
 #include <tuple>
 #include <unordered_map>
@@ -2164,20 +2163,16 @@ private:
 
 /// Adds every section of \p section_list, child sections included, to
 /// \p sections_by_id, so that sections_by_id[id] is the section with that ID.
-/// Skips segments, which a symbol's section index never names, and IDs above
-/// 0xffff, which a 16-bit section index cannot hold. Where several sections
-/// have the same ID, keeps the one that SectionList::FindSectionByID finds.
+/// Skips segments, which a symbol's section index never names, and IDs that
+/// \p sections_by_id has no room for. Where several sections have the same ID,
+/// keeps the one that SectionList::FindSectionByID finds.
 static void AddSectionsByID(const SectionList &section_list,
                             std::vector<SectionSP> &sections_by_id) {
   for (const SectionSP &section_sp : section_list) {
     user_id_t id = section_sp->GetID();
     if (section_sp->GetType() != eSectionTypeContainer &&
-        id <= std::numeric_limits<Elf64_Half>::max()) {
-      if (id >= sections_by_id.size())
-        sections_by_id.resize(id + 1);
-      if (!sections_by_id[id])
-        sections_by_id[id] = section_sp;
-    }
+        id < sections_by_id.size() && !sections_by_id[id])
+      sections_by_id[id] = section_sp;
     AddSectionsByID(section_sp->GetChildren(), sections_by_id);
   }
 }
@@ -2408,7 +2403,7 @@ ObjectFileELF::ParseSymbols(Symtab *symtab, user_id_t start_id,
   // table, which is also the section's ID. Map the IDs to sections once
   // instead of searching the section list for each symbol, because a file can
   // have many thousands of sections.
-  std::vector<SectionSP> sections_by_id;
+  std::vector<SectionSP> sections_by_id(m_section_headers.size());
   AddSectionsByID(*section_list, sections_by_id);
 
   // We might have debug information in a separate object, in which case
