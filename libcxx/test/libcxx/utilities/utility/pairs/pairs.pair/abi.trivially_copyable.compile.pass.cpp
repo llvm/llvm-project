@@ -118,6 +118,16 @@ static_assert(!std::is_copy_assignable<std::pair<const int, non_const_copy_assig
 static_assert(!std::is_copy_assignable<std::pair<int, non_const_copy_assign> >::value, "");
 static_assert(!std::is_copy_assignable<std::pair<int, non_const_copy_assign_defaulted> >::value, "");
 static_assert(!std::is_copy_assignable<std::pair<int, non_const_copy_assign_deleted> >::value, "");
+
+// FIXME: https://github.com/llvm/llvm-project/issues/38398
+// Once pair declares a deleted copy assignment operator, Clang no longer treats these pairs as trivially copyable.
+#  if defined(TEST_COMPILER_CLANG) && defined(_LIBCPP_ABI_TRIVIALLY_COPYABLE_PAIR) && TEST_STD_VER >= 20
+static_assert(!std::is_trivially_copyable<std::pair<int, non_const_copy_assign_defaulted> >::value, "");
+static_assert(!std::is_trivially_copyable<std::pair<int, non_const_copy_assign_deleted> >::value, "");
+#  else
+static_assert(std::is_trivially_copyable<std::pair<int, non_const_copy_assign_defaulted> >::value, "");
+static_assert(std::is_trivially_copyable<std::pair<int, non_const_copy_assign_deleted> >::value, "");
+#  endif
 #endif
 
 #if defined(_LIBCPP_ABI_TRIVIALLY_COPYABLE_PAIR) && TEST_STD_VER >= 20

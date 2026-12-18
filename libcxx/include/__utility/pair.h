@@ -119,10 +119,11 @@ struct pair
 #if defined(_LIBCPP_ABI_TRIVIALLY_COPYABLE_PAIR) && _LIBCPP_STD_VER >= 20
   // Default copy/move assignment when both members are non-references and
   // trivially copy/move assignable. The explicitly deleted copy assignment
-  // satisfies [pairs.pair] and keeps `pair<int, const T>` trivially copyable on
-  // Clang (where an unsatisfied constrained `= default` alone flips it to
-  // false). Move assignment is constrained rather than deleted per [pairs.pair]
-  // so fallback to copy assignment continues to work.
+  // satisfies [pairs.pair] and works around Clang's unimplemented CWG1734
+  // (where an unsatisfied constrained `= default` alone flips
+  // `is_trivially_copyable` to false; see #38398). Move assignment is
+  // constrained rather than deleted per [pairs.pair] so fallback to copy
+  // assignment continues to work.
   constexpr pair& operator=(const pair&)
     requires __pair_assignment<first_type, second_type>::__default_copy
   = default;
