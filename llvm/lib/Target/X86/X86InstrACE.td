@@ -346,8 +346,7 @@ let Predicates = [HasACE_OP_FP32, In64BitMode] in {
       : PseudoI<(outs),
                 (ins u8imm:$dst, VR512:$src1, VR512:$src2, i32u8imm:$rc),
                 [(int_x86_acev2_top1ps timm:$dst,
-                  (v16f32 VR512:$src1), (v16f32 VR512:$src2),
-                  (i32 timm:$rc))]>;
+                  VR512:$src1, VR512:$src2, timm:$rc)]>;
 
   let isPseudo = true, hasNoSchedulingInfo = 1, usesCustomInserter = 1,
       Constraints = "$src1 = $dst", Uses = [MXCSR], mayRaiseFPException = 1 in
@@ -357,6 +356,5 @@ let Predicates = [HasACE_OP_FP32, In64BitMode] in {
                      i32u8imm:$rc),
                 [(set TILE:$dst,
                   (int_x86_acev2_top1ps_internal GR16:$row, GR16:$col,
-                   TILE:$src1, (v16f32 VR512:$src2), (v16f32 VR512:$src3),
-                   (i32 timm:$rc)))]>;
+                   TILE:$src1, VR512:$src2, VR512:$src3, timm:$rc))]>;
 } // end HasACE_OP_FP32, In64BitMode
