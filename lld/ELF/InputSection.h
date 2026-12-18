@@ -167,11 +167,15 @@ public:
 
   // Members above are frequently accessed and fit in a cache line.
 
-  StringRef nameData;
+  const char *nameData;
   uint32_t entsize;
+  uint32_t nameSize;
 
-  StringRef name() const { return nameData; }
-  void setName(StringRef s) { nameData = s; }
+  StringRef name() const { return {nameData, nameSize}; }
+  void setName(StringRef s) {
+    nameData = s.data();
+    nameSize = s.size();
+  }
 
   // Getter when the dynamic type is ObjFile.
   ObjFile *getFile() const;
@@ -434,7 +438,7 @@ public:
 };
 
 #ifndef _WIN32
-static_assert(sizeof(InputSection) <= 104, "InputSection is too big");
+static_assert(sizeof(InputSection) <= 96, "InputSection is too big");
 #endif
 
 class SyntheticSection : public InputSection {
