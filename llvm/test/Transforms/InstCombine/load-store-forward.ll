@@ -559,6 +559,58 @@ define b64 @load_ptr_load_byte(ptr %p, ptr %q) {
   ret b64 %l
 }
 
+define b64 @load_ptr_metadata_load_byte(ptr %p, ptr %q) {
+; CHECK-LABEL: @load_ptr_metadata_load_byte(
+; CHECK-NEXT:    [[A:%.*]] = load ptr, ptr [[P:%.*]], align 8, !nonnull [[META0:![0-9]+]], !dereferenceable [[META1:![0-9]+]], !align [[META1]], !noundef [[META0]]
+; CHECK-NEXT:    [[L_CAST:%.*]] = bitcast ptr [[A]] to b64
+; CHECK-NEXT:    store ptr [[A]], ptr [[Q:%.*]], align 8
+; CHECK-NEXT:    ret b64 [[L_CAST]]
+;
+  %a = load ptr, ptr %p, !nonnull !{}, !align !{i64 8}, !dereferenceable !{i64 8}, !noundef !{}
+  %l = load b64, ptr %p
+  store ptr %a, ptr %q
+  ret b64 %l
+}
+
+define i64 @load_ptr_load_int(ptr %p, ptr %q) {
+; CHECK-LABEL: @load_ptr_load_int(
+; CHECK-NEXT:    [[A:%.*]] = load ptr, ptr [[P:%.*]], align 8, !nonnull [[META0]], !noundef [[META0]]
+; CHECK-NEXT:    [[L_CAST:%.*]] = ptrtoint ptr [[A]] to i64
+; CHECK-NEXT:    store ptr [[A]], ptr [[Q:%.*]], align 8
+; CHECK-NEXT:    ret i64 [[L_CAST]]
+;
+  %a = load ptr, ptr %p, !nonnull !{}, !noundef !{}
+  %l = load i64, ptr %p
+  store ptr %a, ptr %q
+  ret i64 %l
+}
+
+define <2 x i32> @load_int_load_vec(ptr %p, ptr %q) {
+; CHECK-LABEL: @load_int_load_vec(
+; CHECK-NEXT:    [[A:%.*]] = load i64, ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[L_CAST:%.*]] = bitcast i64 [[A]] to <2 x i32>
+; CHECK-NEXT:    store i64 [[A]], ptr [[Q:%.*]], align 4
+; CHECK-NEXT:    ret <2 x i32> [[L_CAST]]
+;
+  %a = load i64, ptr %p
+  %l = load <2 x i32>, ptr %p
+  store i64 %a, ptr %q
+  ret <2 x i32> %l
+}
+
+define b64 @load_volatile_ptr_load_byte(ptr %p, ptr %q) {
+; CHECK-LABEL: @load_volatile_ptr_load_byte(
+; CHECK-NEXT:    [[A:%.*]] = load volatile ptr, ptr [[P:%.*]], align 8
+; CHECK-NEXT:    [[L_CAST:%.*]] = bitcast ptr [[A]] to b64
+; CHECK-NEXT:    store ptr [[A]], ptr [[Q:%.*]], align 8
+; CHECK-NEXT:    ret b64 [[L_CAST]]
+;
+  %a = load volatile ptr, ptr %p
+  %l = load b64, ptr %p
+  store ptr %a, ptr %q
+  ret b64 %l
+}
+
 define ptr @store_byte_load_ptr_size_mismatch(ptr %p, b128 %v) {
 ; CHECK-LABEL: @store_byte_load_ptr_size_mismatch(
 ; CHECK-NEXT:    store b128 [[V:%.*]], ptr [[P:%.*]], align 4
