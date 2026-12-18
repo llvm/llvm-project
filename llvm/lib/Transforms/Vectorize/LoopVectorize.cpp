@@ -5298,9 +5298,10 @@ LoopVectorizationPlanner::precomputeCosts(VPlan &Plan, ElementCount VF,
     switch (I->getOpcode()) {
     case Instruction::Alloca:
     case Instruction::Call:
+    case Instruction::ExtractValue:
+    case Instruction::GetElementPtr:
     case Instruction::Load:
     case Instruction::Store:
-    case Instruction::ExtractValue:
       return false;
     default:
       return true;
