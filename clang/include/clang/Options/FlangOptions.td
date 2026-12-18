@@ -518,6 +518,7 @@ def fpreprocess_include_lines : Flag<["-"], "fpreprocess-include-lines">, Group<
   HelpText<"Treat INCLUDE lines like #include directives in -E mode">;
 defm analyzed_objects_for_unparse : OptOutFC1FFlag<"analyzed-objects-for-unparse", "", "Do not use the analyzed objects when unparsing">;
 def foffload_device : Flag<["-"], "foffload-device">, Group<f_Group>, Flags<[HelpHidden]>;
+def fno_runtime_type_info : Flag<["-"], "fno-runtime-type-info">, Group<f_Group>, Flags<[HelpHidden]>;
 def fbuilding_intrinsic_modules : Flag<["-"], "fbuilding-intrinsic-modules">, Group<f_Group>,
   HelpText<"Compile Flang's own intrinsic modules; for use by the Flang-RT build only">;
 
