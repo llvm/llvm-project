@@ -1486,3 +1486,55 @@ TEST(Bytecode, UseListOrderSentinelsAndDuplicates) {
                                  "use-list order index out of range")));
   }
 }
+
+TEST(Bytecode, HugeStringSectionCountFailsCleanly) {
+  MLIRContext context;
+  RawBytecode file = RawBytecode::header();
+  file.section(bytecode::Section::kString,
+               RawBytecode().varint(uint64_t(1) << 32));
+  file.section(bytecode::Section::kDialect, RawBytecode());
+  file.section(bytecode::Section::kAttrType, RawBytecode());
+  file.section(bytecode::Section::kAttrTypeOffset, RawBytecode());
+  file.section(bytecode::Section::kProperties, RawBytecode());
+  file.section(bytecode::Section::kIR, RawBytecode());
+  SmallVector<std::string> diagnostics;
+  EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+  EXPECT_THAT(diagnostics, ::testing::Contains(::testing::HasSubstr(
+                               "invalid string section count")));
+}
+
+TEST(Bytecode, TopLevelBlockArgsFailCleanly) {
+  MLIRContext context;
+  RawBytecode strSec;
+  strSec.varint(2).varint(7).varint(8).string("builtin").string("module");
+  RawBytecode dialSec;
+  dialSec.varint(1).varint(0).varint(0).varint(1).varint(1);
+  RawBytecode attr0 = RawBytecode().varint(15);
+  RawBytecode type0 = RawBytecode().varint(0).varint(32 << 2);
+  RawBytecode attrTypeSec;
+  attrTypeSec.data.append(attr0.data.begin(), attr0.data.end());
+  attrTypeSec.data.append(type0.data.begin(), type0.data.end());
+  RawBytecode attrTypeOffSec;
+  attrTypeOffSec.varint(1).varint(1).varint(0).varint(1);
+  attrTypeOffSec.varint((attr0.data.size() << 1) | 1);
+  attrTypeOffSec.varint(0).varint(1);
+  attrTypeOffSec.varint((type0.data.size() << 1) | 1);
+  // Top-level IR section block declaring hasArgs=true with 1 argument when no
+  // ValueScope exists.
+  RawBytecode irSec =
+      RawBytecode().varint((0 << 1) | 1).varint(1).varint(0).varint(0);
+
+  RawBytecode file;
+  file.byte('M').byte('L').byte(0xEF).byte('R').varint(3).string("t");
+  file.section(bytecode::Section::kString, strSec);
+  file.section(bytecode::Section::kDialect, dialSec);
+  file.section(bytecode::Section::kAttrType, attrTypeSec);
+  file.section(bytecode::Section::kAttrTypeOffset, attrTypeOffSec);
+  file.section(bytecode::Section::kIR, irSec);
+
+  SmallVector<std::string> diagnostics;
+  EXPECT_TRUE(failed(readExactBytecode(context, file.data, diagnostics)));
+  EXPECT_THAT(diagnostics,
+              ::testing::Contains(::testing::HasSubstr(
+                  "unexpected value definition outside of a value scope")));
+}

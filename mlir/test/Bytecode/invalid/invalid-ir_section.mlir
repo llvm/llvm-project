@@ -36,7 +36,7 @@
 // Results
 
 // RUN: not mlir-opt %S/invalid-ir_section-results.mlirbc -allow-unregistered-dialect 2>&1 | FileCheck %s --check-prefix=OP_RESULTS
-// OP_RESULTS: value index range was outside of the expected range for the parent region, got [3, 6), but the maximum index was 2
+// OP_RESULTS: value index range was outside of the expected range for the parent region, got [3, 6), but the region only has 3 values
 
 //===--------------------------------------------------------------------===//
 // Successors

@@ -473,6 +473,10 @@ LogicalResult StringSectionReader::initialize(Location fileLoc,
   uint64_t numStrings;
   if (failed(stringReader.parseVarInt(numStrings)))
     return failure();
+  // Each string consumes at least one byte for its size varint plus one null
+  // byte.
+  if (numStrings > stringReader.size())
+    return stringReader.emitError("invalid string section count: ", numStrings);
   strings.resize(numStrings);
 
   // Parse each of the strings. The sizes of the strings are encoded in reverse
@@ -1248,7 +1252,11 @@ public:
       uint8_t value;
       if (failed(reader.parseByte(value)))
         return failure();
-      return APInt(bitWidth, value);
+      if (bitWidth < 8 && !llvm::isUIntN(bitWidth, value))
+        return reader.emitError("APInt value out of range for bitwidth ",
+                                bitWidth);
+      return APInt(bitWidth, value, /*isSigned=*/false,
+                   /*implicitTrunc=*/true);
     }
 
     // Large values up to 64 bits are encoded using a single varint.
@@ -1256,7 +1264,13 @@ public:
       uint64_t value;
       if (failed(reader.parseSignedVarInt(value)))
         return failure();
-      return APInt(bitWidth, value);
+      if (bitWidth < 64 && !llvm::isUIntN(bitWidth, value) &&
+          !llvm::isIntN(bitWidth, static_cast<int64_t>(value))) {
+        return reader.emitError("APInt value out of range for bitwidth ",
+                                bitWidth);
+      }
+      return APInt(bitWidth, value, /*isSigned=*/false,
+                   /*implicitTrunc=*/true);
     }
 
     // Otherwise, for really big values we encode the array of active words in
@@ -1264,6 +1278,11 @@ public:
     uint64_t numActiveWords;
     if (failed(reader.parseVarInt(numActiveWords)))
       return failure();
+    if (numActiveWords > reader.size() ||
+        numActiveWords > APInt::getNumWords(bitWidth)) {
+      return reader.emitError("invalid APInt active word count: ",
+                              numActiveWords);
+    }
     SmallVector<uint64_t, 4> words(numActiveWords);
     for (uint64_t i = 0; i < numActiveWords; ++i)
       if (failed(reader.parseSignedVarInt(words[i])))
@@ -1375,9 +1394,12 @@ public:
       return failure();
 
     EncodingReader offsetsReader(propertiesBuffers, fileLoc);
+    if (count > offsetsReader.size()) {
+      return offsetsReader.emitError("invalid properties section count: ",
+                                     count);
+    }
     offsetTable.reserve(count);
-    for (auto idx : llvm::seq<int64_t>(0, count)) {
-      (void)idx;
+    for (uint64_t idx = 0; idx < count; ++idx) {
       offsetTable.push_back(propertiesBuffers.size() - offsetsReader.size());
       ArrayRef<uint8_t> rawProperties;
       uint64_t dataSize;
@@ -1451,6 +1473,10 @@ LogicalResult AttrTypeReader::initialize(
   if (failed(offsetReader.parseVarInt(numAttributes)) ||
       failed(offsetReader.parseVarInt(numTypes)))
     return failure();
+  if (numAttributes > offsetReader.size() || numTypes > offsetReader.size()) {
+    return offsetReader.emitError(
+        "invalid attribute/type entry count: ", numAttributes, " / ", numTypes);
+  }
   attributes.resize(numAttributes);
   types.resize(numTypes);
 
@@ -2308,6 +2334,8 @@ BytecodeReader::Impl::parseDialectSection(ArrayRef<uint8_t> sectionData) {
   uint64_t numDialects;
   if (failed(sectionReader.parseVarInt(numDialects)))
     return failure();
+  if (numDialects > sectionReader.size())
+    return sectionReader.emitError("invalid dialect count: ", numDialects);
   dialects.resize(numDialects);
 
   const auto checkSectionAlignment = [&](uint64_t alignment) {
@@ -2374,6 +2402,8 @@ BytecodeReader::Impl::parseDialectSection(ArrayRef<uint8_t> sectionData) {
     uint64_t numOps;
     if (failed(sectionReader.parseVarInt(numOps)))
       return failure();
+    if (numOps > sectionReader.size())
+      return sectionReader.emitError("invalid operation name count: ", numOps);
     opNames.reserve(numOps);
   }
   while (!sectionReader.empty())
@@ -2871,8 +2901,10 @@ BytecodeReader::Impl::parseOpWithoutRegions(EncodingReader &reader,
     uint64_t numResults;
     if (failed(reader.parseVarInt(numResults)))
       return failure();
+    if (numResults > reader.size())
+      return reader.emitError("invalid operation result count: ", numResults);
     opState.types.resize(numResults);
-    for (int i = 0, e = numResults; i < e; ++i)
+    for (uint64_t i = 0; i < numResults; ++i)
       if (failed(parseType(reader, opState.types[i])))
         return failure();
   }
@@ -2882,8 +2914,10 @@ BytecodeReader::Impl::parseOpWithoutRegions(EncodingReader &reader,
     uint64_t numOperands;
     if (failed(reader.parseVarInt(numOperands)))
       return failure();
+    if (numOperands > reader.size())
+      return reader.emitError("invalid operation operand count: ", numOperands);
     opState.operands.resize(numOperands);
-    for (int i = 0, e = numOperands; i < e; ++i)
+    for (uint64_t i = 0; i < numOperands; ++i)
       if (!(opState.operands[i] = parseOperand(reader)))
         return failure();
   }
@@ -2893,8 +2927,10 @@ BytecodeReader::Impl::parseOpWithoutRegions(EncodingReader &reader,
     uint64_t numSuccs;
     if (failed(reader.parseVarInt(numSuccs)))
       return failure();
+    if (numSuccs > reader.size())
+      return reader.emitError("invalid operation successor count: ", numSuccs);
     opState.successors.resize(numSuccs);
-    for (int i = 0, e = numSuccs; i < e; ++i) {
+    for (uint64_t i = 0; i < numSuccs; ++i) {
       if (failed(parseEntry(reader, readState.curBlocks, opState.successors[i],
                             "successor")))
         return failure();
@@ -2918,9 +2954,11 @@ BytecodeReader::Impl::parseOpWithoutRegions(EncodingReader &reader,
     uint64_t numRegions;
     if (failed(reader.parseVarIntWithFlag(numRegions, isIsolatedFromAbove)))
       return failure();
+    if (numRegions > reader.size())
+      return reader.emitError("invalid operation region count: ", numRegions);
 
     opState.regions.reserve(numRegions);
-    for (int i = 0, e = numRegions; i < e; ++i)
+    for (uint64_t i = 0; i < numRegions; ++i)
       opState.regions.push_back(std::make_unique<Region>());
   }
 
@@ -2959,11 +2997,18 @@ LogicalResult BytecodeReader::Impl::parseRegion(RegionReadState &readState) {
   // If the region is empty, there is nothing else to do.
   if (numBlocks == 0)
     return success();
+  if (numBlocks > reader.size())
+    return reader.emitError("invalid region block count: ", numBlocks);
 
   // Parse the number of values defined in this region.
   uint64_t numValues;
   if (failed(reader.parseVarInt(numValues)))
     return failure();
+  if (numValues > reader.size() ||
+      numValues > std::numeric_limits<unsigned>::max() -
+                      valueScopes.back().values.size()) {
+    return reader.emitError("invalid region value count: ", numValues);
+  }
   readState.numValues = numValues;
 
   // Create the blocks within this region. We do this before processing so that
@@ -3026,6 +3071,8 @@ LogicalResult BytecodeReader::Impl::parseBlockArguments(EncodingReader &reader,
   uint64_t numArgs;
   if (failed(reader.parseVarInt(numArgs)))
     return failure();
+  if (numArgs > reader.size())
+    return reader.emitError("invalid block argument count: ", numArgs);
 
   SmallVector<Type> argTypes;
   SmallVector<Location> argLocs;
@@ -3063,6 +3110,10 @@ LogicalResult BytecodeReader::Impl::parseBlockArguments(EncodingReader &reader,
 //===----------------------------------------------------------------------===//
 
 Value BytecodeReader::Impl::parseOperand(EncodingReader &reader) {
+  if (valueScopes.empty()) {
+    reader.emitError("unexpected operand reference outside of a value scope");
+    return Value();
+  }
   std::vector<Value> &values = valueScopes.back().values;
   Value *value = nullptr;
   if (failed(parseEntry(reader, values, value, "value")))
@@ -3076,17 +3127,20 @@ Value BytecodeReader::Impl::parseOperand(EncodingReader &reader) {
 
 LogicalResult BytecodeReader::Impl::defineValues(EncodingReader &reader,
                                                  ValueRange newValues) {
+  if (valueScopes.empty() || valueScopes.back().nextValueIDs.empty())
+    return reader.emitError(
+        "unexpected value definition outside of a value scope");
   ValueScope &valueScope = valueScopes.back();
   std::vector<Value> &values = valueScope.values;
 
   unsigned &valueID = valueScope.nextValueIDs.back();
-  unsigned valueIDEnd = valueID + newValues.size();
+  uint64_t valueIDEnd = static_cast<uint64_t>(valueID) + newValues.size();
   if (valueIDEnd > values.size()) {
     return reader.emitError(
         "value index range was outside of the expected range for "
         "the parent region, got [",
-        valueID, ", ", valueIDEnd, "), but the maximum index was ",
-        values.size() - 1);
+        valueID, ", ", valueIDEnd, "), but the region only has ", values.size(),
+        " values");
   }
 
   // Assign the values and update any forward references.
@@ -3097,11 +3151,13 @@ LogicalResult BytecodeReader::Impl::defineValues(EncodingReader &reader,
     if (Value oldValue = std::exchange(values[valueID], newValue)) {
       Operation *forwardRefOp = oldValue.getDefiningOp();
 
-      // Assert that this is a forward reference operation. Given how we compute
-      // definition ids (incrementally as we parse), it shouldn't be possible
-      // for the value to be defined any other way.
-      assert(forwardRefOp && forwardRefOp->getBlock() == &forwardRefOps &&
-             "value index was already defined?");
+      // Reject malformed bytecode where a value index is already defined by a
+      // non-forward-reference value (e.g., an existing op result or block arg).
+      if (!forwardRefOp || forwardRefOp->getBlock() != &forwardRefOps) {
+        values[valueID] = oldValue;
+        return reader.emitError("value index ", valueID,
+                                " was already defined");
+      }
 
       oldValue.replaceAllUsesWith(newValue);
       forwardRefOp->moveBefore(&openForwardRefOps, openForwardRefOps.end());
