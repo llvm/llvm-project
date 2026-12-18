@@ -1,7 +1,7 @@
-.. title:: clang-tidy - portability-template-virtual-member-function
+```{title} clang-tidy - portability-template-virtual-member-function
+```
 
-portability-template-virtual-member-function
-============================================
+# portability-template-virtual-member-function
 
 Finds cases when an uninstantiated virtual member function in a template class
 causes cross-compiler incompatibility.
@@ -15,23 +15,23 @@ In the following snippets the virtual member function is not instantiated by
 GCC and Clang, but it is instantiated by MSVC, so while the snippet is accepted
 by the former compilers, it is rejected by the latter.
 
-.. code:: c++
+```c++
+template<typename T>
+struct CrossPlatformError {
+    virtual ~CrossPlatformError() = default;
 
-    template<typename T>
-    struct CrossPlatformError {
-        virtual ~CrossPlatformError() = default;
+    static void used() {}
 
-        static void used() {}
-
-        virtual void unused() {
-            T MSVCError = this;
-        };
+    virtual void unused() {
+        T MSVCError = this;
     };
+};
 
-    int main() {
-        CrossPlatformError<int>::used();
-        return 0;
-    }
+int main() {
+    CrossPlatformError<int>::used();
+    return 0;
+}
+```
 
 Cross-platform projects that need to support MSVC on Windows might see compiler
 errors because certain virtual member functions are instantiated, which are not
