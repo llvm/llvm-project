@@ -87,9 +87,8 @@ static bool foldByteNonZeroMask(BinaryOperator &And) {
   Value *X = nullptr;
   // Setting each byte's high bit prevents a borrow between bytes. OR with X
   // restores the high bit for the input byte 0x80.
-  auto SetHighBits = m_OneUse(m_c_Or(m_Deferred(X), m_SpecificInt(HighBits)));
-  auto SubtractOnes =
-      m_OneUse(m_c_Add(SetHighBits, m_SpecificInt(NegByteOnes)));
+  auto SetHighBits = m_OneUse(m_Or(m_Deferred(X), m_SpecificInt(HighBits)));
+  auto SubtractOnes = m_OneUse(m_Add(SetHighBits, m_SpecificInt(NegByteOnes)));
   auto NonZero = m_OneUse(m_c_Or(m_Value(X), SubtractOnes));
   if (!match(&And, m_And(NonZero, m_SpecificInt(HighBits))))
     return false;
