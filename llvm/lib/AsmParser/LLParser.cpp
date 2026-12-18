@@ -1375,6 +1375,7 @@ bool LLParser::parseAliasOrIFunc(const std::string &Name, unsigned NameID,
   LocTy AliaseeLoc = Lex.getLoc();
   if (Lex.getKind() != lltok::kw_bitcast &&
       Lex.getKind() != lltok::kw_getelementptr &&
+      Lex.getKind() != lltok::kw_ptradd &&
       Lex.getKind() != lltok::kw_addrspacecast &&
       Lex.getKind() != lltok::kw_inttoptr) {
     if (parseGlobalTypeAndValue(Aliasee))
@@ -4297,7 +4298,8 @@ BasicBlock *LLParser::PerFunctionState::defineBB(const std::string &Name,
 /// values inside a function.
 bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
   ID.Loc = Lex.getLoc();
-  switch (Lex.getKind()) {
+  lltok::Kind KWKind = Lex.getKind();
+  switch (KWKind) {
   default:
     return tokError("expected value token");
   case lltok::GlobalID:  // @42
@@ -4852,6 +4854,7 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
   }
 
   case lltok::kw_getelementptr:
+  case lltok::kw_ptradd:
   case lltok::kw_shufflevector:
   case lltok::kw_insertelement:
   case lltok::kw_extractelement: {
@@ -4865,16 +4868,7 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
     Lex.Lex();
 
     if (Opc == Instruction::GetElementPtr) {
-      while (true) {
-        if (EatIfPresent(lltok::kw_inbounds))
-          NW |= GEPNoWrapFlags::inBounds();
-        else if (EatIfPresent(lltok::kw_nusw))
-          NW |= GEPNoWrapFlags::noUnsignedSignedWrap();
-        else if (EatIfPresent(lltok::kw_nuw))
-          NW |= GEPNoWrapFlags::noUnsignedWrap();
-        else
-          break;
-      }
+      NW = parseGEPNoWrapFlags();
 
       if (EatIfPresent(lltok::kw_inrange)) {
         if (parseToken(lltok::lparen, "expected '('"))
@@ -4898,7 +4892,7 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
     if (parseToken(lltok::lparen, "expected '(' in constantexpr"))
       return true;
 
-    if (Opc == Instruction::GetElementPtr) {
+    if (KWKind == lltok::kw_getelementptr) {
       if (parseType(Ty) ||
           parseToken(lltok::comma, "expected comma after getelementptr's type"))
         return true;
@@ -4909,15 +4903,16 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
       return true;
 
     if (Opc == Instruction::GetElementPtr) {
+      bool IsPtrAdd = KWKind == lltok::kw_ptradd;
+      StringRef InstStr = IsPtrAdd ? "ptradd" : "getelementptr";
       if (Elts.size() == 0 ||
           !Elts[0]->getType()->isPtrOrPtrVectorTy())
-        return error(ID.Loc, "base of getelementptr must be a pointer");
+        return error(ID.Loc, "base of " + InstStr + " must be a pointer");
 
       Type *BaseType = Elts[0]->getType();
       std::optional<ConstantRange> InRange;
+      unsigned IndexWidth = M->getDataLayout().getIndexTypeSizeInBits(BaseType);
       if (HasInRange) {
-        unsigned IndexWidth =
-            M->getDataLayout().getIndexTypeSizeInBits(BaseType);
         InRangeStart = InRangeStart.extOrTrunc(IndexWidth);
         InRangeEnd = InRangeEnd.extOrTrunc(IndexWidth);
         if (InRangeStart.sge(InRangeEnd))
@@ -4934,40 +4929,54 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
       for (Constant *Val : Indices) {
         Type *ValTy = Val->getType();
         if (!ValTy->isIntOrIntVectorTy())
-          return error(ID.Loc, "getelementptr index must be an integer");
+          return error(ID.Loc, InstStr + " index must be an integer");
         if (auto *ValVTy = dyn_cast<VectorType>(ValTy)) {
           unsigned ValNumEl = cast<FixedVectorType>(ValVTy)->getNumElements();
           if (GEPWidth && (ValNumEl != GEPWidth))
-            return error(
-                ID.Loc,
-                "getelementptr vector index has a wrong number of elements");
+            return error(ID.Loc,
+                         InstStr +
+                             " vector index has a wrong number of elements");
           // GEPWidth may have been unknown because the base is a scalar,
           // but it is known now.
           GEPWidth = ValNumEl;
         }
       }
 
-      if (!Indices.empty() && !Ty->isSized())
-        return error(ID.Loc, "base element of getelementptr must be sized");
+      if (IsPtrAdd) {
+        if (Indices.size() != 1)
+          return error(ID.Loc, "ptradd must have one offset operand");
 
-      if (!ConstantExpr::isSupportedGetElementPtr(Ty))
-        return error(ID.Loc, "invalid base element for constant getelementptr");
+        if (Indices[0]->getType()->getScalarSizeInBits() != IndexWidth)
+          return error(ID.Loc,
+                       "ptradd offset must have width of index type (i" +
+                           Twine(IndexWidth) + ")");
 
-      if (checkGEPIndices(
-              ID.Loc, Ty,
-              ArrayRef((Value *const *)Indices.data(), Indices.size())))
-        return true;
-
-      if (CanonicalizeGEPs) {
-        ID.ConstantVal = ConstantExpr::getGetElementPtr(
-            M->getDataLayout(), Ty, Elts[0], Indices, NW, InRange);
-        if (!ID.ConstantVal)
-          return error(ID.Loc, "could not convert getelementptr to ptradd");
-      } else {
-        LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
         ID.ConstantVal =
-            ConstantExpr::getGetElementPtr(Ty, Elts[0], Indices, NW, InRange);
-        LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
+            ConstantExpr::getPtrAdd(Elts[0], Indices[0], NW, InRange);
+      } else {
+        if (!Indices.empty() && !Ty->isSized())
+          return error(ID.Loc, "base element of getelementptr must be sized");
+
+        if (!ConstantExpr::isSupportedGetElementPtr(Ty))
+          return error(ID.Loc,
+                       "invalid base element for constant getelementptr");
+
+        if (checkGEPIndices(
+                ID.Loc, Ty,
+                ArrayRef((Value *const *)Indices.data(), Indices.size())))
+          return true;
+
+        if (CanonicalizeGEPs) {
+          ID.ConstantVal = ConstantExpr::getGetElementPtr(
+              M->getDataLayout(), Ty, Elts[0], Indices, NW, InRange);
+          if (!ID.ConstantVal)
+            return error(ID.Loc, "could not convert getelementptr to ptradd");
+        } else {
+          LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_PUSH
+          ID.ConstantVal =
+              ConstantExpr::getGetElementPtr(Ty, Elts[0], Indices, NW, InRange);
+          LLVM_SUPPRESS_DEPRECATED_DECLARATIONS_POP
+        }
       }
     } else if (Opc == Instruction::ShuffleVector) {
       if (Elts.size() != 3)
@@ -8218,6 +8227,8 @@ int LLParser::parseInstruction(Instruction *&Inst, BasicBlock *BB,
     return parseFence(Inst, PFS);
   case lltok::kw_getelementptr:
     return parseGetElementPtr(Inst, BB, PFS);
+  case lltok::kw_ptradd:
+    return parsePtrAdd(Inst, PFS);
   case lltok::kw_extractvalue:
     return parseExtractValue(Inst, PFS);
   case lltok::kw_insertvalue:
@@ -9736,15 +9747,8 @@ bool LLParser::checkGEPIndices(LocTy Loc, Type *Ty, ArrayRef<Value *> Indices) {
   return false;
 }
 
-/// parseGetElementPtr
-///   ::= 'getelementptr' 'inbounds'? TypeAndValue (',' TypeAndValue)*
-int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
-                                 PerFunctionState &PFS) {
-  Value *Ptr = nullptr;
-  Value *Val = nullptr;
-  LocTy Loc, EltLoc;
+GEPNoWrapFlags LLParser::parseGEPNoWrapFlags() {
   GEPNoWrapFlags NW;
-
   while (true) {
     if (EatIfPresent(lltok::kw_inbounds))
       NW |= GEPNoWrapFlags::inBounds();
@@ -9755,6 +9759,17 @@ int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
     else
       break;
   }
+  return NW;
+}
+
+/// parseGetElementPtr
+///   ::= 'getelementptr' 'inbounds'? TypeAndValue (',' TypeAndValue)*
+int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
+                                 PerFunctionState &PFS) {
+  Value *Ptr = nullptr;
+  Value *Val = nullptr;
+  LocTy Loc, EltLoc;
+  GEPNoWrapFlags NW = parseGEPNoWrapFlags();
 
   Type *Ty = nullptr;
   if (parseType(Ty) ||
@@ -9813,6 +9828,62 @@ int LLParser::parseGetElementPtr(Instruction *&Inst, BasicBlock *BB,
     GEP->setNoWrapFlags(NW);
   }
   return AteExtraComma ? InstExtraComma : InstNormal;
+}
+
+bool LLParser::parsePtrAdd(Instruction *&Inst, PerFunctionState &PFS) {
+  GEPNoWrapFlags NW = parseGEPNoWrapFlags();
+  Value *Ptr, *Offset;
+  LocTy PtrLoc, OffsetLoc;
+  if (parseTypeAndValue(Ptr, PtrLoc, PFS))
+    return true;
+
+  Type *PtrTy = Ptr->getType();
+  if (!PtrTy->isPtrOrPtrVectorTy())
+    return error(PtrLoc, "ptradd base must be a pointer");
+
+  if (parseToken(lltok::comma, "expected comma after ptradd base pointer"))
+    return true;
+
+  unsigned IndexWidth = M->getDataLayout().getIndexTypeSizeInBits(PtrTy);
+  uint64_t Scale = 1;
+  if (Lex.getKind() == lltok::APSInt) {
+    const APSInt &Val = Lex.getAPSIntVal();
+    if (Val.isSigned())
+      return tokError("expected unsigned integer scale");
+    if (Val.getActiveBits() > IndexWidth)
+      return tokError("ptradd scale exceeds index type size");
+    if (Val.getActiveBits() > 64)
+      return tokError(
+          "ptradd scale larger than 64 bits is currently not supported");
+    Scale = Val.getZExtValue();
+
+    Lex.Lex();
+    if (parseToken(lltok::star, "expected '*' after ptradd scale"))
+      return true;
+  }
+
+  if (parseTypeAndValue(Offset, OffsetLoc, PFS))
+    return true;
+
+  Type *OffsetTy = Offset->getType();
+  if (!OffsetTy->isIntOrIntVectorTy())
+    return error(OffsetLoc, "ptradd offset must be an integer");
+
+  if (OffsetTy->getScalarSizeInBits() != IndexWidth)
+    return error(OffsetLoc, "ptradd offset must have width of index type (i" +
+                                Twine(IndexWidth) + ")");
+
+  if (auto *PtrVecTy = dyn_cast<VectorType>(PtrTy))
+    if (auto *OffsetVecTy = dyn_cast<VectorType>(OffsetTy))
+      if (PtrVecTy->getElementCount() != OffsetVecTy->getElementCount())
+        return error(OffsetLoc,
+                     "ptradd vector offset has wrong number of elements");
+
+  Type *SrcTy = Type::getInt8Ty(Context);
+  if (Scale != 1)
+    SrcTy = ArrayType::get(SrcTy, Scale);
+  Inst = GetElementPtrInst::Create(SrcTy, Ptr, Offset, NW);
+  return false;
 }
 
 /// parseExtractValue
