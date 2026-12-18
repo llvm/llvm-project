@@ -261,7 +261,8 @@ func.func @sum1dfixed(%arg0: !fir.ref<!fir.array<?xf64>> {fir.bindc_name = "a"},
 // CHECK: fir.do_loop
 // CHECK:   %[[FOUR:.*]] = arith.constant 4 : index
 // CHECK:   %[[COMP:.*]] = arith.cmpi {{.*}}, %[[FOUR]]
-// CHECK:   fir.if %[[COMP]] -> {{.*}} {
+// CHECK:   %[[GUARD:.*]] = arith.andi %[[COMP]], %{{.*}}
+// CHECK:   fir.if %[[GUARD]] -> {{.*}} {
 // CHECK:     %[[CONV:.*]] = fir.convert %[[B]] :
 // CHECK:     %[[BOX_ADDR:.*]] = fir.box_addr %[[CONV]]
 // CHECK:     %[[RES:.*]] = fir.do_loop {{.*}} {
@@ -357,17 +358,18 @@ func.func @sum1dfixed(%arg0: !fir.ref<!fir.array<?xf64>> {fir.bindc_name = "a"},
 // CHECK: %[[DIMS1:.*]]:3 = fir.box_dims %[[ARG0]], %[[ONE]] : {{.*}}
 // CHECK: %[[SIZE:.*]] = arith.constant 8 : index
 // CHECK: %[[CMP:.*]] = arith.cmpi eq, %[[DIMS0]]#2, %[[SIZE]]
-// CHECK: %[[IF_RES:.*]]:2 = fir.if %[[CMP]] -> {{.*}}
+// CHECK: %[[GUARD:.*]] = arith.andi %[[CMP]], %{{.*}}
+// CHECK: %[[IF_RES:.*]]:2 = fir.if %[[GUARD]] -> {{.*}}
 // CHECK: %[[NEWARR:.*]] = fir.convert %[[ARG0]]
 // CHECK: %[[BOXADDR:.*]] = fir.box_addr %[[NEWARR]] : {{.*}} -> !fir.ref<!fir.array<?xf64>>
+// CHECK: %[[ITEMSHIFT:.*]] = arith.constant 3 : index
+// CHECK: %[[STRIDE1:.*]] = arith.shrsi %[[DIMS1]]#2, %[[ITEMSHIFT]]
 // CHECK: %[[LOOP_RES:.*]]:2 = fir.do_loop {{.*}}
 // Check the 2D -> 1D coordinate conversion, should have a multiply and a final add.
 // Some other operations are checked to synch the different parts.
-// CHECK: %[[OUTER_IDX:.*]] = arith.muli %[[DIMS1]]#2, {{.*}}
+// CHECK: %[[OUTER_IDX:.*]] = arith.muli %[[STRIDE1]], {{.*}}
 // CHECK: %[[INNER_IDX:.*]] = fir.convert {{.*}}
-// CHECK: %[[ITEMSHIFT:.*]] = arith.constant 3 : index
-// CHECK: %[[OUTER_DIV:.*]] = arith.shrsi %[[OUTER_IDX]], %[[ITEMSHIFT]]
-// CHECK: %[[C2D:.*]] = arith.addi %[[OUTER_DIV]], %[[INNER_IDX]]
+// CHECK: %[[C2D:.*]] = arith.addi %[[OUTER_IDX]], %[[INNER_IDX]]
 // CHECK: %[[COORD:.*]] = fir.coordinate_of %[[BOXADDR]], %[[C2D]] : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
 // CHECK: %{{.*}} = fir.load %[[COORD]] : !fir.ref<f64>
 // CHECK: fir.result %{{.*}}, %{{.*}}
@@ -487,19 +489,21 @@ func.func @sum1dfixed(%arg0: !fir.ref<!fir.array<?xf64>> {fir.bindc_name = "a"},
 // CHECK: %[[DIMS2:.*]]:3 = fir.box_dims %[[ARG0]], %[[TWO]] : {{.*}}
 // CHECK: %[[SIZE:.*]] = arith.constant 8 : index
 // CHECK: %[[CMP:.*]] = arith.cmpi eq, %[[DIMS0]]#2, %[[SIZE]]
-// CHECK: %[[IF_RES:.*]]:2 = fir.if %[[CMP]] -> {{.*}}
+// CHECK: %[[GUARD:.*]] = arith.andi %[[CMP]], %{{.*}}
+// CHECK: %[[IF_RES:.*]]:2 = fir.if %[[GUARD]] -> {{.*}}
 // CHECK: %[[NEWARR:.*]] = fir.convert %[[ARG0]]
 // CHECK: %[[BOXADDR:.*]] = fir.box_addr %[[NEWARR]] : {{.*}} -> !fir.ref<!fir.array<?xf64>>
+// CHECK: %[[ITEMSHIFT:.*]] = arith.constant 3 : index
+// CHECK: %[[STRIDE2:.*]] = arith.shrsi %[[DIMS2]]#2, %[[ITEMSHIFT]]
+// CHECK: %[[STRIDE1:.*]] = arith.shrsi %[[DIMS1]]#2, %[[ITEMSHIFT]]
 // CHECK: %[[LOOP_RES:.*]]:2 = fir.do_loop {{.*}}
 // Check the 3D -> 1D coordinate conversion, should have a multiply and a final add.
 // Some other operations are checked to synch the different parts.
-// CHECK: %[[OUTER_IDX:.*]] = arith.muli %[[DIMS2]]#2, {{.*}}
-// CHECK: %[[MIDDLE_IDX:.*]] = arith.muli %[[DIMS1]]#2, {{.*}}
+// CHECK: %[[OUTER_IDX:.*]] = arith.muli %[[STRIDE2]], {{.*}}
+// CHECK: %[[MIDDLE_IDX:.*]] = arith.muli %[[STRIDE1]], {{.*}}
 // CHECK: %[[MIDDLE_SUM:.*]] = arith.addi %[[MIDDLE_IDX]], %[[OUTER_IDX]]
 // CHECK: %[[INNER_IDX:.*]] = fir.convert {{.*}}
-// CHECK: %[[ITEMSHIFT:.*]] = arith.constant 3 : index
-// CHECK: %[[MIDDLE_DIV:.*]] = arith.shrsi %[[MIDDLE_SUM]], %[[ITEMSHIFT]]
-// CHECK: %[[C3D:.*]] = arith.addi %[[MIDDLE_DIV]], %[[INNER_IDX]]
+// CHECK: %[[C3D:.*]] = arith.addi %[[MIDDLE_SUM]], %[[INNER_IDX]]
 // CHECK: %[[COORD:.*]] = fir.coordinate_of %[[BOXADDR]], %[[C3D]] : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
 // CHECK: %{{.*}} = fir.load %[[COORD]] : !fir.ref<f64>
 // CHECK: fir.result %{{.*}}, %{{.*}}
@@ -735,9 +739,14 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:             %[[VAL_26:.*]]:3 = fir.box_dims %[[VAL_6]], %[[VAL_25]] : (!fir.box<!fir.array<?x?xf64>>, index) -> (index, index, index)
 // CHECK:             %[[VAL_27:.*]] = arith.constant 8 : index
 // CHECK:             %[[VAL_28:.*]] = arith.cmpi eq, %[[VAL_24]]#2, %[[VAL_27]] : index
-// CHECK:             %[[VAL_29:.*]]:2 = fir.if %[[VAL_28]] -> (index, i32) {
+// CHECK:             %[[GUARD1:.*]] = arith.andi %[[VAL_28]], %{{.*}} : i1
+// CHECK:             %[[VAL_29:.*]]:2 = fir.if %[[GUARD1]] -> (index, i32) {
 // CHECK:               %[[VAL_30:.*]] = fir.convert %[[VAL_6]] : (!fir.box<!fir.array<?x?xf64>>) -> !fir.box<!fir.array<?xf64>>
 // CHECK:               %[[VAL_31:.*]] = fir.box_addr %[[VAL_30]] : (!fir.box<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xf64>>
+// CHECK:               %[[SHIFT1:.*]] = arith.constant {{[0-9]+}} : index
+// CHECK:               %[[STRIDE1_VAL_26:.*]] = arith.shrsi %[[VAL_26]]#2, %[[SHIFT1]] : index
+// CHECK:               %[[BIASED0:.*]] = fir.coordinate_of %[[VAL_31]], %{{.*}} : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+// CHECK:               %[[BASE0:.*]] = fir.convert %[[BIASED0]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<?xf64>>
 // CHECK:               %[[VAL_32:.*]]:2 = fir.do_loop %[[VAL_33:.*]] = %[[VAL_3]] to %[[VAL_22]] step %[[VAL_3]] iter_args(%[[VAL_34:.*]] = %[[VAL_17]]) -> (index, i32) {
 // CHECK:                 fir.store %[[VAL_34]] to %[[VAL_10]] : !fir.ref<i32>
 // CHECK:                 %[[VAL_35:.*]] = fir.load %[[VAL_14]] : !fir.ref<f64>
@@ -745,17 +754,11 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:                 %[[VAL_37:.*]] = fir.convert %[[VAL_36]] : (i32) -> i64
 // CHECK:                 %[[VAL_38:.*]] = fir.load %[[VAL_8]] : !fir.ref<i32>
 // CHECK:                 %[[VAL_39:.*]] = fir.convert %[[VAL_38]] : (i32) -> i64
-// CHECK:                 %[[VAL_40:.*]] = arith.constant 1 : i64
-// CHECK:                 %[[VAL_41:.*]] = arith.subi %[[VAL_39]], %[[VAL_40]] : i64
-// CHECK:                 %[[VAL_42:.*]] = fir.convert %[[VAL_41]] : (i64) -> index
-// CHECK:                 %[[VAL_43:.*]] = arith.muli %[[VAL_26]]#2, %[[VAL_42]] : index
-// CHECK:                 %[[VAL_44:.*]] = arith.constant 1 : i64
-// CHECK:                 %[[VAL_45:.*]] = arith.subi %[[VAL_37]], %[[VAL_44]] : i64
-// CHECK:                 %[[VAL_46:.*]] = fir.convert %[[VAL_45]] : (i64) -> index
-// CHECK:                 %[[VAL_47:.*]] = arith.constant 3 : index
-// CHECK:                 %[[VAL_48:.*]] = arith.shrsi %[[VAL_43]], %[[VAL_47]] : index
-// CHECK:                 %[[VAL_49:.*]] = arith.addi %[[VAL_48]], %[[VAL_46]] : index
-// CHECK:                 %[[VAL_50:.*]] = fir.coordinate_of %[[VAL_31]], %[[VAL_49]] : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+// CHECK:                 %[[VAL_42:.*]] = arith.index_cast %[[VAL_39]] : i64 to index
+// CHECK:                 %[[VAL_43:.*]] = arith.muli %[[STRIDE1_VAL_26]], %[[VAL_42]] : index
+// CHECK:                 %[[VAL_46:.*]] = arith.index_cast %[[VAL_37]] : i64 to index
+// CHECK:                 %[[VAL_49:.*]] = arith.addi %[[VAL_43]], %[[VAL_46]] : index
+// CHECK:                 %[[VAL_50:.*]] = fir.coordinate_of %[[BASE0]], %[[VAL_49]] : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
 // CHECK:                 %[[VAL_51:.*]] = fir.load %[[VAL_50]] : !fir.ref<f64>
 // CHECK:                 %[[VAL_52:.*]] = arith.addf %[[VAL_35]], %[[VAL_51]] fastmath<contract> : f64
 // CHECK:                 fir.store %[[VAL_52]] to %[[VAL_14]] : !fir.ref<f64>
@@ -900,9 +903,15 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:               %[[VAL_39:.*]]:3 = fir.box_dims %[[VAL_8]], %[[VAL_38]] : (!fir.box<!fir.array<?x?x?xf64>>, index) -> (index, index, index)
 // CHECK:               %[[VAL_40:.*]] = arith.constant 8 : index
 // CHECK:               %[[VAL_41:.*]] = arith.cmpi eq, %[[VAL_35]]#2, %[[VAL_40]] : index
-// CHECK:               %[[VAL_42:.*]]:2 = fir.if %[[VAL_41]] -> (index, i32) {
+// CHECK:               %[[GUARD2:.*]] = arith.andi %[[VAL_41]], %{{.*}} : i1
+// CHECK:               %[[VAL_42:.*]]:2 = fir.if %[[GUARD2]] -> (index, i32) {
 // CHECK:                 %[[VAL_43:.*]] = fir.convert %[[VAL_8]] : (!fir.box<!fir.array<?x?x?xf64>>) -> !fir.box<!fir.array<?xf64>>
 // CHECK:                 %[[VAL_44:.*]] = fir.box_addr %[[VAL_43]] : (!fir.box<!fir.array<?xf64>>) -> !fir.ref<!fir.array<?xf64>>
+// CHECK:                 %[[SHIFT2:.*]] = arith.constant {{[0-9]+}} : index
+// CHECK:                 %[[STRIDE2_VAL_39:.*]] = arith.shrsi %[[VAL_39]]#2, %[[SHIFT2]] : index
+// CHECK:                 %[[STRIDE2_VAL_37:.*]] = arith.shrsi %[[VAL_37]]#2, %[[SHIFT2]] : index
+// CHECK:                 %[[BIASED1:.*]] = fir.coordinate_of %[[VAL_44]], %{{.*}} : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+// CHECK:                 %[[BASE1:.*]] = fir.convert %[[BIASED1]] : (!fir.ref<f64>) -> !fir.ref<!fir.array<?xf64>>
 // CHECK:                 %[[VAL_45:.*]]:2 = fir.do_loop %[[VAL_46:.*]] = %[[VAL_4]] to %[[VAL_32]] step %[[VAL_5]] iter_args(%[[VAL_47:.*]] = %[[VAL_33]]) -> (index, i32) {
 // CHECK:                   fir.store %[[VAL_47]] to %[[VAL_10]] : !fir.ref<i32>
 // CHECK:                   %[[VAL_48:.*]] = fir.load %[[VAL_19]] : !fir.ref<f64>
@@ -912,22 +921,14 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:                   %[[VAL_52:.*]] = fir.convert %[[VAL_51]] : (i32) -> i64
 // CHECK:                   %[[VAL_53:.*]] = fir.load %[[VAL_14]] : !fir.ref<i32>
 // CHECK:                   %[[VAL_54:.*]] = fir.convert %[[VAL_53]] : (i32) -> i64
-// CHECK:                   %[[VAL_55:.*]] = arith.constant 1 : i64
-// CHECK:                   %[[VAL_56:.*]] = arith.subi %[[VAL_54]], %[[VAL_55]] : i64
-// CHECK:                   %[[VAL_57:.*]] = fir.convert %[[VAL_56]] : (i64) -> index
-// CHECK:                   %[[VAL_58:.*]] = arith.muli %[[VAL_39]]#2, %[[VAL_57]] : index
-// CHECK:                   %[[VAL_59:.*]] = arith.constant 1 : i64
-// CHECK:                   %[[VAL_60:.*]] = arith.subi %[[VAL_52]], %[[VAL_59]] : i64
-// CHECK:                   %[[VAL_61:.*]] = fir.convert %[[VAL_60]] : (i64) -> index
-// CHECK:                   %[[VAL_62:.*]] = arith.muli %[[VAL_37]]#2, %[[VAL_61]] : index
+// CHECK:                   %[[VAL_57:.*]] = arith.index_cast %[[VAL_54]] : i64 to index
+// CHECK:                   %[[VAL_58:.*]] = arith.muli %[[STRIDE2_VAL_39]], %[[VAL_57]] : index
+// CHECK:                   %[[VAL_61:.*]] = arith.index_cast %[[VAL_52]] : i64 to index
+// CHECK:                   %[[VAL_62:.*]] = arith.muli %[[STRIDE2_VAL_37]], %[[VAL_61]] : index
 // CHECK:                   %[[VAL_63:.*]] = arith.addi %[[VAL_62]], %[[VAL_58]] : index
-// CHECK:                   %[[VAL_64:.*]] = arith.constant 1 : i64
-// CHECK:                   %[[VAL_65:.*]] = arith.subi %[[VAL_50]], %[[VAL_64]] : i64
-// CHECK:                   %[[VAL_66:.*]] = fir.convert %[[VAL_65]] : (i64) -> index
-// CHECK:                   %[[VAL_67:.*]] = arith.constant 3 : index
-// CHECK:                   %[[VAL_68:.*]] = arith.shrsi %[[VAL_63]], %[[VAL_67]] : index
-// CHECK:                   %[[VAL_69:.*]] = arith.addi %[[VAL_68]], %[[VAL_66]] : index
-// CHECK:                   %[[VAL_70:.*]] = fir.coordinate_of %[[VAL_44]], %[[VAL_69]] : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
+// CHECK:                   %[[VAL_66:.*]] = arith.index_cast %[[VAL_50]] : i64 to index
+// CHECK:                   %[[VAL_69:.*]] = arith.addi %[[VAL_63]], %[[VAL_66]] : index
+// CHECK:                   %[[VAL_70:.*]] = fir.coordinate_of %[[BASE1]], %[[VAL_69]] : (!fir.ref<!fir.array<?xf64>>, index) -> !fir.ref<f64>
 // CHECK:                   %[[VAL_71:.*]] = fir.load %[[VAL_70]] : !fir.ref<f64>
 // CHECK:                   %[[VAL_72:.*]] = arith.addf %[[VAL_48]], %[[VAL_71]] fastmath<contract> : f64
 // CHECK:                   fir.store %[[VAL_72]] to %[[VAL_19]] : !fir.ref<f64>
@@ -1146,9 +1147,15 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:               %[[VAL_68:.*]]:3 = fir.box_dims %[[VAL_37]], %[[VAL_67]] : (!fir.box<!fir.array<?x?x?xf32>>, index) -> (index, index, index)
 // CHECK:               %[[VAL_69:.*]] = arith.constant 4 : index
 // CHECK:               %[[VAL_70:.*]] = arith.cmpi eq, %[[VAL_64]]#2, %[[VAL_69]] : index
-// CHECK:               %[[VAL_71:.*]]:2 = fir.if %[[VAL_70]] -> (index, i32) {
+// CHECK:               %[[GUARD3:.*]] = arith.andi %[[VAL_70]], %{{.*}} : i1
+// CHECK:               %[[VAL_71:.*]]:2 = fir.if %[[GUARD3]] -> (index, i32) {
 // CHECK:                 %[[VAL_72:.*]] = fir.convert %[[VAL_37]] : (!fir.box<!fir.array<?x?x?xf32>>) -> !fir.box<!fir.array<?xf32>>
 // CHECK:                 %[[VAL_73:.*]] = fir.box_addr %[[VAL_72]] : (!fir.box<!fir.array<?xf32>>) -> !fir.ref<!fir.array<?xf32>>
+// CHECK:                 %[[SHIFT3:.*]] = arith.constant {{[0-9]+}} : index
+// CHECK:                 %[[STRIDE3_VAL_68:.*]] = arith.shrsi %[[VAL_68]]#2, %[[SHIFT3]] : index
+// CHECK:                 %[[STRIDE3_VAL_66:.*]] = arith.shrsi %[[VAL_66]]#2, %[[SHIFT3]] : index
+// CHECK:                 %[[BIASED2:.*]] = fir.coordinate_of %[[VAL_73]], %{{.*}} : (!fir.ref<!fir.array<?xf32>>, index) -> !fir.ref<f32>
+// CHECK:                 %[[BASE2:.*]] = fir.convert %[[BIASED2]] : (!fir.ref<f32>) -> !fir.ref<!fir.array<?xf32>>
 // CHECK:                 %[[VAL_74:.*]]:2 = fir.do_loop %[[VAL_75:.*]] = %[[VAL_58]] to %[[VAL_61]] step %[[VAL_11]] iter_args(%[[VAL_76:.*]] = %[[VAL_62]]) -> (index, i32) {
 // CHECK:                   fir.store %[[VAL_76]] to %[[VAL_23]] : !fir.ref<i32>
 // CHECK:                   %[[VAL_77:.*]] = fir.load %[[VAL_23]] : !fir.ref<i32>
@@ -1157,22 +1164,14 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:                   %[[VAL_80:.*]] = fir.convert %[[VAL_79]] : (i32) -> i64
 // CHECK:                   %[[VAL_81:.*]] = fir.load %[[VAL_18]] : !fir.ref<i32>
 // CHECK:                   %[[VAL_82:.*]] = fir.convert %[[VAL_81]] : (i32) -> i64
-// CHECK:                   %[[VAL_83:.*]] = fir.convert %[[VAL_34]] : (index) -> i64
-// CHECK:                   %[[VAL_84:.*]] = arith.subi %[[VAL_82]], %[[VAL_83]] : i64
-// CHECK:                   %[[VAL_85:.*]] = fir.convert %[[VAL_84]] : (i64) -> index
-// CHECK:                   %[[VAL_86:.*]] = arith.muli %[[VAL_68]]#2, %[[VAL_85]] : index
-// CHECK:                   %[[VAL_87:.*]] = fir.convert %[[VAL_32]] : (index) -> i64
-// CHECK:                   %[[VAL_88:.*]] = arith.subi %[[VAL_80]], %[[VAL_87]] : i64
-// CHECK:                   %[[VAL_89:.*]] = fir.convert %[[VAL_88]] : (i64) -> index
-// CHECK:                   %[[VAL_90:.*]] = arith.muli %[[VAL_66]]#2, %[[VAL_89]] : index
+// CHECK:                   %[[VAL_85:.*]] = arith.index_cast %[[VAL_82]] : i64 to index
+// CHECK:                   %[[VAL_86:.*]] = arith.muli %[[STRIDE3_VAL_68]], %[[VAL_85]] : index
+// CHECK:                   %[[VAL_89:.*]] = arith.index_cast %[[VAL_80]] : i64 to index
+// CHECK:                   %[[VAL_90:.*]] = arith.muli %[[STRIDE3_VAL_66]], %[[VAL_89]] : index
 // CHECK:                   %[[VAL_91:.*]] = arith.addi %[[VAL_90]], %[[VAL_86]] : index
-// CHECK:                   %[[VAL_92:.*]] = fir.convert %[[VAL_30]] : (index) -> i64
-// CHECK:                   %[[VAL_93:.*]] = arith.subi %[[VAL_78]], %[[VAL_92]] : i64
-// CHECK:                   %[[VAL_94:.*]] = fir.convert %[[VAL_93]] : (i64) -> index
-// CHECK:                   %[[VAL_95:.*]] = arith.constant 2 : index
-// CHECK:                   %[[VAL_96:.*]] = arith.shrsi %[[VAL_91]], %[[VAL_95]] : index
-// CHECK:                   %[[VAL_97:.*]] = arith.addi %[[VAL_96]], %[[VAL_94]] : index
-// CHECK:                   %[[VAL_98:.*]] = fir.coordinate_of %[[VAL_73]], %[[VAL_97]] : (!fir.ref<!fir.array<?xf32>>, index) -> !fir.ref<f32>
+// CHECK:                   %[[VAL_94:.*]] = arith.index_cast %[[VAL_78]] : i64 to index
+// CHECK:                   %[[VAL_97:.*]] = arith.addi %[[VAL_91]], %[[VAL_94]] : index
+// CHECK:                   %[[VAL_98:.*]] = fir.coordinate_of %[[BASE2]], %[[VAL_97]] : (!fir.ref<!fir.array<?xf32>>, index) -> !fir.ref<f32>
 // CHECK:                   %[[VAL_99:.*]] = fir.load %[[VAL_98]] : !fir.ref<f32>
 // CHECK:                   %[[VAL_100:.*]] = fir.load %[[VAL_28]] : !fir.ref<f32>
 // CHECK:                   %[[VAL_101:.*]] = arith.cmpf ogt, %[[VAL_99]], %[[VAL_100]] : f32
@@ -1183,22 +1182,14 @@ func.func @test_optional_arg(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
 // CHECK:                     %[[VAL_105:.*]] = fir.convert %[[VAL_104]] : (i32) -> i64
 // CHECK:                     %[[VAL_106:.*]] = fir.load %[[VAL_18]] : !fir.ref<i32>
 // CHECK:                     %[[VAL_107:.*]] = fir.convert %[[VAL_106]] : (i32) -> i64
-// CHECK:                     %[[VAL_108:.*]] = fir.convert %[[VAL_34]] : (index) -> i64
-// CHECK:                     %[[VAL_109:.*]] = arith.subi %[[VAL_107]], %[[VAL_108]] : i64
-// CHECK:                     %[[VAL_110:.*]] = fir.convert %[[VAL_109]] : (i64) -> index
-// CHECK:                     %[[VAL_111:.*]] = arith.muli %[[VAL_68]]#2, %[[VAL_110]] : index
-// CHECK:                     %[[VAL_112:.*]] = fir.convert %[[VAL_32]] : (index) -> i64
-// CHECK:                     %[[VAL_113:.*]] = arith.subi %[[VAL_105]], %[[VAL_112]] : i64
-// CHECK:                     %[[VAL_114:.*]] = fir.convert %[[VAL_113]] : (i64) -> index
-// CHECK:                     %[[VAL_115:.*]] = arith.muli %[[VAL_66]]#2, %[[VAL_114]] : index
+// CHECK:                     %[[VAL_110:.*]] = arith.index_cast %[[VAL_107]] : i64 to index
+// CHECK:                     %[[VAL_111:.*]] = arith.muli %[[STRIDE3_VAL_68]], %[[VAL_110]] : index
+// CHECK:                     %[[VAL_114:.*]] = arith.index_cast %[[VAL_105]] : i64 to index
+// CHECK:                     %[[VAL_115:.*]] = arith.muli %[[STRIDE3_VAL_66]], %[[VAL_114]] : index
 // CHECK:                     %[[VAL_116:.*]] = arith.addi %[[VAL_115]], %[[VAL_111]] : index
-// CHECK:                     %[[VAL_117:.*]] = fir.convert %[[VAL_30]] : (index) -> i64
-// CHECK:                     %[[VAL_118:.*]] = arith.subi %[[VAL_103]], %[[VAL_117]] : i64
-// CHECK:                     %[[VAL_119:.*]] = fir.convert %[[VAL_118]] : (i64) -> index
-// CHECK:                     %[[VAL_120:.*]] = arith.constant 2 : index
-// CHECK:                     %[[VAL_121:.*]] = arith.shrsi %[[VAL_116]], %[[VAL_120]] : index
-// CHECK:                     %[[VAL_122:.*]] = arith.addi %[[VAL_121]], %[[VAL_119]] : index
-// CHECK:                     %[[VAL_123:.*]] = fir.coordinate_of %[[VAL_73]], %[[VAL_122]] : (!fir.ref<!fir.array<?xf32>>, index) -> !fir.ref<f32>
+// CHECK:                     %[[VAL_119:.*]] = arith.index_cast %[[VAL_103]] : i64 to index
+// CHECK:                     %[[VAL_122:.*]] = arith.addi %[[VAL_116]], %[[VAL_119]] : index
+// CHECK:                     %[[VAL_123:.*]] = fir.coordinate_of %[[BASE2]], %[[VAL_122]] : (!fir.ref<!fir.array<?xf32>>, index) -> !fir.ref<f32>
 // CHECK:                     %[[VAL_124:.*]] = fir.load %[[VAL_123]] : !fir.ref<f32>
 // CHECK:                     fir.store %[[VAL_124]] to %[[VAL_28]] : !fir.ref<f32>
 // CHECK:                   } else {
@@ -1377,10 +1368,12 @@ func.func @_QPtest_independent_args(%arg0: !fir.box<!fir.array<?x?xf32>> {fir.bi
 // CHECK:           %[[VAL_16:.*]]:3 = fir.box_dims %[[VAL_0]], %{{.*}} : (!fir.box<!fir.array<?x?xf32>>, index) -> (index, index, index)
 // CHECK:           %[[VAL_19:.*]] = arith.constant 4 : index
 // CHECK:           %[[VAL_20:.*]] = arith.cmpi eq, %[[VAL_16]]#2, %[[VAL_19]] : index
-// CHECK:           %[[VAL_21:.*]]:2 = fir.if %[[VAL_20]] -> (index, i32) {
+// CHECK:           %[[GUARD4:.*]] = arith.andi %[[VAL_20]], %{{.*}} : i1
+// CHECK:           %[[VAL_21:.*]]:2 = fir.if %[[GUARD4]] -> (index, i32) {
 // CHECK:           %[[Y_DIMS:.*]]:3 = fir.box_dims %[[VAL_1]],
 // CHECK:           %[[Y_COMP:.*]] = arith.cmpi eq, %[[Y_DIMS]]#2,
-// CHECK:           fir.if %[[Y_COMP]]
+// CHECK:           %[[Y_GUARD:.*]] = arith.andi %[[Y_COMP]], %{{.*}} : i1
+// CHECK:           fir.if %[[Y_GUARD]]
 // CHECK:           fir.coordinate_of
 // CHECK:           } else {
 // CHECK:           fir.array_coor %[[VAL_1]]
@@ -1407,6 +1400,7 @@ func.func @_QPtest_loop_nest(%arg0: !fir.box<!fir.array<?xf32>> {fir.bindc_name 
   %0 = fir.alloca i32 {bindc_name = "i", uniq_name = "_QFtest_loop_nestEi"}
   %1 = fir.alloca i32 {bindc_name = "j", uniq_name = "_QFtest_loop_nestEj"}
   %2 = fir.convert %c10 : (index) -> i32
+// CHECK:           %[[SHIFT4:.*]] = arith.constant {{[0-9]+}} : index
   %3:2 = fir.do_loop %arg1 = %c10 to %c100 step %c1 iter_args(%arg2 = %2) -> (index, i32) {
     fir.store %arg2 to %0 : !fir.ref<i32>
     %4 = fir.load %0 : !fir.ref<i32>
@@ -1597,9 +1591,9 @@ func.func @_QPtest_real10(%arg0: !fir.box<!fir.array<?x?xf80>> {fir.bindc_name =
 }
 // CHECK-LABEL:   func.func @_QPtest_real10(
 // CHECK:           fir.if
-// CHECK:             fir.do_loop
 // CHECK-DAG:           arith.shrsi %{{[^,]*}}, %[[SHIFT:.*]] : index
 // CHECK-DAG:           %[[SHIFT]] = arith.constant 4 : index
+// CHECK:             fir.do_loop
 // CHECK:             fir.result
 // CHECK:           } else {
 // CHECK:             fir.do_loop
@@ -1641,9 +1635,9 @@ func.func @_QPtest_complex10(%arg0: !fir.box<!fir.array<?x?xcomplex<f80>>> {fir.
 }
 // CHECK-LABEL:   func.func @_QPtest_complex10(
 // CHECK:           fir.if
-// CHECK:             fir.do_loop
 // CHECK-DAG:           arith.shrsi %{{[^,]*}}, %[[SHIFT:.*]] : index
 // CHECK-DAG:           %[[SHIFT]] = arith.constant 5 : index
+// CHECK:             fir.do_loop
 // CHECK:             fir.result
 // CHECK:           } else {
 // CHECK:             fir.do_loop

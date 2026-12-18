@@ -146,8 +146,8 @@ module attributes {
 // FIR: fir.array_coor
 // FIR-LABEL: func.func @shifted_rank2(
 // FIR: fir.if
-// FIR: arith.muli
 // FIR: arith.shrsi
+// FIR: arith.muli
 // FIR: fir.coordinate_of {{.*}} : (!fir.ref<!fir.array<?xi32>>, index) -> !fir.ref<i32>
 // FIR: } else {
 // FIR: fir.array_coor
@@ -200,13 +200,13 @@ module attributes {
 // CHECK: %[[STRIDE_PTR:.*]] = llvm.getelementptr %[[DESC]][0, 7, %[[ONE]], 2]
 // CHECK: %[[OUTER_STRIDE:.*]] = llvm.load %[[STRIDE_PTR]]
 // CHECK: llvm.cond_br
+// CHECK: %[[STRIDE:.*]] = llvm.ashr %[[OUTER_STRIDE]], %{{.*}} : i64
 // CHECK: %[[REL1:.*]] = llvm.sub %[[INDEX1]], %[[ORIGIN1]] : i64
 // CHECK: %[[ADJUST1:.*]] = llvm.sub %[[SECTION1]], %[[ORIGIN1]] : i64
 // CHECK: %[[COOR1:.*]] = llvm.add %[[REL1]], %[[ADJUST1]] : i64
-// CHECK: %[[BYTES:.*]] = llvm.mul %[[OUTER_STRIDE]], %[[COOR1]] : i64
+// CHECK: %[[BYTES:.*]] = llvm.mul %[[STRIDE]], %[[COOR1]] : i64
 // CHECK: %[[REL0:.*]] = llvm.sub %[[INDEX0]], %[[ORIGIN0]] : i64
 // CHECK: %[[ADJUST0:.*]] = llvm.sub %[[SECTION0]], %[[ORIGIN0]] : i64
 // CHECK: %[[COOR0:.*]] = llvm.add %[[REL0]], %[[ADJUST0]] : i64
-// CHECK: %[[ELEMENTS:.*]] = llvm.ashr %[[BYTES]], %{{.*}} : i64
-// CHECK: %[[FLAT:.*]] = llvm.add %[[ELEMENTS]], %[[COOR0]] : i64
+// CHECK: %[[FLAT:.*]] = llvm.add %[[BYTES]], %[[COOR0]] : i64
 // CHECK: llvm.getelementptr %{{.*}}[%[[FLAT]]] : (!llvm.ptr, i64) -> !llvm.ptr, i32
