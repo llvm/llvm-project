@@ -1070,6 +1070,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 ### Bug Fixes in This Version
 
+- Fixed a bug in C++11 and later where token pasting (`##`) producing a
+  character or string literal with a reserved `ud-suffix` (not starting with
+  `_`) was rejected as an invalid preprocessing token. (#GH132535)
 - Fixed a bug where token pasting (`##`) producing an invalid universal
   character name (such as `\u0000`), invalid raw string literal, or other
   unknown token was not diagnosed as an invalid preprocessing token.
