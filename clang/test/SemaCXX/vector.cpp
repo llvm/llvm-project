@@ -563,7 +563,7 @@ void use() {
 namespace PR180563 {
 typedef int __attribute__((vector_size(8))) v_int;
 constexpr int f(v_int v) {
-  return v[~0UL]; // expected-note{{cannot refer to element 18446744073709551615 of array of 2 elements in a constant expression}}
+  return v[~0UL]; // expected-note{{cannot refer to element 18'446'744'073'709'551'615 of array of 2 elements in a constant expression}}
 }
 
 static_assert(f(v_int{0})); // expected-error{{static assertion expression is not an integral constant expression}}

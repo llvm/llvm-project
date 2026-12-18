@@ -157,28 +157,28 @@ void recover_scope_errors() {}
 
 // Basic validation of register value and space
 
-// expected-error@+2 {{value must be in the range [0, 4294967294]}}
-// expected-error@+1 {{value must be in the range [0, 4294967279]}}
+// expected-error@+2 {{value must be in the range [0, 4'294'967'294]}}
+// expected-error@+1 {{value must be in the range [0, 4'294'967'279]}}
 [RootSignature("CBV(b4294967295, space = 4294967280)")]
 void basic_validation_0() {}
 
-// expected-error@+2 {{value must be in the range [0, 4294967294]}}
-// expected-error@+1 {{value must be in the range [0, 4294967279]}}
+// expected-error@+2 {{value must be in the range [0, 4'294'967'294]}}
+// expected-error@+1 {{value must be in the range [0, 4'294'967'279]}}
 [RootSignature("RootConstants(b4294967295, space = 4294967280, num32BitConstants = 1)")]
 void basic_validation_1() {}
 
-// expected-error@+2 {{value must be in the range [0, 4294967294]}}
-// expected-error@+1 {{value must be in the range [0, 4294967279]}}
+// expected-error@+2 {{value must be in the range [0, 4'294'967'294]}}
+// expected-error@+1 {{value must be in the range [0, 4'294'967'279]}}
 [RootSignature("StaticSampler(s4294967295, space = 4294967280)")]
 void basic_validation_2() {}
 
-// expected-error@+2 {{value must be in the range [0, 4294967294]}}
-// expected-error@+1 {{value must be in the range [0, 4294967279]}}
+// expected-error@+2 {{value must be in the range [0, 4'294'967'294]}}
+// expected-error@+1 {{value must be in the range [0, 4'294'967'279]}}
 [RootSignature("DescriptorTable(SRV(t4294967295, space = 4294967280))")]
 void basic_validation_3() {}
 
-// expected-error@+2 {{value must be in the range [1, 4294967294]}}
-// expected-error@+1 {{value must be in the range [1, 4294967294]}}
+// expected-error@+2 {{value must be in the range [1, 4'294'967'294]}}
+// expected-error@+1 {{value must be in the range [1, 4'294'967'294]}}
 [RootSignature("DescriptorTable(UAV(u0, numDescriptors = 0)), DescriptorTable(Sampler(s0, numDescriptors = 0))")]
 void basic_validation_4() {}
 

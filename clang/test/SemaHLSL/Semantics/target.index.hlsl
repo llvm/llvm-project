@@ -36,7 +36,7 @@ void target_nested_array_overflows(out float4 T[2][2] : SV_Target5) {}
 
 [shader("pixel")]
 void target_nested_array_index_overflow(out float4 T[2][2] : SV_Target4294967293) {}
-// expected-error@-1 {{semantic 'SV_Target' index 4294967296 exceeds the maximum supported index 4294967295}}
+// expected-error@-1 {{semantic 'SV_Target' index 4'294'967'296 exceeds the maximum supported index 4'294'967'295}}
 
 struct NestedTargets {
   TargetGrid A;

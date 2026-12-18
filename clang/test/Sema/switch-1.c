@@ -10,7 +10,7 @@ int f(int i) {
     // expected-warning@-2 {{overflow in expression; result is -2'147'483'647 with type 'int'}}
 #else
     // expected-error@-4 {{case value is not a constant expression}} \
-    // expected-note@-4 {{value 2147483649 is outside the range of representable values of type 'int'}}
+    // expected-note@-4 {{value 2'147'483'649 is outside the range of representable values of type 'int'}}
 #endif
       return 1;
     case 9223372036854775807L * 4:
@@ -18,7 +18,7 @@ int f(int i) {
     // expected-warning@-2 {{overflow in expression; result is -4 with type 'long'}}
 #else
     // expected-error@-4 {{case value is not a constant expression}} \
-    // expected-note@-4 {{value 36893488147419103228 is outside the range of representable values of type 'long'}}
+    // expected-note@-4 {{value 36'893'488'147'419'103'228 is outside the range of representable values of type 'long'}}
 #endif
       return 2;
     case (123456 *789012) + 1:
@@ -26,7 +26,7 @@ int f(int i) {
     // expected-warning@-2 {{overflow in expression; result is -1'375'982'336 with type 'int'}}
 #else
     // expected-error@-4 {{case value is not a constant expression}} \
-    // expected-note@-4 {{value 97408265472 is outside the range of representable values of type 'int'}}
+    // expected-note@-4 {{value 97'408'265'472 is outside the range of representable values of type 'int'}}
 #endif
       return 3;
     case (2147483647*4)/4:
@@ -34,14 +34,14 @@ int f(int i) {
     // expected-warning@-2 {{overflow in expression; result is -4 with type 'int'}}
 #else
     // expected-error@-4 {{case value is not a constant expression}} \
-    // expected-note@-4 {{value 8589934588 is outside the range of representable values of type 'int'}}
+    // expected-note@-4 {{value 8'589'934'588 is outside the range of representable values of type 'int'}}
 #endif
     case (2147483647*4)%4:
 #if (__cplusplus <= 199711L)
     // expected-warning@-2 {{overflow in expression; result is -4 with type 'int'}}
 #else
     // expected-error@-4 {{case value is not a constant expression}} \
-    // expected-note@-4 {{value 8589934588 is outside the range of representable values of type 'int'}}
+    // expected-note@-4 {{value 8'589'934'588 is outside the range of representable values of type 'int'}}
 #endif
       return 4;
     case 2147483647:

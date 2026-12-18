@@ -53,7 +53,7 @@ int test9(int *a) {
 
 #ifdef SIZE_T_64
 int test10(int *a) {
-  a = __builtin_assume_aligned(a, 1ULL << 63); // expected-warning {{requested alignment must be 4294967296 bytes or smaller; maximum alignment assumed}}
+  a = __builtin_assume_aligned(a, 1ULL << 63); // expected-warning {{requested alignment must be 4'294'967'296 bytes or smaller; maximum alignment assumed}}
   return a[0];
 }
 
@@ -63,7 +63,7 @@ int test11(int *a) {
 }
 
 int test12(int *a) {
-  a = __builtin_assume_aligned(a, 1ULL << 33); // expected-warning {{requested alignment must be 4294967296 bytes or smaller; maximum alignment assumed}}
+  a = __builtin_assume_aligned(a, 1ULL << 33); // expected-warning {{requested alignment must be 4'294'967'296 bytes or smaller; maximum alignment assumed}}
   return a[0];
 }
 #endif
@@ -103,7 +103,7 @@ int test17(int *a) {
 void test_void_assume_aligned(void) __attribute__((assume_aligned(32))); // expected-warning {{'assume_aligned' attribute only applies to return values that are pointers}}
 int test_int_assume_aligned(void) __attribute__((assume_aligned(16))); // expected-warning {{'assume_aligned' attribute only applies to return values that are pointers}}
 void *test_ptr_assume_aligned(void) __attribute__((assume_aligned(64))); // no-warning
-void *test_ptr_assume_aligned(void) __attribute__((assume_aligned(8589934592))); // expected-warning {{requested alignment must be 4294967296 bytes or smaller; maximum alignment assumed}}
+void *test_ptr_assume_aligned(void) __attribute__((assume_aligned(8589934592))); // expected-warning {{requested alignment must be 4'294'967'296 bytes or smaller; maximum alignment assumed}}
 
 int j __attribute__((assume_aligned(8))); // expected-warning {{'assume_aligned' attribute only applies to Objective-C methods and functions}}
 void *test_no_fn_proto() __attribute__((assume_aligned(32))); // no-warning

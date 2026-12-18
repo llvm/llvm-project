@@ -74,7 +74,7 @@ void e9() {
 
 [shader("compute")]
 [numthreads(1,1,1)]
-// expected-error@+1 {{'WaveSize' attribute requires an integer argument which is a constant power of two between 4 and 128 inclusive; provided argument was 4294967292}}
+// expected-error@+1 {{'WaveSize' attribute requires an integer argument which is a constant power of two between 4 and 128 inclusive; provided argument was 4'294'967'292}}
 [WaveSize(-4)]
 void e10() {
 }

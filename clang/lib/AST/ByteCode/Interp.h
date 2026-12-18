@@ -220,11 +220,10 @@ bool CheckDivRem(InterpState &S, CodePtr OpPC, const T &LHS, const T &RHS) {
   if constexpr (!std::is_same_v<T, FixedPoint>) {
     if (LHS.isSigned() && LHS.isMin() && RHS.isNegative() && RHS.isMinusOne()) {
       APSInt LHSInt = LHS.toAPSInt();
-      SmallString<32> Trunc;
-      (-LHSInt.extend(LHSInt.getBitWidth() + 1)).toString(Trunc, 10);
       const SourceInfo &Loc = S.Current->getSource(OpPC);
       const Expr *E = S.Current->getExpr(OpPC);
-      S.CCEDiag(Loc, diag::note_constexpr_overflow) << Trunc << E->getType();
+      S.CCEDiag(Loc, diag::note_constexpr_overflow)
+          << -LHSInt.extend(LHSInt.getBitWidth() + 1) << E->getType();
       return false;
     }
   }
@@ -344,12 +343,9 @@ bool AddSubMulHelper(InterpState &S, CodePtr OpPC, unsigned Bits, const T &LHS,
   if (S.checkingForUndefinedBehavior()) {
     const Expr *E = S.Current->getExpr(OpPC);
     QualType Type = E->getType();
-    SmallString<32> Trunc;
-    Value.trunc(Result.bitWidth())
-        .toString(Trunc, 10, Result.isSigned(), /*formatAsCLiteral=*/false,
-                  /*UpperCase=*/true, /*InsertSeparators=*/true);
     S.report(E->getExprLoc(), diag::warn_integer_constant_overflow)
-        << Trunc << Type << E->getSourceRange();
+        << APSInt(Value.trunc(Result.bitWidth()), !Result.isSigned()) << Type
+        << E->getSourceRange();
   }
 
   if (!handleOverflow(S, OpPC, Value)) {
@@ -855,12 +851,9 @@ bool Neg(InterpState &S, CodePtr OpPC) {
     if (S.checkingForUndefinedBehavior()) {
       const Expr *E = S.Current->getExpr(OpPC);
       QualType Type = E->getType();
-      SmallString<32> Trunc;
-      NegatedValue.trunc(Result.bitWidth())
-          .toString(Trunc, 10, Result.isSigned(), /*formatAsCLiteral=*/false,
-                    /*UpperCase=*/true, /*InsertSeparators=*/true);
       S.report(E->getExprLoc(), diag::warn_integer_constant_overflow)
-          << Trunc << Type << E->getSourceRange();
+          << APSInt(NegatedValue.trunc(Result.bitWidth()), !Result.isSigned())
+          << Type << E->getSourceRange();
       return true;
     }
 
@@ -939,12 +932,9 @@ bool IncDecHelper(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
   if (S.checkingForUndefinedBehavior()) {
     const Expr *E = S.Current->getExpr(OpPC);
     QualType Type = E->getType();
-    SmallString<32> Trunc;
-    APResult.trunc(Result.bitWidth())
-        .toString(Trunc, 10, Result.isSigned(), /*formatAsCLiteral=*/false,
-                  /*UpperCase=*/true, /*InsertSeparators=*/true);
     S.report(E->getExprLoc(), diag::warn_integer_constant_overflow)
-        << Trunc << Type << E->getSourceRange();
+        << APSInt(APResult.trunc(Result.bitWidth()), !Result.isSigned()) << Type
+        << E->getSourceRange();
     return true;
   }
   return handleOverflow(S, OpPC, APResult);

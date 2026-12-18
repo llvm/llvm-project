@@ -323,7 +323,7 @@ void func(void) {
                                             // pedantic-warning {{not an integer constant expression}}
   _Static_assert(func + 0xdead000000000000UL - 0xdead000000000000UL == func, ""); // pedantic-warning 2{{arithmetic on a pointer to the function type}} \
                                                                                   // pedantic-warning {{not an integer constant expression}} \
-                                                                                  // pedantic-note {{cannot refer to element 16045481047390945280 of non-array object in a constant expression}}
+                                                                                  // pedantic-note {{cannot refer to element 16'045'481'047'390'945'280 of non-array object in a constant expression}}
   _Static_assert(func + 1 != func, ""); // pedantic-warning {{arithmetic on a pointer to the function type}} \
                                         // pedantic-warning {{expression is not an integer constant expression}}
   func + 0xdead000000000000UL; // all-warning {{expression result unused}} \

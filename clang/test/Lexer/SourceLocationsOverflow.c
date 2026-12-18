@@ -3,11 +3,11 @@
 // CHECK-NEXT: inc1.h{{.*}}: fatal error: translation unit is too large for Clang to process: ran out of source locations
 // CHECK-NEXT: #include "inc2.h"
 // CHECK-NEXT:          ^
-// CHECK-NEXT: note: 214{{.......}}B (2.15GB) in local locations, 0B (0B) in locations loaded from AST files, for a total of 214{{.......}}B (2.15GB) (99% of available space)
-// CHECK-NEXT: {{.*}}inc2.h:1:1: note: file entered 214{{..}} times using 214{{.......}}B (2.15GB) of space
+// CHECK-NEXT: note: {{[0-9']+}}B (2.15GB) in local locations, 0B (0B) in locations loaded from AST files, for a total of {{[0-9']+}}B (2.15GB) (99% of available space)
+// CHECK-NEXT: {{.*}}inc2.h:1:1: note: file entered {{[0-9']+}} times using {{[0-9']+}}B (2.15GB) of space
 // CHECK-NEXT: /*.................................................................................................
 // CHECK-NEXT: ^
-// CHECK-NEXT: {{.*}}inc1.h:1:1: note: file entered 15 times using 39{{....}}B (396.92kB) of space
+// CHECK-NEXT: {{.*}}inc1.h:1:1: note: file entered 15 times using {{[0-9']+}}B (396.92kB) of space
 // CHECK-NEXT: #include "inc2.h"
 // CHECK-NEXT: ^
 // CHECK-NEXT: <built-in>:1:1: note: file entered {{.*}} times using {{.*}}B ({{.*}}B) of space

@@ -36,7 +36,7 @@ constexpr int test4() {
 
 constexpr int test5() { // expected-error {{constexpr function never produce}}
   for (;; a++); // expected-error {{use of undeclared identifier}}  \
-                   expected-note {{constexpr evaluation hit maximum step limit of 1048576; possible infinite loop?}} \
+                   expected-note {{constexpr evaluation hit maximum step limit of 1'048'576; possible infinite loop?}} \
                    expected-note {{use -fconstexpr-steps}}
   return 1;
 }
@@ -45,7 +45,7 @@ constexpr int test6() { // expected-error {{constexpr function never produce}}
   int n = 0;
   switch (n) {
     for (;; a++) { // expected-error {{use of undeclared identifier}}
-    case 0:; // expected-note {{constexpr evaluation hit maximum step limit of 1048576; possible infinite loop?}} \
+    case 0:; // expected-note {{constexpr evaluation hit maximum step limit of 1'048'576; possible infinite loop?}} \
              // expected-note {{use -fconstexpr-steps}}
     }
   }

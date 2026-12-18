@@ -33,15 +33,15 @@ Quarter deduced_bound[] = {{0}, {0}, {0}, {0}}; // expected-error {{array is too
 char past_int16_max[] = {X32768(0), 0};
 _Static_assert(sizeof(past_int16_max) == 32769, "");
 
-char past_size16_max[] = {X32768(0), X32768(0)}; // size16-error {{array is too large (65'536 elements)}}
+char past_size16_max[] = {X32768(0), X32768(0)}; // size16-error {{array is too large (65536 elements)}}
 
 struct E {};
-struct E zero_sized[] = {X32768({}), X32768({})}; // size16-error {{array is too large (65'536 elements)}}
+struct E zero_sized[] = {X32768({}), X32768({})}; // size16-error {{array is too large (65536 elements)}}
 
 #ifndef __cplusplus
 void pointers_to_vla(int n) {
-  int (*explicit_ptrs[32768])[n]; // size16-error {{array is too large (32'768 elements)}}
-  int (*deduced_ptrs[])[n] = {X32768(0)}; // size16-error {{array is too large (32'768 elements)}}
+  int (*explicit_ptrs[32768])[n]; // size16-error {{array is too large (32768 elements)}}
+  int (*deduced_ptrs[])[n] = {X32768(0)}; // size16-error {{array is too large (32768 elements)}}
 }
 #endif
 
