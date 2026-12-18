@@ -407,7 +407,7 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::run() {
     // Note on nextInSectionGroup: The ELF spec says that group sections are
     // included or omitted as a unit. We take the interpretation that:
     //
-    // - Group members (nextInSectionGroup != nullptr) are subject to garbage
+    // - Group members (nextInSectionGroup != 0) are subject to garbage
     //   collection.
     // - Groups members are retained or discarded as a unit.
     if (!(sec->flags & SHF_ALLOC)) {
@@ -477,8 +477,8 @@ template <bool TrackWhyLive> void MarkLive<TrackWhyLive>::mark() {
 
     // Mark the next group member.
     if (sec.nextInSectionGroup)
-      enqueue(sec.nextInSectionGroup, /*offset=*/0, /*sym=*/nullptr,
-              {&sec, "in section group with"});
+      enqueue(sec.file->getSections()[sec.nextInSectionGroup], /*offset=*/0,
+              /*sym=*/nullptr, {&sec, "in section group with"});
   }
 }
 
@@ -530,7 +530,7 @@ void MarkLive<TrackWhyLive>::visit(InputSection &sec,
   for (InputSection *isec : sec.dependentSections)
     mark(isec);
   if (sec.nextInSectionGroup)
-    mark(sec.nextInSectionGroup);
+    mark(sec.file->getSections()[sec.nextInSectionGroup]);
 }
 
 // Level-synchronous marking with depth-first workers. Each level is a

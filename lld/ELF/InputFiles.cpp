@@ -428,16 +428,16 @@ static void handleSectionGroup(Ctx &ctx, ArrayRef<InputSection *> sections,
 
   // Connect the members in a circular doubly-linked list via
   // nextInSectionGroup.
-  InputSection *head;
+  uint32_t head = 0;
   InputSection *prev = nullptr;
   for (uint32_t index : entries.slice(1)) {
     InputSection *s = sections[index];
     if (!s || s == ctx.discardedSec)
       continue;
     if (prev)
-      prev->nextInSectionGroup = s;
+      prev->nextInSectionGroup = index;
     else
-      head = s;
+      head = index;
     prev = s;
   }
   if (prev)

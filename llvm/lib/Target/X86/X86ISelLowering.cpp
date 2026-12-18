@@ -52990,6 +52990,11 @@ static SDValue combineVectorHADDSUB(SDNode *N, SelectionDAG &DAG,
           X86ISD::HSUB == N->getOpcode() || X86ISD::FHSUB == N->getOpcode()) &&
          "Unexpected horizontal add/sub opcode");
 
+  // HOP(UNDEF,UNDEF) -> UNDEF.
+  if (SDValue Undef = DAG.foldAllUndefOrPoison(
+          N->getValueType(0), {N->getOperand(0), N->getOperand(1)}))
+    return Undef;
+
   if (!shouldUseHorizontalOp(true, DAG, Subtarget)) {
     MVT VT = N->getSimpleValueType(0);
     SDValue LHS = N->getOperand(0);

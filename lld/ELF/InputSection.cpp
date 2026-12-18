@@ -49,7 +49,8 @@ InputSection::InputSection(InputFile *file, StringRef name, uint32_t type,
                            ArrayRef<uint8_t> data, Kind sectionKind)
     : file(file), size(data.size()), content_(data.data()), flags(flags),
       type(type), sectionKind(sectionKind), bss(0), keepUnique(0), nopFiller(0),
-      implicitAddends(0), compressed(0), name(name), entsize(entsize) {
+      implicitAddends(0), compressed(0), folded(0), name(name),
+      entsize(entsize) {
   // In order to reduce memory allocation, we assume that mergeable and
   // .eh_frame sections are smaller than 4 GiB.
   if ((sectionKind == Merge || sectionKind == EHFrame) &&
@@ -1368,7 +1369,8 @@ template <class ELFT> void InputSection::writeTo(Ctx &ctx, uint8_t *buf) {
 void InputSection::replace(InputSection *other) {
   p2align = std::max(p2align, other->p2align);
 
-  other->repl = repl;
+  other->folded = true;
+  other->keptSec = this;
   other->markDead();
 }
 
