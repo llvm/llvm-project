@@ -58,7 +58,8 @@ class ReportReceiver {
 ReportReceiver* SetReportReceiver(ReportReceiver* receiver);
 
 // Forwards events to the registered receiver, if any. Calls OnStart on
-// construction and OnFinish on destruction.
+// construction and OnFinish on destruction. Callers must hold
+// ScopedErrorReportLock; callbacks may run from a signal handler.
 class ReportNotifier {
  public:
   ReportNotifier(const char* sanitizer, const char* type);

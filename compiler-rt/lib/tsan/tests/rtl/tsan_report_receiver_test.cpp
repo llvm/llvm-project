@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "sanitizer_common/sanitizer_ptrauth.h"
 #include "sanitizer_common/sanitizer_report_receiver.h"
 #include "sanitizer_common/sanitizer_stacktrace.h"
 #include "tsan_test_util.h"
@@ -104,9 +105,9 @@ TEST_F(ThreadSanitizer, ReportReceiverDataRace) {
 
   const std::vector<uptr>& write_frames = receiver.stacks[0].frames;
   auto inner_it = std::find(write_frames.begin(), write_frames.end(),
-                            reinterpret_cast<uptr>(&InnerFrame));
+                            STRIP_PAC_PC(&InnerFrame));
   auto outer_it = std::find(write_frames.begin(), write_frames.end(),
-                            reinterpret_cast<uptr>(&OuterFrame));
+                            STRIP_PAC_PC(&OuterFrame));
   ASSERT_NE(inner_it, write_frames.end());
   ASSERT_NE(outer_it, write_frames.end());
   EXPECT_LT(inner_it, outer_it);

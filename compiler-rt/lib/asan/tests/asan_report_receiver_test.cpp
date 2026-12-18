@@ -13,6 +13,8 @@
 // This test file should be compiled w/o asan instrumentation.
 //===----------------------------------------------------------------------===//
 
+#include <signal.h>
+
 #include "asan_allocator.h"
 #include "asan_internal.h"
 #include "asan_report.h"
@@ -51,8 +53,6 @@ class PrintingReceiver final : public ReportReceiver {
   InternalScopedString buf_;
 };
 
-PrintingReceiver g_receiver;
-
 void* AllocateAndFree(BufferedStackTrace* stack) {
   void* p = __asan::asan_malloc(16, stack);
   __asan::asan_free(p, stack);
@@ -60,7 +60,8 @@ void* AllocateAndFree(BufferedStackTrace* stack) {
 }
 
 void DoubleFree() {
-  SetReportReceiver(&g_receiver);
+  PrintingReceiver receiver;
+  SetReportReceiver(&receiver);
   BufferedStackTrace stack;
   stack.trace_buffer[0] = 0xa123;
   stack.size = 1;
@@ -69,7 +70,8 @@ void DoubleFree() {
 }
 
 void UseAfterFree() {
-  SetReportReceiver(&g_receiver);
+  PrintingReceiver receiver;
+  SetReportReceiver(&receiver);
   BufferedStackTrace stack;
   stack.trace_buffer[0] = 0xa123;
   stack.size = 1;
@@ -79,13 +81,15 @@ void UseAfterFree() {
 }
 
 void NullDeref() {
-  SetReportReceiver(&g_receiver);
+  PrintingReceiver receiver;
+  SetReportReceiver(&receiver);
   __asan::ReportGenericError(0xa123, 0, 0, /*addr=*/0, /*is_write=*/false,
                              /*access_size=*/4, /*exp=*/0, /*fatal=*/true);
 }
 
 void CallocOverflow() {
-  SetReportReceiver(&g_receiver);
+  PrintingReceiver receiver;
+  SetReportReceiver(&receiver);
   BufferedStackTrace stack;
   stack.trace_buffer[0] = 0xa123;
   stack.size = 1;
@@ -93,7 +97,8 @@ void CallocOverflow() {
 }
 
 void ODRViolation() {
-  SetReportReceiver(&g_receiver);
+  PrintingReceiver receiver;
+  SetReportReceiver(&receiver);
   uptr frames1[] = {0xb101};
   uptr frames2[] = {0xb202};
   u32 id1 = StackDepotPut(StackTrace(frames1, 1));
@@ -102,6 +107,22 @@ void ODRViolation() {
   __asan_global g2 = {0x2000, 16, 16, "var2", "mod2", 0, 0, 0};
   __asan::ReportODRViolation(&g1, id1, &g2, id2);
 }
+
+#if ASAN_NEEDS_SEGV
+// Not instrumented, so these really fault and go through the signal handler.
+void DeadlySignalMemoryAccess() {
+  PrintingReceiver receiver;
+  SetReportReceiver(&receiver);
+  volatile char* p = reinterpret_cast<volatile char*>(0x123);
+  *p = 0;
+}
+
+void DeadlySignalNotMemoryAccess() {
+  PrintingReceiver receiver;
+  SetReportReceiver(&receiver);
+  raise(SIGFPE);
+}
+#endif
 
 }  // namespace
 
@@ -149,3 +170,20 @@ TEST(AddressSanitizer, ReportReceiverODRViolation) {
                "registered at size=1 frame0=0xb202"
                " \\| finish");
 }
+
+#if ASAN_NEEDS_SEGV
+// OnFinish must run before the process dies.
+TEST(AddressSanitizer, ReportReceiverDeadlySignalMemoryAccess) {
+  EXPECT_DEATH(DeadlySignalMemoryAccess(),
+               "RR: start AddressSanitizer null-deref"
+               " \\| address addr=0x123 size=0 kind=0"
+               " \\| finish");
+}
+
+// A signal that is not a memory access has no fault address.
+TEST(AddressSanitizer, ReportReceiverDeadlySignalNotMemoryAccess) {
+  EXPECT_DEATH(DeadlySignalNotMemoryAccess(),
+               "RR: start AddressSanitizer signal"
+               " \\| finish");
+}
+#endif

@@ -8,26 +8,21 @@
 
 #include "sanitizer_report_receiver.h"
 
-#include "sanitizer_atomic.h"
 #include "sanitizer_common.h"
 #include "sanitizer_stacktrace.h"
 
 namespace __sanitizer {
 
-static atomic_uintptr_t g_receiver;
+static ReportReceiver* g_receiver = nullptr;
 
 ReportReceiver* SetReportReceiver(ReportReceiver* receiver) {
-  uptr prev = atomic_load(&g_receiver, memory_order_acquire);
-  while (!atomic_compare_exchange_weak(&g_receiver, &prev,
-                                       reinterpret_cast<uptr>(receiver),
-                                       memory_order_acq_rel)) {
-  }
-  return reinterpret_cast<ReportReceiver*>(prev);
+  ReportReceiver* prev = g_receiver;
+  g_receiver = receiver;
+  return prev;
 }
 
 ReportNotifier::ReportNotifier(const char* sanitizer, const char* type)
-    : receiver_(reinterpret_cast<ReportReceiver*>(
-          atomic_load(&g_receiver, memory_order_acquire))) {
+    : receiver_(g_receiver) {
   // Reports are serialized by the error report lock; receivers rely on it.
   ScopedErrorReportLock::CheckLocked();
   if (receiver_)

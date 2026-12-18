@@ -122,8 +122,6 @@ bool ParseFrameDescription(const char *frame_descr,
 
 // -------------------- Different kinds of reports ----------------- {{{1
 
-// Use ScopedInErrorReport to run common actions just before and
-// immediately after printing error report.
 static void NotifyHeapDescription(ReportNotifier& notifier,
                                   const HeapAddressDescription& h,
                                   uptr reported_size) {
@@ -243,6 +241,8 @@ static void NotifyFromErrorDescription(const ErrorDescription& err) {
   }
 }
 
+// Use ScopedInErrorReport to run common actions just before and
+// immediately after printing error report.
 class ScopedInErrorReport {
  public:
   explicit ScopedInErrorReport(bool fatal = false)
