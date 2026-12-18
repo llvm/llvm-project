@@ -1627,6 +1627,61 @@ bool LoongArchInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
   return true;
 }
 
+bool LoongArchInstrInfo::optimizeCondBranch(MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  default:
+    return false;
+  case LoongArch::BEQZ:
+  case LoongArch::BNEZ:
+    break;
+  }
+
+  const MachineOperand &Cond = MI.getOperand(0);
+  if (!Cond.isReg() || !Cond.getReg().isVirtual())
+    return false;
+
+  MachineBasicBlock *MBB = MI.getParent();
+  const MachineRegisterInfo &MRI = MBB->getParent()->getRegInfo();
+  if (!MRI.hasOneNonDBGUse(Cond.getReg()))
+    return false;
+
+  MachineInstr *DefMI = MRI.getVRegDef(Cond.getReg());
+  if (!DefMI || DefMI->getParent() != MBB)
+    return false;
+
+  unsigned NewOpc;
+  switch (DefMI->getOpcode()) {
+  default:
+    return false;
+  case LoongArch::SLT:
+    NewOpc =
+        MI.getOpcode() == LoongArch::BNEZ ? LoongArch::BLT : LoongArch::BGE;
+    break;
+  case LoongArch::SLTU:
+    NewOpc =
+        MI.getOpcode() == LoongArch::BNEZ ? LoongArch::BLTU : LoongArch::BGEU;
+    break;
+  }
+
+  MachineOperand &LHS = DefMI->getOperand(1);
+  MachineOperand &RHS = DefMI->getOperand(2);
+  Register LHSReg = LHS.getReg();
+  Register RHSReg = RHS.getReg();
+
+  if (!((LHSReg.isVirtual() && MRI.getVRegDef(LHSReg)) ||
+        RegInfo.isConstantPhysReg(LHSReg)) ||
+      !((RHSReg.isVirtual() && MRI.getVRegDef(RHSReg)) ||
+        RegInfo.isConstantPhysReg(RHSReg)))
+    return false;
+
+  BuildMI(*MBB, MI, MI.getDebugLoc(), get(NewOpc))
+      .addReg(LHSReg)
+      .addReg(RHSReg)
+      .addMBB(MI.getOperand(1).getMBB());
+  MI.eraseFromParent();
+  return true;
+}
+
 std::optional<DestSourcePair>
 LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
   const bool Is64 = STI.is64Bit();
