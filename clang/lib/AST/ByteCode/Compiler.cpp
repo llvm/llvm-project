@@ -6009,6 +6009,9 @@ bool Compiler<Emitter>::visitAPValue(const APValue &Val, PrimType ValType,
     return this->emitConst(Val.getInt(), ValType, Info);
   if (Val.isFloat())
     return this->emitFloat(Val.getFloat(), Info);
+  if (Val.isReflection())
+    return this->emitReflectValue(Val.getReflectionOperandKind(),
+                                  Val.getReflectionOpaqueOperand(), Info);
 
   if (Val.isMemberPointer()) {
     if (const ValueDecl *MemberDecl = Val.getMemberPointerDecl()) {
@@ -8628,7 +8631,8 @@ bool Compiler<Emitter>::visitDeclRef(const ValueDecl *D, const Expr *E) {
       return this->emitGetPtrParam(It->second.Index, E);
     }
 
-    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D))
+    if (!Ctx.getLangOpts().CPlusPlus23 && IsReference && !Locals.contains(D) &&
+        !this->hasLambdaCapture(D))
       return this->emitInvalidDeclRef(cast<DeclRefExpr>(E),
                                       /*InitializerFailed=*/false, E);
   }

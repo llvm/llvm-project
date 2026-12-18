@@ -12723,9 +12723,9 @@ public:
                                                  unsigned TemplateDepth,
                                                  const Expr *Constraint);
 
-  /// Find the failed Boolean condition within a given Boolean
-  /// constant expression, and describe it with a string.
-  std::pair<Expr *, std::string> findFailedBooleanCondition(Expr *Cond);
+  /// Find the failed Boolean condition within a given Boolean constant
+  /// expression.
+  Expr *findFailedBooleanCondition(Expr *Cond);
 
   void CheckDeductionGuideTemplate(FunctionTemplateDecl *TD);
 
@@ -14356,7 +14356,7 @@ public:
   using EntityPrinter = llvm::function_ref<void(llvm::raw_ostream &)>;
 
   /// \brief create a Requirement::SubstitutionDiagnostic with only a
-  /// SubstitutedEntity and DiagLoc using ASTContext's allocator.
+  /// SubstitutedEntity and diagnostic location using ASTContext's allocator.
   concepts::Requirement::SubstitutionDiagnostic *
   createSubstDiagAt(SourceLocation Location, EntityPrinter Printer);
 

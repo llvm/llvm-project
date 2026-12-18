@@ -26,7 +26,6 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/AliasAnalysis.h"
 #include "llvm/Analysis/AliasSetTracker.h"
-#include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/LoopAnalysisManager.h"
 #include "llvm/Analysis/LoopInfo.h"
@@ -209,12 +208,11 @@ static bool evaluatePtrAddRecAtMaxBTCWillNotWrap(
     if (isa<UncondBrInst, CondBrInst>(LoopPred->getTerminator()))
       CtxI = LoopPred->getTerminator();
   }
-  getKnowledgeForValue(
-      StartPtrV, Attribute::Dereferenceable, *AC,
-      [&](RetainedKnowledge RK, Instruction *Assume, auto) {
-        if (!isValidAssumeForContext(Assume, CtxI, DT))
-          return false;
-        const SCEV *DerefRKSCEV = SE.getSCEV(RK.IRArgValue);
+  AC->validAssumeBundlesOfKind(
+      BundleAttr::Dereferenceable, StartPtrV,
+      [&](OperandBundleUse OBU) {
+        auto [_, Count, _2] = getAssumeDereferenceableInfo(OBU);
+        const SCEV *DerefRKSCEV = SE.getSCEV(Count);
         Type *CommonTy =
             SE.getWiderType(DerefBytesSCEV->getType(), DerefRKSCEV->getType());
         DerefBytesSCEV = SE.getNoopOrZeroExtend(DerefBytesSCEV, CommonTy);
@@ -222,7 +220,8 @@ static bool evaluatePtrAddRecAtMaxBTCWillNotWrap(
         DerefBytesSCEV = SE.getUMaxExpr(DerefBytesSCEV, DerefRKSCEV);
         // Continue with other assumptions.
         return false;
-      });
+      },
+      CtxI, DT);
 
   if (DerefBytesSCEV->isZero())
     return false;
