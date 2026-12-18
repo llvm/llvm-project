@@ -30,6 +30,7 @@
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/CodeGen/Analysis.h"
 #include "llvm/CodeGen/ByteProvider.h"
 #include "llvm/CodeGen/FunctionLoweringInfo.h"
@@ -1503,6 +1504,19 @@ static unsigned parseSyncscopeMDArg(const CallBase &CI, unsigned ArgIdx) {
   return CI.getContext().getOrInsertSyncScopeID(Scope);
 }
 
+/// Bit 18 of dword 0 of tensor DMA descriptor (D#) group 1 is
+/// atomic_barrier_enable, in either transfer direction. Frontends usually
+/// build the descriptor with insertelement, which leaves the field visible
+/// here.
+static bool tensorDMAMayArriveAtBarrier(const CallBase &CI,
+                                        const DataLayout &DL) {
+  Value *Group1 = CI.getArgOperand(1);
+  unsigned NumElts = cast<FixedVectorType>(Group1->getType())->getNumElements();
+  KnownBits Known = computeKnownBits(Group1, APInt::getOneBitSet(NumElts, 0),
+                                     SimplifyQuery(DL, &CI));
+  return !Known.Zero[18];
+}
+
 void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
                                           const CallBase &CI,
                                           MachineFunction &MF,
@@ -1868,6 +1882,32 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
     // Entry 1: Store to global (same offset).
     Info.flags = Flags | MachineMemOperand::MOStore;
     Info.ptrVal = CI.getArgOperand(0); // Global pointer
+    Infos.push_back(Info);
+    return;
+  }
+  case Intrinsic::amdgcn_tensor_load_to_lds:
+  case Intrinsic::amdgcn_tensor_store_from_lds: {
+    // A descriptor that may arrive at an atomic barrier also requests an
+    // atomic read-modify-write of the barrier in LDS. The operands below
+    // would not model it, so keep such transfers ordered.
+    if (tensorDMAMayArriveAtBarrier(CI, MF.getDataLayout()))
+      return;
+
+    // The descriptor carries integer addresses, so the transfer is not
+    // limited to any allocation a pointer in the descriptor might name, and
+    // its extent is not known either. Only the address spaces are known. The
+    // metadata flags collected above do not apply to tensor DMA.
+    bool IsLoad = IntrID == Intrinsic::amdgcn_tensor_load_to_lds;
+    Info.opc = ISD::INTRINSIC_VOID;
+    Info.memVT = MVT::i32;
+    Info.size = MemoryLocation::UnknownSize;
+    Info.fallbackAddressSpace =
+        IsLoad ? AMDGPUAS::GLOBAL_ADDRESS : AMDGPUAS::LOCAL_ADDRESS;
+    Info.flags = MachineMemOperand::MOLoad;
+    Infos.push_back(Info);
+    Info.fallbackAddressSpace =
+        IsLoad ? AMDGPUAS::LOCAL_ADDRESS : AMDGPUAS::GLOBAL_ADDRESS;
+    Info.flags = MachineMemOperand::MOStore;
     Infos.push_back(Info);
     return;
   }

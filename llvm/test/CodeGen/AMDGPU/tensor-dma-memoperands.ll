@@ -36,7 +36,7 @@ define amdgpu_ps void @load_barrier_cleared(ptr addrspace(3) inreg %lds, i32 inr
   ; SDAG-NEXT:   S_CMP_EQ_U32 [[S_AND_B32_2]], [[S_MOV_B32_5]], implicit-def $scc
   ; SDAG-NEXT:   [[S_CSELECT_B32_1:%[0-9]+]]:sreg_32 = S_CSELECT_B32 [[S_AND_B32_1]], [[S_AND_B32_]], implicit $scc
   ; SDAG-NEXT:   [[REG_SEQUENCE1:%[0-9]+]]:sgpr_256 = REG_SEQUENCE [[S_CSELECT_B32_1]], %subreg.sub0, [[S_MOV_B32_3]], %subreg.sub1, [[S_MOV_B32_3]], %subreg.sub2, [[S_MOV_B32_3]], %subreg.sub3, [[S_MOV_B32_3]], %subreg.sub4, [[S_MOV_B32_3]], %subreg.sub5, [[S_MOV_B32_3]], %subreg.sub6, [[S_MOV_B32_3]], %subreg.sub7
-  ; SDAG-NEXT:   TENSOR_LOAD_TO_LDS_d2 [[REG_SEQUENCE]], [[REG_SEQUENCE1]], 0, 0, implicit-def dead $tensorcnt, implicit $exec, implicit $tensorcnt
+  ; SDAG-NEXT:   TENSOR_LOAD_TO_LDS_d2 [[REG_SEQUENCE]], [[REG_SEQUENCE1]], 0, 0, implicit-def dead $tensorcnt, implicit $exec, implicit $tensorcnt :: (load unknown-size, align 1, addrspace 1), (store unknown-size, align 1, addrspace 3)
   ; SDAG-NEXT:   S_ENDPGM 0
   ;
   ; GISEL-LABEL: name: load_barrier_cleared
@@ -65,7 +65,7 @@ define amdgpu_ps void @load_barrier_cleared(ptr addrspace(3) inreg %lds, i32 inr
   ; GISEL-NEXT:   $scc = COPY [[COPY3]]
   ; GISEL-NEXT:   [[S_CSELECT_B32_1:%[0-9]+]]:sreg_32 = S_CSELECT_B32 [[S_AND_B32_1]], [[S_AND_B32_]], implicit $scc
   ; GISEL-NEXT:   [[REG_SEQUENCE1:%[0-9]+]]:sgpr_256 = REG_SEQUENCE [[S_CSELECT_B32_1]], %subreg.sub0, [[S_MOV_B32_]], %subreg.sub1, [[S_MOV_B32_]], %subreg.sub2, [[S_MOV_B32_]], %subreg.sub3, [[S_MOV_B32_]], %subreg.sub4, [[S_MOV_B32_]], %subreg.sub5, [[S_MOV_B32_]], %subreg.sub6, [[S_MOV_B32_]], %subreg.sub7
-  ; GISEL-NEXT:   TENSOR_LOAD_TO_LDS_d2 [[REG_SEQUENCE]], [[REG_SEQUENCE1]], 0, 0, implicit-def $tensorcnt, implicit $exec, implicit $tensorcnt
+  ; GISEL-NEXT:   TENSOR_LOAD_TO_LDS_d2 [[REG_SEQUENCE]], [[REG_SEQUENCE1]], 0, 0, implicit-def $tensorcnt, implicit $exec, implicit $tensorcnt :: (load unknown-size, align 1, addrspace 1), (store unknown-size, align 1, addrspace 3)
   ; GISEL-NEXT:   S_ENDPGM 0
   %addr = ptrtoint ptr addrspace(3) %lds to i32
   %g0 = insertelement <4 x i32> zeroinitializer, i32 %addr, i64 1
@@ -81,7 +81,7 @@ define amdgpu_ps void @store() {
   ; SDAG-NEXT:   [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 0
   ; SDAG-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sgpr_256 = REG_SEQUENCE [[S_MOV_B32_]], %subreg.sub0, [[S_MOV_B32_]], %subreg.sub1, [[S_MOV_B32_]], %subreg.sub2, [[S_MOV_B32_]], %subreg.sub3, [[S_MOV_B32_]], %subreg.sub4, [[S_MOV_B32_]], %subreg.sub5, [[S_MOV_B32_]], %subreg.sub6, [[S_MOV_B32_]], %subreg.sub7
   ; SDAG-NEXT:   [[REG_SEQUENCE1:%[0-9]+]]:sgpr_128 = REG_SEQUENCE [[S_MOV_B32_]], %subreg.sub0, [[S_MOV_B32_]], %subreg.sub1, [[S_MOV_B32_]], %subreg.sub2, [[S_MOV_B32_]], %subreg.sub3
-  ; SDAG-NEXT:   TENSOR_STORE_FROM_LDS_d2 [[REG_SEQUENCE1]], [[REG_SEQUENCE]], 0, 0, implicit-def dead $tensorcnt, implicit $exec, implicit $tensorcnt
+  ; SDAG-NEXT:   TENSOR_STORE_FROM_LDS_d2 [[REG_SEQUENCE1]], [[REG_SEQUENCE]], 0, 0, implicit-def dead $tensorcnt, implicit $exec, implicit $tensorcnt :: (load unknown-size, align 1, addrspace 3), (store unknown-size, align 1, addrspace 1)
   ; SDAG-NEXT:   S_ENDPGM 0
   ;
   ; GISEL-LABEL: name: store
@@ -89,7 +89,7 @@ define amdgpu_ps void @store() {
   ; GISEL-NEXT:   [[S_MOV_B32_:%[0-9]+]]:sreg_32 = S_MOV_B32 0
   ; GISEL-NEXT:   [[REG_SEQUENCE:%[0-9]+]]:sgpr_128 = REG_SEQUENCE [[S_MOV_B32_]], %subreg.sub0, [[S_MOV_B32_]], %subreg.sub1, [[S_MOV_B32_]], %subreg.sub2, [[S_MOV_B32_]], %subreg.sub3
   ; GISEL-NEXT:   [[REG_SEQUENCE1:%[0-9]+]]:sgpr_256 = REG_SEQUENCE [[S_MOV_B32_]], %subreg.sub0, [[S_MOV_B32_]], %subreg.sub1, [[S_MOV_B32_]], %subreg.sub2, [[S_MOV_B32_]], %subreg.sub3, [[S_MOV_B32_]], %subreg.sub4, [[S_MOV_B32_]], %subreg.sub5, [[S_MOV_B32_]], %subreg.sub6, [[S_MOV_B32_]], %subreg.sub7
-  ; GISEL-NEXT:   TENSOR_STORE_FROM_LDS_d2 [[REG_SEQUENCE]], [[REG_SEQUENCE1]], 0, 0, implicit-def $tensorcnt, implicit $exec, implicit $tensorcnt
+  ; GISEL-NEXT:   TENSOR_STORE_FROM_LDS_d2 [[REG_SEQUENCE]], [[REG_SEQUENCE1]], 0, 0, implicit-def $tensorcnt, implicit $exec, implicit $tensorcnt :: (load unknown-size, align 1, addrspace 3), (store unknown-size, align 1, addrspace 1)
   ; GISEL-NEXT:   S_ENDPGM 0
   call void @llvm.amdgcn.tensor.store.from.lds(<4 x i32> zeroinitializer, <8 x i32> zeroinitializer, <4 x i32> zeroinitializer, <4 x i32> zeroinitializer, <8 x i32> zeroinitializer, i32 0)
   ret void

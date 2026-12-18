@@ -3952,8 +3952,9 @@ bool AMDGPUInstructionSelector::selectTensorLoadStore(MachineInstr &MI,
         .add(MI.getOperand(4)); // D# group 3
   }
 
-  MIB.addImm(0)               // r128
-      .add(MI.getOperand(6)); // cpol
+  MIB.addImm(0)              // r128
+      .add(MI.getOperand(6)) // cpol
+      .cloneMemRefs(MI);
 
   MI.eraseFromParent();
   return true;

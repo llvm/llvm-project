@@ -232,7 +232,10 @@ zero-initialized.
 
 The descriptor carries global and LDS addresses in integer vectors. These
 intrinsics may access ordinary memory; their effects are not limited to
-pointer arguments or inaccessible memory.
+pointer arguments or inaccessible memory. In either direction, the
+descriptor may also request an atomic barrier arrival in LDS after the
+transfer completes, enabled by `atomic_barrier_enable` (bit 18 of dword 0 of
+D# group 1).
 
 Despite the absence of `.async` in their names, these intrinsics are
 asynchronous.
