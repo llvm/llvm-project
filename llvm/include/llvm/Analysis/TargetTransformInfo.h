@@ -1257,7 +1257,7 @@ public:
   /// include select-like instructions like or(zext(c), x) that can be converted
   /// to selects. \p IsLeader is false if \p I would join a group of selects
   /// with the same condition, that is, a branch is created anyway if the
-  /// group is converted.
+  /// group is converted. Also used by CodeGenPrepare.
   LLVM_ABI bool shouldTreatInstructionLikeSelect(const Instruction *I,
                                                  bool IsLeader = true) const;
 

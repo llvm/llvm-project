@@ -13,19 +13,13 @@ define i64 @logical_or_br(i64 %gas, ptr %m, i64 %n) nounwind {
 ; CHECK-NEXT:    ldp x8, x9, [x1]
 ; CHECK-NEXT:    add x8, x8, #32
 ; CHECK-NEXT:    cmp x8, x9
-; CHECK-NEXT:    cset w9, hi
-; CHECK-NEXT:    cmp x2, x8
-; CHECK-NEXT:    b.hi .LBB0_3
-; CHECK-NEXT:  // %bb.1: // %select.end
-; CHECK-NEXT:    tbnz w9, #0, .LBB0_4
-; CHECK-NEXT:  .LBB0_2: // %fast
+; CHECK-NEXT:    ccmp x2, x8, #2, ls
+; CHECK-NEXT:    b.hi .LBB0_2
+; CHECK-NEXT:  // %bb.1: // %fast
 ; CHECK-NEXT:    sub x0, x0, #3
 ; CHECK-NEXT:    str x8, [x1]
 ; CHECK-NEXT:    ret
-; CHECK-NEXT:  .LBB0_3:
-; CHECK-NEXT:    mov w9, #1 // =0x1
-; CHECK-NEXT:    tbz w9, #0, .LBB0_2
-; CHECK-NEXT:  .LBB0_4: // %slow
+; CHECK-NEXT:  .LBB0_2: // %slow
 ; CHECK-NEXT:    b slow
   %size = load i64, ptr %m, align 8
   %s = add i64 %size, 32
@@ -54,13 +48,10 @@ slow:
 define i32 @select_consts(i32 %a) nounwind {
 ; CHECK-LABEL: select_consts:
 ; CHECK:       // %bb.0:
+; CHECK-NEXT:    mov w8, #5 // =0x5
+; CHECK-NEXT:    mov w9, #7 // =0x7
 ; CHECK-NEXT:    cmp w0, #10
-; CHECK-NEXT:    b.hi .LBB1_2
-; CHECK-NEXT:  // %bb.1: // %select.false
-; CHECK-NEXT:    mov w0, #5 // =0x5
-; CHECK-NEXT:    ret
-; CHECK-NEXT:  .LBB1_2:
-; CHECK-NEXT:    mov w0, #7 // =0x7
+; CHECK-NEXT:    csel w0, w9, w8, hi
 ; CHECK-NEXT:    ret
   %cmp = icmp ugt i32 %a, 10
   %sel = select i1 %cmp, i32 7, i32 5, !prof !0
@@ -73,23 +64,14 @@ define i32 @select_consts(i32 %a) nounwind {
 define double @consts_then_expensive_select(i32 %a, double %x, double %y, ptr %o) nounwind {
 ; CHECK-LABEL: consts_then_expensive_select:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    cmp w0, #10
-; CHECK-NEXT:    b.hi .LBB2_4
-; CHECK-NEXT:  // %bb.1: // %select.false
+; CHECK-NEXT:    fdiv d0, d0, d1
 ; CHECK-NEXT:    mov w8, #5 // =0x5
-; CHECK-NEXT:    cmp w0, #11
-; CHECK-NEXT:    b.lo .LBB2_3
-; CHECK-NEXT:  .LBB2_2: // %select.true.sink
-; CHECK-NEXT:    fdiv d1, d0, d1
-; CHECK-NEXT:  .LBB2_3: // %select.end1
-; CHECK-NEXT:    fmov d0, d1
+; CHECK-NEXT:    mov w9, #7 // =0x7
+; CHECK-NEXT:    cmp w0, #10
+; CHECK-NEXT:    csel w8, w9, w8, hi
+; CHECK-NEXT:    fcsel d0, d0, d1, hi
 ; CHECK-NEXT:    str w8, [x1]
 ; CHECK-NEXT:    ret
-; CHECK-NEXT:  .LBB2_4:
-; CHECK-NEXT:    mov w8, #7 // =0x7
-; CHECK-NEXT:    cmp w0, #11
-; CHECK-NEXT:    b.hs .LBB2_2
-; CHECK-NEXT:    b .LBB2_3
   %c = icmp ugt i32 %a, 10
   %k = select i1 %c, i32 7, i32 5, !prof !0
   %d = fdiv double %x, %y
