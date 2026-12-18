@@ -599,8 +599,12 @@ FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
   if (CoroRampSamples) {
     CoroSamples.merge(*CoroRampSamples, 1);
   } else {
-    // The ramp got no samples, but .resume did. Take only the name of .resume.
-    CoroSamples.setFunction(CoroResumeSamples->getFunction());
+    // If there is no ramp profile, we need to set the GUIDToFuncNameMap and
+    // the presplit function name in the coroutine profile for later
+    // lookup.
+    CoroSamples.GUIDToFuncNameMap = CoroResumeSamples->GUIDToFuncNameMap;
+    CoroSamples.setFunction(
+        getRepInFormat(FunctionSamples::getCanonicalFnName(F)));
   }
 
   // Return the coroutine profile. The caller sets Samples to it. Set

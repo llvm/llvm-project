@@ -1138,11 +1138,9 @@ bool SampleProfileReaderExtBinaryBase::collectFuncsFromModule() {
   for (auto &F : *M) {
     StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
     FuncsToUse.insert(CanonName);
-    if (!ReadCoroutineProfiles)
+    if (!ReadCoroutineProfiles || ProfileIsCS)
       continue;
-    // The samples of a pre-split coroutine also come from its post-split
-    // .resume function so add .resume to FuncsToUse.
-    if (F.isPresplitCoroutine())
+    if (!F.isDeclaration() && F.isPresplitCoroutine())
       FuncsToUse.insert(
           Saver.save(CanonName + FunctionSamples::CoroResumeSuffix));
   }
