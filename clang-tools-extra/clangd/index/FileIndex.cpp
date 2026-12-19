@@ -65,6 +65,7 @@ SlabTuple indexSymbols(ASTContext &AST, Preprocessor &PP,
       index::IndexingOptions::SystemSymbolFilterKind::DeclarationsOnly;
   // We index function-local classes and its member functions only.
   IndexOpts.IndexFunctionLocals = true;
+  IndexOpts.IndexImplicitInstantiation = true;
   if (IsIndexMainAST) {
     // We only collect refs when indexing main AST.
     CollectorOpts.RefFilter = RefKind::All;
@@ -132,6 +133,16 @@ FileShardedIndex::FileShardedIndex(IndexFileIn Input)
   // Attribute each Symbol to both their declaration and definition locations.
   if (Index.Symbols) {
     for (const auto &S : *Index.Symbols) {
+      // Storing some Symbols in a different file if we expect them to be
+      // generated outside said file which will make us not update said file
+      // shard and thus never save these new symbols (i.e. implicit
+      // instantiations).
+      if (auto FID = Index.Symbols->getSymbolMapping(S.ID)) {
+        auto It = Shards.try_emplace(*FID);
+        It.first->getValue().Symbols.insert(&S);
+        SymbolIDToFile[S.ID] = &It.first->getValue();
+        continue;
+      }
       auto It = Shards.try_emplace(S.CanonicalDeclaration.FileURI);
       It.first->getValue().Symbols.insert(&S);
       SymbolIDToFile[S.ID] = &It.first->getValue();
