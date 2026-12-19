@@ -116,6 +116,9 @@ DenseI32ArrayAttr lookupLocalWorkGroupSize(Operation *op);
 /// "Table 46. Required Limits" of the Vulkan spec.
 ResourceLimitsAttr getDefaultResourceLimits(MLIRContext *context);
 
+/// Returns the attribute name for a BuiltIn decoration on an LLVM global.
+StringRef getBuiltInAttrName();
+
 /// Returns the attribute name for specifying loop control.
 StringRef getLoopControlAttrName();
 

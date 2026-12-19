@@ -164,6 +164,13 @@ spirv.module Logical GLSL450 {
   }
 }
 
+spirv.module Logical OpenCL {
+  // CHECK: llvm.mlir.global external constant @gid() {addr_space = 0 : i32, spirv.built_in = #spirv.built_in<GlobalInvocationId>} : vector<3xi64>
+  // CHECK: llvm.mlir.global external constant @gid2() {addr_space = 0 : i32, spirv.built_in = #spirv.built_in<GlobalInvocationId>} : vector<3xi64>
+  spirv.GlobalVariable @gid built_in("GlobalInvocationId") : !spirv.ptr<vector<3xi64>, Input>
+  spirv.GlobalVariable @gid2 built_in("GlobalInvocationId") : !spirv.ptr<vector<3xi64>, Input>
+}
+
 //===----------------------------------------------------------------------===//
 // spirv.Load
 //===----------------------------------------------------------------------===//
