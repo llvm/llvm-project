@@ -3391,6 +3391,16 @@ public:
                                bool IsImplicit = false);
   StmtResult BuildCoroutineBodyStmt(CoroutineBodyStmt::CtorArgs);
   bool buildCoroutineParameterMoves(SourceLocation Loc);
+  bool callNeedsCoroutineInAllocaBypass(const FunctionProtoType *Proto,
+                                        unsigned FirstParam,
+                                        ArrayRef<Expr *> Args);
+  ExprResult PerformCoroutineInAllocaArgInit(const InitializedEntity &Entity,
+                                             Expr *Arg,
+                                             bool IsListInitialization = false,
+                                             bool AllowExplicit = false);
+  ExprResult WrapCoroutineInAllocaDefaultArg(ParmVarDecl *Param,
+                                             QualType ParamType, Expr *Arg);
+  ExprResult WrapCoroutineInAllocaVariadicArg(Expr *Arg);
   VarDecl *buildCoroutinePromise(SourceLocation Loc);
   void CheckCompletedCoroutineBody(FunctionDecl *FD, Stmt *&Body);
 
