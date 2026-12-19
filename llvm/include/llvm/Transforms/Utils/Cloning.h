@@ -322,16 +322,11 @@ public:
   /// use of the callee. This is not cleared by reset().
   bool CalleeDeletedAfterInlining = false;
 
-  /// InlineFunction sets this if it moved the body of the callee into the
-  /// caller, leaving the callee with an unreachable body.
-  bool CalleeBodyMoved = false;
-
   void reset() {
     StaticAllocas.clear();
     InlinedCallSites.clear();
     ConvergenceControlToken = nullptr;
     CallSiteEHPad = nullptr;
-    CalleeBodyMoved = false;
   }
 };
 

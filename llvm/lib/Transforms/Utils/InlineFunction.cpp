@@ -2876,7 +2876,6 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
       IFI.CalleeDeletedAfterInlining && canMoveCalleeBody(CB, IFI);
   assert((!MoveBody || CalledFunc->hasOneLiveUse()) &&
          "moving the body of a callee that has other uses");
-  IFI.CalleeBodyMoved = MoveBody;
 
   { // Scope to destroy VMap after cloning.
     std::optional<ValueToValueMapTy> VMap;

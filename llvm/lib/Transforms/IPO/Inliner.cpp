@@ -418,13 +418,11 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
           }
 
           // Report inlining decision BEFORE deleting function contents, so we
-          // can still access e.g. the DebugLoc. The contents are already gone
-          // if the body was moved.
+          // can still access e.g. the DebugLoc
           Advice->recordInliningWithCalleeDeleted();
           // Clear the body and queue the function itself for call graph
           // updating when we finish inlining.
-          if (!IFI.CalleeBodyMoved)
-            makeFunctionBodyUnreachable(Callee);
+          makeFunctionBodyUnreachable(Callee);
           assert(!is_contained(DeadFunctions, &Callee) &&
                  "Cannot put cause a function to become dead twice!");
           DeadFunctions.push_back(&Callee);
