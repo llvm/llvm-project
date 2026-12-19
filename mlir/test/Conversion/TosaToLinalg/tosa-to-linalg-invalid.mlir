@@ -146,6 +146,25 @@ func.func @unranked_reduce(%arg0: tensor<*xf32>) -> tensor<*xf32> {
 
 // -----
 
+// The result type is more dynamic than the shape inferred from the input,
+// which means the IR has not been processed by --tosa-infer-shapes.
+func.func @reduce_uninferred_result(%arg0: tensor<2x3x?x?xi1>) -> tensor<?x?x?x?xi1> {
+  // expected-error@+1 {{failed to legalize operation 'tosa.reduce_all'}}
+  %0 = tosa.reduce_all %arg0 axis(1) : (tensor<2x3x?x?xi1>) -> tensor<?x?x?x?xi1>
+  return %0 : tensor<?x?x?x?xi1>
+}
+
+// -----
+
+// The reduced axis is dynamic in the result type, but must be 1.
+func.func @reduce_uninferred_axis(%arg0: tensor<?x?xf32>) -> tensor<?x?xf32> {
+  // expected-error@+1 {{failed to legalize operation 'tosa.reduce_sum'}}
+  %0 = tosa.reduce_sum %arg0 axis(1) : (tensor<?x?xf32>) -> tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
+}
+
+// -----
+
 func.func @unranked_gather(%arg0: tensor<13x21x3xf32>, %arg1: tensor<13x26xi32>) -> tensor<*xf32> {
   // expected-error@+1 {{failed to legalize operation 'tosa.gather'}}
   %0 = tosa.gather %arg0, %arg1 : (tensor<13x21x3xf32>, tensor<13x26xi32>) -> tensor<*xf32>
