@@ -146,6 +146,32 @@ subroutine where_construct_need_to_be_split_with_temps(x, y)
   end where
 end subroutine
 
+! The elements of a vector subscripted CHARACTER or derived type array are
+! not loaded: they are read where they are yielded.
+subroutine where_vector_subscript_rhs_conflict_1(c, mask, vec1)
+  character(4) :: c(:)
+  logical :: mask(:)
+  integer :: vec1(:)
+  where (mask) c = c(vec1)
+end subroutine
+
+subroutine where_vector_subscript_rhs_conflict_2(d, mask, vec1)
+  type t
+    integer :: i
+  end type
+  type(t) :: d(:)
+  logical :: mask(:)
+  integer :: vec1(:)
+  where (mask) d = d(vec1)
+end subroutine
+
+subroutine where_vector_subscript_rhs_no_conflict(c1, c2, mask, vec1)
+  character(4) :: c1(:), c2(:)
+  logical :: mask(:)
+  integer :: vec1(:)
+  where (mask) c1 = c2(vec1)
+end subroutine
+
 !CHECK-LABEL: ------------ scheduling where in _QPno_conflict ------------
 !CHECK-NEXT: run 1 evaluate: where/region_assign1
 !CHECK-LABEL: ------------ scheduling where in _QPfake_conflict ------------
@@ -223,3 +249,13 @@ end subroutine
 !CHECK-NEXT: where/mask is modified in order by where/region_assign2 and is needed by where/elsewhere1/region_assign1 that is scheduled in a later run
 !CHECK-NEXT: run 0 save    : where/mask
 !CHECK-NEXT: run 4 evaluate: where/elsewhere1/region_assign1
+!CHECK-LABEL: ------------ scheduling where in _QPwhere_vector_subscript_rhs_conflict_1 ------------
+!CHECK-NEXT: conflict: R/W: <block argument> of type '!fir.box<!fir.array<?x!fir.char<1,4>>>' at index: 0 W:<block argument> of type '!fir.box<!fir.array<?x!fir.char<1,4>>>' at index: 0
+!CHECK-NEXT: run 1 save    : where/region_assign1/rhs
+!CHECK-NEXT: run 2 evaluate: where/region_assign1
+!CHECK-LABEL: ------------ scheduling where in _QPwhere_vector_subscript_rhs_conflict_2 ------------
+!CHECK-NEXT: conflict: R/W: <block argument> of type '!fir.box<!fir.array<?x!fir.type<_QFwhere_vector_subscript_rhs_conflict_2Tt{i:i32}>>>' at index: 0 W:<block argument> of type '!fir.box<!fir.array<?x!fir.type<_QFwhere_vector_subscript_rhs_conflict_2Tt{i:i32}>>>' at index: 0
+!CHECK-NEXT: run 1 save    : where/region_assign1/rhs
+!CHECK-NEXT: run 2 evaluate: where/region_assign1
+!CHECK-LABEL: ------------ scheduling where in _QPwhere_vector_subscript_rhs_no_conflict ------------
+!CHECK-NEXT: run 1 evaluate: where/region_assign1

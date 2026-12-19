@@ -1107,10 +1107,22 @@ AliasResult AliasAnalysis::aliasSources(Source lhsSrc, Source rhsSrc,
   // of non-data is included below.
   if (src1->isTargetOrPointer() && src2->isTargetOrPointer() &&
       src1->isData() && src2->isData()) {
-    // Two distinct TARGET globals may not alias.
+    // Two distinct TARGET variables that are not accessed via a POINTER may
+    // not alias if they are both globals, or if one of them is allocated
+    // locally: no other variable gives access to a local allocation, except
+    // a host associated variable if the allocation is captured in an
+    // internal procedure (they are in the same function after inlining).
+    auto isLocalAllocation = [](const Source *src, const Source *other) {
+      return src->kind == SourceKind::Allocate &&
+             !(src->isCapturedInInternalProcedure &&
+               other->kind == SourceKind::HostAssoc);
+    };
     if (!src1->isPointer() && !src2->isPointer() &&
-        src1->kind == SourceKind::Global && src2->kind == SourceKind::Global &&
-        src1->origin.u != src2->origin.u) {
+        src1->origin.u != src2->origin.u &&
+        ((src1->kind == SourceKind::Global &&
+          src2->kind == SourceKind::Global) ||
+         isLocalAllocation(src1, src2) || isLocalAllocation(src2, src1))) {
+      LLVM_DEBUG(llvm::dbgs() << "  no alias: distinct target variables\n");
       return AliasResult::NoAlias;
     }
     LLVM_DEBUG(llvm::dbgs() << "  aliasing because of target or pointer\n");
