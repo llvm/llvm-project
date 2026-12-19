@@ -164,10 +164,17 @@ void ThreadPlanCallFunction::ReportRegisterState(const char *message) {
 
     RegisterValue reg_value;
 
-    for (uint32_t reg_idx = 0, num_registers = reg_ctx->GetRegisterCount();
+    for (uint32_t reg_idx = 0,
+                  num_registers =
+                      reg_ctx->GetSchemaOrEmpty()->GetUserRegisters().size();
          reg_idx < num_registers; ++reg_idx) {
-      const RegisterInfo *reg_info = reg_ctx->GetRegisterInfoAtIndex(reg_idx);
-      if (reg_ctx->ReadRegister(reg_info, reg_value)) {
+      const RegisterDescriptor *reg_info =
+          reg_ctx->GetSchemaOrEmpty()->GetUserRegisterAtIndex(reg_idx);
+      if (!llvm::errorToBool(
+              reg_ctx
+                  ->ReadRegister(
+                      (reg_info ? reg_info->id : RegisterID::Invalid))
+                  .moveInto(reg_value))) {
         DumpRegisterValue(reg_value, strm, *reg_info, true, false,
                           eFormatDefault);
         strm.EOL();
