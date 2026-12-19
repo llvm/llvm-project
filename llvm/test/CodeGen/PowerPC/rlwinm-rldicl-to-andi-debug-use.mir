@@ -13,6 +13,11 @@
     ret i32 %a, !dbg !13
   }
 
+  define i64 @rldicl_to_andi_zero(i64 %a, i64 %b) !dbg !15 {
+  entry:
+    ret i64 %a, !dbg !18
+  }
+
   !llvm.dbg.cu = !{!0}
   !llvm.module.flags = !{!2}
 
@@ -31,6 +36,10 @@
   !12 = !DILocalVariable(name: "value", scope: !10, file: !1, line: 2, type: !14)
   !13 = !DILocation(line: 2, column: 1, scope: !10)
   !14 = !DIBasicType(name: "i32", size: 32, encoding: DW_ATE_signed)
+  !15 = distinct !DISubprogram(name: "rldicl_to_andi_zero", linkageName: "rldicl_to_andi_zero", scope: null, file: !1, line: 3, type: !4, scopeLine: 3, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !16)
+  !16 = !{!17}
+  !17 = !DILocalVariable(name: "value", scope: !15, file: !1, line: 3, type: !9)
+  !18 = !DILocation(line: 3, column: 1, scope: !15)
 ...
 ---
 name:            rldicl_to_andi
@@ -83,8 +92,8 @@ body:             |
     ; CHECK-NEXT: DBG_VALUE $noreg, $noreg, !12, !DIExpression(), debug-location !14
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:g8rc = IMPLICIT_DEF debug-location !14
     ; CHECK-NEXT: [[INSERT_SUBREG:%[0-9]+]]:g8rc = INSERT_SUBREG [[DEF]], [[LI]], %subreg.sub_32, debug-location !14
-    ; CHECK-NEXT: [[ANDI8_rec:%[0-9]+]]:g8rc = ANDI8_rec killed [[INSERT_SUBREG]], 4055, implicit-def $cr0, implicit-def $cr0, debug-location !14
-    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gprc = COPY killed [[ANDI8_rec]].sub_32, debug-location !14
+    ; CHECK-NEXT: [[ANDI8_rec:%[0-9]+]]:g8rc = ANDI8_rec [[INSERT_SUBREG]], 4055, implicit-def $cr0, debug-location !14
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gprc = COPY [[ANDI8_rec]].sub_32, debug-location !14
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:crrc = COPY killed $cr0, debug-location !14
     ; CHECK-NEXT: [[DEF1:%[0-9]+]]:g8rc = IMPLICIT_DEF debug-location !14
     ; CHECK-NEXT: $x3 = INSERT_SUBREG [[DEF1]], [[COPY]], %subreg.sub_32, debug-location !14
@@ -93,6 +102,43 @@ body:             |
     DBG_VALUE %0, $noreg, !12, !DIExpression(), debug-location !13
     %1:gprc = RLWINM_rec %0, 2, 20, 31, implicit-def $cr0, debug-location !13
     %2:crrc = COPY killed $cr0, debug-location !13
-    $x3 = EXTSW_32_64 killed %1, debug-location !13
+    $x3 = EXTSW_32_64 %1, debug-location !13
     BLR8 implicit $lr8, implicit $rm, implicit $x3, debug-location !13
+...
+---
+name:            rldicl_to_andi_zero
+alignment:       16
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: g8rc_and_g8rc_nox0 }
+  - { id: 1, class: g8rc_and_g8rc_nox0 }
+  - { id: 2, class: g8rc }
+  - { id: 3, class: crrc }
+  - { id: 4, class: g8rc }
+liveins:
+  - { reg: '$x3', virtual-reg: '%0' }
+  - { reg: '$x4', virtual-reg: '%1' }
+body:             |
+  bb.0.entry:
+    liveins: $x3, $x4
+
+    ; CHECK-LABEL: name: rldicl_to_andi_zero
+    ; CHECK: liveins: $x3, $x4
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:g8rc_and_g8rc_nox0 = COPY $x4, debug-location !18
+    ; CHECK-NEXT: [[LI8_:%[0-9]+]]:g8rc_and_g8rc_nox0 = LI8 4, debug-location !18
+    ; CHECK-NEXT: [[ANDI8_rec:%[0-9]+]]:g8rc = ANDI8_rec [[LI8_]], 0, implicit-def $cr0, debug-location !18
+    ; CHECK-NEXT: DBG_VALUE [[ANDI8_rec]], $noreg, !17, !DIExpression(), debug-location !18
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:crrc = COPY killed $cr0, debug-location !18
+    ; CHECK-NEXT: [[ISEL8_:%[0-9]+]]:g8rc = ISEL8 [[LI8_]], [[COPY]], [[COPY1]].sub_eq, debug-location !18
+    ; CHECK-NEXT: $x3 = COPY [[ISEL8_]], debug-location !18
+    ; CHECK-NEXT: BLR8 implicit $lr8, implicit $rm, implicit $x3, debug-location !18
+    %1:g8rc_and_g8rc_nox0 = COPY $x4, debug-location !18
+    %0:g8rc_and_g8rc_nox0 = LI8 4, debug-location !18
+    %2:g8rc = RLDICL_rec %0, 0, 63, implicit-def $cr0, debug-location !18
+    DBG_VALUE %2, $noreg, !17, !DIExpression(), debug-location !18
+    %3:crrc = COPY killed $cr0, debug-location !18
+    %4:g8rc = ISEL8 %0, %1, %3.sub_eq, debug-location !18
+    $x3 = COPY %4, debug-location !18
+    BLR8 implicit $lr8, implicit $rm, implicit $x3, debug-location !18
 ...

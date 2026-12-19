@@ -4859,10 +4859,10 @@ bool PPCInstrInfo::simplifyToLI(MachineInstr &MI, MachineInstr &DefMI,
         // new immediate.
         else if (Register DstReg = MI.getOperand(0).getReg();
                  MRI->use_nodbg_empty(DstReg)) {
-          // The replacement preserves the CR result but not the GPR result.
-          MRI->markUsesInDebugValueAsUndef(DstReg);
           if (NewImm) {
             assert(Immediate && "Transformation converted zero to non-zero?");
+            // The replacement preserves the CR result but not the GPR result.
+            MRI->markUsesInDebugValueAsUndef(DstReg);
             NewImm = Immediate;
           }
         } else if (ImmChanged)
