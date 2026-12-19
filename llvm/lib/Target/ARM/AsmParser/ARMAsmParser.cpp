@@ -7395,16 +7395,6 @@ bool ARMAsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
     }
   }
 
-  // ARM mode 'blx' need special handling, as the register operand version
-  // is predicable, but the label operand version is not. So, we can't rely
-  // on the Mnemonic based checking to correctly figure out when to put
-  // a k_CondCode operand in the list. If we're trying to match the label
-  // version, remove the k_CondCode operand here.
-  if (!isThumb() && Mnemonic == "blx" &&
-      Operands.size() == MnemonicOpsEndInd + 1 &&
-      static_cast<ARMOperand &>(*Operands[MnemonicOpsEndInd]).isImm())
-    removeCondCode(Operands, MnemonicOpsEndInd);
-
   // GNU Assembler extension (compatibility).
   fixupGNULDRDAlias(Mnemonic, Operands, MnemonicOpsEndInd);
 
