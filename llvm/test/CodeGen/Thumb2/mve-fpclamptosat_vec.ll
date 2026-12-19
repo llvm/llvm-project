@@ -46,8 +46,9 @@ define arm_aapcs_vfpcc <2 x i32> @stest_f64i32(<2 x double> %x) {
 ; CHECK-NEXT:    rsbs.w r0, r3, #-2147483648
 ; CHECK-NEXT:    sbcs.w r0, r12, r5
 ; CHECK-NEXT:    csetm r0, lt
-; CHECK-NEXT:    bfi r2, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    uxth r1, r2
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    pop {r4, r5, r7, pc}
@@ -150,8 +151,9 @@ define arm_aapcs_vfpcc <2 x i32> @ustest_f64i32(<2 x double> %x) {
 ; CHECK-NEXT:    sbcs.w r1, r2, r5
 ; CHECK-NEXT:    bfi r2, r0, #0, #8
 ; CHECK-NEXT:    csetm r0, lt
-; CHECK-NEXT:    bfi r2, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    uxth r1, r2
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    pop {r4, r5, r7, pc}
@@ -263,17 +265,17 @@ define arm_aapcs_vfpcc <4 x i32> @ustest_f16i32(<4 x half> %x) {
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    .save {r7, lr}
 ; CHECK-NEXT:    push {r7, lr}
-; CHECK-NEXT:    vcvt.s32.f16 s2, s1
-; CHECK-NEXT:    vmovx.f16 s4, s1
+; CHECK-NEXT:    vcvt.s32.f16 s2, s0
+; CHECK-NEXT:    vmovx.f16 s0, s0
 ; CHECK-NEXT:    vmov r3, s2
-; CHECK-NEXT:    vcvt.s32.f16 s8, s4
-; CHECK-NEXT:    vmov r1, s8
-; CHECK-NEXT:    movs r0, #0
-; CHECK-NEXT:    vmov q2[2], q2[0], r3, r1
-; CHECK-NEXT:    vmovx.f16 s2, s0
 ; CHECK-NEXT:    vcvt.s32.f16 s0, s0
-; CHECK-NEXT:    vcvt.s32.f16 s2, s2
-; CHECK-NEXT:    vmov.i32 q1, #0x0
+; CHECK-NEXT:    vmov r1, s0
+; CHECK-NEXT:    movs r0, #0
+; CHECK-NEXT:    vmov q1[2], q1[0], r3, r1
+; CHECK-NEXT:    vcvt.s32.f16 s2, s1
+; CHECK-NEXT:    vmovx.f16 s0, s1
+; CHECK-NEXT:    vmov.i32 q2, #0x0
+; CHECK-NEXT:    vcvt.s32.f16 s0, s0
 ; CHECK-NEXT:    rsbs r2, r3, #0
 ; CHECK-NEXT:    sbcs.w r2, r0, r3, asr #31
 ; CHECK-NEXT:    asr.w lr, r3, #31
@@ -284,13 +286,14 @@ define arm_aapcs_vfpcc <4 x i32> @ustest_f16i32(<4 x half> %x) {
 ; CHECK-NEXT:    asr.w r12, r1, #31
 ; CHECK-NEXT:    sbcs.w r1, r0, r1, asr #31
 ; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    vmov q2[3], q2[1], lr, r12
+; CHECK-NEXT:    vmov q1[3], q1[1], lr, r12
 ; CHECK-NEXT:    bfi r3, r1, #8, #8
-; CHECK-NEXT:    vmov r1, s2
+; CHECK-NEXT:    vmov r1, s0
 ; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    vmov r3, s0
+; CHECK-NEXT:    vmov r3, s2
 ; CHECK-NEXT:    vmov q0[2], q0[0], r3, r1
-; CHECK-NEXT:    vpsel q2, q2, q1
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov.f32 s5, s6
 ; CHECK-NEXT:    rsbs r2, r3, #0
 ; CHECK-NEXT:    asr.w r12, r1, #31
 ; CHECK-NEXT:    sbcs.w r2, r0, r3, asr #31
@@ -301,12 +304,13 @@ define arm_aapcs_vfpcc <4 x i32> @ustest_f16i32(<4 x half> %x) {
 ; CHECK-NEXT:    bfi r0, r2, #0, #8
 ; CHECK-NEXT:    csetm r1, lt
 ; CHECK-NEXT:    vmov q0[3], q0[1], lr, r12
+; CHECK-NEXT:    uxth r0, r0
 ; CHECK-NEXT:    bfi r0, r1, #8, #8
 ; CHECK-NEXT:    vmsr p0, r0
-; CHECK-NEXT:    vpsel q0, q0, q1
-; CHECK-NEXT:    vmov.f32 s1, s2
-; CHECK-NEXT:    vmov.f32 s2, s8
-; CHECK-NEXT:    vmov.f32 s3, s10
+; CHECK-NEXT:    vpsel q0, q0, q2
+; CHECK-NEXT:    vmov.f32 s6, s0
+; CHECK-NEXT:    vmov.f32 s7, s2
+; CHECK-NEXT:    vmov q0, q1
 ; CHECK-NEXT:    pop {r7, pc}
 entry:
   %conv = fptosi <4 x half> %x to <4 x i64>
@@ -338,37 +342,38 @@ define arm_aapcs_vfpcc <2 x i16> @stest_f64i16(<2 x double> %x) {
 ; CHECK-NEXT:    movw r4, #32767
 ; CHECK-NEXT:    vmov q0[3], q0[1], r1, r5
 ; CHECK-NEXT:    adr.w r12, .LCPI9_0
-; CHECK-NEXT:    vmov r1, r2, d0
+; CHECK-NEXT:    vmov r0, r1, d0
 ; CHECK-NEXT:    vldrw.u32 q1, [r12]
-; CHECK-NEXT:    vmov r3, r5, d1
+; CHECK-NEXT:    vmov r2, r3, d1
 ; CHECK-NEXT:    movw lr, #32768
 ; CHECK-NEXT:    movt lr, #65535
 ; CHECK-NEXT:    mov.w r12, #-1
-; CHECK-NEXT:    movs r0, #0
-; CHECK-NEXT:    subs r1, r1, r4
-; CHECK-NEXT:    sbcs r1, r2, #0
-; CHECK-NEXT:    mov.w r2, #0
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r2, r1, #0, #8
-; CHECK-NEXT:    subs r1, r3, r4
-; CHECK-NEXT:    sbcs r1, r5, #0
+; CHECK-NEXT:    movs r5, #0
+; CHECK-NEXT:    subs r0, r0, r4
+; CHECK-NEXT:    sbcs r0, r1, #0
+; CHECK-NEXT:    mov.w r1, #0
+; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    bfi r1, r0, #0, #8
+; CHECK-NEXT:    subs r0, r2, r4
+; CHECK-NEXT:    sbcs r0, r3, #0
 ; CHECK-NEXT:    adr r4, .LCPI9_1
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r2, r1, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vldrw.u32 q1, [r4]
-; CHECK-NEXT:    vmov r1, r2, d0
-; CHECK-NEXT:    vmov r3, r5, d1
-; CHECK-NEXT:    subs.w r1, lr, r1
-; CHECK-NEXT:    sbcs.w r1, r12, r2
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r0, r1, #0, #8
-; CHECK-NEXT:    subs.w r1, lr, r3
-; CHECK-NEXT:    sbcs.w r1, r12, r5
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r0, r1, #8, #8
-; CHECK-NEXT:    vmsr p0, r0
+; CHECK-NEXT:    vmov r0, r1, d0
+; CHECK-NEXT:    vmov r2, r3, d1
+; CHECK-NEXT:    subs.w r0, lr, r0
+; CHECK-NEXT:    sbcs.w r0, r12, r1
+; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    bfi r5, r0, #0, #8
+; CHECK-NEXT:    subs.w r0, lr, r2
+; CHECK-NEXT:    sbcs.w r0, r12, r3
+; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    uxth r1, r5
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    pop {r4, r5, r7, pc}
@@ -477,8 +482,9 @@ define arm_aapcs_vfpcc <2 x i16> @ustest_f64i16(<2 x double> %x) {
 ; CHECK-NEXT:    sbcs.w r1, r5, r3
 ; CHECK-NEXT:    bfi r5, r0, #0, #8
 ; CHECK-NEXT:    csetm r0, lt
-; CHECK-NEXT:    bfi r5, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r5
+; CHECK-NEXT:    uxth r1, r5
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    pop {r4, r5, r7, pc}
@@ -1103,8 +1109,9 @@ define arm_aapcs_vfpcc <2 x i32> @stest_f64i32_mm(<2 x double> %x) {
 ; CHECK-NEXT:    rsbs.w r0, r3, #-2147483648
 ; CHECK-NEXT:    sbcs.w r0, r12, r5
 ; CHECK-NEXT:    csetm r0, lt
-; CHECK-NEXT:    bfi r2, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    uxth r1, r2
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    pop {r4, r5, r7, pc}
@@ -1204,8 +1211,9 @@ define arm_aapcs_vfpcc <2 x i32> @ustest_f64i32_mm(<2 x double> %x) {
 ; CHECK-NEXT:    sbcs.w r1, r2, r5
 ; CHECK-NEXT:    bfi r2, r0, #0, #8
 ; CHECK-NEXT:    csetm r0, lt
-; CHECK-NEXT:    bfi r2, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    uxth r1, r2
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    pop {r4, r5, r7, pc}
@@ -1307,17 +1315,17 @@ define arm_aapcs_vfpcc <4 x i32> @ustest_f16i32_mm(<4 x half> %x) {
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    .save {r7, lr}
 ; CHECK-NEXT:    push {r7, lr}
-; CHECK-NEXT:    vcvt.s32.f16 s2, s1
-; CHECK-NEXT:    vmovx.f16 s4, s1
+; CHECK-NEXT:    vcvt.s32.f16 s2, s0
+; CHECK-NEXT:    vmovx.f16 s0, s0
 ; CHECK-NEXT:    vmov r3, s2
-; CHECK-NEXT:    vcvt.s32.f16 s8, s4
-; CHECK-NEXT:    vmov r1, s8
-; CHECK-NEXT:    movs r0, #0
-; CHECK-NEXT:    vmov q2[2], q2[0], r3, r1
-; CHECK-NEXT:    vmovx.f16 s2, s0
 ; CHECK-NEXT:    vcvt.s32.f16 s0, s0
-; CHECK-NEXT:    vcvt.s32.f16 s2, s2
-; CHECK-NEXT:    vmov.i32 q1, #0x0
+; CHECK-NEXT:    vmov r1, s0
+; CHECK-NEXT:    movs r0, #0
+; CHECK-NEXT:    vmov q1[2], q1[0], r3, r1
+; CHECK-NEXT:    vcvt.s32.f16 s2, s1
+; CHECK-NEXT:    vmovx.f16 s0, s1
+; CHECK-NEXT:    vmov.i32 q2, #0x0
+; CHECK-NEXT:    vcvt.s32.f16 s0, s0
 ; CHECK-NEXT:    rsbs r2, r3, #0
 ; CHECK-NEXT:    sbcs.w r2, r0, r3, asr #31
 ; CHECK-NEXT:    asr.w lr, r3, #31
@@ -1328,13 +1336,14 @@ define arm_aapcs_vfpcc <4 x i32> @ustest_f16i32_mm(<4 x half> %x) {
 ; CHECK-NEXT:    asr.w r12, r1, #31
 ; CHECK-NEXT:    sbcs.w r1, r0, r1, asr #31
 ; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    vmov q2[3], q2[1], lr, r12
+; CHECK-NEXT:    vmov q1[3], q1[1], lr, r12
 ; CHECK-NEXT:    bfi r3, r1, #8, #8
-; CHECK-NEXT:    vmov r1, s2
+; CHECK-NEXT:    vmov r1, s0
 ; CHECK-NEXT:    vmsr p0, r3
-; CHECK-NEXT:    vmov r3, s0
+; CHECK-NEXT:    vmov r3, s2
 ; CHECK-NEXT:    vmov q0[2], q0[0], r3, r1
-; CHECK-NEXT:    vpsel q2, q2, q1
+; CHECK-NEXT:    vpsel q1, q1, q2
+; CHECK-NEXT:    vmov.f32 s5, s6
 ; CHECK-NEXT:    rsbs r2, r3, #0
 ; CHECK-NEXT:    asr.w r12, r1, #31
 ; CHECK-NEXT:    sbcs.w r2, r0, r3, asr #31
@@ -1345,12 +1354,13 @@ define arm_aapcs_vfpcc <4 x i32> @ustest_f16i32_mm(<4 x half> %x) {
 ; CHECK-NEXT:    bfi r0, r2, #0, #8
 ; CHECK-NEXT:    csetm r1, lt
 ; CHECK-NEXT:    vmov q0[3], q0[1], lr, r12
+; CHECK-NEXT:    uxth r0, r0
 ; CHECK-NEXT:    bfi r0, r1, #8, #8
 ; CHECK-NEXT:    vmsr p0, r0
-; CHECK-NEXT:    vpsel q0, q0, q1
-; CHECK-NEXT:    vmov.f32 s1, s2
-; CHECK-NEXT:    vmov.f32 s2, s8
-; CHECK-NEXT:    vmov.f32 s3, s10
+; CHECK-NEXT:    vpsel q0, q0, q2
+; CHECK-NEXT:    vmov.f32 s6, s0
+; CHECK-NEXT:    vmov.f32 s7, s2
+; CHECK-NEXT:    vmov q0, q1
 ; CHECK-NEXT:    pop {r7, pc}
 entry:
   %conv = fptosi <4 x half> %x to <4 x i64>
@@ -1380,37 +1390,38 @@ define arm_aapcs_vfpcc <2 x i16> @stest_f64i16_mm(<2 x double> %x) {
 ; CHECK-NEXT:    movw r4, #32767
 ; CHECK-NEXT:    vmov q0[3], q0[1], r1, r5
 ; CHECK-NEXT:    adr.w r12, .LCPI36_0
-; CHECK-NEXT:    vmov r1, r2, d0
+; CHECK-NEXT:    vmov r0, r1, d0
 ; CHECK-NEXT:    vldrw.u32 q1, [r12]
-; CHECK-NEXT:    vmov r3, r5, d1
+; CHECK-NEXT:    vmov r2, r3, d1
 ; CHECK-NEXT:    movw lr, #32768
 ; CHECK-NEXT:    movt lr, #65535
 ; CHECK-NEXT:    mov.w r12, #-1
-; CHECK-NEXT:    movs r0, #0
-; CHECK-NEXT:    subs r1, r1, r4
-; CHECK-NEXT:    sbcs r1, r2, #0
-; CHECK-NEXT:    mov.w r2, #0
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r2, r1, #0, #8
-; CHECK-NEXT:    subs r1, r3, r4
-; CHECK-NEXT:    sbcs r1, r5, #0
+; CHECK-NEXT:    movs r5, #0
+; CHECK-NEXT:    subs r0, r0, r4
+; CHECK-NEXT:    sbcs r0, r1, #0
+; CHECK-NEXT:    mov.w r1, #0
+; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    bfi r1, r0, #0, #8
+; CHECK-NEXT:    subs r0, r2, r4
+; CHECK-NEXT:    sbcs r0, r3, #0
 ; CHECK-NEXT:    adr r4, .LCPI36_1
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r2, r1, #8, #8
-; CHECK-NEXT:    vmsr p0, r2
+; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vldrw.u32 q1, [r4]
-; CHECK-NEXT:    vmov r1, r2, d0
-; CHECK-NEXT:    vmov r3, r5, d1
-; CHECK-NEXT:    subs.w r1, lr, r1
-; CHECK-NEXT:    sbcs.w r1, r12, r2
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r0, r1, #0, #8
-; CHECK-NEXT:    subs.w r1, lr, r3
-; CHECK-NEXT:    sbcs.w r1, r12, r5
-; CHECK-NEXT:    csetm r1, lt
-; CHECK-NEXT:    bfi r0, r1, #8, #8
-; CHECK-NEXT:    vmsr p0, r0
+; CHECK-NEXT:    vmov r0, r1, d0
+; CHECK-NEXT:    vmov r2, r3, d1
+; CHECK-NEXT:    subs.w r0, lr, r0
+; CHECK-NEXT:    sbcs.w r0, r12, r1
+; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    bfi r5, r0, #0, #8
+; CHECK-NEXT:    subs.w r0, lr, r2
+; CHECK-NEXT:    sbcs.w r0, r12, r3
+; CHECK-NEXT:    csetm r0, lt
+; CHECK-NEXT:    uxth r1, r5
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    pop {r4, r5, r7, pc}
@@ -1516,8 +1527,9 @@ define arm_aapcs_vfpcc <2 x i16> @ustest_f64i16_mm(<2 x double> %x) {
 ; CHECK-NEXT:    sbcs.w r1, r5, r3
 ; CHECK-NEXT:    bfi r5, r0, #0, #8
 ; CHECK-NEXT:    csetm r0, lt
-; CHECK-NEXT:    bfi r5, r0, #8, #8
-; CHECK-NEXT:    vmsr p0, r5
+; CHECK-NEXT:    uxth r1, r5
+; CHECK-NEXT:    bfi r1, r0, #8, #8
+; CHECK-NEXT:    vmsr p0, r1
 ; CHECK-NEXT:    vpsel q0, q0, q1
 ; CHECK-NEXT:    vpop {d8, d9}
 ; CHECK-NEXT:    pop {r4, r5, r7, pc}

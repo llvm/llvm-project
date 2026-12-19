@@ -221,7 +221,8 @@ ARMTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     Value *ArgArg;
     if (match(Arg, PatternMatch::m_Intrinsic<Intrinsic::arm_mve_pred_i2v>(
                        PatternMatch::m_Value(ArgArg)))) {
-      return IC.replaceInstUsesWith(II, ArgArg);
+      // v2i(i2v(x)) == x & 0xffff, see #235607
+      return BinaryOperator::CreateAnd(ArgArg, IC.Builder.getInt32(0xffff));
     }
 
     if (II.getMetadata(LLVMContext::MD_range))

@@ -116,12 +116,13 @@ entry:
 }
 
 ; Round-trip conversions from i32 to predicate vector back to i32
-; should be eliminated.
+; should clear upper 16 bits.
 
 define i32 @i2v2i_2(i32 %iin) {
 ; CHECK-LABEL: @i2v2i_2(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    ret i32 [[IIN:%.*]]
+; CHECK-NEXT:    [[IOUT:%.*]] = and i32 [[IIN:%.*]], 65535
+; CHECK-NEXT:    ret i32 [[IOUT]]
 ;
 entry:
   %vec = call <2 x i1> @llvm.arm.mve.pred.i2v.v2i1(i32 %iin)
@@ -132,7 +133,8 @@ entry:
 define i32 @i2v2i_4(i32 %iin) {
 ; CHECK-LABEL: @i2v2i_4(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    ret i32 [[IIN:%.*]]
+; CHECK-NEXT:    [[IOUT:%.*]] = and i32 [[IIN:%.*]], 65535
+; CHECK-NEXT:    ret i32 [[IOUT]]
 ;
 entry:
   %vec = call <4 x i1> @llvm.arm.mve.pred.i2v.v4i1(i32 %iin)
@@ -143,7 +145,8 @@ entry:
 define i32 @i2v2i_8(i32 %iin) {
 ; CHECK-LABEL: @i2v2i_8(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    ret i32 [[IIN:%.*]]
+; CHECK-NEXT:    [[IOUT:%.*]] = and i32 [[IIN:%.*]], 65535
+; CHECK-NEXT:    ret i32 [[IOUT]]
 ;
 entry:
   %vec = call <8 x i1> @llvm.arm.mve.pred.i2v.v8i1(i32 %iin)
@@ -154,7 +157,8 @@ entry:
 define i32 @i2v2i_16(i32 %iin) {
 ; CHECK-LABEL: @i2v2i_16(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    ret i32 [[IIN:%.*]]
+; CHECK-NEXT:    [[IOUT:%.*]] = and i32 [[IIN:%.*]], 65535
+; CHECK-NEXT:    ret i32 [[IOUT]]
 ;
 entry:
   %vec = call <16 x i1> @llvm.arm.mve.pred.i2v.v16i1(i32 %iin)

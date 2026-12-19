@@ -280,12 +280,13 @@ define arm_aapcs_vfpcc i8 @bitcast_from_v8i1(<8 x i16> %a) {
 ; CHECK-LE-NEXT:    rsbs r1, r1, #0
 ; CHECK-LE-NEXT:    bfi r2, r1, #5, #1
 ; CHECK-LE-NEXT:    ubfx r1, r0, #12, #1
-; CHECK-LE-NEXT:    ubfx r0, r0, #14, #1
 ; CHECK-LE-NEXT:    rsbs r1, r1, #0
+; CHECK-LE-NEXT:    ubfx r0, r0, #14, #1
 ; CHECK-LE-NEXT:    bfi r2, r1, #6, #1
 ; CHECK-LE-NEXT:    rsbs r0, r0, #0
-; CHECK-LE-NEXT:    bfi r2, r0, #7, #1
-; CHECK-LE-NEXT:    uxtb r0, r2
+; CHECK-LE-NEXT:    uxth r1, r2
+; CHECK-LE-NEXT:    bfi r1, r0, #7, #1
+; CHECK-LE-NEXT:    uxtb r0, r1
 ; CHECK-LE-NEXT:    add sp, #4
 ; CHECK-LE-NEXT:    bx lr
 ;
@@ -316,12 +317,13 @@ define arm_aapcs_vfpcc i8 @bitcast_from_v8i1(<8 x i16> %a) {
 ; CHECK-BE-NEXT:    rsbs r1, r1, #0
 ; CHECK-BE-NEXT:    bfi r2, r1, #5, #1
 ; CHECK-BE-NEXT:    ubfx r1, r0, #2, #1
-; CHECK-BE-NEXT:    and r0, r0, #1
 ; CHECK-BE-NEXT:    rsbs r1, r1, #0
+; CHECK-BE-NEXT:    and r0, r0, #1
 ; CHECK-BE-NEXT:    bfi r2, r1, #6, #1
 ; CHECK-BE-NEXT:    rsbs r0, r0, #0
-; CHECK-BE-NEXT:    bfi r2, r0, #7, #1
-; CHECK-BE-NEXT:    uxtb r0, r2
+; CHECK-BE-NEXT:    uxth r1, r2
+; CHECK-BE-NEXT:    bfi r1, r0, #7, #1
+; CHECK-BE-NEXT:    uxtb r0, r1
 ; CHECK-BE-NEXT:    add sp, #4
 ; CHECK-BE-NEXT:    bx lr
 entry:

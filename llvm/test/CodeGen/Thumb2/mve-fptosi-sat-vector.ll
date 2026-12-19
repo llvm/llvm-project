@@ -3770,6 +3770,7 @@ define arm_aapcs_vfpcc <8 x i1> @test_signed_v8f16_v8i1(<8 x half> %f) {
 ; CHECK-NEXT:    it vs
 ; CHECK-NEXT:    movvs r2, #0
 ; CHECK-NEXT:    and r2, r2, #1
+; CHECK-NEXT:    uxth r1, r1
 ; CHECK-NEXT:    rsbs r2, r2, #0
 ; CHECK-NEXT:    bfi r1, r2, #7, #1
 ; CHECK-NEXT:    strb r1, [r0]
