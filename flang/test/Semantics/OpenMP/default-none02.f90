@@ -21,3 +21,31 @@ subroutine repeated_error()
   !$omp end critical
   !$omp end parallel
 end subroutine
+
+! A module variable use-associated inside a BLOCK is a distinct entity from
+! the same-named host variable listed in the inner SHARED clause. The
+! DEFAULT(NONE) check for the module variable must look up the association
+! for that entity, not whichever association is bound to the same name in the
+! construct's scope. Without the entity-based lookup, the host variable's
+! explicit SHARED attribute is mistaken for the module variable's own DSA and
+! an extra diagnostic is emitted on the inner directive.
+module default_none_block_association
+  integer :: i = 1
+end module default_none_block_association
+
+subroutine block_use_associated_entity()
+  implicit none
+  integer :: i
+  !$omp parallel default(none)
+    ! ERROR: The DEFAULT(NONE) clause requires that 'i' must be listed in a data-sharing attribute clause
+    !$omp parallel shared(i)
+      i =1
+      block
+        ! ERROR: The DEFAULT(NONE) clause requires that 'i' must be listed in a data-sharing attribute clause
+        use default_none_block_association, only: i
+        i = 1
+        i = 2
+      end block
+    !$omp end parallel
+  !$omp end parallel
+end subroutine block_use_associated_entity

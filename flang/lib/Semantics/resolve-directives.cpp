@@ -127,8 +127,39 @@ protected:
   }
   Symbol &MakeAssocSymbol(
       const SourceName &name, const Symbol &prev, Scope &scope) {
-    const auto pair{scope.try_emplace(name, Attrs{}, HostAssocDetails{prev})};
-    return *pair.first->second;
+    const Symbol &ultimate{prev.GetUltimate()};
+    // Reuse the symbol already associated with this entity in this scope. The
+    // association must be keyed by the entity rather than by the source name:
+    // one construct may reference several distinct entities that share a name,
+    // e.g. a host variable and a module variable use-associated in a nested
+    // BLOCK.
+    if (Symbol * existing{scope.FindHostAssocSymbol(ultimate)}) {
+      return *existing;
+    }
+    // If this name is already bound in the scope, that binding decides.
+    // A non-association symbol must keep resolving to itself: names are not
+    // unique across kinds, and in
+    //     !$omp parallel do shared(xyz)
+    //       xyz: do ...
+    // 'xyz' is both a variable and a construct name, so the clause argument has
+    // to keep resolving to the construct name for "must be a variable list
+    // item" to be diagnosed.
+    if (auto it{scope.find(name)}; it != scope.end()) {
+      Symbol &found{*it->second};
+      const auto *assoc{found.detailsIf<HostAssocDetails>()};
+      if (!assoc || &assoc->symbol().GetUltimate() == &ultimate) {
+        return found;
+      }
+    }
+    Symbol &symbol{scope.MakeSymbol(name, Attrs{}, HostAssocDetails{prev})};
+    scope.AddHostAssocSymbol(ultimate, symbol);
+    // Only the first symbol created for a given name becomes visible through
+    // the scope's name map. A later, same-named association for a different
+    // entity stays unregistered there; it is still reachable through
+    // FindHostAssocSymbol() above and through the Symbol* held by the parse
+    // tree, which is what lowering uses.
+    scope.InsertSymbolIfAbsent(name, symbol);
+    return symbol;
   }
   Symbol &MakeAssocSymbol(const SourceName &name, const Symbol &prev) {
     return MakeAssocSymbol(name, prev, currScope());
@@ -2840,54 +2871,61 @@ void OmpAttributeVisitor::Post(const parser::Name &name) {
   if (symbol && WithinConstruct()) {
     if (omp::IsPrivatizable(*symbol) && !IsObjectWithDSA(*symbol) &&
         !IsLocalInsideScope(*symbol, currScope())) {
-      // TODO: create a separate function to go through the rules for
-      //       predetermined, explicitly determined, and implicitly
-      //       determined data-sharing attributes (2.15.1.1).
-      if (Symbol * found{currScope().FindSymbol(name.source)}) {
-        if (symbol != found) {
-          name.symbol = found; // adjust the symbol within region
-        }
+      // Bind the reference to the symbol associated with the same entity in
+      // this construct chain. FindSymbol() alone is not enough: it is keyed by
+      // name, and two distinct entities may share a source name. The lookup
+      // walks outwards because an enclosing construct may already have recorded
+      // the association for this entity before the current construct was
+      // entered.
+      Symbol *found{currScope().FindHostAssocSymbolInScopeChain(
+          symbol->GetUltimate(), name.source)};
+      if (found && symbol != found) {
+        name.symbol = found; // adjust the symbol within region
       }
     }
 
     // TODO: handle case where default and defaultmap are present on the same
     // construct and conflict, defaultmap should supersede default if they
     // conflict.
-    if (!GetContext().defaultMap.empty()) {
+    if (!GetContext().defaultMap.empty() &&
+        !IsLocalInsideScope(*symbol, currScope())) {
       // Checked before implicit data sharing attributes as this rule ignores
       // them and expects explicit predetermined/specified attributes to be in
       // place for the types specified.
-      if (Symbol * found{currScope().FindSymbol(name.source)}) {
-        // If the variable has declare target applied to it (enter or link) it
-        // is exempt from defaultmap(none) restrictions.
-        // We also exempt procedures and named constants from defaultmap(none)
-        // checking.
-        if (!symbol->GetUltimate().test(Symbol::Flag::OmpDeclareTarget) &&
-            !(IsProcedure(*symbol) &&
-                !semantics::IsProcedurePointer(*symbol)) &&
-            !IsNamedConstant(*symbol)) {
-          auto &dMap = GetContext().defaultMap;
-          for (auto defaults : dMap) {
-            if (defaults.second ==
-                parser::OmpDefaultmapClause::ImplicitBehavior::None) {
-              if (DefaultMapCategoryMatchesSymbol(defaults.first, *found)) {
-                if (!IsObjectWithDSA(*symbol)) {
-                  context_.Say(name.source,
-                      "The DEFAULTMAP(NONE) clause requires that '%s' must be "
-                      "listed in a "
-                      "data-sharing attribute, data-mapping attribute, or is_device_ptr clause"_err_en_US,
-                      symbol->name());
-                }
+      //
+      // Key the check by the entity this reference resolves to, not by its
+      // source name: one construct may reference several distinct entities
+      // that share a source name (e.g. a host variable and a use-associated
+      // module variable in a nested BLOCK), and the scope's name map holds
+      // only one of them. The category comes from the ultimate symbol, while
+      // an association created for this construct carries the DSA.
+      const Symbol &entity{symbol->GetUltimate()};
+      Symbol *association{
+          currScope().FindHostAssocSymbolInScopeChain(entity, name.source)};
+      // If the variable has declare target applied to it (enter or link) it
+      // is exempt from defaultmap(none) restrictions.
+      // We also exempt procedures and named constants from defaultmap(none)
+      // checking.
+      if (!entity.test(Symbol::Flag::OmpDeclareTarget) &&
+          !(IsProcedure(entity) && !semantics::IsProcedurePointer(entity)) &&
+          !IsNamedConstant(entity)) {
+        auto &dMap = GetContext().defaultMap;
+        for (auto defaults : dMap) {
+          if (defaults.second ==
+              parser::OmpDefaultmapClause::ImplicitBehavior::None) {
+            if (DefaultMapCategoryMatchesSymbol(defaults.first, entity)) {
+              if (!IsObjectWithDSA(*symbol) &&
+                  !(association && IsObjectWithDSA(*association))) {
+                context_.Say(name.source,
+                    "The DEFAULTMAP(NONE) clause requires that '%s' must be "
+                    "listed in a "
+                    "data-sharing attribute, data-mapping attribute, or is_device_ptr clause"_err_en_US,
+                    symbol->name());
               }
             }
           }
         }
       }
-    }
-
-    if (Symbol * found{currScope().FindSymbol(name.source)}) {
-      if (found->GetUltimate().test(semantics::Symbol::Flag::OmpThreadprivate))
-        return;
     }
 
     // We should only create any additional symbols, if the one mentioned
@@ -2900,7 +2938,9 @@ void OmpAttributeVisitor::Post(const parser::Name &name) {
     // we don't need to do anything here (i.e. no flags are needed or
     // anything else).
     if (!IsLocalInsideScope(*symbol, currScope())) {
-      CreateImplicitSymbols(name, symbol);
+      // Do not create implicit data-sharing symbols for threadprivate objects.
+      if (!IsSymbolThreadprivate(*symbol))
+        CreateImplicitSymbols(name, symbol);
     }
   } // within OpenMP construct
 }
@@ -3509,13 +3549,23 @@ void OmpAttributeVisitor::CreateImplicitSymbols(
     }
 
     auto initSymbolDSA = [&](const Symbol *sym, Symbol::Flags &dsa) {
+      // Prefer the symbol associated with this very entity in the construct.
+      // Lookups keyed by name are not reliable here: several distinct entities
+      // may share a source name, and the name map holds only one of them.
+      if (Symbol * assoc{scope.FindHostAssocSymbol(sym->GetUltimate())}) {
+        dsa = GetSymbolDSA(*assoc);
+        return;
+      }
       auto it{scope.find(sym->name())};
-      if (it != scope.end()) {
-        // There is already a symbol in the current scope, use its DSA.
+      if (it != scope.end() &&
+          &it->second->GetUltimate() == &sym->GetUltimate()) {
+        // There is already a symbol for this entity in the current scope, use
+        // its DSA.
         dsa = GetSymbolDSA(*it->second);
       } else {
         for (auto symMap : dirContext.objectWithDSA) {
-          if (symMap.first->name() == sym->name()) {
+          // Match by entity, not by name: two entities may share a name.
+          if (&symMap.first->GetUltimate() == &sym->GetUltimate()) {
             // `sym` already has a data-sharing attribute in the current
             // context, use it.
             dsa.set(symMap.second);
@@ -3617,7 +3667,12 @@ void OmpAttributeVisitor::CreateImplicitSymbols(
         hasDefaultNoneError = true;
       };
       Symbol *curSymbol{nullptr};
-      if (auto it{scope.find(symbol->name())}; it != scope.end()) {
+      if (Symbol * assoc{scope.FindHostAssocSymbol(symbol->GetUltimate())}) {
+        curSymbol = assoc;
+      } else if (auto it{scope.find(symbol->name())}; it != scope.end() &&
+          &it->second->GetUltimate() == &symbol->GetUltimate()) {
+        // Only accept a symbol bound to the same entity: the name map may hold
+        // an association for a different entity that shares the name.
         curSymbol = &*it->second;
       }
       // Setting the DSA of a symbol with OmpNone DSA in the enclosing construct

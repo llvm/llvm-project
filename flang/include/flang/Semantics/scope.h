@@ -157,6 +157,13 @@ public:
   // Return symbols in declaration order (the iterators above are in name order)
   // When a generic procedure interface shadows a derived type or specific
   // procedure, only the generic's symbol appears in the output.
+  //
+  // Only symbols registered in the scope's name map are returned. A construct
+  // scope may also hold host-associated symbols created for directives that
+  // could not be registered there because the name was already taken by an
+  // association for a different entity (see FindHostAssocSymbol()). Those
+  // symbols are intentionally not included here; use FindHostAssocSymbol() or
+  // FindHostAssocSymbolInScopeChain() to find them.
   SymbolVector GetSymbols() const;
   MutableSymbolVector GetSymbols();
 
@@ -164,6 +171,8 @@ public:
   const_iterator find(const SourceName &name) const {
     return symbols_.find(name);
   }
+  // Remove the symbol bound to \p name from the name map. Host associations
+  // recorded in hostAssocSymbols_ are left untouched.
   size_type erase(const SourceName &);
   bool empty() const { return symbols_.empty(); }
 
@@ -173,6 +182,45 @@ public:
   // Look for component symbol by name in a derived type's scope and
   // parents'.
   Symbol *FindComponent(SourceName) const;
+
+  // Look up the host-associated symbol created in this scope for \p ultimate,
+  // or return nullptr if there is none.
+  //
+  // symbols_ holds at most one symbol per source name, but a single construct
+  // may reference several distinct entities that share a source name. For
+  // example, a host variable 'i' and a module variable 'i' use-associated in a
+  // nested BLOCK. Only the first of them can be registered in symbols_ under
+  // the name 'i'; the others are recorded in hostAssocSymbols_ instead, keyed
+  // by the entity they are associated with.
+  Symbol *FindHostAssocSymbol(const Symbol &ultimate) const;
+
+  // As FindHostAssocSymbol(), but also look in the enclosing scopes, stopping
+  // at the top level.
+  //
+  // An association for an entity may have been created for an enclosing
+  // construct before the current one was entered: a nested construct that
+  // refers to an entity already referenced by the construct enclosing it finds
+  // the association one level up.
+  //
+  // A host association recorded only under \p name also counts. Name resolution
+  // creates host associations keyed by source name before directives are
+  // processed, so such a symbol is absent from the entity-keyed table and would
+  // otherwise be skipped in its own scope, letting the search bind the
+  // reference to a same-named association from an enclosing construct.
+  Symbol *FindHostAssocSymbolInScopeChain(
+      const Symbol &ultimate, const SourceName &name) const;
+
+  // Record \p assoc as the host-associated symbol for \p ultimate in this
+  // scope, replacing any previous association for the same entity: if this
+  // entity already has an association recorded here, the last call wins and
+  // the earlier association is no longer returned by FindHostAssocSymbol().
+  void AddHostAssocSymbol(const Symbol &ultimate, Symbol &assoc);
+
+  // Insert \p symbol into this scope under \p name. Returns false, leaving
+  // \p symbol unregistered, if \p name is already present in this scope. The
+  // symbol remains reachable through FindHostAssocSymbol() and through
+  // references held by the parse tree.
+  bool InsertSymbolIfAbsent(const SourceName &name, Symbol &symbol);
 
   /// Make a Symbol with unknown details.
   std::pair<iterator, bool> try_emplace(
@@ -317,6 +365,11 @@ private:
   Symbol *const symbol_; // if not null, symbol_->scope() == this
   std::list<Scope> children_;
   mapType symbols_;
+  // Host-associated symbols created for directives in this scope, keyed by the
+  // ultimate entity they are associated with. Needed because symbols_ can hold
+  // only one symbol per source name, while one construct may reference several
+  // distinct entities that share a source name.
+  std::map<const Symbol *, MutableSymbolRef> hostAssocSymbols_;
   mapType commonBlocks_;
   mapType commonBlockUses_; // USE-assocated COMMON blocks
   std::list<EquivalenceSet> equivalenceSets_;

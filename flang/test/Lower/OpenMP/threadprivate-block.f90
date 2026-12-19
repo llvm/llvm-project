@@ -205,3 +205,164 @@ subroutine block_enclosing_parallel()
     tp = 3
   end block
 end subroutine
+
+module tp_module
+  implicit none
+  integer :: tp
+  !$omp threadprivate(tp)
+end module
+
+! A module variable use-associated only in a nested BLOCK is instantiated
+! when lowering that BLOCK, rather than at parallel-region entry.
+! CHECK-LABEL: func.func @_QPmodule_threadprivate_in_block()
+! CHECK-NOT: omp.threadprivate
+! CHECK: omp.parallel {
+! CHECK-NOT: omp.threadprivate
+! CHECK: %[[BLOCK_SP:.*]] = llvm.intr.stacksave : !llvm.ptr
+! CHECK: %[[ADDR:.*]] = fir.address_of(@_QMtp_moduleEtp) : !fir.ref<i32>
+! CHECK: %[[DECL:.*]]:2 = hlfir.declare %[[ADDR]]
+! CHECK: %[[TP:.*]] = omp.threadprivate %[[DECL]]#0 : !fir.ref<i32> -> !fir.ref<i32>
+! CHECK: %[[TP_DECL:.*]]:2 = hlfir.declare %[[TP]]
+! CHECK: hlfir.assign %{{.*}} to %[[TP_DECL]]#0 : i32, !fir.ref<i32>
+! CHECK: llvm.intr.stackrestore %[[BLOCK_SP]] : !llvm.ptr
+! CHECK: omp.terminator
+subroutine module_threadprivate_in_block()
+  implicit none
+  !$omp parallel
+  block
+    use tp_module, only: tp
+    tp = 10
+  end block
+  !$omp end parallel
+end subroutine
+
+! Renaming and default(private) must preserve the threadprivate attribute.
+! CHECK-LABEL: func.func @_QPrenamed_module_threadprivate_in_block()
+! CHECK-NOT: omp.threadprivate
+! CHECK: omp.parallel {
+! CHECK-NOT: omp.threadprivate
+! CHECK: %[[BLOCK_SP:.*]] = llvm.intr.stacksave : !llvm.ptr
+! CHECK: %[[ADDR:.*]] = fir.address_of(@_QMtp_moduleEtp) : !fir.ref<i32>
+! CHECK: %[[DECL:.*]]:2 = hlfir.declare %[[ADDR]]
+! CHECK: %[[TP:.*]] = omp.threadprivate %[[DECL]]#0 : !fir.ref<i32> -> !fir.ref<i32>
+! CHECK: %[[TP_DECL:.*]]:2 = hlfir.declare %[[TP]]
+! CHECK: hlfir.assign %{{.*}} to %[[TP_DECL]]#0 : i32, !fir.ref<i32>
+! CHECK: llvm.intr.stackrestore %[[BLOCK_SP]] : !llvm.ptr
+! CHECK: omp.terminator
+subroutine renamed_module_threadprivate_in_block()
+  implicit none
+  !$omp parallel default(private)
+  block
+    use tp_module, only: local_tp => tp
+    local_tp = 10
+  end block
+  !$omp end parallel
+end subroutine
+
+! The BLOCK's use-associated tp must not be rebound to the enclosing tp.
+! CHECK-LABEL: func.func @_QPmodule_threadprivate_shadowed_in_block()
+! CHECK: %[[OUTER:.*]] = fir.alloca i32
+! CHECK: %[[OUTER_DECL:.*]]:2 = hlfir.declare %[[OUTER]]
+! CHECK: omp.parallel {
+! CHECK: hlfir.assign %{{.*}} to %[[OUTER_DECL]]#0 : i32, !fir.ref<i32>
+! CHECK: %[[BLOCK_SP:.*]] = llvm.intr.stacksave : !llvm.ptr
+! CHECK: %[[ADDR:.*]] = fir.address_of(@_QMtp_moduleEtp) : !fir.ref<i32>
+! CHECK: %[[DECL:.*]]:2 = hlfir.declare %[[ADDR]]
+! CHECK: %[[TP:.*]] = omp.threadprivate %[[DECL]]#0 : !fir.ref<i32> -> !fir.ref<i32>
+! CHECK: %[[TP_DECL:.*]]:2 = hlfir.declare %[[TP]]
+! CHECK: hlfir.assign %{{.*}} to %[[TP_DECL]]#0 : i32, !fir.ref<i32>
+! CHECK: llvm.intr.stackrestore %[[BLOCK_SP]] : !llvm.ptr
+! CHECK: hlfir.assign %{{.*}} to %[[OUTER_DECL]]#0 : i32, !fir.ref<i32>
+! CHECK: omp.terminator
+subroutine module_threadprivate_shadowed_in_block()
+  implicit none
+  integer :: tp
+  !$omp parallel
+    tp = 1
+    block
+      use tp_module, only: tp
+      tp = 10
+    end block
+    tp = 2
+  !$omp end parallel
+end subroutine
+
+! The outer parallel must defer the module variable until the BLOCK is
+! instantiated. The inner parallel must rebind the already instantiated value.
+! CHECK-LABEL: func.func @_QPmodule_threadprivate_in_enclosing_block()
+! CHECK-NOT: omp.threadprivate
+! CHECK: omp.parallel {
+! CHECK-NOT: omp.threadprivate
+! CHECK: %[[BLOCK_SP:.*]] = llvm.intr.stacksave : !llvm.ptr
+! CHECK: %[[ADDR:.*]] = fir.address_of(@_QMtp_moduleEtp) : !fir.ref<i32>
+! CHECK: %[[DECL:.*]]:2 = hlfir.declare %[[ADDR]]
+! CHECK: %[[TP:.*]] = omp.threadprivate %[[DECL]]#0 : !fir.ref<i32> -> !fir.ref<i32>
+! CHECK: %[[TP_DECL:.*]]:2 = hlfir.declare %[[TP]]
+! CHECK: hlfir.assign %{{.*}} to %[[TP_DECL]]#0 : i32, !fir.ref<i32>
+! CHECK: omp.parallel {
+! CHECK: %[[INNER_TP:.*]] = omp.threadprivate %[[DECL]]#0 : !fir.ref<i32> -> !fir.ref<i32>
+! CHECK: %[[INNER_TP_DECL:.*]]:2 = hlfir.declare %[[INNER_TP]]
+! CHECK: hlfir.assign %{{.*}} to %[[INNER_TP_DECL]]#0 : i32, !fir.ref<i32>
+! CHECK: omp.terminator
+! CHECK: }
+! CHECK: hlfir.assign %{{.*}} to %[[TP_DECL]]#0 : i32, !fir.ref<i32>
+! CHECK: llvm.intr.stackrestore %[[BLOCK_SP]] : !llvm.ptr
+! CHECK: omp.terminator
+subroutine module_threadprivate_in_enclosing_block()
+  implicit none
+  !$omp parallel
+  block
+    use tp_module, only: tp
+    tp = 1
+    !$omp parallel
+      tp = 2
+    !$omp end parallel
+    tp = 3
+  end block
+  !$omp end parallel
+end subroutine
+
+module tp_outer_module
+  implicit none
+  integer :: tp
+  !$omp threadprivate(tp)
+end module
+
+module non_tp_inner_module
+  implicit none
+  integer :: tp = 999
+end module
+
+! The BLOCK's tp comes from a non-threadprivate module, while the enclosing
+! tp is threadprivate from a different module. The BLOCK reference must keep
+! binding to its own module variable instead of being rebound to the outer
+! threadprivate symbol.
+! CHECK-LABEL: func.func @_QPouter_tp_inner_nontp()
+! Also establish the outer threadprivate address once, before the region.
+! CHECK: %[[OUTER_ADDR:.*]] = fir.address_of(@_QMtp_outer_moduleEtp) : !fir.ref<i32>
+! CHECK: %[[OUTER_DECL:.*]]:2 = hlfir.declare %[[OUTER_ADDR]] uniq_name("_QMtp_outer_moduleEtp")
+! CHECK: %[[OUTER_TP:.*]] = omp.threadprivate %[[OUTER_DECL]]#0 : !fir.ref<i32> -> !fir.ref<i32>
+! CHECK: omp.parallel {
+! CHECK: %[[INNER_TP:.*]] = omp.threadprivate %[[OUTER_DECL]]#0 : !fir.ref<i32> -> !fir.ref<i32>
+! CHECK: %[[INNER_TP_DECL:.*]]:2 = hlfir.declare %[[INNER_TP]]
+! The BLOCK accesses the non-threadprivate module variable through its global.
+! CHECK: %[[BLOCK_SP:.*]] = llvm.intr.stacksave : !llvm.ptr
+! CHECK: %[[NONTP_ADDR:.*]] = fir.address_of(@_QMnon_tp_inner_moduleEtp) : !fir.ref<i32>
+! CHECK: %[[NONTP_DECL:.*]]:2 = hlfir.declare %[[NONTP_ADDR]] uniq_name("_QMnon_tp_inner_moduleEtp")
+! CHECK: %[[PRINTED:.*]] = fir.load %[[NONTP_DECL]]#0 : !fir.ref<i32>
+! CHECK: llvm.intr.stackrestore %[[BLOCK_SP]] : !llvm.ptr
+! The assignment after the BLOCK uses the threadprivate address again.
+! CHECK: hlfir.assign %{{.*}} to %[[INNER_TP_DECL]]#0 : i32, !fir.ref<i32>
+! CHECK: omp.terminator
+subroutine outer_tp_inner_nontp()
+  use tp_outer_module, only: tp
+  implicit none
+  !$omp parallel
+  continue
+  block
+    use non_tp_inner_module, only: tp
+    print *, tp
+  end block
+  tp = 1
+  !$omp end parallel
+end subroutine
