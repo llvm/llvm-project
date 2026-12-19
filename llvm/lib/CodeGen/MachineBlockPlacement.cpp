@@ -553,11 +553,13 @@ class MachineBlockPlacement {
                                      const BlockFilterSet &LoopBlockSet);
   MachineBasicBlock *findBestLoopExit(const MachineLoop &L,
                                       const BlockFilterSet &LoopBlockSet,
-                                      BlockFrequency &ExitFreq);
+                                      BlockFrequency &ExitFreq,
+                                      MachineBasicBlock *&ExitTarget);
   BlockFilterSet collectLoopBlockSet(const MachineLoop &L);
   void buildLoopChains(const MachineLoop &L);
   void rotateLoop(BlockChain &LoopChain, const MachineBasicBlock *ExitingBB,
-                  BlockFrequency ExitFreq, const BlockFilterSet &LoopBlockSet);
+                  BlockFrequency ExitFreq, const MachineBasicBlock *ExitTarget,
+                  const BlockFilterSet &LoopBlockSet);
   void rotateLoopWithProfile(BlockChain &LoopChain, const MachineLoop &L,
                              const BlockFilterSet &LoopBlockSet);
   void buildCFGChains();
@@ -2280,11 +2282,13 @@ MachineBlockPlacement::findBestLoopTop(const MachineLoop &L,
 ///
 /// This routine implements the logic to analyze the loop looking for the best
 /// block to layout at the top of the loop. Typically this is done to maximize
-/// fallthrough opportunities.
-MachineBasicBlock *
-MachineBlockPlacement::findBestLoopExit(const MachineLoop &L,
-                                        const BlockFilterSet &LoopBlockSet,
-                                        BlockFrequency &ExitFreq) {
+/// fallthrough opportunities. Together with the exit frequency, the function
+/// outputs the exit-edge target ExitTarget: the successor of the returned
+/// exiting block whose edge frequency is stored in ExitFreq (the winner edge).
+/// Both out-params are written only when a non-null exiting block is returned.
+MachineBasicBlock *MachineBlockPlacement::findBestLoopExit(
+    const MachineLoop &L, const BlockFilterSet &LoopBlockSet,
+    BlockFrequency &ExitFreq, MachineBasicBlock *&ExitTarget) {
   // We don't want to layout the loop linearly in all cases. If the loop header
   // is just a normal basic block in the loop, we want to look for what block
   // within the loop is the best one to layout at the top. However, if the loop
@@ -2298,6 +2302,7 @@ MachineBlockPlacement::findBestLoopExit(const MachineLoop &L,
     return nullptr;
 
   BlockFrequency BestExitEdgeFreq;
+  MachineBasicBlock *BestExitTarget = nullptr;
   unsigned BestExitLoopDepth = 0;
   MachineBasicBlock *ExitingBB = nullptr;
   // If there are exits to outer loops, loop rotation can severely limit
@@ -2320,6 +2325,7 @@ MachineBlockPlacement::findBestLoopExit(const MachineLoop &L,
     // successor isn't found.
     MachineBasicBlock *OldExitingBB = ExitingBB;
     BlockFrequency OldBestExitEdgeFreq = BestExitEdgeFreq;
+    MachineBasicBlock *OldBestExitTarget = BestExitTarget;
     bool HasLoopingSucc = false;
     for (MachineBasicBlock *Succ : MBB->successors()) {
       if (Succ->isEHPad())
@@ -2364,6 +2370,7 @@ MachineBlockPlacement::findBestLoopExit(const MachineLoop &L,
           (MBB->isLayoutSuccessor(Succ) &&
            !(ExitEdgeFreq < BestExitEdgeFreq * Bias))) {
         BestExitEdgeFreq = ExitEdgeFreq;
+        BestExitTarget = Succ;
         ExitingBB = MBB;
       }
     }
@@ -2372,6 +2379,7 @@ MachineBlockPlacement::findBestLoopExit(const MachineLoop &L,
       // Restore the old exiting state, no viable looping successor was found.
       ExitingBB = OldExitingBB;
       BestExitEdgeFreq = OldBestExitEdgeFreq;
+      BestExitTarget = OldBestExitTarget;
     }
   }
   // Without a candidate exiting block or with only a single block in the
@@ -2396,6 +2404,7 @@ MachineBlockPlacement::findBestLoopExit(const MachineLoop &L,
   LLVM_DEBUG(dbgs() << "  Best exiting block: " << getBlockName(ExitingBB)
                     << "\n");
   ExitFreq = BestExitEdgeFreq;
+  ExitTarget = BestExitTarget;
   return ExitingBB;
 }
 
@@ -2439,6 +2448,7 @@ bool MachineBlockPlacement::hasViableTopFallthrough(
 void MachineBlockPlacement::rotateLoop(BlockChain &LoopChain,
                                        const MachineBasicBlock *ExitingBB,
                                        BlockFrequency ExitFreq,
+                                       const MachineBasicBlock *ExitTarget,
                                        const BlockFilterSet &LoopBlockSet) {
   if (!ExitingBB)
     return;
@@ -2453,6 +2463,53 @@ void MachineBlockPlacement::rotateLoop(BlockChain &LoopChain,
   // The entry block should always be the first BB in a function.
   if (Top->isEntryBlock())
     return;
+
+  // Degenerate rotation: the selected exiting block is the head of the chain
+  // itself, so the std::rotate() below moves the head behind the tail rather
+  // than rotating an exit down to the bottom:
+  //
+  //   [Top == ExitingBB, B2, ..., Bottom] -> [B2, ..., Bottom, Top]
+  //
+  // The only fall-through this can create is the exit edge ExitingBB ->
+  // ExitTarget, and that is captured only when ExitTarget ends up laid out
+  // after the loop chain.  ExitTarget and ExitFreq describe the same edge
+  // ExitingBB -> ExitTarget: together they are the winner edge selected by
+  // findBestLoopExit() and passed in from buildLoopChains().  ExitTarget is
+  // laid out before the loop whenever a predecessor outside the loop prefers
+  // it as its layout successor (e.g. the entry block branching to both the
+  // loop header and the exit target), so the exit edge stays a taken branch
+  // and ExitFreq would be a fictitious gain.  Weigh the gain against the loss
+  // of the head -> second fall-through, and count ExitFreq only when the exit
+  // target is reachable exclusively from within the loop.
+  if (Top == ExitingBB && F->getFunction().hasProfileData()) {
+    BlockFrequency Gain(0);
+    bool ExitTargetFollowsLoop = true;
+    if (ExitTarget)
+      for (MachineBasicBlock *Pred : ExitTarget->predecessors())
+        if (!LoopBlockSet.count(Pred)) {
+          ExitTargetFollowsLoop = false;
+          break;
+        }
+    if (ExitTargetFollowsLoop)
+      Gain = ExitFreq;
+    if (Bottom->isSuccessor(Top))
+      Gain +=
+          MBFI->getBlockFreq(Bottom) * MBPI->getEdgeProbability(Bottom, Top);
+    // MachineBranchProbabilityInfo::getEdgeProbability(Src, Dst) asserts when
+    // Dst is not a successor of Src, so only ask about edges that exist.
+    // Second was appended to the chain by buildChain() and need not be a
+    // successor of Top; when the Top -> Second edge is missing there is no
+    // fall-through to lose.
+    MachineBasicBlock *Second = *std::next(LoopChain.begin());
+    BlockFrequency Loss(0);
+    if (Top->isSuccessor(Second))
+      Loss = MBFI->getBlockFreq(Top) * MBPI->getEdgeProbability(Top, Second);
+    if (Gain <= Loss) {
+      LLVM_DEBUG(dbgs() << "Rotation skipped: exit block is the chain head and "
+                           "the rotation is a fall-through loss\n");
+      return;
+    }
+  }
 
   bool ViableTopFallthrough = hasViableTopFallthrough(Top, LoopBlockSet);
 
@@ -2752,8 +2809,9 @@ void MachineBlockPlacement::buildLoopChains(const MachineLoop &L) {
   // PreferredLoopExit before processing a new loop.
   PreferredLoopExit = nullptr;
   BlockFrequency ExitFreq;
+  MachineBasicBlock *ExitTarget = nullptr;
   if (!RotateLoopWithProfile && LoopTop == L.getHeader())
-    PreferredLoopExit = findBestLoopExit(L, LoopBlockSet, ExitFreq);
+    PreferredLoopExit = findBestLoopExit(L, LoopBlockSet, ExitFreq, ExitTarget);
 
   BlockChain &LoopChain = *BlockToChain[LoopTop];
 
@@ -2773,7 +2831,8 @@ void MachineBlockPlacement::buildLoopChains(const MachineLoop &L) {
   if (RotateLoopWithProfile)
     rotateLoopWithProfile(LoopChain, L, LoopBlockSet);
   else
-    rotateLoop(LoopChain, PreferredLoopExit, ExitFreq, LoopBlockSet);
+    rotateLoop(LoopChain, PreferredLoopExit, ExitFreq, ExitTarget,
+               LoopBlockSet);
 
   LLVM_DEBUG({
     // Crash at the end so we get all of the debugging output first.
