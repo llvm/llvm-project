@@ -10,7 +10,6 @@
 #define LLDB_HOST_COMMON_NATIVEREGISTERCONTEXT_H
 
 #include "lldb/Host/common/NativeWatchpointList.h"
-#include "lldb/Register/LegacyRegisterTable.h"
 #include "lldb/Register/RegisterContext.h"
 #include "lldb/Register/RegisterLayout.h"
 #include "lldb/Utility/ArchSpec.h"
@@ -22,8 +21,7 @@ class NativeThreadProtocol;
 
 enum class ExpeditedRegs { Minimal, Full };
 
-class NativeRegisterContext
-    : public RegisterContext, public std::enable_shared_from_this<NativeRegisterContext> {
+class NativeRegisterContext : public RegisterContext {
 public:
   // Constructors and Destructors
   NativeRegisterContext(NativeThreadProtocol &thread);
@@ -36,14 +34,7 @@ public:
   NativeRegisterContext(NativeThreadProtocol &thread,
                         std::shared_ptr<const RegisterSchema> description);
 
-  virtual ~NativeRegisterContext();
-
-  // void
-  // InvalidateIfNeeded (bool force);
-
-  // Subclasses must override these functions
-  // virtual void
-  // InvalidateAllRegisters () = 0;
+  ~NativeRegisterContext() override;
 
   /// Byte position of an alias within its parent value, in target byte order.
   virtual uint32_t GetRegisterValueOffset(RegisterID id) const;
@@ -56,40 +47,18 @@ public:
 
   void InvalidateAllRegisters() override {}
 
-  virtual std::vector<uint32_t> GetRegisterPacketOffsets() const { return {}; }
-  llvm::Expected<RegisterValue> ReadRegister(RegisterID) override {
-    return llvm::createStringError("register schema unavailable");
-  }
-  llvm::Error WriteRegister(RegisterID, const RegisterValue &) override {
-    return llvm::createStringError("register schema unavailable");
-  }
+  llvm::Expected<lldb_private::RegisterValue>
+  ReadRegister(lldb_private::RegisterID id) override = 0;
 
-  virtual uint32_t GetRegisterCount() const;
-
-  virtual uint32_t GetUserRegisterCount() const;
-
-  virtual const RegisterInfo *GetRegisterInfoAtIndex(uint32_t reg) const;
-
-  const char *GetRegisterSetNameForRegisterAtIndex(uint32_t reg_index) const;
-
-  virtual uint32_t GetRegisterSetCount() const;
-
-  virtual const RegisterSet *GetRegisterSet(uint32_t set_index) const;
-
-  virtual Status ReadRegister(const RegisterInfo *reg_info,
-                              RegisterValue &reg_value);
-
-  virtual Status WriteRegister(const RegisterInfo *reg_info,
-                               const RegisterValue &reg_value);
+  llvm::Error
+  WriteRegister(lldb_private::RegisterID id,
+                const lldb_private::RegisterValue &reg_value) override = 0;
 
   llvm::Expected<RegisterCheckpoint> SaveCheckpoint() override;
 
   virtual Status ReadAllRegisterValues(lldb::WritableDataBufferSP &data_sp) = 0;
 
   virtual Status WriteAllRegisterValues(const lldb::DataBufferSP &data_sp) = 0;
-
-  uint32_t ConvertRegisterKindToRegisterNumber(uint32_t kind,
-                                               uint32_t num) const;
 
   // Subclasses can override these functions if desired
   virtual uint32_t NumSupportedHardwareBreakpoints();
@@ -136,16 +105,6 @@ public:
 
   virtual bool HardwareSingleStep(bool enable);
 
-  virtual Status
-  ReadRegisterValueFromMemory(const lldb_private::RegisterInfo *reg_info,
-                              lldb::addr_t src_addr, size_t src_len,
-                              RegisterValue &reg_value);
-
-  virtual Status
-  WriteRegisterValueToMemory(const lldb_private::RegisterInfo *reg_info,
-                             lldb::addr_t dst_addr, size_t dst_len,
-                             const RegisterValue &reg_value);
-
   // Subclasses should not override these
   virtual lldb::tid_t GetThreadID() const;
 
@@ -154,12 +113,10 @@ public:
   virtual std::vector<RegisterID>
   GetExpeditedRegisters(ExpeditedRegs expType) const;
 
+  /// Explicit offsets in a sparse register packet, in user register order.
+  /// An empty list asks the protocol adapter to compute a packed layout.
+  virtual std::vector<uint32_t> GetRegisterPacketOffsets() const { return {}; }
   virtual bool RegisterOffsetIsDynamic() const { return false; }
-
-  const RegisterInfo *GetRegisterInfoByName(llvm::StringRef reg_name,
-                                            uint32_t start_idx = 0);
-
-  const RegisterInfo *GetRegisterInfo(uint32_t reg_kind, uint32_t reg_num);
 
   lldb::addr_t GetPC(lldb::addr_t fail_value = LLDB_INVALID_ADDRESS);
 
@@ -176,32 +133,9 @@ public:
 
   Status SetFP(lldb::addr_t fp);
 
-  const char *GetRegisterName(uint32_t reg);
-
   lldb::addr_t GetReturnAddress(lldb::addr_t fail_value = LLDB_INVALID_ADDRESS);
 
   lldb::addr_t GetFlags(lldb::addr_t fail_value = 0);
-
-  lldb::addr_t ReadRegisterAsUnsigned(uint32_t reg, lldb::addr_t fail_value);
-
-  lldb::addr_t ReadRegisterAsUnsigned(const RegisterInfo *reg_info,
-                                      lldb::addr_t fail_value);
-
-  Status WriteRegisterFromUnsigned(uint32_t reg, uint64_t uval);
-
-  Status WriteRegisterFromUnsigned(const RegisterInfo *reg_info, uint64_t uval);
-
-  // uint32_t
-  // GetStopID () const
-  // {
-  //     return m_stop_id;
-  // }
-
-  // void
-  // SetStopID (uint32_t stop_id)
-  // {
-  //     m_stop_id = stop_id;
-  // }
 
 protected:
   llvm::Expected<RegisterValue>
@@ -217,12 +151,9 @@ protected:
   // context is valid for
 
 private:
-  const LegacyRegisterTable *GetLegacyTable() const;
-  mutable std::optional<LegacyRegisterTable> m_records;
   ArchSpec m_arch;
   std::shared_ptr<const RegisterSchema> m_schema;
   std::shared_ptr<const RegisterLayout> m_layout;
-  // For ThreadRegisterContext only
   NativeRegisterContext(const NativeRegisterContext &) = delete;
   const NativeRegisterContext &
   operator=(const NativeRegisterContext &) = delete;

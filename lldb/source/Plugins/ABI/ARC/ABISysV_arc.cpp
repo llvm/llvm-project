@@ -55,7 +55,7 @@ bool ABISysV_arc::IsRegisterFileReduced(ThreadRegisterContext &reg_ctx) const {
     const auto *const rf_build_reg =
         reg_ctx.GetSchemaOrEmpty()->FindByName("rf_build");
 
-    const auto reg_value = reg_ctx.RegisterContext::ReadRegisterAsUnsigned(
+    const auto reg_value = reg_ctx.ReadRegisterAsUnsigned(
         (rf_build_reg ? rf_build_reg->id : RegisterID::Invalid),
         /*fail_value*/ 0);
     // RF_BUILD "Number of Entries" bit.
@@ -211,9 +211,9 @@ bool ABISysV_arc::PrepareTrivialCall(Thread &thread, addr_t sp, addr_t pc,
   sp -= on_stack * word_size;
 
   // Update registers with current function call state.
-  llvm::consumeError(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(pc_reg, pc));
-  llvm::consumeError(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(ra_reg, ra));
-  llvm::consumeError(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(sp_reg, sp));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(pc_reg, pc));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(ra_reg, ra));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(sp_reg, sp));
 
   return true;
 }
@@ -261,7 +261,7 @@ Status ABISysV_arc::SetReturnValueObject(StackFrameSP &frame_sp,
 
     auto reg_info = reg_ctx.GetSchemaOrEmpty()->FindByNumber(
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
-    if (llvm::errorToBool(reg_ctx.RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx.WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), raw_value))) {
       result = Status::FromErrorStringWithFormat(
           "Couldn't write value to register %s", reg_info->name.c_str());
@@ -274,7 +274,7 @@ Status ABISysV_arc::SetReturnValueObject(StackFrameSP &frame_sp,
     raw_value >>= 32;
     reg_info = reg_ctx.GetSchemaOrEmpty()->FindByNumber(
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2);
-    if (llvm::errorToBool(reg_ctx.RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx.WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), raw_value))) {
       result = Status::FromErrorStringWithFormat(
           "Couldn't write value to register %s", reg_info->name.c_str());
@@ -348,12 +348,12 @@ static uint64_t ReadRawValue(const ThreadRegisterContextSP &reg_ctx,
 
   // Extract the register context so we can read arguments from registers.
   uint64_t raw_value =
-      reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+      reg_ctx->ReadRegisterAsUnsigned(
           (reg_info_r0 ? reg_info_r0->id : RegisterID::Invalid), 0) &
       UINT32_MAX;
 
   if (sizeof(uint64_t) == size_in_bytes)
-    raw_value |= (reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+    raw_value |= (reg_ctx->ReadRegisterAsUnsigned(
                       (reg_ctx->GetSchemaOrEmpty()->FindByNumber(
                            eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2))
                           ->id,
@@ -395,7 +395,7 @@ ABISysV_arc::GetReturnValueObjectSimple(Thread &thread,
   else if (type_flags & eTypeIsPointer) {
     auto reg_info_r0 = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
-    value.GetScalar() = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+    value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(
         (reg_info_r0 ? reg_info_r0->id : RegisterID::Invalid), 0);
 
     value.SetValueType(Value::ValueType::Scalar);
@@ -456,7 +456,7 @@ ValueObjectSP ABISysV_arc::GetReturnValueObjectImpl(Thread &thread,
   else if (retType.isPointerTy()) {
     auto reg_info_r0 = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
-    value.GetScalar() = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+    value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(
         (reg_info_r0 ? reg_info_r0->id : RegisterID::Invalid), 0);
     value.SetValueType(Value::ValueType::Scalar);
   }

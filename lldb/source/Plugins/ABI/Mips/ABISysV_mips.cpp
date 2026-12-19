@@ -99,7 +99,7 @@ bool ABISysV_mips::PrepareTrivialCall(Thread &thread, addr_t sp,
     LLDB_LOGF(log, "About to write arg%zd (0x%" PRIx64 ") into %s", i + 1,
               args[i], reg_info->name.c_str());
 
-    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), args[i])))
       return false;
 
@@ -161,28 +161,28 @@ bool ABISysV_mips::PrepareTrivialCall(Thread &thread, addr_t sp,
    * such setting prevents automatic decrement of the PC.
    * This clears the bug 23659 for MIPS.
   */
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (r0_info ? r0_info->id : RegisterID::Invalid), (uint64_t)0)))
     return false;
 
   LLDB_LOGF(log, "Writing SP: 0x%" PRIx64, (uint64_t)sp);
 
   // Set "sp" to the requested value
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (sp_reg_info ? sp_reg_info->id : RegisterID::Invalid), sp)))
     return false;
 
   LLDB_LOGF(log, "Writing RA: 0x%" PRIx64, (uint64_t)return_addr);
 
   // Set "ra" to the return address
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (ra_reg_info ? ra_reg_info->id : RegisterID::Invalid), return_addr)))
     return false;
 
   LLDB_LOGF(log, "Writing PC: 0x%" PRIx64, (uint64_t)func_addr);
 
   // Set pc to the address of the called function.
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (pc_reg_info ? pc_reg_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
@@ -190,7 +190,7 @@ bool ABISysV_mips::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   // All callers of position independent functions must place the address of
   // the called function in t9 (r25)
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (r25_info ? r25_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
@@ -241,25 +241,20 @@ Status ABISysV_mips::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
       if (num_bytes <= 4) {
         uint32_t raw_value = data.GetMaxU32(&offset, num_bytes);
 
-        if (!llvm::errorToBool(
-                reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                    (r2_info ? r2_info->id : RegisterID::Invalid), raw_value)))
+        if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                (r2_info ? r2_info->id : RegisterID::Invalid), raw_value)))
           set_it_simple = true;
       } else {
         uint32_t raw_value = data.GetMaxU32(&offset, 4);
 
-        if (!llvm::errorToBool(
-                reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                    (r2_info ? r2_info->id : RegisterID::Invalid),
-                    raw_value))) {
+        if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                (r2_info ? r2_info->id : RegisterID::Invalid), raw_value))) {
           const RegisterDescriptor *r3_info =
               reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0);
           uint32_t raw_value = data.GetMaxU32(&offset, num_bytes - offset);
 
-          if (!llvm::errorToBool(
-                  reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                      (r3_info ? r3_info->id : RegisterID::Invalid),
-                      raw_value)))
+          if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                  (r3_info ? r3_info->id : RegisterID::Invalid), raw_value)))
             set_it_simple = true;
         }
       }
@@ -324,11 +319,11 @@ ValueObjectSP ABISysV_mips::GetReturnValueObjectImpl(
           reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0);
       uint64_t raw_value;
       raw_value =
-          reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+          reg_ctx->ReadRegisterAsUnsigned(
               (r2_reg_info ? r2_reg_info->id : RegisterID::Invalid), 0) &
           UINT32_MAX;
       raw_value |=
-          ((uint64_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+          ((uint64_t)(reg_ctx->ReadRegisterAsUnsigned(
                           (r3_reg_info ? r3_reg_info->id : RegisterID::Invalid),
                           0) &
                       UINT32_MAX))
@@ -341,43 +336,41 @@ ValueObjectSP ABISysV_mips::GetReturnValueObjectImpl(
     case 32:
       if (is_signed)
         value.GetScalar() =
-            (int32_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            (int32_t)(reg_ctx->ReadRegisterAsUnsigned(
                           (r2_reg_info ? r2_reg_info->id : RegisterID::Invalid),
                           0) &
                       UINT32_MAX);
       else
-        value.GetScalar() =
-            (uint32_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
-                           (r2_reg_info ? r2_reg_info->id
-                                        : RegisterID::Invalid),
-                           0) &
-                       UINT32_MAX);
+        value.GetScalar() = (uint32_t)(reg_ctx->ReadRegisterAsUnsigned(
+                                           (r2_reg_info ? r2_reg_info->id
+                                                        : RegisterID::Invalid),
+                                           0) &
+                                       UINT32_MAX);
       break;
     case 16:
       if (is_signed)
         value.GetScalar() =
-            (int16_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            (int16_t)(reg_ctx->ReadRegisterAsUnsigned(
                           (r2_reg_info ? r2_reg_info->id : RegisterID::Invalid),
                           0) &
                       UINT16_MAX);
       else
-        value.GetScalar() =
-            (uint16_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
-                           (r2_reg_info ? r2_reg_info->id
-                                        : RegisterID::Invalid),
-                           0) &
-                       UINT16_MAX);
+        value.GetScalar() = (uint16_t)(reg_ctx->ReadRegisterAsUnsigned(
+                                           (r2_reg_info ? r2_reg_info->id
+                                                        : RegisterID::Invalid),
+                                           0) &
+                                       UINT16_MAX);
       break;
     case 8:
       if (is_signed)
         value.GetScalar() =
-            (int8_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            (int8_t)(reg_ctx->ReadRegisterAsUnsigned(
                          (r2_reg_info ? r2_reg_info->id : RegisterID::Invalid),
                          0) &
                      UINT8_MAX);
       else
         value.GetScalar() =
-            (uint8_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            (uint8_t)(reg_ctx->ReadRegisterAsUnsigned(
                           (r2_reg_info ? r2_reg_info->id : RegisterID::Invalid),
                           0) &
                       UINT8_MAX);
@@ -385,14 +378,14 @@ ValueObjectSP ABISysV_mips::GetReturnValueObjectImpl(
     }
   } else if (return_compiler_type.IsPointerType()) {
     uint32_t ptr =
-        thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
+        thread.GetRegisterContext()->ReadRegisterAsUnsigned(
             (r2_reg_info ? r2_reg_info->id : RegisterID::Invalid), 0) &
         UINT32_MAX;
     value.GetScalar() = ptr;
   } else if (return_compiler_type.IsAggregateType()) {
     // Structure/Vector is always passed in memory and pointer to that memory
     // is passed in r2.
-    uint64_t mem_address = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+    uint64_t mem_address = reg_ctx->ReadRegisterAsUnsigned(
         (reg_ctx->GetSchemaOrEmpty()->FindByName("r2", 0))->id, 0);
 
     // We have got the address. Create a memory object out of it
@@ -401,7 +394,7 @@ ValueObjectSP ABISysV_mips::GetReturnValueObjectImpl(
     return return_valobj_sp;
   } else if (return_compiler_type.IsRealFloatingPointType()) {
     if (IsSoftFloat(fp_flag)) {
-      uint64_t raw_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+      uint64_t raw_value = reg_ctx->ReadRegisterAsUnsigned(
           (r2_reg_info ? r2_reg_info->id : RegisterID::Invalid), 0);
 
       switch (*bit_width) {
@@ -418,14 +411,14 @@ ValueObjectSP ABISysV_mips::GetReturnValueObjectImpl(
             reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0);
         if (target_byte_order == eByteOrderLittle)
           raw_value =
-              ((reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+              ((reg_ctx->ReadRegisterAsUnsigned(
                    (r3_reg_info ? r3_reg_info->id : RegisterID::Invalid), 0))
                << 32) |
               raw_value;
         else
           raw_value =
               (raw_value << 32) |
-              reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+              reg_ctx->ReadRegisterAsUnsigned(
                   (r3_reg_info ? r3_reg_info->id : RegisterID::Invalid), 0);
         value.GetScalar() = *((double *)(&raw_value));
         break;

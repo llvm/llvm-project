@@ -131,12 +131,12 @@ bool ABISysV_i386::PrepareTrivialCall(Thread &thread, addr_t sp,
     return false;
 
   // Setting %esp to the actual stack value.
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(sp_reg_num, sp)))
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(sp_reg_num, sp)))
     return false;
 
   // Setting %eip to the address of the called function.
   if (llvm::errorToBool(
-          reg_ctx->RegisterContext::WriteRegisterFromUnsigned(pc_reg_num, func_addr)))
+          reg_ctx->WriteRegisterFromUnsigned(pc_reg_num, func_addr)))
     return false;
 
   return true;
@@ -244,7 +244,7 @@ Status ABISysV_i386::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
         reg_ctx->GetSchemaOrEmpty()->FindByName("eax", 0);
     uint32_t raw_value = data.GetMaxU32(&offset, num_bytes);
     register_write_successful =
-        !llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+        !llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
             (eax_info ? eax_info->id : RegisterID::Invalid), raw_value));
   } else if ((type_flags & eTypeIsScalar) ||
              (type_flags & eTypeIsEnumeration)) //'Integral' + 'Floating Point'
@@ -268,22 +268,20 @@ Status ABISysV_i386::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
             reg_ctx->GetSchemaOrEmpty()->FindByName("edx", 0);
         uint32_t raw_value_high = data.GetMaxU32(&offset, num_bytes - offset);
         register_write_successful =
-            (!llvm::errorToBool(
-                 reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                     (eax_info ? eax_info->id : RegisterID::Invalid),
-                     raw_value_low)) &&
-             !llvm::errorToBool(
-                 reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                     (edx_info ? edx_info->id : RegisterID::Invalid),
-                     raw_value_high)));
+            (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                 (eax_info ? eax_info->id : RegisterID::Invalid),
+                 raw_value_low)) &&
+             !llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                 (edx_info ? edx_info->id : RegisterID::Invalid),
+                 raw_value_high)));
         break;
       }
       case 4:
       case 2:
       case 1: {
         uint32_t raw_value = data.GetMaxU32(&offset, num_bytes);
-        register_write_successful = !llvm::errorToBool(
-            reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+        register_write_successful =
+            !llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
                 (eax_info ? eax_info->id : RegisterID::Invalid), raw_value));
         break;
       }
@@ -291,8 +289,8 @@ Status ABISysV_i386::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
     } else if (type_flags & eTypeIsEnumeration) // handles enum
     {
       uint32_t raw_value = data.GetMaxU32(&offset, num_bytes);
-      register_write_successful = !llvm::errorToBool(
-          reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+      register_write_successful =
+          !llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
               (eax_info ? eax_info->id : RegisterID::Invalid), raw_value));
     } else if (type_flags & eTypeIsFloat) // 'Floating Point'
     {
@@ -399,7 +397,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
   if (type_flags & eTypeIsPointer) // 'Pointer'
   {
     uint32_t ptr =
-        thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+        thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
         0xffffffff;
     value.SetValueType(Value::ValueType::Scalar);
     value.GetScalar() = ptr;
@@ -419,10 +417,10 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
     {
       const bool is_signed = ((type_flags & eTypeIsSigned) != 0);
       uint64_t raw_value =
-          thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+          thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
           0xffffffff;
       raw_value |=
-          (thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(edx_id, 0) &
+          (thread.GetRegisterContext()->ReadRegisterAsUnsigned(edx_id, 0) &
            0xffffffff)
           << 32;
 
@@ -474,7 +472,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
     } else if (type_flags & eTypeIsEnumeration) // handles enum
     {
       uint32_t enm =
-          thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+          thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
           0xffffffff;
       value.SetValueType(Value::ValueType::Scalar);
       value.GetScalar() = enm;
@@ -524,7 +522,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectSimple(
       } else if (*byte_size == 16) // handles __float128
       {
         lldb::addr_t storage_addr = (uint32_t)(
-            thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+            thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
             0xffffffff);
         return_valobj_sp = ValueObjectMemory::Create(
             &thread, "", Address(storage_addr), return_compiler_type);
@@ -646,7 +644,7 @@ ValueObjectSP ABISysV_i386::GetReturnValueObjectImpl(
     RegisterID eax_id =
         reg_ctx_sp->GetSchemaOrEmpty()->FindByName("eax", 0)->id;
     lldb::addr_t storage_addr =
-        (uint32_t)(thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id,
+        (uint32_t)(thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id,
                                                                        0) &
                    0xffffffff);
     return_valobj_sp = ValueObjectMemory::Create(

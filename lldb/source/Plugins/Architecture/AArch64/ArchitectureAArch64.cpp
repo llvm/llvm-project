@@ -86,8 +86,8 @@ bool ArchitectureAArch64::ReconfigureRegisterLayout(
   const RegisterDescriptor *vg_reg_info = layout->GetSchema()->Find("vg");
   if (vg_reg_info) {
     RegisterID vg_reg_num = vg_reg_info->id;
-    uint64_t reg_value = reg_context.RegisterContext::ReadRegisterAsUnsigned(
-        vg_reg_num, fail_value);
+    uint64_t reg_value =
+        reg_context.ReadRegisterAsUnsigned(vg_reg_num, fail_value);
     if (reg_value != fail_value && reg_value <= 32)
       vg_reg_value = reg_value;
   }
@@ -96,8 +96,8 @@ bool ArchitectureAArch64::ReconfigureRegisterLayout(
   const RegisterDescriptor *svg_reg_info = layout->GetSchema()->Find("svg");
   if (svg_reg_info) {
     RegisterID svg_reg_num = svg_reg_info->id;
-    uint64_t reg_value = reg_context.RegisterContext::ReadRegisterAsUnsigned(
-        svg_reg_num, fail_value);
+    uint64_t reg_value =
+        reg_context.ReadRegisterAsUnsigned(svg_reg_num, fail_value);
     if (reg_value != fail_value && reg_value <= 32)
       svg_reg_value = reg_value;
   }
@@ -106,8 +106,8 @@ bool ArchitectureAArch64::ReconfigureRegisterLayout(
         layout->GetSchema()->Find("svl");
     if (darwin_svg_reg_info) {
       RegisterID svg_reg_num = darwin_svg_reg_info->id;
-      uint64_t reg_value = reg_context.RegisterContext::ReadRegisterAsUnsigned(
-          svg_reg_num, fail_value);
+      uint64_t reg_value =
+          reg_context.ReadRegisterAsUnsigned(svg_reg_num, fail_value);
       // UpdateARM64SVERegisterSizes and UpdateARM64SMERegisterSizes
       // expect the number of 8-byte granules; darwin provides number of
       // bytes.

@@ -99,7 +99,7 @@ InstrumentationRuntimeMainThreadChecker::RetrieveReportData(
   if (!reginfo)
     return StructuredData::ObjectSP();
 
-  uint64_t apiname_ptr = regctx_sp->RegisterContext::ReadRegisterAsUnsigned(
+  uint64_t apiname_ptr = regctx_sp->ReadRegisterAsUnsigned(
       (reginfo ? reginfo->id : RegisterID::Invalid), 0);
   if (!apiname_ptr)
     return StructuredData::ObjectSP();

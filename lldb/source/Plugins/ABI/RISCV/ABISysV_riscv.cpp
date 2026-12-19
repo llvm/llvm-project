@@ -86,7 +86,7 @@ static bool UpdateRegister(ThreadRegisterContext *reg_ctx,
 
   LLDB_LOG(log, "Writing {0}: {1:x}", reg_info->name,
            static_cast<uint64_t>(value));
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (reg_info ? reg_info->id : RegisterID::Invalid), value))) {
     LLDB_LOG(log, "Writing {0}: failed", reg_info->name);
     return false;
@@ -135,9 +135,8 @@ bool ABISysV_riscv::PrepareTrivialCall(Thread &thread, addr_t sp,
     LLDB_LOG(log, "About to write arg{0} ({1:x}) into {2}", idx, arg,
              reg_info->name);
 
-    if (llvm::errorToBool(
-            reg_ctx_sp->RegisterContext::WriteRegisterFromUnsigned(
-                (reg_info ? reg_info->id : RegisterID::Invalid), arg))) {
+    if (llvm::errorToBool(reg_ctx_sp->WriteRegisterFromUnsigned(
+            (reg_info ? reg_info->id : RegisterID::Invalid), arg))) {
       LLDB_LOG(log, "Failed to write arg{0} ({1:x}) into {2}", idx, arg,
                reg_info->name);
       return false;
@@ -267,12 +266,9 @@ bool ABISysV_riscv::PrepareTrivialCall(
   sp -= on_stack * word_size;
 
   // Update registers with current function call state.
-  llvm::consumeError(
-      reg_ctx->RegisterContext::WriteRegisterFromUnsigned(pc_reg, pc));
-  llvm::consumeError(
-      reg_ctx->RegisterContext::WriteRegisterFromUnsigned(ra_reg, ra));
-  llvm::consumeError(
-      reg_ctx->RegisterContext::WriteRegisterFromUnsigned(sp_reg, sp));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(pc_reg, pc));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(ra_reg, ra));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(sp_reg, sp));
 
   return true;
 }
@@ -322,7 +318,7 @@ Status ABISysV_riscv::SetReturnValueObject(StackFrameSP &frame_sp,
 
     auto reg_info = reg_ctx.GetSchemaOrEmpty()->FindByNumber(
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
-    if (llvm::errorToBool(reg_ctx.RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx.WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), raw_value))) {
       result = Status::FromErrorStringWithFormat(
           "Couldn't write value to register %s", reg_info->name.c_str());
@@ -340,7 +336,7 @@ Status ABISysV_riscv::SetReturnValueObject(StackFrameSP &frame_sp,
       raw_value = data.GetMaxU64(&offset, num_bytes - reg_size);
     reg_info = reg_ctx.GetSchemaOrEmpty()->FindByNumber(
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2);
-    if (llvm::errorToBool(reg_ctx.RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx.WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), raw_value))) {
       result = Status::FromErrorStringWithFormat(
           "Couldn't write value to register %s", reg_info->name.c_str());
@@ -422,7 +418,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
   switch (byte_size) {
   case sizeof(uint32_t):
     // Read a0 to get the arg
-    raw_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+    raw_value = reg_ctx->ReadRegisterAsUnsigned(
                     (reg_info_a0 ? reg_info_a0->id : RegisterID::Invalid), 0) &
                 UINT32_MAX;
     break;
@@ -430,16 +426,16 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
     // Read a0 to get the arg on riscv64, a0 and a1 on riscv32
     if (llvm::Triple::riscv32 == machine) {
       raw_value =
-          reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+          reg_ctx->ReadRegisterAsUnsigned(
               (reg_info_a0 ? reg_info_a0->id : RegisterID::Invalid), 0) &
           UINT32_MAX;
       raw_value |=
-          (reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+          (reg_ctx->ReadRegisterAsUnsigned(
                (reg_info_a1 ? reg_info_a1->id : RegisterID::Invalid), 0) &
            UINT32_MAX)
           << 32U;
     } else {
-      raw_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+      raw_value = reg_ctx->ReadRegisterAsUnsigned(
           (reg_info_a0 ? reg_info_a0->id : RegisterID::Invalid), 0);
     }
     break;
@@ -529,7 +525,7 @@ GetValObjFromFPRegs(Thread &thread, const ThreadRegisterContextSP &reg_ctx,
 
   if (use_fp_regs) {
     uint64_t raw_value;
-    raw_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+    raw_value = reg_ctx->ReadRegisterAsUnsigned(
         (reg_info_fa0 ? reg_info_fa0->id : RegisterID::Invalid), 0);
     if (!SetSizedFloat(value.GetScalar(), raw_value, byte_size))
       return return_valobj_sp;
@@ -573,7 +569,7 @@ ABISysV_riscv::GetReturnValueObjectSimple(Thread &thread,
   else if (type_flags & eTypeIsPointer) {
     auto reg_info_a0 = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
-    value.GetScalar() = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+    value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(
         (reg_info_a0 ? reg_info_a0->id : RegisterID::Invalid), 0);
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
@@ -624,7 +620,7 @@ ABISysV_riscv::GetReturnValueObjectImpl(lldb_private::Thread &thread,
   else if (type_flags & eTypeIsPointer) {
     auto reg_info_a0 = reg_ctx->GetSchemaOrEmpty()->FindByNumber(
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
-    value.GetScalar() = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+    value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(
         (reg_info_a0 ? reg_info_a0->id : RegisterID::Invalid), 0);
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),

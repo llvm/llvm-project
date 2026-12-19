@@ -93,23 +93,23 @@ bool ABIMacOSX_arm64::PrepareTrivialCall(
                                                   LLDB_REGNUM_GENERIC_ARG1 + i);
     LLDB_LOGF(log, "About to write arg%d (0x%" PRIx64 ") into %s",
               static_cast<int>(i + 1), args[i], reg_info->name.c_str());
-    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), args[i])))
       return false;
   }
 
   // Set "lr" to the return address
   if (llvm::errorToBool(
-          reg_ctx->RegisterContext::WriteRegisterFromUnsigned(ra_reg_num, return_addr)))
+          reg_ctx->WriteRegisterFromUnsigned(ra_reg_num, return_addr)))
     return false;
 
   // Set "sp" to the requested value
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(sp_reg_num, sp)))
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(sp_reg_num, sp)))
     return false;
 
   // Set "pc" to the address requested
   if (llvm::errorToBool(
-          reg_ctx->RegisterContext::WriteRegisterFromUnsigned(pc_reg_num, func_addr)))
+          reg_ctx->WriteRegisterFromUnsigned(pc_reg_num, func_addr)))
     return false;
 
   return true;
@@ -278,26 +278,22 @@ ABIMacOSX_arm64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
           if (byte_size <= 8) {
             uint64_t raw_value = data.GetMaxU64(&offset, byte_size);
 
-            if (llvm::errorToBool(
-                    reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                        (x0_info ? x0_info->id : RegisterID::Invalid),
-                        raw_value)))
+            if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                    (x0_info ? x0_info->id : RegisterID::Invalid), raw_value)))
               error = Status::FromErrorString("failed to write register x0");
           } else {
             uint64_t raw_value = data.GetMaxU64(&offset, 8);
 
-            if (!llvm::errorToBool(
-                    reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                        (x0_info ? x0_info->id : RegisterID::Invalid),
-                        raw_value))) {
+            if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                    (x0_info ? x0_info->id : RegisterID::Invalid),
+                    raw_value))) {
               const RegisterDescriptor *x1_info =
                   reg_ctx->GetSchemaOrEmpty()->FindByName("x1", 0);
               raw_value = data.GetMaxU64(&offset, byte_size - offset);
 
-              if (llvm::errorToBool(
-                      reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                          (x1_info ? x1_info->id : RegisterID::Invalid),
-                          raw_value)))
+              if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                      (x1_info ? x1_info->id : RegisterID::Invalid),
+                      raw_value)))
                 error = Status::FromErrorString("failed to write register x1");
             }
           }
@@ -585,10 +581,8 @@ static bool LoadValueFromConsecutiveGPRRegisters(
       ++NGRN;
     }
 
-    const lldb::addr_t value_addr =
-        reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
-            (reg_info ? reg_info->id : RegisterID::Invalid),
-            LLDB_INVALID_ADDRESS);
+    const lldb::addr_t value_addr = reg_ctx->ReadRegisterAsUnsigned(
+        (reg_info ? reg_info->id : RegisterID::Invalid), LLDB_INVALID_ADDRESS);
 
     if (value_addr == LLDB_INVALID_ADDRESS)
       return false;
@@ -639,9 +633,8 @@ ValueObjectSP ABIMacOSX_arm64::GetReturnValueObjectImpl(
             reg_ctx->GetSchemaOrEmpty()->FindByName("x0", 0);
         if (x0_reg_info) {
           uint64_t raw_value =
-              thread.GetRegisterContext()
-                  ->RegisterContext::ReadRegisterAsUnsigned(
-                      (x0_reg_info ? x0_reg_info->id : RegisterID::Invalid), 0);
+              thread.GetRegisterContext()->ReadRegisterAsUnsigned(
+                  (x0_reg_info ? x0_reg_info->id : RegisterID::Invalid), 0);
           const bool is_signed = (type_flags & eTypeIsSigned) != 0;
           switch (*byte_size) {
           default:

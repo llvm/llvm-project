@@ -100,7 +100,7 @@ void NativeThreadWindows::SetSingleStepFlag() {
     return;
 
   uint64_t flags_value =
-      GetRegisterContext().RegisterContext::ReadRegisterAsUnsigned(flags->id, 0);
+      GetRegisterContext().ReadRegisterAsUnsigned(flags->id, 0);
   const ArchSpec &arch = GetProcess().GetArchitecture();
   switch (arch.GetMachine()) {
   case llvm::Triple::x86:
@@ -117,7 +117,7 @@ void NativeThreadWindows::SetSingleStepFlag() {
     break;
   }
 
-  if (auto error = GetRegisterContext().RegisterContext::WriteRegisterFromUnsigned(flags->id,
+  if (auto error = GetRegisterContext().WriteRegisterFromUnsigned(flags->id,
                                                                   flags_value))
     LLDB_LOG_ERROR(log, std::move(error), "cannot set single-step flag: {0}");
 }

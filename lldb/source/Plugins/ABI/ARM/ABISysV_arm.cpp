@@ -132,13 +132,12 @@ bool ABISysV_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
   return_addr = so_addr.GetCallableLoadAddress(target_sp.get());
 
   // Set "lr" to the return address
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-          ra_reg_num, return_addr)))
+  if (llvm::errorToBool(
+          reg_ctx->WriteRegisterFromUnsigned(ra_reg_num, return_addr)))
     return false;
 
   // Set "sp" to the requested value
-  if (llvm::errorToBool(
-          reg_ctx->RegisterContext::WriteRegisterFromUnsigned(sp_reg_num, sp)))
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(sp_reg_num, sp)))
     return false;
 
   // If bit zero or 1 is set, this must be a thumb function, no need to figure
@@ -149,7 +148,7 @@ bool ABISysV_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
   const RegisterDescriptor *cpsr_reg_info =
       reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
                                                 LLDB_REGNUM_GENERIC_FLAGS);
-  const uint32_t curr_cpsr = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+  const uint32_t curr_cpsr = reg_ctx->ReadRegisterAsUnsigned(
       (cpsr_reg_info ? cpsr_reg_info->id : RegisterID::Invalid), 0);
 
   // Make a new CPSR and mask out any Thumb IT (if/then) bits
@@ -161,7 +160,7 @@ bool ABISysV_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
     new_cpsr &= ~MASK_CPSR_T; // Clear T bit in CPSR
 
   if (new_cpsr != curr_cpsr) {
-    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
             (cpsr_reg_info ? cpsr_reg_info->id : RegisterID::Invalid),
             new_cpsr)))
       return false;
@@ -171,8 +170,8 @@ bool ABISysV_arm::PrepareTrivialCall(Thread &thread, addr_t sp,
       ~1ull; // clear bit zero since the CPSR will take care of the mode for us
 
   // Set "pc" to the address requested
-  return !llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-      pc_reg_num, function_addr));
+  return !llvm::errorToBool(
+      reg_ctx->WriteRegisterFromUnsigned(pc_reg_num, function_addr));
 }
 
 bool ABISysV_arm::GetArgumentValues(Thread &thread, ValueList &values) const {
@@ -268,7 +267,7 @@ static bool GetReturnValuePassedInMemory(Thread &thread,
       reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
                                                 LLDB_REGNUM_GENERIC_ARG1);
   uint32_t address =
-      reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+      reg_ctx->ReadRegisterAsUnsigned(
           (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid), 0) &
       UINT32_MAX;
   thread.GetProcess()->ReadMemory(address, buffer.GetBytes(),
@@ -336,11 +335,11 @@ ValueObjectSP ABISysV_arm::GetReturnValueObjectImpl(
                                                     LLDB_REGNUM_GENERIC_ARG2);
       uint64_t raw_value;
       raw_value =
-          reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+          reg_ctx->ReadRegisterAsUnsigned(
               (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid), 0) &
           UINT32_MAX;
       raw_value |=
-          ((uint64_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+          ((uint64_t)(reg_ctx->ReadRegisterAsUnsigned(
                           (r1_reg_info ? r1_reg_info->id : RegisterID::Invalid),
                           0) &
                       UINT32_MAX))
@@ -353,43 +352,41 @@ ValueObjectSP ABISysV_arm::GetReturnValueObjectImpl(
     case 32:
       if (is_signed)
         value.GetScalar() =
-            (int32_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            (int32_t)(reg_ctx->ReadRegisterAsUnsigned(
                           (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid),
                           0) &
                       UINT32_MAX);
       else
-        value.GetScalar() =
-            (uint32_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
-                           (r0_reg_info ? r0_reg_info->id
-                                        : RegisterID::Invalid),
-                           0) &
-                       UINT32_MAX);
+        value.GetScalar() = (uint32_t)(reg_ctx->ReadRegisterAsUnsigned(
+                                           (r0_reg_info ? r0_reg_info->id
+                                                        : RegisterID::Invalid),
+                                           0) &
+                                       UINT32_MAX);
       break;
     case 16:
       if (is_signed)
         value.GetScalar() =
-            (int16_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            (int16_t)(reg_ctx->ReadRegisterAsUnsigned(
                           (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid),
                           0) &
                       UINT16_MAX);
       else
-        value.GetScalar() =
-            (uint16_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
-                           (r0_reg_info ? r0_reg_info->id
-                                        : RegisterID::Invalid),
-                           0) &
-                       UINT16_MAX);
+        value.GetScalar() = (uint16_t)(reg_ctx->ReadRegisterAsUnsigned(
+                                           (r0_reg_info ? r0_reg_info->id
+                                                        : RegisterID::Invalid),
+                                           0) &
+                                       UINT16_MAX);
       break;
     case 8:
       if (is_signed)
         value.GetScalar() =
-            (int8_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            (int8_t)(reg_ctx->ReadRegisterAsUnsigned(
                          (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid),
                          0) &
                      UINT8_MAX);
       else
         value.GetScalar() =
-            (uint8_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            (uint8_t)(reg_ctx->ReadRegisterAsUnsigned(
                           (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid),
                           0) &
                       UINT8_MAX);
@@ -397,7 +394,7 @@ ValueObjectSP ABISysV_arm::GetReturnValueObjectImpl(
     }
   } else if (compiler_type.IsPointerType()) {
     uint32_t ptr =
-        thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
+        thread.GetRegisterContext()->ReadRegisterAsUnsigned(
             (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid), 0) &
         UINT32_MAX;
     value.GetScalar() = ptr;
@@ -415,7 +412,7 @@ ValueObjectSP ABISysV_arm::GetReturnValueObjectImpl(
             reg_ctx->GetSchemaOrEmpty()->FindByNumber(
                 eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + i);
         buffer_ptr[i] =
-            reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            reg_ctx->ReadRegisterAsUnsigned(
                 (reg_info ? reg_info->id : RegisterID::Invalid), 0) &
             UINT32_MAX;
       }
@@ -448,16 +445,15 @@ ValueObjectSP ABISysV_arm::GetReturnValueObjectImpl(
               reg_ctx->GetSchemaOrEmpty()->FindByNumber(
                   eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2);
           raw_value =
-              reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+              reg_ctx->ReadRegisterAsUnsigned(
                   (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid), 0) &
               UINT32_MAX;
-          raw_value |=
-              ((uint64_t)(reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
-                              (r1_reg_info ? r1_reg_info->id
-                                           : RegisterID::Invalid),
-                              0) &
-                          UINT32_MAX))
-              << 32;
+          raw_value |= ((uint64_t)(reg_ctx->ReadRegisterAsUnsigned(
+                                       (r1_reg_info ? r1_reg_info->id
+                                                    : RegisterID::Invalid),
+                                       0) &
+                                   UINT32_MAX))
+                       << 32;
           value.GetScalar() = *reinterpret_cast<double *>(&raw_value);
         }
         break;
@@ -479,7 +475,7 @@ ValueObjectSP ABISysV_arm::GetReturnValueObjectImpl(
         } else {
           uint32_t raw_value;
           raw_value =
-              reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+              reg_ctx->ReadRegisterAsUnsigned(
                   (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid), 0) &
               UINT32_MAX;
           value.GetScalar() = *reinterpret_cast<float *>(&raw_value);
@@ -559,7 +555,7 @@ ValueObjectSP ABISysV_arm::GetReturnValueObjectImpl(
     if (*byte_size <= 4) {
       RegisterValue r0_reg_value;
       uint32_t raw_value =
-          reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+          reg_ctx->ReadRegisterAsUnsigned(
               (r0_reg_info ? r0_reg_info->id : RegisterID::Invalid), 0) &
           UINT32_MAX;
       value.SetBytes(&raw_value, *byte_size);
@@ -673,26 +669,21 @@ Status ABISysV_arm::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
       if (num_bytes <= 4) {
         uint32_t raw_value = data.GetMaxU32(&offset, num_bytes);
 
-        if (!llvm::errorToBool(
-                reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                    (r0_info ? r0_info->id : RegisterID::Invalid), raw_value)))
+        if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                (r0_info ? r0_info->id : RegisterID::Invalid), raw_value)))
           set_it_simple = true;
       } else {
         uint32_t raw_value = data.GetMaxU32(&offset, 4);
 
-        if (!llvm::errorToBool(
-                reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                    (r0_info ? r0_info->id : RegisterID::Invalid),
-                    raw_value))) {
+        if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                (r0_info ? r0_info->id : RegisterID::Invalid), raw_value))) {
           const RegisterDescriptor *r1_info =
               reg_ctx->GetSchemaOrEmpty()->FindByNumber(
                   eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2);
           uint32_t raw_value = data.GetMaxU32(&offset, num_bytes - offset);
 
-          if (!llvm::errorToBool(
-                  reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                      (r1_info ? r1_info->id : RegisterID::Invalid),
-                      raw_value)))
+          if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                  (r1_info ? r1_info->id : RegisterID::Invalid), raw_value)))
             set_it_simple = true;
         }
       }

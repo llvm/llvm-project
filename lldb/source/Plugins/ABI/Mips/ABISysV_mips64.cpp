@@ -87,7 +87,7 @@ bool ABISysV_mips64::PrepareTrivialCall(Thread &thread, addr_t sp,
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + i);
     LLDB_LOGF(log, "About to write arg%zd (0x%" PRIx64 ") into %s", i + 1,
               args[i], reg_info->name.c_str());
-    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), args[i])))
       return false;
   }
@@ -120,28 +120,28 @@ bool ABISysV_mips64::PrepareTrivialCall(Thread &thread, addr_t sp,
    * such setting prevents automatic decrement of the PC.
    * This clears the bug 23659 for MIPS.
   */
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (r0_info ? r0_info->id : RegisterID::Invalid), (uint64_t)0)))
     return false;
 
   LLDB_LOGF(log, "Writing SP: 0x%" PRIx64, (uint64_t)sp);
 
   // Set "sp" to the requested value
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (sp_reg_info ? sp_reg_info->id : RegisterID::Invalid), sp)))
     return false;
 
   LLDB_LOGF(log, "Writing RA: 0x%" PRIx64, (uint64_t)return_addr);
 
   // Set "ra" to the return address
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (ra_reg_info ? ra_reg_info->id : RegisterID::Invalid), return_addr)))
     return false;
 
   LLDB_LOGF(log, "Writing PC: 0x%" PRIx64, (uint64_t)func_addr);
 
   // Set pc to the address of the called function.
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (pc_reg_info ? pc_reg_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
@@ -149,7 +149,7 @@ bool ABISysV_mips64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   // All callers of position independent functions must place the address of
   // the called function in t9 (r25)
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (r25_info ? r25_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
@@ -204,25 +204,19 @@ Status ABISysV_mips64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
         if (num_bytes <= 8) {
           uint64_t raw_value = data.GetMaxU64(&offset, num_bytes);
 
-          if (llvm::errorToBool(
-                  reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                      (r2_info ? r2_info->id : RegisterID::Invalid),
-                      raw_value)))
+          if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                  (r2_info ? r2_info->id : RegisterID::Invalid), raw_value)))
             error = Status::FromErrorString("failed to write register r2");
         } else {
           uint64_t raw_value = data.GetMaxU64(&offset, 8);
-          if (!llvm::errorToBool(
-                  reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                      (r2_info ? r2_info->id : RegisterID::Invalid),
-                      raw_value))) {
+          if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                  (r2_info ? r2_info->id : RegisterID::Invalid), raw_value))) {
             const RegisterDescriptor *r3_info =
                 reg_ctx->GetSchemaOrEmpty()->FindByName("r3", 0);
             raw_value = data.GetMaxU64(&offset, num_bytes - offset);
 
-            if (llvm::errorToBool(
-                    reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                        (r3_info ? r3_info->id : RegisterID::Invalid),
-                        raw_value)))
+            if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                    (r3_info ? r3_info->id : RegisterID::Invalid), raw_value)))
               error = Status::FromErrorString("failed to write register r3");
           } else
             error = Status::FromErrorString("failed to write register r2");
@@ -290,7 +284,7 @@ ValueObjectSP ABISysV_mips64::GetReturnValueObjectImpl(
       // Extract the register context so we can read arguments from registers
       // In MIPS register "r2" (v0) holds the integer function return values
 
-      uint64_t raw_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+      uint64_t raw_value = reg_ctx->ReadRegisterAsUnsigned(
           (r2_info ? r2_info->id : RegisterID::Invalid), 0);
 
       const bool is_signed = (type_flags & eTypeIsSigned) != 0;
@@ -334,7 +328,7 @@ ValueObjectSP ABISysV_mips64::GetReturnValueObjectImpl(
       if (type_flags & eTypeIsComplex) {
         // Don't handle complex yet.
       } else if (IsSoftFloat(fp_flag)) {
-        uint64_t raw_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+        uint64_t raw_value = reg_ctx->ReadRegisterAsUnsigned(
             (r2_info ? r2_info->id : RegisterID::Invalid), 0);
         switch (*byte_size) {
         case 4:
@@ -349,11 +343,11 @@ ValueObjectSP ABISysV_mips64::GetReturnValueObjectImpl(
           uint64_t result[2];
           if (target_byte_order == eByteOrderLittle) {
             result[0] = raw_value;
-            result[1] = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            result[1] = reg_ctx->ReadRegisterAsUnsigned(
                 (r3_info ? r3_info->id : RegisterID::Invalid), 0);
             value.GetScalar() = *((long double *)(result));
           } else {
-            result[0] = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+            result[0] = reg_ctx->ReadRegisterAsUnsigned(
                 (r3_info ? r3_info->id : RegisterID::Invalid), 0);
             result[1] = raw_value;
             value.GetScalar() = *((long double *)(result));
@@ -669,7 +663,7 @@ ValueObjectSP ABISysV_mips64::GetReturnValueObjectImpl(
 
     // Any structure/vector greater than 16 bytes in size is returned in
     // memory. The pointer to that memory is returned in r2.
-    uint64_t mem_address = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+    uint64_t mem_address = reg_ctx->ReadRegisterAsUnsigned(
         (reg_ctx->GetSchemaOrEmpty()->FindByName("r2", 0))->id, 0);
 
     // We have got the address. Create a memory object out of it

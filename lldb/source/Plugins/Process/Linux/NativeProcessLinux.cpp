@@ -1438,7 +1438,7 @@ NativeProcessLinux::Syscall(llvm::ArrayRef<uint64_t> args) {
     if (!reg)
       return llvm::createStringError("unknown syscall argument register");
     if (llvm::Error Err =
-            reg_ctx.RegisterContext::WriteRegisterFromUnsigned(reg->id, std::get<0>(zip))) {
+            reg_ctx.WriteRegisterFromUnsigned(reg->id, std::get<0>(zip))) {
       return std::move(Err);
     }
   }
@@ -1469,7 +1469,7 @@ NativeProcessLinux::Syscall(llvm::ArrayRef<uint64_t> args) {
       reg_ctx.GetSchema()->FindByNumber(eRegisterKindLLDB, syscall_data.Result);
   if (!result_reg)
     return llvm::createStringError("unknown syscall result register");
-  uint64_t result = reg_ctx.RegisterContext::ReadRegisterAsUnsigned(result_reg->id, -ESRCH);
+  uint64_t result = reg_ctx.ReadRegisterAsUnsigned(result_reg->id, -ESRCH);
 
   // Values larger than this are actually negative errno numbers.
   uint64_t errno_threshold =

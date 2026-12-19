@@ -141,7 +141,7 @@ bool ABISysV_x86_64::PrepareTrivialCall(Thread &thread, addr_t sp,
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + i);
     LLDB_LOGF(log, "About to write arg%" PRIu64 " (0x%" PRIx64 ") into %s",
               static_cast<uint64_t>(i + 1), args[i], reg_info->name.c_str());
-    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), args[i])))
       return false;
   }
@@ -178,7 +178,7 @@ bool ABISysV_x86_64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   LLDB_LOGF(log, "Writing SP: 0x%" PRIx64, (uint64_t)sp);
 
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (sp_reg_info ? sp_reg_info->id : RegisterID::Invalid), sp)))
     return false;
 
@@ -186,7 +186,7 @@ bool ABISysV_x86_64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   LLDB_LOGF(log, "Writing IP: 0x%" PRIx64, (uint64_t)func_addr);
 
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (pc_reg_info ? pc_reg_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
@@ -202,7 +202,7 @@ static bool ReadIntegerArgument(Scalar &scalar, unsigned int bit_width,
     return false; // Scalar can't hold large integer arguments
 
   if (current_argument_register < 6) {
-    scalar = thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
+    scalar = thread.GetRegisterContext()->ReadRegisterAsUnsigned(
         argument_register_ids[current_argument_register], 0);
     current_argument_register++;
     if (is_signed)
@@ -339,9 +339,8 @@ Status ABISysV_x86_64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
     if (num_bytes <= 8) {
       uint64_t raw_value = data.GetMaxU64(&offset, num_bytes);
 
-      if (!llvm::errorToBool(
-              reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                  (reg_info ? reg_info->id : RegisterID::Invalid), raw_value)))
+      if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+              (reg_info ? reg_info->id : RegisterID::Invalid), raw_value)))
         set_it_simple = true;
     } else {
       error = Status::FromErrorString(
@@ -423,9 +422,8 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
           llvm::expectedToOptional(return_compiler_type.GetByteSize(&thread));
       if (!byte_size)
         return return_valobj_sp;
-      uint64_t raw_value =
-          thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
-              (reg_ctx->GetSchemaOrEmpty()->FindByName("rax", 0))->id, 0);
+      uint64_t raw_value = thread.GetRegisterContext()->ReadRegisterAsUnsigned(
+          (reg_ctx->GetSchemaOrEmpty()->FindByName("rax", 0))->id, 0);
       const bool is_signed = (type_flags & eTypeIsSigned) != 0;
       switch (*byte_size) {
       default:
@@ -503,7 +501,7 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectSimple(
   } else if (type_flags & eTypeIsPointer) {
     RegisterID rax_id = reg_ctx->GetSchemaOrEmpty()->FindByName("rax", 0)->id;
     value.GetScalar() =
-        (uint64_t)thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(rax_id,
+        (uint64_t)thread.GetRegisterContext()->ReadRegisterAsUnsigned(rax_id,
                                                                       0);
     value.SetValueType(Value::ValueType::Scalar);
     return_valobj_sp = ValueObjectConstResult::Create(
@@ -881,7 +879,7 @@ ValueObjectSP ABISysV_x86_64::GetReturnValueObjectImpl(
       RegisterID rax_id =
           reg_ctx_sp->GetSchemaOrEmpty()->FindByName("rax", 0)->id;
       lldb::addr_t storage_addr =
-          (uint64_t)thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(rax_id,
+          (uint64_t)thread.GetRegisterContext()->ReadRegisterAsUnsigned(rax_id,
                                                                         0);
       return_valobj_sp = ValueObjectMemory::Create(
           &thread, "", Address(storage_addr), return_compiler_type);

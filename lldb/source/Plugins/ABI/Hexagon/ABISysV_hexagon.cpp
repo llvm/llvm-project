@@ -181,7 +181,7 @@ bool ABISysV_hexagon::PrepareTrivialCall(
     // get the parameter as a u32
     uint32_t param = (uint32_t)args[i].value;
     // write argument into register
-    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
             reg_ctx->GetSchemaOrEmpty()->FindIDByNumber(eRegisterKindDWARF, i),
             param)))
       return false;
@@ -208,9 +208,9 @@ bool ABISysV_hexagon::PrepareTrivialCall(
   }
 
   // update registers with current function call state
-  llvm::consumeError(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(pc_reg, pc));
-  llvm::consumeError(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(ra_reg, ra));
-  llvm::consumeError(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(sp_reg, sp));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(pc_reg, pc));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(ra_reg, ra));
+  llvm::consumeError(reg_ctx->WriteRegisterFromUnsigned(sp_reg, sp));
 
 #if HEX_ABI_DEBUG
   // quick and dirty stack dumper for debugging

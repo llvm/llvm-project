@@ -134,12 +134,9 @@ TEST(NativeRegisterContextTest, ValueAccessUsesIDsAndPropagatesErrors) {
   // Neither a presentation index nor an external number is a logical ID.
   EXPECT_THAT_EXPECTED(context.ReadRegister(RegisterID{0}), Failed());
   EXPECT_THAT_EXPECTED(context.ReadRegister(RegisterID{42}), Failed());
-  EXPECT_THAT_ERROR(
-      context.RegisterContext::WriteRegisterFromUnsigned(RegisterID{500}, 1),
-      Failed());
-  EXPECT_EQ(
-      context.RegisterContext::ReadRegisterAsUnsigned(RegisterID{500}, 123),
-      123u);
+  EXPECT_THAT_ERROR(context.WriteRegisterFromUnsigned(RegisterID{500}, 1),
+                    Failed());
+  EXPECT_EQ(context.ReadRegisterAsUnsigned(RegisterID{500}, 123), 123u);
   EXPECT_EQ(context.GetSP(), 0xaaaaaaaaaaaaaaaaULL);
   EXPECT_EQ(context.GetExpeditedRegisters(ExpeditedRegs::Minimal),
             (std::vector<RegisterID>{RegisterID{90}}));
@@ -148,8 +145,7 @@ TEST(NativeRegisterContextTest, ValueAccessUsesIDsAndPropagatesErrors) {
 
   ASSERT_THAT_ERROR(context.SetSP(0x12345678).ToError(), Succeeded());
   EXPECT_EQ(context.GetSP(), 0x12345678u);
-  EXPECT_EQ(context.RegisterContext::ReadRegisterAsUnsigned(RegisterID{90}, 0),
-            0x12345678u);
+  EXPECT_EQ(context.ReadRegisterAsUnsigned(RegisterID{90}, 0), 0x12345678u);
 
   context.bytes.resize(2);
   EXPECT_THAT_EXPECTED(context.ReadRegister(RegisterID{90}), Failed());

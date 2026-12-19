@@ -69,11 +69,10 @@ static Status PushToLinuxGuardedControlStack(addr_t return_addr,
   if (!gcs_features_enabled_info)
     return err;
 
-  uint64_t gcs_features_enabled =
-      reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
-          (gcs_features_enabled_info ? gcs_features_enabled_info->id
-                                     : RegisterID::Invalid),
-          LLDB_INVALID_ADDRESS);
+  uint64_t gcs_features_enabled = reg_ctx->ReadRegisterAsUnsigned(
+      (gcs_features_enabled_info ? gcs_features_enabled_info->id
+                                 : RegisterID::Invalid),
+      LLDB_INVALID_ADDRESS);
   if (gcs_features_enabled == LLDB_INVALID_ADDRESS)
     return Status("Could not read GCS features enabled register.");
 
@@ -87,7 +86,7 @@ static Status PushToLinuxGuardedControlStack(addr_t return_addr,
   if (!gcspr_el0_info)
     return Status("Could not get register info for gcspr_el0.");
 
-  uint64_t gcspr_el0 = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+  uint64_t gcspr_el0 = reg_ctx->ReadRegisterAsUnsigned(
       (gcspr_el0_info ? gcspr_el0_info->id : RegisterID::Invalid),
       LLDB_INVALID_ADDRESS);
   if (gcspr_el0 == LLDB_INVALID_ADDRESS)
@@ -95,7 +94,7 @@ static Status PushToLinuxGuardedControlStack(addr_t return_addr,
 
   // A link register entry on the GCS is 8 bytes.
   gcspr_el0 -= 8;
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (gcspr_el0_info ? gcspr_el0_info->id : RegisterID::Invalid),
           gcspr_el0)))
     return Status(
@@ -164,13 +163,13 @@ bool ABISysV_arm64::PrepareTrivialCall(Thread &thread, addr_t sp,
                                                   LLDB_REGNUM_GENERIC_ARG1 + i);
     LLDB_LOGF(log, "About to write arg%d (0x%" PRIx64 ") into %s",
               static_cast<int>(i + 1), args[i], reg_info->name.c_str());
-    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), args[i])))
       return false;
   }
 
   // Set "lr" to the return address
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
                                                      LLDB_REGNUM_GENERIC_RA))
               ->id,
@@ -178,7 +177,7 @@ bool ABISysV_arm64::PrepareTrivialCall(Thread &thread, addr_t sp,
     return false;
 
   // Set "sp" to the requested value
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
                                                      LLDB_REGNUM_GENERIC_SP))
               ->id,
@@ -186,7 +185,7 @@ bool ABISysV_arm64::PrepareTrivialCall(Thread &thread, addr_t sp,
     return false;
 
   // Set "pc" to the address requested
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (reg_ctx->GetSchemaOrEmpty()->FindByNumber(eRegisterKindGeneric,
                                                      LLDB_REGNUM_GENERIC_PC))
               ->id,
@@ -330,27 +329,23 @@ Status ABISysV_arm64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
           if (byte_size <= 8) {
             uint64_t raw_value = data.GetMaxU64(&offset, byte_size);
 
-            if (llvm::errorToBool(
-                    reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                        (x0_info ? x0_info->id : RegisterID::Invalid),
-                        raw_value)))
+            if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                    (x0_info ? x0_info->id : RegisterID::Invalid), raw_value)))
               error = Status::FromErrorString("failed to write register x0");
           } else {
             uint64_t raw_value = data.GetMaxU64(&offset, 8);
 
-            if (!llvm::errorToBool(
-                    reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                        (x0_info ? x0_info->id : RegisterID::Invalid),
-                        raw_value))) {
+            if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                    (x0_info ? x0_info->id : RegisterID::Invalid),
+                    raw_value))) {
               const RegisterDescriptor *x1_info =
                   reg_ctx->GetSchemaOrEmpty()->FindByNumber(
                       eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG2);
               raw_value = data.GetMaxU64(&offset, byte_size - offset);
 
-              if (llvm::errorToBool(
-                      reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                          (x1_info ? x1_info->id : RegisterID::Invalid),
-                          raw_value)))
+              if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                      (x1_info ? x1_info->id : RegisterID::Invalid),
+                      raw_value)))
                 error = Status::FromErrorString("failed to write register x1");
             }
           }
@@ -636,10 +631,8 @@ static bool LoadValueFromConsecutiveGPRRegisters(
       ++NGRN;
     }
 
-    const lldb::addr_t value_addr =
-        reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
-            (reg_info ? reg_info->id : RegisterID::Invalid),
-            LLDB_INVALID_ADDRESS);
+    const lldb::addr_t value_addr = reg_ctx->ReadRegisterAsUnsigned(
+        (reg_info ? reg_info->id : RegisterID::Invalid), LLDB_INVALID_ADDRESS);
 
     if (value_addr == LLDB_INVALID_ADDRESS)
       return false;
@@ -691,9 +684,8 @@ ValueObjectSP ABISysV_arm64::GetReturnValueObjectImpl(
             eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1);
         if (x0_reg_info) {
           uint64_t raw_value =
-              thread.GetRegisterContext()
-                  ->RegisterContext::ReadRegisterAsUnsigned(
-                      (x0_reg_info ? x0_reg_info->id : RegisterID::Invalid), 0);
+              thread.GetRegisterContext()->ReadRegisterAsUnsigned(
+                  (x0_reg_info ? x0_reg_info->id : RegisterID::Invalid), 0);
           const bool is_signed = (type_flags & eTypeIsSigned) != 0;
           switch (*byte_size) {
           default:
@@ -890,7 +882,7 @@ static lldb::addr_t ReadLinuxProcessAddressMask(lldb::ProcessSP process_sp,
       const RegisterDescriptor *reg_info =
           reg_ctx_sp->GetSchemaOrEmpty()->FindByName(reg_name, 0);
       if (reg_info) {
-        lldb::addr_t mask_reg_val = reg_ctx_sp->RegisterContext::ReadRegisterAsUnsigned(
+        lldb::addr_t mask_reg_val = reg_ctx_sp->ReadRegisterAsUnsigned(
             reg_info->id, LLDB_INVALID_ADDRESS);
         if (mask_reg_val != LLDB_INVALID_ADDRESS)
           address_mask |= mask_reg_val;
@@ -921,7 +913,7 @@ static lldb::addr_t ReadOpenBSDProcessAddressMask(lldb::ProcessSP process_sp,
   if (!reg_info)
     return 0;
 
-  return reg_ctx_sp->RegisterContext::ReadRegisterAsUnsigned(reg_info->id,
+  return reg_ctx_sp->ReadRegisterAsUnsigned(reg_info->id,
                                             LLDB_INVALID_ADDRESS_MASK);
 }
 
@@ -999,7 +991,7 @@ ABISysV_arm64::GetMemoryPermissions(lldb_private::ThreadRegisterContext &reg_ctx
   if (!por_el0_info)
     return std::nullopt;
 
-  uint64_t por_el0_value = reg_ctx.RegisterContext::ReadRegisterAsUnsigned(
+  uint64_t por_el0_value = reg_ctx.ReadRegisterAsUnsigned(
       (por_el0_info ? por_el0_info->id : RegisterID::Invalid),
       LLDB_INVALID_ADDRESS);
   if (por_el0_value == LLDB_INVALID_ADDRESS)

@@ -111,13 +111,13 @@ bool ABIMacOSX_i386::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   // %esp is set to the actual stack value.
 
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(sp_reg_num, sp)))
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(sp_reg_num, sp)))
     return false;
 
   // %eip is set to the address of the called function.
 
   if (llvm::errorToBool(
-          reg_ctx->RegisterContext::WriteRegisterFromUnsigned(pc_reg_num, func_addr)))
+          reg_ctx->WriteRegisterFromUnsigned(pc_reg_num, func_addr)))
     return false;
 
   return true;
@@ -221,26 +221,20 @@ Status ABIMacOSX_i386::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
       if (num_bytes <= 4) {
         uint32_t raw_value = data.GetMaxU32(&offset, num_bytes);
 
-        if (!llvm::errorToBool(
-                reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                    (eax_info ? eax_info->id : RegisterID::Invalid),
-                    raw_value)))
+        if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                (eax_info ? eax_info->id : RegisterID::Invalid), raw_value)))
           set_it_simple = true;
       } else {
         uint32_t raw_value = data.GetMaxU32(&offset, 4);
 
-        if (!llvm::errorToBool(
-                reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                    (eax_info ? eax_info->id : RegisterID::Invalid),
-                    raw_value))) {
+        if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                (eax_info ? eax_info->id : RegisterID::Invalid), raw_value))) {
           const RegisterDescriptor *edx_info =
               reg_ctx->GetSchemaOrEmpty()->FindByName("edx", 0);
           uint32_t raw_value = data.GetMaxU32(&offset, num_bytes - offset);
 
-          if (!llvm::errorToBool(
-                  reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                      (edx_info ? edx_info->id : RegisterID::Invalid),
-                      raw_value)))
+          if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+                  (edx_info ? edx_info->id : RegisterID::Invalid), raw_value)))
             set_it_simple = true;
         }
       }
@@ -293,10 +287,10 @@ ABIMacOSX_i386::GetReturnValueObjectImpl(Thread &thread,
     case 64:
       uint64_t raw_value;
       raw_value =
-          thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+          thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
           0xffffffff;
       raw_value |=
-          (thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(edx_id, 0) &
+          (thread.GetRegisterContext()->ReadRegisterAsUnsigned(edx_id, 0) &
            0xffffffff)
           << 32;
       if (is_signed)
@@ -307,38 +301,38 @@ ABIMacOSX_i386::GetReturnValueObjectImpl(Thread &thread,
     case 32:
       if (is_signed)
         value.GetScalar() = (int32_t)(
-            thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+            thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
             0xffffffff);
       else
         value.GetScalar() = (uint32_t)(
-            thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+            thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
             0xffffffff);
       break;
     case 16:
       if (is_signed)
         value.GetScalar() = (int16_t)(
-            thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+            thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
             0xffff);
       else
         value.GetScalar() = (uint16_t)(
-            thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+            thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
             0xffff);
       break;
     case 8:
       if (is_signed)
         value.GetScalar() = (int8_t)(
-            thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+            thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
             0xff);
       else
         value.GetScalar() = (uint8_t)(
-            thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+            thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
             0xff);
       break;
     }
   } else if (compiler_type.IsPointerType()) {
     RegisterID eax_id = reg_ctx->GetSchemaOrEmpty()->FindByName("eax", 0)->id;
     uint32_t ptr =
-        thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(eax_id, 0) &
+        thread.GetRegisterContext()->ReadRegisterAsUnsigned(eax_id, 0) &
         0xffffffff;
     value.GetScalar() = ptr;
   } else {

@@ -115,7 +115,7 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1 + i);
     LLDB_LOGF(log, "About to write arg%" PRIu64 " (0x%" PRIx64 ") into %s",
               static_cast<uint64_t>(i + 1), args[i], reg_info->name.c_str());
-    if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+    if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
             (reg_info ? reg_info->id : RegisterID::Invalid), args[i])))
       return false;
   }
@@ -156,18 +156,18 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   // Write the return address to link register.
   LLDB_LOGF(log, "Writing LR: 0x%" PRIx64, (uint64_t)return_addr);
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (lr_reg_info ? lr_reg_info->id : RegisterID::Invalid), return_addr)))
     return false;
 
   // Write target address to %r12 register.
   LLDB_LOGF(log, "Writing R12: 0x%" PRIx64, (uint64_t)func_addr);
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (r12_reg_info ? r12_reg_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
   // Read TOC pointer value.
-  reg_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+  reg_value = reg_ctx->ReadRegisterAsUnsigned(
       (r2_reg_info ? r2_reg_info->id : RegisterID::Invalid), 0);
 
   // Write TOC pointer onto the stack.
@@ -184,7 +184,7 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
     return false;
 
   // Read the current SP value.
-  reg_value = reg_ctx->RegisterContext::ReadRegisterAsUnsigned(
+  reg_value = reg_ctx->ReadRegisterAsUnsigned(
       (sp_reg_info ? sp_reg_info->id : RegisterID::Invalid), 0);
 
   // Save current SP onto the stack.
@@ -196,7 +196,7 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
   // %r1 is set to the actual stack value.
   LLDB_LOGF(log, "Writing SP: 0x%" PRIx64, (uint64_t)sp);
 
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (sp_reg_info ? sp_reg_info->id : RegisterID::Invalid), sp)))
     return false;
 
@@ -204,7 +204,7 @@ bool ABISysV_ppc64::PrepareTrivialCall(Thread &thread, addr_t sp,
 
   LLDB_LOGF(log, "Writing IP: 0x%" PRIx64, (uint64_t)func_addr);
 
-  if (llvm::errorToBool(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
+  if (llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
           (pc_reg_info ? pc_reg_info->id : RegisterID::Invalid), func_addr)))
     return false;
 
@@ -220,9 +220,8 @@ static bool ReadIntegerArgument(Scalar &scalar, unsigned int bit_width,
     return false; // Scalar can't hold large integer arguments
 
   if (current_argument_register < 6) {
-    scalar =
-        thread.GetRegisterContext()->RegisterContext::ReadRegisterAsUnsigned(
-            argument_register_ids[current_argument_register], 0);
+    scalar = thread.GetRegisterContext()->ReadRegisterAsUnsigned(
+        argument_register_ids[current_argument_register], 0);
     current_argument_register++;
     if (is_signed)
       scalar.SignExtend(bit_width);
@@ -345,9 +344,8 @@ Status ABISysV_ppc64::SetReturnValueObject(lldb::StackFrameSP &frame_sp,
     if (num_bytes <= 8) {
       uint64_t raw_value = data.GetMaxU64(&offset, num_bytes);
 
-      if (!llvm::errorToBool(
-              reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-                  (reg_info ? reg_info->id : RegisterID::Invalid), raw_value)))
+      if (!llvm::errorToBool(reg_ctx->WriteRegisterFromUnsigned(
+              (reg_info ? reg_info->id : RegisterID::Invalid), raw_value)))
         set_it_simple = true;
     } else {
       error = Status::FromErrorString(

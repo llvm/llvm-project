@@ -136,8 +136,7 @@ Status TargetThreadWindows::DoResume() {
     auto reg_ctx = GetRegisterContext();
     const RegisterID flags_id = reg_ctx->GetSchemaOrEmpty()->FindIDByNumber(
         eRegisterKindGeneric, LLDB_REGNUM_GENERIC_FLAGS);
-    uint64_t flags_value =
-        reg_ctx->RegisterContext::ReadRegisterAsUnsigned(flags_id, 0);
+    uint64_t flags_value = reg_ctx->ReadRegisterAsUnsigned(flags_id, 0);
     ProcessSP process = GetProcess();
     const ArchSpec &arch = process->GetTarget().GetArchitecture();
     switch (arch.GetMachine()) {
@@ -154,8 +153,8 @@ Status TargetThreadWindows::DoResume() {
       LLDB_LOG(log, "single stepping unsupported on this architecture");
       break;
     }
-    llvm::consumeError(reg_ctx->RegisterContext::WriteRegisterFromUnsigned(
-        flags_id, flags_value));
+    llvm::consumeError(
+        reg_ctx->WriteRegisterFromUnsigned(flags_id, flags_value));
   }
 
   if (resume_state == eStateStepping || resume_state == eStateRunning) {
