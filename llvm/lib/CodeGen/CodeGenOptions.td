@@ -115,6 +115,11 @@ defm : BoolField<"profile-unknown-in-special-section", "false",
   "In profiling mode like sampleFDO, if a function doesn't have profile, we cannot tell the function is cold for sure because it may be a function newly added without ever being sampled. "
   "With the flag enabled, compiler can put such profile unknown functions into a special section, so runtime system can choose to handle it in a different way than .text section, to save RAM for example">;
 
+// CriticalAntiDepBreaker.cpp
+// Overrides TargetSubtargetInfo::avoidLoadRedefsWhenBreakingAntiDeps().
+defm : OptionalBoolField<"critical-antidep-avoid-load-redefs",
+  "Avoid renaming into registers that a later load redefines">;
+
 // DFAPacketizer.cpp
 defm : OptionalValueField<"dfa-instr-limit", "unsigned",
   "If present, stops packetizing after N instructions">;

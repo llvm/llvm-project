@@ -306,6 +306,10 @@ public:
     return CriticalPathRCs.clear();
   }
 
+  /// For use with ANTIDEP_CRITICAL: avoid renaming into a register that a later
+  /// load redefines. True by default for in-order processors.
+  virtual bool avoidLoadRedefsWhenBreakingAntiDeps() const;
+
   // Provide an ordered list of schedule DAG mutations for the post-RA
   // scheduler.
   virtual void getPostRAMutations(
