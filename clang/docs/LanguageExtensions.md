@@ -3527,6 +3527,46 @@ counter's true frequency will need to be provided by the user.
 
 Query for this feature with `__has_builtin(__builtin_readsteadycounter)`.
 
+### `__builtin_is_debugging_enabled`
+
+`__builtin_is_debugging_enabled` reports whether debugging is enabled for the
+current execution context, as defined by the target.
+
+**Syntax**:
+
+```c++
+bool __builtin_is_debugging_enabled();
+```
+
+**Example of Use**:
+
+```c++
+bool debugging() {
+#if __has_builtin(__builtin_is_debugging_enabled)
+  return __builtin_is_debugging_enabled();
+#else
+  return library_provided_fallback();
+#endif
+}
+```
+
+**Description**:
+
+The `__builtin_is_debugging_enabled()` builtin returns whether debugging is
+enabled at the point of the call. The result may differ between calls. This
+builtin takes no arguments, produces a `bool` result, and is not a constant
+expression. It is lowered to the
+[`llvm.is.debugging.enabled`](https://llvm.org/docs/LangRef.html#llvm-is-debugging-enabled)
+intrinsic.
+
+The builtin queries microarchitectural state. It does not detect whether
+debugging is enabled by other means, including those that depend on the
+operating system or runtime libraries. Any such fallback is up to the user.
+
+Check whether the builtin is available for the current compilation target with
+`__has_builtin(__builtin_is_debugging_enabled)`. Calling it on an unsupported
+target is a compile-time error.
+
 ### `__builtin_cpu_supports`
 
 **Syntax**:
