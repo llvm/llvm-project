@@ -839,6 +839,22 @@ func.func @subview_bad_offset_3(%arg0: memref<16x16xf32>) {
 
 // -----
 
+func.func @invalid_memref_cast_strided_to_identity_contradiction(%arg0 : memref<4x16xf32, strided<[32, 1]>>) {
+  // expected-error@+1 {{operand type 'memref<4x16xf32, strided<[32, 1]>>' and result type 'memref<4x?xf32>' are cast incompatible}}
+  %0 = memref.cast %arg0 : memref<4x16xf32, strided<[32, 1]>> to memref<4x?xf32>
+  return
+}
+
+// -----
+
+func.func @invalid_memref_cast_identity_to_strided_contradiction(%arg0 : memref<4x?xf32>) {
+  // expected-error@+1 {{operand type 'memref<4x?xf32>' and result type 'memref<4x16xf32, strided<[32, 1]>>' are cast incompatible}}
+  %0 = memref.cast %arg0 : memref<4x?xf32> to memref<4x16xf32, strided<[32, 1]>>
+  return
+}
+
+// -----
+
 func.func @invalid_memref_cast(%arg0 : memref<12x4x16xf32, strided<[64, 16, 1], offset: 0>>) {
   // expected-error@+1{{operand type 'memref<12x4x16xf32, strided<[64, 16, 1]>>' and result type 'memref<12x4x16xf32, strided<[128, 32, 2]>>' are cast incompatible}}
   %0 = memref.cast %arg0 : memref<12x4x16xf32, strided<[64, 16, 1], offset: 0>> to memref<12x4x16xf32, strided<[128, 32, 2], offset: 0>>
