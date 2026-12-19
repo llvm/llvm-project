@@ -40,6 +40,28 @@ void DataChecker::Leave(const parser::DataImpliedDo &x) {
   exprAnalyzer_.RemoveImpliedDo(name.source);
 }
 
+// The initial image needs the object's size, unknown with automatic components.
+static bool HasAutomaticDirectComponent(const Symbol &symbol) {
+  if (IsPointer(symbol)) {
+    return false;
+  }
+  if (const DeclTypeSpec *type{symbol.GetType()}) {
+    if (const DerivedTypeSpec *derived{type->AsDerived()}) {
+      DirectComponentIterator directs{*derived};
+      return std::any_of(directs.begin(), directs.end(),
+          [](const Symbol &component) { return IsAutomatic(component); });
+    }
+  }
+  return false;
+}
+
+static void SayAutomaticDirectComponentTodo(
+    SemanticsContext &context, parser::CharBlock source, const Symbol &symbol) {
+  context.Say(source,
+      "DATA statement initialization of '%s', which has a component whose size depends on a length type parameter"_todo_en_US,
+      symbol.name());
+}
+
 // DataVarChecker applies static checks once to each variable that appears
 // in a data-stmt-set.  These checks are independent of the values that
 // correspond to the variables.
@@ -81,6 +103,10 @@ public:
       context_.Say(source_,
           "%s '%s' must not be initialized in a DATA statement"_err_en_US,
           whyNot, symbol.name());
+      return false;
+    }
+    if (isFirstSymbol && HasAutomaticDirectComponent(symbol)) {
+      SayAutomaticDirectComponentTodo(context_, source_, symbol);
       return false;
     }
     if (IsProcedurePointer(symbol)) {
@@ -273,6 +299,9 @@ void DataChecker::Leave(const parser::EntityDecl &decl) {
         exprAnalyzer_.context().Say(std::get<parser::Name>(decl.t).source,
             "Procedure '%s' may not have a DATA-style initializer"_err_en_US,
             name->name());
+      } else if (HasAutomaticDirectComponent(*name)) {
+        SayAutomaticDirectComponentTodo(exprAnalyzer_.context(),
+            std::get<parser::Name>(decl.t).source, *name);
       } else {
         AccumulateDataInitializations(inits_, exprAnalyzer_, *name, *list);
       }
