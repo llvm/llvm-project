@@ -49,7 +49,7 @@ define void @memset_pattern_i128_constlen_mainloop_and_residual_taken(ptr align 
 ; DEFAULT-NEXT:    br label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY:%.*]]
 ; DEFAULT:       memset.pattern-expansion-main-body:
 ; DEFAULT-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP2:%.*]], [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
-; DEFAULT-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [256 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
+; DEFAULT-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [16 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
 ; DEFAULT-NEXT:    store <64 x i32> bitcast (<16 x i128> splat (i128 -113427455635030943652277463699152839203) to <64 x i32>), ptr [[TMP1]], align 16
 ; DEFAULT-NEXT:    [[TMP2]] = add i64 [[LOOP_INDEX]], 16
 ; DEFAULT-NEXT:    [[TMP3:%.*]] = icmp ult i64 [[TMP2]], 16
@@ -69,7 +69,7 @@ define void @memset_pattern_i128_constlen_mainloop_and_residual_taken(ptr align 
 ; UNROLL2-NEXT:    br label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY:%.*]]
 ; UNROLL2:       memset.pattern-expansion-main-body:
 ; UNROLL2-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP2:%.*]], [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
-; UNROLL2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [32 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
+; UNROLL2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [16 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
 ; UNROLL2-NEXT:    store <8 x i32> bitcast (<2 x i128> splat (i128 -113427455635030943652277463699152839203) to <8 x i32>), ptr [[TMP1]], align 16
 ; UNROLL2-NEXT:    [[TMP2]] = add i64 [[LOOP_INDEX]], 2
 ; UNROLL2-NEXT:    [[TMP3:%.*]] = icmp ult i64 [[TMP2]], 18
@@ -129,7 +129,7 @@ define void @memset_pattern_i128_len16(ptr align 16 %a) {
 ; DEFAULT-NEXT:    br label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY:%.*]]
 ; DEFAULT:       memset.pattern-expansion-main-body:
 ; DEFAULT-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP2:%.*]], [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
-; DEFAULT-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [256 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
+; DEFAULT-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [16 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
 ; DEFAULT-NEXT:    store <64 x i32> bitcast (<16 x i128> splat (i128 -113427455635030943652277463699152839203) to <64 x i32>), ptr [[TMP1]], align 16
 ; DEFAULT-NEXT:    [[TMP2]] = add i64 [[LOOP_INDEX]], 16
 ; DEFAULT-NEXT:    [[TMP3:%.*]] = icmp ult i64 [[TMP2]], 16
@@ -141,7 +141,7 @@ define void @memset_pattern_i128_len16(ptr align 16 %a) {
 ; UNROLL2-NEXT:    br label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY:%.*]]
 ; UNROLL2:       memset.pattern-expansion-main-body:
 ; UNROLL2-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP2:%.*]], [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
-; UNROLL2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [32 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
+; UNROLL2-NEXT:    [[TMP1:%.*]] = getelementptr inbounds [16 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
 ; UNROLL2-NEXT:    store <8 x i32> bitcast (<2 x i128> splat (i128 -113427455635030943652277463699152839203) to <8 x i32>), ptr [[TMP1]], align 16
 ; UNROLL2-NEXT:    [[TMP2]] = add i64 [[LOOP_INDEX]], 2
 ; UNROLL2-NEXT:    [[TMP3:%.*]] = icmp ult i64 [[TMP2]], 16
@@ -198,7 +198,7 @@ define void @memset_pattern_i32_dynlen(ptr align 16 %a, i64 %len) {
 ; CHECK-NEXT:    br i1 [[TMP3]], label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY:%.*]], label [[MEMSET_PATTERN_EXPANSION_RESIDUAL_COND:%.*]]
 ; CHECK:       memset.pattern-expansion-main-body:
 ; CHECK-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP5:%.*]], [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [16 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
 ; CHECK-NEXT:    store <4 x i32> splat (i32 -1430532899), ptr [[TMP4]], align 16
 ; CHECK-NEXT:    [[TMP5]] = add i64 [[LOOP_INDEX]], 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = icmp ult i64 [[TMP5]], [[TMP2]]
@@ -231,7 +231,7 @@ define void @memset_pattern_i32_dynval_dynlen(ptr align 16 %a, i32 %val, i64 %le
 ; CHECK-NEXT:    br i1 [[TMP3]], label [[MEMSET_PATTERN_EXPANSION_MAIN_BODY:%.*]], label [[MEMSET_PATTERN_EXPANSION_RESIDUAL_COND:%.*]]
 ; CHECK:       memset.pattern-expansion-main-body:
 ; CHECK-NEXT:    [[LOOP_INDEX:%.*]] = phi i64 [ 0, [[TMP0:%.*]] ], [ [[TMP5:%.*]], [[MEMSET_PATTERN_EXPANSION_MAIN_BODY]] ]
-; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [16 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
+; CHECK-NEXT:    [[TMP4:%.*]] = getelementptr inbounds [4 x i8], ptr [[A:%.*]], i64 [[LOOP_INDEX]]
 ; CHECK-NEXT:    store <4 x i32> [[SETVALUE_SPLAT_SPLAT]], ptr [[TMP4]], align 16
 ; CHECK-NEXT:    [[TMP5]] = add i64 [[LOOP_INDEX]], 4
 ; CHECK-NEXT:    [[TMP6:%.*]] = icmp ult i64 [[TMP5]], [[TMP2]]
