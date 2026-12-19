@@ -154,6 +154,12 @@ private:
   llvm::Expected<VTableInfoEntry> GetVTableInfoEntry(ValueObject &in_value,
                                                      bool check_type);
 
+  /// Read the vtable pointer out of \a in_value, with any target-specific
+  /// address fixups applied. Shared by the symbol-based and RTTI-based
+  /// dynamic type resolution paths.
+  llvm::Expected<lldb::addr_t> GetVTablePointer(ValueObject &in_value,
+                                                bool check_type);
+
   using VTableInfoMap = std::map<Address, VTableInfoEntry>;
   Guarded<VTableInfoMap, std::mutex> m_vtable_info_map;
 };
