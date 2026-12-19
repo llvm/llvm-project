@@ -3767,6 +3767,33 @@ static bool isShiftedMask(uint64_t Mask, EVT VT) {
   return isShiftedMask_64(Mask);
 }
 
+static bool trySelectMOVKFromOrAndImm(SDNode *N, SelectionDAG *CurDAG) {
+  EVT VT = N->getValueType(0);
+  if (VT != MVT::i32 && VT != MVT::i64)
+    return false;
+
+  uint64_t OrImm, AndImm;
+  SDValue And = N->getOperand(0);
+  if (!isOpcWithIntImmediate(N, ISD::OR, OrImm) || !And.hasOneUse() ||
+      !isOpcWithIntImmediate(And.getNode(), ISD::AND, AndImm))
+    return false;
+
+  // Bits cleared by the AND or set by the OR are independent of the input.
+  uint64_t ReplacedBits =
+      (~AndImm & maskTrailingOnes<uint64_t>(VT.getSizeInBits())) | OrImm;
+  unsigned Shift, Width;
+  if (!isShiftedMask_64(ReplacedBits, Shift, Width) || Width != 16 ||
+      Shift % 16 != 0)
+    return false;
+
+  SDLoc DL(N);
+  unsigned Opc = VT == MVT::i32 ? AArch64::MOVKWi : AArch64::MOVKXi;
+  CurDAG->SelectNodeTo(N, Opc, VT, And.getOperand(0),
+                       CurDAG->getTargetConstant(OrImm >> Shift, DL, MVT::i32),
+                       CurDAG->getTargetConstant(Shift, DL, MVT::i32));
+  return true;
+}
+
 // Generate a BFI/BFXIL from 'or (and X, MaskImm), OrImm' iff the value being
 // inserted only sets known zero bits.
 static bool tryBitfieldInsertOpFromOrAndImm(SDNode *N, SelectionDAG *CurDAG) {
@@ -4218,6 +4245,9 @@ bool AArch64DAGToDAGISel::tryBitfieldInsertOp(SDNode *N) {
     CurDAG->SelectNodeTo(N, TargetOpcode::IMPLICIT_DEF, N->getValueType(0));
     return true;
   }
+
+  if (trySelectMOVKFromOrAndImm(N, CurDAG))
+    return true;
 
   if (tryBitfieldInsertOpFromOr(N, NUsefulBits, CurDAG))
     return true;
