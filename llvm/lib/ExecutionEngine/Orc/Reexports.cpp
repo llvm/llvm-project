@@ -368,8 +368,15 @@ Error ReexportsGenerator::tryToGenerate(LookupState &LS, LookupKind K,
   assert(&JD != &SourceJD && "Cannot re-export from the same dylib");
 
   // Use lookupFlags to find the subset of symbols that match our lookup.
+  // Symbols are looked up weakly: we should only generate definitions for
+  // symbols that SourceJD defines, and leave any others for the rest of the
+  // search order.
+  SymbolLookupSet SourceLookupSet;
+  for (auto &[Name, SymLookupFlags] : LookupSet)
+    SourceLookupSet.add(Name, SymbolLookupFlags::WeaklyReferencedSymbol);
+
   auto Flags = JD.getExecutionSession().lookupFlags(
-      K, {{&SourceJD, JDLookupFlags}}, LookupSet);
+      K, {{&SourceJD, JDLookupFlags}}, std::move(SourceLookupSet));
   if (!Flags)
     return Flags.takeError();
 

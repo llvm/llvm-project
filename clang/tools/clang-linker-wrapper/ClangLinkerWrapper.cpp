@@ -1127,14 +1127,12 @@ bundleLinkedOutput(ArrayRef<OffloadingImage> Images, const ArgList &Args,
 static Error checkEmbedVirtualArch(ArrayRef<OffloadFile> Input) {
   for (const OffloadFile &File : Input) {
     const OffloadBinary &Image = *File.getBinary();
-    // getString() can't tell a missing entry from an empty value.
-    auto Entry = llvm::find_if(Image.strings(), [](const auto &KeyAndValue) {
-      return KeyAndValue.first == "embed-virtual-arch";
-    });
-    if (Entry == Image.strings().end() || Entry->second == "0" ||
-        Entry->second == "1")
+    if (!Image.hasString("embed-virtual-arch"))
       continue;
-    std::string Msg = ("invalid 'embed-virtual-arch' value '" + Entry->second +
+    StringRef Embed = Image.getString("embed-virtual-arch");
+    if (Embed == "0" || Embed == "1")
+      continue;
+    std::string Msg = ("invalid 'embed-virtual-arch' value '" + Embed +
                        "' in a device image for '" + Image.getArch() + "'")
                           .str();
     if (StringRef Code = Image.getString("code"); !Code.empty())
@@ -1177,12 +1175,10 @@ DerivedArgList getLinkerArgs(ArrayRef<OffloadFile> Input,
     if (Image.getArch() == "generic")
       continue;
     ++NumNonGenericImages;
-    // checkEmbedVirtualArch() already rejected an empty value, so an empty
-    // string here means the image has no entry.
-    StringRef Embed = Image.getString("embed-virtual-arch");
     bool KeepsVirtualArch =
-        Embed.empty() ? embedsVirtualArchByDefault(Image.getOffloadKind())
-                      : Embed != "0";
+        Image.hasString("embed-virtual-arch")
+            ? Image.getString("embed-virtual-arch") != "0"
+            : embedsVirtualArchByDefault(Image.getOffloadKind());
     if (!KeepsVirtualArch)
       ++NumNonGenericAskingToDrop;
   }
