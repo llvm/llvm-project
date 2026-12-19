@@ -460,11 +460,10 @@ resolveCalleeCUDATargetConflict(CUDAFunctionTarget Target1,
   return false;
 }
 
-bool SemaCUDA::inferTargetForImplicitSpecialMember(CXXRecordDecl *ClassDecl,
-                                                   CXXSpecialMemberKind CSM,
-                                                   CXXMethodDecl *MemberDecl,
-                                                   bool ConstRHS,
-                                                   bool Diagnose) {
+bool SemaCUDA::inferTargetForImplicitSpecialMember(
+    CXXRecordDecl *ClassDecl, CXXSpecialMemberKind CSM,
+    CXXMethodDecl *MemberDecl, bool ConstRHS, bool Diagnose,
+    llvm::function_ref<CXXMethodDecl *(CXXRecordDecl *)> LookupInheritedCtor) {
   // If the defaulted special member is defined lexically outside of its
   // owning class, or the special member already has explicit device or host
   // attributes, do not infer.
@@ -503,18 +502,21 @@ bool SemaCUDA::inferTargetForImplicitSpecialMember(CXXRecordDecl *ClassDecl,
     if (!BaseClassDecl)
       continue;
 
-    Sema::SpecialMemberOverloadResult SMOR =
-        SemaRef.LookupSpecialMember(BaseClassDecl, CSM,
-                                    /* ConstArg */ ConstRHS,
-                                    /* VolatileArg */ false,
-                                    /* RValueThis */ false,
-                                    /* ConstThis */ false,
-                                    /* VolatileThis */ false);
+    CXXMethodDecl *BaseMethod =
+        LookupInheritedCtor ? LookupInheritedCtor(BaseClassDecl) : nullptr;
+    if (!BaseMethod)
+      BaseMethod = SemaRef
+                       .LookupSpecialMember(BaseClassDecl, CSM, ConstRHS,
+                                            /*VolatileArg=*/false,
+                                            /*RValueThis=*/false,
+                                            /*ConstThis=*/false,
+                                            /*VolatileThis=*/false)
+                       .getMethod();
 
-    if (!SMOR.getMethod())
+    if (!BaseMethod)
       continue;
 
-    CUDAFunctionTarget BaseMethodTarget = IdentifyTarget(SMOR.getMethod());
+    CUDAFunctionTarget BaseMethodTarget = IdentifyTarget(BaseMethod);
 
     if (!InferredTarget) {
       InferredTarget = BaseMethodTarget;
