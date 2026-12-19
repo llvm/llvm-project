@@ -2259,6 +2259,10 @@ Expected<bool> FunctionImporter::importFunctions(
       GlobalValue::VisibilityTypes Visibility;
       bool DSOLocal;
       GlobalValue::GUID GUID;
+      // The function's !kcfi_type, if any. The bitcode writer stores it as a
+      // module-level attachment, so it is available without materializing the
+      // function.
+      MDNode *KCFIType;
     };
     SmallVector<DeclInfo> DeclInfos;
     for (auto [GV, GUID] : DeclsToImport) {
@@ -2270,10 +2274,10 @@ Expected<bool> FunctionImporter::importFunctions(
             cast<GlobalAlias>(GV)->getAliaseeObject());
       if (!F)
         continue;
-      DeclInfos.push_back({GV->getName().str(), F->getFunctionType(),
-                           F->getAddressSpace(), F->getCallingConv(),
-                           F->getAttributes(), GV->getVisibility(),
-                           GV->isDSOLocal(), GUID});
+      DeclInfos.push_back(
+          {GV->getName().str(), F->getFunctionType(), F->getAddressSpace(),
+           F->getCallingConv(), F->getAttributes(), GV->getVisibility(),
+           GV->isDSOLocal(), GUID, F->getMetadata(LLVMContext::MD_kcfi_type)});
     }
 
     if (Opts.print_imports) {
@@ -2328,6 +2332,12 @@ Expected<bool> FunctionImporter::importFunctions(
             ExistingF && ExistingF->isDeclaration() &&
             !ExistingF->getMetadata(LLVMContext::MD_guid))
           SetGUID(ExistingF);
+        // Likewise for !kcfi_type, which indirect call promotion checks
+        // against the call site's kcfi operand bundle.
+        if (auto *ExistingF = dyn_cast<Function>(Existing);
+            ExistingF && ExistingF->isDeclaration() && DI.KCFIType &&
+            !ExistingF->hasMetadata(LLVMContext::MD_kcfi_type))
+          ExistingF->setMetadata(LLVMContext::MD_kcfi_type, DI.KCFIType);
         continue;
       }
       Function *F = Function::Create(DI.Ty, GlobalValue::ExternalLinkage,
@@ -2339,6 +2349,8 @@ Expected<bool> FunctionImporter::importFunctions(
       F->setVisibility(DI.Visibility);
       F->setDSOLocal(DI.DSOLocal);
       SetGUID(F);
+      if (DI.KCFIType)
+        F->setMetadata(LLVMContext::MD_kcfi_type, DI.KCFIType);
       NumImportedFunctionDecls++;
     }
   }
