@@ -5029,6 +5029,15 @@ void ASTDeclReader::UpdateDecl(Decl *D) {
             Dtor, Del, ASTContext::OperatorDeleteKind::ArrayGlobal);
       break;
     }
+    case DeclUpdateKind::CXXCopyConstructorForExceptionObject: {
+      auto *CD = readDeclAs<CXXConstructorDecl>();
+      auto *RD = cast<CXXRecordDecl>(D);
+      ASTContext &C = Reader.getContext();
+      // Merged definitions from several modules may each carry the record.
+      if (!C.getCopyConstructorForExceptionObject(RD))
+        C.addCopyConstructorForExceptionObject(RD, CD);
+      break;
+    }
 
     case DeclUpdateKind::CXXResolvedExceptionSpec: {
       SmallVector<QualType, 8> ExceptionStorage;
