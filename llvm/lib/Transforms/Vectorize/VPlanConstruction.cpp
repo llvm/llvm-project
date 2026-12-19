@@ -637,6 +637,21 @@ void VPlanTransforms::recordExecutionFrequencies(VPlan &Plan) {
   }
 }
 
+/// Returns true if the backedge value of \p Phi is provably \p Phi + step on
+/// every iteration, including the exiting one.
+static bool isBackedgeValueIVIncrement(PHINode *Phi,
+                                       const InductionDescriptor &IndDesc,
+                                       PredicatedScalarEvolution &PSE,
+                                       const Loop &OrigLoop) {
+  ScalarEvolution &SE = *PSE.getSE();
+  // Conservatively give up on values SCEV cannot reason about (FP inductions).
+  if (!SE.isSCEVable(Phi->getType()))
+    return false;
+  Value *BackedgeV = Phi->getIncomingValueForBlock(OrigLoop.getLoopLatch());
+  return PSE.getSCEV(BackedgeV) ==
+         SE.getAddExpr(PSE.getSCEV(Phi), IndDesc.getStep());
+}
+
 /// Creates a VPWidenIntOrFpInductionRecipe or VPWidenPointerInductionRecipe
 /// for \p Phi based on \p IndDesc.
 static VPHeaderPHIRecipe *
@@ -657,6 +672,8 @@ createWidenInductionRecipe(PHINode *Phi, VPPhi *PhiR, VPIRValue *Start,
       vputils::getOrCreateVPValueForSCEVExpr(Plan, IndDesc.getStep());
 
   VPValue *BackedgeVal = PhiR->getOperand(1);
+  bool BackedgeValIsIVInc =
+      isBackedgeValueIVIncrement(Phi, IndDesc, PSE, OrigLoop);
   // Replace live-out extracts of WideIV's backedge value by ExitingIVValue
   // recipes. optimizeInductionLiveOutUsers will later compute the proper
   // DerivedIV.
@@ -680,8 +697,8 @@ createWidenInductionRecipe(PHINode *Phi, VPPhi *PhiR, VPIRValue *Start,
                           Plan.getScalarPreheader()) &&
              "last lane must be extracted in the middle block");
       // Keep the vector extract for exit-block live-out uses of a predicated
-      // IV.
-      if (IsPredicated &&
+      // IV, or of a backedge value that is not provably the IV increment.
+      if ((IsPredicated || !BackedgeValIsIVInc) &&
           any_of(ExtractLastLane->users(), [&](VPUser *LaneUser) {
             auto *R = cast<VPRecipeBase>(LaneUser);
             return Plan.isExitBlock(R->getParent());
@@ -709,7 +726,8 @@ createWidenInductionRecipe(PHINode *Phi, VPPhi *PhiR, VPIRValue *Start,
   // Update wide induction increments to use the same step as the corresponding
   // wide induction. This enables detecting induction increments directly in
   // VPlan and removes redundant splats.
-  if (match(BackedgeVal, m_Add(m_Specific(PhiR), m_VPValue())))
+  if (BackedgeValIsIVInc &&
+      match(BackedgeVal, m_Add(m_Specific(PhiR), m_VPValue())))
     BackedgeVal->getDefiningRecipe()->setOperand(1, Step);
 
   // It is always safe to copy over the NoWrap and FastMath flags. In
