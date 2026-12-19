@@ -764,7 +764,12 @@ RedeclarableResult ASTDeclReader::VisitTagDecl(TagDecl *TD) {
     TypedefNameForLinkage = Record.readIdentifier();
     break;
   default:
-    llvm_unreachable("unexpected tag info kind");
+    // The writer only ever emits 0, 1 or 2 here, so any other value means
+    // the AST file is malformed. This must not be llvm_unreachable: in a
+    // release build that is undefined behaviour, and in practice the
+    // switch fell through into the ExtInfo path and crashed trying to
+    // decode the following fields as a QualifierInfo.
+    Record.reportFatalError("unexpected tag info kind");
   }
 
   if (!isa<CXXRecordDecl>(TD))
