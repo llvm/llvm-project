@@ -48,7 +48,7 @@ body: |
   ; CHECK-LABEL: name: @NegDividend
   ; CHECK-NEXT: %0:_ KnownBits:11110000 SignBits:4 IsKnownNeverZero:1
   ; CHECK-NEXT: %1:_ KnownBits:00000100 SignBits:5 IsKnownNeverZero:1
-  ; CHECK-NEXT: %2:_ KnownBits:111111?? SignBits:6 IsKnownNeverZero:1
+  ; CHECK-NEXT: %2:_ KnownBits:11111100 SignBits:6 IsKnownNeverZero:1
     %0:_(i8) = G_CONSTANT i8 -16
     %1:_(i8) = G_CONSTANT i8 4
     %2:_(i8) = G_SDIV %0, %1

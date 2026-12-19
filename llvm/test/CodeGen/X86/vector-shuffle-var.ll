@@ -336,12 +336,12 @@ define <8 x i32> @shuffle_v8i32_i2_mask(<8 x i32> %v, <8 x i2> %mask) nounwind {
 ; SSE41-NEXT:    movdqa {{.*#+}} xmm5 = [67372036,67372036,67372036,67372036]
 ; SSE41-NEXT:    pmulld %xmm5, %xmm3
 ; SSE41-NEXT:    movdqa {{.*#+}} xmm6 = [50462976,50462976,50462976,50462976]
-; SSE41-NEXT:    paddd %xmm6, %xmm3
+; SSE41-NEXT:    por %xmm6, %xmm3
 ; SSE41-NEXT:    pshufb %xmm3, %xmm0
 ; SSE41-NEXT:    punpckhwd {{.*#+}} xmm2 = xmm2[4,4,5,5,6,6,7,7]
 ; SSE41-NEXT:    pand %xmm4, %xmm2
 ; SSE41-NEXT:    pmulld %xmm5, %xmm2
-; SSE41-NEXT:    paddd %xmm6, %xmm2
+; SSE41-NEXT:    por %xmm6, %xmm2
 ; SSE41-NEXT:    pshufb %xmm2, %xmm1
 ; SSE41-NEXT:    retq
 ;
@@ -526,7 +526,7 @@ define <4 x i32> @shuffle_v4i32_demanded_src_hi_unused(i32 %v0, i32 %v1, i32 %v2
 ; SSE41-NEXT:    pinsrd $1, %esi, %xmm1
 ; SSE41-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; SSE41-NEXT:    pmulld {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [67372036,67372036,67372036,67372036]
-; SSE41-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [50462976,50462976,50462976,50462976]
+; SSE41-NEXT:    por {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; SSE41-NEXT:    pshufb %xmm0, %xmm1
 ; SSE41-NEXT:    movdqa %xmm1, %xmm0
 ; SSE41-NEXT:    retq
