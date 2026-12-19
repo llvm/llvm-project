@@ -107,10 +107,6 @@ void PlainCFGBuilder::setVPBBPredsFromBB(VPBasicBlock *VPBB, BasicBlock *BB) {
   VPBB->setPredecessors(VPBBPreds);
 }
 
-static bool isHeaderBB(BasicBlock *BB, Loop *L) {
-  return L && BB == L->getHeader();
-}
-
 // Add operands to VPInstructions representing phi nodes from the input IR.
 void PlainCFGBuilder::fixHeaderPhis() {
   for (auto *Phi : PhisToFix) {
@@ -119,7 +115,7 @@ void PlainCFGBuilder::fixHeaderPhis() {
     assert(isa<VPPhi>(VPVal) && "Expected VPPhi for phi node.");
     auto *PhiR = cast<VPPhi>(VPVal);
     assert(PhiR->getNumOperands() == 0 && "Expected VPPhi with no operands.");
-    assert(isHeaderBB(Phi->getParent(), LI->getLoopFor(Phi->getParent())) &&
+    assert(LI->isLoopHeader(Phi->getParent()) &&
            "Expected Phi in header block.");
     assert(Phi->getNumOperands() == 2 &&
            "header phi must have exactly 2 operands");
@@ -245,7 +241,7 @@ void PlainCFGBuilder::createVPInstructionsForVPBB(VPBasicBlock *VPBB,
       NewR = VPIRBuilder.createScalarPhi({}, Phi->getDebugLoc(), "vec.phi",
                                          *Phi, Phi->getType());
       NewR->setUnderlyingValue(Phi);
-      if (isHeaderBB(Phi->getParent(), LI->getLoopFor(Phi->getParent()))) {
+      if (LI->isLoopHeader(Phi->getParent())) {
         // Header phis need to be fixed after the VPBB for the latch has been
         // created.
         PhisToFix.push_back(Phi);
