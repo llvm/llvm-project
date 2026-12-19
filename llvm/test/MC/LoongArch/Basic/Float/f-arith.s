@@ -1,13 +1,13 @@
 # RUN: llvm-mc %s --triple=loongarch32 --show-encoding \
 # RUN:     | FileCheck --check-prefixes=ASM-AND-OBJ,ASM %s
-# RUN: llvm-mc %s --triple=loongarch64 --show-encoding \
-# RUN:     | FileCheck --check-prefixes=ASM-AND-OBJ,ASM %s
+# RUN: llvm-mc %s --triple=loongarch64 --show-encoding --defsym=LA64=1 \
+# RUN:     | FileCheck --check-prefixes=ASM-AND-OBJ,ASM,ASM-AND-OBJ64,ASM64 %s
 # RUN: llvm-mc %s --triple=loongarch32 --filetype=obj \
 # RUN:     | llvm-objdump -d - \
 # RUN:     | FileCheck --check-prefix=ASM-AND-OBJ %s
-# RUN: llvm-mc %s --triple=loongarch64 --filetype=obj \
+# RUN: llvm-mc %s --triple=loongarch64 --filetype=obj --defsym=LA64=1 \
 # RUN:     | llvm-objdump -d - \
-# RUN:     | FileCheck --check-prefix=ASM-AND-OBJ %s
+# RUN:     | FileCheck --check-prefixes=ASM-AND-OBJ,ASM-AND-OBJ64 %s
 
 # ASM-AND-OBJ: fadd.s $fs5, $ft7, $fs1
 # ASM: encoding: [0xfd,0xe5,0x00,0x01]
@@ -85,9 +85,11 @@ frsqrt.s $fs1, $ft4
 # ASM: encoding: [0x21,0x84,0x14,0x01]
 frsqrte.s $fa1, $fa1
 
-# ASM-AND-OBJ: fscaleb.s $ft13, $ft15, $fa6
-# ASM: encoding: [0xf5,0x9a,0x10,0x01]
+.ifdef LA64
+# ASM-AND-OBJ64: fscaleb.s $ft13, $ft15, $fa6
+# ASM64: encoding: [0xf5,0x9a,0x10,0x01]
 fscaleb.s $ft13, $ft15, $fa6
+.endif
 
 # ASM-AND-OBJ: flogb.s $fs7, $ft15
 # ASM: encoding: [0xff,0x26,0x14,0x01]

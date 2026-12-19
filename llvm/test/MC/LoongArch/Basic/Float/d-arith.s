@@ -1,13 +1,13 @@
 # RUN: llvm-mc %s --triple=loongarch32 --show-encoding \
 # RUN:     | FileCheck --check-prefixes=ASM-AND-OBJ,ASM %s
-# RUN: llvm-mc %s --triple=loongarch64 --show-encoding \
-# RUN:     | FileCheck --check-prefixes=ASM-AND-OBJ,ASM %s
+# RUN: llvm-mc %s --triple=loongarch64 --show-encoding --defsym=LA64=1 \
+# RUN:     | FileCheck --check-prefixes=ASM-AND-OBJ,ASM,ASM-AND-OBJ64,ASM64 %s
 # RUN: llvm-mc %s --triple=loongarch32 --filetype=obj \
 # RUN:     | llvm-objdump -d - \
 # RUN:     | FileCheck --check-prefix=ASM-AND-OBJ %s
-# RUN: llvm-mc %s --triple=loongarch64 --filetype=obj \
+# RUN: llvm-mc %s --triple=loongarch64 --filetype=obj --defsym=LA64=1 \
 # RUN:     | llvm-objdump -d - \
-# RUN:     | FileCheck --check-prefix=ASM-AND-OBJ %s
+# RUN:     | FileCheck --check-prefixes=ASM-AND-OBJ,ASM-AND-OBJ64 %s
 
 ## Support for the 'D' extension implies support for 'F'
 # ASM-AND-OBJ: fadd.s $fs5, $ft7, $fs1
@@ -90,9 +90,11 @@ frsqrt.d $ft14, $fa3
 # ASM: encoding: [0x21,0x88,0x14,0x01]
 frsqrte.d $fa1, $fa1
 
-# ASM-AND-OBJ: fscaleb.d $ft4, $ft6, $fs2
-# ASM: encoding: [0xcc,0x69,0x11,0x01]
+.ifdef LA64
+# ASM-AND-OBJ64: fscaleb.d $ft4, $ft6, $fs2
+# ASM64: encoding: [0xcc,0x69,0x11,0x01]
 fscaleb.d $ft4, $ft6, $fs2
+.endif
 
 # ASM-AND-OBJ: flogb.d $ft13, $fs5
 # ASM: encoding: [0xb5,0x2b,0x14,0x01]
