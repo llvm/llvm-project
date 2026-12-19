@@ -504,7 +504,7 @@ infrastructure are described first, followed by tool-specific sections.
 
 - Improved {doc}`readability-isolate-declaration
   <clang-tidy/checks/readability/isolate-declaration>` check by suppressing 
-  invalid fix-its on variable declaration name collides with reference 
+  invalid fix-its when variable declaration name collides with reference 
   variable inside type specifier.
 
 - Improved {doc}`readability-named-parameter
