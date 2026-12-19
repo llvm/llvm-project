@@ -305,8 +305,9 @@ private:
 
   template <class ELFT, class RelTy> void copyRelocations(Ctx &, uint8_t *buf);
 
-  template <class ELFT, class RelTy, class RelIt>
-  void copyRelocations(Ctx &, uint8_t *buf, llvm::iterator_range<RelIt> rels);
+  template <class ELFT, class RelTy, class RelRange>
+  void copyRelocations(Ctx &, InputSection *sec, uint8_t *buf, RelRange rels,
+                       uint64_t base);
 
   template <class ELFT> void copyShtGroup(uint8_t *buf);
 };
