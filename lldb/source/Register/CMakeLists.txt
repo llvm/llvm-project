@@ -21,22 +21,12 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   Common/RegisterInfo_riscv64.cpp
   Common/RegisterTypeDetector_arm64.cpp
   DumpRegisterInfo.cpp
-  FreeBSD/RegisterInfoFreeBSD_i386.cpp
-  FreeBSD/RegisterInfoFreeBSD_powerpc.cpp
-  FreeBSD/RegisterInfoFreeBSD_x86_64.cpp
   LegacyRegisterTable.cpp
   Hexagon/Schema.cpp
-  Linux/RegisterInfoLinux_i386.cpp
-  Linux/RegisterInfoLinux_s390x.cpp
-  Linux/RegisterInfoLinux_x86_64.cpp
   LoongArch/Linux.cpp
   LoongArch/Schema.cpp
   MIPS/Schema.cpp
   MSP430/Schema.cpp
-  NetBSD/RegisterInfoNetBSD_i386.cpp
-  NetBSD/RegisterInfoNetBSD_x86_64.cpp
-  OpenBSD/RegisterInfoOpenBSD_i386.cpp
-  OpenBSD/RegisterInfoOpenBSD_x86_64.cpp
   PPC/Schema.cpp
   PPC32/FreeBSD.cpp
   PPC32/OpenBSD.cpp
@@ -58,8 +48,6 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   RegisterValue.cpp
   S390X/Linux.cpp
   S390X/Schema.cpp
-  Windows/RegisterInfoWindows_i386.cpp
-  Windows/RegisterInfoWindows_x86_64.cpp
   X86/XState.cpp
   X86_32/FreeBSD.cpp
   X86_32/Linux.cpp
