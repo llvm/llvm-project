@@ -1471,6 +1471,10 @@ public:
     if (xferOp.getVectorType().getRank() > 1 || xferOp.getIndices().empty())
       return failure();
 
+    // Do not insert helpers into a `vector.mask` region.
+    if (xferOp.isMasked())
+      return failure();
+
     Location loc = xferOp->getLoc();
     VectorType vtp = xferOp.getVectorType();
 
