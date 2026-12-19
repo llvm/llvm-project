@@ -116,6 +116,15 @@ static unsigned getBitWidth(Type *Ty, const DataLayout &DL) {
   return DL.getPointerTypeSizeInBits(Ty);
 }
 
+/// An operand rewritten for demanded bits only matches the old one in those
+/// bits. So annotations on a call that uses it may no longer hold.
+static void dropCallAnnotations(Instruction *I) {
+  if (auto *CB = dyn_cast<CallBase>(I)) {
+    CB->dropPoisonGeneratingAnnotations();
+    CB->dropUBImplyingAttrsAndMetadata();
+  }
+}
+
 /// Inst is an integer instruction that SimplifyDemandedBits knows about. See if
 /// the instruction has any properties that allow us to simplify its operands.
 bool InstCombinerImpl::SimplifyDemandedInstructionBits(Instruction &Inst,
@@ -154,9 +163,13 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
   if (Depth < MaxAnalysisRecursionDepth &&
       match(V, m_OneUse(m_BitCast(m_Value(X)))) &&
       X->getType()->isIntOrIntVectorTy() &&
-      X->getType()->getScalarSizeInBits() == DemandedMask.getBitWidth())
-    return SimplifyDemandedBits(cast<Instruction>(V), 0, DemandedMask, Known, Q,
-                                Depth + 1);
+      X->getType()->getScalarSizeInBits() == DemandedMask.getBitWidth()) {
+    if (!SimplifyDemandedBits(cast<Instruction>(V), 0, DemandedMask, Known, Q,
+                              Depth + 1))
+      return false;
+    dropCallAnnotations(I);
+    return true;
+  }
 
   // Otherwise, we can only reason about the bits of integer/pointer values.
   Type *VTy = V->getType();
@@ -174,6 +187,7 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
   if (DemandedMask.isZero()) {
     // Not demanding any bits from V.
     replaceUse(U, UndefValue::get(V->getType()));
+    dropCallAnnotations(I);
     return true;
   }
 
@@ -201,6 +215,7 @@ bool InstCombinerImpl::SimplifyDemandedBits(Instruction *I, unsigned OpNo,
     salvageDebugInfo(*OpInst);
 
   replaceUse(U, NewVal);
+  dropCallAnnotations(I);
   return true;
 }
 
@@ -1048,9 +1063,12 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
         // provenance, but making the mask zero will be easily optimizable in
         // the backend.
         if (DemandedMask.isSubsetOf(Known.Zero) &&
-            !match(I->getOperand(1), m_Zero()))
-          return replaceOperand(
-              *I, 1, Constant::getNullValue(I->getOperand(1)->getType()));
+            !match(I->getOperand(1), m_Zero())) {
+          replaceOperand(*I, 1,
+                         Constant::getNullValue(I->getOperand(1)->getType()));
+          dropCallAnnotations(I);
+          return I;
+        }
 
         // Mask in demanded space does nothing.
         // NOTE: We may have attributes associated with the return value of the
@@ -1061,8 +1079,10 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
 
         // If the RHS is a constant, see if we can simplify it.
         if (ShrinkDemandedConstant(
-                I, 1, (DemandedMask & ~LHSKnown.Zero).zextOrTrunc(MaskWidth)))
+                I, 1, (DemandedMask & ~LHSKnown.Zero).zextOrTrunc(MaskWidth))) {
+          dropCallAnnotations(I);
           return I;
+        }
 
         // Combine:
         // (ptrmask (getelementptr i8, ptr p, imm i), imm mask)
@@ -1098,6 +1118,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
                   GEP->getName(), GEP->isInBounds());
 
               replaceOperand(*I, 0, MaskedGEP);
+              dropCallAnnotations(I);
               return I;
             }
           }
@@ -1124,11 +1145,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
           if (SimplifyDemandedBits(I, 0, DemandedMaskLHS, LHSKnown, Q,
                                    Depth + 1) ||
               SimplifyDemandedBits(I, 1, DemandedMaskRHS, RHSKnown, Q,
-                                   Depth + 1)) {
-            // Range attribute or metadata may no longer hold.
-            I->dropPoisonGeneratingAnnotations();
+                                   Depth + 1))
             return I;
-          }
         } else { // fshl is a rotate
           // Avoid converting rotate into funnel shift.
           // Only simplify if one operand is constant.
