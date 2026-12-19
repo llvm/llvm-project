@@ -212,11 +212,9 @@ mlir::Value mlir::acc::getBaseEntity(mlir::Value val) {
   return val;
 }
 
-/// Look up `symbol` in the `gpu.module`s of the enclosing module. A
-/// `gpu.module` is its own symbol table, so `lookupNearestSymbolFrom` from a
-/// user outside of it does not find definitions placed inside.
-static mlir::Operation *lookupSymbolInGPUModules(mlir::Operation *user,
-                                                 mlir::SymbolRefAttr symbol) {
+mlir::Operation *
+mlir::acc::lookupSymbolInGPUModules(mlir::Operation *user,
+                                    mlir::SymbolRefAttr symbol) {
   auto moduleOp = user->getParentOfType<mlir::ModuleOp>();
   if (!moduleOp)
     return nullptr;

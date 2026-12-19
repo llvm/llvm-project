@@ -708,6 +708,24 @@ def ACCBindRoutine
   let options = [ AccDeviceTypeOption ];
 }
 
+def ACCRoutineSlotAnalysis
+    : OpenACCPass<"acc-routine-slot-analysis", "mlir::ModuleOp"> {
+  let summary = "Analyze the routines of a module for acc-cg-to-gpu";
+  let description = [{
+    `acc-cg-to-gpu` lowers one function at a time and may not look into the
+    other functions of the module, which may be lowered at the same time. This
+    pass computes what it needs to know about them: the workgroup memory each
+    `acc routine` takes for its privates, and whether a routine may be called
+    back by the routines it calls.
+
+    Schedule it directly before the `acc-cg-to-gpu` pipelines: the analysis
+    describes the module as it is then, so no pass in between may change
+    calls, routines or their privates. Without it, `acc-cg-to-gpu` places no
+    private of a region that calls a function in shared memory, and keeps the
+    privates of a routine that calls a function on the heap.
+  }];
+}
+
 def ACCCGToGPU : OpenACCInterfacePass<"acc-cg-to-gpu", "mlir::FunctionOpInterface"> {
   let summary = "Lower acc.compute_region to gpu.launch";
   let description = [{

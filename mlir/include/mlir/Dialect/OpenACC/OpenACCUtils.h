@@ -87,6 +87,12 @@ std::string getRecipeName(mlir::acc::RecipeKind kind, mlir::Type type);
 // base `array` from an operation that only accesses a subarray.
 mlir::Value getBaseEntity(mlir::Value val);
 
+/// Look up \p symbol in the `gpu.module`s of the module enclosing \p user.
+/// A `gpu.module` is its own symbol table, so `lookupNearestSymbolFrom` from
+/// a user outside of it does not find definitions placed inside.
+mlir::Operation *lookupSymbolInGPUModules(mlir::Operation *user,
+                                          mlir::SymbolRefAttr symbol);
+
 /// Check if a symbol use is valid for use in an OpenACC region.
 /// This includes looking for various attributes such as `acc.routine_info`
 /// and `acc.declare` attributes.
