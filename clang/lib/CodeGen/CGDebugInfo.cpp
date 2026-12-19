@@ -4436,8 +4436,10 @@ void CGDebugInfo::completeTemplateDefinition(
 }
 
 void CGDebugInfo::completeUnusedClass(const CXXRecordDecl &D) {
+  // Classes marked __declspec(novtable) never get their own vtable emitted,
+  // so they are not vtable-homed and must be completed here instead.
   if (DebugKind <= llvm::codegenoptions::DebugLineTablesOnly ||
-      D.isDynamicClass())
+      (D.isDynamicClass() && !D.hasAttr<MSNoVTableAttr>()))
     return;
 
   completeClassData(&D);
