@@ -8,7 +8,6 @@ declare amdgpu_gfx void @gfx_callee()
 
 ; Inputs in s32 and s33 => the FP goes after them and after the SP (and for GFX10
 ; also after the wave offset).
-; FIXME: GlobalISel doesn't track the inputs the same way as DAGISel.
 define amdgpu_cs void @fp_input_in_s33(ptr addrspace(1) inreg %out, <32 x i32> inreg %a) "frame-pointer"="all" {
 ; GFX12-DAGISEL-LABEL: fp_input_in_s33:
 ; GFX12-DAGISEL:       ; %bb.0:
@@ -19,9 +18,8 @@ define amdgpu_cs void @fp_input_in_s33(ptr addrspace(1) inreg %out, <32 x i32> i
 ;
 ; GFX12-GISEL-LABEL: fp_input_in_s33:
 ; GFX12-GISEL:       ; %bb.0:
-; GFX12-GISEL-NEXT:    s_mov_b32 s33, 0
-; GFX12-GISEL-NEXT:    s_delay_alu instid0(SALU_CYCLE_1)
-; GFX12-GISEL-NEXT:    v_dual_mov_b32 v1, 0 :: v_dual_mov_b32 v0, s33
+; GFX12-GISEL-NEXT:    v_dual_mov_b32 v0, s33 :: v_dual_mov_b32 v1, 0
+; GFX12-GISEL-NEXT:    s_mov_b32 s35, 0
 ; GFX12-GISEL-NEXT:    global_store_b32 v1, v0, s[0:1]
 ; GFX12-GISEL-NEXT:    s_endpgm
 ;
@@ -35,9 +33,9 @@ define amdgpu_cs void @fp_input_in_s33(ptr addrspace(1) inreg %out, <32 x i32> i
 ;
 ; GFX10-GISEL-LABEL: fp_input_in_s33:
 ; GFX10-GISEL:       ; %bb.0:
-; GFX10-GISEL-NEXT:    s_mov_b32 s33, 0
-; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
 ; GFX10-GISEL-NEXT:    v_mov_b32_e32 v0, s33
+; GFX10-GISEL-NEXT:    v_mov_b32_e32 v1, 0
+; GFX10-GISEL-NEXT:    s_mov_b32 s36, 0
 ; GFX10-GISEL-NEXT:    global_store_dword v1, v0, s[0:1]
 ; GFX10-GISEL-NEXT:    s_endpgm
   %e = extractelement <32 x i32> %a, i32 31
