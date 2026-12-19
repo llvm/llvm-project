@@ -40,7 +40,6 @@ add_lldb_library(lldbTarget
   QueueList.cpp
   ThreadRegisterContext.cpp
   RegisterContextUnwind.cpp
-  RegisterNumber.cpp
   RemoteAwarePlatform.cpp
   ScriptedThreadPlan.cpp
   SyntheticFrameProvider.cpp

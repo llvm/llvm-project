@@ -62,7 +62,6 @@ static_library("Target") {
     "QueueList.cpp",
     "ThreadRegisterContext.cpp",
     "RegisterContextUnwind.cpp",
-    "RegisterNumber.cpp",
     "RemoteAwarePlatform.cpp",
     "ScriptedThreadPlan.cpp",
     "SectionLoadHistory.cpp",

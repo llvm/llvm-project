@@ -9,18 +9,18 @@
 #include "Plugins/Architecture/Arm/ArchitectureArm.h"
 #include "Plugins/Process/Utility/ARMDefines.h"
 #include "Plugins/Process/Utility/InstructionUtils.h"
-#include "lldb/Register/ARM32/DWARF.h"
 #include "lldb/Core/PluginManager.h"
+#include "lldb/Register/ARM32/DWARF.h"
+#include "lldb/Register/RegisterSchema.h"
+#include "lldb/Register/RegisterValue.h"
 #include "lldb/Symbol/UnwindPlan.h"
 #include "lldb/Target/Process.h"
-#include "lldb/Target/ThreadRegisterContext.h"
-#include "lldb/Target/RegisterNumber.h"
 #include "lldb/Target/Thread.h"
+#include "lldb/Target/ThreadRegisterContext.h"
 #include "lldb/Target/UnwindLLDB.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/LLDBLog.h"
 #include "lldb/Utility/Log.h"
-#include "lldb/Register/RegisterValue.h"
 
 #include "llvm/Support/Endian.h"
 
@@ -192,22 +192,22 @@ UnwindPlanSP ArchitectureArm::GetArchitectureUnwindPlan(
 
   // Get the caller's LR value from regctx (the LR value
   // at function entry to this function).
-  RegisterNumber ra_regnum(thread, eRegisterKindGeneric,
-                           LLDB_REGNUM_GENERIC_RA);
-  uint32_t ra_regnum_lldb = ra_regnum.GetAsKind(eRegisterKindLLDB);
+  RegisterNumber ra_regnum(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_RA);
+  uint32_t ra_regnum_lldb = ra_regnum.GetAsKind(
+      *thread.GetRegisterContext()->GetSchema(), eRegisterKindLLDB);
 
   if (ra_regnum_lldb == LLDB_INVALID_REGNUM)
     return {};
 
-  UnwindLLDB::ConcreteRegisterLocation regloc = {};
+  RegisterRecoveryLocation regloc = {};
   bool got_concrete_location = false;
   if (regctx->SavedLocationForRegister(ra_regnum_lldb, regloc) ==
       UnwindLLDB::RegisterSearchResult::eRegisterFound) {
     got_concrete_location = true;
   } else {
-    RegisterNumber pc_regnum(thread, eRegisterKindGeneric,
-                             LLDB_REGNUM_GENERIC_PC);
-    uint32_t pc_regnum_lldb = pc_regnum.GetAsKind(eRegisterKindLLDB);
+    RegisterNumber pc_regnum(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_PC);
+    uint32_t pc_regnum_lldb = pc_regnum.GetAsKind(
+        *thread.GetRegisterContext()->GetSchema(), eRegisterKindLLDB);
     if (regctx->SavedLocationForRegister(pc_regnum_lldb, regloc) ==
         UnwindLLDB::RegisterSearchResult::eRegisterFound)
       got_concrete_location = true;
@@ -217,7 +217,8 @@ UnwindPlanSP ArchitectureArm::GetArchitectureUnwindPlan(
     return {};
 
   addr_t callers_return_address = LLDB_INVALID_ADDRESS;
-  const RegisterInfo *reg_info = regctx->GetRegisterInfoAtIndex(ra_regnum_lldb);
+  const RegisterDescriptor *reg_info = regctx->GetSchemaOrEmpty()->FindByNumber(
+      eRegisterKindLLDB, ra_regnum_lldb);
   if (reg_info) {
     RegisterValue reg_value;
     if (regctx->ReadRegisterValueFromRegisterLocation(regloc, reg_info,
@@ -278,18 +279,17 @@ UnwindPlanSP ArchitectureArm::GetArchitectureUnwindPlan(
   const int fpr_reg_count = std::size(fpr_regs);
 
   ThreadRegisterContextSP reg_ctx_sp = thread.GetRegisterContext();
+  auto schema = reg_ctx_sp->GetSchemaOrEmpty();
   std::vector<uint32_t> saved_regs;
   for (int i = 0; i < gpr_reg_count; i++) {
-    uint32_t regno = gpr_regs[i];
-    reg_ctx_sp->ConvertBetweenRegisterKinds(eRegisterKindDWARF, gpr_regs[i],
-                                            plan_regkind, regno);
+    uint32_t regno =
+        schema->ConvertNumber(eRegisterKindDWARF, gpr_regs[i], plan_regkind);
     saved_regs.push_back(regno);
   }
   if (fp_regs_saved) {
     for (int i = 0; i < fpr_reg_count; i++) {
-      uint32_t regno = fpr_regs[i];
-      reg_ctx_sp->ConvertBetweenRegisterKinds(eRegisterKindDWARF, fpr_regs[i],
-                                              plan_regkind, regno);
+      uint32_t regno =
+          schema->ConvertNumber(eRegisterKindDWARF, fpr_regs[i], plan_regkind);
       saved_regs.push_back(regno);
     }
   }
@@ -319,9 +319,8 @@ UnwindPlanSP ArchitectureArm::GetArchitectureUnwindPlan(
             callers_return_address, cfa, fp_regs_saved, stored_regs_size,
             align_stack);
 
-  uint32_t sp_regnum = dwarf_regs::sp;
-  reg_ctx_sp->ConvertBetweenRegisterKinds(eRegisterKindDWARF, dwarf_regs::sp,
-                                          plan_regkind, sp_regnum);
+  uint32_t sp_regnum =
+      schema->ConvertNumber(eRegisterKindDWARF, dwarf_regs::sp, plan_regkind);
 
   const int row_count = current_unwindplan->GetRowCount();
   for (int i = 0; i < row_count; i++) {

@@ -43,6 +43,8 @@
 
 namespace lldb_private {
 
+struct RegisterDescriptor;
+
 /// Provides public interface for all SymbolFiles. Any protected
 /// virtual members should go into SymbolFileCommon; most SymbolFile
 /// implementations should inherit from SymbolFileCommon to override
@@ -400,9 +402,10 @@ public:
   struct RegisterInfoResolver {
     virtual ~RegisterInfoResolver(); // anchor
 
-    virtual const RegisterInfo *ResolveName(llvm::StringRef name) const = 0;
-    virtual const RegisterInfo *ResolveNumber(lldb::RegisterKind kind,
-                                              uint32_t number) const = 0;
+    virtual const RegisterDescriptor *
+    ResolveName(llvm::StringRef name) const = 0;
+    virtual const RegisterDescriptor *ResolveNumber(lldb::RegisterKind kind,
+                                                    uint32_t number) const = 0;
   };
   virtual lldb::UnwindPlanSP
   GetUnwindPlan(const Address &address, const RegisterInfoResolver &resolver) {
