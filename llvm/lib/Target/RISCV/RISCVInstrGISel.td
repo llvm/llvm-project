@@ -204,6 +204,15 @@ def G_VSLIDEDOWN_VL : RISCVGenericInstruction {
 }
 def : GINodeEquiv<G_VSLIDEDOWN_VL, riscv_slidedown_vl>;
 
+// Pseudo equivalent to a RISCVISD::VSLIDE1DOWN_VL
+def G_VSLIDE1DOWN_VL : RISCVGenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type0:$passthru, type0:$vec, type1:$scalar,
+                       type2:$mask, type1:$vl);
+  let hasSideEffects = false;
+}
+def : GINodeEquiv<G_VSLIDE1DOWN_VL, riscv_slide1down_vl>;
+
 // Pseudo equivalent to a RISCVISD::VMV_V_V_VL
 def G_VMV_V_V_VL : RISCVGenericInstruction {
   let OutOperandList = (outs type0:$dst);
