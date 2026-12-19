@@ -2493,13 +2493,33 @@ ARMTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
         // PIC without execute-only: use GOT-based addressing.
         // DSO-local symbols use a plain PC-relative WrapperPIC;
         // non-DSO-local symbols additionally load the address from the GOT.
-        SDValue G = DAG.getTargetGlobalAddress(
-            GVal, dl, PtrVt, 0, GVal->isDSOLocal() ? 0 : ARMII::MO_GOT);
-        Callee = DAG.getNode(ARMISD::WrapperPIC, dl, PtrVt, G);
-        if (!GVal->isDSOLocal())
-          Callee =
-              DAG.getLoad(PtrVt, dl, DAG.getEntryNode(), Callee,
-                          MachinePointerInfo::getGOT(DAG.getMachineFunction()));
+        if (Subtarget->useStaticBaseForPicData(GVal)) {
+          ARMConstantPoolValue *CPV =
+              ARMConstantPoolConstant::Create(GVal, ARMCP::GOT);
+          SDValue CPAddr = DAG.getTargetConstantPool(CPV, PtrVt, Align(4));
+          CPAddr = DAG.getNode(ARMISD::Wrapper, dl, MVT::i32, CPAddr);
+          SDValue GOTOffset =
+              DAG.getLoad(PtrVt, dl, DAG.getEntryNode(), CPAddr,
+                          MachinePointerInfo::getConstantPool(
+                              DAG.getMachineFunction()));
+          MachineFunction &MF = DAG.getMachineFunction();
+          Register SBReg = MF.addLiveIn(ARM::R9, getRegClassFor(MVT::i32));
+          SDValue StaticBase =
+              DAG.getCopyFromReg(DAG.getEntryNode(), dl, SBReg, MVT::i32);
+          SDValue GOTEntry =
+              DAG.getNode(ISD::ADD, dl, PtrVt, StaticBase, GOTOffset);
+          Callee = DAG.getLoad(
+              PtrVt, dl, DAG.getEntryNode(), GOTEntry,
+              MachinePointerInfo::getGOT(DAG.getMachineFunction()));
+        } else {
+          SDValue G = DAG.getTargetGlobalAddress(
+              GVal, dl, PtrVt, 0, GVal->isDSOLocal() ? 0 : ARMII::MO_GOT);
+          Callee = DAG.getNode(ARMISD::WrapperPIC, dl, PtrVt, G);
+          if (!GVal->isDSOLocal())
+            Callee = DAG.getLoad(
+                PtrVt, dl, DAG.getEntryNode(), Callee,
+                MachinePointerInfo::getGOT(DAG.getMachineFunction()));
+        }
       } else {
         // Neither execute-only nor PIC: load the address from a constant pool.
         unsigned ARMPCLabelIndex = AFI->createPICLabelUId();
@@ -2524,23 +2544,45 @@ ARMTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
         Callee = DAG.getNode(ARMISD::Wrapper, dl, PtrVt,
                              DAG.getTargetExternalSymbol(Sym, PtrVt, 0));
       } else if (isPIC) {
-        // PIC without execute-only: load the symbol's address from the GOT via
-        // a GOT_PREL constant pool entry consumed by a PICLDR.
-        unsigned PCAdj = Subtarget->isThumb() ? 4 : 8;
-        unsigned ARMPCLabelIndex = AFI->createPICLabelUId();
-        ARMConstantPoolValue *CPV = ARMConstantPoolSymbol::Create(
-            *DAG.getContext(), Sym, ARMPCLabelIndex, PCAdj, ARMCP::GOT_PREL,
-            /*AddCurrentAddress=*/true);
-        SDValue CPAddr = DAG.getTargetConstantPool(CPV, PtrVt, Align(4));
-        CPAddr = DAG.getNode(ARMISD::Wrapper, dl, MVT::i32, CPAddr);
-        SDValue GOTOffset = DAG.getLoad(
-            PtrVt, dl, DAG.getEntryNode(), CPAddr,
-            MachinePointerInfo::getConstantPool(DAG.getMachineFunction()));
-        SDValue PICLabel = DAG.getConstant(ARMPCLabelIndex, dl, MVT::i32);
-        Callee = DAG.getNode(ARMISD::PIC_ADD, dl, PtrVt, GOTOffset, PICLabel);
-        Callee =
-            DAG.getLoad(PtrVt, dl, DAG.getEntryNode(), Callee,
-                        MachinePointerInfo::getGOT(DAG.getMachineFunction()));
+        if (Subtarget->isPicDataStaticBase()) {
+          ARMConstantPoolValue *CPV =
+              ARMConstantPoolSymbol::Create(*DAG.getContext(), Sym, 0, 0,
+                                            ARMCP::GOT);
+          SDValue CPAddr = DAG.getTargetConstantPool(CPV, PtrVt, Align(4));
+          CPAddr = DAG.getNode(ARMISD::Wrapper, dl, MVT::i32, CPAddr);
+          SDValue GOTOffset =
+              DAG.getLoad(PtrVt, dl, DAG.getEntryNode(), CPAddr,
+                          MachinePointerInfo::getConstantPool(
+                              DAG.getMachineFunction()));
+          MachineFunction &MF = DAG.getMachineFunction();
+          Register SBReg = MF.addLiveIn(ARM::R9, getRegClassFor(MVT::i32));
+          SDValue StaticBase =
+              DAG.getCopyFromReg(DAG.getEntryNode(), dl, SBReg, MVT::i32);
+          SDValue GOTEntry =
+              DAG.getNode(ISD::ADD, dl, PtrVt, StaticBase, GOTOffset);
+          Callee = DAG.getLoad(
+              PtrVt, dl, DAG.getEntryNode(), GOTEntry,
+              MachinePointerInfo::getGOT(DAG.getMachineFunction()));
+        } else {
+          // PIC without execute-only: load the symbol's address from the GOT via
+          // a GOT_PREL constant pool entry consumed by a PICLDR.
+          unsigned PCAdj = Subtarget->isThumb() ? 4 : 8;
+          unsigned ARMPCLabelIndex = AFI->createPICLabelUId();
+          ARMConstantPoolValue *CPV = ARMConstantPoolSymbol::Create(
+              *DAG.getContext(), Sym, ARMPCLabelIndex, PCAdj, ARMCP::GOT_PREL,
+              /*AddCurrentAddress=*/true);
+          SDValue CPAddr = DAG.getTargetConstantPool(CPV, PtrVt, Align(4));
+          CPAddr = DAG.getNode(ARMISD::Wrapper, dl, MVT::i32, CPAddr);
+          SDValue GOTOffset = DAG.getLoad(
+              PtrVt, dl, DAG.getEntryNode(), CPAddr,
+              MachinePointerInfo::getConstantPool(DAG.getMachineFunction()));
+          SDValue PICLabel = DAG.getConstant(ARMPCLabelIndex, dl, MVT::i32);
+          Callee =
+              DAG.getNode(ARMISD::PIC_ADD, dl, PtrVt, GOTOffset, PICLabel);
+          Callee = DAG.getLoad(
+              PtrVt, dl, DAG.getEntryNode(), Callee,
+              MachinePointerInfo::getGOT(DAG.getMachineFunction()));
+        }
       } else {
         // Neither execute-only nor PIC: load the address from a constant pool.
         unsigned ARMPCLabelIndex = AFI->createPICLabelUId();
@@ -3559,6 +3601,10 @@ ARMTargetLowering::LowerGlobalTLSAddress(SDValue Op, SelectionDAG &DAG) const {
 
   // TODO: implement the "local dynamic" model
   assert(TT.isOSBinFormatELF() && "Only ELF implemented here");
+  if (Subtarget->isPicDataStaticBase())
+    reportFatalUsageError(
+        "ARM static-base PIC data is not supported with native TLS");
+
   TLSModel::Model model = getTargetMachine().getTLSModel(GA->getGlobal());
 
   switch (model) {
@@ -3722,10 +3768,27 @@ SDValue ARMTargetLowering::LowerGlobalAddressELF(SDValue Op,
       return V;
 
   if (isPositionIndependent()) {
-    SDValue G = DAG.getTargetGlobalAddress(
-        GV, dl, PtrVT, 0, GV->isDSOLocal() ? 0 : ARMII::MO_GOT);
+    if (Subtarget->useStaticBaseForPicData(GV)) {
+      MachineFunction &MF = DAG.getMachineFunction();
+      ARMConstantPoolValue *CPV =
+          ARMConstantPoolConstant::Create(GV, ARMCP::GOT);
+      SDValue CPAddr = DAG.getTargetConstantPool(CPV, PtrVT, Align(4));
+      CPAddr = DAG.getNode(ARMISD::Wrapper, dl, MVT::i32, CPAddr);
+      SDValue GOTOffset = DAG.getLoad(PtrVT, dl, DAG.getEntryNode(), CPAddr,
+                                      MachinePointerInfo::getConstantPool(MF));
+      Register SBReg =
+          MF.addLiveIn(ARM::R9, getRegClassFor(PtrVT.getSimpleVT()));
+      SDValue SB = DAG.getCopyFromReg(DAG.getEntryNode(), dl, SBReg, PtrVT);
+      SDValue GOTEntry = DAG.getNode(ISD::ADD, dl, PtrVT, SB, GOTOffset);
+      return DAG.getLoad(PtrVT, dl, DAG.getEntryNode(), GOTEntry,
+                         MachinePointerInfo::getGOT(MF));
+    }
+
+    bool UseGOT = Subtarget->isGVInGOT(GV);
+    SDValue G = DAG.getTargetGlobalAddress(GV, dl, PtrVT, 0,
+                                           UseGOT ? ARMII::MO_GOT : 0);
     SDValue Result = DAG.getNode(ARMISD::WrapperPIC, dl, PtrVT, G);
-    if (!GV->isDSOLocal())
+    if (UseGOT)
       Result =
           DAG.getLoad(PtrVT, dl, DAG.getEntryNode(), Result,
                       MachinePointerInfo::getGOT(DAG.getMachineFunction()));

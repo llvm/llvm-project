@@ -88,6 +88,8 @@ defm : BoolField<"nozero-initialized-in-bss", "false",
   "Don't place zero-initialized symbols into bss section">;
 defm : BoolField<"partition-static-data-sections", "false",
   "Partition data sections using profile information">;
+defm : BoolField<"pic-data-is-text-relative", "true",
+  "Assume PIC data segments are relative to the text segment">;
 defm : OptionalEnumField<"relocation-model", "Reloc::Model",
   "static,pic,dynamic-no-pic,ropi,rwpi,ropi-rwpi",
   ["Reloc::Static", "Reloc::PIC_", "Reloc::DynamicNoPIC", "Reloc::ROPI", "Reloc::RWPI", "Reloc::ROPI_RWPI"],
