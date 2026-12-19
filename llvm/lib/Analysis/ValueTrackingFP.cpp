@@ -1225,6 +1225,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
                 Op->getType()->getScalarType()->getFltSemantics())
           : DenormalMode::getDynamic();
 
+    const bool HasNSZ = cast<FPMathOperator>(Op)->hasNoSignedZeros();
+
     Value *LHS = Op->getOperand(0);
     Value *RHS = Op->getOperand(1);
     // X * X is always non-negative or a NaN.
@@ -1233,7 +1235,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc;
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownSrc, Q,
                           Depth + 1);
-      Known = KnownFPClass::square(KnownSrc, Mode);
+      Known = KnownFPClass::square(KnownSrc, Mode, HasNSZ);
       break;
     }
 
@@ -1247,7 +1249,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       KnownFPClass KnownSrc;
       computeKnownFPClass(Src, DemandedElts, fcAllFlags, KnownSrc, Q,
                           Depth + 1);
-      Known = KnownFPClass::neg_square(KnownSrc, Mode);
+      Known = KnownFPClass::neg_square(KnownSrc, Mode, HasNSZ);
       break;
     }
 
@@ -1257,7 +1259,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     if (match(RHS, m_APFloat(CRHS))) {
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownLHS, Q,
                           Depth + 1);
-      Known = KnownFPClass::fmul(KnownLHS, *CRHS, Mode);
+      Known = KnownFPClass::fmul(KnownLHS, *CRHS, Mode, HasNSZ);
     } else {
       computeKnownFPClass(RHS, DemandedElts, fcAllFlags, KnownRHS, Q,
                           Depth + 1);
@@ -1267,7 +1269,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
 
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownLHS, Q,
                           Depth + 1);
-      Known = KnownFPClass::fmul(KnownLHS, KnownRHS, Mode);
+      Known = KnownFPClass::fmul(KnownLHS, KnownRHS, Mode, HasNSZ);
     }
 
     /// Propgate no-infs if the other source is known smaller than one, such
