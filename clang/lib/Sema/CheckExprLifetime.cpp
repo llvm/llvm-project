@@ -364,9 +364,6 @@ shouldTrackFirstArgumentForConstructor(const CXXConstructExpr *Ctor) {
   // be the entire RHS or the nested pointer in RHS. To avoid false positives,
   // we skip this case, such as:
   //   std::stack<std::string_view> s(std::deque<std::string_view>{});
-  //
-  // TODO: this also has a false negative, it doesn't catch the case like:
-  //   std::optional<span<int*>> os = std::vector<int*>{}
   if (isContainerOfPointer(RHSRD))
     return false;
 
@@ -393,6 +390,14 @@ shouldTrackFirstArgumentForConstructor(const CXXConstructExpr *Ctor) {
   // Assume that the nested pointer is constructed from the whole RHS.
   // E.g. optional<string_view> s = std::string();
   return true;
+}
+
+static const LifetimeCaptureByAttr *
+getThisCaptureByAttr(const ParmVarDecl *PVD) {
+  for (const auto *A : PVD->specific_attrs<LifetimeCaptureByAttr>())
+    if (llvm::is_contained(A->params(), LifetimeCaptureByAttr::This))
+      return A;
+  return nullptr;
 }
 
 // Visit lifetimebound or gsl-pointer arguments.
@@ -502,29 +507,33 @@ static void visitFunctionCallArguments(IndirectLocalPath &Path, Expr *Call,
     if (CheckCoroCall ||
         CanonCallee->getParamDecl(I)->hasAttr<LifetimeBoundAttr>())
       VisitLifetimeBoundArg(CanonCallee->getParamDecl(I), Arg);
-    else if (isa<CXXConstructorDecl>(CanonCallee) &&
-             llvm::any_of(CanonCallee->getParamDecl(I)
-                              ->specific_attrs<LifetimeCaptureByAttr>(),
-                          [](const LifetimeCaptureByAttr *CaptureAttr) {
-                            return llvm::is_contained(
-                                CaptureAttr->params(),
-                                LifetimeCaptureByAttr::This);
-                          }))
-      // `lifetime_capture_by(this)` in a class constructor has the same
-      // semantics as `lifetimebound`:
-      //
-      // struct Foo {
-      //   const int& a;
-      //   // Equivalent to Foo(const int& t [[clang::lifetimebound]])
-      //   Foo(const int& t [[clang::lifetime_capture_by(this)]]) : a(t) {}
-      // };
-      //
-      // In the implementation, `lifetime_capture_by` is treated as an alias for
-      // `lifetimebound` and shares the same code path. This implies the emitted
-      // diagnostics will be emitted under `-Wdangling`, not
-      // `-Wdangling-capture`.
-      VisitLifetimeBoundArg(CanonCallee->getParamDecl(I), Arg);
-    else if (EnableGSLAnalysis && I == 0) {
+    else if (const LifetimeCaptureByAttr *CaptureAttr =
+                 isa<CXXConstructorDecl>(CanonCallee)
+                     ? getThisCaptureByAttr(CanonCallee->getParamDecl(I))
+                     : nullptr) {
+      if (CaptureAttr->isImplicit()) {
+        // Inferred capture_by(this) on STL value-storing wrapper constructors
+        // (optional/pair/tuple) captures the stored value's pointee rather
+        // than the address of the parameter reference itself.
+        if (EnableGSLAnalysis)
+          VisitGSLPointerArg(CanonCallee, Arg);
+      } else {
+        // `lifetime_capture_by(this)` in a class constructor has the same
+        // semantics as `lifetimebound`:
+        //
+        // struct Foo {
+        //   const int& a;
+        //   // Equivalent to Foo(const int& t [[clang::lifetimebound]])
+        //   Foo(const int& t [[clang::lifetime_capture_by(this)]]) : a(t) {}
+        // };
+        //
+        // In the implementation, `lifetime_capture_by` is treated as an alias
+        // for `lifetimebound` and shares the same code path. This implies the
+        // emitted diagnostics will be emitted under `-Wdangling`, not
+        // `-Wdangling-capture`.
+        VisitLifetimeBoundArg(CanonCallee->getParamDecl(I), Arg);
+      }
+    } else if (EnableGSLAnalysis && I == 0) {
       // Perform GSL analysis for the first argument
       if (lifetimes::shouldTrackFirstArgument(CanonCallee)) {
         VisitGSLPointerArg(CanonCallee, Arg);
