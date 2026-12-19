@@ -252,3 +252,24 @@ define i64 @sra_redundant_mask_zeros_i64(i64 %a, i64 %b) {
   %3 = ashr i64 %a, %2
   ret i64 %3
 }
+
+define i32 @sll_redundant_mask_cross_block(i32 %a, i32 %b) {
+; LA32-LABEL: sll_redundant_mask_cross_block:
+; LA32:       # %bb.0: # %entry
+; LA32-NEXT:    andi $a1, $a1, 31
+; LA32-NEXT:    sll.w $a0, $a0, $a1
+; LA32-NEXT:    ret
+;
+; LA64-LABEL: sll_redundant_mask_cross_block:
+; LA64:       # %bb.0: # %entry
+; LA64-NEXT:    andi $a1, $a1, 31
+; LA64-NEXT:    sll.w $a0, $a0, $a1
+; LA64-NEXT:    ret
+entry:
+  %1 = and i32 %b, 31
+  br label %shift
+
+shift:
+  %2 = shl i32 %a, %1
+  ret i32 %2
+}
