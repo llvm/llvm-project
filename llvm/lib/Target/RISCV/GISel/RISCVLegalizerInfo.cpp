@@ -374,10 +374,10 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
       .lowerIf(all(typeIsLegalBoolVec(0, BoolVecTys, ST),
                    typeIsLegalBoolVec(1, BoolVecTys, ST)))
       // A scalar condition is splatted into a mask, as SelectionDAG does.
-      .customIf(all(LegalityPredicates::any(
-                        typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
-                        typeIsLegalBoolVec(0, BoolVecTys, ST)),
-                    typeIs(1, sXLen)))
+      .customIf(all(
+          LegalityPredicates::any(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST),
+                                  typeIsLegalBoolVec(0, BoolVecTys, ST)),
+          typeIs(1, sXLen)))
       .legalFor(XLen == 64 || ST.hasStdExtD(), {{s64, sXLen}})
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, (XLen == 64 || ST.hasStdExtD()) ? s64 : s32)
