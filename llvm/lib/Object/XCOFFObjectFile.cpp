@@ -98,30 +98,55 @@ template struct LLVM_EXPORT_TEMPLATE ExceptionSectionEntry<support::ubig64_t>;
 
 template <typename T>
 Expected<StringRef> getLoaderSecSymNameInStrTbl(const T *LoaderSecHeader,
-                                                uint64_t Offset) {
-  if (LoaderSecHeader->LengthOfStrTbl > Offset)
-    return (reinterpret_cast<const char *>(LoaderSecHeader) +
-            LoaderSecHeader->OffsetToStrTbl + Offset);
+                                                uint64_t Offset,
+                                                const char *BufferEnd) {
+  // The string table's offset and length are read from the file, so check that
+  // the whole table lies within the file before reading a name from it.
+  const char *LoaderSecStart = reinterpret_cast<const char *>(LoaderSecHeader);
+  assert(BufferEnd >= LoaderSecStart &&
+         "the loader section header must be within the buffer");
+  uint64_t BytesAfterLoaderSecStart = BufferEnd - LoaderSecStart;
+  uint64_t OffsetToStrTbl = LoaderSecHeader->OffsetToStrTbl;
+  uint64_t LengthOfStrTbl = LoaderSecHeader->LengthOfStrTbl;
+  if (OffsetToStrTbl > BytesAfterLoaderSecStart ||
+      LengthOfStrTbl > BytesAfterLoaderSecStart - OffsetToStrTbl)
+    return createError("the loader section's string table with offset 0x" +
+                       Twine::utohexstr(OffsetToStrTbl) + " and size 0x" +
+                       Twine::utohexstr(LengthOfStrTbl) +
+                       " goes past the end of the file");
 
-  return createError("entry with offset 0x" + Twine::utohexstr(Offset) +
-                     " in the loader section's string table with size 0x" +
-                     Twine::utohexstr(LoaderSecHeader->LengthOfStrTbl) +
-                     " is invalid");
+  if (LengthOfStrTbl <= Offset)
+    return createError("entry with offset 0x" + Twine::utohexstr(Offset) +
+                       " in the loader section's string table with size 0x" +
+                       Twine::utohexstr(LengthOfStrTbl) + " is invalid");
+
+  StringRef StrTbl(LoaderSecStart + OffsetToStrTbl, LengthOfStrTbl);
+  size_t NameEnd = StrTbl.find('\0', Offset);
+  if (NameEnd == StringRef::npos)
+    return createError("entry with offset 0x" + Twine::utohexstr(Offset) +
+                       " in the loader section's string table with size 0x" +
+                       Twine::utohexstr(LengthOfStrTbl) +
+                       " is not null-terminated");
+
+  return StrTbl.slice(Offset, NameEnd);
 }
 
 Expected<StringRef> LoaderSectionSymbolEntry32::getSymbolName(
-    const LoaderSectionHeader32 *LoaderSecHeader32) const {
+    const LoaderSectionHeader32 *LoaderSecHeader32,
+    const char *BufferEnd) const {
   const NameOffsetInStrTbl *NameInStrTbl =
       reinterpret_cast<const NameOffsetInStrTbl *>(SymbolName);
   if (NameInStrTbl->IsNameInStrTbl != XCOFFSymbolRef::NAME_IN_STR_TBL_MAGIC)
     return generateXCOFFFixedNameStringRef(SymbolName);
 
-  return getLoaderSecSymNameInStrTbl(LoaderSecHeader32, NameInStrTbl->Offset);
+  return getLoaderSecSymNameInStrTbl(LoaderSecHeader32, NameInStrTbl->Offset,
+                                     BufferEnd);
 }
 
 Expected<StringRef> LoaderSectionSymbolEntry64::getSymbolName(
-    const LoaderSectionHeader64 *LoaderSecHeader64) const {
-  return getLoaderSecSymNameInStrTbl(LoaderSecHeader64, Offset);
+    const LoaderSectionHeader64 *LoaderSecHeader64,
+    const char *BufferEnd) const {
+  return getLoaderSecSymNameInStrTbl(LoaderSecHeader64, Offset, BufferEnd);
 }
 
 uintptr_t

@@ -1,0 +1,104 @@
+## Test invalid loader section string table offsets and lengths for the
+## --loader-section-symbols option.
+
+## The symbol's offset into the string table is past the end of the table.
+# RUN: yaml2obj %s -o %t1
+# RUN: llvm-readobj --loader-section-symbols %t1 2>&1 | \
+# RUN:   FileCheck -DFILE=%t1 %s --check-prefix=SYMOFF
+
+# SYMOFF: warning: '[[FILE]]': entry with offset 0xa2 in the loader section's string table with size 0xc is invalid
+
+## The string table starts past the end of the file.
+# RUN: yaml2obj %s -DSTROFF=00005000 -DSYMOFF=00000002 -o %t2
+# RUN: llvm-readobj --loader-section-symbols %t2 2>&1 | \
+# RUN:   FileCheck -DFILE=%t2 %s --check-prefix=STROFF
+
+# STROFF: warning: '[[FILE]]': the loader section's string table with offset 0x5000 and size 0xc goes past the end of the file
+
+## The string table starts within the file but runs past its end.
+# RUN: yaml2obj %s -DSTRLEN=0000000d -DSYMOFF=00000002 -o %t3
+# RUN: llvm-readobj --loader-section-symbols %t3 2>&1 | \
+# RUN:   FileCheck -DFILE=%t3 %s --check-prefix=STRLEN
+
+# STRLEN: warning: '[[FILE]]': the loader section's string table with offset 0x50 and size 0xd goes past the end of the file
+
+## The string table's offset and length wrap around when added together. Use
+## the 64-bit loader section, where the offset is a 64-bit field, with values
+## where the sum only just wraps.
+# RUN: yaml2obj --docnum=2 %s -DSTROFF=ffffffffffffffe9 -o %t4
+# RUN: llvm-readobj --loader-section-symbols %t4 2>&1 | \
+# RUN:   FileCheck -DFILE=%t4 %s --check-prefix=WRAP
+
+# WRAP: warning: '[[FILE]]': the loader section's string table with offset 0xffffffffffffffe9 and size 0x17 goes past the end of the file
+
+## The symbol name has no null terminator before the end of the string table.
+# RUN: yaml2obj %s -DSTRLEN=00000008 -DSYMOFF=00000002 -o %t5
+# RUN: llvm-readobj --loader-section-symbols %t5 2>&1 | \
+# RUN:   FileCheck -DFILE=%t5 %s --check-prefix=NOTERM
+
+# NOTERM: warning: '[[FILE]]': entry with offset 0x2 in the loader section's string table with size 0x8 is not null-terminated
+
+--- !XCOFF
+FileHeader:
+  MagicNumber:       0x1DF
+Sections:
+  - Name:            .loader
+    Flags:           [ STYP_LOADER ]
+    SectionData:     "0000000100000002000000050000016D00000001000000A4[[STRLEN=0000000c]][[STROFF=00000050]]6d79696e747661722000028000021105000000000000000000000000[[SYMOFF=000000A2]]200002840002110a0000000000000000000a66756e63305f5f467600"
+##                    ^------- Version=1
+##                            ^------- NumberOfSymbolEntries=2
+##                                    ^------- NumberOfRelocationEntries=5
+##                                            ^------- LengthOfImportFileIDStringTable=365
+##                                                    ^------- NumberOfImportFileIDs=1
+##                                                            ^------- OffsetToImportFileIDs=0xA4
+##                                                                    ^------------------ LengthOfStringTable=STRLEN
+##                                                                                       ^------------------ OffsetToStringTable=STROFF
+##                                                                                                          ^--------------- SymbolName=myintvar
+##                                                                                                                          ^------- Value=0x20000280
+##                                                                                                                                  ^--- SectionNumber=2
+##                                                                                                                                      ^- SymbolType=0x11
+##                                                                                                                                        ^- StorageClass=0x05
+##                                                                                                                                          ^------- ImportFileID=0
+##                                                                                                                                                  ^------- ParameterTypeCheck=0
+##                                                                                                                                                          ^------- SymbolZero=0
+##                                                                                                                                                                  ^------------------ OffsetToStringTbl=SYMOFF
+##                                                                                                                                                                                     ^------- Value=0x20000284
+##                                                                                                                                                                                             ^--- SectionNumber=2
+##                                                                                                                                                                                                 ^- SymbolType=0x11
+##                                                                                                                                                                                                   ^- StorageClass=0x0a
+##                                                                                                                                                                                                     ^------- ImportFileID=0
+##                                                                                                                                                                                                             ^------- ParameterTypeCheck=0
+##                                                                                                                                                                                                                     ^----------------------- StringTable
+
+--- !XCOFF
+FileHeader:
+  MagicNumber:       0x1F7
+Sections:
+  - Name:            .loader
+    Flags:           [ STYP_LOADER ]
+    SectionData:     "0000000200000002000000050000016D000000010000001700000000000000D0[[STROFF=0000000000000068]]0000000000000038000000000000008000000001100003000000000200021105000000000000000000000001100003080000000d0002110a000000000000000000096d79696e7476617200000a5f5a3566756e6330760000"
+##                    ^------- Version=2
+##                            ^------- NumberOfSymbolEntries=2
+##                                    ^------- NumberOfRelocationEntries=5
+##                                            ^------- LengthOfImportFileIDStringTable=365
+##                                                    ^------- NumberOfImportFileIDs=1
+##                                                            ^------- LengthOfStringTable=0x17
+##                                                                    ^--------------- OffsetToImportFileIDs=0xD0
+##                                                                                    ^-------------------------- OffsetToStringTable=STROFF
+##                                                                                                               ^--------------- OffsetToSymbolTable=0x38
+##                                                                                                                               ^--------------- OffsetToRelocationEntries=0x80
+##                                                                                                                                               ^--------------- Value=0x110000300
+##                                                                                                                                                               ^------- OffsetToStringTbl=2
+##                                                                                                                                                                       ^--- SectionNumber=2
+##                                                                                                                                                                           ^- SymbolType=0x11
+##                                                                                                                                                                             ^- StorageClass=0x05
+##                                                                                                                                                                               ^------- ImportFileID=0
+##                                                                                                                                                                                       ^------- ParameterTypeCheck=0
+##                                                                                                                                                                                               ^--------------- Value=0x110000308
+##                                                                                                                                                                                                               ^------- OffsetToStringTbl=0xd
+##                                                                                                                                                                                                                       ^--- SectionNumber=2
+##                                                                                                                                                                                                                           ^- SymbolType=0x11
+##                                                                                                                                                                                                                             ^- StorageClass=0x0a
+##                                                                                                                                                                                                                               ^------- ImportFileID=0
+##                                                                                                                                                                                                                                       ^------- ParameterTypeCheck=0
+##                                                                                                                                                                                                                                               ^----------------------------------------------- StringTable
