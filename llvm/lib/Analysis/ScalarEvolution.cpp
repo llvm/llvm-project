@@ -559,7 +559,7 @@ static int compareSCEVComplexity(const AnalysisOptions &Opts,
     return 0;
 
   if (LHS.getPointer() == RHS.getPointer())
-    return (int)LHS.getUseNoWrapFlags() - (int)RHS.getUseNoWrapFlags();
+    return (int)LHS.getUseFlags() - (int)RHS.getUseFlags();
 
   // Primarily, sort the SCEVs by their getSCEVType().
   SCEVTypes LType = LHS->getSCEVType(), RType = RHS->getSCEVType();
@@ -1444,7 +1444,7 @@ SCEVUse ScalarEvolution::getZeroExtendExprImpl(SCEVUse Op, Type *Ty,
   if (Depth <= Opts.scalar_evolution_max_cast_depth &&
       match(Op, m_scev_AffineAddRec(m_SCEV(Start), m_SCEV(Step), m_Loop(L)))) {
     const auto *AR = cast<SCEVAddRecExpr>(Op);
-    if (any(Op.getNoWrapFlags(SCEVFlags::FlagNUW))) {
+    if (any(Op.getCombinedFlags(SCEVFlags::FlagNUW))) {
       Start = getExtendAddRecStart<SCEVZeroExtendExpr>(AR, Ty, this, Depth + 1);
       Step = getZeroExtendExpr(Step, Ty, Depth + 1);
       return getAddRecExpr(Start, Step, L,
@@ -1802,7 +1802,7 @@ SCEVUse ScalarEvolution::getSignExtendExprImpl(SCEVUse Op, Type *Ty,
   if (Depth <= Opts.scalar_evolution_max_cast_depth &&
       match(Op, m_scev_AffineAddRec(m_SCEV(Start), m_SCEV(Step), m_Loop(L)))) {
     const auto *AR = cast<SCEVAddRecExpr>(Op);
-    if (any(Op.getNoWrapFlags(SCEVFlags::FlagNSW))) {
+    if (any(Op.getCombinedFlags(SCEVFlags::FlagNSW))) {
       Start = getExtendAddRecStart<SCEVSignExtendExpr>(AR, Ty, this, Depth + 1);
       Step = getSignExtendExpr(Step, Ty, Depth + 1);
       return getAddRecExpr(Start, Step, L,
