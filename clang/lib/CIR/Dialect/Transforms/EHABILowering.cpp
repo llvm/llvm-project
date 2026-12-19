@@ -79,6 +79,22 @@ static cir::FuncOp getOrCreateRuntimeFuncDecl(mlir::ModuleOp mod,
   return funcOp;
 }
 
+static mlir::Value castPointer(mlir::OpBuilder &builder, mlir::Location loc,
+                               mlir::Value value, cir::PointerType targetType) {
+  auto sourceType = mlir::cast<cir::PointerType>(value.getType());
+  if (sourceType.getPointee() != targetType.getPointee()) {
+    auto castType = cir::PointerType::get(targetType.getPointee(),
+                                          sourceType.getAddrSpace());
+    value = cir::CastOp::create(builder, loc, castType, cir::CastKind::bitcast,
+                                value);
+    sourceType = castType;
+  }
+  if (sourceType.getAddrSpace() != targetType.getAddrSpace())
+    value = cir::CastOp::create(builder, loc, targetType,
+                                cir::CastKind::address_space, value);
+  return value;
+}
+
 //===----------------------------------------------------------------------===//
 // EH ABI Lowering Base Class
 //===----------------------------------------------------------------------===//
@@ -123,6 +139,7 @@ private:
 
   cir::VoidType voidType;
   cir::PointerType voidPtrType;
+  cir::PointerType globalVoidPtrType;
   cir::PointerType programVoidPtrType;
   cir::PointerType u8PtrType;
   cir::IntType u32Type;
@@ -174,8 +191,11 @@ mlir::LogicalResult ItaniumEHLowering::run() {
   // TODO(cir): Move these to the base class if they are also needed for MSVC.
   voidType = cir::VoidType::get(ctx);
   voidPtrType = cir::PointerType::get(voidType);
-  programVoidPtrType = cir::PointerType::get(
-      voidType, cir::CIRDataLayout(mod).getProgramAddrSpace(ctx));
+  cir::CIRDataLayout dataLayout(mod);
+  globalVoidPtrType = cir::PointerType::get(
+      voidType, dataLayout.getDefaultGlobalsAddrSpace(ctx));
+  programVoidPtrType =
+      cir::PointerType::get(voidType, dataLayout.getProgramAddrSpace(ctx));
   auto u8Type = cir::IntType::get(ctx, 8, /*isSigned=*/false);
   u8PtrType = cir::PointerType::get(u8Type);
   u32Type = cir::IntType::get(ctx, 32, /*isSigned=*/false);
@@ -292,13 +312,14 @@ void ItaniumEHLowering::ensureClangCallTerminate(mlir::Location loc) {
 ///
 ///   void __cxa_throw(void *exception, void *type_info, void *dtor);
 ///
-/// The destructor pointer uses the program address space.
+/// The type_info pointer uses the global address space and the destructor
+/// pointer uses the program address space.
 void ItaniumEHLowering::ensureCxaThrowDecl(mlir::Location loc) {
   if (cxaThrowFunc)
     return;
-  auto throwFuncTy =
-      cir::FuncType::get({voidPtrType, voidPtrType, programVoidPtrType},
-                         voidType, /*isVarArg=*/false);
+  auto throwFuncTy = cir::FuncType::get(
+      {voidPtrType, globalVoidPtrType, programVoidPtrType}, voidType,
+      /*isVarArg=*/false);
   cxaThrowFunc =
       getOrCreateRuntimeFuncDecl(mod, loc, "__cxa_throw", throwFuncTy);
 }
@@ -1048,25 +1069,20 @@ mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
 
   ensureCxaThrowDecl(loc);
 
-  // Bitcast the exception pointer to void* if necessary.
-  mlir::Value exnPtr = op.getExceptionPtr();
-  if (exnPtr.getType() != voidPtrType)
-    exnPtr = cir::CastOp::create(builder, loc, voidPtrType,
-                                 cir::CastKind::bitcast, exnPtr);
+  mlir::Value exnPtr =
+      castPointer(builder, loc, op.getExceptionPtr(), voidPtrType);
 
-  // Materialize the type_info pointer, looking up the typed symbol in the
-  // module so we get the correct pointer type for cir.get_global, then
-  // bitcasting to void* to match the runtime signature.
+  // Take the address in the RTTI symbol's own address space before
+  // converting it to the global pointer type expected by __cxa_throw.
   mlir::FlatSymbolRefAttr typeInfoAttr = op.getTypeInfoAttr();
   auto typeInfoGlobal = mod.lookupSymbol<cir::GlobalOp>(typeInfoAttr);
   if (!typeInfoGlobal)
     return op.emitError("type_info symbol not found in module");
-  auto typeInfoPtrTy = cir::PointerType::get(typeInfoGlobal.getSymType());
+  auto typeInfoPtrTy = cir::PointerType::get(typeInfoGlobal.getSymType(),
+                                             typeInfoGlobal.getAddrSpaceAttr());
   mlir::Value typeInfo = cir::GetGlobalOp::create(builder, loc, typeInfoPtrTy,
                                                   typeInfoAttr.getValue());
-  if (typeInfo.getType() != voidPtrType)
-    typeInfo = cir::CastOp::create(builder, loc, voidPtrType,
-                                   cir::CastKind::bitcast, typeInfo);
+  typeInfo = castPointer(builder, loc, typeInfo, globalVoidPtrType);
 
   // Materialize the dtor pointer (or null if no dtor).
   mlir::Value dtor;
@@ -1078,9 +1094,7 @@ mlir::LogicalResult ItaniumEHLowering::lowerTryThrow(cir::TryThrowOp op) {
                                            programVoidPtrType.getAddrSpace());
     dtor =
         cir::GetGlobalOp::create(builder, loc, dtorPtrTy, dtorAttr.getValue());
-    if (dtor.getType() != programVoidPtrType)
-      dtor = cir::CastOp::create(builder, loc, programVoidPtrType,
-                                 cir::CastKind::bitcast, dtor);
+    dtor = castPointer(builder, loc, dtor, programVoidPtrType);
   } else {
     dtor = cir::ConstantOp::create(
         builder, loc,
