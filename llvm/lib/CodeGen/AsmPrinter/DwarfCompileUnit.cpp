@@ -1294,15 +1294,6 @@ DIE *DwarfCompileUnit::createAndAddScopeChildren(LexicalScope *Scope,
   return ObjectPointer;
 }
 
-DIE &DwarfCompileUnit::getOrCreateAbstractSubprogramDIE(
-    const DISubprogram *SP) {
-  if (auto *AbsDef = getAbstractScopeDIEs().lookup(SP))
-    return *AbsDef;
-
-  auto [ContextDIE, ContextCU] = getOrCreateAbstractSubprogramContextDIE(SP);
-  return createAbstractSubprogramDIE(SP, ContextDIE, ContextCU);
-}
-
 DIE &DwarfCompileUnit::createAbstractSubprogramDIE(
     const DISubprogram *SP, DIE *ContextDIE, DwarfCompileUnit *ContextCU) {
   // Passing null as the associated node because the abstract definition
@@ -1345,18 +1336,14 @@ void DwarfCompileUnit::constructAbstractSubprogramScopeDIE(
     LexicalScope *Scope) {
   auto *SP = cast<DISubprogram>(Scope->getScopeNode());
 
-  // Populate subprogram DIE only once.
-  if (!getFinalizedAbstractSubprograms().insert(SP).second)
+  if (getAbstractScopeDIEs().contains(SP))
     return;
 
   auto [ContextDIE, ContextCU] = getOrCreateAbstractSubprogramContextDIE(SP);
-  DIE *AbsDef = getAbstractScopeDIEs().lookup(SP);
-  if (!AbsDef)
-    AbsDef = &createAbstractSubprogramDIE(SP, ContextDIE, ContextCU);
+  DIE &AbsDef = createAbstractSubprogramDIE(SP, ContextDIE, ContextCU);
 
-  if (DIE *ObjectPointer = ContextCU->createAndAddScopeChildren(Scope, *AbsDef))
-    ContextCU->addDIEEntry(*AbsDef, dwarf::DW_AT_object_pointer,
-                           *ObjectPointer);
+  if (DIE *ObjectPointer = ContextCU->createAndAddScopeChildren(Scope, AbsDef))
+    ContextCU->addDIEEntry(AbsDef, dwarf::DW_AT_object_pointer, *ObjectPointer);
 }
 
 bool DwarfCompileUnit::useGNUAnalogForDwarf5Feature() const {
@@ -2032,8 +2019,11 @@ DIE *DwarfCompileUnit::getOrCreateSubprogramDIE(const DISubprogram *SP,
     // and all its inlined instances are optimized away, yet its local type
     // leaks outside the subprogram's scope (e.g., when used as a template type
     // parameter).
-    if (DD->allFunctionsProcessed() && !DD->isProcessedSubprogram(SP))
-      return &AbstractCU.getOrCreateAbstractSubprogramDIE(SP);
+    if (DD->allFunctionsProcessed() && !DD->isProcessedSubprogram(SP)) {
+      auto [ContextDIE, ContextCU] =
+          AbstractCU.getOrCreateAbstractSubprogramContextDIE(SP);
+      return &AbstractCU.createAbstractSubprogramDIE(SP, ContextDIE, ContextCU);
+    }
   }
 
   return DwarfUnit::getOrCreateSubprogramDIE(SP, F, Minimal);
