@@ -24,6 +24,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV32-ZFINX-NEXT:    sw s8, 12(sp) # 4-byte Folded Spill
 ; RV32-ZFINX-NEXT:    sw s9, 8(sp) # 4-byte Folded Spill
 ; RV32-ZFINX-NEXT:    sw s10, 4(sp) # 4-byte Folded Spill
+; RV32-ZFINX-NEXT:    sw s11, 0(sp) # 4-byte Folded Spill
 ; RV32-ZFINX-NEXT:    lw a1, 0(a0)
 ; RV32-ZFINX-NEXT:    lw a2, 0(a0)
 ; RV32-ZFINX-NEXT:    lw a3, 0(a0)
@@ -31,59 +32,58 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV32-ZFINX-NEXT:    lw a5, 0(a0)
 ; RV32-ZFINX-NEXT:    lw a6, 0(a0)
 ; RV32-ZFINX-NEXT:    lw a7, 0(a0)
-; RV32-ZFINX-NEXT:    lw t0, 0(a0)
-; RV32-ZFINX-NEXT:    fadd.s t1, a1, a2
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, a3
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, a4
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, a5
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, a6
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, a7
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, t0
-; RV32-ZFINX-NEXT:    lw t2, 0(a0)
+; RV32-ZFINX-NEXT:    lw t1, 0(a0)
+; RV32-ZFINX-NEXT:    fadd.s t2, a1, a2
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, a3
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, a4
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, a5
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, a6
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, a7
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, t1
 ; RV32-ZFINX-NEXT:    lw t3, 0(a0)
 ; RV32-ZFINX-NEXT:    lw t4, 0(a0)
 ; RV32-ZFINX-NEXT:    lw t5, 0(a0)
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, t2
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, t3
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, t4
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, t5
 ; RV32-ZFINX-NEXT:    lw t6, 0(a0)
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, t3
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, t4
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, t5
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, t6
 ; RV32-ZFINX-NEXT:    lw s0, 0(a0)
 ; RV32-ZFINX-NEXT:    lw s1, 0(a0)
 ; RV32-ZFINX-NEXT:    lw s2, 0(a0)
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, t6
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, s0
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, s1
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, s2
 ; RV32-ZFINX-NEXT:    lw s3, 0(a0)
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s0
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s1
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s2
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s3
 ; RV32-ZFINX-NEXT:    lw s4, 0(a0)
 ; RV32-ZFINX-NEXT:    lw s5, 0(a0)
 ; RV32-ZFINX-NEXT:    lw s6, 0(a0)
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, s3
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, s4
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, s5
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, s6
 ; RV32-ZFINX-NEXT:    lw s7, 0(a0)
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s4
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s5
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s6
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s7
 ; RV32-ZFINX-NEXT:    lw s8, 0(a0)
 ; RV32-ZFINX-NEXT:    lw s9, 0(a0)
 ; RV32-ZFINX-NEXT:    lw s10, 0(a0)
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, s7
-; RV32-ZFINX-NEXT:    fadd.s t1, t1, s8
+; RV32-ZFINX-NEXT:    lw s11, 0(a0)
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s8
+; RV32-ZFINX-NEXT:    fadd.s t2, t2, s9
 ; RV32-ZFINX-NEXT:    sw a1, 0(a0)
 ; RV32-ZFINX-NEXT:    sw a2, 0(a0)
 ; RV32-ZFINX-NEXT:    sw a3, 0(a0)
 ; RV32-ZFINX-NEXT:    sw a4, 0(a0)
-; RV32-ZFINX-NEXT:    fadd.s a1, t1, s9
+; RV32-ZFINX-NEXT:    fadd.s a1, t2, s10
 ; RV32-ZFINX-NEXT:    sw a5, 0(a0)
 ; RV32-ZFINX-NEXT:    sw a6, 0(a0)
 ; RV32-ZFINX-NEXT:    sw a7, 0(a0)
-; RV32-ZFINX-NEXT:    sw t0, 0(a0)
-; RV32-ZFINX-NEXT:    sw t2, 0(a0)
+; RV32-ZFINX-NEXT:    sw t1, 0(a0)
 ; RV32-ZFINX-NEXT:    sw t3, 0(a0)
 ; RV32-ZFINX-NEXT:    sw t4, 0(a0)
 ; RV32-ZFINX-NEXT:    sw t5, 0(a0)
-; RV32-ZFINX-NEXT:    fadd.s a1, a1, s10
 ; RV32-ZFINX-NEXT:    sw t6, 0(a0)
+; RV32-ZFINX-NEXT:    fadd.s a1, a1, s11
 ; RV32-ZFINX-NEXT:    sw s0, 0(a0)
 ; RV32-ZFINX-NEXT:    sw s1, 0(a0)
 ; RV32-ZFINX-NEXT:    sw s2, 0(a0)
@@ -95,6 +95,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV32-ZFINX-NEXT:    sw s8, 0(a0)
 ; RV32-ZFINX-NEXT:    sw s9, 0(a0)
 ; RV32-ZFINX-NEXT:    sw s10, 0(a0)
+; RV32-ZFINX-NEXT:    sw s11, 0(a0)
 ; RV32-ZFINX-NEXT:    sw a1, 0(a0)
 ; RV32-ZFINX-NEXT:    lw s0, 44(sp) # 4-byte Folded Reload
 ; RV32-ZFINX-NEXT:    lw s1, 40(sp) # 4-byte Folded Reload
@@ -107,6 +108,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV32-ZFINX-NEXT:    lw s8, 12(sp) # 4-byte Folded Reload
 ; RV32-ZFINX-NEXT:    lw s9, 8(sp) # 4-byte Folded Reload
 ; RV32-ZFINX-NEXT:    lw s10, 4(sp) # 4-byte Folded Reload
+; RV32-ZFINX-NEXT:    lw s11, 0(sp) # 4-byte Folded Reload
 ; RV32-ZFINX-NEXT:    addi sp, sp, 48
 ; RV32-ZFINX-NEXT:    ret
 ;
@@ -124,6 +126,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV64-ZFINX-NEXT:    sd s8, 24(sp) # 8-byte Folded Spill
 ; RV64-ZFINX-NEXT:    sd s9, 16(sp) # 8-byte Folded Spill
 ; RV64-ZFINX-NEXT:    sd s10, 8(sp) # 8-byte Folded Spill
+; RV64-ZFINX-NEXT:    sd s11, 0(sp) # 8-byte Folded Spill
 ; RV64-ZFINX-NEXT:    lw a1, 0(a0)
 ; RV64-ZFINX-NEXT:    lw a2, 0(a0)
 ; RV64-ZFINX-NEXT:    lw a3, 0(a0)
@@ -131,59 +134,58 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV64-ZFINX-NEXT:    lw a5, 0(a0)
 ; RV64-ZFINX-NEXT:    lw a6, 0(a0)
 ; RV64-ZFINX-NEXT:    lw a7, 0(a0)
-; RV64-ZFINX-NEXT:    lw t0, 0(a0)
-; RV64-ZFINX-NEXT:    fadd.s t1, a1, a2
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, a3
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, a4
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, a5
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, a6
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, a7
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, t0
-; RV64-ZFINX-NEXT:    lw t2, 0(a0)
+; RV64-ZFINX-NEXT:    lw t1, 0(a0)
+; RV64-ZFINX-NEXT:    fadd.s t2, a1, a2
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, a3
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, a4
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, a5
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, a6
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, a7
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, t1
 ; RV64-ZFINX-NEXT:    lw t3, 0(a0)
 ; RV64-ZFINX-NEXT:    lw t4, 0(a0)
 ; RV64-ZFINX-NEXT:    lw t5, 0(a0)
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, t2
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, t3
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, t4
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, t5
 ; RV64-ZFINX-NEXT:    lw t6, 0(a0)
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, t3
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, t4
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, t5
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, t6
 ; RV64-ZFINX-NEXT:    lw s0, 0(a0)
 ; RV64-ZFINX-NEXT:    lw s1, 0(a0)
 ; RV64-ZFINX-NEXT:    lw s2, 0(a0)
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, t6
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, s0
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, s1
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, s2
 ; RV64-ZFINX-NEXT:    lw s3, 0(a0)
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s0
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s1
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s2
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s3
 ; RV64-ZFINX-NEXT:    lw s4, 0(a0)
 ; RV64-ZFINX-NEXT:    lw s5, 0(a0)
 ; RV64-ZFINX-NEXT:    lw s6, 0(a0)
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, s3
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, s4
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, s5
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, s6
 ; RV64-ZFINX-NEXT:    lw s7, 0(a0)
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s4
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s5
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s6
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s7
 ; RV64-ZFINX-NEXT:    lw s8, 0(a0)
 ; RV64-ZFINX-NEXT:    lw s9, 0(a0)
 ; RV64-ZFINX-NEXT:    lw s10, 0(a0)
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, s7
-; RV64-ZFINX-NEXT:    fadd.s t1, t1, s8
+; RV64-ZFINX-NEXT:    lw s11, 0(a0)
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s8
+; RV64-ZFINX-NEXT:    fadd.s t2, t2, s9
 ; RV64-ZFINX-NEXT:    sw a1, 0(a0)
 ; RV64-ZFINX-NEXT:    sw a2, 0(a0)
 ; RV64-ZFINX-NEXT:    sw a3, 0(a0)
 ; RV64-ZFINX-NEXT:    sw a4, 0(a0)
-; RV64-ZFINX-NEXT:    fadd.s a1, t1, s9
+; RV64-ZFINX-NEXT:    fadd.s a1, t2, s10
 ; RV64-ZFINX-NEXT:    sw a5, 0(a0)
 ; RV64-ZFINX-NEXT:    sw a6, 0(a0)
 ; RV64-ZFINX-NEXT:    sw a7, 0(a0)
-; RV64-ZFINX-NEXT:    sw t0, 0(a0)
-; RV64-ZFINX-NEXT:    sw t2, 0(a0)
+; RV64-ZFINX-NEXT:    sw t1, 0(a0)
 ; RV64-ZFINX-NEXT:    sw t3, 0(a0)
 ; RV64-ZFINX-NEXT:    sw t4, 0(a0)
 ; RV64-ZFINX-NEXT:    sw t5, 0(a0)
-; RV64-ZFINX-NEXT:    fadd.s a1, a1, s10
 ; RV64-ZFINX-NEXT:    sw t6, 0(a0)
+; RV64-ZFINX-NEXT:    fadd.s a1, a1, s11
 ; RV64-ZFINX-NEXT:    sw s0, 0(a0)
 ; RV64-ZFINX-NEXT:    sw s1, 0(a0)
 ; RV64-ZFINX-NEXT:    sw s2, 0(a0)
@@ -195,6 +197,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV64-ZFINX-NEXT:    sw s8, 0(a0)
 ; RV64-ZFINX-NEXT:    sw s9, 0(a0)
 ; RV64-ZFINX-NEXT:    sw s10, 0(a0)
+; RV64-ZFINX-NEXT:    sw s11, 0(a0)
 ; RV64-ZFINX-NEXT:    sw a1, 0(a0)
 ; RV64-ZFINX-NEXT:    ld s0, 88(sp) # 8-byte Folded Reload
 ; RV64-ZFINX-NEXT:    ld s1, 80(sp) # 8-byte Folded Reload
@@ -207,6 +210,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV64-ZFINX-NEXT:    ld s8, 24(sp) # 8-byte Folded Reload
 ; RV64-ZFINX-NEXT:    ld s9, 16(sp) # 8-byte Folded Reload
 ; RV64-ZFINX-NEXT:    ld s10, 8(sp) # 8-byte Folded Reload
+; RV64-ZFINX-NEXT:    ld s11, 0(sp) # 8-byte Folded Reload
 ; RV64-ZFINX-NEXT:    addi sp, sp, 96
 ; RV64-ZFINX-NEXT:    ret
 ;
@@ -224,6 +228,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV32-ZHINX-NEXT:    sw s8, 12(sp) # 4-byte Folded Spill
 ; RV32-ZHINX-NEXT:    sw s9, 8(sp) # 4-byte Folded Spill
 ; RV32-ZHINX-NEXT:    sw s10, 4(sp) # 4-byte Folded Spill
+; RV32-ZHINX-NEXT:    sw s11, 0(sp) # 4-byte Folded Spill
 ; RV32-ZHINX-NEXT:    lw a1, 0(a0)
 ; RV32-ZHINX-NEXT:    lw a2, 0(a0)
 ; RV32-ZHINX-NEXT:    lw a3, 0(a0)
@@ -231,59 +236,58 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV32-ZHINX-NEXT:    lw a5, 0(a0)
 ; RV32-ZHINX-NEXT:    lw a6, 0(a0)
 ; RV32-ZHINX-NEXT:    lw a7, 0(a0)
-; RV32-ZHINX-NEXT:    lw t0, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.s t1, a1, a2
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, a3
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, a4
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, a5
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, a6
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, a7
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, t0
-; RV32-ZHINX-NEXT:    lw t2, 0(a0)
+; RV32-ZHINX-NEXT:    lw t1, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.s t2, a1, a2
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, a3
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, a4
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, a5
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, a6
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, a7
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, t1
 ; RV32-ZHINX-NEXT:    lw t3, 0(a0)
 ; RV32-ZHINX-NEXT:    lw t4, 0(a0)
 ; RV32-ZHINX-NEXT:    lw t5, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, t2
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, t3
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, t4
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, t5
 ; RV32-ZHINX-NEXT:    lw t6, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, t3
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, t4
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, t5
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, t6
 ; RV32-ZHINX-NEXT:    lw s0, 0(a0)
 ; RV32-ZHINX-NEXT:    lw s1, 0(a0)
 ; RV32-ZHINX-NEXT:    lw s2, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, t6
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, s0
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, s1
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, s2
 ; RV32-ZHINX-NEXT:    lw s3, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s0
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s1
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s2
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s3
 ; RV32-ZHINX-NEXT:    lw s4, 0(a0)
 ; RV32-ZHINX-NEXT:    lw s5, 0(a0)
 ; RV32-ZHINX-NEXT:    lw s6, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, s3
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, s4
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, s5
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, s6
 ; RV32-ZHINX-NEXT:    lw s7, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s4
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s5
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s6
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s7
 ; RV32-ZHINX-NEXT:    lw s8, 0(a0)
 ; RV32-ZHINX-NEXT:    lw s9, 0(a0)
 ; RV32-ZHINX-NEXT:    lw s10, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, s7
-; RV32-ZHINX-NEXT:    fadd.s t1, t1, s8
+; RV32-ZHINX-NEXT:    lw s11, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s8
+; RV32-ZHINX-NEXT:    fadd.s t2, t2, s9
 ; RV32-ZHINX-NEXT:    sw a1, 0(a0)
 ; RV32-ZHINX-NEXT:    sw a2, 0(a0)
 ; RV32-ZHINX-NEXT:    sw a3, 0(a0)
 ; RV32-ZHINX-NEXT:    sw a4, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.s a1, t1, s9
+; RV32-ZHINX-NEXT:    fadd.s a1, t2, s10
 ; RV32-ZHINX-NEXT:    sw a5, 0(a0)
 ; RV32-ZHINX-NEXT:    sw a6, 0(a0)
 ; RV32-ZHINX-NEXT:    sw a7, 0(a0)
-; RV32-ZHINX-NEXT:    sw t0, 0(a0)
-; RV32-ZHINX-NEXT:    sw t2, 0(a0)
+; RV32-ZHINX-NEXT:    sw t1, 0(a0)
 ; RV32-ZHINX-NEXT:    sw t3, 0(a0)
 ; RV32-ZHINX-NEXT:    sw t4, 0(a0)
 ; RV32-ZHINX-NEXT:    sw t5, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.s a1, a1, s10
 ; RV32-ZHINX-NEXT:    sw t6, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.s a1, a1, s11
 ; RV32-ZHINX-NEXT:    sw s0, 0(a0)
 ; RV32-ZHINX-NEXT:    sw s1, 0(a0)
 ; RV32-ZHINX-NEXT:    sw s2, 0(a0)
@@ -295,6 +299,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV32-ZHINX-NEXT:    sw s8, 0(a0)
 ; RV32-ZHINX-NEXT:    sw s9, 0(a0)
 ; RV32-ZHINX-NEXT:    sw s10, 0(a0)
+; RV32-ZHINX-NEXT:    sw s11, 0(a0)
 ; RV32-ZHINX-NEXT:    sw a1, 0(a0)
 ; RV32-ZHINX-NEXT:    lw s0, 44(sp) # 4-byte Folded Reload
 ; RV32-ZHINX-NEXT:    lw s1, 40(sp) # 4-byte Folded Reload
@@ -307,6 +312,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV32-ZHINX-NEXT:    lw s8, 12(sp) # 4-byte Folded Reload
 ; RV32-ZHINX-NEXT:    lw s9, 8(sp) # 4-byte Folded Reload
 ; RV32-ZHINX-NEXT:    lw s10, 4(sp) # 4-byte Folded Reload
+; RV32-ZHINX-NEXT:    lw s11, 0(sp) # 4-byte Folded Reload
 ; RV32-ZHINX-NEXT:    addi sp, sp, 48
 ; RV32-ZHINX-NEXT:    ret
 ;
@@ -324,6 +330,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV64-ZHINX-NEXT:    sd s8, 24(sp) # 8-byte Folded Spill
 ; RV64-ZHINX-NEXT:    sd s9, 16(sp) # 8-byte Folded Spill
 ; RV64-ZHINX-NEXT:    sd s10, 8(sp) # 8-byte Folded Spill
+; RV64-ZHINX-NEXT:    sd s11, 0(sp) # 8-byte Folded Spill
 ; RV64-ZHINX-NEXT:    lw a1, 0(a0)
 ; RV64-ZHINX-NEXT:    lw a2, 0(a0)
 ; RV64-ZHINX-NEXT:    lw a3, 0(a0)
@@ -331,59 +338,58 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV64-ZHINX-NEXT:    lw a5, 0(a0)
 ; RV64-ZHINX-NEXT:    lw a6, 0(a0)
 ; RV64-ZHINX-NEXT:    lw a7, 0(a0)
-; RV64-ZHINX-NEXT:    lw t0, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.s t1, a1, a2
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, a3
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, a4
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, a5
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, a6
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, a7
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, t0
-; RV64-ZHINX-NEXT:    lw t2, 0(a0)
+; RV64-ZHINX-NEXT:    lw t1, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.s t2, a1, a2
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, a3
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, a4
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, a5
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, a6
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, a7
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, t1
 ; RV64-ZHINX-NEXT:    lw t3, 0(a0)
 ; RV64-ZHINX-NEXT:    lw t4, 0(a0)
 ; RV64-ZHINX-NEXT:    lw t5, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, t2
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, t3
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, t4
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, t5
 ; RV64-ZHINX-NEXT:    lw t6, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, t3
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, t4
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, t5
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, t6
 ; RV64-ZHINX-NEXT:    lw s0, 0(a0)
 ; RV64-ZHINX-NEXT:    lw s1, 0(a0)
 ; RV64-ZHINX-NEXT:    lw s2, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, t6
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, s0
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, s1
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, s2
 ; RV64-ZHINX-NEXT:    lw s3, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s0
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s1
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s2
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s3
 ; RV64-ZHINX-NEXT:    lw s4, 0(a0)
 ; RV64-ZHINX-NEXT:    lw s5, 0(a0)
 ; RV64-ZHINX-NEXT:    lw s6, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, s3
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, s4
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, s5
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, s6
 ; RV64-ZHINX-NEXT:    lw s7, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s4
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s5
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s6
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s7
 ; RV64-ZHINX-NEXT:    lw s8, 0(a0)
 ; RV64-ZHINX-NEXT:    lw s9, 0(a0)
 ; RV64-ZHINX-NEXT:    lw s10, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, s7
-; RV64-ZHINX-NEXT:    fadd.s t1, t1, s8
+; RV64-ZHINX-NEXT:    lw s11, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s8
+; RV64-ZHINX-NEXT:    fadd.s t2, t2, s9
 ; RV64-ZHINX-NEXT:    sw a1, 0(a0)
 ; RV64-ZHINX-NEXT:    sw a2, 0(a0)
 ; RV64-ZHINX-NEXT:    sw a3, 0(a0)
 ; RV64-ZHINX-NEXT:    sw a4, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.s a1, t1, s9
+; RV64-ZHINX-NEXT:    fadd.s a1, t2, s10
 ; RV64-ZHINX-NEXT:    sw a5, 0(a0)
 ; RV64-ZHINX-NEXT:    sw a6, 0(a0)
 ; RV64-ZHINX-NEXT:    sw a7, 0(a0)
-; RV64-ZHINX-NEXT:    sw t0, 0(a0)
-; RV64-ZHINX-NEXT:    sw t2, 0(a0)
+; RV64-ZHINX-NEXT:    sw t1, 0(a0)
 ; RV64-ZHINX-NEXT:    sw t3, 0(a0)
 ; RV64-ZHINX-NEXT:    sw t4, 0(a0)
 ; RV64-ZHINX-NEXT:    sw t5, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.s a1, a1, s10
 ; RV64-ZHINX-NEXT:    sw t6, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.s a1, a1, s11
 ; RV64-ZHINX-NEXT:    sw s0, 0(a0)
 ; RV64-ZHINX-NEXT:    sw s1, 0(a0)
 ; RV64-ZHINX-NEXT:    sw s2, 0(a0)
@@ -395,6 +401,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV64-ZHINX-NEXT:    sw s8, 0(a0)
 ; RV64-ZHINX-NEXT:    sw s9, 0(a0)
 ; RV64-ZHINX-NEXT:    sw s10, 0(a0)
+; RV64-ZHINX-NEXT:    sw s11, 0(a0)
 ; RV64-ZHINX-NEXT:    sw a1, 0(a0)
 ; RV64-ZHINX-NEXT:    ld s0, 88(sp) # 8-byte Folded Reload
 ; RV64-ZHINX-NEXT:    ld s1, 80(sp) # 8-byte Folded Reload
@@ -407,6 +414,7 @@ define void @use_many_float(ptr %p) nounwind {
 ; RV64-ZHINX-NEXT:    ld s8, 24(sp) # 8-byte Folded Reload
 ; RV64-ZHINX-NEXT:    ld s9, 16(sp) # 8-byte Folded Reload
 ; RV64-ZHINX-NEXT:    ld s10, 8(sp) # 8-byte Folded Reload
+; RV64-ZHINX-NEXT:    ld s11, 0(sp) # 8-byte Folded Reload
 ; RV64-ZHINX-NEXT:    addi sp, sp, 96
 ; RV64-ZHINX-NEXT:    ret
   %a0 = load volatile float, ptr %p
@@ -1045,6 +1053,7 @@ define void @use_many_half(ptr %p) nounwind {
 ; RV32-ZHINX-NEXT:    sw s8, 12(sp) # 4-byte Folded Spill
 ; RV32-ZHINX-NEXT:    sw s9, 8(sp) # 4-byte Folded Spill
 ; RV32-ZHINX-NEXT:    sw s10, 4(sp) # 4-byte Folded Spill
+; RV32-ZHINX-NEXT:    sw s11, 0(sp) # 4-byte Folded Spill
 ; RV32-ZHINX-NEXT:    lh a1, 0(a0)
 ; RV32-ZHINX-NEXT:    lh a2, 0(a0)
 ; RV32-ZHINX-NEXT:    lh a3, 0(a0)
@@ -1052,59 +1061,58 @@ define void @use_many_half(ptr %p) nounwind {
 ; RV32-ZHINX-NEXT:    lh a5, 0(a0)
 ; RV32-ZHINX-NEXT:    lh a6, 0(a0)
 ; RV32-ZHINX-NEXT:    lh a7, 0(a0)
-; RV32-ZHINX-NEXT:    lh t0, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.h t1, a1, a2
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, a3
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, a4
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, a5
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, a6
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, a7
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, t0
-; RV32-ZHINX-NEXT:    lh t2, 0(a0)
+; RV32-ZHINX-NEXT:    lh t1, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.h t2, a1, a2
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, a3
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, a4
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, a5
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, a6
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, a7
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, t1
 ; RV32-ZHINX-NEXT:    lh t3, 0(a0)
 ; RV32-ZHINX-NEXT:    lh t4, 0(a0)
 ; RV32-ZHINX-NEXT:    lh t5, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, t2
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, t3
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, t4
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, t5
 ; RV32-ZHINX-NEXT:    lh t6, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, t3
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, t4
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, t5
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, t6
 ; RV32-ZHINX-NEXT:    lh s0, 0(a0)
 ; RV32-ZHINX-NEXT:    lh s1, 0(a0)
 ; RV32-ZHINX-NEXT:    lh s2, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, t6
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, s0
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, s1
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, s2
 ; RV32-ZHINX-NEXT:    lh s3, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s0
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s1
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s2
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s3
 ; RV32-ZHINX-NEXT:    lh s4, 0(a0)
 ; RV32-ZHINX-NEXT:    lh s5, 0(a0)
 ; RV32-ZHINX-NEXT:    lh s6, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, s3
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, s4
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, s5
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, s6
 ; RV32-ZHINX-NEXT:    lh s7, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s4
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s5
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s6
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s7
 ; RV32-ZHINX-NEXT:    lh s8, 0(a0)
 ; RV32-ZHINX-NEXT:    lh s9, 0(a0)
 ; RV32-ZHINX-NEXT:    lh s10, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, s7
-; RV32-ZHINX-NEXT:    fadd.h t1, t1, s8
+; RV32-ZHINX-NEXT:    lh s11, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s8
+; RV32-ZHINX-NEXT:    fadd.h t2, t2, s9
 ; RV32-ZHINX-NEXT:    sh a1, 0(a0)
 ; RV32-ZHINX-NEXT:    sh a2, 0(a0)
 ; RV32-ZHINX-NEXT:    sh a3, 0(a0)
 ; RV32-ZHINX-NEXT:    sh a4, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.h a1, t1, s9
+; RV32-ZHINX-NEXT:    fadd.h a1, t2, s10
 ; RV32-ZHINX-NEXT:    sh a5, 0(a0)
 ; RV32-ZHINX-NEXT:    sh a6, 0(a0)
 ; RV32-ZHINX-NEXT:    sh a7, 0(a0)
-; RV32-ZHINX-NEXT:    sh t0, 0(a0)
-; RV32-ZHINX-NEXT:    sh t2, 0(a0)
+; RV32-ZHINX-NEXT:    sh t1, 0(a0)
 ; RV32-ZHINX-NEXT:    sh t3, 0(a0)
 ; RV32-ZHINX-NEXT:    sh t4, 0(a0)
 ; RV32-ZHINX-NEXT:    sh t5, 0(a0)
-; RV32-ZHINX-NEXT:    fadd.h a1, a1, s10
 ; RV32-ZHINX-NEXT:    sh t6, 0(a0)
+; RV32-ZHINX-NEXT:    fadd.h a1, a1, s11
 ; RV32-ZHINX-NEXT:    sh s0, 0(a0)
 ; RV32-ZHINX-NEXT:    sh s1, 0(a0)
 ; RV32-ZHINX-NEXT:    sh s2, 0(a0)
@@ -1116,6 +1124,7 @@ define void @use_many_half(ptr %p) nounwind {
 ; RV32-ZHINX-NEXT:    sh s8, 0(a0)
 ; RV32-ZHINX-NEXT:    sh s9, 0(a0)
 ; RV32-ZHINX-NEXT:    sh s10, 0(a0)
+; RV32-ZHINX-NEXT:    sh s11, 0(a0)
 ; RV32-ZHINX-NEXT:    sh a1, 0(a0)
 ; RV32-ZHINX-NEXT:    lw s0, 44(sp) # 4-byte Folded Reload
 ; RV32-ZHINX-NEXT:    lw s1, 40(sp) # 4-byte Folded Reload
@@ -1128,6 +1137,7 @@ define void @use_many_half(ptr %p) nounwind {
 ; RV32-ZHINX-NEXT:    lw s8, 12(sp) # 4-byte Folded Reload
 ; RV32-ZHINX-NEXT:    lw s9, 8(sp) # 4-byte Folded Reload
 ; RV32-ZHINX-NEXT:    lw s10, 4(sp) # 4-byte Folded Reload
+; RV32-ZHINX-NEXT:    lw s11, 0(sp) # 4-byte Folded Reload
 ; RV32-ZHINX-NEXT:    addi sp, sp, 48
 ; RV32-ZHINX-NEXT:    ret
 ;
@@ -1145,6 +1155,7 @@ define void @use_many_half(ptr %p) nounwind {
 ; RV64-ZHINX-NEXT:    sd s8, 24(sp) # 8-byte Folded Spill
 ; RV64-ZHINX-NEXT:    sd s9, 16(sp) # 8-byte Folded Spill
 ; RV64-ZHINX-NEXT:    sd s10, 8(sp) # 8-byte Folded Spill
+; RV64-ZHINX-NEXT:    sd s11, 0(sp) # 8-byte Folded Spill
 ; RV64-ZHINX-NEXT:    lh a1, 0(a0)
 ; RV64-ZHINX-NEXT:    lh a2, 0(a0)
 ; RV64-ZHINX-NEXT:    lh a3, 0(a0)
@@ -1152,59 +1163,58 @@ define void @use_many_half(ptr %p) nounwind {
 ; RV64-ZHINX-NEXT:    lh a5, 0(a0)
 ; RV64-ZHINX-NEXT:    lh a6, 0(a0)
 ; RV64-ZHINX-NEXT:    lh a7, 0(a0)
-; RV64-ZHINX-NEXT:    lh t0, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.h t1, a1, a2
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, a3
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, a4
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, a5
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, a6
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, a7
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, t0
-; RV64-ZHINX-NEXT:    lh t2, 0(a0)
+; RV64-ZHINX-NEXT:    lh t1, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.h t2, a1, a2
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, a3
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, a4
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, a5
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, a6
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, a7
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, t1
 ; RV64-ZHINX-NEXT:    lh t3, 0(a0)
 ; RV64-ZHINX-NEXT:    lh t4, 0(a0)
 ; RV64-ZHINX-NEXT:    lh t5, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, t2
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, t3
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, t4
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, t5
 ; RV64-ZHINX-NEXT:    lh t6, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, t3
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, t4
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, t5
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, t6
 ; RV64-ZHINX-NEXT:    lh s0, 0(a0)
 ; RV64-ZHINX-NEXT:    lh s1, 0(a0)
 ; RV64-ZHINX-NEXT:    lh s2, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, t6
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, s0
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, s1
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, s2
 ; RV64-ZHINX-NEXT:    lh s3, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s0
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s1
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s2
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s3
 ; RV64-ZHINX-NEXT:    lh s4, 0(a0)
 ; RV64-ZHINX-NEXT:    lh s5, 0(a0)
 ; RV64-ZHINX-NEXT:    lh s6, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, s3
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, s4
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, s5
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, s6
 ; RV64-ZHINX-NEXT:    lh s7, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s4
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s5
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s6
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s7
 ; RV64-ZHINX-NEXT:    lh s8, 0(a0)
 ; RV64-ZHINX-NEXT:    lh s9, 0(a0)
 ; RV64-ZHINX-NEXT:    lh s10, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, s7
-; RV64-ZHINX-NEXT:    fadd.h t1, t1, s8
+; RV64-ZHINX-NEXT:    lh s11, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s8
+; RV64-ZHINX-NEXT:    fadd.h t2, t2, s9
 ; RV64-ZHINX-NEXT:    sh a1, 0(a0)
 ; RV64-ZHINX-NEXT:    sh a2, 0(a0)
 ; RV64-ZHINX-NEXT:    sh a3, 0(a0)
 ; RV64-ZHINX-NEXT:    sh a4, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.h a1, t1, s9
+; RV64-ZHINX-NEXT:    fadd.h a1, t2, s10
 ; RV64-ZHINX-NEXT:    sh a5, 0(a0)
 ; RV64-ZHINX-NEXT:    sh a6, 0(a0)
 ; RV64-ZHINX-NEXT:    sh a7, 0(a0)
-; RV64-ZHINX-NEXT:    sh t0, 0(a0)
-; RV64-ZHINX-NEXT:    sh t2, 0(a0)
+; RV64-ZHINX-NEXT:    sh t1, 0(a0)
 ; RV64-ZHINX-NEXT:    sh t3, 0(a0)
 ; RV64-ZHINX-NEXT:    sh t4, 0(a0)
 ; RV64-ZHINX-NEXT:    sh t5, 0(a0)
-; RV64-ZHINX-NEXT:    fadd.h a1, a1, s10
 ; RV64-ZHINX-NEXT:    sh t6, 0(a0)
+; RV64-ZHINX-NEXT:    fadd.h a1, a1, s11
 ; RV64-ZHINX-NEXT:    sh s0, 0(a0)
 ; RV64-ZHINX-NEXT:    sh s1, 0(a0)
 ; RV64-ZHINX-NEXT:    sh s2, 0(a0)
@@ -1216,6 +1226,7 @@ define void @use_many_half(ptr %p) nounwind {
 ; RV64-ZHINX-NEXT:    sh s8, 0(a0)
 ; RV64-ZHINX-NEXT:    sh s9, 0(a0)
 ; RV64-ZHINX-NEXT:    sh s10, 0(a0)
+; RV64-ZHINX-NEXT:    sh s11, 0(a0)
 ; RV64-ZHINX-NEXT:    sh a1, 0(a0)
 ; RV64-ZHINX-NEXT:    ld s0, 88(sp) # 8-byte Folded Reload
 ; RV64-ZHINX-NEXT:    ld s1, 80(sp) # 8-byte Folded Reload
@@ -1228,6 +1239,7 @@ define void @use_many_half(ptr %p) nounwind {
 ; RV64-ZHINX-NEXT:    ld s8, 24(sp) # 8-byte Folded Reload
 ; RV64-ZHINX-NEXT:    ld s9, 16(sp) # 8-byte Folded Reload
 ; RV64-ZHINX-NEXT:    ld s10, 8(sp) # 8-byte Folded Reload
+; RV64-ZHINX-NEXT:    ld s11, 0(sp) # 8-byte Folded Reload
 ; RV64-ZHINX-NEXT:    addi sp, sp, 96
 ; RV64-ZHINX-NEXT:    ret
   %a0 = load volatile half, ptr %p

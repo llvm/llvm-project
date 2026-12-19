@@ -172,7 +172,7 @@ BitVector RISCVRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   for (unsigned I = 1; I != 32; ++I) {
     if (!UserReservedXRegs[I])
       continue;
-    markSuperRegs(Reserved, RISCV::X0 + I);
+    markSuperRegs(Reserved, RISCV::X0_H + I);
   }
 
   // Use markSuperRegs to ensure any register aliases are also reserved
