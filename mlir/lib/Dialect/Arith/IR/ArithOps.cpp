@@ -156,6 +156,45 @@ arith::CmpIPredicate arith::invertPredicate(arith::CmpIPredicate pred) {
   llvm_unreachable("unknown cmpi predicate kind");
 }
 
+/// Invert a floating-point comparison predicate.
+arith::CmpFPredicate arith::invertPredicate(arith::CmpFPredicate pred) {
+  switch (pred) {
+  case arith::CmpFPredicate::AlwaysFalse:
+    return arith::CmpFPredicate::AlwaysTrue;
+  case arith::CmpFPredicate::OEQ:
+    return arith::CmpFPredicate::UNE;
+  case arith::CmpFPredicate::OGT:
+    return arith::CmpFPredicate::ULE;
+  case arith::CmpFPredicate::OGE:
+    return arith::CmpFPredicate::ULT;
+  case arith::CmpFPredicate::OLT:
+    return arith::CmpFPredicate::UGE;
+  case arith::CmpFPredicate::OLE:
+    return arith::CmpFPredicate::UGT;
+  case arith::CmpFPredicate::ONE:
+    return arith::CmpFPredicate::UEQ;
+  case arith::CmpFPredicate::ORD:
+    return arith::CmpFPredicate::UNO;
+  case arith::CmpFPredicate::UEQ:
+    return arith::CmpFPredicate::ONE;
+  case arith::CmpFPredicate::UGT:
+    return arith::CmpFPredicate::OLE;
+  case arith::CmpFPredicate::UGE:
+    return arith::CmpFPredicate::OLT;
+  case arith::CmpFPredicate::ULT:
+    return arith::CmpFPredicate::OGE;
+  case arith::CmpFPredicate::ULE:
+    return arith::CmpFPredicate::OGT;
+  case arith::CmpFPredicate::UNE:
+    return arith::CmpFPredicate::OEQ;
+  case arith::CmpFPredicate::UNO:
+    return arith::CmpFPredicate::ORD;
+  case arith::CmpFPredicate::AlwaysTrue:
+    return arith::CmpFPredicate::AlwaysFalse;
+  }
+  llvm_unreachable("unknown cmpf predicate kind");
+}
+
 /// Equivalent to
 /// convertRoundingModeToLLVM(convertArithRoundingModeToLLVM(roundingMode)).
 ///
@@ -186,6 +225,11 @@ static arith::CmpIPredicateAttr invertPredicate(arith::CmpIPredicateAttr pred) {
                                        invertPredicate(pred.getValue()));
 }
 
+static arith::CmpFPredicateAttr invertPredicate(arith::CmpFPredicateAttr pred) {
+  return arith::CmpFPredicateAttr::get(pred.getContext(),
+                                       invertPredicate(pred.getValue()));
+}
+
 static int64_t getScalarOrElementWidth(Type type) {
   Type elemTy = getElementTypeOrSelf(type);
   if (elemTy.isIntOrFloat())
@@ -196,6 +240,23 @@ static int64_t getScalarOrElementWidth(Type type) {
 
 static int64_t getScalarOrElementWidth(Value value) {
   return getScalarOrElementWidth(value.getType());
+}
+
+/// Returns true if every value of `intValue`'s integer type converts exactly.
+static bool isExactIntToFPCast(Value intValue, Value fpValue, bool isSigned) {
+  auto fpTy = dyn_cast<FloatType>(getElementTypeOrSelf(fpValue.getType()));
+  int64_t intWidth = getScalarOrElementWidth(intValue);
+  if (!fpTy || intWidth <= 0)
+    return false;
+  const llvm::fltSemantics &semantics = fpTy.getFloatSemantics();
+  // Zero and, for signed integers, negative values must be representable.
+  if (!APFloat::semanticsHasZero(semantics) ||
+      (isSigned && !APFloat::semanticsHasSignedRepr(semantics)))
+    return false;
+  // The magnitude bits must fit the mantissa and the exponent range.
+  int64_t magnitudeBits = intWidth - (isSigned ? 1 : 0);
+  return magnitudeBits <= fpTy.getFPMantissaWidth() &&
+         intWidth - 1 <= APFloat::semanticsMaxExponent(semantics);
 }
 
 static FailureOr<APInt> getIntOrSplatIntValue(Attribute attr) {
@@ -1304,8 +1365,8 @@ OpFoldResult arith::XOrIOp::fold(FoldAdaptor adaptor) {
 
 void arith::XOrIOp::getCanonicalizationPatterns(RewritePatternSet &patterns,
                                                 MLIRContext *context) {
-  patterns.add<XOrIXOrIConstant, XOrINotCmpI, XOrIOfExtUI, XOrIOfExtSI>(
-      context);
+  patterns.add<XOrIXOrIConstant, XOrINotCmpI, XOrINotCmpF, XOrIOfExtUI,
+               XOrIOfExtSI>(context);
 }
 
 //===----------------------------------------------------------------------===//
@@ -1351,14 +1412,15 @@ OpFoldResult arith::FlushDenormalsOp::fold(FoldAdaptor adaptor) {
 //===----------------------------------------------------------------------===//
 
 OpFoldResult arith::AddFOp::fold(FoldAdaptor adaptor) {
-  // addf(x, -0) -> x
-  if (matchPattern(adaptor.getRhs(), m_NegZeroFloat()))
+  auto rm = getRoundingmode();
+  // Under downward rounding, +0 + -0 is -0.
+  if (rm != RoundingMode::downward &&
+      matchPattern(adaptor.getRhs(), m_NegZeroFloat()))
     return getLhs();
-  if (matchPattern(adaptor.getRhs(), m_PosZeroFloat()) &&
-      bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz))
+  if (bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz) &&
+      matchPattern(adaptor.getRhs(), m_AnyZeroFloat()))
     return getLhs();
 
-  auto rm = getRoundingmode();
   return constFoldBinaryOp<FloatAttr>(
       adaptor.getOperands(), [rm](const APFloat &a, const APFloat &b) {
         APFloat result(a);
@@ -1377,14 +1439,15 @@ void arith::AddFOp::getCanonicalizationPatterns(RewritePatternSet &patterns,
 //===----------------------------------------------------------------------===//
 
 OpFoldResult arith::SubFOp::fold(FoldAdaptor adaptor) {
-  // subf(x, +0) -> x
-  if (matchPattern(adaptor.getRhs(), m_PosZeroFloat()))
+  auto rm = getRoundingmode();
+  // Under downward rounding, +0 - +0 is -0.
+  if (rm != RoundingMode::downward &&
+      matchPattern(adaptor.getRhs(), m_PosZeroFloat()))
     return getLhs();
-  if (matchPattern(adaptor.getRhs(), m_NegZeroFloat()) &&
-      bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz))
+  if (bitEnumContainsAll(adaptor.getFastmath(), FastMathFlags::nsz) &&
+      matchPattern(adaptor.getRhs(), m_AnyZeroFloat()))
     return getLhs();
 
-  auto rm = getRoundingmode();
   return constFoldBinaryOpConditional<FloatAttr>(
       adaptor.getOperands(),
       [rm](const APFloat &a, const APFloat &b) -> std::optional<APFloat> {
@@ -1851,6 +1914,11 @@ convertFloatValue(APFloat sourceValue,
     return failure();
   if (sourceValue.isNaN() &&
       targetSemantics.nonFiniteBehavior == fltNonfiniteBehavior::FiniteOnly)
+    return failure();
+  // A format without a sign (e.g. f8E8M0FNU) has no negative values, and
+  // APFloat::convert reaches llvm_unreachable on a negative NaN or overflow.
+  if (sourceValue.isNegative() &&
+      !APFloat::semanticsHasSignedRepr(targetSemantics))
     return failure();
 
   bool losesInfo = false;
@@ -2765,6 +2833,46 @@ bool mlir::arith::applyCmpPredicate(arith::CmpFPredicate predicate,
   llvm_unreachable("unknown cmpf predicate kind");
 }
 
+/// Folds a comparison whose result is implied by its `nnan` and `ninf`
+/// fast-math flags e.g. cmpf oeq, %x, %inf fastmath<ninf> -> false
+static std::optional<bool> foldCmpFUsingFastMathFlags(CmpFPredicate predicate,
+                                                      FastMathFlags fmf,
+                                                      Attribute lhsAttr,
+                                                      Attribute rhsAttr) {
+  bool noNaNs = bitEnumContainsAll(fmf, FastMathFlags::nnan);
+  bool noInfs = bitEnumContainsAll(fmf, FastMathFlags::ninf);
+
+  // ord and uno only test whether either operand is NaN.
+  if (noNaNs && predicate == CmpFPredicate::ORD)
+    return true;
+  if (noNaNs && predicate == CmpFPredicate::UNO)
+    return false;
+
+  if (!noInfs)
+    return std::nullopt;
+
+  // Look for a comparison against an infinity.
+  APFloat inf(0.0);
+  bool infIsRhs =
+      matchPattern(rhsAttr, m_ConstantFloat(&inf)) && inf.isInfinity();
+  if (!infIsRhs &&
+      !(matchPattern(lhsAttr, m_ConstantFloat(&inf)) && inf.isInfinity()))
+    return std::nullopt;
+
+  // With ninf, the other operand is either finite or NaN.
+  APFloat finite = APFloat::getZero(inf.getSemantics());
+  bool finiteResult = infIsRhs ? applyCmpPredicate(predicate, finite, inf)
+                               : applyCmpPredicate(predicate, inf, finite);
+  if (noNaNs)
+    return finiteResult;
+
+  // Only fold if the result is the same for finite and NaN.
+  APFloat nan = APFloat::getNaN(inf.getSemantics());
+  if (applyCmpPredicate(predicate, nan, inf) != finiteResult)
+    return std::nullopt;
+  return finiteResult;
+}
+
 OpFoldResult arith::CmpFOp::fold(FoldAdaptor adaptor) {
   auto lhs = dyn_cast_if_present<FloatAttr>(adaptor.getLhs());
   auto rhs = dyn_cast_if_present<FloatAttr>(adaptor.getRhs());
@@ -2775,8 +2883,12 @@ OpFoldResult arith::CmpFOp::fold(FoldAdaptor adaptor) {
   if (rhs && rhs.getValue().isNaN())
     lhs = rhs;
 
-  if (!lhs || !rhs)
+  if (!lhs || !rhs) {
+    if (std::optional<bool> val = foldCmpFUsingFastMathFlags(
+            getPredicate(), getFastmath(), adaptor.getLhs(), adaptor.getRhs()))
+      return getBoolAttribute(getType(), *val);
     return {};
+  }
 
   auto val = applyCmpPredicate(getPredicate(), lhs.getValue(), rhs.getValue());
   return BoolAttr::get(getContext(), val);

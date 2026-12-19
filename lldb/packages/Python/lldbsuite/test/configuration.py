@@ -10,14 +10,12 @@ how this invocation of the test suite should be run.
 # System modules
 import os
 
-
 # Third-party modules
 from typing import Optional
 import unittest
 
 # LLDB Modules
 import lldbsuite
-
 
 # The test suite.
 suite = unittest.TestSuite()
@@ -43,6 +41,7 @@ count = 1
 # command line.
 arch = None
 compiler = None
+fortran_compiler = None
 dsymutil = None
 sdkroot = None
 make_path = None

@@ -75,9 +75,9 @@ module {
 // CHECK:       omp.par.region1:                                  ; preds = %[[INIT_LABEL]]
 // CHECK:         br label %[[VAL_28:.*]]
 // CHECK:       omp.region.cont:                                  ; preds = %[[VAL_27]]
-// CHECK:         %[[VAL_29:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_24]], i64 0, i64 0
+// CHECK:         %[[VAL_29:.*]] = getelementptr inbounds i8, ptr %[[VAL_24]], i64 0
 // CHECK:         store ptr %[[VAL_21]], ptr %[[VAL_29]], align 8
-// CHECK:         %[[VAL_30:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_24]], i64 0, i64 1
+// CHECK:         %[[VAL_30:.*]] = getelementptr inbounds i8, ptr %[[VAL_24]], i64 8
 // CHECK:         store ptr %[[VAL_23]], ptr %[[VAL_30]], align 8
 // CHECK:         %[[VAL_31:.*]] = call i32 @__kmpc_global_thread_num(ptr @1)
 // CHECK:         %[[VAL_32:.*]] = call i32 @__kmpc_reduce(ptr @1, i32 %[[VAL_31]], i32 2, i64 16, ptr %[[VAL_24]], ptr @.omp.reduction.func, ptr @.gomp_critical_user_.reduction.var)
@@ -100,16 +100,16 @@ module {
 // CHECK:         br label %[[VAL_39:.*]]
 // CHECK:       omp.par.exit.exitStub:                            ; preds = %[[FINI]]
 // CHECK:         ret void
-// CHECK:         %[[VAL_40:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_41:.*]], i64 0, i64 0
+// CHECK:         %[[VAL_40:.*]] = getelementptr inbounds i8, ptr %[[VAL_41:.*]], i64 0
 // CHECK:         %[[VAL_42:.*]] = load ptr, ptr %[[VAL_40]], align 8
 // CHECK:         %[[VAL_43:.*]] = load ptr, ptr %[[VAL_42]], align 8
-// CHECK:         %[[VAL_44:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_45:.*]], i64 0, i64 0
+// CHECK:         %[[VAL_44:.*]] = getelementptr inbounds i8, ptr %[[VAL_45:.*]], i64 0
 // CHECK:         %[[VAL_46:.*]] = load ptr, ptr %[[VAL_44]], align 8
 // CHECK:         %[[VAL_47:.*]] = load ptr, ptr %[[VAL_46]], align 8
-// CHECK:         %[[VAL_48:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_41]], i64 0, i64 1
+// CHECK:         %[[VAL_48:.*]] = getelementptr inbounds i8, ptr %[[VAL_41]], i64 8
 // CHECK:         %[[VAL_49:.*]] = load ptr, ptr %[[VAL_48]], align 8
 // CHECK:         %[[VAL_50:.*]] = load ptr, ptr %[[VAL_49]], align 8
-// CHECK:         %[[VAL_51:.*]] = getelementptr inbounds [2 x ptr], ptr %[[VAL_45]], i64 0, i64 1
+// CHECK:         %[[VAL_51:.*]] = getelementptr inbounds i8, ptr %[[VAL_45]], i64 8
 // CHECK:         %[[VAL_52:.*]] = load ptr, ptr %[[VAL_51]], align 8
 // CHECK:         %[[VAL_53:.*]] = load ptr, ptr %[[VAL_52]], align 8
 // CHECK:         ret void

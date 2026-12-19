@@ -7,9 +7,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "MCTargetDesc/SparcFixupKinds.h"
+#include "MCTargetDesc/SparcMCAsmInfo.h"
 #include "MCTargetDesc/SparcMCTargetDesc.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/MC/MCAsmBackend.h"
+#include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCELFObjectWriter.h"
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCObjectWriter.h"
@@ -72,8 +74,23 @@ static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
   case ELF::R_SPARC_LM22:
     return (Value >> 10) & 0x3fffff;
 
+  case ELF::R_SPARC_22:
+    return Value & 0x3fffff;
+
   case Sparc::fixup_sparc_13:
     return Value & 0x1fff;
+
+  case ELF::R_SPARC_11:
+    return Value & 0x7ff;
+
+  case ELF::R_SPARC_10:
+    return Value & 0x3ff;
+
+  case ELF::R_SPARC_7:
+    // A trap number resolved here fills the whole 8-bit field (see trapnum
+    // in SparcInstrInfo.td). An R_SPARC_7 relocation covers only bits 6:0,
+    // so a trap number left to the linker must be in the range [0, 127].
+    return Value & 0xff;
 
   case ELF::R_SPARC_5:
     return Value & 0x1f;
@@ -86,6 +103,8 @@ static unsigned adjustFixupValue(unsigned Kind, uint64_t Value) {
   case ELF::R_SPARC_GOT10:
     return Value & 0x3ff;
 
+  case ELF::R_SPARC_H34:
+    return (Value >> 12) & 0x3fffff;
   case ELF::R_SPARC_H44:
     return (Value >> 22) & 0x3fffff;
   case ELF::R_SPARC_M44:
@@ -128,7 +147,6 @@ public:
         Is64Bit(STI.getTargetTriple().isArch64Bit()),
         IsV8Plus(STI.hasFeature(Sparc::FeatureV8Plus)) {}
 
-  std::optional<MCFixupKind> getFixupKind(StringRef Name) const override;
   MCFixupKindInfo getFixupKindInfo(MCFixupKind Kind) const override;
   void applyFixup(const MCFragment &, const MCFixup &, const MCValue &Target,
                   uint8_t *Data, uint64_t Value, bool IsResolved) override;
@@ -154,7 +172,20 @@ class ELFSparcAsmBackend : public SparcAsmBackend {
 
 public:
   ELFSparcAsmBackend(const MCSubtargetInfo &STI, Triple::OSType OSType)
-      : SparcAsmBackend(STI), OSType(OSType) {}
+      : SparcAsmBackend(STI), OSType(OSType) {
+    constexpr EnumStringDef<uint16_t> RelocKindDefs[] = {
+#define ELF_RELOC(X, Y) {{#X}, Y},
+#include "llvm/BinaryFormat/ELFRelocs/Sparc.def"
+#undef ELF_RELOC
+        {{"BFD_RELOC_NONE"}, ELF::R_SPARC_NONE},
+        {{"BFD_RELOC_8"}, ELF::R_SPARC_8},
+        {{"BFD_RELOC_16"}, ELF::R_SPARC_16},
+        {{"BFD_RELOC_32"}, ELF::R_SPARC_32},
+        {{"BFD_RELOC_64"}, ELF::R_SPARC_64},
+    };
+    static constexpr auto RelocKinds = BUILD_ENUM_STRINGS(RelocKindDefs);
+    TargetRelocKinds = RelocKinds;
+  }
 
   std::unique_ptr<MCObjectTargetWriter>
   createObjectTargetWriter() const override {
@@ -163,23 +194,6 @@ public:
   }
 };
 } // end anonymous namespace
-
-std::optional<MCFixupKind> SparcAsmBackend::getFixupKind(StringRef Name) const {
-  unsigned Type;
-  Type = llvm::StringSwitch<unsigned>(Name)
-#define ELF_RELOC(X, Y) .Case(#X, Y)
-#include "llvm/BinaryFormat/ELFRelocs/Sparc.def"
-#undef ELF_RELOC
-             .Case("BFD_RELOC_NONE", ELF::R_SPARC_NONE)
-             .Case("BFD_RELOC_8", ELF::R_SPARC_8)
-             .Case("BFD_RELOC_16", ELF::R_SPARC_16)
-             .Case("BFD_RELOC_32", ELF::R_SPARC_32)
-             .Case("BFD_RELOC_64", ELF::R_SPARC_64)
-             .Default(-1u);
-  if (Type == -1u)
-    return std::nullopt;
-  return static_cast<MCFixupKind>(FirstLiteralRelocationKind + Type);
-}
 
 MCFixupKindInfo SparcAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   // clang-format off
@@ -211,6 +225,18 @@ MCFixupKindInfo SparcAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
   switch (uint16_t(Kind)) {
   case ELF::R_SPARC_PC10:
     Info = {"", 22, 10, 0};
+    break;
+  case ELF::R_SPARC_7:
+    Info = {"", 25, 7, 0};
+    break;
+  case ELF::R_SPARC_10:
+    Info = {"", 22, 10, 0};
+    break;
+  case ELF::R_SPARC_11:
+    Info = {"", 21, 11, 0};
+    break;
+  case ELF::R_SPARC_22:
+    Info = {"", 10, 22, 0};
     break;
   case ELF::R_SPARC_PC22:
     Info = {"", 10, 22, 0};
@@ -261,6 +287,34 @@ void SparcAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
   maybeAddReloc(F, Fixup, Target, Value, IsResolved);
   if (!IsResolved)
     return;
+
+  // A data relocation specifier asks for a relocation. Like GNU as, reject
+  // one whose operand folds to a constant instead of writing the constant.
+  switch (Target.getSpecifier()) {
+  case ELF::R_SPARC_DISP8:
+  case ELF::R_SPARC_DISP16:
+  case ELF::R_SPARC_DISP32:
+  case ELF::R_SPARC_DISP64:
+  case ELF::R_SPARC_PLT32:
+  case ELF::R_SPARC_PLT64:
+  case ELF::R_SPARC_TLS_DTPOFF32:
+  case ELF::R_SPARC_TLS_DTPOFF64:
+    getContext().reportError(
+        Fixup.getLoc(), "%" + Sparc::getSpecifierName(Target.getSpecifier()) +
+                            " cannot be applied to a constant");
+    return;
+  default:
+    break;
+  }
+
+  // A trap number known only now, such as a label difference, is range
+  // checked like a constant one.
+  if (Fixup.getKind() == ELF::R_SPARC_7 && !isUInt<8>(Value)) {
+    getContext().reportError(Fixup.getLoc(),
+                             "trap number must be in the range [0, 255]");
+    return;
+  }
+
   Value = adjustFixupValue(Fixup.getKind(), Value);
 
   unsigned NumBytes = getFixupKindNumBytes(Fixup.getKind());

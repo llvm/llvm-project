@@ -17,8 +17,6 @@ class TestFrameVarDILExprPointerArithmetic(TestBase):
             self, "Set a breakpoint here", lldb.SBFileSpec("main.cpp")
         )
 
-        self.runCmd("settings set target.experimental.use-DIL true")
-
         self.expect_var_path("+array", type="int *")
         self.expect_var_path("+array_ref", type="int *")
         self.expect_var_path("+p_int0", type="int *")
@@ -105,6 +103,31 @@ class TestFrameVarDILExprPointerArithmetic(TestBase):
             "frame var -- 'p_void - p_void'",
             error=True,
             substrs=["arithmetic on pointers to void"],
+        )
+        self.expect(
+            "frame var -- 'fp + offset'",
+            error=True,
+            substrs=["arithmetic on a pointer to the function type 'int (int)'"],
+        )
+        self.expect(
+            "frame var -- 'offset + fp'",
+            error=True,
+            substrs=["arithmetic on a pointer to the function type 'int (int)'"],
+        )
+        self.expect(
+            "frame var -- 'fp - offset'",
+            error=True,
+            substrs=["arithmetic on a pointer to the function type 'int (int)'"],
+        )
+        self.expect(
+            "frame var -- 'fp - fp'",
+            error=True,
+            substrs=["arithmetic on pointers to the function type 'int (int)'"],
+        )
+        self.expect(
+            "frame var -- 'fp[1]'",
+            error=True,
+            substrs=["subscript of pointer to function type 'int (int)'"],
         )
         self.expect(
             "frame var -- 'pp_void0 - p_char'",

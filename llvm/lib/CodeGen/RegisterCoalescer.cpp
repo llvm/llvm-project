@@ -25,6 +25,7 @@
 #include "llvm/CodeGen/LiveInterval.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRangeEdit.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -3242,10 +3243,12 @@ void JoinVals::pruneValues(JoinVals &Other,
       // Check if we're replacing an IMPLICIT_DEF value. The IMPLICIT_DEF
       // instructions are only inserted to provide a live-out value for PHI
       // predecessors, so the instruction should simply go away once its value
-      // has been replaced.
+      // has been replaced. If it still carries defined lanes, this def must
+      // preserve them.
       Val &OtherV = Other.Vals[Vals[i].OtherVNI->id];
-      bool EraseImpDef =
-          OtherV.ErasableImplicitDef && OtherV.Resolution == CR_Keep;
+      bool EraseImpDef = OtherV.ErasableImplicitDef &&
+                         OtherV.Resolution == CR_Keep &&
+                         OtherV.ValidLanes.none();
       if (!Def.isBlock()) {
         if (changeInstrs) {
           // Remove <def,read-undef> flags. This def is now a partial redef.
@@ -3277,10 +3280,15 @@ void JoinVals::pruneValues(JoinVals &Other,
         // computeAssignment(), the value that was originally copied could have
         // been replaced.
         Val &OtherV = Other.Vals[Vals[i].OtherVNI->id];
-        bool EraseImpDef =
-            OtherV.ErasableImplicitDef && OtherV.Resolution == CR_Keep;
-        // If the source is an erasable IMPLICIT_DEF, the pruned endpoint is
-        // the next def boundary, not a real use — discard it.
+        // If the source is an erasable IMPLICIT_DEF without any defined lanes,
+        // the pruned endpoints only read undefined values, so discard them. A
+        // partial IMPLICIT_DEF without <read-undef> still carries the lanes of
+        // the value it redefines (its ValidLanes). Without lane information we
+        // cannot tell which endpoints read those lanes, so keep all of them and
+        // restore the live range.
+        bool EraseImpDef = OtherV.ErasableImplicitDef &&
+                           OtherV.Resolution == CR_Keep &&
+                           OtherV.ValidLanes.none();
         LIS->pruneValue(LR, Def, EraseImpDef ? nullptr : &EndPoints);
         LLVM_DEBUG(dbgs() << "\t\tpruned all of " << printReg(Reg) << " at "
                           << Def << ": " << LR << '\n');
@@ -3361,6 +3369,7 @@ void JoinVals::pruneSubRegValues(
     SmallVectorImpl<std::pair<LaneBitmask, SlotIndex>> &PHIKills) {
   // Look for values being erased.
   bool DidPrune = false;
+  SmallPtrSet<LiveInterval::SubRange *, 4> PrunedSubRanges;
   for (unsigned i = 0, e = LR.getNumValNums(); i != e; ++i) {
     Val &V = Vals[i];
     // We should trigger in all cases in which eraseInstrs() does something.
@@ -3394,9 +3403,17 @@ void JoinVals::pruneSubRegValues(
         SmallVector<SlotIndex, 8> EndPoints;
         LIS->pruneValue(S, Def, &EndPoints);
         DidPrune = true;
-        // Mark value number as unused.
-        if (ValueOut->def == Def)
-          ValueOut->markUnused();
+
+        // We may need to eliminate the subrange if the copy introduced a live
+        // out undef value, or clean up dead defs if the value is removed.
+        if (ValueOut->isPHIDef() || ValueOut->def == Def)
+          ShrinkMask |= S.LaneMask;
+
+        // Remove the value number.
+        if (ValueOut->def == Def) {
+          S.removeValNo(ValueOut);
+          PrunedSubRanges.insert(&S);
+        }
 
         if (V.Identical && S.Query(OtherDef).valueOutOrDead()) {
           // If V is identical to V.OtherVNI (and S was live at OtherDef),
@@ -3407,11 +3424,6 @@ void JoinVals::pruneSubRegValues(
           for (SlotIndex Kill : ValuePHIKills)
             PHIKills.emplace_back(S.LaneMask, Kill);
         }
-
-        // We may need to eliminate the subrange if the copy introduced a live
-        // out undef value.
-        if (ValueOut->isPHIDef())
-          ShrinkMask |= S.LaneMask;
         continue;
       }
 
@@ -3429,6 +3441,10 @@ void JoinVals::pruneSubRegValues(
       }
     }
   }
+
+  for (LiveInterval::SubRange *S : PrunedSubRanges)
+    S->RenumberValues();
+
   if (DidPrune)
     LI.removeEmptySubRanges();
 }

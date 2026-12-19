@@ -601,15 +601,15 @@ define b87 @test_bitinsert_b87_var(b87 %base, i16 %val, i32 %off) {
 ; THUMB-M-NEXT:    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; THUMB-M-NEXT:    .pad #68
 ; THUMB-M-NEXT:    sub sp, #68
+; THUMB-M-NEXT:    mov.w r12, #0
 ; THUMB-M-NEXT:    uxth r3, r3
 ; THUMB-M-NEXT:    ldr.w lr, [sp, #104]
-; THUMB-M-NEXT:    mov.w r12, #0
-; THUMB-M-NEXT:    str r3, [sp, #16]
-; THUMB-M-NEXT:    movw r3, #65535
 ; THUMB-M-NEXT:    str.w r12, [sp, #28]
 ; THUMB-M-NEXT:    strd r12, r12, [sp, #20]
 ; THUMB-M-NEXT:    strd r12, r12, [sp, #8]
 ; THUMB-M-NEXT:    strd r12, r12, [sp]
+; THUMB-M-NEXT:    str r3, [sp, #16]
+; THUMB-M-NEXT:    movw r3, #65535
 ; THUMB-M-NEXT:    str r3, [sp, #48]
 ; THUMB-M-NEXT:    movs r3, #12
 ; THUMB-M-NEXT:    and.w r4, r3, lr, lsr #3
@@ -731,8 +731,8 @@ define b128 @test_bitinsert_b128_var(b128 %base, i32 %val, i32 %off) {
 ; ARM-NEXT:    sub sp, sp, #84
 ; ARM-NEXT:    ldr lr, [sp, #124]
 ; ARM-NEXT:    mov r4, #12
-; ARM-NEXT:    ldr r12, [sp, #120]
 ; ARM-NEXT:    mov r5, #0
+; ARM-NEXT:    ldr r12, [sp, #120]
 ; ARM-NEXT:    str r2, [sp, #4] @ 4-byte Spill
 ; ARM-NEXT:    mvn r7, #0
 ; ARM-NEXT:    and r6, r4, lr, lsr #3
@@ -810,12 +810,12 @@ define b128 @test_bitinsert_b128_var(b128 %base, i32 %val, i32 %off) {
 ; THUMB-M-NEXT:    sub sp, #84
 ; THUMB-M-NEXT:    ldr r6, [sp, #120]
 ; THUMB-M-NEXT:    movs r7, #0
+; THUMB-M-NEXT:    str r6, [sp, #32]
+; THUMB-M-NEXT:    mov.w r6, #-1
 ; THUMB-M-NEXT:    strd r2, r3, [sp, #4] @ 8-byte Folded Spill
 ; THUMB-M-NEXT:    add r5, sp, #16
 ; THUMB-M-NEXT:    str r0, [sp, #12] @ 4-byte Spill
 ; THUMB-M-NEXT:    adds r5, #16
-; THUMB-M-NEXT:    str r6, [sp, #32]
-; THUMB-M-NEXT:    mov.w r6, #-1
 ; THUMB-M-NEXT:    str r7, [sp, #44]
 ; THUMB-M-NEXT:    mov r2, r1
 ; THUMB-M-NEXT:    strd r7, r7, [sp, #36]
@@ -886,14 +886,14 @@ define b128 @test_bitinsert_b128_var(b128 %base, i32 %val, i32 %off) {
 ; THUMB-A-NEXT:    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; THUMB-A-NEXT:    .pad #84
 ; THUMB-A-NEXT:    sub sp, #84
-; THUMB-A-NEXT:    ldrd r7, lr, [sp, #120]
 ; THUMB-A-NEXT:    movs r6, #0
-; THUMB-A-NEXT:    strd r3, r0, [sp, #8] @ 8-byte Folded Spill
+; THUMB-A-NEXT:    ldrd r7, lr, [sp, #120]
 ; THUMB-A-NEXT:    add r5, sp, #16
 ; THUMB-A-NEXT:    strd r7, r6, [sp, #32]
 ; THUMB-A-NEXT:    movs r7, #12
-; THUMB-A-NEXT:    and.w r7, r7, lr, lsr #3
 ; THUMB-A-NEXT:    adds r5, #16
+; THUMB-A-NEXT:    and.w r7, r7, lr, lsr #3
+; THUMB-A-NEXT:    strd r3, r0, [sp, #8] @ 8-byte Folded Spill
 ; THUMB-A-NEXT:    subs r4, r5, r7
 ; THUMB-A-NEXT:    strd r6, r6, [sp, #40]
 ; THUMB-A-NEXT:    strd r6, r6, [sp, #24]
@@ -906,17 +906,17 @@ define b128 @test_bitinsert_b128_var(b128 %base, i32 %val, i32 %off) {
 ; THUMB-A-NEXT:    ldrd r10, r9, [r4, #4]
 ; THUMB-A-NEXT:    ldr r3, [r4, #12]
 ; THUMB-A-NEXT:    mov.w r4, #-1
-; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    strd r6, r6, [sp, #56]
-; THUMB-A-NEXT:    lsl.w r5, r10, lr
 ; THUMB-A-NEXT:    strd r6, r6, [sp, #48]
 ; THUMB-A-NEXT:    eor r6, lr, #31
 ; THUMB-A-NEXT:    str r4, [sp, #64]
 ; THUMB-A-NEXT:    lsrs r4, r0, #1
+; THUMB-A-NEXT:    lsl.w r5, r10, lr
 ; THUMB-A-NEXT:    lsrs r4, r6
 ; THUMB-A-NEXT:    orr.w r11, r5, r4
 ; THUMB-A-NEXT:    add r5, sp, #48
 ; THUMB-A-NEXT:    adds r5, #16
+; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    subs r5, r5, r7
 ; THUMB-A-NEXT:    ldrd r7, r4, [r5]
 ; THUMB-A-NEXT:    ldrd r0, r12, [r5, #8]
@@ -1140,6 +1140,8 @@ define b231 @test_bitinsert_b231_var(b231 %base, i32 %val, i32 %off) {
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #48]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #40]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #32]
+; THUMB-M-NEXT:    str r3, [sp, #128]
+; THUMB-M-NEXT:    movs r3, #28
 ; THUMB-M-NEXT:    str r1, [sp, #156]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #148]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #140]
@@ -1149,8 +1151,6 @@ define b231 @test_bitinsert_b231_var(b231 %base, i32 %val, i32 %off) {
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #104]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #96]
 ; THUMB-M-NEXT:    ldr r1, [sp, #228]
-; THUMB-M-NEXT:    str r3, [sp, #128]
-; THUMB-M-NEXT:    movs r3, #28
 ; THUMB-M-NEXT:    and.w r3, r3, r1, lsr #3
 ; THUMB-M-NEXT:    and r1, r1, #31
 ; THUMB-M-NEXT:    subs r4, r7, r3
@@ -1605,8 +1605,8 @@ define b123 @test_bitinsert_b123_var(b123 %base, i32 %val, i32 %off) {
 ; ARM-NEXT:    sub sp, sp, #84
 ; ARM-NEXT:    ldr lr, [sp, #124]
 ; ARM-NEXT:    mov r4, #12
-; ARM-NEXT:    ldr r12, [sp, #120]
 ; ARM-NEXT:    mov r5, #0
+; ARM-NEXT:    ldr r12, [sp, #120]
 ; ARM-NEXT:    str r2, [sp, #4] @ 4-byte Spill
 ; ARM-NEXT:    mvn r7, #0
 ; ARM-NEXT:    and r6, r4, lr, lsr #3
@@ -1686,11 +1686,11 @@ define b123 @test_bitinsert_b123_var(b123 %base, i32 %val, i32 %off) {
 ; THUMB-M-NEXT:    sub sp, #84
 ; THUMB-M-NEXT:    ldr r6, [sp, #120]
 ; THUMB-M-NEXT:    movs r7, #0
+; THUMB-M-NEXT:    str r6, [sp, #32]
+; THUMB-M-NEXT:    mov.w r6, #-1
 ; THUMB-M-NEXT:    strd r2, r3, [sp, #4] @ 8-byte Folded Spill
 ; THUMB-M-NEXT:    mov r2, r1
 ; THUMB-M-NEXT:    str r0, [sp, #12] @ 4-byte Spill
-; THUMB-M-NEXT:    str r6, [sp, #32]
-; THUMB-M-NEXT:    mov.w r6, #-1
 ; THUMB-M-NEXT:    str r7, [sp, #44]
 ; THUMB-M-NEXT:    strd r7, r7, [sp, #36]
 ; THUMB-M-NEXT:    strd r7, r7, [sp, #24]
@@ -1764,19 +1764,19 @@ define b123 @test_bitinsert_b123_var(b123 %base, i32 %val, i32 %off) {
 ; THUMB-A-NEXT:    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; THUMB-A-NEXT:    .pad #84
 ; THUMB-A-NEXT:    sub sp, #84
-; THUMB-A-NEXT:    ldrd r6, lr, [sp, #120]
 ; THUMB-A-NEXT:    movs r7, #0
-; THUMB-A-NEXT:    strd r3, r0, [sp, #8] @ 8-byte Folded Spill
+; THUMB-A-NEXT:    ldrd r6, lr, [sp, #120]
 ; THUMB-A-NEXT:    strd r6, r7, [sp, #32]
 ; THUMB-A-NEXT:    movs r6, #12
 ; THUMB-A-NEXT:    and.w r4, r6, lr, lsr #3
 ; THUMB-A-NEXT:    add r6, sp, #16
 ; THUMB-A-NEXT:    adds r6, #16
-; THUMB-A-NEXT:    strd r7, r7, [sp, #40]
+; THUMB-A-NEXT:    strd r3, r0, [sp, #8] @ 8-byte Folded Spill
 ; THUMB-A-NEXT:    subs r6, r6, r4
+; THUMB-A-NEXT:    strd r7, r7, [sp, #40]
 ; THUMB-A-NEXT:    strd r7, r7, [sp, #24]
-; THUMB-A-NEXT:    strd r7, r7, [sp, #16]
 ; THUMB-A-NEXT:    and lr, lr, #31
+; THUMB-A-NEXT:    strd r7, r7, [sp, #16]
 ; THUMB-A-NEXT:    str r7, [sp, #76]
 ; THUMB-A-NEXT:    strd r7, r7, [sp, #68]
 ; THUMB-A-NEXT:    ldr r0, [r6]
@@ -1784,7 +1784,6 @@ define b123 @test_bitinsert_b123_var(b123 %base, i32 %val, i32 %off) {
 ; THUMB-A-NEXT:    ldrd r10, r9, [r6, #4]
 ; THUMB-A-NEXT:    ldr r3, [r6, #12]
 ; THUMB-A-NEXT:    mov.w r6, #-1
-; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    str r6, [sp, #64]
 ; THUMB-A-NEXT:    eor r6, lr, #31
 ; THUMB-A-NEXT:    strd r7, r7, [sp, #56]
@@ -1794,6 +1793,7 @@ define b123 @test_bitinsert_b123_var(b123 %base, i32 %val, i32 %off) {
 ; THUMB-A-NEXT:    lsrs r7, r6
 ; THUMB-A-NEXT:    orr.w r11, r5, r7
 ; THUMB-A-NEXT:    add r7, sp, #48
+; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    adds r7, #16
 ; THUMB-A-NEXT:    subs r4, r7, r4
 ; THUMB-A-NEXT:    ldrd r7, r5, [r4]
@@ -2218,15 +2218,15 @@ define b128 @test_bitinsert_val_b123_into_b128_var(b128 %base, b123 %val, i32 %o
 ; ARM-NEXT:    ldr r5, [sp, #120]
 ; ARM-NEXT:    bic r6, r6, #-134217728
 ; ARM-NEXT:    ldr lr, [sp, #136]
-; ARM-NEXT:    str r2, [sp, #4] @ 4-byte Spill
-; ARM-NEXT:    mov r2, r1
-; ARM-NEXT:    str r3, [sp, #12] @ 4-byte Spill
-; ARM-NEXT:    str r0, [sp, #8] @ 4-byte Spill
 ; ARM-NEXT:    ldr r12, [sp, #128]
 ; ARM-NEXT:    str r4, [sp, #36]
 ; ARM-NEXT:    mov r4, #0
 ; ARM-NEXT:    str r5, [sp, #32]
 ; ARM-NEXT:    mvn r5, #-134217728
+; ARM-NEXT:    str r2, [sp, #4] @ 4-byte Spill
+; ARM-NEXT:    mov r2, r1
+; ARM-NEXT:    str r3, [sp, #12] @ 4-byte Spill
+; ARM-NEXT:    str r0, [sp, #8] @ 4-byte Spill
 ; ARM-NEXT:    str r12, [sp, #40]
 ; ARM-NEXT:    str r4, [sp, #28]
 ; ARM-NEXT:    str r4, [sp, #24]
@@ -2294,24 +2294,24 @@ define b128 @test_bitinsert_val_b123_into_b128_var(b128 %base, b123 %val, i32 %o
 ; THUMB-M-NEXT:    push.w {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; THUMB-M-NEXT:    .pad #84
 ; THUMB-M-NEXT:    sub sp, #84
-; THUMB-M-NEXT:    ldr r6, [sp, #132]
-; THUMB-M-NEXT:    add r5, sp, #16
 ; THUMB-M-NEXT:    ldr r7, [sp, #128]
+; THUMB-M-NEXT:    add r5, sp, #16
+; THUMB-M-NEXT:    ldr r6, [sp, #132]
 ; THUMB-M-NEXT:    adds r5, #16
-; THUMB-M-NEXT:    strd r2, r3, [sp, #4] @ 8-byte Folded Spill
-; THUMB-M-NEXT:    bic r6, r6, #-134217728
-; THUMB-M-NEXT:    str r0, [sp, #12] @ 4-byte Spill
-; THUMB-M-NEXT:    mov r2, r1
 ; THUMB-M-NEXT:    str r7, [sp, #40]
 ; THUMB-M-NEXT:    ldr r7, [sp, #124]
+; THUMB-M-NEXT:    bic r6, r6, #-134217728
 ; THUMB-M-NEXT:    str r7, [sp, #36]
 ; THUMB-M-NEXT:    ldr r7, [sp, #120]
 ; THUMB-M-NEXT:    str r7, [sp, #32]
 ; THUMB-M-NEXT:    movs r7, #0
-; THUMB-M-NEXT:    str r6, [sp, #44]
-; THUMB-M-NEXT:    mvn r6, #-134217728
+; THUMB-M-NEXT:    strd r2, r3, [sp, #4] @ 8-byte Folded Spill
+; THUMB-M-NEXT:    mov r2, r1
+; THUMB-M-NEXT:    str r0, [sp, #12] @ 4-byte Spill
 ; THUMB-M-NEXT:    strd r7, r7, [sp, #24]
 ; THUMB-M-NEXT:    strd r7, r7, [sp, #16]
+; THUMB-M-NEXT:    str r6, [sp, #44]
+; THUMB-M-NEXT:    mvn r6, #-134217728
 ; THUMB-M-NEXT:    str r6, [sp, #76]
 ; THUMB-M-NEXT:    mov.w r6, #-1
 ; THUMB-M-NEXT:    str r6, [sp, #72]
@@ -2401,7 +2401,6 @@ define b128 @test_bitinsert_val_b123_into_b128_var(b128 %base, b123 %val, i32 %o
 ; THUMB-A-NEXT:    ldrd r10, lr, [r4, #4]
 ; THUMB-A-NEXT:    ldr r3, [r4, #12]
 ; THUMB-A-NEXT:    mov.w r4, #-1
-; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    str r4, [sp, #72]
 ; THUMB-A-NEXT:    strd r4, r4, [sp, #64]
 ; THUMB-A-NEXT:    and r4, r9, #31
@@ -2414,6 +2413,7 @@ define b128 @test_bitinsert_val_b123_into_b128_var(b128 %base, b123 %val, i32 %o
 ; THUMB-A-NEXT:    orr.w r9, r7, r5
 ; THUMB-A-NEXT:    add r5, sp, #48
 ; THUMB-A-NEXT:    adds r5, #16
+; THUMB-A-NEXT:    str r3, [sp] @ 4-byte Spill
 ; THUMB-A-NEXT:    sub.w r7, r5, r11
 ; THUMB-A-NEXT:    ldrd r11, r5, [r7]
 ; THUMB-A-NEXT:    ldrd r0, r12, [r7, #8]
@@ -2520,14 +2520,17 @@ define b231 @test_bitinsert_val_b123_into_b231_var(b231 %base, b123 %val, i32 %o
 ; ARM-NEXT:    push {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; ARM-NEXT:    .pad #164
 ; ARM-NEXT:    sub sp, sp, #164
-; ARM-NEXT:    ldr r12, [sp, #236]
 ; ARM-NEXT:    mvn r7, #-134217728
+; ARM-NEXT:    ldr r12, [sp, #236]
 ; ARM-NEXT:    str r3, [sp, #28] @ 4-byte Spill
 ; ARM-NEXT:    mov r3, #0
 ; ARM-NEXT:    str r7, [sp, #140]
 ; ARM-NEXT:    mvn r7, #0
 ; ARM-NEXT:    ldr r1, [sp, #240]
 ; ARM-NEXT:    mov r5, r0
+; ARM-NEXT:    ldr r6, [sp, #224]
+; ARM-NEXT:    ldr r4, [sp, #228]
+; ARM-NEXT:    ldr r0, [sp, #232]
 ; ARM-NEXT:    str r3, [sp, #156]
 ; ARM-NEXT:    str r3, [sp, #152]
 ; ARM-NEXT:    str r3, [sp, #148]
@@ -2557,22 +2560,19 @@ define b231 @test_bitinsert_val_b123_into_b231_var(b231 %base, b123 %val, i32 %o
 ; ARM-NEXT:    str r3, [sp, #36]
 ; ARM-NEXT:    str r3, [sp, #32]
 ; ARM-NEXT:    bic r3, r12, #-134217728
-; ARM-NEXT:    str r3, [sp, #76]
-; ARM-NEXT:    mov r3, #28
 ; ARM-NEXT:    add r12, r7, #32
 ; ARM-NEXT:    add r7, sp, #96
-; ARM-NEXT:    ldr r6, [sp, #224]
-; ARM-NEXT:    and r3, r3, r1, lsr #3
-; ARM-NEXT:    ldr r4, [sp, #228]
-; ARM-NEXT:    add lr, r7, #32
-; ARM-NEXT:    ldr r0, [sp, #232]
-; ARM-NEXT:    and r1, r1, #31
 ; ARM-NEXT:    str r0, [sp, #72]
+; ARM-NEXT:    add lr, r7, #32
 ; ARM-NEXT:    str r4, [sp, #68]
 ; ARM-NEXT:    str r6, [sp, #64]
+; ARM-NEXT:    str r3, [sp, #76]
+; ARM-NEXT:    mov r3, #28
+; ARM-NEXT:    and r3, r3, r1, lsr #3
+; ARM-NEXT:    and r1, r1, #31
+; ARM-NEXT:    ldr r7, [sp, #216]
 ; ARM-NEXT:    ldr r8, [lr, -r3]!
 ; ARM-NEXT:    ldr r3, [r12, -r3]!
-; ARM-NEXT:    ldr r7, [sp, #216]
 ; ARM-NEXT:    bic r2, r2, r8, lsl r1
 ; ARM-NEXT:    orr r2, r2, r3, lsl r1
 ; ARM-NEXT:    str r2, [r5]
@@ -2698,25 +2698,25 @@ define b231 @test_bitinsert_val_b123_into_b231_var(b231 %base, b123 %val, i32 %o
 ; THUMB-M-NEXT:    ldr r3, [sp, #236]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #88]
 ; THUMB-M-NEXT:    bic r3, r3, #-134217728
-; THUMB-M-NEXT:    str r3, [sp, #76]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #80]
-; THUMB-M-NEXT:    mvn r3, #-134217728
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #56]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #48]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #40]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #32]
+; THUMB-M-NEXT:    str r3, [sp, #76]
+; THUMB-M-NEXT:    mvn r3, #-134217728
+; THUMB-M-NEXT:    str r3, [sp, #140]
+; THUMB-M-NEXT:    mov.w r3, #-1
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #152]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #144]
+; THUMB-M-NEXT:    str r3, [sp, #136]
+; THUMB-M-NEXT:    strd r3, r3, [sp, #128]
+; THUMB-M-NEXT:    movs r3, #28
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #120]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #112]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #104]
 ; THUMB-M-NEXT:    strd r1, r1, [sp, #96]
 ; THUMB-M-NEXT:    ldr r1, [sp, #240]
-; THUMB-M-NEXT:    str r3, [sp, #140]
-; THUMB-M-NEXT:    mov.w r3, #-1
-; THUMB-M-NEXT:    str r3, [sp, #136]
-; THUMB-M-NEXT:    strd r3, r3, [sp, #128]
-; THUMB-M-NEXT:    movs r3, #28
 ; THUMB-M-NEXT:    and.w r3, r3, r1, lsr #3
 ; THUMB-M-NEXT:    and r1, r1, #31
 ; THUMB-M-NEXT:    subs r4, r7, r3

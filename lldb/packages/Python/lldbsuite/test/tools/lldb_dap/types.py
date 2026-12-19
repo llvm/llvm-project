@@ -21,6 +21,7 @@ from typing import (
     Any,
     ClassVar,
     Dict,
+    FrozenSet,
     List,
     Literal,
     Optional,
@@ -305,6 +306,13 @@ def _prepare_dataclass_fields(cls: Type) -> Dict[str, dataclasses.Field]:
     return {f.name: f for f in _get_dataclass_fields(cls) if f.init}
 
 
+@lru_cache
+def _known_keys(cls: Type) -> FrozenSet[str]:
+    """The JSON keys of cls's fields, including fields with default values."""
+    names = (f.metadata.get("alias", f.name) for f in _get_dataclass_fields(cls))
+    return frozenset(names)
+
+
 def _get_compatible_union_types(data: Any, possible_types: List[Type]) -> List[Type]:
     """Filters a list of candidate types to find those compatible with the given raw data.
 
@@ -483,6 +491,13 @@ def _dict_to_message_impl(
                 f"expected dict for '{cls.__name__}' at {full_path}, "
                 f"got {type(data).__name__}: {data!r}"
             )
+        unknown_keys = data.keys() - _known_keys(cls)
+        if unknown_keys:
+            raise TypeError(
+                f"unexpected field(s) {sorted(unknown_keys)!r} in {data!r} "
+                f"at {full_path!r} for {cls.__name__!r}"
+            )
+
         fields = _prepare_dataclass_fields(cls)
         deserialized = {}
         for key, f in fields.items():
@@ -555,12 +570,10 @@ class ArgsProtocol(Protocol[T]):  # type: ignore[misc]
     __dataclass_fields__: ClassVar[Dict]
 
     @property
-    def response_class_(self) -> Type[T]:
-        ...
+    def response_class_(self) -> Type[T]: ...
 
     @property
-    def command_(self) -> str:
-        ...
+    def command_(self) -> str: ...
 
 
 class Console(StrEnum):
@@ -696,6 +709,9 @@ class FunctionBreakpoint:
     name: str
     condition: Optional[str] = None
     hitCondition: Optional[str] = None
+    modules: Optional[List[str]] = field(
+        metadata={"alias": "$__lldb_modules"}, default=None
+    )
 
 
 @dataclass(frozen=True)
@@ -1044,9 +1060,8 @@ class RunInTerminalResponse(Response):
 
 @dataclass(frozen=True)
 class RunInTerminalArgs:
-    # TODO: Fix this cwd is not optional
-    cwd: Optional[str] = None
-    args: List[str] = field(default_factory=list)
+    cwd: str
+    args: List[str]
     kind: Optional[Literal["integrated", "external"]] = None
     title: Optional[str] = None
     env: Optional[Dict[str, Union[str, None]]] = None
@@ -1158,11 +1173,6 @@ class LaunchArgs:
 @dataclass(frozen=True)
 @args_protocol
 class AttachArgs:
-    @dataclass(frozen=True)
-    class Session:
-        targetId: int
-        debuggerId: Optional[int] = None
-
     program: Optional[str] = None
     attachCommands: Optional[List[str]] = None
     pid: Optional[int] = None
@@ -1174,7 +1184,6 @@ class AttachArgs:
         metadata={"alias": "gdb-remote-hostname"}, default=None
     )
     coreFile: Optional[str] = None
-    session: Optional[Session] = None
     restart: Optional[Any] = field(metadata={"alias": "__restart"}, default=None)
 
     # Configurations.
@@ -1877,6 +1886,9 @@ class StoppedEvent(Event, event=EventName.STOPPED):
         text: Optional[str] = None
         allThreadsStopped: Optional[bool] = None
         hitBreakpointIds: Optional[List[int]] = None
+        focusedStackFrameId: Optional[int] = field(
+            metadata={"alias": "$__lldb_focusedStackFrameId"}, default=None
+        )
 
     body: Body
 
