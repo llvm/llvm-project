@@ -29,15 +29,18 @@ multiclass AVX512_maskable_custom<bits<8> O, Format F,
                                   bit IsKCommutable = 0,
                                   bit IsKZCommutable = IsCommutable,
                                   string ClobberConstraint = "",
-                                  string Suffix = ""> {
-  let isCommutable = IsCommutable, Constraints = ClobberConstraint in
+                                  string Suffix = "",
+                                  list<list<SchedReadWrite>> RWs =
+                                      [[], [], []]> {
+  let SchedRW = RWs[0], isCommutable = IsCommutable,
+      Constraints = ClobberConstraint in
     def Suffix: AVX512<O, F, Outs, Ins,
                             OpcodeStr#"\t{"#AttSrcAsm#", $dst|"#
                                           "$dst, "#IntelSrcAsm#"}",
                             Pattern>;
 
   // Prefer over VMOV*rrk Pat<>
-  let isCommutable = IsKCommutable in
+  let SchedRW = RWs[1], isCommutable = IsKCommutable in
     def k#Suffix: AVX512<O, F, Outs, MaskingIns,
                               OpcodeStr#"\t{"#AttSrcAsm#", $dst {${mask}}|"#
                                             "$dst {${mask}}, "#IntelSrcAsm#"}",
@@ -51,7 +54,8 @@ multiclass AVX512_maskable_custom<bits<8> O, Format F,
 
   // Zero mask does not add any restrictions to commute operands transformation.
   // So, it is Ok to use IsCommutable instead of IsKCommutable.
-  let isCommutable = IsKZCommutable, // Prefer over VMOV*rrkz Pat<>
+  let SchedRW = RWs[2],
+      isCommutable = IsKZCommutable, // Prefer over VMOV*rrkz Pat<>
       Constraints = ClobberConstraint in
     def kz#Suffix: AVX512<O, F, Outs, ZeroMaskingIns,
                                OpcodeStr#"\t{"#AttSrcAsm#", $dst {${mask}} {z}|"#
@@ -74,7 +78,9 @@ multiclass AVX512_maskable_common<bits<8> O, Format F, X86VectorVTInfo _,
                                   bit IsKCommutable = 0,
                                   bit IsKZCommutable = IsCommutable,
                                   string ClobberConstraint = "",
-                                  string Suffix = ""> :
+                                  string Suffix = "",
+                                  list<list<SchedReadWrite>> RWs =
+                                      [[], [], []]> :
   AVX512_maskable_custom<O, F, Outs, Ins, MaskingIns, ZeroMaskingIns, OpcodeStr,
                          AttSrcAsm, IntelSrcAsm,
                          [(set _.RC:$dst, RHS)],
@@ -83,7 +89,7 @@ multiclass AVX512_maskable_common<bits<8> O, Format F, X86VectorVTInfo _,
                                (Select _.KRCWM:$mask, RHS, _.ImmAllZerosV))],
                          MaskingConstraint, IsCommutable,
                          IsKCommutable, IsKZCommutable, ClobberConstraint,
-                         Suffix>;
+                         Suffix, RWs>;
 
 // This multiclass generates the unconditional/non-masking, the masking and
 // the zero-masking variant of the vector instruction.  In the masking case, the
@@ -119,14 +125,15 @@ multiclass AVX512_maskable<bits<8> O, Format F, X86VectorVTInfo _,
                            bit IsKZCommutable = IsCommutable,
                            SDPatternOperator Select = vselect_mask,
                            string ClobberConstraint = "",
-                           string Suffix = ""> :
+                           string Suffix = "",
+                           list<list<SchedReadWrite>> RWs = [[], [], []]> :
    AVX512_maskable_common<O, F, _, Outs, Ins,
                           !con((ins _.RC:$src0, _.KRCWM:$mask), Ins),
                           !con((ins _.KRCWM:$mask), Ins),
                           OpcodeStr, AttSrcAsm, IntelSrcAsm, RHS,
                           (Select _.KRCWM:$mask, RHS, _.RC:$src0),
                           Select, "$src0 = $dst", IsCommutable, IsKCommutable,
-                          IsKZCommutable, ClobberConstraint, Suffix>;
+                          IsKZCommutable, ClobberConstraint, Suffix, RWs>;
 
 // This multiclass generates the unconditional/non-masking, the masking and
 // the zero-masking variant of the scalar instruction.
@@ -5054,9 +5061,9 @@ multiclass avx512_packs_rmb<bits<8> opc, string OpcodeStr, SDNode OpNode,
                     "${src2}"#_Src.BroadcastStr#", $src1",
                      "$src1, ${src2}"#_Src.BroadcastStr,
                     (_Dst.VT (OpNode (_Src.VT _Src.RC:$src1), (bitconvert
-                                 (_Src.VT (_Src.BroadcastLdFrag addr:$src2)))))>,
-                    EVEX, VVVV, EVEX_B, EVEX_CD8<_Src.EltSize, CD8VF>,
-                    Sched<[sched.Folded, sched.ReadAfterFold]>;
+                                 (_Src.VT (_Src.BroadcastLdFrag addr:$src2))))),
+                    RWs = X86SchedMask<sched>.RM>,
+                    EVEX, VVVV, EVEX_B, EVEX_CD8<_Src.EltSize, CD8VF>;
 }
 
 multiclass avx512_packs_rm<bits<8> opc, string OpcodeStr,
@@ -5069,16 +5076,17 @@ multiclass avx512_packs_rm<bits<8> opc, string OpcodeStr,
                             (_Dst.VT (OpNode
                                          (_Src.VT _Src.RC:$src1),
                                          (_Src.VT _Src.RC:$src2))),
-                            IsCommutable, IsCommutable>,
-                            EVEX_CD8<_Src.EltSize, CD8VF>, EVEX, VVVV, Sched<[sched]>;
+                            IsCommutable, IsCommutable,
+                            RWs = X86SchedMask<sched>.RR>,
+                            EVEX_CD8<_Src.EltSize, CD8VF>, EVEX, VVVV;
   let mayLoad = 1, hasSideEffects = 0 in
   defm rm : AVX512_maskable<opc, MRMSrcMem, _Dst, (outs _Dst.RC:$dst),
                         (ins _Src.RC:$src1, _Src.MemOp:$src2), OpcodeStr,
                         "$src2, $src1", "$src1, $src2",
                         (_Dst.VT (OpNode (_Src.VT _Src.RC:$src1),
-                                      (_Src.LdFrag addr:$src2)))>,
-                         EVEX, VVVV, EVEX_CD8<_Src.EltSize, CD8VF>,
-                         Sched<[sched.Folded, sched.ReadAfterFold]>;
+                                      (_Src.LdFrag addr:$src2))),
+                        RWs = X86SchedMask<sched>.RM>,
+                         EVEX, VVVV, EVEX_CD8<_Src.EltSize, CD8VF>;
 }
 
 multiclass avx512_packs_all_i32_i16<bits<8> opc, string OpcodeStr,
