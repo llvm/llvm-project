@@ -97,18 +97,23 @@ public:
   }
 
   /// \Returns true if \p I1 and \p I2 are load/stores accessing consecutive
-  /// memory addresses.
+  /// memory addresses. Accesses of types whose size is not a whole number of
+  /// bytes (e.g., i4 or i19) are never considered consecutive, because the
+  /// elements of a vector of such types are bit-packed in memory and therefore
+  /// do not match the byte-addressed scalar accesses.
   template <typename LoadOrStoreT>
   static bool areConsecutive(LoadOrStoreT *I1, LoadOrStoreT *I2,
                              ScalarEvolution &SE, const DataLayout &DL) {
     static_assert(std::is_same<LoadOrStoreT, LoadInst>::value ||
                       std::is_same<LoadOrStoreT, StoreInst>::value,
                   "Expected Load or Store!");
+    unsigned ElmBits = Utils::getNumBits(I1);
+    if (ElmBits % 8 != 0 || Utils::getNumBits(I2) % 8 != 0)
+      return false;
     auto Diff = Utils::getPointerDiffInBytes(I1, I2, SE);
     if (!Diff)
       return false;
-    int ElmBytes = Utils::getNumBits(I1) / 8;
-    return *Diff == ElmBytes;
+    return *Diff == static_cast<int>(ElmBits / 8);
   }
 
   template <typename LoadOrStoreT, typename ValT>
