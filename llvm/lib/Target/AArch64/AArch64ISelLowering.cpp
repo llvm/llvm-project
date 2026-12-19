@@ -3126,6 +3126,8 @@ unsigned AArch64TargetLowering::ComputeNumSignBitsForTargetNode(
   case AArch64ISD::FCMEQ:
   case AArch64ISD::FCMGE:
   case AArch64ISD::FCMGT:
+  case AArch64ISD::FACGE:
+  case AArch64ISD::FACGT:
     // Compares return either 0 or all-ones
     return VTBits;
   case AArch64ISD::VASHR: {
