@@ -427,8 +427,7 @@ bool MachineSinking::PerformSinkAndFold(MachineInstr &MI,
   // a copy, with a chain of copies terminating with either a copy into a hard
   // register, or a load/store instruction where the use is part of the
   // address (*not* the stored value).
-  using SinkInfo = std::pair<MachineInstr *, ExtAddrMode>;
-  SmallVector<SinkInfo> SinkInto;
+  SmallMapVector<MachineInstr *, ExtAddrMode, 4> SinkInto;
   SmallVector<Register> Worklist;
 
   const TargetRegisterClass *RC = MRI->getRegClass(DefReg);
@@ -463,13 +462,6 @@ bool MachineSinking::PerformSinkAndFold(MachineInstr &MI,
         if (!RC->contains(DstReg))
           return false;
       } else if (UseInst.mayLoadOrStore()) {
-        // If the destination instruction contains more than one use of the
-        // register, we won't be able to remove the original instruction, so
-        // don't sink.
-        if (llvm::count_if(UseInst.operands(), [Reg](const MachineOperand &MO) {
-              return MO.isReg() && MO.getReg() == Reg;
-            }) > 1)
-          return false;
         ExtAddrMode AM;
         if (!TII->canFoldIntoAddrMode(UseInst, Reg, MI, AM))
           return false;
@@ -509,7 +501,11 @@ bool MachineSinking::PerformSinkAndFold(MachineInstr &MI,
         }
       }
 
-      SinkInto.emplace_back(&UseInst, MaybeAM);
+      // Give up if the destination instruction uses the value more than once
+      // (directly or through copies) since the original instruction could not
+      // be removed then.
+      if (!SinkInto.try_emplace(&UseInst, MaybeAM).second)
+        return false;
     }
   }
 
