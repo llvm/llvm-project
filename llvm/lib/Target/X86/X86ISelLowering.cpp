@@ -66456,7 +66456,11 @@ X86TargetLowering::getRegForInlineAsmConstraint(const TargetRegisterInfo *TRI,
   // type.  For example, we want to map "{ax},i32" -> {eax}, we don't want it to
   // turn into {ax},{dx}.
   // MVT::Other is used to specify clobber names.
-  if (TRI->isTypeLegalForClass(*Res.second, VT) || VT == MVT::Other)
+  // The i32 LOW32_ADDR_ACCESS(_RBP) classes also hold the 64-bit RIP and RBP;
+  // those still need the mapping below unless VT is 64 bits.
+  if (VT == MVT::Other || (TRI->isTypeLegalForClass(*Res.second, VT) &&
+                           (VT.getFixedSizeInBits() == 64 ||
+                            !X86::GR64RegClass.contains(Res.first))))
     return Res;   // Correct type already, nothing to do.
 
   // Get a matching integer of the correct size. i.e. "ax" with MVT::32 should
