@@ -15,6 +15,8 @@
 #include <vector>
 #include <cassert>
 #include <cstddef>
+#include <new>
+#include <type_traits>
 
 #include "test_macros.h"
 #include "test_iterators.h"
@@ -142,6 +144,30 @@ TEST_CONSTEXPR_CXX20 void emplaceable_concept_tests() {
 #endif
 }
 
+#if TEST_STD_VER >= 11
+struct Hooks {
+  static int calls;
+};
+int Hooks::calls = 0;
+
+// An allocator whose construct hook is callable only with a mutable lvalue:
+// there is deliberately no construct(T*, const T&) overload.
+template <class T>
+struct MutableHookAllocator {
+  using value_type       = T;
+  using is_always_equal  = std::true_type;
+  MutableHookAllocator() = default;
+  template <class U>
+  MutableHookAllocator(const MutableHookAllocator<U>&) noexcept {}
+  T* allocate(std::size_t n) { return std::allocator<T>().allocate(n); }
+  void deallocate(T* p, std::size_t n) noexcept { std::allocator<T>().deallocate(p, n); }
+  void construct(T* p, T& value) noexcept {
+    ++Hooks::calls;
+    ::new (static_cast<void*>(p)) T(value);
+  }
+};
+#endif
+
 void test_ctor_under_alloc() {
   int arr1[] = {42};
   int arr2[] = {1, 101, 42};
@@ -213,6 +239,25 @@ void test_ctor_under_alloc() {
       assert(Alloc::construct_called);
     }
   }
+#if TEST_STD_VER >= 11
+  {
+    // Regression test for https://github.com/llvm/llvm-project/pull/244031: a construct hook callable only with
+    // a mutable lvalue must be called for each element copied from a mutable range.
+    using C     = std::vector<int, MutableHookAllocator<int> >;
+    using Alloc = C::allocator_type;
+    Alloc a;
+    Hooks::calls = 0;
+    C v(arr2, arr2 + 3, a);
+    assert(Hooks::calls == 3);
+    assert(v[0] == 1 && v[1] == 101 && v[2] == 42);
+    // A const source range cannot call the mutable-only hook, so the fast path applies and the hook stays silent.
+    Hooks::calls     = 0;
+    const int* first = arr2;
+    C vc(first, first + 3, a);
+    assert(Hooks::calls == 0);
+    assert(vc[0] == 1 && vc[1] == 101 && vc[2] == 42);
+  }
+#endif
 }
 
 TEST_CONSTEXPR_CXX20 bool test() {
