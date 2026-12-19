@@ -31600,7 +31600,8 @@ static SDValue LowerShiftByScalarImmediate(SDValue Op, SelectionDAG &DAG,
     }
 
     // ashr(R, 7)  === cmp_slt(R, 0)
-    if (Op.getOpcode() == ISD::SRA && ShiftAmt == 7) {
+    if (Op.getOpcode() == ISD::SRA && ShiftAmt == 7 &&
+        !(VT.is512BitVector() && Subtarget.hasGFNI())) {
       SDValue Zeros = DAG.getConstant(0, dl, VT);
       if (VT.is512BitVector()) {
         assert(VT == MVT::v64i8 && "Unexpected element type!");
