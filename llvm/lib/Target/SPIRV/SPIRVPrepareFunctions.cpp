@@ -486,6 +486,21 @@ static bool toSpvLifetimeIntrinsic(IntrinsicInst *II, Intrinsic::ID NewID) {
   return true;
 }
 
+// llvm.fmuladd allows, but does not require, fusing. Left alone, it becomes
+// G_FMA and then OpenCL.std fma, which requires fusing. Rewrite it to
+// llvm.spv.fmuladd, which is selected to OpenCL.std mad, like
+// SPIRV-LLVM-Translator does. mad is only defined for half, float and double.
+static bool lowerFmuladdToSpvFmuladd(IntrinsicInst *II) {
+  Type *Ty = II->getType();
+  Type *ScalarTy = Ty->getScalarType();
+  if (!ScalarTy->isHalfTy() && !ScalarTy->isFloatTy() &&
+      !ScalarTy->isDoubleTy())
+    return false;
+  II->setCalledFunction(Intrinsic::getOrInsertDeclaration(
+      II->getModule(), Intrinsic::spv_fmuladd, {Ty}));
+  return true;
+}
+
 static void
 lowerConstrainedFmuladd(IntrinsicInst *II,
                         SmallVector<Instruction *> &EraseFromParent) {
@@ -745,6 +760,10 @@ bool SPIRVPrepareFunctionsImpl::substituteIntrinsicCalls(Function *F) {
       case Intrinsic::ptr_annotation:
         lowerPtrAnnotation(II);
         Changed = true;
+        break;
+      case Intrinsic::fmuladd:
+        if (!STI.isShader())
+          Changed |= lowerFmuladdToSpvFmuladd(II);
         break;
       case Intrinsic::experimental_constrained_fmuladd:
         lowerConstrainedFmuladd(II, EraseFromParent);
