@@ -1046,3 +1046,28 @@ void valid(int i) {
   T arr1[] = {1, 2, 3};
 }
 } // namespace gh132931_false_positive
+
+namespace decltype_false_positive {
+template <typename> constexpr bool is_int = false;
+template <> constexpr bool is_int<int> = true;
+
+template <typename> constexpr bool is_int_lvalue_ref = false;
+template <> constexpr bool is_int_lvalue_ref<int &> = true;
+
+void decltype_var() {
+  int x = 5;
+  static_assert(is_int<decltype(x)>, "x must remain non-const");
+}
+
+void decltype_parenthesized_var() {
+  int x = 5;
+  static_assert(is_int_lvalue_ref<decltype((x))>, "x must remain non-const");
+}
+
+void sizeof_var() {
+  int x = 5;
+  // CHECK-MESSAGES: [[@LINE-1]]:3: warning: variable 'x' of type 'int' can be declared 'const'
+  // CHECK-FIXES: int const x = 5;
+  (void)sizeof(x);
+}
+} // namespace decltype_false_positive
