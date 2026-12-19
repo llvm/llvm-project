@@ -11,6 +11,8 @@
 #include "lldb/Register/ARM64/Darwin.h"
 #include "lldb/Register/RISCV/Darwin.h"
 #include "lldb/Register/RISCV/ID.h"
+#include "lldb/Register/X86_64/Darwin.h"
+#include "lldb/Register/X86_64/ID.h"
 #include "llvm/Support/Endian.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
@@ -84,4 +86,27 @@ TEST(RegisterLayoutDarwinTest, Riscv32UsesTheMachProgramCounterSlot) {
   auto pc = layout.Read(pc_reg->id, {{Layout::buffer::GPR, bytes}});
   ASSERT_THAT_EXPECTED(pc, Succeeded());
   EXPECT_EQ(pc->GetAsUInt32(), 0x12345678u);
+}
+
+TEST(RegisterLayoutDarwinTest, X86KeepsTheMachX87TagWidthAndXmmOffsets) {
+  namespace Layout = registers::x86_64::darwin;
+  auto layout = llvm::cantFail(Layout::CreateLayout());
+  auto description = layout.GetSchema();
+  std::array<uint8_t, sizeof(Layout::FPU)> bytes{};
+  bytes[offsetof(Layout::FPU, ftw)] = 0xa5;
+  bytes[offsetof(Layout::FPU, pad1)] = 0x5a;
+  const auto *tag_reg = description->Find("ftw");
+  ASSERT_NE(tag_reg, nullptr);
+  EXPECT_EQ(tag_reg->id, RegisterID{registers::x86_64::id::ftag});
+  EXPECT_EQ(tag_reg, description->FindByNumber(lldb::eRegisterKindLLDB, 23));
+  auto tag = layout.Read(tag_reg->id, {{Layout::buffer::FPR, bytes}});
+  ASSERT_THAT_EXPECTED(tag, Succeeded());
+  EXPECT_EQ(tag->GetAsUInt8(), 0xa5u);
+
+  const auto xmm15 = description->Find("xmm15")->id;
+  auto *location = layout.Find(xmm15);
+  ASSERT_NE(location, nullptr);
+  ASSERT_EQ(location->GetMappings().size(), 1u);
+  EXPECT_EQ(location->GetMappings().front().byte_offset,
+            offsetof(Layout::FPU, xmm) + 15 * sizeof(Layout::XMMReg));
 }

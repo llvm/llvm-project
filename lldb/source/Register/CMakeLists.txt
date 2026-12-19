@@ -61,6 +61,7 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   X86_32/NetBSD.cpp
   X86_32/OpenBSD.cpp
   X86_32/Schema.cpp
+  X86_64/Darwin.cpp
   X86_64/FreeBSD.cpp
   X86_64/Linux.cpp
   X86_64/NetBSD.cpp
