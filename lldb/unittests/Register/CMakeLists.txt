@@ -6,6 +6,8 @@ add_lldb_unittest(RegisterTests
   RegisterMappingTest.cpp
   LegacyRegisterTableTest.cpp
   ParsedRegisterTest.cpp
+  RISCV64Test.cpp
+  Layouts/RegisterLayout_riscv64Test.cpp
   RegisterContextTest.cpp
   RegisterTypeTest.cpp
   RegisterValueTest.cpp

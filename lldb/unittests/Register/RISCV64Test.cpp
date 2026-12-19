@@ -1,0 +1,72 @@
+//===----------------------------------------------------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#include "lldb/Register/RISCV/DWARF.h"
+#include "lldb/Register/RISCV/Linux.h"
+#include "lldb/Register/RISCV/Schema.h"
+#include "llvm/Testing/Support/Error.h"
+#include "gtest/gtest.h"
+
+using namespace lldb;
+using namespace lldb_private;
+using namespace lldb_private::registers::riscv;
+using namespace llvm;
+
+TEST(RISCV64Test, NamesNumbersAndGroups) {
+  for (auto fp : {registers::riscv::eRegsetMaskDefault,
+                  registers::riscv::eRegsetMaskFP}) {
+    auto schema = cantFail(CreateSchema({fp}));
+    ASSERT_EQ(schema->GetRegisters().size(),
+              fp == registers::riscv::eRegsetMaskFP ? 66u : 33u);
+    ASSERT_EQ(schema->GetGroups().size(),
+              fp == registers::riscv::eRegsetMaskFP ? 2u : 1u);
+    EXPECT_EQ(schema->Find("ra")->id, id::X(1));
+    EXPECT_EQ(schema->Find("sepc"), nullptr);
+    for (const auto &group : schema->GetGroups())
+      for (RegisterID id : group.registers) {
+        const auto *reg = schema->Find(id);
+        ASSERT_NE(reg, nullptr);
+        EXPECT_EQ(schema->FindByNumber(eRegisterKindLLDB,
+                                       reg->numbers[eRegisterKindLLDB]),
+                  reg);
+      }
+    EXPECT_EQ(schema->Find("x0")->constant_value, std::vector<uint8_t>(8));
+    EXPECT_EQ(
+        schema
+            ->FindByNumber(eRegisterKindDWARF, registers::riscv::dwarf::gpr_pc)
+            ->id,
+        id::PC);
+    EXPECT_EQ(
+        schema->FindByNumber(eRegisterKindGeneric, LLDB_REGNUM_GENERIC_ARG1)
+            ->id,
+        id::X(10));
+  }
+}
+
+TEST(RISCV64Test, LinuxRegsets) {
+  auto schema = cantFail(CreateSchema({registers::riscv::eRegsetMaskFP}));
+  auto layout = cantFail(registers::riscv::linux_::CreateLayout(schema));
+  uint8_t gp[256] = {};
+  gp[0] = 17;
+  gp[8] = 18;
+  gp[248] = 19;
+  uint8_t fp[264] = {};
+  fp[120] = 20;
+  fp[256] = 21;
+  RegisterBuffer buffers[] = {{buffer::GPR, gp}, {buffer::FPR, fp}};
+  EXPECT_EQ(cantFail(layout.Read(id::PC, buffers)).GetAsUInt64(), 17u);
+  EXPECT_EQ(cantFail(layout.Read(id::X(1), buffers)).GetAsUInt64(), 18u);
+  EXPECT_EQ(cantFail(layout.Read(id::X(31), buffers)).GetAsUInt64(), 19u);
+  EXPECT_EQ(cantFail(layout.Read(id::X(0), {})).GetAsUInt64(), 0u);
+  EXPECT_EQ(cantFail(layout.Read(id::F(15), buffers)).GetAsUInt64(), 20u);
+  EXPECT_EQ(cantFail(layout.Read(id::FCSR, buffers)).GetAsUInt32(), 21u);
+  EXPECT_THAT_EXPECTED(layout.Read(id::FCSR, {{buffer::GPR, gp}}), Failed());
+  auto integer = cantFail(registers::riscv::linux_::CreateLayout(
+      cantFail(CreateSchema({registers::riscv::eRegsetMaskDefault}))));
+  EXPECT_THAT_EXPECTED(integer.Read(id::F(15), buffers), Failed());
+}
