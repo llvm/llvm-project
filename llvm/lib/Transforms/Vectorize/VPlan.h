@@ -40,6 +40,7 @@
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/FMF.h"
 #include "llvm/IR/Operator.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Support/BlockFrequency.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/InstructionCost.h"
@@ -1166,7 +1167,8 @@ public:
     // Retain the branch weights of terminators. They are used to compute the
     // frequencies with which the blocks of the original loop execute. Also
     // retain !prof on selects.
-    if (I.isTerminator() || isa<SelectInst>(&I))
+    if (I.isTerminator() ||
+        (isa<SelectInst>(&I) && !ProfcheckDisableMetadataFixes))
       if (MDNode *BW = I.getMetadata(LLVMContext::MD_prof))
         Metadata.emplace_back(LLVMContext::MD_prof, BW);
   }
