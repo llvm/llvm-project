@@ -11438,16 +11438,25 @@ void SelectionDAGBuilder::visitPatchpoint(const CallBase &CB,
   bool IsAnyRegCC = CC == CallingConv::AnyReg;
   bool HasDef = !CB.getType()->isVoidTy();
   SDLoc dl = getCurSDLoc();
-  SDValue Callee = getValue(CB.getArgOperand(PatchPointOpers::TargetPos));
 
-  // Handle immediate and symbolic callees.
-  if (auto* ConstCallee = dyn_cast<ConstantSDNode>(Callee))
-    Callee = DAG.getIntPtrConstant(ConstCallee->getZExtValue(), dl,
-                                   /*isTarget=*/true);
-  else if (auto* SymbolicCallee = dyn_cast<GlobalAddressSDNode>(Callee))
-    Callee =  DAG.getTargetGlobalAddress(SymbolicCallee->getGlobal(),
-                                         SDLoc(SymbolicCallee),
-                                         SymbolicCallee->getValueType(0));
+  // The verifier requires a constant target: null, a global, or an inttoptr of
+  // a constant. Resolve it from the IR operand as FastISel does; the DAG value
+  // of an inttoptr instruction defined in another block is a register copy.
+  const Value *Target = CB.getArgOperand(PatchPointOpers::TargetPos);
+  EVT PtrVT = DAG.getTargetLoweringInfo().getPointerTy(DAG.getDataLayout());
+  if (Operator::getOpcode(Target) == Instruction::IntToPtr)
+    Target = cast<Operator>(Target)->getOperand(0);
+  SDValue Callee;
+  if (const auto *GV = dyn_cast<GlobalValue>(Target))
+    Callee = DAG.getTargetGlobalAddress(GV, dl, PtrVT);
+  else if (const auto *CI = dyn_cast<ConstantInt>(Target))
+    Callee = DAG.getTargetConstant(
+        CI->getValue().zextOrTrunc(PtrVT.getSizeInBits()), dl, PtrVT);
+  else {
+    assert(isa<ConstantPointerNull>(Target) &&
+           "patchpoint target must be a constant address");
+    Callee = DAG.getTargetConstant(0, dl, PtrVT);
+  }
 
   // Get the real number of arguments participating in the call <numArgs>
   SDValue NArgVal = getValue(CB.getArgOperand(PatchPointOpers::NArgPos));

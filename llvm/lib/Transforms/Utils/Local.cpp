@@ -3711,6 +3711,12 @@ bool llvm::canReplaceOperandWithVariable(const Instruction *I, unsigned OpIdx) {
       if (CB.getIntrinsicID() == Intrinsic::threadlocal_address)
         return false;
 
+      // The patchpoint target (operand 2) must stay a constant address.
+      if ((CB.getIntrinsicID() == Intrinsic::experimental_patchpoint ||
+           CB.getIntrinsicID() == Intrinsic::experimental_patchpoint_void) &&
+          OpIdx == 2)
+        return false;
+
       // Some intrinsic operands are required to be immediates.
       return !CB.paramHasAttr(OpIdx, Attribute::ImmArg);
     }

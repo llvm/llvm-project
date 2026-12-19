@@ -7051,11 +7051,24 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     }
     break;
   }
+  case Intrinsic::experimental_patchpoint_void:
   case Intrinsic::experimental_patchpoint: {
-    if (Call.getCallingConv() == CallingConv::AnyReg) {
+    if (ID == Intrinsic::experimental_patchpoint &&
+        Call.getCallingConv() == CallingConv::AnyReg) {
       Check(Call.getType()->isSingleValueType(),
             "patchpoint: invalid return type used with anyregcc", Call);
     }
+    // The target is encoded into the fixed-size call sequence, so it must be
+    // a constant address: null, a global, or an integer constant cast to a
+    // pointer (also as an unfolded inttoptr instruction).
+    const Value *Target = Call.getArgOperand(2);
+    if (Operator::getOpcode(Target) == Instruction::IntToPtr)
+      Target = cast<Operator>(Target)->getOperand(0);
+    Check(isa<ConstantPointerNull>(Target) || isa<GlobalValue>(Target) ||
+              isa<ConstantInt>(Target),
+          "patchpoint: target must be a constant address (null, a global, or "
+          "a constant integer cast to a pointer)",
+          Call);
     break;
   }
   case Intrinsic::eh_exceptioncode:
