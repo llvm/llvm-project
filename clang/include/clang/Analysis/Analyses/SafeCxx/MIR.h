@@ -279,6 +279,16 @@ public:
   void dump(const ASTContext &Ctx) const;
 };
 
+/// Whether the lowering to MIR follows what \p S does, so that the
+/// initialization analysis and the borrow checker see it. A statement or
+/// declaration kind it has no case for, an expression it can only treat as
+/// a value read from its operands when that expression names a place or
+/// takes its value from a statement, and the coroutine constructs are not
+/// followed: what they do with borrows goes unchecked, so a safe context
+/// must not hold them. New kinds of statement are not followed until they
+/// are added here.
+bool isModelled(const ASTContext &Ctx, const Stmt *S);
+
 /// Lowers the definition of \p FD, whose body is \p FnBody (\p FD must not
 /// be in a dependent context), to MIR. The body is passed separately because
 /// Sema checks a definition before attaching its body. Returns null if Clang

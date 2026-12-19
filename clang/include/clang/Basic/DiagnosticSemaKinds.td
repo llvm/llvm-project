@@ -4224,6 +4224,7 @@ def err_safe_context_unsafe_operation : Error<
   "a delete-expression|throwing an exception|a try block|"
   "naming an alternative of a choice object, which reads its payload "
   "unchecked,|"
+  "a construct that the borrow checker does not follow yet|"
   "calling a function that is not 'safe'}0 "
   "is unsafe in a safe context">;
 def err_safe_context_unsafe_call : Error<
@@ -4357,6 +4358,9 @@ def err_safecxx_unsafe_subscript_tag : Error<
   "unsafe subscript of class type %0 requires 'std2::no_runtime_check' to be "
   "defined">;
 def err_safecxx_impl_not_interface : Error<"%0 is not an interface">;
+def err_safecxx_expansion_statement : Error<
+  "expansion statements are not supported yet where the safety feature is "
+  "on: their bodies are not checked">;
 def err_safecxx_interface_template : Error<
   "interface templates are not supported yet">;
 def err_safecxx_interface_member : Error<

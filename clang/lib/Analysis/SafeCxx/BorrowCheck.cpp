@@ -221,6 +221,9 @@ public:
   }
 
   void run();
+  /// Calls \p F for each access and each loan it conflicts with, at every
+  /// reachable point, whatever loans are in scope.
+  void forEachInvalidation(llvm::function_ref<void(PointId, LoanId)> F);
 
 private:
   const RegionInference &RI;
@@ -256,9 +259,17 @@ private:
       add(BorrowConflict::Move, O.P, Depth::Deep, Loc);
   }
   void collect(const Statement &S);
+  /// Whether access \p A at \p P conflicts with loan \p L, were the loan in
+  /// scope there.
+  bool conflicts(const Access &A, LoanId L, PointId P) const {
+    const Loan &Ln = RI.getLoans()[L];
+    if (A.isRead() && (!Ln.Mutable || isReserved(L, P)))
+      return false;
+    return placesConflict(Ln.P, *A.P, A.D);
+  }
   /// Reports the collected accesses that change a place reached through a
   /// shared borrow.
-  void checkMutability();
+  void checkMutability(PointId P);
   void check(PointId P, std::optional<LoanId> Except = std::nullopt);
   void findUse(LoanId L, PointId From, bool IncludeFrom, BorrowConflict &C);
 };
@@ -346,7 +357,7 @@ void Checker::collect(const Statement &S) {
   }
 }
 
-void Checker::checkMutability() {
+void Checker::checkMutability(PointId P) {
   for (const Access &A : Accesses) {
     if (A.Kind != BorrowConflict::Write &&
         A.Kind != BorrowConflict::MutableBorrow &&
@@ -357,6 +368,7 @@ void Checker::checkMutability() {
     Reported.insert(A.Loc);
     BorrowConflict C{A.Kind, *A.P, A.Loc, 0, SourceLocation(), std::nullopt};
     C.ThroughSharedBorrow = true;
+    C.Point = P;
     Report(C);
   }
 }
@@ -366,21 +378,18 @@ void Checker::check(PointId P, std::optional<LoanId> Except) {
   if (InScope.none())
     return;
   for (const Access &A : Accesses) {
-    if (Reported.contains(A.Loc))
-      continue;
+    bool Repeat = Reported.contains(A.Loc);
     for (unsigned L : InScope.set_bits()) {
-      if (Ignored.test(L) || L == Except)
-        continue;
-      const Loan &Ln = RI.getLoans()[L];
-      if (A.isRead() && (!Ln.Mutable || isReserved(L, P)))
-        continue;
-      if (!placesConflict(Ln.P, *A.P, A.D))
+      if (Ignored.test(L) || L == Except || !conflicts(A, L, P))
         continue;
       Reported.insert(A.Loc);
       BorrowConflict C{A.Kind, *A.P, A.Loc, L, SourceLocation(),
                        std::nullopt};
+      C.Point = P;
+      C.Repeat = Repeat;
       // An activation is the call, which uses the other loan too.
-      findUse(L, P, Except.has_value(), C);
+      if (!Repeat)
+        findUse(L, P, Except.has_value(), C);
       Report(C);
       break;
     }
@@ -453,7 +462,7 @@ void Checker::run() {
       activate(P);
       Accesses.clear();
       collect(Block.Statements[I]);
-      checkMutability();
+      checkMutability(P);
       check(P);
     }
     PointId P = RI.point({BB, (unsigned)Block.Statements.size()});
@@ -471,12 +480,53 @@ void Checker::activate(PointId P) {
     return;
   for (LoanId L : It->second) {
     const Loan &Ln = RI.getLoans()[L];
-    if (Reported.contains(Ln.Loc))
-      continue;
     Accesses.clear();
     add(BorrowConflict::MutableBorrow, Ln.P, Depth::Deep, Ln.Loc);
     check(P, L);
   }
+}
+
+void Checker::forEachInvalidation(
+    llvm::function_ref<void(PointId, LoanId)> F) {
+  unsigned NumLoans = RI.getLoans().size();
+  auto Invalidate = [&](PointId P, std::optional<LoanId> Except) {
+    for (const Access &A : Accesses)
+      for (LoanId L = 0; L < NumLoans; ++L)
+        if (!Ignored.test(L) && L != Except && conflicts(A, L, P))
+          F(P, L);
+  };
+  for (BlockId BB = 0; BB < B.Blocks.size(); ++BB) {
+    const BasicBlock &Block = B.Blocks[BB];
+    if (!Block.Reachable)
+      continue;
+    for (unsigned I = 0; I <= Block.Statements.size(); ++I) {
+      PointId P = RI.point({BB, I});
+      // The activation of a two-phase borrow is a mutable borrow of its
+      // place, which conflicts with the other loans.
+      if (auto It = Activations.find(P); It != Activations.end())
+        for (LoanId L : It->second) {
+          Accesses.clear();
+          add(BorrowConflict::MutableBorrow, RI.getLoans()[L].P, Depth::Deep,
+              RI.getLoans()[L].Loc);
+          Invalidate(P, L);
+        }
+      Accesses.clear();
+      if (I < Block.Statements.size())
+        collect(Block.Statements[I]);
+      else if (Block.Term.Condition)
+        addOperand(*Block.Term.Condition, Block.Term.Loc);
+      Invalidate(P, std::nullopt);
+    }
+  }
+}
+
+void safecxx::mir::forEachInvalidation(
+    const RegionInference &RI, llvm::function_ref<void(PointId, LoanId)> F) {
+  Checker(RI, [](const BorrowConflict &) {}).forEachInvalidation(F);
+}
+
+bool safecxx::mir::isLoanIgnored(const RegionInference &RI, LoanId L) {
+  return isBehindSharedBorrow(RI.getBody(), RI.getLoans()[L].P);
 }
 
 void safecxx::mir::checkBorrows(

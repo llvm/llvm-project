@@ -284,6 +284,13 @@ static StmtResult BuildDestructuringDecompositionDecl(
 CXXExpansionStmtDecl *
 Sema::ActOnCXXExpansionStmtDecl(unsigned TemplateDepth,
                                 SourceLocation TemplateKWLoc) {
+  // Safe C++: the statement is held in a declaration, which neither the
+  // unsafe-operation check nor the control-flow graph that the
+  // initialization analysis and the borrow checker work on looks into, so
+  // its body would go unchecked.
+  if (isSafeCxxSafetyOn(TemplateKWLoc))
+    Diag(TemplateKWLoc, diag::err_safecxx_expansion_statement);
+
   // Create a template parameter. This will be used to denote the index
   // of the element that we're instantiating. This type must be 'ptrdiff_t'
   // for iterating expansion statements ([stmt.expand]p5.2), so use that in

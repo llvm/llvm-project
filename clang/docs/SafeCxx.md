@@ -146,6 +146,7 @@ the API notes format with a `SafeCxxSafe: true` key on each function.
 | `-Xclang -fsafecxx-port-report=<file>` | Write a JSON report, per function, of whether it is safe and portable to Rust |
 | `-Xclang -fsafecxx-dump-mir` | Print the borrow checker's intermediate representation of each function |
 | `-Xclang -fsafecxx-dump-regions` | Print the liveness and region information the borrow checker computed |
+| `-Xclang -fsafecxx-polonius-facts=<dir>` | Write each borrow-checked function's input facts for Polonius, Rust's rule-based borrow checker, with this checker's verdict, one directory per function, for cross-checking (see `test/tools/polonius-diff.py`) |
 
 ## Run-time checks
 
@@ -203,9 +204,17 @@ parameter, and adding an outlives constraint.
   operator in one of its operands: write `(c ? mut *a : mut *b) = 1` and
   `c ? ^mut *a : ^mut *b` for boxes `a` and `b`, not `mut (c ? *a : *b) = 1`.
 - The Microsoft ABI is not supported for the new function and borrow types.
-- C++26 contracts are not available. Reflection (`-freflection`) is kept
-  from clashing with the borrow syntax (`T^^` in a type is a borrow of a
-  borrow), but is untested with the new types.
+- C++26 contracts are not available, and reflection in this Clang reflects
+  only fundamental types (`T^^` in a type stays a borrow of a borrow).
+- Expansion statements (`template for`) are errors where the safety feature
+  is on: their bodies are not checked yet.
+- A construct the borrow checker does not follow is an unsafe operation in a
+  safe function, so it needs an `unsafe` block: a member reached through a
+  pointer to member (`s.*pm`), a statement expression whose value carries a
+  lifetime, a coroutine, and any kind of statement the checker has no case
+  for.
+- A function whose return type is pack-indexed (`Ts...[0]`) can't return a
+  borrow when the pack has several: the lifetime is not carried.
 - clang-format does not parse the new syntax.
 
 ## Differences from the proposal
@@ -218,6 +227,9 @@ purpose. The main ones:
 - Relocation is always a bitwise move, and the callee destroys by-value
   parameters of class types defined under the feature.
 - A class that holds a borrow must declare a lifetime parameter for it.
+- A structured binding is checked as the member or element it names; one
+  into a legacy reference (`auto& [a, b] = x;`) is an unsafe operation to
+  use.
 - A class that holds a mutable borrow has no implicit copy or move; its
   objects are relocated with `rel`.
 - `rel` of a class defined without the safety feature is an error unless the

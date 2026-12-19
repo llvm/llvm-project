@@ -1206,6 +1206,71 @@ void RegionInference::createUniversalRegions() {
   }
 }
 
+/// What \p St does to whether each local may hold a value: the locals it
+/// may give one, and those it leaves without one. A local in both may hold
+/// one afterwards.
+static void initEffects(const Statement &St,
+                        llvm::SmallVectorImpl<LocalId> &Assigned,
+                        llvm::SmallVectorImpl<LocalId> &Moved) {
+  UseDef UD(St);
+  Moved.append(UD.Taken.begin(), UD.Taken.end());
+  switch (St.K) {
+  case Statement::Assign:
+    // A mutable address may be used to give the object a value.
+    if (St.Value.K == Rvalue::AddressOf && St.Value.Mutable)
+      Assigned.push_back(St.Value.P.Local);
+    if (St.Dest)
+      Assigned.push_back(St.Dest->Local);
+    break;
+  case Statement::Call:
+    if (St.Overwritten)
+      Assigned.push_back(*St.Overwritten);
+    if (St.Dest)
+      Assigned.push_back(St.Dest->Local);
+    break;
+  case Statement::StorageLive:
+  case Statement::StorageDead:
+    Moved.push_back(St.Target.Local);
+    break;
+  case Statement::Drop:
+    break;
+  }
+}
+
+void RegionInference::getLivenessEffects(
+    PointId P, llvm::SmallVectorImpl<LocalId> &Uses,
+    llvm::SmallVectorImpl<LocalId> &Defs,
+    llvm::SmallVectorImpl<LocalId> &Drops) const {
+  Location L = location(P);
+  const BasicBlock &Block = B.Blocks[L.Block];
+  if (L.Index == Block.Statements.size()) {
+    UseDef UD(Block.Term, B);
+    Uses.append(UD.Uses.begin(), UD.Uses.end());
+    return;
+  }
+  UseDef UD(Block.Statements[L.Index]);
+  Uses.append(UD.Uses.begin(), UD.Uses.end());
+  Defs.append(UD.Defs.begin(), UD.Defs.end());
+  Drops.append(UD.Drops.begin(), UD.Drops.end());
+}
+
+void RegionInference::getInitEffects(
+    PointId P, llvm::SmallVectorImpl<LocalId> &Assigned,
+    llvm::SmallVectorImpl<LocalId> &Moved) const {
+  Location L = location(P);
+  const BasicBlock &Block = B.Blocks[L.Block];
+  if (L.Index < Block.Statements.size())
+    initEffects(Block.Statements[L.Index], Assigned, Moved);
+}
+
+void RegionInference::getDropUses(LocalId L,
+                                  llvm::SmallVectorImpl<bool> &Uses) const {
+  const Local &Loc = B.Locals[L];
+  collectDropUses(Ctx, Loc.Type, Uses);
+  if (Uses.size() != Loc.Regions.size())
+    Uses.assign(Loc.Regions.size(), true);
+}
+
 void RegionInference::getUses(PointId P,
                               llvm::SmallVectorImpl<LocalId> &Uses) const {
   Location L = location(P);
@@ -1346,31 +1411,12 @@ void RegionInference::computeLiveness() {
         };
         for (unsigned I = 0; I < Block.Statements.size(); ++I) {
           MaybeInit[point({BB, I})] = Init;
-          const Statement &St = Block.Statements[I];
-          UseDef UD(St);
-          for (LocalId L : UD.Taken)
+          llvm::SmallVector<LocalId, 4> Assigned, Moved;
+          initEffects(Block.Statements[I], Assigned, Moved);
+          for (LocalId L : Moved)
             Set(L, false);
-          switch (St.K) {
-          case Statement::Assign:
-            // A mutable address may be used to give the object a value.
-            if (St.Value.K == Rvalue::AddressOf && St.Value.Mutable)
-              Set(St.Value.P.Local, true);
-            if (St.Dest)
-              Set(St.Dest->Local, true);
-            break;
-          case Statement::Call:
-            if (St.Overwritten)
-              Set(*St.Overwritten, true);
-            if (St.Dest)
-              Set(St.Dest->Local, true);
-            break;
-          case Statement::StorageLive:
-          case Statement::StorageDead:
-            Set(St.Target.Local, false);
-            break;
-          case Statement::Drop:
-            break;
-          }
+          for (LocalId L : Assigned)
+            Set(L, true);
         }
         MaybeInit[point({BB, (unsigned)Block.Statements.size()})] = Init;
         for (BlockId Succ : Block.Term.Targets) {
@@ -1438,12 +1484,8 @@ void RegionInference::addLivenessToRegions() {
   // Where a local is only waiting to be destroyed, the lifetimes its
   // destructor may use are live; where it may still be read, all are.
   std::vector<llvm::SmallVector<bool, 4>> DropUses(Tracked.size());
-  for (unsigned L = 0; L < Tracked.size(); ++L) {
-    const Local &Loc = B.Locals[Tracked[L]];
-    collectDropUses(Ctx, Loc.Type, DropUses[L]);
-    if (DropUses[L].size() != Loc.Regions.size())
-      DropUses[L].assign(Loc.Regions.size(), true);
-  }
+  for (unsigned L = 0; L < Tracked.size(); ++L)
+    getDropUses(Tracked[L], DropUses[L]);
   for (PointId P = 0; P < NumPoints; ++P)
     for (unsigned L : LiveIn[P].set_bits()) {
       const auto &Regions = B.Locals[Tracked[L]].Regions;
@@ -1485,6 +1527,24 @@ static bool isThroughLocal(const Place &Borrowed, LocalId L) {
   return false;
 }
 
+bool RegionInference::killsLoan(PointId P, LoanId L) const {
+  Location Loc = location(P);
+  const BasicBlock &Block = B.Blocks[Loc.Block];
+  if (Loc.Index >= Block.Statements.size())
+    return false;
+  const Statement &S = Block.Statements[Loc.Index];
+  // Overwriting or ending a local ends the loans that reach their place
+  // through its old value; ending a local also ends the loans of the local
+  // itself.
+  if ((S.K == Statement::Assign || S.K == Statement::Call) && S.Dest &&
+      S.Dest->isLocal())
+    return isThroughLocal(Loans[L].P, S.Dest->Local);
+  if (S.K == Statement::StorageDead)
+    return isThroughLocal(Loans[L].P, S.Target.Local) ||
+           Loans[L].P.Local == S.Target.Local;
+  return false;
+}
+
 void RegionInference::computeLoansInScope() {
   unsigned NumLoans = Loans.size();
   LoansInScope.assign(NumPoints, llvm::BitVector(NumLoans));
@@ -1513,24 +1573,9 @@ void RegionInference::computeLoansInScope() {
         LoansInScope[P] = State;
         if (I == Block.Statements.size())
           break;
-        const Statement &S = Block.Statements[I];
-        // Overwriting or ending a local ends the loans that reach their
-        // place through its old value; ending a local also ends the loans
-        // of the local itself.
-        std::optional<LocalId> Overwritten;
-        bool Ended = false;
-        if ((S.K == Statement::Assign || S.K == Statement::Call) && S.Dest &&
-            S.Dest->isLocal())
-          Overwritten = S.Dest->Local;
-        else if (S.K == Statement::StorageDead) {
-          Overwritten = S.Target.Local;
-          Ended = true;
-        }
-        if (Overwritten)
-          for (unsigned L : State.set_bits())
-            if (isThroughLocal(Loans[L].P, *Overwritten) ||
-                (Ended && Loans[L].P.Local == *Overwritten))
-              State.reset(L);
+        for (unsigned L : State.set_bits())
+          if (killsLoan(P, L))
+            State.reset(L);
         for (LoanId L : Issued[P])
           State.set(L);
       }

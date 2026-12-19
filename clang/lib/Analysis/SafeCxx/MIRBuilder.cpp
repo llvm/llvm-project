@@ -349,6 +349,9 @@ static const Expr *passThrough(const Expr *E) {
     return BTE->getSubExpr();
   if (const auto *NTTP = dyn_cast<SubstNonTypeTemplateParmExpr>(E))
     return NTTP->getReplacement();
+  // An element of a pack chosen by index is that element.
+  if (const auto *PIE = dyn_cast<PackIndexingExpr>(E))
+    return PIE->isFullySubstituted() ? PIE->getSelectedExpr() : nullptr;
   if (const auto *Cast = dyn_cast<CastExpr>(E)) {
     if (!Cast->isPRValue() || !Cast->getSubExpr()->isPRValue())
       return nullptr;
@@ -852,11 +855,11 @@ Value Builder::lowerImpl(const Expr *E) {
         P = P.project(Projection::deref());
       return Value::place(std::move(P));
     }
-    // A match binding names the subobject its expression does; the
-    // expression was lowered at the start of the arm.
+    // A binding names the subobject its expression does: a member or an
+    // element of the object a structured binding declaration decomposes, or
+    // of a match's operand. Uses of it are uses of that place.
     if (const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl())) {
-      if (const Expr *Binding = BD->getBinding();
-          Binding && MatchOperandVars.count(BD->getDecomposedDecl()))
+      if (const Expr *Binding = BD->getBinding())
         return lower(Binding);
       return lowerOpaque(E);
     }
@@ -1753,6 +1756,85 @@ bool Builder::build(Stmt *BodyStmt) {
       }
     }
   }
+  return true;
+}
+
+// Keep this in step with Builder::lowerImpl and with the statements the CFG
+// hands to the builder: it answers for both.
+bool clang::safecxx::mir::isModelled(const ASTContext &Ctx, const Stmt *S) {
+  const auto *E = dyn_cast<Expr>(S);
+  if (!E) {
+    if (const auto *DS = dyn_cast<DeclStmt>(S)) {
+      // Declarations that are variables or that declare nothing to run. An
+      // expansion statement is rejected by Sema where the safety feature is
+      // on, with an error of its own.
+      for (const Decl *D : DS->decls())
+        if (!isa<VarDecl, BindingDecl, TypedefNameDecl, TagDecl, FunctionDecl,
+                 UsingDecl, UsingShadowDecl, UsingDirectiveDecl,
+                 UsingEnumDecl, NamespaceAliasDecl, StaticAssertDecl,
+                 EmptyDecl, LabelDecl, TemplateDecl, CXXExpansionStmtDecl>(D))
+          return false;
+      return true;
+    }
+    return isa<CompoundStmt, NullStmt, IfStmt, SwitchStmt, SwitchCase,
+               WhileStmt, DoStmt, ForStmt, CXXForRangeStmt, ReturnStmt,
+               BreakStmt, ContinueStmt, GotoStmt, LabelStmt, AttributedStmt,
+               CXXTryStmt, CXXCatchStmt, UnsafeStmt, SafeCxxPattern, AsmStmt>(
+        S);
+  }
+
+  // An expression that holds an error has been diagnosed, and the function
+  // is not lowered. Outside a template, an unresolved or dependent
+  // expression is what is left of one.
+  if (E->containsErrors() || E->isTypeDependent() || isa<OverloadExpr>(E))
+    return true;
+
+  // A coroutine keeps its locals, and the borrows in them, in a frame that
+  // outlives the call; a block is a function of its own.
+  if (isa<CoroutineSuspendExpr, DependentCoawaitExpr, BlockExpr,
+          PseudoObjectExpr>(E))
+    return false;
+  if (const auto *UO = dyn_cast<UnaryOperator>(E))
+    return UO->getOpcode() != UO_Coawait &&
+           !((UO->getOpcode() == UO_Real || UO->getOpcode() == UO_Imag) &&
+             UO->isGLValue());
+  // A member reached through a pointer to member is a place the lowering
+  // can't name.
+  if (const auto *BO = dyn_cast<BinaryOperator>(E))
+    return !(BO->isPtrMemOp() && BO->isGLValue());
+  if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
+    const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl());
+    return !BD || BD->getBinding();
+  }
+  if (const auto *OVE = dyn_cast<OpaqueValueExpr>(E))
+    return OVE->getSourceExpr() || !OVE->isGLValue();
+  // The expressions Builder::lowerImpl has a case for, and the two whose
+  // lvalue is an object that lives for the whole program.
+  if (isa<ParenExpr, ExprWithCleanups, ConstantExpr, CXXBindTemporaryExpr,
+          SubstNonTypeTemplateParmExpr, PackIndexingExpr, StringLiteral,
+          PredefinedExpr, MemberExpr, CXXThisExpr, CastExpr, CallExpr,
+          CXXConstructExpr, MaterializeTemporaryExpr, ArraySubscriptExpr,
+          AbstractConditionalOperator, SafeCxxMatchExpr, ChooseExpr,
+          GenericSelectionExpr, CXXDefaultInitExpr, CXXDefaultArgExpr,
+          InitListExpr, SafeCxxChoiceExpr, CXXParenListInitExpr, LambdaExpr,
+          CXXTypeidExpr, CXXUuidofExpr>(E))
+    return true;
+
+  // Anything else is lowered as a value read from its operands, which is
+  // right only for a value all of whose inputs are operands: not for a
+  // place, and not when a statement inside the expression supplies the
+  // value.
+  if (E->isGLValue())
+    return false;
+  if (isa<StmtExpr>(E)) {
+    llvm::SmallVector<LifetimeArg, 4> Lifetimes;
+    if (!E->getType()->isDependentType())
+      Ctx.collectLifetimeArgs(E->getType(), Lifetimes);
+    return Lifetimes.empty();
+  }
+  for (const Stmt *Child : E->children())
+    if (Child && !isa<Expr>(Child))
+      return false;
   return true;
 }
 

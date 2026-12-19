@@ -2136,6 +2136,12 @@ def fsafecxx_port_report_EQ : Joined<["-"], "fsafecxx-port-report=">,
            "feature is on: whether it can be ported to Rust and why not, its "
            "signature in Rust terms, and what it calls">,
   MarshallingInfoString<LangOpts<"SafeCxxPortReport">>;
+def fsafecxx_polonius_facts_EQ : Joined<["-"], "fsafecxx-polonius-facts=">,
+  Visibility<[CC1Option]>, MetaVarName<"<dir>">,
+  HelpText<"Safe C++: write the Polonius input facts of each function that is "
+           "borrow-checked, with this checker's verdict, into a directory of "
+           "its own under <dir>, for comparison with Polonius">,
+  MarshallingInfoString<LangOpts<"SafeCxxPoloniusFacts">>;
 def fsafecxx_dump_regions : Flag<["-"], "fsafecxx-dump-regions">,
   Visibility<[CC1Option]>,
   HelpText<"Safe C++: print the liveness, region values, outlives-constraints "

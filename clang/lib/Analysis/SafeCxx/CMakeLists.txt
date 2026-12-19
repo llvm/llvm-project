@@ -3,6 +3,7 @@ add_clang_library(clangAnalysisSafeCxx
   InitAnalysis.cpp
   MIR.cpp
   MIRBuilder.cpp
+  PoloniusFacts.cpp
   RegionInference.cpp
 
   LINK_LIBS

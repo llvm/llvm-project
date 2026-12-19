@@ -140,6 +140,23 @@ public:
 
   /// The locals the statement or terminator at \p P reads (for liveness).
   void getUses(PointId P, llvm::SmallVectorImpl<LocalId> &Uses) const;
+  /// What the statement or terminator at \p P does for liveness: the locals
+  /// it reads, those it overwrites whole, and those it destroys whole.
+  void getLivenessEffects(PointId P, llvm::SmallVectorImpl<LocalId> &Uses,
+                          llvm::SmallVectorImpl<LocalId> &Defs,
+                          llvm::SmallVectorImpl<LocalId> &Drops) const;
+  /// What the statement at \p P does to whether each local may hold a
+  /// value: the locals it may give one (\p Assigned, which wins when a local
+  /// is in both) and those it leaves without one (\p Moved).
+  void getInitEffects(PointId P, llvm::SmallVectorImpl<LocalId> &Assigned,
+                      llvm::SmallVectorImpl<LocalId> &Moved) const;
+  /// For each region of local \p L, whether destroying it may use the
+  /// region (all of them when the type doesn't say).
+  void getDropUses(LocalId L, llvm::SmallVectorImpl<bool> &Uses) const;
+  /// Whether the statement at \p P ends loan \p L, which was issued
+  /// before it: it overwrites or ends the local the loan's place is
+  /// reached through, or ends the borrowed local itself.
+  bool killsLoan(PointId P, LoanId L) const;
   /// The successors of point \p P in the control flow graph.
   void getSuccessors(PointId P, llvm::SmallVectorImpl<PointId> &Succs) const;
   /// The source location of the statement or terminator at \p P.

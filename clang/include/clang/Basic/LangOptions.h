@@ -529,6 +529,10 @@ public:
   /// Safe C++: the file to write the Rust portability report to
   /// (-fsafecxx-port-report), or empty.
   std::string SafeCxxPortReport;
+
+  /// Safe C++: the directory to write the Polonius facts of each function
+  /// that is borrow-checked into, for comparison with Polonius.
+  std::string SafeCxxPoloniusFacts;
   std::string ObjCConstantDictionaryClass;
   std::string ObjCConstantIntegerNumberClass;
   std::string ObjCConstantFloatNumberClass;

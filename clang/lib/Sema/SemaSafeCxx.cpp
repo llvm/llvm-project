@@ -25,6 +25,7 @@
 #include "clang/Analysis/Analyses/SafeCxx/BorrowCheck.h"
 #include "clang/Analysis/Analyses/SafeCxx/InitAnalysis.h"
 #include "clang/Analysis/Analyses/SafeCxx/MIR.h"
+#include "clang/Analysis/Analyses/SafeCxx/PoloniusFacts.h"
 #include "clang/Analysis/Analyses/SafeCxx/RegionInference.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Lex/Lexer.h"
@@ -240,6 +241,7 @@ enum class UnsafeOpKind {
   Throw,
   Try,
   ChoicePayload,
+  Unmodelled,
   IndirectCall,
   Call,
   Construct,
@@ -404,12 +406,32 @@ public:
     }
   }
 
+  /// Reports \p S if the lowering the borrow checker works on does not
+  /// follow it: what it does with borrows would go unchecked.
+  void checkModelled(const Stmt *S) {
+    if (!safecxx::mir::isModelled(Ctx, S))
+      found(S, S->getBeginLoc(), UnsafeOpKind::Unmodelled);
+  }
+
+  // Every kind of statement and expression without a visitor of its own.
+  void VisitStmt(const Stmt *S) {
+    // What is left of an expression that failed has been diagnosed; its
+    // parts are not expressions in their own right.
+    if (isa<RecoveryExpr>(S))
+      return;
+    checkModelled(S);
+    Inherited::VisitStmt(S);
+  }
+
   void VisitCoroutineBodyStmt(const CoroutineBodyStmt *S) {
-    // Only the user-written body is checked; the coroutine machinery is not.
+    // The promise and awaiter machinery is not checked, and the frame
+    // keeps the body's borrows across suspension.
+    found(S, S->getBeginLoc(), UnsafeOpKind::Unmodelled);
     visitIfPresent(S->getBody());
   }
 
   void VisitDeclStmt(const DeclStmt *S) {
+    checkModelled(S);
     for (const Decl *D : S->decls()) {
       const auto *VD = dyn_cast<VarDecl>(D);
       if (!VD || !VD->hasLocalStorage())
@@ -506,6 +528,7 @@ public:
   }
 
   void VisitUnaryOperator(const UnaryOperator *E) {
+    checkModelled(E);
     QualType T = E->getSubExpr()->getType();
     bool Exempt = isUnsafeQualifiedOperand(E->getSubExpr());
     switch (E->getOpcode()) {
@@ -529,6 +552,7 @@ public:
   }
 
   void VisitBinaryOperator(const BinaryOperator *E) {
+    checkModelled(E);
     if (isUnsafeQualifiedOperand(E->getLHS()) ||
         isUnsafeQualifiedOperand(E->getRHS())) {
       Inherited::VisitStmt(E);
@@ -602,6 +626,14 @@ public:
   }
 
   void VisitDeclRefExpr(const DeclRefExpr *E) {
+    // A structured binding into a reference names part of what the
+    // reference refers to, which the borrow checker does not follow.
+    if (const auto *BD = dyn_cast<BindingDecl>(E->getDecl())) {
+      const auto *DD = dyn_cast_or_null<VarDecl>(BD->getDecomposedDecl());
+      if (DD && DD->getType()->isReferenceType() && !DD->isImplicit())
+        found(E, UnsafeOpKind::LegacyReference);
+      return;
+    }
     const auto *VD = dyn_cast<VarDecl>(E->getDecl());
     if (!VD)
       return;
@@ -1044,8 +1076,11 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   if (getLangOpts().SafeCxxDumpRegions)
     Regions.print(llvm::outs(), Context);
 
+  // What this checker finds, for comparison with Polonius.
+  safecxx::mir::ForkVerdict Verdict;
   Regions.checkUniversalRegions(
       [&](const safecxx::mir::FreeRegionError &E) {
+        Verdict.SubsetErrors.push_back({E.Longer, E.Shorter});
         ++NumSafeCxxCheckErrors;
         auto Universals = Regions.getUniversalRegions();
         const auto &Longer = Universals[E.Longer];
@@ -1066,6 +1101,10 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
 
   safecxx::mir::checkBorrows(
       Regions, [&](const safecxx::mir::BorrowConflict &C) {
+        if (!C.ThroughSharedBorrow)
+          Verdict.LoanErrors.push_back(C.Point);
+        if (C.Repeat)
+          return;
         ++NumSafeCxxCheckErrors;
         std::string Accessed = safecxx::mir::describePlace(*MIR, C.AccessPlace);
         if (C.ThroughSharedBorrow) {
@@ -1099,6 +1138,14 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
           Diag(C.UseLoc, diag::note_safecxx_loan_used) << Kind << Name;
         }
       });
+
+  if (const std::string &Root = getLangOpts().SafeCxxPoloniusFacts;
+      !Root.empty()) {
+    std::string Err =
+        safecxx::mir::writePoloniusFacts(Context, Regions, Verdict, Root);
+    if (!Err.empty())
+      llvm::errs() << "error: Polonius facts: " << Err << "\n";
+  }
 }
 
 ExprResult Sema::BuildCXXSafeExpr(SourceLocation KeyLoc, Expr *Operand,
