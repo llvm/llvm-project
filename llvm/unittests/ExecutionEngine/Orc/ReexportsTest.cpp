@@ -679,4 +679,31 @@ TEST_F(ReexportsGeneratorTest, SkipsMissingSymbols) {
       << "Bar should have been found in JD3";
 }
 
+TEST_F(ReexportsGeneratorTest, RespectsSourceJDLookupFlags) {
+  // Test that a ReexportsGenerator built with MatchExportedSymbolsOnly does not
+  // generate re-exports of hidden symbols, even if the JITDylib that it is
+  // attached to is searched with MatchAllSymbols. (Such re-exports would fail
+  // to materialize, since the aliasee lookup would not match the hidden
+  // symbol.)
+  auto &JD2 = ES.createBareJITDylib("JD2");
+  cantFail(
+      JD2.define(absoluteSymbols({{Foo, {FooAddr, JITSymbolFlags::None}}})));
+  JD.addGenerator(std::make_unique<ReexportsGenerator>(
+      JD2, JITDylibLookupFlags::MatchExportedSymbolsOnly));
+
+  // Use a distinct address for JD3's Foo so that we can tell which Foo the
+  // lookup found.
+  ExecutorSymbolDef JD3FooSym(ExecutorAddr(0x100), JITSymbolFlags::Exported);
+  auto &JD3 = ES.createBareJITDylib("JD3");
+  cantFail(JD3.define(absoluteSymbols({{Foo, JD3FooSym}})));
+
+  auto Result =
+      ES.lookup({{&JD, JITDylibLookupFlags::MatchAllSymbols},
+                 {&JD3, JITDylibLookupFlags::MatchExportedSymbolsOnly}},
+                Foo);
+  ASSERT_THAT_EXPECTED(Result, Succeeded());
+  EXPECT_EQ(Result->getAddress(), JD3FooSym.getAddress())
+      << "Foo should have been found in JD3";
+}
+
 } // namespace

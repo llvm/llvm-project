@@ -375,8 +375,20 @@ Error ReexportsGenerator::tryToGenerate(LookupState &LS, LookupKind K,
   for (auto &[Name, SymLookupFlags] : LookupSet)
     SourceLookupSet.add(Name, SymbolLookupFlags::WeaklyReferencedSymbol);
 
+  // Probe SourceJD using the narrower of two scopes: the scope of the current
+  // lookup (JDLookupFlags), and the scope that the generated re-exports will
+  // use to look up their aliasees (SourceJDLookupFlags). A symbol outside the
+  // latter couldn't be materialized. A symbol outside the former couldn't be
+  // matched by this lookup, and we don't want to trigger materialization for
+  // them unnecessarily.
+  auto SourceProbeFlags =
+      (JDLookupFlags == JITDylibLookupFlags::MatchAllSymbols &&
+       SourceJDLookupFlags == JITDylibLookupFlags::MatchAllSymbols)
+          ? JITDylibLookupFlags::MatchAllSymbols
+          : JITDylibLookupFlags::MatchExportedSymbolsOnly;
+
   auto Flags = JD.getExecutionSession().lookupFlags(
-      K, {{&SourceJD, JDLookupFlags}}, std::move(SourceLookupSet));
+      K, {{&SourceJD, SourceProbeFlags}}, std::move(SourceLookupSet));
   if (!Flags)
     return Flags.takeError();
 
