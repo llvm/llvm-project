@@ -30227,6 +30227,9 @@ void BoUpSLP::BlockScheduling::calculateDependencies(
     const SmallPtrSetImpl<Value *> &ExpandedOps,
     ArrayRef<ScheduleData *> ControlDeps, bool IsRootStoreBundle) {
   SmallVector<ScheduleEntity *> WorkList;
+  // The next instruction in the scheduling region that may throw, or null if
+  // there is none, for the instructions that were walked over to find it.
+  SmallDenseMap<const Instruction *, Instruction *> NextMayThrow;
   auto ProcessNode = [&](ScheduleEntity *SE) {
     if (auto *CD = dyn_cast<ScheduleCopyableData>(SE)) {
       if (CD->hasValidDependencies())
@@ -30383,17 +30386,31 @@ void BoUpSLP::BlockScheduling::calculateDependencies(
     }
 
     // A write visible after unwinding must precede the next instruction that
-    // may throw.
+    // may throw. The instructions walked over to find it share it, and
+    // looking it up for them keeps a run of stores from being quadratic.
     if (isWriteVisibleOnUnwind(BundleMember->getInst())) {
-      for (Instruction *I = BundleMember->getInst()->getNextNode();
-           I != ScheduleEnd; I = I->getNextNode()) {
-        if (!I->mayThrow())
-          continue;
-
-        // Add the dependency
-        MakeControlDependent(I);
-        break;
+      SmallVector<const Instruction *, 8> Walked;
+      Instruction *MayThrow = nullptr;
+      for (Instruction *I = BundleMember->getInst();;) {
+        if (auto It = NextMayThrow.find(I); It != NextMayThrow.end()) {
+          MayThrow = It->second;
+          break;
+        }
+        Walked.push_back(I);
+        I = I->getNextNode();
+        if (I == ScheduleEnd)
+          break;
+        if (I->mayThrow()) {
+          MayThrow = I;
+          break;
+        }
       }
+      for (const Instruction *I : Walked)
+        NextMayThrow[I] = MayThrow;
+
+      // Add the dependency
+      if (MayThrow)
+        MakeControlDependent(MayThrow);
     }
 
     if (RegionHasStackSave) {
