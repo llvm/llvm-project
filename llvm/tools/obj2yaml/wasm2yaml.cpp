@@ -123,6 +123,9 @@ WasmDumper::dumpCustomSection(const WasmSection &WasmSec) {
       if (WasmSec.Comdat != UINT32_MAX)
         LinkingSec->Comdats[WasmSec.Comdat].Entries.emplace_back(
             WasmYAML::ComdatEntry{wasm::WASM_COMDAT_SECTION, SectionIndex});
+      if (WasmSec.Flags)
+        LinkingSec->CustomSectionInfos.push_back(
+            WasmYAML::CustomSectionInfo{SectionIndex, WasmSec.Flags});
       SectionIndex++;
     }
 
