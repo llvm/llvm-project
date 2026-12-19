@@ -72,6 +72,20 @@
 # RUN:   FileCheck %s --check-prefix=ERROR -DFILE=%t
 # ERROR: error: '[[FILE]]': section '__TEXT,__text' cannot be removed because it is referenced by a local relocation
 
+## Relocations located in a removed section are removed with it, so a section
+## that is only referenced from itself can be removed.
+# RUN: llvm-objcopy --remove-section __DATA,__data %t %t.nodata
+# RUN: llvm-objdump --macho -r %t.nodata | \
+# RUN:   FileCheck %s --check-prefix=NODATA --implicit-check-not=UNSIGND
+# RUN: llvm-objdump --macho --private-headers %t.nodata | \
+# RUN:   FileCheck %s --check-prefix=NODATA-HDR
+# NODATA:      External relocation information 1 entries
+# NODATA-NEXT: address  pcrel length extern type    scattered symbolnum/value
+# NODATA-NEXT: 00000271 True  long   True   BRANCH  False     _ext_func
+# NODATA-HDR:      nextrel 1
+# NODATA-HDR-NEXT: locreloff 0
+# NODATA-HDR-NEXT: nlocrel 0
+
 ## The second input is linked with -interposable from:
 ##   .text
 ##   .globl _f

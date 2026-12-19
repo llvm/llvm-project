@@ -169,19 +169,20 @@ Error Object::removeSections(
       OldIndexToSection[(*I)->Index] = I->get();
       (*I)->Index = NextSectionIndex++;
     }
-    for (auto I = It, End = LC.Sections.end(); I != End; ++I)
-      for (const RelocationInfo &R : LocalRelocations)
-        if (R.Sec && *R.Sec == I->get())
-          return createStringError(std::errc::invalid_argument,
-                                   "section '%s' cannot be removed because it "
-                                   "is referenced by a local relocation",
-                                   (*I)->CanonicalName.c_str());
     std::move(It, LC.Sections.end(), std::back_inserter(RemovedSections));
     LC.Sections.erase(It, LC.Sections.end());
   }
 
   if (Error E = removeDynamicRelocations(RemovedSections))
     return E;
+
+  for (const std::unique_ptr<Section> &Sec : RemovedSections)
+    for (const RelocationInfo &R : LocalRelocations)
+      if (R.Sec && *R.Sec == Sec.get())
+        return createStringError(std::errc::invalid_argument,
+                                 "section '%s' cannot be removed because it "
+                                 "is referenced by a local relocation",
+                                 Sec->CanonicalName.c_str());
 
   auto IsDead = [&](const std::unique_ptr<SymbolEntry> &S) -> bool {
     std::optional<uint32_t> Section = S->section();
