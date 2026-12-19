@@ -913,6 +913,13 @@ let Defs = [FSR] in {
     def LDXFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
 		   "ldx [$addr], %fsr", []>, Requires<[HasV9]>;
   }
+  // Load the entire %fsr.
+  let rd = 3, Predicates = [HasVIS3] in {
+    def LDXEFSRrr : F3_1<3, 0b100001, (outs), (ins (MEMrr $rs1, $rs2):$addr),
+                         "ldx [$addr], %efsr", []>;
+    def LDXEFSRri : F3_2<3, 0b100001, (outs), (ins (MEMri $rs1, $simm13):$addr),
+                         "ldx [$addr], %efsr", []>;
+  }
 }
 
 let mayLoad = 1, isAsmParserOnly = 1 in {
