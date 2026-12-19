@@ -615,6 +615,12 @@ static llvm::IntrusiveRefCntPtr<vfs::OverlayFileSystem> createBaseFS() {
 
 int clangTidyMain(int argc, const char **argv) {
   const llvm::InitLLVM X(argc, argv);
+  return clangTidyMainNoInit(argc, argv);
+}
+
+int clangTidyMainNoInit(int argc, const char **argv) {
+  assert(llvm::InitLLVM::isInitialized() &&
+         "InitLLVM has not been initialized!");
   SmallVector<const char *> Args{argv, argv + argc};
 
   // expand parameters file to argc and argv.
