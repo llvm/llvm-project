@@ -3448,7 +3448,9 @@ void SITargetLowering::allocateSystemSGPRs(CCState &CCInfo, MachineFunction &MF,
 // imply we need a separate frame pointer.
 //
 // Try to use s32 as the SP and s33 as the FP, but move them if they would
-// interfere with input arguments. This won't work with calls though.
+// interfere with input arguments. If the SP moves, copy it into s32 around
+// calls. The FP needs no special handling, since PEI recomputes it after calls
+// that clobber it.
 void SITargetLowering::allocateFrameRegs(MachineFunction &MF,
                                          SIMachineFunctionInfo &Info) const {
   assert(Info.isEntryFunction() && "callable functions always use s32 and s33");
@@ -3519,9 +3521,6 @@ static void reservePrivateMemoryRegs(const TargetMachine &TM,
       Info.setScratchRSrcReg(ReservedBufferReg);
     }
   }
-
-  if (MFI.hasCalls() && Info.getStackPtrOffsetReg() != AMDGPU::SGPR32)
-    report_fatal_error("call in graphics shader with too many input SGPRs");
 
   // hasFP should be accurate for entry functions even before the frame is
   // finalized, because it does not rely on the known stack size, only
@@ -4567,15 +4566,30 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
     }
   }
 
-  // Chain callees take over the whole stack, so they expect the stack base
-  // rather than the current SP in s32. This is 0, unless we reserve scratch
-  // for CWSR, in which case the FP already holds it.
-  if (IsChainCallConv && Info->isBottomOfStack()) {
-    SDValue StackBase =
-        Subtarget->getFrameLowering()->mayReserveScratchForCWSR(MF)
-            ? DAG.getCopyFromReg(Chain, DL, Info->getFrameOffsetReg(), MVT::i32)
-            : DAG.getConstant(0, DL, MVT::i32);
-    RegsToPass.emplace_back(AMDGPU::SGPR32, StackBase);
+  bool RestoreSPAfterCall = false;
+  Register SPReg = Info->getStackPtrOffsetReg();
+  if (Info->isBottomOfStack()) {
+    if (IsChainCallConv) {
+      // Chain callees take over the whole stack, so they expect the stack base
+      // rather than the current SP in s32. This is 0, unless we reserve scratch
+      // for CWSR, in which case the FP already holds it.
+      SDValue StackBase =
+          Subtarget->getFrameLowering()->mayReserveScratchForCWSR(MF)
+              ? DAG.getCopyFromReg(Chain, DL, Info->getFrameOffsetReg(),
+                                   MVT::i32)
+              : DAG.getConstant(0, DL, MVT::i32);
+      RegsToPass.emplace_back(AMDGPU::SGPR32, StackBase);
+    } else {
+      // Other callees also expect the stack pointer in s32, but entry functions
+      // may keep theirs in a different register.
+      if (SPReg != AMDGPU::SGPR32) {
+        RegsToPass.emplace_back(AMDGPU::SGPR32,
+                                DAG.getCopyFromReg(Chain, DL, SPReg, MVT::i32));
+        // Regular calls from entry functions that have relocated their SP might
+        // need to restore it after the call.
+        RestoreSPAfterCall = true;
+      }
+    }
   }
 
   const unsigned NumSpecialInputs = RegsToPass.size();
@@ -4822,6 +4836,16 @@ SDValue SITargetLowering::LowerCall(CallLoweringInfo &CLI,
   DAG.addNoMergeSiteInfo(Call.getNode(), CLI.NoMerge);
   Chain = Call.getValue(0);
   InGlue = Call.getValue(1);
+
+  // The relocated SP might land in a register clobbered by the call, in which
+  // case we need to restore it from s32 after. Glue the restore to the call, so
+  // that nothing can be scheduled while the stack pointer is stale.
+  if (RestoreSPAfterCall && MachineOperand::clobbersPhysReg(Mask, SPReg)) {
+    SDValue SP =
+        DAG.getCopyFromReg(Chain, DL, AMDGPU::SGPR32, MVT::i32, InGlue);
+    Chain = DAG.getCopyToReg(SP.getValue(1), DL, SPReg, SP, SP.getValue(2));
+    InGlue = Chain.getValue(1);
+  }
 
   uint64_t CalleePopBytes = NumBytes;
   Chain = DAG.getCALLSEQ_END(Chain, 0, CalleePopBytes, InGlue, DL);
@@ -20960,8 +20984,6 @@ void SITargetLowering::finalizeLowering(MachineFunction &MF) const {
 
   assert(!TRI->isSubRegister(Info->getScratchRSrcReg(),
                              Info->getStackPtrOffsetReg()));
-  if (Info->getStackPtrOffsetReg() != AMDGPU::SP_REG)
-    MRI.replaceRegWith(AMDGPU::SP_REG, Info->getStackPtrOffsetReg());
 
   // We need to worry about replacing the default register with itself in case
   // of MIR testcases missing the MFI.
