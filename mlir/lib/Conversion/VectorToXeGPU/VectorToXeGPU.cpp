@@ -252,15 +252,29 @@ static FailureOr<SmallVector<OpFoldResult>> getMaskEnabledSizes(Value mask) {
   return failure();
 }
 
-// Returns true if the mask of `xferMask` enables every lane of `xferOp` that
-// is within the bounds of its memref.
+// Returns true if the boundary check of an nd block access of `xferOp` catches
+// the out-of-bounds accesses along memref dim `memrefDim`. The descriptor keeps
+// min(memref rank, vector rank) dims. A 2D descriptor's surface is one plane,
+// so the check is exact. A higher-rank one's surface stacks all the planes and
+// only knows where the innermost dim ends: an access past a plane's rows, or
+// past a leading dim, lands in another plane.
+static bool isDimBoundaryChecked(VectorTransferOpInterface xferOp,
+                                 unsigned memrefDim) {
+  int64_t memRank = xferOp.getShapedType().getRank();
+  int64_t vecRank = xferOp.getVectorType().getRank();
+  return std::min(memRank, vecRank) <= 2 || memrefDim == memRank - 1;
+}
+
+// Returns true if the mask of `xferMask` disables the same lanes of `xferOp`
+// as the boundary check of an nd block access.
 //
-// This is the condition for replacing the mask with the boundary check of an
-// nd block access. The boundary check accesses every in-bounds lane and skips
-// every out-of-bounds one (a load fills them with zero). It cannot skip an
-// in-bounds lane, so the mask must not disable one. Enabled lanes need no
-// check: the transfer guarantees they are in bounds, or, while `in_bounds`
-// exists, pads them like disabled lanes.
+// This is the condition for replacing the mask with the boundary check. The
+// boundary check accesses every in-bounds lane and skips every out-of-bounds
+// one (a load fills them with zero), but only along the dims it covers (see
+// isDimBoundaryChecked). So the mask must not disable an in-bounds lane, and
+// may disable lanes only along those dims. Enabled lanes need no check: the
+// transfer guarantees they are in bounds, or, while `in_bounds` exists, pads
+// them like disabled lanes.
 //
 // For a mask dimension covering memref dimension `d`, the in-bounds lanes are
 // the first `dim(d) - indices[d]`, and the mask enables the first
@@ -277,8 +291,8 @@ static FailureOr<SmallVector<OpFoldResult>> getMaskEnabledSizes(Value mask) {
 //   } : vector<8x16xi1> -> vector<8x16xf32>
 //
 // or, after tiling, a mask sized by the tile of a subview read at index 0.
-static bool enablesAllInBoundsLanes(VectorTransferOpInterface xferOp,
-                                    TransferMask &xferMask) {
+static bool disablesSameLanesAsBoundaryCheck(VectorTransferOpInterface xferOp,
+                                             TransferMask &xferMask) {
   Value mask = xferMask.getMask();
   FailureOr<SmallVector<OpFoldResult>> enabledSizes = getMaskEnabledSizes(mask);
   if (failed(enabledSizes))
@@ -296,6 +310,8 @@ static bool enablesAllInBoundsLanes(VectorTransferOpInterface xferOp,
     std::optional<int64_t> constNumEnabled = getConstantIntValue(numEnabled);
     if (constNumEnabled && *constNumEnabled >= dimSize)
       continue;
+    if (!isDimBoundaryChecked(xferOp, memrefDim))
+      return false;
     VBCS::Variable numInBoundsLanes(
         diffMap, {VBCS::Variable(xferOp.getBase(), memrefDim),
                   VBCS::Variable(xferOp.getIndices()[memrefDim])});
@@ -310,8 +326,8 @@ static bool enablesAllInBoundsLanes(VectorTransferOpInterface xferOp,
 // and failure otherwise.
 //
 // Two things must hold:
-//  - Same lanes: the mask disables only out-of-bounds lanes (see
-//    enablesAllInBoundsLanes).
+//  - Same lanes: the mask disables the lanes the boundary check skips (see
+//    disablesSameLanesAsBoundaryCheck).
 //  - Same values: the disabled lanes of a read take its padding, or the
 //    passthru of the `vector.mask` op, while an nd load fills them with zero.
 //    So the padding must be zero or poison, and there must be no passthru.
@@ -327,9 +343,9 @@ getDroppableMask(PatternRewriter &rewriter, VectorTransferOpInterface xferOp) {
     if (!isZeroOrPoisonPadding(readOp.getPadding()))
       return rewriter.notifyMatchFailure(
           xferOp, "Masked read needs a zero or poison padding");
-  if (!enablesAllInBoundsLanes(xferOp, xferMask))
+  if (!disablesSameLanesAsBoundaryCheck(xferOp, xferMask))
     return rewriter.notifyMatchFailure(
-        xferOp, "Mask may disable lanes that are in bounds");
+        xferOp, "Mask may disable lanes the boundary check does not skip");
   return xferMask;
 }
 

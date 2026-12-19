@@ -1342,3 +1342,27 @@ gpu.func @load_masked_all_broadcast(%source: memref<32x?xf16>,
 // CHECK-SAME:     vector.transfer_read {{.*}} : memref<32x?xf16>, vector<1xf16>
 // CHECK:        vector.broadcast %[[READ]] : vector<1xf16> to vector<8x16xf16>
 }
+
+// -----
+// A high-D descriptor's surface stacks the planes, so the boundary check would
+// read rows of plane 1 here instead of padding: the mask is kept.
+gpu.module @xevm_module {
+gpu.func @no_load_masked_high_dim_row_tail(%source: memref<2x12x16xf32>)
+    -> vector<1x8x16xf32> {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %cst = arith.constant 0.0 : f32
+  %mask = vector.constant_mask [1, 4, 16] : vector<1x8x16xi1>
+  %0 = vector.mask %mask {
+    vector.transfer_read %source[%c0, %c8, %c0], %cst
+      {in_bounds = [true, true, true]}
+      : memref<2x12x16xf32>, vector<1x8x16xf32>
+  } : vector<1x8x16xi1> -> vector<1x8x16xf32>
+  gpu.return %0 : vector<1x8x16xf32>
+}
+
+// CHECK-LABEL:  @no_load_masked_high_dim_row_tail(
+// CHECK-NOT:    xegpu.load_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_read
+}

@@ -623,3 +623,50 @@ gpu.func @no_store_masked_addrspace3(%vec: vector<8x16xf32>,
 // CHECK:        vector.mask
 // CHECK:          vector.transfer_write
 }
+
+// -----
+// A high-D descriptor's surface stacks the planes, so the boundary check would
+// not stop this store at the bottom of plane 0: the mask, which disables rows
+// past it, is kept.
+gpu.module @xevm_module {
+gpu.func @no_store_masked_high_dim_row_tail(%vec: vector<1x8x16xf32>,
+    %dst: memref<2x12x16xf32>) {
+  %c0 = arith.constant 0 : index
+  %c8 = arith.constant 8 : index
+  %mask = vector.constant_mask [1, 4, 16] : vector<1x8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dst[%c0, %c8, %c0]
+      {in_bounds = [true, true, true]}
+      : vector<1x8x16xf32>, memref<2x12x16xf32>
+  } : vector<1x8x16xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:  @no_store_masked_high_dim_row_tail(
+// CHECK-NOT:    xegpu.store_nd
+// CHECK:        vector.mask
+// CHECK:          vector.transfer_write
+}
+
+// -----
+// A mask along the innermost dim of a high-D store is still dropped: the
+// boundary check stops at the end of each row.
+gpu.module @xevm_module {
+gpu.func @store_masked_high_dim_column_tail(%vec: vector<1x8x16xf32>,
+    %dst: memref<2x12x24xf32>) {
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %mask = vector.constant_mask [1, 8, 8] : vector<1x8x16xi1>
+  vector.mask %mask {
+    vector.transfer_write %vec, %dst[%c0, %c0, %c16]
+      {in_bounds = [true, true, true]}
+      : vector<1x8x16xf32>, memref<2x12x24xf32>
+  } : vector<1x8x16xi1>
+  gpu.return
+}
+
+// CHECK-LABEL:     @store_masked_high_dim_column_tail(
+// STORE-ND-NOT:    vector.mask
+// STORE-ND:        xegpu.store_nd {{.*}} : vector<1x8x16xf32>, !xegpu.tensor_desc<1x8x16xf32
+// STORE-SCATTER:   vector.mask
+}
