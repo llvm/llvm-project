@@ -261,7 +261,9 @@ public:
   /// The key ends with a hash of the names of the enabled language plugins,
   /// as they determine how symbol names are demangled and indexed. An LLDB
   /// with different language plugins, for example one that supports Swift,
-  /// uses its own cache file for the same object file.
+  /// uses its own cache file for the same object file. A hash of any other
+  /// files that the symbols are parsed from follows, see
+  /// ObjectFile::GetSymtabSourcesHash().
   ///
   /// \return
   ///   The unique cache key used to save and retrieve data from the index

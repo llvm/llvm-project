@@ -31,6 +31,7 @@ add_lldb_unittest(SymbolTests
     lldbPluginSymbolFileDWARF
     lldbPluginSymbolFileSymtab
     lldbPluginSymbolLocatorDefault
+    lldbPluginSymbolVendorELF
     lldbPluginTypeSystemClang
     lldbPluginTypeSystemFortran
     lldbPluginSymbolLocatorSymStore

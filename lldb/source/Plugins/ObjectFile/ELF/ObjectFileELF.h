@@ -117,6 +117,8 @@ public:
 
   void ParseSymtab(lldb_private::Symtab &symtab) override;
 
+  uint32_t GetSymtabSourcesHash() override;
+
   bool IsStripped() override;
 
   void CreateSections(lldb_private::SectionList &unified_section_list) override;
