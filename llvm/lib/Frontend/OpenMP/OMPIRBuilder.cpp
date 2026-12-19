@@ -508,7 +508,10 @@ enum OpenMPOffloadingRequiresDirFlags {
   OMP_REQ_UNIFIED_SHARED_MEMORY = 0x008,
   /// dynamic_allocators clause.
   OMP_REQ_DYNAMIC_ALLOCATORS = 0x010,
-  LLVM_MARK_AS_BITMASK_ENUM(/*LargestValue=*/OMP_REQ_DYNAMIC_ALLOCATORS)
+  // 0x020 is OMPX_REQ_AUTO_ZERO_COPY, which only the runtime sets.
+  /// self_maps clause.
+  OMP_REQ_SELF_MAPS = 0x040,
+  LLVM_MARK_AS_BITMASK_ENUM(/*LargestValue=*/OMP_REQ_SELF_MAPS)
 };
 
 class OMPCodeExtractor : public CodeExtractor {
@@ -606,6 +609,10 @@ bool OpenMPIRBuilderConfig::hasRequiresDynamicAllocators() const {
   return RequiresFlags & OMP_REQ_DYNAMIC_ALLOCATORS;
 }
 
+bool OpenMPIRBuilderConfig::hasRequiresSelfMaps() const {
+  return RequiresFlags & OMP_REQ_SELF_MAPS;
+}
+
 int64_t OpenMPIRBuilderConfig::getRequiresFlags() const {
   return hasRequiresFlags() ? RequiresFlags
                             : static_cast<int64_t>(OMP_REQ_NONE);
@@ -637,6 +644,13 @@ void OpenMPIRBuilderConfig::setHasRequiresDynamicAllocators(bool Value) {
     RequiresFlags |= OMP_REQ_DYNAMIC_ALLOCATORS;
   else
     RequiresFlags &= ~OMP_REQ_DYNAMIC_ALLOCATORS;
+}
+
+void OpenMPIRBuilderConfig::setHasRequiresSelfMaps(bool Value) {
+  if (Value)
+    RequiresFlags |= OMP_REQ_SELF_MAPS;
+  else
+    RequiresFlags &= ~OMP_REQ_SELF_MAPS;
 }
 
 //===----------------------------------------------------------------------===//
