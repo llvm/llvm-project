@@ -164,6 +164,10 @@ infrastructure are described first, followed by tool-specific sections.
   in which clang-tidy diagnostics are exported in the [SARIF](https://sarifweb.azurewebsites.net/)
   format.
   
+- Improved {program}`run-clang-tidy.py` to start the files with the most code to
+  check first, counting a file once for each of its compile commands, which
+  shortens runs where a few slow files would otherwise start last.
+
 #### New checks
 
 - New {doc}`bugprone-macro-condition
