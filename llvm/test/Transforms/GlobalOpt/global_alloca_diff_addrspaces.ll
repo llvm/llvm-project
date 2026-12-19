@@ -7,7 +7,7 @@ target datalayout = "A5-G1"
 
 @x = internal global i32 poison
 
-; Function Attrs: norecurse
+; Function Attrs: norecurse nosync
 define void @test(i32 %0) #0 {
 ; CHECK-LABEL: define void @test(
 ; CHECK-SAME: i32 [[TMP0:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
@@ -19,4 +19,4 @@ entry:
   ret void
 }
 
-attributes #0 = { norecurse }
+attributes #0 = { norecurse nosync }
