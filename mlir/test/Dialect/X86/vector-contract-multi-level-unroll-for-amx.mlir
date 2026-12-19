@@ -2058,9 +2058,6 @@ func.func @negative_vnni_native_shape(%A: memref<?x?x2xbf16>, %B: memref<?x?x2xb
 // CHECK-NOT:     x86_vcmlu_native_shape
 
 // NANO-LABEL:  func.func @negative_vnni_native_shape(
-// Operands are read directly from a function argument; the AMX lowering
-// requires an op (e.g. memref.subview) to define the read source.
-// NANO:          vector.contract
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {

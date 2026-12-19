@@ -3852,7 +3852,7 @@ module attributes {transform.with_named_sequence} {
 // -----
 
 // The LHS is read straight from a function argument, so there is no subview
-// to re-create for other iterations.
+// to re-create for other iterations: the loop body is cloned instead.
 
 !vecA = vector<1x16x32xbf16>
 !vecB = vector<1x32x16xbf16>
@@ -3864,7 +3864,7 @@ module attributes {transform.with_named_sequence} {
 #map1 = affine_map<(d0, d1, d2, d3) -> (d0, d3, d2)>
 #map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
 
-func.func @negative_no_read_op_source(%arg0: memref<16x64x32xbf16>, %arg1: memref<16x32x128xbf16>, %arg2: memref<64x32xf32>) {
+func.func @online_packing_bf16_loop_lhs_from_arg(%arg0: memref<16x64x32xbf16>, %arg1: memref<16x32x128xbf16>, %arg2: memref<64x32xf32>) {
   %0 = ub.poison : f32
   %1 = ub.poison : bf16
   %c0 = arith.constant 0 : index
@@ -3912,9 +3912,18 @@ func.func @negative_no_read_op_source(%arg0: memref<16x64x32xbf16>, %arg1: memre
   return
 }
 
-// CHECK-LABEL: @negative_no_read_op_source
-// CHECK-NOT: x86.amx
-// CHECK: vector.contract
+// CHECK-LABEL: @online_packing_bf16_loop_lhs_from_arg(
+// CHECK-SAME: %[[A:[^:]+]]: memref<16x64x32xbf16>
+// CHECK: scf.for %[[M:.+]] = %{{.+}} to
+// CHECK: %[[M16:.+]] = arith.addi %[[M]], %{{.+}} : index
+// CHECK-COUNT-4: x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+// CHECK: scf.for %[[B:.+]] = %{{.+}} to {{.*}} -> (!x86.amx.tile<16x16xf32>, !x86.amx.tile<16x16xf32>, !x86.amx.tile<16x16xf32>, !x86.amx.tile<16x16xf32>) {
+// CHECK: vector.shuffle
+// CHECK: x86.amx.tile_load %[[A]][%[[B]], %[[M]], %{{.+}}]
+// CHECK-COUNT-2: x86.amx.tile_mulf
+// CHECK: x86.amx.tile_load %[[A]][%[[B]], %[[M16]], %{{.+}}]
+// CHECK-COUNT-2: x86.amx.tile_mulf
+// CHECK-NOT: vector.contract
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg0: !transform.any_op {transform.readonly}) {
@@ -4882,13 +4891,59 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
-// The VNNI RHS is filled by an operand producer in the reduction loop, which
-// the pipelined lowering can't reproduce.
+// The reduction loop carries another value besides the accumulator. Rewriting
+// would have to keep the original loop alive and compute the reduction twice.
 
 #map = affine_map<(d0, d1, d2, d3) -> (d1, d3, d0)>
 #map1 = affine_map<(d0, d1, d2, d3) -> (d3, d2, d0)>
 #map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
-func.func @negative_vnni_int8_operand_producer(%lhs: memref<16x64x4xi8>, %rhs: memref<64x32x4xi8>, %out: memref<16x32xi32>) {
+func.func @negative_matmul_int8_loop_extra_iter_arg(%lhs: memref<16x64x4xi8>, %rhs: memref<64x16x4xi8>, %out: memref<16x16xi32>) -> index {
+  %zero = arith.constant dense<0> : vector<16x16xi32>
+  %pad = ub.poison : i8
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c16 = arith.constant 16 : index
+  %c64 = arith.constant 64 : index
+  %r:2 = scf.for %k = %c0 to %c64 step %c16 iter_args(%acc = %zero, %cnt = %c0) -> (vector<16x16xi32>, index) {
+    %lhs_tile = memref.subview %lhs[0, %k, 0] [16, 16, 4] [1, 1, 1] : memref<16x64x4xi8> to memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>
+    %rhs_tile = memref.subview %rhs[%k, 0, 0] [16, 16, 4] [1, 1, 1] : memref<64x16x4xi8> to memref<16x16x4xi8, strided<[64, 4, 1], offset: ?>>
+    %a = vector.transfer_read %lhs_tile[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>, vector<16x16x4xi8>
+    %b = vector.transfer_read %rhs_tile[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x16x4xi8, strided<[64, 4, 1], offset: ?>>, vector<16x16x4xi8>
+    %d = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+           %a, %b, %acc : vector<16x16x4xi8>, vector<16x16x4xi8> into vector<16x16xi32>
+    %next = arith.addi %cnt, %c1 : index
+    scf.yield %d, %next : vector<16x16xi32>, index
+  }
+  vector.transfer_write %r#0, %out[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xi32>, memref<16x16xi32>
+  return %r#1 : index
+}
+
+// CHECK-LABEL: @negative_matmul_int8_loop_extra_iter_arg
+// CHECK-NOT: x86.amx
+// CHECK: vector.contract
+// CHECK-NOT: x86.amx
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// The VNNI RHS is filled by an operand producer in the reduction loop, so the
+// loop body is cloned without software pipelining. The tiles are loaded where
+// the operands are read, after the producer, and the accumulators are loaded
+// and stored in place.
+
+#map = affine_map<(d0, d1, d2, d3) -> (d1, d3, d0)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d3, d2, d0)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
+func.func @vnni_int8_operand_producer(%lhs: memref<16x64x4xi8>, %rhs: memref<64x32x4xi8>, %out: memref<16x32xi32>) {
   %pad = ub.poison : i8
   %pad32 = ub.poison : i32
   %c0 = arith.constant 0 : index
@@ -4915,12 +4970,26 @@ func.func @negative_vnni_int8_operand_producer(%lhs: memref<16x64x4xi8>, %rhs: m
   return
 }
 
-// CHECK-LABEL: @negative_vnni_int8_operand_producer(
-// CHECK-NOT: x86.amx
-// CHECK: vector.contract
-// CHECK-NOT: x86.amx
-// CHECK: vector.contract
-// CHECK-NOT: x86.amx
+// CHECK-LABEL: @vnni_int8_operand_producer(
+// CHECK-SAME: %[[LHS:[^:]+]]: memref<16x64x4xi8>, %[[RHS:[^:]+]]: memref<64x32x4xi8>, %[[OUT:[^:]+]]: memref<16x32xi32>
+// CHECK-DAG: %[[C0:.+]] = arith.constant 0 : index
+// CHECK-DAG: %[[C16:.+]] = arith.constant 16 : index
+// CHECK-DAG: %[[C64:.+]] = arith.constant 64 : index
+// CHECK: %[[BUF:.+]] = memref.alloca() : memref<16x32x4xi8>
+// CHECK: %[[ACC0:.+]] = x86.amx.tile_load %[[OUT]][%[[C0]], %[[C0]]] : memref<16x32xi32> into !x86.amx.tile<16x16xi32>
+// CHECK: %[[ACC1:.+]] = x86.amx.tile_load %[[OUT]][%[[C0]], %[[C16]]] : memref<16x32xi32> into !x86.amx.tile<16x16xi32>
+// CHECK: %[[RES:.+]]:2 = scf.for {{.*}} iter_args(%[[A0:.+]] = %[[ACC0]], %[[A1:.+]] = %[[ACC1]]) -> (!x86.amx.tile<16x16xi32>, !x86.amx.tile<16x16xi32>) {
+// CHECK: memref.copy {{.*}}, %[[BUF]]
+// CHECK: %[[BUF2D:.+]] = memref.collapse_shape %[[BUF]] {{\[}}[0], [1, 2]] : memref<16x32x4xi8> into memref<16x128xi8>
+// CHECK: %[[A:.+]] = x86.amx.tile_load {{.*}} : memref<16x64xi8, strided<[256, 1], offset: ?>> into !x86.amx.tile<16x64xi8>
+// CHECK: %[[B0:.+]] = x86.amx.tile_load %[[BUF2D]][%[[C0]], %[[C0]]] : memref<16x128xi8> into !x86.amx.tile<16x64xi8>
+// CHECK: %[[D0:.+]] = x86.amx.tile_muli %[[A]], %[[B0]], %[[A0]]
+// CHECK: %[[B1:.+]] = x86.amx.tile_load %[[BUF2D]][%[[C0]], %[[C64]]] : memref<16x128xi8> into !x86.amx.tile<16x64xi8>
+// CHECK: %[[D1:.+]] = x86.amx.tile_muli %[[A]], %[[B1]], %[[A1]]
+// CHECK: scf.yield %[[D0]], %[[D1]]
+// CHECK: x86.amx.tile_store %[[OUT]][%[[C0]], %[[C0]]], %[[RES]]#0
+// CHECK: x86.amx.tile_store %[[OUT]][%[[C0]], %[[C16]]], %[[RES]]#1
+// CHECK-NOT: vector.contract
 
 module attributes {transform.with_named_sequence} {
   transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
@@ -4934,13 +5003,14 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
-// Flat bf16 operands are filled by operand producers in a batch-reduce loop
-// nest, which the pipelined lowering can't reproduce.
+// Flat bf16 operands filled by operand producers in a batch-reduce loop nest.
+// The pair of RHS tiles is packed into VNNI layout in every iteration, after
+// the cloned producers.
 
 #map = affine_map<(d0, d1, d2, d3) -> (d0, d1, d3)>
 #map1 = affine_map<(d0, d1, d2, d3) -> (d0, d3, d2)>
 #map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
-func.func @negative_online_packing_bf16_operand_producers(%lhs: memref<4x16x64xf32>, %rhs: memref<4x64x32xbf16>, %out: memref<16x32xbf16>) {
+func.func @online_packing_bf16_operand_producers(%lhs: memref<4x16x64xf32>, %rhs: memref<4x64x32xbf16>, %out: memref<16x32xbf16>) {
   %pad = ub.poison : bf16
   %padf = ub.poison : f32
   %c0 = arith.constant 0 : index
@@ -4977,9 +5047,85 @@ func.func @negative_online_packing_bf16_operand_producers(%lhs: memref<4x16x64xf
   return
 }
 
-// CHECK-LABEL: @negative_online_packing_bf16_operand_producers(
-// CHECK-NOT: x86.amx
-// CHECK: vector.contract
+// CHECK-LABEL: @online_packing_bf16_operand_producers(
+// CHECK-DAG: %[[C0:.+]] = arith.constant 0 : index
+// CHECK-DAG: %[[C2:.+]] = arith.constant 2 : index
+// CHECK-DAG: %[[C16:.+]] = arith.constant 16 : index
+// CHECK-DAG: %[[C32:.+]] = arith.constant 32 : index
+// CHECK-DAG: %[[BUFA:.+]] = memref.alloca() : memref<1x16x32xbf16>
+// CHECK-DAG: %[[BUFB:.+]] = memref.alloca() : memref<1x32x32xbf16>
+// CHECK: %[[Z0:.+]] = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+// CHECK: %[[Z1:.+]] = x86.amx.tile_zero : !x86.amx.tile<16x16xf32>
+// CHECK: %[[PACKED:.+]] = memref.alloca() : memref<2x32x32xbf16>
+// CHECK: %[[RES:.+]]:2 = scf.for {{.*}} iter_args(%[[O0:.+]] = %[[Z0]], %[[O1:.+]] = %[[Z1]]) -> (!x86.amx.tile<16x16xf32>, !x86.amx.tile<16x16xf32>) {
+// CHECK: %[[INNER:.+]]:2 = scf.for {{.*}} iter_args(%[[A0:.+]] = %[[O0]], %[[A1:.+]] = %[[O1]]) -> (!x86.amx.tile<16x16xf32>, !x86.amx.tile<16x16xf32>) {
+// CHECK: vector.transfer_write {{.*}}, %[[BUFA]]
+// CHECK: memref.copy {{.*}}, %[[BUFB]]
+// CHECK: scf.for %[[ROW:.+]] = %[[C0]] to %[[C32]] step %[[C2]] {
+// CHECK: vector.transfer_read %[[BUFB]][%[[C0]], %[[ROW]], %[[C0]]], {{.*}} : memref<1x32x32xbf16>, vector<32xbf16>
+// CHECK: vector.transfer_read %[[BUFB]]{{.*}} : memref<1x32x32xbf16>, vector<32xbf16>
+// CHECK: vector.shuffle
+// CHECK: vector.shuffle
+// CHECK: vector.store {{.*}}, %[[PACKED]][%[[C0]], {{.*}}, %[[C0]]]
+// CHECK: vector.store {{.*}}, %[[PACKED]][%[[C0]], {{.*}}, %[[C0]]]
+// CHECK: }
+// CHECK: %[[B0:.+]] = x86.amx.tile_load %[[PACKED]][%[[C0]], %[[C0]], %[[C0]]] : memref<2x32x32xbf16> into !x86.amx.tile<16x32xbf16>
+// CHECK: %[[B1:.+]] = x86.amx.tile_load %[[PACKED]][%[[C0]], %[[C16]], %[[C0]]] : memref<2x32x32xbf16> into !x86.amx.tile<16x32xbf16>
+// CHECK: %[[A:.+]] = x86.amx.tile_load %[[BUFA]][%[[C0]], %[[C0]], %[[C0]]] : memref<1x16x32xbf16> into !x86.amx.tile<16x32xbf16>
+// CHECK: %[[D0:.+]] = x86.amx.tile_mulf %[[A]], %[[B0]], %[[A0]]
+// CHECK: %[[D1:.+]] = x86.amx.tile_mulf %[[A]], %[[B1]], %[[A1]]
+// CHECK: scf.yield %[[D0]], %[[D1]]
+// CHECK: scf.yield %[[INNER]]#0, %[[INNER]]#1
+// CHECK: %[[RESBUF:.+]] = memref.alloca() : memref<16x32xf32>
+// CHECK: x86.amx.tile_store %[[RESBUF]][%[[C0]], %[[C0]]], %[[RES]]#0
+// CHECK: x86.amx.tile_store %[[RESBUF]][%[[C0]], %[[C16]]], %[[RES]]#1
+// CHECK: vector.shuffle
+// CHECK: vector.shuffle
+// CHECK: %[[V0:.+]] = vector.transfer_read %[[RESBUF]][%[[C0]], %[[C0]]]
+// CHECK: %[[V1:.+]] = vector.transfer_read %[[RESBUF]][%[[C0]], %[[C16]]]
+// CHECK: arith.truncf %[[V0]]
+// CHECK: arith.truncf %[[V1]]
+// CHECK-NOT: vector.contract
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+    %func = transform.structured.match ops{["func.func"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+    transform.apply_patterns to %func {
+      transform.apply_patterns.x86.vector_contract_to_amx_dot_product
+    } : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
+// The loop body has to be cloned, but the accumulator iter_arg has another
+// use, so it can't be carried as a tile.
+
+#map = affine_map<(d0, d1, d2, d3) -> (d1, d3, d0)>
+#map1 = affine_map<(d0, d1, d2, d3) -> (d3, d2, d0)>
+#map2 = affine_map<(d0, d1, d2, d3) -> (d1, d2)>
+func.func @negative_cloned_loop_acc_other_use(%lhs: memref<16x64x4xi8>, %rhs: memref<64x16x4xi8>, %out: memref<16x16xi32>, %dbg: memref<16x16xi32>) {
+  %zero = arith.constant dense<0> : vector<16x16xi32>
+  %pad = ub.poison : i8
+  %c0 = arith.constant 0 : index
+  %c16 = arith.constant 16 : index
+  %c64 = arith.constant 64 : index
+  %r = scf.for %k = %c0 to %c64 step %c16 iter_args(%acc = %zero) -> (vector<16x16xi32>) {
+    vector.transfer_write %acc, %dbg[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xi32>, memref<16x16xi32>
+    %lhs_tile = memref.subview %lhs[0, %k, 0] [16, 16, 4] [1, 1, 1] : memref<16x64x4xi8> to memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>
+    %rhs_tile = memref.subview %rhs[%k, 0, 0] [16, 16, 4] [1, 1, 1] : memref<64x16x4xi8> to memref<16x16x4xi8, strided<[64, 4, 1], offset: ?>>
+    %a = vector.transfer_read %lhs_tile[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x16x4xi8, strided<[256, 4, 1], offset: ?>>, vector<16x16x4xi8>
+    %b = vector.transfer_read %rhs_tile[%c0, %c0, %c0], %pad {in_bounds = [true, true, true]} : memref<16x16x4xi8, strided<[64, 4, 1], offset: ?>>, vector<16x16x4xi8>
+    %d = vector.contract {indexing_maps = [#map, #map1, #map2], iterator_types = ["reduction", "parallel", "parallel", "reduction"], kind = #vector.kind<add>}
+           %a, %b, %acc : vector<16x16x4xi8>, vector<16x16x4xi8> into vector<16x16xi32>
+    scf.yield %d : vector<16x16xi32>
+  }
+  vector.transfer_write %r, %out[%c0, %c0] {in_bounds = [true, true]} : vector<16x16xi32>, memref<16x16xi32>
+  return
+}
+
+// CHECK-LABEL: @negative_cloned_loop_acc_other_use
 // CHECK-NOT: x86.amx
 // CHECK: vector.contract
 // CHECK-NOT: x86.amx
