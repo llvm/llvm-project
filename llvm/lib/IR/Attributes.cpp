@@ -2646,7 +2646,8 @@ static bool checkDenormMode(AttributeSet CallerAttrs,
       CallerModeF32 = CallerEnv.DefaultMode;
     if (CalleeModeF32 == DenormalMode::getInvalid())
       CalleeModeF32 = CalleeEnv.DefaultMode;
-    return denormModeCompatible(CallerModeF32, CalleeModeF32);
+    return denormModeCompatible(CallerModeF32, CalleeModeF32) &&
+           denormModeCompatible(CallerEnv.F16Mode, CalleeEnv.F16Mode);
   }
 
   return false;

@@ -190,12 +190,11 @@ define void @func_dapz_dapz() #4 {
   ret void
 }
 
-; Could be fully preserve-sign,preserve-sign, but this isn't a
-; realistic case and we don't bother trying to handle it.
+; Infer the default and half modes even when float is already fixed.
 define internal void @leaf_f64_dynamic_f64_dynamic__f32_daz_f32_daz_from__daz_daz() #5 {
-; CHECK: Function Attrs: denormal_fpenv(dynamic, float: preservesign)
+; CHECK: Function Attrs: denormal_fpenv(preservesign)
 ; CHECK-LABEL: define internal void @leaf_f64_dynamic_f64_dynamic__f32_daz_f32_daz_from__daz_daz
-; CHECK-SAME: () #[[ATTR4:[0-9]+]] {
+; CHECK-SAME: () #[[ATTR0]] {
 ; CHECK-NEXT:    call void @call_of_mystery()
 ; CHECK-NEXT:    ret void
 ;
@@ -370,6 +369,45 @@ define void @daz_dapz_ieee_dapz() #12 {
   ret void
 }
 
+; Infer half modes independently when the default and float modes are fixed.
+; CHECK: Function Attrs: denormal_fpenv(half: preservesign)
+; CHECK-LABEL: define internal void @specialize_half(
+define internal void @specialize_half() denormal_fpenv(half: dynamic) {
+  call void @call_of_mystery()
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(half: preservesign)
+; CHECK-LABEL: define void @caller_half(
+define void @caller_half() denormal_fpenv(half: preservesign) {
+  call void @specialize_half()
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(half: ieee|preservesign)
+; CHECK-LABEL: define internal void @specialize_half_input(
+define internal void @specialize_half_input() denormal_fpenv(half: ieee|dynamic) {
+  call void @call_of_mystery()
+  ret void
+}
+
+; CHECK: Function Attrs: denormal_fpenv(half: preservesign|ieee)
+; CHECK-LABEL: define internal void @specialize_half_output(
+define internal void @specialize_half_output() denormal_fpenv(half: dynamic|ieee) {
+  call void @call_of_mystery()
+  ret void
+}
+
+define void @caller_half_input() denormal_fpenv(half: ieee|preservesign) {
+  call void @specialize_half_input()
+  ret void
+}
+
+define void @caller_half_output() denormal_fpenv(half: preservesign|ieee) {
+  call void @specialize_half_output()
+  ret void
+}
+
 attributes #0 = { denormal_fpenv(dynamic) }
 attributes #1 = { denormal_fpenv(float: dynamic) }
 attributes #2 = { denormal_fpenv(ieee|ieee) }
@@ -388,7 +426,6 @@ attributes #12 = { denormal_fpenv(preservesign|positivezero, float: ieee|positiv
 ; CHECK: attributes #[[ATTR1]] = { denormal_fpenv(float: dynamic) }
 ; CHECK: attributes #[[ATTR2]] = { denormal_fpenv(dynamic) }
 ; CHECK: attributes #[[ATTR3]] = { denormal_fpenv(positivezero) }
-; CHECK: attributes #[[ATTR4]] = { denormal_fpenv(dynamic, float: preservesign) }
 ; CHECK: attributes #[[ATTR5]] = { denormal_fpenv(preservesign|ieee) }
 ; CHECK: attributes #[[ATTR6]] = { denormal_fpenv(dynamic|ieee) }
 ; CHECK: attributes #[[ATTR7]] = { denormal_fpenv(float: preservesign) }
