@@ -241,21 +241,7 @@ enum : uint32_t {
   // mock pc regnum
   gpr_pc = 57005,
 
-  // fake registers are only used to define `RegisterInfo`
-  gpr_orig_a0,
-  gpr_badv,
-
-  // Reserved Register Numbers.
-  gpr_reserved0,
-  gpr_reserved1,
-  gpr_reserved2,
-  gpr_reserved3,
-  gpr_reserved4,
-  gpr_reserved5,
-  gpr_reserved6,
-  gpr_reserved7,
-  gpr_reserved8,
-  gpr_reserved9,
+  gpr_badv = 57007,
 };
 
 } // namespace lldb_private::registers::loongarch::dwarf

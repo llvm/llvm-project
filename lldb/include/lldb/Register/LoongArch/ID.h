@@ -57,22 +57,10 @@ enum : uint32_t {
   gpr_r29,
   gpr_r30,
   gpr_r31,
-  gpr_orig_a0,
-  gpr_pc,
+  // Leave gaps for the existing external register numbering.
+  gpr_pc = 33,
   gpr_badv,
-
-  // Reserved Register Numbers.
-  gpr_reserved0,
-  gpr_reserved1,
-  gpr_reserved2,
-  gpr_reserved3,
-  gpr_reserved4,
-  gpr_reserved5,
-  gpr_reserved6,
-  gpr_reserved7,
-  gpr_reserved8,
-  gpr_reserved9,
-  gpr_last = 44,
+  gpr_last = gpr_badv,
 
   // General Purpose Registers.
   gpr_zero = gpr_r0,

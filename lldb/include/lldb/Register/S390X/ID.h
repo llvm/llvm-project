@@ -87,19 +87,10 @@ enum : uint32_t {
   fpc,
   k_last_fpr = fpc,
 
-  // Linux-Specific Registers.
-  // These are only available on Linux.
-  k_first_linux,
-  orig_r2 = k_first_linux,
-  last_break,
-  system_call,
-  k_last_linux = system_call,
-
   // Register Counts.
   k_num_registers,
   k_num_gpr_registers = k_last_gpr - k_first_gpr + 1,
   k_num_fpr_registers = k_last_fpr - k_first_fpr + 1,
-  k_num_linux_registers = k_last_linux - k_first_linux + 1,
   k_num_user_registers = k_num_gpr_registers + k_num_fpr_registers,
 };
 
