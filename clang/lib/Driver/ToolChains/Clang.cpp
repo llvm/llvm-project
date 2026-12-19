@@ -3971,11 +3971,15 @@ static void RenderSCPOptions(const ToolChain &TC, const ArgList &Args,
                              ArgStringList &CmdArgs) {
   const llvm::Triple &EffectiveTriple = TC.getEffectiveTriple();
 
-  if (!EffectiveTriple.isOSFreeBSD() && !EffectiveTriple.isOSLinux() &&
-      !EffectiveTriple.isOSFuchsia())
+  // Hexagon stack probes are pure codegen with no OS or runtime dependency, so
+  // allow them on baremetal targets as well.
+  bool IsHexagon = EffectiveTriple.getArch() == llvm::Triple::hexagon;
+
+  if (!IsHexagon && !EffectiveTriple.isOSFreeBSD() &&
+      !EffectiveTriple.isOSLinux() && !EffectiveTriple.isOSFuchsia())
     return;
 
-  if (!EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
+  if (!IsHexagon && !EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
       !EffectiveTriple.isPPC64() && !EffectiveTriple.isAArch64() &&
       !EffectiveTriple.isRISCV() && !EffectiveTriple.isLoongArch())
     return;
