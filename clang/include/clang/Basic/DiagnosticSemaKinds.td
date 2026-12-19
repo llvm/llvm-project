@@ -14063,6 +14063,8 @@ def err_hlsl_rootsignature_entry: Error<
 
 def err_hlsl_operator_unsupported : Error<
   "the '%select{&|*|->}0' operator is unsupported in HLSL">;
+def err_hlsl_operator_overload : Error<
+  "overloading %select{|non-member }1%0 is not allowed">;
 
 def ext_hlsl_non_member_operator : ExtWarn<
   "non-member operator overloading is an HLSL 202x extension">,

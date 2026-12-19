@@ -43,6 +43,7 @@
 #include "clang/Sema/Scope.h"
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/SemaCUDA.h"
+#include "clang/Sema/SemaHLSL.h"
 #include "clang/Sema/SemaInternal.h"
 #include "clang/Sema/SemaObjC.h"
 #include "clang/Sema/SemaOpenMP.h"
@@ -17593,6 +17594,9 @@ bool Sema::CheckOverloadedOperatorDeclaration(FunctionDecl *FnDecl) {
          "Expected an overloaded operator declaration");
 
   OverloadedOperatorKind Op = FnDecl->getOverloadedOperator();
+
+  if (getLangOpts().HLSL && HLSL().CheckOverloadedOperatorDeclaration(FnDecl))
+    return true;
 
   // C++ [over.oper]p5:
   //   The allocation and deallocation functions, operator new,
