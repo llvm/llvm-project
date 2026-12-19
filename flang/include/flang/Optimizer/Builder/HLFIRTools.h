@@ -366,6 +366,14 @@ using ElementalKernelResult =
     std::pair<hlfir::Entity, std::optional<hlfir::CleanupFunction>>;
 using ElementalKernelGenerator = std::function<ElementalKernelResult(
     mlir::Location, fir::FirOpBuilder &, mlir::ValueRange)>;
+/// Return a value for the scalar \p entity that can be yielded by an
+/// hlfir.elemental: trivial scalar variables are loaded, and other variables
+/// are copied into an hlfir.expr with an hlfir.as_expr. Values are returned
+/// unchanged. When a copy is created, also return the cleanup generating its
+/// hlfir.destroy, which must be emitted in the yield_element cleanup region.
+std::pair<hlfir::Entity, std::optional<hlfir::CleanupFunction>>
+genElementalYieldValue(mlir::Location loc, fir::FirOpBuilder &builder,
+                       hlfir::Entity entity);
 /// Generate an hlfir.elementalOp given call back to generate the element
 /// value for each iteration and its explicit cleanup, if any. The cleanup
 /// callback is emitted in the yield_element cleanup region.
@@ -637,6 +645,12 @@ bool isSimplyContiguous(mlir::Value base, bool checkWhole = true);
 /// Return true if \p region belongs to a sub-expression of an hlfir.where
 /// that is subject to the WHERE mask control.
 bool isInsideHlfirWhereMaskedExpression(mlir::Region &region);
+
+/// Return true if \p var may be VOLATILE, or ASYNCHRONOUS when
+/// \p orAsynchronous is set. \p var is followed back to its hlfir.declare.
+/// If it comes from any other producer, it is assumed to have these
+/// attributes.
+bool mayBeVolatile(hlfir::Entity var, bool orAsynchronous = false);
 
 } // namespace hlfir
 

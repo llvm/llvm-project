@@ -151,3 +151,22 @@ end subroutine
 ! CHECK-NEXT:        }
 ! CHECK:           }
 ! CHECK-NOT:       hlfir.destroy %[[VAL_83]]
+
+! Test that a character variable ac-value is copied into an hlfir.expr that
+! is yielded by the hlfir.elemental and destroyed in the element cleanup.
+subroutine test_character_variable(c, n)
+  integer :: n
+  character(4) :: c(n)
+  call takes_char([(c(i), i=1,n)])
+end subroutine
+! CHECK-LABEL:   func.func @_QPtest_character_variable(
+! CHECK:           %[[C:.*]]:2 = hlfir.declare %{{.*}}(%{{.*}}) typeparams %{{.*}} dummy_scope %{{.*}} arg 1 uniq_name("_QFtest_character_variableEc")
+! CHECK:           %[[ELEMENTAL:.*]] = hlfir.elemental %{{.*}} typeparams %{{.*}} unordered : (!fir.shape<1>, index) -> !hlfir.expr<?x!fir.char<1,4>> {
+! CHECK:             %[[ELT:.*]] = hlfir.designate %[[C]]#0 (%{{.*}})  typeparams %{{.*}} : (!fir.box<!fir.array<?x!fir.char<1,4>>>, i64, index) -> !fir.ref<!fir.char<1,4>>
+! CHECK-NEXT:        %[[VAL:.*]] = hlfir.as_expr %[[ELT]] : (!fir.ref<!fir.char<1,4>>) -> !hlfir.expr<!fir.char<1,4>>
+! CHECK-NEXT:        hlfir.yield_element %[[VAL]] : !hlfir.expr<!fir.char<1,4>> cleanup {
+! CHECK-NEXT:          hlfir.destroy %[[VAL]] : !hlfir.expr<!fir.char<1,4>>
+! CHECK-NEXT:        }
+! CHECK:           }
+! CHECK:           fir.call @_QPtakes_char(
+! CHECK:           hlfir.destroy %[[ELEMENTAL]] : !hlfir.expr<?x!fir.char<1,4>>

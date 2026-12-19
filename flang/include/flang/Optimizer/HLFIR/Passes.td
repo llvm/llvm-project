@@ -40,6 +40,12 @@ def OptimizedBufferization : HLFIRPass<"opt-bufferization"> {
 
 def LowerHLFIRIntrinsics : HLFIRPass<"lower-hlfir-intrinsics", "::mlir::ModuleOp"> {
   let summary = "Lower HLFIR transformational intrinsic operations";
+  let description = [{
+    Before lowering, hlfir.as_expr copies of scalar variables that are only
+    read by operations also accepting variables (e.g. hlfir.index or the
+    right-hand side of hlfir.assign) are removed when the variable cannot be
+    modified or deallocated before these reads.
+  }];
 }
 
 def LowerHLFIROrderedAssignments : HLFIRPass<"lower-hlfir-ordered-assignments", "::mlir::ModuleOp"> {
