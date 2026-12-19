@@ -43,6 +43,24 @@ TEST_F(LlvmLibcVecSinpifTest, SpecialNumbers) {
   EXPECT_SIMD_EQ(splat(0.0f), wrap_vector<SinpifOp>(0.0f));
 }
 
+TEST_F(LlvmLibcVecSinpifTest, MixedReductionBoundaries) {
+  constexpr uint32_t SMALL[] = {0x33cd01d6U, 0x33cd01d7U, 0x33cd01d8U,
+                                0x3d800000U};
+  for (uint32_t bits : SMALL) {
+    float x = FPBits(bits).get_val();
+    EXPECT_SIMD_EQ(wrap_ref<SinpifOp>(x, -x), wrap_vector<SinpifOp>(x, -x));
+  }
+  const float inputs[] = {
+      0x1.fffffep-1f, 1.0f,           0x1.000002p0f, 0x1.fffffep-2f, 0.5f,
+      0x1.000002p-1f, 0x1.fffffep22f, 0x1p23f,       0x1p-149f,      inf};
+  for (float x : inputs) {
+    EXPECT_SIMD_EQ(wrap_ref<SinpifOp>(x, -1.0f),
+                   wrap_vector<SinpifOp>(x, -1.0f));
+    EXPECT_SIMD_EQ(wrap_ref<SinpifOp>(-x, 0.5f),
+                   wrap_vector<SinpifOp>(-x, 0.5f));
+  }
+}
+
 TEST_F(LlvmLibcVecSinpifTest, SpecificBitPatterns) {
   constexpr int N = 36;
   constexpr uint32_t INPUTS[N] = {
@@ -94,6 +112,23 @@ TEST_F(LlvmLibcVecSinpifTest, SDCOMP_26094) {
   for (uint32_t v : SDCOMP26094_VALUES) {
     float x = FPBits((v)).get_val();
     EXPECT_SIMD_EQ(wrap_ref<SinpifOp>(x, -x), wrap_vector<SinpifOp>(x, -x));
+  }
+}
+
+TEST_F(LlvmLibcVecSinpifTest, SubnormalAndIntegralLanes) {
+  constexpr uint32_t INPUTS[] = {0U,           1U,           0x0028'be60U,
+                                 0x0028'be61U, 0x0051'7cc1U, 0x0051'7cc2U,
+                                 0x007f'ffffU, 0x0080'0000U, 0x4aff'ffffU,
+                                 0x4b00'0000U, 0x7f7f'ffffU};
+  for (uint32_t bits : INPUTS) {
+    float x = FPBits(bits).get_val();
+    auto ref = wrap_ref<SinpifOp>(x, -x);
+    auto got = wrap_vector<SinpifOp>(x, -x);
+    for (size_t i = 0; i < sizeof(got) / sizeof(float); ++i) {
+      EXPECT_EQ(FPBits(ref[i]).uintval(), FPBits(got[i]).uintval());
+      EXPECT_SIMD_EQ(wrap_ref<SinpifOp>(x, 0.25f, i),
+                     wrap_vector<SinpifOp>(x, 0.25f, i));
+    }
   }
 }
 
