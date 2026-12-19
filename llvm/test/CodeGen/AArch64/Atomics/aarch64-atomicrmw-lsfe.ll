@@ -239,11 +239,9 @@ define dso_local half @atomicrmw_fadd_half_unaligned_seq_cst(ptr %ptr, half %val
 
 define dso_local bfloat @atomicrmw_fadd_bfloat_unaligned_monotonic(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fadd_bfloat_unaligned_monotonic:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fadd_bfloat_unaligned_monotonic:
@@ -256,11 +254,9 @@ define dso_local bfloat @atomicrmw_fadd_bfloat_unaligned_monotonic(ptr %ptr, bfl
 
 define dso_local bfloat @atomicrmw_fadd_bfloat_unaligned_acquire(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fadd_bfloat_unaligned_acquire:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fadd_bfloat_unaligned_acquire:
@@ -273,11 +269,9 @@ define dso_local bfloat @atomicrmw_fadd_bfloat_unaligned_acquire(ptr %ptr, bfloa
 
 define dso_local bfloat @atomicrmw_fadd_bfloat_unaligned_release(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fadd_bfloat_unaligned_release:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fadd_bfloat_unaligned_release:
@@ -290,11 +284,9 @@ define dso_local bfloat @atomicrmw_fadd_bfloat_unaligned_release(ptr %ptr, bfloa
 
 define dso_local bfloat @atomicrmw_fadd_bfloat_unaligned_acq_rel(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fadd_bfloat_unaligned_acq_rel:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fadd_bfloat_unaligned_acq_rel:
@@ -307,11 +299,9 @@ define dso_local bfloat @atomicrmw_fadd_bfloat_unaligned_acq_rel(ptr %ptr, bfloa
 
 define dso_local bfloat @atomicrmw_fadd_bfloat_unaligned_seq_cst(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fadd_bfloat_unaligned_seq_cst:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fadd_bfloat_unaligned_seq_cst:
@@ -653,11 +643,9 @@ define dso_local half @atomicrmw_fsub_half_unaligned_seq_cst(ptr %ptr, half %val
 
 define dso_local bfloat @atomicrmw_fsub_bfloat_unaligned_monotonic(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fsub_bfloat_unaligned_monotonic:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fsub_bfloat_unaligned_monotonic:
@@ -670,11 +658,9 @@ define dso_local bfloat @atomicrmw_fsub_bfloat_unaligned_monotonic(ptr %ptr, bfl
 
 define dso_local bfloat @atomicrmw_fsub_bfloat_unaligned_acquire(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fsub_bfloat_unaligned_acquire:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fsub_bfloat_unaligned_acquire:
@@ -687,11 +673,9 @@ define dso_local bfloat @atomicrmw_fsub_bfloat_unaligned_acquire(ptr %ptr, bfloa
 
 define dso_local bfloat @atomicrmw_fsub_bfloat_unaligned_release(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fsub_bfloat_unaligned_release:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fsub_bfloat_unaligned_release:
@@ -704,11 +688,9 @@ define dso_local bfloat @atomicrmw_fsub_bfloat_unaligned_release(ptr %ptr, bfloa
 
 define dso_local bfloat @atomicrmw_fsub_bfloat_unaligned_acq_rel(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fsub_bfloat_unaligned_acq_rel:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fsub_bfloat_unaligned_acq_rel:
@@ -721,11 +703,9 @@ define dso_local bfloat @atomicrmw_fsub_bfloat_unaligned_acq_rel(ptr %ptr, bfloa
 
 define dso_local bfloat @atomicrmw_fsub_bfloat_unaligned_seq_cst(ptr %ptr, bfloat %value) #0 {
 ; -O0-LABEL: atomicrmw_fsub_bfloat_unaligned_seq_cst:
-; -O0:    orr w8, w8, #0x400000
-; -O0:    and w9, w9, #0x1
-; -O0:    add w10, w9, w10
-; -O0:    add w9, w9, w10
-; -O0:    csel w8, w8, w9, vs
+; -O0:    and w8, w8, #0x1
+; -O0:    add w9, w8, w9
+; -O0:    add w8, w8, w9
 ; -O0:    bl __atomic_compare_exchange
 ;
 ; -O1-LABEL: atomicrmw_fsub_bfloat_unaligned_seq_cst:
