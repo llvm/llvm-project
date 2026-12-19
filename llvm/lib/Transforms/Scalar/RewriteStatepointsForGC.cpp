@@ -2990,6 +2990,56 @@ static void stripNonValidData(Module &M) {
     stripNonValidDataFromBody(F);
 }
 
+/// Makes each poison mask element of a shufflevector of GC pointers in \p F
+/// select a null element. A base vector built from such a shuffle would
+/// otherwise report elements with undefined contents to the collector.
+static bool refinePoisonShuffleElts(Function &F) {
+  std::unique_ptr<GCStrategy> GC = findGCStrategy(F);
+  bool MadeChange = false;
+  for (Instruction &I : make_early_inc_range(instructions(F))) {
+    auto *SV = dyn_cast<ShuffleVectorInst>(&I);
+    if (!SV || !isHandledGCPointerType(SV->getType(), GC.get()))
+      continue;
+    ArrayRef<int> Mask = SV->getShuffleMask();
+    if (!is_contained(Mask, PoisonMaskElem))
+      continue;
+    MadeChange = true;
+    auto *Null = ConstantAggregateZero::get(SV->getType());
+    if (all_of(Mask, equal_to(PoisonMaskElem))) {
+      SV->replaceAllUsesWith(Null);
+      SV->eraseFromParent();
+      continue;
+    }
+    // A scalable mask is either a zero splat or all poison, so the vectors
+    // are fixed from here on. An operand that the mask does not read can
+    // provide the null elements, which keeps a shuffle of bases its own base.
+    std::optional<unsigned> UnreadOp;
+    if (!readsOperand(*SV, 1))
+      UnreadOp = 1;
+    else if (!readsOperand(*SV, 0))
+      UnreadOp = 0;
+    if (UnreadOp) {
+      auto *SrcTy = cast<FixedVectorType>(SV->getOperand(0)->getType());
+      SmallVector<int> NewMask(Mask);
+      replace(NewMask, PoisonMaskElem,
+              int(*UnreadOp * SrcTy->getNumElements()));
+      SV->setOperand(*UnreadOp, ConstantAggregateZero::get(SrcTy));
+      SV->setShuffleMask(NewMask);
+      continue;
+    }
+    // Both operands are read, so select the null elements in a second shuffle.
+    SmallVector<int> NullMask;
+    for (auto [Idx, M] : enumerate(Mask))
+      NullMask.push_back(M == PoisonMaskElem ? int(Mask.size()) : int(Idx));
+    auto *NullSV =
+        new ShuffleVectorInst(SV, Null, NullMask, SV->getName() + ".nopoison",
+                              std::next(SV->getIterator()));
+    SV->replaceUsesWithIf(NullSV,
+                          [NullSV](Use &U) { return U.getUser() != NullSV; });
+  }
+  return MadeChange;
+}
+
 bool RewriteStatepointsForGC::runOnFunction(Function &F, DominatorTree &DT,
                                             TargetTransformInfo &TTI,
                                             const TargetLibraryInfo &TLI) {
@@ -3122,6 +3172,8 @@ bool RewriteStatepointsForGC::runOnFunction(Function &F, DominatorTree &DT,
       MadeChange = true;
     }
   }
+
+  MadeChange |= refinePoisonShuffleElts(F);
 
   // Cache the 'defining value' relation used in the computation and
   // insertion of base phis and selects.  This ensures that we don't insert
