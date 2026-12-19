@@ -14,6 +14,8 @@
 #ifndef LLDB_REGISTER_PPC32_ID_H
 #define LLDB_REGISTER_PPC32_ID_H
 
+#include "lldb/Register/RegisterSchema.h"
+#include <cassert>
 #include <cstdint>
 
 namespace lldb_private::registers::ppc32::id {
@@ -142,6 +144,23 @@ enum : uint32_t {
   k_num_fpr_registers = k_last_fpr - k_first_fpr + 1,
   k_num_vmx_registers = k_last_vmx - k_first_vmx + 1,
 };
+
+constexpr RegisterID R(unsigned i) {
+  assert(i < 32);
+  return RegisterID{gpr_r0 + i};
+}
+constexpr RegisterID LR{gpr_lr}, CR{gpr_cr}, XER{gpr_xer}, CTR{gpr_ctr},
+    PC{gpr_pc};
+constexpr RegisterID F(unsigned i) {
+  assert(i < 32);
+  return RegisterID{fpr_f0 + i};
+}
+constexpr RegisterID FPSCR{fpr_fpscr};
+constexpr RegisterID VR(unsigned i) {
+  assert(i < 32);
+  return RegisterID{vmx_v0 + i};
+}
+constexpr RegisterID VSCR{vmx_vscr}, VRSAVE{vmx_vrsave};
 
 } // namespace lldb_private::registers::ppc32::id
 

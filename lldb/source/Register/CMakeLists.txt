@@ -23,6 +23,8 @@ add_lldb_library(lldbRegister NO_PLUGIN_DEPENDENCIES
   NetBSD/RegisterInfoNetBSD_x86_64.cpp
   OpenBSD/RegisterInfoOpenBSD_i386.cpp
   OpenBSD/RegisterInfoOpenBSD_x86_64.cpp
+  PPC/Schema.cpp
+  PPC32/Schema.cpp
   ParsedRegister.cpp
   RISCV/Linux.cpp
   RISCV/OpenBSD.cpp
