@@ -676,6 +676,20 @@ public:
   LLVM_ABI static KnownFPClass powi(const KnownFPClass &Src,
                                     const KnownBits &N);
 
+  /// Propagate known values for vec_reduce_fadd. This assumes that a
+  /// potentially unlimited number of elements may be added in any order.
+  LLVM_ABI static KnownFPClass
+  vec_reduce_fadd(const KnownFPClass &Src, DenormalMode Mode, bool MayBeNSZ);
+
+  /// Propagate known values for vec_reduce_seq_fadd. This assumes that the
+  /// starting element is always added first with a potentially unlimited number
+  /// of elements to be added in any order. If \p MayBeReassoc is set, the
+  /// starting element may instead be added in any position, making this
+  /// equivalent to KnownFPClass::vec_reduce_fadd.
+  LLVM_ABI static KnownFPClass
+  vec_reduce_seq_fadd(const KnownFPClass &Start, const KnownFPClass &Src,
+                      DenormalMode Mode, bool MayBeNSZ, bool MayBeReassoc);
+
   void resetAll() { *this = KnownFPClass(); }
 };
 

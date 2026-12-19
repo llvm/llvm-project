@@ -820,6 +820,23 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       Known = KnownFPClass::canonicalize(KnownSrc, Flt, Mode);
       break;
     }
+    case Intrinsic::vector_reduce_fadd: {
+      KnownFPClass KnownStart =
+          computeKnownFPClass(II->getArgOperand(0), fcAllFlags, Q, Depth + 1);
+      KnownFPClass KnownSrc =
+          computeKnownFPClass(II->getArgOperand(1), fcAllFlags, Q, Depth + 1);
+
+      const Function *F = II->getFunction();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(
+                  II->getType()->getScalarType()->getFltSemantics())
+            : DenormalMode::getDynamic();
+      const bool HasNSZ = II->getFastMathFlags().noSignedZeros();
+      const bool HasReassoc = II->getFastMathFlags().allowReassoc();
+      Known = KnownFPClass::vec_reduce_seq_fadd(KnownStart, KnownSrc, Mode,
+                                                HasNSZ, HasReassoc);
+      break;
+    }
     case Intrinsic::vector_reduce_fmax:
     case Intrinsic::vector_reduce_fmin:
     case Intrinsic::vector_reduce_fmaximum:

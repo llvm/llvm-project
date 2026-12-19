@@ -1793,6 +1793,30 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     Known = KnownFPClass::canonicalize(KnownSrc, FPType, Mode);
     break;
   }
+  case TargetOpcode::G_VECREDUCE_FADD: {
+    KnownFPClass KnownSrc = computeKnownFPClass(
+        MI.getOperand(1).getReg(), MI.getFlags(), fcAllFlags, Depth + 1);
+
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::vec_reduce_fadd(KnownSrc, Mode, HasNSZ);
+    break;
+  }
+  case TargetOpcode::G_VECREDUCE_SEQ_FADD: {
+    KnownFPClass KnownStart = computeKnownFPClass(
+        MI.getOperand(1).getReg(), MI.getFlags(), fcAllFlags, Depth + 1);
+    KnownFPClass KnownSrc = computeKnownFPClass(
+        MI.getOperand(2).getReg(), MI.getFlags(), fcAllFlags, Depth + 1);
+
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    const bool HasReassoc = MI.getFlag(MachineInstr::MIFlag::FmReassoc);
+    Known = KnownFPClass::vec_reduce_seq_fadd(KnownStart, KnownSrc, Mode,
+                                              HasNSZ, HasReassoc);
+    break;
+  }
   case TargetOpcode::G_VECREDUCE_FMAX:
   case TargetOpcode::G_VECREDUCE_FMIN:
   case TargetOpcode::G_VECREDUCE_FMAXIMUM:
