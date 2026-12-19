@@ -53,11 +53,13 @@ using lldb_private::Socket;
 
 namespace {
 
-inline void exitWithError(llvm::Error Err, StringRef Prefix = "") {
+/// Prints \p Err and returns the exit code for main to return. Exiting here
+/// would skip the cleanups in main.
+int reportError(llvm::Error Err) {
   handleAllErrors(std::move(Err), [&](ErrorInfoBase &Info) {
-    WithColor::error(errs(), Prefix) << Info.message() << '\n';
+    WithColor::error(errs()) << Info.message() << '\n';
   });
-  std::exit(EXIT_FAILURE);
+  return EXIT_FAILURE;
 }
 
 /// Returns a log callback that traces to stderr when LLDB_MCP_LOG is set in the
@@ -191,13 +193,13 @@ int main(int argc, char *argv[]) {
   // it needs itself.
   FileSystem::Initialize();
   HostInfo::Initialize();
-  if (llvm::Error error = Socket::Initialize())
-    exitWithError(std::move(error));
   auto terminate_host = llvm::scope_exit([]() {
-    Socket::Terminate();
     HostInfo::Terminate();
     FileSystem::Terminate();
   });
+  if (llvm::Error error = Socket::Initialize())
+    return reportError(std::move(error));
+  auto terminate_socket = llvm::scope_exit([]() { Socket::Terminate(); });
 
   IOObjectSP input_sp = std::make_shared<NativeFile>(
       fileno(stdin), File::eOpenOptionReadOnly, NativeFile::Unowned);
@@ -205,10 +207,6 @@ int main(int argc, char *argv[]) {
       fileno(stdout), File::eOpenOptionWriteOnly, NativeFile::Unowned);
 
   static MainLoop loop;
-  sys::SetInterruptFunction([]() {
-    loop.AddPendingCallback(
-        [](MainLoopBase &loop) { loop.RequestTermination(); });
-  });
 
   // Present a unified MCP server to the client over stdio.
   auto client_transport = std::make_unique<lldb_protocol::mcp::Transport>(
@@ -223,18 +221,25 @@ int main(int argc, char *argv[]) {
   SBError sb_error;
   SBProtocolServer protocol_server = SBProtocolServer::Create("MCP", sb_error);
   if (sb_error.Fail())
-    exitWithError(createStringError(sb_error.GetCString()));
+    return reportError(createStringError(sb_error.GetCString()));
   if (SBError error = protocol_server.Start("listen://[localhost]:0");
       error.Fail())
-    exitWithError(createStringError(error.GetCString()));
+    return reportError(createStringError(error.GetCString()));
+  // Fail any requests still in flight so abandoned replies are satisfied, then
+  // stop the in-process server.
+  auto shutdown = llvm::scope_exit([&]() {
+    multiplexer.Shutdown();
+    protocol_server.Stop();
+  });
   const char *local_uri = protocol_server.GetConnectionURI();
   if (!local_uri)
-    exitWithError(createStringError("in-process MCP server is not listening"));
+    return reportError(
+        createStringError("in-process MCP server is not listening"));
 
   ServerInfo local_info{local_uri, self_pid};
   if (llvm::Error error =
           connectBackend(multiplexer, loop, local_info, /*local=*/true))
-    exitWithError(std::move(error));
+    return reportError(std::move(error));
 
   // Connect to every other discovered LLDB MCP server as a remote backend
   // (skipping our own in-process one). A registry entry is written only after
@@ -261,14 +266,17 @@ int main(int argc, char *argv[]) {
 
   multiplexer.SetDisconnectHandler([]() { loop.RequestTermination(); });
   if (llvm::Error error = multiplexer.Run())
-    exitWithError(std::move(error));
+    return reportError(std::move(error));
 
-  if (llvm::Error error = loop.Run().takeError())
-    exitWithError(std::move(error));
-
-  // The client disconnected. Fail any requests still in flight so abandoned
-  // replies are satisfied, then stop the in-process server.
-  multiplexer.Shutdown();
-  protocol_server.Stop();
+  // Only set the interrupt function while the loop runs. A signal during exit
+  // would otherwise reach a destroyed loop.
+  sys::SetInterruptFunction([]() {
+    loop.AddPendingCallback(
+        [](MainLoopBase &loop) { loop.RequestTermination(); });
+  });
+  llvm::Error error = loop.Run().takeError();
+  sys::SetInterruptFunction(nullptr);
+  if (error)
+    return reportError(std::move(error));
   return EXIT_SUCCESS;
 }
