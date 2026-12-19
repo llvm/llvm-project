@@ -14,12 +14,17 @@
 #ifndef LLVM_LIBC_MACROS_SYSLOG_MACROS_H
 #define LLVM_LIBC_MACROS_SYSLOG_MACROS_H
 
+#ifdef __linux__
+#include "linux/syslog-macros.h"
+#endif
+
 // Options for openlog
 #define LOG_PID 0x01
 #define LOG_CONS 0x02
 #define LOG_ODELAY 0x04
 #define LOG_NDELAY 0x08
 #define LOG_NOWAIT 0x10
+#define LOG_PERROR 0x20
 
 // Facilities for openlog
 #define LOG_KERN (0 << 3)
