@@ -9,10 +9,10 @@
 #if defined(__arm__) || defined(_M_ARM)
 
 #include "lldb/Host/windows/HostThreadWindows.h"
-#include "lldb/Register/ARM32/EHFrame.h"
 
 #include "lldb/Register/ARM32/DWARF.h"
 #include "lldb/Register/ARM32/ID.h"
+#include "lldb/Register/ARM32/Schema.h"
 #include "lldb/lldb-defines.h"
 #include "lldb/lldb-enumerations.h"
 #include "lldb/lldb-private.h"
@@ -28,6 +28,7 @@
 #include "ProcessWindowsLog.h"
 #include "RegisterContextWindows_arm.h"
 #include "TargetThreadWindows.h"
+#include "lldb/Register/RegisterSchema.h"
 
 #include "llvm/ADT/STLExtras.h"
 
@@ -35,105 +36,113 @@ namespace reg_ids = lldb_private::registers::arm32::id;
 using namespace lldb;
 using namespace lldb_private;
 
-#define GPR_OFFSET(idx) 0
-#define FPU_OFFSET(idx) 0
-#define FPSCR_OFFSET 0
-#define TLS_OFFSET 0
-#define EXC_OFFSET(reg) 0
-#define DBG_OFFSET_NAME(reg) 0
-
-#define DEFINE_DBG(reg, i)                                                     \
-  #reg, nullptr, 0, DBG_OFFSET_NAME(reg[i]), eEncodingUint, eFormatHex,        \
-      {LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM,          \
-       LLDB_INVALID_REGNUM, LLDB_INVALID_REGNUM},                              \
-      nullptr, nullptr, nullptr
-
-// Include RegisterInfos_arm to declare our g_register_infos_arm structure.
-#define DECLARE_REGISTER_INFOS_ARM_STRUCT
-#include "Register/Arch/RegisterInfos_arm.h"
-#undef DECLARE_REGISTER_INFOS_ARM_STRUCT
-
-static size_t k_num_register_infos = std::size(g_register_infos_arm);
-
-// Array of lldb register numbers used to define the set of all General Purpose
+// Array of logical register IDs used to define the set of all General Purpose
 // Registers
-uint32_t g_gpr_reg_indices[] = {
-    reg_ids::gpr_r0,   reg_ids::gpr_r1, reg_ids::gpr_r2,  reg_ids::gpr_r3,
-    reg_ids::gpr_r4,   reg_ids::gpr_r5, reg_ids::gpr_r6,  reg_ids::gpr_r7,
-    reg_ids::gpr_r8,   reg_ids::gpr_r9, reg_ids::gpr_r10, reg_ids::gpr_r11,
-    reg_ids::gpr_r12,  reg_ids::gpr_sp, reg_ids::gpr_lr,  reg_ids::gpr_pc,
-    reg_ids::gpr_cpsr,
+static constexpr RegisterID g_gpr_reg_indices[] = {
+    RegisterID{reg_ids::gpr_r0},   RegisterID{reg_ids::gpr_r1},
+    RegisterID{reg_ids::gpr_r2},   RegisterID{reg_ids::gpr_r3},
+    RegisterID{reg_ids::gpr_r4},   RegisterID{reg_ids::gpr_r5},
+    RegisterID{reg_ids::gpr_r6},   RegisterID{reg_ids::gpr_r7},
+    RegisterID{reg_ids::gpr_r8},   RegisterID{reg_ids::gpr_r9},
+    RegisterID{reg_ids::gpr_r10},  RegisterID{reg_ids::gpr_r11},
+    RegisterID{reg_ids::gpr_r12},  RegisterID{reg_ids::gpr_sp},
+    RegisterID{reg_ids::gpr_lr},   RegisterID{reg_ids::gpr_pc},
+    RegisterID{reg_ids::gpr_cpsr},
 };
 
-uint32_t g_fpu_reg_indices[] = {
-    reg_ids::fpu_s0,    reg_ids::fpu_s1,  reg_ids::fpu_s2,  reg_ids::fpu_s3,
-    reg_ids::fpu_s4,    reg_ids::fpu_s5,  reg_ids::fpu_s6,  reg_ids::fpu_s7,
-    reg_ids::fpu_s8,    reg_ids::fpu_s9,  reg_ids::fpu_s10, reg_ids::fpu_s11,
-    reg_ids::fpu_s12,   reg_ids::fpu_s13, reg_ids::fpu_s14, reg_ids::fpu_s15,
-    reg_ids::fpu_s16,   reg_ids::fpu_s17, reg_ids::fpu_s18, reg_ids::fpu_s19,
-    reg_ids::fpu_s20,   reg_ids::fpu_s21, reg_ids::fpu_s22, reg_ids::fpu_s23,
-    reg_ids::fpu_s24,   reg_ids::fpu_s25, reg_ids::fpu_s26, reg_ids::fpu_s27,
-    reg_ids::fpu_s28,   reg_ids::fpu_s29, reg_ids::fpu_s30, reg_ids::fpu_s31,
+static constexpr RegisterID g_fpu_reg_indices[] = {
+    RegisterID{reg_ids::fpu_s0},    RegisterID{reg_ids::fpu_s1},
+    RegisterID{reg_ids::fpu_s2},    RegisterID{reg_ids::fpu_s3},
+    RegisterID{reg_ids::fpu_s4},    RegisterID{reg_ids::fpu_s5},
+    RegisterID{reg_ids::fpu_s6},    RegisterID{reg_ids::fpu_s7},
+    RegisterID{reg_ids::fpu_s8},    RegisterID{reg_ids::fpu_s9},
+    RegisterID{reg_ids::fpu_s10},   RegisterID{reg_ids::fpu_s11},
+    RegisterID{reg_ids::fpu_s12},   RegisterID{reg_ids::fpu_s13},
+    RegisterID{reg_ids::fpu_s14},   RegisterID{reg_ids::fpu_s15},
+    RegisterID{reg_ids::fpu_s16},   RegisterID{reg_ids::fpu_s17},
+    RegisterID{reg_ids::fpu_s18},   RegisterID{reg_ids::fpu_s19},
+    RegisterID{reg_ids::fpu_s20},   RegisterID{reg_ids::fpu_s21},
+    RegisterID{reg_ids::fpu_s22},   RegisterID{reg_ids::fpu_s23},
+    RegisterID{reg_ids::fpu_s24},   RegisterID{reg_ids::fpu_s25},
+    RegisterID{reg_ids::fpu_s26},   RegisterID{reg_ids::fpu_s27},
+    RegisterID{reg_ids::fpu_s28},   RegisterID{reg_ids::fpu_s29},
+    RegisterID{reg_ids::fpu_s30},   RegisterID{reg_ids::fpu_s31},
 
-    reg_ids::fpu_d0,    reg_ids::fpu_d1,  reg_ids::fpu_d2,  reg_ids::fpu_d3,
-    reg_ids::fpu_d4,    reg_ids::fpu_d5,  reg_ids::fpu_d6,  reg_ids::fpu_d7,
-    reg_ids::fpu_d8,    reg_ids::fpu_d9,  reg_ids::fpu_d10, reg_ids::fpu_d11,
-    reg_ids::fpu_d12,   reg_ids::fpu_d13, reg_ids::fpu_d14, reg_ids::fpu_d15,
-    reg_ids::fpu_d16,   reg_ids::fpu_d17, reg_ids::fpu_d18, reg_ids::fpu_d19,
-    reg_ids::fpu_d20,   reg_ids::fpu_d21, reg_ids::fpu_d22, reg_ids::fpu_d23,
-    reg_ids::fpu_d24,   reg_ids::fpu_d25, reg_ids::fpu_d26, reg_ids::fpu_d27,
-    reg_ids::fpu_d28,   reg_ids::fpu_d29, reg_ids::fpu_d30, reg_ids::fpu_d31,
+    RegisterID{reg_ids::fpu_d0},    RegisterID{reg_ids::fpu_d1},
+    RegisterID{reg_ids::fpu_d2},    RegisterID{reg_ids::fpu_d3},
+    RegisterID{reg_ids::fpu_d4},    RegisterID{reg_ids::fpu_d5},
+    RegisterID{reg_ids::fpu_d6},    RegisterID{reg_ids::fpu_d7},
+    RegisterID{reg_ids::fpu_d8},    RegisterID{reg_ids::fpu_d9},
+    RegisterID{reg_ids::fpu_d10},   RegisterID{reg_ids::fpu_d11},
+    RegisterID{reg_ids::fpu_d12},   RegisterID{reg_ids::fpu_d13},
+    RegisterID{reg_ids::fpu_d14},   RegisterID{reg_ids::fpu_d15},
+    RegisterID{reg_ids::fpu_d16},   RegisterID{reg_ids::fpu_d17},
+    RegisterID{reg_ids::fpu_d18},   RegisterID{reg_ids::fpu_d19},
+    RegisterID{reg_ids::fpu_d20},   RegisterID{reg_ids::fpu_d21},
+    RegisterID{reg_ids::fpu_d22},   RegisterID{reg_ids::fpu_d23},
+    RegisterID{reg_ids::fpu_d24},   RegisterID{reg_ids::fpu_d25},
+    RegisterID{reg_ids::fpu_d26},   RegisterID{reg_ids::fpu_d27},
+    RegisterID{reg_ids::fpu_d28},   RegisterID{reg_ids::fpu_d29},
+    RegisterID{reg_ids::fpu_d30},   RegisterID{reg_ids::fpu_d31},
 
-    reg_ids::fpu_q0,    reg_ids::fpu_q1,  reg_ids::fpu_q2,  reg_ids::fpu_q3,
-    reg_ids::fpu_q4,    reg_ids::fpu_q5,  reg_ids::fpu_q6,  reg_ids::fpu_q7,
-    reg_ids::fpu_q8,    reg_ids::fpu_q9,  reg_ids::fpu_q10, reg_ids::fpu_q11,
-    reg_ids::fpu_q12,   reg_ids::fpu_q13, reg_ids::fpu_q14, reg_ids::fpu_q15,
+    RegisterID{reg_ids::fpu_q0},    RegisterID{reg_ids::fpu_q1},
+    RegisterID{reg_ids::fpu_q2},    RegisterID{reg_ids::fpu_q3},
+    RegisterID{reg_ids::fpu_q4},    RegisterID{reg_ids::fpu_q5},
+    RegisterID{reg_ids::fpu_q6},    RegisterID{reg_ids::fpu_q7},
+    RegisterID{reg_ids::fpu_q8},    RegisterID{reg_ids::fpu_q9},
+    RegisterID{reg_ids::fpu_q10},   RegisterID{reg_ids::fpu_q11},
+    RegisterID{reg_ids::fpu_q12},   RegisterID{reg_ids::fpu_q13},
+    RegisterID{reg_ids::fpu_q14},   RegisterID{reg_ids::fpu_q15},
 
-    reg_ids::fpu_fpscr,
+    RegisterID{reg_ids::fpu_fpscr},
 };
 
-RegisterSet g_register_sets[] = {
-    {"General Purpose Registers", "gpr", std::size(g_gpr_reg_indices),
-     g_gpr_reg_indices},
-    {"Floating Point Registers", "fpu", std::size(g_fpu_reg_indices),
-     g_fpu_reg_indices},
-};
+RegisterGroup g_register_sets[] = {
+    {"General Purpose Registers", "gpr",
+     std::vector<RegisterID>(g_gpr_reg_indices,
+                             g_gpr_reg_indices + std::size(g_gpr_reg_indices))},
+    {"Floating Point Registers", "fpu",
+     std::vector<RegisterID>(
+         g_fpu_reg_indices, g_fpu_reg_indices + std::size(g_fpu_reg_indices))}};
 
 // Constructors and Destructors
+static std::shared_ptr<const RegisterSchema> RegisterMetadata() {
+  static const auto description = [] {
+    auto cpu = llvm::cantFail(registers::arm32::CreateSchema());
+
+    return std::make_shared<RegisterSchema>(
+        llvm::cantFail(RegisterSchema::Build(
+            {cpu->GetRegisters().begin(), cpu->GetRegisters().end()},
+            {std::begin(g_register_sets), std::end(g_register_sets)},
+            {cpu->GetOwnedTypes().begin(), cpu->GetOwnedTypes().end()})));
+  }();
+
+  return description;
+}
+
 RegisterContextWindows_arm::RegisterContextWindows_arm(
     Thread &thread, uint32_t concrete_frame_idx)
-    : RegisterContextWindows(thread, concrete_frame_idx) {}
+    : RegisterContextWindows(thread, concrete_frame_idx) {
+  SetRegisterSchema(RegisterMetadata());
+}
 
 RegisterContextWindows_arm::~RegisterContextWindows_arm() = default;
 
-size_t RegisterContextWindows_arm::GetRegisterCount() {
-  return std::size(g_register_infos_arm);
-}
+llvm::Expected<RegisterValue>
+RegisterContextWindows_arm::ReadRegister(RegisterID id) {
+  auto description = GetSchema();
+  const auto *reg_info = description ? description->Find(id) : nullptr;
+  if (!reg_info)
+    return llvm::createStringError("unknown register ID");
 
-const RegisterInfo *
-RegisterContextWindows_arm::GetRegisterInfoAtIndex(size_t reg) {
-  if (reg < k_num_register_infos)
-    return &g_register_infos_arm[reg];
-  return nullptr;
-}
-
-size_t RegisterContextWindows_arm::GetRegisterSetCount() {
-  return std::size(g_register_sets);
-}
-
-const RegisterSet *RegisterContextWindows_arm::GetRegisterSet(size_t reg_set) {
-  return &g_register_sets[reg_set];
-}
-
-bool RegisterContextWindows_arm::ReadRegister(const RegisterInfo *reg_info,
-                                              RegisterValue &reg_value) {
+  RegisterValue reg_value;
   if (!CacheAllRegisterValues())
-    return false;
+    return llvm::createStringError("register value is unavailable");
 
   if (reg_info == nullptr)
-    return false;
+    return llvm::createStringError("register value is unavailable");
 
-  const uint32_t reg = reg_info->kinds[eRegisterKindLLDB];
+  const uint32_t reg = reg_info->numbers[eRegisterKindLLDB];
 
   switch (reg) {
   case reg_ids::gpr_r0:
@@ -286,21 +295,28 @@ bool RegisterContextWindows_arm::ReadRegister(const RegisterInfo *reg_info,
 
   default:
     reg_value.SetValueToInvalid();
-    return false;
+    return llvm::createStringError("register value is unavailable");
   }
-  return true;
+
+  return reg_value;
 }
 
-bool RegisterContextWindows_arm::WriteRegister(const RegisterInfo *reg_info,
-                                               const RegisterValue &reg_value) {
+llvm::Error
+RegisterContextWindows_arm::WriteRegister(RegisterID id,
+                                          const RegisterValue &reg_value) {
+  auto description = GetSchema();
+  const auto *reg_info = description ? description->Find(id) : nullptr;
+  if (!reg_info)
+    return llvm::createStringError("unknown register ID");
+
   // Since we cannot only write a single register value to the inferior, we
   // need to make sure our cached copy of the register values are fresh.
   // Otherwise when writing EAX, for example, we may also overwrite some other
   // register with a stale value.
   if (!CacheAllRegisterValues())
-    return false;
+    return llvm::createStringError("register write is unavailable");
 
-  const uint32_t reg = reg_info->kinds[eRegisterKindLLDB];
+  const uint32_t reg = reg_info->numbers[eRegisterKindLLDB];
 
   Log *log = GetLog(WindowsLog::Registers);
   switch (reg) {
@@ -452,11 +468,16 @@ bool RegisterContextWindows_arm::WriteRegister(const RegisterInfo *reg_info,
   default:
     LLDB_LOG(log, "Write value {0:x} to unknown register {1}",
              reg_value.GetAsUInt32(), reg);
-    return false;
+    return llvm::createStringError("register write is unavailable");
   }
 
   // Physically update the registers in the target process.
-  return ApplyAllRegisterValues();
+  {
+    if (!(ApplyAllRegisterValues()))
+      return llvm::createStringError("register write failed");
+
+    return llvm::Error::success();
+  }
 }
 
 #endif // defined(__arm__) || defined(_M_ARM)
