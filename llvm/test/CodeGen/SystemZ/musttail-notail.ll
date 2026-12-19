@@ -7,18 +7,18 @@
 ; RUN: not --crash llc -mtriple=s390x-linux-gnu < %t/swifterror.ll 2>&1 | FileCheck --check-prefix=ELF %s
 ; RUN: not --crash llc -mtriple=s390x-linux-gnu < %t/swiftself.ll 2>&1 | FileCheck --check-prefix=ELF %s
 ; RUN: not --crash llc -mtriple=s390x-linux-gnu -O0 -fast-isel < %t/r6.ll 2>&1 | FileCheck --check-prefix=ELF %s
-; RUN: not --crash llc -mtriple=s390x-ibm-zos < %t/r6.ll 2>&1 | FileCheck --check-prefix=XPLINK64 %s
-; RUN: not --crash llc -mtriple=s390x-ibm-zos < %t/simple.ll 2>&1 | FileCheck --check-prefix=XPLINK64 %s
+; RUN: not --crash llc -mtriple=s390x-ibm-zos < %t/swifterror.ll 2>&1 | FileCheck --check-prefix=XPLINK64 %s
+; RUN: not --crash llc -mtriple=s390x-ibm-zos < %t/swiftself.ll 2>&1 | FileCheck --check-prefix=XPLINK64 %s
 
 ; On Linux, each of the cases below makes the call ineligible for a sibling
 ; call, so lowering it must fail rather than silently emit a regular call.
 ;
 ; ELF: LLVM ERROR: failed to perform tail call elimination on a call site marked musttail
 
-; On z/OS XPLINK64, tail calls are disabled entirely, so a musttail call
-; fails regardless of its arguments.
+; On z/OS XPLINK64, stack arguments are fine, since the argument area of the
+; caller is reused. The swift register arguments still make the call ineligible.
 ;
-; XPLINK64: LLVM ERROR: musttail call is not supported on XPLINK64
+; XPLINK64: LLVM ERROR: failed to perform tail call elimination on a call site marked musttail
 
 ;--- r6.ll
 ; The fifth integer argument is passed in the callee-saved register %r6.
@@ -64,14 +64,4 @@ define ptr @caller(ptr swiftself %p) {
 
 define ptr @callee(ptr swiftself %p) {
   ret ptr %p
-}
-
-;--- simple.ll
-define i32 @caller(i32 %a) {
-  %ret = musttail call i32 @callee(i32 %a)
-  ret i32 %ret
-}
-
-define i32 @callee(i32 %a) {
-  ret i32 %a
 }
