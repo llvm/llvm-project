@@ -18,6 +18,8 @@
 #include "MCTargetDesc/LoongArchMCTargetDesc.h"
 #include "MCTargetDesc/LoongArchMatInt.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/bit.h"
+#include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/CodeGen/StackMaps.h"
 #include "llvm/MC/MCContext.h"
@@ -1680,6 +1682,110 @@ bool LoongArchInstrInfo::optimizeCondBranch(MachineInstr &MI) const {
       .addMBB(MI.getOperand(1).getMBB());
   MI.eraseFromParent();
   return true;
+}
+
+// Look for opportunities to combine patterns like (SLL.W Y (ANDI X 0b...11111))
+// into (SLL.W Y X).
+static bool getAndiShiftRegPatterns(const MachineInstr &Root,
+                                    SmallVectorImpl<unsigned> &Patterns) {
+  unsigned ShamtBits;
+  switch (Root.getOpcode()) {
+  default:
+    return false;
+  case LoongArch::SLL_W:
+  case LoongArch::SRL_W:
+  case LoongArch::SRA_W:
+  case LoongArch::ROTR_W:
+    ShamtBits = 5;
+    break;
+  case LoongArch::SLL_D:
+  case LoongArch::SRL_D:
+  case LoongArch::SRA_D:
+  case LoongArch::ROTR_D:
+    ShamtBits = 6;
+    break;
+  }
+
+  const MachineOperand &Y = Root.getOperand(1);
+  const MachineOperand &ShiftRkMO = Root.getOperand(2);
+  if (!Y.isReg() || !Y.getReg().isVirtual() || !ShiftRkMO.isReg() ||
+      !ShiftRkMO.getReg().isVirtual())
+    return false;
+
+  const MachineInstr *ShiftRkDefMI =
+      Root.getMF()->getRegInfo().getVRegDef(ShiftRkMO.getReg());
+  if (!ShiftRkDefMI || ShiftRkDefMI->getOpcode() != LoongArch::ANDI)
+    return false;
+
+  const MachineOperand &X = ShiftRkDefMI->getOperand(1);
+  const MachineOperand &MaskMO = ShiftRkDefMI->getOperand(2);
+  if (!X.isReg() || !X.getReg().isVirtual() || !MaskMO.isImm())
+    return false;
+
+  // Reject if LSBs of the shift's Rk are touched by ANDI.
+  if (static_cast<unsigned>(
+          llvm::countr_one(static_cast<uint64_t>(MaskMO.getImm()))) < ShamtBits)
+    return false;
+
+  Patterns.emplace_back(LoongArchMachineCombinerPattern::ANDI_SHIFTREG_OP2);
+  return true;
+}
+
+bool LoongArchInstrInfo::getMachineCombinerPatterns(
+    MachineInstr &Root, SmallVectorImpl<unsigned> &Patterns,
+    bool DoRegPressureReduce) const {
+  if (getAndiShiftRegPatterns(Root, Patterns))
+    return true;
+
+  return TargetInstrInfo::getMachineCombinerPatterns(Root, Patterns,
+                                                     DoRegPressureReduce);
+}
+
+// (SLL.W Y (ANDI X 0b...11111))
+// ->
+// (SLL.W Y X)
+static void genAndiShiftReg(const MachineRegisterInfo &MRI,
+                            const TargetInstrInfo *TII, MachineInstr &Root,
+                            unsigned Pattern,
+                            SmallVectorImpl<MachineInstr *> &InsInstrs,
+                            SmallVectorImpl<MachineInstr *> &DelInstrs) {
+  assert(Pattern == LoongArchMachineCombinerPattern::ANDI_SHIFTREG_OP2);
+
+  Register ShiftRk = Root.getOperand(2).getReg();
+  MachineInstr *AndiMI = MRI.getVRegDef(ShiftRk);
+
+  const MachineOperand &Dst = Root.getOperand(0);
+  const MachineOperand &X = AndiMI->getOperand(1);
+  const MachineOperand &Y = Root.getOperand(1);
+
+  InsInstrs.emplace_back(BuildMI(*Root.getMF(), Root.getDebugLoc(),
+                                 TII->get(Root.getOpcode()), Dst.getReg())
+                             .addReg(Y.getReg())
+                             .addReg(X.getReg()));
+
+  if (MRI.hasOneNonDBGUse(ShiftRk))
+    DelInstrs.emplace_back(AndiMI);
+  DelInstrs.emplace_back(&Root);
+}
+
+void LoongArchInstrInfo::genAlternativeCodeSequence(
+    MachineInstr &Root, unsigned Pattern,
+    SmallVectorImpl<MachineInstr *> &InsInstrs,
+    SmallVectorImpl<MachineInstr *> &DelInstrs,
+    DenseMap<Register, unsigned> &InstIdxForVirtReg) const {
+  MachineFunction *MF = Root.getMF();
+  const MachineRegisterInfo &MRI = MF->getRegInfo();
+  const TargetInstrInfo *TII = MF->getSubtarget().getInstrInfo();
+
+  switch (Pattern) {
+  default:
+    TargetInstrInfo::genAlternativeCodeSequence(Root, Pattern, InsInstrs,
+                                                DelInstrs, InstIdxForVirtReg);
+    return;
+  case LoongArchMachineCombinerPattern::ANDI_SHIFTREG_OP2:
+    genAndiShiftReg(MRI, TII, Root, Pattern, InsInstrs, DelInstrs);
+    break;
+  }
 }
 
 std::optional<DestSourcePair>

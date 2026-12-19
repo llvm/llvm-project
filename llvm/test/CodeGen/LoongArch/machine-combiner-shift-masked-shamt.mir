@@ -12,8 +12,7 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r5
-    ; CHECK-NEXT: [[ANDI:%[0-9]+]]:gpr = ANDI [[COPY]], 31
-    ; CHECK-NEXT: [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[ANDI]]
+    ; CHECK-NEXT: [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[COPY]]
     ; CHECK-NEXT: $r4 = COPY [[SLL_W]]
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
@@ -33,11 +32,10 @@ body:             |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   [[COPY:%[0-9]+]]:gpr = COPY $r4
   ; CHECK-NEXT:   [[COPY1:%[0-9]+]]:gpr = COPY $r5
-  ; CHECK-NEXT:   [[ANDI:%[0-9]+]]:gpr = ANDI [[COPY]], 31
   ; CHECK-NEXT:   PseudoBR %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
-  ; CHECK-NEXT:   [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[ANDI]]
+  ; CHECK-NEXT:   [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[COPY]]
   ; CHECK-NEXT:   $r4 = COPY [[SLL_W]]
   ; CHECK-NEXT:   PseudoRET
   bb.0:
@@ -66,8 +64,8 @@ body:             |
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r5
     ; CHECK-NEXT: [[COPY2:%[0-9]+]]:gpr = COPY $r6
     ; CHECK-NEXT: [[ANDI:%[0-9]+]]:gpr = ANDI [[COPY]], 31
-    ; CHECK-NEXT: [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[ANDI]]
-    ; CHECK-NEXT: [[SRL_W:%[0-9]+]]:gpr = SRL_W [[COPY2]], [[ANDI]]
+    ; CHECK-NEXT: [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[COPY]]
+    ; CHECK-NEXT: [[SRL_W:%[0-9]+]]:gpr = SRL_W [[COPY2]], [[COPY]]
     ; CHECK-NEXT: $r6 = COPY [[ANDI]]
     ; CHECK-NEXT: $r4 = COPY [[SLL_W]]
     ; CHECK-NEXT: $r5 = COPY [[SRL_W]]
@@ -94,8 +92,7 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r5
-    ; CHECK-NEXT: [[ANDI:%[0-9]+]]:gpr = ANDI [[COPY]], 63
-    ; CHECK-NEXT: [[SLL_D:%[0-9]+]]:gpr = SLL_D [[COPY1]], [[ANDI]]
+    ; CHECK-NEXT: [[SLL_D:%[0-9]+]]:gpr = SLL_D [[COPY1]], [[COPY]]
     ; CHECK-NEXT: $r4 = COPY [[SLL_D]]
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
