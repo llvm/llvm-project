@@ -3099,7 +3099,12 @@ size_t ProcessGDBRemote::DoReadMemory(const ProcessAddress &process_addr,
   if (m_gdb_comm.SendPacketAndWaitForResponse(packet, response,
                                               GetInterruptTimeout()) ==
       GDBRemoteCommunication::PacketResult::Success) {
-    if (response.IsNormalResponse()) {
+    // An x reply is raw memory, so a payload of "+", "-" or "OK" is data.
+    const bool is_data =
+        x_state != xPacketState::Unimplemented
+            ? !response.IsErrorResponse() && !response.IsUnsupportedResponse()
+            : response.IsNormalResponse();
+    if (is_data) {
       error.Clear();
       if (x_state != xPacketState::Unimplemented) {
         // The lower level GDBRemoteCommunication packet receive layer has
