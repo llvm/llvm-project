@@ -49,6 +49,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeBPFTarget() {
   initializeBPFMIPeepholeLegacyPass(PR);
   initializeBPFMIExpandStackArgPseudosLegacyPass(PR);
   initializeBPFMIPreEmitPeepholeLegacyPass(PR);
+  initializeBPFMIForwardReloadsLegacyPass(PR);
   initializeBPFDAGToDAGISelLegacyPass(PR);
   initializeBPFMISimplifyPatchableLegacyPass(PR);
   initializeBPFMIPreEmitCheckingLegacyPass(PR);
@@ -102,6 +103,7 @@ public:
   void addIRPasses() override;
   bool addInstSelector() override;
   void addMachineSSAOptimization() override;
+  void addPostRewrite() override;
   void addPreEmitPass() override;
 
   bool addIRTranslator() override;
@@ -152,6 +154,11 @@ void BPFPassConfig::addMachineSSAOptimization() {
     if (Subtarget->getHasAlu32())
       addPass(createBPFMIPeepholeLegacyPass());
   }
+}
+
+void BPFPassConfig::addPostRewrite() {
+  if (CLOpts.forward_reloads)
+    addPass(createBPFMIForwardReloadsLegacyPass());
 }
 
 void BPFPassConfig::addPreEmitPass() {
