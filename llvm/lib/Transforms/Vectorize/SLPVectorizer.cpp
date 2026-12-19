@@ -16357,72 +16357,35 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
                      ArrayRef<std::optional<TTI::ShuffleKind>> ShuffleKinds,
                      unsigned NumParts) {
     assert(VL.size() > NumParts && "Unexpected scalarized shuffle.");
-    unsigned NumElts = accumulate(VL, 0, [](unsigned Sz, Value *V) {
-      auto *EE = dyn_cast<ExtractElementInst>(V);
-      if (!EE)
-        return Sz;
-      auto *VecTy = dyn_cast<FixedVectorType>(EE->getVectorOperandType());
-      if (!VecTy)
-        return Sz;
-      return std::max(Sz, VecTy->getNumElements());
-    });
     // FIXME: this must be moved to TTI for better estimation.
     unsigned EltsPerVector = getPartNumElems(VL.size(), NumParts);
     auto CheckPerRegistersShuffle = [&](MutableArrayRef<int> Mask,
-                                        SmallVectorImpl<unsigned> &Indices,
-                                        SmallVectorImpl<unsigned> &SubVecSizes)
+                                        unsigned NumElts,
+                                        SmallVectorImpl<unsigned> &Indices)
         -> std::optional<TTI::ShuffleKind> {
       if (NumElts <= EltsPerVector)
         return std::nullopt;
-      int OffsetReg0 = alignDown(accumulate(Mask, INT_MAX,
-                                            [](int S, int I) {
-                                              if (I == PoisonMaskElem)
-                                                return S;
-                                              return std::min(S, I);
-                                            }),
-                                 EltsPerVector);
-      int OffsetReg1 = OffsetReg0;
-      DenseSet<int> RegIndices;
-      // Check that if trying to permute same single/2 input vectors.
-      TTI::ShuffleKind ShuffleKind = TTI::SK_PermuteSingleSrc;
-      int FirstRegId = -1;
-      Indices.assign(1, OffsetReg0);
-      auto HasLane = [](const auto &P) { return P.value() != PoisonMaskElem; };
-      for (auto [Pos, I] : make_filter_range(enumerate(Mask), HasLane)) {
-        int Idx = I - OffsetReg0;
-        int RegId =
-            (Idx / NumElts) * NumParts + (Idx % NumElts) / EltsPerVector;
-        if (FirstRegId < 0)
-          FirstRegId = RegId;
-        RegIndices.insert(RegId);
-        if (RegIndices.size() > 2)
-          return std::nullopt;
-        if (RegIndices.size() == 2) {
-          ShuffleKind = TTI::SK_PermuteTwoSrc;
-          if (Indices.size() == 1) {
-            OffsetReg1 = alignDown(
-                std::accumulate(
-                    std::next(Mask.begin(), Pos), Mask.end(), INT_MAX,
-                    [&](int S, int I) {
-                      if (I == PoisonMaskElem)
-                        return S;
-                      int RegId = ((I - OffsetReg0) / NumElts) * NumParts +
-                                  ((I - OffsetReg0) % NumElts) / EltsPerVector;
-                      if (RegId == FirstRegId)
-                        return S;
-                      return std::min(S, I);
-                    }),
-                EltsPerVector);
-            unsigned Index = OffsetReg1 % NumElts;
-            Indices.push_back(Index);
-            SubVecSizes.push_back(std::min(NumElts - Index, EltsPerVector));
-          }
-          Idx = I - OffsetReg1;
+      SmallVector<std::pair<unsigned, unsigned>, 2> Registers;
+      for (int &I : Mask) {
+        if (I == PoisonMaskElem)
+          continue;
+        assert(I >= 0 && "Unexpected negative shuffle mask index.");
+        unsigned SourceIndex = static_cast<unsigned>(I) / NumElts;
+        unsigned ElementIndex = static_cast<unsigned>(I) % NumElts;
+        unsigned BaseIndex = alignDown(ElementIndex, EltsPerVector);
+        std::pair<unsigned, unsigned> RegKey = {SourceIndex, BaseIndex};
+        unsigned Slot = find(Registers, RegKey) - Registers.begin();
+        if (Slot == Registers.size()) {
+          if (Registers.size() == 2)
+            return std::nullopt;
+          Registers.push_back(RegKey);
+          Indices.push_back(BaseIndex);
         }
-        I = (Idx % NumElts) % EltsPerVector +
-            (RegId == FirstRegId ? 0 : EltsPerVector);
+        I = (ElementIndex - BaseIndex) + Slot * EltsPerVector;
       }
-      return ShuffleKind;
+      assert(!Registers.empty() && "Expected non-poison shuffle mask.");
+      return Registers.size() == 2 ? TTI::SK_PermuteTwoSrc
+                                   : TTI::SK_PermuteSingleSrc;
     };
     InstructionCost Cost = 0;
 
@@ -16432,14 +16395,23 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
     for (unsigned Part : seq<unsigned>(NumParts)) {
       if (!ShuffleKinds[Part])
         continue;
-      ArrayRef<int> MaskSlice = Mask.slice(
-          Part * EltsPerVector, getNumElems(Mask.size(), EltsPerVector, Part));
+      unsigned Offset = Part * EltsPerVector;
+      ArrayRef<int> MaskSlice =
+          Mask.slice(Offset, getNumElems(Mask.size(), EltsPerVector, Part));
+      unsigned NumElts = 0;
+      for (auto [V, Lane] :
+           zip_equal(VL.slice(Offset, MaskSlice.size()), MaskSlice)) {
+        if (Lane == PoisonMaskElem)
+          continue;
+        auto *EE = cast<ExtractElementInst>(V);
+        NumElts = std::max(NumElts, getNumElements(EE->getVectorOperandType()));
+      }
+      assert(NumElts > 0 && "Expected non-empty extract mask.");
       SmallVector<int> SubMask(EltsPerVector, PoisonMaskElem);
       copy(MaskSlice, SubMask.begin());
       SmallVector<unsigned, 2> Indices;
-      SmallVector<unsigned, 2> SubVecSizes;
       std::optional<TTI::ShuffleKind> RegShuffleKind =
-          CheckPerRegistersShuffle(SubMask, Indices, SubVecSizes);
+          CheckPerRegistersShuffle(SubMask, NumElts, Indices);
       if (!RegShuffleKind) {
         if (*ShuffleKinds[Part] != TTI::SK_PermuteSingleSrc ||
             !ShuffleVectorInst::isIdentityMask(
@@ -16450,24 +16422,25 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
               MaskSlice);
         continue;
       }
+      auto *SubVecTy =
+          cast<VectorType>(getWidenedType(ScalarTy, EltsPerVector));
+      InstructionCost PartCost = 0;
       if (*RegShuffleKind != TTI::SK_PermuteSingleSrc ||
-          !ShuffleVectorInst::isIdentityMask(SubMask, EltsPerVector)) {
-        Cost += getShuffleCost(
-            TTI, *RegShuffleKind,
-            cast<VectorType>(getWidenedType(ScalarTy, EltsPerVector)), CostKind,
-            SubMask);
-      }
+          !ShuffleVectorInst::isIdentityMask(SubMask, EltsPerVector))
+        PartCost +=
+            getShuffleCost(TTI, *RegShuffleKind, SubVecTy, CostKind, SubMask);
       const unsigned BaseVF = getFullVectorNumberOfElements(
           *R.TTI, VL.front()->getType(), alignTo(NumElts, EltsPerVector),
           R.Opts.slp_revec);
-      for (const auto [Idx, SubVecSize] : zip(Indices, SubVecSizes)) {
-        assert((Idx + SubVecSize) <= BaseVF &&
+      auto *BaseVecTy = cast<VectorType>(getWidenedType(ScalarTy, BaseVF));
+      for (unsigned Idx : Indices) {
+        assert((Idx + EltsPerVector) <= BaseVF &&
                "SK_ExtractSubvector index out of range");
-        Cost += getShuffleCost(
-            TTI, TTI::SK_ExtractSubvector,
-            cast<VectorType>(getWidenedType(ScalarTy, BaseVF)), CostKind, {},
-            Idx, cast<VectorType>(getWidenedType(ScalarTy, SubVecSize)));
+        PartCost += getShuffleCost(TTI, TTI::SK_ExtractSubvector, BaseVecTy,
+                                   CostKind, {}, Idx, SubVecTy);
       }
+      if (PartCost == 0)
+        continue;
       // Second attempt to check, if just a permute is better estimated than
       // subvector extract.
       SubMask.assign(NumElts, PoisonMaskElem);
@@ -16476,8 +16449,7 @@ class BoUpSLP::ShuffleCostEstimator : public BaseShuffleAnalysis {
           getShuffleCost(TTI, *ShuffleKinds[Part],
                          cast<VectorType>(getWidenedType(ScalarTy, NumElts)),
                          CostKind, SubMask);
-      if (OriginalCost < Cost)
-        Cost = OriginalCost;
+      Cost += std::min(PartCost, OriginalCost);
     }
     return Cost;
   }

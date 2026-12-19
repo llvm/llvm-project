@@ -961,6 +961,9 @@ function(add_libc_fuzzer target_name)
     ${fq_target_name}
     ${fq_deps_list}
   )
+  if(TARGET libc-headers)
+    add_dependencies(${fq_target_name} libc-headers)
+  endif()
   add_dependencies(libc-fuzzer ${fq_target_name})
 
   target_compile_options(${fq_target_name}

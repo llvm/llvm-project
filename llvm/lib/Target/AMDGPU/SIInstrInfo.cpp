@@ -113,7 +113,7 @@ static bool canRemat(const MachineInstr &MI) {
     return true;
 
   if (SIInstrInfo::isSMRD(MI)) {
-    return !MI.memoperands_empty() &&
+    return !MI.memoperands_empty() && !MI.hasOrderedMemoryRef() &&
            llvm::all_of(MI.memoperands(), [](const MachineMemOperand *MMO) {
              return MMO->isLoad() && MMO->isInvariant();
            });
@@ -11212,12 +11212,14 @@ bool SIInstrInfo::isBufferSMRD(const MachineInstr &MI) const {
 // hardware bug needing a workaround).
 //
 // The required alignment ensures that individual address components remain
-// aligned if they are aligned to begin with. It also ensures that additional
-// offsets within the given alignment can be added to the resulting ImmOffset.
+// aligned if they are aligned to begin with. `MaxExtraImm` indicates how many
+// larges value that'll be added to `ImmOffset` by the caller and constrains the
+// maximum immediate offset.
 bool SIInstrInfo::splitMUBUFOffset(uint32_t Imm, uint32_t &SOffset,
-                                   uint32_t &ImmOffset, Align Alignment) const {
+                                   uint32_t &ImmOffset, uint32_t MaxExtraImm,
+                                   Align Alignment) const {
   const uint64_t MaxOffset = SIInstrInfo::getMaxMUBUFImmOffset(ST);
-  const uint32_t MaxImm = alignDown(MaxOffset, Alignment.value());
+  const uint32_t MaxImm = alignDown(MaxOffset - MaxExtraImm, Alignment.value());
   uint32_t Overflow = 0;
 
   if (Imm > MaxImm) {
@@ -11239,6 +11241,11 @@ bool SIInstrInfo::splitMUBUFOffset(uint32_t Imm, uint32_t &SOffset,
       uint32_t Low = (Imm + Alignment.value()) & MaxOffset;
       Imm = Low;
       Overflow = High - Alignment.value();
+      // Account for MaxExtraImm.
+      if (Imm > MaxImm) {
+        Overflow += Imm - MaxImm;
+        Imm = MaxImm;
+      }
     }
   }
 
@@ -11376,7 +11383,9 @@ static unsigned subtargetEncodingFamily(const GCNSubtarget &ST) {
     return ST.hasGFX11_7Insts() ? SIEncodingFamily::GFX1170
                                 : SIEncodingFamily::GFX11;
   case AMDGPUSubtarget::GFX12:
-    return ST.hasGFX1250Insts() ? SIEncodingFamily::GFX1250
+    return ST.hasGFX1250Insts() ? ST.hasGFX1260Insts()
+                                      ? SIEncodingFamily::GFX1260
+                                      : SIEncodingFamily::GFX1250
                                 : SIEncodingFamily::GFX12;
   case AMDGPUSubtarget::GFX13:
     return SIEncodingFamily::GFX13;
@@ -11479,8 +11488,11 @@ int SIInstrInfo::pseudoToMCOpcode(int Opcode) const {
   if (MCOp == AMDGPU::INSTRUCTION_LIST_END && ST.hasGFX11_7Insts())
     MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX11);
 
-  if (MCOp == AMDGPU::INSTRUCTION_LIST_END && ST.hasGFX1250Insts())
-    MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX12);
+  if (MCOp == AMDGPU::INSTRUCTION_LIST_END && ST.hasGFX1250Insts()) {
+    MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX1250);
+    if (MCOp == AMDGPU::INSTRUCTION_LIST_END)
+      MCOp = AMDGPU::getMCOpcode(Opcode, SIEncodingFamily::GFX12);
+  }
 
   // -1 means that Opcode is already a native instruction.
   if (MCOp == -1)
@@ -11791,7 +11803,16 @@ unsigned SIInstrInfo::getInstrLatency(const InstrItineraryData *ItinData,
 unsigned SIInstrInfo::getBlockingCycles(const MachineInstr &MI) const {
   if (!ST.hasGFX1250VALUBlockingCycles())
     return 0;
-  return getGFX1250BlockingCyclesTable(MI);
+  unsigned Opc = MI.getOpcode();
+  if (!AMDGPU::isVOPD(Opc))
+    return getGFX1250BlockingCyclesTable(MI);
+
+  auto [OpX, OpY] = AMDGPU::getVOPDComponents(Opc);
+  unsigned Cycles = 0;
+  for (unsigned CompOpc : {OpX, OpY})
+    if (const auto *Entry = AMDGPU::getGFX1250BlockingCyclesInfo(CompOpc))
+      Cycles = std::max<unsigned>(Cycles, Entry->GFX1250BlockingCycles);
+  return Cycles;
 }
 
 unsigned
