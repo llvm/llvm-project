@@ -695,7 +695,9 @@ Where each `request` is one of:
 * `Z4,addr,kind`
 
 Each field has the same meaning as the corresponding packet in the GDB Remote
-Protocol.
+Protocol. A request can end with the `address_space` suffix described in
+[the address-spaces feature](#address-spaces-qsupported-feature), like the
+packet it corresponds to.
 
 For example, the packet below is a request to set one breakpoint and to remove
 two others:
@@ -926,11 +928,30 @@ read packet: $<binary encoding of the 4 bytes at 0x1000 in address space 0x1a of
 Packets that currently accept the suffix:
 
 * `m` / `x`: read memory from a specific address space.
+* `z` / `Z`: remove or insert a breakpoint at an address of a specific address
+  space. The suffix follows the kind field.
+
+```
+send packet: $Z0,1000,4;address_space:1a;
+read packet: $OK
+```
+
+GDB has its own optional fields after the kind field of a `Z` packet: the
+conditions, each of which starts with `X`, and the commands, which start with
+`cmds:`. A stub that takes those too tells the fields apart by how they start;
+the fields of this suffix start with `address_space:` and `thread:`.
 
 Because the suffix is an optional key-value pair on the existing packets, the
 same mechanism can be extended to other address-bearing packets (memory writes
-`M` / `X`, breakpoints `z` / `Z`, etc.) as the need arises, without introducing
-new packets or bifurcating the address-space-aware and unaware code paths.
+`M` / `X`, etc.) as the need arises, without introducing new packets or
+bifurcating the address-space-aware and unaware code paths.
+
+A `z` / `Z` request of the `jMultiBreakpoint` packet takes the same suffix:
+
+```
+send packet: $jMultiBreakpoint:{"breakpoint_requests":["Z0,1000,4;address_space:1a;","z0,2000,4"]}
+read packet: ${"results":["OK","OK"]}
+```
 
 **Priority To Implement:** Required for targets that expose more than one
 address space, not needed for targets that have a single address space.

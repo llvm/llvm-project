@@ -3043,10 +3043,9 @@ size_t ProcessGDBRemote::DoReadMemory(const ProcessAddress &process_addr,
   using xPacketState = GDBRemoteCommunicationClient::xPacketState;
 
   lldb::addr_t addr = process_addr.GetValue();
-  lldb::addr_space_t addr_space = process_addr.GetAddressSpace();
-  if (addr_space != LLDB_DEFAULT_ADDRESS_SPACE_ID &&
-      !m_gdb_comm.GetAddressSpacesSupported()) {
-    error = Status::FromErrorString("address spaces are not supported");
+  llvm::Expected<std::string> suffix = GetAddressSpaceSuffix(process_addr);
+  if (!suffix) {
+    error = Status::FromError(suffix.takeError());
     return 0;
   }
 
@@ -3064,35 +3063,11 @@ size_t ProcessGDBRemote::DoReadMemory(const ProcessAddress &process_addr,
     size = max_memory_size;
   }
 
-  // A non-default address space rides on an "address_space:<hex-id>;" suffix,
-  // followed by "thread:<hex-tid>;" when that space is thread specific.
-  std::string suffix;
-  if (addr_space != LLDB_DEFAULT_ADDRESS_SPACE_ID) {
-    llvm::Expected<AddressSpaceInfo> info = GetAddressSpaceInfo(addr_space);
-    if (!info) {
-      error = Status::FromError(info.takeError());
-      return 0;
-    }
-    suffix =
-        llvm::formatv(";address_space:{0};", llvm::utohexstr(addr_space, true));
-    if (info->is_thread_specific) {
-      std::optional<lldb::tid_t> tid = process_addr.GetThreadID();
-      if (!tid) {
-        error = Status::FromErrorStringWithFormat(
-            "address space \"%s\" is thread specific, but no thread was "
-            "specified",
-            info->name.c_str());
-        return 0;
-      }
-      suffix += llvm::formatv("thread:{0};", llvm::utohexstr(*tid, true));
-    }
-  }
-
   char packet[128];
   int packet_len =
       ::snprintf(packet, sizeof(packet), "%c%" PRIx64 ",%" PRIx64 "%s",
                  x_state != xPacketState::Unimplemented ? 'x' : 'm',
-                 (uint64_t)addr, (uint64_t)size, suffix.c_str());
+                 (uint64_t)addr, (uint64_t)size, suffix->c_str());
   assert(packet_len + 1 < (int)sizeof(packet));
   UNUSED_IF_ASSERT_DISABLED(packet_len);
   StringExtractorGDBRemote response;
@@ -3648,24 +3623,41 @@ size_t ProcessGDBRemote::PutSTDIN(const char *src, size_t src_len,
   return 0;
 }
 
-llvm::Expected<lldb::addr_t>
-ProcessGDBRemote::GetWireAddress(const ProcessAddress &process_addr) {
-  if (!process_addr.IsInDefaultAddressSpace())
-    return llvm::createStringErrorV(
-        "address {0:x} is in address space {1}, which the packet cannot name",
-        process_addr.GetValue(), process_addr.GetAddressSpace());
-  return process_addr.GetValue();
+llvm::Expected<std::string>
+ProcessGDBRemote::GetAddressSpaceSuffix(const ProcessAddress &process_addr) {
+  if (process_addr.IsInDefaultAddressSpace())
+    return std::string();
+  if (!m_gdb_comm.GetAddressSpacesSupported())
+    return llvm::createStringError("address spaces are not supported");
+
+  llvm::Expected<AddressSpaceInfo> info =
+      GetAddressSpaceInfo(process_addr.GetAddressSpace());
+  if (!info)
+    return info.takeError();
+  std::string suffix =
+      llvm::formatv(";address_space:{0};",
+                    llvm::utohexstr(process_addr.GetAddressSpace(), true));
+  if (info->is_thread_specific) {
+    std::optional<lldb::tid_t> tid = process_addr.GetThreadID();
+    if (!tid)
+      return llvm::createStringErrorV(
+          "address space \"{0}\" is thread specific, but no thread was "
+          "specified",
+          info->name);
+    suffix += llvm::formatv("thread:{0};", llvm::utohexstr(*tid, true));
+  }
+  return suffix;
 }
 
 /// Enable a single breakpoint site by trying Z0 (software), then Z1
 /// (hardware), then manual memory write as a last resort.
 llvm::Error ProcessGDBRemote::DoEnableBreakpointSite(BreakpointSite &bp_site) {
   Log *log = GetLog(GDBRLog::Breakpoints);
-  llvm::Expected<addr_t> wire_addr =
-      GetWireAddress(bp_site.GetProcessAddress());
-  if (!wire_addr)
-    return wire_addr.takeError();
-  const addr_t addr = *wire_addr;
+  llvm::Expected<std::string> suffix =
+      GetAddressSpaceSuffix(bp_site.GetProcessAddress());
+  if (!suffix)
+    return suffix.takeError();
+  const addr_t addr = bp_site.GetLoadAddress();
   const size_t bp_op_size = GetSoftwareBreakpointTrapOpcode(&bp_site);
   auto &gdb_comm = GetGDBRemote();
 
@@ -3675,7 +3667,8 @@ llvm::Error ProcessGDBRemote::DoEnableBreakpointSite(BreakpointSite &bp_site) {
   if (gdb_comm.SupportsGDBStoppointPacket(eBreakpointSoftware) &&
       !bp_site.HardwareRequired()) {
     uint8_t error_no = gdb_comm.SendGDBStoppointTypePacket(
-        eBreakpointSoftware, true, addr, bp_op_size, GetInterruptTimeout());
+        eBreakpointSoftware, true, addr, bp_op_size, GetInterruptTimeout(),
+        *suffix);
     if (error_no == 0) {
       SetBreakpointSiteEnabled(bp_site);
       bp_site.SetType(BreakpointSite::eExternal);
@@ -3693,7 +3686,8 @@ llvm::Error ProcessGDBRemote::DoEnableBreakpointSite(BreakpointSite &bp_site) {
   // Like above, this is also queried twice.
   if (gdb_comm.SupportsGDBStoppointPacket(eBreakpointHardware)) {
     uint8_t error_no = gdb_comm.SendGDBStoppointTypePacket(
-        eBreakpointHardware, true, addr, bp_op_size, GetInterruptTimeout());
+        eBreakpointHardware, true, addr, bp_op_size, GetInterruptTimeout(),
+        *suffix);
     if (error_no == 0) {
       SetBreakpointSiteEnabled(bp_site);
       bp_site.SetType(BreakpointSite::eHardware);
@@ -3721,11 +3715,11 @@ llvm::Error ProcessGDBRemote::DoEnableBreakpointSite(BreakpointSite &bp_site) {
 /// Disable a single breakpoint site directly by sending the appropriate
 /// z packet or restoring the original instruction.
 llvm::Error ProcessGDBRemote::DoDisableBreakpointSite(BreakpointSite &bp_site) {
-  llvm::Expected<addr_t> wire_addr =
-      GetWireAddress(bp_site.GetProcessAddress());
-  if (!wire_addr)
-    return wire_addr.takeError();
-  const addr_t addr = *wire_addr;
+  llvm::Expected<std::string> suffix =
+      GetAddressSpaceSuffix(bp_site.GetProcessAddress());
+  if (!suffix)
+    return suffix.takeError();
+  const addr_t addr = bp_site.GetLoadAddress();
   const size_t bp_op_size = GetSoftwareBreakpointTrapOpcode(&bp_site);
   auto &gdb_comm = GetGDBRemote();
 
@@ -3738,12 +3732,14 @@ llvm::Error ProcessGDBRemote::DoDisableBreakpointSite(BreakpointSite &bp_site) {
   }
   case BreakpointSite::eHardware:
     if (gdb_comm.SendGDBStoppointTypePacket(eBreakpointHardware, false, addr,
-                                            bp_op_size, GetInterruptTimeout()))
+                                            bp_op_size, GetInterruptTimeout(),
+                                            *suffix))
       return llvm::createStringError("unknown error");
     break;
   case BreakpointSite::eExternal:
     if (gdb_comm.SendGDBStoppointTypePacket(eBreakpointSoftware, false, addr,
-                                            bp_op_size, GetInterruptTimeout()))
+                                            bp_op_size, GetInterruptTimeout(),
+                                            *suffix))
       return llvm::createStringError("unknown error");
     break;
   }
@@ -7152,16 +7148,17 @@ void ProcessGDBRemote::DidForkSwitchSoftwareBreakpoints(
                  bp_site->GetLoadAddress());
         return;
       }
-      llvm::Expected<addr_t> wire_addr =
-          GetWireAddress(bp_site->GetProcessAddress());
-      if (!wire_addr) {
-        LLDB_LOG_ERROR(log, wire_addr.takeError(),
+      llvm::Expected<std::string> suffix =
+          GetAddressSpaceSuffix(bp_site->GetProcessAddress());
+      if (!suffix) {
+        LLDB_LOG_ERROR(log, suffix.takeError(),
                        "DidForkSwitchSoftwareBreakpoints: {0}");
         return;
       }
       m_gdb_comm.SendGDBStoppointTypePacket(
-          eBreakpointSoftware, enable, *wire_addr,
-          GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout());
+          eBreakpointSoftware, enable, bp_site->GetLoadAddress(),
+          GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout(),
+          *suffix);
     }
   });
 }
@@ -7171,16 +7168,17 @@ void ProcessGDBRemote::DidForkSwitchHardwareTraps(bool enable) {
     GetBreakpointSiteList().ForEach([this, enable](BreakpointSite *bp_site) {
       if (IsBreakpointSitePhysicallyEnabled(*bp_site) &&
           bp_site->GetType() == BreakpointSite::eHardware) {
-        llvm::Expected<addr_t> wire_addr =
-            GetWireAddress(bp_site->GetProcessAddress());
-        if (!wire_addr) {
-          LLDB_LOG_ERROR(GetLog(GDBRLog::Process), wire_addr.takeError(),
+        llvm::Expected<std::string> suffix =
+            GetAddressSpaceSuffix(bp_site->GetProcessAddress());
+        if (!suffix) {
+          LLDB_LOG_ERROR(GetLog(GDBRLog::Process), suffix.takeError(),
                          "DidForkSwitchHardwareTraps: {0}");
           return;
         }
         m_gdb_comm.SendGDBStoppointTypePacket(
-            eBreakpointHardware, enable, *wire_addr,
-            GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout());
+            eBreakpointHardware, enable, bp_site->GetLoadAddress(),
+            GetSoftwareBreakpointTrapOpcode(bp_site), GetInterruptTimeout(),
+            *suffix);
       }
     });
   }
@@ -7516,13 +7514,15 @@ struct BreakpointPacketInfo {
   size_t trap_opcode_size;
   GDBStoppointType type;
   bool is_enable;
+  /// Names the address space of wire_addr, if not the default one.
+  std::string address_space_suffix;
 };
 
 std::string to_string(const BreakpointPacketInfo &info) {
   char packet = info.is_enable ? 'Z' : 'z';
-  return llvm::formatv("{0}{1},{2:x-},{3:x-}", packet,
+  return llvm::formatv("{0}{1},{2:x-},{3:x-}{4}", packet,
                        static_cast<int>(info.type), info.wire_addr,
-                       info.trap_opcode_size)
+                       info.trap_opcode_size, info.address_space_suffix)
       .str();
 }
 } // namespace
@@ -7548,16 +7548,17 @@ llvm::Error ProcessGDBRemote::UpdateBreakpointSites(
       return UpdateBreakpointSitesNotBatched(site_to_action);
     }
 
-    llvm::Expected<addr_t> wire_addr =
-        GetWireAddress(site->GetProcessAddress());
-    if (!wire_addr) {
+    llvm::Expected<std::string> suffix =
+        GetAddressSpaceSuffix(site->GetProcessAddress());
+    if (!suffix) {
       // Without batching, only this site fails, with this error.
-      llvm::consumeError(wire_addr.takeError());
+      llvm::consumeError(suffix.takeError());
       return UpdateBreakpointSitesNotBatched(site_to_action);
     }
 
-    breakpoint_infos.push_back({*site, *wire_addr, trap_opcode_size, *type,
-                                action == BreakpointAction::Enable});
+    breakpoint_infos.push_back({*site, site->GetLoadAddress(), trap_opcode_size,
+                                *type, action == BreakpointAction::Enable,
+                                std::move(*suffix)});
   }
 
   StreamString stream;

@@ -281,10 +281,12 @@ protected:
 
   virtual std::shared_ptr<ThreadGDBRemote> CreateThread(lldb::tid_t tid);
 
-  /// Get the address that names \a process_addr in a packet that has no field
-  /// for an address space. Fails for an address such a packet cannot name.
-  virtual llvm::Expected<lldb::addr_t>
-  GetWireAddress(const ProcessAddress &process_addr);
+  /// Get the key-value suffix that names the address space of \a process_addr
+  /// in a packet: "address_space:<hex-id>;", followed by "thread:<hex-tid>;"
+  /// for a thread specific address space. The suffix is empty for the default
+  /// address space. Fails if the server or the address cannot name the space.
+  llvm::Expected<std::string>
+  GetAddressSpaceSuffix(const ProcessAddress &process_addr);
 
   bool SupportsMemoryTagging() override;
 
