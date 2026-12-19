@@ -698,19 +698,30 @@ define void @strided_ptr_iv_runtime_stride(ptr %pIn, ptr %pOut, i32 %nCols, i32 
 ;
 ; STRIDED-LABEL: @strided_ptr_iv_runtime_stride(
 ; STRIDED-NEXT:  entry:
-; STRIDED-NEXT:    [[PIN2:%.*]] = ptrtoaddr ptr [[PIN:%.*]] to i64
-; STRIDED-NEXT:    [[POUT1:%.*]] = ptrtoaddr ptr [[POUT:%.*]] to i64
+; STRIDED-NEXT:    [[TMP0:%.*]] = sext i32 [[STRIDE:%.*]] to i64
+; STRIDED-NEXT:    [[TMP1:%.*]] = shl nsw i64 [[TMP0]], 2
 ; STRIDED-NEXT:    [[TMP2:%.*]] = zext i32 [[NCOLS:%.*]] to i64
 ; STRIDED-NEXT:    [[TMP3:%.*]] = call i64 @llvm.umax.i64(i64 [[TMP2]], i64 1)
 ; STRIDED-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP3]], 4
 ; STRIDED-NEXT:    br i1 [[MIN_ITERS_CHECK]], label [[SCALAR_PH:%.*]], label [[VECTOR_SCEVCHECK:%.*]]
-; STRIDED:       vector.scevcheck:
-; STRIDED-NEXT:    [[IDENT_CHECK:%.*]] = icmp ne i32 [[STRIDE:%.*]], 1
-; STRIDED-NEXT:    br i1 [[IDENT_CHECK]], label [[SCALAR_PH]], label [[VECTOR_MEMCHECK:%.*]]
 ; STRIDED:       vector.memcheck:
-; STRIDED-NEXT:    [[TMP4:%.*]] = sub i64 [[POUT1]], [[PIN2]]
-; STRIDED-NEXT:    [[TMP5:%.*]] = sub i64 [[TMP4]], 1
-; STRIDED-NEXT:    [[DIFF_CHECK:%.*]] = icmp ult i64 [[TMP5]], 15
+; STRIDED-NEXT:    [[TMP4:%.*]] = call i32 @llvm.umax.i32(i32 [[NCOLS]], i32 1)
+; STRIDED-NEXT:    [[TMP5:%.*]] = add i32 [[TMP4]], -1
+; STRIDED-NEXT:    [[TMP18:%.*]] = zext i32 [[TMP5]] to i64
+; STRIDED-NEXT:    [[TMP19:%.*]] = mul i64 [[TMP0]], [[TMP18]]
+; STRIDED-NEXT:    [[TMP20:%.*]] = shl i64 [[TMP19]], 2
+; STRIDED-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[POUT:%.*]], i64 [[TMP20]]
+; STRIDED-NEXT:    [[TMP21:%.*]] = icmp ult ptr [[POUT]], [[TMP9]]
+; STRIDED-NEXT:    [[TMP24:%.*]] = select i1 [[TMP21]], ptr [[POUT]], ptr [[TMP9]]
+; STRIDED-NEXT:    [[TMP12:%.*]] = icmp ugt ptr [[POUT]], [[TMP9]]
+; STRIDED-NEXT:    [[TMP13:%.*]] = select i1 [[TMP12]], ptr [[POUT]], ptr [[TMP9]]
+; STRIDED-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP13]], i64 4
+; STRIDED-NEXT:    [[TMP15:%.*]] = shl nuw nsw i64 [[TMP18]], 2
+; STRIDED-NEXT:    [[TMP16:%.*]] = add nuw nsw i64 [[TMP15]], 4
+; STRIDED-NEXT:    [[TMP17:%.*]] = getelementptr i8, ptr [[PIN:%.*]], i64 [[TMP16]]
+; STRIDED-NEXT:    [[BOUND0:%.*]] = icmp ult ptr [[TMP24]], [[TMP17]]
+; STRIDED-NEXT:    [[BOUND1:%.*]] = icmp ult ptr [[PIN]], [[TMP14]]
+; STRIDED-NEXT:    [[DIFF_CHECK:%.*]] = and i1 [[BOUND0]], [[BOUND1]]
 ; STRIDED-NEXT:    br i1 [[DIFF_CHECK]], label [[SCALAR_PH]], label [[VECTOR_PH:%.*]]
 ; STRIDED:       vector.ph:
 ; STRIDED-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[TMP3]], 3
@@ -718,25 +729,43 @@ define void @strided_ptr_iv_runtime_stride(ptr %pIn, ptr %pOut, i32 %nCols, i32 
 ; STRIDED-NEXT:    [[TMP6:%.*]] = trunc i64 [[N_VEC]] to i32
 ; STRIDED-NEXT:    [[TMP7:%.*]] = shl i64 [[N_VEC]], 2
 ; STRIDED-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[PIN]], i64 [[TMP7]]
-; STRIDED-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[POUT]], i64 [[TMP7]]
+; STRIDED-NEXT:    [[TMP22:%.*]] = mul i64 [[N_VEC]], [[TMP1]]
+; STRIDED-NEXT:    [[TMP23:%.*]] = getelementptr i8, ptr [[POUT]], i64 [[TMP22]]
 ; STRIDED-NEXT:    br label [[VECTOR_BODY:%.*]]
 ; STRIDED:       vector.body:
 ; STRIDED-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, [[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], [[VECTOR_BODY]] ]
 ; STRIDED-NEXT:    [[TMP10:%.*]] = shl i64 [[INDEX]], 2
 ; STRIDED-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[PIN]], i64 [[TMP10]]
-; STRIDED-NEXT:    [[NEXT_GEP3:%.*]] = getelementptr i8, ptr [[POUT]], i64 [[TMP10]]
-; STRIDED-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x float>, ptr [[NEXT_GEP]], align 4
-; STRIDED-NEXT:    store <4 x float> [[WIDE_LOAD]], ptr [[NEXT_GEP3]], align 4
+; STRIDED-NEXT:    [[TMP25:%.*]] = mul i64 [[INDEX]], [[TMP1]]
+; STRIDED-NEXT:    [[TMP26:%.*]] = mul i64 1, [[TMP1]]
+; STRIDED-NEXT:    [[TMP27:%.*]] = add i64 [[TMP25]], [[TMP26]]
+; STRIDED-NEXT:    [[TMP28:%.*]] = mul i64 2, [[TMP1]]
+; STRIDED-NEXT:    [[TMP29:%.*]] = add i64 [[TMP25]], [[TMP28]]
+; STRIDED-NEXT:    [[TMP30:%.*]] = mul i64 3, [[TMP1]]
+; STRIDED-NEXT:    [[TMP31:%.*]] = add i64 [[TMP25]], [[TMP30]]
+; STRIDED-NEXT:    [[NEXT_GEP3:%.*]] = getelementptr i8, ptr [[POUT]], i64 [[TMP25]]
+; STRIDED-NEXT:    [[NEXT_GEP4:%.*]] = getelementptr i8, ptr [[POUT]], i64 [[TMP27]]
+; STRIDED-NEXT:    [[NEXT_GEP5:%.*]] = getelementptr i8, ptr [[POUT]], i64 [[TMP29]]
+; STRIDED-NEXT:    [[NEXT_GEP6:%.*]] = getelementptr i8, ptr [[POUT]], i64 [[TMP31]]
+; STRIDED-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x float>, ptr [[NEXT_GEP]], align 4, !alias.scope [[META16:![0-9]+]]
+; STRIDED-NEXT:    [[TMP32:%.*]] = extractelement <4 x float> [[WIDE_LOAD]], i64 0
+; STRIDED-NEXT:    store float [[TMP32]], ptr [[NEXT_GEP3]], align 4, !alias.scope [[META19:![0-9]+]], !noalias [[META16]]
+; STRIDED-NEXT:    [[TMP33:%.*]] = extractelement <4 x float> [[WIDE_LOAD]], i64 1
+; STRIDED-NEXT:    store float [[TMP33]], ptr [[NEXT_GEP4]], align 4, !alias.scope [[META19]], !noalias [[META16]]
+; STRIDED-NEXT:    [[TMP34:%.*]] = extractelement <4 x float> [[WIDE_LOAD]], i64 2
+; STRIDED-NEXT:    store float [[TMP34]], ptr [[NEXT_GEP5]], align 4, !alias.scope [[META19]], !noalias [[META16]]
+; STRIDED-NEXT:    [[TMP35:%.*]] = extractelement <4 x float> [[WIDE_LOAD]], i64 3
+; STRIDED-NEXT:    store float [[TMP35]], ptr [[NEXT_GEP6]], align 4, !alias.scope [[META19]], !noalias [[META16]]
 ; STRIDED-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; STRIDED-NEXT:    [[TMP11:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; STRIDED-NEXT:    br i1 [[TMP11]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP16:![0-9]+]]
+; STRIDED-NEXT:    br i1 [[TMP11]], label [[MIDDLE_BLOCK:%.*]], label [[VECTOR_BODY]], !llvm.loop [[LOOP21:![0-9]+]]
 ; STRIDED:       middle.block:
 ; STRIDED-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP3]], [[N_VEC]]
 ; STRIDED-NEXT:    br i1 [[CMP_N]], label [[EXIT:%.*]], label [[SCALAR_PH]]
 ; STRIDED:       scalar.ph:
-; STRIDED-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i32 [ [[TMP6]], [[MIDDLE_BLOCK]] ], [ 0, [[ENTRY:%.*]] ], [ 0, [[VECTOR_SCEVCHECK]] ], [ 0, [[VECTOR_MEMCHECK]] ]
-; STRIDED-NEXT:    [[BC_RESUME_VAL4:%.*]] = phi ptr [ [[TMP8]], [[MIDDLE_BLOCK]] ], [ [[PIN]], [[ENTRY]] ], [ [[PIN]], [[VECTOR_SCEVCHECK]] ], [ [[PIN]], [[VECTOR_MEMCHECK]] ]
-; STRIDED-NEXT:    [[BC_RESUME_VAL5:%.*]] = phi ptr [ [[TMP9]], [[MIDDLE_BLOCK]] ], [ [[POUT]], [[ENTRY]] ], [ [[POUT]], [[VECTOR_SCEVCHECK]] ], [ [[POUT]], [[VECTOR_MEMCHECK]] ]
+; STRIDED-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i32 [ [[TMP6]], [[MIDDLE_BLOCK]] ], [ 0, [[ENTRY:%.*]] ], [ 0, [[VECTOR_SCEVCHECK]] ]
+; STRIDED-NEXT:    [[BC_RESUME_VAL4:%.*]] = phi ptr [ [[TMP8]], [[MIDDLE_BLOCK]] ], [ [[PIN]], [[ENTRY]] ], [ [[PIN]], [[VECTOR_SCEVCHECK]] ]
+; STRIDED-NEXT:    [[BC_RESUME_VAL5:%.*]] = phi ptr [ [[TMP23]], [[MIDDLE_BLOCK]] ], [ [[POUT]], [[ENTRY]] ], [ [[POUT]], [[VECTOR_SCEVCHECK]] ]
 ; STRIDED-NEXT:    br label [[LOOP:%.*]]
 ; STRIDED:       loop:
 ; STRIDED-NEXT:    [[IV:%.*]] = phi i32 [ [[BC_RESUME_VAL]], [[SCALAR_PH]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
@@ -748,7 +777,7 @@ define void @strided_ptr_iv_runtime_stride(ptr %pIn, ptr %pOut, i32 %nCols, i32 
 ; STRIDED-NEXT:    [[OUT_NEXT]] = getelementptr inbounds float, ptr [[OUT_PTR]], i32 [[STRIDE]]
 ; STRIDED-NEXT:    [[IV_NEXT]] = add nuw i32 [[IV]], 1
 ; STRIDED-NEXT:    [[CMP:%.*]] = icmp ult i32 [[IV_NEXT]], [[NCOLS]]
-; STRIDED-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT]], !llvm.loop [[LOOP17:![0-9]+]]
+; STRIDED-NEXT:    br i1 [[CMP]], label [[LOOP]], label [[EXIT]], !llvm.loop [[LOOP22:![0-9]+]]
 ; STRIDED:       exit:
 ; STRIDED-NEXT:    ret void
 ;
