@@ -1623,9 +1623,16 @@ bool VectorCombine::foldSelectsFromBitcast(Instruction &I) {
     // Create the vector select and bitcast once for this condition.
     auto InsertPt = std::next(BC->getIterator());
 
-    if (auto *CondInst = dyn_cast<Instruction>(Cond))
-      if (DT.dominates(BC, CondInst))
-        InsertPt = std::next(CondInst->getIterator());
+    if (auto *CondInst = dyn_cast<Instruction>(Cond)) {
+      if (DT.dominates(BC, CondInst)) {
+        std::optional<BasicBlock::iterator> MaybeInsertPt =
+            CondInst->getInsertionPointAfterDef();
+        if (!MaybeInsertPt || !DT.dominates(CondInst, &**MaybeInsertPt) ||
+            !DT.dominates(BC, &**MaybeInsertPt))
+          continue;
+        InsertPt = *MaybeInsertPt;
+      }
+    }
 
     Builder.SetInsertPoint(InsertPt);
     Value *VecSel =
