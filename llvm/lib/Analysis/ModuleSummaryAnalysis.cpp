@@ -408,7 +408,7 @@ static void computeFunctionSummary(
       // a local value from inline assembly to ensure we don't export a
       // reference (which would require renaming and promotion of the
       // referenced value).
-      if (HasLocalsInUsedOrAsm && CI && CI->isInlineAsm())
+      if (HasLocalsInUsedOrAsm && CB->isInlineAsm())
         HasInlineAsmMaybeReferencingInternal = true;
 
       // Compute this once per indirect call.
@@ -468,7 +468,7 @@ static void computeFunctionSummary(
           if (GI->hasLocalLinkage())
             HasLocalIFuncCallOrRef = true;
         // Skip inline assembly calls.
-        if (CI && CI->isInlineAsm())
+        if (CB->isInlineAsm())
           continue;
         // Skip direct calls.
         if (!CalledValue || isa<Constant>(CalledValue))
@@ -1272,7 +1272,7 @@ bool llvm::mayHaveMemprofSummary(const CallBase *CB) {
              .enable_memprof_indirect_call_support)
       return false;
     // Skip inline assembly calls.
-    if (CI && CI->isInlineAsm())
+    if (CB->isInlineAsm())
       return false;
     // Skip direct calls via Constant.
     if (!CalledValue || isa<Constant>(CalledValue))
