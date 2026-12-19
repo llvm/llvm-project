@@ -5,16 +5,20 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Implementation of the f16subf128 function.
+///
+//===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_F16SUBF128_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_F16SUBF128_H
 
 #include "include/llvm-libc-macros/float16-macros.h"
-#include "include/llvm-libc-types/float128.h"
 
 #ifdef LIBC_TYPES_HAS_FLOAT16
-#ifdef LIBC_TYPES_HAS_NATIVE_FLOAT128
 
+#include "src/__support/FPUtil/float128.h"
 #include "src/__support/FPUtil/generic/add_sub.h"
 #include "src/__support/macros/config.h"
 
@@ -22,14 +26,14 @@ namespace LIBC_NAMESPACE_DECL {
 
 namespace math {
 
-LIBC_INLINE float16 f16subf128(float128 x, float128 y) {
+using LIBC_NAMESPACE::fputil::Float128;
+
+LIBC_INLINE float16 f16subf128(Float128 x, Float128 y) {
   return fputil::generic::sub<float16>(x, y);
 }
 
 } // namespace math
 } // namespace LIBC_NAMESPACE_DECL
 
-#endif // LIBC_TYPES_HAS_NATIVE_FLOAT128
 #endif // LIBC_TYPES_HAS_FLOAT16
-
 #endif // LLVM_LIBC_SRC___SUPPORT_MATH_F16SUBF128_H
