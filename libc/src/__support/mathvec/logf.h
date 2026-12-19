@@ -110,7 +110,16 @@ template <size_t N>
 LIBC_INLINE cpp::simd<float, N> logf(cpp::simd<float, N> x) {
   cpp::simd<uint32_t, N> ux = cpp::bit_cast<cpp::simd<uint32_t, N>>(x);
 
-  // Handle zero, inf, nan, and subnormals
+  if (cpp::all_of(ux == 0x3f80'0000U))
+    return 0.0f;
+  if (cpp::all_of(ux >= 0x7f80'0000U)) {
+    auto mag = ux & 0x7fff'ffffU;
+    auto special = (ux == 0x7f80'0000U || mag > 0x7f80'0000U)
+                       ? x
+                       : fputil::FPBits<float>::quiet_nan().get_val();
+    return mag == 0 ? -fputil::FPBits<float>::inf().get_val() : special;
+  }
+
   cpp::simd<bool, N> is_special = (ux < 0x0080'0000U) || (ux >= 0x7f80'0000U);
   if (LIBC_UNLIKELY(cpp::any_of(is_special)))
     return special_case(x);

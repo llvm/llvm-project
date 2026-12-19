@@ -49,6 +49,19 @@ TEST_F(LlvmLibcVecLogfTest, SpecialNumbers) {
   EXPECT_SIMD_EQ(splat(0.0f), wrap_vector<LogfOp>(1.0f));
 }
 
+TEST_F(LlvmLibcVecLogfTest, MixedSpecialLanes) {
+  float neighbor = FPBits(0x3f800001U).get_val();
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(1.0f, neighbor),
+                 wrap_vector<LogfOp>(1.0f, neighbor));
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(inf, neighbor),
+                 wrap_vector<LogfOp>(inf, neighbor));
+  float tiny = FPBits(1U).get_val();
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(inf, -tiny), wrap_vector<LogfOp>(inf, -tiny));
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(-0.0f, aNaN),
+                 wrap_vector<LogfOp>(-0.0f, aNaN));
+  EXPECT_SIMD_EQ(wrap_ref<LogfOp>(tiny, 1.0f), wrap_vector<LogfOp>(tiny, 1.0f));
+}
+
 TEST_F(LlvmLibcVecLogfTest, TrickyInputs) {
   constexpr int N = 35;
   constexpr uint32_t INPUTS[N] = {
