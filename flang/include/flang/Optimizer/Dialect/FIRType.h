@@ -514,7 +514,8 @@ inline mlir::Type updateTypeForUnlimitedPolymorphic(mlir::Type ty) {
         updateTypeForUnlimitedPolymorphic(heapTy.getEleTy()));
   if (auto pointerTy = mlir::dyn_cast<fir::PointerType>(ty))
     return fir::PointerType::get(
-        updateTypeForUnlimitedPolymorphic(pointerTy.getEleTy()));
+        updateTypeForUnlimitedPolymorphic(pointerTy.getEleTy()),
+        pointerTy.isVolatile());
   if (!mlir::isa<mlir::NoneType, fir::RecordType>(ty))
     return mlir::NoneType::get(ty.getContext());
   return ty;
