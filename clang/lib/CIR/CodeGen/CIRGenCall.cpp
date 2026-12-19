@@ -89,7 +89,7 @@ CIRGenCallee CIRGenCallee::prepareConcreteCallee(CIRGenFunction &cgf) const {
     const CallExpr *ce = getVirtualCallExpr();
     return cgf.cgm.getCXXABI().getVirtualFunctionPointer(
         cgf, getVirtualMethodDecl(), getThisAddress(), getVirtualFunctionType(),
-        ce ? ce->getBeginLoc() : SourceLocation());
+        ce ? ce->getBeginLoc() : SourceLocation(), ce);
   }
   return *this;
 }
