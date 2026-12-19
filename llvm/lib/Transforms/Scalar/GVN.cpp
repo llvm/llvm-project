@@ -4412,7 +4412,9 @@ bool GVNPassImpl::processFoldableCondBr(CondBrInst *BI) {
   if (DeadBlocks.count(DeadRoot))
     return false;
 
-  if (!DeadRoot->getSinglePredecessor())
+  if (any_of(predecessors(DeadRoot), [&](BasicBlock *P) {
+        return P != BI->getParent() && !DeadBlocks.count(P);
+      }))
     DeadRoot = splitCriticalEdges(BI->getParent(), DeadRoot);
 
   addDeadBlock(DeadRoot);
