@@ -12,6 +12,7 @@
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/TargetRegistry.h"
@@ -72,6 +73,11 @@ protected:
 class RISCVXQCIInstrInfoTest : public RISCVInstrInfoTest {
 protected:
   RISCVXQCIInstrInfoTest() : RISCVInstrInfoTest("+xqci") {}
+};
+
+class RISCVVectorInstrInfoTest : public RISCVInstrInfoTest {
+protected:
+  RISCVVectorInstrInfoTest() : RISCVInstrInfoTest("+v") {}
 };
 
 class RISCVSFBInstrInfoTest : public RISCVInstrInfoTest {
@@ -513,6 +519,34 @@ TEST_P(RISCVInstrInfoTest, ZvbdotaFPProperties) {
   CheckProperties(RISCV::VFBDOTA_VV, true);
 }
 
+TEST_P(RISCVVectorInstrInfoTest, VMV0PressureSetLimit) {
+  const RISCVRegisterInfo *TRI = ST->getRegisterInfo();
+  constexpr int VMV0 = RISCV::RegisterPressureSets::VMV0;
+  EXPECT_EQ(TRI->getRegPressureSetLimit(*MF, VMV0), 1u);
+
+  MF->getRegInfo().freezeReservedRegs();
+  RegisterClassInfo RCI;
+  RCI.runOnMachineFunction(*MF);
+  EXPECT_EQ(RCI.getRegPressureSetLimit(VMV0), 1u);
+
+  auto HasVMV0 = [](const int *PSets) {
+    for (; *PSets != -1; ++PSets)
+      if (*PSets == VMV0)
+        return true;
+    return false;
+  };
+
+  // Tuple classes starting at V0 must not contribute to mask pressure.
+  for (const TargetRegisterClass &RC : TRI->regclasses())
+    EXPECT_EQ(HasVMV0(TRI->getRegClassPressureSets(&RC)),
+              &RC == &RISCV::VMV0RegClass)
+        << TRI->getRegClassName(&RC);
+  for (MCRegUnit Unit : TRI->regunits())
+    EXPECT_EQ(HasVMV0(TRI->getRegUnitPressureSets(Unit)),
+              TRI->hasRegUnit(RISCV::V0, Unit))
+        << static_cast<unsigned>(Unit);
+}
+
 TEST_P(RISCVXQCIInstrInfoTest, XQCIEInstSize) {
   const RISCVInstrInfo *TII = ST->getInstrInfo();
   MachineBasicBlock *MBB = MF->CreateMachineBasicBlock();
@@ -604,5 +638,7 @@ INSTANTIATE_TEST_SUITE_P(RV32And64, RISCVInstrInfoTest,
                          testing::Values("riscv32", "riscv64"));
 INSTANTIATE_TEST_SUITE_P(RV32, RISCVXQCIInstrInfoTest,
                          testing::Values("riscv32"));
+INSTANTIATE_TEST_SUITE_P(RV32And64, RISCVVectorInstrInfoTest,
+                         testing::Values("riscv32", "riscv64"));
 INSTANTIATE_TEST_SUITE_P(RV32And64, RISCVSFBInstrInfoTest,
                          testing::Values("riscv32", "riscv64"));
