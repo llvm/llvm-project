@@ -1156,3 +1156,257 @@ body:             |
     renamable $vgpr16_vgpr17 = nofpexcept V_PK_MUL_F32 8, killed $sgpr30_sgpr31, 11, killed $vgpr4_vgpr5, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
     S_ENDPGM 0
 ...
+
+# The cases below read one SGPR pair in several sources of a packed F32 op.
+# The source modifiers encode the selects as OP_SEL_0 = 4 and OP_SEL_1 = 8,
+# so 8 takes the low register for the low half and the high one for the high
+# half. A half where the selects disagree reads both registers of the pair,
+# which is one more than gfx942 and gfx950 allow on the constant bus.
+#
+# Modifiers 12, 8: the low half reads sgpr21 and sgpr20, the high half reads
+# sgpr21 twice.
+
+---
+name:            test_pk_fma_sgpr_pair_lo_exceeds_constant_bus_limit
+body:             |
+  bb.0:
+    liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+
+    ; GFX950-LABEL: name: test_pk_fma_sgpr_pair_lo_exceeds_constant_bus_limit
+    ; GFX950: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX950-NEXT: {{  $}}
+    ; GFX950-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 12, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: S_ENDPGM 0
+    ;
+    ; GFX942-LABEL: name: test_pk_fma_sgpr_pair_lo_exceeds_constant_bus_limit
+    ; GFX942: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 12, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: S_ENDPGM 0
+    ;
+    ; GFX90A-LABEL: name: test_pk_fma_sgpr_pair_lo_exceeds_constant_bus_limit
+    ; GFX90A: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX90A-NEXT: {{  $}}
+    ; GFX90A-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 12, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: S_ENDPGM 0
+    early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 12, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...
+
+# Modifiers 8, 0: the low half reads sgpr20 twice, the high half reads
+# sgpr21 and sgpr20.
+
+---
+name:            test_pk_fma_sgpr_pair_hi_exceeds_constant_bus_limit
+body:             |
+  bb.0:
+    liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+
+    ; GFX950-LABEL: name: test_pk_fma_sgpr_pair_hi_exceeds_constant_bus_limit
+    ; GFX950: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX950-NEXT: {{  $}}
+    ; GFX950-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 8, $sgpr20_sgpr21, 0, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: S_ENDPGM 0
+    ;
+    ; GFX942-LABEL: name: test_pk_fma_sgpr_pair_hi_exceeds_constant_bus_limit
+    ; GFX942: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 8, $sgpr20_sgpr21, 0, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: S_ENDPGM 0
+    ;
+    ; GFX90A-LABEL: name: test_pk_fma_sgpr_pair_hi_exceeds_constant_bus_limit
+    ; GFX90A: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX90A-NEXT: {{  $}}
+    ; GFX90A-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 8, $sgpr20_sgpr21, 0, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: S_ENDPGM 0
+    early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 8, $sgpr20_sgpr21, 0, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...
+
+# The SGPR pair is in src0 and src2, and the high half reads sgpr20 and
+# sgpr21. This checks that src2 takes part in the count.
+
+---
+name:            test_pk_fma_sgpr_pair_src2_exceeds_constant_bus_limit
+body:             |
+  bb.0:
+    liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+
+    ; GFX950-LABEL: name: test_pk_fma_sgpr_pair_src2_exceeds_constant_bus_limit
+    ; GFX950: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX950-NEXT: {{  $}}
+    ; GFX950-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 0, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 8, $sgpr20_sgpr21, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: S_ENDPGM 0
+    ;
+    ; GFX942-LABEL: name: test_pk_fma_sgpr_pair_src2_exceeds_constant_bus_limit
+    ; GFX942: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 0, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 8, $sgpr20_sgpr21, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: S_ENDPGM 0
+    ;
+    ; GFX90A-LABEL: name: test_pk_fma_sgpr_pair_src2_exceeds_constant_bus_limit
+    ; GFX90A: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX90A-NEXT: {{  $}}
+    ; GFX90A-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 0, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 8, $sgpr20_sgpr21, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: S_ENDPGM 0
+    early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 0, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 8, $sgpr20_sgpr21, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...
+
+# An aperture register uses the constant bus, so it has to be the only
+# constant-bus read in a legal packed instruction on these targets. Both
+# halves select its low subregister here, so each unpacked instruction
+# still reads the bus once and unpacking goes ahead.
+
+---
+name:            test_pk_mul_aperture_unpacked
+body:             |
+  bb.0:
+    liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $vgpr12_vgpr13
+
+    ; GFX950-LABEL: name: test_pk_mul_aperture_unpacked
+    ; GFX950: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $vgpr12_vgpr13
+    ; GFX950-NEXT: {{  $}}
+    ; GFX950-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr16 = nofpexcept V_MUL_F32_e64 0, $src_private_base_lo, 0, $vgpr12, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr17 = nofpexcept V_MUL_F32_e64 0, $src_private_base_lo, 0, $vgpr13, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: S_ENDPGM 0
+    ;
+    ; GFX942-LABEL: name: test_pk_mul_aperture_unpacked
+    ; GFX942: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $vgpr12_vgpr13
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr16 = nofpexcept V_MUL_F32_e64 0, $src_private_base_lo, 0, $vgpr12, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr17 = nofpexcept V_MUL_F32_e64 0, $src_private_base_lo, 0, $vgpr13, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: S_ENDPGM 0
+    ;
+    ; GFX90A-LABEL: name: test_pk_mul_aperture_unpacked
+    ; GFX90A: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $vgpr12_vgpr13
+    ; GFX90A-NEXT: {{  $}}
+    ; GFX90A-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_MUL_F32 0, $src_private_base, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: S_ENDPGM 0
+    early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    renamable $vgpr16_vgpr17 = nofpexcept V_PK_MUL_F32 0, $src_private_base, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...
+
+# Every source selects the same register in each half, so each unpacked
+# instruction reads one SGPR three times and stays within the limit.
+
+---
+name:            test_pk_fma_sgpr_pair_same_selects_unpacked
+body:             |
+  bb.0:
+    liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21
+
+    ; GFX950-LABEL: name: test_pk_fma_sgpr_pair_same_selects_unpacked
+    ; GFX950: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21
+    ; GFX950-NEXT: {{  $}}
+    ; GFX950-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr16 = nofpexcept V_FMA_F32_e64 0, $sgpr20, 0, $sgpr20, 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr17 = nofpexcept V_FMA_F32_e64 0, $sgpr21, 0, $sgpr21, 0, $sgpr21, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: S_ENDPGM 0
+    ;
+    ; GFX942-LABEL: name: test_pk_fma_sgpr_pair_same_selects_unpacked
+    ; GFX942: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr16 = nofpexcept V_FMA_F32_e64 0, $sgpr20, 0, $sgpr20, 0, $sgpr20, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr17 = nofpexcept V_FMA_F32_e64 0, $sgpr21, 0, $sgpr21, 0, $sgpr21, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: S_ENDPGM 0
+    ;
+    ; GFX90A-LABEL: name: test_pk_fma_sgpr_pair_same_selects_unpacked
+    ; GFX90A: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21
+    ; GFX90A-NEXT: {{  $}}
+    ; GFX90A-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 8, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: S_ENDPGM 0
+    early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 8, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...
+
+# A packed instruction that cannot be unpacked still cannot co-issue, so it
+# ends the scan and the legal packed multiply after it stays packed too.
+
+---
+name:            test_pk_fma_exceeding_constant_bus_limit_blocks_unpacking
+body:             |
+  bb.0:
+    liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+
+    ; GFX950-LABEL: name: test_pk_fma_exceeding_constant_bus_limit_blocks_unpacking
+    ; GFX950: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX950-NEXT: {{  $}}
+    ; GFX950-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 12, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr18_vgpr19 = nofpexcept V_PK_MUL_F32 8, $vgpr12_vgpr13, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: S_ENDPGM 0
+    ;
+    ; GFX942-LABEL: name: test_pk_fma_exceeding_constant_bus_limit_blocks_unpacking
+    ; GFX942: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 12, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr18_vgpr19 = nofpexcept V_PK_MUL_F32 8, $vgpr12_vgpr13, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: S_ENDPGM 0
+    ;
+    ; GFX90A-LABEL: name: test_pk_fma_exceeding_constant_bus_limit_blocks_unpacking
+    ; GFX90A: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $sgpr20_sgpr21, $vgpr12_vgpr13
+    ; GFX90A-NEXT: {{  $}}
+    ; GFX90A-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 12, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: renamable $vgpr18_vgpr19 = nofpexcept V_PK_MUL_F32 8, $vgpr12_vgpr13, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: S_ENDPGM 0
+    early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    renamable $vgpr16_vgpr17 = nofpexcept V_PK_FMA_F32 12, $sgpr20_sgpr21, 8, $sgpr20_sgpr21, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    renamable $vgpr18_vgpr19 = nofpexcept V_PK_MUL_F32 8, $vgpr12_vgpr13, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...
+
+# Aperture registers have no high subregister, so a select that asks for one
+# has no register to put in the unpacked instruction.
+
+---
+name:            test_pk_mul_aperture_op_sel_not_unpacked
+body:             |
+  bb.0:
+    liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $vgpr12_vgpr13
+
+    ; GFX950-LABEL: name: test_pk_mul_aperture_op_sel_not_unpacked
+    ; GFX950: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $vgpr12_vgpr13
+    ; GFX950-NEXT: {{  $}}
+    ; GFX950-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_MUL_F32 4, $src_private_base, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX950-NEXT: S_ENDPGM 0
+    ;
+    ; GFX942-LABEL: name: test_pk_mul_aperture_op_sel_not_unpacked
+    ; GFX942: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $vgpr12_vgpr13
+    ; GFX942-NEXT: {{  $}}
+    ; GFX942-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_MUL_F32 4, $src_private_base, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX942-NEXT: S_ENDPGM 0
+    ;
+    ; GFX90A-LABEL: name: test_pk_mul_aperture_op_sel_not_unpacked
+    ; GFX90A: liveins: $vgpr0_vgpr1, $vgpr2_vgpr3, $vgpr12_vgpr13
+    ; GFX90A-NEXT: {{  $}}
+    ; GFX90A-NEXT: early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: renamable $vgpr16_vgpr17 = nofpexcept V_PK_MUL_F32 4, $src_private_base, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    ; GFX90A-NEXT: S_ENDPGM 0
+    early-clobber renamable $agpr0_agpr1_agpr2_agpr3_agpr4_agpr5_agpr6_agpr7_agpr8_agpr9_agpr10_agpr11_agpr12_agpr13_agpr14_agpr15 = V_MFMA_F32_32X32X8F16_e64 $vgpr0_vgpr1, $vgpr2_vgpr3, 0, 0, 0, 0, implicit $mode, implicit $exec
+    renamable $vgpr16_vgpr17 = nofpexcept V_PK_MUL_F32 4, $src_private_base, 8, $vgpr12_vgpr13, 0, 0, 0, 0, 0, implicit $mode, implicit $exec
+    S_ENDPGM 0
+...

@@ -5820,22 +5820,25 @@ MachineInstr *SIInstrInfo::buildShrunkInst(MachineInstr &MI,
   return Inst32;
 }
 
-bool SIInstrInfo::physRegUsesConstantBus(const MachineOperand &RegOp) const {
+bool SIInstrInfo::explicitPhysRegUsesConstantBus(Register Reg) const {
   // Null is free
-  Register Reg = RegOp.getReg();
   if (Reg == AMDGPU::SGPR_NULL || Reg == AMDGPU::SGPR_NULL64)
     return false;
 
   // SGPRs use the constant bus
-
-  // FIXME: implicit registers that are not part of the MCInstrDesc's implicit
-  // physical register operands should also count, except for exec.
-  if (RegOp.isImplicit())
-    return Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::M0;
-
-  // SGPRs use the constant bus
   return AMDGPU::SReg_32RegClass.contains(Reg) ||
          AMDGPU::SReg_64RegClass.contains(Reg);
+}
+
+bool SIInstrInfo::physRegUsesConstantBus(const MachineOperand &RegOp) const {
+  // FIXME: implicit registers that are not part of the MCInstrDesc's implicit
+  // physical register operands should also count, except for exec.
+  if (RegOp.isImplicit()) {
+    Register Reg = RegOp.getReg();
+    return Reg == AMDGPU::VCC || Reg == AMDGPU::VCC_LO || Reg == AMDGPU::M0;
+  }
+
+  return explicitPhysRegUsesConstantBus(RegOp.getReg());
 }
 
 bool SIInstrInfo::regUsesConstantBus(const MachineOperand &RegOp,
