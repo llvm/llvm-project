@@ -163,6 +163,19 @@ lowerCIRVisibilityToLLVMVisibility(cir::VisibilityKind visibilityKind) {
   llvm_unreachable("fully covered switch");
 }
 
+static mlir::LLVM::DLLStorageClass
+lowerCIRDLLStorageClassToLLVM(cir::DLLStorageClass storageClass) {
+  switch (storageClass) {
+  case cir::DLLStorageClass::Default:
+    return ::mlir::LLVM::DLLStorageClass::Default;
+  case cir::DLLStorageClass::DLLImport:
+    return ::mlir::LLVM::DLLStorageClass::DLLImport;
+  case cir::DLLStorageClass::DLLExport:
+    return ::mlir::LLVM::DLLStorageClass::DLLExport;
+  }
+  llvm_unreachable("fully covered switch");
+}
+
 static mlir::Value
 emitBoolVecConversion(mlir::ConversionPatternRewriter &rewriter,
                       mlir::Value srcVec, unsigned numElementsDst) {
@@ -3399,6 +3412,8 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewriteAlias(
       attributes);
   aliasOp.setVisibility_(
       lowerCIRVisibilityToLLVMVisibility(op.getGlobalVisibility()));
+  aliasOp.setDllStorageClass(
+      lowerCIRDLLStorageClassToLLVM(op.getDLLStorageClass()));
   if (op.getUnnamedAddr())
     aliasOp.setUnnamedAddr(mlir::LLVM::UnnamedAddr::Global);
   {
@@ -3584,6 +3599,7 @@ mlir::LogicalResult CIRToLLVMFuncOpLowering::matchAndRewrite(
 
   fn.setVisibility_(
       lowerCIRVisibilityToLLVMVisibility(op.getGlobalVisibility()));
+  fn.setDllStorageClass(lowerCIRDLLStorageClassToLLVM(op.getDLLStorageClass()));
 
   fn.setAlignment(op.getAlignment());
   assert(!MissingFeatures::opFuncPreferredAlignment());
@@ -3638,6 +3654,12 @@ CIRToLLVMGlobalOpLowering::lowerGlobalAttributes(
       getContext(),
       lowerCIRVisibilityToLLVMVisibility(op.getGlobalVisibility()));
   attributes.push_back(rewriter.getNamedAttr("visibility_", visibility));
+
+  if (op.getDLLStorageClass() != cir::DLLStorageClass::Default)
+    attributes.push_back(rewriter.getNamedAttr(
+        "dll_storage_class", mlir::LLVM::DLLStorageClassAttr::get(
+                                 getContext(), lowerCIRDLLStorageClassToLLVM(
+                                                   op.getDLLStorageClass()))));
 
   if (op.getUnnamedAddr())
     attributes.push_back(rewriter.getNamedAttr(
@@ -3726,12 +3748,18 @@ CIRToLLVMGlobalOpLowering::setupRegionInitializedLLVMGlobalOp(
       lowerGlobalAttributes(op, rewriter);
 
   bool isHiddenVisibility = false;
+  bool clearDLLStorageClass = false;
   if (isRelativeVTable(op) && hasLocalVTableAlias(op)) {
     // The alias gets the name and linkage the vtable would have had. Unless
     // the comdat has to keep it visible, the vtable itself is local to the
     // linkage unit, and otherwise it is hidden.
+    // Clear dll_storage_class on the .local global. Without this, non-comdat
+    // internal globals and comdat hidden globals fail the LLVM and MLIR
+    // dllexport verifiers. Classic GenerateRelativeVTableAlias hits that
+    // verifier error on a comdat dllexport relative vtable.
     symbol += ".local";
     isDsoLocal = true;
+    clearDLLStorageClass = true;
     if (!op.getComdat())
       linkage = mlir::LLVM::Linkage::Internal;
     else
@@ -3744,6 +3772,8 @@ CIRToLLVMGlobalOpLowering::setupRegionInitializedLLVMGlobalOp(
       attributes);
   if (isHiddenVisibility)
     newGlobalOp.setVisibility_(mlir::LLVM::Visibility::Hidden);
+  if (clearDLLStorageClass)
+    newGlobalOp.setDllStorageClass(mlir::LLVM::DLLStorageClass::Default);
   rewriter.createBlock(&newGlobalOp.getRegion());
   rewriter.setInsertionPointToEnd(newGlobalOp.getInitializerBlock());
   return newGlobalOp;
@@ -4025,6 +4055,7 @@ CIRToLLVMGlobalOpLowering::matchAndRewriteRegionInitializedGlobal(
         rewriter, loc, newGlobalOp.getType(), convertLinkage(op.getLinkage()),
         op.getSymName(), op.getDsoLocal(),
         mlir::LLVM::ThreadLocalMode::NotThreadLocal, aliasAttrs);
+    aliasOp.setDllStorageClass(mlir::LLVM::DLLStorageClass::Default);
     {
       mlir::OpBuilder::InsertionGuard guard(rewriter);
       rewriter.createBlock(&aliasOp.getInitializerRegion());

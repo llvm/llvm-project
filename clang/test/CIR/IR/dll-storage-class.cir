@@ -1,0 +1,50 @@
+// RUN: cir-opt %s --verify-roundtrip | FileCheck %s
+
+!s32i = !cir.int<s, 32>
+
+module {
+  cir.global external dso_local @plain_var = #cir.int<1> : !s32i align(4)
+  // CHECK: cir.global external dso_local @plain_var = #cir.int<1> : !s32i align(4)
+
+  cir.global "private" external dllimport @imp_var : !s32i align(4)
+  // CHECK: cir.global "private" external dllimport @imp_var : !s32i align(4)
+
+  cir.global "private" extern_weak dllimport @imp_weak_var : !s32i align(4)
+  // CHECK: cir.global "private" extern_weak dllimport @imp_weak_var : !s32i align(4)
+
+  cir.global constant available_externally dllimport @imp_avail_var = #cir.int<42> : !s32i align(4)
+  // CHECK: cir.global constant available_externally dllimport @imp_avail_var = #cir.int<42> : !s32i align(4)
+
+  cir.global external dso_local dllexport @exp_var = #cir.int<2> : !s32i align(4)
+  // CHECK: cir.global external dso_local dllexport @exp_var = #cir.int<2> : !s32i align(4)
+
+  cir.global protected external dllexport @exp_prot_var = #cir.int<3> : !s32i align(4)
+  // CHECK: cir.global protected external dllexport @exp_prot_var = #cir.int<3> : !s32i align(4)
+
+  cir.global external dso_local dllexport @exp_alias alias(@exp_var) : !s32i
+  // CHECK: cir.global external dso_local dllexport @exp_alias alias(@exp_var) : !s32i
+
+  cir.func private dllimport @imp_fn()
+  // CHECK: cir.func private dllimport @imp_fn()
+
+  cir.func extern_weak private dllimport @imp_weak_fn()
+  // CHECK: cir.func extern_weak private dllimport @imp_weak_fn()
+
+  cir.func available_externally dllimport @imp_avail_fn() {
+    cir.return
+  }
+  // CHECK: cir.func available_externally dllimport @imp_avail_fn()
+
+  cir.func dso_local dllexport @exp_fn() {
+    cir.return
+  }
+  // CHECK: cir.func dso_local dllexport @exp_fn()
+
+  cir.func protected dllexport @exp_prot_fn() {
+    cir.return
+  }
+  // CHECK: cir.func protected dllexport @exp_prot_fn()
+
+  cir.func dso_local dllexport @exp_fn_alias() alias(@exp_fn)
+  // CHECK: cir.func dso_local dllexport @exp_fn_alias() alias(@exp_fn)
+}

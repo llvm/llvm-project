@@ -3781,6 +3781,16 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     The `partition` attribute contains the ELF linking partition that can be
     used later byt he linker to split some global variables into separate
     outputs.
+
+    The `dll_storage_class` property records the DLL storage class of the
+    global. The assembly syntax prints `dllimport` or `dllexport` after
+    `dso_local`, and omits `default`. Lowering transfers the property to
+    `llvm.mlir.global` or `llvm.mlir.alias`, which translates to LLVM IR
+    `dllimport` or `dllexport`. The verifier forbids local linkage with a
+    non-default storage class and forbids `dllexport` with hidden visibility.
+    A `dllimport` global must have default visibility, cannot be `dso_local`,
+    and must be an external or `extern_weak` declaration or have
+    `available_externally` linkage.
   }];
 
   // Note that both sym_name and sym_visibility are tied to Symbol trait.
@@ -3790,6 +3800,9 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
                        DefaultValuedEnumProp<
                         CIR_VisibilityKind, CIR_VisibilityDefault
                        >:$global_visibility,
+                       DefaultValuedEnumProp<
+                        CIR_DLLStorageClass, CIR_DLLStorageClassDefault
+                       >:$dll_storage_class,
                        OptionalAttr<StrAttr>:$sym_visibility,
                        TypeAttr:$sym_type,
                        CIR_GlobalLinkageKindAttr:$linkage,
@@ -3828,6 +3841,7 @@ def CIR_GlobalOp : CIR_RegionBranchOpBase<"global", [
     (`tls_model` `=` enum($tls_model)^)?
     (`tls_refs` `=` $tls_refs^)?
     (`dso_local` $dso_local^)?
+    ($dll_storage_class^)?
     (`unnamed_addr` $unnamed_addr^)?
     (`dynamic_init_guard` `` $dynamic_init_guard^)?
     (` ` custom<GlobalMemorySpace>($addr_space)^ )?
@@ -4910,6 +4924,16 @@ def CIR_FuncOp : CIR_Op<"func", [
     used later byt he linker to split some global variables into separate
     outputs.
 
+    The `dll_storage_class` property records the DLL storage class of the
+    function. The assembly syntax prints `dllimport` or `dllexport` after
+    `dso_local`, and omits `default`. Lowering transfers the property to
+    `llvm.func` or `llvm.mlir.alias`, which translates to LLVM IR `dllimport`
+    or `dllexport`. The verifier forbids local linkage with a non-default
+    storage class and forbids `dllexport` with hidden visibility. A `dllimport`
+    function must have default visibility, cannot be `dso_local`, and must be
+    an external or `extern_weak` declaration or have `available_externally`
+    linkage.
+
     Example:
 
     ```
@@ -4948,6 +4972,9 @@ def CIR_FuncOp : CIR_Op<"func", [
     DefaultValuedEnumProp<
       CIR_VisibilityKind, CIR_VisibilityDefault
     >:$global_visibility,
+    DefaultValuedEnumProp<
+      CIR_DLLStorageClass, CIR_DLLStorageClassDefault
+    >:$dll_storage_class,
     TypeAttrOf<CIR_FuncType>:$function_type,
     UnitAttr:$builtin,
     OptionalAttr<CIR_CoroutineKindAttr>:$coroutine_kind,

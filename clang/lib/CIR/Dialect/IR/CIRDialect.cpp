@@ -546,6 +546,7 @@ template <typename Ty> struct EnumTraits {};
 
 REGISTER_ENUM_TYPE(GlobalLinkageKind);
 REGISTER_ENUM_TYPE(VisibilityKind);
+REGISTER_ENUM_TYPE(DLLStorageClass);
 REGISTER_ENUM_TYPE(CallingConv);
 } // namespace
 
@@ -2955,6 +2956,32 @@ static void printConstant(OpAsmPrinter &p, Attribute value) {
   p.printAttribute(value);
 }
 
+static LogicalResult verifyDLLStorageClass(cir::CIRGlobalValueInterface gv) {
+  cir::DLLStorageClass storageClass = gv.getDLLStorageClass();
+  if (storageClass == cir::DLLStorageClass::Default)
+    return success();
+  if (gv.hasLocalLinkage())
+    return gv.emitOpError()
+           << "local linkage cannot have '"
+           << cir::stringifyDLLStorageClass(storageClass) << "' storage class";
+  if (storageClass == cir::DLLStorageClass::DLLExport &&
+      gv.getGlobalVisibility() == cir::VisibilityKind::Hidden)
+    return gv.emitOpError("'dllexport' symbol cannot have hidden visibility");
+  if (storageClass == cir::DLLStorageClass::DLLImport) {
+    if (!gv.hasDefaultVisibility())
+      return gv.emitOpError("'dllimport' symbol must have default visibility");
+    if (gv.isDSOLocal())
+      return gv.emitOpError("'dllimport' symbol cannot be dso_local");
+    if (!((gv.isDeclaration() &&
+           (gv.hasExternalLinkage() || gv.hasExternalWeakLinkage())) ||
+          gv.hasAvailableExternallyLinkage()))
+      return gv.emitOpError(
+          "'dllimport' symbol must be an external declaration or have "
+          "'available_externally' linkage");
+  }
+  return success();
+}
+
 mlir::LogicalResult cir::GlobalOp::verify() {
   // A function is not an object, so it cannot be the type of a global.  A
   // global that holds a function's address carries a pointer type instead.
@@ -3015,6 +3042,9 @@ mlir::LogicalResult cir::GlobalOp::verify() {
     if (getVcallVisibility())
       return emitOpError("global alias shall not have vcall visibility");
   }
+
+  if (failed(verifyDLLStorageClass(*this)))
+    return failure();
 
   // TODO(CIR): Many other checks for properties that haven't been upstreamed
   // yet.
@@ -3509,6 +3539,9 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
   if (parser.parseOptionalKeyword(dsoLocalNameAttr).succeeded())
     state.addAttribute(dsoLocalNameAttr, parser.getBuilder().getUnitAttr());
 
+  state.getOrAddProperties<cir::FuncOp::Properties>().dll_storage_class =
+      parseOptionalCIRKeyword(parser, cir::DLLStorageClass::Default);
+
   if (parser.parseOptionalKeyword(unnamedAddrNameAttr).succeeded())
     state.addAttribute(unnamedAddrNameAttr, parser.getBuilder().getUnitAttr());
 
@@ -3826,6 +3859,9 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
   if (getDsoLocal())
     p << " dso_local";
 
+  if (getDllStorageClass() != cir::DLLStorageClass::Default)
+    p << ' ' << stringifyDLLStorageClass(getDllStorageClass());
+
   if (getUnnamedAddr())
     p << " unnamed_addr";
 
@@ -3896,6 +3932,8 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
 }
 
 mlir::LogicalResult cir::FuncOp::verify() {
+  if (failed(verifyDLLStorageClass(*this)))
+    return failure();
 
   if (failed(verifyResultExtensionAttrs(getOperation(),
                                         getFunctionType().getReturnType(),

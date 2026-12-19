@@ -211,6 +211,30 @@ let cppNamespace = "::cir" in {
         $_op.setGlobalVisibility(val);
       }]
       >,
+      InterfaceMethod<"Return the DLL storage class of this global value.",
+      "cir::DLLStorageClass", "getDLLStorageClass", (ins), [{}],
+      /*defaultImplementation=*/[{
+        return $_op.getDllStorageClass();
+      }]
+      >,
+      InterfaceMethod<"Set the DLL storage class of this global value.",
+      "void", "setDLLStorageClass", (ins "cir::DLLStorageClass":$val), [{}],
+      /*defaultImplementation=*/[{
+        $_op.setDllStorageClass(val);
+      }]
+      >,
+      InterfaceMethod<"Return true if this global value has `dllimport` storage class.",
+      "bool", "hasDLLImportStorageClass", (ins), [{}],
+      /*defaultImplementation=*/[{
+        return $_op.getDllStorageClass() == ::cir::DLLStorageClass::DLLImport;
+      }]
+      >,
+      InterfaceMethod<"Return true if this global value has `dllexport` storage class.",
+      "bool", "hasDLLExportStorageClass", (ins), [{}],
+      /*defaultImplementation=*/[{
+        return $_op.getDllStorageClass() == ::cir::DLLStorageClass::DLLExport;
+      }]
+      >,
       InterfaceMethod<"",
       "bool", "isDSOLocal", (ins), [{}],
       /*defaultImplementation=*/[{
