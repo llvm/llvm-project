@@ -33,6 +33,11 @@ Sema::SemaDiagnosticBuilder SemaSYCL::DiagIfDeviceCode(SourceLocation Loc,
          "Device diagnostics Should only be issued during device compilation");
   SemaDiagnosticBuilder::Kind DiagKind = SemaDiagnosticBuilder::K_Nop;
   FunctionDecl *FD = SemaRef.getCurFunctionDecl(/*AllowLambda=*/true);
+
+  // Code that is never emitted is not diagnosed.
+  if (SemaRef.isNonEmittedContext())
+    return SemaDiagnosticBuilder(DiagKind, Loc, DiagID, FD, SemaRef);
+
   if (FD) {
     Sema::FunctionEmissionStatus FES = SemaRef.getEmissionStatus(FD);
     switch (FES) {
