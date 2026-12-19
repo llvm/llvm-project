@@ -660,9 +660,23 @@ bool RegisterCoalescer::adjustCopiesBackFrom(const CoalescerPair &CP,
   if (ValS + 1 != BS)
     return false;
 
+  SlotIndex FillerStart = ValS->end, FillerEnd = BS->start;
+
+  // Each subrange defined by CopyMI needs a value to merge into at the
+  // ACopyMI side. Lanes that are undefined there (e.g. after an undef
+  // subregister def of IntB) have none, so leave the copy alone.
+  SlotIndex ValSIdx = AValNo->def.getPrevSlot();
+  SlotIndex BBStart = LIS->getMBBStartIdx(LIS->getMBBFromIndex(FillerStart));
+  for (const LiveInterval::SubRange &S : IntB.subranges()) {
+    LiveInterval::const_iterator SS = S.FindSegmentContaining(CopyIdx);
+    if (SS == S.end() || SlotIndex::isSameInstr(SS->start, SS->end))
+      continue;
+    if (!S.liveAt(ValSIdx) && !S.overlaps(BBStart, ValSIdx))
+      return false;
+  }
+
   LLVM_DEBUG(dbgs() << "Extending: " << printReg(IntB.reg(), TRI));
 
-  SlotIndex FillerStart = ValS->end, FillerEnd = BS->start;
   // We are about to delete CopyMI, so need to remove it as the 'instruction
   // that defines this value #'. Update the valnum with the new defining
   // instruction #.
