@@ -180,7 +180,9 @@ define float @ret_float_0x3() {
 
 ; NOT-R6-DAG:    jr $ra # <MCInst #{{[0-9]+}} JR
 ; R6-DAG:        jr $ra # <MCInst #{{[0-9]+}} JALR
-; R6C-DAG:       jrc $ra # <MCInst #{{[0-9]+}} JIC
+; On MIPS32R6 the constant load fills the delay slot of jr; on MIPS64R6 the
+; delay slot filler is disabled and the compact return is used.
+; R6C-DAG:       {{jr \$ra # <MCInst #[0-9]+ JALR|jrc \$ra # <MCInst #[0-9]+ JIC64}}
 
 ; float constants are written as double constants
   ret float 0x36b8000000000000
@@ -213,7 +215,9 @@ define double @ret_double_0x3() {
 
 ; NOT-R6-DAG:    jr $ra # <MCInst #{{[0-9]+}} JR
 ; R6-DAG:        jr $ra # <MCInst #{{[0-9]+}} JALR
-; R6C-DAG:       jrc $ra # <MCInst #{{[0-9]+}} JIC
+; On MIPS32R6 the constant load fills the delay slot of jr; on MIPS64R6 the
+; delay slot filler is disabled and the compact return is used.
+; R6C-DAG:       {{jr \$ra # <MCInst #[0-9]+ JALR|jrc \$ra # <MCInst #[0-9]+ JIC64}}
 
   ret double 0x0000000000000003
 }
