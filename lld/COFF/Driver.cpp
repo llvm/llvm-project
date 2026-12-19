@@ -2673,13 +2673,6 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
         config->dll, config->driver);
   }
 
-  // Fail early if an output file is not writable.
-  if (auto e = tryCreateFile(config->outputFile)) {
-    Err(ctx) << "cannot open output file " << config->outputFile << ": "
-             << e.message();
-    return;
-  }
-
   config->lldmapFile = getMapFile(args, OPT_lldmap, OPT_lldmap_file);
   config->mapFile = getMapFile(args, OPT_map, OPT_map_file);
 

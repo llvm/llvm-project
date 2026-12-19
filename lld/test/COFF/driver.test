@@ -21,8 +21,9 @@ LIBBAD: ignoring /lib since it's not the first argument
 LINKBAD: ignoring /link, did you pass it multiple times?
 
 # RUN: yaml2obj %p/Inputs/hello32.yaml -o %t.obj
-# RUN: not lld-link /out:/ %t.obj 2>&1 | FileCheck -check-prefix=DIR %s
-DIR: cannot open output file
+# RUN: not lld-link -safeseh:no %t.obj %p/Inputs/std32.lib /subsystem:console \
+# RUN:   /entry:main@0 /out:/ 2>&1 | FileCheck -check-prefix=DIR %s
+DIR: failed to open /
 
 # RUN: env LLD_IN_TEST=1 not lld-link -version 2>&1 | FileCheck -check-prefix=SPELLVERSION %s
 SPELLVERSION: ignoring unknown argument '-version', did you mean '--version'
