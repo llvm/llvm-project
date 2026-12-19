@@ -1078,6 +1078,10 @@ def : Pat<(vnot (or v4i32:$A, v4i32:$B)),
 def : Pat<(and v4i32:$A, (vnot v4i32:$B)),
           (VANDC $A, $B)>;
 
+def : Pat<(v4i32 (or (and (vnot v4i32:$C), v4i32:$A),
+                     (and v4i32:$B, v4i32:$C))),
+          (v4i32 (VSEL $A, $B, $C))>;
+
 def : Pat<(fmul v4f32:$vA, v4f32:$vB),
           (VMADDFP $vA, $vB,
              (v4i32 (VSLW (v4i32 (V_SETALLONES)), (v4i32 (V_SETALLONES)))))>;
