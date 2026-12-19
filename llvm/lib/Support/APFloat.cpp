@@ -3814,25 +3814,20 @@ template <APFloatBase::Semantics E>
 APInt IEEEFloat::convertIEEEFloatToAPInt() const {
   constexpr const fltSemantics &S = EnumToSemanticsCE(E);
   assert(semantics == &S);
-  constexpr unsigned int trailing_significand_bits =
-      S.precision - 1 + S.hasExplicitIntegerBit;
+  constexpr fltBitLayout Layout = fltBitLayout::get(S);
   constexpr int integer_bit_part = (S.precision - 1) / integerPartWidth;
   constexpr integerPart integer_bit = integerPart{1}
                                       << ((S.precision - 1) % integerPartWidth);
   constexpr uint64_t significand_mask = integer_bit - 1;
-  constexpr unsigned int exponent_bits =
-      S.sizeInBits - (S.hasSignedRepr ? 1 : 0) - trailing_significand_bits;
-  static_assert(exponent_bits < 64);
-  constexpr uint64_t exponent_mask = (uint64_t{1} << exponent_bits) - 1;
-  constexpr bool is_zero_exp_reserved = S.hasDenormals || S.hasZero;
-  constexpr int bias = -(S.minExponent - (is_zero_exp_reserved ? 1 : 0));
+  static_assert(Layout.ExponentBits <= fltBitLayout::MaxExponentBits);
+  constexpr uint64_t exponent_mask = Layout.getExponentMask();
 
   uint64_t myexponent;
-  std::array<integerPart, partCountForBits(trailing_significand_bits)>
+  std::array<integerPart, partCountForBits(Layout.TrailingSignificandBits)>
       mysignificand;
 
   if (isFiniteNonZero()) {
-    myexponent = exponent + bias;
+    myexponent = exponent + Layout.ExponentBias;
     std::copy_n(significandParts(), mysignificand.size(),
                 mysignificand.begin());
     if (myexponent == 1 &&
@@ -3841,22 +3836,22 @@ APInt IEEEFloat::convertIEEEFloatToAPInt() const {
   } else if (category == fcZero) {
     if (!S.hasZero)
       llvm_unreachable("semantics does not support zero!");
-    myexponent = ::exponentZero(S) + bias;
+    myexponent = ::exponentZero(S) + Layout.ExponentBias;
     mysignificand.fill(0);
   } else if (category == fcInfinity) {
     if (S.nonFiniteBehavior == fltNonfiniteBehavior::NanOnly ||
         S.nonFiniteBehavior == fltNonfiniteBehavior::FiniteOnly)
       llvm_unreachable("semantics don't support inf!");
-    myexponent = ::exponentInf(S) + bias;
+    myexponent = ::exponentInf(S) + Layout.ExponentBias;
     mysignificand.fill(0);
     if constexpr (S.hasExplicitIntegerBit) {
-      mysignificand[0] = integerPart{1} << (trailing_significand_bits - 1);
+      mysignificand[0] = integerPart{1} << (Layout.TrailingSignificandBits - 1);
     }
   } else {
     assert(category == fcNaN && "Unknown category!");
     if (S.nonFiniteBehavior == fltNonfiniteBehavior::FiniteOnly)
       llvm_unreachable("semantics don't support NaN!");
-    myexponent = ::exponentNaN(S) + bias;
+    myexponent = ::exponentNaN(S) + Layout.ExponentBias;
     std::copy_n(significandParts(), mysignificand.size(),
                 mysignificand.begin());
   }
@@ -3864,7 +3859,8 @@ APInt IEEEFloat::convertIEEEFloatToAPInt() const {
   auto words_iter =
       std::copy_n(mysignificand.begin(), mysignificand.size(), words.begin());
   if constexpr (!S.hasExplicitIntegerBit) {
-    if constexpr (significand_mask != 0 || trailing_significand_bits == 0) {
+    if constexpr (significand_mask != 0 ||
+                  Layout.TrailingSignificandBits == 0) {
       // Clear the integer bit.
       words[mysignificand.size() - 1] &= significand_mask;
     }
@@ -3877,7 +3873,7 @@ APInt IEEEFloat::convertIEEEFloatToAPInt() const {
     words[last_word] |= shifted_sign;
   }
   uint64_t shifted_exponent = (myexponent & exponent_mask)
-                              << (trailing_significand_bits % 64);
+                              << (Layout.TrailingSignificandBits % 64);
   words[last_word] |= shifted_exponent;
   if constexpr (last_word == 0) {
     return APInt(S.sizeInBits, words[0]);
@@ -3953,20 +3949,15 @@ void IEEEFloat::initFromIEEEAPInt(const APInt &api) {
   constexpr const fltSemantics &S = EnumToSemanticsCE(E);
   assert(api.getBitWidth() == S.sizeInBits);
 
-  constexpr unsigned int trailing_significand_bits =
-      S.precision - 1 + S.hasExplicitIntegerBit;
+  constexpr fltBitLayout Layout = fltBitLayout::get(S);
   constexpr integerPart integer_bit =
-      integerPart{1} << (trailing_significand_bits % integerPartWidth);
+      integerPart{1} << (Layout.TrailingSignificandBits % integerPartWidth);
   constexpr uint64_t significand_mask = integer_bit - 1;
-  constexpr unsigned int exponent_bits =
-      S.sizeInBits - (S.hasSignedRepr ? 1 : 0) - trailing_significand_bits;
-  static_assert(exponent_bits < 64);
+  static_assert(Layout.ExponentBits <= fltBitLayout::MaxExponentBits);
   constexpr unsigned int stored_significand_parts =
-      partCountForBits(trailing_significand_bits + 1);
-  constexpr uint64_t exponent_mask = (uint64_t{1} << exponent_bits) - 1;
-  constexpr bool is_zero_exp_reserved = S.hasDenormals || S.hasZero;
-  constexpr int bias = -(S.minExponent - (is_zero_exp_reserved ? 1 : 0));
-  constexpr bool has_significand = trailing_significand_bits > 0;
+      partCountForBits(Layout.TrailingSignificandBits + 1);
+  constexpr uint64_t exponent_mask = Layout.getExponentMask();
+  constexpr bool has_significand = Layout.TrailingSignificandBits > 0;
 
   // Copy the bits of the significand. We need to clear out the exponent and
   // sign bit in the last word.
@@ -3987,7 +3978,7 @@ void IEEEFloat::initFromIEEEAPInt(const APInt &api) {
   // some of the trailing significand field.
   uint64_t last_word = api.getRawData()[api.getNumWords() - 1];
   uint64_t myexponent =
-      (last_word >> (trailing_significand_bits % 64)) & exponent_mask;
+      (last_word >> (Layout.TrailingSignificandBits % 64)) & exponent_mask;
 
   initialize(&S);
   assert(partCount() == mysignificand.size());
@@ -4008,14 +3999,16 @@ void IEEEFloat::initFromIEEEAPInt(const APInt &api) {
       // This is only used and tested for x87DoubleExtended
       static_assert(S.precision == 64);
       constexpr integerPart significand_mask_no_int_bit =
-          (uint64_t{1} << (trailing_significand_bits - 1)) - 1;
+          (uint64_t{1} << (Layout.TrailingSignificandBits - 1)) - 1;
       const integerPart myintegerbit =
-          mysignificand[0] >> (trailing_significand_bits - 1);
+          mysignificand[0] >> (Layout.TrailingSignificandBits - 1);
 
-      is_inf = myexponent - bias == ::exponentInf(S) && myintegerbit == 1 &&
+      is_inf = myexponent - Layout.ExponentBias == ::exponentInf(S) &&
+               myintegerbit == 1 &&
                (mysignificand[0] & significand_mask_no_int_bit) == 0;
     } else {
-      is_inf = myexponent - bias == ::exponentInf(S) && all_zero_significand;
+      is_inf = myexponent - Layout.ExponentBias == ::exponentInf(S) &&
+               all_zero_significand;
     }
 
     if (is_inf) {
@@ -4031,25 +4024,26 @@ void IEEEFloat::initFromIEEEAPInt(const APInt &api) {
       // This is only used and tested for x87DoubleExtended
       static_assert(S.precision == 64);
       const integerPart myintegerbit =
-          mysignificand[0] >> (trailing_significand_bits - 1);
+          mysignificand[0] >> (Layout.TrailingSignificandBits - 1);
       constexpr integerPart significand_mask_no_int_bit =
-          (uint64_t{1} << (trailing_significand_bits - 1)) - 1;
+          (uint64_t{1} << (Layout.TrailingSignificandBits - 1)) - 1;
 
-      if (myexponent - bias == ::exponentNaN(S) &&
+      if (myexponent - Layout.ExponentBias == ::exponentNaN(S) &&
           (mysignificand[0] & significand_mask_no_int_bit) != 0) {
         // regular NaN and pseudoNaN
         is_nan = true;
-      } else if (myexponent - bias == ::exponentNaN(S) &&
+      } else if (myexponent - Layout.ExponentBias == ::exponentNaN(S) &&
                  (mysignificand[0] & significand_mask_no_int_bit) == 0) {
         // pseudoinfinity
         is_nan = true;
-      } else if (myexponent - bias != ::exponentNaN(S) && myexponent != 0 &&
-                 myintegerbit == 0) {
+      } else if (myexponent - Layout.ExponentBias != ::exponentNaN(S) &&
+                 myexponent != 0 && myintegerbit == 0) {
         // unnormal
         is_nan = true;
       }
     } else {
-      is_nan = myexponent - bias == ::exponentNaN(S) && !all_zero_significand;
+      is_nan = myexponent - Layout.ExponentBias == ::exponentNaN(S) &&
+               !all_zero_significand;
     }
   } else if constexpr (S.nanEncoding == fltNanEncoding::AllOnes) {
     bool all_ones_significand =
@@ -4057,7 +4051,8 @@ void IEEEFloat::initFromIEEEAPInt(const APInt &api) {
                     [](integerPart bits) { return bits == ~integerPart{0}; }) &&
         (!significand_mask ||
          mysignificand[mysignificand.size() - 1] == significand_mask);
-    is_nan = myexponent - bias == ::exponentNaN(S) && all_ones_significand;
+    is_nan = myexponent - Layout.ExponentBias == ::exponentNaN(S) &&
+             all_ones_significand;
   } else if constexpr (S.nanEncoding == fltNanEncoding::NegativeZero) {
     is_nan = is_zero && sign;
   }
@@ -4076,7 +4071,7 @@ void IEEEFloat::initFromIEEEAPInt(const APInt &api) {
   }
 
   category = fcNormal;
-  exponent = myexponent - bias;
+  exponent = myexponent - Layout.ExponentBias;
   std::copy_n(mysignificand.begin(), mysignificand.size(), significandParts());
   if (myexponent == 0 && S.hasDenormals) // denormal
     exponent = S.minExponent;
