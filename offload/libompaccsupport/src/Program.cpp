@@ -37,7 +37,7 @@ Expected<ProgramTy> ProgramTy::create(ol_context_handle_t Context,
 }
 
 Expected<MemoryBufferRef> ProgramTy::getImage() const {
-  void *Base = nullptr;
+  const void *Base = nullptr;
   size_t Size = 0;
   if (auto Res = olGetProgramInfo(Handle, OL_PROGRAM_INFO_IMAGE_BASE,
                                   sizeof(Base), &Base))
