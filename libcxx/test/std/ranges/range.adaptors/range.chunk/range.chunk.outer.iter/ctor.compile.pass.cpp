@@ -43,4 +43,4 @@ static_assert(std::assignable_from<
               std::ranges::iterator_t<std::ranges::chunk_view<
                   std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>>&,
               std::ranges::iterator_t<std::ranges::chunk_view<
-                  std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>>>);
+                  std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>>&&>);
